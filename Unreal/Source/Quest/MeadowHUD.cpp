@@ -98,7 +98,7 @@ void AMeadowHUD::DrawHUD()
         }
         else
         {
-            for (const TCHAR *Page : {TEXT("loom"), TEXT("achievements"), TEXT("exchange"), TEXT("deep"), TEXT("haven"), TEXT("accounts"), TEXT("forge")})
+            for (const TCHAR *Page : {TEXT("loom"), TEXT("achievements"), TEXT("exchange"), TEXT("deep"), TEXT("haven"), TEXT("accounts"), TEXT("forge"), TEXT("decision")})
                 if (Overlay->TryGetObjectField(Page, Board))
                 {
                     Trials::Board Window(Canvas, Typeface, *Board, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001, Page);

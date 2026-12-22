@@ -707,6 +707,8 @@ bool Board::Paint()
         Accounts();
     else if (Kind == TEXT("forge"))
         Forge();
+    else if (Kind == TEXT("decision"))
+        Decision();
     else if (Kind == TEXT("loom"))
         Weave();
     else

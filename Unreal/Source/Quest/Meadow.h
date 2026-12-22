@@ -55,6 +55,7 @@ class AMeadowHUD : public AHUD
     int32 ReviewFrame = 0;
     UPROPERTY() TObjectPtr<AActor> Stage;
     UPROPERTY() TObjectPtr<class ACameraActor> RoadCamera;
+    float FocusGoal = 0, FocusFrom = 0, FocusAmount = 0, FocusAt = 0;
     UPROPERTY() TObjectPtr<ACameraActor> FlightCamera;
     UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FlightParts;
     bool InFlight = false;

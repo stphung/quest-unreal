@@ -64,7 +64,6 @@ void Hall(Mesh &M)
     {
         const V O(431, -462. + I * 462, 7);
         const double R = I == 1 ? 193 : 153;
-        M.Stem(O - V(0, 0, 238), O + Up * 27, R, R, Shadow, 32);
         M.Block(O + V(23, 0, -96), {18, R, 144}, Flame);
         M.Stem(O - Face * 30, O + Face * 4, R, R, Flame, 32);
         for (int K = 0; K < 18; ++K)

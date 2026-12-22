@@ -598,6 +598,24 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
 
 void AMeadowHUD::Pose()
 {
+    // Track sideways to frame the hero in the open half of a decision or
+    // roster. The perspective change happens entirely in presentation time.
+    const auto Page = Run.Object(TEXT("panel"));
+    const Trials::View *Story = nullptr;
+    const bool Dialogue = Page && Page->TryGetObjectField(TEXT("decision"),Story);
+    const bool Select = Page && Page->HasField(TEXT("lobby"));
+    const float Goal = (Dialogue || Select) ? 1.f : 0.f;
+    if (Goal != FocusGoal)
+    {
+        FocusFrom = FocusAmount;
+        FocusGoal = Goal;
+        FocusAt = Clock;
+    }
+    FocusAmount = Reviewing && !AnimatedReview
+                      ? Goal
+                      : FMath::Lerp(FocusFrom,FocusGoal,FMath::SmoothStep(0.f,.43f,Clock-FocusAt));
+    RoadCamera->SetActorLocation(FVector(-1550,0,365) + FocusAmount*FVector(183,132,-30));
+    RoadCamera->GetCameraComponent()->PostProcessSettings.DepthOfFieldFocalDistance=1576-185*FocusAmount;
     FlightScene();
     VaultScene();
     HavenScene();
