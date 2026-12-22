@@ -174,6 +174,7 @@ class AMeadowHUD : public AHUD
     bool Critical = false;
     FString Model, Notice;
     void CastSpell(FVector Mouth);
+    void StrikeSparks(double Age, bool Player);
     void ReceiveStep(int OldLevel);
     void Pose();
     void Review();

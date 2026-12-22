@@ -507,9 +507,9 @@ void Blade(Mesh &M, const Piece &Weapon)
     const Finish Edge = Worn ? Binding(Weapon) : Hide;
     // Keep the grip pinned to the hand and cant the lance slightly out
     // of plane so the butt clears the tassets. Preserve the strike depth.
-    const V Axis = Spear ? V(.29, 0, 1) : Up;
-    const double End = Spear ? 143 : Great ? 157 : Dagger ? 72 : Worn ? 128 : 94;
-    const double Pommel = Spear ? -94 : Great ? -36 : -22;
+    const V Axis = Spear ? LanceAxis : Up;
+    const double End = Spear ? LanceTip : Great ? 157 : Dagger ? 72 : Worn ? 128 : 94;
+    const double Pommel = Spear ? -62 : Great ? -36 : -22;
     M.Stem(Axis * Pommel, Axis * 24, 3.8, 3.6, Leather);
     M.Oval(Axis * Pommel, V(5, 5, 7), Edge, 7);
     if (Weapon.Is(TEXT("Axe")) || Weapon.Is(TEXT("Mace")))
@@ -517,20 +517,20 @@ void Blade(Mesh &M, const Piece &Weapon)
         Hafted(M, Weapon);
         return;
     }
-    const double H = Spear ? 98 : 21;
+    const double H = Spear ? LanceTip - 45 : 21;
     const double W = Spear ? 14 : Great ? 19 : Dagger ? 11 : Worn ? 13 : 7;
     if (Spear)
     {
         M.Stem(Axis * 17, Axis * H, 3.7, 3.4, Rawhide);
-        M.Stem(Axis * -91, Axis * -82, 5., 4., BlueSteel);
+        M.Stem(Axis * (Pommel+3), Axis * (Pommel+12), 5., 4., BlueSteel);
         M.Stem(Axis * -28, Axis * -25, 4.4, 4.4, Edge);
         M.Stem(Axis * 19, Axis * 22, 4.4, 4.4, Edge);
-        M.Stem(Axis * 85, Axis * H, 4.4, 6.8, BlueSteel);
-        M.Stem(Axis * 91, Axis * 95, 6, 6, Edge);
+        M.Stem(Axis * (H-13), Axis * H, 4.4, 6.8, BlueSteel);
+        M.Stem(Axis * (H-7), Axis * (H-3), 6, 6, Edge);
         if (Fine)
         {
-            Vane(M, Axis * 97 + V(-1, 2, 0), Axis * 78 + V(-1, 15, 0), 4, Edge, Silver);
-            Vane(M, Axis * 97 + V(-1, -2, 0), Axis * 78 + V(-1, -15, 0), 4, Edge, Silver);
+            Vane(M, Axis * (H-1) + V(-1, 2, 0), Axis * (H-20) + V(-1, 15, 0), 4, Edge, Silver);
+            Vane(M, Axis * (H-1) + V(-1, -2, 0), Axis * (H-20) + V(-1, -15, 0), 4, Edge, Silver);
         }
     }
     for (int S : {-1, 1})

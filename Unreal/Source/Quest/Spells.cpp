@@ -171,3 +171,49 @@ void AMeadowHUD::CastSpell(FVector Mouth)
     Ray.Apply(Spell, Surface);
     Spell->SetVisibility(true);
 }
+
+// A brief glint stays on the weapon edge. Chips leave it in the direction
+// the bone was travelling, losing speed and falling independently of the
+// hands. A held screenshot and a running scene sample the same curve.
+void AMeadowHUD::StrikeSparks(double Age, bool Player)
+{
+    using namespace Meadow;
+    const bool Strong = Player && Critical;
+    const auto &Direction = Player ? BladeTrace.Direction : MonsterTrace.Direction;
+    const double Angle = Direction.IsNearlyZero() ? (Player ? -.9 : 3.47) : atan2(Direction.Z, Direction.Y);
+    const double Scale = Strong ? 1.25 : 1.;
+    auto Ray = [](double A) {return V(0, cos(A), sin(A));};
+    FRandomStream Chips(924+LastEncounter%163+int(Player)*41);
+    Mesh Burst(false);
+    const Finish Light(0xfff4cc,.74,0,7.2);
+    const Finish Hot(Strong ? 0xffc13a : Player ? 0xff9d33 : 0xff6c29,.65,0,3.9);
+    const Finish Cold(Player ? 0xe97423 : 0xd13420,.78,0,1.49);
+    const double K = 1-FMath::SmoothStep(.022,.115,Age);
+    const double Lance = Scale*(.76+.24*sin(Age*42))*K;
+    if(Lance>.001){
+        Burst.Oval(V::ZeroVector,V(4.8,8.4,8.4)*Lance,Light,10,true);
+        const V Out = Ray(Angle), Up = Ray(Angle+UE_DOUBLE_PI*.5);
+        Burst.Stem(V::ZeroVector,Out*(48*Lance),3.2*Lance,.02,Light,6);
+        Burst.Stem(V::ZeroVector,-Out*(33*Lance),1.9*Lance,.02,Hot,6);
+        for(int S:{-1,1})
+            Burst.Stem(V::ZeroVector,Up*(24*Lance*S),2.28*Lance,.02,Light,5);
+    }
+    for(int I=0;I<(Strong?22:15);++I){
+        const double Swing = Angle+(I%4==0?2.91:0.) + Chips.FRandRange(-1.11,1.03);
+        const double Speed = Chips.FRandRange(182,514);
+        const double Size = Chips.FRandRange(.92,2.26);
+        const double Plane = Chips.FRandRange(-.24,.17);
+        const double Life = Chips.FRandRange(.115,.236);
+        if(Age>=Life)continue;
+        auto Arc = [&](double T){
+            return (Ray(Swing)+V(Plane,0,0))*Scale*(3.+Speed*T*(1.-1.73*T))-V(0,0,451*T*T);
+        };
+        const double Ease = 1-Age/Life;
+        const auto Current=Arc(Age+.008);
+        const auto Tail=Arc(FMath::Max(.0,Age-.055*Ease));
+        const Finish Paint=I%4==0 && Age<.091?Light : Age<.13?Hot:Cold;
+        Burst.Stem(Tail,Current,.08,Size*Ease,Paint,4);
+        Burst.Stem(Current,Current+.31*(Current-Tail),Size*Ease,.01,Paint,4);
+    }
+    Burst.Apply(Sparks,Surface);
+}

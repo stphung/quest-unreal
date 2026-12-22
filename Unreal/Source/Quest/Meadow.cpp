@@ -344,7 +344,6 @@ void AMeadowHUD::BeginPlay()
     Sky->SetIntensity(.70);
     Sky->SetLowerHemisphereColor({.12, .083, .047});
     Sky->RegisterComponent();
-    Meadow::Mesh Flash;
     Legs = MakePart();
     LeadShin = MakePart();
     RearShin = MakePart();
@@ -406,13 +405,6 @@ void AMeadowHUD::BeginPlay()
     for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, Shoulder, OffHand, Vambrace, Body,
                       Headgear, Sword, Scarf})
         Part->SetLightingChannels(true, true, false);
-    for (int I = 0; I < 13; ++I)
-    {
-        const float A = I * 2.4;
-        FVector Ray(0, cos(A), sin(A));
-        Flash.Stem(Ray * 13, Ray * (26 + I * 3), 2.8, 0, Meadow::Finish(0xffbf3f, .2, .3, 6), 5);
-    }
-    Flash.Apply(Sparks, Surface);
     Reviewing = FParse::Param(FCommandLine::Get(), TEXT("QuestReview"));
     FString TakeName;
     if (Reviewing && FParse::Value(FCommandLine::Get(), TEXT("QuestTake="), TakeName))
@@ -815,11 +807,33 @@ void AMeadowHUD::Pose()
         Base + FMath::Lerp(K.Free + FVector(0, -4 * Flinch, 1.4 * Idle),
                            FVector(36, 10 - 38 * Pendulum, 92 + 11 * Pendulum * Pendulum - 4 * Pendulum),
                            Walk);
-    const double Support = Great ? 1 - Motion(Walk, 0, .78) : 0;
-    Free = FMath::Lerp(Free, Hand - BladeRotation.GetUpVector() * 25, Support);
+    const double Support = (Spear || Great) ? 1 - Motion(Walk, 0, .78) : 0;
+    FVector Guide = Hand - BladeRotation.GetUpVector() * 25;
+    FQuat SupportWrist = BladeRotation;
+    if (Spear)
+    {
+        // Constrain the guide palm to the actual canted pole. Let it glide
+        // back to the limit of the arm at full extension, even when aiming
+        // up or down at a different opponent's guard.
+        const FVector Shaft = BladeRotation.RotateVector(Meadow::LanceAxis);
+        const FVector Direction = Shaft.GetSafeNormal();
+        const auto Left = HeroRig->GetBoneLocationByName(TEXT("GuardArm"), Space);
+        const auto Elbow = HeroRig->GetBoneLocationByName(TEXT("GuardForearm"), Space);
+        const auto Fist = HeroRig->GetBoneLocationByName(TEXT("GuardGrip"), Space);
+        const double Radius = (Left-Elbow).Size()+(Fist-Elbow).Size()-2.3;
+        const auto Delta = Left - Hand;
+        const double Projection = Delta | Direction;
+        const double Range = FMath::Sqrt(FMath::Max(0., Radius*Radius-Delta.SizeSquared()+Projection*Projection));
+        const double SpaceOnPole = 46 + (26 * Motion(HitTime,0,.17) * (1-Motion(HitTime,.23,.38)))
+                                - 7 * Action.Drive + 12 * Motion(HitTime,.47,.61)*(1-Motion(HitTime,.68,.87));
+        const double Offset = FMath::Clamp(SpaceOnPole, Projection-Range, Projection+Range);
+        Guide = Hand + Direction * Offset;
+        SupportWrist = FQuat::FindBetweenNormals(BladeRotation.GetUpVector(), Direction) * BladeRotation;
+    }
+    Free = FMath::Lerp(Free, Guide, Support);
     Free = FMath::Lerp(Free, Hand + RodRotation.GetUpVector() * 23, Grip);
     auto LeftWrist = FRotator(0, 0, Walk * (68 + 15 * Step)).Quaternion();
-    LeftWrist = FQuat::Slerp(LeftWrist, BladeRotation, Support);
+    LeftWrist = FQuat::Slerp(LeftWrist, SupportWrist, Support);
     LeftWrist = FQuat::Slerp(LeftWrist, RodRotation, Grip);
     PlaceArm(HeroRig, false, Free, LeftWrist, nullptr, OffHand, LeftGlove, Chest);
     // The HUD can tick after the component tick. Commit skin and rigid
@@ -881,8 +895,8 @@ void AMeadowHUD::Pose()
     Sparks->SetVisibility((Travel > .85 || Travel < .16 || Contested) && !Fish &&
                           FMath::Min(HitTime, HurtTime) >= ContactTime && Flash < .24);
     // Keep sparks at the edge where it lands while the hands follow through.
-    const double Reach = Spear ? 139 : Great ? 120 : Short ? (Weapon.Worn() ? 69 : 89) : Heavy ? 95 : 106;
-    BladeTrace.Trace(HitTime, Hand + BladeRotation.RotateVector({0, Axe ? 34. : 0., Reach}));
+    const double Reach = Spear ? Meadow::LanceTip - 16 : Great ? 120 : Short ? (Weapon.Worn() ? 69 : 89) : Heavy ? 95 : 106;
+    BladeTrace.Trace(HitTime, Hand + BladeRotation.RotateVector(Spear ? Meadow::LanceAxis * Reach : FVector(0, Axe ? 34. : 0., Reach)));
     const auto &MonsterContact = MonsterTrace.Point;
     const FVector Contact(-69,
                           PlayerHit    ? BladeTrace.Point.Y
@@ -891,10 +905,16 @@ void AMeadowHUD::Pose()
                           PlayerHit    ? BladeTrace.Point.Z
                           : Shape.Mesh ? FMath::Clamp(MonsterContact.Z, 62., 201.)
                                        : 130.);
-    Sparks->SetWorldLocation(Contact);
+    // The spark belongs in front of the target. Project the edge onto
+    // that plane on its camera ray so canting the spear doesn't lower it.
+    const FVector Eye = RoadCamera->GetActorLocation();
+    const FVector Sight = BladeTrace.Point - Eye;
+    Sparks->SetWorldLocation(PlayerHit && Sight.X > 1. ?
+        Eye + Sight * ((Contact.X - Eye.X) / Sight.X) : Contact);
     Impact->SetWorldLocation(Contact + FVector(-17, 0, 0));
     Impact->SetIntensity(Sparks->IsVisible() ? 2900 * Pulse(Flash, .21) : 0);
-    Sparks->SetWorldScale3D(FVector(.2 + 1.1 * sin(UE_PI * FMath::Min(1.f, Flash / .24f))));
+    if (Sparks->IsVisible())
+        StrikeSparks(Flash, PlayerHit);
 }
 
 // Automated screenshots use only real ticks. Hold the pose to let TAA converge.

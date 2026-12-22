@@ -11,11 +11,16 @@ struct StrikePoint
     FVector Last = FVector::ZeroVector;
     FVector Point = FVector::ZeroVector;
     double LastTime = -1;
+    FVector Direction = FVector::ZeroVector;
 
     // Estimate the instant at which the edge crosses the guard, even if
     // a dropped frame spans contact. Hold that point for the entire flash.
     void Trace(double Time, const FVector &Tip)
     {
+        if (LastTime < 0 || Time < LastTime)
+            Direction = FVector::ZeroVector;
+        else if (LastTime < Contact && Time > LastTime)
+            Direction = (Tip - Last).GetSafeNormal();
         if (LastTime < 0 || Time < LastTime || Time <= Contact)
             Point = Tip;
         else if (LastTime < Contact && Time > LastTime)

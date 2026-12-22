@@ -56,15 +56,18 @@ Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe
         {.91, {-33, 55, 137}, 52, 3, 0, 18, -1, -1, {25, 61, 155}},
         {1.035, {-31, 54, 135}, 55, 1, 1, 17, 0, 0, {25, 60, 154}},
     };
-    // A linear thrust, including a rearward draw and a separate withdrawal.
+    // A left lead and a low rear hand pull the lance back. The guide
+    // slides down the shaft on extension and opens again in recovery.
     static const Key Thrust[] = {
-        {0, {-34, 51, 137}, 61, -12, 2, 17, 0, 0, {20, 63, 155}},
-        {.17, {-36, 5, 133}, 84, -8, -2, 33, -7, -3, {18, 72, 150}},
-        {.245, {-37, 2, 134}, 95, -6, -2, 30, -9, -5, {18, 72, 149}},
-        {Contact, {-24, 91, 133}, 96, -5, 8, -13, 10, -8, {35, 1, 124}},
-        {.437, {-21, 96, 131}, 98, -6, 9, -16, 12, -8, {35, -4, 122}},
-        {.69, {-39, 35, 126}, 80, -9, 4, 16, 0, -4, {22, 47, 134}},
-        {.89, {-34, 51, 137}, 61, -12, 2, 17, 0, 0, {20, 63, 155}},
+        {0, {-33, 43, 133}, 61, -12, 2, 17, 0, 0, {}},
+        {.13, {-39, 9, 132}, 78, -8, -2, -12, -7, -3, {}},
+        {.218, {-37,-11,134}, 90, -6, -3, -19,-10, -6, {}},
+        {.272, {-33, 2,132}, 94, -5, -1, -3,-6,-5, {}},
+        {Contact, {-25,52,137},95,-5, 7,39,10,-7, {}},
+        {.446, {-23,57,137},97,-6,8,41,12,-8, {}},
+        {.57, {-32,34,129},93,-9,5,24,4,-6, {}},
+        {.69, {-39,18,126},78,-12,3,8,0,-4, {}},
+        {.89, {-33,43,133},61,-12,2,17,0,0, {}},
     };
     if (Spear)
         return Sample(Thrust, Time);
@@ -148,7 +151,7 @@ Weight Footwork(double T, bool Great, bool Heavy, bool Spear, bool Short)
     const double Stamp = S(.258,.36)*(1-S(.398,.51));
     const double Amount = Great ? 1.1 : Heavy ? 1. : Spear ? 1.06 : Short ? .84 : .94;
     return {
-        17*Coil - (Short?28:22)*Drive + 4*Pass, // waist yaw
+        (Spear ? -1. : 1.) * (17*Coil - (Short?28:22)*Drive + 4*Pass), // waist yaw
         -4*Coil + 6*Drive + 3*Pass,            // hip hinge
         5*Coil - 4*Drive + 3*Back,             // lateral hip tilt
         (-8*Coil + 10*Drive + 2*Pass)*Amount,
