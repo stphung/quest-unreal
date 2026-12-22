@@ -956,12 +956,18 @@ struct Motion
                                                      : Tusk ? 2
                                                             : 7) *
                                                         FMath::Max(0., Gallop);
+        // Short-necked grazers and the boar need clearance under the
+        // muzzle. Fold the forefoot back until the snout rises into the
+        // charge, releasing before contact to preserve the original strike.
+        const bool LowHead =
+            Boar || (Grazer && M.At(TEXT("Head"), true).Z - M.At(TEXT("Neck"), true).Z < 30.);
+        const double Brace = LowHead ? Beat(Q.HurtTime, .036, .19, .255, .374) : 0.;
         const double Pitch = Charge ? (Grazer ? -5 * Wind - 11 * Hit : -4 * Wind + 4 * Snap)
                                     : (Bear ? 24 : 12) * Rear + 5 * Air - (Lizard ? 1 : 7) * Land;
         M.Move(TEXT("Body"),
                V(4 * Gallop, 9 * Wind - 11 * Hit,
-                 2 * Breath + (Tusk ? 2 : 4) * Gallop - (Charge ? 8 : 13) * Wind - 5 * Land),
-               Pitch + 4 * Flinch + (Hare ? 8 : 3) * Gallop, -4 * Gallop + 4 * Wind - 5 * Hit);
+                 2 * Breath + (Tusk ? 2 : 4) * Gallop - (Charge ? 8 : 13) * Wind - 5 * Land + 5 * Brace),
+               Pitch + 3 * Brace + 4 * Flinch + (Hare ? 8 : 3) * Gallop, -4 * Gallop + 4 * Wind - 5 * Hit);
         M.Turn(TEXT("Spine"),
                2 * Breath - 4 * Gallop - (Charge ? 3 : 9) * Wind + (Lizard ? 17 : 5) * Hit + 3 * Flinch -
                    (Bear ? 5 : 1) * Recover,
@@ -988,7 +994,7 @@ struct Motion
                     : Tusk   ? 1
                              : -6) *
                        Snap +
-                   4 * Breath - 6 * Recover - 5 * Gallop,
+                   4 * Breath - 6 * Recover - 5 * Gallop + 8 * Brace,
                7 * Flinch);
         M.Turn(TEXT("Chin"), 4 * Breath - 31 * Wind - 23 * Air + 18 * Snap - 12 * Recover);
         M.Turn(TEXT("Tail"), 13 * sin(Time * 6) + 22 * Wind - 18 * Hit, 19 * sin(Time * 4.4));
@@ -1026,7 +1032,7 @@ struct Motion
                             : 18) *
                           Rear +
                       (Cat ? 18 : 9) * Air,
-                  -Reach);
+                  17 * Brace - Reach);
             Bound(M, Key(TEXT("Hind"), S).ToString(), FMath::Frac(.49 + P), false, Charge ? 14 : 19,
                   (Hare ? 13 : 6) * Air, (Hare ? 26 : 17) * Air);
         }
@@ -1094,6 +1100,29 @@ struct Motion
         }
     }
 
+    void StormCrest(Skeleton &M, double Bank) const
+    {
+        // The crest lays back against the current. A beat later the gills
+        // flare and the heavy barbs catch up with the turn of the head.
+        const double Inhale = .5 + .5 * sin(Time * 2.84 - .46);
+        const double Billow = Beat(Q.HurtTime, .105, .316, .372, .641);
+        const double Drag = Beat(Q.HurtTime, .181, .367, .438, .73);
+        const double Release = Beat(Q.HurtTime, .372, .576, .632, .9);
+        M.Turn(TEXT("Crown"), 3 * Breath - 5 * Wind + 9 * Billow - 4 * Recover, -5 * Bank);
+        M.Turn(TEXT("Chin"), -4 - 6 * Inhale - 6 * Wind + 5 * Snap);
+        for (int S : {-1, 1})
+        {
+            const double Wave = Time * 4.8 + S * .58;
+            const double Open = 2 + 5 * Inhale + 5 * Billow;
+            M.Turn(Key(TEXT("Gills"), S), 2 * Breath - 3 * Wind, -S * Open);
+            M.Turn(Key(TEXT("Barb"), S), 5 * sin(Wave) + 7 * Wind - 11 * Drag + 4 * Release,
+                   -S * (4 * Breath + 6 * Drag) + 7 * Bank);
+            M.Turn(Key(TEXT("BarbTip"), S),
+                   8 * sin(Wave - 1.16) - 4 * Drag + 10 * Release, -8 * Bank,
+                   S * (5 * cos(Wave - .76) + 7 * Drag));
+        }
+    }
+
     void Sea(Skeleton &M)
     {
         const double T = Q.HurtTime;
@@ -1110,6 +1139,8 @@ struct Motion
             M.Turn(TEXT("Head"), 4 * Breath + 14 * Wind - 9 * Snap + 6 * Flinch);
             M.Turn(TEXT("Chin"), 5 - 5 * Breath - 32 * Wind + 5 * Snap - 18 * Recover);
             M.Turn(TEXT("Lure"), -13 * Flow + 19 * Hit - 31 * Wind + 14 * Recover);
+            if (M.Has(TEXT("BarbTipNear")))
+                StormCrest(M, Bank);
             for (int I = 0; I < 4; ++I)
             {
                 const double Wave = sin(Time * 5.1 - I * .77);
@@ -1162,17 +1193,17 @@ struct Motion
                 const FString Tag = N == 0 ? TEXT("") : N == 1 ? TEXT("Reef") : TEXT("Foam");
                 const double Phase = Time * 3.16 - N * 1.59;
                 const double Cue = T - .069 * N;
+                // The reef head hangs low on the near side. Bank its neck up
+                // as the central bite comes down so the jaw clears the path.
+                const double Brace = N == 1 ? 15 * Beat(T, .22, .385, .556, .83) : 0.;
                 for (int I = 0; I < 4; ++I)
                 {
                     const double Lash =
                         Beat(Cue, .182 + .032 * I, .325 + .018 * I, .416 + .014 * I, .736 + .035 * I);
                     const double Bend = I < 2 ? -1 : 1;
                     M.Turn(*(Tag + FString::Printf(TEXT("Sway%d"), I)),
-                           3 * sin(Phase - .6 * I) + Bend * ((N == 0   ? 21
-                                                              : N == 1 ? 9
-                                                                       : 26) *
-                                                                 Lash -
-                                                             11 * Wind),
+                           3 * sin(Phase - .6 * I) + (I == 0 ? Brace : 0.) +
+                               Bend * ((N == 0 ? 21 : N == 1 ? 9 : 26) * Lash - 11 * Wind),
                            3 * Breath + 4 * Bank);
                 }
                 M.Turn(*(Tag + TEXT("Head")), 6 * cos(Phase) + 12 * Wind - 14 * Snap + 8 * Recover);
@@ -1482,6 +1513,9 @@ struct Motion
             }
             if (Whip)
             {
+                // Fan the resting tendrils above the eyes. Release them as
+                // the torso coils, preserving the exact striking arc and tip.
+                const double Rest = 1 - Beat(T0, .075, .203, .482, .803);
                 const double Coil[] = {31, 12, -8, -15, -22, -14};
                 const double SnapBack[] = {-54, -8, 26, 47, 40, 35};
                 for (int J = 0; J < 2; ++J)
@@ -1492,8 +1526,9 @@ struct Motion
                                                  .401 + .015 * I + Drag, .729 + .025 * I);
                         const double Strength = J == 0 && Lead ? 1 : J == 1 ? .53 : .79;
                         const double Flick = sin(4.5 * Time - I * .81 + S * J);
+                        const double Lift = Lead ? 42. + Rest * (22 + 14 * J) : 21. + Rest * (18 + 10 * J);
                         M.Turn(*FString::Printf(TEXT("Whip%d%s%d"), J, Lead ? TEXT("Near") : TEXT("Far"), I),
-                               (I == 0 ? (Lead ? 42. : 21.) : 0.) * (1 - Hit) + 5 * Flick + Coil[I] * Wind +
+                               (I == 0 ? Lift * (1 - Hit) : 0.) + (5 - 2 * Rest) * Flick + Coil[I] * Wind +
                                    SnapBack[I] * Strength * Lash - 4 * Recover,
                                S * (5 * Flick + 7 * Wind - 2 * Snap));
                     }

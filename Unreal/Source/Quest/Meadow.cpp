@@ -612,6 +612,7 @@ void AMeadowHUD::Pose()
     VaultScene();
     HavenScene();
     ForgeScene();
+    StormScene();
     Dress();
     const auto FishingNow = Run.Object(TEXT("fish"));
     const auto Dungeon = Run.Object(TEXT("dungeon"));
@@ -1264,6 +1265,8 @@ void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
         HomeCamera->Destroy();
     if (ForgeCamera)
         ForgeCamera->Destroy();
+    if (GaleCamera)
+        GaleCamera->Destroy();
     if (RoadCamera)
         RoadCamera->Destroy();
     if (Stage)

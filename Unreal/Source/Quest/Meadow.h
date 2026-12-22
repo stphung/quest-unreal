@@ -80,6 +80,13 @@ class AMeadowHUD : public AHUD
     FString ForgePhase;
     bool AtForge = false;
     void ForgeScene();
+    UPROPERTY() TObjectPtr<ACameraActor> GaleCamera;
+    UPROPERTY() TObjectPtr<class UPoseableMeshComponent> LeviathanRig;
+    UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> GaleParts;
+    UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> GaleLights;
+    int HuntStage = -1;
+    double HuntStart = 0;
+    void StormScene();
     UPROPERTY() TObjectPtr<class UFont> Typeface;
     UPROPERTY() TObjectPtr<UFont> Mono;
     UPROPERTY() TObjectPtr<UMaterialInterface> Surface;
