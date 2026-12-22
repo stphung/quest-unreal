@@ -387,7 +387,13 @@ void Board::Header(const FString &Hint)
     Text(Hint.ToUpper(), 81, 39, 15, Accent, false, true, 756, 174);
     Text(Name, 79, 81, 40, Ivory, false, true, 804);
     Text(S(TEXT("difficulty")).ToUpper(), 1377, 42, 16, Sun, true, true, 255, 140);
-    Text(S(TEXT("reward")), 1377, 81, 22, Ivory, true, true, 320);
+    // Show the stake while the board or a forfeit prompt is open. Only
+    // victories earn it, and the full award appears on the result card.
+    const FString Outcome = S(TEXT("outcome"));
+    const FString Stake = Outcome.IsEmpty() ? S(TEXT("reward"))
+                        : Outcome == TEXT("Win") ? TEXT("Reward ready")
+                                                 : TEXT("No reward");
+    Text(Stake, 1377, 81, 22, Outcome.IsEmpty() ? Ivory : Mute, true, true, 320);
     Line(1204, 33, 1204, 98, A(Brass, .62), 1.5);
     Gem({1204, 65}, 6, 10, Brass);
 }
@@ -406,71 +412,263 @@ void Board::Side(const FString &Goal, const FString &Guide)
 void Board::Finish()
 {
     const FString Result = S(TEXT("outcome"));
-    if (Result.IsEmpty() && !B(TEXT("forfeit")))
+    const bool Forfeit = B(TEXT("forfeit"));
+    const bool Duel = Kind == TEXT("Morris") || Kind == TEXT("Chess");
+    if (Result.IsEmpty())
+    {
+        if (!Forfeit)
+            return;
+        Box(0, 0, 1600, 900, A(Coal, .63));
+        Fade(455, 320, 690, 284, Dye(0x282639), Dye(0x080e1b));
+        Frame(455, 320, 690, 284, Ruby);
+        TrialCrest(Kind, {800, 320}, 48, false);
+        Text(TEXT("Forfeit this challenge?"), 800, 407, 39, Ivory, true);
+        Text(TEXT("Your attempt will end without a reward."), 800, 464, 23, Mute, true, false, 609);
+        Rule(531, 507, 538);
+        Text(Duel ? TEXT("[Esc]  Confirm       [Space]  Resume")
+                  : TEXT("[Esc]  Confirm       [Any other key]  Resume"),
+             800, 552, 20, Sun, true, true, 632);
         return;
-    const bool Confirm = Result.IsEmpty(), Won = Result == TEXT("Win");
-    const C Edge = Won ? Sun : Confirm ? Ruby : Mute;
+    }
+    const bool Won = Result == TEXT("Win"), Draw = Result == TEXT("Draw");
     const double Age = Now - History.End;
-    // Let the move that caused the result land before covering the board.
-    // This is visual only. The original cooldown and inputs are unchanged.
-    const double Delay =
-        (Kind == TEXT("ShardFusion") && Won) ? N(TEXT("slideTicks")) * TickSeconds + .17 : .17;
-    const bool Acknowledged = N(TEXT("closeInMs"), -1) >= 0.;
-    if (!Confirm && Age < Delay && !Acknowledged)
-        return;
-    const double T = Confirm ? 1. : Smooth((Age - (Acknowledged ? .06 : Delay)) / .19);
-    const double Y = 447 + 28 * (1 - T);
-    Box(0, 0, 1600, 900, A(Coal, T * .58));
-    if (Won)
-        for (int I = 0; I < 38; ++I)
-        {
-            const double U = FMath::Frac(I * .53 + Age * (.42 + .03 * (I % 4)));
-            const double X = 800 + ((I % 2) ? 1 : -1) * (252 + I * 9 + 110 * U);
-            if (U > 0)
-                Star({X, Y + 260 - 540 * U}, (3 + I % 7) * sin(UE_DOUBLE_PI * U),
-                     A(I % 3 ? Sun : Accent, .76));
-        }
-    Fade(455, Y - 127, 690, 290, Dye(0x1c2c40), Dye(0x080e1b));
-    Frame(455, Y - 127, 690, 290, Edge);
-    Medal({800, Y - 126}, 42, Edge);
-    if (Won)
-        Star({800, Y - 126}, 24, Sun);
-    else
-        Gem({800, Y - 126}, 13, 23, Edge);
-    Text(Confirm                  ? TEXT("Forfeit this challenge?")
-         : Won                    ? TEXT("Victory")
-         : Result == TEXT("Draw") ? TEXT("Draw")
-         : B(TEXT("forfeit"))     ? TEXT("Forfeited")
-                                  : TEXT("Defeat"),
-         800, Y - 43, 41, Edge, true);
-    FString Detail = Confirm ? TEXT("Your attempt will end without a reward.")
-                     : Won   ? S(TEXT("reward"))
-                             : S(TEXT("name"));
-    if (!Confirm && Kind == TEXT("Go") && L(TEXT("final")).Num() == 2)
-    {
-        const auto &Scores = L(TEXT("final"));
-        Detail = FString::Printf(TEXT("Black %.0f   /   White %.0f     %s"), Scores[0]->AsNumber(),
-                                 Scores[1]->AsNumber(), Won ? *Detail : TEXT(""));
-    }
-    Text(Detail, 800, Y + 14, 24, Ivory, true, true, 609);
-    if (!Confirm && Kind == TEXT("Rune") && L(TEXT("answer")).Num())
-    {
-        const auto &Answer = L(TEXT("answer"));
-        for (int I = 0; I < Answer.Num(); ++I)
-            RuneStone({800 + (I - (Answer.Num() - 1) * .5) * 63, Y + 63}, Answer[I]->AsNumber(), 22);
-    }
-    else
-        Rule(531, Y + 64, 538);
     const double Ms = N(TEXT("closeInMs"), -1);
-    const bool Strategist = Kind == TEXT("Morris") || Kind == TEXT("Chess");
-    const FString Next = Confirm  ? (Strategist ? TEXT("[Esc]  Confirm       [Space]  Resume")
-                                                : TEXT("[Esc]  Confirm       [Any other key]  Resume"))
-                         : Ms < 0 ? TEXT("[Enter]  Acknowledge")
-                         : Ms > 0 ? FString::Printf(TEXT("Returning is available in %.1f s"), Ms / 1000.)
-                         : Won    ? TEXT("[Enter]  Claim reward")
-                                  : TEXT("[Enter]  Return to the road");
-    Text(Next, 800, Y + 112, 20, Mute, true, true, 632);
+    // Let the final move land. A key already recorded by Quest takes
+    // precedence, including while the last pair of shards is sliding.
+    const double Delay = Kind == TEXT("ShardFusion") && Won ? N(TEXT("slideTicks")) * TickSeconds + .17 : .17;
+    // A board first seen already complete has no preceding move to play.
+    const bool AtRest = History.Start == History.End;
+    if (!AtRest && Age < Delay && Ms < 0.)
+        return;
+
+    // These are observations from the final board. Quest alone decides
+    // the outcome, how much to award and when the next key is accepted.
+    auto Number = [&](const TCHAR *Key) { return FString::FromInt(int(N(Key))); };
+    auto Fraction = [](int A0, int B0) { return FString::Printf(TEXT("%d / %d"), A0, B0); };
+    auto Percent = [&](const TCHAR *Key) { return FString::Printf(TEXT("%.1f%%"), N(Key)); };
+    const FString Progress = Fraction(int(N(TEXT("score"))), int(N(TEXT("target"))));
+    FString Reason, Note;
+    TPair<FString, FString> First, Second;
+    if (Kind == TEXT("FlappyBird"))
+    {
+        Reason = Won ? TEXT("All gates cleared") : TEXT("The clockwork bird crashed");
+        First = {TEXT("Gates"), Progress};
+        Second = {TEXT("Retries left"), Number(TEXT("lives"))};
+    }
+    else if (Kind == TEXT("Snake"))
+    {
+        Reason = Won ? TEXT("The last golden rune is yours") : TEXT("The serpent fell");
+        First = {TEXT("Runes"), Progress};
+        Second = {TEXT("Length"), FString::FromInt(L(TEXT("body")).Num())};
+    }
+    else if (Kind == TEXT("Jezzball"))
+    {
+        Reason = Won ? TEXT("Chamber sealed") : TEXT("A spark shattered the wall");
+        First = {TEXT("Sealed"), Percent(TEXT("score"))};
+        Second = {TEXT("Target"), Percent(TEXT("target"))};
+    }
+    else if (Kind == TEXT("RunicShift"))
+    {
+        const int Above = int(N(TEXT("above")));
+        Reason = Won ? TEXT("All sigils below the line")
+                     : FString::Printf(TEXT("%d sigil%s above the line"), Above, Above == 1 ? TEXT("") : TEXT("s"));
+        First = {TEXT("Sigils cleared"), Number(TEXT("cleared"))};
+        Second = {TEXT("Matches"), Number(TEXT("matches"))};
+        if (N(TEXT("peak")))
+            Note = FString::Printf(TEXT("Best chain   x%.0f"), N(TEXT("peak")));
+    }
+    else if (Kind == TEXT("ShardFusion"))
+    {
+        Reason = Won ? TEXT("Target shard forged") : TEXT("No more moves remain");
+        First = {TEXT("Highest shard"), Number(TEXT("highest"))};
+        Second = {TEXT("Score"), Number(TEXT("score"))};
+    }
+    else if (Kind == TEXT("RunicLights"))
+    {
+        Reason = Won ? TEXT("Every rune is dark") : TEXT("Move limit reached");
+        First = {TEXT("Moves"), Fraction(int(N(TEXT("moves"))), int(N(TEXT("limit"))))};
+        Second = {TEXT("Par"), Number(TEXT("par"))};
+        if (Won && N(TEXT("moves")) <= N(TEXT("par")))
+            Note = N(TEXT("moves")) == N(TEXT("par")) ? TEXT("On par") : TEXT("Under par");
+    }
+    else if (Kind == TEXT("VaultWarden"))
+    {
+        Reason = Won ? TEXT("All crates in place") : TEXT("No restarts left");
+        First = {TEXT("Crates secured"), Progress};
+        Second = {TEXT("Moves"), Number(TEXT("moves"))};
+    }
+    else if (Kind == TEXT("Rune"))
+    {
+        Reason = Won ? TEXT("Sequence deciphered") : TEXT("No guesses left");
+        First = {TEXT("Guesses"), Fraction(L(TEXT("guesses")).Num(), int(N(TEXT("limit"))))};
+        Second = {TEXT("Rune slots"), Number(TEXT("slots"))};
+    }
+    else if (Kind == TEXT("Minesweeper"))
+    {
+        Reason = Won ? TEXT("All safe plates revealed") : TEXT("A trap detonated");
+        int Revealed = 0, Total = 0;
+        for (const auto &Row : L(TEXT("grid")))
+            for (const auto &Cell : Row->AsArray())
+            {
+                Revealed += Cell->AsNumber() >= 0.;
+                ++Total;
+            }
+        First = {TEXT("Safe plates"), Fraction(Revealed, Total - int(N(TEXT("total"))))};
+        Second = {TEXT("Traps"), Number(TEXT("total"))};
+    }
+    else if (Kind == TEXT("Sudoku"))
+    {
+        Reason = Won ? TEXT("The sigil matrix is complete") : TEXT("The matrix is unfinished");
+        int Given = 0, Slots = 0;
+        for (const auto &Row : L(TEXT("given")))
+            for (const auto &Cell : Row->AsArray())
+                Cell->AsBool() ? ++Given : ++Slots;
+        First = {TEXT("Your entries"), Fraction(Slots - int(N(TEXT("open"))), Slots)};
+        Second = {TEXT("Fixed sigils"), FString::FromInt(Given)};
+    }
+    else if (Kind == TEXT("Chess"))
+    {
+        Reason = Draw ? TEXT("Stalemate") : TEXT("Checkmate");
+        First = {TEXT("Half-moves"), Number(TEXT("count"))};
+        const auto &Moves = L(TEXT("moves"));
+        Second = {TEXT("Last move"), Moves.IsEmpty() ? FString(TEXT("-")) : Moves[0]->AsString()};
+    }
+    else if (Kind == TEXT("Go"))
+    {
+        Reason = Draw ? TEXT("Equal scores") : Won ? TEXT("Black leads on points") : TEXT("White leads on points");
+        const P Scores = Pair(TEXT("final"));
+        First = {TEXT("Black · You"), FString::FromInt(int(Scores.X))};
+        Second = {TEXT("White"), FString::FromInt(int(Scores.Y))};
+    }
+    else if (Kind == TEXT("Gomoku"))
+    {
+        Reason = Draw ? TEXT("Board full. No winner.") : Won ? TEXT("Five in a row") : TEXT("White made five in a row");
+        int Black = 0, White = 0;
+        for (const auto &Stone : L(TEXT("pieces")))
+        {
+            Black += Stone->AsNumber() == 1;
+            White += Stone->AsNumber() == 2;
+        }
+        First = {TEXT("Black stones"), FString::FromInt(Black)};
+        Second = {TEXT("White stones"), FString::FromInt(White)};
+    }
+    else if (Kind == TEXT("Morris"))
+    {
+        const P OnBoard = Pair(TEXT("played"));
+        Reason = Won ? (OnBoard.Y < 3 ? TEXT("The Millkeeper has too few stones") : TEXT("The Millkeeper is blocked"))
+                     : (OnBoard.X < 3 ? TEXT("Fewer than three stones left") : TEXT("No legal moves remain"));
+        First = {TEXT("Jade stones"), FString::FromInt(int(OnBoard.X))};
+        Second = {TEXT("Ember stones"), FString::FromInt(int(OnBoard.Y))};
+    }
+    if (Forfeit)
+        Reason = TEXT("You ended the challenge");
+
+    // Leave the last move and the full puzzle visible. The strategy
+    // tables are centered, so their result replaces the opponent panel.
+    const bool Centered = Duel || Kind == TEXT("Go") || Kind == TEXT("Gomoku");
+    const C Edge = Won ? Sun : Draw ? Sea : Forfeit ? Mute : Ruby;
+    const double T = AtRest ? 1. : Smooth((Age - (Ms >= 0. ? 0. : Delay)) / .25);
+    const double W = Centered ? 383. : 477., H = 600., X = 1526. - W, Y = 155.;
+    const double CX = X + .5 * W;
+    const P Crest(CX, Y + 111);
+    Box(0, 125, 1600, 660, A(Coal, .13 * T));
+    if (Kind != TEXT("FlappyBird"))
+        Fade(X - 14, 126, 1600 - X + 14, 659, Dye(0x0d1522), Dye(0x090f1e));
+    Fade(X, Y, W, H, Mix(Edge, Dye(0x172638), .92), Dye(0x080e19));
+    Fade(X + 9, Y + 9, W - 18, H - 18, Dye(0x15253a), Dye(0x0a0f19));
+    Frame(X, Y, W, H, Won ? Sun : Brass);
+    Light(Crest, W * .5, 171., A(Edge, .12 + .13 * (1. - T)));
+    // A pair of engraved wings opens behind the game's own seal.
+    for (int Sign : {-1, 1})
+        for (int I = 0; I < 4; ++I)
+        {
+            const double U = (.40 - I * .049) * W;
+            const P Root = Crest + P(Sign * 47., I * 14. - 11.);
+            const P Tip = Crest + P(Sign * (U - 30 * (1. - T)), I * 26. - 54. + 31. * (1. - T));
+            const P Mid = Tip + P(-Sign * 17., 21.);
+            Tri(Root, Tip, Mid, Mix(Edge, Coal, .69), Edge, Brass);
+            Tri(Root, Mid, Root + P(0, 18), Coal, Brass, Mix(Edge, Coal, .8));
+            Stroke(Root, Tip, A(Ivory, .73), 1.3);
+            Stroke(Root + P(0, 18), Mid, Coal, 2.2);
+        }
+    if (Won)
+        for (int I = 0; I < 29; ++I)
+        {
+            const double U = FMath::Frac(I * .531 + Age * (.35 + .024 * (I % 4)));
+            const P Point = Crest + P((I % 2 ? -1. : 1.) * (64 + I * 2.8 + 22 * U), 96 - U * 190);
+            Star(Point, (3 + I % 5) * sin(UE_DOUBLE_PI * U), A(I % 3 ? Sun : Ivory, .84 * T));
+        }
+    TrialCrest(Kind, Crest, 61. + 5. * T, Won);
+    Text(Forfeit ? TEXT("Forfeited") : Won ? TEXT("Victory") : Draw ? TEXT("Draw") : TEXT("Defeat"),
+         CX, Y + 221, 42, Edge, true, true, W - 60);
+    Text(Reason, CX, Y + 267, 22, Ivory, true, false, W - 54);
+    Rule(X + 34, Y + 303, W - 68);
+    auto Stat = [&](double U, const TPair<FString, FString> &Fact) {
+        Text(Fact.Key.ToUpper(), U, Y + 343, 15, Mute, true, true, W * .405, 98);
+        Text(Fact.Value, U, Y + 385, 31, Ivory, true, true, W * .4);
+    };
+    Stat(X + .27 * W, First);
+    Stat(X + .73 * W, Second);
+    Line(CX, Y + 330, CX, Y + 400, A(Brass, .48), 1.4);
+    Gem({CX, Y + 364}, 5, 7, Brass);
+    if (!Note.IsEmpty())
+    {
+        if (Kind == TEXT("RunicLights"))
+            for (int Sign : {-1, 1})
+                Star({CX + Sign * 70., Y + 426}, 7., Sun);
+        Text(Note, CX, Y + 426, 18, Kind == TEXT("RunicLights") ? Sun : Accent, true, true, W - 50);
+    }
+    Rule(X + 34, Y + 452, W - 68);
+    if (Kind == TEXT("Rune") && Result == TEXT("Loss") && L(TEXT("answer")).Num())
+    {
+        // Quest only publishes an answer after it has generated a code.
+        const auto &Answer = L(TEXT("answer"));
+        Text(TEXT("THE SEQUENCE"), CX, Y + 485, 15, Sun, true, true, W - 50, 126);
+        for (int I = 0; I < Answer.Num(); ++I)
+            RuneStone({CX + (I - (Answer.Num() - 1) * .5) * 63, Y + 539}, Answer[I]->AsNumber(), 25);
+    }
+    else
+    {
+        Text(Won ? TEXT("REWARD") : TEXT("CHALLENGE ENDED"), CX, Y + 497, 16, Won ? Sun : Mute,
+             true, true, W - 54, 137);
+        if (Won)
+            Light({CX, Y + 536}, W * .48, 58., A(Sun, .12));
+        const FString Reward = Won ? S(TEXT("reward")) : TEXT("No reward");
+        // Split multi-part awards at their final component. Keep commas
+        // inside Stormglass amounts and retain the leading plus signs.
+        const int Split = Reward.Find(TEXT(", +"), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+        if (Split > 0 && Reward.Len() > (Centered ? 29 : 34))
+        {
+            Text(Reward.Left(Split), CX, Y + 529, 21, Ivory, true, true, W - 56);
+            Text(Reward.Mid(Split + 2), CX, Y + 558, 21, Ivory, true, true, W - 56);
+        }
+        else
+            Text(Reward, CX, Y + 541, 26, Won ? Ivory : Mute, true, true, W - 55);
+    }
+
+    // The first accepted key starts Quest's own cooldown. A second key
+    // can dismiss the challenge only when the bridge reports zero.
+    if (Ms > 0.)
+    {
+        const double Duration = N(TEXT("closeDelayMs"));
+        Text(FString::Printf(TEXT("Continue in %.1f s"), FMath::CeilToInt(Ms / 100.) / 10.),
+             800, Duration > 0. ? 828 : 842, 21, Ivory, true);
+        if (Duration > 0.)
+            Gauge(635, 858, 330, 7, 1. - Ms / Duration, Edge);
+    }
+    else
+    {
+        const FString Action = Ms < 0. ? TEXT("Acknowledge")
+                               : Won   ? TEXT("Claim reward")
+                                       : TEXT("Return to the road");
+        const double KeyX = Action.Len() > 13 ? 654. : 682.;
+        Fade(KeyX, 820, 98, 44, Sun, Brass);
+        Fade(KeyX + 2, 822, 94, 40, Dye(0x32465c), Night);
+        Text(TEXT("Enter"), KeyX + 49, 842, 20, Sun, true);
+        Text(Action, KeyX + 116, 842, 22, Ivory);
+    }
 }
+
 bool Board::Paint()
 {
     if (Kind == TEXT("FlappyBird"))
@@ -507,6 +705,8 @@ bool Board::Paint()
         Haven();
     else if (Kind == TEXT("accounts"))
         Accounts();
+    else if (Kind == TEXT("forge"))
+        Forge();
     else if (Kind == TEXT("loom"))
         Weave();
     else

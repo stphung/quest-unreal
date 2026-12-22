@@ -74,7 +74,27 @@ void Board::Skyward()
         const P Tail = Bird + P(-25 - 8 * I, -I * Rise * 7 + 3 * sin(21 * Now - I * .7));
         Star(Tail, (14 - I) * .33, A(Sun, 1 - I / 14.));
     }
-    Light(Bird, 74, 54, A(Sun, .10));
+    // A short downwash follows the mechanical wing stroke. Its duration
+    // comes from the game's flap timer so buffering an input cannot fire it.
+    const double Flap = N(TEXT("flap"));
+    if (Flap > 0. && !Wait)
+    {
+        for (int I = 0; I < 3; ++I)
+        {
+            const P Q = Bird + P(-21 - I * 10, 11 + (1. - Flap) * (29 - I * 5));
+            const P V(-6 - I * 2, 13 - I * 2);
+            Stroke(Q, Q + V, A(Ivory, .72 * Flap), 1.9);
+            Star(Q + V, 3.4 * Flap, A(Sun, Flap));
+        }
+    }
+    Light(Bird, 73, 52, A(Sun, .09 + .11 * Flap));
+    const double Crash = Now - History.Lost;
+    if (Crash < .41)
+    {
+        const C Edge = A(Ruby, .49 * (1. - Smooth(Crash / .41)));
+        Fade(X, Y, W, 82, Edge, A(Ruby, 0));
+        Fade(X, Y + H - 82, W, 82, A(Ruby, 0), Edge);
+    }
     if (Now - History.Pulse < .53)
     {
         const double T = Smooth((Now - History.Pulse) / .53);
@@ -91,10 +111,11 @@ void Board::Skyward()
     if (Wait)
     {
         Fade(X, Y + H - 147, W, 117, A(Night, 0), A(Night, .86));
-        const FString Prompt = N(TEXT("lives")) < N(TEXT("maxLives")) ? TEXT("Ready for another flight")
-                                                                      : TEXT("Fly between the brass gates");
+        const bool Retry = N(TEXT("lives")) < N(TEXT("maxLives"));
+        const FString Prompt = Retry ? TEXT("Flight interrupted. Take off again.")
+                                    : TEXT("Fly between the brass gates");
         Text(Prompt, 800, Y + H - 80, 26, Ivory, true);
-        Keys({{TEXT("Space / Up"), TEXT("Take flight")}});
+        Keys({{TEXT("Space / Up"), Retry ? TEXT("Retry") : TEXT("Take flight")}});
     }
     else
         Keys({{TEXT("Space / Up"), TEXT("Flap")}});

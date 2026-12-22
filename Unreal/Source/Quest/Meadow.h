@@ -71,6 +71,14 @@ class AMeadowHUD : public AHUD
     TArray<float> HomeTimes;
     bool AtHome = false;
     void HavenScene();
+    UPROPERTY() TObjectPtr<ACameraActor> ForgeCamera;
+    UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> ForgeParts;
+    UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> ForgeLights;
+    int ForgeBeat = -1;
+    float ForgeTime = 0;
+    FString ForgePhase;
+    bool AtForge = false;
+    void ForgeScene();
     UPROPERTY() TObjectPtr<class UFont> Typeface;
     UPROPERTY() TObjectPtr<UFont> Mono;
     UPROPERTY() TObjectPtr<UMaterialInterface> Surface;

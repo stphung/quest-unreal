@@ -360,9 +360,16 @@ void Board::Traps()
                                            : FString::Printf(TEXT("%d adjacent trap%s"), Chosen,
                                                      Chosen == 1 ? TEXT("") : TEXT("s"));
     Text(Status, 1280, 719, 23, Chosen == Flagged || Chosen == Triggered ? Ruby : Accent, true, true, 407);
+    TArray<FString> Inactive;
+    // On the opening click Quest places the traps even on a flagged
+    // plate. From then on flags protect the plate against revealing it.
+    if (B(TEXT("started")) && Chosen != Hidden)
+        Inactive.Add(TEXT("Enter"));
+    if (Chosen != Hidden && Chosen != Flagged)
+        Inactive.Add(TEXT("F"));
     Keys({{TEXT("Arrows"), TEXT("Move")},
           {TEXT("Enter"), TEXT("Reveal")},
-          {TEXT("F"), Chosen == Flagged ? TEXT("Unflag") : TEXT("Flag")}});
+          {TEXT("F"), Chosen == Flagged ? TEXT("Unflag") : TEXT("Flag")}}, Inactive);
 }
 
 void Board::Matrix()
@@ -496,8 +503,13 @@ void Board::Matrix()
                            : Blank  ? TEXT("Enter a number")
                                     : TEXT("Your sigil");
     Text(Status, 1280, 719, 23, Clash ? Ruby : Locked ? Ivory : Blank ? Accent : Sea, true, true, 408);
+    TArray<FString> Inactive;
+    if (Locked)
+        Inactive.Add(TEXT("1 - 9"));
+    if (Locked || Blank)
+        Inactive.Add(TEXT("Backspace / Del"));
     Keys({{TEXT("Arrows"), TEXT("Move")},
           {TEXT("1 - 9"), TEXT("Place")},
-          {TEXT("Backspace / Del"), TEXT("Clear")}});
+          {TEXT("Backspace / Del"), TEXT("Clear")}}, Inactive);
 }
 } // namespace Trials

@@ -193,23 +193,24 @@ void Board::Runes()
     for (int J : {228, 664})
         Line(J, 177, J, 691, A(Brass, .52), 1.2);
     const FString Warning = S(TEXT("warning"));
-    bool Filled = true;
-    int Selected = -1;
+    const bool Playing = S(TEXT("outcome")).IsEmpty();
+    int Occupied = 0, Selected = -1;
     for (int I = 0; I < Draft.Num(); I++)
+        if (!Draft[I]->IsNull())
+        {
+            ++Occupied;
+            if (I == Cursor)
+                Selected = Draft[I]->AsNumber();
+        }
+    const bool Filled = Occupied == Slots;
+    if (Playing)
     {
-        if (Draft[I]->IsNull())
-            Filled = false;
-        else if (I == Cursor)
-            Selected = Draft[I]->AsNumber();
+        const FString Prompt = !Warning.IsEmpty() ? Warning
+                               : Filled           ? TEXT("Press Enter to submit.")
+                               : Selected >= 0    ? TEXT("Use Left or Right to choose another slot.")
+                                                  : TEXT("Use Up or Down to choose a rune.");
+        Text(Prompt, 536, 714, 21, !Warning.IsEmpty() ? Ruby : Filled ? Sun : Mute, true, false, 781);
     }
-    Text(!Warning.IsEmpty() ? Warning
-         : Filled           ? TEXT("Press Enter to submit.")
-                            : TEXT("Use Up or Down to choose a rune."),
-         536, 714, 21,
-         !Warning.IsEmpty() ? Ruby
-         : Filled           ? Sun
-                            : Mute,
-         true, false, 781);
     const TCHAR *Labels[] = {TEXT("No match"), TEXT("Right rune, wrong slot"), TEXT("Right rune and slot")};
     for (int J = 0; J < 3; ++J)
     {
@@ -227,9 +228,16 @@ void Board::Runes()
         if (Selected == I)
             Focus(Slot, 49, 60, Ivory);
     }
+    // Duplicate checks belong to the original submit action, including
+    // the first submission that generates the code. Only gate empty slots.
+    TArray<FString> Inactive;
+    if (!Filled)
+        Inactive.Add(TEXT("Enter"));
+    if (!Occupied && !Cursor)
+        Inactive.Add(TEXT("F"));
     Keys({{TEXT("Up / Down"), TEXT("Cycle")},
           {TEXT("Left / Right"), TEXT("Slot")},
           {TEXT("Enter"), TEXT("Submit")},
-          {TEXT("F"), TEXT("Clear")}});
+          {TEXT("F"), TEXT("Clear row")}}, Inactive);
 }
 } // namespace Trials

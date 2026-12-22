@@ -46,6 +46,15 @@ struct Memory
     FString Tag;
     TMap<int, double> Ages;
     TMap<int, int> Values;
+    // Retain only the last presented board and the observed wall at impact.
+    // Rust can reset the chamber before another frame is drawn.
+    View PreviousBoard, BrokenWall;
+    double BreakTime = -10, SealTime = -10, SealGain = 0;
+    P SealOrigin = P::ZeroVector, Pickup = P::ZeroVector;
+    TArray<int32> NewlySealed;
+    // A slide updates Quest's score before the crystals visually meet.
+    double MergeTime = -10, SpawnTime = -10;
+    int SpawnCell = INDEX_NONE, MergedPoints = 0;
     void Begin(const View &State, double Time, const FString &Name);
 };
 

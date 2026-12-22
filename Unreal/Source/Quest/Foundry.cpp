@@ -92,7 +92,7 @@ void Obelisk(Board &B, P Base, C Ink, double Power)
 void Board::Tiles()
 {
     const auto &After = L(TEXT("grid")), &Before = L(TEXT("before"));
-    const int Rows = After.Num(), High = N(TEXT("highest")), Target = N(TEXT("target"));
+    const int Rows = After.Num(), Target = N(TEXT("target"));
     const double Phase = N(TEXT("sliding")), Ticks = N(TEXT("slideTicks"));
     const double Step = 578. / Rows, X = 251., Y = 167.;
     auto Center = [&](int R, int J) { return P(X + (J + .5) * Step, Y + (R + .5) * Step); };
@@ -104,7 +104,71 @@ void Board::Tiles()
     Side(FString::Printf(TEXT("Forge a %d shard."), Target),
          TEXT("Slide the whole board. Equal shards fuse in pairs. Leave room for the new shard after each "
               "slide."));
-    const double Spark = 1. - Smooth((Now - History.Pulse) / .44);
+    // Rust commits the new board at the start of a slide. Until the
+    // shards meet, the side counters describe the board actually in view.
+    const int Stage = FMath::RoundToInt(Phase * Ticks);
+    const auto &Display = Stage > 0 ? Before : After;
+    int High = 0, Empty = 0;
+    for (const auto &LineCells : Display)
+        for (const auto &Tile : LineCells->AsArray())
+        {
+            const int Value = Tile->AsNumber();
+            High = FMath::Max(High, Value);
+            if (!Value)
+                ++Empty;
+        }
+    if (History.PreviousBoard != History.Last)
+    {
+        const auto &Prior = History.PreviousBoard;
+        const bool Sliding = Prior && Prior->GetNumberField(TEXT("sliding")) > 0.;
+        // Read the merged destinations directly. A score delta across
+        // two snapshots can also contain earlier slides in a replay.
+        auto MergeValue = [&](const List &Merges) {
+            int Points = 0;
+            for (const auto &V : Merges)
+            {
+                const int Cell = Index(V->AsArray());
+                Points += int(After[Cell / Rows]->AsArray()[Cell % Rows]->AsNumber());
+            }
+            return Points;
+        };
+        if (Stage)
+        {
+            History.SpawnCell = INDEX_NONE;
+            History.MergeTime = -10;
+            History.MergedPoints = MergeValue(L(TEXT("merges")));
+        }
+        if (!Stage && Sliding)
+        {
+            // A tile first appears in a previously empty cell on the
+            // committed board. Never roll a spawn or infer its value.
+            const auto &Old = Prior->GetArrayField(TEXT("grid"));
+            for (int I = 0; I < Rows; ++I)
+                for (int J = 0; J < Rows; ++J)
+                    if (!Old[I]->AsArray()[J]->AsNumber() && After[I]->AsArray()[J]->AsNumber())
+                    {
+                        History.SpawnCell = I * Rows + J;
+                        History.SpawnTime = Now;
+                    }
+        }
+        const bool FirstFlash = N(TEXT("flash")) > 0. && (!Prior || !Prior->GetNumberField(TEXT("flash")));
+        if (!Stage && (Sliding || FirstFlash))
+        {
+            // Use the slide's destination list if the one-tick flash was
+            // skipped between frames. A stationary flash never retriggers.
+            const auto &Merges = Sliding ? Prior->GetArrayField(TEXT("merges")) : L(TEXT("merges"));
+            if (!Merges.IsEmpty())
+            {
+                History.MergedPoints = MergeValue(Merges);
+                History.MergeTime = Now;
+                for (const auto &V : Merges)
+                    History.Ages.Add(Index(V->AsArray()), Now);
+            }
+        }
+        History.PreviousBoard = History.Last;
+    }
+    const int ShownScore = int(N(TEXT("score"))) - (Stage ? History.MergedPoints : 0);
+    const double Spark = 1. - Smooth((Now - History.MergeTime) / .51);
     const C Ember = Dye(0xf5602e);
     const C Active = Crystal(High);
     for (int Sign : {-1, 1})
@@ -124,7 +188,6 @@ void Board::Tiles()
         }
     // A move contains the merged value for both paths. Only the pre-slide
     // grid tells us which two shards the player actually saw.
-    const int Stage = FMath::RoundToInt(Phase * Ticks);
     if (History.Values.FindRef(-1) != Stage)
     {
         History.Values.Add(-1, Stage);
@@ -139,14 +202,7 @@ void Board::Tiles()
             const auto &Move = V->AsArray();
             Routes.Add(Index(Move[0]->AsArray()), Index(Move[1]->AsArray()));
         }
-    if (N(TEXT("flash")) > 0)
-        for (const auto &V : L(TEXT("merges")))
-        {
-            const int I = Index(V->AsArray());
-            if (Now - History.Ages.FindRef(I) > .17 || !History.Ages.Contains(I))
-                History.Ages.Add(I, Now);
-        }
-    const auto &Display = Stage > 0 ? Before : After;
+    const double SpawnAge = (Now - History.SpawnTime) / .37;
     for (int Pass = 0; Pass < 2; ++Pass)
         for (int Row = 0; Row < Rows; ++Row)
             for (int Col = 0; Col < Rows; ++Col)
@@ -168,10 +224,19 @@ void Board::Tiles()
                     }
                     Q = M;
                 }
-                const double Burst = History.Ages.Contains(Source)
+                const double Burst = !Stage && History.Ages.Contains(Source)
                                          ? 1. - Smooth((Now - History.Ages.FindRef(Source)) / .25)
                                          : 0.;
-                Prism(*this, Q, Value, Step * (.442 + Lift + .044 * Burst), Burst);
+                const bool New = Source == History.SpawnCell && SpawnAge >= 0. && SpawnAge < 1.;
+                const double Grow = New ? 1. - Smooth(SpawnAge * 2.5) : 0.;
+                Prism(*this, Q, Value, Step * (.442 + Lift + .044 * Burst - .088 * Grow), Burst);
+                if (New)
+                {
+                    const double Energy = 1. - Smooth(SpawnAge);
+                    Ring(Q, Step * (.34 + .15 * Smooth(SpawnAge)), A(Sea, .9 * Energy), 2.8);
+                    for (int K = 0; K < 4; ++K)
+                        Star(Q + Ray((K + .5) * Tau / 4.) * (.47 * Step), 8 * Energy, Ivory);
+                }
             }
     for (int I = 0; I < Rows * Rows; ++I)
         if (History.Ages.Contains(I))
@@ -189,9 +254,9 @@ void Board::Tiles()
             Ring(Q, 51 + Age * 52, A(Sun, .59 * (1. - Age)), 3. * (1. - Age));
         }
     Text(TEXT("SCORE"), 964, 39, 16, Mute, false, true, 124, 116);
-    Text(FString::FromInt(N(TEXT("score"))), 962, 80, 30 + 4 * Spark, Sun);
-    if (Spark > 0 && History.Gain > 0)
-        Text(FString::Printf(TEXT("+%d"), History.Gain), 1102, 69 - 13 * (1 - Spark), 23,
+    Text(FString::FromInt(ShownScore), 962, 80, 30 + 4 * Spark, Sun, false, true, 98);
+    if (Spark > 0 && History.MergedPoints > 0)
+        Text(FString::Printf(TEXT("+%d"), History.MergedPoints), 1102, 69 - 13 * (1 - Spark), 23,
              A(Green, FMath::Min(1., 2 * Spark)), true, true, 93);
     Text(TEXT("HIGHEST"), 1160, 422, 16, Mute, true, true, 145, 115);
     Text(TEXT("TARGET"), 1405, 422, 16, Mute, true, true, 145, 115);
@@ -205,13 +270,13 @@ void Board::Tiles()
         Stroke(Q + P(-6, 10), Q + P(3, 0), Hot, 4);
     }
     Rule(1074, 623, 414);
-    Mark(1074, 662, 415, TEXT("Empty spaces"), FString::FromInt(N(TEXT("empty"))),
-         N(TEXT("empty")) ? Ivory : Ruby);
-    Gauge(1075, 696, 410, 10, N(TEXT("empty")) / (Rows * Rows), N(TEXT("empty")) > 2 ? Sea : Ember);
-    Text(Stage              ? TEXT("Sliding")
-         : N(TEXT("flash")) ? TEXT("Fusing")
-                            : TEXT("Ready to slide"),
-         1282, 744, 19, Accent, true);
+    Mark(1074, 662, 415, TEXT("Empty spaces"), FString::FromInt(Empty), Empty ? Ivory : Ruby);
+    Gauge(1075, 696, 410, 10, double(Empty) / (Rows * Rows), Empty > 2 ? Sea : Ember);
+    if (S(TEXT("outcome")).IsEmpty())
+        Text(Stage              ? TEXT("Sliding")
+             : N(TEXT("flash")) ? TEXT("Fusing")
+                                : TEXT("Ready to slide"),
+             1282, 744, 19, Accent, true);
     const bool Locked = Stage || N(TEXT("flash")) > 0.;
     Keys({{TEXT("Arrows"), TEXT("Slide")}}, Locked ? TArray<FString>{TEXT("Arrows")} : TArray<FString>{});
 }

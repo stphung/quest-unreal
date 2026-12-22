@@ -63,6 +63,10 @@ void Board::Lights()
     const auto &Grid = L(TEXT("grid"));
     const int Count = Grid.Num(), Limit = N(TEXT("limit")), Moves = N(TEXT("moves")), Lit = N(TEXT("lit"));
     const P Cursor = Pair(TEXT("cursor"));
+    const bool Playing = S(TEXT("outcome")).IsEmpty();
+    auto Affected = [&](int Row, int Col) {
+        return Playing && FMath::Abs(Cursor.X - Row) + FMath::Abs(Cursor.Y - Col) <= 1.;
+    };
     const double Step = 566. / Count, X = 257., Y = 174.;
     const C Moon = Dye(0x82d8f2), Tile = Dye(0x183541);
     Accent = Moon;
@@ -107,7 +111,7 @@ void Board::Lights()
         for (int J = 0; J < Count; ++J)
         {
             const P Q = Cell(I, J);
-            const bool Touch = FMath::Abs(Cursor.X - I) + FMath::Abs(Cursor.Y - J) <= 1.;
+            const bool Touch = Affected(I, J);
             C Slate = Touch ? Dye(0x227183) : Tile;
             const double R = Step * .493;
             Fade(Q.X - R, Q.Y - R, R * 2, R * 2, Slate, Mix(Slate, Night, .63));
@@ -132,7 +136,7 @@ void Board::Lights()
             const P Q = Cell(I, J);
             const int ID = I * Count + J;
             const bool On = Grid[I]->AsArray()[J]->AsBool();
-            const bool Touch = FMath::Abs(Cursor.X - I) + FMath::Abs(Cursor.Y - J) <= 1.;
+            const bool Touch = Affected(I, J);
             if (History.Values.Contains(ID) && History.Values.FindRef(ID) != int(On))
                 History.Ages.Add(ID, Now);
             History.Values.Add(ID, int(On));
@@ -148,7 +152,8 @@ void Board::Lights()
             }
             SunLens(*this, Q, Step * .346, On, Touch, Spark);
         }
-    Focus(Aim, Step * .989, Step * .989, Ivory);
+    if (Playing)
+        Focus(Aim, Step * .989, Step * .989, Ivory);
     Text(TEXT("MOVES LEFT"), 979, 39, 15, Mute, true, true, 170, 112);
     Text(FString::FromInt(Limit - Moves), 979, 79, 34, Limit - Moves <= 3 ? Ruby : Sun, true);
     Mark(1074, 461, 414, TEXT("Lights on"), FString::Printf(TEXT("%d / %.0f"), Lit, N(TEXT("total"))), Sun);
@@ -157,7 +162,8 @@ void Board::Lights()
     Gauge(1074, 597, 411, 11, double(Moves) / Limit, Moon);
     Mark(1074, 664, 414, TEXT("Par"), FString::FromInt(N(TEXT("par"))));
     Rule(1074, 703, 412);
-    Text(TEXT("The blue cross shows what will flip."), 1279, 742, 19, Moon, true, false, 418);
+    if (Playing)
+        Text(TEXT("The blue cross shows what will flip."), 1279, 742, 19, Moon, true, false, 418);
     Keys({{TEXT("Space"), TEXT("Flip lights")}, {TEXT("Arrows"), TEXT("Move")}});
 }
 } // namespace Trials

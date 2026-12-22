@@ -1025,22 +1025,33 @@ struct Table
             Note(1187, 648, TEXT("Threaten the enemy king so that no move can save it."));
             return;
         }
-        Label(1187, 546, TEXT("Recent moves"), Foe);
+        MoveLedger(1187.);
+    }
+    void MoveLedger(double X)
+    {
+        const auto &Moves = Art.L(TEXT("moves"));
+        if (!Moves.Num())
+        {
+            Label(X, 546, TEXT("Recent moves"), Friend);
+            Art.Text(TEXT("No moves played"), X, 597, 24, Ivory, false, true, 310);
+            return;
+        }
+        Label(X, 546, TEXT("Recent moves"), Finished ? Friend : Foe);
         const int Total = int(Art.N(TEXT("count")));
-        Art.Text(TEXT("White"), 1301, 591, 18, Ivory, true);
-        Art.Text(TEXT("Black"), 1430, 591, 18, Ivory, true);
+        Art.Text(TEXT("White"), X + 114, 591, 18, Ivory, true);
+        Art.Text(TEXT("Black"), X + 243, 591, 18, Ivory, true);
         const int Newest = (Total + 1) / 2;
         for (int Row = 0; Row < FMath::Min(Newest, 3); ++Row)
         {
             const int Number = Newest - Row;
             const double Y = 632. + Row * 42;
-            Art.Box(1182, Y - 18, 318, 36, A(Row == 0 ? Foe : Iron, Row == 0 ? .115 : .14));
-            Art.Text(FString::FromInt(Number), 1209, Y, 17, Mute, true);
+            Art.Box(X - 5, Y - 18, 318, 36, A(Row == 0 ? Foe : Iron, Row == 0 ? .115 : .14));
+            Art.Text(FString::FromInt(Number), X + 22, Y, 17, Mute, true);
             for (int Side : {0, 1})
             {
                 const int Id = Total - (Number * 2 - 1 + Side);
                 if (Moves.IsValidIndex(Id))
-                    Art.Text(Moves[Id]->AsString(), 1301 + Side * 129, Y, 21, Id ? Ivory : Sun, true,
+                    Art.Text(Moves[Id]->AsString(), X + 114 + Side * 129, Y, 21, Id ? Ivory : Sun, true,
                              true, 113);
             }
         }
@@ -1122,6 +1133,71 @@ struct Table
         Note(99, 659, TEXT("Connect five black stones in a row, column or diagonal to win."));
         Note(1187, 659, TEXT("If White lines up four, block the open end on your next move."));
     }
+    // At game over keep useful facts on the player's side of the board.
+    // The opposing banner gives way to the result and award.
+    void FinalNotes()
+    {
+        if (Chess)
+        {
+            MoveLedger(99.);
+            return;
+        }
+        if (Go)
+        {
+            Label(99, 546, TEXT("Captures"), Friend);
+            for (int Side : {0, 1})
+            {
+                const double Y = 593. + 43. * Side;
+                Stone(Art, {114, Y}, 13., Side != 0);
+                const int TakenBySide = int(Art.N(Side ? TEXT("white") : TEXT("black")));
+                Art.Mark(143, Y, 270, Side ? TEXT("White") : TEXT("Black"),
+                         FString::FromInt(TakenBySide), Side ? Ivory : Friend);
+            }
+            Note(99, 683, TEXT("Scores count stones and enclosed points. White’s bonus is included."));
+            return;
+        }
+        if (Morris)
+        {
+            Label(99, 546, TEXT("Stones on the board"), Friend);
+            for (int Side : {0, 1})
+            {
+                const double Y = 595. + 46. * Side;
+                const C Tint = Side ? Foe : Friend;
+                Art.Text(Side ? TEXT("Ember") : TEXT("Jade"), 99, Y, 18, Tint, false, true, 72);
+                for (int I = 0; I < Totals[Side]; ++I)
+                    Stone(Art, {189. + I * 26., Y}, 11.6, Side == 0, Tint);
+            }
+            const P Hands = Art.Pair(TEXT("hand"), {0., 0.});
+            if (Hands.X || Hands.Y)
+                Note(99, 689, FString::Printf(TEXT("In hand   %.0f jade   /   %.0f ember"), Hands.X, Hands.Y));
+            else if (Last >= 0 && Last < Count && !Men[Last])
+                Note(99, 689, TEXT("The last move was a capture."));
+            return;
+        }
+
+        const auto &Winning = Art.L(TEXT("line"));
+        if (Winning.Num())
+        {
+            Label(99, 546, TEXT("Winning line"), Friend);
+            const double Step = 273. / FMath::Max(1, Winning.Num() - 1);
+            Art.Line(119, 604, 392, 604, Sun, 2);
+            for (int I = 0; I < Winning.Num(); ++I)
+            {
+                const int At = Index(ReadPoint(Winning[I]));
+                if (At < 0 || At >= Count)
+                    continue;
+                const double X = 119. + I * Step;
+                Stone(Art, {X, 604}, FMath::Min(18., Step * .41), Men[At] == 2);
+                Art.Text(Coordinate(At), X, 655, 18, Ivory, true, true, Step * .91);
+            }
+        }
+        else
+        {
+            Label(99, 546, TEXT("Final position"), Friend);
+            Art.Mark(99, 597, 310, TEXT("Stones placed"), FString::FromInt(int(Art.N(TEXT("count")))), Ivory);
+            Note(99, 648, TEXT("Neither side completed a line of five."));
+        }
+    }
     void Paint()
     {
         Art.Accent = Friend;
@@ -1136,8 +1212,11 @@ struct Table
             GridBoard();
         Settle();
         Identity(true);
-        Identity(false);
-        if (Chess)
+        if (!Finished)
+            Identity(false);
+        if (Finished)
+            FinalNotes();
+        else if (Chess)
             ChessNotes();
         else if (Morris)
             MillNotes();

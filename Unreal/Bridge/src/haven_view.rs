@@ -656,6 +656,55 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "record original time-stepped upgrade frames for Unreal"]
+    fn soulforge_in_motion() {
+        let mut s = session();
+        let start = MAX_ENHANCEMENT_LEVEL - 3;
+        s.enhancement.set_level(0, start);
+        let price = soul_tithe_cost(start + 1).unwrap();
+        s.state.prestige_rank = price;
+        let mut tape = Map::new();
+        for input in [&["S"][..], &["Enter"], &["Right"], &["Enter"]] {
+            keys(&mut s, input);
+            let panel = s.panel();
+            let chosen = panel["forge"]["phase"] == "Hammering";
+            let duration = if chosen {
+                panel["forge"]["animation"]["total"].as_u64().unwrap()
+            } else {
+                1000 / quest::TICK_INTERVAL_MS
+            };
+            for _ in 0..duration {
+                s.render(vec![]);
+                let frame: Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
+                assert_eq!(frame["panel"]["forge"]["result"], Value::Null);
+                tape.insert(format!("{:04}", tape.len()), frame);
+                s.forge_tick();
+            }
+        }
+        let panel = s.panel();
+        assert_eq!(panel["forge"]["result"]["newLevel"], start + 1);
+        for _ in 0..panel["forge"]["animation"]["total"].as_u64().unwrap()
+            + 1000 / quest::TICK_INTERVAL_MS
+        {
+            s.render(vec![]);
+            let frame: Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
+            tape.insert(format!("{:04}", tape.len()), frame);
+            s.forge_tick();
+        }
+        assert_eq!(s.state.prestige_rank, 0);
+        assert_eq!(s.enhancement.total_successes, 1);
+        if env::var_os("QUEST_CAPTURE_HAVEN").is_some() {
+            let dir = Path::new("../Saved/ArtReview");
+            fs::create_dir_all(dir).unwrap();
+            fs::write(
+                dir.join("Smithing.json"),
+                serde_json::to_vec(&tape).unwrap(),
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
     fn full_haven_prestige_vault_and_soulforge_paths() {
         let mut gallery = Gallery::default();
         let s = build_haven(&mut gallery);

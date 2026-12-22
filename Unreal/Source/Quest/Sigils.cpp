@@ -110,8 +110,7 @@ void Board::Surge()
     Accent = Danger ? Ruby : Amethyst;
     Header(TEXT("The rising altar"));
     Side(TEXT("Clear every sigil above the gold line."),
-         TEXT("Swap a pair to line up three or more alike across or down. Falling sigils can set off a "
-              "chain."));
+         TEXT("Swap the outlined pair, even with one space empty. Match three or more alike across or down."));
     auto Seat = [&](double Row, double Column) { return P(X + (Column + .5) * Step, Y + (Row + .5) * Step); };
     // Concentric astrolabe, with the two counterweights tracking the next rise.
     const P Hub(540, 452);
@@ -216,11 +215,52 @@ void Board::Surge()
     }
     const P Cursor = Pair(TEXT("cursor"));
     const P Q = Seat(Cursor.X, Cursor.Y + .5);
-    Focus(Q, Step * 2 + 3, Step + 3, Ivory);
-    for (int J : {-1, 1})
+    // Live boards publish the phase and input availability. Older replays
+    // have only the path directions and the cells flashing before a clear.
+    FString Motion = S(TEXT("motion"));
+    if (!D.HasField(TEXT("motion")))
     {
-        const P T = Q + P(0, J * (Step * .5 + 5));
-        Tri(T + P(-9, 6 * J), T + P(9, 6 * J), T - P(0, 3 * J), Ivory);
+        if (L(TEXT("paths")).Num())
+        {
+            const auto &Path = L(TEXT("paths"))[0]->AsArray();
+            const double From = Path[1]->AsNumber(), To = Path[3]->AsNumber();
+            Motion = From == To ? TEXT("Swap") : From < To ? TEXT("Fall") : TEXT("Rise");
+        }
+        else
+            for (const auto &LineCells : Clearing)
+                for (const auto &Cell : LineCells->AsArray())
+                    if (Cell->AsBool())
+                        Motion = TEXT("Clear");
+    }
+    bool Raise = Motion.IsEmpty();
+    D.TryGetBoolField(TEXT("canRaise"), Raise);
+    const auto &Row = Grid[int(Cursor.X)]->AsArray();
+    const bool HasLeft = Row[int(Cursor.Y)]->AsNumber() != 0;
+    const bool HasRight = Row[int(Cursor.Y) + 1]->AsNumber() != 0;
+    bool CanSwap = Raise && (HasLeft || HasRight);
+    D.TryGetBoolField(TEXT("canSwap"), CanSwap);
+    const bool Finished = !S(TEXT("outcome")).IsEmpty();
+    if (!Finished)
+    {
+        const C Edge = CanSwap ? Ivory : Mute;
+        Focus(Q, Step * 2 + 3, Step + 3, Edge);
+        // A single arrow points into the vacant space. Two arrows trade
+        // places. Keep the badge off the gold line and out of the symbols.
+        if (CanSwap && !Waiting)
+        {
+            const double SideY = Cursor.X == N(TEXT("targetRow")) + 1 ? 1. : -1.;
+            const P Center = Q + P(0, SideY * Step * .51);
+            const double Span = 14. + 2. * Pulse;
+            Ellipse(Center, 23., 9., Coal, 20);
+            Stroke(Center - P(Span - 4., 0), Center + P(Span - 4., 0), Ivory, 2.5);
+            for (int Sign : {-1, 1})
+            {
+                if (Sign > 0 ? !HasLeft : !HasRight)
+                    continue;
+                const P Tip = Center + P(Sign * (Span + 1), 0);
+                Tri(Tip, Tip - P(Sign * 8, 5.4), Tip - P(Sign * 8, -5.4), Ivory);
+            }
+        }
     }
     if (History.Values.FindRef(-1) != Chain)
     {
@@ -240,42 +280,45 @@ void Board::Surge()
                 Star(Badge + Ray(J * Tau / 12 + Now * .47) * (88 + 12 * cos(J + Now * 6)), 4 + 4 * Pop,
                      Ivory);
             }
-        Text(Left ? FString::FromInt(N(TEXT("above"))) : FString::Printf(TEXT("x%d"), Chain), Badge.X,
-             Badge.Y - 10, 45 + (!Left ? Pop * 10 : 0), LightColor, true);
+        const FString Count = Chain ? FString::Printf(TEXT("x%d"), Chain) : TEXT("-");
+        Text(Left ? FString::FromInt(N(TEXT("above"))) : Count, Badge.X, Badge.Y - 10,
+             45 + (!Left ? Pop * 10 : 0), LightColor, true);
         Text(Left ? TEXT("ABOVE") : TEXT("CHAIN"), Badge.X, Badge.Y + 28, 14, Mute, true, true, 106, 105);
     }
     Text(TEXT("ATTEMPTS"), 907, 42, 16, Mute, false, true, 154, 106);
     Lives(929, 82);
-    Mark(1074, 455, 404, TEXT("Cleared"), FString::FromInt(N(TEXT("cleared"))), Sun);
-    Mark(1074, 502, 404, TEXT("Best chain"), FString::Printf(TEXT("x%.0f"), N(TEXT("peak"))), Accent);
+    Mark(1074, 424, 404, TEXT("Sigils cleared"), FString::FromInt(N(TEXT("cleared"))), Sun);
+    Mark(1074, 465, 404, TEXT("Matches"), FString::FromInt(N(TEXT("matches"))), Ivory);
+    Mark(1074, 506, 404, TEXT("Best chain"),
+         N(TEXT("peak")) ? FString::Printf(TEXT("x%.0f"), N(TEXT("peak"))) : TEXT("-"), Accent);
     Rule(1074, 541, 411);
     Text(TEXT("NEXT ROW"), 1074, 576, 16, Mute, false, true, 190, 127);
-    Text(FString::Printf(TEXT("%.1f s"), FMath::Max(0., (N(TEXT("interval")) - N(TEXT("rise"))) / 1000.)),
-         1410, 576, 22, Accent, true);
+    const double Remaining = FMath::Max(0., (N(TEXT("interval")) - N(TEXT("rise"))) / 1000.);
+    const bool Paused = Waiting || !Motion.IsEmpty() || Finished || B(TEXT("forfeit"));
+    Text(Paused ? TEXT("Paused") : FString::Printf(TEXT("%.1f s"), Remaining), 1410, 576, 22, Accent, true);
     Gauge(1074, 602, 408, 9, Rise, Accent);
     const auto &Next = L(TEXT("next"));
     for (int I = 0; I < Next.Num(); ++I)
         Symbol({1128. + I * 60, 662}, Next[I]->AsNumber(), 26);
     const bool Restart = N(TEXT("lives")) < N(TEXT("maxLives"));
-    Text(Waiting     ? (Restart ? TEXT("Space to try again") : TEXT("Space to begin"))
-         : Danger    ? TEXT("Keep the top row clear!")
-         : Chain > 1 ? TEXT("Chain reaction!")
-                     : TEXT("Watch the rising row"),
-         1278, 731, 22, Waiting ? Sun : Accent, true);
+    if (!Finished)
+    {
+        const FString Activity =
+            Waiting                 ? (Restart ? TEXT("Space to try again") : TEXT("Space to begin"))
+            : Motion == TEXT("Swap")  ? TEXT("Swapping sigils")
+            : Motion == TEXT("Rise")  ? TEXT("A new row rises")
+            : Motion == TEXT("Clear") ? (Chain > 1 ? TEXT("Chain reaction!") : TEXT("Clearing sigils"))
+            : Motion == TEXT("Fall")  ? TEXT("Sigils falling")
+            : Danger                  ? TEXT("Keep the top row clear!")
+            : !CanSwap                 ? TEXT("Move onto a sigil")
+            : HasLeft != HasRight      ? TEXT("Swap into the empty space")
+                                       : TEXT("Space to swap the pair");
+        Text(Activity, 1278, 731, 21, Waiting ? Sun : Accent, true, true, 411);
+    }
     if (Waiting)
-        Keys({{TEXT("Space"), TEXT("Start")}});
+        Keys({{TEXT("Space"), Restart ? TEXT("Retry") : TEXT("Start")}});
     else
     {
-        // Tapes from before the availability flags can use the recorded
-        // paths and clear masks. The live session always provides the flags.
-        bool Raise = L(TEXT("paths")).IsEmpty();
-        for (const auto &Row : Clearing)
-            for (const auto &Cell : Row->AsArray())
-                Raise &= !Cell->AsBool();
-        D.TryGetBoolField(TEXT("canRaise"), Raise);
-        const auto &Row = Grid[int(Cursor.X)]->AsArray();
-        bool CanSwap = Raise && (Row[int(Cursor.Y)]->AsNumber() || Row[int(Cursor.Y) + 1]->AsNumber());
-        D.TryGetBoolField(TEXT("canSwap"), CanSwap);
         TArray<FString> Unavailable;
         if (!CanSwap)
             Unavailable.Add(TEXT("Space"));

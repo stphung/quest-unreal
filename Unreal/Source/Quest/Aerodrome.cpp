@@ -33,11 +33,16 @@ void Bird(Mesh &M)
     M.Oval({0, 11, 4}, {12.5, 10, 6}, Obsidian, 14);
     M.Stem({0, 18, 5}, {0, 29, 1}, 6, .5, Gold, 16);
     M.Stem({0, 18, 0}, {0, 26, 0}, 3, .2, Burnished, 15);
+    // Pale inlay keeps the leading edge visible even against the spires.
+    const Finish Inlay(0xffedb2, .68, .12, 1.12);
+    M.Stem({-6, 17, 8}, {-1, 29, 1}, 1.33, .46, Inlay, 10);
+    M.Stem({-8, 13, 12}, {-6, -3, 11}, 1.54, .67, Inlay, 11);
     for (int S : {-1, 1})
     {
         M.Oval({12. * S, 14, 5}, {2.6, 5, 4}, Silver, 12);
         M.Oval({14. * S, 14, 5}, {2, 3.7, 3.6}, Jade, 12);
         M.Stem({10. * S, 19, 8}, {10. * S, 0, 16}, 2.6, .1, Gold, 13);
+        M.Stem({12. * S, 19, 9}, {10. * S, 0, 16}, 1.26, .37, Inlay, 10);
         V Axis(12. * S, -1, 0);
         M.Stem(Axis, Axis + V(4. * S, 0, 0), 6, 7, Burnished, 16);
         M.Oval(Axis + V(4. * S, 0, 0), {1, 6, 6}, Gold, 12);
@@ -163,30 +168,34 @@ void Horizon(Mesh &M)
 }
 void SkyKeep(Mesh &M, V P, double Radius, double Height, int Style)
 {
-    const Finish Wall(Style % 2 ? 0x8d6362 : 0xab8171), Roof(Style % 2 ? 0x372b54 : 0x244c61);
+    // Push the airborne keeps into the same cool haze as the mountain
+    // layers. Reserve dark blue, bright brass and hard rims for obstacles.
+    const Finish Wall(Style % 2 ? 0x977f89 : 0xa78f91, .91, 0, .32),
+        Roof(Style % 2 ? 0x685883 : 0x536a88, .89, 0, .43), Trim(0xb59e8e, .87, .04, .34),
+        Lantern(0xffdab0, .86, 0, .72);
     const V Top = P + Up * Height;
     M.Stem(P, Top, Radius, Radius * .89, Wall, 16);
     for (int J = 1; J < 4; ++J)
-        M.Stem(Top - Up * J * 22, Top - Up * (J * 22 - 5), Radius, Radius, Burnished, 16);
+        M.Stem(Top - Up * J * 22, Top - Up * (J * 22 - 5), Radius, Radius, Trim, 16);
     for (int J : {-1, 1})
     {
         const V Q = Top + Near * Radius * .77 + Right * Radius * .47 * J;
-        M.Block(Q - Up * 22, {5, 3.2, 11}, Hot);
-        M.Block(Q - Up * 54, {5, 2.6, 8}, Gold);
+        M.Block(Q - Up * 22, {5, 3.2, 11}, Lantern);
+        M.Block(Q - Up * 54, {5, 2.6, 8}, Lantern);
     }
-    M.Stem(Top - Up * 13, Top, Radius, Radius * 1.21, Gold, 16);
+    M.Stem(Top - Up * 13, Top, Radius, Radius * 1.21, Trim, 16);
     const V Peak = Top + Up * (Radius * (2.2 + .54 * Style));
     M.Stem(Top, Peak, Radius * 1.46, 2, Roof, 14);
-    M.Stem(Peak, Peak + Up * 32, 2.2, 1.4, Gold, 12);
-    M.Oval(Peak + Up * 32, {4, 4, 4}, Hot);
-    M.Tri(Peak + Up * 29, Peak + Up * 14, Peak + V(0, -48, 17), Wine, Near);
+    M.Stem(Peak, Peak + Up * 32, 2.2, 1.4, Trim, 12);
+    M.Oval(Peak + Up * 32, {4, 4, 4}, Lantern);
+    M.Tri(Peak + Up * 29, Peak + Up * 14, Peak + V(0, -48, 17), Finish(0xab566b, .88, 0, .36), Near);
 }
 void Archipelago(Mesh &M, int Subject)
 {
     FRandomStream Land(963 + Subject);
     const double R = Subject == 1 ? 166 : Subject == 2 ? 128 : 191;
-    const Finish Cliff(0x5e5976, .89, 0, .18), Moss(0x587883, .93, 0, .23),
-        MeadowGreen(0x789699, .93, 0, .25);
+    const Finish Cliff(0x797793, .89, 0, .37), Moss(0x71909d, .93, 0, .39),
+        MeadowGreen(0x85a2a6, .93, 0, .37);
     M.Oval({0, 0, -23}, {97, R, 48}, Cliff, 26, true);
     for (int I = 0; I < 18; ++I)
     {
@@ -194,7 +203,7 @@ void Archipelago(Mesh &M, int Subject)
         const V P(56 * cos(A), R * .78 * sin(A), -10 + Land.FRandRange(-19, 11));
         const double Length = Land.FRandRange(68, 145);
         M.Stem(P, P * .66 - Up * Length, Land.FRandRange(27, 53), 5,
-               Finish(I % 2 ? 0x545978 : 0x746785, .94, 0, .18), 14);
+               Finish(I % 2 ? 0x696e90 : 0x827c99, .94, 0, .39), 14);
         M.Oval(P + Up * 18, {39, 46, 27}, I % 3 ? Moss : MeadowGreen, 14, true);
         if (I % 4 == 0)
             M.Stem(P + Near * 15, P + Near * 14 - Up * Length, 2, 1, Gold);
@@ -210,7 +219,7 @@ void Archipelago(Mesh &M, int Subject)
     if (Subject != 2)
     {
         const double DX = Subject ? 37. : -19.;
-        M.Block({22, DX, 56}, {47, 68, 32}, Stone);
+        M.Block({22, DX, 56}, {47, 68, 32}, Cliff);
         SkyKeep(M, {16, DX, 55}, 36., Subject ? 78. : 142., Subject);
         SkyKeep(M, {-15, DX - 56, 26}, 21., 108., 1);
         SkyKeep(M, {-31, DX + 59, 25}, 19., 78., 0);
@@ -227,7 +236,7 @@ void Archipelago(Mesh &M, int Subject)
         {
             const V Q = P + Up * (H * (.28 + .17 * K));
             M.Stem(Q, Q + Up * H * .43, (.22 - .03 * K) * H, 1,
-                   Finish(K % 2 ? 0x436374 : 0x567783, .94, 0, .31), 14);
+                   Finish(K % 2 ? 0x5a758d : 0x66899c, .94, 0, .44), 14);
         }
     }
     // Drifting chips of the same rock under each keep. A split keel
@@ -337,20 +346,32 @@ void AMeadowHUD::FlightScene()
     }
     const auto &Pipes = Field.GetArrayField(TEXT("gates"));
     const int First = 7;
-    while (FlightParts.Num() < First + Pipes.Num() * 2)
+    // Each gate pair has two spires and two small enamel insets. Reuse
+    // the meshes when Quest retires a gate. Only the authoritative passed
+    // bit turns its amber seals to jade.
+    constexpr int PartsPerGate = 4;
+    while (FlightParts.Num() < First + Pipes.Num() * PartsPerGate)
     {
         auto *Part = MakePart(true);
         Part->SetLightingChannels(true, true, false);
         Mesh Built;
-        GateSpire(Built);
+        if ((FlightParts.Num() - First) % PartsPerGate < 2)
+            GateSpire(Built);
+        else
+        {
+            Built.Block({-36, 0, 23}, {1.5, 7.5, 7.5}, Jade, FRotator(0, 0, 45));
+            Built.Block({-38, -1.5, 25}, {.8, 3, 3}, Finish(0xd8fff1, .83, 0, 1.63), FRotator(0, 0, 45));
+        }
         Built.Apply(Part, Surface);
         FlightParts.Add(Part);
     }
     for (int I = First; I < FlightParts.Num(); ++I)
     {
         auto *Part = FlightParts[I].Get();
-        const int PairIndex = (I - First) / 2;
-        Part->SetVisibility(Pipes.IsValidIndex(PairIndex));
+        const int PairIndex = (I - First) / PartsPerGate;
+        const bool Inset = (I - First) % PartsPerGate >= 2;
+        Part->SetVisibility(Pipes.IsValidIndex(PairIndex) &&
+                            (!Inset || Pipes[PairIndex]->AsArray()[3]->AsBool()));
         if (!Part->IsVisible())
             continue;
         const auto &GateState = Pipes[PairIndex]->AsArray();
