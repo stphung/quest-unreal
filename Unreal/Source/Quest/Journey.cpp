@@ -14,12 +14,18 @@ float Daylight(FIntVector Place)
         return 5.1f;
     if (Place.X == 1 && Place.Y == 3)
         return 2.9f;
+    if (Place.X == 8 || Place.X == 24)
+        return 3.85f;
     return Place.X == 2 ? 4.25f : 6.6f;
 }
 FLinearColor Lanterns(FIntVector Place)
 {
     if (Place.Z == 2)
         return {9200, 2852, 598};
+    if (Place.Z == 0 && Place.X == 8)
+        return {1120, 6000, 7300};
+    if (Place.Z == 0 && Place.X == 24)
+        return {4800, 2600, 7600};
     float Gain = Place.Z == 1 ? 4100 : (Place.X == 1 && Place.Y == 3) ? 6700 : 0;
     return FLinearColor(.12, .63, 1) * Gain;
 }
@@ -147,7 +153,9 @@ void AMeadowHUD::TravelPose()
     MistPart->SetWorldLocation(
         To + FVector(0, Direction * 1350 * (1 - FMath::SmoothStep(.52f, .92f, Travel)), RoomWave * 28));
     MistPart->SetWorldScale3D(FVector(1, 1 + .29 * RoomWave, 1 + .25 * RoomWave));
-    Motes->SetWorldLocation(To + FVector(0, 30 * sin(Clock * .47), 17 * sin(Clock * .82)));
+    const bool Sea = LastScene.Z == 0 && (LastScene.X == 8 || LastScene.X == 24);
+    const float Current = Sea ? .085f * sin(Clock * 2.65f) + .036f * sin(Clock * 5.73f) : 0.f;
+    Motes->SetWorldLocation(To + FVector(0, 30 * sin(Clock * .47), (Sea ? 48 : 17) * sin(Clock * .82)));
     Gate->SetVisibility(LastScene.Z == 2);
     Gate->SetWorldLocation(
         To +
@@ -180,7 +188,7 @@ void AMeadowHUD::TravelPose()
     const float Power = FMath::Max3(Light.R, Light.G, Light.B);
     for (auto &Lamp : Lamps)
     {
-        Lamp->SetIntensity(Power * (1 + .15f * RoomWave));
+        Lamp->SetIntensity(Power * (1 + .15f * RoomWave + P * Current));
         if (Power > 0)
             Lamp->SetLightColor({Light.R / Power, Light.G / Power, Light.B / Power});
     }

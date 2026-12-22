@@ -25,7 +25,7 @@ PELLS = {
 }
 
 
-def legs(m,body,coat,mane,trim,skin,heavy,hoof,scale=1.,squat=False):
+def legs(m,body,coat,mane,trim,skin,heavy,hoof,scale=1.,squat=False,giant=False):
     for s,side in SIDES:
         for front in (True,False):
             key=('Front' if front else 'Hind')+side
@@ -40,6 +40,16 @@ def legs(m,body,coat,mane,trim,skin,heavy,hoof,scale=1.,squat=False):
             root=m.bone(key,a,b,body if front else 'Body')
             shin=m.bone(key+'Shin',b,c,root)
             foot=m.bone(key+'Foot',c,c+FRONT*24,shin)
+            if giant:
+                m.sweep([root,root,shin,shin,foot],[a,a.lerp(b,.55),b,b.lerp(c,.65),c],
+                        [36,35,27,23,22],coat,22,6)
+                for j in (-1,0,1):
+                    t=a+V((-17*j,22*s,-14))
+                    m.horn(root,t,t+V((0,12*s,-22)),t+V((11,5*s,-50+7*j)),14,mane)
+                m.sweep(foot,[c+UP*12,c,c-UP*15],[22,27,28],mane,24,4)
+                for j in (-1,0,1):
+                    m.oval(foot,c+V((-22+5*abs(j),j*12,-9)),(8,8,8),0xc59d76,-.08)
+                continue
             r=1.32 if heavy else .86 if hoof else 1.
             m.sweep(root,[a+UP*12,a,a.lerp(b,.59)+FRONT*6,b],
                     [14*r,23*r,22*r,14*r],coat,18,5)
@@ -108,13 +118,17 @@ def headpiece(m,kind,h,coat,mane,trim,skin,light):
             m.sweep(head,[h+V(p) for p in [(-43,s*28,-21),(-54,s*37,-49),(-84,47*s,-70),
                     (-126,s*55,-59),(-143,s*54,-37),(-146,s*49,-9)]],[14,14,12,9,5,.3],IVORY,18,6)
             m.sweep(head,[h+V((-48,s*31,-28)),h+V((-52,s*36,-42))],[16,17],GOLD)
-        trunk=[h+V(p) for p in [(-46,0,7),(-67,0,-13),(-73,0,-48),(-80,0,-84),(-101,0,-102),(-126,0,-99),(-132,0,-85)]]
+        trunk=[h+V(p) for p in [(-46,0,7),(-67,0,-13),(-79,0,-53),(-89,0,-102),(-118,0,-134),(-154,0,-131),(-165,0,-106)]]
         chain=[]
         for i,(a,b) in enumerate(zip(trunk,trunk[1:])):
             bone=m.bone(f'Trunk{i}',a,b,chain[-1] if chain else head)
             chain.append(bone)
-            m.oval(bone,a,(23-i*2,24-i*2,10),mane if i%2 else trim,.0,17)
-        m.sweep(chain+[chain[-1]],trunk,[24,23,19,16,14,11,10],coat,20,6)
+            m.oval(bone,a,(24-i*2,25-i*2,10),mane if i%2 else trim,.0,17)
+            for k in range(2):
+                root=V(a).lerp(V(b),(k+1)/3)
+                scale=23-i*2-k*.7
+                m.sweep(bone,[root,root.lerp(b,.12)],[scale+.4,scale],0x995451 if i%2 else 0x86434b,19,1)
+        m.sweep(chain+[chain[-1]],trunk,[24,23,19,16,14,11,10],0x76394a,20,6)
         m.pivot('Impact',h+V((-143,-54,-37)),head)
         return
     hoof=kind in ('goat','ram','moose','pegasus')
@@ -204,7 +218,7 @@ def animal(m,kind):
             [root-FRONT*37,root,spine,neck-UP*12,neck.lerp(head,.39),head],r,coat,28,6)
     m.sweep(['Body','Spine','Spine','Neck'],[root-UP*24*f,spine-UP*26*f,neck-UP*38*f,head-UP*12*f],
             [13*f,(16*f,11*f),(23*f,19*f),14*f],trim,17)
-    legs(m,'Spine',coat,mane,trim,skin,heavy,hoof,scale,squat)
+    legs(m,'Spine',coat,mane,trim,skin,heavy,hoof,scale,squat,giant)
     headpiece(m,kind,head,coat,mane,trim,skin,light)
     tail(m,kind,root-FRONT*24+UP*14,coat,trim,mane)
     if not squat:
@@ -222,6 +236,9 @@ def animal(m,kind):
                 c=a+V((26+(i%3)*5,s*(6+i%2),rise-3*s))
                 m.sweep('Spine', [a-UP*8,b,c],[12*f,8*f,.26],coat if (i+s)%3==0 else mane,12)
     if giant:
+        for i in range(5):
+            a=head+V((-40,14*(i-2),38))
+            m.horn('Head',a,a+V((-8,0,25)),a+V((-22,0,11)),11,trim)
         for i in range(7):
             for s,_ in SIDES:
                 p=V((i*18-46,s*(46-5*sin(i)),height-5))

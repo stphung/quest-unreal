@@ -339,6 +339,7 @@ void AMeadowHUD::BeginPlay()
     }
     HeroRig->SetMaterial(0, Surface);
     Sparks = MakePart(false);
+    Spell = MakePart(false);
     for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, OffHand, Vambrace, Body, Headgear,
                       Sword, Scarf, Enemy})
         Part->SetLightingChannels(true, true, false);
@@ -627,6 +628,9 @@ void AMeadowHUD::Pose()
             {
                 BeastRig->SetSkinnedAssetAndUpdate(Beast);
                 BeastRig->SetMaterial(0, Surface);
+                if (BeastRig->GetBoneIndex(TEXT("Maul")) != INDEX_NONE ||
+                    BeastRig->GetBoneIndex(TEXT("Channel")) != INDEX_NONE)
+                    Front += 25.;
                 GuardZ = Bestiary::GuardHeight(BeastRig, Shape, Boss ? 1.13 : 1.);
             }
             else
@@ -826,6 +830,41 @@ void AMeadowHUD::Pose()
         const auto Tip = Bestiary::Animate(BeastRig, Shape, {Clock, HurtTime, HitTime, Arrive, ApproachStride * 5.,
                                                             BeastPhase, EnemyMark, Size});
         MonsterTrace.Trace(HurtTime, Tip);
+    }
+    Spell->SetVisibility(false);
+    if (Beast && BeastRig->GetBoneIndex(TEXT("Gem")) != INDEX_NONE &&
+        BeastRig->GetBoneIndex(TEXT("Channel")) != INDEX_NONE && HurtTime > .13 && HurtTime < .57)
+    {
+        // Wind gathers about the focus before the bolt breaks away.
+        const FVector Mouth = BeastRig->GetBoneLocation(TEXT("Gem"));
+        const FVector End(-38., -82., 131.);
+        Meadow::Mesh Ray(false);
+        const double BoltHead = Motion(HurtTime,.234f,ContactTime);
+        const double Tail = Motion(HurtTime,.325f,.565f);
+        const double Fade = Motion(HurtTime,.13f,.259f)*(1.-Tail);
+        const int Z = Run.Number(TEXT("zoneId"));
+        const bool Heat = Z == 5 || Z == 18 || (Z >= 12 && Z <= 14);
+        const bool Violet = Z == 7 || Z == 19 || Z == 25 || Z == 28;
+        const Meadow::Finish Corona(Heat?0xff3c0c:Violet?0xc75bf4:0x40dada,.9,0,3.35);
+        const Meadow::Finish Core(Heat?0xffd652:Violet?0xffd9f2:0xcfffff,.82,0,5.1);
+        Ray.Oval(Mouth, FVector(19,18,22)*Fade,Corona,14,true);
+        if (BoltHead - Tail > .01)
+            for (int Side = -1; Side <= 1; ++Side)
+            {
+                FVector A = FMath::Lerp(Mouth, End, Tail);
+                for (int I = 1; I <= 15; ++I)
+                {
+                    const double U = FMath::Lerp(Tail,BoltHead,I/15.);
+                    const double Theta = Clock*21+U*9;
+                    const double Rise = 17*sin(UE_DOUBLE_PI*U);
+                    const FVector B = FMath::Lerp(Mouth,End,U) +
+                        FVector(cos(Theta)*Side,0,.63+sin(Theta)*Side)*Rise;
+                    Ray.Stem(A,B,Side?1.3:3.6,Side?1.4:3.7,Side?Corona:Core,6);
+                    A=B;
+                }
+            }
+        Ray.Apply(Spell, Surface);
+        Spell->SetVisibility(true);
     }
     EnemyShade->SetVisibility(!Name.IsEmpty());
     EnemyShade->SetWorldLocation(FVector(0, Beast ? BeastRig->GetComponentLocation().Y : Enemy->GetComponentLocation().Y, -2.1));

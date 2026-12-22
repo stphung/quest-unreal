@@ -128,6 +128,7 @@ private:
     void FadeEnemy();
     UPROPERTY() TObjectPtr<UMaterialInterface> ContactShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sparks;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Spell;
     FQuestSession Run;
     bool Ready = false, Sheet = false, HiddenUI = false, Reviewing = false;
     float Clock = 0, HitTime = 100, HurtTime = 100, RewardTime = 100, NoticeTime = 100;

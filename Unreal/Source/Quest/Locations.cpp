@@ -37,6 +37,134 @@ void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate)
     }
 }
 
+// Two distinct depths. The inhabited streets have shell limestone and
+// warm anemones. Beyond the salt meridian even the reef has calcified.
+void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng, bool Still, int Sub)
+{
+    const Finish Marble(Still ? 0x434363 : 0x477789), Pearl(Still ? 0xa796a9 : 0x98cdc1);
+    const Finish Tide(Still ? 0x312455 : 0x174963, .81, 0, .44);
+    const Finish Sun(Still ? 0xa377ef : 0x54f9e5, 1, 0, .53);
+    const Finish Glow(Still ? 0x8d75f6 : 0x5cead6, 1, 0, 2.6);
+    // Split shafts lead down from the brighter shallows behind the lane.
+    for (int I=0; I<16; ++I)
+    {
+        const double Y = Rng.FRandRange(-947,810);
+        const double W = Rng.FRandRange(19,112);
+        Mist.Glow({Rng.FRandRange(537,1510),Y,422},Right*W,V(0,224,711),
+                  Finish(Still?0x9283ed:0x75ffe9,1,0,Rng.FRandRange(.058,.27)));
+    }
+    Mist.Glow({1910,-48,481},Right*1452,Up*780,Sun.Shade(1.7));
+    for(int I=0; I<29; ++I)
+    {
+        const double Y=Rng.FRandRange(-1380,1380);
+        V P(Rng.FRandRange(952,1754),Y,-11);
+        const double R=Rng.FRandRange(65,161);
+        const double H=Rng.FRandRange(91,421) + (FMath::Abs(Y)>536 ? 116:0);
+        Vista.Stem(P-Up*63,P+Up*H,R*1.31,R*.56,Tide.Shade(Rng.FRandRange(.45,.84)),18);
+        Vista.Stem(P+Up*H,P+Up*(H+86),R*.56,4,Tide.Shade(1.32),18);
+    }
+    if(!Still)
+    {
+        // Open colonnades leave room for a school of fish to cross behind.
+        for(int S : {-1,1})
+        {
+            const double Rise = Sub>=3 ? 203:91;
+            V P(775.,S*502.,-12.);
+            Archway(Vista,P,183,Rise,Marble.Shade(.81),false);
+            for(int I=0;I<4; ++I)
+            {
+                V A(430+I*129., S*(438+I*39.),-16);
+                const double H = Sub>=3 ? 453. : I%2 ? 93 : 314.;
+                Vista.Stem(A,A+Up*H,50,31,Marble.Shade(.8),20);
+                for(double Z : {18.,42.,H-28,H-11})
+                    Vista.Stem(A+Up*Z,A+Up*(Z+12),54,55,Z==H-28?Brass:Marble,20);
+            }
+        }
+        if (Sub==2 || Sub==3)
+        {
+            Archway(Vista,{1196,11,0},198,Sub==2?136:254,Marble.Shade(.76),false);
+            for(int S:{-1,1})
+            {
+                V Door(1121,183*S,99);
+                Vista.Block(Door,{53,14,129},Marble,FRotator(0,S*31,0));
+                Vista.Stem(Door-Up*111,Door+Up*136,7,8,Brass,12);
+            }
+        }
+        if(Sub==4)
+        {
+            for(int I=0;I<7;++I)
+                Vista.Block({658,0,13.*I},{291.-I*24,322.-I*26,8},Marble.Shade(.61+.04*I));
+            for(int I=-6;I<=6;++I)
+            {
+                V A(729,I*23.,91), B=A+V(24,I*4.,271-16*FMath::Abs(I));
+                Vista.HornCurve(A,B,B+V(-21,I*11.,53),19,Finish(0x211837));
+                Vista.Oval(B,{6,9,9},Glow,12,true);
+            }
+        }
+    }
+    for(int S:{-1,1})
+    {
+        V At(349,S*389.,12);
+        for(int I=0; I<14; ++I)
+        {
+            V P(Rng.FRandRange(810,1066),S*Rng.FRandRange(53,539),Rng.FRandRange(221,367));
+            const double L=Rng.FRandRange(6,19);
+            Vista.Oval(P,V(.33,1,.33)*L,Tide,10,true);
+            Vista.Tri(P+Right*S*L*.61,P+V(0,S*1.68,.51)*L,P+V(0,S*1.51,-.51)*L,Tide,Front);
+        }
+        for(int I=0; I<19; ++I)
+        {
+            V A(Rng.FRandRange(-212,416),S*Rng.FRandRange(365,637),-11);
+            const double W=Rng.FRandRange(19,69);
+            Ground.Oval(A,V(1,1.34,.73)*W,Marble.Shade(Rng.FRandRange(.44,1.)),14,true);
+            if (I%2==0)
+                for(int J=0;J<4;++J)
+                {
+                    const V Base=A+Right*(J*16-19);
+                    const double H=Rng.FRandRange(41,186);
+                    Ground.Cloth([=](double X,double Y) {
+                        const double T=Y/15.;
+                        return Base+V(6*sin(T*4+J),25*sin(T*6+J)+(X-3)*3*sin(T*UE_DOUBLE_PI),T*H);
+                    },6,15,Finish(Still?0x463782:J%2?0x176c73:0x26948b));
+                }
+            if (I<9)
+            {
+                Finish Branch(Still?0xa78aa9:I%2?0xe34a42:0xd86c31,.82,0,.17);
+                const double H=Rng.FRandRange(68,167)*(Sub==1?1.17:.81);
+                V Top=A+V(9,S*13,H);
+                Ground.Stem(A,Top,13,4,Branch,12);
+                for(int J=0; J<7; ++J)
+                {
+                    V Start=FMath::Lerp(A,Top,.27+J*.097);
+                    double Y=(J%2?1:-1)*(58-J*5);
+                    V Tip=Start+V(-7,Y,21+H*.18);
+                    Ground.HornCurve(Start,Start+V(0,Y,6),Tip,7,Branch);
+                    Ground.HornCurve(Start+V(-3,Y*.45,7),Tip-Right*Y*.42,Tip+V(3,-Y*.3,12),5,Branch);
+                    Ground.Oval(Tip,V(4,4,5),Pearl,10,true);
+                }
+            }
+        }
+        for(int I=0;I<13; ++I)
+        {
+            V Base=At+V(Rng.FRandRange(-213,60),Rng.FRandRange(-85,48),0);
+            V Tip=Base+V(0,Rng.FRandRange(-16,16),Rng.FRandRange(31,93));
+            Ground.Stem(Base,Tip,6,15,Marble,14);
+            Ground.Stem(Tip,Tip+Up*5,16,15,Pearl,14);
+            Ground.Oval(Tip+Up*6,V(11,11,2),Glow,12,true);
+            Mist.Glow(Tip+Front*11,Right*42,Up*55,Sun.Shade(.7));
+        }
+    }
+    // Bubbles live on a separate layer so the near ones catch the light.
+    for(int I=0;I<67; ++I)
+    {
+        V P(Rng.FRandRange(75,647),Rng.FRandRange(-714,714),Rng.FRandRange(19,482));
+        const double R=Rng.FRandRange(1,4);
+        Dust.Oval(P,V(1,1,1)*R,Finish(0x19638b,.24,0,.31),8,true);
+        Dust.Oval(P+V(-.6,.4,.45)*R,V(.41,.41,.41)*R,Glow,6,true);
+    }
+}
+
+
 void Torch(Mesh &M, Mesh &Haze, V B, double Height)
 {
     V Top = B + Up * Height;
@@ -344,10 +472,12 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
         return;
     }
     const bool Cave = Z == 1 && Sub == 3, Forest = Z == 2 || (Z == 1 && Sub == 2);
+    const bool Sea = !Dungeon && !Fishing && (Z == 8 || Z == 24);
     const bool Fire = Z == 5 || (Z >= 12 && Z <= 14) || Z == 30;
     const bool Ice = Z == 6 || Z == 7 || (Z >= 15 && Z <= 17);
     const bool Loom = Z >= 31;
-    const uint32 Color = Fishing   ? 0x288fb4
+    const uint32 Color = Sea      ? (Z == 24 ? 0x402f77 : 0x126682)
+                         : Fishing   ? 0x288fb4
                          : Dungeon ? 0x5173b6
                          : Cave    ? 0x65409c
                          : Forest  ? (Z == 1 ? 0x458454 : 0x483c75)
@@ -355,8 +485,8 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
                          : Ice     ? 0x77c9ed
                          : Loom    ? (Z % 2 ? 0x9761ef : 0x41bdd1)
                                    : Hue;
-    Finish Rock(Fire ? 0x49343c : Ice ? 0x7299ad : Cave ? 0x443b64 : Forest ? 0x2d483f : 0x535168);
-    Finish Soil(Fire ? 0x65413c : Ice ? 0x9dacba : Forest ? 0x69523e : Cave ? 0x464563 : 0x685d6c);
+    Finish Rock(Sea ? 0x30516a : Fire ? 0x49343c : Ice ? 0x7299ad : Cave ? 0x443b64 : Forest ? 0x2d483f : 0x535168);
+    Finish Soil(Sea ? (Z == 24 ? 0x776e91 : 0x759697) : Fire ? 0x65413c : Ice ? 0x9dacba : Forest ? 0x69523e : Cave ? 0x464563 : 0x685d6c);
     V P(2250, 0, 0);
     Vista.Quad(P - Right * 2500 - Up * 620, P + Right * 2500 - Up * 620, P + Right * 2500 + Up * 1600,
                P - Right * 2500 + Up * 1600, Finish(Color, .93, 0, 1.27).Shade(.43), Front);
@@ -381,6 +511,8 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
     }
     if (Dungeon)
         Crypt(Ground, Vista, Mist, Rng, Finish(0x494764), true);
+    else if (Sea)
+        Reef(Ground, Vista, Dust, Mist, Rng, Z == 24, Sub);
     else if (Loom && !Fishing)
         Weaving(Ground, Vista, Mist, Rng, Z, Sub);
     else if (Cave || Forest || Fishing)
@@ -392,7 +524,7 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
     {
         // Reuse silhouettes by region. Color, layout and atmospheric effects
         // change with Quest's zone and subzone even in the shared sets.
-        bool Ruins = Z == 4 || Z == 8 || Z == 10 || (Z >= 21 && Z <= 23);
+        bool Ruins = Z == 4 || Z == 10 || (Z >= 21 && Z <= 23);
         if (Ruins)
             Crypt(Ground, Vista, Mist, Rng, Rock, false);
         for (int I = 0; I < 100; I++)
