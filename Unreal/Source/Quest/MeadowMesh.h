@@ -380,8 +380,8 @@ struct Outfit
 };
 struct Traveler
 {
-    Mesh Legs, Chest, Arm, Vambrace, RightGlove, LeftGlove, Weapon, Cape, OffHand, Headgear, RearBoot,
-        LeadBoot, RearShin, LeadShin;
+    Mesh Legs, Chest, Arm, Shoulder, Vambrace, RightGlove, LeftGlove, Weapon, Cape, OffHand, Headgear,
+        RearBoot, LeadBoot, RearShin, LeadShin;
     explicit Traveler(const Outfit &Gear);
 };
 void ContactPoints(Mesh &M, const Bestiary::Form &Shape, UPoseableMeshComponent *Rig);

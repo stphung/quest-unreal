@@ -236,7 +236,7 @@ void Blade(Mesh &M, const Piece &Weapon)
         M.Oval(V(-6, 0, H), V(3, 6, 7), Finish(0x30c3d0, .21, .35, 1), 7);
     }
 }
-}
+} // namespace
 
 Traveler::Traveler(const Outfit &Gear)
 {
@@ -291,8 +291,8 @@ Traveler::Traveler(const Outfit &Gear)
                 }
         for (int S : {-1, 1})
         {
-            // The near shoulder follows the upper arm through a strike.
-            Mesh &Pad = S < 0 ? Arm : Chest;
+            // The floating plate is tethered to the collar independently of the sleeve.
+            Mesh &Pad = S < 0 ? Shoulder : Chest;
             V P(S * 36, -2, 154);
             if (S < 0)
                 P -= V(-29, -3, 178);
@@ -321,12 +321,13 @@ Traveler::Traveler(const Outfit &Gear)
     {
         Chest.Stem(V(-16, 18, 136), V(-26, -9, 186), 4, 6, Leather, 8);
         Chest.Stem(V(-17, 18, 137), V(-17, 25, 181), 4, 4, Leather);
-        Arm.Loft({{{-2, 3, -18}, 21, 25}, {{-2, 3, -2}, 22, 26}, {{2, 3, 13}, 14, 17}, {{3, 3, 17}, 5, 7}},
-                 Leather);
-        Arm.Loft({{{-2, 3, -17}, 22, 26}, {{-2, 3, -11}, 23, 27}}, Rawhide);
-        Arm.Loft({{{-2, 3, -11}, 23, 27}, {{-2, 3, -9}, 23, 27}}, Leather.Shade(.4));
+        Shoulder.Loft(
+            {{{-2, 3, -18}, 21, 25}, {{-2, 3, -2}, 22, 26}, {{2, 3, 13}, 14, 17}, {{3, 3, 17}, 5, 7}},
+            Leather);
+        Shoulder.Loft({{{-2, 3, -17}, 22, 26}, {{-2, 3, -11}, 23, 27}}, Rawhide);
+        Shoulder.Loft({{{-2, 3, -11}, 23, 27}, {{-2, 3, -9}, 23, 27}}, Leather.Shade(.4));
         for (int I = -1; I <= 1; I++)
-            Arm.Oval(V(-23 + I * I * 2, 3 + I * 12, -4), V(2, 2, 2), Bronze);
+            Shoulder.Oval(V(-23 + I * I * 2, 3 + I * 12, -4), V(2, 2, 2), Bronze);
     }
     // Local to GuardForearm, with its grip placed on the pole when fishing.
     V B = V::ZeroVector, F(-8, 21, 34);
@@ -391,4 +392,4 @@ Traveler::Traveler(const Outfit &Gear)
     Mantle(Cape);
     Blade(Weapon, Gear.Weapon);
 }
-}
+} // namespace Meadow

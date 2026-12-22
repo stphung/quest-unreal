@@ -56,6 +56,7 @@ class AMeadowHUD : public AHUD
     UProceduralMeshComponent *MakePart(bool Shadow = true);
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Legs;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Arm;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Shoulder;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> OffHand;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RightGlove;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeftGlove;

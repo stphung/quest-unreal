@@ -1570,7 +1570,7 @@ struct Motion
         const double Twist = 16 * Gather - 19 * Hit + 5 * Recover;
         const double Course = sin(4.8 * Time) + 2 * Run * sin(Circle * Step);
         const double Throw = Beat(T0, .334, .409, .443, .653);
-        Height = 9 * sin(Time * 4.17) + 16 * Run + 23 * Gather + 13 * Hit + 23 * Recover;
+        Height = 9 * sin(Time * 4.17) + 16 * Run + 23 * Gather + 21 * Hit + 23 * Recover;
         M.Move(TEXT("Body"), V(4 * Course, 16 * Gather - 13 * Hit, 4 * Breath),
                5 * Breath + 11 * Gather - 9 * Throw + 7 * Flinch, Twist, 6 * Course);
         M.Turn(TEXT("Braid"), 4 * Breath, 13 * Gather - 16 * Snap);
@@ -1603,7 +1603,12 @@ struct Motion
                 {
                     const double Phase = 5 * Time - .9 * I - .25 * J;
                     M.Turn(*FString::Printf(TEXT("Strip%d%s%d"), J, Tag, I),
-                           7 * sin(Phase) - 16 * Flex + 13 * Throw, S * 5 * cos(Phase));
+                           7 * sin(Phase) - 16 * Flex + 13 * Throw -
+                               (I == 0   ? 49
+                                : I == 1 ? 22
+                                         : 6) *
+                                   Beat(T0, .19 + .016 * I, .351, .501, .778 + .018 * I),
+                           S * 5 * cos(Phase));
                     M.Turn(*FString::Printf(TEXT("Fray%d%s%d"), I, Tag, J),
                            9 * cos(Phase - .42 * J + S) + 5 * Wind - 6 * Hit, S * 11 * sin(Phase));
                 }
@@ -1664,7 +1669,10 @@ struct Motion
                Turn * .45, -6 * Wind);
         M.Turn(TEXT("Mantle"), .56 * Tilt, Turn * .63, 5 * Wind - 7 * Reach);
         M.Turn(TEXT("Head"), -Tilt * .79 - 5 * Breath - 6 * Wind, -Turn - 7 * Breath);
-        M.Turn(TEXT("Halo"), Time * 24 + 360 * Ease(T0, .035, .878), -Turn, 9 * Breath);
+        const double HaloSpin = M.Has(TEXT("Draft")) ? 4 * Breath + 90 * Ease(T0, .023, .91)
+                                : Breaker            ? 19 * Breath - 81 * Open
+                                                     : Time * 24 + 360 * Ease(T0, .035, .878);
+        M.Turn(TEXT("Halo"), HaloSpin, -Turn, 9 * Breath);
         M.Turn(TEXT("Gem"), -120 * Time, 19 * Breath);
         for (int J = 0; J < 10; ++J)
             M.Turn(*FString::Printf(TEXT("Fold%d"), J), 7 * sin(3 * Time - 1.22 * J) + 18 * Load - 17 * Hit,

@@ -294,6 +294,7 @@ void AMeadowHUD::BeginPlay()
     LeadBoot = MakePart();
     RearBoot = MakePart();
     Arm = MakePart();
+    Shoulder = MakePart();
     OffHand = MakePart();
     RightGlove = MakePart();
     LeftGlove = MakePart();
@@ -345,8 +346,8 @@ void AMeadowHUD::BeginPlay()
     HeroRig->SetMaterial(0, Surface);
     Sparks = MakePart(false);
     Spell = MakePart(false);
-    for (auto Part :
-         {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, OffHand, Vambrace, Body, Headgear, Sword, Scarf})
+    for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, Shoulder, OffHand, Vambrace, Body,
+                      Headgear, Sword, Scarf})
         Part->SetLightingChannels(true, true, false);
     for (int I = 0; I < 13; ++I)
     {
@@ -458,6 +459,7 @@ void AMeadowHUD::Dress()
     ModelParts.RightGlove.Apply(RightGlove, Surface);
     ModelParts.LeftGlove.Apply(LeftGlove, Surface);
     ModelParts.Arm.Apply(Arm, Surface);
+    ModelParts.Shoulder.Apply(Shoulder, Surface);
     ModelParts.Vambrace.Apply(Vambrace, Surface);
     ModelParts.Cape.Apply(Scarf, Surface);
     ModelParts.Weapon.Apply(Sword, Surface);
@@ -714,6 +716,12 @@ void AMeadowHUD::Pose()
     FQuat RightWrist = FQuat::Slerp(BladeRotation, FRotator(0, 0, 78 - 22 * Step).Quaternion(), Unarmed);
     RightWrist = FQuat::Slerp(RightWrist, RodRotation, Grip);
     const FVector Hand = PlaceArm(HeroRig, true, Base + Target, RightWrist, Arm, Vambrace, RightGlove, Chest);
+    // The pauldron sits on the collar with a little play at the straps.
+    // Let the sleeve rotate fully under it, including in a high guard.
+    const double High = FMath::SmoothStep(-18., 32., Hand.Z - Arm->GetComponentLocation().Z);
+    const FQuat Plate = FQuat::Slerp(Chest, Arm->GetComponentQuat(), .29 - .17 * High);
+    const FVector StrapOffset(-1, -4 - 15 * High, -3 - 10 * High);
+    Shoulder->SetWorldLocationAndRotation(Arm->GetComponentLocation() + StrapOffset, Plate);
     const FVector HookPoint = Base + Hook;
     const double Latched = Motion(Holster, .67, .78);
     Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
@@ -860,7 +868,8 @@ void AMeadowHUD::Review()
             return;
         }
         constexpr double Rate = 30.;
-        const int Tick = FMath::FloorToInt((Frame * 1000.) / (Rate * Run.Number(TEXT("tickMs"))));
+        static const bool PerFrame = FParse::Param(FCommandLine::Get(), TEXT("QuestFrames"));
+        const int Tick = PerFrame ? Frame : FMath::FloorToInt((Frame * 1000.) / (Rate * Run.Number(TEXT("tickMs"))));
         if (Tick >= Shots.Num())
         {
             FPlatformMisc::RequestExit(false);

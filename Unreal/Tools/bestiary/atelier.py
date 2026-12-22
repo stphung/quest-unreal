@@ -100,6 +100,10 @@ def sovereign(m,colors,style):
     unmaker=style in ('shadow','shorn')
     if source:
         dye,dark,rim,light=0x363668,0x100f29,GOLD,HALO
+    if style=='great':
+        dye,dark,rim,light=0x166980,0x112137,(0xe5bc76,.56,.48,0.),AZURE
+    if style=='shorn':
+        dye,dark,rim,light=0x99304f,0x270f2e,(0xd39960,.57,.39,0.),(0xff5d61,.7,0,1.37)
     foot=V((17,0,81))
     p=V((-5,0,135))
     h=p+V((-26,0,18))
@@ -140,7 +144,11 @@ def sovereign(m,colors,style):
         m.sweep(head,[v(-29,23,13),v(-11,29,13),v(16,32,26),v(53,47,41)],
                 [4,7,11,.4],rim if source else dye,14)
         m.horn(head,v(-11,26,12),v(-9,29,-7),v(-24,17,-36),8,rim if unmaker else dye)
-        if architect:
+        if style=='great':
+            for j in range(3):
+                a=v(17*j-16,19,24)
+                crystal(m,head,a,a+V((9,9*s,44+24*(j%2))),16,dark,rim)
+        elif architect:
             a=v(-3,21,42)
             m.sweep(head,[a,v(-17,31,69),v(-28,17,93)],[10,7,1],rim,13,4)
         if unmaker:
@@ -156,17 +164,47 @@ def sovereign(m,colors,style):
     # Frames stand behind the head. The three pairs of spindle lights
     # correspond to the original paired choices in the Loom.
     if large or architect:
-        origin=p+V((33,38,16))
+        origin=p+V((54 if source else 45,44,29 if source else 21))
         ring=m.pivot('Halo',origin,sternum)
-        size=97 if large else 73
-        for j in range(6):
-            a=j*tau/6
-            arc(m,ring,origin,FRONT*size,UP*size,a+.05,a+.974,5.5,4,rim,17)
-            arc(m,ring,origin,FRONT*(size-9),UP*(size-9),a+.09,a+.95,2,2,light,14)
-            t=FRONT*cos(a)+UP*sin(a)
-            q=origin+t*size
-            orb(m,q,ring,DYES[j] if source or style=='world' else colors,'Star'+str(j),.7)
-            crystal(m,ring,q+t*6,q+t*(42 if j%2 else 23),9,rim,DYES[j][3] if source else light)
+        if style=='great':
+            # The architect draws a square with a golden pair of compasses.
+            m.pivot('Draft',origin,ring)
+            for j in range(2):
+                radius=119-31*j
+                corners=[origin+(FRONT*cos(k*tau/4)+UP*sin(k*tau/4))*radius for k in range(4)]
+                for i,u in enumerate(corners):
+                    end=corners[(i+1)%4]
+                    m.sweep(ring,[u,end],[9,9],rim if j==0 else dye,8,1)
+                    m.sweep(ring,[u-ACROSS*8,end-ACROSS*8],[3,3],light if j else dark,7,1)
+                    m.oval(ring,u,(12,10,12),rim,n=18)
+            for s,_ in SIDES:
+                tip=origin+FRONT*(101*s)-UP*61
+                m.sweep(ring,[origin+UP*107,tip],[13,5],rim,9,1)
+                crystal(m,ring,tip,tip-UP*34,9,dark,light)
+            orb(m,origin+UP*104,ring,colors,'Star0',.8)
+        else:
+            size=122 if source else 107 if style=='shorn' else 87 if large else 69
+            for j in range(6):
+                if unmaker and j in (1,5):
+                    continue
+                a=j*tau/6
+                r=size+(14 if unmaker and j%2 else 0)
+                start=a+(.27 if unmaker else .034)
+                arc(m,ring,origin,FRONT*r,UP*r,start,a+.989,10 if source else 7,7 if source else 4,rim,24)
+                arc(m,ring,origin,FRONT*(r-10),UP*(r-10),start,a+.964,3,1.5,DYES[j][3] if source else light,19)
+                t=FRONT*cos(a)+UP*sin(a)
+                q=origin+t*r
+                orb(m,q,ring,DYES[j] if source or style=='world' else colors,'Star'+str(j),.69)
+                if source:
+                    for n in range(1,5):
+                        u=a+n*tau/30
+                        ray=FRONT*cos(u)+UP*sin(u)
+                        at=origin+ray*r
+                        m.sweep(ring,[at,at+ray*(24 if n==2 else 14)],[5,.2],DYES[j][3] if n==2 else rim,9,1)
+                elif unmaker:
+                    crystal(m,ring,q-t*15,q+t*17-FRONT*17,13,dye,light)
+                else:
+                    crystal(m,ring,q+t*6,q+t*(42 if j%2 else 23),9,rim,light)
     for s,tag in SIDES:
         a=p+V((3,43*s,6))
         b=a+V((6,13*s,-56))
@@ -178,7 +216,12 @@ def sovereign(m,colors,style):
                 [27,17,14,15],dark,18,5)
         m.oval(shoulder,a,(29,26,26),dye,n=18)
         aw=ACROSS*s
-        for j in range(3):
+        if style=='great':
+            for j in range(3):
+                k=a+UP*(31-j*12)
+                m.sweep(shoulder,[k+FRONT*32,k,k-FRONT*48],[(26,5),(34,13),(25,13)],
+                        rim if j==1 else dye,8,1)
+        for j in range(0 if style=='great' else 3):
             q=a+V((j*9,15*s,-j*9))
             m.sweep(shoulder,[q+FRONT*21,q+UP*19,q+V((27,7*s,16)),q+V((45,8*s,36))],
                     [(5,5),(13,15),(12,11),1],rim if j==1 else dye,13)
@@ -209,6 +252,18 @@ def sovereign(m,colors,style):
             b=q+V((39,14*s,33-47*t))
             c=b+V((48,9*s,29-43*t))
             d=c+V((59-15*t,11*s,26-63*t))
+            if source:
+                b=q+V((21,11*s,24-35*t))
+                c=b+V((31,7*s,18-37*t))
+                d=c+V((27,6*s,21-41*t))
+            if style=='great':
+                b=q+V((33,14*s,33-47*t))
+                c=b+V((47,6*s,0))
+                d=c+V((6,8*s,57-125*t))
+            if style=='shorn':
+                b=q+V((44,17*s,45-38*t))
+                c=b+V((38+15*(s<0),19*s,-25-18*t))
+                d=c+V((39-21*t,21*s,61-132*t+(27 if s>0 else -18)))
             hinge=m.bone('Quill'+tag+str(i),q,b,sternum)
             outer=m.bone('Nib'+tag+str(i),b,c,hinge)
             shade=dark if i%2 else dye
@@ -216,6 +271,16 @@ def sovereign(m,colors,style):
             m.sweep(hinge,[q,b],[11,7],rim,14)
             m.oval(outer,b,(10,11,11),shade)
             m.oval(outer,b+aw*7,(6,6,6),strand)
+            if style=='shorn':
+                for k in range(3):
+                    shift=UP*(11*k-11)
+                    m.sweep(outer,[b,c+shift,d+shift*2-UP*(i%2*17)+FRONT*(15*k)],
+                            [8,6,.17],(rim,light,dye)[k],11,5)
+                continue
+            if style=='great':
+                m.sweep(outer,[b,c,d],[13,14,5],rim,8,1)
+                m.sweep(outer,[b+aw*14,c+aw*14,d+aw*6],[4,6,.1],light,7,1)
+                continue
             m.sweep(outer,[b,c,d],[(6,11),(8,16),(2,1)],shade,14,5)
             m.sweep(outer,[b+aw*8,c+aw*9,d+aw*4],[3,4,.5],strand,10,4)
             m.sweep(outer,[b+UP*7,c+UP*16,d],[3,4,1],rim,10,4)
