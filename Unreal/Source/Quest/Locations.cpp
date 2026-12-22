@@ -1,4 +1,5 @@
 #include "MeadowMesh.h"
+#include "QuestLandscapeBrush.h"
 
 namespace Meadow
 {
@@ -41,129 +42,164 @@ void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate)
 // warm anemones. Beyond the salt meridian even the reef has calcified.
 void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng, bool Still, int Sub)
 {
-    const Finish Marble(Still ? 0x434363 : 0x477789), Pearl(Still ? 0xa796a9 : 0x98cdc1);
-    const Finish Tide(Still ? 0x312455 : 0x174963, .81, 0, .44);
-    const Finish Sun(Still ? 0xa377ef : 0x54f9e5, 1, 0, .53);
-    const Finish Glow(Still ? 0x8d75f6 : 0x5cead6, 1, 0, 2.6);
+    const Finish Marble(Still ? 0x586173 : 0x477789), Pearl(Still ? 0xa796a9 : 0x98cdc1);
+    const Finish Tide(Still ? 0x3e485f : 0x174963, .81, 0, .44);
+    const Finish Sun(Still ? 0x9ea4c1 : 0x54f9e5, 1, 0, .53);
+    const Finish Glow(Still ? 0xaaaee3 : 0x5cead6, 1, 0, 2.6);
     // Split shafts lead down from the brighter shallows behind the lane.
-    for (int I=0; I<16; ++I)
+    for (int I = 0; I < 16; ++I)
     {
-        const double Y = Rng.FRandRange(-947,810);
-        const double W = Rng.FRandRange(19,112);
-        Mist.Glow({Rng.FRandRange(537,1510),Y,422},Right*W,V(0,224,711),
-                  Finish(Still?0x9283ed:0x75ffe9,1,0,Rng.FRandRange(.058,.27)));
+        const double Y = Rng.FRandRange(-947, 810);
+        const double W = Rng.FRandRange(19, 112);
+        Mist.Glow({Rng.FRandRange(537, 1510), Y, 422}, Right * W, V(0, 224, 711),
+                  Finish(Still ? 0x88a8c1 : 0x75ffe9, 1, 0, Rng.FRandRange(.058, .27)));
     }
-    Mist.Glow({1910,-48,481},Right*1452,Up*780,Sun.Shade(1.7));
-    for(int I=0; I<29; ++I)
+    Mist.Glow({1910, -48, 481}, Right * 1452, Up * 780, Sun.Shade(1.7));
+    Country::Scene Shelf{Ground, Vista, Dust, Mist, Still ? 24 : 8, Sub, Rng};
+    for (int I = 0; I < 29; ++I)
     {
-        const double Y=Rng.FRandRange(-1380,1380);
-        V P(Rng.FRandRange(952,1754),Y,-11);
-        const double R=Rng.FRandRange(65,161);
-        const double H=Rng.FRandRange(91,421) + (FMath::Abs(Y)>536 ? 116:0);
-        Vista.Stem(P-Up*63,P+Up*H,R*1.31,R*.56,Tide.Shade(Rng.FRandRange(.45,.84)),18);
-        Vista.Stem(P+Up*H,P+Up*(H+86),R*.56,4,Tide.Shade(1.32),18);
+        const double Y = Rng.FRandRange(-1380, 1380);
+        V P(Rng.FRandRange(952, 1754), Y, -11);
+        const double R = Rng.FRandRange(65, 161);
+        const double H = Rng.FRandRange(91, 421) + (FMath::Abs(Y) > 536 ? 116 : 0);
+        // Tilted reefs cut the shafts of light in the distance.
+        const double Lean = Rng.FRandRange(-.68, .57) * R;
+        Shelf.Bluff(P - Up * 226., R * 1.34, H + 217., Lean, Tide.Shade(.51), Marble, false);
     }
-    if(!Still)
+    if (Still)
+    {
+        // The reverse side of the sea has no living shoals or current.
+        // Salt and dead coral follow the lip of a silent abyss.
+        for (int I = -29; I <= 29; ++I)
+        {
+            if (Sub != 2 && FMath::Abs(I) < 7)
+                continue;
+            V Foot(533. + Rng.FRandRange(-47., 94.), I * 36., -83.);
+            double H = Rng.FRandRange(127., 203.) + (Sub == 2 ? 64. : 0.);
+            V Tip = Foot + V(-13., Rng.FRandRange(-22., 29.), H);
+            Vista.Stem(Foot, Tip, 34., 21., Marble, 8);
+            Vista.Stem(Tip, Tip + Up * 31., 21., .9, Pearl, 8);
+        }
+        if (Sub >= 4)
+            for (int S : {-1, 1})
+                for (int J = 0; J < 9; ++J)
+                {
+                    V P(691. + 37. * J, S * (483. + 31. * J), -131.);
+                    V Tip = P + V(11., -S * 217., 334. - J * 17.);
+                    Vista.HornCurve(P, P + V(0., 31. * S, 347.), Tip, 44., Marble.Shade(.48));
+                }
+    }
+    if (!Still)
     {
         // Open colonnades leave room for a school of fish to cross behind.
-        for(int S : {-1,1})
+        for (int S : {-1, 1})
         {
-            const double Rise = Sub>=3 ? 203:91;
-            V P(775.,S*502.,-12.);
-            Archway(Vista,P,183,Rise,Marble.Shade(.81),false);
-            for(int I=0;I<4; ++I)
+            const double Rise = Sub >= 3 ? 203 : 91;
+            V P(775., S * 502., -12.);
+            Archway(Vista, P, 183, Rise, Marble.Shade(.81), false);
+            for (int I = 0; I < 4; ++I)
             {
-                V A(430+I*129., S*(438+I*39.),-16);
-                const double H = Sub>=3 ? 453. : I%2 ? 93 : 314.;
-                Vista.Stem(A,A+Up*H,50,31,Marble.Shade(.8),20);
-                for(double Z : {18.,42.,H-28,H-11})
-                    Vista.Stem(A+Up*Z,A+Up*(Z+12),54,55,Z==H-28?Brass:Marble,20);
+                V A(430 + I * 129., S * (438 + I * 39.), -16);
+                const double H = Sub >= 3 ? 453. : I % 2 ? 93 : 314.;
+                Vista.Stem(A, A + Up * H, 50, 31, Marble.Shade(.8), 20);
+                for (double Z : {18., 42., H - 28, H - 11})
+                    Vista.Stem(A + Up * Z, A + Up * (Z + 12), 54, 55, Z == H - 28 ? Brass : Marble, 20);
             }
         }
-        if (Sub==2 || Sub==3)
+        if (Sub == 2 || Sub == 3)
         {
-            Archway(Vista,{1196,11,0},198,Sub==2?136:254,Marble.Shade(.76),false);
-            for(int S:{-1,1})
+            Archway(Vista, {1196, 11, 0}, 198, Sub == 2 ? 136 : 254, Marble.Shade(.76), false);
+            for (int S : {-1, 1})
             {
-                V Door(1121,183*S,99);
-                Vista.Block(Door,{53,14,129},Marble,FRotator(0,S*31,0));
-                Vista.Stem(Door-Up*111,Door+Up*136,7,8,Brass,12);
+                V Door(1121, 183 * S, 99);
+                Vista.Block(Door, {53, 14, 129}, Marble, FRotator(0, S * 31, 0));
+                Vista.Stem(Door - Up * 111, Door + Up * 136, 7, 8, Brass, 12);
             }
         }
-        if(Sub==4)
+        if (Sub == 4)
         {
-            for(int I=0;I<7;++I)
-                Vista.Block({658,0,13.*I},{291.-I*24,322.-I*26,8},Marble.Shade(.61+.04*I));
-            for(int I=-6;I<=6;++I)
+            for (int I = 0; I < 7; ++I)
+                Vista.Block({658, 0, 13. * I}, {291. - I * 24, 322. - I * 26, 8},
+                            Marble.Shade(.61 + .04 * I));
+            for (int I = -6; I <= 6; ++I)
             {
-                V A(729,I*23.,91), B=A+V(24,I*4.,271-16*FMath::Abs(I));
-                Vista.HornCurve(A,B,B+V(-21,I*11.,53),19,Finish(0x211837));
-                Vista.Oval(B,{6,9,9},Glow,12,true);
+                V A(729, I * 23., 91), B = A + V(24, I * 4., 271 - 16 * FMath::Abs(I));
+                Vista.HornCurve(A, B, B + V(-21, I * 11., 53), 19, Finish(0x211837));
+                Vista.Oval(B, {6, 9, 9}, Glow, 12, true);
             }
         }
     }
-    for(int S:{-1,1})
+    for (int S : {-1, 1})
     {
-        V At(349,S*389.,12);
-        for(int I=0; I<14; ++I)
+        V At(349, S * 389., 12);
+        for (int I = 0; !Still && I < 14; ++I)
         {
-            V P(Rng.FRandRange(810,1066),S*Rng.FRandRange(53,539),Rng.FRandRange(221,367));
-            const double L=Rng.FRandRange(6,19);
-            Vista.Oval(P,V(.33,1,.33)*L,Tide,10,true);
-            Vista.Tri(P+Right*S*L*.61,P+V(0,S*1.68,.51)*L,P+V(0,S*1.51,-.51)*L,Tide,Front);
+            V P(Rng.FRandRange(810, 1066), S * Rng.FRandRange(53, 539), Rng.FRandRange(221, 367));
+            const double L = Rng.FRandRange(6, 19);
+            Dust.Oval(P, V(.33, 1, .33) * L, Tide, 10, true);
+            Dust.Tri(P + Right * S * L * .61, P + V(0, S * 1.68, .51) * L, P + V(0, S * 1.51, -.51) * L, Tide,
+                     Front);
         }
-        for(int I=0; I<19; ++I)
+        for (int I = 0; I < 19; ++I)
         {
-            V A(Rng.FRandRange(-212,416),S*Rng.FRandRange(365,637),-11);
-            const double W=Rng.FRandRange(19,69);
-            Ground.Oval(A,V(1,1.34,.73)*W,Marble.Shade(Rng.FRandRange(.44,1.)),14,true);
-            if (I%2==0)
-                for(int J=0;J<4;++J)
+            V A(Rng.FRandRange(-212, 416), S * Rng.FRandRange(365, 637), -11);
+            const double W = Rng.FRandRange(19, 69);
+            Ground.Oval(A, V(1, 1.34, .73) * W, Marble.Shade(Rng.FRandRange(.44, 1.)), 14, true);
+            if (I % 2 == 0)
+                for (int J = 0; J < 4; ++J)
                 {
-                    const V Base=A+Right*(J*16-19);
-                    const double H=Rng.FRandRange(41,186);
-                    Ground.Cloth([=](double X,double Y) {
-                        const double T=Y/15.;
-                        return Base+V(6*sin(T*4+J),25*sin(T*6+J)+(X-3)*3*sin(T*UE_DOUBLE_PI),T*H);
-                    },6,15,Finish(Still?0x463782:J%2?0x176c73:0x26948b));
+                    const V Base = A + Right * (J * 16 - 19);
+                    const double H = Rng.FRandRange(41, 186);
+                    Ground.Cloth(
+                        [=](double X, double Y) {
+                            const double T = Y / 15.;
+                            return Base + V(6 * sin(T * 4 + J),
+                                            25 * sin(T * 6 + J) + (X - 3) * 3 * sin(T * UE_DOUBLE_PI), T * H);
+                        },
+                        6, 15,
+                        Finish(Still   ? 0x505878
+                               : J % 2 ? 0x176c73
+                                       : 0x26948b));
                 }
-            if (I<9)
+            if (I < 9)
             {
-                Finish Branch(Still?0xa78aa9:I%2?0xe34a42:0xd86c31,.82,0,.17);
-                const double H=Rng.FRandRange(68,167)*(Sub==1?1.17:.81);
-                V Top=A+V(9,S*13,H);
-                Ground.Stem(A,Top,13,4,Branch,12);
-                for(int J=0; J<7; ++J)
+                Finish Branch(Still ? 0xa78aa9 : I % 2 ? 0xe34a42 : 0xd86c31, .82, 0, .17);
+                const double H = Rng.FRandRange(68, 167) * (Sub == 1 ? 1.17 : .81);
+                V Top = A + V(9, S * 13, H);
+                Ground.Stem(A, Top, 13, 4, Branch, 12);
+                for (int J = 0; J < 7; ++J)
                 {
-                    V Start=FMath::Lerp(A,Top,.27+J*.097);
-                    double Y=(J%2?1:-1)*(58-J*5);
-                    V Tip=Start+V(-7,Y,21+H*.18);
-                    Ground.HornCurve(Start,Start+V(0,Y,6),Tip,7,Branch);
-                    Ground.HornCurve(Start+V(-3,Y*.45,7),Tip-Right*Y*.42,Tip+V(3,-Y*.3,12),5,Branch);
-                    Ground.Oval(Tip,V(4,4,5),Pearl,10,true);
+                    V Start = FMath::Lerp(A, Top, .27 + J * .097);
+                    double Y = (J % 2 ? 1 : -1) * (58 - J * 5);
+                    V Tip = Start + V(-7, Y, 21 + H * .18);
+                    Ground.HornCurve(Start, Start + V(0, Y, 6), Tip, 7, Branch);
+                    Shelf.Shoot(Ground, Start + V(-3, Y * .45, 7), Tip - Right * Y * .42,
+                                Tip + V(3, -Y * .3, 12), 5, Branch);
+                    Ground.Oval(Tip, V(4, 4, 5), Pearl, 10, true);
                 }
             }
         }
-        for(int I=0;I<13; ++I)
+        for (int I = 0; I < 13; ++I)
         {
-            V Base=At+V(Rng.FRandRange(-213,60),Rng.FRandRange(-85,48),0);
-            V Tip=Base+V(0,Rng.FRandRange(-16,16),Rng.FRandRange(31,93));
-            Ground.Stem(Base,Tip,6,15,Marble,14);
-            Ground.Stem(Tip,Tip+Up*5,16,15,Pearl,14);
-            Ground.Oval(Tip+Up*6,V(11,11,2),Glow,12,true);
-            Mist.Glow(Tip+Front*11,Right*42,Up*55,Sun.Shade(.7));
+            V Base = At + V(Rng.FRandRange(-213, 60), Rng.FRandRange(-85, 48), 0);
+            V Tip = Base + V(0, Rng.FRandRange(-16, 16), Rng.FRandRange(31, 93));
+            Ground.Stem(Base, Tip, 6, 15, Marble, 14);
+            Ground.Stem(Tip, Tip + Up * 5, 16, 15, Pearl, 14);
+            Ground.Oval(Tip + Up * 6, V(11, 11, 2), Glow, 12, true);
+            Mist.Glow(Tip + Front * 11, Right * 42, Up * 55, Sun.Shade(.7));
         }
     }
+    if (Still)
+        return;
     // Bubbles live on a separate layer so the near ones catch the light.
-    for(int I=0;I<67; ++I)
+    for (int I = 0; I < 67; ++I)
     {
-        V P(Rng.FRandRange(75,647),Rng.FRandRange(-714,714),Rng.FRandRange(19,482));
-        const double R=Rng.FRandRange(1,4);
-        Dust.Oval(P,V(1,1,1)*R,Finish(0x19638b,.24,0,.31),8,true);
-        Dust.Oval(P+V(-.6,.4,.45)*R,V(.41,.41,.41)*R,Glow,6,true);
+        V P(Rng.FRandRange(75, 647), Rng.FRandRange(-714, 714), Rng.FRandRange(19, 482));
+        const double R = Rng.FRandRange(1, 4);
+        Dust.Oval(P, V(1, 1, 1) * R, Finish(0x19638b, .24, 0, .31), 8, true);
+        Dust.Oval(P + V(-.6, .4, .45) * R, V(.41, .41, .41) * R, Glow, 6, true);
     }
 }
-
 
 void Torch(Mesh &M, Mesh &Haze, V B, double Height)
 {
@@ -244,21 +280,62 @@ void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, b
 
 void Fungus(Mesh &M, Mesh &Haze, V P, double Radius, Finish Cap)
 {
+    // Match the tessellation to the apparent radius, keeping full rings
+    // on close caps. The margin includes the largest shift in travel.
+    if (FMath::Abs(P.Y) > (1550. + P.X) * .39 + Radius * 1.91 + 251.)
+        return;
+    const double Apparent = Radius * 2319. / (1550. + P.X);
+    const int Sides = FMath::Clamp(int(FMath::Sqrt(Apparent) * 2.91 + 1.), 12, 32);
     V Tip = P + Up * Radius * 1.7 + Right * (Radius * .19);
     M.Stem(P, Tip, Radius * .29, Radius * .15, Finish(0x9c96ad, .86, 0, .16), 14);
     M.Oval(Tip, V(1, .95, .25) * Radius, Finish(0x71ffec, .84, 0, .72), 14, true);
-    M.Oval(Tip + Up * Radius * .23, V(1.03, 1, .47) * Radius, Cap, 32, true);
+    M.Oval(Tip + Up * Radius * .23, V(1.03, 1, .47) * Radius, Cap, Sides, true);
     for (int J = 0; J < 10; J++)
     {
         double A = 2.4 * J, T = .28 + .055 * J;
         V Spot = Tip + V(T * cos(A), T * sin(A), .23 + .47 * sqrt(1 - T * T)) * Radius;
-        M.Oval(Spot, V(.095, .073, .063) * Radius, Finish(0xffb484, .9, 0, .67), 7);
+        const Finish Freckle(0xffb484, .9, 0, .67);
+        if (Apparent < 29.)
+        {
+            V Across = Right * Radius * .081, B = (Up + Front) * Radius * .049;
+            M.Quad(Spot - Across, Spot + B, Spot + Across, Spot - B, Freckle, Front + Up);
+        }
+        else
+            M.Oval(Spot, V(.095, .073, .063) * Radius, Freckle, 7, true);
     }
     Haze.Glow(Tip + Front * Radius * 1.17 - Up * Radius * .12, Right * Radius * 1.84, Up * Radius * 1.06,
               Finish(0x1dceb7, 1, 0, .24));
 }
 
-void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, bool Fungi, Finish Leaves)
+void Web(Mesh &M, V Center, double W, int Side)
+{
+    const Finish Silk(0x97acc2, .81, .01, .28);
+    const auto Node = [&](int I, double T) {
+        const double A = 2. * UE_DOUBLE_PI * I / 11. + .194;
+        const double Length = W * (1. + .14 * cos(3. * A) + .16 * sin(5. * A));
+        return Center + V(12. * cos(A * 3.), Side * Length * cos(A), Length * sin(A) * .81) * T;
+    };
+    for (int I = 0; I < 11; ++I)
+    {
+        V End = Node(I, I % 3 ? 1.31 : 1.81);
+        M.Stem(Center, End, .91, .74, Silk, 6);
+        for (int J = 1; J <= 7; ++J)
+        {
+            if (I == 1 && J == 7)
+                continue;
+            const double T = J * .143;
+            V A = Node(I, T), B = Node((I + 1) % 11, T);
+            V Mid = FMath::Lerp(Center, (A + B) * .5, .89) - Up * (T * 4.);
+            M.Stem(A, Mid, .83, .87, Silk, 5);
+            M.Stem(Mid, B, .87, .83, Silk, 5);
+            if ((I * 5 + J) % 7 == 0)
+                M.Oval(Mid, {1.8, 2., 3.1}, Finish(0xcce7ec, .73, .09, .71), 9, true);
+        }
+    }
+}
+
+void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, bool Fungi, Finish Leaves,
+           bool Silk, bool Twist)
 {
     for (int I = 0; I < 52; I++)
     {
@@ -268,7 +345,18 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
         double R = Rng.FRandRange(18, 58);
         V B = P + V(0, Rng.RandRange(-80, 80), 260);
         const Finish Wood = P.X > 1050 ? Finish(0x31455b) : Ash;
-        Vista.Stem(P - Up * 280, B, R * 1.72, R, Wood, 13);
+        if (Twist)
+        {
+            V Joint = P + V(12., Rng.FRandRange(-118., 113.), 167.);
+            Vista.Loft({{P - Up * 176., R * 1.49, R * 1.64},
+                        {P, R * 1.32, R * 1.37},
+                        {Joint, R * 1.03, R * 1.18},
+                        {B, R * .96, R}},
+                       Wood, 11, false, .19);
+            Vista.HornCurve(Joint, Joint + V(-36., 110., -31.), Joint + V(0., 192., 111.), R * .63, Wood);
+        }
+        else
+            Vista.Stem(P - Up * 280, B, R * 1.72, R, Wood, 17);
         for (int S : {-1, 1})
         {
             V Tip = B + V(Rng.RandRange(-60, 60), S * R * 2, 208);
@@ -281,7 +369,32 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
     for (int S : {-1, 1})
     {
         V P(197, 437 * S, -4);
-        M.Stem(P, P + Up * 520, 73, 42, Ash, 16);
+        M.Loft({{P - Up * 24., 83., 103.},
+                {P + Up * 79., 56., 61.},
+                {P + V(27., 13. * S, 217.), 57., 53.},
+                {P + V(-22., -38. * S, 361.), 49., 58.},
+                {P + Up * 516., 36., 47.}},
+               Fungi ? Finish(0x352947) : Ash, 12, false, .094);
+        for (int I = -4; I <= 4; ++I)
+        {
+            V Out(-cos(I * .51), sin(I * .51), 0.);
+            V Top = P + Up * Rng.FRandRange(86., 131.) + Out * 27.;
+            M.HornCurve(Top, P + Out * 87., P + Out * Rng.FRandRange(117., 211.) - Up * 9., 31.,
+                        Fungi ? Finish(0x352947) : Ash.Shade(I % 2 ? .8 : 1.08));
+        }
+        if (Silk)
+        {
+            Web(M, P + V(-93., -S * 43., 233. + 23. * S), S < 0 ? 119. : 99., S);
+            Web(Vista, {703., S * 537., 281.}, 243., S);
+            Haze.Glow(P + V(-92., -S * 37., 237.), Right * 217., Up * 164., Finish(0x4a7cbf, .83, 0, .2));
+        }
+        if (Fungi)
+            for (int I = 0; I < 17; ++I)
+            {
+                V Top(Rng.FRandRange(541., 917.), S * (47. + 31. * I), 527.);
+                V Tip = Top + V(1., Rng.FRandRange(-23., 21.), -Rng.FRandRange(116., 234.));
+                Vista.HornCurve(Top, Top + V(-28., 3., -129.), Tip, 58., 0x34224c);
+            }
         for (int J = 0; J < 15; J++)
         {
             V B = P + V(0, -S * J * 25, 340 + 38 * sin(J * .4));
@@ -316,98 +429,17 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
             if (Fungi)
                 Fungus(M, Haze, A, Rng.FRandRange(9, 45), I % 2 ? 0x763c92 : 0xb43a61);
             else
-                M.Oval(A, V(53, 67, 54), Leaves.Shade(Rng.FRandRange(.51, 1)), 9);
-        }
-    }
-}
-
-// Spindles and shuttles hang above a star field. The warp threads cross
-// in the distance, leaving open sky behind the silhouettes on the causeway.
-void Weaving(Mesh &Ground, Mesh &Vista, Mesh &Mist, FRandomStream &Rng, int Zone, int Sub)
-{
-    const int Region = (Zone - 31) / 4;
-    const uint32 SkyColors[] = {0x262c54, 0x152b44, 0x391b36, 0x132645, 0x17142e};
-    const uint32 Threads[] = {0xd77d41, 0x3eb7ba, 0xe65873, 0x549dec, 0xdb994b};
-    Finish Thread(Threads[Region], .61, .12, .82), Night(SkyColors[Region], .86, 0, .59);
-    Finish Gold(0xb68b47, .58, .42), Tile(0x30354f), Blue(0x71e4eb, .61, .07, 1.64);
-    const V Center(2240, 0, 153);
-    Vista.Quad(Center - Right * 2500 - Up * 1300, Center + Right * 2500 - Up * 1300,
-               Center + Right * 2500 + Up * 1500, Center - Right * 2500 + Up * 1500, Night, Front);
-    Mist.Glow(V(1420, -33, 98), Right * 1344, Up * 453, Finish(Region == 2 ? 0x9d4c8f : 0x355cc9, 1, 0, .66));
-    for (int I = 0; I < 385; I++)
-    {
-        V P(1960, Rng.RandRange(-1340, 1340), Rng.RandRange(-345, 868));
-        const double R = Rng.FRandRange(.42, 2.7);
-        Vista.Oval(P, V(R, R, R), Finish(I % 3 ? 0xcbd9ff : 0xffbf75, 1, 0, 2.3), 6);
-        if (I % 13 == 0)
-            Mist.Glow(P + Front * 3, Right * 26, Up * 31, Finish(0x87cbee, 1, 0, .87));
-    }
-    for (int S : {-1, 1})
-    {
-        for (int I = 0; I < 9; I++)
-        {
-            const double R = Rng.FRandRange(18, 39);
-            V B(Rng.RandRange(678, 1427), S * Rng.RandRange(393, 982), Rng.RandRange(53, 407));
-            Vista.Stem(B - Up * 536, B, R * 1.24, R * .59, Tile, 10);
-            Vista.Stem(B, B + Up * R * 2, R * .91, 0, Gold, 8);
-            Vista.Stem(B + Up * R * 2, B + Up * 931, 1.3, 1.3, Thread, 5);
-            for (int J = -2; J <= 0; J++)
-                Vista.Stem(B + Up * J * 15, B + Up * (J * 15 + 6), R, R, Gold, 10);
-        }
-        V B(231, S * 451, -9);
-        for (int J = 0; J < 5; J++)
-        {
-            double H = J * 60;
-            Ground.Stem(B + Up * H, B + Up * (H + 59), 49 - J * 5, 42 - J * 5, Tile, 8);
-            Ground.Stem(B + Up * H, B + Up * (H + 6), 56 - J * 5, 55 - J * 5, Gold, 8);
-        }
-        Ground.Stem(B + Up * 295, B + Up * 424, 25, 0, Gold, 9);
-        Ground.Stem(B + Up * 421, B + Up * 987, 2, 2, Thread);
-        for (int J : {-1, 1})
-        {
-            V P = B + V(-42, J * 8, 236);
-            Ground.Stem(P, P + V(0, J * 27, 58), 4, 3, Gold);
-            Ground.Stem(P + V(0, J * 27, 58), P + Up * 103, 3, 1.7, Gold);
-        }
-        Ground.Oval(B + V(-42, 0, 294), V(11, 13, 26), Blue, 14, true);
-        Mist.Glow(B + V(-57, 0, 294), Right * 71, Up * 102, Finish(0x5ae7ff, 1, 0, .77));
-        for (int K = 0; K < 7; K++)
-        {
-            V Prev;
-            for (int J = 0; J <= 58; J++)
             {
-                double F = J / 58.;
-                V P(1020 + S * 151, -1140 + 2280 * F,
-                    567 + K * 13 - 289 * sin(F * UE_DOUBLE_PI) + S * 112 * sin(F * 6 + Sub * .38 + K * .14));
-                if (J)
-                    Vista.Stem(Prev, P, K == 0 ? 3 : 1.2, K == 0 ? 3 : 1.2,
-                               (K % 4 ? Thread : Blue).Shade(P.Z > 268 ? .42f : .87f), 6);
-                Prev = P;
+                M.Oval(A, V(53, 67, 54), Leaves.Shade(Rng.FRandRange(.51, 1)), 14, true);
+                for (int J = 0; J < 12; ++J)
+                {
+                    V Leaf = A + V(-40., Rng.FRandRange(-43., 42.), Rng.FRandRange(31., 47.));
+                    V Tip = Leaf + V(-17., Rng.FRandRange(-37., 37.), Rng.FRandRange(6., 18.));
+                    M.Tri(Leaf - Up * 7., Leaf + Up * 7., Tip, Leaves.Shade(J % 2 ? .49 : 1.21), Front);
+                }
             }
         }
     }
-    if (Zone >= 47)
-    {
-        const V C(1360, 0, 204);
-        for (int Ring = 0; Ring < 3; Ring++)
-        {
-            double R = 284 + Ring * 37;
-            for (int I = 0; I < 112; I++)
-            {
-                double T = I * 2 * UE_DOUBLE_PI / 112;
-                V Axis = V(0, cos(T), sin(T));
-                V B = C + Axis * R;
-                Vista.Stem(B, C + V(0, cos(T + .057), sin(T + .057)) * R, 5, 5,
-                           Ring == 1 ? Thread : Gold.Shade(.71), 8);
-                if (Ring == 2 && I % 4 == 0)
-                    Vista.Stem(B, B + Axis * (I % 8 ? 15 : 43), 5, 1, Gold);
-            }
-        }
-        Vista.Stem(C - Up * 771, C + Up * 833, 2, 2, Finish(0xe4a851, 1, 0, 1.12));
-        Mist.Glow(C + Front * 11, Right * 78, Up * 734, Finish(0xf79526, 1, 0, .29));
-    }
-    for (int I : {-4, -3, 3, 4})
-        Ground.Block({I * 60., 0, -2}, {3, 1100, 1}, Gold);
 }
 
 void Shore(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng)
@@ -442,7 +474,7 @@ void Shore(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng)
     for (int I = 0; I < 140; I++)
     {
         V P(Rng.FRandRange(680, 1150), Rng.FRandRange(-1800, 1800), -6);
-        Vista.Oval(P, V(114, 134, Rng.FRandRange(44, 103)), 0x1b4f54, 9, true);
+        Vista.Oval(P, V(114, 134, Rng.FRandRange(44, 103)), 0x1b4f54, 15, true);
         if (I % 4 == 0)
             Fungus(Vista, Haze, P + Up * 49, Rng.FRandRange(23, 107), I % 2 ? 0x564995 : 0x4c73bd);
     }
@@ -457,7 +489,7 @@ void Shore(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng)
     }
     Haze.Glow(V(745, 172, 103), Right * 621, Up * 314, Finish(0x40cbdc, 1, 0, .42));
 }
-}
+} // namespace
 
 void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
               uint32 Hue)
@@ -471,22 +503,18 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
         Mist.Glow({213, 412, 178}, {0, 85, 0}, {0, 0, 116}, Finish(0xff9c32, 1, 0, .18));
         return;
     }
+    if (!Fishing && !Dungeon && Country::Build(Ground, Vista, Dust, Mist, Z, Sub))
+        return;
     const bool Cave = Z == 1 && Sub == 3, Forest = Z == 2 || (Z == 1 && Sub == 2);
     const bool Sea = !Dungeon && !Fishing && (Z == 8 || Z == 24);
-    const bool Fire = Z == 5 || (Z >= 12 && Z <= 14) || Z == 30;
-    const bool Ice = Z == 6 || Z == 7 || (Z >= 15 && Z <= 17);
-    const bool Loom = Z >= 31;
-    const uint32 Color = Sea      ? (Z == 24 ? 0x402f77 : 0x126682)
-                         : Fishing   ? 0x288fb4
+    const uint32 Color = Sea       ? (Z == 24 ? 0x595f7a : 0x126682)
+                         : Fishing ? 0x288fb4
                          : Dungeon ? 0x5173b6
                          : Cave    ? 0x65409c
                          : Forest  ? (Z == 1 ? 0x458454 : 0x483c75)
-                         : Fire    ? 0xe04c23
-                         : Ice     ? 0x77c9ed
-                         : Loom    ? (Z % 2 ? 0x9761ef : 0x41bdd1)
                                    : Hue;
-    Finish Rock(Sea ? 0x30516a : Fire ? 0x49343c : Ice ? 0x7299ad : Cave ? 0x443b64 : Forest ? 0x2d483f : 0x535168);
-    Finish Soil(Sea ? (Z == 24 ? 0x776e91 : 0x759697) : Fire ? 0x65413c : Ice ? 0x9dacba : Forest ? 0x69523e : Cave ? 0x464563 : 0x685d6c);
+    Finish Rock(Sea ? 0x30516a : Cave ? 0x443b64 : Forest ? 0x2d483f : 0x535168);
+    Finish Soil(Sea ? (Z == 24 ? 0x776e91 : 0x759697) : Forest ? 0x69523e : Cave ? 0x464563 : 0x685d6c);
     V P(2250, 0, 0);
     Vista.Quad(P - Right * 2500 - Up * 620, P + Right * 2500 - Up * 620, P + Right * 2500 + Up * 1600,
                P - Right * 2500 + Up * 1600, Finish(Color, .93, 0, 1.27).Shade(.43), Front);
@@ -506,68 +534,27 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
         {
             V B(Rng.FRandRange(-244, 462), Rng.FRandRange(-850, 850), -4);
             double Size = (abs(B.X) < 132 ? 1 : 6) * Rng.FRandRange(1, 9);
-            Ground.Oval(B, V(1, 1.44, .6) * Size, Rock.Shade(Rng.FRandRange(.64, 1.38)), 7);
+            Ground.Oval(B, V(1, 1.44, .6) * Size, Rock.Shade(Rng.FRandRange(.64, 1.38)), Size > 17 ? 13 : 8,
+                        true);
         }
     }
     if (Dungeon)
         Crypt(Ground, Vista, Mist, Rng, Finish(0x494764), true);
     else if (Sea)
         Reef(Ground, Vista, Dust, Mist, Rng, Z == 24, Sub);
-    else if (Loom && !Fishing)
-        Weaving(Ground, Vista, Mist, Rng, Z, Sub);
-    else if (Cave || Forest || Fishing)
+    else
         Grove(Ground, Vista, Mist, Rng, Forest, Cave && !Fishing,
               Finish(Z == 2 ? 0x245056
                      : Cave ? 0x2d3059
-                            : 0x316943));
-    else
-    {
-        // Reuse silhouettes by region. Color, layout and atmospheric effects
-        // change with Quest's zone and subzone even in the shared sets.
-        bool Ruins = Z == 4 || Z == 10 || (Z >= 21 && Z <= 23);
-        if (Ruins)
-            Crypt(Ground, Vista, Mist, Rng, Rock, false);
-        for (int I = 0; I < 100; I++)
-        {
-            V B(Rng.FRandRange(530, 1747), Rng.FRandRange(-1260, 1260), -53);
-            double R = Rng.FRandRange(20, 147);
-            double H = Rng.FRandRange(142, 732);
-            if (abs(B.Y) < 178)
-                H *= .32;
-            V Tip = B + V(R * .35, sin(I) * 91, H);
-            if (Ice)
-            {
-                Vista.Stem(B, Tip, R, R * .42, Finish(Color, .42, .12, .17).Shade(Rng.FRandRange(.28, .73)),
-                           6);
-                Vista.Stem(Tip, Tip + Up * R, R * .43, 0, Finish(Color, .48, 0, .56), 6);
-            }
-            else
-            {
-                Vista.Stem(B, Tip, R * 1.7, R * .57, Rock.Shade(Rng.FRandRange(.31, 1.27)), 10);
-                Vista.Oval(Tip, V(.9, 1, .42) * R, Fire ? Finish(0xf2541a, .67, 0, 1.65) : Soil, 8);
-            }
-            if (I % 5 == 0 && Fire)
-                Mist.Glow(Tip + Front * R, Right * R * 2, Up * R * 3, Finish(0xff4523, 1, 0, .53));
-        }
-        for (int S : {-1, 1})
-            for (int J = 0; J < 17; J++)
-            {
-                V B(Rng.FRandRange(-145, 302), S * Rng.FRandRange(354, 638), -19);
-                double R = Rng.FRandRange(17, 68);
-                Ground.Oval(B, V(1, 1.1, .8) * R, Rock, 10);
-                V End = B + V(0, S * 52, Rng.FRandRange(63, 245));
-                Ground.Stem(B, End, R * .44, 0, Finish(Color, .63, 0, .16), 7);
-            }
-    }
+                            : 0x316943),
+              !Fishing && Z == 2 && Sub == 3, !Fishing && Forest && Sub == 2);
+    if (Sea && Z == 24)
+        return;
     for (int I = 0; I < 192; I++)
     {
         V A(Rng.FRandRange(-222, 735), Rng.FRandRange(-645, 645), Rng.FRandRange(4, 395));
         Dust.Oval(A, V(1, 1, 1) * Rng.FRandRange(.38, 2.1),
-                  Finish(Fishing || Forest ? 0xf1e267
-                         : Fire            ? 0xff691b
-                                           : 0x71fae6,
-                         1, 0, 2.8),
-                  5);
+                  Finish(Fishing || Forest ? 0xf1e267 : 0x71fae6, 1, 0, 2.8), 5, true);
     }
 }
 
@@ -618,7 +605,7 @@ void CastLine(Mesh &M, V Tip, double Time, bool Reel, double Reach)
             M.Oval(P, V(1.3, 1.3, 3), Finish(0x99ffff, .34, 0, .26), 6);
         }
 }
-}
+} // namespace Meadow
 
 namespace Meadow
 {
@@ -722,4 +709,4 @@ void Threshold(Mesh &M, Mesh &Mist, int Seed, bool Dungeon, bool Pond, bool Fore
             }
     }
 }
-}
+} // namespace Meadow

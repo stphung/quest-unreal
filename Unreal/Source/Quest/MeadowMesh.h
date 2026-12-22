@@ -324,24 +324,35 @@ class Mesh
             const double B = UE_DOUBLE_PI * (double(J) / Rings - .5);
             return V(cos(A) * cos(B), sin(A) * cos(B), sin(B));
         };
+        if (Smooth && Sides > 0)
+        {
+            // Each smooth corner depends only on its latitude and longitude.
+            // Keep the closing longitude and pole samples for identical
+            // tangent frames, even when two positions appear to coincide.
+            const int Start = Points.Num();
+            const int Stride = Sides + 1;
+            for (int J = 0; J <= Rings; ++J)
+                for (int I = 0; I <= Sides; ++I)
+                {
+                    const V U = Unit(I, J);
+                    Vertex(P + Rot.RotateVector(U * R), Rot.RotateVector((U / R).GetSafeNormal()), Paint);
+                    if (J && I)
+                    {
+                        const int A = Start + (J - 1) * Stride + I - 1;
+                        Indices.Append({A, A + Stride + 1, A + 1, A, A + Stride, A + Stride + 1});
+                    }
+                }
+            return;
+        }
+        // Flat faces need separate per-triangle normals.
         for (int J = 0; J < Rings; J++)
             for (int I = 0; I < Sides; I++)
             {
                 const V Coords[] = {Unit(I, J), Unit(I + 1, J), Unit(I + 1, J + 1), Unit(I, J + 1)};
-                if (!Smooth)
-                {
-                    V Q[4];
-                    for (int K = 0; K < 4; K++)
-                        Q[K] = P + Rot.RotateVector(Coords[K] * R);
-                    Quad(Q[0], Q[1], Q[2], Q[3], Paint, Q[0] + Q[2] - 2 * P);
-                }
-                else
-                {
-                    int Base = Points.Num();
-                    for (V U : Coords)
-                        Vertex(P + Rot.RotateVector(U * R), Rot.RotateVector((U / R).GetSafeNormal()), Paint);
-                    Indices.Append({Base, Base + 2, Base + 1, Base, Base + 3, Base + 2});
-                }
+                V Q[4];
+                for (int K = 0; K < 4; K++)
+                    Q[K] = P + Rot.RotateVector(Coords[K] * R);
+                Quad(Q[0], Q[1], Q[2], Q[3], Paint, Q[0] + Q[2] - 2 * P);
             }
     }
 
