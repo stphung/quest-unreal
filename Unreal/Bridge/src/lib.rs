@@ -9,8 +9,11 @@ mod playtests;
 #[cfg(test)]
 mod gallery;
 mod achievements_view;
+mod decision_view;
 mod deep_view;
 mod exchange_view;
+mod forge_view;
+mod haven_view;
 mod journal;
 mod loom_view;
 mod profiles;

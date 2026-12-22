@@ -99,6 +99,32 @@ fn recipe_window(build: &BuildState, cursor_row: usize, avail_h: usize) -> std::
     fs::write(output.join("loom_ui.rs"), helpers).unwrap();
 }
 
+// Keep the Storm Leviathan's illustrated health and narrative in step
+// with the fishing scene. These display helpers are private in Quest.
+fn decision_helpers(output: &std::path::Path) {
+    let fishing = "../../src/ui/fishing_scene.rs";
+    let prestige = "../../src/ui/stats_prestige.rs";
+    println!("cargo:rerun-if-changed={fishing}");
+    println!("cargo:rerun-if-changed={prestige}");
+    let stages = fs::read_to_string(fishing).unwrap();
+    let numerals = fs::read_to_string(prestige).unwrap();
+    let encounters = section(
+        &stages,
+        "struct LeviathanEncounterData {",
+        "/// Renders the Storm Leviathan encounter modal.",
+    );
+    let roman = section(
+        &numerals,
+        "fn to_roman(",
+        "/// Draws the unified Deep panel",
+    );
+    fs::write(
+        output.join("decision_ui.rs"),
+        format!("{encounters}\n{roman}\n"),
+    )
+    .unwrap();
+}
+
 // The Deep's forecasts and status text are private to the original panels.
 // Compile only read-only display fragments, so their thresholds, ranges,
 // archetype guidance and countdowns do not become independent balance tables.
@@ -113,6 +139,7 @@ fn deep_helpers(output: &std::path::Path) {
     let layers = read("layers");
     let events = read("events");
     let shared = read("shared");
+    let scene = read("scene");
     let input = "../../src/input/deep_input.rs";
     println!("cargo:rerun-if-changed={input}");
     let inputs = fs::read_to_string(input).unwrap();
@@ -134,14 +161,28 @@ fn deep_helpers(output: &std::path::Path) {
     let power = section(summary, "let squad_power:", "let mut row =");
     let forecast = section(summary, "let ratio = if min", "let power_str =");
     let reward = section(summary, "let base = base_marks_earned(", "put_text(");
-    let threat = section(&layers, "let threat_label = match tier", "let threat_w").trim_start_matches("let threat_label = ").trim_end_matches(';');
-    let refresh = section(&roster, "let refresh_secs =", "let capacity_color").trim_start_matches("let refresh_secs = ").trim_end_matches(';');
+    let threat = section(&layers, "let threat_label = match tier", "let threat_w")
+        .trim_start_matches("let threat_label = ")
+        .trim_end_matches(';');
+    let refresh = section(&roster, "let refresh_secs =", "let capacity_color")
+        .trim_start_matches("let refresh_secs = ")
+        .trim_end_matches(';');
+    let promotion = section(
+        &missions,
+        "let flat_delta = target.flat_bonus()",
+        "let stats_str =",
+    );
+    let tribute = section(&scene, "let flavor = match *level", "lines.push(")
+        .trim_start_matches("let flavor = ")
+        .trim_end_matches(';');
     let best = section(&roster, "let best_same_arch =", "if let Some(best)");
     let comparison = section(&roster, "let recruit_total =", "put_text(");
     // The terminal tooltip says 30 minutes. The real event resolver uses
     // AUTO_RESOLVE_TIMEOUT_HOURS, so source the countdown period there.
     let remaining = section(&events, "let seconds_since_fired =", "let pulse_on");
-    let consequence = section(&events, "let consequence =", "let tag =").trim_start_matches("let consequence = ").trim_end_matches(';');
+    let consequence = section(&events, "let consequence =", "let tag =")
+        .trim_start_matches("let consequence = ")
+        .trim_end_matches(';');
     code.push_str(&format!(
         r#"
 fn squad_preview(deep:&DeepState,ui:&DeepUiState,mission:&AvailableMission) -> (u32,bool,&'static str,Color) {{
@@ -153,6 +194,13 @@ fn squad_preview(deep:&DeepState,ui:&DeepUiState,mission:&AvailableMission) -> (
 fn reward_preview(mission:&AvailableMission) -> (u32,u32) {{
     {reward}
     (min_marks,max_marks)
+}}
+fn promotion_preview(merc:&Mercenary,target:MercQuality)->[u32;3] {{
+    {promotion}
+    [dp,dr,de]
+}}
+fn tribute(level:&u32)->&'static str {{
+    {tribute}
 }}
 fn threat_name(tier:LayerTier) -> &'static str {{
     {threat}
@@ -328,11 +376,112 @@ fn reveal_amount(i:usize,phase_elapsed:u128)->Option<f64>{{
     .unwrap();
 }
 
+// Read display-only data private to the terminal. Animation timing stays
+// anchored to the exact main-loop block included for Soulforge settlement.
+fn haven_forge_helpers(output: &std::path::Path, forge: &str) {
+    let read = |name: &str| {
+        let file = format!("../../src/ui/{name}.rs");
+        println!("cargo:rerun-if-changed={file}");
+        fs::read_to_string(file).unwrap()
+    };
+    let scene = read("haven_scene");
+    let badge = section(&scene, "fn highest_haven_badge(", "/// Paint a stone-toned");
+    let open = section(&scene, "const OPEN_FX_MS:", ";");
+    let bonuses = section(&scene, "let bonus_types =", "let mut first");
+    let label = section(&scene, "let text = fmt.replace", ";");
+    let power = section(&scene, "let mult = crate::enhancement::", "};");
+    let helpers = format!(
+        r#"
+{open};
+{badge}
+fn summary(haven: &Haven) -> Vec<String> {{
+    {bonuses}
+    let mut lines = Vec::new();
+    for (bonus_type, fmt) in bonus_types {{
+        let value = haven.get_bonus(bonus_type);
+        if value > 0.0 {{
+            {label};
+            lines.push(text);
+        }}
+    }}
+    lines
+}}
+fn vault_bonus(base_power: u32, enhancement_levels: &[u8; 7], i: usize) -> u32 {{
+    {power}
+}}
+"#
+    );
+    fs::write(
+        output.join("haven_ui.rs"),
+        helpers.replace("crate::", "quest::"),
+    )
+    .unwrap();
+
+    let effects = read("soulforge_effects");
+    let slots = read("soulforge_slots");
+    let flavor = section(&slots, "let flavor_lines =", "let pulse_t =");
+    let strike = section(&effects, "let is_strike =", "let hammer_raised");
+    let glow = section(&effects, "let strike_ticks:", "let anvil_rgb");
+    let shake = section(&effects, "let shake_offset:", "let failed_text");
+    let spark_lifetime = section(&effects, "if age > ", " {")
+        .strip_prefix("if age > ")
+        .unwrap();
+    let flash = section(&effects, "let title_color = if ", " {")
+        .strip_prefix("let title_color = if ")
+        .unwrap();
+    let hammer = section(forge, "if soulforge_ui.animation_tick >= ", " {")
+        .strip_prefix("if soulforge_ui.animation_tick >= ")
+        .unwrap();
+    let result_ticks = |phase: &str| {
+        let (_, source) = forge.rsplit_once(phase).unwrap();
+        section(source, "if soulforge_ui.animation_tick < ", "=>")
+            .strip_prefix("if soulforge_ui.animation_tick < ")
+            .unwrap()
+    };
+    let success = result_ticks("input::SoulforgePhase::ResultSuccess");
+    let failure = result_ticks("input::SoulforgePhase::ResultFailure");
+    let helpers = format!(
+        r#"
+const HAMMER_TICKS: u8 = {hammer};
+const SUCCESS_TICKS: u8 = {success};
+const FAILURE_TICKS: u8 = {failure};
+fn forge_flavor() -> String {{
+    {flavor}
+    flavor_lines.join(" ")
+}}
+fn effect(tick: u8, phase: SoulforgePhase) -> Option<Value> {{
+    let total = match phase {{
+        SoulforgePhase::Hammering => HAMMER_TICKS,
+        SoulforgePhase::ResultSuccess => SUCCESS_TICKS,
+        SoulforgePhase::ResultFailure => FAILURE_TICKS,
+        _ => return None,
+    }};
+    {strike}
+    {glow}
+    {shake}
+    let hammer = phase == SoulforgePhase::Hammering;
+    let sparks = hammer && closest_strike_age <= {spark_lifetime};
+    Some(json!({{
+        "tick": tick, "tickMs": quest::TICK_INTERVAL_MS, "total": total,
+        "progress": tick as f64 / total as f64, "strikes": strike_ticks,
+        "impact": hammer && is_strike, "impactStart": hammer && is_strike_start,
+        "glow": if hammer {{ glow_t }} else {{ 0.0 }},
+        "sparkAge": sparks.then_some(closest_strike_age),
+        "shake": if phase == SoulforgePhase::ResultFailure {{ shake_offset }} else {{ 0 }},
+        "flash": phase == SoulforgePhase::ResultSuccess && {flash}
+    }}))
+}}
+"#
+    );
+    fs::write(output.join("forge_ui.rs"), helpers).unwrap();
+}
+
 fn main() {
     let output = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     loom_helpers(&output);
     exchange_helpers(&output);
     deep_helpers(&output);
+    decision_helpers(&output);
     println!("cargo:rerun-if-changed=../../src/main.rs");
     println!("cargo:rerun-if-changed=../../src/main_helpers/update.rs");
     // The art test enumerates the actual name tables, including the
@@ -405,6 +554,7 @@ fn main() {
     )
     .strip_suffix('}')
     .unwrap();
+    haven_forge_helpers(&output, forge);
     for (file, code) in [
         ("tally", surge_tally),
         ("skip", skip),

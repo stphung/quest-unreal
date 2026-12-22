@@ -575,7 +575,10 @@ impl Session {
                 panel["loom"] = view;
             }
         }
-        if matches!(self.ui.overlay, GameOverlay::None) {
+        if matches!(self.ui.overlay, GameOverlay::None)
+            || self.ui.surge.is_some()
+            || self.ui.summary.is_some()
+        {
             if let Some(v) = super::exchange_view::view(
                 &self.state,
                 &self.ui.market,
@@ -592,6 +595,29 @@ impl Session {
         {
             if let Some(data) = super::deep_view::view(&self.deep, &self.ui.deep) {
                 panel["deep"] = data;
+            }
+        }
+        if self.ui.surge.is_none() && self.ui.summary.is_none() {
+            if let Some(view) = super::haven_view::view(
+                &self.state,
+                &self.haven,
+                &self.ui.haven,
+                &self.achievements,
+                &self.enhancement,
+                &self.ui.overlay,
+            ) {
+                panel["haven"] = view;
+            }
+            if let Some(view) = super::forge_view::view(
+                &self.ui.forge,
+                &self.enhancement,
+                self.state.prestige_rank,
+                &self.ui.overlay,
+            ) {
+                panel["forge"] = view;
+            }
+            if let Some(v) = super::decision_view::view(self) {
+                panel["decision"] = v;
             }
         }
         panel
