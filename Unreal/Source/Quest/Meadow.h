@@ -161,4 +161,11 @@ class AMeadowHUD : public AHUD
     void ReceiveStep(int OldLevel);
     void Pose();
     void Review();
+#if !UE_BUILD_SHIPPING
+    FString ProbeMode;
+    double ProbeTime = 0, ProbeMax = 0, ProbeBegin = 0, ProbeLast = 0;
+    int ProbeStep = 0, ProbeCount = 0, ProbeCursor = 0, ProbeAttempts = 0, ProbeFrames = 0;
+    bool StartProbe();
+    void Probe();
+#endif
 };

@@ -433,7 +433,13 @@ void AMeadowHUD::BeginPlay()
         Ready = true;
     }
     else if (!Reviewing)
+    {
+#if !UE_BUILD_SHIPPING
+        if (!StartProbe())
+            return;
+#endif
         Ready = Run.Open();
+    }
     if (Ready)
     {
         Pose();
@@ -1015,6 +1021,10 @@ void AMeadowHUD::Tick(float Dt)
         Review();
         return;
     }
+#if !UE_BUILD_SHIPPING
+    if (!ProbeMode.IsEmpty())
+        Probe();
+#endif
     const bool Smoke = FParse::Param(FCommandLine::Get(), TEXT("QuestCheck"));
     if (Smoke)
     {
