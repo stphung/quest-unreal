@@ -1,0 +1,11 @@
+Binaries/
+Intermediate/
+DerivedDataCache/
+Saved/
+*.xcworkspace/
+*.xcodeproj/
+.vs/
+Bridge/target/
+
+# Keep the preview random streams reproducible between builds.
+!Bridge/Cargo.lock

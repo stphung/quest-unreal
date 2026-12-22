@@ -1,0 +1,4 @@
+- [x] Build and exercise the in-memory session
+- [x] Compose a PBR scene and HUD
+- [x] Verify in Unreal and capture progress frames
+- [ ] Get feedback on the opening before expanding
