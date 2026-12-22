@@ -9,6 +9,7 @@
 #include "RowanMotion.h"
 #include "Bestiary.h"
 #include "Challenges.h"
+#include "Chamber.h"
 #include "Meadow.generated.h"
 
 // Keep text entry and repeated cursor movement in OS event order. Polling
@@ -55,6 +56,11 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FlightParts;
     bool InFlight = false;
     void FlightScene();
+    UPROPERTY() TObjectPtr<ACameraActor> ShrineCamera;
+    UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> ShrineParts;
+    UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> ShrineLights;
+    Sanctuary::Chamber ShrineMotion;
+    void VaultScene();
     UPROPERTY() TObjectPtr<class UFont> Typeface;
     UPROPERTY() TObjectPtr<UFont> Mono;
     UPROPERTY() TObjectPtr<UMaterialInterface> Surface;

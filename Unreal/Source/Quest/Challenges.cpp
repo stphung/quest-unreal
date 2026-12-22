@@ -340,6 +340,13 @@ void Board::Header(const FString &Hint)
         Fade(0, 0, 1600, 173, Dye(0x071021), Dye(0x111c2b));
         Fade(0, 729, 1600, 171, Dye(0x111c2b), Dye(0x071021));
     }
+    else if (Kind == TEXT("VaultWarden"))
+    {
+        Fade(0, 0, 1600, 165, Dye(0x071021), Dye(0x101829));
+        Fade(0, 747, 1600, 153, Dye(0x101829), Dye(0x071021));
+        Box(0, 164, 93, 584, Dye(0x101829));
+        Box(984, 164, 616, 584, Dye(0x101829));
+    }
     else
         Fade(0, 0, 1600, 900, A(Dye(0x050d19), .93), A(Dye(0x0b0d1a), .955));
     Light({392, 179}, 803, 500, A(Accent, .09));
@@ -464,6 +471,10 @@ bool Board::Paint()
         Tactics();
     else if (Kind == TEXT("Rune"))
         Runes();
+    else if (Kind == TEXT("VaultWarden"))
+        Vault();
+    else if (Kind == TEXT("Menu"))
+        Selection();
     else
         return false;
     Finish();

@@ -538,6 +538,7 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
 void AMeadowHUD::Pose()
 {
     FlightScene();
+    VaultScene();
     Dress();
     const auto FishingNow = Run.Object(TEXT("fish"));
     const auto Dungeon = Run.Object(TEXT("dungeon"));
@@ -922,6 +923,8 @@ void AMeadowHUD::Review()
             // A still is independent of the preceding shot, which might
             // belong to a different match of the very same game.
             Challenge = {};
+            ShrineMotion.Attempts = -1;
+            ShrineMotion.Width = 0;
             Run.Frame = Take->GetObjectField(Shot);
             Strike = Run.Frame->GetNumberField(TEXT("strike"));
             Critical = Run.Flag(TEXT("critical"));
@@ -1067,6 +1070,8 @@ void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
     Run.Close();
     if (FlightCamera)
         FlightCamera->Destroy();
+    if (ShrineCamera)
+        ShrineCamera->Destroy();
     if (RoadCamera)
         RoadCamera->Destroy();
     if (Stage)
