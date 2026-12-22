@@ -94,7 +94,35 @@ fn an_illegal_chess_move_does_not_pass_the_turn() {
     assert!(g.selected_square.is_none() && !g.ai_thinking && g.is_player_turn());
     assert!(g.move_history.is_empty());
     assert_eq!(g.board, start);
+}
+
+#[test]
+fn chess_esc_cancels_selection_before_offering_to_forfeit() {
+    let mut p = Play::enter(&Kind::Chess, 0);
+    p.key("Enter");
+    p.key("Escape");
+    let Game::Chess(g) = p.game() else {
+        unreachable!()
+    };
+    assert!(g.selected_square.is_none() && !g.forfeit_pending);
+    p.key("Escape");
+    let Game::Chess(g) = p.game() else {
+        unreachable!()
+    };
+    assert!(g.forfeit_pending);
+    p.key("SpaceBar");
+    let Game::Chess(g) = p.game() else {
+        unreachable!()
+    };
+    assert!(!g.forfeit_pending && !p.done());
+    // Make a legal move and let the opponent answer. On a forfeit the last
+    // move is already on the board, unlike the normal checkmate result.
+    for key in ["Enter", "Up", "Enter"] {
+        p.key(key);
+    }
+    p.wait_for_ai();
     let before = crate::boards::view(&p.s.state).unwrap();
+    assert_eq!(before["count"], 2);
     p.key("Escape");
     p.key("Escape");
     let after = crate::boards::view(&p.s.state).unwrap();

@@ -169,7 +169,11 @@ fn bestiary() {
         run.state.active_dungeon = Some(fixtures::dungeon_in_progress(z));
         for (i, suffix) in suffixes.iter().enumerate() {
             let mut foe = quest::combat::enemy_generation::generate_dungeon_enemy(z);
-            let name = format!("{}{} {suffix}", prefixes[i % prefixes.len()], roots[i % roots.len()]);
+            let name = format!(
+                "{}{} {suffix}",
+                prefixes[i % prefixes.len()],
+                roots[i % roots.len()]
+            );
             foe.name = name.clone();
             run.state.combat_state.current_enemy = Some(foe);
             let frame = snapshot(&mut run);
@@ -282,5 +286,83 @@ fn accept_play_and_dismiss_every_challenge() {
         let dir = Path::new("../Saved/ArtReview");
         std::fs::create_dir_all(dir).unwrap();
         std::fs::write(dir.join("Play.json"), Value::Object(captures).to_string()).unwrap();
+    }
+}
+
+#[test]
+fn every_road_and_offer_uses_quest_content() {
+    use quest::challenges::{create_challenge, ChallengeType::*};
+    use quest::combat::enemy_generation::generate_zone_enemy;
+    let mut run = Session::new();
+    let mut camps = Map::new();
+    let mut trials = Map::new();
+    run.state = fixtures::midgame("Rowan", run.state.last_save_time, &mut rand::rng());
+    for zone in get_all_zones()
+        .iter()
+        .filter(|z| z.id <= quest::core::constants::LAST_LOOM_ZONE_ID)
+    {
+        for sub in &zone.subzones {
+            fixtures::advance_to_zone(&mut run.state, zone.id, sub.id);
+            run.state.zone_progression.fighting_boss = false;
+            run.state.combat_state.current_enemy = Some(generate_zone_enemy(zone, sub));
+            let frame = snapshot(&mut run);
+            assert_eq!(frame["place"], sub.name);
+            assert_eq!(frame["zoneId"], zone.id);
+            assert_eq!(frame["subId"], sub.id);
+            camps.insert(format!("Camp{:02}-{}", zone.id, sub.id), frame);
+        }
+    }
+    let mut run = Session::new();
+    run.state.stormglass_discovered = true;
+    for kind in [
+        Chess,
+        Rune,
+        FlappyBird,
+        Minesweeper,
+        Go,
+        RunicLights,
+        ShardFusion,
+        Snake,
+        VaultWarden,
+        Sudoku,
+        Morris,
+        Gomoku,
+        Jezzball,
+        RunicShift,
+    ] {
+        run.state
+            .challenge_menu
+            .add_challenge(create_challenge(&kind));
+    }
+    run.input("Tab");
+    let count = run.state.challenge_menu.challenges.len();
+    for i in 0..count {
+        let frame = snapshot(&mut run);
+        assert_eq!(frame["panel"]["board"]["index"], i);
+        assert_eq!(frame["panel"]["board"]["detail"], false);
+        trials.insert(format!("Offer{i:02}"), frame);
+        run.input("Enter");
+        for _ in 0..3 {
+            run.input("Down");
+        }
+        let frame = snapshot(&mut run);
+        let board = &frame["panel"]["board"];
+        assert_eq!(board["tier"], 3);
+        assert_eq!(board["detail"], true);
+        assert_eq!(board["tiers"].as_array().unwrap().len(), 4);
+        trials.insert(format!("Choice{i:02}"), frame);
+        run.input("Escape");
+        run.input("Down");
+    }
+    if std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
+        let dir = Path::new("../Saved/ArtReview");
+        std::fs::create_dir_all(dir).unwrap();
+        for (id, map) in [("Camps", camps), ("Trials", trials)] {
+            std::fs::write(
+                dir.join(format!("{id}.json")),
+                Value::Object(map).to_string(),
+            )
+            .unwrap();
+        }
     }
 }

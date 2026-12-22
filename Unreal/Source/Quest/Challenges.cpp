@@ -33,7 +33,10 @@ void Memory::Begin(const View &State, double Time)
     State->TryGetNumberField(TEXT("score"), Total);
     State->TryGetNumberField(TEXT("lives"), Left);
     if (Total > Points)
+    {
+        Gain = Total - Points;
         Pulse = Time;
+    }
     if (Left < Stock)
         Lost = Time;
     Points = Total;
@@ -46,8 +49,9 @@ void Memory::Begin(const View &State, double Time)
     Last = State;
 }
 
-Board::Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock)
-    : Canvas(CanvasIn), Face(Font), D(*State), History(Record), Now(Clock),
+Board::Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock,
+             double TickDuration)
+    : Canvas(CanvasIn), Face(Font), D(*State), History(Record), Now(Clock), TickSeconds(TickDuration),
       Kind(D.GetStringField(TEXT("kind"))), Accent(Sea)
 {
     Scale = FMath::Min(Canvas->SizeX / 1600., Canvas->SizeY / 900.);
@@ -381,7 +385,11 @@ void Board::Finish()
     const bool Confirm = Result.IsEmpty(), Won = Result == TEXT("Win");
     const C Edge = Won ? Sun : Confirm ? Ruby : Mute;
     const double Age = Now - History.End;
-    const double T = Confirm ? 1. : Smooth(Age / .21);
+    // Let the move that caused the result land before covering the board.
+    // This is visual only. The original cooldown and inputs are unchanged.
+    if (!Confirm && Age < (Kind == TEXT("ShardFusion") ? N(TEXT("slideTicks")) * TickSeconds + .23 : .31))
+        return;
+    const double T = Confirm ? 1. : Smooth((Age - .31) / .21);
     const double Y = 447 + 28 * (1 - T);
     Box(0, 0, 1600, 900, A(Coal, T * .58));
     if (Won)
@@ -420,7 +428,7 @@ void Board::Finish()
     {
         const auto &Answer = L(TEXT("answer"));
         for (int I = 0; I < Answer.Num(); ++I)
-            Gem({800 + (I - (Answer.Num() - 1) * .5) * 36, Y + 63}, 10, 14, Accent);
+            RuneStone({800 + (I - (Answer.Num() - 1) * .5) * 63, Y + 63}, Answer[I]->AsNumber(), 22);
     }
     else
         Rule(531, Y + 64, 538);
@@ -444,6 +452,18 @@ bool Board::Paint()
         Breach();
     else if (Kind == TEXT("RunicShift"))
         Surge();
+    else if (Kind == TEXT("ShardFusion"))
+        Tiles();
+    else if (Kind == TEXT("RunicLights"))
+        Lights();
+    else if (Kind == TEXT("Sudoku"))
+        Matrix();
+    else if (Kind == TEXT("Minesweeper"))
+        Traps();
+    else if (Kind == TEXT("Chess") || Kind == TEXT("Go") || Kind == TEXT("Gomoku") || Kind == TEXT("Morris"))
+        Tactics();
+    else if (Kind == TEXT("Rune"))
+        Runes();
     else
         return false;
     Finish();

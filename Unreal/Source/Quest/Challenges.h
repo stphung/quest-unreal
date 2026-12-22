@@ -42,7 +42,7 @@ struct Memory
 {
     View Last;
     double Start = 0, Pulse = 0, End = 0, Change = 0, Lost = -10;
-    int Points = 0, Stock = 0;
+    int Points = 0, Stock = 0, Gain = 0;
     FString Tag;
     TMap<int, double> Ages;
     TMap<int, int> Values;
@@ -61,10 +61,11 @@ class Board
   public:
     const FJsonObject &D;
     Memory &History;
-    double Now;
+    double Now, TickSeconds;
     FString Kind;
     C Accent;
-    Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock);
+    Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock,
+          double TickDuration);
     bool Paint();
     double N(const TCHAR *K, double Default = 0) const;
     bool B(const TCHAR *K) const;
@@ -128,6 +129,7 @@ class Board
     void Traps();
     void Matrix();
     void Runes();
+    void RuneStone(P Q, int Id, double R);
     void Lights();
     void Vault();
     void Tactics();

@@ -93,7 +93,7 @@ void AMeadowHUD::DrawHUD()
         const TSharedPtr<FJsonObject> *Board = nullptr;
         if (Overlay->TryGetObjectField(TEXT("board"), Board))
         {
-            Trials::Board StageBoard(Canvas, Typeface, *Board, Challenge, Clock);
+            Trials::Board StageBoard(Canvas, Typeface, *Board, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001);
             if (StageBoard.Paint()) return;
         }
         else Challenge = {};

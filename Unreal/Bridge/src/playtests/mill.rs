@@ -94,6 +94,7 @@ fn search(g: &MorrisGame, depth: u8, mut alpha: i32, mut beta: i32) -> i32 {
 
 fn morris(p: &mut Play) {
     let mut history = Vec::new();
+    let mut checked_cancel = false;
     while !p.done() {
         p.wait_for_ai();
         if p.done() {
@@ -125,6 +126,25 @@ fn morris(p: &mut Play) {
                     unreachable!()
                 };
                 assert_eq!(g.selected_position, Some(from));
+                if !checked_cancel {
+                    p.key("Escape");
+                    let Game::Morris(g) = p.game() else {
+                        unreachable!()
+                    };
+                    assert!(g.selected_position.is_none() && !g.forfeit_pending);
+                    p.key("Escape");
+                    let Game::Morris(g) = p.game() else {
+                        unreachable!()
+                    };
+                    assert!(g.forfeit_pending);
+                    p.key("SpaceBar");
+                    p.key("Enter");
+                    let Game::Morris(g) = p.game() else {
+                        unreachable!()
+                    };
+                    assert!(!g.forfeit_pending && g.selected_position == Some(from));
+                    checked_cancel = true;
+                }
                 to
             }
             MorrisMove::Place(to) | MorrisMove::Capture(to) => to,

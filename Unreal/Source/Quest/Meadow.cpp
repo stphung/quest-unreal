@@ -919,6 +919,9 @@ void AMeadowHUD::Review()
         const FString &Shot = Shots[Index];
         if (ReviewFrame % 48 == 0)
         {
+            // A still is independent of the preceding shot, which might
+            // belong to a different match of the very same game.
+            Challenge = {};
             Run.Frame = Take->GetObjectField(Shot);
             Strike = Run.Frame->GetNumberField(TEXT("strike"));
             Critical = Run.Flag(TEXT("critical"));
