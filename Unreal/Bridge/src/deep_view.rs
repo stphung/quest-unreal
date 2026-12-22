@@ -249,6 +249,10 @@ fn promotion_panel(d: &DeepState, m: &Mercenary, now: DateTime<Utc>) -> Option<V
         m.name,
         quality_display_name(to)
     ));
+    let [power, resilience, expertise] = promotion_preview(m, to);
+    line(&mut panel, "Power", format!("+{power}"), MINT);
+    line(&mut panel, "Resilience", format!("+{resilience}"), MINT);
+    line(&mut panel, "Expertise", format!("+{expertise}"), MINT);
     line(&mut panel, "Balance", d.prestige.warband_marks, IVORY);
     line(
         &mut panel,
@@ -358,9 +362,8 @@ fn people(
                 format!("{fee} marks  ·  rank {guild}  ·  {required} missions"),
                 GOLD,
             );
-            if deep::can_promote(m, rank, p.warband_marks).is_ok() {
-                info["tip"] = json!("Press P to review this promotion.");
-            }
+            let [power, resilience, expertise] = promotion_preview(m, next);
+            info["tip"]=json!(format!("Promotion grants +{power} power, +{resilience} resilience and +{expertise} expertise."));
         } else {
             line(&mut info, "Quality", "Highest tier", GOLD);
         }
@@ -577,6 +580,14 @@ fn active(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> (Vec<Value>, V
             COOL,
         ));
         idle["tip"] = json!("Use the right arrow to view available orders.");
+        for entry in p.warband_log.iter().rev().take(5) {
+            line(
+                &mut idle,
+                &format!("L{} · {}", entry.layer, entry.mission_name),
+                format!("+{} marks", entry.marks_earned),
+                outcome(&entry.outcome).1,
+            );
+        }
         return (rows, idle);
     };
     let mut info = card(deployed(m, now));
@@ -752,12 +763,8 @@ fn farewell(d: &DeepState, ui: &DeepUiState) -> Value {
         .farewell_mercs
         .iter()
         .map(|(name, level, count)| {
-            let mut r = row(
-                name,
-                format!("{count} missions"),
-                format!("Lv {level}"),
-                GOLD,
-            );
+            let mut r = row(name, tribute(level), format!("Lv {level}"), GOLD);
+            r["missions"] = json!(count);
             r["level"] = json!(level);
             r
         })
@@ -997,6 +1004,23 @@ pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
         .next()
         .and_then(|next| next.required_breakthrough_layer());
     let hints = hints(mode, modal["kind"].as_str().unwrap_or_default());
+    let history: Vec<_> = p
+        .warband_log
+        .iter()
+        .rev()
+        .take(5)
+        .map(|e| {
+            let (label, color) = outcome(&e.outcome);
+            let mut r = row(
+                &e.mission_name,
+                label,
+                format!("+{} marks", e.marks_earned),
+                color,
+            );
+            place(&mut r, e.layer);
+            r
+        })
+        .collect();
     Some(json!({
         "mode":mode,"tab":tab,"selected":ui.selected_index,"tabs":tabs,
         "guild":rank.display_name(),"rank":rank.0,"guildCost":deep::guild_upgrade_cost(rank).unwrap_or(0),
@@ -1006,7 +1030,7 @@ pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
         "ready":p.available_merc_count(),"rosterCount":roster_count,"rosterMax":max,
         "injured":p.roster.values().filter(|m|matches!(m.status,MercStatus::Injured{..})).count(),
         "reports":p.pending_results.len(),"events":p.active_missions.iter().filter(|m|m.has_pending_event()).count(),
-        "flash":ui.flash_message.as_deref().unwrap_or_default(),"rows":rows,"detail":detail,"modal":modal,"hints":hints,
+        "history":history,"flash":ui.flash_message.as_deref().unwrap_or_default(),"rows":rows,"detail":detail,"modal":modal,"hints":hints,
     }))
 }
 
@@ -1128,6 +1152,30 @@ mod tests {
                 frames.keys().cloned().collect::<Vec<_>>().join(", ")
             );
             fs::write(dir.join("Deep.json"), serde_json::to_vec(&frames).unwrap()).unwrap();
+        }
+    }
+
+    #[test]
+    fn empty_lists_and_lost_mercs_keep_valid_navigation() {
+        let mut s = Session::new();
+        s.deep = fixtures::deep_state_active(Utc::now());
+        s.deep.prestige.active_missions.clear();
+        let mut rng = StdRng::seed_from_u64(82);
+        let mut lost =
+            deep::generate_mercenary(1, MercArchetype::Scout, MercQuality::Common, &mut rng);
+        deep::mark_merc_lost(&mut lost);
+        s.deep.prestige.roster.insert(lost.id, lost);
+        s.input("Text:d");
+        for mode in ["Active", "Deploy", "Roster", "Recruit"] {
+            s.input("Right");
+            s.input("Down");
+            let panel = s.panel();
+            let view = &panel["deep"];
+            assert_eq!(view["mode"], mode);
+            assert_eq!(view["rows"], json!([]));
+            assert_eq!(view["selected"], 0);
+            assert_eq!(view["rosterCount"], 0);
+            assert!(!view["detail"]["name"].as_str().unwrap().is_empty());
         }
     }
 
