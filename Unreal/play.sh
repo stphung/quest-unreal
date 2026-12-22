@@ -13,7 +13,7 @@ cargo build --locked --manifest-path Bridge/Cargo.toml
 "$engine/Build/BatchFiles/Mac/Build.sh" QuestEditor Mac Development \
     -Project="$project" -NoHotReloadFromIDE -WaitMutex
 options=(-game -nosplash -nop4 -windowed -ResX=1600 -ResY=900)
-unset QUEST_UNREAL_SAVE QUEST_ACT2
+unset QUEST_UNREAL_SAVE QUEST_UNREAL_ROSTER QUEST_ACT2
 export QUEST_DIR="$PWD/Saved/QuestProfiles"
 if [[ "${1:-}" == --check ]]; then
     options+=(-QuestCheck -RenderOffscreen -unattended -nosound -ForceRes)
@@ -37,6 +37,6 @@ elif [[ "${1:-}" == --screenshots || "${1:-}" == --motion ]]; then
     options+=(-QuestReview -RenderOffscreen -unattended -nosound -ForceRes)
     shift
 else
-    export QUEST_UNREAL_SAVE=1
+    export QUEST_UNREAL_SAVE=1 QUEST_UNREAL_ROSTER=1
 fi
 exec "$editor" "$project" "${options[@]}" "$@"

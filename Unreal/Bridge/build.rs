@@ -18,8 +18,57 @@ fn main() {
     let output = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     println!("cargo:rerun-if-changed=../../src/main.rs");
     println!("cargo:rerun-if-changed=../../src/main_helpers/update.rs");
+    // The art test enumerates the actual name tables, including the
+    // dungeon suffixes private to the original random name generator.
+    println!("cargo:rerun-if-changed=../../src/combat/enemy_generation.rs");
+    let roster = fs::read_to_string("../../src/combat/enemy_generation.rs").unwrap();
+    let lists = section(
+        &roster,
+        "fn get_zone_enemy_prefixes(",
+        "/// Generates a zone-themed",
+    );
+    let dungeon = section(&roster, "let prefixes = [", "let prefix = prefixes[");
+    fs::write(output.join("roster.rs"), format!("{lists}\nfn dungeon_words() -> (Vec<&'static str>,Vec<&'static str>,Vec<&'static str>) {{ {dungeon} (prefixes.to_vec(),roots.to_vec(),suffixes.to_vec()) }}")).unwrap();
+    // Give the original board renderer the whole panel in Unreal. Leave
+    // exploration, fishing and combat with the scene in the 3D viewport.
+    println!("cargo:rerun-if-changed=../../src/ui/mod.rs");
+    let ui = fs::read_to_string("../../src/ui/mod.rs").unwrap();
+    let games = section(
+        &ui,
+        "fn draw_right_content(",
+        "} else if let Some(ref session) = game_state.active_fishing",
+    );
+    fs::write(
+        output.join("boards.rs"),
+        format!(
+            "{}\n}}}}}}}}",
+            games
+                .replace("crate::", "quest::")
+                .replace("    achievements: &", "    _achievements: &")
+        ),
+    )
+    .unwrap();
     let terminal = fs::read_to_string("../../src/main.rs").unwrap();
     let loader = fs::read_to_string("../../src/main_helpers/update.rs").unwrap();
+    let slots = loader
+        .lines()
+        .find(|s| s.trim().starts_with("let has_create_slot = "))
+        .unwrap();
+    fs::write(
+        output.join("slots.rs"),
+        format!("{{{slots}has_create_slot}}"),
+    )
+    .unwrap();
+    let surge_tally = section(
+        &terminal,
+        "fn tally_chrono_surge_events(",
+        "/// Extract a meaningful save event",
+    );
+    let skip = section(
+        &terminal,
+        "// Run all remaining ticks headlessly",
+        "if !debug_mode {",
+    );
     let load = section(
         &loader,
         "fn load_character_for_game(",
@@ -46,6 +95,8 @@ fn main() {
     .strip_suffix('}')
     .unwrap();
     for (file, code) in [
+        ("tally", surge_tally),
+        ("skip", skip),
         ("milestone", milestone),
         ("load", load),
         ("resume", after),
@@ -65,7 +116,7 @@ fn main() {
         } else {
             adapted
         };
-        let adapted = if matches!(file, "load" | "milestone" | "forge") {
+        let adapted = if matches!(file, "load" | "milestone" | "forge" | "tally") {
             adapted
         } else {
             format!("{{\n{adapted}\n}}")

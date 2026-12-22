@@ -5,7 +5,7 @@ import unreal as ue
 
 folder=Path(__file__).resolve().parents[1]/'Saved'/'Sculpt'
 for source in sorted(folder.glob("*.fbx")):
-    if os.environ.get('QUEST_FIGURE',source.stem)!=source.stem:
+    if source.stem not in os.environ.get('QUEST_FIGURE',source.stem).split(','):
         continue
     task=ue.AssetImportTask()
     opts=ue.FbxImportUI()

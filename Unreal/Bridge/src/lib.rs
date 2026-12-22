@@ -1,8 +1,12 @@
 //! One in-memory Quest session per Unreal world. Only UTF-8 JSON crosses the ABI.
 #![recursion_limit = "256"]
+#[cfg(test)]
+mod ascent;
 mod controls;
 #[cfg(test)]
 mod gallery;
+mod journal;
+mod profiles;
 use quest::{
     character::{get_adventurer_rank, get_next_prestige_tier, AttributeType},
     core::{
@@ -59,6 +63,12 @@ impl Session {
             self.render(Vec::new());
             return;
         }
+        let events = self.tick_game();
+        self.render(events);
+    }
+
+    // The long playtest uses this same step without rasterizing every frame.
+    fn tick_game(&mut self) -> Vec<TickEvent> {
         let mut result = game_tick_with_context(
             &mut TickContext {
                 state: &mut self.state,
@@ -74,14 +84,30 @@ impl Session {
         );
         self.finish_tick(&mut result);
         self.forge_tick();
-        self.render(result.events);
+        result.events
     }
     fn render(&mut self, events: Vec<TickEvent>) {
         let panel = self.panel();
         let s = &self.state;
         let (mut strike, mut hurt, mut crit, mut award) = (0, 0, false, 0);
         let mut notice = String::new();
+        let mut progress = String::new();
         for event in events {
+            if let TickEvent::SubzoneBossDefeated { result, .. } = &event {
+                use quest::zones::BossDefeatResult::*;
+                progress = match result {
+                    ZoneCompleteButGated {
+                        required_prestige, ..
+                    } => format!("Next zone requires P{required_prestige}"),
+                    WeaponRequired { weapon_name } => format!("{weapon_name} required"),
+                    FrontierBackoff {
+                        blocked_zone_id, ..
+                    } => format!("Regrouping before Zone {blocked_zone_id}"),
+                    StormsEnd => "Storm’s End   /   The Expanse opens".into(),
+                    ZoneComplete { old_zone, .. } => format!("{old_zone} cleared"),
+                    _ => progress,
+                }
+            }
             match event {
                 TickEvent::PlayerAttack { damage, was_crit } => {
                     strike = damage;
@@ -96,6 +122,19 @@ impl Session {
                     award = xp_gained;
                 }
                 TickEvent::PlayerDied => notice = "Fallen   /   Regrouping".into(),
+                TickEvent::PlayerDiedInDungeon => notice = "Fallen   /   Leaving dungeon".into(),
+                TickEvent::CombatRetreat { zone_name } => {
+                    progress = format!("Retreating to {zone_name}")
+                }
+                TickEvent::BossEnrage { message } => progress = message,
+                TickEvent::PlayerAttackBlocked { weapon_needed } => {
+                    progress = format!("Blocked   /   {weapon_needed} required")
+                }
+                TickEvent::FractureRegionUnlocked { message, .. }
+                | TickEvent::PatternMilestoneReached { message, .. } => progress = message,
+                TickEvent::DungeonTreasureFound { item_name, .. } => {
+                    notice = format!("Treasure   /   {item_name}")
+                }
                 TickEvent::ItemDropped {
                     item_name,
                     equipped,
@@ -117,6 +156,12 @@ impl Session {
             }
         }
 
+        if !progress.is_empty() {
+            notice = progress
+        }
+        // Monochrome text on the in-world rail, with the full event retained
+        // in the Rust combat log and ticker.
+        notice.retain(|c| !matches!(c as u32, 0x1f000..|0xfe0f| 0x2600..=0x27ff));
         let c = &s.combat_state;
         let e = c.current_enemy.as_ref();
         let z = &s.zone_progression;
@@ -163,7 +208,7 @@ impl Session {
             actions.push("[G] Stormglass")
         }
         if self.deep.persistent.discovered {
-            actions.push("[D] Deep");
+            actions.push(self.deep_label());
             if s.ascension_level > 0
                 || quest::ascension::types::ascension_deep_gate(s.ascension_level + 1)
                     .is_none_or(|gate| self.deep.persistent.deepest_layer_reached >= gate)
@@ -190,7 +235,15 @@ impl Session {
                 slot.name(),
                 item.map_or("Empty", |i| i.display_name.as_str()),
                 model.unwrap_or(""),
-                item.map(|i| i.rarity.name()).unwrap_or("")
+                item.map(|i| i.rarity.name()).unwrap_or(""),
+                item.map(|i| format!(
+                    "iLv {}   /   Tier {}   /   {} power",
+                    i.ilvl,
+                    i.tier,
+                    i.power()
+                ))
+                .unwrap_or_default(),
+                item.map(|i| i.stat_summary()).unwrap_or_default()
             ])
         });
         let tier = get_next_prestige_tier(s.prestige_rank);
@@ -199,7 +252,7 @@ impl Session {
             "hero": s.player_name(), "level": s.player_level(), "xp": s.player_xp(),
             "rank": get_adventurer_rank(s.player_level()), "tier": tier.name, "required": tier.required_level,
             "goal": xp_for_next_level(s.player_level()), "prestige": s.prestige_rank,
-            "stats": stats, "equipment": equipment,
+            "stats": stats, "equipment": equipment,"journal":self.journal(),
             "hp": c.player_current_hp, "maxHP": c.player_max_hp,
             "encounter":self.encounter, "enemy": e.map_or("", |v| v.name.as_str()),
             "life": e.map_or(0, |v| v.current_hp), "maxLife": e.map_or(0, |v| v.max_hp),
@@ -210,7 +263,7 @@ impl Session {
             "archetype":e.map(|v|format!("{:?}",quest::enemy_sprites::get_archetype_for_enemy(&v.name,zone.id))).unwrap_or_default(),
             "quit":self.ui.quit,"actions":actions.join("     "),"realtime":quest::main_helpers::scene::is_realtime_minigame(s),
             "frameMs":quest::core::constants::REALTIME_FRAME_MS,"description":sub.description,
-            "strike": strike, "hurt": hurt, "critical": crit, "reward": award, "notice": notice,
+            "strike": strike, "hurt": hurt, "critical": crit, "reward": award, "notice": notice.trim(),
             "activity": if s.is_fishing() { "Fishing" } else if s.is_in_dungeon() { "Exploring" } else { "Recovering" }
         });
         self.frame = CString::new(frame.to_string()).unwrap();

@@ -14,5 +14,10 @@ struct Key
     FVector Free;
 };
 Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short);
+struct Weight
+{
+    double Yaw, Lean, Bank, Shift, Sink, Cross, Step, Raise, Roll, Heel, Coil, Drive;
+};
+Weight Footwork(double Time, bool Great, bool Heavy, bool Spear, bool Short);
 double Road(double Progress);
 }

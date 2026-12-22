@@ -23,3 +23,9 @@ The Blender skin has a wrist for each hand and weights that distinguish legs in 
 ## Presentation boundary
 
 The Rust adapter compiles the existing input handlers and panels. Some integration code is extracted at build time from the terminal loop, with explicit failure on missing anchors. Validate against the original terminal modules when those boundaries change. The bridge owns persistence, realtime challenge updates, offline progression and account state. Review sessions do not open a save manager.
+
+## Expanded milestone · The Ascent
+
+Use docs/dossiers/act1-ascent.md and the Act 1 capability contracts in openspec/specs to audit the player's entire route. The Rust game is authoritative for availability, prices, events, timing, retention, controls and saves. No simulation changes. Compare each menu with the original, including the character and account screens. The combat lane must explain stalls, rewards and the next available action. Keep separate evidence for menu fixtures, play from a fresh character, and later checkpoint tests. A simulator which grants unlocks is insufficient evidence for the actual route.
+
+All encounter sources including dungeon tiers and named bosses must select articulated skeletal meshes. Share rigs by anatomy. Animate at the original combat events without changing the simulation clock, attack range or damage. Test profiles and art fixtures are disposable. Keep the live Unreal profile isolated, with no writes to terminal saves and no network or Act 2 operations.

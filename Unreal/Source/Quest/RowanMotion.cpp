@@ -68,20 +68,62 @@ Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short)
     };
     if (Spear)
         return Sample(Thrust, Time);
+    // Cut from the outside of the hip. The free hand protects the chin
+    // during the gathering step, then counterbalances the rising edge.
+    static const Key Draw[] = {
+        {0, {-31,54,135},65,1,1,17,0,0,{25,60,154}},
+        {.12,{-46,31,114},91,21,-3,28,-6,-6,{22,65,164}},
+        {.21,{-49,14,110},119,29,-4,32,-10,-9,{20,70,176}},
+        {.28,{-47,37,112},111,22,2,14,-2,-11,{31,52,167}},
+        {Contact,{-15,95,140},87,-4,12,-18,12,-6,{34,1,133}},
+        {.449,{11,82,173},51,-23,9,-29,13,-2,{32,-14,123}},
+        {.535,{14,70,178},41,-24,5,-22,9,-1,{31,-1,124}},
+        {.686,{-14,51,146},52,-7,2,2,2,-3,{25,50,147}},
+        {.846,{-31,54,135},65,1,1,17,0,0,{25,60,154}},
+    };
+    if (Short) return Sample(Draw, Time);
     // A shorter blade recovers sooner. Always resolve at the same instant.
-    const double Scale = Heavy ? 1 : Short ? 1.42 : 1.2;
+    const double Scale = Heavy ? 1 : 1.2;
     Key K = Sample(Cut, Contact + (Time - Contact) * Scale);
     if (Great)
     {
         K.Hilt.X = K.Hilt.X * .57 + 1;
         K.Blade -= 6 * (1 - FMath::SmoothStep(.0, .2, Time)) + 6 * FMath::SmoothStep(.75, 1., Time);
     }
-    if (Short)
-    {
-        K.Hilt.Z -= 37 * FMath::SmoothStep(160., 220., K.Hilt.Z);
-        K.Blade = 85 + (K.Blade - 85) * .64;
-    }
+
     return K;
+}
+
+Weight Footwork(double T, bool Great, bool Heavy, bool Spear, bool Short)
+{
+    // Compression precedes the backswing. Lead foot plants BEFORE contact.
+    // The pelvis unwinds ahead of the shoulders, followed by the blade.
+    const double End = Heavy ? .98 : Spear ? .86 : Short ? .814 : .895;
+    auto S = [T](double A, double B) { return FMath::SmoothStep(A,B,T); };
+    const double Coil = S(0,.154) * (1-S(.181,.336));
+    const double Drive = S(.192,.341) * (1-S(.484,End-.082));
+    const double Squat = S(.205,.395) * (1-S(.511,End));
+    const double Lift = S(.127,.223) * (1-S(.232,.343));
+    const double Pass = S(.291,.477) * (1-S(.498,End-.049));
+    const double Advance = S(.128,.323);
+    const double Retract = S(Heavy?.632:.552,End-.044);
+    const double Air = sin(Advance*UE_DOUBLE_PI);
+    const double Back = sin(Retract*UE_DOUBLE_PI);
+    const double Stamp = S(.258,.36)*(1-S(.398,.51));
+    const double Amount = Great ? 1.1 : Heavy ? 1. : Spear ? 1.06 : Short ? .84 : .94;
+    return {
+        17*Coil - (Short?28:22)*Drive + 4*Pass, // waist yaw
+        -4*Coil + 6*Drive + 3*Pass,            // hip hinge
+        5*Coil - 4*Drive + 3*Back,             // lateral hip tilt
+        (-8*Coil + 10*Drive + 2*Pass)*Amount,
+        (-8*Coil + (Short?-2:6)*Lift - (Short?3:7)*Squat - 3*Stamp - 3*Back)*Amount,
+        -6*Coil + 6*Drive,
+        (Spear ? 24 : Heavy ? 18 : 15)*(Advance-Retract),
+        (Heavy?13:10)*Air + 9*Back,
+        -12*Air+11*Back,
+        (Spear?23:18)*Drive,
+        Coil, Drive
+    };
 }
 
 double Road(double T)

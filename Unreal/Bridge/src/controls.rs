@@ -1,10 +1,10 @@
 //! In-memory adaptation of Quest's screens. The original input handlers decide
 //! what a key means, including inside a challenge or a prestige confirmation.
-use super::Session;
+use super::{profiles::Profiles, Session};
 use quest::{
     achievements, challenges,
     character::manager::CharacterManager,
-    chrono,
+    chrono, core,
     deep::DeepUiState,
     enhancement, haven,
     input::{self, GameOverlay, HavenUiState, InputResult, SoulforgeUiState},
@@ -45,6 +45,24 @@ mod milestone {
     }
 }
 
+mod boards {
+    use quest::{
+        ratatui::{layout::Rect, Frame},
+        ui::{responsive::LayoutContext, *},
+        ActiveMinigame, GameState,
+    };
+    include!(concat!(env!("OUT_DIR"), "/boards.rs"));
+
+    pub(super) fn render(
+        frame: &mut Frame,
+        game: &GameState,
+        achievements: &quest::Achievements,
+        layout: &LayoutContext,
+    ) {
+        draw_right_content(frame, frame.area(), game, achievements, layout);
+    }
+}
+
 pub struct Screens {
     pub overlay: GameOverlay,
     queue: VecDeque<GameOverlay>,
@@ -52,11 +70,11 @@ pub struct Screens {
     forge: SoulforgeUiState,
     market: ExchangeUiState,
     deep: DeepUiState,
-    loom: LoomUiState,
+    pub(super) loom: LoomUiState,
     debug: DebugMenu,
     surge: Option<ChronoSurgeState>,
     summary: Option<ChronoSurgeSummary>,
-    pub manager: Option<CharacterManager>,
+    pub(crate) profiles: Profiles,
     last_save: Instant,
     pub quit: bool,
 }
@@ -73,23 +91,38 @@ impl Screens {
             debug: DebugMenu::new(),
             surge: None,
             summary: None,
-            manager: None,
+            profiles: Profiles::default(),
             last_save: Instant::now(),
             quit: false,
         }
     }
     pub fn blocking(&self) -> bool {
-        matches!(
-            self.overlay,
-            GameOverlay::LeviathanEncounter { .. } | GameOverlay::LeviathanCatchMiss { .. }
-        )
+        self.profiles.lobby.is_some()
+            || matches!(
+                self.overlay,
+                GameOverlay::LeviathanEncounter { .. } | GameOverlay::LeviathanCatchMiss { .. }
+            )
     }
 }
 
+include!(concat!(env!("OUT_DIR"), "/tally.rs"));
 impl Session {
-    // The included binary wraps owned values in &mut. In this adapter
-    // they are already fields borrowed from the running session.
     #[allow(clippy::needless_borrow)]
+    fn skip_surge(&mut self) {
+        let mut state = &mut self.state;
+        let mut tick_counter = &mut self.tick;
+        let mut haven = &mut self.haven;
+        let mut enhancement = &mut self.enhancement;
+        let mut deep_state = &mut self.deep;
+        let mut global_achievements = &mut self.achievements;
+        let mut loom_state = &mut self.loom;
+        let debug_mode = false;
+        let mut chrono_surge = self.ui.surge.take();
+        let chrono_summary;
+        include!(concat!(env!("OUT_DIR"), "/skip.rs"));
+        self.ui.summary = chrono_summary;
+        self.save();
+    }
     pub fn resume(&mut self) -> Option<()> {
         // Only play.sh opts into a separate profile. Editor captures stay ephemeral.
         if std::env::var("QUEST_UNREAL_SAVE").as_deref() != Ok("1") {
@@ -100,51 +133,60 @@ impl Session {
             return None;
         }
         let manager = CharacterManager::new().ok()?;
-        self.haven = haven::load_haven();
-        self.enhancement = enhancement::load_enhancement();
-        self.deep = quest::deep::load_deep();
-        self.loom = quest::loom::load_loom();
-        self.achievements = achievements::load_achievements();
+        self.load_account();
+        self.ui.profiles.manager = Some(manager.clone());
+        if std::env::var("QUEST_UNREAL_ROSTER").as_deref() == Ok("1") {
+            self.to_select();
+            return Some(());
+        }
         if let Some(profile) = manager
             .list_characters()
             .ok()?
             .into_iter()
             .find(|p| p.character_name == self.state.character_name)
         {
-            let (loaded, offline_report) = load_character_for_game(
-                &manager,
-                &profile.filename,
-                &mut self.enhancement,
-                &mut self.achievements,
-                &mut self.haven,
-                &mut self.deep,
-            )?;
-            let mut state = *loaded;
-            let mut deep_state = &mut self.deep;
-            let mut global_achievements = &mut self.achievements;
-            let mut loom_state = &mut self.loom;
-            include!(concat!(env!("OUT_DIR"), "/resume.rs"));
-            self.state = state;
-            if let Some(report) = offline_report {
-                self.ui.overlay = GameOverlay::OfflineWelcome { report }
-            }
+            self.open_profile(&profile.filename)?;
         } else {
             let filename = quest::character::manager::sanitize_name(&self.state.character_name);
             if std::path::Path::new(&dir)
                 .join(format!("{filename}.json"))
                 .exists()
             {
-                // A malformed character header may be absent from the listing.
-                // Refuse to silently replace a saved profile with a fresh one.
                 return None;
             }
         }
-        self.ui.manager = Some(manager);
         self.save();
         Some(())
     }
+
+    // The included binary wraps owned values in &mut. Here they are
+    // already fields borrowed from the running session.
+    #[allow(clippy::needless_borrow)]
+    pub(crate) fn open_profile(&mut self, file: &str) -> Option<()> {
+        let (loaded, offline_report) = load_character_for_game(
+            self.ui.profiles.manager.as_ref()?,
+            file,
+            &mut self.enhancement,
+            &mut self.achievements,
+            &mut self.haven,
+            &mut self.deep,
+        )?;
+        let mut state = *loaded;
+        let mut deep_state = &mut self.deep;
+        let mut global_achievements = &mut self.achievements;
+        let mut loom_state = &mut self.loom;
+        include!(concat!(env!("OUT_DIR"), "/resume.rs"));
+        self.state = state;
+        if let Some(report) = offline_report {
+            self.ui.overlay = GameOverlay::OfflineWelcome { report };
+        }
+        Some(())
+    }
     pub fn save(&mut self) {
-        if let Some(manager) = &self.ui.manager {
+        if self.ui.profiles.lobby.is_some() {
+            return;
+        }
+        if let Some(manager) = &self.ui.profiles.manager {
             self.state.last_save_time = chrono::Utc::now().timestamp();
             save_files(
                 manager,
@@ -182,6 +224,9 @@ impl Session {
             return;
         }
         if self.ui.surge.is_some() {
+            if key == "Escape" {
+                self.skip_surge();
+            }
             return;
         }
         let code = match key {
@@ -202,17 +247,25 @@ impl Session {
             "Hyphen" => KeyCode::Char('-'),
             "Equals" => KeyCode::Char('='),
             "Slash" => KeyCode::Char('/'),
+            "Period" => KeyCode::Char('.'),
+            "Comma" => KeyCode::Char(','),
+            "BackTab" => KeyCode::BackTab,
+            s if s.starts_with("Text:") => {
+                let Some(c) = s[5..].chars().next() else {
+                    return;
+                };
+                KeyCode::Char(c)
+            }
             s if s.len() == 1 => KeyCode::Char(s.chars().next().unwrap().to_ascii_lowercase()),
             _ => return,
         };
-        // Browser/updater, cloud and Time Vault are external terminal services.
-        if !self.has_panel() && matches!(code, KeyCode::Char('w' | 't' | '!' | 'v')) {
+        let event = KeyEvent::new(code, KeyModifiers::NONE);
+        if self.profile_input(event) {
             return;
         }
         let prestige = self.state.prestige_rank;
         let fishing = self.state.fishing.rank;
-        let result =
-            input::handle_game_input(KeyEvent::new(code, KeyModifiers::NONE), &mut self.context());
+        let result = input::handle_game_input(event, &mut self.context());
         track_input_achievements(&mut self.state, &mut self.achievements, prestige, fishing);
         if self.state.prestige_rank != prestige {
             self.state.recalculate_prestige_bonuses();
@@ -225,11 +278,20 @@ impl Session {
             self.ui.surge = Some(surge);
             self.state.chrono_surge_active = true;
         }
-        if matches!(result, InputResult::QuitToSelect) {
-            self.ui.quit = true;
-        }
-        if !matches!(result, InputResult::Continue) {
-            self.save()
+        match result {
+            InputResult::QuitToSelect => {
+                self.save();
+                if std::env::var("QUEST_UNREAL_ROSTER").as_deref() == Ok("1") {
+                    self.to_select();
+                } else {
+                    self.ui.quit = true;
+                }
+            }
+            InputResult::NeedsSave | InputResult::NeedsSaveAll => self.save(),
+            InputResult::NeedsSaveWithEvent(_) | InputResult::NeedsSaveAllWithEvent(_) => {
+                self.save();
+            }
+            _ => (),
         }
     }
     pub fn realtime(&mut self, ms: u64) {
@@ -324,10 +386,13 @@ impl Session {
         let mut needs_save = false;
         include!(concat!(env!("OUT_DIR"), "/forge.rs"));
         if needs_save {
-            self.save()
+            self.save();
         }
     }
     pub fn has_panel(&self) -> bool {
+        self.ui.profiles.lobby.is_some() || self.has_game_panel()
+    }
+    pub(crate) fn has_game_panel(&self) -> bool {
         let s = &self.ui;
         !matches!(s.overlay, GameOverlay::None)
             || s.haven.showing
@@ -341,32 +406,35 @@ impl Session {
             || s.summary.is_some()
     }
     pub fn panel(&mut self) -> Value {
-        if !self.has_panel() {
-            return Value::Null;
+        if !self.has_game_panel() {
+            return self
+                .ui
+                .profiles
+                .lobby
+                .as_ref()
+                .map_or(Value::Null, |l| json!({"lobby":l.view(&self.achievements)}));
         }
         input::check_sigil_animation_timeout(&mut self.ui.market);
-        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        let board = self.state.active_minigame.as_ref();
+        let (width, height) = match board {
+            Some(
+                ActiveMinigame::Rune(_)
+                | ActiveMinigame::RunicLights(_)
+                | ActiveMinigame::Gomoku(_)
+                | ActiveMinigame::Morris(_)
+                | ActiveMinigame::VaultWarden(_)
+                | ActiveMinigame::Chess(_),
+            ) => (96, 30),
+            _ => (120, 40),
+        };
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         let surge = self.ui.surge.take();
         let summary = self.ui.summary.take();
         terminal
             .draw(|frame| {
                 let layout = ui::responsive::LayoutContext::from_frame(frame);
                 if self.state.challenge_menu.is_open || self.state.active_minigame.is_some() {
-                    ui::draw_ui_with_update(
-                        frame,
-                        &self.state,
-                        None,
-                        true,
-                        false,
-                        self.haven.discovered,
-                        self.enhancement.discovered,
-                        self.state.stormglass_discovered,
-                        &self.deep,
-                        self.loom.persistent.discovered,
-                        &self.achievements,
-                        &self.enhancement.levels,
-                        &self.deep,
-                    );
+                    boards::render(frame, &self.state, &self.achievements, &layout);
                 }
                 let extras = main_helpers::game_context::OverlayExtras {
                     last_save_instant: None,
@@ -388,7 +456,7 @@ impl Session {
         self.ui.summary = summary;
         let buffer = terminal.backend().buffer();
         let mut runs = vec![];
-        let mut bounds = [120u16, 40, 0, 0];
+        let mut bounds = [width, height, 0u16, 0u16];
         fn rgb(c: Color, default: u32) -> u32 {
             if c == Color::Reset {
                 return default;
@@ -412,38 +480,21 @@ impl Session {
             };
             u32::from_be_bytes([0, r, g, b])
         }
-        for y in 0..40u16 {
+        for y in 0..height {
             let mut x = 0u16;
-            while x < 120 {
+            while x < width {
                 let c = &buffer[(x, y)];
                 let mut text = String::new();
                 let start = x;
-                while x < 120 && buffer[(x, y)].fg == c.fg && buffer[(x, y)].bg == c.bg {
+                while x < width && buffer[(x, y)].fg == c.fg && buffer[(x, y)].bg == c.bg {
                     let sym = buffer[(x, y)].symbol();
-                    // Slate's mono face has no color emoji. Keep the cell widths,
-                    // including the separate continuation cell of wide glyphs.
-                    if let Some(piece) = sym
-                        .chars()
-                        .next()
-                        .filter(|c| ('\u{2654}'..='\u{265f}').contains(c))
-                    {
-                        text.push(b"KQRBNPkqrbnp"[(piece as usize) - 0x2654] as char);
-                    } else if sym
-                        .chars()
-                        .any(|c| matches!(c as u32,0x2600..=0x26ff | 0x1f000..))
-                    {
-                        text.push('*');
-                    } else {
-                        text.extend(
-                            sym.chars()
-                                .filter(|c| !matches!(*c, '\u{fe0f}' | '\u{200d}')),
-                        );
-                    }
+                    text.push(board_glyph(sym, self.state.active_minigame.as_ref()));
                     x += 1;
                 }
                 // The terminal draws a separate desktop save/time indicator.
                 if y == 0
                     && start >= 108
+                    && self.state.active_minigame.is_none()
                     && !matches!(self.ui.overlay, GameOverlay::Achievements { .. })
                 {
                     continue;
@@ -463,6 +514,12 @@ impl Session {
                     bounds[1] = bounds[1].min(y);
                     bounds[2] = bounds[2].max(x - r);
                     bounds[3] = bounds[3].max(y + 1);
+                    if matches!(
+                        self.state.active_minigame,
+                        Some(ActiveMinigame::Minesweeper(_))
+                    ) {
+                        text = text.replace("Click to begin", "Enter to begin");
+                    }
                     runs.push(json!([
                         start,
                         y,
@@ -474,6 +531,118 @@ impl Session {
                 }
             }
         }
+        if let Some(ActiveMinigame::VaultWarden(game)) = &self.state.active_minigame {
+            if game.game_result.is_none() {
+                for (i, line) in [
+                    "@  Hero",
+                    "$  Crate",
+                    ".  Goal",
+                    "O  On goal",
+                    "X  Trapped",
+                    "#  Wall",
+                ]
+                .iter()
+                .enumerate()
+                {
+                    runs.push(json!([
+                        width - 24,
+                        17 + i,
+                        line.len(),
+                        0xe4cf94u32,
+                        0,
+                        line
+                    ]));
+                }
+            }
+        }
         json!({"bounds":bounds,"runs":runs})
+    }
+}
+
+// The packaged mono face cannot display color emoji or runic Unicode.
+// Map a *cell* including selectors, keeping the blank second cell already
+// provided by ratatui. Never collapse symbols which convey puzzle state.
+fn board_glyph(symbol: &str, game: Option<&ActiveMinigame>) -> char {
+    let c = symbol.chars().next().unwrap_or(' ');
+    if let Some(index) = challenges::rune::RUNE_SYMBOLS.iter().position(|v| *v == c) {
+        return if game.is_none() {
+            '✧'
+        } else {
+            (b'1' + index as u8) as char
+        };
+    }
+    if matches!(game, Some(ActiveMinigame::RunicShift(_))) {
+        use challenges::runic_shift::RuneColor;
+        for color in RuneColor::ALL {
+            if color.glyph().starts_with(c) {
+                return match color {
+                    RuneColor::Fire => 'F',
+                    RuneColor::Water => 'W',
+                    RuneColor::Earth => 'E',
+                    RuneColor::Light => 'L',
+                    RuneColor::Frost => 'I',
+                    RuneColor::Arcane => 'A',
+                };
+            }
+        }
+    }
+    match c {
+        '🧙' => '@',
+        '✅' => 'O',
+        '🟥' => 'X',
+        '📦' => '$',
+        '⭐' => '.',
+        '⬜' => '#',
+        '⬛' | '\u{fe0f}' | '\u{200d}' => ' ',
+        '⚑' => 'F',
+        '☠' => 'X',
+        '⌛' | '⏳' => '⌛',
+        '🎲' => '⚄',
+        '💎' => '◆',
+        '⊘' => '-',
+        '🎣' => '~',
+        '⚔' => '†',
+        '🛡' => '♦',
+        '⚡' => '↯',
+        '∘' => '·',
+        '⏸' => '=',
+        '◷' => '◐',
+        '✨' => '*',
+        '⬡' => '◇',
+        '\u{2654}'..='\u{265f}' => b"KQRBNPkqrbnp"[(c as usize) - 0x2654] as char,
+        '✓' | '✔' => '+',
+        '✗' | '✘' => 'x',
+        '✦' | '★' => '*',
+        '\u{2600}'..='\u{26ff}' | '\u{1f000}'.. => '*',
+        _ => c,
+    }
+}
+
+#[test]
+fn puzzle_glyphs_remain_distinct() {
+    use challenges::rune::{RuneDifficulty, RuneGame, RUNE_SYMBOLS};
+    use challenges::runic_shift::{RuneColor, RunicShiftDifficulty, RunicShiftGame};
+    use std::collections::HashSet;
+    let rune = ActiveMinigame::Rune(RuneGame::new(RuneDifficulty::Novice));
+    let digits: String = RUNE_SYMBOLS
+        .iter()
+        .map(|ch| board_glyph(&ch.to_string(), Some(&rune)))
+        .collect();
+    assert_eq!(digits, "12345678");
+    let surge = ActiveMinigame::RunicShift(RunicShiftGame::new(RunicShiftDifficulty::Novice));
+    let sigils: String = RuneColor::ALL
+        .iter()
+        .map(|r| board_glyph(r.glyph(), Some(&surge)))
+        .collect();
+    assert_eq!(sigils, "FWELIA");
+    for set in [
+        &['🧙', '✅', '🟥', '📦', '⭐', '⬜', '⬛'][..],
+        &['⚑', '☠', '■', '·'],
+    ] {
+        let cells: HashSet<_> = set
+            .iter()
+            .map(|v| board_glyph(&v.to_string(), None))
+            .collect();
+        assert_eq!(cells.len(), set.len());
     }
 }

@@ -1,12 +1,29 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/GameViewportClient.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "QuestSession.h"
 #include "MeadowMesh.h"
 #include "RowanMotion.h"
+#include "Bestiary.h"
 #include "Meadow.generated.h"
+
+// Keep text entry and repeated cursor movement in OS event order. Polling
+// one key each render frame can drop letters or reorder rapid commands.
+UCLASS()
+class UQuestViewport : public UGameViewportClient
+{
+    GENERATED_BODY()
+public:
+    virtual bool InputKey(const FInputKeyEventArgs &Args) override;
+    virtual bool InputChar(FViewport *Source, int32 Id, TCHAR Ch) override;
+    TArray<FString> Commands;
+private:
+    bool Printable = false;
+    bool Shift = false;
+};
 
 UCLASS()
 class AMeadowGameMode : public AGameModeBase
@@ -76,9 +93,13 @@ private:
     FString Destination, Departed, RegionLabel, DepartedLabel;
     void TravelPose();
     float WalkingPhase() const;
+    Bestiary::Form Shape;
+    double BeastPhase = 0;
+    UPROPERTY() TObjectPtr<class USkeletalMesh> OpponentMesh;
     double EnemyMark = 162;
-    void Footfalls(FVector Base,double Phase,double Weight);
-    bool AnimatedReview=false;
+    void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action);
+    bool AnimatedReview=false, Studying=false, Forms=false;
+    FVector MonsterContact = FVector(0,-90,130);
     FString Sequence;
     FString LinePhase;
     float LineTime=-1, RealtimeMs=0;
@@ -110,10 +131,11 @@ private:
     UPROPERTY() TObjectPtr<UMaterialInterface> ContactShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sparks;
     FQuestSession Run;
-    bool Ready = false, Paused = false, Sheet = false, HiddenUI = false, Reviewing = false;
+    bool Ready = false, Sheet = false, HiddenUI = false, Reviewing = false;
     float Clock = 0, HitTime = 100, HurtTime = 100, RewardTime = 100, NoticeTime = 100;
     float Accumulator = 0, SpawnTime = 0;
     double Strike = 0, Hurt = 0, Award = 0;
+    int32 SheetPage = 0;
     bool Critical = false;
     FString Model, Notice;
     void Advance();

@@ -1,0 +1,262 @@
+//! Local character selection and name entry. Only play.sh opts into these
+//! screens. Rendering a fixture cannot create, advance or overwrite a profile.
+use super::{controls::Screens, Session};
+use quest::{
+    achievements,
+    character::{
+        self,
+        input::*,
+        manager::{CharacterInfo, CharacterManager},
+    },
+    enhancement, haven,
+    input::GameOverlay,
+    ratatui::crossterm::event::{KeyCode, KeyEvent},
+    ui::{
+        character_creation::CharacterCreationScreen, character_delete::CharacterDeleteScreen,
+        character_rename::CharacterRenameScreen, character_select::CharacterSelectScreen,
+    },
+};
+use serde_json::{json, Value};
+enum Page {
+    Heroes,
+    Create(CharacterCreationScreen),
+    Rename(CharacterRenameScreen),
+    Delete(CharacterDeleteScreen),
+}
+
+pub(crate) struct Lobby {
+    select: CharacterSelectScreen,
+    heroes: Vec<CharacterInfo>,
+    page: Page,
+    warning: String,
+}
+
+impl Lobby {
+    fn new(manager: &CharacterManager) -> Option<Self> {
+        Some(Self {
+            select: CharacterSelectScreen::new(),
+            heroes: manager.list_characters().ok()?,
+            page: Page::Heroes,
+            warning: String::new(),
+        })
+    }
+
+    pub fn view(&self, achievements: &quest::Achievements) -> Value {
+        let (page, text, warning) = match &self.page {
+            Page::Heroes => ("heroes", "", None),
+            Page::Create(s) => (
+                "create",
+                s.name_input.as_str(),
+                s.validation_error.as_deref(),
+            ),
+            Page::Rename(s) => (
+                "rename",
+                s.new_name_input.as_str(),
+                s.validation_error.as_deref(),
+            ),
+            Page::Delete(s) => ("delete", s.confirmation_input.as_str(), None),
+        };
+        let heroes:Vec<_>=self.heroes.iter().map(|h|json!({
+            "name":h.character_name, "level":h.character_level,"rank":h.prestige_rank,
+            "ascension":h.ascension_level, "time":h.play_time_seconds,"damaged":h.is_corrupted,
+            "class":character::get_adventurer_rank(h.character_level)
+        })).collect();
+        json!({"page":page,"heroes":heroes,"cursor":self.select.selected_index,
+               "name":text,"warning":warning.unwrap_or(&self.warning),
+               "canCreate": self.can_create(),
+               "achievements":achievements.unlocked.len()})
+    }
+
+    fn can_create(&self) -> bool {
+        let characters = &self.heroes;
+        include!(concat!(env!("OUT_DIR"), "/slots.rs"))
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Profiles {
+    pub manager: Option<CharacterManager>,
+    pub lobby: Option<Lobby>,
+}
+
+macro_rules! editing {
+    ($code:expr,$kind:ident) => {
+        match $code {
+            KeyCode::Char(c) => $kind::Char(c),
+            KeyCode::Enter => $kind::Submit,
+            KeyCode::Esc => $kind::Cancel,
+            KeyCode::Backspace => $kind::Backspace,
+            _ => $kind::Other,
+        }
+    };
+}
+
+impl Session {
+    pub(crate) fn load_account(&mut self) {
+        self.haven = haven::load_haven();
+        self.enhancement = enhancement::load_enhancement();
+        self.deep = quest::deep::load_deep();
+        self.loom = quest::loom::load_loom();
+        self.achievements = achievements::load_achievements();
+        achievements::titles::validate_selected_title(&mut self.achievements);
+        self.achievements.refresh_progress();
+    }
+
+    pub(crate) fn to_select(&mut self) {
+        let Some(manager) = &self.ui.profiles.manager else {
+            self.ui.quit = true;
+            return;
+        };
+        let Some(lobby) = Lobby::new(manager) else {
+            self.ui.quit = true;
+            return;
+        };
+        let mut profiles = std::mem::take(&mut self.ui.profiles);
+        profiles.lobby = Some(lobby);
+        self.ui = Screens::new();
+        self.ui.profiles = profiles;
+        self.tick = 0;
+        self.encounter = self.encounter.wrapping_add(1);
+        self.load_account();
+    }
+
+    // Overlay commands for both the homepage and an active character.
+    pub(crate) fn profile_input(&mut self, key: KeyEvent) -> bool {
+        if self.has_game_panel() {
+            return false;
+        }
+        let selecting = self.ui.profiles.lobby.is_some();
+        if selecting && !matches!(self.ui.profiles.lobby.as_ref().unwrap().page, Page::Heroes) {
+            self.edit_name(key.code);
+            return true;
+        }
+        match key.code {
+            KeyCode::Char('w' | 'W') => {
+                self.ui.overlay = GameOverlay::BrowserLink {
+                    url: quest::core::constants::wiki_url_for_browser(),
+                };
+                true
+            }
+            KeyCode::Char('t' | 'T') => true,
+            KeyCode::Char('a' | 'A' | '!') => false,
+            _ if selecting => {
+                self.select_input(key.code);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn select_input(&mut self, code: KeyCode) {
+        let lobby = self.ui.profiles.lobby.as_mut().unwrap();
+        lobby.warning.clear();
+        let index = lobby.select.selected_index;
+        let create = matches!(code, KeyCode::Char('n' | 'N'))
+            || code == KeyCode::Enter && index == lobby.heroes.len();
+        if create && lobby.can_create() {
+            let mut page = CharacterCreationScreen::new();
+            page.has_existing_characters = !lobby.heroes.is_empty();
+            lobby.page = Page::Create(page);
+            return;
+        }
+        let command = match code {
+            KeyCode::Esc => {
+                self.ui.quit = true;
+                return;
+            }
+            KeyCode::Up => SelectInput::Up,
+            KeyCode::Down => SelectInput::Down,
+            _ if index >= lobby.heroes.len() => return,
+            KeyCode::Char('d' | 'D') => SelectInput::Delete,
+            KeyCode::Char('r' | 'R') => SelectInput::Rename,
+            KeyCode::Enter => SelectInput::Select,
+            _ => return,
+        };
+        if command == SelectInput::Up {
+            lobby.select.move_up(&lobby.heroes);
+            return;
+        }
+        match process_select_input(&mut lobby.select, command, &lobby.heroes) {
+            SelectResult::LoadCharacter(file) => {
+                if self.open_profile(&file).is_none() {
+                    self.ui.profiles.lobby.as_mut().unwrap().warning =
+                        "Unable to read this save.".into();
+                } else {
+                    self.ui.profiles.lobby = None;
+                    self.save();
+                }
+            }
+            SelectResult::GoToDelete => lobby.page = Page::Delete(CharacterDeleteScreen::new()),
+            SelectResult::GoToRename => lobby.page = Page::Rename(CharacterRenameScreen::new()),
+            _ => (),
+        }
+    }
+
+    fn edit_name(&mut self, code: KeyCode) {
+        let profiles = &mut self.ui.profiles;
+        let manager = profiles.manager.as_ref().unwrap();
+        let lobby = profiles.lobby.as_mut().unwrap();
+        let index = lobby.select.selected_index;
+        let submitting = code == KeyCode::Enter;
+        let name_taken = |name: &str| {
+            // A failed header parse must never make an existing file writable
+            // through character creation. Account JSON shares this directory.
+            let stem = character::manager::sanitize_name(name);
+            stem == "loom"
+                || quest::core::paths::get_quest_dir()
+                    .is_ok_and(|p| p.join(format!("{stem}.json")).exists())
+        };
+        lobby.warning.clear();
+        match &mut lobby.page {
+            Page::Create(page) => {
+                if submitting && name_taken(&page.get_name()) {
+                    page.validation_error =
+                        Some("Choose a different name. This save already exists.".into());
+                    return;
+                }
+                match process_creation_input(
+                    page,
+                    editing!(code, CreationInput),
+                    manager,
+                    !lobby.heroes.is_empty(),
+                ) {
+                    CreationResult::Created | CreationResult::Cancelled | CreationResult::Quit => {
+                        ()
+                    }
+                    _ => return,
+                }
+            }
+            Page::Rename(page) => {
+                let hero = &lobby.heroes[index];
+                if submitting
+                    && name_taken(&page.get_name())
+                    && character::manager::sanitize_name(&page.get_name())
+                        != character::manager::sanitize_name(&hero.character_name)
+                {
+                    page.validation_error =
+                        Some("Choose a different name. This save already exists.".into());
+                    return;
+                }
+                match process_rename_input(page, editing!(code, RenameInput), manager, hero) {
+                    RenameResult::Renamed | RenameResult::Cancelled => (),
+                    _ => return,
+                }
+            }
+            Page::Delete(page) => {
+                let hero = &lobby.heroes[index];
+                match process_delete_input(page, editing!(code, DeleteInput), manager, hero) {
+                    DeleteResult::Deleted | DeleteResult::Cancelled => (),
+                    DeleteResult::DeleteFailed(e) => {
+                        lobby.warning = e;
+                        return;
+                    }
+                    _ => return,
+                }
+            }
+            _ => return,
+        };
+        if let Some(fresh) = Lobby::new(manager) {
+            *lobby = fresh;
+        }
+    }
+}

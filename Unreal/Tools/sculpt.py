@@ -381,7 +381,8 @@ def traveler():
         sweep([(39,s*1,207),(37,s*8,205),(33,s*15,201)],[2.6,3,.12],0x542322,'Mustache')
     sweep([(36,0,220),(39,0,214),(44,0,209),(39,0,208)],[2.3,3,3,2],0xd5915c,'Nose')
     bones=[('Root',(0,0,0),(0,0,28),None),
-           ('Spine',(0,0,116),(9,0,185),'Root'),
+           ('Pelvis',(0,0,116),(0,0,134),'Root'),
+           ('Spine',(0,0,134),(9,0,185),'Pelvis'),
            ('Head',(9,0,185),(16,0,235),'Spine'),
            ('SwordArm',(-3,-29,178),(-3,-29,132),'Spine'),
            ('Forearm',(-3,-29,132),(45,-29,132),'SwordArm'),
@@ -392,7 +393,7 @@ def traveler():
     for s,key in [(-1,'Rear'),(1,'Lead')]:
         knee=36 if s>0 else -14
         ankle=28 if s>0 else -34
-        bones.extend([(key+'Thigh',(0,s*13,116),(knee,s*17,62),'Root'),
+        bones.extend([(key+'Thigh',(0,s*13,116),(knee,s*17,62),'Pelvis'),
                       (key+'Calf',(knee,s*17,62),(ankle,s*21,13),key+'Thigh'),
                       (key+'Foot',(ankle,s*21,13),(ankle+24,s*21,6),key+'Calf')])
     def weights(x,y,z,part):
@@ -416,13 +417,14 @@ def traveler():
             torso=limit((z-100)/30)
             calf=limit((76-z)/27)
             foot=limit((26-z)/14)
-            result={'Spine':torso}
+            result={'Pelvis':torso}
             for key,w in (('Rear',1-near),('Lead',near)):
                 result[key+'Thigh']=w*(1-torso-calf)
                 result[key+'Calf']=w*(calf-foot)
                 result[key+'Foot']=w*foot
             return result
-        return {'Spine':1}
+        chest=limit((z-134)/13)
+        return {'Pelvis':1-chest,'Spine':chest}
     return bind('Rowan',bones,weights)
 
 
