@@ -5,7 +5,7 @@
 
 namespace Bestiary
 {
-Form Identify(const FString &Name, const FString &Family, bool Boss, int Zone)
+static Form IdentifyBase(const FString &Name, const FString &Family, bool Boss, int Zone)
 {
     if (Name.IsEmpty())
         return {};
@@ -567,6 +567,61 @@ Form Identify(const FString &Name, const FString &Family, bool Boss, int Zone)
     if (Name.EndsWith(TEXT("Beetle")))
         return {TEXT("SunBeetle"), 111, 145};
     return {};
+}
+
+Form Identify(const FString &Name, const FString &Family, bool Boss, int Zone)
+{
+    Form Shape = IdentifyBase(Name, Family, Boss, Zone);
+    if (!Boss || !Shape.Mesh)
+        return Shape;
+
+    // A generated opponent can share a final boss's name. Select a new
+    // sculpt only at the matching encounter. Keep distances and cast intact.
+    struct Finale
+    {
+        int Zone;
+        const TCHAR *Name;
+        const TCHAR *Mesh;
+    };
+    static constexpr Finale Wardens[] = {
+        {2, TEXT("Broodmother Arachne"), TEXT("BroodmotherArachne")},
+        {3, TEXT("Frost Wyrm"), TEXT("SummitWyrm")},
+        {4, TEXT("Lich King's Shade"), TEXT("LichKingsShade")},
+        {5, TEXT("Infernal Titan"), TEXT("CalderaTitan")},
+        {6, TEXT("The Frozen One"), TEXT("FrozenOne")},
+        {9, TEXT("Tempest Lord"), TEXT("EyeOfStorm")},
+        {12, TEXT("Fault Stalker"), TEXT("FaultStalker")},
+        {13, TEXT("Cinder Maw"), TEXT("CinderFurnace")},
+        {14, TEXT("The Red Tyrant"), TEXT("RedTyrant")},
+        {16, TEXT("The Reflection Engine"), TEXT("MirrorEngine")},
+        {18, TEXT("Hollow Giant"), TEXT("HollowGiant")},
+        {19, TEXT("Night Sovereign"), TEXT("NightSovereign")},
+        {20, TEXT("The Mouth Unending"), TEXT("MouthUnending")},
+        {21, TEXT("The Stone Procession"), TEXT("StoneProcession")},
+        {22, TEXT("The Archivist Eternal"), TEXT("EternalArchivist")},
+        {23, TEXT("The Hollow Sovereign"), TEXT("EmptyThrone")},
+        {24, TEXT("Mother of Still Waters"), TEXT("MotherStillWaters")},
+        {25, TEXT("The Unheard Chorus"), TEXT("SilentChoir")},
+        {26, TEXT("The Voice at the Edge"), TEXT("VoiceAtEdge")},
+        {27, TEXT("Root of All Scars"), TEXT("RootAllScars")},
+        {28, TEXT("The Eternal Reverberation"), TEXT("EternalEcho")},
+        {29, TEXT("The Silent Warden"), TEXT("SilentWarden")},
+        {30, TEXT("The First and Final"), TEXT("ScarOrigin")},
+        {34, TEXT("The Wild Heart"), TEXT("WildHeart")},
+        {35, TEXT("Guardian of the Edge"), TEXT("EdgeGuardian")},
+        {41, TEXT("The Fate Tangler"), TEXT("FateTangler")},
+        {46, TEXT("The Grand Designer"), TEXT("GrandDesigner")},
+        {48, TEXT("The Seam Keeper"), TEXT("SeamKeeper")},
+    };
+    for (const Finale &Entry : Wardens)
+    {
+        if (Zone == Entry.Zone && Name == Entry.Name)
+        {
+            Shape.Mesh = Entry.Mesh;
+            break;
+        }
+    }
+    return Shape;
 }
 
 namespace

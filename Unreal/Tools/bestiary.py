@@ -23,6 +23,7 @@ from bestiary import silk
 from bestiary import knots
 from bestiary import atelier
 from bestiary import carapace
+from bestiary import finales
 
 models = {
     'ShuttleCore': partial(atelier.builder,kind='engine'),
@@ -278,6 +279,8 @@ models = {
     'WoodWidow': carapace.widow,
     'PrismWidow': partial(carapace.widow,royal=True),
 }
+
+finales.register(models)
 
 if not bpy.app.background:
     raise RuntimeError("Run Blender in a dedicated background process.")

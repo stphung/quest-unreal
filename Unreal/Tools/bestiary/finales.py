@@ -1,0 +1,1248 @@
+"""Silhouettes for the last encounter of each region.
+
+Each piece is built into the existing skinned figure, in centimetres.
+-X faces Rowan, -Y faces the camera. Keep every moving part on its parent
+chain so talons, jaws, nubs and their impact pivots remain in register.
+"""
+from functools import partial
+from math import sin, cos, pi, tau, sqrt
+
+from .skin import V, UP, ACROSS, FRONT, SIDES, INK, IVORY, GOLD, STEEL, SUN, ICE, FIRE, pigment
+from .elders import crystal
+from .silk import DYES
+from .spirits import arc, AMBER, AZURE, BRONZE, LILAC, NIGHT, OPAL, PEARL
+
+
+# Reserve polished metal for a few bevels and enamel for the cut lines.
+SHALE = (0x29233b, .87, .07, .015)
+SILVER = (0xc0d7e4, .51, .41, .05)
+COBALT = (0x2b4c78, .6, .36, .02)
+IRON = (0x363849, .63, .36, .02)
+EMBER = (0xa43820, .74, .18, .07)
+SCAR = (0xef3648, .67, .06, .84)
+BLOOD = (0x711d36, .86, .13, .03)
+BONE = (0xd5b894, .85, .02, .03)
+LAPIS = (0x2a2355, .61, .23, .01)
+TURQUOISE = (0x317585, .66, .31, .04)
+ABYSS = (0x151327, .9, .01, .01)
+PALE = (0xa0dfeb, .61, .17, .38)
+SUNSET = (0xf5ae70, .64, .13, .48)
+NEAR = -ACROSS
+
+
+def at(m, bone):
+    return m.bones[bone][0]
+
+
+def carve(m, parts, centre, size, dye=None, shift=(0, 0, 0)):
+    """Adapt a rest silhouette, preserving skin weights and joint centres.
+
+    Accumulate the weights at seams before moving a point. Retain the
+    original relief painting, luminous eyes and attack focus.
+    """
+    weights = {}
+    for (bone, weight), indices in m.influences.items():
+        if bone.startswith(parts):
+            for i in indices:
+                weights[i] = weights.get(i, 0.) + weight
+    origin, offset = V(centre), V(shift)
+    if dye is not None:
+        tint, finish = pigment(dye)
+    for i, w in weights.items():
+        v = m.coords[i] - origin
+        target = origin + V((v.x * size[0], v.y * size[1], v.z * size[2])) + offset
+        m.coords[i] = m.coords[i].lerp(target, w)
+        if dye is not None and m.finish[i][2] < .32:
+            rgb = V(m.colors[i * 4:i * 4 + 3])
+            tint_value = .46 + .82 * sqrt(max(rgb))
+            m.colors[i * 4:i * 4 + 3] = rgb.lerp(tint * tint_value, .85 * w)
+            if w > .5:
+                m.finish[i] = finish
+
+
+def relief(m, bone, centre, profile, depth, plate, edge, side=-1):
+    """Hammered, bevelled plate. The lip turns back into the body."""
+    seat = V(centre)
+    out = ACROSS * side
+    ring = [V((x, 0, z)) for x, z in profile]
+    # The signed area determines winding in the XZ plane.
+    if sum(a.cross(b).dot(out) for a, b in zip(ring, ring[1:] + ring[:1])) < 0:
+        ring.reverse()
+    spine = m.vertex(seat + out * depth, plate, bone, 1.27)
+    back = m.vertex(seat - out * depth, plate, bone, .53)
+    for i, u in enumerate(ring):
+        v = ring[i - 1]
+        value = .86 + .43 * (u + v).normalized().z
+        a = m.vertex(seat + v * .82 + out * depth * .49, plate, bone, value)
+        b = m.vertex(seat + u * .82 + out * depth * .49, plate, bone, value)
+        m.faces.append((spine, a, b))
+        c = m.vertex(seat + v * .82 + out * depth * .49, edge, bone, value * 1.2)
+        d = m.vertex(seat + u * .82 + out * depth * .49, edge, bone, value * 1.2)
+        e = m.vertex(seat + v, edge, bone, value)
+        f = m.vertex(seat + u, edge, bone, value)
+        m.faces.append((c, e, f, d))
+        g = m.vertex(seat + v, plate, bone, .72)
+        h = m.vertex(seat + u, plate, bone, .72)
+        j = m.vertex(seat + v * .91 - out * depth, plate, bone, .48)
+        k = m.vertex(seat + u * .91 - out * depth, plate, bone, .48)
+        m.faces.extend(((g, j, k, h), (back, k, j)))
+
+
+def shard(m, bone, root, tip, width, rock, edge):
+    """Split stone with an off-centre ridge and a long sheared edge."""
+    a, b = V(root), V(tip)
+    d = (b-a).normalized()
+    side = d.cross(NEAR).normalized()
+    normal = side.cross(d)
+    points = [a, a.lerp(b, .09)+side*width*.83,
+              a.lerp(b, .43)+side*width, b,
+              a.lerp(b, .62)-side*width*.69, a.lerp(b, .13)-side*width]
+    for s, _ in SIDES:
+        out = normal*s
+        peak = a.lerp(b, .37)+side*width*.2+out*width*.78
+        for j, p in enumerate(points):
+            q = points[j-1]
+            if (p-peak).cross(q-peak).dot(out) < 0:
+                p, q = q, p
+            lit = 1.22 if j in (3, 4) else .87 if j in (2, 5) else .61
+            paint = edge if j == 4 else rock
+            u = m.vertex(peak, paint, bone, 1.08*lit)
+            v = m.vertex(p, paint, bone, lit*(1.12 if p == b else .81))
+            w = m.vertex(q, paint, bone, lit*(1.12 if q == b else .81))
+            m.faces.append((u, v, w))
+
+
+def stud(m, bone, centre, radius, rim, stone):
+    p = V(centre)
+    m.oval(bone, p, (radius, .55 * radius, radius), rim, n=14)
+    m.oval(bone, p + NEAR * (.4 * radius), (.68 * radius, .39 * radius, .68 * radius), stone, n=14)
+
+
+def seam(m, bone, path, width, dye):
+    m.sweep(bone, path, [width] * len(path), dye, 8, 1)
+
+
+def fin(m, bone, start, bend, end, width, paint, line, s=-1):
+    """A tapered lobe with a narrow ridge on its outer face."""
+    a, b, c = map(V, (start, bend, end))
+    m.sweep(bone, [a, a.lerp(b, .55), b, c],
+            [(width * .42, width * .48), (width * .52, width),
+             (width * .39, width * .78), (.24, .5)], paint, 13, 4)
+    m.sweep(bone, [a, a.lerp(b, .55) + ACROSS * s * width * .51,
+                   b + ACROSS * s * width * .4, c],
+            [width * .19, width * .16, width * .11, .16], line, 7, 4)
+
+
+def web(m, bone, p, q, r, thread):
+    """Sag each cross strand slightly between its anchors."""
+    for end in (p, r):
+        seam(m, bone, [q, end], 1.6, thread)
+    for i in (1, 2, 3):
+        a = q.lerp(p, i / 3.)
+        b = q.lerp(r, i / 3.)
+        m.sweep(bone, [a, a.lerp(b, .5) - UP * (i * 1.4), b], [1.2, .96, 1.2], thread, 6, 4)
+
+
+
+# Forest, mountaintop and the first kingdoms.
+
+def broodmother(m):
+    # A swollen clutch, suspended between ribs of black thorn. Both
+    # anchors of the oldest webs move with the abdomen.
+    carve(m, 'Tail', (61, 0, 99), (1.05, 1.08, .86), 0x521c36)
+    for s, _ in SIDES:
+        for j, (x, z, r) in enumerate(((30, 154, 22), (70, 171, 31), (109, 146, 24))):
+            p = V((x, s * 18, z))
+            m.oval('Tail', p, (.87*r, .95*r, 1.28*r), (0xa8816c, 0xd4b694, 0xb99785)[j], -.23, 18)
+            for k in (-1, 1):
+                m.sweep('Tail', [p + V((-r*.8, 0, r*.4*k)), p + ACROSS*s*r,
+                                 p + V((r*.8, 0, -r*.4*k))], [1, 2, 1], IVORY, 7, 5)
+        a = V((5, 20*s, 121))
+        b = V((15, 34*s, 203))
+        c = V((91, 42*s, 225))
+        d = V((151, 22*s, 156))
+        m.horn('Tail', a, a + V((-9, 12*s, 43)), b, 15, INK, 14)
+        m.horn('Tail', a + V((67, 0, 11)), c - UP*29, c, 16, INK, 14)
+        m.horn('Tail', a + V((81, 0, -13)), d - UP*20, d, 17, INK, 14)
+        web(m, 'Tail', b, V((54, s*48, 127)), c, BONE)
+        web(m, 'Tail', c, V((101, s*46, 114)), d, BONE)
+        m.horn('Head', (-53, 22*s, 91), (-59, 36*s, 119), (-39, 34*s, 130), 11, 0x891e34, 13)
+    # A red hourglass on the near flank.
+    for d in (-1, 1):
+        p = V((60, -68, 106))
+        relief(m, 'Tail', p + UP*12*d, [(-17, d*11), (17, d*11), (0, -12*d)], 5, BLOOD, SCAR)
+
+
+def prism(m):
+    # A mirror facet opens out of each side of the carapace. The four
+    # knees overlap their lower tips, like the shards in the landscape.
+    carve(m, 'Tail', (55, 0, 97), (.95, .89, .67), COBALT)
+    carve(m, 'Leg', (0, 0, 0), (1, 1, 1), 0x34426b)
+    carve(m, ('Body', 'Head'), (0, 0, 0), (1, 1, 1), LAPIS)
+    rgb, glass = pigment(ICE)
+    for (bone, _), ids in m.influences.items():
+        if bone == 'Head':
+            for i in ids:
+                if m.finish[i] == pigment(FIRE)[1]:
+                    m.colors[i*4:i*4+3] = rgb
+                    m.finish[i] = glass
+    for s, side in SIDES:
+        for i, (dx, dz) in enumerate(((-46, 80), (-11, 119), (35, 120), (75, 91), (100, 45))):
+            a = V((24+i*14, s*26, 125-5*i))
+            p = a + V((dx, s*(20-i), dz))
+            shard(m, 'Tail', a, p, 21 if i in (0, 4) else 29,
+                    (0x6c8cc7, 0x4ebfbf, 0x6677ae)[i % 3], PEARL if i % 2 else PALE)
+        for j in range(4):
+            b = f'Leg{j}{side}Shin'
+            a, t, _ = m.bones[b]
+            shard(m, b, a.lerp(t, .39), a + V((17, 12*s, 14)), 15, TURQUOISE, PALE)
+        m.horn('Jaw'+side, (-74, 18*s, 69), (-100, 31*s, 65), (-113, 28*s, 37), 8, PALE, 12)
+    relief(m, 'Tail', (65, -53, 106), [(-44, 9), (-21, 38), (17, 44), (40, 12),
+           (30, -22), (-11, -34)], 13, LAPIS, PEARL)
+    relief(m, 'Tail', (65, -66, 111), [(-18, 0), (3, 25), (20, 7), (0, -17)], 8, PALE, SILVER)
+
+
+def summit(m):
+    # Rime has frozen the wing spars into long blue, ice-edged pennants.
+    carve(m, ('Wrist', 'Fan'), (-15, 0, 118), (1., 1., 1.), COBALT)
+    carve(m, 'Neck', (-60, 0, 119), (1., 1.18, 1.26), PEARL)
+    for s, side in SIDES:
+        root = V((-83, 20*s, 143))
+        m.sweep('Head', [root, root + V((6, 12*s, 41)), root + V((41, 21*s, 62)),
+                         root + V((54, 25*s, 86))], [14, 11, 7, .45], IVORY, 17, 5)
+        for j in range(3):
+            a = root + V((19*j, 11*s, 6*j))
+            fin(m, 'Neck', a, a + V((9, 14*s, 41)), a + V((28, 29*s, 61-j*7)),
+                11, TURQUOISE, PALE, s)
+        # Rime follows each of the four actual spars in flight.wings().
+        # This keeps the web clear through the full folding stroke.
+        bone = 'Fan'+side
+        wrist = at(m, bone)
+        for i, (x, y, z) in enumerate(((143, 80, 28), (159, 111, 58),
+                                       (149, 146, 89), (121, 178, 136))):
+            tip = at(m, 'Breast')+V((x, s*y, z))*1.05
+            mid = wrist.lerp(tip, .5)+UP*13
+            outside = ACROSS*s*3.8+UP*2
+            m.sweep(bone, [wrist, mid, tip], [8, 6, .6], 0x3a7597, 13, 6)
+            m.sweep(bone, [wrist+outside, mid+outside, tip], [4, 3, .3],
+                    PALE if i%2 else TURQUOISE, 9, 6)
+            m.horn(bone, tip.lerp(mid, .31), tip, tip+(tip-mid).normalized()*19+UP*9, 5, PALE)
+    for i in range(4):
+        key = 'Rudder'+str(i)
+        a = at(m, key)
+        shard(m, key, a, a+V((29, 0, 43-i*3)), 17, COBALT, PALE)
+
+
+def shade(m):
+    # A breached, still-chained funerary slab trails the shade. The
+    # catacomb seals are scored into the stone, with a gap at its centre.
+    carve(m, ('Robe', 'Coat'), (9, 0, 85), (.83, 1., .92), 0x234349)
+    carve(m, ('Chest', 'Cape'), (0, 0, 124), (1., 1.08, 1.), 0x37314e)
+    for j, (x, z, h) in enumerate(((48, 172, 84), (96, 163, 68))):
+        p = V((x, 3, z))
+        relief(m, 'Chest', p, [(-19, -h), (-21, h*.74), (0, h), (22, h*.65),
+               (15, -h*.74), (4, -h*.83)], 13, IRON, BRONZE)
+        for k in range(3):
+            a = p + V((-9, -15, k*22-16))
+            seam(m, 'Chest', [a, a+V((10, 0, 9)), a+V((17, 0, 1))], 1.8, PALE)
+        shard(m, 'Chest', p + UP*h*.6, p + V((11, 0, h+14)), 15, TURQUOISE, PALE)
+    for i in range(8):
+        p = V((14+12*i, -21, 161-25*sin(i*pi/7)))
+        arc(m, 'Chest', p, FRONT*9, UP*(5 if i % 2 else 8), 0, tau, 2, 2, GOLD, 10)
+    for j in range(3):
+        p = V((22, -32, 79-j*11))
+        fin(m, 'Robe', p, p+V((47, 5, -36)), p+V((110, 14, -8-j*13)), 11, 0x225052, PALE)
+
+
+def titan(m):
+    # A walking caldera, lit through thin splits between slag plates.
+    carve(m, ('Chest', 'Bicep', 'Elbow'), (0, 0, 126), (1.14, 1.08, 1.02), 0x442434)
+    for i, (x, z, r) in enumerate(((8, 246, 17), (45, 224, 21), (82, 197, 15))):
+        p = V((x, -5, z))
+        q = V((x*.6, 0, 143))
+        m.sweep('Chest', [q, q.lerp(p, .7), p], [r*1.4, r*.85, r], SHALE, 12, 3)
+        m.sweep('Chest', [p-UP*19, p-UP*11, p], [r*.87, r*1.13, r], EMBER, 13)
+        m.oval('Chest', p, (r*.91, r*.94, 5), FIRE, n=14)
+        for j in (-1, 1):
+            a = p + FRONT*r*.3*j
+            m.horn('Chest', a, a+V((3, 0, 14)), a+V((14, 0, 22-j*5)), r*.39, SUN if i==1 else FIRE)
+    b = 'BicepNear'
+    p = at(m, b) + NEAR*48
+    m.oval(b, p+ACROSS*12, (34, 15, 30), 0x512533, .17, 22)
+    relief(m, b, p, [(-31, 9), (-20, 26), (12, 36), (38, 27), (42, -11),
+           (17, -29), (-22, -23)], 11, 0x35263e, 0x843026)
+    for i in range(3):
+        a = p + V((-14+15*i, -11, 21))
+        seam(m, b, [a, a+V((-8, -2, -17)), a+V((4, -2, -21)), a-UP*41], 2.3, FIRE)
+    stud(m, 'Maul', at(m, 'Maul') + NEAR*19, 15, EMBER, SUN)
+
+
+def frozen(m):
+    # A burial mantle in white pelt and blue-black ice hangs in long
+    # tusks over the sleeping king's shoulders.
+    carve(m, ('Chest', 'Body', 'Leg'), (0, 0, 93), (1.12, 1.03, 1.), 0x2c4868)
+    for s, side in SIDES:
+        root = V((25, s*21, 152))
+        # Twin sweeping horns frame the fur instead of another crystal fan.
+        b = root + V((39, s*14, 43))
+        c = root + V((75, s*13, 51))
+        d = root + V((104, s*19, 77))
+        m.sweep('Chest', [root, b, c, d], [23, 17, 12, .3], 0x396177, 17, 6)
+        m.sweep('Chest', [root, b+UP*16, c+UP*10, d], [6, 6, 3, .3], PALE, 10, 6)
+        for i in range(5):
+            a = V((47+i*14, s*35, 191+10*sin(i*.65)))
+            q = a+V((19, 5*s, -28))
+            m.sweep('Chest', [a, q, q+V((12, 0, -18-i*8))],
+                    [(10, 14), (9, 10), (.3, .6)], 0x7996b3 if i%2 else 0xc0d3db, 13, 3)
+            m.horn('Chest', a+ACROSS*6*s, q+ACROSS*7*s, q+V((12, 0, -18-i*8)), 6, PEARL)
+        b = 'Bicep'+side
+        p = at(m, b)
+        for i in range(6):
+            a = p + V((i*10-24, s*23, 24-4*abs(i-2)))
+            m.oval(b, a, (14, 16, 18), 0xc7d6da if i%2 else 0x98b3c6, .31, 15)
+            m.horn(b, a, a+V((8, s*10, -22)), a+V((20, s*9, -38-i%3*7)), 13, PEARL, 13)
+    stud(m, 'BicepNear', at(m, 'BicepNear')+V((0, -43, 6)), 13, SILVER, COBALT)
+    p = at(m, 'Maul')+V((0, -25, 15))
+    relief(m, 'HandNear', p, [(-40, 22), (0, 33), (37, 21), (29, -24), (-33, -31)], 10,
+           TURQUOISE, PALE)
+    stud(m, 'HandNear', p+NEAR*10, 15, SILVER, ICE)
+    for i in range(4):
+        a = V((-44+9*i, -25, 181))
+        m.horn('Jaw', a, a+V((-1,-4,-26)), a+V((8,0,-48+4*i)), 7, PALE)
+
+
+def geode(m):
+    # The Heart Crystal is a nave of amethyst growing out of a body of
+    # stone. Folds over each fist hinge separately from the shoulder.
+    violet = (0x78489a, .52, .27, .06)
+    carve(m, ('Heart', 'Leg', 'Head'), (0, 0, 132), (1.09, 1.07, 1.), 0x3c2354)
+    carve(m, 'Arm', (-4, 0, 150), (.97, 1., .74), LAPIS)
+    p = V((24, 0, 136))
+    m.oval('Basalt', p, (47, 51, 58), LAPIS, .14, 23)
+    for i, (x, z) in enumerate(((0, 257), (40, 273), (84, 242), (123, 190), (128, 145))):
+        a = p+V((6*i, -13, 11-i*5))
+        b = V((x, -18, z))
+        shard(m, 'Basalt', a, b, 37-i*2, violet if i%2 else LAPIS, 0x92a6eb)
+        shard(m, 'Basalt', a+NEAR*13, b.lerp(a,.28)+NEAR*17, 14, COBALT, PALE)
+    for s, side in SIDES:
+        b = 'Arm'+side
+        q = at(m, b)+ACROSS*33*s
+        relief(m, b, q, [(-36, 7), (-21, 31), (9, 42), (42, 11), (27, -26),
+               (-5, -36), (-31, -15)], 15, 0x31204f, violet, s)
+        a = q+ACROSS*14*s
+        shard(m, b, a-UP*23, a+UP*31, 22, TURQUOISE, PALE)
+        b = 'Crook'+side
+        for i in range(3):
+            a = at(m, b)+V((-17*i, 19*s, -9*i))
+            shard(m, b, a+V((-11, 0, -13)), a+V((16, s*9, 29-i*5)), 16, violet, SILVER)
+
+
+def tempest(m):
+    # A clean eye inside a broken storm sail. The weather vane is
+    # suspended off the spine while the tail of the robe whips forward.
+    carve(m, ('Cape', 'Robe', 'Coat'), (17, 0, 102), (1.17, 1., .93), 0x286375)
+    carve(m, 'Head', (-17, 0, 170), (.96, .98, .98), 0x365c80)
+    hub = V((84, 0, 185))
+    for j in range(3):
+        a = j*tau/3
+        arc(m, 'Chest', hub, FRONT*54, UP*54, a, a+1.95, 12, 2, SILVER, 20)
+        arc(m, 'Chest', hub, FRONT*45, UP*45, a+.3, a+1.97, 2.5, 1, ICE, 14)
+        t = FRONT*cos(a) + UP*sin(a)
+        r = UP*cos(a) - FRONT*sin(a)
+        p = hub+t*52
+        fin(m, 'Chest', p, p+t*27+r*24, p+t*32+r*61, 12, COBALT, GOLD)
+    p = V((49, -23, 121))
+    for j in range(3):
+        a = p - UP*19*j
+        fin(m, 'CapeNear', a, a+V((51, -3, -31)), a+V((110-18*j, 0, 6-j*18)), 13, STEEL, PALE)
+    p = at(m, 'Gem')
+    for s in (-1, 1):
+        a = p + FRONT*14*s
+        m.sweep('HandNear', [a-UP*17, a+UP*6, a+V((-8*s, 0, 16)), a+V((4*s, 0, 36))],
+                [4, 7, 4, .1], GOLD, 9, 1)
+
+
+# Splintered Rim through the Black Mouth.
+
+def stalker(m):
+    # The first wound runs like a hot fissure from the neck to the tail.
+    carve(m, ('Spine', 'Neck'), (-27, 0, 100), (1., 1.17, 1.27), 0x5c2736)
+    for s, side in SIDES:
+        a = V((-65, s*24, 117))
+        m.sweep('Neck', [a, a+V((23, s*12, 48)), a+V((42, s*17, 86)),
+                         a+V((47, s*21, 122))], [18, 21, 14, .3], SHALE, 14, 4)
+        m.horn('Neck', a+V((22, s*11, 56)), a+V((8, s*22, 72)), a+V((11, s*23, 96)), 11, BLOOD)
+        b = 'Front'+side
+        p = at(m, b)+V((2, s*47, 11))
+        m.oval(b, p-ACROSS*s*13, (24, 17, 27), BLOOD, -.21, 17)
+        relief(m, b, p, [(-24, 27), (3, 29), (32, 16), (24, -16), (-5, -32), (-18, -21)],
+               13, SHALE, EMBER, s)
+        q = p+ACROSS*s*13
+        seam(m, b, [q+V((-16, 0, 20)), q, q+V((11, 0, -2)), q+V((2, 0, -23))], 2.3, SCAR)
+    for i in range(5):
+        b = 'Spine' if i < 3 else 'Body'
+        p = V((-24+i*23, -9, 140-i*6))
+        shard(m, b, p, p+V((36, 0, 64-i*8)), 19-i, SHALE, EMBER)
+        seam(m, b, [p+V((0, -26, -12)), p+V((11, -23, 4)), p+V((23, -26, -9))], 2.4, FIRE)
+    for j in range(4):
+        b = 'Brush'+str(j)
+        a, t, _ = m.bones[b]
+        m.sweep(b, [a+NEAR*11, t+NEAR*11], [3.5, 2.2], EMBER if j%2 else FIRE, 9, 1)
+
+
+def furnace(m):
+    # Bellows expand inside a broken cage of cinders. The front ribs
+    # follow the throat's compression, the rear set stays on the torso.
+    carve(m, ('Body', 'Gullet'), (17, 0, 105), (1., 1.11, 1.19), 0x6b2121)
+    m.oval('Body', (30, 0, 121), (70, 61, 70), 0xb8421e, n=27)
+    for s, _ in SIDES:
+        for i in range(5):
+            b = 'Gullet' if i == 0 else 'Body'
+            p = V((-15+i*20, s*21, 182-9*abs(i-2)))
+            q = p+V((8, s*31, -26))
+            lower = p+V((-3, s*42, -60))
+            end = p+V((-34, s*26, -98+6*abs(i-2)))
+            m.sweep(b, [p, q, lower, end], [10, 14, 10, .4], 0x3f202d, 15, 4)
+            m.sweep(b, [p+V((4, 6*s, -1)), q+ACROSS*13*s, lower+ACROSS*9*s, end],
+                    [1, 3.5, 2, .25], FIRE, 8, 4)
+    for i in range(5):
+        p = V((4+i*16, -5, 178-6*abs(2-i)))
+        fin(m, 'Body', p, p+V((14+i*3, 0, 39-i*5)), p+V((42+i*4, 0, 78-i*10)),
+            16, EMBER, SUN if i == 0 else FIRE)
+    # A sickle tusk raised from the jaw, opening opposite the upper teeth.
+    m.horn('Hinge', (-61, -48, 79), (-89, -61, 54), (-128, -57, 75), 12, BONE, 15)
+
+
+def tyrant(m):
+    # The Tyrant carries a piece of the fault as a cleaver, exposed core
+    # toward its victim. The opposite shoulder spills into a scarlet train.
+    carve(m, ('Chest', 'Head', 'Leg'), (0, 0, 131), (1.05, 1.08, 1.), 0x56202b)
+    carve(m, ('Coat', 'Cape'), (10, 0, 145), (1.67, 1., .96), BLOOD)
+    p = at(m, 'HandNear') + V((0, -7, 79))
+    relief(m, 'HandNear', p, [(-11, -48), (-24, -14), (-25, 39),
+           (-5, 58), (20, 43), (12, -24), (6, -38)], 6, BLOOD, BRONZE)
+    seam(m, 'HandNear', [p+V((-6, -7, -31)), p+V((5, -7, -9)), p+V((-9, -7, 7)),
+                         p+V((-2, -7, 40))], 2.5, FIRE)
+    p = at(m, 'BicepNear')+NEAR*39
+    relief(m, 'BicepNear', p, [(-27, 18), (1, 32), (43, 17), (34, -20), (8, -38), (-26, -17)],
+           11, BLOOD, GOLD)
+    stud(m, 'BicepNear', p+NEAR*11, 16, IRON, FIRE)
+    for j in range(3):
+        a = p+V((11, 0, 14-12*j))
+        fin(m, 'BicepNear', a, a+V((43, 7, 41-12*j)), a+V((64+14*j, 15, 76-28*j)), 13, IRON, GOLD)
+        p0 = V((27, -26, 104-13*j))
+        fin(m, 'CapeNear', p0, p0+V((62, 0, -33)), p0+V((122-12*j, 0, -31-14*j)), 16, BLOOD, EMBER)
+
+
+def mirror(m):
+    # Three stepped panes turn with the large outer dial. Their reflections
+    # are offset in depth, leaving the central lens open throughout the cast.
+    carve(m, 'Dial', (0, 0, 97), (.84, 1., .84), 0x426383)
+    p = at(m, 'Dial2')
+    for i in range(3):
+        a = i*tau/3
+        d = FRONT*cos(a)+UP*sin(a)
+        side = UP*cos(a)-FRONT*sin(a)
+        for j in range(3):
+            q = p+d*(87+j*14)+side*(j*12-15)+NEAR*(19+j*7)
+            w = 44-9*j
+            corners = [q-side*w-d*11, q+side*w-d*11, q+side*(w+7),
+                       q+side*w*.72+d*13, q-side*w*.59+d*15, q-side*(w+5)]
+            relief(m, 'Dial2', q, [((v-q).x, (v-q).z) for v in corners], 7,
+                   (COBALT, TURQUOISE, PEARL)[j], SILVER)
+            seam(m, 'Dial2', [q+NEAR*6-side*w*.48-d*7, q+NEAR*7+d*7], 1.6, PALE)
+    for s, side in SIDES:
+        p = V((-11, -49, 97+27*s))
+        shard(m, 'Lid'+side, p, p+V((56, 0, 21*s)), 15, COBALT, PALE)
+
+
+def hollow(m):
+    # A furnace long burned out. Broken plates describe the rim of a
+    # dark cavity while the old fire survives in the knuckles.
+    carve(m, ('Head', 'Arm', 'Heart'), (0, 0, 139), (1.11, 1., 1.08), 0x554354)
+    p = at(m, 'ArmNear')+V((0, -38, 1))
+    m.oval('ArmNear', p, (39, 9, 40), ABYSS, n=25)
+    for j in range(7):
+        a = tau*j/7
+        d = FRONT*cos(a)+UP*sin(a)
+        arc(m, 'ArmNear', p+NEAR*7, FRONT*38, UP*39, a+.05, a+.78, 11, 7,
+            IRON if j%2 else 0x765969, 8)
+        if j in (1, 2, 3, 6):
+            q = p+d*46
+            shard(m, 'ArmNear', q-d*14, q+d*(42 if j == 1 else 29), 17, IRON, 0xa47662)
+    for i in range(3):
+        p = at(m, f'Finger{i}Near')
+        crystal(m, f'Finger{i}Near', p, p+V((-17, -16, 12)), 9, EMBER, SUN)
+    m.oval('Basalt', (38, 0, 140), (48, 40, 43), 0x413345, -.26, 23)
+    for j in range(3):
+        a = V((17+j*15, 7, 134-j*10))
+        shard(m, 'Basalt', a, a+V((25+j*22, 0, 100-j*19)), 27-j*3, IRON, 0xb28b81)
+
+
+def night(m):
+    # The sovereign is framed by the world's throat. Curving dark ribs
+    # fold toward the small lights orbiting the vortex.
+    carve(m, 'Smoke', (-10, 0, 140), (.76, 1., .68), LAPIS)
+    carve(m, 'Whirl', (10, 0, 96), (1.26, 1.16, 1.), ABYSS)
+    for i in range(4):
+        p = V((17+17*i, 21, 72))
+        b = p+V((59, 16, 105-19*i))
+        c = V((14+i*43, 0, 274-26*i))
+        m.sweep('Vortex', [p, b, c], [19, 16-i*2, 1.], LAPIS, 14, 6)
+        m.sweep('Vortex', [p+NEAR*15, b+NEAR*(16-i*2), c], [5, 3, .3], OPAL, 9, 6)
+    for j in range(3):
+        q = V((12, -22, 173-j*33))
+        fin(m, 'Smoke'+str(j)+'Near', q, q+V((47, -42, -15)), q+V((83, -29, 16)),
+            14, 0x543664, LILAC)
+    for j in range(4):
+        b = 'Whirl'+str(j)
+        p = at(m, b)
+        q = p-FRONT*(63-8*j)
+        m.oval(b, q, (7, 8, 9), LILAC, n=14)
+
+
+def hunger(m):
+    # A second, cavernous mouth splits the flank. The vertical jaws
+    # open with the shoulders, away from the active strike socket.
+    carve(m, 'Body', (4, 0, 98), (1.14, 1.08, 1.18), ABYSS)
+    p = V((35, -61, 111))
+    m.oval('Body', p, (56, 18, 48), ABYSS, .31, 28)
+    for s, bone in ((-1, 'Body'), (1, 'Gullet')):
+        a = p + V((-56, 1, -15))
+        b = p + NEAR*10 + UP*47*s
+        c = p + V((55, 7, 16))
+        m.sweep(bone, [a, b, c], [7, 13, 6], 0x661944, 13, 6)
+        for j in range(5):
+            angle = (j+1)*pi/6
+            t = p+V((-49*cos(angle), -14, 41*s*sin(angle)-9*cos(angle)))
+            m.horn(bone, t, t+V((-6, -6, -10*s)), t+V((-1, -7, -(17+8*(j%2))*s)), 7, BONE, 11)
+    # Blind sensory stalks are swept back from the primary jaws.
+    for j in range(3):
+        a = p+V((7+j*19, 44, 26))
+        m.sweep('Body', [a, a+V((26, 6, 44-j*8)), a+V((67, 18, 71-j*24)),
+                         a+V((83, 4, 102-j*34))], [15, 11, 6, 1], 0x591944, 14, 5)
+        m.oval('Body', a+V((83, 4, 102-j*34)), (6, 5, 7), LILAC, n=14)
+
+# Sunken Kingdom. Ivory tablets and old bronze below the waterline.
+
+def procession(m):
+    # A section of the processional arcade travels with the bearer. The
+    # largest lintel has collapsed on the far side, exposing the bells.
+    carve(m, ('Heart', 'Head', 'Crook'), (-12, 0, 122), (1.04, 1.06, 1.), 0x795451)
+    stone = (0xb79471, .89, .06, .02)
+    p = V((68, -11, 191))
+    relief(m, 'Heart', p-UP*49, [(-56, 12), (58, 13), (44, -9), (-36, -17)], 29, IRON, BRONZE)
+    for j in range(3):
+        a = p+V((j*44-42, 0, -31))
+        b = a+UP*(74-13*j)
+        m.sweep('Heart', [a, a+UP*7, a+UP*14, b-UP*9, b-UP*5, b],
+                [19, 19, 12, 12, 17, 17], stone, 8, 1)
+        m.sweep('Heart', [b-UP*20, b-UP*15], [13, 13], BRONZE, 12, 1)
+        relief(m, 'Heart', b+UP*11, [(-22, -9), (-18, 12), (24, 4), (20, -15)], 18, stone, IRON)
+        if j == 2:
+            continue
+        q = b+V((22, -13, -9))
+        seam(m, 'Heart', [q+UP*9, q-UP*11], 2.6, GOLD)
+        m.sweep('Heart', [q-UP*7, q-UP*11, q-UP*19, q-UP*24], [3, 7, 8, 12], BRONZE, 14)
+        m.oval('Heart', q-UP*25, (4, 5, 6), SUN, n=12)
+    for j in range(3):
+        p = V((49+26*j, -36, 135))
+        fin(m, 'Heart', p, p+V((16, 2, -41)), p+V((48, 17, -45-15*j)), 13, 0x822d32, GOLD)
+    p = at(m, 'ArmNear')+NEAR*39
+    for j in range(3):
+        a = p+UP*(16-15*j)
+        seam(m, 'ArmNear', [a+FRONT*32, a+NEAR*5, a-FRONT*32], 3, BRONZE)
+    stud(m, 'ArmNear', p+NEAR*8, 15, BRONZE, AMBER)
+
+
+def archive(m):
+    # A heavy stone diptych. The same rune occurs on every remaining
+    # line, and the two leaves meet at an old cracked wax seal.
+    carve(m, ('Cape', 'Robe', 'Coat'), (0, 0, 108), (1., 1.11, .86), 0x314965)
+    carve(m, 'Head', (-17, 0, 179), (.94, 1., 1.1), 0x59283d)
+    p = V((94, -16, 188))
+    for s in (-1, 1):
+        a = p+V((26*s, 4, 9*s))
+        relief(m, 'Chest', a, [(-27, -52+11*s), (-27, 49-8*s), (-14, 57),
+               (27, 47+10*s), (28, -55-9*s), (13, -53)], 12, 0xead5ac, BRONZE)
+        for j in range(4):
+            q = a+V((-7, -13, 29-18*j))
+            seam(m, 'Chest', [q+V((-11, 4, -7)), q, q+V((9, -1, -9)), q+V((16, 0, 2))],
+                 2.2, 0x573243)
+        q = a-UP*45
+        fin(m, 'Chest', q, q+V((5, 2, -34)), q+V((39, 4, -63+18*s)), 11, BLOOD, BRONZE)
+    m.sweep('Chest', [p-UP*54, p+UP*49], [6, 6], BRONZE, 12, 1)
+    stud(m, 'Chest', p+NEAR*14-UP*26, 17, BLOOD, EMBER)
+    p = at(m, 'Gem')
+    for s in (-1, 1):
+        a = p+FRONT*s*17
+        crystal(m, 'Gem', a-UP*19, a+V((-18*s, 0, 27)), 8, BONE, GOLD)
+
+
+def throne(m):
+    # Negative space inside the broken throne is the point. Only the
+    # discarded circlet hangs above its seat. The guard's second face
+    # retains independent motion below the left armrest.
+    carve(m, ('Cape', 'Robe'), (6, 0, 84), (1.27, .89, .78), 0x541e42)
+    carve(m, 'Other', (34, 0, 169), (.89, 1., .64), IRON, (3, 0, -15))
+    p = V((96, 6, 146))
+    relief(m, 'Chest', p, [(-48, 12), (40, 11), (49, -7), (-47, -7)], 20, 0x831e40, GOLD)
+    for s in (-1, 1):
+        a = p+FRONT*42*s
+        m.sweep('Chest', [a-UP*27, a, a+UP*79, a+UP*106],
+                [3, 13, 8, .3], IRON, 10, 3)
+        crystal(m, 'Chest', a+UP*62, a+UP*(124-5*s), 11, BRONZE, GOLD)
+        b = a+UP*31
+        m.sweep('Chest', [b, b+FRONT*s*12-UP*5, a+FRONT*s*14], [7, 6, 7], BRONZE, 10)
+        m.oval('Chest', b, (10, 10, 11), GOLD, n=14)
+        q = a+UP*66
+        m.sweep('Chest', [q, q-FRONT*s*8+UP*28, p+UP*104], [7, 5, 2], BRONZE, 10, 4)
+        fin(m, 'Chest', a, a+V((8, 2, -36)), a+V((25, 7, -63-11*s)), 15, BLOOD, GOLD)
+    q = p+UP*53
+    arc(m, 'Chest', q, FRONT*18, ACROSS*16, 0., tau, 4, 4, GOLD)
+    for i in range(-1, 2):
+        a = q+V((13*i, -17+8*abs(i), 0))
+        crystal(m, 'Chest', a, a+V((6*i, 0, 27-8*abs(i))), 5, GOLD, LILAC)
+    a = at(m, 'BicepNear') + NEAR*35
+    relief(m, 'BicepNear', a, [(-21, 23), (12, 31), (33, 4), (10, -35), (-22, -16)],
+           9, ABYSS, GOLD)
+    stud(m, 'BicepNear', a+NEAR*9, 12, GOLD, LILAC)
+
+
+def mother(m):
+    # A nacreous shell gathered into a spiral, with a clutch of dark
+    # embryos under its lip. Each distal fin follows one curling arm.
+    carve(m, 'Hood', (3, 0, 114), (.76, .88, .84), TURQUOISE)
+    carve(m, ('Body', 'Head', 'Arm'), (0, 0, 0), (1., 1., 1.), 0x1a405b)
+    p = V((33, -33, 176))
+    m.oval('Hood', p, (83, 48, 74), 0x754257, .41, 30)
+    pts = []
+    for j in range(30):
+        a = .29*j+.31
+        r = 8+j*2.73
+        q = p+V((r*cos(a), -53+27*(j/29)**3, r*sin(a)))
+        pts.append(q)
+        if j > 12 and j < 26 and j % 2 == 0:
+            fin(m, 'Hood', q, q+V((23*cos(a)+8, 12, 15*sin(a))),
+                q+V((46*cos(a)+26, 26, 31*sin(a))), 11, TURQUOISE, PALE)
+    for i in range(10, 29, 2):
+        t = pts[i]
+        a = p.lerp(t, .37)
+        a.y = p.y-46
+        b = a.lerp(t, .54)+V((7*sin(.29*i), -7, -7*cos(.29*i)))
+        m.sweep('Hood', [a, b, t], [1.3, 2.2, 3.1], 0xc59b86, 9, 3)
+    widths = [3+i*.32 for i in range(27)]+[9, 6, .7]
+    m.sweep('Hood', pts, widths, BONE, 13, 2)
+    for j in range(3):
+        a = p+V((-1+j*29, -39, -58+9*j))
+        m.oval('Hood', a, (18, 16, 24), PALE, .24, 18)
+        m.oval('Hood', a+NEAR*11, (11, 8, 13), LAPIS, .2, 16)
+        m.oval('Hood', a+NEAR*18, (4, 3, 5), AZURE, n=12)
+    for j in range(1, 5):
+        b = f'Arm3_{j}Near'
+        a, t, _ = m.bones[b]
+        q = a.lerp(t, .45)
+        d = (t-a).cross(NEAR).normalized()
+        fin(m, b, q, t+d*17, t+d*29, 12, 0x86446a, PEARL)
+
+# The last fracture. Sound, its shadow and the wound at the source.
+
+def choir(m):
+    # A fan of pipes rises from a fractured wind chest. The masks orbit
+    # the pipes on their original rings and sing through new bronze lips.
+    carve(m, 'Dial', (0, 0, 97), (.94, .83, .94), BRONZE)
+    carve(m, 'Lens', (0, 0, 97), (1.13, 1.07, 1.05), LAPIS)
+    for i in range(6):
+        b = f'Satellite{i}'
+        p = at(m, b)
+        arc(m, b, p+NEAR*13-UP*6, FRONT*8, UP*11, 0., tau, 2, 2, BRONZE, 12)
+        for s in (-1, 1):
+            m.horn(b, p+FRONT*s*11, p+V((-19*s, -8, 12)), p+V((-22*s, -6, 25)), 7, GOLD)
+    p = V((59, 24, 107))
+    for j, h in enumerate((143, 176, 164, 131, 106)):
+        a = p+V((13*j-31, 6, -38))
+        b = a+V((13*j-14, 0, h))
+        m.sweep('Lens', [a, a.lerp(b,.62), b-UP*20, b], [11, 12, 12, 15], 0x694060, 14, 2)
+        m.sweep('Lens', [b-UP*10, b, b+UP*6], [12, 16, 16], BRONZE, 14)
+        m.oval('Lens', b+UP*6, (11, 11, 3), ABYSS, n=14)
+        seam(m, 'Lens', [a, a.lerp(b,.42)+NEAR*11, b+NEAR*12-UP*17], 2.2, SILVER)
+    relief(m, 'Lens', p-UP*41, [(-37, 25), (44, 19), (51, -11),
+           (-6, -40), (-34, -16)], 22, 0x513057, GOLD)
+    for ss in (-1, 1):
+        p = V((3, -52, 97+29*ss))
+        fin(m, 'LidFar' if ss > 0 else 'LidNear', p, p+V((37, 0, 16*ss)),
+            p+V((65, 0, 3*ss)), 12, BRONZE, PALE)
+
+
+def voice(m):
+    # A horn turned inside out. The aperture follows the two opening
+    # lids, while the broken rear of the bell unspools into the void.
+    carve(m, 'Dial', (0, 0, 97), (.78, 1., .78), ABYSS)
+    carve(m, 'Lens', (0, 0, 97), (1.44, 1.1, 1.14), 0x512449)
+    for i in range(8):
+        b = f'Satellite{i}'
+        p = at(m, b)
+        carve(m, b, p, (.67, .8, 1.07), LAPIS)
+        m.sweep(b, [p-UP*7, p+V((4, 0, -24)), p+V((25, 5, -37))], [8, 6, .4], LAPIS, 10)
+    for s, side in SIDES:
+        b = 'Lid'+side
+        p = V((21, -45, 97+31*s))
+        a = p+V((-57, -4, 9*s))
+        t = p+V((-85, 0, 55*s))
+        m.sweep(b, [p, a, t], [21, 16, 4], 0x954575, 18, 6)
+        m.sweep(b, [p+NEAR*18, a+NEAR*16, t], [4, 5, 1], LILAC, 9, 6)
+        for j in range(4):
+            q = p+V((-18*j, -17, s*11))
+            m.horn(b, q, q+V((-8, -7, 25*s)), q+V((-24, -4, 34*s)), 9, PEARL)
+    for j in range(5):
+        a = V((18, -13, 124-14*j))
+        b = a+V((56, 9, 62-j*31))
+        c = b+V((54, -5, -16+j*9))
+        t = c+V((33-j*4, 5, 35-22*j))
+        m.sweep('Lens', [a, b, c, t], [17, 15, 8, .5], LAPIS if j%2 else 0x5c327b, 13, 6)
+        m.sweep('Lens', [a, b+NEAR*13, c+NEAR*7, t], [4, 3, 1.5, .1], LILAC, 8, 6)
+
+
+def root(m):
+    # The scar has split the tree down to its roots. Heavy lateral
+    # branches support a torn-open bole, with the same crack in each fist.
+    carve(m, ('Crown','Branch'), (7, 0, 178), (.72, 1., .69), 0x713934)
+    carve(m, ('Heart','Arm'), (0, 0, 137), (1.15, 1.17, 1.08), 0x421e36)
+    a = V((14, -8, 107))
+    for j in range(4):
+        b = a+V((25+14*j, -9*j, 37))
+        c = a+V((23+25*j, -12*j, 97-6*j))
+        d = a+V((-15+50*j, -4*j, 159-6*j))
+        m.sweep('Bough', [a, b, c, d], [24, 21-j, 17-j, 1], 0x652435, 17, 6)
+        p = c+V((13, -15, 14))
+        m.horn('Bough', c, p, p+V((36, -6, 51-j*13)), 13, EMBER, 14)
+        m.sweep('Bough', [b+NEAR*(20-j), c+NEAR*(17-j), d], [2, 4, .1], SCAR, 9)
+    for j in range(3):
+        a = V((19, j*16, 119))
+        b = a+V((39+18*j, -11, -24+8*j))
+        c = b+V((6+7*j, -26, -62+2*j))
+        d = c+V((42+j*4, -11, -17+8*j))
+        m.sweep('Body', [a, b, c, d], [17, 15, 9, .3], 0x6e3636, 16, 6)
+        m.horn('Body', c, c+V((17, 4, 19)), c+V((49, 7, 33)), 10, EMBER)
+    for b in ('ArmNear', 'CrookNear'):
+        a = at(m, b)+NEAR*(31 if b == 'ArmNear' else 27)
+        m.sweep(b, [a+V((13, 6, 26)), a, a+V((-13, -3, 7)), a+V((-32, -3, -24))],
+                [.4, 2.4, 2, .4], FIRE, 8, 1)
+
+
+def echoes(m):
+    # The same face recedes into the abyss in three displaced instants.
+    # Each is carried by a different beat of the trailing vapour.
+    carve(m, 'Smoke', (2, 0, 136), (1.18, .8, .76), 0x533664)
+    carve(m, 'Head', (-25, 0, 160), (1., 1., .76), 0x452958)
+    for j in range(3):
+        b = f'Smoke{j}Near'
+        p = V((31+46*j, -49+j*7, 207-j*12))
+        m.sweep(b, [at(m, b), p+V((-15, 0, -43)), p], [7, 11, 14], 0x472554, 13, 4)
+        m.oval(b, p, (24, 21, 31), (0x512965, 0x3d2351, 0x281b3d)[j], -.27, 19)
+        q = p+V((-15, -13, 2))
+        m.oval(b, q, (14, 9, 21), ABYSS, -.23, 17)
+        m.oval(b, q+NEAR*9+UP*6, (8, 4, 3), AMBER, .27, 12)
+        m.horn(b, q+V((-8, 0, 14)), p+V((6, -16, 31)), p+V((32, -3, 54-j*7)),
+               11, BRONZE, 13)
+        q = p+V((16, 0, -9))
+        fin(m, b, q, q+V((18, 4, -35)), q+V((1, -7, -86)), 13, LAPIS, LILAC)
+    for i in range(3):
+        b = 'Whirl'+str(i)
+        p = at(m, b)
+        r = 68-8*i
+        arc(m, b, p, FRONT*r, ACROSS*r, -.6, 4.1, 4.5, .3, GOLD, 22)
+    stud(m, 'GustNear', at(m, 'GustNear')+NEAR*27, 17, BRONZE, LILAC)
+
+
+def silence(m):
+    # The clapper is locked inside a mute bell. A riveted hood encases
+    # the face and covers the warden's mouth clear down to the chest.
+    carve(m, 'Smoke', (0, 0, 119), (.58, .74, .62), SHALE)
+    carve(m, 'Head', (-25, 0, 161), (1., .94, .63), IRON)
+    carve(m, 'Whirl', (0, 0, 92), (1.26, 1.09, .91), 0x273855)
+    p = V((87, 0, 191))
+    arc(m, 'Vortex', p+UP*48, FRONT*19, UP*19, 0., tau, 6., 6., STEEL, 22)
+    m.sweep('Vortex', [p+UP*45, p+UP*37, p+UP*24, p-UP*23, p-UP*44],
+            [13, 31, 37, 40, 57], IRON, 24, 4)
+    m.sweep('Vortex', [p-UP*37, p-UP*45, p-UP*50], [51, 58, 57], SILVER, 24, 2)
+    m.oval('Vortex', p-UP*48, (27, 25, 23), IRON, n=20)
+    for j in range(-2, 3):
+        q = p+V((j*17, -39+5*j*j, 0))
+        seam(m, 'Vortex', [q+V((-6*j, 5, 34)), q, q+V((6*j, -21, -44))], 3, STEEL)
+        seam(m, 'Vortex', [p+V((j*23, -56+6*j*j, -43)), p+V((j*16, -29, -79)),
+                           p-UP*91], 3, IRON)
+    stud(m, 'Vortex', p+NEAR*45, 18, STEEL, ICE)
+    p = V((-34, -28, 176))
+    relief(m, 'Head', p, [(-34, 18), (12, 39), (36, 22), (24, -32),
+           (-14, -45), (-32, -3)], 11, IRON, STEEL)
+    seam(m, 'Head', [p+V((-32, -8, 6)), p+NEAR*12+UP*13, p+V((27, -5, 14))], 2.4, ICE)
+    for i in range(4):
+        a = p+V((-18+9*i, -10, -1))
+        seam(m, 'Head', [a, a+V((3, 1, -28))], 2, STEEL)
+
+
+def wound(m):
+    # An upright fault breaks two slabs apart. The central tear opens
+    # with the eyelids, its orbit of small splinters crossing behind it.
+    p = V((29, -49, 97))
+    carve(m, 'Dial', (0, 0, 97), (.77, .8, .77), BLOOD)
+    carve(m, 'Lid', (0, 0, 97), (.93, 1., 1.05), SHALE)
+    for j in range(6):
+        b = f'Satellite{j}'
+        carve(m, b, at(m, b), (.82, .93, .74), 0x6c2237)
+    for s, side in SIDES:
+        b = 'Lid'+side
+        q = p+UP*44*s
+        relief(m, b, q, [(-37, -29*s), (-40, 27*s), (-15, 87*s), (18, 44*s),
+               (54, 27*s), (39, -8*s), (17, -51*s)], 17, SHALE, BLOOD)
+        a = p+V((-33, -16, 32*s))
+        c = p+V((-6, -16, 14*s))
+        d = p+V((13, -16, 22*s))
+        e = p+V((42, -16, 7*s))
+        m.sweep(b, [a, c, d, e], [.5, 4.5, 3, .4], SCAR, 11, 1)
+        m.sweep(b, [c, c+V((2, -1, 22*s)), d+UP*23*s, q+V((-8, -8, 69*s))],
+                [3, 2.3, 2.6, .2], FIRE, 8, 1)
+        for j in range(3):
+            t = q+V((27+9*j, 8, 22-18*j))
+            shard(m, b, t-FRONT*3, t+V((64, 0, (57-13*j)*s)), 23-j*2, BLOOD, EMBER)
+    for j in range(4):
+        angle = j*pi/2
+        a = at(m, 'Dial2')+FRONT*87*cos(angle)+UP*87*sin(angle)
+        d = FRONT*cos(angle)+UP*sin(angle)
+        m.horn('Dial2', a, a+d*22, a+d*37+(FRONT*sin(angle)-UP*cos(angle))*49, 17, IRON, 13)
+
+# Living thread and the six sources of the Loom.
+
+def threadbare(m):
+    # Only ribs and seams hold the great moth-eaten shroud open. The
+    # neck can uncoil beneath it, leaving sky visible through the tears.
+    carve(m, ('Braid', 'Loop'), (37, 0, 91), (.76, .84, .77), 0x22405a)
+    carve(m, 'Strip', (-76, 0, 130), (.74, .9, .66), TURQUOISE)
+    carve(m, 'Fray', (55, 0, 92), (.84, .84, .88), 0x1b3048)
+    for j in range(3):
+        b = f'Cord{j}'
+        a = at(m, b)
+        q = a+V((25, -15, 48-j*10))
+        t = q+V((60-14*j, -7, 38-j*7))
+        m.sweep(b, [a, q, t], [12, 9, 1], BONE, 15, 4)
+        m.sweep(b, [q, q+V((23, 0, -14)), t], [4, 3, .6], TURQUOISE, 9, 5)
+    p = V((52, -16, 98))
+    q = p+V((79, -4, 70))
+    t = p+V((54, -1, 144))
+    m.sweep('Body', [p, q, t], [11, 8, .7], BONE, 13, 5)
+    anchors = [p+V((14, -1, 39)), p+V((15, -2, 78)), p+V((8, -3, 106))]
+    for i, a in enumerate(anchors):
+        r = q.lerp(t, i*.29)
+        m.sweep('Body', [a, a.lerp(r, .42)-UP*8, r], [6, 8, 3], 0x25647a, 12)
+        for k in (1, 2, 3):
+            b = a.lerp(r, k*.21)
+            m.horn('Body', b, b+V((3, 0, -15)), b+V((13, 0, -24-6*(k%2))), 5, PALE, 9)
+    seam(m, 'Body', [p, *anchors, t], 3, BONE)
+    a = at(m, 'Head')+V((5, -29, 15))
+    fin(m, 'Head', a, a+V((-4, -6, 30)), a+V((12, -12, 60)), 10, 0x255074, PALE)
+
+
+def spindle(m):
+    # The hollow was cut by a great rotating spindle. Its bevels turn
+    # on the driven axle, between the independent walking legs.
+    carve(m, 'Tower', (0, 0, 178), (1., 1., .66), 0x7f4237)
+    carve(m, ('Tail', 'Tassel'), (12, 0, 111), (.88, 1., .86), 0x663246)
+    p = at(m, 'Spool')+NEAR*62
+    m.sweep('Spool', [p+ACROSS*39, p, p+NEAR*6], [24, 26, 21], IRON, 21, 2, UP)
+    arc(m, 'Spool', p, FRONT*62, UP*62, 0., tau, 9, 9, BRONZE, 32)
+    for i in range(9):
+        angle = tau*i/9
+        d = FRONT*cos(angle)+UP*sin(angle)
+        t = FRONT*sin(angle)-UP*cos(angle)
+        a = p+d*61
+        m.sweep('Spool', [p+d*19, p+d*42+t*9, a], [8, 6, 9], 0x573245, 11, 3)
+        shard(m, 'Spool', a-d*9, a+d*18+t*19, 9, IRON, GOLD)
+    stud(m, 'Spool', p+NEAR*9, 18, GOLD, FIRE)
+    for i in range(3):
+        b = 'Tower'+str(i)
+        q = at(m, b)
+        # A forked bearing mounts the three reels above the wheel. Let
+        # each rotating shaft slide inside its own stationary socket.
+        heel = at(m, 'Body')+UP*31
+        socket = V((q.x, 0, q.z-33))
+        m.sweep('Body', [heel, socket-UP*13, socket+UP*6], [15, 11, 9], IRON, 14, 3)
+        m.sweep('Body', [socket-UP*6, socket, socket+UP*4], [11, 14, 13], BRONZE, 15, 2)
+        m.sweep('Body', [socket, q-UP*15, q], [8, 7, 6], GOLD, 14, 3)
+        for j in range(3):
+            d = FRONT*cos(j*tau/3)+ACROSS*sin(j*tau/3)
+            a = q+d*17
+            m.horn(b, a-UP*16, a+d*8+UP*15, q+UP*(41+20*(i%2)), 7, BRONZE, 11)
+
+
+def wildheart(m):
+    # Needle antlers above a mane of living thread. Each plume bends
+    # with its own filament as the beast's weight passes to the forefeet.
+    carve(m, ('Spine', 'Neck'), (-41, 0, 107), (1.02, 1.15, 1.33), 0x163a51)
+    carve(m, ('Hind', 'Front'), (0, 0, 0), (1., 1., 1.), 0x234251)
+    for s, side in SIDES:
+        a = V((-88, s*28, 147))
+        b = a+V((34, s*9, 62))
+        c = b+V((63, s*22, 25))
+        m.sweep('Head', [a, b, c, c+V((24, s*4, 24))], [14, 12, 6, .3], BRONZE, 14, 5)
+        for i in range(3):
+            q = a.lerp(b, .47+i*.24) if i < 2 else b.lerp(c, .43)
+            m.horn('Head', q, q+V((-11, 9*s, 26)), q+V((-9-i*9, 11*s, 54)), 9, GOLD, 12)
+        for j in range(6):
+            key = f'Filament{j}'+side
+            q = at(m, key)
+            t = q+V((71+9*j, s*14, 81-j*9))
+            fin(m, key, q, q+V((26+6*j, 11*s, 65-j*5)), t, 19-j,
+                0x257c76 if j%2 else 0x265067, DYES[4][3], s)
+    p = V((-40, -84, 111))
+    for i in range(3):
+        a = p+V((14*i-16, 3, 14))
+        m.horn('Spine', a, a+V((11, -7, -27)), a+V((29, -4, -36)), 12, BRONZE)
+    relief(m, 'Spine', p, [(-21, 18), (0, 35), (30, 13), (21, -19), (1, -32), (-22, -22)],
+           9, LAPIS, GOLD)
+    stud(m, 'Spine', p+NEAR*9, 14, GOLD, DYES[3][3])
+
+
+def boundary(m):
+    # A shard of the last woven surface has become the guardian's
+    # mantle. The lower courses still show the unfinished edge.
+    carve(m, ('Chest', 'Leg', 'Bicep'), (0, 0, 112), (1.08, 1.09, 1.), COBALT)
+    carve(m, 'Cape', (12, 0, 125), (1.43, .92, 1.12), TURQUOISE)
+    a = V((46, -6, 149))
+    relief(m, 'Chest', a, [(-27, 41), (18, 111), (63, 71), (50, 39),
+           (78, 34), (61, -19), (24, -48), (-19, -36)], 19, 0x1b4459, GOLD)
+    for j in range(4):
+        q = a+V((-3+16*j, -14, 28-6*j))
+        m.sweep('Chest', [q+V((0, 5, 40-j*3)), q+NEAR*5, q+V((0, 7, -39))],
+                [1.2, 2.5, .9], PALE, 8, 1)
+        q = a+V((-4, -16, 42-j*13))
+        m.sweep('Chest', [q, q+V((27, -5, -11)), q+V((54, 4, -19))], [1.1, 2.1, 1.2], GOLD, 8, 1)
+    p = at(m, 'BicepNear')+NEAR*34
+    relief(m, 'BicepNear', p, [(-26, 15), (-7, 39), (31, 21), (35, -1),
+           (3, -35), (-21, -17)], 11, 0x183454, GOLD)
+    stud(m, 'BicepNear', p+NEAR*10, 15, BRONZE, PALE)
+    p = at(m, 'Pike')+UP*81+NEAR*6
+    relief(m, 'HandNear', p, [(-17, 6), (0, 58), (20, 31), (13, -5), (0, -31)], 7, COBALT, GOLD)
+    seam(m, 'HandNear', [p-UP*19+NEAR*7, p+NEAR*9, p+UP*44+NEAR*4], 2, AZURE)
+
+
+def endless(m):
+    # The course folds back through its starting point. An open pair
+    # of fins holds the returning thread above the moving carriage.
+    carve(m, 'Spool', (0, 0, 103), (.83, .83, .83), COBALT)
+    carve(m, ('Tail', 'Tassel'), (12, 0, 112), (.86, 1., .82), 0x275079)
+    carve(m, 'Sail', (28, 0, 91), (.92, 1., .82), 0x2a6b82)
+    p = V((38, -18, 193))
+    path = []
+    for i in range(61):
+        a = tau*i/60
+        path.append(p+V((88*cos(a), 26*sin(a), 46*sin(2*a)+18*cos(a))))
+    m.sweep('Body', path, [10]*len(path), COBALT, 13, 1)
+    seam(m, 'Body', [q+NEAR*9 for q in path], 3, PALE)
+    for s, side in SIDES:
+        b = 'Sail1'+side
+        a = at(m, b)
+        q = a+V((31, s*21, 49))
+        t = q+V((63, s*9, 45))
+        fin(m, b, a, q, t, 22, 0x234676, PALE, s)
+        b = 'Sail3'+side
+        a = at(m, b)
+        fin(m, b, a, a+V((32, s*11, -25)), a+V((79, s*23, -21)), 16, COBALT, TURQUOISE, s)
+        a = at(m, 'Body')+ACROSS*32*s
+        m.sweep('Body', [a, a+V((13, 0, 48)), p+ACROSS*24*s], [17, 12, 6], STEEL, 15, 4)
+    p = V((31, -71, 93))
+    relief(m, 'Body', p, [(-56, -12), (-14, 19), (49, 23), (22, -11)], 8, COBALT, SILVER)
+    stud(m, 'Body', p+NEAR*7, 15, STEEL, AZURE)
+
+
+def frayed(m):
+    # Where the weave loses tension, the mantle tears free strip by
+    # strip. The jagged upper sail rides the old four-link tail.
+    carve(m, ('Loop', 'Braid'), (37, 0, 91), (1.08, .94, 1.06), 0x542344)
+    carve(m, 'Cord', (-19, 0, 126), (1., 1.16, 1.05), 0x732840)
+    for j in range(3):
+        b = f'Cord{j}'
+        p = at(m, b)+V((0, -9, 4))
+        fin(m, b, p, p+V((21, -13, 43)), p+V((63-j*12, -9, 81-j*7)),
+            13, 0x82253e, BRONZE)
+    for i in range(3):
+        chain = [f'Fray{i}Near{j}' for j in range(4)]
+        path = [at(m, b) for b in chain]+[m.bones[chain[-1]][1]]
+        for j in range(3 if i == 0 else 2):
+            pattern = ((0, 29, 54, 69, 78), (0, 14, 24, 46, 55), (0, 4, -3, -5, -14))[i]
+            points = [q+V((-j*k*4, -13-3*j, (h-j*6*k if i<2 else h+j*k*4)))
+                      for k, (q, h) in enumerate(zip(path, pattern))]
+            m.sweep(chain+[chain[-1]], points, [(5, 6), (7, 19-j*3), (6, 14),
+                    (4, 10-j), (.25, .7)], (0x8b254c, LAPIS, BLOOD)[j], 13, 4)
+            m.sweep(chain+[chain[-1]], [p+NEAR*6 for p in points],
+                    [1.8, 2.5, 2.1, 1.4, .2], (SUNSET, BRONZE, BONE)[j], 7, 3)
+            a = points[-2]
+            p = points[-1]
+            for d in (-1, 1):
+                q = p+V((-5*j, 0, 11*d))
+                m.horn(chain[-1], a, q+V((-8, 0, -3)), q+V((4, 0, 6*d)), 3.6, BRONZE, 8)
+    a = at(m, 'Needle')
+    m.horn('Needle', a, a+V((-19, -17, -3)), a+V((-23, -15, 21)), 9, BONE, 13)
+
+
+def loose(m):
+    # Follow the centre lines of the articulated tails. Five are worn
+    # down to wisps. A single broad ribbon leads to the free end.
+    threads = ('Fray1', 'Fray2', 'Fray0Far')
+    delta = {}
+    for (bone, weight), ids in m.influences.items():
+        if not bone.startswith(threads):
+            continue
+        a, b, _ = m.bones[bone]
+        d = (b-a).normalized()
+        for i in ids:
+            v = m.coords[i]-a
+            delta[i] = delta.get(i, V((0, 0, 0))) + (v-d*v.dot(d))*(weight*.8)
+    for i, value in delta.items():
+        m.coords[i] -= value
+    carve(m, ('Loop','Braid'), (37, 0, 91), (.76, 1., .76), 0x3d244f)
+    carve(m, 'Strip', (-76, 0, 130), (.76, .98, .85), 0x943259)
+    chain = [f'Fray0Near{i}' for i in range(4)]
+    path = [at(m, b) for b in chain]+[m.bones[chain[-1]][1]]
+    ribbon = [p+V((0, -12, sin(j*pi/4)*58)) for j,p in enumerate(path)]
+    m.sweep(chain+[chain[-1]], ribbon, [(9, 12), (11, 21), (9, 17), (6, 19), (2, 5)], BLOOD, 18, 6)
+    m.sweep(chain+[chain[-1]], [p+NEAR*9 for p in ribbon], [3, 4, 4, 3, .3], SUNSET, 10, 6)
+    p = ribbon[-1]
+    for j in (-1, 0, 1):
+        q = p+V((6*j, 0, -34))
+        m.sweep(chain[-1], [p, q, q+V((-13, 4, -19+4*j))], [3, 1.8, .2], GOLD, 8, 4)
+    p = at(m, 'Head')
+    for i in range(3):
+        q = p+V((14*i, -13, 22-i*5))
+        fin(m, 'Head', q, q+V((16+8*i, -8, 46-5*i)), q+V((58+15*i, -7, 77-17*i)), 12, BLOOD, GOLD)
+    arc(m, 'Braid', at(m, 'Braid')+NEAR*46, FRONT*29, UP*34, .2, tau-.2, 5, 4, GOLD)
+
+
+def fate(m):
+    # Each loop tied to a different vane, a single gold crossing in the
+    # foreground. The threads pass above and below each other in depth.
+    carve(m, 'Silk', (50, 0, 181), (.72, .81, .84), LAPIS)
+    carve(m, 'Robe', (0, 0, 81), (1.33, .92, .83), 0x572449)
+    p = V((93, -42, 170))
+    for i in range(4):
+        b = f'Silk{i}Near'
+        a = .38+i*pi*.25
+        long = V((cos(a), 0, sin(a)))
+        short = V((-sin(a), 0, cos(a)))
+        path = []
+        for j in range(41):
+            t = tau*j/40
+            q = long*66*cos(t)+short*36*sin(2*t)
+            path.append(p+q+NEAR*(17*sin(t)+i*2))
+        m.sweep(b, path, [8]*len(path), (0xa83c62, 0x573477, 0x88597f, GOLD)[i], 11, 1)
+        seam(m, b, [q+NEAR*7 for q in path], 1.7, (SUNSET, BONE, PALE, BRONZE)[i])
+    p = at(m, 'Gem')
+    arc(m, 'HandNear', p, FRONT*36, UP*24, .22, tau-.22, 4, 3, GOLD)
+    stud(m, 'BicepNear', at(m, 'BicepNear')+NEAR*34, 19, BRONZE, DYES[3][3])
+
+
+def pole(m):
+    # A north-pointing star stays fixed inside the turning orrery. Its
+    # rays are longer toward the zenith. Silk streams from the lee side.
+    carve(m, 'Orrery', (0, 0, 117), (.79, .87, .79), 0x463878)
+    carve(m, 'Ribbon', (30, 0, 117), (.72, .86, .61), LAPIS)
+    p = at(m, 'Pole')+NEAR*52+V((9, 0, 3))
+    for j in range(8):
+        a = j*tau/8
+        d = FRONT*cos(a)+UP*sin(a)
+        r = (42, 92, 146, 87, 123, 76, 108, 72)[j]
+        q = p+d*r
+        shard(m, 'Pole', p-d*19, q, 26 if j%2==0 else 18,
+              SILVER if j%2 else BRONZE, 0xffdd94 if j%2 else PEARL)
+        if j%2==0:
+            seam(m, 'Pole', [p+d*21+NEAR*17, q.lerp(p,.42)+NEAR*12, q], 1.6, BONE)
+    stud(m, 'Pole', p+NEAR*21, 25, LAPIS, SUNSET)
+    for j in range(5):
+        b = f'RibbonNear{j}'
+        q = at(m, b)
+        m.sweep(b, [q, q+V((44, -12, 14*j-21)), q+V((113, -19, 25*j-31))],
+                [4, 6, .2], TURQUOISE if j%2 else 0x644570, 10, 4)
+
+
+def design(m):
+    # Dividers opened over a plan of the vault. Staggered
+    # spaces between the ribs keep the angle of each leg legible.
+    carve(m, ('Head','Cape','Robe','Coat'), (7, 0, 132), (1., .9, .83), 0x154d66)
+    p = V((79, -11, 243))
+    for s in (-1, 1):
+        t = p+V((71*s, 0, -129))
+        q = p.lerp(t, .73)
+        m.sweep('Chest', [p, p.lerp(t, .17), q, t], [9, 13, 10, 2], BRONZE, 10, 2)
+        seam(m, 'Chest', [p+NEAR*9, q+NEAR*10], 3.3, AZURE)
+        crystal(m, 'Chest', q, t-UP*16, 11, IRON, PEARL)
+    stud(m, 'Chest', p, 17, BRONZE, AZURE)
+    for j in range(2):
+        radius = 62-24*j
+        q = p+V((5, 9, -72))
+        corners = [q+FRONT*radius*cos(i*pi*.5+.16)+UP*radius*sin(i*pi*.5+.16) for i in range(4)]
+        seam(m, 'Chest', corners+corners[:1], 4, SILVER if j else TURQUOISE)
+        for a in corners:
+            m.oval('Chest', a, (6, 6, 7), DYES[1][3], n=12)
+    p = at(m, 'BicepNear')+NEAR*32
+    for i in range(3):
+        q = p+V((9*i, 0, -8*i))
+        relief(m, 'BicepNear', q, [(-24, 2), (0, 24), (26, 0), (0, -19)],
+               7, 0x1d485e, GOLD if i%2 else SILVER)
+    stud(m, 'BicepNear', p+NEAR*7, 11, BRONZE, ICE)
+
+
+def passage(m):
+    # The final shuttle carries a dwindling reel. A last gold thread runs
+    # across six guides along the hull into the eye of the top sail.
+    carve(m, 'Spool', (0, 0, 103), (.72, .72, 1.39), 0x4b2d5a)
+    carve(m, ('Tail', 'Tassel'), (12, 0, 112), (.82, .88, .72), 0x543777)
+    carve(m, 'Body', (0, 0, 91), (1., 1., 1.03), 0x362542)
+    p = V((31, -58, 103))
+    relief(m, 'Body', p, [(-78, 3), (-53, 24), (18, 32), (74, 19),
+           (45, -7), (-28, -26)], 11, LAPIS, BRONZE)
+    for i, (_, _, rim, light) in enumerate(DYES):
+        q = p+V((-54+i*20, -10, 4+i*i*.25))
+        stud(m, 'Body', q, 7, rim, light)
+    for s, side in SIDES:
+        b = 'Sail0'+side
+        a = at(m, b)
+        q = a+V((19, s*6, 82))
+        t = q+V((49, s*5, 55))
+        if s < 0:
+            m.sweep(b, [a, q, t], [16, 11, 5], BRONZE, 16, 6)
+            arc(m, b, t+UP*7, FRONT*18, UP*23, 0., tau, 5, 5, GOLD, 20)
+        else:
+            fin(m, b, a, q, t+V((35, 0, -5)), 16, LAPIS, BRONZE, s)
+        for i in range(3):
+            bone = f'Sail{i+1}'+side
+            base = at(m, bone)
+            q = base+V((33, 23*s, 88-19*i))
+            t = q+V((70-i*12, 9*s, 39-17*i))
+            fin(m, bone, base, q, t, 19-i, 0x6c3969 if i%2 else LAPIS, GOLD, s)
+        if s < 0:
+            needle = at(m, 'Sail0Near')+V((67, -11, 144))
+            guide = p+V((47, -11, 11))
+            m.sweep(['Body', b, b, b], [guide, guide+V((40, -11, 45)),
+                    needle+V((28, -13, -8)), needle], [3, 2.5, 2, 2], SUNSET, 9, 5)
+    a = at(m, 'Reed')
+    m.sweep('Reed', [a, a+V((-29, -13, -9)), a+V((-61, -6, -10)), a+V((-79, 0, -5))],
+            [6, 8, 4, .3], GOLD, 12, 4)
+
+
+def seamkeeper(m):
+    # A sutured rift replaces the fan of banners. Two long needles
+    # tension the opposing edges and six stitches bridge the opening.
+    carve(m, 'Silk', (50, 0, 174), (.54, .91, .8), 0x171633)
+    carve(m, 'Circlet', (17, 0, 184), (.78, .92, .77), BRONZE)
+    p = V((107, -51, 162))
+    for s in (-1, 1):
+        q = p+FRONT*26*s
+        a = q+V((-13*s, 0, 67))
+        b = q+V((10*s, 0, -24))
+        c = q+V((-9*s, 0, -82))
+        m.sweep('Chest', [a, q, b, c], [8, 10, 8, .3], STEEL, 13, 5)
+        m.sweep('Chest', [a+NEAR*7, q+NEAR*9, b+NEAR*8, c], [2.4, 2.2, 2, .3], PEARL, 8, 5)
+        arc(m, 'Chest', a+UP*10, FRONT*11, UP*19, 0., tau, 5, 5, SILVER, 15)
+    spans = (38, 33, 29, 26, 18, 18, 26)
+    for j in range(6):
+        s = -1 if j%2 else 1
+        a = p+V((s*spans[j], 0, 61-j*20))
+        b = p+V((-s*spans[j+1], 0, 41-j*20))
+        mid = a.lerp(b,.53)+NEAR*10
+        m.sweep('Chest', [a, mid, b], [5, 5, 5], DYES[j][0], 12, 3)
+        m.sweep('Chest', [a+NEAR*4, mid+NEAR*5, b+NEAR*4], [1.8, 1.3, 1.8], DYES[j][3], 8, 3)
+    p = at(m, 'Pike')+UP*109
+    arc(m, 'HandNear', p, FRONT*18, UP*31, 0., tau, 4, 4, SILVER, 19)
+    for i in range(3):
+        a = at(m, 'BicepNear')+V((8+i*9, -23, 19-i*14))
+        fin(m, 'BicepNear', a, a+V((24, -11, 17)), a+V((47, -13, 45)), 10, LAPIS, OPAL)
+
+
+def world(m):
+    # The six sources feed a physical loom through three moving shuttles.
+    # Keep the loom fixed to the moving mantle and leave the outer ring
+    # free to spin behind it. The heddles belong to the existing quills.
+    carve(m, ('Halo', 'Star'), (40, 44, 156), (.64, .78, .64), BRONZE)
+    carve(m, 'Nib', (58, 0, 165), (.39, .89, .76), 0x1b3b4e)
+    carve(m, ('Head', 'Fold', 'Raise'), (0, 0, 123), (.96, 1., 1.), 0x1d3955)
+    p = V((99, -5, 163))
+    for s in (-1, 1):
+        a = p+FRONT*55*s
+        m.sweep('Mantle', [a-UP*93, a-UP*71, a+UP*68, a+UP*97], [3, 11, 9, 3], BRONZE, 12, 2)
+        crystal(m, 'Mantle', a+UP*57, a+UP*105, 10, STEEL, GOLD)
+        b = p+UP*68*s
+        m.sweep('Mantle', [b+FRONT*64, b-FRONT*64], [13, 13], 0x402533, 18, 1)
+        for t in (-1, 1):
+            stud(m, 'Mantle', b+FRONT*55*t+NEAR*11, 12, GOLD, AZURE)
+    for i, (thread, _, rim, light) in enumerate(DYES):
+        a = p+V((-38+15*i, -9, 64))
+        b = a-UP*128
+        m.sweep('Mantle', [a+UP*9, a, b, b-UP*9], [6, 3, 3, 5], light, 10, 1)
+        for q in (a+UP*5, b-UP*5):
+            m.sweep('Mantle', [q+FRONT*6, q-FRONT*6], [8, 8], thread, 12, 1)
+            seam(m, 'Mantle', [q+UP*7+FRONT*5, q+UP*7-FRONT*5], 2, rim)
+    for i in range(3):
+        b = f'NibNear{i}'
+        t = at(m, b)
+        a = t+V((18, -7, 12-i*10))
+        c = a+V((63-10*i, 0, 2))
+        m.sweep(b, [t, a, c, c+V((23, 0, -5))], [4, 10, 7, .3], GOLD, 11, 2)
+        m.sweep(b, [a+NEAR*9, c+NEAR*7], [4, 3], DYES[i*2+1][3], 10, 1)
+        # A short length of weft travels with the shuttle, meeting the
+        # warp at fixed points on the frame.
+        q = p+V((40, -20, 61-i*51))
+        m.sweep([b, b, 'Mantle'], [c, c.lerp(q,.5)+UP*10, q], [2.8, 2.4, 2.4], DYES[i*2][3], 8, 5)
+
+
+# Resolve the original maker before replacing the existing assets.
+FIGURES = {
+    'BroodmotherArachne': ('PrismWidow', broodmother),
+    'SummitWyrm': ('FrostWyrm', summit),
+    'LichKingsShade': ('PaleLich', shade),
+    'CalderaTitan': ('InfernalTitan', titan),
+    'FrozenOne': ('IceGiant', frozen),
+    'CrystalColossus': ('CrystalColossus', geode),
+    'EyeOfStorm': ('TempestLord', tempest),
+    'FaultStalker': ('AmberStalker', stalker),
+    'CinderFurnace': ('CinderMaw', furnace),
+    'RedTyrant': ('FireWarlord', tyrant),
+    'PrismWidow': ('PrismWidow', prism),
+    'MirrorEngine': ('ReflectionEngine', mirror),
+    'HollowGiant': ('UnlitColossus', hollow),
+    'NightSovereign': ('MidnightJudge', night),
+    'MouthUnending': ('UnendingMouth', hunger),
+    'StoneProcession': ('Processional', procession),
+    'EternalArchivist': ('ArchivistEternal', archive),
+    'EmptyThrone': ('HollowSovereign', throne),
+    'MotherStillWaters': ('StillMother', mother),
+    'SilentChoir': ('UnheardChorus', choir),
+    'VoiceAtEdge': ('EdgeVoice', voice),
+    'RootAllScars': ('ScarWarden', root),
+    'EternalEcho': ('TimeEcho', echoes),
+    'SilentWarden': ('MutedOne', silence),
+    'ScarOrigin': ('FirstAndFinal', wound),
+    'Threadbare': ('Threadbare', threadbare),
+    'EternalSpindle': ('EternalSpindle', spindle),
+    'WildHeart': ('PrimalHeart', wildheart),
+    'EdgeGuardian': ('PatternGuard', boundary),
+    'EndlessShuttle': ('EndlessShuttle', endless),
+    'FrayedOne': ('FrayedOne', frayed),
+    'LooseEnd': ('LooseEnd', loose),
+    'FateTangler': ('Tangler', fate),
+    'PoleStar': ('PoleStar', pole),
+    'GrandDesigner': ('SkyWeaver', design),
+    'LastShuttle': ('LastShuttle', passage),
+    'SeamKeeper': ('TruthKeeper', seamkeeper),
+    'WorldLoom': ('WorldLoom', world),
+}
+
+
+def make(m, base, dress):
+    base(m)
+    dress(m)
+
+
+def register(models):
+    makers = {key: partial(make, base=models[original], dress=dress)
+              for key, (original, dress) in FIGURES.items()}
+    models.update(makers)
