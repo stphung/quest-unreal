@@ -167,22 +167,40 @@ void Board::Haven()
     if (!Inspect)
         Box(0, 0, 1600, 900, A(Night, .29));
     Text(TEXT("HAVEN"), 69, 53, 37, Ivory, false, true, 316, 152);
-    Text(FString::Printf(TEXT("%d of %d rooms built"), int(N(TEXT("built"))), Rooms.Num()), 71, 95, 21, Sun);
+    Text(FString::Printf(TEXT("%d of %d rooms built"), int(N(TEXT("built"))), Rooms.Num()), 71, 95, 21, Sun,
+         false, true, 184);
     const List &Bonuses = L(TEXT("bonuses"));
-    if (Bonuses.Num())
+    if (!Bonuses.IsEmpty())
     {
-        const int Cols = FMath::Min(4, Bonuses.Num());
-        const double Cell = 620. / Cols;
-        Fade(221, 25, 620, 65, A(Night, .73), A(Night, .51));
-        for (int I = 0; I < Bonuses.Num(); ++I)
+        // Keep the full source labels legible inside the sky above the first roofline.
+        const int Rows = FMath::DivideAndRoundUp(Bonuses.Num(), 3);
+        const double Mid = 572., Width = FMath::Min(3, Bonuses.Num()) * 201.;
+        const double Height = 38. + Rows * 26., Top = 66. - Height * .5, Left = Mid - Width * .5;
+        Fade(Left, Top, Width, Height, A(Dye(0x142a38), .94), A(Night, .9));
+        Line(Left, Top + Height, Left + Width, Top + Height, A(Brass, .73), 1.4);
+        for (int Sign : {-1, 1})
         {
-            Text(Bonuses[I]->AsString(), 221 + ((I % Cols) + .5) * Cell,
-                 Bonuses.Num() > 4 ? 44. + (I / Cols) * 26 : 57., 16, I % 2 ? Ivory : Sea, true, true,
-                 Cell - 9);
+            const double X = Mid + 84 * Sign;
+            Line(X, Top + 17, Mid + (Width * .5 - 9) * Sign, Top + 17, A(Brass, .74), 1.3);
+            Gem({X, Top + 17}, 4, 5, Sun);
+        }
+        Text(TEXT("ACTIVE BONUSES"), Mid, Top + 17, 15, Sea, true, true, 145, 122);
+        int Index = 0;
+        for (int Row = 0; Row < Rows; ++Row)
+        {
+            const int Cols = FMath::DivideAndRoundUp(Bonuses.Num() - Index, Rows - Row);
+            const double Cell = Width / Cols, Y = Top + 44 + 26 * Row;
+            for (int Col = 0; Col < Cols; ++Col)
+            {
+                const double X = Left + Cell * Col;
+                if (Col > 0)
+                    Gem({X, Y}, 3, 4.5, Brass);
+                Text(Bonuses[Index++]->AsString(), X + Cell * .5, Y, 19.5, Ivory, true, true, Cell - 16);
+            }
         }
     }
-    Text(TEXT("PRESTIGE"), 933, 40, 15, Mute, true, true, 176, 143);
-    Text(FString::Printf(TEXT("%d PR"), int(N(TEXT("prestige")))), 933, 78, 30, Sun, true, true, 195);
+    Text(TEXT("PRESTIGE"), 960, 40, 15, Mute, true, true, 148, 143);
+    Text(FString::Printf(TEXT("%d PR"), int(N(TEXT("prestige")))), 960, 78, 30, Sun, true, true, 154);
     for (int I = 0; I < FMath::Min(int(Hearth::Count), Rooms.Num()); I++)
     {
         const auto Room = Rooms[I]->AsObject();

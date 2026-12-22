@@ -251,6 +251,8 @@ void Company(Board &B)
                false, true, 332);
         B.Text(V->GetStringField(TEXT("sub")), X + 85, Y + 48, 16.5, Mute, false, false, 343);
         C Tint = Checked ? Green : Hue;
+        if (B.S(TEXT("mode")) == TEXT("Recruit") && !V->GetBoolField(TEXT("available")))
+            Tint = Mute;
         B.Text(V->GetStringField(TEXT("badge")), X + 530, Y + 34, 18, Tint, true, true, 170);
         if (Checked)
         {
@@ -291,6 +293,13 @@ void DeepLines(Board &B, const List &Lines, double X, double Y, double Width, do
         Y += Step;
     }
 }
+View SelectedOrder(Board &B)
+{
+    const auto &Rows = B.L(TEXT("rows"));
+    const int Cursor = B.N(TEXT("selected"));
+    return Rows.IsValidIndex(Cursor) ? Rows[Cursor]->AsObject() : View();
+}
+
 void DeepCard(Board &B)
 {
     const auto V = B.D.GetObjectField(TEXT("detail"));
@@ -311,13 +320,22 @@ void DeepCard(Board &B)
     const FString Caption = V->GetStringField(TEXT("name"));
     B.Text(Caption, X + 165, Y + 45, 30, Ivory, false, true, W - 197);
     B.Text(V->GetStringField(TEXT("sub")), X + 165, Y + 86, 19, Mute, false, false, 358);
-    B.Text(V->GetStringField(TEXT("badge")), X + 639, Y + 85, 18, Hue, true, true, 225);
+    const FString Mode = B.S(TEXT("mode"));
+    C Badge = Hue;
+    if (Mode == TEXT("Squad") && Party.IsEmpty())
+        Badge = Mute;
+    if (Mode == TEXT("Recruit"))
+    {
+        const View Candidate = SelectedOrder(B);
+        if (Candidate && !Candidate->GetBoolField(TEXT("available")))
+            Badge = Ruby;
+    }
+    B.Text(V->GetStringField(TEXT("badge")), X + 639, Y + 85, 18, Badge, true, true, 225);
     B.Text(V->GetStringField(TEXT("body")), X + 165, Y + 119, 17.5, Ivory, false, false, W - 197);
     if (V->GetNumberField(TEXT("fill")) >= 0.)
         B.Gauge(X + 38, Y + 149, W - 76, 5, V->GetNumberField(TEXT("fill")), Hue);
     DeepStats(B, V->GetArrayField(TEXT("stats")), X + 36, Y + 173, W - 68);
-    bool Squad = B.S(TEXT("mode")) == TEXT("Squad");
-    bool Bound = B.S(TEXT("mode")) == TEXT("Active");
+    const bool Squad = Mode == TEXT("Squad"), Bound = Mode == TEXT("Active");
     DeepLines(B, Lines, X + 34, Y + 254, W - 68, Squad ? 131 : Bound ? 158 : 221);
     if (Squad)
     {
@@ -341,6 +359,47 @@ void DeepCard(Board &B)
         }
     }
     B.Text(V->GetStringField(TEXT("tip")), X + W * .5, Y + 495, 16.5, Sun, true, false, W - 68);
+}
+
+void DeepKeys(Board &B)
+{
+    const auto &Rows = B.L(TEXT("rows"));
+    const View Current = SelectedOrder(B);
+    const FString Mode = B.S(TEXT("mode"));
+    TArray<FString> Dim;
+    if (Rows.Num() < 2)
+        Dim.Add(TEXT("Up/Down"));
+    if (Mode == TEXT("Squad"))
+    {
+        const auto &Mission = B.D.GetObjectField(TEXT("detail"));
+        if (!Current)
+            Dim.Add(TEXT("Space"));
+        if (Mission->GetArrayField(TEXT("rows")).IsEmpty() || !Mission->GetBoolField(TEXT("affordable")))
+            Dim.Add(TEXT("Enter"));
+    }
+    else if (Mode == TEXT("Roster"))
+    {
+        if (!Current || !Current->GetBoolField(TEXT("promotable")))
+            Dim.Add(TEXT("P"));
+        const double Cost = B.N(TEXT("guildCost"));
+        if (Cost <= 0. || !B.B(TEXT("guildGateMet")) || Cost > B.N(TEXT("marks")))
+            Dim.Add(TEXT("G"));
+    }
+    else if (Mode == TEXT("Recruit") && (!Current || !Current->GetBoolField(TEXT("available"))))
+        Dim.Add(TEXT("Enter"));
+    else if (Mode == TEXT("Active") && (!Current || !Current->GetBoolField(TEXT("event"))))
+        Dim.Add(TEXT("Enter"));
+    // Opening a squad is allowed with too few marks. Only launch checks the cost.
+    else if (Mode == TEXT("Deploy") && (!Current || B.N(TEXT("active")) >= B.N(TEXT("capacity"))))
+        Dim.Add(TEXT("Enter"));
+
+    TArray<TPair<FString, FString>> Choices;
+    for (const auto &Hint : B.L(TEXT("hints")))
+    {
+        const auto Data = Hint->AsObject();
+        Choices.Add({Data->GetStringField(TEXT("key")), Data->GetStringField(TEXT("label"))});
+    }
+    B.Keys(Choices, Dim);
 }
 
 void Dispatch(Board &B, const View &V)
@@ -415,8 +474,12 @@ void Board::Deep()
     DeepCard(*this);
     const View *Modal = nullptr;
     if (D.TryGetObjectField(TEXT("modal"), Modal) && Modal && *Modal)
+    {
         Dispatch(*this, *Modal);
-    else if (!S(TEXT("flash")).IsEmpty())
+        Hints();
+        return;
+    }
+    if (!S(TEXT("flash")).IsEmpty())
     {
         Box(449, 757, 702, 32, A(Inkstone, .96));
         Text(S(TEXT("flash")), 800, 773, 18, Sun, true, true, 681);
@@ -440,6 +503,6 @@ void Board::Deep()
             Text(Row->GetStringField(TEXT("badge")), 610, Y, 17, Sun, true, true, 146);
         }
     }
-    Hints();
+    DeepKeys(*this);
 }
 } // namespace Trials

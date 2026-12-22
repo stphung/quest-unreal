@@ -360,9 +360,10 @@ void Board::Honors()
         const int Cursor = N(TEXT("selected"));
         const auto &Rows = L(TEXT("entries"));
         const int First = FMath::Clamp(Cursor - 5, 0, FMath::Max(0, Rows.Num() - 11));
-        Text(Section.ToUpper(), 438, 207, 17, Accent, false, true, 320, 117);
+        Text(Section.ToUpper(), 438, 207, 17, Accent, false, true, 264, 117);
         if (!Rows.IsEmpty())
-            Text(FString::Printf(TEXT("%d / %d"), Cursor + 1, Rows.Num()), 824, 207, 17, Mute, true);
+            Text(FString::Printf(TEXT("Entry %d of %d"), Cursor + 1, Rows.Num()), 793, 207, 17, Mute, true,
+                 false, 148);
         Scroll(*this, 890, 241, 501, First, 11, Rows.Num(), Accent);
         for (int I = First; I < First + 11 && I < Rows.Num(); I++)
         {

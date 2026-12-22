@@ -417,6 +417,53 @@ void Bargain(Board &B, const FString &Phase)
         B.Text(Amount(B.N(TEXT("cost"))) + TEXT(" Stormglass"), 1041, 622, 20, Sun, true);
     }
 }
+double CardCenter(int Index)
+{
+    return 800. + (Index - 1) * 461.;
+}
+
+void CardKeys(Board &B)
+{
+    // The source uses a vertical cursor without wrap, even on this horizontal spread.
+    // Show a physical arrow below each reachable card and fade the unavailable keys.
+    const auto &Cards = B.L(TEXT("items"));
+    const int Cursor = Cards.IndexOfByPredicate(
+        [](const auto &Value) { return Value->AsObject()->GetBoolField(TEXT("selected")); });
+    TArray<TPair<FString, FString>> Choices;
+    TArray<FString> Dim;
+    auto Direction = [&](int Step, const TCHAR *Key, const TCHAR *Caption) {
+        Choices.Add({Key, Caption});
+        if (Cursor == INDEX_NONE || !Cards.IsValidIndex(Cursor + Step))
+        {
+            Dim.Add(Key);
+            return;
+        }
+        const double X = CardCenter(Cursor + Step), Y = 722.;
+        B.Light({X, Y}, 143, 53, A(Ice, .12));
+        B.Fade(X - 88, Y - 23, 176, 46, Dye(0x233c52), Abyss);
+        B.Box(X - 88, Y - 23, 176, 1.5, A(Ice, .51));
+        B.Box(X - 88, Y + 22, 176, 1.5, Brass);
+        const P Arrow(X - (Step < 0 ? 56 : 38), Y), Tip = Arrow + P(0, Step * 11);
+        B.Stroke(Arrow - P(0, Step * 10), Tip, Sun, 3.5);
+        for (int Side : {-1, 1})
+            B.Stroke(Tip + P(-Side, Step), Tip + P(Side * 10, -Step * 10), Sun, 3.5);
+        B.Text(Caption, X + 15, Y, 21, Ivory, true, true, 115);
+    };
+    for (const auto &Hint : B.L(TEXT("hints")))
+    {
+        const auto Data = Hint->AsObject();
+        const FString Key = Data->GetStringField(TEXT("key"));
+        if (Key == TEXT("Up/Down"))
+        {
+            Direction(-1, TEXT("Up"), TEXT("Previous"));
+            Direction(1, TEXT("Down"), TEXT("Next"));
+        }
+        else
+            Choices.Add({Key, Data->GetStringField(TEXT("label"))});
+    }
+    B.Keys(Choices, Dim);
+}
+
 void Fracture(Board &B, const FString &Phase)
 {
     const auto &Items = B.L(TEXT("items"));
@@ -448,7 +495,7 @@ void Fracture(Board &B, const FString &Phase)
         const double Reveal = Row->GetNumberField(TEXT("reveal"));
         const double Grade = Row->GetNumberField(TEXT("gradeReveal"));
         const C Color = Mix(Dye(Row->GetIntegerField(TEXT("color"))), Ivory, .37);
-        const double Center = 800 + (I - 1.) * 461, Top = 247 + (On ? -26 : 0) + (1 - Smooth(Reveal)) * 36,
+        const double Center = CardCenter(I), Top = 247 + (On ? -26 : 0) + (1 - Smooth(Reveal)) * 36,
                      W = 391, H = 420;
         const P Mid(Center, Top + 151);
         const double X = Center - W * .5;
@@ -533,6 +580,9 @@ void Board::Exchange()
             Light({X, 448}, 132, 467, A(Ice, .124 * sin(F * Tau * .5)));
         }
     }
-    Hints();
+    if (Phase == TEXT("SigilPick") || Phase == TEXT("InvokeTrial"))
+        CardKeys(*this);
+    else
+        Hints();
 }
 } // namespace Trials
