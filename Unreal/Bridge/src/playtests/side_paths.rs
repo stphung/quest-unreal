@@ -1,0 +1,966 @@
+//! Act I edge cases through the playable bridge. Only scenario setup uses
+//! fixtures. Purchases, movement, combat, reports and challenge results go
+//! through Quest's tick pipeline and the same controls as a live session.
+use super::*;
+use quest::{
+    challenges::{DifficultyInfo, RuneDifficulty, RuneResult},
+    character::manager::CharacterManager,
+    chrono::Utc,
+    core::{
+        constants::{BASE_MAX_FISHING_RANK, DUNGEON_FIGHT_TIMEOUT_SECONDS, TICKS_PER_SECOND},
+        paths::with_save_dir,
+    },
+    dungeon::RoomType,
+    enhancement::enhancement_cost,
+    fishing::FishingState,
+    fixtures,
+    haven::{tier_cost, HavenRoomId},
+    input::GameOverlay,
+    stormglass::types::{CHRONO_SURGE_OPTIONS, INVOKE_TRIAL_COST, STORM_LURE_COST},
+    TickEvent,
+};
+use rand::{rngs::StdRng, SeedableRng};
+use serde_json::{json, Value};
+use std::{collections::BTreeMap, fs, os::unix::fs::DirBuilderExt, path::PathBuf};
+
+fn keys(s: &mut Session, sequence: &str) {
+    s.with_files(|s| {
+        for key in sequence.split_ascii_whitespace() {
+            s.input(key);
+        }
+    })
+}
+
+fn frame(s: &mut Session, events: Vec<TickEvent>) -> Value {
+    s.render(events);
+    serde_json::from_slice(s.frame.as_bytes()).unwrap()
+}
+
+fn panel(s: &mut Session) -> Value {
+    frame(s, vec![])["panel"].take()
+}
+
+fn dismiss(s: &mut Session) {
+    for _ in 0..32 {
+        if matches!(s.ui.overlay, GameOverlay::None) {
+            return;
+        }
+        keys(s, "Enter");
+    }
+    panic!("Could not acknowledge queued notices");
+}
+
+fn veteran() -> Session {
+    let mut s = Session::new();
+    s.state = fixtures::endgame(
+        "Aster",
+        Utc::now().timestamp(),
+        &mut StdRng::seed_from_u64(17),
+    );
+    s.enhancement.discovered = true;
+    s
+}
+
+// No environment changes, home-directory discovery or access to the user's
+// roster. Save through the real writer, select through the real lobby.
+struct Account(PathBuf);
+impl Account {
+    fn new(s: &Session) -> Self {
+        let tmp =
+            std::env::temp_dir().join(format!("quest-branch-{:032x}", rand::random::<u128>()));
+        fs::DirBuilder::new().mode(0o700).create(&tmp).unwrap();
+        let home = Self(tmp);
+        let dir = home.dir();
+        fs::create_dir_all(&dir).unwrap();
+        with_save_dir(&dir, || {
+            quest::main_helpers::persistence::save_files(
+                &CharacterManager::new().unwrap(),
+                &s.state,
+                &s.achievements,
+                &s.haven,
+                &s.enhancement,
+                &s.deep,
+                &s.loom,
+            );
+        });
+        home
+    }
+    fn dir(&self) -> PathBuf {
+        self.0.join("Saved/QuestProfiles")
+    }
+    fn open(&self) -> Session {
+        let mut s = Session::new();
+        s.start_roster_from(&self.dir(), self.0.join("CLI"), false)
+            .unwrap();
+        keys(&mut s, "Enter");
+        assert_eq!(s.state.character_name, "Aster");
+        dismiss(&mut s);
+        s
+    }
+}
+
+impl Drop for Account {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn close(s: Session) {
+    // SAFETY: transfer sole ownership to the normal UE shutdown endpoint.
+    unsafe { crate::quest_stop(Box::into_raw(Box::new(s))) }
+}
+
+#[test]
+fn closing_during_hammering_spends_nothing_until_the_blow_lands() {
+    let account = Account::new(&veteran());
+    let mut s = account.open();
+    let start = s.state.prestige_rank;
+    let cost = enhancement_cost(1);
+    keys(&mut s, "S Enter Enter Escape");
+    s.with_files(Session::step);
+    assert_eq!(panel(&mut s)["forge"]["phase"], "Hammering");
+    assert_eq!(s.state.prestige_rank, start);
+    assert_eq!(s.enhancement.total_attempts, 0);
+    close(s);
+    let mut s = account.open();
+    assert_eq!(
+        (s.state.prestige_rank, s.enhancement.total_attempts),
+        (start, 0)
+    );
+    assert_eq!(s.enhancement.levels[0], 0);
+    keys(&mut s, "S Enter Enter");
+    for _ in 0..60 {
+        s.with_files(Session::step);
+        if s.enhancement.total_attempts > 0 {
+            break;
+        }
+    }
+    // The first level is guaranteed by the source game.
+    assert_eq!(s.enhancement.levels[0], 1);
+    assert_eq!(s.enhancement.total_attempts, 1);
+    assert_eq!(s.state.prestige_rank, start - cost);
+    close(s);
+    let s = account.open();
+    assert_eq!(s.enhancement.levels[0], 1);
+    assert_eq!(s.enhancement.total_attempts, 1);
+    assert_eq!(s.state.prestige_rank, start - cost);
+}
+
+#[test]
+fn quitting_a_paid_trial_does_not_create_a_win_or_duplicate_invitation() {
+    let account = Account::new(&veteran());
+    let mut s = account.open();
+    let before = s.state.stormglass;
+    keys(&mut s, "G Enter Y");
+    assert_eq!(s.state.stormglass, before - INVOKE_TRIAL_COST);
+    assert_eq!(panel(&mut s)["exchange"]["phase"], "InvokeTrialRolling");
+    close(s);
+    let mut s = account.open();
+    assert_eq!(s.state.stormglass, before - INVOKE_TRIAL_COST);
+    assert_eq!(s.achievements.total_minigame_wins, 0);
+    assert!(s.state.challenge_menu.challenges.is_empty());
+    assert!(s.state.active_minigame.is_none());
+    assert!(panel(&mut s).is_null());
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Exit {
+    Normal,
+    Skip,
+    Shutdown,
+}
+
+fn surge(exit: Exit) {
+    let account = Account::new(&veteran());
+    let mut s = account.open();
+    let (ticks, cost, _) = CHRONO_SURGE_OPTIONS[0];
+    let seconds = ticks / u64::from(TICKS_PER_SECOND);
+    let started = s.state.play_time_seconds;
+    let funds = s.state.stormglass;
+    keys(&mut s, "G Down Enter Enter");
+    assert!(s.state.chrono_surge_active);
+    assert_eq!(s.state.stormglass, funds - cost);
+    s.with_files(Session::step);
+    let partial = s.state.play_time_seconds - started;
+    assert!(partial > 0 && partial < seconds);
+    match exit {
+        Exit::Normal => {
+            for _ in 0..ticks {
+                if !s.state.chrono_surge_active {
+                    break;
+                }
+                s.with_files(Session::step);
+            }
+        }
+        Exit::Skip => keys(&mut s, "Escape"),
+        Exit::Shutdown => {}
+    }
+    if !matches!(exit, Exit::Shutdown) {
+        assert!(!s.state.chrono_surge_active);
+        assert_eq!(panel(&mut s)["exchange"]["phase"], "Summary");
+        assert_eq!(s.state.play_time_seconds - started, seconds);
+    }
+    close(s);
+    let s = account.open();
+    let elapsed = s.state.play_time_seconds - started;
+    eprintln!(
+        "{exit:?}: first batch {partial}s, reloaded {elapsed}/{seconds}s, paid {} SG",
+        funds - s.state.stormglass
+    );
+    assert_eq!(s.state.stormglass, funds - cost);
+    assert!(!s.state.chrono_surge_active);
+    assert_eq!(
+        elapsed, seconds,
+        "closing the game lost unplayed paid surge time"
+    );
+    close(s);
+    assert_eq!(account.open().state.play_time_seconds - started, seconds);
+}
+
+#[test]
+fn completed_and_skipped_surges_save_all_ticks_once() {
+    surge(Exit::Normal);
+    surge(Exit::Skip);
+}
+
+#[test]
+fn shutdown_during_a_paid_surge_preserves_the_remaining_time() {
+    surge(Exit::Shutdown);
+}
+
+#[test]
+fn dungeon_navigation_keeps_the_key_across_resume_and_clears_only_after_the_boss() {
+    let mut init = veteran();
+    fixtures::advance_to_zone(&mut init.state, 1, 1);
+    init.state.active_dungeon = Some(quest::dungeon::generate_dungeon(
+        init.state.character_level,
+        init.state.prestige_rank,
+        init.state.current_zone_id(),
+    ));
+    let account = Account::new(&init);
+    let mut s = account.open();
+    let mut moves = 0;
+    let mut key = false;
+    let mut boss = false;
+    let mut treasure = 0;
+    for _ in 0..30_000 {
+        let maze = s
+            .state
+            .active_dungeon
+            .as_ref()
+            .expect("dungeon unexpectedly closed");
+        let (x, y) = maze.player_position;
+        let exits = maze.get_connected_neighbors(x, y);
+        let xp = maze.xp_earned;
+        let items = maze.collected_items.len();
+        let events = s.with_files(Session::tick_game);
+        for event in &events {
+            match event {
+                TickEvent::DungeonRoomEntered { room_type, .. } => {
+                    let dungeon = s.state.active_dungeon.as_ref().unwrap();
+                    let to = dungeon.player_position;
+                    assert!(
+                        exits.contains(&to),
+                        "walked through a wall: {x},{y} to {to:?}"
+                    );
+                    assert_eq!(dungeon.current_room().unwrap().room_type, *room_type);
+                    assert!(dungeon.rooms_cleared as usize <= dungeon.room_count());
+                    moves += 1;
+                    if *room_type == RoomType::Boss {
+                        assert!(dungeon.has_key && key);
+                        boss = true;
+                    }
+                    let hud = frame(&mut s, vec![]);
+                    assert_eq!(hud["dungeon"]["player"], json!(to));
+                    assert_eq!(hud["dungeon"]["room"], format!("{room_type:?}"));
+                }
+                TickEvent::DungeonTreasureFound { .. } => treasure += 1,
+                TickEvent::DungeonKeyFound => {
+                    assert!(!key && !boss);
+                    assert!(events
+                        .iter()
+                        .any(|e| matches!(e, TickEvent::DungeonEliteDefeated { .. })));
+                    key = true;
+                    let here = s.state.active_dungeon.as_ref().unwrap().player_position;
+                    close(s);
+                    s = account.open();
+                    let d = s.state.active_dungeon.as_ref().unwrap();
+                    assert_eq!(d.player_position, here);
+                    assert!(d.has_key && d.current_room_cleared);
+                    assert_eq!(frame(&mut s, vec![])["dungeon"]["key"], true);
+                }
+                TickEvent::DungeonBossDefeated {
+                    xp_gained,
+                    bonus_xp,
+                    total_xp,
+                    items_collected,
+                    ..
+                } => {
+                    assert!(key && boss && moves > 0);
+                    assert_eq!(*total_xp, xp + xp_gained + bonus_xp);
+                    assert_eq!(*items_collected, items);
+                    assert_eq!(s.achievements.total_dungeons_completed, 1);
+                    assert!(s.state.active_dungeon.is_none());
+                    assert!(frame(&mut s, vec![])["dungeon"].is_null());
+                    close(s);
+                    let reopened = account.open();
+                    assert!(reopened.state.active_dungeon.is_none());
+                    assert_eq!(reopened.achievements.total_dungeons_completed, 1);
+                    eprintln!("Dungeon cleared after {moves} connected room changes, {treasure} treasures and one reload with the key");
+                    return;
+                }
+                TickEvent::PlayerDiedInDungeon | TickEvent::DungeonFailed => {
+                    panic!("unexpected loss")
+                }
+                _ => {}
+            }
+        }
+        dismiss(&mut s);
+    }
+    panic!("Dungeon failed to resolve");
+}
+
+#[test]
+fn dungeon_death_and_stalemate_are_distinct_safe_exits() {
+    for retreat in [false, true] {
+        let mut s = Session::new();
+        fixtures::advance_to_zone(&mut s.state, 8, 1);
+        fixtures::engage_enemy(&mut s.state);
+        s.state.active_dungeon = Some(fixtures::dungeon_in_progress(8));
+        s.state.prestige_rank = 1;
+        if retreat {
+            // A low damage, high defence foe forces a full-length fight.
+            // Do not manipulate the clock, attack timers or exit conditions.
+            s.state.combat_state.current_enemy.as_mut().unwrap().damage = 1;
+        }
+        let timeout = (DUNGEON_FIGHT_TIMEOUT_SECONDS * f64::from(TICKS_PER_SECOND)) as usize;
+        let mut elapsed = 0;
+        loop {
+            elapsed += 1;
+            let events = s.tick_game();
+            assert!(elapsed <= timeout + 1, "never left the dungeon");
+            if s.state.active_dungeon.is_some() {
+                dismiss(&mut s);
+                continue;
+            }
+            assert_eq!(s.state.prestige_rank, 1);
+            assert_eq!(s.achievements.total_dungeons_completed, 0);
+            assert_eq!(
+                s.state.combat_state.player_current_hp,
+                s.state.combat_state.player_max_hp
+            );
+            assert_eq!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, TickEvent::PlayerDiedInDungeon)),
+                !retreat
+            );
+            assert_eq!(
+                events.iter().any(|e| matches!(e, TickEvent::DungeonFailed)),
+                retreat
+            );
+            assert_eq!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, TickEvent::CombatRetreat { .. })),
+                retreat
+            );
+            assert_eq!(s.state.current_zone_id(), if retreat { 7 } else { 8 });
+            assert_eq!(elapsed >= timeout, retreat);
+            let hud = frame(&mut s, events);
+            assert!(hud["dungeon"].is_null());
+            let notice = hud["notice"].as_str().unwrap();
+            assert!(
+                notice.contains(if retreat { "Retreat" } else { "Fallen" }),
+                "{notice}"
+            );
+            eprintln!("{notice} after {elapsed} ticks");
+            break;
+        }
+    }
+}
+
+// Use the same tick orchestration as Session::tick_game, with a repeatable
+// random stream for mission casualty rolls and rare catches.
+fn seeded_tick(s: &mut Session, rng: &mut StdRng) -> Vec<TickEvent> {
+    let mut result = crate::game_tick_with_context(
+        &mut crate::TickContext {
+            state: &mut s.state,
+            tick_counter: &mut s.tick,
+            haven: &mut s.haven,
+            enhancement: &mut s.enhancement,
+            deep: &mut s.deep,
+            achievements: &mut s.achievements,
+            loom: &mut s.loom,
+            debug_mode: false,
+        },
+        rng,
+    );
+    s.finish_tick(&mut result);
+    s.forge_tick();
+    result.events
+}
+
+#[test]
+fn lost_crew_stay_until_the_last_report_and_injured_crew_remain() {
+    use quest::deep::{generate_mercenary, MercArchetype, MercQuality, MercStatus, MissionType};
+    // Two squads due back at the same instant. The first attempted a
+    // dangerous breakthrough, and the second ran supplies. The game itself
+    // determines the outcomes and casualties.
+    let init = (0..256)
+        .find_map(|seed| {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let mut s = veteran();
+            s.deep = fixtures::deep_state_active(Utc::now() - quest::chrono::Duration::hours(3));
+            let p = &mut s.deep.prestige;
+            let mut supplies = p.active_missions[0].clone();
+            supplies.id += 1;
+            supplies.mission_type = MissionType::SupplyRun;
+            supplies.layer = 1;
+            p.active_missions[0].mission_type = MissionType::Breakthrough;
+            p.active_missions.push(supplies);
+            for id in 1..=4 {
+                let mut merc =
+                    generate_mercenary(id, MercArchetype::Scout, MercQuality::Common, &mut rng);
+                let mission = &mut p.active_missions[usize::from(id == 4)];
+                merc.status = MercStatus::OnMission(mission.id);
+                mission.squad.push(id);
+                p.roster.insert(id, merc);
+            }
+            seeded_tick(&mut s, &mut rng);
+            let p = &s.deep.prestige;
+            assert_eq!(p.pending_results.len(), 2);
+            let report = p.pending_results[0].result.as_ref().unwrap();
+            (!report.lost_mercs.is_empty() && !report.injured_mercs.is_empty()).then_some(s)
+        })
+        .expect("a failed mission with both loss and injury");
+    let report = init.deep.prestige.pending_results[0]
+        .result
+        .as_ref()
+        .unwrap();
+    let lost = &report.lost_mercs;
+    let injured = &report.injured_mercs;
+    eprintln!(
+        "First expedition {:?}: lost {lost:?}, injured {injured:?}",
+        report.outcome
+    );
+    let account = Account::new(&init);
+    let mut s = account.open();
+    let mut xp = s.state.character_xp;
+    let marks = s.deep.prestige.warband_marks;
+    for remaining in [2, 1] {
+        keys(&mut s, "D Escape");
+        let deep = &panel(&mut s)["deep"];
+        assert_eq!(deep["reports"], remaining);
+        assert_eq!(deep["modal"]["kind"], "Report");
+        let p = &s.deep.prestige;
+        for id in lost {
+            assert_eq!(p.roster[id].status, MercStatus::Lost);
+        }
+        xp += p.pending_results[0].result.as_ref().unwrap().xp_earned as u64;
+        keys(&mut s, "Enter");
+        assert_eq!(s.state.character_xp, xp);
+        close(s);
+        s = account.open();
+        assert_eq!(s.deep.prestige.pending_results.len(), remaining - 1);
+        assert_eq!(s.state.character_xp, xp);
+        assert_eq!(s.deep.prestige.warband_marks, marks);
+    }
+    let p = &s.deep.prestige;
+    for id in lost {
+        assert!(!p.roster.contains_key(id));
+    }
+    for id in injured {
+        assert!(matches!(p.roster[id].status, MercStatus::Injured { .. }));
+    }
+    keys(&mut s, "D Escape");
+    assert!(panel(&mut s).is_null());
+    assert_eq!(s.state.character_xp, xp);
+}
+
+type Shots = BTreeMap<String, Value>;
+
+fn fisher(rank: u32) -> Session {
+    let mut s = veteran();
+    // A pre-Stormbreaker angler on the last catch before a rank-up.
+    fixtures::advance_to_zone(&mut s.state, 10, 1);
+    fixtures::active_fishing_session(&mut s.state);
+    let f = &mut s.state.fishing;
+    f.rank = rank;
+    f.fish_toward_next_rank = if rank == MAX_FISHING_RANK {
+        0
+    } else {
+        FishingState::fish_required_for_rank(rank) - 1
+    };
+    f.total_fish_caught = (1..rank)
+        .map(FishingState::fish_required_for_rank)
+        .sum::<u32>()
+        + f.fish_toward_next_rank;
+    s.haven.discovered = true;
+    s.haven.build_room(HavenRoomId::Hearthstone).unwrap();
+    if rank > BASE_MAX_FISHING_RANK {
+        use HavenRoomId::*;
+        for room in [
+            Bedroom,
+            Garden,
+            FishingDock,
+            FishingDock,
+            FishingDock,
+            FishingDock,
+        ] {
+            s.haven.build_room(room).unwrap();
+        }
+    }
+    s
+}
+
+fn next_catch(s: &mut Session) -> Vec<TickEvent> {
+    let before = s.state.fishing.total_fish_caught;
+    for _ in 0..200 {
+        let events = s.tick_game();
+        dismiss(s);
+        if s.state.fishing.total_fish_caught > before {
+            return events;
+        }
+    }
+    panic!("fishing failed to advance");
+}
+
+fn dock(shots: &mut Shots) {
+    use HavenRoomId::*;
+    let mut s = fisher(BASE_MAX_FISHING_RANK - 1);
+    let ranked = next_catch(&mut s);
+    assert!(ranked
+        .iter()
+        .any(|e| matches!(e, TickEvent::FishingRankUp { .. })));
+    assert_eq!(s.state.fishing.rank, BASE_MAX_FISHING_RANK);
+    assert_eq!(s.achievements.highest_fishing_rank, BASE_MAX_FISHING_RANK);
+    let capped = next_catch(&mut s);
+    assert_eq!(s.state.fishing.fish_toward_next_rank, 0);
+    assert_eq!(s.state.fishing.rank, BASE_MAX_FISHING_RANK);
+    shots.insert("BaseCap".into(), frame(&mut s, capped));
+
+    // Build the whole branch by paying the normal prices. The fourth
+    // upgrade alone raises the cap on rank progress from natural catches.
+    keys(&mut s, "H");
+    let mut cursor = 0;
+    for room in [
+        Bedroom,
+        Garden,
+        FishingDock,
+        FishingDock,
+        FishingDock,
+        FishingDock,
+    ] {
+        while HavenRoomId::ALL[cursor] != room {
+            keys(&mut s, "Down");
+            cursor += 1;
+        }
+        let tier = s.haven.next_tier(room).unwrap();
+        let price = tier_cost(room, tier);
+        let before = s.state.prestige_rank;
+        keys(&mut s, "Enter");
+        let offer = frame(&mut s, vec![]);
+        let h = &offer["panel"]["haven"];
+        assert_eq!(h["phase"], "Build");
+        assert_eq!(h["cost"], price);
+        assert_eq!(h["cursor"], cursor);
+        if room == FishingDock && tier == room.max_tier() {
+            assert_eq!(s.haven.fishing_rank_bonus(), 0);
+            shots.insert("DockOffer".into(), offer);
+            keys(&mut s, "Escape");
+            assert_eq!(s.state.prestige_rank, before);
+            assert_eq!(s.haven.fishing_rank_bonus(), 0);
+            keys(&mut s, "Enter");
+        }
+        keys(&mut s, "Enter");
+        assert_eq!(s.haven.room_tier(room), tier);
+        assert_eq!(s.state.prestige_rank, before - price);
+    }
+    assert_eq!(
+        s.haven.fishing_rank_bonus(),
+        MAX_FISHING_RANK - BASE_MAX_FISHING_RANK
+    );
+    keys(&mut s, "Escape");
+    let total = s.state.fishing.total_fish_caught;
+    let earned = next_catch(&mut s);
+    let caught = s.state.fishing.total_fish_caught - total;
+    assert!(caught > 0);
+    assert_eq!(s.state.fishing.fish_toward_next_rank, caught);
+    shots.insert("CapRaised".into(), frame(&mut s, earned));
+}
+
+#[test]
+fn fishing_progress_stops_until_the_fourth_dock_upgrade() {
+    dock(&mut Shots::new());
+}
+
+fn buy_lure(s: &mut Session, shots: &mut Shots) {
+    let funds = s.state.stormglass;
+    assert!(funds >= STORM_LURE_COST);
+    keys(s, "G Down Down Down Enter");
+    let offer = frame(s, vec![]);
+    assert_eq!(offer["panel"]["exchange"]["phase"], "StormLureConfirm");
+    assert_eq!(offer["panel"]["exchange"]["cost"], STORM_LURE_COST);
+    if !shots.contains_key("LureOffer") {
+        shots.insert("LureOffer".into(), offer);
+        keys(s, "N");
+        assert_eq!(s.state.stormglass, funds);
+        assert!(!s.state.fishing.storm_lure_active);
+        keys(s, "Enter");
+    }
+    keys(s, "Y");
+    assert_eq!(s.state.stormglass, funds - STORM_LURE_COST);
+    assert!(s.state.fishing.storm_lure_active);
+    assert!(panel(s).is_null());
+}
+
+#[test]
+fn paid_lure_persists_but_cannot_be_bought_twice() {
+    let mut s = fisher(MAX_FISHING_RANK - 1);
+    s.state.stormglass = STORM_LURE_COST * 2;
+    keys(&mut s, "G Down Down Down Enter");
+    let locked = panel(&mut s);
+    assert_eq!(locked["exchange"]["phase"], "Menu");
+    assert_eq!(locked["exchange"]["enabled"], false);
+    keys(&mut s, "Escape");
+    next_catch(&mut s);
+    assert_eq!(s.state.fishing.rank, MAX_FISHING_RANK);
+    let account = Account::new(&s);
+    let mut s = account.open();
+    buy_lure(&mut s, &mut Shots::new());
+    close(s);
+    let mut s = account.open();
+    assert!(s.state.fishing.storm_lure_active);
+    keys(&mut s, "G Down Down Down Enter");
+    let locked = panel(&mut s);
+    assert_eq!(locked["exchange"]["phase"], "Menu");
+    assert_eq!(locked["exchange"]["enabled"], false);
+    assert_eq!(s.state.stormglass, STORM_LURE_COST);
+}
+
+#[test]
+#[ignore = "Play through the full random ten-encounter Storm Leviathan hunt"]
+fn leviathan_hunt() {
+    let mut shots = Shots::new();
+    dock(&mut shots);
+    let mut s = fisher(MAX_FISHING_RANK - 1);
+    // Budget only. All lure purchases must go through Exchange confirmation.
+    s.state.stormglass = STORM_LURE_COST * 32;
+    shots.insert("FinalReel".into(), frame(&mut s, vec![]));
+    let events = next_catch(&mut s);
+    assert_eq!(s.state.fishing.rank, MAX_FISHING_RANK);
+    let progress = s.state.fishing.fish_toward_next_rank;
+    let unlocked = frame(&mut s, events);
+    assert_eq!(unlocked["fish"]["maxRank"], true);
+    assert_eq!(unlocked["fish"]["leviathanHunt"], true);
+    shots.insert("HuntBegins".into(), unlocked);
+    let started = s.state.fishing.total_fish_caught;
+    let mut purchases = 0;
+    let mut misses = 0;
+    let mut encounters = 0;
+    for step in 0..10_000_000 {
+        if !s.state.fishing.storm_lure_active && s.state.active_fishing.is_some() {
+            buy_lure(&mut s, &mut shots);
+            purchases += 1;
+            let live = frame(&mut s, vec![]);
+            assert_eq!(live["fish"]["lure"], true);
+            let label = if encounters == 10 {
+                "LastLure"
+            } else {
+                "ActiveLure"
+            };
+            shots.insert(label.into(), live);
+        }
+        let track = s.state.fishing.lure_tracking_bonus;
+        let ramp = s.state.fishing.lure_miss_ramp;
+        let events = s.tick_game();
+        let fish = &s.state.fishing;
+        assert_eq!(fish.rank, MAX_FISHING_RANK);
+        assert_eq!(fish.fish_toward_next_rank, progress);
+        if fish.leviathan_caught {
+            encounters = fish.leviathan_encounters;
+            assert_eq!(encounters, 10);
+            assert!(events
+                .iter()
+                .any(|e| matches!(e, TickEvent::StormLeviathanCaught)));
+            assert!(!fish.storm_lure_active);
+            assert_eq!(fish.lure_miss_ramp, 0.);
+            assert!(s.achievements.is_unlocked(AchievementId::StormLeviathan));
+            eprintln!("Caught after {step} ticks: {} fish, {encounters} encounters, {misses} missed landings, {purchases} paid lures", fish.total_fish_caught-started);
+            let landing = frame(&mut s, events);
+            assert_eq!(landing["landed"], true);
+            assert!(landing["notice"]
+                .as_str()
+                .unwrap()
+                .contains(quest::fishing::STORM_LEVIATHAN));
+            shots.insert("Landed".into(), landing);
+            dismiss(&mut s);
+            break;
+        }
+        if fish.leviathan_encounters > encounters {
+            // Both catches can advance the hunt on the same tick.
+            encounters = fish.leviathan_encounters;
+            assert!(fish.lure_tracking_bonus > track);
+            assert!(!fish.storm_lure_active);
+            assert_eq!(fish.lure_miss_ramp, 0.);
+            eprintln!(
+                "Encounter {encounters} after {step} ticks and {} fish",
+                fish.total_fish_caught - started
+            );
+            let notice = frame(&mut s, events);
+            assert_eq!(notice["panel"]["decision"]["mode"], "LeviathanEncounter");
+            assert_eq!(notice["panel"]["decision"]["level"], encounters);
+            assert_eq!(notice["panel"]["decision"]["lure"], true);
+            shots.insert(format!("Encounter{encounters:02}"), notice);
+        } else if fish.lure_miss_ramp > ramp
+            && fish.storm_lure_active
+            && s.state.active_fishing.is_some()
+        {
+            let chasing = frame(&mut s, events);
+            assert_eq!(chasing["fish"]["lure"], true);
+            shots.insert("Tracking".into(), chasing);
+        } else if matches!(s.ui.overlay, GameOverlay::LeviathanCatchMiss { .. }) {
+            assert!(!fish.storm_lure_active);
+            assert!(fish.lure_miss_ramp >= ramp);
+            misses += 1;
+            let miss = frame(&mut s, events);
+            assert_eq!(miss["panel"]["decision"]["lure"], true);
+            shots.insert("CatchMiss".into(), miss);
+        }
+        if s.ui.blocking() {
+            let before = (s.tick, s.state.fishing.total_fish_caught);
+            keys(&mut s, "Escape");
+            assert!(s.ui.blocking());
+            s.step();
+            assert_eq!((s.tick, s.state.fishing.total_fish_caught), before);
+        }
+        dismiss(&mut s);
+    }
+    assert!(s.state.fishing.leviathan_caught);
+    let funds = s.state.stormglass;
+    keys(&mut s, "G Down Down Down Enter");
+    let locked = frame(&mut s, vec![]);
+    assert_eq!(locked["panel"]["exchange"]["enabled"], false);
+    assert_eq!(s.state.stormglass, funds);
+    shots.insert("LureRetired".into(), locked);
+    keys(&mut s, "Escape");
+    // Check the permanent trophy at a later pond, away from the catch itself.
+    let mut left = s.state.active_fishing.is_none();
+    for _ in 0..100_000 {
+        if left && s.state.active_fishing.is_some() {
+            break;
+        }
+        s.tick_game();
+        dismiss(&mut s);
+        left |= s.state.active_fishing.is_none();
+    }
+    let trophy = frame(&mut s, vec![]);
+    assert_eq!(trophy["landed"], false);
+    assert_eq!(trophy["fish"]["leviathanCaught"], true);
+    assert_eq!(trophy["fish"]["leviathanHunt"], false);
+    shots.insert("Trophy".into(), trophy);
+    let account = Account::new(&s);
+    let reloaded = account.open();
+    assert!(reloaded.state.fishing.leviathan_caught);
+    assert!(reloaded
+        .achievements
+        .is_unlocked(AchievementId::StormLeviathan));
+    last_three_casts(&mut shots);
+    if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
+        let out = Path::new("../Saved/ArtReview");
+        fs::create_dir_all(out).unwrap();
+        fs::write(
+            out.join("FishingEnd.json"),
+            serde_json::to_vec(&shots).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+// The same Master puzzle is played against fresh, game-written profiles at
+// three boundaries. No hidden answer is supplied. The existing tablet player
+// works exclusively from the feedback visible after each guess.
+#[test]
+#[ignore = "Play three Master wins and one loss, including Quest's result cooldown"]
+fn late_master_prizes_respect_the_absolute_fishing_cap() {
+    for (rank, want_win) in [
+        (BASE_MAX_FISHING_RANK, true),
+        (MAX_FISHING_RANK - 1, true),
+        (MAX_FISHING_RANK, true),
+        (MAX_FISHING_RANK, false),
+    ] {
+        let mut passed = false;
+        for _ in 0..8 {
+            let account = Account::new(&fisher(rank));
+            let mut s = account.open();
+            assert!(s.state.stormglass_discovered);
+            assert_eq!(s.state.fishing.rank, rank);
+            if rank == BASE_MAX_FISHING_RANK {
+                assert_eq!(s.haven.fishing_rank_bonus(), 0);
+            }
+            // A pending discovery is the only challenge setup.
+            s.state
+                .challenge_menu
+                .add_challenge(create_challenge(&Kind::Rune));
+            keys(&mut s, "Tab Enter");
+            let tier = RuneDifficulty::ALL
+                .iter()
+                .position(|d| *d == RuneDifficulty::Master)
+                .unwrap();
+            for _ in 0..tier {
+                keys(&mut s, "Down");
+            }
+            let menu = panel(&mut s);
+            let displayed = menu["board"]["tiers"][tier]["reward"].as_str().unwrap();
+            assert!(displayed.contains("Stormglass") && !displayed.contains("level XP"));
+            keys(&mut s, "Enter");
+            assert_eq!(panel(&mut s)["board"]["reward"], displayed);
+            let mut play = Play {
+                s,
+                elapsed: 0,
+                frame: 0,
+                presses: 0,
+                tape: None,
+            };
+            with_save_dir(&account.dir(), || {
+                if want_win {
+                    super::puzzles::tablet(&mut play);
+                } else {
+                    // Exhaust guesses through real submissions. If this happens
+                    // to solve a board, verify the prize and try a fresh one.
+                    while !play.done() {
+                        for i in 0..RuneDifficulty::Master.num_slots() {
+                            if i > 0 {
+                                play.key("Right");
+                            }
+                            play.key("Up");
+                        }
+                        play.key("Enter");
+                    }
+                }
+            });
+            play.acknowledge();
+            let Game::Rune(game) = play.game() else {
+                unreachable!()
+            };
+            assert_eq!(game.difficulty, RuneDifficulty::Master);
+            let won = game.game_result.unwrap() == RuneResult::Win;
+            let reward = if won {
+                game.difficulty.reward()
+            } else {
+                Default::default()
+            };
+            let mut s = play.s;
+            let xp = s.state.character_xp;
+            let funds = s.state.stormglass;
+            let prestige = s.state.prestige_rank;
+            let expected_rank = (rank + reward.fishing_ranks).min(MAX_FISHING_RANK);
+            keys(&mut s, "Enter Enter");
+            assert_eq!(s.achievements.total_minigame_wins, 0);
+            assert_eq!(s.state.stormglass, funds);
+            let wait = panel(&mut s)["board"]["closeInMs"].as_u64().unwrap();
+            std::thread::sleep(Duration::from_millis(wait + 5));
+            keys(&mut s, "Enter");
+            assert!(s.state.active_minigame.is_none() && s.state.last_minigame_win.is_none());
+            assert_eq!(
+                s.state.character_xp, xp,
+                "Stormglass replaces the XP fallback"
+            );
+            assert_eq!(s.state.stormglass, funds + reward.stormglass);
+            assert_eq!(s.state.prestige_rank, prestige + reward.prestige_ranks);
+            assert_eq!(s.state.fishing.rank, expected_rank);
+            assert_eq!(s.achievements.total_minigame_wins, u64::from(won));
+            assert_eq!(s.achievements.is_unlocked(AchievementId::RuneMaster), won);
+            if expected_rank > rank {
+                assert_eq!(s.achievements.highest_fishing_rank, expected_rank);
+            }
+            close(s);
+            let resumed = account.open();
+            assert_eq!(resumed.achievements.total_minigame_wins, u64::from(won));
+            assert_eq!(resumed.state.stormglass, funds + reward.stormglass);
+            assert_eq!(
+                resumed.state.prestige_rank,
+                prestige + reward.prestige_ranks
+            );
+            assert_eq!(resumed.state.fishing.rank, expected_rank);
+            eprintln!(
+                "Master tablet won={won}: rank {rank} to {expected_rank}, +{} SG, +{} prestige",
+                reward.stormglass, reward.prestige_ranks
+            );
+            if won == want_win {
+                passed = true;
+                break;
+            }
+        }
+        assert!(passed, "No Master tablet win={want_win} for rank {rank}");
+    }
+}
+
+// Reproduce the last escape, a failed landing and a double catch, even in
+// the short suite. These are seeds for normal game ticks at the three
+// bites. No catch, rarity, encounter roll or prize is assigned by the test.
+fn last_three_casts(shots: &mut Shots) {
+    use quest::fishing::{generate_fishing_session, FishingPhase, STORM_LEVIATHAN};
+    let mut s = fisher(MAX_FISHING_RANK);
+    s.state.stormglass = STORM_LURE_COST * 3;
+    s.state.fishing.leviathan_encounters = 9;
+    let mut rng = StdRng::seed_from_u64(5);
+    s.state.active_fishing = std::iter::repeat_with(|| generate_fishing_session(&mut rng))
+        .take(64)
+        .find(|spot| spot.total_fish > 6);
+    for (stage, seed) in [4631, 50, 84].into_iter().enumerate() {
+        buy_lure(&mut s, shots);
+        for _ in 0..200 {
+            let spot = s.state.active_fishing.as_ref().unwrap();
+            if spot.phase == FishingPhase::Reeling && spot.ticks_remaining == 1 {
+                break;
+            }
+            seeded_tick(&mut s, &mut rng);
+            dismiss(&mut s);
+        }
+        let events = seeded_tick(&mut s, &mut StdRng::seed_from_u64(seed));
+        let f = frame(&mut s, events);
+        assert!(!s.state.fishing.storm_lure_active);
+        assert_eq!(s.state.fishing.leviathan_encounters, 10);
+        match stage {
+            0 => {
+                assert_eq!(f["panel"]["decision"]["mode"], "LeviathanEncounter");
+                assert!(s.state.fishing.lure_tracking_bonus > 0.);
+            }
+            1 => {
+                assert_eq!(f["panel"]["decision"]["mode"], "LeviathanCatchMiss");
+                assert_eq!(f["landed"], false);
+                assert!(s.state.fishing.lure_miss_ramp > 0.);
+                shots.entry("CatchMiss".into()).or_insert_with(|| f.clone());
+                shots.insert("DoubleMiss".into(), f);
+            }
+            _ => {
+                assert!(s.state.fishing.leviathan_caught);
+                assert!(s.achievements.is_unlocked(AchievementId::StormLeviathan));
+                assert_eq!(s.state.fishing.lure_miss_ramp, 0.);
+                let reel = &s.state.active_fishing.as_ref().unwrap().fish_caught;
+                assert_eq!(reel[reel.len() - 2].name, STORM_LEVIATHAN);
+                assert_ne!(reel.last().unwrap().name, STORM_LEVIATHAN);
+                assert_eq!(f["landed"], true);
+                let notice = f["notice"].as_str().unwrap();
+                assert!(
+                    notice.contains(STORM_LEVIATHAN) && notice.contains("XP"),
+                    "{notice}"
+                );
+                eprintln!(
+                    "Double catch: {}, then {}. HUD: {notice}",
+                    STORM_LEVIATHAN,
+                    reel.last().unwrap().name
+                );
+                shots.insert("DoubleLanding".into(), f);
+            }
+        }
+        dismiss(&mut s);
+    }
+}
+
+#[test]
+fn lure_escape_miss_and_double_landing() {
+    last_three_casts(&mut Shots::new());
+}

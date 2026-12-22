@@ -6,6 +6,7 @@ mod achievements_view;
 mod ascent;
 mod boards;
 mod cli_save;
+mod combat_view;
 mod controls;
 mod decision_view;
 mod deep_view;
@@ -113,10 +114,17 @@ impl Session {
         let s = &self.state;
         let (mut strike, mut hurt, mut crit, mut award) = (0_u64, 0, false, 0);
         let mut hits = Vec::new();
+        let mut enemy_swing = false;
         let (mut reflected, mut healed) = (0, 0);
         let mut blocked = String::new();
         let mut notice = String::new();
         let mut progress = String::new();
+        // The actual landing uses FishingMessage (upper-case CAUGHT), and the
+        // second fish in a double reel can be the last FishCaught in the tick.
+        let landed = events
+            .iter()
+            .any(|event| matches!(event, TickEvent::StormLeviathanCaught));
+        let mut landing_reward = String::new();
         for event in events {
             if let TickEvent::SubzoneBossDefeated { result, .. } = &event {
                 use quest::zones::BossDefeatResult::*;
@@ -139,7 +147,10 @@ impl Session {
                     strike = strike.saturating_add(damage);
                     crit |= was_crit;
                 }
-                TickEvent::EnemyAttack { damage, .. } => hurt = damage,
+                TickEvent::EnemyAttack { damage, .. } => {
+                    enemy_swing = true;
+                    hurt = damage;
+                }
                 TickEvent::DamageReflected { damage } => reflected = damage,
                 TickEvent::RegenComplete { healed: hp } => healed = hp,
                 TickEvent::EnemyDefeated { xp_gained, .. }
@@ -174,6 +185,11 @@ impl Session {
                         if equipped { "Equipped" } else { "Found" }
                     );
                 }
+                TickEvent::FishingMessage { message } if landed && message.contains("CAUGHT") => {
+                    if let Some((_, reward)) = message.split_once(']') {
+                        landing_reward = reward.to_owned();
+                    }
+                }
                 TickEvent::FishingRankUp { message }
                 | TickEvent::FishCaught { message, .. }
                 | TickEvent::DungeonRoomEntered { message, .. }
@@ -187,6 +203,13 @@ impl Session {
 
         if !progress.is_empty() {
             notice = progress
+        }
+        if landed {
+            notice = format!(
+                "Landed {}!{}",
+                quest::fishing::STORM_LEVIATHAN,
+                landing_reward
+            );
         }
         // Monochrome text on the in-world rail, with the full event retained
         // in the Rust combat log and ticker.
@@ -300,7 +323,8 @@ impl Session {
             "saveWarning":self.ui.profiles.save_warning,
             "resumed":resumed,"quit":self.ui.quit,"actions":actions.join("     "),"realtime":quest::main_helpers::scene::is_realtime_minigame(s),
             "frameMs":quest::core::constants::REALTIME_FRAME_MS,"description":sub.description,
-            "strike": strike, "hurt": hurt, "critical": crit, "reward": award, "notice": notice.trim(),
+            "strike": strike, "hurt": hurt, "critical": crit, "reward": award, "notice": notice.trim(), "landed":landed,
+            "swingSeconds":combat_view::interval(s),"enemySwing":enemy_swing,
             "hits":hits,"reflected":reflected,"healed":healed,"blocked":blocked,
             "activity": if s.is_fishing() { "Fishing" } else if s.is_in_dungeon() { "Exploring" } else { "Recovering" }
         });
@@ -357,7 +381,16 @@ pub unsafe extern "C" fn quest_input(
 #[no_mangle]
 pub unsafe extern "C" fn quest_stop(session: *mut Session) {
     let mut session = unsafe { Box::from_raw(session) };
-    session.with_files(Session::save);
+    session.with_files(|s| {
+        // The unplayed portion of a paid Surge lives only in the current
+        // screen. Closing the window is the same as using Quest's skip,
+        // which finishes the remaining ticks and saves the summary once.
+        if s.state.chrono_surge_active {
+            s.input("Escape");
+        } else {
+            s.save();
+        }
+    });
 }
 
 #[cfg(test)]

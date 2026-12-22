@@ -293,4 +293,5 @@ mod mill;
 mod mistakes;
 mod progression;
 mod puzzles;
+mod side_paths;
 mod territory;

@@ -101,7 +101,7 @@ fn lights(p: &mut Play) {
     }
 }
 
-fn tablet(p: &mut Play) {
+pub(super) fn tablet(p: &mut Play) {
     let Game::Rune(g) = p.game() else {
         unreachable!()
     };
