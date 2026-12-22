@@ -119,6 +119,11 @@ class Board
     void Hints();
     void Weave();
     void Honors();
+    void Exchange();
+    void Deep();
+    void Haven();
+    void Forge();
+    void Decision();
     void TrialCrest(const FString &ID, P Q, double R, bool Alive);
     void Header(const FString &Hint);
     void Side(const FString &Goal, const FString &Guide);

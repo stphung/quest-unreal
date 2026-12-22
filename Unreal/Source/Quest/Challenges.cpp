@@ -493,6 +493,8 @@ bool Board::Paint()
         Selection();
     else if (Kind == TEXT("achievements"))
         Honors();
+    else if (Kind == TEXT("exchange"))
+        Exchange();
     else if (Kind == TEXT("loom"))
         Weave();
     else
