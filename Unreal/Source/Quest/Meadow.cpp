@@ -18,28 +18,15 @@
 
 namespace
 {
-void ResetPose(UPoseableMeshComponent *Rig, FVector Location, float Size, bool Hero)
+void ResetPose(UPoseableMeshComponent *Rig, FVector Location)
 {
     Rig->BoneSpaceTransforms = Rig->GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
     // Derive the import basis from an anatomical landmark. FBX axis conversion
     // differs between the native and Interchange importers.
     FVector Ref = Rig->GetBoneLocationByName(TEXT("Head"), EBoneSpaces::ComponentSpace);
-    float Scale = Size *
-                  (Hero                                                     ? 185.f
-                   : Rig->GetSkinnedAsset()->GetName() == TEXT("FieldBoar") ? 71.f
-                                                                            : 110.f) /
-                  FMath::Max(1., Ref.Z);
-    Rig->SetWorldTransform(
-        FTransform(FRotator(0, (Hero ? 90. : -90.) - Ref.Rotation().Yaw, 0), Location, FVector(Scale)));
+    const float Scale = 185.f / FMath::Max(1., Ref.Z);
+    Rig->SetWorldTransform(FTransform(FRotator(0, 90. - Ref.Rotation().Yaw, 0), Location, FVector(Scale)));
     Rig->MarkRefreshTransformDirty();
-}
-
-FVector Bend(UPoseableMeshComponent *Rig, FName Bone, double Angle)
-{
-    FTransform Pose = Rig->GetBoneTransformByName(Bone, EBoneSpaces::WorldSpace);
-    Pose.SetRotation(FRotator(0, 0, Angle).Quaternion() * Pose.GetRotation());
-    Rig->SetBoneTransformByName(Bone, Pose, EBoneSpaces::WorldSpace);
-    return Pose.GetLocation();
 }
 
 // Solve the hand targets in world space. The elbow pole is below and outside
@@ -343,8 +330,6 @@ void AMeadowHUD::BeginPlay()
         return;
     }
     HeroRig->SetMaterial(0, Surface);
-    Boar = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Figures/FieldBoar.FieldBoar"));
-    Hare = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Figures/GrassHare.GrassHare"));
     Sparks = MakePart(false);
     for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, OffHand, Vambrace, Body, Headgear,
                       Sword, Scarf, Enemy})
@@ -624,16 +609,17 @@ void AMeadowHUD::Pose()
             Beast = LoadObject<USkeletalMesh>(nullptr, *Asset);
         }
         else
-            Beast = Name.EndsWith(TEXT("Boar")) ? Boar.Get()
-                  : Name.EndsWith(TEXT("Rabbit")) || Name.EndsWith(TEXT("Hare")) ? Hare.Get() : nullptr;
+            Beast = nullptr;
         OpponentMesh = Beast;
         if (!Model.IsEmpty())
         {
-            double Front = Shape.Mesh ? Shape.Front : Beast == Boar ? 110. : 104.;
+            double Front = Shape.Front;
+            GuardZ = 98;
             if (Beast)
             {
                 BeastRig->SetSkinnedAssetAndUpdate(Beast);
                 BeastRig->SetMaterial(0, Surface);
+                GuardZ = Bestiary::GuardHeight(BeastRig, Shape, Boss ? 1.13 : 1.);
             }
             else
             {
@@ -676,7 +662,15 @@ void AMeadowHUD::Pose()
     const bool Heavy = Weapon.Is(TEXT("Mace")) || Weapon.Is(TEXT("Axe")) || Great;
     const bool Spear = Weapon.Is(TEXT("Spear"));
     const bool Short = Weapon.Is(TEXT("Dagger")) || !Weapon.Worn();
-    const auto K = Rowan::Strike(HitTime, Great, Heavy, Spear, Short);
+    const bool Axe = Weapon.Is(TEXT("Axe"));
+    auto K = Rowan::Strike(HitTime, Great, Heavy, Spear, Short, Axe);
+    // Aim through the opponent's guard, independent of its gameplay stats.
+    // Use the actual bind height, holding the target stable during recoil.
+    const double Aim = (GuardZ - (Short ? 87 : Spear ? 99 : Axe ? 80 : 93)) *
+                       Motion(HitTime, .223, .37) * (1 - Motion(HitTime, .437, .68));
+    K.Hilt.Z += .5 * Aim;
+    K.Blade -= Aim * (Short ? .35 : Spear || Great ? .2 : .28);
+    K.Lean -= Aim * .057;
     const Rowan::Weight Action = Rowan::Footwork(HitTime, Great, Heavy, Spear, Short);
     const float Swing = Motion(HitTime, ContactTime, .49) * (1 - Motion(HitTime, .5, .76));
     const float Lunge = Motion(HurtTime, .11, ContactTime) * (1 - Motion(HurtTime, .405, .66));
@@ -710,7 +704,7 @@ void AMeadowHUD::Pose()
                              ActionWeight*Action.Yaw+6*Walk*Step+6*Flinch,
                              .56*ActionWeight*Action.Lean-3*Flinch).Quaternion();
     const auto Space = EBoneSpaces::WorldSpace;
-    ResetPose(HeroRig, Base, 1, true);
+    ResetPose(HeroRig, Base);
     auto Pelvis=HeroRig->GetBoneTransformByName(TEXT("Pelvis"),Space);
     Pelvis.SetRotation(Hips*Pelvis.GetRotation());
     HeroRig->SetBoneTransformByName(TEXT("Pelvis"),Pelvis,Space);
@@ -772,10 +766,10 @@ void AMeadowHUD::Pose()
     // pieces together so a fast downswing cannot expose last frame's palm.
     HeroRig->RefreshBoneTransforms();
     // Cloth trails the shoulder instead of snapping around with the sword.
-    const auto Delayed = Rowan::Strike(HitTime - .09, Great, Heavy, Spear, Short);
+    const auto Delayed = Rowan::Strike(HitTime - .09, Great, Heavy, Spear, Short, Axe);
     Scarf->SetWorldLocationAndRotation(Origin + Chest.RotateVector(FVector(0, -5, 197)),
                                        FRotator(0, Twist * .35 + Delayed.Twist * .36 * (1 - Walk),
-                                                2 * sin(Clock * 2.3) + (Delayed.Lean - Tilt) * .65 +
+                                                2 * sin(Clock * 2.3) + (Delayed.Lean - Tilt) * .24 + 14 * Action.Drive * ActionWeight +
                                                     Walk * (12 + 3 * cos(Cycle * 2 - .76))));
 
     const bool Casting = Fish && Travel > .69;
@@ -810,7 +804,7 @@ void AMeadowHUD::Pose()
     const bool Orbiting = Name.Contains(TEXT("Origin")) || Name.Contains(TEXT("Spindle")) ||
                           Name.Contains(TEXT("Architect")) || Name.Contains(TEXT("Weaver"));
     const float Fly = Airborne ? 46 + 9 * Idle + 76 * Arrive * ApproachHeight : Orbiting ? 14 + 7 * Idle : 0;
-    const float Bounce = Beast == Hare && Beast ? FMath::Abs(Gait) * 53 : FMath::Abs(Gait) * 11;
+    const float Bounce = FMath::Abs(Gait) * 11;
     Enemy->SetVisibility(!Beast && !Name.IsEmpty());
     BeastRig->SetVisibility(Beast != nullptr);
     Enemy->SetWorldLocationAndRotation(
@@ -825,25 +819,6 @@ void AMeadowHUD::Pose()
         if (HurtTime < ContactTime + .034f)
             MonsterContact = Tip;
     }
-    else if (Beast)
-    {
-        FVector BeastPosition = Enemy->GetComponentLocation();
-        BeastPosition.Z = -3 + 12 * Lunge + Bounce;
-        ResetPose(BeastRig, BeastPosition, Size, false);
-        Bend(BeastRig, TEXT("Spine"), 2 * Idle + 6 * Swing - 5 * Lunge + 6 * Gait);
-        Bend(BeastRig, TEXT("Head"), -2.7 * Idle + 9 * Swing - 14 * Lunge);
-        Bend(BeastRig, TEXT("EarNear"), 7 * sin(4.7 * Clock) - 15 * Swing);
-        Bend(BeastRig, TEXT("EarFar"), 6 * cos(4.7 * Clock) - 15 * Swing);
-        Bend(BeastRig, TEXT("Tail"), 10 * sin(6 * Clock));
-        for (auto Bone : {TEXT("FrontNear"), TEXT("FrontFar"), TEXT("HindNear"), TEXT("HindFar")})
-        {
-            double Angle =
-                (FCString::Strncmp(Bone, TEXT("Front"), 5) == 0 ? -1 : 1) * (Lunge * 24 + Gait * 31);
-            Bend(BeastRig, Bone, Angle);
-            Bend(BeastRig, FName(*(FString(Bone) + TEXT("Shin"))), Angle * -.65);
-        }
-        BeastRig->RefreshBoneTransforms();
-    }
     EnemyShade->SetVisibility(!Name.IsEmpty());
     EnemyShade->SetWorldLocation(FVector(0, Beast ? BeastRig->GetComponentLocation().Y : Enemy->GetComponentLocation().Y, -2.1));
     EnemyShade->SetWorldScale3D(FVector(Size, Size, 1));
@@ -851,9 +826,18 @@ void AMeadowHUD::Pose()
     const float Flash = FMath::Max(0.f, FMath::Min(HitTime, HurtTime) - ContactTime);
     Sparks->SetVisibility((Travel > .85 || Travel < .16 || Contested) && !Fish &&
                           FMath::Min(HitTime, HurtTime) >= ContactTime && Flash < .24);
-    const FVector Contact(-69, PlayerHit ? (Weapon.Is(TEXT("Dagger")) ? 21 : 43)
-                                          : Shape.Mesh ? FMath::Clamp(MonsterContact.Y, -117., -59.) : -90.,
-                          PlayerHit ? 105. : Shape.Mesh ? FMath::Clamp(MonsterContact.Z, 62., 201.) : 130.);
+    // Keep sparks at the edge where it lands while the hands follow through.
+    if (HitTime < ContactTime + (Reviewing && !AnimatedReview ? .045 : .034))
+    {
+        const double Reach = Spear ? 139 : Great ? 120 : Short ? (Weapon.Worn() ? 69 : 89)
+                                                             : Heavy ? 95 : 106;
+        const double OffsetEdge = Axe ? 34 : Heavy && !Great ? 11 : 0;
+        BladeContact = Hand + BladeRotation.RotateVector({0, OffsetEdge, Reach});
+    }
+    const FVector Contact(-69, PlayerHit ? BladeContact.Y
+                                         : Shape.Mesh ? FMath::Clamp(MonsterContact.Y, -117., -59.) : -90.,
+                          PlayerHit ? BladeContact.Z
+                                    : Shape.Mesh ? FMath::Clamp(MonsterContact.Z, 62., 201.) : 130.);
     Sparks->SetWorldLocation(Contact);
     Impact->SetWorldLocation(Contact + FVector(-17, 0, 0));
     Impact->SetIntensity(Sparks->IsVisible() ? 2900 * Pulse(Flash, .21) : 0);

@@ -263,9 +263,14 @@ def beast_rig(name,is_hare=False):
     neck_z=110 if is_hare else 71
     bones=[
         ('Root',(0,0,0),(0,0,30),None),
-        ('Spine',(17,0,59),(-44,0,81),'Root'),
+        ('Forward',(-100,0,0),(-115,0,0),'Root'),
+        ('Body',(40,0,65),(-9,0,66),'Root'),
+        ('Spine',(8,0,68),(-44,0,81),'Body'),
         ('Head',(-50,0,neck_z),(-103,0,neck_z-11),'Spine'),
-        ('Tail',(62,0,78),(90,0,94),'Spine')]
+        ('Tail',(62,0,78),(90,0,94),'Body'),
+        ('Impact',(-112,0,103) if is_hare else (-134,-37,76),(-123,0,110) if is_hare else (-144,-37,82),'Head')]
+    if is_hare:
+        bones.append(('Cottontail',(72,0,80),(83,0,82),'Tail'))
     for s,suffix in [(-1,'Near'),(1,'Far')]:
         bones.append(('Ear'+suffix,(-63,16*s,neck_z+18),(-40,28*s,neck_z+(79 if is_hare else 52)),'Head'))
         for k,limb in [(-1,'Front'),(1,'Hind')]:
@@ -274,8 +279,8 @@ def beast_rig(name,is_hare=False):
             hip=(39*k,22*s,69)
             knee=(x-7*k,22*s,40)
             ankle=(x+9,22*s,19)
-            bones.extend([(segment,hip,knee,'Root'),(segment+'Shin',knee,ankle,segment),
-                          (segment+'Paw',ankle,(x-9,22*s,4),segment+'Shin')])
+            bones.extend([(segment,hip,knee,'Spine' if k<0 else 'Body'),(segment+'Shin',knee,ankle,segment),
+                          (segment+'Foot',ankle,(x-9,22*s,4),segment+'Shin')])
     def weights(x,y,z,part):
         side='Near' if y<0 else 'Far'
         head=limit((-x-45)/22)
@@ -283,12 +288,17 @@ def beast_rig(name,is_hare=False):
         tail=limit((x-70)/14)*limit((z-60)/15)
         leg=limit((64-z)/31)*limit((abs(x)-12)/18)*limit((96-abs(x))/18)
         if is_hare and z<27: leg=1
+        if not is_hare and x<-66:
+            leg*=limit((x+76)/10)
+        front=limit((30-x)/50)
         if leg>0:
             key=('Front' if x<0 else 'Hind')+side
             shin=limit((50-z)/19)
             paw=limit((27-z)/12)
-            return {'Spine':1-leg,key:leg*(1-shin),key+'Shin':leg*(shin-paw),key+'Paw':leg*paw}
-        return {'Tail':tail,'Spine':(1-tail)*(1-head)*(1-ear),'Head':head*(1-ear),'Ear'+side:ear}
+            return {'Spine':front*(1-leg),'Body':(1-front)*(1-leg),key:leg*(1-shin),key+'Shin':leg*(shin-paw),key+'Foot':leg*paw}
+        torso=(1-tail)*(1-head)*(1-ear)
+        return {('Cottontail' if is_hare else 'Tail'):tail,'Body':(1-front)*torso,
+                'Spine':front*torso,'Head':head*(1-ear),'Ear'+side:ear}
     return bind(name,bones,weights)
 
 

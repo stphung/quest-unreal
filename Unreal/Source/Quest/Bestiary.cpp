@@ -9,6 +9,36 @@ Form Identify(const FString &Name, const FString &Family, bool Boss, int Zone)
 {
     if (Name.IsEmpty())
         return {};
+    if (Name.EndsWith(TEXT("Serpent")))
+        return {Zone == 5 ? TEXT("EmberAdder") : TEXT("GrassAdder"), 94, 134};
+    if (Name.EndsWith(TEXT("Eel")))
+        return {TEXT("BrineEel"), 95, 154, 9};
+    if (Name.EndsWith(TEXT("Grub")))
+        return {TEXT("AmberGrub"), 119, 142};
+    if (Name.EndsWith(TEXT("Toad")))
+        return {TEXT("MarshToad"), 97, 128};
+    if (Name.EndsWith(TEXT("Sprout")))
+        return {TEXT("BriarSprout"), 77, 116};
+    if (Name == TEXT("Sporeling Queen"))
+        return {TEXT("SporeQueen"), 77, 129};
+    if (Name == TEXT("Thicket Horror"))
+        return {TEXT("BriarHorror"), 109, 155};
+    if (Name.EndsWith(TEXT("Boar"))) return {TEXT("FieldBoar"), 117, 126};
+    if (Name.EndsWith(TEXT("Hare")) || Name.EndsWith(TEXT("Rabbit")))
+        return {TEXT("GrassHare"), 104, 110};
+    if (Name == TEXT("Dire Wolf Alpha")) return {TEXT("DireWolf"), 130, 156};
+    if (Name.EndsWith(TEXT("Wolf"))) return {Boss?TEXT("WolfAlpha"):TEXT("DuskWolf"), 132, 145};
+    if (Name.EndsWith(TEXT("Hound")) || Name.EndsWith(TEXT("Hellhound")) || Name.EndsWith(TEXT("Jackal")))
+        return {Zone == 15 || Zone == 25 ? TEXT("PrismJackal") : TEXT("EmberHound"), 131, 151};
+    if (Name.EndsWith(TEXT("Lynx"))) return {TEXT("BriarLynx"), 116, 143};
+    if (Name.EndsWith(TEXT("Bear"))) return {TEXT("FrostBear"), 118, 151};
+    if (Name.EndsWith(TEXT("Goat"))) return {TEXT("CliffGoat"), 113, 147};
+    if (Name.EndsWith(TEXT("Ram"))) return {TEXT("CragRam"), 124, 147};
+    if (Name.EndsWith(TEXT("Moose"))) return {TEXT("ReedMoose"), 114, 151};
+    if (Name.EndsWith(TEXT("Mammoth"))) return {TEXT("FrostMammoth"), 152, 202};
+    if (Name.EndsWith(TEXT("Salamander"))) return {TEXT("LavaNewt"), 134, 164};
+    if (Name.EndsWith(TEXT("Behemoth")) || Name.EndsWith(TEXT("Ravager")))
+        return {TEXT("RiftRavager"), 130, 159};
     if (Name.EndsWith(TEXT("Mantis")))
         return {TEXT("LeafMantis"), 115};
     if (Name == TEXT("Field Guardian"))
@@ -189,6 +219,162 @@ struct Motion
         M.Turn(*(Leg + TEXT("Foot")), 32 * Kick - 21 * Lift);
     }
 
+    void Serpent(Skeleton &M)
+    {
+        const bool Eel = !M.Has(TEXT("Curl5"));
+        const double Slither = sin(Step * Circle);
+        const double Dive = Beat(Q.HurtTime,.161,.31,.336,.51);
+        if (Eel)
+            Height = sin(Time*4.5)*9 + 44*Wind - 13*Hit + 23*Recover;
+        M.Move(TEXT("Body"), V(Slither*7*Run, -8*Hit, Breath*2),
+               (Eel?9:3)*Wind - 3*Hit + 5*Flinch, 11*Slither*Run + 6*Wind - 5*Hit);
+        // Release the bend near the ground before the neck and head snap
+        // level. The return wave propagates back into the supporting loop.
+        const double Strike[] = {-9,-21,-35,-14,38,32,9};
+        const double Prime[] = {4,10,1,-3,-15,-12,14};
+        const double Swim[] = {7,-24,-47,-12,29,29,22};
+        for (int I = 0; I < 7; ++I)
+        {
+            const double Wave = sin(4*Time-.61*I);
+            const double Lead = Beat(Q.HurtTime,.19+.013*I,.325+.008*I,.411+.014*I,.739+.019*I);
+            M.Turn(*FString::Printf(TEXT("Coil%d"),I),
+                   (Eel?3:1.3)*Wave + Prime[I]*Wind + (Eel?Swim[I]:Strike[I])*Lead,
+                   3*sin(Time*3 - I*.55) + (Run*11+3*Recover)*sin(Step*Circle-I*.7));
+            M.Turn(*FString::Printf(TEXT("Curl%d"),I),
+                   (Eel?15:1.4)*sin(4.6*Time-.96*I) - (Eel?4:1)*Dive,
+                   (Run*11+3)*sin(Time*6-I*.92) + (I<3?4:-4)*Hit);
+        }
+        M.Turn(TEXT("Head"),-6*Breath+16*Wind-13*Hit+7*Flinch-9*Recover,-7*Slither*Run);
+        M.Turn(TEXT("Chin"),9+6*Breath-50*Wind-19*Dive+13*Snap);
+        M.Move(TEXT("Tongue"),V(0,4-9*sin(8*Time)-19*Wind,0), 9*sin(Time*12));
+    }
+
+    void Grub(Skeleton &M)
+    {
+        // The trailing segments bunch together and a wave lifts the mandibles.
+        const double T = Q.HurtTime;
+        M.Move(TEXT("Body"),V(0,0,1+Breath),10*Flinch-8*Wind+4*Run*sin(Step*Circle));
+        for (int I=0; I<6; ++I)
+        {
+            const double Pulse = Beat(T,.079+.036*I,.195+.036*I,.24+.036*I,.537+.042*I);
+            const double Crawl = sin(Step*Circle-I*.88)*Run;
+            M.Move(*FString::Printf(TEXT("Ring%d"),I),
+                   V(3*sin(Time*3-.8*I),10*Crawl+4*I*Wind-5*I*Pulse,
+                     (1+I*1.2)*FMath::Max(0.,Crawl) + I*I*1.83*Pulse + (I+1)*.57*Breath),
+                   Pulse*I*4 - 2*Wind*I, Crawl*5);
+        }
+        M.Turn(TEXT("Head"),-15*Hit+29*Wind-9*Recover+7*Breath);
+        for(int S:{-1,1})
+            M.Turn(Key(TEXT("Pincer"),S), 8*Breath+15*Hit, S*(4+36*Wind-13*Snap));
+    }
+
+    void Toad(Skeleton &M)
+    {
+        const double Hop = Run*FMath::Max(0.,sin(Step*Circle));
+        const double Leap = Beat(Q.HurtTime,.20,.306,.318,.448);
+        Height = 32*Hop + 29*Leap + 17*Beat(Q.HurtTime,.49,.6,.618,.774);
+        M.Move(TEXT("Body"),V(0,9*Wind-16*Hit, 2*Breath - 17*Wind - 6*Hit + 13*Leap),
+               9*Hop - 9*Wind+9*Hit+8*Flinch-5*Recover);
+        M.Turn(TEXT("Head"),4*Breath+18*Wind+6*Hit-11*Recover);
+        M.Turn(TEXT("Chin"),4-24*Wind-28*Hit+2*Breath);
+        M.Move(TEXT("Sac"),V(0,-6*Wind,-7*Wind+5*Breath));
+        const double Stick = Beat(Q.HurtTime,.304,Rowan::Contact,.421,.563);
+        M.Move(TEXT("Lick"),V(0,-41*Stick,-13*Stick));
+        M.Move(TEXT("Tip"),V(0,-46*Stick,-15*Stick));
+        for(int S:{-1,1})
+        {
+            Bound(M,Key(TEXT("Front"),S).ToString(),S<0?.0:.28,true,14,13*(Hop+Leap));
+            Bound(M,Key(TEXT("Hind"),S).ToString(),S<0?.23:.43,false,8,7*Hop,
+                  22*Hop + 28*Leap - 13*Recover);
+        }
+    }
+
+    void Plant(Skeleton &M)
+    {
+        const bool Maw = M.Has(TEXT("Chin"));
+        const bool Cap = M.Has(TEXT("Cap"));
+        const double Roll = Run*sin(Step*Circle);
+        Height = (Maw?12:23)*Beat(Q.HurtTime,.222,.315,.332,.422);
+        M.Move(TEXT("Body"),V(8*Roll,0,3*Breath-8*Wind+6*Hit),
+               6*Wind+(Maw?-9:4)*Hit+9*Flinch,12*Wind-14*Hit+6*Roll);
+        for(int I=0; I<4; ++I)
+        {
+            const double Drive = Beat(Q.HurtTime,.164+.034*I,.3+.026*I,.408+.026*I,.64+.049*I);
+            const double Bend = I<2?-1:1;
+            M.Turn(*FString::Printf(TEXT("Stem%d"),I),3*sin(Time*3-I*.96) +
+                   Bend*((Maw?29:Cap?4:9)*Drive - (Maw?16:9)*Wind) + 3*Roll,4*Breath);
+        }
+        M.Turn(TEXT("Head"),-5*Breath+19*Wind+3*Hit-15*Recover-6*Roll,-14*Wind+11*Hit);
+        M.Turn(TEXT("Cap"),5*Breath-17*Wind+8*Hit+16*Recover);
+        M.Turn(TEXT("Bud"),9*sin(5*Time)-32*Wind+21*Hit);
+        M.Turn(TEXT("Chin"),-39*Wind+14*Snap-23*Recover);
+        for(int S:{-1,1})
+        {
+            const double Strike = (S<0?1.:Cap?.83:.23);
+            const double Whip = Strike * Beat(Q.HurtTime,.208,.362,.424,.681);
+            M.Turn(Key(TEXT("Vine"),S),7*sin(4*Time+S) + 28*Wind + Strike*(19*Hit - 16*Recover),
+                   S*(16*Wind - 11*Snap));
+            M.Move(Key(TEXT("Hook"),S), V(0,(Maw?-12:Cap?-65:-45)*Whip,8*Whip),
+                   -3*Breath-12*Wind+Strike*(-9*Hit-8*Snap+18*Recover),-S*13*Hit);
+            for(int I=0; I<2; ++I)
+                Bound(M,Key(I==0?TEXT("Root0"):TEXT("Root1"),S).ToString(),
+                      FMath::Frac((S<0?.0:.54)+.43*I),I==0,26,2*Wind);
+        }
+    }
+
+    void Beast(Skeleton &M)
+    {
+        const bool Hare = M.Has(TEXT("Cottontail"));
+        const bool Tusk = M.Has(TEXT("Matriarch"));
+        const bool Boar = !Hare && !M.Has(TEXT("Neck"));
+        const bool Grazer = M.Has(TEXT("Grazer"));
+        const bool Bear = M.Has(TEXT("Bruin"));
+        const bool Lizard = M.Has(TEXT("Lizard"));
+        const bool Charge = Tusk || Boar || Grazer;
+        const bool Cat = M.Has(TEXT("Prowler"));
+        const double Gallop = sin(Step*Circle)*Run;
+        const double Rear = Beat(Q.HurtTime,.058,.216,.239,.356);
+        const double Land = Beat(Q.HurtTime,.34,.441,.454,.592);
+        const double Air = Beat(Q.HurtTime,.205,.298,.313,.445);
+        const double BoundBack = Beat(Q.HurtTime,.481,.59,.613,.788);
+        const double Spring = Hare?46:Cat?39:Charge?5:Bear?14:21;
+        Height = Spring*(Air+.55*BoundBack) + (Hare?37:Cat?20:Tusk?2:7)*FMath::Max(0.,Gallop);
+        const double Pitch = Charge ? (Grazer ? -5*Wind-11*Hit : -4*Wind+4*Snap)
+                                    : (Bear?24:12)*Rear + 5*Air - (Lizard?1:7)*Land;
+        M.Move(TEXT("Body"),V(4*Gallop,9*Wind-11*Hit,
+                             2*Breath + (Tusk?2:4)*Gallop-(Charge?8:13)*Wind-5*Land),
+               Pitch + 4*Flinch + (Hare?8:3)*Gallop, -4*Gallop+4*Wind-5*Hit);
+        M.Turn(TEXT("Spine"), 2*Breath - 4*Gallop - (Charge?3:9)*Wind +
+               (Lizard?17:5)*Hit + 3*Flinch - (Bear?5:1)*Recover,
+               -4*Wind+3*Hit,4*Gallop);
+        M.Turn(TEXT("Neck"), (Grazer? -24:Tusk?-4:9)*Wind+(Tusk?6:Grazer?-13:Lizard?13:1)*Snap
+               - 2*Breath+5*Flinch);
+        M.Turn(TEXT("Head"), (Boar?-9:Charge?-13:Hare?17:20)*Wind +
+               (Boar?19:Grazer?4:Hare?-7:Tusk?6:-6)*Snap + 4*Breath - 6*Recover - 5*Gallop,7*Flinch);
+        M.Turn(TEXT("Chin"), 4*Breath - 31*Wind - 23*Air + 18*Snap - 12*Recover);
+        M.Turn(TEXT("Tail"), 13*sin(Time*6)+22*Wind-18*Hit, 19*sin(Time*4.4));
+        for (int I=0; I<5; ++I)
+            M.Turn(*FString::Printf(TEXT("Brush%d"),I), 6*sin(Time*4.2-I*.81)+5*Gallop+9*Wind-7*Hit,
+                   (Lizard?15:6)*sin(Time*4.85-.78*I) + 9*Run*sin(Step*Circle-.52*I));
+        if (Tusk)
+            for (int I=0; I<6; ++I)
+                M.Turn(*FString::Printf(TEXT("Trunk%d"),I), 5*sin(Time*3.32-I*.8)-5*Wind+
+                       (I<3?14:24)*Beat(Q.HurtTime,.153+.027*I,.328+.026*I,.41+.026*I,.72+.019*I),
+                       5*sin(Time*3-I*.42));
+        for (int S : {-1,1})
+        {
+            M.Turn(Key(TEXT("Ear"),S), (Hare?9:4)*sin(Time*4.71+S) + (Hare?34:16)*Wind
+                   +(Hare?22:9)*Air - 13*Land + 6*Flinch, S*(7*Breath-13*Hit));
+            const double Near = S<0?0.:1.;
+            const double P = (Hare?.082:Tusk?.47:.35)*Near;
+            const double Reach = (Cat?23:Bear?21:Hare?14:9)*(Air+.61*Snap);
+            Bound(M, Key(TEXT("Front"),S).ToString(),P,true, Charge?15:24,
+                  (Bear?46:Charge?0:18)*Rear + (Cat?18:9)*Air, -Reach);
+            Bound(M, Key(TEXT("Hind"),S).ToString(), FMath::Frac(.49+P),false,Charge?14:19,
+                  (Hare?13:6)*Air, (Hare?26:17)*Air);
+        }
+    }
+
     void Insect(Skeleton &M)
     {
         const bool Wings = M.Has(TEXT("WingNear"));
@@ -267,11 +453,29 @@ struct Motion
 };
 }
 
+double GuardHeight(UPoseableMeshComponent *Rig, const Form &Shape, double Scale)
+{
+    Skeleton M(Rig);
+    const FName Anchor = M.Has(TEXT("Head")) ? FName(TEXT("Head")) : FName(TEXT("Body"));
+    return FMath::Clamp(M.At(Anchor, true).Z * Scale + Shape.Lift - 3., 71., 139.);
+}
+
 FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Action)
 {
     Skeleton M(Rig);
     Motion Anim(Action);
-    Anim.Insect(M);
+    if (M.Has(TEXT("Coil0")))
+        Anim.Serpent(M);
+    else if (M.Has(TEXT("Ring5")))
+        Anim.Grub(M);
+    else if (M.Has(TEXT("Lick")))
+        Anim.Toad(M);
+    else if (M.Has(TEXT("Stem0")))
+        Anim.Plant(M);
+    else if (M.Has(TEXT("Spine")) && M.Has(TEXT("FrontNearFoot")))
+        Anim.Beast(M);
+    else
+        Anim.Insect(M);
     const V Point = M.At(TEXT("Impact"));
     const double Y = Anim.GroundY(M);
     const V Position(0, Y + 566 * Action.Approach, Shape.Lift + Anim.Height - 3.);

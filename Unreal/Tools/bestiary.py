@@ -9,9 +9,32 @@ import bpy
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from bestiary.skin import Skin
+from bestiary import wild
+from bestiary import pack
 from bestiary import carapace
 
 models = {
+    'DuskWolf': partial(pack.animal,kind='wolf'),
+    'WolfAlpha': partial(pack.animal,kind='alpha'),
+    'DireWolf': partial(pack.animal,kind='frost'),
+    'EmberHound': partial(pack.animal,kind='hound'),
+    'PrismJackal': partial(pack.animal,kind='jackal'),
+    'BriarLynx': partial(pack.animal,kind='lynx'),
+    'FrostBear': partial(pack.animal,kind='bear'),
+    'CragRam': partial(pack.animal,kind='ram'),
+    'CliffGoat': partial(pack.animal,kind='goat'),
+    'ReedMoose': partial(pack.animal,kind='moose'),
+    'FrostMammoth': partial(pack.animal,kind='mammoth'),
+    'LavaNewt': partial(pack.animal,kind='salamander'),
+    'RiftRavager': partial(pack.animal,kind='ravager'),
+    'GrassAdder': wild.adder,
+    'EmberAdder': partial(wild.adder,kind='magma'),
+    'BrineEel': partial(wild.adder,kind='eel'),
+    'AmberGrub': wild.grub,
+    'MarshToad': wild.toad,
+    'BriarSprout': wild.thicket,
+    'SporeQueen': partial(wild.thicket,kind='queen'),
+    'BriarHorror': partial(wild.thicket,kind='thorn'),
     'LeafMantis': carapace.mantis,
     'SunBeetle': carapace.beetle,
     'FieldGuardian': partial(carapace.beetle,royal=True),

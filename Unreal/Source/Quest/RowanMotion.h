@@ -13,7 +13,7 @@ struct Key
     double Blade, Yaw, Lean, Twist, Shift, Sink;
     FVector Free;
 };
-Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short);
+Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe);
 struct Weight
 {
     double Yaw, Lean, Bank, Shift, Sink, Cross, Step, Raise, Roll, Heel, Coil, Drive;

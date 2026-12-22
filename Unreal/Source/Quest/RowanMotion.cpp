@@ -39,7 +39,7 @@ template <int N> Key Sample(const Key (&Keys)[N], double T)
 }
 }
 
-Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short)
+Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe)
 {
     // Load onto the rear foot, lift the hilt clear of the brow, turn the
     // ribcage into the cut, then let the tip pass the hands before settling.
@@ -75,22 +75,58 @@ Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short)
         {.12,{-46,31,114},91,21,-3,28,-6,-6,{22,65,164}},
         {.21,{-49,14,110},119,29,-4,32,-10,-9,{20,70,176}},
         {.28,{-47,37,112},111,22,2,14,-2,-11,{31,52,167}},
-        {Contact,{-15,95,140},87,-4,12,-18,12,-6,{34,1,133}},
-        {.449,{11,82,173},51,-23,9,-29,13,-2,{32,-14,123}},
-        {.535,{14,70,178},41,-24,5,-22,9,-1,{31,-1,124}},
-        {.686,{-14,51,146},52,-7,2,2,2,-3,{25,50,147}},
+        {Contact,{-18,96,117},102,-4,12,-19,12,-8,{34,1,133}},
+        {.423,{-12,99,120},101,-6,12,-22,13,-8,{36,-4,128}},
+        {.51,{11,82,173},51,-23,9,-29,13,-2,{32,-14,123}},
+        {.589,{14,70,178},41,-24,5,-22,9,-1,{31,-1,124}},
+        {.72,{-14,51,146},52,-7,2,2,2,-3,{25,50,147}},
         {.846,{-31,54,135},65,1,1,17,0,0,{25,60,154}},
     };
-    if (Short) return Sample(Draw, Time);
-    // A shorter blade recovers sooner. Always resolve at the same instant.
-    const double Scale = Heavy ? 1 : 1.2;
-    Key K = Sample(Cut, Contact + (Time - Contact) * Scale);
+    if (Short)
+        return Sample(Draw, Time);
+
+    // The axe drops in a close chopping arc. Let the edge stick briefly,
+    // keeping the shoulders moving over the planted foot, then pull free.
+    static const Key Hew[] = {
+        {0, {-31,54,135},55,1,1,17,0,0,{25,60,154}},
+        {.122,{-52,35,162},23,18,-6,29,-8,-7,{21,72,155}},
+        {.23,{-48,54,211},-54,22,-8,23,-8,1,{21,71,163}},
+        {.311,{-32,83,190},14,12,3,1,2,-1,{30,41,142}},
+        {Contact,{-19,88,147},97,-6,9,-16,11,-7,{35,0,128}},
+        {.467,{-18,85,146},98,-7,12,-22,14,-10,{35,-10,121}},
+        {.583,{-37,59,120},119,-2,6,-10,7,-12,{30,14,119}},
+        {.773,{-50,28,134},81,17,0,10,-3,-3,{22,51,142}},
+        {1.02,{-31,54,135},55,1,1,17,0,0,{25,60,154}},
+    };
+    if (Axe)
+        return Sample(Hew, Time);
+    // A flanged mace rolls behind the shoulder. Its mass passes the wrist
+    // after impact and the counterbalancing arm follows it down.
+    static const Key Crush[] = {
+        {0, {-31,54,135},55,1,1,17,0,0,{25,60,154}},
+        {.127,{-49,12,172},12,33,-4,32,-8,-5,{20,69,169}},
+        {.218,{-52,23,205},-78,23,-7,34,-11,-1,{25,72,168}},
+        {.292,{-38,64,219},-32,15,-3,21,-3,1,{24,53,158}},
+        {.341,{-32,89,187},42,4,4,3,5,0,{32,25,154}},
+        {Contact,{-25,91,145},107,-7,8,-12,11,-7,{32,2,136}},
+        {.476,{-17,68,115},146,-18,12,-25,12,-11,{32,-14,124}},
+        {.626,{-30,54,113},137,-14,8,-19,9,-10,{34,2,112}},
+        {.795,{-46,36,119},88,9,2,6,-4,-3,{24,51,144}},
+        {1.066,{-31,54,135},55,1,1,17,0,0,{25,60,154}},
+    };
+    if (Heavy && !Great)
+        return Sample(Crush, Time);
+
+    Key K = Sample(Cut, Contact + (Time - Contact) * (Great ? 1. : 1.2));
     if (Great)
     {
-        K.Hilt.X = K.Hilt.X * .57 + 1;
-        K.Blade -= 6 * (1 - FMath::SmoothStep(.0, .2, Time)) + 6 * FMath::SmoothStep(.75, 1., Time);
+        const double Gather = FMath::SmoothStep(.0, .16, Time) * (1 - FMath::SmoothStep(.22, double(Contact), Time));
+        K.Hilt.X = K.Hilt.X * .57 + 1 - 29 * Gather;
+        K.Hilt.Y -= 22 * Gather;
+        K.Yaw += 19 * Gather;
+        K.Twist += 11 * Gather;
+        K.Blade -= 20 * Gather + 6 * (1 - FMath::SmoothStep(.0, .2, Time)) + 6 * FMath::SmoothStep(.75, 1., Time);
     }
-
     return K;
 }
 

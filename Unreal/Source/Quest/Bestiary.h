@@ -19,6 +19,7 @@ struct Cue
 {
     double Clock, HurtTime, HitTime, Approach, Stride, Phase, Mark, Size;
 };
+double GuardHeight(UPoseableMeshComponent *Rig, const Form &Shape, double Scale);
 // Return the actual point on the striking limb for the impact light.
 FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Action);
 }

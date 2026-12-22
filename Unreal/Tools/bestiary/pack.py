@@ -1,0 +1,237 @@
+"""The woodland, mountain and frozen hunting parties. Hand-placed tufts
+follow the direction of the shoulder, jaw and haunch, including in a leap."""
+from .skin import *
+from .wild import jaw
+
+# Coat, mane, ventral fur, exposed skin, eyes. Streaks are painted into
+# the silhouette, without a specular overlay on the fur.
+PELLS = {
+    'wolf':(0x4b6378,0x182741,0xadbdba,0x29364a,SUN),
+    'alpha':(0x283549,0x151932,0xbac6cf,0x50323e,FIRE),
+    'frost':(0x8aa7bb,0x324d6b,0xe0ebe0,0x273147,ICE),
+    'hound':(0x622532,0x2c192b,0xe35921,0x1a1627,FIRE),
+    'jackal':(0x258497,0x1e2a56,0x85fbd3,0x1f2742,ICE),
+    'lynx':(0xc56928,0x4f2630,0xffdf97,0x422233,SUN),
+    'bear':(0x693935,0x321d2c,0xc89969,0x30202e,SUN),
+    'ram':(0x8f6754,0x3b2a34,0xeec986,0x2b2330,SUN),
+    'goat':(0xbca78a,0x584c54,0xf9edbe,0x422b32,SUN),
+    'moose':(0x66352c,0x351b2a,0xd69154,0x241924,SUN),
+    'mammoth':(0x513247,0x311f39,0xb66c4c,0x302139,ICE),
+    'pegasus':(0xa7cadd,0x3461a3,0xfff0be,0x455885,ICE),
+    'manticore':(0xac4226,0x551628,0xf99b38,0x351e31,FIRE),
+    'griffin':(0xb56223,0x4a3232,0xffe29b,0x3e2744,SUN),
+    'salamander':(0xbf3120,0x43202c,0xffbd43,0x35152b,FIRE),
+    'ravager':(0x69334c,0x361e45,0xeb754e,0x261d35,FIRE)
+}
+
+
+def legs(m,body,coat,mane,trim,skin,heavy,hoof,scale=1.,squat=False):
+    for s,side in SIDES:
+        for front in (True,False):
+            key=('Front' if front else 'Hind')+side
+            x=-47 if front else 60
+            z=(97 if heavy else 88)*scale
+            w=(39 if heavy else 26)*s
+            if squat:w*=1.4
+            a=V((x,w*.81,z))
+            b=V((x+(14 if front else -23),w*(1.75 if squat else 1.08),z*.615))
+            c=V((x+(3+(8 if front else -12)*s if front else 19-9*s),w*(1.72 if squat else 1.07),18 if heavy else 14))
+            u=V((x+(2 if front else 24),c.y,c.z+(b.z-c.z)*.47))
+            root=m.bone(key,a,b,body if front else 'Body')
+            shin=m.bone(key+'Shin',b,c,root)
+            foot=m.bone(key+'Foot',c,c+FRONT*24,shin)
+            r=1.32 if heavy else .86 if hoof else 1.
+            m.sweep(root,[a+UP*12,a,a.lerp(b,.59)+FRONT*6,b],
+                    [14*r,23*r,22*r,14*r],coat,18,5)
+            m.sweep([root,shin,shin,foot],[b+UP*10,b,u,c],
+                    [14*r,16*r,12*r,9.3*r],mane,16,4)
+            m.horn(root,a+V((0,11*s,7)),a.lerp(b,.6)+V((10,14*s,0)),b+V((22,12*s,2)),10*r,trim)
+            if hoof:
+                m.sweep(foot,[c+UP*5,c-FRONT*2,c+V((-4,0,-8)),c+V((-6,0,-c.z+1))],
+                        [10*r,12*r,14*r,17*r],skin,16)
+                m.sweep(foot,[c,c-UP*5],[12*r,14*r],trim,16)
+                m.sweep(foot,[c+FRONT*11,c+FRONT*19-UP*11],[1.4,2],INK)
+            else:
+                m.oval(foot,c+V((-8,0,-3)),(20*r,14*r,10*r),coat,.2,18)
+                for i in (-1,0,1):
+                    end=c+V((-(22-3*abs(i))*r,i*8*r,7-c.z))
+                    m.oval(foot,end,(11*r,6.4*r,7*r),mane,.05,14)
+                    m.horn(foot,end+UP*3,end+FRONT*10,end+FRONT*16-UP*6,3.8*r,IVORY)
+
+def mane_fur(m,bone,where,width,depth,paint,trim,bulk=1.):
+    for s,side in SIDES:
+        for k in range(4):
+            for j in range(3):
+                root=V(where)+V((j*16-k*3,(width-abs(j-1)*2)*s,depth-14*k-j*5))
+                end=V((20+j*7,(6+j)*s,-34+k*3))*bulk
+                m.sweep(bone,[root,root+end*.53+V((1,s*6,3)),root+end],
+                        [9*bulk,11*bulk,.35],trim if j==2 and k%2==0 else paint,11)
+
+def tail(m,kind,h,coat,trim,mane):
+    p=[h,h+V((33,0,0)),h+V((53,0,-19)),h+V((74,0,-34)),h+V((104,0,-23)),h+V((116,0,-4))]
+    r=[11,15,19,17,10,.25]
+    if kind=='manticore':
+        p=[h,h+V((54,0,7)),h+V((94,0,54)),h+V((85,0,109)),h+V((44,0,131)),h+V((7,0,106))]
+        r=[12,15,13,11,9,6]
+    if kind=='salamander':
+        p=[h,h+V((32,0,-10)),h+V((59,0,-21)),h+V((113,-18,-32)),h+V((137,-37,-22)),h+V((160,-45,7))]
+        r=[23,21,16,12,7,1]
+    if kind in ('bear','ram','goat','lynx','moose','mammoth'):
+        p=[h,h+V((18,0,-3)),h+V((29,0,-14)),h+V((34,0,-28))]
+        r=[9,11,9,2]
+    keys=[]
+    for i,(a,b) in enumerate(zip(p,p[1:])):
+        bone=m.bone('Brush'+str(i),a,b,keys[-1] if keys else 'Body')
+        keys.append(bone)
+        if kind in ('manticore','salamander'):
+            m.oval(bone,a,(r[i]+3,)*3,mane,n=14)
+            m.horn(bone,a,a+UP*r[i],a+UP*r[i]*1.75-FRONT*8,7,FIRE)
+    m.sweep(keys+[keys[-1]],p,r,mane if kind!='salamander' else coat,18,5)
+    if kind=='manticore':
+        m.pivot('Stinger',p[-1],keys[-1])
+        m.oval('Stinger',p[-1],(23,18,20),coat)
+        m.horn('Stinger',p[-1],p[-1]+V((-30,0,-9)),p[-1]+V((-45,0,-36)),14,IVORY)
+    else:
+        m.horn(keys[-1],p[-2],p[-2].lerp(p[-1],.64),p[-1]+(p[-1]-p[-2])*.33,r[-2]+1,trim)
+
+
+def headpiece(m,kind,h,coat,mane,trim,skin,light):
+    head='Head'
+    if kind=='mammoth':
+        m.pivot(head,h,'Neck')
+        m.oval(head,h+V((-18,0,2)),(52,49,58),coat,.07,28)
+        for s,side in SIDES:
+            m.eye(head,h+V((-42,s*38,3)),s,light,1.1)
+            b=m.pivot('Ear'+side,h+V((0,s*29,24)),head)
+            m.oval(b,h+V((4,50*s,-2)),(36,18,46),mane,-.47,22)
+            m.oval(b,h+V((-4,63*s,2)),(22,9,33),trim,-.36,18)
+            m.sweep(head,[h+V(p) for p in [(-43,s*28,-21),(-54,s*37,-49),(-84,47*s,-70),
+                    (-126,s*55,-59),(-143,s*54,-37),(-146,s*49,-9)]],[14,14,12,9,5,.3],IVORY,18,6)
+            m.sweep(head,[h+V((-48,s*31,-28)),h+V((-52,s*36,-42))],[16,17],GOLD)
+        trunk=[h+V(p) for p in [(-46,0,7),(-67,0,-13),(-73,0,-48),(-80,0,-84),(-101,0,-102),(-126,0,-99),(-132,0,-85)]]
+        chain=[]
+        for i,(a,b) in enumerate(zip(trunk,trunk[1:])):
+            bone=m.bone(f'Trunk{i}',a,b,chain[-1] if chain else head)
+            chain.append(bone)
+            m.oval(bone,a,(23-i*2,24-i*2,10),mane if i%2 else trim,.0,17)
+        m.sweep(chain+[chain[-1]],trunk,[24,23,19,16,14,11,10],coat,20,6)
+        m.pivot('Impact',h+V((-143,-54,-37)),head)
+        return
+    hoof=kind in ('goat','ram','moose','pegasus')
+    if hoof:
+        m.pivot(head,h,'Neck')
+        m.sweep(head,[h+V(p) for p in [(19,0,-5),(-10,0,3),(-32,0,-5),(-53,0,-23),(-66,0,-32)]],
+                [(15,18),(28,34),(26,28),(21,16),(18,14)],coat,20,5)
+        m.oval(head,h+V((-64,0,-31)),(18,23,16),skin,.48,20)
+        m.horn(head,h+V((-13,0,-13)),h+V((0,0,-47)),h+V((17,0,-66)),17,mane)
+        for s,side in SIDES:
+            m.oval(head,h+V((-72,16*s,-25)),(7,5,5),INK)
+            m.eye(head,h+V((-31,23*s,5)),s,light,.85)
+            m.sweep(head,[h+V((-47,s*16,3)),h+V((-28,s*25,14)),h+V((3,s*17,28))],[2,7,13],mane)
+            e=m.pivot("Ear"+side,h+V((4,17*s,17)),head)
+            m.horn(e,h+V((0,s*14,14)),h+V((15,s*31,29)),h+V((24,s*42,44)),10,coat)
+            if kind=='ram':
+                points=[h+V(v) for v in [(-22,16*s,18),(-20,29*s,43),(15,39*s,57),(43,41*s,35),
+                        (39,44*s,-8),(5,46*s,-18),(-10,46*s,4),(6,47*s,22)]]
+                m.sweep(head,points,[15,18,18,16,13,10,6,.4],trim,18,6)
+                for i,p in enumerate(points[1:5]):
+                    m.oval(head,p,(19-i,19-i,19-i),0x9c592e,n=17)
+            elif kind=='goat':
+                m.horn(head,h+V((-11,16*s,24)),h+V((4,26*s,65)),h+V((51,28*s,87)),13,IVORY,15)
+            elif kind=='moose':
+                a=h+V((0,15*s,19))
+                b=a+V((37,38*s,43))
+                m.sweep(head,[a,b,a+V((100,74*s,57))],[12,18,5],0xd6904f,15,5)
+                for i in range(5):
+                    x=-26+i*25
+                    base=b+V((x*.77,x*s*.39,x*.21))
+                    m.horn(head,base,base+V((x*.76-21,16*s,29)),base+V((x*.71-36,25*s,45)),11,IVORY)
+            else:
+                for i in range(5):
+                    m.horn(head,h+V((-22+i*9,6*s,20)),h+V((5+i*13,s*13,49-i*5)),
+                           h+V((39+i*16,s*18,38-i*8)),11,mane)
+        m.pivot('Impact',h+V((-65,0,-22)),head)
+        return
+    short=kind in ('lynx','bear','manticore')
+    head,chin=jaw(m,'Neck',h,coat,trim,light,snout=.79 if short else 1.17)
+    if kind!='salamander':
+        m.oval(head,h+V((-46 if short else -70,0,10)),(10,17,9),skin,.15,18)
+        m.oval(head,h+V((-8,0,3)),(24,32,30),coat,-.03,22)
+        for s,side in SIDES:
+            a=h+V((1,s*19,19))
+            e=m.pivot('Ear'+side,a,head)
+            if kind=='bear':
+                m.oval(e,a+V((9,s*6,14)),(13,10,13),mane,n=18)
+                m.oval(e,a+V((7,s*12,14)),(8,7,8),trim)
+            else:
+                p=a+V((12,s*6,24))
+                end=a+V((13 if kind=='lynx' else 26,11*s,47))
+                m.sweep(e,[a,p,end],[14,11,.3],mane,16,4)
+                m.sweep(e,[a+ACROSS*s*9,p+ACROSS*s*6,end-UP*8],[7,7,.3],trim,12)
+                if kind=='lynx':m.horn(e,end-UP*11,end,end+V((8,4*s,20)),4,INK)
+            for i in range(3):
+                a=h+V((-17,23*s,10-10*i))
+                m.horn(head,a,a+V((17,10*s,-6)),a+V((48,11*s,4-i*11)),10,trim if i>0 else mane)
+            if kind in ('hound','jackal','manticore','ravager'):
+                m.horn(head,h+V((0,s*27,12)),h+V((24,s*48,34)),h+V((80,s*32,56)),11,light if kind=='jackal' else IVORY)
+            if kind=='griffin':
+                m.horn(head,h+V((-51,0,6)),h+V((-75,0,6)),h+V((-85,0,-19)),19,0xfda535,16)
+
+
+def animal(m,kind):
+    coat,mane,trim,skin,light=PELLS[kind]
+    heavy=kind in ('bear','mammoth','ravager')
+    hoof=kind in ('goat','ram','moose','pegasus')
+    squat=kind=='salamander'
+    giant=kind=='mammoth'
+    long=kind in ('moose','pegasus')
+    scale=1.28 if giant else 1.22 if long else .56 if squat else .94 if kind=='lynx' else 1.
+    height=(97 if heavy else 88)*scale
+    root=V((54,0,height))
+    spine=V((5,0,height+1))
+    neck=V((-45,0,height+(-2 if squat else 16)))
+    head=V((-79,0,height+(43 if giant else 62 if long else 32 if hoof else -3 if squat else 18)))
+    m.bone('Body',root,spine,'Root')
+    m.bone('Spine',spine,neck)
+    m.bone('Neck',neck,head,'Spine')
+    # Name markers are independent of camera scale and are also useful
+    # attachment anchors while posing the animal in Blender.
+    marker='Matriarch' if giant else 'Grazer' if hoof else 'Prowler' if kind=='lynx' else 'Lizard' if squat else 'Bruin' if heavy else 'Pack'
+    m.pivot(marker,root+V((0,0,31)))
+    f=1.4 if heavy else .82 if squat else 1.03 if hoof else 1.
+    r=[(13*f,16*f),(36*f,40*f),(28*f,32*f),(39*f,47*f),(38*f,40*f),(27*f,26*f)]
+    m.sweep(['Body','Body','Spine','Spine','Neck','Neck'],
+            [root-FRONT*37,root,spine,neck-UP*12,neck.lerp(head,.39),head],r,coat,28,6)
+    m.sweep(['Body','Spine','Spine','Neck'],[root-UP*24*f,spine-UP*26*f,neck-UP*38*f,head-UP*12*f],
+            [13*f,(16*f,11*f),(23*f,19*f),14*f],trim,17)
+    legs(m,'Spine',coat,mane,trim,skin,heavy,hoof,scale,squat)
+    headpiece(m,kind,head,coat,mane,trim,skin,light)
+    tail(m,kind,root-FRONT*24+UP*14,coat,trim,mane)
+    if not squat:
+        mane_fur(m,'Neck',neck+FRONT*16,34*f,26*f,trim if kind in ('ram','griffin') else mane,coat,f)
+        for i in range(8):
+            a=neck+V((i*9-5,0,31*f-i*2))
+            m.horn('Spine',a,a+V((12,0,20)),a+V((33,0,25-i*.9)),13*f,mane,14)
+    if giant:
+        for i in range(7):
+            for s,_ in SIDES:
+                p=V((i*18-46,s*(46-5*sin(i)),height-5))
+                m.horn('Body' if i>3 else 'Spine',p,p+V((6,s*5,-29)),p+V((18,3*s,-63)),15,trim if i%2 else mane)
+        m.sweep('Neck',[neck,neck.lerp(head,.32),neck.lerp(head,.66)],[59,60,51],0x27274b,28)
+        m.sweep('Neck',[neck,neck.lerp(head,.18)],[60,61],GOLD,28)
+    if kind in ('alpha','ravager','hound','jackal','salamander','frost','lynx','manticore'):
+        for i in range(6):
+            x=i*20-42
+            for s,_ in SIDES:
+                base=V((x,(32 if i<2 else 24)*s*f,height+16))
+                b='Body' if i>2 else 'Spine'
+                if kind=='lynx':
+                    m.oval(b,base,(8,5,10),mane,.43)
+                    m.oval(b,base+V((9,0,-14)),(4,6,5),mane,.2)
+                else:
+                    m.horn(b,base,base+V((9,s*6,25)),base+V((38,9*s,47-i*3)),12,
+                           trim if i%2 else light if kind in ('hound','jackal','salamander') else mane,13)
+                    m.sweep(b,[base,base+V((10,5*s,-12)),base+V((18,3*s,-28))],[3,5,1],light if i%2 else trim,9)
+    if kind in ('pegasus','griffin','manticore'):
+        from .flight import wings
+        wings(m,'Spine',neck,kind=='manticore',mane,trim,coat,1.03)

@@ -96,9 +96,10 @@ private:
     Bestiary::Form Shape;
     double BeastPhase = 0;
     UPROPERTY() TObjectPtr<class USkeletalMesh> OpponentMesh;
-    double EnemyMark = 162;
+    double EnemyMark = 162, GuardZ = 98;
     void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action);
     bool AnimatedReview=false, Studying=false, Forms=false;
+    FVector BladeContact = FVector(0, 42, 105);
     FVector MonsterContact = FVector(0,-90,130);
     FString Sequence;
     FString LinePhase;
@@ -126,8 +127,6 @@ private:
     bool WasRigged=false, Dispersing=false, Retreat=false;
     void RetireEnemy(bool Defeated);
     void FadeEnemy();
-    UPROPERTY() TObjectPtr<class USkeletalMesh> Boar;
-    UPROPERTY() TObjectPtr<class USkeletalMesh> Hare;
     UPROPERTY() TObjectPtr<UMaterialInterface> ContactShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sparks;
     FQuestSession Run;
