@@ -1,8 +1,7 @@
-"""Open copies of real ascent checkpoints in the playable bridge.
+"""Replay Ascent checkpoints against the normal-clock public bridge.
 
-This runner uses the shipped game clock, no debug features, no save edits
-and only the four public calls the editor uses. A copy per checkpoint keeps
-the long-run evidence immutable. Also records menu frames for -QuestReview.
+Open a disposable copy of each generated account. Run with --check-only
+to verify the controls without refreshing any visual-review captures.
 """
 import argparse
 import ctypes as c
@@ -10,14 +9,17 @@ import json
 import os
 import time
 from pathlib import Path
-from shutil import copyfile
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 arg = argparse.ArgumentParser(description=__doc__)
 arg.add_argument("run", type=Path)
+arg.add_argument("--check-only", action="store_true")
 args = arg.parse_args()
 run = args.run.resolve()
+if run.parent != (root / "Saved/Ascent").resolve() or not run.name.startswith("run-"):
+    arg.error("Choose a generated run-* directory under Unreal/Saved/Ascent")
+
 q = c.CDLL(str(root / "Bridge/target/debug/libquest_bridge.dylib"))
 q.quest_start.restype = c.c_void_p
 q.quest_step.argtypes = [c.c_void_p]
@@ -28,21 +30,125 @@ q.quest_stop.argtypes = [c.c_void_p]
 q.quest_stop.restype = None
 
 os.environ.pop("QUEST_ACT2", None)
+os.environ.pop("QUEST_IMPORT_REVIEW", None)
 os.environ.update(QUEST_UNREAL_SAVE="1", QUEST_UNREAL_ROSTER="1")
 captures = {}
 seen = set()
-stops = sorted(run.glob("save-*"), key=lambda p: int(p.name.split("-")[1]))
+stops = sorted((p for p in run.glob("save-*") if p.name[5:].isdigit() and p.is_dir()
+                and not p.is_symlink()), key=lambda p: int(p.name[5:]))
 assert stops, "Supply a run-* directory from ascent.py with checkpoint saves"
+
+# Assert the actual native menu contract. The terminal fallback text is
+# optional and does not indicate that Unreal received the correct panel.
+menus = {
+    "A": ("Awards", "achievements", "entries"),
+    "G": ("Exchange", "exchange", "items"),
+    "S": ("Forge", "forge", "slots"),
+    "H": ("Halls", "haven", "rooms"),
+    "L": ("Patterns", "loom", "nodes"),
+    "D": ("Warband", "deep", "tabs"),
+    "U": ("Ascension", "decision", "AscensionConfirm"),
+    "P": ("Prestige", "decision", "PrestigeConfirm"),
+}
+available, locked = set(), set()
+reports_claimed = 0
+
+
+def checkpoint(folder):
+    result = {}
+    for name in ("rowan", "achievements", "enhancement", "haven", "deep", "loom"):
+        file = folder / (name + ".json")
+        assert not file.is_symlink(), file
+        if file.is_file():
+            result[file.name] = (file.stat().st_mtime_ns, file.read_bytes())
+    return result
+
+
+def check_menu(frame, key):
+    _, panel, field = menus[key]
+    data = (frame["panel"] or {}).get(panel)
+    assert data and data["hints"], (src, key, panel)
+    if panel == "decision":
+        assert data["mode"] == field, (src, key, data["mode"])
+    else:
+        assert data[field], (src, key, field)
+    return data
+
+
+def check_paid_trial(press, save):
+    """Exercise the original random draw, a confirmed loss and its real input gate."""
+    menu = press("G")["panel"]["exchange"]
+    if not menu["enabled"]:
+        assert press("Escape")["panel"] is None
+        return
+    wins = json.loads((save / "achievements.json").read_text())["total_minigame_wins"]
+    balance, paid = menu["balance"], menu["after"]
+    assert paid == balance - menu["cost"] < balance
+    assert press("Enter")["panel"]["exchange"]["phase"] == "InvokeTrialConfirm"
+    assert press("N")["panel"]["exchange"]["balance"] == balance
+    drawing = press("Enter", "Y")["panel"]["exchange"]
+    assert drawing["phase"] == "InvokeTrialRolling" and drawing["balance"] == paid
+    timeout = time.monotonic() + drawing["animation"]["durationMs"] / 1000 + 1
+    while not drawing["animation"]["canSkip"]:
+        assert time.monotonic() < timeout, "The trial draw never permitted skipping"
+        time.sleep(.02)
+        drawing = press("")["panel"]["exchange"]
+    pick = press("Enter", "Down")["panel"]["exchange"]
+    assert pick["phase"] == "InvokeTrial" and pick["cursor"] == 1
+    kinds = [choice["trialKind"] for choice in pick["items"]]
+    assert len(kinds) == len(set(kinds)) == 3
+    chosen = kinds[pick["cursor"]]
+    assert press("Escape")["panel"]["exchange"]["phase"] == "InvokeTrialForfeitConfirm"
+    assert press("Escape")["panel"]["exchange"]["items"] == pick["items"]
+    offers = press("Enter")["panel"]["board"]
+    assert offers["kind"] == "Menu" and not offers["detail"]
+    assert [o["kind"] for o in offers["offers"]] == [chosen]
+    assert "[Tab]" in press("Escape")["actions"]
+    assert press("Escape")["panel"]["decision"]["mode"] == "QuitConfirm"
+    assert press("Escape")["panel"] is None
+    assert press("Tab")["panel"]["board"]["offers"] == offers["offers"]
+    detail = press("Enter")["panel"]["board"]
+    assert detail["detail"]
+    tier = detail["tiers"][detail["tier"]]
+    before = press("Enter")
+    board = before["panel"]["board"]
+    assert board["kind"] == chosen and board["difficulty"] == tier["name"]
+    assert board["reward"] == tier["reward"]
+    if board.get("waiting"):
+        assert press("Escape")["panel"]["board"]["waiting"]
+        assert not press("SpaceBar")["panel"]["board"]["waiting"]
+    assert press("Escape")["panel"]["board"]["forfeit"]
+    assert not press("A")["panel"]["board"]["forfeit"]
+    result = press("Escape", "Escape")["panel"]["board"]
+    assert result["outcome"] == "Loss" and result["closeInMs"] == -1
+    armed = press("Enter")["panel"]["board"]
+    assert 0 < armed["closeInMs"] <= armed["closeDelayMs"]
+    early = press("Escape")["panel"]["board"]
+    assert early["outcome"] == "Loss" and 0 < early["closeInMs"] <= armed["closeInMs"]
+    time.sleep(early["closeInMs"] / 1000 + .02)
+    after = press("Enter")
+    assert after["panel"] is None and "[Tab]" not in after["actions"]
+    for field in ("level", "xp", "prestige", "equipment"):
+        assert before[field] == after[field], (chosen, field, "changed on loss")
+    assert press("G")["panel"]["exchange"]["balance"] == paid
+    assert press("Escape")["panel"] is None
+    assert press("Escape")["panel"].get("lobby")
+    assert json.loads((save / "rowan.json").read_text())["stormglass"] == paid
+    assert json.loads((save / "achievements.json").read_text())["total_minigame_wins"] == wins
+    print("Verified one paid", chosen, "trial, loss cooldown and saved debit.")
+
+
 for src in stops:
-    prior = json.loads((src / "rowan.json").read_text())
+    originals = checkpoint(src)
+    prior = json.loads(originals["rowan.json"][1])
     original = prior["zone_progression"]
     area = original["current_zone_id"]
     with TemporaryDirectory() as tmp:
         save = Path(tmp) / "Saved/QuestProfiles"
         save.mkdir(parents=True)
-        for file in src.glob("*.json"):
-            copyfile(file, save / file.name)
-        os.environ["QUEST_DIR"] = str(save)
+        for filename, (_, data) in originals.items():
+            (save / filename).write_bytes(data)
+        os.environ.update(QUEST_DIR=str(save), QUEST_CLI_DIR=str(Path(tmp) / "terminal"))
         session = q.quest_start()
         assert session, src
 
@@ -56,87 +162,139 @@ for src in stops:
             assert lobby["panel"]["lobby"]["heroes"][0]["name"] == prior["character_name"]
             if src == stops[-1]:
                 hero_before = (save / "rowan.json").read_bytes()
-                press("A", "T", "Enter", "Escape")
+                titles = press("A", "T")["panel"]["achievements"]
+                assert titles["lobby"] and titles["titlesOpen"] and titles["titles"]
+                selected = titles["titles"][titles["titleSelected"]]
+                press("Enter", "Escape")
                 chosen = json.loads((save / "achievements.json").read_text())["selected_title"]
-                assert chosen, "a pre-game title choice must persist"
+                assert chosen == selected["id"], "a pre-game title choice must persist"
                 q.quest_stop(session)
                 session = q.quest_start()
                 assert session
-                assert json.loads(q.quest_step(session))["journal"]["title"]
+                restored = json.loads(q.quest_step(session))
+                assert restored["panel"]["lobby"]["title"] == selected["name"]
                 assert (save / "rowan.json").read_bytes() == hero_before
                 press("A", "T", "BackSpace", "Escape")
                 assert not json.loads((save / "achievements.json").read_text())["selected_title"]
-                print("Title selection and clearing persisted at the roster without editing the hero.")
+                assert (save / "rowan.json").read_bytes() == hero_before
+                print("Roster title selection and clearing persisted without editing the hero.")
             loaded = press("Enter")
             credit = bool(loaded["panel"])
             if credit:
+                assert loaded["panel"]["decision"]["mode"] == "OfflineWelcome", src
                 loaded = press("Enter")
+            assert loaded["panel"] is None and loaded["hero"] == prior["character_name"], src
             assert loaded["zoneId"] == area, src
-            assert loaded["subId"] == original["current_subzone_id"]
-            for k, name in [("level","character_level"),("prestige","prestige_rank"),("xp","character_xp")]:
-                if not credit:
-                    assert loaded[k] == prior[name], (src,k,loaded[k],prior[name])
+            assert loaded["subId"] == original["current_subzone_id"], src
             if credit:
-                assert loaded["level"]>=prior["character_level"]
+                assert loaded["level"] >= prior["character_level"]
+            else:
+                for key, name in [("level", "character_level"), ("prestige", "prestige_rank"),
+                                  ("xp", "character_xp")]:
+                    assert loaded[key] == prior[name], (src, key, loaded[key], prior[name])
             assert loaded["journal"]["ready"] == prior.get("vessel_signal_discovered", False)
-            label = f"Passed{area:02}"
-            if area not in seen:
-                captures[label] = loaded
+            captures.setdefault(f"Passed{area:02}", loaded)
             seen.add(area)
+
+            # Verify each shortcut against the HUD, including locked features.
+            # Never Escape from the field when a locked key did nothing.
             current = json.loads(q.quest_step(session))
             if current["panel"]:
+                assert current["panel"].get("decision"), (src, current["panel"].keys())
                 current = press("Enter")
-            if current["panel"]:
-                continue
-            if "Deep" in current["actions"] and "Running" not in captures:
-                captures["Running"] = press("D")
-                press("Escape")
-            if area >= 12 and "Zone 12" not in captures and "Haven" in current["actions"]:
-                captures["Zone 12"] = current
-                captures["BuiltHaven"] = press("H")
-                press("Escape")
-                captures["Ascension"] = press("U")
-                press("Escape")
-            if area >= 22 and area < 30:
-                captures["Network"] = press("L")
-                press("Escape")
-            if src == stops[-1]:
-                for key,tag in [("A","Awards"), ("G","Exchange"),("S","Forge"),("H","Halls"),("L","Patterns"),("D","Warband")]:
-                    menu = press(key)
+            assert current["panel"] is None, src
+            for key, (tag, panel, field) in menus.items():
+                advertised = f"[{key}]" in current["actions"]
+                menu = press(key)
+                if not advertised:
+                    assert menu["panel"] is None, (src, key, "unadvertised shortcut opened")
+                    locked.add(key)
+                    continue
+                data = check_menu(menu, key)
+                available.add(key)
+                if key == "A":
+                    assert not data["lobby"] and not data["titlesOpen"]
+                if key == "D" and not data["reports"]:
+                    if "Running" not in captures or data["active"]:
+                        captures["Running"] = menu
+                if key == "H" and area >= 12 and "Zone 12" not in captures:
+                    captures["Zone 12"] = current
+                    captures["BuiltHaven"] = menu
+                if key == "U" and area >= 12:
+                    captures.setdefault("Ascension", menu)
+                if key == "L" and (area < 30 or "Network" not in captures):
+                    captures["Network"] = menu
+                if src == stops[-1] and key not in ("U", "P"):
                     if key == "G":
                         # Wait for the original Exchange entrance animation.
                         time.sleep(.23)
                         menu = press("")
-                    assert menu["panel"] and menu["panel"]["runs"],tag
+                        check_menu(menu, key)
                     captures[tag] = menu
                     if key == "A":
                         title = press("T")
                         captures["Honours"] = title
-                        assert title["panel"] != menu["panel"]
-                        press("Enter")
-                        if press("")["panel"]:
-                            press("Escape")
-                        if press("")["panel"]:
-                            press("Escape")
-                    else:
-                        press("Escape")
-                    assert not press("")["panel"],tag
-                assert press("T")["panel"] is None
-                assert press("V")["panel"] is None
+                        chooser = title["panel"]["achievements"]
+                        assert chooser["titlesOpen"] and chooser["titles"]
+                        equipped = press("Enter")["panel"]["achievements"]
+                        assert not equipped["titlesOpen"] and equipped["activeTitle"]
+                if key == "D":
+                    # A completed mission blocks Escape until explicitly
+                    # collected. Its XP is granted here, once per report.
+                    while data["reports"]:
+                        assert data["modal"]["kind"] == "Report"
+                        before = press("Escape")
+                        assert before["panel"]["deep"]["reports"] == data["reports"]
+                        pending = json.loads((save / "deep.json").read_text())["prestige"]["pending_results"]
+                        assert len(pending) == data["reports"]
+                        reward = pending[0]["result"]["xp_earned"]
+                        after = press("Enter")
+                        data = after["panel"]["deep"]
+                        assert data["reports"] == len(pending) - 1
+                        assert before["xp"] + reward == after["xp"]
+                        assert json.loads((save / "rowan.json").read_text())["character_xp"] == after["xp"]
+                        remaining = json.loads((save / "deep.json").read_text())["prestige"]["pending_results"]
+                        assert remaining == pending[1:]
+                        reports_claimed += 1
+                closed = press("Escape")
+                assert closed["panel"] is None, (src, tag, "did not close")
+            assert press("T")["panel"] is None
+            assert press("V")["panel"] is None
+            if src == stops[-1]:
                 for _ in range(450):
                     current = json.loads(q.quest_step(session))
                     if current["panel"]:
                         press("Enter")
                     elif current["enemy"] and not current["dungeon"] and not current["fish"]:
                         break
-                for name in ["Signal","SheetHero","SheetGear","SheetLog","SheetPath"]:
+                for name in ["Signal", "SheetHero", "SheetGear", "SheetLog", "SheetPath"]:
                     captures[name] = current
-                print("Last checkpoint",src.name, current["journal"]["path"])
+                print("Last checkpoint", src.name, current["journal"]["path"])
+                if "[G]" in current["actions"]:
+                    # Reload the copy to clear transient invitations. Test the
+                    # paid branch after recording all unmodified screenshots.
+                    q.quest_stop(session)
+                    session = q.quest_start()
+                    assert session
+                    fresh = press("Enter")
+                    if fresh["panel"]:
+                        assert fresh["panel"]["decision"]["mode"] == "OfflineWelcome"
+                        fresh = press("Enter")
+                    assert fresh["panel"] is None and "[Tab]" not in fresh["actions"]
+                    check_paid_trial(press, save)
         finally:
-            q.quest_stop(session)
+            if session:
+                q.quest_stop(session)
         assert not (save / ".git").exists()
-out = root / "Saved/ArtReview"
-out.mkdir(parents=True,exist_ok=True)
-(out / "Ascent.json").write_text(json.dumps({k:v for k,v in captures.items() if not k.startswith("Passed")}))
-(out / "Route.json").write_text(json.dumps({k:v for k,v in captures.items() if k.startswith("Passed")}))
-print(len(stops),"save checkpoints reloaded and stepped through UE bridge in",len(seen),"zones")
+    assert checkpoint(src) == originals, (src, "source checkpoint changed")
+
+if not args.check_only:
+    out = root / "Saved/ArtReview"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "Ascent.json").write_text(json.dumps(
+        {k: v for k, v in captures.items() if not k.startswith("Passed")}))
+    (out / "Route.json").write_text(json.dumps(
+        {k: v for k, v in captures.items() if k.startswith("Passed")}))
+print(len(stops), "save checkpoints reloaded and stepped through UE bridge in", len(seen), "zones")
+print("Verified", reports_claimed, "blocking mission reports and their persisted XP awards")
+print("Opened and dismissed", sorted(available), "and verified locked shortcuts", sorted(locked))

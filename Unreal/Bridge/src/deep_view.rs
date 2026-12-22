@@ -1128,6 +1128,9 @@ mod tests {
         s.input("Text:?");
         capture(&mut s, &mut frames, "FixtureRosterHelp", "Roster");
         s.input("Right");
+        // This pool was refreshed at the system clock. Accelerated campaign
+        // pools retain their own simulated refresh time when inspected.
+        capture(&mut s, &mut frames, "FixtureRecruit", "Recruit");
         s.input("Text:?");
         capture(&mut s, &mut frames, "FixtureRecruitHelp", "Recruit");
         s.input("Right");

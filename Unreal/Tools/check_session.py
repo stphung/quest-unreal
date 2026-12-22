@@ -16,6 +16,10 @@ q.quest_stop.argtypes = [c.c_void_p]
 q.quest_stop.restype = None
 
 
+# Never let editor review settings point a probe at a personal CLI folder.
+os.environ.pop('QUEST_IMPORT_REVIEW', None)
+
+
 def send(handle, key):
     return json.loads(q.quest_input(handle, key.encode(), 0))
 
@@ -24,6 +28,7 @@ with TemporaryDirectory() as tmp:
     os.environ.pop('QUEST_ACT2', None)
     os.environ.pop('QUEST_UNREAL_ROSTER', None)
     os.environ['QUEST_UNREAL_SAVE'] = '1'
+    os.environ['QUEST_CLI_DIR'] = str(Path(tmp) / 'terminal')
     os.environ['QUEST_DIR'] = tmp
     assert not q.quest_start(), 'An unrelated save folder must be rejected'
     save = Path(tmp) / 'Saved/QuestProfiles'
@@ -33,7 +38,10 @@ with TemporaryDirectory() as tmp:
     try:
         start = json.loads(q.quest_step(session))
         assert start['zoneId'] == 1 and start['subId'] == 1
-        assert send(session, 'A')['panel']['runs']
+        for command in ('H', 'S', 'G', 'D', 'U', 'L', 'P', 'T', 'V'):
+            assert send(session, command)['panel'] is None, command
+        awards = send(session, 'A')['panel']['achievements']
+        assert awards['entries'] and not awards['lobby'] and not awards['titlesOpen']
         assert send(session, 'Escape')['panel'] is None
         for _ in range(480):
             state = json.loads(q.quest_step(session))
@@ -57,6 +65,8 @@ with TemporaryDirectory() as tmp:
 # touched. No fixture characters here.
 with TemporaryDirectory() as tmp:
     os.environ['QUEST_UNREAL_ROSTER'] = '1'
+    cli = Path(tmp) / 'terminal'
+    os.environ['QUEST_CLI_DIR'] = str(cli)
     save = Path(tmp) / 'Saved/QuestProfiles'
     os.environ['QUEST_DIR'] = str(save)
     shots = {}
@@ -91,7 +101,13 @@ with TemporaryDirectory() as tmp:
     try:
         assert names(step(5)) == []
         assert not (save / 'rowan.json').exists()
+        # Import is available even before the mandatory first hero exists.
+        picker = press('Tab')['panel']['accounts']
+        assert picker['import'] and not picker['enabled'] and picker['warning']
+        assert not press('Enter')['panel']['accounts']['confirm']
+        assert slot(press('Escape'))['page'] == 'create' and not cli.exists()
         assert slot(press('Enter'))['page'] == 'create'
+
         shots['Create'] = enter('Rowan')
         assert names(press('Enter')) == ['Rowan']
         press('N')
@@ -118,8 +134,15 @@ with TemporaryDirectory() as tmp:
         assert len(names(press('Enter'))) == 2
         shots['Achievements'] = press('A')
         shots['Titles'] = press('T')
-        assert shots['Titles']['panel']['runs']
+        awards = shots['Achievements']['panel']['achievements']
+        assert awards['entries'] and awards['lobby'] and not awards['titlesOpen']
+        titles = shots['Titles']['panel']['achievements']
+        assert titles['titlesOpen'] and isinstance(titles['titles'], list)
         assert len(names(press('Escape','Escape'))) == 2
+        # The startup browser remembers its category independently of gameplay.
+        assert press('A', 'Right')['panel']['achievements']['category'] == 1
+        assert press('Escape', 'A')['panel']['achievements']['category'] == 1
+        press('Escape')
         first = press('Enter')
         hero = first['hero']
         for _ in range(500):
@@ -130,10 +153,10 @@ with TemporaryDirectory() as tmp:
         assert press('T')['panel'] is None
         selection = home()
         assert hero in names(selection)
-        previous = names(press('T'))
+        roster = press('T')
         assert not (save/'.git').exists()
-        index = previous.index(hero)
-        restored = press(*(['Down'] * index), 'Enter')
+        offset = names(roster).index(hero) - slot(roster)['cursor']
+        restored = press(*(['Down' if offset > 0 else 'Up'] * abs(offset)), 'Enter')
         assert restored['hero'] == hero
         snap = press('')
         q.quest_stop(session)
@@ -142,9 +165,32 @@ with TemporaryDirectory() as tmp:
         restored = press(*(['Down'] * previous.index(hero)), 'Enter')
         for k in ('hero','xp','level','prestige','equipment','zoneId','subId'):
             assert snap[k]==restored[k], k
+
+        # Select a renamed export and approve it using the same messages as UE.
+        home()
+        original = {p.name: p.read_bytes() for p in save.glob('*.json')}
+        cli.mkdir()
+        exported = cli / 'my hero.json'
+        exported.write_bytes(original[hero.lower()+'.json'])
+        (cli / 'achievements.json').write_bytes(original['achievements.json'])
+        source = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in cli.iterdir()}
+        review = press('Tab', 'QuestImport:' + str(exported))['panel']['accounts']
+        assert review['enabled'] and not review['confirm']
+        assert [h['name'] for h in review['details']['heroes']] == [hero]
+        assert review['details']['shared'] == ['Achievements']
+        assert press('Enter')['panel']['accounts']['confirm']
+        assert not press('Escape')['panel']['accounts']['confirm']
+        assert not list(save.glob('import-*'))
+        copy = press('Enter', 'Enter')
+        assert names(copy) == [hero] and slot(copy)['account'].startswith('CLI copy')
+        assert press('Enter')['hero'] == hero
+        home()
+        assert sorted(names(press('Tab','Down','Enter'))) == sorted(previous)
+        assert {p.name: p.read_bytes() for p in save.glob('*.json')} == original
+        assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in cli.iterdir()} == source
     finally:
         q.quest_stop(session)
-    print('Roster, confirmed deletion, account browser and local save/resume passed.')
+    print('Roster, deletion, titles, save/resume, CLI import and return to local heroes passed.')
     if os.environ.get('QUEST_CAPTURE_FIXTURES'):
         target = ROOT / 'Saved/ArtReview/Profiles.json'
         target.parent.mkdir(exist_ok=True,parents=True)
