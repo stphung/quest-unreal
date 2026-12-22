@@ -9,12 +9,12 @@ if [[ ! -x "$editor" ]]; then
     echo 'Set UE_ROOT to your UE_5.9 installation.' >&2
     exit 1
 fi
-cargo build --locked --manifest-path Bridge/Cargo.toml
+cargo build --release --locked --manifest-path Bridge/Cargo.toml
 "$engine/Build/BatchFiles/Mac/Build.sh" QuestEditor Mac Development \
     -Project="$project" -NoHotReloadFromIDE -WaitMutex
-options=(-game -nosplash -nop4 -windowed -ResX=1600 -ResY=900)
+options=(-game -QuestRelease -nosplash -nop4 -windowed -ResX=1600 -ResY=900)
 unset QUEST_UNREAL_SAVE QUEST_UNREAL_ROSTER QUEST_ACT2
-export QUEST_DIR="$PWD/Saved/QuestProfiles"
+export QUEST_DIR="$PWD/Saved/QuestProfiles" QUEST_BRIDGE_RELEASE=1
 if [[ "${1:-}" == --check ]]; then
     options+=(-QuestCheck -RenderOffscreen -unattended -nosound -ForceRes)
     shift

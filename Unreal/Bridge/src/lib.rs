@@ -325,9 +325,10 @@ pub unsafe extern "C" fn quest_input(
 ) -> *const c_char {
     let session = unsafe { &mut *session };
     if ms > 0 {
-        if !session.resume_from_sleep() {
-            session.realtime(ms)
-        }
+        // Match the terminal's order on wake. Each original game caps
+        // its own physics step before Quest checks for suspension.
+        session.realtime(ms);
+        session.resume_from_sleep();
     } else {
         let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
         session.input(&name);

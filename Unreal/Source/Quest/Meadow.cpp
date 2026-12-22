@@ -82,8 +82,19 @@ bool UQuestViewport::InputKey(const FInputKeyEventArgs &Args)
     const FKey &K = Args.Key;
     if (K == EKeys::LeftShift || K == EKeys::RightShift)
         Shift = Args.Event != IE_Released;
-    if (Args.Event != IE_Pressed && Args.Event != IE_Repeat)
+    if (Args.Event == IE_Repeat)
+    {
+        Printable = false;
+        SuppressCharacter = true;
+        return true;
+    }
+    if (Args.Event != IE_Pressed)
+    {
+        if (Args.Event == IE_Released)
+            SuppressCharacter = false;
         return Super::InputKey(Args);
+    }
+    SuppressCharacter = false;
     Printable = false;
     const FKey Digits[] = {EKeys::Zero, EKeys::One, EKeys::Two,   EKeys::Three, EKeys::Four,
                            EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
@@ -122,6 +133,11 @@ bool UQuestViewport::InputChar(FViewport *Source, int32 Id, TCHAR Ch)
 {
     if (Ch >= 32 && Ch != 127 && !(Ch >= 0xf700 && Ch <= 0xf8ff))
     {
+        if (SuppressCharacter)
+        {
+            SuppressCharacter = false;
+            return true;
+        }
         const FString Typed = TEXT("Text:") + FString::Chr(Ch);
         if (Printable && !Commands.IsEmpty())
             Commands.Last() = Typed;
@@ -131,6 +147,42 @@ bool UQuestViewport::InputChar(FViewport *Source, int32 Id, TCHAR Ch)
         return true;
     }
     return Super::InputChar(Source, Id, Ch);
+}
+
+void UQuestViewport::Discard()
+{
+    Commands.Reset();
+    Printable = false;
+}
+void UQuestViewport::Drain(TArray<FString> &Pending)
+{
+    // Same FIFO bound as Quest's terminal event loop. Greater pastes stay
+    // in order without starving a time-sensitive challenge.
+    constexpr int MaxEvents = 32;
+    if (Commands.Num() <= MaxEvents)
+    {
+        Swap(Pending, Commands);
+        Printable = false;
+    }
+    else
+    {
+        Pending.Append(Commands.GetData(), MaxEvents);
+        Commands.RemoveAt(0, MaxEvents, EAllowShrinking::No);
+    }
+}
+void UQuestViewport::TryKey(FKey Key, TCHAR Character, bool WithRepeat)
+{
+    auto Emit = [&](EInputEvent Event) {
+        const FInputKeyEventArgs KeyArgs(Viewport, FInputDeviceId::CreateFromInternalId(0), Key, Event,
+                                         FPlatformTime::Cycles64());
+        InputKey(KeyArgs);
+        if (Character && Event != IE_Released)
+            InputChar(Viewport, 0, Character);
+    };
+    Emit(IE_Pressed);
+    if (WithRepeat)
+        Emit(IE_Repeat);
+    Emit(IE_Released);
 }
 
 AMeadowGameMode::AMeadowGameMode()
@@ -383,17 +435,16 @@ void AMeadowHUD::BeginPlay()
     else if (!Reviewing)
         Ready = Run.Open();
     if (Ready)
+    {
         Pose();
+        LastRealtime = LastStep = FPlatformTime::Seconds();
+    }
     else
         UE_LOG(LogTemp, Error, TEXT("Quest bridge missing. Run Unreal/play.sh to build the Rust session."));
 }
 
-void AMeadowHUD::Advance()
+void AMeadowHUD::ReceiveStep(int OldLevel)
 {
-    const int OldLevel = Run.Number(TEXT("level"));
-    Ready = Run.Advance();
-    if (!Ready)
-        return;
     if (double Damage = Run.Frame->GetNumberField(TEXT("strike")))
     {
         Strike = Damage;
@@ -979,13 +1030,57 @@ void AMeadowHUD::Tick(float Dt)
             return;
         }
     }
+    Clock += Dt;
+    HitTime += Dt;
+    HurtTime += Dt;
+    SpawnTime += Dt;
+    RewardTime += Dt;
+    NoticeTime += Dt;
+
+    auto *Viewport = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
+    // Strategy games discard commands during the opponent's turn. Never
+    // buffer one of those presses into a second player turn.
+    if (Run.Waiting())
+    {
+        if (Viewport)
+            Viewport->Discard();
+        const int OldLevel = Run.Number(TEXT("level"));
+        const auto Status = Run.Collect(false);
+        if (Status == FQuestSession::EResult::Failed)
+        {
+            Ready = false;
+            return;
+        }
+        if (Status == FQuestSession::EResult::Ready)
+        {
+            ReceiveStep(OldLevel);
+            LastStep = FPlatformTime::Seconds();
+            LastRealtime = LastStep;
+        }
+        Pose();
+        return;
+    }
     TArray<FString> Pending;
-    if (auto *Viewport = Cast<UQuestViewport>(GetWorld()->GetGameViewport()))
-        Swap(Pending, Viewport->Commands);
-    if (Smoke && ReviewFrame == 60)
-        Pending.Add(TEXT("A"));
-    if (Smoke && ReviewFrame == 103)
-        Pending.Add(TEXT("Escape"));
+    if (Viewport)
+    {
+        if (Smoke && ReviewFrame == 60)
+        {
+            // Drive the viewport, including the paired OS character event.
+            Viewport->TryKey(EKeys::A, 'a', true);
+            if (Viewport->Commands.Num() != 1 || Viewport->Commands.Last() != TEXT("Text:a"))
+                UE_LOG(LogTemp, Error, TEXT("Quest key repeat escaped into commands"));
+        }
+        if (Smoke && ReviewFrame == 103)
+            Viewport->TryKey(EKeys::Escape, 0, true);
+        Viewport->Drain(Pending);
+    }
+    bool Resumed = false;
+    auto CheckWake = [&]() {
+        if (!Run.Flag(TEXT("resumed")))
+            return;
+        LastStep = LastRealtime = FPlatformTime::Seconds();
+        Resumed = true;
+    };
     for (const FString &KeyName : Pending)
     {
         const bool Panel = Run.Object(TEXT("panel")).IsValid();
@@ -1022,6 +1117,7 @@ void AMeadowHUD::Tick(float Dt)
         Ready = Run.Send(KeyName);
         if (!Ready)
             return;
+        CheckWake();
         if (Run.Flag(TEXT("quit")))
         {
             PlayerOwner->ConsoleCommand(TEXT("quit"));
@@ -1030,32 +1126,41 @@ void AMeadowHUD::Tick(float Dt)
         if (Run.Object(TEXT("panel")))
             Sheet = HiddenUI = false;
     }
-    if (Run.Flag(TEXT("realtime")))
+    const double Current = FPlatformTime::Seconds();
+    if (!Resumed && Run.Flag(TEXT("realtime")))
     {
-        RealtimeMs += Dt * 1000;
-        if (RealtimeMs >= Run.Number(TEXT("frameMs")))
+        const uint64 Elapsed = static_cast<uint64>(FMath::Max(0., Current - LastRealtime) * 1000.);
+        if (Elapsed >= uint64(Run.Number(TEXT("frameMs"))))
         {
-            const uint64 Elapsed = static_cast<uint64>(RealtimeMs);
-            RealtimeMs -= Elapsed;
             Ready = Run.Send(TEXT(""), Elapsed);
             if (!Ready)
                 return;
+            CheckWake();
+            LastRealtime = FPlatformTime::Seconds();
         }
     }
     else
-        RealtimeMs = 0;
-    Clock += Dt;
-    HitTime += Dt;
-    HurtTime += Dt;
-    SpawnTime += Dt;
-    RewardTime += Dt;
-    NoticeTime += Dt;
-    Accumulator += Dt;
-    const float StepSeconds = Run.Number(TEXT("tickMs")) * .001f;
-    while (Accumulator >= StepSeconds && Ready)
+        LastRealtime = Current;
+    // Exactly one regular tick per interval, including during challenges.
+    // Don't burst through simulated turns after sleeping or AI work.
+    if (!Resumed && (Current - LastStep) * 1000. >= Run.Number(TEXT("tickMs")))
     {
-        Advance();
-        Accumulator -= StepSeconds;
+        const int OldLevel = Run.Number(TEXT("level"));
+        const auto Overlay = Run.Object(TEXT("panel"));
+        const Trials::View *Trial = nullptr;
+        bool Opponent = false;
+        if (Overlay && Overlay->TryGetObjectField(TEXT("board"), Trial))
+            (*Trial)->TryGetBoolField(TEXT("ai"), Opponent);
+        Run.BeginStep();
+        if (!Opponent)
+        {
+            Ready = Run.Collect(true) == FQuestSession::EResult::Ready;
+            if (!Ready)
+                return;
+            CheckWake();
+            ReceiveStep(OldLevel);
+            LastStep = FPlatformTime::Seconds();
+        }
     }
     if (Ready)
     {

@@ -12,7 +12,7 @@
 #include "Chamber.h"
 #include "Meadow.generated.h"
 
-// Keep text entry and repeated cursor movement in OS event order. Polling
+// Keep text entry and discrete key presses in OS event order. Polling
 // one key each render frame can drop letters or reorder rapid commands.
 UCLASS()
 class UQuestViewport : public UGameViewportClient
@@ -22,10 +22,13 @@ class UQuestViewport : public UGameViewportClient
     virtual bool InputKey(const FInputKeyEventArgs &Args) override;
     virtual bool InputChar(FViewport *Source, int32 Id, TCHAR Ch) override;
     TArray<FString> Commands;
+    void Discard();
+    void Drain(TArray<FString> &Pending);
+    void TryKey(FKey Key, TCHAR Character, bool WithRepeat = false);
 
   private:
     bool Printable = false;
-    bool Shift = false;
+    bool Shift = false, SuppressCharacter = false;
 };
 
 UCLASS()
@@ -117,7 +120,8 @@ class AMeadowHUD : public AHUD
     Rowan::StrikePoint BladeTrace, MonsterTrace;
     FString Sequence;
     FString LinePhase;
-    float LineTime = -1, RealtimeMs = 0;
+    float LineTime = -1;
+    double LastStep = 0, LastRealtime = 0;
     void SetLocation(bool Fishing, bool Dungeon);
     TOptional<Meadow::Outfit> Appearance;
     void Dress();
@@ -148,13 +152,13 @@ class AMeadowHUD : public AHUD
     Trials::Memory Challenge;
     bool Ready = false, Sheet = false, HiddenUI = false, Reviewing = false;
     float Clock = 0, HitTime = 100, HurtTime = 100, RewardTime = 100, NoticeTime = 100;
-    float Accumulator = 0, SpawnTime = 0;
+    float SpawnTime = 0;
     double Strike = 0, Hurt = 0, Award = 0;
     int32 SheetPage = 0;
     bool Critical = false;
     FString Model, Notice;
     void CastSpell(FVector Mouth);
-    void Advance();
+    void ReceiveStep(int OldLevel);
     void Pose();
     void Review();
 };

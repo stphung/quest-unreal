@@ -3,19 +3,21 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 
-// Dynamic for the uncooked Mac preview. Rust owns both the session and the
-// serialized snapshot. Unreal copies it on the game thread before stepping again.
+// The bridge handle and the live game belong exclusively to FOwner.
+// Callers only ever see immutable snapshots on Unreal's game thread.
 class FQuestSession
 {
-    void *Library = nullptr;
-    void *Session = nullptr;
-    void *(*Start)() = nullptr;
-    const char *(*Input)(void *, const char *, uint64) = nullptr;
-    void (*Stop)(void *) = nullptr;
-    const char *(*Step)(void *) = nullptr;
+    class FOwner;
+    TUniquePtr<FOwner> Owner;
 
   public:
-    FQuestSession() = default;
+    enum class EResult
+    {
+        Ready,
+        Thinking,
+        Failed
+    };
+    FQuestSession();
     FQuestSession(const FQuestSession &) = delete;
     FQuestSession &operator=(const FQuestSession &) = delete;
     ~FQuestSession();
@@ -27,9 +29,20 @@ class FQuestSession
         const TSharedPtr<FJsonObject> *Out = nullptr;
         return Frame->TryGetObjectField(Key, Out) ? *Out : nullptr;
     }
-    bool Advance();
+    void BeginStep();
+    bool Waiting() const;
+    EResult Collect(bool Block);
     TSharedPtr<FJsonObject> Frame;
-    FString Text(const TCHAR *Key) const { return Frame->GetStringField(Key); }
-    int Number(const TCHAR *Key) const { return Frame->GetIntegerField(Key); }
-    bool Flag(const TCHAR *Key) const { return Frame->GetBoolField(Key); }
+    FString Text(const TCHAR *Key) const
+    {
+        return Frame->GetStringField(Key);
+    }
+    int Number(const TCHAR *Key) const
+    {
+        return Frame->GetIntegerField(Key);
+    }
+    bool Flag(const TCHAR *Key) const
+    {
+        return Frame->GetBoolField(Key);
+    }
 };

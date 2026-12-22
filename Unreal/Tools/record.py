@@ -8,7 +8,8 @@ root=Path(__file__).resolve().parents[1]
 out=root/'Saved'/'ArtReview'
 out.mkdir(exist_ok=True, parents=True)
 os.environ.pop('QUEST_UNREAL_SAVE',None)
-q=c.CDLL(str(root/'Bridge'/'target'/'debug'/'libquest_bridge.dylib'))
+profile = 'release' if os.environ.get('QUEST_BRIDGE_RELEASE') == '1' else 'debug'
+q=c.CDLL(str(root/'Bridge'/'target'/profile/'libquest_bridge.dylib'))
 q.quest_start.restype=c.c_void_p
 q.quest_step.argtypes=[c.c_void_p]
 q.quest_step.restype=c.c_char_p
