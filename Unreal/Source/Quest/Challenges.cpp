@@ -152,10 +152,13 @@ void Board::Gem(P Center, double Width, double Height, C Ink)
 {
     const P Dx(Width, 0), Dy(0, Height);
     const P Core = Center - Dx * .15 - Dy * .19;
-    Tri(Core, Center - Dx, Center - Dy, Mix(Ink, Ivory, .56));
+    // A black socket needs a dim bevel. A white facet would read as
+    // a filled pip in a rank track or as part of the selected icon.
+    const double Sheen = .56 * Smooth(Ink.GetLuminance() * 9.);
+    Tri(Core, Center - Dx, Center - Dy, A(Mix(Ink, Ivory, Sheen), Ink.A));
     Tri(Core, Center - Dy, Center + Dx, Ink);
-    Tri(Core, Center + Dx, Center + Dy, Mix(Ink, Night, .64));
-    Tri(Core, Center + Dy, Center - Dx, Mix(Ink, Night, .28));
+    Tri(Core, Center + Dx, Center + Dy, A(Mix(Ink, Night, .64), Ink.A));
+    Tri(Core, Center + Dy, Center - Dx, A(Mix(Ink, Night, .28), Ink.A));
 }
 void Board::Star(P Center, double R, C Ink)
 {
@@ -410,9 +413,12 @@ void Board::Finish()
     const double Age = Now - History.End;
     // Let the move that caused the result land before covering the board.
     // This is visual only. The original cooldown and inputs are unchanged.
-    if (!Confirm && Age < (Kind == TEXT("ShardFusion") ? N(TEXT("slideTicks")) * TickSeconds + .23 : .31))
+    const double Delay =
+        (Kind == TEXT("ShardFusion") && Won) ? N(TEXT("slideTicks")) * TickSeconds + .17 : .17;
+    const bool Acknowledged = N(TEXT("closeInMs"), -1) >= 0.;
+    if (!Confirm && Age < Delay && !Acknowledged)
         return;
-    const double T = Confirm ? 1. : Smooth((Age - .31) / .21);
+    const double T = Confirm ? 1. : Smooth((Age - (Acknowledged ? .06 : Delay)) / .19);
     const double Y = 447 + 28 * (1 - T);
     Box(0, 0, 1600, 900, A(Coal, T * .58));
     if (Won)

@@ -265,6 +265,24 @@ void Board::Surge()
     if (Waiting)
         Keys({{TEXT("Space"), TEXT("Start")}});
     else
-        Keys({{TEXT("Space"), TEXT("Swap")}, {TEXT("Arrows"), TEXT("Move")}, {TEXT("R"), TEXT("Raise row")}});
+    {
+        // Tapes from before the availability flags can use the recorded
+        // paths and clear masks. The live session always provides the flags.
+        bool Raise = L(TEXT("paths")).IsEmpty();
+        for (const auto &Row : Clearing)
+            for (const auto &Cell : Row->AsArray())
+                Raise &= !Cell->AsBool();
+        D.TryGetBoolField(TEXT("canRaise"), Raise);
+        const auto &Row = Grid[int(Cursor.X)]->AsArray();
+        bool CanSwap = Raise && (Row[int(Cursor.Y)]->AsNumber() || Row[int(Cursor.Y) + 1]->AsNumber());
+        D.TryGetBoolField(TEXT("canSwap"), CanSwap);
+        TArray<FString> Unavailable;
+        if (!CanSwap)
+            Unavailable.Add(TEXT("Space"));
+        if (!Raise)
+            Unavailable.Add(TEXT("R"));
+        Keys({{TEXT("Space"), TEXT("Swap")}, {TEXT("Arrows"), TEXT("Move")}, {TEXT("R"), TEXT("Raise row")}},
+             Unavailable);
+    }
 }
 } // namespace Trials

@@ -19,28 +19,66 @@ void Board::Serpent()
         const C Verdigris = Dye(0x24565a);
         auto Twist = [&](double T) { return Base + P(Sign * 36 * sin(T * Tau * 1.4), -315 * T); };
         const double Shine = (.5 + .5 * sin(3 * Now));
-        for (int J = 0; J < 2; ++J)
-            for (int I = 0; I < 70; ++I)
+        // Each scale is indexed along the curve, with one common dorsal
+        // ridge and dark undercuts on the trailing edge.
+        for (int I = 0; I < 75; ++I)
+        {
+            const double T = I / 75.;
+            Stroke(Twist(T), Twist(T + 1. / 75.), Coal, 36.);
+            Disc(Twist(T), 18, Coal, 12);
+        }
+        for (int I = 0; I < 38; ++I)
+        {
+            const double U = I / 38.;
+            P O = Twist(U);
+            P T = (Twist(U + .006) - Twist(U - .006)).GetSafeNormal();
+            P Across(-T.Y, T.X);
+            double R = 15. + 3. * sin(U * 4.2);
+            const C Ore = I % 8 == 2 ? Brass : Verdigris;
+            const C Ridge = I % 8 == 2 ? Sun : Dye(0x55a08b);
+            for (int S : {-1, 1})
             {
-                const double T = I / 70.;
-                const P U = Twist(T), V = Twist(T + 1. / 70.);
-                if (!J)
-                {
-                    Stroke(U, V, Coal, 34);
-                    Disc(U, 17, Coal, 12);
-                }
-                else
-                {
-                    Disc(U, 14, Mix(Verdigris, Brass, .09 + .09 * sin(I * .85)), 16);
-                    Stroke(U + P(-4, 0), V + P(-4, 0), A(Green, .28), 3);
-                    if (I % 7 == 3)
-                        Gem(U, 7, 7, Brass);
-                }
+                P Spoke = Across * S * R;
+                P A0 = O - T * 10, B0 = O + Spoke - T * 2, D0 = O + Spoke + T * 13;
+                Tri(A0, B0, O + T * 14, Ore, S < 0 ? Ridge : Mix(Ore, Coal, .39), S < 0 ? Ridge : Ore);
+                Tri(B0, D0, O + T * 14, Ore, Mix(Ore, Coal, .52), Ridge);
+                Stroke(A0, B0, Coal, 2.2);
+                Stroke(A0 + T * 2.1, B0 + T * 2.1, A(Ridge, S < 0 ? .91 : .5), 1.4);
+                Stroke(B0, D0, Coal, 1.5);
             }
+            if (I % 2 == 1)
+                Gem(O, 4, 6, I % 8 == 1 ? Sun : Jade);
+        }
         const P Head = Twist(1);
-        Quad(Head + P(-22, 7), Head + P(-14, -39), Head + P(28, -48), Head + P(22, 8), Verdigris);
-        Tri(Head + P(-12, -21), Head + P(25, -10), Head + P(0, 14), Brass);
-        Gem(Head + P(6, -28), 8, 14, Green);
+        auto Mask = [&](double U, double V) { return Head + P(Sign * U, V); };
+        // Twin cobra hoods face the playfield.
+        for (int S : {-1, 1})
+        {
+            Tri(Mask(4, -82), Mask(S * 44, 22), Mask(-6, 64), Coal);
+            for (int J = 0; J < 6; ++J)
+            {
+                const double BandY = -47. + J * 17.;
+                const double W = 47. - abs(3 - J) * 5.;
+                P H = Mask(S * W, BandY - 19);
+                Tri(Mask(0, BandY + 26), H, Mask(S * (W - 4), BandY + 20),
+                    J % 2 ? Verdigris : Mix(Jade, Coal, .43), Brass, Coal);
+                Stroke(Mask(0, BandY + 26), H, J % 3 ? Verdigris : Brass, 2.6);
+            }
+        }
+        Tri(Mask(-24, -31), Mask(0, -91), Mask(22, -28), Brass, Sun, Verdigris);
+        Gem(Mask(0, -54), 10, 18, Coal);
+        Gem(Mask(0, -54), 6, 12, Green);
+        Quad(Mask(21, -36), Mask(-15, -48), Mask(-49, -9), Mask(4, 12), Coal);
+        Tri(Mask(-47, -16), Mask(-14, -46), Mask(14, -30), Jade, Verdigris, Brass);
+        Tri(Mask(-13, -21), Mask(14, -35), Mask(-4, 0), Verdigris, Jade, Coal);
+        Tri(Mask(-48, -9), Mask(-17, -20), Mask(-19, -6), Verdigris, Jade, Brass);
+        Tri(Mask(-40, -8), Mask(-29, -6), Mask(-35, 11), Ivory, Brass, Ivory);
+        Stroke(Mask(-32, 7), Mask(-2, 10), Brass, 3);
+        Light(Mask(-13, -26), 21, 19, A(Green, .44 + .22 * Shine));
+        Gem(Mask(-13, -26), 11, 8, Coal);
+        Gem(Mask(-13, -26), 9, 6, Green);
+        Gem(Mask(-13, -26), 2, 4, Coal);
+        Star(Mask(-16, -28), 3, Ivory);
         Fade(Base.X - 18, Base.Y - 45, 36, 113, Dye(0x493b34), Night);
         for (int I = 0; I < 3; ++I)
             Box(Base.X - 25 - I * 4, Base.Y + 39 + 10 * I, 50 + I * 8, 6, Dye(0x91613a));
@@ -147,7 +185,7 @@ void Board::Breach()
     Accent = Dye(0x69dee7);
     Header(TEXT("Arcane quarantine"));
     Side(FString::Printf(TEXT("Seal %.0f%% of the chamber."), N(TEXT("target"))),
-         TEXT("Build a wall to cut off empty space. A spark hitting a growing wall costs a life."));
+         TEXT("Build a wall to cut off empty space. Keep sparks away from the growing ends."));
     const int Cols = N(TEXT("w")), Rows = N(TEXT("h"));
     const double Size = FMath::Min(904. / Cols, 589. / Rows), X = 540 - Cols * Size * .5,
                  Y = 456 - Rows * Size * .5;
@@ -199,22 +237,29 @@ void Board::Breach()
     if (Wall.IsEmpty())
     {
         const P Pivot = Cell(Col + .5, Row + .5), Axis = Horizontal ? P(1, 0) : P(0, 1);
-        const C Pointer = Blocked(Col, Row) ? Ruby : Sun;
-        for (int I : {-1, 1})
+        const bool Occupied = Blocked(Col, Row);
+        const C Pointer = Occupied ? Ruby : Sun;
+        if (Occupied)
         {
-            const P V = Axis * I;
-            for (int K = 1; K <= FMath::Max(Rows, Cols); ++K)
-            {
-                int U = Col + V.X * K, J = Row + V.Y * K;
-                if (U < 0 || J < 0 || U >= Cols || J >= Rows || Blocked(U, J))
-                    break;
-                const P Q = Cell(U + .5, J + .5);
-                Stroke(Q - V * 5, Q + V * 5, A(Pointer, .55), 2);
-            }
-            const P Tip = Pivot + V * 15;
-            const P Dir(-V.Y, V.X);
-            Tri(Tip, Pivot + V * 6 + Dir * 5, Pivot + V * 6 - Dir * 5, Pointer);
+            for (int I : {-1, 1})
+                Stroke(Pivot - P(7, I * 7), Pivot + P(7, I * 7), Pointer, 3);
         }
+        else
+            for (int I : {-1, 1})
+            {
+                const P V = Axis * I;
+                for (int K = 1; K <= FMath::Max(Rows, Cols); ++K)
+                {
+                    int U = Col + V.X * K, J = Row + V.Y * K;
+                    if (U < 0 || J < 0 || U >= Cols || J >= Rows || Blocked(U, J))
+                        break;
+                    const P Q = Cell(U + .5, J + .5);
+                    Stroke(Q - V * 5, Q + V * 5, A(Pointer, .55), 2);
+                }
+                const P Tip = Pivot + V * 15;
+                const P Dir(-V.Y, V.X);
+                Tri(Tip, Pivot + V * 6 + Dir * 5, Pivot + V * 6 - Dir * 5, Pointer);
+            }
         Light(Pivot, 42, 42, A(Pointer, .24));
         Focus(Pivot, Size * 1.35, Size * 1.35, Pointer);
         Gem(Pivot, 6, 6, Pointer);
@@ -246,23 +291,26 @@ void Board::Breach()
         for (int I = 0; I < 6; ++I)
             Disc(Q - Velocity * I * 6, 9. - I, A(Ruby, .36 - .05 * I), 12);
         Light(Q, 48, 48, A(Ruby, .53));
-        Disc(Q, Size * .47, Coal);
-        Disc(Q, Size * .406, Ruby);
-        Light(Q + P(-3, -4), 11, 11, Ivory);
-        Arc(Q, Size * .502, Now * 7., Now * 7. + 3.6, Sun, 1.7, 21);
+        // Match the original collision radius, retaining only a soft halo outside it.
+        const double Radius = Size * .33;
+        Disc(Q, Radius + 1, Coal);
+        Disc(Q, Radius, Ruby);
+        Light(Q + P(-.19, -.22) * Radius, .89 * Radius, Radius, Ivory);
+        Arc(Q, Radius - .57, Now * 7., Now * 7. + 3.6, Sun, 1.43, 21);
     }
     const double Lost = Now - History.Lost;
     if (Lost < .43)
         Box(X, Y, W, H, A(Ruby, .31 * (1. - Lost / .43)));
     Mark(1074, 472, 413, TEXT("Sealed"), FString::Printf(TEXT("%.1f%%"), N(TEXT("score"))), Sea);
     Gauge(1075, 502, 410, 12, N(TEXT("score")) / N(TEXT("target")), Sea);
-    Text(TEXT("LIVES"), 1074, 574, 16, Mute, false, true, 200, 90);
+    Text(TEXT("RETRIES"), 1074, 574, 16, Mute, false, true, 200, 90);
     Lives(1352, 574);
     Mark(1074, 632, 413, TEXT("Wall axis"), Horizontal ? TEXT("Horizontal") : TEXT("Vertical"), Sun);
     Rule(1075, 677, 410);
-    Text(B(TEXT("waiting")) ? TEXT("Sparks contained")
-         : Wall.Num()       ? TEXT("Extending the wall")
-                            : TEXT("Choose a starting point"),
+    Text(B(TEXT("waiting"))  ? TEXT("Sparks contained")
+         : Wall.Num()        ? TEXT("Extending the wall")
+         : Blocked(Col, Row) ? TEXT("Move to open floor")
+                             : TEXT("Choose a starting point"),
          1279, 722, 21, Accent, true);
     if (B(TEXT("waiting")))
         Keys({{TEXT("Space / Enter"), TEXT("Start")}});
@@ -271,6 +319,7 @@ void Board::Breach()
     else
         Keys({{TEXT("Arrows"), TEXT("Aim")},
               {TEXT("X"), TEXT("Rotate")},
-              {TEXT("Space / Enter"), TEXT("Build")}});
+              {TEXT("Space / Enter"), TEXT("Build")}},
+             Blocked(Col, Row) ? TArray<FString>{TEXT("Space / Enter")} : TArray<FString>{});
 }
 } // namespace Trials

@@ -309,7 +309,9 @@ pub fn view(state: &GameState) -> Option<Value> {
                         _ => Move::Piece(from, pos(b)),
                     };
                     match g.board.play_move(mv) {
-                        GameResult::Victory(_) | GameResult::Stalemate => g.board.apply_eval_move(mv),
+                        GameResult::Victory(_) | GameResult::Stalemate => {
+                            g.board.apply_eval_move(mv)
+                        }
                         _ => g.board,
                     }
                 }
@@ -476,7 +478,15 @@ fn surge(g: &c::RunicShiftGame) -> Value {
         }
         None => {}
     }
+    // A swap can include one empty cell. Cursor movement remains legal
+    // during both settling and clearing, even while swap and rise are busy.
+    let settled = !g.has_active_animation() && g.clear_timer_ms == 0;
+    let pair = &g.grid[g.cursor_row][g.cursor_col..=g.cursor_col + 1];
+    let swappable = settled
+        && pair.iter().any(Option::is_some)
+        && pair.iter().flatten().all(|b| b.state == BlockState::Normal);
     json!({"grid":grid,"clearing":clearing,"paths":paths,"t":t,
+        "canSwap":swappable,"canRaise":settled,
         "cursor":[g.cursor_row,g.cursor_col],"next":g.next_row.map(symbol),
         "lives":g.lives,"maxLives":MAX_LIVES,"waiting":g.waiting_to_start,
         "targetRow":g.target_line_row,"chain":g.current_chain,"peak":g.best_chain,"danger":g.has_danger(),

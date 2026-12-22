@@ -212,6 +212,7 @@ void Board::Tiles()
          : N(TEXT("flash")) ? TEXT("Fusing")
                             : TEXT("Ready to slide"),
          1282, 744, 19, Accent, true);
-    Keys({{TEXT("Arrows"), TEXT("Slide")}});
+    const bool Locked = Stage || N(TEXT("flash")) > 0.;
+    Keys({{TEXT("Arrows"), TEXT("Slide")}}, Locked ? TArray<FString>{TEXT("Arrows")} : TArray<FString>{});
 }
 } // namespace Trials

@@ -58,7 +58,9 @@ void Pinion(Mesh &M)
         const V Q = P + V(-7, -27 + 5. * J, 5 + 2.2 * J);
         M.Stem(P, Q, 5, .3, Obsidian, 11);
         M.Stem(P + Up * 2, Q + Up, 3, .2, J == 3 ? Hot : J == 0 ? Silver : Enamel, 13);
-        M.Stem(P + Near * 3, Q + Near * 1.1, 1.1, .2, Gold, 10);
+        M.Stem(P + Near * 3, Q + Near * 1.1, 1.36, .3, Gold, 10);
+        M.Stem(P + Near * 3.18 + Up * 2.78, Q + Near * 1.2 + Up, 1.19, .31, Finish(0xffedbd, .72, .25, 1.02),
+               11);
     }
 }
 void GateSpire(Mesh &M)
@@ -183,19 +185,28 @@ void Archipelago(Mesh &M, int Subject)
 {
     FRandomStream Land(963 + Subject);
     const double R = Subject == 1 ? 166 : Subject == 2 ? 128 : 191;
-    const Finish Cliff(0x39334d), Moss(0x396550), MeadowGreen(0x629055);
+    const Finish Cliff(0x5e5976, .89, 0, .18), Moss(0x587883, .93, 0, .23),
+        MeadowGreen(0x789699, .93, 0, .25);
     M.Oval({0, 0, -23}, {97, R, 48}, Cliff, 26, true);
     for (int I = 0; I < 18; ++I)
     {
         const double A = I * 2 * UE_DOUBLE_PI / 18.;
         const V P(56 * cos(A), R * .78 * sin(A), -10 + Land.FRandRange(-19, 11));
         const double Length = Land.FRandRange(68, 145);
-        M.Stem(P, P * .66 - Up * Length, Land.FRandRange(27, 53), 5, I % 2 ? 0x46445c : 0x594d60, 11);
+        M.Stem(P, P * .66 - Up * Length, Land.FRandRange(27, 53), 5,
+               Finish(I % 2 ? 0x545978 : 0x746785, .94, 0, .18), 14);
         M.Oval(P + Up * 18, {39, 46, 27}, I % 3 ? Moss : MeadowGreen, 14, true);
         if (I % 4 == 0)
             M.Stem(P + Near * 15, P + Near * 14 - Up * Length, 2, 1, Gold);
     }
-    M.Oval({0, 0, 16}, {89, R * .86, 31}, Moss, 22, true);
+    M.Oval({0, 0, 16}, {89, R * .86, 31}, Moss, 29, true);
+    for (int J = -8; J <= 8; J++)
+    {
+        const double U = J * .11;
+        const V StoneCap(-92 + 58 * U * U, R * U, 10 + 6 * cos(11.4 * J));
+        M.Oval(StoneCap, {16, 19, 17}, J % 3 ? Moss : MeadowGreen, 14, true);
+        M.Oval(StoneCap + V(-4., 3, 10), {10, 15, 9}, MeadowGreen, 12, true);
+    }
     if (Subject != 2)
     {
         const double DX = Subject ? 37. : -19.;
@@ -215,7 +226,8 @@ void Archipelago(Mesh &M, int Subject)
         for (int K = 0; K < 4; ++K)
         {
             const V Q = P + Up * (H * (.28 + .17 * K));
-            M.Stem(Q, Q + Up * H * .43, (.22 - .03 * K) * H, 1, K % 2 ? 0x1a4949 : 0x326454, 11);
+            M.Stem(Q, Q + Up * H * .43, (.22 - .03 * K) * H, 1,
+                   Finish(K % 2 ? 0x436374 : 0x567783, .94, 0, .31), 14);
         }
     }
     // Drifting chips of the same rock under each keep. A split keel
