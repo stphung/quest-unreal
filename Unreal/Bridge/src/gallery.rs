@@ -161,6 +161,22 @@ fn bestiary() {
     if std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
         let dir = Path::new("../Saved/ArtReview");
         std::fs::create_dir_all(dir).unwrap();
+        // A staged shot for each generator suffix. The Rust dungeon fixture
+        // supplies the actual room, map and exploration HUD for these shots.
+        let z = 4;
+        fixtures::advance_to_zone(&mut run.state, z, 1);
+        run.state.zone_progression.fighting_boss = false;
+        run.state.active_dungeon = Some(fixtures::dungeon_in_progress(z));
+        for (i, suffix) in suffixes.iter().enumerate() {
+            let mut foe = quest::combat::enemy_generation::generate_dungeon_enemy(z);
+            let name = format!("{}{} {suffix}", prefixes[i % prefixes.len()], roots[i % roots.len()]);
+            foe.name = name.clone();
+            run.state.combat_state.current_enemy = Some(foe);
+            let frame = snapshot(&mut run);
+            assert_eq!(frame["enemy"], name);
+            assert_eq!(frame["dungeon"]["room"], "Combat");
+            book.insert(format!("Dungeon-{suffix}"), frame);
+        }
         std::fs::write(dir.join("Book.json"), Value::Object(book).to_string()).unwrap();
         std::fs::write(dir.join("Roster.json"), json!({"zones":names}).to_string()).unwrap();
         println!(

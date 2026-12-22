@@ -6,6 +6,18 @@ from .wild import jaw
 # Coat, mane, ventral fur, exposed skin, eyes. Streaks are painted into
 # the silhouette, without a specular overlay on the fur.
 PELLS = {
+    'beast':(0x57453d,0x2c1e2c,0xbc713f,0x252339,SUN),
+    'fiend':(0x7e293b,0x2d1c39,0xe9ac61,0x341937,FIRE),
+    'hunter':(0x723536,0x37193a,0xff8a37,0x302334,FIRE),
+    'border':(0x25315f,0x171632,0x6597db,0x242347,ICE),
+    'tooth':(0x493353,0x1a1634,0xd5c7c7,0x301836,FIRE),
+    'herd':(0x503454,0x1b132a,0x967f99,0x321e44,(0xb277ef,.74,0,1.32)),
+    'muted':(0x244368,0x111732,0x61929c,0x13243d,ICE),
+    'ripple':(0x277a7a,0x25214b,0xe6d0bc,0x1a2941,ICE),
+    'loom':(0x713875,0x22234c,0xf6b444,0x142034,SUN),
+    'darkloom':(0x38265d,0x22182b,0x6d7fcb,0x1b1734,ICE),
+    'entropy':(0x941546,0x371238,0xe9594a,0x281538,FIRE),
+    'heart':(0x425179,0x281a45,0xe5a15f,0x252049,ICE),
     'wolf':(0x4b6378,0x182741,0xadbdba,0x29364a,SUN),
     'alpha':(0x283549,0x151932,0xbac6cf,0x50323e,FIRE),
     'frost':(0x8aa7bb,0x324d6b,0xe0ebe0,0x273147,ICE),
@@ -111,7 +123,10 @@ def headpiece(m,kind,h,coat,mane,trim,skin,light):
         m.pivot(head,h,'Neck')
         m.oval(head,h+V((-18,0,2)),(52,49,58),coat,.07,28)
         for s,side in SIDES:
-            m.eye(head,h+V((-42,s*38,3)),s,light,1.1)
+            m.eye(head,h+V((-42,s*38,3)),s,light,.97)
+            m.sweep(head,[h+V((-59,33*s,5)),h+V((-42,42*s,13)),h+V((-21,43*s,21))],
+                    [3,9,12],mane,16)
+            m.horn(head,h+V((-27,s*24,43)),h+V((-49,30*s,41)),h+V((-64,31*s,13)),18,mane)
             b=m.pivot('Ear'+side,h+V((0,s*29,24)),head)
             m.oval(b,h+V((4,50*s,-2)),(36,18,46),mane,-.47,22)
             m.oval(b,h+V((-4,63*s,2)),(22,9,33),trim,-.36,18)
@@ -194,7 +209,7 @@ def headpiece(m,kind,h,coat,mane,trim,skin,light):
 
 def animal(m,kind):
     coat,mane,trim,skin,light=PELLS[kind]
-    heavy=kind in ('bear','mammoth','ravager')
+    heavy=kind in ('bear','mammoth','ravager','beast','tooth','herd','darkloom','heart','entropy')
     hoof=kind in ('goat','ram','moose','pegasus')
     squat=kind=='salamander'
     giant=kind=='mammoth'
@@ -238,7 +253,7 @@ def animal(m,kind):
     if giant:
         for i in range(5):
             a=head+V((-40,14*(i-2),38))
-            m.horn('Head',a,a+V((-8,0,25)),a+V((-22,0,11)),11,trim)
+            m.horn('Head',a,a+V((-8,0,25)),a+V((-30,0,-14+4*abs(i-2))),12,trim)
         for i in range(7):
             for s,_ in SIDES:
                 p=V((i*18-46,s*(46-5*sin(i)),height-5))
@@ -261,3 +276,61 @@ def animal(m,kind):
     if kind in ('pegasus','griffin','manticore'):
         from .flight import wings
         wings(m,'Spine',neck,kind=='manticore',mane,trim,coat,1.03)
+
+    if kind in ('beast','fiend','hunter','border','tooth','herd','muted','ripple','loom','darkloom','entropy','heart'):
+        # The pack shares a hunting gait but its armor is built from each
+        # region's own material, from bone and cinder to bound threads.
+        from .elders import crystal
+        silk=kind in ('ripple','loom','darkloom','entropy','heart')
+        if kind=='fiend':
+            from .flight import wings
+            wings(m,'Spine',neck,True,0x461932,0xf39746,0x24182c,.81)
+        if kind in ('hunter','border','ripple','muted'):
+            m.pivot('Stalk',spine)
+        for s,side in SIDES:
+            p=head+V((-17,24*s,19))
+            if kind in ('beast','fiend','tooth','herd'):
+                if kind in ('tooth','beast'):
+                    a=head+V((-49,21*s,-15))
+                    m.sweep('Chin',[a,a+V((-16,10*s,3)),a+V((-28,s*12,36)),a+V((-16,s*11,56))],
+                            [10,9,5,.2],IVORY,13,4)
+                m.sweep('Head',[p,p+V((18,23*s,28)),p+V((58,19*s,69)),p+V((79,-1*s,93))],
+                        [15,14,8,.2],trim if kind in ('tooth','beast') else IVORY,16)
+                if kind=='herd':
+                    for j in range(3):
+                        q=p+V((18+j*14,(23-j*2)*s,22+j*14))
+                        m.horn('Head',q,q+V((-17,11*s,21)),q+V((-16,9*s,43)),6,IVORY)
+            elif silk:
+                m.sweep('Head',[p+V((-26,0,-2)),p,p+V((19,11*s,26)),p+V((56,s*11,51))],
+                        [4,9,11,1],GOLD,13)
+                m.oval('Head',p+V((9,s*11,24)),(7,5,11),light)
+            else:
+                for i in range(3):
+                    b=p+V((7*i,7*s,-i*8))
+                    crystal(m,'Head',b,b+V((39+12*i,s*11,48-i*14)),10,mane,light)
+            for i in range(6):
+                b='Body' if i>=3 else 'Spine'
+                q=V((-46+i*21,(38-i*2)*s*f,height+19-2*i))
+                if silk:
+                    t=m.pivot('Filament'+str(i)+side,q,b)
+                    m.sweep(t,[q,q+UP*31,q+V((29,9*s,53)),q+V((95+7*i,14*s,27-i*9))],
+                            [5,4,2,.1],trim if i%2 else light,10,5)
+                    m.oval(b,q,(11,7,19),GOLD,.3,14)
+                elif kind in ('hunter','border','muted'):
+                    crystal(m,b,q,q+V((31+i*3,s*6,42-i*4)),12,coat,light)
+                else:
+                    m.horn(b,q,q+V((12,16*s,18)),q+V((39,13*s,24-i*3)),11,IVORY if i%2 else trim)
+                m.sweep(b,[q+UP*7,q+V((-8,s*6,-5)),q+V((2,s*2,-28)),q+V((17,-8*s,-41))],
+                        [2,4,4,.2],trim if i%2 else light,10)
+            for j in range(2):
+                q=V((-57+24*j,44*s*f,height-7))
+                m.oval('Spine',q,(23,11,25),GOLD if silk else mane,.04,18)
+                m.horn('Spine',q,q+V((-8,s*11,21)),q+V((11,s*19,49)),9,trim)
+                m.oval('Spine',q+V((0,12*s,0)),(6,3,11),light,.33)
+            if silk:
+                for j in range(3):
+                    a=head+V((-2,18*s,18-j*11))
+                    m.blade('Head',a,a+V((19,19*s,4-j*9)),a+V((63,23*s,26-j*17)),13,trim,light,s*ACROSS)
+        for t in range(3):
+            p=neck+V((t*19,0,13-t*5))
+            m.sweep('Spine',[p,p-FRONT*6],[(43*f,46*f),(44*f,46*f)],GOLD if silk else trim,24,1,ACROSS)

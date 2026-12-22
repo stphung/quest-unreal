@@ -91,7 +91,7 @@ Form Identify(const FString &Name, const FString &Family, bool Boss, int Zone)
     if (Ends(TEXT("Siren"))) return {TEXT("DeepSiren"),71};
     if (Name == TEXT("Harpy Matriarch")) return {TEXT("HarpyMatron"),81,161,44};
     if (Ends(TEXT("Harpy"))) return {TEXT("PeakHarpy"),77,149,43};
-    if (Ends(TEXT("Cultist")) || Ends(TEXT("Cantor"))) return {TEXT("AshCultist"),71,123,19};
+    if (Ends(TEXT("Cultist")) || Ends(TEXT("Cantor"))) return {TEXT("AshCultist"),71,123,19,Casting::Cinder};
     if (Ends(TEXT("Lich")) || Name == TEXT("Lich King's Shade")) return {TEXT("PaleLich"),75,122,18};
     if (Ends(TEXT("Shade")) || Ends(TEXT("Apparition"))) return {TEXT("NightShade"),73,120,23};
     if (Ends(TEXT("Wraith")) || Name == TEXT("Ice Wraith Lord")) return {TEXT("IceWraith"),71,125,23};
@@ -104,9 +104,9 @@ Form Identify(const FString &Name, const FString &Family, bool Boss, int Zone)
         Ends(TEXT("Thunderborn")) || Ends(TEXT("Juggernaut"))) return {TEXT("StormKnight"),89};
     if (Zone == 10 && (Ends(TEXT("King")) || Ends(TEXT("Lord")))) return {TEXT("StormKing"),80};
     if (Ends(TEXT("Knight")) && Zone <= 23) return {TEXT("CrucibleKnight"),80};
-    if (Ends(TEXT("Cloudwalker")) || Name == TEXT("Tempest Lord")) return {TEXT("TempestLord"),79,136,23};
+    if (Ends(TEXT("Cloudwalker")) || Name == TEXT("Tempest Lord")) return {TEXT("TempestLord"),79,136,23,Casting::Lightning};
     if (Zone>=31 && (Ends(TEXT("Designer")) || Ends(TEXT("Schemer")) || Ends(TEXT("Heddle Master"))))
-        return {TEXT("SkyWeaver"),74,125,17};
+        return {TEXT("SkyWeaver"),74,125,17,Casting::Thread};
     if (Zone>=31 && (Ends(TEXT("Loomguard")) || Ends(TEXT("Guard")) || Ends(TEXT("Master"))))
         return {TEXT("PatternGuard"),78};
     if (Name == TEXT("Corrupted Treant")) return {TEXT("BlightTreant"),110,164};
@@ -146,24 +146,206 @@ Form Identify(const FString &Name, const FString &Family, bool Boss, int Zone)
     if (Zone == 23 && Ends(TEXT("Guardian"))) return {TEXT("TwinMirror"),109,168};
     if (Zone == 30 && (Ends(TEXT("Guardian")) || Ends(TEXT("Titan")) || Ends(TEXT("Unbroken"))))
         return {TEXT("ScarTitan"),111,171};
-    if (Zone == 5 && Ends(TEXT("Elemental"))) return {TEXT("InfernoHeart"),102,159,28};
-    if (Name == TEXT("Prism Elemental")) return {TEXT("PrismaticOne"),103,159,32};
-    if (Name == TEXT("Wind Elemental Lord")) return {TEXT("AuroraLord"),103,159,36};
-    if (Ends(TEXT("Djinn"))) return {TEXT("BlueDjinn"),102,158,33};
-    if (Name == TEXT("The Undying Storm")) return {TEXT("UndyingStorm"),103,161,34};
-    if (Name == TEXT("Tempest Incarnate")) return {TEXT("TempestHeart"),103,161,34};
-    if (Name == TEXT("The Last Pyre")) return {TEXT("LastPyre"),102,158,36};
+    if (Zone == 5 && Ends(TEXT("Elemental"))) return {TEXT("InfernoHeart"),102,159,28,Casting::Cinder};
+    if (Name == TEXT("Prism Elemental")) return {TEXT("PrismaticOne"),103,159,32,Casting::Prism};
+    if (Name == TEXT("Wind Elemental Lord")) return {TEXT("AuroraLord"),103,159,36,Casting::Wind};
+    if (Ends(TEXT("Djinn"))) return {TEXT("BlueDjinn"),102,158,33,Casting::Lightning};
+    if (Name == TEXT("The Undying Storm")) return {TEXT("UndyingStorm"),103,161,34,Casting::Lightning};
+    if (Name == TEXT("Tempest Incarnate")) return {TEXT("TempestHeart"),103,161,34,Casting::Wind};
+    if (Name == TEXT("The Last Pyre")) return {TEXT("LastPyre"),102,158,36,Casting::Cinder};
     if ((Zone == 19 && (Ends(TEXT("Judge")) || Ends(TEXT("Sovereign")))) ||
         (Zone == 23 && Ends(TEXT("Absence"))))
-        return {TEXT("MidnightJudge"),102,159,38};
+        return {TEXT("MidnightJudge"),102,159,38,Casting::Void};
     if (Zone == 24 && (Ends(TEXT("Phantom")) || Ends(TEXT("Depthless"))))
-        return {TEXT("BrinePhantom"),102,159,31};
+        return {TEXT("BrinePhantom"),102,159,31,Casting::Wind};
     if (Zone == 25 && (Ends(TEXT("Dissonant")) || Ends(TEXT("Warden"))))
-        return {TEXT("Dissonant"),104,153,26};
+        return {TEXT("Dissonant"),104,153,26,Casting::Prism};
     if (Zone == 29 && (Ends(TEXT("Muted")) || Ends(TEXT("Warden"))))
-        return {TEXT("MutedOne"),104,157,32};
+        return {TEXT("MutedOne"),104,157,32,Casting::Void};
     if (Zone == 28 && (Ends(TEXT("Echo")) || Ends(TEXT("Reverberation"))))
-        return {TEXT("TimeEcho"),104,155,33};
+        return {TEXT("TimeEcho"),104,155,33,Casting::Thread};
+    if (Ends(TEXT("Fiend")))
+    {
+        if (Zone == 11) return {TEXT("InfernalTitan"),91};
+        return {TEXT("RazorFiend"),137,167};
+    }
+    if (Zone == 12 && Ends(TEXT("Stalker"))) return {TEXT("AmberStalker"),132,147};
+    if (Ends(TEXT("Stalker")) || Ends(TEXT("Hunter")) || Ends(TEXT("Runner")))
+        return {TEXT("BorderStalker"),131,151};
+    if (Zone == 19 && Ends(TEXT("Warden"))) return {TEXT("ToothWarden"),145,184};
+    if (Zone == 19 && Ends(TEXT("Herd"))) return {TEXT("SableHerd"),149,185};
+    if (Ends(TEXT("Beast")))
+    {
+        if (Zone == 29) return {TEXT("Soundshadow"),133,153};
+        if (Name == TEXT("Ripple Beast")) return {TEXT("RippleLion"),139,158};
+        if (Name == TEXT("Dark Loom Beast")) return {TEXT("DarkLoomBeast"),147,178};
+        if (Name == TEXT("Entropy Beast")) return {TEXT("ChaosBeast"),146,168};
+        if (Name == TEXT("Loom Heart Beast")) return {TEXT("PrimalHeart"),144,185};
+        if (Zone >= 31) return {TEXT("LoomHound"),133,157};
+        return {TEXT("IronBeast"),143,174};
+    }
+    if (Name == TEXT("The Wild Heart")) return {TEXT("PrimalHeart"),147,185};
+    // Specific locations precede the ten suffixes shared by dungeon rolls.
+    if (Ends(TEXT("Render"))) return {TEXT("RuinRender"),125,174};
+    if (Ends(TEXT("Maw")) || Name == TEXT("Maw of Soot"))
+    {
+        if (Name == TEXT("Maw of Soot")) return {TEXT("MawOfSoot"),146,174};
+        if (Zone == 13) return {TEXT("CinderMaw"),145,174};
+        return {TEXT("BoneMaw"),145,174};
+    }
+    if (Name == TEXT("Nestbound Horror")) return {TEXT("NestHorror"),127,164};
+    if (Name == TEXT("Dissolution Horror")) return {TEXT("Dissolution"),137,178};
+    if (Name == TEXT("Snap Point Terror")) return {TEXT("SnapTerror"),132,187,15};
+    if (Ends(TEXT("Horror"))) return {TEXT("TempleHorror"),142,174};
+    if (Ends(TEXT("Terror"))) return {TEXT("DuskyTerror"),125,177,18};
+    if (Zone == 7 && Ends(TEXT("Crawler"))) return {TEXT("ShardCrawler"),117,154};
+    if (Zone == 11)
+    {
+        if (Ends(TEXT("Monster"))) return {TEXT("UnlitColossus"),112,178};
+        if (Ends(TEXT("Abomination")) || Ends(TEXT("Amalgam"))) return {TEXT("Amalgam"),127,168};
+        if (Ends(TEXT("Rift")) || Ends(TEXT("Remnant"))) return {TEXT("RiftTear"),134,172};
+        if (Ends(TEXT("Void")) || Ends(TEXT("Sentinel"))) return {TEXT("VoidSentinel"),137,174};
+    }
+    if (Zone == 12 && Ends(TEXT("Crawler"))) return {TEXT("RimCrawler"),117,154};
+    if (Zone == 18 && Ends(TEXT("Wing"))) return {TEXT("Gravewing"),125,177,22};
+    if (Zone == 19 && (Ends(TEXT("Devourer")) || Ends(TEXT("Eater"))))
+        return {TEXT("HorizonEater"),149,187,17};
+    if (Zone == 20)
+    {
+        if (Ends(TEXT("Hunger"))) return {TEXT("FirstHunger"),146,177};
+        if (Ends(TEXT("Crawler")) || Name == TEXT("Crawlfather")) return {TEXT("CrawlFather"),124,165};
+        if (Ends(TEXT("Choir")) || Name == TEXT("The Choir Below")) return {TEXT("ChoirBelow"),135,181};
+        if (Ends(TEXT("Remnant")) || Name == TEXT("The Mouth Unending")) return {TEXT("UnendingMouth"),147,184};
+    }
+    if (Zone == 22 && Ends(TEXT("Eater"))) return {TEXT("MemoryEater"),136,165};
+    if (Zone == 26 && Ends(TEXT("Bloom"))) return {TEXT("EntropyBloom"),139,168};
+    if (Zone == 27 && Ends(TEXT("Rupture"))) return {TEXT("Amalgam"),133,172};
+    if (Zone == 28 && Ends(TEXT("Dweller"))) return {TEXT("RiftTear"),138,174};
+    if (Zone == 30 && (Ends(TEXT("Heart")) || Name == TEXT("Heart of the Wound")))
+        return {TEXT("HeartOfWound"),137,181};
+    if (Zone >= 31 && Ends(TEXT("Devourer"))) return {TEXT("FringeEater"),146,178};
+    if (Zone >= 31 && Ends(TEXT("Crawler"))) return {TEXT("ShardCrawler"),119,163};
+    if (Ends(TEXT("Wisp"))) return {TEXT("GroveWisp"),66,79,23,Casting::Wind};
+    if (Ends(TEXT("Sprite"))) return {TEXT("FrostSprite"),72,92,24,Casting::Wind};
+    if (Ends(TEXT("Shard"))) return {TEXT("AvalancheShard"),66,81,22,Casting::Prism};
+    if (Ends(TEXT("Prism"))) return {TEXT("CavePrism"),83,99,28,Casting::Prism};
+    if (Zone == 7 || Zone == 15)
+    {
+        if (Ends(TEXT("Watcher"))) return {TEXT("ShardWatcher"),89,116,29,Casting::Prism};
+        if (Ends(TEXT("Echo"))) return {TEXT("SkyEcho"),86,110,28,Casting::Lightning};
+    }
+    if (Ends(TEXT("Sylph"))) return {TEXT("CloudSylph"),86,114,26,Casting::Wind};
+    if (Ends(TEXT("Zephyr"))) return {TEXT("Zephyr"),84,99,28,Casting::Wind};
+    if (Name == TEXT("Avatar of Infinity")) return {TEXT("InfinityAvatar"),115,144,78,Casting::Void};
+    if (Name == TEXT("The Faceted")) return {TEXT("Faceted"),109,139,61,Casting::Prism};
+    if (Name == TEXT("Twin Sight")) return {TEXT("TwinSight"),99,120,50,Casting::Prism};
+    if (Ends(TEXT("Repeater"))) return {TEXT("GlassRepeater"),96,121,46,Casting::Lightning};
+    if (Zone == 16 && Ends(TEXT("Engine"))) return {TEXT("ReflectionEngine"),107,138,69,Casting::Prism};
+    if (Zone == 17 && Ends(TEXT("Chorus"))) return {TEXT("FacelessChorus"),98,124,47,Casting::Void};
+    if (Name == TEXT("The Many-Faced Witness")) return {TEXT("ManyWitness"),113,148,58,Casting::Thread};
+    if (Ends(TEXT("Censor"))) return {TEXT("ScrollCensor"),89,110,37,Casting::Thread};
+    if (Zone == 22 && Ends(TEXT("Construct"))) return {TEXT("ParadoxEngine"),108,139,62,Casting::Lightning};
+    if (Ends(TEXT("Resonant"))) return {TEXT("NullResonance"),86,112,39,Casting::Lightning};
+    if (Ends(TEXT("Chorus"))) return {TEXT("UnheardChorus"),111,143,59,Casting::Void};
+    if (Ends(TEXT("Undefined"))) return {TEXT("UndefinedOne"),106,134,43,Casting::Wind};
+    if (Name == TEXT("The Flickering One") || Ends(TEXT("Flickerer")))
+        return {TEXT("FlickeringOne"),90,119,37,Casting::Lightning};
+    if (Name == TEXT("The Voice at the Edge") || Ends(TEXT("Voice")))
+        return {TEXT("EdgeVoice"),103,135,55,Casting::Void};
+    if (Ends(TEXT("Noise"))) return {TEXT("AncientNoise"),105,138,55,Casting::Lightning};
+    if (Ends(TEXT("Frequency")) || Name == TEXT("Frequency's End"))
+        return {TEXT("FrequencyEnd"),109,129,59,Casting::Void};
+    if (Zone == 30 && Ends(TEXT("Final"))) return {TEXT("FirstAndFinal"),126,158,82,Casting::Cinder};
+    if (Name == TEXT("The Scarbound")) return {TEXT("Scarbound"),97};
+    if (Zone == 14 && (Ends(TEXT("Regent")) || Ends(TEXT("Tyrant"))))
+        return {TEXT("RuptureRegent"),85};
+    if (Zone == 17 && Ends(TEXT("King"))) return {TEXT("DoubledKing"),85};
+    if (Zone == 17 && Ends(TEXT("Herald"))) return {TEXT("PrismHerald"),89};
+    if (Zone == 18 && Ends(TEXT("Forger"))) return {TEXT("NightForger"),86};
+    if (Ends(TEXT("Archivist")) || Name == TEXT("The Archivist Eternal"))
+        return {TEXT("ArchivistEternal"),77,130,21,Casting::Thread};
+    if (Zone == 23)
+    {
+        if (Ends(TEXT("Warden"))) return {TEXT("EchoWarden"),91};
+        if (Ends(TEXT("Chancellor"))) return {TEXT("DustChancellor"),78,134,25,Casting::Cinder};
+        if (Ends(TEXT("Sovereign"))) return {TEXT("HollowSovereign"),81,131,24};
+    }
+    if (Zone == 24 && Ends(TEXT("Wanderer"))) return {TEXT("BrineWanderer"),78,132,18};
+    if (Zone == 28 && Ends(TEXT("Once-Slain"))) return {TEXT("OnceSlain"),70,120};
+    if (Zone == 29 && Ends(TEXT("Walker"))) return {TEXT("FadeWalker"),77,143,25};
+    if (Zone >= 31)
+    {
+        if (Name == TEXT("The Weft King")) return {TEXT("WeftKing"),96};
+        if (Name == TEXT("The Pattern Lord")) return {TEXT("PatternLord"),94};
+        if (Name == TEXT("Alpha Sentinel")) return {TEXT("AlphaSentinel"),93};
+        if (Name == TEXT("Omega Warden")) return {TEXT("OmegaWarden"),94};
+        if (Ends(TEXT("Herald")) || Ends(TEXT("Sentinel")) || Ends(TEXT("Warden")))
+            return {Zone < 43 ? TEXT("Threadborn") : TEXT("TruthKeeper"),87};
+        if (Ends(TEXT("Guardian")) || Name == TEXT("Guardian of the Edge") ||
+            Ends(TEXT("Defender")) || Ends(TEXT("Breaker")))
+            return {Zone < 43 ? TEXT("PatternGuard") : TEXT("PlanExecutor"),91};
+        if (Ends(TEXT("Fabricant")) || Ends(TEXT("Patternborn"))) return {TEXT("Fabricant"),88};
+        if (Ends(TEXT("Executor")) || Ends(TEXT("Crafter"))) return {TEXT("PlanExecutor"),96};
+        if (Ends(TEXT("Tangler")) || Ends(TEXT("Snarer")) || Ends(TEXT("Binder")))
+            return {TEXT("Tangler"),77,128,26,Casting::Thread};
+        if (Ends(TEXT("Artificer")) || Name == TEXT("Star Weaver") || Name == TEXT("Future Weaver"))
+            return {TEXT("StarDesigner"),78,142,19,Casting::Lightning};
+        if (Ends(TEXT("Stitcher"))) return {TEXT("VoidStitcher"),82,139,22};
+        if (Ends(TEXT("Keeper")) || Ends(TEXT("Walker"))) return {TEXT("TruthKeeper"),86};
+    }
+    if (Zone>=31)
+    {
+        if (Ends(TEXT("Seeker"))) return {TEXT("ThreadSeeker"),119,151};
+        if (Name == TEXT("Canyon Spinner")) return {TEXT("CanyonSpinner"),119,153};
+        if (Name == TEXT("Pool Watcher")) return {TEXT("PoolWatcher"),118,158};
+        if (Name == TEXT("Trap Spinner")) return {TEXT("TrapSpinner"),131,164};
+        if (Ends(TEXT("Spinner"))) return {TEXT("GrottoSpinner"),119,152};
+        if (Name == TEXT("Tunnel Weaver")) return {TEXT("TunnelWeaver"),117,151};
+        if (Name == TEXT("Primal Weaver")) return {TEXT("PrimalWeaver"),120,159};
+        if (Name == TEXT("Razor Weaver")) return {TEXT("RazorWeaver"),131,165};
+        if (Name == TEXT("Wake Rider")) return {TEXT("WakeRider"),130,163};
+        if (Zone <= 34 && Ends(TEXT("Weaver"))) return {TEXT("LoomWeaver"),119,152};
+        if (Name == TEXT("Storm Threader")) return {TEXT("StormThreader"),117,148};
+        if (Ends(TEXT("Threader"))) return {TEXT("EmberThreader"),117,148};
+        if (Ends(TEXT("Bobbin"))) return {TEXT("SpoolBobbin"),118,151};
+        if (Name == TEXT("The Eternal Spindle")) return {TEXT("EternalSpindle"),123,169};
+        if (Name == TEXT("Shuttle Phantom")) return {TEXT("PhantomShuttle"),127,183,18};
+        if (Name == TEXT("The Endless Shuttle")) return {TEXT("EndlessShuttle"),127,183,26};
+        if (Name == TEXT("The Last Shuttle")) return {TEXT("LastShuttle"),128,191,35};
+        if (Ends(TEXT("Shuttle"))) return {TEXT("TideShuttle"),127,183,24};
+    }
+    if (Zone >= 31)
+    {
+        if (Name == TEXT("Dune Unraveler")) return {TEXT("DuneUnraveler"),131,182,23};
+        if (Name == TEXT("Cliff Unraveler")) return {TEXT("CliffUnraveler"),131,182,26};
+        if (Name == TEXT("The Threadbare")) return {TEXT("Threadbare"),132,184,25};
+        if (Name == TEXT("The Frayed One")) return {TEXT("FrayedOne"),137,191,22};
+        if (Name == TEXT("The Loose End")) return {TEXT("LooseEnd"),135,185,21};
+        if (Name == TEXT("Chaos Weaver")) return {TEXT("ChaosWeaver"),138,194,28};
+        if (Ends(TEXT("Knotter"))) return {TEXT("Knotter"),133,181,22};
+        if (Ends(TEXT("Raveler"))) return {TEXT("Raveler"),134,181,26};
+        if (Ends(TEXT("Tanglefoe"))) return {TEXT("TangleFoe"),134,183,27};
+        if (Ends(TEXT("Splicer"))) return {TEXT("Splicer"),142,186,24};
+        if (Ends(TEXT("Unmaker")) && Name != TEXT("The Unmaker")) return {TEXT("Unmaker"),135,188,24};
+    }
+    if (Zone >= 31)
+    {
+        if (Name == TEXT("The Origin")) return {TEXT("TheOrigin"),97,199,36,Casting::Origin};
+        if (Name == TEXT("The Unmaker")) return {TEXT("TheUnmaker"),92,172,39,Casting::Void};
+        if (Name == TEXT("The Grand Architect")) return {TEXT("GrandArchitect"),94,178,29,Casting::Thread};
+        if (Name == TEXT("The Architect's Shadow")) return {TEXT("DesignerShadow"),91,173,32,Casting::Void};
+        if (Name == TEXT("Core Architect")) return {TEXT("CoreArchitect"),91,177,34,Casting::Cinder};
+        if (Name == TEXT("The World Weaver")) return {TEXT("WorldLoom"),94,181,31,Casting::Origin};
+        if (Ends(TEXT("Worldweaver"))) return {TEXT("Worldweaver"),87,156,25,Casting::Thread};
+        if (Ends(TEXT("Realityborn"))) return {TEXT("RealityBorn"),86,159,28,Casting::Prism};
+        if (Ends(TEXT("Architect"))) return {TEXT("LoomArchitect"),92,165,28,Casting::Thread};
+        if (Name == TEXT("Heart of the Frontier")) return {TEXT("FrontierHeart"),67,141,39,Casting::Thread};
+        if (Name == TEXT("Heart of Unraveling")) return {TEXT("HeartUnraveled"),71,156,36,Casting::Void};
+        if (Name == TEXT("The Pole Star")) return {TEXT("PoleStar"),72,152,57,Casting::Lightning};
+        if (Name == TEXT("Core Engine")) return {TEXT("ShuttleCore"),67,145,39,Casting::Cinder};
+        if (Name == TEXT("End Point Watcher")) return {TEXT("EndWatcher"),65,136,33,Casting::Prism};
+        if (Name == TEXT("Origin Watcher")) return {TEXT("OriginWatcher"),69,148,57,Casting::Thread};
+    }
     if (Name.EndsWith(TEXT("Mantis")))
         return {TEXT("LeafMantis"), 115};
     if (Name == TEXT("Field Guardian"))
@@ -300,6 +482,7 @@ struct Motion
     double Offset = 0;
     double Landing = 0;
     bool Grounded = true;
+    Casting Art = Casting::Beam;
     Motion(const Cue &In)
         : Q(In), Time(In.Clock + In.Phase),
           Wind(Beat(Q.HurtTime, 0, .225, .242, Rowan::Contact)),
@@ -466,7 +649,7 @@ struct Motion
         const bool Charge = Tusk || Boar || Grazer;
         if (M.Has(TEXT("FlightNear")))
             Pinions(M,Time*8.17, .36*Hit + .42*(1-Run)*(1-Hit));
-        const bool Cat = M.Has(TEXT("Prowler"));
+        const bool Cat = M.Has(TEXT("Prowler")) || M.Has(TEXT("Stalk"));
         const double Gallop = sin(Step*Circle)*Run;
         const double Rear = Beat(Q.HurtTime,.058,.216,.239,.356);
         const double Land = Beat(Q.HurtTime,.34,.441,.454,.592);
@@ -498,6 +681,10 @@ struct Motion
                        3*sin(Time*3-I*.42) + 3*Wind, (I<3?1:-2) + 2*Snap);
         for (int S : {-1,1})
         {
+            if (M.Has(Key(TEXT("Filament0"),S)))
+                for(int I=0; I<6; ++I)
+                    M.Turn(*FString::Printf(TEXT("Filament%d%s"),I,S<0?TEXT("Near"):TEXT("Far")),
+                           11*sin(Time*6-I*.73)+19*Rear-13*Snap,S*(11*Wind-18*Hit));
             M.Turn(Key(TEXT("Ear"),S), (Hare?9:4)*sin(Time*4.71+S) + (Hare?34:16)*Wind
                    +(Hare?22:9)*Air - 13*Land + 6*Flinch, S*(7*Breath-13*Hit));
             const double Near = S<0?0.:1.;
@@ -649,6 +836,8 @@ struct Motion
         const bool Flying = Winged && !Grounded, Slither = M.Has(TEXT("Snake0"));
         const bool Hover = M.Has(TEXT("Robe"));
         const double T0 = Q.HurtTime;
+        if (Hover)
+            Offset -= (Magic ? 46 : 25)*Beat(Q.HitTime,.05,.338,.387,.69);
         const double Swing = cos(Circle*Step)*Run;
         const double Plant = Beat(T0,.133,.306,.526,.777);
         const double Settle = Beat(T0,.269,.43,.51,Hammer?.88:.74);
@@ -672,6 +861,13 @@ struct Motion
         M.Turn(TEXT("Jaw"), -6+3*Breath-21*Wind-12*Hit+7*Snap);
         M.Turn(TEXT("Robe"), -2*Breath-8*Wind-8*Hit-4*Recover,5*Swing);
         M.Turn(TEXT("Gem"),19*sin(4.2*Time),42*Time);
+        M.Turn(TEXT("Other"), -7*Breath+9*Hit,-Yaw+5*Swing);
+        M.Turn(TEXT("Circlet"), 4*Breath+6*Hit, -Yaw*.41);
+        if (M.Has(TEXT("Silk0Near")))
+            for(int S : {-1,1})
+                for(int J=0;J<4; ++J)
+                    M.Turn(*FString::Printf(TEXT("Silk%d%s"),J,S<0?TEXT("Near"):TEXT("Far")),
+                           9*sin(4*Time-J*.53+S)+13*Draw-14*Attack-6*Run, 9*Chop*S);
         if (Winged) Pinions(M,Time*(Flying?11.:6.),.76*Hit);
         if (Slither)
             for (int I=0; I<7; ++I)
@@ -706,7 +902,7 @@ struct Motion
             else if (Pike)
             {
                 Target += V(0,46*Draw-52*Hit+13*Trail,17+6*Wind-11*Hit);
-                Blade += -24*Draw-48*Attack+19*Trail;
+                Blade += 12*(1-Draw)*(1-Attack)-24*Draw-48*Attack+19*Trail;
             }
             else if (Magic)
             {
@@ -806,11 +1002,16 @@ struct Motion
 
     void Tempest(Skeleton &M)
     {
-        const double Pulse = Beat(Q.HurtTime,.06,.237,.266,.361);
+        const bool Air = Art == Casting::Wind;
+        const bool Blaze = Art == Casting::Cinder;
+        const bool Shards = Art == Casting::Prism;
+        const bool Shock = Art == Casting::Lightning;
+        const double Pulse = Beat(Q.HurtTime,.03,.175,.205,.336);
         const double Curl = Beat(Q.HurtTime,.23,.39,.532,.826);
-        const double Rise = 8*sin(3.7*Time)+19*Pulse-17*Hit+13*Recover+25*Run;
-        const double Twist = 21*Wind-14*Hit-15*Recover;
-        const double Lean = 3*Breath+11*Wind-14*Hit-6*Recover+7*Flinch;
+        const double Rise = 8*sin(3.7*Time) + (Air?36:Shock?25:Blaze?-12:17)*Pulse +
+                            (Air?-14:Shock?16:Blaze?6:-4)*Hit+12*Recover+25*Run;
+        const double Twist = (Air?46:Blaze?33:Shards?9:21)*Wind-(Air?31:14)*Hit-15*Recover;
+        const double Lean = 3*Breath+(Shock?19:Air?16:Blaze?-9:8)*Wind-12*Hit-6*Recover+7*Flinch;
         Height = Rise;
         M.Move(TEXT("Body"), V(0,5*Breath-11*Hit,3*Breath-5*Flinch),Lean*.4,Twist*.49);
         M.Turn(TEXT("Vortex"), Lean*.56,Twist*.61,9*Wind-12*Hit);
@@ -832,12 +1033,304 @@ struct Motion
             V Shift(0,3*Breath,7*sin(Time*3.9+S)-7*Flinch);
             Shift += Lead ? V(21*Pulse+7*Hit,36*Pulse-46*Hit,7+62*Pulse+26*Curl) :
                             V(-51*Pulse,-11*Pulse+61*Curl,25+31*Pulse-27*Hit);
+            if (Blaze)
+                Shift += V(0,Lead?15*Pulse:-31*Pulse,-63*Pulse+29*Hit);
+            if (Air)
+                Shift += V(28*S*Pulse,Lead?-27*Pulse:71*Pulse,Lead?23*Wind:-44*Wind);
+            if (Shards)
+                Shift += V(32*S*Wind,-9*Wind-34*Curl,-42*S*Wind-13*Hit);
+            if (Shock)
+                Shift += V(0,44*Wind,-9*Hit+81*Pulse);
             M.Reach(M.Index(Key(TEXT("Gust"),S)),M.Index(Key(TEXT("Brace"),S)),
                     M.Index(Key(TEXT("Palm"),S)),Shift,16+31*Wind-(Lead?32:51)*Hit,
                     S*(11-19*Pulse+8*Curl));
             for(int I=0; I<4; ++I)
                 M.Turn(*FString::Printf(TEXT("Claw%d%s"),I,Lead?TEXT("Near"):TEXT("Far")),
                        6*sin(3*Time+I)+24*Wind-31*Hit);
+        }
+    }
+
+    void Nightmare(Skeleton &M)
+    {
+        const bool Hooks = M.Has(TEXT("LeverNear")), Bite = M.Has(TEXT("Tongue"));
+        const bool Wings = M.Has(TEXT("FlightNear")), Whip = M.Has(TEXT("Whip0Near0"));
+        const bool Nest = M.Has(TEXT("Brood"));
+        const double T0 = Q.HurtTime;
+        const double Fold = Beat(T0, .0, .184,.241,.319);
+        const double Launch = Beat(T0,.161,.301,.326,.442);
+        const double Dip = Beat(T0,.306,.411,.473,.618);
+        const double Roll = (Hooks?6:Bite?9:11)*Wind-(Bite?5:9)*Dip+6*Flinch;
+        const double Side = (Whip?15:9)*Wind-(Hooks?15:8)*Hit;
+        const double Gait = Run*sin(Step*Circle);
+        const double Depth = Wings ? 0. : 11*Fold+7*Dip-7*Launch+4*Run*sin(Step*Circle*2);
+        if (Wings)
+        {
+            Height=12*sin(Time*5.42)+31*Wind+44*Run+37*Recover;
+            Pinions(M, 5.42*Time, .44*Launch);
+        }
+        else if (Nest || Bite)
+            Height=(Nest?35:21)*Launch+7*Hit;
+        M.Move(TEXT("Body"),V(5*Gait,11*Fold-13*Hit,3*Breath-Depth-8*Flinch),Roll,Side,6*Gait);
+        M.Turn(TEXT("Gullet"), 4*Breath+8*Wind-4*Hit+4*Flinch,5*Gait-3*Hit,3*Wind-5*Hit);
+        M.Turn(TEXT("Head"), -Roll*.67+11*Wind+7*Launch+5*Snap,-Side*.57-5*Gait);
+        M.Turn(TEXT("Hinge"),-4-5*Breath-(Bite?35:18)*Wind-(Bite?38:23)*Launch-12*Recover+6*Snap);
+        M.Turn(TEXT("Tongue"),7*sin(Time*6)+39*Wind+31*Launch+18*Hit,19*Wind-11*Hit);
+        M.Turn(TEXT("Lash"),11*sin(Time*7)-26*Wind+25*Snap,9*sin(Time*6.8));
+        for(int S : {-1,1})
+        {
+            const bool Lead = S<0;
+            if(Hooks)
+            {
+                const double Strike = Lead ? Hit : -.37*Wind;
+                const double Lift = Lead ? Wind : Recover;
+                M.Turn(Key(TEXT("Lever"),S), 17*(1-Hit)+4*Breath-32*Lift-54*Strike + 16*Recover,
+                       S*(27*Lift+7*Strike));
+                M.Turn(Key(TEXT("Sickle"),S), 10*(1-Hit)+5*Breath+63*Lift+8*Strike-33*Recover,-8*S*Lift);
+                M.Turn(Key(TEXT("Edge"),S), 7*Breath+24*Lift+103*Strike-22*Recover, -9*S*Strike);
+            }
+            if(Whip)
+            {
+                const double Coil[] = {31, 12, -8,-15,-22,-14};
+                const double SnapBack[] = {-54,-8,26,47,40,35};
+                for(int J=0;J<2;++J)
+                    for(int I=0;I<6;++I)
+                    {
+                        const double Drag = .026*J + (Lead?0.:.044);
+                        const double Lash = Beat(T0,.166+.019*I+Drag,.289+.017*I+Drag,.401+.015*I+Drag,.729+.025*I);
+                        const double Strength = J==0 && Lead ? 1 : J==1 ? .53 : .79;
+                        const double Flick = sin(4.5*Time-I*.81+S*J);
+                        M.Turn(*FString::Printf(TEXT("Whip%d%s%d"),J,Lead?TEXT("Near"):TEXT("Far"),I),
+                            (I==0?19.:0.)*(1-Hit)+5*Flick+Coil[I]*Wind+SnapBack[I]*Strength*Lash-4*Recover,
+                            S*(5*Flick+7*Wind-2*Snap));
+                    }
+                for(int I=0;I<5;++I)
+                    M.Turn(*FString::Printf(TEXT("Mask%d%s"),I,Lead?TEXT("Near"):TEXT("Far")),
+                           11*sin(5*Time+I)+21*Launch,S*15*Dip);
+            }
+            const int Count = M.Has(TEXT("Talus2Near"))?3:2;
+            for(int I=0; I<Count; ++I)
+            {
+                const FString KeyLeg=FString::Printf(TEXT("Talus%d%s"),I,Lead?TEXT("Near"):TEXT("Far"));
+                if (Wings)
+                {
+                    M.Turn(*KeyLeg, -18+4*Breath+(I==0?36:14)*Snap);
+                    M.Turn(*(KeyLeg+TEXT("Shin")),-9+9*Launch);
+                }
+                else
+                    Bound(M, KeyLeg, FMath::Frac((Lead?0.:.5)+I*.43),I==0,16, I==0?9*Fold:7*Launch);
+            }
+        }
+    }
+
+    void Watcher(Skeleton &M)
+    {
+        const bool Seed = M.Has(TEXT("LeafNear")), Large = M.Has(TEXT("Dial2"));
+        const double Pulse = Beat(Q.HurtTime,.014,.203,.241,.363);
+        const double Brake = Beat(Q.HurtTime,.29,.416,.456,.784);
+        const double Turn = Ease(Q.HurtTime, .073, .435);
+        const double Cycle = Circle*Step;
+        const double Speed = Seed?5.1:3.13;
+        Height = (Seed?12:7)*sin(Speed*Time)+16*Run+21*Pulse-9*Brake+17*Recover;
+        M.Move(TEXT("Body"),V(9*Run*sin(Cycle), 17*Pulse-18*Hit, 3*Breath),
+               4*Breath+15*Pulse-9*Brake+7*Flinch,10*Pulse-8*Hit, 19*Run*sin(Cycle));
+        M.Turn(TEXT("Lens"), -2*Breath-3*Pulse+3*Flinch,9*sin(Speed*Time*.5)+13*Wind);
+        M.Turn(TEXT("Head"),-5*Pulse+2*Brake,-12*Wind);
+        M.Turn(TEXT("Gem"),13*Breath,-6*Breath);
+        for (int J=0; J<3; ++J)
+        {
+            const int S = J==1 ? -1 : 1;
+            M.Turn(*FString::Printf(TEXT("Dial%d"),J),
+                   S*((J==0?66:J==1?31:18)*Time+180*Turn),17*(J-1)+14*Brake,
+                   23*S*sin((1+.33*J)*Time)+S*28*Pulse);
+        }
+        const int Count = M.Has(TEXT("Satellite7"))?8:Seed?4:6;
+        for(int J=0; J<Count; ++J)
+        {
+            FName Stone(*FString::Printf(TEXT("Satellite%d"),J));
+            const double Sign = J%2 ? -1. : 1.;
+            const double Radius = 1.+.06*sin(Time*4+J)+.23*Pulse*Sign+.13*Brake;
+            const double Spin = Time*(Large?19:Seed?90:43)+Turn*720./Count;
+            const V Center = M.At(TEXT("Body"));
+            const V Rest = M.At(Stone);
+            const V D = (Rest-Center).RotateAngleAxis(Spin,V(1,0,0))*Radius;
+            M.Move(Stone,Center+D-Rest,(Count==8?0:-Spin)+7*Sign*Breath, 7*Sign*Pulse+9*Brake);
+        }
+        for(int S : {-1,1})
+        {
+            M.Turn(Key(TEXT("Lid"),S),S*(6*Breath+14*Pulse-18*Recover));
+            M.Turn(Key(TEXT("Leaf"),S),9*Breath+17*Pulse,S*12*Hit,S*34*sin(12*Time));
+            M.Turn(Key(TEXT("Wick0"),S),9*sin(Speed*Time+S)-21*Hit);
+            M.Turn(Key(TEXT("Wick1"),S),16*sin(Speed*Time+.31+S)-25*Hit);
+            M.Turn(Key(TEXT("Tablet"),S),4*Breath-16*Pulse+18*Brake,6*S*Wind);
+            M.Move(Key(TEXT("Twin"),S),V(0,-17*Wind,15*S*sin(4*Time)),19*S*Wind);
+        }
+    }
+
+    void Spinner(Skeleton &M)
+    {
+        const bool Flying = M.Has(TEXT("Skiff"));
+        const bool Shears = M.Has(TEXT("ShearNear"));
+        const double T0 = Q.HurtTime, Walk = sin(Step*Circle)*Run;
+        const double Lock = Beat(T0,.055,.179,.277,.357);
+        const double Draw = Beat(T0,.246,.365,.412,.594);
+        const double Over = Beat(T0,.391,.532,.581,.777);
+        const double Sweep = Ease(T0,.199,.735);
+        const double Side = 22*Lock-21*Hit+11*Over;
+        const double Lean = 3*Breath+(Flying?13:8)*Lock - 5*Hit-8*Over;
+        Height = Flying ? 11*sin(Time*4.34)+36*Lock+22*Run+25*Recover : 0.;
+        M.Move(TEXT("Body"), V(-6*Walk,8*Lock-13*Hit, -11*Wind+5*Hit+3*Walk+3*Breath-8*Flinch),
+               Lean+8*Flinch,Side-7*Walk, 5*Walk+6*Wind);
+        M.Turn(TEXT("Head"),-.61*Lean-7*Wind+9*Hit,-Side*.84);
+        M.Turn(TEXT("Spool"),M.Has(TEXT("Tower0"))?Time*86+Sweep*360:3*Breath,Time*97+Sweep*720);
+        // The needle slides through a brass guide before the legs recoil.
+        M.Move(TEXT("Reed"),V(0,19*Lock-34*Draw, 3*Breath+5*Draw), 5*sin(Time*4.2)+13*Lock-6*Hit);
+        for(int J=0;J<3; ++J)
+            M.Turn(*FString::Printf(TEXT("Tower%d"),J),9*sin(4*Time+J)+19*Lock-11*Hit,126*Time);
+        for (int S : {-1,1})
+        {
+            if(Shears)
+                M.Turn(Key(TEXT("Shear"),S),S*(8+46*Lock-14*Hit),S*(12+23*Wind-19*Snap));
+            M.Turn(Key(TEXT("Fork"),S),18*sin(Time*2.91+S)+42*Lock-67*Hit,S*9*Wind);
+            for (int J=0;J<4;++J)
+            {
+                const double Wave = sin(Time*5.+J*.71+S);
+                const TCHAR *SideLabel = S<0 ? TEXT("Near") : TEXT("Far");
+                M.Turn(*FString::Printf(TEXT("Tail%d%s"),J,SideLabel),
+                       9*Wave-19*Hit+23*Over, 11*S*Wind);
+                M.Turn(*FString::Printf(TEXT("Tassel%d%s"),J,SideLabel),
+                       14*cos(Time*5.+J*.71+S)+26*Draw-14*Over);
+                M.Turn(*FString::Printf(TEXT("Sail%d%s"),J,SideLabel),
+                       12*Wave-22*Hit,S*34*Wind,S*33*sin(Time*7.35-J*.57));
+            }
+            if (!Flying)
+                for(int J=0;J<2;++J)
+                    Bound(M,FString::Printf(TEXT("Beam%d%s"),J,S<0?TEXT("Near"):TEXT("Far")),
+                          FMath::Frac((S<0?.02:.5)+J*.43),J==0,23,J==0?17*Lock:7*Draw);
+        }
+    }
+
+    void Knotted(Skeleton &M)
+    {
+        const double T0 = Q.HurtTime;
+        const double Gather = Beat(T0,.0,.163,.196,.31);
+        const double Flex = Beat(T0,.201,.316,.328,.444);
+        const double Twist = 16*Gather - 19*Hit + 5*Recover;
+        const double Course = sin(4.8*Time)+2*Run*sin(Circle*Step);
+        const double Throw = Beat(T0,.334,.409,.443,.653);
+        Height= 9*sin(Time*4.17)+16*Run+23*Gather+13*Hit+23*Recover;
+        M.Move(TEXT("Body"),V(4*Course,16*Gather-13*Hit,4*Breath),
+               5*Breath+11*Gather-9*Throw+7*Flinch,Twist, 6*Course);
+        M.Turn(TEXT("Braid"),4*Breath,13*Gather-16*Snap);
+        for(int I=0; I<3; ++I)
+        {
+            const double Spin = 360*Ease(T0,.095,.704);
+            M.Turn(*FString::Printf(TEXT("Loop%d"),I),(I%2?1:-1)*(Time*(67+18*I)+Spin),
+                   25*cos(Time*3-I)+15*Wind,11*Course);
+            const double Wake = sin(5.1*Time-I*.58);
+            const double Bend = (I==0?21:I==1?5:-18)*Gather+
+                                (I==0?-26:I==1?-7:19)*Hit+(I==0?17:-7)*Recover;
+            M.Turn(*FString::Printf(TEXT("Cord%d"),I),5*Wake+Bend,4*Wake+9*Flex);
+        }
+        M.Turn(TEXT("Head"), -6*Breath+8*Wind+19*Hit+7*Flex-13*Recover,-Twist);
+        M.Move(TEXT("Needle"),V(0,-16*Hit,8*Snap),5*Breath+7*Hit);
+        for (int S : {-1,1})
+        {
+            M.Turn(Key(TEXT("Shear"),S),S*(8+33*Wind-19*Hit),S*13*Wind);
+            const TCHAR *Tag = S<0?TEXT("Near"):TEXT("Far");
+            for (int J=0; J<4; ++J)
+            {
+                for (int I=0; I<3; ++I)
+                {
+                    const double Phase = 5*Time-.9*I-.25*J;
+                    M.Turn(*FString::Printf(TEXT("Strip%d%s%d"),J,Tag,I),
+                           7*sin(Phase)-16*Flex+13*Throw,S*5*cos(Phase));
+                    M.Turn(*FString::Printf(TEXT("Fray%d%s%d"),I,Tag,J),
+                           9*cos(Phase-.42*J+S)+5*Wind-6*Hit,S*11*sin(Phase));
+                }
+            }
+        }
+    }
+
+    void Engine(Skeleton &M)
+    {
+        const bool Torn = M.Has(TEXT("Sunder"));
+        const bool Star = M.Has(TEXT("Pole"));
+        const double Charge = Beat(Q.HurtTime,.014,.206,.239,.373);
+        const double Release = Beat(Q.HurtTime,.181,.359,.429,.702);
+        const double Rotation = Ease(Q.HurtTime,.101,.771);
+        Height = 8*sin(Time*3.18)+29*Charge-9*Hit+21*Recover + 27*Run;
+        M.Move(TEXT("Body"),V(7*Breath,17*Wind-16*Hit,5*Breath),
+               6*Breath+21*Wind-11*Hit+11*Flinch,9*Wind-8*Snap);
+        M.Turn(TEXT("Axle"),-6*Breath+7*Recover, 7*sin(Time*2.47));
+        M.Turn(TEXT("Head"),-11*Wind+7*Hit,6*Recover-6*Breath);
+        M.Turn(TEXT("Gem"),sin(Time*4)*9);
+        for(int I=0; I<3; ++I)
+        {
+            const double S = I==1 ? 1.:-1.;
+            M.Turn(*FString::Printf(TEXT("Orrery%d"),I),
+                   S*((34+14*I)*Time+Rotation*180),(I-1)*(36+9*Breath)*(1-Release),
+                   (I-1)*(21*sin(Time*2.7-I)+39*Charge));
+        }
+        for(int I=0; I<6; ++I)
+        {
+            const FName Satellite(*FString::Printf(TEXT("Source%d"),I));
+            const V Base=M.At(TEXT("Axle"));
+            const double Sign=I%2?-1:1;
+            const double Twist = Time*(Star?56:22) + 360*Rotation;
+            const double Stretch = 1 + .034*sin(Time*5+I*.71) + (Torn?.33:.21)*Charge - .21*Release;
+            const V Rest = M.At(Satellite);
+            const V Away = (Rest-Base).RotateAngleAxis(Twist,V(1,0,0))*Stretch;
+            M.Move(Satellite,Base+Away-Rest,-Twist, Sign*27*Wind);
+        }
+        for(int S : {-1,1})
+            for(int I=0;I<5;++I)
+                M.Turn(*FString::Printf(TEXT("Ribbon%s%d"),S<0?TEXT("Near"):TEXT("Far"),I),
+                        12*sin(Time*5+I+S)+18*Wind-17*Hit,12*S*Wind);
+    }
+
+    void Architect(Skeleton &M)
+    {
+        const bool Origin = M.Has(TEXT("Origin")), Breaker = M.Has(TEXT("Sever"));
+        const double T0 = Q.HurtTime;
+        const double Load = Beat(T0,.005,.18,.198,.339);
+        const double Reach = Beat(T0,.169,.344,.401,.679);
+        const double Open = Beat(T0,.056,.258,.38,.794);
+        const double Tilt = 2.6*Breath+12*Load-13*Reach+9*Flinch;
+        const double Turn = (Breaker?34:23)*Wind-18*Reach-7*Recover;
+        Height= 7*sin(Time*3.33)+27*Load-8*Reach+13*Recover+18*Run;
+        Offset=-34*Beat(Q.HitTime,.05,.32,.383,.676);
+        M.Move(TEXT("Body"),V(4*Breath,9*Load-13*Reach,3*Breath-8*Flinch),
+               .49*Tilt,Turn*.45,-6*Wind);
+        M.Turn(TEXT("Mantle"), .56*Tilt,Turn*.63,5*Wind-7*Reach);
+        M.Turn(TEXT("Head"),-Tilt*.79-5*Breath-6*Wind,-Turn-7*Breath);
+        M.Turn(TEXT("Halo"),Time*24+360*Ease(T0,.035,.878),-Turn,9*Breath);
+        M.Turn(TEXT("Gem"),-120*Time,19*Breath);
+        for (int J=0; J<10; ++J)
+            M.Turn(*FString::Printf(TEXT("Fold%d"),J),
+                    7*sin(3*Time-1.22*J)+18*Load-17*Hit,7*Breath);
+        for (int S : {-1,1})
+        {
+            const bool Near = S<0;
+            const TCHAR* Tag=Near?TEXT("Near"):TEXT("Far");
+            const double Wave = sin(Time*4.23+S);
+            V Aim(8*S*Breath,2*Wave,9*Wave+14);
+            Aim += Near ? V(19*Load,41*Load-39*Reach,61*Load+11*Reach) :
+                          V(-39*Load,-17*Load+63*Reach,26*Load+(Origin?42:11)*Open);
+            M.Reach(M.Index(Key(TEXT("Raise"),S)),M.Index(Key(TEXT("Sleeve"),S)),
+                    M.Index(Key(TEXT("Grasp"),S)),Aim,6*Wave+28*Load-11*Reach,S*(19*Load+7*Hit));
+            for (int I=0; I<4; ++I)
+                M.Turn(*FString::Printf(TEXT("Digit%s%d"),Tag,I),
+                       sin(4*Time+I)*7+23*Load-34*Reach);
+            for (int I=0; I<(Origin?6:3); ++I)
+            {
+                const double Rank=I/(Origin?5.:2.)-.5;
+                const double Draw=Beat(T0,.015+I*.021,.209+I*.017,.37,.746+I*.019);
+                M.Turn(*FString::Printf(TEXT("Quill%s%d"),Tag,I),
+                    6*sin(3*Time-I*.44)-12*Load + (29*Rank+7)*Draw, S*(14*Open-19*Reach));
+                M.Turn(*FString::Printf(TEXT("Nib%s%d"),Tag,I),
+                    6*sin(3*Time-I*.44-.91)+32*Rank*Draw+16*Reach-26*Recover,
+                    S*(13*Reach-11*Recover));
+            }
         }
     }
 
@@ -931,6 +1424,7 @@ FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Actio
     auto Perform = [&](Skeleton &M, Motion &Anim)
     {
     Anim.Grounded = Shape.Lift == 0;
+    Anim.Art = Shape.Cast;
     if (M.Has(TEXT("Coil0")))
         Anim.Serpent(M);
     else if (M.Has(TEXT("Ring5")))
@@ -943,6 +1437,8 @@ FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Actio
         Anim.Beast(M);
     else if (M.Has(TEXT("Chest")))
         Anim.Fighter(M);
+    else if (M.Has(TEXT("Gullet")))
+        Anim.Nightmare(M);
     else if (M.Has(TEXT("FlightNear")))
         Anim.Flight(M);
     else if (M.Has(TEXT("Keel")) || M.Has(TEXT("Hood")) || M.Has(TEXT("Sway0")))
@@ -951,6 +1447,16 @@ FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Actio
         Anim.Elder(M);
     else if (M.Has(TEXT("Vortex")))
         Anim.Tempest(M);
+    else if (M.Has(TEXT("Dial0")))
+        Anim.Watcher(M);
+    else if (M.Has(TEXT("Heddle")))
+        Anim.Spinner(M);
+    else if (M.Has(TEXT("Braid")))
+        Anim.Knotted(M);
+    else if (M.Has(TEXT("Mantle")))
+        Anim.Architect(M);
+    else if (M.Has(TEXT("Axle")))
+        Anim.Engine(M);
     else
         Anim.Insect(M);
     };

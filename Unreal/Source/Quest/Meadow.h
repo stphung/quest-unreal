@@ -96,7 +96,7 @@ private:
     Bestiary::Form Shape;
     double BeastPhase = 0;
     UPROPERTY() TObjectPtr<class USkeletalMesh> OpponentMesh;
-    double EnemyMark = 162, GuardZ = 98;
+    double EnemyMark = 162, EnemyFront = 100, GuardZ = 98;
     void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action);
     bool AnimatedReview=false, Studying=false, Forms=false;
     Rowan::StrikePoint BladeTrace, MonsterTrace;
@@ -137,6 +137,7 @@ private:
     int32 SheetPage = 0;
     bool Critical = false;
     FString Model, Notice;
+    void CastSpell(FVector Mouth);
     void Advance();
     void Pose();
     void Review();

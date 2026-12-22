@@ -628,8 +628,13 @@ void AMeadowHUD::Pose()
             {
                 BeastRig->SetSkinnedAssetAndUpdate(Beast);
                 BeastRig->SetMaterial(0, Surface);
-                if (BeastRig->GetBoneIndex(TEXT("Maul")) != INDEX_NONE ||
-                    BeastRig->GetBoneIndex(TEXT("Channel")) != INDEX_NONE)
+                // Use the solid lens for spacing. The satellites swing
+                // past the blade without taking the load of a strike.
+                if (BeastRig->GetBoneIndex(TEXT("Lens")) != INDEX_NONE)
+                    Front *= .51;
+                else if (BeastRig->GetBoneIndex(TEXT("Chest")) != INDEX_NONE &&
+                    (BeastRig->GetBoneIndex(TEXT("Maul")) != INDEX_NONE ||
+                     BeastRig->GetBoneIndex(TEXT("Channel")) != INDEX_NONE))
                     Front += 25.;
                 GuardZ = Bestiary::GuardHeight(BeastRig, Shape, Boss ? 1.13 : 1.);
             }
@@ -641,16 +646,7 @@ void AMeadowHUD::Pose()
                 Front = Opponent.ReachAtBladeHeight();
                 Opponent.Apply(Enemy, Surface);
             }
-            // Stage each new opponent at the weapon's reach. Narrow
-            // enemies need to come closer, especially for the starter blade.
-            const auto &Steel = Appearance->Weapon;
-            const double Edge = Steel.Is(TEXT("Dagger"))                                  ? 12.
-                                : !Steel.Worn()                                           ? 31.
-                                : Steel.Is(TEXT("Greatsword")) || Steel.Is(TEXT("Spear")) ? 89.
-                                : Steel.Is(TEXT("Axe")) || Steel.Is(TEXT("Mace"))         ? 50.
-                                                                                          : 65.;
-            EnemyMark = FMath::Clamp(Edge + Front * (Boss ? 1.13 : 1.), 75.,
-                                     Shape.Span > 198 ? 212. : 174.);
+            EnemyFront = Front;
             Meadow::Mesh Occlusion;
             Meadow::ContactPoints(Occlusion, Model, Boss);
             Occlusion.Apply(EnemyShade, ContactShade);
@@ -663,6 +659,17 @@ void AMeadowHUD::Pose()
             BeastPhase = Approach.FRandRange(0.f, 4.f);
             SpawnTime = 0;
         }
+    }
+    // Re-evaluate reach when a weapon changes, even if the encounter
+    // continues with the same enemy.
+    if (Appearance && !Model.IsEmpty())
+    {
+        const auto &Steel = Appearance->Weapon;
+        const double Edge = Steel.Is(TEXT("Dagger")) ? 12. : !Steel.Worn() ? 31. :
+            Steel.Is(TEXT("Greatsword")) || Steel.Is(TEXT("Spear")) ? 89. :
+            Steel.Is(TEXT("Axe")) || Steel.Is(TEXT("Mace")) ? 50. : 65.;
+        EnemyMark = FMath::Clamp(Edge + EnemyFront * (Boss ? 1.13 : 1.),39.,
+                                 Shape.Span > 198 ? 212. : 174.);
     }
     FadeEnemy();
     auto Pulse = [](float Time, float Duration) {
@@ -835,36 +842,7 @@ void AMeadowHUD::Pose()
     if (Beast && BeastRig->GetBoneIndex(TEXT("Gem")) != INDEX_NONE &&
         BeastRig->GetBoneIndex(TEXT("Channel")) != INDEX_NONE && HurtTime > .13 && HurtTime < .57)
     {
-        // Wind gathers about the focus before the bolt breaks away.
-        const FVector Mouth = BeastRig->GetBoneLocation(TEXT("Gem"));
-        const FVector End(-38., -82., 131.);
-        Meadow::Mesh Ray(false);
-        const double BoltHead = Motion(HurtTime,.234f,ContactTime);
-        const double Tail = Motion(HurtTime,.325f,.565f);
-        const double Fade = Motion(HurtTime,.13f,.259f)*(1.-Tail);
-        const int Z = Run.Number(TEXT("zoneId"));
-        const bool Heat = Z == 5 || Z == 18 || (Z >= 12 && Z <= 14);
-        const bool Violet = Z == 7 || Z == 19 || Z == 25 || Z == 28;
-        const Meadow::Finish Corona(Heat?0xff3c0c:Violet?0xc75bf4:0x40dada,.9,0,3.35);
-        const Meadow::Finish Core(Heat?0xffd652:Violet?0xffd9f2:0xcfffff,.82,0,5.1);
-        Ray.Oval(Mouth, FVector(19,18,22)*Fade,Corona,14,true);
-        if (BoltHead - Tail > .01)
-            for (int Side = -1; Side <= 1; ++Side)
-            {
-                FVector A = FMath::Lerp(Mouth, End, Tail);
-                for (int I = 1; I <= 15; ++I)
-                {
-                    const double U = FMath::Lerp(Tail,BoltHead,I/15.);
-                    const double Theta = Clock*21+U*9;
-                    const double Rise = 17*sin(UE_DOUBLE_PI*U);
-                    const FVector B = FMath::Lerp(Mouth,End,U) +
-                        FVector(cos(Theta)*Side,0,.63+sin(Theta)*Side)*Rise;
-                    Ray.Stem(A,B,Side?1.3:3.6,Side?1.4:3.7,Side?Corona:Core,6);
-                    A=B;
-                }
-            }
-        Ray.Apply(Spell, Surface);
-        Spell->SetVisibility(true);
+        CastSpell(BeastRig->GetBoneLocation(TEXT("Gem")));
     }
     EnemyShade->SetVisibility(!Name.IsEmpty());
     EnemyShade->SetWorldLocation(FVector(0, Beast ? BeastRig->GetComponentLocation().Y : Enemy->GetComponentLocation().Y, -2.1));
@@ -895,7 +873,8 @@ void AMeadowHUD::Review()
     // and normal recorded gameplay. Warm the scene between camera cuts.
     if (Take.IsValid() && Studying)
     {
-        constexpr int Warm = 12, Count = 90, Block = Warm + Count;
+        static const bool Contacts = FParse::Param(FCommandLine::Get(), TEXT("QuestContacts"));
+        const int Warm = Contacts ? 4 : 12, Count = Contacts ? 7 : 90, Block = Warm + Count;
         const int Index = ReviewFrame / Block;
         if (Index >= Shots.Num())
         {
@@ -917,6 +896,13 @@ void AMeadowHUD::Review()
         const int HeroFrame = Forms ? 11 : 57;
         HurtTime = F >= EnemyFrame ? Time - EnemyFrame / 30. : 100;
         HitTime = F >= HeroFrame ? Time - HeroFrame / 30. : 100;
+        if (Contacts)
+        {
+            SpawnTime = 4;
+            HurtTime = F>=4 ? ContactTime+(F-5)/30. : 100;
+            HitTime = F>0 && F<4 ? ContactTime+(F-2)/30. : 100;
+            Clock = 4. + FMath::Max(0,F)/30.;
+        }
         Pose();
         if (F >= 0)
             FScreenshotRequest::RequestScreenshot(

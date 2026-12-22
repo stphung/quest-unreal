@@ -1,0 +1,173 @@
+#include "Meadow.h"
+
+// Each effect starts from this frame's hand or focus. All heads reach the
+// guard on the same contact frame. The simulation has already resolved it.
+void AMeadowHUD::CastSpell(FVector Mouth)
+{
+    using namespace Meadow;
+    using Kind = Bestiary::Casting;
+    const Kind Art = Shape.Cast;
+    const bool Flame = Art == Kind::Cinder, Crystal = Art == Kind::Prism;
+    const bool AirWave = Art == Kind::Wind, Static = Art == Kind::Lightning;
+    const bool Dark = Art == Kind::Void, Strand = Art == Kind::Thread;
+    const uint32 Tint = Flame ? 0xff4c0e : Crystal ? 0xce64ff : AirWave ? 0x4af0af :
+                        Static ? 0x507bff : Dark ? 0x7f28ff : Strand ? 0xf4902e : 0x32cdd6;
+    const Finish Glow(Tint, .87, 0, 2.48);
+    const Finish Core(Flame ? 0xffe163 : Crystal ? 0xffbbff : Strand ? 0xffe2ab : 0xceffff,.89,0,4.21);
+    const Finish Trace(Tint,.76,0,.76);
+    const V End(-53,-82,131);
+    const double T = HurtTime;
+    auto Ease = [T](double Low, double High){return FMath::SmoothStep(Low,High,T);};
+    const double Charge = Ease(.101,.246)*(1-Ease(.285,.397));
+    const double Flyer = Ease(.211,ContactTime);
+    const double Tail = Ease(.314,.558);
+    const double Hot = Ease(.142,.258)*(1-Tail);
+    const V Across(0,1,0), Up(0,0,1), Depth(1,0,0);
+    const V K = (End-Mouth).GetSafeNormal();
+    const V Side = (Depth ^ K).GetSafeNormal();
+    const double Flight = sin(Flyer*UE_DOUBLE_PI);
+    const V Tip = FMath::Lerp(Mouth,End,Flyer);
+    Mesh Ray(false);
+
+    // Rings form perpendicular to the cast, while the tip stays in the
+    // camera plane to keep the trajectory clear of the hand and the face.
+    auto Ring = [&](V Base, V U, V W, double Angle, double Arc, double Radius, Finish Dye) {
+        V Prev = Base + U*cos(Angle) + W*sin(Angle);
+        for (int J=1;J<=23;++J)
+        {
+            const double A = Angle + Arc*J/23;
+            const V B = Base + U*cos(A) + W*sin(A);
+            Ray.Stem(Prev,B,Radius*(1-(J-1)/24.),Radius*(1-J/24.),Dye,6);
+            Prev=B;
+        }
+    };
+    if (Charge>.001)
+    {
+        Ray.Oval(Mouth,V(17,17,21)*Charge,Glow,14,true);
+        if (AirWave || Dark || Static || Strand)
+            for (int S : {-1,1})
+                Ring(Mouth, Across*Charge*34, Up*Charge*31, Clock*18+(S<0?0:UE_DOUBLE_PI),
+                     2.37,2.4,S<0?Core:Trace);
+    }
+    if (Flyer - Tail > .002)
+    {
+        if (Art == Kind::Origin)
+        {
+            // The last strike winds all six colors back into a single thread.
+            constexpr uint32 Light[] = {0xff782c,0x60d9ff,0xc494ff,0xff8591,0x6bffcb,0xffdb56};
+            for(int J=0; J<6; ++J)
+            {
+                V Prev = FMath::Lerp(Mouth,End,Tail);
+                for(int I=1; I<=19; ++I)
+                {
+                    const double U=FMath::Lerp(Tail,Flyer,I/19.);
+                    const double A=U*8.4+Clock*27+J*UE_DOUBLE_PI/3.;
+                    const V B=FMath::Lerp(Mouth,End,U)+V(cos(A),0,sin(A))*(51*sin(U*UE_DOUBLE_PI));
+                    Ray.Stem(Prev,B,2.4,2.4,Finish(Light[J],.77,0,2.21),6);
+                    Prev=B;
+                }
+            }
+            Ray.Stem(FMath::Lerp(Mouth,End,Tail),Tip,4*Hot,6*Hot,Finish(0xffedaa,.7,0,4.3),8);
+        }
+        else if (Flame)
+        {
+            // A rising cinder follows a ballistic arc and sheds sparks.
+            auto Arc = [&](double U) {return FMath::Lerp(Mouth,End,U) + Up*(31*sin(UE_DOUBLE_PI*U));};
+            const V FlameTip = Arc(Flyer);
+            const double Size = FMath::Max(.14,Hot);
+            for (int J=0;J<5;++J)
+            {
+                double A = T*33+1.257*J;
+                const V D = V(cos(A),0,sin(A));
+                V B=FlameTip+D*13*Size;
+                for(int I=1;I<=9;++I)
+                {
+                    const double U = I/9.;
+                    V C = Arc(FMath::Lerp(Flyer,Tail,U)) +
+                          D*(Size*(13+11*sin(U*9+J)*U))+Up*U*14;
+                    Ray.Stem(B,C,(1-U)*8+1,(1-U)*8, J%2?Glow:Trace,6);
+                    B=C;
+                }
+                Ray.Oval(B+D*11,V(2.7),Core,7);
+            }
+            Ray.Oval(FlameTip,V(17,22,18)*Size,Glow,14,true);
+            Ray.Oval(FlameTip-Depth*(13*Size),V(8,13,12)*Size,Core,12,true);
+        }
+        else if (Crystal)
+        {
+            // Three prism splinters open out, then meet at Rowan's guard.
+            for (int J : {-1,0,1})
+            {
+                const double Spread = J*59.;
+                auto Rail = [&](double U){return FMath::Lerp(Mouth,End,U)+Side*(Spread*sin(UE_DOUBLE_PI*U));};
+                const V B = Rail(Flyer);
+                V Prev = Rail(Tail);
+                for(int I=1; I<=13; ++I)
+                {
+                    const V C = Rail(FMath::Lerp(Tail,Flyer,I/13.));
+                    Ray.Stem(Prev,C,1.8,1.8,J==0?Core:Glow,5);
+                    Prev=C;
+                }
+                V D = (K+Side*J*cos(Flyer*UE_DOUBLE_PI)*.65).GetSafeNormal();
+                Ray.Stem(B-D*21*Hot,B,0.,(J==0?14:9)*Hot,Trace,5);
+                Ray.Stem(B,B+D*19*Hot,(J==0?14:9)*Hot,0.,J==0?Core:Glow,5);
+            }
+        }
+        else if (AirWave)
+        {
+            // A pressure wave sheds two thinner wakes as it crosses.
+            for (int J=0;J<3;++J)
+            {
+                double U = FMath::Lerp(Flyer,Tail,J*.34);
+                V B = FMath::Lerp(Mouth,End,U);
+                double R = (33+47*Flight)*(1-.25*J);
+                for (int S : {-1,1})
+                    Ring(B-K*(R*.44),K*R*.44,Side*R,0,S*1.96,Hot*(6-J),J==0?Core:Glow);
+            }
+        }
+        else if (Static)
+        {
+            for(int S : {-1,1})
+            {
+                V Prev = Mouth;
+                for (int J=1;J<=12;++J)
+                {
+                    double U = J/12.;
+                    V B = FMath::Lerp(Mouth, Tip, U) + Side*((17*sin(J*11.1+T*142+S)+9*S)*sin(U*UE_DOUBLE_PI));
+                    Ray.Stem(Prev,B,2.6*Hot,2.3*Hot,S<0?Glow:Core,5);
+                    if (J%5==2)
+                    {
+                        V C=B+Side*27*S+K*8;
+                        Ray.Stem(B,C,1.3,1.,Glow,5);
+                        Ray.Stem(C,C+K*14+Side*S*16,1.,.01,Core,5);
+                    }
+                    Prev=B;
+                }
+            }
+        }
+        else
+        {
+            for(int J=-1;J<=1;++J)
+            {
+                V Prev = FMath::Lerp(Mouth, End, Tail);
+                for (int I=1; I<=20; ++I)
+                {
+                    const double U = FMath::Lerp(Tail,Flyer,I/20.);
+                    const double Theta = Clock*21+U*(Strand?18:9);
+                    const double Rise = (Strand?23:17)*sin(UE_DOUBLE_PI*U);
+                    const V B = FMath::Lerp(Mouth,End,U) +
+                        V(cos(Theta)*J,0,.63+sin(Theta)*J)*Rise;
+                    Ray.Stem(Prev,B,J?1.5:Strand?1.:3.4,J?1.4:Strand?1.:3.4,J?Glow:Core,6);
+                    Prev=B;
+                }
+            }
+            if(Dark)
+            {
+                Ring(Tip,Across*30*Hot, Up*31*Hot,T*26,5.78,6*Hot,Glow);
+                Ray.Oval(Tip,V(19,23,22)*Hot,Finish(0x1d0537,.83,0,.35),18,true);
+            }
+        }
+    }
+    Ray.Apply(Spell, Surface);
+    Spell->SetVisibility(true);
+}
