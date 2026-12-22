@@ -481,6 +481,344 @@ fn press(session: &mut crate::Session, key: &str) -> Value {
     })
 }
 
+fn roster(homes: &Homes) -> crate::Session {
+    let mut game = crate::Session::new();
+    game.start_roster_from(&homes.root, homes.cli.clone(), false)
+        .unwrap();
+    game
+}
+
+fn import(game: &mut crate::Session) -> PathBuf {
+    press(game, "Tab");
+    assert_eq!(press(game, "Enter")["panel"]["accounts"]["confirm"], true);
+    let ready = press(game, "Enter");
+    assert_eq!(ready["panel"]["lobby"]["readOnly"], false);
+    game.with_files(|_| quest::core::paths::get_quest_dir().unwrap())
+}
+
+#[test]
+fn unsafe_roots_and_ancestors_are_never_created_or_opened_for_play() {
+    let homes = Homes::new();
+    let hero = homes.save("Rowan");
+    let before = contents(&homes.cli);
+    let link = homes.tmp.join("redirect");
+    symlink(&homes.cli, &link).unwrap();
+    let nested = homes.cli.join("Saved/QuestProfiles");
+    for destination in [
+        &homes.cli,
+        &nested,
+        &link,
+        &link.join("Saved/QuestProfiles"),
+    ] {
+        let mut s = crate::Session::new();
+        assert!(s
+            .start_roster_from(destination, homes.cli.clone(), false)
+            .is_none());
+    }
+    assert!(prepare_root(&homes.cli, &hero).is_err());
+    assert!(prepare_root(&homes.tmp.join(".quest/Saved/QuestProfiles"), &homes.cli).is_err());
+    assert!(!homes.tmp.join(".quest").exists());
+    assert!(!homes.cli.join("Saved").exists());
+    assert_eq!(before, contents(&homes.cli));
+}
+
+#[test]
+fn malformed_shared_files_protect_valid_siblings_and_still_allow_switch_or_import() {
+    let homes = Homes::new();
+    homes.save("Aurora");
+    let original = CharacterManager::with_dir(homes.root.clone()).unwrap();
+    original
+        .save_character(&fixtures::fresh("Briar", 0))
+        .unwrap();
+    let broken = homes.root.join("achievements.json");
+    fs::write(&broken, b"{incomplete").unwrap();
+    let before = contents(&homes.root);
+    let mut s = roster(&homes);
+    for key in ["Enter", "N", "R", "D", "A", "Enter"] {
+        let page = press(&mut s, key);
+        assert_eq!(page["panel"]["lobby"]["readOnly"], true);
+        assert!(page["saveWarning"].as_str().unwrap().contains("shared"));
+    }
+    let dest = import(&mut s);
+    assert_eq!(dest.parent(), Some(homes.root.as_path()));
+    assert_eq!(press(&mut s, "Enter")["hero"], "Aurora");
+    assert_eq!(before, contents(&homes.root));
+
+    // A damaged imported copy must not endanger the repaired local account.
+    fs::write(&broken, corpus("achievements.json")).unwrap();
+    fs::write(dest.join("haven.json"), b"bad account").unwrap();
+    let damaged = contents(&dest);
+    let mut switched = roster(&homes);
+    let local = press(&mut switched, "");
+    assert_eq!(local["panel"]["lobby"]["heroes"][0]["name"], "Briar");
+    assert_eq!(local["panel"]["lobby"]["readOnly"], false);
+    press(&mut switched, "Tab");
+    assert_eq!(
+        press(&mut switched, "Up")["panel"]["accounts"]["enabled"],
+        false
+    );
+    assert!(
+        press(&mut switched, "Enter")["panel"]["accounts"]["warning"]
+            .as_str()
+            .unwrap()
+            .contains("shared")
+    );
+    press(&mut switched, "Escape");
+    assert_eq!(press(&mut switched, "Enter")["hero"], "Briar");
+    assert_eq!(contents(&dest), damaged);
+}
+
+#[test]
+fn links_in_existing_accounts_and_after_selection_never_redirect_writes() {
+    let homes = Homes::new();
+    let source = homes.save("Scout");
+    let raw = fs::read(&source).unwrap();
+    let target = homes.root.join("scout.json");
+    for hard in [false, true] {
+        if hard {
+            fs::hard_link(&source, &target).unwrap()
+        } else {
+            symlink(&source, &target).unwrap()
+        }
+        let mut s = roster(&homes);
+        let page = press(&mut s, "Enter");
+        assert_eq!(page["panel"]["lobby"]["readOnly"], true);
+        assert_eq!(raw, fs::read(&source).unwrap());
+        fs::remove_file(&target).unwrap();
+    }
+    let mut s = roster(&homes);
+    let copy = import(&mut s);
+    let original = contents(&homes.cli);
+    press(&mut s, "Enter");
+    let seen = fs::read(copy.join("scout.json")).unwrap();
+    let achievements = copy.join("achievements.json");
+    fs::remove_file(&achievements).unwrap();
+    symlink(&source, &achievements).unwrap();
+    s.state.character_level += 2;
+    s.with_files(crate::Session::save);
+    assert!(!s.ui.profiles.save_warning.is_empty());
+    assert!(achievements.is_symlink());
+    assert_eq!(seen, fs::read(copy.join("scout.json")).unwrap());
+    assert_eq!(original, contents(&homes.cli));
+}
+
+#[test]
+fn mismatched_names_and_incomplete_writes_leave_every_existing_file_intact() {
+    let homes = Homes::new();
+    let source = homes.save("Oak");
+    for name in ["oak.json", "other.json"] {
+        fs::copy(&source, homes.root.join(name)).unwrap();
+    }
+    let before = contents(&homes.root);
+    assert!(Writable::open(&homes.root).is_err());
+    assert_eq!(before, contents(&homes.root));
+    fs::remove_file(homes.root.join("other.json")).unwrap();
+    let mut files = Writable::open(&homes.root).unwrap();
+    let before = contents(&homes.root);
+    let outputs = ["oak.json".into(), "achievements.json".into()];
+    for incomplete in [false, true] {
+        let result = files.change(None, &outputs, |manager| {
+            manager.save_character(&fixtures::fresh("Oak", 0)).unwrap();
+            if incomplete {
+                fs::write(
+                    quest::core::paths::get_quest_dir()
+                        .unwrap()
+                        .join("achievements.json"),
+                    b"{",
+                )
+                .unwrap();
+            }
+            true
+        });
+        assert!(result.is_err());
+        assert_eq!(before, contents(&homes.root));
+        assert_eq!(fs::read_dir(&homes.root).unwrap().count(), 1);
+    }
+}
+
+#[test]
+fn stale_session_cannot_replace_a_newer_save_and_can_reopen_with_tab() {
+    let homes = Homes::new();
+    let target = homes.root.join("oak.json");
+    fs::copy(homes.save("Oak"), &target).unwrap();
+    let mut old = roster(&homes);
+    let mut newer = roster(&homes);
+    press(&mut newer, "Enter");
+    newer.state.character_level = 23;
+    newer.with_files(crate::Session::save);
+    let before = contents(&homes.root);
+    assert_eq!(press(&mut old, "Enter")["panel"]["lobby"]["readOnly"], true);
+    assert_eq!(before, contents(&homes.root));
+    press(&mut old, "Tab");
+    press(&mut old, "Down");
+    assert_eq!(
+        press(&mut old, "Enter")["panel"]["lobby"]["readOnly"],
+        false
+    );
+    assert_eq!(press(&mut old, "Enter")["level"], 23);
+}
+
+#[test]
+fn two_heroes_keep_independent_timestamps_and_share_only_the_imported_account() {
+    let homes = Homes::new();
+    let first = homes.save("Hérö 2");
+    let second = homes.save("Iris");
+    let now = Utc::now().timestamp();
+    edit(&first, |v| v["last_save_time"] = json!(now - 300));
+    edit(&second, |v| v["last_save_time"] = json!(now - 600));
+    let original = contents(&homes.cli);
+    let mut game = roster(&homes);
+    let imported = import(&mut game);
+    let first_path = imported.join(first.file_name().unwrap());
+    let second_path = imported.join(second.file_name().unwrap());
+    assert_eq!(
+        press(&mut game, "R")["panel"]["lobby"]["renameOffline"],
+        true
+    );
+    press(&mut game, "Escape");
+    assert_eq!(fs::read(&first_path).unwrap(), fs::read(&first).unwrap());
+    let f = press(&mut game, "Enter");
+    assert_eq!(f["hero"], "Hérö 2");
+    assert_eq!(f["panel"]["decision"]["mode"], "OfflineWelcome");
+    game.achievements.total_kills = 841;
+    game.with_files(crate::Session::save);
+    assert_eq!(fs::read(&second_path).unwrap(), fs::read(&second).unwrap());
+    let credited = fs::read(&first_path).unwrap();
+    drop(game);
+    let mut other = roster(&homes);
+    assert_eq!(other.achievements.total_kills, 841);
+    assert_eq!(
+        press(&mut other, "R")["panel"]["lobby"]["renameOffline"],
+        false
+    );
+    press(&mut other, "Escape");
+    press(&mut other, "Down");
+    let g = press(&mut other, "Enter");
+    assert_eq!(g["hero"], "Iris");
+    assert_eq!(g["panel"]["decision"]["mode"], "OfflineWelcome");
+    assert_eq!(fs::read(&first_path).unwrap(), credited);
+    assert_ne!(fs::read(&second_path).unwrap(), fs::read(&second).unwrap());
+    assert_eq!(original, contents(&homes.cli));
+    assert!(contents(&homes.root).is_empty());
+}
+
+#[test]
+fn playing_the_import_reserializes_all_five_shared_files_in_the_copy_only() {
+    let homes = Homes::new();
+    homes.campaign();
+    let original = contents(&homes.cli);
+    let mut game = roster(&homes);
+    let copied = import(&mut game);
+    let frame = press(&mut game, "Enter");
+    assert_eq!(frame["hero"], "Iris Frost");
+    assert_eq!(frame["saveWarning"], "");
+    game.achievements.total_kills += 1;
+    game.with_files(crate::Session::save);
+    assert!(game.ui.profiles.save_warning.is_empty());
+    assert_eq!(contents(&copied).len(), 6);
+    with_save_dir(&copied, || {
+        assert_eq!(quest::achievements::load_achievements().total_kills, 987);
+        assert_eq!(quest::enhancement::load_enhancement().levels[1], 8);
+        assert!(quest::haven::load_haven().discovered);
+        assert!(quest::deep::load_deep().persistent.discovered);
+        assert_eq!(quest::loom::load_loom().persistent.shuttles.len(), 1);
+    });
+    for path in fs::read_dir(copied).unwrap() {
+        assert_eq!(path.unwrap().metadata().unwrap().mode() & 0o777, 0o600);
+    }
+    assert_eq!(original, contents(&homes.cli));
+    assert!(contents(&homes.root).is_empty());
+}
+
+#[test]
+fn legacy_defaults_unicode_and_case_only_renames_use_the_original_hero_id() {
+    let homes = Homes::new();
+    let source = homes.save("Ivy É");
+    edit(&source, |v| {
+        v["version"] = json!(1);
+        for key in [
+            "zone_progression",
+            "storm_sigils",
+            "fishing",
+            "ascension_level",
+        ] {
+            v.as_object_mut().unwrap().remove(key);
+        }
+    });
+    let id = serde_json::from_slice::<Value>(&fs::read(&source).unwrap()).unwrap()["character_id"]
+        .clone();
+    let mut game = roster(&homes);
+    let copied = import(&mut game);
+    let before = contents(&copied);
+    for attempt in ["Loom", "Haven", "IVY É"] {
+        press(&mut game, "R");
+        for c in attempt.chars() {
+            press(&mut game, &format!("Text:{c}"));
+        }
+        let frame = press(&mut game, "Enter");
+        if attempt == "IVY É" {
+            assert_eq!(frame["panel"]["lobby"]["heroes"][0]["name"], attempt);
+            break;
+        }
+        assert_eq!(frame["panel"]["lobby"]["page"], "rename");
+        assert_eq!(contents(&copied), before);
+        press(&mut game, "Escape");
+    }
+    let saved = CharacterManager::with_dir(copied)
+        .unwrap()
+        .load_character("ivy_é.json")
+        .unwrap();
+    assert_eq!(saved.character_id, id);
+    assert_eq!(saved.character_name, "IVY É");
+    assert_eq!(saved.zone_progression.current_zone_id, 1);
+    assert_eq!(saved.ascension_level, 0);
+    assert_eq!(press(&mut game, "Enter")["hero"], "IVY É");
+}
+
+#[test]
+fn legacy_loom_disclosure_precedes_multiple_skipped_exports() {
+    let homes = Homes::new();
+    homes.save("Glimmer");
+    for name in ["ash.json", "bark.json"] {
+        fs::write(homes.cli.join(name), b"{").unwrap();
+    }
+    fs::write(homes.cli.join("loom.json"), corpus("loom_legacy_v1.json")).unwrap();
+    let preview = inspect(&homes.cli).unwrap().preview();
+    assert_eq!(preview["warnings"].as_array().unwrap().len(), 3);
+    assert!(preview["warnings"][0]
+        .as_str()
+        .unwrap()
+        .contains("legacy Loom"));
+}
+
+#[test]
+fn linked_selection_marker_is_neither_read_nor_replaced() {
+    let homes = Homes::new();
+    homes.save("Helm");
+    let from = homes.cli.join("marker");
+    let to = homes.root.join(".active-account");
+    fs::write(&from, b"import-1").unwrap();
+    fs::create_dir(homes.root.join("import-1")).unwrap();
+    for hard in [true, false] {
+        if hard {
+            fs::hard_link(&from, &to).unwrap()
+        } else {
+            symlink(&from, &to).unwrap()
+        }
+        let mut s = roster(&homes);
+        assert_eq!(
+            s.with_files(|_| quest::core::paths::get_quest_dir().unwrap()),
+            homes.root
+        );
+        let before = fs::symlink_metadata(&to).unwrap();
+        let copied = import(&mut s);
+        assert!(copied.join("helm.json").exists());
+        assert_eq!(fs::symlink_metadata(&to).unwrap().ino(), before.ino());
+        assert_eq!(fs::read(&from).unwrap(), b"import-1");
+        fs::remove_file(&to).unwrap();
+    }
+}
+
 #[test]
 fn unreal_roster_continues_cli_once_without_touching_same_named_local_hero() {
     use quest::{

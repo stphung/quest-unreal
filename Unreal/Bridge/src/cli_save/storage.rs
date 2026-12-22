@@ -67,6 +67,38 @@ fn stamp(meta: &Metadata) -> io::Result<Stamp> {
     })
 }
 
+// Used both for publishing whole imports and adding new profile files.
+// Existing entries, including links, must never be replaced by a new name.
+fn move_new(src: &File, from: &CString, dst: &File, to: &CString) -> io::Result<()> {
+    // SAFETY: each directory stays open and both names are single components.
+    #[cfg(target_os = "macos")]
+    let status = unsafe {
+        libc::renameatx_np(
+            src.as_raw_fd(),
+            from.as_ptr(),
+            dst.as_raw_fd(),
+            to.as_ptr(),
+            libc::RENAME_EXCL,
+        )
+    };
+    #[cfg(target_os = "linux")]
+    let status = unsafe {
+        libc::renameat2(
+            src.as_raw_fd(),
+            from.as_ptr(),
+            dst.as_raw_fd(),
+            to.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let status = -1;
+    if status != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 pub(super) struct Folder {
     pub path: PathBuf,
     fd: File,
@@ -136,18 +168,67 @@ impl Folder {
     }
 
     pub fn names(&self) -> Result<Vec<OsString>, String> {
+        self.json_names(false)
+    }
+
+    // The original selector sees dot-prefixed .json files too. Check every
+    // path it could read before handing it an existing local account.
+    pub fn profile_files(&self) -> Result<std::collections::BTreeMap<OsString, Stamp>, String> {
+        self.json_names(true)?
+            .into_iter()
+            .map(|name| {
+                let m = fs::symlink_metadata(self.path.join(&name))
+                    .and_then(|m| stamp(&m))
+                    .map_err(|_| "This account contains linked or unreadable files.".to_owned())?;
+                Ok((name, m))
+            })
+            .collect()
+    }
+
+    pub fn lock(&self) -> Result<Self, String> {
+        let held = Self::open(&self.path)?;
+        // SAFETY: held owns this independent descriptor until the transaction
+        // completes. Closing it releases the advisory lock even on early exit.
+        if self.id != held.id
+            || unsafe { libc::flock(held.fd.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0
+        {
+            return Err("This account is being updated. Reopen it with Tab.".into());
+        }
+        Ok(held)
+    }
+
+    pub fn child(&self, name: &OsStr) -> Result<Self, String> {
+        let why = "Could not create the local profiles folder.";
+        let c = component(name).map_err(|_| why)?;
+        // SAFETY: the parent is pinned, the new name is one component.
+        if unsafe { libc::mkdirat(self.fd.as_raw_fd(), c.as_ptr(), 0o700) } != 0 {
+            return Err(why.into());
+        }
+        Self::open(&self.path.join(name))
+    }
+
+    pub fn remove_file(&self, name: &OsStr) -> io::Result<()> {
+        let name = component(name)?;
+        // SAFETY: remove only the checked component of the pinned account.
+        if unsafe { libc::unlinkat(self.fd.as_raw_fd(), name.as_ptr(), 0) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    fn json_names(&self, profile: bool) -> Result<Vec<OsString>, String> {
         let mut names = Vec::new();
         let error = "Cannot list the CLI save folder.";
         for entry in fs::read_dir(&self.path).map_err(|_| error)? {
             let name = entry.map_err(|_| error)?.file_name();
-            if name.as_bytes().first() == Some(&b'.')
+            if (!profile && name.as_bytes().first() == Some(&b'.'))
                 || !Path::new(&name)
                     .extension()
                     .is_some_and(|s| s.eq_ignore_ascii_case("json"))
             {
                 continue;
             }
-            if names.len() >= 1024 {
+            if !profile && names.len() >= 1024 {
                 return Err("Too many JSON files. Choose a single hero file.".into());
             }
             names.push(name);
@@ -239,9 +320,53 @@ impl<'a> Staging<'a> {
         Ok(())
     }
 
+    // Quest writes through its own serializers into this random, private
+    // directory. Register expected outputs for cleanup before invoking them.
+    pub fn expect(&mut self, name: &str) -> io::Result<()> {
+        let c = component(name.as_ref())?;
+        if !self.files.contains(&c) {
+            self.files.push(c);
+        }
+        Ok(())
+    }
+
+    pub fn seal(&self, name: &str) -> io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let f = open_at(&self.directory, name.as_ref(), libc::O_RDONLY)?;
+        let output = stamp(&f.metadata()?)?;
+        if output.len == 0
+            || !self.root.unchanged()
+            || identity(&fs::symlink_metadata(&self.path)?) != identity(&self.directory.metadata()?)
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        f.set_permissions(fs::Permissions::from_mode(0o600))?;
+        f.sync_all()
+    }
+
+    pub fn install(&self, name: &str, replace: bool) -> io::Result<()> {
+        let c = component(name.as_ref())?;
+        if !replace {
+            return move_new(&self.directory, &c, &self.root.fd, &c);
+        }
+        // SAFETY: both names are the same checked component in pinned folders.
+        // rename replaces the directory entry, never writing through a link.
+        if unsafe {
+            libc::renameat(
+                self.directory.as_raw_fd(),
+                c.as_ptr(),
+                self.root.fd.as_raw_fd(),
+                c.as_ptr(),
+            )
+        } != 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
     pub fn finish(mut self, name: &str) -> io::Result<()> {
         let to = component(name.as_ref())?;
-        let fd = self.root.fd.as_raw_fd();
         let meta = self.directory.metadata()?;
         if !self.root.unchanged()
             || meta.mode() & 0o077 != 0
@@ -249,27 +374,7 @@ impl<'a> Staging<'a> {
         {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        // SAFETY: both names are checked NUL-terminated components below
-        // the same pinned root. Never replace even an empty existing folder.
-        #[cfg(target_os = "macos")]
-        let status = unsafe {
-            libc::renameatx_np(fd, self.name.as_ptr(), fd, to.as_ptr(), libc::RENAME_EXCL)
-        };
-        #[cfg(target_os = "linux")]
-        let status = unsafe {
-            libc::renameat2(
-                fd,
-                self.name.as_ptr(),
-                fd,
-                to.as_ptr(),
-                libc::RENAME_NOREPLACE,
-            )
-        };
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-        let status = -1;
-        if status != 0 {
-            return Err(io::Error::last_os_error());
-        }
+        move_new(&self.root.fd, &self.name, &self.root.fd, &to)?;
         self.published = true;
         // A directory sync is not supported on all filesystems. The atomic
         // rename already committed, so do not invite another import on error.

@@ -9,7 +9,6 @@ use quest::{
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::{Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -20,6 +19,7 @@ struct Row {
     id: String,
     label: String,
     heroes: Vec<Value>,
+    warning: String,
 }
 
 struct Picker {
@@ -92,33 +92,8 @@ fn directory(base: &Path, id: &str) -> Option<PathBuf> {
 
 // Avoid following a linked copy or reading a marker from an unrelated location.
 fn last_account(base: &Path) -> Option<String> {
-    let marker = base.join(CHOICE);
-    let meta = marker.symlink_metadata().ok()?;
-    if !meta.is_file() || meta.len() > 64 {
-        return None;
-    }
-    let mut id = String::new();
-    fs::File::open(marker)
-        .ok()?
-        .take(65)
-        .read_to_string(&mut id)
-        .ok()?;
-    let id = id.trim();
-    directory(base, id).map(|_| id.to_owned())
-}
-
-fn remember(base: &Path, id: &str) -> std::io::Result<()> {
-    let tmp = base.join(format!(".selection-{:016x}", rand::random::<u64>()));
-    let mut file = fs::File::create_new(&tmp)?;
-    let result = (|| {
-        file.write_all(id.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, base.join(CHOICE))
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(tmp);
-    }
-    result
+    let id = cli_save::read_marker(base, CHOICE)?;
+    directory(base, id.trim()).map(|_| id.trim().to_owned())
 }
 
 impl Library {
@@ -149,20 +124,22 @@ impl Library {
             id: String::new(),
             label: "Import a CLI save".into(),
             heroes: vec![],
+            warning: String::new(),
         }];
         for id in ids {
             let Some(path) = directory(&self.base, &id) else {
                 continue;
             };
-            let Ok(heroes) =
-                CharacterManager::with_dir(path).and_then(|manager| manager.list_characters())
-            else {
-                continue;
-            };
+            let (heroes, warning) =
+                match cli_save::Writable::open(&path).and_then(|files| files.heroes()) {
+                    Ok(list) => (list.iter().map(hero_row).collect(), String::new()),
+                    Err(e) => (vec![], e),
+                };
             rows.push(Row {
                 label: label(&id),
                 id,
-                heroes: heroes.iter().map(hero_row).collect(),
+                heroes,
+                warning,
             });
         }
         let mut picker = Picker {
@@ -182,6 +159,7 @@ impl Library {
             json!({"name":row.label,"current":self.active==row.id,"count":row.heroes.len()})
         }).collect();
         let importing = picker.cursor == 0;
+        let row_warning = &picker.rows[picker.cursor].warning;
         let details = if importing {
             picker
                 .preview
@@ -194,8 +172,8 @@ impl Library {
         Some(
             json!({"cursor":picker.cursor,"rows":rows,"import":importing,
             "source":if importing{self.source.to_string_lossy().into_owned()}else{String::new()},
-            "confirm":picker.confirm,"enabled":!importing||picker.preview.is_some(),
-            "warning":picker.warning,"details":details}),
+            "confirm":picker.confirm,"enabled":row_warning.is_empty()&&(!importing||picker.preview.is_some()),
+            "warning":if picker.warning.is_empty(){row_warning}else{&picker.warning},"details":details}),
         )
     }
 }
@@ -226,11 +204,7 @@ impl Session {
     }
 
     pub(crate) fn start_roster(&mut self, base: &Path) -> Option<()> {
-        let source = std::env::var_os("QUEST_CLI_DIR")
-            .filter(|x| !x.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| std::env::home_dir().map(|h| h.join(".quest")))
-            .unwrap_or_default();
+        let source = cli_save::configured_source();
         self.start_roster_from(
             base,
             source,
@@ -243,7 +217,7 @@ impl Session {
         source: PathBuf,
         preview: bool,
     ) -> Option<()> {
-        fs::create_dir_all(base).ok()?;
+        cli_save::prepare_root(base, &source).ok()?;
         directory(base, LOCAL)?;
         let mut library = Library {
             base: base.to_owned(),
@@ -251,14 +225,18 @@ impl Session {
             source,
             picker: None,
         };
-        if self.open_roster(&library.dir()).is_none() {
+        if let Err(reason) = self.open_roster(&library.dir()) {
             if library.active == LOCAL {
-                return None;
+                self.protect_roster(reason);
+            } else {
+                library.active = LOCAL.to_owned();
+                if let Err(why) = self.open_roster(base) {
+                    self.protect_roster(why);
+                } else {
+                    self.ui.profiles.lobby.as_mut()?.warning =
+                        "Could not open the previous copy. Showing local heroes.".into();
+                }
             }
-            library.active = LOCAL.to_owned();
-            self.open_roster(base)?;
-            self.ui.profiles.lobby.as_mut()?.warning =
-                "Could not open the previous copy. Showing local heroes.".into();
         }
         if preview {
             library.browse();
@@ -267,13 +245,18 @@ impl Session {
         Some(())
     }
 
-    fn open_roster(&mut self, dir: &Path) -> Option<()> {
+    fn open_roster(&mut self, dir: &Path) -> Result<(), String> {
+        let files = cli_save::Writable::open(dir)?;
         with_save_dir(dir, || {
-            self.ui.profiles.manager = Some(CharacterManager::new().ok()?);
+            self.ui.profiles.manager =
+                Some(CharacterManager::new().map_err(|_| "Cannot open this account.")?);
+            self.ui.profiles.files = Some(files);
             self.load_account();
             self.to_select();
-            self.ui.profiles.lobby.as_ref()?;
-            Some(())
+            if self.ui.profiles.lobby.is_none() || !self.ui.profiles.save_warning.is_empty() {
+                return Err("Could not read the hero roster.".into());
+            }
+            Ok(())
         })
     }
 
@@ -354,21 +337,20 @@ impl Session {
         } else {
             picker.rows[picker.cursor].id.clone()
         };
-        if id == library.active {
+        if id == library.active && self.ui.profiles.save_warning.is_empty() {
             library.picker = None;
             return true;
         }
         let mut next = Session::new();
-        if directory(&library.base, &id)
+        if let Err(error) = directory(&library.base, &id)
+            .ok_or_else(|| "This account is unavailable. Refresh and choose again.".to_owned())
             .and_then(|dir| next.open_roster(&dir))
-            .is_none()
         {
-            picker.warning =
-                "Could not open that account. Your current heroes are unchanged.".into();
+            picker.warning = error;
             return true;
         }
         let copied = picker.cursor == 0;
-        let persisted = remember(&library.base, &id).is_ok();
+        let persisted = cli_save::remember(&library.base, CHOICE, &id).is_ok();
         if let Some(lobby) = &mut next.ui.profiles.lobby {
             if !persisted {
                 lobby.warning = "Account opened. Choose it again next launch with Tab.".into();

@@ -1,6 +1,6 @@
 //! In-memory adaptation of Quest's screens. The original input handlers decide
 //! what a key means, including inside a challenge or a prestige confirmation.
-use super::{profiles::Profiles, Session};
+use super::{cli_save, profiles::Profiles, Session};
 use quest::{
     achievements, challenges,
     character::manager::CharacterManager,
@@ -119,6 +119,9 @@ impl Session {
         if std::env::var("QUEST_UNREAL_ROSTER").as_deref() == Ok("1") {
             return self.start_roster(std::path::Path::new(&dir));
         }
+        let root = std::path::Path::new(&dir);
+        cli_save::prepare_root(root, &cli_save::configured_source()).ok()?;
+        self.ui.profiles.files = Some(cli_save::Writable::open(root).ok()?);
         let manager = CharacterManager::new().ok()?;
         self.load_account();
         self.ui.profiles.manager = Some(manager.clone());
@@ -139,7 +142,7 @@ impl Session {
             }
         }
         self.save();
-        Some(())
+        self.ui.profiles.save_warning.is_empty().then_some(())
     }
 
     // The included binary wraps owned values in &mut. Here they are
@@ -204,10 +207,26 @@ impl Session {
     }
 
     pub fn save(&mut self) {
-        if self.ui.profiles.lobby.is_some() {
+        if self.ui.profiles.lobby.is_some() || !self.ui.profiles.save_warning.is_empty() {
             return;
         }
-        if let Some(manager) = &self.ui.profiles.manager {
+        let Some(files) = self.ui.profiles.files.as_mut() else {
+            return;
+        };
+        // Keep the native save_files timing and exact set of discovered systems.
+        let stem = quest::character::manager::sanitize_name(&self.state.character_name);
+        let mut outputs = vec![format!("{stem}.json"), "achievements.json".into()];
+        for (discovered, file) in [
+            (self.haven.discovered, "haven.json"),
+            (self.enhancement.discovered, "enhancement.json"),
+            (self.deep.persistent.discovered, "deep.json"),
+            (self.loom.persistent.discovered, "loom.json"),
+        ] {
+            if discovered {
+                outputs.push(file.into());
+            }
+        }
+        if let Err(reason) = files.change(None, &outputs, |manager| {
             save_files(
                 manager,
                 &self.state,
@@ -217,6 +236,9 @@ impl Session {
                 &self.deep,
                 &self.loom,
             );
+            true
+        }) {
+            self.ui.profiles.save_warning = reason;
         }
     }
     fn context(&mut self) -> GameContext<'_> {
@@ -312,11 +334,15 @@ impl Session {
             InputResult::NeedsSave if self.ui.profiles.lobby.is_some() => {
                 // A title can be selected before a character is loaded. The
                 // account is live here, while any previous hero is stale.
-                if self.ui.profiles.manager.is_some() {
-                    if let Err(err) = achievements::save_achievements(&self.achievements) {
-                        if let Some(lobby) = self.ui.profiles.lobby.as_mut() {
-                            lobby.warning = format!("Cannot save title. {err}");
+                if let Some(files) = self.ui.profiles.files.as_mut() {
+                    match files.change(None, &["achievements.json".into()], |_| {
+                        achievements::save_achievements(&self.achievements).is_ok()
+                    }) {
+                        Ok(true) => (),
+                        Ok(false) => {
+                            self.protect_roster("Could not save the selected title.".into())
                         }
+                        Err(reason) => self.protect_roster(reason),
                     }
                 }
             }

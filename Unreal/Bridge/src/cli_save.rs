@@ -7,6 +7,8 @@ mod storage;
 #[cfg(test)]
 mod tests;
 mod validation;
+mod writable;
+pub(crate) use writable::{configured_source, prepare_root, read_marker, remember, Writable};
 
 use quest::character::manager::CharacterManager;
 use serde_json::{json, Value};
@@ -141,7 +143,9 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
             if let Some(notice) = validation::shared(filename, &bytes)
                 .map_err(|why| format!("Cannot import {label}. {why}"))?
             {
-                warnings.push(notice.to_owned());
+                // A reset affects the whole account. Put it before skipped
+                // exports even when the preview has room for only two lines.
+                warnings.insert(0, notice.to_owned());
             }
             shared.push(label);
             (filename.to_owned(), false)

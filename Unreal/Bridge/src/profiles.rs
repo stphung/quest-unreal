@@ -1,6 +1,6 @@
 //! Local character selection and name entry. Only play.sh opts into these
 //! screens. Rendering a fixture cannot create, advance or overwrite a profile.
-use super::{controls::Screens, Session};
+use super::{cli_save::Writable, controls::Screens, Session};
 use quest::{
     achievements,
     character::{
@@ -84,10 +84,13 @@ impl Lobby {
         let haven = &session.haven;
         json!({
             "notice":self.notice,"account":session.library.as_ref().map(|l|l.current()),
+            "readOnly":!session.ui.profiles.save_warning.is_empty(),
+            "renameOffline":matches!(self.page,Page::Rename(_)) && self.heroes.get(self.select.selected_index)
+                .is_some_and(|h|quest::chrono::Utc::now().timestamp().saturating_sub(h.last_save_time)>60),
             "canSwitch":self.can_switch() && session.library.is_some(),
             "page":page, "heroes":heroes, "cursor":self.select.selected_index,
             "name":text, "warning":warning.unwrap_or(&self.warning),
-            "canCreate":self.can_create(), "firstLaunch":self.first_launch,
+            "canCreate":session.ui.profiles.save_warning.is_empty() && self.can_create(), "firstLaunch":self.first_launch,
             "title":session.title(), "achievements":session.achievements.unlocked.len(),
             "score":session.achievements.achievement_score(),
             "enhancements":forge.discovered.then_some(forge.levels),
@@ -106,6 +109,8 @@ impl Lobby {
 #[derive(Default)]
 pub(crate) struct Profiles {
     pub manager: Option<CharacterManager>,
+    pub(crate) save_warning: String,
+    pub(crate) files: Option<Writable>,
     pub lobby: Option<Lobby>,
     // The terminal owns these across trips from the roster into a game.
     selected_row: usize,
@@ -135,7 +140,39 @@ impl Session {
         self.achievements.refresh_progress();
     }
 
+    /// A damaged or externally changed account stays reachable for recovery
+    /// through Tab. Do not let a fallback GameState overwrite its contents.
+    pub(crate) fn protect_roster(&mut self, reason: String) {
+        self.ui = Screens::new();
+        self.ui.profiles.save_warning = reason.clone();
+        self.ui.profiles.lobby = Some(Lobby {
+            select: CharacterSelectScreen::new(),
+            heroes: vec![],
+            page: Page::Heroes,
+            first_launch: false,
+            warning: reason,
+            notice: String::new(),
+        });
+    }
+
+    fn roster_safe(&mut self) -> bool {
+        if !self.ui.profiles.save_warning.is_empty() {
+            self.protect_roster(self.ui.profiles.save_warning.clone());
+            return false;
+        }
+        if let Some(files) = &self.ui.profiles.files {
+            if let Err(reason) = files.check() {
+                self.protect_roster(reason);
+                return false;
+            }
+        }
+        true
+    }
+
     pub(crate) fn to_select(&mut self) {
+        if !self.roster_safe() {
+            return;
+        }
         let Some(manager) = &self.ui.profiles.manager else {
             self.ui.quit = true;
             return;
@@ -160,6 +197,14 @@ impl Session {
     // Overlay commands for both the homepage and an active character.
     pub(crate) fn profile_input(&mut self, key: KeyEvent) -> bool {
         let selecting = self.ui.profiles.lobby.is_some();
+        if selecting && !self.ui.profiles.save_warning.is_empty() {
+            // The account picker handles Tab before profile_input.
+            self.ui.quit |= key.code == KeyCode::Esc;
+            return true;
+        }
+        if selecting && key.code == KeyCode::Enter && !self.roster_safe() {
+            return true;
+        }
         if selecting {
             // The startup browser also accepts punctuation shortcuts. Leave
             // the in-game browser and nested title selector to their handlers.
@@ -300,79 +345,110 @@ impl Session {
         let manager = profiles.manager.as_ref().unwrap();
         let lobby = profiles.lobby.as_mut().unwrap();
         let index = lobby.select.selected_index;
-        let submitting = code == KeyCode::Enter;
-        let name_taken = |name: &str| {
-            // A failed header parse must never make an existing file writable
-            // through character creation. Account JSON shares this directory.
-            let stem = character::manager::sanitize_name(name);
-            stem == "loom"
-                || quest::core::paths::get_quest_dir()
-                    .is_ok_and(|p| p.join(format!("{stem}.json")).exists())
-        };
         lobby.warning.clear();
-        match &mut lobby.page {
-            Page::Create(page) => {
-                if submitting && name_taken(&page.get_name()) {
-                    page.validation_error =
-                        Some("Choose a different name. This save already exists.".into());
-                    return;
-                }
-                match process_creation_input(
-                    page,
-                    editing!(code, CreationInput),
-                    manager,
-                    !lobby.heroes.is_empty(),
-                ) {
-                    CreationResult::Quit if lobby.first_launch => {
-                        self.ui.quit = true;
-                        return;
-                    }
-                    CreationResult::Created | CreationResult::Cancelled | CreationResult::Quit => {}
-                    _ => return,
-                }
-            }
-            Page::Rename(page) => {
-                let hero = &lobby.heroes[index];
-                if submitting
-                    && name_taken(&page.get_name())
-                    && character::manager::sanitize_name(&page.get_name())
-                        != character::manager::sanitize_name(&hero.character_name)
-                {
-                    page.validation_error =
-                        Some("Choose a different name. This save already exists.".into());
-                    return;
-                }
-                match process_rename_input(page, editing!(code, RenameInput), manager, hero) {
-                    RenameResult::Renamed | RenameResult::Cancelled => (),
-                    _ => return,
-                }
-            }
-            Page::Delete(page) => {
-                let hero = &lobby.heroes[index];
-                match process_delete_input(page, editing!(code, DeleteInput), manager, hero) {
-                    DeleteResult::Deleted | DeleteResult::Cancelled => (),
-                    DeleteResult::DeleteFailed(e) => {
-                        lobby.warning = e;
-                        return;
-                    }
-                    DeleteResult::Continue if submitting => {
-                        lobby.warning =
-                            "Enter the hero’s name exactly, including capital letters.".into();
-                        return;
-                    }
-                    _ => return,
-                }
-            }
-            _ => return,
-        };
-        // New and Delete reset selection in the terminal. Rename preserves it.
-        let row = if matches!(&lobby.page, Page::Rename(_)) {
+        let row = if matches!(lobby.page, Page::Rename(_)) {
             index
         } else {
             0
         };
+        let changed = if code == KeyCode::Enter {
+            let Some(files) = profiles.files.as_mut() else {
+                return;
+            };
+            let (old, output) = match &lobby.page {
+                Page::Create(page) if page.is_valid() => (None, Some(page.get_name())),
+                Page::Rename(page) if page.is_valid() => (
+                    Some(lobby.heroes[index].filename.clone()),
+                    Some(page.get_name()),
+                ),
+                Page::Delete(_) => (Some(lobby.heroes[index].filename.clone()), None),
+                _ => return,
+            };
+            let outputs: Vec<_> = output
+                .into_iter()
+                .map(|name| format!("{}.json", character::manager::sanitize_name(&name)))
+                .collect();
+            if outputs
+                .first()
+                .is_some_and(|name| Some(name) != old.as_ref() && files.name_taken(name))
+            {
+                let warning = Some("Choose a different name. This save already exists.".into());
+                match &mut lobby.page {
+                    Page::Create(page) => page.validation_error = warning,
+                    Page::Rename(page) => page.validation_error = warning,
+                    _ => {}
+                }
+                return;
+            }
+            match files.change(old.as_deref(), &outputs, |staged| {
+                lobby.edit(code, staged, &mut self.ui.quit)
+            }) {
+                Ok(changed) => changed,
+                Err(reason) => {
+                    self.protect_roster(reason);
+                    return;
+                }
+            }
+        } else {
+            lobby.edit(code, manager, &mut self.ui.quit)
+        };
+        if !changed {
+            return;
+        }
+        // New and Delete reset selection in the terminal. Rename preserves it.
         if let Some(fresh) = Lobby::new(manager, row) {
             *lobby = fresh;
+        }
+    }
+}
+
+impl Lobby {
+    // Only Submit can write. On that key the caller supplies a private
+    // staging manager, never an existing account or a CLI save directory.
+    fn edit(&mut self, code: KeyCode, manager: &CharacterManager, quit: &mut bool) -> bool {
+        let index = self.select.selected_index;
+        match &mut self.page {
+            Page::Create(page) => match process_creation_input(
+                page,
+                editing!(code, CreationInput),
+                manager,
+                !self.heroes.is_empty(),
+            ) {
+                CreationResult::Quit if self.first_launch => {
+                    *quit = true;
+                    false
+                }
+                CreationResult::Created | CreationResult::Cancelled | CreationResult::Quit => true,
+                _ => false,
+            },
+            Page::Rename(page) => matches!(
+                process_rename_input(
+                    page,
+                    editing!(code, RenameInput),
+                    manager,
+                    &self.heroes[index]
+                ),
+                RenameResult::Renamed | RenameResult::Cancelled
+            ),
+            Page::Delete(page) => match process_delete_input(
+                page,
+                editing!(code, DeleteInput),
+                manager,
+                &self.heroes[index],
+            ) {
+                DeleteResult::Deleted | DeleteResult::Cancelled => true,
+                DeleteResult::DeleteFailed(e) => {
+                    self.warning = e;
+                    false
+                }
+                DeleteResult::Continue if code == KeyCode::Enter => {
+                    self.warning =
+                        "Enter the hero’s name exactly, including capital letters.".into();
+                    false
+                }
+                _ => false,
+            },
+            Page::Heroes => false,
         }
     }
 }
