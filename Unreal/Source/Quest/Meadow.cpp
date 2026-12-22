@@ -323,6 +323,14 @@ void AMeadowHUD::BeginPlay()
     Cinders.Apply(Embers, Surface);
     HeroRig = CreateRig();
     BeastRig = CreateRig();
+#if !UE_BUILD_SHIPPING
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestRigAudit")))
+    {
+        const bool Passed = Bestiary::Audit(BeastRig);
+        FPlatformMisc::RequestExitWithStatus(false, Passed ? 0 : 1);
+        return;
+    }
+#endif
     HeroRig->SetSkinnedAssetAndUpdate(LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Figures/Rowan.Rowan")));
     if (!HeroRig->GetSkinnedAsset() || HeroRig->GetBoneIndex(TEXT("Pelvis")) == INDEX_NONE || HeroRig->GetBoneIndex(TEXT("GuardGrip")) == INDEX_NONE)
     {
@@ -637,7 +645,8 @@ void AMeadowHUD::Pose()
                                 : Steel.Is(TEXT("Greatsword")) || Steel.Is(TEXT("Spear")) ? 89.
                                 : Steel.Is(TEXT("Axe")) || Steel.Is(TEXT("Mace"))         ? 50.
                                                                                           : 65.;
-            EnemyMark = FMath::Clamp(Edge + Front * (Boss ? 1.13 : 1.), 75., 162.);
+            EnemyMark = FMath::Clamp(Edge + Front * (Boss ? 1.13 : 1.), 75.,
+                                     Shape.Span > 198 ? 212. : 174.);
             Meadow::Mesh Occlusion;
             Meadow::ContactPoints(Occlusion, Model, Boss);
             Occlusion.Apply(EnemyShade, ContactShade);
@@ -816,8 +825,7 @@ void AMeadowHUD::Pose()
     {
         const auto Tip = Bestiary::Animate(BeastRig, Shape, {Clock, HurtTime, HitTime, Arrive, ApproachStride * 5.,
                                                             BeastPhase, EnemyMark, Size});
-        if (HurtTime < ContactTime + .034f)
-            MonsterContact = Tip;
+        MonsterTrace.Trace(HurtTime, Tip);
     }
     EnemyShade->SetVisibility(!Name.IsEmpty());
     EnemyShade->SetWorldLocation(FVector(0, Beast ? BeastRig->GetComponentLocation().Y : Enemy->GetComponentLocation().Y, -2.1));
@@ -827,16 +835,13 @@ void AMeadowHUD::Pose()
     Sparks->SetVisibility((Travel > .85 || Travel < .16 || Contested) && !Fish &&
                           FMath::Min(HitTime, HurtTime) >= ContactTime && Flash < .24);
     // Keep sparks at the edge where it lands while the hands follow through.
-    if (HitTime < ContactTime + (Reviewing && !AnimatedReview ? .045 : .034))
-    {
-        const double Reach = Spear ? 139 : Great ? 120 : Short ? (Weapon.Worn() ? 69 : 89)
-                                                             : Heavy ? 95 : 106;
-        const double OffsetEdge = Axe ? 34 : Heavy && !Great ? 11 : 0;
-        BladeContact = Hand + BladeRotation.RotateVector({0, OffsetEdge, Reach});
-    }
-    const FVector Contact(-69, PlayerHit ? BladeContact.Y
+    const double Reach = Spear ? 139 : Great ? 120 : Short ? (Weapon.Worn() ? 69 : 89)
+                                                         : Heavy ? 95 : 106;
+    BladeTrace.Trace(HitTime, Hand + BladeRotation.RotateVector({0, Axe ? 34. : 0., Reach}));
+    const auto &MonsterContact = MonsterTrace.Point;
+    const FVector Contact(-69, PlayerHit ? BladeTrace.Point.Y
                                          : Shape.Mesh ? FMath::Clamp(MonsterContact.Y, -117., -59.) : -90.,
-                          PlayerHit ? BladeContact.Z
+                          PlayerHit ? BladeTrace.Point.Z
                                     : Shape.Mesh ? FMath::Clamp(MonsterContact.Z, 62., 201.) : 130.);
     Sparks->SetWorldLocation(Contact);
     Impact->SetWorldLocation(Contact + FVector(-17, 0, 0));

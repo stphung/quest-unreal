@@ -4,11 +4,11 @@ from .skin import *
 
 GREEN,TEAL,LIME,RED,ROOT = 0x458531,0x124641,0xaac542,0xbb343c,0x603337
 
-def jaw(m,parent,h,paint,trim,light,impact=True,snout=1):
+def jaw(m,parent,h,paint,trim,light,impact=True,snout=1,tag=''):
     h=V(h)
-    upper=m.bone('Head',h,h+V((-45,0,8)),parent)
+    upper=m.bone(tag+'Head',h,h+V((-45,0,8)),parent)
     hinge=h+V((-7,0,-7))
-    lower=m.bone('Chin',hinge,h+V((-55,0,-18)),upper)
+    lower=m.bone(tag+'Chin',hinge,h+V((-55,0,-18)),upper)
     def p(x,z,y=0):return h+V((x*snout,y,z))
     m.sweep(upper,[p(17,4),p(-5,9),p(-29,7),p(-50,4),p(-63,7)],
             [(11,16),(33,23),(31,17),(24,12),(11,6)],paint,24)

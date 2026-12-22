@@ -209,9 +209,18 @@ def animal(m,kind):
     tail(m,kind,root-FRONT*24+UP*14,coat,trim,mane)
     if not squat:
         mane_fur(m,'Neck',neck+FRONT*16,34*f,26*f,trim if kind in ('ram','griffin') else mane,coat,f)
-        for i in range(8):
-            a=neck+V((i*9-5,0,31*f-i*2))
-            m.horn('Spine',a,a+V((12,0,20)),a+V((33,0,25-i*.9)),13*f,mane,14)
+        # Silhouette follows the shoulder ridge. Offset the central locks
+        # and overlap two short ranks to avoid a continuous straight crest.
+        for i in range(9):
+            x=-11+i*10
+            z=33*f-i*.65-max(0,i-3)*3
+            rise=(13,20,27,22,24,15,17,11,6)[i]
+            if heavy or hoof:rise*=.54
+            for s,_ in SIDES:
+                a=neck+V((x+s*2,s*(6+4*(i%2)),z))
+                b=a+V((9,s*(3+i%3),rise*.61))
+                c=a+V((26+(i%3)*5,s*(6+i%2),rise-3*s))
+                m.sweep('Spine', [a-UP*8,b,c],[12*f,8*f,.26],coat if (i+s)%3==0 else mane,12)
     if giant:
         for i in range(7):
             for s,_ in SIDES:

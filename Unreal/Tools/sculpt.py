@@ -284,7 +284,13 @@ def beast_rig(name,is_hare=False):
     def weights(x,y,z,part):
         side='Near' if y<0 else 'Far'
         head=limit((-x-45)/22)
-        ear=limit((z-neck_z-16)/25)*limit((-x-19)/23)
+        # The far ear bends past x=0. Blend by height across the base,
+        # then keep the outer skin, painted inner ear and tip on one bone.
+        if is_hare:
+            u=limit((z-124)/23)
+            ear=u*u*(3-2*u)
+        else:
+            ear=limit((z-neck_z-16)/25)*limit((-x-19)/23)
         tail=limit((x-70)/14)*limit((z-60)/15)
         leg=limit((64-z)/31)*limit((abs(x)-12)/18)*limit((96-abs(x))/18)
         if is_hare and z<27: leg=1

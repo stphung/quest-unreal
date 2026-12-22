@@ -11,9 +11,36 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from bestiary.skin import Skin
 from bestiary import wild
 from bestiary import pack
+from bestiary import flight
+from bestiary import tide
 from bestiary import carapace
 
 models = {
+    'ReefShark': partial(tide.shoal,kind='shark'),
+    'VelvetRay': partial(tide.shoal,kind='ray'),
+    'SeaLeviathan': partial(tide.shoal,kind='leviathan'),
+    'FossilWhale': partial(tide.shoal,kind='calcified'),
+    'PressureBeast': partial(tide.shoal,kind='pressure'),
+    'NightLurker': partial(tide.shoal,kind='lurker'),
+    'ScarletKraken': partial(tide.shoal,kind='kraken'),
+    'StillMother': partial(tide.shoal,kind='mother'),
+    'LakeHorror': partial(tide.shoal,kind='lake'),
+    'FoamHydra': partial(tide.shoal,kind='hydra'),
+    'CloudPegasus': partial(pack.animal,kind='pegasus'),
+    'CliffGriffin': partial(pack.animal,kind='griffin'),
+    'FlameManticore': partial(pack.animal,kind='manticore'),
+    'PineEagle': partial(flight.raptor,kind='eagle'),
+    'CaveBat': partial(flight.raptor,kind='bat'),
+    'ScarCondor': partial(flight.raptor,kind='condor'),
+    'WindRoc': partial(flight.raptor,kind='roc'),
+    'StormHawk': partial(flight.raptor,kind='stormhawk'),
+    'FirePhoenix': partial(flight.raptor,kind='phoenix'),
+    'EmberDrake': partial(flight.raptor,kind='drake'),
+    'FrostWyrm': partial(flight.raptor,kind='frost'),
+    'ThunderDrake': partial(flight.raptor,kind='storm'),
+    'CinderWyrm': partial(flight.raptor,kind='wyrm'),
+    'SkyWyvern': partial(flight.raptor,kind='wyvern'),
+    'RuinedGargoyle': partial(flight.raptor,kind='gargoyle'),
     'DuskWolf': partial(pack.animal,kind='wolf'),
     'WolfAlpha': partial(pack.animal,kind='alpha'),
     'DireWolf': partial(pack.animal,kind='frost'),

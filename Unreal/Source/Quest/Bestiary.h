@@ -15,6 +15,9 @@ struct Form
 };
 Form Identify(const FString &Name, const FString &Family, bool Boss, int Zone);
 
+#if !UE_BUILD_SHIPPING
+bool Audit(UPoseableMeshComponent *Rig);
+#endif
 struct Cue
 {
     double Clock, HurtTime, HitTime, Approach, Stride, Phase, Mark, Size;

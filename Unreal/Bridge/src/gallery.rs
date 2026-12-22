@@ -137,15 +137,22 @@ fn bestiary() {
             run.state.combat_state.current_enemy = Some(foe);
             book.insert(format!("{z:02}-{suffix}"), snapshot(&mut run));
         }
-        for suffix in &suffixes {
-            for tier in ["", "Elite ", "Boss "] {
-                // In the dungeon, the two random syllables only affect the label.
-                let name = format!("{tier}{}{} {suffix}", prefixes[0], roots[0]);
-                variants.push(json!([
-                    name,
-                    format!("{:?}", get_archetype_for_enemy(&name, z)),
-                    tier == "Boss "
-                ]));
+        // Every generated name goes through the original classifier. Include
+        // rich fixtures only in the explicit Unreal content audit.
+        if std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
+            for suffix in &suffixes {
+                for tier in ["", "Elite ", "Boss "] {
+                    for prefix in &prefixes {
+                        for root in &roots {
+                            let name = format!("{tier}{prefix}{root} {suffix}");
+                            variants.push(json!([
+                                name,
+                                format!("{:?}", get_archetype_for_enemy(&name, z)),
+                                tier == "Boss "
+                            ]));
+                        }
+                    }
+                }
             }
         }
         names.push(json!([z, variants]));

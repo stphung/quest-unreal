@@ -99,8 +99,7 @@ private:
     double EnemyMark = 162, GuardZ = 98;
     void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action);
     bool AnimatedReview=false, Studying=false, Forms=false;
-    FVector BladeContact = FVector(0, 42, 105);
-    FVector MonsterContact = FVector(0,-90,130);
+    Rowan::StrikePoint BladeTrace, MonsterTrace;
     FString Sequence;
     FString LinePhase;
     float LineTime=-1, RealtimeMs=0;
