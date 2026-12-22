@@ -1,6 +1,21 @@
 #!/bin/bash
 # Uncooked local playtest, using the installed macOS editor runtime.
 set -euo pipefail
+# Capture the terminal's source before changing directories or giving
+# Unreal its own writable profile. Only the in-game confirmation copies it.
+cli_source="${QUEST_CLI_DIR:-${QUEST_DIR:-$HOME/.quest}}"
+unset QUEST_IMPORT_REVIEW
+if [[ "${1:-}" == --import-cli ]]; then
+    export QUEST_IMPORT_REVIEW=1
+    shift
+    if [[ $# -gt 0 && "$1" != -* ]]; then
+        cli_source="$1"
+        shift
+    fi
+fi
+if [[ -z "${cli_source//[[:space:]]/}" ]]; then cli_source="$HOME/.quest"; fi
+if [[ "$cli_source" != /* ]]; then cli_source="$PWD/$cli_source"; fi
+export QUEST_CLI_DIR="$cli_source"
 cd "$(dirname "$0")"
 engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.9}/Engine"
 project="$PWD/Quest.uproject"

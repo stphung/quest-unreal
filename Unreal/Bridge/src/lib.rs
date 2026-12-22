@@ -1,21 +1,23 @@
 //! One in-memory Quest session per Unreal world. Only UTF-8 JSON crosses the ABI.
 #![recursion_limit = "256"]
+mod accounts;
+mod achievements_view;
 #[cfg(test)]
 mod ascent;
 mod boards;
+mod cli_save;
 mod controls;
-#[cfg(test)]
-mod playtests;
-#[cfg(test)]
-mod gallery;
-mod achievements_view;
 mod decision_view;
 mod deep_view;
 mod exchange_view;
 mod forge_view;
+#[cfg(test)]
+mod gallery;
 mod haven_view;
 mod journal;
 mod loom_view;
+#[cfg(test)]
+mod playtests;
 mod profiles;
 #[cfg(test)]
 mod regression;
@@ -49,6 +51,7 @@ pub struct Session {
     frame: CString,
     prestige_xp: journal::PrestigeXp,
     ui: controls::Screens,
+    library: Option<accounts::Library>,
 }
 
 impl Session {
@@ -71,6 +74,7 @@ impl Session {
             frame: CString::default(),
             prestige_xp: journal::PrestigeXp::default(),
             ui: controls::Screens::new(),
+            library: None,
         }
     }
 
@@ -318,7 +322,7 @@ pub extern "C" fn quest_start() -> *mut Session {
 #[no_mangle]
 pub unsafe extern "C" fn quest_step(session: *mut Session) -> *const c_char {
     let session = unsafe { &mut *session };
-    session.step();
+    session.with_files(Session::step);
     session.frame.as_ptr()
 }
 
@@ -331,17 +335,19 @@ pub unsafe extern "C" fn quest_input(
     ms: u64,
 ) -> *const c_char {
     let session = unsafe { &mut *session };
-    if ms > 0 {
-        // Match the terminal's order on wake. Each original game caps
-        // its own physics step before Quest checks for suspension.
-        session.realtime(ms);
-        session.resume_from_sleep();
-    } else {
-        let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
-        session.input(&name);
-        session.resume_from_sleep();
-    }
-    session.render(Vec::new());
+    session.with_files(|session| {
+        if ms > 0 {
+            // Match the terminal's order on wake. Each original game caps
+            // its own physics step before Quest checks for suspension.
+            session.realtime(ms);
+            session.resume_from_sleep();
+        } else {
+            let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
+            session.input(&name);
+            session.resume_from_sleep();
+        }
+        session.render(Vec::new());
+    });
     session.frame.as_ptr()
 }
 
@@ -350,7 +356,7 @@ pub unsafe extern "C" fn quest_input(
 #[no_mangle]
 pub unsafe extern "C" fn quest_stop(session: *mut Session) {
     let mut session = unsafe { Box::from_raw(session) };
-    session.save();
+    session.with_files(Session::save);
 }
 
 #[cfg(test)]

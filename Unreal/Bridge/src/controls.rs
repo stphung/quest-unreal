@@ -116,13 +116,12 @@ impl Session {
         if !std::path::Path::new(&dir).ends_with("Saved/QuestProfiles") {
             return None;
         }
+        if std::env::var("QUEST_UNREAL_ROSTER").as_deref() == Ok("1") {
+            return self.start_roster(std::path::Path::new(&dir));
+        }
         let manager = CharacterManager::new().ok()?;
         self.load_account();
         self.ui.profiles.manager = Some(manager.clone());
-        if std::env::var("QUEST_UNREAL_ROSTER").as_deref() == Ok("1") {
-            self.to_select();
-            return Some(());
-        }
         if let Some(profile) = manager
             .list_characters()
             .ok()?
@@ -247,6 +246,9 @@ impl Session {
             if key == "Escape" {
                 self.skip_surge();
             }
+            return;
+        }
+        if self.accounts_input(key) {
             return;
         }
         let code = match key {
@@ -435,6 +437,9 @@ impl Session {
     }
     pub fn panel(&mut self) -> Value {
         if !self.has_game_panel() {
+            if let Some(view) = self.accounts_view() {
+                return json!({"accounts": view});
+            }
             return self
                 .ui
                 .profiles
@@ -566,12 +571,9 @@ impl Session {
             && self.ui.surge.is_none()
             && self.ui.summary.is_none()
         {
-            if let Some(view) = super::loom_view::view(
-                &self.loom,
-                &self.ui.loom,
-                self.state.prestige_rank,
-                height,
-            ) {
+            if let Some(view) =
+                super::loom_view::view(&self.loom, &self.ui.loom, self.state.prestige_rank, height)
+            {
                 panel["loom"] = view;
             }
         }

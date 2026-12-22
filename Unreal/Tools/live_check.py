@@ -17,12 +17,14 @@ DECK = SAVED / "Playtests"
 
 def test(mode, checkpoint, port):
     DECK.mkdir(parents=True, exist_ok=True)
-    log = DECK / f"{mode}.log"
+    log = DECK / f"{mode}-{port}.log"
     with TemporaryDirectory(prefix="probe-", dir=DECK) as folder:
         profiles = Path(folder) / "Saved/QuestProfiles"
         profiles.mkdir(parents=True)
         env = os.environ.copy()
-        env.update(QUEST_UNREAL_SAVE="1", QUEST_DIR=str(profiles))
+        terminal = Path(folder) / "Terminal"
+        env.pop("QUEST_IMPORT_REVIEW", None)
+        env.update(QUEST_UNREAL_SAVE="1", QUEST_DIR=str(profiles), QUEST_CLI_DIR=str(terminal))
         for option in ("QUEST_UNREAL_ROSTER", "QUEST_ACT2", "QUEST_DEBUG"):
             env.pop(option, None)
         if mode == "New":
@@ -37,28 +39,62 @@ def test(mode, checkpoint, port):
             checkpoint = checkpoint.resolve()
             if (SAVED / "Ascent").resolve() not in checkpoint.parents:
                 raise SystemExit("Choose an isolated Ascent save")
+            target = profiles
+            if mode == "Import":
+                env["QUEST_UNREAL_ROSTER"] = "1"
+                terminal.mkdir()
+                target = terminal
             for filename in ("rowan", "loom", "deep", "haven", "enhancement", "achievements"):
                 src = checkpoint / f"{filename}.json"
                 if src.exists():
-                    copyfile(src, profiles / src.name)
+                    copyfile(src, target / src.name)
             print(f"{mode} from {checkpoint.name}", flush=True)
-        with log.open("w") as stream:
-            result = subprocess.run([
-                str(EDITOR), str(ROOT / "Quest.uproject"), "-game", "-RenderOffscreen",
-                "-unattended", "-NoSplash", "-NoSound", "-NoP4", "-windowed",
-                "-ResX=1600", "-ResY=900", "-ForceRes", "-stdout", "-FullStdOutLogOutput",
-                "-QuestRelease", "-Messaging", f"-port={port}", f"-QuestProbe={mode}",
-            ], env=env, stdout=stream, stderr=subprocess.STDOUT, timeout=240)
-        output = log.read_text(errors="replace")
-        errors = False
-        for line in output.splitlines():
-            if any(part in line for part in ["Error:", "Fatal error", "Ensure condition failed"]):
-                print(line)
-                errors = True
-            elif "Quest probe" in line:
-                print(line)
-        if result.returncode or "Quest probe passed" not in output or errors:
-            raise SystemExit(f"Check {log}")
+        def play(scenario):
+            log = DECK / f"{scenario}-{port}.log"
+            with log.open("w") as stream:
+                result = subprocess.run([
+                    str(EDITOR), str(ROOT / "Quest.uproject"), "-game", "-RenderOffscreen",
+                    "-unattended", "-NoSplash", "-NoSound", "-NoP4", "-windowed",
+                    "-ResX=1600", "-ResY=900", "-ForceRes", "-stdout", "-FullStdOutLogOutput",
+                    "-QuestRelease", "-Messaging", f"-port={port}", f"-ModelContextProtocolPort={port+31}",
+                    f"-QuestProbe={scenario}",
+                ], env=env, stdout=stream, stderr=subprocess.STDOUT, timeout=240)
+            output = log.read_text(errors="replace")
+            errors = False
+            for line in output.splitlines():
+                if any(part in line for part in ["Error:", "Fatal error", "Ensure condition failed"]):
+                    print(line)
+                    errors = True
+                elif "Quest probe" in line:
+                    print(line)
+            if result.returncode or f"Quest probe passed {scenario}" not in output or errors:
+                raise SystemExit(f"Check {log}")
+
+        def contents(path):
+            return {f.name: (f.stat().st_mtime_ns, f.read_bytes()) for f in path.iterdir() if f.is_file()}
+
+        if mode == "Import":
+            before = contents(terminal)
+            original = json.loads(before["rowan.json"][1])
+        play(mode)
+        if mode == "Import":
+            copies = list(profiles.glob("import-*"))
+            assert len(copies) == 1
+            account = copies[0]
+            assert (profiles / ".active-account").read_text() == account.name
+            assert json.loads((profiles / "nia.json").read_text())["character_name"] == "Nia"
+            assert not (profiles / "rowan.json").exists() and not (account / "nia.json").exists()
+            assert all((account / name).is_file() for name in before)
+            current = json.loads((account / "rowan.json").read_text())
+            for field in ("character_id", "character_name", "total_prestige_count", "ascension_level"):
+                assert original[field] == current[field], field
+            assert current["play_time_seconds"] > original["play_time_seconds"], "hero stayed paused"
+            assert contents(terminal) == before, "CLI directory changed"
+            local = contents(profiles)
+            after_play = contents(account)
+            play("Reload")
+            assert contents(terminal) == before and contents(account) == after_play and contents(profiles) == local
+            print(f"Independent copy verified with {len(before)} files and unchanged CLI timestamps")
         if mode == "New":
             hero = json.loads((profiles / "nia.json").read_text())
             assert hero["character_name"] == "Nia", "Incorrect saved character"
@@ -67,7 +103,7 @@ def test(mode, checkpoint, port):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["Go", "New", "Panels"], nargs="+")
+    parser.add_argument("mode", choices=["Go", "New", "Panels", "Import"], nargs="+")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--port", type=int, default=8031)
     args = parser.parse_args()

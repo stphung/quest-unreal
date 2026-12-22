@@ -33,6 +33,7 @@ pub(crate) struct Lobby {
     // character) returns to that roster, like the original startup loop.
     first_launch: bool,
     pub(crate) warning: String,
+    pub(crate) notice: String,
 }
 
 impl Lobby {
@@ -43,7 +44,13 @@ impl Lobby {
             page: Page::Heroes,
             first_launch: false,
             warning: String::new(),
+            notice: String::new(),
         })
+    }
+
+    pub(crate) fn can_switch(&self) -> bool {
+        matches!(&self.page, Page::Heroes)
+            || (self.first_launch && matches!(&self.page, Page::Create(_)))
     }
 
     pub fn view(&self, session: &Session) -> Value {
@@ -62,7 +69,7 @@ impl Lobby {
             Page::Delete(s) => ("delete", s.confirmation_input.as_str(), None),
         };
         let heroes:Vec<_>=self.heroes.iter().map(|h|json!({
-            "name":h.character_name, "level":h.character_level,"rank":h.prestige_rank,
+            "name":h.character_name,"file":h.filename, "level":h.character_level,"rank":h.prestige_rank,
             "ascension":h.ascension_level, "time":h.play_time_seconds,"damaged":h.is_corrupted,
             "class":character::get_adventurer_rank(h.character_level)
         })).collect();
@@ -70,6 +77,8 @@ impl Lobby {
         let forge = &session.enhancement;
         let haven = &session.haven;
         json!({
+            "notice":self.notice,"account":session.library.as_ref().map(|l|l.current()),
+            "canSwitch":self.can_switch() && session.library.is_some(),
             "page":page, "heroes":heroes, "cursor":self.select.selected_index,
             "name":text, "warning":warning.unwrap_or(&self.warning),
             "canCreate":self.can_create(), "firstLaunch":self.first_launch,
@@ -136,7 +145,7 @@ impl Session {
         self.ui.profiles = profiles;
         self.tick = 0;
         self.encounter = self.encounter.wrapping_add(1);
-        self.load_account();
+        // Quest keeps its account and unsaved notification queues across hero switches.
     }
 
     // Overlay commands for both the homepage and an active character.
@@ -194,6 +203,7 @@ impl Session {
     fn select_input(&mut self, code: KeyCode) {
         let lobby = self.ui.profiles.lobby.as_mut().unwrap();
         lobby.warning.clear();
+        lobby.notice.clear();
         let index = lobby.select.selected_index;
         let create = matches!(code, KeyCode::Char('n' | 'N'))
             || code == KeyCode::Enter && index == lobby.heroes.len();
@@ -219,6 +229,29 @@ impl Session {
         if command == SelectInput::Up {
             lobby.select.move_up(&lobby.heroes);
             return;
+        }
+        // The startup loop allows clearing a corrupt character slot with
+        // exact name confirmation. A malformed shared file can also appear
+        // in that list and is never a deletable character.
+        if let Some(hero) = lobby.heroes.get(index) {
+            if hero.is_corrupted {
+                let stem = hero.filename.trim_end_matches(".json").to_lowercase();
+                if command == SelectInput::Delete {
+                    if stem == "loom"
+                        || character::name_validation::RESERVED_NAMES.contains(&stem.as_str())
+                    {
+                        lobby.warning =
+                            "This is shared account data. Restore it from a backup.".into();
+                    } else {
+                        lobby.page = Page::Delete(CharacterDeleteScreen::new());
+                    }
+                    return;
+                }
+                if command == SelectInput::Select || command == SelectInput::Rename {
+                    lobby.warning = "This save is unreadable. Try another copy.".into();
+                    return;
+                }
+            }
         }
         match process_select_input(&mut lobby.select, command, &lobby.heroes) {
             SelectResult::LoadCharacter(file) => {

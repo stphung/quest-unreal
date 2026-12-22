@@ -13,7 +13,45 @@ pub mod character;
 #[path = "../../../src/combat/mod.rs"]
 pub mod combat;
 #[path = "../../../src/core/mod.rs"]
-pub mod core;
+mod quest_core;
+pub mod core {
+    pub use crate::quest_core::*;
+
+    /// Quest's account stores all resolve their paths here. Keep the override
+    /// local to a single call on the owning Unreal world’s game thread.
+    /// In particular, never mutate process-wide environment variables to
+    /// switch accounts, or allow a read from the original CLI save.
+    pub mod paths {
+        pub use crate::quest_core::paths::QUEST_DIR_ENV;
+        use std::{
+            cell::RefCell,
+            io,
+            path::{Path, PathBuf},
+        };
+
+        thread_local! {
+            static DIRECTORY: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+        }
+
+        pub fn get_quest_dir() -> io::Result<PathBuf> {
+            DIRECTORY.with(|current| match current.borrow().as_ref() {
+                Some(dir) => Ok(dir.clone()),
+                None => crate::quest_core::paths::get_quest_dir(),
+            })
+        }
+
+        pub fn with_save_dir<T>(path: &Path, callback: impl FnOnce() -> T) -> T {
+            struct Restore(Option<PathBuf>);
+            impl Drop for Restore {
+                fn drop(&mut self) {
+                    DIRECTORY.set(self.0.take());
+                }
+            }
+            let _restore = Restore(DIRECTORY.replace(Some(path.to_owned())));
+            callback()
+        }
+    }
+}
 #[path = "../../../src/deep/mod.rs"]
 pub mod deep;
 #[path = "../../../src/dungeon/mod.rs"]

@@ -98,7 +98,7 @@ void AMeadowHUD::DrawHUD()
         }
         else
         {
-            for (const TCHAR *Page : {TEXT("loom"), TEXT("achievements"), TEXT("exchange"), TEXT("deep"), TEXT("haven")})
+            for (const TCHAR *Page : {TEXT("loom"), TEXT("achievements"), TEXT("exchange"), TEXT("deep"), TEXT("haven"), TEXT("accounts")})
                 if (Overlay->TryGetObjectField(Page, Board))
                 {
                     Trials::Board Window(Canvas, Typeface, *Board, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001, Page);
@@ -129,7 +129,16 @@ void AMeadowHUD::DrawHUD()
             Box(832,0,2,900,{.42,.30,.14,.85});
             Label(TEXT("Q U E S T"),66,784,67,Paper,false,true,105);
             Label(TEXT("ACT I      /      THE ASCENT"),71,851,18,Gold,false,true,220);
-            Label(TEXT("QUEST     /     LOCAL PROFILES"),896,94,16,Gold,false,true,185);
+            FString Account;
+            Lobby.TryGetStringField(TEXT("account"), Account);
+            Label(Account.IsEmpty() ? TEXT("QUEST     /     LOCAL PROFILES") : TEXT("QUEST     /     ") + Account.ToUpper(),896,94,16,Gold,false,true,108);
+            bool Switch = false;
+            Lobby.TryGetBoolField(TEXT("canSwitch"), Switch);
+            if (Switch)
+            {
+                Line(70,688,526,688,{.64,.44,.14,.91});
+                Label(TEXT("[Tab]   Import CLI save or switch accounts"),70,720,21,Gold);
+            }
             Label(Selecting ? TEXT("Choose a hero") : Creating ? TEXT("Create a hero") :
                   Deleting ? TEXT("Delete hero") : TEXT("Rename hero"),894,148,44,Paper);
             Line(898,200,1535,200,{.44,.32,.13,.95});
@@ -154,9 +163,11 @@ void AMeadowHUD::DrawHUD()
                     const auto H = Heroes[I]->AsObject();
                     const FString Name = H->GetStringField(TEXT("name"));
                     const bool Damaged = H->GetBoolField(TEXT("damaged"));
+                    FString File;
+                    H->TryGetStringField(TEXT("file"), File);
                     Label(Name,978,Y+38,Name.Len()>20?22:28,Focus?Paper:Mist);
                     const int Rank=H->GetIntegerField(TEXT("rank")), A=H->GetIntegerField(TEXT("ascension"));
-                    FString Info=Damaged?TEXT("Save unreadable") :
+                    FString Info=Damaged?TEXT("Save unreadable    /    ") + File.Left(31) :
                         FString::Printf(TEXT("Level %d     /     %s"),H->GetIntegerField(TEXT("level")),*H->GetStringField(TEXT("class")));
                     if (Rank) Info+=FString::Printf(TEXT("     /     P%d"), Rank);
                     if (A) Info+=FString::Printf(TEXT("     /     A%d"), A);
@@ -164,16 +175,28 @@ void AMeadowHUD::DrawHUD()
                     const int Minutes=static_cast<int>(H->GetNumberField(TEXT("time"))/60.);
                     Label(FString::Printf(TEXT("%dh %02dm"),Minutes/60,Minutes%60),1453,Y+38,18,Gold,true);
                 }
+                FString Message, RosterNotice;
+                Lobby.TryGetStringField(TEXT("warning"),Message);
+                Lobby.TryGetStringField(TEXT("notice"),RosterNotice);
+                if(!Message.IsEmpty()) Label(Message.Left(69),897,649,17,Coral,false,false);
+                else if(!RosterNotice.IsEmpty()) Label(RosterNotice,897,649,18,Jade,false,false);
                 Label(TEXT("[↑ ↓]  Choose       [Enter]  Select       [R]  Rename       [D]  Delete"),897,690,19,Paper);
                 Line(898,741,1533,741,{.35,.27,.14,.95});
                 Label(FString::Printf(TEXT("[A]  Achievements   %d"),Lobby.GetIntegerField(TEXT("achievements"))),897,796,20,Gold);
                 Label(TEXT("[Esc]  Quit"),1417,796,20,Mist);
+                Label(TEXT("[W]  Wiki         [!]  Report an issue"),897,851,17,Mist);
             }
             else
             {
                 const FString Name=Lobby.GetStringField(TEXT("name"));
                 if (!Creating && Heroes.IsValidIndex(Cursor))
                     Label(Heroes[Cursor]->AsObject()->GetStringField(TEXT("name")),898,274,32,Paper);
+                if(Deleting && Heroes.IsValidIndex(Cursor) && Heroes[Cursor]->AsObject()->GetBoolField(TEXT("damaged")))
+                {
+                    FString File;
+                    Heroes[Cursor]->AsObject()->TryGetStringField(TEXT("file"),File);
+                    Label(File.Left(49),898,313,19,Coral);
+                }
                 Label(Deleting ? TEXT("Type this hero’s name to confirm deletion.") :
                       Creating ? TEXT("Give your hero a name.") : TEXT("Enter the new name."),898,353,24,Accent);
                 Box(897,396,636,92,{.038,.057,.082,1});
@@ -182,7 +205,7 @@ void AMeadowHUD::DrawHUD()
                 Label(Lobby.GetStringField(TEXT("warning")),898,537,19,Coral,false,false);
                 Label(Deleting ? TEXT("[Enter]  Delete hero") : Creating ? TEXT("[Enter]  Create hero") : TEXT("[Enter]  Rename hero"),
                       898,687,22,Accent);
-                Label(TEXT("[Esc]  Cancel"),1197,687,22,Mist);
+                Label(Lobby.GetBoolField(TEXT("firstLaunch")) ? TEXT("[Esc]  Quit") : TEXT("[Esc]  Cancel"),1197,687,22,Mist);
             }
             return;
         }

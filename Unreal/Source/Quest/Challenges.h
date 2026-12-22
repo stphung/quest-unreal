@@ -122,6 +122,7 @@ class Board
     void Exchange();
     void Deep();
     void Haven();
+    void Accounts();
     void Forge();
     void Decision();
     void TrialCrest(const FString &ID, P Q, double R, bool Alive);

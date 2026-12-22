@@ -1,0 +1,261 @@
+//! Copy CLI progress into an independent, newly created Unreal account.
+//!
+//! Inspection is read-only and never sets Quest's save directory, starts a
+//! session, or invokes the CLI's "create on open" manager on the source.
+//! Only confirmed, byte-for-byte copies are visible to the profile selector.
+mod storage;
+#[cfg(test)]
+mod tests;
+mod validation;
+
+use quest::character::manager::CharacterManager;
+use serde_json::{json, Value};
+use std::{
+    collections::HashSet,
+    ffi::{OsStr, OsString},
+    fs, io,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use storage::{Folder, Identity, Staging, Stamp};
+
+const SHARED: [(&str, &str); 5] = [
+    ("achievements.json", "Achievements"),
+    ("haven.json", "Haven"),
+    ("enhancement.json", "Soulforge"),
+    ("deep.json", "The Deep"),
+    ("loom.json", "Loom of Worlds"),
+];
+// Limits apply to input files, never to saved progression.
+const FILE_LIMIT: u64 = 16 * 1024 * 1024;
+const FOLDER_LIMIT: u64 = 64 * 1024 * 1024;
+const CHANGED: &str = "CLI saves changed. Close Quest and preview them again.";
+const FAILED: &str = "Could not create a private Unreal copy. Check free space and permissions.";
+const VERIFY: &str = "The new copy failed verification. No account was imported.";
+
+#[derive(PartialEq, Eq)]
+struct Save {
+    source: OsString,
+    destination: String,
+    stamp: Stamp,
+    bytes: Vec<u8>,
+    hero: bool,
+}
+
+#[derive(PartialEq, Eq)]
+pub(crate) struct Snapshot {
+    origin: PathBuf,
+    directory: PathBuf,
+    folder_id: Identity,
+    files: Vec<Save>,
+    summary: Value,
+}
+
+fn shared_name(name: &OsStr) -> Option<(&'static str, &'static str)> {
+    SHARED
+        .into_iter()
+        .find(|(filename, _)| name.eq_ignore_ascii_case(*filename))
+}
+
+fn candidates(folder: &Folder, chosen: Option<&OsStr>) -> Result<Vec<OsString>, String> {
+    let Some(hero) = chosen else {
+        return folder.names();
+    };
+    if shared_name(hero).is_some()
+        || !Path::new(hero)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+    {
+        return Err("Choose a hero JSON file or the full CLI save folder.".into());
+    }
+    // A single-file selection is deliberately narrow. Don't open other
+    // heroes or unrelated JSON files alongside an exported character.
+    let mut names = vec![hero.to_owned()];
+    for (name, label) in SHARED {
+        match fs::symlink_metadata(folder.path.join(name)) {
+            Ok(_) => names.push(OsString::from(name)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => return Err(format!("Cannot check shared {label} progress.")),
+        }
+    }
+    Ok(names)
+}
+
+fn safe_label(name: &OsStr) -> String {
+    name.to_string_lossy()
+        .chars()
+        .take(40)
+        .map(|c| {
+            if c.is_alphanumeric() || "._- ".contains(c) {
+                c
+            } else {
+                '?'
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
+    if source.as_os_str().is_empty() {
+        return Err("Choose a CLI save folder or hero JSON file.".into());
+    }
+    let origin =
+        std::path::absolute(source).map_err(|_| "Cannot resolve the CLI save location.")?;
+    let meta =
+        fs::symlink_metadata(&origin).map_err(|_| "Cannot find CLI saves at this location.")?;
+    let (directory, chosen) = if meta.is_dir() {
+        (origin.as_path(), None)
+    } else if meta.is_file() {
+        (
+            origin.parent().ok_or("Choose a hero JSON file.")?,
+            Some(origin.file_name().ok_or("Choose a hero JSON file.")?),
+        )
+    } else {
+        return Err("Choose a regular save file or folder without links.".into());
+    };
+    let folder = Folder::open(directory)?;
+    let mut files = Vec::new();
+    let mut destinations = HashSet::new();
+    let mut ids = HashSet::new();
+    let mut heroes = Vec::new();
+    let mut shared = Vec::new();
+    let mut warnings = Vec::new();
+    let mut remaining = FOLDER_LIMIT;
+    for name in candidates(&folder, chosen)? {
+        let (stamp, bytes) =
+            folder
+                .read(&name, FILE_LIMIT.min(remaining))
+                .map_err(|err| match err.kind() {
+                    io::ErrorKind::FileTooLarge => {
+                        "Save data is too large. Choose a single hero file.".to_owned()
+                    }
+                    _ => format!(
+                        "Cannot safely read {}. Close Quest and check for links.",
+                        safe_label(&name)
+                    ),
+                })?;
+        remaining -= stamp.len;
+        let (destination, hero) = if let Some((filename, label)) = shared_name(&name) {
+            // Original shared loaders fall back to empty progress on bad
+            // JSON. Detect that here instead of silently accepting data loss.
+            if let Some(notice) = validation::shared(filename, &bytes)
+                .map_err(|why| format!("Cannot import {label}. {why}"))?
+            {
+                warnings.push(notice.to_owned());
+            }
+            shared.push(label);
+            (filename.to_owned(), false)
+        } else {
+            match validation::hero(&bytes) {
+                Ok(Some(hero)) => {
+                    if !ids.insert(hero.id) {
+                        return Err("Duplicate hero IDs. Choose one hero file to import.".into());
+                    }
+                    if heroes.len() >= 3 {
+                        return Err(
+                            "More than three heroes found. Choose a single hero file.".into()
+                        );
+                    }
+                    heroes.push((hero.saved, hero.summary));
+                    (hero.filename, true)
+                }
+                Ok(None) if chosen.is_none() => continue, // e.g. CLI configuration or Act II account data
+                Ok(None) => return Err("Choose an Act I hero JSON file.".into()),
+                Err(why) if chosen.is_some() => return Err(why.to_owned()),
+                Err(why) => {
+                    warnings.push(format!("Skipped {}. {why}", safe_label(&name)));
+                    continue;
+                }
+            }
+        };
+        if !destinations.insert(destination.clone()) {
+            return Err("Conflicting save names. Choose a single hero file.".into());
+        }
+        files.push(Save {
+            source: name,
+            destination,
+            stamp,
+            bytes,
+            hero,
+        });
+    }
+    if heroes.is_empty() {
+        return Err(warnings
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| "No playable Act I heroes found in this folder.".into()));
+    }
+    heroes.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
+    let heroes: Vec<_> = heroes.into_iter().map(|(_, v)| v).collect();
+    shared.sort_by_key(|label| SHARED.iter().position(|(_, l)| label == l));
+    if !folder.unchanged() || !files.iter().all(|f| folder.verify(&f.source, &f.stamp)) {
+        return Err(CHANGED.into());
+    }
+    Ok(Snapshot {
+        origin,
+        directory: folder.path,
+        folder_id: folder.id,
+        files,
+        summary: json!({"heroes":heroes,"shared":shared,"warnings":warnings}),
+    })
+}
+
+impl Snapshot {
+    pub(crate) fn preview(&self) -> Value {
+        self.summary.clone()
+    }
+
+    pub(crate) fn publish(&self, root: &Path) -> Result<String, String> {
+        let source = Folder::open(&self.directory)?;
+        let root = Folder::open(root)?;
+        if source.id != self.folder_id {
+            return Err(CHANGED.into());
+        }
+        if source.overlaps(&root) {
+            return Err("Choose CLI saves outside the Unreal profiles folder.".into());
+        }
+        // Confirm the same files, raw bytes and identities that were shown.
+        // This also catches shared files created or removed since preview.
+        if inspect(&self.origin).as_ref() != Ok(self) {
+            return Err(CHANGED.into());
+        }
+        let mut stage = Staging::new(&root).map_err(|_| FAILED)?;
+        for file in &self.files {
+            stage
+                .write(&file.destination, &file.bytes)
+                .map_err(|_| FAILED)?;
+        }
+        let copied = Folder::open(&stage.path).map_err(|_| VERIFY)?;
+        let manager = CharacterManager::with_dir(stage.path.clone()).map_err(|_| VERIFY)?;
+        for file in &self.files {
+            let (_, bytes) = copied
+                .read(file.destination.as_ref(), FILE_LIMIT)
+                .map_err(|_| VERIFY)?;
+            if bytes != file.bytes {
+                return Err(VERIFY.into());
+            }
+            if file.hero {
+                // Exercise the production loader against the private copy.
+                // Saving here would replace the offline timestamp.
+                manager
+                    .load_character(&file.destination)
+                    .map_err(|_| VERIFY)?;
+            }
+        }
+        if !source.unchanged()
+            || !self
+                .files
+                .iter()
+                .all(|f| source.verify(&f.source, &f.stamp))
+        {
+            return Err(CHANGED.into());
+        }
+        let ticks = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| FAILED)?
+            .as_nanos();
+        let name = format!("import-{ticks}");
+        stage.finish(&name).map_err(|_| FAILED)?;
+        Ok(name)
+    }
+}

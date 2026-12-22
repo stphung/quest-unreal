@@ -393,6 +393,8 @@ fn isolated_profile(test_name: &str) -> Option<std::path::PathBuf> {
             .env("QUEST_DIR", dir.join("Saved/QuestProfiles"))
             .env("QUEST_UNREAL_SAVE", "1")
             .env("QUEST_UNREAL_ROSTER", "1")
+            .env_remove("QUEST_IMPORT_REVIEW")
+            .env("QUEST_CLI_DIR", dir.join("terminal"))
             .output()
             .unwrap();
         fs::remove_dir_all(dir).unwrap();
@@ -624,7 +626,15 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
     assert_eq!(frame(&run)["resumed"], false);
     assert_eq!(run.tick, 1);
 
+    run.achievements.unlock(AchievementId::BossHunterI, None);
+    run.achievements.clear_pending_notifications();
+    assert!(run
+        .achievements
+        .is_recently_unlocked(AchievementId::BossHunterI));
     run.to_select();
+    assert!(run
+        .achievements
+        .is_recently_unlocked(AchievementId::BossHunterI));
     run.haven = fixtures::haven_built();
     run.deep = fixtures::deep_state_active(Utc::now());
     run.enhancement.discovered = true;
@@ -634,4 +644,37 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
     assert_eq!(lobby["totalRooms"], run.haven.total_rooms());
     assert_eq!(lobby["deepest"], run.deep.persistent.deepest_layer_reached);
     assert_eq!(lobby["enhancements"], json!(run.enhancement.levels));
+}
+
+#[test]
+fn corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_files() {
+    let Some(root) = isolated_profile("regression::corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_files") else {return};
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("raven.json"), b"bad character").unwrap();
+    let mut s = Session::new();
+    s.resume().unwrap();
+    s.input("Enter");
+    assert!(s.ui.profiles.lobby.is_some());
+    assert_eq!(s.panel()["lobby"]["heroes"][0]["damaged"], true);
+    s.input("D");
+    assert_eq!(s.panel()["lobby"]["page"], "delete");
+    s.input("Enter");
+    assert!(root.join("raven.json").exists());
+    for ch in "[CORRUPTED]".chars() {
+        s.input(&format!("Text:{ch}"));
+    }
+    s.input("Enter");
+    assert!(!root.join("raven.json").exists());
+    std::fs::write(root.join("haven.json"), b"bad account").unwrap();
+    s.to_select();
+    s.input("D");
+    assert_eq!(s.panel()["lobby"]["page"], "heroes");
+    assert!(s.panel()["lobby"]["warning"]
+        .as_str()
+        .unwrap()
+        .contains("shared"));
+    assert_eq!(
+        std::fs::read(root.join("haven.json")).unwrap(),
+        b"bad account"
+    );
 }

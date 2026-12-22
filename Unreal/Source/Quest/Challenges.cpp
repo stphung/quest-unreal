@@ -505,6 +505,8 @@ bool Board::Paint()
         Deep();
     else if (Kind == TEXT("haven"))
         Haven();
+    else if (Kind == TEXT("accounts"))
+        Accounts();
     else if (Kind == TEXT("loom"))
         Weave();
     else

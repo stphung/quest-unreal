@@ -1067,6 +1067,7 @@ dependencies = [
 name = "quest_bridge"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "quest_presentation",
  "rand",
  "serde_json",

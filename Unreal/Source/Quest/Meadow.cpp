@@ -15,6 +15,10 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Serialization/JsonSerializer.h"
+#if WITH_EDITOR
+#include "DesktopPlatformModule.h"
+#include "IDesktopPlatform.h"
+#endif
 
 namespace
 {
@@ -1049,12 +1053,10 @@ void AMeadowHUD::Tick(float Dt)
     NoticeTime += Dt;
 
     auto *Viewport = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
-    // Strategy games discard commands during the opponent's turn. Never
-    // buffer one of those presses into a second player turn.
+    // The terminal cannot poll input while its opponent computes a move.
+    // Keep genuine presses ordered in the viewport until the reply arrives.
     if (Run.Waiting())
     {
-        if (Viewport)
-            Viewport->Discard();
         const int OldLevel = Run.Number(TEXT("level"));
         const auto Status = Run.Collect(false);
         if (Status == FQuestSession::EResult::Failed)
@@ -1125,6 +1127,37 @@ void AMeadowHUD::Tick(float Dt)
             Sheet = HiddenUI = false;
             continue;
         }
+#if WITH_EDITOR
+        // The player must be on the import row. Pass only an explicitly
+        // selected path to the save reader, never a command or a writable path.
+        if (Panel && (KeyName.Equals(TEXT("Text:o"), ESearchCase::IgnoreCase) ||
+                      KeyName.Equals(TEXT("Text:f"), ESearchCase::IgnoreCase)))
+        {
+            const Trials::View *AccountView = nullptr;
+            if (Run.Object(TEXT("panel"))->TryGetObjectField(TEXT("accounts"), AccountView) &&
+                (*AccountView)->GetBoolField(TEXT("import")) && !(*AccountView)->GetBoolField(TEXT("confirm")))
+            {
+                IDesktopPlatform *Browser = FDesktopPlatformModule::Get();
+                if (!Browser || FApp::IsUnattended()) continue;
+                FString Start = (*AccountView)->GetStringField(TEXT("source"));
+                if (!IFileManager::Get().DirectoryExists(*Start)) Start = FPaths::GetPath(Start);
+                FString Picked;
+                if (KeyName.Equals(TEXT("Text:f"), ESearchCase::IgnoreCase))
+                {
+                    TArray<FString> Files;
+                    if (Browser->OpenFileDialog(nullptr, TEXT("Choose a Quest character"), Start, TEXT(""),
+                                                TEXT("Quest save (*.json)|*.json"), 0, Files) && !Files.IsEmpty())
+                        Picked = Files[0];
+                }
+                else
+                    Browser->OpenDirectoryDialog(nullptr, TEXT("Choose a Quest save folder"), Start, Picked);
+                if (!Picked.IsEmpty()) Ready = Run.Send(TEXT("QuestImport:") + FPaths::ConvertRelativePathToFull(Picked));
+                if (!Ready) return;
+                // Closing the chooser cannot confirm an import on the same frame.
+                break;
+            }
+        }
+#endif
         Ready = Run.Send(KeyName);
         if (!Ready)
             return;

@@ -61,6 +61,151 @@ void AMeadowHUD::Probe()
     };
     if (Time < ProbeTime)
         return;
+    if (ProbeMode == TEXT("Import") || ProbeMode == TEXT("Reload"))
+    {
+        auto Accounts = Read(TEXT("accounts"));
+        // Let the current frame finish before sending the next key or
+        // requesting shutdown. Screenshot reads on Metal are deferred.
+        auto Posing = [&](const TCHAR *TitleName) {
+            if (ProbeCount == ProbeStep + 1)
+                return false;
+            ProbeCount = ProbeStep + 1;
+            Shot(TitleName);
+            ProbeTime = Time + .18;
+            return true;
+        };
+        if (ProbeMode == TEXT("Reload"))
+        {
+            if (!Check(Lobby && Lobby->GetStringField(TEXT("page")) == TEXT("heroes") &&
+                           Lobby->GetStringField(TEXT("account")).StartsWith(TEXT("CLI copy")) &&
+                           Lobby->GetArrayField(TEXT("heroes")).Num() == 1,
+                       TEXT("remembered imported account")))
+                return;
+            if (Posing(TEXT("Copied")))
+                return;
+            Passed();
+            return;
+        }
+        switch (ProbeStep)
+        {
+        case 0:
+            if (!Check(Lobby && Lobby->GetStringField(TEXT("page")) == TEXT("create"),
+                       TEXT("clean local account")))
+                return;
+            Key(EKeys::N, 'N');
+            Key(EKeys::I, 'i');
+            Key(EKeys::A, 'a');
+            Key(EKeys::Tab);
+            break;
+        case 1:
+            if (!Check(Accounts && Accounts->GetBoolField(TEXT("enabled")) &&
+                           Accounts->GetObjectField(TEXT("details"))->GetArrayField(TEXT("heroes")).Num() ==
+                               1,
+                       TEXT("read-only CLI preview")))
+                return;
+            if (Posing(TEXT("Inspect")))
+                return;
+            Enter();
+            break;
+        case 2:
+            if (!Check(Accounts && Accounts->GetBoolField(TEXT("confirm")),
+                       TEXT("copy requires explicit confirmation")))
+                return;
+            if (Posing(TEXT("ReviewCopy")))
+                return;
+            Back();
+            break;
+        case 3:
+            if (!Check(Accounts && !Accounts->GetBoolField(TEXT("confirm")) &&
+                           Accounts->GetArrayField(TEXT("rows")).Num() == 2,
+                       TEXT("confirmation cancelled")))
+                return;
+            Back();
+            break;
+        case 4:
+            if (!Check(Lobby && Lobby->GetStringField(TEXT("name")) == TEXT("Nia"),
+                       TEXT("unfinished name preserved")))
+                return;
+            Enter();
+            break;
+        case 5:
+            if (!Check(Lobby && Lobby->GetArrayField(TEXT("heroes")).Num() == 1, TEXT("local hero created")))
+                return;
+            Key(EKeys::Tab);
+            Enter();
+            Enter();
+            break;
+        case 6:
+            if (!Check(Lobby && Lobby->GetArrayField(TEXT("heroes")).Num() == 1 &&
+                           Lobby->GetArrayField(TEXT("heroes"))[0]->AsObject()->GetStringField(
+                               TEXT("name")) == TEXT("Rowan"),
+                       TEXT("CLI hero published")))
+                return;
+            if (Posing(TEXT("Imported")))
+                return;
+            Key(EKeys::Tab);
+            Key(EKeys::Down);
+            break;
+        case 7:
+            if (!Check(Accounts && Accounts->GetArrayField(TEXT("rows")).Num() == 3 &&
+                           Accounts->GetIntegerField(TEXT("cursor")) == 1,
+                       TEXT("separate account list")))
+                return;
+            if (Posing(TEXT("SwitchToLocal")))
+                return;
+            Enter();
+            break;
+        case 8:
+            if (!Check(Lobby && Lobby->GetArrayField(TEXT("heroes")).Num() == 1 &&
+                           Lobby->GetArrayField(TEXT("heroes"))[0]->AsObject()->GetStringField(
+                               TEXT("name")) == TEXT("Nia"),
+                       TEXT("local roster survived")))
+                return;
+            Key(EKeys::Tab);
+            Key(EKeys::Down);
+            Key(EKeys::Down);
+            Enter();
+            break;
+        case 9:
+            if (!Check(Lobby && Lobby->GetStringField(TEXT("account")).StartsWith(TEXT("CLI copy")),
+                       TEXT("reopen copy")))
+                return;
+            ProbeCursor = Lobby->GetArrayField(TEXT("heroes"))[0]->AsObject()->GetIntegerField(TEXT("level"));
+            Enter();
+            break;
+        case 10:
+            if (!Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Rowan") &&
+                           Run.Number(TEXT("level")) >= ProbeCursor,
+                       TEXT("original load and progression")))
+                return;
+            if (Panel)
+            {
+                if (!Check(++ProbeAttempts < 30, TEXT("dismiss resumed prompt")))
+                    return;
+                Enter();
+                ProbeTime = Time + .14;
+                return;
+            }
+            Next(1.85);
+            return;
+        default:
+            if (!Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Rowan"), TEXT("live imported hero")))
+                return;
+            if (ProbeStep == 11)
+            {
+                Shot(TEXT("Adventure"));
+                Next(.12);
+                return;
+            }
+            UE_LOG(LogTemp, Display, TEXT("Quest probe resumed %s at level %d, rank %d, zone %d"),
+                   *Run.Text(TEXT("hero")), Run.Number(TEXT("level")), Run.Number(TEXT("prestige")),
+                   Run.Number(TEXT("zoneId")));
+            Passed();
+            return;
+        }
+        Next(.16);
+        return;
+    }
     if (ProbeMode == TEXT("New"))
     {
         switch (ProbeStep)
@@ -265,10 +410,11 @@ void AMeadowHUD::Probe()
             ++ProbeCount;
             if (Run.Waiting())
             {
-                ++ProbeFrames;
-                Key(EKeys::Left);
-                Enter();
-                Back();
+                if (++ProbeFrames == 1)
+                {
+                    Key(EKeys::Left, 0, true);
+                    Back();
+                }
             }
             return;
         }
@@ -284,13 +430,16 @@ void AMeadowHUD::Probe()
             if (!Check(Stones[1] == 1 && Stones[2] == 1 && ProbeFrames > 0 &&
                            Game->GetArrayField(TEXT("cursor"))[1]->AsNumber() == ProbeCursor &&
                            !Game->GetBoolField(TEXT("forfeit")),
-                       TEXT("opponent reply without buffered keys")))
+                       TEXT("reply published before buffered input")))
                 return;
         }
         Shot(TEXT("Reply"));
         break;
     case 5:
-        Back();
+        if (!Check(Game && Game->GetBoolField(TEXT("forfeit")) &&
+                       Game->GetArrayField(TEXT("cursor"))[1]->AsNumber() == ProbeCursor - 1,
+                   TEXT("buffered move and Escape in order")))
+            return;
         break;
     case 6:
         if (!Check(Game && Game->GetBoolField(TEXT("forfeit")) &&
