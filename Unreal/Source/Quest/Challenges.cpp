@@ -503,6 +503,8 @@ bool Board::Paint()
         Exchange();
     else if (Kind == TEXT("deep"))
         Deep();
+    else if (Kind == TEXT("haven"))
+        Haven();
     else if (Kind == TEXT("loom"))
         Weave();
     else

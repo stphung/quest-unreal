@@ -93,6 +93,16 @@ class Mesh
         Tri(A, C, D, Paint, Face);
     }
 
+    // A,D follow +X and A,B follow +Y. Adjacent patches share
+    // normals and edge colors, including across two different soils.
+    template <typename ColorAt> void Turf(V A, V B, V C, V D, ColorAt Paint)
+    {
+        const int Base = Points.Num();
+        for (V P : {A, B, C, D})
+            Vertex(P, V::UpVector, Paint(P));
+        Indices.Append({Base, Base+1, Base+2, Base, Base+2, Base+3});
+    }
+
     // A depth-tested plane for soft lights or contact occlusion.
     void Glow(V P, V U, V W, Finish Paint)
     {

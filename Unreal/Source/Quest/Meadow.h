@@ -64,6 +64,13 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> ShrineLights;
     Sanctuary::Chamber ShrineMotion;
     void VaultScene();
+    UPROPERTY() TObjectPtr<ACameraActor> HomeCamera;
+    UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> HomeParts;
+    UPROPERTY() TObjectPtr<UPointLightComponent> HomeLight;
+    TArray<int> HomeTiers;
+    TArray<float> HomeTimes;
+    bool AtHome = false;
+    void HavenScene();
     UPROPERTY() TObjectPtr<class UFont> Typeface;
     UPROPERTY() TObjectPtr<UFont> Mono;
     UPROPERTY() TObjectPtr<UMaterialInterface> Surface;

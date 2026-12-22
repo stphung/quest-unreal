@@ -596,6 +596,7 @@ void AMeadowHUD::Pose()
 {
     FlightScene();
     VaultScene();
+    HavenScene();
     Dress();
     const auto FishingNow = Run.Object(TEXT("fish"));
     const auto Dungeon = Run.Object(TEXT("dungeon"));
@@ -1187,6 +1188,8 @@ void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
         FlightCamera->Destroy();
     if (ShrineCamera)
         ShrineCamera->Destroy();
+    if (HomeCamera)
+        HomeCamera->Destroy();
     if (RoadCamera)
         RoadCamera->Destroy();
     if (Stage)
