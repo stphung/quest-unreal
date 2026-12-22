@@ -28,7 +28,7 @@ pub(crate) struct Lobby {
     select: CharacterSelectScreen,
     heroes: Vec<CharacterInfo>,
     page: Page,
-    warning: String,
+    pub(crate) warning: String,
 }
 
 impl Lobby {

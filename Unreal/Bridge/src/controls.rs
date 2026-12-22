@@ -287,6 +287,17 @@ impl Session {
                     self.ui.quit = true;
                 }
             }
+            InputResult::NeedsSave if self.ui.profiles.lobby.is_some() => {
+                // A title can be selected before a character is loaded. The
+                // account is live here, while any previous hero is stale.
+                if self.ui.profiles.manager.is_some() {
+                    if let Err(err) = achievements::save_achievements(&self.achievements) {
+                        if let Some(lobby) = self.ui.profiles.lobby.as_mut() {
+                            lobby.warning = format!("Cannot save title. {err}");
+                        }
+                    }
+                }
+            }
             InputResult::NeedsSave | InputResult::NeedsSaveAll => self.save(),
             InputResult::NeedsSaveWithEvent(_) | InputResult::NeedsSaveAllWithEvent(_) => {
                 self.save();

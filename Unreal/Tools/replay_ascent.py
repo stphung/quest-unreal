@@ -53,6 +53,19 @@ for src in stops:
         try:
             lobby = json.loads(q.quest_step(session))
             assert lobby["panel"]["lobby"]["heroes"][0]["name"] == prior["character_name"]
+            if src == stops[-1]:
+                hero_before = (save / "rowan.json").read_bytes()
+                press("A", "T", "Enter", "Escape")
+                chosen = json.loads((save / "achievements.json").read_text())["selected_title"]
+                assert chosen, "a pre-game title choice must persist"
+                q.quest_stop(session)
+                session = q.quest_start()
+                assert session
+                assert json.loads(q.quest_step(session))["journal"]["title"]
+                assert (save / "rowan.json").read_bytes() == hero_before
+                press("A", "T", "BackSpace", "Escape")
+                assert not json.loads((save / "achievements.json").read_text())["selected_title"]
+                print("Title selection and clearing persisted at the roster without editing the hero.")
             loaded = press("Enter")
             credit = bool(loaded["panel"])
             if credit:

@@ -162,3 +162,102 @@ fn bestiary() {
         );
     }
 }
+
+#[test]
+fn accept_play_and_dismiss_every_challenge() {
+    use quest::challenges::{create_challenge, ChallengeType::*};
+    let scenarios: &[(_, &[&str])] = &[
+        (Chess, &["Right", "Up", "Enter"]),
+        (FlappyBird, &["SpaceBar", "Up"]),
+        (RunicShift, &["Left", "Down", "SpaceBar", "R"]),
+        (Jezzball, &["Enter", "Up", "X", "Enter"]),
+        (Morris, &["Right", "Enter"]),
+        (Gomoku, &["Down", "Enter"]),
+        (Minesweeper, &["Down", "F", "Right"]),
+        (Rune, &["Up", "Right", "Down"]),
+        (Go, &["Left", "Enter"]),
+        (Snake, &["SpaceBar", "Up"]),
+        (Sudoku, &["Down", "Right", "1"]),
+        (ShardFusion, &["Left", "Up", "Right", "Down"]),
+        (RunicLights, &["Right", "SpaceBar"]),
+        (VaultWarden, &["Right", "Left", "Down", "Up"]),
+    ];
+    let mut captures = Map::new();
+    let mut pending = Vec::new();
+    for (kind, keys) in scenarios {
+        let mut s = Session::new();
+        s.state.challenge_menu.add_challenge(create_challenge(kind));
+        s.input("Tab");
+        assert!(s.state.challenge_menu.is_open);
+        s.input("Enter");
+        assert!(s.state.challenge_menu.viewing_detail);
+        s.input("Down");
+        assert_eq!(s.state.challenge_menu.selected_difficulty, 1);
+        s.input("Up");
+        s.input("Enter");
+        assert!(s.state.challenge_menu.challenges.is_empty());
+        let mut changed = false;
+        for key in *keys {
+            let before = format!("{:?}", s.state.active_minigame);
+            s.input(key);
+            s.realtime(40);
+            changed |= before != format!("{:?}", s.state.active_minigame);
+        }
+        assert!(changed, "{kind:?} must react to gameplay input");
+        let frame = snapshot(&mut s);
+        assert!(frame["panel"]["runs"]
+            .as_array()
+            .is_some_and(|v| !v.is_empty()));
+        captures.insert(format!("Play{kind:?}"), frame);
+        let finished = |s: &Session| s.state.active_minigame.as_ref().unwrap().has_game_result();
+        // Quest ignores input during the computer's turn. Let it complete
+        // through the same ticks that drive the main viewport.
+        use quest::challenges::ActiveMinigame as Game;
+        let thinking = |s: &Session| match s.state.active_minigame.as_ref().unwrap() {
+            Game::Morris(g) => g.ai_thinking,
+            Game::Go(g) => g.ai_thinking,
+            Game::Gomoku(g) => g.ai_thinking,
+            Game::Chess(g) => g.ai_thinking,
+            _ => false,
+        };
+        for _ in 0..180 {
+            if !thinking(&s) {
+                break;
+            }
+            s.tick_game();
+        }
+        assert!(!thinking(&s), "{kind:?} AI did not move");
+        if !finished(&s) {
+            s.input("Escape");
+            assert!(!finished(&s), "{kind:?} should ask before forfeiting");
+            s.input("Escape");
+            // The first Escape can also deselect a piece.
+            if !finished(&s) {
+                s.input("Escape");
+            }
+        }
+        assert!(finished(&s), "{kind:?} should finish after confirmation");
+        s.input("Enter");
+        assert!(s.state.game_over_shown_at.is_some());
+        s.input("Enter");
+        assert!(finished(&s), "{kind:?} result cooldown");
+        pending.push((kind, s));
+    }
+    // Run the original two-second cooldown concurrently for all challenges.
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    for (kind, mut s) in pending {
+        s.input("Enter");
+        assert!(
+            s.state.active_minigame.is_none(),
+            "{kind:?} result did not close"
+        );
+        assert!(s.state.game_over_shown_at.is_none());
+        assert!(s.state.last_minigame_win.is_none());
+        assert!(!s.has_panel());
+    }
+    if std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
+        let dir = Path::new("../Saved/ArtReview");
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("Play.json"), Value::Object(captures).to_string()).unwrap();
+    }
+}
