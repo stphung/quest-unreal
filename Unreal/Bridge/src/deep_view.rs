@@ -1,0 +1,1147 @@
+//! Presentation-only Deep UI. Input, squad order, costs, rewards, unlocks,
+//! promotion eligibility and mission resolution remain owned by Quest.
+use quest::{
+    chrono::{self, DateTime, Utc},
+    deep::{
+        self, base_marks_earned, AvailableMission, CheckInEvent, DeepState, DeepUiState, DeepView,
+        EventChoice, FamiliarityLevel, GuildRank, Infrastructure, LayerTier, MercArchetype,
+        MercQuality, MercStatus, Mercenary, Mission, MissionOutcome, MissionType, RecruitPool,
+    },
+    ratatui::style::Color,
+};
+use serde_json::{json, Value};
+
+include!(concat!(env!("OUT_DIR"), "/deep_ui.rs"));
+
+const GOLD: u32 = 0xffcf75;
+const MINT: u32 = 0x63d9ad;
+const COOL: u32 = 0x75baff;
+const RED: u32 = 0xf87663;
+const MUTED: u32 = 0x90a1af;
+const IVORY: u32 = 0xe4edf5;
+
+fn rgb(c: Color) -> u32 {
+    match c {
+        Color::Rgb(r, g, b) => u32::from_be_bytes([0, r, g, b]),
+        Color::DarkGray => MUTED,
+        Color::Yellow => GOLD,
+        Color::Red | Color::LightRed => RED,
+        Color::Green => MINT,
+        Color::Cyan => 0x57ddf3,
+        Color::Blue => COOL,
+        Color::Magenta => 0xd2a1ff,
+        _ => IVORY,
+    }
+}
+
+// A negative fill suppresses the gauge. Zero denotes an empty gauge.
+fn row(name: impl AsRef<str>, sub: impl AsRef<str>, badge: impl AsRef<str>, color: u32) -> Value {
+    json!({"name":name.as_ref(),"sub":sub.as_ref(),"badge":badge.as_ref(),"color":color,
+        "id":0,"level":0,"chosen":false,"fill":-1.0,"layer":0,"tier":"","kind":"",
+        "archetype":"","role":"","quality":""})
+}
+
+fn card(mut r: Value) -> Value {
+    r["body"] = json!("");
+    r["tip"] = json!("");
+    r["rows"] = json!([]);
+    r["lines"] = json!([]);
+    r["stats"] = json!([]);
+    r["selected"] = json!(0);
+    r
+}
+
+fn field(panel: &mut Value, area: &str, label: &str, value: impl ToString, color: u32) {
+    panel[area]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"label":label,"value":value.to_string(),"color":color}));
+}
+
+fn stat(panel: &mut Value, label: &str, value: impl ToString) {
+    field(panel, "stats", label, value, GOLD)
+}
+
+fn line(panel: &mut Value, label: &str, value: impl ToString, color: u32) {
+    field(panel, "lines", label, value, color)
+}
+
+fn place(r: &mut Value, layer: u32) {
+    let tier = LayerTier::from_layer(layer);
+    r["layer"] = json!(layer);
+    r["tier"] = json!(tier.display_name());
+    r["tierColor"] = json!(rgb(layer_tier_color(tier)));
+}
+
+fn order(r: &mut Value, kind: MissionType, layer: u32) {
+    place(r, layer);
+    r["kind"] = json!(mission_type_code(kind));
+    r["risk"] = json!(risk_label(kind.risk_tier()));
+}
+
+fn roster(d: &DeepState) -> impl Iterator<Item = &Mercenary> {
+    // The input handler uses native map order, excluding Lost. Sorting would
+    // display the wrong merc when P or Enter is pressed.
+    d.prestige
+        .roster
+        .values()
+        .filter(|m| !matches!(m.status, MercStatus::Lost))
+}
+
+fn company(d: &DeepState, guild: GuildRank) -> (usize, u32) {
+    (roster(d).count(), guild.max_roster())
+}
+
+fn layers(d: &DeepState, ui: &DeepUiState) -> (Vec<Value>, Value) {
+    let p = &d.persistent;
+    let front = p.frontier_layer();
+    let rows: Vec<_> = p
+        .layers
+        .iter()
+        .map(|l| {
+            let tier = LayerTier::from_layer(l.index);
+            let status = if l.cleared {
+                "Cleared"
+            } else if l.index == front {
+                "Frontier"
+            } else {
+                "Uncharted"
+            };
+            let mut r = row(
+                format!("Layer {}  ·  {}", l.index, tier.display_name()),
+                format!(
+                    "{}% intel  ·  {} built",
+                    l.familiarity,
+                    l.infrastructure.len()
+                ),
+                status,
+                rgb(layer_tier_color(tier)),
+            );
+            place(&mut r, l.index);
+            r["id"] = json!(l.index);
+            r["kind"] = json!("Layer");
+            r["fill"] = json!(f64::from(l.familiarity) / 100.);
+            r["cleared"] = json!(l.cleared);
+            r["frontier"] = json!(front == l.index);
+            r
+        })
+        .collect();
+    let Some(l) = p.layers.get(ui.selected_index) else {
+        return (
+            rows,
+            card(row(
+                "No layers surveyed",
+                "Complete a mission to gather intel.",
+                "",
+                COOL,
+            )),
+        );
+    };
+    let tier = LayerTier::from_layer(l.index);
+    let mut info = card(rows[ui.selected_index].clone());
+    info["body"] = json!(layer_atmosphere_text(tier, l.cleared, l.index == front));
+    info["sub"] = json!(threat_name(tier));
+    let familiarity = FamiliarityLevel::from_familiarity(l.familiarity);
+    info["tip"] = json!(format!(
+        "Familiarity reduces duration by {:.0}% and increases marks by {:.0}%.",
+        (1. - familiarity.duration_factor()) * 100.,
+        (familiarity.mark_yield_multiplier() - 1.) * 100.
+    ));
+    stat(
+        &mut info,
+        "Familiarity",
+        FamiliarityLevel::from_familiarity(l.familiarity).display_name(),
+    );
+    stat(&mut info, "Intel", format!("{}%", l.familiarity));
+    stat(
+        &mut info,
+        "Built",
+        format!("{}/{}", l.infrastructure.len(), Infrastructure::ALL.len()),
+    );
+    let bridges = p
+        .layers
+        .iter()
+        .filter(|layer| layer.has_infrastructure(Infrastructure::Bridge))
+        .count();
+    for &infra in Infrastructure::ALL {
+        let built = l.has_infrastructure(infra);
+        let effect = if built {
+            active_infra_effect(infra, bridges)
+        } else {
+            short_infra_desc(infra).into()
+        };
+        line(
+            &mut info,
+            infra.display_name(),
+            effect,
+            if built { MINT } else { MUTED },
+        );
+    }
+    for t in [
+        MissionType::SupplyRun,
+        MissionType::Recon,
+        MissionType::Expedition,
+        MissionType::Breakthrough,
+    ] {
+        let power = deep::mission_power_threshold(l.index, t);
+        let duration = deep::effective_duration_secs(tier, t, l.index, p);
+        line(
+            &mut info,
+            t.display_name(),
+            format!("{} power  ·  {}", power, format_hours(duration)),
+            COOL,
+        );
+    }
+    (rows, info)
+}
+
+fn crew_row(m: &Mercenary, now: DateTime<Utc>) -> Value {
+    let status = match m.status {
+        MercStatus::Available => "Ready".to_string(),
+        MercStatus::OnMission(_) => "Deployed".to_string(),
+        MercStatus::Injured { recover_at } => injury_status_display(recover_at, now).0,
+        MercStatus::Lost => "Lost".to_string(),
+    };
+    let class = m.archetype.display_name();
+    let mut r = row(
+        &m.name,
+        format!("{class}  ·  {} power", m.effective_power()),
+        &status,
+        rgb(quality_display_color(m.quality)),
+    );
+    r["kind"] = json!("Merc");
+    r["id"] = json!(m.id);
+    r["level"] = json!(m.level);
+    r["role"] = json!(archetype_role_desc(m.archetype).0);
+    r["archetype"] = json!(class);
+    r["quality"] = json!(quality_display_name(m.quality));
+    r["power"] = json!(m.effective_power());
+    r["resilience"] = json!(m.effective_resilience());
+    r["expertise"] = json!(m.expertise);
+    r["available"] = json!(m.is_available());
+    r
+}
+
+fn merc_detail(m: &Mercenary, now: DateTime<Utc>) -> Value {
+    let mut info = card(crew_row(m, now));
+    info["sub"] = json!(format!(
+        "{}  ·  {}  ·  Level {}",
+        m.archetype.display_name(),
+        quality_display_name(m.quality),
+        m.level
+    ));
+    info["body"] = json!(archetype_role_desc(m.archetype).1);
+    stat(&mut info, "Power", m.effective_power());
+    stat(&mut info, "Resilience", m.effective_resilience());
+    stat(&mut info, "Expertise", m.expertise);
+    info
+}
+
+fn promotion_panel(d: &DeepState, m: &Mercenary, now: DateTime<Utc>) -> Option<Value> {
+    let (to, fee) = deep::can_promote(m, d.persistent.guild_rank, d.prestige.warband_marks).ok()?;
+    let mut panel = merc_detail(m, now);
+    panel["kind"] = json!("Promotion");
+    panel["name"] = json!(format!("Promote {}?", m.name));
+    panel["badge"] = json!(quality_display_name(to));
+    panel["color"] = json!(rgb(quality_display_color(to)));
+    panel["body"] = json!(format!(
+        "Spend {fee} Warband Marks to promote {} to {}.",
+        m.name,
+        quality_display_name(to)
+    ));
+    line(&mut panel, "Balance", d.prestige.warband_marks, IVORY);
+    line(
+        &mut panel,
+        "After promotion",
+        d.prestige.warband_marks.saturating_sub(fee),
+        GOLD,
+    );
+    Some(panel)
+}
+
+fn people(
+    d: &DeepState,
+    ui: &DeepUiState,
+    now: DateTime<Utc>,
+    recruit: bool,
+) -> (Vec<Value>, Value) {
+    let p = &d.prestige;
+    let rank = d.persistent.guild_rank;
+    let (count, max) = company(d, rank);
+    let list: Vec<_> = if recruit {
+        p.recruit_pool.candidates.iter().collect()
+    } else {
+        roster(d).collect()
+    };
+    let cost = |i: usize| {
+        p.recruit_pool
+            .recruit_costs
+            .get(i)
+            .copied()
+            .unwrap_or_default()
+    };
+    let rows: Vec<_> = list
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let mut r = crew_row(m, now);
+            if recruit {
+                r["badge"] = json!(format!("{} marks", cost(i)));
+                r["cost"] = json!(cost(i));
+                r["available"] = json!(p.warband_marks >= cost(i) && count < max as usize);
+            } else {
+                r["promotable"] = json!(deep::can_promote(m, rank, p.warband_marks).is_ok());
+            }
+            r
+        })
+        .collect();
+    let Some(&m) = list.get(ui.selected_index) else {
+        let msg = if recruit {
+            "No recruits available"
+        } else {
+            "No mercenaries in the warband"
+        };
+        return (rows, card(row(msg, "", "", MUTED)));
+    };
+    let mut info = merc_detail(m, now);
+    if recruit {
+        let fee = cost(ui.selected_index);
+        info["badge"] = json!(if count >= max as usize {
+            "Roster full"
+        } else if p.warband_marks < fee {
+            "Short of marks"
+        } else {
+            "Available"
+        });
+        info["tip"] = json!(format!(
+            "New recruits in {}",
+            format_countdown(refresh_in(&p.recruit_pool, now))
+        ));
+        line(&mut info, "Recruit", format!("{} marks", fee), GOLD);
+        if let Some((other, verdict, color)) = comparison(d, m) {
+            line(&mut info, "Best in role", &other.name, IVORY);
+            for (label, current, best) in [
+                ("Power", m.effective_power(), other.effective_power()),
+                (
+                    "Resilience",
+                    m.effective_resilience(),
+                    other.effective_resilience(),
+                ),
+                ("Expertise", m.expertise, other.expertise),
+            ] {
+                line(
+                    &mut info,
+                    label,
+                    format!("{best}  ({:+})", i64::from(current) - i64::from(best)),
+                    if current >= best { MINT } else { MUTED },
+                );
+            }
+            line(&mut info, "Comparison", verdict, rgb(color));
+        } else {
+            line(&mut info, "Role", "First of this class", MINT);
+        }
+    } else {
+        line(&mut info, "Missions", m.missions_completed, IVORY);
+        if let Some(next) = m.quality.next() {
+            let fee = deep::promotion_cost(m.id, next);
+            let required = deep::promotion_missions_required(m.quality);
+            let guild = deep::promotion_guild_rank_required(next);
+            line(
+                &mut info,
+                "Next quality",
+                quality_display_name(next),
+                rgb(quality_display_color(next)),
+            );
+            line(
+                &mut info,
+                "Promotion",
+                format!("{fee} marks  ·  rank {guild}  ·  {required} missions"),
+                GOLD,
+            );
+            if deep::can_promote(m, rank, p.warband_marks).is_ok() {
+                info["tip"] = json!("Press P to review this promotion.");
+            }
+        } else {
+            line(&mut info, "Quality", "Highest tier", GOLD);
+        }
+        if let Some(next) = rank.next() {
+            let gate = next.required_breakthrough_layer().unwrap_or_default();
+            let fee = deep::guild_upgrade_cost(rank).unwrap_or_default();
+            line(
+                &mut info,
+                "Guild upgrade",
+                format!("{}  ·  {fee} marks  ·  layer {gate}", next.display_name()),
+                COOL,
+            );
+        }
+        for event in p.warband_log.iter().rev().take(3) {
+            line(
+                &mut info,
+                &format!("L{} · {}", event.layer, event.mission_name),
+                format!("+{} marks", event.marks_earned),
+                outcome(&event.outcome).1,
+            );
+        }
+    }
+    (rows, info)
+}
+
+fn mission_row(m: &AvailableMission) -> Value {
+    let mt = m.mission_type;
+    let mut r = row(
+        mission_type_label(mt),
+        format!(
+            "L{}  ·  {}  ·  {}",
+            m.layer,
+            format_hours(m.duration_secs),
+            risk_label(mt.risk_tier())
+        ),
+        if m.marks_cost > 0 {
+            format!("{} marks", m.marks_cost)
+        } else {
+            "Free".into()
+        },
+        rgb(risk_color(mt.risk_tier())),
+    );
+    order(&mut r, mt, m.layer);
+    r["cost"] = json!(m.marks_cost);
+    r["duration"] = json!(m.duration_secs);
+    r["minimum"] = json!(m.min_squad_power);
+    r
+}
+
+fn deploy(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> (Vec<Value>, Value) {
+    let p = &d.prestige;
+    let staging = ui.staging_mission_index.is_some();
+    let index = ui.staging_mission_index.unwrap_or(ui.selected_index);
+    let rows = if staging {
+        deep::available_mercs(&p.roster)
+            .into_iter()
+            .map(|m| {
+                let mut r = crew_row(m, now);
+                let chosen = ui.staged_squad.contains(&m.id);
+                r["chosen"] = json!(chosen);
+                r["badge"] = json!(if chosen { "In squad" } else { "Ready" });
+                r
+            })
+            .collect()
+    } else {
+        p.available_missions.iter().map(mission_row).collect()
+    };
+    let Some(m) = p.available_missions.get(index) else {
+        return (
+            rows,
+            card(row(
+                "No orders available",
+                "Check the mission board later.",
+                "",
+                MUTED,
+            )),
+        );
+    };
+    let mut info = card(mission_row(m));
+    let mt = m.mission_type;
+    let (power, afford, forecast, color) = squad_preview(d, ui, m);
+    let flavor = deep::narratives::layer_narrative(m.layer, &mt);
+    info["body"] = json!(if flavor.is_empty() {
+        m.description.as_str()
+    } else {
+        flavor
+    });
+    info["description"] = json!(m.description);
+    info["tip"] = json!(mission_type_hint(mt));
+    info["affordable"] = json!(afford);
+    info["power"] = json!(power);
+    info["selected"] = json!(ui.selected_index);
+    stat(&mut info, "Cost", format!("{} marks", m.marks_cost));
+    stat(&mut info, "Duration", format_hours(m.duration_secs));
+    stat(&mut info, "Risk", risk_label(mt.risk_tier()));
+    if staging {
+        let target = m.min_squad_power;
+        let strength = if target == 0 {
+            power.to_string()
+        } else {
+            format!("{power} / {target}")
+        };
+        let crew: Vec<_> = ui
+            .staged_squad
+            .iter()
+            .filter_map(|id| p.find_merc(*id))
+            .map(|m| crew_row(m, now))
+            .collect();
+        info["rows"] = json!(crew);
+        info["badge"] = json!(format!("{} selected", ui.staged_squad.len()));
+        if target != 0 {
+            info["fill"] = json!((power as f64 / target as f64).min(1.));
+        }
+        line(&mut info, "Squad power", strength, rgb(color));
+        line(&mut info, "Forecast", forecast, rgb(color));
+    } else {
+        line(&mut info, "Power target", m.min_squad_power, IVORY);
+    }
+    if !afford {
+        line(
+            &mut info,
+            "Shortfall",
+            format!("{} marks", m.marks_cost.saturating_sub(p.warband_marks)),
+            RED,
+        );
+    }
+    for (label, role) in [
+        ("Required", m.required_archetype),
+        ("Recommended", m.recommended_archetype),
+    ] {
+        if let Some(role) = role {
+            let present = if staging {
+                ui.staged_squad
+                    .iter()
+                    .filter_map(|id| p.find_merc(*id))
+                    .any(|m| m.archetype == role)
+            } else {
+                roster(d).any(|m| m.archetype == role)
+            };
+            let detail = if present {
+                role.display_name().to_string()
+            } else {
+                format!("{} missing", role.display_name())
+            };
+            line(&mut info, label, detail, if present { MINT } else { GOLD });
+        }
+    }
+    if let MissionType::Construction(infra) = mt {
+        line(&mut info, "Build", infra.display_name(), MINT);
+        line(&mut info, "Permanent", short_infra_desc(infra), MINT);
+    } else {
+        let (min, max) = reward_preview(m);
+        line(&mut info, "Est. marks", format!("{min}–{max}"), GOLD);
+        if matches!(mt, MissionType::Recon | MissionType::Expedition) {
+            line(
+                &mut info,
+                "Familiarity",
+                format!("+{}", deep::familiarity_gain(mt)),
+                COOL,
+            );
+        }
+    }
+    (rows, info)
+}
+
+fn deployed(m: &Mission, now: DateTime<Utc>) -> Value {
+    let secs = (m.ends_at - now).num_seconds().max(0);
+    let (badge, color) = mission_urgency_badge(m, secs as u64);
+    let mut r = row(
+        mission_type_label(m.mission_type),
+        format!(
+            "{}  ·  {} remaining",
+            mission_callsign(m),
+            format_countdown(secs)
+        ),
+        badge,
+        rgb(color),
+    );
+    order(&mut r, m.mission_type, m.layer);
+    r["fill"] = json!(m.progress(now));
+    r["id"] = json!(m.id);
+    r["event"] = json!(m.has_pending_event());
+    r["remaining"] = json!(secs);
+    r["callsign"] = json!(mission_callsign(m));
+    r
+}
+
+fn outcome(outcome: &MissionOutcome) -> (&'static str, u32) {
+    match outcome {
+        MissionOutcome::Success => ("Success", MINT),
+        MissionOutcome::PartialSuccess => ("Partial success", GOLD),
+        MissionOutcome::Failure => ("Failure", RED),
+    }
+}
+
+fn active(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> (Vec<Value>, Value) {
+    let p = &d.prestige;
+    // Quest's own selection order puts pending decisions before shorter ETAs.
+    let list: Vec<_> = p
+        .pending_results
+        .iter()
+        .chain(
+            hub_active_display_order(d)
+                .into_iter()
+                .map(|i| &p.active_missions[i]),
+        )
+        .collect();
+    let rows = list.iter().map(|m| deployed(m, now)).collect();
+    let Some(&m) = list.get(ui.selected_index) else {
+        let mut idle = card(row(
+            "No active missions",
+            "Open Deploy to choose a mission.",
+            "",
+            COOL,
+        ));
+        idle["tip"] = json!("Use the right arrow to view available orders.");
+        return (rows, idle);
+    };
+    let mut info = card(deployed(m, now));
+    let members: Vec<_> = m.squad.iter().filter_map(|id| p.find_merc(*id)).collect();
+    let power: u32 = members.iter().map(|m| m.effective_power()).sum();
+    let crew: Vec<_> = members.iter().map(|m| crew_row(m, now)).collect();
+    info["rows"] = json!(crew);
+    info["body"] = json!(deep::narratives::layer_narrative(m.layer, &m.mission_type));
+    if m.has_pending_event() {
+        info["tip"] = json!("Press Enter to review the check-in.");
+    }
+    stat(&mut info, "Squad", members.len());
+    stat(&mut info, "Power", power);
+    stat(
+        &mut info,
+        "Progress",
+        format!("{:.0}%", 100. * m.progress(now)),
+    );
+    for member in members {
+        line(
+            &mut info,
+            &member.name,
+            format!("{} · Lv {}", member.archetype.display_name(), member.level),
+            rgb(quality_display_color(member.quality)),
+        );
+    }
+    (rows, info)
+}
+
+fn report(d: &DeepState, m: &Mission, now: DateTime<Utc>) -> Option<Value> {
+    let result = m.result.as_ref()?;
+    let (status, color) = outcome(&result.outcome);
+    let mut panel = card(deployed(m, now));
+    panel["kind"] = json!("Report");
+    panel["name"] = json!("Mission complete");
+    panel["sub"] = json!(format!(
+        "{}  ·  Layer {}",
+        mission_type_label(m.mission_type),
+        m.layer
+    ));
+    panel["body"] = json!(deep::narratives::layer_narrative(m.layer, &m.mission_type));
+    panel["badge"] = json!(status);
+    panel["color"] = json!(color);
+    panel["fill"] = json!(-1.);
+    stat(&mut panel, "Marks", format!("+{}", result.marks_earned));
+    stat(&mut panel, "XP", format!("+{}", result.xp_earned));
+    if let Some(ilvl) = result.item_ilvl {
+        stat(&mut panel, "Item level", ilvl);
+    }
+    let mut crew = Vec::new();
+    for merc in m.squad.iter().filter_map(|id| d.prestige.find_merc(*id)) {
+        let mut r = crew_row(merc, now);
+        let gained = result
+            .merc_level_ups
+            .iter()
+            .find(|(id, _)| *id == merc.id)
+            .map(|&(_, levels)| levels)
+            .unwrap_or_default();
+        let (badge, tint) = if result.lost_mercs.contains(&merc.id) {
+            ("Lost".into(), RED)
+        } else if result.injured_mercs.contains(&merc.id) {
+            ("Injured".into(), GOLD)
+        } else if gained > 0 {
+            (
+                format!("Lv {} → {}", merc.level.saturating_sub(gained), merc.level),
+                MINT,
+            )
+        } else {
+            ("Returned".into(), IVORY)
+        };
+        r["badge"] = json!(badge);
+        r["color"] = json!(tint);
+        r["gained"] = json!(gained);
+        crew.push(r);
+    }
+    panel["rows"] = json!(crew);
+    panel["tip"] = json!(format!(
+        "{} ready  ·  {} injured  ·  {} lost",
+        d.prestige.available_merc_count(),
+        d.prestige
+            .roster
+            .values()
+            .filter(|m| matches!(m.status, MercStatus::Injured { .. }))
+            .count(),
+        result.lost_mercs.len()
+    ));
+    Some(panel)
+}
+
+fn event(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> Option<Value> {
+    let id = ui.event_mission_id?;
+    let m = d.prestige.active_missions.iter().find(|m| m.id == id)?;
+    let event = m.events.iter().find(|e| !e.is_resolved())?;
+    let (remaining, fill, urgency, tint) = countdown(event, now);
+    let mut panel = card(deployed(m, now));
+    panel["kind"] = json!("Event");
+    panel["name"] = json!(event.title);
+    panel["sub"] = json!(format!(
+        "{}  ·  {}  ·  {:02}:{:02}",
+        mission_callsign(m),
+        mission_type_label(m.mission_type),
+        remaining / 60,
+        remaining % 60
+    ));
+    panel["body"] = json!(event.description);
+    panel["selected"] = json!(ui.event_choice_index);
+    panel["fill"] = json!(fill);
+    panel["remaining"] = json!(remaining);
+    panel["color"] = json!(rgb(tint));
+    panel["badge"] = json!(urgency);
+    let squad: Vec<_> = m
+        .squad
+        .iter()
+        .filter_map(|id| d.prestige.find_merc(*id))
+        .collect();
+    let names: Vec<_> = squad.iter().map(|member| member.name.as_str()).collect();
+    panel["tip"] = json!(names.join(", "));
+    // The original handler accepts only event.choices. Its automatic fallback
+    // is a timer outcome, not an extra selectable item at choices.len().
+    let rows: Vec<_> = event
+        .choices
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let role = c
+                .required_archetype
+                .map(MercArchetype::display_name)
+                .unwrap_or_default();
+            let missing = c
+                .required_archetype
+                .is_some_and(|a| !squad.iter().any(|m| m.archetype == a));
+            let badge = if missing {
+                "Missing role"
+            } else if c.is_risky {
+                "Risk"
+            } else {
+                "Safe"
+            };
+            let tint = if missing {
+                MUTED
+            } else if c.is_risky {
+                GOLD
+            } else {
+                MINT
+            };
+            let effect = consequence(c);
+            let description = if role.is_empty() {
+                effect.trim_start_matches(" — ").to_owned()
+            } else {
+                format!("{role}{effect}")
+            };
+            let mut r = row(&c.label, description, badge, tint);
+            r["id"] = json!(i + 1);
+            r["kind"] = json!("Choice");
+            r["archetype"] = json!(role);
+            r["automatic"] = json!(event.auto_resolve_choice == i);
+            r
+        })
+        .collect();
+    panel["rows"] = json!(rows);
+    Some(panel)
+}
+
+fn farewell(d: &DeepState, ui: &DeepUiState) -> Value {
+    let mut panel = card(row(
+        "The Deep claims another generation",
+        "The last company",
+        format!("Generation {}", d.persistent.generation_counter),
+        GOLD,
+    ));
+    panel["kind"] = json!("Farewell");
+    let rows: Vec<_> = ui
+        .farewell_mercs
+        .iter()
+        .map(|(name, level, count)| {
+            let mut r = row(
+                name,
+                format!("{count} missions"),
+                format!("Lv {level}"),
+                GOLD,
+            );
+            r["level"] = json!(level);
+            r
+        })
+        .collect();
+    panel["rows"] = json!(rows);
+    panel
+}
+
+fn help(d: &DeepState, ui: &DeepUiState) -> Value {
+    let mut h = card(row(ui.view.tab_label(), "The Deep", "Field guide", COOL));
+    h["kind"] = json!("Help");
+    h["tip"] = json!("Press ? to close this guide.");
+    match ui.view {
+        DeepView::Infrastructure => {
+            h["body"]=json!("Send reconnaissance or expeditions to raise familiarity. Break through the frontier to reach the next layer. Construction missions build permanent infrastructure.");
+            for &infra in Infrastructure::ALL {
+                line(&mut h, infra.display_name(), short_infra_desc(infra), MINT);
+            }
+            for level in [
+                FamiliarityLevel::Unknown,
+                FamiliarityLevel::Mapped,
+                FamiliarityLevel::Familiar,
+                FamiliarityLevel::Mastered,
+            ] {
+                line(
+                    &mut h,
+                    level.display_name(),
+                    format!(
+                        "{:.0}% shorter · +{:.0}% marks",
+                        (1. - level.duration_factor()) * 100.,
+                        (level.mark_yield_multiplier() - 1.) * 100.
+                    ),
+                    COOL,
+                );
+            }
+        }
+        DeepView::Active | DeepView::EventResponse => {
+            h["body"]=json!("Missions earn Warband Marks for recruitment, promotions and guild upgrades. Open an active check-in to choose a response. Mission reports wait for Enter.");
+            for n in GuildRank::MIN.0..=GuildRank::MAX.0 {
+                let rank = GuildRank(n);
+                let slots =
+                    deep::effective_concurrent_missions(rank, d.persistent.deepest_layer_reached);
+                line(
+                    &mut h,
+                    rank.display_name(),
+                    format!("{} mercs · {} mission slots", rank.max_roster(), slots),
+                    if rank == d.persistent.guild_rank {
+                        GOLD
+                    } else {
+                        IVORY
+                    },
+                );
+            }
+        }
+        DeepView::NewMission => {
+            h["body"]=json!("Pick an order, then toggle mercenaries with Space. Launching spends the displayed marks. Check the forecast and roles before sending your squad.");
+            for mt in [
+                MissionType::SupplyRun,
+                MissionType::Recon,
+                MissionType::Expedition,
+                MissionType::Breakthrough,
+                MissionType::Construction(Infrastructure::Outpost),
+            ] {
+                line(
+                    &mut h,
+                    mt.display_name(),
+                    mission_type_hint(mt),
+                    rgb(risk_color(mt.risk_tier())),
+                );
+            }
+        }
+        DeepView::Roster => {
+            h["body"]=json!("Power affects mission success. Resilience helps mercenaries withstand injury. Expertise opens special choices. Injured mercenaries need time to recover.");
+            for &class in MercArchetype::ALL {
+                line(
+                    &mut h,
+                    class.display_name(),
+                    archetype_role_desc(class).0,
+                    MINT,
+                );
+            }
+            for from in [
+                MercQuality::Common,
+                MercQuality::Uncommon,
+                MercQuality::Rare,
+            ] {
+                if let Some(to) = from.next() {
+                    line(
+                        &mut h,
+                        quality_display_name(to),
+                        format!(
+                            "{} missions · rank {}",
+                            deep::promotion_missions_required(from),
+                            deep::promotion_guild_rank_required(to)
+                        ),
+                        rgb(quality_display_color(to)),
+                    );
+                }
+            }
+        }
+        DeepView::Recruit => {
+            h["body"]=json!("Hire a mercenary with Warband Marks. Guild rank affects pool quality and roster capacity. Compare each recruit to the strongest member of the same class.");
+            for q in [
+                MercQuality::Common,
+                MercQuality::Uncommon,
+                MercQuality::Rare,
+                MercQuality::Elite,
+            ] {
+                let (min, max) = q.cost_range();
+                line(
+                    &mut h,
+                    quality_display_name(q),
+                    format!("{min}–{max} marks"),
+                    rgb(quality_display_color(q)),
+                );
+            }
+        }
+    }
+    h
+}
+
+fn hints(mode: &str, modal: &str) -> Vec<Value> {
+    let input: &[(&str, &str)] = match modal {
+        "Report" => &[("Enter", "Collect")],
+        "Farewell" => &[("Enter", "Continue")],
+        "Help" => &[("?", "Close guide")],
+        "Promotion" => &[("Enter", "Promote"), ("Esc", "Cancel")],
+        "Event" => &[
+            ("Up/Down", "Choose"),
+            ("Enter", "Confirm"),
+            ("1–3", "Quick pick"),
+            ("Esc", "Back"),
+        ],
+        _ => match mode {
+            "Squad" => &[
+                ("Up/Down", "Mercenary"),
+                ("Space", "Toggle"),
+                ("Enter", "Launch"),
+                ("?", "Help"),
+                ("Esc", "Cancel"),
+            ],
+            "Roster" => &[
+                ("Left/Right", "Tab"),
+                ("Up/Down", "Select"),
+                ("P", "Promote"),
+                ("G", "Rank up"),
+                ("?", "Help"),
+                ("Esc", "Close"),
+            ],
+            "Recruit" => &[
+                ("Left/Right", "Tab"),
+                ("Up/Down", "Select"),
+                ("Enter", "Recruit"),
+                ("?", "Help"),
+                ("Esc", "Close"),
+            ],
+            "Active" => &[
+                ("Left/Right", "Tab"),
+                ("Up/Down", "Select"),
+                ("Enter", "Check-in"),
+                ("?", "Help"),
+                ("Esc", "Close"),
+            ],
+            "Deploy" => &[
+                ("Left/Right", "Tab"),
+                ("Up/Down", "Select"),
+                ("Enter", "Choose squad"),
+                ("?", "Help"),
+                ("Esc", "Close"),
+            ],
+            _ => &[
+                ("Left/Right", "Tab"),
+                ("Up/Down", "Layer"),
+                ("?", "Help"),
+                ("Esc", "Close"),
+            ],
+        },
+    };
+    input
+        .iter()
+        .map(|(key, label)| json!({"key":key,"label":label}))
+        .collect()
+}
+
+pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
+    if !ui.open {
+        return None;
+    }
+    let p = &d.prestige;
+    let persistent = &d.persistent;
+    let rank = persistent.guild_rank;
+    let (roster_count, max) = company(d, rank);
+    let now = Utc::now();
+    let tab = DeepView::TABS.iter().position(|v| *v == ui.view)?;
+    let tabs: Vec<_> = DeepView::TABS
+        .iter()
+        .map(|&v| {
+            let count = match v {
+                DeepView::Active => p.active_missions.len() + p.pending_results.len(),
+                DeepView::Infrastructure => persistent.layers.len(),
+                DeepView::NewMission => p.available_missions.len(),
+                DeepView::Roster => roster_count,
+                DeepView::Recruit => p.recruit_pool.candidates.len(),
+                DeepView::EventResponse => 0,
+            };
+            json!({"name":v.tab_label(),"count":count})
+        })
+        .collect();
+    let mode = if ui.staging_mission_index.is_some() {
+        "Squad"
+    } else {
+        ui.view.tab_label()
+    };
+    let (rows, detail) = match ui.view {
+        DeepView::Infrastructure => layers(d, ui),
+        DeepView::NewMission => deploy(d, ui, now),
+        DeepView::Active => active(d, ui, now),
+        DeepView::Roster | DeepView::Recruit => people(d, ui, now, ui.view == DeepView::Recruit),
+        DeepView::EventResponse => return None,
+    };
+    // Same visual precedence as render_deep_overlay. Unrecognized states
+    // return None so the original renderer can still present the decision.
+    let modal = if !ui.farewell_mercs.is_empty() {
+        farewell(d, ui)
+    } else if let Some(pending) = p.pending_results.first() {
+        report(d, pending, now)?
+    } else if ui.event_modal_open {
+        event(d, ui, now)?
+    } else if ui.show_help {
+        help(d, ui)
+    } else if ui.promotion_pending {
+        promotion_panel(d, roster(d).nth(ui.selected_index)?, now)?
+    } else {
+        Value::Null
+    };
+    let gate = rank
+        .next()
+        .and_then(|next| next.required_breakthrough_layer());
+    let hints = hints(mode, modal["kind"].as_str().unwrap_or_default());
+    Some(json!({
+        "mode":mode,"tab":tab,"selected":ui.selected_index,"tabs":tabs,
+        "guild":rank.display_name(),"rank":rank.0,"guildCost":deep::guild_upgrade_cost(rank).unwrap_or(0),
+        "guildGate":gate.unwrap_or(0),"guildGateMet":gate.is_none_or(|l|persistent.layer_record(l).is_some_and(|r|r.cleared)),
+        "marks":p.warband_marks,"frontier":persistent.frontier_layer(),"deepest":persistent.deepest_layer_reached,
+        "active":p.active_mission_count(),"capacity":deep::effective_concurrent_missions(rank,persistent.deepest_layer_reached),
+        "ready":p.available_merc_count(),"rosterCount":roster_count,"rosterMax":max,
+        "injured":p.roster.values().filter(|m|matches!(m.status,MercStatus::Injured{..})).count(),
+        "reports":p.pending_results.len(),"events":p.active_missions.iter().filter(|m|m.has_pending_event()).count(),
+        "flash":ui.flash_message.as_deref().unwrap_or_default(),"rows":rows,"detail":detail,"modal":modal,"hints":hints,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Session;
+    use quest::{fixtures, input::GameOverlay};
+    use rand::{rngs::StdRng, SeedableRng};
+    use std::{collections::BTreeMap, fs, path::Path};
+
+    fn capture(
+        s: &mut Session,
+        pages: &mut BTreeMap<String, Value>,
+        key: &str,
+        mode: &str,
+    ) -> Value {
+        s.render(Vec::new());
+        let frame: Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
+        let panel = frame["panel"]["deep"].clone();
+        assert_eq!(panel["mode"], mode, "{key}");
+        assert!(panel["hints"].as_array().is_some_and(|r| !r.is_empty()));
+        assert!(pages.insert(key.to_string(), frame).is_none());
+        panel
+    }
+
+    #[test]
+    fn native_panel_tracks_quest_event_selection_and_role_order() {
+        let mut s = Session::new();
+        assert!(s.panel()["deep"].is_null());
+        let now = Utc::now();
+        let mut rng = StdRng::seed_from_u64(51);
+        let mut company = fixtures::deep_state_active(now);
+        let p = &mut company.persistent;
+        let mut mercs = deep::generate_starter_roster(p.guild_rank, || p.next_merc_id(), &mut rng);
+        deep::injure_merc(&mut mercs[0], deep::InjurySeverity::Moderate, now, &mut rng);
+        let hurt = mercs[0].id;
+        for merc in mercs {
+            company.prestige.roster.insert(merc.id, merc);
+        }
+        company.prestige.recruit_pool =
+            deep::generate_recruit_pool(p.guild_rank, || p.next_merc_id(), &mut rng);
+        // This is a projection fixture, separate from the real Ascent route.
+        // A scheduled event comes from Quest's own event pool and trigger clock.
+        let mission = &mut company.prestige.active_missions[0];
+        mission.events =
+            deep::generate_mission_events(mission.mission_type, mission.layer, &[], &mut rng);
+        deep::tick_mission_events(mission, &[], now, &mut rng);
+        assert!(mission.has_pending_event());
+        let choices = mission.events[0].choices.len();
+        let title = mission.events[0].title.clone();
+        s.deep = company;
+        let mut frames = BTreeMap::new();
+        s.input("Text:d");
+        s.input("Right");
+        let task = capture(&mut s, &mut frames, "FixtureActive", "Active");
+        assert_eq!(task["rows"][0]["event"], true);
+        s.input("Enter");
+        let event = capture(&mut s, &mut frames, "FixtureEvent", "Active");
+        let modal = &event["modal"];
+        assert_eq!(modal["kind"], "Event");
+        assert_eq!(modal["name"], title);
+        assert_eq!(modal["rows"].as_array().unwrap().len(), choices);
+        assert!(modal["remaining"].as_u64().unwrap() > 0);
+        s.input("Down");
+        let cursor = s.panel()["deep"]["modal"]["selected"].as_u64().unwrap();
+        assert_eq!(cursor as usize, 1.min(choices - 1));
+        s.input("Escape");
+        assert!(s.panel()["deep"]["modal"].is_null());
+        assert!(s.deep.prestige.active_missions[0].has_pending_event());
+        s.input("Enter");
+        s.input("Text:1");
+        assert!(s.panel()["deep"]["modal"].is_null());
+        assert_eq!(
+            s.deep.prestige.active_missions[0].events[0].resolved_choice,
+            Some(0)
+        );
+        s.input("Text:?");
+        capture(&mut s, &mut frames, "FixtureActiveHelp", "Active");
+        s.input("Right");
+        s.input("Text:?");
+        capture(&mut s, &mut frames, "FixtureDeployHelp", "Deploy");
+        s.input("Right");
+        let ids: Vec<_> = roster(&s.deep).map(|m| m.id).collect();
+        let index = ids.iter().position(|id| *id == hurt).unwrap();
+        for _ in 0..index {
+            s.input("Down");
+        }
+        let crew = capture(&mut s, &mut frames, "FixtureInjury", "Roster");
+        assert_eq!(crew["detail"]["id"], hurt);
+        assert_eq!(crew["injured"], 1);
+        for (i, id) in ids.into_iter().enumerate() {
+            assert_eq!(crew["rows"][i]["id"], id);
+        }
+        s.input("Text:?");
+        capture(&mut s, &mut frames, "FixtureRosterHelp", "Roster");
+        s.input("Right");
+        s.input("Text:?");
+        capture(&mut s, &mut frames, "FixtureRecruitHelp", "Recruit");
+        s.input("Right");
+        s.input("Escape");
+        assert!(matches!(s.ui.overlay, GameOverlay::None));
+        assert!(s.panel()["deep"].is_null());
+
+        if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
+            let dir = Path::new("../Saved/ArtReview");
+            fs::create_dir_all(dir).unwrap();
+            // The optional, independently played recordings are never required
+            // by the ordinary test suite and never loaded as character saves.
+            if let Ok(raw) = fs::read(dir.join("LatePanels.json")) {
+                let late: BTreeMap<String, Value> = serde_json::from_slice(&raw).unwrap();
+                frames.extend(
+                    late.into_iter()
+                        .filter(|(_, v)| v["panel"]["deep"].is_object()),
+                );
+            }
+            eprintln!(
+                "Deep.json captures: {}",
+                frames.keys().cloned().collect::<Vec<_>>().join(", ")
+            );
+            fs::write(dir.join("Deep.json"), serde_json::to_vec(&frames).unwrap()).unwrap();
+        }
+    }
+
+    #[test]
+    fn non_deep_modals_still_take_priority() {
+        let mut s = Session::new();
+        s.deep = fixtures::deep_state_active(Utc::now());
+        s.input("Text:d");
+        assert_eq!(s.panel()["deep"]["mode"], "Layers");
+        s.ui.overlay = GameOverlay::AchievementUnlocked {
+            achievements: vec![quest::AchievementId::FirstMissionComplete],
+        };
+        assert!(s.panel()["deep"].is_null());
+        s.input("Enter");
+        assert_eq!(s.panel()["deep"]["mode"], "Layers");
+    }
+}

@@ -290,5 +290,6 @@ mod controls;
 mod crystals;
 mod five;
 mod mill;
+mod progression;
 mod puzzles;
 mod territory;

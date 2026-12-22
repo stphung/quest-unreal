@@ -14,8 +14,325 @@ fn section<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
         .trim()
 }
 
+// Use Quest's private display helpers alongside its public graph. The
+// overlay renderer remains the only owner of refresh, selection and time.
+fn loom_helpers(output: &std::path::Path) {
+    let read = |name: &str| {
+        let file = format!("../../src/ui/{name}.rs");
+        println!("cargo:rerun-if-changed={file}");
+        fs::read_to_string(file).unwrap()
+    };
+    let scene = read("loom_scene");
+    let graph = read("loom_graph");
+    let names = section(&scene, "fn resource_name(", "fn source_name(");
+    let gauges = section(
+        &graph,
+        "fn compute_pattern_progress(",
+        "/// Format seconds as",
+    );
+    let flavor = section(
+        &scene,
+        "fn eternal_weave_flavor(",
+        "/// Render bottom panel for The Eternal",
+    );
+    let hints = section(
+        &scene,
+        "let hints = if let Some(build)",
+        "let hint_line = Line",
+    );
+    let upgrade = section(
+        &scene,
+        "let drain = node.buffer_capacity",
+        "upgrade_lines.push(",
+    );
+    let pattern = section(
+        &scene,
+        "let overall_progress = if pattern.completed",
+        "// Chapter header line.",
+    );
+    let eternal = section(&scene, "let wr_rate = loom", "let wr_emoji =");
+    let scroll = section(&scene, "let list_height = avail_h.", "let mut left_lines");
+    // petgraph is internal to the presentation crate. Carry its opaque
+    // indices out as integers without introducing another dependency.
+    let highlights = section(
+        &graph,
+        "fn compute_build_highlights(",
+        "/// Compute 3 particle",
+    )
+    .replace("HashMap<NodeIndex, Color>", "HashMap<usize, Color>")
+    .replace("Option<&'a NodeIndex>", "Option<usize>")
+    .replace("fn node_ref_to_index<'a>(", "fn node_ref_to_index(")
+    .replace("lg: &'a LoomGraph", "lg: &LoomGraph")
+    .replace(
+        "lg.node_indices.get(&gn)",
+        "lg.node_indices.get(&gn).map(|n| n.index())",
+    )
+    .replace("Some(&ni)", "Some(ni)");
+    let helpers = format!(
+        r#"
+{names}
+{gauges}
+{flavor}
+{highlights}
+fn navigation(ui: &LoomUiState) -> &'static str {{ {hints} hints }}
+fn upgrade_preview(loom: &LoomState, node: &loom::LoomNode) -> (f64, bool, String, f64, f64, f64) {{
+    {upgrade}
+    (drain, can_afford, dur_str, current_rate, next_rate, next_cap)
+}}
+fn pattern_preview(pattern: &loom::WovenPattern) -> (f64, String) {{
+    {pattern}
+    (overall_progress, progress_text)
+}}
+fn eternal_preview(loom: &LoomState) -> (f64, u32, f64, f64, i64) {{
+    {eternal}
+    (wr_rate, pr_per_hour, multiplier, gauge_ratio, secs_remaining)
+}}
+fn recipe_window(build: &BuildState, cursor_row: usize, avail_h: usize) -> std::ops::Range<usize> {{
+    {scroll}
+    scroll_start..scroll_end
+}}
+"#
+    );
+    let helpers = helpers
+        .replace("crate::", "quest::")
+        .replace("super::clock::now_utc()", "quest::chrono::Utc::now()");
+    fs::write(output.join("loom_ui.rs"), helpers).unwrap();
+}
+
+// The Deep's forecasts and status text are private to the original panels.
+// Compile only read-only display fragments, so their thresholds, ranges,
+// archetype guidance and countdowns do not become independent balance tables.
+fn deep_helpers(output: &std::path::Path) {
+    let read = |name: &str| {
+        let file = format!("../../src/ui/deep_{name}.rs");
+        println!("cargo:rerun-if-changed={file}");
+        fs::read_to_string(file).unwrap()
+    };
+    let missions = read("missions");
+    let roster = read("roster");
+    let layers = read("layers");
+    let events = read("events");
+    let shared = read("shared");
+    let input = "../../src/input/deep_input.rs";
+    println!("cargo:rerun-if-changed={input}");
+    let inputs = fs::read_to_string(input).unwrap();
+    let mut code = String::new();
+    for (source, names) in [
+        (&missions, "quality_display_name quality_display_color risk_label risk_color mission_type_label mission_type_code mission_callsign mission_urgency_badge mission_type_hint"),
+        (&roster, "archetype_role_desc injury_status_display format_countdown"),
+        (&layers, "layer_tier_color layer_atmosphere_text short_infra_desc active_infra_effect"),
+        (&events, "urgency_status"),
+        (&shared, "format_hours"),
+        (&inputs, "hub_active_display_order"),
+    ] {
+        for name in names.split_whitespace() {
+            code.push_str(section(source, &format!("fn {name}("), "\n}"));
+            code.push_str("\n}\n");
+        }
+    }
+    let summary = &missions[missions.find("fn render_squad_summary_panel(").unwrap()..];
+    let power = section(summary, "let squad_power:", "let mut row =");
+    let forecast = section(summary, "let ratio = if min", "let power_str =");
+    let reward = section(summary, "let base = base_marks_earned(", "put_text(");
+    let threat = section(&layers, "let threat_label = match tier", "let threat_w").trim_start_matches("let threat_label = ").trim_end_matches(';');
+    let refresh = section(&roster, "let refresh_secs =", "let capacity_color").trim_start_matches("let refresh_secs = ").trim_end_matches(';');
+    let best = section(&roster, "let best_same_arch =", "if let Some(best)");
+    let comparison = section(&roster, "let recruit_total =", "put_text(");
+    // The terminal tooltip says 30 minutes. The real event resolver uses
+    // AUTO_RESOLVE_TIMEOUT_HOURS, so source the countdown period there.
+    let remaining = section(&events, "let seconds_since_fired =", "let pulse_on");
+    let consequence = section(&events, "let consequence =", "let tag =").trim_start_matches("let consequence = ").trim_end_matches(';');
+    code.push_str(&format!(
+        r#"
+fn squad_preview(deep:&DeepState,ui:&DeepUiState,mission:&AvailableMission) -> (u32,bool,&'static str,Color) {{
+    {power}
+    {forecast}
+    let _ = (ratio_pct,bar_color);
+    (squad_power,can_afford,forecast_label,forecast_color)
+}}
+fn reward_preview(mission:&AvailableMission) -> (u32,u32) {{
+    {reward}
+    (min_marks,max_marks)
+}}
+fn threat_name(tier:LayerTier) -> &'static str {{
+    {threat}
+}}
+fn refresh_in(pool:&RecruitPool, now:DateTime<Utc>) -> i64 {{
+    {refresh}
+}}
+fn comparison<'a>(deep:&'a DeepState,candidate:&Mercenary) -> Option<(&'a Mercenary,&'static str,Color)> {{
+    {best}
+    let best=best_same_arch?;
+    {comparison}
+    Some((best,verdict.0,verdict.1))
+}}
+const AUTO_RESOLVE_SECS:u64=(deep::AUTO_RESOLVE_TIMEOUT_HOURS as u64)*3600;
+fn countdown(event:&CheckInEvent, now:DateTime<Utc>) -> (u64,f64,&'static str,Color) {{
+    {remaining}
+    (remaining,ratio,urgency_label,base_urgency_color)
+}}
+fn consequence(choice:&EventChoice) -> String {{
+    {consequence}
+}}
+"#
+    ));
+    fs::write(
+        output.join("deep_ui.rs"),
+        code.replace("crate::", "quest::"),
+    )
+    .unwrap();
+}
+
+// Project the source's actual Exchange availability, reveal timings and
+// countdown labels. No second RNG, spending path or animation clock.
+fn exchange_helpers(output: &std::path::Path) {
+    let read = |file: &str| {
+        let file = format!("../../src/{file}.rs");
+        println!("cargo:rerun-if-changed={file}");
+        fs::read_to_string(file).unwrap()
+    };
+    let scene = read("ui/stormglass_scene");
+    let input = read("input/stormglass_input");
+    let fx = read("ui/scene_fx");
+    let now = section(&input, "fn current_millis(", "/// Handle input while");
+    let invoke = section(
+        &input,
+        "const INVOKE_ANIMATION_SKIP_FLOOR_MS:",
+        "fn handle_invoke_trial_rolling(",
+    );
+    let sigil = section(
+        &input,
+        "const SIGIL_ANIMATION_SKIP_FLOOR_MS:",
+        "fn handle_sigil_rolling(",
+    );
+    let timings = section(
+        &scene,
+        "const INVOKE_PHASE1_END_MS:",
+        "/// Temporal-tech accent",
+    );
+    let duration = section(
+        &scene,
+        "fn chrono_ticks_to_duration_label(",
+        "fn centered_overlay_rect(",
+    );
+    let submenu = section(
+        &scene,
+        "fn should_render_submenu_transition(",
+        "fn submenu_source_row(",
+    );
+    let menu = section(
+        &scene,
+        "let items: [(&str, String, bool);",
+        "let menu_start_row",
+    );
+    let description =
+        section(&scene, "match exchange_ui.selected_item", "let desc_area").trim_end_matches(';');
+    let grade = section(
+        &scene,
+        "fn sigil_grade_color(",
+        "/// Render the sigils list",
+    );
+    let rotation = section(
+        &scene,
+        "let tomorrow = (now.date_naive()",
+        "let hours = remaining.",
+    );
+    let bonus = section(
+        &scene,
+        "let base_ticks = (summary.ticks_total",
+        "let detail_row =",
+    );
+    let rank = section(&input, "state.fishing.rank >= ", "=>")
+        .trim_start_matches("state.fishing.rank >= ");
+    let hash = section(&fx, "pub fn hash2d(", "pub fn lerp_channel(");
+    let scramble = section(
+        &scene,
+        "fn scramble_trial_name(",
+        "fn render_trial_option_rows(",
+    );
+    let trial = section(
+        &scene,
+        "fn render_invoke_rolling_phase2(",
+        "fn render_invoke_rolling_phase3(",
+    );
+    let trial_delay = section(trial, "let stagger_ms:", "for (i, trial)");
+    let trial_text = section(trial, "let row_elapsed =", "let fg_rgb =");
+    let etch = section(
+        &scene,
+        "fn render_rolling_phase2(",
+        "fn render_rolling_phase3(",
+    );
+    let etch_delay = section(etch, "let stagger_ms:", "for (i, choice)");
+    let etch_text = section(
+        etch,
+        "let icon = sigil.effect.icon();",
+        "// Match slots col:",
+    )
+    .replace("continue;", "return None;");
+    let reveal = section(
+        &scene,
+        "fn render_rolling_phase3(",
+        "fn render_rolling_phase4(",
+    );
+    let reveal_delay = section(reveal, "let stagger_ms:", "for (i, choice)");
+    let reveal_fade = section(reveal, "let grade_start =", "let value_str =");
+    let helpers = format!(
+        r#"
+{now}
+{invoke}
+{sigil}
+{timings}
+{duration}
+{submenu}
+{grade}
+{hash}
+{scramble}
+const LURE_RANK: u32 = {rank};
+fn services(state:&GameState)->[(&'static str,String,bool);EXCHANGE_MENU_ITEMS] {{
+    {menu}
+    items
+}}
+fn description(exchange_ui:&ExchangeUiState)->&'static str {{
+    {description}
+}}
+fn rotation_seconds(now:chrono::DateTime<chrono::Utc>)->i64 {{
+    {rotation}
+    remaining.num_seconds()
+}}
+fn overcharge_detail(summary:&ChronoSurgeSummary)->String {{
+    {bonus}
+    format!("{{bonus_label}} bonus time ({{base_label}} → {{actual_label}})")
+}}
+fn trial_characters(trial:&TrialOption,i:usize,millis:u128,phase_elapsed:u128)->(String,f64) {{
+    {trial_delay}
+    {trial_text}
+    (scrambled,reveal_t)
+}}
+fn sigil_characters(sigil:&Sigil,i:usize,phase_elapsed:u128)->Option<String>{{
+    {etch_delay}
+    {etch_text}
+    Some(partial)
+}}
+fn reveal_amount(i:usize,phase_elapsed:u128)->Option<f64>{{
+    {reveal_delay}
+    {reveal_fade}
+        Some(fade)
+    }} else {{ None }}
+}}
+"#
+    );
+    fs::write(
+        output.join("exchange_ui.rs"),
+        helpers.replace("crate::", "quest::"),
+    )
+    .unwrap();
+}
+
 fn main() {
     let output = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    loom_helpers(&output);
+    exchange_helpers(&output);
+    deep_helpers(&output);
     println!("cargo:rerun-if-changed=../../src/main.rs");
     println!("cargo:rerun-if-changed=../../src/main_helpers/update.rs");
     // The art test enumerates the actual name tables, including the

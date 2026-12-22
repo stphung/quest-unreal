@@ -442,6 +442,9 @@ impl Session {
                 .as_ref()
                 .map_or(Value::Null, |l| json!({"lobby":l.view(self)}));
         }
+        if let Some(data) = super::achievements_view::view(self) {
+            return json!({"achievements": data});
+        }
         input::check_sigil_animation_timeout(&mut self.ui.market);
         // Keep Quest's priority for modal decisions. A challenge without
         // another overlay goes directly to the native board, even in real time.
@@ -555,7 +558,43 @@ impl Session {
                 }
             }
         }
-        json!({"bounds":bounds,"runs":runs})
+        let mut panel = json!({"bounds":bounds,"runs":runs});
+        // Let the original overlay refresh its graph once before reading it.
+        // Keep the entire original panel available under higher-priority modals.
+        if self.ui.loom.open
+            && matches!(self.ui.overlay, GameOverlay::None)
+            && self.ui.surge.is_none()
+            && self.ui.summary.is_none()
+        {
+            if let Some(view) = super::loom_view::view(
+                &self.loom,
+                &self.ui.loom,
+                self.state.prestige_rank,
+                height,
+            ) {
+                panel["loom"] = view;
+            }
+        }
+        if matches!(self.ui.overlay, GameOverlay::None) {
+            if let Some(v) = super::exchange_view::view(
+                &self.state,
+                &self.ui.market,
+                self.ui.surge.as_ref(),
+                self.ui.summary.as_ref(),
+            ) {
+                panel["exchange"] = v;
+            }
+        }
+        if matches!(self.ui.overlay, GameOverlay::None)
+            && !self.ui.loom.open
+            && self.ui.surge.is_none()
+            && self.ui.summary.is_none()
+        {
+            if let Some(data) = super::deep_view::view(&self.deep, &self.ui.deep) {
+                panel["deep"] = data;
+            }
+        }
+        panel
     }
 }
 

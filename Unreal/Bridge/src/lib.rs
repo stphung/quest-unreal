@@ -8,7 +8,11 @@ mod controls;
 mod playtests;
 #[cfg(test)]
 mod gallery;
+mod achievements_view;
+mod deep_view;
+mod exchange_view;
 mod journal;
+mod loom_view;
 mod profiles;
 #[cfg(test)]
 mod regression;
