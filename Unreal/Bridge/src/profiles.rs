@@ -12,6 +12,7 @@ use quest::{
     input::GameOverlay,
     ratatui::crossterm::event::{KeyCode, KeyEvent},
     ui::{
+        achievement_browser_scene::AchievementBrowserState,
         character_creation::CharacterCreationScreen, character_delete::CharacterDeleteScreen,
         character_rename::CharacterRenameScreen, character_select::CharacterSelectScreen,
     },
@@ -37,10 +38,15 @@ pub(crate) struct Lobby {
 }
 
 impl Lobby {
-    fn new(manager: &CharacterManager) -> Option<Self> {
+    fn new(manager: &CharacterManager, index: usize) -> Option<Self> {
+        let heroes = manager.list_characters().ok()?;
+        let mut select = CharacterSelectScreen::new();
+        // Like the startup screen, keep the row even if save times reorder
+        // the heroes. A slot removed outside the game cannot stay selected.
+        select.selected_index = index.min(heroes.len().saturating_sub(1));
         Some(Self {
-            select: CharacterSelectScreen::new(),
-            heroes: manager.list_characters().ok()?,
+            select,
+            heroes,
             page: Page::Heroes,
             first_launch: false,
             warning: String::new(),
@@ -101,6 +107,9 @@ impl Lobby {
 pub(crate) struct Profiles {
     pub manager: Option<CharacterManager>,
     pub lobby: Option<Lobby>,
+    // The terminal owns these across trips from the roster into a game.
+    selected_row: usize,
+    startup_browser: AchievementBrowserState,
 }
 
 macro_rules! editing {
@@ -131,7 +140,7 @@ impl Session {
             self.ui.quit = true;
             return;
         };
-        let Some(mut lobby) = Lobby::new(manager) else {
+        let Some(mut lobby) = Lobby::new(manager, self.ui.profiles.selected_row) else {
             self.ui.quit = true;
             return;
         };
@@ -163,6 +172,12 @@ impl Session {
                     match key.code {
                         KeyCode::Char(',' | '<') => browser.prev_category(),
                         KeyCode::Char('.' | '>') => browser.next_category(),
+                        KeyCode::Esc | KeyCode::Char('a' | 'A') => {
+                            self.achievements.clear_recently_unlocked();
+                            browser.close();
+                            self.ui.profiles.startup_browser = std::mem::take(browser);
+                            self.ui.overlay = GameOverlay::None;
+                        }
                         _ => return false,
                     }
                     return true;
@@ -187,6 +202,16 @@ impl Session {
                 // A local link prompt only, never a report for a previous hero.
                 self.ui.overlay = GameOverlay::BrowserLink {
                     url: "https://github.com/stphung/quest/issues/new".into(),
+                };
+                true
+            }
+            KeyCode::Char('a' | 'A') if selecting => {
+                self.achievements.clear_pending_notifications();
+                let mut browser = std::mem::take(&mut self.ui.profiles.startup_browser);
+                browser.open();
+                self.ui.overlay = GameOverlay::Achievements {
+                    browser,
+                    title_browser: Default::default(),
                 };
                 true
             }
@@ -259,6 +284,7 @@ impl Session {
                     self.ui.profiles.lobby.as_mut().unwrap().warning =
                         "Unable to read this save.".into();
                 } else {
+                    self.ui.profiles.selected_row = index;
                     self.ui.profiles.lobby = None;
                     self.save();
                 }
@@ -301,9 +327,7 @@ impl Session {
                         self.ui.quit = true;
                         return;
                     }
-                    CreationResult::Created | CreationResult::Cancelled | CreationResult::Quit => {
-                        ()
-                    }
+                    CreationResult::Created | CreationResult::Cancelled | CreationResult::Quit => {}
                     _ => return,
                 }
             }
@@ -341,7 +365,13 @@ impl Session {
             }
             _ => return,
         };
-        if let Some(fresh) = Lobby::new(manager) {
+        // New and Delete reset selection in the terminal. Rename preserves it.
+        let row = if matches!(&lobby.page, Page::Rename(_)) {
+            index
+        } else {
+            0
+        };
+        if let Some(fresh) = Lobby::new(manager, row) {
             *lobby = fresh;
         }
     }

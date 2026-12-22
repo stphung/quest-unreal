@@ -678,3 +678,132 @@ fn corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_file
         b"bad account"
     );
 }
+
+#[test]
+fn roster_keeps_selected_row_and_its_own_achievement_section() {
+    let Some(root) =
+        isolated_profile("regression::roster_keeps_selected_row_and_its_own_achievement_section")
+    else {
+        return;
+    };
+    let mut run = Session::new();
+    run.start_roster_from(&root, root.join("unused-test-source"), false)
+        .unwrap();
+    let mut key = |input: &str| {
+        run.with_files(|s| {
+            s.input(input);
+            s.panel()
+        })
+    };
+    for name in ["Ash", "Birch"] {
+        if name == "Birch" {
+            key("N");
+        }
+        for c in name.chars() {
+            key(&format!("Text:{c}"));
+        }
+        assert_eq!(key("Enter")["lobby"]["page"], "heroes");
+    }
+    assert_eq!(key("Down")["lobby"]["cursor"], 1);
+    assert_eq!(key("A")["achievements"]["category"], 0);
+    let second = key("Right")["achievements"]["category"].clone();
+    assert_eq!(second, 1);
+    assert_eq!(key("Down")["achievements"]["selected"], 1);
+    assert_eq!(key("Escape")["lobby"]["cursor"], 1);
+    let reopened = key("A");
+    assert_eq!(reopened["achievements"]["category"], second);
+    assert_eq!(reopened["achievements"]["selected"], 0);
+    key("T");
+    assert_eq!(key("Escape")["achievements"]["category"], second);
+    assert_eq!(key("A")["lobby"]["cursor"], 1);
+
+    assert_eq!(key("R")["lobby"]["page"], "rename");
+    assert_eq!(key("Escape")["lobby"]["cursor"], 1);
+    key("R");
+    for c in "Wren".chars() {
+        key(&format!("Text:{c}"));
+    }
+    let renamed = key("Enter");
+    assert_eq!(renamed["lobby"]["cursor"], 1);
+    assert!(renamed["lobby"]["heroes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|h| h["name"] == "Wren"));
+    key("Enter");
+    // Inside the game A always starts on the first category.
+    assert_eq!(key("A")["achievements"]["category"], 0);
+    key("Right");
+    key("Right");
+    key("Escape");
+    assert_eq!(key("Escape")["lobby"]["cursor"], 1);
+    assert_eq!(key("A")["achievements"]["category"], second);
+    key("A");
+    key("D");
+    assert_eq!(key("Escape")["lobby"]["cursor"], 0);
+    key("Down");
+    key("N");
+    assert_eq!(key("Escape")["lobby"]["cursor"], 0);
+}
+
+#[test]
+fn loom_frontier_distinguishes_account_ascension_from_boss_advancement() {
+    use quest::{
+        loom::{self, PatternMilestone},
+        zones::{self, BossDefeatResult},
+    };
+    for milestone in [
+        PatternMilestone::WovenFrontier,
+        PatternMilestone::TheUnraveling,
+        PatternMilestone::GrandDesign,
+        PatternMilestone::FinalWeave,
+    ] {
+        let next = milestone.start_zone_id();
+        let current = next - 1;
+        let boss = zones::get_zone(current).unwrap().subzones.len() as u32;
+        let prestige = zones::get_zone(next).unwrap().prestige_requirement;
+        let ascension = milestone.ascension_level_unlocked().unwrap();
+        let mut run = Session::new();
+        fixtures::advance_to_zone(&mut run.state, current, boss);
+        run.state.ascension_level = ascension - 1;
+        run.state.prestige_rank = prestige - 1;
+        run.deep.persistent.fracture_zone_cap = LAST_FRACTURE_ZONE_ID;
+        loom::complete_discovery(&mut run.loom);
+        let patterns = milestone.pattern_count();
+        for p in run.loom.persistent.patterns.iter_mut().take(patterns - 1) {
+            p.completed = true;
+        }
+        assert!(run.journal()["hint"].as_str().unwrap().contains("Weave"));
+        run.loom.persistent.patterns[patterns - 1].completed = true;
+        assert!(run.journal()["hint"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("Requires P{prestige}")));
+        run.state.prestige_rank = prestige;
+        let cap = loom::loom_zone_cap_for_patterns(run.loom.persistent.completed_pattern_count());
+        zones::sync_account_zone_unlocks(
+            &mut run.state.zone_progression,
+            true,
+            LAST_FRACTURE_ZONE_ID,
+            prestige,
+            cap,
+            run.state.ascension_level,
+        );
+        assert!(!run.state.zone_progression.is_zone_unlocked(next));
+        assert!(run.journal()["hint"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("Ascension {ascension} recommended")));
+        // Verify the same production path called by combat::damage.
+        let outcome = run.state.zone_progression.on_boss_defeated_with_cap(
+            prestige,
+            &mut run.achievements,
+            LAST_FRACTURE_ZONE_ID,
+            cap,
+        );
+        assert!(
+            matches!(outcome,BossDefeatResult::ZoneComplete{new_zone_id,..} if new_zone_id==next)
+        );
+        assert_eq!(run.state.current_zone_id(), next);
+    }
+}

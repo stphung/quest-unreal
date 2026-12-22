@@ -312,6 +312,11 @@ fn shared_indices_and_legacy_dates_are_bounded_before_deserialization() {
         ("deep.json", "/persistent/guild_rank", json!(0)),
         (
             "deep.json",
+            "/persistent/fracture_zone_cap",
+            json!(u32::MAX),
+        ),
+        (
+            "deep.json",
             "/persistent/deepest_layer_reached",
             json!(u32::MAX),
         ),

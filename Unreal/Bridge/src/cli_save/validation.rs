@@ -146,6 +146,8 @@ fn valid_deep(raw: &Value, bytes: &[u8]) -> Result<(), &'static str> {
     let layer_limit = super::FILE_LIMIT as usize / std::mem::size_of::<quest::deep::LayerRecord>();
     let layer_ok = |layer: u32| (1..=layer_limit).contains(&(layer as usize));
     if !(GuildRank::MIN.0..=GuildRank::MAX.0).contains(&p.guild_rank.0)
+        // sync_account_zone_unlocks iterates up to this saved upper bound.
+        || p.fracture_zone_cap > constants::LAST_FRACTURE_ZONE_ID
         || p.deepest_layer_reached as usize >= layer_limit
         || run.recruit_pool.candidates.len() != run.recruit_pool.recruit_costs.len()
         || p.layers

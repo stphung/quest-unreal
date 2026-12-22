@@ -180,9 +180,15 @@ impl Session {
                         m.pattern_count()
                     );
                 }
+                // Account unlocks check Ascension. The combat path at a Loom
+                // boss instead checks the pattern cap and prestige rank, so
+                // prioritize a real prestige gate over this recommendation.
                 if let Some(needed) = m.ascension_level_unlocked() {
-                    if s.ascension_level < needed {
-                        return format!("Zone {next}  /  Ascension {needed}");
+                    if s.ascension_level < needed
+                        && s.prestige_rank >= zone.prestige_requirement
+                        && !z.is_zone_unlocked(next)
+                    {
+                        return format!("Zone {next}  /  Ascension {needed} recommended");
                     }
                 }
             }
