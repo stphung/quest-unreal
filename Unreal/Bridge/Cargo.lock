@@ -1064,7 +1064,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "quest"
+name = "quest_bridge"
+version = "0.1.0"
+dependencies = [
+ "quest_presentation",
+ "rand",
+ "serde_json",
+]
+
+[[package]]
+name = "quest_presentation"
 version = "0.1.0"
 dependencies = [
  "chess-engine",
@@ -1083,15 +1092,6 @@ dependencies = [
  "ureq",
  "uuid",
  "zip",
-]
-
-[[package]]
-name = "quest_bridge"
-version = "0.1.0"
-dependencies = [
- "quest",
- "rand",
- "serde_json",
 ]
 
 [[package]]

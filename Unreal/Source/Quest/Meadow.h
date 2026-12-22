@@ -4,6 +4,8 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "QuestSession.h"
+#include "MeadowMesh.h"
+#include "RowanMotion.h"
 #include "Meadow.generated.h"
 
 UCLASS()
@@ -24,22 +26,94 @@ public:
     virtual void DrawHUD() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+    TSharedPtr<FJsonObject> Take;
+    TArray<FString> Shots;
     int32 ReviewFrame = 0;
     UPROPERTY() TObjectPtr<AActor> Stage;
     UPROPERTY() TObjectPtr<class UFont> Typeface;
+    UPROPERTY() TObjectPtr<UFont> Mono;
     UPROPERTY() TObjectPtr<UMaterialInterface> Surface;
     UPROPERTY() TObjectPtr<class UProceduralMeshComponent> Motes;
     UProceduralMeshComponent* MakePart(bool Shadow = true);
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Legs;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Arm;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OffHand;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> RightGlove;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeftGlove;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Vambrace;
+    UPROPERTY() TObjectPtr<class UPointLightComponent> Impact;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> GroundPart;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> VistaPart;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> MistPart;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> RodPart;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> LinePart;
+    UPROPERTY() TObjectPtr<UMaterialInterface> Haze;
+    UPROPERTY() TObjectPtr<class USkyLightComponent> Sky;
+    UPROPERTY() TObjectPtr<class UDirectionalLightComponent> KeyLight;
+    UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lamps;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Gate;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sill;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> TrailGlow;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OtherGround;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OtherVista;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OtherGate;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OtherMist;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OtherMotes;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> RearShin;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeadShin;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> RearBoot;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeadBoot;
+    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Arriving;
+    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Departing;
+    FIntVector LastScene=FIntVector::ZeroValue;
+    FIntVector FromScene=FIntVector::ZeroValue;
+    FIntPoint LastRoom=FIntPoint(-1,-1);
+    static constexpr float ContactTime = Rowan::Contact;
+    float ArrivalDuration = .63f, ApproachHeight = 1.f, ApproachStride = 26.f;
+    bool Contested = false;
+    float TravelStart=-10,TravelDuration=1,Travel=1,RoomStart=-10;
+    int Visit=0,StrideCount=0;
+    FString Destination, Departed, RegionLabel, DepartedLabel;
+    void TravelPose();
+    float WalkingPhase() const;
+    double EnemyMark = 162;
+    void Footfalls(FVector Base,double Phase,double Weight);
+    bool AnimatedReview=false;
+    FString Sequence;
+    FString LinePhase;
+    float LineTime=-1, RealtimeMs=0;
+    void SetLocation(bool Fishing,bool Dungeon);
+    TOptional<Meadow::Outfit> Appearance;
+    void Dress();
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Headgear;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Body;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sword;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Scarf;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Enemy;
+    UPROPERTY() TObjectPtr<class UPoseableMeshComponent> HeroRig;
+    UPROPERTY() TObjectPtr<class UPoseableMeshComponent> BeastRig;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> EnemyShade;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Fallen;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> FallenShade;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Embers;
+    UPROPERTY() TObjectPtr<UPoseableMeshComponent> FallenRig;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Ashes;
+    FTransform FallBase;
+    FVector FallShade;
+    float FallTime=-10;
+    int32 LastEncounter=0;
+    bool WasRigged=false, Dispersing=false, Retreat=false;
+    void RetireEnemy(bool Defeated);
+    void FadeEnemy();
+    UPROPERTY() TObjectPtr<class USkeletalMesh> Boar;
+    UPROPERTY() TObjectPtr<class USkeletalMesh> Hare;
+    UPROPERTY() TObjectPtr<UMaterialInterface> ContactShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sparks;
     FQuestSession Run;
     bool Ready = false, Paused = false, Sheet = false, HiddenUI = false, Reviewing = false;
     float Clock = 0, HitTime = 100, HurtTime = 100, RewardTime = 100, NoticeTime = 100;
     float Accumulator = 0, SpawnTime = 0;
-    int Strike = 0, Hurt = 0, Award = 0;
+    double Strike = 0, Hurt = 0, Award = 0;
     bool Critical = false;
     FString Model, Notice;
     void Advance();

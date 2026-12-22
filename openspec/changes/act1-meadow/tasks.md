@@ -1,4 +1,10 @@
-- [x] Build and exercise the in-memory session
-- [x] Compose a PBR scene and HUD
-- [x] Verify in Unreal and capture progress frames
-- [ ] Get feedback on the opening before expanding
+- [x] Prove the Sunny Fields loop, camera, PBR scene and HUD in Unreal.
+- [x] Review the opening with the player and independent visual reviewers.
+- [x] Restore the untouched base simulation, real spawns and seven equipment slots.
+- [x] Rework silhouettes and lighting around classic Warcraft III gameplay with Quest's palette.
+- [x] Support Act 1 zone progression, discoveries, account screens, challenges and isolated persistence.
+- [x] Check zone and boss mapping using Quest fixtures and verify the base progression simulator.
+- [x] Capture live combat, fishing, dungeon and location changes.
+- [x] Connect procedural crossings, survivor retreats and monster arrivals to existing events.
+- [x] Refine the Blender leg weights and wrists, and the Unreal strike and walk poses.
+- [x] Inspect the revised motions in Unreal and share the playtest milestone with the player.

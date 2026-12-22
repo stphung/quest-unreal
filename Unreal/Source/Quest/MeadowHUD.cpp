@@ -9,9 +9,21 @@ namespace
 using Tint = FLinearColor;
 const Tint Paper(1, .96, .81), Gold(1, .68, .22), Mist(.71, .81, .85), Ink(.006, .012, .022, .94);
 const Tint Jade(.12, .86, .58), Coral(1, .20, .12), Blue(.18, .65, 1);
-FString Ratio(int N, int Total)
+FString Count(double N)
 {
-    return FString::Printf(TEXT("%d / %d"), N, Total);
+    if (N < 100000)
+        return FString::Printf(TEXT("%.0f"), N);
+    for (const TCHAR *Unit : {TEXT("k"), TEXT("M"), TEXT("B"), TEXT("T"), TEXT("Qa"), TEXT("Qi")})
+    {
+        N /= 1000;
+        if (N < 1000)
+            return FString::Printf(TEXT("%.1f%s"), N, Unit);
+    }
+    return FString::Printf(TEXT("%.1e"), N * 1e18);
+}
+FString Ratio(double N, double Total)
+{
+    return Count(N) + TEXT(" / ") + Count(Total);
 }
 }
 
@@ -44,7 +56,7 @@ void AMeadowHUD::DrawHUD()
             for (int T : {-1, 1})
                 Line(X + S * Radius, Y, X, Y + T * Radius, Color, Weight);
     };
-    auto Meter = [&](double X, double Y, double W, double H, int N, int Max, Tint Color) {
+    auto Meter = [&](double X, double Y, double W, double H, double N, double Max, Tint Color) {
         const double Fill = Max > 0 ? W * FMath::Clamp(double(N) / Max, 0., 1.) : 0.;
         Box(X - 2, Y - 2, W + 4, H + 4, {.32, .26, .16, .86});
         Box(X - 1, Y - 1, W + 2, H + 2, Ink);
@@ -60,8 +72,11 @@ void AMeadowHUD::DrawHUD()
         return;
     }
     auto Num = [&](const TCHAR *K) { return Run.Number(K); };
-    const bool Done = Run.Flag(TEXT("cleared")), Boss = Run.Flag(TEXT("boss"));
-    const int Target = Num(TEXT("target")), Kills = Boss || Done ? Target : Num(TEXT("kills"));
+    auto Amount = [&](const TCHAR *K) { return Run.Frame->GetNumberField(K); };
+    const auto Fish = Run.Object(TEXT("fish"));
+    const auto Dungeon = Run.Object(TEXT("dungeon"));
+    const bool Boss = Run.Flag(TEXT("boss"));
+    const int Target = Num(TEXT("target")), Kills = Boss ? Target : Num(TEXT("kills"));
 
     // Feathered edges leave the full combat lane clear.
     for (int I = 0; I < 72; I++)
@@ -83,23 +98,82 @@ void AMeadowHUD::DrawHUD()
     Line(51, 86, 117, 86, Gold, 3);
     Line(62, 93, 106, 93, Gold, 2);
     Diamond(84, 101, 3, Gold);
-    Label(FString::Printf(TEXT("ZONE  01     /     %s     /     1 OF 3"), *Run.Text(TEXT("zone")).ToUpper()),
-          140, 49, 16, Gold, false, true, 110);
-    Label(Run.Text(TEXT("place")), 138, 87, 39, Paper);
-
-    Label(Boss   ? TEXT("BOSS ENCOUNTER")
-          : Done ? TEXT("BOSS DEFEATED")
-                 : TEXT("BOSS PROGRESS"),
-          1232, 47, 16, Gold, false, true, 135);
-    Label(Run.Text(TEXT("guardian")), 1231, 78, 25, Paper);
-    Label(Ratio(Kills, Target), 1501, 78, 20, Paper, true);
-    for (int I = 0; I < Target; I++)
+    // Let the road and the final blow lead the location card.
+    const bool Arrived = Travel >= .42f;
+    const float Visibility =
+        Arrived ? FMath::SmoothStep(.42f, .57f, Travel) : 1 - FMath::SmoothStep(.27f, .42f, Travel);
+    Tint Title = Paper, Subtitle = Gold;
+    Title.A = Subtitle.A = Visibility;
+    Label(Arrived ? RegionLabel : DepartedLabel, 140, 49, 16, Subtitle, false, true, 110);
+    Label(Arrived ? Destination : Departed, 138, 87, 39, Title);
+    if (Dungeon && Arrived)
     {
-        const double X = 1241 + I * 33;
-        Diamond(X, 111, 8, Ink, 6);
-        Diamond(X, 111, 8, Gold, 1.8);
-        if (I < Kills)
-            Diamond(X, 111, 4, Gold, 6);
+        const int N = Dungeon->GetIntegerField(TEXT("size"));
+        const double Cell = 157. / N;
+        const double X = 1362., Y = 39.;
+        Box(1085, 19, 461, 198, Ink);
+        Label(TEXT("ROOMS CLEARED"), 1111, 52, 15, Gold, false, true, 120);
+        Label(Ratio(Dungeon->GetIntegerField(TEXT("cleared")), Dungeon->GetIntegerField(TEXT("count"))), 1111,
+              85, 27, Paper);
+        Label(Dungeon->GetBoolField(TEXT("key")) ? TEXT("Key found") : TEXT("Searching for key"), 1111, 135,
+              19, Gold);
+        Label(Count(Dungeon->GetNumberField(TEXT("xp"))) + TEXT(" XP earned"), 1111, 168, 18, Mist);
+        auto Known = [&](int A, int B) {
+            for (const auto &Entry : Dungeon->GetArrayField(TEXT("rooms")))
+            {
+                const auto &Row = Entry->AsArray();
+                if (Row[0]->AsNumber() == A && Row[1]->AsNumber() == B)
+                    return true;
+            }
+            return false;
+        };
+        for (int Pass = 0; Pass < 2; Pass++)
+            for (const auto &Entry : Dungeon->GetArrayField(TEXT("rooms")))
+            {
+                const auto &Row = Entry->AsArray();
+                const int A = Row[0]->AsNumber(), B = Row[1]->AsNumber();
+                const double U = X + (A + .5) * Cell, V = Y + (B + .5) * Cell;
+                const bool Here = Row[2]->AsString() == TEXT("Current");
+                if (!Pass)
+                {
+                    const auto &Paths = Row[4]->AsArray();
+                    if (Paths[1]->AsBool() && Known(A + 1, B))
+                        Line(U, V, U + Cell, V, Mist, 2.5);
+                    if (Paths[2]->AsBool() && Known(A, B + 1))
+                        Line(U, V, U, V + Cell, Mist, 2.5);
+                }
+                else
+                {
+                    const auto Color = Here                                    ? Gold
+                                       : Row[2]->AsString() == TEXT("Cleared") ? Jade
+                                       : Row[3]->AsString() == TEXT("Boss")    ? Coral
+                                                                               : Tint(.25, .38, .52);
+                    Box(U - Cell * .29, V - Cell * .29, Cell * .58, Cell * .58, Color);
+                    if (Here)
+                        Diamond(U, V, Cell * .51, Paper);
+                }
+            }
+    }
+    else if (Fish && Arrived)
+    {
+        Label(TEXT("FISHING    /    RANK  ") + FString::FromInt(Fish->GetIntegerField(TEXT("rank"))), 1231,
+              47, 16, Gold, false, true, 135);
+        Label(Fish->GetStringField(TEXT("tier")), 1231, 78, 25, Paper);
+    }
+    else
+    {
+        Label(Boss ? TEXT("BOSS ENCOUNTER") : TEXT("BOSS PROGRESS"), 1158, 47, 16, Gold, false, true, 135);
+        const FString Guardian = Run.Text(TEXT("guardian"));
+        Label(Guardian, 1157, 78, Guardian.Len() > 24 ? 18 : 24, Paper);
+        Label(Ratio(Kills, Target), 1501, 78, 20, Paper, true);
+        for (int I = 0; I < Target; I++)
+        {
+            const double X = 1166 + I * 367. / FMath::Max(1, Target - 1);
+            Diamond(X, 111, 8, Ink, 6);
+            Diamond(X, 111, 8, Gold, 1.8);
+            if (I < Kills)
+                Diamond(X, 111, 4, Gold, 6);
+        }
     }
 
     // Lower rail. Health flanks the controls, XP sits under the hero.
@@ -110,63 +184,76 @@ void AMeadowHUD::DrawHUD()
     Label(TEXT("LV"), 101, 751, 14, Gold, true, true, 120);
     Label(FString::FromInt(Num(TEXT("level"))), 101, 777, 30, Paper, true);
     Label(Run.Text(TEXT("hero")), 174, 738, 30, Paper);
-    Label(Ratio(Num(TEXT("hp")), Num(TEXT("maxHP"))) + TEXT("  HP"), 526, 741, 19, Paper, true);
-    Meter(175, 766, 407, 13, Num(TEXT("hp")), Num(TEXT("maxHP")), Jade);
-    Meter(175, 798, 246, 6, Num(TEXT("xp")), Num(TEXT("goal")), Blue);
-    Label(Ratio(Num(TEXT("xp")), Num(TEXT("goal"))) + TEXT("  XP"), 503, 801, 17, Mist, true);
-    const FString Foe = Done ? TEXT("Field cleared") : Model.IsEmpty() ? Run.Text(TEXT("activity")) : Model;
-    Label(Foe, 1050, 738, 30, Paper);
-    if (Done)
+    Label(Ratio(Amount(TEXT("hp")), Amount(TEXT("maxHP"))) + TEXT("  HP"), 526, 741, 19, Paper, true);
+    Meter(175, 766, 407, 13, Amount(TEXT("hp")), Amount(TEXT("maxHP")), Jade);
+    Meter(175, 798, 246, 6, Amount(TEXT("xp")), Amount(TEXT("goal")), Blue);
+    Label(Ratio(Amount(TEXT("xp")), Amount(TEXT("goal"))) + TEXT("  XP"), 503, 801, 17, Mist, true);
+    const bool OnRoad = Travel < (Fish ? .995f : .68f);
+    const FString Foe =
+        OnRoad            ? (Fish               ? (Travel > .69 ? TEXT("Casting") : TEXT("Approaching the water"))
+                             : Dungeon          ? TEXT("Entering the dungeon")
+                             : FromScene.Z == 2 ? (Retreat ? TEXT("Dungeon retreat") : TEXT("Leaving the dungeon"))
+                                                : TEXT("On the trail"))
+        : Fish            ? Fish->GetStringField(TEXT("phase"))
+        : Model.IsEmpty() ? Run.Text(TEXT("activity"))
+                          : Model;
+    Label(Foe, 1050, 738, Foe.Len() > 23 ? 19 : Foe.Len() > 16 ? 24 : 30, Paper);
+    if (OnRoad)
     {
-        Label(FString::Printf(TEXT("+%d XP"), Award), 1480, 741, 20, Gold, true);
-        Label(Run.Text(TEXT("next")) + TEXT(" unlocked"), 1051, 780, 20, Mist, false, false);
+        Label(Destination, 1051, 779, 20, Mist, false, false);
+    }
+    else if (Fish)
+    {
+        const int Caught = Fish->GetIntegerField(TEXT("caught")),
+                  Total = Fish->GetIntegerField(TEXT("total"));
+        Label(Ratio(Caught, Total) + TEXT(" caught"), 1480, 741, 19, Paper, true);
+        Meter(1051, 766, 490, 13, Caught, Total, Blue);
+        const auto Last = Fish->GetStringField(TEXT("last"));
+        Label(Last.IsEmpty() ? TEXT("Watching the float") : TEXT("Last catch     /     ") + Last, 1051, 805,
+              19, Mist);
     }
     else if (!Model.IsEmpty())
     {
-        Label(Ratio(Num(TEXT("life")), Num(TEXT("maxLife"))) + TEXT("  HP"), 1480, 741, 19, Paper, true);
-        Meter(1051, 766, 490, 13, Num(TEXT("life")), Num(TEXT("maxLife")), Coral);
+        Label(Ratio(Amount(TEXT("life")), Amount(TEXT("maxLife"))) + TEXT("  HP"), 1480, 741, 19, Paper,
+              true);
+        Meter(1051, 766, 490, 13, Amount(TEXT("life")), Amount(TEXT("maxLife")), Coral);
         const int Remaining = Target - Kills;
-        Label(Boss ? TEXT("SUBZONE BOSS")
-                   : FString::Printf(TEXT("%d %s TO BOSS"), Remaining,
-                                     Remaining == 1 ? TEXT("KILL") : TEXT("KILLS")),
+        Label(Dungeon ? Dungeon->GetStringField(TEXT("room")).ToUpper() + TEXT(" ROOM")
+              : Boss  ? TEXT("SUBZONE BOSS")
+                      : FString::Printf(TEXT("%d %s TO BOSS"), Remaining,
+                                       Remaining == 1 ? TEXT("KILL") : TEXT("KILLS")),
               1050, 807, 15, Gold, false, true, 125);
     }
     else
     {
-        Label(TEXT("Waiting for the next encounter"), 1051, 779, 19, Mist, false, false);
+        Label(Dungeon ? TEXT("Exploring the dungeon") : TEXT("Waiting for the next encounter"), 1051, 779, 19,
+              Mist, false, false);
     }
 
-    Label(Paused ? TEXT("PAUSED")
-          : Done ? TEXT("VICTORY")
-                 : TEXT("AUTO BATTLE"),
+    Label(Paused    ? TEXT("PAUSED")
+          : OnRoad  ? TEXT("TRAVELLING")
+          : Fish    ? TEXT("FISHING")
+          : Dungeon ? TEXT("DUNGEON")
+                    : TEXT("AUTO BATTLE"),
           800, 767, 17, Gold, true, true, 175);
     Line(665, 767, 696, 767, Gold);
     Line(904, 767, 935, 767, Gold);
-    Label(TEXT("[ C ]   Character"), 57, 869, 18, Mist);
-    Label(Done     ? TEXT("[ R ]   Play again")
-          : Paused ? TEXT("[ SPACE ]   Resume")
-                   : TEXT("[ SPACE ]   Pause"),
-          800, 869, 18, Mist, true);
-    if (!Done)
-        Label(TEXT("[ H ]   Hide HUD"), 1470, 869, 18, Mist, true);
-    if (HitTime < .78 && !Done)
-        Label(FString::FromInt(Strike) + (Critical ? TEXT("!") : TEXT("")), 1010, 336 - HitTime * 94,
-              Critical ? 48 : 38, Critical ? Gold : Paper, true);
-    if (HurtTime < .78 && !Done)
-        Label(TEXT("-") + FString::FromInt(Hurt), 559, 270 - HurtTime * 94, 34, {1, .39, .24}, true);
-    if (RewardTime < 1.6 && !Done)
-        Label(FString::Printf(TEXT("+%d XP"), Award), 1017, 400 - RewardTime * 58, 28, Gold, true);
-    if (NoticeTime < 4 && !Done && !Sheet)
+    Label(TEXT("[C] Character"), 57, 869, 18, Mist);
+    const FString Actions = Run.Text(TEXT("actions"));
+    Label(Actions, 748, 869, Actions.Len() > 125 ? 13 : Actions.Len() > 98 ? 15 : 18, Mist, true);
+    Label(Paused ? TEXT("[Space] Resume    [F2] HUD") : TEXT("[Space] Pause    [F2] HUD"), 1427, 869, 17,
+          Mist, true);
+    if (HitTime >= ContactTime && HitTime < .85 && (!Fish || !Arrived))
+        Label(Count(Strike) + (Critical ? TEXT("!") : TEXT("")), 1010, 336 - HitTime * 94, Critical ? 48 : 38,
+              Critical ? Gold : Paper, true);
+    if (HurtTime >= ContactTime && HurtTime < .85 && !Fish)
+        Label(TEXT("-") + Count(Hurt), 559, 270 - HurtTime * 94, 34, {1, .39, .24}, true);
+    if (RewardTime >= ContactTime && RewardTime < 1.6 && (!Fish || !Arrived))
+        Label(TEXT("+") + Count(Award) + TEXT(" XP"), 1017, 400 - RewardTime * 58, 28, Gold, true);
+    if (NoticeTime < 4 && Travel >= 1 && !Fish && !Sheet)
     {
         Box(475, 155, 650, 52, Ink);
         Label(Notice, 800, 181, 22, Gold, true);
-    }
-    if (Done)
-    {
-        Box(824, 333, 635, 160, Ink);
-        Box(824, 333, 635, 2, Gold);
-        Label(Run.Text(TEXT("guardian")) + TEXT(" defeated"), 1141, 391, 34, Gold, true);
-        Label(TEXT("Sunny Fields complete"), 1141, 447, 23, Paper, true, false);
     }
     if (Sheet)
     {
@@ -189,6 +276,32 @@ void AMeadowHUD::DrawHUD()
             Label(Pair[0]->AsString(), 68, 416 + I * 38, 18, Mist);
             Label(Value, 178, 416 + I * 38, Value.Len() > 27 ? 15 : 18,
                   Value == TEXT("Empty") ? Tint(.36, .46, .55) : Paper, false, false);
+        }
+    }
+
+    if (auto Panel = Run.Object(TEXT("panel")))
+    {
+        const auto &Bounds = Panel->GetArrayField(TEXT("bounds"));
+        const double W = 12, H = 20;
+        const double L = Bounds[0]->AsNumber(), T = Bounds[1]->AsNumber();
+        const double R = Bounds[2]->AsNumber(), B = Bounds[3]->AsNumber();
+        const double DX = 800 - (L + R) * W * .5, DY = 450 - (T + B) * H * .5;
+        Box(0, 0, 1600, 900, {.001, .004, .012, .52});
+        Box(DX + L * W - 22, DY + T * H - 22, (R - L) * W + 44, (B - T) * H + 44, {.006, .012, .022, 1});
+        Box(DX + L * W - 22, DY + T * H - 22, (R - L) * W + 44, 2, Gold);
+        auto RGB = [](uint32 P) { return Tint::FromSRGBColor(FColor(P >> 16, P >> 8, P, 255)); };
+        FSlateFontInfo Font(Mono.Get(), 15.f * Scale);
+        for (const auto &Entry : Panel->GetArrayField(TEXT("runs")))
+        {
+            const auto &RunData = Entry->AsArray();
+            const double X = DX + W * RunData[0]->AsNumber(), Y = DY + H * RunData[1]->AsNumber();
+            if (RunData[4]->AsNumber())
+                Box(X, Y, W * RunData[2]->AsNumber(), H, RGB(RunData[4]->AsNumber()));
+            const FString Content = RunData[5]->AsString();
+            FCanvasTextItem Item(FVector2D(X0 + X * Scale, Y0 + (Y + H * .5) * Scale),
+                                 FText::FromString(Content), Font, RGB(RunData[3]->AsNumber()));
+            Item.bCentreY = true;
+            Canvas->DrawItem(Item);
         }
     }
 }

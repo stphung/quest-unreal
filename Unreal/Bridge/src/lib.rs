@@ -1,9 +1,12 @@
 //! One in-memory Quest session per Unreal world. Only UTF-8 JSON crosses the ABI.
+#![recursion_limit = "256"]
+mod controls;
+#[cfg(test)]
+mod gallery;
 use quest::{
     character::{get_adventurer_rank, get_next_prestige_tier, AttributeType},
     core::{
-        tick::game_tick_with_spawn_rng, tick_context::TickContext, xp_for_next_level,
-        KILLS_FOR_BOSS,
+        tick::game_tick_with_context, tick_context::TickContext, xp_for_next_level, KILLS_FOR_BOSS,
     },
     deep::DeepState,
     loom::LoomState,
@@ -12,48 +15,51 @@ use quest::{
     EquipmentSlot::*,
     GameState, Haven, TickEvent,
 };
-use rand::{rngs::StdRng, SeedableRng};
 use serde_json::json;
 use std::ffi::{c_char, CString};
-
-// Use a repeatable opening for art reviews. Spawns draw from a separate stream.
-const PREVIEW_SEED: u64 = 42;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct Session {
     state: GameState,
     tick: u32,
+    encounter: u32,
     haven: Haven,
     enhancement: EnhancementProgress,
     deep: DeepState,
     achievements: Achievements,
     loom: LoomState,
-    rng: StdRng,
-    spawns: StdRng,
     frame: CString,
+    ui: controls::Screens,
 }
 
 impl Session {
     fn new() -> Self {
         Self {
-            state: GameState::new("Rowan".into(), 0),
+            state: GameState::new(
+                "Rowan".into(),
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs() as i64,
+            ),
             tick: 0,
+            encounter: 0,
             haven: Haven::new(),
             enhancement: EnhancementProgress::new(),
             deep: DeepState::default(),
             achievements: Achievements::default(),
             loom: LoomState::default(),
-            rng: StdRng::seed_from_u64(PREVIEW_SEED),
-            spawns: StdRng::seed_from_u64(1),
             frame: CString::default(),
+            ui: controls::Screens::new(),
         }
     }
 
     fn step(&mut self) {
-        if self.state.current_subzone_id() != 1 {
+        if self.ui.blocking() || self.advance_surge() {
+            self.render(Vec::new());
             return;
         }
-        let first = self.frame.is_empty();
-        let result = game_tick_with_spawn_rng(
+        let mut result = game_tick_with_context(
             &mut TickContext {
                 state: &mut self.state,
                 tick_counter: &mut self.tick,
@@ -64,19 +70,18 @@ impl Session {
                 loom: &mut self.loom,
                 debug_mode: false,
             },
-            &mut self.rng,
-            &mut self.spawns,
+            &mut rand::rng(),
         );
-        let s = &mut self.state;
-        if first {
-            // Fix only the first cosmetic roll for screenshot comparisons.
-            if let Some(e) = s.combat_state.current_enemy.as_mut() {
-                e.name = "Meadow Beetle".into();
-            }
-        }
+        self.finish_tick(&mut result);
+        self.forge_tick();
+        self.render(result.events);
+    }
+    fn render(&mut self, events: Vec<TickEvent>) {
+        let panel = self.panel();
+        let s = &self.state;
         let (mut strike, mut hurt, mut crit, mut award) = (0, 0, false, 0);
         let mut notice = String::new();
-        for event in result.events {
+        for event in events {
             match event {
                 TickEvent::PlayerAttack { damage, was_crit } => {
                     strike = damage;
@@ -84,7 +89,12 @@ impl Session {
                 }
                 TickEvent::EnemyAttack { damage, .. } => hurt = damage,
                 TickEvent::EnemyDefeated { xp_gained, .. }
-                | TickEvent::SubzoneBossDefeated { xp_gained, .. } => award = xp_gained,
+                | TickEvent::DungeonBossDefeated { xp_gained, .. }
+                | TickEvent::DungeonEliteDefeated { xp_gained, .. }
+                | TickEvent::SubzoneBossDefeated { xp_gained, .. } => {
+                    self.encounter = self.encounter.wrapping_add(1);
+                    award = xp_gained;
+                }
                 TickEvent::PlayerDied => notice = "Fallen   /   Regrouping".into(),
                 TickEvent::ItemDropped {
                     item_name,
@@ -96,6 +106,13 @@ impl Session {
                         if equipped { "Equipped" } else { "Found" }
                     );
                 }
+                TickEvent::FishingRankUp { message }
+                | TickEvent::FishCaught { message, .. }
+                | TickEvent::DungeonRoomEntered { message, .. }
+                | TickEvent::FishingItemFound { message, .. } => notice = message,
+                TickEvent::DungeonKeyFound => notice = "Dungeon key found".into(),
+                TickEvent::DungeonBossUnlocked => notice = "Boss room unlocked".into(),
+                TickEvent::DungeonFailed => notice = "Dungeon failed".into(),
                 _ => {}
             }
         }
@@ -103,30 +120,96 @@ impl Session {
         let c = &s.combat_state;
         let e = c.current_enemy.as_ref();
         let z = &s.zone_progression;
-        let (zone, sub) = get_subzone(1, 1).unwrap();
+        let (zone, sub) =
+            get_subzone(s.current_zone_id(), s.current_subzone_id()).expect("Rust zone");
+        let palette = quest::enemy_sprites::zone_palette(zone.id);
+        let (r, g, b) = quest::enemy_sprites::ansi_to_rgb(palette.primary);
+        let fish=s.active_fishing.as_ref().map(|f|json!({"spot":f.spot_name,"phase":format!("{:?}",f.phase),
+            "total":f.total_fish,"caught":f.fish_caught.len(),"rank":s.fishing.rank,"tier":s.fishing.rank_name(),
+            "last":f.fish_caught.last().map(|a|a.name.as_str()).unwrap_or_default()}));
+        let dungeon = s.active_dungeon.as_ref().map(|d| {
+            let mut rooms = vec![];
+            for room in d.grid.iter().flatten().flatten() {
+                if matches!(room.state, quest::dungeon::types::RoomState::Hidden) {
+                    continue;
+                }
+                rooms.push(json!([
+                    room.position.0,
+                    room.position.1,
+                    format!("{:?}", room.state),
+                    format!("{:?}", room.room_type),
+                    room.connections
+                ]));
+            }
+            json!({"name":format!("{:?} Dungeon",d.size),"rooms":rooms,"size":d.size.grid_size(),
+                "cleared":d.rooms_cleared,"count":d.room_count(),"key":d.has_key,"xp":d.xp_earned,
+                "room":d.current_room().map(|a|format!("{:?}",a.room_type)).unwrap_or_default(),
+                "moving":d.is_traveling})
+        });
+        let mut actions = vec!["[A] Achievements"];
+        if !s.challenge_menu.challenges.is_empty() {
+            actions.push("[Tab] Challenges")
+        }
+        if quest::character::prestige::can_prestige(s) {
+            actions.push("[P] Prestige")
+        }
+        if self.haven.discovered {
+            actions.push("[H] Haven")
+        }
+        if self.enhancement.discovered {
+            actions.push("[S] Soulforge")
+        }
+        if s.stormglass_discovered {
+            actions.push("[G] Stormglass")
+        }
+        if self.deep.persistent.discovered {
+            actions.push("[D] Deep");
+            if s.ascension_level > 0
+                || quest::ascension::types::ascension_deep_gate(s.ascension_level + 1)
+                    .is_none_or(|gate| self.deep.persistent.deepest_layer_reached >= gate)
+            {
+                actions.push("[U] Ascension")
+            }
+        }
+        if self.loom.persistent.discovered {
+            actions.push("[L] Loom")
+        }
         let stats =
             AttributeType::all().map(|a| format!("{}   {}", a.abbrev(), s.attributes.get(a)));
         let equipment = [Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring].map(|slot| {
+            let item = s.equipment.get(slot).as_ref();
+            // Quest stores decorated names. Match the longest type within this slot.
+            let model = item.and_then(|i| {
+                quest::items::names::get_base_name(slot)
+                    .iter()
+                    .filter(|name| i.base_name.contains(**name))
+                    .max_by_key(|name| name.len())
+                    .copied()
+            });
             json!([
                 slot.name(),
-                s.equipment
-                    .get(slot)
-                    .as_ref()
-                    .map_or("Empty", |i| i.display_name.as_str())
+                item.map_or("Empty", |i| i.display_name.as_str()),
+                model.unwrap_or(""),
+                item.map(|i| i.rarity.name()).unwrap_or("")
             ])
         });
         let tier = get_next_prestige_tier(s.prestige_rank);
         let frame = json!({
+            "tickMs": quest::TICK_INTERVAL_MS, "zoneId": zone.id, "subId": sub.id, "subCount": zone.subzones.len(),
             "hero": s.player_name(), "level": s.player_level(), "xp": s.player_xp(),
             "rank": get_adventurer_rank(s.player_level()), "tier": tier.name, "required": tier.required_level,
             "goal": xp_for_next_level(s.player_level()), "prestige": s.prestige_rank,
             "stats": stats, "equipment": equipment,
             "hp": c.player_current_hp, "maxHP": c.player_max_hp,
-            "enemy": e.map_or("", |v| v.name.as_str()),
+            "encounter":self.encounter, "enemy": e.map_or("", |v| v.name.as_str()),
             "life": e.map_or(0, |v| v.current_hp), "maxLife": e.map_or(0, |v| v.max_hp),
             "boss": z.fighting_boss, "kills": z.kills_in_subzone, "target": KILLS_FOR_BOSS,
             "zone": zone.name, "place": sub.name, "guardian": sub.boss.name,
-            "next": zone.subzones[1].name, "cleared": z.current_subzone_id != sub.id,
+            "next":zone.subzones.get(sub.id as usize).map(|next|next.name).unwrap_or(""),
+            "sceneColor":u32::from_be_bytes([0,r,g,b]),"fish":fish,"dungeon":dungeon,"panel":panel,
+            "archetype":e.map(|v|format!("{:?}",quest::enemy_sprites::get_archetype_for_enemy(&v.name,zone.id))).unwrap_or_default(),
+            "quit":self.ui.quit,"actions":actions.join("     "),"realtime":quest::main_helpers::scene::is_realtime_minigame(s),
+            "frameMs":quest::core::constants::REALTIME_FRAME_MS,"description":sub.description,
             "strike": strike, "hurt": hurt, "critical": crit, "reward": award, "notice": notice,
             "activity": if s.is_fishing() { "Fishing" } else if s.is_in_dungeon() { "Exploring" } else { "Recovering" }
         });
@@ -136,7 +219,11 @@ impl Session {
 
 #[no_mangle]
 pub extern "C" fn quest_start() -> *mut Session {
-    Box::into_raw(Box::new(Session::new()))
+    let mut s = Session::new();
+    if s.resume().is_none() {
+        return std::ptr::null_mut();
+    }
+    Box::into_raw(Box::new(s))
 }
 
 /// # Safety
@@ -150,68 +237,113 @@ pub unsafe extern "C" fn quest_step(session: *mut Session) -> *const c_char {
 }
 
 /// # Safety
+/// The caller must pass a live session and a NUL terminated UTF-8 key name.
+#[no_mangle]
+pub unsafe extern "C" fn quest_input(
+    session: *mut Session,
+    key: *const c_char,
+    ms: u64,
+) -> *const c_char {
+    let session = unsafe { &mut *session };
+    if ms > 0 {
+        session.realtime(ms)
+    } else {
+        let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
+        session.input(&name)
+    }
+    session.render(Vec::new());
+    session.frame.as_ptr()
+}
+
+/// # Safety
 /// Call once for each successfully created session after its final step.
 #[no_mangle]
 pub unsafe extern "C" fn quest_stop(session: *mut Session) {
-    unsafe { drop(Box::from_raw(session)) }
+    let mut session = unsafe { Box::from_raw(session) };
+    session.save();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn bridge_replays_the_same_opening() {
-        use std::ffi::CStr;
-        let a = quest_start();
-        let b = quest_start();
-        // Both handles remain exclusively owned here. Compare the serialized
-        // frames before either pointer is invalidated by another step.
-        unsafe {
-            for t in 1..=1200 {
-                let left = CStr::from_ptr(quest_step(a));
-                let right = CStr::from_ptr(quest_step(b));
-                assert_eq!(left, right, "diverged at tick {t}");
-                if t == 1 {
-                    let frame: serde_json::Value = serde_json::from_slice(left.to_bytes()).unwrap();
-                    assert_eq!(frame["enemy"], "Meadow Beetle");
-                    assert_eq!(frame["stats"].as_array().unwrap().len(), 6);
-                    assert_eq!(frame["equipment"].as_array().unwrap().len(), 7);
-                }
+    fn snapshot_matches_live_quest_state() {
+        let mut session = Session::new();
+        for _ in 0..1500 {
+            session.step();
+            let s = &session.state;
+            let f: serde_json::Value = serde_json::from_slice(session.frame.as_bytes()).unwrap();
+            assert_eq!(f["level"], s.player_level());
+            assert_eq!(f["xp"], s.player_xp());
+            assert_eq!(f["hp"], s.combat_state.player_current_hp);
+            assert_eq!(f["kills"], s.zone_progression.kills_in_subzone);
+            assert_eq!(
+                f["enemy"],
+                s.combat_state
+                    .current_enemy
+                    .as_ref()
+                    .map_or("", |e| e.name.as_str())
+            );
+            for (index, slot) in [Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring]
+                .iter()
+                .enumerate()
+            {
+                let item = s.equipment.get(*slot).as_ref();
+                let row = &f["equipment"][index];
+                assert_eq!(row[0], slot.name());
+                assert_eq!(row[1], item.map_or("Empty", |i| i.display_name.as_str()));
+                assert_eq!(row[2].as_str().unwrap().is_empty(), item.is_none());
             }
-            quest_stop(a);
-            quest_stop(b);
+            assert_eq!(f["zoneId"], s.current_zone_id());
+            assert_eq!(f["subId"], s.current_subzone_id());
         }
     }
 
     #[test]
-    fn run_sunny_fields() {
+    fn identical_foes_and_retreats_have_distinct_presentation_events() {
         let mut session = Session::new();
-        let mut boss_seen = false;
-        for t in 1..=10000 {
-            session.step();
-            let s = &session.state;
-            assert!(!s.is_fishing() && !s.is_in_dungeon(), "side trip at {t}");
-            if t == 1 {
-                assert_eq!(s.player_level(), 1);
-                assert_eq!(s.player_xp(), 0);
-            }
-            if s.zone_progression.fighting_boss && s.is_fighting() && !boss_seen {
-                assert_eq!(s.zone_progression.kills_in_subzone, KILLS_FOR_BOSS);
-                assert_eq!(
-                    s.combat_state.current_enemy.as_ref().unwrap().name,
-                    "Field Guardian"
-                );
-                boss_seen = true;
-            }
-            if s.current_subzone_id() == 2 {
-                assert!(boss_seen && s.player_level() > 1);
-                let last = session.frame.clone();
-                assert!(s.equipment.iter_equipped().next().is_some());
-                session.step();
-                assert_eq!(last, session.frame);
-                return;
-            }
+        session.step();
+        let enemy = session
+            .state
+            .combat_state
+            .current_enemy
+            .as_ref()
+            .expect("first encounter")
+            .name
+            .clone();
+        let before = session.encounter;
+        let xp = session.state.player_xp();
+        // Keep the enemy name and reward constant. Only the real event kind
+        // should start a new visual encounter, including zero-XP defeats.
+        for n in 1..=2 {
+            session.render(vec![TickEvent::EnemyDefeated {
+                xp_gained: 0,
+                enemy_name: enemy.clone(),
+            }]);
+            let f: serde_json::Value = serde_json::from_slice(session.frame.as_bytes()).unwrap();
+            assert_eq!(f["enemy"], enemy);
+            assert_eq!(f["encounter"], before + n);
         }
-        panic!("preview never reached the thicket")
+        session.render(vec![TickEvent::DungeonFailed, TickEvent::PlayerDied]);
+        let f: serde_json::Value = serde_json::from_slice(session.frame.as_bytes()).unwrap();
+        assert_eq!(f["encounter"], before + 2);
+        assert_eq!(f["reward"], 0);
+        assert_eq!(session.state.player_xp(), xp);
+    }
+
+    #[test]
+    fn equipment_handles_decorated_names_and_removal() {
+        let mut session = Session::new();
+        let mut item = quest::items::generation::generate_item(Weapon, quest::Rarity::Rare, 10);
+        item.base_name = "Swift Greatsword of Haste".into();
+        session.state.equipment.weapon = Some(item);
+        session.step();
+        let frame: serde_json::Value = serde_json::from_slice(session.frame.as_bytes()).unwrap();
+        assert_eq!(frame["equipment"][0][2], "Greatsword");
+        assert_eq!(frame["equipment"][0][3], "Rare");
+        session.state.equipment.weapon = None;
+        session.step();
+        let empty: serde_json::Value = serde_json::from_slice(session.frame.as_bytes()).unwrap();
+        assert_eq!(empty["equipment"][0][2], "");
     }
 }

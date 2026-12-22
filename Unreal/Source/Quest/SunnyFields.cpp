@@ -10,12 +10,12 @@ const V Up(0, 0, 1), Right(0, 1, 0), Front(-1, 0, 0);
 void Keep(Mesh &M, V Base, double Height, double Width)
 {
     const V Top = Base + Up * Height;
-    M.Stem(Base, Top, Width, Width * .9, 0xb6b0a3, 8);
-    M.Stem(Top - Up * 16, Top, Width * .98, Width * 1.13, 0xc19075, 8);
-    M.Stem(Top, Top + Up * 6, Width * 1.14, Width * 1.14, 0xf0c395);
-    M.Stem(Top + Up * 6, Top + Up * (Width * 2.7), Width * 1.26, 2, 0x465470, 8);
+    M.Stem(Base, Top, Width, Width * .9, 0x776851, 8);
+    M.Stem(Top - Up * 16, Top, Width * .98, Width * 1.13, 0x765341, 8);
+    M.Stem(Top, Top + Up * 6, Width * 1.14, Width * 1.14, 0xc99459);
+    M.Stem(Top + Up * 6, Top + Up * (Width * 2.7), Width * 1.26, 2, 0x273243, 8);
     for (int I : {-1, 0, 1})
-        M.Block(Top + V(-Width * .87, I * Width * .52, -40), V(4, 3, 10), 0x384355);
+        M.Block(Top + V(-Width * .87, I * Width * .52, -40), V(4, 4, 13), Finish(0xffaa45, 1, 0, 3.2));
     const V Peak = Top + Up * (Width * 2.7);
     M.Stem(Peak, Peak + Up * 32, 2, 1, Brass);
     M.Tri(Peak + Up * 30, Peak + Up * 13, Peak + V(0, -65, 18), 0xc52926, Front);
@@ -26,8 +26,8 @@ void Horizon(Mesh &M, FRandomStream &Rng)
     // Gradient sky, distant cumulus banks, then three successively darker ridges.
     for (int I = 0; I < 96; ++I)
     {
-        Finish Sky(0xffdfa9, 1, 0, 1.35);
-        Sky.Color = FMath::Lerp(Sky.Color, Finish(0x439dcc).Color, float(I) / 95);
+        Finish Sky(0x62b4eb, 1, 0, 1.36);
+        Sky.Color = FMath::Lerp(Sky.Color, Finish(0x226ddc).Color, float(I) / 110);
         V P(9000, 0, -380 + I * 22);
         M.Quad(P - Right * 6000, P + Right * 6000, P + Right * 6000 + Up * 23, P - Right * 6000 + Up * 23,
                Sky, Front);
@@ -41,19 +41,34 @@ void Horizon(Mesh &M, FRandomStream &Rng)
                    Finish(0xffefcf, .95, 0, 1.2), 9);
         }
     }
-    for (int I = 0; I < 3; I++)
+    // Broken ridgelines in successively warmer layers. Keep the valley bright
+    // behind the shoulders so the character reads even in the tree shadow.
+    for (int I = 0; I < 4; I++)
     {
-        for (int J = -13; J <= 13; J++)
+        const double X = 6800 - I * 1050;
+        const uint32 Tints[] = {0x93afbc, 0x7194aa, 0x506893, 0x375878};
+        V Last, Foot;
+        double D = 0;
+        for (int J = -145; J <= 145; J++)
         {
-            V P(6500 - 1200 * I, J * 320 + Rng.RandRange(-80, 80), -540);
-            const double H = Rng.FRandRange(745, 1250) - I * 200;
-            V Peak = P + V(0, Rng.FRandRange(-260, 260), H);
-            M.Stem(P, Peak, 960, 20, Finish(I == 0 ? 0x94b5cd : I == 1 ? 0x6893b0 : 0x4a7992), 7);
-            if (H > 1160)
-                M.Stem(FMath::Lerp(P, Peak, .81), Peak + Up * 35, 233, 17, 0xffefe1, 7);
+            double Y = J * 29;
+            D = .88 * D + Rng.FRandRange(-27, 27);
+            double Z =
+                270 - I * 112 + 142 * sin(J * .079 + I * 3.28) + 69 * cos(J * .17 + I) + D + abs(Y) * .055;
+            V A(X, Y, Z), B(X - 350, Y, -450);
+            if (J > -145)
+            {
+                M.Quad(Last, A, B, Foot, Finish(Tints[I], .88, 0, .21), Front);
+                if (I > 1 && J % 2 == 0)
+                    M.Stem(A - Up * 44, A + Up * Rng.RandRange(22, 102), 29, 1, Tints[I], 5);
+            }
+            Last = A;
+            Foot = B;
         }
     }
-    V Crag(2570, 155, -128);
+    // The setting sun is emissive and sits beyond the nearer ridges.
+    M.Oval(V(6080, 850, 389), V(25, 156, 156), Finish(0xffca68, 1, 0, 24), 44, true);
+    V Crag(2870, -231, -185);
     for (int I = 0; I < 32; I++)
     {
         V P = Crag + V(Rng.FRandRange(-260, 260), Rng.FRandRange(-510, 510), -95);
@@ -61,17 +76,31 @@ void Horizon(Mesh &M, FRandomStream &Rng)
         M.Stem(P, P + Up * H, 202, 103, 0x4e6170, 7);
         M.Oval(P + Up * H, V(124, 127, 32), 0x75803f, 8);
     }
-    M.Block(Crag + Up * 248, V(80, 160, 59), 0xa48e80);
+    M.Block(Crag + Up * 248, V(80, 160, 59), 0x5f5d57);
     Keep(M, Crag + Up * 218, 240, 48);
     Keep(M, Crag + V(22, -75, 200), 182, 30);
     Keep(M, Crag + V(-67, 76, 195), 167, 40);
     Keep(M, Crag + V(-80, -162, 149), 154, 30);
     Keep(M, Crag + V(-70, 169, 150), 123, 31);
+    for (int I = 0; I < 16; I++)
+    {
+        V A = Crag + V(Rng.RandRange(-130, 50), Rng.RandRange(-215, 225), 108);
+        Keep(M, A, Rng.RandRange(65, 150), Rng.RandRange(10, 23));
+    }
+    Keep(M, Crag + V(70, 65, 218), 304, 37);
+    for (int I = 0; I < 10; I++)
+    {
+        V A = Crag + V(-170, 202 + I * 84, 205 - 10 * I);
+        M.Block(A - Up * 142, V(21, 15, 142), 0x625751);
+        M.Block(A - Up * 11, V(24, 45, 13), 0x5c5450);
+        for (int S : {-1, 1})
+            M.Stem(A - Up * 60, A + V(0, S * 43, -13), 13, 10, 0x625751);
+    }
     for (int I = -3; I <= 3; I++)
         M.Block(Crag + V(-80, 42 * I, 311), V(9, 11, 14), 0xc8b392);
     for (int I = 0; I < 5; I++)
     {
-        V P(1740, -180 - I * 52, 263 + Rng.RandRange(0, 76));
+        V P(1740, 60 + I * 41, 221 + Rng.RandRange(0, 76));
         for (int S : {-1, 1})
             M.Tri(P, P + V(0, 12 * S, 12), P + V(0, 26 * S, 10), 0x344457, Front);
     }
@@ -88,13 +117,31 @@ double Terrain(double X, double Y)
 
 void Fir(Mesh &M, V P, double H, FRandomStream &Rng)
 {
-    M.Stem(P, P + Up * (.86 * H), .042 * H, .01 * H, 0x422b31, 5);
-    Finish Leaf(Rng.FRand() > .5 ? 0x1d5046 : 0x346448);
-    for (int I = 0; I < 4; I++)
-        M.Stem(P + Up * (H * (.15 + I * .15)), P + Up * (H * (.55 + I * .15)), H * (.238 - .035 * I), 0,
-               Leaf.Shade(.67 + .22 * I), 7);
+    FRandomStream Detail(Rng.RandRange(3, 150000));
+    M.Stem(P, P + Up * H, H * .022, H * .003, Bark, 6);
+    Finish Needles(Detail.FRand() > .53 ? 0x203e40 : 0x317149);
+    for (int I = 0; I < 41; I++)
+    {
+        double T = .15 + .84 * I / 40.;
+        V A = P + Up * H * T;
+        double Angle = I * 2.4;
+        V Out(cos(Angle), sin(Angle), 0), Side = Out ^ Up;
+        double Length = H * (1.08 - T) * Detail.FRandRange(.14, .31);
+        V B = A + Out * Length - Up * Length * .48;
+        for (int J = -1; J <= 1; J += 2)
+        {
+            V C = A + (Out * .47 + Side * .47 * J - Up * .8) * Length;
+            M.Tri(A + Up * Length * .46, C, B, Needles.Shade(.72 + T * .7), Out + Up);
+            M.Tri(A - Up * Length * .15, C, B, Needles.Shade(.53), Out);
+            for (int K = 0; K < 4; K++)
+            {
+                V Tip = FMath::Lerp(B, C, K * .24);
+                M.Tri(A + Up * .2 * Length, Tip, Tip + (Out * .3 - Up * .33 + Side * .18 * J) * Length,
+                      Needles, Out + Up);
+            }
+        }
+    }
 }
-
 void OldOak(Mesh &M, V P, FRandomStream &Rng)
 {
     const V Bend = P + V(10, -58, 230), Crown = Bend + V(0, 136, 170);
@@ -109,15 +156,38 @@ void OldOak(Mesh &M, V P, FRandomStream &Rng)
     for (int I = -3; I <= 3; I++)
     {
         V Start = I > 0 ? Crown : Bend;
-        V Fork = Start + V(Rng.RandRange(-90, 100), I * 85, Rng.RandRange(38, 156));
-        V Tip = Fork + V(0, I * 28, Rng.RandRange(53, 121));
+        V Fork = Start + V(Rng.RandRange(-90, 100), I * 50, Rng.RandRange(38, 156));
+        V Tip = Fork + V(0, I * 19, Rng.RandRange(53, 121));
         M.Stem(Start, Fork, 37, 17, Bark);
         M.Stem(Fork, Tip, 18, 5, Bark);
         for (int J = 0; J < 17; J++)
         {
             V B = Tip + V(Rng.RandRange(-88, 72), Rng.RandRange(-126, 126), Rng.RandRange(-51, 74));
-            const uint32 Palette[] = {0x99392b, 0xdb5129, 0xf78824, 0xffbd25, 0xf26b1a};
-            M.Oval(B, V(80, 104, 63) * Rng.FRandRange(.55, 1.24), Palette[Rng.RandRange(0, 4)], 7);
+            const uint32 Palette[] = {0x2d7031, 0x429536, 0x7da137, 0x99c842, 0x96b73c};
+            M.Oval(B, V(49, 59, 47) * Rng.FRandRange(.55, 1.24), Palette[Rng.RandRange(0, 4)], 7);
+        }
+    }
+    // Break the silhouette into sprays of amber leaves against the sky.
+    FRandomStream Leaves(177);
+    for (int J = 0; J < 7; J++)
+    {
+        V Tip = Crown + V(-85, 72 + J * 33, Leaves.FRandRange(-69, 27));
+        V BendTip = FMath::Lerp(Crown, Tip, .62) + Up * Leaves.FRandRange(-26, 18);
+        M.Stem(Crown, BendTip, 12, 6, Bark);
+        M.Stem(BendTip, Tip, 6, 1, Bark);
+        for (int I = 0; I < 13; I++)
+        {
+            V A = FMath::Lerp(BendTip, Tip, I / 13.);
+            V B = A + V(Leaves.FRandRange(-18, 18), Leaves.FRandRange(21, 78), Leaves.FRandRange(-55, 29));
+            M.Stem(A, B, 1.5, .2, Bark, 4);
+            for (int K = 0; K < 17; K++)
+            {
+                V L =
+                    B + V(Leaves.FRandRange(-18, 18), Leaves.FRandRange(-28, 30), Leaves.FRandRange(-13, 13));
+                V D(0, Leaves.FRandRange(-13, 21), Leaves.FRandRange(-19, 3)), T = (D ^ Front) * .29;
+                M.Quad(L, L + D * .51 + T, L + D, L + D * .46 - T,
+                       Finish(K % 3 ? 0x408431 : 0xb5ca36, .8, 0, .18), Front);
+            }
         }
     }
 }
@@ -137,7 +207,7 @@ void Arch(Mesh &M, V P, FRandomStream &Rng)
         {
             V B = A + V(Rng.RandRange(-92, 92), Rng.RandRange(-87, 84), 10);
             M.Oval(B, V(51, 46, 38) * Rng.FRandRange(.3, 1.2), Slate, 7);
-            M.Oval(B + Up * 22, V(43, 37, 18), 0x718826, 6);
+            M.Oval(B + Up * 22, V(43, 37, 18), 0x595836, 6);
         }
     }
     V C = P + Up * 258;
@@ -147,13 +217,38 @@ void Arch(Mesh &M, V P, FRandomStream &Rng)
         V N(0, cos(A), sin(A));
         M.Block(C + N * 155, V(49, 45, 18), Sandstone.Shade(Rng.FRandRange(.65, 1.1)),
                 FRotator(0, 0, -FMath::RadiansToDegrees(A)));
-        M.Oval(C + N * 197, V(61, 38, 26), 0x77952b, 7);
+        M.Oval(C + N * 197, V(61, 38, 26), 0x53592e, 7);
         if (I % 2)
         {
             V B = C + N * 199 + Front * 54;
             const int Count = Rng.RandRange(5, 21);
             for (int J = 0; J < Count; J++)
                 M.Oval(B + V(0, 7 * sin(J * .6), -J * 6), V(8, 16, 10) * (1. - J * .034), 0x345e23, 5);
+        }
+    }
+    // Taller broken buttresses and the creepers clinging to the old stone.
+    for (int S : {-1, 1})
+    {
+        V Foot = P + V(-56, 155 * S, 0);
+        for (int J : {-1, 1})
+        {
+            V Edge = Foot + Right * 40 * J;
+            M.Stem(Edge, Edge + Up * 252, 11, 9, Slate);
+            for (int I : {32, 63, 201, 231})
+                M.Stem(Edge + Up * I, Edge + Up * (I + 7), 14, 14, Brass.Shade(.51));
+        }
+        for (int J = 0; J < 20; J++)
+        {
+            V B = Foot + V(Rng.RandRange(-40, -22), Rng.RandRange(-70, 67), Rng.RandRange(246, 380));
+            int Len = Rng.RandRange(4, 28);
+            for (int I = 0; I < Len; I++)
+            {
+                V D = B + V(0, 2 * sin(I * .55), -6);
+                M.Stem(B, D, .95, .96, Bark, 4);
+                V Sprig = D + V(-2, (I % 2 ? 1 : -1) * Rng.FRandRange(5, 13), -8);
+                M.Quad(B, D, Sprig, D + V(-1, (I % 2 ? 6 : -6), 3), I % 3 ? 0x546032 : 0x9b7e35, Front);
+                B = D;
+            }
         }
     }
     // A split-tail standard on the near pier.
@@ -163,17 +258,29 @@ void Arch(Mesh &M, V P, FRandomStream &Rng)
     for (int I = 0; I < 12; I++)
     {
         const int Z = I * 10;
-        M.Quad(Point(-36, Z), Point(36, Z), Point(36, Z + 10), Point(-36, Z + 10), 0x9b1824, Front);
+        M.Quad(Point(-36, Z), Point(36, Z), Point(36, Z + 10), Point(-36, Z + 10), 0x721b1f, Front);
         for (int S : {-1, 1})
             M.Stem(Point(S * 31, Z) + Front, Point(S * 31, Z + 10) + Front, 1.5, 1.5, Brass, 4);
     }
     for (int S : {-1, 1})
     {
-        M.Tri(Point(36 * S, 120), Point(0, 120), Point(36 * S, 162), 0x9b1824, Front);
+        M.Tri(Point(36 * S, 120), Point(0, 120), Point(36 * S, 162), 0x721b1f, Front);
         for (int T : {-1, 1})
             M.Stem(A + V(-10, 18 * S, -63), A + V(-10, 0, -63 + 33 * T), 2, 2, Brass, 4);
     }
     M.Oval(A + V(-11, 0, -63), V(4, 7, 12), Brass, 6);
+    // An iron lantern on the old stone pier.
+    V Lamp(226, 412, 178);
+    M.Stem(Lamp + Up * 58, Lamp + Up * 22, 1.4, 1.4, Bark);
+    M.Stem(Lamp + Up * 58, Lamp + Up * 58 - Front * 72, 3, 3, Bark);
+    M.Stem(Lamp - Up * 16, Lamp + Up * 12, 10, 13, Finish(0xffae40, .4, 0, 1.8), 6);
+    M.Stem(Lamp + Up * 12, Lamp + Up * 27, 18, 2, Slate, 6);
+    M.Stem(Lamp - Up * 23, Lamp - Up * 16, 3, 14, Brass.Shade(.6), 6);
+    for (int I = 0; I < 6; I++)
+    {
+        V N(cos(I * 1.047), sin(I * 1.047), 0);
+        M.Stem(Lamp - Up * 16 + N * 11, Lamp + Up * 13 + N * 14, 1.5, 1.55, Bark, 5);
+    }
 }
 
 void Wildflower(Mesh &M, V P, double Height, Finish Dye, FRandomStream &Rng)
@@ -198,26 +305,17 @@ void Landscape(Mesh &Ground, Mesh &Vista, Mesh &Pollen)
 {
     FRandomStream Rng(103);
     Horizon(Vista, Rng);
-    for (int I = 0; I < 174; I++)
+    for (int I = 0; I < 132; I++)
     {
         double X = Rng.FRandRange(560, 1980), Y = Rng.FRandRange(-1490, 1490);
-        if (abs(Y) < 160 + X * .14)
+        if (abs(Y) < 255 + X * .17)
             continue;
-        Fir(Vista, V(X, Y, Terrain(X, Y) - 23), Rng.FRandRange(85, 364), Rng);
+        Fir(Vista, V(X, Y, Terrain(X, Y) - 23), Rng.FRandRange(104, 410), Rng);
     }
-    for (int I = -26; I < 62; I++)
-        for (int J = -42; J < 42; J++)
-        {
-            auto At = [](int A, int B) {
-                double X = A * 42, Y = B * 42;
-                return V(X, Y, Terrain(X, Y) - 3);
-            };
-            const double X = 42 * I;
-            const Finish Grass(X < -190 ? 0x426624 : X > 510 ? 0x91a539 : 0x99b62d);
-            const Finish Paint = X >= -212 && X < 126 ? Finish(0xc09453) : Grass;
-            Ground.Quad(At(I, J), At(I + 1, J), At(I + 1, J + 1), At(I, J + 1),
-                        Paint.Shade(Rng.FRandRange(.85, 1.04)), Up);
-        }
+    Ground.Hills(Terrain);
+    // Preserve the placement stream used by the rest of the meadow.
+    for (int I = 0; I < 88 * 84; I++)
+        Rng.GetUnsignedInt();
     OldOak(Ground, V(215, -584, -5), Rng);
     Arch(Ground, V(360, 601, -3), Rng);
     for (int I = 0; I < 80; I++)
@@ -235,7 +333,7 @@ void Landscape(Mesh &Ground, Mesh &Vista, Mesh &Pollen)
         if (abs(X) > 90 && I % 3 == 0)
             R *= 3.8;
         Ground.Oval(V(X, Y, Terrain(X, Y) - 2), V(R * .79, R * 1.24, 1 + R * .29),
-                    Finish(I % 3 ? 0xe6b870 : 0x97754a).Shade(Rng.FRandRange(.69, 1.22)), 6);
+                    Finish(I % 3 ? 0xb49b75 : 0x6a5949).Shade(Rng.FRandRange(.69, 1.22)), 6);
     }
     for (int I = 0; I < 14500; I++)
     {
@@ -243,7 +341,7 @@ void Landscape(Mesh &Ground, Mesh &Vista, Mesh &Pollen)
         if (X > -240 + sin(Y * .028) * 23 && X < 116 + cos(Y * .019) * 32)
             continue;
         V P(X, Y, Terrain(X, Y) - 6);
-        const uint32 Colors[] = {0x568324, 0x95ac23, 0xcbd632, 0xacb42b, 0xe0bd46, 0x72912b};
+        const uint32 Colors[] = {0x498f32, 0x63a543, 0x99bb48, 0x89ae3f, 0xc09e3c, 0x42832b};
         Finish Leaf(Colors[Rng.RandRange(0, 5)]);
         double H = Rng.FRandRange(11, 38) * (X < -450 ? 1.42 : (X < 0 ? .71 : 1.));
         if (X < -250)
@@ -261,11 +359,23 @@ void Landscape(Mesh &Ground, Mesh &Vista, Mesh &Pollen)
             Wildflower(Ground, P, H + 8, Finish(Dye[Rng.RandRange(0, 4)], .82, 0, .58), Rng);
         }
     }
-    for (int I = 0; I < 99; I++)
+    // A cluster of long seed heads at each edge frames a clear combat lane.
+    for (int S : {-1, 1})
+        for (int I = 0; I < 165; I++)
+        {
+            double Y = S * Rng.FRandRange(295, 620), X = Rng.FRandRange(-445, -225);
+            V P(X, Y, Terrain(X, Y) - 4), B = P + V(0, -8, Rng.FRandRange(42, 98));
+            Ground.Stem(P, B, 1.1, .74, 0x575027, 4);
+            Ground.Stem(B, B + V(0, -6, 19), 2.4, .3, 0xac833b, 5);
+            for (int J : {-1, 1})
+                Ground.Tri(P - Right * 3, P + Right * 4, P + V(0, J * 19, Rng.FRandRange(34, 72)), 0x55521e,
+                           Front);
+        }
+    for (int I = 0; I < 138; I++)
     {
         V P(Rng.FRandRange(-290, 371), Rng.FRandRange(-610, 610), Rng.FRandRange(17, 380));
-        const double R = Rng.FRandRange(.4, 1.65);
-        Pollen.Oval(P, V(R, R, R), Finish(0xffcf50, 1, 0, 4.8), 4);
+        const double R = Rng.FRandRange(.18, 1.45);
+        Pollen.Oval(P, V(R, R, R), Finish(0xffc55f, 1, 0, 6.4), 4);
     }
 }
 }

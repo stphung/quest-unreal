@@ -1,0 +1,187 @@
+#include "Meadow.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+namespace
+{
+float Daylight(FIntVector Place)
+{
+    if (Place.Z == 2)
+        return 2.35f;
+    if (Place.Z == 1)
+        return 5.1f;
+    if (Place.X == 1 && Place.Y == 3)
+        return 2.9f;
+    return Place.X == 2 ? 4.25f : 6.6f;
+}
+FLinearColor Lanterns(FIntVector Place)
+{
+    if (Place.Z == 2)
+        return {9200, 2852, 598};
+    float Gain = Place.Z == 1 ? 4100 : (Place.X == 1 && Place.Y == 3) ? 6700 : 0;
+    return FLinearColor(.12, .63, 1) * Gain;
+}
+}
+
+void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
+{
+    const FIntVector Scene(Run.Number(TEXT("zoneId")), Run.Number(TEXT("subId")),
+                           Fishing   ? 1
+                           : Dungeon ? 2
+                                     : 0);
+    FIntPoint Room(-1, -1);
+    if (Dungeon)
+    {
+        for (const auto &Entry : Run.Object(TEXT("dungeon"))->GetArrayField(TEXT("rooms")))
+        {
+            const auto &Row = Entry->AsArray();
+            if (Row[2]->AsString() == TEXT("Current"))
+            {
+                Room = {int(Row[0]->AsNumber()), int(Row[1]->AsNumber())};
+                break;
+            }
+        }
+    }
+    const bool Live = !Reviewing || AnimatedReview;
+    if (Scene == LastScene)
+    {
+        if (Dungeon && Room != LastRoom && Live)
+        {
+            RoomStart = Clock;
+            LastRoom = Room;
+        }
+        TravelPose();
+        return;
+    }
+    LastRoom = Room;
+    RoomStart = -10;
+    const bool Move = Live && LastScene.X > 0;
+    FromScene = Move ? LastScene : Scene;
+    LastScene = Scene;
+    if (Move)
+    {
+        // Reuse the old surfaces for the outgoing section, even if Rust has
+        // already moved onto a new encounter. No gameplay ticks are retained.
+        Swap(GroundPart, OtherGround);
+        Swap(VistaPart, OtherVista);
+        Swap(MistPart, OtherMist);
+        Swap(Motes, OtherMotes);
+        OtherGround->SetMaterial(0, Departing);
+        OtherVista->SetMaterial(0, Departing);
+        OtherMotes->SetMaterial(0, Departing);
+        const bool Door = Scene.Z == 2 || FromScene.Z == 2;
+        const bool Pond = Scene.Z == 1 || FromScene.Z == 1;
+        FRandomStream Rng(++Visit * 157 + Scene.X * 991 + Scene.Y * 337 + FromScene.X * 7 + FromScene.Z);
+        Meadow::Mesh Landing(false), Glow(false);
+        Meadow::Threshold(Landing, Glow, Rng.RandRange(1, 9999), Door, Pond,
+                          Scene.X <= 2 || FromScene.X <= 2);
+        Landing.Apply(Sill, Surface);
+        Glow.Apply(TrailGlow, Haze);
+        // Rust can already have an opponent waiting outside on a failed
+        // dungeon run. Leave in two quick strides with the weapon drawn.
+        Contested = !Fishing && !Run.Text(TEXT("enemy")).IsEmpty();
+        StrideCount = Contested ? 1 : 2;
+        const float Pace = Contested ? 1.12f : Door ? 1.11f : Pond ? 1.20f : .97f;
+        TravelDuration = StrideCount * Pace * Rng.FRandRange(.98f, 1.05f);
+        // Finish the strike in the outgoing location. Only the walk is
+        // delayed, the session continues to receive the original ticks.
+        const float Recover = Contested ? .25f : .58f;
+        TravelStart = Clock + FMath::Max(0.f, Recover - FMath::Min(HitTime, HurtTime));
+    }
+    else
+    {
+        TravelStart = Clock - 10;
+    }
+    Departed = Destination;
+    DepartedLabel = RegionLabel;
+    RegionLabel = FString::Printf(TEXT("ZONE  %02d     /     %s     /     %d OF %d"), Scene.X,
+                                  *Run.Text(TEXT("zone")).ToUpper(), Scene.Y, Run.Number(TEXT("subCount")));
+    Destination = Fishing   ? Run.Object(TEXT("fish"))->GetStringField(TEXT("spot"))
+                  : Dungeon ? Run.Object(TEXT("dungeon"))->GetStringField(TEXT("name"))
+                            : Run.Text(TEXT("place"));
+    Meadow::Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+    Meadow::Backdrop(Ground, Vista, Dust, Mist, Scene.X, Scene.Y, Fishing, Dungeon,
+                     Run.Number(TEXT("sceneColor")));
+    for (auto Part : {GroundPart, VistaPart, MistPart, Motes})
+        Part->SetVisibility(true);
+    Ground.Apply(GroundPart, Arriving);
+    Vista.Apply(VistaPart, Arriving);
+    Mist.Apply(MistPart, Haze);
+    Dust.Apply(Motes, Arriving);
+    LineTime = -1;
+    TravelPose();
+    if (!Move)
+        Sky->RecaptureSky();
+}
+
+float AMeadowHUD::WalkingPhase() const
+{
+    // Leave time at the pier to cast from a planted stance. On the
+    // way out, reel in the float before the first step off the dock.
+    if (LastScene.Z == 1)
+        return FMath::Min(1.f, Travel / .83f);
+    if (FromScene.Z == 1)
+        return FMath::Max(0.f, (Travel - .14f) / .86f);
+    return Travel;
+}
+
+void AMeadowHUD::TravelPose()
+{
+    const bool WasMoving = Travel < 1;
+    Travel = FMath::Clamp((Clock - TravelStart) / TravelDuration, 0.f, 1.f);
+    const bool Moving = Travel < 1;
+    const float P = Rowan::Road(WalkingPhase());
+    // Leave the pond by retracing the walk along the pier.
+    const float Direction = FromScene.Z == 1 ? -1 : 1;
+    const float Distance = StrideCount * 124.f * Direction;
+    const float Edge = (Moving ? 811 * (1 - 2 * P) : -1000) * Direction;
+    const FVector To(0, Distance * (1 - P), 0), From(0, -Distance * P, 0);
+    const float RoomT = (Clock - RoomStart) / .78f;
+    const float RoomWave = RoomT < 1 ? FMath::Square(sin(UE_PI * RoomT)) : 0;
+    Arriving->SetScalarParameterValue(TEXT("Boundary"), Edge);
+    Arriving->SetScalarParameterValue(TEXT("Direction"), Direction);
+    GroundPart->SetWorldLocation(To);
+    VistaPart->SetWorldLocation(To * .58);
+    MistPart->SetWorldLocation(
+        To + FVector(0, Direction * 1350 * (1 - FMath::SmoothStep(.52f, .92f, Travel)), RoomWave * 28));
+    MistPart->SetWorldScale3D(FVector(1, 1 + .29 * RoomWave, 1 + .25 * RoomWave));
+    Motes->SetWorldLocation(To + FVector(0, 30 * sin(Clock * .47), 17 * sin(Clock * .82)));
+    Gate->SetVisibility(LastScene.Z == 2);
+    Gate->SetWorldLocation(
+        To +
+        FVector(0, 0,
+                RoomWave * 167 + (Moving ? 201 * (1 - FMath::SmoothStep(.59, .98, double(Travel))) : 0)));
+    for (auto Part : {OtherGround, OtherVista, OtherMist, OtherMotes, Sill, TrailGlow})
+        Part->SetVisibility(Moving);
+    OtherGate->SetVisibility(Moving && FromScene.Z == 2);
+    if (Moving)
+    {
+        Departing->SetScalarParameterValue(TEXT("Boundary"), Edge);
+        Departing->SetScalarParameterValue(TEXT("Direction"), -Direction);
+        OtherGround->SetWorldLocation(From);
+        OtherVista->SetWorldLocation(From * .58);
+        OtherMist->SetWorldLocation(From -
+                                    FVector(0, Direction * 1350 * FMath::SmoothStep(.08f, .47f, Travel), 0));
+        OtherMotes->SetWorldLocation(From);
+        OtherGate->SetWorldLocation(From + FVector(0, 0, 206 * FMath::SmoothStep(0., .37, double(Travel))));
+        Sill->SetWorldLocation({0, Edge * 1.073, 0});
+        TrailGlow->SetWorldLocation(Sill->GetComponentLocation());
+    }
+    else if (WasMoving)
+    {
+        for (auto Part : {OtherGround, OtherVista, OtherMist, OtherMotes, Sill, TrailGlow})
+            Part->ClearAllMeshSections();
+        Sky->RecaptureSky();
+    }
+    KeyLight->SetIntensity(FMath::Lerp(Daylight(FromScene), Daylight(LastScene), P) + RoomWave * .77f);
+    const auto Light = FMath::Lerp(Lanterns(FromScene), Lanterns(LastScene), P);
+    const float Power = FMath::Max3(Light.R, Light.G, Light.B);
+    for (auto &Lamp : Lamps)
+    {
+        Lamp->SetIntensity(Power * (1 + .15f * RoomWave));
+        if (Power > 0)
+            Lamp->SetLightColor({Light.R / Power, Light.G / Power, Light.B / Power});
+    }
+}
