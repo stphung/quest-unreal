@@ -46,7 +46,7 @@ struct Memory
     FString Tag;
     TMap<int, double> Ages;
     TMap<int, int> Values;
-    void Begin(const View &State, double Time);
+    void Begin(const View &State, double Time, const FString &Name);
 };
 
 class Board
@@ -65,7 +65,7 @@ class Board
     FString Kind;
     C Accent;
     Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock,
-          double TickDuration);
+          double TickDuration, const TCHAR *Section = nullptr);
     bool Paint();
     double N(const TCHAR *K, double Default = 0) const;
     bool B(const TCHAR *K) const;
@@ -115,7 +115,11 @@ class Board
     void Lives(double X, double Y);
     void Mark(double X, double Y, double W, const FString &Label, const FString &Value, C Ink = Ivory);
     void Rule(double X, double Y, double Width);
-    void Keys(const TArray<TPair<FString, FString>> &Items);
+    void Keys(const TArray<TPair<FString, FString>> &Items, const TArray<FString> &Unavailable = {});
+    void Hints();
+    void Weave();
+    void Honors();
+    void TrialCrest(const FString &ID, P Q, double R, bool Alive);
     void Header(const FString &Hint);
     void Side(const FString &Goal, const FString &Guide);
     void Finish();

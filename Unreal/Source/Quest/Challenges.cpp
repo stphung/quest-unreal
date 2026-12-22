@@ -16,9 +16,8 @@ class Lettering : public FCanvasTextItem
     }
 };
 
-void Memory::Begin(const View &State, double Time)
+void Memory::Begin(const View &State, double Time, const FString &Name)
 {
-    const FString Name = State->GetStringField(TEXT("kind"));
     if (Tag != Name || !Last)
     {
         *this = Memory{};
@@ -50,13 +49,13 @@ void Memory::Begin(const View &State, double Time)
 }
 
 Board::Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock,
-             double TickDuration)
+             double TickDuration, const TCHAR *Section)
     : Canvas(CanvasIn), Face(Font), D(*State), History(Record), Now(Clock), TickSeconds(TickDuration),
-      Kind(D.GetStringField(TEXT("kind"))), Accent(Sea)
+      Kind(Section ? FString(Section) : D.GetStringField(TEXT("kind"))), Accent(Sea)
 {
     Scale = FMath::Min(Canvas->SizeX / 1600., Canvas->SizeY / 900.);
     Origin = {(Canvas->SizeX - 1600 * Scale) * .5, (Canvas->SizeY - 900 * Scale) * .5};
-    History.Begin(State, Clock);
+    History.Begin(State, Clock, Kind);
     Batch.Reserve(3500);
 }
 
@@ -308,12 +307,23 @@ void Board::Lives(double X, double Y)
             Gem(Q, 9, 13, Dye(0xff5930));
     }
 }
-void Board::Keys(const TArray<TPair<FString, FString>> &Items)
+void Board::Hints()
+{
+    TArray<TPair<FString, FString>> Choices;
+    for (const auto &Hint : L(TEXT("hints")))
+    {
+        const auto Data = Hint->AsObject();
+        Choices.Add({Data->GetStringField(TEXT("key")), Data->GetStringField(TEXT("label"))});
+    }
+    Keys(Choices);
+}
+
+void Board::Keys(const TArray<TPair<FString, FString>> &Items, const TArray<FString> &Unavailable)
 {
     if (B(TEXT("forfeit")) || !S(TEXT("outcome")).IsEmpty())
         return;
     TArray<TPair<FString, FString>> All = Items;
-    if (!B(TEXT("waiting")) && Kind != TEXT("Menu") &&
+    if (D.HasField(TEXT("outcome")) && !B(TEXT("waiting")) && Kind != TEXT("Menu") &&
         !Items.ContainsByPredicate([](const auto &Item) { return Item.Key == TEXT("Esc"); }))
         All.Add({TEXT("Esc"), TEXT("Forfeit")});
     const double Span = FMath::Min(1390., All.Num() * 276.);
@@ -324,12 +334,18 @@ void Board::Keys(const TArray<TPair<FString, FString>> &Items)
         const double Split = 800 - Span * .5 + (I + .5) * W;
         const double KeyW = FMath::Clamp(25. + Prompt.Key.Len() * 11., 46., W * .54);
         const double X = Split - (KeyW + FMath::Min(W * .41, Prompt.Value.Len() * 10.) + 15) * .5, Y = 842;
-        const bool Primary = B(TEXT("waiting")) || I == 0;
-        Fade(X - 2, Y - 20, KeyW + 4, 42, Primary ? Sun : Brass, Dye(0x6a4426));
+        const bool Dim = Unavailable.Contains(Prompt.Key);
+        const bool Primary = !Dim && (B(TEXT("waiting")) || I == 0);
+        const C StrokeColor = Dim ? Dye(0x394359) : Primary ? Sun : Brass;
+        Fade(X - 2, Y - 20, KeyW + 4, 42, StrokeColor, Dim ? Night : Dye(0x6a4426));
         Fade(X, Y - 18, KeyW, 36, Dye(0x32465c), Dye(0x101727));
         Box(X + 2, Y - 17, KeyW - 4, 2, A(Ivory, .19));
-        Text(Prompt.Key, X + KeyW * .5, Y, 18, Primary ? Sun : Ivory, true, true, KeyW - 9);
-        Text(Prompt.Value, X + KeyW + 13, Y, 19, Mute, false, false, W - KeyW - 19);
+        Text(Prompt.Key, X + KeyW * .5, Y, 18,
+             Dim       ? Dye(0x8e9cac)
+             : Primary ? Sun
+                       : Ivory,
+             true, true, KeyW - 9);
+        Text(Prompt.Value, X + KeyW + 13, Y, 19, Dim ? Dye(0x7e92a7) : Mute, false, false, W - KeyW - 19);
     }
 }
 void Board::Header(const FString &Hint)
@@ -475,6 +491,10 @@ bool Board::Paint()
         Vault();
     else if (Kind == TEXT("Menu"))
         Selection();
+    else if (Kind == TEXT("achievements"))
+        Honors();
+    else if (Kind == TEXT("loom"))
+        Weave();
     else
         return false;
     Finish();

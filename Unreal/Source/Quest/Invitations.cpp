@@ -147,6 +147,11 @@ void Crest(Board &B, const FString &ID, P Q, double R, bool Alive)
     }
 }
 } // namespace
+void Board::TrialCrest(const FString &ID, P Q, double R, bool Alive)
+{
+    Crest(*this, ID, Q, R, Alive);
+}
+
 void Board::Selection()
 {
     const auto &Offers = L(TEXT("offers")), &Tiers = L(TEXT("tiers"));

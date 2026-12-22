@@ -96,7 +96,16 @@ void AMeadowHUD::DrawHUD()
             Trials::Board StageBoard(Canvas, Typeface, *Board, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001);
             if (StageBoard.Paint()) return;
         }
-        else Challenge = {};
+        else
+        {
+            for (const TCHAR *Page : {TEXT("loom"), TEXT("achievements")})
+                if (Overlay->TryGetObjectField(Page, Board))
+                {
+                    Trials::Board Window(Canvas, Typeface, *Board, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001, Page);
+                    if (Window.Paint()) return;
+                }
+            Challenge = {};
+        }
         const TSharedPtr<FJsonObject> *Menu = nullptr;
         if (Overlay->TryGetObjectField(TEXT("lobby"), Menu))
         {
@@ -544,7 +553,16 @@ void AMeadowHUD::DrawHUD()
 
     if (auto Panel = Run.Object(TEXT("panel")))
     {
-        const auto &Bounds = Panel->GetArrayField(TEXT("bounds"));
+        const Trials::List *Area = nullptr, *Rows = nullptr;
+        if (!Panel->TryGetArrayField(TEXT("bounds"), Area) || Area->Num() != 4 ||
+            !Panel->TryGetArrayField(TEXT("runs"), Rows))
+        {
+            Box(425,379,750,142,Ink);
+            Label(TEXT("This screen could not be displayed."),800,421,25,Paper,true);
+            Label(TEXT("[Esc]   Back"),800,472,19,Gold,true);
+            return;
+        }
+        const auto &Bounds = *Area;
         const double L = Bounds[0]->AsNumber(), T = Bounds[1]->AsNumber();
         const double R = Bounds[2]->AsNumber(), B = Bounds[3]->AsNumber();
         if (R<=L || B<=T) return;
@@ -604,9 +622,10 @@ void AMeadowHUD::DrawHUD()
             }
             return false;
         };
-        for (const auto &Entry : Panel->GetArrayField(TEXT("runs")))
+        for (const auto &Entry : *Rows)
         {
             const auto &RunData = Entry->AsArray();
+            if (RunData.Num() < 6) continue;
             const double X = DX + W * RunData[0]->AsNumber(), Y = DY + H * RunData[1]->AsNumber();
             if (RunData[4]->AsNumber())
                 Box(X, Y, W * RunData[2]->AsNumber(), H, RGB(RunData[4]->AsNumber()));
