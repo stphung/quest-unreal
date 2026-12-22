@@ -45,24 +45,6 @@ mod milestone {
     }
 }
 
-mod boards {
-    use quest::{
-        ratatui::{layout::Rect, Frame},
-        ui::{responsive::LayoutContext, *},
-        ActiveMinigame, GameState,
-    };
-    include!(concat!(env!("OUT_DIR"), "/boards.rs"));
-
-    pub(super) fn render(
-        frame: &mut Frame,
-        game: &GameState,
-        achievements: &quest::Achievements,
-        layout: &LayoutContext,
-    ) {
-        draw_right_content(frame, frame.area(), game, achievements, layout);
-    }
-}
-
 pub struct Screens {
     pub overlay: GameOverlay,
     queue: VecDeque<GameOverlay>,
@@ -458,30 +440,32 @@ impl Session {
                 .profiles
                 .lobby
                 .as_ref()
-                .map_or(Value::Null, |l| json!({"lobby":l.view(&self.achievements)}));
+                .map_or(Value::Null, |l| json!({"lobby":l.view(self)}));
         }
         input::check_sigil_animation_timeout(&mut self.ui.market);
-        let board = self.state.active_minigame.as_ref();
-        let (width, height) = match board {
-            Some(
-                ActiveMinigame::Rune(_)
-                | ActiveMinigame::RunicLights(_)
-                | ActiveMinigame::Gomoku(_)
-                | ActiveMinigame::Morris(_)
-                | ActiveMinigame::VaultWarden(_)
-                | ActiveMinigame::Chess(_),
-            ) => (96, 30),
-            _ => (120, 40),
-        };
+        // Keep Quest's priority for modal decisions. A challenge without
+        // another overlay goes directly to the native board, even in real time.
+        let overlay = &self.ui;
+        if matches!(overlay.overlay, GameOverlay::None)
+            && !overlay.haven.showing
+            && !overlay.forge.open
+            && !overlay.market.open
+            && !overlay.deep.open
+            && !overlay.loom.open
+            && overlay.surge.is_none()
+            && overlay.summary.is_none()
+        {
+            if let Some(view) = super::boards::view(&self.state) {
+                return json!({"board":view});
+            }
+        }
+        let (width, height) = (120, 40);
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         let surge = self.ui.surge.take();
         let summary = self.ui.summary.take();
         terminal
             .draw(|frame| {
                 let layout = ui::responsive::LayoutContext::from_frame(frame);
-                if self.state.challenge_menu.is_open || self.state.active_minigame.is_some() {
-                    boards::render(frame, &self.state, &self.achievements, &layout);
-                }
                 let extras = main_helpers::game_context::OverlayExtras {
                     last_save_instant: None,
                     last_save_time: None,
@@ -534,7 +518,7 @@ impl Session {
                 let start = x;
                 while x < width && buffer[(x, y)].fg == c.fg && buffer[(x, y)].bg == c.bg {
                     let sym = buffer[(x, y)].symbol();
-                    text.push(board_glyph(sym, self.state.active_minigame.as_ref()));
+                    text.push(panel_glyph(sym));
                     x += 1;
                 }
                 // The terminal draws a separate desktop save/time indicator.
@@ -560,12 +544,6 @@ impl Session {
                     bounds[1] = bounds[1].min(y);
                     bounds[2] = bounds[2].max(x - r);
                     bounds[3] = bounds[3].max(y + 1);
-                    if matches!(
-                        self.state.active_minigame,
-                        Some(ActiveMinigame::Minesweeper(_))
-                    ) {
-                        text = text.replace("Click to begin", "Enter to begin");
-                    }
                     runs.push(json!([
                         start,
                         y,
@@ -577,74 +555,15 @@ impl Session {
                 }
             }
         }
-        if let Some(ActiveMinigame::VaultWarden(game)) = &self.state.active_minigame {
-            if game.game_result.is_none() {
-                for (i, line) in [
-                    "@  Hero",
-                    "$  Crate",
-                    ".  Goal",
-                    "O  On goal",
-                    "X  Trapped",
-                    "#  Wall",
-                ]
-                .iter()
-                .enumerate()
-                {
-                    runs.push(json!([
-                        width - 24,
-                        17 + i,
-                        line.len(),
-                        0xe4cf94u32,
-                        0,
-                        line
-                    ]));
-                }
-            }
-        }
-        let mut panel = json!({"bounds":bounds,"runs":runs});
-        if matches!(self.ui.overlay, GameOverlay::None)
-            && !self.ui.haven.showing
-            && !self.ui.forge.open
-            && !self.ui.market.open
-            && !self.ui.deep.open
-            && !self.ui.loom.open
-            && self.ui.surge.is_none()
-            && self.ui.summary.is_none()
-        {
-            if let Some(view) = super::boards::view(&self.state) {
-                panel["board"] = view;
-            }
-        }
-        panel
+        json!({"bounds":bounds,"runs":runs})
     }
 }
 
-// The packaged mono face cannot display color emoji or runic Unicode.
-// Map a *cell* including selectors, keeping the blank second cell already
-// provided by ratatui. Never collapse symbols which convey puzzle state.
-fn board_glyph(symbol: &str, game: Option<&ActiveMinigame>) -> char {
+// Map a terminal cell without collapsing a wide glyph's second column.
+fn panel_glyph(symbol: &str) -> char {
     let c = symbol.chars().next().unwrap_or(' ');
-    if let Some(index) = challenges::rune::RUNE_SYMBOLS.iter().position(|v| *v == c) {
-        return if game.is_none() {
-            '✧'
-        } else {
-            (b'1' + index as u8) as char
-        };
-    }
-    if matches!(game, Some(ActiveMinigame::RunicShift(_))) {
-        use challenges::runic_shift::RuneColor;
-        for color in RuneColor::ALL {
-            if color.glyph().starts_with(c) {
-                return match color {
-                    RuneColor::Fire => 'F',
-                    RuneColor::Water => 'W',
-                    RuneColor::Earth => 'E',
-                    RuneColor::Light => 'L',
-                    RuneColor::Frost => 'I',
-                    RuneColor::Arcane => 'A',
-                };
-            }
-        }
+    if challenges::rune::RUNE_SYMBOLS.contains(&c) {
+        return '✧';
     }
     match c {
         '🧙' => '@',
@@ -679,30 +598,15 @@ fn board_glyph(symbol: &str, game: Option<&ActiveMinigame>) -> char {
 }
 
 #[test]
-fn puzzle_glyphs_remain_distinct() {
-    use challenges::rune::{RuneDifficulty, RuneGame, RUNE_SYMBOLS};
-    use challenges::runic_shift::{RuneColor, RunicShiftDifficulty, RunicShiftGame};
-    use std::collections::HashSet;
-    let rune = ActiveMinigame::Rune(RuneGame::new(RuneDifficulty::Novice));
-    let digits: String = RUNE_SYMBOLS
-        .iter()
-        .map(|ch| board_glyph(&ch.to_string(), Some(&rune)))
-        .collect();
-    assert_eq!(digits, "12345678");
-    let surge = ActiveMinigame::RunicShift(RunicShiftGame::new(RunicShiftDifficulty::Novice));
-    let sigils: String = RuneColor::ALL
-        .iter()
-        .map(|r| board_glyph(r.glyph(), Some(&surge)))
-        .collect();
-    assert_eq!(sigils, "FWELIA");
-    for set in [
-        &['🧙', '✅', '🟥', '📦', '⭐', '⬜', '⬛'][..],
-        &['⚑', '☠', '■', '·'],
+fn resource_icons_do_not_consume_neighbouring_cells() {
+    for (symbol, ch) in [
+        ("💎", '◆'),
+        ("⭐", '.'),
+        ("🎣", '~'),
+        ("⚔️", '†'),
+        ("🛡️", '♦'),
+        ("⬛", ' '),
     ] {
-        let cells: HashSet<_> = set
-            .iter()
-            .map(|v| board_glyph(&v.to_string(), None))
-            .collect();
-        assert_eq!(cells.len(), set.len());
+        assert_eq!(panel_glyph(symbol), ch);
     }
 }

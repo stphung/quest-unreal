@@ -81,7 +81,8 @@ fn inputs_and_modal_screens_use_game_state() {
     for (name, challenge) in fixtures::all_challenges(&mut rand::rng()) {
         run.state.active_minigame = Some(challenge);
         let f = snapshot(&mut run);
-        assert!(f["panel"]["runs"].as_array().is_some_and(|r| !r.is_empty()));
+        assert!(f["panel"]["board"]["kind"].is_string());
+        assert!(f["panel"].get("runs").is_none());
         frames.insert(name.into(), f);
     }
     if std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
@@ -232,9 +233,8 @@ fn accept_play_and_dismiss_every_challenge() {
         }
         assert!(changed, "{kind:?} must react to gameplay input");
         let frame = snapshot(&mut s);
-        assert!(frame["panel"]["runs"]
-            .as_array()
-            .is_some_and(|v| !v.is_empty()));
+        assert_eq!(frame["panel"]["board"]["kind"], format!("{kind:?}"));
+        assert!(frame["panel"].get("runs").is_none());
         captures.insert(format!("Play{kind:?}"), frame);
         let finished = |s: &Session| s.state.active_minigame.as_ref().unwrap().has_game_result();
         // Quest ignores input during the computer's turn. Let it complete

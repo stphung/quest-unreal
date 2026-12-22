@@ -116,7 +116,9 @@ impl Session {
             );
         }
         if s.vessel_signal_discovered {
-            return "Act I complete  /  Signal received".into();
+            // The last zone marks the end of this act. The saved signal
+            // remains private while the original release gate is closed.
+            return "Act I complete".into();
         }
         let id = s.current_zone_id();
         if id == LAST_LOOM_ZONE_ID {
@@ -336,7 +338,7 @@ impl Session {
                 ),
             );
         }
-        if s.vessel_signal_discovered {
+        if s.vessel_signal_discovered && vessel::act2_enabled() {
             add(
                 "Vessel signal",
                 if vessel::can_launch(s, l.completed_pattern_count()) {
@@ -406,7 +408,7 @@ impl Session {
             None
         };
         let now = quest::chrono::Utc::now();
-        let mission_eta = party
+        let nearest = party
             .active_missions
             .iter()
             .filter(|m| {
@@ -415,21 +417,62 @@ impl Session {
                     quest::deep::MissionStatus::Active | quest::deep::MissionStatus::EventPending
                 )
             })
-            .map(|m| (m.ends_at - now).num_seconds().max(0))
-            .min();
+            .min_by_key(|m| m.ends_at);
+        let mission_eta = nearest.map(|m| (m.ends_at - now).num_seconds().max(0));
+        // Resolve the nearest ETA and the individual gauges from the same
+        // wall-clock sample. An absent grant timestamp is ready, as in Quest.
+        let core_times = |core: &power_cores::PowerCoreDef| {
+            let last = p
+                .power_core_last_granted
+                .get(&core.achievement_id)
+                .copied()
+                .unwrap_or(0);
+            let elapsed = now.timestamp().saturating_sub(last).max(0);
+            let period = power_cores::fill_duration_secs(core.pr_per_day);
+            (
+                power_cores::fill_ratio(elapsed, period),
+                (period - elapsed).max(0),
+            )
+        };
         let next_core_eta = cores
             .iter()
-            .map(|core| {
-                let last = p
-                    .power_core_last_granted
-                    .get(&core.achievement_id)
-                    .copied()
-                    .unwrap_or(0);
-                let elapsed = (now.timestamp() - last).max(0);
-                power_cores::fill_duration_secs(core.pr_per_day) - elapsed
-            })
+            .map(|core| core_times(core).1)
             .filter(|&seconds| seconds > 0)
             .min();
+        let deep = p.discovered.then(|| {
+            use quest::deep::MercStatus;
+            let (mut available, mut deployed, mut injured) = (0, 0, 0);
+            for merc in party.roster.values() {
+                match merc.status {
+                    MercStatus::Available => available += 1,
+                    MercStatus::OnMission(_) => deployed += 1,
+                    MercStatus::Injured { .. } => injured += 1,
+                    MercStatus::Lost => (),
+                }
+            }
+            let gauges: Vec<_> = power_cores::ALL_POWER_CORES
+                .iter()
+                .map(|core| {
+                    let unlocked = self.achievements.is_unlocked(core.achievement_id);
+                    let (fill, remaining) = if unlocked { core_times(core) } else { (0., 0) };
+                    json!({
+                        "name":core.name, "layer":core.required_layer, "prPerDay":core.pr_per_day,
+                        "unlocked":unlocked, "ready":fill >= 1., "fill":fill,
+                        "remaining":unlocked.then_some(remaining)
+                    })
+                })
+                .collect();
+            json!({
+                "guild":p.guild_rank.display_name(), "marks":party.warband_marks,
+                "frontier":p.frontier_layer(), "deepest":p.deepest_layer_reached,
+                "active":party.active_mission_count(),
+                "capacity":quest::deep::effective_concurrent_missions(p.guild_rank,p.deepest_layer_reached),
+                "events":party.active_missions.iter().filter(|m| m.has_pending_event()).count(),
+                "reports":party.pending_results.len(), "missionProgress":nearest.map(|m| m.progress(now)),
+                "available":available, "onMission":deployed, "injured":injured,
+                "rosterCapacity":p.guild_rank.max_roster(), "prPerDay":rate, "cores":gauges
+            })
+        });
         let gear_power = GEAR_SLOTS
             .iter()
             .zip(self.enhancement.levels)
@@ -458,7 +501,7 @@ impl Session {
             "prestigeEta":prestige_eta,"prestigeBase":tier.multiplier,
             "prestigeMultiplier":quest::DerivedStats::prestige_multiplier(tier.multiplier, &s.attributes),
             "nextPrestigeBonus":next.multiplier - tier.multiplier,"nextUnlocks":prestige_unlocks(next.rank),
-            "missionEta":mission_eta, "nextCoreEta":next_core_eta, "gearPower":gear_power,
+            "deep":deep, "missionEta":mission_eta, "nextCoreEta":next_core_eta, "gearPower":gear_power,
             "sigilSlots":sigil_slots, "sigilUnlocked":s.storm_sigils.slots_unlocked,
             "hint":self.frontier(),"advice":advice,"time":s.play_time_seconds,
             "canPrestige":can_prestige(s),"ready":s.vessel_signal_discovered,
@@ -469,6 +512,8 @@ impl Session {
             "enrage":boss.then_some((BOSS_ENRAGE_SECONDS-s.combat_state.boss_fight_timer).max(0.)),
             "weapon":s.zone_progression.boss_weapon_blocked(&self.achievements).unwrap_or_default(),
             "path":path,"log":logs,"ticker":notes,"enhancements":self.enhancement.levels,
+            "attributeCap":s.get_attribute_cap(),
+            "attributeModifiers":AttributeType::all().map(|k|s.attributes.modifier(k)),
             "attributes":AttributeType::all().map(|k|[k.abbrev().to_string(),s.attributes.get(k).to_string()]),
             "derived":[["Physical",d.physical_damage.to_string()],["Magic",d.magic_damage.to_string()],
                 ["Defense",d.defense.to_string()],["Crit chance",format!("{}%",d.crit_chance_percent)],

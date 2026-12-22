@@ -270,7 +270,112 @@ fn frontier_follows_explicit_region_unlocks_after_spending_prestige() {
 }
 
 #[test]
-fn roster_titles_and_suspension_round_trip_an_isolated_save() {
+fn deep_page_reports_live_mission_crew_and_each_power_core() {
+    use quest::deep::{self, MercArchetype, MercQuality, MercStatus, MissionStatus};
+    use quest::power_cores::ALL_POWER_CORES;
+    let mut run = Session::new();
+    assert_eq!(run.journal().get("deep"), Some(&Value::Null));
+    let now = Utc::now();
+    run.deep = fixtures::deep_state_active(now);
+    fixtures::unlock_power_cores(&mut run.achievements, 2, now.timestamp());
+    let states = [
+        MercStatus::Available,
+        MercStatus::OnMission(1),
+        MercStatus::Injured {
+            recover_at: now + Duration::from_secs(3600),
+        },
+        MercStatus::Lost,
+    ];
+    for (id, status) in (1..).zip(states) {
+        let mut merc = deep::generate_mercenary(
+            id,
+            MercArchetype::Scout,
+            MercQuality::Common,
+            &mut rand::rng(),
+        );
+        merc.status = status;
+        run.deep.prestige.roster.insert(id, merc);
+    }
+    let view = run.journal();
+    let panel = &view["deep"];
+    let p = &run.deep.persistent;
+    assert_eq!(panel["guild"], p.guild_rank.display_name());
+    assert_eq!(
+        panel["capacity"],
+        deep::effective_concurrent_missions(p.guild_rank, p.deepest_layer_reached)
+    );
+    assert_eq!(panel["frontier"], p.frontier_layer());
+    assert_eq!(panel["marks"], run.deep.prestige.warband_marks);
+    assert_eq!(panel["rosterCapacity"], p.guild_rank.max_roster());
+    for key in ["active", "available", "onMission", "injured"] {
+        assert_eq!(panel[key], 1, "{key}");
+    }
+    assert_eq!(panel["events"], 0);
+    assert_eq!(panel["reports"], 0);
+    // The fixture's five-hour mission started three hours ago.
+    assert!((0.60..0.61).contains(&panel["missionProgress"].as_f64().unwrap()));
+    let cores = panel["cores"].as_array().unwrap();
+    assert_eq!(cores.len(), ALL_POWER_CORES.len());
+    for (i, (badge, def)) in cores.iter().zip(ALL_POWER_CORES).enumerate() {
+        assert_eq!(badge["name"], def.name);
+        assert_eq!(badge["layer"], def.required_layer);
+        assert_eq!(badge["prPerDay"], def.pr_per_day);
+        assert_eq!(badge["unlocked"], i < 2);
+        assert_eq!(badge["ready"], i == 1);
+        assert_eq!(badge["remaining"].is_null(), i >= 2);
+    }
+    assert_eq!(
+        panel["prPerDay"],
+        ALL_POWER_CORES[0].pr_per_day + ALL_POWER_CORES[1].pr_per_day
+    );
+    assert!((0.5..0.51).contains(&cores[0]["fill"].as_f64().unwrap()));
+    assert_eq!(cores[0]["remaining"], view["nextCoreEta"]);
+    assert_eq!(cores[1]["remaining"], 0);
+    assert_eq!(cores[1]["fill"], 1.);
+    assert_eq!(cores[2]["fill"], 0.);
+    run.deep.prestige.active_missions[0].status = MissionStatus::EventPending;
+    assert_eq!(run.journal()["deep"]["events"], 1);
+    run.deep.prestige.active_missions.clear();
+    let idle = run.journal();
+    assert_eq!(idle["missionEta"], Value::Null);
+    assert_eq!(idle["deep"]["missionProgress"], Value::Null);
+}
+
+#[test]
+fn character_page_preserves_signed_modifiers_and_hides_the_unreleased_act() {
+    let mut run = Session::new();
+    run.state
+        .attributes
+        .set(AttributeType::Strength, BASE_ATTRIBUTE_VALUE + 6);
+    run.state
+        .attributes
+        .set(AttributeType::Wisdom, BASE_ATTRIBUTE_VALUE - 4);
+    let page = run.journal();
+    assert_eq!(page["attributeCap"], run.state.get_attribute_cap());
+    for attr in AttributeType::all() {
+        assert_eq!(page["attributes"][attr.index()][0], attr.abbrev());
+        assert_eq!(
+            page["attributeModifiers"][attr.index()],
+            run.state.attributes.modifier(attr)
+        );
+    }
+    assert_eq!(page["ready"], false);
+    run.state.vessel_signal_discovered = true;
+    let done = run.journal();
+    assert_eq!(done["ready"], true);
+    assert_eq!(done["hint"], "Act I complete");
+    if !quest::vessel::act2_enabled() {
+        let text = done.to_string().to_ascii_lowercase();
+        for hidden in ["vessel", "signal", "launch", "reserve"] {
+            assert!(!text.contains(hidden), "{hidden}");
+        }
+        run.input("V");
+        assert!(run.state.vessel_signal_discovered);
+        assert!(!run.has_game_panel());
+    }
+}
+
+fn isolated_profile(test_name: &str) -> Option<std::path::PathBuf> {
     // QUEST_DIR is process-global. Isolate the real on-disk save/load test
     // from the terminal game, editor captures and every other unit test.
     use std::{env, fs, process::Command};
@@ -283,10 +388,7 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
         let dir = env::temp_dir().join(format!("quest-bridge-{id}"));
         fs::create_dir(&dir).unwrap();
         let result = Command::new(env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "regression::roster_titles_and_suspension_round_trip_an_isolated_save",
-            ])
+            .args(["--exact", test_name])
             .env(CHILD, &dir)
             .env("QUEST_DIR", dir.join("Saved/QuestProfiles"))
             .env("QUEST_UNREAL_SAVE", "1")
@@ -301,11 +403,133 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
             String::from_utf8_lossy(&result.stderr)
         );
         assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
-        return;
+        return None;
     };
     let dir = std::path::PathBuf::from(root).join("Saved/QuestProfiles");
     assert_eq!(quest::core::paths::get_quest_dir().unwrap(), dir);
     assert!(!dir.exists());
+    Some(dir)
+}
+
+#[test]
+fn original_keys_create_save_resume_and_leave_the_roster() {
+    use quest::challenges::{create_challenge, ChallengeType};
+    let Some(_) =
+        isolated_profile("regression::original_keys_create_save_resume_and_leave_the_roster")
+    else {
+        return;
+    };
+    // Exercise the same UTF-8 commands and lifetime as UE. The child has a
+    // completely empty, disposable account. No seeded saves or debug inputs.
+    let open = || {
+        let session = quest_start();
+        assert!(!session.is_null());
+        unsafe { Box::from_raw(session) }
+    };
+    let close = |session| unsafe { quest_stop(Box::into_raw(session)) };
+    let key = |session: &mut Session, name: &str| {
+        let command = CString::new(name).unwrap();
+        unsafe { quest_input(session, command.as_ptr(), 0) };
+        frame(session)
+    };
+    let type_name = |session: &mut Session, name: &str| {
+        for letter in name.chars() {
+            key(session, &format!("Text:{letter}"));
+        }
+    };
+    let mut first = open();
+    let initial = key(&mut first, "Enter");
+    let page = &initial["panel"]["lobby"];
+    assert_eq!(page["page"], "create");
+    assert_eq!(page["firstLaunch"], true);
+    assert_eq!(page["heroes"], json!([]));
+    for hidden in ["rooms", "totalRooms", "deepest", "enhancements"] {
+        assert_eq!(page.get(hidden), Some(&Value::Null));
+    }
+    type_name(&mut first, "Unfinished");
+    assert_eq!(key(&mut first, "Escape")["quit"], true);
+    close(first);
+
+    let mut game = open();
+    type_name(&mut game, "Nia");
+    let created = key(&mut game, "Enter");
+    let roster = &created["panel"]["lobby"];
+    assert_eq!(roster["firstLaunch"], false);
+    assert_eq!(roster["heroes"][0]["name"], "Nia");
+    for (command, editor) in [("N", "create"), ("R", "rename"), ("D", "delete")] {
+        assert_eq!(key(&mut game, command)["panel"]["lobby"]["page"], editor);
+        if editor == "delete" {
+            type_name(&mut game, "nia");
+            let declined = key(&mut game, "Enter");
+            assert!(!declined["panel"]["lobby"]["warning"]
+                .as_str()
+                .unwrap()
+                .is_empty());
+        }
+        let back = key(&mut game, "Escape");
+        assert_eq!(back["quit"], false);
+        assert_eq!(back["panel"]["lobby"]["heroes"][0]["name"], "Nia");
+    }
+    assert_eq!(key(&mut game, "Enter")["hero"], "Nia");
+    for _ in 0..10 {
+        unsafe { quest_step(&mut *game) };
+    }
+    let played = frame(&game);
+    assert_eq!(played["journal"]["time"], 1);
+    if game.state.challenge_menu.challenges.is_empty() {
+        let home = key(&mut game, "Escape");
+        assert_eq!(home["panel"]["lobby"]["heroes"][0]["time"], 1);
+    } else {
+        key(&mut game, "Escape");
+        key(&mut game, "Enter");
+    }
+    close(game);
+    let mut loaded = open();
+    let restored = key(&mut loaded, "Enter");
+    for field in ["hero", "xp", "level", "equipment", "zoneId", "subId"] {
+        assert_eq!(restored[field], played[field], "{field}");
+    }
+    assert_eq!(restored["journal"]["time"], 1);
+    // Pending challenges require an additional confirmation. Cancel once.
+    loaded
+        .state
+        .challenge_menu
+        .add_challenge(create_challenge(&ChallengeType::Rune));
+    key(&mut loaded, "Escape");
+    assert!(matches!(loaded.ui.overlay, GameOverlay::QuitConfirm));
+    assert_eq!(key(&mut loaded, "Escape")["panel"], Value::Null);
+    key(&mut loaded, "Escape");
+    assert_eq!(
+        key(&mut loaded, "Enter")["panel"]["lobby"]["page"],
+        "heroes"
+    );
+    key(&mut loaded, "D");
+    type_name(&mut loaded, "Nia");
+    assert_eq!(
+        key(&mut loaded, "Enter")["panel"]["lobby"]["heroes"],
+        json!([])
+    );
+    // After deleting the last hero, N still opens an optional editor.
+    let editor = key(&mut loaded, "N");
+    assert_eq!(editor["panel"]["lobby"]["page"], "create");
+    assert_eq!(editor["panel"]["lobby"]["firstLaunch"], false);
+    let home = key(&mut loaded, "Escape");
+    assert_eq!(home["panel"]["lobby"]["page"], "heroes");
+    assert_eq!(home["quit"], false);
+    assert_eq!(key(&mut loaded, "Escape")["quit"], true);
+    close(loaded);
+    let manager = quest::character::manager::CharacterManager::new().unwrap();
+    assert!(manager.list_characters().unwrap().is_empty());
+}
+
+#[test]
+fn roster_titles_and_suspension_round_trip_an_isolated_save() {
+    use std::fs;
+    let Some(dir) =
+        isolated_profile("regression::roster_titles_and_suspension_round_trip_an_isolated_save")
+    else {
+        return;
+    };
     let manager = quest::character::manager::CharacterManager::new().unwrap();
     let original = fixtures::fresh("Orin", Utc::now().timestamp());
     manager.save_character(&original).unwrap();
@@ -346,6 +570,11 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
     );
     assert_eq!(fs::read(dir.join(&filename)).unwrap(), before);
     run.input("Escape");
+    let lobby = &preview(&mut run)["panel"]["lobby"];
+    assert_eq!(lobby["title"], run.title());
+    assert!(!run.title().is_empty());
+    assert_eq!(lobby["heroes"][0]["name"], "Orin");
+    assert_eq!(lobby["score"], run.achievements.achievement_score());
     run.input("Enter");
     assert_eq!(run.state.player_name(), "Orin");
 
@@ -394,4 +623,15 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
     unsafe { quest_input(&mut run, c"Enter".as_ptr(), 0) };
     assert_eq!(frame(&run)["resumed"], false);
     assert_eq!(run.tick, 1);
+
+    run.to_select();
+    run.haven = fixtures::haven_built();
+    run.deep = fixtures::deep_state_active(Utc::now());
+    run.enhancement.discovered = true;
+    run.enhancement.levels = [5, 2, 1, 0, 1, 2, 3];
+    let lobby = &preview(&mut run)["panel"]["lobby"];
+    assert_eq!(lobby["rooms"], run.haven.rooms_built());
+    assert_eq!(lobby["totalRooms"], run.haven.total_rooms());
+    assert_eq!(lobby["deepest"], run.deep.persistent.deepest_layer_reached);
+    assert_eq!(lobby["enhancements"], json!(run.enhancement.levels));
 }

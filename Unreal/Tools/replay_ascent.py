@@ -8,6 +8,7 @@ import argparse
 import ctypes as c
 import json
 import os
+import time
 from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
@@ -102,6 +103,10 @@ for src in stops:
             if src == stops[-1]:
                 for key,tag in [("A","Awards"), ("G","Exchange"),("S","Forge"),("H","Halls"),("L","Patterns"),("D","Warband")]:
                     menu = press(key)
+                    if key == "G":
+                        # Wait for the original Exchange entrance animation.
+                        time.sleep(.23)
+                        menu = press("")
                     assert menu["panel"] and menu["panel"]["runs"],tag
                     captures[tag] = menu
                     if key == "A":

@@ -28,6 +28,10 @@ pub(crate) struct Lobby {
     select: CharacterSelectScreen,
     heroes: Vec<CharacterInfo>,
     page: Page,
+    // Only the mandatory first-launch editor exits the game on Escape.
+    // Opening it later from the roster (even after deleting the last
+    // character) returns to that roster, like the original startup loop.
+    first_launch: bool,
     pub(crate) warning: String,
 }
 
@@ -37,11 +41,12 @@ impl Lobby {
             select: CharacterSelectScreen::new(),
             heroes: manager.list_characters().ok()?,
             page: Page::Heroes,
+            first_launch: false,
             warning: String::new(),
         })
     }
 
-    pub fn view(&self, achievements: &quest::Achievements) -> Value {
+    pub fn view(&self, session: &Session) -> Value {
         let (page, text, warning) = match &self.page {
             Page::Heroes => ("heroes", "", None),
             Page::Create(s) => (
@@ -61,10 +66,20 @@ impl Lobby {
             "ascension":h.ascension_level, "time":h.play_time_seconds,"damaged":h.is_corrupted,
             "class":character::get_adventurer_rank(h.character_level)
         })).collect();
-        json!({"page":page,"heroes":heroes,"cursor":self.select.selected_index,
-               "name":text,"warning":warning.unwrap_or(&self.warning),
-               "canCreate": self.can_create(),
-               "achievements":achievements.unlocked.len()})
+        let deep = &session.deep.persistent;
+        let forge = &session.enhancement;
+        let haven = &session.haven;
+        json!({
+            "page":page, "heroes":heroes, "cursor":self.select.selected_index,
+            "name":text, "warning":warning.unwrap_or(&self.warning),
+            "canCreate":self.can_create(), "firstLaunch":self.first_launch,
+            "title":session.title(), "achievements":session.achievements.unlocked.len(),
+            "score":session.achievements.achievement_score(),
+            "enhancements":forge.discovered.then_some(forge.levels),
+            "rooms":haven.discovered.then(|| haven.rooms_built()),
+            "totalRooms":haven.discovered.then(|| haven.total_rooms()),
+            "deepest":deep.discovered.then_some(deep.deepest_layer_reached)
+        })
     }
 
     fn can_create(&self) -> bool {
@@ -107,10 +122,14 @@ impl Session {
             self.ui.quit = true;
             return;
         };
-        let Some(lobby) = Lobby::new(manager) else {
+        let Some(mut lobby) = Lobby::new(manager) else {
             self.ui.quit = true;
             return;
         };
+        if lobby.heroes.is_empty() {
+            lobby.page = Page::Create(CharacterCreationScreen::new());
+            lobby.first_launch = true;
+        }
         let mut profiles = std::mem::take(&mut self.ui.profiles);
         profiles.lobby = Some(lobby);
         self.ui = Screens::new();
@@ -245,6 +264,10 @@ impl Session {
                     manager,
                     !lobby.heroes.is_empty(),
                 ) {
+                    CreationResult::Quit if lobby.first_launch => {
+                        self.ui.quit = true;
+                        return;
+                    }
                     CreationResult::Created | CreationResult::Cancelled | CreationResult::Quit => {
                         ()
                     }
@@ -273,6 +296,11 @@ impl Session {
                     DeleteResult::Deleted | DeleteResult::Cancelled => (),
                     DeleteResult::DeleteFailed(e) => {
                         lobby.warning = e;
+                        return;
+                    }
+                    DeleteResult::Continue if submitting => {
+                        lobby.warning =
+                            "Enter the hero’s name exactly, including capital letters.".into();
                         return;
                     }
                     _ => return,

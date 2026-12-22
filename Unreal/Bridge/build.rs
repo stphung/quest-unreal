@@ -29,25 +29,6 @@ fn main() {
     );
     let dungeon = section(&roster, "let prefixes = [", "let prefix = prefixes[");
     fs::write(output.join("roster.rs"), format!("{lists}\nfn dungeon_words() -> (Vec<&'static str>,Vec<&'static str>,Vec<&'static str>) {{ {dungeon} (prefixes.to_vec(),roots.to_vec(),suffixes.to_vec()) }}")).unwrap();
-    // Give the original board renderer the whole panel in Unreal. Leave
-    // exploration, fishing and combat with the scene in the 3D viewport.
-    println!("cargo:rerun-if-changed=../../src/ui/mod.rs");
-    let ui = fs::read_to_string("../../src/ui/mod.rs").unwrap();
-    let games = section(
-        &ui,
-        "fn draw_right_content(",
-        "} else if let Some(ref session) = game_state.active_fishing",
-    );
-    fs::write(
-        output.join("boards.rs"),
-        format!(
-            "{}\n}}}}}}}}",
-            games
-                .replace("crate::", "quest::")
-                .replace("    achievements: &", "    _achievements: &")
-        ),
-    )
-    .unwrap();
     // The original input handler owns this dismissal delay. The board uses
     // it only to show when the next keypress will return to the adventure.
     let input = "../../src/input/minigame_input.rs";
