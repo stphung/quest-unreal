@@ -75,7 +75,8 @@ pub struct Screens {
     surge: Option<ChronoSurgeState>,
     summary: Option<ChronoSurgeSummary>,
     pub(crate) profiles: Profiles,
-    last_save: Instant,
+    last_autosave: Instant,
+    pub(super) resumed: bool,
     pub quit: bool,
 }
 impl Screens {
@@ -92,7 +93,8 @@ impl Screens {
             surge: None,
             summary: None,
             profiles: Profiles::default(),
-            last_save: Instant::now(),
+            last_autosave: Instant::now(),
+            resumed: false,
             quit: false,
         }
     }
@@ -177,17 +179,54 @@ impl Session {
         let mut loom_state = &mut self.loom;
         include!(concat!(env!("OUT_DIR"), "/resume.rs"));
         self.state = state;
+        self.ui.last_autosave = Instant::now();
         if let Some(report) = offline_report {
             self.ui.overlay = GameOverlay::OfflineWelcome { report };
         }
         Some(())
     }
+    // Like the terminal, check wall time independently of the monotonic
+    // gameplay timer. Never advance a preview or a stale hero in the lobby.
+    pub(super) fn resume_from_sleep(&mut self) -> bool {
+        if self.ui.profiles.manager.is_none()
+            || self.ui.profiles.lobby.is_some()
+            || matches!(self.ui.overlay, GameOverlay::OfflineWelcome { .. })
+        {
+            return false;
+        }
+        let elapsed_since_save = chrono::Utc::now().timestamp() - self.state.last_save_time;
+        let suspended = include!(concat!(env!("OUT_DIR"), "/suspended.rs"));
+        if !suspended {
+            return false;
+        }
+        if let Some(report) = apply_offline_xp(&mut self.state, &self.haven) {
+            self.ui.overlay = GameOverlay::OfflineWelcome { report };
+        }
+        self.ui.last_autosave = Instant::now();
+        self.ui.resumed = true;
+        self.save();
+        true
+    }
+
+    // This runs even while the encounter overlay stops combat. Milestone
+    // saves stamp their own on-disk time without moving this periodic clock.
+    pub(super) fn autosave_if_due(&mut self, now: Instant) {
+        if self.ui.profiles.manager.is_some()
+            && self.ui.profiles.lobby.is_none()
+            && now.duration_since(self.ui.last_autosave)
+                >= Duration::from_secs(core::constants::AUTOSAVE_INTERVAL_SECONDS)
+        {
+            self.state.last_save_time = chrono::Utc::now().timestamp();
+            self.ui.last_autosave = now;
+            self.save();
+        }
+    }
+
     pub fn save(&mut self) {
         if self.ui.profiles.lobby.is_some() {
             return;
         }
         if let Some(manager) = &self.ui.profiles.manager {
-            self.state.last_save_time = chrono::Utc::now().timestamp();
             save_files(
                 manager,
                 &self.state,
@@ -197,7 +236,6 @@ impl Session {
                 &self.deep,
                 &self.loom,
             );
-            self.ui.last_save = Instant::now();
         }
     }
     fn context(&mut self) -> GameContext<'_> {
@@ -378,10 +416,7 @@ impl Session {
         let tick_result = result;
         include!(concat!(env!("OUT_DIR"), "/queue.rs"));
         self.ui.overlay = overlay;
-        if save
-            || self.ui.last_save.elapsed()
-                >= Duration::from_secs(quest::core::constants::AUTOSAVE_INTERVAL_SECONDS)
-        {
+        if save {
             self.save()
         }
     }
@@ -566,7 +601,21 @@ impl Session {
                 }
             }
         }
-        json!({"bounds":bounds,"runs":runs})
+        let mut panel = json!({"bounds":bounds,"runs":runs});
+        if matches!(self.ui.overlay, GameOverlay::None)
+            && !self.ui.haven.showing
+            && !self.ui.forge.open
+            && !self.ui.market.open
+            && !self.ui.deep.open
+            && !self.ui.loom.open
+            && self.ui.surge.is_none()
+            && self.ui.summary.is_none()
+        {
+            if let Some(view) = super::boards::view(&self.state) {
+                panel["board"] = view;
+            }
+        }
+        panel
     }
 }
 

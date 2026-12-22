@@ -48,7 +48,20 @@ fn main() {
         ),
     )
     .unwrap();
+    // The original input handler owns this dismissal delay. The board uses
+    // it only to show when the next keypress will return to the adventure.
+    let input = "../../src/input/minigame_input.rs";
+    println!("cargo:rerun-if-changed={input}");
+    let handler = fs::read_to_string(input).unwrap();
+    let cooldown = section(&handler, "const GAME_OVER_COOLDOWN:", ";");
+    fs::write(output.join("result_time.rs"), format!("{cooldown};")).unwrap();
     let terminal = fs::read_to_string("../../src/main.rs").unwrap();
+    // Keep the wall-clock gap test in sync with the terminal's suspension
+    // detector. Its tick timers and save destinations belong to the host.
+    let suspended = section(&terminal, "if elapsed_since_save > ", "&& !matches!(")
+        .strip_prefix("if ")
+        .unwrap();
+    fs::write(output.join("suspended.rs"), suspended).unwrap();
     let loader = fs::read_to_string("../../src/main_helpers/update.rs").unwrap();
     let slots = loader
         .lines()

@@ -11,6 +11,75 @@ use quest::{
 };
 use serde_json::Value;
 
+// At high PR the next prestige can be millions of levels away. Sum the
+// original, individually rounded level costs once, then update only the
+// portions that changed as a hero levels, spends PR or changes characters.
+#[derive(Clone, Copy)]
+struct LevelSpan {
+    first: u32,
+    end: u32,
+    xp: u128,
+}
+
+#[derive(Default)]
+pub(super) struct PrestigeXp(std::cell::Cell<Option<LevelSpan>>);
+
+impl PrestigeXp {
+    // Warm the display cache in small slices while the game is collecting
+    // its initial XP samples. No ETA is shown until the original rate exists.
+    pub(super) fn warm(&self, first: u32, end: u32) {
+        let ready = self
+            .0
+            .get()
+            .filter(|span| span.first <= first && first < span.end)
+            .map_or(first, |span| span.end);
+        if ready < end {
+            let slice = (end - first).div_ceil(64);
+            self.between(first, ready.saturating_add(slice).min(end));
+        }
+    }
+
+    pub(super) fn between(&self, first: u32, end: u32) -> u64 {
+        fn sum(from: u32, to: u32) -> u128 {
+            (from..to).map(|lv| u128::from(xp_for_next_level(lv))).sum()
+        }
+        let xp = match self.0.get() {
+            Some(old)
+                if first
+                    .abs_diff(old.first)
+                    .saturating_add(end.abs_diff(old.end))
+                    < end - first =>
+            {
+                old.xp + sum(first, old.first) + sum(old.end, end)
+                    - sum(old.first, first)
+                    - sum(end, old.end)
+            }
+            _ => sum(first, end),
+        };
+        self.0.set(Some(LevelSpan { first, end, xp }));
+        xp.try_into().unwrap_or(u64::MAX)
+    }
+}
+
+// Same order as the terminal hero sheet: zone data first, discoveries last.
+fn prestige_unlocks(rank: u32) -> Vec<&'static str> {
+    let mut names: Vec<_> = quest::zones::get_all_zones()
+        .iter()
+        .filter(|zone| zone.prestige_requirement == rank && rank > 0)
+        .map(|zone| zone.name)
+        .collect();
+    for (requirement, name) in [
+        (HAVEN_MIN_PRESTIGE_RANK, "Haven"),
+        (SOULFORGE_MIN_PRESTIGE_RANK, "Soulforge"),
+        (STORMGLASS_MIN_PRESTIGE_RANK, "Stormglass"),
+    ] {
+        if rank == requirement {
+            names.push(name);
+        }
+    }
+    names
+}
+
 impl Session {
     pub(crate) fn title(&self) -> &'static str {
         self.achievements
@@ -60,12 +129,23 @@ impl Session {
         let Some(zone) = get_zone(next) else {
             return String::new();
         };
-        if id == FINAL_ZONE_ID
-            && !self
+        if id == FINAL_ZONE_ID {
+            // Storm's End unlocks the Expanse directly, even if spending PR
+            // has put this character below the account unlock threshold.
+            return if self
                 .achievements
                 .is_unlocked(AchievementId::TheStormbreaker)
-        {
-            return "Stormbreaker required  /  Storm Forge".into();
+            {
+                String::new()
+            } else {
+                "Stormbreaker required  /  Storm Forge".into()
+            };
+        }
+        // The Expanse and the last Fracture cycle check the saved unlock
+        // directly when advancing to the first zone of the next region.
+        let region_entry = matches!(next, FIRST_FRACTURE_ZONE_ID | FIRST_LOOM_ZONE_ID);
+        if region_entry && z.is_zone_unlocked(next) {
+            return String::new();
         }
         if (FIRST_FRACTURE_ZONE_ID..=LAST_FRACTURE_ZONE_ID).contains(&next)
             && self.deep.persistent.fracture_zone_cap < next
@@ -108,17 +188,52 @@ impl Session {
         if zone.prestige_requirement > s.prestige_rank {
             return format!("Zone {next}  /  Requires P{}", zone.prestige_requirement);
         }
-        if next == FIRST_LOOM_ZONE_ID && !z.is_zone_unlocked(next) {
+        if region_entry {
+            let region = if next == FIRST_LOOM_ZONE_ID {
+                "Loom"
+            } else {
+                "Fracture"
+            };
             return if can_prestige(s) {
-                "Prestige to refresh Loom access".to_string()
+                format!("Prestige to refresh {region} access")
             } else {
                 format!(
-                    "Loom access  /  Prestige at level {}",
+                    "{region} access  /  Prestige at level {}",
                     get_next_prestige_tier(s.prestige_rank).required_level
                 )
             };
         }
         String::new()
+    }
+
+    pub(super) fn fishing_view(&self, session: &quest::FishingSession) -> Value {
+        use quest::fishing::{FishingState, LEVIATHAN_CATCH_CHANCE, RANK_NAMES};
+        let fishing = &self.state.fishing;
+        let max = fishing.rank as usize >= RANK_NAMES.len();
+        let caught = self.achievements.is_unlocked(AchievementId::StormLeviathan);
+        let bonus = fishing.lure_tracking_bonus + fishing.lure_miss_ramp;
+        // Match the ten-pip hunt tracker in ui/stats_prestige.rs. The
+        // percentage switches from bonus to total chance at the last pip.
+        let lure_label = if !fishing.storm_lure_active {
+            "--".to_string()
+        } else if fishing.leviathan_encounters >= 10 {
+            format!("{:.1}%", (LEVIATHAN_CATCH_CHANCE + bonus) * 100.)
+        } else {
+            format!("+{:.1}%", bonus * 100.)
+        };
+        json!({
+            "spot":session.spot_name,"phase":format!("{:?}",session.phase),
+            "total":session.total_fish,"caught":session.fish_caught.len(),
+            "last":session.fish_caught.last().map(|a|a.name.as_str()).unwrap_or_default(),
+            "rank":fishing.rank, "tier":fishing.rank_name(), "maxRank":max,
+            "rankProgress":fishing.fish_toward_next_rank,
+            "rankRequired":FishingState::fish_required_for_rank(fishing.rank),
+            "nextRank":RANK_NAMES.get(fishing.rank as usize).copied().unwrap_or_default(),
+            "leviathanHunt":max && fishing.rank >= MAX_FISHING_RANK && !caught,
+            "leviathanCaught":caught, "leviathanEncounters":fishing.leviathan_encounters,
+            "lure":fishing.storm_lure_active, "lureBonus":bonus, "lureLabel":lure_label,
+            "lureMissRamp":fishing.lure_miss_ramp
+        })
     }
 
     pub(crate) fn journal(&self) -> Value {
@@ -146,10 +261,11 @@ impl Session {
                 s.fishing.total_fish_caught
             ),
         );
-        if s.fishing.leviathan_encounters > 0 {
+        let leviathan = self.achievements.is_unlocked(AchievementId::StormLeviathan);
+        if leviathan || s.fishing.leviathan_encounters > 0 {
             add(
                 "Leviathan",
-                if s.fishing.leviathan_caught {
+                if leviathan {
                     "Caught".into()
                 } else {
                     format!("{} encounters", s.fishing.leviathan_encounters)
@@ -268,8 +384,82 @@ impl Session {
             && s.active_dungeon.is_none()
             && s.active_fishing.is_none();
         let bonuses = &s.cached_prestige_bonuses;
+        let tier = get_prestige_tier(s.prestige_rank);
+        let next = get_next_prestige_tier(s.prestige_rank);
+        let xp_rate = s.xp_per_hour();
+        let remaining = xp_for_next_level(s.player_level()).saturating_sub(s.player_xp());
+        let eta = |xp: u64| {
+            xp_rate
+                .filter(|&rate| rate > 0)
+                .map(|rate| (xp as f64 / rate as f64 * 3600.) as u64)
+        };
+        let prestige_eta = if s.player_level() >= next.required_level {
+            None
+        } else if xp_rate.is_some_and(|r| r > 0) {
+            let future = self
+                .prestige_xp
+                .between(s.player_level() + 1, next.required_level);
+            eta(remaining.saturating_add(future))
+        } else {
+            self.prestige_xp
+                .warm(s.player_level() + 1, next.required_level);
+            None
+        };
+        let now = quest::chrono::Utc::now();
+        let mission_eta = party
+            .active_missions
+            .iter()
+            .filter(|m| {
+                matches!(
+                    m.status,
+                    quest::deep::MissionStatus::Active | quest::deep::MissionStatus::EventPending
+                )
+            })
+            .map(|m| (m.ends_at - now).num_seconds().max(0))
+            .min();
+        let next_core_eta = cores
+            .iter()
+            .map(|core| {
+                let last = p
+                    .power_core_last_granted
+                    .get(&core.achievement_id)
+                    .copied()
+                    .unwrap_or(0);
+                let elapsed = (now.timestamp() - last).max(0);
+                power_cores::fill_duration_secs(core.pr_per_day) - elapsed
+            })
+            .filter(|&seconds| seconds > 0)
+            .min();
+        let gear_power = GEAR_SLOTS
+            .iter()
+            .zip(self.enhancement.levels)
+            .map(|(&slot, level)| {
+                let base = s.equipment.get(slot).as_ref().map_or(0, quest::Item::power);
+                let multiplier = quest::enhancement::enhancement_multiplier(level);
+                let bonus = (base as f64 * multiplier).round() as u32 - base;
+                json!({"base":base,"bonus":bonus})
+            })
+            .collect::<Vec<_>>();
+        let sigil_slots =
+            s.storm_sigils
+                .sigils
+                .iter()
+                .enumerate()
+                .filter_map(|(index, slot)| {
+                    slot.as_ref().map(|sigil| json!({
+                "slot":index + 1, "name":sigil.effect.sigil_name(),
+                "grade":sigil.grade.label(), "value":sigil.effect.format_value(sigil.value)
+            }))
+                })
+                .collect::<Vec<_>>();
         json!({
-            "title":self.title(),"prestigeTier":get_prestige_tier(s.prestige_rank).name,
+            "title":self.title(),"prestigeTier":tier.name,
+            "power":s.cached_power_rating as u64,"xpPerHour":xp_rate,"levelEta":eta(remaining),
+            "prestigeEta":prestige_eta,"prestigeBase":tier.multiplier,
+            "prestigeMultiplier":quest::DerivedStats::prestige_multiplier(tier.multiplier, &s.attributes),
+            "nextPrestigeBonus":next.multiplier - tier.multiplier,"nextUnlocks":prestige_unlocks(next.rank),
+            "missionEta":mission_eta, "nextCoreEta":next_core_eta, "gearPower":gear_power,
+            "sigilSlots":sigil_slots, "sigilUnlocked":s.storm_sigils.slots_unlocked,
             "hint":self.frontier(),"advice":advice,"time":s.play_time_seconds,
             "canPrestige":can_prestige(s),"ready":s.vessel_signal_discovered,
             "challenges":s.challenge_menu.challenges.len(),"pending":self.achievements.pending_notifications.len(),

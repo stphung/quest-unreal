@@ -2,11 +2,16 @@
 #![recursion_limit = "256"]
 #[cfg(test)]
 mod ascent;
+mod boards;
 mod controls;
+#[cfg(test)]
+mod playtests;
 #[cfg(test)]
 mod gallery;
 mod journal;
 mod profiles;
+#[cfg(test)]
+mod regression;
 use quest::{
     character::{get_adventurer_rank, get_next_prestige_tier, AttributeType},
     core::{
@@ -23,6 +28,8 @@ use serde_json::json;
 use std::ffi::{c_char, CString};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+const GEAR_SLOTS: [quest::EquipmentSlot; 7] = [Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring];
+
 pub struct Session {
     state: GameState,
     tick: u32,
@@ -33,6 +40,7 @@ pub struct Session {
     achievements: Achievements,
     loom: LoomState,
     frame: CString,
+    prestige_xp: journal::PrestigeXp,
     ui: controls::Screens,
 }
 
@@ -54,16 +62,18 @@ impl Session {
             achievements: Achievements::default(),
             loom: LoomState::default(),
             frame: CString::default(),
+            prestige_xp: journal::PrestigeXp::default(),
             ui: controls::Screens::new(),
         }
     }
 
     fn step(&mut self) {
-        if self.ui.blocking() || self.advance_surge() {
-            self.render(Vec::new());
-            return;
-        }
-        let events = self.tick_game();
+        let events = if self.resume_from_sleep() || self.ui.blocking() || self.advance_surge() {
+            Vec::new()
+        } else {
+            self.tick_game()
+        };
+        self.autosave_if_due(std::time::Instant::now());
         self.render(events);
     }
 
@@ -88,8 +98,12 @@ impl Session {
     }
     fn render(&mut self, events: Vec<TickEvent>) {
         let panel = self.panel();
+        let resumed = std::mem::take(&mut self.ui.resumed);
         let s = &self.state;
-        let (mut strike, mut hurt, mut crit, mut award) = (0, 0, false, 0);
+        let (mut strike, mut hurt, mut crit, mut award) = (0_u64, 0, false, 0);
+        let mut hits = Vec::new();
+        let (mut reflected, mut healed) = (0, 0);
+        let mut blocked = String::new();
         let mut notice = String::new();
         let mut progress = String::new();
         for event in events {
@@ -110,10 +124,13 @@ impl Session {
             }
             match event {
                 TickEvent::PlayerAttack { damage, was_crit } => {
-                    strike = damage;
-                    crit = was_crit;
+                    hits.push(json!({"damage":damage,"critical":was_crit}));
+                    strike = strike.saturating_add(damage);
+                    crit |= was_crit;
                 }
                 TickEvent::EnemyAttack { damage, .. } => hurt = damage,
+                TickEvent::DamageReflected { damage } => reflected = damage,
+                TickEvent::RegenComplete { healed: hp } => healed = hp,
                 TickEvent::EnemyDefeated { xp_gained, .. }
                 | TickEvent::DungeonBossDefeated { xp_gained, .. }
                 | TickEvent::DungeonEliteDefeated { xp_gained, .. }
@@ -128,7 +145,8 @@ impl Session {
                 }
                 TickEvent::BossEnrage { message } => progress = message,
                 TickEvent::PlayerAttackBlocked { weapon_needed } => {
-                    progress = format!("Blocked   /   {weapon_needed} required")
+                    progress = format!("Blocked   /   {weapon_needed} required");
+                    blocked = weapon_needed;
                 }
                 TickEvent::FractureRegionUnlocked { message, .. }
                 | TickEvent::PatternMilestoneReached { message, .. } => progress = message,
@@ -169,27 +187,31 @@ impl Session {
             get_subzone(s.current_zone_id(), s.current_subzone_id()).expect("Rust zone");
         let palette = quest::enemy_sprites::zone_palette(zone.id);
         let (r, g, b) = quest::enemy_sprites::ansi_to_rgb(palette.primary);
-        let fish=s.active_fishing.as_ref().map(|f|json!({"spot":f.spot_name,"phase":format!("{:?}",f.phase),
-            "total":f.total_fish,"caught":f.fish_caught.len(),"rank":s.fishing.rank,"tier":s.fishing.rank_name(),
-            "last":f.fish_caught.last().map(|a|a.name.as_str()).unwrap_or_default()}));
+        let fish = s.active_fishing.as_ref().map(|f| self.fishing_view(f));
         let dungeon = s.active_dungeon.as_ref().map(|d| {
+            use quest::dungeon::types::{RoomState, RoomType};
             let mut rooms = vec![];
             for room in d.grid.iter().flatten().flatten() {
-                if matches!(room.state, quest::dungeon::types::RoomState::Hidden) {
-                    continue;
-                }
+                // The terminal shows the entire maze and the boss, keeping
+                // other room contents secret until the player visits them.
+                let kind = match (room.state, room.room_type) {
+                    (RoomState::Hidden | RoomState::Revealed, ty) if ty != RoomType::Boss => {
+                        "Unknown".to_string()
+                    }
+                    (_, ty) => format!("{ty:?}"),
+                };
                 rooms.push(json!([
                     room.position.0,
                     room.position.1,
                     format!("{:?}", room.state),
-                    format!("{:?}", room.room_type),
+                    kind,
                     room.connections
                 ]));
             }
             json!({"name":format!("{:?} Dungeon",d.size),"rooms":rooms,"size":d.size.grid_size(),
                 "cleared":d.rooms_cleared,"count":d.room_count(),"key":d.has_key,"xp":d.xp_earned,
                 "room":d.current_room().map(|a|format!("{:?}",a.room_type)).unwrap_or_default(),
-                "moving":d.is_traveling})
+                "moving":d.is_traveling,"player":d.player_position})
         });
         let mut actions = vec!["[A] Achievements"];
         if !s.challenge_menu.challenges.is_empty() {
@@ -221,10 +243,13 @@ impl Session {
         }
         let stats =
             AttributeType::all().map(|a| format!("{}   {}", a.abbrev(), s.attributes.get(a)));
-        let equipment = [Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring].map(|slot| {
+        let equipment = GEAR_SLOTS.map(|slot| {
             let item = s.equipment.get(slot).as_ref();
             // Quest stores decorated names. Match the longest type within this slot.
             let model = item.and_then(|i| {
+                if let Some(id) = i.god_item_id {
+                    return Some(quest::god_items::get_god_item_definition(id).name);
+                }
                 quest::items::names::get_base_name(slot)
                     .iter()
                     .filter(|name| i.base_name.contains(**name))
@@ -261,9 +286,10 @@ impl Session {
             "next":zone.subzones.get(sub.id as usize).map(|next|next.name).unwrap_or(""),
             "sceneColor":u32::from_be_bytes([0,r,g,b]),"fish":fish,"dungeon":dungeon,"panel":panel,
             "archetype":e.map(|v|format!("{:?}",quest::enemy_sprites::get_archetype_for_enemy(&v.name,zone.id))).unwrap_or_default(),
-            "quit":self.ui.quit,"actions":actions.join("     "),"realtime":quest::main_helpers::scene::is_realtime_minigame(s),
+            "resumed":resumed,"quit":self.ui.quit,"actions":actions.join("     "),"realtime":quest::main_helpers::scene::is_realtime_minigame(s),
             "frameMs":quest::core::constants::REALTIME_FRAME_MS,"description":sub.description,
             "strike": strike, "hurt": hurt, "critical": crit, "reward": award, "notice": notice.trim(),
+            "hits":hits,"reflected":reflected,"healed":healed,"blocked":blocked,
             "activity": if s.is_fishing() { "Fishing" } else if s.is_in_dungeon() { "Exploring" } else { "Recovering" }
         });
         self.frame = CString::new(frame.to_string()).unwrap();
@@ -299,10 +325,13 @@ pub unsafe extern "C" fn quest_input(
 ) -> *const c_char {
     let session = unsafe { &mut *session };
     if ms > 0 {
-        session.realtime(ms)
+        if !session.resume_from_sleep() {
+            session.realtime(ms)
+        }
     } else {
         let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
-        session.input(&name)
+        session.input(&name);
+        session.resume_from_sleep();
     }
     session.render(Vec::new());
     session.frame.as_ptr()

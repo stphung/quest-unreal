@@ -1,0 +1,397 @@
+//! Presentation regressions using Quest's original fixtures and event types.
+use super::*;
+use quest::{
+    chrono::Utc,
+    core::constants::*,
+    dungeon::{RoomState, RoomType},
+    fixtures,
+    god_items::GodItemId,
+    input::GameOverlay,
+    AchievementId,
+};
+use serde_json::Value;
+use std::time::{Duration, Instant};
+
+fn frame(run: &Session) -> Value {
+    serde_json::from_slice(run.frame.as_bytes()).unwrap()
+}
+
+fn preview(run: &mut Session) -> Value {
+    run.render(Vec::new());
+    frame(run)
+}
+
+#[test]
+fn combat_reports_ordered_strikes_reflection_healing_and_block_once() {
+    let mut run = Session::new();
+    run.state = fixtures::boss("Rowan", run.state.last_save_time, &mut rand::rng());
+    let hp = run.state.combat_state.player_current_hp;
+    run.render(vec![
+        TickEvent::PlayerAttack {
+            damage: 127,
+            was_crit: true,
+        },
+        TickEvent::PlayerAttack {
+            damage: 45,
+            was_crit: false,
+        },
+        TickEvent::EnemyAttack {
+            enemy_name: "Guard".into(),
+            damage: 19,
+        },
+        TickEvent::DamageReflected { damage: 7 },
+        TickEvent::RegenComplete { healed: 33 },
+    ]);
+    let hit = frame(&run);
+    assert_eq!(
+        hit["hits"],
+        json!([{"damage":127, "critical":true},{"damage":45, "critical":false}])
+    );
+    assert_eq!(hit["strike"], 172);
+    assert_eq!(hit["critical"], true);
+    assert_eq!(hit["hurt"], 19);
+    assert_eq!(hit["reflected"], 7);
+    assert_eq!(hit["healed"], 33);
+    assert_eq!(run.state.combat_state.player_current_hp, hp);
+    run.render(vec![TickEvent::PlayerAttackBlocked {
+        weapon_needed: "Stormbreaker".into(),
+    }]);
+    let blocked = frame(&run);
+    assert_eq!(blocked["blocked"], "Stormbreaker");
+    assert_eq!(blocked["hits"], json!([]));
+    assert_eq!(blocked["reflected"], 0);
+    assert_eq!(blocked["healed"], 0);
+    assert_eq!(preview(&mut run)["blocked"], "");
+}
+
+#[test]
+fn map_preserves_backtracking_and_hides_unexplored_contents() {
+    let mut run = Session::new();
+    let mut dungeon = fixtures::dungeon_in_progress(run.state.current_zone_id());
+    dungeon.player_position = dungeon.entrance_position;
+    dungeon.is_traveling = true;
+    dungeon.get_room_mut(1, 0).unwrap().state = RoomState::Cleared;
+    dungeon.grid[1][0] = Some(quest::Room::new(RoomType::Elite, (0, 1)));
+    dungeon.grid[1][1] = Some(quest::Room::new(RoomType::Boss, (1, 1)));
+    dungeon.boss_position = (1, 1);
+    let count = dungeon.room_count();
+    run.state.active_dungeon = Some(dungeon);
+    let view = &preview(&mut run)["dungeon"];
+    assert_eq!(view["rooms"].as_array().unwrap().len(), count);
+    assert_eq!(view["player"], json!([0, 0]));
+    assert_eq!(view["moving"], true);
+    assert_eq!(view["rooms"][0][2], "Cleared");
+    assert_eq!(view["rooms"][0][4], json!([false, true, false, false]));
+    assert_eq!(view["rooms"][2][2], "Revealed");
+    assert_eq!(view["rooms"][2][3], "Unknown");
+    assert_eq!(view["rooms"][3][2], "Hidden");
+    assert_eq!(view["rooms"][3][3], "Unknown");
+    assert_eq!(view["rooms"][4][3], "Boss");
+}
+
+#[test]
+fn fish_rank_hunt_and_account_trophy_follow_terminal_header() {
+    use quest::fishing::{FishingState, RANK_NAMES};
+    let mut run = Session::new();
+    fixtures::active_fishing_session(&mut run.state);
+    let view = &preview(&mut run)["fish"];
+    assert_eq!(
+        view["rankProgress"],
+        run.state.fishing.fish_toward_next_rank
+    );
+    assert_eq!(
+        view["rankRequired"],
+        FishingState::fish_required_for_rank(run.state.fishing.rank)
+    );
+    assert_eq!(
+        view["nextRank"],
+        RANK_NAMES[run.state.fishing.rank as usize]
+    );
+    assert_eq!(view["last"], "Perch");
+    assert_eq!(view["maxRank"], false);
+    run.state.fishing.rank = MAX_FISHING_RANK;
+    run.state.fishing.leviathan_encounters = 9;
+    run.state.fishing.lure_tracking_bonus = 0.135;
+    run.state.fishing.lure_miss_ramp = 0.005;
+    let idle = preview(&mut run);
+    assert_eq!(idle["fish"]["leviathanHunt"], true);
+    assert_eq!(idle["fish"]["nextRank"], "");
+    assert_eq!(idle["fish"]["lureLabel"], "--");
+    run.state.fishing.storm_lure_active = true;
+    assert_eq!(preview(&mut run)["fish"]["lureLabel"], "+14.0%");
+    run.state.fishing.leviathan_encounters = 10;
+    assert_eq!(preview(&mut run)["fish"]["lureLabel"], "39.0%");
+    // A second hero on this account has never encountered the Leviathan.
+    run.state.fishing.leviathan_encounters = 0;
+    run.achievements.unlock(AchievementId::StormLeviathan, None);
+    let trophy = preview(&mut run);
+    assert_eq!(trophy["fish"]["leviathanCaught"], true);
+    assert_eq!(trophy["fish"]["leviathanHunt"], false);
+    assert!(trophy["journal"]["path"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(["Leviathan", "Caught"])));
+    assert!(!run.state.fishing.leviathan_caught);
+}
+
+#[test]
+fn gear_shows_mythics_enhancement_power_and_noncontiguous_sigils() {
+    let mut run = Session::new();
+    run.state = fixtures::endgame("Rowan", run.state.last_save_time, &mut rand::rng());
+    fixtures::unlock_storm_sigils(&mut run.state);
+    run.state.storm_sigils.sigils.swap(1, 2);
+    let gods = [
+        GodItemId::Asprika,
+        GodItemId::Sleipnir,
+        GodItemId::Megingjord,
+    ];
+    for id in gods {
+        fixtures::equip_god_item(&mut run.state, id);
+    }
+    run.enhancement.levels = [1, 2, 3, 4, 5, 6, 7];
+    let view = preview(&mut run);
+    for (i, slot) in GEAR_SLOTS.iter().enumerate() {
+        let item = run.state.equipment.get(*slot).as_ref().unwrap();
+        let multiplier = quest::enhancement::enhancement_multiplier(run.enhancement.levels[i]);
+        let enhanced = (item.power() as f64 * multiplier).round() as u32;
+        let row = &view["journal"]["gearPower"][i];
+        assert_eq!(row["base"], item.power());
+        assert_eq!(row["bonus"], enhanced - item.power());
+        if let Some(id) = item.god_item_id {
+            assert_eq!(
+                view["equipment"][i][2],
+                quest::god_items::get_god_item_definition(id).name
+            );
+            assert_eq!(view["equipment"][i][3], "God");
+        }
+    }
+    assert_eq!(view["journal"]["sigilUnlocked"], 3);
+    assert_eq!(view["journal"]["sigilSlots"][0]["value"], "+15.0% XP");
+    assert_eq!(view["journal"]["sigilSlots"][0]["grade"], "A");
+    assert_eq!(view["journal"]["sigilSlots"][1]["slot"], 3);
+}
+
+#[test]
+fn level_cost_cache_tracks_prestige_spending_and_hero_changes() {
+    let cache = journal::PrestigeXp::default();
+    for first in 2..55 {
+        cache.warm(first, 5000);
+    }
+    assert_eq!(
+        cache.between(55, 5000),
+        (55..5000).map(xp_for_next_level).sum::<u64>()
+    );
+    for (first, end) in [
+        (2, 10),
+        (3, 10),
+        (3, 25),
+        (8, 15),
+        (4, 17),
+        (4, 17),
+        (50, 100),
+        (80, 80),
+        (1, 9),
+    ] {
+        let exact: u64 = (first..end).map(xp_for_next_level).sum();
+        assert_eq!(cache.between(first, end), exact);
+    }
+}
+
+#[test]
+fn progression_and_deep_timers_use_character_and_account_state() {
+    let mut run = Session::new();
+    let blank = run.journal();
+    for key in [
+        "xpPerHour",
+        "levelEta",
+        "prestigeEta",
+        "missionEta",
+        "nextCoreEta",
+    ] {
+        assert_eq!(blank.get(key), Some(&Value::Null), "{key}");
+    }
+    let now = Utc::now();
+    run.state = fixtures::midgame("Rowan", now.timestamp(), &mut rand::rng());
+    run.state.prestige_rank = SOULFORGE_MIN_PRESTIGE_RANK - 1;
+    run.state.xp_rate_samples.extend([1; 10]);
+    run.state.character_xp = 70;
+    run.state.cached_power_rating = 5432.9;
+    run.deep = fixtures::deep_state_active(now);
+    fixtures::unlock_power_cores(&mut run.achievements, 2, now.timestamp());
+    let tier = quest::character::get_prestige_tier(run.state.prestige_rank);
+    let next = get_next_prestige_tier(run.state.prestige_rank);
+    let total: u64 = (run.state.player_level()..next.required_level)
+        .map(xp_for_next_level)
+        .sum();
+    let view = &preview(&mut run)["journal"];
+    assert_eq!(view["power"], 5432);
+    assert_eq!(view["xpPerHour"], 3600);
+    // The terminal converts to hours first and truncates fractional seconds.
+    let eta = |xp: u64| (xp as f64 / run.state.xp_per_hour().unwrap() as f64 * 3600.) as u64;
+    assert_eq!(
+        view["levelEta"],
+        eta(xp_for_next_level(run.state.player_level()) - 70)
+    );
+    assert_eq!(view["prestigeEta"], eta(total - 70));
+    let mult = quest::DerivedStats::prestige_multiplier(tier.multiplier, &run.state.attributes);
+    assert!((view["prestigeMultiplier"].as_f64().unwrap() - mult).abs() < 1e-9);
+    let unlocks = view["nextUnlocks"].as_array().unwrap();
+    assert!(unlocks.contains(&json!("Soulforge")) && unlocks.contains(&json!("Stormglass")));
+    // Fixture has a mission ending in 2h, one ready core and one still filling.
+    let elapsed = (Utc::now() - now).num_seconds() + 1;
+    assert!((7200 - elapsed..=7200).contains(&view["missionEta"].as_i64().unwrap()));
+    assert!((21600 - elapsed..=21600).contains(&view["nextCoreEta"].as_i64().unwrap()));
+    run.state.character_level = next.required_level;
+    assert_eq!(run.journal()["prestigeEta"], Value::Null);
+    run.state.prestige_rank = HAVEN_MIN_PRESTIGE_RANK - 1;
+    assert!(run.journal()["nextUnlocks"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("Haven")));
+}
+
+#[test]
+fn frontier_follows_explicit_region_unlocks_after_spending_prestige() {
+    let mut run = Session::new();
+    fixtures::advance_to_zone(&mut run.state, FINAL_ZONE_ID, 1);
+    assert!(run.journal()["hint"]
+        .as_str()
+        .unwrap()
+        .contains("Stormbreaker"));
+    run.achievements
+        .unlock(AchievementId::TheStormbreaker, None);
+    assert_eq!(run.journal()["hint"], "");
+    for start in [FIRST_FRACTURE_ZONE_ID, FIRST_LOOM_ZONE_ID] {
+        fixtures::advance_to_zone(&mut run.state, start - 1, 1);
+        run.deep.persistent.fracture_zone_cap = LAST_FRACTURE_ZONE_ID;
+        run.state.zone_progression.unlock_zone(start);
+        assert_eq!(run.journal()["hint"], "");
+    }
+}
+
+#[test]
+fn roster_titles_and_suspension_round_trip_an_isolated_save() {
+    // QUEST_DIR is process-global. Isolate the real on-disk save/load test
+    // from the terminal game, editor captures and every other unit test.
+    use std::{env, fs, process::Command};
+    const CHILD: &str = "QUEST_BRIDGE_TEST_SAVE_ROOT";
+    let Some(root) = env::var_os(CHILD) else {
+        let id = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = env::temp_dir().join(format!("quest-bridge-{id}"));
+        fs::create_dir(&dir).unwrap();
+        let result = Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "regression::roster_titles_and_suspension_round_trip_an_isolated_save",
+            ])
+            .env(CHILD, &dir)
+            .env("QUEST_DIR", dir.join("Saved/QuestProfiles"))
+            .env("QUEST_UNREAL_SAVE", "1")
+            .env("QUEST_UNREAL_ROSTER", "1")
+            .output()
+            .unwrap();
+        fs::remove_dir_all(dir).unwrap();
+        assert!(
+            result.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
+        return;
+    };
+    let dir = std::path::PathBuf::from(root).join("Saved/QuestProfiles");
+    assert_eq!(quest::core::paths::get_quest_dir().unwrap(), dir);
+    assert!(!dir.exists());
+    let manager = quest::character::manager::CharacterManager::new().unwrap();
+    let original = fixtures::fresh("Orin", Utc::now().timestamp());
+    manager.save_character(&original).unwrap();
+    let filename = manager.list_characters().unwrap().remove(0).filename;
+    let before = fs::read(dir.join(&filename)).unwrap();
+
+    let mut run = Session::new();
+    run.resume().unwrap();
+    run.state.last_save_time -= 3600;
+    run.step();
+    assert_eq!(frame(&run)["resumed"], false);
+    assert_eq!(frame(&run)["panel"]["lobby"]["heroes"][0]["name"], "Orin");
+    run.input("!");
+    assert!(
+        matches!(&run.ui.overlay, GameOverlay::BrowserLink {url} if url.ends_with("/issues/new"))
+    );
+    run.input("Escape");
+    run.achievements.unlock(AchievementId::Level100, None);
+    run.input("A");
+    let category = |s: &Session| match &s.ui.overlay {
+        GameOverlay::Achievements { browser, .. } => browser.selected_category,
+        _ => panic!("expected the startup achievements browser"),
+    };
+    let initial = category(&run);
+    for (next, prev) in [("Period", "Comma"), ("Text:>", "Text:<")] {
+        run.input(next);
+        assert_ne!(category(&run), initial);
+        run.input(prev);
+        assert_eq!(category(&run), initial);
+    }
+    run.input("T");
+    run.input("Period");
+    assert_eq!(category(&run), initial);
+    run.input("Enter");
+    assert_eq!(
+        quest::achievements::load_achievements().selected_title,
+        Some(AchievementId::Level100)
+    );
+    assert_eq!(fs::read(dir.join(&filename)).unwrap(), before);
+    run.input("Escape");
+    run.input("Enter");
+    assert_eq!(run.state.player_name(), "Orin");
+
+    run.ui.overlay = GameOverlay::LeviathanCatchMiss {
+        lure_consumed: true,
+    };
+    run.state.play_time_seconds += 1;
+    run.state.last_save_time -= AUTOSAVE_INTERVAL_SECONDS as i64;
+    run.step();
+    assert_eq!(run.tick, 0);
+    run.autosave_if_due(Instant::now() + Duration::from_secs(AUTOSAVE_INTERVAL_SECONDS));
+    assert_eq!(
+        manager.load_character(&filename).unwrap().play_time_seconds,
+        1
+    );
+    assert!(Utc::now().timestamp() - run.state.last_save_time < 5);
+
+    run.state.last_save_time -= 3600;
+    run.step();
+    assert_eq!(run.tick, 0, "no extra combat on the resume frame");
+    assert_eq!(frame(&run)["resumed"], true);
+    let GameOverlay::OfflineWelcome { report } = &run.ui.overlay else {
+        panic!("expected Quest's offline report");
+    };
+    let xp = quest::core::offline::calculate_offline_xp(
+        report.elapsed_seconds,
+        original.prestige_rank,
+        original.attributes.modifier(AttributeType::Wisdom),
+        original.attributes.modifier(AttributeType::Charisma),
+        0.,
+    );
+    assert_eq!(report.xp_gained, xp as u64);
+    let loaded = manager.load_character(&filename).unwrap();
+    assert_eq!(loaded.player_level(), run.state.player_level());
+    assert_eq!(loaded.player_xp(), run.state.player_xp());
+    assert_eq!(preview(&mut run)["resumed"], false);
+    run.input("Enter");
+    run.step();
+    assert_eq!(frame(&run)["resumed"], false);
+    assert_eq!(run.tick, 1);
+
+    // The first callback after waking can also be a real-time frame.
+    run.state.last_save_time -= 3600;
+    unsafe { quest_input(&mut run, c"".as_ptr(), 3_600_000) };
+    assert_eq!(frame(&run)["resumed"], true);
+    unsafe { quest_input(&mut run, c"Enter".as_ptr(), 0) };
+    assert_eq!(frame(&run)["resumed"], false);
+    assert_eq!(run.tick, 1);
+}

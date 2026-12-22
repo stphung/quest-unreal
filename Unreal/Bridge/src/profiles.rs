@@ -122,10 +122,28 @@ impl Session {
 
     // Overlay commands for both the homepage and an active character.
     pub(crate) fn profile_input(&mut self, key: KeyEvent) -> bool {
+        let selecting = self.ui.profiles.lobby.is_some();
+        if selecting {
+            // The startup browser also accepts punctuation shortcuts. Leave
+            // the in-game browser and nested title selector to their handlers.
+            if let GameOverlay::Achievements {
+                browser,
+                title_browser,
+            } = &mut self.ui.overlay
+            {
+                if !title_browser.showing {
+                    match key.code {
+                        KeyCode::Char(',' | '<') => browser.prev_category(),
+                        KeyCode::Char('.' | '>') => browser.next_category(),
+                        _ => return false,
+                    }
+                    return true;
+                }
+            }
+        }
         if self.has_game_panel() {
             return false;
         }
-        let selecting = self.ui.profiles.lobby.is_some();
         if selecting && !matches!(self.ui.profiles.lobby.as_ref().unwrap().page, Page::Heroes) {
             self.edit_name(key.code);
             return true;
@@ -134,6 +152,13 @@ impl Session {
             KeyCode::Char('w' | 'W') => {
                 self.ui.overlay = GameOverlay::BrowserLink {
                     url: quest::core::constants::wiki_url_for_browser(),
+                };
+                true
+            }
+            KeyCode::Char('!') if selecting => {
+                // A local link prompt only, never a report for a previous hero.
+                self.ui.overlay = GameOverlay::BrowserLink {
+                    url: "https://github.com/stphung/quest/issues/new".into(),
                 };
                 true
             }

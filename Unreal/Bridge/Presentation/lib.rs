@@ -1,5 +1,6 @@
 //! Compile the same source modules as the Quest binary, exposing its input,
 //! overlay and event dispatch for use by the Unreal bridge.
+pub use chess_engine;
 pub use ratatui;
 #[path = "../../../src/achievements/mod.rs"]
 pub mod achievements;
