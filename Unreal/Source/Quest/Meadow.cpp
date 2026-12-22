@@ -157,6 +157,7 @@ void AMeadowHUD::BeginPlay()
     Mono = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/DroidSansMono.DroidSansMono"));
     Typeface = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto"));
     auto *Camera = World->SpawnActor<ACameraActor>(FVector(-1550, 0, 365), FRotator(-9.0, 0, 0));
+    RoadCamera = Camera;
     auto *Lens = Camera->GetCameraComponent();
     Lens->SetFieldOfView(38);
     Lens->bConstrainAspectRatio = true;
@@ -536,6 +537,7 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
 
 void AMeadowHUD::Pose()
 {
+    FlightScene();
     Dress();
     const auto FishingNow = Run.Object(TEXT("fish"));
     const auto Dungeon = Run.Object(TEXT("dungeon"));
@@ -869,7 +871,8 @@ void AMeadowHUD::Review()
         }
         constexpr double Rate = 30.;
         static const bool PerFrame = FParse::Param(FCommandLine::Get(), TEXT("QuestFrames"));
-        const int Tick = PerFrame ? Frame : FMath::FloorToInt((Frame * 1000.) / (Rate * Run.Number(TEXT("tickMs"))));
+        const int Tick =
+            PerFrame ? Frame : FMath::FloorToInt((Frame * 1000.) / (Rate * Run.Number(TEXT("tickMs"))));
         if (Tick >= Shots.Num())
         {
             FPlatformMisc::RequestExit(false);
@@ -1059,6 +1062,10 @@ void AMeadowHUD::Tick(float Dt)
 void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
     Run.Close();
+    if (FlightCamera)
+        FlightCamera->Destroy();
+    if (RoadCamera)
+        RoadCamera->Destroy();
     if (Stage)
         Stage->Destroy();
     Super::EndPlay(Reason);

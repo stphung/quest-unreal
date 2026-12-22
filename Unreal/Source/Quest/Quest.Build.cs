@@ -6,7 +6,7 @@ public class Quest : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "InputCore", "Json", "SlateCore", "ProceduralMeshComponent"
+            "Core", "CoreUObject", "Engine", "InputCore", "Json", "RenderCore", "SlateCore", "ProceduralMeshComponent"
         });
     }
 }

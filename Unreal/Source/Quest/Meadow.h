@@ -8,6 +8,7 @@
 #include "MeadowMesh.h"
 #include "RowanMotion.h"
 #include "Bestiary.h"
+#include "Challenges.h"
 #include "Meadow.generated.h"
 
 // Keep text entry and repeated cursor movement in OS event order. Polling
@@ -49,6 +50,11 @@ class AMeadowHUD : public AHUD
     TArray<FString> Shots;
     int32 ReviewFrame = 0;
     UPROPERTY() TObjectPtr<AActor> Stage;
+    UPROPERTY() TObjectPtr<class ACameraActor> RoadCamera;
+    UPROPERTY() TObjectPtr<ACameraActor> FlightCamera;
+    UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FlightParts;
+    bool InFlight = false;
+    void FlightScene();
     UPROPERTY() TObjectPtr<class UFont> Typeface;
     UPROPERTY() TObjectPtr<UFont> Mono;
     UPROPERTY() TObjectPtr<UMaterialInterface> Surface;
@@ -133,6 +139,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sparks;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Spell;
     FQuestSession Run;
+    Trials::Memory Challenge;
     bool Ready = false, Sheet = false, HiddenUI = false, Reviewing = false;
     float Clock = 0, HitTime = 100, HurtTime = 100, RewardTime = 100, NoticeTime = 100;
     float Accumulator = 0, SpawnTime = 0;

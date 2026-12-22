@@ -87,8 +87,16 @@ void AMeadowHUD::DrawHUD()
         Label(Forms?TEXT("ROWAN     /     MOTION STUDY"):TEXT("BESTIARY     /     MOTION STUDY"), 1330, 827, 17, Mist, true, true, 115);
         return;
     }
+    if (!Run.Object(TEXT("panel"))) Challenge = {};
     if (auto Overlay = Run.Object(TEXT("panel")))
     {
+        const TSharedPtr<FJsonObject> *Board = nullptr;
+        if (Overlay->TryGetObjectField(TEXT("board"), Board))
+        {
+            Trials::Board StageBoard(Canvas, Typeface, *Board, Challenge, Clock);
+            if (StageBoard.Paint()) return;
+        }
+        else Challenge = {};
         const TSharedPtr<FJsonObject> *Menu = nullptr;
         if (Overlay->TryGetObjectField(TEXT("lobby"), Menu))
         {

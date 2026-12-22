@@ -1,0 +1,136 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Engine/Canvas.h"
+#include "Dom/JsonObject.h"
+
+namespace Trials
+{
+using C = FLinearColor;
+using P = FVector2D;
+using List = TArray<TSharedPtr<FJsonValue>>;
+using View = TSharedPtr<FJsonObject>;
+
+inline C Dye(uint32 Hex, double Opacity = 1.)
+{
+    C Tint = C::FromSRGBColor(FColor(Hex >> 16, Hex >> 8, Hex, 255));
+    Tint.A = Opacity;
+    return Tint;
+}
+inline C A(C Color, double Alpha)
+{
+    Color.A = Alpha;
+    return Color;
+}
+inline C Mix(C L, C R, double T)
+{
+    return FMath::Lerp(L, R, float(T));
+}
+inline double Smooth(double T)
+{
+    return FMath::SmoothStep(0., 1., T);
+}
+inline P Ray(double Angle)
+{
+    return P(cos(Angle), sin(Angle));
+}
+inline constexpr double Tau = 6.283185307179586;
+inline const C Ivory = Dye(0xfff2cf), Mute = Dye(0xb9cbd2), Night = Dye(0x081120), Coal = Dye(0x060b12),
+               Brass = Dye(0xbe8341), Sun = Dye(0xffd780), Sea = Dye(0x66dfdf), Ruby = Dye(0xff7957),
+               Green = Dye(0x66edac);
+
+struct Memory
+{
+    View Last;
+    double Start = 0, Pulse = 0, End = 0, Change = 0, Lost = -10;
+    int Points = 0, Stock = 0;
+    FString Tag;
+    TMap<int, double> Ages;
+    TMap<int, int> Values;
+    void Begin(const View &State, double Time);
+};
+
+class Board
+{
+    UCanvas *Canvas;
+    UFont *Face;
+    P Origin;
+    double Scale;
+    TArray<FCanvasUVTri> Batch;
+    void Flush();
+
+  public:
+    const FJsonObject &D;
+    Memory &History;
+    double Now;
+    FString Kind;
+    C Accent;
+    Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock);
+    bool Paint();
+    double N(const TCHAR *K, double Default = 0) const;
+    bool B(const TCHAR *K) const;
+    FString S(const TCHAR *K) const;
+    const List &L(const TCHAR *K) const;
+    P Pair(const TCHAR *K, P Missing = {-1, -1}) const;
+    void Tri(P U, P V, P W, C C0, C C1, C C2);
+    void Tri(P U, P V, P W, C Ink)
+    {
+        Tri(U, V, W, Ink, Ink, Ink);
+    }
+    void Quad(P U, P V, P W, P Z, C Ink)
+    {
+        Tri(U, V, W, Ink);
+        Tri(U, W, Z, Ink);
+    }
+    void Fade(double X, double Y, double W, double H, C Top, C Bottom);
+    void Box(double X, double Y, double W, double H, C Ink)
+    {
+        Fade(X, Y, W, H, Ink, Ink);
+    }
+    void Stroke(P U, P V, C Ink, double Width = 2.);
+    void Ellipse(P Center, double Rx, double Ry, C Ink, int Steps = 26);
+    void Light(P Center, double Rx, double Ry, C Ink, int Steps = 24);
+    void Disc(P Center, double R, C Ink, int Steps = 26)
+    {
+        Ellipse(Center, R, R, Ink, Steps);
+    }
+    void Arc(P Center, double R, double Start, double Stop, C Ink, double Width = 2, int Steps = 36);
+    void Ring(P Center, double R, C Ink, double Width = 2, int Steps = 36)
+    {
+        Arc(Center, R, 0, Tau, Ink, Width, Steps);
+    }
+    void Gem(P Center, double Width, double Height, C Ink);
+    void Star(P Center, double R, C Ink);
+    void Line(double X, double Y, double X2, double Y2, C Ink, double Width = 2)
+    {
+        Stroke({X, Y}, {X2, Y2}, Ink, Width);
+    }
+    void Text(const FString &Message, double X, double Y, double Size, C Ink, bool Center = false,
+              bool Bold = true, double Max = 0, int Tracking = 0);
+    double Wrap(const FString &Message, double X, double Y, double Size, C Ink, double Width, double Height);
+    void Frame(double X, double Y, double Width, double Height, C Edge = Brass);
+    void Gauge(double X, double Y, double Width, double Height, double Part, C Ink);
+    void Focus(P Center, double W, double H, C Ink);
+    void Medal(P Center, double R, C Ink);
+    void Lives(double X, double Y);
+    void Mark(double X, double Y, double W, const FString &Label, const FString &Value, C Ink = Ivory);
+    void Rule(double X, double Y, double Width);
+    void Keys(const TArray<TPair<FString, FString>> &Items);
+    void Header(const FString &Hint);
+    void Side(const FString &Goal, const FString &Guide);
+    void Finish();
+    void Skyward();
+    void Clockwork(P Center, double S, double Angle, double Flap);
+    void Serpent();
+    void Breach();
+    void Surge();
+    void Symbol(P Center, int Type, double Size, C DyeOverride = C::Transparent);
+    void Tiles();
+    void Traps();
+    void Matrix();
+    void Runes();
+    void Lights();
+    void Vault();
+    void Tactics();
+    void Selection();
+};
+} // namespace Trials
