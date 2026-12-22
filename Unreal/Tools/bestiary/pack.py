@@ -294,12 +294,29 @@ def animal(m,kind):
                     a=head+V((-49,21*s,-15))
                     m.sweep('Chin',[a,a+V((-16,10*s,3)),a+V((-28,s*12,36)),a+V((-16,s*11,56))],
                             [10,9,5,.2],IVORY,13,4)
-                m.sweep('Head',[p,p+V((18,23*s,28)),p+V((58,19*s,69)),p+V((79,-1*s,93))],
-                        [15,14,8,.2],trim if kind in ('tooth','beast') else IVORY,16)
+                if kind=='fiend':
+                    for j in range(2):
+                        a=p+V((12*j,0,-8*j))
+                        m.sweep('Head',[a,a+V((4,12*s,42)),a+V((-28-21*j,14*s,61+6*j)),a+V((-31-j*25,16*s,85-j*8))],
+                                [14,9,6,.1],mane if j else trim,15,5)
+                        m.sweep('Head',[a+V((0,13*s,16)),a+V((1,21*s,42)),a+V((-34-18*j,20*s,62))],
+                                [2,4,.2],light,11)
+                elif kind=='beast':
+                    for j in range(4):
+                        a=p+V((25*j,4*s,j*2))
+                        m.oval('Head',a,(21,18,20),STEEL,.31,20)
+                        m.horn('Head',a,a+V((9,16*s,19)),a+V((37,19*s,38-j*5)),10,trim)
+                else:
+                    branch=[p,p+V((18,23*s,28)),p+V((58,19*s,69)),p+V((79,-1*s,93))]
+                    m.sweep('Head',branch,[15,14,8,.2],trim if kind=='tooth' else 0x733f51,16)
+                    if kind=='herd':
+                        m.sweep('Head',[v+V((-5,s*3,4)) for v in branch],[11,9,5,.2],IVORY,14)
                 if kind=='herd':
                     for j in range(3):
                         q=p+V((18+j*14,(23-j*2)*s,22+j*14))
-                        m.horn('Head',q,q+V((-17,11*s,21)),q+V((-16,9*s,43)),6,IVORY)
+                        m.horn('Head',q,q+V((-17,11*s,21)),q+V((-16,9*s,43)),8,0x733f51)
+                        q+=V((-2,s*3,1))
+                        m.horn('Head',q,q+V((-17,11*s,21)),q+V((-16,9*s,43)),5,IVORY)
             elif silk:
                 m.sweep('Head',[p+V((-26,0,-2)),p,p+V((19,11*s,26)),p+V((56,s*11,51))],
                         [4,9,11,1],GOLD,13)

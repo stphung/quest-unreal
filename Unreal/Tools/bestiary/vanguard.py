@@ -79,8 +79,13 @@ def skull(m,h,skin,cloth,metal,rim,glow,style,build):
             m.oval(jaw,v(-25,0,8),(8,19,3),GUM,.15)
     for s,side in SIDES:
         y=20*s if brute else 17*s
-        m.eye(head,v(-22,y,22),s,glow,.68 if not brute else .86,not skull and not closed)
-        m.sweep(head,[v(-33,12*s,25),v(-22,22*s,29),v(0,23*s,36)],[2,6,7],metal if closed else INK if style=='hood' else skin,13)
+        if style=='hood':
+            m.eye(head,v(-34,19*s,20),s,glow,.83,False)
+            m.sweep(head,[v(-42,11*s,25),v(-32,23*s,27),v(-11,30*s,35),v(17,23*s,38)],
+                    [2,5,7,1],cloth,15)
+        else:
+            m.eye(head,v(-22,y,22),s,glow,.68 if not brute else .86,not skull and not closed)
+            m.sweep(head,[v(-33,12*s,25),v(-22,22*s,29),v(0,23*s,36)],[2,6,7],metal if closed else skin,13)
         if brute or style in ('fin','crest'):
             m.horn(head,v(4,19*s,19),v(23,36*s,26),v(40,49*s,42),9,skin)
         if brute:

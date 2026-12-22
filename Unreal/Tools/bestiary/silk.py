@@ -70,6 +70,8 @@ def spinner(m,kind):
     head=center+V((-51,0,24 if not ship else 7))
     bow=m.bone('Head',head,head+FRONT*47,root)
     m.pivot('Heddle',center+UP*6,root)
+    if wheel:
+        m.pivot('Axle',center,root)
     reel=m.pivot('Spool',center+UP*12,root)
     spool(m,reel,center+UP*12,ACROSS if wheel else UP,44 if wheel else 37,34 if wheel else 46,colors)
     if style=='spire':

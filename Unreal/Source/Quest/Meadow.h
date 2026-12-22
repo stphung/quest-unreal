@@ -16,11 +16,12 @@ UCLASS()
 class UQuestViewport : public UGameViewportClient
 {
     GENERATED_BODY()
-public:
+  public:
     virtual bool InputKey(const FInputKeyEventArgs &Args) override;
     virtual bool InputChar(FViewport *Source, int32 Id, TCHAR Ch) override;
     TArray<FString> Commands;
-private:
+
+  private:
     bool Printable = false;
     bool Shift = false;
 };
@@ -29,7 +30,7 @@ UCLASS()
 class AMeadowGameMode : public AGameModeBase
 {
     GENERATED_BODY()
-public:
+  public:
     AMeadowGameMode();
 };
 
@@ -37,12 +38,13 @@ UCLASS()
 class AMeadowHUD : public AHUD
 {
     GENERATED_BODY()
-public:
+  public:
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void DrawHUD() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
-private:
+
+  private:
     TSharedPtr<FJsonObject> Take;
     TArray<FString> Shots;
     int32 ReviewFrame = 0;
@@ -51,7 +53,7 @@ private:
     UPROPERTY() TObjectPtr<UFont> Mono;
     UPROPERTY() TObjectPtr<UMaterialInterface> Surface;
     UPROPERTY() TObjectPtr<class UProceduralMeshComponent> Motes;
-    UProceduralMeshComponent* MakePart(bool Shadow = true);
+    UProceduralMeshComponent *MakePart(bool Shadow = true);
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Legs;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Arm;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> OffHand;
@@ -82,14 +84,14 @@ private:
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeadBoot;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Arriving;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Departing;
-    FIntVector LastScene=FIntVector::ZeroValue;
-    FIntVector FromScene=FIntVector::ZeroValue;
-    FIntPoint LastRoom=FIntPoint(-1,-1);
+    FIntVector LastScene = FIntVector::ZeroValue;
+    FIntVector FromScene = FIntVector::ZeroValue;
+    FIntPoint LastRoom = FIntPoint(-1, -1);
     static constexpr float ContactTime = Rowan::Contact;
-    float ArrivalDuration = .63f, ApproachHeight = 1.f, ApproachStride = 26.f;
+    float ArrivalDuration = .63f, ApproachStride = 26.f;
     bool Contested = false;
-    float TravelStart=-10,TravelDuration=1,Travel=1,RoomStart=-10;
-    int Visit=0,StrideCount=0;
+    float TravelStart = -10, TravelDuration = 1, Travel = 1, RoomStart = -10;
+    int Visit = 0, StrideCount = 0;
     FString Destination, Departed, RegionLabel, DepartedLabel;
     void TravelPose();
     float WalkingPhase() const;
@@ -98,32 +100,32 @@ private:
     UPROPERTY() TObjectPtr<class USkeletalMesh> OpponentMesh;
     double EnemyMark = 162, EnemyFront = 100, GuardZ = 98;
     void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action);
-    bool AnimatedReview=false, Studying=false, Forms=false;
+    bool AnimatedReview = false, Studying = false, Forms = false;
     Rowan::StrikePoint BladeTrace, MonsterTrace;
     FString Sequence;
     FString LinePhase;
-    float LineTime=-1, RealtimeMs=0;
-    void SetLocation(bool Fishing,bool Dungeon);
+    float LineTime = -1, RealtimeMs = 0;
+    void SetLocation(bool Fishing, bool Dungeon);
     TOptional<Meadow::Outfit> Appearance;
     void Dress();
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Headgear;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Body;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sword;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Scarf;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Enemy;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> HeroRig;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> BeastRig;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> EnemyShade;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Fallen;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> FallenShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Embers;
     UPROPERTY() TObjectPtr<UPoseableMeshComponent> FallenRig;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Ashes;
     FTransform FallBase;
     FVector FallShade;
-    float FallTime=-10;
-    int32 LastEncounter=0;
-    bool WasRigged=false, Dispersing=false, Retreat=false;
+    float FallTime = -10;
+    int32 LastEncounter = 0;
+    bool Dispersing = false, Retreat = false;
+    Bestiary::Form PastShape;
+    Bestiary::Cue PastCue{}, LiveCue{};
     void RetireEnemy(bool Defeated);
     void FadeEnemy();
     UPROPERTY() TObjectPtr<UMaterialInterface> ContactShade;

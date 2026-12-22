@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "ProceduralMeshComponent.h"
+#include "Bestiary.h"
 
 namespace Meadow
 {
@@ -65,7 +66,9 @@ class Mesh
     }
 
   public:
-    explicit Mesh(bool HighDetail = true) : Detailed(HighDetail) {}
+    explicit Mesh(bool HighDetail = true) : Detailed(HighDetail)
+    {
+    }
 
     void Tri(V A, V B, V C, Finish Paint, V Face = V::ZeroVector)
     {
@@ -342,15 +345,6 @@ class Mesh
             }
     }
 
-    double ReachAtBladeHeight() const
-    {
-        double Reach = 0;
-        for (const auto &Point : Points)
-            if (Point.Z >= 80 && Point.Z <= 134)
-                Reach = FMath::Max(Reach, -Point.Y);
-        return Reach;
-    }
-
     void Apply(UProceduralMeshComponent *Component, UMaterialInterface *Material)
     {
         Component->CreateMeshSection(0, Points, Indices, Normals, Surface, Emission, LocalXY, LocalZ, Colors,
@@ -370,8 +364,14 @@ struct Piece
 {
     FString Model, Rarity;
     bool operator==(const Piece &) const = default;
-    bool Worn() const { return !Model.IsEmpty(); }
-    bool Is(const TCHAR *Type) const { return Model == Type; }
+    bool Worn() const
+    {
+        return !Model.IsEmpty();
+    }
+    bool Is(const TCHAR *Type) const
+    {
+        return Model == Type;
+    }
 };
 struct Outfit
 {
@@ -384,6 +384,5 @@ struct Traveler
         LeadBoot, RearShin, LeadShin;
     explicit Traveler(const Outfit &Gear);
 };
-void ContactPoints(Mesh &M, const FString &Name, bool Boss);
-void Creature(Mesh &M, const FString &Name, bool Boss, const FString &Family, int Zone, uint32 Hue);
-}
+void ContactPoints(Mesh &M, const Bestiary::Form &Shape, UPoseableMeshComponent *Rig);
+} // namespace Meadow

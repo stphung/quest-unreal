@@ -25,7 +25,7 @@ TORNADOES={
     'night':(0x191129,0x382253,0x62417c,LILAC,VIOLET),
     'phantom':(0x13233f,0x3e407b,0x6a9eb5,JADE,PEARL),
     'dissonant':(0x211539,0x8b335e,0xd96872,AMBER,OPAL),
-    'muted':(0x141631,0x25345a,0x356575,AZURE,STEEL),
+    'muted':(0x141631,0x314575,0x63b0ae,AZURE,STEEL),
     'time':(0x3a2551,0x714890,0xe77899,AMBER,GOLD),
 }
 
@@ -38,7 +38,9 @@ def arc(m,bone,center,x,y,begin,end,r0,r1,paint,n=20):
 def storm(m,kind):
     dark,body,edge,glow,trim=TORNADOES[kind]
     regal=kind in ('djinn','wind','time','tempest','prism')
-    flame=kind in ('fire','pyre')
+    airy=kind in ('wind','tempest')
+    prism=kind=='prism'
+    thunder=kind=='storm'
     shade=kind in ('night','phantom','dissonant','muted')
     p=V((4,0,99))
     chest=V((-10,0,136))
@@ -51,17 +53,37 @@ def storm(m,kind):
         a=p+V((i*7,0,-23*i))
         spindle=m.pivot('Whirl'+str(i),a,root)
         wide=51-8*i
-        for j in range(3):
+        if prism:
+            # Thin stone teeth hang point-down, orbiting separately from the mantle.
+            for j in range(5):
+                u=(j+i*.43)*tau/5
+                spoke=V((cos(u),sin(u),0))
+                q=a+spoke*wide
+                crystal(m,spindle,q+UP*11,q+spoke*9-UP*(29+j%2*13),
+                        11-i,body if j%2 else dark,edge)
+            arc(m,spindle,a,ACROSS*wide,FRONT*wide,0,tau,2,2,glow)
+            continue
+        if thunder:
+            for j in range(3):
+                u=(j+i*.38)*tau/3
+                spoke=V((cos(u),sin(u),0))
+                across=V((sin(u),-cos(u),0))
+                q=a+spoke*wide
+                m.sweep(spindle,[q+UP*11+across*24,q,q+across*9-UP*3,q-across*25-UP*29],
+                        [3,7,5,.3],glow if j==0 else edge,7,1)
+            arc(m,spindle,a,ACROSS*wide,FRONT*wide,-.8,3.7,11-i*2,.3,body)
+            continue
+        for j in range(1 if airy else 3):
             band=[]
             for k in range(16):
                 t=k/15
                 u=(j/3.+t*.74)*tau
-                r=wide-17*t
+                r=wide*(1.22 if airy else 1)-17*t
                 band.append(a+V((r*cos(u),r*sin(u),14-43*t)))
-            m.sweep(spindle,band,[.6+15*(1-k/16)**.65 for k in range(16)],
+            m.sweep(spindle,band,[.6+(7 if airy else 15)*(1-k/16)**.65 for k in range(16)],
                     (body,edge,dark)[(j+i)%3],11,2)
             m.sweep(spindle,[v+UP*8 for v in band],[.2+3.2*(1-k/16) for k in range(16)],glow,7,1)
-        if regal:
+        if regal and not airy:
             arc(m,spindle,a,ACROSS*wide,FRONT*wide,-1,3.9,5,1,trim)
 
     m.sweep([root,root,bow,bow,bow],[(10,0,67),p,chest,neck,neck+UP*14],
@@ -98,7 +120,21 @@ def storm(m,kind):
         a=neck+V((-24,s*16,24))
         m.eye(head,a,s,glow,.91,False)
         m.sweep(head,[a+V((-12,-6*s,2)),a+V((0,7*s,9)),a+V((24,10*s,17))],[4,8,4],trim,11)
-        if kind!='djinn':
+        if airy:
+            # Streamers join at a single narrow brow. Leave open sky above the head.
+            for j in range(2):
+                base=neck+V((-17,17*s,37-11*j))
+                m.sweep(head,[base,base+V((31,9*s,14)),base+V((72,7*s,4)),
+                              base+V((127+j*17,13*s,37-j*15))],[8,14,9,.15],edge if j else trim,16,6)
+        elif thunder:
+            # Broken lightning diadem. Each fork has a gap at the metal ferrule.
+            for j in range(2):
+                base=neck+V((j*31-16,16*s,42-8*j))
+                t=base+V((21*j-7,19*s,27))
+                m.sweep(head,[base,t],[13,9],trim,8,1)
+                m.sweep(head,[t+UP*7,t+V((21,s*8,26)),t+V((4,s*11,21)),
+                              t+V((36*j-11,s*19,59))],[7,9,6,.3],glow,7,1)
+        elif kind!='djinn':
             for j in range(3):
                 base=neck+V((j*12-17,17*s,41-j*6))
                 end=base+V((18+j*13,s*13,46-j*4))
@@ -107,7 +143,7 @@ def storm(m,kind):
                 else:
                     m.sweep(head,[base,base+V((3,7*s,19)),end, end+V((-3,s*6,16))],
                             [13,10,6,.2],body if j==1 else trim,12)
-        for j in range(3):
+        for j in range(1 if airy else 3):
             a=neck+V((-22+9*j,s*18,15))
             m.horn(head,a,a+V((16,9*s,-11)),a+V((4,s*7,-35-j*4)),6,body if j%2 else edge)
         # The two open hands shape a bolt as the vortex leans into the cast.
@@ -122,7 +158,7 @@ def storm(m,kind):
         for j in (.16,.74,.91):
             m.sweep(elbow,[b.lerp(c,j-.04),b.lerp(c,j+.06)],[24,24],glow if j<.9 else edge,18)
         m.oval(arm,a,(27,25,23),dark,n=18)
-        for j in range(5):
+        for j in range(0 if airy or thunder else 5):
             q=a+V((8*j-19,s*(17-j),10))
             r=q+V((36+j*4,s*7,39-j*9))
             if kind=='prism':
@@ -146,5 +182,17 @@ def storm(m,kind):
             q=chest+V((7-j*4,s*24,j*3))
             r=q+V((91+j*7,s*37,-19+j*17))
             brush=m.pivot('Smoke'+str(j)+side,q,bow)
+            if prism:
+                crystal(m,brush,q,q+V((112-j*13,46*s,-50+52*j)),19-j,body if j%2 else dark,edge)
+                continue
+            if airy:
+                m.sweep(brush,[q,q+V((45,17*s,9)),r+V((15,s*4,-18)),r+V((79-j*8,s*9,j*16-57))],
+                        [6,11,6,.1],(body,edge,trim,glow)[j],14,5)
+                continue
+            if thunder:
+                t=q+V((65,29*s,-48+j*31))
+                m.sweep(brush,[q,t,t+V((-16,s*3,19)),t+V((59,s*18,-6+j*21))],
+                        [6,13,8,.1],edge if j%2 else glow,9,1)
+                continue
             m.sweep(brush,[q,q+V((34,s*17,j*7)),r,r+V((26,s*4,j*11-9))],
                     [15,14,8,.1],(dark,body,edge,glow)[j],13)

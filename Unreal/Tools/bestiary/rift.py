@@ -69,9 +69,10 @@ def mouth(m,center,chest,radius,colors,kind,wide):
             m.horn(jaw,p(x+4,y,-19),p(x,y*1.11,-11),p(x-1,y*1.13,size-24),5,IVORY,11)
         if not wide or style in ('abyss','wingjaw'):
             for i in range(3 if style in ('brood','wing','abyss') else 1):
-                m.eye(top,p(-38+i*18,(34+4*i)*s,17+11*i),s,light,(1.06-i*.2)*radius,False)
-        m.sweep(top,[p(-59,31*s,14),p(-32,44*s,30),p(-3,39*s,46),p(58,50*s,59)],
-                [5,11,14,.6],skin,15,5)
+                m.eye(top,p(-46+i*14,(39+4*i)*s,18+10*i),s,light,(1.17-i*.2)*radius,False)
+        rim=[p(-62,33*s,21),p(-29,44*s,37),p(-3,39*s,51),p(58,50*s,59)]
+        m.sweep(top,rim,[5,11,14,.6],skin,15,5)
+        m.sweep(top,[v+V((0,5*s,7)) for v in rim],[1,4,6,.1],veil,11,5)
         if style in ('glass','cinder','hooks'):
             crystal(m,top,p(-11,31*s,29),p(38,59*s,83),14,veil,ivory)
         elif style in ('iris','tear','petals','filament','whip'):
@@ -183,6 +184,8 @@ def horror(m,kind):
                     links.append(b)
                     m.sweep(b,[x,x.lerp(y,.2)],[15-i,16-i],ivory if j else veil,12,1)
                 m.sweep(links+[b],path,[17,14,12,13,12,10,7],under if j else skin,18,4)
+                m.sweep(links+[b],[v+ACROSS*s*(14-i) for i,v in enumerate(path)],
+                        [1,3,2,3,4,3,.2],veil if j else ivory,9,4)
                 end=path[-1]
                 m.oval(b,end,(11,9,13),light,n=15)
                 for q in range(-1,2):
