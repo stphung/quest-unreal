@@ -347,14 +347,18 @@ void Board::Breach()
     auto Blocked = [&](int I, int J) {
         return I >= 0 && I < Cols && J >= 0 && J < Rows && Map[J]->AsArray()[I]->AsBool();
     };
+    // One wire per grid line. Opaque captured plates cover the spans
+    // beneath them, with pips only at unsealed intersections.
+    for (int I = 0; I < Cols; ++I)
+        Stroke(Cell(I, 0), Cell(I, Rows), A(Wire, .15), 1.);
+    for (int J = 0; J < Rows; ++J)
+        Stroke(Cell(0, J), Cell(Cols, J), A(Wire, .15), 1.);
     for (int I = 0; I < Cols; ++I)
         for (int J = 0; J < Rows; ++J)
         {
             const P Pos = Cell(I, J);
             if (!Blocked(I, J))
             {
-                Line(Pos.X, Pos.Y, Pos.X + Size, Pos.Y, A(Wire, .15), 1.);
-                Line(Pos.X, Pos.Y, Pos.X, Pos.Y + Size, A(Wire, .15), 1.);
                 Disc(Pos, 1.39, A(Wire, .32), 7);
                 continue;
             }

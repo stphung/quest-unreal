@@ -95,6 +95,10 @@ void Board::Flush()
     Item.BlendMode = SE_BLEND_Translucent;
     Item.TriangleList = MoveTemp(Batch);
     Canvas->DrawItem(Item);
+    // FCanvasTriangleItem submits its vertices synchronously. Keep the
+    // allocation across layers; text still flushes in exact painter order.
+    Batch = MoveTemp(Item.TriangleList);
+    Batch.Reset();
 }
 void Board::Tri(P U, P V, P W, C C0, C C1, C C2)
 {
@@ -124,12 +128,47 @@ void Board::Stroke(P U, P V, C Ink, double Width)
     V += Dir * .25;
     Quad(U - F, V - F, V + F, U + F, Ink);
 }
-void Board::Arc(P Center, double R, double Start, double Stop, C Ink, double Width, int Steps)
+namespace
 {
-    P U = Ray(Start);
+// Retain the exact winding, including the last point at 2 pi. Each
+// resolution occupies one row of N+1 unit vectors in a triangular array.
+const P *CircleRays(int Steps)
+{
+    constexpr int MaxSteps = 128;
+    if (Steps < 1 || Steps > MaxSteps)
+        return nullptr;
+    static const TArray<P> Cache = [] {
+        TArray<P> Points;
+        Points.Reserve((MaxSteps + 1) * (MaxSteps + 2) / 2);
+        Points.Add(P(1, 0)); // unused zero-segment row
+        for (int Count = 1; Count <= MaxSteps; ++Count)
+            for (int I = 0; I <= Count; ++I)
+                Points.Add(Ray(I * Tau / Count));
+        return Points;
+    }();
+    return Cache.GetData() + Steps * (Steps + 1) / 2;
+}
+
+void Fan(Board &Art, P Center, P Radii, C Core, C Rim, int Steps)
+{
+    const P *Points = CircleRays(Steps);
+    P U = Center + P(Radii.X, 0);
     for (int I = 1; I <= Steps; ++I)
     {
-        const P V = Ray(Start + (Stop - Start) * I / Steps);
+        const P V = Center + (Points ? Points[I] : Ray(I * Tau / Steps)) * Radii;
+        Art.Tri(Center, U, V, Core, Rim, Rim);
+        U = V;
+    }
+}
+} // namespace
+
+void Board::Arc(P Center, double R, double Start, double Stop, C Ink, double Width, int Steps)
+{
+    const P *Points = Start == 0. && Stop == Tau ? CircleRays(Steps) : nullptr;
+    P U = Points ? Points[0] : Ray(Start);
+    for (int I = 1; I <= Steps; ++I)
+    {
+        const P V = Points ? Points[I] : Ray(Start + (Stop - Start) * I / Steps);
         Quad(Center + U * (R - Width * .5), Center + U * (R + Width * .5), Center + V * (R + Width * .5),
              Center + V * (R - Width * .5), Ink);
         U = V;
@@ -137,16 +176,11 @@ void Board::Arc(P Center, double R, double Start, double Stop, C Ink, double Wid
 }
 void Board::Ellipse(P Center, double Rx, double Ry, C Ink, int Steps)
 {
-    for (int I = 0; I < Steps; ++I)
-        Tri(Center, Center + Ray(I * Tau / Steps) * P(Rx, Ry),
-            Center + Ray((I + 1) * Tau / Steps) * P(Rx, Ry), Ink);
+    Fan(*this, Center, {Rx, Ry}, Ink, Ink, Steps);
 }
 void Board::Light(P Center, double Rx, double Ry, C Ink, int Steps)
 {
-    const C Clear = A(Ink, 0);
-    for (int I = 0; I < Steps; ++I)
-        Tri(Center, Center + Ray(I * Tau / Steps) * P(Rx, Ry),
-            Center + Ray((I + 1) * Tau / Steps) * P(Rx, Ry), Ink, Clear, Clear);
+    Fan(*this, Center, {Rx, Ry}, Ink, A(Ink, 0), Steps);
 }
 void Board::Gem(P Center, double Width, double Height, C Ink)
 {
@@ -389,7 +423,10 @@ void Board::LiveNotice(const FJsonObject &Notice)
     const FString Key = Hints[0]->AsObject()->GetStringField(TEXT("key"));
     const FString Badge = Notice.GetStringField(TEXT("badge"));
     const FString Sub = Notice.GetStringField(TEXT("sub"));
-    const FString Title = Notice.GetStringField(TEXT("title"));
+    FString Title = Notice.GetStringField(TEXT("title"));
+    FString OfflineXP;
+    if (Notice.TryGetStringField(TEXT("xp"), OfflineXP) && !OfflineXP.IsEmpty())
+        Title += TEXT("    ·    +") + OfflineXP + TEXT(" XP");
     const double Pulse = .5 + .5 * sin(5 * Now);
     Fade(68, 793, 1464, 98, Mix(Tint, Dye(0x18243a), .9), Dye(0x0a1120));
     Line(68, 793, 1532, 793, A(Tint, .65), 2);
@@ -408,6 +445,14 @@ void Board::LiveNotice(const FJsonObject &Notice)
     Text(TEXT("ROUND IN PROGRESS"), 1200, 824, 15, Sun, false, true, 301, 111);
     Text(TEXT("Dismiss to regain control"), 1200, 858, 21, Ivory, false, false, 304);
 }
+bool DrawsBackdrop(const FString &Kind)
+{
+    return Kind == TEXT("Snake") || Kind == TEXT("Jezzball") || Kind == TEXT("RunicShift") ||
+           Kind == TEXT("ShardFusion") || Kind == TEXT("RunicLights") || Kind == TEXT("Sudoku") ||
+           Kind == TEXT("Minesweeper") || Kind == TEXT("Chess") || Kind == TEXT("Go") ||
+           Kind == TEXT("Gomoku") || Kind == TEXT("Morris") || Kind == TEXT("Rune");
+}
+
 void Board::Header(const FString &Hint)
 {
     // The same brass frame as the overworld, lit by the active game.
@@ -422,6 +467,14 @@ void Board::Header(const FString &Hint)
         Fade(0, 747, 1600, 153, Dye(0x101829), Dye(0x071021));
         Box(0, 164, 93, 584, Dye(0x101829));
         Box(984, 164, 616, 584, Dye(0x101829));
+    }
+    else if (DrawsBackdrop(Kind))
+    {
+        // Fill any letterbox area too. A low pool of reflected light keeps
+        // the playfield legible independently of the region it was found in.
+        const P Pad = Origin / FMath::Max(.001, Scale);
+        Fade(-Pad.X - 1, -Pad.Y - 1, 1602 + 2 * Pad.X, 902 + 2 * Pad.Y, Dye(0x0b1929), Dye(0x0c111e));
+        Light({819, 453}, 880, 588, A(Dye(0x687d99), .095));
     }
     else
         Fade(0, 0, 1600, 900, A(Dye(0x050d19), .93), A(Dye(0x0b0d1a), .955));

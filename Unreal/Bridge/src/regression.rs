@@ -579,6 +579,8 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
     assert_eq!(lobby["score"], run.achievements.achievement_score());
     run.input("Enter");
     assert_eq!(run.state.player_name(), "Orin");
+    assert_eq!(preview(&mut run)["resumed"], true);
+    assert_eq!(preview(&mut run)["resumed"], false);
 
     run.ui.overlay = GameOverlay::LeviathanCatchMiss {
         lure_consumed: true,

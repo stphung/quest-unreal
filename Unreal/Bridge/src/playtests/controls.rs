@@ -556,6 +556,81 @@ fn strategy_occupied_points_do_not_place_another_stone() {
 }
 
 #[test]
+fn offline_welcome_tracks_live_hazards_and_expands_when_they_stop() {
+    use quest::{input::GameOverlay, main_helpers::offline::apply_offline_xp, ui::game_common};
+
+    // Use the original offline award on a temporary in-memory hero. The
+    // save/resume tests cover the OS clock gap and persistence separately.
+    fn wake(s: &mut Session) -> String {
+        s.state.last_save_time = quest::chrono::Utc::now().timestamp() - 3600;
+        let report = apply_offline_xp(&mut s.state, &s.haven).unwrap();
+        let xp = game_common::format_number(report.xp_gained);
+        s.ui.overlay = GameOverlay::OfflineWelcome { report };
+        xp
+    }
+
+    let mut review = TrialReview::default();
+    for (kind, label, motion) in [
+        (Kind::FlappyBird, "Sky", "scroll"),
+        (Kind::Snake, "Snake", "body"),
+        (Kind::RunicShift, "Sigils", "rise"),
+        (Kind::Jezzball, "Containment", "balls"),
+    ] {
+        let mut p = Play::enter(&kind, 3);
+        p.key("SpaceBar");
+        p.s.realtime(45);
+        let xp = wake(&mut p.s);
+        let before = review.shot(label, &mut p.s);
+        assert_eq!(before["alert"]["mode"], "OfflineWelcome");
+        assert_eq!(before["alert"]["xp"], xp);
+        assert_eq!(before["alert"]["hints"][0]["key"], "Any key");
+        p.s.realtime(100);
+        let mut after = p.s.panel()["board"].take();
+        assert_ne!(before[motion], after[motion], "{label} froze on wake");
+        assert_eq!(after["alert"], before["alert"]);
+        after.as_object_mut().unwrap().remove("alert");
+        p.s.input("Escape");
+        assert_eq!(p.s.panel()["board"], after, "dismissal also forfeited");
+    }
+    review.publish("TrialWake");
+
+    for (kind, keys) in [
+        (Kind::FlappyBird, &[][..]),
+        (Kind::Snake, &["SpaceBar", "Escape"][..]),
+        (Kind::Chess, &[][..]),
+    ] {
+        let mut p = Play::enter(&kind, 0);
+        for key in keys {
+            p.key(key);
+        }
+        let xp = wake(&mut p.s);
+        let full = p.s.panel()["decision"].take();
+        assert_eq!(full["mode"], "OfflineWelcome");
+        assert_eq!(full["xp"], xp);
+        assert_eq!(full["stats"][0]["label"], "XP gained");
+        assert_eq!(full["lines"][0]["label"], "Offline rate");
+    }
+
+    // A previously moving game can stop before the player responds.
+    let mut p = Play::enter(&Kind::Snake, 3);
+    p.key("SpaceBar");
+    let xp = wake(&mut p.s);
+    assert_eq!(p.s.panel()["board"]["alert"]["xp"], xp);
+    for _ in 0..100 {
+        if p.done() {
+            break;
+        }
+        p.s.realtime(100);
+    }
+    assert!(p.done());
+    assert_eq!(p.s.panel()["decision"]["xp"], xp);
+    p.s.input("Enter");
+    let board = p.s.panel()["board"].take();
+    assert_eq!(board["outcome"], "Loss");
+    assert_eq!(board["closeInMs"], -1, "dismissal started result cooldown");
+}
+
+#[test]
 fn notices_preserve_the_live_round_and_exact_input_priority() {
     use quest::{TickEvent, TickResult};
 

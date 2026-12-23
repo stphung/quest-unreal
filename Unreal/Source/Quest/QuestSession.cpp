@@ -28,6 +28,7 @@ class FQuestSession::FOwner final : public FRunnable
     void (*StopSession)(void *) = nullptr;
     FString Name, Result;
     uint64 Milliseconds = 0;
+    double Finished = 0;
     bool Pending = false;
     void Submit(EAction Next)
     {
@@ -80,6 +81,7 @@ class FQuestSession::FOwner final : public FRunnable
                 Data =
                     (Action == EAction::Input) ? Input(Game, TCHAR_TO_UTF8(*Name), Milliseconds) : Step(Game);
             Result = Data ? FString(UTF8_TO_TCHAR(Data)) : FString();
+            Finished = FPlatformTime::Seconds();
             Done->Trigger();
         }
     }
@@ -98,11 +100,12 @@ class FQuestSession::FOwner final : public FRunnable
     {
         return Pending;
     }
-    bool Collect(bool Block, FString &Json)
+    bool Collect(bool Block, FString &Json, double &At)
     {
         if (!Pending || !Done->Wait(Block ? MAX_uint32 : 0u))
             return false;
         Pending = false;
+        At = Finished;
         Json = MoveTemp(Result);
         return true;
     }
@@ -148,7 +151,7 @@ void FQuestSession::BeginStep()
 FQuestSession::EResult FQuestSession::Collect(bool Block)
 {
     FString Data;
-    if (!Owner->Collect(Block, Data))
+    if (!Owner->Collect(Block, Data, CompletedAt))
         return EResult::Thinking;
     TSharedPtr<FJsonObject> NewFrame;
     if (Data.IsEmpty() || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Data), NewFrame) ||

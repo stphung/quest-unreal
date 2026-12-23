@@ -439,6 +439,9 @@ impl Session {
                 } else {
                     self.ui.profiles.selected_row = index;
                     self.ui.profiles.lobby = None;
+                    // Quest initializes both play clocks after the hero loads.
+                    // Do not charge this session for time spent on the roster.
+                    self.ui.resumed = true;
                     self.save();
                 }
             }

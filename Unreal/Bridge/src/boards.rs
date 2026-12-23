@@ -186,6 +186,18 @@ fn a_pending_concession_cannot_override_a_mate_or_stalemate() {
     assert_eq!(display(ChessResult::Loss)["forfeit"], true);
 }
 
+// A discovery or achievement can cover the board while the next tick
+// still needs to compute the opponent's move.
+pub fn thinking(state: &GameState) -> bool {
+    match state.active_minigame.as_ref() {
+        Some(Game::Chess(g)) => g.ai_thinking,
+        Some(Game::Gomoku(g)) => g.ai_thinking,
+        Some(Game::Go(g)) => g.ai_thinking,
+        Some(Game::Morris(g)) => g.ai_thinking,
+        _ => false,
+    }
+}
+
 pub fn view(state: &GameState) -> Option<Value> {
     macro_rules! board {
         ($g:ident,$kind:ident,$fields:expr) => {

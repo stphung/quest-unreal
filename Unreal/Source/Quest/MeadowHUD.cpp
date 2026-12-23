@@ -293,7 +293,6 @@ void AMeadowHUD::DrawInterface()
                 Folio.Rule(898, 735, 635);
                 Folio.Text(FString::Printf(TEXT("[A]  Achievements    %d"), Lobby.GetIntegerField(TEXT("achievements"))),
                            897, 779, 20, Gold);
-                Folio.Text(TEXT("[W]  Wiki      [!]  Report"), 1160, 779, 19, Mist, false, true, 229);
                 Folio.Text(TEXT("[Esc]  Quit"), 1417, 779, 20, Mist);
                 TArray<FString> Progress;
                 if (Folio.N(TEXT("totalRooms")) > 0)
@@ -374,10 +373,11 @@ void AMeadowHUD::DrawInterface()
     {
         const bool Fresh = Run.Flag(TEXT("justSaved"));
         const Tint Color = Fresh ? Jade : Tint(.59, .69, .73, .90);
-        Line(963, 49, 967, 53, Color, 2);
-        Line(967, 53, 975, 43, Color, 2);
+        const double X = Dungeon ? 892 : 963;
+        Line(X, 49, X + 4, 53, Color, 2);
+        Line(X + 4, 53, X + 12, 43, Color, 2);
         const FString LabelText = TEXT("Saved  ") + SavedAt;
-        Label(LabelText, 984, 48, Fit(LabelText, 16, 145), Color, false, false);
+        Label(LabelText, X + 21, 48, Fit(LabelText, 16, 145), Color, false, false);
     }
 
     // Sunrise crest and location.

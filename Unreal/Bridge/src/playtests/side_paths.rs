@@ -170,6 +170,18 @@ fn closing_during_hammering_spends_nothing_until_the_blow_lands() {
 }
 
 #[test]
+fn the_worker_can_see_a_go_search_behind_an_overlay() {
+    let mut p = Play::enter(&Kind::Go, 0);
+    p.key("Enter");
+    assert_eq!(frame(&mut p.s, vec![])["opponentThinking"], true);
+    p.s.ui.overlay = GameOverlay::HavenDiscovery;
+    let shown = frame(&mut p.s, vec![]);
+    assert_eq!(shown["panel"]["decision"]["mode"], "HavenDiscovery");
+    assert_eq!(shown["opponentThinking"], true);
+    assert_eq!(p.s.tick, 0);
+}
+
+#[test]
 fn quitting_a_paid_trial_does_not_create_a_win_or_duplicate_invitation() {
     let account = Account::new(&veteran());
     let mut s = account.open();

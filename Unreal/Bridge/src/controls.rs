@@ -504,6 +504,7 @@ impl Session {
             && matches!(
                 overlay.overlay,
                 GameOverlay::AchievementUnlocked { .. }
+                    | GameOverlay::OfflineWelcome { .. }
                     | GameOverlay::HavenDiscovery
                     | GameOverlay::SoulforgeDiscovery
                     | GameOverlay::StormglassDiscovery

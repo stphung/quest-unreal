@@ -27,7 +27,9 @@ def test(mode, checkpoint, port):
         env.update(QUEST_UNREAL_SAVE="1", QUEST_DIR=str(profiles), QUEST_CLI_DIR=str(terminal))
         for option in ("QUEST_UNREAL_ROSTER", "QUEST_ACT2", "QUEST_DEBUG"):
             env.pop(option, None)
-        if mode == "New":
+        if mode == "Cadence":
+            pass  # Disposable single hero, no roster or checkpoint.
+        elif mode == "New":
             env["QUEST_UNREAL_ROSTER"] = "1"
         else:
             # Only import checkpoints from the isolated original-clock run.
@@ -51,13 +53,14 @@ def test(mode, checkpoint, port):
             print(f"{mode} from {checkpoint.name}", flush=True)
         def play(scenario):
             log = DECK / f"{scenario}-{port}.log"
+            options = ["-ExecCmds=t.MaxFPS 24"] if scenario == "Cadence" else []
             with log.open("w") as stream:
                 result = subprocess.run([
                     str(EDITOR), str(ROOT / "Quest.uproject"), "-game", "-RenderOffscreen",
                     "-unattended", "-NoSplash", "-NoSound", "-NoP4", "-windowed",
                     "-ResX=1600", "-ResY=900", "-ForceRes", "-stdout", "-FullStdOutLogOutput",
                     "-QuestRelease", "-Messaging", f"-port={port}", f"-ModelContextProtocolPort={port+31}",
-                    f"-QuestProbe={scenario}",
+                    f"-QuestProbe={scenario}", *options,
                 ], env=env, stdout=stream, stderr=subprocess.STDOUT, timeout=240)
             output = log.read_text(errors="replace")
             errors = False
@@ -103,7 +106,7 @@ def test(mode, checkpoint, port):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["Go", "New", "Panels", "Import"], nargs="+")
+    parser.add_argument("mode", choices=["Go", "New", "Panels", "Import", "Cadence"], nargs="+")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--port", type=int, default=8031)
     args = parser.parse_args()

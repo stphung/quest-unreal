@@ -3,6 +3,47 @@
 #include "Engine/World.h"
 #include "UnrealClient.h"
 
+// Measure scene presentation separately from reading back PNGs.
+// The same snapshots, action sequence and warmup are used on every run.
+void AMeadowHUD::MeasureFrameTimes()
+{
+    constexpr int Warm = 45, Frames = 150, Block = Warm + Frames;
+    const int ShotIndex = ReviewFrame / Block;
+    const int Phase = ReviewFrame++ % Block;
+    const double Start = FPlatformTime::Seconds();
+    if (Phase == 0 && !Timing.IsEmpty())
+    {
+        Timing.Add((Start - ProbeLast) * 1000.);
+        Timing.Sort();
+        double Total = 0;
+        for (double Sample : Timing)
+            Total += Sample;
+        UE_LOG(LogTemp, Display,
+               TEXT("Quest timing %s: %d frames, %.1f fps, %.2f ms median, %.2f ms p95, %.2f ms worst"),
+               *Shots[ShotIndex - 1], Timing.Num(), Timing.Num() * 1000. / Total, Timing[Timing.Num() / 2],
+               Timing[Timing.Num() * 95 / 100], Timing.Last());
+        Timing.Reset();
+    }
+    if (ShotIndex >= Shots.Num())
+    {
+        FPlatformMisc::RequestExit(false);
+        return;
+    }
+    if (Phase == 0)
+    {
+        Run.Frame = Take->GetObjectField(Shots[ShotIndex]);
+        Pose();
+    }
+    if (Phase > Warm)
+        Timing.Add((Start - ProbeLast) * 1000.);
+    ProbeLast = Start;
+    Clock = ReviewFrame / 45.f;
+    SpawnTime = 1.5f;
+    HurtTime = Phase > 63 ? (Phase - 63) / 45.f : 100;
+    HitTime = Phase > 114 ? (Phase - 114) / 45.f : 100;
+    Pose();
+}
+
 // These runs go through the actual viewport and the same Rust library as
 // play.sh. They can only start on disposable, isolated copies of Ascent runs.
 bool AMeadowHUD::StartProbe()
@@ -61,6 +102,31 @@ void AMeadowHUD::Probe()
     };
     if (Time < ProbeTime)
         return;
+    if (ProbeMode == TEXT("Cadence"))
+    {
+        const int Played = Run.Object(TEXT("journal"))->GetIntegerField(TEXT("time"));
+        if (!ProbeStep)
+        {
+            ProbeBegin = ProbeLast = Time;
+            ProbeCursor = Played;
+            ProbeCount = ProbeFrames = 0;
+            ++ProbeStep;
+        }
+        ++ProbeFrames;
+        ProbeMax = FMath::Max(ProbeMax, Time - ProbeLast);
+        ProbeLast = Time;
+        const double Duration = Time - ProbeBegin;
+        if (Duration < 14.)
+            return;
+        const double Expected = Duration * 1000. / Run.Number(TEXT("tickMs"));
+        UE_LOG(LogTemp, Display,
+               TEXT("Quest probe cadence %.2fs, %.1f fps, %.1f ms longest frame, %d / %.1f steps, %d game seconds"),
+               Duration, ProbeFrames / Duration, 1000. * ProbeMax, ProbeCount, Expected, Played - ProbeCursor);
+        if (Check(FMath::Abs(ProbeCount - Expected) <= 2. && FMath::Abs(Played - ProbeCursor - Duration) <= 1.2,
+                  TEXT("Quest clock follows elapsed time")))
+            Passed();
+        return;
+    }
     if (ProbeMode == TEXT("Import") || ProbeMode == TEXT("Reload"))
     {
         auto Accounts = Read(TEXT("accounts"));

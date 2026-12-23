@@ -81,6 +81,33 @@ FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat 
 
 } // namespace
 
+// Full-screen boards never sample the 3D world. Skip submitting it for this
+// viewport draw only. The level, camera, poses and simulation keep ticking.
+void UQuestViewport::Draw(FViewport *Target, FCanvas *SceneCanvas)
+{
+    const bool WasDisabled = bDisableWorldRendering;
+    if (auto *ActiveWorld = GetWorld())
+        if (auto *Owner = ActiveWorld->GetFirstPlayerController())
+            if (auto *Game = Cast<AMeadowHUD>(Owner->GetHUD()))
+                if (Game->BoardCoversWorld())
+                    bDisableWorldRendering = true;
+    Super::Draw(Target, SceneCanvas);
+    bDisableWorldRendering = WasDisabled;
+}
+
+bool AMeadowHUD::BoardCoversWorld() const
+{
+    // PassagePose may still be showing the road during a doorway transition.
+    const auto &Picture = ShownFrame.IsValid() ? ShownFrame : Run.Frame;
+    if (HiddenUI || Studying || !Ready || !Picture)
+        return false;
+    const Trials::View *Panel = nullptr, *Board = nullptr;
+    FString Kind;
+    return Picture->TryGetObjectField(TEXT("panel"), Panel) &&
+           (*Panel)->TryGetObjectField(TEXT("board"), Board) &&
+           (*Board)->TryGetStringField(TEXT("kind"), Kind) && Trials::DrawsBackdrop(Kind);
+}
+
 bool UQuestViewport::InputKey(const FInputKeyEventArgs &Args)
 {
     const FKey &K = Args.Key;
@@ -953,6 +980,14 @@ void AMeadowHUD::Pose()
 // Automated screenshots use only real ticks. Hold the pose to let TAA converge.
 void AMeadowHUD::Review()
 {
+#if !UE_BUILD_SHIPPING
+    static const bool Measure = FParse::Param(FCommandLine::Get(), TEXT("QuestTiming"));
+    if (Measure && Take.IsValid())
+    {
+        MeasureFrameTimes();
+        return;
+    }
+#endif
     // A rig study is an animation rehearsal, isolated from both the game
     // and normal recorded gameplay. Warm the scene between camera cuts.
     if (Take.IsValid() && Studying)
@@ -1073,6 +1108,23 @@ void AMeadowHUD::Review()
     FPlatformMisc::RequestExit(false);
 }
 
+void AMeadowHUD::FinishLiveStep(int OldLevel)
+{
+    ReceiveStep(OldLevel);
+    const double Interval = Run.Number(TEXT("tickMs")) * .001;
+    const double Due = LastStep + Interval;
+    // Carry ordinary sub-frame jitter. Reset after a long task or system
+    // suspension, just as Quest resets its clock after a blocking search.
+    // Never run a second simulation step to pay back missing frames.
+    LastStep = Run.Flag(TEXT("resumed")) || Run.CompletedAt >= Due + Interval
+                   ? Run.CompletedAt
+                   : Due;
+#if !UE_BUILD_SHIPPING
+    if (ProbeMode == TEXT("Cadence") && ProbeStep)
+        ++ProbeCount;
+#endif
+}
+
 void AMeadowHUD::Tick(float Dt)
 {
     Super::Tick(Dt);
@@ -1124,14 +1176,22 @@ void AMeadowHUD::Tick(float Dt)
             Ready = false;
             return;
         }
-        if (Status == FQuestSession::EResult::Ready)
+        if (Status == FQuestSession::EResult::Thinking)
         {
-            ReceiveStep(OldLevel);
-            LastStep = FPlatformTime::Seconds();
-            LastRealtime = LastStep;
+            Pose();
+            return;
         }
-        Pose();
-        return;
+        FinishLiveStep(OldLevel);
+        LastRealtime = Run.CompletedAt;
+        // Publish the opponent's reply before replaying buffered controls.
+        // Cheap thinking-delay ticks can continue without losing a draw.
+        bool StillThinking = false;
+        Run.Frame->TryGetBoolField(TEXT("opponentThinking"), StillThinking);
+        if (!StillThinking || Run.Flag(TEXT("resumed")))
+        {
+            Pose();
+            return;
+        }
     }
     TArray<FString> Pending;
     if (Viewport)
@@ -1147,6 +1207,8 @@ void AMeadowHUD::Tick(float Dt)
             Viewport->TryKey(EKeys::Escape, 0, true);
         Viewport->Drain(Pending);
     }
+    // Quest samples the action-game mode before draining queued input.
+    const bool WasRealtime = Run.Flag(TEXT("realtime"));
     // A key through a scene change always takes effect on the new screen.
     if (!Pending.IsEmpty())
         PassageAt = -10;
@@ -1234,7 +1296,7 @@ void AMeadowHUD::Tick(float Dt)
             Sheet = HiddenUI = false;
     }
     const double Current = FPlatformTime::Seconds();
-    if (!Resumed && Run.Flag(TEXT("realtime")))
+    if (!Resumed && WasRealtime && Run.Flag(TEXT("realtime")))
     {
         const uint64 Elapsed = static_cast<uint64>(FMath::Max(0., Current - LastRealtime) * 1000.);
         if (Elapsed >= uint64(Run.Number(TEXT("frameMs"))))
@@ -1242,31 +1304,28 @@ void AMeadowHUD::Tick(float Dt)
             Ready = Run.Send(TEXT(""), Elapsed);
             if (!Ready)
                 return;
+            // Count serialization and drawing toward the next frame as
+            // they occur after Quest has already stepped the live board.
+            LastRealtime = Current;
             CheckWake();
-            LastRealtime = FPlatformTime::Seconds();
         }
     }
     else
         LastRealtime = Current;
     // Exactly one regular tick per interval, including during challenges.
     // Don't burst through simulated turns after sleeping or AI work.
-    if (!Resumed && (Current - LastStep) * 1000. >= Run.Number(TEXT("tickMs")))
+    if (!Resumed && (FPlatformTime::Seconds() - LastStep) * 1000. >= Run.Number(TEXT("tickMs")))
     {
         const int OldLevel = Run.Number(TEXT("level"));
-        const auto Overlay = Run.Object(TEXT("panel"));
-        const Trials::View *Trial = nullptr;
         bool Opponent = false;
-        if (Overlay && Overlay->TryGetObjectField(TEXT("board"), Trial))
-            (*Trial)->TryGetBoolField(TEXT("ai"), Opponent);
+        Run.Frame->TryGetBoolField(TEXT("opponentThinking"), Opponent);
         Run.BeginStep();
         if (!Opponent)
         {
             Ready = Run.Collect(true) == FQuestSession::EResult::Ready;
             if (!Ready)
                 return;
-            CheckWake();
-            ReceiveStep(OldLevel);
-            LastStep = FPlatformTime::Seconds();
+            FinishLiveStep(OldLevel);
         }
     }
     if (Ready)

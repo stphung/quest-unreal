@@ -64,6 +64,7 @@ struct Memory
     void Begin(const View &State, double Time, const FString &Name);
 };
 
+bool DrawsBackdrop(const FString &Kind);
 class Board;
 void SlotSign(Board &B, P O, int Id, C Ink, double W);
 class Board

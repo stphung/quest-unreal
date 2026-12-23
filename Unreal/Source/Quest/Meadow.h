@@ -43,6 +43,7 @@ class UQuestViewport : public UGameViewportClient
 {
     GENERATED_BODY()
   public:
+    virtual void Draw(FViewport *Viewport, FCanvas *SceneCanvas) override;
     virtual bool InputKey(const FInputKeyEventArgs &Args) override;
     virtual bool InputChar(FViewport *Source, int32 Id, TCHAR Ch) override;
     TArray<FString> Commands;
@@ -71,6 +72,7 @@ class AMeadowHUD : public AHUD
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void DrawHUD() override;
+    bool BoardCoversWorld() const;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
   private:
@@ -232,6 +234,7 @@ class AMeadowHUD : public AHUD
     void CastSpell(FVector Mouth);
     void StrikeSparks(double Age, bool Player);
     void ReceiveStep(int OldLevel);
+    void FinishLiveStep(int OldLevel);
     void Pose();
     void Review();
 #if !UE_BUILD_SHIPPING
@@ -239,7 +242,9 @@ class AMeadowHUD : public AHUD
     double ProbeTime = 0, ProbeMax = 0, ProbeBegin = 0, ProbeLast = 0;
     int ProbeStep = 0, ProbeCount = 0, ProbeCursor = 0, ProbeAttempts = 0, ProbeFrames = 0;
     bool ProbeBuffered = false;
+    TArray<double> Timing;
     bool StartProbe();
+    void MeasureFrameTimes();
     void Probe();
 #endif
 };
