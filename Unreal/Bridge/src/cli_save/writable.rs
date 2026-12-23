@@ -1,5 +1,10 @@
 //! Protect live Unreal accounts as carefully as the incoming CLI snapshot.
 //! Only look at disk on account access or an actual save, never per frame.
+#[path = "recovery.rs"]
+mod recovery;
+#[cfg(test)]
+pub(super) use recovery::cut_after;
+
 use super::{
     shared_name,
     storage::{Folder, Staging, Stamp},
@@ -100,6 +105,8 @@ pub(crate) struct Writable {
 impl Writable {
     pub(crate) fn open(path: &Path) -> Result<Self, String> {
         let folder = Folder::open(path)?;
+        let _lock = folder.lock()?;
+        recovery::finish_pending(&folder)?;
         // Check all links before the stock selector attempts any path reads.
         let files = folder.profile_files()?;
         let mut loom_notice = None;
@@ -151,6 +158,7 @@ impl Writable {
 
     pub(crate) fn check(&self) -> Result<(), String> {
         if Folder::open(&self.location)?.id != self.folder.id
+            || recovery::pending(&self.folder)
             || self.folder.profile_files()? != self.files
         {
             return Err(CHANGED.into());
@@ -173,9 +181,9 @@ impl Writable {
         apply: impl FnOnce(&CharacterManager) -> bool,
     ) -> Result<bool, String> {
         self.check()?;
-        let mut stage = Staging::new(&self.folder).map_err(|_| FAILED)?;
+        let mut stage = Staging::for_save(&self.folder).map_err(|_| FAILED)?;
         if let Some(input) = old {
-            if shared_name(input.as_ref()).is_some() {
+            if !input.ends_with(".json") || shared_name(input.as_ref()).is_some() {
                 return Err("Cannot delete or rename shared progress.".into());
             }
             let (_, bytes) = self
@@ -194,11 +202,19 @@ impl Writable {
 
         let scratch = Folder::open(&stage.path)?;
         let mut loom_notice = self.loom_notice;
+        let mut prepared = Vec::with_capacity(outputs.len());
         for name in outputs {
             // save_files intentionally ignores I/O errors. Verify all outputs
             // first, including the account files, before publishing any.
             stage.seal(name).map_err(|_| FAILED)?;
-            let (_, bytes) = scratch.read(name.as_ref(), u64::MAX).map_err(|_| FAILED)?;
+            let (sealed, bytes) = scratch.read(name.as_ref(), u64::MAX).map_err(|_| FAILED)?;
+            let prior = self.folder.entry(name.as_ref()).map_err(|_| CHANGED)?;
+            prepared.push((
+                name.clone(),
+                prior.as_ref().map(Stamp::record),
+                sealed.record(),
+                recovery::checksum(&bytes),
+            ));
             if let Some((file, _)) = shared_name(name.as_ref()) {
                 let notice = validation::shared(file, &bytes).map_err(|_| FAILED)?;
                 if file == "loom.json" {
@@ -210,19 +226,23 @@ impl Writable {
         }
         let _lock = self.folder.lock()?;
         self.check()?;
-        for name in outputs {
-            let existing = self.files.contains_key(std::ffi::OsStr::new(name))
-                || self
-                    .files
-                    .values()
-                    .any(|stamp| self.folder.verify(name.as_ref(), stamp));
-            stage.install(name, existing).map_err(|_| FAILED)?;
-        }
-        if let Some(input) = old.filter(|n| !outputs.iter().any(|s| s == *n)) {
-            self.folder
-                .remove_file(input.as_ref())
-                .map_err(|_| FAILED)?;
-        }
+        // Same-filename renames (including case-only changes) replace a
+        // single file. Do not subsequently remove that same directory entry.
+        let remove = if let Some(input) = old {
+            let prior = self
+                .folder
+                .entry(input.as_ref())
+                .map_err(|_| CHANGED)?
+                .ok_or(CHANGED)?
+                .record();
+            (!prepared
+                .iter()
+                .any(|(_, existing, _, _)| *existing == Some(prior)))
+            .then(|| (input.to_owned(), prior))
+        } else {
+            None
+        };
+        recovery::publish(self, &scratch, &mut stage, &prepared, remove.as_ref())?;
         self.files = self.folder.profile_files()?;
         self.loom_notice = loom_notice;
         Ok(true)

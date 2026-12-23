@@ -51,6 +51,19 @@ pub(super) struct Stamp {
     pub len: u64,
     times: (i64, i64, i64, i64),
 }
+pub(super) type Record = (Identity, u64, (i64, i64), (i64, i64));
+impl Stamp {
+    pub fn record(&self) -> Record {
+        let (ms, mn, cs, cn) = self.times;
+        (self.id, self.len, (ms, mn), (cs, cn))
+    }
+    // Publishing via rename changes ctime, never inode, length or mtime.
+    pub fn installed(&self, expected: Record) -> bool {
+        let (id, len, mtime, _) = self.record();
+        (id, len, mtime) == (expected.0, expected.1, expected.2)
+    }
+}
+
 fn stamp(meta: &Metadata) -> io::Result<Stamp> {
     if !meta.is_file() || meta.nlink() != 1 {
         return Err(io::ErrorKind::InvalidData.into());
@@ -259,6 +272,15 @@ impl Folder {
         Ok((before, data))
     }
 
+    pub fn entry(&self, name: &OsStr) -> io::Result<Option<Stamp>> {
+        component(name)?;
+        match fs::symlink_metadata(self.path.join(name)) {
+            Ok(meta) => stamp(&meta).map(Some),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn verify(&self, name: &OsStr, expected: &Stamp) -> bool {
         fs::symlink_metadata(self.path.join(name))
             .and_then(|m| stamp(&m))
@@ -277,7 +299,15 @@ pub(super) struct Staging<'a> {
 
 impl<'a> Staging<'a> {
     pub fn new(root: &'a Folder) -> io::Result<Self> {
-        let name = format!(".quest-copy-{:032x}", rand::random::<u128>());
+        Self::create(root, ".quest-copy-")
+    }
+
+    pub fn for_save(root: &'a Folder) -> io::Result<Self> {
+        Self::create(root, ".quest-save-")
+    }
+
+    fn create(root: &'a Folder, prefix: &str) -> io::Result<Self> {
+        let name = format!("{prefix}{:032x}", rand::random::<u128>());
         let c = component(name.as_ref())?;
         // SAFETY: the parent descriptor and NUL-terminated single component
         // remain valid throughout the exclusive directory creation.
@@ -302,6 +332,53 @@ impl<'a> Staging<'a> {
             files: vec![],
             published: false,
         })
+    }
+
+    /// An interrupted save owns the stage until its marker is retired.
+    /// Never adopt import or account-selection scratch directories.
+    pub fn resume(root: &'a Folder, scratch: &Folder) -> io::Result<Self> {
+        let name = scratch
+            .path
+            .file_name()
+            .ok_or(io::ErrorKind::InvalidInput)?;
+        if scratch.path.parent() != Some(root.path.as_path()) || !scratch.unchanged() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(Self {
+            root,
+            directory: scratch.fd.try_clone()?,
+            path: scratch.path.clone(),
+            name: component(name)?,
+            files: vec![],
+            published: true,
+        })
+    }
+
+    pub fn arm(&mut self, marker: &str, data: &[u8]) -> io::Result<Stamp> {
+        self.write(marker, data)?;
+        let created =
+            stamp(&open_at(&self.directory, marker.as_ref(), libc::O_RDONLY)?.metadata()?)?;
+        let _ = self.directory.sync_all();
+        self.install(marker, false)?;
+        self.published = true; // Drop must retain the remaining outputs on error.
+        let _ = self.root.fd.sync_all();
+        self.root
+            .entry(marker.as_ref())?
+            .filter(|s| s.installed(created.record()))
+            .ok_or_else(|| io::ErrorKind::InvalidData.into())
+    }
+
+    pub fn retire(&mut self, marker: &str, expected: &Stamp) -> io::Result<()> {
+        let _ = self.directory.sync_all();
+        let _ = self.root.fd.sync_all();
+        if !self.root.unchanged() || !self.root.verify(marker.as_ref(), expected) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        self.root.remove_file(marker.as_ref())?;
+        let _ = self.root.fd.sync_all();
+        self.published = false; // Only the empty directory remains.
+        self.files.clear();
+        Ok(())
     }
 
     pub fn write(&mut self, name: &str, data: &[u8]) -> io::Result<()> {

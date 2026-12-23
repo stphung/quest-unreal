@@ -1149,3 +1149,243 @@ fn unreal_roster_continues_cli_once_without_touching_same_named_local_hero() {
     assert_eq!(contents(&homes.root), local_before);
     assert_eq!(contents(&homes.cli), cli_before);
 }
+
+// Exercise the real install path in a child. process::exit omits Rust Drop
+// cleanup and the kernel releases the lock, like an abruptly closed editor.
+const CUT_ENV: &str = "QUEST_TEST_PRIVATE_SAVE_INTERRUPTION";
+const PENDING: &str = ".quest-pending-v1";
+fn interrupt(root: &Path, operation: &str, writes: usize) {
+    let result = std::process::Command::new(std::env::current_exe().unwrap())
+        .current_dir(root)
+        .args([
+            "--exact",
+            "cli_save::tests::interrupted_save_recovers_each_cut",
+            "--nocapture",
+        ])
+        .env(CUT_ENV, format!("{operation}:{writes}"))
+        .output()
+        .unwrap();
+    assert_eq!(
+        result.status.code(),
+        Some(73),
+        "{operation} after {writes}: {} {}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+fn interrupted_child(cut: &str) -> ! {
+    let root = std::env::current_dir().unwrap();
+    let private = root
+        .strip_prefix(std::env::temp_dir().canonicalize().unwrap())
+        .unwrap();
+    let name = private.iter().next().unwrap().to_str().unwrap();
+    assert!(name
+        .strip_prefix("quest-copy-")
+        .is_some_and(|v| v.len() == 32 && v.bytes().all(|b| b.is_ascii_hexdigit())));
+    assert!(private.starts_with(Path::new(name).join("QuestProfiles")));
+    let (operation, n) = cut.split_once(':').unwrap();
+    writable::cut_after(n.parse().unwrap());
+    let mut files = Writable::open(&root).unwrap();
+    match operation {
+        "save" => {
+            let mut game = crate::Session::new();
+            game.state = CharacterManager::with_dir(root.clone())
+                .unwrap()
+                .load_character("iris_frost.json")
+                .unwrap();
+            game.state.character_level += 7;
+            game.achievements.total_kills = 1501;
+            game.haven = fixtures::haven_built();
+            game.enhancement.discovered = true;
+            game.enhancement.levels[1] = 5;
+            game.deep = fixtures::deep_state_active(Utc::now());
+            game.loom = fixtures::loom_state_with_shuttle();
+            game.ui.profiles.files = Some(files);
+            with_save_dir(&root, || game.save());
+            panic!("Save returned: {}", game.ui.profiles.save_warning);
+        }
+        "rename" => {
+            files
+                .change(Some("iris_frost.json"), &["river.json".into()], |m| {
+                    m.rename_character("iris_frost.json", "River".into())
+                        .is_ok()
+                })
+                .unwrap();
+        }
+        "recover" => (),
+        _ => panic!("Unexpected interruption kind"),
+    }
+    panic!("Missed cut point {cut}")
+}
+fn no_remnants(root: &Path) {
+    for e in fs::read_dir(root).unwrap() {
+        let e = e.unwrap();
+        assert!(
+            e.file_type().unwrap().is_file() && e.path().extension().unwrap() == "json",
+            "{:?}",
+            e.path()
+        );
+    }
+}
+
+#[test]
+fn interrupted_save_recovers_each_cut() {
+    if let Ok(cut) = std::env::var(CUT_ENV) {
+        interrupted_child(&cut)
+    }
+    for writes in 0..=6 {
+        let homes = Homes::new();
+        let primary = homes.campaign();
+        homes.save("Fern");
+        let original = contents(&homes.cli);
+        let root = if writes % 2 == 0 {
+            homes.publish(&inspect(&homes.cli).unwrap())
+        } else {
+            fs::copy(primary, homes.root.join("iris_frost.json")).unwrap();
+            homes.root.clone() // first creation of all five shared files
+        };
+        let stale = Writable::open(&root).unwrap();
+        let m = CharacterManager::with_dir(root.clone()).unwrap();
+        let start = m.load_character("iris_frost.json").unwrap();
+        interrupt(&root, "save", writes);
+        assert!(stale.check().is_err()); // even before the first install
+        let marker = fs::metadata(root.join(PENDING)).unwrap();
+        assert_eq!(marker.mode() & 0o077, 0);
+        if writes == 2 {
+            interrupt(&root, "recover", 1); // an interrupted recovery is repeatable
+        }
+        let files = Writable::open(&root).unwrap();
+        files.check().unwrap();
+        let resumed = m.load_character("iris_frost.json").unwrap();
+        assert_eq!(resumed.character_id, start.character_id);
+        assert_eq!(resumed.character_level, start.character_level + 7);
+        with_save_dir(&root, || {
+            assert_eq!(quest::achievements::load_achievements().total_kills, 1501);
+            assert_eq!(quest::enhancement::load_enhancement().levels[1], 5);
+            assert!(quest::haven::load_haven().discovered);
+            assert!(quest::deep::load_deep().persistent.discovered);
+            assert_eq!(quest::loom::load_loom().persistent.shuttles.len(), 1);
+        });
+        no_remnants(&root);
+        let final_files = contents(&root);
+        assert_eq!(final_files.len(), if writes % 2 == 0 { 7 } else { 6 });
+        Writable::open(&root).unwrap();
+        assert_eq!(final_files, contents(&root));
+        assert_eq!(original, contents(&homes.cli));
+    }
+}
+
+#[test]
+fn interrupted_rename_leaves_one_identity_then_allows_normal_delete() {
+    for writes in 0..=2 {
+        let homes = Homes::new();
+        homes.campaign();
+        let original = contents(&homes.cli);
+        let root = homes.publish(&inspect(&homes.cli).unwrap());
+        let m = CharacterManager::with_dir(root.clone()).unwrap();
+        let hero = m.load_character("iris_frost.json").unwrap();
+        interrupt(&root, "rename", writes);
+        assert_eq!(root.join("iris_frost.json").exists(), writes < 2);
+        assert_eq!(root.join("river.json").exists(), writes > 0);
+        let mut guard = Writable::open(&root).unwrap();
+        assert_eq!(guard.heroes().unwrap().len(), 1);
+        let renamed = m.load_character("river.json").unwrap();
+        assert_eq!(renamed.character_id, hero.character_id);
+        assert_eq!(renamed.character_name, "River");
+        assert!(!root.join("iris_frost.json").exists());
+        no_remnants(&root);
+        guard
+            .change(Some("river.json"), &[], |m| {
+                m.delete_character("river.json").is_ok()
+            })
+            .unwrap();
+        assert!(guard.heroes().unwrap().is_empty());
+        no_remnants(&root);
+        assert_eq!(original, contents(&homes.cli));
+    }
+}
+
+#[test]
+fn interrupted_saves_refuse_conflicts_before_any_further_install() {
+    for conflict in [
+        "other hero",
+        "installed",
+        "unwritten",
+        "stage",
+        "extra",
+        "link",
+        "directory",
+        "marker",
+        "escape",
+        "account",
+        "replaced",
+        "hardlink",
+    ] {
+        let homes = Homes::new();
+        homes.campaign();
+        homes.save("Fern");
+        let root = homes.publish(&inspect(&homes.cli).unwrap());
+        interrupt(&root, "save", 1);
+        let marker = root.join(PENDING);
+        let plan: Value = serde_json::from_slice(&fs::read(&marker).unwrap()).unwrap();
+        let scratch = root.join(plan[2].as_str().unwrap());
+        match conflict {
+            "other hero" => edit(&root.join("fern.json"), |v| {
+                v["character_level"] = json!(38)
+            }),
+            "installed" => edit(&root.join("iris_frost.json"), |v| {
+                v["character_level"] = json!(37)
+            }),
+            "unwritten" => edit(&root.join("loom.json"), |v| v["other"] = json!(2)),
+            "stage" => edit(&scratch.join("deep.json"), |v| v["other"] = json!(3)),
+            "extra" => fs::write(scratch.join("unexpected"), b"x").unwrap(),
+            "link" | "hardlink" => {
+                let target = scratch.join("loom.json");
+                fs::remove_file(&target).unwrap();
+                let src = homes.cli.join("loom.json");
+                if conflict == "link" {
+                    symlink(src, target).unwrap()
+                } else {
+                    fs::hard_link(src, target).unwrap()
+                }
+            }
+            "directory" => {
+                fs::rename(&scratch, root.join("other")).unwrap();
+                DirBuilder::new().mode(0o700).create(&scratch).unwrap();
+            }
+            "marker" => fs::write(&marker, b"{").unwrap(),
+            "escape" => edit(&marker, |v| v[4][1][0] = json!("../achievements.json")),
+            "account" => edit(&marker, |v| v[0][1] = json!(1)),
+            "replaced" => edit(&marker, |v| {
+                v[2] = json!(".quest-copy-0123456789abcdef0123456789abcdef")
+            }),
+            _ => unreachable!(),
+        }
+        let original = fs::read(homes.cli.join("loom.json")).unwrap();
+        let before = contents(&root);
+        let intent = fs::read(&marker).unwrap();
+        assert!(Writable::open(&root).is_err(), "{conflict}");
+        assert_eq!(contents(&root), before, "{conflict}");
+        assert_eq!(intent, fs::read(&marker).unwrap());
+        assert_eq!(original, fs::read(homes.cli.join("loom.json")).unwrap());
+    }
+}
+
+#[test]
+fn interrupted_stage_without_a_marker_is_never_adopted_or_removed() {
+    let homes = Homes::new();
+    let path = homes
+        .root
+        .join(".quest-save-00000000000000000000000000000000");
+    DirBuilder::new().mode(0o700).create(&path).unwrap();
+    fs::copy(homes.save("Fern"), path.join("fern.json")).unwrap();
+    let before = contents(&path);
+    assert!(Writable::open(&homes.root)
+        .unwrap()
+        .heroes()
+        .unwrap()
+        .is_empty());
+    assert_eq!(before, contents(&path));
+    assert!(contents(&homes.root).is_empty());
+}
