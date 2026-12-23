@@ -308,7 +308,7 @@ void Seal(Mesh &M, Hall H)
     }
     // A continuous bent rod. Joining capped cylinders would leave notches
     // around the outside of the bend, especially against the bright sky.
-    M.Patch(16, 34, [&](int I, int J) {
+    M.Patch(17, 35, [&](int I, int J) {
         const double T = FMath::Clamp(J - 1, 0, 32) * (UE_DOUBLE_PI / 32.);
         const double Angle = I * (UE_DOUBLE_PI / 8.);
         const V Radius = R * cos(T) + U * sin(T);
@@ -568,6 +568,22 @@ void Gallery(Mesh &M, Hall H)
     }
 }
 
+// A soft band of shade broken by drifting embers, between the room and
+// the fighters. The dark core covers the plane where the two sets meet.
+void Passage(Mesh &M)
+{
+    M.Glow({0, 0, 183}, R * 164, U * 396, Finish(0x151a2a, 1, 0, .53));
+    M.Glow({0, 0, 201}, R * 67, U * 480, Finish(0x0d1424, 1, 0, .79));
+    FRandomStream Dust(417);
+    for (int K = 0; K < 22; ++K)
+    {
+        const V A(-2, Dust.FRandRange(-76, 76), Dust.FRandRange(11, 386));
+        const double W = Dust.FRandRange(1.6, 4.1);
+        M.Glow(A, R * (W * 1.6), U * W, Finish(0xffbb62, 1, 0, .69));
+        M.Glow(A - F, R * (W * 5), U * (W * 4), Finish(0xf88339, 1, 0, .097));
+    }
+}
+
 void Build(Mesh &M, Hall H)
 {
     for (int S : {-1, 1})
@@ -609,6 +625,10 @@ void AMeadowHUD::DressChamber(FIntPoint Here, bool Entering, bool Animate)
         PreviousRoomSet = MakePart();
         Coffer = MakePart();
         PreviousCoffer = MakePart();
+        RoomVeil = MakePart(false);
+        Meadow::Mesh Veil(false);
+        QuestRooms::Passage(Veil);
+        Veil.Apply(RoomVeil, ContactShade);
         RoomMask = UMaterialInstanceDynamic::Create(Arriving->GetMaterial(), this);
         RoomLamp = NewObject<UPointLightComponent>(Stage);
         RoomLamp->SetMobility(EComponentMobility::Movable);
@@ -663,6 +683,7 @@ void AMeadowHUD::ChamberPose(FVector To, FVector From, float Wave, bool Moving)
     const bool Wipe = Inside && !Moving && Phase < 1;
     RoomSet->SetVisibility(Inside || Leaving);
     PreviousRoomSet->SetVisibility(Wipe);
+    RoomVeil->SetVisibility(Wipe);
     // Let the whole prize rise into view on its flagstones. A lateral
     // boundary would visibly slice through the lid, coins and gems.
     Coffer->SetVisibility(Inside || Leaving);
@@ -672,6 +693,8 @@ void AMeadowHUD::ChamberPose(FVector To, FVector From, float Wave, bool Moving)
     if (Wipe)
     {
         const float Edge = RoomDirection * 632 * (1 - 2 * Phase);
+        // Match M_Passage's perspective at the center of the moving band.
+        RoomVeil->SetWorldLocation({82, Edge * 1.045, 0});
         RoomMask->SetScalarParameterValue(TEXT("Boundary"), Edge);
         RoomMask->SetScalarParameterValue(TEXT("Direction"), RoomDirection);
         Departing->SetScalarParameterValue(TEXT("Boundary"), Edge);
