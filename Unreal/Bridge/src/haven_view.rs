@@ -66,14 +66,20 @@ fn vault(
         })
     }).collect();
     let plural = if capacity == 1 { "" } else { "s" };
-    let warning = if confirm {
+    let changed = super::decision_view::prestige_warning(state);
+    let eligible = changed.is_none();
+    let warning = if let Some(message) = changed {
+        message
+    } else if confirm {
         format!(
             "Only {used} of {capacity} vault slot{plural} used. Remaining equipment will be lost."
         )
     } else {
         String::new()
     };
-    let actions = if confirm {
+    let actions = if !eligible {
+        hints(&[("Esc", if confirm { "Go Back" } else { "Cancel" })])
+    } else if confirm {
         hints(&[("Enter", "Prestige"), ("Esc", "Go Back")])
     } else {
         hints(&[
@@ -88,7 +94,7 @@ fn vault(
         "title":format!("Vault — Preserve {capacity} Item{plural}"),
         "subtitle":format!("Select items to keep through prestige. ({used}/{capacity} selected)"),
         "warning":warning,"prestige":state.prestige_rank,"cursor":cursor,"cost":null,
-        "after":null,"enabled":true,"hints":actions,
+        "after":null,"enabled":eligible,"hints":actions,
         "vault":{"capacity":capacity,"used":used,"confirm":confirm,"items":items}
     })
 }

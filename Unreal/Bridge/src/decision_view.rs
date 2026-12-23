@@ -63,12 +63,25 @@ fn discovery(
     d
 }
 
+// Core and Loom income can raise PR with either prestige dialog open.
+// Always check Quest's current eligibility rather than the level on entry.
+pub(super) fn prestige_warning(state: &quest::GameState) -> Option<String> {
+    (!can_prestige(state)).then(|| {
+        let next = get_next_prestige_tier(state.prestige_rank);
+        format!(
+            "You are now P{}. Reach level {} to prestige to P{}.",
+            state.prestige_rank, next.required_level, next.rank
+        )
+    })
+}
+
 fn prestige(s: &Session) -> Value {
     let current = get_prestige_tier(s.state.prestige_rank);
     let next = get_next_prestige_tier(s.state.prestige_rank);
     let cap = s.state.get_attribute_cap();
     let has_vault = s.haven.vault_tier() > 0;
-    let eligible = can_prestige(&s.state);
+    let warning = prestige_warning(&s.state);
+    let eligible = warning.is_none();
     let mut d = card(
         "PrestigeConfirm",
         "Confirm prestige",
@@ -109,7 +122,15 @@ fn prestige(s: &Session) -> Value {
         d["body"]=json!("Prestige resets your level, XP, attributes and dungeon progress. All equipped items will be lost.");
         "Prestige"
     };
-    d["hints"] = json!([hint("Y", action, eligible), hint("N / Esc", "Cancel", true)]);
+    if let Some(warning) = warning {
+        d["title"] = json!("Prestige rank increased");
+        d["body"] = json!(warning);
+        d["color"] = json!(ROSE);
+        d["tip"] = json!("Wait for the required level or cancel to return.");
+        d["hints"] = json!([hint("N / Esc", "Cancel", true)]);
+    } else {
+        d["hints"] = json!([hint("Y", action, true), hint("N / Esc", "Cancel", true)]);
+    }
     d
 }
 

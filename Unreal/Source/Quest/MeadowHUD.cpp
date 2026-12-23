@@ -469,7 +469,11 @@ void AMeadowHUD::DrawInterface()
         FString Wallet = P ? FString::Printf(TEXT("P%d"),P) : TEXT("");
         if (A) Wallet += FString::Printf(TEXT("     A%d"),A);
         if (Book->TryGetNumberField(TEXT("sg"),Shards)) Wallet += TEXT("     ") + Count(Shards) + TEXT(" SG");
-        Label(Wallet.TrimStartAndEnd(),800,731,17,Paper,true);
+        double Power = 0;
+        if (Book->TryGetNumberField(TEXT("power"), Power) && Power > 0)
+            Wallet += TEXT("     Power ") + Count(Power);
+        Wallet.TrimStartAndEndInline();
+        Label(Wallet,800,731,Fit(Wallet,17,407),Paper,true);
         FString Pending;
         if (Waiting) Pending += Waiting == 1 ? TEXT("1 challenge") : FString::Printf(TEXT("%d challenges"), Waiting);
         if (Unread)

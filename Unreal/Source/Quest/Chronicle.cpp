@@ -181,38 +181,182 @@ void AttributePage(Board &B, const FQuestSession &Run)
            ReadyNow ? Green : Plum, true, true, 178);
     B.Gauge(736, 724, 811, 10, Required > 0 ? Level / Required : 0, ReadyNow ? Green : Plum);
     const auto &Opens = B.L(TEXT("nextUnlocks"));
-    FString Unlocks;
-    for (const auto &Name : Opens)
+    B.Text(FString::Printf(TEXT("Next rank    +%.4f×"), B.N(TEXT("nextPrestigeBonus"))), 735,
+           Opens.IsEmpty() ? 772 : 757, 19, Plum, false, true, 254);
+    if (!Opens.IsEmpty())
     {
-        if (!Unlocks.IsEmpty())
-            Unlocks += TEXT("    /    ");
-        Unlocks += Name->AsString();
+        // A rank can be shared by a whole region, or by several discoveries
+        // and zones. The extra gates remain on Journey.
+        B.Text(TEXT("Rank thresholds"), 735, 790, 17, Mute, false, false, 244);
+        B.Line(978, 751, 978, 799, A(Brass, .73), 1);
+        const int Bands = FMath::DivideAndRoundUp(Opens.Num(), 2);
+        const double Height = FMath::Min(32., 64. / Bands);
+        for (int I = 0; I < Opens.Num(); ++I)
+        {
+            const double X = 1005 + 280 * (I % 2), Y = 773 + (I / 2 - (Bands - 1) * .5) * Height;
+            B.Gem({X, Y}, 4, 5, Sun);
+            B.Text(Opens[I]->AsString(), X + 14, Y, 18, Ivory, false, false, 252);
+        }
     }
-    B.Text(FString::Printf(TEXT("Next rank    +%.4f×"), B.N(TEXT("nextPrestigeBonus"))), 735, 772, 19, Plum,
-           false, true, 288);
-    if (!Unlocks.IsEmpty())
-        B.Text(TEXT("Unlocks    ") + Unlocks, 1050, 772, 19, Ivory, false, false, 500);
+}
+
+// One socket per core in Quest's own order. An empty cage means the Deep
+// layer is still locked; the crystal lights on earning the achievement.
+void Crystal(Board &B, P At, C Tone, bool Earned, bool Ready)
+{
+    const C Rim = Earned ? Brass : Dye(0x53616b);
+    B.Gem(At, 28, 29, Rim);
+    B.Gem(At, 26, 27, Night);
+    B.Disc(At, 19, Coal);
+    B.Ring(At, 19, Mix(Rim, Night, .29), 1.5);
+    if (!Earned)
+    {
+        B.Arc(At - P(0, 3), 6, Tau * .5, Tau, Mute, 2.8, 12);
+        B.Fade(At.X - 9, At.Y - 3, 18, 13, Mute, Mix(Mute, Night, .4));
+        B.Disc(At + P(0, 2), 2, Night);
+        B.Line(At.X, At.Y + 3, At.X, At.Y + 7, Night, 2.);
+        return;
+    }
+    const double Pulse = Ready ? .72 + .10 * sin(B.Now * 3.) : .34;
+    B.Light(At, 40, 34, A(Tone, Pulse));
+    const P Top = At - P(0, 20), Tip = At + P(0, 20), Axis = At - P(2, 3);
+    const P L = At - P(12, 2), R = At + P(12, -2);
+    const C Gleam = Mix(Tone, Ivory, .74), Center = Mix(Tone, Night, .38);
+    B.Tri(Top, Axis, L, Gleam, Tone, Center);
+    B.Tri(Top, R, Axis, Tone, Center, Tone);
+    B.Tri(Axis, Tip, L, Gleam, Center, Tone);
+    B.Tri(Axis, R, Tip, Tone, Mix(Center, Night, .65), Center);
+    B.Stroke(L, Top, Gleam, 1.5);
+    B.Stroke(Top, Axis, Ivory, 1.3);
+    if (Ready)
+        B.Star(Top + P(5, 5), 8, Ivory);
+}
+
+FString CoreTime(int64 Seconds)
+{
+    if (Seconds >= 3600)
+        return FString::Printf(TEXT("%lldh %02lldm %02llds"), Seconds / 3600, Seconds / 60 % 60, Seconds % 60);
+    return FString::Printf(TEXT("%lldm %02llds"), Seconds / 60, Seconds % 60);
+}
+
+void DeepPage(Board &B, const FJsonObject &Deep)
+{
+    const int Available = Deep.GetIntegerField(TEXT("available")), OnDuty = Deep.GetIntegerField(TEXT("onMission")),
+              Injured = Deep.GetIntegerField(TEXT("injured")), Active = Deep.GetIntegerField(TEXT("active")),
+              Capacity = Deep.GetIntegerField(TEXT("capacity")), CheckIns = Deep.GetIntegerField(TEXT("events")),
+              Reports = Deep.GetIntegerField(TEXT("reports"));
+    B.Text(Deep.GetStringField(TEXT("guild")), 732, 125, 27, Ivory, false, true, 222);
+    B.Text(FString::Printf(TEXT("Frontier   %d    /    Deepest   %d"), Deep.GetIntegerField(TEXT("frontier")),
+                           Deep.GetIntegerField(TEXT("deepest"))), 977, 126, 18, Sea, false, true, 274);
+    B.Text(Digits(Deep.GetNumberField(TEXT("marks"))) + TEXT(" Warband Marks"), 1268, 126, 18, Sun, false,
+           true, 287);
+
+    B.Fade(725, 157, 841, 164, Glass, Dye(0x111c2b));
+    B.Box(725, 157, 3, 164, Brass);
+    B.Text(TEXT("Roster    ") + RatioText(Available + OnDuty + Injured, Deep.GetIntegerField(TEXT("rosterCapacity"))),
+           750, 185, 20, Ivory, false, true, 218);
+    B.Text(FString::Printf(TEXT("%d ready"), Available), 1002, 185, 19, Green);
+    B.Text(FString::Printf(TEXT("%d deployed"), OnDuty), 1191, 185, 19, Sea);
+    B.Text(FString::Printf(TEXT("%d injured"), Injured), 1403, 185, 19, Injured ? Ruby : Mute);
+    B.Line(750, 210, 1542, 210, A(Mute, .24), 1);
+    B.Text(TEXT("Missions    ") + RatioText(Active, Capacity), 750, 238, 20, Ivory, false, true, 218);
+    double Progress = 0;
+    const bool Working = Deep.TryGetNumberField(TEXT("missionProgress"), Progress);
+    B.Gauge(1004, 234, 357, 9, Progress, Honey);
+    B.Text(Working ? Estimate(B, TEXT("missionEta")) : TEXT("Idle"), 1455, 238, 19, Working ? Sun : Mute,
+           true, true, 169);
+    // Opening The Deep starts at Layers. Waiting reports take precedence
+    // over check-ins. The Active tab sorts decisions ahead of other missions.
+    const FString Command = Reports   ? TEXT("[D]   Review mission reports")
+                            : CheckIns ? TEXT("[D]   [→]   [Enter]   Check in")
+                                       : TEXT("[D]   Manage the warband");
+    B.Text(Command, 750, 290, 19, Reports || CheckIns ? Sun : Sea, false, true, 412);
+    B.Text(FString::Printf(TEXT("%d %s    /    %d %s"), CheckIns, CheckIns == 1 ? TEXT("decision") : TEXT("decisions"),
+                           Reports, Reports == 1 ? TEXT("report") : TEXT("reports")),
+           1190, 290, 18, Reports || CheckIns ? Ivory : Mute, false, false, 351);
+
+    B.Text(TEXT("POWER CORES"), 732, 353, 19, Sun, false, true, 317, 124);
+    B.Text(TEXT("Passive prestige"), 1056, 353, 18, Mute, false, false, 249);
+    B.Text(TEXT("+") + Digits(Deep.GetNumberField(TEXT("prPerDay"))) + TEXT(" PR / day"), 1455, 353, 20,
+           Green, true, true, 185);
+    const auto &Cores = Deep.GetArrayField(TEXT("cores"));
+    const C Colors[] = {Ruby, Sea, Plum, Honey, Green, Dye(0xf384cb)};
+    const double Step = 426. / FMath::Max(1, Cores.Num());
+    for (int I = 0; I < Cores.Num(); I++)
+    {
+        const auto Row = Cores[I]->AsObject();
+        const bool Earned = Row->GetBoolField(TEXT("unlocked")), Ready = Row->GetBoolField(TEXT("ready"));
+        const C Tone = Colors[I % int(UE_ARRAY_COUNT(Colors))];
+        const double Y = 378 + Step * (I + .5);
+        const C Band = Earned ? Mix(Glass, Tone, .06) : Dye(0x1d2a39);
+        B.Fade(725, Y - Step * .46, 841, Step * .92, Band, Dye(0x101a27));
+        Crystal(B, {764, Y}, Tone, Earned, Ready);
+        B.Text(Row->GetStringField(TEXT("name")), 811, Y - 11, 22, Earned ? Ivory : Mute, false, true, 233);
+        B.Text(FString::Printf(TEXT("+%d PR / day"), Row->GetIntegerField(TEXT("prPerDay"))), 812, Y + 14,
+               16, Earned ? Tone : Mute);
+        const double Fraction = Row->GetNumberField(TEXT("fill"));
+        const C Ink = Ready ? Green : Tone;
+        B.Gauge(1058, Y - 4, 302, 9, Fraction, Ink);
+        if (Earned && Fraction > 0)
+            B.Light({1058 + 302 * Fraction, Y}, 13, 12, A(Ink, .58));
+        const FString State = !Earned  ? FString::Printf(TEXT("Locked  /  Layer %d"), Row->GetIntegerField(TEXT("layer")))
+                              : Ready ? TEXT("Ready")
+                                      : CoreTime(int64(Row->GetNumberField(TEXT("remaining"))));
+        B.Text(State, 1460, Y, 18, Ready ? Green : Earned ? Ivory : Mute, true, true, 185);
+    }
 }
 
 void RoutePage(Board &B, const FQuestSession &Run)
 {
+    const int Here = Run.Number(TEXT("zoneId"));
+    const View *Route = nullptr;
+    if (!B.D.TryGetObjectField(TEXT("journey"), Route))
+        Route = nullptr; // Replays recorded before Journey carried the gate data.
+    const int Visible = Route ? (*Route)->GetIntegerField(TEXT("visible")) : 0;
+    const int Access = Route ? (*Route)->GetIntegerField(TEXT("accessible")) : 0;
     const FString Place = Run.Text(TEXT("zone")) + TEXT("    /    ") + Run.Text(TEXT("place"));
-    FinePrint(B, 125, FString::Printf(TEXT("ZONE %02d     "), Run.Number(TEXT("zoneId"))) + Place.ToUpper(),
-              FString::Printf(TEXT("Area %d of %d"), Run.Number(TEXT("subId")), Run.Number(TEXT("subCount"))),
-              Sun);
+    const FString Zone = Visible ? FString::Printf(TEXT("ZONE %02d / %02d     "), Here, Visible)
+                                 : FString::Printf(TEXT("ZONE %02d     "), Here);
+    B.Text(Zone + Place.ToUpper(), 735, 125, 17, Sun, false, true, 619, 80);
+    B.Text(FString::Printf(TEXT("Area %d of %d"), Run.Number(TEXT("subId")), Run.Number(TEXT("subCount"))),
+           1404, 125, 17, Mute, false, true, 148);
     const auto &Rows = B.L(TEXT("path"));
     const FString Note = B.S(TEXT("advice"));
     const C Guide = B.B(TEXT("ready")) ? Green : Sun;
-    FString Goal = B.S(TEXT("hint"));
-    if (Goal.IsEmpty())
+    FString Goal = B.S(TEXT("hint")), Gate;
+    if (Route)
+        (*Route)->TryGetStringField(TEXT("gate"), Gate);
+    // Where the next region's gate already appears below (including both PR
+    // and Ascension), use the banner for the current guardian.
+    if (Goal.IsEmpty() || (!Gate.IsEmpty() && Here == Access && Goal.StartsWith(TEXT("Zone "))))
         Goal = TEXT("Next boss    /    ") + Run.Text(TEXT("guardian"));
-    B.Fade(726, 158, 838, Note.IsEmpty() ? 73 : 99, Mix(Glass, Guide, .065), Glass);
-    B.Box(726, 158, 3, Note.IsEmpty() ? 73 : 99, Guide);
-    B.Text(Goal, 754, Note.IsEmpty() ? 194 : 187, 25, Guide, false, true, 785);
-    B.Text(Note, 754, 226, 18, Ivory, false, false, 785);
-    const double Top = Note.IsEmpty() ? 271. : 292.;
-    const double Dy = FMath::Min(52., (710. - Top) / FMath::Max(Rows.Num(), 1));
+    const double Height = Note.IsEmpty() ? 59. : 91.;
+    B.Fade(726, 152, 838, Height, Mix(Glass, Guide, .065), Glass);
+    B.Box(726, 152, 3, Height, Guide);
+    B.Text(Goal, 750, 181, 24, Guide, false, true, 785);
+    B.Text(Note, 750, 218, 18, Ivory, false, false, 785);
+
+    double Top = 152 + Height + 31;
+    if (Route && Visible)
+    {
+        const int Cleared = (*Route)->GetIntegerField(TEXT("completed"));
+        const FString Era = (*Route)->GetStringField(TEXT("era"));
+        const C Trail = Era == TEXT("Loom") ? Plum : Era == TEXT("Fracture") ? Sea : Green;
+        B.Text(TEXT("Zones cleared    ") + RatioText(Cleared, Visible), 736, Top, 20, Ivory, false, true, 328);
+        const FString Lock = Gate.IsEmpty() ? FString::Printf(TEXT("Furthest unlock    Z%d"), Access) : Gate;
+        B.Text(Lock, 1259, Top, 19, Gate.IsEmpty() ? Trail : Sun, true, true, 546);
+        // As in the original gauge, only zones with every boss defeated
+        // contribute to the fill. Unlocked or visited zones do not.
+        B.Gauge(736, Top + 23, 811, 10, double(Cleared) / Visible, Trail);
+        for (int I = 1; I < Visible; ++I)
+            B.Box(735 + I * 811. / Visible, Top + 23, 2, 10, A(Night, .83));
+        Top += 65;
+        FString Description;
+        if ((*Route)->TryGetStringField(TEXT("description"), Description) && !Description.IsEmpty())
+            Top = B.Wrap(Description, 736, Top, 18, Mute, 808, 23) + 18;
+    }
     const bool Alongside = Rows.Num() < 7;
+    const double Dy = FMath::Min(51., ((Alongside ? 548. : 686.) - Top) / FMath::Max(Rows.Num() - 1, 1));
     for (int I = 0; I < Rows.Num(); ++I)
     {
         const auto &Row = Rows[I]->AsArray();
@@ -233,14 +377,27 @@ void RoutePage(Board &B, const FQuestSession &Run)
     }
     if (Alongside)
     {
-        const double Y = FMath::Min(579., Top + Rows.Num() * Dy + 8);
+        const double Y = FMath::Min(579., Top + (Rows.Num() - 1) * Dy + 37);
         B.Rule(735, Y, 809);
-        B.Text(TEXT("AREA GUARDIAN"), 735, Y + 42, 16, Sun, false, true, 308, 98);
-        B.Text(Run.Text(TEXT("guardian")), 735, Y + 84, 26, Ivory, false, true, 522);
-        const double Target = Run.Number(TEXT("target"));
-        const double Done = Run.Flag(TEXT("boss")) ? Target : Run.Number(TEXT("kills"));
-        B.Text(RatioText(Done, Target) + TEXT("   defeated"), 1308, Y + 84, 18, Sea, false, true, 229);
-        B.Gauge(735, Y + 115, 809, 6, Target > 0 ? Done / Target : 0, Sea);
+        const bool Boss = Run.Flag(TEXT("boss"));
+        const int Target = Run.Number(TEXT("target")), Done = Boss ? Target : Run.Number(TEXT("kills"));
+        const int Left = FMath::Max(0, Target - Done);
+        const FString Guardian = Run.Text(TEXT("guardian"));
+        FString Progress = Guardian;
+        if (Goal.Contains(Guardian))
+            Progress = Boss ? TEXT("Guardian encountered")
+                     : Left == 0 ? TEXT("Guardian ready")
+                                 : FString::Printf(TEXT("%d %s until the boss"), Left, Left == 1 ? TEXT("enemy") : TEXT("enemies"));
+        B.Text(TEXT("AREA PROGRESS"), 735, Y + 38, 16, Sun, false, true, 308, 98);
+        B.Text(Progress, 735, Y + 79, 25, Ivory, false, true, 522);
+        B.Text(RatioText(Done, Target) + TEXT("   defeated"), 1308, Y + 79, 18, Sea, false, true, 229);
+        B.Gauge(735, Y + 108, 809, 7, Target > 0 ? double(Done) / Target : 0, Sea);
+        FString Lore;
+        if (Route && Y <= 463 && (*Route)->TryGetStringField(TEXT("region"), Lore))
+        {
+            B.Text(Run.Text(TEXT("zone")).ToUpper(), 735, Y + 155, 16, Sun, false, true, 808, 96);
+            B.Wrap(Lore, 735, Y + 191, 18, Mute, 808, 22);
+        }
     }
     const TCHAR *Names[] = {TEXT("ACHIEVEMENTS"), TEXT("DUNGEONS"), TEXT("CHALLENGE WINS")};
     const TCHAR *Fields[] = {TEXT("unlocked"), TEXT("dungeons"), TEXT("wins")};
@@ -312,9 +469,11 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
                (Title.IsEmpty() ? FString() : TEXT("    /    ") + Title.ToUpper()),
            54, 56, 19, Sun, false, true, 572, 150);
     B.Text(Run.Text(TEXT("hero")), 51, 111, 48, Ivory, false, true, 574);
-    B.Text(TEXT("Level ") + Digits(Run.Number(TEXT("level"))) + TEXT("      /      Power ") +
-               Digits(B.N(TEXT("power"))),
-           54, 166, 22, Ivory, false, true, 573);
+    FString Heading = TEXT("Level ") + Digits(Run.Number(TEXT("level")));
+    // Power is transient and computed on the first combat tick after loading.
+    if (B.N(TEXT("power")) > 0)
+        Heading += TEXT("      /      Power ") + Digits(B.N(TEXT("power")));
+    B.Text(Heading, 54, 166, 22, Ivory, false, true, 573);
     const bool Sigils = SheetPage == 1 && B.N(TEXT("sigilUnlocked")) > 0;
     if (!Sigils)
     {
@@ -336,25 +495,31 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
             B.Text(Digits(B.N(TEXT("xpPerHour"))) + TEXT(" XP / hour"), 296, 846, 18, Sea, false, true, 324);
     }
 
-    const TCHAR *Tabs[] = {TEXT("CHARACTER"), TEXT("EQUIPMENT"), TEXT("JOURNEY"), TEXT("BATTLE LOG")};
-    for (int I = 0; I < 4; I++)
+    const View *Deep = nullptr;
+    const int Pages = Book->TryGetObjectField(TEXT("deep"), Deep) ? 5 : 4;
+    const int Page = FMath::Clamp(SheetPage, 0, Pages - 1);
+    const TCHAR *Tabs[] = {TEXT("CHARACTER"), TEXT("EQUIPMENT"), TEXT("JOURNEY"), TEXT("BATTLE LOG"), TEXT("THE DEEP")};
+    const double Pitch = 852. / Pages;
+    for (int I = 0; I < Pages; I++)
     {
-        const double X = 826. + I * 213.;
-        const bool On = SheetPage == I;
+        const double X = 719.5 + (I + .5) * Pitch;
+        const bool On = Page == I;
         if (On)
         {
-            B.Fade(X - 105, 0, 210, 80, A(Honey, 0), A(Honey, .13));
-            B.Line(X - 94, 81, X + 94, 81, Sun, 2);
+            B.Fade(X - Pitch * .49, 0, Pitch * .98, 80, A(Honey, 0), A(Honey, .13));
+            B.Line(X - Pitch * .44, 81, X + Pitch * .44, 81, Sun, 2);
             B.Gem({X, 81}, 6, 6, Sun);
         }
-        B.Text(Tabs[I], X, 46, 18, On ? Sun : Mute, true, true, 185, 100);
+        B.Text(Tabs[I], X, 46, 18, On ? Sun : Mute, true, true, Pitch - 20, 100);
     }
-    if (SheetPage == 0)
+    if (Page == 0)
         AttributePage(B, Run);
-    else if (SheetPage == 1)
+    else if (Page == 1)
         EquipmentPage(B, Run);
-    else if (SheetPage == 2)
+    else if (Page == 2)
         RoutePage(B, Run);
+    else if (Page == 4 && Deep)
+        DeepPage(B, **Deep);
     else
         LogPage(B);
     B.Rule(727, 816, 830);

@@ -11,6 +11,33 @@ use quest::{
 };
 use serde_json::Value;
 
+include!(concat!(env!("OUT_DIR"), "/journey_ui.rs"));
+
+#[cfg(test)]
+#[path = "journey_tests.rs"]
+mod tests;
+
+// Visible zones and completed boss sets belong to this prestige cycle.
+// The immediate combat hint is separate from the furthest visible gate.
+fn journey(state: &GameState) -> Value {
+    let (visible, completed, accessible) = zone_counts(state);
+    let gate = if accessible < visible {
+        zone_gate_hint(accessible + 1, state.prestige_rank, state.ascension_level)
+    } else {
+        None
+    };
+    let era = match state.current_zone_id() {
+        FIRST_LOOM_ZONE_ID.. => "Loom",
+        FIRST_FRACTURE_ZONE_ID.. => "Fracture",
+        _ => "Expanse",
+    };
+    let (region, description) = get_subzone(state.current_zone_id(), state.current_subzone_id())
+        .map(|(zone, sub)| (zone.description, sub.description))
+        .unwrap_or_default();
+    json!({"visible":visible, "completed":completed, "accessible":accessible,
+           "gate":gate, "era":era, "region":region, "description":description})
+}
+
 // At high PR the next prestige can be millions of levels away. Sum the
 // original, individually rounded level costs once, then update only the
 // portions that changed as a hero levels, spends PR or changes characters.
@@ -90,11 +117,12 @@ impl Session {
     }
     pub(crate) fn deep_label(&self) -> &'static str {
         let p = &self.deep.prestige;
-        if p.has_any_pending_event() {
-            "[D] Decision"
-        } else if !p.pending_results.is_empty() {
+        // Quest collects waiting reports before accepting a check-in.
+        if !p.pending_results.is_empty() {
             "[D] Results"
-        } else if !p.active_missions.is_empty() {
+        } else if p.has_any_pending_event() {
+            "[D] Decision"
+        } else if p.active_mission_count() > 0 {
             "[D] Mission"
         } else {
             "[D] Deep"
@@ -143,12 +171,8 @@ impl Session {
                 "Stormbreaker required  /  Storm Forge".into()
             };
         }
-        // The Expanse and the last Fracture cycle check the saved unlock
-        // directly when advancing to the first zone of the next region.
-        let region_entry = matches!(next, FIRST_FRACTURE_ZONE_ID | FIRST_LOOM_ZONE_ID);
-        if region_entry && z.is_zone_unlocked(next) {
-            return String::new();
-        }
+        // A prestige reset can set the Z12 mask on rank alone. Quest still
+        // cycles the Expanse until the first Deep breakthrough lifts its cap.
         if (FIRST_FRACTURE_ZONE_ID..=LAST_FRACTURE_ZONE_ID).contains(&next)
             && self.deep.persistent.fracture_zone_cap < next
         {
@@ -164,6 +188,12 @@ impl Session {
                     region.unlock_layer()
                 );
             }
+        }
+        // Once the regional cap permits passage, the saved unlock itself
+        // controls entry even if the player has since spent prestige ranks.
+        let region_entry = matches!(next, FIRST_FRACTURE_ZONE_ID | FIRST_LOOM_ZONE_ID);
+        if region_entry && z.is_zone_unlocked(next) {
+            return String::new();
         }
         if next >= FIRST_LOOM_ZONE_ID {
             if !self.loom.persistent.discovered {
@@ -316,7 +346,7 @@ impl Session {
                 "Warband",
                 format!(
                     "{} in field   /   {} reports",
-                    party.active_missions.len(),
+                    party.active_mission_count(),
                     party.pending_results.len()
                 ),
             );
@@ -526,7 +556,7 @@ impl Session {
             "nextPrestigeBonus":next.multiplier - tier.multiplier,"nextUnlocks":prestige_unlocks(next.rank),
             "deep":deep, "missionEta":mission_eta, "nextCoreEta":next_core_eta, "gearPower":gear_power,
             "sigilSlots":sigil_slots, "sigilUnlocked":s.storm_sigils.slots_unlocked,
-            "hint":self.frontier(),"advice":advice,"time":s.play_time_seconds,
+            "journey":journey(s),"hint":self.frontier(),"advice":advice,"time":s.play_time_seconds,
             "canPrestige":can_prestige(s),"ready":s.vessel_signal_discovered,
             "challenges":s.challenge_menu.challenges.len(),"pending":self.achievements.pending_notifications.len(),
             "unlocked":self.achievements.unlocked.len(),"wins":self.achievements.total_minigame_wins,
@@ -542,7 +572,8 @@ impl Session {
                 ["Defense",d.defense.to_string()],["Crit chance",format!("{}%",d.crit_chance_percent)],
                 ["Crit power",format!("{:.2}x",d.crit_multiplier)],["Attack speed",format!("{:.2}x",d.attack_speed_multiplier)],
                 ["HP recovery",format!("{:.2}x",d.hp_regen_multiplier)],["XP",format!("{:.2}x",d.xp_multiplier)]],
-            "prestigeBonus":format!("+{} HP     +{} damage     +{} defense",bonuses.flat_hp,bonuses.flat_damage,bonuses.flat_defense),
+            "prestigeBonus":format!("+{} HP   +{} damage   +{} defense   +{:.1}% crit",
+                bonuses.flat_hp,bonuses.flat_damage,bonuses.flat_defense,bonuses.crit_chance),
             "sigils":s.storm_sigils.sigils.iter().flatten().map(|v|format!("{}   {}",v.effect.sigil_name(),v.effect.format_value(v.value))).collect::<Vec<_>>()
         })
     }

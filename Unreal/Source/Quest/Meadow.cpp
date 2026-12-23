@@ -1178,6 +1178,7 @@ void AMeadowHUD::Review()
             SheetPage = Shot.Contains(TEXT("Gear"))   ? 1
                         : Shot.Contains(TEXT("Path")) ? 2
                         : Shot.Contains(TEXT("Log"))  ? 3
+                        : Shot.Contains(TEXT("Deep")) ? 4
                                                       : 0;
             Pose();
             SpawnTime = 2;
@@ -1317,7 +1318,9 @@ void AMeadowHUD::Tick(float Dt)
         }
         if (Sheet && !Panel && (KeyName == TEXT("Left") || KeyName == TEXT("Right")))
         {
-            SheetPage = (SheetPage + (KeyName == TEXT("Left") ? 3 : 1)) % 4;
+            const auto Journal = Run.Object(TEXT("journal"));
+            const int Pages = Journal && Journal->HasTypedField<EJson::Object>(TEXT("deep")) ? 5 : 4;
+            SheetPage = (SheetPage + (KeyName == TEXT("Left") ? Pages - 1 : 1)) % Pages;
             continue;
         }
         if (!Panel && KeyName.Equals(TEXT("Text:j"), ESearchCase::IgnoreCase))

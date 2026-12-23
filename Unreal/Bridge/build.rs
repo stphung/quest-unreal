@@ -123,6 +123,32 @@ fn decision_helpers(output: &std::path::Path) {
         format!("{encounters}\n{roman}\n"),
     )
     .unwrap();
+
+    // Keep Journey's visible horizon, boss completion and first unmet gates
+    // identical to the terminal HUD, including after prestige resets.
+    let stats_path = "../../src/ui/stats_panel.rs";
+    println!("cargo:rerun-if-changed={stats_path}");
+    let stats = fs::read_to_string(stats_path).unwrap();
+    let counts = section(
+        &stats,
+        "let fracture_cap = game_state.cached_fracture_zone_cap;",
+        "let ratio = if max_zone > 0",
+    );
+    let gate = section(
+        &stats,
+        "fn zone_gate_hint(",
+        "/// Returns the icon of the highest unlocked zone completion achievement",
+    );
+    let journey = format!(
+        "{roman}\n{gate}\nfn zone_counts(game_state: &GameState) -> (u32, u32, u32) {{
+            let prog = &game_state.zone_progression;
+            {counts}
+            (max_zone, completed_zones, highest_accessible)
+        }}"
+    )
+    .replace("crate::ui::stats_prestige::to_roman", "to_roman")
+    .replace("crate::zones::", "quest::zones::");
+    fs::write(output.join("journey_ui.rs"), journey).unwrap();
 }
 
 // The Deep's forecasts and status text are private to the original panels.

@@ -1,0 +1,451 @@
+//! Cross-check the native Journey and Deep readouts against Quest's own
+//! prestige reset, zone masks and mission dispatcher. All sessions are in memory.
+use super::*;
+use quest::{
+    chrono::Utc,
+    deep::{self, GuildRank, MercArchetype, MercQuality, MercStatus, MissionType},
+    fixtures,
+    power_cores::ALL_POWER_CORES,
+};
+use rand::{rngs::StdRng, SeedableRng};
+
+fn frame(run: &mut Session) -> Value {
+    run.render(Vec::new());
+    serde_json::from_slice(run.frame.as_bytes()).unwrap()
+}
+
+fn prestige(run: &mut Session) {
+    let rank = run.state.prestige_rank;
+    run.state.character_level = get_next_prestige_tier(rank).required_level;
+    run.input("Text:p");
+    run.input("Text:y");
+    assert_eq!(run.state.prestige_rank, rank + 1);
+    assert_eq!(run.state.current_zone_id(), 1);
+}
+
+#[test]
+fn journey_reads_completed_boss_sets_and_eligibility_across_resets() {
+    let mut run = Session::new();
+    let start = frame(&mut run);
+    let route = &start["journal"]["journey"];
+    assert_eq!(route["visible"], EXPANSE_ZONE_ID);
+    assert_eq!(
+        route["description"],
+        get_subzone(1, 1).unwrap().1.description
+    );
+    assert_eq!(route["accessible"], 2);
+    assert_eq!(route["completed"], 0);
+    assert_eq!(route["gate"], "Z3 locked — need P5");
+    assert_eq!(start["journal"]["deep"], Value::Null);
+
+    fixtures::advance_to_zone(&mut run.state, 2, 2);
+    run.state.prestige_rank = get_zone(3).unwrap().prestige_requirement - 1;
+    assert_eq!(run.journal()["journey"]["completed"], 1);
+    prestige(&mut run);
+    let after = run.journal();
+    assert_eq!(after["journey"]["completed"], 0);
+    assert_eq!(after["journey"]["accessible"], 4);
+    assert_eq!(after["journey"]["gate"], "Z5 locked — need P10");
+    assert_eq!(after["hint"], ""); // Local route is open, further gate is not.
+}
+
+fn gateway(run: &mut Session, patterns: usize) {
+    run.deep.persistent.discovered = true;
+    run.deep.persistent.fracture_zone_cap = LAST_FRACTURE_ZONE_ID;
+    run.state.cached_fracture_zone_cap = run.deep.persistent.fracture_zone_cap;
+    run.deep.persistent.deepest_layer_reached = deep::GATEWAY_LAYER;
+    run.deep.persistent.gateway_opened = true;
+    quest::loom::complete_discovery(&mut run.loom);
+    let l = &mut run.loom.persistent;
+    for pattern in l.patterns.iter_mut().take(patterns) {
+        pattern.completed = true;
+    }
+    l.active_pattern = patterns;
+    run.state.cached_loom_zone_cap =
+        quest::loom::loom_zone_cap_for_patterns(l.completed_pattern_count());
+}
+
+#[test]
+fn visible_caps_follow_the_terminal_through_each_loom_milestone() {
+    let mut run = Session::new();
+    run.state.cached_fracture_zone_cap = FractureRegion::from_layer(3).unwrap().end_zone_id();
+    fixtures::advance_to_zone(&mut run.state, FIRST_FRACTURE_ZONE_ID, 1);
+    let frontier = &run.journal()["journey"];
+    assert_eq!(frontier["visible"], run.state.cached_fracture_zone_cap);
+    assert_eq!(frontier["era"], "Fracture");
+    assert_eq!(frontier["completed"], EXPANSE_ZONE_ID);
+
+    for milestone in (1..=vessel::LAUNCH_REQUIRED_PATTERNS).filter_map(PatternMilestone::from_count)
+    {
+        gateway(&mut run, milestone.pattern_count());
+        let end = milestone.end_zone_id();
+        fixtures::advance_to_zone(&mut run.state, end, 1);
+        let route = &run.journal()["journey"];
+        assert_eq!(route["visible"], end);
+        assert_eq!(route["era"], "Loom");
+        assert_eq!(route["completed"], end - 1);
+        assert_eq!(route["gate"], Value::Null);
+    }
+}
+
+// Quest only computes the transient power rating when combat ticks. Use
+// its own seeded first tick so the review frames include the actual value.
+fn prime(run: &mut Session) {
+    run.state.recalculate_prestige_bonuses();
+    run.state.recalculate_derived_stats(&run.enhancement.levels);
+    game_tick_with_context(
+        &mut TickContext {
+            state: &mut run.state,
+            tick_counter: &mut run.tick,
+            haven: &mut run.haven,
+            enhancement: &mut run.enhancement,
+            deep: &mut run.deep,
+            achievements: &mut run.achievements,
+            loom: &mut run.loom,
+            debug_mode: false,
+        },
+        &mut StdRng::seed_from_u64(135),
+    );
+    assert!(run.state.cached_power_rating > 0.);
+}
+
+#[test]
+fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
+    let mut run = Session::new();
+    let mut shots = serde_json::Map::new();
+    prime(&mut run);
+    shots.insert("SheetPathFresh".into(), frame(&mut run));
+    let now = Utc::now();
+    let mut rng = StdRng::seed_from_u64(135);
+    run.state = fixtures::endgame("Rowan", now.timestamp(), &mut rng);
+    run.deep.persistent.discovered = true;
+    prime(&mut run);
+    let locked = frame(&mut run);
+    assert_eq!(locked["journal"]["deep"]["prPerDay"], 0);
+    assert_eq!(locked["journal"]["deep"]["missionProgress"], Value::Null);
+    assert!(locked["journal"]["deep"]["cores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|row| row["unlocked"] == false));
+    shots.insert("SheetDeepLocked".into(), locked);
+
+    run.deep = fixtures::deep_state_active(now);
+    run.deep.persistent.guild_rank = GuildRank(3);
+    fixtures::unlock_power_cores(&mut run.achievements, 2, now.timestamp());
+    let team = &mut run.deep.prestige;
+    let m = &mut team.active_missions[0];
+    m.mission_type = MissionType::Recon;
+    m.layer = 1;
+    for (i, &role) in MercArchetype::ALL.iter().enumerate() {
+        let id = run.deep.persistent.next_merc_id();
+        let mut merc = deep::generate_mercenary(id, role, MercQuality::Common, &mut rng);
+        merc.status = match i {
+            0 => MercStatus::Available,
+            1 => MercStatus::Injured {
+                recover_at: now + std::time::Duration::from_secs(3600),
+            },
+            _ => {
+                m.squad.push(id);
+                MercStatus::OnMission(m.id)
+            }
+        };
+        team.roster.insert(id, merc);
+    }
+    let roles: Vec<_> = m.squad.iter().map(|id| team.roster[id].archetype).collect();
+    m.events = deep::generate_mission_events(m.mission_type, m.layer, &roles, &mut rng);
+    deep::tick_mission_events(m, &roles, now, &mut rng);
+    assert!(m.has_pending_event());
+    assert_eq!(run.deep_label(), "[D] Decision");
+    let active = frame(&mut run);
+    assert_eq!(active["journal"]["deep"]["events"], 1);
+    assert_eq!(active["journal"]["deep"]["cores"][1]["ready"], true);
+    shots.insert("SheetDeepCrew".into(), active);
+
+    // The shortcut opens Layers first. A pending event is first on the Active tab.
+    run.input("Text:d");
+    assert_eq!(frame(&mut run)["panel"]["deep"]["mode"], "Layers");
+    run.input("Right");
+    run.input("Enter");
+    assert_eq!(frame(&mut run)["panel"]["deep"]["modal"]["kind"], "Event");
+    run.input("Escape");
+    run.input("Escape");
+
+    // A completed mission is always collected before a pending decision.
+    let mut report = fixtures::deep_state_active(now)
+        .prestige
+        .active_missions
+        .pop()
+        .unwrap();
+    report.id = 2;
+    let end = report.ends_at;
+    let d = &mut run.deep;
+    deep::missions::resolve_mission(
+        &mut report,
+        &mut d.prestige,
+        &mut d.persistent,
+        end,
+        &mut rng,
+    );
+    d.prestige.pending_results.push(report);
+    assert_eq!(run.deep_label(), "[D] Results");
+    run.input("Text:d");
+    assert_eq!(frame(&mut run)["panel"]["deep"]["modal"]["kind"], "Report");
+    run.input("Enter");
+    run.input("Escape");
+    assert_eq!(run.deep_label(), "[D] Decision");
+
+    run.deep = DeepState::default();
+    let chapter = PatternMilestone::WovenFrontier;
+    gateway(&mut run, chapter.pattern_count());
+    run.haven.discovered = true;
+    run.state.ascension_level = chapter.ascension_level_unlocked().unwrap() - 1;
+    run.state.prestige_rank = get_zone(FIRST_LOOM_ZONE_ID).unwrap().prestige_requirement - 1;
+    fixtures::advance_to_zone(&mut run.state, LAST_FRACTURE_ZONE_ID, 1);
+    prestige(&mut run);
+    prime(&mut run);
+    let reset = frame(&mut run);
+    let route = &reset["journal"]["journey"];
+    assert_eq!(reset["zoneId"], 1);
+    assert_eq!(route["visible"], chapter.end_zone_id());
+    assert_eq!(route["accessible"], chapter.start_zone_id() - 1);
+    assert_eq!(route["completed"], 0);
+    assert_eq!(route["gate"], "Z35 locked — need P5000, Asc VII");
+    shots.insert("SheetPathReset".into(), reset);
+
+    fixtures::unlock_power_cores(
+        &mut run.achievements,
+        ALL_POWER_CORES.len(),
+        now.timestamp(),
+    );
+    run.deep.persistent.guild_rank = GuildRank::MAX;
+    run.state = fixtures::endgame("Rowan", now.timestamp(), &mut rng);
+    run.state.prestige_rank = get_zone(chapter.start_zone_id())
+        .unwrap()
+        .prestige_requirement;
+    run.state.ascension_level = chapter.ascension_level_unlocked().unwrap() - 1;
+    gateway(&mut run, chapter.pattern_count());
+    fixtures::advance_to_zone(&mut run.state, chapter.start_zone_id() - 1, 2);
+    prime(&mut run);
+    for (i, core) in ALL_POWER_CORES.iter().enumerate() {
+        let period = power_cores::fill_duration_secs(core.pr_per_day);
+        run.deep.persistent.power_core_last_granted.insert(
+            core.achievement_id,
+            now.timestamp() - period * (i as i64 + 1) / ALL_POWER_CORES.len() as i64,
+        );
+    }
+    let late = frame(&mut run);
+    assert_eq!(
+        late["journal"]["journey"]["gate"],
+        "Z35 locked — need Asc VII"
+    );
+    let total: u32 = ALL_POWER_CORES.iter().map(|c| c.pr_per_day).sum();
+    assert_eq!(late["journal"]["deep"]["prPerDay"], total);
+    shots.insert("SheetPathLate".into(), late.clone());
+    shots.insert("SheetDeepFull".into(), late);
+
+    let mut first = Session::new();
+    first.state = fixtures::midgame("Rowan", now.timestamp(), &mut rng);
+    first.state.prestige_rank = SOULFORGE_MIN_PRESTIGE_RANK - 1;
+    prime(&mut first);
+    let near = frame(&mut first);
+    assert!(near["journal"]["prestigeBonus"]
+        .as_str()
+        .unwrap()
+        .ends_with(&format!(
+            "+{:.1}% crit",
+            first.state.cached_prestige_bonuses.crit_chance
+        )));
+    let entries = near["journal"]["nextUnlocks"].as_array().unwrap();
+    assert!(entries.contains(&json!("Stormglass")) && entries.contains(&json!("Soulforge")));
+    shots.insert("SheetThresholds".into(), near);
+
+    let future = PatternMilestone::GrandDesign;
+    gateway(&mut run, future.pattern_count());
+    let boundary = future.start_zone_id();
+    run.state.prestige_rank = get_zone(boundary).unwrap().prestige_requirement - 1;
+    run.state.ascension_level = future.ascension_level_unlocked().unwrap() - 1;
+    fixtures::advance_to_zone(&mut run.state, boundary - 1, 1);
+    run.deep.persistent.power_core_last_granted.clear();
+    prime(&mut run);
+    let advanced = frame(&mut run);
+    assert!(advanced["journal"]["prestigeBonus"]
+        .as_str()
+        .unwrap()
+        .ends_with(&format!(
+            "+{:.1}% crit",
+            run.state.cached_prestige_bonuses.crit_chance
+        )));
+    let names: Vec<_> = (boundary..=future.end_zone_id())
+        .map(|zone| get_zone(zone).unwrap().name)
+        .collect();
+    assert_eq!(advanced["journal"]["nextUnlocks"], json!(names));
+    shots.insert("SheetThresholdsLate".into(), advanced);
+    if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
+        let dir = std::path::Path::new("../Saved/ArtReview");
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("Journey.json"), Value::Object(shots).to_string()).unwrap();
+    }
+}
+
+#[test]
+fn passive_prestige_rechecks_both_prompts_and_the_underfilled_vault_confirmation() {
+    let mut shots = serde_json::Map::new();
+    for (phase, keys) in [
+        ("Prestige", &["Text:p"][..]),
+        ("Vault", &["Text:p", "Text:y"][..]),
+        ("VaultConfirm", &["Text:p", "Text:y", "Enter"][..]),
+    ] {
+        let mut run = Session::new();
+        let now = Utc::now().timestamp();
+        run.state = fixtures::endgame("Rowan", now, &mut StdRng::seed_from_u64(732));
+        run.deep.persistent.discovered = true;
+        run.enhancement.discovered = true;
+        run.haven = fixtures::haven_built();
+        run.haven.rooms.insert(quest::HavenRoomId::Vault, 2);
+        let rank = run.state.prestige_rank;
+        let required = get_next_prestige_tier(rank).required_level;
+        run.state.character_level = required;
+        let core = &ALL_POWER_CORES[0];
+        run.deep.persistent.deepest_layer_reached = core.required_layer;
+        fixtures::unlock_power_cores(&mut run.achievements, 1, now);
+        let period = power_cores::fill_duration_secs(core.pr_per_day);
+        let due = now - period;
+        run.deep
+            .persistent
+            .power_core_last_granted
+            .insert(core.achievement_id, due);
+        let (page, available) = if phase == "Prestige" {
+            ("decision", "available")
+        } else {
+            ("haven", "enabled")
+        };
+        for key in keys {
+            run.input(key);
+        }
+        assert_eq!(frame(&mut run)["panel"][page][available], true, "{phase}");
+        // One real game tick pays the completed core cycle while the original
+        // overlay stays open. Rendering it again cannot pay or spend more.
+        run.step();
+        assert_eq!(run.state.prestige_rank, rank + 1);
+        assert_eq!(
+            run.deep.persistent.power_core_last_granted[&core.achievement_id],
+            due + period
+        );
+        assert_eq!(run.state.character_level, required);
+        let next = get_next_prestige_tier(run.state.prestige_rank);
+        let shown = frame(&mut run);
+        let dialog = &shown["panel"][page];
+        assert_eq!(dialog[available], false, "{phase}");
+        let warning = if phase == "Prestige" {
+            assert_eq!(dialog["mode"], "PrestigeConfirm");
+            &dialog["body"]
+        } else {
+            assert_eq!(dialog["phase"], phase);
+            &dialog["warning"]
+        };
+        assert!(warning
+            .as_str()
+            .unwrap()
+            .contains(&format!("level {}", next.required_level)));
+        assert!(dialog["hints"][0]["key"].as_str().unwrap().contains("Esc"));
+        assert_eq!(run.state.prestige_rank, rank + 1);
+        shots.insert(format!("Changed{phase}"), shown);
+        if phase == "VaultConfirm" {
+            run.input("Escape");
+            assert_eq!(frame(&mut run)["panel"]["haven"]["phase"], "Vault");
+        }
+        run.input("Escape");
+        assert_eq!(run.state.character_level, required);
+        assert_eq!(run.deep.persistent.generation_counter, 0);
+        assert_eq!(run.state.prestige_rank, rank + 1);
+        // At the next real threshold the normal confirm actions are back.
+        run.state.character_level = next.required_level;
+        for key in keys {
+            run.input(key);
+        }
+        assert_eq!(frame(&mut run)["panel"][page][available], true);
+    }
+    if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
+        let dir = std::path::Path::new("../Saved/ArtReview");
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(
+            dir.join("RankAlerts.json"),
+            Value::Object(shots).to_string(),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn rank_mask_cannot_hide_the_first_fracture_breakthrough() {
+    use quest::zones::BossDefeatResult;
+
+    fn clear_zone(run: &mut Session) -> BossDefeatResult {
+        let area = get_zone(run.state.current_zone_id()).unwrap();
+        let z = &mut run.state.zone_progression;
+        let mut result = None;
+        for subzone in &area.subzones {
+            assert_eq!(z.current_subzone_id, subzone.id);
+            for _ in 0..KILLS_FOR_BOSS {
+                z.record_kill();
+            }
+            assert!(z.fighting_boss);
+            result = Some(z.on_boss_defeated_with_cap(
+                run.state.prestige_rank,
+                &mut run.achievements,
+                run.deep.persistent.fracture_zone_cap,
+                run.state.cached_loom_zone_cap,
+            ));
+        }
+        result.unwrap()
+    }
+
+    let mut run = Session::new();
+    run.achievements
+        .unlock(AchievementId::TheStormbreaker, None);
+    run.state.prestige_rank = get_zone(FIRST_FRACTURE_ZONE_ID)
+        .unwrap()
+        .prestige_requirement
+        - 1;
+    prestige(&mut run);
+    assert!(run
+        .state
+        .zone_progression
+        .is_zone_unlocked(FIRST_FRACTURE_ZONE_ID));
+    for _ in 1..EXPANSE_ZONE_ID {
+        clear_zone(&mut run);
+    }
+    assert_eq!(run.state.current_zone_id(), EXPANSE_ZONE_ID);
+    assert!(run.journal()["hint"]
+        .as_str()
+        .unwrap()
+        .contains("discover the Deep"));
+    assert!(matches!(
+        clear_zone(&mut run),
+        BossDefeatResult::ExpanseCycle
+    ));
+
+    deep::complete_discovery(&mut run.deep, &mut StdRng::seed_from_u64(408));
+    let region = FractureRegion::RedFault;
+    assert_eq!(
+        run.journal()["hint"],
+        format!(
+            "Zone {}  /  Deep layer {} breakthrough",
+            region.start_zone_id(),
+            region.unlock_layer()
+        )
+    );
+    assert!(matches!(
+        clear_zone(&mut run),
+        BossDefeatResult::ExpanseCycle
+    ));
+
+    run.deep.persistent.fracture_zone_cap = region.end_zone_id();
+    assert_eq!(run.journal()["hint"], "");
+    assert!(matches!(
+        clear_zone(&mut run),
+        BossDefeatResult::ZoneComplete { .. }
+    ));
+    assert_eq!(run.state.current_zone_id(), FIRST_FRACTURE_ZONE_ID);
+}

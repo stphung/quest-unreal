@@ -62,6 +62,7 @@ void Retained(Board &B, const View &Vault)
     const int Capacity = Vault->GetIntegerField(TEXT("capacity")),
               Used = Vault->GetIntegerField(TEXT("used"));
     const bool Confirm = Vault->GetBoolField(TEXT("confirm"));
+    const bool RankChanged = B.D.HasField(TEXT("enabled")) && !B.B(TEXT("enabled"));
     B.Fade(0, 0, 1600, 900, A(Night, .954), A(Coal, .98));
     B.Light({362, 196}, 805, 628, Dye(0x265266, .45));
     B.Text(TEXT("HAVEN    /    PRESTIGE"), 92, 57, 16, Sea, false, true, 900, 175);
@@ -114,12 +115,18 @@ void Retained(Board &B, const View &Vault)
         B.Text(TEXT("POWER"), 920, Y + 17, 13, Mute, true, true, 129, 124);
     }
     B.Fade(1096, 80, 422, 669, Dye(0x182f3c), Dye(0x0c101c));
-    B.Frame(1096, 80, 422, 669, Confirm ? Ruby : Brass);
+    B.Frame(1096, 80, 422, 669, Confirm || RankChanged ? Ruby : Brass);
     B.Text(TEXT("THE VAULT"), 1307, 134, 16, Sun, true, true, 300, 172);
     Coffer(B, {1307, 295}, 120, Capacity, Used);
     B.Text(FString::Printf(TEXT("%d of %d secured"), Used, Capacity), 1307, 457, 30, Sea, true);
     B.Rule(1139, 507, 336);
-    if (Confirm)
+    if (RankChanged)
+    {
+        B.Text(TEXT("Prestige rank increased"), 1307, 549, 23, Ruby, true, true, 355);
+        B.Wrap(B.S(TEXT("warning")), 1143, 602, 21, Ivory, 329, 30);
+        B.Text(TEXT("Wait for the required level or cancel."), 1307, 704, 18, Sea, true, false, 365);
+    }
+    else if (Confirm)
     {
         B.Text(TEXT("Prestige anyway?"), 1307, 552, 24, Ruby, true);
         B.Wrap(B.S(TEXT("warning")), 1144, 609, 21, Ivory, 328, 33);
@@ -132,7 +139,7 @@ void Retained(Board &B, const View &Vault)
         B.Text(TEXT("Unmarked items will be lost."), 1307, 698, 19, Ruby, true, true, 357);
     }
     B.Rule(72, 781, 1456);
-    if (Confirm || CanSwitch)
+    if (RankChanged || Confirm || CanSwitch)
         B.Hints();
     else
         B.Keys({{TEXT("Up/Down"), TEXT("Navigate")},
