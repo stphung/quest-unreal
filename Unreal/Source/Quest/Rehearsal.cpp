@@ -1,7 +1,34 @@
 #include "Meadow.h"
 #if !UE_BUILD_SHIPPING
 #include "Engine/World.h"
+#include "Components/PoseableMeshComponent.h"
 #include "UnrealClient.h"
+
+// Capture the solved world-space positions without a frame readback.
+// The check consumes the same tick recordings as the visible rehearsals.
+void AMeadowHUD::TraceJourney(int Frame)
+{
+    const auto Foot = [&](bool Lead) {
+        const auto *Boot = Lead ? LeadBoot.Get() : RearBoot.Get();
+        const auto Transform = Boot->GetComponentTransform();
+        const FVector Ankle(Lead ? 21 : -21, Lead ? 28 : -34, 0);
+        const FVector Heel = Transform.TransformPosition(Ankle - FVector(0, 10, 0));
+        const FVector Toe = Transform.TransformPosition(Ankle + FVector(0, 33, 0));
+        return FVector(Heel.X, Heel.Y, FMath::Min(Heel.Z, Toe.Z));
+    };
+    const FVector Lead = Foot(true), Rear = Foot(false), Root = HeroRig->GetComponentLocation();
+    const double Drift = GroundPart->GetComponentLocation().Size() +
+                         VistaPart->GetComponentLocation().Size() + MistPart->GetComponentLocation().Size();
+    const double Leaf = DoorLeft && DoorLeft->IsVisible() ? DoorLeft->GetComponentRotation().Yaw : 0;
+    const bool ContactFlash = Sparks->IsVisible() || CounterSparks->IsVisible();
+    UE_LOG(LogTemp, Display,
+           TEXT("Quest route %d %.4f %d %d %d %d %d %.4f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f "
+                "%.3f %d %d %d %d %d %.3f"),
+           Frame, Travel, int(OnLocation), int(WalkPath.Room), int(InAisle()), FromScene.Z, LastScene.Z,
+           WorldFade, InAisle() ? 0. : WalkPath.Angle(Travel), Root.X, Root.Y, Root.Z, Lead.X, Lead.Y, Lead.Z,
+           Rear.X, Rear.Y, Rear.Z, Drift, int(ContactFlash), int(Retreat), int(BeastRig->IsVisible()),
+           int(FallenRig->IsVisible()), int(RodPart->IsVisible()), Leaf);
+}
 
 // Measure scene presentation separately from reading back PNGs.
 // The same snapshots, action sequence and warmup are used on every run.

@@ -3,9 +3,8 @@ import unreal as ue
 
 lib = ue.MaterialEditingLibrary
 import os
-travel = os.environ.get("QUEST_BUILD_PASSAGE") == "1"
 defeat = os.environ.get("QUEST_BUILD_DEFEAT") == "1"
-name = "M_Passage" if travel else "M_Defeat" if defeat else "M_Meadow"
+name = "M_Defeat" if defeat else "M_Meadow"
 mat = ue.load_asset("/Game/"+name) if ue.EditorAssetLibrary.does_asset_exist("/Game/"+name) else (
     ue.AssetToolsHelpers.get_asset_tools().create_asset(name, "/Game", ue.Material, ue.MaterialFactoryNew()))
 lib.delete_all_material_expressions(mat)
@@ -99,33 +98,7 @@ for source, prop in [
     (emit, ue.MaterialProperty.MP_EMISSIVE_COLOR),
 ]:
     assert lib.connect_material_property(source, "", prop)
-if travel:
-    # Project the boundary between two overlapping environments onto a
-    # vertical plane through the side camera. Lighting and contact shadows
-    # use the same plane as the main pass. Characters always use M_Meadow.
-    mat.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)
-    clip_node = node(ue.MaterialExpressionCustom, -350, 750)
-    clip_node.set_editor_property("description", "Travel boundary")
-    clip_node.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT1)
-    edge=node(ue.MaterialExpressionScalarParameter,-800,790)
-    side=node(ue.MaterialExpressionScalarParameter,-800,924)
-    edge.set_editor_property("parameter_name","Boundary")
-    side.set_editor_property("parameter_name","Direction")
-    inputs={"Point": node(ue.MaterialExpressionWorldPosition,-800,652),"Edge":edge,"Side":side}
-    pins=[]
-    for name in inputs:
-        pin=ue.CustomInput()
-        pin.set_editor_property("input_name",name)
-        pins.append(pin)
-    clip_node.set_editor_property("inputs",pins)
-    clip_node.set_editor_property("code", """
-        float depth = (Point.x+1550.)*.987688 + (365.-Point.z)*.156434;
-        return step(0., Side*(Point.y-Edge*depth/1570.));
-    """)
-    for name, src in inputs.items():
-        wire(src,clip_node,name)
-    assert lib.connect_material_property(clip_node,"",ue.MaterialProperty.MP_OPACITY_MASK)
-elif defeat:
+if defeat:
     mat.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)
     burn=node(ue.MaterialExpressionCustom,-420,720)
     burn.set_editor_property("output_type",ue.CustomMaterialOutputType.CMOT_FLOAT1)
@@ -158,7 +131,7 @@ elif defeat:
     assert lib.connect_material_property(heat,"",ue.MaterialProperty.MP_EMISSIVE_COLOR)
 assert ue.EditorAssetLibrary.save_loaded_asset(mat, False)
 
-if not travel and not defeat:
+if not defeat:
     # Soft discs in world space, depth-tested against the landscape.
     mat = (ue.load_asset("/Game/M_Haze") if ue.EditorAssetLibrary.does_asset_exist("/Game/M_Haze")
            else ue.AssetToolsHelpers.get_asset_tools().create_asset(

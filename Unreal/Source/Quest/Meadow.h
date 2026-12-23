@@ -39,7 +39,7 @@ struct Notice
 {
     double At;
     FString Label;
-    bool Legendary;
+    bool Legendary, Departure;
 };
 }
 
@@ -150,13 +150,7 @@ class AMeadowHUD : public AHUD
     void LightJourney(float Blend, float Door);
     UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lamps;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Gate;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sill;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> TrailGlow;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OtherGround;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OtherVista;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OtherGate;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OtherMist;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OtherMotes;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> FootShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RearShin;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeadShin;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RearBoot;
@@ -164,30 +158,38 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeadContact;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RearContact;
     int32 SoleOpacity[2] = {-1, -1};
-    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Arriving;
-    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Departing;
     FIntVector LastScene = FIntVector::ZeroValue;
     FIntVector FromScene = FIntVector::ZeroValue;
     FIntPoint LastRoom = FIntPoint(-1, -1);
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RoomSet;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> PreviousRoomSet;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Coffer;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> PreviousCoffer;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> RoomVeil;
-    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RoomMask;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> DoorLeft;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> DoorRight;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Skull;
+    double DungeonsOnEntry = 0;
     UPROPERTY() TObjectPtr<UPointLightComponent> RoomLamp;
     int32 RoomStyle = INDEX_NONE;
-    float RoomChanged = -10, RoomDirection = 1, GateHeight = 0, PreviousHeight = 0;
+    float RoomChanged = -10, GateHeight = 0, PreviousHeight = 0;
     void DressChamber(FIntPoint Here, bool Entering, bool Animate);
-    void ChamberPose(FVector To, FVector From, float Wave, bool Moving);
+    void ChamberPose(bool Inside, float Door);
     static constexpr float ContactTime = Rowan::Contact;
     float ArrivalDuration = 1.096f, ApproachStride = 182.f;
-    bool Contested = false;
+    Rowan::Crossing WalkPath;
+    bool OnLocation = false, WaitingRoom = false, AtRoster = false;
+    // A run through cleared squares uses a single unbroken walk.
+    UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> AisleStone;
+    UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> AisleMist;
+    UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> AisleLights;
+    double AisleStart = -1, AisleEnd = -1, AisleSteps = 0;
+    bool InAisle() const { return AisleStart >= 0; }
+    FVector AislePosition() const;
+    void AisleView(bool Active);
+    float WorldFade = 0;
+    void WalkRig();
     float TravelStart = -10, TravelDuration = 1, Travel = 1, RoomStart = -10;
-    int Visit = 0, StrideCount = 0;
+    int Visit = 0;
     FString Destination, Departed, RegionLabel, DepartedLabel;
     void TravelPose();
-    float WalkingPhase() const;
     Bestiary::Form Shape;
     double BeastPhase = 0;
     UPROPERTY() TObjectPtr<class USkeletalMesh> OpponentMesh;
@@ -201,7 +203,6 @@ class AMeadowHUD : public AHUD
     TArray<QuestCombat::Catch> Landings;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> CatchPart;
     int64 ShoreFrame = -1;
-    TArray<FProcMeshVertex> ShoreLights, DepartedShoreLights;
     double LastStep = 0, LastRealtime = 0;
     void SetLocation(bool Fishing, bool Dungeon);
     TOptional<Meadow::Outfit> Appearance;
@@ -235,15 +236,15 @@ class AMeadowHUD : public AHUD
     Trials::View LensFrame;
     FName Doorway;
     Trials::C PassageHue = Trials::Sun;
-    double PassageAt = -10, IrisSpin = 0, IrisAngle = 0;
-    uint32 Passages = 0;
+    double PassageAt = -10;
     void PassagePose();
     void DrawPassage();
     TArray<QuestCombat::Impact> Blows;
     TArray<QuestCombat::Number> Numbers;
     TArray<QuestCombat::Notice> Messages;
     double SwingRate = 1, PresentTime = 0;
-    bool LegendaryNotice = false;
+    double BladeFree = 0, ClawsFree = 0, NextContact = 0;
+    bool LegendaryNotice = false, DepartureNotice = false;
     void CombatPose();
     void DrawInterface();
     void CharacterSheet(const Trials::View &Book);
@@ -264,6 +265,7 @@ class AMeadowHUD : public AHUD
     void Pose();
     void Review();
 #if !UE_BUILD_SHIPPING
+    void TraceJourney(int Frame);
     FString ProbeMode;
     double ProbeTime = 0, ProbeMax = 0, ProbeBegin = 0, ProbeLast = 0;
     int ProbeStep = 0, ProbeCount = 0, ProbeCursor = 0, ProbeAttempts = 0, ProbeFrames = 0;

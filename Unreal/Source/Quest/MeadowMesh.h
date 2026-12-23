@@ -404,8 +404,8 @@ class Mesh
 
 void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
               uint32 Hue, const FString &Destination);
-void Threshold(Mesh &M, Mesh &Mist, int Seed, bool Dungeon, bool Shore, bool Forest);
 void Portcullis(Mesh &M);
+void Cloister(Mesh &Stone, Mesh &Mist, int Variant);
 // Both the upright on the dock and Rowan's hand use this resting pole.
 inline const V RodSocket(-32, -80, 113);
 inline const FQuat DockAngle = FRotator(0., 0., 112.).Quaternion();

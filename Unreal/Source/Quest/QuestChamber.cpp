@@ -329,28 +329,30 @@ void Seal(Mesh &M, Hall H)
     M.Tri(Hole, Hole - U * 28 - R * 10, Hole - U * 28 + R * 10, Coal, F);
 }
 
-void Throne(Mesh &M)
+void DoorPanel(Mesh &M, int S)
 {
-    // A pair of iron-bound doors shuts off the light behind the boss.
+    M.Block({483, S * 82.5, 175}, {2, 82.5, 175}, 0x200f20);
+    for (int K = 0; K < 6; ++K)
+    {
+        const double Y = S * (15 + K * 27), Top = 204 + sqrt(174 * 174 - Y * Y);
+        const Finish Oak(K % 2 ? 0x5a1727 : 0x481626, .94);
+        M.Block({475, Y, Top * .5}, {8, 13, Top * .5}, Oak);
+        Gouge(M, {466, Y - 6, Top - 18}, {0, 3, -83}, R * 2.3, Oak);
+        Gouge(M, {466, Y + 7, 66}, {0, -5, 126}, R * 2.8, Oak);
+    }
+    for (int Z : {104, 270})
+    {
+        const V Hinge(460, S * 96, Z);
+        M.Block(Hinge, {6, 65, 11}, Iron);
+        for (int Y : {-41, 0, 45})
+            M.Stem(Hinge + F * 5 + R * Y, Hinge + F * 12 + R * Y, 5, 4, Bronze);
+    }
+}
+void CrownLock(Mesh &M)
+{
     const V P(416, 0, 238);
-    M.Block({483, 0, 175}, {2, 165, 175}, 0x200f20);
     for (int S : {-1, 1})
     {
-        for (int K = 0; K < 6; ++K)
-        {
-            const double Y = S * (15 + K * 27), Top = 204 + sqrt(174 * 174 - Y * Y);
-            const Finish Oak(K % 2 ? 0x5a1727 : 0x481626, .94);
-            M.Block({475, Y, Top * .5}, {8, 13, Top * .5}, Oak);
-            Gouge(M, {466, Y - 6, Top - 18}, {0, 3, -83}, R * 2.3, Oak);
-            Gouge(M, {466, Y + 7, 66}, {0, -5, 126}, R * 2.8, Oak);
-        }
-        for (int Z : {104, 270})
-        {
-            const V Hinge(460, S * 96, Z);
-            M.Block(Hinge, {6, 65, 11}, Iron);
-            for (int Y : {-41, 0, 45})
-                M.Stem(Hinge + F * 5 + R * Y, Hinge + F * 12 + R * Y, 5, 4, Bronze);
-        }
         const V Bolt(441, S * 157, 295);
         M.Stem(Bolt, Bolt + F * 12, 12, 8, Bronze);
         Chain(M, Bolt + F * 12, P + R * (S * 53), 26);
@@ -568,22 +570,6 @@ void Gallery(Mesh &M, Hall H)
     }
 }
 
-// A soft band of shade broken by drifting embers, between the room and
-// the fighters. The dark core covers the plane where the two sets meet.
-void Passage(Mesh &M)
-{
-    M.Glow({0, 0, 183}, R * 164, U * 396, Finish(0x151a2a, 1, 0, .53));
-    M.Glow({0, 0, 201}, R * 76, U * 810, Finish(0x0d1424, 1, 0, 1));
-    FRandomStream Dust(417);
-    for (int K = 0; K < 22; ++K)
-    {
-        const V A(-2, Dust.FRandRange(-76, 76), Dust.FRandRange(11, 386));
-        const double W = Dust.FRandRange(1.6, 4.1);
-        M.Glow(A, R * (W * 1.6), U * W, Finish(0xffbb62, 1, 0, .69));
-        M.Glow(A - F, R * (W * 5), U * (W * 4), Finish(0xf88339, 1, 0, .097));
-    }
-}
-
 void Build(Mesh &M, Hall H)
 {
     for (int S : {-1, 1})
@@ -598,7 +584,7 @@ void Build(Mesh &M, Hall H)
     case Hall::Locked:
     case Hall::Released:
     case Hall::Open: Seal(M, H); break;
-    case Hall::Throne: Throne(M); break;
+    case Hall::Throne: break; // Hinged doors and suspended lock.
     default: Gallery(M, H); break;
     }
 }
@@ -608,28 +594,14 @@ void AMeadowHUD::DressChamber(FIntPoint Here, bool Entering, bool Animate)
 {
     const auto Dungeon = Run.Object(TEXT("dungeon"));
     if (!Dungeon || LastScene.Z != 2)
-    {
-        if (RoomSet)
-        {
-            RoomSet->SetMaterial(0, Departing);
-            Coffer->SetMaterial(0, Departing);
-        }
         return;
-    }
     const auto Hall = QuestRooms::Read(*Dungeon, Here);
     if (!Entering && Here == LastRoom && int32(Hall) == RoomStyle)
         return;
     if (!RoomSet)
     {
         RoomSet = MakePart();
-        PreviousRoomSet = MakePart();
         Coffer = MakePart();
-        PreviousCoffer = MakePart();
-        RoomVeil = MakePart(false);
-        Meadow::Mesh Veil(false);
-        QuestRooms::Passage(Veil);
-        Veil.Apply(RoomVeil, ContactShade);
-        RoomMask = UMaterialInstanceDynamic::Create(Arriving->GetMaterial(), this);
         RoomLamp = NewObject<UPointLightComponent>(Stage);
         RoomLamp->SetMobility(EComponentMobility::Movable);
         RoomLamp->SetCastShadows(false);
@@ -638,20 +610,11 @@ void AMeadowHUD::DressChamber(FIntPoint Here, bool Entering, bool Animate)
         RoomLamp->SetSpecularScale(.16f);
         RoomLamp->RegisterComponent();
     }
-    // For a room change the permanent floor, pillars and actors stay in
-    // place. Exchange only their dressing and the loot platform.
     const auto Dye = QuestRooms::Palette(Hall);
-    PreviousHeight = Animate ? GateHeight : Dye.Lift;
+    PreviousHeight = Animate && !Entering ? GateHeight : Dye.Lift;
     GateHeight = Dye.Lift;
     RoomStyle = int32(Hall);
-    RoomDirection = Here.X < LastRoom.X || (Here.X == LastRoom.X && Here.Y < LastRoom.Y) ? -1 : 1;
-    RoomChanged = Animate ? Clock : -10;
-    if (Animate)
-    {
-        Swap(RoomSet, PreviousRoomSet);
-        Swap(Coffer, PreviousCoffer);
-        PreviousRoomSet->SetMaterial(0, Departing);
-    }
+    RoomChanged = Animate && !Entering ? Clock : -10;
     Meadow::Mesh Scene(false);
     QuestRooms::Build(Scene, Hall);
     Coffer->ClearAllMeshSections();
@@ -660,74 +623,72 @@ void AMeadowHUD::DressChamber(FIntPoint Here, bool Entering, bool Animate)
         Meadow::Mesh Loot(false);
         const int Seed = Here.X * 2791 + Here.Y * 467 + Dungeon->GetIntegerField(TEXT("size"));
         QuestRooms::BuildCoffer(Loot, Hall == QuestRooms::Hall::Treasure, Seed);
-        Loot.Apply(Coffer, Arriving);
+        Loot.Apply(Coffer, Surface);
     }
-    Scene.Apply(RoomSet, Animate ? RoomMask : Arriving);
+    if (Hall == QuestRooms::Hall::Throne && !DoorLeft)
+    {
+        Meadow::Mesh Left(false), Right(false), Lock(false);
+        QuestRooms::DoorPanel(Left, -1);
+        QuestRooms::DoorPanel(Right, 1);
+        QuestRooms::CrownLock(Lock);
+        DoorLeft = MakePart();
+        DoorRight = MakePart();
+        Skull = MakePart();
+        Left.Apply(DoorLeft, Surface);
+        Right.Apply(DoorRight, Surface);
+        Lock.Apply(Skull, Surface);
+    }
+    Scene.Apply(RoomSet, Surface);
     RoomLamp->SetLightColor(Meadow::Finish(Dye.Light).Color);
 }
 
-void AMeadowHUD::ChamberPose(FVector To, FVector From, float Wave, bool Moving)
+void AMeadowHUD::ChamberPose(bool Inside, float Door)
 {
-    const bool Inside = LastScene.Z == 2, Leaving = Moving && FromScene.Z == 2;
     Gate->SetVisibility(Inside);
-    OtherGate->SetVisibility(Leaving);
     if (!RoomSet)
         return;
-
-    // Swiftfoot can carry the player through successive cleared rooms
-    // in 0.4s. Use the live boot model, not the "moving" flag, which may
-    // already describe the next path segment. Only the visuals accelerate.
-    const bool Swift = Inside && Appearance.IsSet() && Appearance->Boots.Is(TEXT("Sleipnir"));
-    const float Duration = Swift ? .36f : .72f;
-    const float Phase = FMath::SmoothStep(0.f, Duration, Clock - RoomChanged);
-    const bool Wipe = Inside && !Moving && Phase < 1;
-    RoomSet->SetVisibility(Inside || Leaving);
-    PreviousRoomSet->SetVisibility(Wipe);
-    RoomVeil->SetVisibility(Wipe);
-    // Let the whole prize rise into view on its flagstones. A lateral
-    // boundary would visibly slice through the lid, coins and gems.
-    Coffer->SetVisibility(Inside || Leaving);
-    PreviousCoffer->SetVisibility(Wipe);
-    const float Rise = Wipe ? FMath::SmoothStep(.03f, .85f, Phase) : 1.f;
-    Coffer->SetWorldLocation(Leaving ? From : To + FVector(0, 0, (Rise - 1) * 210));
-    if (Wipe)
+    RoomSet->SetVisibility(Inside);
+    Coffer->SetVisibility(Inside);
+    RoomLamp->SetVisibility(Inside);
+    const bool Throne = Inside && RoomStyle == int32(QuestRooms::Hall::Throne);
+    if (DoorLeft)
     {
-        const float Edge = RoomDirection * 632 * (1 - 2 * Phase);
-        // Match M_Passage's perspective at the center of the moving band.
-        RoomVeil->SetWorldLocation({82, Edge * 1.045, 0});
-        RoomMask->SetScalarParameterValue(TEXT("Boundary"), Edge);
-        RoomMask->SetScalarParameterValue(TEXT("Direction"), RoomDirection);
-        Departing->SetScalarParameterValue(TEXT("Boundary"), Edge);
-        Departing->SetScalarParameterValue(TEXT("Direction"), -RoomDirection);
-        PreviousRoomSet->SetWorldLocation({0, -7 * Phase * RoomDirection, 0});
-        PreviousCoffer->SetWorldLocation({0, 0, -210 * FMath::SmoothStep(0.f, .72f, Phase)});
+        DoorLeft->SetVisibility(Throne);
+        DoorRight->SetVisibility(Throne);
+        Skull->SetVisibility(Throne);
     }
-    else if (Inside && !Moving && RoomChanged >= 0)
-    {
-        RoomChanged = -10;
-        RoomSet->SetMaterial(0, Arriving);
-        PreviousRoomSet->ClearAllMeshSections();
-        PreviousCoffer->ClearAllMeshSections();
-    }
-    RoomSet->SetWorldLocation(Leaving ? From : To + FVector(0, Wipe ? 7 * (1 - Phase) * RoomDirection : 0, 0));
-    if (Swift)
-    {
-        const float RoomT = (Clock - RoomStart) / Duration;
-        Wave = RoomT < 1 ? FMath::Square(FMath::Sin(UE_PI * RoomT)) : 0;
-    }
-    const float Slide = Moving ? 1 - FMath::SmoothStep(.57f, .96f, Travel) : Wave;
-    const float Lift = FMath::Lerp(PreviousHeight, GateHeight, Phase);
-    Gate->SetWorldLocation(To + FVector(0, 0, FMath::Lerp(Lift, 295.f, Slide)));
-    OtherGate->SetWorldLocation(From + FVector(0, 0, FMath::Lerp(GateHeight, 295.f,
-                                                                 FMath::SmoothStep(0.f, .37f, Travel))));
-    RoomLamp->SetVisibility(Inside || Leaving);
-    if (!Inside && !Leaving)
+    if (!Inside)
         return;
+    // The gate is the exit. Raise it while the traveller approaches and
+    // settle the bars behind him as he steps away in the next room.
+    const float Phase = FMath::SmoothStep(0.f, .72f, Clock - RoomChanged);
+    const float Lift = FMath::Lerp(PreviousHeight, GateHeight, Phase);
+    const float Opening = OnLocation ? Door
+                          : Retreat  ? 0.f
+                                     : FMath::SmoothStep(.0f, WalkPath.Cut * .78f, Travel);
+    Gate->SetWorldLocation(FVector(0, 0, FMath::Lerp(Lift, 295.f, Opening)));
     const auto Hall = QuestRooms::Hall(RoomStyle);
     const bool Cache = Hall == QuestRooms::Hall::Treasure || Hall == QuestRooms::Hall::TreasureReturn;
-    RoomLamp->SetWorldLocation((Leaving ? From : To) +
-                              (Cache ? FVector(52, 178, 169) : FVector(282, 0, 236)));
-    const float Fade = Leaving ? 1 - FMath::SmoothStep(.08f, .49f, Travel) :
-                       Moving ? FMath::SmoothStep(.55f, .88f, Travel) : FMath::SmoothStep(.27f, .76f, Phase);
-    RoomLamp->SetIntensity(QuestRooms::Palette(Hall).Power * Fade * (1 + .049 * sin(6.31 * Clock)));
+    RoomLamp->SetWorldLocation(Cache ? FVector(52, 178, 169) : FVector(282, 0, 236));
+    RoomLamp->SetIntensity(QuestRooms::Palette(Hall).Power * (1 + .049 * sin(6.31 * Clock)));
+    if (Throne)
+    {
+        // On a clear, the chained crest rises and the two doors swing on
+        // their own jambs. A retreat leaves the lock and both leaves shut.
+        const float Elapsed = Clock - TravelStart;
+        const bool Victory = !OnLocation && !WalkPath.Room && !Retreat;
+        const float Open = Victory ? FMath::SmoothStep(.005f, 1.01f, Elapsed) : 0;
+        const float Rise = Victory ? FMath::SmoothStep(-.24f, .52f, Elapsed) : 0;
+        Skull->SetWorldLocation({0, 0, 142 * Rise});
+        for (int Side : {-1, 1})
+        {
+            const FVector Jamb(476, Side * 165., 0);
+            const FQuat Turn = FRotator(0, Side * 79 * Open, 0).Quaternion();
+            (Side < 0 ? DoorLeft : DoorRight)
+                ->SetWorldLocationAndRotation(Jamb - Turn.RotateVector(Jamb), Turn);
+        }
+        RoomLamp->SetLightColor(FMath::Lerp(Meadow::Finish(QuestRooms::Palette(Hall).Light).Color,
+                                            FLinearColor(.52f, .75f, 1.f), Open));
+        RoomLamp->SetIntensity(QuestRooms::Palette(Hall).Power + Open * 7100);
+    }
 }

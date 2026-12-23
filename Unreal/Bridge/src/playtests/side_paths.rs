@@ -346,7 +346,7 @@ fn dungeon_navigation_keeps_the_key_across_resume_and_clears_only_after_the_boss
                     assert!(s.state.active_dungeon.is_none());
                     assert!(frame(&mut s, vec![])["dungeon"].is_null());
                     close(s);
-                    let reopened = account.open();
+                    let mut reopened = account.open();
                     assert!(reopened.state.active_dungeon.is_none());
                     assert_eq!(reopened.achievements.total_dungeons_completed, 1);
                     if capture {
@@ -354,6 +354,18 @@ fn dungeon_navigation_keeps_the_key_across_resume_and_clears_only_after_the_boss
                         fs::write(
                             "../Saved/ArtReview/MazeWalk.json",
                             serde_json::to_vec(&recording).unwrap(),
+                        )
+                        .unwrap();
+                        let mut exit: Shots = recording.into_iter().rev().take(18).collect();
+                        let last = exit.len();
+                        for i in 0..55 {
+                            dismiss(&mut reopened);
+                            let events = reopened.with_files(Session::tick_game);
+                            exit.insert(format!("Y{:05}", last + i), frame(&mut reopened, events));
+                        }
+                        fs::write(
+                            "../Saved/ArtReview/VictoryRoad.json",
+                            serde_json::to_vec(&exit).unwrap(),
                         )
                         .unwrap();
                     }

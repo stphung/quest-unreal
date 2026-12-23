@@ -32,6 +32,10 @@ void AMeadowHUD::DrawHUD()
 {
     if (!Canvas)
         return;
+    // Let the physical exit and arrival dissolve through shadow. Keep the
+    // HUD and any interactive menu readable throughout the fade.
+    if (WorldFade > 0 && Ready && Doorway.IsNone())
+        DrawRect({.0024f,.0045f,.009f,WorldFade}, 0,0, Canvas->SizeX,Canvas->SizeY);
     DrawInterface();
     DrawPassage();
     FString Warning;
@@ -68,14 +72,19 @@ void AMeadowHUD::DrawInterface()
     const double X0 = (Canvas->SizeX - 1600 * Scale) * .5;
     const double Y0 = (Canvas->SizeY - 900 * Scale) * .5;
     auto Label = [&](const FString &Value, double X, double Y, float Size, Tint Color, bool Center = false,
-                     bool Bold = true, int Tracking = 0) {
+                     bool Bold = true, int Tracking = 0, bool Contour = false) {
         FSlateFontInfo Font(Typeface, Size * Scale * .75, Bold ? TEXT("Bold") : TEXT("Regular"));
         Font.LetterSpacing = Tracking;
         FCanvasTextItem Text(FVector2D(X0 + X * Scale, Y0 + Y * Scale), FText::FromString(Value), Font,
                              Color);
         Text.bCentreX = Center;
         Text.bCentreY = true;
-        Text.EnableShadow({.002, .006, .015, .89}, {0, Scale * 2});
+        Text.EnableShadow({.002, .006, .015, .89f * Color.A}, {0, Scale * 2});
+        if (Contour)
+        {
+            Text.bOutlined = true;
+            Text.OutlineColor = {.006f, .009f, .021f, .92f * Color.A};
+        }
         Canvas->DrawItem(Text);
     };
     auto Box = [&](double X, double Y, double W, double H, Tint Color) {
@@ -393,9 +402,8 @@ void AMeadowHUD::DrawInterface()
     Line(62, 93, 106, 93, Gold, 2);
     Diamond(84, 101, 3, Gold);
     // Let the road and the final blow lead the location card.
-    const bool Arrived = Travel >= .42f;
-    const float Visibility =
-        Arrived ? FMath::SmoothStep(.42f, .57f, Travel) : 1 - FMath::SmoothStep(.27f, .42f, Travel);
+    const bool Arrived = OnLocation;
+    const float Visibility = WalkPath.Room ? 1.f : FMath::Square(1.f - WorldFade);
     Tint Title = Paper, Subtitle = Gold;
     Title.A = Subtitle.A = Visibility;
     Label(Arrived ? RegionLabel : DepartedLabel, 140, 49, 16, Subtitle, false, true, 110);
@@ -412,7 +420,7 @@ void AMeadowHUD::DrawInterface()
             Label(Hint,159,141,Fit(Hint,18,Width-39),Paper);
         }
     }
-    if (Dungeon && Arrived)
+    if (Dungeon && (Arrived || WalkPath.Room))
     {
         Trials::Memory StaticMenu;
         Trials::Board Map(Canvas, Typeface, Dungeon, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("map"));
@@ -424,7 +432,7 @@ void AMeadowHUD::DrawInterface()
         Trials::Board Card(Canvas, Typeface, Fish, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("fish"));
         Expedition::Angler(Card);
     }
-    else
+    else if (Arrived)
     {
         Label(Boss ? TEXT("BOSS ENCOUNTER") : TEXT("BOSS PROGRESS"), 1158, 47, 16, Gold, false, true, 135);
         const FString Guardian = Run.Text(TEXT("guardian"));
@@ -494,10 +502,12 @@ void AMeadowHUD::DrawInterface()
     Meter(175, 766, 407, 13, Amount(TEXT("hp")), Amount(TEXT("maxHP")), Jade);
     Meter(175, 798, 246, 6, Amount(TEXT("xp")), Amount(TEXT("goal")), Blue);
     Label(Ratio(Amount(TEXT("xp")), Amount(TEXT("goal"))) + TEXT("  XP"), 503, 801, 17, Mist, true);
-    const bool OnRoad = Travel < (Fish ? .995f : .68f);
+    const bool OnRoad = Travel < (Fish ? .995f : .864f);
     const FString Foe =
-        OnRoad            ? (Fish               ? (Travel > .69 ? TEXT("Casting") : TEXT("Approaching the water"))
+        OnRoad            ? (Fish               ? (Travel > .815 ? TEXT("Casting") : TEXT("Approaching the water"))
+                             : WalkPath.Room    ? TEXT("Through the halls")
                              : Dungeon          ? TEXT("Entering the dungeon")
+                             : FromScene.Z == 1 ? (Travel < .269f ? TEXT("Stowing the rod") : TEXT("Leaving the pier"))
                              : FromScene.Z == 2 ? (Retreat ? TEXT("Dungeon retreat") : TEXT("Leaving the dungeon"))
                                                 : TEXT("On the trail"))
         : Fish            ? Fish->GetStringField(TEXT("phase"))
@@ -580,11 +590,12 @@ void AMeadowHUD::DrawInterface()
                           : Heal ? TEXT("+") + N : Taken ? TEXT("-") + N
                           : Deflect ? N + TEXT("  RETURN") : Big ? N + TEXT("!") : N;
             Tint Dye = Win || Big ? Gold : Guard || Deflect ? Blue : Heal ? Jade : Taken ? Tint(1,.35,.19) : Paper;
-            Dye.A = 1 - FMath::SmoothStep(.63,1.,P);
-            const double X = Win ? 944 - 54 * P : (Left ? 517 : 1010) + (Left ? -1 : 1) * (P * 92 + 117 * Mark.Stack);
+            Dye.A = (1 - FMath::SmoothStep(.63,1.,P)) * (1 - WorldFade);
+            const double Traveller = Left ? 1.46 * WalkPath.Offset(Travel).Y : 0.;
+            const double X = Win ? 944 - 54 * P : (Left ? 517 + Traveller : 1010) + (Left ? -1 : 1) * (P * 92 + 117 * Mark.Stack);
             const double Y = Win ? 233 - 58 * P : (Heal ? 312 : Taken ? 249 : 308) - 95 * P - Mark.Stack * 36;
             const double Size = Win || Guard || Deflect ? 26 : Big ? 43 : 34;
-            Label(Caption, X, Y, Fit(Caption, Size * (1 + .157 * Jump),Win ? 290 : 168),Dye,true);
+            Label(Caption, X, Y, Fit(Caption, Size * (1 + .157 * Jump),Win ? 290 : 168),Dye,true,true,0,true);
         }
     }
     if (LegendaryNotice && NoticeTime >= 0 && NoticeTime < 4 && !Sheet)
@@ -593,7 +604,8 @@ void AMeadowHUD::DrawInterface()
         Trials::Board Card(Canvas, Typeface, Run.Frame, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("landed"));
         Expedition::Landed(Card,Notice,NoticeTime);
     }
-    else if (NoticeTime >= 0 && NoticeTime < 4 && Travel >= 1 && !Fish && !Sheet)
+    else if (NoticeTime >= 0 && NoticeTime < 4 && !Fish && !Sheet &&
+             (DepartureNotice ? !OnLocation && WorldFade < .995f : Travel >= 1))
     {
         if (Dungeon)
         {
@@ -604,8 +616,14 @@ void AMeadowHUD::DrawInterface()
         else
         {
             const double Width=FMath::Clamp(Notice.Len()*12.+65,400.,1060.);
-            Box(800-Width*.5,167,Width,46,Ink);
-            Label(Notice,800,190,Fit(Notice,21,Width-45),Gold,true);
+            Tint Ground = Ink, Letter = Gold;
+            if (DepartureNotice)
+            {
+                Ground.A *= 1 - WorldFade;
+                Letter.A *= 1 - WorldFade;
+            }
+            Box(800-Width*.5,167,Width,46,Ground);
+            Label(Notice,800,190,Fit(Notice,21,Width-45),Letter,true);
         }
     }
     if (auto Panel = Run.Object(TEXT("panel")))

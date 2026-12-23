@@ -930,7 +930,7 @@ fn reels_project_every_catch_in_order_even_when_the_session_ends() {
     assert_eq!(run.state.fishing.total_fish_caught as u64, n);
     assert_eq!(preview(&mut run)["catches"], json!([]));
     if std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
-        for _ in 0..33 {
+        for _ in 0..64 {
             let events = run.tick_game();
             run.render(events);
             frames.push(frame(&run));
@@ -944,6 +944,7 @@ fn reels_project_every_catch_in_order_even_when_the_session_ends() {
         for (name, lo, hi) in [
             ("CastAgain", first_hit.saturating_sub(34), first_hit + 30),
             ("LastReel", last.saturating_sub(29), last + 32),
+            ("DryLand", last.saturating_sub(12), last + 64),
         ] {
             let take = frames[lo..=hi]
                 .iter()

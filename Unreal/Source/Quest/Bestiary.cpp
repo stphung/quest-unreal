@@ -1083,7 +1083,7 @@ struct Motion
         const double Plunge = Beat(T, .242, .371, .41, .586);
         const double Flare = Beat(T, .381, .51, .588, .828);
         Height = -8 * sin(Wingbeat - .4) + (36 + 25 * sin(Time * 1.4)) * Q.Approach + 42 * Wind +
-                 (Bird ? 13 : -13) * Plunge + (Bird ? 38 : 24) * Flare + 6 * Breath;
+                 (Bird ? 13 : Drake ? 3 : -13) * Plunge + (Bird ? 38 : 24) * Flare + 6 * Breath;
         M.Move(TEXT("Body"), V(16 * Bank, 0, 0),
                4 * Breath + 7 * Wind + (Bird ? 18 : -7) * Hit + 13 * Flinch + 3 * Flare, -12 * Bank,
                19 * Bank);

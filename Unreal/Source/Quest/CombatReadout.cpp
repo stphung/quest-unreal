@@ -42,7 +42,7 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
     const bool Answering = Taken > 0 || Flag(Now, TEXT("enemySwing")) || Reflected > 0;
     const bool Active = !Run.Object(TEXT("panel")) && !Sheet;
     const bool ImpactDue = Active && (Attacking || Answering) && LastGameFrame.IsValid();
-    const double When = Clock + (ImpactDue ? ContactTime : 0.f);
+    double When = Clock + (ImpactDue ? ContactTime : 0.f);
 
     if (ImpactDue)
     {
@@ -53,6 +53,29 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
         const double Tick = Run.Number(TEXT("tickMs")) * .001;
         const double Period = Interval > 0 && Tick > 0 ? FMath::CeilToDouble(Interval / Tick) * Tick : 1.5;
         const double Tempo = FMath::Max(1., 1.067 / Period);
+        // A foe may already have taken a turn in the simulation while
+        // Rowan is putting the pole down or fleeing the previous dungeon.
+        // Anchor only this presentation to the first planted strike.
+        // Preserve the ordering of overlapping blows and their numbers.
+        const double RealContact = When;
+        if (Travel < 1 && !Run.Object(TEXT("fish")))
+            When = FMath::Max(When, TravelStart + TravelDuration + .28);
+        // The next strike can arrive after the first was popped from the
+        // queue but before its recovery has played. Only reserve recovery
+        // for delayed blows. Ordinary combat keeps its native intervals.
+        When = FMath::Max(When, NextContact);
+        if (Attacking)
+            When = FMath::Max(When, BladeFree);
+        if (Answering)
+            When = FMath::Max(When, ClawsFree);
+        if (When > RealContact)
+        {
+            if (Attacking)
+                BladeFree = When + .92 / Tempo;
+            if (Answering)
+                ClawsFree = When + .91;
+            NextContact = When + .21;
+        }
         Blows.Add({LastGameFrame, When, Tempo, Attacking, Answering, Run.Flag(TEXT("critical"))});
     }
 
@@ -98,7 +121,16 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
         Message = Message.IsEmpty() ? Up : Up + TEXT("     /     ") + Message;
     }
     if (!Message.IsEmpty())
-        Messages.Add({When, Message, Landing});
+    {
+        // A final catch or a retreat belongs to the place we are leaving.
+        // Use presence of the original session, not the English message.
+        const Trials::View *Previous = nullptr;
+        const bool Departure =
+            LastGameFrame &&
+            ((LastGameFrame->TryGetObjectField(TEXT("fish"), Previous) && !Run.Object(TEXT("fish"))) ||
+             (LastGameFrame->TryGetObjectField(TEXT("dungeon"), Previous) && !Run.Object(TEXT("dungeon"))));
+        Messages.Add({When, Message, Landing, Departure});
+    }
 }
 
 void AMeadowHUD::CombatPose()
@@ -110,7 +142,8 @@ void AMeadowHUD::CombatPose()
     if (Roster || (LastGameFrame && LastGameFrame->GetStringField(TEXT("hero")) != Run.Text(TEXT("hero"))))
     {
         NoticeTime = HitTime = HurtTime = 100;
-        LegendaryNotice = false;
+        BladeFree = ClawsFree = NextContact = 0;
+        LegendaryNotice = DepartureNotice = false;
         Messages.Reset();
         Landings.Reset();
         PolePhase.Reset();
@@ -124,6 +157,7 @@ void AMeadowHUD::CombatPose()
     // An opened menu must immediately reflect any committed Rust action.
     if (Page || Sheet)
     {
+        BladeFree = ClawsFree = NextContact = 0;
         Blows.Reset();
         Numbers.Reset();
     }
@@ -135,6 +169,7 @@ void AMeadowHUD::CombatPose()
             NoticeTime = PresentTime - Event.At;
             Notice = Event.Label;
             LegendaryNotice = Event.Legendary;
+            DepartureNotice = Event.Departure;
         }
         Messages.RemoveAt(0, 1, EAllowShrinking::No);
     }
@@ -151,7 +186,7 @@ void AMeadowHUD::CombatPose()
             HitTime = ContactTime + (Age >= 0. && Age * SwingRate < .17 ? 0. : Age * SwingRate);
             Critical = Blow.Critical;
         }
-        if (Blow.Enemy)
+        if (Blow.Enemy && Age + .0001 >= -ContactTime)
         {
             HurtTime = ContactTime + Age;
         }

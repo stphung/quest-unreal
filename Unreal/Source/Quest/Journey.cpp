@@ -19,7 +19,20 @@ FLinearColor Lanterns(FIntVector Place)
     float Gain = Place.Z == 1 ? 4100 : (Place.X == 1 && Place.Y == 3) ? 6700 : 0;
     return FLinearColor(.12, .63, 1) * Gain;
 }
+
+// is_traveling names the next edge, which may have changed since
+// entering the room. Only already-visited cells stay marked Cleared.
+bool Revisited(const Trials::View &Maze, FIntPoint Here)
+{
+    for (const auto &Cell : Maze->GetArrayField(TEXT("rooms")))
+    {
+        const auto &Row = Cell->AsArray();
+        if (Row.Num() >= 3 && Row[0]->AsNumber() == Here.X && Row[1]->AsNumber() == Here.Y)
+            return Row[2]->AsString() == TEXT("Cleared");
+    }
+    return false;
 }
+} // namespace
 
 void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
 {
@@ -27,190 +40,217 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                            Fishing   ? 1
                            : Dungeon ? 2
                                      : 0);
-    const FIntPoint Room = Expedition::Position(Run.Object(TEXT("dungeon")));
+    const auto Maze = Run.Object(TEXT("dungeon"));
+    const FIntPoint Room = Expedition::Position(Maze);
     const FString FishingSpot = Fishing ? Run.Object(TEXT("fish"))->GetStringField(TEXT("spot")) : FString();
-    const bool Live = !Reviewing || AnimatedReview;
-    if (Scene == LastScene && (!Fishing || FishingSpot == Destination))
+    const bool Different = Scene != LastScene || (Fishing && FishingSpot != Destination);
+    const bool NextRoom = !Different && Dungeon && Room != LastRoom;
+    const auto Page = Run.Object(TEXT("panel"));
+    const bool Roster = Page && (Page->HasField(TEXT("lobby")) || Page->HasField(TEXT("accounts")));
+    const bool Live = (!Reviewing || AnimatedReview) && !Studying && LastScene.X > 0 && !Roster && !AtRoster;
+    const bool Switching = AtRoster != Roster;
+    AtRoster = Roster;
+    const bool Returning = NextRoom && Revisited(Maze, Room);
+    const bool InStride = Live && Clock < TravelStart + TravelDuration;
+    const bool Continue = Returning && (InAisle() || (WalkPath.Backtrack && InStride && !OnLocation));
+    // A quick return from a dead end can arrive while the previous
+    // stride is still landing. Finish it instead of resetting the pelvis
+    // to its standing mark or swapping the room behind the traveller.
+    WaitingRoom = NextRoom && InStride && !Continue && !InAisle();
+    if (WaitingRoom)
     {
-        if (Dungeon)
-        {
-            DressChamber(Room, false, Live && Travel >= 1);
-            if (Room != LastRoom && Live)
-                RoomStart = Clock;
-            LastRoom = Room;
-        }
         TravelPose();
         return;
     }
-    LastRoom = Room;
-    RoomStart = -10;
-    const bool Move = Live && LastScene.X > 0;
-    FromScene = Move ? LastScene : Scene;
-    LastScene = Scene;
-    if (Move)
+    if (Different || NextRoom || Switching)
     {
-        // Reuse the old surfaces for the outgoing section, even if Rust has
-        // already moved onto a new encounter. No gameplay ticks are retained.
-        Swap(GroundPart, OtherGround);
-        Swap(VistaPart, OtherVista);
-        Swap(MistPart, OtherMist);
-        Swap(ShoreLights, DepartedShoreLights);
-        Swap(Motes, OtherMotes);
-        OtherGround->SetMaterial(0, Departing);
-        OtherVista->SetMaterial(0, Departing);
-        OtherMotes->SetMaterial(0, Departing);
-        const bool Door = Scene.Z == 2 || FromScene.Z == 2;
-        const bool Pond = Scene.Z == 1 || FromScene.Z == 1;
-        FRandomStream Rng(++Visit * 157 + Scene.X * 991 + Scene.Y * 337 + FromScene.X * 7 + FromScene.Z);
-        Meadow::Mesh Landing(false), Glow(false);
-        Meadow::Threshold(Landing, Glow, Rng.RandRange(1, 9999), Door, Pond,
-                          Scene.X <= 2 || FromScene.X <= 2);
-        Landing.Apply(Sill, Surface);
-        Glow.Apply(TrailGlow, Haze);
-        // Rust can already have an opponent waiting outside on a failed
-        // dungeon run. Leave in two quick strides with the weapon drawn.
-        Contested = !Fishing && !Run.Text(TEXT("enemy")).IsEmpty();
-        StrideCount = Contested ? 1 : 2;
-        const float Pace = Contested ? 1.12f : Door ? 1.11f : Pond ? 1.20f : .97f;
-        TravelDuration = StrideCount * Pace * Rng.FRandRange(.98f, 1.05f);
-        // Finish the strike in the outgoing location. Only the walk is
-        // delayed, the session continues to receive the original ticks.
-        const float Recover = Contested ? .25f : .58f;
-        TravelStart = Clock + FMath::Max(0.f, Recover - FMath::Min(HitTime, HurtTime));
-        // Let the last catch break the water before the pier starts sliding.
-        if (FromScene.Z == 1 && !Contested && !Landings.IsEmpty())
-            TravelStart = FMath::Max(TravelStart, float(Landings.Last().At + .38));
+        // Choose a route once. Its variations never consult the gameplay RNG.
+        FRandomStream Pace(++Visit * 157 + Scene.X * 991 + Scene.Y * 337 + LastScene.X * 7 + LastScene.Z);
+        // An award is visible for one tick. Its blow may be in flight for
+        // longer than that. The persistent completion count survives both
+        // the impact delay and a save/reload on the threshold.
+        double Completed = 0;
+        if (const auto Journal = Run.Object(TEXT("journal")))
+            Journal->TryGetNumberField(TEXT("dungeons"), Completed);
+        const bool Retreating = Different && LastScene.Z == 2 && Completed <= DungeonsOnEntry;
+        if (Different && Dungeon)
+            DungeonsOnEntry = Completed;
+        const bool Swift = Appearance && Appearance->Boots.Is(TEXT("Sleipnir"));
+        const bool Reroute = Live && !OnLocation && Different && !InAisle();
+        if (!Reroute)
+        {
+            FromScene = Live ? LastScene : Scene;
+            Departed = Destination;
+            DepartedLabel = RegionLabel;
+        }
+        LastScene = Scene;
+        LastRoom = Room;
+        if (Different)
+        {
+            RegionLabel =
+                FString::Printf(TEXT("ZONE  %02d     /     %s     /     %d OF %d"), Scene.X,
+                                *Run.Text(TEXT("zone")).ToUpper(), Scene.Y, Run.Number(TEXT("subCount")));
+            Destination = Fishing   ? FishingSpot
+                          : Dungeon ? Maze->GetStringField(TEXT("name"))
+                                    : Run.Text(TEXT("place"));
+            RoomStart = -10;
+        }
+        else
+            RoomStart = Clock;
+        if (Reroute)
+            WalkPath.Room = WalkPath.Backtrack = false;
+        if (!Continue && !Reroute)
+        {
+            if (InAisle())
+            {
+                AisleStart = -1;
+                AisleView(false);
+            }
+            WalkPath = {};
+            TravelDuration = 1;
+            if (Live)
+            {
+                // Strides run through the edit. A direction is the yaw from
+                // the combat line. Minus ninety looks into the distance.
+                const float Bend = Pace.FRandRange(-7.f, 4.f);
+                if (NextRoom)
+                {
+                    WalkPath = {0, 1, .5, -47.f + Bend, 29.f - Bend, 2, true, Returning};
+                    TravelDuration = Swift ? 1.1f : 1.43f;
+                }
+                else if (FromScene.Z == 1)
+                {
+                    // Lower the line onto its rest, pivot in two steps, then
+                    // walk down the pier. Reach the lane from the near bank.
+                    WalkPath = {.416f, 1, .731f, -180, 2.f + Bend, 3};
+                    TravelDuration = 3.28f;
+                }
+                else if (Fishing)
+                {
+                    WalkPath = {0, .736f, .363f, -8.f + Bend, 0, 3};
+                    TravelDuration = 3.01f;
+                }
+                else if (FromScene.Z == 2)
+                {
+                    // A survivor blocks the right side. Escape to the left.
+                    // On a clear, turn upstage towards the raised portcullis.
+                    WalkPath = Retreating ? Rowan::Crossing{.23f, 1, .63f, -180, 4.f + Bend, 2}
+                                          : Rowan::Crossing{0, 1, .549f, -51.f + Bend, 7.f + Bend, 3};
+                    TravelDuration = Retreating ? 2.18f : 2.47f;
+                }
+                else if (Dungeon)
+                {
+                    WalkPath = {0, 1, .49f, -14.f + Bend, 26.f - Bend, Swift ? 1.f : 2.f};
+                    TravelDuration = Swift ? .89f : 1.55f;
+                }
+                else
+                {
+                    WalkPath = {0, 1, .50f, Bend, Pace.FRandRange(-6.f, 8.f), 3};
+                    TravelDuration = 2.37f;
+                }
+                TravelDuration *= Pace.FRandRange(.977f, 1.031f);
+            }
+            const float Recover = Retreating ? .64f : .77f;
+            TravelStart =
+                !Live ? Clock - 10 : Clock + FMath::Max(0.f, Recover - FMath::Min(HitTime, HurtTime));
+            OnLocation = false;
+            Retreat = Retreating;
+        }
     }
-    else
-    {
-        TravelStart = Clock - 10;
-    }
-    Departed = Destination;
-    DepartedLabel = RegionLabel;
-    RegionLabel = FString::Printf(TEXT("ZONE  %02d     /     %s     /     %d OF %d"), Scene.X,
-                                  *Run.Text(TEXT("zone")).ToUpper(), Scene.Y, Run.Number(TEXT("subCount")));
-    Destination = Fishing   ? FishingSpot
-                  : Dungeon ? Run.Object(TEXT("dungeon"))->GetStringField(TEXT("name"))
-                            : Run.Text(TEXT("place"));
-    Meadow::Mesh Ground(false), Vista(false), Dust(false), Mist(false);
-    Meadow::Backdrop(Ground, Vista, Dust, Mist, Scene.X, Scene.Y, Fishing, Dungeon,
-                     Run.Number(TEXT("sceneColor")), Destination);
-    for (auto Part : {GroundPart, VistaPart, MistPart, Motes})
-        Part->SetVisibility(true);
-    Ground.Apply(GroundPart, Arriving);
-    Vista.Apply(VistaPart, Arriving);
-    Mist.Apply(MistPart, Haze);
-    ShoreLights.Reset();
-    if (Fishing)
-        if (const auto *Section = MistPart->GetProcMeshSection(0))
-            ShoreLights = Section->ProcVertexBuffer;
-    Dust.Apply(Motes, Arriving);
-    DressChamber(Room, true, false);
-    PolePhase.Reset();
-    ShoreFrame = -1;
     TravelPose();
-    if (!Move)
-        Sky->RecaptureSky();
-}
-
-float AMeadowHUD::WalkingPhase() const
-{
-    // Leave time at the pier to cast from a planted stance. On the
-    // way out, reel in the float before the first step off the dock.
-    if (LastScene.Z == 1)
-        return FMath::Min(1.f, Travel / .83f);
-    if (FromScene.Z == 1)
-        return FMath::Max(0.f, (Travel - .14f) / .86f);
-    return Travel;
 }
 
 void AMeadowHUD::TravelPose()
 {
-    const bool WasMoving = Travel < 1;
     Travel = FMath::Clamp((Clock - TravelStart) / TravelDuration, 0.f, 1.f);
-    const bool Moving = Travel < 1;
-    const float P = Rowan::Road(WalkingPhase());
-    // Leave the pond by retracing the walk along the pier.
-    const float Direction = FromScene.Z == 1 ? -1 : 1;
-    const float Distance = StrideCount * 124.f * Direction;
-    const float Edge = (Moving ? 811 * (1 - 2 * P) : -1000) * Direction;
-    const FVector To(0, Distance * (1 - P), 0), From(0, -Distance * P, 0);
-    const float RoomT = (Clock - RoomStart) / .78f;
-    const float RoomWave = RoomT < 1 ? FMath::Square(sin(UE_PI * RoomT)) : 0;
-    Arriving->SetScalarParameterValue(TEXT("Boundary"), Edge);
-    Arriving->SetScalarParameterValue(TEXT("Direction"), Direction);
-    GroundPart->SetWorldLocation(To);
-    VistaPart->SetWorldLocation(To * .58);
-    const bool OnWater = LastScene.Z == 1;
-    const bool LeavingWater = Moving && FromScene.Z == 1;
-    if (OnWater)
+    const auto Maze = Run.Object(TEXT("dungeon"));
+    const bool Across = WalkPath.Backtrack && Maze && Maze->GetBoolField(TEXT("moving"));
+    const double Midpoint = TravelStart + WalkPath.Cut * TravelDuration;
+    if (!InAisle() && !OnLocation && Across && Travel >= WalkPath.Cut)
     {
-        MistPart->SetWorldLocation(FVector::ZeroVector);
-        if (Moving || WasMoving)
-            Meadow::Country::CrossShore(MistPart, ShoreLights, To.Y, Edge, Moving ? Direction : 0.);
+        AisleStart = Midpoint;
+        AisleEnd = -1;
     }
-    else
-        MistPart->SetWorldLocation(
-            To + FVector(0, Direction * 1350 * (1 - FMath::SmoothStep(.52f, .92f, Travel)), RoomWave * 28));
-    MistPart->SetWorldScale3D(FVector(1, 1 + .29 * RoomWave, 1 + .25 * RoomWave));
-    const bool Sea = LastScene.Z == 0 && (LastScene.X == 8 || LastScene.X == 24);
-    const float Current = Sea ? .085f * sin(Clock * 2.65f) + .036f * sin(Clock * 5.73f) : 0.f;
-    if (OnWater || LeavingWater)
+    // An arbitrarily long sequence of cleared rooms needs exactly two
+    // edits. Walk through an arch, follow the character down the gallery,
+    // then walk away from the arch at the destination. Let Quest decide
+    // when this ends; never plan a route or advance a game tick here.
+    if (InAisle())
     {
-        // Reuse the existing moving layer on both sides of a crossing.
-        // Let the boat keep sailing while its shoreline leaves the frame.
+        const double Period = TravelDuration * .85 / WalkPath.Strides;
+        if (!Across && AisleEnd < 0)
+        {
+            const double Laps = FMath::Max(2.0, FMath::CeilToDouble((Clock - AisleStart + .3) / Period));
+            AisleEnd = AisleStart + Laps * Period;
+        }
+        AisleSteps = WalkPath.Strides * .5 + (Clock - AisleStart) / Period;
+        Travel = WalkPath.Cut;
+        if (AisleEnd >= 0 && Clock >= AisleEnd)
+        {
+            TravelStart += AisleEnd - AisleStart;
+            AisleStart = -1;
+            AisleView(false);
+            Travel = FMath::Clamp((Clock - TravelStart) / TravelDuration, WalkPath.Cut, 1.f);
+        }
+        else
+            AisleView(true);
+    }
+    const bool Change = !InAisle() && !OnLocation && Travel >= WalkPath.Cut;
+    const float Age = (Travel - WalkPath.Cut) * TravelDuration;
+    const float Half = WalkPath.Room ? FMath::Min(.23f, .36f * TravelDuration) : .328f;
+    const float Mix = FMath::SmoothStep(-Half * .68f, Half * .68f, Age);
+    const float Edge =
+        InAisle() ? FMath::Min(Clock - AisleStart, AisleEnd >= 0 ? AisleEnd - Clock : 1.) : FMath::Abs(Age);
+    WorldFade = Travel >= 1 ? 0 : 1 - FMath::SmoothStep(.046f, Half, Edge);
+    if (Change)
+    {
+        // Swap the whole view at the darkest point. One stationary set of
+        // surfaces, shadows, lights and effects. No travelling edge or cut
+        // through scenery. The original session has been running throughout.
+        OnLocation = true;
+        if (!WalkPath.Room)
+        {
+            Meadow::Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+            Meadow::Backdrop(Ground, Vista, Dust, Mist, LastScene.X, LastScene.Y, LastScene.Z == 1,
+                             LastScene.Z == 2, Run.Number(TEXT("sceneColor")), Destination);
+            Ground.Apply(GroundPart, Surface);
+            Vista.Apply(VistaPart, Surface);
+            Mist.Apply(MistPart, Haze);
+            Dust.Apply(Motes, Surface);
+            PolePhase.Reset();
+            ShoreFrame = -1;
+        }
+    }
+    const FIntVector Here = OnLocation ? LastScene : FromScene;
+    const bool Sea = Here.Z == 0 && (Here.X == 8 || Here.X == 24);
+    const float Current = Sea ? .085f * sin(Clock * 2.65f) + .036f * sin(Clock * 5.73f) : 0.f;
+    if (Here.Z == 1)
+    {
         const int64 Sample = FMath::FloorToInt64(Clock * 30. + .0001);
         if (Sample != ShoreFrame)
         {
             ShoreFrame = Sample;
-            auto Ripples = [&](const FString &Place, UProceduralMeshComponent *Part, UMaterialInterface *Finish) {
-                Meadow::Mesh Water(false);
-                Meadow::Country::FishingSurface(Water, Place, Sample / 30.);
-                Water.Apply(Part, Finish);
-            };
-            if (OnWater)
-                Ripples(Destination, Motes, Arriving);
-            if (LeavingWater)
-                Ripples(Departed, OtherMotes, Departing);
+            Meadow::Mesh Water(false);
+            Meadow::Country::FishingSurface(Water, OnLocation ? Destination : Departed, Sample / 30.);
+            Water.Apply(Motes, Surface);
         }
+        Motes->SetWorldLocation(FVector::ZeroVector);
     }
-    // Keep spray attached to the falls and use the same parallax on departure.
-    Motes->SetWorldLocation(OnWater ? To * .58
-                                    : To + FVector(0, 30 * sin(Clock * .47), (Sea ? 48 : 17) * sin(Clock * .82)));
-    ChamberPose(To, From, RoomWave, Moving);
-    for (auto Part : {OtherGround, OtherVista, OtherMist, OtherMotes, Sill, TrailGlow})
-        Part->SetVisibility(Moving);
-    if (Moving)
-    {
-        Departing->SetScalarParameterValue(TEXT("Boundary"), Edge);
-        Departing->SetScalarParameterValue(TEXT("Direction"), -Direction);
-        OtherGround->SetWorldLocation(From);
-        OtherVista->SetWorldLocation(From * .58);
-        if (LeavingWater)
-        {
-            OtherMist->SetWorldLocation(FVector::ZeroVector);
-            Meadow::Country::CrossShore(OtherMist, DepartedShoreLights, From.Y, Edge, -Direction);
-        }
-        else
-            OtherMist->SetWorldLocation(From -
-                                        FVector(0, Direction * 1350 * FMath::SmoothStep(.08f, .47f, Travel), 0));
-        OtherMotes->SetWorldLocation(LeavingWater ? From * .58 : From);
-        Sill->SetWorldLocation({0, Edge * 1.073, 0});
-        TrailGlow->SetWorldLocation(Sill->GetComponentLocation());
-    }
-    else if (WasMoving)
-    {
-        for (auto Part : {OtherGround, OtherVista, OtherMist, OtherMotes, Sill, TrailGlow})
-            Part->ClearAllMeshSections();
-        Sky->RecaptureSky();
-    }
-    LightJourney(P, RoomWave);
-    const auto Light = FMath::Lerp(Lanterns(FromScene), Lanterns(LastScene), P);
+    else
+        Motes->SetWorldLocation(FVector(0, 30 * sin(Clock * .47), (Sea ? 48 : 17) * sin(Clock * .82)));
+    if (Here.Z == 2 && OnLocation && !WaitingRoom)
+        DressChamber(LastRoom, Change, !Reviewing || AnimatedReview);
+    const float Door = Here.Z != 2 || Travel >= 1 ? 0 : FMath::Square(FMath::Sin(UE_PI * Travel));
+    ChamberPose(Here.Z == 2, Door);
+    LightJourney(Mix, Door);
+    const auto Light = FMath::Lerp(Lanterns(FromScene), Lanterns(LastScene), Mix);
     const float Power = FMath::Max3(Light.R, Light.G, Light.B);
     for (auto &Lamp : Lamps)
     {
-        Lamp->SetIntensity(Power * (1 + .15f * RoomWave + P * Current));
+        Lamp->SetIntensity(Power * (1 + .15f * Door + Current));
         if (Power > 0)
             Lamp->SetLightColor({Light.R / Power, Light.G / Power, Light.B / Power});
     }
+    if (Change && !WalkPath.Room)
+        Sky->RecaptureSky();
 }

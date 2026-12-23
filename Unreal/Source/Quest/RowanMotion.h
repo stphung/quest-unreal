@@ -43,4 +43,19 @@ struct Weight
 };
 Weight Footwork(double Time, bool Great, bool Heavy, bool Spear, bool Short);
 double Road(double Progress);
+// A path consists of a departure, an edit under cover, and an approach.
+// Its clock drives both the stride in the skeleton and displacement in
+// the world. The ground and lens do not have to follow the character.
+struct Crossing
+{
+    float Start = 0, Stop = 1, Cut = .5, Out = 0, In = 0, Strides = 0;
+    bool Room = false, Backtrack = false;
+    bool Pivot() const { return Out == -180; }
+    float Progress(float T) const { return FMath::Clamp((T - Start) / (Stop - Start), 0.f, 1.f); }
+    float Weight(float T) const;
+    float Turn(float T) const;
+    float FootYaw(float T, bool Lead, double &Lift) const;
+    double Angle(float T) const;
+    FVector Offset(float T) const;
+};
 }

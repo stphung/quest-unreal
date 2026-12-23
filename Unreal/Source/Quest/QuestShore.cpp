@@ -265,18 +265,28 @@ struct Landing : Scene
                 Ground.Stem(Post + Up * 89.7, Post + Up * 90, 8, 8, End, 13);
                 Eddy(Post, 28, Finish(Site.Shallows, .7, 0, .4));
             }
-        // Rest the pole in a fork at the end of the dock. It stays here
-        // when the character leaves, and moves with the outgoing deck.
-        const V Fork = RodSocket + DockAngle.GetUpVector() * 55;
+        // The tip overhangs the water. Both rests and the diagonal brace
+        // are visible in silhouette when the fisher lets go of the grip.
+        const V Angle = DockAngle.GetUpVector();
+        const V Fork = RodSocket + Angle * 54;
+        const V Seat = RodSocket + Angle * 16;
         const V Heel(Fork.X, Fork.Y, -4.);
-        Ground.Stem(Heel, Fork - Up * 5, 6.1, 4.1, Bark, 13);
-        Ground.Stem(Heel, Heel + Up * 9., 8., 7., Iron, 13);
-        Ground.Stem(Fork - Up * 24, Fork - Up * 13, 5., 5., Rope, 13);
-        for (int S : {-1, 1})
+        Ground.Stem(Heel, Fork - Up * 5, 7.1, 5.1, Bark, 13);
+        Ground.Stem(Heel, Heel + Up * 9., 9., 8., Iron, 13);
+        Ground.Stem(Fork - Up * 43, Seat - Up * 6, 4.6, 3.7, Timber.Shade(1.27), 12);
+        Ground.Stem(Fork - Up * 9, Seat - Up * 12, 4.3, 3.7, Iron, 12);
+        for (int I : {0, 1, 2})
+            Ground.Stem(Fork - Up * (51 + I * 4), Fork - Up * (48 + I * 4), 7.2, 7.2, Rope, 12);
+        for (const V &Rest : {Seat, Fork})
         {
-            const V Seat = Fork + Front * (S * 6.);
-            Ground.Stem(Fork - Up * 11, Seat - Up * 2, 3.1, 2.1, Iron, 12);
-            Ground.Stem(Seat - Up * 2, Seat + Up * 8, 2.1, 1.7, Brass, 12);
+            Ground.Stem(Rest - Up * 16, Rest - Up * 6, 5.5, 6.5, Brass, 13);
+            Ground.Stem(Rest - Up * 12, Rest - Up * 9, 6.5, 6.5, Iron, 13);
+            for (int S : {-1, 1})
+            {
+                const V Jaw = Rest + Front * (S * 6.);
+                Ground.Stem(Rest - Up * 9, Jaw - Up * 2, 3.8, 2.7, Iron, 12);
+                Ground.Stem(Jaw - Up * 2, Jaw + Up * 7, 2.7, 2.1, Brass, 12);
+            }
         }
         // Crooked lantern and iron hook on the far side of the walkway.
         const V Base(108, -457, 35), Cap = Base + V(-8, 14, 205);
@@ -891,41 +901,6 @@ void FishingShore(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, i
     FRandomStream Random(501 * Zone + 77 * Sub + 719 * int(Site.Kind));
     Landing Painter{{Ground, Vista, Dust, Mist, Zone, Sub, Random}, Site};
     Painter.Compose();
-}
-
-// M_Haze is additive, unlike the travelling terrain. Keep each glow on its
-// source plane and dim it as the foreground wipe passes its centre. Updating
-// only position and gain leaves the original section and material in place.
-void CrossShore(UProceduralMeshComponent *Part, const TArray<FProcMeshVertex> &Lights,
-                double Shift, double Boundary, double Side)
-{
-    if (Lights.IsEmpty() || Lights.Num() % 4)
-        return;
-    TArray<FVector> Positions;
-    TArray<FVector2D> Emission;
-    Positions.Reserve(Lights.Num());
-    Emission.Reserve(Lights.Num());
-    for (int I = 0; I < Lights.Num(); I += 4)
-    {
-        // Mesh::Glow stores one quad, with opposite corners first and last.
-        const V A = Lights[I].Position, B = Lights[I + 3].Position;
-        V Center = (A + B) * .5;
-        // The lantern and near-bank crystals move with the pier. Spray,
-        // sails, moon and sky are on the more distant vista.
-        const double Offset = Shift * (Center.X < 390. ? 1. : .58);
-        Center.Y += Offset;
-        // Same projected edge as M_Passage in Tools/material.py.
-        const double Depth = (Center.X + 1550.) * .987688 + (365. - Center.Z) * .156434;
-        const double Distance = Side * (Center.Y - Boundary * Depth / 1570.);
-        const double Radius = FMath::Clamp(.25 * (B.Y - A.Y), 83., 286.);
-        const double Fade = Side != 0. ? FMath::SmoothStep(-Radius, Radius, Distance) : 1.;
-        for (int J = I; J < I + 4; ++J)
-        {
-            Positions.Add(Lights[J].Position + Right * Offset);
-            Emission.Emplace(Lights[J].UV1.X * Fade, Lights[J].UV1.Y);
-        }
-    }
-    Part->UpdateMeshSection(0, Positions, {}, {}, Emission, {}, {}, {}, {});
 }
 
 // A few tapered reflections can move independently of the shoreline. The

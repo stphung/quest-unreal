@@ -175,3 +175,53 @@ double Road(double T)
     return T > .5 ? 1 - D : D;
 }
 }
+
+namespace Rowan
+{
+float Crossing::Weight(float T) const
+{
+    const float P = Progress(T);
+    return FMath::SmoothStep(0.f, .15f, P) * (1 - FMath::SmoothStep(.85f, 1.f, P));
+}
+
+float Crossing::Turn(float T) const
+{
+    if (!Pivot())
+        return 0;
+    return FMath::Clamp((T - (Start - .19f)) / .19f, 0.f, 1.f);
+}
+
+double Crossing::Angle(float T) const
+{
+    if (T >= Cut)
+        return In * (1 - FMath::SmoothStep(.66f, 1.f, Progress(T)));
+    if (Pivot())
+        return Out * FMath::SmoothStep(0.f, 1.f, Turn(T));
+    return Out * FMath::SmoothStep(.0f, .27f, Progress(T));
+}
+
+float Crossing::FootYaw(float T, bool Lead, double &Lift) const
+{
+    Lift = 0;
+    if (!Pivot() || T >= Cut)
+        return 0;
+    // Pivot in two steps, using the first walking swing to finish the
+    // rear foot's turn. Both ankles stay fixed while bearing weight. A
+    // shorter first arc leaves the other boot a clear place to land.
+    const float P = Turn(T);
+    const float First = FMath::Clamp(P / .47f, 0.f, 1.f);
+    const float Second = FMath::Clamp((P - .49f) / .51f, 0.f, 1.f);
+    const float Away = FMath::SmoothStep(.0f, .33f, float(Road(Progress(T)) * Strides));
+    const float Step = Lead ? FMath::SmoothStep(0.f, 1.f, Second)
+                            : .60f * FMath::SmoothStep(0.f, 1.f, First) + .4f * Away;
+    Lift = FMath::Sin((Lead ? Second : First) * UE_DOUBLE_PI) * (Lead ? 17. : 14.);
+    return Out * (Step - FMath::SmoothStep(0.f, 1.f, P));
+}
+
+FVector Crossing::Offset(float T) const
+{
+    const bool Arriving = T >= Cut;
+    const double Distance = Strides * 124. * (Road(Progress(T)) - (Arriving ? 1. : 0.));
+    return FRotator(0, Arriving ? In : Out, 0).RotateVector({0, Distance, 0});
+}
+}

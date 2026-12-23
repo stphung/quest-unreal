@@ -51,7 +51,7 @@ if '--journey' in sys.argv:
                         active[key]=list(recent)
                 for key in list(active):
                     active[key].append(f)
-                    if len(active[key])>=(70 if key=='Handoff' else 43):
+                    if len(active[key]) >= (70 if key == 'Handoff' else 72):
                         seq=active.pop(key)
                         if any(s['panel'] for s in seq) and attempt<2: continue
                         (out/(key+'.json')).write_text(json.dumps(dict(enumerate(seq))))

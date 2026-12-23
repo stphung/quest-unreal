@@ -34,8 +34,6 @@ void AMeadowHUD::RetireEnemy(bool Defeated)
     FallTime = Clock;
     if (Defeated)
         Swap(EnemySkin, Ashes);
-    else if (Travel < 1)
-        FallenRig->SetMaterial(0, Departing.Get());
 }
 
 void AMeadowHUD::FadeEnemy()
@@ -43,7 +41,7 @@ void AMeadowHUD::FadeEnemy()
     const float Elapsed = Clock - FallTime;
     const bool Leaving = !Dispersing && Travel < 1;
     const bool Showing = PastShape.Mesh && (Dispersing ? Elapsed < .65f
-                                            : Leaving  ? Travel < .71f
+                                            : Leaving  ? !OnLocation
                                                        : Elapsed < .59f);
     FallenRig->SetVisibility(Showing);
     FallenShade->SetVisibility(Showing);
@@ -60,18 +58,13 @@ void AMeadowHUD::FadeEnemy()
     Next.Approach *= 1. - FMath::SmoothStep(0., .28, Clock - PastCue.Clock);
     if (!Dispersing)
     {
-        // Keep the survivor on the far side of the gate during a retreat.
-        const double T =
-            Leaving ? FMath::SmoothStep(0.f, .64f, Travel) : FMath::SmoothStep(0.f, .57f, Elapsed);
-        const double ThroughGate = FMath::SmoothStep(.015, .38, double(Travel));
-        if (!Leaving)
-            Next.Approach += T;
+        // The guardian keeps its ground. Let its last attack and feet
+        // settle in the original light until that room goes out of view.
+        const double T = Leaving ? 0 : FMath::SmoothStep(0.f,.57f,Elapsed);
+        Next.Approach += T;
         Bestiary::Animate(FallenRig, PastShape, Next);
-        const FVector Delta(Leaving ? 333 * ThroughGate : 0.,
-                            Leaving ? OtherGround->GetComponentLocation().Y - 57 * T : 35 * T, 0.);
-        const FVector Position = FallenRig->GetComponentLocation() + Delta;
-        FallenRig->SetWorldLocationAndRotation(Position, FRotator(0, Leaving ? 54 * T : 0, 0).Quaternion() *
-                                                             FallBase.GetRotation());
+        const FVector Position = FallenRig->GetComponentLocation() + FVector(0, 35 * T, 0.);
+        FallenRig->SetWorldLocation(Position);
         FallenShade->SetWorldLocation({Position.X, Position.Y, -2.1});
         FallenShade->SetWorldScale3D(FallShade * (1 - T));
         return;

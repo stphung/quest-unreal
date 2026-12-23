@@ -244,17 +244,23 @@ struct Leap
         // The fork belongs to the final vertebrae and flexes slightly
         // behind the shoulders. Whales turn the fluke into the side plane.
         const Bone &Root = Spine[18], &End = Spine[24];
-        const V Axis = Whale ? (End.Side + End.Top * .53).GetSafeNormal() : End.Top;
+        // Orient each lobe to the whole moving fork. The last joint can
+        // curl back toward the root, collapsing a lobe to a bright line.
+        const V Span = End.P - Root.P;
+        const V Normal = (Span ^ Spine[21].Side).GetSafeNormal();
+        const V Bank = Whale ? (End.Side + End.Top * .53).GetSafeNormal() : End.Top;
+        const V Axis = FMath::Lerp(Bank, Normal, Whale ? .34 : .74).GetSafeNormal();
+        const V Notch = Root.P + Span * .51;
         for (int I : {-1, 1})
         {
             double Spread = Type.Length * (Shape == Form::Eel ? .041 : Whale ? .26 : .19);
             if (Armor)
                 Spread *= I > 0 ? 1.35 : .52;
             const V Tip = End.P + Axis * (Spread * I);
-            const V Rib = Spine[23].P + Axis * (Spread * I * .49);
+            const V Rib = Root.P + Span * .89 + Axis * (Spread * I * .46);
             const V Base = Root.P + Axis * (I * Root.Height);
-            M.Quad(Base, Tip, Rib, Spine[21].P, Trim, Near);
-            M.Tri(Base, Spine[21].P, Root.P, Light, Near);
+            M.Quad(Base, Tip, Rib, Notch, Trim, Near);
+            M.Tri(Base, Notch, Root.P, Light, Near);
             M.Stem(Base, Tip, 1.21, .69, I > 0 ? Moon : Flash, 6);
             M.Stem(Tip, Rib, .97, .66, Flash, 6);
             M.Stem(Root.P, Rib, .97, .58, Blend(Trim, Pearl, .6), 6);
