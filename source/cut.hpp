@@ -15,45 +15,52 @@ void scene(float t){
  }else if(t<48){
  float u=S(43,48,t);
  camera(V{-10.61f+2.74f*u,1.54f-1.6f*u,3.31f-u*2},V{-5,.54f,0},1.52,.07*u);
- }else if(t<51){
- float u=(t-48)/3;
- // Climb along the engine axis, with the camera accelerating behind.
- float pitch=.43f;
- tr.x=rot(X,pitch);tr.y=rot(Y,pitch);
- tr.o=tr.x*(u*u*19.7f);
- camera(tr.o+V{-7+7*u,-1+3*u,17+4*u}-tr.x*1.05f*u,tr.o+Y*(1.21f-.7f*u)+tr.x*(1.35f-u*u*2.18f),1.56);
- h.sun={.4f-1.38f*u*u,.28f-.54f*u*u,1.21f,0};
+ }else if(t<64){
+ // The camera tracks along one axis, never panning across the ship.
+ // The engine, rail, and beak advance together at constant scale.
+ constexpr float pitch=.292f,lens=1.48f,z=22.6f;
+ const float sec=t-48.f;
+ const V ahead=rot(X,pitch),up=rot(Y,pitch);
+ const float q=sec<2.f ? sec*sec*.25f : sec-1.f;
+ const float travelled=5.66f*q;
+ const float frameX=-.465f+.058f*q+.058f*(S(50,55,t)-S(55,62,t));
+ const float frameY=-.057f+tanf(pitch)*frameX;
+ tr={ahead*travelled,ahead,up,Z};
+ V focus=tr.o-V{frameX,frameY,0}*(z/lens);
+ camera(focus+Z*z,focus,lens);
+ if(t<51){
+ h.sun={.56f-focus.x*.058f,.24f-focus.y*.058f,1.16f,0};
  }else if(t<54.7){
- float u=(t-51)/3.7;
- tr.x=rot(X,.43);tr.y=rot(Y,.43);
- camera(V{-7+13*u,-3.f-2*u,13+3*u},V{.65f-.85f*u,.61f,0},1.42,.025f);
- h.sun={.51f,-.14f,.83f,0};
+ h.sun={.56f-focus.x*.058f,.24f-focus.y*.058f,.8f,0};
  }else{
- // Project a single flight vector onto both shots. With the hull parallel
- // to the image plane its centre, exhaust and heading share the same line.
- const float slope=.238f,angle=atanf(slope);
-
- // One continuous pullback after the cloud break. The wake, ship and beacon
- // stay on this projected course even as depth increases.
- float dt=t-54.7f, pull=S(61.83,67.13,t), end=S(64,72,t);
- float x=-.175f+.038f*dt+.015f*log1pf(expf(2*(dt-9.3f)));
- float z=16.3f+14.5f*S(54.7,63.9,t)+56.f*pull+81.f*end;
- float offset=.014f;
- camera(Z*z,O,1.48f);
- float oldX=-.41f-.034f*dt+.039f*S(54.7,60,t);
- float span=2.07f*powf(1-sat(dt/9.3f),2.71f)+.63f-.355f*pull-.119f*end;
- canopy(t,oldX,offset+oldX*slope-.138f*span,span,.27f-.184f*S(54.7,64,t),false);
- float reach=.02f+.52f*S(60.45,71.2,t);
- if(t>58)canopy(t,.854f,offset+slope*.854f,reach,.105f,true);
- h.sun={.854f,offset+slope*.854f,0,(1.f+.21f*sinf((t-64)*PI*.25f))*S(57,62,t)};
- tr.o=V{x,offset+slope*x,0}*(z/h.time.y);
- tr.x=rot(X,angle);tr.y=rot(Y,angle);
+ float flight=t-54.7f;
+ float span=.632f+1.86f*powf(1.f-flight/9.3f,2.44f);
+ float left=-.286f-.039f*flight;
+ canopy(t,left,-.052f+tanf(pitch)*left-.115f*span,span,.235f-.133f*S(54.7,64,t));
+ h.sun={.84f,.24f,0,0};
  }
- h.fx.y=.76*expf(-fabsf(t-48)*5)+1.14f*expf(-fabsf(t-54.7f)*4);
+ }else{
+ // The music drops out. From far behind, the branch and camera stay
+ // still. The ship recedes on one 3D course toward a vanishing point.
+ constexpr float z=136.f,lens=1.48f,beaconX=.813f,slope=.292f;
+ constexpr float bias=.009f;
+ float dt=t-64.f;
+ camera(Z*z,O,lens);
+ V axis=unit(V{beaconX,beaconX*slope+bias,-lens});
+ V right=unit(cross(axis,Y)),up=cross(right,axis);
+ const float start=-.469f;
+ V center=V{start,bias+slope*start,0}*(z/lens);
+ tr={center+axis*(dt*6.4f)-up*.35f,axis,up,right};
+ canopy(t,-.808f,-.232f,.305f,.096f);
+ float beat=S(65.02f,66.4f,t)*S(69.07f,66.42f,t);
+ h.sun={beaconX,bias+beaconX*slope,0,.105f+.69f*beat};
+ }
+ h.fx.y=.76*expf(-fabsf(t-48)*5)+.14f*expf(-fabsf(t-54.7f)*3);
+ h.fx.z=tr.o.x;h.fx.w=tr.o.y;
  Transform ship=tr;tr={};if(t<51){
  size_t begin=model.size();
  world();
- if(t<25.3) for(size_t i=begin;i<model.size();i++) model[i].n*=3;
+ if(t<25.3||t>=50.1) for(size_t i=begin;i<model.size();i++) model[i].n*=3;
  }
  tr=ship;vessel();if(t>=28&&t<31)weave();
  if(t>=38){

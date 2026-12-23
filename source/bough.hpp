@@ -166,22 +166,12 @@ void departingLimb(){
  branch(rootAt(x,-1.25,.85),V{rnd(-.85,.85),-.84f,rnd(-.2,.2)},rnd(.12,.36),rnd(.01,.033),2,twigColor);}
  crag();hangingWater(-.157f,.018f,.36);hangingWater(.291f,.023f,.42);hangingWater(.33f,.007f,.273f);hangingWater(-.488,.031,.48);
 }
-void distantTree(){
- seed=742;
- V start={.07f,-.041f,0};V jade=rgb(0x437b72);
- tube({V{8,-.51f,-.23f},V{1.95f,-.31f,-.09f},V{.935f,-.15f,-.061f},V{.51f,-.184f,0},V{.451f,-.16f,0}},{.42,.217,.113,.061,.049},jade,18,.13);
- branch(V{.51f,-.184f,0},V{-1,.23f,0},.49,.062f,3,jade,true);
- branch(start,V{-.38f,1.f,0},.171,.024,3,jade,true);
- branch(start,V{.22f,-1,0},.12,.009,2,jade);
- branch(start+X*.124f,V{-.09f,.86f,-.17f},.192,.018,3,jade,true);
- branch(start+X*.068f,V{-.176f,-.64f,.03f},.142,.022,2,jade,true);
-}
-void canopy(float t,float x,float y,float span,float tilt,bool live){
+void canopy(float t,float x,float y,float span,float tilt){
  Transform save=tr;
- float d=(h.eye.z+90.f)*(live?1.6f:1.26f),scale=d/h.time.y;
+ float d=(h.eye.z+90.f)*1.26f,scale=d/h.time.y;
  V base=h.eye+h.f*d+(h.r*x+h.u*y)*scale;
  V r=h.r,u=h.u*cosf(tilt)-h.f*sinf(tilt),z=-h.f*cosf(tilt)-h.u*sinf(tilt);
  tr={base,r*(span*scale),u*(span*scale),z*(span*scale)};
- if(!live)h.planet={x,y,span,tilt};
- if(live)distantTree();else departingLimb();tr=save;
+ h.planet={x,y,span,tilt};
+ departingLimb();tr=save;
 }

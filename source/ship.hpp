@@ -149,14 +149,14 @@ void vessel(){
  for(int j=0;j<5;j++){ring(e-X*j*.107f,Y,Z,(.9-j*.11)*wheel,.095,j%2?iron:brass,48);}
  ball(e-X*.32f,V{.31,.55,.55}*wheel,light(amber*(.08f+fire*2.5f+4*burn)),24);
  for(int j=0;j<12;j++){float a=j*PI/6+T*.55;V ax=Y*cosf(a)+Z*sinf(a);beam(e-X*.39f+ax*.62f*wheel,e-X*.54f+ax*1.12f*wheel,.064,.078,gold);}
- h.engine=screen(tr.at(e-X*.61f),fire*(.32+burn*(1.72-.96*S(57,62,t)))*S(67,63,t));
+ h.engine=screen(tr.at(e-X*.61f),fire*(.32+burn*(1.72-.96*S(57,62,t)))*S(64,63.5,t));
  if(burn>.01)for(int j=0;j<28;j++){
  vector<V> path;vector<float> w;
  for(int i=0;i<87;i++){
- float v=i/86.f,u=v*(8+24*burn)*(.88+.19*cosf(j*6.3))*(1-.628*S(54.5,60.7,t)+.36*S(62,68,t));
+ float v=i/86.f,u=v*(8+24*burn)*(.88+.19*cosf(j*6.3))*(1-.695*S(54.5,60.7,t)+.18*S(64,66,t));
  float a=j*2.4+v*8.2-T*1.8;
  float r=.09+.38*powf(sinf(14*j),2)+v*(.35+.63*sinf(j))+v*v*1.9f;
- r*=.88+.145*sinf(.79*u+T*6+j);
+ r*=.88+.145*sinf(.79*u-(T-48)*6+6*48+j);
  path.push_back(e+V{-.48f-u*burn,cosf(a)*r,sinf(a)*r});
  w.push_back((.007+.028*fabsf(sinf(j*2)))*burn*(1+.93f*S(60,67,t))*(1-v)*(.5+.5*S(54,60,t)+.55*S(57,54,t)));}
  tube(path,w,light(amber*(2.36f+1.75f*sinf(T*3+j))),4);}

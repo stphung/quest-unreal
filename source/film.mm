@@ -137,4 +137,5 @@ int main(int argc,char**argv){ @autoreleasepool{
  }};
  if(string(argv[2])=="movie"){int fps=atoi(argv[3]);for(int i=atoi(argv[4]);i<atoi(argv[5]);i++){if(i%fps==0)fprintf(stderr,"%d ",i/fps);render(i/float(fps));}}
  else for(int i=2;i<argc;i++)render(atof(argv[i]));
+ return 0;
 }}

@@ -1,6 +1,6 @@
 ;FFMETADATA1
-title=Quest   •   Departure II
-comment=Act I finale / 3D animatic / Revision 02
+title=Quest   •   Departure III
+comment=Act I finale / 3D animatic / Revision 03
 [CHAPTER]
 TIMEBASE=1/1000
 START=0
@@ -40,4 +40,4 @@ title=The dying branch
 TIMEBASE=1/1000
 START=76000
 END=84000
-title=Across the void
+title=First light

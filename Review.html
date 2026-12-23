@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Quest • Departure | Act I animatic 02</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Quest • Departure | Act I animatic 03</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at 56% -42%,#273042,#0e111a 53%,#080910);color:#ebe3d4;font:14px system-ui,sans-serif;min-height:100vh}
@@ -23,17 +23,20 @@ footer{margin-top:16px;font-size:12px;color:#949aa9;border-top:1px solid #ffffff
 a{color:#d0c2aa;text-underline-offset:4px}
 label{cursor:pointer;color:#e2d8c5}input{accent-color:#ddb674;vertical-align:middle}
 @media(max-width:820px){main{width:96%}nav{grid-template-columns:repeat(4,1fr)}footer{gap:15px}.keyboard{display:none}header{gap:5px}small{font-size:10px}}
+#skip{color:#f1d3a6;border:1px solid #877052;padding:.45em .85em;border-radius:3px;font-size:13px}#skip:hover{background:#392e24}
+@media(max-width:820px){#skip{order:3;margin:6px 0}}
 </style>
 <main>
-<header><div><i>QUEST</i><h1>Departure</h1></div><small>Act I &nbsp; / &nbsp; Animatic 02 &nbsp; · &nbsp; 01:24</small></header>
-<video controls playsinline preload="auto" aria-label="Quest Act I finale with instrumental score and onscreen narration" poster="lookback.jpg" src="Quest-Departure-02.mp4"></video>
+<header><div><i>QUEST</i><h1>Departure</h1></div><button id="skip">Watch the departure  &nbsp; 1:00 – 1:24 &nbsp; ▷</button><small>Act I &nbsp; / &nbsp; Animatic 03 &nbsp; · &nbsp; 01:24</small></header>
+<video controls playsinline preload="auto" aria-label="Quest Act I finale with instrumental score and onscreen narration" poster="lookback.jpg" src="Quest-Departure-03.mp4"></video>
 <nav aria-label="Jump to a sequence"></nav>
-<footer><time>00:00.00</time><label><input type="checkbox"> Loop chapter</label><div class="keyboard">Space &nbsp; Play or pause &nbsp; · &nbsp; ← → &nbsp; Step a frame &nbsp; · &nbsp; 1–8 &nbsp; Jump</div><a href="Quest-Departure-02.mp4" download>Save film ↓</a></footer>
+<footer><time>00:00.00</time><label><input type="checkbox"> Loop chapter</label><div class="keyboard">Space &nbsp; Play or pause &nbsp; · &nbsp; ← → &nbsp; Step a frame &nbsp; · &nbsp; 1–8 &nbsp; Jump</div><a href="Quest-Departure-03.mp4" download>Save film ↓</a></footer>
 </main>
 <script>
 const v=document.querySelector('video'),bar=document.querySelector('nav'),loop=document.querySelector('input'),readout=document.querySelector('time');
-const cues=[0,18,29,35,50,60,1601/24,76,84],names=['Farewell','Unweaving','Woven hull','Construction','The signal','Launch','Yggdrasil','The void'];
+const cues=[0,18,29,35,50,60,1601/24,76,84],names=['Farewell','Unweaving','Woven hull','Construction','The signal','Launch','Yggdrasil','First light'];
 let active=0;
+document.querySelector("#skip").onclick=()=>{loop.checked=false;go(5)};
 let keys=Array.from({length:8},(_,i)=>String(i+1));
 function clock(t){return [Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':')}
 function mark(k){active=k;[...bar.children].forEach((el,i)=>el.setAttribute('aria-pressed',i===active))}

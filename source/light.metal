@@ -38,14 +38,33 @@ V fabric(P p,float t){
  return space(at,t)+V(.3,.125,.31)*sq(k)*exp(-sq((p.y+sin(t*.4+p.x*2.)*.11)*3.1));
 }
 float weaveFade(float t,P p){return smoothstep(21.78,24.6,t-.29*p.x+.14*p.y-.25);}
+// Wind layers flow aft along the projected engine line. Blend the same
+// cloud field over the distant ground and sky, leaving the vessel separate.
+float cloudBlend(float t){
+ return smoothstep(50.1,51.,t)*(1.-smoothstep(54.7,55.74,t));
+}
+V cloudSea(P p,float t){
+ float d=t-51.;
+ float a=smoothstep(51.48,54.94,t);
+ P v=(p+P(.455,.137)*d)*P(1.5,2.6);
+ float n=fb(v*1.52+fb(v*2.)*.76,8);
+ float field=n-p.y*.34-d*.060;
+ V base=mix(V(.17,.146,.267),V(1.34,.75,.39),smoothstep(.22,.79,n));
+ V night=space(p+P(.49,.115)+(t-54.7)*P(.012,.0036),t);
+ V dusk=mix(V(.72,.43,.36),V(.124,.138,.255),smoothstep(-.25,.64,p.y+.084*d));
+ V c=mix(mix(dusk,night,a),base,smoothstep(.33,.57,field));
+ return c+V(1,.56,.19)*fall((field-.47)*14.)*(1.-a);
+}
 fragment Q sky(Q pos [[position]],constant U &h [[buffer(1)]]){
  float t=h.time.x;P p=(pos.xy/h.time.z-P(.5,.25))*P(2,-2);
  V ray=normalize(h.f+(p.x*h.r+p.y*h.u)/h.time.y);
  V c;P s=h.sun.xy;
  if((t>=12.&&t<21.75)||t>=54.7){
  P at=p+P(t*.009,-t*.002);
+ if(t>=54.7)at=p+P(.49,.115)+(min(t,64.)-54.7)*P(.012,.0036);
+ if(t>=64.)at=p*.84+P(.31,-.075);
  if(t<23.)at=at*.73+P(.4,-.13);
- c=space(at,t)*(1.-.58*smoothstep(63.,69.,t));
+ c=space(at,t)*(t>=64.?.48:(1.-.17*smoothstep(61.,64.,t)));
  if(t<23.){
  float k=fb(at*P(3,4)+.9,6);
  c+=V(.3,.125,.31)*sq(k)*exp(-sq((p.y+sin(t*.4+p.x*2.)*.11)*3.1));
@@ -55,7 +74,12 @@ fragment Q sky(Q pos [[position]],constant U &h [[buffer(1)]]){
  float halo=exp(-sq(limb.y*2.9-.4)-sq(limb.x*1.51));
  c+=V(.79,.33,.14)*halo*(.24+mist*.64)*(1.-smoothstep(61.,68.,t));
  c+=V(.33,.21,.38)*fall(length((limb-P(-.26,.08))*P(1.4,2.7))*1.35);
- c+=V(.075,.45,.34)*fall(length(p-s)*7.)*h.sun.w;
+ if(t>=64.){
+  float dust=fb(P(p.x*3.,p.y*7.)+2.33,6);
+  float veil=p.y-.34*p.x+.17+.18*(dust-.5);
+  c+=V(.08,.19,.22)*dust*dust*exp(-sq(veil*3.9));
+  c+=V(.052,.33,.24)*fall(length(p-s)*11.)*h.sun.w;
+ }
 
 
  }
@@ -70,17 +94,9 @@ fragment Q sky(Q pos [[position]],constant U &h [[buffer(1)]]){
  c+=V(.88,.53,.2)*fall(dist*2.8)*h.sun.z*fall((k+.25*u-.58)*24.);
  c+=V(1,.69,.38)*h.sun.z*(.63*fall(dist*12.)+2.4*(1.-smoothstep(.039,.043,dist)));
  c+=starfield(p+P(.003*t,0),t)*smoothstep(.1,.48,ray.y)*.47;
- if(t>=51.){
- float d=t-51.;float a=smoothstep(51.25,54.65,t);
- c=mix(c,space(p+P(.006*t,0),t),a);
- P v=p*P(1.5,2.6)+P(.46*d,d*.48);
- float n=fb(v*1.52+fb(v*2.)*.76,8);
- float field=n-p.y*.34-d*.06;
- V base=mix(V(.21,.16,.31),V(1.5,.86,.41),smoothstep(.22,.79,n));
- c=mix(c,base,smoothstep(.35,.57,field));
- c+=V(1,.56,.19)*fall((field-.47)*14.)*(1.-a);
+ if(t>=50.1)c=mix(c,cloudSea(p,t),cloudBlend(t));
  }
- }
+ if(t>=54.7&&t<55.74)c=mix(c,cloudSea(p,t),cloudBlend(t));
  if(t>=21.75&&t<25.3)c=mix(fabric(p,t),c,weaveFade(t,p));
  c+=glitter(p-s,V(.78,1,.87),h.sun.w);
  return Q(c,1);
@@ -90,8 +106,10 @@ fragment Q paint(Out v [[stage_in]],constant U &h [[buffer(1)]]){
  V d=h.eye-p;float dist=length(d);V view=d/dist;V n=normalize(v.n);if(dot(view,n)<0.)n=-n;
  V l=normalize(V(.65,1.,-.66));
  V base=v.c;
- float a=noise(P(p.x+p.z*.42,p.y+p.z*.3)*P(4.,27.))-.5;
- float b=noise(P(p.x+.7*p.z,p.y)*3)-.5;
+ V body=p;
+ if(t>=48. && t<64. && abs(p.z)<4.)body.xy-=h.fx.zw;
+ float a=noise(P(body.x+body.z*.42,body.y+body.z*.3)*P(4.,27.))-.5;
+ float b=noise(P(body.x+.7*body.z,body.y)*3)-.5;
  float k=dot(n,l);
  float rim=pow(saturate(1.-abs(dot(n,view))),3.);
  float glint=pow(saturate(dot(n,normalize(view+l))),22.);
@@ -100,7 +118,7 @@ fragment Q paint(Out v [[stage_in]],constant U &h [[buffer(1)]]){
  c+=V(.42,.48,.72)*rim*.16+V(1,.66,.29)*(.72*rim*max(0.,k)+glint*(.15+.63*base.x));
  if(t>21.75){
  float flare=h.engine.z;
- c+=V(1.,.47,.14)*flare*fall(length(p-V(-4.8,0.,0.))*.55)*(.2+base.r);
+ c+=V(1.,.47,.14)*flare*fall(length(body-(t>=48.?V(-4.71,-1.045,0.):V(-4.8,0.,0.)))*.55)*(.2+base.r);
  c+=V(.045,.1,.2)*smoothstep(51.,55.,t)*max(.0,-n.y);
  }
  if(t>=38.&&t<43.&&p.y<1.4){float distToBoot=length((p.xz-P(3.58,-.07))*P(1.16,2.)); c*=1.-.74*exp(-sq(distToBoot*2.1))*smoothstep(.56,.8,n.y);}
@@ -128,6 +146,9 @@ fragment Q paint(Out v [[stage_in]],constant U &h [[buffer(1)]]){
  V mist=mix(V(.29,.31,.44),V(.72,.57,.57),smoothstep(-.55,.09,dot(-view,h.u)));
  mist+=V(.39,.19,.08)*fall(length((v.pos.xy/h.time.z-P(.5,.25))*P(2,-2)-h.sun.xy)*2.4);
  c=mix(c,mist,min(.97,fog)*(base.x<0.?.66:1.));}
+ if((t>50.1&&t<51.&&length(v.n)>1.7)||(t>=54.7&&t<55.74&&dist>h.eye.z+44.)){
+ P px=(v.pos.xy/h.time.z-P(.5,.25))*P(2,-2);
+ c=mix(c,cloudSea(px,t),cloudBlend(t));}
  if(t>=21.75&&t<25.3&&length(v.n)>1.7){
  P px=(v.pos.xy/h.time.z-P(.5,.25))*P(2,-2);
  c=mix(fabric(px,t),c,weaveFade(t,px));}
@@ -145,19 +166,22 @@ kernel void finish(texture2d<float,access::read> im [[texture(0)]], texture2d<fl
  P e=p-h.engine.xy;
  float d=length(e);
  c+=V(1,.46,.115)*h.engine.z*(.46*fall(d*8.)+.38*fall(e.y*280.)*fall(e.x*4.)+1.42*fall(d*72.));
- if(t>=51.&&t<54.7){
- P m=p*1.77+P(t*.71,t*.54);
+ if(t>=50.1&&t<55.74){
+ P m=(p+P(.83,.25)*(t-52.8))*1.77;
  float a=fb(m+fb(m*2.4)*.72);
- float f=smoothstep(.47,.74,a)*.85*fall((t-52.8)*1.6);
+ float f=smoothstep(.46,.74,a)*(.73*fall((t-52.8)*1.6)+.30*fall((t-54.7)*1.7)+.27*fall((t-51.)*1.8));
  c=mix(c,V(1.36,.93,.73),f);
  }
  if(t<12.||(t>=21.75&&t<51.)){
  float k=fb(p*P(3.,13.)+P(-.044*t,5),5);
- float mist=smoothstep(-.07,.42,-p.y+.32*(k-.5))*.38*(t<12.?1.:weaveFade(t,p));
+ float mist=(1.-cloudBlend(t))*smoothstep(-.07,.42,-p.y+.32*(k-.5))*.38*(t<12.?1.:weaveFade(t,p));
  c=mix(c,V(.45,.45,.62)*(.7+k*.58),mist);
  c+=V(.28,.15,.08)*fall(length(p-h.sun.xy)*3.9)*h.sun.z*(t<12.?1.:weaveFade(t,p));
  }
- if(t>=58.)c+=glitter(p-h.sun.xy,V(.57,1.,.71),.81*smoothstep(58.,64.,t));
+ if(t>=64.){
+   c+=glitter((p-h.sun.xy)*1.55,V(.34,1.,.65),h.sun.w*.78);
+   c*=1.-.14*smoothstep(66.,71.,t);
+ }
  c+=V(1.,.77,.47)*h.fx.y;
  c*=1.-.30*dot(p,p*P(1.,1.6));
  c=mix(c,V(1.)-.33*exp((.67-c)*3.),smoothstep(.67,.99,c));
