@@ -1,4 +1,4 @@
-"""Render a recorded Quest journey in Unreal at 30 fps. Keep a verified MP4 and render log."""
+"""Render a Quest recording or rig study in Unreal at 30 fps. Keep a verified MP4 and log."""
 
 import argparse
 import json
@@ -26,10 +26,14 @@ def export(name, args):
     data = json.loads(source)
     if not data:
         raise SystemExit("Empty recording")
-    ticks = next(iter(data.values()))["tickMs"]
-    frames = len(data) if args.frames else math.ceil(len(data) * ticks * .03)
+    if args.study:
+        # Rehearsal poses each rig for three seconds, omitting warmup.
+        frames = 90 * len(data)
+    else:
+        ticks = next(iter(data.values()))["tickMs"]
+        frames = len(data) if args.frames else math.ceil(len(data) * ticks * .03)
     width, height = args.height * 16 // 9, args.height
-    stem = name + ("-Clean" if args.clean else "")
+    stem = name + ("-Clean" if args.clean else "") + ("-Reply" if args.reply else "")
     output = CLIPS / f"{stem}.mp4"
     number = 1
     while output.exists() or output.is_symlink():
@@ -46,8 +50,16 @@ def export(name, args):
         (work / "take.json").write_bytes(source)
         cmd = [EDITOR, ROOT / "Quest.uproject", "-game", "-RenderOffscreen", "-unattended",
                "-NoSplash", "-NoSound", "-NoP4", "-windowed", f"-ResX={width}", f"-ResY={height}",
-               "-ForceRes", "-stdout", "-FullStdOutLogOutput", "-QuestReview", "-QuestMotion",
+               "-ForceRes", "-stdout", "-FullStdOutLogOutput", "-QuestReview",
                "-QuestClip", f"-QuestTake={work.name}", f"-ModelContextProtocolPort={args.port}"]
+        if args.study:
+            cmd.append("-QuestStudy")
+            if args.study == "hero":
+                cmd.append("-QuestForms")
+            if args.reply:
+                cmd.append("-QuestReply")
+        else:
+            cmd.append("-QuestMotion")
         if args.clean:
             cmd.append("-QuestClean")
         if args.frames:
@@ -78,12 +90,15 @@ def export(name, args):
         # Publish without replacing a previous review, even if two renders race.
         os.link(movie, output)
         print(f"Verified {length / 30:.2f}s", flush=True)
+        return output
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recordings", nargs="+")
     parser.add_argument("--frames", action="store_true", help="one sample per frame for 30 fps challenge recordings")
+    parser.add_argument("--study", choices=("hero", "enemies"), help="compare 3-second rig rehearsals")
+    parser.add_argument("--reply", action="store_true", help="second attack of each hero weapon")
     parser.add_argument("--trim", type=int, default=0, help="trim this many frames at both ends")
     parser.add_argument("--smooth", action="store_true", help="render with local play settings")
     parser.add_argument("--clean", action="store_true", help="hide the HUD as with F2 during travel or combat")
@@ -91,6 +106,10 @@ if __name__ == "__main__":
                         help="16:9 output height in pixels (default 900)")
     parser.add_argument("--port", type=int, default=8068)
     args = parser.parse_args()
+    if args.study and (args.clean or args.frames):
+        parser.error("Rig studies have fixed timing and captions")
+    if args.reply and args.study != "hero":
+        parser.error("--reply needs --study hero")
     if args.trim < 0:
         parser.error("--trim cannot be negative")
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):

@@ -764,6 +764,12 @@ struct Motion
           Step(-566 * Q.Approach / (Q.Stride * Q.Size)), Run(Ease(Q.Approach, 0, .155))
     {
     }
+    // Shock travels a little farther down each plume than it does through
+    // the shoulders. The next attack takes precedence over the recoil.
+    double Aftershock(double Lag) const
+    {
+        return Beat(Q.HitTime - Lag, Rowan::Contact, .454, .471, .737) * (1. - Hit);
+    }
     void StepLeg(Skeleton &M, const FString &Leg, double Phase, double HeightZ, double Pitch,
                  double Shift = 0, double Rise = 0) const
     {
@@ -1419,35 +1425,49 @@ struct Motion
         const bool Shock = Art == Casting::Lightning;
         const double Pulse = Beat(Q.HurtTime, .03, .175, .205, .336);
         const double Curl = Beat(Q.HurtTime, .23, .39, .532, .826);
-        const double Rise = 8 * sin(3.7 * Time) +
-                            (Air     ? 36
-                             : Shock ? 25
-                             : Blaze ? -12
-                                     : 17) *
-                                Pulse +
-                            (Air     ? -14
-                             : Shock ? 16
-                             : Blaze ? 6
-                                     : -4) *
-                                Hit +
-                            12 * Recover + 25 * Run;
-        const double Twist = (Air      ? 46
-                              : Blaze  ? 33
-                              : Shards ? 9
-                                       : 21) *
-                                 Wind -
-                             (Air ? 31 : 14) * Hit - 15 * Recover;
-        const double Lean = 3 * Breath +
-                            (Shock   ? 19
-                             : Air   ? 16
-                             : Blaze ? -9
-                                     : 8) *
-                                Wind -
-                            12 * Hit - 6 * Recover + 7 * Flinch;
+        // A fireball comes up from underneath, a prism splits vertically and
+        // the wind crosses the body. All three spells use the original contact
+        // time. The slower shoulder and eddy beats trail the release.
+        const double T0 = Q.HurtTime;
+        const double Scoop = Beat(T0, .111, .239, .254, .382);
+        const double Cast = Beat(T0, .219, Rowan::Contact, .409, .664);
+        const double Sweep = Beat(T0, .307, .458, .493, .696);
+        const double Return = Beat(T0, .474, .635, .657, .92);
+        double Lift = 17 * Pulse - 4 * Hit + 12 * Recover;
+        double Turn = 21 * Wind - 14 * Hit - 15 * Recover;
+        double Bend = 8 * Wind - 12 * Hit - 6 * Recover;
+        double Bank = 9 * Wind - 12 * Hit;
+        if (Blaze)
+        {
+            Lift = -21 * Scoop + 22 * Sweep - 6 * Return;
+            Bend = -18 * Pulse + 14 * Cast - 9 * Return;
+            Turn = 27 * Wind - 22 * Cast + 8 * Return;
+        }
+        else if (Shards)
+        {
+            Lift = 26 * Pulse + 8 * Cast - 10 * Sweep;
+            Bend = 12 * Wind - 16 * Cast + 7 * Return;
+            Turn = -17 * Pulse + 15 * Curl - 8 * Return;
+            Bank = -8 * Wind + 13 * Cast;
+        }
+        else if (Air)
+        {
+            Lift = 31 * Pulse - 17 * Cast + 12 * Return;
+            Turn = 54 * Wind - 34 * Sweep + 13 * Return;
+            Bend = 18 * Wind - 18 * Curl + 6 * Return;
+            Bank = 19 * Wind - 24 * Sweep + 9 * Return;
+        }
+        else if (Shock)
+        {
+            Lift = 31 * Pulse + 12 * Hit - 8 * Sweep;
+            Bend = 23 * Wind - 19 * Cast + 5 * Return;
+        }
+        const double Rise = 8 * sin(3.7 * Time) + Lift + 25 * Run;
+        const double Lean = 3 * Breath + Bend + 7 * Flinch;
         Height = Rise;
-        M.Move(TEXT("Body"), V(0, 5 * Breath - 11 * Hit, 3 * Breath - 5 * Flinch), Lean * .4, Twist * .49);
-        M.Turn(TEXT("Vortex"), Lean * .56, Twist * .61, 9 * Wind - 12 * Hit);
-        M.Turn(TEXT("Head"), -Lean * .62 - 8 * Pulse + 6 * Flinch, -Twist - 9 * Breath);
+        M.Move(TEXT("Body"), V(0, 5 * Breath - 11 * Hit, 3 * Breath - 5 * Flinch), Lean * .4, Turn * .49);
+        M.Turn(TEXT("Vortex"), Lean * .56, Turn * .61, Bank);
+        M.Turn(TEXT("Head"), -Lean * .62 - 8 * Pulse + 14 * Flinch, -Turn - 9 * Breath + 7 * Flinch, -.51 * Bank);
         for (int J = 0; J < 4; ++J)
         {
             const double Wave = sin(4.83 * Time - 1.17 * J);
@@ -1456,26 +1476,57 @@ struct Motion
             M.Move(Band, V(Wave * (4 + 2 * J), 2.2 * J * Breath + 11 * J * Hit, -Rise * .167 * J + 3 * Wave),
                    Wave * 6 - Lean * .48, Spin, 7 * cos(Time * 3.51 - J));
             for (int S : {-1, 1})
+            {
+                const double Lag = J * .041 + (S < 0 ? .0 : .067);
+                const double Flutter = Beat(T0 - Lag, .179, .357, .4, .718);
+                const double Fan = (Air ? 41. : Shards ? 25. : 18.) * Flutter;
                 M.Turn(*FString::Printf(TEXT("Smoke%d%s"), J, S < 0 ? TEXT("Near") : TEXT("Far")),
-                       11 * sin(Time * 5 + J + S) + 18 * Wind - 14 * Curl, S * (17 * Pulse - 12 * Hit));
+                       11 * sin(Time * 5 + J + S) + 18 * Wind - 14 * Curl + (J - 1.5) * Fan * .47 - 18 * Aftershock(.031 + Lag),
+                       S * (17 * Pulse - 12 * Hit + Fan));
+            }
         }
         for (int S : {-1, 1})
         {
             const bool Lead = S < 0;
             V Shift(0, 3 * Breath, 7 * sin(Time * 3.9 + S) - 7 * Flinch);
-            Shift += Lead ? V(21 * Pulse + 7 * Hit, 36 * Pulse - 46 * Hit, 7 + 62 * Pulse + 26 * Curl)
-                          : V(-51 * Pulse, -11 * Pulse + 61 * Curl, 25 + 31 * Pulse - 27 * Hit);
+            double Wrist = 16 + 31 * Wind - (Lead ? 32 : 51) * Hit;
             if (Blaze)
-                Shift += V(0, Lead ? 15 * Pulse : -31 * Pulse, -63 * Pulse + 29 * Hit);
-            if (Air)
-                Shift += V(28 * S * Pulse, Lead ? -27 * Pulse : 71 * Pulse, Lead ? 23 * Wind : -44 * Wind);
-            if (Shards)
-                Shift += V(32 * S * Wind, -9 * Wind - 34 * Curl, -42 * S * Wind - 13 * Hit);
-            if (Shock)
-                Shift += V(0, 44 * Wind, -9 * Hit + 81 * Pulse);
+            {
+                // Scoop the ember with a bent elbow, throw upwards past the
+                // other palm and let the bracelet settle after the shoulders.
+                Shift += Lead ? V(-9 * Scoop, 32 * Pulse - 19 * Cast + 15 * Return,
+                                  7 - 23 * Scoop + 39 * Cast + 29 * Sweep)
+                              : V(-17 * Pulse, -18 * Pulse + 71 * Cast, 25 + 46 * Pulse - 27 * Cast);
+                Wrist = Lead ? 16 - 51 * Scoop + 29 * Cast + 18 * Sweep : 16 + 41 * Pulse - 27 * Hit;
+            }
+            else if (Shards)
+            {
+                // Separate the palms like the two halves of a crystal.
+                Shift += Lead ? V(-8 * Pulse, -21 * Wind + 4 * Cast, 7 + 9 * Pulse - 21 * Cast + 24 * Return)
+                              : V(-24 * Pulse, -8 * Pulse + 45 * Cast, 25 - 14 * Wind + 88 * Cast + 14 * Sweep);
+                Wrist = Lead ? 16 + 19 * Wind - 54 * Cast : 16 - 27 * Pulse + 56 * Curl;
+            }
+            else if (Air)
+            {
+                // Sweep across the front of the vortex and carry on past
+                // the target. Keep the opposite arm high as a counterweight.
+                Shift += Lead ? V(-8 * Scoop, -37 * Wind - 39 * Cast + 42 * Sweep,
+                                  7 + 61 * Pulse + 3 * Cast - 22 * Sweep)
+                              : V(-22 * Pulse, -21 * Wind + 77 * Cast - 16 * Return,
+                                  25 - 37 * Wind + 42 * Cast + 21 * Sweep);
+                Wrist = Lead ? 16 + 41 * Pulse - 67 * Sweep : 16 - 51 * Pulse + 61 * Cast;
+            }
+            else
+            {
+                Shift += Lead ? V(21 * Pulse + 7 * Hit, 36 * Pulse - 46 * Hit, 7 + 62 * Pulse + 26 * Curl)
+                              : V(-51 * Pulse, -11 * Pulse + 61 * Curl, 25 + 31 * Pulse - 27 * Hit);
+                if (Shock)
+                    Shift += V(0, 35 * Wind + 19 * Cast, -11 * Hit + 58 * Pulse);
+            }
+            Shift += V(0, Lead ? 24 : 12, Lead ? 12 : -9) * Flinch;
+            Wrist -= 22 * Aftershock(.041);
             M.Reach(M.Index(Key(TEXT("Gust"), S)), M.Index(Key(TEXT("Brace"), S)),
-                    M.Index(Key(TEXT("Palm"), S)), Shift, 16 + 31 * Wind - (Lead ? 32 : 51) * Hit,
-                    S * (11 - 19 * Pulse + 8 * Curl));
+                    M.Index(Key(TEXT("Palm"), S)), Shift, Wrist, S * (11 - 19 * Pulse + 8 * Curl));
             for (int I = 0; I < 4; ++I)
                 M.Turn(*FString::Printf(TEXT("Claw%d%s"), I, Lead ? TEXT("Near") : TEXT("Far")),
                        6 * sin(3 * Time + I) + 24 * Wind - 31 * Hit);
@@ -1846,10 +1897,11 @@ struct Motion
         M.Move(TEXT("Body"), V(4 * Breath, 12 * Gather - 16 * Send + 8 * Settle, -6 * Flinch),
                .48 * Bend + 6 * Flinch, .52 * Twist, .6 * Lean);
         M.Turn(TEXT("Mantle"), .52 * Bend + 2 * Breath + 4 * Flinch, .48 * Twist, .4 * Lean);
-        M.Turn(TEXT("Head"), -.81 * Bend - 2 * Breath - 5 * Gather, -Twist - 6, -.6 * Lean);
+        M.Turn(TEXT("Head"), -.81 * Bend - 2 * Breath - 5 * Gather + 13 * Flinch, -Twist - 6 + 8 * Flinch, -.6 * Lean);
         const double Turn = Origin ? 18 * Time - 34 * Gather + 360 * Ease(T0, .178, .889)
                                    : -31 * Time - 360 * Ease(T0, .059, .773);
-        M.Move(TEXT("Halo"), V(0, 0, Origin ? -6 - 11 * Open : 0.), Turn, -Twist, -Lean);
+        // Keep the rotating rim behind the crest when the shoulders twist.
+        M.Move(TEXT("Halo"), V(Origin ? 57. : 0., 0, Origin ? -6 - 11 * Open : 0.), Turn, -Twist, -Lean);
         M.Turn(TEXT("Gem"), -137 * Time + 51 * Gather, 15 * Breath);
         for (int I = 0; I < 10; ++I)
             M.Turn(*FString::Printf(TEXT("Fold%d"), I),
@@ -1880,8 +1932,9 @@ struct Motion
                 Wrist = Near ? 6 + 23 * Gather - 12 * Send : 58 + 39 * Gather - 81 * Send;
             }
             M.Reach(M.Index(Key(TEXT("Raise"), S)), M.Index(Key(TEXT("Sleeve"), S)),
-                    M.Index(Key(TEXT("Grasp"), S)), Aim + V(3 * S * Breath, 3 * Breath, 4 * Breath),
-                    Wrist, S * (11 * Gather - 17 * Open));
+                    M.Index(Key(TEXT("Grasp"), S)), Aim + V(3 * S * Breath, 3 * Breath + (Near ? 26 : 12) * Flinch,
+                                                               4 * Breath + (Near ? -14 : 13) * Flinch),
+                    Wrist - 20 * Aftershock(.039), S * (11 * Gather - 17 * Open));
             for (int I = 0; I < 4; ++I)
                 M.Turn(*FString::Printf(TEXT("Digit%s%d"), Tag, I),
                        5 * sin(4 * Time + I) + 25 * Gather - 38 * Open);
@@ -1893,10 +1946,11 @@ struct Motion
                 const double Fan = Beat(T0, .171 + Phase, .344 + Phase, .447 + Phase, .72 + Phase);
                 const double BeatArm = (I == 1 ? -1 : 1) * (Shuttle * 5 + 18 * (Gather - Fan + Settle));
                 const double Spread = Origin ? Rank * (11 - 27 * Gather + 52 * Fan) : BeatArm;
-                M.Turn(*FString::Printf(TEXT("Quill%s%d"), Tag, I), Spread,
+                M.Turn(*FString::Printf(TEXT("Quill%s%d"), Tag, I), Spread - 19 * Aftershock(.02 + Phase),
                        S * (Origin ? 9 * Gather + 13 * Fan : .52 * BeatArm));
                 M.Turn(*FString::Printf(TEXT("Nib%s%d"), Tag, I),
-                       Origin ? .39 * Spread + 7 * Trail : -.87 * BeatArm, S * 6 * Breath);
+                       (Origin ? .39 * Spread + 7 * Trail : -.87 * BeatArm) + 14 * Aftershock(.068 + Phase),
+                       S * 6 * Breath);
             }
         }
     }
@@ -1907,19 +1961,33 @@ struct Motion
         if (Mesh == TEXT("WorldLoom") || Mesh == TEXT("TheOrigin"))
             return FinalWeave(M, Mesh == TEXT("TheOrigin"));
         const bool Origin = M.Has(TEXT("Origin")), Breaker = M.Has(TEXT("Sever"));
+        const bool Draft = M.Has(TEXT("Draft"));
         const double T0 = Q.HurtTime;
         const double Load = Beat(T0, .005, .18, .198, .339);
         const double Reach = Beat(T0, .169, .344, .401, .679);
         const double Open = Beat(T0, .056, .258, .38, .794);
-        const double Tilt = 2.6 * Breath + 12 * Load - 13 * Reach + 9 * Flinch;
-        const double Turn = (Breaker ? 34 : 23) * Wind - 18 * Reach - 7 * Recover;
-        Height = 7 * sin(Time * 3.33) + 27 * Load - 8 * Reach + 13 * Recover + 18 * Run;
+        // The Architect measures a chord then drops the lit hand to draw
+        // it across the floor. The Unmaker coils low and rips the spell up
+        // and back, so the shoulders follow opposite paths at the release.
+        const double Drag = Beat(T0, .303, .482, .508, .756);
+        const double Settle = Beat(T0, .501, .651, .67, .923);
+        const double Bend = Breaker ? -19 * Load + 17 * Reach - 13 * Drag + 5 * Settle
+                          : Draft   ? 18 * Load - 24 * Reach + 12 * Settle
+                                    : 12 * Load - 13 * Reach;
+        const double Tilt = 2.6 * Breath + Bend + 9 * Flinch;
+        const double Turn = Breaker ? -32 * Wind + 34 * Drag - 9 * Settle
+                          : Draft   ? 31 * Wind - 23 * Reach - 11 * Drag + 7 * Settle
+                                    : 23 * Wind - 18 * Reach - 7 * Recover;
+        Height = 7 * sin(Time * 3.33) + 18 * Run;
+        Height += Breaker ? -22 * Load + 22 * Reach + 11 * Drag - 6 * Settle
+                : Draft   ? 32 * Load - 16 * Reach + 9 * Settle
+                          : 27 * Load - 8 * Reach + 13 * Recover;
         Offset = -34 * Beat(Q.HitTime, .05, .32, .383, .676);
         M.Move(TEXT("Body"), V(4 * Breath, 9 * Load - 13 * Reach, 3 * Breath - 8 * Flinch), .49 * Tilt,
                Turn * .45, -6 * Wind);
         M.Turn(TEXT("Mantle"), .56 * Tilt, Turn * .63, 5 * Wind - 7 * Reach);
-        M.Turn(TEXT("Head"), -Tilt * .79 - 5 * Breath - 6 * Wind, -Turn - 7 * Breath);
-        const double HaloSpin = M.Has(TEXT("Draft")) ? 4 * Breath + 90 * Ease(T0, .023, .91)
+        M.Turn(TEXT("Head"), -Tilt * .79 - 5 * Breath - 6 * Wind + 17 * Flinch, -Turn - 7 * Breath + 8 * Flinch);
+        const double HaloSpin = Draft ? 4 * Breath + 90 * Ease(T0, .023, .91)
                                 : Breaker            ? 19 * Breath - 81 * Open
                                                      : Time * 24 + 360 * Ease(T0, .035, .878);
         M.Turn(TEXT("Halo"), HaloSpin, -Turn, 9 * Breath);
@@ -1933,23 +2001,44 @@ struct Motion
             const TCHAR *Tag = Near ? TEXT("Near") : TEXT("Far");
             const double Wave = sin(Time * 4.23 + S);
             V Aim(8 * S * Breath, 2 * Wave, 9 * Wave + 14);
-            Aim += Near ? V(19 * Load, 41 * Load - 39 * Reach, 61 * Load + 11 * Reach)
-                        : V(-39 * Load, -17 * Load + 63 * Reach, 26 * Load + (Origin ? 42 : 11) * Open);
+            double Wrist = 6 * Wave + 28 * Load - 11 * Reach;
+            if (Breaker)
+            {
+                Aim += Near ? V(-17 * Load + 9 * Reach, -25 * Load - 55 * Reach - 42 * Drag,
+                                -26 * Wind + 32 * Reach + 26 * Drag - 11 * Settle)
+                            : V(-7 * Open, 42 * Load + 26 * Drag, 69 * Load - 26 * Reach + 16 * Settle);
+                Wrist += Near ? -61 * Load + 17 * Drag : 28 * Load - 47 * Reach;
+            }
+            else if (Draft)
+            {
+                Aim += Near ? V(14 * Load, 12 * Load - 22 * Reach + 26 * Drag,
+                                79 * Load - 18 * Reach - 23 * Drag + 18 * Settle)
+                            : V(-27 * Load + 11 * Reach, -26 * Load + 73 * Reach,
+                                -11 * Load + 53 * Reach + 22 * Drag);
+                Wrist += Near ? 21 * Load - 34 * Reach - 23 * Drag : -41 * Load + 59 * Reach;
+            }
+            else
+                Aim += Near ? V(19 * Load, 41 * Load - 39 * Reach, 61 * Load + 11 * Reach)
+                            : V(-39 * Load, -17 * Load + 63 * Reach, 26 * Load + (Origin ? 42 : 11) * Open);
+            Aim += V(0, Near ? 22 : 12, Near ? -15 : 12) * Flinch;
+            Wrist -= 20 * Aftershock(.039);
             M.Reach(M.Index(Key(TEXT("Raise"), S)), M.Index(Key(TEXT("Sleeve"), S)),
-                    M.Index(Key(TEXT("Grasp"), S)), Aim, 6 * Wave + 28 * Load - 11 * Reach,
-                    S * (19 * Load + 7 * Hit));
+                    M.Index(Key(TEXT("Grasp"), S)), Aim, Wrist, S * (19 * Load + 7 * Hit));
             for (int I = 0; I < 4; ++I)
                 M.Turn(*FString::Printf(TEXT("Digit%s%d"), Tag, I),
                        sin(4 * Time + I) * 7 + 23 * Load - 34 * Reach);
             for (int I = 0; I < (Origin ? 6 : 3); ++I)
             {
                 const double Rank = I / (Origin ? 5. : 2.) - .5;
+                const double Delay = (Near ? I : 2 - I) * .04 + (Near ? .0 : .06);
+                const double Fan = Beat(T0 - Delay, .14, .336, .389, .697);
+                const double Flick = (Breaker ? -39 : Draft ? 31 : 0) * Rank * Fan;
                 const double Draw = Beat(T0, .015 + I * .021, .209 + I * .017, .37, .746 + I * .019);
                 M.Turn(*FString::Printf(TEXT("Quill%s%d"), Tag, I),
-                       6 * sin(3 * Time - I * .44) - 12 * Load + (29 * Rank + 7) * Draw,
+                       6 * sin(3 * Time - I * .44) - 12 * Load + (29 * Rank + 7) * Draw + Flick - 19 * Aftershock(.031 + Delay),
                        S * (14 * Open - 19 * Reach));
                 M.Turn(*FString::Printf(TEXT("Nib%s%d"), Tag, I),
-                       6 * sin(3 * Time - I * .44 - .91) + 32 * Rank * Draw + 16 * Reach - 26 * Recover,
+                       6 * sin(3 * Time - I * .44 - .91) + 32 * Rank * Draw + 16 * Reach - 26 * Recover - 1.45 * Flick + 14 * Aftershock(.073 + Delay),
                        S * (13 * Reach - 11 * Recover));
             }
         }

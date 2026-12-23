@@ -26,7 +26,13 @@ void AMeadowHUD::CastSpell(FVector Mouth)
     const V K = (End-Mouth).GetSafeNormal();
     const V Side = (Depth ^ K).GetSafeNormal();
     const double Flight = sin(Flyer*UE_DOUBLE_PI);
-    const V Tip = FMath::Lerp(Mouth,End,Flyer);
+    // The Unmaker tears a low arc under Rowan's guard. Sample both the
+    // dark core and the departing ribbons on it, including the clipped tail.
+    const bool Sever = Dark && Shape.Mesh && FCString::Strcmp(Shape.Mesh, TEXT("TheUnmaker")) == 0;
+    auto FlightPath = [&](double U) {
+        return FMath::Lerp(Mouth, End, U) - Up * (Sever ? 66. * sin(UE_DOUBLE_PI * U) : 0.);
+    };
+    const V Tip = FlightPath(Flyer);
     Mesh Ray(false);
 
     // Rings form perpendicular to the cast, while the tip stays in the
@@ -149,14 +155,13 @@ void AMeadowHUD::CastSpell(FVector Mouth)
         {
             for(int J=-1;J<=1;++J)
             {
-                V Prev = FMath::Lerp(Mouth, End, Tail);
+                V Prev = FlightPath(Tail);
                 for (int I=1; I<=20; ++I)
                 {
                     const double U = FMath::Lerp(Tail,Flyer,I/20.);
                     const double Theta = Clock*21+U*(Strand?18:9);
                     const double Rise = (Strand?23:17)*sin(UE_DOUBLE_PI*U);
-                    const V B = FMath::Lerp(Mouth,End,U) +
-                        V(cos(Theta)*J,0,.63+sin(Theta)*J)*Rise;
+                    const V B = FlightPath(U) + V(cos(Theta)*J,0,.63+sin(Theta)*J)*Rise;
                     Ray.Stem(Prev,B,J?1.5:Strand?1.:3.4,J?1.4:Strand?1.:3.4,J?Glow:Core,6);
                     Prev=B;
                 }

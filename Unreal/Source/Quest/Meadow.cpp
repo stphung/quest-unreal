@@ -470,7 +470,7 @@ void AMeadowHUD::BeginPlay()
         FString Json;
         auto Path = FPaths::ProjectSavedDir() / TEXT("ArtReview") /
                     (FPaths::GetBaseFilename(TakeName) + TEXT(".json"));
-        if (AnimatedReview && FParse::Param(FCommandLine::Get(), TEXT("QuestClip")))
+        if ((AnimatedReview || Studying) && FParse::Param(FCommandLine::Get(), TEXT("QuestClip")))
         {
             // clip.py owns this temporary take directory. No persistent
             // frames in Screenshots and no reuse of another recording.
