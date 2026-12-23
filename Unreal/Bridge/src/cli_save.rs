@@ -31,6 +31,7 @@ const SHARED: [(&str, &str); 5] = [
 // Limits apply to input files, never to saved progression.
 const FILE_LIMIT: u64 = 16 * 1024 * 1024;
 const FOLDER_LIMIT: u64 = 64 * 1024 * 1024;
+const LOOM_HERO: &str = "The hero Loom conflicts with shared progress. In a separate copy, select Loom on the CLI roster and press R to choose an unused name. Renaming resets offline time.";
 const CHANGED: &str = "CLI saves changed. Close Quest and preview them again.";
 const FAILED: &str = "Could not create a private Unreal copy. Check free space and permissions.";
 const VERIFY: &str = "The new copy failed verification. No account was imported.";
@@ -59,6 +60,14 @@ fn shared_name(name: &OsStr) -> Option<(&'static str, &'static str)> {
         .find(|(filename, _)| name.eq_ignore_ascii_case(*filename))
 }
 
+// The CLI historically allowed a hero called Loom before the account
+// discovered that system. Diagnose a real character, never a damaged Loom
+// object, and leave both the source and its offline timestamp untouched.
+fn loom_hero(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<quest::GameState>(bytes)
+        .is_ok_and(|s| quest::character::manager::sanitize_name(&s.character_name) == "loom")
+}
+
 fn candidates(folder: &Folder, chosen: Option<&OsStr>) -> Result<Vec<OsString>, String> {
     let Some(hero) = chosen else {
         return folder.names();
@@ -68,6 +77,13 @@ fn candidates(folder: &Folder, chosen: Option<&OsStr>) -> Result<Vec<OsString>, 
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
     {
+        if hero.eq_ignore_ascii_case("loom.json")
+            && folder
+                .read(hero, FILE_LIMIT)
+                .is_ok_and(|(_, bytes)| loom_hero(&bytes))
+        {
+            return Err(LOOM_HERO.into());
+        }
         return Err("Choose a hero JSON file or the full CLI save folder.".into());
     }
     // A single-file selection is deliberately narrow. Don't open other
@@ -140,9 +156,13 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
         let (destination, hero) = if let Some((filename, label)) = shared_name(&name) {
             // Original shared loaders fall back to empty progress on bad
             // JSON. Detect that here instead of silently accepting data loss.
-            if let Some(notice) = validation::shared(filename, &bytes)
-                .map_err(|why| format!("Cannot import {label}. {why}"))?
-            {
+            if let Some(notice) = validation::shared(filename, &bytes).map_err(|why| {
+                if filename == "loom.json" && loom_hero(&bytes) {
+                    LOOM_HERO.to_owned()
+                } else {
+                    format!("Cannot import {label}. {why}")
+                }
+            })? {
                 // A reset affects the whole account. Put it before skipped
                 // exports even when the preview has room for only two lines.
                 warnings.insert(0, notice.to_owned());
@@ -165,8 +185,12 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
                 }
                 Ok(None) if chosen.is_none() => continue, // e.g. CLI configuration or Act II account data
                 Ok(None) => return Err("Choose an Act I hero JSON file.".into()),
-                Err(why) if chosen.is_some() => return Err(why.to_owned()),
                 Err(why) => {
+                    // A standalone export can have a different filename.
+                    let why = if loom_hero(&bytes) { LOOM_HERO } else { why };
+                    if chosen.is_some() {
+                        return Err(why.to_owned());
+                    }
                     warnings.push(format!("Skipped {}. {why}", safe_label(&name)));
                     continue;
                 }

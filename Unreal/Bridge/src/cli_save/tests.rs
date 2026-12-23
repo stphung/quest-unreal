@@ -1484,3 +1484,56 @@ fn shutdown_before_the_first_wake_frame_awards_original_offline_xp_once() {
         assert_eq!(original, contents(&homes.cli));
     }
 }
+
+#[test]
+fn legacy_loom_hero_conflict_names_the_cli_rename_action_and_preserves_both_saves() {
+    let homes = Homes::new();
+    let loom = homes.save("LoOm");
+    let other = homes.save("Brook");
+    edit(&loom, |v| v["last_save_time"] = json!(1_700_000_000));
+    let source = contents(&homes.cli);
+    for selected in [&homes.cli, &loom, &other] {
+        assert_eq!(inspect(selected).err().as_deref(), Some(LOOM_HERO));
+    }
+    let mut game = roster(&homes);
+    let panel = &press(&mut game, "Tab")["panel"]["accounts"];
+    assert_eq!(panel["enabled"], false);
+    assert_eq!(panel["warning"], LOOM_HERO);
+    assert!(LOOM_HERO.contains("press R"));
+    assert!(LOOM_HERO.contains("offline"));
+    assert_eq!(
+        press(&mut game, "Enter")["panel"]["accounts"]["confirm"],
+        false
+    );
+    assert!(contents(&homes.root).is_empty());
+
+    // Verify the suggested remedy with Quest's real rename operation on a
+    // separate synthetic copy. A filesystem rename alone is insufficient.
+    let copy = Homes::new();
+    let export = copy.cli.join("export.json");
+    fs::copy(&loom, &export).unwrap();
+    fs::copy(&other, copy.cli.join("brook.json")).unwrap();
+    assert_eq!(inspect(&export).err().as_deref(), Some(LOOM_HERO));
+    let manager = CharacterManager::with_dir(copy.cli.clone()).unwrap();
+    let previous = manager.load_character("export.json").unwrap();
+    manager
+        .rename_character("export.json", "Willow".into())
+        .unwrap();
+    let after = manager.load_character("willow.json").unwrap();
+    assert_eq!(previous.character_id, after.character_id);
+    assert!(after.last_save_time > previous.last_save_time);
+    let snapshot = inspect(&copy.cli).unwrap();
+    assert_eq!(snapshot.preview()["heroes"].as_array().unwrap().len(), 2);
+    assert_eq!(source, contents(&homes.cli));
+
+    // An account file and an incomplete JSON object are not heroes.
+    let normal = Homes::new();
+    normal.campaign();
+    let shared = normal.cli.join("loom.json");
+    assert_ne!(inspect(&shared).err().as_deref(), Some(LOOM_HERO));
+    fs::write(shared, br#"{"character_name":"Loom"}"#).unwrap();
+    assert!(inspect(&normal.cli)
+        .err()
+        .unwrap()
+        .contains("Loom of Worlds"));
+}
