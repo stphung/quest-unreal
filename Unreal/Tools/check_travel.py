@@ -75,6 +75,7 @@ def check(name, log, verbose=False):
     assert len(samples) == math.ceil(len(take) * tick * .03), (name, len(samples), len(take), log)
     assert all(s.frame == i for i, s in enumerate(samples)), f"{name} skipped frames"
     assert max(s.drift for s in samples) < .01, f"{name} moved the ground or sky"
+    states = list(take.values())
     seams = []
     jumps = []
     turns = []
@@ -86,6 +87,13 @@ def check(name, log, verbose=False):
         if a.gallery != b.gallery or (not a.arrived and b.arrived):
             seams.append(b.frame)
             assert min(a.cover, b.cover) > .98, (name, b.frame, a.cover, b.cover)
+        if a.gallery and not b.gallery:
+            # Quest's "moving" flag changes one edge before the hero
+            # actually reaches a new room. Never park on that last cell.
+            maze = states[b.frame * 1000 // (30 * tick)]['dungeon']
+            if maze:
+                cell = next(room for room in maze['rooms'] if room[:2] == maze['player'])
+                assert cell[2] != 'Cleared', (name, "stopped in a cleared cell", b.frame, cell[:2])
         if max(a.cover, b.cover) > .98 or min(a.travel, b.travel) >= 1:
             continue
         jumps.append((math.dist(a.root, b.root), b.frame))
@@ -117,7 +125,7 @@ def check(name, log, verbose=False):
         assert all(not s.rod for s in samples[seams[0]:])
     if name == "VictoryRoad":
         assert any(abs(s.door) > 65 and not s.retreat for s in samples)
-    if name == "MazeWalk":
+    if name in ('MazeWalk', 'SixReturns'):
         assert through and max(through) - min(through) >= 30
         assert all(i not in seams for i in through), "cut during a corridor stride"
     for s in samples:

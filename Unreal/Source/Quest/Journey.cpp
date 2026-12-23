@@ -54,7 +54,10 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
         PlaceCard.Reset();
     const bool Returning = NextRoom && Revisited(Maze, Room);
     const bool InStride = Live && Clock < TravelStart + TravelDuration;
-    const bool Continue = Returning && (InAisle() || (WalkPath.Backtrack && InStride && !OnLocation));
+    // Only the first previously unseen room is a destination. The map
+    // stops saying "moving" on the last cleared cell because the NEXT
+    // edge uses a different interval. Keep walking through that cell.
+    const bool Continue = NextRoom && (InAisle() || (Returning && WalkPath.Backtrack && InStride && !OnLocation));
     // A quick return from a dead end can arrive while the previous
     // stride is still landing. Finish it instead of resetting the pelvis
     // to its standing mark or swapping the room behind the traveller.
@@ -105,6 +108,8 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
             RoomStart = Clock;
         if (Reroute)
             WalkPath.Room = WalkPath.Backtrack = false;
+        if (Continue)
+            WalkPath.Backtrack = Returning;
         if (!Continue && !Reroute)
         {
             if (InAisle())
@@ -169,8 +174,7 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
 void AMeadowHUD::TravelPose()
 {
     Travel = FMath::Clamp((Clock - TravelStart) / TravelDuration, 0.f, 1.f);
-    const auto Maze = Run.Object(TEXT("dungeon"));
-    const bool Across = WalkPath.Backtrack && Maze && Maze->GetBoolField(TEXT("moving"));
+    const bool Across = WalkPath.Backtrack && LastScene.Z == 2;
     const double Midpoint = TravelStart + WalkPath.Cut * TravelDuration;
     if (!InAisle() && !OnLocation && Across && Travel >= WalkPath.Cut)
     {
@@ -188,12 +192,14 @@ void AMeadowHUD::TravelPose()
         {
             const double Laps = FMath::Max(2.0, FMath::CeilToDouble((Clock - AisleStart + .3) / Period));
             AisleEnd = AisleStart + Laps * Period;
+            // Publish the landing time now. A fast strike can arrive in
+            // the fade, while the gallery is still the visible scene.
+            TravelStart = AisleEnd - WalkPath.Cut * TravelDuration;
         }
         AisleSteps = WalkPath.Strides * .5 + (Clock - AisleStart) / Period;
         Travel = WalkPath.Cut;
         if (AisleEnd >= 0 && Clock >= AisleEnd)
         {
-            TravelStart += AisleEnd - AisleStart;
             AisleStart = -1;
             AisleView(false);
             Travel = FMath::Clamp((Clock - TravelStart) / TravelDuration, WalkPath.Cut, 1.f);

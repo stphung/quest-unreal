@@ -66,9 +66,9 @@ void AMeadowHUD::AisleView(bool Active)
         Light->SetIntensity(10700 + 680 * sin(5.7 * Clock + Index * .7));
         Light->SetVisibility(true);
     }
-    // The lens follows, looking down the route. A gentle change in lead
-    // gives the hero screen space to walk into, without panning the stage.
-    const double Lead = 185. - 119. * FMath::SmoothStep(0., 940., Distance);
+    // Let the traveller cross the first stretch of floor in frame
+    // before the tracking camera settles into the same pace.
+    const double Lead = 236. - 210. * FMath::SmoothStep(-64., 475., Distance);
     const auto Eye = Feet + FVector(-1200, -865 + Lead, 390);
     RoadCamera->SetActorLocationAndRotation(Eye, FRotator(-11.67, 36., 0));
     RoadCamera->GetCameraComponent()->PostProcessSettings.DepthOfFieldFocalDistance = (Eye - Feet).Size();
