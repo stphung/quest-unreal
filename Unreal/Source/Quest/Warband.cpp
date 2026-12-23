@@ -483,42 +483,54 @@ void FieldGuide(Board &B, const View &Guide)
     B.Text(Detail, L + 24, Y + 472, 18, Action, false, true, Inner - 46);
 }
 
+// Use Quest's remaining whole seconds even when the wait exceeds an hour.
+FString ResponseTime(int Seconds)
+{
+    if (Seconds >= 3600)
+        return FString::Printf(TEXT("Respond in %dh %02dm %02ds"), Seconds / 3600, Seconds / 60 % 60,
+                               Seconds % 60);
+    return FString::Printf(TEXT("Respond in %02dm %02ds"), Seconds / 60, Seconds % 60);
+}
+
 void Dispatch(Board &B, const View &V)
 {
-    B.Box(0, 0, 1600, 789, A(Inkstone, .82));
-    B.Fade(317, 75, 966, 660, Dye(0x1b3446), Dye(0x0c101d));
-    B.Frame(317, 75, 966, 660);
     const auto &Rows = V->GetArrayField(TEXT("rows")), &Lines = V->GetArrayField(TEXT("lines")),
                &Stats = V->GetArrayField(TEXT("stats"));
     const FString Mode = V->GetStringField(TEXT("kind"));
     const bool Event = Mode == TEXT("Event"), Promotion = Mode == TEXT("Promotion");
+    const bool Notice = Mode == TEXT("PromotionUnavailable");
+    const double Inset = Notice ? 132. : 0.;
+    B.Box(0, 0, 1600, 789, A(Inkstone, .82));
+    B.Fade(317, 75 + Inset, 966, 660 - 2 * Inset, Dye(0x1b3446), Dye(0x0c101d));
+    B.Frame(317, 75 + Inset, 966, 660 - 2 * Inset);
     const List *Squad = nullptr;
     const bool Party = Event && V->TryGetArrayField(TEXT("squad"), Squad) && Squad && !Squad->IsEmpty();
     C Hue = Signal(V);
+    const P Seal(408, 159 + Inset);
     if (Promotion)
-        Sigil(B, {408, 159}, 46, V);
+        Sigil(B, Seal, 46, V);
     else
     {
-        B.Medal({408, 159}, 42, Hue);
-        if (Event)
-            B.Text(TEXT("!"), 408, 159, 41, Hue, true);
+        B.Medal(Seal, 42, Hue);
+        if (Event || Notice)
+            B.Text(TEXT("!"), Seal.X, Seal.Y, 41, Hue, true);
         else
-            B.Star({408, 159}, 28, Hue);
+            B.Star(Seal, 28, Hue);
     }
-    FString Badge = V->GetStringField(TEXT("badge")).ToUpper(), Timer;
-    if (Event && V->TryGetStringField(TEXT("timer"), Timer))
+    FString Badge = V->GetStringField(TEXT("badge")).ToUpper();
+    if (Event)
         Badge += TEXT("   /   ") + V->GetStringField(TEXT("callsign"));
-    B.Text(Badge, 489, 115, 16, Hue, false, true, 710, 99);
-    B.Text(V->GetStringField(TEXT("name")), 489, 159, 32, Ivory, false, true, 732);
-    B.Text(V->GetStringField(TEXT("sub")), 489, 202, 20, Mute, false, false, Timer.IsEmpty() ? 698 : 446);
-    if (!Timer.IsEmpty())
-        B.Text(Timer, 1097, 202, 19, Hue, true, true, 223);
+    B.Text(Badge, 489, 115 + Inset, 16, Hue, false, true, 710, 99);
+    B.Text(V->GetStringField(TEXT("name")), 489, Seal.Y, 32, Ivory, false, true, 732);
+    B.Text(V->GetStringField(TEXT("sub")), 489, 202 + Inset, 20, Mute, false, false, Event ? 446 : 698);
+    if (Event)
+        B.Text(ResponseTime(V->GetIntegerField(TEXT("remaining"))), 1081, 202, 19, Hue, true, true, 262);
     if (V->GetNumberField(TEXT("fill")) >= 0)
-        B.Gauge(382, 235, 832, 6, V->GetNumberField(TEXT("fill")), Hue);
+        B.Gauge(382, 235 + Inset, 832, 6, V->GetNumberField(TEXT("fill")), Hue);
     else
-        B.Rule(378, 235, 844);
-    double Y = B.Wrap(V->GetStringField(TEXT("body")), 381, 273, 20.5, Ivory, 835, 27);
-    if (Y > 273)
+        B.Rule(378, 235 + Inset, 844);
+    double Y = B.Wrap(V->GetStringField(TEXT("body")), 381, 273 + Inset, 20.5, Ivory, 835, 27);
+    if (Y > 273 + Inset)
         Y += 11;
     if (Stats.Num())
     {
@@ -526,9 +538,9 @@ void Dispatch(Board &B, const View &V)
         Y += 86;
     }
     if (Lines.Num())
-        DeepLines(B, Lines, 380, Y + 8, 842, 680 - Y);
+        DeepLines(B, Lines, 380, Y + 8, 842, 680 - Inset - Y);
     int I = 0;
-    const double RowsEnd = Party ? 631. : 670.;
+    const double RowsEnd = Party ? 631. : 670. - Inset;
     const double Height = FMath::Min(Event ? 93. : 68., (RowsEnd - Y) / FMath::Max(1, Rows.Num()));
     if (Event && Rows.Num() < 3)
         Y += (RowsEnd - Y - Height * Rows.Num()) * .4;
@@ -553,28 +565,43 @@ void Dispatch(Board &B, const View &V)
             Sigil(B, {420, Mid}, Height * .339, R);
         else
             B.Gem({420, Mid}, 7, 10, Color);
-        FString Progress;
-        if (Event && Height < 62.)
+        FString Progress, Detail = R->GetStringField(TEXT("sub")), Status = R->GetStringField(TEXT("badge"));
+        if (Event)
         {
-            B.Text(R->GetStringField(TEXT("name")), 464, Mid, 19, Ivory, false, true, 281);
-            B.Text(R->GetStringField(TEXT("sub")), 759, Mid, 17, Mute, false, false, 256);
+            const FString Role = R->GetStringField(TEXT("archetype"));
+            if (Status == TEXT("Safe"))
+            {
+                if (Detail.Equals(Status, ESearchCase::IgnoreCase))
+                    Detail.Reset();
+                else if (!Role.IsEmpty() && Detail == Role + TEXT(" — safe"))
+                    Detail = Role + TEXT(" required");
+            }
+            // Mark the existing response that Quest will take if time runs out.
+            // It may be different from the current highlight.
+            if (R->GetBoolField(TEXT("automatic")))
+            {
+                Status += TEXT("  ·  Auto pick");
+                B.Box(1024, Mid - 14, 174, 28, A(Color, .103));
+            }
         }
-        else if (Mode == TEXT("Report") && R->TryGetStringField(TEXT("progressLabel"), Progress))
+        if (Mode == TEXT("Report") && R->TryGetStringField(TEXT("progressLabel"), Progress))
         {
             const C Advance = R->GetIntegerField(TEXT("gained")) > 0 ? Sun : Sea;
             B.Text(R->GetStringField(TEXT("name")), 464, Mid - 10, 18, Ivory, false, true, 265);
-            B.Text(R->GetStringField(TEXT("sub")), 464, Mid + 11, 16, Mute, false, false, 265);
+            B.Text(Detail, 464, Mid + 11, 16, Mute, false, false, 265);
             B.Text(Progress, 875, Mid - 8, 16, Advance, true, true, 210);
             B.Gauge(772, Mid + 8, 206, 5, R->GetNumberField(TEXT("fill")), Advance);
         }
         else
         {
-            B.Text(R->GetStringField(TEXT("name")), 464, Mid - (Event ? 12 : 0), Event ? 21 : 19, Ivory, false,
-                   true, Event ? 544 : 277);
-            B.Text(R->GetStringField(TEXT("sub")), Event ? 464 : 759, Mid + (Event ? 16 : 0), 17, Mute, false,
-                   false, Event ? 526 : 256);
+            const bool Stacked = Event && Height >= 62.;
+            const double NameWidth = Stacked || Detail.IsEmpty() ? 544. : 277.;
+            B.Text(R->GetStringField(TEXT("name")), 464, Mid - (Stacked && !Detail.IsEmpty() ? 12 : 0),
+                   Stacked ? 21 : 19, Ivory, false, true, NameWidth);
+            B.Text(Detail, Stacked ? 464 : 759, Mid + (Stacked ? 16 : 0), 17, Mute, false, false,
+                   Stacked ? 526 : 256);
         }
-        B.Text(R->GetStringField(TEXT("badge")), 1111, Mid, 17, Color, true, true, 182);
+        B.Text(Status, 1111, Mid, 17, Color, true, true, Event ? 168 : 182);
         ++I;
     }
     if (Party)
@@ -591,7 +618,7 @@ void Dispatch(Board &B, const View &V)
         }
     }
     else
-        B.Text(V->GetStringField(TEXT("tip")), 800, 701, 18, Torch, true, true, 852);
+        B.Text(V->GetStringField(TEXT("tip")), 800, 701 - Inset, 18, Torch, true, true, 852);
 }
 } // namespace
 
