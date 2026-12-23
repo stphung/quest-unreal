@@ -4,6 +4,7 @@ receiveQuestStatus({
     "Combat & equipment",
     "Progression",
     "Cinematics",
+    "Music and sound effects",
     "Challenges",
     "Menus & saves",
     "Build & controls",
@@ -805,11 +806,12 @@ receiveQuestStatus({
     },
     {
       "id": "audio",
-      "area": "Build & controls",
+      "area": "Music and sound effects",
       "state": "todo",
-      "name": "Music and sound effects",
-      "summary": "The current captures are silent. A game soundtrack and sound effects have not been implemented.",
-      "evidence": "Possible production work. No soundtrack, cue list or sound direction has been agreed."
+      "name": "Game music and sound effects",
+      "summary": "Gameplay audio is planned for a later pass. The temporary score and sound design belong only to the launch animatics.",
+      "evidence": "The proposal is to use OpenAI Sound for original instrumental music and separate sound effects. Edit each recording and place it in Unreal. Try subtle variations for weapon hits, fishing casts and catches, menu actions and loot drops. Give music and effects independent volume controls.",
+      "next": "When work begins, map sounds to existing game events. Test long idle and active sessions for repetitive loops, frequent alerts and effects that mask quieter cues."
     },
     {
       "id": "input",
@@ -875,6 +877,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-23T12:33:47-08:00",
+      "A plan for game audio",
+      "Added a dedicated Music and sound effects area. The proposal covers an instrumental score, individual effects and long-session listening checks. Gameplay audio has not started.",
+      "audio",
+      null
+    ],
     [
       "2026-12-23T12:31:16-08:00",
       "The Vessel’s departure",
@@ -1444,7 +1453,7 @@ receiveQuestStatus({
     "next": "Build Animatic 06 around the hero’s lever pull and the engine starting up. Keep the score’s original rise and the final flight.",
     "label": "In progress   ·   Act I finale"
   },
-  "updated": "2026-12-23T12:31:16-08:00",
+  "updated": "2026-12-23T12:33:47-08:00",
   "videos": [
     [
       "Quest-Departure-05",
