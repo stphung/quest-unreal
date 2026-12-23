@@ -64,7 +64,9 @@ pub(super) fn hero(bytes: &[u8]) -> Result<Option<Hero>, &'static str> {
     }
     let name = &s.character_name;
     let stem = sanitize_name(name);
-    if validate_name(name).is_err()
+    // The original single-character migration assigned this literal
+    // name. Existing heroes may load it even though new names are shorter.
+    if (name != "Imported Character" && validate_name(name).is_err())
         || name.chars().any(char::is_control)
         || stem.is_empty()
         || stem == "loom"

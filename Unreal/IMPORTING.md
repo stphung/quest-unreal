@@ -21,6 +21,14 @@ If you deleted your last hero in terminal Quest, choose the original folder with
 
 The default folder is `~/.quest`. If configured, `QUEST_CLI_DIR` takes priority over `QUEST_DIR`. You can also supply a folder or file directly with `./Unreal/play.sh --import-cli "$HOME/Downloads/My hero.json"`.
 
+## Older terminal saves
+
+Current Quest writes version 2 character JSON. The preview also accepts version 1 when the original loader can read the character and the required fields are present. The old single-character migration used the name **Imported Character**. That name still opens. Raw `save.dat` files are outside this importer’s scope.
+
+A character named **Deep**, **Haven**, **Achievements**, **Enhancement** or **Loom** can occupy a filename now used for shared progress. The preview displays both the terminal name and the available name for the copy, such as **Deep 2**. Check the shared systems marked **Will start fresh**. A character file cannot supply the missing system data.
+
+For these names, only the character name changes in the copy. The character ID, stored time and other fields stay intact. An existing **Deep 2** in the same import keeps its name. The older hero then gets **Deep 3**. Back out before confirming if you want to keep the terminal name. Each original file stays untouched.
+
 ## Switch accounts
 
 Press **Esc** in the field to return to the roster. If warned about pending challenges, **Enter** forfeits them and **Esc** keeps you in the game. Press **Tab** on the roster, highlight **Local heroes** or a dated **CLI copy** with **Up/Down**, then press **Enter**.

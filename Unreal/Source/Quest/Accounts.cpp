@@ -105,13 +105,21 @@ void Board::Accounts()
     Rule(X, 326, W);
     if (!Heroes.IsEmpty())
     {
+        const bool HasAliases = Copy && Heroes.ContainsByPredicate(
+            [](const auto &Hero) { return Hero->AsObject()->HasField(TEXT("sourceName")); });
+        if (HasAliases)
+            Text(TEXT("Reserved hero names get a number only in this copy."), X, 342, 16, Ink, false, true, W);
         for (int I = 0; I < Heroes.Num() && I < 3; I++)
         {
             const auto Hero = Heroes[I]->AsObject();
-            double Y = 365. + I * 53;
+            double Y = HasAliases ? 379. + I * 47 : 365. + I * 53;
             Light({X + 7, Y}, 20, 24, A(Ink, .17));
             Gem({X + 8, Y}, 6, 10, Ink);
-            Text(Hero->GetStringField(TEXT("name")), X + 35, Y, 22, Sun, false, true, 243);
+            FString Previous;
+            const bool Renamed = Copy && Hero->TryGetStringField(TEXT("sourceName"), Previous);
+            Text(Hero->GetStringField(TEXT("name")), X + 35, Renamed ? Y - 10 : Y, 22, Sun, false, true, 243);
+            if (Renamed)
+                Text(TEXT("In CLI  /  ") + Previous, X + 35, Y + 12, 15, Mute, false, false, 243);
             Text(HeroText(Hero), X + 302, Y, 19, Ivory, false, true, 317);
             int64 Minutes = int64(Hero->GetNumberField(TEXT("time")) / 60.);
             Text(FString::Printf(TEXT("%lldh %02lldm"), static_cast<long long>(Minutes / 60),

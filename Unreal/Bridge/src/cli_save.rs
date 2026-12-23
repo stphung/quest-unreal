@@ -2,7 +2,9 @@
 //!
 //! Inspection is read-only and never sets Quest's save directory, starts a
 //! session, or invokes the CLI's "create on open" manager on the source.
-//! Only confirmed, byte-for-byte copies are visible to the profile selector.
+//! Only confirmed, verified copies are visible to the profile selector.
+//! The sole transformation is a disclosed name conflict in a legacy save.
+mod legacy;
 mod storage;
 #[cfg(test)]
 mod tests;
@@ -31,7 +33,6 @@ const SHARED: [(&str, &str); 5] = [
 // Limits apply to input files, never to saved progression.
 const FILE_LIMIT: u64 = 16 * 1024 * 1024;
 const FOLDER_LIMIT: u64 = 64 * 1024 * 1024;
-const LOOM_HERO: &str = "The hero Loom conflicts with shared progress. In a separate copy, select Loom on the CLI roster and press R to choose an unused name. Renaming resets offline time.";
 const CHANGED: &str = "CLI saves changed. Close Quest and preview them again.";
 const FAILED: &str = "Could not create a private Unreal copy. Check free space and permissions.";
 const VERIFY: &str = "The new copy failed verification. No account was imported.";
@@ -41,8 +42,17 @@ struct Save {
     source: OsString,
     destination: String,
     stamp: Stamp,
+    // Keep the original bytes in the confirmation comparison, even
+    // when the user has agreed to a proposed name in the new copy.
     bytes: Vec<u8>,
+    renamed: Option<Vec<u8>>,
     hero: bool,
+}
+
+impl Save {
+    fn payload(&self) -> &[u8] {
+        self.renamed.as_deref().unwrap_or(&self.bytes)
+    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -61,36 +71,27 @@ fn shared_name(name: &OsStr) -> Option<(&'static str, &'static str)> {
         .find(|(filename, _)| name.eq_ignore_ascii_case(*filename))
 }
 
-// The CLI historically allowed a hero called Loom before the account
-// discovered that system. Diagnose a real character, never a damaged Loom
-// object, and leave both the source and its offline timestamp untouched.
-fn loom_hero(bytes: &[u8]) -> bool {
-    serde_json::from_slice::<quest::GameState>(bytes)
-        .is_ok_and(|s| quest::character::manager::sanitize_name(&s.character_name) == "loom")
-}
-
 fn candidates(folder: &Folder, chosen: Option<&OsStr>) -> Result<Vec<OsString>, String> {
     let Some(hero) = chosen else {
         return folder.names();
     };
-    if shared_name(hero).is_some()
-        || !Path::new(hero)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
-    {
-        if hero.eq_ignore_ascii_case("loom.json")
-            && folder
+    if !Path::new(hero)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+        || (shared_name(hero).is_some()
+            && !folder
                 .read(hero, FILE_LIMIT)
-                .is_ok_and(|(_, bytes)| loom_hero(&bytes))
-        {
-            return Err(LOOM_HERO.into());
-        }
+                .is_ok_and(|(_, bytes)| legacy::Alias::identify(hero, &bytes).is_some()))
+    {
         return Err("Choose a hero JSON file or the full CLI save folder.".into());
     }
     // A single-file selection is deliberately narrow. Don't open other
     // heroes or unrelated JSON files alongside an exported character.
     let mut names = vec![hero.to_owned()];
     for (name, label) in SHARED {
+        if hero.eq_ignore_ascii_case(name) {
+            continue;
+        }
         match fs::symlink_metadata(folder.path.join(name)) {
             Ok(_) => names.push(OsString::from(name)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -152,6 +153,7 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
         && folder.json_names(true)?.iter().all(|name| {
             name == OsStr::new(".cloud.json") || shared_name(name).is_some()
         });
+    let mut pending = Vec::new();
     for name in names {
         let (stamp, bytes) =
             folder
@@ -166,16 +168,25 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
                     ),
                 })?;
         remaining -= stamp.len;
-        let (destination, hero) = if let Some((filename, label)) = shared_name(&name) {
+        let alias = legacy::Alias::identify(&name, &bytes);
+        pending.push((name, stamp, bytes, alias));
+    }
+    // Resolve any old system-name collisions only after other characters
+    // have claimed their original names, regardless of directory order.
+    pending.sort_by_key(|entry| entry.3.is_some());
+    for (name, stamp, bytes, alias) in pending {
+        let renamed = alias
+            .as_ref()
+            .map(|a| a.copy(&bytes, &destinations))
+            .transpose()?;
+        let (destination, hero) = if let Some((filename, label)) =
+            shared_name(&name).filter(|_| alias.is_none())
+        {
             // Original shared loaders fall back to empty progress on bad
             // JSON. Detect that here instead of silently accepting data loss.
-            if let Some(notice) = validation::shared(filename, &bytes).map_err(|why| {
-                if filename == "loom.json" && loom_hero(&bytes) {
-                    LOOM_HERO.to_owned()
-                } else {
-                    format!("Cannot import {label}. {why}")
-                }
-            })? {
+            if let Some(notice) = validation::shared(filename, &bytes)
+                .map_err(|why| format!("Cannot import {label}. {why}"))?
+            {
                 // A reset affects the whole account. Put it before skipped
                 // exports even when the preview has room for only two lines.
                 warnings.insert(0, notice.to_owned());
@@ -183,8 +194,20 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
             shared.push(label);
             (filename.to_owned(), false)
         } else {
-            match validation::hero(&bytes) {
-                Ok(Some(hero)) => {
+            match validation::hero(renamed.as_deref().unwrap_or(&bytes)) {
+                Ok(Some(mut hero)) => {
+                    if let Some(alias) = &alias {
+                        if chosen.is_some_and(|file| file != name.as_os_str()) {
+                            // Selecting one JSON should never import a
+                            // sibling hero that only looks like shared data.
+                            warnings.push(format!(
+                                "{} is a separate hero. Choose the whole folder to include them.",
+                                alias.old
+                            ));
+                            continue;
+                        }
+                        hero.summary["sourceName"] = json!(alias.old);
+                    }
                     if !ids.insert(hero.id) {
                         return Err("Duplicate hero IDs. Choose one hero file to import.".into());
                     }
@@ -199,9 +222,9 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
                 Ok(None) if chosen.is_none() => continue, // e.g. CLI configuration or Act II account data
                 Ok(None) => return Err("Choose an Act I hero JSON file.".into()),
                 Err(why) => {
-                    // A standalone export can have a different filename.
-                    let why = if loom_hero(&bytes) { LOOM_HERO } else { why };
-                    if chosen.is_some() {
+                    // A damaged file in a shared slot must still block a
+                    // folder import, even when it looks like an old hero.
+                    if chosen.is_some() || shared_name(&name).is_some() {
                         return Err(why.to_owned());
                     }
                     warnings.push(format!("Skipped {}. {why}", safe_label(&name)));
@@ -217,9 +240,11 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
             destination,
             stamp,
             bytes,
+            renamed,
             hero,
         });
     }
+    let shared_only = shared_only && heroes.is_empty();
     if heroes.is_empty() && !shared_only {
         return Err(warnings
             .into_iter()
@@ -290,7 +315,7 @@ impl Snapshot {
         let mut stage = Staging::new(&root).map_err(|_| FAILED)?;
         for file in &self.files {
             stage
-                .write(&file.destination, &file.bytes)
+                .write(&file.destination, file.payload())
                 .map_err(|_| FAILED)?;
         }
         let copied = Folder::open(&stage.path).map_err(|_| VERIFY)?;
@@ -299,7 +324,7 @@ impl Snapshot {
             let (_, bytes) = copied
                 .read(file.destination.as_ref(), FILE_LIMIT)
                 .map_err(|_| VERIFY)?;
-            if bytes != file.bytes {
+            if bytes != file.payload() {
                 return Err(VERIFY.into());
             }
             if file.hero {

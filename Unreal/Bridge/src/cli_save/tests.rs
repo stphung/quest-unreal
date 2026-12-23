@@ -285,7 +285,7 @@ fn invalid_hero_progress_cannot_reach_the_game() {
     for (field, bad) in [
         ("/version", json!(999)),
         ("/character_name", json!("../clobber")),
-        ("/character_name", json!("LOOM")),
+        ("/character_name", json!("Loo/m")),
         ("/character_id", json!("")),
         ("/character_level", json!(0)),
         ("/character_xp", json!(u64::MAX)),
@@ -2038,54 +2038,158 @@ fn shutdown_before_the_first_wake_frame_awards_original_offline_xp_once() {
 }
 
 #[test]
-fn legacy_loom_hero_conflict_names_the_cli_rename_action_and_preserves_both_saves() {
-    let homes = Homes::new();
-    let loom = homes.save("LoOm");
-    let other = homes.save("Brook");
-    edit(&loom, |v| v["last_save_time"] = json!(1_700_000_000));
-    let source = contents(&homes.cli);
-    for selected in [&homes.cli, &loom, &other] {
-        assert_eq!(inspect(selected).err().as_deref(), Some(LOOM_HERO));
+fn historical_names_are_disclosed_and_only_the_new_name_changes() {
+    for name in ["LoOm", "Deep", "Haven", "Achievements", "Enhancement"] {
+        let homes = Homes::new();
+        let path = homes.save(name);
+        let other = homes.save(&format!("{name} 2"));
+        edit(&path, |v| {
+            v["last_save_time"] = json!(1_700_000_000);
+            v["extra"] = json!({"character_name": name, "counter": u64::MAX});
+        });
+        let before = contents(&homes.cli);
+        let one = inspect(&path).unwrap();
+        assert!(!one.shared_only());
+        let alias = format!("{name} 2");
+        assert_eq!(one.preview()["heroes"][0]["name"], alias);
+        assert_eq!(one.preview()["heroes"][0]["sourceName"], name);
+        assert_eq!(one.preview()["sharedOnly"], false);
+        let regular = inspect(&other).unwrap();
+        assert_eq!(regular.preview()["heroes"].as_array().unwrap().len(), 1);
+        assert_eq!(regular.preview()["heroes"][0]["name"], alias);
+        assert!(regular.preview()["heroes"][0]["sourceName"].is_null());
+        assert_eq!(regular.warning_count(), 1);
+
+        let mut game = roster(&homes);
+        let preview = press(&mut game, "Tab");
+        let details = &preview["panel"]["accounts"]["details"];
+        assert_eq!(details["heroes"][1]["sourceName"], name);
+        assert_eq!(details["heroes"][1]["name"], format!("{name} 3"));
+        assert_eq!(
+            press(&mut game, "Enter")["panel"]["accounts"]["confirm"],
+            true
+        );
+        assert!(contents(&homes.root).is_empty());
+        press(&mut game, "Enter");
+        let copied = game.with_files(|_| quest::core::paths::get_quest_dir().unwrap());
+        let slot = format!("{}_3.json", name.to_lowercase());
+        let expected = fs::read_to_string(&path).unwrap().replacen(
+            &format!(r#""character_name": "{name}""#),
+            &format!(r#""character_name": "{name} 3""#),
+            1,
+        );
+        assert_eq!(fs::read(copied.join(&slot)).unwrap(), expected.as_bytes());
+        let manager = CharacterManager::with_dir(copied).unwrap();
+        let imported = manager.load_character(&slot).unwrap();
+        assert_eq!(imported.last_save_time, 1_700_000_000);
+        assert_eq!(imported.character_name, format!("{name} 3"));
+        assert_eq!(manager.list_characters().unwrap().len(), 2);
+        assert_eq!(before, contents(&homes.cli));
     }
-    let mut game = roster(&homes);
-    let panel = &press(&mut game, "Tab")["panel"]["accounts"];
-    assert_eq!(panel["enabled"], false);
-    assert_eq!(panel["warning"], LOOM_HERO);
-    assert!(LOOM_HERO.contains("press R"));
-    assert!(LOOM_HERO.contains("offline"));
+}
+
+#[test]
+fn renamed_exports_keep_shared_progress_and_recheck_the_original_bytes() {
+    let homes = Homes::new();
+    homes.campaign();
+    let file = homes.save("Past");
+    edit(&file, |v| v["character_name"] = json!("LOOM"));
+    let one = inspect(&file).unwrap();
+    assert_eq!(one.preview()["shared"].as_array().unwrap().len(), 5);
+    assert_eq!(one.preview()["heroes"][0]["name"], "LOOM 2");
+    let path = homes.publish(&one);
     assert_eq!(
-        press(&mut game, "Enter")["panel"]["accounts"]["confirm"],
-        false
+        fs::read(path.join("loom.json")).unwrap(),
+        fs::read(homes.cli.join("loom.json")).unwrap()
     );
-    assert!(contents(&homes.root).is_empty());
-
-    // Verify the suggested remedy with Quest's real rename operation on a
-    // separate synthetic copy. A filesystem rename alone is insufficient.
-    let copy = Homes::new();
-    let export = copy.cli.join("export.json");
-    fs::copy(&loom, &export).unwrap();
-    fs::copy(&other, copy.cli.join("brook.json")).unwrap();
-    assert_eq!(inspect(&export).err().as_deref(), Some(LOOM_HERO));
-    let manager = CharacterManager::with_dir(copy.cli.clone()).unwrap();
-    let previous = manager.load_character("export.json").unwrap();
-    manager
-        .rename_character("export.json", "Willow".into())
-        .unwrap();
-    let after = manager.load_character("willow.json").unwrap();
-    assert_eq!(previous.character_id, after.character_id);
-    assert!(after.last_save_time > previous.last_save_time);
-    let snapshot = inspect(&copy.cli).unwrap();
-    assert_eq!(snapshot.preview()["heroes"].as_array().unwrap().len(), 2);
-    assert_eq!(source, contents(&homes.cli));
-
-    // An account file and an incomplete JSON object are not heroes.
-    let normal = Homes::new();
-    normal.campaign();
-    let shared = normal.cli.join("loom.json");
-    assert_ne!(inspect(&shared).err().as_deref(), Some(LOOM_HERO));
+    assert!(path.join("loom_2.json").is_file());
+    edit(&file, |v| v["last_save_time"] = json!(1_700_000_000));
+    assert_eq!(one.publish(&homes.root), Err(CHANGED.into()));
+    let shared = homes.cli.join("loom.json");
+    assert!(inspect(&shared).is_err());
     fs::write(shared, br#"{"character_name":"Loom"}"#).unwrap();
-    assert!(inspect(&normal.cli)
+    assert!(inspect(&homes.cli)
         .err()
         .unwrap()
         .contains("Loom of Worlds"));
+}
+
+#[test]
+fn previous_migration_label_and_old_combat_timer_survive_import_and_reopen() {
+    // The terminal migration in f54c32e assigned this exact 18-byte name.
+    let homes = Homes::new();
+    let path = homes.save("Imported Character");
+    edit(&path, |v| {
+        v["checksum"] = json!("legacy");
+        for key in [
+            "active_dungeon",
+            "fishing",
+            "stormglass",
+            "stormglass_discovered",
+            "storm_sigils",
+            "zone_progression",
+            "ascension_level",
+        ] {
+            v.as_object_mut().unwrap().remove(key);
+        }
+        let combat = v["combat_state"].as_object_mut().unwrap();
+        combat.remove("player_attack_timer");
+        combat.remove("enemy_attack_timer");
+        combat.insert("attack_timer".into(), json!(0.25));
+    });
+    let before = contents(&homes.cli);
+    let mut game = roster(&homes);
+    let copied = import(&mut game);
+    assert_eq!(
+        fs::read(copied.join("imported_character.json")).unwrap(),
+        fs::read(&path).unwrap()
+    );
+    let manager = CharacterManager::with_dir(copied).unwrap();
+    let loaded = manager.load_character("imported_character.json").unwrap();
+    assert_eq!(loaded.combat_state.player_attack_timer, 0.25);
+    assert_eq!(press(&mut game, "Enter")["hero"], "Imported Character");
+    assert_eq!(game.state.character_id, loaded.character_id);
+    press(&mut game, "Escape");
+    drop(game);
+    let mut resumed = roster(&homes);
+    assert_eq!(press(&mut resumed, "Enter")["hero"], "Imported Character");
+    assert_eq!(resumed.state.character_id, loaded.character_id);
+    assert_eq!(before, contents(&homes.cli));
+    edit(&path, |v| {
+        v["character_name"] = json!("Imported Character 2")
+    });
+    assert!(inspect(&path).is_err());
+}
+
+#[test]
+fn legacy_roster_preview_shows_every_new_name_before_confirmation() {
+    let homes = Homes::new();
+    for name in ["Achievements", "Enhancement", "LoOm"] {
+        homes.save(name);
+    }
+    let before = contents(&homes.cli);
+    let mut game = roster(&homes);
+    let mut frames = BTreeMap::new();
+    frames.insert("First", press(&mut game, "Tab"));
+    frames.insert("Confirm", press(&mut game, "Enter"));
+    for frame in frames.values_mut() {
+        let panel = &mut frame["panel"]["accounts"];
+        assert_eq!(panel["enabled"], true);
+        assert_eq!(panel["details"]["heroes"].as_array().unwrap().len(), 3);
+        assert_eq!(panel["details"]["sharedOnly"], false);
+        panel["source"] = json!("Older Quest account");
+    }
+    assert_eq!(frames["Confirm"]["panel"]["accounts"]["confirm"], true);
+    press(&mut game, "Escape");
+    assert!(contents(&homes.root).is_empty());
+    assert_eq!(before, contents(&homes.cli));
+    if std::env::var_os("QUEST_CAPTURE_LEGACY").is_some() {
+        let out = Path::new("../Saved/ArtReview");
+        fs::create_dir_all(out).unwrap();
+        fs::write(
+            out.join("EarlierNames.json"),
+            serde_json::to_vec(&frames).unwrap(),
+        )
+        .unwrap();
+    }
 }

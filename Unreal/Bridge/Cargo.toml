@@ -14,7 +14,7 @@ crate-type = ["cdylib"]
 libc = "0.2"
 quest = { package = "quest_presentation", path = "Presentation" }
 rand = "0.10"
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 
 [profile.dev]
 debug = 0
