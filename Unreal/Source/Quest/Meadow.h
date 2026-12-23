@@ -55,11 +55,13 @@ struct EdgeFrame
     FVector Grip;
     FQuat Aim;
 };
+enum class ENoticeExit { None, Shore, Chamber };
 struct Notice
 {
     double At;
     FString Label;
-    bool Legendary, Departure;
+    bool Legendary;
+    ENoticeExit Exit;
 };
 }
 
@@ -202,6 +204,7 @@ class AMeadowHUD : public AHUD
     float RoomChanged = -10, GateHeight = 0, PreviousHeight = 0;
     void DressChamber(FIntPoint Here, bool Entering, bool Animate);
     void ChamberPose(bool Inside, float Door);
+    bool IsGateChained() const;
     static constexpr float ContactTime = Rowan::Contact;
     static constexpr float Recovery = .77f, LongestRoute = 1.031f;
     float ArrivalDuration = 1.096f, ApproachStride = 182.f;
@@ -290,7 +293,9 @@ class AMeadowHUD : public AHUD
     TArray<QuestCombat::Notice> Messages;
     double SwingRate = 1, PresentTime = 0;
     double BladeFree = 0, ClawsFree = 0, NextContact = 0;
-    bool LegendaryNotice = false, DepartureNotice = false;
+    bool LegendaryNotice = false;
+    QuestCombat::ENoticeExit NoticeExit = QuestCombat::ENoticeExit::None;
+    bool ShowNotice() const;
     void CombatPose();
     void DrawInterface();
     void CharacterSheet(const Trials::View &Book);

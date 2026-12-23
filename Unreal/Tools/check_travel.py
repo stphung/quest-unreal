@@ -221,7 +221,13 @@ def check_coffer(name, lines, samples):
         if i - 1 in visits:
             old = visits[i-1]
             assert math.dist(old[:3], (x, y, z)) < .01, (name, "moved hinge", i)
-            assert abs(angle - old[3]) < 15, (name, i, "lid snap")
+            a, b = samples[i-1], samples[i]
+            if not a.arrived and b.arrived and b.room:
+                # Adjacent treasure rooms have distinct chests. The
+                # old one leaves open, the next arrives closed.
+                assert min(a.cover, b.cover) > .98 and angle == 0., (name, i, "exposed chest change")
+            else:
+                assert abs(angle - old[3]) < 15, (name, i, "lid snap")
     if name in ("HiddenGold", "ThroughTwelveRooms"):
         start, end = min(visits), max(visits)
         assert samples[start].cover > .98 and visits[start][3] == 0., (name, "open on entry")
@@ -229,6 +235,32 @@ def check_coffer(name, lines, samples):
         assert visits[end][3] > 90 and max(p[4] for p in visits.values()) > .99, (name, "missing reveal")
         assert any(p[5] for p in visits.values()), (name, "no reflected light")
         print(f"  chest visible {start}–{end}, opens to {max(p[3] for p in visits.values()):.1f} degrees")
+
+
+def check_messages(name, lines, samples, states):
+    """Inspect the physical lock and outgoing captions, including a reset between bites."""
+    chained = []
+    catches = {s["notice"] for s in states if s.get("catches") and s.get("notice")}
+    seen = []
+    for line in lines:
+        if "Quest chain " in line:
+            i, lift = line.split("Quest chain ")[-1].split()
+            chained.append(int(i))
+            assert abs(float(lift)) < .01, (name, i, "portcullis lifted through chains", lift)
+        if "Quest banner " in line:
+            i, kind, label = line.split("Quest banner ")[-1].split(maxsplit=2)
+            s = samples[int(i)]
+            if kind in ("1", "2"):
+                assert s.origin == int(kind) and not s.arrived, (name, i, "stale banner", label)
+            if any(label.endswith(c) for c in catches):
+                assert kind == "1" and s.origin == 1 and not s.arrived, (name, i, "late catch", label)
+                seen.append(int(i))
+    if name == "ThroughTwelveRooms":
+        assert any(not samples[i].arrived and samples[i].travel > .15 for i in chained), (
+            name, "missing departure from the locked gate")
+    if name == "PrestigePier":
+        assert seen and max(seen) - min(seen) > 15, (name, "missing catch on departure", seen)
+        print(f"  catch notice on the pier at {min(seen)}–{max(seen)}")
 
 
 def check_opponents(name, lines, samples):
@@ -314,6 +346,7 @@ def check(name, log, verbose=False):
         assert seams, f"{name} never travelled"
     check_pail(name, lines, samples, states)
     check_coffer(name, lines, samples)
+    check_messages(name, lines, samples, states)
     check_opponents(name, lines, samples)
     if name in TRIPS:
         # The real-time simulation caught the fish. Verify the entire

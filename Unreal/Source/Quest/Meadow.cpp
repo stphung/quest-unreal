@@ -1525,7 +1525,8 @@ void AMeadowHUD::Review()
             Hurt = Run.Frame->GetNumberField(TEXT("hurt"));
             HitTime = Strike ? ContactTime + .04f : 2;
             HurtTime = Hurt ? ContactTime + .04f : 2;
-            LegendaryNotice = DepartureNotice = false;
+            LegendaryNotice = false;
+            NoticeExit = QuestCombat::ENoticeExit::None;
             Run.Frame->TryGetBoolField(TEXT("landed"), LegendaryNotice);
             Notice = Run.Text(TEXT("notice"));
             NoticeTime = LegendaryNotice ? .39f : 100.f;

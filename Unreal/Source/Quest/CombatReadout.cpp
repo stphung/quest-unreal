@@ -105,7 +105,8 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
             Meadow::Angling::ApproachSeconds * LongestRoute / Pace + Meadow::Angling::CastLead);
     }
     const Trials::List *Catches = nullptr;
-    if (Now->TryGetArrayField(TEXT("catches"), Catches) && !Catches->IsEmpty())
+    const bool Caught = Now->TryGetArrayField(TEXT("catches"), Catches) && !Catches->IsEmpty();
+    if (Caught)
     {
         const bool FinalReel = !Fishing;
         const double InHand = LastScene.Z == 1 && Travel < 1
@@ -159,14 +160,16 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
     }
     if (!Message.IsEmpty())
     {
-        // A final catch or a retreat belongs to the place we are leaving.
-        // Use presence of the original session, not the English message.
+        // A command can end fishing after the reward tick but before
+        // the fish reaches the bucket. Keep the notice with that reel.
         const Trials::View *Previous = nullptr;
-        const bool Departure =
-            LastGameFrame &&
-            ((LastGameFrame->TryGetObjectField(TEXT("fish"), Previous) && !Run.Object(TEXT("fish"))) ||
-             (LastGameFrame->TryGetObjectField(TEXT("dungeon"), Previous) && !Run.Object(TEXT("dungeon"))));
-        Messages.Add({When, Message, Landing, Departure});
+        auto Exit = QuestCombat::ENoticeExit::None;
+        if (Caught || (WasFishing && !Fishing))
+            Exit = QuestCombat::ENoticeExit::Shore;
+        else if (LastGameFrame && LastGameFrame->TryGetObjectField(TEXT("dungeon"), Previous) &&
+                 !Run.Object(TEXT("dungeon")))
+            Exit = QuestCombat::ENoticeExit::Chamber;
+        Messages.Add({When, Message, Landing, Exit});
     }
 }
 
@@ -181,7 +184,8 @@ void AMeadowHUD::CombatPose()
         NoticeTime = HitTime = HurtTime = 100;
         NextReply = ReplyCut = false;
         BladeFree = ClawsFree = NextContact = 0;
-        LegendaryNotice = DepartureNotice = false;
+        LegendaryNotice = false;
+        NoticeExit = QuestCombat::ENoticeExit::None;
         Messages.Reset();
         Landings.Reset();
         Reels.Reset();
@@ -232,7 +236,7 @@ void AMeadowHUD::CombatPose()
             NoticeTime = PresentTime - Event.At;
             Notice = Event.Label;
             LegendaryNotice = Event.Legendary;
-            DepartureNotice = Event.Departure;
+            NoticeExit = Event.Exit;
         }
         Messages.RemoveAt(0, 1, EAllowShrinking::No);
     }

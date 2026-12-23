@@ -701,6 +701,12 @@ void AMeadowHUD::DressChamber(FIntPoint Here, bool Entering, bool Animate)
     RoomLamp->SetLightColor(Meadow::Finish(Dye.Light).Color);
 }
 
+bool AMeadowHUD::IsGateChained() const
+{
+    const auto Hall = QuestRooms::Hall(RoomStyle);
+    return Hall == QuestRooms::Hall::Locked || Hall == QuestRooms::Hall::Guardian;
+}
+
 void AMeadowHUD::ChamberPose(bool Inside, float Door)
 {
     Gate->SetVisibility(Inside);
@@ -729,9 +735,12 @@ void AMeadowHUD::ChamberPose(bool Inside, float Door)
     // settle the bars behind him as he steps away in the next room.
     const float Phase = FMath::SmoothStep(0.f, .72f, Clock - RoomChanged);
     const float Lift = FMath::Lerp(PreviousHeight, GateHeight, Phase);
-    const float Opening = OnLocation ? Door
-                          : Retreat  ? 0.f
-                                     : FMath::SmoothStep(.0f, WalkPath.Cut * .78f, Travel);
+    // A sealed passage leads to the boss or holds the key. The hero
+    // must use a side corridor until Quest releases the chains.
+    const float Opening = IsGateChained() ? 0.f
+                          : OnLocation    ? Door
+                          : Retreat       ? 0.f
+                                          : FMath::SmoothStep(.0f, WalkPath.Cut * .78f, Travel);
     Gate->SetWorldLocation(FVector(0, 0, FMath::Lerp(Lift, 295.f, Opening)));
     const float Torch = QuestRooms::Palette(Hall).Power * (1 + .049f * sin(6.31f * Clock));
     if (Cache)

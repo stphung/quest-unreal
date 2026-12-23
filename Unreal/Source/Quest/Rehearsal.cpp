@@ -62,6 +62,10 @@ void AMeadowHUD::TraceJourney(int Frame)
     const double Drift = GroundPart->GetComponentLocation().Size() +
                          VistaPart->GetComponentLocation().Size() + MistPart->GetComponentLocation().Size();
     const double Leaf = DoorLeft && DoorLeft->IsVisible() ? DoorLeft->GetComponentRotation().Yaw : 0;
+    if (Gate && Gate->IsVisible() && IsGateChained())
+        UE_LOG(LogTemp, Display, TEXT("Quest chain %d %.3f"), Frame, Gate->GetComponentLocation().Z);
+    if (!LegendaryNotice && ShowNotice())
+        UE_LOG(LogTemp, Display, TEXT("Quest banner %d %d %s"), Frame, int(NoticeExit), *Notice);
     if (CofferLid && CofferLid->IsVisible())
     {
         const FVector Pin = CofferLid->GetComponentLocation();

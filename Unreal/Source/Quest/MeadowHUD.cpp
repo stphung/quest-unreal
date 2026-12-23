@@ -28,6 +28,19 @@ FString Ratio(double N, double Total)
 }
 }
 
+bool AMeadowHUD::ShowNotice() const
+{
+    using QuestCombat::ENoticeExit;
+    if (NoticeTime < 0 || NoticeTime >= 4 || Sheet || !ShownFrame)
+        return false;
+    const Trials::View *Fishing = nullptr;
+    if (ShownFrame->TryGetObjectField(TEXT("fish"), Fishing))
+        return false; // The active fishing card shows the last catch.
+    if (NoticeExit == ENoticeExit::None)
+        return Travel >= 1;
+    return !OnLocation && WorldFade < .995f && FromScene.Z == (NoticeExit == ENoticeExit::Shore ? 1 : 2);
+}
+
 void AMeadowHUD::DrawHUD()
 {
     if (!Canvas)
@@ -481,11 +494,15 @@ void AMeadowHUD::DrawInterface()
             }
             const bool Encounter = Run.Flag(TEXT("boss"));
             const int Goal = Num(TEXT("target")), Defeated = Encounter ? Goal : Num(TEXT("kills"));
-            Label(Encounter ? TEXT("BOSS ENCOUNTER") : TEXT("BOSS PROGRESS"), 1158, 47, 16, Gold, false, true, 135);
+            // The outgoing place card is a frozen snapshot. Once the
+            // guardian falls, retire its clock on the impact frame.
+            const bool Won = Encounter && !Arrived && !Retreat;
+            Label(Won ? TEXT("BOSS DEFEATED") : Encounter ? TEXT("BOSS ENCOUNTER") : TEXT("BOSS PROGRESS"),
+                  1158, 47, 16, Gold, false, true, 135);
             const FString Guardian = Run.Text(TEXT("guardian"));
             Label(Guardian, 1157, 78, Fit(Guardian, 24, 292), Paper);
             double Remaining = 0;
-            if (Encounter && Journal && Journal->TryGetNumberField(TEXT("enrage"), Remaining))
+            if (Encounter && Arrived && Journal && Journal->TryGetNumberField(TEXT("enrage"), Remaining))
             {
                 Label(FString::Printf(TEXT("%.1fs"), Remaining), 1501, 78, 20, Remaining < 10 ? Coral : Gold, true);
                 Label(TEXT("ENRAGE"), 1501, 46, 13, Mist, true, true, 95);
@@ -694,8 +711,7 @@ void AMeadowHUD::DrawInterface()
         Trials::Board Card(Canvas, Typeface, Run.Frame, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("landed"));
         Expedition::Landed(Card,Notice,NoticeTime);
     }
-    else if (NoticeTime >= 0 && NoticeTime < 4 && !Fish && !Sheet &&
-             (DepartureNotice ? !OnLocation && WorldFade < .995f : Travel >= 1))
+    else if (ShowNotice())
     {
         if (Dungeon)
         {
@@ -707,7 +723,7 @@ void AMeadowHUD::DrawInterface()
         {
             const double Width=FMath::Clamp(Notice.Len()*12.+65,400.,1060.);
             Tint Ground = Ink, Letter = Gold;
-            if (DepartureNotice)
+            if (NoticeExit != QuestCombat::ENoticeExit::None)
             {
                 Ground.A *= 1 - WorldFade;
                 Letter.A *= 1 - WorldFade;
