@@ -545,9 +545,12 @@ void AMeadowHUD::WalkRig()
 {
     const FVector Pivot(0, -131, -3);
     const FVector Travelled = InAisle() ? AislePosition() - Pivot : WalkPath.Offset(Travel);
-    const auto Facing = InAisle() ? FQuat::Identity : FRotator(0, WalkPath.Angle(Travel), 0).Quaternion();
+    // Open the silhouette toward the player while choosing an adventurer.
+    // The transition back to the road is covered by the roster fade.
+    const double Heading = AtRoster ? 26. : WalkPath.Angle(Travel);
+    const auto Facing = InAisle() ? FQuat::Identity : FRotator(0, Heading, 0).Quaternion();
     FootShade->SetWorldLocation(Travelled + FVector(0, 0, -2.3));
-    if (Travel >= 1)
+    if (Travel >= 1 && !AtRoster)
         return;
     auto Place = [&](USceneComponent *Part) {
         const auto Local = Part->GetComponentTransform();
@@ -808,6 +811,16 @@ void AMeadowHUD::Pose()
                          FMath::SmoothStep(Short ? .68 : .74, Short ? .846 : 1., double(HitTime));
     if (Spear)
         K.Free = {29, 43, 136}; // relaxed after sliding free of the shaft
+    else if (Weapon.Is(TEXT("Sword")))
+    {
+        // A horizontal guard can overlap a wide snout or an advancing
+        // maul in projection. Gather the blade over the near hip until
+        // the shoulder starts the cut. No shift at impact or follow-through.
+        K.Hilt += FVector(-5, -10, -6) * Guard;
+        K.Blade -= 9 * Guard;
+        K.Free += FVector(2, -22, 7) * Guard;
+        K.Twist += 6 * Guard;
+    }
     else if (!Great)
     {
         // The starting knife is longer than an equipped dagger. Float
@@ -822,6 +835,26 @@ void AMeadowHUD::Pose()
                                 !FishingNow && !(FromScene.Z == 1 && !OnLocation);
     const double RestPose =
         Attention.Settle(K, Clock, AwayFromCombat, HitTime, HurtTime, Great, Spear);
+
+    if (AtRoster)
+    {
+        // A relaxed grip and a slow transfer of weight on the planted feet.
+        // Keep the back hand on a two-handed weapon. The same arm solver
+        // used in the field keeps the fingers closed over the actual haft.
+        const double Breath = sin(Clock * 1.77);
+        const double Settle = cos(Clock * .86);
+        K.Hilt = Spear   ? FVector(-33, 35, 104)
+                 : Great ? FVector(-17, 64, 119)
+                         : FVector(-43, 41, 109);
+        K.Hilt += FVector(0, 1.5 * Settle, 1.6 * Breath);
+        K.Free = FVector(39, 44 + 3 * Settle, 115 + 2 * Breath);
+        K.Blade = (Spear ? 55. : Great ? 57. : Heavy ? 103. : 112.) + 1.5 * Breath;
+        K.Yaw = Spear ? -5. : Great ? 3. : -11.;
+        K.Lean = -.8 + 1.45 * Breath;
+        K.Twist = 14. - 2.4 * Settle;
+        K.Shift = -4. + 2.4 * Settle;
+        K.Sink = .93 * Breath;
+    }
 
     // Aim through the opponent's guard, independent of its gameplay stats.
     // Use the actual bind height, holding the target stable during recoil.
@@ -936,7 +969,8 @@ void AMeadowHUD::Pose()
     const double FollowFoe = Beast ? Motion(SpawnTime, .13, .82) * (1 - Walk) : 0.;
     const double Nod = FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
                        WatchRoad * (2.8 + 2.1 * cos(Clock * 1.51));
-    const auto Look = FRotator(0, FMath::Lerp(15., 7., Grip) + .20 * (Twist - 15) - 29 * PivotWeight + 48 * Glance +
+    const double Survey = AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : 0.;
+    const auto Look = FRotator(0, Survey + FMath::Lerp(15., 7., Grip) + .20 * (Twist - 15) - 29 * PivotWeight + 48 * Glance +
                                    WatchRoad * 5.7 * sin(.97 * Clock),
                                1 + .35 * Tilt + Grip * (13. + Breath - 4. * Wind - 3. * Tension) + 1.3 * Idle - 5 * Flinch + Nod + 11 * Wound - 10 * Glance)
                           .Quaternion();
@@ -1041,7 +1075,7 @@ void AMeadowHUD::Pose()
     Free = FMath::Lerp(Free, Guide, Support);
     Free = FMath::Lerp(Free, Hand + RodRotation.GetUpVector() * 23, Grip);
     auto LeftWrist = FRotator(0, -9 * (1 - Carrying),
-                                FMath::Lerp(-17. * Guard, 68 + 15 * Step, Carrying))
+                                FMath::Lerp(AtRoster ? 57. : -17. * Guard, 68 + 15 * Step, Carrying))
                          .Quaternion();
     LeftWrist = FQuat::Slerp(LeftWrist, SupportWrist, Support);
     LeftWrist = FQuat::Slerp(LeftWrist, RodRotation, Grip);
