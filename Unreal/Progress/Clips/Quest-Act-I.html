@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: data:; media-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>Quest · Act I</title>
+<style>
+:root{--paper:#f1eee3;--blue:#a6bfca;--gold:#eac483;--sea:#9ce1ce;--quiet:#84a2ae;--ink:#09111a;--rule:#eac48336}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--paper);background:radial-gradient(ellipse at 20% 4%,#19424a6b,transparent 58%),linear-gradient(162deg,#0e1924,#070f16 85%);font:15px/1.52 system-ui,sans-serif}
+[hidden]{display:none!important}button,a{font:inherit;color:inherit;text-decoration:none;cursor:pointer}button{background:none;border:0;padding:0}button:focus-visible,a:focus-visible,video:focus-visible{outline:2px solid var(--sea);outline-offset:3px}a{text-underline-offset:4px;color:var(--gold)}a:hover{text-decoration:underline}
+.wrap{width:min(1640px,94%);margin:auto}
+header,.brand,nav,.spread,.tools,.speeds,.rate,.ends,#marks,footer{display:flex;align-items:center;gap:16px}
+header{padding:24px 0;border-bottom:1px solid var(--rule);justify-content:space-between;flex-wrap:wrap}
+.brand{gap:14px;color:var(--gold)}.brand svg{width:49px;height:49px}
+.brand strong{font:31px/1 Georgia,serif;letter-spacing:.15em;color:var(--paper)}
+.brand span{font-size:11px;letter-spacing:.18em;border-left:1px solid var(--rule);padding-left:15px;font-weight:700}
+nav{gap:clamp(16px,2.75vw,40px)}nav button{position:relative;font-weight:560;font-size:15px;color:var(--blue);padding:10px 0}
+nav button:hover,.tools button:hover,#list button:hover{color:var(--paper)}
+nav button[aria-pressed=true]{color:var(--gold)}
+nav button[aria-pressed=true]:after{content:"";position:absolute;left:0;bottom:-2px;right:0;height:2px;background:linear-gradient(to right,transparent,#eaca89 22%,#eaca89 78%,transparent)}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,26vw,400px);gap:clamp(23px,2.25vw,38px);margin:30px 0 24px;align-items:start}
+.viewer{min-width:0}.stage{aspect-ratio:16/9;display:grid;place-items:center;background:#061018;position:relative;box-shadow:0 18px 56px #0004;outline:1px solid #c7a97380}
+.stage:before,.stage:after{content:"";position:absolute;z-index:1;width:25px;height:25px;pointer-events:none}
+.stage:before{left:-1px;top:-1px;border-left:2px solid var(--gold);border-top:2px solid var(--gold)}
+.stage:after{right:-1px;top:-1px;border-right:2px solid var(--gold);border-top:2px solid var(--gold)}
+video,.still{display:block;width:100%;height:100%;max-height:100%;object-fit:contain}.stage .message{position:absolute;background:#09151c;color:var(--paper);padding:20px;inset:20%;place-content:center}
+.tools{justify-content:space-between;min-height:56px;border-bottom:1px solid var(--rule);color:var(--blue);font-size:13px;gap:9px;flex-wrap:wrap;padding:8px 0;position:relative}
+.rate{gap:7px}.rate button{padding:4px 7px;border-radius:4px;font-variant-numeric:tabular-nums}
+.rate button[aria-pressed=true]{color:var(--gold);background:#eed08916;box-shadow:inset 0 0 0 1px #eed08938}
+#frame{font:12px ui-monospace,monospace;color:var(--blue);min-width:70px;text-align:center}.ends{gap:12px}
+.ends button{display:grid;place-content:center;width:26px;height:27px;line-height:1;font-size:21px}
+.eyebrow{font-weight:650;letter-spacing:.16em;text-transform:uppercase;color:var(--sea);font-size:11px;margin-bottom:9px}
+.notes{margin-top:24px}.notes h1,h2{font:normal clamp(25px,2.25vw,36px)/1.22 Georgia,serif;margin:0 0 9px}
+.notes p{color:#c0cfd4;max-width:73ch;margin:0;line-height:1.6;font-size:15px}#marks{gap:10px;flex-wrap:wrap;margin-top:16px}
+#marks button{font-size:13px;color:#edd2a2;background:#17282b;border:1px solid #d9b57240;padding:7px 13px;border-radius:4px}#marks button:hover{border-color:var(--gold)}
+aside{padding-top:2px}.spread{justify-content:space-between}.spread span{font-size:13px;color:var(--quiet);font-variant-numeric:tabular-nums}.spread h2{font-size:26px;margin-bottom:0}
+#list{border-top:1px solid var(--rule);margin-top:18px;max-height:min(68vh,780px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#577377 transparent}
+#list button{display:grid;grid-template-columns:26px 1fr auto;text-align:left;align-items:center;gap:9px;min-height:58px;width:100%;padding:13px 12px 13px 9px;color:#ccd9dc;border-bottom:1px solid #9dc2cc24}
+#list button:hover{background:#9dc2cc0d}#list .no{font:12px ui-monospace,monospace;color:var(--quiet);text-align:center}
+#list span:not(.no){font-size:14.5px;font-weight:545;line-height:1.32}
+#list small{font-variant-numeric:tabular-nums;color:#9fb7c1;font-size:12px}
+#list button[aria-current=true]{background:linear-gradient(to right,#3d84743f,#2654561c);color:#ffe6b7;box-shadow:inset 3px 0 var(--gold)}
+#list button[aria-current=true] .no{color:var(--gold)}
+aside p,footer{color:var(--quiet);font-size:13px}
+footer{padding:18px 0 29px;justify-content:space-between;flex-wrap:wrap;gap:10px;border-top:1px solid var(--rule)}
+footer div{display:flex;gap:18px;flex-wrap:wrap}footer a{color:var(--blue)}
+@media(max-width:950px){header{padding:17px 0;gap:14px}.brand{margin:auto}.brand svg{width:38px;height:38px}.brand strong{font-size:26px}nav{width:100%;justify-content:center;gap:5.5vw}main{grid-template-columns:auto;padding:0 1%;margin-top:21px;gap:29px}.viewer,aside{min-width:0}#list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}aside h2{font-size:24px}.notes{margin-top:17px}#list button{height:100%}}
+@media(max-width:590px){.wrap{width:94%}.brand span{font-size:10px}.brand strong{font-size:23px}nav{gap:0;justify-content:space-between}nav button{font-size:12px}.speeds,.rate,.ends{gap:6px}.rate button{padding:4px 6px}.tools{font-size:12px}.tools .original{margin-left:auto}.tools a span{display:none}#list{grid-template-columns:1fr}.notes p{font-size:14px}.notes h1{font-size:26px}#marks button{font-size:12px;padding:6px 9px}#marks{gap:7px}aside p{margin-bottom:0}}
+
+#v{cursor:pointer}
+#playBar{display:flex;gap:15px;align-items:center;margin-top:12px;color:var(--gold);font-size:13px;font-variant-numeric:tabular-nums}
+#toggle{border:1px solid var(--rule);background:#152934;width:88px;flex:none;border-radius:4px;display:flex;gap:8px;align-items:center;justify-content:center;padding:6px 7px;font-weight:650}
+#toggle:hover{border-color:var(--gold)}#timeline{flex:1;min-width:0;height:17px;accent-color:var(--gold);cursor:pointer}
+#duration{color:var(--blue);line-height:1}
+#toggle .symbol {width:12px;display:inline-block;font-size:12px}
+#playBar input:focus-visible{outline:2px solid var(--sea);outline-offset:4px}
+@media(min-width:960px){.tools{min-height:48px}.notes{margin-top:19px}}
+@media(max-width:440px){.tools .original{padding-left:0;font-size:12px}.tools,.ends,.rate{gap:3px}#frame{min-width:60px}.rate button{padding:4px 5px}.brand strong{font-size:22px}}
+</style></head><body><div class="wrap">
+<header><div class="brand"><svg viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M30 5v9m-17-3 6 8M4 24l10 4m32 0 10-4M41 19l6-8M6 37h48M12 43h36M22 50h16M17 34a13 13 0 0 1 26 0"/><path d="m30 27 5 7H25z" fill="currentColor"/></svg><strong>QUEST</strong><span>ACT I</span></div>
+<nav id="tabs" aria-label="Collections"></nav></header>
+<main><section class="viewer" aria-label="Selected recording">
+<div class="stage"><video id="v" controls muted playsinline preload="metadata" poster="MoonlitBay-CarpAndPerch.png" aria-label="Quest recording"></video>
+<img id="photo" class="still" alt="" hidden>
+<div class="message" id="message" hidden>Keep this page in the Clips folder beside the movies and the Journal folder.</div></div>
+<div id="playBar"><button id="toggle" aria-label="Play"><span class="symbol" aria-hidden="true">▶</span><span id="action">Play</span></button><input id="timeline" aria-label="Position in recording" type="range" min="0" value="0" max="1" step="1"><span id="duration"></span></div>
+<div class="tools">
+<div class="ends" id="steps">
+<button id="prev" aria-label="Previous frame" title="Previous frame (comma)">‹</button>
+<output id="frame">0:00.00</output>
+<button id="next" aria-label="Next frame" title="Next frame (period)">›</button>
+</div>
+<div class="speeds" id="speed"><div class="rate" aria-label="Playback speed" role="group">
+<button data-rate="0.25" aria-pressed="false">¼×</button><button data-rate="0.5" aria-pressed="false">½×</button><button data-rate="1" aria-pressed="true">1×</button></div></div>
+<a class="original" target="_blank" rel="noopener" id="original">Open <span>original </span>↗</a>
+</div>
+<div class="notes">
+<div class="eyebrow" id="subtitle"></div>
+<h1 id="now"></h1>
+<p id="detail"></p><div id="marks" aria-label="Moments"></div></div>
+</section>
+<aside><div class="spread"><h2 id="listTitle"></h2><span id="counter"></span></div>
+<div id="list" role="group" aria-label="Recordings"></div><p id="tip"></p></aside></main>
+<footer><div>Unreal Engine 5 · Act I playtest · Silent recordings</div>
+<div><a href="../../IMPORTING.md">Save import guide ↗</a><a href="../../README.md">Play and controls ↗</a></div></footer>
+</div>
+<script>
+const groups=[{"id":"fishing","title":"The pier","list":"Uncut takes","label":"One continuous recording","items":[["Moonlit Bay",0,"Aster sets down an empty bucket, lands two pairs, stows the rod and walks back with the catch. This is the F2 view at 1440p. Try half speed to follow each line.","SwiftPond-Clean-2","16.0 s",[[118,"Arrival"],[145,"Set-down"],[190,"First pair"],[226,"Second pair"],[256,"Stow rod"],[269,"Lift"]]],["Misty Pond",0,"Rowan arrives carrying a bucket, puts it on the planks and takes the rod. Watch the carp, minnow and bluegill go in before Rowan heads back.","FishingTrip-3","32.2 s",[[133,"Arrival"],[157,"Set-down"],[281,"Carp"],[550,"Minnow"],[800,"Bluegill"],[848,"Lift"]]],["Two shores",0,"Aster catches eight fish at Crystal Lake. After a single fight, the road leads to Serpent Cove and another eight fish.","TwoPonds-4","30.9 s",[[110,"Crystal Lake"],[191,"Double catch"],[322,"Return"],[424,"On the road"],[464,"Serpent Cove"],[664,"Last pair"]]],["A reset mid-catch",0,"Aster prestiges after earning a minnow and a catfish. Both reach the bucket. The next reel was interrupted, so no additional fish appears.","PrestigePier-4","14.8 s",[[116,"Confirm"],[144,"Lower"],[193,"Land the pair"],[235,"Carry"],[301,"Back at level 1"]]],["Before the first bite",0,"A prestige reset while setting up. The hero turns around with the same empty bucket and carries it off the pier.","PrestigeSetup-2","14.9 s",[[111,"Arrival"],[144,"Reset"],[172,"Turn"],[204,"Return"]]],["A fast haul",0,"Equipment and settlement bonuses let the first pair bite before Aster has the rod. The animation waits for both hands to be free.","SwiftPond-3","16.0 s",[[110,"Arrive"],[190,"First pair"],[222,"Second pair"],[276,"Lift"]]]]},{"id":"journeys","title":"Travel","list":"On the road","label":"Seven recorded encounters","film":"Act-I-Journeys","items":[["Sunny Fields",0,"The Flower Toad falls. Its health bar stays empty until the next creature comes into view."],["Beyond the Field Guardian",228,"After the fight, Rowan carries his stride through the tree line and into the Overgrown Thicket."],["Crystal Lake",444,"Eight fish in four double catches. The lantern marks the way back to the road."],["Spider’s Hollow",848,"Rowan walks down the steps into a torchlit dungeon."],["The locked passage",1064,"Aster leaves the chained gate alone and follows the side gallery. In the treasure room, watch the clasp and the lid."],["A wounded retreat",1562,"The Wildheart Maw survives. Rowan turns away and retreats under cover."],["The open gate",1787,"With the Diretail Drake defeated, the doors swing wide and the hero returns to the forest."]]},{"id":"combat","title":"Combat","list":"Motion studies","label":"Rig and weapon rehearsals","film":"Act-I-Combat","items":[["Seven weapon forms",0,"Compare sword, dagger, greatsword, spear, mace, axe and starter blade. Watch the lead foot, hips and recovery."],["Serpent and grub",630,"The serpent coils back before striking. The grub shortens its entire body before lunging."],["Hooves and claws",810,"Four silhouettes show how body weight changes the approach and recovery after contact."],["Eagle and phoenix",1170,"Follow the wingbeats through the rise, dive and return to flight."],["Bandits and troll",1350,"Cliff Bandit, Bandit King and Cliff Troll. The torso winds up behind each weapon."],["Drake and wyrm",1620,"Compare the forward leap of the Ember Drake with the Frost Wyrm’s body motion."],["Creatures of the abyss",1800,"Abyssal Ray, Kraken and Hydra. Watch the delayed motion in the fins, tentacles and heads."],["Elementals",2070,"Ember, prism and wind move through different attack shapes."],["Life in the Loom",2340,"The Threader, Weaver and Bobbin draw on the shapes and colors of the Loom."],["The Origin and beyond",2610,"The Origin, the Grand Architect and the Unmaker in the final stretch of Act I."]]},{"id":"challenges","title":"Challenges","list":"Fourteen victories","label":"Final moves from scripted matches","film":"Act-I-Challenges","items":[["Skyward Gauntlet",0,"Fly through the tenth gate with all three retries left.",null,"Novice"],["Containment Breach",135,"Finish enclosing the chamber while the sparks are moving. The result screen shows how much floor is sealed.",null,"Novice"],["Serpent's Path",270,"Eat the twenty-fifth fruit without running into the tail.",null,"Master"],["Sigil Surge",405,"Clear the last sigils above the gold line as the pieces fall.",null,"Novice"],["Shard Fusion",540,"Merge two matching shards into the target tile.",null,"Novice"],["Runic Lights",675,"Find the last sequence of presses that turns off every rune.",null,"Master"],["Sigil Matrix",810,"Complete the remaining squares on the arcane grid.",null,"Apprentice"],["Trap Detection",945,"Reveal every safe tile while leaving ten traps untouched.",null,"Novice"],["Vault Warden",1080,"Push the final crate onto its seal.",null,"Apprentice"],["Ancient Tablet",1215,"Use the previous guesses to decode the inscription.",null,"Master"],["Five Stones",1350,"Connect the fifth stone before the rival completes their line.",null,"Novice"],["The Millkeeper's Game",1485,"Form a mill and take the opponent down to two pieces.",null,"Novice"],["Territory Control",1620,"Finish the Go game ahead by five points. The final board shows territory, prisoners and score.",null,"Novice"],["The Hooded Challenger",1755,"Deliver checkmate and review the reward.",null,"Novice"]]},{"id":"progress","title":"Progression","list":"The journal","label":"Unreal playtest screenshots","items":[["Sunny Fields",0,"Rowan faces a Flower Serpent. The thin gauges above each health bar track the time to the next attack.","Journal/Live-Field.png"],["The first achievement",0,"Open Achievements with A. The original categories, tiers and progress counters come from Quest.","Journal/Probe-New-Achievements.png"],["Founding Haven",0,"Hearthstone is the first room available after discovering Haven. The map shows the sites that branch out from it.","Journal/Melee-HavenBuild.png"],["The fishing dock",0,"The dock is one of fourteen rooms. Inspect its next upgrade and prestige cost before building.","Journal/Melee-HavenFishingDock.png"],["The war room",0,"A second settlement layout with a different route through the rooms.","Journal/Melee-HavenWarRoom.png"],["Master Runic Lights",0,"The invitation appeared while adventuring. On this board twenty lights are on. Each move flips the selected cell and its four neighbours within the grid.","Journal/Probe-Trials-Discovery.png"],["One move under par",0,"The viewport playtest cleared the previous board in 15 moves and collected the Master reward of two Prestige Ranks and 6,000 Stormglass.","Journal/Probe-Trials-Solved.png"],["The Soulforge",0,"Inspect the risk and cost of an enhancement before committing.","Journal/Melee-ForgeRisk.png"],["The Deep",0,"Select a mission and review the squad. Mission reports persist across saves.","Journal/Melee-DeepDispatched.png"],["Power cores",0,"Open the character sheet to check active cores, depth and current missions.","Journal/Probe-Panels-Cores.png"],["The Loom of Worlds",0,"Shuttles, patterns and their connections. This is the completed account from the Act I playtest.","Journal/Probe-Panels-Network.png"],["Ascension X",0,"The final Ascension tier. Prestige and Ascension are separate systems.","Journal/Melee-AscensionMax.png"],["The achievement archive",0,"The test account earned 158 of the 240 Act I achievements.","Journal/Probe-Panels-Chronicle.png"],["The last shoreline",0,"All fifty zones cleared, the Stormbreaker forged and twenty-eight Loom patterns complete. The Vessel is still docked.","Journal/Probe-Panels-Journey.png"],["Continuing a CLI save",0,"From the roster, press Tab to open Your heroes. Review the CLI files and confirm a separate copy. Rowan is ready to play here with the imported achievements, Haven and Deep progress.","Journal/Probe-MixedImport-Imported.png"]]}];
+
+const $=id=>document.getElementById(id),v=$('v'),image=$('photo'),list=$('list'),nav=$('tabs'),rate=$('speed');
+const slider=$('timeline'),control=$('toggle');
+v.controls=false;
+function pausePlay(){
+ if(v.hidden)return;
+ if(v.paused){v.playbackRate=rateValue;v.play().catch(()=>{})}else v.pause();
+}
+function sync(){
+ const label=v.paused?'Play':'Pause';
+ $('action').textContent=label;control.setAttribute('aria-label',label);
+ control.querySelector('.symbol').textContent=v.paused?'▶':'Ⅱ';
+}
+v.onclick=pausePlay;control.onclick=pausePlay;v.onplay=sync;v.onpause=sync;
+v.onloadedmetadata=()=>{
+ if(!Number.isFinite(v.duration))return;
+ slider.max=Math.max(0,Math.round(v.duration*30)-1);
+ $('duration').textContent=time(v.duration,true);
+ stamp();
+};
+slider.oninput=()=>seek(Number(slider.value),false);
+const FPS=30, time=(sec,fraction=false)=> Math.floor(sec/60)+':'+String(Math.floor(sec%60)).padStart(2,'0')+(fraction?'.'+String(Math.round((sec%1)*100)%100).padStart(2,'0'):'');
+const button=(parent,label,fn)=>{let b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;parent.appendChild(b);return b};
+let group,selected,rateValue=1,activeFile='',pending=null,atRest=true;
+function stamp(){
+ if(!group || image.hidden===false)return;
+ const f=Math.min(Number(slider.max),Math.floor(v.currentTime*FPS+0.001));
+ slider.value=f;slider.setAttribute('aria-valuetext',time(f/FPS,true)+' • Frame '+(f+1));
+ $('frame').textContent=time(f/FPS,true);
+ if(pending!==null || !group.film)return;
+ const index=group.items.findLastIndex(x=>x[1]<=f);
+ if(index>=0 && index!==selected)caption(index,false);
+}
+function caption(i,manual){
+ selected=i;
+ const [title,,words,,difficulty,marks]=group.items[i];
+ $('now').textContent=title;
+ $('detail').textContent=words;
+ $('counter').textContent=(i+1)+' / '+group.items.length;
+ $('subtitle').textContent=group.label+(difficulty?'   ·   '+difficulty:'');
+ v.setAttribute('aria-label',title);
+ document.title=title+' · Quest';
+ [...list.children].forEach((b,j)=>{if(i===j)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
+ let cur=list.children[i];
+ if(!manual && list.scrollHeight>list.clientHeight){
+  const box=cur.getBoundingClientRect(),pane=list.getBoundingClientRect();
+  if(box.bottom>pane.bottom||box.top<pane.top)list.scrollTop+=box.top-pane.top-list.clientHeight*.24;
+ }
+ const bar=$('marks');
+ bar.replaceChildren();bar.hidden=!marks;
+ for(let [f,label] of marks||[])button(bar,label,()=>seek(f,true));
+}
+function seek(f,play){
+ pending=f;
+ const file=activeFile;
+ const go=()=>{
+   if(file!==activeFile || f!==pending)return;
+   pending=null;
+   v.currentTime=Math.min(Math.max(f,0)/FPS,Math.max(0,v.duration-0.015));
+   v.playbackRate=rateValue;
+   if(play)v.play().catch(()=>{});
+   stamp();
+ };
+ if(v.readyState>=1)go();else v.addEventListener('loadedmetadata',go,{once:true});
+}
+function select(g,i,play){
+ const fresh=g!==group;group=g;
+ if(fresh){
+   [...nav.children].forEach((b,j)=>b.setAttribute('aria-pressed',String(groups[j]===g)));
+   list.replaceChildren();list.scrollTop=0;
+   $('listTitle').textContent=g.list;
+   $('tip').textContent=g.id==='progress'?'Open a full-resolution image to read the in-game labels.':'Use the comma and period keys to move one frame at a time. Space plays or pauses.';
+   g.items.forEach(([title,frame,,,info],j)=>{
+    const b=button(list,'',()=>select(g,j,g.id!=='progress'));
+    const number=document.createElement('span'),label=document.createElement('span'),tail=document.createElement('small');
+    number.className='no';number.textContent=String(1+j).padStart(2,'0');
+    label.textContent=title;tail.textContent=g.film?time(frame/FPS):info||'';
+    b.append(number,label,tail);
+   });
+ }
+ const [title,frame,,file]=g.items[i],still=g.id==='progress';
+ const next=still?file:(g.film||file)+'.mp4';
+ $('message').hidden=true;
+ caption(i,true);
+ v.hidden=still;image.hidden=!still;$('playBar').hidden=still;$('steps').hidden=still;rate.hidden=still;
+ $('original').href=next;
+ $('original').setAttribute('aria-label',still?'Open full size image':'Open original movie');
+ if(next!==activeFile){
+   activeFile=next;pending=null;v.pause();sync();slider.value=0;$('duration').textContent='';
+   if(still){v.removeAttribute('src');v.load();image.alt=title;image.src=next;image.onerror=()=>{$('message').hidden=false};return}
+   if(atRest && g.id==='fishing' && i===0)v.poster='MoonlitBay-CarpAndPerch.png';else v.removeAttribute('poster');
+   v.src=next;v.load();v.playbackRate=rateValue;
+ }
+ if(!still && (play||frame>0||!atRest))seek(frame,play);
+ if(!still && !play && frame===0 && g.film)seek(7,false);
+ atRest=false;
+}
+function advance(n){
+ if(v.hidden||v.readyState<1)return;
+ v.pause();seek(Math.min(Number(slider.max),Math.floor(v.currentTime*FPS+.001))+n,false);
+}
+$('prev').onclick=()=>advance(-1);
+$('next').onclick=()=>advance(1);
+for(let b of rate.querySelectorAll('button'))b.onclick=()=>{
+ rateValue=Number(b.dataset.rate);v.playbackRate=rateValue;
+ for(let c of rate.querySelectorAll('button'))c.setAttribute('aria-pressed',String(c===b))
+};
+document.addEventListener('click',e=>{if(e.detail>0)e.target.closest('button')?.blur()});
+v.ontimeupdate=stamp;v.onseeked=stamp;
+v.onerror=()=>{if(!v.hidden && v.hasAttribute('src') && v.error)$('message').hidden=false};
+document.addEventListener('keydown',e=>{
+ if(e.metaKey||e.ctrlKey||e.altKey||v.hidden)return;
+ if(e.key===','||e.key==='.'){advance(e.key==='.'?1:-1);e.preventDefault()}
+ if(e.code==='Space'&&!e.target.closest('button,a')){e.preventDefault();pausePlay()}
+});
+for(let g of groups)button(nav,g.title,()=>select(g,0,g.id!=='progress'));
+const initial=groups.find(g=>g.id===location.hash.slice(1))||groups[0];
+select(initial,0,false);
+</script></body></html>

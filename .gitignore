@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 /Unreal/Bridge/Presentation/Cargo.lock
 /Quest-Act-I-*.zip
+*.blend[0-9]*
+/Unreal/Art/Sculpt/Config/
+/Unreal/Progress/Clips/*.log

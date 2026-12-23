@@ -1,0 +1,32 @@
+;FFMETADATA1
+title=Quest • Act 1 movement review
+[CHAPTER]
+TIMEBASE=1/30
+START=0
+END=129
+title=Two-handed strike and the walk to Moonlit Bay
+[CHAPTER]
+TIMEBASE=1/30
+START=129
+END=258
+title=Reeling in and returning to the trail
+[CHAPTER]
+TIMEBASE=1/30
+START=258
+END=468
+title=Hare to mantis
+[CHAPTER]
+TIMEBASE=1/30
+START=468
+END=672
+title=Starter blade, dungeon entry and first room
+[CHAPTER]
+TIMEBASE=1/30
+START=672
+END=801
+title=Dungeon retreat
+[CHAPTER]
+TIMEBASE=1/30
+START=801
+END=930
+title=Field Guardian and Overgrown Thicket
