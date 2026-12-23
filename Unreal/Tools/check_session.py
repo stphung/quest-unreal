@@ -17,7 +17,8 @@ q.quest_stop.restype = None
 
 
 # Never let editor review settings point a probe at a personal CLI folder.
-os.environ.pop('QUEST_IMPORT_REVIEW', None)
+for option in ('QUEST_IMPORT_REVIEW', 'QUEST_IMPORT_SOURCE', 'QUEST_TERMINAL_ROOT'):
+    os.environ.pop(option, None)
 
 
 def send(handle, key):

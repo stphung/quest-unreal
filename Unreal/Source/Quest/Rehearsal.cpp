@@ -120,9 +120,12 @@ void AMeadowHUD::Probe()
             return;
         const double Expected = Duration * 1000. / Run.Number(TEXT("tickMs"));
         UE_LOG(LogTemp, Display,
-               TEXT("Quest probe cadence %.2fs, %.1f fps, %.1f ms longest frame, %d / %.1f steps, %d game seconds"),
-               Duration, ProbeFrames / Duration, 1000. * ProbeMax, ProbeCount, Expected, Played - ProbeCursor);
-        if (Check(FMath::Abs(ProbeCount - Expected) <= 2. && FMath::Abs(Played - ProbeCursor - Duration) <= 1.2,
+               TEXT("Quest probe cadence %.2fs, %.1f fps, %.1f ms longest frame, %d / %.1f steps, %d game "
+                    "seconds"),
+               Duration, ProbeFrames / Duration, 1000. * ProbeMax, ProbeCount, Expected,
+               Played - ProbeCursor);
+        if (Check(FMath::Abs(ProbeCount - Expected) <= 2. &&
+                      FMath::Abs(Played - ProbeCursor - Duration) <= 1.2,
                   TEXT("Quest clock follows elapsed time")))
             Passed();
         return;
@@ -415,6 +418,20 @@ void AMeadowHUD::Probe()
             Shot(TEXT("Journey"));
             break;
         case 9:
+            Key(EKeys::Right);
+            Key(EKeys::Right);
+            break;
+        case 10:
+            if (!Check(Sheet && SheetPage == 4, TEXT("discovered Deep page")))
+                return;
+            Shot(TEXT("Cores"));
+            break;
+        case 11:
+            Key(EKeys::Right);
+            break;
+        case 12:
+            if (!Check(Sheet && SheetPage == 0, TEXT("page wraps after the Deep")))
+                return;
             Back();
             Key(EKeys::V, 'v');
             break;
@@ -426,12 +443,119 @@ void AMeadowHUD::Probe()
         Next(.14);
         return;
     }
-    if (!Check(ProbeMode == TEXT("Go"), TEXT("unknown test")))
+    const bool Fly = ProbeMode == TEXT("Skyward");
+    if (!Check(Fly || ProbeMode == TEXT("Go"), TEXT("unknown test")))
         return;
+    // Accept and launch in the same queue. Physics is sampled on the
+    // following frame. Fly by reading the same openings the player sees,
+    // measuring the first flap instead of duplicating tuning constants.
+    if (Fly && ProbeStep >= 3)
+    {
+        if (ProbeStep >= 9)
+        {
+            if (Check(!Game || Game->GetStringField(TEXT("kind")) != TEXT("FlappyBird"),
+                      TEXT("return from flight")))
+                Passed();
+            return;
+        }
+        if (!Check(Game && Game->GetStringField(TEXT("kind")) == TEXT("FlappyBird"),
+                   TEXT("active Skyward board")))
+            return;
+        const double Height = Game->GetNumberField(TEXT("y"));
+        const double Scroll = Game->GetNumberField(TEXT("scroll"));
+        const int Score = Game->GetIntegerField(TEXT("score"));
+        const bool Forfeit = Game->GetBoolField(TEXT("forfeit"));
+        switch (ProbeStep)
+        {
+        case 3:
+            if (!Check(!Game->GetBoolField(TEXT("waiting")) && Scroll == 0 && Run.Flag(TEXT("realtime")),
+                       TEXT("buffered launch before first physics step")))
+                return;
+            ProbeBegin = Height;
+            Next(0);
+            return;
+        case 4:
+            if (!Check(Time - ProbeTime < 3., TEXT("first flight arc timeout")))
+                return;
+            if (Scroll == 0 || Game->GetNumberField(TEXT("velocity")) < 0)
+                return;
+            ProbeMax = ProbeBegin - Height;
+            if (!Check(ProbeMax > 0, TEXT("gained height from first press")))
+                return;
+            ProbeLast = Scroll;
+            Back();
+            Next(.24);
+            return;
+        case 5:
+            if (!Check(Forfeit && Scroll == ProbeLast && FMath::IsNearlyEqual(Height, ProbeBegin - ProbeMax),
+                       TEXT("held Escape pauses flight without a second press")))
+                return;
+            Key(EKeys::SpaceBar, ' ', true);
+            ProbeBegin = Time;
+            Next(0);
+            return;
+        case 6: {
+            if (!Check(!Forfeit && Time - ProbeBegin < 180., TEXT("resume and fly")))
+                return;
+            ++ProbeFrames;
+            const FString Outcome = Game->GetStringField(TEXT("outcome"));
+            if (!Outcome.IsEmpty())
+            {
+                UE_LOG(
+                    LogTemp, Display,
+                    TEXT(
+                        "Quest probe Skyward %s after %d rolls, %d/%d gates, %d retries, %d frames in %.2fs"),
+                    *Outcome, ProbeAttempts, Score, Game->GetIntegerField(TEXT("target")),
+                    Game->GetIntegerField(TEXT("lives")), ProbeFrames, Time - ProbeBegin);
+                if (!Check(Outcome == TEXT("Win") && Score == Game->GetIntegerField(TEXT("target")),
+                           TEXT("flew through every gate")))
+                    return;
+                Shot(TEXT("Win"));
+                Next(.35);
+                return;
+            }
+            if (Score != ProbeCursor)
+            {
+                if (!ProbeCursor)
+                    Shot(TEXT("FirstGate"));
+                ProbeCursor = Score;
+            }
+            double Aim = Game->GetNumberField(TEXT("h")) / 2;
+            for (const auto &Pipe : Game->GetArrayField(TEXT("gates")))
+            {
+                const auto &Gap = Pipe->AsArray();
+                if (!Gap[3]->AsBool())
+                {
+                    Aim = (Gap[1]->AsNumber() + Gap[2]->AsNumber() - 1) * .5;
+                    break;
+                }
+            }
+            if (Game->GetBoolField(TEXT("waiting")) || Height >= Aim + ProbeMax * .5)
+                Key(EKeys::Up);
+            return;
+        }
+        case 7:
+            if (!Check(Game->GetIntegerField(TEXT("closeInMs")) < 0, TEXT("result ready")))
+                return;
+            Enter();
+            Next(2.35);
+            return;
+        case 8:
+            if (!Check(Game->GetIntegerField(TEXT("closeInMs")) == 0, TEXT("flight cooldown finished")))
+                return;
+            Enter();
+            Next(.21);
+            return;
+        default:
+            Check(false, TEXT("unexpected flight step"));
+            return;
+        }
+    }
+    const FString Offering = Fly ? TEXT("FlappyBird") : TEXT("Go");
     switch (ProbeStep)
     {
     case 0:
-        if (!Check(++ProbeAttempts < 96, TEXT("find Go via Invoke Challenge")))
+        if (!Check(++ProbeAttempts < 96, TEXT("find trial via Invoke Challenge")))
             return;
         Key(EKeys::G, 'g');
         Enter();
@@ -447,7 +571,7 @@ void AMeadowHUD::Probe()
                        !Game->GetArrayField(TEXT("offers")).IsEmpty(),
                    TEXT("invitation")))
             return;
-        if (Game->GetArrayField(TEXT("offers"))[0]->AsObject()->GetStringField(TEXT("kind")) != TEXT("Go"))
+        if (Game->GetArrayField(TEXT("offers"))[0]->AsObject()->GetStringField(TEXT("kind")) != Offering)
         {
             Enter();
             Key(EKeys::D, 'd');
@@ -457,6 +581,12 @@ void AMeadowHUD::Probe()
         }
         Enter();
         Enter();
+        if (Fly)
+        {
+            Key(EKeys::SpaceBar, ' ', true);
+            Next(0);
+            return;
+        }
         break;
     case 3:
         if (!Check(Game && Game->GetStringField(TEXT("kind")) == TEXT("Go"), TEXT("Go started")))

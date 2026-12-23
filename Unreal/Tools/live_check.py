@@ -23,7 +23,8 @@ def test(mode, checkpoint, port):
         profiles.mkdir(parents=True)
         env = os.environ.copy()
         terminal = Path(folder) / "Terminal"
-        env.pop("QUEST_IMPORT_REVIEW", None)
+        for option in ("QUEST_IMPORT_REVIEW", "QUEST_IMPORT_SOURCE", "QUEST_TERMINAL_ROOT"):
+            env.pop(option, None)
         env.update(QUEST_UNREAL_SAVE="1", QUEST_DIR=str(profiles), QUEST_CLI_DIR=str(terminal))
         for option in ("QUEST_UNREAL_ROSTER", "QUEST_ACT2", "QUEST_DEBUG"):
             env.pop(option, None)
@@ -106,7 +107,7 @@ def test(mode, checkpoint, port):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["Go", "New", "Panels", "Import", "Cadence"], nargs="+")
+    parser.add_argument("mode", choices=["Go", "Skyward", "New", "Panels", "Import", "Cadence"], nargs="+")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--port", type=int, default=8031)
     args = parser.parse_args()
