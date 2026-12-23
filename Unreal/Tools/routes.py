@@ -89,3 +89,50 @@ def record(quest, output):
         finally:
             quest.quest_stop(handle)
     raise RuntimeError(f"Missing rooms {target - shots.keys()}, trips {bridges - saved} or fishing spots ({saved})")
+
+
+def outing(quest, output):
+    """Keep an entire fishing trip, including the outdoor ticks on both sides."""
+    for _ in range(4):
+        handle = quest.quest_start()
+        if not handle:
+            raise RuntimeError("Cannot start a disposable game")
+        past = deque(maxlen=22)
+        seq = []
+        landed = None
+        try:
+            for _ in range(24000):
+                now = json.loads(quest.quest_step(handle))
+                if now['panel']:
+                    # Avoid stitching a menu dismissal out of the movie.
+                    quest.quest_input(handle, b'Enter', 0)
+                    seq.clear()
+                    landed = None
+                    past.clear()
+                    continue
+                at_water = bool(now['fish'])
+                if seq:
+                    if not at_water and landed is None:
+                        landed = len(seq)
+                    if now['dungeon'] or (at_water and landed is not None):
+                        seq.clear()
+                        landed = None
+                    else:
+                        seq.append(now)
+                        if landed is not None and len(seq) >= landed + 55:
+                            water = seq[past.maxlen]['fish']
+                            catches = sum(len(t.get('catches') or []) for t in seq)
+                            if catches and any(t['enemy'] for t in seq[landed:]):
+                                (output / 'FishingTrip.json').write_text(json.dumps(dict(enumerate(seq))))
+                                print(seq[0]['place'], water['spot'], seq[-1]['place'],
+                                      f"{catches} fish in {len(seq)} continuous ticks", flush=True)
+                                return
+                            seq.clear()
+                            landed = None
+                if at_water and not seq and len(past) == past.maxlen and all(
+                        not t['fish'] and not t['dungeon'] for t in past):
+                    seq = [*past, now]
+                past.append(now)
+        finally:
+            quest.quest_stop(handle)
+    raise SystemExit("No uninterrupted fishing trip this time")

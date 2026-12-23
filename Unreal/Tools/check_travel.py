@@ -120,6 +120,18 @@ def check(name, log, verbose=False):
     assert max(air, default=(0,))[0] < 2, (name, "both boots off ground", max(air))
     if name in DEFAULT and name != "Handoff":
         assert seams, f"{name} never travelled"
+    if name == "FishingTrip":
+        # The real-time simulation caught the fish. Verify the entire
+        # presentation, from an adventuring lane back to a live enemy.
+        assert len(seams) == 2, (name, seams)
+        into, out = seams
+        assert (samples[into].origin, samples[into].target) == (0, 1)
+        assert (samples[out].origin, samples[out].target) == (1, 0)
+        assert any(s.angle < -175 and s.rod for s in samples[into:out])
+        assert all(s.rod and not s.enemy for s in samples[into:out])
+        assert all(not s.rod for s in samples[:into] + samples[out:])
+        assert any(s.enemy for s in samples[out:] if s.travel >= 1)
+        assert any(f.get("catches") for f in states)
     if name == "DryLand":
         assert seams and any(s.rod and s.angle < -175 for s in samples)
         assert all(not s.rod for s in samples[seams[0]:])

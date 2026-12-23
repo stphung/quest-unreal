@@ -7,7 +7,10 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 out=root/'Saved'/'ArtReview'
 out.mkdir(exist_ok=True, parents=True)
-os.environ.pop('QUEST_UNREAL_SAVE',None)
+# Never open an editor roster, CLI export or personal save while recording.
+for key in ('QUEST_UNREAL_SAVE', 'QUEST_UNREAL_ROSTER', 'QUEST_IMPORT_SOURCE',
+            'QUEST_IMPORT_REVIEW', 'QUEST_ACT2'):
+    os.environ.pop(key, None)
 profile = 'release' if os.environ.get('QUEST_BRIDGE_RELEASE') == '1' else 'debug'
 q=c.CDLL(str(root/'Bridge'/'target'/profile/'libquest_bridge.dylib'))
 q.quest_start.restype=c.c_void_p
@@ -20,6 +23,10 @@ q.quest_stop.argtypes=[c.c_void_p]
 # A short buffer retains the real combat beats leading up to each discovery.
 from collections import deque
 import sys
+if '--outing' in sys.argv:
+    from routes import outing
+    outing(q, out)
+    sys.exit(0)
 if '--routes' in sys.argv:
     from routes import record
     record(q, out)

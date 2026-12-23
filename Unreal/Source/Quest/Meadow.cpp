@@ -446,6 +446,16 @@ void AMeadowHUD::BeginPlay()
         FString Json;
         auto Path = FPaths::ProjectSavedDir() / TEXT("ArtReview") /
                     (FPaths::GetBaseFilename(TakeName) + TEXT(".json"));
+        if (AnimatedReview && FParse::Param(FCommandLine::Get(), TEXT("QuestClip")))
+        {
+            // clip.py owns this temporary take directory. No persistent
+            // frames in Screenshots and no reuse of another recording.
+            if (!Sequence.StartsWith(TEXT("Render_")) || Sequence != TakeName)
+                return;
+            const FString Folder = FPaths::ProjectSavedDir() / TEXT("Clips") / Sequence;
+            Path = Folder / TEXT("take.json");
+            Sequence = FPaths::ConvertRelativePathToFull(Folder / TEXT("frame"));
+        }
         if (FFileHelper::LoadFileToString(Json, *Path) &&
             FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Take))
             for (const auto &Frame : Take->Values)
