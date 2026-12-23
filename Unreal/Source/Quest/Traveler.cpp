@@ -107,6 +107,31 @@ void Vane(Mesh &M, V Root, V Tip, double Width, Finish Metal, Finish Edge)
     M.Stem(Ridge, Tip, Width * .19, .14, Edge, 5);
 }
 
+// A rolled edge follows the actual calf axis. Let the pelt dip in front
+// of the instep and turn back into the leg at the seam.
+void BootFold(Mesh &M, V Center, V Axis, double Radius, double Half, double Slant, Finish Dye, Finish Lip)
+{
+    const V Along = Front ^ Axis, Out = Axis ^ Along;
+    auto Edge = [&](int I, double T, double Extra) {
+        const double A = I * UE_DOUBLE_PI / 14;
+        const V Radial = Out * cos(A) + Along * sin(A);
+        return Center + Radial * (Radius + Extra) +
+               Axis * (Slant * sin(A) + Half * (T + .14 * cos(2 * A - .74)));
+    };
+    for (int I = 0; I < 28; ++I)
+    {
+        const V N = Edge(I, 0, 0) - Center;
+        auto Fold = [&](double T, double R, double Next, double Outer, Finish Paint) {
+            M.Quad(Edge(I, T, R), Edge(I + 1, T, R), Edge(I + 1, Next, Outer),
+                   Edge(I, Next, Outer), Paint, N);
+        };
+        Fold(-1, -2, -.64, .55, Dye.Shade(.48));
+        Fold(-.64, .55, .63, 1, Dye);
+        Fold(.63, 1, 1, .58, Lip);
+        Fold(1, .58, 1.02, -3, Dye.Shade(.58));
+    }
+}
+
 void Leg(Mesh &Sole, Mesh &Shin, int S, const Piece &Boots)
 {
     const V Knee(17 * S, S == 1 ? 36 : -14, 62), Ankle(21 * S, S == 1 ? 28 : -34, 13);
@@ -124,47 +149,53 @@ void Leg(Mesh &Sole, Mesh &Shin, int S, const Piece &Boots)
                {Ankle + Up * 10, 13, 13}},
               Plated ? BlueSteel : Casing);
     Sole.Loft({{B + Forward * 11, 14, 27 + Point}, {B + V(0, 11, 3), 14, 27 + Point}}, Ink);
-    Shin.Oval(Knee, V(16, 17, 16), Coat, 12);
-    Shin.Stem(Ankle, FMath::Lerp(Ankle, Knee, .75), 13, 17,
-              Plated                  ? BlueSteel
-              : Boots.Worn() && !Shoe ? Casing
-                                      : Wool,
-              12);
+    const V Axis = (Knee - Ankle).GetSafeNormal();
+    auto Calf = [&](double T) { return FMath::Lerp(Ankle, Knee, T); };
+    const bool Riding = Boots.Worn() && !Plated && !Shoe;
+    // The imported trousers already have a rounded knee. Keep a second
+    // surface off the joint as it flexes and tuck the gaiter into the boot.
+    if (Plated || Riding)
+        Shin.Loft({{Calf(.01), 10, 10}, {Calf(.17), 12, 12}, {Calf(.47) - Forward, 15.8, 16},
+                   {Calf(.64) - Forward, 16.6, 16.6}, {Calf(.8), 15, 15}, {Calf(.86), 11, 11}},
+                  Plated ? BlueSteel : Casing, 14);
+    // Turn a thin welt over the sole. The toe and sole stay on the foot
+    // while the gaiter and buckle follow the shin.
+    Sole.Loft({{B + V(0, 11, 3), 14.45, 27.2 + Point}, {B + V(0, 11, 4.8), 14, 27 + Point}},
+              Plated ? BlueSteel : Leather);
     if (!Plated)
     {
-        if (!Boots.Worn() || Shoe)
+        Sole.Loft({{B + V(0, 23, 4), 13.7, 15.6}, {B + V(0, 22, 8), 13.6, 16.2},
+                   {B + V(0, 18, 13.8), 11.6, 13}}, Shoe ? Rawhide : Casing.Shade(1.35));
+        V Clasp = Calf(.15) + V(-15.4, 1, 0);
+        if (Riding)
         {
-            for (int I = 0; I < 4; I++)
-                Band(Shin, Ankle, Knee, .15 + I * .131, 14.5 + I * .65, 2.4,
-                     Shoe ? Flax.Shade(.54 + I * .1) : Leather.Shade(.7 + I * .1));
-            if (Shoe)
-            {
-                Band(Shin, Ankle, Knee, .11, 16, 3, Hide);
-                Sole.Loft({{B + V(0, 20, 3), 14, 20}, {B + V(0, 20, 6), 14, 20}, {B + V(0, 20, 10), 13, 17}},
-                          Rawhide);
-                V Clasp = Ankle + V(-16, 3, 6);
-                if (Ornate(Boots))
-                {
-                    Band(Shin, Ankle, Knee, .2, 16.5, 1.7, Edge);
-                    if (Masterwork(Boots))
-                        Vane(Shin, Clasp, Clasp + V(-1, -24, 12), 5.5, Leather, Gilt);
-                    Jewel(Shin, Clasp + Front, 5.5, 7, Stone(Boots), Edge);
-                }
-                else
-                    Pin(Shin, Clasp, Edge, 3.3);
-            }
-            return;
+            BootFold(Shin, Calf(.71), Axis, 18.5, 7.6, 3.3, Hide, Rawhide);
+            Repousse(Shin, Calf(.49) + V(-16, -3, 0), 3, Leather, Hide,
+                     {{-9, 16}, {8, 11}, {6, -9}, {-1, -14}, {-8, -5}});
+            Pin(Shin, Calf(.69) + V(-20, 4, 0), Edge, 2.4);
+            if (Ornate(Boots))
+                Jewel(Shin, Calf(.72) + V(-20, -4, 0), 4, 5.4, Stone(Boots), Edge);
         }
-        // A folded riding cuff and a broad instep strap.
-        Shin.Loft(
-            {{Knee + V(0, -3, -22), 18, 18}, {Knee + V(0, -2, -11), 20, 21}, {Knee + V(0, 0, -7), 21, 22}},
-            Hide, 11);
-        Band(Shin, Ankle, Knee, .78, 21, 2, Rawhide);
-        Band(Shin, Ankle, Knee, .15, 16, 3.2, Hide);
-        Pin(Shin, Ankle + V(-16, 2, 8), Edge, 3.3);
-        Pin(Shin, Knee + V(-20, 3, -12), Edge, 2.6);
-        if (Ornate(Boots))
-            Jewel(Shin, Knee + V(-21, -4, -12), 4, 6, Stone(Boots), Edge);
+        else if (Shoe)
+        {
+            BootFold(Shin, Calf(.32), Axis, 15, 5.9, -4.5, Flax.Shade(.7), Flax);
+            BootFold(Shin, Calf(.49), Axis, 16.5, 5.8, 4, Flax.Shade(.89), Flax);
+            BootFold(Shin, Calf(.66), Axis, 16.6, 4.4, -2.7, Leather, Rawhide);
+        }
+        else
+        {
+            BootFold(Shin, Calf(.28), Axis, 14, 6.6, 3.3, Hide, Leather);
+            BootFold(Shin, Calf(.48), Axis, 16, 5.4, -4, Leather, Rawhide.Shade(.75));
+            Repousse(Shin, Calf(.41) + V(-16, -3, 0), 2.3, Hide, Leather,
+                     {{-6, 7}, {5, 5}, {4, -6}, {-2, -10}, {-6, -4}});
+        }
+        BootFold(Shin, Calf(.14), Axis, 14.4, 4.4, -1.7, Hide, Boots.Worn() ? Edge : Leather);
+        if (Shoe && Masterwork(Boots))
+            Vane(Shin, Clasp, Clasp + V(-1, -24, 12), 5.5, Leather, Gilt);
+        if (Shoe && Ornate(Boots))
+            Jewel(Shin, Clasp + Front, 4.7, 5.8, Stone(Boots), Edge);
+        else
+            Pin(Shin, Clasp + Front, Boots.Worn() ? Edge : Bronze, Boots.Worn() ? 2.8 : 1.8);
         return;
     }
     // Toe lames articulate with the foot. The knee and the upper wing
@@ -184,12 +215,16 @@ void Leg(Mesh &Sole, Mesh &Shin, int S, const Piece &Boots)
             Sole.Loft({{A, 15, 11}, {A + Up * 9, 14, 8}}, I == 1 ? Casing.Shade(.76) : Casing, 10);
         }
     }
-    else
-        Band(Shin, Ankle, Knee, .09, 16, 3, Bronze);
-    Band(Shin, Ankle, Knee, .52, 17.6, 2.8, Hide);
-    V Guard = Ankle + V(-15, 7, 24);
-    Repousse(Shin, Guard, 5, Casing, Edge,
-             {{-7, 17}, {5, 21}, {14, 17}, {9, -12}, {2, -22}, {-6, -16}, {-11, 7}});
+    BootFold(Shin, Calf(.13), Axis, 14.8, 4.6, -2, Midnight, Sabaton || Wind ? Edge : Bronze);
+    BootFold(Shin, Calf(.56), Axis, 16.8, 3.6, 2.2, Hide, Leather);
+    const V Guard = Calf(.48) + V(-15, 3, 0);
+    const double Rake = (Knee.Y - Ankle.Y) * .39;
+    Repousse(Shin, Guard, 5.5, Casing, Edge,
+             {{-12 + Rake, 18}, {4 + Rake, 21}, {14 + Rake, 17}, {10 - Rake, -11},
+              {4 - Rake, -21}, {-5 - Rake, -17}, {-10, -1}});
+    // The chased arris picks out the forward plane of the greave.
+    Shin.Tri(Guard + V(-5.8, 1, 0), Guard + V(-4.7, 6, 6), Guard + V(-2.7, 4 - Rake, -17),
+             Wind ? Gilt : Silver.Shade(.79), Front);
     V Buckle = Knee + V(-18, 2, -2);
     Repousse(Shin, Buckle, 6,
              Wind      ? Midnight
@@ -223,13 +258,51 @@ void Leg(Mesh &Sole, Mesh &Shin, int S, const Piece &Boots)
         Pin(Shin, Buckle + Front * 6, Edge, 3.3);
 }
 
-// Alternating linked shoulders catch the light on the upper edge of mail.
-// At gameplay scale one dark opening reads better than a literal fine mesh.
+// Each loop turns into shadow where it ducks behind the row above it.
+// The offset courses leave a dark central eye in each link at game scale.
 void MailLink(Mesh &M, V P, double R, Finish Dye)
 {
-    auto At = [&](double Y, double Z) { return P + V(0, Y * R, Z * R); };
-    M.Quad(At(-1, .54), At(-.57, .44), At(0, -.36), At(0, -.91), Dye, Front);
-    M.Quad(At(1, .54), At(.57, .44), At(0, -.36), At(0, -.91), Dye.Shade(.6), Front);
+    auto At = [&](int I, double Size) {
+        const double A = I * UE_DOUBLE_PI / 4;
+        return P + V(-.62 * cos(A), R * Size * sin(A), -R * Size * .94 * cos(A));
+    };
+    for (int I = -3; I < 4; ++I)
+    {
+        const float Light = I < -1 ? .54f : I <= 0 ? 1.16f : I == 1 ? .81f : .34f;
+        M.Quad(At(I, 1.), At(I + 1, 1.), At(I + 1, .53), At(I, .53), Dye.Shade(Light), Front);
+    }
+}
+
+// A dark, curved foundation carries the short mail curtain. Both the
+// scalloped hem and the rings round the same cylinder at the outside edge.
+void MailFall(Mesh &M, V P, int Columns, int Rows, double R, double Drape, Finish Edge)
+{
+    auto Surface = [&](double U, double H) {
+        const double Arch = U * U, T = H / (Rows * R);
+        return P + V(4.5 * Arch + T * Drape, U * (Columns + .26) * R - T * 1.8, H + Arch * R * .8);
+    };
+    const double Height = R * (.67 * (Rows - 1) + .97);
+    for (int I = 0; I < 8; ++I)
+    {
+        const double U = I * .25 - 1, W = U + .25;
+        auto Strip = [&](double A, double B, Finish Dye) {
+            M.Quad(Surface(U, A), Surface(W, A), Surface(W, B), Surface(U, B), Dye, Front);
+        };
+        Strip(-Height - 1.8, -Height, Edge.Shade(.66));
+        Strip(-Height, Height, Midnight.Shade(.61));
+    }
+    for (int J = 0; J < Rows; ++J)
+    {
+        const int N = Columns - J % 2;
+        for (int I = 0; I < N; ++I)
+        {
+            const double U = (2. * I - N + 1) / (Columns + .26);
+            const V Q = Surface(U, (2. * J + 1 - Rows) * R * .67);
+            const float Light = (.84 - .46 * U * U) * (J == Rows - 1 ? .48 : 1.);
+            MailLink(M, Q + Front * (1.1 + .32 * (J % 2)), R * 1.06,
+                     (J % 2 ? Steel : Silver.Shade(.57)).Shade(Light));
+        }
+    }
 }
 
 void Head(Mesh &M, const Piece &Helmet)
@@ -366,18 +439,39 @@ void Head(Mesh &M, const Piece &Helmet)
     M.HornCurve(V(-17, 18, 198), V(-21, -8, 209), V(-11, -19, 231), 5, Hood.Shade(.65));
     if (Crown)
     {
-        M.Loft({{{0, 12, 220}, 25, 34}, {{0, 11, 227}, 25, 34}}, Gilt, 32);
-        M.Loft({{{0, 12, 224}, 25.5, 34.5}, {{0, 11, 227}, 25.5, 34.5}}, Bronze, 32);
-        for (int I = 0; I < 8; ++I)
+        // A chased circlet, with three swept leaves rising out of each
+        // temple. Their roots follow the brow rather than standing on it.
+        const bool High = Masterwork(Helmet);
+        const Finish Pale = High ? Frost : Gilt.Shade(1.42);
+        M.Loft({{{0, 12, 219}, 24.5, 33}, {{0, 11, 222}, 25.5, 35},
+                {{0, 10, 228}, 25.3, 34.6}, {{0, 10, 231}, 24, 33}}, Bronze, 18);
+        M.Loft({{{0, 11, 220}, 25, 34}, {{0, 11, 222.5}, 26, 35.3}}, Gilt, 18);
+        M.Loft({{{0, 10, 228}, 25.7, 35}, {{0, 10, 230}, 25, 34}}, Pale, 18);
+        for (int S : {-1, 1})
         {
-            double T = I * UE_DOUBLE_PI / 4;
-            V P(23 * cos(T), 11 + 30 * sin(T), 226);
-            V Tip = P + V(4 * cos(T), 6 * sin(T), (I % 2 ? 14. : 24.) + (Masterwork(Helmet) ? 6 : 0));
-            M.Stem(P, Tip, 6.6, 0, Gilt, 6);
-            Pin(M, Tip, Edge, 2.2);
+            auto Leaf = [&](V Root, V Bend, V Tip, double Width, double Turn) {
+                const V N(S * cos(Turn), sin(Turn), 0), Side(-S * sin(Turn), cos(Turn), 0);
+                const V Peak = Bend + N * 4.8, Base = Root + N * 3;
+                for (int D : {-1, 1})
+                {
+                    V A = Root + Side * (D * Width), B = Bend + Side * (D * Width * .57);
+                    V C = FMath::Lerp(A, Base, .26), E = FMath::Lerp(B, Peak, .39);
+                    Finish Face = D > 0 ? Gilt : Bronze.Shade(.86);
+                    M.Quad(A, B, E, C, D > 0 ? Pale : Gilt, N);
+                    M.Tri(B, Tip, E, Pale, N);
+                    M.Quad(C, E, Peak, Base, Face, N);
+                    M.Tri(E, Tip, Peak, Face.Shade(1.22), N);
+                    M.Quad(Base - N * 5, A, B, Bend, Bronze.Shade(.48), -N);
+                    M.Tri(Bend, B, Tip, Bronze, -N);
+                }
+            };
+            Leaf(V(S * 21, -4, 225), V(S * 23, -19, 230), V(S * 18, -40, 244), 12, -.48);
+            Leaf(V(S * 25, 9, 224), V(S * 26, 5, 239), V(S * 23, -15, High ? 266 : 258), 12, 0);
+            Leaf(V(S * 18, 34, 223), V(S * 19, 33, 236), V(S * 15, 26, High ? 255 : 250), 13, .77);
         }
-        Vane(M, V(-23, 1, 222), V(-19, -31, 246), 6.5, Gilt, Silver);
-        Jewel(M, V(-25, 10, 226), 6.5, 10, Stone(Helmet), Gilt);
+        Repousse(M, V(-26, 11, 226), 5, Midnight, Gilt, {{-17, 1}, {-9, 5}, {-4, 14}, {5, 8},
+                                                       {15, 3}, {10, -1}, {2, -10}, {-6, -4}});
+        Jewel(M, V(-31, 12, 227), 5.1, 8.8, Stone(Helmet), Pale);
     }
 }
 
@@ -522,7 +616,9 @@ void Blade(Mesh &M, const Piece &Weapon)
     const double End = Spear ? LanceTip : Great ? 157 : Dagger ? 72 : Worn ? 128 : 94;
     const double Pommel = Spear ? -62 : Great ? -36 : -22;
     M.Stem(Axis * Pommel, Axis * 24, 3.8, 3.6, Leather);
-    M.Oval(Axis * Pommel, V(5, 5, 7), Edge, 7);
+    M.Stem(Axis * (Pommel - 7), Axis * (Pommel - 1), 2.6, 5.7, Edge, 6);
+    M.Stem(Axis * (Pommel - 1), Axis * (Pommel + 5), 5.7, 4, Worn ? BlueSteel : Hide, 6);
+    M.Stem(Axis * (Pommel + 4), Axis * (Pommel + 6), 4.1, 4.2, Edge, 6);
     if (Weapon.Is(TEXT("Axe")) || Weapon.Is(TEXT("Mace")))
     {
         Hafted(M, Weapon);
@@ -550,15 +646,31 @@ void Blade(Mesh &M, const Piece &Weapon)
         if (!Spear)
         {
             const double Span = Great ? 34 : Dagger ? 18 : Worn ? 24 : 14;
-            V Tip = Axis * (H + (Fine ? 8 : -4)) + Side * Span;
-            M.Stem(Axis * H, Tip, Worn ? 5.5 : 3.7, 3.1, Edge, 8);
-            if (Fine)
+            const V Center = Axis * H;
+            const double Rise = Fine ? 6. : Dagger ? 2. : -3.;
+            // Sweep the upper and lower bevels into a hooked quillon.
+            const V Tip = Center + Side * Span + Up * (Rise + (Fine ? 8 : 0));
+            const V Elbow = Center + Side * (Span * .68) + Up * Rise * .5;
+            for (int D : {-1, 1})
             {
-                M.Stem(Tip, Tip + V(0, S * 2, 7), 3.3, .4, Silver, 6);
-                Vane(M, Axis * H, Tip + V(0, S * 5, -13), 4.6, BlueSteel, Edge);
+                const V N(D, 0, 0);
+                const V Root = Center + N * (Worn ? 5.4 : 4.), Ridge = Elbow + N * 4;
+                for (int K : {-1, 1})
+                {
+                    const V A = Center + Up * (K * (Worn ? 6. : 3.8));
+                    const V B = Elbow + Up * (K * (Worn ? 4.2 : 3.2));
+                    const V C = Center + Side * (Span - (K > 0 ? 4 : 0)) + Up * (Rise + K * 4);
+                    Finish Face = K > 0 ? Edge.Shade(1.28) : (Fine ? BlueSteel : Edge.Shade(.64));
+                    M.Quad(A, B, Ridge, Root, Face, N);
+                    M.Tri(B, C, Ridge, Face, N);
+                    M.Tri(C, Tip, Ridge, K > 0 && Fine ? Silver : Edge, N);
+                }
             }
+            if (Fine)
+                Vane(M, Center, Center + Side * (Span + 3) - Up * 6, 4.3, BlueSteel, Edge);
         }
-        // A raised spine, painted shadow plane and a honed outer edge.
+        // Grind a recessed fuller between the flats while preserving the
+        // profile and strike point of the original blade.
         V Toe = Axis * End;
         V Root = Side * (W * (Worn ? .59 : .85)) + Axis * H;
         V Heel = Side * W + Axis * (H + (Spear ? 10 : 7));
@@ -567,57 +679,87 @@ void Blade(Mesh &M, const Piece &Weapon)
         for (int D : {-1, 1})
         {
             V N(D, 0, 0);
-            V A = N * 3.4 + Axis * H, B = N * 3.6 + Axis * (H + 10), C = N * 2.1 + Axis * Shoulder.Z;
-            Finish Flat = Worn ? (S > 0 ? BlueSteel : Steel) : (S > 0 ? Ink : Steel.Shade(.73));
-            Finish Grind = Worn ? Silver : Steel;
-            V InnerHeel = FMath::Lerp(Heel, B, .2), InnerNotch = FMath::Lerp(Notch, B, .19);
-            V InnerShoulder = FMath::Lerp(Shoulder, C, .26);
-            M.Quad(A, Root, InnerHeel, B, Flat.Shade(.9), N);
-            M.Tri(B, InnerHeel, InnerNotch, Flat, N);
-            M.Quad(B, InnerNotch, InnerShoulder, C, Flat, N);
-            M.Tri(C, InnerShoulder, Toe, Flat.Shade(1.3), N);
-            M.Tri(Root, Heel, InnerHeel, Grind, N);
-            M.Quad(Heel, Notch, InnerNotch, InnerHeel, Grind, N);
-            M.Quad(Notch, Shoulder, InnerShoulder, InnerNotch, Grind, N);
-            M.Tri(Shoulder, Toe, InnerShoulder, Grind, N);
+            const Finish Flat = (S > 0 ? Steel.Shade(.65) : Steel.Shade(1.41)).Shade(Worn ? 1 : .62);
+            const Finish Grind = Worn ? Silver : Steel;
+            const V Profile[] = {Root, Heel, Notch, Shoulder};
+            const double Thickness[] = {3.4, 3.6, 3.4, 2.1};
+            auto At = [&](int I, double Breadth, double Depth) {
+                const V Center = Axis * Profile[I].Z;
+                return FMath::Lerp(Center, Profile[I], Breadth) + N * Thickness[I] * Depth;
+            };
+            auto Strip = [&](double A, double B, double C, double E, Finish Dye) {
+                for (int I = 0; I < 3; ++I)
+                    M.Quad(At(I, A, B), At(I, C, E), At(I + 1, C, E), At(I + 1, A, B),
+                           Dye.Shade(I ? 1. : .74), N);
+                M.Tri(At(3, A, B), At(3, C, E), Toe, Dye.Shade(1.12), N);
+            };
+            Strip(0, .59, .14, .62, Fine ? Midnight : BlueSteel.Shade(.74));
+            Strip(.14, .62, .26, 1., Fine ? Edge : S > 0 ? Grind : BlueSteel);
+            Strip(.26, 1., .74, .64, Flat);
+            Strip(.74, .64, 1., 0., Grind);
         }
     }
     if (!Worn)
         return;
-    M.Oval(Axis * H, V(6, 9, 9), Edge, 7);
-    Jewel(M, Axis * H + Front * 6, 5.5, 7.3, Stone(Weapon), Edge);
-    if (Fine && !Spear)
-    {
-        M.Stem(V(-4, 0, H + 6), V(-2.5, 0, End - 23), 1.5, .48, Edge, 5);
-        if (Masterwork(Weapon))
-            for (int S : {-1, 1})
-                Vane(M, V(-4, 0, H + 5), V(-4, S * W * .63, H + (Dagger ? 16 : 29)), 2.6, Gilt, Silver);
-    }
+    const V Socket = Axis * H;
+    Repousse(M, Socket + Front * 4, 3.4, BlueSteel, Edge,
+             {{-10, 2}, {-4, 7}, {0, 10}, {4, 7}, {10, 2}, {6, -5}, {0, -7}, {-6, -5}});
+    Jewel(M, Socket + Front * 7.4, 4.4, 5.4, Stone(Weapon), Edge);
+    if (Masterwork(Weapon) && !Spear)
+        for (int S : {-1, 1})
+            Vane(M, V(-4, 0, H + 5), V(-4, S * W * .63, H + (Dagger ? 16 : 29)), 2.6, Gilt, Silver);
 }
 
-void Scales(Mesh &M, V P, int Columns, int Rows, double Width, Finish Dye, Finish Edge)
+// Broad, fluted scales. Root each plate in the row above and throw the
+// lower point outward over the next course, with a blackened return edge.
+void Scales(Mesh &M, V P, bool Shoulder, Finish Lip)
 {
-    // Lay the lower course first. The offset row above overlaps its lip.
-    for (int J = 0; J < Rows; ++J)
+    const double H = Shoulder ? 10.1 : 8.85;
+    const Finish Glaze(0x48948b, .59, .34), Turn(0x91c0ac, .55, .41);
+    for (int J = 0; J < 3; ++J)
     {
-        int Count = Columns - (J + Rows + 1) % 2;
+        const double W = Shoulder ? H : 7.35 + J * 1.1;
+        const int Count = Shoulder && J ? 3 : 2;
         for (int I = 0; I < Count; ++I)
         {
-            double Lane = I - (Count - 1) * .5;
-            V Q = P + V(Lane * Lane * 1.2 - J * 2.8, Lane * Width * 1.9, J * Width * 1.26 + Lane * 1.6);
-            Repousse(M, Q, 3.8, Dye.Shade(.86 + .21 * ((I + J) % 2)), Edge,
-                     {{-Width, Width * .92},
-                      {Width, Width * .92},
-                      {Width, 0},
-                      {Width * .67, -Width * .72},
-                      {0, -Width * 1.22},
-                      {-Width * .74, -Width * .63},
-                      {-Width, 0}});
+            const double Lane = I - .5 * (Count - 1), Arch = Lane * Lane;
+            const double Sweep = Shoulder ? 2.6 : -.8;
+            V Q = P + V(2.25 * Arch - J * 2.8, Lane * W * 2.03 - Sweep * J,
+                        H * J * 1.38 + 3 * Arch - 1.8 * Lane);
+            // Follow the flare of the skirt when viewed on the turn.
+            auto At = [&](double X, double Y, double Z) {
+                const double Drape = Shoulder ? 0. : .36 * (Q.Z + Z - P.Z);
+                return Q + V(X + Drape, Y, Z);
+            };
+            const V Root = At(1, -.19 * W, .97 * H);
+            const V Mid = At(-3.8, .01 * W, -.01 * H);
+            const V Bend = At(-4.7, .12 * W, -.72 * H);
+            const V Tip = At(-3.5, .18 * W, -1.38 * H);
+            for (int S : {-1, 1})
+            {
+                const V A = Root + V(1, W * S * .83, -.14 * H);
+                const V B = At(.8, W * S, .06 * H);
+                const V C = At(-1.1, W * (.82 * S + .08), -.74 * H);
+                const V D = FMath::Lerp(A, Root, .23) + Front * .65;
+                const V E = FMath::Lerp(B, Mid, .18) + Front * .85;
+                const V F = FMath::Lerp(C, Bend, .23) + Front * .9;
+                Finish Face = (S > 0 ? Teal.Shade(.49) : Glaze).Shade(.88 + .12 * J - .15 * Arch);
+                M.Quad(Root, D, E, Mid, Face.Shade(.63), Front);
+                M.Quad(Mid, E, F, Bend, Face, Front);
+                M.Tri(Bend, F, Tip, Face.Shade(1.26), Front);
+                M.Quad(A, D, E, B, Midnight, Front);
+                M.Quad(B, E, F, C, S > 0 ? BlueSteel : Turn, Front);
+                M.Tri(C, F, Tip, J == 0 ? Lip : Turn.Shade(.77), Front);
+                const V Back(2.5, 0, -2.65), N = Forward * S - Up;
+                M.Quad(A, B, B + Back, A + Back, Ink, N);
+                M.Quad(B, C, C + Back, B + Back, Ink, N);
+                M.Quad(C, Tip, Tip + Back, C + Back, Ink, N);
+            }
         }
     }
 }
 
-void Mantlet(Mesh &Shoulder, Mesh &Chest, const Piece &Armor)
+void Mantlet(Mesh &Shoulder, const Piece &Armor)
 {
     const bool HideArmor = Armor.Is(TEXT("Leather Armor")), Chain = Armor.Is(TEXT("Chain Mail"));
     const bool Scale = Armor.Is(TEXT("Scale Mail")), Divine = Armor.Is(TEXT("Asprika"));
@@ -642,19 +784,15 @@ void Mantlet(Mesh &Shoulder, Mesh &Chest, const Piece &Armor)
     // cape to keep the eye visible when the arm comes up for a strike.
     const double W = HideArmor ? 18 : Chain ? 19 : Scale ? 21 : 24;
     const Finish Cap = HideArmor ? Leather : Chain ? Wool : Scale ? Teal : Divine ? Midnight : Steel;
-    for (int S : {-1, 1})
-    {
-        Mesh &Part = S < 0 ? Shoulder : Chest;
-        V Q = S < 0 ? P : V(34, -5, 177);
-        Part.Loft({{Q + V(0, 4, -19), W * .87, W + 2},
-                   {Q + V(0, 1, -10), W, W + 5},
-                   {Q + V(0, -1, 3), W, W + 6},
-                   {Q + V(0, -6, W * .72), W * .76, W + 2},
-                   {Q + V(-S * 4, -10, W - .5), W * .32, W * .65}},
+    // Both shoulders use this same local cap on their respective arm.
+    Shoulder.Loft({{P + V(0, 4, -19), W * .87, W + 2},
+                   {P + V(0, 1, -10), W, W + 5},
+                   {P + V(0, -1, 3), W, W + 6},
+                   {P + V(0, -6, W * .72), W * .76, W + 2},
+                   {P + V(4, -10, W - .5), W * .32, W * .65}},
                   Cap, 14);
-        Part.Loft({{Q + V(0, 2, -18), W + 1, W + 4}, {Q + V(0, 1, -13), W + 2, W + 6}},
+    Shoulder.Loft({{P + V(0, 2, -18), W + 1, W + 4}, {P + V(0, 1, -13), W + 2, W + 6}},
                   HideArmor ? Hide : BlueSteel, 12);
-    }
     V Boss = P + Front * W;
     if (HideArmor)
     {
@@ -674,7 +812,18 @@ void Mantlet(Mesh &Shoulder, Mesh &Chest, const Piece &Armor)
                       {-10, -11},
                       {-21, -9}});
             for (int I : {-1, 1})
-                Pin(Shoulder, A + V(-4, 15 * I, -4), Edge, 2.1);
+            {
+                V Stud = A + V(-4, 15 * I, -4);
+                Pin(Shoulder, Stud, Hide, 2.7);
+                Pin(Shoulder, Stud + Front, Edge, 1.75);
+            }
+            // Leave the bottom band dark where the next fold covers it.
+            if (J)
+                for (int I = -2; I <= 2; ++I)
+                {
+                    V Stitch = A + V(-4.3 + .21 * I * I, I * 5., -7);
+                    Shoulder.Stem(Stitch - Forward * 1.4, Stitch + Forward, .68, .62, Rawhide, 5);
+                }
         }
         if (Fine)
             Jewel(Shoulder, Boss + V(-10, -5, 2), 6, 9, Stone(Armor), Bronze);
@@ -682,15 +831,12 @@ void Mantlet(Mesh &Shoulder, Mesh &Chest, const Piece &Armor)
     }
     if (Chain)
     {
-        Repousse(Shoulder, Boss + V(0, 1, -11), 4, BlueSteel, Steel,
-                 {{-22, -9}, {-24, 11}, {-12, 16}, {13, 13}, {23, 5}, {21, -11}, {7, -17}, {-11, -14}});
-        for (int J = 0; J < 4; ++J)
-            for (int I = -2; I <= 2; ++I)
-                MailLink(Shoulder, Boss + V(-5, I * 8 + 2 * (J % 2), -20 + 5 * J - .8 * I), 4.4,
-                         J % 2 ? Steel.Shade(.87) : Silver.Shade(.78));
+        MailFall(Shoulder, Boss + V(-4, 0, -14), 5, 4, 4.35, 2, Edge);
         Repousse(
-            Shoulder, Boss + V(-4, -3, 6), 6, BlueSteel, Edge,
-            {{-27, -4}, {-24, 9}, {-12, 15}, {4, 15}, {19, 9}, {27, -1}, {26, -7}, {9, -12}, {-14, -10}});
+            Shoulder, Boss + V(-5, -3, 6), 6, BlueSteel, Edge,
+            {{-28, -3}, {-25, 9}, {-12, 16}, {4, 15}, {19, 9}, {27, -1}, {24, -7}, {6, -14}, {-14, -10}});
+        Repousse(Shoulder, Boss + V(-10, -6, 14), 3.6, Steel, Edge,
+                 {{-23, 3}, {-13, 8}, {3, 7}, {15, 3}, {24, -4}, {12, -2}, {-6, -3}, {-19, -6}});
         for (int I : {-1, 1})
             Pin(Shoulder, Boss + V(-9, 14 * I - 3, 5), Edge);
         if (Fine)
@@ -701,14 +847,18 @@ void Mantlet(Mesh &Shoulder, Mesh &Chest, const Piece &Armor)
     }
     if (Scale)
     {
-        Scales(Shoulder, Boss + V(0, 0, -20), 4, 3, 8.8, Teal, Bronze);
-        Repousse(Shoulder, Boss + V(-9, -5, 12), 6, Teal.Shade(1.33), Edge,
-                 {{-36, 3}, {-32, 10}, {-21, 13}, {-6, 12}, {10, 7}, {28, -4}, {22, -8}, {1, -7}, {-19, -5}});
+        Repousse(Shoulder, Boss + V(0, -2, -5), 3, Ink, Midnight,
+                 {{-31, 14}, {-21, 22}, {10, 18}, {27, 9}, {25, -11}, {5, -21}, {-17, -19}, {-30, -7}});
+        Scales(Shoulder, Boss + V(-3, 2, -18), true, Edge);
+        Repousse(Shoulder, Boss + V(-12, -6, 13), 5.4, Teal.Shade(1.35), Edge,
+                 {{-35, 3}, {-32, 10}, {-20, 13}, {-6, 12}, {10, 7}, {31, -5}, {18, -8}, {0, -6}, {-21, -8}});
+        Shoulder.Tri(Boss + V(-18, -6, 13), Boss + V(-15, -27, 17), Boss + V(-15, -25, 22),
+                     Finish(0x77b7a3, .54, .39), Front);
         if (Fine)
             Vane(Shoulder, Boss + V(-12, -11, 12), Boss + V(-9, -40, 32), 8, Teal, Edge);
         if (High)
             Vane(Shoulder, Boss + V(-12, -3, 15), Boss + V(-9, -25, 38), 7, Steel, Gilt);
-        Jewel(Shoulder, Boss + V(-15, -4, 17), 5.7, 7.6, Stone(Armor), Edge);
+        Jewel(Shoulder, Boss + V(-18, -5, 14), 5.4, 7.3, Stone(Armor), Edge);
         return;
     }
 
@@ -729,6 +879,12 @@ void Mantlet(Mesh &Shoulder, Mesh &Chest, const Piece &Armor)
               {-24, -14}});
     Repousse(Shoulder, Boss + V(-9, -6, 11), 6, Divine ? Frost : Steel, Edge,
              {{-36, 14}, {-19, 15}, {-4, 13}, {9, 9}, {21, 3}, {33, -9}, {22, -6}, {5, -3}, {-22, -4}});
+    const V PlateTip = Boss + V(-15.4, -6, 11);
+    Shoulder.Tri(PlateTip, PlateTip + V(3, -27, 10), PlateTip + V(2.2, -10, 10),
+                 Divine ? Gilt : Silver, Front);
+    // A turned steel lip and recessed fasteners on the exposed lower lame.
+    for (int S : {-1, 1})
+        Pin(Shoulder, Boss + V(-4, 15 * S, -21), Edge, 1.8);
     V Seal = Boss + V(-15, -7, 2);
     if (Divine)
     {
@@ -764,45 +920,66 @@ void Tassets(Mesh &Legs, const Piece &Armor)
     // The coat flares over the upper thighs. Split it at the front of the
     // stance, leaving the knees free through the longest forward step.
     constexpr int Panels = 36;
-    auto Skirt = [](int I, double T) {
-        double A = I * 2 * UE_DOUBLE_PI / Panels;
-        double Fold = 1 + .05 * T * sin(7 * A + .6);
-        double Drop = 37 + 20 * cos(A) * cos(A) + 6 * sin(3 * A);
-        return V(cos(A) * (27 + 16 * T) * Fold, sin(A) * (26 + 15 * T) * Fold - T * 7, 133 - Drop * T);
+    const bool Bare = !Armor.Worn();
+    auto Skirt = [Bare](double I, double T) {
+        const double A = I * 2 * UE_DOUBLE_PI / Panels, X = cos(A), Y = sin(A);
+        const double Fold = 1 + .05 * T * sin(7 * A + .6);
+        const double Drop = 37 + 20 * X * X + 6 * sin(3 * A);
+        // Cut the exposed wool generously over the moving thigh, with
+        // the extra fullness gathered to nothing at the belt.
+        const double Ease = Bare ? 1 - (1. - T) * (1. - T) * (1. - T) : 0.;
+        const double Drape = Bare ? 5.7 * sin(UE_DOUBLE_PI * T) : 0.;
+        const double Flare = .48 * Drape + 3.7 * Ease * FMath::Max(0., Y);
+        return V(X * (27 + 16 * T + Drape + 1.5 * Ease) * Fold,
+                 Y * (26 + 15 * T + Flare) * Fold - T * 7 + 3.5 * Ease, 133 - Drop * T);
     };
     for (int I = 0; I < Panels; ++I)
     {
         if (I == 8 || I == 9)
             continue;
         auto Dye = I > 10 && I < 15 ? Under : Coat;
-        V A = Skirt(I, 0), B = Skirt(I + 1, 0), N = A + B - Up * 266;
-        Legs.Quad(A, B, Skirt(I + 1, .94), Skirt(I, .94), Dye.Shade(.91 + .16 * sin(1.25 * I)), N);
+        const V N = Skirt(I, 0) + Skirt(I + 1, 0) - Up * 266;
+        auto Panel = [&](double A, double B) {
+            Legs.Quad(Skirt(I, A), Skirt(I + 1, A), Skirt(I + 1, B), Skirt(I, B),
+                      Dye.Shade(.91 + .16 * sin(1.25 * I)), N);
+        };
+        if (Bare)
+        {
+            Panel(0, .34);
+            Panel(.34, .62);
+            Panel(.62, .94);
+        }
+        else
+            Panel(0, .94);
         Legs.Quad(Skirt(I, .94), Skirt(I + 1, .94), Skirt(I + 1, 1), Skirt(I, 1),
                   Armor.Worn() ? Leather : Coat.Shade(.61), N);
     }
-    if (!Armor.Worn())
+    if (Bare)
     {
-        // A patched seam on the exposed wool.
-        Legs.Stem(V(-39, -12, 103), V(-44, 3, 81), 1.5, 1.3, Coat.Shade(.55), 5);
+        auto Seam = [&](double T) { return Skirt(19.7 - 2.7 * T, .52 + .375 * T) + Front; };
+        Legs.Stem(Seam(0), Seam(.5), 1.4, 1.3, Coat.Shade(.54), 5);
+        Legs.Stem(Seam(.5), Seam(1), 1.3, 1.2, Coat.Shade(.54), 5);
         for (int I = 0; I < 3; ++I)
         {
-            V Q(-41 - I * 2, -9 + I * 4, 99 - I * 6);
+            const V Q = Seam(.22 + .27 * I) + Front * 1.4;
             Legs.Stem(Q - Forward * 3, Q + Forward * 2 + Up * 2, .82, .65, Rawhide, 5);
         }
         return;
     }
     V Hip(-40, -5, 103);
     if (Scale)
-        Scales(Legs, Hip + V(-5, 0, -15), 3, 4, 7.2, Teal, Bronze);
+    {
+        Legs.Quad(Hip + V(-4, -13, -20), Hip + V(-4, 13, -20),
+                  Hip + V(7, 19, 20), Hip + V(7, -17, 20), Midnight, Front);
+        Scales(Legs, Hip + V(-3.6, -1, -12), false, Edge);
+    }
     else if (Chain)
     {
-        Repousse(Legs, Hip + V(-4, 0, -5), 5, BlueSteel, Steel,
-                 {{-17, 22}, {12, 20}, {20, 11}, {17, -17}, {4, -22}, {-16, -15}});
-        for (int J = 0; J < 6; ++J)
-            for (int I = -1; I <= 1; ++I)
-                MailLink(Legs, Hip + V(-9, 10 * I - 2 + J % 2 * 4, 6 - J * 5.2 - I), 5,
-                         J % 2 ? Silver.Shade(.71) : Steel.Shade(.9));
-        Legs.Stem(Hip + V(-9, -14, 1), Hip + V(-9, 17, 9), 2.6, 2.6, Leather);
+        MailFall(Legs, Hip + V(-3.4, 0, -2), 4, 7, 4.05, 6.2, Edge);
+        Repousse(Legs, Hip + V(-1.6, -1, 13), 3, Leather, Hide,
+                 {{-17, 2}, {11, 8}, {17, 6}, {16, -1}, {-13, -6}});
+        for (int S : {-1, 1})
+            Pin(Legs, Hip + V(-4.3, 12 * S, 13 + S * 2), Edge, 1.9);
     }
     else if (Plate || Divine)
     {
@@ -897,21 +1074,68 @@ void Signet(Mesh &M, const Piece &Ring)
         return;
     const bool Mighty = Ring.Is(TEXT("Megingjord"));
     const Finish Edge = Binding(Ring);
-    V P(-12, -2, 0);
-    Band(M, V(0, -13, 0), V(0, 13, 0), .42, Mighty ? 13 : 11, Ring.Is(TEXT("Band")) ? 3.6 : 2.1, Edge);
+    // A narrow ferrule on the third curled finger, independent of the
+    // glove's wrist clasp. The divine knot is echoed on the belt.
+    const V P(-10, 1, -2.35);
+    const double R = Ring.Is(TEXT("Band")) ? 2.05 : 1.37;
+    M.Stem(P + V(3, -R, -.4), P + V(3, R, .4), 3.3, 3.3, Edge, 6);
     if (Ring.Is(TEXT("Circle")) || Ring.Is(TEXT("Loop")))
     {
-        double R = Ring.Is(TEXT("Circle")) ? 5.6 : 4.4;
-        Pin(M, P, Edge, R);
-        Pin(M, P + Front * 2, Stone(Ring), R * .65);
+        const double Radius = Ring.Is(TEXT("Circle")) ? 3.65 : 2.65;
+        Pin(M, P, Edge, Radius);
+        Pin(M, P + Front * 1.65, Stone(Ring), Radius * .63);
     }
     else if (Mighty)
     {
-        Repousse(M, P, 3.4, Midnight, Gilt, {{-8, 6}, {0, 10}, {8, 6}, {8, -6}, {0, -10}, {-8, -6}});
-        Jewel(M, P + Front * 4, 6, 8, Storm, Gilt);
+        Repousse(M, P, 2.5, Midnight, Gilt, {{-6, 4}, {0, 6}, {6, 4}, {6, -4}, {0, -6}, {-6, -4}});
+        Jewel(M, P + Front * 2.6, 4, 5, Storm, Gilt);
     }
     else
-        Jewel(M, P + Front * 1.6, 3.4, 4.8, Stone(Ring), Edge);
+        Jewel(M, P + Front, 2.6, 3.1, Stone(Ring), Edge);
+}
+
+// The hilt and rod run along local Z at the wrist origin. Stack four
+// curved fingers across the shaft and close the thumb over the index.
+void Fist(Mesh &M, bool Right, bool Hard, bool Mitts, Finish Glove, Finish Lining)
+{
+    const double S = Right ? -1. : 1.;
+    M.Loft({{{0, -4, -10.5}, 6, 6}, {{0, -3, -6}, 8.7, 8.4},
+            {{0, -3, 5}, 9, 8.4}, {{0, -3, 10}, 7.4, 7.3}}, Lining, 10);
+    if (Mitts)
+    {
+        M.Loft({{{0, 2, -11}, 6, 6}, {{0, 2, -7}, 10, 9},
+                {{0, 3, 6}, 10.4, 9}, {{0, 2, 10.4}, 8, 7}}, Leather, 10);
+        M.HornCurve(V(-8, -3, 7), V(-14, 6, -4), V(-6, 9, -8), 1.45, Rawhide);
+    }
+    else
+    {
+        for (int I = 0; I < 4; ++I)
+        {
+            const double Z = 7.2 - 4.8 * I, R = I == 3 ? 2.25 : 2.56;
+            const V Root(S * 6.7, -5.2, Z - .45), Knuckle(S * 7.2, 3.6 - I * .46, Z);
+            const V Curl(S * 3.7, 8.5 - I * .41, Z + .37);
+            const V End = Right ? V(5., 6.1, Z + .25) : V(-7, 4.3 - I * .36, Z + .21);
+            Finish Pad = Glove.Shade(.95 - .084 * I);
+            M.Stem(Root, Knuckle, R * 1.1, R, Pad, 6);
+            M.Stem(Knuckle, Curl, R, R, Pad.Shade(.85), 6);
+            M.Oval(Knuckle, V(R * 1.19, R * 1.13, R), Hard ? Silver : Pad, 6);
+            M.Stem(Curl, End, R, R * .9, Pad.Shade(.77), 6);
+            M.Oval(Curl, V(R, R * 1.15, R), Pad, 6);
+            M.Oval(End, V(R, R, R), Pad.Shade(.8), 6);
+            if (!Right)
+            {
+                const V PadTip(-7.5, -.9 - I * .62, Z - .6);
+                M.Stem(End, PadTip, R, R * .92, Pad, 6);
+                M.Oval(PadTip, V(R, R, R), Pad, 6);
+            }
+        }
+    }
+    const V Thumb(-6.3, -7, 5), Joint(-10.1, -.5, 7.6);
+    const V Tip = Right ? V(-9, 5.4, 3.7) : V(-9, 3.6, 4.5);
+    M.Stem(Thumb, Joint, 4.4, 3.5, Glove, 7);
+    M.Oval(Joint, V(3.6, 3.9, 3.6), Glove, 7);
+    M.Stem(Joint, Tip, 3.5, 3.1, Glove, 7);
+    M.Oval(Tip, V(3.35, 3.15, 3.15), Hard ? Silver : Glove, 7);
 }
 
 void Arms(Traveler &Body, const Outfit &Gear)
@@ -929,16 +1153,9 @@ void Arms(Traveler &Body, const Outfit &Gear)
     Body.OffHand.Stem(B, F, 13, 8, Lining);
     Band(Body.OffHand, B, F, .28, 14, 3.5, Hard ? Edge : Glove);
     Band(Body.OffHand, B, F, .67, 11, 3, Glove);
-    Body.LeftGlove.Oval(B, V(10, 11, 12), Lining, 10);
-    for (int I = 0; I < 4; I++)
-    {
-        V Finger(-5, 6. - I * 3.8, 4.3 + I * 1.2);
-        Body.LeftGlove.Oval(Finger, V(6, 3.1, 6), Glove.Shade(.79 + I * .08));
-    }
-    Body.LeftGlove.Stem(V(-8, -8, 0), V(-9, 4, 4), 4.5, 4, Glove);
-    Body.LeftGlove.Oval(V(-9, 4, 4), V(4, 4, 4), Glove);
+    Fist(Body.LeftGlove, false, Hard, Mitts, Glove, Lining);
 
-    Body.Arm.Oval(-Up * 46, V(13, 13, 13), Gear.Armor.Worn() ? BlueSteel : Wool, 10);
+    Body.Arm.Oval(-Up * 46, V(13.9, 13.9, 13.9), Gear.Armor.Worn() ? BlueSteel : Wool, 10);
     for (int I = 0; I < 3; I++)
         Band(Body.Arm, B, -Up * 47, .44 + .12 * I, 16 - I * .4, 2, I == 1 ? Leather : Wool);
     const V Hand(0, 48, 0);
@@ -959,19 +1176,27 @@ void Arms(Traveler &Body, const Outfit &Gear)
                  {{-17, 5}, {-10, 12}, {5, 9}, {17, 0}, {4, -9}, {-13, -11}});
         if (Ornate(Gloves))
         {
-            Pin(Cuff, V(-21, 5, 0), Edge, 4.6);
-            Pin(Cuff, V(-24, 5, 0), Stone(Gloves), 2.7);
+            Jewel(Cuff, V(-21, 6, 0), 3.5, 4.5, Stone(Gloves), Edge);
         }
     }
     else if (Mitts)
     {
         Band(Cuff, B, Hand, .23, 16, 8, Leather);
-        Band(Cuff, B, Hand, .45, 16, 6, Flax);
-        for (int I = 0; I < 6; ++I)
-            Cuff.Oval(V(-14 * cos(I * .6), 22, 14 * sin(I * .6)), V(5, 6, 6), Flax.Shade(.77 + .14 * (I % 2)),
-                      6);
+        Band(Cuff, B, Hand, .45, 16.8, 5.4, Flax.Shade(.69));
+        for (int I = 0; I < 16; ++I)
+        {
+            auto Tuft = [](double A, double Radius, double Length) {
+                double Angle = A * UE_DOUBLE_PI / 8;
+                return V(-Radius * cos(Angle), Length, Radius * sin(Angle));
+            };
+            V A = Tuft(I, 17.4, 26), Other = Tuft(I + 1, 17.4, 26);
+            V Tip = Tuft(I + .22, 18.2, I % 2 ? 12 : 15), Peak = Tuft(I + .5, 19.5, 22);
+            V Out = Peak - Forward * 22;
+            Cuff.Tri(A, Other, Peak, Flax, Out);
+            Cuff.Tri(A, Peak, Tip, Flax.Shade(.77), Out);
+            Cuff.Tri(Other, Peak, Tip, Flax.Shade(1.03), Out);
+        }
         Band(Cuff, B, Hand, .07, 17, 2, Edge);
-        Body.RightGlove.Oval(B, V(12, 14, 13), Leather, 10);
     }
     else if (Gloves.Is(TEXT("Gloves")))
     {
@@ -994,20 +1219,13 @@ void Arms(Traveler &Body, const Outfit &Gear)
     if (!Hard && Ornate(Gloves))
     {
         V Keeper(-13, 27, 0);
-        Repousse(Cuff, Keeper, 3.6, BlueSteel, Edge, {{-5, 5}, {0, 8}, {5, 4}, {5, -5}, {0, -8}, {-5, -4}});
-        Pin(Cuff, Keeper + Front * 4, Stone(Gloves), 3.4);
+        Repousse(Cuff, Keeper, 2.7, BlueSteel, Edge, {{-4, 4}, {0, 6}, {4, 3}, {4, -4}, {0, -6}, {-4, -3}});
+        Jewel(Cuff, Keeper + Front * 2.8, 2.4, 3.2, Stone(Gloves), Edge);
         if (Masterwork(Gloves))
             Vane(Cuff, Keeper + V(-1, 0, 3), Keeper + V(-7, -24, 12), 4.2, Gilt, Silver);
     }
     Band(Cuff, B, Hand, .655, 12, 2.1, Gloves.Worn() ? Edge : Hide);
-    Body.RightGlove.Oval(B, V(11, 13, 11), Lining);
-    for (int I = 0; I < 4; I++)
-    {
-        V P(-7, -7 + 5 * I, 0);
-        Body.RightGlove.Stem(P - Up * 6, P + Up * 4, 3.3, 3.2, Glove);
-        Body.RightGlove.Oval(P + Up * 4, V(4, 3.4, 4), Glove);
-    }
-    Body.RightGlove.Stem(V(-8, -6, 6), V(-8, 6, 8), 4, 3.5, Glove);
+    Fist(Body.RightGlove, true, Hard, Mitts, Glove, Lining);
     Signet(Body.RightGlove, Gear.Ring);
 }
 
@@ -1019,36 +1237,41 @@ void Collar(Mesh &Chest, const Outfit &Gear)
                     {{0, 9, 188. + I * 6}, 35. - I * 4, 30. - I * 3}},
                    I == 1 ? Under : Wine, 22, false, .065);
     const Piece &Amulet = Gear.Amulet;
-    V Clip(-33, 31, 190);
-    Chest.Oval(Clip, V(5, 6, 6), Amulet.Worn() ? Binding(Amulet) : Leather, 8);
+    const V Clip(-34.5, 27, 189);
+    const Finish Edge = Amulet.Worn() ? Binding(Amulet) : Bronze;
+    Repousse(Chest, Clip, 2.7, Amulet.Worn() ? BlueSteel : Hide, Edge,
+             {{-6, 3}, {1, 5}, {6, 3}, {5, -3}, {-1, -6}, {-6, -3}});
+    Pin(Chest, Clip + Front * 2.9, Edge, 1.75);
     if (!Amulet.Worn())
         return;
-    const Finish Edge = Binding(Amulet);
-    V P(-37, 37, 174);
-    Chest.Stem(Clip, P, 1.6, 1.6, Edge, 6);
-    Chest.Stem(V(0, 36, 193), P, 1.6, 1.6, Edge, 6);
+    const V P(-31, 34, 174), Bail = P + Up * 6;
+    Chest.Stem(Clip - Up * 3, Bail, 1.48, 1.28, Edge, 6);
+    Chest.Stem(V(0, 39, 191), Bail, 1.48, 1.28, Edge, 6);
+    Chest.Stem(Bail, P + Up * 9, 2.1, 1.9, Edge, 6);
     if (Amulet.Is(TEXT("Necklace")))
     {
-        for (int I = -1; I <= 1; ++I)
-        {
-            V Gem = P + V(3 * I, 6 * I, 5 * I * I);
-            Pin(Chest, Gem, Edge, 5);
-            Pin(Chest, Gem + Front * 3, Stone(Amulet), 3.6);
-        }
+        Repousse(Chest, P + Up * 3, 2.6, Midnight, Edge,
+                 {{-11, 4}, {0, 1}, {10, 4}, {9, -1}, {0, -6}, {-9, -1}});
+        for (int S : {-1, 1})
+            Jewel(Chest, P + V(-2, 7 * S, 4), 2.6, 3.3, Stone(Amulet), Edge);
+        Jewel(Chest, P + Front * 3 - Up, 3.6, 6, Stone(Amulet), Edge);
     }
     else if (Amulet.Is(TEXT("Pendant")))
-        Jewel(Chest, P, 6, 12, Stone(Amulet), Edge);
+    {
+        Repousse(Chest, P, 3, Midnight, Edge, {{0, 9}, {6, 3}, {0, -12}, {-6, 3}});
+        Jewel(Chest, P + Front * 3 + Up, 3.6, 6.5, Stone(Amulet), Edge);
+    }
     else if (Amulet.Is(TEXT("Talisman")))
     {
-        Chest.HornCurve(P + Up * 7, P + V(-2, 8, -14), P + V(-2, -5, -14), 7, Flax);
-        Chest.Stem(P + Up * 4, P + Up * 9, 7, 6, Edge);
-        Pin(Chest, P + Front * 6, Stone(Amulet), 3);
+        Chest.HornCurve(P + Up * 5, P + V(-2, 9, -10), P + V(-3, -6, -13), 5.8, Flax);
+        Chest.Stem(P + Up * 3, P + Up * 7, 6, 4.7, Edge);
+        Jewel(Chest, P + V(-5.7, 0, 4), 2.6, 3.6, Stone(Amulet), Edge);
     }
     else
     {
-        Chest.Oval(P, V(5, 9, 10), Edge, 9);
-        Chest.Oval(P + Front * 3, V(4, 7, 8), BlueSteel, 8);
-        Chest.Oval(P + Front * 6, V(3, 4.5, 5.7), Stone(Amulet), 8);
+        Repousse(Chest, P, 4, BlueSteel, Edge,
+                 {{0, 9}, {7.8, 4}, {7, -4}, {0, -10}, {-7, -4}, {-7.8, 4}});
+        Jewel(Chest, P + Front * 4, 4.6, 6.4, Stone(Amulet), Edge);
     }
 }
 } // namespace
@@ -1059,7 +1282,7 @@ Traveler::Traveler(const Outfit &Gear)
     Leg(LeadBoot, LeadShin, 1, Gear.Boots);
     Tassets(Legs, Gear.Armor);
     Jerkin(Chest, Gear.Armor, Gear.Ring);
-    Mantlet(Shoulder, Chest, Gear.Armor);
+    Mantlet(Shoulder, Gear.Armor);
     Arms(*this, Gear);
     Head(Headgear, Gear.Helmet);
     Collar(Chest, Gear);

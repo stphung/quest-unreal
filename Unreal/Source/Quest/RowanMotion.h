@@ -37,6 +37,14 @@ struct Key
     FVector Free;
 };
 Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe);
+// Lower the weapon between encounters. Reverse the blend from its actual
+// value if a new foe appears before the recover pose has settled.
+struct Watch
+{
+    double Rest = 0, From = 0, At = -1;
+    bool Relaxing = false;
+    double Settle(Key &Pose, double Clock, bool Safe, double Swing, double Recoil, bool Long, bool Spear);
+};
 struct Weight
 {
     double Yaw, Lean, Bank, Shift, Sink, Cross, Step, Raise, Roll, Heel, Coil, Drive;

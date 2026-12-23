@@ -133,6 +133,36 @@ Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe
     return K;
 }
 
+double Watch::Settle(Key &Pose, double Clock, bool Safe, double Swing, double Recoil, bool Long, bool Spear)
+{
+    if (Safe != Relaxing || Clock < At)
+    {
+        From = Rest;
+        At = Clock;
+        Relaxing = Safe;
+    }
+    const double Rise = FMath::SmoothStep(0., Safe ? .74 : .49, Clock - At);
+    Rest = FMath::Lerp(From, Safe ? 1. : 0., Rise);
+    // No modification to a live strike, including its impact frame.
+    const double Ready = FMath::SmoothStep(.58, .91, Swing) * FMath::SmoothStep(.53, .78, Recoil);
+    const double Relax = Rest * Ready;
+    if (Relax > 0)
+    {
+        const double Breath = sin(Clock * 1.77);
+        const FVector Hang = Spear  ? FVector(-32, 29, 113)
+                             : Long ? FVector(-30, 48, 124)
+                                    : FVector(-42, 33, 107);
+        Pose.Hilt = FMath::Lerp(Pose.Hilt, Hang + FVector(0, 2 * Breath, 1.5 * Breath), Relax);
+        Pose.Free = FMath::Lerp(Pose.Free, FVector(39, 15 + 3 * Breath, 100), Relax);
+        Pose.Blade = FMath::Lerp(Pose.Blade, (Spear ? 95. : Long ? 99. : 112.) + 2 * Breath, Relax);
+        Pose.Yaw = FMath::Lerp(Pose.Yaw, Spear ? -12. : -4., Relax);
+        Pose.Lean = FMath::Lerp(Pose.Lean, 1.6 * Breath, Relax);
+        Pose.Twist = FMath::Lerp(Pose.Twist, 9. - 2.5 * Breath, Relax);
+        Pose.Shift -= Relax * 3.;
+    }
+    return Relax;
+}
+
 Weight Footwork(double T, bool Great, bool Heavy, bool Spear, bool Short)
 {
     // Compression precedes the backswing. Lead foot plants BEFORE contact.

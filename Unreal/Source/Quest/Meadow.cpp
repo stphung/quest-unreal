@@ -374,6 +374,8 @@ void AMeadowHUD::BeginPlay()
     RearBoot = MakePart();
     Arm = MakePart();
     Shoulder = MakePart();
+    GuardShoulder = MakePart();
+    GuardShoulder->SetWorldScale3D({-1, 1, 1});
     OffHand = MakePart();
     RightGlove = MakePart();
     LeftGlove = MakePart();
@@ -429,7 +431,7 @@ void AMeadowHUD::BeginPlay()
     Sparks = MakePart(false);
     CounterSparks = MakePart(false);
     Spell = MakePart(false);
-    for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, Shoulder, OffHand, Vambrace, Body,
+    for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, Shoulder, GuardShoulder, OffHand, Vambrace, Body,
                       Headgear, Sword, Scarf, LeftGlove, RightGlove})
         Part->SetLightingChannels(true, true, false);
     Reviewing = FParse::Param(FCommandLine::Get(), TEXT("QuestReview"));
@@ -526,6 +528,7 @@ void AMeadowHUD::Dress()
     ModelParts.LeftGlove.Apply(LeftGlove, Surface);
     ModelParts.Arm.Apply(Arm, Surface);
     ModelParts.Shoulder.Apply(Shoulder, Surface);
+    ModelParts.Shoulder.Apply(GuardShoulder, Surface);
     ModelParts.Vambrace.Apply(Vambrace, Surface);
     ModelParts.Cape.Apply(Scarf, Surface);
     ModelParts.Weapon.Apply(Sword, Surface);
@@ -549,7 +552,7 @@ void AMeadowHUD::WalkRig()
                                           Facing * Local.GetRotation());
     };
     Place(HeroRig);
-    for (auto Part : {Legs, LeadBoot, RearBoot, LeadShin, RearShin, Body, Headgear, Shoulder, Arm, OffHand,
+    for (auto Part : {Legs, LeadBoot, RearBoot, LeadShin, RearShin, Body, Headgear, Shoulder, GuardShoulder, Arm, OffHand,
                       Vambrace, LeftGlove, RightGlove, Scarf, Sword, LeadContact, RearContact})
         Place(Part);
 }
@@ -809,6 +812,11 @@ void AMeadowHUD::Pose()
         K.Free += FVector(2, -16, 7) * Guard;
         K.Twist += 6 * Guard;
     }
+    const bool AwayFromCombat = !Studying && (!Reviewing || AnimatedReview) && !AtRoster && !Beast &&
+                                !FishingNow && !(FromScene.Z == 1 && !OnLocation);
+    const double RestPose =
+        Attention.Settle(K, Clock, AwayFromCombat, HitTime, HurtTime, Great, Spear);
+
     // Aim through the opponent's guard, independent of its gameplay stats.
     // Use the actual bind height, holding the target stable during recoil.
     const double Aim = (GuardZ - (Short   ? 87
@@ -909,8 +917,15 @@ void AMeadowHUD::Pose()
     Body->SetWorldLocationAndRotation(Origin, Chest);
     Spine.SetRotation(Chest * Hips.Inverse() * Spine.GetRotation());
     HeroRig->SetBoneTransformByName(TEXT("Spine"), Spine, Space);
-    const auto Look = FRotator(0, FMath::Lerp(15., 7., Grip) + .20 * (Twist - 15) - 29 * PivotWeight,
-                               1 + .35 * Tilt + Grip * (13. + Breath - 4. * Wind - 3. * Tension) + 1.3 * Idle - 5 * Flinch)
+    // Look down the road as the grip loosens. Let the head tip toward
+    // shorter creatures only after they have entered the hero's eyeline.
+    const double WatchRoad = RestPose * (1 - Walk) * (1 - Grip);
+    const double FollowFoe = Beast ? Motion(SpawnTime, .13, .82) * (1 - Walk) : 0.;
+    const double Nod = FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
+                       WatchRoad * (2.8 + 2.1 * cos(Clock * 1.51));
+    const auto Look = FRotator(0, FMath::Lerp(15., 7., Grip) + .20 * (Twist - 15) - 29 * PivotWeight +
+                                   WatchRoad * 5.7 * sin(.97 * Clock),
+                               1 + .35 * Tilt + Grip * (13. + Breath - 4. * Wind - 3. * Tension) + 1.3 * Idle - 5 * Flinch + Nod)
                           .Quaternion();
     auto Head = HeroRig->GetBoneTransformByName(TEXT("Head"), Space);
     Head.SetRotation(Look * Chest.Inverse() * Head.GetRotation());
@@ -920,7 +935,7 @@ void AMeadowHUD::Pose()
     // Carry steel low and let the free arm swing from the shoulder.
     // A long weapon hangs from the back strap, clear of both hands on
     // the rod. Short weapons can stay on the belt.
-    const double Holster = LastScene.Z == 1   ? Motion(Travel, .11, .365)
+    const double Holster = LastScene.Z == 1   ? Motion(Travel, .08, Spear || Heavy ? .53 : .39)
                            : FromScene.Z == 1 ? 1 - Motion(Travel, .731, .97)
                                               : 0;
     const double Pendulum = cos(Cycle - .28);
@@ -959,12 +974,17 @@ void AMeadowHUD::Pose()
     FQuat RightWrist = FQuat::Slerp(BladeRotation, FRotator(0, 0, 78 - 22 * Step).Quaternion(), Unarmed);
     RightWrist = FQuat::Slerp(RightWrist, RodRotation, Grip);
     const FVector Hand = PlaceArm(HeroRig, true, Base + Target, RightWrist, Arm, Vambrace, RightGlove, Chest);
-    // The pauldron sits on the collar with a little play at the straps.
-    // Let the sleeve rotate fully under it, including in a high guard.
-    const double High = FMath::SmoothStep(-18., 32., Hand.Z - Arm->GetComponentLocation().Z);
-    const FQuat Plate = FQuat::Slerp(Chest, Arm->GetComponentQuat(), .29 - .17 * High);
-    const FVector StrapOffset(-1, -4 - 15 * High, -3 - 10 * High);
-    Shoulder->SetWorldLocationAndRotation(Arm->GetComponentLocation() + StrapOffset, Plate);
+    // Let each sleeve rotate freely under its own straps. The opposite
+    // shoulder stays visible when the hero turns back down the pier.
+    auto FitPlate = [&](UProceduralMeshComponent *Pauldron, const USceneComponent *Sleeve,
+                        const FVector &Palm, double Side) {
+        const auto OriginAtArm = Sleeve->GetComponentLocation();
+        const double High = FMath::SmoothStep(-18., 32., Palm.Z - OriginAtArm.Z);
+        const FQuat Plate = FQuat::Slerp(Chest, Sleeve->GetComponentQuat(), .29 - .17 * High);
+        const FVector StrapOffset(Side, -4 - 15 * High, -3 - 10 * High);
+        Pauldron->SetWorldLocationAndRotation(OriginAtArm + StrapOffset, Plate);
+    };
+    FitPlate(Shoulder, Arm, Hand, -1);
     const FVector HookPoint =
         OnBack ? Origin + Chest.RotateVector(FVector(-7, -50, 135)) : Base + Hook;
     const double Latched = Motion(Holster, .67, .78);
@@ -1005,7 +1025,9 @@ void AMeadowHUD::Pose()
                          .Quaternion();
     LeftWrist = FQuat::Slerp(LeftWrist, SupportWrist, Support);
     LeftWrist = FQuat::Slerp(LeftWrist, RodRotation, Grip);
-    PlaceArm(HeroRig, false, Free, LeftWrist, nullptr, OffHand, LeftGlove, Chest);
+    const FVector GuardPalm =
+        PlaceArm(HeroRig, false, Free, LeftWrist, GuardShoulder, OffHand, LeftGlove, Chest);
+    FitPlate(GuardShoulder, GuardShoulder, GuardPalm, 1);
     // The HUD can tick after the component tick. Commit skin and rigid
     // pieces together so a fast downswing cannot expose last frame's palm.
     HeroRig->RefreshBoneTransforms();

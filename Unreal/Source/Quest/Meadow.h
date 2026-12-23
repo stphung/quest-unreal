@@ -128,6 +128,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Legs;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Arm;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Shoulder;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> GuardShoulder;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> OffHand;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RightGlove;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeftGlove;
@@ -197,6 +198,7 @@ class AMeadowHUD : public AHUD
     void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action);
     bool AnimatedReview = false, Studying = false, Forms = false;
     Rowan::StrikePoint BladeTrace, MonsterTrace;
+    Rowan::Watch Attention;
     FString Sequence;
     FString PolePhase;
     float PoleStart = -1, PhaseDuration = 1;
