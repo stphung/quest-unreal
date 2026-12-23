@@ -513,7 +513,7 @@ fn unsafe_roots_and_ancestors_are_never_created_or_opened_for_play() {
         let mut s = crate::Session::new();
         assert!(s
             .start_roster_from(destination, homes.cli.clone(), false)
-            .is_none());
+            .is_err());
     }
     assert!(prepare_root(&homes.cli, &hero).is_err());
     assert!(prepare_root(&nested, &hero).is_err());
@@ -549,6 +549,211 @@ fn standalone_export_accepts_an_unrelated_downloads_or_workspace_folder() {
         let copied = press(&mut game, "Enter");
         assert_eq!(copied["panel"]["lobby"]["heroes"][0]["name"], "Scout");
         assert_eq!(contents(&source), before);
+    }
+}
+
+#[test]
+fn loose_hero_above_the_project_is_distinct_from_importing_its_folder() {
+    let homes = Homes::new();
+    let hero = homes.save("Scout");
+    let home = homes.tmp.join("Home");
+    let workspace = home.join("workspace");
+    let project = workspace.join("quest-unreal/Unreal");
+    fs::create_dir_all(&project).unwrap();
+    let base = project.join("Saved/QuestProfiles");
+    for folder in [&home, &workspace] {
+        let export = folder.join("Quest export.json");
+        fs::copy(&hero, &export).unwrap();
+        fs::write(
+            folder.join("achievements.json"),
+            corpus("achievements.json"),
+        )
+        .unwrap();
+        fs::write(folder.join("unrelated.json"), b"not a profile").unwrap();
+        let original = contents(folder);
+        let mut game = crate::Session::new();
+        game.start_roster_from(&base, export.clone(), true).unwrap();
+        let preview = press(&mut game, "");
+        let details = &preview["panel"]["accounts"]["details"];
+        assert_eq!(details["heroes"][0]["name"], "Scout");
+        assert_eq!(details["shared"], json!(["Achievements"]));
+        assert_eq!(details["missing"].as_array().unwrap().len(), 4);
+        assert_eq!(details["warnings"], json!([]));
+
+        // Whole-folder selection is still disallowed in either direction.
+        assert!(prepare_root(&base, folder).is_err());
+        assert!(inspect(folder).unwrap().publish(&base).is_err());
+        let blocked = press(&mut game, &format!("QuestImport:{}", folder.display()));
+        assert_eq!(blocked["panel"]["accounts"]["enabled"], false);
+        press(&mut game, &format!("QuestImport:{}", export.display()));
+        assert_eq!(
+            press(&mut game, "Enter")["panel"]["accounts"]["confirm"],
+            true
+        );
+        let ready = press(&mut game, "Enter");
+        assert_eq!(ready["panel"]["lobby"]["heroes"][0]["name"], "Scout");
+        let copied = game.with_files(|_| quest::core::paths::get_quest_dir().unwrap());
+        assert_eq!(copied.parent(), Some(base.as_path()));
+        assert_eq!(
+            fs::read(copied.join("scout.json")).unwrap(),
+            fs::read(&hero).unwrap()
+        );
+        assert_eq!(
+            fs::read(copied.join("achievements.json")).unwrap(),
+            corpus("achievements.json")
+        );
+        assert_eq!(contents(&copied).len(), 2);
+        press(&mut game, "Tab");
+        let nested = press(
+            &mut game,
+            &format!("QuestImport:{}/scout.json", copied.display()),
+        );
+        assert_eq!(nested["panel"]["accounts"]["enabled"], false);
+        assert_eq!(contents(folder), original);
+    }
+}
+
+#[test]
+fn moved_or_malformed_export_stays_in_the_picker_until_reselected() {
+    let homes = Homes::new();
+    let hero = homes.save("Scout");
+    let export = homes.tmp.join("backup.json");
+    let moved = homes.tmp.join("renamed.json");
+    let project = homes.tmp.join("game");
+    fs::create_dir(&project).unwrap();
+    let base = project.join("Saved/QuestProfiles");
+    let mut game = crate::Session::new();
+    game.start_roster_from(&base, export.clone(), true).unwrap();
+    let missing = press(&mut game, "");
+    let pane = &missing["panel"]["accounts"];
+    assert_eq!(pane["enabled"], false);
+    assert!(pane["warning"].as_str().unwrap().contains("Cannot find"));
+    fs::write(&export, b"{incomplete").unwrap();
+    assert_eq!(press(&mut game, "R")["panel"]["accounts"]["enabled"], false);
+    fs::copy(&hero, &export).unwrap();
+    assert_eq!(press(&mut game, "R")["panel"]["accounts"]["enabled"], true);
+    assert_eq!(
+        press(&mut game, "Enter")["panel"]["accounts"]["confirm"],
+        true
+    );
+    fs::rename(&export, &moved).unwrap();
+    let stale = press(&mut game, "Enter");
+    assert_eq!(stale["panel"]["accounts"]["warning"], CHANGED);
+    assert_eq!(stale["panel"]["accounts"]["enabled"], false);
+    assert_eq!(fs::read_dir(&base).unwrap().count(), 0);
+    let retry = press(&mut game, &format!("QuestImport:{}", moved.display()));
+    assert_eq!(retry["panel"]["accounts"]["enabled"], true);
+    assert_eq!(retry["panel"]["accounts"]["confirm"], false);
+    assert_eq!(fs::read(&moved).unwrap(), fs::read(&hero).unwrap());
+}
+
+#[test]
+fn terminal_roots_remain_protected_when_reviewing_another_export() {
+    // Test actual boot flags in a child so environment changes never leak
+    // to a concurrent session. Both the home and the project are disposable.
+    const CHILD: &str = "QUEST_TEST_IMPORT_ROOT";
+    if let Ok(scenario) = std::env::var(CHILD) {
+        let temp = std::env::current_dir().unwrap();
+        assert_eq!(
+            temp.parent(),
+            Some(std::env::temp_dir().canonicalize().unwrap().as_path())
+        );
+        assert!(temp
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .strip_prefix("quest-copy-")
+            .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())));
+        let workspace = temp.join("workspace");
+        let base = workspace.join("game/Unreal/Saved/QuestProfiles");
+        assert_eq!(quest::core::paths::get_quest_dir().unwrap(), base);
+        assert_eq!(configured_source(), temp.join("CLI saves/scout.json"));
+        let mut game = crate::Session::new();
+        game.resume().unwrap();
+        if scenario == "redirect" {
+            // The terminal root moves after preview and before confirmation.
+            assert_eq!(
+                press(&mut game, "Enter")["panel"]["accounts"]["confirm"],
+                true
+            );
+            let alias = temp.join("moving");
+            fs::remove_file(&alias).unwrap();
+            symlink(&workspace, &alias).unwrap();
+            let blocked = press(&mut game, "Enter");
+            let pane = &blocked["panel"]["accounts"];
+            assert_eq!(pane["enabled"], false);
+            assert!(pane["warning"].as_str().unwrap().contains("terminal"));
+            assert!(game.ui.profiles.files.as_ref().unwrap().check().is_err());
+            assert!(Writable::open(&base).is_err());
+            assert!(remember(&base, ".active-account", "local").is_err());
+            press(&mut game, "Down");
+            assert!(press(&mut game, "Enter")["panel"]["accounts"]["warning"]
+                .as_str()
+                .unwrap()
+                .contains("terminal"));
+            assert_eq!(fs::read_dir(base).unwrap().count(), 0);
+            return;
+        }
+        for key in ["", "Tab", "N", "Enter"] {
+            let frame = press(&mut game, key);
+            let lobby = &frame["panel"]["lobby"];
+            assert_eq!(lobby["readOnly"], true);
+            assert_eq!(lobby["canSwitch"], false);
+            assert_eq!(lobby["canCreate"], false);
+            assert!(frame["saveWarning"].as_str().unwrap().contains("terminal"));
+        }
+        assert!(game.library.is_none() && game.ui.profiles.files.is_none());
+        press(&mut game, "Escape");
+        assert!(game.ui.quit);
+        game.save();
+        assert!(!base.parent().unwrap().exists());
+        return;
+    }
+    let homes = Homes::new();
+    let hero = homes.save("Scout");
+    let original = contents(&homes.cli);
+    let temp = homes.tmp.canonicalize().unwrap();
+    let workspace = temp.join("workspace");
+    let project = workspace.join("game/Unreal");
+    fs::create_dir_all(&project).unwrap();
+    symlink(&workspace, temp.join("alias")).unwrap();
+    symlink(&homes.cli, temp.join("moving")).unwrap();
+    for (scenario, terminal, configured) in [
+        ("custom", "workspace", "CLI saves"),
+        ("alias", "alias", "CLI saves"),
+        (
+            "alias with missing suffix",
+            "alias/game/Unreal/Saved",
+            "CLI saves",
+        ),
+        ("override", "CLI saves", "alias"),
+        ("redirect", "moving", "CLI saves"),
+    ] {
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "cli_save::tests::terminal_roots_remain_protected_when_reviewing_another_export",
+            ])
+            .current_dir(&temp)
+            .env(CHILD, scenario)
+            .env("HOME", &temp)
+            .env("QUEST_DIR", project.join("Saved/QuestProfiles"))
+            .env("QUEST_UNREAL_SAVE", "1")
+            .env("QUEST_UNREAL_ROSTER", "1")
+            .env("QUEST_IMPORT_REVIEW", "1")
+            .env("QUEST_IMPORT_SOURCE", hero.canonicalize().unwrap())
+            .env("QUEST_TERMINAL_ROOT", temp.join(terminal))
+            .env("QUEST_CLI_DIR", temp.join(configured))
+            .output()
+            .unwrap();
+        let out = String::from_utf8_lossy(&result.stdout);
+        assert!(
+            result.status.success() && out.contains("1 passed"),
+            "{scenario}: {out} {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert_eq!(original, contents(&homes.cli));
     }
 }
 

@@ -153,7 +153,7 @@ impl Library {
             warning: String::new(),
             confirm: false,
         };
-        picker.inspect(&self.source);
+        picker.inspect(&self.source, &self.base);
         self.picker = Some(picker);
     }
 
@@ -183,10 +183,10 @@ impl Library {
 }
 
 impl Picker {
-    fn inspect(&mut self, source: &Path) {
+    fn inspect(&mut self, source: &Path, root: &Path) {
         self.confirm = false;
         self.warning.clear();
-        self.preview = match cli_save::inspect(source) {
+        self.preview = match cli_save::inspect_for(source, root) {
             Ok(snapshot) => Some(snapshot),
             Err(message) => {
                 self.warning = message;
@@ -208,21 +208,26 @@ impl Session {
     }
 
     pub(crate) fn start_roster(&mut self, base: &Path) -> Option<()> {
-        let source = cli_save::configured_source();
-        self.start_roster_from(
+        if let Err(reason) = self.start_roster_from(
             base,
-            source,
+            cli_save::configured_source(),
             std::env::var("QUEST_IMPORT_REVIEW").as_deref() == Ok("1"),
-        )
+        ) {
+            // Keep the bridge alive to display the actual boot failure. An
+            // untrusted base has no picker, manager or writable game state.
+            self.library = None;
+            self.protect_roster(reason);
+        }
+        Some(())
     }
     pub(crate) fn start_roster_from(
         &mut self,
         base: &Path,
         source: PathBuf,
         preview: bool,
-    ) -> Option<()> {
-        cli_save::prepare_root(base, &source).ok()?;
-        directory(base, LOCAL)?;
+    ) -> Result<(), String> {
+        cli_save::prepare_root(base, &source)?;
+        directory(base, LOCAL).ok_or("Cannot open Unreal profiles. Check folder permissions.")?;
         let previous = last_account(base);
         let mut unavailable = previous.is_none();
         let mut library = Library {
@@ -241,7 +246,12 @@ impl Session {
             self.protect_roster(reason);
         } else if unavailable {
             // Keep the selection marker intact so a restored copy reopens.
-            self.ui.profiles.lobby.as_mut()?.warning =
+            self.ui
+                .profiles
+                .lobby
+                .as_mut()
+                .ok_or("Cannot open local heroes.")?
+                .warning =
                 "Could not open the previous copy. Showing local heroes. Press Tab for accounts."
                     .into();
         }
@@ -249,7 +259,7 @@ impl Session {
             library.browse();
         }
         self.library = Some(library);
-        Some(())
+        Ok(())
     }
 
     fn open_roster(&mut self, dir: &Path) -> Result<(), String> {
@@ -306,14 +316,14 @@ impl Session {
                 picker.cursor = (picker.cursor + if key == "Up" { length - 1 } else { 1 }) % length;
                 picker.warning.clear();
                 if picker.cursor == 0 {
-                    picker.inspect(&library.source);
+                    picker.inspect(&library.source, &library.base);
                 }
                 return true;
             }
             if let Some(path) = key.strip_prefix("QuestImport:").filter(|p| !p.is_empty()) {
                 library.source = PathBuf::from(path);
                 picker.cursor = 0;
-                picker.inspect(&library.source);
+                picker.inspect(&library.source, &library.base);
                 return true;
             }
             if matches!(key, "R" | "Text:r" | "Text:R") {

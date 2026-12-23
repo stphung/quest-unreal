@@ -1,21 +1,27 @@
 #!/bin/bash
 # Uncooked local playtest, using the installed macOS editor runtime.
 set -euo pipefail
-# Capture the terminal's source before changing directories or giving
-# Unreal its own writable profile. Only the in-game confirmation copies it.
-cli_source="${QUEST_CLI_DIR:-${QUEST_DIR:-$HOME/.quest}}"
-unset QUEST_IMPORT_REVIEW
+# Preserve the terminal's own save directory even when reviewing a separate
+# export. Resolve relative paths before changing to the Unreal project.
+quest_cli_path() {
+    local path="$1"
+    if [[ -z "${path//[[:space:]]/}" ]]; then path="$HOME/.quest"; fi
+    if [[ "$path" != /* ]]; then path="$PWD/$path"; fi
+    printf '%s' "$path"
+}
+QUEST_TERMINAL_ROOT="$(quest_cli_path "${QUEST_DIR:-}")"
+QUEST_CLI_DIR="$(quest_cli_path "${QUEST_CLI_DIR:-$QUEST_TERMINAL_ROOT}")"
+export QUEST_TERMINAL_ROOT QUEST_CLI_DIR
+unset QUEST_IMPORT_REVIEW QUEST_IMPORT_SOURCE
 if [[ "${1:-}" == --import-cli ]]; then
     export QUEST_IMPORT_REVIEW=1
     shift
     if [[ $# -gt 0 && "$1" != -* ]]; then
-        cli_source="$1"
+        QUEST_IMPORT_SOURCE="$(quest_cli_path "$1")"
+        export QUEST_IMPORT_SOURCE
         shift
     fi
 fi
-if [[ -z "${cli_source//[[:space:]]/}" ]]; then cli_source="$HOME/.quest"; fi
-if [[ "$cli_source" != /* ]]; then cli_source="$PWD/$cli_source"; fi
-export QUEST_CLI_DIR="$cli_source"
 cd "$(dirname "$0")"
 engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.9}/Engine"
 project="$PWD/Quest.uproject"

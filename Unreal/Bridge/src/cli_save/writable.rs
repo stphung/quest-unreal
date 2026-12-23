@@ -20,54 +20,115 @@ use std::{
 
 const CHANGED: &str = "Hero or shared files changed. Reopen the account with Tab before saving.";
 const FAILED: &str = "Could not save. Check free space and permissions before reopening with Tab.";
-const UNSAFE: &str = "Choose a separate Unreal profiles folder outside the CLI saves.";
+const UNSAFE: &str =
+    "Unreal profiles overlap terminal Quest saves. Keep Saved/QuestProfiles outside the terminal save folder.";
+
+fn configured(key: &str) -> Option<PathBuf> {
+    std::env::var_os(key)
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+}
+
+fn default_cli() -> Option<PathBuf> {
+    std::env::home_dir().map(|home| home.join(".quest"))
+}
 
 pub(crate) fn configured_source() -> PathBuf {
-    std::env::var_os("QUEST_CLI_DIR")
-        .filter(|x| !x.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|h| h.join(".quest")))
+    configured("QUEST_IMPORT_SOURCE")
+        .or_else(|| configured("QUEST_CLI_DIR"))
+        .or_else(|| configured("QUEST_TERMINAL_ROOT"))
+        .or_else(default_cli)
         .unwrap_or_default()
 }
 
-// Do not create even an empty directory under an original save location.
-// Resolve only existing parent folders, before creating the missing suffix.
-pub(crate) fn prepare_root(path: &Path, source: &Path) -> Result<(), String> {
-    let full = std::path::absolute(path).map_err(|_| UNSAFE)?;
-    let mut existing = full.as_path();
+// Keep the existing part canonical even if a configured root has moved or has
+// never been created. A missing suffix must not escape via a parent component.
+fn existing_prefix(path: &Path) -> Result<(&Path, &Path), String> {
+    let mut existing = path;
     while matches!(fs::symlink_metadata(existing), Err(e) if e.kind()==io::ErrorKind::NotFound) {
         existing = existing.parent().ok_or(UNSAFE)?;
     }
-    let mut parent = Folder::open(existing)?;
-    let suffix = full.strip_prefix(existing).map_err(|_| UNSAFE)?;
-    let destination = parent.path.join(suffix);
+    let suffix = path.strip_prefix(existing).map_err(|_| UNSAFE)?;
+    if suffix
+        .components()
+        .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(UNSAFE.into());
+    }
+    Ok((existing, suffix))
+}
+
+// Review paths can change, but the real CLI locations stay protected even
+// when the launcher is explicitly pointed at a different file. Check again
+// before publishing a copy, recovering an account or making a live save.
+pub(super) fn protect_terminal(destination: &Path) -> Result<(), String> {
     if destination.iter().any(|p| p.eq_ignore_ascii_case(".quest")) {
         return Err(UNSAFE.into());
     }
-    let default = std::env::home_dir().map(|h| h.join(".quest"));
-    for root in [Some(source), default.as_deref()]
-        .into_iter()
-        .flatten()
-        .filter(|p| !p.as_os_str().is_empty())
+    for root in [
+        default_cli(),
+        configured("QUEST_TERMINAL_ROOT"),
+        configured("QUEST_CLI_DIR"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<std::collections::BTreeSet<_>>()
     {
-        // Resolve an alias to the normal CLI directory too. Only compare its
-        // location here. No hero, shared data or link target file is opened.
-        let root = root
+        let full = std::path::absolute(root).map_err(|_| UNSAFE)?;
+        let (existing, suffix) = existing_prefix(&full)?;
+        let root = existing
             .canonicalize()
-            .or_else(|_| std::path::absolute(root))
-            .map_err(|_| UNSAFE)?;
-        // A selected hero also imports the shared saves beside it. Check
-        // that same directory boundary before creating any profile folders,
-        // just as Snapshot::publish does when the copy is confirmed.
-        let root = if root.is_file() {
-            root.parent().ok_or(UNSAFE)?
-        } else {
-            root.as_path()
-        };
-        if destination.starts_with(root) || root.starts_with(&destination) {
+            .map_err(|_| {
+                "Cannot verify the terminal save path. Check its location and permissions."
+            })?
+            .join(suffix);
+        if destination.starts_with(&root) || root.starts_with(destination) {
             return Err(UNSAFE.into());
         }
     }
+    Ok(())
+}
+
+// A loose hero export may be in a broad folder such as the user's home.
+// Only that file and its shared siblings are read. The writable tree must
+// have its own existing project directory strictly below that folder.
+pub(super) fn separate_project(destination: &Path, source: &Path) -> bool {
+    destination.ends_with("Saved/QuestProfiles")
+        && destination.ancestors().nth(2).is_some_and(|project| {
+            project != source && project.starts_with(source) && project.is_dir()
+        })
+}
+
+pub(super) fn check_selection(destination: &Path, source: &Path) -> Result<(), String> {
+    // Missing exports go to the picker, where a replacement can be chosen.
+    let Ok(selected) = source.canonicalize() else {
+        return Ok(());
+    };
+    let folder = if selected.is_file() {
+        let folder = selected.parent().ok_or(UNSAFE)?;
+        if separate_project(destination, folder) {
+            return Ok(());
+        }
+        folder
+    } else {
+        selected.as_path()
+    };
+    if folder.starts_with(destination) || destination.starts_with(folder) {
+        return Err(
+            "Choose a separate export file or a save folder outside Unreal profiles.".into(),
+        );
+    }
+    Ok(())
+}
+
+// Do not create even an empty directory under an original save location.
+pub(crate) fn prepare_root(path: &Path, source: &Path) -> Result<(), String> {
+    let full = std::path::absolute(path).map_err(|_| UNSAFE)?;
+    let (existing, suffix) = existing_prefix(&full)?;
+    let mut parent = Folder::open(existing)?;
+    let destination = parent.path.join(suffix);
+    protect_terminal(&destination)?;
+    check_selection(&destination, source)?;
     for name in suffix {
         parent = parent.child(name)?;
     }
@@ -82,6 +143,7 @@ pub(crate) fn read_marker(dir: &Path, name: &str) -> io::Result<String> {
 
 pub(crate) fn remember(dir: &Path, name: &str, id: &str) -> Result<(), String> {
     let root = Folder::open(dir)?;
+    protect_terminal(&root.path)?;
     let _lock = root.lock()?;
     let existing = match root.read(name.as_ref(), 64) {
         Ok((stamp, _)) => Some(stamp),
@@ -114,6 +176,7 @@ pub(crate) struct Writable {
 impl Writable {
     pub(crate) fn open(path: &Path) -> Result<Self, String> {
         let folder = Folder::open(path)?;
+        protect_terminal(&folder.path)?;
         let _lock = folder.lock()?;
         recovery::finish_pending(&folder)?;
         // Check all links before the stock selector attempts any path reads.
@@ -166,6 +229,7 @@ impl Writable {
     }
 
     pub(crate) fn check(&self) -> Result<(), String> {
+        protect_terminal(&self.folder.path)?;
         if Folder::open(&self.location)?.id != self.folder.id
             || recovery::pending(&self.folder)
             || self.folder.profile_files()? != self.files

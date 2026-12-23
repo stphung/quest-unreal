@@ -50,6 +50,7 @@ pub(crate) struct Snapshot {
     origin: PathBuf,
     directory: PathBuf,
     folder_id: Identity,
+    single_file: bool,
     files: Vec<Save>,
     summary: Value,
 }
@@ -216,16 +217,31 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
     heroes.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
     let heroes: Vec<_> = heroes.into_iter().map(|(_, v)| v).collect();
     shared.sort_by_key(|label| SHARED.iter().position(|(_, l)| label == l));
+    let missing: Vec<_> = SHARED
+        .iter()
+        .map(|(_, name)| *name)
+        .filter(|name| !shared.contains(name))
+        .collect();
     if !folder.unchanged() || !files.iter().all(|f| folder.verify(&f.source, &f.stamp)) {
         return Err(CHANGED.into());
     }
     Ok(Snapshot {
+        single_file: chosen.is_some(),
         origin,
         directory: folder.path,
         folder_id: folder.id,
         files,
-        summary: json!({"heroes":heroes,"shared":shared,"warnings":warnings}),
+        summary: json!({"heroes":heroes,"shared":shared,"missing":missing,"warnings":warnings}),
     })
+}
+
+// Reject a folder overlap before scanning its contents. Recheck the frozen
+// selection on confirmation even if the source was selected in the UI.
+pub(crate) fn inspect_for(source: &Path, root: &Path) -> Result<Snapshot, String> {
+    let destination = Folder::open(root)?;
+    writable::protect_terminal(&destination.path)?;
+    writable::check_selection(&destination.path, source)?;
+    inspect(source)
 }
 
 impl Snapshot {
@@ -239,7 +255,10 @@ impl Snapshot {
         if source.id != self.folder_id {
             return Err(CHANGED.into());
         }
-        if source.overlaps(&root) {
+        writable::protect_terminal(&root.path)?;
+        if source.overlaps(&root)
+            && !(self.single_file && writable::separate_project(&root.path, &source.path))
+        {
             return Err("Choose CLI saves outside the Unreal profiles folder.".into());
         }
         // Confirm the same files, raw bytes and identities that were shown.
@@ -283,6 +302,7 @@ impl Snapshot {
             .map_err(|_| FAILED)?
             .as_nanos();
         let name = format!("import-{ticks}");
+        writable::protect_terminal(&root.path)?;
         stage.finish(&name).map_err(|_| FAILED)?;
         Ok(name)
     }

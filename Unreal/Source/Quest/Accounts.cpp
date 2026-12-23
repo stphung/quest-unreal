@@ -130,12 +130,21 @@ void Board::Accounts()
 
     if (Copy && Enabled)
     {
-        Text(TEXT("SHARED PROGRESS"), X, 517, 14, Ink, false, true, W, 123);
+        Text(TEXT("SHARED PROGRESS"), X, 507, 14, Ink, false, true, W, 123);
         TArray<FString> Files;
         for (auto &Item : Shared)
             Files.Add(Item->AsString());
-        Text(Files.IsEmpty() ? TEXT("No shared files found") : FString::Join(Files, TEXT("   •   ")), X, 552,
-             19, Ivory, false, true, W);
+        const List *Missing = nullptr;
+        TArray<FString> Absent;
+        if (Details->TryGetArrayField(TEXT("missing"), Missing))
+            for (const auto &Item : *Missing)
+                Absent.Add(Item->AsString());
+        Text(Files.IsEmpty() ? TEXT("No shared files found beside the hero save.")
+                             : FString::Join(Files, TEXT("   •   ")),
+             X, Absent.IsEmpty() ? 548 : 535, 19, Ivory, false, true, W);
+        if (!Absent.IsEmpty())
+            Text(TEXT("Will start fresh     /     ") + FString::Join(Absent, TEXT("   •   ")), X, 565, 18,
+                 Sun, false, true, W);
     }
     else if (Copy)
     {

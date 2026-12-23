@@ -174,10 +174,12 @@ with TemporaryDirectory() as tmp:
         exported.write_bytes(original[hero.lower()+'.json'])
         (cli / 'achievements.json').write_bytes(original['achievements.json'])
         source = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in cli.iterdir()}
-        review = press('Tab', 'QuestImport:' + str(exported))['panel']['accounts']
+        shots['PartialImport'] = press('Tab', 'QuestImport:' + str(exported))
+        review = shots['PartialImport']['panel']['accounts']
         assert review['enabled'] and not review['confirm']
         assert [h['name'] for h in review['details']['heroes']] == [hero]
         assert review['details']['shared'] == ['Achievements']
+        assert review['details']['missing'] == ['Haven', 'Soulforge', 'The Deep', 'Loom of Worlds']
         assert press('Enter')['panel']['accounts']['confirm']
         assert not press('Escape')['panel']['accounts']['confirm']
         assert not list(save.glob('import-*'))
