@@ -5,7 +5,7 @@ from statistics import mean
 from subprocess import Popen, PIPE
 
 clip = Path(__file__).resolve().parent.parent / 'Departure-Takeoff.mp4'
-# At 1:03 a region around the centre cabin window excludes the other two.
+# At 1:21 a region around the centre cabin window excludes the other two.
 # A moving search area follows its expected position. Use the bright pixels
 # inside it to measure the actual motion, independent of the 3D geometry.
 def window(frame, dt):
@@ -35,7 +35,7 @@ def exhaust(frame):
 
 
 points, jets = [], []
-cmd = ['ffmpeg','-v','error','-ss','6.5','-i',str(clip),'-frames:v','97',
+cmd = ['ffmpeg','-v','error','-ss','24.5','-i',str(clip),'-frames:v','97',
        '-vf','crop=1000:620:0:160','-pix_fmt','gray','-f','rawvideo','-']
 with Popen(cmd,stdout=PIPE) as proc:
     for i in range(97):
@@ -52,6 +52,6 @@ for i in range(0,96,24):
     xx,yy = points[i+24]
     motion = degrees(atan2(y-yy,xx-x))
     angle = mean(jets[i:i+24])
-    print(f"{61.5+i/24:.1f}–{62.5+i/24:.1f}s  window {motion:.2f}°  wake {angle:.2f}°")
+    print(f"{79.5+i/24:.1f}–{80.5+i/24:.1f}s  window {motion:.2f}°  wake {angle:.2f}°")
     if xx <= x or yy >= y or abs(angle-motion) > 1:
         raise ValueError("Check the direction of flight in the export")

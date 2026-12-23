@@ -160,6 +160,20 @@ fragment Q paint(Out v [[stage_in]],constant U &h [[buffer(1)]]){
  if(t>=21.75&&t<25.3&&length(v.n)>1.7){
  P px=(v.pos.xy/h.time.z-P(.5,.25))*P(2,-2);
  c=mix(fabric(px,t),c,weaveFade(t,px));}
+ if(h.planet.w<0.){
+  float depth=dot(-d,h.f);
+  float blur=smoothstep(.12,.79,abs(1.-h.planet.x/max(.018,depth))*h.planet.y);
+  float nearby=1.-smoothstep(1.6,4.,depth/h.planet.x);
+  if(base.x>=0.){
+   V key=normalize(h.r*.71+h.u*.39-h.f*.4);
+   float bevel=pow(max(0.,dot(n,normalize(key+view))),18.);
+   c*=.76+.13*max(k,0.);
+   c+=nearby*(V(.13,.34,.55)*(.16+1.8*rim)*(.17+max(0.,-dot(n,h.r)))+
+             V(1.,.62,.27)*(.27*bevel+base.x*max(0.,dot(n,key))*.12));
+   c+=V(.99,.37,.061)*h.planet.z*(base.r+.32)*(.12+max(0.,dot(n,-h.u))+.3*rim)*nearby;
+  }
+  return Q(c,blur);
+ }
  return Q(c,1);
 }
 kernel void shine(texture2d<float,access::read> im [[texture(0)]], texture2d<float,access::write> target [[texture(1)]],uint2 id [[thread_position_in_grid]]){
@@ -171,6 +185,21 @@ kernel void finish(texture2d<float,access::read> im [[texture(0)]], texture2d<fl
  V b=0;P dir=P(.7,.7);
  for(int i=0;i<28;i++){float f=(i+.5)/28.;b+=bright.sample(samp,uv+dir*P(.096,.192)*f*f).rgb;dir=P(-.73737*dir.x-.67549*dir.y,.67549*dir.x-.73737*dir.y);}
  V c=im.read(id).rgb+.91*b/28.;
+ if(h.planet.w<0.){
+  Q src=im.read(id);
+  float radius=src.w*.0052*h.time.z;
+  if(radius>.45){
+   V soft=src.rgb;
+   P offset=P(1.,0.);
+   for(int j=1;j<=30;j++){
+    offset=P(-.73737*offset.x-.67549*offset.y,.67549*offset.x-.73737*offset.y);
+    P pixel=clamp(P(id)+.5+offset*radius*sqrt(float(j)/30.),P(0),P(h.time.z-1,h.time.z*.5-1));
+    soft+=im.read(uint2(pixel)).rgb;
+   }
+   c+=soft/31.-src.rgb;
+  }
+  c*=1.-.21*smoothstep(.41,1.,length(p*P(1.,1.53)));
+ }
  P e=p-h.engine.xy;
  float d=length(e);
  if(t>=44.46&&t<64.){

@@ -27,7 +27,7 @@ float rnd(float a,float b){return a+(b-a)*rnd();}
 V jitter(){return V{rnd(-1,1),rnd(-1,1),rnd(-1,1)};}
 struct Uniform{V eye,r,u,f;Q time;Q sun;Q planet;Q engine;Q fx;};
 Uniform h;
-float T; int W,H;
+float T,launchTime=-1; int W,H;
 void camera(V eye,V target,float lens=1.45f,float roll=0){
  V f=unit(target-eye),r=unit(cross(f,Y)),u=cross(r,f);
  h.eye=eye;h.r=r*cosf(roll)+u*sinf(roll);h.u=u*cosf(roll)-r*sinf(roll);h.f=f;h.time.y=lens;
@@ -35,7 +35,7 @@ void camera(V eye,V target,float lens=1.45f,float roll=0){
 Q screen(V p,float intensity){V d=p-h.eye;float w=h.time.y/max(.01f,dot(h.f,d));return {dot(h.r,d)*w,dot(h.u,d)*w,intensity,w};}
 struct Pt { V p,n,c; };
 vector<Pt> model;
-struct Transform {V o=O,x=X,y=Y,z=Z; V vec(V a){return a.x*x+a.y*y+a.z*z;}V at(V a){return o+vec(a);}};
+struct Transform {V o=O,x=X,y=Y,z=Z; V vec(V a)const{return a.x*x+a.y*y+a.z*z;}V at(V a)const{return o+vec(a);}};
 Transform tr;
 inline void vtx(V p,V n,V c){model.push_back({tr.at(p),tr.vec(n),c});}
 inline void tri(V a,V b,V c,V col){V n=unit(cross(b-a,c-a));vtx(a,n,col);vtx(b,n,col);vtx(c,n,col);}
@@ -61,7 +61,21 @@ void tube(const vector<V>&p, const vector<float>&r,V c,int sides=8,float flute=0
  }
 }
 void line(V a,V b,float r,V c,int sides=6){tube({a,b},{r},c,sides);}
-void ring(V p,V a,V b,float r,float w,V c,int n=64){vector<V> path;for(int i=0;i<=n;i++){float u=i*tau/n;path.push_back(p+r*(a*cosf(u)+b*sinf(u)));}tube(path,{w},c,8);}
+void ring(V p,V a,V b,float r,float w,V c,int n=64){
+ if(launchTime>=55 && launchTime<78.13f){
+  V nrm=unit(cross(a,b));
+  for(int i=0;i<n;i++){
+   V u=a*cosf(i*tau/n)+b*sinf(i*tau/n),v=a*cosf((i+1)*tau/n)+b*sinf((i+1)*tau/n);
+   V s=unit(cross(-a*sinf(i*tau/n)+b*cosf(i*tau/n),nrm));
+   V t=unit(cross(-a*sinf((i+1)*tau/n)+b*cosf((i+1)*tau/n),nrm));
+   auto pt=[&](V d,V g,int j){V norm=g*cosf(j*tau/10)+nrm*sinf(j*tau/10);vtx(p+d*r+w*norm,norm,c);};
+   for(int j=0;j<10;j++){
+    pt(u,s,j);pt(v,t,j);pt(u,s,j+1);pt(u,s,j+1);pt(v,t,j);pt(v,t,j+1);
+   }
+  }
+  return;
+ }
+ vector<V> path;for(int i=0;i<=n;i++){float u=i*tau/n;path.push_back(p+r*(a*cosf(u)+b*sinf(u)));}tube(path,{w},c,8);}
 void ball(V p,V s,V col,int n=12){
  for(int i=0;i<n;i++){float a=tau*i/n,b=a+tau/n;auto pt=[&](int k,float t){float e=k*tau/n-PI*.5f;return V{cosf(t)*cosf(e),sinf(e),sinf(t)*cosf(e)};};
  for(int j=0;j<n/2;j++)for(auto v:{pt(j,a),pt(j,b),pt(j+1,a),pt(j+1,a),pt(j,b),pt(j+1,b)})vtx(p+s*v,unit(v/s),col);}
@@ -69,18 +83,27 @@ void ball(V p,V s,V col,int n=12){
 V light(V c){return -c;}
 V amber={1,.51,.15},brass=rgb(0xbc8140),gold=rgb(0xf2bb67),oak=rgb(0x673827),slate=rgb(0x38405a),iron=rgb(0x282231);
 void scene(float);
+#include "controls.hpp"
 #include "world.hpp"
 #include "ship.hpp"
 #include "bough.hpp"
 #include "weave.hpp"
 #include "lift.hpp"
 #include "cut.hpp"
+#include "launch.hpp"
+void filmFrame(float t){
+ const float action=t<18?t*(2.f/3.f):t<26?t-6:t<35?20+(t-26)/3:t-12;
+ launchTime=-1;
+ if(t>=55&&t<81.f)launchSequence(t);
+ else scene(t>=81.f?action-18:action);
+ T=t;
+}
 struct Cue{float start,end; const char *line;};
 Cue cues[]={
 {1.05,5.75,"The Origin Thread has spoken."},{6.17,11.12,"This branch of Yggdrasil is dying."},{11.5,17.71,"Everything you built was preparation for this moment."},
 {18.5,22.6,"The Loom unweaves itself."},{23,28.33,"Twenty-eight patterns unspool into something new."},{29.14,34.66,"Woven fate becomes woven hull."},
 {35.1,39.65,"Reality folds. The Deep's roots become a keel."},{39.87,45.52,"Haven's stones become ballast. The forge becomes an engine."},{45.74,50,"A vessel takes shape from everything you were."},
-{50.2,53.57,"A signal from 10,000 light-years away."},{53.76,58.12,"A living branch. The last hope of a dying tree."},{58.48,61.86,"The Vessel launches into the void."}};
+{50.2,53.57,"A signal from 10,000 light-years away."},{53.76,58.12,"A living branch. The last hope of a dying tree."},{76.48,79.86,"The Vessel launches into the void."}};
 id<MTLDevice> gpu;
 id<MTLTexture> tex(int w,int h,MTLPixelFormat fmt,MTLTextureUsage us){
  auto d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:fmt width:w height:h mipmapped:NO];d.usage=us;
@@ -125,8 +148,7 @@ int main(int argc,char**argv){ @autoreleasepool{
  vector<uint32_t> pixels(W*H);
  auto pass=[MTLRenderPassDescriptor renderPassDescriptor];pass.colorAttachments[0].texture=hdr;pass.colorAttachments[0].storeAction=MTLStoreActionStore;pass.colorAttachments[0].loadAction=MTLLoadActionDontCare;pass.depthAttachment.texture=depth;pass.depthAttachment.loadAction=MTLLoadActionClear;pass.depthAttachment.clearDepth=1.;
  auto render=[&](float t){ @autoreleasepool{
- float action=t<18?t*(2.f/3.f):t<26?t-6:t<35?20+(t-26)/3:t-12;
- scene(action);T=t;title();
+ filmFrame(t);title();
  auto buf=[gpu newBufferWithBytes:model.data() length:model.size()*sizeof(Pt) options:MTLResourceStorageModeShared];
  auto cm=[q commandBuffer];auto enc=[cm renderCommandEncoderWithDescriptor:pass];
  [enc setVertexBytes:&h length:sizeof(h) atIndex:1];[enc setFragmentBytes:&h length:sizeof(h) atIndex:1];

@@ -1,6 +1,6 @@
 ;FFMETADATA1
-title=Quest   •   Departure V
-comment=Act I finale / 3D animatic / Revision 05
+title=Quest   •   Departure VI
+comment=Act I finale / 3D animatic / Revision 06
 [CHAPTER]
 TIMEBASE=1/1000
 START=0
@@ -29,15 +29,30 @@ title=The signal
 [CHAPTER]
 TIMEBASE=1/1000
 START=55000
-END=66708
-title=Launch
+END=60542
+title=Commitment
 [CHAPTER]
 TIMEBASE=1/1000
-START=66708
-END=76000
-title=The dying branch
+START=60542
+END=66667
+title=Lockworks
 [CHAPTER]
 TIMEBASE=1/1000
-START=76000
-END=84000
+START=66667
+END=74500
+title=The Forge
+[CHAPTER]
+TIMEBASE=1/1000
+START=74500
+END=84708
+title=Ignition
+[CHAPTER]
+TIMEBASE=1/1000
+START=84708
+END=94000
+title=Yggdrasil
+[CHAPTER]
+TIMEBASE=1/1000
+START=94000
+END=102000
 title=First light

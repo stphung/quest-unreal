@@ -15,7 +15,10 @@ int main(){
  assert(length(locked.at(pin)-cradlePose(46.55f).at(pin))<1e-5f);
  assert(length(locked.x-rot(X,launchAngle))<1e-5f);
  assert(length(locked.o-cradlePose(release).o)<1e-5f);
- for(auto range:{pair<int,int>{60,76},pair<int,int>{76,84}}){
+ // The first four frames of ignition are looking into the nozzle.
+ // Check the side camera starting at the flash cut, then the wide shot.
+ for(auto range:{pair<int,int>{78,94},pair<int,int>{94,102}}){
+ const int startFrame=range.first*24+(range.first==78?4:0);
  P prev{},first{},end{};
  float worst=0, speed=1e6, bowSpeed=1e6, lastBowX=0, miss=0, wakeError=0;
  int samples=0;
@@ -24,14 +27,14 @@ int main(){
  P previousHome{};
  float depth=0,homeTravel=0,maxSideSlip=0;
  int profiles=0;
- for(int i=range.first*24;i<range.second*24;i++){
- scene(i/24.f-12);
+ for(int i=startFrame;i<range.second*24;i++){
+ filmFrame(i/24.f);
  // The hero is local to the deck. Its forward direction is the ship axis.
  V axis=-unit(tr.z);
  P engine=xy(h.engine);
  V nozzle=h.eye+(h.f*h.time.y+h.u*engine.y+h.r*engine.x)/h.engine.w;
  P bow=xy(screen(nozzle+axis*12.f,1)),fore=simd::normalize(bow-engine);
- if(i>=1601&&i<1824){
+ if(i>=2033&&i<2256){
    // Home and the Vessel live at different, fixed depths in profile.
    // Test camera travel and the actual projected centre vs the wake.
    if(!profiles){
@@ -48,7 +51,7 @@ int main(){
    previousHome=xy(h.planet);
    ++profiles;
  }
- if(i>60*24){
+ if(i>=startFrame){
    // Derive the plume direction from points on the rendered core and
    // the first opposed pair, separately from the projected ship heading.
    for(V point:{jetCentre,(jetPair[0]+jetPair[1])*.5f}){
@@ -59,20 +62,20 @@ int main(){
      samples++;
    }
  }
- if(range.first==76)miss=max(miss,simd::length(fore-simd::normalize(xy(h.sun)-engine)));
- if(i!=range.first*24){
+ if(range.first==94)miss=max(miss,simd::length(fore-simd::normalize(xy(h.sun)-engine)));
+ if(i!=startFrame){
  P dp=engine-prev;P move=simd::normalize(dp);
  speed=min(speed,simd::dot(dp,fore)*960.f);
  bowSpeed=min(bowSpeed,(bow.x-lastBowX)*960.f);
  worst=max(worst,abs(atan2f(move.y*fore.x-move.x*fore.y,simd::dot(move,fore)))*180.f/PI);
  }else first=engine;
- if(i>=62*24 && i<=67*24 && i%24==0)
+ if(i>=80*24 && i<=85*24 && i%24==0)
  printf("At %ds engine (%.2f, %.2f) in output pixels\n",i/24,960*(1+engine.x),480-960*engine.y);
  end=prev=engine;lastBowX=bow.x;
  }
  printf("%d-%ds: min engine advance %.3f, min bow advance %.3f px/frame; worst deviation %.3f degrees; heading residual %.6f\n",range.first,range.second,speed,bowSpeed,worst,miss);
  printf("Core and ribbon direction: %d samples, worst deviation %.4f degrees\n",samples,wakeError);
- if(range.first==60){
+ if(range.first==78){
    printf("%d profile frames: %.1f px of home travel, %.4f px cross-track drift\n",profiles,homeTravel,maxSideSlip);
    assert(profiles==223 && homeTravel>0 && maxSideSlip<.02f);
  }

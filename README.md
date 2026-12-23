@@ -1,38 +1,46 @@
-# Quest • Departure V
+# Quest • Departure VI
 
-Act I exit, animatic 05. Open Review.html beside Quest-Departure-05.mp4 to review the film or loop a chapter. Click a thumbnail or use 1–8. The launch button starts at 0:55. Departure-Takeoff.mp4 is the last 29 seconds on their own. Space pauses, the arrow keys step frames, and the readout gives the current time in minutes, seconds and hundredths.
+Act I exit, animatic 06. Open Review.html beside Quest-Departure-06.mp4. Choose **Watch the launch** to start at 0:55, or watch Departure-Takeoff.mp4 for the last 47 seconds on their own. Thumbnails jump to all eleven chapters. Space pauses, the arrow keys step frames and 1–9 select the first nine chapters.
 
-Press 7 to review the revised flight from 1:06.71 to 1:16 (0:11.71–0:21 in the short clip). The side camera follows the ship along the engine line. Yggdrasil stays fixed in the scene. Its mountains and bridge drift past at their natural depths, and the stars beyond move much more slowly. Only the final cut changes the viewing direction.
+## Where to resume
 
-## Cut notes
+Review the buildup between 0:55 and 1:18, especially the time between the lever pull and the engine firing. Once timing is approved, block the cameras in Unreal Sequencer and finish a single ignition shot to evaluate quality and cost. The character, surfaces, moving machinery and sounds in this study are temporary. The ship remains docked in the game.
 
-- 0:00–0:18. The three lines of Farewell have 4.7, 4.95 and 6.21 seconds. The opening uses the Asprika fitting as a costume study. It assumes no particular player inventory.
-- 0:18–0:35. Twenty-eight persistent curves run from the Loom into fourteen courses on each side of the ship. The woven shape appears before the timbers settle.
-- 0:35–0:50. Roots bind the keel, stone becomes ballast and the forge takes its place. Three forks rise beneath the woven hull as the last timbers settle.
-- 0:50–0:55. The hero sees the signal.
-- 0:55–1:00. The Forge spins up. The camera holds still as the three root supports raise the Vessel level. The rear hinge stops and the other two joints continue upward, aiming the entire slipway. The jaws open and the engine drives the hull off the rails.
-- 1:00–1:16. The camera tracks parallel to the Vessel at a fixed distance through the cloud break. The bow and stern keep advancing in the direction of thrust while the ship clears the old branch. The gold threads spiral in opposed pairs around a straight exhaust core. The cloud deck and drifting embers pass along that same axis.
-- 1:16–1:24. The orchestra drops away. Cut to a fixed, much wider view from behind. Home is still in frame. Across the darkness a distant point of jade light answers once. The living branch remains unseen throughout the film.
+| Film time | Shot |
+| --- | --- |
+| 0:00–0:18 | Farewell. The hero wears an Asprika study, independent of player inventory. |
+| 0:18–0:35 | Twenty-eight continuous threads run from the Loom into fourteen courses on each side of the ship. |
+| 0:35–0:50 | The roots bind the keel. Stone becomes ballast and the Forge takes its place. Three supports rise beneath the hull. |
+| 0:50–0:55 | The hero sees the signal. |
+| 0:55–1:00 | A look back at home. The gauntlet closes around the lever and pulls it into the stop. |
+| 1:00–1:06.67 | The lock releases and the threads carry light aft. |
+| 1:06.67–1:12.21 | The Forge spins up, its iris opens and the hero lifts their head. |
+| 1:12.21–1:18 | The three supports lift together. The aft pivot stops and the bow rises. Cut into the engine for ignition. |
+| 1:18–1:34 | The launch cuts back to the wide angle. The camera tracks parallel to the Vessel. Yggdrasil stays fixed in the scene. |
+| 1:34–1:42 | A wide view from behind. Home remains visible and a distant jade signal answers once. |
 
-The five story beats preserve all twelve lines in Quest's src/vessel/transition.rs. The world-tree is literal in docs/dossiers/world-and-narrative.md. The root slipway, the shape of the landscape, the color of the signal and the fixed timing are cinematic proposals. The illustration of home gives it no new name. The cut ends before the next act.
+The twelve original lines come from Quest’s src/vessel/transition.rs. The world tree follows docs/dossiers/world-and-narrative.md. The lever, root slipway, signal color and shot timing are cinematic proposals. The cut ends before arrival.
+
+## Sound
+
+The original 72-second instrumental from OpenAI Sound remains the only music source. score.sh reprises the Farewell cello, Forge percussion and Loom harp in the added 18 seconds. At 1:10 the original music resumes at the point formerly heard at 0:52. mix.sh layers two separate temporary Sound recordings for the controls and engine. There are no game-wide audio changes.
 
 ## Rebuild on a Mac
 
-This standalone study requires Metal, Apple command line tools, Baskerville, and FFmpeg with libx264. From this folder run
+This standalone study requires Metal, Apple command line tools, Baskerville and FFmpeg with libx264. Run these commands from this directory.
 
 ```
 zsh source/render.sh
 zsh source/stills.sh
+zsh source/test-flight.sh
+python3 source/check_export.py
 ```
 
-These commands replace the fifth review film and its thumbnails. The renderer streams 2880×1440 imagery into a 1920×960, 24 fps video. It saves no raw frames. The source WAV is unchanged from cut 01. The edit time-stretches the opening and crossfades back into the original clip in time for construction. Each cut has a separate local folder. With cut 04 beside this directory, `zsh source/departure.sh` regenerates just the 223 frames in the profile reveal. It copies the lead-in, closing wide shot and audio directly from cut 04. Both rebuild paths export the short film. Run `python3 source/check_export.py` to compare the motion of the illuminated middle window and the direction of the bright wake in the encoded clip around 1:03.
+The renderer streams 2880×1440 frames into a 1920×960, 24 fps film and saves no raw frames. With Departure-05 beside this folder, `zsh source/departure.sh` recreates the review edit by rendering 0:55–1:21 and copying the opening and final 21 seconds from 05 without recompressing them. Both build paths export the short clip. The checks cover the cradle pivot, projected wake, course and fixed branch scale, then compare a lit cabin window and plume in the decoded clip.
 
-- source/film.mm contains the camera tools, render pass, captions and mapping from film time to scene time. Local scene time retains cut 01 cues after the first 35 seconds.
-- source/cut.hpp contains shot blocking and the departure trajectory. source/lift.hpp contains the pivot, yokes, release and recoil. Run zsh source/test-flight.sh to verify the pivot and compare the projected engine, hull, core and opposed wake samples frame by frame after ignition on both sides of the final cut. This also checks the fixed depth of the ship, the projected size and tilt of the branch, and the direction of travel during the reveal.
-- source/world.hpp adapts the original game's Traveler.cpp Asprika mantle, vane construction and Stormglass ornament for the reverse angle. The hero is a stand-in.
-- source/weave.hpp and source/ship.hpp model the transformation and the ship. The thread colors use QuestLandscapeLoom.cpp.
-- source/bough.hpp creates the tree, the Fracture seams, mountains, waterfalls, and a canopy adapted from Realm::Pine in QuestLandscape.cpp.
-- source/light.metal draws the atmosphere, stars and materials.
-- source/chapters.ffmeta and Review.html share chapter boundaries.
+- film.mm contains projection, render passes, captions and the edit timeline. launch.hpp places the new cameras. cut.hpp handles the other shots.
+- controls.hpp shares a grip position between the gauntlet and the lever. world.hpp stages the traveler, based on the Asprika modeling in Traveler.cpp.
+- engine.hpp models the gears, moving light, opposite spinning races and iris. lift.hpp contains the cradle.
+- weave.hpp and ship.hpp handle construction. bough.hpp builds the old world. light.metal handles materials, depth of field and atmosphere.
 
-This Git worktree is separate from the game projects and never reads or writes player data.
+Keep the animation study in this separate Git worktree. Publish each milestone through Unreal/Tools/launch_report.py in quest-unreal, then check the playable media and record the next review point. No gameplay or save data is read by this project.

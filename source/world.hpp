@@ -71,7 +71,7 @@ void world(){
  limb(V{-27,-16,-38},unit(V{.11,1,.1}),26,5.95,3);
  limb(launchView?V{-32,11,-37}:V{-25,5,-37},unit(V{1,.35,0}),34,3.36,4);
  limb(V{-22,-4,-37},unit(V{-.32,1,0}),34,3.65,4);
- if(T>=21.75){
+ if(T>=21.75 && !(launchTime>=66.66f&&launchTime<74.46f)){
  seed=35;
  for(int s:{-1,1}){
  limb(V{(launchView?23.f:19.f)*s,-18,-12},V{-.4f*s,.76f,0},20,2.4,3);
@@ -103,16 +103,38 @@ void knight(){
  // Backplate, layered harness, horned helm, sword and scarf.
  V mail=rgb(0x1b2947),cloth=rgb(0x9d1728),pale=rgb(0xd1e3ec),gilt=rgb(0xe2a046),storm=rgb(0x48deee);
  float breath=.021f*sinf(2.3f*T);
- V chest=Y*(1.48f+breath);
+ const bool active=launchTime>=55;
+ const float look=S(55.1f,56.37f,launchTime)*S(58.43f,57.21f,launchTime);
+ const float lean=grasp()*(1.f-throwLever())+.36f*S(70.5f,71.12f,launchTime)*S(72.25f,71.28f,launchTime);
+ V chest=Y*(1.48f+breath)+V{.036f*look,-.054f*lean,.04f*look-.108f*lean};
+ const auto body=tr;
+ float turn=active?-.50f*look+.092f*lean:0;
+ auto swivel=[&](V pivot,float angle){
+  tr={body.at(pivot-yaw(pivot,angle)),body.vec(yaw(X,angle)),body.y,body.vec(yaw(Z,angle))};
+ };
  for(int s:{1,-1}){
  V hip={s*.185f,.91,0},foot={s*.29f,.19,s*.14f};
  tube({hip+Y*.18f,hip,(foot+hip)*.5f,foot,foot-Y*.145f},{.21,.195,.14,.114,.137},mail,12);
  ball(foot-Y*.114f-Z*.08f,V{.157,.12,.255},iron);
  for(int j=0;j<5;j++)ball(hip+V{s*.05f,.28f-.09f*j,0},V{.21f+j*.008f,.17,.32},j==4?brass:mail);
  }
+ if(active)swivel(chest,turn);
  ball(chest,V{.436,.488,.304},mail,24);
  for(int j=0;j<5;j++)ring(Y*(1.043f+.049f*j),X,Z*.77f,.386,.048f,j%4?oak:brass);
  V helm=chest+Y*.546f-Z*.048f;
+ auto face=[&](){
+  swivel(helm,-1.63f*look-.18f*lean+.24f*S(70.54,72.1,launchTime));
+  V center=tr.at(helm);
+  float tilt=-.128f*S(57.06,58,launchTime)+.262f*S(70.64,72.06,launchTime);
+  V y=tr.y*cosf(tilt)+tr.z*sinf(tilt);
+  tr.z=tr.z*cosf(tilt)-tr.y*sinf(tilt);tr.y=y;
+  tr.o=center-tr.vec(helm);
+ };
+ if(active){
+  helm-=Y*(.056f*lean+.037f*S(57.1f,57.9f,launchTime)*S(59.5f,58.5f,launchTime));
+  face();
+  visor(helm);
+ }
  ball(helm,V{.247,.306,.256},mail,24);
  ring(helm-Y*.045,X,Z,.255,.031,brass);
  ring(helm-Y*.002,X,Z,.251,.011,gold);
@@ -125,12 +147,22 @@ void knight(){
  box(clasp+Z*.017f,(X+Y)*.026f,(X-Y)*.026f,Z*.007f,light(storm));
  for(int s:{-1,1}){
  V v=X*s;
+ if(active)face();
  tube({helm+v*.199f,helm+v*.292f+Y*.039,helm+v*.343f+Y*.12,helm+v*.332f+Y*.236,helm+v*.255f+Y*.427f-Z*.045f},{.089,.098,.081,.051,.003},gold,10);
+ if(active)swivel(chest,turn);
  V shoulder=chest+v*.43f+Y*.144f;
  V elbow=shoulder+V{.082f*s,-.353f,.038f};
  V hand=elbow+V{.062f*s,-.29f,-.21f};
- tube({shoulder,elbow,hand},{.175,.154,.103},oak,12);
- ball(hand,V{.128,.147,.124},brass);
+ if(active&&s==1){
+  float hold=S(58.13f,58.88f,launchTime);
+  V center=mixv(hand,leverTop(),grasp())+Y*.182f*sinf(PI*grasp())+Z*.082f*(1-grasp());
+  center=chest+yaw(center-chest,-turn);
+  hand=center+V{0,.036f,.124f};
+  V axis=unit(hand-shoulder),out=V{.62f,-1,.33f};
+  elbow=(hand+shoulder)*.5f+unit(out-axis*dot(axis,out))*sqrtf(max(.012f,.155f-dot(hand-shoulder,hand-shoulder)*.25f));
+  grip(center,hand,hold);
+ }else ball(hand,V{.128,.147,.124},brass);
+ tube({shoulder,elbow,hand},{.175,.154,.099},oak,12);
  for(int j=0;j<4;j++){
  V cap=shoulder+v*j*.022f-Y*j*.077f;
  ball(cap,V{.248f-j*.009f,.193,.286},mail*(1.15f-.11f*j),16);
@@ -150,7 +182,14 @@ void knight(){
  V a=(k%2?Y*.078f:side*.058f)*(k>=2?-1:1);
  V b=(k%2?-side*.058f:Y*.078f)*(k>=2?-1:1);
  tri(mount+a+outer*.014f,mount+b+outer*.014f,mount+outer*.066f,light(storm*(.61f+.21f*k)));}
- if(s>0){
+ if(active&&s>0){
+ V dir=unit(hand-elbow),side=unit(cross(dir,Y)),upper=unit(cross(dir,side));
+ for(int i=0;i<6;i++){
+  V p=mixv(elbow,hand,.10f+i*.15f);
+  ring(p,side,upper,.146f-.008f*i,.013f,i%2?brass:gold,16);
+ }
+ }
+ if(!active&&s>0){
  V blade=unit(V{.42f,-.43f,-.75f}+Y*.31f*S(8,1,T));
  V g=unit(cross(blade,Z)),k=cross(g,blade);V p=hand+blade*.23f;
  line(hand-blade*.32f,p,.047,iron);
@@ -160,8 +199,11 @@ void knight(){
  quad(p+r,p+blade*1.15f+r*.7f,p+blade*1.15f+k*.035f,p+k*.041f,rgb(0xbfcddd));
  tri(p+blade*1.15f+r*.7f,p+blade*1.48f,p+blade*1.15f+k*.035f,gold);}
  }}
+ if(active)tr=body;
  for(int j=0;j<4;j++)ring(chest+Y*(.286f+j*.038f),X,Z*.91f,.363f-j*.022f,.072,cloth*(1-.11f*j),32);
+ const float wind=active?launchTime:T;
  auto cape=[&](float u,float v){
+ float T=wind;
  float w=1+.4f*u;
  return chest+V{.342f*v*w-.72f*u*u+.09f*u*sinf(u*5+3*T),.344f-u*(1.4f-.132f*sin(6*v))-u*.104f*sinf(7*u-3*T+v),.35f+u*(.72f+.19f*sinf(6*u-3.37f*T+v))+.055f*cosf(11*v+u*4+T*2)};
  };
@@ -185,6 +227,7 @@ void knight(){
  stitch(a-.066f,side*.322f,a-.081f,side*.55f,.0075f,gilt);}
  stitch(.54,0,.64,side*.42f,.008,gilt);
  stitch(.57,0,.7,side*.17f,.008,gilt);}
+ tr=body;
 
 }
 void motes(float t,float speed,int count,V col,float size){
