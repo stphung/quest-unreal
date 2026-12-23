@@ -263,8 +263,7 @@ fn shutdown_during_a_paid_surge_preserves_the_remaining_time() {
     surge(Exit::Shutdown);
 }
 
-#[test]
-fn dungeon_navigation_keeps_the_key_across_resume_and_clears_only_after_the_boss() {
+fn maze_start() -> Session {
     let mut init = veteran();
     fixtures::advance_to_zone(&mut init.state, 1, 1);
     init.state.active_dungeon = Some(quest::dungeon::generate_dungeon(
@@ -272,6 +271,12 @@ fn dungeon_navigation_keeps_the_key_across_resume_and_clears_only_after_the_boss
         init.state.prestige_rank,
         init.state.current_zone_id(),
     ));
+    init
+}
+
+#[test]
+fn dungeon_navigation_keeps_the_key_across_resume_and_clears_only_after_the_boss() {
+    let init = maze_start();
     let account = Account::new(&init);
     let mut s = account.open();
     let mut moves = 0;
@@ -381,6 +386,153 @@ fn dungeon_navigation_keeps_the_key_across_resume_and_clears_only_after_the_boss
         dismiss(&mut s);
     }
     panic!("Dungeon failed to resolve");
+}
+
+#[test]
+fn sleipnir_traverses_consecutive_cleared_rooms_and_defeats_the_boss() {
+    use quest::{
+        dungeon::{RoomState, ROOM_MOVE_INTERVAL, ROOM_TRAVEL_INTERVAL},
+        god_items::{equipped_god_item_dungeon_speed_percent, GodItemId},
+    };
+    use std::collections::HashSet;
+
+    let capture = std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1");
+    // A linear floor can lead directly to the boss. Play entire generated
+    // floors until one contains a run of quick returns, without stitching
+    // scenes together, changing the map or steering the auto-explorer.
+    for attempt in 1..=32 {
+        let mut s = maze_start();
+        fixtures::equip_god_item(&mut s.state, GodItemId::Sleipnir);
+        s.state.invalidate_derived_stats();
+        let speed = equipped_god_item_dungeon_speed_percent(&s.state.equipment);
+        assert!(speed > 0.);
+        let ticks = |seconds: f64| {
+            let interval = seconds * (1. - speed / 100.);
+            (interval * 1000. / quest::TICK_INTERVAL_MS as f64).ceil() as usize
+        };
+        let (explore, retrace) = (ticks(ROOM_MOVE_INTERVAL), ticks(ROOM_TRAVEL_INTERVAL));
+        assert!(retrace < explore);
+        let entrance = s.state.active_dungeon.as_ref().unwrap().entrance_position;
+        let mut visited = HashSet::from([entrance]);
+        let mut walk = Shots::new();
+        let (mut walking, mut last_entry, mut streak, mut longest) = (0, 0, 0, 0);
+        let (mut key, mut boss) = (false, false);
+        let mut returns = Vec::new();
+        for tick in 0..30_000 {
+            let d = s.state.active_dungeon.as_ref().expect("unexpected exit");
+            let (x, y) = d.player_position;
+            let exits = d.get_connected_neighbors(x, y);
+            let (xp, items) = (d.xp_earned, d.collected_items.len());
+            // Combat occupies real simulation ticks, but movement starts
+            // only on the tick after a room has been cleared.
+            walking += usize::from(d.current_room_cleared);
+            let events = s.tick_game();
+            assert_eq!(s.state.cached_god_item_bonuses.dungeon_speed_percent, speed);
+            let entered = events.iter().find_map(|e| match e {
+                TickEvent::DungeonRoomEntered { room_type, .. } => Some(*room_type),
+                _ => None,
+            });
+            if let Some(d) = s.state.active_dungeon.as_ref() {
+                assert_eq!(d.player_position != (x, y), entered.is_some());
+            }
+            if let Some(kind) = entered {
+                let d = s.state.active_dungeon.as_ref().unwrap();
+                let here = d.player_position;
+                let room = d.current_room().unwrap();
+                assert!(exits.contains(&here));
+                assert_eq!(room.room_type, kind);
+                let returning = !visited.insert(here);
+                assert_eq!(returning, room.state == RoomState::Cleared);
+                assert_eq!(d.is_traveling, returning);
+                assert_eq!(
+                    d.rooms_cleared as usize + usize::from(!returning),
+                    visited.len()
+                );
+                assert_eq!(walking, if returning { retrace } else { explore });
+                if returning {
+                    assert!(d.current_room_cleared && s.state.combat_state.current_enemy.is_none());
+                    if streak > 0 {
+                        assert_eq!(tick - last_entry, retrace);
+                    }
+                    returns.push(tick);
+                    streak += 1;
+                    longest = longest.max(streak);
+                } else {
+                    streak = 0;
+                }
+                if kind == RoomType::Boss {
+                    assert!(key && d.has_key && !boss);
+                    boss = true;
+                }
+                last_entry = tick;
+                walking = 0;
+                let hud = frame(&mut s, vec![]);
+                assert_eq!(hud["dungeon"]["player"], json!(here));
+                assert_eq!(hud["dungeon"]["moving"], returning);
+                assert!(hud["equipment"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|slot| slot[2] == "Sleipnir"));
+            }
+            if events
+                .iter()
+                .any(|e| matches!(e, TickEvent::DungeonKeyFound))
+            {
+                assert!(!key && !boss);
+                assert!(events
+                    .iter()
+                    .any(|e| matches!(e, TickEvent::DungeonEliteDefeated { .. })));
+                key = true;
+            }
+            if capture {
+                walk.insert(format!("Walk{tick:05}"), frame(&mut s, events.clone()));
+            }
+            if let Some(TickEvent::DungeonBossDefeated {
+                xp_gained,
+                bonus_xp,
+                total_xp,
+                items_collected,
+                ..
+            }) = events
+                .iter()
+                .find(|e| matches!(e, TickEvent::DungeonBossDefeated { .. }))
+            {
+                assert!(boss && key && s.state.active_dungeon.is_none());
+                assert_eq!(*total_xp, xp + xp_gained + bonus_xp);
+                assert_eq!(*items_collected, items);
+                assert_eq!(s.achievements.total_dungeons_completed, 1);
+                if longest < 3 {
+                    break;
+                }
+                eprintln!("Sleipnir floor {attempt}, victory at tick {tick}, {} distinct rooms, {longest} consecutive returns, {explore}/{retrace} movement ticks. Return ticks {returns:?}", visited.len());
+                if capture {
+                    // Leave enough real post-victory ticks for the exit animation.
+                    for _ in 0..4 * TICKS_PER_SECOND {
+                        dismiss(&mut s);
+                        let events = s.tick_game();
+                        if s.state.is_in_dungeon() || s.state.is_fishing() {
+                            break;
+                        }
+                        walk.insert(format!("Walk{:05}", walk.len()), frame(&mut s, events));
+                    }
+                    fs::create_dir_all("../Saved/ArtReview").unwrap();
+                    fs::write(
+                        "../Saved/ArtReview/QuickMaze.json",
+                        serde_json::to_vec(&walk).unwrap(),
+                    )
+                    .unwrap();
+                }
+                return;
+            }
+            dismiss(&mut s);
+        }
+        assert_eq!(
+            s.achievements.total_dungeons_completed, 1,
+            "floor never resolved"
+        );
+    }
+    panic!("no generated route contained three consecutive returns");
 }
 
 #[test]
