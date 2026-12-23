@@ -273,6 +273,48 @@ receiveQuestStatus({
       0,
       "The Hooded Challenger",
       "1:54"
+    ],
+    "casts": [
+      "casts",
+      "SpellForms-2",
+      0,
+      "Six ways to cast",
+      "0:18"
+    ],
+    "guide-New": [
+      "guide-New",
+      "Live-New",
+      0,
+      "A new adventure",
+      "0:20"
+    ],
+    "guide-MixedImport": [
+      "guide-MixedImport",
+      "Live-MixedImport",
+      0,
+      "Review a partial import",
+      "0:25"
+    ],
+    "guide-Import": [
+      "guide-Import",
+      "Live-Import",
+      0,
+      "Continue a terminal hero",
+      "0:24"
+    ],
+    "guide-Panels": [
+      "guide-Panels",
+      "Live-Panels",
+      0,
+      "Inside a late-game save",
+      "0:19"
+    ],
+    "victory-Sudoku-2": [
+      "victory-Sudoku-2",
+      "Live-Sudoku-2",
+      0,
+      "Sigil Matrix",
+      "0:35"
     ]
   },
   "items": [
@@ -355,7 +397,7 @@ receiveQuestStatus({
       "name": "Creature rigs and animation",
       "summary": "Enemy families have their own movement, reactions and attacks.",
       "evidence": "All 151,760 generated encounter names and variants resolve to 282 enemy meshes. Movement was checked at two scales per mesh. Related enemies share models.",
-      "media": "pack"
+      "media": "casts"
     },
     {
       "id": "boss",
@@ -448,8 +490,12 @@ receiveQuestStatus({
       "state": "done",
       "name": "Fractures and Loom of Worlds",
       "summary": "Regional progression opens the weaving and pattern systems.",
-      "evidence": "The complete run reached all 28 Loom patterns and verified that the account could reopen the network after loading. The current Loom display separates each node’s rolling 20-second output from its rated production.",
-      "media": "loom"
+      "evidence": "The full playthrough completed all 28 patterns. The display separates measured output over 20 seconds from rated production and shows fractional targets. Missing a target pauses the whole pattern. A separate test checked the single-buffer cost to build a shuttle.",
+      "media": "harmony",
+      "extra": [
+        "loom",
+        "See network"
+      ]
     },
     {
       "id": "ascension",
@@ -467,8 +513,8 @@ receiveQuestStatus({
       "name": "Live victories in Unreal",
       "summary": "14 of 14 games have verified wins in the running Unreal build.",
       "evidence": "Each win went through Unreal’s keyboard controls, the result screen and a reward check. Open Playtests for each game’s evidence. These are scripted input runs on isolated saves.",
-      "media": "victory-Chess-2",
-      "next": "Check the visible reward in the remaining 11 games."
+      "media": "victory-Sudoku-2",
+      "next": "Check the visible reward in the remaining 10 games."
     },
     {
       "id": "boards",
@@ -513,7 +559,11 @@ receiveQuestStatus({
       "name": "Heroes and local saves",
       "summary": "Create a hero, return to the roster, switch accounts and pick up where you left off.",
       "evidence": "The Mac viewport tests cover a new hero, independent profiles, local restarts and a resumed late-game character. If a copy is missing, selecting Local keeps that choice after a restart. Cancelling preserves the previous selection.",
-      "media": "save"
+      "media": "guide-New",
+      "extra": [
+        "save",
+        "View screenshot"
+      ]
     },
     {
       "id": "import",
@@ -521,8 +571,12 @@ receiveQuestStatus({
       "state": "done",
       "name": "Import a terminal save",
       "summary": "Preview a folder or hero file and continue in a separate Unreal copy.",
-      "evidence": "The test opened 107 CLI checkpoints across 50 zones. Files matched byte for byte before play. The original files and timestamps stayed untouched. Fishing rank and active dungeons carry over. Current casts and challenge boards reset. The preview flags legacy Loom resets and lists skipped heroes. Act II heroes stay in the terminal game.",
-      "media": "save"
+      "evidence": "All 107 checkpoints across 50 zones matched before play. Original files and timestamps stayed intact. The earlier name Imported Character works. If a hero’s name conflicts with a shared file, the preview shows both names and only the copy changes. Fishing rank and active dungeons carry over. Current casts and challenge boards reset. Older Loom data can reset. Act II heroes stay in terminal Quest.",
+      "media": "guide-Import",
+      "extra": [
+        "earlier-names",
+        "View older names"
+      ]
     },
     {
       "id": "journal",
@@ -531,7 +585,11 @@ receiveQuestStatus({
       "name": "Character and Journey",
       "summary": "Check attributes, equipped gear, next requirements, the battle log and later systems.",
       "evidence": "Character and Journey were opened in the live playtest and during four fishing trips. In those trips the same catches and movements were preserved with the menus open. After a retreat, Journey now counts extra boss cycles only when they actually block entry to the next zone.",
-      "media": "hero"
+      "media": "guide-Panels",
+      "extra": [
+        "hero",
+        "View screenshot"
+      ]
     },
     {
       "id": "achievements",
@@ -631,6 +689,76 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-22T23:27:25-08:00",
+      "Coming from terminal Quest",
+      "A real-time test opened Rowan, saved and reopened the separate account. Open the import entry for the three options for future terminal support.",
+      "import",
+      "guide-Import"
+    ],
+    [
+      "2026-12-22T23:27:25-08:00",
+      "Heroes with older names",
+      "All 47 import and save checks passed. Reserved names get a visible suffix on the copy. The original name and offline timestamp stay intact on disk.",
+      "import",
+      "earlier-names"
+    ],
+    [
+      "2026-12-22T23:27:25-08:00",
+      "Eight requirements on one screen",
+      "Seven supplies are on target. One missing input pauses the entire Grand Harmony pattern. All eight labels, rates and gauges now fit.",
+      "loom",
+      "harmony"
+    ],
+    [
+      "2026-12-22T23:27:25-08:00",
+      "When the shuttle cannot be built",
+      "The cost has to fit in a single eligible buffer. The Loom now shows which supply is short before the player tries to build.",
+      "loom",
+      "fuel"
+    ],
+    [
+      "2026-12-22T23:27:08-08:00",
+      "Win and reward verified in Sigil Matrix",
+      "Apprentice · +1,200 Stormglass. The reward shown after 161 scripted board commands matched the result screen.",
+      "live",
+      "victory-Sudoku-2"
+    ],
+    [
+      "2026-12-22T23:22:03-08:00",
+      "Inside a late-game save",
+      "Inspect the Loom, back out of a demolition, then visit the Chronicle, Journey and Deep pages.",
+      "journal",
+      "guide-Panels"
+    ],
+    [
+      "2026-12-22T23:21:15-08:00",
+      "Continue a terminal hero",
+      "Review the files, create an independent copy and resume Rowan’s adventure. The test then reopens the copy and checks the terminal files and timestamps.",
+      "import",
+      "guide-Import"
+    ],
+    [
+      "2026-12-22T23:20:01-08:00",
+      "Review a partial import",
+      "Inspect a test folder with three damaged files. The game lists the skipped files, copies the readable saves and resumes Rowan.",
+      "import",
+      "guide-MixedImport"
+    ],
+    [
+      "2026-12-22T23:18:45-08:00",
+      "A new adventure",
+      "Create Nia, inspect her character sheet and achievements, then rejoin the adventure from the roster.",
+      "roster",
+      "guide-New"
+    ],
+    [
+      "2026-12-22T23:16:57-08:00",
+      "Six spellcasters in motion",
+      "Watch three elementals, the Origin, the Grand Architect and the Unmaker. The same hit time anchors six different windups and recoveries.",
+      "enemies",
+      "casts"
+    ],
     [
       "2026-12-22T23:15:46-08:00",
       "Which terminal progress carries over?",
@@ -912,9 +1040,9 @@ receiveQuestStatus({
       "import"
     ],
     [
-      "3 / 14",
+      "4 / 14",
       "Rewards verified on screen",
-      "Every challenge passed a live input check. 14 have a live win. In 3 games the final offer also matched the reward displayed back in the field.",
+      "Every challenge passed a live input check. 14 have a live win. In 4 games the final offer also matched the reward displayed back in the field.",
       "live"
     ],
     [
@@ -955,15 +1083,45 @@ receiveQuestStatus({
     ]
   ],
   "focus": {
-    "id": "live",
-    "label": "Live Unreal playtest",
-    "media": "victory-Chess-2",
-    "title": "The Hooded Challenger",
-    "body": "Novice · +1 Prestige Rank, +1,000 Stormglass. The reward shown after 189 scripted board commands matched the result screen.",
-    "next": "Check the visible reward in the remaining 11 games."
+    "id": "import",
+    "label": "Player continuity",
+    "media": "guide-Import",
+    "title": "Coming from terminal Quest",
+    "body": "Watch Rowan return at Zone 50. The options for future terminal support are in the save import entry.",
+    "next": ""
   },
-  "updated": "2026-12-22T23:15:46-08:00",
+  "updated": "2026-12-22T23:27:25-08:00",
   "videos": [
+    [
+      "victory-Sudoku-2",
+      "Challenges",
+      "Apprentice · +1,200 Stormglass. The reward shown after 161 scripted board commands matched the result screen."
+    ],
+    [
+      "guide-Panels",
+      "Menus",
+      "Inspect the Loom, back out of a demolition, then visit the Chronicle, Journey and Deep pages."
+    ],
+    [
+      "guide-Import",
+      "Menus",
+      "Review the files, create an independent copy and resume Rowan’s adventure. The test then reopens the copy and checks the terminal files and timestamps."
+    ],
+    [
+      "guide-MixedImport",
+      "Menus",
+      "Inspect a test folder with three damaged files. The game lists the skipped files, copies the readable saves and resumes Rowan."
+    ],
+    [
+      "guide-New",
+      "Menus",
+      "Create Nia, inspect her character sheet and achievements, then rejoin the adventure from the roster."
+    ],
+    [
+      "casts",
+      "Combat",
+      "Watch three elementals, the Origin, the Grand Architect and the Unmaker. The same hit time anchors six different windups and recoveries."
+    ],
     [
       "victory-Chess-2",
       "Challenges",
@@ -1028,11 +1186,6 @@ receiveQuestStatus({
       "victory-Minesweeper",
       "Challenges",
       "Novice · A test player sent 62 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
-      "victory-Sudoku",
-      "Challenges",
-      "Apprentice · A test player sent 176 key presses through Unreal. The game counted the win after the reward was claimed."
     ],
     [
       "bay",
@@ -1175,7 +1328,10 @@ receiveQuestStatus({
     },
     "Sudoku": {
       "tier": "Apprentice",
-      "proof": "victory-Sudoku"
+      "proof": "victory-Sudoku-2",
+      "reward": "+1,200 Stormglass",
+      "finish": 25.4,
+      "claim": 34.16
     },
     "VaultWarden": {
       "tier": "Apprentice",
@@ -1565,6 +1721,32 @@ receiveQuestStatus({
       [
         458,
         "Treasure"
+      ]
+    ],
+    "SpellForms-2": [
+      [
+        0,
+        "Ember Elemental"
+      ],
+      [
+        90,
+        "Prism Elemental"
+      ],
+      [
+        180,
+        "Wind Elemental Lord"
+      ],
+      [
+        270,
+        "The Origin"
+      ],
+      [
+        360,
+        "The Grand Architect"
+      ],
+      [
+        450,
+        "The Unmaker"
       ]
     ]
   }

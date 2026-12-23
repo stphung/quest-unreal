@@ -8,6 +8,8 @@ Run these commands from the separate Unreal checkout. See [the player guide](REA
 
 Run `python3 Unreal/Tools/progress.py check --media` to verify the report and local recordings. Omit `--media` on a checkout without recordings. After a verified milestone use `python3 Unreal/Tools/progress.py note --help` for the item IDs and update fields. Descriptions, recordings, measurements and individual challenge results are in the same status file. Record the coverage and any limitations. Only mark a live win after a viewport playtest collects the reward.
 
+To keep a portable offline copy with the videos, run `python3 Unreal/Tools/progress.py export` after the last capture. It checks the linked films and saves a dated `Quest-Act-I-Report-*.zip` beside the original report. Extract the archive and open `Quest Act I/Progress.html`. The archive contains the report, its referenced recordings and the chapter gallery when present. It excludes profiles, logs, the Unreal editor and the playable game. It is a snapshot. Use the original report to see later updates.
+
 ## What each test proves
 
 | Layer | Evidence |
@@ -83,6 +85,27 @@ The test buys through the viewport until Quest disables Invoke Challenge. Pendin
 
 The test opens each game from the menu. For the thirteen games in the shop it checks a specific action, a held Escape, a separate confirmation, the result timer and the unchanged win count. For Runic Lights it selects Master, solves from the visible cells and collects the reward. Look for `Probe-Trials-Discovery.png` and `Probe-Trials-Solved.png`. The separate match recordings below cover victories in every game.
 
+### Record the menus and live challenges
+
+The Videos page can show both fast recaps and full matches. A recap uses a Rust recording. A live match starts in Unreal, sends scripted keys into the actual viewport and waits through the real result timer. The keyboard driver has no game session. It observes a separate copy of the board, with unrevealed answers and planned opponent moves removed. Only the ordinary input handlers can change the game or award anything.
+
+Use a disposable Ascent checkpoint from the steps above. The menu tests run against the ordinary library. The challenge player needs a separate test library. Always give it a distinct target folder so the normal launcher keeps its own library.
+
+```sh
+python3 Unreal/Tools/live_check.py New Panels Import MixedImport --checkpoint "$checkpoint" --publish
+cargo build --locked --release --features viewport-tests \
+  --manifest-path Unreal/Bridge/Cargo.toml --target-dir Unreal/Bridge/target/viewport
+python3 Unreal/Tools/play_victories.py Rune Sudoku VaultWarden Minesweeper \
+  ShardFusion Gomoku Morris Chess Go RunicShift Snake Jezzball FlappyBird RunicLights \
+  --checkpoint "$checkpoint" --attempts 5 --publish
+```
+
+A single game name also works. The harness copies the checkpoint for each attempt, earns or purchases an invitation using Quest rules and opens the board from the pending list. It speeds up only the adventure while looking for the last invitations. The film starts at selection. The board and result screens use the game’s actual timing. Defeats and draws can retry up to the requested number of attempts. A failed assertion immediately ends a run.
+
+A published victory must increase the journal win count by one. A separate check compares the receipt the HUD actually drew against the board at settlement. It checks game, difficulty, result, label, prestige, fishing ranks, Stormglass and XP. **Last moves** and **Reward** use markers from that take. The latter pauses on the field receipt. The temporary picture files are removed after encoding. The local MP4 follows the capture timestamps at 30 fps, holding a frame when the next one arrives late. No audio is recorded.
+
+For an unpublished capture, use `--film` on the menu tests or omit `--publish` on the challenge runner. Review the files in `Unreal/Saved/Clips` and logs in `Unreal/Saved/Playtests`. When committing a report update, include the corresponding `Unreal/Progress/Images` stills.
+
 ## Regression and challenge coverage
 
 After a full progression run, execute the bridge suite with the longer tests included. The excluded test is the isolated Ascent driver run above. The original handlers decide the outcomes. Setting the capture flag writes fresh visual recordings, replacing any older test takes with those names.
@@ -98,6 +121,18 @@ python3 Unreal/Tools/frame_check.py Prompts --take TrialControls --smooth --capt
 The challenge check reads fourteen recorded victories and inspects the decisive board state. The bridge tests also exercise losses, forfeits, retries, reward caps, cooldowns, changed shop availability, and the achievement popup that can follow a win. These matches have distinct clocks. Capturing a real-time game at 30 frames per second does not change the rules or physics.
 
 Inspect the 16 `Melee-Prompts_` screenshots for the timed challenges. At launch the footer only offers Start or Take flight. After launch it shows Pause / forfeit. While paused, Space resumes and Esc confirms. During an alert, gameplay commands should give way to the acknowledgement. The Skyward viewport test also holds Esc, checks that the flight stops moving, resumes with Space and plays to the last gate.
+
+### Compare attacks in the video player
+
+After generating the roster and weapon fixtures, run these commands to export an animation study with a fixed three seconds per character.
+
+```sh
+python3 Unreal/Tools/study_reel.py --focus casters
+python3 Unreal/Tools/study_reel.py --focus hero --reply
+python3 Unreal/Tools/study_reel.py
+```
+
+The combined film has seven weapon grips followed by 25 enemies. The wardrobe is a fitting for comparison. Both opponents use the animation code from the game. The actors repeat the same timings for comparison, independently of any actual combat. Verify the reel in motion, then point its report covers and chapter index at the new film together.
 
 ## Review travel and attacks
 

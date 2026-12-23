@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run live viewport tests against a disposable Quest profile in UE5."""
 import argparse
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -29,13 +30,14 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
     importing = mode in ("Import", "MixedImport")
     # The import picker displays the folder path. In a public recording
     # keep the real user name and checkout path out of the picture.
-    scratch = Path("/private/tmp") if importing and (film or publish) else DECK
-    with TemporaryDirectory(prefix="quest-probe-", dir=scratch) as folder:
+    source = (TemporaryDirectory(prefix="quest-import-", dir="/private/tmp")
+              if importing and (film or publish) else nullcontext())
+    with TemporaryDirectory(prefix="probe-", dir=DECK) as folder, source as sample:
         skipped = {"Faded.json", "Split.json", "Torn.json"} if mode == "MixedImport" else set()
         profiles = Path(folder) / "Saved/QuestProfiles"
         profiles.mkdir(parents=True)
         env = os.environ.copy()
-        terminal = Path(folder) / "Terminal"
+        terminal = Path(sample or folder) / "Terminal"
         for option in ("QUEST_IMPORT_REVIEW", "QUEST_IMPORT_SOURCE", "QUEST_TERMINAL_ROOT"):
             env.pop(option, None)
         env.update(QUEST_UNREAL_SAVE="1", QUEST_DIR=str(profiles), QUEST_CLI_DIR=str(terminal))

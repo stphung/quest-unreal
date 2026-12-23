@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Quest · Continuing a terminal hero</title>
+<link rel="stylesheet" href="report.css">
+<style>
+main.brief { margin:0 auto; width:min(1080px,90%); padding-bottom:56px }
+.brief .mast { display:flex; justify-content:space-between; gap:12px; padding:27px 0;
+              color:var(--gold); border-bottom:1px solid var(--line); font-weight:600 }
+.brief .mast span, .eyebrow { text-transform:uppercase; font-size:12px; font-weight:700; letter-spacing:.14em; color:var(--gold) }
+.intro { display:grid; grid-template-columns:1fr 1fr; gap:38px; align-items:center; padding:42px 0 30px }
+.brief h1 { margin:12px 0 17px; font-size:clamp(35px,4.5vw,54px) }
+.brief h2 { font-size:clamp(25px,3.4vw,31px); padding-bottom:16px }
+.brief h3 { font-size:21px; margin:4px 0 10px }
+.brief p,.brief li { max-width:72ch; font-size:16px; color:var(--sub) }
+.brief strong { color:var(--text) }
+.brief .position { font-size:18px; color:var(--text); margin-bottom:12px }
+.brief figure { margin:0 }
+.brief video,.brief img { width:100%; aspect-ratio:16/9; background:#060b12; border:1px solid #79633f; display:block; border-radius:9px }
+.brief figcaption { font-size:13px; margin:10px 0; line-height:1.5; color:var(--sub) }
+.brief section { padding-top:30px; margin-top:26px; border-top:1px solid var(--line) }
+.brief .step { display:grid; grid-template-columns:minmax(12em,29%) 1fr; gap:24px; padding:14px 0 }
+.brief .step + .step { border-top:1px solid var(--line) }
+.brief .step h3 { margin:0 }
+.brief .step p { margin:0 }
+.brief .pick { color:var(--good); font:700 12px/1.6 "Avenir Next",sans-serif; letter-spacing:.11em; text-transform:uppercase; display:block; margin:7px 0 0 }
+.brief .present { background:#101f2a; padding:20px 24px; border-left:3px solid var(--gold); margin:10px 0 0 }
+.brief .present p { max-width:none }
+.brief a { color:var(--gold); text-decoration:underline; text-underline-offset:4px }
+.brief ol { padding-left:24px; margin:3px 0 }
+.brief li { padding-left:4px; margin:12px 0; max-width:85ch }
+.brief li::marker { color:var(--gold); font-weight:700 }
+@media(max-width:800px){
+ .intro,.brief .step { grid-template-columns:1fr; gap:10px }
+ .intro { padding:28px 0 6px; gap:22px }
+ .brief .mast { padding:18px 0; font-size:14px }
+ .brief .mast span { font-size:11px; text-align:right }
+ .brief .present { padding:14px 16px }
+}
+</style>
+</head>
+<body>
+<main class="brief">
+<div class="mast"><a href="../Progress.html#item-import">← Act I progress</a><span>Product proposal · Open decision</span></div>
+<div class="intro">
+<div>
+<div class="eyebrow">Quest &nbsp; / &nbsp; Existing players</div>
+<h1>Where should Rowan play next?</h1>
+<p class="position">I’d let players bring a terminal account into Unreal once, then continue there. Keep the terminal game available for people who prefer it.</p>
+<p>Quest already uses the same Rust rules for both. We can keep that advantage and decide separately which screens and features to support in each game.</p>
+</div>
+<figure>
+<video controls muted playsinline preload="none" poster="Images/guide-Import.jpg" aria-label="Current import test in Unreal"></video>
+<figcaption id="caption">Today’s playtest · Rowan returns at Zone 50. Scripted keyboard input in Unreal, with an independent test account. Silent.</figcaption>
+</figure>
+</div>
+<div class="present"><p><strong>How it works today</strong> &nbsp; Press <strong>Tab</strong> at the roster, review the files and confirm a new copy. The two accounts then progress independently. A second import creates another copy. <a href="../Progress.html#item-import">See the test results</a>.</p></div>
+<section>
+<h2>Three promises we could make to players</h2>
+<div class="step"><h3>“Bring your progress with you.”<small class="pick">Recommended for Act I</small></h3>
+<p>Unreal owns future progress on the new copy. The original stays playable. We can focus new content on Unreal and keep a stable terminal release for existing players. Someone who keeps playing both would have two separate journeys.</p></div>
+<div class="step"><h3>“Check on your hero from the terminal.”</h3>
+<p>Keep one playable Unreal account and offer a small read-only terminal view of the last save. Players could check a mission or a milestone without launching Unreal. This makes sense if checking in is what people miss. The viewer would never advance time or collect a reward.</p></div>
+<div class="step"><h3>“Play the same hero in either game.”</h3>
+<p>This is a broader commitment. Both versions need compatible saves, handoff rules and a way to handle features one version cannot represent. They must also agree on who can save and when offline earnings have already been awarded. Choose this if switching frequently is central to Quest.</p></div>
+</section>
+<section>
+<h2>What a first launch could feel like</h2>
+<div class="eyebrow">Proposed for later</div>
+<ol>
+<li><strong>Recognize the account.</strong> Offer “Continue Rowan” alongside “Start fresh.” Show the other heroes, last played time, achievements and shared unlocks. Keep file selection available for a different location.</li>
+<li><strong>Explain what will carry over.</strong> Show any skipped files or resets before confirmation. If terminal Quest is running, let players finish there first. Make it clear that future progress stays in Unreal.</li>
+<li><strong>Copy, verify and resume.</strong> Check the new account before switching to it. Apply eligible offline progress once when the hero opens. Remember the choice for next launch.</li>
+<li><strong>Handle a return trip explicitly.</strong> If the terminal save has since changed, show both dates and let the player keep the current account or start another copy. Never combine two offline payouts, overwrite the original or silently replace an Unreal hero.</li>
+</ol>
+</section>
+<section>
+<h2>What to decide now</h2>
+<p class="position">Keep the shared Rust rules and protect existing saves. Focus the next release on Unreal. Defer a promise of two-way play.</p>
+<p>Before investing in synchronization, find out what players actually do after moving. If they want to check on missions, a small viewer may be enough. If they want to play challenges and spend resources from the terminal, that calls for a full second client.</p>
+</section>
+</main>
+<script>
+const film = document.querySelector('video');
+const caption = document.getElementById('caption');
+function receiveQuestStatus(data) {
+    const key = data.videos.find(v => v[0] === 'guide-Import' || v[0].startsWith('guide-Import-'))?.[0];
+    const entry = data.covers[key];
+    if (entry) {
+        film.poster = 'Images/' + entry[0] + '.jpg';
+        film.src = '../Saved/Clips/' + entry[1] + '.mp4';
+    }
+}
+film.addEventListener('error', () => {
+    const image = document.createElement('img');
+    image.src = film.poster;
+    image.alt = 'Rowan on the roster in the imported account';
+    film.replaceWith(image);
+    caption.textContent = 'Captured during a test with an independent copy. The original project and offline report include the full video.';
+});
+</script>
+<script src="status.js"></script>
+</body>
+</html>

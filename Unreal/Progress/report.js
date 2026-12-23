@@ -250,6 +250,11 @@ function entry(item,open) {
             actions.append(button('small','View screenshot',()=>showStill(item.media,item.name,item.summary)));
         }
         if (item.extra) actions.append(button('link', item.extra[1], () => showStill(item.extra[0],item.name)));
+        if (item.id === 'import') {
+            const plan = make('a','link','Options for existing players →');
+            plan.href = 'Progress/Continuing.html';
+            actions.append(plan);
+        }
         body.append(actions);
     }
     row.append(s,body);

@@ -129,7 +129,8 @@ def publish(data, item, title, detail):
 
 def export(data):
     """Keep an offline snapshot without including profiles, logs or unreferenced captures."""
-    files = {ROOT / "Progress.html", REPORT.parent / "report.js", REPORT.parent / "report.css"}
+    files = {ROOT / "Progress.html", REPORT.parent / "report.js", REPORT.parent / "report.css",
+             REPORT.parent / "Continuing.html"}
     print(check(data, recordings=True, assets=files))
     gallery = CLIPS / "Quest-Act-I.html"
     if gallery.is_file():

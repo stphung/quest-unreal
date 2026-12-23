@@ -2,7 +2,9 @@
 
 This macOS editor playtest focuses on Act I. Act II, Time Vault and packaging are outside its scope.
 
-Open [Act I progress](Progress.html) in a browser to see what is playable, what is in progress and what has been set aside. Select Videos for recordings, or expand a feature for its evidence. Playtests separates recorded victories from wins played through the Unreal viewport. The report rereads published updates every 30 seconds while visible. Open movies stay put until closed.
+Open [Act I progress](Progress.html) in a browser to see what is playable, what is in progress and what has been set aside. Select Videos for recordings, or expand a feature for its evidence. Playtests separates recorded victories from wins played through the Unreal viewport. The report rereads published updates every 30 seconds while visible. Open movies stay put until closed. A chapter menu jumps to specific enemies, weapons and catches. Full challenge recordings include shortcuts to the last moves and reward after the payout has been checked. For an [offline copy with the videos](PLAYTEST.md#keep-the-progress-report-current), use the report export command.
+
+[Continuing a terminal hero](Progress/Continuing.html) shows the current test and compares the choices for future terminal support. The proposal is open for discussion. In this build the two accounts progress independently.
 
 ## Start playing
 
