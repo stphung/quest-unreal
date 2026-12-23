@@ -326,9 +326,10 @@ void RoutePage(Board &B, const FQuestSession &Run)
     FString Goal = B.S(TEXT("hint")), Gate;
     if (Route)
         (*Route)->TryGetStringField(TEXT("gate"), Gate);
-    // Where the next region's gate already appears below (including both PR
-    // and Ascension), use the banner for the current guardian.
-    if (Goal.IsEmpty() || (!Gate.IsEmpty() && Here == Access && Goal.StartsWith(TEXT("Zone "))))
+    // The account lock can differ from the actual route past the next
+    // boss. In particular, Loom Ascension is sometimes only advisory.
+    // Suppress just the duplicate rank requirement.
+    if (Goal.IsEmpty() || (!Gate.IsEmpty() && Here == Access && Goal.Contains(TEXT(" /  Requires P"))))
         Goal = TEXT("Next boss    /    ") + Run.Text(TEXT("guardian"));
     const double Height = Note.IsEmpty() ? 59. : 91.;
     B.Fade(726, 152, 838, Height, Mix(Glass, Guide, .065), Glass);
@@ -343,7 +344,8 @@ void RoutePage(Board &B, const FQuestSession &Run)
         const FString Era = (*Route)->GetStringField(TEXT("era"));
         const C Trail = Era == TEXT("Loom") ? Plum : Era == TEXT("Fracture") ? Sea : Green;
         B.Text(TEXT("Zones cleared    ") + RatioText(Cleared, Visible), 736, Top, 20, Ivory, false, true, 328);
-        const FString Lock = Gate.IsEmpty() ? FString::Printf(TEXT("Furthest unlock    Z%d"), Access) : Gate;
+        const FString Lock = Gate.IsEmpty() ? FString::Printf(TEXT("Furthest unlock    Z%d"), Access)
+                                            : TEXT("Account   /   ") + Gate;
         B.Text(Lock, 1259, Top, 19, Gate.IsEmpty() ? Trail : Sun, true, true, 546);
         // As in the original gauge, only zones with every boss defeated
         // contribute to the fill. Unlocked or visited zones do not.

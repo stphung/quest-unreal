@@ -218,7 +218,9 @@ impl Session {
                         && s.prestige_rank >= zone.prestige_requirement
                         && !z.is_zone_unlocked(next)
                     {
-                        return format!("Zone {next}  /  Ascension {needed} recommended");
+                        return format!(
+                            "Zone {next}  /  Boss route open  ·  Ascension {needed} recommended"
+                        );
                     }
                 }
             }

@@ -237,8 +237,46 @@ fn merc_detail(m: &Mercenary, now: DateTime<Utc>) -> Value {
     info
 }
 
-fn promotion_panel(d: &DeepState, m: &Mercenary, now: DateTime<Utc>) -> Option<Value> {
-    let (to, fee) = deep::can_promote(m, d.persistent.guild_rank, d.prestige.warband_marks).ok()?;
+// A mission report can interrupt a promotion. Quest resolves Enter against
+// the *current* living roster, so a casualty can move a different mercenary
+// into this slot or leave it empty. Do not clamp or retain the old selection.
+fn promotion_panel(d: &DeepState, index: usize, now: DateTime<Utc>) -> Value {
+    use deep::PromotionError;
+    let unavailable = |name: &str, reason: String| {
+        let mut panel = card(row(name, "Promotion unavailable", "Roster changed", RED));
+        panel["kind"] = json!("PromotionUnavailable");
+        panel["body"] = json!(reason);
+        line(&mut panel, "Warband Marks", d.prestige.warband_marks, GOLD);
+        panel["tip"] =
+            json!("Return to the roster to review your selection. No marks will be spent.");
+        panel
+    };
+    let Some(m) = roster(d).nth(index) else {
+        let reason = if roster(d).next().is_none() {
+            "The warband has no surviving mercenaries. Visit Recruit to rebuild your roster."
+        } else {
+            "This position is now empty. After closing this notice, press Up to select a mercenary."
+        };
+        return unavailable("Empty roster position", reason.into());
+    };
+    let (to, fee) = match deep::can_promote(m, d.persistent.guild_rank, d.prestige.warband_marks) {
+        Ok(offer) => offer,
+        Err(error) => {
+            let reason = match error {
+                PromotionError::AlreadyElite => "This mercenary is already Elite.".into(),
+                PromotionError::InsufficientMissions { have, need } => {
+                    format!("This mercenary has completed {have} of the {need} missions required for promotion.")
+                }
+                PromotionError::InsufficientRank { have, need } => {
+                    format!("Promotion requires Guild Rank {need}. Your guild is Rank {have}.")
+                }
+                PromotionError::InsufficientMarks { have, need } => {
+                    format!("Promotion costs {need} Warband Marks. You have {have}.")
+                }
+            };
+            return unavailable(&m.name, reason);
+        }
+    };
     let mut panel = merc_detail(m, now);
     panel["kind"] = json!("Promotion");
     panel["name"] = json!(format!("Promote {}?", m.name));
@@ -260,7 +298,7 @@ fn promotion_panel(d: &DeepState, m: &Mercenary, now: DateTime<Utc>) -> Option<V
         d.prestige.warband_marks.saturating_sub(fee),
         GOLD,
     );
-    Some(panel)
+    panel
 }
 
 fn people(
@@ -300,6 +338,11 @@ fn people(
         })
         .collect();
     let Some(&m) = list.get(ui.selected_index) else {
+        if !recruit && !rows.is_empty() {
+            let mut info = card(row("Roster changed", "Empty position", "", MUTED));
+            info["body"] = json!("Press Up to select a mercenary.");
+            return (rows, info);
+        }
         let msg = if recruit {
             "No recruits available"
         } else {
@@ -922,7 +965,16 @@ fn hints(mode: &str, dialog: &Value) -> Vec<Value> {
     let input: &[(&str, &str)] = match modal {
         "Report" => &[("Enter", "Collect")],
         "Farewell" => &[("Enter", "Continue")],
-        "Promotion" => &[("Enter", "Promote"), ("Esc", "Cancel")],
+        "Promotion" => &[
+            ("Enter", "Promote"),
+            ("Left/Right", "Tab"),
+            ("Esc", "Cancel"),
+        ],
+        "PromotionUnavailable" => &[
+            ("Enter", "Dismiss"),
+            ("Left/Right", "Tab"),
+            ("Esc", "Back to roster"),
+        ],
         "Event" if responses == 1 => &[("Enter", "Confirm"), ("1", "Quick pick"), ("Esc", "Back")],
         "Event" => &[
             ("Up/Down", "Choose"),
@@ -1035,7 +1087,7 @@ pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
     } else if ui.promotion_pending {
         // '?' is a side reference. Enter can still spend Marks, so show the
         // actual pending decision above that guide, just like a mission report.
-        promotion_panel(d, roster(d).nth(ui.selected_index)?, now)?
+        promotion_panel(d, ui.selected_index, now)
     } else if ui.show_help {
         help(d, ui)
     } else {
@@ -1389,6 +1441,14 @@ mod tests {
         if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
             let dir = Path::new("../Saved/ArtReview");
             fs::create_dir_all(dir).unwrap();
+            for (index, ready, label) in [
+                (2, true, "FixturePromotionEmpty"),
+                (1, false, "FixturePromotionBlocked"),
+                (1, true, "FixturePromotionChanged"),
+            ] {
+                let mut run = interrupted_promotion(index, ready);
+                capture(&mut run, &mut frames, label, "Roster");
+            }
             // The optional, independently played recordings are never required
             // by the ordinary test suite and never loaded as character saves.
             if let Ok(raw) = fs::read(dir.join("LatePanels.json")) {
@@ -1403,6 +1463,114 @@ mod tests {
                 frames.keys().cloned().collect::<Vec<_>>().join(", ")
             );
             fs::write(dir.join("Deep.json"), serde_json::to_vec(&frames).unwrap()).unwrap();
+        }
+    }
+
+    // Resolve an expedition while a later mercenary has a promotion open.
+    // Use the live map order and Quest's casualty roll, never a fabricated
+    // selection, promotion flag or mission result.
+    fn interrupted_promotion(index: usize, last_ready: bool) -> Session {
+        let mut s = Session::new();
+        s.deep = fixtures::deep_state_active(Utc::now());
+        s.deep.persistent.guild_rank = GuildRank(3);
+        let p = &mut s.deep.prestige;
+        p.warband_marks = 1200;
+        let mut rng = StdRng::seed_from_u64(51);
+        for id in 1..=3 {
+            let merc =
+                deep::generate_mercenary(id, MercArchetype::Scout, MercQuality::Common, &mut rng);
+            p.roster.insert(id, merc);
+        }
+        let mission = &mut p.active_missions[0];
+        mission.mission_type = MissionType::Breakthrough;
+        for (i, merc) in p.roster.values_mut().enumerate() {
+            if i == 0 {
+                mission.squad.push(merc.id);
+                merc.status = MercStatus::OnMission(mission.id);
+            } else if i == 1 || last_ready {
+                merc.missions_completed = deep::promotion_missions_required(merc.quality);
+            }
+        }
+        for key in ["Text:d", "Right", "Right", "Right"] {
+            s.input(key);
+        }
+        for _ in 0..index {
+            s.input("Down");
+        }
+        s.input("Text:p");
+        assert_eq!(s.panel()["deep"]["modal"]["kind"], "Promotion");
+
+        for _ in 0..128 {
+            let mut company = s.deep.clone();
+            let p = &mut company.prestige;
+            let mut m = p.active_missions.pop().unwrap();
+            let end = m.ends_at;
+            deep::missions::resolve_mission(&mut m, p, &mut company.persistent, end, &mut rng);
+            if !m.result.as_ref().unwrap().lost_mercs.is_empty() {
+                p.pending_results.push(m);
+                s.deep = company;
+                assert_eq!(s.panel()["deep"]["modal"]["kind"], "Report");
+                s.input("Enter");
+                assert_eq!(s.deep.prestige.roster.len(), 2);
+                return s;
+            }
+        }
+        panic!("Could not resolve a casualty in the first roster slot");
+    }
+
+    #[test]
+    fn interrupted_promotion_follows_the_current_roster_without_changing_input() {
+        for (key, tab) in [
+            ("Enter", "Roster"),
+            ("Escape", "Roster"),
+            ("Tab", "Roster"),
+            ("Left", "Deploy"),
+            ("Right", "Recruit"),
+        ] {
+            let mut s = interrupted_promotion(2, true);
+            let marks = s.deep.prestige.warband_marks;
+            let panel = &s.panel()["deep"];
+            assert_eq!(panel["selected"], 2);
+            assert_eq!(panel["modal"]["kind"], "PromotionUnavailable");
+            assert_eq!(panel["hints"][0]["label"], "Dismiss");
+            assert_eq!(panel["detail"]["name"], "Roster changed");
+            s.input(key);
+            assert_eq!(s.deep.prestige.warband_marks, marks);
+            assert_eq!(s.panel()["deep"]["mode"], tab);
+            assert!(s.panel()["deep"]["modal"].is_null());
+            if tab == "Roster" {
+                s.input("Up");
+                assert_eq!(s.panel()["deep"]["selected"], 1);
+            }
+        }
+
+        for eligible in [false, true] {
+            let mut s = interrupted_promotion(1, eligible);
+            let marks = s.deep.prestige.warband_marks;
+            let modal = &s.panel()["deep"]["modal"];
+            let merc = roster(&s.deep).nth(1).unwrap();
+            let id = merc.id;
+            if eligible {
+                let (quality, fee) =
+                    deep::can_promote(merc, s.deep.persistent.guild_rank, marks).unwrap();
+                assert_eq!(modal["kind"], "Promotion");
+                assert_eq!(modal["id"], id);
+                assert!(modal["body"].as_str().unwrap().contains(&fee.to_string()));
+                s.input("Enter");
+                assert_eq!(s.deep.prestige.roster[&id].quality, quality);
+                assert_eq!(s.deep.prestige.warband_marks, marks - fee);
+            } else {
+                assert_eq!(modal["kind"], "PromotionUnavailable");
+                assert_eq!(modal["name"], merc.name);
+                assert!(modal["body"].as_str().unwrap().contains("missions"));
+                s.input("Enter");
+                assert_eq!(s.deep.prestige.warband_marks, marks);
+                assert!(s.panel()["deep"]["flash"]
+                    .as_str()
+                    .unwrap()
+                    .contains("missions"));
+            }
+            assert!(s.panel()["deep"]["modal"].is_null());
         }
     }
 

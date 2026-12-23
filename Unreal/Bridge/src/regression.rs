@@ -813,6 +813,10 @@ fn loom_frontier_distinguishes_account_ascension_from_boss_advancement() {
             .as_str()
             .unwrap()
             .contains(&format!("Ascension {ascension} recommended")));
+        assert!(run.journal()["hint"]
+            .as_str()
+            .unwrap()
+            .contains("Boss route open"));
         // Verify the same production path called by combat::damage.
         let outcome = run.state.zone_progression.on_boss_defeated_with_cap(
             prestige,
