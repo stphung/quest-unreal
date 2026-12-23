@@ -15,6 +15,8 @@ root = Path(__file__).resolve().parents[1]
 arg = argparse.ArgumentParser(description=__doc__)
 arg.add_argument("run", type=Path)
 arg.add_argument("--check-only", action="store_true")
+arg.add_argument("--import-cli", action="store_true",
+                 help="Import copies from a terminal folder through the roster before every resume")
 args = arg.parse_args()
 run = args.run.resolve()
 if run.parent != (root / "Saved/Ascent").resolve() or not run.name.startswith("run-"):
@@ -31,6 +33,8 @@ q.quest_stop.restype = None
 
 os.environ.pop("QUEST_ACT2", None)
 os.environ.pop("QUEST_IMPORT_REVIEW", None)
+os.environ.pop("QUEST_IMPORT_SOURCE", None)
+os.environ.pop("QUEST_TERMINAL_ROOT", None)
 os.environ.update(QUEST_UNREAL_SAVE="1", QUEST_UNREAL_ROSTER="1")
 captures = {}
 seen = set()
@@ -146,9 +150,14 @@ for src in stops:
     with TemporaryDirectory() as tmp:
         save = Path(tmp) / "Saved/QuestProfiles"
         save.mkdir(parents=True)
+        terminal = Path(tmp) / "terminal"
+        if args.import_cli:
+            terminal.mkdir()
+        source = terminal if args.import_cli else save
         for filename, (_, data) in originals.items():
-            (save / filename).write_bytes(data)
-        os.environ.update(QUEST_DIR=str(save), QUEST_CLI_DIR=str(Path(tmp) / "terminal"))
+            (source / filename).write_bytes(data)
+        untouched = checkpoint(terminal)
+        os.environ.update(QUEST_DIR=str(save), QUEST_CLI_DIR=str(terminal))
         session = q.quest_start()
         assert session, src
 
@@ -159,6 +168,22 @@ for src in stops:
 
         try:
             lobby = json.loads(q.quest_step(session))
+            if args.import_cli:
+                assert not lobby["panel"]["lobby"]["heroes"]
+                review = press("Tab")["panel"]["accounts"]
+                assert review["enabled"] and review["import"] and not review["confirm"], (src, review)
+                assert [h["name"] for h in review["details"]["heroes"]] == [prior["character_name"]]
+                assert press("Enter")["panel"]["accounts"]["confirm"]
+                assert not list(save.glob("import-*"))
+                lobby = press("Enter")
+                assert lobby["panel"]["lobby"]["account"].startswith("CLI copy")
+                (copy,) = save.glob("import-*")
+                assert (save / ".active-account").read_text() == copy.name and not checkpoint(save)
+                save = copy
+                imported = checkpoint(save)
+                assert set(imported) == set(originals), (src, set(imported) ^ set(originals))
+                for file, (_, raw) in imported.items():
+                    assert raw == originals[file][1], (src, "copy changed before play", file)
             assert lobby["panel"]["lobby"]["heroes"][0]["name"] == prior["character_name"]
             if src == stops[-1]:
                 hero_before = (save / "rowan.json").read_bytes()
@@ -286,6 +311,8 @@ for src in stops:
             if session:
                 q.quest_stop(session)
         assert not (save / ".git").exists()
+        assert checkpoint(terminal) == untouched, (src, "terminal source changed")
+        assert {p.name for p in terminal.glob("*")} == set(untouched), (src, "unexpected terminal files")
     assert checkpoint(src) == originals, (src, "source checkpoint changed")
 
 if not args.check_only:
@@ -295,6 +322,8 @@ if not args.check_only:
         {k: v for k, v in captures.items() if not k.startswith("Passed")}))
     (out / "Route.json").write_text(json.dumps(
         {k: v for k, v in captures.items() if k.startswith("Passed")}))
+if args.import_cli:
+    print(len(stops), "CLI imports confirmed byte for byte before play. All source timestamps retained.")
 print(len(stops), "save checkpoints reloaded and stepped through UE bridge in", len(seen), "zones")
 print("Verified", reports_claimed, "blocking mission reports and their persisted XP awards")
 print("Opened and dismissed", sorted(available), "and verified locked shortcuts", sorted(locked))
