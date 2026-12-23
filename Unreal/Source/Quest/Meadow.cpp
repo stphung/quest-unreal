@@ -452,7 +452,23 @@ void AMeadowHUD::BeginPlay()
 void AMeadowHUD::Dress()
 {
     Meadow::Outfit Gear;
-    for (const auto &Value : Run.Frame->GetArrayField(TEXT("equipment")))
+    // CharacterInfo is the same read-only snapshot used by the picker.
+    // Changing rows never loads a session or consumes offline progress.
+    const Trials::List Empty;
+    const Trials::List *Loadout = &Run.Frame->GetArrayField(TEXT("equipment"));
+    const Trials::View *Roster = nullptr;
+    const auto Overlay = Run.Object(TEXT("panel"));
+    if (Overlay && Overlay->TryGetObjectField(TEXT("lobby"), Roster))
+    {
+        const auto &Heroes = (*Roster)->GetArrayField(TEXT("heroes"));
+        const int Cursor = (*Roster)->GetIntegerField(TEXT("cursor"));
+        const Trials::List *Preview = nullptr;
+        const bool Chosen = (*Roster)->GetStringField(TEXT("page")) != TEXT("create") &&
+                            Heroes.IsValidIndex(Cursor) &&
+                            Heroes[Cursor]->AsObject()->TryGetArrayField(TEXT("equipment"), Preview);
+        Loadout = Chosen ? Preview : &Empty;
+    }
+    for (const auto &Value : *Loadout)
     {
         const auto &Row = Value->AsArray();
         const FString Slot = Row[0]->AsString();

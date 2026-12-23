@@ -28,9 +28,9 @@ FString HeroText(const View &H)
         return TEXT("Save unreadable");
     FString Rank = FString::Printf(TEXT("Level %d"), H->GetIntegerField(TEXT("level")));
     if (int R = H->GetIntegerField(TEXT("rank")))
-        Rank += FString::Printf(TEXT("     /     P%d"), R);
+        Rank += FString::Printf(TEXT("   ·   Prestige %d"), R);
     if (int Asc = H->GetIntegerField(TEXT("ascension")))
-        Rank += FString::Printf(TEXT("     /     A%d"), Asc);
+        Rank += FString::Printf(TEXT("   ·   Ascension %d"), Asc);
     return Rank;
 }
 } // namespace
@@ -67,9 +67,15 @@ void Board::Accounts()
         Tome(*this, {138, Y}, 20, Edge, FocusRow);
         Text(Entry->GetStringField(TEXT("name")), 188, Y - 13, 22, Edge, false, true, 397);
         const int Count = Entry->GetIntegerField(TEXT("count"));
-        FString Detail =
-            I == 0 ? TEXT("From terminal Quest")
-                   : FString::Printf(TEXT("%d %s"), Count, Count == 1 ? TEXT("hero") : TEXT("heroes"));
+        FString Detail;
+        if (I == 0)
+            Detail = TEXT("From terminal Quest");
+        else if (FocusRow && !Enabled)
+            Detail = TEXT("Protected");
+        else if (Count == 0)
+            Detail = TEXT("No heroes listed");
+        else
+            Detail = FString::Printf(TEXT("%d %s"), Count, Count == 1 ? TEXT("hero") : TEXT("heroes"));
         if (Here)
             Detail += TEXT("    •    Current account");
         Text(Detail, 188, Y + 19, 17, Here ? Sea : Mute, false, false, 394);
@@ -77,8 +83,8 @@ void Board::Accounts()
     if (Rows.Num() > 5)
         Text(FString::Printf(TEXT("%d of %d"), Selected + 1, Rows.Num()), 343, 762, 17, Mute, true);
 
-    Fade(663, 205, 841, 530, Dye(0x1b3141), Dye(0x091020));
-    Frame(663, 205, 841, 530, Confirm ? Sun : Brass);
+    Fade(663, 205, 841, 550, Dye(0x1b3141), Dye(0x091020));
+    Frame(663, 205, 841, 550, Confirm ? Sun : Brass);
     const double X = 707, W = 755;
     Text(Confirm ? TEXT("Create a separate copy?")
          : Copy  ? TEXT("Import a CLI save")
@@ -91,7 +97,9 @@ void Board::Accounts()
     }
     else
     {
-        Text(TEXT("Choose this account to open its hero roster."), X, 295, 19, Mute, false, false, W);
+        Text(Enabled ? TEXT("Choose this account to open its hero roster.")
+                     : TEXT("Saving is paused to protect this account."),
+             X, 295, 19, Mute, false, false, W);
     }
     Rule(X, 326, W);
     if (!Heroes.IsEmpty())
@@ -110,8 +118,15 @@ void Board::Accounts()
                  X + 686, Y, 18, Mute, true, false, 135);
         }
     }
-    else if (!Copy)
+    else if (!Copy && Enabled)
         Text(TEXT("No heroes yet"), X, 385, 22, Mute);
+    else if (!Copy)
+    {
+        Tome(*this, {760, 435}, 37, Ruby, false);
+        Text(TEXT("Account protected"), X + 130, 408, 26, Sun);
+        Wrap(TEXT("Choose a different account or press R to refresh after restoring these files."),
+             X + 130, 453, 20, Ivory, W - 155, 29);
+    }
 
     if (Copy && Enabled)
     {
@@ -132,20 +147,27 @@ void Board::Accounts()
     Rule(X, 588, W);
     const FString Warning = S(TEXT("warning"));
     if (!Warning.IsEmpty())
-        Wrap(Warning, X, 631, 19, Ruby, W, 27);
+        Wrap(Warning, X, 631, 21, Ruby, W, 30);
     else if (Copy)
     {
         if (!Warnings.IsEmpty())
         {
-            Text(Warnings[0]->AsString(), X, 622, 18, Ruby, false, true, W);
-            if (Warnings.Num() > 1)
-                Text(Warnings[1]->AsString(), X, 650, 18, Ruby, false, true, W);
+            // Quest puts account-wide consequences first. Keep those and the first
+            // skipped export legible, and disclose the exact number beyond them.
+            const int Shown = FMath::Min(Warnings.Num(), 2);
+            double Y = 611;
+            for (int I = 0; I < Shown; ++I)
+                Y = Wrap(Warnings[I]->AsString(), X, Y, 18, Ruby, W, 22) + 3;
+            const int More = Warnings.Num() - Shown;
+            if (More)
+                Text(FString::Printf(TEXT("%d more warning%s"), More, More == 1 ? TEXT("") : TEXT("s")),
+                     X, Y, 17, Sun);
         }
         else
-            Text(Confirm ? TEXT("Select a hero after copying to apply offline progress.")
-                         : TEXT("Each import creates its own account."),
+            Text(Confirm ? TEXT("Choose a hero after copying to apply offline progress.")
+                         : TEXT("Each import creates a separate account."),
                  X, 635, 20, Ink, false, true, W);
-        Text(TEXT("Your CLI files and existing heroes stay untouched."), X, 685, 20, Ivory, false, false, W);
+        Text(TEXT("Your CLI files and existing heroes stay untouched."), X, 730, 19, Ivory, false, false, W);
     }
     else
     {

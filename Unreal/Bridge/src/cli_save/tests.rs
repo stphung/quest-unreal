@@ -776,6 +776,197 @@ fn legacy_defaults_unicode_and_case_only_renames_use_the_original_hero_id() {
 }
 
 #[test]
+fn lobby_warning_snapshots_keep_the_private_source_untouched() {
+    let homes = Homes::new();
+    let now = Utc::now().timestamp();
+    let campaign = homes.campaign();
+    let manager = CharacterManager::with_dir(homes.cli.clone()).unwrap();
+    let mut iris = manager.load_character("iris_frost.json").unwrap();
+    use quest::god_items::GodItemId::{Asprika, Megingjord, Sleipnir};
+    for id in [Asprika, Sleipnir, Megingjord] {
+        fixtures::equip_god_item(&mut iris, id);
+    }
+    manager.save_character(&iris).unwrap();
+    let mut ash = fixtures::midgame("Ash Vale", 0, &mut StdRng::seed_from_u64(45));
+    ash.equipment.weapon.as_mut().unwrap().base_name = "Swift Greatsword of Haste".into();
+    manager.save_character(&ash).unwrap();
+    for (file, age) in [
+        (campaign, 3600),
+        (homes.cli.join("ash_vale.json"), 7200),
+        (homes.save("Bryn"), 10800),
+    ] {
+        edit(&file, |v| v["last_save_time"] = json!(now - age));
+    }
+    for name in ["Old Knight backup.json", "Partial.json", "Unfinished.json"] {
+        fs::write(homes.cli.join(name), b"{").unwrap();
+    }
+    fs::write(homes.cli.join("loom.json"), corpus("loom_legacy_v1.json")).unwrap();
+    let original = contents(&homes.cli);
+    let mut frames = BTreeMap::new();
+    let mut game = roster(&homes);
+    frames.insert("LobbyCreate", press(&mut game, ""));
+    frames.insert("ImportWarnings", press(&mut game, "Tab"));
+    frames.insert("ImportConfirm", press(&mut game, "Enter"));
+    let confirm = &frames["ImportConfirm"]["panel"]["accounts"];
+    assert_eq!(confirm["confirm"], true);
+    let flags = confirm["details"]["warnings"].as_array().unwrap();
+    assert_eq!(flags.len(), 4);
+    assert!(flags[0].as_str().unwrap().contains("legacy Loom"));
+    let reset_notice = flags[0].clone();
+    frames.insert("LobbyCopied", press(&mut game, "Enter"));
+    let copied = &frames["LobbyCopied"]["panel"]["lobby"];
+    assert_eq!(copied["readOnly"], false);
+    assert!(!copied["notice"].as_str().unwrap().is_empty());
+    assert_eq!(copied["warning"], reset_notice);
+    let hero = &copied["heroes"][0];
+    assert_eq!(hero["name"], "Iris Frost");
+    assert_eq!(hero["level"], 80);
+    assert_eq!(hero["rank"], 25);
+    assert_eq!(hero["ascension"], 3);
+    assert_eq!(hero["sigils"], 2);
+    assert_eq!(hero["equipped"], 7);
+    assert!(!hero["saved"].as_str().unwrap().is_empty());
+    let preview = &hero["equipment"];
+    assert_eq!(preview.as_array().unwrap().len(), crate::GEAR_SLOTS.len());
+    for id in [Asprika, Sleipnir, Megingjord] {
+        let god = quest::god_items::get_god_item_definition(id);
+        let index = crate::GEAR_SLOTS
+            .iter()
+            .position(|slot| *slot == god.slot)
+            .unwrap();
+        assert_eq!(preview[index][2], god.name);
+        assert_eq!(preview[index][3], "God");
+    }
+    // Open an independent synthetic save so browsing never changes our import.
+    let reference = Homes::new();
+    CharacterManager::with_dir(reference.root.clone())
+        .unwrap()
+        .save_character(&iris)
+        .unwrap();
+    let play = press(&mut roster(&reference), "Enter");
+    assert_eq!(*preview, play["equipment"]);
+    let copy_dir = game.with_files(|_| quest::core::paths::get_quest_dir().unwrap());
+    let imported = contents(&copy_dir);
+    frames.insert("LobbyVeteran", press(&mut game, "Down"));
+    let middle = &frames["LobbyVeteran"]["panel"]["lobby"];
+    assert_eq!(middle["cursor"], 1);
+    assert_eq!(middle["heroes"][1]["equipment"][0][2], "Greatsword");
+    frames.insert("LobbyNovice", press(&mut game, "Down"));
+    let fresh = &frames["LobbyNovice"]["panel"]["lobby"];
+    assert_eq!(fresh["cursor"], 2);
+    let unequipped = fresh["heroes"][2]["equipment"].clone();
+    assert!(unequipped
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|slot| slot[2] == "" && slot[3] == ""));
+    press(&mut game, "Up");
+    frames.insert("LobbyReady", press(&mut game, "Up"));
+    assert_eq!(
+        frames["LobbyReady"]["panel"]["lobby"]["warning"],
+        reset_notice
+    );
+    press(&mut game, "R");
+    for k in ["Text:I", "Text:r", "Text:i"] {
+        press(&mut game, k);
+    }
+    frames.insert("LobbyRenameOffline", press(&mut game, "Text:s"));
+    let rename = &frames["LobbyRenameOffline"]["panel"]["lobby"];
+    assert_eq!(rename["renameOffline"], true);
+    assert_eq!(rename["canSubmit"], true);
+    press(&mut game, "Escape");
+    frames.insert("LobbyDelete", press(&mut game, "D"));
+    assert_eq!(frames["LobbyDelete"]["panel"]["lobby"]["canSubmit"], false);
+    press(&mut game, "Escape");
+    press(&mut game, "Tab");
+    frames.insert("ImportRoster", press(&mut game, "Up"));
+    assert_eq!(contents(&copy_dir), imported);
+    assert_eq!(contents(&homes.cli), original);
+
+    let mut reopened = roster(&homes);
+    let resumed = press(&mut reopened, "");
+    assert_eq!(resumed["panel"]["lobby"]["warning"], reset_notice);
+    assert_eq!(contents(&copy_dir), imported);
+
+    let local = Homes::new();
+    fs::copy(local.save("Juniper"), local.root.join("juniper.json")).unwrap();
+    fs::write(local.root.join("chipped.json"), b"{").unwrap();
+    let mut home = roster(&local);
+    frames.insert("LobbyLocal", press(&mut home, ""));
+    assert_eq!(frames["LobbyLocal"]["panel"]["lobby"]["warning"], "");
+    frames.insert("LobbyDamaged", press(&mut home, "Down"));
+    frames.insert("LobbyDeleteCorrupt", press(&mut home, "D"));
+    let deletion = &frames["LobbyDeleteCorrupt"]["panel"]["lobby"];
+    assert_eq!(deletion["page"], "delete");
+    assert_eq!(deletion["heroes"][1]["damaged"], true);
+    assert_eq!(deletion["heroes"][1]["saved"], "");
+    assert_eq!(deletion["heroes"][1]["equipment"], unequipped);
+    press(&mut home, "Escape");
+    drop(home);
+
+    fs::write(local.root.join("achievements.json"), b"{").unwrap();
+    let protected = contents(&local.root);
+    let mut blocked = roster(&local);
+    frames.insert("LobbyReadOnly", press(&mut blocked, ""));
+    let lobby = &frames["LobbyReadOnly"]["panel"]["lobby"];
+    assert_eq!(lobby["readOnly"], true);
+    assert_eq!(lobby["canCreate"], false);
+    assert_eq!(lobby["canSwitch"], true);
+    assert!(lobby["warning"].as_str().unwrap().contains("shared"));
+    press(&mut blocked, "Tab");
+    frames.insert("ImportProtected", press(&mut blocked, "Down"));
+    assert_eq!(
+        frames["ImportProtected"]["panel"]["accounts"]["enabled"],
+        false
+    );
+    assert_eq!(contents(&local.root), protected);
+
+    if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
+        let dir = Path::new("../Saved/ArtReview");
+        fs::create_dir_all(dir).unwrap();
+        fs::write(
+            dir.join("LobbyWarnings.json"),
+            serde_json::to_vec(&frames).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn local_loom_notice_lasts_until_a_current_loom_is_saved() {
+    let homes = Homes::new();
+    fs::write(homes.root.join("loom.json"), corpus("loom_legacy_v1.json")).unwrap();
+    let original = contents(&homes.root);
+    let mut game = roster(&homes);
+    let first = press(&mut game, "");
+    let warning = &first["panel"]["lobby"]["warning"];
+    assert!(warning.as_str().unwrap().contains("legacy Loom"));
+    assert_eq!(contents(&homes.root), original);
+    for ch in "Ember".chars() {
+        press(&mut game, &format!("Text:{ch}"));
+    }
+    let ready = press(&mut game, "Enter");
+    assert_eq!(ready["panel"]["lobby"]["page"], "heroes");
+    assert_eq!(ready["panel"]["lobby"]["warning"], *warning);
+    assert_eq!(
+        fs::read(homes.root.join("loom.json")).unwrap(),
+        corpus("loom_legacy_v1.json")
+    );
+    let files = game.ui.profiles.files.as_mut().unwrap();
+    let save =
+        |_: &CharacterManager| quest::loom::save_loom(&fixtures::loom_state_with_shuttle()).is_ok();
+    assert!(!files
+        .change(None, &["loom.json".into()], |m| {
+            assert!(save(m));
+            false
+        })
+        .unwrap());
+    assert!(files.loom_notice.is_some());
+    assert!(files.change(None, &["loom.json".into()], save).unwrap());
+    assert_eq!(press(&mut game, "")["panel"]["lobby"]["warning"], "");
+}
+
+#[test]
 fn legacy_loom_disclosure_precedes_multiple_skipped_exports() {
     let homes = Homes::new();
     homes.save("Glimmer");

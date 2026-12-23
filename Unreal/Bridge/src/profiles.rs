@@ -28,6 +28,9 @@ enum Page {
 pub(crate) struct Lobby {
     select: CharacterSelectScreen,
     heroes: Vec<CharacterInfo>,
+    // Rebuild only when the stock selector refreshes the roster. In particular,
+    // avoid formatting dates or opening additional save files each frame.
+    cards: Vec<Value>,
     page: Page,
     // Only the mandatory first-launch editor exits the game on Escape.
     // Opening it later from the roster (even after deleting the last
@@ -40,6 +43,20 @@ pub(crate) struct Lobby {
 impl Lobby {
     fn new(manager: &CharacterManager, index: usize) -> Option<Self> {
         let heroes = manager.list_characters().ok()?;
+        let cards = heroes.iter().map(|h| {
+            let saved = quest::chrono::DateTime::from_timestamp(h.last_save_time, 0)
+                .filter(|_| h.last_save_time > 0 && !h.is_corrupted)
+                .map(|stamp| stamp.with_timezone(&quest::chrono::Local).format("%b %-d, %Y  %H:%M").to_string())
+                .unwrap_or_default();
+            json!({
+                "name":h.character_name,"file":h.filename, "level":h.character_level,"rank":h.prestige_rank,
+                "ascension":h.ascension_level, "time":h.play_time_seconds,"damaged":h.is_corrupted,
+                "class":character::get_adventurer_rank(h.character_level),
+                "equipment":crate::equipment_view(&h.equipment),
+                "saved":saved, "equipped":h.equipment.iter_equipped().count(),
+                "sigils":h.storm_sigils.sigils.iter().flatten().count()
+            })
+        }).collect();
         let mut select = CharacterSelectScreen::new();
         // Like the startup screen, keep the row even if save times reorder
         // the heroes. A slot removed outside the game cannot stay selected.
@@ -47,6 +64,7 @@ impl Lobby {
         Some(Self {
             select,
             heroes,
+            cards,
             page: Page::Heroes,
             first_launch: false,
             warning: String::new(),
@@ -74,11 +92,27 @@ impl Lobby {
             ),
             Page::Delete(s) => ("delete", s.confirmation_input.as_str(), None),
         };
-        let heroes:Vec<_>=self.heroes.iter().map(|h|json!({
-            "name":h.character_name,"file":h.filename, "level":h.character_level,"rank":h.prestige_rank,
-            "ascension":h.ascension_level, "time":h.play_time_seconds,"damaged":h.is_corrupted,
-            "class":character::get_adventurer_rank(h.character_level)
-        })).collect();
+        let warning = warning.unwrap_or(&self.warning);
+        let warning = if warning.is_empty() && self.can_switch() {
+            session
+                .ui
+                .profiles
+                .files
+                .as_ref()
+                .and_then(|f| f.loom_notice)
+                .unwrap_or_default()
+        } else {
+            warning
+        };
+        let can_submit = match &self.page {
+            Page::Heroes => false,
+            Page::Create(s) => s.is_valid(),
+            Page::Rename(s) => s.is_valid(),
+            Page::Delete(s) => self
+                .heroes
+                .get(self.select.selected_index)
+                .is_some_and(|h| s.is_confirmed(&h.character_name)),
+        };
         let deep = &session.deep.persistent;
         let forge = &session.enhancement;
         let haven = &session.haven;
@@ -88,8 +122,8 @@ impl Lobby {
             "renameOffline":matches!(self.page,Page::Rename(_)) && self.heroes.get(self.select.selected_index)
                 .is_some_and(|h|quest::chrono::Utc::now().timestamp().saturating_sub(h.last_save_time)>60),
             "canSwitch":self.can_switch() && session.library.is_some(),
-            "page":page, "heroes":heroes, "cursor":self.select.selected_index,
-            "name":text, "warning":warning.unwrap_or(&self.warning),
+            "page":page, "heroes":self.cards, "cursor":self.select.selected_index, "canSubmit":can_submit,
+            "name":text, "warning":warning,
             "canCreate":session.ui.profiles.save_warning.is_empty() && self.can_create(), "firstLaunch":self.first_launch,
             "title":session.title(), "achievements":session.achievements.unlocked.len(),
             "score":session.achievements.achievement_score(),
@@ -148,6 +182,7 @@ impl Session {
         self.ui.profiles.lobby = Some(Lobby {
             select: CharacterSelectScreen::new(),
             heroes: vec![],
+            cards: Vec::new(),
             page: Page::Heroes,
             first_launch: false,
             warning: reason,

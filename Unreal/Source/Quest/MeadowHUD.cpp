@@ -160,83 +160,183 @@ void AMeadowHUD::DrawInterface()
             Box(832,0,2,900,{.42,.30,.14,.85});
             Label(TEXT("Q U E S T"),66,784,67,Paper,false,true,105);
             Label(TEXT("ACT I      /      THE ASCENT"),71,851,18,Gold,false,true,220);
-            FString Account;
-            Lobby.TryGetStringField(TEXT("account"), Account);
-            Label(Account.IsEmpty() ? TEXT("QUEST     /     LOCAL PROFILES") : TEXT("QUEST     /     ") + Account.ToUpper(),896,94,16,Gold,false,true,108);
-            bool Switch = false;
-            Lobby.TryGetBoolField(TEXT("canSwitch"), Switch);
+            Trials::Board Folio(Canvas, Typeface, *Menu, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001,
+                                TEXT("lobby"));
+            const FString Account = Folio.S(TEXT("account")), Warning = Folio.S(TEXT("warning"));
+            const bool ReadOnly = Folio.B(TEXT("readOnly"));
+            const bool Switch = Folio.B(TEXT("canSwitch"));
+            Folio.Text(Account.IsEmpty() ? TEXT("QUEST     /     LOCAL PROFILES")
+                                         : TEXT("QUEST     /     ") + Account.ToUpper(),
+                       896, 94, 16, Gold, false, true, 637, 108);
             if (Switch)
             {
-                Line(70,688,526,688,{.64,.44,.14,.91});
-                Label(TEXT("[Tab]   Import CLI save or switch accounts"),70,720,21,Gold);
+                Line(70, 688, 526, 688, {.64, .44, .14, .91});
+                Label(TEXT("[Tab]   Import CLI save or switch accounts"), 70, 720, 21, Gold);
             }
-            Label(Selecting ? TEXT("Choose a hero") : Creating ? TEXT("Create a hero") :
-                  Deleting ? TEXT("Delete hero") : TEXT("Rename hero"),894,148,44,Paper);
-            Line(898,200,1535,200,{.44,.32,.13,.95});
-            if (Selecting)
+            Folio.Text(ReadOnly ? TEXT("Account protected") : Selecting ? TEXT("Choose a hero")
+                       : Creating ? TEXT("Create a hero") : Deleting ? TEXT("Delete hero") : TEXT("Rename hero"),
+                       894, 148, 44, Paper, false, true, 637);
+            Folio.Rule(898, 200, 635);
+            if (ReadOnly)
             {
-                const int Count = Heroes.Num() + Lobby.GetBoolField(TEXT("canCreate"));
-                for (int I=0; I<Count; ++I)
+                // The protected roster has no selectable rows. Tab and Esc are
+                // the only actions the Rust account recovery path accepts.
+                Folio.Fade(897, 247, 636, 263, Trials::Dye(0x37262d), Trials::Dye(0x1c1e2a));
+                Folio.Frame(897, 247, 636, 263, Trials::Brass);
+                Folio.Medal({969, 320}, 41, Coral);
+                Folio.Arc({969, 314}, 12, -3.14, 0, Gold, 5);
+                for (int Side : {-1, 1})
+                    Folio.Line(969 + Side * 12, 314, 969 + Side * 12, 322, Gold, 5);
+                Folio.Fade(950, 318, 38, 23, Gold, Trials::Brass);
+                Folio.Disc({969, 326}, 4, Ink);
+                Folio.Box(967, 326, 4, 10, Ink);
+                Folio.Text(TEXT("READ ONLY"), 1040, 299, 18, Gold, false, true, 452, 155);
+                Folio.Text(TEXT("Saving is paused"), 1040, 338, 29, Paper);
+                Folio.Wrap(Warning, 929, 404, 22, Paper, 565, 31);
+                if (Switch)
                 {
-                    const double Y=243+I*134;
+                    Folio.Wrap(TEXT("You can open a different account or make a separate copy of a terminal save."),
+                               898, 578, 21, Mist, 615, 29);
+                    Folio.Text(TEXT("[Tab]   Accounts"), 898, 716, 22, Gold);
+                }
+                Folio.Text(TEXT("[Esc]   Quit"), 1387, 716, 22, Mist);
+            }
+            else if (Selecting)
+            {
+                const bool CanCreate = Folio.B(TEXT("canCreate"));
+                const int Rows = Heroes.Num() + CanCreate;
+                const int Start = FMath::Clamp(Cursor - 1, 0, FMath::Max(0, Rows - 3));
+                if (Rows > 3)
+                    Folio.Text(FString::Printf(TEXT("%d of %d"), Cursor + 1, Rows), 1460, 154, 18, Mist, true);
+                for (int I = Start; I < FMath::Min(Rows, Start + 3); ++I)
+                {
+                    const double Y = 226. + (I - Start) * 128.;
                     const bool Focus = Cursor == I;
-                    Box(897,Y,636,112,Focus?Tint(.062,.088,.12,.99):Tint(.018,.033,.055,.95));
+                    const bool NewHero = I >= Heroes.Num();
+                    const bool Damaged = !NewHero && Heroes[I]->AsObject()->GetBoolField(TEXT("damaged"));
+                    const Tint Edge = Damaged ? Coral : Focus ? Gold : Mist;
+                    Folio.Fade(897, Y, 636, 112, Trials::Dye(Focus ? 0x344958 : 0x213241),
+                               Trials::Dye(Focus ? 0x202d40 : 0x121c2b));
                     if (Focus)
-                        Box(897,Y,4,112,Gold);
-                    Diamond(937,Y+56,12,Focus?Gold:Mist,2);
-                    if (Focus) Diamond(937,Y+56,5,Gold,4);
-                    if (I >= Heroes.Num())
+                        Folio.Focus({1215, Y + 56}, 638, 114, Edge);
+                    const Trials::P Mark(938, Y + 56);
+                    Folio.Light(Mark, 43, 45, Trials::A(Edge, Focus ? .20 : .07));
+                    Folio.Gem(Mark, 17, 21, Trials::Brass);
+                    Folio.Gem(Mark, 14, 18, Ink);
+                    if (NewHero)
                     {
-                        Label(TEXT("Create a new hero"),978,Y+56,25,Focus?Paper:Mist);
-                        Label(TEXT("[N]"),1460,Y+56,19,Gold);
+                        Folio.Line(931, Y + 56, 945, Y + 56, Edge, 3);
+                        Folio.Line(938, Y + 49, 938, Y + 63, Edge, 3);
+                        Folio.Text(TEXT("Create a new hero"), 977, Y + 56, 25, Focus ? Paper : Mist);
+                        Folio.Text(TEXT("[N]"), 1460, Y + 56, 19, Gold);
                         continue;
                     }
+                    if (Damaged)
+                    {
+                        Folio.Box(936, Y + 45, 4, 13, Edge);
+                        Folio.Disc({938, Y + 63}, 2.5, Edge);
+                    }
+                    else
+                        Folio.Gem(Mark, 9, 12, Edge);
                     const auto H = Heroes[I]->AsObject();
-                    const FString Name = H->GetStringField(TEXT("name"));
-                    const bool Damaged = H->GetBoolField(TEXT("damaged"));
-                    FString File;
-                    H->TryGetStringField(TEXT("file"), File);
-                    Label(Name,978,Y+38,Name.Len()>20?22:28,Focus?Paper:Mist);
-                    const int Rank=H->GetIntegerField(TEXT("rank")), A=H->GetIntegerField(TEXT("ascension"));
-                    FString Info=Damaged?TEXT("Save unreadable    /    ") + File.Left(31) :
-                        FString::Printf(TEXT("Level %d     /     %s"),H->GetIntegerField(TEXT("level")),*H->GetStringField(TEXT("class")));
-                    if (Rank) Info+=FString::Printf(TEXT("     /     P%d"), Rank);
-                    if (A) Info+=FString::Printf(TEXT("     /     A%d"), A);
-                    Label(Info,978,Y+78,18,Damaged?Coral:Mist,false,false);
-                    const int Minutes=static_cast<int>(H->GetNumberField(TEXT("time"))/60.);
-                    Label(FString::Printf(TEXT("%dh %02dm"),Minutes/60,Minutes%60),1453,Y+38,18,Gold,true);
+                    Folio.Text(H->GetStringField(TEXT("name")), 977, Y + 26, 26, Focus ? Paper : Mist, false,
+                               true, 355);
+                    if (Damaged)
+                    {
+                        FString File;
+                        H->TryGetStringField(TEXT("file"), File);
+                        Folio.Text(TEXT("Save unreadable"), 977, Y + 58, 19, Coral);
+                        Folio.Text(File, 977, Y + 87, 17, Mist, false, false, 530);
+                        continue;
+                    }
+                    const int64 Minutes = int64(H->GetNumberField(TEXT("time")) / 60.);
+                    Folio.Text(FString::Printf(TEXT("%lldh %02lldm"), static_cast<long long>(Minutes / 60),
+                                               static_cast<long long>(Minutes % 60)),
+                               1434, Y + 26, 18, Gold, true, true, 151);
+                    FString Info = FString::Printf(TEXT("Level %d   ·   %s"), H->GetIntegerField(TEXT("level")),
+                                                   *H->GetStringField(TEXT("class")));
+                    if (const int Rank = H->GetIntegerField(TEXT("rank")))
+                        Info += FString::Printf(TEXT("   ·   Prestige %d"), Rank);
+                    if (const int Asc = H->GetIntegerField(TEXT("ascension")))
+                        Info += FString::Printf(TEXT("   ·   Ascension %d"), Asc);
+                    FString Saved;
+                    H->TryGetStringField(TEXT("saved"), Saved);
+                    TArray<FString> Details;
+                    if (!Saved.IsEmpty())
+                        Details.Add(TEXT("Saved ") + Saved);
+                    int Equipped = 0, Sigils = 0;
+                    if (H->TryGetNumberField(TEXT("equipped"), Equipped) && Equipped)
+                        Details.Add(FString::Printf(TEXT("%d equipped"), Equipped));
+                    if (H->TryGetNumberField(TEXT("sigils"), Sigils) && Sigils)
+                        Details.Add(FString::Printf(TEXT("%d %s"), Sigils, Sigils == 1 ? TEXT("sigil") : TEXT("sigils")));
+                    Folio.Text(Info, 977, Y + (Details.IsEmpty() ? 71 : 58), 19, Paper, false, false, 534);
+                    Folio.Text(FString::Join(Details, TEXT("   ·   ")), 977, Y + 87, 17, Mist, false, false, 534);
                 }
-                FString Message, RosterNotice;
-                Lobby.TryGetStringField(TEXT("warning"),Message);
-                Lobby.TryGetStringField(TEXT("notice"),RosterNotice);
-                if(!Message.IsEmpty()) Label(Message.Left(69),897,649,17,Coral,false,false);
-                else if(!RosterNotice.IsEmpty()) Label(RosterNotice,897,649,18,Jade,false,false);
-                Label(TEXT("[↑ ↓]  Choose       [Enter]  Select       [R]  Rename       [D]  Delete"),897,690,19,Paper);
-                Line(898,741,1533,741,{.35,.27,.14,.95});
-                Label(FString::Printf(TEXT("[A]  Achievements   %d"),Lobby.GetIntegerField(TEXT("achievements"))),897,796,20,Gold);
-                Label(TEXT("[Esc]  Quit"),1417,796,20,Mist);
-                Label(TEXT("[W]  Wiki         [!]  Report an issue"),897,851,17,Mist);
+                const double NoticeY = Folio.Wrap(Warning, 897, 621, 19, Coral, 635, 24);
+                Folio.Wrap(Folio.S(TEXT("notice")), 897, NoticeY, 19, Jade, 635, 24);
+                FString Actions;
+                if (Rows > 1)
+                    Actions = TEXT("[↑ ↓]  Choose      ");
+                if (!Heroes.IsValidIndex(Cursor))
+                    Actions += TEXT("[Enter]  Create hero");
+                else
+                {
+                    if (!Heroes[Cursor]->AsObject()->GetBoolField(TEXT("damaged")))
+                        Actions += TEXT("[Enter]  Play      [R]  Rename      ");
+                    Actions += TEXT("[D]  Delete");
+                    if (CanCreate)
+                        Actions += TEXT("      [N]  New");
+                }
+                Folio.Text(Actions, 897, 695, 19, Paper, false, true, 635);
+                Folio.Rule(898, 735, 635);
+                Folio.Text(FString::Printf(TEXT("[A]  Achievements    %d"), Lobby.GetIntegerField(TEXT("achievements"))),
+                           897, 779, 20, Gold);
+                Folio.Text(TEXT("[Esc]  Quit"), 1417, 779, 20, Mist);
+                TArray<FString> Progress;
+                if (Folio.N(TEXT("totalRooms")) > 0)
+                    Progress.Add(FString::Printf(TEXT("Haven   %d / %d rooms"), int(Folio.N(TEXT("rooms"))),
+                                                 int(Folio.N(TEXT("totalRooms")))));
+                if (Folio.N(TEXT("deepest"), -1) >= 0)
+                    Progress.Add(FString::Printf(TEXT("Deepest layer   %d"), int(Folio.N(TEXT("deepest")))));
+                Folio.Text(FString::Join(Progress, TEXT("      ·      ")), 897, 819, 17, Mist, false, false, 635);
+                Folio.Text(TEXT("[W]  Wiki         [!]  Report an issue"), 897, 861, 17, Mist);
             }
             else
             {
-                const FString Name=Lobby.GetStringField(TEXT("name"));
+                const FString Name = Folio.S(TEXT("name"));
                 if (!Creating && Heroes.IsValidIndex(Cursor))
-                    Label(Heroes[Cursor]->AsObject()->GetStringField(TEXT("name")),898,274,32,Paper);
-                if(Deleting && Heroes.IsValidIndex(Cursor) && Heroes[Cursor]->AsObject()->GetBoolField(TEXT("damaged")))
                 {
-                    FString File;
-                    Heroes[Cursor]->AsObject()->TryGetStringField(TEXT("file"),File);
-                    Label(File.Left(49),898,313,19,Coral);
+                    const auto Hero = Heroes[Cursor]->AsObject();
+                    Folio.Text(Hero->GetStringField(TEXT("name")), 898, 270, 32, Paper, false, true, 635);
+                    if (Deleting && Hero->GetBoolField(TEXT("damaged")))
+                    {
+                        FString File;
+                        Hero->TryGetStringField(TEXT("file"), File);
+                        Folio.Text(File, 898, 311, 19, Coral, false, false, 635);
+                    }
                 }
-                Label(Deleting ? TEXT("Type this hero’s name to confirm deletion.") :
-                      Creating ? TEXT("Give your hero a name.") : TEXT("Enter the new name."),898,353,24,Accent);
-                Box(897,396,636,92,{.038,.057,.082,1});
-                Box(897,486,636,2,Accent);
-                Label(Name + TEXT("▏"),924,443,30,Paper);
-                Label(Lobby.GetStringField(TEXT("warning")),898,537,19,Coral,false,false);
-                Label(Deleting ? TEXT("[Enter]  Delete hero") : Creating ? TEXT("[Enter]  Create hero") : TEXT("[Enter]  Rename hero"),
-                      898,687,22,Accent);
-                Label(Lobby.GetBoolField(TEXT("firstLaunch")) ? TEXT("[Esc]  Quit") : TEXT("[Esc]  Cancel"),1197,687,22,Mist);
+                Folio.Text(Deleting ? TEXT("Type the name exactly as shown to delete this hero.")
+                           : Creating ? TEXT("Give your hero a name.") : TEXT("Enter the new name."),
+                           898, 353, 24, Accent, false, true, 635);
+                Folio.Fade(897, 396, 636, 92, Trials::Dye(0x324353), Trials::Dye(0x1e2b3d));
+                Folio.Box(897, 486, 636, 2, Accent);
+                Folio.Text(Name + TEXT("▏"), 924, 443, 30, Paper, false, true, 585);
+                Folio.Wrap(Warning, 898, 520, 19, Coral, 635, 24);
+                if (Folio.B(TEXT("renameOffline")) || Deleting)
+                {
+                    Folio.Fade(897, 577, 636, 115, Trials::Dye(Deleting ? 0x3b2429 : 0x382f24), Trials::Dye(0x1a1b24));
+                    Folio.Box(897, 577, 4, 115, Accent);
+                    Folio.Text(Deleting ? TEXT("Permanent deletion") : TEXT("Offline progress at risk"),
+                               923, 604, 21, Accent);
+                    Folio.Wrap(Deleting ? TEXT("Only this hero’s save will be deleted. The account’s shared progress stays intact.")
+                               : TEXT("Renaming resets the save time. Cancel and play this hero first to collect offline progress."),
+                               923, 640, 18.5, Paper, 585, 24);
+                }
+                const bool Enabled = !Lobby.HasField(TEXT("canSubmit")) || Folio.B(TEXT("canSubmit"));
+                Folio.Text(Deleting ? TEXT("[Enter]  Delete hero") : Creating ? TEXT("[Enter]  Create hero")
+                                     : TEXT("[Enter]  Rename hero"),
+                           898, 747, 22, Enabled ? Accent : Trials::A(Mist, .62));
+                Folio.Text(Folio.B(TEXT("firstLaunch")) ? TEXT("[Esc]  Quit") : TEXT("[Esc]  Cancel"), 1265, 747, 22, Mist);
             }
             return;
         }

@@ -40,6 +40,38 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const GEAR_SLOTS: [quest::EquipmentSlot; 7] = [Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring];
 
+/// The live hero and roster previews use the same slot order and model identities.
+fn equipment_view(gear: &quest::items::Equipment) -> [serde_json::Value; 7] {
+    GEAR_SLOTS.map(|slot| {
+        let item = gear.get(slot).as_ref();
+        // Quest stores decorated names. Match the longest type within this slot.
+        let model = item.and_then(|i| {
+            if let Some(id) = i.god_item_id {
+                return Some(quest::god_items::get_god_item_definition(id).name);
+            }
+            quest::items::names::get_base_name(slot)
+                .iter()
+                .filter(|name| i.base_name.contains(**name))
+                .max_by_key(|name| name.len())
+                .copied()
+        });
+        json!([
+            slot.name(),
+            item.map_or("Empty", |i| i.display_name.as_str()),
+            model.unwrap_or(""),
+            item.map(|i| i.rarity.name()).unwrap_or(""),
+            item.map(|i| format!(
+                "iLv {}   /   Tier {}   /   {} power",
+                i.ilvl,
+                i.tier,
+                i.power()
+            ))
+            .unwrap_or_default(),
+            item.map(|i| i.stat_summary()).unwrap_or_default()
+        ])
+    })
+}
+
 pub struct Session {
     state: GameState,
     tick: u32,
@@ -277,34 +309,7 @@ impl Session {
         }
         let stats =
             AttributeType::all().map(|a| format!("{}   {}", a.abbrev(), s.attributes.get(a)));
-        let equipment = GEAR_SLOTS.map(|slot| {
-            let item = s.equipment.get(slot).as_ref();
-            // Quest stores decorated names. Match the longest type within this slot.
-            let model = item.and_then(|i| {
-                if let Some(id) = i.god_item_id {
-                    return Some(quest::god_items::get_god_item_definition(id).name);
-                }
-                quest::items::names::get_base_name(slot)
-                    .iter()
-                    .filter(|name| i.base_name.contains(**name))
-                    .max_by_key(|name| name.len())
-                    .copied()
-            });
-            json!([
-                slot.name(),
-                item.map_or("Empty", |i| i.display_name.as_str()),
-                model.unwrap_or(""),
-                item.map(|i| i.rarity.name()).unwrap_or(""),
-                item.map(|i| format!(
-                    "iLv {}   /   Tier {}   /   {} power",
-                    i.ilvl,
-                    i.tier,
-                    i.power()
-                ))
-                .unwrap_or_default(),
-                item.map(|i| i.stat_summary()).unwrap_or_default()
-            ])
-        });
+        let equipment = equipment_view(&s.equipment);
         let tier = get_next_prestige_tier(s.prestige_rank);
         let frame = json!({
             "tickMs": quest::TICK_INTERVAL_MS, "zoneId": zone.id, "subId": sub.id, "subCount": zone.subzones.len(),

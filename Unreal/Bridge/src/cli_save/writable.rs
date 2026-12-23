@@ -92,6 +92,9 @@ pub(crate) struct Writable {
     location: PathBuf,
     folder: Folder,
     files: BTreeMap<OsString, Stamp>,
+    // Reuse the shared validation pass. Keep the warning until Quest has
+    // actually saved a current Loom, even across unrelated hero edits.
+    pub(crate) loom_notice: Option<&'static str>,
 }
 
 impl Writable {
@@ -99,6 +102,7 @@ impl Writable {
         let folder = Folder::open(path)?;
         // Check all links before the stock selector attempts any path reads.
         let files = folder.profile_files()?;
+        let mut loom_notice = None;
         for name in files.keys() {
             if let Some((canonical, label)) = shared_name(name) {
                 let why = format!(
@@ -108,7 +112,10 @@ impl Writable {
                     return Err(why);
                 }
                 let (_, bytes) = folder.read(name, u64::MAX).map_err(|_| why.clone())?;
-                validation::shared(canonical, &bytes).map_err(|_| why)?;
+                let notice = validation::shared(canonical, &bytes).map_err(|_| why)?;
+                if canonical == "loom.json" {
+                    loom_notice = notice;
+                }
             }
         }
         let manager = CharacterManager::with_dir(folder.path.clone()).map_err(|_| CHANGED)?;
@@ -130,6 +137,7 @@ impl Writable {
             location: path.to_owned(),
             folder,
             files,
+            loom_notice,
         };
         account.check()?;
         Ok(account)
@@ -185,13 +193,17 @@ impl Writable {
         }
 
         let scratch = Folder::open(&stage.path)?;
+        let mut loom_notice = self.loom_notice;
         for name in outputs {
             // save_files intentionally ignores I/O errors. Verify all outputs
             // first, including the account files, before publishing any.
             stage.seal(name).map_err(|_| FAILED)?;
             let (_, bytes) = scratch.read(name.as_ref(), u64::MAX).map_err(|_| FAILED)?;
             if let Some((file, _)) = shared_name(name.as_ref()) {
-                validation::shared(file, &bytes).map_err(|_| FAILED)?;
+                let notice = validation::shared(file, &bytes).map_err(|_| FAILED)?;
+                if file == "loom.json" {
+                    loom_notice = notice;
+                }
             } else {
                 manager.load_character(name).map_err(|_| FAILED)?;
             }
@@ -212,6 +224,7 @@ impl Writable {
                 .map_err(|_| FAILED)?;
         }
         self.files = self.folder.profile_files()?;
+        self.loom_notice = loom_notice;
         Ok(true)
     }
 }
