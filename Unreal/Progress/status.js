@@ -889,6 +889,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-23T13:09:35-08:00",
+      "Automated checks for Act I",
+      "Branch pushes and pull requests run the game logic, achievements, save and import checks on a Mac. Open Build checks under Playable Mac build for the latest GitHub result. Editor rendering and rig playback still need an Unreal installation. The README and AGENTS.md explain the checks and how to resume work.",
+      "play",
+      "Standalone-Field"
+    ],
+    [
       "2026-12-23T13:02:43-08:00",
       "Quest now has its own Unreal repository",
       "The quest-unreal project includes the editable Blender models, earlier art passes, gameplay footage and six departure drafts. Git LFS stores the models and videos. QuestCore stays pinned to 0096791. The new build passed 149 bridge tests, and all 284 current FBX exports matched Unreal figures. Player profiles stay local.",
@@ -1485,7 +1492,7 @@ receiveQuestStatus({
     "next": "Polish Act I first. Return to the three comparison shots before staging the cinematic in Unreal.",
     "label": "Draft saved   ·   Act I finale"
   },
-  "updated": "2026-12-23T13:02:43-08:00",
+  "updated": "2026-12-23T13:09:35-08:00",
   "videos": [
     [
       "Quest-Departure-06",

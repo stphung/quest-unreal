@@ -1,6 +1,20 @@
 # Quest in Unreal
 
-The Act I macOS playtest pairs a 2.5D Unreal Engine presentation with the Rust rules from [Quest](https://github.com/stphung/quest). The playable build stops at the dock. Work on the departure cinematic is paused for the Act I art pass. Support for terminal play beyond Act I remains open.
+[![Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml/badge.svg?branch=main)](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml)
+
+A 2.5D incremental RPG built in Unreal Engine 5.9. Rowan fights automatically while you choose when to prestige, build up Haven, send expeditions into the Deep and weave the patterns that unlock the Vessel. [Quest](https://github.com/stphung/quest) supplies the original Rust rules and progression.
+
+![Rowan faces a Flower Serpent under the castle in Sunny Fields](Unreal/Progress/Images/Standalone-Field.jpg)
+
+| Fishing at Moonlit Bay | Exploring a dungeon |
+| --- | --- |
+| ![Rowan at Moonlit Bay](Unreal/Progress/Images/moon.jpg) | ![An Act I dungeon room](Unreal/Progress/Images/pit.jpg) |
+| **Combat at Storm Citadel** | **Nine Men’s Morris** |
+| ![Battle at Storm Citadel](Unreal/Progress/Images/duel.jpg) | ![The Millkeeper challenge in the Unreal playtest](Unreal/Progress/Images/victory-Morris-2.jpg) |
+
+**Current milestone** · Act I is playable on macOS through the dock. The departure film is paused at Animatic 06 while the art is remastered. The Act II design and ongoing terminal support beyond Act I are open questions.
+
+[Controls](Unreal/README.md#controls) · [Import a terminal hero](Unreal/IMPORTING.md) · [Playtest guide](Unreal/PLAYTEST.md) · [Working with agents](AGENTS.md)
 
 ## Get the project
 
@@ -20,6 +34,25 @@ To update an existing checkout, run `git pull --ff-only`, then `git submodule up
 - Open [Progress.html](Unreal/Progress.html) locally to watch recordings and see which features need work. [Playtesting](Unreal/PLAYTEST.md) explains verification and how to record a milestone.
 - [Continuing a terminal save](Unreal/IMPORTING.md) explains how to copy a roster. Back up `Unreal/Saved/QuestProfiles` separately. These private files stay on the player's machine. The terminal and Unreal rosters progress independently.
 
+## What a green check means
+
+[Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml) runs on a Mac for every branch push and pull request. It matches Blender exports to Unreal meshes and skeletons, checks the report and Git LFS pointers, runs the Rust bridge tests, and loads the built library. A disposable hero opens Achievements through Unreal’s input interface, advances through combat, saves, resumes and tests terminal roster imports.
+
+Run the same core checks from the project root with Python 3.10 or newer, Node.js and Rust installed.
+
+```sh
+git lfs fsck --pointers
+python3 -B Unreal/Tools/check_project.py
+node --check Unreal/Progress/report.js
+node --check Unreal/Progress/status.js
+bash -n Unreal/play.sh
+cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml
+cargo build --locked --manifest-path Unreal/Bridge/Cargo.toml
+python3 -B Unreal/Tools/check_session.py
+```
+
+The hosted check skips multi-gigabyte downloads of source art and footage. Run `./Unreal/play.sh --check` and `python3 -B Unreal/Tools/check_rigs.py` on an Unreal-equipped Mac to exercise the actual editor and imported rigs. Run `python3 -B Unreal/Tools/progress.py check --media` with FFmpeg installed to verify playback metadata. Full progression runs and longer randomized matches have [separate commands](Unreal/PLAYTEST.md).
+
 ## Working across the two repositories
 
 `QuestCore` is a Git submodule pinned to the tested Quest commit. [The bridge](Unreal/Bridge/Presentation/lib.rs) reads those Rust modules directly. [Its build script](Unreal/Bridge/build.rs) also draws rules and display data from the terminal code. An upstream change only enters this build when the pin moves.
@@ -29,6 +62,10 @@ Make shared rules changes in Quest first. Push the revision there, check it out 
 The original Unreal work was developed on Quest's `codex/act1-meadow` branch at `2a364cbb21928eef664cc6b9b71e4ca09e351b3e`. This repository keeps the 137 commits affecting the Unreal project and its [design notes](openspec/changes/act1-meadow) with independent commit IDs. The initial Quest pin is [0096791](https://github.com/stphung/quest/commit/00967914f460da50d9c580a322d49aab9e436bb3).
 
 ## Art and film
+
+![Animatic 06 showing the Vessel leaving the cradle](Unreal/Progress/Images/Quest-Departure-06-7.jpg)
+
+*The Vessel clears the cradle in Animatic 06. This shot is from the cinematic study. The in-game launch is still in preproduction.*
 
 | Work | Where to start |
 | --- | --- |

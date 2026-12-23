@@ -1,0 +1,28 @@
+# Working on Quest in Unreal
+
+## Start here
+
+- Work from the root of `quest-unreal`. Check `git status -sb` and `git submodule status -- QuestCore` before editing. Preserve existing changes. Initialize a missing checkout with `git submodule update --init QuestCore`. Inspect any differing revision or local edits before switching it.
+- Read [the player guide](Unreal/README.md), [the playtest guide](Unreal/PLAYTEST.md) and the relevant entry in [the live report](Unreal/Progress.html). The report’s data is in `Unreal/Progress/status.js`.
+- For models or movies, run `git lfs pull` if the checkout contains pointers. Work on the current branch or a focused branch and keep reviewable commits. Use only the target repository and branch authorized by the user when publishing.
+
+## Ownership and scope
+
+- QuestCore is the exact revision of [Quest](https://github.com/stphung/quest) that supplies the Rust rules. Preserve its numbers, timing, eligibility, inputs, encounters, awards, save semantics and nonlinear progression. Keep presentation changes independent of balance. Any intended rules change belongs upstream, with an explicit, reviewed pin update here.
+- The bridge compiles the original modules in `Unreal/Bridge/Presentation/lib.rs`. `Unreal/Bridge/build.rs` reads the terminal implementation. Check these paths and the bridge tests before changing a pin. Confirm the pin is available upstream before committing it.
+- `Unreal/Source/Quest/QuestSession.cpp` owns the runtime library and input queue. `Meadow.cpp` and `MeadowHUD.cpp` orchestrate presentation. Use Rust snapshots for state and rewards. Keep the game clock running through visual transitions.
+- Act I currently ends with the Vessel docked. Leave Time Vault and in-game Git out. Act II, future CLI support and game-wide audio remain open. Keep the [sixth animatic](Cinematics/Departure-06/README.md) intact. Resume after the art pass with the three comparison shots in the departure report.
+
+## Save and asset safety
+
+- Personal Unreal saves live in `Unreal/Saved/QuestProfiles`. The terminal normally uses `~/.quest`. Use only isolated test accounts. Never reset or delete either save tree, or commit profiles, imported accounts, local preferences, logs or raw frame sequences. [Import behavior](Unreal/IMPORTING.md) must preserve the original account and terminal files.
+- Edit Blender projects and current FBX files under `Unreal/Art/Sculpt`. Generators overwrite exports. Preserve hand edits first, run Blender in a separate background process and scope imports with `QUEST_FIGURE`. Playable assets live in `Unreal/Content`. Earlier studies and backups live outside Content.
+- Keep the painterly, readable Warcraft III reference direction with original Quest art. Review full-body motion, contact, grip, equipment changes and scene transitions at gameplay scale. Use representative clips for reviews.
+- Track `.blend`, `.fbx` and `.mp4` via Git LFS. Keep selected films under `Unreal/Progress/Clips`, report stills under `Unreal/Progress/Images` and temporary rendering under `Unreal/Saved`.
+
+## Verify and record each milestone
+
+1. Follow the [push checks](README.md#what-a-green-check-means) for code and asset changes. For engine changes also run `./Unreal/play.sh --check` and inspect the screenshots under `Unreal/Saved/Screenshots/MacEditor`. Use `python3 -B Unreal/Tools/check_rigs.py` after model or animation changes. Run targeted [viewport or progression tests](Unreal/PLAYTEST.md) for the affected path.
+2. Update the relevant feature in the report. Use `python3 -B Unreal/Tools/progress.py note --help` for the milestone command. Include what changed, the tests actually run, limitations and where to resume. Keep prior evidence and add screenshots or clips when useful. Distinguish an animatic, a simulated test and a live Unreal capture.
+3. Run `python3 -B Unreal/Tools/progress.py check --media` with downloaded movies. Use `check` alone for metadata-only work without media. Verify affected links. Regenerate a portable snapshot with `export` when needed. The generated ZIP stays local.
+4. Review `git diff --check`, `git diff --cached --stat` and `git status -sb`. Include the corresponding sources, exports and report evidence. State which checks ran locally, which ran on GitHub and what still needs review.

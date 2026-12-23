@@ -275,7 +275,11 @@ function entry(item,open) {
             actions.append(guide);
         }
         if (item.id === 'play') {
-            for (const [title, repo] of [['Unreal project', 'quest-unreal'], ['Quest rules', 'quest']]) {
+            for (const [title, repo] of [
+                ['Unreal project', 'quest-unreal'],
+                ['Quest rules', 'quest'],
+                ['Build checks', 'quest-unreal/actions/workflows/act-i.yml'],
+            ]) {
                 const link = make('a','link',title + ' ↗');
                 link.href = 'https://github.com/stphung/' + repo;
                 link.target = '_blank';
