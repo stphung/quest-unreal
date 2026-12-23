@@ -1,9 +1,11 @@
 # Quest in Unreal
 
 [![Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml/badge.svg?branch=main)](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml)
-[![Act I · 50 zones](Unreal/Progress/Badges/Journey.svg)](Unreal/PLAYTEST.md#play-to-the-end-of-act-i)
-[![Challenges · 14 games](Unreal/Progress/Badges/Challenges.svg)](Unreal/PLAYTEST.md#regression-and-challenge-coverage)
-[![Bestiary · 282 forms](Unreal/Progress/Badges/Bestiary.svg)](Unreal/Art/Sculpt)
+[![Unreal Engine 5.9](https://img.shields.io/badge/Unreal%20Engine-5.9-242933?logo=unrealengine&logoColor=white)](Unreal/Quest.uproject)
+[![C++](https://img.shields.io/badge/C%2B%2B-00599C?logo=cplusplus&logoColor=white)](Unreal/Source/Quest)
+[![Rust](https://img.shields.io/badge/Rust-292524?logo=rust&logoColor=white)](Unreal/Bridge)
+[![Blender](https://img.shields.io/badge/Blender-E87D0D?logo=blender&logoColor=white)](Unreal/Art/Sculpt)
+[![macOS](https://img.shields.io/badge/macOS-171717?logo=apple&logoColor=white)](Unreal/README.md#start-playing)
 
 A 2.5D incremental RPG built in Unreal Engine 5.9. Rowan fights automatically while you choose when to prestige, build up Haven, send expeditions into the Deep and weave the patterns that unlock the Vessel. [Quest](https://github.com/stphung/quest) supplies the original Rust rules and progression.
 

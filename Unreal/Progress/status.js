@@ -889,9 +889,9 @@ receiveQuestStatus({
   ],
   "updates": [
     [
-      "2026-12-23T13:15:15-08:00",
+      "2026-12-23T13:17:43-08:00",
       "Automated checks for Act I",
-      "Branch pushes and pull requests run the game logic, achievements, save and import checks on a Mac. Open Build checks under Playable Mac build for the latest GitHub result. Editor rendering and rig playback still need an Unreal installation. The README shows how to play without downloading the source art and films. Its badges link to the journey, challenges and bestiary. AGENTS.md explains how to resume work.",
+      "Branch pushes and pull requests run the game logic, achievements, save and import checks on a Mac. Open Build checks under Playable Mac build for the latest GitHub result. Editor rendering and rig playback still need an Unreal installation. The README shows how to play without downloading the source art and films. Technology badges link to the engine project, C++ client, Rust bridge, Blender assets and macOS setup. AGENTS.md explains how to resume work.",
       "play",
       "Standalone-Field"
     ],
@@ -1492,7 +1492,7 @@ receiveQuestStatus({
     "next": "Polish Act I first. Return to the three comparison shots before staging the cinematic in Unreal.",
     "label": "Draft saved   ·   Act I finale"
   },
-  "updated": "2026-12-23T13:15:15-08:00",
+  "updated": "2026-12-23T13:17:43-08:00",
   "videos": [
     [
       "Quest-Departure-06",
