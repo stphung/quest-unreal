@@ -5,6 +5,15 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      architecture:
+        description: Mac architecture (automatic uses Apple Silicon first, then Intel on rerun)
+        type: choice
+        default: automatic
+        options:
+          - automatic
+          - arm64
+          - intel
 
 permissions:
   contents: read
@@ -16,7 +25,12 @@ concurrency:
 jobs:
   playtest:
     name: Mac game logic and project assets
-    runs-on: macos-15
+    # A capacity timeout happens before any steps can run. A rerun can
+    # use the other standard Mac pool. A manual architecture stays pinned.
+    runs-on: >-
+      ${{ (inputs.architecture == 'intel' ||
+           (inputs.architecture != 'arm64' && github.run_attempt != '1'))
+          && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 30
     env:
       CARGO_TERM_COLOR: always

@@ -26,3 +26,9 @@
 2. Update the relevant feature in the report. Use `python3 -B Unreal/Tools/progress.py note --help` for the milestone command. Include what changed, the tests actually run, limitations and where to resume. Keep prior evidence and add screenshots or clips when useful. Distinguish an animatic, a simulated test and a live Unreal capture.
 3. Run `python3 -B Unreal/Tools/progress.py check --media` with downloaded movies. Use `check` alone for metadata-only work without media. Verify affected links. Regenerate a portable snapshot with `export` when needed. The generated ZIP stays local.
 4. Review `git diff --check`, `git diff --cached --stat` and `git status -sb`. Include the corresponding sources, exports and report evidence. State which checks ran locally, which ran on GitHub and what still needs review.
+
+## Monitor every push
+
+- Assign a separate CI subagent before every GitHub push, including documentation and follow-up fixes. Give it the repository, branch, and exact commit. Keep working on the main task while the subagent tracks the checks. Reserve a slot for this when scheduling other work.
+- After pushing, confirm that GitHub Actions started for that commit. Have the CI subagent monitor each required job to completion, inspect failing logs and annotations, and report the run link, cause and verification. A missing, queued, cancelled or skipped check is not a pass. Investigate missing runs and unexpected cancellations. For a superseded run, verify the replacement covers the changes.
+- Fix failures at the source and run the affected checks locally. Retry transient runner problems when safe. If the fix needs another push, repeat this process on the new commit. Keep all checks enabled. Report success only after verifying it on GitHub. If external access or service availability blocks verification, record the precise blocker and the outstanding check.
