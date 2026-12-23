@@ -810,8 +810,11 @@ void AMeadowHUD::Pose()
         K.Free = {29, 43, 136}; // relaxed after sliding free of the shaft
     else if (!Great)
     {
-        K.Hilt += FVector(-3, 8, Short ? -9 : -6) * Guard;
-        K.Blade += (Short ? 9 : 6) * Guard;
+        // The starting knife is longer than an equipped dagger. Float
+        // its point above low horns until the actual gathering stroke.
+        const bool Starter = !Weapon.Worn();
+        K.Hilt += FVector(-3, Starter ? 3 : 8, Short ? -9 : -6) * Guard;
+        K.Blade += (Starter ? 2 : Short ? 9 : 6) * Guard;
         K.Free += FVector(2, -16, 7) * Guard;
         K.Twist += 6 * Guard;
     }
