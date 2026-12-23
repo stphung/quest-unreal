@@ -42,6 +42,8 @@ At the water, the hero carries a bucket onto the pier, puts it down and takes th
 | Field | F2, Esc | Toggle the HUD or return to the roster |
 | Roster or field | W, ! | Open the wiki prompt or report an issue |
 
+**Prestige warning.** If a Power Core raises your rank while you’re confirming prestige or choosing equipment to keep, press **Esc** to back out and check the new requirement. Confirming while ineligible can record an extra generation in The Deep without granting a rank. This behavior comes from the original game.
+
 Confirming a return to the roster forfeits pending challenges. In Challenges, use **Enter** to inspect an invitation, **↑ ↓** to choose difficulty and **Enter** to accept. Acknowledge results with **Enter**, then press it again after the countdown.
 
 During Skyward Gauntlet, Serpent’s Path, Containment Breach or Sigil Surge, press **Esc** once to pause. **Space** resumes without making a move. A second **Esc** forfeits the match. These controls become available after you start the round.

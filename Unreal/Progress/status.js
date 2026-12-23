@@ -427,6 +427,13 @@ receiveQuestStatus({
       0,
       "Runic Lights",
       "0:19"
+    ],
+    "footwork": [
+      "footwork",
+      "Armory-Solo",
+      0,
+      "Rowan’s footwork",
+      "0:24"
     ]
   },
   "items": [
@@ -490,8 +497,8 @@ receiveQuestStatus({
       "state": "done",
       "name": "Hero and equipment",
       "summary": "Seven equipment slots change the hero’s appearance as items are equipped.",
-      "evidence": "The mesh and fitted armor follow the posed body. The weapon study shows how grip, stance and swing vary across the seven forms.",
-      "media": "arms"
+      "evidence": "The body and fitted equipment move together. These eight wardrobe fittings show the starter blade, dagger, sword, axe, mace, greatsword and spear. The last outfit shows a greatsword with Asprika, Sleipnir and Megingjord. These outfits are visual tests, separate from earned gear.",
+      "media": "footwork"
     },
     {
       "id": "strike",
@@ -499,8 +506,8 @@ receiveQuestStatus({
       "state": "done",
       "name": "Full-body attacks",
       "summary": "The feet plant, the hips turn and the torso follows the weapon through contact.",
-      "evidence": "Two swings in each of eight loadouts reached the same target within 2.37 cm of one another. Both the supporting wrist and the hands were checked. The film shows animation studies.",
-      "media": "duel"
+      "evidence": "The solo view shows both strokes in each outfit. A separate test measured hip and chest rotation, steps, wrist alignment and weapon clearance. The two attacks in every outfit reached the target within 2.37 cm of one another.",
+      "media": "footwork"
     },
     {
       "id": "enemies",
@@ -817,6 +824,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-22T23:53:35-08:00",
+      "Rowan’s footwork",
+      "Watch two attacks in each of eight outfits. Compare the planted foot, turn of the hips and recovery. Use the chapter menu to jump to a weapon.",
+      "strike",
+      "footwork"
+    ],
     [
       "2026-12-22T23:50:20-08:00",
       "All 14 challenge rewards verified",
@@ -1316,15 +1330,20 @@ receiveQuestStatus({
     ]
   ],
   "focus": {
-    "id": "live",
-    "label": "Act I playtest",
-    "title": "All 14 challenge rewards verified",
-    "body": "Every game was won using scripted keys in Unreal. Each reward shown back in the field matched the offer on the result screen.",
-    "media": "victory-RunicLights-2",
+    "id": "strike",
+    "label": "Act I · Animation study",
+    "title": "Rowan’s footwork",
+    "body": "Watch two attacks in each of eight outfits. Compare the planted foot, turn of the hips and recovery. Use the chapter menu to jump to a weapon.",
+    "media": "footwork",
     "next": ""
   },
-  "updated": "2026-12-22T23:50:20-08:00",
+  "updated": "2026-12-22T23:53:35-08:00",
   "videos": [
+    [
+      "footwork",
+      "Combat",
+      "Watch two attacks in each of eight outfits. Compare the planted foot, turn of the hips and recovery. Use the chapter menu to jump to a weapon."
+    ],
     [
       "victory-RunicLights-2",
       "Challenges",
@@ -1448,7 +1467,7 @@ receiveQuestStatus({
     [
       "duel",
       "Combat",
-      "Compare weight shifts and weapon grips, then watch the creature families attack."
+      "Earlier study of weapon grips and creature attacks. See Rowan’s footwork for the current paired strokes."
     ],
     [
       "all",
@@ -2010,6 +2029,40 @@ receiveQuestStatus({
       [
         450,
         "The Unmaker"
+      ]
+    ],
+    "Armory-Solo": [
+      [
+        0,
+        "Starter blade"
+      ],
+      [
+        90,
+        "Dagger"
+      ],
+      [
+        180,
+        "Sword"
+      ],
+      [
+        270,
+        "Axe"
+      ],
+      [
+        360,
+        "Mace"
+      ],
+      [
+        450,
+        "Greatsword"
+      ],
+      [
+        540,
+        "Spear"
+      ],
+      [
+        630,
+        "Greatsword with God Items"
       ]
     ]
   },

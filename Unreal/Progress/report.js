@@ -40,7 +40,7 @@ function proof(id) {
     return { poster, clip, time, title, length };
 }
 function kind(clip) {
-    if (clip && (clip.startsWith('Form-') || clip.startsWith('Act-I-Combat') || /^(Hero|Enemy|Spell)Forms/.test(clip))) return 'Animation study';
+    if (clip && (clip.startsWith('Form-') || clip.startsWith('Act-I-Combat') || /^(?:Armory-Solo|(?:Hero|Enemy|Spell)Forms)/.test(clip))) return 'Animation study';
     if (clip === 'Act-I-Challenges') return 'Recorded challenge wins';
     if (clip === 'Act-I-Journeys') return 'Travel highlights';
     if (clip && clip.startsWith('Live-')) return 'Live Unreal playtest';
@@ -158,6 +158,7 @@ function openClip(id, chapter = null) {
     controls.append(file);
     const caption = clip.startsWith('Live-') ? 'Scripted keyboard input through Unreal. The video preserves the timing of the captured frames.'
         : clip === 'Act-I-Challenges' ? 'Victories played through the Rust game and shown in Unreal.'
+        : clip.startsWith('Armory-Solo') ? 'Two attacks per outfit in a solo rehearsal. The game controls the timing during play.'
         : kind(clip) === 'Animation study' ? 'Posed in Unreal to compare movement across weapons and enemy families.'
         : 'Unreal renders the recorded Quest states at 30 frames per second.';
     const note = make('p','mediaNote', kind(clip) + ' · ' + caption + ' Silent video.');

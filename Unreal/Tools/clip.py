@@ -45,6 +45,8 @@ def export(name, args):
         frames = len(data) if args.frames else math.ceil(len(data) * ticks * .03)
     width, height = args.height * 16 // 9, args.height
     stem = name + ("-Clean" if args.clean else "") + ("-Reply" if args.reply else "")
+    if args.study == "solo":
+        stem += "-Solo"
     output = CLIPS / f"{stem}.mp4"
     number = 1
     while output.exists() or output.is_symlink():
@@ -65,8 +67,10 @@ def export(name, args):
                "-QuestClip", f"-QuestTake={work.name}", f"-ModelContextProtocolPort={args.port}"]
         if args.study:
             cmd.append("-QuestStudy")
-            if args.study == "hero":
+            if args.study in ("hero", "solo"):
                 cmd.append("-QuestForms")
+            if args.study == "solo":
+                cmd.append("-QuestSolo")
             if args.reply:
                 cmd.append("-QuestReply")
         else:
@@ -101,7 +105,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recordings", nargs="+")
     parser.add_argument("--frames", action="store_true", help="one sample per frame for 30 fps challenge recordings")
-    parser.add_argument("--study", choices=("hero", "enemies"), help="compare 3-second rig rehearsals")
+    parser.add_argument("--study", choices=("hero", "enemies", "solo"), help="compare 3-second rig rehearsals")
     parser.add_argument("--reply", action="store_true", help="second attack of each hero weapon")
     parser.add_argument("--trim", type=int, default=0, help="trim this many frames at both ends")
     parser.add_argument("--smooth", action="store_true", help="render with local play settings")

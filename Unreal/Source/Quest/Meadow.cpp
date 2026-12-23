@@ -1446,14 +1446,35 @@ void AMeadowHUD::Review()
             Clock = 4. + FMath::Max(0, F) / 30.;
         }
 #if !UE_BUILD_SHIPPING
-        // Align a sample exactly with contact for the paired rehearsal.
-        // This never runs on a live character or a recorded tick sequence.
         static const bool GestureAudit = FParse::Param(FCommandLine::Get(), TEXT("QuestStrikeAudit"));
+        // Rehearse both strokes in one static shot. Keep the review clock
+        // local to the wardrobe so the game never plays a manufactured hit.
+        static const bool Solo = Forms && !GestureAudit && !Contacts &&
+                                 FParse::Param(FCommandLine::Get(), TEXT("QuestSolo"));
+        if (Solo)
+        {
+            ReplyCut = F >= 49;
+            const int Start = ReplyCut ? 49 : 8;
+            HitTime = F >= Start ? (F - Start) / 30. : 100.;
+            HurtTime = 100.;
+        }
+        // Only the numeric audit aligns a sample exactly with contact.
         if (GestureAudit && F > HeroFrame)
             HitTime = ContactTime + (F - HeroFrame - 12) / 30.;
 #endif
         Pose();
 #if !UE_BUILD_SHIPPING
+        if (Solo)
+        {
+            // Leave enough headroom for the lifted greatsword and keep
+            // the ground visible throughout a step and its recovery.
+            RoadCamera->SetActorLocation(FVector(-1290, -95, 359));
+            RoadCamera->GetCameraComponent()->PostProcessSettings.DepthOfFieldFocalDistance = 1306;
+            BeastRig->SetVisibility(false);
+            EnemyShade->SetVisibility(false);
+            Sparks->SetVisibility(false);
+            Impact->SetIntensity(0);
+        }
         if (GestureAudit)
         {
             if (F >= 0)

@@ -30,3 +30,7 @@
 - [x] Import and resume checkpoints from the full Act I playtest, then repeat with local saves.
 - [x] Verify real keyboard inputs and frame timing in the Mac game window. Compare full and reduced render resolutions with a full-resolution HUD.
 - [x] Collect all fourteen invitations in the Mac viewport, test a move and the result screen in every game, and claim a Master Runic Lights victory with ordinary inputs.
+
+- [x] Win all fourteen challenges via scripted keyboard input through the Unreal viewport and compare every visible reward with the result screen.
+- [x] Reopen all 107 local and imported checkpoints with the release library. Verify the 31 persisted mission reports and the source files and timestamps.
+- [x] Show both strokes for each hero loadout in an isolated solo view. Set the full enemy recording catalogue aside.
