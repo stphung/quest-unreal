@@ -124,7 +124,8 @@ void Retained(Board &B, const View &Vault)
     {
         B.Text(TEXT("Prestige rank increased"), 1307, 549, 23, Ruby, true, true, 355);
         B.Wrap(B.S(TEXT("warning")), 1143, 602, 21, Ivory, 329, 30);
-        B.Text(TEXT("Wait for the required level or cancel."), 1307, 704, 18, Sea, true, false, 365);
+        B.Text(TEXT("Press Esc. Confirming now can record"), 1307, 682, 17, Silk, true, true, 365);
+        B.Text(TEXT("an extra Deep generation."), 1307, 706, 17, Silk, true, true, 365);
     }
     else if (Confirm)
     {

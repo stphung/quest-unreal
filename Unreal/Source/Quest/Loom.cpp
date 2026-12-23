@@ -198,6 +198,9 @@ void LoomScene(Board &B)
     const FString Pattern = Step >= Count ? TEXT("THE ETERNAL WEAVE")
                                           : FString::Printf(TEXT("PATTERN   %d   /   %d"), Step + 1, Count);
     B.Text(Pattern, 143, 107, 17, Silk, false, true, 275, 102);
+    // Node readings come from Quest's rolling rate tracker. Edge labels
+    // show the flow assigned by the graph and can have different values.
+    B.Text(TEXT("Node output   ·   20s rolling average"), 769, 137, 16, Mute, true, false, 574);
     B.Text(TEXT("SHUTTLES"), 716, 57, 16, Mute, false, true, 148, 115);
     B.Text(FString::Printf(TEXT("%.0f / %.0f"), B.N(TEXT("shuttles")), B.N(TEXT("capacity"))), 903, 57, 24,
            Ivory, true);

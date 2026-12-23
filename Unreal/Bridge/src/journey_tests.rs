@@ -430,6 +430,77 @@ fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
     }
 }
 
+fn core_due_at_prestige(vault: bool) -> Session {
+    let mut run = Session::new();
+    let now = Utc::now().timestamp();
+    run.state = fixtures::endgame("Rowan", now, &mut StdRng::seed_from_u64(732));
+    run.deep.persistent.discovered = true;
+    run.enhancement.discovered = true;
+    run.haven = fixtures::haven_built();
+    if vault {
+        run.haven.rooms.insert(quest::HavenRoomId::Vault, 2);
+    } else {
+        run.haven.rooms.remove(&quest::HavenRoomId::Vault);
+    }
+    let rank = run.state.prestige_rank;
+    let required = get_next_prestige_tier(rank).required_level;
+    run.state.character_level = required;
+    let core = &ALL_POWER_CORES[0];
+    run.deep.persistent.deepest_layer_reached = core.required_layer;
+    fixtures::unlock_power_cores(&mut run.achievements, 1, now);
+    let period = power_cores::fill_duration_secs(core.pr_per_day);
+    let due = now - period;
+    run.deep
+        .persistent
+        .power_core_last_granted
+        .insert(core.achievement_id, due);
+    run
+}
+
+// The terminal input handlers still accept a confirmation after a Power Core
+// makes the level requirement change. This is a regression witness, not a
+// separate rule in Unreal. Revisit the warning if the shared behavior changes.
+#[test]
+fn stale_prestige_can_record_a_generation_without_gaining_a_rank() {
+    for vault in [false, true] {
+        let mut run = core_due_at_prestige(vault);
+        let mut rng = StdRng::seed_from_u64(732);
+        let id = run.deep.persistent.next_merc_id();
+        let merc =
+            deep::generate_mercenary(id, MercArchetype::ALL[0], MercQuality::Common, &mut rng);
+        run.deep.prestige.roster.insert(id, merc);
+        let before = run.state.prestige_rank;
+        run.input("Text:p");
+        if vault {
+            run.input("Text:y");
+            run.input("Enter");
+        }
+        run.step();
+        assert_eq!(run.state.prestige_rank, before + 1);
+        let roster = serde_json::to_value(&run.deep.prestige.roster).unwrap();
+        let panel = run.panel();
+        if vault {
+            assert_eq!(panel["haven"]["phase"], "VaultConfirm");
+            assert_eq!(panel["haven"]["enabled"], false);
+        } else {
+            assert_eq!(panel["decision"]["available"], false);
+            assert!(panel["decision"]["tip"]
+                .as_str()
+                .unwrap()
+                .contains("Deep generation"));
+        }
+        assert_eq!(run.deep.persistent.generation_counter, 0);
+        run.input(if vault { "Enter" } else { "Text:y" });
+        assert_eq!(run.state.prestige_rank, before + 1);
+        assert_eq!(run.deep.persistent.generation_counter, 1);
+        assert_eq!(run.deep.persistent.generation_records.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&run.deep.prestige.roster).unwrap(),
+            roster
+        );
+    }
+}
+
 #[test]
 fn passive_prestige_rechecks_both_prompts_and_the_underfilled_vault_confirmation() {
     let mut shots = serde_json::Map::new();
@@ -438,25 +509,12 @@ fn passive_prestige_rechecks_both_prompts_and_the_underfilled_vault_confirmation
         ("Vault", &["Text:p", "Text:y"][..]),
         ("VaultConfirm", &["Text:p", "Text:y", "Enter"][..]),
     ] {
-        let mut run = Session::new();
-        let now = Utc::now().timestamp();
-        run.state = fixtures::endgame("Rowan", now, &mut StdRng::seed_from_u64(732));
-        run.deep.persistent.discovered = true;
-        run.enhancement.discovered = true;
-        run.haven = fixtures::haven_built();
-        run.haven.rooms.insert(quest::HavenRoomId::Vault, 2);
+        let mut run = core_due_at_prestige(phase != "Prestige");
         let rank = run.state.prestige_rank;
         let required = get_next_prestige_tier(rank).required_level;
-        run.state.character_level = required;
         let core = &ALL_POWER_CORES[0];
-        run.deep.persistent.deepest_layer_reached = core.required_layer;
-        fixtures::unlock_power_cores(&mut run.achievements, 1, now);
         let period = power_cores::fill_duration_secs(core.pr_per_day);
-        let due = now - period;
-        run.deep
-            .persistent
-            .power_core_last_granted
-            .insert(core.achievement_id, due);
+        let due = run.deep.persistent.power_core_last_granted[&core.achievement_id];
         let (page, available) = if phase == "Prestige" {
             ("decision", "available")
         } else {

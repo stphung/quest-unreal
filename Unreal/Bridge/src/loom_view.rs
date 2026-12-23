@@ -191,7 +191,7 @@ fn extractor(loom: &LoomState, id: loom::NodeId) -> Detail {
         "extractor",
         id.name(),
         format!(
-            "Level {}   ·   {:.0}/hr",
+            "Level {}   ·   Rated {:.0}/hr",
             node.level,
             logic::node_effective_rate(loom, node)
         ),
@@ -254,7 +254,7 @@ fn extractor(loom: &LoomState, id: loom::NodeId) -> Detail {
         );
         panel.row("Build time", time, PALE);
         panel.row(
-            "Production",
+            "Rated output",
             format!("{rate:.0} → {next:.0}/hr"),
             tint(resource),
         );
@@ -746,6 +746,17 @@ mod tests {
             assert_eq!(data["phase"], phases[&id]);
         }
         assert_eq!(frame["panel"]["loom"]["selected"], raw["selected"]);
+        assert!(raw["subtitle"].as_str().unwrap().contains("Rated "));
+        let entry = &raw["nodes"][raw["selected"].as_u64().unwrap() as usize];
+        assert_eq!(entry["rate"], 0.0, "a fresh tracker has no measured output");
+        assert_eq!(
+            raw["subtitle"],
+            format!(
+                "Level {}   ·   Rated {:.0}/hr",
+                entry["level"],
+                logic::node_effective_rate(&s.loom, &s.loom.persistent.nodes[0])
+            )
+        );
         assert_eq!(s.ui.loom.throbber_frame, 1);
         assert_eq!(s.ui.loom.particle_phases, phases);
         assert_eq!(serde_json::to_value(&s.loom).unwrap(), saved);

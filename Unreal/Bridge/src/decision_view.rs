@@ -126,7 +126,13 @@ fn prestige(s: &Session) -> Value {
         d["title"] = json!("Prestige rank increased");
         d["body"] = json!(warning);
         d["color"] = json!(ROSE);
-        d["tip"] = json!("Wait for the required level or cancel to return.");
+        // Quest still accepts a stale confirmation. Keep the identical
+        // input path and explain its consequence before the next press.
+        d["tip"] = if has_vault {
+            json!("Press Esc. Choosing items now cannot raise your rank.")
+        } else {
+            json!("Press Esc. Confirming now can record an extra Deep generation.")
+        };
         d["hints"] = json!([hint("N / Esc", "Cancel", true)]);
     } else {
         d["hints"] = json!([hint("Y", action, true), hint("N / Esc", "Cancel", true)]);
