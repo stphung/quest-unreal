@@ -309,6 +309,13 @@ void Ticker(Board &B, Scroll &State)
             B.Light(Q, 14, 11, A(Ink, .18));
             switch (Glyph)
             {
+            case 0x1f3c3:
+                for (double X : {-2., 5.})
+                {
+                    B.Stroke(Q + P(X, -5), Q + P(X - 5, 0), Ink, 2.3);
+                    B.Stroke(Q + P(X - 5, 0), Q + P(X, 5), Ink, 2.3);
+                }
+                break;
             case 0x1f41f:
             case 0x1f3a3:
                 B.Ellipse(Q - P(2, 0), 6, 3.3, Ink);
@@ -395,7 +402,14 @@ void Ticker(Board &B, Scroll &State)
                 Run(Piece[0]->AsString(), Tint(Piece[1]->AsNumber()));
             }
         else
-            Run(R[0]->AsString(), Ink);
+        {
+            FString Label = R[0]->AsString();
+            // Retreat reuses the combat log line, including its leading
+            // icon. Keep the ticker's own marker and original scroll offset.
+            if (Glyph == 0x1f3c3)
+                Label.RemoveFromStart(TEXT("\U0001F3C3 "), ESearchCase::CaseSensitive);
+            Run(Label, Ink);
+        }
     }
     B.Flush();
 }
