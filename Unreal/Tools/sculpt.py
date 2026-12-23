@@ -212,7 +212,7 @@ def bind(name,bones,weights):
     # an arm just because the two happen to meet in the bind pose.
     for piece in parts:
         mask=piece.data.attributes.new('part_index', 'INT', 'POINT')
-        region={'Sword arm':1,'Elbow':1,'Guard arm':2,'Palm':3,'Guard palm':4}.get(piece.name,0)
+        region=5 if piece.get("head_piece") else {'Sword arm':1,'Elbow':1,'Guard arm':2,'Palm':3,'Guard palm':4}.get(piece.name,0)
         mask.data.foreach_set('value',[region]*len(piece.data.vertices))
     active(parts[0])
     for part in parts: part.select_set(True)
@@ -248,7 +248,8 @@ def bind(name,bones,weights):
         values=[]
         for loop in m.loops:
             x,y,z=m.vertices[loop.vertex_index].co
-            a,b=[(.88,0),(.06,.13),(y,x),(z,.65)][idx]
+            face=m.attributes["part_index"].data[loop.vertex_index].value==5
+            a,b=[(.86 if face else .88,0),(.084 if face else .06,.13),(y,x),(z,.26 if face else .65)][idx]
             values.extend([a,1-b])
         uv.data.foreach_set('uv',values)
     active(rig)
@@ -366,6 +367,189 @@ def hare():
                   [1,.8,.1],0xdcb582,'Whisker')
 
 
+def portrait():
+    """Rowan in profile. Carve the brow, sockets and cheek into one head.
+
+    The helmet lip starts at z=219 and its visor drops under z=210. Keep
+    the eye and its crease in that reveal in all five headgear families.
+    """
+    prior = set(group.objects)
+    # z, occiput, muzzle, temple radius. A squared jaw below a tight
+    # cheekbone, then a recessed band for the eyes, then the frontal bone.
+    sections = [(196,19,33,5),(198,14,37.7,10),(201,10,39.4,13.4),
+                (205,8,39.7,15.2),(208,6,39,16.2),(210.9,6,39,17.1),
+                (212.1,6,38.3,16.3),(214.2,6,38.,15.9),(216.8,6,39.5,16.9),
+                (218.5,6,39.6,16.9),(222.5,6,38.3,16.8),(229,9,35,14),
+                (234,14,30,8),(236,20,24,2)]
+    def surface(z,angle,relief=0):
+        i=0
+        while i+2<len(sections) and z>sections[i+1][0]: i+=1
+        a,b=sections[i:i+2]
+        t=limit((z-a[0])/(b[0]-a[0]))
+        def curve(j):
+            # Nonuniform monotone slopes keep the ridge of the brow
+            # while blending through the cheek instead of a horizontal band.
+            def slope(k):
+                left,right=sections[k:k+2]
+                return (right[j]-left[j])/(right[0]-left[0])
+            def tangent(k):
+                if k==0 or k==len(sections)-1: return 0
+                x,y=slope(k-1),slope(k)
+                return 0 if x*y<=0 else 2*x*y/(x+y)
+            return a[j]+(b[j]-a[j])*t*t*(3-2*t)+(b[0]-a[0])*t*(1-t)*((1-t)*tangent(i)-t*tangent(i+1))
+        rear,tip,width=map(curve,(1,2,3))
+        def smooth(x):
+            t=limit(x)
+            return t*t*(3-2*t)
+        away=smooth((abs(angle)-1.05)/.68)*smooth((z-198)/8)*smooth((233-z)/10)
+        width=width*(1-away)+away*(16.7-.009*(z-217.)**2)
+        rear=rear*(1-away)+away*(6+.045*(z-215)**2)
+        tip=tip*(1-away)+away*(39-.05*(z-215)**2)
+        def shoulder(v):return math.copysign(abs(v)**.82,v)
+        eye=math.exp(-((abs(angle)-.86)/.56)**4-((z-214.4-1.22*(abs(angle)-.87))/2.08)**4)
+        plane=math.exp(-((abs(angle)-1.08)/.52)**4-((z-210.6)/1.87)**2)
+        cut=relief-1.24*eye+.62*plane
+        return V(((rear+tip)/2+((tip-rear)/2+cut)*shoulder(math.cos(angle)),
+                  (width+cut)*shoulder(math.sin(angle)),z))
+    def flesh(p,n):
+        side=abs(p.y)
+        top=math.exp(-((p.z-214.55+.15*(p.x-33))/2.62)**2)*limit((side-4)/3)*limit((p.x-17)/11)
+        cheek=math.exp(-((p.z-210.5+.15*(p.x-33))/1.52)**2)*limit((side-4)/5)*limit((p.x-19)/10)
+        exposure=limit(.46+.31*n.z+.18*n.x-.53*top+.17*cheek)
+        c=color(0x814034).lerp(color(0xffbf7a),exposure)
+        c=c.lerp(color(0xd36136),cheek*.23)
+        return c*(.57+.43*limit((p.x-19)/10))*(.68+.32*limit((219-p.z)/2))*(1+.075*noise.noise(p*.45))
+    # A regular surface in the two parameters keeps colour and contact
+    # predictable for the ribbons cut into the face. Reverse the far side.
+    def patch(name,wide,high,point,pigment,flip=False,seal=False):
+        vs=[]; fs=[]; stride=wide if seal else wide+1
+        for j in range(high+1):
+            for k in range(stride):
+                vs.append(point(k/wide,j/high))
+                if j and k<wide:
+                    a=(j-1)*stride+k; b=(j-1)*stride+(k+1)%stride
+                    face=(a,b,b+stride,a+stride)
+                    fs.append(face[::-1] if flip else face)
+        if seal:
+            fs.append(tuple(reversed(range(stride))))
+            fs.append(tuple(range(len(vs)-stride,len(vs))))
+        return mesh(name,vs,fs,pigment)
+    patch('Brow and cheek',72,86,lambda u,v:surface(196+40*v,(u-.5)*math.tau),flesh,seal=True)
+    for s in (-1,1):
+        def band(name,inside,outside,profile,pigment,n=26,m=7):
+            def sample(u,v):
+                a=inside+(outside-inside)*u
+                z,r=profile(u,v)
+                return surface(z,s*a,r)
+            return patch(name,n,m,sample,pigment,s<0)
+        # The eye is a small wedge under an overhanging brow, with a
+        # warmer reflection below it. Do not outline the entire white.
+        def slot(u,v):
+            span=.10+.90*math.sin(math.pi*u)**.77
+            arch=213.25+1.38*u
+            return arch+(v-.5)*2.57*span,.48+.65*span+.32*math.sin(v*math.pi)
+        def white(p,n):
+            return color(0xffdfac).lerp(color(0x8c5133),limit((p.z-214.12)*.96))
+        band('Inner corner',.39,1.20,lambda u,v:(213.04+1.51*u+(v-.5)*(.22+3.17*math.sin(math.pi*u)),.62),
+             0x592724)
+        band('Sclera',.42,1.16,slot,white)
+        def iris(name,lo,hi,top,offset,dye):
+            def stamp(u,v):
+                a=lo+(hi-lo)*u
+                z,r=slot(a,.52+(.12+math.sin(math.pi*u)**.68)*(v-.5)*top)
+                return surface(z,s*(.42+.74*a),r+offset)
+            patch(name,16,8,stamp,dye,s<0)
+        iris('Sea glass',.125,.525,.94,.14,0x305568)
+        iris('Pupil',.186,.408,.88,.28,0x170f17)
+        iris('Glint',.225,.338,.27,.38,0xfff7dc)
+        band('Heavy lid',.33,1.27,
+             lambda u,v:(213.05+2.39*u+1.02*math.sin(math.pi*u)+v*(.18+.62*math.sin(math.pi*u)),1.69-.55*u),
+             0x391719)
+        def brow(u,v):
+            a=213.74+3.5*u+.66*math.sin(math.pi*u)
+            t=math.sin(math.pi*(.07+.91*u))**.7
+            return a+v*(3.37*t),.94+2.23*t*math.sin(math.pi*v)-.93*u
+        def auburn(p,n):
+            return color(0x351519).lerp(color(0x9d4c2b),limit(.12+.56*n.z+.14*math.sin(p.x*.42+p.z*2.7)))
+        band('Knotted brow',.21,1.48,brow,auburn)
+        band('Orbital ridge',.61,1.28,
+             lambda u,v:(211.20+1.32*u + v*(.13+.60*math.sin(math.pi*u)),.32),
+             0xea9957)
+        if s<0:
+            band('Old nick',.95,1.14,lambda u,v:(211.89-4.26*u + v*(1-.88*u),.54),0x9a4229)
+            band('Nick light',.97,1.15,lambda u,v:(212.-4.22*u+v*(.6-.48*u),.57),0xf4ae6c)
+    # The bridge shares the same skin surface. Broad ridge, a chisel tip,
+    # a shadow plane below the nostrils and a weathered warm sidewall.
+    ridge=[(206.5,39.,2.),(207.8,43.5,4.9),(209.5,45.,5.6),
+           (211.1,44.,4.),(215.9,40.5,3.1),(218.6,39.2,3.8)]
+    def bridge(u,v):
+        row=v*(len(ridge)-1)
+        i=min(len(ridge)-2,int(row))
+        z,x,w=[a+(b-a)*(row-i) for a,b in zip(ridge[i],ridge[i+1])]
+        t=u*2-1
+        return V((x-(x-36.7)*abs(t)**1.46,w*t,z+.34*t*t))
+    def copper(p,n):
+        sun=limit(.31+.44*n.z+.33*n.x)
+        return color(0x874032).lerp(color(0xffc77f),sun)
+    patch('Nasal ridge',24,16,bridge,copper)
+    for s in (-1,1):
+        ball((40.25,s*3.93,208.5),(2.,1.73,1.42),-.16,0xcc7646,'Nostril')
+        ball((41.75,s*4.63,207.96),(1.23,.64,.63),-.14,0x53221b,'Nostril shade')
+    # Locks are tapered wedges rather than a necklace of beads. Carry the
+    # stroke along the lock, with one broad lit facet and a dark root.
+    def lock(name,guide,width,dye,light):
+        def spine(v):
+            u=v*(len(guide)-1)
+            i=min(len(guide)-2,int(u))
+            a,b,c,d=[V(guide[max(0,min(len(guide)-1,k))]) for k in range(i-1,i+3)]
+            t=u-i
+            p=b+.5*((c-a)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t)
+            return p,max(.06,width[i]*(1-t)+width[i+1]*t)
+        def rails(u,v):
+            p,r=spine(v)
+            f=(spine(min(1,v+.01))[0]-spine(max(0,v-.01))[0]).normalized()
+            out=V((p.x-23,p.y*1.8,2.)).normalized()
+            across=f.cross(out).normalized()
+            outward=across.cross(f)
+            angle=math.tau*u
+            # One scallop in the outer edge picks up a broad stripe.
+            wave=.87+.10*math.cos(angle*3-v*2)+.045*math.sin(angle*5+.8*v)
+            return p+r*(across*math.sin(angle)+outward*(wave*math.cos(angle)*.72))
+        def streak(p,n):
+            d=n.dot(V((p.x-23,p.y*1.4,8.)).normalized())
+            groove=math.sin(2.47*abs(p.y)+.94*p.x+.66*p.z+.25*math.sin(p.z))
+            shade=limit(.04+.55*max(0,d)**2+.25*n.z+.12*n.x+.16*groove)
+            return color(dye).lerp(color(light),shade)*(.80+.20*limit((p.z-191)/10))
+        patch(name,26,23,rails,streak,seal=True)
+    # Broad mass hidden beneath the grooves, with tapered sideburns
+    # rising to a warm edge along the cheeks.
+    def under(u,v):
+        a=(u-.5)*math.tau
+        z=192+v*(12+6*abs(math.sin(a)))
+        r=math.sin(math.pi*(.03+.71*v))**.76
+        return V((38-12*v+12*r*math.cos(a),15.6*r*math.sin(a),z))
+    patch('Underbeard',40,14,under,0x4b2020,seal=True)
+    for s in (-1,1):
+        def mirror(points): return [(x,y*s,z) for x,y,z in points]
+        lock('Sideburn',mirror([(20,14,218),(23,16,210),(26,16,204),(34,15.9,195)]),
+             [2.,5.,4.6,.13],0x4b1e1b,0xa45230)
+        lock('Jaw',mirror([(26,14,210),(30,16.6,204),(35,15.1,199),(40,13.,192)]),
+             [1.,5.9,4.4,.16],0x401a1c,0xad522c)
+        lock('Rake',mirror([(32,12,207),(36,13.7,201),(39.5,11.6,195),(43,9.,190)]),
+             [2.,5.2,4.2,.15],0x532523,0xc56332)
+        lock('Fork',mirror([(36,7.,205),(39.8,7.3,200),(42.,6.,193.4),(43.8,6,187+s)]),
+             [3.4,6.3,4.6,.14],0x442021,0xa84e2a)
+    lock('Chin',[(38.,0,205),(41,0,201),(43,0,195),(42,0,188)],
+         [2.3,6.,5.,.16],0x461b1f,0xb55932)
+    for s in (-1,1):
+        lock('Moustache',mirror([(40.2,.22,206.6),(40.9,5.4,205.5),(37.5,12.2,204.5),(33.,17.,206.3)]),
+             [2.,3.6,3.,.08],0x39181b,0x914329)
+        lock('Whisker',mirror([(40.,.3,207.1),(40.8,5,207.1),(38.,10.,206.4),(32.,16.,207.6)]),
+             [1.,1.85,1.55,.07],0x552224,0xc06533)
+    # Include the low beard tips in all head turns.
+    for obj in set(group.objects)-prior: obj['head_piece']=True
+
+
 def traveler():
     # The rest pose shares grip and armor pivots with the Unreal attachments.
     collection('Rowan')
@@ -391,21 +575,7 @@ def traveler():
     ball((-3,-29,132),(13,13,13),0,0x24364f,'Elbow')
     sweep([(10,25,175),(20,24,153),(37,22,131),(44,20,142),(58,14,165)],
           [15,15,12,11,9],0x2c4861,'Guard arm',24)
-    # A sculpted brow, jaw and swept locks sit within the cowl.
-    ball((22,0,215),(16,15,21),-.06,0xc68451,'Face')
-    ball((30,0,207),(11,13,12),.15,0xbd7347,'Jaw')
-    for s in (-1,1):
-        ball((30,s*12,214),(7,3,3),-.32,0x391c18,'Socket')
-        ball((32,s*14,214),(4,2,1.65),-.25,0xffe2ad,'Eye')
-        ball((33,s*16,214),(1.4,.9,1.6),0,0x141b20,'Iris')
-        sweep([(20,s*13,220),(29,s*15,218),(37,s*11,216)],
-              [1,2.4,1],0x412025,'Brow')
-        for i in range(6):
-            y=s*(14-i*2.6)
-            sweep([(23+i*3,y,211-i),(26+i*2.7,y,202-i*.6),(35+i*1.6,y*.8,194-i*1.1)],
-                  [4,5,.15],(0x582424,0x8b4025,0x6d2d1e)[i%3],'Beard')
-        sweep([(39,s*1,207),(37,s*8,205),(33,s*15,201)],[2.6,3,.12],0x542322,'Mustache')
-    sweep([(36,0,220),(39,0,214),(44,0,209),(39,0,208)],[2.3,3,3,2],0xd5915c,'Nose')
+    portrait()
     bones=[('Root',(0,0,0),(0,0,28),None),
            ('Pelvis',(0,0,116),(0,0,134),'Root'),
            ('Spine',(0,0,134),(9,0,185),'Pelvis'),
@@ -423,7 +593,7 @@ def traveler():
                       (key+'Calf',(knee,s*17,62),(ankle,s*21,13),key+'Thigh'),
                       (key+'Foot',(ankle,s*21,13),(ankle+24,s*21,6),key+'Calf')])
     def weights(x,y,z,part):
-        if z>195: return {'Head':1}
+        if part==5 or z>195: return {'Head':1}
         if part==1: return {'SwordArm':1}
         if part==3: return {'Grip':1}
         if part==4: return {'GuardGrip':1}

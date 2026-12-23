@@ -247,20 +247,20 @@ void Head(Mesh &M, const Piece &Helmet)
            Hood, 18);
     if (Mail)
     {
-        M.Loft({{{0, 8, 219}, 22, 30},
-                {{0, 7, 226}, 22, 31},
+        M.Loft({{{0, 8, 219}, 23, 34.5},
+                {{0, 7, 226}, 22, 34},
                 {{0, 5, 235}, 20, 26},
                 {{0, 3, 241}, 9, 14},
                 {{0, 2, 242}, 3, 7}},
                BlueSteel, 18);
-        M.Loft({{{0, 9, 219}, 22, 32}, {{0, 9, 223}, 23, 32}}, Leather, 12);
-        M.Loft({{{0, 9, 222}, 23, 32}, {{0, 9, 224}, 23, 32}}, Edge, 12);
+        M.Loft({{{0, 9, 218.7}, 24, 35}, {{0, 9, 223}, 24.5, 34.5}}, Leather, 30);
+        M.Loft({{{0, 9, 222}, 24.6, 35}, {{0, 9, 224}, 24, 34}}, Edge, 30);
         Repousse(M, V(-19, 4, 210), 4, Midnight, Steel,
                  {{-19, -10}, {-15, 10}, {-3, 15}, {15, 10}, {19, -12}, {7, -18}, {-9, -16}});
         for (int J = 0; J < 5; ++J)
             for (int I = -1; I <= 1; ++I)
                 MailLink(M, V(-24, 4 + 9 * I + 2 * (J % 2), 198 + J * 5), 4.3,
-                         J % 2 ? Steel : Silver.Shade(.72));
+                         J % 2 ? Steel.Shade(.73) : Silver.Shade(.43));
         Pin(M, V(-24, 17, 219), Edge, 3);
         if (Ornate(Helmet))
             Jewel(M, V(-22, 5, 226), 5, 7, Stone(Helmet), Edge);
@@ -284,19 +284,30 @@ void Head(Mesh &M, const Piece &Helmet)
         // edge is cut down beneath the eye socket at y=32, z=214.
         for (int S : {-1, 1})
         {
-            V A(S * 22, 13, 219), B(S * 22, 29, 209), C(S * 12, 45, 210), D(0, 48, 209);
-            V E(S * 23, 15, 194), F(S * 22, 32, 191), G(S * 12, 44, 191), H(0, 46, 191);
+            V A(S * 23, 13, 219), B(S * 23, 31, 209), C(S * 14, 46, 210), D(0, 49, 209);
+            V E(S * 24, 15, 195), F(S * 23, 34, 192), G(S * 14, 47, 190), H(0, 50, 189);
             V N(S, 0, 0);
             M.Quad(A, B, F, E, BlueSteel, N);
             M.Quad(B, C, G, F, Steel.Shade(.76), N);
             M.Quad(C, D, H, G, BlueSteel, Forward);
             M.Stem(A, B, 1.7, 1.3, Edge, 6);
             M.Stem(B, C, 1.3, 1.2, Edge, 6);
-            M.Stem(F, G, 1.5, 1., Steel, 6);
+            // Turn the lip under the forked beard instead of terminating
+            // at the cheek. Leave the bottom of the beard inside the helm.
+            V Jowl(S * 17, 35, 186), Chin(0, 42, 183);
+            M.Quad(F, G, Chin, Jowl, Midnight, N - Up);
+            M.Tri(G, H, Chin, BlueSteel, Forward - Up);
+            M.Stem(F, G, 1.5, 1., Steel, 10);
+            M.Stem(G, H, 1., .9, Steel, 10);
             for (int J = 0; J < 3; ++J)
             {
-                V T = FMath::Lerp(B, C, .18 + .27 * J) + N;
-                M.Stem(T - Up * 3, T + V(S * 2, -2, -13), 1.15, .95, Ink, 6);
+                const auto T = .21 + .27 * J;
+                V Top = FMath::Lerp(B, C, T) + N + Forward * .45;
+                V End = FMath::Lerp(F, G, T - .06) + N + Forward * .45;
+                V Dark = FMath::Lerp(Top, End, .21);
+                V Low = FMath::Lerp(Top, End, .78);
+                M.Stem(Dark, Low, 1.24, .99, Ink, 10);
+                M.Stem(Dark + Forward * 1.23, Low + Forward, .46, .26, Steel, 6);
             }
         }
         Repousse(M, V(-21, 3, 212), 4, BlueSteel, Edge,
@@ -344,19 +355,19 @@ void Head(Mesh &M, const Piece &Helmet)
             Jewel(M, V(-25, 13, 215), 5, 7, Stone(Helmet), Edge);
         return;
     }
-    M.Loft({{{0, 10, 220}, 22, 31},
-            {{0, 8, 228}, 22, 31},
+    M.Loft({{{0, 10, 220}, 23, 33},
+            {{0, 8, 228}, 23, 33},
             {{0, 4, 237}, 18, 26},
             {{0, -2, 243}, 12, 17},
             {{0, -8, 246}, 3, 5}},
            Hood, 18, false, .044);
-    M.Loft({{{0, 12, 219}, 22, 30}, {{0, 12, 222}, 23, 31}}, Hood.Shade(1.54));
+    M.Loft({{{0, 12, 218.6}, 24, 32.5}, {{0, 12, 222}, 24, 33}}, Hood.Shade(1.34), 32);
     M.HornCurve(V(-20, 17, 221), V(-27, 3, 225), V(-15, -15, 240), 3.8, Hood.Shade(1.6));
     M.HornCurve(V(-17, 18, 198), V(-21, -8, 209), V(-11, -19, 231), 5, Hood.Shade(.65));
     if (Crown)
     {
-        M.Loft({{{0, 12, 220}, 24, 32}, {{0, 11, 227}, 24, 32}}, Gilt, 14);
-        M.Loft({{{0, 12, 224}, 24.5, 32.5}, {{0, 11, 227}, 24.5, 32.5}}, Bronze, 14);
+        M.Loft({{{0, 12, 220}, 25, 34}, {{0, 11, 227}, 25, 34}}, Gilt, 32);
+        M.Loft({{{0, 12, 224}, 25.5, 34.5}, {{0, 11, 227}, 25.5, 34.5}}, Bronze, 32);
         for (int I = 0; I < 8; ++I)
         {
             double T = I * UE_DOUBLE_PI / 4;
