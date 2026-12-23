@@ -240,7 +240,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Spell;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> CounterSparks;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> EnemySkin;
-    Trials::View ShownFrame, LastGameFrame;
+    Trials::View ShownFrame, LastGameFrame, PlaceCard;
     Trials::View LensFrame;
     FName Doorway;
     Trials::C PassageHue = Trials::Sun;

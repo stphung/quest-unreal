@@ -91,6 +91,13 @@ void Board::Flush()
 {
     if (!Batch.Num())
         return;
+    if (Coverage < 1)
+        for (auto &T : Batch)
+        {
+            T.V0_Color.A *= Coverage;
+            T.V1_Color.A *= Coverage;
+            T.V2_Color.A *= Coverage;
+        }
     FCanvasTriangleItem Item(P::ZeroVector, P::ZeroVector, P::ZeroVector, GWhiteTexture);
     Item.BlendMode = SE_BLEND_Translucent;
     Item.TriangleList = MoveTemp(Batch);
@@ -207,6 +214,7 @@ void Board::Star(P Center, double R, C Ink)
 void Board::Text(const FString &Message, double X, double Y, double Size, C Ink, bool Center, bool Bold,
                  double Max, int Tracking)
 {
+    Ink.A *= Coverage;
     if (Message.IsEmpty() || Ink.A < .01)
         return;
     Flush();

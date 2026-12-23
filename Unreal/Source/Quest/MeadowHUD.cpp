@@ -71,8 +71,10 @@ void AMeadowHUD::DrawInterface()
     const double Scale = FMath::Min(Canvas->SizeX / 1600., Canvas->SizeY / 900.);
     const double X0 = (Canvas->SizeX - 1600 * Scale) * .5;
     const double Y0 = (Canvas->SizeY - 900 * Scale) * .5;
+    float Layer = 1;
     auto Label = [&](const FString &Value, double X, double Y, float Size, Tint Color, bool Center = false,
                      bool Bold = true, int Tracking = 0, bool Contour = false) {
+        Color.A *= Layer;
         FSlateFontInfo Font(Typeface, Size * Scale * .75, Bold ? TEXT("Bold") : TEXT("Regular"));
         Font.LetterSpacing = Tracking;
         FCanvasTextItem Text(FVector2D(X0 + X * Scale, Y0 + Y * Scale), FText::FromString(Value), Font,
@@ -88,9 +90,11 @@ void AMeadowHUD::DrawInterface()
         Canvas->DrawItem(Text);
     };
     auto Box = [&](double X, double Y, double W, double H, Tint Color) {
+        Color.A *= Layer;
         DrawRect(Color, X0 + X * Scale, Y0 + Y * Scale, W * Scale, H * Scale);
     };
     auto Line = [&](double X, double Y, double X2, double Y2, Tint Color, float Width = 1.5) {
+        Color.A *= Layer;
         DrawLine(X0 + X * Scale, Y0 + Y * Scale, X0 + X2 * Scale, Y0 + Y2 * Scale, Color, Width * Scale);
     };
     auto Diamond = [&](double X, double Y, double Radius, Tint Color, float Weight = 2) {
@@ -408,50 +412,68 @@ void AMeadowHUD::DrawInterface()
     Title.A = Subtitle.A = Visibility;
     Label(Arrived ? RegionLabel : DepartedLabel, 140, 49, 16, Subtitle, false, true, 110);
     const FString Place = Arrived ? Destination : Departed;
-    Label(Place, 138, 87, Fit(Place,39,Dungeon ? 314 : 800), Title);
-    if (Book && Arrived && !Fish && !Dungeon && !Sheet)
+    const bool InChamber = (Arrived ? LastScene : FromScene).Z == 2;
+    Label(Place, 138, 87, Fit(Place, 39, InChamber ? 314 : 800), Title);
+    // The room map, fishing record and guardian belong to a place. Carry
+    // the outgoing card just long enough to fade it, then let the new one
+    // emerge with the scene title. The health and reward rail stays live.
+    const bool Here = Arrived || WalkPath.Room;
+    if (Here)
+        PlaceCard = Run.Frame;
+    const float CardAlpha = Visibility * (Here ? 1.f : 1 - FMath::SmoothStep(0.f, .32f, Clock - TravelStart));
+    if (PlaceCard && CardAlpha > .002f)
     {
-        FString Hint = Book->GetStringField(TEXT("hint"));
-        if (!Hint.IsEmpty())
+        TGuardValue<Trials::View> DisplayPlace(Run.Frame, PlaceCard);
+        TGuardValue<float> DisplayCard(Layer, CardAlpha);
+        if (const auto Maze = Run.Object(TEXT("dungeon")))
         {
-            const double Width = FMath::Min(684.,Hint.Len()*11.+60);
-            Box(139,123,Width,37,Ink);
-            Box(139,123,3,37,Book->GetBoolField(TEXT("ready")) ? Jade : Gold);
-            Label(Hint,159,141,Fit(Hint,18,Width-39),Paper);
+            Trials::Memory StaticMenu;
+            Trials::Board Map(Canvas, Typeface, Maze, StaticMenu, Clock, Run.Number(TEXT("tickMs")) * .001, TEXT("map"));
+            Map.Coverage = CardAlpha;
+            Expedition::Map(Map, Maze, Count(Map.N(TEXT("xp"))), Clock - RoomStart);
         }
-    }
-    if (Dungeon && (Arrived || WalkPath.Room))
-    {
-        Trials::Memory StaticMenu;
-        Trials::Board Map(Canvas, Typeface, Dungeon, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("map"));
-        Expedition::Map(Map, Dungeon, Count(Map.N(TEXT("xp"))), Clock - RoomStart);
-    }
-    else if (Fish && Arrived)
-    {
-        Trials::Memory StaticMenu;
-        Trials::Board Card(Canvas, Typeface, Fish, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("fish"));
-        Expedition::Angler(Card);
-    }
-    else if (Arrived)
-    {
-        Label(Boss ? TEXT("BOSS ENCOUNTER") : TEXT("BOSS PROGRESS"), 1158, 47, 16, Gold, false, true, 135);
-        const FString Guardian = Run.Text(TEXT("guardian"));
-        Label(Guardian, 1157, 78, Fit(Guardian,24,292), Paper);
-        double Remaining = 0;
-        if (Boss && Book && Book->TryGetNumberField(TEXT("enrage"), Remaining))
+        else if (const auto Pond = Run.Object(TEXT("fish")))
         {
-            Label(FString::Printf(TEXT("%.1fs"),Remaining),1501,78,20,Remaining<10 ? Coral : Gold,true);
-            Label(TEXT("ENRAGE"),1501,46,13,Mist,true,true,95);
+            Trials::Memory StaticMenu;
+            Trials::Board Card(Canvas, Typeface, Pond, StaticMenu, Clock, Run.Number(TEXT("tickMs")) * .001, TEXT("fish"));
+            Card.Coverage = CardAlpha;
+            Expedition::Angler(Card);
         }
         else
-            Label(Ratio(Kills, Target), 1501, 78, 20, Paper, true);
-        for (int I = 0; I < Target; I++)
         {
-            const double X = 1166 + I * 367. / FMath::Max(1, Target - 1);
-            Diamond(X, 111, 8, Ink, 6);
-            Diamond(X, 111, 8, Gold, 1.8);
-            if (I < Kills)
-                Diamond(X, 111, 4, Gold, 6);
+            const auto Journal = Run.Object(TEXT("journal"));
+            if (Journal && !Sheet)
+            {
+                const FString Hint = Journal->GetStringField(TEXT("hint"));
+                if (!Hint.IsEmpty())
+                {
+                    const double Width = FMath::Min(684., Hint.Len() * 11. + 60);
+                    Box(139, 123, Width, 37, Ink);
+                    Box(139, 123, 3, 37, Journal->GetBoolField(TEXT("ready")) ? Jade : Gold);
+                    Label(Hint, 159, 141, Fit(Hint, 18, Width - 39), Paper);
+                }
+            }
+            const bool Encounter = Run.Flag(TEXT("boss"));
+            const int Goal = Num(TEXT("target")), Defeated = Encounter ? Goal : Num(TEXT("kills"));
+            Label(Encounter ? TEXT("BOSS ENCOUNTER") : TEXT("BOSS PROGRESS"), 1158, 47, 16, Gold, false, true, 135);
+            const FString Guardian = Run.Text(TEXT("guardian"));
+            Label(Guardian, 1157, 78, Fit(Guardian, 24, 292), Paper);
+            double Remaining = 0;
+            if (Encounter && Journal && Journal->TryGetNumberField(TEXT("enrage"), Remaining))
+            {
+                Label(FString::Printf(TEXT("%.1fs"), Remaining), 1501, 78, 20, Remaining < 10 ? Coral : Gold, true);
+                Label(TEXT("ENRAGE"), 1501, 46, 13, Mist, true, true, 95);
+            }
+            else
+                Label(Ratio(Defeated, Goal), 1501, 78, 20, Paper, true);
+            for (int I = 0; I < Goal; ++I)
+            {
+                const double X = 1166 + I * 367. / FMath::Max(1, Goal - 1);
+                Diamond(X, 111, 8, Ink, 6);
+                Diamond(X, 111, 8, Gold, 1.8);
+                if (I < Defeated)
+                    Diamond(X, 111, 4, Gold, 6);
+            }
         }
     }
 
@@ -507,7 +529,9 @@ void AMeadowHUD::DrawInterface()
         OnRoad            ? (Fish               ? (Travel > .815 ? TEXT("Casting") : TEXT("Approaching the water"))
                              : WalkPath.Room    ? TEXT("Through the halls")
                              : Dungeon          ? TEXT("Entering the dungeon")
-                             : FromScene.Z == 1 ? (Travel < .269f ? TEXT("Stowing the rod") : TEXT("Leaving the pier"))
+                             : Arrived          ? TEXT("Back on the trail")
+                             : FromScene.Z == 1 ? (Travel < .137f && !Landings.IsEmpty() ? TEXT("Landing the catch")
+                                                    : Travel < .269f ? TEXT("Stowing the rod") : TEXT("Leaving the pier"))
                              : FromScene.Z == 2 ? (Retreat ? TEXT("Dungeon retreat") : TEXT("Leaving the dungeon"))
                                                 : TEXT("On the trail"))
         : Fish            ? Fish->GetStringField(TEXT("phase"))

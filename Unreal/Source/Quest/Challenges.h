@@ -80,6 +80,7 @@ class Board
     const FJsonObject &D;
     Memory &History;
     double Now, TickSeconds;
+    float Coverage = 1;
     FString Kind;
     C Accent;
     Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock,

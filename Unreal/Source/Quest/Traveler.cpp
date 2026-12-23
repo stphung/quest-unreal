@@ -925,10 +925,11 @@ void Tassets(Mesh &Legs, const Piece &Armor)
         const double A = I * 2 * UE_DOUBLE_PI / Panels, X = cos(A), Y = sin(A);
         const double Fold = 1 + .05 * T * sin(7 * A + .6);
         const double Drop = 37 + 20 * X * X + 6 * sin(3 * A);
-        // Cut the exposed wool generously over the moving thigh, with
-        // the extra fullness gathered to nothing at the belt.
-        const double Ease = Bare ? 1 - (1. - T) * (1. - T) * (1. - T) : 0.;
-        const double Drape = Bare ? 5.7 * sin(UE_DOUBLE_PI * T) : 0.;
+        // Keep the rigid fittings on their original seat. Only the
+        // exposed wool and the free front split billow over the thigh.
+        const double Loose = Bare ? 1. : FMath::SmoothStep(.075, .43, Y);
+        const double Ease = Loose * (1 - (1. - T) * (1. - T) * (1. - T));
+        const double Drape = Loose * 5.7 * sin(UE_DOUBLE_PI * T);
         const double Flare = .48 * Drape + 3.7 * Ease * FMath::Max(0., Y);
         return V(X * (27 + 16 * T + Drape + 1.5 * Ease) * Fold,
                  Y * (26 + 15 * T + Flare) * Fold - T * 7 + 3.5 * Ease, 133 - Drop * T);
@@ -943,14 +944,9 @@ void Tassets(Mesh &Legs, const Piece &Armor)
             Legs.Quad(Skirt(I, A), Skirt(I + 1, A), Skirt(I + 1, B), Skirt(I, B),
                       Dye.Shade(.91 + .16 * sin(1.25 * I)), N);
         };
-        if (Bare)
-        {
-            Panel(0, .34);
-            Panel(.34, .62);
-            Panel(.62, .94);
-        }
-        else
-            Panel(0, .94);
+        Panel(0, .34);
+        Panel(.34, .62);
+        Panel(.62, .94);
         Legs.Quad(Skirt(I, .94), Skirt(I + 1, .94), Skirt(I + 1, 1), Skirt(I, 1),
                   Armor.Worn() ? Leather : Coat.Shade(.61), N);
     }

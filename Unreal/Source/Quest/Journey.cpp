@@ -50,6 +50,8 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
     const bool Live = (!Reviewing || AnimatedReview) && !Studying && LastScene.X > 0 && !Roster && !AtRoster;
     const bool Switching = AtRoster != Roster;
     AtRoster = Roster;
+    if (Switching)
+        PlaceCard.Reset();
     const bool Returning = NextRoom && Revisited(Maze, Room);
     const bool InStride = Live && Clock < TravelStart + TravelDuration;
     const bool Continue = Returning && (InAisle() || (WalkPath.Backtrack && InStride && !OnLocation));

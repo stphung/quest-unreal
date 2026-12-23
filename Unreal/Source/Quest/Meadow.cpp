@@ -962,14 +962,18 @@ void AMeadowHUD::Pose()
         const FVector Axis = Spear ? Meadow::LanceAxis.GetSafeNormal() : FVector::UpVector;
         const FQuat Stowed = Chest * FQuat::FindBetweenNormals(Axis, FVector(.205, -.40, .92).GetSafeNormal());
         const FQuat Held = BladeRotation;
-        const double Sling = Motion(Holster, .10, .84);
+        // Holster already eases in and out. Sweep in elevation so the
+        // shaft keeps its projected length through the shoulder turn. A
+        // straight blend between opposing directions snaps past vertical.
+        const double Sling = FMath::Clamp((Holster - .024) / .865, 0., 1.);
+        const FVector From = Held.RotateVector(Axis), To = Stowed.RotateVector(Axis);
+        const double Angle = FMath::Lerp(atan2(From.Y, From.Z), atan2(To.Y, To.Z), Sling);
+        const double Side = FMath::Lerp(From.X, To.X, Sling) - .39 * sin(UE_DOUBLE_PI * Sling);
+        const double Length = sqrt(FMath::Max(0., 1. - Side * Side));
+        const FVector Around(Side, Length * sin(Angle), Length * cos(Angle));
         BladeRotation = FQuat::Slerp(Held, Stowed, Sling);
-        // Sweep a long weapon outside the near shoulder before lifting it.
-        // Interpolating just the two orientations cuts the helmet in half.
         const FVector Through = BladeRotation.RotateVector(Axis);
-        const FVector Around = FMath::Lerp(Held.RotateVector(Axis), Stowed.RotateVector(Axis), Sling) +
-                               FVector(-.77, -.91, .41) * sin(UE_DOUBLE_PI * Sling);
-        BladeRotation = FQuat::FindBetweenNormals(Through, Around.GetSafeNormal()) * BladeRotation;
+        BladeRotation = FQuat::FindBetweenNormals(Through, Around) * BladeRotation;
     }
     const double RodAngle =
         65 - Lift * 1.83 + .75 * Breath - (Retrieving ? 0 : 17 * (1 - Motion(Travel, .82, .95)));
