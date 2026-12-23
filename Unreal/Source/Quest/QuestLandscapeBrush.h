@@ -47,43 +47,64 @@ struct Scene
         }
     }
 
-    // Each ridge has a continuous crest, sunlit ridgeline, broken snow
-    // line and projecting buttresses. Vary both depth and height along it.
+    // Keep some knife-edge peaks on the horizon, but blend the light over
+    // their flanks. A separate snow lip gives the cap a sharp lower edge.
     void Ridge(double X, double Height, double Range, Finish Low, Finish High, double IceLine = 1.e5)
     {
+        constexpr int N = 289;
+        struct Spur
+        {
+            double Fold, Summit, Cap;
+            V Band[5];
+        };
+        TArray<Spur> RangeData;
+        RangeData.SetNum(N);
         const double Phase = Pick(0., Circle);
         const double Span = (1550. + X) * .45;
         const double Drift = Pick(-1., 1.);
-        V Last[5]{};
-        for (int I = -144; I <= 144; ++I)
+        bool Snow = false;
+        for (int I = 0; I < N; ++I)
         {
-            double U = I / 144.;
-            double R = U * 11. + Phase;
-            double Spur = sin(R * 1.66) + .4 * cos(R * 3.1) + .22 * sin(R * 5.9 + Phase);
-            double Fold = .74 * cos(R + Drift) + .31 * Spur + .08 * sin(15. * R);
-            double Summit = Height + Range * (Fold + .37 * FMath::Abs(U) + Pick(-.034, .034));
-            double Snow = FMath::Max(0., Summit - IceLine + Range * (.16 * sin(R * 5.7) + Pick(-.07, .07)));
-            double Cap = FMath::Min(.39 * Range + 9., Snow * .69);
-            V Crest(X + Spur * 49., U * Span, Summit);
-            V Ledge = Crest + V(-27. - Cap * .74, 2. * Spur + Cap * Drift * .46, -Cap - 2.);
-            V Kink = Ledge + V(-54. + Spur * 28., Drift * 49. - Spur * 31., -.51 * Range - 57. + Spur * 23.);
-            V Foot = Kink + V(-148. + Spur * 71., Drift * 95. + Spur * 44., -.72 * Range - 73.);
-            V C[5] = {Crest, Ledge, Kink, Foot, V(Foot.X - 29., Foot.Y, -1024.)};
-            if (I > -144)
-            {
-                double Side = FMath::Clamp((Last[0].Z - Summit) * 9. / Range, -.35, .35);
-                for (int J = 0; J < 4; ++J)
-                {
-                    Finish Color = Mix(High, Low, .24 * J + .145 - .15 * Spur);
-                    if (J == 0 && Cap > 1.)
-                        Color = Mix(Color, Finish(0xe0f4ff, .92, 0, .29), .79);
-                    Vista.Quad(Last[J], C[J], C[J + 1], Last[J + 1],
-                               Color.Shade(1. + Side * (J < 2 ? .66 : .35)), Front);
-                }
-            }
-            for (int J = 0; J < 5; ++J)
-                Last[J] = C[J];
+            const double U = (I - 144.) / 144., R = U * 11. + Phase;
+            Spur &S = RangeData[I];
+            S.Fold = sin(R * 1.66) + .4 * cos(R * 3.1) + .22 * sin(R * 5.9 + Phase);
+            const double Wave = .74 * cos(R + Drift) + .31 * S.Fold + .063 * sin(15. * R);
+            S.Summit = Height + Range * (Wave + .37 * FMath::Abs(U) + Pick(-.034, .034));
+            const double Ice = S.Summit - IceLine + Range * (.16 * sin(R * 5.7) + Pick(-.07, .07));
+            S.Cap = FMath::Clamp(Ice * .69, 0., .39 * Range + 9.);
+            Snow = Snow || S.Cap > 1.;
         }
+        auto At = [&](int I) -> const Spur & { return RangeData[FMath::Clamp(I, 0, N - 1)]; };
+        for (int I = 0; I < N; ++I)
+        {
+            Spur &S = RangeData[I];
+            const double F = S.Fold, Y = (I - 144.) * Span / 144.;
+            const double Top = .54 * S.Summit + .23 * (At(I - 1).Summit + At(I + 1).Summit);
+            const double Ice = .7 * S.Cap + .15 * (At(I - 1).Cap + At(I + 1).Cap);
+            S.Band[0] = V(X + F * 39., Y, Top);
+            S.Band[1] = S.Band[0] + V(-32. - Ice * .54, .8 * F + Ice * Drift * .06, -Ice - 5.);
+            S.Band[2] = S.Band[1] + V(-55. + F * 12., Drift * 17. - F * 9., -.55 * Range - 64. + F * 14.);
+            S.Band[3] = S.Band[2] + V(-144. + F * 28., Drift * 26. + F * 5., -.78 * Range - 79.);
+            S.Band[4] = V(S.Band[3].X - 29., S.Band[3].Y, -1024.);
+        }
+        auto Paint = [&](int I, int J, bool Cap) -> Mesh::PatchSample {
+            const Spur &S = At(I);
+            const V Along = At(I + 2).Band[J] - At(I - 2).Band[J];
+            const V Down = Cap ? S.Band[1] - S.Band[0]
+                               : S.Band[FMath::Min(J + 1, 4)] - S.Band[FMath::Max(J - 1, 0)];
+            const V Normal = ((Along ^ Down).GetSafeNormal() + Front * .37 + Up * .14).GetSafeNormal();
+            // Long troughs of the earth pigment run diagonally down the
+            // slope, across several columns rather than a single triangle.
+            const double Flank = FMath::Clamp((At(I - 3).Summit - At(I + 3).Summit) / Range, -.31, .31);
+            const double Sweep = .08 * sin(.28 * I + .54 * J + Phase) + .04 * cos(.47 * I - J);
+            Finish Dye = Mix(High, Low, FMath::Clamp(.21 * J + .1 - .13 * S.Fold, .0, .99));
+            if (Cap)
+                Dye = Mix(Dye, Finish(0xe0f4ff, .92, 0, .29), .81 * FMath::SmoothStep(.0, 5., S.Cap));
+            return {S.Band[J], Normal, Dye.Shade(1. + (.63 * Flank + Sweep) * (J > 2 ? .43 : 1.))};
+        };
+        if (Snow)
+            Vista.Patch(N, 2, [&](int I, int J) { return Paint(I, J, true); });
+        Vista.Patch(N, Snow ? 4 : 5, [&](int I, int J) { return Paint(I, J + int(Snow), false); });
     }
 
     // Weathered material below the fighting line. Flatter near the centre,
@@ -157,48 +178,63 @@ struct Scene
                Paint, 10, false, .063);
     }
 
-    // Each spur is cut from irregular rings of bedrock with one windward
-    // lip. The striations share the silhouette instead of piling up blocks.
+    // Bent rock strata share their contour samples. The slopes can catch a
+    // broad wash of light while the ridgeline keeps its hooked silhouette.
     void Bluff(V P, double W, double H, double Lean, Finish Base, Finish Rim, bool Ice)
     {
+        constexpr int Sides = 32, Rows = 11;
+        constexpr double Level[Rows] = {0., .18, .33, .39, .54, .69, .76, .85, .92, .974, 1.};
         const double Seed = Pick(.2, 6.2);
-        auto Point = [&](double U, double T) {
-            const double A = U * Circle;
-            const double Ridge =
-                .103 * sin(A * 3. + Seed) + .067 * cos(A * 7. - Seed) + .024 * cos(A * 21. + Seed);
-            const double R =
-                W * (1.0 + Ridge) *
-                (1. - .36 * T - .16 * FMath::SmoothStep(.58, .93, T) - .44 * FMath::SmoothStep(.89, 1., T) +
-                 .061 * sin(T * 11. + .73 * sin(A * 4.) + Seed));
-            const double Offset = .27 * sin(A + Seed) + .08 * cos(A * 3. + Seed) + .046 * cos(A * 9.);
-            const double Layer =
-                H * (T + .13 * Offset * T) + .22 * W * (Ridge + Offset) * sin(T * UE_DOUBLE_PI);
-            return P + V(R * cos(A) + W * .37 * T, 1.24 * R * sin(A) + Lean * T, Layer);
-        };
-        const int Sides = 24;
-        constexpr double Levels[] = {0., .14, .31, .36, .39, .54, .63, .71, .76, .82, .91, .95, .989, 1.};
+        // A sloping summit catches the light on one side. Keep the glacial
+        // spurs close to the axis of their separate snow cornices.
+        const double Pitch = Ice ? .08 : .22 * FMath::SmoothStep(.53, 1.2, H / W);
+        const V Peak = V(.37 * W, Lean, H) + V(.31 * W * cos(Seed), W * sin(Seed * 1.33),
+                                                .11 * H * (.61 + .39 * sin(Seed))) * Pitch;
+        const double Sweep = Ice ? .05 : (.23 + .10 * cos(Seed * 2.)) * FMath::SmoothStep(.45, 1.1, H / W);
+        V Ring[Rows][Sides];
+        double Vein[Sides];
         for (int I = 0; I < Sides; ++I)
         {
-            double U = I / double(Sides), NextU = (I + 1.) / Sides;
-            V Last = Point(U, 0), After = Point(NextU, 0);
-            double Angle = (U + .5 / Sides) * Circle;
-            V N(cos(Angle), sin(Angle), .23);
-            double Crest = .59 + .28 * sin(5. * Angle + Seed * 2.) + .16 * sin(9. * Angle - Seed);
-            for (int J = 1; J < 14; ++J)
+            const double A = I * Circle / Sides;
+            const double C = cos(A), S = sin(A), Twist = sin(A * 4.);
+            const double Cut = .11 * sin(A * 3. + Seed) + .057 * cos(A * 7. - Seed) + .013 * cos(A * 11. + Seed);
+            const double Tilt = .27 * sin(A + Seed) + .08 * cos(A * 3. + Seed) + .046 * cos(A * 9.);
+            Vein[I] = .56 + .32 * sin(5. * A + Seed * 2.) + .12 * sin(9. * A - Seed);
+            for (int J = 0; J < Rows - 1; ++J)
             {
-                const double T = Levels[J];
-                V A = Point(U, T), B = Point(NextU, T);
-                double Coat = (Ice ? .35 : .13) * Crest + T * (Ice ? .24 : .23);
-                if (J == 3 || J == 8)
-                    Coat += .16;
-                if (Ice && J >= 11)
-                    Coat = J == 11 ? .58 : .87;
-                Finish Paint = Mix(Base, Rim, Coat);
-                Vista.Quad(Last, After, B, A, Paint, N);
-                Last = A;
-                After = B;
+                const double T = Level[J];
+                const double Shoulder = 1. - FMath::SmoothStep(.73, 1., T);
+                const double Section = 1. - .33 * T - .16 * FMath::SmoothStep(.59, .94, T);
+                const double Roof = FMath::Max(0., (T - .85) / .15);
+                const double Roll = sqrt(1. - Roof * Roof) * (1. - Sweep * Roof);
+                const double R = W * (1. + Cut) * Roll * (Section + .054 * sin(T * 11. + .73 * Twist + Seed));
+                const double Z = H * (T + .13 * Tilt * T * Shoulder) + .22 * W * (Cut + Tilt) * sin(T * UE_DOUBLE_PI);
+                const V Bow = (Peak - V(W * .37, Lean, H)) * FMath::SmoothStep(.47, 1., T);
+                Ring[J][I] = P + V(R * C + W * .37 * T, 1.24 * R * S + Lean * T, Z) + Bow;
             }
+            Ring[Rows - 1][I] = P + Peak;
         }
+        Vista.Patch(Sides + 1, Rows, [&](int Column, int J) -> Mesh::PatchSample {
+            const int I = Column % Sides;
+            const double T = Level[J];
+            V Normal = Up;
+            if (J < Rows - 1)
+            {
+                const V Around = Ring[J][(I + 1) % Sides] - Ring[J][(I + Sides - 1) % Sides];
+                const V Rise = Ring[J + 1][I] - Ring[FMath::Max(0, J - 1)][I];
+                Normal = ((Around ^ Rise).GetSafeNormal() + Up * (.05 + .12 * T)).GetSafeNormal();
+            }
+            // Trace two narrow strata, with lighter tips on glacial rock.
+            double Coat = (Ice ? .35 : .15) * Vein[I] + T * .23;
+            if (J == 3 || J == 6)
+                Coat += .075 + Vein[I] * .12;
+            if (J == 8 || J == 9)
+                Coat += Vein[I] * (J == 8 ? .19 : .11);
+            if (Ice && J >= 8)
+                Coat = J == 8 ? .61 : .87;
+            const double Wash = (Vein[I] - .5) * .26 * (1. - T * T);
+            return {Ring[J][I], Normal, Mix(Base, Rim, Coat).Shade(1. + Wash)};
+        });
     }
 
     // A narrow, distant shoot needs a curved silhouette but its underside

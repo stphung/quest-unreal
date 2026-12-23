@@ -208,33 +208,42 @@ struct Realm : Scene
         Light(P + V(-W, 0., 169.), W * 2.7, W * 1.9, 0xff671c, .53);
     }
 
-    // Each lava fall has a cooler crust at the edges and a separate hot
-    // channel. The glow belongs to the molten material, not the whole rock.
-    void Flow(V P, V End, double W, double Slope)
+    // Trace the pour over the lip, down the rock and across the lower
+    // shelf. A single cross section supplies both sides of each join.
+    // Cooling crust, orange mantle and the hot vein share its edges.
+    void Flow(std::initializer_list<V> Spillway, double W, double Slope)
     {
-        auto At = [&](double T) {
-            V A = FMath::Lerp(P, End, T);
-            A.Y += Slope * sin(UE_DOUBLE_PI * T) + W * .31 * sin(7 * T);
-            return A;
-        };
-        for (int J = 0; J < 38; ++J)
+        constexpr int Samples = 45;
+        constexpr double Band[] = {-1.38, -1.05, -.59, -.16, .34, .91, 1.33};
+        const Finish Heat[] = {{0x702231, .87, 0, .53}, {0xbd301a, .8, 0, .76}, {0xfa5412, .74, 0, 1.42},
+                               {0xffaf34, .72, 0, 2.06}, {0xff7619, .74, 0, 1.68}, {0xed4218, .81, 0, 1.19},
+                               {0x862129, .87, 0, .61}};
+        const int Last = int(Spillway.size()) - 1;
+        auto At = [&](int I) { return Spillway.begin()[FMath::Clamp(I, 0, Last)]; };
+        V Bed[Samples];
+        double Width[Samples];
+        for (int J = 0; J < Samples; ++J)
         {
-            double U = J / 38.;
-            V A = At(U), B = At(U + 1. / 38.);
-            double Broad = W * (1. + .23 * sin(U * 19) + .13 * cos(U * 47));
-            for (int K = 0; K < 3; ++K)
-            {
-                double R = Broad * (K == 0 ? 1.37 : K == 1 ? .98 : .41);
-                V Bias = Front * double(K) + Right * W * (K == 2 ? -.18 : 0.);
-                Finish Dye = K == 0   ? Finish(0x9f2e25, .81, 0, .45)
-                             : K == 1 ? Finish(0xff5318, .78, 0, 1.38)
-                                      : Flame;
-                Vista.Quad(A - Right * R + Bias, A + Right * R + Bias, B + Right * (R * 1.1) + Bias,
-                           B - Right * (R * 1.1) + Bias, Dye.Shade(.89 + .12 * cos(U * 34. + K)), Front);
-            }
-            if (J % 7 == 0)
+            const double T = J / double(Samples - 1), U = T * Last;
+            const int I = FMath::Min(int(U), Last - 1);
+            V A = FMath::CubicInterp(At(I), (At(I + 1) - At(I - 1)) * .39, At(I + 1),
+                                     (At(I + 2) - At(I)) * .39, U - I);
+            A.Y += Slope * sin(UE_DOUBLE_PI * T) + W * .29 * sin(3 * UE_DOUBLE_PI * T);
+            Bed[J] = A;
+            Width[J] = W * (1. + .15 * sin(T * 19.) + .07 * cos(T * 36.) + .16 * FMath::SmoothStep(.84, 1., T));
+            if (J % 8 == 0)
                 Light(A + Front * 6., W * 4.6, W * 8., 0xff4a0e, .31);
         }
+        Vista.Patch(7, Samples, [&](int I, int J) -> Mesh::PatchSample {
+            const double T = J / double(Samples - 1);
+            const V Down = Bed[FMath::Min(J + 1, Samples - 1)] - Bed[FMath::Max(0, J - 1)];
+            const double Swell = .071 * sin(27. * T + 1.63 * I) + .042 * cos(46. * T + 3.71 * I);
+            const V P = Bed[J] + Right * (Width[J] * (Band[I] + Swell));
+            const V N = ((Right ^ Down).GetSafeNormal() + Right * (.21 * Band[I])).GetSafeNormal();
+            const double Vein = sin(24. * T - 1.9 * I) + .63 * cos(16. * T + I);
+            const double Fissure = (I == 1 || I == 5) ? .23 * sin(37. * T + I) : .0;
+            return {P, N, Heat[I].Shade(.93 + .091 * Vein + Fissure)};
+        });
     }
 
     void Canyon(Finish Shale, bool Molten)
@@ -247,6 +256,10 @@ struct Realm : Scene
                 V A(Pick(559., 2196.), S * Pick(544., 953.), -135.);
                 if (I > 10)
                     A.Y *= .78;
+                // Preserve the random sequence, but give the vent a clear
+                // path in front of the cliffs and loose boulders.
+                if (Molten && FMath::Abs(A.Y) < 653. + W)
+                    A.X += .64 * FMath::Max(0., 1154. - A.X);
                 double H = Pick(319., 721.);
                 double Lean = S * Pick(-69., 179.);
                 Finish Wall = Shale.Shade(Pick(.92, 1.45));
@@ -255,6 +268,8 @@ struct Realm : Scene
             for (int I = 0; I < 7; ++I)
             {
                 V A(Pick(446., 1336.), S * Pick(409., 822.), -96.);
+                if (Molten && FMath::Abs(A.Y) < 819.)
+                    A.X += .62 * FMath::Max(0., 1126. - A.X);
                 Stone(Vista, A, Pick(73., 177.), Shale.Shade(1.32), Pick(1.1, 2.4));
             }
             if (Molten)
@@ -273,7 +288,10 @@ struct Realm : Scene
                             {Lip, 73., 64.}},
                            Mix(Shale, 0xc64d26, .16), 13, false, .135);
                 Vista.Oval(Lip, {77., 45., 7.}, Finish(0xe35124, .87, 0, 1.61), 22, true);
-                Flow(Lip + Front * 82., Basin, Pick(13., 24.), S * 11.);
+                Flow({Lip + V(-54., 0., 6.), Lip + V(-96., 0., -8.), Lip + V(-151., -19. * S, -112.),
+                      Basin + V(180., S * 68., 141. + (S + 1) * 27.), Basin + V(80., S * 31., 126.),
+                      Basin + V(44., S * 16., 69.), Basin},
+                     Pick(13., 24.), S * 11.);
                 Light(Basin + V(-17., 3., 61.), 141., 238., 0xee5027, .33);
                 for (int I = -5; I <= 5; ++I)
                 {
@@ -317,8 +335,10 @@ struct Realm : Scene
             V Vent = Foot + V(38., 11., 394.);
             Vista.Oval(Vent, {211., 256., 19.}, Finish(0xe94b26, .82, 0, 2.), 26, true);
             for (int I = -1; I <= 1; ++I)
-                Flow(Vent + V(-181., 107. * I, -12.), Foot + V(-897., I * 468., 24.), I ? 9. : 24.,
-                     I * 54. + 22.);
+                Flow({Vent + V(-151., 105. * I, 11.), Vent + V(-219., 136. * I, -9.),
+                      Foot + V(-426., 289. * I, 220.), Foot + V(-706., 382. * I, 114.),
+                      Foot + V(-897., I * 468., 24.)},
+                     I ? 9. : 24., I * 38. + 16.);
             for (int J = 0; J < 24; ++J)
             {
                 const double W = Pick(47., 137.);
@@ -362,7 +382,10 @@ struct Realm : Scene
                         Well(B, 82., Coal, Brass);
                         for (int K : {-1, 1})
                             Vista.Stem(B + V(8., 81 * K, 129.), B + V(8., 163 * K, 701.), 7., 7., Steel);
-                        Flow(B + V(-77., -37. * S, 142.), B + V(-143., -39. * S, -294.), 9., 18. * S);
+                        Flow({B + V(-50., -37. * S, 158.), B + V(-84., -37. * S, 157.),
+                              B + V(-103., -37. * S, 117.), B + V(-121., -39. * S, -19.),
+                              B + V(-143., -39. * S, -294.)},
+                             9., 5. * S);
                     }
             }
             else
@@ -401,7 +424,9 @@ struct Realm : Scene
                         {{1548., 53., 92.}, 151., 194.},
                         {{1651., 65., 164.}, 74., 102.}},
                        0x623041, 13, false, .079);
-            Flow({1584., 69., 164.}, {1136., -42., -53.}, 12., -37.);
+            Flow({{1599., 69., 167.}, {1513., 73., 157.}, {1347., 66., 89.}, {1204., -19., 26.},
+                  {1136., -42., -53.}},
+                 12., -37.);
             Light({1097., 0., 37.}, 461., 310., 0xff5621, .73);
         }
         for (int S : {-1, 1})
@@ -409,6 +434,8 @@ struct Realm : Scene
             for (int I = 0; I < 8; ++I)
             {
                 V P(Pick(51., 327.), S * Pick(387., 599.), -29.);
+                if (!Rim)
+                    P.Y += S * .65 * FMath::Max(0., 485. - FMath::Abs(P.Y));
                 Stone(Ground, P, Pick(37., 73.), Coal.Shade(Pick(.81, 1.45)), Pick(.98, 1.82));
                 if (Rim && Sub >= 4)
                     Crystal(Ground, P, P + V(-53., S * 108., Pick(118., 202.)), 31.,

@@ -124,6 +124,31 @@ class Mesh
         Glow(V(X, Y, 0), V(Width, 0, 0), V(0, Depth, 0), Finish(0x100d1d, 1, 0, Opacity));
     }
 
+    // One indexed surface for scenery with both a painted colour field and
+    // smooth normals. U cross V gives the outward normal. A row may end in
+    // one apex, so omit the collapsed triangles along that edge.
+    struct PatchSample
+    {
+        V Position, Normal;
+        Finish Paint;
+    };
+    template <typename SampleAt> void Patch(int Columns, int Rows, SampleAt Sample)
+    {
+        for (int J = 0; J < Rows; ++J)
+            for (int I = 0; I < Columns; ++I)
+            {
+                const PatchSample S = Sample(I, J);
+                Vertex(S.Position, S.Normal, S.Paint);
+                if (I && J)
+                {
+                    const int D = Points.Num() - 1, C = D - 1, B = D - Columns, A = B - 1;
+                    Indices.Append({A, C, B});
+                    if (Points[C] != Points[D])
+                        Indices.Append({C, D, B});
+                }
+            }
+    }
+
     // A continuous normal field keeps the folds rounded through the hem.
     template <typename Shape> void Cloth(Shape Point, int Width, int Height, Finish Dye)
     {
