@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Waypoints.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
@@ -394,57 +395,15 @@ void AMeadowHUD::DrawInterface()
     }
     if (Dungeon && Arrived)
     {
-        const int N = Dungeon->GetIntegerField(TEXT("size"));
-        const double Cell = 157. / N;
-        const double X = 1362., Y = 39.;
-        Box(1085, 19, 461, 198, Ink);
-        Label(TEXT("ROOMS CLEARED"), 1111, 52, 15, Gold, false, true, 120);
-        Label(Ratio(Dungeon->GetIntegerField(TEXT("cleared")), Dungeon->GetIntegerField(TEXT("count"))), 1111,
-              85, 27, Paper);
-        Label(Dungeon->GetBoolField(TEXT("key")) ? TEXT("Key found") : TEXT("Searching for key"), 1111, 135,
-              19, Gold);
-        Label(Count(Dungeon->GetNumberField(TEXT("xp"))) + TEXT(" XP earned"), 1111, 168, 18, Mist);
-        auto Known = [&](int A, int B) {
-            for (const auto &Entry : Dungeon->GetArrayField(TEXT("rooms")))
-            {
-                const auto &Row = Entry->AsArray();
-                if (Row[0]->AsNumber() == A && Row[1]->AsNumber() == B)
-                    return true;
-            }
-            return false;
-        };
-        for (int Pass = 0; Pass < 2; Pass++)
-            for (const auto &Entry : Dungeon->GetArrayField(TEXT("rooms")))
-            {
-                const auto &Row = Entry->AsArray();
-                const int A = Row[0]->AsNumber(), B = Row[1]->AsNumber();
-                const double U = X + (A + .5) * Cell, V = Y + (B + .5) * Cell;
-                const bool Here = Row[2]->AsString() == TEXT("Current");
-                if (!Pass)
-                {
-                    const auto &Paths = Row[4]->AsArray();
-                    if (Paths[1]->AsBool() && Known(A + 1, B))
-                        Line(U, V, U + Cell, V, Mist, 2.5);
-                    if (Paths[2]->AsBool() && Known(A, B + 1))
-                        Line(U, V, U, V + Cell, Mist, 2.5);
-                }
-                else
-                {
-                    const auto Color = Here                                    ? Gold
-                                       : Row[2]->AsString() == TEXT("Cleared") ? Jade
-                                       : Row[3]->AsString() == TEXT("Boss")    ? Coral
-                                                                               : Tint(.25, .38, .52);
-                    Box(U - Cell * .29, V - Cell * .29, Cell * .58, Cell * .58, Color);
-                    if (Here)
-                        Diamond(U, V, Cell * .51, Paper);
-                }
-            }
+        Trials::Memory StaticMenu;
+        Trials::Board Map(Canvas, Typeface, Dungeon, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("map"));
+        Expedition::Map(Map, Dungeon, Count(Map.N(TEXT("xp"))), Clock - RoomStart);
     }
     else if (Fish && Arrived)
     {
-        Label(TEXT("FISHING    /    RANK  ") + FString::FromInt(Fish->GetIntegerField(TEXT("rank"))), 1231,
-              47, 16, Gold, false, true, 135);
-        Label(Fish->GetStringField(TEXT("tier")), 1231, 78, 25, Paper);
+        Trials::Memory StaticMenu;
+        Trials::Board Card(Canvas, Typeface, Fish, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("fish"));
+        Expedition::Angler(Card);
     }
     else
     {
@@ -499,22 +458,9 @@ void AMeadowHUD::DrawInterface()
         Label(Pending,800,800,16,Jade,true);
         if (!Sheet && !Run.Object(TEXT("panel")))
         {
-            for(const auto &V: Book->GetArrayField(TEXT("ticker")))
-            {
-                const auto &Fields=V->AsArray();
-                const int X=Fields[1]->AsNumber();
-                FString S=Fields[0]->AsString();
-                if (X<0) S.RightChopInline(-X);
-                const int At=FMath::Max(0,X);
-                if (At>=120) continue;
-                S.LeftInline(120-At);
-                const uint32 Dye=Fields[2]->AsNumber();
-                const Tint Hue=Tint::FromSRGBColor(FColor(Dye >> 16,Dye >> 8,Dye,255));
-                FCanvasTextItem Message(FVector2D(X0+(80+12*At)*Scale,Y0+825*Scale),
-                    FText::FromString(S),FSlateFontInfo(Mono.Get(),15.f*Scale),Dye?Hue:Mist);
-                Message.bCentreY=true;
-                Canvas->DrawItem(Message);
-            }
+            Trials::Memory StaticMenu;
+            Trials::Board Feed(Canvas, Typeface, Book, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("feed"));
+            Expedition::Ticker(Feed);
         }
     }
     Label(Ratio(Amount(TEXT("hp")), Amount(TEXT("maxHP"))) + TEXT("  HP"), 526, 741, 19, Paper, true);
@@ -612,7 +558,13 @@ void AMeadowHUD::DrawInterface()
             Label(Caption, X, Y, Fit(Caption, Size * (1 + .157 * Jump),Win ? 290 : 168),Dye,true);
         }
     }
-    if (NoticeTime >= 0 && NoticeTime < 4 && Travel >= 1 && (!Fish || LegendaryNotice) && !Sheet)
+    if (LegendaryNotice && NoticeTime >= 0 && NoticeTime < 4 && !Sheet)
+    {
+        Trials::Memory StaticMenu;
+        Trials::Board Card(Canvas, Typeface, Run.Frame, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("landed"));
+        Expedition::Landed(Card,Notice,NoticeTime);
+    }
+    else if (NoticeTime >= 0 && NoticeTime < 4 && Travel >= 1 && !Fish && !Sheet)
     {
         const double Width=FMath::Clamp(Notice.Len()*12.+65,400.,1060.);
         const double Y = Dungeon ? 243. : 190.;

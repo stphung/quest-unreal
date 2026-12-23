@@ -234,6 +234,7 @@ impl Session {
             "total":session.total_fish,"caught":session.fish_caught.len(),
             "last":session.fish_caught.last().map(|a|a.name.as_str()).unwrap_or_default(),
             "rank":fishing.rank, "tier":fishing.rank_name(), "maxRank":max,
+            "catchCap":quest::fishing::get_max_fishing_rank(self.haven.fishing_rank_bonus()),
             "rankProgress":fishing.fish_toward_next_rank,
             "rankRequired":FishingState::fish_required_for_rank(fishing.rank),
             "nextRank":RANK_NAMES.get(fishing.rank as usize).copied().unwrap_or_default(),
@@ -372,7 +373,13 @@ impl Session {
                     |v| v.iter().map(|s| s.text.as_str()).collect(),
                 );
                 let (r, g, b) = quest::enemy_sprites::ansi_to_rgb(e.color);
-                json!([text, x, u32::from_be_bytes([0, r, g, b])])
+                json!([
+                    text,
+                    x,
+                    u32::from_be_bytes([0, r, g, b]),
+                    e.icon.chars().next().map_or(0, |c| c as u32),
+                    e.bold
+                ])
             })
             .collect();
         let mut advice = String::new();

@@ -243,6 +243,8 @@ fn dungeon_navigation_keeps_the_key_across_resume_and_clears_only_after_the_boss
     let mut key = false;
     let mut boss = false;
     let mut treasure = 0;
+    let capture = std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1");
+    let mut recording = Shots::new();
     for _ in 0..30_000 {
         let maze = s
             .state
@@ -254,6 +256,12 @@ fn dungeon_navigation_keeps_the_key_across_resume_and_clears_only_after_the_boss
         let xp = maze.xp_earned;
         let items = maze.collected_items.len();
         let events = s.with_files(Session::tick_game);
+        if capture {
+            recording.insert(
+                format!("Walk{:05}", recording.len()),
+                frame(&mut s, events.clone()),
+            );
+        }
         for event in &events {
             match event {
                 TickEvent::DungeonRoomEntered { room_type, .. } => {
@@ -306,6 +314,14 @@ fn dungeon_navigation_keeps_the_key_across_resume_and_clears_only_after_the_boss
                     let reopened = account.open();
                     assert!(reopened.state.active_dungeon.is_none());
                     assert_eq!(reopened.achievements.total_dungeons_completed, 1);
+                    if capture {
+                        fs::create_dir_all("../Saved/ArtReview").unwrap();
+                        fs::write(
+                            "../Saved/ArtReview/MazeWalk.json",
+                            serde_json::to_vec(&recording).unwrap(),
+                        )
+                        .unwrap();
+                    }
                     eprintln!("Dungeon cleared after {moves} connected room changes, {treasure} treasures and one reload with the key");
                     return;
                 }
@@ -592,7 +608,10 @@ fn dock(shots: &mut Shots) {
 
 #[test]
 fn fishing_progress_stops_until_the_fourth_dock_upgrade() {
-    dock(&mut Shots::new());
+    let mut story = Shots::new();
+    dock(&mut story);
+    assert_eq!(story["BaseCap"]["fish"]["catchCap"], BASE_MAX_FISHING_RANK);
+    assert_eq!(story["CapRaised"]["fish"]["catchCap"], MAX_FISHING_RANK);
 }
 
 fn buy_lure(s: &mut Session, shots: &mut Shots) {

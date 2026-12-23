@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Waypoints.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
@@ -37,19 +38,7 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                            Fishing   ? 1
                            : Dungeon ? 2
                                      : 0);
-    FIntPoint Room(-1, -1);
-    if (Dungeon)
-    {
-        for (const auto &Entry : Run.Object(TEXT("dungeon"))->GetArrayField(TEXT("rooms")))
-        {
-            const auto &Row = Entry->AsArray();
-            if (Row[2]->AsString() == TEXT("Current"))
-            {
-                Room = {int(Row[0]->AsNumber()), int(Row[1]->AsNumber())};
-                break;
-            }
-        }
-    }
+    const FIntPoint Room = Expedition::Position(Run.Object(TEXT("dungeon")));
     const bool Live = !Reviewing || AnimatedReview;
     if (Scene == LastScene)
     {
