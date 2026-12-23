@@ -293,6 +293,7 @@ void AMeadowHUD::DrawInterface()
                 Folio.Rule(898, 735, 635);
                 Folio.Text(FString::Printf(TEXT("[A]  Achievements    %d"), Lobby.GetIntegerField(TEXT("achievements"))),
                            897, 779, 20, Gold);
+                Folio.Text(TEXT("[W]  Wiki      [!]  Report"), 1160, 779, 19, Mist, false, true, 229);
                 Folio.Text(TEXT("[Esc]  Quit"), 1417, 779, 20, Mist);
                 TArray<FString> Progress;
                 if (Folio.N(TEXT("totalRooms")) > 0)
@@ -365,6 +366,18 @@ void AMeadowHUD::DrawInterface()
         float Alpha = 1 - I / 72.f;
         Box(0, I * 3, 1600, 3, {.003, .009, .019, .81f * Alpha * Alpha});
         Box(0, 896 - I * 4, 1600, 4, {.002, .007, .017, FMath::Min(1.f, Alpha * 1.37f)});
+    }
+
+    // A completed transaction is the only source of this indicator.
+    FString SavedAt;
+    if (Run.Frame->TryGetStringField(TEXT("lastSaved"), SavedAt) && !SavedAt.IsEmpty())
+    {
+        const bool Fresh = Run.Flag(TEXT("justSaved"));
+        const Tint Color = Fresh ? Jade : Tint(.59, .69, .73, .90);
+        Line(963, 49, 967, 53, Color, 2);
+        Line(967, 53, 975, 43, Color, 2);
+        const FString LabelText = TEXT("Saved  ") + SavedAt;
+        Label(LabelText, 984, 48, Fit(LabelText, 16, 145), Color, false, false);
     }
 
     // Sunrise crest and location.

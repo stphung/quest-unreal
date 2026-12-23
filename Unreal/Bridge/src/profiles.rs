@@ -1,6 +1,7 @@
 //! Local character selection and name entry. Only play.sh opts into these
 //! screens. Rendering a fixture cannot create, advance or overwrite a profile.
 use super::{cli_save::Writable, controls::Screens, Session};
+use quest::utils::bug_report;
 use quest::{
     achievements,
     character::{
@@ -18,6 +19,21 @@ use quest::{
     },
 };
 use serde_json::{json, Value};
+const ISSUES: &str = "https://github.com/stphung/quest/issues/new";
+
+// Keep actual browser launches and clipboard writes out of automated play.
+// The report summary is the only value shared on opening an issue draft.
+#[cfg(not(test))]
+use bug_report::{copy_to_clipboard, open_browser};
+#[cfg(test)]
+fn open_browser(_: &str) -> Result<(), String> {
+    Err("No browser in tests".into())
+}
+#[cfg(test)]
+fn copy_to_clipboard(_: &str) -> Result<(), String> {
+    Err("Clipboard unavailable".into())
+}
+
 enum Page {
     Heroes,
     Create(CharacterCreationScreen),
@@ -144,6 +160,7 @@ impl Lobby {
 pub(crate) struct Profiles {
     pub manager: Option<CharacterManager>,
     pub(crate) save_warning: String,
+    pub(crate) browser_failed: bool,
     pub(crate) files: Option<Writable>,
     pub lobby: Option<Lobby>,
     // The terminal owns these across trips from the roster into a game.
@@ -237,6 +254,41 @@ impl Session {
             self.ui.quit |= key.code == KeyCode::Esc;
             return true;
         }
+        if let GameOverlay::BrowserLink { url } = &self.ui.overlay {
+            match key.code {
+                KeyCode::Enter => {
+                    let known =
+                        url == ISSUES || *url == quest::core::constants::wiki_url_for_browser();
+                    self.ui.profiles.browser_failed = !known || open_browser(url).is_err();
+                    if !self.ui.profiles.browser_failed {
+                        self.ui.overlay = GameOverlay::None;
+                    }
+                }
+                KeyCode::Esc => {
+                    self.ui.overlay = GameOverlay::None;
+                    self.ui.profiles.browser_failed = false;
+                }
+                _ => (),
+            }
+            return true;
+        }
+        if let GameOverlay::BugReport { summary, .. } = &self.ui.overlay {
+            match key.code {
+                KeyCode::Char('c' | 'C') => self.show_report(true),
+                KeyCode::Enter => {
+                    self.ui.overlay = if open_browser(&bug_report::build_issue_url(summary)).is_ok()
+                    {
+                        GameOverlay::None
+                    } else {
+                        self.ui.profiles.browser_failed = true;
+                        GameOverlay::BrowserLink { url: ISSUES.into() }
+                    };
+                }
+                KeyCode::Esc => self.ui.overlay = GameOverlay::None,
+                _ => (),
+            }
+            return true;
+        }
         if selecting && key.code == KeyCode::Enter && !self.roster_safe() {
             return true;
         }
@@ -280,9 +332,7 @@ impl Session {
             }
             KeyCode::Char('!') if selecting => {
                 // A local link prompt only, never a report for a previous hero.
-                self.ui.overlay = GameOverlay::BrowserLink {
-                    url: "https://github.com/stphung/quest/issues/new".into(),
-                };
+                self.ui.overlay = GameOverlay::BrowserLink { url: ISSUES.into() };
                 true
             }
             KeyCode::Char('a' | 'A') if selecting => {
@@ -296,13 +346,36 @@ impl Session {
                 true
             }
             KeyCode::Char('t' | 'T') => true,
-            KeyCode::Char('a' | 'A' | '!') => false,
+            KeyCode::Char('!') => {
+                self.show_report(false);
+                true
+            }
+            KeyCode::Char('a' | 'A') => false,
             _ if selecting => {
                 self.select_input(key.code);
                 true
             }
             _ => false,
         }
+    }
+
+    fn show_report(&mut self, copy: bool) {
+        let report = bug_report::generate_bug_report(
+            &self.state,
+            &self.haven,
+            &self.enhancement,
+            &self.achievements,
+        );
+        let error = if copy {
+            copy_to_clipboard(&report.clipboard_content).err()
+        } else {
+            None
+        };
+        self.ui.overlay = GameOverlay::BugReport {
+            summary: report.summary,
+            clipboard_ready: copy && error.is_none(),
+            error,
+        };
     }
 
     fn select_input(&mut self, code: KeyCode) {

@@ -58,6 +58,7 @@ pub struct Screens {
     summary: Option<ChronoSurgeSummary>,
     pub(crate) profiles: Profiles,
     last_autosave: Instant,
+    last_written: Option<(Instant, String)>,
     pub(super) resumed: bool,
     pub quit: bool,
 }
@@ -76,8 +77,20 @@ impl Screens {
             summary: None,
             profiles: Profiles::default(),
             last_autosave: Instant::now(),
+            last_written: None,
             resumed: false,
             quit: false,
+        }
+    }
+    // This is a display clock only. It never changes Quest's save cadence
+    // or the timestamp used to work out time away from the game.
+    pub fn save_badge(&self) -> (&str, bool) {
+        if !self.profiles.save_warning.is_empty() {
+            return ("", false);
+        }
+        match &self.last_written {
+            Some((at, text)) => (text, at.elapsed() < Duration::from_secs(1)),
+            None => ("", false),
         }
     }
     pub fn blocking(&self) -> bool {
@@ -226,7 +239,7 @@ impl Session {
                 outputs.push(file.into());
             }
         }
-        if let Err(reason) = files.change(None, &outputs, |manager| {
+        match files.change(None, &outputs, |manager| {
             save_files(
                 manager,
                 &self.state,
@@ -238,7 +251,14 @@ impl Session {
             );
             true
         }) {
-            self.ui.profiles.save_warning = reason;
+            Ok(true) => {
+                self.ui.last_written = Some((
+                    Instant::now(),
+                    chrono::Local::now().format("%-I:%M %p").to_string(),
+                ));
+            }
+            Ok(false) => (),
+            Err(reason) => self.ui.profiles.save_warning = reason,
         }
     }
     fn context(&mut self) -> GameContext<'_> {

@@ -311,7 +311,9 @@ impl Session {
             AttributeType::all().map(|a| format!("{}   {}", a.abbrev(), s.attributes.get(a)));
         let equipment = equipment_view(&s.equipment);
         let tier = get_next_prestige_tier(s.prestige_rank);
+        let (last_saved, just_saved) = self.ui.save_badge();
         let frame = json!({
+            "lastSaved":last_saved, "justSaved":just_saved,
             "tickMs": quest::TICK_INTERVAL_MS, "zoneId": zone.id, "subId": sub.id, "subCount": zone.subzones.len(),
             "hero": s.player_name(), "level": s.player_level(), "xp": s.player_xp(),
             "rank": get_adventurer_rank(s.player_level()), "tier": tier.name, "required": tier.required_level,

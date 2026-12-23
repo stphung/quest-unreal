@@ -452,10 +452,14 @@ fn report(summary: &str, ready: bool, error: Option<&str>) -> Value {
     if let Some(error) = error {
         d["tip"] = json!(format!("Could not copy the save data. {error}"));
     } else if ready {
-        d["tip"] = json!("Save data copied to clipboard.");
+        d["tip"] =
+            json!("Save data copied to your clipboard. Paste it only if you want to share it.");
+    } else {
+        d["tip"] = json!("The GitHub draft includes this summary. Your save stays on this device.");
     }
     d["hints"] = json!([
-        hint("Enter", "Open in browser", true),
+        hint("Enter", "Open draft", true),
+        hint("C", "Copy save data", true),
         hint("Esc", "Cancel", true)
     ]);
     d
@@ -496,7 +500,10 @@ pub(super) fn view(s: &Session) -> Option<Value> {
         BrowserLink{url}=>{
             let mut d=card("BrowserLink","Open in your browser","Quest",ICE);
             d["body"]=json!(url);
-            d["hints"]=json!([hint("Esc","Close",true)]);
+            if s.ui.profiles.browser_failed {
+                d["tip"]=json!("Could not open your browser. Visit the address above.");
+            }
+            d["hints"]=json!([hint("Enter","Open in browser",true),hint("Esc","Close",true)]);
             d
         }
         BugReport{summary,clipboard_ready,error}=>report(summary,*clipboard_ready,error.as_deref()),
@@ -816,7 +823,10 @@ mod tests {
         let help = shot(&mut s, frames, "HelpLink", "BrowserLink");
         assert_eq!(help["body"], quest::core::constants::wiki_url_for_browser());
         s.input("Enter");
-        assert_eq!(view(&s).unwrap(), help);
+        assert!(view(&s).unwrap()["tip"]
+            .as_str()
+            .unwrap()
+            .contains("Could not open"));
         s.input("Escape");
         // Never launch a browser or touch the user's clipboard during tests.
         let report = quest::utils::bug_report::generate_bug_report(
@@ -825,11 +835,13 @@ mod tests {
             &s.enhancement,
             &s.achievements,
         );
-        s.ui.overlay = GameOverlay::BugReport {
-            summary: report.summary.clone(),
-            clipboard_ready: false,
-            error: Some("Clipboard unavailable".into()),
-        };
+        s.input("Text:!");
+        let preview = shot(&mut s, frames, "ReportPreview", "BugReport");
+        assert!(preview["tip"]
+            .as_str()
+            .unwrap()
+            .contains("stays on this device"));
+        s.input("Text:c");
         let bug = shot(&mut s, frames, "Report", "BugReport");
         assert_eq!(
             bug["lines"].as_array().unwrap().len(),

@@ -358,7 +358,8 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
     else
         LogPage(B);
     B.Rule(727, 816, 830);
-    B.Text(TEXT("[←  →]    Change page       [Esc]    Close"), 735, 855, 18, Mute);
+    B.Text(TEXT("[←  →]  Change page      [W]  Wiki      [!]  Report      [Esc]  Close"), 735, 855, 18, Mute,
+           false, true, 604);
     B.Disc({1374, 856}, 4, Green);
     B.Text(TEXT("Play continues"), 1390, 855, 17, Green);
 }

@@ -111,6 +111,29 @@ fn close(s: Session) {
 }
 
 #[test]
+fn save_badge_waits_for_a_verified_write_and_disappears_on_a_conflict() {
+    let mut ephemeral = veteran();
+    ephemeral.save();
+    assert_eq!(ephemeral.ui.save_badge(), ("", false));
+    let account = Account::new(&ephemeral);
+    let mut stale = account.open();
+    let before = stale.state.last_save_time;
+    stale.with_files(Session::save);
+    let shown = frame(&mut stale, vec![]);
+    assert!(shown["lastSaved"].as_str().unwrap().contains(':'));
+    assert_eq!(shown["justSaved"], true);
+    assert_eq!(stale.state.last_save_time, before);
+    let mut current = account.open();
+    current.with_files(Session::save);
+    assert!(current.ui.profiles.save_warning.is_empty());
+    stale.with_files(Session::save);
+    let blocked = frame(&mut stale, vec![]);
+    assert_eq!(blocked["lastSaved"], "");
+    assert_eq!(blocked["justSaved"], false);
+    assert!(!blocked["saveWarning"].as_str().unwrap().is_empty());
+}
+
+#[test]
 fn closing_during_hammering_spends_nothing_until_the_blow_lands() {
     let account = Account::new(&veteran());
     let mut s = account.open();
