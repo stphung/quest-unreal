@@ -240,7 +240,7 @@ fn trials(state: &GameState, ui: &ExchangeUiState) -> Page {
                 "{} SG spent. No trials were available.",
                 format_number(INVOKE_TRIAL_COST)
             );
-            page.hints(&[("Enter", "Close"), ("Esc", "Forfeit")]);
+            page.hints(&[("Enter", "Close"), ("Esc", "Leave")]);
         }
         1 => {
             page.cursor = Some(ui.trial_selected);
@@ -401,7 +401,12 @@ fn exchange_page(state: &GameState, ui: &ExchangeUiState) -> Option<Page> {
         InvokeTrialRolling | SigilRolling => rolling(ui, current_millis()),
         InvokeTrial => trials(state, ui),
         InvokeTrialForfeitConfirm => {
-            abandon(trials(state, ui), "Abandon Trial?", INVOKE_TRIAL_COST)
+            let title = if ui.trial_options.is_empty() {
+                "Leave the Exchange?"
+            } else {
+                "Abandon Trial?"
+            };
+            abandon(trials(state, ui), title, INVOKE_TRIAL_COST)
         }
         ChronoSurge => durations(state, ui),
         SigilsList => slots(state, ui),
@@ -894,13 +899,17 @@ mod tests {
             if left == 0 {
                 assert_eq!(draw["cursor"], Value::Null);
                 assert_eq!(draw["hints"][0]["label"], "Close");
-                g.record(
+                assert_eq!(draw["hints"][1], json!({"key":"Esc","label":"Leave"}));
+                let leave = g.record(
                     &mut s,
                     "EmptyForfeit",
                     &["Escape"],
                     "InvokeTrialForfeitConfirm",
                 );
-                g.record(&mut s, "EmptyBack", &["Escape"], "InvokeTrial");
+                assert_eq!(leave["title"], "Leave the Exchange?");
+                assert_eq!(leave["warning"], "The Stormglass cannot be reclaimed.");
+                let back = g.record(&mut s, "EmptyBack", &["Escape"], "InvokeTrial");
+                assert_eq!(back["hints"], draw["hints"]);
             }
             s.input("Enter");
             assert!(snapshot(&mut s)["panel"].get("exchange").is_none());
