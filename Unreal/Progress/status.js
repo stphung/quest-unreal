@@ -420,6 +420,13 @@ receiveQuestStatus({
       0,
       "Territory Control",
       "1:23"
+    ],
+    "victory-RunicLights-2": [
+      "victory-RunicLights-2",
+      "Live-RunicLights-2",
+      0,
+      "Runic Lights",
+      "0:19"
     ]
   },
   "items": [
@@ -556,7 +563,11 @@ receiveQuestStatus({
       "name": "Prestige and unlocks",
       "summary": "The original prerequisites, resets, permanent bonuses and branches drive progress.",
       "evidence": "The playtest checked resets in the world and at the water. It followed the original requirements to the later regions, then reloaded checkpoints along the way. A separate test found an inherited edge case. If a Power Core raises your rank during confirmation, press Esc. Confirming before you qualify can log an extra Deep generation without awarding another rank. Your mercenaries remain in the roster.",
-      "media": "prestige"
+      "media": "prestige",
+      "extra": [
+        "rank-alert",
+        "View rank warning"
+      ]
     },
     {
       "id": "haven",
@@ -623,12 +634,15 @@ receiveQuestStatus({
     {
       "id": "live",
       "area": "Challenges",
-      "state": "doing",
+      "state": "done",
       "name": "Live victories in Unreal",
       "summary": "14 of 14 games have verified wins in the running Unreal build.",
-      "evidence": "Each win went through Unreal’s keyboard controls, the result screen and a reward check. Open Playtests for each game’s evidence. These are scripted input runs on isolated saves.",
-      "media": "victory-Go-2",
-      "next": "Check the field reward in Runic Lights."
+      "evidence": "All fourteen recordings use scripted keys in Unreal on isolated saves. For every victory we checked the win counter and compared the displayed receipt with the final offer, including any level caps. Open Playtests to jump to a win.",
+      "media": "victory-RunicLights-2",
+      "extra": [
+        "challenge-rewards",
+        "Compare all 14 rewards"
+      ]
     },
     {
       "id": "boards",
@@ -803,6 +817,34 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-22T23:50:20-08:00",
+      "All 14 challenge rewards verified",
+      "Every game was won using scripted keys in Unreal. Each reward shown back in the field matched the offer on the result screen.",
+      "live",
+      "victory-RunicLights-2"
+    ],
+    [
+      "2026-12-22T23:50:20-08:00",
+      "107 checkpoints opened both ways",
+      "The same Rust library the Mac game loads resumed every checkpoint across all 50 zones. Both passes checked 31 mission reports. Every original import kept its contents and modification time.",
+      "import",
+      "guide-Import"
+    ],
+    [
+      "2026-12-22T23:50:20-08:00",
+      "A Power Core raised Rowan’s rank during confirmation",
+      "The prompt shows P26 and the new requirement for P27. Press Esc to close it. The original game can log an extra Deep generation if you confirm while ineligible.",
+      "prestige",
+      "prestige"
+    ],
+    [
+      "2026-12-22T23:43:28-08:00",
+      "Win and reward verified in Runic Lights",
+      "Master · +2 Prestige Ranks, +6,000 Stormglass. The reward shown after 51 scripted board commands matched the result screen.",
+      "live",
+      "victory-RunicLights-2"
+    ],
     [
       "2026-12-22T23:39:34-08:00",
       "Six examples retained",
@@ -1227,13 +1269,13 @@ receiveQuestStatus({
     [
       "107",
       "Save checkpoints",
-      "Each save opened twice, once through the CLI importer and once as a local account. The checks covered all 50 zones.",
+      "The Mac playtest library resumed every checkpoint both as a terminal import and as a local account. Both runs checked 31 mission reports across the 50 zones.",
       "import"
     ],
     [
-      "13 / 14",
+      "14 / 14",
       "Rewards verified on screen",
-      "Every challenge passed a live input check. 14 have a live win. In 13 games the final offer also matched the reward displayed back in the field.",
+      "Each scripted win went through Unreal’s keyboard controls. The win counter advanced and the reward shown in the field matched the final offer.",
       "live"
     ],
     [
@@ -1267,22 +1309,27 @@ receiveQuestStatus({
       "achievements"
     ],
     [
-      "176",
+      "181",
       "Bridge tests passed",
-      "These checks cover the connection between Rust and Unreal. The longer progression run was exercised separately.",
+      "Rust tests cover input, progression, menus, imports and rewards. A separate run played through Act I on an accelerated clock.",
       "play"
     ]
   ],
   "focus": {
     "id": "live",
-    "label": "Live Unreal playtest",
-    "media": "victory-Go-2",
-    "title": "Territory Control",
-    "body": "Novice · +1 Prestige Rank, +1,000 Stormglass. The reward shown after 122 scripted board commands matched the result screen.",
-    "next": "Check the field reward in Runic Lights."
+    "label": "Act I playtest",
+    "title": "All 14 challenge rewards verified",
+    "body": "Every game was won using scripted keys in Unreal. Each reward shown back in the field matched the offer on the result screen.",
+    "media": "victory-RunicLights-2",
+    "next": ""
   },
-  "updated": "2026-12-22T23:39:34-08:00",
+  "updated": "2026-12-22T23:50:20-08:00",
   "videos": [
+    [
+      "victory-RunicLights-2",
+      "Challenges",
+      "Master · +2 Prestige Ranks, +6,000 Stormglass. The reward shown after 51 scripted board commands matched the result screen."
+    ],
     [
       "victory-Go-2",
       "Challenges",
@@ -1372,11 +1419,6 @@ receiveQuestStatus({
       "victory-Rune-2",
       "Challenges",
       "Master · +1 Prestige Rank, +4,000 Stormglass. The reward shown after 81 scripted board commands matched the result screen."
-    ],
-    [
-      "victory-RunicLights",
-      "Challenges",
-      "Master · A test player sent 38 key presses through Unreal. The game counted the win after the reward was claimed."
     ],
     [
       "bay",
@@ -1504,7 +1546,10 @@ receiveQuestStatus({
   "victories": {
     "RunicLights": {
       "tier": "Master",
-      "proof": "victory-RunicLights"
+      "proof": "victory-RunicLights-2",
+      "reward": "+2 Prestige Ranks, +6,000 Stormglass",
+      "finish": 10.66,
+      "claim": 18.07
     },
     "FlappyBird": {
       "tier": "Novice",

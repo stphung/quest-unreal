@@ -17,12 +17,14 @@ arg.add_argument("run", type=Path)
 arg.add_argument("--check-only", action="store_true")
 arg.add_argument("--import-cli", action="store_true",
                  help="Import copies from a terminal folder through the roster before every resume")
+arg.add_argument("--release", action="store_true", help="test the same build loaded by the Mac launcher")
 args = arg.parse_args()
 run = args.run.resolve()
 if run.parent != (root / "Saved/Ascent").resolve() or not run.name.startswith("run-"):
     arg.error("Choose a generated run-* directory under Unreal/Saved/Ascent")
 
-q = c.CDLL(str(root / "Bridge/target/debug/libquest_bridge.dylib"))
+profile = "release" if args.release else "debug"
+q = c.CDLL(str(root / "Bridge/target" / profile / "libquest_bridge.dylib"))
 q.quest_start.restype = c.c_void_p
 q.quest_step.argtypes = [c.c_void_p]
 q.quest_step.restype = c.c_char_p
