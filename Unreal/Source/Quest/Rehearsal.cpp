@@ -270,6 +270,11 @@ void AMeadowHUD::Probe()
     if ((ProbeMode == TEXT("Panels") || ProbeMode == TEXT("New") || ProbeMode == TEXT("Import") || Mixed) &&
         (Clock - PassageAt < .36 || (Sheet && (FocusAmount < .995f || WorldFade > .05f))))
         return;
+    if (ProbeMode == TEXT("Trials"))
+    {
+        ProbeTrials(*Keys, Time);
+        return;
+    }
     if (ProbeMode == TEXT("Cadence"))
     {
         const int Played = Run.Object(TEXT("journal"))->GetIntegerField(TEXT("time"));

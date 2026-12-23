@@ -29,3 +29,4 @@
 - [x] Copy terminal rosters, single heroes and accounts with only shared progress into isolated Unreal profiles. Verify the original files and timestamps after play.
 - [x] Import and resume checkpoints from the full Act I playtest, then repeat with local saves.
 - [x] Verify real keyboard inputs and frame timing in the Mac game window. Compare full and reduced render resolutions with a full-resolution HUD.
+- [x] Collect all fourteen invitations in the Mac viewport, test a move and the result screen in every game, and claim a Master Runic Lights victory with ordinary inputs.

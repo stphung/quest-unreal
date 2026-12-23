@@ -8,6 +8,8 @@ from shutil import copyfile
 import subprocess
 from tempfile import TemporaryDirectory
 
+from editor_log import has_presentation_error
+
 ROOT = Path(__file__).resolve().parents[1]
 SAVED = ROOT / "Saved"
 ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
@@ -71,11 +73,12 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None):
                     "-ResX=1600", "-ResY=900", "-ForceRes", "-stdout", "-FullStdOutLogOutput",
                     "-QuestRelease", "-Messaging", f"-port={port}", f"-ModelContextProtocolPort={port+31}",
                     f"-QuestProbe={scenario}", *options,
-                ], env=env, stdout=stream, stderr=subprocess.STDOUT, timeout=240)
+                ], env=env, stdout=stream, stderr=subprocess.STDOUT,
+                   timeout=1800 if scenario == "Trials" else 240)
             output = log.read_text(errors="replace")
             errors = False
             for line in output.splitlines():
-                if any(part in line for part in ["Error:", "Fatal error", "Ensure condition failed"]):
+                if has_presentation_error(line):
                     print(line)
                     errors = True
                 elif "Quest probe" in line:
@@ -118,7 +121,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["Go", "Skyward", "New", "Panels", "Import", "MixedImport", "Cadence"], nargs="+")
+    parser.add_argument("mode", choices=["Go", "Skyward", "Trials", "New", "Panels", "Import", "MixedImport", "Cadence"], nargs="+")
     parser.add_argument("--native", action="store_true", help="use native rendering quality")
     parser.add_argument("--opponent-fps", type=int, choices=range(1, 241), metavar="FPS",
                         help="cap Go rendering to exercise input around slow opponent turns")

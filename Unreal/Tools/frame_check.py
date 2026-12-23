@@ -11,6 +11,8 @@ from pathlib import Path
 import re
 import subprocess
 
+from editor_log import has_presentation_error
+
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
 EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
@@ -79,7 +81,7 @@ def run(label, shots, port, settings, capture):
         subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
                        check=True, timeout=480)
     lines = log.read_text(errors="replace")
-    if "Error:" in lines or "Ensure condition failed" in lines:
+    if has_presentation_error(lines):
         raise SystemExit(f"Review Unreal errors in {log}")
     if capture:
         for name in shots:

@@ -330,5 +330,7 @@ class AMeadowHUD : public AHUD
     bool StartProbe();
     void MeasureFrameTimes();
     void Probe();
+    TSharedPtr<struct FQuestTrialTour> TrialTour;
+    void ProbeTrials(UQuestViewport &Keys, double Time);
 #endif
 };

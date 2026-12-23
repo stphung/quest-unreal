@@ -6,6 +6,7 @@ Saved/
 *.xcodeproj/
 .vs/
 Bridge/target/
+Tools/__pycache__/
 
 # Pin dependencies for the preview bridge.
 !Bridge/Cargo.lock
