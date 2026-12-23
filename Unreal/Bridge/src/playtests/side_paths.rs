@@ -1305,24 +1305,32 @@ fn every_species_survives_a_double_reel_in_order() {
     .into_iter()
     .flatten()
     .collect();
+    assert_eq!(missing.len(), 25);
+    let capture = std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some();
     let mut rng = StdRng::seed_from_u64(536);
     let mut reels = 0;
     for _ in 0..2048 {
         let mut s = fisher(BASE_MAX_FISHING_RANK + 1);
         s.state.active_fishing = Some(generate_fishing_session(&mut rng));
+        let mut previous_events = Vec::new();
         for _ in 0..200 {
             let current = s.state.active_fishing.as_ref().unwrap();
             if current.phase == FishingPhase::Reeling && current.ticks_remaining == 1 {
                 break;
             }
-            seeded_tick(&mut s, &mut rng);
+            previous_events = seeded_tick(&mut s, &mut rng);
             dismiss(&mut s);
         }
-        let before = frame(&mut s, Vec::new());
+        let before = frame(&mut s, previous_events);
+        assert_eq!(before["fish"]["phase"], "Reeling");
+        assert_eq!(before["fish"]["ticksLeft"], 1);
+        assert!(before["catches"].as_array().unwrap().is_empty());
         let events = seeded_tick(&mut s, &mut rng);
         let landed = frame(&mut s, events);
         let actual = &s.state.active_fishing.as_ref().unwrap().fish_caught;
         assert_eq!(actual.len(), 2);
+        assert_eq!(landed["fish"]["phase"], "Casting");
+        assert_eq!(landed["fish"]["caught"], 2);
         assert_eq!(landed["catches"].as_array().unwrap().len(), 2);
         reels += 1;
         let mut new_names = vec![];
@@ -1332,25 +1340,35 @@ fn every_species_survives_a_double_reel_in_order() {
                 new_names.push(fish.name.clone());
             }
         }
-        if !new_names.is_empty() && std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
+        if !new_names.is_empty() {
+            let landed_at = s.state.play_time_seconds;
             let mut take = Shots::from([("00000".into(), before), ("00001".into(), landed)]);
-            for index in 2..=11 {
+            // Keep the same simulation and random stream through the next
+            // cast, even if another fish bites during the landing animation.
+            for index in 2..2 + 2 * TICKS_PER_SECOND {
                 dismiss(&mut s);
                 let events = seeded_tick(&mut s, &mut rng);
                 take.insert(format!("{index:05}"), frame(&mut s, events));
             }
-            let out = std::path::Path::new("../Saved/ArtReview");
-            fs::create_dir_all(out).unwrap();
-            for name in new_names {
-                let id: String = name
-                    .chars()
-                    .filter(|ch| ch.is_ascii_alphanumeric())
-                    .collect();
-                fs::write(
-                    out.join(format!("Reel{id}.json")),
-                    serde_json::to_vec(&take).unwrap(),
-                )
-                .unwrap();
+            assert_eq!(s.state.play_time_seconds, landed_at + 2);
+            assert_eq!(take.len(), 2 + 2 * TICKS_PER_SECOND as usize);
+            assert!(take
+                .values()
+                .all(|f| f["tickMs"] == quest::TICK_INTERVAL_MS));
+            if capture {
+                let out = std::path::Path::new("../Saved/ArtReview");
+                fs::create_dir_all(out).unwrap();
+                for name in new_names {
+                    let id: String = name
+                        .chars()
+                        .filter(|ch| ch.is_ascii_alphanumeric())
+                        .collect();
+                    fs::write(
+                        out.join(format!("Reel{id}.json")),
+                        serde_json::to_vec(&take).unwrap(),
+                    )
+                    .unwrap();
+                }
             }
         }
         if missing.is_empty() {
