@@ -21,17 +21,36 @@ A 2.5D incremental RPG built in Unreal Engine 5.9. Rowan fights automatically wh
 
 ## Get the project
 
-Install Git LFS, Unreal Engine 5.9, Xcode with Metal, and Rust with Cargo. On macOS, set `UE_ROOT` if the engine is outside `/Users/Shared/Epic Games/UE_5.9`.
+For a Mac playtest, install Git LFS, Unreal Engine 5.9, Xcode with Metal, and Rust with Cargo. Set `UE_ROOT` if the engine is outside `/Users/Shared/Epic Games/UE_5.9`.
+
+The first option downloads the imported Unreal assets needed to play and skips about 3 GiB of editable art and video. The screenshots and progress report remain available.
 
 ```sh
 git lfs install
-git clone https://github.com/stphung/quest-unreal.git
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/stphung/quest-unreal.git
 cd quest-unreal
 git submodule update --init QuestCore
 ./Unreal/play.sh
 ```
 
-To update an existing checkout, run `git pull --ff-only`, then `git submodule update --init QuestCore`. Use `git lfs pull` if an earlier download skipped the large files. The optional Quest wiki is unnecessary for play.
+To update this lightweight checkout, use `GIT_LFS_SKIP_SMUDGE=1 git pull --ff-only`, then `git submodule update --init QuestCore`. The optional Quest wiki is unnecessary for play.
+
+### Download art and video as needed
+
+Choose the relevant command in the checkout. Git LFS reuses objects that are already present.
+
+```sh
+# Editable Blender projects and current FBX exports
+git lfs pull --include="Unreal/Art/Sculpt/**"
+
+# Movies for the local progress report
+git lfs pull --include="Unreal/Progress/Clips/**"
+
+# Everything in the current revision, including the six cinematic drafts
+git lfs pull
+```
+
+[GitHub counts LFS downloads against the repository owner’s allowance](https://docs.github.com/en/billing/concepts/product-billing/git-lfs). Each new version of a binary uses its full size in storage. Commit the sources and final evidence for a milestone. Keep scratch renders and generated report ZIPs local.
 
 - [Play and controls](Unreal/README.md) covers launching, equipment, travel and menus.
 - Open [Progress.html](Unreal/Progress.html) locally to watch recordings and see which features need work. [Playtesting](Unreal/PLAYTEST.md) explains verification and how to record a milestone.
