@@ -124,6 +124,7 @@ fn prestige(s: &Session) -> Value {
     };
     if let Some(warning) = warning {
         d["title"] = json!("Prestige rank increased");
+        d["badge"] = json!(format!("Now P{}", current.rank));
         d["body"] = json!(warning);
         d["color"] = json!(ROSE);
         // Quest still accepts a stale confirmation. Keep the identical

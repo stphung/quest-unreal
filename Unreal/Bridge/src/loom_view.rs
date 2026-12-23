@@ -13,7 +13,7 @@ use quest::{
         layout::{Constraint, Layout, Rect},
         style::Color,
     },
-    ui::loom_graph::{format_duration, format_pattern_status},
+    ui::loom_graph::format_duration,
 };
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -42,6 +42,53 @@ fn rate(loom: &LoomState, resource: Resource) -> f64 {
         .map_or(0., |tracker| tracker.rate_per_hour())
 }
 
+// Some thresholds and rated outputs are fractional. Round only display
+// text. In particular, 62.499... must not read as meeting a 62.5 target.
+fn quantity(value: f64) -> String {
+    let mut text = format!("{value:.2}");
+    text.truncate(text.trim_end_matches('0').trim_end_matches('.').len());
+    text
+}
+
+fn reading(current: f64, required: f64) -> String {
+    let value = quantity(current);
+    let target = quantity(required);
+    let prefix = if current < required && value == target {
+        "<"
+    } else {
+        ""
+    };
+    format!("{prefix}{value} / {target}")
+}
+
+fn met(current: f64, req: &loom::PatternRequirement) -> bool {
+    req.completed || (current.is_finite() && current >= req.required_rate)
+}
+
+// The sink and its detail card share one clock. Quest advances every
+// unfinished timer together, or none of them. A rounded percentage is
+// never evidence that the pattern is complete.
+fn pattern_clock(loom: &LoomState, pattern: &loom::WovenPattern) -> (bool, f64, String) {
+    let progress = compute_pattern_progress(pattern);
+    if pattern.completed {
+        return (false, progress, pattern_preview(pattern).1);
+    }
+    let mut active = true;
+    let mut left = 0.0_f64;
+    for req in pattern.requirements.iter().filter(|r| !r.completed) {
+        active &= met(rate(loom, req.resource), req);
+        left = left.max(req.sustain_duration_secs - req.sustained_secs);
+    }
+    let percent = (progress * 100.).floor().min(99.);
+    let state = if active { "" } else { "Paused  ·  " };
+    let time = format_duration(left.ceil());
+    (
+        active,
+        progress,
+        format!("{state}{percent:.0}%  ·  {time} left"),
+    )
+}
+
 fn ratio(value: f64, total: f64) -> f64 {
     if total > 0. {
         (value / total).clamp(0., 1.)
@@ -66,7 +113,7 @@ fn graph_node(loom: &LoomState, key: &LoomGraphNode) -> Option<Value> {
             } else {
                 (
                     ratio(node.buffer, node.buffer_capacity),
-                    format!("{current:.0}/hr"),
+                    format!("{}/hr", quantity(current)),
                 )
             };
             json!({
@@ -89,7 +136,7 @@ fn graph_node(loom: &LoomState, key: &LoomGraphNode) -> Option<Value> {
             } else {
                 (
                     ratio(shuttle.buffer, shuttle.buffer_capacity),
-                    format!("{current:.0}/hr"),
+                    format!("{}/hr", quantity(current)),
                 )
             };
             json!({
@@ -103,14 +150,13 @@ fn graph_node(loom: &LoomState, key: &LoomGraphNode) -> Option<Value> {
         }
         LoomGraphNode::PatternSink(i) => {
             let pattern = p.patterns.get(i)?;
-            let mut sustaining = !pattern.completed;
+            let (sustaining, progress, clock) = pattern_clock(loom, pattern);
             let requirements: Vec<_> = pattern
                 .requirements
                 .iter()
                 .map(|req| {
                     let current = rate(loom, req.resource);
-                    let met = req.completed || current >= req.required_rate;
-                    sustaining &= met;
+                    let met = met(current, req);
                     let fill = if req.completed {
                         1.
                     } else {
@@ -120,6 +166,7 @@ fn graph_node(loom: &LoomState, key: &LoomGraphNode) -> Option<Value> {
                         "resource":resource_name(&req.resource),"resourceId":req.resource as u8,
                         "color":tint(req.resource),"rate":current,"required":req.required_rate,
                         "met":met,"complete":req.completed,"fill":fill,
+                        "reading":reading(current, req.required_rate),
                         "sustained":req.sustained_secs,"duration":req.sustain_duration_secs
                     })
                 })
@@ -137,11 +184,11 @@ fn graph_node(loom: &LoomState, key: &LoomGraphNode) -> Option<Value> {
                     },
                 )
             } else {
-                ("", -1, format_pattern_status(pattern))
+                ("", -1, clock)
             };
             json!({
                 "kind":"pattern","name":pattern.name,"index":i,"resource":resource,"resourceId":resource_id,
-                "color":GOLD,"level":0,"tier":0,"fill":compute_pattern_progress(pattern),"status":status,
+                "color":GOLD,"level":0,"tier":0,"fill":progress,"status":status,
                 "sustaining":sustaining,"eternal":pattern.eternal,"busy":false,"stalled":false,
                 "requirements":requirements
             })
@@ -191,17 +238,16 @@ fn extractor(loom: &LoomState, id: loom::NodeId) -> Detail {
         "extractor",
         id.name(),
         format!(
-            "Level {}   ·   Rated {:.0}/hr",
+            "Level {}   ·   Rated {}/hr",
             node.level,
-            logic::node_effective_rate(loom, node)
+            quantity(logic::node_effective_rate(loom, node))
         ),
     );
     panel.gauge(
         ratio(node.buffer, node.buffer_capacity),
         format!(
-            "{:.0} / {:.0} {}",
-            node.buffer,
-            node.buffer_capacity,
+            "{} {}",
+            reading(node.buffer, node.buffer_capacity),
             resource_name(&resource)
         ),
     );
@@ -246,7 +292,8 @@ fn extractor(loom: &LoomState, id: loom::NodeId) -> Detail {
         panel.row(
             format!("Upgrade to level {}", node.level + 1),
             format!(
-                "{drain:.0} {} ({:.0}%)",
+                "{} {} ({:.0}%)",
+                quantity(drain),
                 resource_name(&resource),
                 100. * ratio(drain, node.buffer_capacity)
             ),
@@ -255,7 +302,7 @@ fn extractor(loom: &LoomState, id: loom::NodeId) -> Detail {
         panel.row("Build time", time, PALE);
         panel.row(
             "Rated output",
-            format!("{rate:.0} → {next:.0}/hr"),
+            format!("{} → {}/hr", quantity(rate), quantity(next)),
             tint(resource),
         );
         panel.row(
@@ -264,11 +311,7 @@ fn extractor(loom: &LoomState, id: loom::NodeId) -> Detail {
             PALE,
         );
         if !affordable {
-            panel.row(
-                "Buffer",
-                format!("Need {drain:.0}, have {:.0}", node.buffer),
-                RED,
-            );
+            panel.row("Buffer", reading(node.buffer, drain), RED);
         }
     } else {
         panel.row("Upgrade", "Max level", GREEN);
@@ -306,11 +349,11 @@ fn shuttle(loom: &LoomState, index: usize, demolish: bool) -> Detail {
     } else {
         panel.gauge(
             ratio(s.buffer, s.buffer_capacity),
-            format!("{:.0} / {:.0}", s.buffer, s.buffer_capacity),
+            reading(s.buffer, s.buffer_capacity),
         );
         panel.row(
             "Output",
-            format!("{:.0}/hr", s.output_rate_tracker.rate_per_hour()),
+            format!("{}/hr", quantity(s.output_rate_tracker.rate_per_hour())),
             GREEN,
         );
     }
@@ -325,7 +368,7 @@ fn pattern(loom: &LoomState, index: usize, prestige: u32) -> Detail {
         let mut panel = Detail::new(
             "eternal",
             &pattern.name,
-            format!("Woven Reality   ·   {wr:.0}/hr"),
+            format!("Woven Reality   ·   {}/hr", quantity(wr)),
         );
         panel.flavor = eternal_weave_flavor(prestige).into();
         panel.row("Conversion", format!("×{mult:.1}   →   {pr} PR/hr"), GOLD);
@@ -349,30 +392,28 @@ fn pattern(loom: &LoomState, index: usize, prestige: u32) -> Detail {
         ),
         loom::pattern_chapter(pattern.index),
     );
-    let (progress, label) = pattern_preview(pattern);
+    let (active, progress, label) = pattern_clock(loom, pattern);
     panel.gauge(progress, label);
     panel.flavor = pattern.flavor.clone();
     for requirement in &pattern.requirements {
         let current = rate(loom, requirement.resource);
-        let enough = current >= requirement.required_rate;
+        let enough = met(current, requirement);
         let status = if requirement.completed {
             "Complete"
-        } else if enough {
+        } else if !enough {
+            "Below rate"
+        } else if active {
             "Sustaining"
         } else {
-            "Below rate"
+            "At rate"
         };
         panel.row(
             resource_name(&requirement.resource),
             format!(
-                "{current:.0}/{:.0} per hour   ·   {status}",
-                requirement.required_rate
+                "{} per hour   ·   {status}",
+                reading(current, requirement.required_rate)
             ),
-            if enough || requirement.completed {
-                GREEN
-            } else {
-                RED
-            },
+            if enough { GREEN } else { RED },
         );
     }
     panel
@@ -412,6 +453,32 @@ fn recipe_bounds(height: u16, build: &BuildState, cursor: usize) -> std::ops::Ra
     let parts =
         Layout::vertical([Constraint::Percentage(50), Constraint::Percentage(50)]).split(area);
     recipe_window(build, cursor, parts[1].height.saturating_sub(3).into())
+}
+
+// build_shuttle charges one matching buffer. Summing all producers
+// can overstate what can be spent, and construction sites cannot pay.
+fn payment(detail: &mut Detail, loom: &LoomState, resource: Resource, cost: f64) {
+    let p = &loom.persistent;
+    let nodes = p
+        .nodes
+        .iter()
+        .filter(|n| n.unlocked && logic::node_native_resource(n.id) == resource)
+        .map(|n| n.buffer);
+    let shuttles = p
+        .shuttles
+        .iter()
+        .filter(|s| !s.under_construction && s.output == resource)
+        .map(|s| s.buffer);
+    let largest = nodes.chain(shuttles).fold(0.0_f64, f64::max);
+    let enough = largest >= cost;
+    detail.row(
+        "Cost",
+        format!("{} {}", quantity(cost), resource_name(&resource)),
+        if enough { tint(resource) } else { RED },
+    );
+    if !enough {
+        detail.row("Need one buffer", reading(largest, cost), RED);
+    }
 }
 
 fn build_detail(
@@ -492,7 +559,7 @@ fn build_detail(
                 }));
             }
             menu["items"] = json!(items);
-            detail.row("Cost", format!("{cost:.0} {a}"), tint(recipe.input_a));
+            payment(&mut detail, loom, recipe.input_a, cost);
             detail.row("Build time", time, PALE);
             if loom.persistent.shuttles.len() >= loom.persistent.max_shuttles() {
                 detail.row("At capacity", "Demolish a shuttle first", GOLD);
@@ -555,7 +622,7 @@ fn build_detail(
                 source_names(loom, &build.selected_sources_b),
                 tint(recipe.input_b),
             );
-            detail.row("Cost", format!("{cost:.0} {a}"), PALE);
+            payment(&mut detail, loom, recipe.input_a, cost);
             detail.row("Build time", time, PALE);
             detail
         }
@@ -643,6 +710,7 @@ pub(super) fn view(
         edges.push(json!({
             "id":id.index(),"from":from.index(),"to":to.index(),"resource":resource_name(&edge.resource),
             "resourceId":edge.resource as u8,"color":tint(edge.resource),"rate":edge.current_rate,
+            "rateLabel":format!("{}/hr",quantity(edge.current_rate)),
             "maxRate":edge.max_rate,"phase":ui.particle_phases.get(&id).copied().unwrap_or_default(),
             "showLabel":edge.current_rate>0.5 && (selected==Some(from)||selected==Some(to)),
             "via":waypoints
@@ -878,10 +946,146 @@ mod tests {
             capture_snapshots(&mut shots, Path::new(&dir));
         }
         if env::var_os("QUEST_CAPTURE_LOOM").is_some() {
+            pattern_examples(&mut shots);
             let out = Path::new("../Saved/ArtReview");
             fs::create_dir_all(out).unwrap();
             fs::write(out.join("Weave.json"), Value::Object(shots).to_string()).unwrap();
         }
+    }
+
+    // In-memory fixtures only. Advance the authored prerequisites, upgrade
+    // the extractors and construct real production chains. The standard
+    // first tick after a load supplies the native rolling rates.
+    fn weaving(name: &str, outputs: &[Resource]) -> Session {
+        let mut s = Session::new();
+        let l = &mut s.loom;
+        loom::complete_discovery(l);
+        let p = &mut l.persistent;
+        while p.patterns[p.active_pattern].name != name {
+            let reqs = &p.patterns[p.active_pattern].requirements;
+            let rates = reqs.iter().map(|r| (r.resource, r.required_rate)).collect();
+            let duration = reqs
+                .iter()
+                .map(|r| r.sustain_duration_secs)
+                .fold(0., f64::max);
+            assert!(loom::tick_pattern_sustain(p, &rates, duration));
+        }
+        let needed = p.patterns[p.active_pattern]
+            .requirements
+            .iter()
+            .map(|r| r.required_rate)
+            .fold(0., f64::max);
+        charge(l);
+        for id in loom::NodeId::ALL {
+            while logic::node_effective_rate(l, &l.persistent.nodes[id.index()]) < needed {
+                assert!(loom::try_upgrade_node(l, id));
+                let seconds = l.persistent.nodes[id.index()].upgrade_remaining_secs;
+                loom::tick_node_upgrades(l, seconds);
+                charge(l);
+            }
+        }
+        for &output in outputs {
+            let r = all_recipes().iter().find(|r| r.output == output).unwrap();
+            let a = loom::eligible_sources_for_tier(l, r.tier, r.input_a);
+            let b = loom::eligible_sources_for_tier(l, r.tier, r.input_b);
+            assert!(!a.is_empty() && !b.is_empty());
+            loom::build_shuttle(l, r.input_a, r.input_b, r.node_nature, a, b).unwrap();
+            loom::tick_shuttle_construction(l, loom::shuttle_construction_secs(r.tier));
+            loom::tick_shuttle_pull(l, 24. * 3600.);
+        }
+        for shuttle in &mut l.persistent.shuttles {
+            shuttle.output_rate_tracker = Default::default();
+        }
+        s.tick_game();
+        let l = &mut s.loom;
+        let p = &mut l.persistent;
+        let first = &p.patterns[p.active_pattern].requirements[0];
+        assert!(first.sustained_secs > 0.);
+        let remaining = if name == "Mended Loom" {
+            60.5
+        } else {
+            first.sustain_duration_secs / 2.
+        };
+        let elapsed = first.sustain_duration_secs - first.sustained_secs - remaining;
+        assert!(!loom::tick_pattern_sustain(p, &l.scratch_rates, elapsed));
+        screen(&mut s, &["L"]);
+        for _ in 0..4 {
+            if screen(&mut s, &["Right"])["panel"]["loom"]["mode"] == "pattern" {
+                return s;
+            }
+        }
+        panic!("Could not navigate to {name}");
+    }
+
+    fn sink(view: &Value) -> &Value {
+        let node = &view["nodes"][view["selected"].as_u64().unwrap() as usize];
+        assert_eq!(node["kind"], "pattern");
+        assert_eq!(node["status"], view["progressLabel"]);
+        node
+    }
+
+    fn pattern_examples(shots: &mut Map<String, Value>) {
+        use Resource::*;
+        let mut s = weaving("Full Circle", &[]);
+        let six = record(shots, &mut s, "FullCircle", &[], "pattern");
+        assert_eq!(six["rows"].as_array().unwrap().len(), 6);
+        assert_eq!(sink(&six)["sustaining"], true);
+
+        let mut s = weaving("Grand Harmony", &[ForgedLight, EchoGlass]);
+        let eight = record(shots, &mut s, "GrandHarmony", &[], "pattern");
+        assert_eq!(eight["rows"].as_array().unwrap().len(), 8);
+        assert_eq!(sink(&eight)["sustaining"], true);
+        assert_eq!(sink(&eight)["requirements"][0]["reading"], "62.5 / 62.5");
+        assert_eq!(
+            eight["rows"][0]["value"],
+            "62.5 / 62.5 per hour   ·   Sustaining"
+        );
+
+        // One extractor going offline pauses the entire pattern, including
+        // the timers on every input that still meets its own threshold.
+        assert!(loom::try_upgrade_node(
+            &mut s.loom,
+            loom::NodeId::ResonanceForge
+        ));
+        let before = serde_json::to_value(&s.loom).unwrap();
+        let paused = record(shots, &mut s, "GrandHarmonyPaused", &[], "pattern");
+        assert_eq!(sink(&paused)["sustaining"], false);
+        assert!(paused["progressLabel"]
+            .as_str()
+            .unwrap()
+            .starts_with("Paused"));
+        assert!(paused["rows"].to_string().contains("At rate"));
+        assert!(paused["rows"].to_string().contains("Below rate"));
+        assert!(!paused["rows"].to_string().contains("Sustaining"));
+        assert_eq!(paused["progress"], eight["progress"]);
+        assert_eq!(serde_json::to_value(&s.loom).unwrap(), before);
+
+        let mut s = weaving(
+            "Mended Loom",
+            &[
+                ForgedLight,
+                EchoGlass,
+                PurifiedVoid,
+                EmberEcho,
+                WovenReality,
+            ],
+        );
+        let near = record(shots, &mut s, "MendedLoomNearFinish", &[], "pattern");
+        assert_eq!(sink(&near)["status"], "99%  ·  1m 01s left");
+        let p = &mut s.loom.persistent;
+        let last = p.active_pattern;
+        assert!(!p.patterns[last].completed);
+        assert!(loom::tick_pattern_sustain(p, &s.loom.scratch_rates, 60.5));
+        assert_eq!(
+            pattern_clock(&s.loom, &s.loom.persistent.patterns[last]).2,
+            "100% ✓"
+        );
+    }
+
+    #[test]
+    fn full_patterns_share_the_real_clock_and_keep_fractional_rates() {
+        assert_eq!(reading(62.499, 62.5), "<62.5 / 62.5");
+        pattern_examples(&mut Map::new());
     }
 
     fn ordered_sources(shots: &mut Map<String, Value>) {
@@ -962,9 +1166,39 @@ mod tests {
             "confirm",
         );
         assert_eq!(review["build"]["chosenA"], menu["idsA"]);
+        // Two half-full buffers cannot be pooled to pay one build cost.
+        let cost = loom::shuttle_build_cost(2);
+        for shuttle in &mut s.loom.persistent.shuttles {
+            shuttle.buffer = cost / 2.;
+        }
+        assert_eq!(
+            logic::available_resource(&s.loom, Resource::ForgedLight),
+            cost
+        );
+        let short = record(shots, &mut s, "ShortBuffer", &[], "confirm");
+        let rows = short["rows"].as_array().unwrap();
+        let need = rows
+            .iter()
+            .find(|r| r["label"] == "Need one buffer")
+            .unwrap();
+        assert_eq!(need["value"], reading(cost / 2., cost));
+        let confirmation = s.ui.loom.build.clone();
+        let back = screen(&mut s, &["Enter"]);
+        assert!(back["panel"]["loom"]["build"].is_null());
+        assert_eq!(s.loom.persistent.shuttles.len(), 2);
+
+        // The single buffer can now pay. The warning clears immediately
+        // and cancelling the same confirmation spends nothing.
+        s.ui.loom.build = confirmation;
+        s.loom.persistent.shuttles[1].buffer = cost;
+        let funded = screen(&mut s, &[]);
+        let rows = funded["panel"]["loom"]["rows"].as_array().unwrap();
+        assert!(rows.iter().any(|row| row["label"] == "Cost"));
+        assert!(rows.iter().all(|row| row["label"] != "Need one buffer"));
         let back = screen(&mut s, &["Escape"]);
         assert!(back["panel"]["loom"]["build"].is_null());
         assert_eq!(s.loom.persistent.shuttles.len(), 2);
+        assert_eq!(s.loom.persistent.shuttles[1].buffer, cost);
     }
 
     fn charge(loom: &mut LoomState) {

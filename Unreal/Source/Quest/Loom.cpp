@@ -229,7 +229,12 @@ P Anchor(double X, double Y)
 }
 P Location(const View &V)
 {
-    return Anchor(V->GetNumberField(TEXT("x")), V->GetNumberField(TEXT("y")));
+    P At = Anchor(V->GetNumberField(TEXT("x")), V->GetNumberField(TEXT("y")));
+    // The last two gauges of Grand Harmony need room above the controls.
+    // Move the endpoint of each incoming thread with the pattern.
+    if (V->GetStringField(TEXT("kind")) == TEXT("pattern"))
+        At.Y -= FMath::Max(0, V->GetArrayField(TEXT("requirements")).Num() - 6) * 34.;
+    return At;
 }
 
 struct Strand
@@ -322,7 +327,12 @@ void Threads(Board &B)
         }
         bool Label = false;
         if (E->TryGetBoolField(TEXT("showLabel"), Label) ? Label : Selected && Rate > .5)
-            Lay(Curve.Slide(.51), FString::Printf(TEXT("%.0f/hr"), Rate));
+        {
+            FString Caption;
+            if (!E->TryGetStringField(TEXT("rateLabel"), Caption))
+                Caption = FString::Printf(TEXT("%.1f/hr"), Rate);
+            Lay(Curve.Slide(.51), Caption);
+        }
     }
     for (auto &Pair : Labels)
     {
@@ -420,9 +430,11 @@ void Node(Board &B, const View &V, bool Sparse)
             const C Color = Dye(Row->GetIntegerField(TEXT("color")));
             const bool On = Row->GetBoolField(TEXT("met"));
             Filament(B, {Q.X - 65, Y}, Row->GetIntegerField(TEXT("resourceId")), 11, Color);
-            B.Text(FString::Printf(TEXT("%.0f / %.0f"), Row->GetNumberField(TEXT("rate")),
-                                   Row->GetNumberField(TEXT("required"))),
-                   Q.X + 8, Y, 16, On ? Green : Ruby, true, true, 97);
+            FString Reading;
+            if (!Row->TryGetStringField(TEXT("reading"), Reading))
+                Reading = FString::Printf(TEXT("%.1f / %.1f"), Row->GetNumberField(TEXT("rate")),
+                                          Row->GetNumberField(TEXT("required")));
+            B.Text(Reading, Q.X + 8, Y, 16, On ? Green : Ruby, true, true, 97);
             B.Gem({Q.X + 62, Y}, 5, 7, On ? Green : Ruby);
             B.Gauge(Q.X - 46, Y + 13, 102, 2.7, Row->GetNumberField(TEXT("fill")), Color);
             Y += 34;
@@ -436,6 +448,8 @@ void Detail(Board &B)
     const bool Recipe = Mode == TEXT("recipe");
     const bool Pattern = Mode == TEXT("pattern") || Mode == TEXT("eternal");
     const bool Select = Mode == TEXT("sourceA") || Mode == TEXT("sourceB");
+    const auto &Rows = B.L(TEXT("rows"));
+    const bool Dense = Pattern && Rows.Num() >= 5;
     const View *BuildPtr = nullptr;
     B.D.TryGetObjectField(TEXT("build"), BuildPtr);
     const View Build = BuildPtr ? *BuildPtr : nullptr;
@@ -522,7 +536,7 @@ void Detail(Board &B)
         B.Rule(X, Y + 9, W);
         Y += 43;
     }
-    else
+    else if (!Dense)
     {
         const auto Selected = B.N(TEXT("selected"), -1);
         int Id = Build ? Build->GetIntegerField(TEXT("output")) : -1;
@@ -558,7 +572,14 @@ void Detail(Board &B)
             Y += 57;
         }
     }
-    const auto &Rows = B.L(TEXT("rows"));
+    else
+    {
+        // Trade the decorative crest for a ledger when a pattern has
+        // many requirements. Keep the clock, all rates and the story.
+        B.Text(B.S(TEXT("progressLabel")), 1331, Y, 20, Ivory, true, true, W);
+        B.Gauge(X, Y + 21, W, 8, B.N(TEXT("progress")), Silk);
+        Y += 70;
+    }
     const auto &Narrative = B.S(TEXT("flavor"));
     double Gap = FMath::Min(Pattern ? 54. : 64.,
                             (Narrative.IsEmpty() ? 757. - Y : 602. - Y) / FMath::Max(1, Rows.Num()));
@@ -566,7 +587,13 @@ void Detail(Board &B)
     {
         auto V = Row->AsObject();
         const C Ink = Mix(Dye(V->GetIntegerField(TEXT("color"))), Ivory, .19);
-        if (Pattern)
+        if (Dense)
+        {
+            B.Text(V->GetStringField(TEXT("label")), X, Y, 17, Ivory, false, true, 122);
+            B.Text(V->GetStringField(TEXT("value")), X + 129, Y, 17, Ink, false, true, W - 129);
+            B.Line(X, Y + Gap * .5, X + W, Y + Gap * .5, A(Gilt, .22), 1.);
+        }
+        else if (Pattern)
         {
             B.Text(V->GetStringField(TEXT("label")), X, Y - 6, 16, Mute, false, true, W, 59);
             B.Text(V->GetStringField(TEXT("value")), X, Y + 16, 19.7, Ink, false, true, W);

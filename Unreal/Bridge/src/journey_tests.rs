@@ -539,6 +539,7 @@ fn passive_prestige_rechecks_both_prompts_and_the_underfilled_vault_confirmation
         assert_eq!(dialog[available], false, "{phase}");
         let warning = if phase == "Prestige" {
             assert_eq!(dialog["mode"], "PrestigeConfirm");
+            assert_eq!(dialog["badge"], format!("Now P{}", rank + 1));
             &dialog["body"]
         } else {
             assert_eq!(dialog["phase"], phase);
