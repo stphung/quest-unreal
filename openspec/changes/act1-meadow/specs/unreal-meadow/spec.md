@@ -35,12 +35,17 @@ The renderer SHALL connect locations and encounters with animation that runs alo
 #### Scenario: Fishing
 
 - **WHEN** the player discovers a fishing spot or finishes fishing
-- **THEN** a shoreline and pier connect to the trail and the character switches between weapon and fishing rod
+- **THEN** the character walks between the trail and pier, switches between weapon and rod, and leaves the rod on its rest before turning toward shore and walking back past the lantern
 
 #### Scenario: Dungeon
 
 - **WHEN** the player enters, changes rooms or exits
-- **THEN** the gate or arch animates and the map shows only rooms revealed by Quest
+- **THEN** the character walks through stationary scenery and a brief fade conceals each change of set. The map shows only rooms revealed by Quest. Boss victory opens the exit and retreat leaves the surviving creature behind.
+
+#### Scenario: Return along cleared rooms
+
+- **WHEN** the explorer retraces a path through multiple cleared rooms
+- **THEN** the hero leads the camera along a continuous gallery until the next unexplored destination
 
 #### Scenario: Monsters
 
@@ -59,4 +64,14 @@ The project SHALL use the original tick, balance, random spawns, items, unlocks 
 #### Scenario: Relaunch
 
 - **WHEN** a normal play session resumes
-- **THEN** the bridge restores the separate Rowan profile and uses the original offline progression
+- **THEN** the bridge restores the selected hero and account and uses the original offline progression
+
+#### Scenario: Bring a terminal account into Unreal
+
+- **WHEN** the player confirms a compatible Act I folder or single character export
+- **THEN** Unreal creates an independent account with the selected hero data and available shared progress. Opening it uses Quest’s load path. The source files stay unchanged.
+
+#### Scenario: Resume an account after the last hero was deleted
+
+- **WHEN** the terminal account contains compatible shared progress and no characters
+- **THEN** the player can review and import the account, create a hero, and keep that progress on relaunch without changing the source account

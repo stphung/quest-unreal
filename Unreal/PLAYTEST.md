@@ -1,0 +1,126 @@
+# Act I playtesting
+
+Run these commands from the separate Unreal checkout. See [the player guide](README.md) for the controls and [importing terminal saves](IMPORTING.md) for migration. Back up `Unreal/Saved/QuestProfiles` before clearing Unreal’s generated files. Tests use disposable folders. No test needs a personal save.
+
+## What each test proves
+
+| Layer | Evidence |
+| --- | --- |
+| Original game | Quest’s tests and progression simulator check the Rust rules. They cannot catch missing Unreal controls. |
+| Bridge | The library compiles the Rust modules, including the input handlers. Tests step the game, press keys, claim rewards, save and load accounts. |
+| Full progression | A fresh character plays to the Vessel launch requirements on an isolated test clock. The policy uses the normal actions. Only the clock is accelerated. |
+| Import | A second process uses the normal bridge to copy and open those checkpoints, compare the source files, and check unlocked and locked actions. |
+| Viewport | Unreal drives its actual keyboard queue. These tests catch lost or repeated presses, rendering errors, timing drift and broken panel transitions. |
+| Animation | Recorded ticks drive controlled shots. Separate wardrobe fittings test specific meshes and grips. Their loadouts are visual test cases. |
+
+The equipment room in Haven and the Vault Warden challenge are part of Act I. Time Vault history, in-game Git operations, the Act II launch and packaging are excluded.
+
+## Build and smoke test
+
+Use Python 3.10 or newer. Cargo needs a populated cache before an offline run.
+
+```sh
+cargo build --locked --manifest-path Unreal/Bridge/Cargo.toml
+python3 Unreal/Tools/check_session.py
+./Unreal/play.sh --check
+python3 Unreal/Tools/live_check.py New Cadence
+```
+
+The first command builds the debug library used by the Python session checks. The launcher builds the release library and the Mac editor target. The viewport tests run the release library in an offscreen game window.
+
+For independent compatibility checks, generate saves with the terminal game's own executable.
+
+```sh
+cargo build --locked --bin mkstate
+python3 Unreal/Tools/check_session.py --mkstate target/debug/mkstate
+```
+
+This test generates a full roster in a temporary folder, opens a copy of each hero, plays, saves, and reimports a single hero in another account. It checks all seven equipment names, identity, rank, XP, level and location, then verifies that every original file kept its contents and modification time. Use the actual executable path if Cargo builds into a custom target directory.
+
+## Play to the end of Act I
+
+```sh
+python3 -u Unreal/Tools/ascent.py --until LaunchReady
+```
+
+The program prints its run folder under `Unreal/Saved/Ascent`. It builds a separate test copy, redirects time reads in that copy and plays a fresh account through the normal tick and input paths. It also logs out, advances its private clock and signs in through Quest’s offline processing. No production library, system clock or terminal save is edited. An already running build of the game never loads the test clock.
+
+Check the final log for the first signal, all 28 Loom patterns, the highest zone, and a successful reload with the Vessel still docked. The launch check calls Quest’s own condition. A signal alone is insufficient. Random encounters, loot and invitations affect the number of resets and the length of the run.
+
+For a shorter run, use `--until Deep`, `--until Loom`, `--until Fracture` or `--until Signal`. Resume with `--resume` and the printed folder. The optional tick budget is an absolute stopping point. Run one Ascent build at a time.
+
+## Check imports and the player controls
+
+Set `run` to the printed folder and `checkpoint` to the last numbered save inside it.
+
+```sh
+run=Unreal/Saved/Ascent/run-EXAMPLE
+checkpoint="$run/save-$(cat "$run/ticks")"
+python3 Unreal/Tools/replay_ascent.py "$run" --import-cli --check-only
+python3 Unreal/Tools/replay_ascent.py "$run" --check-only
+python3 Unreal/Tools/live_check.py Import Panels Go Skyward --checkpoint "$checkpoint"
+```
+
+The import pass places the available hero and shared account files in a temporary terminal folder. It opens Accounts, previews the import, confirms it, verifies every copied byte before play, then checks that the originals and modification times remain untouched. The direct pass exercises the same checkpoints as local saves. Both passes check zone and subzone, offline credit, the player’s available actions, mission reports, persistence, title selection and the paid challenge path when available. Remove `--check-only` to save the visual fixtures for those checkpoints.
+
+The viewport checks create a separate local hero, import the late account, resume it in a new process, inspect the Loom and Deep, and play through Go and Skyward with actual game inputs. These tests default to local play quality. Add `--native` to use full-resolution rendering. Logs are under `Unreal/Saved/Playtests`. Check the `Probe-` screenshots under `Unreal/Saved/Screenshots/MacEditor` after each run.
+
+## Regression and challenge coverage
+
+After a full progression run, execute the bridge suite with the longer tests included. The excluded test is the isolated Ascent driver run above. The original handlers decide the outcomes. Setting the capture flag writes fresh visual recordings, replacing any older test takes with those names.
+
+```sh
+QUEST_CAPTURE_FIXTURES=1 cargo test --release --locked \
+  --manifest-path Unreal/Bridge/Cargo.toml -- \
+  --include-ignored --skip ascent::play --test-threads=2
+python3 Unreal/Tools/check_challenges.py
+```
+
+The challenge check reads fourteen recorded victories and inspects the decisive board state. The bridge tests also exercise losses, forfeits, retries, reward caps, cooldowns, changed shop availability, and the achievement popup that can follow a win. These matches have distinct clocks. Capturing a real-time game at 30 frames per second does not change the rules or physics.
+
+## Review travel and attacks
+
+```sh
+python3 Unreal/Tools/record.py
+python3 Unreal/Tools/record.py --journey
+python3 Unreal/Tools/check_travel.py
+python3 Unreal/Tools/check_travel.py DryLand VictoryRoad MazeWalk QuickMaze
+python3 Unreal/Tools/check_strikes.py --verbose
+python3 Unreal/Tools/check_rigs.py
+```
+
+The first two commands use the debug library. The additional travel takes come from the regression suite with recording enabled. The checks measure the root, both planted feet, scenery drift, overlap with attacks, visibility of scene changes and the gate. QuickMaze equips Sleipnir in a disposable test and uses the original auto-explorer. MazeWalk includes a reload with the key. Use `--logs` with the travel and strike checks to inspect an existing trace without opening the editor.
+
+Review a fishing exit from the last bite until the first enemy. Watch the rod settle onto both supports, the turn and the first steps toward the bank. Check the floor and the horizon during a room change. The character should go through the gate on victory or turn away from the surviving foe when retreating. A long return through cleared rooms should keep the same walking cadence. The gallery camera follows the character through stationary architecture.
+
+The paired strike check measures the hands against the weapon, rotation of the chest and hips, transfer of weight to the lead foot, tip clearance and contact for each motion. Rig coverage uses the encounter names generated by Quest and loads each distinct mesh in Unreal. Inspect motion as well as the numerical results.
+
+## Record a trip
+
+Install FFmpeg with ffprobe for movie export. Start from a built editor and release bridge. For a continuous fishing trip use the following commands.
+
+```sh
+QUEST_BRIDGE_RELEASE=1 python3 Unreal/Tools/record.py --outing
+python3 Unreal/Tools/check_travel.py FishingTrip
+python3 Unreal/Tools/clip.py FishingTrip --smooth
+```
+
+The recorder plays a disposable character and retains consecutive ticks before, during and after a fishing encounter. It rejects interruptions such as a menu opening during the trip. The catch and location depend on Quest’s random draws. A second recording replaces `Unreal/Saved/ArtReview/FishingTrip.json`. The exporter writes a numbered MP4 if a movie already exists. Find the movie and its render log under `Unreal/Saved/Clips`. Temporary render frames are removed after encoding.
+
+Use the name of any continuous recording in place of `FishingTrip`. By default, the exporter renders the recorded Quest ticks at 30 fps using native resolution. Use `--smooth` to match the play launcher, `--trim 4` to omit four frames at each end, or `--frames` for challenge recordings already sampled at 30 fps. Challenge frames and the regular Quest tick are different time units.
+
+## Compare frame times
+
+```sh
+python3 Unreal/Tools/frame_check.py Native --capture
+python3 Unreal/Tools/frame_check.py Local --smooth --capture
+python3 Unreal/Tools/frame_check.py Opening --scene Scene1_1 --scene Region01 --scene Boss --capture
+```
+
+Run one editor instance at a time. Each comparison uses the same recorded states at 1600 × 900, with 45 warmup frames and 150 measured frames per scene. Screenshots are a separate pass to keep readback out of the measurements. The tool skips missing recording groups. A named scene has to be present. The location in each row comes from the recorded state. Use `--take Act` to compare the same local recording on another machine. Compare median and 95th percentile frame times alongside the matched stills, especially weapon edges, shadows and foliage. These uncooked measurements depend on the local machine.
+
+## Reference run on Mac
+
+The original game files match revision `00967914`. One fresh account met the launch requirements after 23,346,001 accelerated ticks and 121 prestige resets. It caught the Leviathan, forged Stormbreaker, reached layer 30 in The Deep, activated six Power Cores, reached Ascension 10 and completed 28 Loom patterns. It saved and resumed at the end of Act I with the Vessel still docked.
+
+The regular bridge opened 107 checkpoints from that run across 50 zones twice, first as imported copies and then as local saves. The checks verified 31 mission reports and their persisted rewards. The independent terminal fixture test also used a roster generated by `mkstate`. All fourteen challenge victory recordings passed their board checks. These are results of specific playtests. Timing, loot, invitations and the number of prestige resets vary from run to run.

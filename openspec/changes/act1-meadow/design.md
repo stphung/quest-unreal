@@ -1,6 +1,6 @@
 # Act 1 in Unreal
 
-A side camera looks across a three-dimensional combat lane. After the Sunny Fields review the player requested the rest of Act 1, including discoveries, dungeons and transitions. Only the launcher opts into saving, under Unreal/Saved/QuestProfiles. The terminal profile, cloud services, Act 2 and packaging are outside this playtest.
+A side camera looks across a three-dimensional combat lane. After the Sunny Fields review the player requested the rest of Act 1, including discoveries, dungeons and transitions. Normal play saves under Unreal/Saved/QuestProfiles. An optional import only reads the chosen terminal files and creates a separate copy. Time Vault, cloud services, Act 2 and packaging are outside this playtest.
 
 ## Simulation handoff
 
@@ -14,11 +14,13 @@ Take color cues from Quest. The Meadow is blue sky, sun, green rolling grassland
 
 ## Continuity
 
-Unreal retains the outgoing landscape while bringing in the destination. Both move against a shared boundary with depth-dependent parallax. A locally seeded stream varies the crossing props and pace. A room change raises a portcullis. Quest's revealed room data drives the dungeon map. An enemy has a separate outgoing slot so a defeated actor can finish its reaction while a new actor enters. Quest's defeat events distinguish back-to-back rolls of one species from the same ongoing encounter. Retreat leaves a survivor behind.
+Keep the floor, silhouette of the skyline and camera still while the character walks off the current stage. A short fade conceals the swap of geometry, lights and shadows. Fade the local information panel with its location. Keep health, controls and simulation time live. Select slight variations in bearing and stride timing from a local stream independent of game randomness.
+
+At the shore the character slings the weapon, plants both feet, takes the rod and casts. At the final catch the character sets the rod into the fork, turns and walks back along the pier toward the same lantern visible on the trail. On dungeon victory the doors open behind the defeated boss. A retreat leaves the living enemy in the chamber and turns the hero away. Follow the hero along a continuous gallery for consecutive cleared cells. End the walk at the next unexplored room. Use the revealed map state and active speed bonus supplied by Quest. Keep the outgoing creature in its own rig while its reaction finishes, including encounters with another member of the same species.
 
 ## Animation
 
-The Blender skin has a wrist for each hand and weights that distinguish legs in depth. The controller samples authored poses, derives head, ribcage and hip motion and solves the two arm chains toward the grip and support targets. The same joint transforms place the armor. Use the road's distance to drive steps, opposing arm swing, toe clearance and planted soles. Weapon, pole and float are visual attachments. Pose timings are measured in animation seconds and cannot delay or trigger a game event.
+The Blender skin has a wrist for each hand and weights that distinguish legs in depth. The controller samples authored poses, derives head, ribcage and hip motion and solves the two arm chains toward the grip and support targets. The same joint transforms place the armor. Use the road's distance to drive steps, opposing arm swing, toe clearance and planted soles. Alternate full-body cuts with matched contact timing. The wrist sets the blade path and a short glint keeps contact readable during overlapping strikes. The weapon, pole and float are visual attachments. Pose timings are measured in animation seconds and cannot delay or trigger a game event.
 
 ## Presentation boundary
 

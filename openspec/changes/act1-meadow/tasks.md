@@ -11,9 +11,17 @@
 
 ## Monster and progression review
 
-- [ ] Bind all Act 1 encounter families to skeletal meshes and verify complete name coverage.
-- [ ] Animate approaches, idle motion, attacks, reactions and departures by anatomy. Capture and audit in Unreal.
+- [x] Bind all Act 1 encounter families to skeletal meshes and verify complete name coverage.
+- [x] Animate approaches, idle motion, attacks, reactions and departures by anatomy. Capture and audit in Unreal.
 - [x] Cover character management, achievements and titles, level and progression information, notifications and offline play.
-- [ ] Check every challenge, shop, discovery, vault prompt and higher progression menu through the original handlers and review legibility.
+- [x] Check every challenge, shop, discovery, Haven storage prompt and higher progression menu through the original handlers and review legibility.
 - [x] Play the nonlinear route from a fresh character with real game ticks, including both Haven branches, fishing, Stormbreaker, the Deep, Fractures, Loom, Ascension, the final loop and persistence.
-- [ ] Verify the Mac build, test the actual ABI, and compare with the original Rust tests and contracts.
+- [x] Verify the Mac build, test the actual ABI, and compare with the original Rust tests and contracts.
+
+## Continuity and migration
+
+- [x] Keep scenery anchored on exits, carry the retreat through the turn and let the hero lead the camera through cleared rooms.
+- [x] Record an uninterrupted discovery, fishing trip and return to the next encounter. Check the transfer of the weapon and rod, the stationary shoreline and the route past the matching lantern.
+- [x] Copy terminal rosters, single heroes and accounts with only shared progress into isolated Unreal profiles. Verify the original files and timestamps after play.
+- [x] Import and resume checkpoints from the full Act I playtest, then repeat with local saves.
+- [x] Verify real keyboard inputs and frame timing in the Mac game window. Compare full and reduced render resolutions with a full-resolution HUD.
