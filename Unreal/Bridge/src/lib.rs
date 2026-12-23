@@ -175,6 +175,11 @@ impl Session {
         let landed = events
             .iter()
             .any(|event| matches!(event, TickEvent::StormLeviathanCaught));
+        // Quest emits the discovery event only alongside the first clear.
+        // Show the ordinary conquest once without exposing the next act.
+        let first_clear = events
+            .iter()
+            .any(|event| matches!(event, TickEvent::VesselSignalDiscovered));
         let mut landing_reward = String::new();
         let mut catches = Vec::new();
         for event in events {
@@ -190,6 +195,9 @@ impl Session {
                     } => format!("Regrouping before Zone {blocked_zone_id}"),
                     StormsEnd => "Storm’s End   /   The Expanse opens".into(),
                     ZoneComplete { old_zone, .. } => format!("{old_zone} cleared"),
+                    LoomZoneCycle { zone_id } if first_clear => quest::zones::get_zone(*zone_id)
+                        .map(|zone| format!("{} conquered", zone.name))
+                        .unwrap_or(progress),
                     _ => progress,
                 }
             }

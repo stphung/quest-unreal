@@ -56,6 +56,7 @@ menus = {
 }
 available, locked = set(), set()
 reports_claimed = 0
+endpoints = set()
 
 
 def checkpoint(folder):
@@ -217,7 +218,12 @@ for src in stops:
                 for key, name in [("level", "character_level"), ("prestige", "prestige_rank"),
                                   ("xp", "character_xp")]:
                     assert loaded[key] == prior[name], (src, key, loaded[key], prior[name])
-            assert loaded["journal"]["ready"] == prior.get("vessel_signal_discovered", False)
+            journal = loaded["journal"]
+            assert journal["lastZoneCleared"] == prior.get("vessel_signal_discovered", False)
+            assert not journal["ready"] or journal["lastZoneCleared"]
+            if journal["lastZoneCleared"]:
+                endpoints.add((journal["hint"], loaded["prestige"]))
+                captures.setdefault("GoalsMet" if journal["ready"] else "FinalClear", loaded)
             captures.setdefault(f"Passed{area:02}", loaded)
             seen.add(area)
 
@@ -315,6 +321,8 @@ for src in stops:
         assert {p.name for p in terminal.glob("*")} == set(untouched), (src, "unexpected terminal files")
     assert checkpoint(src) == originals, (src, "source checkpoint changed")
 
+if endpoints:
+    print("After final zone clear", sorted(endpoints))
 if not args.check_only:
     out = root / "Saved/ArtReview"
     out.mkdir(parents=True, exist_ok=True)

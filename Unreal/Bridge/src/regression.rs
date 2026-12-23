@@ -363,8 +363,13 @@ fn character_page_preserves_signed_modifiers_and_hides_the_unreleased_act() {
     assert_eq!(page["ready"], false);
     run.state.vessel_signal_discovered = true;
     let done = run.journal();
-    assert_eq!(done["ready"], true);
-    assert_eq!(done["hint"], "Act I complete");
+    assert_eq!(done["lastZoneCleared"], true);
+    assert_eq!(done["ready"], false);
+    assert_eq!(done["hint"], page["hint"]);
+    assert_eq!(
+        done["path"].as_array().unwrap().last().unwrap()[1],
+        format!("Zone {LAST_LOOM_ZONE_ID} cleared")
+    );
     if !quest::vessel::act2_enabled() {
         let text = done.to_string().to_ascii_lowercase();
         for hidden in ["vessel", "signal", "launch", "reserve"] {

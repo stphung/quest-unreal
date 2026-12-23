@@ -66,6 +66,83 @@ fn gateway(run: &mut Session, patterns: usize) {
 }
 
 #[test]
+fn journey_distinguishes_the_last_clear_from_meeting_all_act_one_goals() {
+    let mut run = Session::new();
+    gateway(&mut run, vessel::LAUNCH_REQUIRED_PATTERNS);
+    fixtures::advance_to_zone(&mut run.state, LAST_LOOM_ZONE_ID, 1);
+    run.state.ascension_level = vessel::LAUNCH_REQUIRED_ASCENSION;
+    run.state.prestige_rank = vessel::LAUNCH_PR_COST;
+    assert_eq!(run.journal()["ready"], false);
+    run.state.vessel_signal_discovered = true;
+    run.state.prestige_rank -= 1;
+    let before = frame(&mut run);
+    let journal = &before["journal"];
+    assert_eq!(journal["lastZoneCleared"], true);
+    assert_eq!(journal["ready"], false);
+    assert_eq!(journal["hint"], format!("Zone {LAST_LOOM_ZONE_ID} cleared"));
+
+    run.state.prestige_rank += 1;
+    let end = frame(&mut run);
+    let journal = &end["journal"];
+    assert_eq!(journal["ready"], true);
+    assert_eq!(journal["hint"], "Act I complete");
+    assert_eq!(run.state.prestige_rank, vessel::LAUNCH_PR_COST);
+    assert!(!run.state.vessel_launched);
+    if !vessel::act2_enabled() {
+        for hidden in ["vessel", "signal", "launch", "reserve"] {
+            assert!(!journal.to_string().to_lowercase().contains(hidden));
+        }
+    }
+    run.state.ascension_level -= 1;
+    assert_eq!(run.journal()["ready"], false);
+    run.state.ascension_level += 1;
+    run.loom.persistent.patterns[0].completed = false;
+    assert_eq!(run.journal()["ready"], false);
+    run.loom.persistent.patterns[0].completed = true;
+    prestige(&mut run);
+    let reset = run.journal();
+    assert_eq!(reset["hint"], "");
+    assert_eq!(reset["lastZoneCleared"], true);
+    assert_eq!(
+        reset["path"].as_array().unwrap().last().unwrap()[1],
+        "Act I complete"
+    );
+}
+
+#[test]
+fn final_conquest_has_one_ordinary_notice_without_an_act_two_prompt() {
+    let mut run = Session::new();
+    let boss = || TickEvent::SubzoneBossDefeated {
+        xp_gained: 0,
+        result: quest::zones::BossDefeatResult::LoomZoneCycle {
+            zone_id: LAST_LOOM_ZONE_ID,
+        },
+    };
+    run.render(vec![boss(), TickEvent::VesselSignalDiscovered]);
+    let view: Value = serde_json::from_slice(run.frame.as_bytes()).unwrap();
+    let name = get_zone(LAST_LOOM_ZONE_ID).unwrap().name;
+    assert_eq!(view["notice"], format!("{name} conquered"));
+    assert!(view["panel"].is_null());
+    run.render(vec![boss()]);
+    let cycle: Value = serde_json::from_slice(run.frame.as_bytes()).unwrap();
+    assert_eq!(cycle["notice"], "");
+    assert_eq!(frame(&mut run)["notice"], "");
+}
+
+#[test]
+fn regrouping_counts_boss_cycles_from_the_existing_cooldown() {
+    let mut run = Session::new();
+    for (cycles, hint) in [
+        (2, "Regrouping  /  2 boss cycles left"),
+        (1, "Regrouping  /  1 boss cycle left"),
+        (0, ""),
+    ] {
+        run.state.zone_progression.frontier_cooldown_cycles = cycles;
+        assert_eq!(run.journal()["hint"], hint);
+    }
+}
+
+#[test]
 fn visible_caps_follow_the_terminal_through_each_loom_milestone() {
     let mut run = Session::new();
     run.state.cached_fracture_zone_cap = FractureRegion::from_layer(3).unwrap().end_zone_id();

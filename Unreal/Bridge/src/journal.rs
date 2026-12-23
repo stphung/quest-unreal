@@ -131,25 +131,22 @@ impl Session {
 
     // Derive a hint from the current frontier, including account unlocks.
     // Passive PR does not by itself run the original account sync at Z30.
-    fn frontier(&self) -> String {
+    fn frontier(&self, finale: Option<&str>) -> String {
         let s = &self.state;
         let z = &s.zone_progression;
         if let Some(weapon) = z.boss_weapon_blocked(&self.achievements) {
             return format!("Blocked  /  Forge {weapon} in Haven");
         }
-        if z.frontier_cooldown_cycles > 0 {
-            return format!(
-                "Regrouping  /  {} boss cycles left",
-                z.frontier_cooldown_cycles
-            );
-        }
-        if s.vessel_signal_discovered {
-            // The last zone marks the end of this act. The saved signal
-            // remains private while the original release gate is closed.
-            return "Act I complete".into();
+        match z.frontier_cooldown_cycles {
+            0 => (),
+            1 => return "Regrouping  /  1 boss cycle left".into(),
+            n => return format!("Regrouping  /  {n} boss cycles left"),
         }
         let id = s.current_zone_id();
         if id == LAST_LOOM_ZONE_ID {
+            if let Some(status) = finale {
+                return status.into();
+            }
             return get_zone(id)
                 .and_then(|zone| zone.subzones.last())
                 .map(|last| format!("Defeat {}", last.boss.name))
@@ -282,6 +279,16 @@ impl Session {
         let p = &self.deep.persistent;
         let party = &self.deep.prestige;
         let l = &self.loom.persistent;
+        // Clearing the last boss can precede the remaining requirements.
+        // Keep the terminal release gate closed and don't disclose Act II.
+        let ready = vessel::can_launch(s, l.completed_pattern_count());
+        let finale = s.vessel_signal_discovered.then(|| {
+            if ready {
+                "Act I complete".to_owned()
+            } else {
+                format!("Zone {LAST_LOOM_ZONE_ID} cleared")
+            }
+        });
         let d = calculate_derived_stats(&s.attributes, &s.equipment, &self.enhancement.levels);
         let cores = power_cores::get_unlocked_cores(&self.achievements);
         let rate: u32 = cores.iter().map(|c| c.pr_per_day).sum();
@@ -377,10 +384,17 @@ impl Session {
                 ),
             );
         }
+        // A prestige reset keeps the last clear but restarts this route.
+        // Leave the local frontier hint free to explain the active gate.
+        if s.current_zone_id() != LAST_LOOM_ZONE_ID {
+            if let Some(status) = &finale {
+                add("Milestone", status.clone());
+            }
+        }
         if s.vessel_signal_discovered && vessel::act2_enabled() {
             add(
                 "Vessel signal",
-                if vessel::can_launch(s, l.completed_pattern_count()) {
+                if ready {
                     "Ready   /   Act I complete".into()
                 } else {
                     format!("Received   /   P{} reserve", vessel::LAUNCH_PR_COST)
@@ -558,8 +572,8 @@ impl Session {
             "nextPrestigeBonus":next.multiplier - tier.multiplier,"nextUnlocks":prestige_unlocks(next.rank),
             "deep":deep, "missionEta":mission_eta, "nextCoreEta":next_core_eta, "gearPower":gear_power,
             "sigilSlots":sigil_slots, "sigilUnlocked":s.storm_sigils.slots_unlocked,
-            "journey":journey(s),"hint":self.frontier(),"advice":advice,"time":s.play_time_seconds,
-            "canPrestige":can_prestige(s),"ready":s.vessel_signal_discovered,
+            "journey":journey(s),"hint":self.frontier(finale.as_deref()),"advice":advice,"time":s.play_time_seconds,
+            "canPrestige":can_prestige(s),"ready":ready,"lastZoneCleared":s.vessel_signal_discovered,
             "challenges":s.challenge_menu.challenges.len(),"pending":self.achievements.pending_notifications.len(),
             "unlocked":self.achievements.unlocked.len(),"wins":self.achievements.total_minigame_wins,
             "dungeons":self.achievements.total_dungeons_completed,
