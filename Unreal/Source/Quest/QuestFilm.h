@@ -13,7 +13,7 @@
 struct FQuestFilm
 {
     FDelegateHandle Handle;
-    double Last = -1.;
+    double Last = -1., Started = -1.;
 
     void Start()
     {
@@ -22,7 +22,8 @@ struct FQuestFilm
         // StartProbe already confined this path to an isolated test account.
         const auto Profiles = FPlatformMisc::GetEnvironmentVariable(TEXT("QUEST_DIR"));
         const auto Folder = FPaths::GetPath(Profiles) / TEXT("Frames");
-        const double Origin = FPlatformTime::Seconds();
+        Started = FPlatformTime::Seconds();
+        const double Origin = Started;
         Handle = UGameViewportClient::OnScreenshotCaptured().AddLambda(
             [Folder, Origin](int32 W, int32 H, const TArray<FColor> &Pixels) {
                 const auto Stamp = FMath::RoundToInt64((FPlatformTime::Seconds() - Origin) * 1000000.);
@@ -42,6 +43,13 @@ struct FQuestFilm
         {
             Last = Time;
             FScreenshotRequest::RequestScreenshot(false);
+        }
+    }
+    void Mark(const TCHAR *Name, double Timestamp) const
+    {
+        if (Handle.IsValid())
+        {
+            UE_LOG(LogTemp, Display, TEXT("Quest film marker %s %.6f"), Name, Timestamp - Started);
         }
     }
     void Stop()

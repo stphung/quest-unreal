@@ -289,7 +289,9 @@ void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
     if ((Panel && !Game && !Shop) || (!Guided && Game && Game->HasField(TEXT("alert"))))
     {
         Enter();
-        Next(Tour.At, .12);
+        // Give a reward time to be read again after an achievement
+        // temporarily replaced the field, even on a fast machine.
+        Next(Tour.At, Full && Tour.At == Stage::Return ? 1.42 : .12);
         return;
     }
     switch (Tour.At)
@@ -483,6 +485,7 @@ void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
             if (!Outcome.IsEmpty())
             {
                 Tour.Won = Outcome == TEXT("Win");
+                Tour.Film.Mark(TEXT("result"), Time);
                 UE_LOG(LogTemp, Display, TEXT("Quest match result %s %s %s with %d viewport commands"),
                        *Tour.Kind, *Game->GetStringField(TEXT("difficulty")), *Outcome, Tour.Inputs);
                 Next(Stage::Result, 1.2);
@@ -558,14 +561,42 @@ void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
             Next(Stage::Collect, .03 + Game->GetIntegerField(TEXT("closeInMs")) * .001);
             return;
         }
+        if (Full)
+        {
+            Tour.Before = Game;
+            ProbeClaim.Reset();
+        }
         Enter();
-        Next(Stage::Return, Full ? 1.25 : .23);
+        Next(Stage::Return, Full ? 1.63 : .23);
         return;
     case Stage::Return:
         if (Game || Wins() != Tour.Wins + int(Puzzle || Tour.Won))
             return Fail(TEXT("settled win count and exit"));
         if (Full)
         {
+            if (Tour.Won)
+            {
+                // Check the exact receipt that the HUD drew, independently
+                // of the journal count. Achievement alerts pause its age.
+                if (!ProbeClaim)
+                    return Fail(TEXT("no reward shown in the field"));
+                for (const TCHAR *KeyName : {TEXT("kind"), TEXT("difficulty"), TEXT("outcome"), TEXT("reward")})
+                    if (ProbeClaim->GetStringField(KeyName) != Tour.Before->GetStringField(KeyName))
+                        return Fail(TEXT("wrong reward label"));
+                const auto Expected = Tour.Before->GetObjectField(TEXT("payout"));
+                const auto Paid = ProbeClaim->GetObjectField(TEXT("payout"));
+                for (const TCHAR *Stat : {TEXT("prestige"), TEXT("fishing"), TEXT("stormglass"), TEXT("xp")})
+                    if (Paid->GetNumberField(Stat) != Expected->GetNumberField(Stat))
+                        return Fail(TEXT("paid reward differs from the final offer"));
+                if (ProbeClaim->GetNumberField(TEXT("age")) < .85 && Run.Object(TEXT("receipt")))
+                {
+                    Next(Stage::Return, .18);
+                    return;
+                }
+                Tour.Film.Mark(TEXT("receipt"), ProbeClaimAt);
+                UE_LOG(LogTemp, Display, TEXT("Quest match displayed reward %s / %s"),
+                       *Tour.Kind, *ProbeClaim->GetStringField(TEXT("reward")));
+            }
             Tour.Film.Stop();
             if (Tour.Won)
             {

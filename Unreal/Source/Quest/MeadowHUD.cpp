@@ -81,6 +81,9 @@ void AMeadowHUD::DrawInterface()
     // The journal always reads the current account, even when the scene
     // is still showing the previous blow or a fish on the line.
     const auto LivePanel = Run.Frame ? Run.Object(TEXT("panel")) : nullptr;
+    // The payout belongs to the just-closed board. A queued blow or reel
+    // can show an older pose for several frames, even through a new rank.
+    const auto LiveReceipt = Run.Frame ? Run.Object(TEXT("receipt")) : nullptr;
     const Trials::View *Displayed = nullptr;
     const bool LiveMenu = LivePanel ? ShownFrame && ShownFrame->TryGetObjectField(TEXT("panel"), Displayed) &&
                                          *Displayed == LivePanel
@@ -732,12 +735,19 @@ void AMeadowHUD::DrawInterface()
             Label(Notice,800,190,Fit(Notice,21,Width-45),Letter,true);
         }
     }
-    if (const auto Slip = Run.Object(TEXT("receipt")); Slip && !Sheet && !Run.Object(TEXT("panel")))
+    if (LiveReceipt && !Sheet && !LivePanel)
     {
         Trials::Memory StaticMenu;
-        Trials::Board Claim(Canvas, Typeface, Slip, StaticMenu, Clock, Run.Number(TEXT("tickMs")) * .001,
+        Trials::Board Claim(Canvas, Typeface, LiveReceipt, StaticMenu, Clock, Run.Number(TEXT("tickMs")) * .001,
                             TEXT("receipt"));
         Claim.Receipt();
+#if !UE_BUILD_SHIPPING
+        if (ProbeMode == TEXT("Victories") && LiveReceipt->GetNumberField(TEXT("remaining")) > 0.)
+        {
+            ProbeClaim = LiveReceipt;
+            ProbeClaimAt = FPlatformTime::Seconds();
+        }
+#endif
     }
     if (auto Panel = Run.Object(TEXT("panel")))
     {

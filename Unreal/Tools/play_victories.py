@@ -24,36 +24,49 @@ TIERS = {
 }
 
 
-def post(kind, tier, commands, attempt, file, length):
+def post(kind, tier, commands, attempt, file, length, payout, finish, claim):
     """Publish only a verified, played and collected win."""
     report = progress.load()
     title = next(item["name"] for item in report["trials"] if item["id"] == kind)
-    key = "victory-" + kind
-    report["victories"][kind] = {"tier": tier, "proof": key}
-    detail = (f"{tier} · A test player sent {commands} key presses through Unreal. "
-              f"The game counted the win after the reward was claimed.")
+    # A fresh take gets a separate key. The previous result and its
+    # timings remain available to its original development log entry.
+    key = "victory-" + file.stem.removeprefix("Live-")
+    old = report["victories"].get(kind, {}).get("proof")
+    report["videos"] = [v for v in report["videos"] if v[0] != old]
+    report["victories"][kind] = {
+        "tier": tier, "proof": key, "reward": payout, "finish": finish, "claim": claim,
+    }
+    detail = (f"{tier} · {payout}. The reward shown after {commands} scripted key presses "
+              f"matched the result screen.")
     if attempt > 1:
         detail += f" This was attempt {attempt} in the batch."
     viewport_movie.attach(report, key, title, "Challenges", detail, file, length, max(.6, (length / 30 - 4.) * .65))
     total = len(report["trials"])
     won = len(report["victories"])
+    verified = sum("reward" in row for row in report["victories"].values())
     live = next(item for item in report["items"] if item["id"] == "live")
     live["summary"] = f"{won} of {total} games have verified wins in the running Unreal build."
     live["evidence"] = ("Each win went through Unreal’s keyboard controls, the result screen and a reward check. "
                         "Open Playtests for each game’s evidence. These are scripted input runs on isolated saves.")
     live["media"] = key
-    if won == total:
+    if verified == total:
         live["state"] = "done"
         live.pop("next", None)
+        live["evidence"] = ("All fourteen recordings use scripted keys in Unreal on isolated saves. "
+                            "For every victory we checked the win counter and compared the displayed receipt "
+                            "with the final offer, including any level caps. Open Playtests to jump to a win.")
     else:
-        live["next"] = f"Complete live wins in the remaining {total-won} games."
+        live["state"] = "doing"
+        live["next"] = f"Check the visible reward in the remaining {total-verified} games."
     for card in report["checks"]:
         if card[3] == "live":
-            card[2] = (f"All {total} games passed an action check. Recorded Rust wins cover all {total}. "
-                       f"Live viewport wins have been verified in {won} games.")
+            card[0] = f"{verified} / {total}"
+            card[1] = "Rewards verified on screen"
+            card[2] = (f"Every challenge passed a live input check. {won} have a live win. "
+                       f"In {verified} games the final offer also matched the reward displayed back in the field.")
     report["focus"] = dict(id="live", label="Live Unreal playtest", media=key, title=title,
                            body=detail, next=live.get("next", ""))
-    update = f"Live win in {title}"
+    update = f"Win and reward verified in {title}"
     progress.publish(report, "live", update, detail)
 
 
@@ -71,9 +84,20 @@ class Match:
         if (not played or played[1] != self.kind or not int(played[3]) or
                 f"Quest probe passed Victories {self.kind}, claimed win" not in output):
             raise RuntimeError(f"No verified victory in {self.log}")
+        reward = re.search(r"Quest match displayed reward (\w+) / (.+)", output)
+        marks = {label: float(seconds) for label, seconds in
+                 re.findall(r"Quest film marker (\w+) (\d+\.\d+)", output)}
+        if not reward or reward[1] != self.kind or not {"result", "receipt"} <= marks.keys():
+            raise RuntimeError(f"Incomplete reward proof in {self.log}")
+        start = int(min(views.glob("view-*.jpg")).stem.split("-")[-1]) / 1_000_000
         file, frames = viewport_movie.movie(views, "Live-" + self.kind)
+        finish = round(max(0., marks["result"] - start - 3.), 2)
+        claim = round(marks["receipt"] - start - .55, 2)
+        if not 0 <= finish < claim < frames / 30:
+            raise RuntimeError(f"Incorrect film markers {marks}")
         if self.publish:
-            post(self.kind, played[2], int(played[3]), self.attempt, file, frames)
+            post(self.kind, played[2], int(played[3]), self.attempt, file, frames,
+                 reward[2].strip(), finish, claim)
 
 
 def main():

@@ -332,6 +332,8 @@ class AMeadowHUD : public AHUD
     void Probe();
     TSharedPtr<struct FQuestTrialTour> TrialTour;
     TSharedPtr<struct FQuestFilm> ProbeFilm;
+    Trials::View ProbeClaim;
+    double ProbeClaimAt = -1.;
     void ProbeTrials(UQuestViewport &Keys, double Time);
 #endif
 };
