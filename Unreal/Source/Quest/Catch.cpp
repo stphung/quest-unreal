@@ -1,4 +1,5 @@
 #include "MeadowMesh.h"
+#include "FishingKit.h"
 
 namespace Meadow
 {
@@ -20,7 +21,7 @@ struct Species
 
 // Painted lengths and profiles in scene space, independent of the reward roll.
 const Species Fish[] = {
-    {TEXT("Minnow"),        Form::Stream, Mark::Stripe, 34,  5, 0x315965, 0x9fe4d8, 0xeaa455},
+    {TEXT("Minnow"),        Form::Stream, Mark::Stripe, 34,  5, 0x142746, 0x538bb0, 0xff8731},
     {TEXT("Carp"),          Form::Stream, Mark::Scutes, 49, 10, 0x6d3d23, 0xf7ad38, 0xda4225},
     {TEXT("Perch"),         Form::Pan,    Mark::Bars,   43,  9, 0x21464a, 0xc0cc57, 0xeb6033},
     {TEXT("Bluegill"),      Form::Pan,    Mark::Stripe, 39, 10, 0x163753, 0x41bad7, 0x185592},
@@ -72,7 +73,7 @@ struct Leap
     Bone Spine[25];
     double Beat;
 
-    Leap(Mesh &Scene, const Species &S, V Center, double Pitch, double Phase)
+    Leap(Mesh &Scene, const Species &S, V Center, double Pitch, double Phase, double Straight)
         : M(Scene), Type(S), Dark(S.Back, .68, .02, .32), Light(S.Side, .57, .06, .68),
           Trim(S.Fin, .67, .01, .72), Flash(S.Fin, .73, 0, 1.37), Beat(Phase)
     {
@@ -85,8 +86,8 @@ struct Leap
         for (int I = 0; I <= 24; ++I)
         {
             const double T = I / 24., Swing = Beat - T * (Long ? 10.1 : 6.9);
-            const double Tilt = Pitch + sin(Swing) * (Long ? .29 + .93 * T : .064 + .68 * T * T);
-            const double Turn = .08 + cos(Swing) * (.11 + .47 * T * T);
+            const double Tilt = Pitch + (1 - .8 * Straight) * sin(Swing) * (Long ? .29 + .93 * T : .064 + .68 * T * T);
+            const double Turn = (1 - .86 * Straight) * (.08 + cos(Swing) * (.11 + .47 * T * T));
             const V Dorsal = Up * cos(Tilt) + Right * sin(Tilt);
             const V Head = (Up * sin(Tilt) - Right * cos(Tilt)) * cos(Turn) + Near * sin(Turn);
             const V Flank = Head ^ Dorsal;
@@ -324,9 +325,42 @@ void Splash(Mesh &M, V Float, double Time, Finish Glint)
         }
     }
 }
+
+// A small crown rises from the mouth of the bucket on entry. The near
+// rim covers the base of the spray. Let the final rings settle inside it.
+void Plunk(Mesh &M, double Seconds, double Strength, V Spread)
+{
+    using namespace Angling;
+    if (Seconds < 0. || Seconds > .492)
+        return;
+    const double T = Seconds / .492;
+    const V WaterTop = Pool + Up * .5;
+    const Finish Foam(0xb9ffff, .47, 0, .97), Teal(0x30a8ba, .46, 0, .42);
+    for (int I = 0; I < 18; ++I)
+    {
+        const double A = I * UE_DOUBLE_PI / 9.;
+        const V D(cos(A), sin(A), 0), E(cos(A + .31), sin(A + .31), 0);
+        const double R = 6. + 21 * FMath::Sqrt(T), W = 3.2 * (1 - T);
+        const V Origin = WaterTop + Spread * ((1. - T) * .43);
+        M.Quad(Origin + D * R, Origin + E * R, Origin + E * (R + W), Origin + D * (R + W), Foam, Up);
+        const double U = Seconds / (.28 + (I % 4) * .058);
+        if (U >= 1.)
+            continue;
+        const double Height = (17 + ((I * 17) % 26)) * Strength * (4. * U * (1 - U));
+        const V Peak = Origin + (D + E) * (.5 * (13. + U * 30.)) + Up * Height;
+        if (U < .62)
+        {
+            const V P = Origin + D * (12 + U * 9), Q = Origin + E * (12 + U * 9);
+            M.Tri(P, Q, FMath::Lerp(Peak, Q, U * 1.6), I % 4 ? Teal : Foam, Near);
+        }
+        const double Size = (I % 3 ? 2.35 : 1.62) * (1. - U * .67);
+        M.Oval(Peak, V(Size, Size, Size * 1.48), I % 3 ? Foam : Moon, 7);
+    }
+}
 } // namespace Shoal
 
-void LandFish(Mesh &M, const FString &Name, const FString &Rarity, double Age, int Index, int Count)
+void LandFish(Mesh &M, Angling::Hooks &Caught, const FString &Name, const FString &Rarity,
+              double Time, double Age, int Index, int Count)
 {
     // Only model named catches. Quest's final depletion summary also
     // contains "Caught", and the Storm Leviathan has its own sequence.
@@ -337,57 +371,91 @@ void LandFish(Mesh &M, const FString &Name, const FString &Rarity, double Age, i
             Kind = &S;
             break;
         }
-    if (!Kind || Age < 0 || Age >= .83)
+    using namespace Angling;
+    if (!Kind || Age < 0 || Age >= FinishTime)
         return;
 
     const bool Pair = Count > 1;
-    const double Delay = Index > 0 ? .105 : 0.;
-    const double T = (Age - Delay) / (.83 - Delay);
-    if (T < 0)
-        return;
+    const double Delay = Index > 0 ? PairLag : 0.;
+    const double Local = FMath::Max(0., Age - Delay);
+    const double T = FMath::Clamp(Local / Release, 0., 1.);
     const uint32 Tint = Rarity == TEXT("Legendary") ? 0xffad39 : Rarity == TEXT("Epic") ? 0xda80ff
                         : Rarity == TEXT("Rare") ? 0x55bfff : Rarity == TEXT("Magic") ? 0x85efad : 0xf9ffe5;
     const double Lane = Pair ? (Index ? 1. : -1.) : 0.;
-    const V Float(-45, 162 + Lane * 11, -25);
-    Shoal::Splash(M, Float, Age - Delay - .027, Finish(Tint, .69, 0, 1.06));
+    const V Float(-45, 162 + 8 * sin(2 * (Time - Age)) + Lane * 7, -25);
+    const V Spread = V(10., 11., 0.) * Lane;
+    const V Goal = Pool + Spread;
+    const bool Squid = Kind->Shape == Shoal::Form::Kraken;
 
-    // Pitch follows the tangent of the toss. The second of a genuine pair
-    // takes a lower arc. Both descend behind the far side of the pier before
-    // the next cast, clear of the front timber, Rowan's legs and his hand.
-    const double Apex = 195 - Lane * 31;
-    // Favor the smaller species at the side camera's gameplay scale.
     Shoal::Species Model = *Kind;
     Model.Length += 16. + (Model.Length < 50. ? 3. : 0.);
     Model.Depth = Model.Depth * 1.2 + 1.8;
-
-    auto Flight = [&](double U) {
-        const double Rise = 4 * U * (1 - U);
-        return V(-45 + 222 * FMath::SmoothStep(.19, .88, U),
-                 FMath::Lerp(Float.Y, -42., U) + Lane * 17 * Rise,
-                 FMath::Lerp(-63., -96., U) + Rise * Apex);
+    const double Head = Model.Length * (Squid ? 7. : 9.) / 24.;
+    const double Apex = 144. + .21 * (Model.Length - 65.) - 14. * Lane;
+    // The jaw is at the actual float on the last reel. A pull from the
+    // flexing tip raises the catch, swings it in over the near plank, and
+    // leaves it hanging tail down. Release it vertically under gravity.
+    auto Haul = [&](double U) {
+        const double Upstroke = 1. - FMath::Square(1. - U);
+        V Point = FMath::Lerp(Float, Goal, FMath::SmoothStep(.0, .99, U));
+        Point.Z = FMath::Lerp(Float.Z - Head, Apex, Upstroke);
+        return Point;
     };
-    const V Center = Flight(T);
-    const double Pitch = .82 * atan2(4 * (1 - 2 * T) * Apex - 33, 204.);
-    if (Center.Z < -25 - Model.Length)
+    auto Gravity = [](double Seconds) { return 490. * FMath::Square(FMath::Max(0., Seconds)); };
+    V Center = Haul(T) - Shoal::Up * Gravity(Local - Release);
+    const double Pitch = UE_DOUBLE_PI * .5 - .13 * (1 - T) - 1.14 * FMath::Square(sin(UE_DOUBLE_PI * T));
+    Shoal::Leap Jump(M, Model, Center, Pitch, Local * 21. + Index * 2.3, FMath::SmoothStep(.58, 1., T));
+    if (Caught.Count < 2)
+        Caught.Jaw[Caught.Count++] = Jump.Spine[0].P;
+    if (Age < Delay)
         return;
-    Shoal::Leap Jump(M, Model, Center, Pitch, T * 17.2 + Index * 2.3);
-    const bool Squid = Kind->Shape == Shoal::Form::Kraken;
+
+    Shoal::Splash(M, Float, Local - .014, Finish(Tint, .69, 0, 1.06));
+    const double Tail = Squid ? 41. : Model.Length - Head;
+    const double Hit = Release + sqrt(FMath::Max(0., Apex - Tail - Pool.Z) / 490.);
+    Shoal::Plunk(M, Local - Hit, FMath::Clamp(.72 + Model.Length / 215., .94, 1.28), Spread);
+    if (Center.Z + Head + 32. < Pool.Z)
+        return;
+    const int32 Start = M.FirstVertex();
     Jump.Skin(Squid ? 12 : 19);
     Jump.DrawFace();
     if (Squid)
         Jump.Tentacles();
     else
         Jump.DrawFins();
+    if (T >= .96)
+    {
+        M.Immerse(Start, Pool, Bore - 2.5);
+#if !UE_BUILD_SHIPPING
+        // Sample the finished skin separately from the wake and spray.
+        // Each half of a pair must pass inside the physical opening.
+        static const bool Audit = FParse::Param(FCommandLine::Get(), TEXT("QuestRouteAudit"));
+        if (Audit)
+        {
+            double Gap = Bore;
+            double Lowest = 1000.;
+            for (const V &Point : M.VerticesSince(Start))
+            {
+                const V P = Point - Pool;
+                Lowest = FMath::Min(Lowest, P.Z);
+                if (P.Z <= Rim - Water)
+                    Gap = FMath::Min(Gap, Bore - P.Size2D());
+            }
+            UE_LOG(LogTemp, Display, TEXT("Quest immersion %.5f %d %.3f %.3f %s"),
+                   Time - Age, Index, Lowest, Gap, *Name);
+        }
+#endif
+    }
 
     // Droplets leave the tail as it whips clear. Their positions follow
     // the release point and gravity, rather than remaining glued to it.
     for (int I = 0; I < 6; ++I)
     {
-        const double Release = .18 + .042 * I;
-        const double Fall = (T - Release) / .32;
+        const double LetGo = .18 + .042 * I;
+        const double Fall = (T - LetGo) / .47;
         if (Fall <= 0 || Fall >= 1)
             continue;
-        const V Origin = Flight(Release);
+        const V Origin = Haul(LetGo);
         const V Off = V(0, .33, -.24) * Model.Length;
         const V Drop = Origin + Off + V(0, (I % 2 ? 7 : -25) * Fall, -94 * Fall * Fall);
         const double W = (I % 2 ? 2.6 : 1.9) * (1. - .72 * Fall);
@@ -404,4 +472,52 @@ void LandFish(Mesh &M, const FString &Name, const FString &Rarity, double Age, i
         M.Quad(G + W, G + H * .15, G - W, G - H * .15, Finish(0xfbffe8, .63, 0, 1.71), Shoal::Near);
     }
 }
+
+namespace Angling
+{
+// Keep a glint of the last real catch in the pail. The geometry stays
+// local to the bucket when it is lifted. A rare catch keeps its own dye.
+bool InBucket(Mesh &M, const FString &Name)
+{
+    const Shoal::Species *Fish = nullptr;
+    for (const auto &Kind : Shoal::Fish)
+        if (Name == Kind.Name)
+        {
+            Fish = &Kind;
+            break;
+        }
+    if (!Fish)
+        return false;
+    const Finish Fin(Fish->Fin, .64, .04, .44), Flank(Fish->Side, .55, .08, .4),
+                 Back(Fish->Back, .68, .03, .36);
+    const V Rear(0, -4, -1), Forward(0, 13, 5);
+    M.Oval(Rear, {9., 16., 4.1}, Back, 12, true);
+    if (Fish->Shape == Shoal::Form::Kraken || Fish->Shape == Shoal::Form::Serpent ||
+        Fish->Shape == Shoal::Form::Eel)
+    {
+        V A(0, 4, 1);
+        for (int I = 1; I <= 16; ++I)
+        {
+            const double T = I / 16.;
+            const V B(0, 4 + 19 * T, 15 * sin(T * UE_DOUBLE_PI) + 2);
+            M.Stem(A, B, 4. - 3.5 * T, 3.83 - 3.56 * T, I < 8 ? Flank : Fin, 8);
+            A = B;
+        }
+    }
+    else
+    {
+        M.Stem(Rear, Forward, 7., 3.6, Flank, 10);
+        const V Root(0, 8, 2), A(0, 9, 22), B(0, 16, 14), C(0, 25, 16);
+        M.Tri(Root, A, B, Fin, Shoal::Near);
+        M.Tri(Root, B, C, Fin.Shade(.76), Shoal::Near);
+        M.Tri(Root, B, A, Fin, -Shoal::Near);
+        M.Tri(Root, C, B, Fin.Shade(.76), -Shoal::Near);
+        for (const V &Tip : {A, B, C})
+            M.Stem(Root, Tip, 1.52, .64, Flank, 6);
+    }
+    M.Oval({-6., 9., 2.}, {2.4, 4., 1.18}, Shoal::Moon, 7);
+    M.Oval({-5., -9., 2.7}, {2., 3., .97}, Shoal::Pearl, 6);
+    return true;
+}
+} // namespace Angling
 } // namespace Meadow

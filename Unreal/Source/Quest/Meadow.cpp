@@ -38,7 +38,7 @@ void ResetPose(UPoseableMeshComponent *Rig, FVector Location)
 // sharing them with the armor so a sleeve and a bracer cannot drift apart.
 FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat Wrist,
                  UProceduralMeshComponent *Pad, UProceduralMeshComponent *Cuff,
-                 UProceduralMeshComponent *Glove, const FQuat &Chest)
+                 UProceduralMeshComponent *Glove, const FQuat &Chest, double Burden)
 {
     const FName Upper = Right ? TEXT("SwordArm") : TEXT("GuardArm");
     const FName Lower = Right ? TEXT("Forearm") : TEXT("GuardForearm");
@@ -53,6 +53,14 @@ FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat 
     const double Raise = FMath::SmoothStep(-12., 43., Target.Z - A.GetLocation().Z);
     A.AddToTranslation(FVector(0, 9, 10) * Raise);
     const double L1 = U.Size(), L2 = V.Size();
+    // The shoulder blade protracts under load, keeping the elbow loose
+    // as the other hand finds the handle. Leave weapon poses untouched.
+    if (Burden > 0.)
+    {
+        const FVector ToGrip = Target - A.GetLocation();
+        const double Stretch = FMath::SmoothStep(L1 + L2 - 13., L1 + L2 + 3., ToGrip.Size());
+        A.AddToTranslation(ToGrip.GetSafeNormal() * (9. * Burden * Stretch));
+    }
     const FVector Delta = Target - A.GetLocation();
     const FVector Axis = Delta.GetSafeNormal();
     const double D = FMath::Clamp(Delta.Size(), FMath::Abs(L1 - L2) + 1., L1 + L2 - 1.6);
@@ -352,6 +360,22 @@ void AMeadowHUD::BeginPlay()
     Meadow::Rod(Pole);
     Pole.Apply(RodPart, Surface);
     ContactShade = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Contact.M_Contact"));
+    PailPart = MakePart();
+    BailPart = MakePart();
+    PailFish = MakePart(false);
+    PailFish->SetVisibility(false);
+    PailContact = MakePart(false);
+    {
+        Meadow::Mesh Pail, Bail, Footprint(false);
+        Meadow::Angling::BuildBucket(Pail, Bail);
+        Pail.Apply(PailPart, Surface);
+        Bail.Apply(BailPart, Surface);
+        Footprint.GroundShade(0, 0, 53, 55, .79f);
+        Footprint.Apply(PailContact, ContactShade);
+        PailPart->SetVisibility(false);
+        BailPart->SetVisibility(false);
+        PailContact->SetVisibility(false);
+    }
     Meadow::Mesh Shade;
     Shade.GroundShade(0, -130, 93, 119, .57);
     LeadContact = MakePart(false);
@@ -907,13 +931,22 @@ void AMeadowHUD::Pose()
     const double BounceZ = 2.6 * cos(2 * Cycle - .47);
     const bool AtPier = LastScene.Z == 1 && OnLocation;
     const bool Leaving = FromScene.Z == 1 && !OnLocation;
-    const bool Retrieving = Leaving && Travel < .269;
-    const double Grip = Retrieving ? 1 - Motion(Travel, .226, .269) : Fish ? Motion(Travel, .68, .75) : 0;
-    const double TakeRod = Leaving ? 1 - Motion(Travel, .137, .224) : Motion(Travel, .753, .854);
+    using namespace Meadow::Angling;
+    const bool ShowRod = AtPier || Leaving;
+    const Meadow::Angling::Carry Bucket(ShowRod, Leaving, Travel);
+    const double Stooping = Bucket.Bend;
+    const double Share = Leaving ? Motion(TurnPhase, .29, .88) : 0.;
+    const double Single = Bucket.Weight * (1. - Bucket.Rest) * (1. - Share);
+    const double TurnLead = Leaving ? PivotWeight : -PivotWeight;
+    const bool Retrieving = Leaving && Travel < TakePail;
+    const double Grip = Retrieving ? 1 - Motion(Travel, SetRod, TakePail)
+                                  : Fish ? Motion(Travel, .706, PoleUp) : 0;
+    const double TakeRod = Leaving ? 1 - Motion(Travel, Rack, SetRod) : Motion(Travel, PoleUp, .862);
     const FVector Dock = Meadow::RodSocket;
-    const double LastCatch = Landings.IsEmpty() ? 1. : PresentTime - Landings.Last().At;
-    const double ReturnLine = (1 - Motion(Travel, 0, .10)) * (Landings.IsEmpty() ? 1 - Motion(Travel, 0, .10)
-                                                                         : 1 - Motion(LastCatch, 0, .204));
+    const bool LandingNow = ShowRod && !Landings.IsEmpty();
+    const double LastCatch = CatchAge();
+    const double Drop = Release + (LandingNow && Landings.Last().Count > 1 ? PairLag : 0.);
+    const double ReturnLine = LandingNow ? 0. : 1. - Motion(Travel, 0., .10);
     const FString Phase = Fish ? Fish->GetStringField(TEXT("phase")) : FString();
     const bool Reel = Phase == TEXT("Reeling"), Cast = Phase == TEXT("Casting");
     if (Phase != PolePhase)
@@ -929,36 +962,52 @@ void AMeadowHUD::Pose()
     }
     const double Since = Clock - PoleStart;
     const double Turn = FMath::Clamp(Since / PhaseDuration, 0., 1.);
-    const bool Recast = Cast && Fish->GetIntegerField(TEXT("caught")) > 0;
-    const double Toss = Recast ? Turn : Motion(Travel, .79, 1.);
-    const double Wind = Motion(Toss, 0, .42) * (1 - Motion(Toss, .42, .79));
-    const double Follow = Motion(Toss, .46, .78) * (1 - Motion(Toss, .78, 1));
-    const double Tension = Retrieving ? ReturnLine
-                             : Reel ? Motion(Turn, 0., .23)
+    // Hold the line through the actual landing even if the next Rust cast
+    // has already ended. Never delay a tick, a reward or a subsequent bite.
+    const bool Recast = !LandingNow && Cast && Fish->GetIntegerField(TEXT("caught")) > 0;
+    const double Toss = LandingNow ? Motion(LastCatch, Drop + .055, Drop + .657)
+                         : Recast ? Turn : Motion(Travel, .822, 1.);
+    const double Wind = Retrieving || LandingNow ? 0. : Motion(Toss, 0., .42) * (1. - Motion(Toss, .42, .79));
+    const double Follow = Retrieving ? 0.
+                        : LandingNow ? Motion(LastCatch, Drop + .18, Drop + .43) *
+                                            (1. - Motion(LastCatch, Drop + .43, Drop + .685))
+                        : Motion(Toss, .46, .78) * (1. - Motion(Toss, .78, 1.));
+    const double Pull = LandingNow ? 1. - Motion(LastCatch, .05, Drop) : 0.;
+    // The lift which landed the fish doubles as the backswing of the
+    // following cast. Only lower the wrist once.
+    const double Sweep = LandingNow ? Motion(LastCatch, .008, Drop - .1) *
+                              (1. - Motion(LastCatch, Drop + (Retrieving ? .02 : .152),
+                                                     Drop + (Retrieving ? .244 : .433))) : 0.;
+    const double Inspect = LandingNow ? Motion(LastCatch, .4, Drop + .31) * (1. - Motion(LastCatch, Drop + .36, Drop + .7)) : 0.;
+    const double ReadyToReel = Motion(Travel, .963, 1.);
+    const double Tension = LandingNow ? FMath::Max(Pull, Reel ? Motion(LastCatch, Drop + .72, FinishTime) : 0.)
+                             : Retrieving ? ReturnLine
+                             : Reel ? ReadyToReel * Motion(Turn, 0., .23)
                              : Recast ? 1 - Motion(Turn, 0., .22) : 0.;
     const double Tug = Reel ? sin(Since * 9.) : 0.;
-    const double Lift = Retrieving ? 13 + 4 * Motion(Travel, 0, .17)
-                                    : 19 * Wind - 4.6 * Follow + Tension * (14 + 3 * Tug);
+    const double Lift = FMath::Lerp(Retrieving ? 13 + 4 * Motion(Travel, .072, Rack)
+                                               : 19 * Wind - 4.6 * Follow + Tension * (14 + 3 * Tug),
+                                    27., Sweep);
     const double Rest = Grip * (1 - Walk);
     const double Breath = sin(Clock * 1.68);
     Action.Heel += Rest * (6.5 + 2. * Breath + 5 * Follow - 3 * Tension);
-    const double Shift = (K.Shift + Action.Shift) * (1 - Walk) - 7 * Flinch - 6 * Stagger +
+    const double Shift = 6 * Share + 22 * Stooping + (K.Shift + Action.Shift) * (1 - Walk) - 7 * Flinch - 6 * Stagger +
                          Rest * (-3.8 + 1.2 * Breath - .31 * Lift + 6 * Follow);
-    const FVector Base(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind), -131 + Shift,
-                       -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger +
+    const FVector Base(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift,
+                       -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger - 40 * Stooping +
                            Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow));
 
     // Keep the eyes on the target as the chest turns through the cut.
     // The loaded side of the ribcage counter-rotates against the leading leg.
-    const double Tilt = FMath::Lerp(FMath::Lerp(K.Lean + Action.Lean, 3.2, Walk), 2.8 - Lift * .54 + Follow * 4, Grip) +
+    const double Tilt = 16 * Share + 6 * Single + 20 * Stooping + FMath::Lerp(FMath::Lerp(K.Lean + Action.Lean, 3.2, Walk), 2.8 - Lift * .54 + Follow * 4, Grip) +
                         .65 * Idle - 7 * Flinch + 12. * Wound + 4. * Stagger;
-    const double Twist = -19 * PivotWeight + 9 * Glance + FMath::Lerp(
+    const double Twist = -16 * Stooping + 19 * TurnLead * (1 - Share) - 9 * Single + 9 * Glance + FMath::Lerp(
         FMath::Lerp(K.Twist + 6 * Action.Coil - 10 * Action.Drive, 7. - 10 * Step, Walk), 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip);
     const double ActionWeight = (1 - Walk) * (1 - Grip);
     const FQuat Chest =
-        FRotator(-Action.Bank * 1.4 * ActionWeight + 3 * Walk * sin(Cycle) + Rest * (3 + .7 * Breath - 4 * Wind), Twist, Tilt).Quaternion();
+        FRotator(-14 * Stooping - 8 * Single - Action.Bank * 1.4 * ActionWeight + 3 * Walk * sin(Cycle) + Rest * (3 + .7 * Breath - 4 * Wind), Twist, Tilt).Quaternion();
     const FQuat Hips = FRotator(ActionWeight * Action.Bank + 2 * Walk * sin(Cycle),
-                                ActionWeight * Action.Yaw + 6 * Walk * Step + 6 * Flinch + Rest * (5. - 9. * Wind + 4. * Follow),
+                                -9 * Stooping + ActionWeight * Action.Yaw + 6 * Walk * Step + 6 * Flinch + Rest * (5. - 9. * Wind + 4. * Follow),
                                 .56 * ActionWeight * Action.Lean - 3 * Flinch)
                            .Quaternion();
     const auto Space = EBoneSpaces::WorldSpace;
@@ -977,10 +1026,10 @@ void AMeadowHUD::Pose()
     // shorter creatures only after they have entered the hero's eyeline.
     const double WatchRoad = RestPose * (1 - Walk) * (1 - Grip);
     const double FollowFoe = Beast ? Motion(SpawnTime, .13, .82) * (1 - Walk) : 0.;
-    const double Nod = FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
+    const double Nod = 18 * Inspect + 17. * Stooping + FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
                        WatchRoad * (2.8 + 2.1 * cos(Clock * 1.51));
     const double Survey = AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : 0.;
-    const auto Look = FRotator(0, Survey + FMath::Lerp(15., 7., Grip) + .20 * (Twist - 15) - 29 * PivotWeight + 48 * Glance +
+    const auto Look = FRotator(0, Survey + FMath::Lerp(15., 7., Grip) + .20 * (Twist - 15) + 29 * TurnLead + 48 * Glance +
                                    WatchRoad * 5.7 * sin(.97 * Clock),
                                1 + .35 * Tilt + Grip * (13. + Breath - 4. * Wind - 3. * Tension) + 1.3 * Idle - 5 * Flinch + Nod + 11 * Wound - 10 * Glance)
                           .Quaternion();
@@ -992,8 +1041,8 @@ void AMeadowHUD::Pose()
     // Carry steel low and let the free arm swing from the shoulder.
     // A long weapon hangs from the back strap, clear of both hands on
     // the rod. Short weapons can stay on the belt.
-    const double Holster = LastScene.Z == 1   ? Motion(Travel, .08, Spear || Heavy ? .53 : .39)
-                           : FromScene.Z == 1 ? 1 - Motion(Travel, .731, .97)
+    const double Holster = LastScene.Z == 1   ? Motion(Travel, .046, WalkPath.Cut)
+                           : FromScene.Z == 1 ? 1 - Motion(Travel, WalkPath.Cut, .988)
                                               : 0;
     const double Pendulum = cos(Cycle - .28);
     const FVector Loose(-39, 8 + 34 * Pendulum, 91 + 9 * Pendulum * Pendulum + 3 * Pendulum);
@@ -1006,8 +1055,22 @@ void AMeadowHUD::Pose()
                               + FVector(-27, -7, 4) * ArcOut;
     FVector Target = FMath::Lerp(K.Hilt + FVector(0, -6 * Flinch, 1.7 * Idle + 4 * Flinch), TravelHand, FMath::Max(Carrying, Unarmed));
     Target = FMath::Lerp(Target, FVector(-42, 38 + 8 * Pendulum, 98 + 3 * Step), Wound);
-    const FVector RodHand(-24 - 5 * Wind, 54 - .87 * Lift + 6 * Follow, 128 + .94 * Lift + 1.7 * Breath);
+    const FVector RodHand(-24 - 5 * Wind - 12 * Sweep, 54 - .87 * Lift + 6 * Follow, 128 + .94 * Lift + 1.7 * Breath);
     Target = FMath::Lerp(Target, FMath::Lerp(Dock - Base, RodHand, TakeRod), Grip);
+    // Carry the bucket outboard of the leading boot. The palm meets the
+    // moving handle before it bears weight in either direction.
+    const double Sway = Walk * sin(Cycle - .73);
+    // Bring the weight in front of the body on the way home. Both hands
+    // meet on the wooden crosspiece as the shoulders come round.
+    // Keep the rim outboard of the knee throughout the turn. A straight
+    // interpolation here would sweep the full pail through the thigh.
+    const double Bearing = FMath::Lerp(.415 + .092 * Walk * Pendulum, UE_DOUBLE_PI * .5, Share);
+    const double CarryRadius = FMath::Lerp(96., 98. + 1.5 * Walk * Pendulum, Share);
+    const double Height = FMath::Lerp(124. + 3 * Sway, 150. + 1.8 * Sway, Share);
+    const FVector AtSide(-CarryRadius * cos(Bearing) - 10. * Share, CarryRadius * sin(Bearing),
+                         Height + 6 * LoadTurn);
+    const FVector PailGrip = FMath::Lerp(AtSide, Foot + Bucket.Handle() - Base, Bucket.Rest);
+    Target = FMath::Lerp(Target, PailGrip, Bucket.Weight);
     const double Blade = FMath::Lerp(FMath::Lerp(K.Blade + 1.2 * Idle, 108 + 4 * Step, Carrying),
                                      (Spear ? 109. : Great ? 115. : 122.) + 3 * Step, Wound);
     const double CarryAngle = FMath::Lerp(Blade, 118., Motion(Holster, 0, .7));
@@ -1033,10 +1096,12 @@ void AMeadowHUD::Pose()
     }
     const double RodAngle =
         65 - Lift * 1.83 + .75 * Breath - (Retrieving ? 0 : 17 * (1 - Motion(Travel, .82, .95)));
-    const auto RodRotation = FQuat::Slerp(Meadow::DockAngle, FRotator(0, -6, RodAngle).Quaternion(), TakeRod);
+    const auto RodRotation = FQuat::Slerp(Meadow::DockAngle, FRotator(0, -6 + 21 * Sweep, RodAngle).Quaternion(), TakeRod);
     FQuat RightWrist = FQuat::Slerp(BladeRotation, FRotator(0, 0, 78 - 22 * Step).Quaternion(), Unarmed);
     RightWrist = FQuat::Slerp(RightWrist, RodRotation, Grip);
-    const FVector Hand = PlaceArm(HeroRig, true, Base + Target, RightWrist, Arm, Vambrace, RightGlove, Chest);
+    RightWrist = FQuat::Slerp(RightWrist, FRotator(0, -90, 90).Quaternion(), Bucket.Weight);
+    const FVector Hand = PlaceArm(HeroRig, true, Base + Target, RightWrist, Arm, Vambrace, RightGlove, Chest,
+                                  Single + Share);
     // Let each sleeve rotate freely under its own straps. The opposite
     // shoulder stays visible when the hero turns back down the pier.
     auto FitPlate = [&](UProceduralMeshComponent *Pauldron, const USceneComponent *Sleeve,
@@ -1084,13 +1149,16 @@ void AMeadowHUD::Pose()
     Free = FMath::Lerp(Free, Origin + Chest.RotateVector(FVector(12, 35, 131)), Wound);
     Free = FMath::Lerp(Free, Guide, Support);
     Free = FMath::Lerp(Free, Hand + RodRotation.GetUpVector() * 23, Grip);
+    Free = FMath::Lerp(Free, Base + FVector(44, -19, 102), Stooping);
+    Free = FMath::Lerp(Free, Hand + FVector(20., 0, 0), Share);
     auto LeftWrist = FRotator(0, -9 * (1 - Carrying),
                                 FMath::Lerp(AtRoster ? 57. : -17. * Guard, 68 + 15 * Step, Carrying))
                          .Quaternion();
     LeftWrist = FQuat::Slerp(LeftWrist, SupportWrist, Support);
     LeftWrist = FQuat::Slerp(LeftWrist, RodRotation, Grip);
+    LeftWrist = FQuat::Slerp(LeftWrist, FRotator(0, 90, 90).Quaternion(), Share);
     const FVector GuardPalm =
-        PlaceArm(HeroRig, false, Free, LeftWrist, GuardShoulder, OffHand, LeftGlove, Chest);
+        PlaceArm(HeroRig, false, Free, LeftWrist, GuardShoulder, OffHand, LeftGlove, Chest, Share);
     FitPlate(GuardShoulder, GuardShoulder, GuardPalm, 1);
     // The HUD can tick after the component tick. Commit skin and rigid
     // pieces together so a fast downswing cannot expose last frame's palm.
@@ -1104,15 +1172,78 @@ void AMeadowHUD::Pose()
                                                     Walk * (12 + 3 * cos(Cycle * 2 - .76))));
 
     WalkRig();
-    const bool Casting = Fish && Travel > .752;
+    PailPart->SetVisibility(ShowRod);
+    BailPart->SetVisibility(ShowRod);
+    PailContact->SetVisibility(ShowRod);
+    if (ShowRod)
+    {
+        // After WalkRig the glove already includes the approach, turn and
+        // departure. Follow its solved position, never the intended target.
+        const FQuat Facing = FRotator(0, WalkPath.Angle(Travel), 0).Quaternion();
+        const FQuat Swing = FQuat(FVector::ForwardVector, (1 - Bucket.Rest) * (.106 * Sway - .048 * LoadTurn));
+        const FQuat Rot = Facing * Swing;
+        const FVector Palm = RightGlove->GetComponentLocation();
+        const FVector Pin = Palm - Rot.RotateVector(Bucket.Handle() - FVector(10. * Share, 0, 0));
+        const FVector Bottom = Bucket.Rest >= 1 ? Foot : Pin;
+        PailPart->SetWorldLocationAndRotation(Bottom, Rot);
+        BailPart->SetWorldLocationAndRotation(Bottom + Rot.RotateVector(Pivot), Rot * Bucket.Fold);
+        PailContact->SetWorldLocation({Bottom.X, Bottom.Y, -2.38});
+        const double Shade = 1. - .68 * Motion(Bottom.Z, -3., 27.);
+        PailContact->SetWorldScale3D({Shade, Shade, 1});
+    }
+    // The shared session may resume at a pond halfway through a haul.
+    // Keep the previous catch showing until the incoming fish is under.
+    FString Contents = PailSpecies;
+    if (!ShowRod)
+        Contents.Reset();
+    else if (LandingNow)
+    {
+        if (LastCatch >= Drop + .592)
+            Contents = Landings.Last().Name;
+    }
+    else if (Fish)
+        Contents = Fish->GetStringField(TEXT("last"));
+    if (PailSpecies != Contents)
+    {
+        PailSpecies = Contents;
+        Meadow::Mesh Fin;
+        const bool Kept = !Contents.IsEmpty() && InBucket(Fin, Contents);
+        if (Kept)
+        {
+            Fin.Apply(PailFish, Surface);
+            SettledAt = Clock;
+        }
+        PailFish->SetVisibility(Kept);
+    }
+    if (PailFish->IsVisible())
+    {
+        const double Age = Clock - SettledAt;
+        const double Roll = 2.6 * sin(Clock * 3.) + 3.5 * sin(9.1 * Age) * exp(-Age * 2.);
+        const double Wake = -17. * (1 - Motion(Age, 0., .14)) + .94 * sin(Clock * 4.);
+        const auto PailTransform = PailPart->GetComponentTransform();
+        const auto Swell = FRotator(0, 5 + 5 * sin(Clock * 2.4), Roll + 3 * Sway).Quaternion();
+        PailFish->SetWorldLocationAndRotation(PailTransform.TransformPosition({0, 0, Water + Wake}), PailTransform.GetRotation() * Swell);
+    }
+    const bool Casting = Fish && Travel > PoleUp;
     const bool InHand = (Casting || Retrieving) && TakeRod > 0;
-    const bool ShowRod = AtPier || Leaving;
     RodPart->SetVisibility(ShowRod);
+    Hooks LandingHooks;
+    CatchPart->SetVisibility(LandingNow);
+    if (LandingNow)
+    {
+        Meadow::Mesh Landing;
+        for (const auto &Caught : Landings)
+            Meadow::LandFish(Landing, LandingHooks, Caught.Name, Caught.Rarity, Caught.At + LastCatch,
+                             LastCatch, Caught.Index, Caught.Count);
+        Landing.Apply(CatchPart, Surface);
+    }
+    const bool OnHook = LandingHooks.Count && LastCatch < Drop + .234;
     const double Flight = Retrieving ? ReturnLine
-                             : Recast ? 1 - Motion(Turn, 0, .25) + Motion(Turn, .55, 1.)
-                                      : Motion(Travel, .87, .995);
+                          : LandingNow ? Motion(Toss, .39, .984)
+                          : Recast ? 1 - Motion(Turn, 0, .25) + Motion(Turn, .55, 1.)
+                                   : Motion(Travel, .87, .995);
     const double LineReach = FMath::Clamp(Flight, 0., 1.);
-    LinePart->SetVisibility(InHand && LineReach > 0);
+    LinePart->SetVisibility(ShowRod);
     if (ShowRod)
     {
         const auto Hold = Motion(TakeRod, 0, .2);
@@ -1123,22 +1254,17 @@ void AMeadowHUD::Pose()
         Meadow::Mesh Pole;
         const FVector Tip = Meadow::Rod(Pole, Load, Reel ? 9 * Since : 0.);
         Pole.Apply(RodPart, Surface);
-        if (InHand && LineReach > 0)
+        Meadow::Mesh Line(false);
+        const FVector Eye = RodPart->GetComponentTransform().TransformPosition(Tip);
+        if (OnHook)
+            DrawLeader(Line, Eye, LandingHooks, LastCatch, Landings.Last().At + LastCatch);
+        else
         {
-            Meadow::Mesh Line(false);
-            Meadow::CastLine(Line, RodPart->GetComponentTransform().TransformPosition(Tip), Clock, Tension, LineReach);
-            Line.Apply(LinePart, Surface);
+            const double Trail = (Leaving ? -.54 : .83) * sin(UE_DOUBLE_PI * TakeRod)
+                                 + .34 * Wind - .48 * Follow;
+            Meadow::CastLine(Line, Eye, Clock, Tension, InHand ? LineReach : 0., Trail);
         }
-    }
-    const bool ShowCatch = (Fish || (FromScene.Z == 1 && Travel < .49)) && !Landings.IsEmpty();
-    CatchPart->SetVisibility(ShowCatch);
-    if (ShowCatch)
-    {
-        Meadow::Mesh Landing;
-        for (const auto &Caught : Landings)
-            Meadow::LandFish(Landing, Caught.Name, Caught.Rarity, PresentTime - Caught.At,
-                             Caught.Index, Caught.Count);
-        Landing.Apply(CatchPart, Surface);
+        Line.Apply(LinePart, Surface);
     }
 
     const float Size = Boss ? 1.13 : 1.;
@@ -1306,6 +1432,16 @@ void AMeadowHUD::Review()
             FPlatformMisc::RequestExit(false);
             return;
         }
+#if !UE_BUILD_SHIPPING
+        // Stress both edges of the local book overlay without changing
+        // the recorded simulation or any of the fishing timestamps.
+        static const bool ReadBook = FParse::Param(FCommandLine::Get(), TEXT("QuestReadBook"));
+        if (ReadBook)
+        {
+            Sheet = Frame % 30 >= 15 || Frame % 30 < 5;
+            SheetPage = Frame / 30 % 2 ? 0 : 2;
+        }
+#endif
         if (Run.Frame != Take->GetObjectField(Shots[Tick]))
         {
             const int OldLevel = Run.Number(TEXT("level"));

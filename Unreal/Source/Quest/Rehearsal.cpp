@@ -8,6 +8,8 @@
 // The check consumes the same tick recordings as the visible rehearsals.
 void AMeadowHUD::TraceJourney(int Frame)
 {
+    if (Sheet)
+        UE_LOG(LogTemp, Display, TEXT("Quest read book %d %d %d"), Frame, SheetPage, Reels.Num());
     const auto Foot = [&](bool Lead) {
         const auto *Boot = Lead ? LeadBoot.Get() : RearBoot.Get();
         const auto Transform = Boot->GetComponentTransform();
@@ -20,6 +22,49 @@ void AMeadowHUD::TraceJourney(int Frame)
     const double Drift = GroundPart->GetComponentLocation().Size() +
                          VistaPart->GetComponentLocation().Size() + MistPart->GetComponentLocation().Size();
     const double Leaf = DoorLeft && DoorLeft->IsVisible() ? DoorLeft->GetComponentRotation().Yaw : 0;
+    if (PailPart->IsVisible())
+    {
+        const FVector P = PailPart->GetComponentLocation(), H = RightGlove->GetComponentLocation();
+        const auto Hinge = PailPart->GetComponentTransform().TransformPosition(Meadow::Angling::Pivot);
+        const auto GripPos = BailPart->GetComponentTransform().TransformPosition({0, 0, Meadow::Angling::Rise});
+        const double Share = !OnLocation ? FMath::SmoothStep(.29, .88, double(WalkPath.Turn(Travel))) : 0.;
+        const FVector Handle = BailPart->GetComponentQuat().RotateVector({10 * Share, 0, 0});
+        const double Other = FVector::Distance(LeftGlove->GetComponentLocation(), GripPos + Handle);
+        // Check the fitted boots and greaves against the actual carried
+        // bucket, not their screen-space overlap. Include the thigh under
+        // the tunic with a swept leg segment between the solved joints.
+        const auto InBucket = PailPart->GetComponentTransform().Inverse();
+        double Gap = 1000., Bones = 1000.;
+        auto Distance = [&](const FVector &World) {
+            const FVector Q = InBucket.TransformPosition(World);
+            const double Size = FMath::Lerp(29., 37., FMath::Clamp(Q.Z / Meadow::Angling::Rim, 0., 1.));
+            return FMath::Max3(Q.Size2D() - Size, -Q.Z, Q.Z - Meadow::Angling::Rim);
+        };
+        for (auto Part : {LeadShin, RearShin, LeadBoot, RearBoot, Legs})
+        {
+            const auto *Section = Part->GetProcMeshSection(0);
+            if (Section)
+                for (const auto &Vertex : Section->ProcVertexBuffer)
+                    Gap = FMath::Min(Gap, Distance(Part->GetComponentTransform().TransformPosition(Vertex.Position)));
+        }
+        for (const FString &Side : {FString(TEXT("Lead")), FString(TEXT("Rear"))})
+        {
+            const auto Thigh = HeroRig->GetBoneLocationByName(*(Side + TEXT("Thigh")), EBoneSpaces::WorldSpace);
+            const auto Knee = HeroRig->GetBoneLocationByName(*(Side + TEXT("Calf")), EBoneSpaces::WorldSpace);
+            for (int K = 0; K <= 8; ++K)
+                Bones = FMath::Min(Bones, Distance(FMath::Lerp(Thigh, Knee, K / 8.)) - 15.);
+        }
+        UE_LOG(LogTemp, Display, TEXT("Quest clearance %d %.3f %.3f"), Frame, Gap, Bones);
+        const FVector Rod = RodPart->GetComponentLocation();
+        const double Age = Landings.IsEmpty() ? -1. : CatchAge();
+        const int32 Count = Landings.IsEmpty() ? 0 : Landings.Num();
+        UE_LOG(LogTemp, Display,
+               TEXT("Quest pail %d %.3f %.3f %.3f %.3f %.3f %.3f %.3f %d %.4f %d %d %.3f %.3f %d"),
+               Frame, P.X, P.Y, P.Z, FVector::Distance(Hinge, BailPart->GetComponentLocation()),
+               FVector::Distance(H, GripPos - Handle), FVector::Distance(Rod, Meadow::RodSocket),
+               FVector::Distance(H, Rod), Count, Age, int(LinePart->IsVisible()), int(CatchPart->IsVisible()),
+               Share, Other, int(PailFish->IsVisible()));
+    }
     const bool ContactFlash = Sparks->IsVisible() || CounterSparks->IsVisible();
     UE_LOG(LogTemp, Display,
            TEXT("Quest route %d %.4f %d %d %d %d %d %.4f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f "

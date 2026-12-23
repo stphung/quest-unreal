@@ -6,6 +6,7 @@
 #include "GameFramework/HUD.h"
 #include "QuestSession.h"
 #include "MeadowMesh.h"
+#include "FishingKit.h"
 #include "RowanMotion.h"
 #include "Bestiary.h"
 #include "Challenges.h"
@@ -28,6 +29,11 @@ struct Number
     EKind Kind;
     double Amount;
     int Stack;
+};
+struct Reel
+{
+    Trials::View Before, Result;
+    double At, Rate;
 };
 struct Catch
 {
@@ -143,6 +149,12 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> GroundPart;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> VistaPart;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> MistPart;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> PailPart;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> BailPart;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> PailContact;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> PailFish;
+    FString PailSpecies;
+    double SettledAt = 0;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RodPart;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> LinePart;
     UPROPERTY() TObjectPtr<UMaterialInterface> Haze;
@@ -209,7 +221,16 @@ class AMeadowHUD : public AHUD
     FString Sequence;
     FString PolePhase;
     float PoleStart = -1, PhaseDuration = 1;
+    // A quick bite can arrive while the player's hands are still full.
+    // Hold only the picture of that reel until the pole is in hand.
+    TArray<QuestCombat::Reel> Reels;
     TArray<QuestCombat::Catch> Landings;
+    double PoleReady = 0., LandingRate = 1.;
+    bool SwiftAngler = false;
+    double CatchAge() const
+    {
+        return Landings.IsEmpty() ? Meadow::Angling::FinishTime : (PresentTime - Landings.Last().At) * LandingRate;
+    }
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> CatchPart;
     int64 ShoreFrame = -1;
     double LastStep = 0, LastRealtime = 0;

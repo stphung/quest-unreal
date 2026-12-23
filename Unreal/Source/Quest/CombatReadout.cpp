@@ -40,7 +40,9 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
     const bool Multiple = Now->TryGetArrayField(TEXT("hits"), Hits) && !Hits->IsEmpty();
     const bool Attacking = Damage > 0 || Block || Multiple;
     const bool Answering = Taken > 0 || Flag(Now, TEXT("enemySwing")) || Reflected > 0;
-    const bool Active = !Run.Object(TEXT("panel")) && !Sheet;
+    // The character sheet and journal are transparent overlays on a
+    // running game. Keep posing the scene behind them.
+    const bool Active = !Run.Object(TEXT("panel"));
     const bool ImpactDue = Active && (Attacking || Answering) && LastGameFrame.IsValid();
     double When = Clock + (ImpactDue ? ContactTime : 0.f);
 
@@ -83,6 +85,24 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
             NextReply = !NextReply;
     }
 
+    // At strong Garden and equipment bonuses, a double catch can precede
+    // the arrival on the dock. The originals remain in Run.Frame and are
+    // saved immediately. Reserve the hands, not any game time.
+    const Trials::List *Catches = nullptr;
+    if (Now->TryGetArrayField(TEXT("catches"), Catches) && !Catches->IsEmpty())
+    {
+        const bool FinalReel = !Run.Object(TEXT("fish"));
+        const double InHand = LastScene.Z == 1 && Travel < 1 ? TravelStart + TravelDuration + .19 : When;
+        When = FMath::Max3(When, InHand, PoleReady);
+        const double Tempo = SwiftAngler ? Meadow::Angling::SwiftTempo : 1.;
+        const double Rate = FinalReel ? Tempo : (SwiftAngler || When > Clock + .01 ? 1.46 : 1.);
+        Reels.Add({LastGameFrame, Now, When, Rate});
+        PoleReady = When + Meadow::Angling::FinishTime / Rate;
+        // A quick spot may be empty before we even put the pail down.
+        // Keep the first real attack on the trail behind the final reel.
+        if (FinalReel && When > Clock)
+            NextContact = FMath::Max(NextContact, When + Meadow::Angling::ReturnSeconds * 1.031 / Tempo + .33);
+    }
     auto Mark = [&](EKind Kind, double Amount, int Stack = 0) {
         if (Active)
             Numbers.Add({When, Kind, Amount, Stack});
@@ -110,13 +130,6 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
     if (XP)
         Mark(EKind::Award, XP);
 
-    const Trials::List *Catches = nullptr;
-    if (Active && Now->TryGetArrayField(TEXT("catches"), Catches))
-        for (int I = 0; I < Catches->Num(); ++I)
-        {
-            const auto &Fish = (*Catches)[I]->AsArray();
-            Landings.Add({When, Fish[0]->AsString(), Fish[1]->AsString(), I, Catches->Num()});
-        }
     const bool Landing = Flag(Now, TEXT("landed"));
     FString Message = String(Now, TEXT("notice"));
     if (OldLevel != Run.Number(TEXT("level")))
@@ -151,6 +164,8 @@ void AMeadowHUD::CombatPose()
         LegendaryNotice = DepartureNotice = false;
         Messages.Reset();
         Landings.Reset();
+        Reels.Reset();
+        PoleReady = 0.;
         PolePhase.Reset();
         Numbers.Reset();
         Blows.Reset();
@@ -159,10 +174,13 @@ void AMeadowHUD::CombatPose()
     if (Reviewing && !AnimatedReview)
         return;
 
-    // An opened menu must immediately reflect any committed Rust action.
-    if (Page || Sheet)
+    // Keep an actual action panel current. A committed catch must
+    // still land even if the panel opens while the pole is racked.
+    if (Page)
     {
-        BladeFree = ClawsFree = NextContact = 0;
+        BladeFree = ClawsFree = 0;
+        if (Reels.IsEmpty())
+            NextContact = 0;
         Blows.Reset();
         Numbers.Reset();
     }
@@ -178,7 +196,21 @@ void AMeadowHUD::CombatPose()
         }
         Messages.RemoveAt(0, 1, EAllowShrinking::No);
     }
-    Landings.RemoveAll([&](const auto &Fish) { return PresentTime - Fish.At >= .83; });
+    if (!Landings.IsEmpty() && CatchAge() >= Meadow::Angling::FinishTime)
+        Landings.Reset();
+    while (!Reels.IsEmpty() && Reels[0].At <= PresentTime)
+    {
+        const auto &Reel = Reels[0];
+        const auto &Group = Reel.Result->GetArrayField(TEXT("catches"));
+        Landings.Reset();
+        LandingRate = Reel.Rate;
+        for (int I = 0; I < Group.Num(); ++I)
+        {
+            const auto &Fish = Group[I]->AsArray();
+            Landings.Add({Reel.At, Fish[0]->AsString(), Fish[1]->AsString(), I, Group.Num()});
+        }
+        Reels.RemoveAt(0, 1, EAllowShrinking::No);
+    }
     Numbers.RemoveAll([&](const auto &N) { return PresentTime - N.At > 1.15; });
     for (const auto &Blow : Blows)
     {
@@ -200,4 +232,20 @@ void AMeadowHUD::CombatPose()
     Blows.RemoveAll([&](const auto &B) { return B.When <= PresentTime; });
     if (!Blows.IsEmpty())
         ShownFrame = Blows[0].Before;
+    if (!Reels.IsEmpty() && Reels[0].Before && (Blows.IsEmpty() || Reels[0].At < Blows[0].When))
+    {
+        const auto &Before = Reels[0].Before;
+        const Trials::View *PriorPage = nullptr;
+        if (!Page && !Before->TryGetObjectField(TEXT("panel"), PriorPage))
+            ShownFrame = Before;
+        else
+        {
+            // A challenge or decision can open or close between a bite
+            // and its animation. Only hold the shore, never an old menu.
+            // Copy the top level so no Rust snapshot is modified.
+            ShownFrame = MakeShared<FJsonObject>();
+            ShownFrame->Values = Run.Frame->Values;
+            ShownFrame->SetField(TEXT("fish"), Before->TryGetField(TEXT("fish")));
+        }
+    }
 }

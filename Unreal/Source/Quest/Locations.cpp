@@ -1,4 +1,5 @@
 #include "MeadowMesh.h"
+#include "FishingKit.h"
 #include "QuestLandscapeBrush.h"
 #include "QuestShore.h"
 
@@ -557,26 +558,68 @@ V Rod(Mesh &M, double Load, double Crank)
     return Points[Pieces];
 }
 
-void CastLine(Mesh &M, V Tip, double Time, double Tension, double Reach)
+void Angling::Strand(Mesh &M, V Tip, V To, V Slack)
+{
+    const double Length = FVector::Distance(Tip, To);
+    if (Length < 1.)
+        return;
+    const int Steps = FMath::Clamp(FMath::CeilToInt(Length / 12), 2, 26);
+    V A = Tip;
+    for (int I = 1; I <= Steps; ++I)
+    {
+        const double F = double(I) / Steps;
+        const V B = FMath::Lerp(Tip, To, F) + Slack * sin(F * UE_DOUBLE_PI);
+        // A narrow cool edge lets the strand cross pale water and sky.
+        const V Shade(1.65, .29, -.17);
+        M.Stem(A + Shade, B + Shade, 1.17, 1.17, Finish(0x172339, .91), 5);
+        M.Stem(A, B, .84, .84, Finish(0xffe5b4, .71, 0, .61), 5);
+        A = B;
+    }
+}
+
+void Angling::FloatMarker(Mesh &M, V Center)
+{
+    M.Oval(Center, V(6, 6, 10), 0xc33122, 10, true);
+    M.Stem(Center + Up, Center + Up * 6, 6, 5, 0xffda8c);
+}
+
+void Angling::DrawLeader(Mesh &M, V Tip, const Hooks &Catch, double Age, double Time)
+{
+    if (!Catch.Count)
+        return;
+    const bool Pair = Catch.Count > 1;
+    const double End = Release + (Pair ? PairLag : 0.);
+    // The float stays on the main line, above the hook. The second
+    // leader peels away from it only when Quest actually gives two fish.
+    const double PickUp = FMath::SmoothStep(0., .13, Age);
+    const V Surface(-45., 162 + 8 * sin((Time - Age) * 2), -19 + 7 * sin((Time - Age) * 16));
+    const V Mouth = Pair ? FMath::Lerp(Catch.Jaw[0], Catch.Jaw[1],
+                                       .5 + .5 * FMath::SmoothStep(Release - .15, Release, Age))
+                         : Catch.Jaw[0];
+    const V Weight = FMath::Lerp(Surface, Mouth + (Tip - Mouth).GetSafeNormal() * (Pair ? 48. : 24.), PickUp);
+    const double Retract = FMath::SmoothStep(End, End + .234, Age);
+    const V Float = FMath::Lerp(Weight, Tip - Up * 24., Retract) + Right * (14. * sin(Retract * UE_DOUBLE_PI));
+    Strand(M, Tip, Float, (Right * 4. - Up * 6.) * (1. - Retract));
+    FloatMarker(M, Float);
+    for (int J = 0; J < Catch.Count; ++J)
+    {
+        const double Loose = FMath::SmoothStep(Release + J * PairLag, Release + J * PairLag + .078, Age);
+        if (Loose < 1.)
+            Strand(M, Float, FMath::Lerp(Catch.Jaw[J], Float, Loose), -Up * (1. + 2. * Loose));
+    }
+}
+
+void CastLine(Mesh &M, V Tip, double Time, double Tension, double Reach, double Trail)
 {
     const double Bob = FMath::Lerp(3. * sin(Time * 3), 7. * sin(Time * 16), Tension);
     V Float(-45, 205 - 43 * Tension + 8 * sin(Time * 2), -25 + Bob);
     const double Arc = sin(UE_DOUBLE_PI * Reach);
-    Float = FMath::Lerp(Tip, Float, Reach) + Right * (54 * Arc) + Up * (42 * Arc);
-    V A = Tip;
-    for (int I = 1; I <= 22; I++)
-    {
-        double F = I / 22.;
-        V B = FMath::Lerp(Tip, Float, F) + (Right * (14 - 10 * Tension) - Up * 9) *
-                                               (Reach * sin(F * UE_DOUBLE_PI));
-        // A narrow cool edge lets the strand cross pale water and sky.
-        const V Shade(1.65, .21, -.17);
-        M.Stem(A + Shade, B + Shade, 1.09, 1.09, Finish(0x26354a, .91), 5);
-        M.Stem(A, B, .79, .79, Finish(0xeadcb4, .7, 0, .45), 5);
-        A = B;
-    }
-    M.Oval(Float + Up * 6, V(6, 6, 10), 0xc33122, 10, true);
-    M.Stem(Float + Up * 7, Float + Up * 12, 6, 5, 0xffda8c);
+    // Keep a short drop below the actual tip even when the pole is on
+    // the fork. It trails the wrist on the way up and leads the cast.
+    const V Hang = Tip + Right * (23. * sin(Trail)) - Up * (24. * cos(Trail));
+    const V Marker = FMath::Lerp(Hang, Float + Up * 6., Reach) + Right * (56 * Arc) + Up * (34 * Arc);
+    Angling::Strand(M, Tip, Marker, (Right * (14 - 10 * Tension) - Up * 9) * Reach);
+    Angling::FloatMarker(M, Marker);
     if (Reach < 1)
         return;
     for (int J = 0; J < 3; J++)

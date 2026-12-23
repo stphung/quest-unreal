@@ -58,7 +58,8 @@ struct Crossing
 {
     float Start = 0, Stop = 1, Cut = .5, Out = 0, In = 0, Strides = 0;
     bool Room = false, Backtrack = false;
-    bool Pivot() const { return Out == -180; }
+    float PivotSpan = .19f;
+    bool Pivot() const { return FMath::Abs(Out) == 180.f; }
     float Progress(float T) const { return FMath::Clamp((T - Start) / (Stop - Start), 0.f, 1.f); }
     float Weight(float T) const;
     float Turn(float T) const;

@@ -922,6 +922,9 @@ fn reels_project_every_catch_in_order_even_when_the_session_ends() {
         run.render(events);
         let next = frame(&run);
         assert_eq!(next["catches"], json!(reported));
+        if run.state.is_fishing() {
+            assert_eq!(next["fish"]["swift"], false);
+        }
         observed.extend(reported);
         let done = next["fish"].is_null();
         frames.push(next);

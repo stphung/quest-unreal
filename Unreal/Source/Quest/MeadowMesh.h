@@ -137,6 +137,32 @@ class Mesh
                 Indices.Append({I-4, I-3, I, I, I-3, I+1});
     }
 
+    // Clip a moving object against a contained pool by guiding only the
+    // parts under its lip into the opening. Submerged points stay under the
+    // opaque water, clear of the planks and sides even on a long tail.
+    int32 FirstVertex() const { return Points.Num(); }
+#if !UE_BUILD_SHIPPING
+    TConstArrayView<V> VerticesSince(int32 Start) const
+    {
+        return TConstArrayView<V>(Points).RightChop(Start);
+    }
+#endif
+    void Immerse(int32 Start, V Pool, double Radius)
+    {
+        for (int32 I = Start; I < Points.Num(); ++I)
+        {
+            V &Point = Points[I];
+            const double Height = Point.Z - Pool.Z;
+            if (Height > 27.)
+                continue;
+            const V Radial(Point.X - Pool.X, Point.Y - Pool.Y, 0.);
+            const double Span = Radius + 48. * FMath::SmoothStep(7., 27., Height);
+            if (Radial.SizeSquared() > Span * Span)
+                Point = Pool + Radial.GetSafeNormal() * Span + V(0, 0, Height);
+            Point.Z = FMath::Max(Point.Z, Pool.Z - 12.);
+        }
+    }
+
     void GroundShade(double X, double Y, double Width, double Depth, float Opacity)
     {
         Glow(V(X, Y, 0), V(Width, 0, 0), V(0, Depth, 0), Finish(0x100d1d, 1, 0, Opacity));
@@ -428,8 +454,7 @@ void Cloister(Mesh &Stone, Mesh &Mist, int Variant);
 inline const V RodSocket(-32, -80, 113);
 inline const FQuat DockAngle = FRotator(0., 0., 112.).Quaternion();
 V Rod(Mesh &M, double Load = 0, double Crank = 0);
-void CastLine(Mesh &M, V Tip, double Time, double Tension, double Reach);
-void LandFish(Mesh &M, const FString &Name, const FString &Rarity, double Age, int Index, int Count);
+void CastLine(Mesh &M, V Tip, double Time, double Tension, double Reach, double Trail);
 void Landscape(Mesh &Ground, Mesh &Vista, Mesh &Pollen);
 struct Piece
 {

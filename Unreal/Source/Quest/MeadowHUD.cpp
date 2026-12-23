@@ -65,7 +65,10 @@ void AMeadowHUD::DrawHUD()
 
 void AMeadowHUD::DrawInterface()
 {
-    TGuardValue<Trials::View> Presentation(Run.Frame, ShownFrame.IsValid() ? ShownFrame : Run.Frame);
+    // The journal always reads the current account, even when the scene
+    // is still showing the previous blow or a fish on the line.
+    const bool LiveBook = Sheet && !Run.Object(TEXT("panel"));
+    TGuardValue<Trials::View> Presentation(Run.Frame, LiveBook || !ShownFrame ? Run.Frame : ShownFrame);
     if (!Canvas || HiddenUI)
         return;
     const double Scale = FMath::Min(Canvas->SizeX / 1600., Canvas->SizeY / 900.);
@@ -544,14 +547,20 @@ void AMeadowHUD::DrawInterface()
     Label(Ratio(Amount(TEXT("xp")), Amount(TEXT("goal"))) + TEXT("  XP"), 503, 801, 17, Mist, true);
     const bool OnRoad = Travel < (Fish ? .995f : .864f);
     const FString Foe =
-        OnRoad            ? (Fish               ? (Travel > .815 ? TEXT("Casting") : TEXT("Approaching the water"))
+        OnRoad            ? (Fish               ? (Travel > .83 ? TEXT("Casting")
+                                               : Travel >= .695 ? TEXT("Taking the rod")
+                                               : Travel >= .52 ? TEXT("Setting down the bucket")
+                                                               : TEXT("Approaching the water"))
                              : WalkPath.Room    ? TEXT("Through the halls")
                              : Dungeon          ? TEXT("Entering the dungeon")
                              : Arrived          ? TEXT("Back on the trail")
-                             : FromScene.Z == 1 ? (Travel < .137f && !Landings.IsEmpty() ? TEXT("Landing the catch")
-                                                    : Travel < .269f ? TEXT("Stowing the rod") : TEXT("Leaving the pier"))
+                             : FromScene.Z == 1 ? (Travel < Meadow::Angling::Rack && !Landings.IsEmpty() ? TEXT("Landing the catch")
+                                                    : Travel < Meadow::Angling::SetRod ? TEXT("Stowing the rod")
+                                                    : Travel < .475 ? TEXT("Picking up the bucket") : TEXT("Leaving the pier"))
                              : FromScene.Z == 2 ? (Retreat ? TEXT("Dungeon retreat") : TEXT("Leaving the dungeon"))
                                                 : TEXT("On the trail"))
+        : Fish && !Landings.IsEmpty() && CatchAge() <
+             (Landings.Last().Count > 1 ? 1.18 : 1.03) ? TEXT("Landing the catch")
         : Fish            ? Fish->GetStringField(TEXT("phase"))
         : Model.IsEmpty() ? Run.Text(TEXT("activity"))
                           : Model;

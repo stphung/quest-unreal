@@ -261,6 +261,7 @@ impl Session {
         json!({
             "spot":session.spot_name,"phase":format!("{:?}",session.phase),"ticksLeft":session.ticks_remaining,
             "total":session.total_fish,"caught":session.fish_caught.len(),
+            "swift":self.state.cached_god_item_bonuses.fishing_reduction_percent > 0.0,
             "last":session.fish_caught.last().map(|a|a.name.as_str()).unwrap_or_default(),
             "rank":fishing.rank, "tier":fishing.rank_name(), "maxRank":max,
             "catchCap":quest::fishing::get_max_fishing_rank(self.haven.fishing_rank_bonus()),

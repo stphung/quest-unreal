@@ -16,7 +16,11 @@ Take color cues from Quest. The Meadow is blue sky, sun, green rolling grassland
 
 Keep the floor, silhouette of the skyline and camera still while the character walks off the current stage. A short fade conceals the swap of geometry, lights and shadows. Fade the local information panel with its location. Keep health, controls and simulation time live. Select slight variations in bearing and stride timing from a local stream independent of game randomness.
 
-At the shore the character slings the weapon, plants both feet, takes the rod and casts. At the final catch the character sets the rod into the fork, turns and walks back along the pier toward the same lantern visible on the trail. On dungeon victory the doors open behind the defeated boss. A retreat leaves the living enemy in the chamber and turns the hero away. Follow the hero along a continuous gallery for consecutive cleared cells. End the walk at the next unexplored room. Use the revealed map state and active speed bonus supplied by Quest. Keep the outgoing creature in its own rig while its reaction finishes, including encounters with another member of the same species.
+At the shore the character slings the weapon, carries the bucket, bends to lower it by its handle and takes the rod after letting go. Attach the handle to the solved glove while moving and leave the bucket on the planks during a cast. Each real catch follows a leader from the flexing tip. A double catch uses two hooks. Release each fish above the opening and settle the last visible fin in the water. Rack the rod before lifting the full bucket, turning with both hands and walking back toward the lantern.
+
+A spot can empty while the hero is still arriving. Queue the recorded catches for the first available cast. Use the active fishing speed bonus from the game to pace the gesture. Keep each award, save and input on the original tick. Character and Journey read the live state, even during a delayed reel. Discard presentation state on a change of character. There is no new persistent item or currency.
+
+On dungeon victory the doors open behind the defeated boss. A retreat leaves the living enemy in the chamber and turns the hero away. Follow the hero along a continuous gallery for consecutive cleared cells. End the walk at the next unexplored room. Use the revealed map state and active speed bonus supplied by Quest. Keep the outgoing creature in its own rig while its reaction finishes, including encounters with another member of the same species.
 
 ## Animation
 

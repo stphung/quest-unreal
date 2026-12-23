@@ -102,6 +102,12 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
             Destination = Fishing   ? FishingSpot
                           : Dungeon ? Maze->GetStringField(TEXT("name"))
                                     : Run.Text(TEXT("place"));
+            if (Fishing)
+            {
+                const auto Fish = Run.Object(TEXT("fish"));
+                if (!Fish->TryGetBoolField(TEXT("swift"), SwiftAngler))
+                    SwiftAngler = Appearance && Appearance->Boots.Is(TEXT("Sleipnir"));
+            }
             RoomStart = -10;
         }
         else
@@ -133,13 +139,15 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                 {
                     // Lower the line onto its rest, pivot in two steps, then
                     // walk down the pier. Reach the lane from the near bank.
-                    WalkPath = {.416f, 1, .731f, -180, 31.f + Bend, 3};
-                    TravelDuration = 3.28f;
+                    WalkPath = {.596f, 1, .808f, 180, 31.f + Bend, SwiftAngler ? 2.f : 3.f, false, false, .145f};
+                    TravelDuration = Meadow::Angling::ReturnSeconds / (SwiftAngler ? Meadow::Angling::SwiftTempo : 1.f);
                 }
                 else if (Fishing)
                 {
-                    WalkPath = {0, .736f, .363f, -8.f + Bend, 0, 3};
-                    TravelDuration = 3.01f;
+                    // Keep the walk's cadence. Plant, crouch and set down
+                    // the bucket before taking the pole off its supports.
+                    WalkPath = {0, .54f, .267f, -8.f + Bend, 0, SwiftAngler ? 2.f : 3.f};
+                    TravelDuration = 4.11f / (SwiftAngler ? Meadow::Angling::SwiftTempo : 1.f);
                 }
                 else if (FromScene.Z == 2)
                 {

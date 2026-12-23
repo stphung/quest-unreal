@@ -330,7 +330,7 @@ float Crossing::Turn(float T) const
 {
     if (!Pivot())
         return 0;
-    return FMath::Clamp((T - (Start - .19f)) / .19f, 0.f, 1.f);
+    return FMath::Clamp((T - (Start - PivotSpan)) / PivotSpan, 0.f, 1.f);
 }
 
 double Crossing::Angle(float T) const

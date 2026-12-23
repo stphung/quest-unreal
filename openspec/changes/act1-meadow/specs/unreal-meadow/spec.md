@@ -35,7 +35,15 @@ The renderer SHALL connect locations and encounters with animation that runs alo
 #### Scenario: Fishing
 
 - **WHEN** the player discovers a fishing spot or finishes fishing
-- **THEN** the character walks between the trail and pier, switches between weapon and rod, and leaves the rod on its rest before turning toward shore and walking back past the lantern
+- **THEN** the character carries the empty bucket onto the pier and sets it down before taking the rod
+- **AND** after the final catch the character leaves the rod on its rest, lifts the bucket by the handle and carries it back past the lantern
+
+#### Scenario: A catch while the hero is setting up
+
+- **WHEN** one or more catches occur while the hero is still arriving or finishing another reel
+- **THEN** Quest awards the original fish on the original ticks and the hero lands each one in order when the rod is available
+- **AND** each fish follows its hook from the water and drops into the bucket, including both fish in a pair
+- **AND** reading Character or Journey shows live information and preserves the catch and departure animations
 
 #### Scenario: Dungeon
 

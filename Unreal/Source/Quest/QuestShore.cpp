@@ -298,7 +298,12 @@ struct Landing : Scene
             for (int J : {-1, 1})
             {
                 V Post(S * 111, -249 + J * 215, -46);
-                Mooring(Ground, Post);
+                // The outer plank on the near side is the angler's working
+                // space. Keep the short pile below it, clear of the pail.
+                if (S == -1 && J == 1)
+                    Ground.Stem(Post, Post + Up * 23, 19, 18, Bark, 17);
+                else
+                    Mooring(Ground, Post);
                 Eddy(Post, 28, Finish(Site.Shallows, .7, 0, .4));
             }
         // The tip overhangs the water. Both rests and the diagonal brace

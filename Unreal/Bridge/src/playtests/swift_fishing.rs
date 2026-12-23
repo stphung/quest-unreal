@@ -66,6 +66,9 @@ fn encounter(seed: u64, quick_exit: bool) -> Option<Shots> {
         dismiss(&mut s);
         let hud = frame(&mut s, events);
         assert!(hud["panel"].is_null());
+        if s.state.is_fishing() {
+            assert_eq!(hud["fish"]["swift"], true);
+        }
         let caught = s.state.fishing.total_fish_caught - previous;
         assert_eq!(hud["catches"].as_array().unwrap().len(), caught as usize);
         if caught > 0 {

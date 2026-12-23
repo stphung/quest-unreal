@@ -18,7 +18,41 @@ ROOT = Path(__file__).resolve().parents[1]
 TAKES = ROOT / "Saved" / "ArtReview"
 LOGS = ROOT / "Saved" / "Playtests"
 DEFAULT = ("Entrance", "Escape", "Pond", "Return", "Trail", "Room", "Handoff")
+TRIPS = ("FishingTrip", "SwiftPond", "SwiftReels")
 TAG = "Quest route "
+
+
+def fishing_runs():
+    """Only count species present in the actual recorded pairs."""
+    runs = []
+    species = set()
+    for path in sorted(TAKES.glob("Reel*.json")):
+        tape = json.loads(path.read_text())
+        pairs = [s["catches"] for s in tape.values() if s.get("catches")]
+        assert len(pairs) == 1 and len(pairs[0]) == 2, (path, pairs)
+        names = [name for name, _ in pairs[0]]
+        assert path.stem[4:] in {"".join(c for c in n if c.isalpha()) for n in names}, path
+        species.update(names)
+        runs.append(path.stem)
+    assert len(runs) == len(species) == 25, "regenerate the complete set of double catches"
+    return [*TRIPS, "DryLand", *runs]
+
+
+def check_book(name, plain, book):
+    """Toggling the character sheet or journal must not consume a catch."""
+    def records(path):
+        return [line.split("Quest ")[-1] for line in path.read_text(errors="replace").splitlines()
+                if any(k in line for k in (TAG, "Quest pail ", "Quest clearance ", "Quest immersion "))]
+    pages = [tuple(map(int, line.split("Quest read book ")[-1].split()))
+             for line in book.read_text(errors="replace").splitlines() if "Quest read book " in line]
+    assert {p for _, p, _ in pages} == {0, 2}, (name, "overlay not exercised")
+    if name == "SwiftPond":
+        assert any(n >= 2 for _, _, n in pages), (name, "both queued pairs must overlap a page")
+    a, b = records(plain), records(book)
+    assert len(a) == len(b) > 0, (name, "different trace lengths", len(a), len(b))
+    for before, after in zip(a, b):
+        assert before == after, (name, "book changed motion", before, after)
+    print(f"  {len(pages)} frames reading Character or Journey   identical motion", flush=True)
 
 
 @dataclass(frozen=True)
@@ -52,26 +86,116 @@ class Sample:
                    tuple(n[12:15]), tuple(n[15:18]), n[18], *map(int, n[19:24]), n[24])
 
 
-def run(name, port):
+def run(name, port, read_book=False):
     engine = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9")) / "Engine"
     editor = engine / "Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
     LOGS.mkdir(parents=True, exist_ok=True)
-    log = LOGS / f"Walk-{name}.log"
+    log = LOGS / f"{'Book' if read_book else 'Walk'}-{name}.log"
     cmd = [editor, ROOT / "Quest.uproject", "-game", "-nullrhi", "-unattended",
            "-NoSplash", "-NoSound", "-NoP4", "-QuestReview", "-QuestMotion",
            f"-QuestTake={name}", "-QuestRouteAudit", "-stdout", "-FullStdOutLogOutput",
            "-ExecCmds=t.MaxFPS 0", f"-ModelContextProtocolPort={port}"]
+    if read_book:
+        cmd.append("-QuestReadBook")
     with log.open("w") as stream:
         subprocess.run(cmd, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT,
                        timeout=360, check=True, env=env)
     return log
 
 
+def check_pail(name, lines, samples, states):
+    """Check solved wrist/prop positions, including a catch on the last fishing tick."""
+    records, clearance, submerged = {}, {}, {}
+    for line in lines:
+        if "Quest immersion " in line:
+            t, index, low, gap, fish = line.split("Quest immersion ")[-1].split(maxsplit=4)
+            assert float(gap) > 0., (name, t, fish, "fish intersects rim", gap)
+            if float(low) < 0.:
+                submerged[float(t), int(index)] = fish
+        if "Quest clearance " in line:
+            frame, mesh, knee = line.split("Quest clearance ")[-1].split()
+            clearance[int(frame)] = (float(mesh), float(knee))
+        if "Quest pail " not in line:
+            continue
+        row = [float(n) for n in line.split("Quest pail ")[-1].split()]
+        assert len(row) == 15 and all(math.isfinite(v) for v in row), line
+        records[int(row[0])] = row[1:]
+    assert set(records) == {s.frame for s in samples if s.rod}, (name, "pail missing or stale trace")
+    if not records:
+        return
+
+    assert set(clearance) == set(records), (name, "missing pail clearance checks")
+    worst = min((min(values), frame) for frame, values in clearance.items())
+    assert worst[0] >= 0., (name, "bucket intersects armor or leg", worst)
+    # Use the actual component positions on the middle resting frame as
+    # a reference rather than baking world coordinates into this check.
+    resting = [row[:3] for row in records.values() if abs(row[2] + 3) < .01]
+    assert resting, (name, "pail never touched down")
+    dock = resting[len(resting) // 2]
+    carried, moving, shared = [], [], []
+    seen, previous = 0, -1.
+    for i, row in records.items():
+        p = row[:3]
+        hinge, grip, rack, rod, count, age, line, landing, share, assist, contents = row[3:]
+        sample = samples[i]
+        assert hinge < .02, (name, i, "detached handle", hinge)
+        assert p[2] >= -3.1, (name, i, "pail through deck", p)
+        if p[2] > -2.9:
+            carried.append((grip, i))
+        if share >= .999:
+            shared.append((assist, i))
+        if age >= 0:
+            assert count and landing, (name, i, "missing catch")
+            if age <= .6:
+                assert line, (name, i, "line missing during reel")
+            if age < 1.6:
+                moving.append((math.dist(p, dock), i))
+            if previous < 0 or age < previous:
+                seen += int(count)
+        previous = age
+        if sample.arrived and sample.travel >= 1:
+            assert rod < .1, (name, i, "lost pole", rod)
+            assert math.dist(p, dock) < .1, (name, i, "bucket drift", p)
+        if not sample.arrived and abs(sample.angle) >= 175:
+            assert p[2] > 1. and rack < .1 and share >= .99, (name, i, "not carrying bucket away")
+            if seen:
+                assert contents, (name, i, "walking off without the catch")
+        if i - 1 in records:
+            step = math.dist(p, records[i-1][:3])
+            assert step < 38., (name, i, "bucket jump", step)
+    assert max(carried, default=(0,))[0] < .2, (name, "lost handle", max(carried))
+    assert max(shared, default=(0,))[0] < 2., (name, "lost second grip", max(shared))
+    assert max(moving, default=(0,))[0] < .1, (name, "bucket moved during catch", max(moving))
+    if name in TRIPS:
+        # A fixed prop left on the dock would otherwise pass the resting
+        # and clearance checks. Both walks must carry it by the handle.
+        first, last = min(records), max(records)
+        # At the first fraction of lift, vertical displacement can be
+        # smaller than a millimeter. Use the exact logged resting height.
+        grounded = [i for i, row in records.items() if row[2] == dock[2]]
+        put, lift = min(grounded), max(grounded)
+        assert first < put < lift < last and shared, (name, "missing lift or set-down")
+        assert not records[first][-1] and records[last][-1], (name, "wrong contents on arrival or exit")
+        assert all(row[5] < .1 for i, row in records.items() if i < put or i > lift), (
+            name, "pole taken before set-down or held on departure")
+        assert all(math.dist(records[i][:3], dock) < .1 for i in range(put, lift + 1)), (
+            name, "bucket moved while fishing")
+        assert all(put < i < lift for i, row in records.items() if row[7]), (name, "fish before pail")
+    if name in TRIPS or name.startswith("Reel"):
+        expected = [fish for v in states for fish, _ in v.get("catches", [])]
+        entered = [fish for _, fish in sorted(submerged.items())]
+        assert seen == len(expected) > 0, (name, seen, expected)
+        assert entered == expected, (name, "catch order entering bucket", entered, expected)
+    print(f"  {len(records)} pail frames   {len(carried)} carried   {len(shared)} two hands   "
+          f"{seen} fish   {worst[0]:.2f} cm minimum clearance", flush=True)
+
+
 def check(name, log, verbose=False):
     take = json.loads((TAKES / f"{name}.json").read_text())
     tick = next(iter(take.values()))["tickMs"]
-    samples = [Sample.read(line) for line in log.read_text(errors="replace").splitlines() if TAG in line]
+    lines = log.read_text(errors="replace").splitlines()
+    samples = [Sample.read(line) for line in lines if TAG in line]
     assert len(samples) == math.ceil(len(take) * tick * .03), (name, len(samples), len(take), log)
     assert all(s.frame == i for i, s in enumerate(samples)), f"{name} skipped frames"
     assert max(s.drift for s in samples) < .01, f"{name} moved the ground or sky"
@@ -120,20 +244,21 @@ def check(name, log, verbose=False):
     assert max(air, default=(0,))[0] < 2, (name, "both boots off ground", max(air))
     if name in DEFAULT and name != "Handoff":
         assert seams, f"{name} never travelled"
-    if name == "FishingTrip":
+    check_pail(name, lines, samples, states)
+    if name in TRIPS:
         # The real-time simulation caught the fish. Verify the entire
         # presentation, from an adventuring lane back to a live enemy.
         assert len(seams) == 2, (name, seams)
-        into, out = seams
+        into, out = seams[:2]
         assert (samples[into].origin, samples[into].target) == (0, 1)
         assert (samples[out].origin, samples[out].target) == (1, 0)
-        assert any(s.angle < -175 and s.rod for s in samples[into:out])
+        assert any(abs(s.angle) > 175 and s.rod for s in samples[into:out])
         assert all(s.rod and not s.enemy for s in samples[into:out])
         assert all(not s.rod for s in samples[:into] + samples[out:])
         assert any(s.enemy for s in samples[out:] if s.travel >= 1)
         assert any(f.get("catches") for f in states)
     if name == "DryLand":
-        assert seams and any(s.rod and s.angle < -175 for s in samples)
+        assert seams and any(s.rod and abs(s.angle) > 175 for s in samples)
         assert all(not s.rod for s in samples[seams[0]:])
     if name == "VictoryRoad":
         assert any(abs(s.door) > 65 and not s.retreat for s in samples)
@@ -152,13 +277,20 @@ def check(name, log, verbose=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("takes", nargs="*", default=DEFAULT)
+    parser.add_argument("takes", nargs="*")
+    parser.add_argument("--fishing", action="store_true", help="round trips, book interruptions and all 25 species")
+    parser.add_argument("--book", action="store_true", help="repeat with Character and Journey toggled")
     parser.add_argument("--port", type=int, default=8057)
     parser.add_argument("--logs", action="store_true", help="use existing Unreal route traces")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
-    for key in args.takes:
+    if args.takes and args.fishing:
+        parser.error("use --fishing without individual takes")
+    for key in (fishing_runs() if args.fishing else args.takes or DEFAULT):
         if not key.isidentifier() or not (TAKES / f"{key}.json").is_file():
             parser.error(f"Missing recording {key}")
         path = LOGS / f"Walk-{key}.log" if args.logs else run(key, args.port)
         check(key, path, args.verbose)
+        if args.book or (args.fishing and key in TRIPS):
+            overlay = LOGS / f"Book-{key}.log" if args.logs else run(key, args.port, read_book=True)
+            check_book(key, path, overlay)
