@@ -38,7 +38,7 @@ void ResetPose(UPoseableMeshComponent *Rig, FVector Location)
 // sharing them with the armor so a sleeve and a bracer cannot drift apart.
 FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat Wrist,
                  UProceduralMeshComponent *Pad, UProceduralMeshComponent *Cuff,
-                 UProceduralMeshComponent *Glove, const FQuat &Chest, double Burden)
+                 UProceduralMeshComponent *Glove, const FQuat &Chest, double Burden, double ElbowOut = 0.)
 {
     const FName Upper = Right ? TEXT("SwordArm") : TEXT("GuardArm");
     const FName Lower = Right ? TEXT("Forearm") : TEXT("GuardForearm");
@@ -66,7 +66,7 @@ FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat 
     const double D = FMath::Clamp(Delta.Size(), FMath::Abs(L1 - L2) + 1., L1 + L2 - 1.6);
     const double Along = (L1 * L1 - L2 * L2 + D * D) / (2 * D);
     const double Out = sqrt(FMath::Max(0., L1 * L1 - Along * Along));
-    const FVector Pole(Right ? -.69 : .81, -.73, -1.);
+    const FVector Pole(Right ? -.69 : .81 + .62 * ElbowOut, -.73, -1.);
     const FVector BendDir = FVector::VectorPlaneProject(Pole, Axis).GetSafeNormal();
     const FVector Joint = A.GetLocation() + Axis * Along + BendDir * Out;
     const FVector Hand = A.GetLocation() + Axis * D;
@@ -1178,7 +1178,19 @@ void AMeadowHUD::Pose()
     Free = FMath::Lerp(Free, Guide, Support);
     Free = FMath::Lerp(Free, Hand + RodRotation.GetUpVector() * 23, Grip);
     Free = FMath::Lerp(Free, Base + FVector(44, -19, 102), Stooping);
-    Free = FMath::Lerp(Free, Hand + FVector(20., 0, 0), Share);
+    // Start the free hand outside the hip as the hero straightens.
+    // Sweep around the belt instead of reaching straight through the
+    // chest to the far side. Finish on the actual moving crosspiece.
+    if (Leaving)
+    {
+        const double Reach = Motion(TurnPhase, 0., .88);
+        const FVector Side = Base + FVector(52., -14., 106.);
+        const FVector Around = Base + FVector(82., 80., 132.);
+        const FVector Assist = Hand + FVector(20., 0, 0);
+        const auto Path = FMath::Lerp(FMath::Lerp(Side, Around, Reach),
+                                      FMath::Lerp(Around, Assist, Reach), Reach);
+        Free = FMath::Lerp(Free, Path, Motion(Travel, LiftPail, WalkPath.Start - WalkPath.PivotSpan));
+    }
     auto LeftWrist = FRotator(0, -9 * (1 - Carrying),
                                 FMath::Lerp(AtRoster ? 57. : -17. * Guard, 68 + 15 * Step, Carrying))
                          .Quaternion();
@@ -1186,7 +1198,8 @@ void AMeadowHUD::Pose()
     LeftWrist = FQuat::Slerp(LeftWrist, RodRotation, Grip);
     LeftWrist = FQuat::Slerp(LeftWrist, FRotator(0, 90, 90).Quaternion(), Share);
     const FVector GuardPalm =
-        PlaceArm(HeroRig, false, Free, LeftWrist, GuardShoulder, OffHand, LeftGlove, Chest, Share);
+        PlaceArm(HeroRig, false, Free, LeftWrist, GuardShoulder, OffHand, LeftGlove, Chest, Share,
+                 Leaving ? PivotWeight * (1. - Share) : 0.);
     FitPlate(GuardShoulder, GuardShoulder, GuardPalm, 1);
     // The HUD can tick after the component tick. Commit skin and rigid
     // pieces together so a fast downswing cannot expose last frame's palm.

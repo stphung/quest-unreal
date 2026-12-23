@@ -109,13 +109,16 @@ def run(name, port, read_book=False):
 
 def check_pail(name, lines, samples, states):
     """Check solved wrist/prop positions, including a catch on the last fishing tick."""
-    records, clearance, submerged = {}, {}, {}
+    records, clearance, submerged, belt = {}, {}, {}, {}
     for line in lines:
         if "Quest immersion " in line:
             t, index, low, gap, fish = line.split("Quest immersion ")[-1].split(maxsplit=4)
             assert float(gap) > 0., (name, t, fish, "fish intersects rim", gap)
             if float(low) < 0.:
                 submerged[float(t), int(index)] = fish
+        if "Quest belt " in line:
+            frame, glove, cuff = line.split("Quest belt ")[-1].split()
+            belt[int(frame)] = (float(glove), float(cuff))
         if "Quest clearance " in line:
             frame, mesh, knee = line.split("Quest clearance ")[-1].split()
             clearance[int(frame)] = (float(mesh), float(knee))
@@ -160,6 +163,9 @@ def check_pail(name, lines, samples, states):
         if sample.arrived and sample.travel >= 1:
             assert rod < .1, (name, i, "lost pole", rod)
             assert math.dist(p, dock) < .1, (name, i, "bucket drift", p)
+        if not sample.arrived and abs(sample.angle) > 0:
+            assert i in belt, (name, i, "missing belt check in turn")
+            assert all(0 <= gap < 1000 for gap in belt[i]), (name, i, "support hand inside belt", belt[i])
         if not sample.arrived and abs(sample.angle) >= 175:
             assert p[2] > 1. and rack < .1 and share >= .99, (name, i, "not carrying bucket away")
             if seen:

@@ -107,6 +107,25 @@ void AMeadowHUD::TraceJourney(int Frame)
                 Bones = FMath::Min(Bones, Distance(FMath::Lerp(Thigh, Knee, K / 8.)) - 15.);
         }
         UE_LOG(LogTemp, Display, TEXT("Quest clearance %d %.3f %.3f"), Frame, Gap, Bones);
+        if (!OnLocation && WalkPath.Turn(Travel) > 0)
+        {
+            // Jerkin's widest belt (Megingjord) spans 122..143 in
+            // chest space. Measure the actual glove and cuff vertices
+            // after the pivot so a palm outside cannot hide a buried wrist.
+            auto BeltGap = [&](UProceduralMeshComponent *Part) {
+                double Nearest = 1000.;
+                const auto &Jacket = Body->GetComponentTransform();
+                const auto &World = Part->GetComponentTransform();
+                if (const auto *Section = Part->GetProcMeshSection(0))
+                    for (const auto &Vertex : Section->ProcVertexBuffer)
+                    {
+                        const auto V = Jacket.InverseTransformPosition(World.TransformPosition(Vertex.Position));
+                        Nearest = FMath::Min(Nearest, FMath::Max3(V.Size2D() - 33., 122. - V.Z, V.Z - 143.));
+                    }
+                return Nearest;
+            };
+            UE_LOG(LogTemp, Display, TEXT("Quest belt %d %.3f %.3f"), Frame, BeltGap(LeftGlove), BeltGap(OffHand));
+        }
         const FVector Rod = RodPart->GetComponentLocation();
         const double Age = Landings.IsEmpty() ? -1. : CatchAge();
         const int32 Count = Landings.IsEmpty() ? 0 : Landings.Num();
