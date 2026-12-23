@@ -343,6 +343,11 @@ void AMeadowHUD::DrawInterface()
         }
     }
     const auto Book = Run.Object(TEXT("journal"));
+    if (Sheet && Book && !Run.Object(TEXT("panel")))
+    {
+        CharacterSheet(Book);
+        return;
+    }
     auto Fit = [](const FString &S, float Max, float W) {
         return FMath::Min(Max, W / (.54f * FMath::Max(1, S.Len())));
     };
@@ -571,124 +576,6 @@ void AMeadowHUD::DrawInterface()
         Box(800-Width*.5,Y-23,Width,46,Ink);
         Label(Notice,800,Y,Fit(Notice,21,Width-45),Gold,true);
     }
-    if (Sheet && Book)
-    {
-        const double Left=66;
-        Box(0,0,1600,900,{.001,.006,.01,.30});
-        Box(Left,70,823,761,{.004,.011,.022,.978});
-        Box(Left,70,823,3,Gold);
-        const TCHAR *Tabs[]={TEXT("CHARACTER"),TEXT("EQUIPMENT"),TEXT("JOURNEY"),TEXT("BATTLE LOG")};
-        for(int I=0; I<4; ++I)
-        {
-            const double X=Left+114+I*197;
-            Label(Tabs[I],X,119,17,SheetPage==I?Gold:Mist,true,true,115);
-            if(SheetPage==I)
-            {
-                Box(X-77,149,154,2,Gold);
-                Diamond(X,150,5,Gold);
-            }
-        }
-        Line(98,153,855,153,{.54,.39,.16,.64});
-        auto TitleLine = [&](const FString &Value) {Label(Value,103,205,Fit(Value,31,720),Paper);};
-        auto Pair = [&](const FString &Name,const FString &Value,double X,double Y) {
-            Label(Name,X,Y,18,Mist,false,false);
-            Label(Value,X+175,Y,Fit(Value,20,188),Paper);
-        };
-        if (SheetPage==0)
-        {
-            TitleLine(HeroName+TEXT("   /   ")+Run.Text(TEXT("rank")));
-            Label(FString::Printf(TEXT("P%d  %s      /      %s at level %d"),Num(TEXT("prestige")),
-                    *Book->GetStringField(TEXT("prestigeTier")), *Run.Text(TEXT("tier")),Num(TEXT("required"))),
-                    103,248,19,Gold);
-            const auto &Attrs=Book->GetArrayField(TEXT("attributes"));
-            for (int I=0;I<Attrs.Num();I++)
-            {
-                const auto &Attr=Attrs[I]->AsArray();
-                const double X=103+I%3*253,Y=300+I/3*56;
-                Box(X,Y-23,239,46,{.021,.041,.062,1});
-                Label(Attr[0]->AsString(),X+16,Y,17,Gold);
-                Label(Attr[1]->AsString(),X+92,Y,21,Paper);
-            }
-            Label(TEXT("BASE STATS WITH EQUIPMENT"),103,425,16,Gold,false,true,115);
-            const auto &Rows=Book->GetArrayField(TEXT("derived"));
-            for(int I=0;I<Rows.Num();I++)
-            {
-                const auto &Row=Rows[I]->AsArray();
-                Pair(Row[0]->AsString(),Row[1]->AsString(),103+I%2*384,470+I/2*43);
-            }
-            Label(TEXT("PRESTIGE BONUS"),103,655,16,Gold,false,true,115);
-            Label(Book->GetStringField(TEXT("prestigeBonus")),103,694,19,Paper);
-            Label(FString::Printf(TEXT("Level %d    /    %.0f of %.0f XP"),Num(TEXT("level")),Amount(TEXT("xp")),Amount(TEXT("goal"))),
-                103,735,18,Mist);
-        }
-        else if (SheetPage==1)
-        {
-            const auto &Slots=Run.Frame->GetArrayField(TEXT("equipment"));
-            const auto &Enhance=Book->GetArrayField(TEXT("enhancements"));
-            for(int I=0; I<Slots.Num();I++)
-            {
-                const auto &Row=Slots[I]->AsArray();
-                const double Y=206+82*I;
-                const FString Rarity=Row[3]->AsString(), Name=Row[1]->AsString();
-                const Tint Dye=Rarity==TEXT("Legendary")?Gold:Rarity==TEXT("Epic")?Tint(.77,.44,1):
-                        Rarity==TEXT("Rare")?Blue:Rarity==TEXT("Magic")?Jade:Paper;
-                FString Slot=Row[0]->AsString();
-                const int Enhanced=Enhance[I]->AsNumber();
-                if(Enhanced) Slot+=FString::Printf(TEXT(" +%d"),Enhanced);
-                Label(Slot,102,Y,17,Gold);
-                Label(Name,259,Y,Fit(Name,22,458),Name==TEXT("Empty")?Mist:Dye);
-                Label(Rarity,790,Y,15,Dye,true,true,65);
-                if (Row.Num()>=6 && !Rarity.IsEmpty())
-                {
-                    const FString Detail=Row[4]->AsString()+TEXT("     ")+Row[5]->AsString();
-                    Label(Detail,103,Y+32,Fit(Detail,17,726),Mist,false,false);
-                }
-                if (I+1<Slots.Num()) Line(102,Y+55,849,Y+55,{.092,.13,.165,1});
-            }
-        }
-        else if (SheetPage==2)
-        {
-            TitleLine(Run.Text(TEXT("zone"))+TEXT("     /     ")+Run.Text(TEXT("place")));
-            FString Goal=Book->GetStringField(TEXT("hint"));
-            if(Goal.IsEmpty()) Goal=TEXT("Next boss     /     ")+Run.Text(TEXT("guardian"));
-            Label(Goal,103,249,Fit(Goal,21,729),Book->GetBoolField(TEXT("ready"))?Jade:Gold);
-            const auto &Rows=Book->GetArrayField(TEXT("path"));
-            const double Space=FMath::Min(45.,392./Rows.Num());
-            for(int I=0;I<Rows.Num();I++)
-            {
-                const auto &Row=Rows[I]->AsArray();
-                const double Y=302+I*Space;
-                Diamond(109,Y,4,Gold);
-                Label(Row[0]->AsString(),132,Y,18,Mist,false,false);
-                Label(Row[1]->AsString(),323,Y,19,Paper);
-            }
-            const FString Note=Book->GetStringField(TEXT("advice"));
-            if(!Note.IsEmpty()) Label(Note,103,699,Fit(Note,17,727),Gold);
-            Label(FString::Printf(TEXT("%d achievements      /      %d dungeons      /      %d challenge wins"),
-                Book->GetIntegerField(TEXT("unlocked")), Book->GetIntegerField(TEXT("dungeons")),
-                Book->GetIntegerField(TEXT("wins"))),103,735,18,Mist);
-        }
-        else
-        {
-            TitleLine(TEXT("Latest encounters"));
-            const auto &Rows=Book->GetArrayField(TEXT("log"));
-            if(Rows.IsEmpty()) Label(TEXT("Waiting for the first encounter"),103,260,19,Mist);
-            for(int I=0;I<Rows.Num();I++)
-            {
-                const auto &Row=Rows[I]->AsArray();
-                FString S=Row[0]->AsString();
-                while(!S.IsEmpty() && S[0]>0x2600) S.RightChopInline(1);
-                const double Y=263+I*51;
-                const auto Color=Row[1]->AsBool()?Gold:Row[2]->AsBool()?Jade:Coral;
-                Box(103,Y-10,3,20,Color);
-                Label(S.TrimStartAndEnd(),125,Y,Fit(S,19,716),Paper,false,false);
-            }
-        }
-        Line(100,765,850,765,{.51,.36,.13,.6});
-        Label(TEXT("[← →]    Change page        [Esc]    Close"),103,797,17,Mist);
-        Label(TEXT("Play continues"),777,797,16,Jade,true);
-    }
-
     if (auto Panel = Run.Object(TEXT("panel")))
     {
         const Trials::List *Area = nullptr, *Rows = nullptr;

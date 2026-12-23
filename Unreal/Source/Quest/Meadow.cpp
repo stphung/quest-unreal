@@ -587,7 +587,7 @@ void AMeadowHUD::Pose()
     const Trials::View *Story = nullptr;
     const bool Dialogue = Page && Page->TryGetObjectField(TEXT("decision"),Story);
     const bool Select = Page && Page->HasField(TEXT("lobby"));
-    const float Goal = (Dialogue || Select) ? 1.f : 0.f;
+    const float Goal = (Dialogue || Select || (Sheet && !Page)) ? 1.f : 0.f;
     if (Goal != FocusGoal)
     {
         FocusFrom = FocusAmount;

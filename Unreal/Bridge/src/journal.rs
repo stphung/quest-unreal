@@ -511,7 +511,7 @@ impl Session {
         json!({
             "title":self.title(),"prestigeTier":tier.name,
             "power":s.cached_power_rating as u64,"xpPerHour":xp_rate,"levelEta":eta(remaining),
-            "prestigeEta":prestige_eta,"prestigeBase":tier.multiplier,
+            "prestigeEta":prestige_eta,"prestigeBase":tier.multiplier,"nextPrestigeRank":next.rank,
             "prestigeMultiplier":quest::DerivedStats::prestige_multiplier(tier.multiplier, &s.attributes),
             "nextPrestigeBonus":next.multiplier - tier.multiplier,"nextUnlocks":prestige_unlocks(next.rank),
             "deep":deep, "missionEta":mission_eta, "nextCoreEta":next_core_eta, "gearPower":gear_power,

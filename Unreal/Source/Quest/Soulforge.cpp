@@ -17,6 +17,8 @@ FString Level(int Number)
 {
     return FString::Printf(TEXT("+%d"), Number);
 }
+} // namespace
+
 void SlotSign(Board &B, P O, int Id, C Ink, double W)
 {
     auto Pt = [&](double X, double Y) { return O + P(X, Y) * W; };
@@ -77,6 +79,8 @@ void SlotSign(Board &B, P O, int Id, C Ink, double W)
     }
 }
 
+namespace
+{
 void Firelight(Board &B, const View &Anim, bool Good, bool Bad)
 {
     double Shake = Anim->GetNumberField(TEXT("shake"));

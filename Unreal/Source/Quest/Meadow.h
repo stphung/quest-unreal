@@ -205,6 +205,7 @@ class AMeadowHUD : public AHUD
     bool LegendaryNotice = false;
     void CombatPose();
     void DrawInterface();
+    void CharacterSheet(const Trials::View &Book);
     FQuestSession Run;
     Trials::Memory Challenge;
     bool Ready = false, Sheet = false, HiddenUI = false, Reviewing = false;
