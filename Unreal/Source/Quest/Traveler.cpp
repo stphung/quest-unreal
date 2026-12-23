@@ -613,7 +613,7 @@ void Blade(Mesh &M, const Piece &Weapon)
     // Keep the grip pinned to the hand and cant the lance slightly out
     // of plane so the butt clears the tassets. Preserve the strike depth.
     const V Axis = Spear ? LanceAxis : Up;
-    const double End = Spear ? LanceTip : Great ? 157 : Dagger ? 72 : Worn ? 128 : 94;
+    const double End = Weapon.BladeEnd();
     const double Pommel = Spear ? -62 : Great ? -36 : -22;
     M.Stem(Axis * Pommel, Axis * 24, 3.8, 3.6, Leather);
     M.Stem(Axis * (Pommel - 7), Axis * (Pommel - 1), 2.6, 5.7, Edge, 6);

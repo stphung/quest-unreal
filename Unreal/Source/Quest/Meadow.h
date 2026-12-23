@@ -35,6 +35,12 @@ struct Catch
     FString Name, Rarity;
     int Index, Count;
 };
+struct EdgeFrame
+{
+    double At;
+    FVector Grip;
+    FQuat Aim;
+};
 struct Notice
 {
     double At;
@@ -260,6 +266,9 @@ class AMeadowHUD : public AHUD
     int32 SheetPage = 0;
     bool Critical = false;
     FString Model, Notice;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sheen;
+    TArray<QuestCombat::EdgeFrame> EdgeHistory;
+    void EdgeLight(bool Visible);
     void CastSpell(FVector Mouth);
     void StrikeSparks(double Age, bool Player);
     void ReceiveStep(int OldLevel);

@@ -430,6 +430,7 @@ void AMeadowHUD::BeginPlay()
     HeroRig->SetMaterial(0, Surface);
     Sparks = MakePart(false);
     CounterSparks = MakePart(false);
+    Sheen = MakePart(false);
     Spell = MakePart(false);
     for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, Shoulder, GuardShoulder, OffHand, Vambrace, Body,
                       Headgear, Sword, Scarf, LeftGlove, RightGlove})
@@ -515,6 +516,8 @@ void AMeadowHUD::Dress()
     }
     if (Appearance.IsSet() && Appearance.GetValue() == Gear)
         return;
+    if (!Appearance || !(Appearance->Weapon == Gear.Weapon))
+        EdgeHistory.Reset();
     Meadow::Traveler ModelParts(Gear);
     ModelParts.LeadShin.Apply(LeadShin, Surface);
     ModelParts.RearShin.Apply(RearShin, Surface);
@@ -1129,6 +1132,7 @@ void AMeadowHUD::Pose()
     CounterSparks->SetVisibility(Visible && FoeAge >= 0 && FoeAge < .24);
     const double Reach = Spear ? Meadow::LanceTip - 16 : Great ? 120 : Short ? (Weapon.Worn() ? 69 : 89) : Heavy ? 95 : 106;
     BladeTrace.Trace(HitTime, Hand + BladeRotation.RotateVector(Spear ? Meadow::LanceAxis * Reach : FVector(0, Axe ? 34. : 0., Reach)));
+    EdgeLight(Visible);
     const auto &MonsterContact = MonsterTrace.Point;
     const FVector Counter(-69, Shape.Mesh ? FMath::Clamp(MonsterContact.Y, -117., -59.) : -90.,
                           Shape.Mesh ? FMath::Clamp(MonsterContact.Z, 62., 201.) : 130.);

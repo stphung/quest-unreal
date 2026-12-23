@@ -119,6 +119,24 @@ class Mesh
         Indices.Append({Base, Base + 1, Base + 2, Base + 2, Base + 1, Base + 3});
     }
 
+    // Four vertices across a fading band. The outside lands on the
+    // moving tip. The narrow bright edge tapers into a cool inner wash.
+    void TrailRow(V Outer, V Width, float Gain, bool Start)
+    {
+        const int Base = Points.Num();
+        auto Band = [&](double T, uint32 Color, double Factor) {
+            Vertex(Outer - Width * T, V(-1, 0, 0), Finish(Color, 1, 0, Factor * Gain));
+            Surface.Last() = FVector2D::ZeroVector;
+        };
+        Band(0, 0xc8f2ff, 0);
+        Band(.047, 0xb6e1ff, 1.75);
+        Band(.18, 0x85ceff, .69);
+        Band(1, 0x446fac, 0);
+        if (!Start)
+            for (int I = Base; I < Base + 3; ++I)
+                Indices.Append({I-4, I-3, I, I, I-3, I+1});
+    }
+
     void GroundShade(double X, double Y, double Width, double Depth, float Opacity)
     {
         Glow(V(X, Y, 0), V(Width, 0, 0), V(0, Depth, 0), Finish(0x100d1d, 1, 0, Opacity));
@@ -417,6 +435,11 @@ struct Piece
 {
     FString Model, Rarity;
     bool operator==(const Piece &) const = default;
+    double BladeEnd() const
+    {
+        return Is(TEXT("Spear")) ? LanceTip : Is(TEXT("Greatsword")) ? 157
+               : Is(TEXT("Dagger")) ? 72 : Worn() ? 128 : 94;
+    }
     bool Worn() const
     {
         return !Model.IsEmpty();
