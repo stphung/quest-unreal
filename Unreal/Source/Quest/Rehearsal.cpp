@@ -701,7 +701,9 @@ void AMeadowHUD::Probe()
                        TEXT("reply published before buffered input")))
                 return;
         }
-        Shot(TEXT("Reply"));
+        // The buffered Escape will reach this very draw. Capture the
+        // board once Resume has been delivered instead.
+        Shot(TEXT("BufferedPrompt"));
         break;
     case 5:
         if (!Check(Game && Game->GetBoolField(TEXT("forfeit")) &&
@@ -715,6 +717,7 @@ void AMeadowHUD::Probe()
                    TEXT("held Escape only shows prompt")))
             return;
         Key(EKeys::SpaceBar, ' ');
+        Shot(TEXT("Reply"));
         break;
     case 7:
         if (!Check(Game && !Game->GetBoolField(TEXT("forfeit")), TEXT("resume")))

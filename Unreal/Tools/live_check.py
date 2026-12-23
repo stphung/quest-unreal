@@ -15,7 +15,7 @@ EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEdi
 DECK = SAVED / "Playtests"
 
 
-def test(mode, checkpoint, port):
+def test(mode, checkpoint, port, native=False):
     DECK.mkdir(parents=True, exist_ok=True)
     log = DECK / f"{mode}-{port}.log"
     with TemporaryDirectory(prefix="probe-", dir=DECK) as folder:
@@ -54,7 +54,10 @@ def test(mode, checkpoint, port):
             print(f"{mode} from {checkpoint.name}", flush=True)
         def play(scenario):
             log = DECK / f"{scenario}-{port}.log"
-            options = ["-ExecCmds=t.MaxFPS 24"] if scenario == "Cadence" else []
+            commands = [] if native else [(ROOT / "Config/Smooth.txt").read_text().strip()]
+            if scenario == "Cadence":
+                commands.append("t.MaxFPS 24")
+            options = ["-ExecCmds=" + ",".join(commands)] if commands else []
             with log.open("w") as stream:
                 result = subprocess.run([
                     str(EDITOR), str(ROOT / "Quest.uproject"), "-game", "-RenderOffscreen",
@@ -108,8 +111,9 @@ def test(mode, checkpoint, port):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["Go", "Skyward", "New", "Panels", "Import", "Cadence"], nargs="+")
+    parser.add_argument("--native", action="store_true", help="use native rendering quality")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--port", type=int, default=8031)
     args = parser.parse_args()
     for mode in args.mode:
-        test(mode, args.checkpoint, args.port)
+        test(mode, args.checkpoint, args.port, args.native)

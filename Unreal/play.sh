@@ -13,15 +13,21 @@ QUEST_TERMINAL_ROOT="$(quest_cli_path "${QUEST_DIR:-}")"
 QUEST_CLI_DIR="$(quest_cli_path "${QUEST_CLI_DIR:-$QUEST_TERMINAL_ROOT}")"
 export QUEST_TERMINAL_ROOT QUEST_CLI_DIR
 unset QUEST_IMPORT_REVIEW QUEST_IMPORT_SOURCE
-if [[ "${1:-}" == --import-cli ]]; then
-    export QUEST_IMPORT_REVIEW=1
-    shift
-    if [[ $# -gt 0 && "$1" != -* ]]; then
-        QUEST_IMPORT_SOURCE="$(quest_cli_path "$1")"
-        export QUEST_IMPORT_SOURCE
-        shift
-    fi
-fi
+quality=auto
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --native|--smooth) quality="$1"; shift ;;
+        --import-cli)
+            export QUEST_IMPORT_REVIEW=1
+            shift
+            if [[ $# -gt 0 && "$1" != -* ]]; then
+                QUEST_IMPORT_SOURCE="$(quest_cli_path "$1")"
+                export QUEST_IMPORT_SOURCE
+                shift
+            fi ;;
+        *) break ;;
+    esac
+done
 cd "$(dirname "$0")"
 engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.9}/Engine"
 project="$PWD/Quest.uproject"
@@ -34,6 +40,16 @@ cargo build --release --locked --manifest-path Bridge/Cargo.toml
 "$engine/Build/BatchFiles/Mac/Build.sh" QuestEditor Mac Development \
     -Project="$project" -NoHotReloadFromIDE -WaitMutex
 options=(-game -QuestRelease -nosplash -nop4 -windowed -ResX=1600 -ResY=900)
+# Keep full detail for stills and recorded motion unless explicitly overridden.
+if [[ "$quality" == auto ]]; then
+    case "${1:-}" in
+        --screenshots|--motion|--journey) quality=--native ;;
+        *) quality=--smooth ;;
+    esac
+fi
+if [[ "$quality" == --smooth ]]; then
+    options+=("-ExecCmds=$(<Config/Smooth.txt)")
+fi
 unset QUEST_UNREAL_SAVE QUEST_UNREAL_ROSTER QUEST_ACT2
 export QUEST_DIR="$PWD/Saved/QuestProfiles" QUEST_BRIDGE_RELEASE=1
 if [[ "${1:-}" == --check ]]; then

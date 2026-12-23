@@ -1,0 +1,140 @@
+"""Measure the uncooked game and render matching stills for quality review.
+
+Use --capture to record a separate still of each measured scene. Do not run
+other editor instances concurrently when comparing frame times.
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
+EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+DATA = ROOT / "Saved" / "ArtReview"
+RESULTS = ROOT / "Saved" / "Playtests"
+SCENES = {
+    "Act": ["Scene1_1"],
+    "Regions": ["Region01", "Region05", "Region50"],
+    "Shores": ["Shore05"],
+    "RouteRooms": ["Boss"],
+    "ArcLosses": ["MatchContainment_29", "MatchSkyLoss_58"],
+    "Keystones": ["ChessMove"],
+    "Ascent": ["Halls", "Forge"],
+}
+TIMING = re.compile(r"Quest timing (.+?): (\d+) frames, ([.\d]+) fps, ([.\d]+) ms median, "
+                    r"([.\d]+) ms p95, ([.\d]+) ms worst")
+
+
+def prepare(label, take):
+    if take:
+        source = DATA / f"{take}.json"
+        return {f"{label}_{k}": v for k, v in json.loads(source.read_text()).items()}
+    shots = {}
+    for fixture, names in SCENES.items():
+        path = DATA / (fixture + ".json")
+        if not path.is_file():
+            print(f"Skipping missing {fixture}. Use --take with your own recording for a fixed comparison.")
+            continue
+        tape = json.loads(path.read_text())
+        for name in names:
+            shots[f"{label}_{name}"] = tape[name]
+    if not shots:
+        raise SystemExit("Missing art review recordings. See Unreal/PLAYTEST.md.")
+    return shots
+
+
+def location(frame):
+    panel = frame.get('panel') or {}
+    if panel.get("board"):
+        return panel["board"]["kind"]
+    if panel:
+        return next((key.title() for key in panel if key not in ("bounds", "runs")), "Menu")
+    if frame.get("fish"):
+        return frame["fish"]["spot"]
+    if frame.get("dungeon"):
+        return " / ".join([frame["dungeon"]["name"], frame["dungeon"]["room"]])
+    return frame["place"]
+
+
+def run(label, shots, port, settings, capture):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    path = DATA / f"Timing{label}.json"
+    path.write_text(json.dumps(shots))
+    cmd = [EDITOR, ROOT / "Quest.uproject", "-game", "-RenderOffscreen", "-unattended",
+           "-NoSplash", "-NoSound", "-NoP4", "-windowed", "-ResX=1600", "-ResY=900",
+           "-ForceRes", "-stdout", "-FullStdOutLogOutput", "-QuestReview",
+           f"-QuestTake={path.stem}", f"-ModelContextProtocolPort={port}"]
+    if settings:
+        cmd.append("-ExecCmds=" + ",".join(settings))
+    if not capture:
+        cmd.append("-QuestTiming")
+    tag = "Preview" if capture else "Measure"
+    log = RESULTS / f"{tag}-{label}.log"
+    with log.open("w") as stream:
+        subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
+                       check=True, timeout=480)
+    lines = log.read_text(errors="replace")
+    if "Error:" in lines or "Ensure condition failed" in lines:
+        raise SystemExit(f"Review Unreal errors in {log}")
+    if capture:
+        for name in shots:
+            if f'Melee-{name}' not in lines:
+                raise SystemExit(f"Missing capture for {name} in {log}")
+        return
+    results = {}
+    print(f"{'Scene':32}   fps   median     p95   worst   (ms)    Location", flush=True)
+    for name, count, fps, median, p95, worst in TIMING.findall(lines):
+        assert int(count) == 150
+        place = location(shots[name])
+        results[name] = dict(location=place, frames=int(count), fps=float(fps), median=float(median),
+                             p95=float(p95), worst=float(worst))
+        print(f"{name:32} {fps:>5} {median:>8} {p95:>7} {worst:>7}    {place}", flush=True)
+    if list(results) != list(shots):
+        raise SystemExit(f"Missing, repeated or misordered scenes in {log}")
+    (RESULTS / f"Measure-{label}.json").write_text(json.dumps({
+        "resolution": [1600, 900], "overrides": settings,
+        "warmup": 45, "measurements": results,
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("label", help="identifier for saved results and optional captures")
+    parser.add_argument("--port", type=int, default=8062)
+    parser.add_argument("--take", help="use all scenes from one recorded JSON take in ArtReview")
+    parser.add_argument("--scene", action="append", help="one scene name, e.g. Scene1_1. Repeat to include more")
+    parser.add_argument("--capture", action="store_true", help="render matching stills after measuring")
+    parser.add_argument("--smooth", action="store_true", help="use the launcher’s play settings")
+    parser.add_argument("--screen", type=int, choices=range(50, 101), metavar="50..100")
+    parser.add_argument("--downsample", type=int, choices=(8, 16, 24, 32))
+    parser.add_argument("--resolution", type=int, choices=(4, 8, 16))
+    args = parser.parse_args()
+    if not args.label.isidentifier() or (args.take and not args.take.isidentifier()):
+        parser.error("Use a short identifier for each label and recording")
+    settings = []
+    for key, value in [
+        ("r.ScreenPercentage", args.screen),
+        ("r.Lumen.ScreenProbeGather.DownsampleFactor", args.downsample),
+        ("r.Lumen.ScreenProbeGather.TracingOctahedronResolution", args.resolution),
+    ]:
+        if value:
+            settings.append(f"{key} {value}")
+    if args.smooth:
+        if settings:
+            parser.error("Use --smooth alone or specify the individual rendering settings")
+        settings = (ROOT / "Config/Smooth.txt").read_text().strip().split(",")
+    scenes = prepare(args.label, args.take)
+    if args.scene:
+        selected = [f"{args.label}_{key}" for key in args.scene]
+        for name in selected:
+            if name not in scenes:
+                parser.error(f"Unknown scene {name}")
+        scenes = {name: scenes[name] for name in selected}
+    run(args.label, scenes, args.port, settings, False)
+    if args.capture:
+        run(args.label, scenes, args.port, settings, True)
