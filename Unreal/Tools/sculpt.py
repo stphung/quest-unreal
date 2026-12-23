@@ -293,9 +293,19 @@ def beast_rig(name,is_hare=False):
             ear=limit((z-neck_z-16)/25)*limit((-x-19)/23)
         tail=limit((x-70)/14)*limit((z-60)/15)
         leg=limit((64-z)/31)*limit((abs(x)-12)/18)*limit((96-abs(x))/18)
-        if is_hare and z<27: leg=1
+        # The inside toes sit near the body's centreline. Attach them fully
+        # to the ankle, then blend over the shin. A hard cutoff here pinches
+        # the haunch when a tucked foot passes under the breast.
+        sole=limit((39-z)/12)
+        centre=limit((abs(x)-2)/6)
+        leg=max(leg,sole*sole*(3-2*sole)*centre)
+        # Fade opposite knee weights into the belly along the midline.
+        # The hare's inner hocks are closer together than the boar's.
+        width=6 if is_hare else 12
+        leg*=limit(abs(y)/(width+(16-width)*limit((z-25)/16)))
         if not is_hare and x<-66:
-            leg*=limit((x+76)/10)
+            # Leave clearance for the front hoof below the muzzle.
+            leg*=limit((x+76)/(10-3*sole))
         front=limit((30-x)/50)
         if leg>0:
             key=('Front' if x<0 else 'Hind')+side
