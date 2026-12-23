@@ -93,6 +93,7 @@ The original Unreal work was developed on Quest's `codex/act1-meadow` branch at 
 
 | Work | Where to start |
 | --- | --- |
+| Act I visual direction | Open the [remaster plan](Unreal/Progress/Remaster.html) locally for Rowan’s model inspection, paired attack frames and proposed milestones. |
 | Editable Blender projects and 284 FBX exports | [Art/Sculpt](Unreal/Art/Sculpt) contains Meadow, Bestiary, StormLeviathan and Study. Commit hand edits before running a generator. |
 | Imported game assets and art tools | [Content](Unreal/Content) and [Tools](Unreal/Tools). Use the [import instructions](Unreal/README.md#review-the-visuals) to reimport a specific figure. |
 | Original art passes | [History](Unreal/Art/History) keeps reference screenshots, the previous Rowan export and older mesh revisions outside the playable assets. |

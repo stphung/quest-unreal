@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -57,6 +58,34 @@ def check(data, recordings=False, *, assets=None):
             images.add(item["extra"][0])
     for key, group, caption in data["videos"]:
         require(key in data["covers"] and group and caption, key)
+    if "remaster" in items:
+        # Keep the paired stills and excerpt controls usable in the offline report.
+        page = REPORT.parent / "Remaster.html"
+
+        class ReviewMedia(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                values = dict(attrs)
+                for attr in ("src", "poster", "data-src", "data-poster"):
+                    if attr not in values:
+                        continue
+                    path = values[attr]
+                    still = re.fullmatch(r"Images/([A-Za-z0-9_-]+)\.jpg", path)
+                    if still:
+                        images.add(still[1])
+                        continue
+                    clip = re.fullmatch(r"Clips/([A-Za-z0-9_-]+)\.mp4", path)
+                    require(clip and clip[1] in films, f"Unknown review media {path}")
+                    if attr == "data-src":
+                        start, end = float(values["data-start"]), float(values["data-end"])
+                        require(0 <= start < end, f"Check the excerpt in {path}")
+                        films[clip[1]] = max(films[clip[1]], end)
+
+        review = ReviewMedia()
+        review.feed(page.read_text(encoding="utf-8"))
+        review.close()
+        if assets is not None:
+            assets.add(page)
+
     animatics = data.get("animatics", {})
     if animatics:
         for page in ["Departure.html", "Storyboard.html"]:

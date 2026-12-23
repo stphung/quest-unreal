@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Quest · Act I remaster plan</title>
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark;
+  --ground:#09151d; --ink:#f4efdf; --text:#c3d1d5; --quiet:#a1b6c1; --line:#2a414d;
+  --gold:#f4cb82; --sea:#8ddac5; --inset:#10232e;
+  --serif:"Iowan Old Style",Palatino,"Palatino Linotype",Georgia,serif;
+}
+[hidden] { display:none!important }
+html { background:var(--ground); scroll-padding-top:66px }
+body { margin:0; color:var(--text); background:radial-gradient(ellipse 100% 620px at 70% 0,#163241 0,transparent 80%);
+  font:16px/1.58 "Avenir Next",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased }
+.wrap { width:min(1180px,91%); margin-inline:auto }
+a,button { color:var(--gold); text-decoration:none; font-weight:600; cursor:pointer }
+a:hover { text-decoration:underline; text-underline-offset:.22em }
+button { background:none; border:none; padding:0; font:inherit; font-weight:600 }
+:focus-visible { outline:2px solid var(--sea); outline-offset:4px }
+img,video { width:100%; height:auto; display:block; background:#142630 }
+h1,h2,h3,p,figure,ul,ol { margin:0 }
+h1,h2,h3 { font:500 24px/1.12 var(--serif); color:var(--ink); text-wrap:balance }
+h1 { font-size:clamp(50px,5.35vw,76px); letter-spacing:-.045em; margin:16px 0 }
+h2 { font-size:clamp(36px,3.65vw,50px); letter-spacing:-.033em; margin:10px 0 15px }
+h3 { font-size:clamp(22px,2vw,27px); letter-spacing:-.015em }
+p { text-wrap:pretty }
+p+p, h3+p { margin-top:12px }
+strong,b { color:var(--ink); font-weight:600 }
+header { position:sticky; top:0; z-index:4; background:#09151df5; border-bottom:1px solid var(--line) }
+.bar,nav,.brand,.toolbar,.actions,.refs,footer,.segment,.choices,.check,figcaption,.kicker { display:flex; align-items:center }
+.bar,footer,.toolbar,figcaption { justify-content:space-between; gap:14px }
+.bar { min-height:68px }
+.brand { color:var(--ink); font:600 22px/1 var(--serif); letter-spacing:.14em; gap:10px }
+.brand:hover { text-decoration:none }
+.brand svg { width:37px; color:var(--gold) }
+.brand span { border-left:1px solid #876838; padding-left:12px; color:var(--gold); font:700 11px/1.3 "Avenir Next",sans-serif }
+nav { gap:clamp(16px,2vw,33px) }
+nav a,.return { font-size:14px }
+nav a { color:var(--text) }
+nav a:hover { color:var(--gold) }
+.hero { display:grid; grid-template-columns:minmax(0, .85fr) minmax(0,1.34fr); gap:5%; align-items:center;
+        padding:clamp(48px,5.6vw,82px) 0 }
+.intro { color:var(--ink); font:400 clamp(21px,2vw,26px)/1.35 var(--serif); letter-spacing:-.01em }
+.kicker { color:var(--gold); font-size:11px; font-weight:700; line-height:1.5; letter-spacing:.16em; text-transform:uppercase; gap:12px; flex-wrap:wrap }
+.kicker i { background:var(--gold); transform:rotate(45deg); width:5px; height:5px }
+.actions,.refs,.choices { flex-wrap:wrap; gap:13px 22px }
+.actions { margin-top:24px; font-size:15px }
+.cta { color:#142029; background:var(--gold); border:1px solid #ffe0a6; border-radius:6px; padding:10px 16px; display:inline-block; font-weight:700 }
+.cta:hover { background:#ffe3a7; text-decoration:none }
+.art { display:block; position:relative; overflow:hidden; border:1px solid #40555e; border-radius:9px; cursor:zoom-in; background:#182a32 }
+.art:hover { border-color:var(--gold) }
+.cover .art { box-shadow:0 22px 60px #01091366 }
+figcaption { color:var(--quiet); margin-top:10px; font-size:14px; font-variant-numeric:tabular-nums }
+figcaption b { font-size:16px }
+figcaption b::before { display:inline-block; content:""; width:6px; height:6px; background:var(--gold); transform:rotate(45deg); margin:0 10px 3px 1px }
+section { padding:56px 0 58px; border-top:1px solid var(--line) }
+.deck { max-width:78ch; font-size:18px; line-height:1.55; margin-bottom:28px }
+.columns,.poses,.duo,.film,.scene,.palette { display:grid; align-items:start }
+.columns,.poses { gap:clamp(18px,2.8vw,40px); margin-top:30px }
+.columns { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.columns.two,.duo { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#reference .columns article { padding-top:19px; border-top:2px solid #846640 }
+.refs { margin-top:15px; gap:6px 15px; font-size:14px }
+details { margin-top:26px; border-block:1px solid #2f4854; background:#10232e88 }
+summary { cursor:pointer; list-style:none; padding:15px 46px 15px 19px; color:var(--sea); font-size:15px; font-weight:600; position:relative }
+summary::-webkit-details-marker { display:none }
+summary::after { content:"+"; position:absolute; right:17px; font-size:22px; line-height:1 }
+details[open] summary::after { content:"−" }
+details[open] { padding-bottom:22px }
+details > :not(summary) { margin-inline:19px; max-width:95ch }
+details h3 { padding-top:30px }
+details p { font-size:15px }
+code { font-size:.89em; font-family:ui-monospace,Menlo,monospace; overflow-wrap:anywhere; color:#e6e5db }
+.warn { color:#ffc39f }
+.toolbar { margin:20px 0 15px; flex-wrap:wrap; font-size:14px; color:var(--quiet) }
+.segment { gap:3px; padding:3px; background:#081117; border:1px solid var(--line); border-radius:8px }
+.segment button { padding:8px 16px; color:var(--text); border-radius:5px; border:1px solid transparent }
+.segment button:hover { color:var(--gold) }
+.segment button[aria-pressed="true"] { border-color:#a28451; background:#352e22; color:var(--gold) }
+.duo { gap:18px }
+.heads img { aspect-ratio:1.34; object-fit:contain; background:#1f3037 }
+.blows img, .scene img, video { aspect-ratio:16/9 }
+.blows img { transform:scale(1.75); transform-origin:44% 51% }
+.wide .blows img { transform:none }
+.check { gap:8px; white-space:nowrap; cursor:pointer; color:var(--text) }
+input { accent-color:var(--gold); margin:0; width:17px; height:17px }
+.film,.scene { align-items:center; gap:clamp(22px,3.6vw,54px) }
+.film { grid-template-columns:minmax(0,1fr) minmax(0,1fr); margin:34px 0 20px; border-top:1px solid var(--line); padding-top:30px }
+.film h3 { margin-top:12px }
+video { border:1px solid var(--line); background:#050d12; border-radius:8px }
+.choices { font-size:14px; margin-top:18px; gap:8px 19px }
+.choices button { color:var(--quiet); border-bottom:2px solid transparent; padding:3px 0 }
+.choices button:hover { color:var(--ink) }
+.choices button[aria-pressed="true"] { color:var(--gold); border-color:var(--gold) }
+.small { color:var(--quiet); font-size:14px; margin-top:12px; line-height:1.45 }
+.fieldnote { display:grid; grid-template-columns:1fr 4fr; padding:23px 24px; margin-top:30px; gap:14px;
+  background:linear-gradient(100deg,#19364099,#10212d); border-left:3px solid var(--sea) }
+.fieldnote strong { color:var(--sea); font-size:17px }
+.subhead { margin:54px 0 22px }
+.subhead.slim { margin-top:36px; max-width:80ch }
+.poses { grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px; margin-top:24px }
+.poses article svg { display:block; width:100%; background:linear-gradient(145deg,#172d39,#10202a); border:1px solid var(--line); border-radius:8px; margin-bottom:17px }
+.library { position:absolute }
+.leg,.limb,.trajectory { fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round }
+.leg { stroke-width:15 }
+.limb { stroke-width:11 }
+.trajectory { stroke:#eeb66d; stroke-width:1.8; stroke-dasharray:3 5 }
+.poses h3 { font-size:23px }
+.poses p { font-size:15px }
+.legend { margin-top:20px; padding-bottom:23px; border-bottom:1px solid var(--line) }
+.scene { grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) }
+.scene h3 { font-size:29px }
+.palette { grid-template-columns:repeat(6,1fr); gap:6px }
+.palette span { color:var(--text); font-size:14px }
+.palette span::before { content:""; margin-bottom:7px; display:block; height:42px; background:var(--sample); border:1px solid #ffffff20; border-radius:3px }
+table { width:calc(100% - 38px); margin-block:20px; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:15px }
+th,td { border-bottom:1px solid #38515d; text-align:right; padding:9px 8px; font-weight:500 }
+th:first-child,caption { text-align:left }
+thead th { color:var(--gold); background:#192e39; font-weight:600 }
+caption { font-size:14px; color:var(--quiet); margin-bottom:8px }
+.milestones { list-style:none; padding:0; counter-reset:step }
+.milestones li { counter-increment:step; border-top:1px solid var(--line); padding:25px 0; display:grid; grid-template-columns:58px 28% auto; gap:22px }
+.milestones li::before { content:counter(step,decimal-leading-zero); font:400 34px/1 var(--serif); color:var(--gold) }
+.milestones span { font-size:14px; color:var(--sea); display:block; margin-top:8px }
+footer { color:var(--quiet); border-top:1px solid var(--line); padding:26px 0 40px; font-size:14px }
+@media(max-width:1000px) {
+  .hero { grid-template-columns:1fr 1.15fr; gap:3%; padding:36px 0 }
+  .hero h1 { font-size:47px }
+  .intro { font-size:21px }
+  .hero p:not(.intro),.actions { font-size:14px }
+  .actions { gap:10px 15px }
+  .scene { grid-template-columns:1.35fr 1fr }
+  .film { grid-template-columns:1fr 1fr }
+  .poses { grid-template-columns:repeat(2,1fr); gap:32px }
+  .poses article svg { max-height:224px }
+}
+@media(max-width:820px) {
+  html { scroll-padding-top:90px }
+  .bar { min-height:0; padding:10px 0; flex-wrap:wrap; gap:8px }
+  .brand { font-size:19px }
+  .brand svg { width:30px }
+  .return { font-size:13px }
+  nav { order:3; flex-basis:100%; justify-content:space-between; gap:9px }
+  nav a { font-size:13px }
+  section { padding:38px 0 41px }
+  .hero,.film,.scene,.columns,.columns.two { grid-template-columns:minmax(0,1fr); gap:23px }
+  .hero { padding:34px 0 }
+  .hero h1 { font-size:clamp(44px,8vw,64px) }
+  .hero p:not(.intro),.actions { font-size:15px }
+  .intro { font-size:23px }
+  .scene h3 { font-size:26px }
+  .deck { font-size:17px }
+  .heads img { aspect-ratio:1 }
+  figcaption { font-size:13px }
+  .fieldnote { display:block; padding:17px }
+  .fieldnote p { margin-top:7px }
+  .palette { grid-template-columns:repeat(3,1fr); row-gap:15px }
+  .milestones li { grid-template-columns:40px auto; gap:12px }
+  .milestones p { grid-column:2 }
+  footer span { display:none }
+}
+@media(max-width:585px) {
+  .wrap { width:92% }
+  .kicker { font-size:10px; gap:7px; letter-spacing:.11em }
+  .cover figcaption { font-size:12px }
+  .duo { gap:10px }
+  .heads figcaption,.blows figcaption { display:block; line-height:1.35 }
+  figcaption b { display:block; font-size:14px }
+  figcaption b::before { display:none }
+  .blows { grid-template-columns:1fr; gap:18px }
+  .blows figcaption { display:flex; margin-top:6px }
+  .segment { max-width:100% }
+  .segment button { padding:7px 10px; font-size:13px }
+  .poses { grid-template-columns:1fr; gap:26px }
+  .poses article svg { max-height:212px; margin-bottom:13px }
+  .subhead { margin-top:38px }
+  .toolbar { gap:10px; font-size:13px }
+  .actions { margin-top:17px }
+  summary { padding-left:12px }
+  details > :not(summary) { margin-inline:12px }
+  table { width:calc(100% - 24px); font-size:13px }
+  th,td { padding:7px 3px }
+  footer { flex-wrap:wrap; font-size:13px }
+}
+@media(max-width:380px) {
+  .segment button { font-size:12px; padding:7px }
+  nav a { font-size:12px }
+  .bar { gap:7px }
+  .hero h1 { font-size:39px }
+}
+@media print {
+  header { position:static }
+  nav,.actions,video,.choices,footer { display:none }
+  .hero,section { padding:15px 0 }
+  .poses,figure,article,.milestones li { break-inside:avoid }
+  html { print-color-adjust:exact }
+}
+@media(min-width:900px) and (max-height:830px) {
+  section { padding-top:31px }
+  .deck { max-width:94ch; font-size:17px; margin-bottom:16px }
+  .heads img { max-height:43vh; aspect-ratio:1.58 }
+  .toolbar { margin:16px 0 12px }
+  .scene { grid-template-columns:1.5fr 1fr }
+}
+
+details .replay { margin-block:16px; max-width:650px }
+.replay figcaption { flex-wrap:wrap; gap:5px }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar wrap">
+    <a class="brand" href="../Progress.html#item-remaster" aria-label="Back to Act I progress"><svg viewBox="0 0 60 60" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M30 5v9m-17-3 6 8M4 24l10 4m32 0 10-4M41 19l6-8M6 37h48M12 43h36M22 50h16M17 34a13 13 0 0 1 26 0"/><path d="m30 27 5 7H25z" fill="currentColor"/></svg>QUEST <span>ACT I</span></a>
+    <nav aria-label="Review"><a href="#reference">Reference</a><a href="#rowan">Rowan</a><a href="#motion">Combat</a><a href="#world">World</a><a href="#roadmap">Milestones</a></nav>
+    <a class="return" href="../Progress.html#progress">← Progress report</a>
+  </div>
+</header>
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <div class="kicker">Art direction review <i></i> 23 December 2026</div>
+      <h1>Act I remaster</h1>
+      <p class="intro">Give Rowan the face of a seasoned traveler and the footwork of a swordsman. Prove both in one fight in Sunny Fields.</p>
+      <p>Use the character art of <em>Warcraft III: Reforged</em> as the sole visual reference. Keep Quest’s world, equipment and colors. Screenshots and video show the current game. The movement diagrams are proposals.</p>
+      <div class="actions"><a class="cta" href="#rowan">Inspect the face ↓</a><a href="#motion">Compare the strikes ↓</a></div>
+    </div>
+    <figure class="cover">
+      <a class="art" href="Images/Standalone-Field.jpg"><img src="Images/Standalone-Field.jpg" width="1600" height="900" alt="Current Unreal field view. Rowan faces a Flower Serpent beneath a distant keep."></a>
+      <figcaption><span>Current Unreal build · Sunny Fields</span><span>1600 × 900 &nbsp;↗</span></figcaption>
+    </figure>
+  </div>
+
+  <section id="reference">
+    <div class="kicker">01 &nbsp; / &nbsp; Reference</div>
+    <h2>What changed in Reforged?</h2>
+    <p class="deck">The target is the rebuilt HD character art shown at launch in 2020. Blizzard added <a href="https://news.blizzard.com/en-gb/article/24167122/warcraft-iii-reforged-patch-notes-patch-2-0-0">Classic HD</a> later as a separate option. Our closer side view makes the profile, hands and planted feet especially important.</p>
+    <div class="columns">
+      <article>
+        <h3>Start with one fighter</h3>
+        <p>Blizzard used the Grunt to establish the army’s proportions, colors and surface treatment. The team reviewed models from every angle before polishing motion. Use Rowan as the standard for Act I.</p>
+        <div class="refs"><a href="https://news.blizzard.com/en-us/article/23150109/tales-from-the-smithy-reforging-the-orcs">The Grunt ↗</a><a href="https://news.blizzard.com/en-us/article/23150111/tales-from-the-smithy-reforging-the-night-elves">Model reviews ↗</a></div>
+      </article>
+      <article>
+        <h3>Exaggerate the equipment</h3>
+        <p>Blizzard’s paladin keeps broad shoulder plates and a massive weapon. A different model on Andrew Halim’s second sheet shows recessed eyes, cheek planes and a lip seam. The outer shapes can carry the fantasy while the face stays human.</p>
+        <div class="refs"><a href="https://news.blizzard.com/en-us/article/23150108/tales-from-the-smithy-reforging-the-humans">Before and after ↗</a><a href="https://constantinuslupus.artstation.com/projects/lxyZZY">Face study ↗</a></div>
+      </article>
+      <article>
+        <h3>Keep the instant of impact</h3>
+        <p>The animators rebuilt actions by hand. A downward chop could become a thrust within the same timing. In Quest, every new movement must land on the existing cue and finish in time for the next event.</p>
+        <div class="refs"><a href="https://gameinformer.com/2018/11/01/how-blizzards-art-team-reforged-warcraft-iii">Art team ↗</a><a href="https://www.gadgets360.com/games/features/warcraft-3-reforged-making-of-custom-maps-mods-1946466">Attack design ↗</a><a href="https://warcraft.blizzplanet.com/blizzcon-2018-warcraft-iii-reforged-panel-transcript/2/">Timing ↗</a></div>
+      </article>
+    </div>
+    <details>
+      <summary>What to check in the reference images</summary>
+      <p>On <a href="https://constantinuslupus.artstation.com/projects/lxyZZY">Andrew Halim’s 2018 studio sheet</a> for <em>Arthas Evil</em>, compare the close-up with the two small views. The face and broad hair locks remain a light shape against dark plate. Fine lines sit inside those larger forms. His last image is enhanced promotional art. Study Blizzard’s Archmage and Mountain King for how a beard can define a character without swallowing the jaw. <a href="https://tomhart.artstation.com/projects/v2yYld">Tommy Hartono’s production notes</a> also distinguish the sculpt, game mesh, painted surfaces and presentation lighting. Our approval image should come from the game camera.</p>
+      <p><a href="https://lemonsky.artstation.com/projects/8B3Xbw">Lemon Sky’s process</a> began with the world and its characters. Even <a href="https://lemonsky.artstation.com/projects/q9ELee">the buildings</a> were reconsidered. A <a href="https://arstechnica.com/gaming/2020/01/warcraft-iii-reforged-not-the-flavor-of-chaos-we-were-hoping-for/">launch review</a> found units could disappear against detailed terrain. In a <a href="https://gamesbeat.com/warcraft-iii-reforged-interview-the-struggles-and-lessons-of-remaking-a-classic/">developer interview</a>, a simple posture change made an archer harder to recognize. Check every design in motion against its actual surroundings.</p>
+    </details>
+  </section>
+
+  <section id="rowan">
+    <div class="kicker">02 &nbsp; / &nbsp; Character</div>
+    <h2>Find the jaw beneath the beard</h2>
+    <p class="deck">The hood and beard take up a quarter of Rowan’s height in the field. A pointed lock extends past his nose. Without a lip line, the beard reads as a displaced chin.</p>
+    <div class="toolbar">
+      <div class="segment" role="group" aria-label="Head angle" data-switch="angles">
+        <button aria-pressed="true" data-panel="side">Profile</button><button aria-pressed="false" data-panel="three">Three-quarter</button><button aria-pressed="false" data-panel="front">Front</button>
+      </div>
+      <span>Blender · same model and scale in both views</span>
+    </div>
+    <div id="angles">
+      <div class="duo heads" id="side">
+        <figure>
+          <a class="art" href="Images/Rowan-side-profile.jpg"><img loading="lazy" src="Images/Rowan-side-profile.jpg" alt="Profile view of Rowan with copper beard and moustache."></a>
+          <figcaption><b>Current head</b> <span>Profile</span></figcaption>
+        </figure>
+        <figure>
+          <a class="art" href="Images/Rowan-side-structure.jpg"><img loading="lazy" src="Images/Rowan-side-structure.jpg" alt="Profile showing the underlying jaw, nose and missing mouth line."></a>
+          <figcaption><b>Facial hair hidden</b> <span>Profile</span></figcaption>
+        </figure>
+      </div>
+      <div class="duo heads" id="three" hidden>
+        <figure>
+          <a class="art" href="Images/Rowan-three-profile.jpg"><img loading="lazy" src="Images/Rowan-three-profile.jpg" alt="Three-quarter view of Rowan with copper beard and moustache."></a>
+          <figcaption><b>Current head</b> <span>Three-quarter</span></figcaption>
+        </figure>
+        <figure>
+          <a class="art" href="Images/Rowan-three-structure.jpg"><img loading="lazy" src="Images/Rowan-three-structure.jpg" alt="Three-quarter showing the underlying jaw, nose and missing mouth line."></a>
+          <figcaption><b>Facial hair hidden</b> <span>Three-quarter</span></figcaption>
+        </figure>
+      </div>
+      <div class="duo heads" id="front" hidden>
+        <figure>
+          <a class="art" href="Images/Rowan-front-profile.jpg"><img loading="lazy" src="Images/Rowan-front-profile.jpg" alt="Front view of Rowan with copper beard and moustache."></a>
+          <figcaption><b>Current head</b> <span>Front</span></figcaption>
+        </figure>
+        <figure>
+          <a class="art" href="Images/Rowan-front-structure.jpg"><img loading="lazy" src="Images/Rowan-front-structure.jpg" alt="Front showing the underlying jaw, nose and missing mouth line."></a>
+          <figcaption><b>Facial hair hidden</b> <span>Front</span></figcaption>
+        </figure>
+      </div>
+    </div>
+    <div class="columns">
+      <article><h3>Set the adult proportions</h3><p>Fit the skull over a neck that turns independently. Build a continuous cheek, jaw hinge, lips and chin. Seat the lids around recessed eyes, soften the fixed scowl, join the nostrils to the nose and keep the scar. Check the head against the whole figure before adding hair.</p></article>
+      <article><h3>Bring Rowan back</h3><p>Let the moustache part above the lip. Grow a few unequal, tapered locks along the jaw. Lower the hood’s high crown and leave visible neck above the red scarf. Offset the shoulder guards so the cheek stays visible as the sword rises.</p></article>
+      <article><h3>Fit every silhouette</h3><p>Start upright with loose knees and room between fist and chin. Check both travel directions, a deep bend and a raised sword in hood, cap, mail, closed helm and crown. Keep the near eye visible through the visor and the beard clear of the gorget.</p></article>
+    </div>
+    <details>
+      <summary>How we inspected the existing Blender model</summary>
+      <p>Rowan’s base mesh has 103,024 triangles. The head group accounts for 39,636 across 38 disconnected pieces. The center beard lock reaches 46.47 cm along the model’s forward axis, the nose 44.81 cm. The 1.66 cm difference describes hair and nose projection. It does not locate the anatomical chin.</p>
+      <p>These orthographic views show the unmodified rest pose in Blender Workbench. The right column hides the beard and moustache on a temporary copy. Gear is attached in Unreal. In the opening screenshot the visible eye-to-beard distance is roughly 45 pixels. At that size, judge gaze, jaw shape and head carriage. Judge lids and lips in close-up.</p>
+      <div class="refs"><a href="https://github.com/stphung/quest-unreal/blob/3259f45cc3102233da25a590852fe3ec4084344b/Unreal/Tools/sculpt.py#L370-L550">Head construction ↗</a><a href="https://github.com/stphung/quest-unreal/blob/3259f45cc3102233da25a590852fe3ec4084344b/Unreal/Source/Quest/Traveler.cpp#L311-L373">Headgear ↗</a></div>
+    </details>
+  </section>
+
+  <section id="motion">
+    <div class="kicker">03 &nbsp; / &nbsp; Combat</div>
+    <h2>Two windups, one impact pose</h2>
+    <p class="deck">Watch the knees, the sword shoulder and the hand at the hilt. The low draw and the overhead cut have different preparations and follow-throughs. At the spark, the body shapes converge.</p>
+    <div class="toolbar">
+      <div class="segment" role="group" aria-label="Compare phases" data-switch="phases">
+        <button aria-pressed="false" data-panel="load">Windup</button><button aria-pressed="true" data-panel="hit">Contact</button><button aria-pressed="false" data-panel="finish">Follow-through</button>
+      </div>
+      <label class="check"><input type="checkbox" id="hud"> Show the full frame</label>
+    </div>
+    <div id="phases">
+      <div class="duo blows" id="load" hidden>
+        <figure>
+          <a class="art" href="Images/Toad-51.jpg"><img loading="lazy" src="Images/Toad-51.jpg" alt="Windup on the low draw at 1.70 seconds in the Flower Toad encounter."></a>
+          <figcaption><b>Low draw</b> <span>1.70s</span></figcaption>
+        </figure>
+        <figure>
+          <a class="art" href="Images/Toad-96.jpg"><img loading="lazy" src="Images/Toad-96.jpg" alt="Windup on the overhead cut at 3.20 seconds in the Flower Toad encounter."></a>
+          <figcaption><b>Overhead cut</b> <span>3.20s</span></figcaption>
+        </figure>
+      </div>
+      <div class="duo blows" id="hit">
+        <figure>
+          <a class="art" href="Images/Toad-57.jpg"><img loading="lazy" src="Images/Toad-57.jpg" alt="Contact on the low draw at 1.90 seconds in the Flower Toad encounter."></a>
+          <figcaption><b>Low draw</b> <span>1.90s</span></figcaption>
+        </figure>
+        <figure>
+          <a class="art" href="Images/Toad-102.jpg"><img loading="lazy" src="Images/Toad-102.jpg" alt="Contact on the overhead cut at 3.40 seconds in the Flower Toad encounter."></a>
+          <figcaption><b>Overhead cut</b> <span>3.40s</span></figcaption>
+        </figure>
+      </div>
+      <div class="duo blows" id="finish" hidden>
+        <figure>
+          <a class="art" href="Images/Toad-63.jpg"><img loading="lazy" src="Images/Toad-63.jpg" alt="Follow-through on the low draw at 2.10 seconds in the Flower Toad encounter."></a>
+          <figcaption><b>Low draw</b> <span>2.10s</span></figcaption>
+        </figure>
+        <figure>
+          <a class="art" href="Images/Toad-108.jpg"><img loading="lazy" src="Images/Toad-108.jpg" alt="Follow-through on the overhead cut at 3.60 seconds in the Flower Toad encounter."></a>
+          <figcaption><b>Overhead cut</b> <span>3.60s</span></figcaption>
+        </figure>
+      </div>
+    </div>
+    <div class="film">
+      <video id="player" width="1600" height="900" preload="none" muted playsinline controls poster="Images/Toad-57.jpg" src="Clips/FieldSwitch-2.mp4" aria-label="Current Flower Toad battle"></video>
+      <div>
+        <div class="kicker">Current recordings &nbsp; / &nbsp; 30 fps</div>
+        <h3 id="filmName">Flower Toad encounter</h3>
+        <p id="filmTip">Watch both contacts at normal speed, then replay at quarter speed. The second attack defeats the toad.</p>
+        <div class="actions">
+          <button id="watch" class="cta">Play both attacks</button>
+          <label class="check"><input id="slow" type="checkbox"> ¼ speed</label>
+        </div>
+        <div class="choices" role="group" aria-label="Choose a recording">
+          <button aria-pressed="true" data-src="Clips/FieldSwitch-2.mp4" data-poster="Images/Toad-57.jpg" data-start="1.35" data-end="4.1">Field fight</button>
+          <button aria-pressed="false" data-src="Clips/Armory-Solo-2.mp4" data-poster="Images/footwork-2.jpg" data-start="6" data-end="9">Sword fitting</button>
+          <button aria-pressed="false" data-src="Clips/Armory-Solo-2.mp4" data-poster="Images/footwork-2.jpg" data-start="15" data-end="18">Greatsword fitting</button>
+        </div>
+        <p class="small" id="filmStatus" role="status">The fittings are staged wardrobe tests. Clips require the report archive or a checkout with Git LFS media.</p>
+      </div>
+    </div>
+    <div class="fieldnote">
+      <strong>Why it repeats</strong>
+      <p>Rowan moves his hips and feet, but the system alternates two gestures. Both the starter blade and the one-handed sword repeat their hand positions, blade angle, lean and turn at contact. Both recover to the same guard. Increasing the travel alone would preserve the repetition.</p>
+    </div>
+    <details>
+      <summary>Unreal strike test · a repeated sword pose and a failed mace check</summary>
+      <p>In an isolated fitting against a Meadow Beetle, the two one-handed sword paths separated by as much as 343.6 cm at the tip. At the first spark both chests turned −24° and both grips reached 118.83 cm. The two impact markers were 0.88 cm apart. That confirms repeatability. We still need to check where the sword edge meets the shell. The Flower Toad footage above is a separate encounter with the starter blade.</p>
+      <p><strong class="warn">One clearance check failed.</strong> On the first Epic mace swing, the tracked endpoint dipped 12.02 cm below the test floor 0.10 seconds after contact. The replay shows the bottom of the mace disappearing into the path. Keep the weight in the swing and redirect the follow-through out past the target. Check short, middle and tall opponents.</p>
+      <figure class="replay">
+        <video width="1600" height="900" preload="none" controls muted playsinline aria-label="Epic mace clearance test against a Meadow Beetle" poster="Images/Baseline-Mace.jpg" src="Clips/MaceClearance.mp4"></video>
+        <figcaption>Isolated Unreal fitting · frame 26 at 0.87s · <a href="Images/Baseline-Mace.jpg">Inspect still ↗</a></figcaption>
+      </figure>
+      <p>Measured in the existing Unreal build with <code>record.py</code> and <code>check_strikes.py --verbose</code> across eight visual outfits and two gestures each. The replay uses the same Epic outfit and Beetle in a three-second fitting. The numeric audit samples the precise impact time. The replay samples at 30 fps. The test measures range, grip and endpoint clearance. Check both boots for sliding during planted phases, the actual weapon geometry for clipping, and the order in which the hips, chest and blade reach peak speed. Compare body silhouettes at impact.</p>
+      <div class="refs"><a href="https://github.com/stphung/quest-unreal/blob/3259f45cc3102233da25a590852fe3ec4084344b/Unreal/Source/Quest/RowanMotion.cpp#L86-L151">Sword keys ↗</a><a href="https://github.com/stphung/quest-unreal/blob/3259f45cc3102233da25a590852fe3ec4084344b/Unreal/Source/Quest/CombatReadout.cpp#L28-L88">Combat timing ↗</a><a href="https://github.com/stphung/quest-unreal/blob/3259f45cc3102233da25a590852fe3ec4084344b/Unreal/Tools/check_strikes.py#L103-L141">Test criteria ↗</a></div>
+    </details>
+
+    <div class="subhead">
+      <div class="kicker">Proposed choreography</div>
+      <h2>Four ways to deliver one blow</h2>
+      <p class="deck">Let the supporting foot take the weight. Drive from the hips through the ribs, shoulder, elbow and blade. The free arm balances the turn. The scarf and coat finish moving after the steel. Keep the eyes on the opponent.</p>
+    </div>
+    <svg class="library" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <path id="skull" d="M-6 15L-5 6Q-15 -6 -6 -12Q0 -16 7 -10L9 -4 8 -2 12 2 9 3 8 9 3 10 2 16Z" fill="#bfd2d2"/>
+        <path id="boot" d="M-7 -5H6L8 2 20 7 21 10H-7Z"/>
+        <g id="steel">
+          <path d="M4 -2.6H64L77 0 64 2.6H4Z" fill="#ffe3a5"/>
+          <path d="M4 0H75L64 2.6H4Z" fill="#c18a4e"/>
+          <path d="M-11 0H5M5 -9V9" fill="none" stroke="#f1b567" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M0 0L10 5 0 10 3 5Z" fill="#eeb66d"/>
+        </marker>
+      </defs>
+    </svg>
+    <div class="poses">
+      <article>
+        <svg viewBox="0 0 244 180" aria-hidden="true">
+          <path d="M9 168H230" stroke="#385463"/>
+          <g color="#456778">
+            <path d="M94 106L60 124 34 149" class="leg"/><use href="#boot" fill="currentColor" transform="translate(34 149) rotate(25)"/>
+            <path d="M115 67L90 89 76 116" class="limb"/>
+          </g>
+          <g color="#779da9">
+            <path d="M96 106L135 120 136 157" class="leg"/><use href="#boot" fill="currentColor" transform="translate(136 157) rotate(0)"/>
+            <path d="M82 107L92 90 100 68Q106 54 123 61L129 72 114 92 108 113Z" fill="currentColor"/>
+          </g>
+          <use href="#skull" transform="translate(127 49) rotate(19)"/>
+          <path d="M137 15Q209 20 202 93Q201 129 164 149" class="trajectory" marker-end="url(#arrow)"/>
+          <path d="M115 71L133 85 154 72" class="limb" color="#bdd1d2"/>
+          <g transform="translate(154 72) rotate(24)">
+            <use href="#steel"/><circle r="5.9" fill="#d0ded9"/>
+            <circle cx="52" r="5.5" fill="#102333" stroke="#f6d991" stroke-width="1.4"/><circle cx="52" r="2.5" fill="#fff2bf"/>
+          </g>
+        </svg>
+        <h3>Diagonal cleave</h3>
+        <p>Brace the lead knee and sink into the cut. The shoulder follows the turning ribs. Finish low, outside the boot.</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 244 180" aria-hidden="true">
+          <path d="M9 168H230" stroke="#385463"/>
+          <g color="#456778">
+            <path d="M94 93L69 120 41 149" class="leg"/><use href="#boot" fill="currentColor" transform="translate(41 149) rotate(26)"/>
+            <path d="M107 57L133 69 139 50" class="limb"/>
+          </g>
+          <g color="#779da9">
+            <path d="M99 93L133 116 143 157" class="leg"/><use href="#boot" fill="currentColor" transform="translate(143 157) rotate(0)"/>
+            <path d="M81 96L84 78 77 57Q79 43 100 45L113 52 106 72 110 95Z" fill="currentColor"/>
+          </g>
+          <use href="#skull" transform="translate(98 30) rotate(5)"/>
+          <path d="M146 152Q190 139 200 87Q207 48 172 16" class="trajectory" marker-end="url(#arrow)"/>
+          <path d="M89 58L105 85 134 105" class="limb" color="#bdd1d2"/>
+          <g transform="translate(134 105) rotate(-15)">
+            <use href="#steel"/><circle r="5.9" fill="#d0ded9"/>
+            <circle cx="68" r="5.5" fill="#102333" stroke="#f6d991" stroke-width="1.4"/><circle cx="68" r="2.5" fill="#fff2bf"/>
+          </g>
+        </svg>
+        <h3>Rising backhand</h3>
+        <p>Push up from the loaded rear leg. Keep the hand low as the chest opens. Carry the blade into a high guard.</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 244 180" aria-hidden="true">
+          <path d="M9 168H230" stroke="#385463"/>
+          <g color="#456778">
+            <path d="M89 106L59 112 51 157" class="leg"/><use href="#boot" fill="currentColor" transform="translate(51 157) rotate(0)"/>
+            <path d="M79 65L56 82 78 89" class="limb"/>
+          </g>
+          <g color="#779da9">
+            <path d="M99 104L128 120 149 153" class="leg"/><use href="#boot" fill="currentColor" transform="translate(149 153) rotate(12)"/>
+            <path d="M78 108L79 90 64 65Q65 52 82 53L111 55Q123 64 112 83L109 110Z" fill="currentColor"/>
+          </g>
+          <use href="#skull" transform="translate(99 39) rotate(7)"/>
+          <path d="M152 65C241 46 242 85 202 88Q165 94 131 119" class="trajectory" marker-end="url(#arrow)"/>
+          <path d="M107 68L114 89 142 91" class="limb" color="#bdd1d2"/>
+          <g transform="translate(142 91) rotate(-3)">
+            <use href="#steel"/><circle r="5.9" fill="#d0ded9"/>
+            <circle cx="60" r="5.5" fill="#102333" stroke="#f6d991" stroke-width="1.4"/><circle cx="60" r="2.5" fill="#fff2bf"/>
+          </g>
+        </svg>
+        <h3>Pivoting crosscut</h3>
+        <p>Turn around a planted forefoot. The free hand draws back and the ribs rotate across the hips. Exit on the far side.</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 244 180" aria-hidden="true">
+          <path d="M9 168H230" stroke="#385463"/>
+          <g color="#456778">
+            <path d="M72 103L43 125 23 149" class="leg"/><use href="#boot" fill="currentColor" transform="translate(23 149) rotate(26)"/>
+            <path d="M82 65L59 83 40 64" class="limb"/>
+          </g>
+          <g color="#779da9">
+            <path d="M78 103L117 116 113 157" class="leg"/><use href="#boot" fill="currentColor" transform="translate(113 157) rotate(0)"/>
+            <path d="M60 104L63 84 66 66Q74 57 93 61L99 72 88 91 87 107Z" fill="currentColor"/>
+          </g>
+          <use href="#skull" transform="translate(92 47) rotate(7)"/>
+          <path d="M202 88L231 88" class="trajectory" marker-end="url(#arrow)"/>
+          <path d="M76 73L100 81 125 88" class="limb" color="#bdd1d2"/>
+          <g transform="translate(125 88) rotate(0)">
+            <use href="#steel"/><circle r="5.9" fill="#d0ded9"/>
+            <circle cx="77" r="5.5" fill="#102333" stroke="#f6d991" stroke-width="1.4"/><circle cx="77" r="2.5" fill="#fff2bf"/>
+          </g>
+        </svg>
+        <h3>Short thrust</h3>
+        <p>Drive the point from a close guard. Let the back heel lift and keep the head inside the stance. Draw straight back under cover.</p>
+      </article>
+    </div>
+    <p class="legend small">Pose diagrams only. The dotted arrow suggests the path. The gold ring marks the intended contact on the blade. The feet can pivot or lift as weight shifts.</p>
+    <div class="columns two">
+      <article>
+        <h3>Connect the guards</h3>
+        <p>Carry the ending position into the next attack. A low finish can feed a rising cut or a thrust. Select once per queued blow from the current grip, guard, target height and time available. Avoid obvious repeats. Account for blocks and interrupted recoveries. At high speed, favor compact attacks and shorten the preparation and recovery. Never add time to the exchange.</p>
+      </article>
+      <article>
+        <h3>Make each outcome legible</h3>
+        <p>A block checks the blade. A clean hit carries through the target. A critical hit can deepen the recoil. Only show what the game resolved. Check the edge or tip against the creature with effects off. Then align recoil, flash, numbers and health bar. Keep the existing handling of multi-hit attacks. No extra hit, pause, combo rule or game random draw.</p>
+      </article>
+    </div>
+    <details>
+      <summary>How the new movement could reach Unreal</summary>
+      <p>The existing 16-bone rig has a pelvis, one spine bone and a head attached directly to it. Add chest rotation independent of the lower back, neck and clavicle motion, forearm twist, foot roll and stable hand controls. Author the broad poses in Blender. Check raised elbows against the face, both grips on a greatsword and the weight shift into the ground.</p>
+      <p>The current exporter and importer both skip animation. Unreal poses this mesh directly in C++. First prove one baked motion track on a separate copy of Rowan. Sample it from the existing presentation clock, then correct planted feet, aim and grip once. Keep the existing attachments and transitions working. The 0.38-second contact marker belongs to presentation. The Rust simulation owns attack cadence.</p>
+      <div class="refs"><a href="https://github.com/stphung/quest-unreal/blob/3259f45cc3102233da25a590852fe3ec4084344b/Unreal/Tools/sculpt.py#L579-L624">Skeleton ↗</a><a href="https://github.com/stphung/quest-unreal/blob/3259f45cc3102233da25a590852fe3ec4084344b/Unreal/Tools/import_sculpts.py#L14-L25">Importer ↗</a><a href="https://github.com/stphung/quest-unreal/blob/3259f45cc3102233da25a590852fe3ec4084344b/Unreal/Source/Quest/Meadow.cpp#L1033-L1060">Runtime pose ↗</a><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/UPoseableMeshComponent">Epic API ↗</a></div>
+    </details>
+  </section>
+
+  <section id="world">
+    <div class="kicker">04 &nbsp; / &nbsp; Setting and materials</div>
+    <h2>Let the world frame the fight</h2>
+    <p class="deck">Give the eye a clear route from Rowan’s face to his weapon to the opponent. Separate a dark foreground, a lit path for the action and a quieter distant landscape. Keep the HUD and test the full reach of each swing.</p>
+    <div class="toolbar">
+      <div class="segment" role="group" aria-label="Review scene" data-switch="scenes">
+        <button aria-pressed="true" data-panel="field">Field</button><button aria-pressed="false" data-panel="coast">Fishing</button><button aria-pressed="false" data-panel="dungeon">Dungeon</button>
+      </div>
+      <span>Unreal captures · current play preset · tap to enlarge</span>
+    </div>
+    <div id="scenes">
+      <div class="scene" id="field">
+        <a class="art" href="Images/Baseline-Scene1_1.jpg"><img loading="lazy" src="Images/Baseline-Scene1_1.jpg" alt="The keep meets the top of Rowan’s hood as he faces the low blue Meadow Beetle."></a>
+        <article><h3>Sunny Fields</h3>
+          <p>Move the keep clear of the hood. Break the repeating ridge crests into broad, uneven slopes. Gather grass in clumps on either side of the blade. Keep the lantern and a few warm windows as accents.</p>
+          <p><strong>Meadow Beetle</strong> &nbsp; Give the shell overlapping plates and a worn ridge. Keep the soft joints dark. Brace the legs, lower the horn, then drive from the rear legs. Recoil should travel back through the body.</p>
+        </article>
+      </div>
+      <div class="scene" id="coast" hidden>
+        <a class="art" href="Images/Baseline-Fishing.jpg"><img loading="lazy" src="Images/Baseline-Fishing.jpg" alt="Rowan holds the fishing rod above the bucket and the bright water at Coral Shallows."></a>
+        <article><h3>Coral Shallows</h3>
+          <p>Keep the calm water behind the hands and line. Put reflected sky under the jaw, split the coral into unequal groups and draw a wet edge along the pier. Limit sharp highlights to the line, hook and rim of the bucket.</p>
+          <p><strong>Movement</strong> &nbsp; Let the hips counter the pull on the rod. Check both wrists during the catch and the carry. Keep the walk in, bucket set-down, catch, pickup and walk out continuous.</p>
+        </article>
+      </div>
+      <div class="scene" id="dungeon" hidden>
+        <a class="art" href="Images/Baseline-Dungeon.jpg"><img loading="lazy" src="Images/Baseline-Dungeon.jpg" alt="Rowan’s crown and mace overlap the bright barred gate in a torchlit room with a Shadowen Drake."></a>
+        <article><h3>Small Dungeon</h3>
+          <p>Lift the brightest light above the crown and mace. Keep locked and open gates distinct. Vary the torch flames, mix warm falloff with cool light from the far room and keep shadows under boots and claws. Let carved stone catch light only at its edges.</p>
+          <p><strong>Shadowen Drake</strong> &nbsp; Separate horn, hide and folded wing. A planted foot, compressed ribs and whipping neck should lead the bite. Leave its eye and Rowan’s face visible through the impact.</p>
+        </article>
+      </div>
+    </div>
+    <div class="subhead slim">
+      <h3>Quest’s palette</h3>
+      <p>Use the scarf to find Rowan in any room. Keep the brightest turquoise for Stormglass and rare accents. Let the Loom’s woven lines turn up in a seam or a piece of gilded trim. These are proposed art swatches.</p>
+    </div>
+    <div class="palette">
+      <span style="--sample:#243d59">Road indigo</span><span style="--sample:#9f303b">Scarf red</span>
+      <span style="--sample:#b26039">Beard copper</span><span style="--sample:#617650">Meadow sage</span>
+      <span style="--sample:#efa951">Haven amber</span><span style="--sample:#57c8cf">Stormglass</span>
+    </div>
+    <div class="columns two">
+      <article><h3>Separate the materials</h3>
+        <p>Paint broad light and color changes. Bake the sculpted forms into the game mesh’s surface maps. Let cloth and beard absorb light, leather take a broken sheen, and steel catch a thin bright edge. Give the Flower Serpent a muscular taper, petal-like scales and a flexible underside.</p>
+      </article>
+      <article><h3>Show the journey in the gear</h3>
+        <p>Progress from mended wool and wrapped hands to articulated mail and plate. Save gilded boughs for Asprika, wind lines for Sleipnir and the knot for Megingjord. Keep each change tied to the actual equipped item. Check starter gear after prestige and a helm kept through Haven on an otherwise basic outfit.</p>
+      </article>
+    </div>
+    <details>
+      <summary>Lighting, textures and the measured Mac baseline</summary>
+      <p><strong>Lighting.</strong> Lumen global illumination and contact shadows are already configured. The ground and vista are built at runtime. Inspect Lumen Scene and Surface Cache, then disable screen traces for comparison. Software tracing has limited geometry support. If the floor or walls disappear, test a few static receivers before increasing light count. Keep the regular Mac preset viable.</p>
+      <p><strong>Surfaces.</strong> All four skeletal UV channels carry shader data. For the pilot, use a separate material with an unwrapped UV0, matching tangents, painted color, baked normals and roughness and metal masks. Keep the dye mask. Test the scarf, sleeve, glove and blade alongside the head because gear is generated separately. Match the live and defeat shaders. Migrate one figure at a time.</p>
+      <div class="refs">
+        <a href="https://warcraft.blizzplanet.com/blizzcon-2018-warcraft-iii-reforged-panel-transcript/4/">Reforged materials ↗</a>
+        <a href="https://github.com/stphung/quest-unreal/blob/3259f45cc3102233da25a590852fe3ec4084344b/Unreal/Tools/material.py#L37-L106">Quest shader ↗</a>
+        <a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine">Epic’s tracing guide ↗</a>
+        <a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine">Mac support ↗</a>
+      </div>
+      <h3>Frame times before the remaster</h3>
+      <p>Three runs per setting, Apple M4, UE 5.9 editor build, 1600 × 900 offscreen. The table gives the middle result of the three runs for each measurement. Lower is better. The 95th percentile helps reveal uneven motion.</p>
+      <table>
+        <caption>Typical frame / 95th percentile, in milliseconds</caption>
+        <thead><tr><th scope="col">Scene</th><th scope="col">Play preset</th><th scope="col">Native</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Sunny Fields</th><td>34.3 / 58.9</td><td>49.7 / 76.2</td></tr>
+          <tr><th scope="row">Coral Shallows</th><td>29.5 / 32.7</td><td>45.7 / 48.8</td></tr>
+          <tr><th scope="row">Small Dungeon</th><td>29.9 / 32.4</td><td>44.8 / 49.8</td></tr>
+        </tbody>
+      </table>
+      <p class="small">Same snapshots, 45 warmup frames and 150 measured per scene per run. Screenshots were captured separately. The play preset uses 83% internal resolution and lighter Lumen settings. Native uses 100%. These measurements can vary with system load.</p>
+      <p>Profile Sunny Fields first. Preserve the Beetle snapshots for comparison and record a matched Serpent fight before reworking that encounter. Compare the same poses, both settings and the slow frames after each change. If frame times rise beyond repeated baseline variation, find the cost before expanding to the rest of Act I.</p>
+      <div class="refs"><a href="https://github.com/stphung/quest-unreal/blob/3259f45cc3102233da25a590852fe3ec4084344b/Unreal/PLAYTEST.md#compare-frame-times">Measurement procedure ↗</a><a href="https://github.com/stphung/quest-unreal/tree/3259f45cc3102233da25a590852fe3ec4084344b">Build examined ↗</a></div>
+    </details>
+  </section>
+
+  <section id="roadmap">
+    <div class="kicker">05 &nbsp; / &nbsp; Proposed milestones</div>
+    <h2>The first review is Rowan</h2>
+    <p class="deck">Research and inspection are complete. Production is waiting for a direction review. Each step has a visible result and a reason to pause before investing in the next one.</p>
+    <ol class="milestones">
+      <li>
+        <div><h3>Approve the traveler</h3><span>First review · proposed</span></div>
+        <p>Show an untextured head and neck turntable and a full standing figure at play size beside today’s build. See him bareheaded, hooded and armored in daylight and torchlight. The jaw must read with the beard on, the hood must clear the brow and the stance must look relaxed between fights.</p>
+      </li>
+      <li>
+        <div><h3>Prove the slash</h3><span>Motion study</span></div>
+        <p>Start with one full-body cleave on the new rig, then show all four attacks over a continuous sequence of fights. Review at real speed and in slow motion with trails off. Each blow should be identifiable by the body alone. Test simultaneous enemy turns, rapid attacks, blocks, interruptions and low targets. Verify the mace clears the ground.</p>
+      </li>
+      <li>
+        <div><h3>Finish one encounter</h3><span>Sunny Fields · playable proof</span></div>
+        <p>Polish Rowan and the Flower Serpent together in the opening field. Add creature recoil, fitted gear, finished materials, lighting and restrained impact effects. Compare the same HUD-on frame, a sustained fight and frame times with the current build. Test the same hero by the water and in a dark room.</p>
+      </li>
+      <li>
+        <div><h3>Carry it through Act I</h3><span>After the encounter holds up</span></div>
+        <p>Give daggers quick draw cuts, heavy weapons a committed recovery and spears a two-hand drive. Extend by body type from the low Beetle through taller beasts, winged enemies, humanoids and bosses. Review representative clips. Recheck equipment, travel, fishing, dungeons, Haven, the Deep, the Loom and challenge screens for a consistent world.</p>
+      </li>
+    </ol>
+    <div class="fieldnote">
+      <strong>Gameplay stays fixed</strong>
+      <p>Replay the same Quest events and compare hit order, health, rewards, equipment, prestige and saved progress. Preserve the pinned <a href="https://github.com/stphung/quest/commit/00967914f460da50d9c580a322d49aab9e436bb3">Rust rules</a>, random draws, timing and controls. Keep the Vessel docked and <a href="Departure.html">Animatic 06</a> on hold until the art is approved. Act II, game-wide audio and Time Vault stay outside this pass.</p>
+    </div>
+  </section>
+</main>
+<footer class="wrap"><a href="../Progress.html#item-remaster">← Act I progress</a><span>Quest &nbsp; / &nbsp; Visual direction study</span><a href="#reference">Back to the research ↑</a></footer>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+for (const group of document.querySelectorAll('[data-switch]')) {
+    const panels = byId(group.dataset.switch);
+    for (const choice of group.querySelectorAll('button')) {
+        choice.onclick = () => {
+            for (const button of group.querySelectorAll('button')) {
+                button.setAttribute('aria-pressed', String(button === choice));
+            }
+            for (const panel of panels.children) panel.hidden = panel.id !== choice.dataset.panel;
+        };
+    }
+}
+const hud = byId('hud');
+function frame() {
+    byId('phases').classList.toggle('wide', hud.checked);
+}
+hud.onchange = frame;
+frame();
+
+const player = byId('player');
+const play = byId('watch');
+const slow = byId('slow');
+const note = byId('filmStatus');
+const recordings = [...document.querySelectorAll('[data-src]')];
+const tips = [
+    byId('filmTip').textContent,
+    'Staged fitting at 6 seconds. Watch the forearm cross the face, then compare the two returns to guard.',
+    'Staged fitting at 15 seconds. Watch the guide hand, lead boot and space under the blade.'
+];
+let selected = recordings[0];
+const helper = note.textContent;
+function rate() { player.playbackRate = slow.checked ? .25 : 1; }
+function fallback() {
+    note.textContent = 'The film could not be played here. The paired stills work offline. Use a report export or a checkout with the MP4 files.';
+}
+// Match each excerpt to its own wardrobe, even when switching during playback.
+let excerpt = false;
+let timer;
+function beginExcerpt() {
+    const start = Number(selected.dataset.start);
+    player.currentTime = start;
+    rate();
+}
+function replay() {
+    excerpt = true;
+    note.textContent = helper;
+    if (player.error) player.load();
+    if (player.readyState >= 1) beginExcerpt();
+    player.play().catch(error => { if (error.name !== 'AbortError') fallback(); });
+}
+recordings.forEach((button, index) => {
+    button.onclick = () => {
+        player.pause();
+        selected = button;
+        for (const other of recordings) other.setAttribute('aria-pressed', String(button === other));
+        if (player.getAttribute('src') !== button.dataset.src) player.src = button.dataset.src;
+        player.poster = button.dataset.poster;
+        byId('filmName').textContent = index === 0 ? 'Flower Toad encounter' : button.textContent;
+        player.setAttribute('aria-label', byId('filmName').textContent);
+        byId('filmTip').textContent = tips[index];
+        play.textContent = index === 0 ? 'Play both attacks' : 'Replay fitting';
+        replay();
+    };
+});
+function stopAtCut() {
+    if (!excerpt || player.paused) return;
+    const end = Number(selected.dataset.end);
+    if (!player.seeking && player.currentTime >= end - 1 / 30) {
+        excerpt = false;
+        player.pause();
+        // Hold on the last frame of the chosen weapon.
+        player.currentTime = end - 1 / 60;
+        return;
+    }
+    timer = requestAnimationFrame(stopAtCut);
+}
+player.onplaying = () => {
+    cancelAnimationFrame(timer);
+    stopAtCut();
+};
+player.onloadedmetadata = () => {
+    if (excerpt) beginExcerpt();
+};
+player.onseeking = () => {
+    // Scrubbing the native controls outside a chapter restores free playback.
+    if (player.currentTime < Number(selected.dataset.start) - .1 ||
+        player.currentTime > Number(selected.dataset.end) + .1) excerpt = false;
+};
+slow.onchange = rate;
+player.onerror = fallback;
+play.onclick = replay;
+</script>
+</body>
+</html>

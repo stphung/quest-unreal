@@ -41,7 +41,7 @@ function proof(id) {
 }
 function kind(clip) {
     if (data.animatics?.[clip]) return 'Animatic with sound';
-    if (clip && (clip.startsWith('Form-') || clip.startsWith('Act-I-Combat') || /^(?:Armory-Solo|(?:Hero|Enemy|Spell)Forms)/.test(clip))) return 'Animation study';
+    if (clip && (clip.startsWith('Form-') || clip.startsWith('Act-I-Combat') || clip === 'MaceClearance' || /^(?:Armory-Solo|(?:Hero|Enemy|Spell)Forms)/.test(clip))) return 'Animation study';
     if (clip === 'Act-I-Challenges') return 'Recorded challenge wins';
     if (clip === 'Act-I-Journeys') return 'Travel highlights';
     if (clip && clip.startsWith('Live-')) return 'Live Unreal playtest';
@@ -217,6 +217,11 @@ function productionLink() {
     link.href = 'Progress/Departure.html';
     return link;
 }
+function remasterLink() {
+    const link = make('a','link','Explore the visual plan →');
+    link.href = 'Progress/Remaster.html';
+    return link;
+}
 function highlight() {
     const f = data.focus;
     const notes = make('div','feature');
@@ -228,6 +233,7 @@ function highlight() {
         notes.append(next);
     }
     if (f.id === 'departure') notes.append(productionLink());
+    if (f.id === 'remaster') notes.append(remasterLink());
     el('lead').replaceChildren(poster(f.media,true),notes);
 }
 function dot(state) {
@@ -288,6 +294,7 @@ function entry(item,open) {
             }
         }
         if (item.id === 'departure') actions.append(productionLink());
+        if (['remaster','strike'].includes(item.id)) actions.append(remasterLink());
         if (item.id === 'import') {
             const plan = make('a','link','Options for existing players →');
             plan.href = 'Progress/Continuing.html';

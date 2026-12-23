@@ -1,5 +1,6 @@
 receiveQuestStatus({
   "areas": [
+    "Art direction",
     "Travel & fishing",
     "Combat & equipment",
     "Progression",
@@ -471,9 +472,37 @@ receiveQuestStatus({
       0,
       "Departure · Animatic 06",
       "1:42"
+    ],
+    "toad-study": [
+      "Toad-57",
+      "FieldSwitch-2",
+      0,
+      "Two strikes in Sunny Fields",
+      "0:08"
+    ],
+    "mace-study": [
+      "Baseline-Mace",
+      "MaceClearance",
+      0,
+      "Mace clearance against a Meadow Beetle",
+      "0:03"
     ]
   },
   "items": [
+    {
+      "id": "remaster",
+      "name": "Act I visual remaster",
+      "area": "Art direction",
+      "state": "doing",
+      "media": "toad-study",
+      "extra": [
+        "Rowan-side-structure",
+        "Inspect the head without the beard"
+      ],
+      "summary": "The direction study is ready. Compare the current face, sword strikes and lighting before production begins.",
+      "evidence": "The plan includes six Blender views, an encounter, a wardrobe reel, a new mace test, frame times and four proposed attacks. The mace clips through the ground against a low target. Game art and mechanics are unchanged.",
+      "next": "Review Rowan’s proportions and silhouette first. Prove the motion and a complete Sunny Fields fight before extending the style to the rest of Act I."
+    },
     {
       "id": "support",
       "area": "Travel & fishing",
@@ -540,15 +569,16 @@ receiveQuestStatus({
     {
       "id": "strike",
       "area": "Combat & equipment",
-      "state": "done",
+      "state": "doing",
       "name": "Full-body attacks",
-      "summary": "The feet plant, the hips turn and the torso follows the weapon through contact.",
-      "evidence": "Each of the eight fittings has two strokes. In the revised mace draw the head clears the boot by at least 13 pixels at 1600 × 900 in the gameplay view. Ten windup samples changed. Contact and recovery matched the previous test. The two strokes in each outfit reached the same target within 2.37 cm of each other.",
+      "summary": "Two full-body strokes exist per fitting. Impact poses still repeat, and the mace needs a clearance review on low targets.",
+      "evidence": "The earlier mace draw cleared the boot by 13 pixels against a Sunny Rabbit. In the new Meadow Beetle fitting the return draw clears it by 7.8 pixels, but the first swing’s tracked endpoint dips 12.02 cm below the test floor after impact. Both sword gestures reach the same chest angle and grip height at contact. The three-second Unreal replay shows the mace head sinking into the path.",
       "media": "footwork-2",
       "extra": [
         "mace-clearance",
         "Compare the windup · Before on the left"
-      ]
+      ],
+      "next": "Correct the follow-through on low targets. Check both the weapon head and the boot through recovery. Test different weight shifts and recovery poses against short and tall opponents."
     },
     {
       "id": "enemies",
@@ -888,6 +918,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-23T13:56:19-08:00",
+      "The Act I remaster plan",
+      "Studied Warcraft III: Reforged with three research agents. Compared the current Blender head and combat footage. Measured the field, pier and dungeon at both display presets. A new Unreal fitting confirmed the first mace swing clips into the path against a Meadow Beetle. The plan starts with Rowan. Game assets, combat rules and progression are unchanged.",
+      "remaster",
+      "toad-study"
+    ],
     [
       "2026-12-23T13:17:43-08:00",
       "Automated checks for Act I",
@@ -1482,18 +1519,34 @@ receiveQuestStatus({
       "Bridge tests passed",
       "The release library passed all 186 tests in the regression run, including 53 save checks. The full Act I campaign ran separately on an accelerated clock.",
       "play"
+    ],
+    [
+      "1 failure",
+      "Strike clearance",
+      "The first Epic mace swing failed the ground check against a Meadow Beetle in an isolated test of eight outfits and two attacks each. The visual plan includes the measurements and next checks.",
+      "strike"
     ]
   ],
   "focus": {
-    "id": "departure",
-    "title": "The Vessel’s departure is paused",
-    "media": "Quest-Departure-06",
-    "body": "Animatic 06 preserves the launch and its score. The hero, equipment and world may change during the Act I remaster.",
-    "next": "Polish Act I first. Return to the three comparison shots before staging the cinematic in Unreal.",
-    "label": "Draft saved   ·   Act I finale"
+    "id": "remaster",
+    "title": "The Act I remaster plan",
+    "label": "Art direction   ·   Ready for review",
+    "media": "toad-study",
+    "body": "Inspect Rowan’s face beneath the beard and compare two attacks at impact. The study shows what the current build does and how we could change it.",
+    "next": "Review the head and full-body silhouette before modeling the rest of the cast."
   },
-  "updated": "2026-12-23T13:17:43-08:00",
+  "updated": "2026-12-23T13:56:19-08:00",
   "videos": [
+    [
+      "toad-study",
+      "Combat",
+      "Compare the starter blade’s low draw at 1.70s and overhead windup at 3.20s. Their contact poses at 1.90s and 3.40s look nearly identical."
+    ],
+    [
+      "mace-study",
+      "Combat",
+      "An isolated low-target fitting. At 0.87s the bottom of the mace is hidden below the path."
+    ],
     [
       "Quest-Departure-06",
       "Cinematics",
@@ -2434,6 +2487,42 @@ receiveQuestStatus({
       [
         2256,
         "First light"
+      ]
+    ],
+    "FieldSwitch-2": [
+      [
+        0,
+        "Flower Toad"
+      ],
+      [
+        51,
+        "Low draw"
+      ],
+      [
+        57,
+        "First contact"
+      ],
+      [
+        96,
+        "Overhead cut"
+      ],
+      [
+        102,
+        "Second contact"
+      ]
+    ],
+    "MaceClearance": [
+      [
+        0,
+        "Epic mace fitting"
+      ],
+      [
+        23,
+        "Impact"
+      ],
+      [
+        26,
+        "Check the mace head"
       ]
     ]
   },
