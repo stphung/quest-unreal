@@ -95,7 +95,23 @@ void AMeadowHUD::DrawInterface()
     };
     auto Line = [&](double X, double Y, double X2, double Y2, Tint Color, float Width = 1.5) {
         Color.A *= Layer;
-        DrawLine(X0 + X * Scale, Y0 + Y * Scale, X0 + X2 * Scale, Y0 + Y2 * Scale, Color, Width * Scale);
+        if (Layer >= 1.f)
+        {
+            DrawLine(X0 + X * Scale, Y0 + Y * Scale, X0 + X2 * Scale, Y0 + Y2 * Scale, Color, Width * Scale);
+            return;
+        }
+        if (Color.A <= .002f)
+            return;
+        // FCanvasLineItem ignores translucency. Use a rotated white
+        // tile during the fade so the line art follows its caption.
+        const FVector2D Delta(X2 - X, Y2 - Y);
+        const FVector2D Size((Delta.Size() + .5) * Scale, Width * Scale);
+        const FVector2D Mid(X0 + (X + X2) * .5 * Scale, Y0 + (Y + Y2) * .5 * Scale);
+        FCanvasTileItem Stroke(Mid - Size * .5, Size, Color);
+        Stroke.BlendMode = SE_BLEND_Translucent;
+        Stroke.PivotPoint = FVector2D(.5, .5);
+        Stroke.Rotation.Yaw = FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X));
+        Canvas->DrawItem(Stroke);
     };
     auto Diamond = [&](double X, double Y, double Radius, Tint Color, float Weight = 2) {
         for (int S : {-1, 1})
@@ -396,6 +412,8 @@ void AMeadowHUD::DrawInterface()
     }
 
     // Sunrise crest and location.
+    const float Visibility = WalkPath.Room ? 1.f : FMath::Square(1.f - WorldFade);
+    Layer = Visibility;
     for (int I = 0; I < 13; I++)
     {
         double A = I * UE_PI / 12., R = I % 2 ? 26 : 35;
@@ -409,13 +427,11 @@ void AMeadowHUD::DrawInterface()
     Diamond(84, 101, 3, Gold);
     // Let the road and the final blow lead the location card.
     const bool Arrived = OnLocation;
-    const float Visibility = WalkPath.Room ? 1.f : FMath::Square(1.f - WorldFade);
-    Tint Title = Paper, Subtitle = Gold;
-    Title.A = Subtitle.A = Visibility;
-    Label(Arrived ? RegionLabel : DepartedLabel, 140, 49, 16, Subtitle, false, true, 110);
+    Label(Arrived ? RegionLabel : DepartedLabel, 140, 49, 16, Gold, false, true, 110);
     const FString Place = Arrived ? Destination : Departed;
     const bool InChamber = (Arrived ? LastScene : FromScene).Z == 2;
-    Label(Place, 138, 87, Fit(Place, 39, InChamber ? 314 : 800), Title);
+    Label(Place, 138, 87, Fit(Place, 39, InChamber ? 314 : 800), Paper);
+    Layer = 1;
     // The room map, fishing record and guardian belong to a place. Carry
     // the outgoing card just long enough to fade it, then let the new one
     // emerge with the scene title. The health and reward rail stays live.

@@ -151,6 +151,47 @@ void Sailing(Mesh &Water, double Time)
     }
 }
 
+Finish PierWood(const Fishery &Site)
+{
+    return Finish(Site.Kind == Coast::Bay || Site.Kind == Coast::Rift ? 0x69443e : 0x905638);
+}
+
+void Mooring(Mesh &Ground, V Post)
+{
+    const Finish End(0xb97a45), Rope(0xa98755);
+    Ground.Stem(Post, Post + Up * 87, 19, 16, Bark, 17);
+    for (int K = 0; K < 3; ++K)
+        Ground.Stem(Post + Up * (55 + K * 6), Post + Up * (60 + K * 6), 18, 18, Rope, 15);
+    Ground.Stem(Post + Up * 87, Post + Up * 89, 15, 15, End, 18);
+    Ground.Stem(Post + Up * 89, Post + Up * 89.7, 10, 10, Bark, 15);
+    Ground.Stem(Post + Up * 89.7, Post + Up * 90, 8, 8, End, 13);
+}
+
+void PierLantern(Mesh &Ground, Mesh &Mist, Finish Timber)
+{
+    const Finish Rope(0xa98755), Iron(0x293044, .59, .23);
+    // Crooked lantern and iron hook on the far side of the walkway.
+    const V Base(108, -457, 35), Cap = Base + V(-8, 14, 205);
+    Ground.Stem(Base, Cap, 10, 6, Timber.Shade(.78), 13);
+    Ground.Stem(Cap - Up * 68, Cap + Right * 58 - Up * 11, 6., 5., Timber);
+    Ground.Stem(Cap - Right * 24, Cap + Right * 88 - Up * 10, 8., 7., Timber);
+    for (int I = 0; I < 4; ++I)
+        Ground.Stem(Cap - Up * (16 + I * 5), Cap - Up * (12 + I * 5), 9, 9, Rope, 12);
+    const V P = Cap + V(0, 74, -78);
+    Ground.Stem(P + Up * 16, P + Up * 68, 2.1, 2.1, Iron, 8);
+    const Finish Amber(0xffb342, .8, 0, 2.83);
+    Ground.Stem(P - Up * 23, P + Up * 17, 12, 17, Amber, 8);
+    Ground.Stem(P + Up * 16, P + Up * 34, 23, 5, Iron, 8);
+    Ground.Stem(P + Up * 13, P + Up * 17, 19, 21, Brass, 8);
+    Ground.Stem(P - Up * 28, P - Up * 22, 12, 17, Brass, 8);
+    for (int I = 0; I < 4; ++I)
+    {
+        const V D(cos(.42 + I * Circle / 4), sin(.42 + I * Circle / 4), 0);
+        Ground.Stem(P + D * 13 - Up * 24, P + D * 18 + Up * 17, 1.9, 2.1, Iron, 6);
+    }
+    Mist.Glow(P + Front * 24, Right * 73, Up * 94, Finish(0xff972b, 1., 0., .62));
+}
+
 struct Landing : Scene
 {
     const Fishery &Site;
@@ -232,7 +273,7 @@ struct Landing : Scene
     // steps; the boards have separate ends, cut edges, bolts and grain.
     void Pier()
     {
-        const Finish Timber(Is(Coast::Bay) || Is(Coast::Rift) ? 0x69443e : 0x905638);
+        const Finish Timber = PierWood(Site);
         const Finish End(0xb97a45), Rope(0xa98755), Iron(0x293044, .59, .23);
         Ground.Block(V(0, -47, -22), V(145, 18, 12), Timber.Shade(.52));
         for (int I = -3; I <= 3; ++I)
@@ -257,12 +298,7 @@ struct Landing : Scene
             for (int J : {-1, 1})
             {
                 V Post(S * 111, -249 + J * 215, -46);
-                Ground.Stem(Post, Post + Up * 87, 19, 16, Bark, 17);
-                for (int K = 0; K < 3; ++K)
-                    Ground.Stem(Post + Up * (55 + K * 6), Post + Up * (60 + K * 6), 18, 18, Rope, 15);
-                Ground.Stem(Post + Up * 87, Post + Up * 89, 15, 15, End, 18);
-                Ground.Stem(Post + Up * 89, Post + Up * 89.7, 10, 10, Bark, 15);
-                Ground.Stem(Post + Up * 89.7, Post + Up * 90, 8, 8, End, 13);
+                Mooring(Ground, Post);
                 Eddy(Post, 28, Finish(Site.Shallows, .7, 0, .4));
             }
         // The tip overhangs the water. Both rests and the diagonal brace
@@ -288,26 +324,7 @@ struct Landing : Scene
                 Ground.Stem(Jaw - Up * 2, Jaw + Up * 7, 2.7, 2.1, Brass, 12);
             }
         }
-        // Crooked lantern and iron hook on the far side of the walkway.
-        const V Base(108, -457, 35), Cap = Base + V(-8, 14, 205);
-        Ground.Stem(Base, Cap, 10, 6, Timber.Shade(.78), 13);
-        Ground.Stem(Cap - Up * 68, Cap + Right * 58 - Up * 11, 6., 5., Timber);
-        Ground.Stem(Cap - Right * 24, Cap + Right * 88 - Up * 10, 8., 7., Timber);
-        for (int I = 0; I < 4; ++I)
-            Ground.Stem(Cap - Up * (16 + I * 5), Cap - Up * (12 + I * 5), 9, 9, Rope, 12);
-        const V P = Cap + V(0, 74, -78);
-        Ground.Stem(P + Up * 16, P + Up * 68, 2.1, 2.1, Iron, 8);
-        const Finish Amber(0xffb342, .8, 0, 2.83);
-        Ground.Stem(P - Up * 23, P + Up * 17, 12, 17, Amber, 8);
-        Ground.Stem(P + Up * 16, P + Up * 34, 23, 5, Iron, 8);
-        Ground.Stem(P + Up * 13, P + Up * 17, 19, 21, Brass, 8);
-        Ground.Stem(P - Up * 28, P - Up * 22, 12, 17, Brass, 8);
-        for (int I = 0; I < 4; ++I)
-        {
-            const V D(cos(.42 + I * Circle / 4), sin(.42 + I * Circle / 4), 0);
-            Ground.Stem(P + D * 13 - Up * 24, P + D * 18 + Up * 17, 1.9, 2.1, Iron, 6);
-        }
-        Light(P + Front * 24, 73, 94, 0xff972b, .62);
+        PierLantern(Ground, Mist, Timber);
     }
 
     void Shelf(V P, double W, double H, Finish Cover)
@@ -901,6 +918,33 @@ void FishingShore(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, i
     FRandomStream Random(501 * Zone + 77 * Sub + 719 * int(Site.Kind));
     Landing Painter{{Ground, Vista, Dust, Mist, Zone, Sub, Random}, Site};
     Painter.Compose();
+}
+
+// The way back meets the same timber, moorings and crooked light at
+// the left edge of the trail. Build them into this visit's landscape,
+// so they stand still and keep casting shadows after combat resumes.
+void TrailLanding(Mesh &Ground, Mesh &Mist, const FString &Spot)
+{
+    const Fishery &Site = FishingPlace(Spot);
+    const Finish Timber = PierWood(Site);
+    FRandomStream Wear(931 + 41 * int(Site.Kind));
+    PierLantern(Ground, Mist, Timber);
+    for (int S : {-1, 1})
+        Mooring(Ground, V(S * 111, -464, -46));
+    for (int I = -3; I <= 3; ++I)
+    {
+        const double End = Wear.FRandRange(-391, -365);
+        const V Plank(I * 41, End - 152, -11);
+        Ground.Block(Plank, V(20., 152., 9.), Timber.Shade(Wear.FRandRange(.84, 1.14)));
+        Ground.Oval(V(Plank.X, -455, -1.4), V(3.2, 3.2, 2.1), Steel, 8, true);
+        Ground.Block(Plank + Right * 151, V(19., 1.15, 9.25), Timber.Shade(1.52));
+    }
+    for (int I = 0; I < 21; ++I)
+    {
+        const V P(Wear.FRandRange(-131, 129), Wear.FRandRange(-385, -330), -4.3);
+        const double R = Wear.FRandRange(3, 11);
+        Ground.Oval(P, V(R, R * 1.21, R * .47), Finish(Site.Stone, .57).Shade(Wear.FRandRange(.92, 1.85)), 7, true);
+    }
 }
 
 // A few tapered reflections can move independently of the shoreline. The

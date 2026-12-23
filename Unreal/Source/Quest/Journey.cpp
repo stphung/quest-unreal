@@ -133,7 +133,7 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                 {
                     // Lower the line onto its rest, pivot in two steps, then
                     // walk down the pier. Reach the lane from the near bank.
-                    WalkPath = {.416f, 1, .731f, -180, 2.f + Bend, 3};
+                    WalkPath = {.416f, 1, .731f, -180, 31.f + Bend, 3};
                     TravelDuration = 3.28f;
                 }
                 else if (Fishing)
@@ -225,6 +225,8 @@ void AMeadowHUD::TravelPose()
             Meadow::Mesh Ground(false), Vista(false), Dust(false), Mist(false);
             Meadow::Backdrop(Ground, Vista, Dust, Mist, LastScene.X, LastScene.Y, LastScene.Z == 1,
                              LastScene.Z == 2, Run.Number(TEXT("sceneColor")), Destination);
+            if (FromScene.Z == 1 && LastScene.Z == 0)
+                Meadow::Country::TrailLanding(Ground, Mist, Departed);
             Ground.Apply(GroundPart, Surface);
             Vista.Apply(VistaPart, Surface);
             Mist.Apply(MistPart, Haze);
