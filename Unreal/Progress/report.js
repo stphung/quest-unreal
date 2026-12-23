@@ -1,0 +1,459 @@
+'use strict';
+// Local scripts work over file:// without publishing the playtest or starting a server.
+const el = id => document.getElementById(id);
+const make = (tag, cls = '', label = '') => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (label) n.textContent = label;
+    return n;
+};
+function button(cls, title, action) {
+    const b = make('button', cls, title);
+    b.type = 'button';
+    b.onclick = action;
+    return b;
+}
+const one = id => data.items.find(item => item.id === id);
+const player = el('view');
+let data, version, pending, waiting = false;
+let statusFilter = '', area = '', query = '';
+const panels = ['progress','films','tests','updates'];
+const states = {
+    done:'Finished means the feature works in the Mac playtest and has the evidence shown here. Further art and animation refinements are still possible.',
+    doing:'These are the remaining changes and checks currently being worked on.',
+    todo:'These production features have no implementation yet. They are options for a future pass, with no delivery dates agreed.',
+    hold:'These items are deliberately outside this milestone. Time Vault and in-game Git are excluded by request.'
+};
+
+function date(iso) {
+    return new Date(iso).toLocaleString(undefined, { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+}
+function picture(name, alt = '') {
+    const p = make('img');
+    p.src = 'Progress/Images/' + name + '.jpg';
+    p.alt = alt;
+    p.loading = 'lazy';
+    return p;
+}
+function proof(id) {
+    const [poster, clip, time, title, length] = data.covers[id] || [id];
+    return { poster, clip, time, title, length };
+}
+function kind(clip) {
+    if (clip === 'Act-I-Combat') return 'Animation study';
+    if (clip === 'Act-I-Challenges') return 'Recorded challenge wins';
+    if (clip === 'Act-I-Journeys') return 'Travel highlights';
+    if (clip && clip.startsWith('Live-')) return 'Live Unreal playtest';
+    return 'Recorded game session';
+}
+function showStill(id, title, caption = '') {
+    el('viewTitle').textContent = title;
+    const img = picture(proof(id).poster, title);
+    img.loading = 'eager';
+    el('inside').replaceChildren(img);
+    if (caption) el('inside').append(make('p','mediaNote',caption));
+    if (!player.open) player.showModal();
+}
+function openClip(id, chapter = null) {
+    const {poster, clip, title: original, time: start} = proof(id);
+    const title = chapter ? chapter.name : original;
+    const time = chapter ? chapter.frame / 30 : start;
+    const video = make('video');
+    const media = el('inside');
+    video.controls = true;
+    video.playsInline = true;
+    video.muted = true;
+    video.preload = 'metadata';
+    video.poster = 'Progress/Images/' + poster + '.jpg';
+    const url = 'Saved/Clips/' + clip + '.mp4';
+    const controls = make('div','mediaBar');
+    const mark = make('output');
+    const step = delta => {
+        if (video.readyState < 1) return;
+        video.pause();
+        const last = Math.round(video.duration * 30) - 1;
+        const frame = Math.floor(video.currentTime * 30 + .0001);
+        video.currentTime = Math.max(0, Math.min(frame + delta, last)) / 30;
+    };
+    const prev = button('', '‹', () => step(-1));
+    const next = button('', '›', () => step(1));
+    prev.setAttribute('aria-label','Previous frame');
+    next.setAttribute('aria-label','Next frame');
+    controls.append(prev, mark, next);
+    for (const [rate,label] of [[.25,'¼×'],[.5,'½×'],[1,'1×']]) {
+        const b = button('', label, () => { video.playbackRate = rate });
+        b.dataset.rate = String(rate);
+        b.setAttribute('aria-pressed',String(rate === 1));
+        controls.append(b);
+    }
+    video.onratechange = () => {
+        controls.querySelectorAll('[data-rate]').forEach(b => {
+            b.setAttribute('aria-pressed', String(+b.dataset.rate === video.playbackRate));
+        });
+    };
+    if (chapter) {
+        // Pause at the selected finish. The playback bar can still
+        // be moved to any other point in the complete reel.
+        const end = time + 4.5;
+        let stop = true;
+        const boundary = () => {
+            if (!player.open || !media.contains(video)) return;
+            if (stop && !video.paused && video.currentTime >= end - 1 / 30) {
+                video.pause();
+                stop = false;
+                video.currentTime = end - 1 / 30;
+            }
+            if (video.currentTime < end - .1) stop = true;
+            if (!video.paused) requestAnimationFrame(boundary);
+        };
+        video.addEventListener('playing', () => requestAnimationFrame(boundary));
+        video.addEventListener('seeking', () => {
+            stop = video.currentTime >= time && video.currentTime < end - .04;
+        });
+    }
+    if (time || chapter) controls.append(button('', 'Replay moment', () => {
+        video.currentTime = time;
+        video.play().catch(()=>{});
+    }));
+    const file = make('a','link','Open original ↗');
+    file.target = '_blank';
+    file.rel = 'noopener';
+    file.href = url;
+    controls.append(file);
+    const caption = clip.startsWith('Live-') ? 'Keyboard input in the running game.'
+        : clip === 'Act-I-Challenges' ? 'Victories played through the Rust game and shown in Unreal.'
+        : clip === 'Act-I-Combat' ? 'Posed in Unreal to compare movement across weapons and enemy families.'
+        : 'Unreal renders the recorded Quest states at 30 frames per second.';
+    const note = make('p','mediaNote', kind(clip) + ' · ' + caption + ' Silent video.');
+    el('viewTitle').textContent = title;
+    media.replaceChildren(video,controls,note);
+    if (!player.open) player.showModal();
+    video.onloadedmetadata = () => {
+        video.currentTime = time;
+        video.play().catch(()=>{});
+    };
+    video.ontimeupdate = video.onseeked = () => {
+        mark.textContent = 'Frame ' + (1 + Math.min(Math.round(video.duration * 30) - 1,
+            Math.floor(video.currentTime * 30 + .0001)));
+    };
+    video.onerror = () => {
+        if (!media.contains(video)) return;
+        showStill(id, title, 'The full movie is in the original playtest’s Saved/Clips folder. This still is included with the project.');
+    };
+    video.src = url;
+}
+function poster(id) {
+    const f = proof(id);
+    const b = button('poster', '', () => openClip(id));
+    b.setAttribute('aria-label','Play ' + f.title);
+    const play = make('span','play');
+    play.append(make('i','','▶'),make('span','',f.title),make('small','',f.length));
+    const p = picture(f.poster);
+    p.loading = 'eager';
+    b.append(p,play);
+    return b;
+}
+function highlight() {
+    const f = data.focus;
+    const notes = make('div','feature');
+    const label = make('div','eyebrow', f.label || 'Current work');
+    notes.append(label, make('h1','',f.title), make('p','',f.body));
+    if (f.next) {
+        const next = make('div','next');
+        next.append(make('strong','','Up next'), f.next);
+        notes.append(next);
+    }
+    el('lead').replaceChildren(poster(f.media),notes);
+}
+function dot(state) {
+    const n = make('i','dot',state === 'done' ? '✓' : state === 'hold' ? 'Ⅱ' : '');
+    n.setAttribute('aria-hidden','true');
+    return n;
+}
+function emptyArt() {
+    const n = make('span','blank');
+    n.setAttribute('aria-hidden','true');
+    n.innerHTML = '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 8l11-5 11 5v17l-11 4-11-4ZM5 8l11 5 11-5M16 13v16"/></svg>';
+    return n;
+}
+function entry(item,open) {
+    const row = make('details','row ' + item.state);
+    row.dataset.item = item.id;
+    row.open = open;
+    const s = make('summary');
+    const words = make('span');
+    const label = make('span','status');
+    label.append(dot(item.state),data.states[item.state]);
+    words.append(make('span','itemtitle',item.name),make('span','desc',item.summary));
+    const show = item.media && proof(item.media);
+    const thumb = show ? picture(show.poster) : emptyArt();
+    s.append(thumb,words,label,make('span','chev'));
+    const body = make('div','body');
+    body.append(make('p','',item.evidence));
+    if (item.next) {
+        const p = make('p');
+        p.append(make('strong','','Next step  '),item.next);
+        body.append(p);
+    }
+    if (show) {
+        const actions = make('div','actions');
+        if (show.clip) {
+            actions.append(button('small','▶  Play recording',()=>openClip(item.media)),
+                make('span','desc',kind(show.clip)));
+        } else {
+            actions.append(button('small','View screenshot',()=>showStill(item.media,item.name,item.summary)));
+        }
+        if (item.extra) actions.append(button('link', item.extra[1], () => showStill(item.extra[0],item.name)));
+        body.append(actions);
+    }
+    row.append(s,body);
+    return row;
+}
+function chooseArea(name) {
+    area = name;
+    listWork();
+}
+function listWork() {
+    const saved = new Set([...el('entries').querySelectorAll('details[open]')].map(r=>r.dataset.item));
+    const found = data.items.filter(r => !query || [r.name,r.area,r.summary,r.evidence,r.next]
+        .join(' ').toLowerCase().includes(query));
+    const source = found.filter(i => !area || i.area === area);
+    const matches = i => !statusFilter || i.state === statusFilter;
+    const take = source.filter(matches);
+    const filters = el('filters');
+    filters.replaceChildren();
+    for (const [value,title] of Object.entries({'':'All work',...data.states})) {
+        const count = source.filter(i => !value || value === i.state).length;
+        const b = button('filter '+value,'',()=>{
+            statusFilter = statusFilter === value ? '' : value;
+            listWork();
+        });
+        b.setAttribute('aria-pressed',String(value === statusFilter));
+        const text = make('span');
+        if (value) text.append(dot(value));
+        text.append(title);
+        b.append(text,make('b','',String(count)));
+        filters.append(b);
+    }
+    el('areas').replaceChildren();
+    el('choose').replaceChildren();
+    for (const name of ['',...data.areas]) {
+        const count = found.filter(i => matches(i) && (!name || i.area===name)).length;
+        const title = name || 'All areas';
+        const b = button('',title,()=>chooseArea(name));
+        b.setAttribute('aria-pressed',String(area===name));
+        b.append(make('small','',String(count)));
+        el('areas').append(b);
+        el('choose').add(new Option(title,name,false,area===name));
+    }
+    el('explain').hidden = !statusFilter;
+    el('explain').textContent = states[statusFilter] || '';
+    el('summary').textContent = take.length+' of '+data.items.length+' items';
+    el('entries').replaceChildren();
+    for (const section of data.areas) {
+        const rows = take.filter(i=>i.area===section);
+        if (!rows.length) continue;
+        el('entries').append(make('h3','groupLabel',section));
+        for (const item of rows) el('entries').append(entry(item,saved.has(item.id)));
+    }
+    if (!take.length) {
+        const blank = make('div','empty');
+        blank.append(make('p','','No matching work.'),button('small','Reset filters',clear));
+        el('entries').append(blank);
+    }
+}
+function clear() {
+    area = query = statusFilter = el('find').value = '';
+    listWork();
+}
+
+function heading(id, label, text) {
+    const block = make('div','sectionTitle');
+    block.append(make('h1','',label),make('p','',text));
+    el('panel-'+id).replaceChildren(block);
+}
+function extraPages() {
+    heading('films','Videos from testing','Watch here or open the full recordings. All clips are silent. The label under each video tells you how it was made.');
+    const movies = make('div','filmGrid');
+    for (const [id,category,desc] of data.videos) {
+        const card = make('article','film');
+        const text = make('div','filmText');
+        text.append(make('div','eyebrow',category+' · '+kind(proof(id).clip)),make('p','',desc));
+        card.append(poster(id),text);
+        movies.append(card);
+    }
+    el('panel-films').append(movies);
+    heading('tests','Playtest results','These are observed results from isolated tests. The complete progression run used an accelerated clock. The running game uses the original Quest timing.');
+    const grid = make('div','metricGrid');
+    for (const [number, name, detail, id] of data.checks) {
+        const card = make('article','metric');
+        card.append(make('b','',number),make('h3','',name),make('p','',detail),
+            button('link',one(id).name+'  →',()=>jump(id)));
+        grid.append(card);
+    }
+    el('panel-tests').append(grid);
+    const trials = make('div','score');
+    trials.append(make('h2','','Challenge coverage'),
+        make('p','', 'Every game has a recorded win and a live input check. A live win requires a victory through keyboard input in the running Unreal build. Pending means that last step still needs verification.'));
+    const table = make('table');
+    const title = table.createTHead().insertRow();
+    for (const s of ['Challenge','Recorded win','Live win in Unreal']) title.append(make('th','',s));
+    const list = table.createTBody();
+    for (const game of data.trials) {
+        const row = list.insertRow();
+        const name = make('th','',game.name);
+        name.scope = 'row';
+        row.append(name);
+        const film = button('link','▶  Finish',()=>openClip('all',game));
+        film.setAttribute('aria-label','Play final moves in '+game.name);
+        row.insertCell().append(film);
+        const result = row.insertCell();
+        const win = data.victories[game.id];
+        if (!win) result.append(make('span','desc','Pending'));
+        else {
+            const proofButton = button('link', '✓  '+win.tier, () => {
+                if (data.covers[win.proof]) openClip(win.proof);
+                else showStill(win.proof, game.name, 'Live win · '+win.tier);
+            });
+            proofButton.setAttribute('aria-label','View live win in '+game.name);
+            result.append(proofButton);
+        }
+    }
+    trials.append(table);
+    el('panel-tests').append(trials);
+    heading('updates','Development updates','Newest first. Open a feature to see its current status or select a thumbnail to view the supporting recording or screenshot.');
+    const history = make('div','history');
+    for(const [stamp, title, desc, id] of data.updates) {
+        const item = one(id);
+        const row = make('article','change');
+        const time = make('time','',date(stamp));
+        time.dateTime = stamp;
+        const copy = make('div');
+        copy.append(make('h3','',title),make('p','',desc),button('link',item.name+'  →',()=>jump(id)));
+        row.append(time,copy);
+        if (item.media) {
+            const f = proof(item.media);
+            const art = button('proof','',()=>f.clip ? openClip(item.media) : showStill(item.media,item.name));
+            art.setAttribute('aria-label',(f.clip?'Play ':'View ')+item.name);
+            art.append(picture(f.poster));
+            if (f.clip) art.append(make('span','','▶'));
+            row.append(art);
+        }
+        history.append(row);
+    }
+    el('panel-updates').append(history);
+}
+function jump(id) {
+    const dest = '#item-'+id;
+    if (location.hash === dest) route();
+    else location.hash = dest;
+}
+function route() {
+    if (!data) return;
+    const section = location.hash.slice(1);
+    const page = panels.includes(section) ? section : 'progress';
+    if (player.open) player.close();
+    for (const id of panels) {
+        el('panel-'+id).hidden = page!==id;
+        const link = document.querySelector('nav a[href="#'+id+'"]');
+        if (page===id) link.setAttribute('aria-current','page');
+        else link.removeAttribute('aria-current');
+    }
+    document.title = 'Quest · Act I ' + (page==='films' ? 'videos' : page);
+    if (section.startsWith('item-') && one(section.slice(5))) {
+        clear();
+        const row = document.querySelector('[data-item="'+section.slice(5)+'"]');
+        row.open = true;
+        row.scrollIntoView({block:'center'});
+    } else window.scrollTo(0,0);
+}
+function receiveQuestStatus(next) {
+    const signature = JSON.stringify(next);
+    if (signature === version) return;
+    if (player.open) {
+        pending = next;
+        return;
+    }
+    const first = !data;
+    const anchor = !first && [...document.querySelectorAll('.row')].find(n=>n.getBoundingClientRect().bottom>0);
+    const top = anchor && anchor.getBoundingClientRect().top;
+    data = next;
+    version = signature;
+    if (!data.areas.includes(area)) area = '';
+    el('date').textContent = 'Updated '+date(data.updated);
+    highlight();
+    listWork();
+    extraPages();
+    if (first) route();
+    else if (anchor) {
+        const row = document.querySelector('[data-item="'+anchor.dataset.item+'"]');
+        if (row) window.scrollBy(0,row.getBoundingClientRect().top-top);
+    }
+}
+function refresh() {
+    if (waiting) return;
+    waiting = true;
+    const tag = document.createElement('script');
+    el('reload').setAttribute('aria-busy','true');
+    tag.src = 'Progress/status.js?revision='+Date.now();
+    const done = () => {
+        waiting = false;
+        el('reload').removeAttribute('aria-busy');
+        tag.remove();
+    };
+    tag.onload = () => {
+        el('hint').textContent = 'Checks for updates every 30 seconds while visible.';
+        if (!data) el('date').textContent = 'Waiting for report data';
+        done();
+    };
+    tag.onerror = () => {
+        el('hint').textContent = 'Keep the Progress folder next to Progress.html. Reload to try again.';
+        if (!data) el('date').textContent = 'Report data unavailable';
+        done();
+    };
+    document.head.append(tag);
+}
+el('close').onclick = () => player.close();
+player.addEventListener('click',e=>{
+    if (e.target !== player || !e.detail) return;
+    const r = player.getBoundingClientRect();
+    if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) player.close();
+});
+player.addEventListener('close',()=>{
+    const v = player.querySelector('video');
+    if (v) { v.pause(); v.onerror=null; v.removeAttribute('src'); v.load() }
+    el('inside').replaceChildren();
+    if (pending) {
+        receiveQuestStatus(pending);
+        pending = null;
+    }
+});
+document.addEventListener('keydown',e=>{
+    if (!player.open || !player.querySelector('video')) return;
+    if (e.key===',' || e.key==='.') {
+        document.querySelector('.mediaBar button[aria-label="'+(e.key===','?'Previous':'Next')+' frame"]').click();
+        e.preventDefault();
+    }
+});
+el('playGuide').onclick = ()=>{
+    el('viewTitle').textContent = 'Play Quest on this Mac';
+    const text = make('div','guide');
+    text.innerHTML = '<p>In the same Unreal folder as this report, double-click <strong>Play Quest.command</strong>. The playtest uses the installed Unreal Engine 5.9 editor, Xcode with Metal, and Rust. The first launch may take a few minutes.</p>'+
+        '<h3>Start or continue</h3><p>Type a hero name and press Enter twice. To continue a terminal save, close terminal Quest and press <strong>Tab</strong> from the roster or first name screen. Choose <strong>Import a CLI save</strong>, review the files and confirm a separate copy.</p>'+
+        '<p>Finish a cast or active challenge before importing. Quest keeps fishing progress and an active dungeon, but resets the cast and challenge board.</p>'+
+        '<h3>In the field</h3><p>Quest explores and battles automatically. <strong>J</strong> opens Journey, <strong>C</strong> opens Character and <strong>A</strong> opens Achievements. <strong>Tab</strong> opens available challenges. <strong>F2</strong> hides the HUD.</p>'+
+        '<p>The original terminal files stay separate. Keep a backup of <strong>Saved/QuestProfiles</strong> before clearing generated Unreal files.</p>';
+    el('inside').replaceChildren(text);
+    player.showModal();
+};
+el('reload').onclick = refresh;
+el('choose').onchange = e=>chooseArea(e.target.value);
+el('find').oninput = e=>{ query = e.target.value.trim().toLowerCase(); listWork() };
+window.addEventListener('hashchange',route);
+document.querySelectorAll('a[href="#progress"]').forEach(a => {
+    a.addEventListener('click',()=>{ if (location.hash === '#progress') window.scrollTo(0,0) });
+});
+window.addEventListener('focus',refresh);
+document.addEventListener('visibilitychange',()=>{ if (!document.hidden) refresh() });
+setInterval(()=>{ if (!document.hidden) refresh() },30000);
+refresh();

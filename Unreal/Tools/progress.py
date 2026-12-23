@@ -1,0 +1,138 @@
+"""Update the local Act I playtest report. No server or account is required."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / "Progress/Images"
+REPORT = ROOT / "Progress/status.js"
+CLIPS = ROOT / "Saved/Clips"
+PREFIX, END = "receiveQuestStatus(", ");"
+
+
+def load():
+    src = REPORT.read_text(encoding="utf-8").strip()
+    if not src.startswith(PREFIX) or not src.endswith(END):
+        raise ValueError(f"Unexpected report format at {REPORT}")
+    return json.loads(src[len(PREFIX):-len(END)])
+
+
+def check(data, recordings=False):
+    def require(condition, detail):
+        if not condition:
+            raise ValueError(detail)
+
+    def safe(name):
+        require(re.fullmatch("[A-Za-z0-9_-]+", name), f"Bad identifier {name}")
+
+    items = {item["id"]: item for item in data["items"]}
+    require(len(items) == len(data["items"]), "Reused feature ID")
+    images, films = set(), {}
+    for key, (image, name, start, title, length) in data["covers"].items():
+        safe(key)
+        safe(name)
+        images.add(image)
+        require(start >= 0 and title and length, f"Check cover {key}")
+        films[name] = max(start, films.get(name, 0))
+
+    def media(asset):
+        if asset not in data["covers"]:
+            images.add(asset)
+
+    for key, item in items.items():
+        safe(key)
+        require(item["state"] in data["states"] and item["area"] in data["areas"], key)
+        require(item["name"] and item["summary"] and item["evidence"], key)
+        if item.get("media"):
+            media(item["media"])
+        if item.get("extra"):
+            images.add(item["extra"][0])
+    for key, group, caption in data["videos"]:
+        require(key in data["covers"] and group and caption, key)
+    focus = data["focus"]
+    require(focus["media"] in data["covers"] and focus["id"] in items, "Check cover story")
+    for row in data["updates"] + data["checks"]:
+        require(row[3] in items, row[3])
+    dates = [datetime.fromisoformat(data["updated"])]
+    dates += [datetime.fromisoformat(row[0]) for row in data["updates"]]
+    require(all(d.tzinfo is not None for d in dates), "Include the UTC offset in each timestamp")
+    require(dates == sorted(dates, reverse=True), "Put the latest update first")
+    require(len({g["id"] for g in data["trials"]}) == len(data["trials"]), "Duplicate board")
+    for i, trial in enumerate(data["trials"]):
+        require(trial["frame"] == 135 * i, "Check challenge chapter offsets")
+    for kind, win in data["victories"].items():
+        require(any(g["id"] == kind for g in data["trials"]), kind)
+        media(win["proof"])
+    for image in images:
+        safe(image)
+        require((ART / (image + ".jpg")).is_file(), f"Missing screenshot {image}")
+    if recordings:
+        for name, start in films.items():
+            info = subprocess.check_output([
+                "ffprobe", "-v", "error", "-select_streams", "v:0", "-of", "json",
+                "-show_entries", "stream=duration,width,height,r_frame_rate", CLIPS / (name + ".mp4")
+            ])
+            stream = json.loads(info)["streams"][0]
+            require(stream["r_frame_rate"] == "30/1", f"Check frame rate in {name}")
+            require(float(stream["duration"]) > start, f"Missing timestamp in {name}")
+            if name == data["covers"]["all"][1]:
+                require(float(stream["duration"]) >= len(data["trials"]) * 4.5, name)
+    return f"{len(items)} items, {len(images)} images, {len(films)} movies, {len(data['updates'])} updates"
+
+
+def stamp():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def publish(data, item, title, detail):
+    """Publish in one rename so an open page never sees a partial update."""
+    data["updated"] = stamp()
+    data["updates"].insert(0, [data["updated"], title, detail, item])
+    print(check(data))
+    text = PREFIX + json.dumps(data, indent=2, ensure_ascii=False) + END + "\n"
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=REPORT.parent, delete=False) as f:
+        f.write(text)
+    os.chmod(f.name, 0o644)
+    os.replace(f.name, REPORT)
+
+
+def main():
+    data = load()
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    validate = commands.add_parser("check", help="validate links, statuses and the timeline")
+    validate.add_argument("--media", action="store_true", help="verify the local films with ffprobe")
+    note = commands.add_parser("note", help="record a milestone, with an optional change of status")
+    note.add_argument("item", choices=[x["id"] for x in data["items"]])
+    note.add_argument("title")
+    note.add_argument("detail")
+    note.add_argument("--state", choices=data["states"])
+    note.add_argument("--summary")
+    note.add_argument("--evidence")
+    note.add_argument("--next", help="next step for that item")
+    note.add_argument("--cover", choices=data["covers"], help="feature this update and film at the top")
+    args = parser.parse_args()
+    if args.command == "check":
+        print(check(data, args.media))
+        return
+    current = next(x for x in data["items"] if x["id"] == args.item)
+    for field in ("state", "summary", "evidence", "next"):
+        if getattr(args, field) is not None:
+            current[field] = getattr(args, field)
+    if current["state"] == "done":
+        current.pop("next", None)
+    if args.cover:
+        data["focus"] = dict(id=args.item, title=args.title, media=args.cover,
+                             body=args.detail, next=args.next or "", label="Latest change")
+    publish(data, args.item, args.title, args.detail)
+
+
+if __name__ == "__main__":
+    main()

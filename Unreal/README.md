@@ -2,6 +2,8 @@
 
 This macOS editor playtest focuses on Act I. Act II, Time Vault and packaging are outside its scope.
 
+Open [Act I progress](Progress.html) in a browser to see what is playable, what is in progress and what has been set aside. Select Videos for recordings, or expand a feature for its evidence. Playtests separates recorded victories from wins played through the Unreal viewport. The report rereads published updates every 30 seconds while visible. Open movies stay put until closed.
+
 ## Start playing
 
 Use Unreal Engine 5.9, Xcode with Metal and Rust with Cargo. If Unreal lives outside `/Users/Shared/Epic Games/UE_5.9`, set `UE_ROOT` to the folder containing `Engine`. Run all commands from the repository root.

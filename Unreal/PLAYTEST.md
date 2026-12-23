@@ -2,6 +2,12 @@
 
 Run these commands from the separate Unreal checkout. See [the player guide](README.md) for the controls and [importing terminal saves](IMPORTING.md) for migration. Back up `Unreal/Saved/QuestProfiles` before clearing Unreal’s generated files. Tests use disposable folders. No test needs a personal save.
 
+## Keep the progress report current
+
+[Act I progress](Progress.html) opens from disk without a server. It reads `Progress/status.js` when focused and every 30 seconds while visible. A change waits for an open player to close. The small previews live in Git. Full local movies live in `Saved/Clips`. Keep that folder alongside the playtest if moving it to another Mac.
+
+Run `python3 Unreal/Tools/progress.py check --media` to verify the report and local recordings. Omit `--media` on a checkout without recordings. After a verified milestone use `python3 Unreal/Tools/progress.py note --help` for the item IDs and update fields. Descriptions, recordings, measurements and individual challenge results are in the same status file. Record the coverage and any limitations. Only mark a live win after a viewport playtest collects the reward.
+
 ## What each test proves
 
 | Layer | Evidence |

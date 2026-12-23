@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Quest · Act I progress</title>
+<link rel="stylesheet" href="Progress/report.css">
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <a class="brand" href="#progress" aria-label="Quest progress"><svg viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M30 5v9m-17-3 6 8M4 24l10 4m32 0 10-4M41 19l6-8M6 37h48M12 43h36M22 50h16M17 34a13 13 0 0 1 26 0"/><path d="m30 27 5 7H25z" fill="currentColor"/></svg>QUEST <span>ACT I</span></a>
+    <nav aria-label="Report">
+      <a href="#progress">Progress</a><a href="#films">Videos</a><a href="#tests">Playtests</a><a href="#updates">Updates</a>
+    </nav>
+    <div class="tools">
+      <a href="Saved/Clips/Quest-Act-I.html" id="library" target="_blank" rel="noopener">Chapters <span aria-hidden="true">↗</span></a>
+      <button class="outline" id="playGuide">How to play</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="bar"><span class="eyebrow">Unreal Engine 5 <i></i> Mac playtest</span>
+    <div class="stamp"><span id="date" aria-live="polite">Reading updates…</span><button type="button" id="reload" aria-label="Refresh report" title="Refresh report"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10a8 8 0 1 0-1.4 7.2M20 4v6h-6"/></svg></button></div>
+  </div>
+  <section id="panel-progress" aria-label="Project progress">
+    <div class="lead" id="lead"></div>
+    <div id="work" class="head">
+      <h2>Work by area</h2>
+      <label class="search">
+        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg>
+        <input id="find" type="search" placeholder="Find a feature" aria-label="Find a feature">
+      </label>
+    </div>
+    <div id="filters" role="group" aria-label="Status"></div>
+    <div class="worklist">
+      <aside><div class="eyebrow">Game areas</div><div id="areas"></div></aside>
+      <section class="catalog">
+        <div class="scope"><select id="choose" aria-label="Game area"></select><span id="summary"></span></div>
+        <p id="explain" hidden></p>
+        <div id="entries"></div>
+      </section>
+    </div>
+  </section>
+  <section id="panel-films" hidden aria-label="Videos from playtests"></section>
+  <section id="panel-tests" hidden aria-label="Playtest results"></section>
+  <section id="panel-updates" hidden aria-label="Updates"></section>
+  <noscript>Allow JavaScript in your browser to open this local report.</noscript>
+</main>
+<footer class="wrap"><span>Quest · Act I</span><span id="hint">Checks for published updates every 30 seconds while visible.</span><a href="#progress">Back to top ↑</a></footer>
+<dialog id="view" aria-labelledby="viewTitle">
+  <div class="titleRow"><h2 id="viewTitle"></h2><button aria-label="Close" id="close">×</button></div>
+  <div id="inside"></div>
+</dialog>
+<script src="Progress/report.js"></script>
+</body>
+</html>
