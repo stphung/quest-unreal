@@ -27,3 +27,15 @@ To update an existing checkout, run `git pull --ff-only`, then `git submodule up
 Make shared rules changes in Quest first. Push the revision there, check it out in `QuestCore`, then run the [bridge and Unreal checks](Unreal/README.md#verify-a-change). Review the change with `git diff --submodule=log`, stage `QuestCore` and commit the new pin with any matching presentation changes here. Keep Unreal code, assets and report updates in this repository.
 
 The original Unreal work was developed on Quest's `codex/act1-meadow` branch at `2a364cbb21928eef664cc6b9b71e4ca09e351b3e`. This repository keeps the 137 commits affecting the Unreal project and its [design notes](openspec/changes/act1-meadow) with independent commit IDs. The initial Quest pin is [0096791](https://github.com/stphung/quest/commit/00967914f460da50d9c580a322d49aab9e436bb3).
+
+## Art and film
+
+| Work | Where to start |
+| --- | --- |
+| Editable Blender projects and 284 FBX exports | [Art/Sculpt](Unreal/Art/Sculpt) contains Meadow, Bestiary, StormLeviathan and Study. Commit hand edits before running a generator. |
+| Imported game assets and art tools | [Content](Unreal/Content) and [Tools](Unreal/Tools). Use the [import instructions](Unreal/README.md#review-the-visuals) to reimport a specific figure. |
+| Original art passes | [History](Unreal/Art/History) keeps reference screenshots, the previous Rowan export and older mesh revisions outside the playable assets. |
+| Animation studies and gameplay footage | [Art/Studies](Unreal/Art/Studies) and [Progress/Clips](Unreal/Progress/Clips). The progress report links the selected takes. |
+| Act I finale | [Storyboard](Unreal/Progress/Storyboard.html), [early staging](Cinematics/Quest-Ignition.html), [all six cuts](Cinematics) and [editable draft, score and resume notes](Cinematics/Departure-06). |
+
+Git LFS stores the Blender, FBX and MP4 files alongside the code. Open the HTML pages from a checkout with the media downloaded. The draft renderer has its own history, preserved through the `departure-06-draft` tag. The report also includes a self-contained [source archive](Unreal/Progress/Sources/Quest-Departure-06.zip) for offline reviews.

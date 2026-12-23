@@ -14,7 +14,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "Progress/Images"
 REPORT = ROOT / "Progress/status.js"
-CLIPS = ROOT / "Saved/Clips"
+CLIPS = ROOT / "Progress/Clips"
 PREFIX, END = "receiveQuestStatus(", ");"
 
 
@@ -206,7 +206,7 @@ def export(data):
                 chapter_page = chapter_page.replace("../../IMPORTING.md", "../../Progress.html#item-import")
                 chapter_page = chapter_page.replace("../../README.md", "../../Progress.html#controls")
                 chapter_page = chapter_page.replace("Save import guide ↗", "Terminal saves ↗")
-                bundle.writestr(prefix + "Saved/Clips/Quest-Act-I.html", chapter_page)
+                bundle.writestr(prefix + "Progress/Clips/Quest-Act-I.html", chapter_page)
             bundle.writestr(prefix + "Progress/status.js", text)
         total = len(files) + 1 + int(gallery.is_file())
         with ZipFile(path) as bundle:

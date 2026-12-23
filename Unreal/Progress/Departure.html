@@ -77,7 +77,7 @@ li strong{font-size:15px}li small{font-size:12px}
 <p id="resume"></p><p class="line">The films are preproduction studies. In the Mac playtest, the Vessel stays docked after all launch requirements are met.</p></aside>
 </div>
 <div class="controls"><select class="chapterList" id="chapters" aria-label="Jump to a chapter"></select><a id="file" class="link" download>Save this film ↓</a></div>
-<p id="missing" hidden>The film is unavailable. Keep Saved/Clips with the report to watch it. The stills below are available offline.</p>
+<p id="missing" hidden>The film is unavailable. Keep Progress/Clips with the report to watch it. The stills below are available offline.</p>
 <section id="checkpoint">
 <div class="eyebrow">Animatic 06 &nbsp; / &nbsp; Before the remaster</div>
 <h2>Three shots to revisit</h2>
@@ -90,8 +90,8 @@ li strong{font-size:15px}li small{font-size:12px}
 <details>
 <summary>Recover the editable draft</summary>
 <p>Save the source archive and open its README for the shot list, music cues, rebuild instructions and tests. To watch the exact cut in the included player, put the saved 06 film beside Review.html. The full build also works without the movie.</p>
-<p><a class="link" href="Sources/Quest-Departure-06.zip" download>Source and audio · ZIP ↓</a> &nbsp; · &nbsp; <a class="link" href="../Saved/Clips/Quest-Departure-06.mp4" download>Film 06 · MP4 ↓</a></p>
-<p>Separate animation repository &nbsp;·&nbsp; <code>departure-06-draft</code> &nbsp;·&nbsp; <code>8f16fc1</code>. Keep this copy intact and work in a new revision.</p>
+<p><a class="link" href="Sources/Quest-Departure-06.zip" download>Source and audio · ZIP ↓</a> &nbsp; · &nbsp; <a class="link" href="Clips/Quest-Departure-06.mp4" download>Film 06 · MP4 ↓</a></p>
+<p>Cinematics/Departure-06 &nbsp;·&nbsp; <code>departure-06-draft</code> &nbsp;·&nbsp; <code>8f16fc1</code>. Keep this copy intact and work in a new revision.</p>
 </details>
 </section>
 <section>
@@ -137,7 +137,7 @@ function receiveQuestStatus(data) {
         el('missing').hidden=true;
         film.onerror=()=>{el('missing').hidden=false};
         film.poster='Images/'+poster+'.jpg';
-        film.src='../Saved/Clips/'+clip+'.mp4';
+        film.src='Clips/'+clip+'.mp4';
         el('file').href=film.src;
         el('summary').textContent=data.videos.find(v=>v[0]===id)[2];
         for(const button of el('cuts').children) button.setAttribute('aria-pressed',String(button.dataset.cut===id));

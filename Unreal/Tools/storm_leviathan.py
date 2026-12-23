@@ -353,7 +353,7 @@ def sculpt():
 def export():
     if not bpy.app.background:
         raise RuntimeError("Run Blender in a dedicated background process.")
-    output = Path(__file__).resolve().parents[1] / 'Saved' / 'Sculpt'
+    output = Path(__file__).resolve().parents[1] / 'Art' / 'Sculpt'
     output.mkdir(parents=True,exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version = 0

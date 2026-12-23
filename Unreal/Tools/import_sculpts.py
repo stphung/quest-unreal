@@ -3,7 +3,7 @@ from pathlib import Path
 import os
 import unreal as ue
 
-folder=Path(__file__).resolve().parents[1]/'Saved'/'Sculpt'
+folder=Path(__file__).resolve().parents[1]/'Art'/'Sculpt'
 for source in sorted(folder.glob("*.fbx")):
     if source.stem not in os.environ.get('QUEST_FIGURE',source.stem).split(','):
         continue

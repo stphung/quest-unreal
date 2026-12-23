@@ -40,11 +40,9 @@ The original 72-second instrumental from OpenAI Sound remains the only music sou
 
 ## Recover this draft
 
-The animation worktree is `Departure-06` on branch `animatic-06`. The render source is commit `3a168ac`. Cut 05 (`9796c97`) preserves the flight reference. The Unreal report first published the two cuts together at `5ee2b50` in the separate `quest-unreal` repository.
+Open `Cinematics/Departure-06/Review.html` after running `git lfs pull`. The original source and score are preserved at the tag `departure-06-draft`. The report compares cuts 05 and 06 in `Unreal/Progress/Departure.html`. Both masters are included under `Unreal/Progress/Clips` and in the offline report under `Quest Act I/Progress/Clips`. For the original portable source ZIP, put `Quest-Departure-06.mp4` beside its `Review.html` after extraction. Work in a new directory for revisions.
 
-The report's **Departure** page and its original storyboard are in `Unreal/Progress`. Both masters live in `Unreal/Saved/Clips` in the local project or `Quest Act I/Saved/Clips` in the extracted report. For immediate playback after unzipping the sources, copy `Quest-Departure-06.mp4` beside `Review.html`. If the movies are unavailable, the full build below needs only the files in this source archive. Work in a new directory for revisions.
-
-The launch text and state contract are in `src/vessel/transition.rs` in the game repository. Check `Unreal/Bridge/src/ascent.rs` and `Unreal/Bridge/src/journey_tests.rs` for the docked save baseline. At integration, keep eligibility, costs and save behavior under Rust control. Revisit how a timed film maps to the five Enter-advanced beats, including interruption and replay. The original transition has no cancel after confirmation. Skipping remains a design decision. Test on disposable saves.
+The launch text and state contract are in `QuestCore/src/vessel/transition.rs`. Check `Unreal/Bridge/src/ascent.rs` and `Unreal/Bridge/src/journey_tests.rs` for the docked save baseline. At integration, keep eligibility, costs and save behavior under Rust control. Revisit how a timed film maps to the five Enter-advanced beats, including interruption and replay. The original transition has no cancel after confirmation. Skipping remains a design decision. Test on disposable saves.
 
 ## Rebuild on a Mac
 
@@ -64,4 +62,4 @@ The renderer streams 2880×1440 frames into a 1920×960, 24 fps film and saves n
 - engine.hpp models the gears, moving light, opposite spinning races and iris. lift.hpp contains the cradle.
 - weave.hpp and ship.hpp handle construction. bough.hpp builds the old world. light.metal handles materials, depth of field and atmosphere.
 
-Keep the animation study separate from both game projects. Publish each milestone through Unreal/Tools/launch_report.py in quest-unreal, then check the playable media and record the next review point. No gameplay or save data is read by this project.
+Keep the animation study under `Cinematics`, separate from the playable build. Publish each milestone through Unreal/Tools/launch_report.py in quest-unreal, then check the playable media and record the next review point. No gameplay or save data is read by this project.

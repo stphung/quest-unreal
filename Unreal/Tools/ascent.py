@@ -1,6 +1,6 @@
 """Headless Act 1 playtest. Run the real session with a private clock and save.
 
-Build in an isolated copy so neither the playable dylib nor src/ ever contains
+Build in an isolated copy so neither the playable dylib nor QuestCore/src/ ever contains
 a clock override. Only clock reads in the private build are redirected.
 """
 import argparse

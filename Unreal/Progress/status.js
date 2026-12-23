@@ -790,8 +790,12 @@ receiveQuestStatus({
       "state": "done",
       "name": "Playable Mac build",
       "summary": "Start Quest from Finder with the installed Unreal editor and Rust tools.",
-      "evidence": "The Mac launcher builds Unreal and loads a library compiled from the original Quest Rust source. Player inputs and rewards go through Rust. A separate smoke test opens an isolated session without using a personal save.",
-      "media": "sunny"
+      "evidence": "The Mac launcher builds Unreal against QuestCore, pinned to the tested Quest revision. The new checkout launched in Sunny Fields and opened Achievements. Both loading and importing 107 test checkpoints covered all 50 zones. The original saves and their timestamps stayed intact.",
+      "media": "Standalone-Field",
+      "extra": [
+        "Standalone-Panel",
+        "View achievements"
+      ]
     },
     {
       "id": "quality",
@@ -884,6 +888,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-23T13:02:43-08:00",
+      "Quest now has its own Unreal repository",
+      "The quest-unreal project includes the editable Blender models, earlier art passes, gameplay footage and six departure drafts. Git LFS stores the models and videos. QuestCore stays pinned to 0096791. The new build passed 149 bridge tests, and all 284 current FBX exports matched Unreal figures. Player profiles stay local.",
+      "play",
+      "Standalone-Field"
+    ],
     [
       "2026-12-23T12:45:17-08:00",
       "The Vessel’s departure is paused",
@@ -1474,7 +1485,7 @@ receiveQuestStatus({
     "next": "Polish Act I first. Return to the three comparison shots before staging the cinematic in Unreal.",
     "label": "Draft saved   ·   Act I finale"
   },
-  "updated": "2026-12-23T12:45:17-08:00",
+  "updated": "2026-12-23T13:02:43-08:00",
   "videos": [
     [
       "Quest-Departure-06",

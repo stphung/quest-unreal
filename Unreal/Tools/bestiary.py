@@ -284,7 +284,7 @@ finales.register(models)
 
 if not bpy.app.background:
     raise RuntimeError("Run Blender in a dedicated background process.")
-folder=Path(__file__).resolve().parents[1]/'Saved'/'Sculpt'
+folder=Path(__file__).resolve().parents[1]/'Art'/'Sculpt'
 folder.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene

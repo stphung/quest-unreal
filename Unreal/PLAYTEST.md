@@ -4,11 +4,11 @@ Run these commands from the separate Unreal checkout. See [the player guide](REA
 
 ## Keep the progress report current
 
-[Act I progress](Progress.html) opens from disk without a server. It reads `Progress/status.js` when focused and every 30 seconds while visible. A change waits for an open player to close. The small previews live in Git. Full local movies live in `Saved/Clips`. Keep that folder alongside the playtest if moving it to another Mac.
+[Act I progress](Progress.html) opens from disk without a server. It reads `Progress/status.js` when focused and every 30 seconds while visible. A change waits for an open player to close. Full movies in `Progress/Clips` use Git LFS. Run `git lfs pull` if the player only shows stills.
 
 Every work session should leave a dated entry in this report, including visual studies, research decisions and ongoing work. Update the relevant area, include a screenshot or playable excerpt where useful and state what the next person should resume. Keep the previous evidence available. Distinguish a storyboard, an animatic and a live game recording. Verify the published page before handing off.
 
-The pre-remaster animation source is tagged `departure-06-draft` in the separate Departure repository. A portable copy in `Progress/Sources/Quest-Departure-06.zip` is linked from the cinematic page and included in the offline export. It contains the renderer, tests, score, effects and shot notes. Unpack a fresh copy before revising it. Keep 06 as the comparison cut.
+The editable source, score and reference cut live in [Cinematics/Departure-06](../Cinematics/Departure-06). The tag `departure-06-draft` preserves the original renderer tree. A portable copy in `Progress/Sources/Quest-Departure-06.zip` is linked from the cinematic page and included in the offline export. It contains the renderer, tests, score, effects and shot notes. Unpack a fresh copy before revising it. Keep 06 as the comparison cut.
 
 For the [Act I finale](Progress/Departure.html), run `python3 Unreal/Tools/launch_report.py --help` to add a numbered cut with its score, stills and chapter markers. Keep the cinematic in progress until integrated and playtested. Record later stages against the same `departure` item. After changing report code, reload the page once so the new controls take effect.
 
@@ -117,7 +117,7 @@ A single game name also works. The harness copies the checkpoint for each attemp
 
 A published victory must increase the journal win count by one. A separate check compares the receipt the HUD actually drew against the board at settlement. It checks game, difficulty, result, label, prestige, fishing ranks, Stormglass and XP. **Last moves** and **Reward** use markers from that take. The latter pauses on the field receipt. The temporary picture files are removed after encoding. The local MP4 follows the capture timestamps at 30 fps, holding a frame when the next one arrives late. No audio is recorded.
 
-For an unpublished capture, use `--film` on the menu tests or omit `--publish` on the challenge runner. Review the files in `Unreal/Saved/Clips` and logs in `Unreal/Saved/Playtests`. When committing a report update, include the corresponding `Unreal/Progress/Images` stills.
+For an unpublished capture, use `--film` on the menu tests or omit `--publish` on the challenge runner. Review the files in `Unreal/Progress/Clips` and logs in `Unreal/Saved/Playtests`. When committing a report update, include the corresponding `Unreal/Progress/Images` stills and the reviewed movies in `Unreal/Progress/Clips`. Keep test logs and private save files local.
 
 ## Regression and challenge coverage
 
@@ -192,7 +192,7 @@ python3 Unreal/Tools/check_travel.py FishingTrip
 python3 Unreal/Tools/clip.py FishingTrip --smooth
 ```
 
-The recorder plays a disposable character and retains consecutive ticks before, during and after a fishing encounter. It rejects interruptions such as a menu opening during the trip. The catch and location depend on Quest’s random draws. A second recording replaces `Unreal/Saved/ArtReview/FishingTrip.json`. The exporter writes a numbered MP4 if a movie already exists. Find the movie and its render log under `Unreal/Saved/Clips`. Temporary render frames are removed after encoding.
+The recorder plays a disposable character and retains consecutive ticks before, during and after a fishing encounter. It rejects interruptions such as a menu opening during the trip. The catch and location depend on Quest’s random draws. A second recording replaces `Unreal/Saved/ArtReview/FishingTrip.json`. The exporter writes a numbered MP4 if a movie already exists. Find the movie in `Unreal/Progress/Clips` and the render log in `Unreal/Saved/Clips`. Temporary render frames are removed after encoding.
 
 For a closer view of the grip, line, bucket and foot placement, export the F2 view at native resolution. This leaves the arrival and exit fades in the movie. Keep the HUD visible for menu and challenge recordings.
 

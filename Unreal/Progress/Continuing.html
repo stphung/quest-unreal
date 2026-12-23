@@ -91,7 +91,7 @@ function receiveQuestStatus(data) {
     const entry = data.covers[key];
     if (entry) {
         film.poster = 'Images/' + entry[0] + '.jpg';
-        film.src = '../Saved/Clips/' + entry[1] + '.mp4';
+        film.src = 'Clips/' + entry[1] + '.mp4';
     }
 }
 film.addEventListener('error', () => {

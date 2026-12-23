@@ -6,7 +6,7 @@ import bpy
 from mathutils import Vector as V, noise
 
 root = Path(__file__).resolve().parents[1]
-output = root / "Saved" / "Sculpt"
+output = root / "Art" / "Sculpt"
 output.mkdir(exist_ok=True, parents=True)
 if not bpy.app.background:
     raise RuntimeError('Run in a separate Blender background process to protect open artwork.')

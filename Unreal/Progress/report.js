@@ -70,7 +70,7 @@ function openClip(id, chapter = null) {
     video.preload = 'metadata';
     const still = data.victories[chapter?.id]?.proof || id;
     video.poster = 'Progress/Images/' + (still === id ? poster : proof(still).poster) + '.jpg';
-    const url = 'Saved/Clips/' + clip + '.mp4';
+    const url = 'Progress/Clips/' + clip + '.mp4';
     const controls = make('div','mediaBar');
     const mark = make('output');
     mark.setAttribute('aria-live','off');
@@ -195,7 +195,7 @@ function openClip(id, chapter = null) {
         if (!media.contains(video)) return;
         const help = data.snapshot
             ? 'Extract the entire report before opening Progress.html. This browser could not play the movie.'
-            : 'The full movie lives in the original playtest’s Saved/Clips folder.';
+            : 'Download the movies with Git LFS or extract the complete offline report, then reopen this page.';
         showStill(still, title, help + (still === id ? ' Showing the cover image.' : ' Showing the same game during its live test.'));
     };
     video.src = url;
@@ -273,6 +273,15 @@ function entry(item,open) {
             const guide = make('a','link','See Bestiary →');
             guide.href='#bestiary';
             actions.append(guide);
+        }
+        if (item.id === 'play') {
+            for (const [title, repo] of [['Unreal project', 'quest-unreal'], ['Quest rules', 'quest']]) {
+                const link = make('a','link',title + ' ↗');
+                link.href = 'https://github.com/stphung/' + repo;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                actions.append(link);
+            }
         }
         if (item.id === 'departure') actions.append(productionLink());
         if (item.id === 'import') {
@@ -658,7 +667,7 @@ function refresh() {
 // installed alongside its poster and movie files only on the capture machine.
 const chapterPoster = new Image();
 chapterPoster.onload = () => { if (!data?.snapshot) el('library').hidden = false };
-chapterPoster.src = 'Saved/Clips/MoonlitBay-CarpAndPerch.png';
+chapterPoster.src = 'Progress/Clips/MoonlitBay-CarpAndPerch.png';
 el('close').onclick = () => player.close();
 player.addEventListener('click',e=>{
     if (e.target !== player || !e.detail) return;

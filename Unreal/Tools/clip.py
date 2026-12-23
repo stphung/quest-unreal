@@ -12,7 +12,7 @@ import tempfile
 from editor_log import has_presentation_error
 
 ROOT = Path(__file__).resolve().parents[1]
-CLIPS = ROOT / "Saved/Clips"
+CLIPS = ROOT / "Progress/Clips"
 TAKES = ROOT / "Saved/ArtReview"
 ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
 EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
@@ -57,8 +57,12 @@ def export(name, args):
     length = frames - 2 * args.trim
     print(f"{name}   {length} frames   {width} × {height}   {output}", flush=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
-    log = output.with_suffix(".log")
-    with tempfile.TemporaryDirectory(prefix="Render_", dir=CLIPS) as tmp:
+    # The Unreal capture path is ProjectSavedDir()/Clips/<take>.
+    # Keep temporary frames and logs outside the versioned movies.
+    scratch = ROOT / "Saved/Clips"
+    scratch.mkdir(parents=True, exist_ok=True)
+    log = scratch / output.with_suffix(".log").name
+    with tempfile.TemporaryDirectory(prefix="Render_", dir=scratch) as tmp:
         work = Path(tmp)
         (work / "take.json").write_bytes(source)
         cmd = [EDITOR, ROOT / "Quest.uproject", "-game", "-RenderOffscreen", "-unattended",
