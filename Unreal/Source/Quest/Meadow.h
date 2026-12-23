@@ -324,6 +324,7 @@ class AMeadowHUD : public AHUD
     FString ProbeMode;
     double ProbeTime = 0, ProbeMax = 0, ProbeBegin = 0, ProbeLast = 0;
     int ProbeStep = 0, ProbeCount = 0, ProbeCursor = 0, ProbeAttempts = 0, ProbeFrames = 0;
+    double ProbePriorReply = -1, ProbeWaitingSince = 0;
     bool ProbeBuffered = false;
     TArray<double> Timing;
     bool StartProbe();

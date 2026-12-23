@@ -796,11 +796,23 @@ void AMeadowHUD::Probe()
             if (Run.Waiting())
             {
                 ++ProbeFrames;
-                if (!ProbeBuffered && Time - LastStep > Run.Number(TEXT("tickMs")) * .002)
+                // Waiting includes completed ticks awaiting collection. A
+                // slow renderer can see one on every frame. Require the
+                // same outstanding request across a whole tick before
+                // trying controls during the real Go search.
+                if (ProbePriorReply != Run.CompletedAt)
+                {
+                    ProbePriorReply = Run.CompletedAt;
+                    ProbeWaitingSince = Time;
+                }
+                if (!ProbeBuffered && Time - ProbeWaitingSince >= Run.Number(TEXT("tickMs")) * .001)
                 {
                     Key(EKeys::Left, 0, true);
                     Back();
                     ProbeBuffered = true;
+                    UE_LOG(LogTemp, Display,
+                           TEXT("Quest probe Go queued at frame %d after %.3fs on one request"),
+                           ReviewFrame, Time - ProbeWaitingSince);
                 }
             }
             return;
@@ -814,7 +826,12 @@ void AMeadowHUD::Probe()
                         "during pending work, longest frame %.1fms, stones %d/%d"),
                    ProbeAttempts, ProbeCount, Time - ProbeBegin, ProbeFrames, 1000 * ProbeMax, Stones[1],
                    Stones[2]);
+            UE_LOG(LogTemp, Display,
+                   TEXT("Quest probe Go reply at frame %d, %d queued keys, notice %d"),
+                   ReviewFrame, Keys->Commands.Num(), int(Game->HasField(TEXT("alert"))));
             if (!Check(Stones[1] == 1 && Stones[2] == 1 && ProbeBuffered && ProbeFrames > 0 &&
+                           Keys->Commands.Num() == 2 && Keys->Commands[0] == TEXT("Left") &&
+                           Keys->Commands[1] == TEXT("Escape") &&
                            Game->GetArrayField(TEXT("cursor"))[1]->AsNumber() == ProbeCursor &&
                            !Game->GetBoolField(TEXT("forfeit")),
                        TEXT("reply published before buffered input")))
@@ -825,6 +842,10 @@ void AMeadowHUD::Probe()
         Shot(TEXT("BufferedPrompt"));
         break;
     case 5:
+        if (Game)
+            UE_LOG(LogTemp, Display, TEXT("Quest probe Go after input at frame %d, cursor %.0f, prompt %d"),
+                   ReviewFrame, Game->GetArrayField(TEXT("cursor"))[1]->AsNumber(),
+                   int(Game->GetBoolField(TEXT("forfeit"))));
         if (!Check(Game && Game->GetBoolField(TEXT("forfeit")) &&
                        Game->GetArrayField(TEXT("cursor"))[1]->AsNumber() == ProbeCursor - 1,
                    TEXT("buffered move and Escape in order")))

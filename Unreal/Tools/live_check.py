@@ -15,7 +15,7 @@ EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEdi
 DECK = SAVED / "Playtests"
 
 
-def test(mode, checkpoint, port, native=False):
+def test(mode, checkpoint, port, native=False, opponent_fps=None):
     DECK.mkdir(parents=True, exist_ok=True)
     log = DECK / f"{mode}-{port}.log"
     with TemporaryDirectory(prefix="probe-", dir=DECK) as folder:
@@ -61,6 +61,8 @@ def test(mode, checkpoint, port, native=False):
             commands = [] if native else [(ROOT / "Config/Smooth.txt").read_text().strip()]
             if scenario == "Cadence":
                 commands.append("t.MaxFPS 24")
+            if scenario == "Go" and opponent_fps:
+                commands.append(f"t.MaxFPS {opponent_fps}")
             options = ["-ExecCmds=" + ",".join(commands)] if commands else []
             with log.open("w") as stream:
                 result = subprocess.run([
@@ -118,8 +120,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["Go", "Skyward", "New", "Panels", "Import", "MixedImport", "Cadence"], nargs="+")
     parser.add_argument("--native", action="store_true", help="use native rendering quality")
+    parser.add_argument("--opponent-fps", type=int, choices=range(1, 241), metavar="FPS",
+                        help="cap Go rendering to exercise input around slow opponent turns")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--port", type=int, default=8031)
     args = parser.parse_args()
     for mode in args.mode:
-        test(mode, args.checkpoint, args.port, args.native)
+        test(mode, args.checkpoint, args.port, args.native, args.opponent_fps)

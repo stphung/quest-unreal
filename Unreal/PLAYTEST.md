@@ -65,6 +65,8 @@ The import pass places the available hero and shared account files in a temporar
 
 The viewport checks create a separate local hero, import the late account, resume it in a new process, inspect the Loom and Deep, and play through Go and Skyward with actual game inputs. `MixedImport` puts three damaged exports beside the valid checkpoint. Right should reveal the last skipped file. Review should restore the first page. Only the valid files should reach the new account. These tests default to local play quality. Add `--native` to use full-resolution rendering. Logs are under `Unreal/Saved/Playtests`. Check the `Probe-` screenshots under `Unreal/Saved/Screenshots/MacEditor` after each run.
 
+To check input during a slow draw, run `python3 Unreal/Tools/live_check.py Go --opponent-fps 8 --checkpoint "$checkpoint"`. Quest ignores keys during its thinking delay. When the opponent starts calculating, Left and Escape should stay queued until the reply appears, then move the cursor once and open the forfeit prompt. Holding Escape should leave that prompt open.
+
 ## Regression and challenge coverage
 
 After a full progression run, execute the bridge suite with the longer tests included. The excluded test is the isolated Ascent driver run above. The original handlers decide the outcomes. Setting the capture flag writes fresh visual recordings, replacing any older test takes with those names.
