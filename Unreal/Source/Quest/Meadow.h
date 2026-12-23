@@ -20,7 +20,7 @@ struct Impact
 {
     Trials::View Before;
     double When, Tempo;
-    bool Player, Enemy, Critical;
+    bool Player, Enemy, Critical, Reply;
 };
 struct Number
 {
@@ -204,6 +204,7 @@ class AMeadowHUD : public AHUD
     void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action);
     bool AnimatedReview = false, Studying = false, Forms = false;
     Rowan::StrikePoint BladeTrace, MonsterTrace;
+    bool NextReply = false, ReplyCut = false;
     Rowan::Watch Attention;
     FString Sequence;
     FString PolePhase;
@@ -277,6 +278,7 @@ class AMeadowHUD : public AHUD
     void Review();
 #if !UE_BUILD_SHIPPING
     void TraceJourney(int Frame);
+    void TraceStrike(const FString &Name, int Frame);
     FString ProbeMode;
     double ProbeTime = 0, ProbeMax = 0, ProbeBegin = 0, ProbeLast = 0;
     int ProbeStep = 0, ProbeCount = 0, ProbeCursor = 0, ProbeAttempts = 0, ProbeFrames = 0;

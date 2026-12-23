@@ -274,7 +274,32 @@ void Board::Decision()
             Gem(Q, 10, 12, Accent);
             Text(V->GetStringField(TEXT("badge")).ToUpper(), Q.X, Q.Y + 36, 16, Accent, true, true, DX - 10,
                  60);
-            Text(V->GetStringField(TEXT("name")), Q.X, Q.Y + 67, 22, Ivory, true, true, DX - 14);
+            // Balance long destination names over two lines. Short ones
+            // retain the same spacing, size and alignment as the map pins.
+            const FString Place = V->GetStringField(TEXT("name"));
+            int Split = INDEX_NONE;
+            if (TextWidth(Place, 20, true) > DX - 14)
+            {
+                double Best = MAX_dbl;
+                for (int Cut = 1; Cut < Place.Len() - 1; ++Cut)
+                    if (Place[Cut] == TCHAR(' '))
+                    {
+                        const double Width = FMath::Max(TextWidth(Place.Left(Cut), 20, true),
+                                                        TextWidth(Place.Mid(Cut + 1), 20, true));
+                        if (Width < Best)
+                        {
+                            Best = Width;
+                            Split = Cut;
+                        }
+                    }
+            }
+            if (Split == INDEX_NONE)
+                Text(Place, Q.X, Q.Y + 67, 22, Ivory, true, true, DX - 14);
+            else
+            {
+                Text(Place.Left(Split), Q.X, Q.Y + 57, 20, Ivory, true, true, DX - 14);
+                Text(Place.Mid(Split + 1), Q.X, Q.Y + 79, 20, Ivory, true, true, DX - 14);
+            }
         }
         double Top = Y + 417;
         if (Stats.Num() || Lines.Num())

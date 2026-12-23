@@ -799,7 +799,7 @@ void AMeadowHUD::Pose()
     const bool Spear = Weapon.Is(TEXT("Spear"));
     const bool Short = Weapon.Is(TEXT("Dagger")) || !Weapon.Worn();
     const bool Axe = Weapon.Is(TEXT("Axe"));
-    auto K = Rowan::Strike(HitTime, Great, Heavy, Spear, Short, Axe);
+    auto K = Rowan::Strike(HitTime, Great, Heavy, Spear, Short, Axe, ReplyCut);
     // Leave air between the guard hand and a one-handed blade. Let the
     // free fist guard the chin as the sword drops just outside the hip.
     // Blend out before the gathered pose. Every strike keeps its authored
@@ -832,7 +832,7 @@ void AMeadowHUD::Pose()
     K.Hilt.Z += .5 * Aim;
     K.Blade -= Aim * (Short ? .35 : Spear || Great ? .2 : .28);
     K.Lean -= Aim * .057;
-    Rowan::Weight Action = Rowan::Footwork(HitTime, Great, Heavy, Spear, Short);
+    Rowan::Weight Action = Rowan::Footwork(HitTime, Great, Heavy, Spear, Short, ReplyCut);
     const float Flinch = Motion(HurtTime, ContactTime, .465) * (1 - Motion(HurtTime, .465, .74));
     const float Idle = sin(Clock * 2.6);
     const double Progress = Rowan::Road(WalkPath.Progress(Travel));
@@ -1039,7 +1039,7 @@ void AMeadowHUD::Pose()
     // pieces together so a fast downswing cannot expose last frame's palm.
     HeroRig->RefreshBoneTransforms();
     // Cloth trails the shoulder instead of snapping around with the sword.
-    const auto Delayed = Rowan::Strike(HitTime - .09, Great, Heavy, Spear, Short, Axe);
+    const auto Delayed = Rowan::Strike(HitTime - .09, Great, Heavy, Spear, Short, Axe, ReplyCut);
     Scarf->SetWorldLocationAndRotation(Origin + Chest.RotateVector(FVector(0, -5, 197)),
                                        FRotator(0, Twist * .35 + Delayed.Twist * .36 * (1 - Walk),
                                                 2 * sin(Clock * 2.3) + (Delayed.Lean - Tilt) * .24 +
@@ -1177,6 +1177,8 @@ void AMeadowHUD::Review()
     if (Take.IsValid() && Studying)
     {
         static const bool Contacts = FParse::Param(FCommandLine::Get(), TEXT("QuestContacts"));
+        static const bool SecondCut = FParse::Param(FCommandLine::Get(), TEXT("QuestReply"));
+        ReplyCut = SecondCut;
         const int Warm = Contacts ? 4 : 12, Count = Contacts ? 7 : 90, Block = Warm + Count;
         const int Index = ReviewFrame / Block;
         if (Index >= Shots.Num())
@@ -1206,7 +1208,22 @@ void AMeadowHUD::Review()
             HitTime = F > 0 && F < 4 ? ContactTime + (F - 2) / 30. : 100;
             Clock = 4. + FMath::Max(0, F) / 30.;
         }
+#if !UE_BUILD_SHIPPING
+        // Align a sample exactly with contact for the paired rehearsal.
+        // This never runs on a live character or a recorded tick sequence.
+        static const bool GestureAudit = FParse::Param(FCommandLine::Get(), TEXT("QuestStrikeAudit"));
+        if (GestureAudit && F > HeroFrame)
+            HitTime = ContactTime + (F - HeroFrame - 12) / 30.;
+#endif
         Pose();
+#if !UE_BUILD_SHIPPING
+        if (GestureAudit)
+        {
+            if (F >= 0)
+                TraceStrike(Shots[Index], F);
+            return;
+        }
+#endif
         if (F >= 0)
             FScreenshotRequest::RequestScreenshot(
                 FString::Printf(TEXT("%s-%04d.png"), *Sequence, Index * Count + F), false, false);

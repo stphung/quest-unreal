@@ -76,7 +76,11 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
                 ClawsFree = When + .91;
             NextContact = When + .21;
         }
-        Blows.Add({LastGameFrame, When, Tempo, Attacking, Answering, Run.Flag(TEXT("critical"))});
+        // Pick the gesture once per actual attack. A blocked cut or a
+        // multi-hit weapon still has only one grip and a single windup.
+        Blows.Add({LastGameFrame, When, Tempo, Attacking, Answering, Run.Flag(TEXT("critical")), NextReply});
+        if (Attacking)
+            NextReply = !NextReply;
     }
 
     auto Mark = [&](EKind Kind, double Amount, int Stack = 0) {
@@ -142,6 +146,7 @@ void AMeadowHUD::CombatPose()
     if (Roster || (LastGameFrame && LastGameFrame->GetStringField(TEXT("hero")) != Run.Text(TEXT("hero"))))
     {
         NoticeTime = HitTime = HurtTime = 100;
+        NextReply = ReplyCut = false;
         BladeFree = ClawsFree = NextContact = 0;
         LegendaryNotice = DepartureNotice = false;
         Messages.Reset();
@@ -185,6 +190,7 @@ void AMeadowHUD::CombatPose()
             // a hasted cut could cross the entire target between frames.
             HitTime = ContactTime + (Age >= 0. && Age * SwingRate < .17 ? 0. : Age * SwingRate);
             Critical = Blow.Critical;
+            ReplyCut = Blow.Reply;
         }
         if (Blow.Enemy && Age + .0001 >= -ContactTime)
         {

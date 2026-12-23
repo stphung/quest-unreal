@@ -30,6 +30,35 @@ void AMeadowHUD::TraceJourney(int Frame)
            int(FallenRig->IsVisible()), int(RodPart->IsVisible()), Leaf);
 }
 
+// These measurements come from the final components after the wrist
+// constraints, body turn, armor attachments and both leg solves.
+void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
+{
+    const auto &Piece = Appearance->Weapon;
+    const bool Long = Piece.Is(TEXT("Greatsword"));
+    const bool Spear = Piece.Is(TEXT("Spear"));
+    const bool Axe = Piece.Is(TEXT("Axe"));
+    const bool Hammer = Piece.Is(TEXT("Mace"));
+    const FVector Shaft = Spear ? Meadow::LanceAxis : FVector::UpVector;
+    const FVector Local = Axe ? FVector(0,34,95) : Hammer ? FVector(0,0,112) : Shaft * Piece.BladeEnd();
+    const auto Pose = Sword->GetComponentTransform();
+    const FVector Tip = Pose.TransformPosition(Local);
+    const FVector Grip = Pose.GetLocation();
+    const FVector Support = HeroRig->GetBoneLocation(TEXT("GuardGrip"));
+    const FVector Direction = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
+    const auto OffGrip = Spear ? FVector::CrossProduct(Support - Grip, Direction).Size()
+                        : Long ? FVector::Distance(Support, Grip - Direction * 28) : 0.;
+    const FVector Foot = LeadBoot->GetComponentTransform().TransformPosition(FVector(21,18,0));
+    const FVector Center = HeroRig->GetComponentLocation();
+    const FVector Hit = BladeTrace.Point;
+    UE_LOG(LogTemp, Display,
+           TEXT("Quest gesture %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %d %d"),
+           *Name, Frame, HitTime, Center.Y, Center.Z, Body->GetComponentRotation().Yaw,
+           Legs->GetComponentRotation().Yaw, Foot.Y, Foot.Z, Grip.Y, Grip.Z,
+           FVector::Distance(Grip,HeroRig->GetBoneLocation(TEXT("Grip"))), OffGrip, Tip.X, Tip.Y, Tip.Z, Hit.X, Hit.Y, Hit.Z,
+           int(Sparks->IsVisible()), int(Sheen->IsVisible()));
+}
+
 // Measure scene presentation separately from reading back PNGs.
 // The same snapshots, action sequence and warmup are used on every run.
 void AMeadowHUD::MeasureFrameTimes()
@@ -128,6 +157,12 @@ void AMeadowHUD::Probe()
         ProbeTime = Time + Wait;
     };
     if (Time < ProbeTime)
+        return;
+    // Snapshot a destination only after it is actually visible. A fixed
+    // delay could coincide exactly with the darkest part of the crossing.
+    // Leave Cadence, Go and Skyward on their own input clocks.
+    if ((ProbeMode == TEXT("Panels") || ProbeMode == TEXT("New") || ProbeMode == TEXT("Import")) &&
+        Clock - PassageAt < .36)
         return;
     if (ProbeMode == TEXT("Cadence"))
     {

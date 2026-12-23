@@ -36,7 +36,7 @@ struct Key
     double Blade, Yaw, Lean, Twist, Shift, Sink;
     FVector Free;
 };
-Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe);
+Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe, bool Reply);
 // Lower the weapon between encounters. Reverse the blend from its actual
 // value if a new foe appears before the recover pose has settled.
 struct Watch
@@ -49,7 +49,7 @@ struct Weight
 {
     double Yaw, Lean, Bank, Shift, Sink, Cross, Step, Raise, Roll, Heel, Coil, Drive;
 };
-Weight Footwork(double Time, bool Great, bool Heavy, bool Spear, bool Short);
+Weight Footwork(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Reply);
 double Road(double Progress);
 // A path consists of a departure, an edit under cover, and an approach.
 // Its clock drives both the stride in the skeleton and displacement in

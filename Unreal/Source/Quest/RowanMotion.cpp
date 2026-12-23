@@ -39,8 +39,91 @@ template <int N> Key Sample(const Key (&Keys)[N], double T)
 }
 }
 
-Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe)
+Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe, bool Reply)
 {
+    // A second line of attack for a continuing exchange. All poses keep
+    // the same bind point and timing. The body's windup, weight transfer
+    // and follow-through describe a different attack around that contact.
+    if (Reply)
+    {
+        if (Short)
+        {
+            // The low draw is followed by a compact descending cut. Guard
+            // the jaw, bring the elbow over, and roll under the returning arm.
+            static const Key Drop[] = {
+                {0, {-31,54,135},65,1,1,17,0,0,{25,60,154}},
+                {.113,{-53,37,167},42,18,-2,26,-6,-4,{28,62,160}},
+                {.207,{-53,25,198},-15,30,-5,31,-10,2,{24,70,166}},
+                {.258,{-43,43,211},-41,18,-3,26,-7,4,{22,72,162}},
+                {.314,{-39,79,185},24,9,3,8,1,-2,{27,53,148}},
+                {Contact,{-18,96,117},102,-4,12,-19,12,-8,{34,1,133}},
+                {.459,{-26,69,101},134,-15,14,-26,11,-10,{40,-11,128}},
+                {.555,{-40,47,99},132,-19,7,-13,6,-8,{37,7,123}},
+                {.696,{-44,50,125},88,-7,-1,8,-2,-2,{28,42,155}},
+                {.846,{-31,54,135},65,1,1,17,0,0,{25,60,154}},
+            };
+            return Sample(Drop, Time);
+        }
+        if (Spear)
+        {
+            // Chamber high under the rear elbow. Press the point down
+            // through the guard and recover along the far shoulder.
+            static const Key Press[] = {
+                {0, {-33,43,133},61,-12,2,17,0,0,{}},
+                {.112,{-46,14,161},59,-8,-1,3,-5,-4,{}},
+                {.209,{-42,-3,190},69,2,-5,-21,-11,0,{}},
+                {.281,{-34,12,184},84,-4,-2,-8,-6,3,{}},
+                {Contact,{-25,52,137},95,-5,7,39,10,-7,{}},
+                {.461,{-16,51,127},106,-12,9,43,11,-9,{}},
+                {.586,{-27,28,117},105,-19,6,29,6,-8,{}},
+                {.736,{-41,19,136},77,-17,2,8,-3,-3,{}},
+                {.89,{-33,43,133},61,-12,2,17,0,0,{}},
+            };
+            return Sample(Press, Time);
+        }
+        // A low sweep driven by the hips. Load the rear heel, come up
+        // through the guard, then unwind across the chest. Keep the heavy
+        // head away from the ground and the guide hand on the pommel.
+        static const Key Sweep[] = {
+            {0,{-31,54,135},55,1,1,17,0,0,{25,60,154}},
+            {.103,{-47,30,123},86,23,-1,29,-7,-5,{21,67,164}},
+            {.203,{-54,6,110},111,43,-6,35,-12,-11,{17,74,176}},
+            {.266,{-53,21,109},118,39,-2,24,-7,-12,{20,65,165}},
+            {.319,{-49,69,118},116,17,2,8,4,-9,{29,39,145}},
+            {Contact,{-17,91,148},103,-5,8,-14,10,-7,{34,4,124}},
+            {.466,{1,80,175},68,-21,6,-25,12,-2,{35,-11,120}},
+            {.559,{7,64,198},32,-28,3,-31,8,3,{40,-13,129}},
+            {.677,{-19,55,178},21,-17,-2,-8,-1,-3,{36,10,146}},
+            {.827,{-36,51,141},45,5,0,14,-3,-4,{27,55,161}},
+            {1.036,{-31,54,135},55,1,1,17,0,0,{25,60,154}},
+        };
+        const double Phase = Contact + (Time - Contact) * (Heavy ? 1. : 1.2);
+        Key K = Sample(Sweep, Phase);
+        // Leave the visor clear as the rear quillon passes the brow.
+        const double Clear = FMath::SmoothStep(.458, .593, Phase) *
+                             (1. - FMath::SmoothStep(.706, .894, Phase));
+        K.Hilt.Y += (Great ? 27. : Heavy ? 5. : 21.) * Clear;
+        const double Bind = FMath::SmoothStep(.24, double(Contact), Time) *
+                            (1. - FMath::SmoothStep(double(Contact), .49, Time));
+        if (Great)
+        {
+            // Leave room for the lower fist on the long pommel. Both
+            // hands pass in front of the belt as the knees compress.
+            const double Room = FMath::SmoothStep(.0, .169, Time) *
+                                (1. - FMath::SmoothStep(.237, .344, Time));
+            K.Hilt.X = K.Hilt.X * .57 + 1;
+            K.Hilt.Y += 53 * Room;
+            K.Hilt.Z += 10 * Room;
+            K.Blade -= 6 * (1 - FMath::SmoothStep(.0, .2, Time)) + 6 * FMath::SmoothStep(.75, 1., Time);
+        }
+        else if (Heavy)
+        {
+            K.Hilt += (Axe ? FVector(-2,-3,-1) : FVector(-8,0,-3)) * Bind;
+            K.Blade += (Axe ? -6. : 4.) * Bind;
+            K.Yaw -= Bind;
+        }
+        return K;
+    }
     // Load onto the rear foot, lift the hilt clear of the brow, turn the
     // ribcage into the cut, then let the tip pass the hands before settling.
     static const Key Cut[] = {
@@ -163,7 +246,7 @@ double Watch::Settle(Key &Pose, double Clock, bool Safe, double Swing, double Re
     return Relax;
 }
 
-Weight Footwork(double T, bool Great, bool Heavy, bool Spear, bool Short)
+Weight Footwork(double T, bool Great, bool Heavy, bool Spear, bool Short, bool Reply)
 {
     // Compression precedes the backswing. Lead foot plants BEFORE contact.
     // The pelvis unwinds ahead of the shoulders, followed by the blade.
@@ -180,6 +263,35 @@ Weight Footwork(double T, bool Great, bool Heavy, bool Spear, bool Short)
     const double Back = sin(Retract*UE_DOUBLE_PI);
     const double Stamp = S(.258,.36)*(1-S(.398,.51));
     const double Amount = Great ? 1.1 : Heavy ? 1. : Spear ? 1.06 : Short ? .84 : .94;
+    if (Reply)
+    {
+        // A different entry and recovery step. Give overhand cuts an
+        // upward push off the rear knee and sweeps a low hip turn. The
+        // lead foot is set by the time the weapon reaches the opponent.
+        const bool Over = Short || Spear;
+        const double Load = S(0, .177) * (1 - S(.213, .353));
+        const double Hip = S(.211,.355) * (1 - S(.46,End-.146));
+        const double Up = S(.21, .275) * (1 - S(.294, .365));
+        const double Settle = S(.401,.52) * (1 - S(.53,End-.095));
+        const double Release = S(.168,.357);
+        const double Recover = S(Heavy?.587:.511,End-.04);
+        const double Plant = sin(Release * UE_DOUBLE_PI);
+        const double Close = sin(Recover * UE_DOUBLE_PI);
+        const double Wind = 1 - S(.241,.37);
+        return {
+            (Spear ? -1. : 1.) * (23*Load - (Short ? 28:22)*Hip + 9*Settle),
+            -6*Load + 6*Hip + (Over?5:-2)*Settle,
+            (Over?-2:7)*Load - 4*Hip + (Over?4:-3)*Settle + 4*Close,
+            (-10*Load + 10*Hip + 3*Settle)*Amount,
+            ((Over?-5:-11)*Load + (Over?6:-4)*Up - (Short?3:7)*Squat - 3*Stamp - 4*Close)*Amount,
+            -9*Load + 6*Hip + (Over?-3:4)*Settle,
+            (Spear?22:Heavy?19:16)*(Release-Recover),
+            (Over?13:8)*Plant + 7*Close,
+            -16*Plant + 8*Close,
+            (Spear?23:18)*Hip + 3*Wind*Plant,
+            Load,Hip
+        };
+    }
     return {
         (Spear ? -1. : 1.) * (17*Coil - (Short?28:22)*Drive + 4*Pass), // waist yaw
         -4*Coil + 6*Drive + 3*Pass,            // hip hinge
