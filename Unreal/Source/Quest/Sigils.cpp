@@ -241,6 +241,49 @@ void Board::Surge()
     D.TryGetBoolField(TEXT("canSwap"), CanSwap);
     const bool Finished = !S(TEXT("outcome")).IsEmpty();
     const bool Notice = D.HasField(TEXT("alert"));
+    const bool LastAttempt = !Finished && N(TEXT("lives")) == 1;
+    // Quest warns at row 1. An occupied row 0 is the distinct point at
+    // which the next automatic or manual rise costs an attempt. Use only
+    // visible, settled sigils, never the destination of an animation.
+    const bool Live = !Waiting && !Finished && !B(TEXT("forfeit"));
+    const auto &Top = Grid[0]->AsArray();
+    const bool AtRim = Live && Raise && Top.ContainsByPredicate([](const auto &Cell) {
+        return Cell->AsNumber() > 0;
+    });
+    if (Live && Raise)
+        History.PreviousBoard = History.Last;
+    if (AtRim)
+    {
+        for (int I = 0; I < Top.Num(); ++I)
+            if (Top[I]->AsNumber() > 0)
+            {
+                const P Rim(Seat(0, I).X, Y - 18);
+                Light(Rim, 25, 15, A(Ruby, .22 + Pulse * .29));
+                Tri(Rim - P(9, 6), Rim + P(9, -6), Rim + P(0, 6), Ruby, Ruby, Sun);
+                Stroke(Rim - P(10, 7), Rim + P(10, -7), A(Ivory, .56 + Pulse * .4), 2);
+            }
+    }
+    // The original retry immediately replaces the entire stack. Break
+    // the old rim sigils into sparks while the new board is already ready.
+    const double Burst = (Now - History.Lost) / .44;
+    if ((Waiting || Finished) && History.PreviousBoard && Burst >= 0 && Burst < 1)
+    {
+        const auto &Previous = History.PreviousBoard->GetArrayField(TEXT("grid"))[0]->AsArray();
+        for (int I = 0; I < Previous.Num(); ++I)
+        {
+            const int KindAtRim = int(Previous[I]->AsNumber());
+            if (!KindAtRim)
+                continue;
+            const P Base(Seat(0, I).X, Y + 3.);
+            Light(Base, 47, 48, A(Ruby, .65 * (1. - Burst)));
+            for (int K = -2; K <= 2; ++K)
+            {
+                const P Tip = Base + P(K * 12., -31. + abs(K) * 8.) * sqrt(Burst);
+                Stroke(Tip + P(-K * 2.5, 7.) * (1. - Burst), Tip,
+                       A(K % 2 ? Ivory : Element(KindAtRim), 1. - Burst), 3.);
+            }
+        }
+    }
     if (!Finished)
     {
         const C Edge = CanSwap && !Notice ? Ivory : Mute;
@@ -286,7 +329,8 @@ void Board::Surge()
              45 + (!Left ? Pop * 10 : 0), LightColor, true);
         Text(Left ? TEXT("ABOVE") : TEXT("CHAIN"), Badge.X, Badge.Y + 28, 14, Mute, true, true, 106, 105);
     }
-    Text(TEXT("ATTEMPTS"), 907, 42, 16, Mute, false, true, 154, 106);
+    Text(LastAttempt ? TEXT("LAST ATTEMPT") : TEXT("ATTEMPTS"), 907, 42, 16,
+         LastAttempt ? Ruby : Mute, false, true, 154, 106);
     Lives(929, 82);
     Mark(1074, 424, 404, TEXT("Sigils cleared"), FString::FromInt(N(TEXT("cleared"))), Sun);
     Mark(1074, 465, 404, TEXT("Matches"), FString::FromInt(N(TEXT("matches"))), Ivory);
@@ -307,7 +351,11 @@ void Board::Surge()
     if (!Finished && !Notice)
     {
         const FString Activity =
-            Waiting                 ? (Restart ? TEXT("Space to try again") : TEXT("Space to begin"))
+            Waiting && LastAttempt   ? TEXT("Overflow. Space for your last attempt.")
+            : Waiting && Restart      ? TEXT("Overflow. Press Space to retry.")
+            : Waiting                 ? TEXT("Space to begin")
+            : AtRim && LastAttempt    ? TEXT("The next rise ends the challenge!")
+            : AtRim                   ? TEXT("The next rise costs an attempt!")
             : Motion == TEXT("Swap")  ? TEXT("Swapping sigils")
             : Motion == TEXT("Rise")  ? TEXT("A new row rises")
             : Motion == TEXT("Clear") ? (Chain > 1 ? TEXT("Chain reaction!") : TEXT("Clearing sigils"))
@@ -327,8 +375,9 @@ void Board::Surge()
             Unavailable.Add(TEXT("Space"));
         if (!Raise)
             Unavailable.Add(TEXT("R"));
-        Keys({{TEXT("Space"), TEXT("Swap")}, {TEXT("Arrows"), TEXT("Move")}, {TEXT("R"), TEXT("Raise row")}},
-             Unavailable);
+        Keys({{TEXT("Space"), TEXT("Swap")},
+              {TEXT("Arrows"), TEXT("Move")},
+              {TEXT("R"), AtRim ? TEXT("Raise anyway") : TEXT("Raise row")}}, Unavailable);
     }
 }
 } // namespace Trials

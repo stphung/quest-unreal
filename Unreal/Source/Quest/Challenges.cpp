@@ -545,6 +545,14 @@ void Board::Finish()
     else if (Kind == TEXT("Snake"))
     {
         Reason = Won ? TEXT("The last golden rune is yours") : TEXT("The serpent fell");
+        if (!Won && !Forfeit && !L(TEXT("body")).IsEmpty())
+        {
+            const auto &Head = L(TEXT("body"))[0]->AsArray();
+            const P Hit = P(Head[0]->AsNumber(), Head[1]->AsNumber()) + Pair(TEXT("direction"));
+            Reason = Hit.X < 0 || Hit.Y < 0 || Hit.X >= N(TEXT("w")) || Hit.Y >= N(TEXT("h"))
+                         ? TEXT("The serpent struck the wall")
+                         : TEXT("The serpent bit its own body");
+        }
         First = {TEXT("Runes"), Progress};
         Second = {TEXT("Length"), FString::FromInt(L(TEXT("body")).Num())};
     }

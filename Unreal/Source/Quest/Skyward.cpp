@@ -52,23 +52,51 @@ void Board::Skyward()
     const double W = 1420, H = 558, X = 90, Y = 172;
     const double CW = W / N(TEXT("w")), CH = H / N(TEXT("h"));
     const double Scroll = N(TEXT("scroll"));
+    const double Rise = N(TEXT("velocity"));
+    const bool Wait = B(TEXT("waiting"));
+    const FString Outcome = S(TEXT("outcome"));
+    const bool FinalFlight = N(TEXT("lives")) == 0 && Outcome.IsEmpty();
+    const bool Crashed = Outcome == TEXT("Loss") && !B(TEXT("forfeit"));
+    const P Bird(X + (N(TEXT("x")) + 1) * CW, Y + (N(TEXT("y")) + .5) * CH);
     Header(TEXT("The clockwork bird"));
     const C Stone = Dye(0x242a47);
     for (int J : {-1, 1})
     {
         const double T = J < 0 ? Y : Y + H - CH;
-        Fade(X, T, W, CH, J < 0 ? Stone : Coal, J < 0 ? Coal : Stone);
         const double Border = J < 0 ? Y + CH : Y + H - CH;
-        Line(X, Border, X + W, Border, Brass, 3);
+        auto Rail = [&](double Left, double Right) {
+            Fade(Left, T, Right - Left, CH, J < 0 ? Stone : Coal, J < 0 ? Coal : Stone);
+            Line(Left, Border, Right, Border, Brass, 3);
+        };
+        // On a fatal hit Quest leaves the model inside the ceiling or
+        // floor. Split only the struck rail so it cannot hide the bird.
+        const bool Split = Crashed && J * (Bird.Y - Border) >= 0;
+        if (Split)
+        {
+            Rail(X, Bird.X - 51);
+            Rail(Bird.X + 51, X + W);
+            for (int SideSign : {-1, 1})
+            {
+                const P Root(Bird.X + SideSign * 51, Border);
+                const P Tip = Root + P(-SideSign * 11, J * 12);
+                const P Base = Root + P(-SideSign * 3, J * CH);
+                Quad(Root, Tip, Base, Root + P(0, J * CH), Stone);
+                Stroke(Root, Tip, Ruby, 3);
+                Stroke(Tip, Base, Brass, 2);
+                Gem(Tip, 4, 5, Sun);
+                Light(Tip, 39, 21, A(Ruby, .44));
+            }
+        }
+        else
+            Rail(X, X + W);
         for (int I = 0; I < 53; ++I)
         {
             const double U = X + I * CW - FMath::Fmod(Scroll, 1.) * CW;
+            if (Split && FMath::Abs(U - Bird.X) < 58)
+                continue;
             Tri({U - 7, Border + J * 12}, {U + 7, Border + J * 12}, {U, Border + J * 5}, A(Brass, .67));
         }
     }
-    const double Rise = N(TEXT("velocity"));
-    const bool Wait = B(TEXT("waiting"));
-    const P Bird(X + (N(TEXT("x")) + 1) * CW, Y + (N(TEXT("y")) + .5) * CH);
     for (int I = 1; I <= 13; ++I)
     {
         const P Tail = Bird + P(-25 - 8 * I, -I * Rise * 7 + 3 * sin(21 * Now - I * .7));
@@ -88,14 +116,36 @@ void Board::Skyward()
         }
     }
     Light(Bird, 73, 52, A(Sun, .09 + .11 * Flap));
-    const double Crash = Now - History.Lost;
-    if (Crash < .41)
+    // On a retry Quest has already cleared the course and returned the bird
+    // to the center. Leave sparks at its last observed position. On the last
+    // flight the impact itself is still visible in the live board.
+    if (!Wait && Outcome.IsEmpty() && !B(TEXT("forfeit")))
+        History.PreviousBoard = History.Last;
+    const double Crash = Wait && History.PreviousBoard ? Now - History.Lost
+                       : Crashed && History.Start != History.End ? Now - History.End
+                                                               : 10.;
+    if (Crash >= 0 && Crash < .46)
     {
-        const C Edge = A(Ruby, .49 * (1. - Smooth(Crash / .41)));
+        const double U = Crash / .46;
+        P Hit = Bird;
+        if (Wait)
+            Hit.Y = Y + (History.PreviousBoard->GetNumberField(TEXT("y")) + .5) * CH;
+        const double FadeOut = 1. - Smooth(U);
+        const C Edge = A(Ruby, .44 * FadeOut);
         Fade(X, Y, W, 82, Edge, A(Ruby, 0));
         Fade(X, Y + H - 82, W, 82, A(Ruby, 0), Edge);
+        Light(Hit, 72, 47, A(Ruby, .5 * FadeOut));
+        for (int I = 0; I < 15; ++I)
+        {
+            const P V = Ray(Tau * I / 15 + .19) * (25. + 13. * (I % 4));
+            const P Tip = Hit + V * (.35 + sqrt(U)) + P(-28 * U, 42 * U * U);
+            if (Tip.Y < Y + 8 || Tip.Y > Y + H - 8)
+                continue;
+            Stroke(Tip - V * (.34 * FadeOut), Tip, A(I % 2 ? Sun : Ruby, FadeOut), 3.1 * FadeOut);
+            Gem(Tip, 3. * FadeOut, 5. * FadeOut, A(Ivory, FadeOut));
+        }
     }
-    if (Now - History.Pulse < .53)
+    if (!Wait && !Crashed && !B(TEXT("forfeit")) && Now - History.Pulse < .53)
     {
         const double T = Smooth((Now - History.Pulse) / .53);
         for (int I = 0; I < 12; ++I)
@@ -106,15 +156,17 @@ void Board::Skyward()
     Frame(X, Y, W, H, Brass);
     Text(TEXT("GATES"), 910, 43, 15, Mute, false, true, 120, 130);
     Text(FString::Printf(TEXT("%.0f / %.0f"), N(TEXT("score")), N(TEXT("target"))), 910, 81, 29, Sun);
-    Text(TEXT("RETRIES"), 1060, 43, 15, Mute, false, true, 125, 130);
+    Text(FinalFlight ? TEXT("LAST FLIGHT") : TEXT("RETRIES"), 1060, 43, 15,
+         FinalFlight ? Ruby : Mute, false, true, 125, 130);
     Lives(1071, 82);
     if (Wait)
     {
         Fade(X, Y + H - 147, W, 117, A(Night, 0), A(Night, .86));
         const bool Retry = N(TEXT("lives")) < N(TEXT("maxLives"));
-        const FString Prompt = Retry ? TEXT("Flight interrupted. Take off again.")
-                                    : TEXT("Fly between the brass gates");
-        Text(Prompt, 800, Y + H - 80, 26, Ivory, true);
+        const FString Prompt = FinalFlight ? TEXT("Last flight. No retries left.")
+                               : Retry     ? TEXT("Flight lost. Start again at the first gate.")
+                                           : TEXT("Fly between the brass gates");
+        Text(Prompt, 800, Y + H - 80, 26, FinalFlight ? Sun : Ivory, true);
         Keys({{TEXT("Space / Up"), Retry ? TEXT("Retry") : TEXT("Take flight")}});
     }
     else

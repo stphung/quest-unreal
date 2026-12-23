@@ -115,8 +115,8 @@ void Board::Serpent()
             const auto &Taken = History.PreviousBoard->GetArrayField(TEXT("food"));
             // On the last pickup Quest keeps the food at the head.
             // This also locates the burst when a replay cuts to victory.
-            History.Pickup = S(TEXT("outcome")) == TEXT("Win") ? Prize
-                : Cell(Taken[0]->AsNumber(), Taken[1]->AsNumber());
+            History.Pickup =
+                S(TEXT("outcome")) == TEXT("Win") ? Prize : Cell(Taken[0]->AsNumber(), Taken[1]->AsNumber());
         }
         History.PreviousBoard = History.Last;
     }
@@ -174,8 +174,7 @@ void Board::Serpent()
                     for (int Sign : {-1, 1})
                     {
                         const P Tip = Q + V * (Sign * R * .78) - F * (.24 * R);
-                        Tri(Q + F * (.29 * R), Tip, Q - F * (.45 * R),
-                            Edge, A(Jade, .61), A(Coal, .35));
+                        Tri(Q + F * (.29 * R), Tip, Q - F * (.45 * R), Edge, A(Jade, .61), A(Coal, .35));
                         Stroke(Tip, Q + F * (.29 * R), A(Green, .67), 1.2);
                     }
                 }
@@ -218,8 +217,38 @@ void Board::Serpent()
         }
         if (Finished && S(TEXT("outcome")) == TEXT("Loss") && !B(TEXT("forfeit")))
         {
-            Light(Head, R * 3., R * 3., A(Ruby, .58));
-            Ring(Head, R * 1.39, Ruby, 2.1);
+            // The fatal step changes direction but leaves the head on the
+            // previous cell. Mark the actual wall or scale it ran into.
+            const P Next = Head + Direction * Step;
+            const bool Wall =
+                Next.X < X || Next.X >= X + Step * Cols || Next.Y < Y || Next.Y >= Y + Step * Rows;
+            const P Hit = Wall ? Head + Direction * (.5 * Step) : Next;
+            Light(Hit, 3.4 * R, 3.4 * R, A(Ruby, .65));
+            if (Wall)
+            {
+                Stroke(Hit - SideAxis * Step, Hit + SideAxis * Step, Coal, 8.);
+                Stroke(Hit - SideAxis * Step, Hit + SideAxis * Step, Ruby, 5.);
+                Gem(Hit, 5., 5., Ivory);
+            }
+            else
+            {
+                Ring(Hit, R, Coal, 6.);
+                Ring(Hit, R, Ruby, 3.);
+                for (int S : {-1, 1})
+                {
+                    const P Cross = P(1., S) * (R * .42);
+                    Stroke(Hit - Cross, Hit + Cross, Coal, 4.);
+                    Stroke(Hit - Cross, Hit + Cross, Ivory, 2.);
+                }
+            }
+            const double T = (Now - History.End) / .38;
+            if (History.Start != History.End && T >= 0 && T < 1)
+                for (int I = -4; I <= 4; ++I)
+                {
+                    const P Away = -Direction * cos(I * .37) + SideAxis * sin(I * .37);
+                    const P Tip = Hit + Away * (R * (1.3 + sqrt(T) * (I % 2 ? 3. : 2.)));
+                    Stroke(Tip - Away * (R * (1 - T)), Tip, A(I % 2 ? Sun : Ruby, 1 - T), 2.4);
+                }
         }
     }
     Mark(1074, 476, 413, TEXT("Runes"),
@@ -229,19 +258,76 @@ void Board::Serpent()
     Mark(1074, 631, 413, TEXT("Step time"), FString::Printf(TEXT("%.0f ms"), N(TEXT("interval"))));
     Rule(1074, 680, 409);
     if (!Finished && !D.HasField(TEXT("alert")))
-        Text(B(TEXT("waiting")) ? TEXT("Space to begin") : TEXT("Follow the gold"), 1279, 723, 22, Green, true);
+        Text(B(TEXT("waiting")) ? TEXT("Space to begin") : TEXT("Follow the gold"), 1279, 723, 22, Green,
+             true);
     if (B(TEXT("waiting")))
         Keys({{TEXT("Space"), TEXT("Start")}});
     else
         Keys({{TEXT("Arrows"), TEXT("Steer")}});
 }
 
+namespace
+{
+// The rail is entirely outside the live collision rectangle. There are
+// no covered corner squares, including the smallest Master layout.
+void ChamberRail(Board &B, P Upper, P Extent, double Size, int Columns, int Rows, C Flux, double Energy)
+{
+    const C Iron = Dye(0x394560), Copper = Dye(0xc69154), Soot = Dye(0x120f1c);
+    for (int Side = 0; Side < 4; Side++)
+    {
+        const bool Vertical = Side % 2;
+        const P Away = Vertical ? P(Side == 1 ? 1 : -1, 0) : P(0, Side == 2 ? 1 : -1);
+        const P Along = Vertical ? P(0, 1) : P(1, 0);
+        const int Span = Vertical ? Rows : Columns;
+        const double Length = Size * Span;
+        const P End = Upper + Extent * P(Side == 1 ? 1. : 0., Side == 2 ? 1. : 0.);
+        auto Rail = [&](double D, double U, double V, C Color, double Width) {
+            B.Stroke(End + Away * D + Along * U, End + Away * D + Along * V, Color, Width);
+        };
+        Rail(9., -10., Length + 10., Coal, 18);
+        Rail(9., -8., Length + 8., Iron, 14);
+        Rail(15., 0., Length, Copper, 1.8);
+        Rail(4., 0., Length, Soot, 5);
+        Rail(4., 0., Length, A(Flux, .51 + Energy * .4), 1.8);
+        Rail(11., 0., Length, A(Mute, .54), 1.);
+        for (int K = 1; K < Span; ++K)
+        {
+            const P Peg = End + Along * (K * Size);
+            if (K % 4 != 0)
+            {
+                B.Stroke(Peg + Away * 8, Peg + Away * 12, A(Night, .78), 2);
+                continue;
+            }
+            Rail(10., K * Size - 6, K * Size + 6, Soot, 12);
+            Rail(10., K * Size - 4, K * Size + 4, Copper, 12);
+            Rail(7., K * Size - 4, K * Size + 4, Sun, 2.5);
+            Rail(12., K * Size - 4, K * Size + 4, Brass, 3.);
+            B.Disc(Peg + Away * 10, 2, Night, 8);
+        }
+    }
+    for (int U : {-1, 1})
+        for (int V : {-1, 1})
+        {
+            const P Corner = Upper + Extent * P(U == 1 ? 1. : 0., V == 1 ? 1. : 0.);
+            const P Q = Corner + P(U * 10., V * 10.);
+            B.Light(Q, 39, 39, A(Flux, .18 + .31 * Energy));
+            B.Disc(Q, 14, Coal, 8);
+            for (int I = 0; I < 8; I++)
+                B.Tri(Q, Q + Ray(I * Tau / 8) * 13, Q + Ray((I + 1) * Tau / 8) * 13, I < 4 ? Brass : Sun);
+            B.Disc(Q, 10, Soot, 8);
+            B.Gem(Q, 8, 8, Flux);
+            B.Star(Q, 4 + 5 * Energy, Ivory);
+        }
+}
+} // namespace
+
 void Board::Breach()
 {
     Accent = Dye(0x69dee7);
     Header(TEXT("Arcane quarantine"));
     Side(FString::Printf(TEXT("Seal %.0f%% of the chamber."), N(TEXT("target"))),
-         TEXT("Cut off empty space. A spark hitting any part of a growing wall shatters it. Sealed areas stay safe."));
+         TEXT("Cut off empty space. A spark hitting any part of a growing wall shatters it. Sealed areas "
+              "stay safe."));
     const int Cols = N(TEXT("w")), Rows = N(TEXT("h"));
     const double Size = FMath::Min(904. / Cols, 589. / Rows), X = 540 - Cols * Size * .5,
                  Y = 456 - Rows * Size * .5;
@@ -300,6 +386,30 @@ void Board::Breach()
         const auto &Prior = History.PreviousBoard;
         if (Prior && Prior->GetNumberField(TEXT("w")) == Cols && Prior->GetNumberField(TEXT("h")) == Rows)
         {
+            const auto &Sparks = L(TEXT("balls")), &OldSparks = Prior->GetArrayField(TEXT("balls"));
+            // Read the reversals already resolved by Quest. The flare
+            // belongs on the edge of the struck cell, not out in front
+            // of a ball that has already changed direction.
+            for (int I = 0; I < Sparks.Num() && I < OldSparks.Num(); ++I)
+            {
+                const auto &Orb = Sparks[I]->AsArray(), &Was = OldSparks[I]->AsArray();
+                const double MX = (Orb[0]->AsNumber() + Was[0]->AsNumber()) * .5;
+                const double MY = (Orb[1]->AsNumber() + Was[1]->AsNumber()) * .5;
+                for (int K = 0; K < 2; K++)
+                {
+                    const double Before = Was[K + 2]->AsNumber(), After = Orb[K + 2]->AsNumber();
+                    if (Before * After >= 0)
+                        continue;
+                    const double Way = Before < 0 ? -1 : 1;
+                    const double Reach = Was[K]->AsNumber() + Way * .33;
+                    double Stop = FMath::RoundToDouble(Reach);
+                    const double End = K == 0 ? Cols : Rows;
+                    if (Stop < 0 || Stop > End)
+                        continue;
+                    const P Hit = K == 0 ? Cell(Stop, MY) : Cell(MX, Stop);
+                    History.Rebounds.Add({Hit, K == 0 ? P(-Way, 0) : P(0, -Way), Now});
+                }
+            }
             const double Gain = N(TEXT("score")) - Prior->GetNumberField(TEXT("score"));
             const bool LastHit = S(TEXT("outcome")) == TEXT("Loss") && !B(TEXT("forfeit")) &&
                                  Prior->GetStringField(TEXT("outcome")).IsEmpty();
@@ -353,7 +463,8 @@ void Board::Breach()
         History.BrokenWall.Reset();
     // The spark is frozen at impact. Match it to the last known wall
     // and stop the effect as soon as play resumes.
-    if (History.BrokenWall && History.BrokenWall->TryGetArrayField(TEXT("wall"), Broken) && Broken->Num() >= 5)
+    if (History.BrokenWall && History.BrokenWall->TryGetArrayField(TEXT("wall"), Broken) &&
+        Broken->Num() >= 5)
     {
         const auto &Parts = *Broken;
         const P Anchor = Cell(Parts[0]->AsNumber() + .5, Parts[1]->AsNumber() + .5);
@@ -384,8 +495,8 @@ void Board::Breach()
             for (int Sign : {-1, 1})
             {
                 const P Drift = Normal * (Sign * T * (17. + 12. * sin(I * 6.9)));
-                Tri(Q - U + Drift, Q + U + Drift, Q + V * Sign + Drift,
-                    A(Ruby, Energy), A(Sun, .83 * Energy), A(Ruby, .4 * Energy));
+                Tri(Q - U + Drift, Q + U + Drift, Q + V * Sign + Drift, A(Ruby, Energy), A(Sun, .83 * Energy),
+                    A(Ruby, .4 * Energy));
             }
         }
         Light(Hit, 84, 84, A(Ruby, Energy));
@@ -397,7 +508,23 @@ void Board::Breach()
             Stroke(Tip, Tip - V * (12 * Energy), A(Sun, Energy), 2.5);
         }
     }
-    Frame(X, Y, W, H);
+    const double Flare = 1 - Smooth(SealAge / .67);
+    ChamberRail(*this, {X, Y}, {W, H}, Size, Cols, Rows, Sea, Flare);
+    History.Rebounds.RemoveAll([&](const auto &Item) { return Now - Item.Time > .24; });
+    for (const auto &Spot : History.Rebounds)
+    {
+        const double Age = Smooth((Now - Spot.Time) / .24), Glow = 1 - Age;
+        const P V = Spot.Inward, Across(-V.Y, V.X);
+        Light(Spot.At, 27, 27, A(Sun, .56 * Glow));
+        Stroke(Spot.At - Across * 21, Spot.At + Across * 21, A(Ivory, Glow), 2.3);
+        for (int I = -2; I < 3; ++I)
+        {
+            const P Beam = (V + Across * (I * .63)).GetSafeNormal();
+            const P End = Spot.At + Beam * ((.19 + .81 * Age) * (35. + 9 * cos(10. * I)));
+            Stroke(End - Beam * (7. * Glow), End, A(I % 2 ? Ruby : Sun, Glow), Glow * 2.4);
+        }
+    }
+
     if (Wall.IsEmpty() && !History.BrokenWall && S(TEXT("outcome")).IsEmpty())
     {
         const P Pivot = Cell(Col + .5, Row + .5), Axis = Horizontal ? P(1, 0) : P(0, 1);
@@ -432,19 +559,46 @@ void Board::Breach()
     {
         const P Hub = Cell(Wall[0]->AsNumber() + .5, Wall[1]->AsNumber() + .5);
         const P Axis = Wall[2]->AsBool() ? P(1, 0) : P(0, 1);
+        const P Cross(-Axis.Y, Axis.X);
         for (int I : {0, 1})
         {
-            const P End = Hub + Axis * ((I ? 1 : -1) * Size * (Wall[I + 3]->AsNumber() + .45));
+            const int Cells = int(Wall[I + 3]->AsNumber());
+            const P Dir = Axis * (I ? 1 : -1);
+            const P End = Hub + Dir * ((Cells + .5) * Size);
+            // Lengths change only on real wall steps. Thin gold rails show
+            // the vulnerable width. A connected tip cools into a blue rivet.
+            const bool Done = Wall[I + 5]->AsBool();
+            const C Beam = Done ? Sea : Sun;
             Stroke(Hub, End, Coal, Size);
-            Stroke(Hub, End, Brass, Size * .74);
-            Stroke(Hub, End, Sun, Size * .28);
-            if (!Wall[I + 5]->AsBool())
+            Stroke(Hub, End, Brass, Size * .87);
+            Stroke(Hub, End, Dye(0x703321), Size * .69);
+            Stroke(Hub, End, Beam, Size * .28);
+            Stroke(Hub, End, Ivory, 1.4);
+            for (int J = 0; J < Cells; J++)
             {
-                Light(End, 36, 36, A(Sun, .78));
-                Star(End, 15, Ivory);
+                const P Anchor = Hub + Dir * ((J + .5) * Size);
+                Stroke(Anchor - Cross * (.40 * Size), Anchor + Cross * (.40 * Size), Night, 4);
+                Stroke(Anchor - Cross * (.38 * Size), Anchor + Cross * (.38 * Size), Brass, 2);
+                Gem(Anchor, 3.6, 3.6, Beam);
+            }
+            if (!Done)
+            {
+                Light(End, 33, 33, A(Sun, .59));
+                Star(End, 12 + 2.7 * cos(20 * Now), Ivory);
+            }
+            else
+            {
+                Light(End, 28, 28, A(Sea, .46));
+                Stroke(End - Cross * (.48 * Size), End + Cross * (.48 * Size), Coal, 7);
+                Stroke(End - Cross * (.46 * Size), End + Cross * (.46 * Size), Sea, 3.7);
+                Disc(End, 5, Coal);
+                Gem(End, 4, 5, Ivory);
             }
         }
-        Gem(Hub, 12, 12, Ivory);
+        Disc(Hub, Size * .48, Coal);
+        Ring(Hub, Size * .45, Brass, 2.4);
+        Gem(Hub, Size * .32, Size * .32, Sun);
+        Star(Hub, Size * .19, Ivory);
     }
     for (const auto &V : L(TEXT("balls")))
     {
@@ -452,8 +606,26 @@ void Board::Breach()
         const P Q = Cell(Orb[0]->AsNumber(), Orb[1]->AsNumber());
         const P Speed(Orb[2]->AsNumber(), Orb[3]->AsNumber());
         const P Velocity = Speed.GetSafeNormal();
-        for (int I = 0; I < 6; ++I)
-            Disc(Q - Velocity * I * 6, 9. - I, A(Ruby, .36 - .05 * I), 12);
+        if (!Stopped)
+        {
+            const P Normal(-Velocity.Y, Velocity.X);
+            const double Radius = Size * .30;
+            double Tail = Size * 1.56;
+            for (double Travel = Size * .2; Travel < Tail; Travel += Size * .2)
+            {
+                const P Local = (Q - Velocity * Travel - P(X, Y)) / Size;
+                if (Local.X < 0 || Local.Y < 0 || Local.X >= Cols || Local.Y >= Rows ||
+                    Blocked(int(Local.X), int(Local.Y)))
+                {
+                    Tail = Travel - Size * .2;
+                    break;
+                }
+            }
+            const P End = Q - Velocity * Tail;
+            Tri(End, Q + Normal * Radius, Q - Normal * Radius, A(Ruby, 0), A(Ruby, .74), A(Sun, .63));
+            Tri(End, Q + Normal * Radius * .4, Q - Normal * Radius * .4, A(Ruby, 0), A(Ivory, .92),
+                A(Sun, .83));
+        }
         Light(Q, 48, 48, A(Ruby, .53));
         // Match the original collision radius, retaining only a soft halo outside it.
         const double Radius = Size * .33;
@@ -467,19 +639,20 @@ void Board::Breach()
     Mark(1074, 472, 413, TEXT("Sealed"), FString::Printf(TEXT("%.1f%%"), N(TEXT("score"))), Sea);
     Gauge(1075, 502, 410, 12, N(TEXT("score")) / N(TEXT("target")), Sea);
     if (SealAge < 1.35)
-        Text(FString::Printf(TEXT("+%.1f%% sealed"), History.SealGain), 1280, 542 - 5 * Smooth(SealAge),
-             19, A(Green, 1. - Smooth((SealAge - .85) / .5)), true);
+        Text(FString::Printf(TEXT("+%.1f%% sealed"), History.SealGain), 1280, 542 - 5 * Smooth(SealAge), 19,
+             A(Green, 1. - Smooth((SealAge - .85) / .5)), true);
     Text(TEXT("RETRIES"), 1074, 574, 16, Mute, false, true, 200, 90);
     Lives(1352, 574);
     Mark(1074, 632, 413, TEXT("Wall axis"), Horizontal ? TEXT("Horizontal") : TEXT("Vertical"), Sun);
     Rule(1075, 677, 410);
     const bool Wait = B(TEXT("waiting")), Retry = Wait && N(TEXT("lives")) < N(TEXT("maxLives"));
     if (S(TEXT("outcome")).IsEmpty() && !D.HasField(TEXT("alert")))
-        Text(Retry               ? TEXT("Wall shattered. Try again.")
-             : Wait              ? TEXT("Space or Enter to begin")
-             : Wall.Num()        ? TEXT("Extending the wall")
-             : Blocked(Col, Row) ? TEXT("Move to open floor")
-                                 : TEXT("Choose a starting point"),
+        Text(Retry && N(TEXT("lives")) == 0 ? TEXT("Wall shattered. Last attempt.")
+             : Retry                        ? TEXT("Wall shattered. Try again.")
+             : Wait                         ? TEXT("Space or Enter to begin")
+             : Wall.Num()                   ? TEXT("Extending the wall")
+             : Blocked(Col, Row)            ? TEXT("Move to open floor")
+                                            : TEXT("Choose a starting point"),
              1279, 722, 21, Retry ? Ruby : Accent, true);
     if (Wait)
         Keys({{TEXT("Space / Enter"), Retry ? TEXT("Retry") : TEXT("Start")}});
@@ -492,7 +665,8 @@ void Board::Breach()
             Disabled.Add(TEXT("Space / Enter"));
         Keys({{TEXT("Arrows"), TEXT("Aim")},
               {TEXT("X"), TEXT("Rotate")},
-              {TEXT("Space / Enter"), TEXT("Build")}}, Disabled);
+              {TEXT("Space / Enter"), TEXT("Build")}},
+             Disabled);
     }
 }
 } // namespace Trials

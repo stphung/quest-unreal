@@ -216,6 +216,63 @@ fn snake_turn_buffer_and_wall_loss() {
 }
 
 #[test]
+#[ignore = "grow a live serpent and turn back into its body, including the result cooldown"]
+fn snake_self_collision_stops_at_last_safe_head() {
+    use quest::challenges::snake::types::{Direction, Position, SnakeGame, SnakeResult};
+    fn serpent(p: &Play) -> &SnakeGame {
+        let Game::Snake(g) = p.game() else {
+            unreachable!()
+        };
+        g
+    }
+
+    let mut p = Play::enter(&Kind::Snake, 0);
+    p.frames(12);
+    p.key("SpaceBar");
+    let step = (serpent(&p).move_interval_ms * FPS / 1000) as usize;
+    // A loop of four cells is legal at length four: the tail moves away.
+    // Collect two runes through normal play so the neck remains occupied.
+    while serpent(&p).score < 2 {
+        assert!(p.elapsed < 60_000);
+        p.tap(super::arcade::direction(serpent(&p)), step);
+    }
+    let g = serpent(&p);
+    let neck = g.snake[1];
+    let side = match g.direction {
+        Direction::Up | Direction::Down if neck.x > 0 => Direction::Left,
+        Direction::Up | Direction::Down => Direction::Right,
+        _ if neck.y > 0 => Direction::Up,
+        _ => Direction::Down,
+    };
+    for turn in [side, g.direction.opposite(), side.opposite()] {
+        let key = match turn {
+            Direction::Up => "Up",
+            Direction::Down => "Down",
+            Direction::Left => "Left",
+            Direction::Right => "Right",
+        };
+        p.tap(key, step);
+        if p.done() {
+            break; // A bend in the body can intercept the turn even earlier.
+        }
+    }
+    let g = serpent(&p);
+    assert_eq!(g.game_result, Some(SnakeResult::Loss));
+    assert!(!g.forfeit_pending);
+    let (dx, dy) = g.direction.delta();
+    let contact = Position {
+        x: g.snake[0].x + dx,
+        y: g.snake[0].y + dy,
+    };
+    assert!(g.snake.iter().rev().skip(1).any(|&s| s == contact));
+    p.frames(35);
+    if let Some(tape) = &p.tape {
+        tape.write("SnakeBite");
+    }
+    assert!(!p.finish("SnakeBite", AchievementId::SnakeNovice));
+}
+
+#[test]
 #[ignore = "raise the well through all attempts and check the actual result cooldown"]
 fn sigil_overflow_consumes_attempts_and_ends_the_match() {
     use quest::challenges::{runic_shift::types::MAX_LIVES, RunicShiftResult};
@@ -320,6 +377,100 @@ impl TrialReview {
             .unwrap();
         }
     }
+}
+
+#[test]
+#[ignore = "exhaust the real light shrine move limit and check the result cooldown"]
+fn shrine_highlight_and_last_move_match_the_lenses() {
+    use quest::challenges::RunicLightsResult;
+    let mut p = Play::enter(&Kind::RunicLights, 0);
+    let Game::RunicLights(g) = p.game() else {
+        unreachable!()
+    };
+    let start = g.board.clone();
+    let limit = g.move_limit;
+    // Pick a cross that cannot be the solution. A corner flips three
+    // lenses, the middle flips five. Each second flip restores the board.
+    let cell = if g.lit_count() == 3 { (1, 1) } else { (0, 0) };
+    p.go_to(g.cursor, cell, 3);
+    p.key("Escape");
+    p.key("SpaceBar"); // Resumes without toggling a lens.
+    p.frames(12);
+    for moves in 1..=limit {
+        p.tap("SpaceBar", 13);
+        let v = crate::boards::view(&p.s.state).unwrap();
+        assert_eq!(v["moves"], moves);
+        assert_eq!(v["limit"], limit);
+        assert_eq!(v["forfeit"], false);
+        assert_eq!(p.done(), moves == limit);
+        for (r, row) in start.iter().enumerate() {
+            for (c, &lit) in row.iter().enumerate() {
+                let affected = r.abs_diff(cell.0) + c.abs_diff(cell.1) <= 1;
+                assert_eq!(v["grid"][r][c], lit ^ (affected && moves % 2 == 1));
+            }
+        }
+    }
+    let Game::RunicLights(g) = p.game() else {
+        unreachable!()
+    };
+    assert_eq!(g.game_result, Some(RunicLightsResult::Loss));
+    p.frames(24);
+    if let Some(tape) = &p.tape {
+        tape.write("LightsLoss");
+    }
+    assert!(!p.finish("LightsLoss", AchievementId::RunicLightsNovice));
+}
+
+#[test]
+fn shard_slide_ignores_arrows_and_spawns_only_when_it_lands() {
+    use quest::challenges::shard_fusion::{FLASH_TICKS, SLIDE_TICKS};
+    let mut p = Play::enter(&Kind::ShardFusion, 0);
+    let view = |p: &Play| crate::boards::view(&p.s.state).unwrap();
+    let mut review = TrialReview::default();
+    let open = review.shot("FusionOpen", &mut p.s);
+    let slide = |p: &mut Play| {
+        for (key, ..) in DIRS {
+            p.key(key);
+            if view(p)["sliding"] == 1.0 {
+                return;
+            }
+        }
+        panic!("a two- or three-shard board must have a legal slide");
+    };
+    slide(&mut p);
+    let moving = review.shot("FusionSliding", &mut p.s);
+    assert_eq!(moving["before"], open["grid"]);
+    assert_ne!(moving["grid"], open["grid"]);
+    // Esc remains available in motion, and a direction cancels it
+    // without queuing another move or speeding up this one.
+    p.key("Escape");
+    assert_eq!(view(&p)["forfeit"], true);
+    p.key("Right");
+    assert_eq!(view(&p), moving);
+    let merged = !moving["merges"].as_array().unwrap().is_empty();
+    let busy_ticks = SLIDE_TICKS + if merged { FLASH_TICKS } else { 0 };
+    for tick in 0..busy_ticks {
+        let locked = view(&p);
+        if tick < SLIDE_TICKS {
+            assert!(locked["sliding"].as_f64().unwrap() > 0.);
+            assert_eq!(locked["grid"], moving["grid"]);
+        } else {
+            assert!(locked["flash"].as_f64().unwrap() > 0.);
+        }
+        for (key, ..) in DIRS {
+            p.key(key);
+            assert_eq!(view(&p), locked);
+        }
+        p.frames((quest::TICK_INTERVAL_MS * FPS / 1000) as usize);
+    }
+    let settled = review.shot("FusionLanded", &mut p.s);
+    assert_eq!(settled["sliding"], 0.0);
+    assert_eq!(settled["flash"], 0.0);
+    assert_eq!(settled["score"], moving["score"]);
+    assert_eq!(settled["empty"].as_u64().unwrap() + 1, moving["empty"]);
+    slide(&mut p);
+    assert_eq!(view(&p)["before"], settled["grid"]);
+    review.publish("ShardKeys");
 }
 
 #[test]

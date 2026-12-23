@@ -52,6 +52,12 @@ struct Memory
     double BreakTime = -10, SealTime = -10, SealGain = 0;
     P SealOrigin = P::ZeroVector, Pickup = P::ZeroVector;
     TArray<int32> NewlySealed;
+    struct Rebound
+    {
+        P At, Inward;
+        double Time;
+    };
+    TArray<Rebound> Rebounds;
     // A slide updates Quest's score before the crystals visually meet.
     double MergeTime = -10, SpawnTime = -10;
     int SpawnCell = INDEX_NONE, MergedPoints = 0;

@@ -56,7 +56,7 @@ fn sky(p: &mut Play) {
     );
 }
 
-fn direction(g: &SnakeGame) -> &'static str {
+pub(super) fn direction(g: &SnakeGame) -> &'static str {
     let pos = |p: quest::challenges::snake::types::Position| (p.y as isize, p.x as isize);
     let mut blocked = vec![vec![false; g.grid_width as usize]; g.grid_height as usize];
     for segment in g.snake.iter().take(g.snake.len() - 1) {
