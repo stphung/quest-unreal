@@ -624,16 +624,21 @@ fn report(d: &DeepState, m: &Mission, now: DateTime<Utc>) -> Option<Value> {
     panel["kind"] = json!("Report");
     panel["name"] = json!("Mission complete");
     panel["sub"] = json!(format!(
-        "{}  ·  Layer {}",
+        "{}  ·  Layer {}  ·  {}",
         mission_type_label(m.mission_type),
-        m.layer
+        m.layer,
+        LayerTier::from_layer(m.layer).display_name(),
     ));
     panel["body"] = json!(deep::narratives::layer_narrative(m.layer, &m.mission_type));
     panel["badge"] = json!(status);
     panel["color"] = json!(color);
     panel["fill"] = json!(-1.);
-    stat(&mut panel, "Marks", format!("+{}", result.marks_earned));
-    stat(&mut panel, "XP", format!("+{}", result.xp_earned));
+    if result.marks_earned > 0 {
+        stat(&mut panel, "Marks", format!("+{}", result.marks_earned));
+    }
+    if result.xp_earned > 0 {
+        stat(&mut panel, "XP", format!("+{}", result.xp_earned));
+    }
     if let Some(ilvl) = result.item_ilvl {
         stat(&mut panel, "Item level", ilvl);
     }
@@ -661,18 +666,38 @@ fn report(d: &DeepState, m: &Mission, now: DateTime<Utc>) -> Option<Value> {
         r["badge"] = json!(badge);
         r["color"] = json!(tint);
         r["gained"] = json!(gained);
+        r["sub"] = json!(format!(
+            "{}  ·  Lv {}  ·  {} power",
+            merc.archetype.display_name(),
+            merc.level,
+            merc.effective_power(),
+        ));
+        // Mirror src/ui/deep_results.rs, including the report's display cutoff.
+        // This is the original progress readout, never a cap on real progression.
+        if !result.lost_mercs.contains(&merc.id) && merc.level < 20 {
+            let needed = Mercenary::missions_to_next_level(merc.level);
+            if let Some(progress) = merc.missions_completed.checked_rem(needed) {
+                r["fill"] = json!(progress as f64 / needed as f64);
+                r["progressLabel"] = json!(format!("{progress}/{needed} to Lv {}", merc.level + 1));
+            }
+        }
         crew.push(r);
     }
     panel["rows"] = json!(crew);
     panel["tip"] = json!(format!(
-        "{} ready  ·  {} injured  ·  {} lost",
+        "{} marks on hand  ·  {} ready  ·  {} injured  ·  {} lost",
+        d.prestige.warband_marks,
         d.prestige.available_merc_count(),
         d.prestige
             .roster
             .values()
             .filter(|m| matches!(m.status, MercStatus::Injured { .. }))
             .count(),
-        result.lost_mercs.len()
+        d.prestige
+            .roster
+            .values()
+            .filter(|m| matches!(m.status, MercStatus::Lost))
+            .count()
     ));
     Some(panel)
 }
@@ -686,9 +711,13 @@ fn event(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> Option<Value> {
     panel["kind"] = json!("Event");
     panel["name"] = json!(event.title);
     panel["sub"] = json!(format!(
-        "{}  ·  {}  ·  {:02}:{:02}",
-        mission_callsign(m),
+        "{}  ·  Layer {}  ·  {}% complete",
         mission_type_label(m.mission_type),
+        m.layer,
+        (m.progress(now) * 100.) as u32,
+    ));
+    panel["timer"] = json!(format!(
+        "Respond in {:02}:{:02}",
         remaining / 60,
         remaining % 60
     ));
@@ -703,8 +732,7 @@ fn event(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> Option<Value> {
         .iter()
         .filter_map(|id| d.prestige.find_merc(*id))
         .collect();
-    let names: Vec<_> = squad.iter().map(|member| member.name.as_str()).collect();
-    panel["tip"] = json!(names.join(", "));
+    panel["squad"] = json!(squad.iter().map(|m| crew_row(m, now)).collect::<Vec<_>>());
     // The original handler accepts only event.choices. Its automatic fallback
     // is a timer outcome, not an extra selectable item at choices.len().
     let rows: Vec<_> = event
@@ -776,7 +804,7 @@ fn farewell(d: &DeepState, ui: &DeepUiState) -> Value {
 fn help(d: &DeepState, ui: &DeepUiState) -> Value {
     let mut h = card(row(ui.view.tab_label(), "The Deep", "Field guide", COOL));
     h["kind"] = json!("Help");
-    h["tip"] = json!("Press ? to close this guide.");
+    h["tip"] = json!("Controls stay active while the guide is open.");
     match ui.view {
         DeepView::Infrastructure => {
             h["body"]=json!("Send reconnaissance or expeditions to raise familiarity. Break through the frontier to reach the next layer. Construction missions build permanent infrastructure.");
@@ -886,16 +914,20 @@ fn help(d: &DeepState, ui: &DeepUiState) -> Value {
     h
 }
 
-fn hints(mode: &str, modal: &str) -> Vec<Value> {
+fn hints(mode: &str, dialog: &Value) -> Vec<Value> {
+    let modal = dialog["kind"].as_str().unwrap_or_default();
+    // Only the first three responses have number shortcuts in deep_input.
+    // The Gateway can offer a single action, the Void Warden as many as six.
+    let responses = dialog["rows"].as_array().map_or(0, Vec::len);
     let input: &[(&str, &str)] = match modal {
         "Report" => &[("Enter", "Collect")],
         "Farewell" => &[("Enter", "Continue")],
-        "Help" => &[("?", "Close guide")],
         "Promotion" => &[("Enter", "Promote"), ("Esc", "Cancel")],
+        "Event" if responses == 1 => &[("Enter", "Confirm"), ("1", "Quick pick"), ("Esc", "Back")],
         "Event" => &[
             ("Up/Down", "Choose"),
             ("Enter", "Confirm"),
-            ("1–3", "Quick pick"),
+            (if responses == 2 { "1–2" } else { "1–3" }, "Quick pick"),
             ("Esc", "Back"),
         ],
         _ => match mode {
@@ -945,7 +977,14 @@ fn hints(mode: &str, modal: &str) -> Vec<Value> {
     };
     input
         .iter()
-        .map(|(key, label)| json!({"key":key,"label":label}))
+        .map(|&(key, label)| {
+            let label = if modal == "Help" && key == "?" {
+                "Close guide"
+            } else {
+                label
+            };
+            json!({"key":key,"label":label})
+        })
         .collect()
 }
 
@@ -993,17 +1032,19 @@ pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
         report(d, pending, now)?
     } else if ui.event_modal_open {
         event(d, ui, now)?
+    } else if ui.promotion_pending {
+        // '?' is a side reference. Enter can still spend Marks, so show the
+        // actual pending decision above that guide, just like a mission report.
+        promotion_panel(d, roster(d).nth(ui.selected_index)?, now)?
     } else if ui.show_help {
         help(d, ui)
-    } else if ui.promotion_pending {
-        promotion_panel(d, roster(d).nth(ui.selected_index)?, now)?
     } else {
         Value::Null
     };
     let gate = rank
         .next()
         .and_then(|next| next.required_breakthrough_layer());
-    let hints = hints(mode, modal["kind"].as_str().unwrap_or_default());
+    let hints = hints(mode, &modal);
     let history: Vec<_> = p
         .warband_log
         .iter()
@@ -1055,6 +1096,212 @@ mod tests {
         assert!(panel["hints"].as_array().is_some_and(|r| !r.is_empty()));
         assert!(pages.insert(key.to_string(), frame).is_none());
         panel
+    }
+
+    fn check_in_sizes(
+        frames: &mut BTreeMap<String, Value>,
+        company: &DeepState,
+        now: DateTime<Utc>,
+    ) {
+        let mut rng = StdRng::seed_from_u64(140);
+        for (kind, count, label, quick) in [
+            (
+                MissionType::GatewayExpedition,
+                1,
+                "FixtureEventGateway",
+                "1",
+            ),
+            (
+                MissionType::GatewayExpedition,
+                2,
+                "FixtureEventDescent",
+                "1–2",
+            ),
+            (MissionType::Breakthrough, 6, "FixtureEventWarden", "1–3"),
+        ] {
+            let mut s = Session::new();
+            s.deep = company.clone();
+            let m = &mut s.deep.prestige.active_missions[0];
+            m.mission_type = kind;
+            m.layer = deep::GATEWAY_LAYER;
+            m.status = deep::MissionStatus::Active;
+            m.events = deep::generate_mission_events(kind, m.layer, MercArchetype::ALL, &mut rng);
+            let index = m
+                .events
+                .iter()
+                .position(|e| e.choices.len() == count)
+                .unwrap();
+            let step = deep::event_trigger_points(kind, LayerTier::from_layer(m.layer))[index];
+            m.started_at = now - chrono::Duration::seconds((step * 36000.) as i64 + 60);
+            m.ends_at = m.started_at + chrono::Duration::hours(10);
+            for e in &mut m.events[..index] {
+                e.resolved_choice = Some(0);
+            }
+            m.pending_event_index = index;
+            deep::tick_mission_events(m, MercArchetype::ALL, now, &mut rng);
+            assert!(m.has_pending_event());
+            s.input("Text:d");
+            s.input("Right");
+            s.input("Enter");
+            // The non-existent fourth hotkey and out-of-range 2/3 are ignored.
+            s.input(if count == 1 {
+                "Text:2"
+            } else if count == 2 {
+                "Text:3"
+            } else {
+                "Text:4"
+            });
+            for _ in 1..count {
+                s.input("Down");
+            }
+            let panel = capture(&mut s, frames, label, "Active");
+            assert_eq!(panel["modal"]["selected"], count - 1);
+            let keys = panel["hints"].as_array().unwrap();
+            assert!(keys
+                .iter()
+                .any(|v| v["key"] == quick && v["label"] == "Quick pick"));
+            assert_eq!(keys.iter().any(|v| v["key"] == "Up/Down"), count > 1);
+            s.input("Enter");
+            assert_eq!(
+                s.deep.prestige.active_missions[0].events[index].resolved_choice,
+                Some(count - 1)
+            );
+        }
+    }
+
+    // A separate low-level company covers the original report meter and
+    // guide interactions that an experienced late-game roster cannot show.
+    fn field_guide_cases(frames: &mut BTreeMap<String, Value>) {
+        let mut s = Session::new();
+        let now = Utc::now();
+        let mut rng = StdRng::seed_from_u64(135);
+        s.deep = fixtures::deep_state_active(now);
+        let persistent = &mut s.deep.persistent;
+        let p = &mut s.deep.prestige;
+        persistent.guild_rank = GuildRank(3);
+        p.warband_marks = 1200;
+        let mission = &mut p.active_missions[0];
+        mission.layer = 1;
+        mission.mission_type = MissionType::Recon;
+        for (i, &class) in MercArchetype::ALL.iter().enumerate() {
+            let id = persistent.next_merc_id();
+            let mut merc = deep::generate_mercenary(id, class, MercQuality::Common, &mut rng);
+            merc.missions_completed = deep::promotion_missions_required(merc.quality) + i as u32;
+            merc.status = MercStatus::OnMission(mission.id);
+            mission.squad.push(id);
+            p.roster.insert(id, merc);
+        }
+        mission.events = deep::generate_mission_events(
+            mission.mission_type,
+            mission.layer,
+            MercArchetype::ALL,
+            &mut rng,
+        );
+        deep::tick_mission_events(mission, MercArchetype::ALL, now, &mut rng);
+        assert!(mission.has_pending_event());
+        s.input("Text:d");
+        s.input("Right");
+        s.input("Enter");
+        let event = capture(&mut s, frames, "FixtureEventParty", "Active");
+        let notice = &event["modal"];
+        assert_eq!(notice["kind"], "Event");
+        assert!(notice["sub"]
+            .as_str()
+            .unwrap()
+            .contains("Layer 1  ·  60% complete"));
+        assert!(notice["timer"].as_str().unwrap().starts_with("Respond in "));
+        let team = notice["squad"].as_array().unwrap();
+        assert_eq!(team.len(), MercArchetype::ALL.len());
+        for (member, role) in team.iter().zip(MercArchetype::ALL) {
+            assert_eq!(member["archetype"], role.display_name());
+            assert!(!member["name"].as_str().unwrap().is_empty());
+        }
+        check_in_sizes(frames, &s.deep, now);
+        s.input("Text:1");
+        let p = &mut s.deep.prestige;
+        let mut completed = p.active_missions.pop().unwrap();
+        let end = completed.ends_at;
+        deep::missions::resolve_mission(&mut completed, p, &mut s.deep.persistent, end, &mut rng);
+        p.pending_results.push(completed);
+        let balance = p.warband_marks;
+        let report = capture(&mut s, frames, "FixtureReportAdvance", "Active");
+        let notice = &report["modal"];
+        assert_eq!(notice["kind"], "Report");
+        assert!(notice["tip"]
+            .as_str()
+            .unwrap()
+            .starts_with(&balance.to_string()));
+        assert!(!notice["stats"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["label"] == "XP"));
+        let party = notice["rows"].as_array().unwrap();
+        assert!(party.iter().any(|v| v["gained"] == 1));
+        for row in party {
+            let merc = s
+                .deep
+                .prestige
+                .find_merc(row["id"].as_u64().unwrap())
+                .unwrap();
+            let target = Mercenary::missions_to_next_level(merc.level);
+            let progress = merc.missions_completed % target;
+            assert_eq!(row["fill"], progress as f64 / target as f64);
+            assert_eq!(
+                row["progressLabel"],
+                format!("{progress}/{target} to Lv {}", merc.level + 1)
+            );
+        }
+        s.input("Enter");
+        assert!(s.deep.prestige.pending_results.is_empty());
+        assert_eq!(s.deep.prestige.warband_marks, balance);
+        s.deep.prestige.available_missions =
+            deep::generate_mission_pool(&s.deep.persistent, &[], &mut rng);
+        s.input("Right");
+        s.input("Enter");
+        s.input("Text:?");
+        s.input("Enter");
+        let empty = capture(&mut s, frames, "FixtureGuideEmpty", "Squad");
+        assert!(!empty["flash"].as_str().unwrap().is_empty());
+        s.input("SpaceBar");
+        let staged = capture(&mut s, frames, "FixtureGuideSquad", "Squad");
+        assert_eq!(staged["modal"]["kind"], "Help");
+        assert_eq!(staged["detail"]["rows"].as_array().unwrap().len(), 1);
+        assert!(staged["hints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["label"] == "Launch"));
+        s.input("Escape");
+        s.input("Right");
+        s.input("Text:?");
+        s.input("Text:p");
+        let decision = capture(&mut s, frames, "FixtureGuidePromotion", "Roster");
+        assert_eq!(decision["modal"]["kind"], "Promotion");
+        assert_eq!(decision["hints"][0]["key"], "Enter");
+        s.input("Escape");
+        assert_eq!(s.panel()["deep"]["modal"]["kind"], "Help");
+        assert_eq!(s.deep.prestige.warband_marks, balance);
+        s.deep.prestige.recruit_pool = deep::generate_recruit_pool(
+            s.deep.persistent.guild_rank,
+            || s.deep.persistent.next_merc_id(),
+            &mut rng,
+        );
+        s.input("Right");
+        s.input("Text:?");
+        let recruit = capture(&mut s, frames, "FixtureGuideRecruit", "Recruit");
+        let fee = s.deep.prestige.recruit_pool.recruit_costs[0];
+        assert_eq!(recruit["rows"][0]["cost"], fee);
+        let keys = recruit["hints"].as_array().unwrap();
+        assert!(keys
+            .iter()
+            .any(|v| v["key"] == "Enter" && v["label"] == "Recruit"));
+        assert!(keys
+            .iter()
+            .any(|v| v["key"] == "?" && v["label"] == "Close guide"));
+        s.input("Enter");
+        assert_eq!(s.deep.prestige.warband_marks, balance - fee);
+        assert_eq!(s.panel()["deep"]["modal"]["kind"], "Help");
     }
 
     #[test]
@@ -1138,6 +1385,7 @@ mod tests {
         assert!(matches!(s.ui.overlay, GameOverlay::None));
         assert!(s.panel()["deep"].is_null());
 
+        field_guide_cases(&mut frames);
         if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
             let dir = Path::new("../Saved/ArtReview");
             fs::create_dir_all(dir).unwrap();

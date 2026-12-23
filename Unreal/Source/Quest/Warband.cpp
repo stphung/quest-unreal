@@ -402,6 +402,87 @@ void DeepKeys(Board &B)
     B.Keys(Choices, Dim);
 }
 
+// '?' leaves the selected order live. Keep the company, prices, controls
+// and any feedback in view, reserving full-screen dimming for real decisions.
+void FieldGuide(Board &B, const View &Guide)
+{
+    const double X = 746, Y = 233, W = 786, H = 522;
+    const double L = X + 32, Inner = W - 64;
+    B.Fade(X, Y, W, H, Dye(0x1b3446), Dye(0x0c101d));
+    B.Frame(X, Y, W, H);
+    B.Medal({X + 64, Y + 51}, 25, Sea);
+    B.Text(TEXT("?"), X + 64, Y + 51, 25, Sea, true);
+    B.Text(Guide->GetStringField(TEXT("badge")).ToUpper(), X + 109, Y + 33, 14, Sea, false, true, 169, 95);
+    B.Text(Guide->GetStringField(TEXT("name")), X + 109, Y + 63, 24, Ivory, false, true, 181);
+    B.Text(Guide->GetStringField(TEXT("tip")), X + 305, Y + 52, 17, Sun, false, false, W - 339);
+    B.Rule(L, Y + 95, Inner);
+    const double Top = B.Wrap(Guide->GetStringField(TEXT("body")), L, Y + 124, 18, Ivory, Inner, 23) + 7.;
+    DeepLines(B, Guide->GetArrayField(TEXT("lines")), L, Top, Inner, Y + 400 - Top);
+
+    // Echo the live choice and any immediate charge below the reference.
+    // Promotion still has its own confirmation, but Guild Rank does not.
+    const FString Mode = B.S(TEXT("mode"));
+    const View Card = B.D.GetObjectField(TEXT("detail")), Row = SelectedOrder(B);
+    FString Title = Card->GetStringField(TEXT("name"));
+    FString Detail = Card->GetStringField(TEXT("sub"));
+    C Action = Ivory;
+    if (Mode == TEXT("Recruit") && Row)
+    {
+        const FString Fee = Row->GetStringField(TEXT("badge"));
+        if (Row->GetBoolField(TEXT("available")))
+        {
+            Detail = TEXT("Enter hires this mercenary for ") + Fee;
+            Action = Sun;
+        }
+        else
+        {
+            Detail = Fee + TEXT("   /   ") + Card->GetStringField(TEXT("badge"));
+            Action = Ruby;
+        }
+    }
+    else if (Mode == TEXT("Roster"))
+    {
+        const double Cost = B.N(TEXT("guildCost"));
+        if (Cost <= 0.)
+            Detail = TEXT("Guild at highest rank");
+        else if (!B.B(TEXT("guildGateMet")))
+            Detail = FString::Printf(TEXT("Guild upgrade requires layer %.0f and %.0f marks"),
+                                     B.N(TEXT("guildGate")), Cost);
+        else if (Cost > B.N(TEXT("marks")))
+            Detail = FString::Printf(TEXT("Guild upgrade requires %.0f marks"), Cost);
+        else
+        {
+            Detail = FString::Printf(TEXT("G upgrades the guild immediately for %.0f marks"), Cost);
+            Action = Sun;
+        }
+    }
+    else if (Mode == TEXT("Squad"))
+    {
+        double Cost = 0.;
+        if (Card->TryGetNumberField(TEXT("cost"), Cost))
+        {
+            const int Count = Card->GetArrayField(TEXT("rows")).Num();
+            if (!Count)
+                Detail = FString::Printf(TEXT("Select a squad with Space   /   %.0f marks to launch"), Cost);
+            else if (!Card->GetBoolField(TEXT("affordable")))
+            {
+                Detail = FString::Printf(TEXT("%d selected   /   Need %.0f marks to launch"), Count, Cost);
+                Action = Ruby;
+            }
+            else
+            {
+                Detail = FString::Printf(TEXT("%d selected   /   Enter launches for %.0f marks"), Count, Cost);
+                Action = Sun;
+            }
+        }
+    }
+    B.Fade(L - 3, Y + 416, Inner + 6, 81, Dye(0x292d3e), Inkstone);
+    B.Box(L - 3, Y + 416, 3, 81, Action);
+    B.Text(TEXT("SELECTED"), L + 24, Y + 440, 14, Mute, false, true, 122, 98);
+    B.Text(Title, L + 154, Y + 440, 18, Ivory, false, true, Inner - 176);
+    B.Text(Detail, L + 24, Y + 472, 18, Action, false, true, Inner - 46);
+}
+
 void Dispatch(Board &B, const View &V)
 {
     B.Box(0, 0, 1600, 789, A(Inkstone, .82));
@@ -411,20 +492,27 @@ void Dispatch(Board &B, const View &V)
                &Stats = V->GetArrayField(TEXT("stats"));
     const FString Mode = V->GetStringField(TEXT("kind"));
     const bool Event = Mode == TEXT("Event"), Promotion = Mode == TEXT("Promotion");
+    const List *Squad = nullptr;
+    const bool Party = Event && V->TryGetArrayField(TEXT("squad"), Squad) && Squad && !Squad->IsEmpty();
     C Hue = Signal(V);
     if (Promotion)
         Sigil(B, {408, 159}, 46, V);
     else
     {
         B.Medal({408, 159}, 42, Hue);
-        if (Mode == TEXT("Help") || Event)
-            B.Text(Event ? TEXT("!") : TEXT("?"), 408, 159, 41, Hue, true);
+        if (Event)
+            B.Text(TEXT("!"), 408, 159, 41, Hue, true);
         else
             B.Star({408, 159}, 28, Hue);
     }
-    B.Text(V->GetStringField(TEXT("badge")).ToUpper(), 489, 115, 16, Hue, false, true, 710, 99);
+    FString Badge = V->GetStringField(TEXT("badge")).ToUpper(), Timer;
+    if (Event && V->TryGetStringField(TEXT("timer"), Timer))
+        Badge += TEXT("   /   ") + V->GetStringField(TEXT("callsign"));
+    B.Text(Badge, 489, 115, 16, Hue, false, true, 710, 99);
     B.Text(V->GetStringField(TEXT("name")), 489, 159, 32, Ivory, false, true, 732);
-    B.Text(V->GetStringField(TEXT("sub")), 489, 202, 20, Mute, false, false, 698);
+    B.Text(V->GetStringField(TEXT("sub")), 489, 202, 20, Mute, false, false, Timer.IsEmpty() ? 698 : 446);
+    if (!Timer.IsEmpty())
+        B.Text(Timer, 1097, 202, 19, Hue, true, true, 223);
     if (V->GetNumberField(TEXT("fill")) >= 0)
         B.Gauge(382, 235, 832, 6, V->GetNumberField(TEXT("fill")), Hue);
     else
@@ -440,7 +528,10 @@ void Dispatch(Board &B, const View &V)
     if (Lines.Num())
         DeepLines(B, Lines, 380, Y + 8, 842, 680 - Y);
     int I = 0;
-    const double Height = FMath::Min(Event ? 93. : 68., (670. - Y) / FMath::Max(1, Rows.Num()));
+    const double RowsEnd = Party ? 631. : 670.;
+    const double Height = FMath::Min(Event ? 93. : 68., (RowsEnd - Y) / FMath::Max(1, Rows.Num()));
+    if (Event && Rows.Num() < 3)
+        Y += (RowsEnd - Y - Height * Rows.Num()) * .4;
     for (const auto &Value : Rows)
     {
         const auto R = Value->AsObject();
@@ -451,19 +542,56 @@ void Dispatch(Board &B, const View &V)
         if (Focused)
             B.Focus({801, Mid}, 842, Height - 4, Sun);
         if (Event)
-            B.Text(FString::FromInt(I + 1), 420, Mid, 22, Color, true);
+        {
+            // Only the first three entries are number-key actions.
+            if (I < 3)
+                B.Text(FString::FromInt(I + 1), 420, Mid, 22, Color, true);
+            else
+                B.Gem({420, Mid}, 6, 9, Focused ? Sun : Color);
+        }
         else if (!R->GetStringField(TEXT("archetype")).IsEmpty())
             Sigil(B, {420, Mid}, Height * .339, R);
         else
             B.Gem({420, Mid}, 7, 10, Color);
-        B.Text(R->GetStringField(TEXT("name")), 464, Mid - (Event ? 12 : 0), Event ? 21 : 19, Ivory, false,
-               true, Event ? 544 : 277);
-        B.Text(R->GetStringField(TEXT("sub")), Event ? 464 : 759, Mid + (Event ? 16 : 0), 17, Mute, false,
-               false, Event ? 526 : 256);
+        FString Progress;
+        if (Event && Height < 62.)
+        {
+            B.Text(R->GetStringField(TEXT("name")), 464, Mid, 19, Ivory, false, true, 281);
+            B.Text(R->GetStringField(TEXT("sub")), 759, Mid, 17, Mute, false, false, 256);
+        }
+        else if (Mode == TEXT("Report") && R->TryGetStringField(TEXT("progressLabel"), Progress))
+        {
+            const C Advance = R->GetIntegerField(TEXT("gained")) > 0 ? Sun : Sea;
+            B.Text(R->GetStringField(TEXT("name")), 464, Mid - 10, 18, Ivory, false, true, 265);
+            B.Text(R->GetStringField(TEXT("sub")), 464, Mid + 11, 16, Mute, false, false, 265);
+            B.Text(Progress, 875, Mid - 8, 16, Advance, true, true, 210);
+            B.Gauge(772, Mid + 8, 206, 5, R->GetNumberField(TEXT("fill")), Advance);
+        }
+        else
+        {
+            B.Text(R->GetStringField(TEXT("name")), 464, Mid - (Event ? 12 : 0), Event ? 21 : 19, Ivory, false,
+                   true, Event ? 544 : 277);
+            B.Text(R->GetStringField(TEXT("sub")), Event ? 464 : 759, Mid + (Event ? 16 : 0), 17, Mute, false,
+                   false, Event ? 526 : 256);
+        }
         B.Text(R->GetStringField(TEXT("badge")), 1111, Mid, 17, Color, true, true, 182);
         ++I;
     }
-    B.Text(V->GetStringField(TEXT("tip")), 800, 701, 18, Torch, true, true, 852);
+    if (Party)
+    {
+        B.Rule(380, 645, 842);
+        const double Span = 842. / Squad->Num();
+        int Member = 0;
+        for (const auto &Value : *Squad)
+        {
+            const View Merc = Value->AsObject();
+            const double X = 380 + Span * (Member++ + .5);
+            B.Text(Merc->GetStringField(TEXT("name")), X, 672, 17.5, Ivory, true, true, Span - 11);
+            B.Text(Merc->GetStringField(TEXT("archetype")), X, 698, 16.5, Signal(Merc), true, true, Span - 11);
+        }
+    }
+    else
+        B.Text(V->GetStringField(TEXT("tip")), 800, 701, 18, Torch, true, true, 852);
 }
 } // namespace
 
@@ -471,18 +599,24 @@ void Board::Deep()
 {
     Grotto(*this);
     Company(*this);
-    DeepCard(*this);
     const View *Modal = nullptr;
-    if (D.TryGetObjectField(TEXT("modal"), Modal) && Modal && *Modal)
+    const bool Open = D.TryGetObjectField(TEXT("modal"), Modal) && Modal && *Modal;
+    if (Open && (*Modal)->GetStringField(TEXT("kind")) == TEXT("Help"))
+        FieldGuide(*this, *Modal);
+    else
     {
-        Dispatch(*this, *Modal);
-        Hints();
-        return;
+        DeepCard(*this);
+        if (Open)
+        {
+            Dispatch(*this, *Modal);
+            Hints();
+            return;
+        }
     }
     if (!S(TEXT("flash")).IsEmpty())
     {
-        Box(449, 757, 702, 32, A(Inkstone, .96));
-        Text(S(TEXT("flash")), 800, 773, 18, Sun, true, true, 681);
+        Box(62, 754, 635, 32, A(Inkstone, .96));
+        Text(S(TEXT("flash")), 379, 770, 18, Sun, true, true, 615);
     }
     else if (L(TEXT("rows")).Num() < 6 && L(TEXT("history")).Num())
     {
