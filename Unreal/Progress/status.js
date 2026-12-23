@@ -441,6 +441,20 @@ receiveQuestStatus({
       0,
       "Rowan’s footwork",
       "0:24"
+    ],
+    "guide-MixedImport-2": [
+      "guide-MixedImport-2",
+      "Live-MixedImport-2",
+      0,
+      "Stay with the original hero",
+      "0:40"
+    ],
+    "guide-Import-2": [
+      "guide-Import-2",
+      "Live-Import-2",
+      0,
+      "Find both heroes after an import",
+      "0:37"
     ]
   },
   "items": [
@@ -707,12 +721,12 @@ receiveQuestStatus({
       "area": "Menus & saves",
       "state": "done",
       "name": "Heroes and local saves",
-      "summary": "Create a hero, return to the roster, switch accounts and pick up where you left off.",
-      "evidence": "The Mac viewport tests cover a new hero, independent profiles, local restarts and a resumed late-game character. If a copy is missing, selecting Local keeps that choice after a restart. Cancelling preserves the previous selection.",
+      "summary": "See heroes across accounts. From an imported roster, press L then Enter for Local heroes.",
+      "evidence": "The roster shows other heroes beside the one you can play. Tab lists every account with names and levels. The restart test kept Nia and two independent copies of Rowan at levels 42 and 86. Separate tests checked a missing copy and an account choice that could not be saved.",
       "media": "guide-New",
       "extra": [
-        "save",
-        "View screenshot"
+        "roster-Reopened",
+        "See the three heroes"
       ]
     },
     {
@@ -720,9 +734,9 @@ receiveQuestStatus({
       "area": "Menus & saves",
       "state": "done",
       "name": "Import a terminal save",
-      "summary": "Preview a folder or hero file and continue in a separate Unreal copy.",
-      "evidence": "All 107 checkpoints across 50 zones matched before play. Original files and timestamps stayed intact. 48 save checks passed, including reopening a hero called Achievements without duplicating offline gains. If a hero’s name conflicts with a shared file, the preview shows both names and only the copy changes. Fishing rank and active dungeons carry over. Current casts and challenge boards reset. Older Loom data can reset. Act II heroes stay in terminal Quest.",
-      "media": "guide-Import",
+      "summary": "Copy a terminal save and decide when to switch. Esc stays with your original roster.",
+      "evidence": "Tab opens your accounts. Press I to import. When Quest recognizes a hero, Enter at confirmation shows the existing roster. Only C at that step creates another copy. All 53 save tests passed. All 107 checkpoints matched across 50 zones. The terminal files and timestamps stayed intact. Fishing rank and active dungeons carry over. Current casts and challenge boards reset. Older Loom data can reset. Act II heroes stay in terminal Quest.",
+      "media": "guide-Import-2",
       "extra": [
         "earlier-names",
         "View older names"
@@ -839,6 +853,41 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-23T02:00:31-08:00",
+      "Choose when to switch heroes",
+      "Creating a copy keeps your current roster selected. Enter opens the new roster. Esc stays with the original. From an imported roster, press L then Enter to find your local heroes.",
+      "import",
+      "guide-Import-2"
+    ],
+    [
+      "2026-12-23T02:00:31-08:00",
+      "A local hero and two copies",
+      "The roster shows Nia alongside Rowan at two different levels. L then Enter brings up the original local roster. The copies remain available under Tab.",
+      "roster",
+      "roster-Reopened"
+    ],
+    [
+      "2026-12-23T02:00:31-08:00",
+      "Repeat imports find existing progress",
+      "The preview matches by saved identity, even after a rename. In this test the terminal hero is level 42 and an existing copy is level 86. Enter shows the existing roster. C makes a new copy.",
+      "import",
+      "roster-Repeat"
+    ],
+    [
+      "2026-12-23T02:00:16-08:00",
+      "Find both heroes after an import",
+      "Copy Rowan, return to Nia with L and find Rowan again without making a second copy. A restart checks that both heroes stay visible.",
+      "import",
+      "guide-Import-2"
+    ],
+    [
+      "2026-12-23T01:58:49-08:00",
+      "Stay with the original hero",
+      "Review three damaged exports and copy the readable saves. Press Esc to stay with Nia, then open Rowan’s copy from Accounts.",
+      "import",
+      "guide-MixedImport-2"
+    ],
     [
       "2026-12-23T00:01:24-08:00",
       "Act I is ready for review",
@@ -1352,22 +1401,32 @@ receiveQuestStatus({
       "achievements"
     ],
     [
-      "181",
+      "186",
       "Bridge tests passed",
-      "Rust tests cover input, progression, menus, imports and rewards. A separate run played through Act I on an accelerated clock.",
+      "The release library passed all 186 tests in the regression run, including 53 save checks. The full Act I campaign ran separately on an accelerated clock.",
       "play"
     ]
   ],
   "focus": {
-    "id": "act",
-    "label": "Mac playtest",
-    "title": "Act I is ready for review",
-    "body": "A fresh hero reached all 50 zones and qualified to launch the Vessel. The playtest stops at the dock. We also won all 14 challenges with scripted keys in Unreal and verified each reward.",
-    "media": "road",
+    "id": "import",
+    "title": "Choose when to switch heroes",
+    "label": "Latest change   ·   Saves",
+    "body": "Creating a copy keeps your current roster selected. Enter opens the new roster. Esc stays with the original. From an imported roster, press L then Enter to find your local heroes.",
+    "media": "guide-Import-2",
     "next": ""
   },
-  "updated": "2026-12-23T00:01:24-08:00",
+  "updated": "2026-12-23T02:00:31-08:00",
   "videos": [
+    [
+      "guide-Import-2",
+      "Menus",
+      "Copy Rowan, return to Nia with L and find Rowan again without making a second copy. A restart checks that both heroes stay visible."
+    ],
+    [
+      "guide-MixedImport-2",
+      "Menus",
+      "Review three damaged exports and copy the readable saves. Press Esc to stay with Nia, then open Rowan’s copy from Accounts."
+    ],
     [
       "footwork-2",
       "Combat",
@@ -1432,16 +1491,6 @@ receiveQuestStatus({
       "guide-Panels",
       "Menus",
       "Inspect the Loom, back out of a demolition, then visit the Chronicle, Journey and Deep pages."
-    ],
-    [
-      "guide-Import",
-      "Menus",
-      "Review the files, create an independent copy and resume Rowan’s adventure. The test then reopens the copy and checks the terminal files and timestamps."
-    ],
-    [
-      "guide-MixedImport",
-      "Menus",
-      "Inspect a test folder with three damaged files. The game lists the skipped files, copies the readable saves and resumes Rowan."
     ],
     [
       "guide-New",
@@ -2126,6 +2175,98 @@ receiveQuestStatus({
       [
         630,
         "Greatsword with God Items"
+      ]
+    ],
+    "Live-MixedImport-2": [
+      [
+        0,
+        "Local account"
+      ],
+      [
+        106,
+        "Skipped exports"
+      ],
+      [
+        399,
+        "Copy ready"
+      ],
+      [
+        480,
+        "Esc keeps Nia"
+      ],
+      [
+        595,
+        "Open Rowan"
+      ],
+      [
+        631,
+        "Return to Local heroes"
+      ],
+      [
+        854,
+        "Recognized hero"
+      ],
+      [
+        930,
+        "Repeat import"
+      ],
+      [
+        1120,
+        "Play in Zone 50"
+      ]
+    ],
+    "Live-Import-2": [
+      [
+        0,
+        "Local roster"
+      ],
+      [
+        75,
+        "Review the terminal hero"
+      ],
+      [
+        165,
+        "Check before copying"
+      ],
+      [
+        273,
+        "Cancel preserves a draft"
+      ],
+      [
+        317,
+        "Local hero created"
+      ],
+      [
+        378,
+        "Copy ready"
+      ],
+      [
+        420,
+        "See both heroes"
+      ],
+      [
+        552,
+        "L highlights Local heroes"
+      ],
+      [
+        665,
+        "Nia’s original roster"
+      ],
+      [
+        783,
+        "Quest recognizes Rowan"
+      ],
+      [
+        841,
+        "Repeat import safeguard"
+      ],
+      [
+        915,
+        "Open the existing copy"
+      ],
+      [
+        1049,
+        "Resume in Zone 50"
       ]
     ]
   },
