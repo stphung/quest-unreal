@@ -202,6 +202,35 @@ def check_pail(name, lines, samples, states):
           f"{seen} fish   {worst[0]:.2f} cm minimum clearance", flush=True)
 
 
+def check_coffer(name, lines, samples):
+    """Track the actual hinge and lid through the hidden room change."""
+    visits = {}
+    for line in lines:
+        if "Quest coffer " in line:
+            i, *pose = line.split("Quest coffer ")[1].split()
+            visits[int(i)] = tuple(map(float, pose))
+    if name in ("HiddenGold", "ThroughTwelveRooms"):
+        assert visits, (name, "treasure never appeared")
+    if not visits:
+        return
+    for i, (x, y, z, angle, look, shine) in visits.items():
+        assert not samples[i].gallery, (name, i, "chest leaked into corridor")
+        assert 0 <= angle < 112 and 0 <= look <= 1, (name, i, angle, look)
+        if shine:
+            assert angle > 40, (name, i, "sparkle through a closed lid")
+        if i - 1 in visits:
+            old = visits[i-1]
+            assert math.dist(old[:3], (x, y, z)) < .01, (name, "moved hinge", i)
+            assert abs(angle - old[3]) < 15, (name, i, "lid snap")
+    if name in ("HiddenGold", "ThroughTwelveRooms"):
+        start, end = min(visits), max(visits)
+        assert samples[start].cover > .98 and visits[start][3] == 0., (name, "open on entry")
+        assert any(samples[i].cover < .05 and p[3] == 0. for i, p in visits.items()), (name, "no closed view")
+        assert visits[end][3] > 90 and max(p[4] for p in visits.values()) > .99, (name, "missing reveal")
+        assert any(p[5] for p in visits.values()), (name, "no reflected light")
+        print(f"  chest visible {start}–{end}, opens to {max(p[3] for p in visits.values()):.1f} degrees")
+
+
 def check_opponents(name, lines, samples):
     """A rapid kill must not give the dying creature its successor's health."""
     bars = {}
@@ -284,6 +313,7 @@ def check(name, log, verbose=False):
     if name in DEFAULT and name != "Handoff":
         assert seams, f"{name} never travelled"
     check_pail(name, lines, samples, states)
+    check_coffer(name, lines, samples)
     check_opponents(name, lines, samples)
     if name in TRIPS:
         # The real-time simulation caught the fish. Verify the entire

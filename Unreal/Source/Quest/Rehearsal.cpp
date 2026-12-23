@@ -62,6 +62,14 @@ void AMeadowHUD::TraceJourney(int Frame)
     const double Drift = GroundPart->GetComponentLocation().Size() +
                          VistaPart->GetComponentLocation().Size() + MistPart->GetComponentLocation().Size();
     const double Leaf = DoorLeft && DoorLeft->IsVisible() ? DoorLeft->GetComponentRotation().Yaw : 0;
+    if (CofferLid && CofferLid->IsVisible())
+    {
+        const FVector Pin = CofferLid->GetComponentLocation();
+        const FVector Front = CofferLid->GetComponentQuat().RotateVector(-FVector::ForwardVector);
+        const double Angle = FMath::RadiansToDegrees(atan2(Front.Z, -Front.X));
+        UE_LOG(LogTemp, Display, TEXT("Quest coffer %d %.3f %.3f %.3f %.3f %.3f %d"),
+               Frame, Pin.X, Pin.Y, Pin.Z, Angle, InspectCoffer, int(CofferGlints->IsVisible()));
+    }
     if (PailPart->IsVisible())
     {
         const FVector P = PailPart->GetComponentLocation(), H = RightGlove->GetComponentLocation();

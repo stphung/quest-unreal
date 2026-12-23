@@ -387,12 +387,69 @@ void CrownLock(Mesh &M)
     Relief(M, P + F * 24, {{0, -6}, {11, -28}, {-11, -28}}, 3, Coal);
 }
 
-void BuildCoffer(Mesh &M, bool FirstVisit, int Seed)
+// The crown and bands move as one rigid body around the two rear pins.
+// Model the concave inside too. It is what the player sees after opening.
+const V CofferBase(136, 178, 11);
+const V CofferPin = CofferBase - F * 42 + U * 60;
+
+void BuildCrown(Mesh &Top)
+{
+    const Finish Timber(0x88432a, .81), RimGold(0xbd7332, .64, .38, .08);
+    constexpr int Ribs = 24;
+    auto Profile = [](int I, double Y, double Offset = 0.) {
+        const double A = I * UE_DOUBLE_PI / Ribs;
+        return F * (42 - (42 + Offset) * cos(A)) + U * ((48 + Offset) * sin(A)) + R * Y;
+    };
+    for (int I = 0; I < Ribs; ++I)
+    {
+        const V Out = (Profile(I, 0) + Profile(I + 1, 0)) * .5 - F * 42;
+        const double Grain = .81 + .14 * sin(2.13 * (I / 3));
+        auto Panel = [&](double Left, double Right, double Depth, Finish Paint) {
+            Top.Quad(Profile(I, Left, Depth), Profile(I, Right, Depth),
+                     Profile(I + 1, Right, Depth), Profile(I + 1, Left, Depth),
+                     Paint, Depth < 0 ? -Out : Out);
+        };
+        Panel(-84, 84, 0, Timber.Shade(Grain));
+        Panel(-84, 84, -4, Timber.Shade(Grain * .76));
+        if (I % 3 == 0 && I)
+            for (double D : {0., -4.})
+                Top.Stem(Profile(I, -82, D), Profile(I, 82, D), .62, .62, Coal, 5);
+        for (int S : {-1, 1})
+        {
+            const double End = S * 84.;
+            Top.Tri(F * 42 + R * End, Profile(I, End), Profile(I + 1, End), Timber, R * S);
+            Top.Tri(F * 42 + R * (End - S * 2), Profile(I, End - S * 2, -4),
+                    Profile(I + 1, End - S * 2, -4), Timber.Shade(.59), -R * S);
+            for (int Y : {S * 52, S * 80})
+            {
+                Panel(Y - 6, Y + 6, 2.8, RimGold);
+                Panel(Y - 5, Y + 5, -5, Bronze);
+                for (int J : {-1, 1})
+                    Top.Stem(Profile(I, Y + J * 5, 1), Profile(I + 1, Y + J * 5, 1), 2., 2., Gold, 7);
+                if (I % 6 == 3)
+                {
+                    Top.Oval(Profile(I, Y, 3.), {3, 3, 3}, Gold, 10, true);
+                    Top.Oval(Profile(I, Y, -5.), {2, 2, 2}, Gold, 8, true);
+                }
+            }
+        }
+    }
+    for (int S : {-1, 1})
+    {
+        Top.Block(R * (S * 84) + F * 42 + U * 3., {44, 3, 3}, RimGold);
+        Top.Stem(R * (S * 52 - 10), R * (S * 52 + 10), 5., 5., Bronze, 14);
+    }
+    Top.Block(F * 83 + U * 3, {5, 86, 3}, RimGold);
+    Top.Block(F * 87 + U * 6, {3, 11, 9}, Gold);
+    Top.Block(F * 91 + U * 6, {1.5, 7, 5}, Bronze);
+}
+
+void BuildCoffer(Mesh &M, Mesh &Stars, bool FirstVisit, int Seed)
 {
     // process_dungeon_events grants loot on every EnteredRoom, including
-    // a cleared cell. Keep the chest full and open on both visits.
+    // a cleared cell. Present the real award on both visits.
     FRandomStream Dice(Seed);
-    const V P(136, 178, 11);
+    const V P = CofferBase;
     const Finish Oak(0x804027), Inset(0x421f25), Trim(0xac6b32, .74, .32, .082);
     const Finish Rivet(0xdda451, .6, .38, .14);
     // Low flagstones and broken masonry, with a recess around the feet.
@@ -409,51 +466,36 @@ void BuildCoffer(Mesh &M, bool FirstVisit, int Seed)
         M.Oval(Rubble, V(1, 1.49, .72) * Size, Iron.Shade(Dice.FRandRange(.63, 1.43)), 8);
     }
     M.Block(P + U * 29, {41, 83, 29}, Inset);
-    const FRotator Tilt(-16, 0, 0);
-    const V Lid = P - F * 40 + U * 59, Rise = Tilt.RotateVector(U), Face = Tilt.RotateVector(F);
-    M.Block(Lid + Rise * 36, {5, 85, 37}, Inset, Tilt);
-    for (int I = 0; I < 4; ++I)
+    for (int I = 0; I < 3; ++I)
     {
-        const V Board = P + U * (12 + I * 17), Back = Lid + Rise * (8 + I * 17) + Face * 5;
-        if (I < 3)
-            M.Block(Board, {42, 84, 8}, Oak.Shade(.72 + I * .11));
-        M.Block(Back, {2, 81, 8}, Oak.Shade(.41 + I * .1), Tilt);
+        const V Board = P + U * (12 + I * 17);
+        M.Block(Board, {42, 84, 8}, Oak.Shade(.72 + I * .11));
         for (int J = 0; J < 7; ++J)
         {
             const V Streak = R * Dice.FRandRange(-74, 34);
             const double Z = Dice.FRandRange(-6, 4), Span = Dice.FRandRange(8, 41);
-            if (I < 3)
-                Gouge(M, Board + F * 42.3 + Streak + U * Z, R * Span + U, U * 1.8, Oak);
-            Gouge(M, Back + Face * 2.4 + Streak + Rise * Z, R * Span + Rise, Rise * 1.4, Oak.Shade(.6));
+            Gouge(M, Board + F * 42.3 + Streak + U * Z, R * Span + U, U * 1.8, Oak);
         }
     }
     for (int Z : {5, 56})
         M.Block(P + U * Z, {44, 86, 4}, Trim);
-    M.Block(P + U * 61, {37, 78, 1.2}, Coal);
-    M.Block(Lid + Rise * 2, {9, 87, 5}, Trim, Tilt);
-    auto Arch = [&](double Y) { return Lid + R * Y + Rise * (96 - 25 * Y * Y / (85. * 85.)); };
-    for (int K = -8; K < 8; ++K)
-    {
-        const double Y = K * (85. / 8.);
-        const V A = Arch(Y), B = Arch(Y + 85. / 8.);
-        M.Tri(Lid + Rise * 70 + Face * 5.5, A + Face * 5.5, B + Face * 5.5, Inset, Face);
-        M.Stem(A, B, 8, 8, Trim, 10);
-        M.Stem(A + Face * 8, B + Face * 8, 1.7, 1.7, Rivet, 6);
-    }
+    M.Block(P + U * 58, {37, 78, 1.2}, Coal);
     for (int S : {-1, 1})
     {
-        for (int Y : {53, 79})
+        for (int Y : {52, 80})
         {
-            const V Band = P + R * (S * Y), Foot = Lid + R * (S * Y);
-            const double Height = (Arch(S * Y) - Foot).Length();
-            M.Block(Band + U * 31, {45, 6, 31}, Trim);
-            M.Block(Foot + Rise * (Height * .5), {10, 5, Height * .5}, Trim, Tilt);
+            const V Band = P + R * (S * Y);
+            M.Block(Band + U * 30, {45, 6, 30}, Trim);
             for (int Z : {15, 49})
             {
                 M.Oval(Band + F * 46 + U * Z, {2.2, 3, 3}, Rivet, 8, true);
-                M.Oval(Foot + Face * 10 + Rise * Z, {2, 2.6, 2.6}, Rivet, 8, true);
                 Gouge(M, Band + F * 45.5 + U * (Z - 7) - R * 5, R * 9 + U * 3, U * 2, Trim);
             }
+        }
+        for (int J : {-1, 1})
+        {
+            const V Knuckle = CofferPin + R * (S * 52 + J * 15);
+            M.Stem(Knuckle - R * 5, Knuckle + R * 5, 5.2, 5.2, Rivet, 14);
         }
         Rim(M, P + R * (S * 90) + U * 31, R * 11, U * 14, 5, Bronze, 18);
         M.Block(P + R * (S * 90) + U * 42, {15, 6, 5}, Iron);
@@ -461,21 +503,19 @@ void BuildCoffer(Mesh &M, bool FirstVisit, int Seed)
     const V Clasp = P + F * 45 + U * 42;
     Relief(M, Clasp, {{-19, 14}, {19, 14}, {16, -12}, {0, -23}, {-16, -12}}, 4, Trim);
     Jewel(M, Clasp + F * 6, 9, 13, FirstVisit ? Sea : Amber);
-    Rim(M, Arch(0) - Rise * 15 + Face * 11, R * 11, U * 15, 5, Rivet, 16);
-
-    M.Oval(P + U * 62, {34, 77, 17}, Trim, 28, true);
+    M.Oval(P + U * 59, {33, 74, 13}, Trim, 28, true);
     for (int I = 0; I < 35; ++I)
     {
         const double T = I * 2.4, D = sqrt((I + .5) / 35.);
-        V A = P + V(30. * D * cos(T), 70. * D * sin(T), 76 - D * D * 14);
+        V A = P + V(25. * D * cos(T), 62. * D * sin(T), 74 - D * D * 13);
         const double Width = Dice.FRandRange(6, 10);
         M.Stem(A, A + U * Dice.FRandRange(4, 10), Width, Width, I % 4 == 0 ? Gold : Trim, 12);
     }
     for (int S : {-1, 1})
     {
-        const V Gem = P + V(-16, S * 39, 83);
+        const V Gem = P + V(-14, S * 39, 77);
         const uint32 Dye = FirstVisit ? (S > 0 ? 0x3cd7bd : 0xcd2864) : (S > 0 ? 0xa86bed : 0x55a9e8);
-        Jewel(M, Gem, 11, 19, Finish(Dye, .72, 0, .63));
+        Jewel(M, Gem, 11, 15, Finish(Dye, .72, 0, .63));
         for (int I = 0; I < 3; ++I)
         {
             const V A = P + V(-48. + I * 17., S * (92 + I * 9), -1);
@@ -486,9 +526,9 @@ void BuildCoffer(Mesh &M, bool FirstVisit, int Seed)
     }
     for (int I = 0; I < 11; ++I)
     {
-        const V A = P + V(-30., Dice.FRandRange(-67, 70), Dice.FRandRange(85, 151));
+        const V A(-26., Dice.FRandRange(-67, 70), Dice.FRandRange(3, 69));
         const double W = Dice.FRandRange(1.1, 2.2);
-        Jewel(M, A, W, W * 2.46, Finish(0xffed99, 1, 0, 2.2));
+        Jewel(Stars, A, W, W * 2.46, Finish(0xffed99, 1, 0, 2.2));
     }
 }
 
@@ -602,6 +642,12 @@ void AMeadowHUD::DressChamber(FIntPoint Here, bool Entering, bool Animate)
     {
         RoomSet = MakePart();
         Coffer = MakePart();
+        CofferLid = MakePart();
+        CofferGlints = MakePart();
+        CofferGlints->SetCastShadow(false);
+        Meadow::Mesh Top(false);
+        QuestRooms::BuildCrown(Top);
+        Top.Apply(CofferLid, Surface);
         RoomLamp = NewObject<UPointLightComponent>(Stage);
         RoomLamp->SetMobility(EComponentMobility::Movable);
         RoomLamp->SetCastShadows(false);
@@ -618,12 +664,25 @@ void AMeadowHUD::DressChamber(FIntPoint Here, bool Entering, bool Animate)
     Meadow::Mesh Scene(false);
     QuestRooms::Build(Scene, Hall);
     Coffer->ClearAllMeshSections();
+    CofferGlints->ClearAllMeshSections();
     if (Hall == QuestRooms::Hall::Treasure || Hall == QuestRooms::Hall::TreasureReturn)
     {
-        Meadow::Mesh Loot(false);
+        Meadow::Mesh Loot(false), Glints(false);
         const int Seed = Here.X * 2791 + Here.Y * 467 + Dungeon->GetIntegerField(TEXT("size"));
-        QuestRooms::BuildCoffer(Loot, Hall == QuestRooms::Hall::Treasure, Seed);
+        QuestRooms::BuildCoffer(Loot, Glints, Hall == QuestRooms::Hall::Treasure, Seed);
         Loot.Apply(Coffer, Surface);
+        Glints.Apply(CofferGlints, Surface);
+        // A resumed game opens on the settled room. On an actual walk
+        // the clasp begins to glow during the last stride, then releases.
+        const float UntilPlanted = TravelStart + TravelDuration - Clock;
+        if (Animate && Entering && UntilPlanted > 0)
+            CofferAt = Clock + FMath::Max(.21f, UntilPlanted * .68f);
+        else if (!Animate || Entering || CofferAt < 0)
+            CofferAt = Clock - 3;
+    }
+    else
+    {
+        CofferAt = -10;
     }
     if (Hall == QuestRooms::Hall::Throne && !DoorLeft)
     {
@@ -648,7 +707,14 @@ void AMeadowHUD::ChamberPose(bool Inside, float Door)
     if (!RoomSet)
         return;
     RoomSet->SetVisibility(Inside);
-    Coffer->SetVisibility(Inside);
+    const auto Hall = QuestRooms::Hall(RoomStyle);
+    const bool Cache = Inside && !InAisle() &&
+                       (Hall == QuestRooms::Hall::Treasure || Hall == QuestRooms::Hall::TreasureReturn);
+    Coffer->SetVisibility(Cache);
+    CofferLid->SetVisibility(Cache);
+    if (!Cache)
+        CofferGlints->SetVisibility(false);
+    InspectCoffer = 0;
     RoomLamp->SetVisibility(Inside);
     const bool Throne = Inside && RoomStyle == int32(QuestRooms::Hall::Throne);
     if (DoorLeft)
@@ -667,10 +733,36 @@ void AMeadowHUD::ChamberPose(bool Inside, float Door)
                           : Retreat  ? 0.f
                                      : FMath::SmoothStep(.0f, WalkPath.Cut * .78f, Travel);
     Gate->SetWorldLocation(FVector(0, 0, FMath::Lerp(Lift, 295.f, Opening)));
-    const auto Hall = QuestRooms::Hall(RoomStyle);
-    const bool Cache = Hall == QuestRooms::Hall::Treasure || Hall == QuestRooms::Hall::TreasureReturn;
-    RoomLamp->SetWorldLocation(Cache ? FVector(52, 178, 169) : FVector(282, 0, 236));
-    RoomLamp->SetIntensity(QuestRooms::Palette(Hall).Power * (1 + .049 * sin(6.31 * Clock)));
+    const float Torch = QuestRooms::Palette(Hall).Power * (1 + .049f * sin(6.31f * Clock));
+    if (Cache)
+    {
+        const float Age = Clock - CofferAt;
+        auto Ease = [Age](float From, float To) { return FMath::SmoothStep(From, To, Age); };
+        const float Swing = Ease(0, .48f);
+        const float Rock = Ease(.33f, .49f) - Ease(.49f, .67f);
+        const float Bounce = Ease(.52f, .67f) - Ease(.67f, .83f);
+        const float Angle = 103 * Swing + 5.7f * Rock - 1.6f * Bounce;
+        CofferLid->SetWorldLocationAndRotation(QuestRooms::CofferPin, FRotator(-Angle, 0, 0));
+        // Light escapes the seam before picking out the gold and gems.
+        const float Clasp = Ease(-.21f, .02f) - Ease(.02f, .26f);
+        const float Flare = Ease(.04f, .34f) - Ease(.34f, .92f);
+        RoomLamp->SetWorldLocation(FVector(56, 178, 72 + 94 * Swing));
+        RoomLamp->SetIntensity(Torch * (.23f + .77f * Swing) + 470 * Clasp + 1490 * Flare);
+        const float Shine = Ease(.22f, .55f) * (1 - Ease(.84f, 1.57f));
+        CofferGlints->SetVisibility(Shine > .005f);
+        if (Shine > .005f)
+        {
+            CofferGlints->SetWorldLocation(QuestRooms::CofferBase + FVector(0, 0, 79 + 43 * Ease(.22f, 1.57f)));
+            CofferGlints->SetWorldScale3D(FVector(1, Shine, Shine));
+        }
+        if (OnLocation)
+            InspectCoffer = Ease(-.13f, .31f) * (1 - Ease(.76f, 1.24f));
+    }
+    else
+    {
+        RoomLamp->SetWorldLocation(FVector(282, 0, 236));
+        RoomLamp->SetIntensity(Torch);
+    }
     if (Throne)
     {
         // On a clear, the chained crest rises and the two doors swing on

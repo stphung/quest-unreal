@@ -190,6 +190,9 @@ class AMeadowHUD : public AHUD
     FIntPoint LastRoom = FIntPoint(-1, -1);
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RoomSet;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Coffer;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> CofferLid;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> CofferGlints;
+    float CofferAt = -10, InspectCoffer = 0;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> DoorLeft;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> DoorRight;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Skull;

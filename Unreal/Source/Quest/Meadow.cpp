@@ -877,6 +877,17 @@ void AMeadowHUD::Pose()
     const double RestPose =
         Attention.Settle(K, Clock, AwayFromCombat, HitTime, HurtTime, Great, Spear);
 
+    if (InspectCoffer > 0 && !Beast && !AtRoster)
+    {
+        // Drop the guard and turn the shoulders toward the light at the
+        // clasp. Keep the feet on the regular arrival cadence.
+        K.Lean += 5.5 * InspectCoffer;
+        K.Twist -= 8. * InspectCoffer;
+        K.Shift += 5. * InspectCoffer;
+        K.Hilt.Z -= 7. * InspectCoffer;
+        K.Free.Y += 14. * InspectCoffer;
+    }
+
     if (AtRoster)
     {
         // A relaxed grip and a slow transfer of weight on the planted feet.
@@ -1033,7 +1044,8 @@ void AMeadowHUD::Pose()
     // shorter creatures only after they have entered the hero's eyeline.
     const double WatchRoad = RestPose * (1 - Walk) * (1 - Grip);
     const double FollowFoe = Beast ? Motion(SpawnTime, .13, .82) * (1 - Walk) : 0.;
-    const double Nod = 18 * Inspect + 17. * Stooping + FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
+    const double Nod = 18 * Inspect + 17. * Stooping + 12. * InspectCoffer +
+                       FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
                        WatchRoad * (2.8 + 2.1 * cos(Clock * 1.51));
     const double Survey = AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : 0.;
     const auto Look = FRotator(0, Survey + FMath::Lerp(15., 7., Grip) + .20 * (Twist - 15) + 29 * TurnLead + 48 * Glance +
