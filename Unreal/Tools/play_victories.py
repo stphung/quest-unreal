@@ -36,7 +36,7 @@ def post(kind, tier, commands, attempt, file, length, payout, finish, claim):
     report["victories"][kind] = {
         "tier": tier, "proof": key, "reward": payout, "finish": finish, "claim": claim,
     }
-    detail = (f"{tier} · {payout}. The reward shown after {commands} scripted key presses "
+    detail = (f"{tier} · {payout}. The reward shown after {commands} scripted board commands "
               f"matched the result screen.")
     if attempt > 1:
         detail += f" This was attempt {attempt} in the batch."

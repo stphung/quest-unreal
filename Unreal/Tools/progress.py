@@ -146,7 +146,7 @@ def export(data):
                     if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
                         raise ValueError("Unexpected chapter path")
                     files.add(CLIPS / (name + ".mp4"))
-        files.add(gallery)
+        files.add(CLIPS / "MoonlitBay-CarpAndPerch.png")
     snapshot = {**data, "snapshot": True, "hasChapters": gallery.is_file()}
     text = PREFIX + json.dumps(snapshot, indent=2, ensure_ascii=False) + END + "\n"
     prefix = "Quest Act I/"
@@ -159,14 +159,21 @@ def export(data):
                 if not source.is_file() or source.resolve() != source:
                     raise ValueError(f"Missing or redirected asset {source.name}")
                 bundle.write(source, prefix + source.relative_to(ROOT).as_posix())
+            if gallery.is_file():
+                chapter_page = gallery.read_text(encoding="utf-8")
+                chapter_page = chapter_page.replace("../../IMPORTING.md", "../../Progress.html#item-import")
+                chapter_page = chapter_page.replace("../../README.md", "../../Progress.html#controls")
+                chapter_page = chapter_page.replace("Save import guide ↗", "Terminal saves ↗")
+                bundle.writestr(prefix + "Saved/Clips/Quest-Act-I.html", chapter_page)
             bundle.writestr(prefix + "Progress/status.js", text)
+        total = len(files) + 1 + int(gallery.is_file())
         with ZipFile(path) as bundle:
-            if bundle.testzip() is not None or len(bundle.namelist()) != len(files) + 1:
+            if bundle.testzip() is not None or len(bundle.namelist()) != total:
                 raise RuntimeError("Incomplete review archive")
         stamp_id = datetime.now().strftime("%Y%m%d-%H%M%S")
         destination = ROOT / f"Quest-Act-I-Report-{stamp_id}.zip"
         os.link(path, destination)
-        print(f"Verified {len(files)+1} files in {destination}")
+        print(f"Verified {total} files in {destination}")
 
 
 def main():

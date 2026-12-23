@@ -89,7 +89,10 @@ def guide(mode, views, publish):
         return
     feature, title, shot, detail = GUIDES[mode]
     report = progress.load()
-    key = "guide-" + mode
+    # Keep earlier takes reachable from their original progress updates.
+    key = "guide-" + file.stem.removeprefix("Live-")
+    report["videos"] = [v for v in report["videos"]
+                        if not (v[0] == "guide-" + mode or v[0].startswith("guide-" + mode + "-"))]
     attach(report, key, title, "Menus", detail, file, length, shot)
     entry = next(i for i in report["items"] if i["id"] == feature)
     if entry.get("media") not in report["covers"] and entry.get("media"):

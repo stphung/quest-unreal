@@ -26,8 +26,11 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
         raise ValueError("Choose a New, Panels, Import or MixedImport recording")
     DECK.mkdir(parents=True, exist_ok=True)
     log = DECK / f"{mode}-{port}.log" if not match else match.log
-    with TemporaryDirectory(prefix="probe-", dir=DECK) as folder:
-        importing = mode in ("Import", "MixedImport")
+    importing = mode in ("Import", "MixedImport")
+    # The import picker displays the folder path. In a public recording
+    # keep the real user name and checkout path out of the picture.
+    scratch = Path("/private/tmp") if importing and (film or publish) else DECK
+    with TemporaryDirectory(prefix="quest-probe-", dir=scratch) as folder:
         skipped = {"Faded.json", "Split.json", "Torn.json"} if mode == "MixedImport" else set()
         profiles = Path(folder) / "Saved/QuestProfiles"
         profiles.mkdir(parents=True)

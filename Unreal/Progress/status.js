@@ -252,6 +252,27 @@ receiveQuestStatus({
       0,
       "Runic Lights",
       "0:16"
+    ],
+    "victory-Rune-2": [
+      "victory-Rune-2",
+      "Live-Rune-2",
+      0,
+      "Ancient Tablet",
+      "0:23"
+    ],
+    "victory-VaultWarden-2": [
+      "victory-VaultWarden-2",
+      "Live-VaultWarden-2",
+      0,
+      "Vault Warden",
+      "0:39"
+    ],
+    "victory-Chess-2": [
+      "victory-Chess-2",
+      "Live-Chess-2",
+      0,
+      "The Hooded Challenger",
+      "1:54"
     ]
   },
   "items": [
@@ -387,7 +408,7 @@ receiveQuestStatus({
       "state": "done",
       "name": "Haven",
       "summary": "Build rooms, decide which upgrades to take and store gear in the equipment Vault.",
-      "evidence": "The run built 14 rooms. Storage, both build paths, previews, demolition and room actions were exercised with the original controls. This Vault stores equipment.",
+      "evidence": "The run built 14 rooms, upgraded the Haven, forged Stormbreaker and opened the equipment Vault to choose which slots to keep through prestige.",
       "media": "settlement"
     },
     {
@@ -396,7 +417,7 @@ receiveQuestStatus({
       "state": "done",
       "name": "Soulforge",
       "summary": "The forge shows the price, outcome risk and hammer timing of each attempt.",
-      "evidence": "Successful and failed attempts, protection, offerings and recipes were checked through Quest’s original handlers.",
+      "evidence": "The tests exercised Standard and Soul Tithe attempts, checked the costs at each enhancement level and covered success, failure and downgrade outcomes.",
       "media": "forge"
     },
     {
@@ -435,7 +456,7 @@ receiveQuestStatus({
       "area": "Progression",
       "state": "done",
       "name": "Ascension and the Vessel",
-      "summary": "The journey tracks the final requirements and the return to the dock.",
+      "summary": "Journey distinguishes clearing Zone 50 from meeting every Act I goal. The Vessel stays docked.",
       "evidence": "The same hero reached Ascension X. The final check used Quest’s launch eligibility and stopped at the Act I boundary.",
       "media": "ascend"
     },
@@ -444,10 +465,10 @@ receiveQuestStatus({
       "area": "Challenges",
       "state": "doing",
       "name": "Live victories in Unreal",
-      "summary": "Every challenge has a win filmed through the Unreal keyboard controls.",
-      "evidence": "All fourteen test saves gained a win after settlement. In some recordings combat resumes before the reward strip appears. The videos show the exact frames captured.",
-      "media": "victory-RunicLights",
-      "next": "Check the visible payout against the final offer in all fourteen games."
+      "summary": "14 of 14 games have verified wins in the running Unreal build.",
+      "evidence": "Each win went through Unreal’s keyboard controls, the result screen and a reward check. Open Playtests for each game’s evidence. These are scripted input runs on isolated saves.",
+      "media": "victory-Chess-2",
+      "next": "Check the visible reward in the remaining 11 games."
     },
     {
       "id": "boards",
@@ -500,7 +521,7 @@ receiveQuestStatus({
       "state": "done",
       "name": "Import a terminal save",
       "summary": "Preview a folder or hero file and continue in a separate Unreal copy.",
-      "evidence": "107 imported checkpoints matched the original files before play. The original contents and timestamps stayed unchanged. As in the terminal game, the current cast and open challenge board reset on load. Fishing rank and an active dungeon carry over.",
+      "evidence": "The test opened 107 CLI checkpoints across 50 zones. Files matched byte for byte before play. The original files and timestamps stayed untouched. Fishing rank and active dungeons carry over. Current casts and challenge boards reset. The preview flags legacy Loom resets and lists skipped heroes. Act II heroes stay in the terminal game.",
       "media": "save"
     },
     {
@@ -531,7 +552,7 @@ receiveQuestStatus({
       "state": "done",
       "name": "Playable Mac build",
       "summary": "Start Quest from Finder with the installed Unreal editor and Rust tools.",
-      "evidence": "The Mac launcher builds the game and Rust library. A separate smoke test opens an isolated session without using a personal save.",
+      "evidence": "The Mac launcher builds Unreal and loads a library compiled from the original Quest Rust source. Player inputs and rewards go through Rust. A separate smoke test opens an isolated session without using a personal save.",
       "media": "sunny"
     },
     {
@@ -610,6 +631,34 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-22T23:15:46-08:00",
+      "Which terminal progress carries over?",
+      "The test opened 107 CLI checkpoints across 50 zones. Files matched byte for byte before play. The original files and timestamps stayed untouched. Fishing rank and active dungeons carry over. Current casts and challenge boards reset. The preview flags legacy Loom resets and lists skipped heroes. Act II heroes stay in the terminal game.",
+      "import",
+      "save"
+    ],
+    [
+      "2026-12-22T23:13:45-08:00",
+      "Win and reward verified in The Hooded Challenger",
+      "Novice · +1 Prestige Rank, +1,000 Stormglass. The reward shown after 189 scripted board commands matched the result screen.",
+      "live",
+      "victory-Chess-2"
+    ],
+    [
+      "2026-12-22T23:10:57-08:00",
+      "Win and reward verified in Vault Warden",
+      "Apprentice · +1,200 Stormglass. The reward shown after 100 scripted board commands matched the result screen.",
+      "live",
+      "victory-VaultWarden-2"
+    ],
+    [
+      "2026-12-22T23:09:44-08:00",
+      "Win and reward verified in Ancient Tablet",
+      "Master · +1 Prestige Rank, +4,000 Stormglass. The reward shown after 81 scripted board commands matched the result screen.",
+      "live",
+      "victory-Rune-2"
+    ],
     [
       "2026-12-22T23:02:18-08:00",
       "All 14 wins captured through Unreal",
@@ -804,7 +853,7 @@ receiveQuestStatus({
       "A slow opponent turn in Go",
       "The computer completed its turn under a low frame rate. The queued cursor move and forfeit prompt arrived in sequence.",
       "strategy",
-      "strategy"
+      null
     ],
     [
       "2026-12-22T21:30:26-08:00",
@@ -863,9 +912,9 @@ receiveQuestStatus({
       "import"
     ],
     [
-      "14 / 14",
-      "Live input checks",
-      "All 14 games passed an action check. Recorded Rust wins cover all 14. Live viewport wins have been verified in 14 games.",
+      "3 / 14",
+      "Rewards verified on screen",
+      "Every challenge passed a live input check. 14 have a live win. In 3 games the final offer also matched the reward displayed back in the field.",
       "live"
     ],
     [
@@ -908,13 +957,28 @@ receiveQuestStatus({
   "focus": {
     "id": "live",
     "label": "Live Unreal playtest",
-    "media": "victory-RunicLights",
-    "title": "All 14 games played through a win",
-    "body": "The final invitation arrived through adventure after eleven Stormglass draws. This Master Runic Lights win took 38 scripted key presses.",
-    "next": "Check the visible payout against the final offer in all fourteen games."
+    "media": "victory-Chess-2",
+    "title": "The Hooded Challenger",
+    "body": "Novice · +1 Prestige Rank, +1,000 Stormglass. The reward shown after 189 scripted board commands matched the result screen.",
+    "next": "Check the visible reward in the remaining 11 games."
   },
-  "updated": "2026-12-22T23:02:18-08:00",
+  "updated": "2026-12-22T23:15:46-08:00",
   "videos": [
+    [
+      "victory-Chess-2",
+      "Challenges",
+      "Novice · +1 Prestige Rank, +1,000 Stormglass. The reward shown after 189 scripted board commands matched the result screen."
+    ],
+    [
+      "victory-VaultWarden-2",
+      "Challenges",
+      "Apprentice · +1,200 Stormglass. The reward shown after 100 scripted board commands matched the result screen."
+    ],
+    [
+      "victory-Rune-2",
+      "Challenges",
+      "Master · +1 Prestige Rank, +4,000 Stormglass. The reward shown after 81 scripted board commands matched the result screen."
+    ],
     [
       "victory-RunicLights",
       "Challenges",
@@ -946,11 +1010,6 @@ receiveQuestStatus({
       "Novice · A test player sent 265 key presses through Unreal. The game counted the win after the reward was claimed."
     ],
     [
-      "victory-Chess",
-      "Challenges",
-      "Novice · A test player sent 78 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
       "victory-Morris",
       "Challenges",
       "Novice · A test player sent 92 key presses through Unreal. The game counted the win after the reward was claimed."
@@ -971,19 +1030,9 @@ receiveQuestStatus({
       "Novice · A test player sent 62 key presses through Unreal. The game counted the win after the reward was claimed."
     ],
     [
-      "victory-VaultWarden",
-      "Challenges",
-      "Apprentice · A test player sent 181 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
       "victory-Sudoku",
       "Challenges",
       "Apprentice · A test player sent 176 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
-      "victory-Rune",
-      "Challenges",
-      "Master · A test player sent 111 key presses through Unreal. The game counted the win after the reward was claimed."
     ],
     [
       "bay",
@@ -1119,7 +1168,10 @@ receiveQuestStatus({
     },
     "Rune": {
       "tier": "Master",
-      "proof": "victory-Rune"
+      "proof": "victory-Rune-2",
+      "reward": "+1 Prestige Rank, +4,000 Stormglass",
+      "finish": 15.35,
+      "claim": 22.73
     },
     "Sudoku": {
       "tier": "Apprentice",
@@ -1127,7 +1179,10 @@ receiveQuestStatus({
     },
     "VaultWarden": {
       "tier": "Apprentice",
-      "proof": "victory-VaultWarden"
+      "proof": "victory-VaultWarden-2",
+      "reward": "+1,200 Stormglass",
+      "finish": 29.6,
+      "claim": 38.48
     },
     "Minesweeper": {
       "tier": "Novice",
@@ -1147,7 +1202,10 @@ receiveQuestStatus({
     },
     "Chess": {
       "tier": "Novice",
-      "proof": "victory-Chess"
+      "proof": "victory-Chess-2",
+      "reward": "+1 Prestige Rank, +1,000 Stormglass",
+      "finish": 105.7,
+      "claim": 113.15
     },
     "Go": {
       "tier": "Novice",

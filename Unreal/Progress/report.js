@@ -64,10 +64,12 @@ function openClip(id, chapter = null) {
     video.playsInline = true;
     video.muted = true;
     video.preload = 'metadata';
-    video.poster = 'Progress/Images/' + poster + '.jpg';
+    const still = data.victories[chapter?.id]?.proof || id;
+    video.poster = 'Progress/Images/' + (still === id ? poster : proof(still).poster) + '.jpg';
     const url = 'Saved/Clips/' + clip + '.mp4';
     const controls = make('div','mediaBar');
     const mark = make('output');
+    mark.setAttribute('aria-live','off');
     const step = delta => {
         if (video.readyState < 1) return;
         video.pause();
@@ -115,7 +117,7 @@ function openClip(id, chapter = null) {
         video.currentTime = time;
         video.play().catch(()=>{});
     }));
-    const moments = (!chapter && clip === 'Act-I-Challenges')
+    const moments = clip === 'Act-I-Challenges'
         ? data.trials.map(x=>[x.frame,x.name]) : data.chapters?.[clip];
     let jumpList;
     if (moments?.length) {
@@ -167,18 +169,22 @@ function openClip(id, chapter = null) {
         video.play().catch(()=>{});
     };
     video.ontimeupdate = video.onseeked = () => {
-        if (jumpList && document.activeElement !== jumpList) {
+        if (jumpList) {
             const at = video.currentTime * 30 + .001;
             let i = 0;
             while (i + 1 < moments.length && moments[i+1][0] <= at) i++;
-            jumpList.selectedIndex = i;
+            if (document.activeElement !== jumpList) jumpList.selectedIndex = i;
+            el('viewTitle').textContent = moments[i][1];
         }
         mark.textContent = 'Frame ' + (1 + Math.min(Math.round(video.duration * 30) - 1,
             Math.floor(video.currentTime * 30 + .0001)));
     };
     video.onerror = () => {
         if (!media.contains(video)) return;
-        showStill(id, title, 'The full movie is in the original playtest’s Saved/Clips folder. This still is included with the project.');
+        const help = data.snapshot
+            ? 'Extract the entire report before opening Progress.html. This browser could not play the movie.'
+            : 'The full movie lives in the original playtest’s Saved/Clips folder.';
+        showStill(still, title, help + (still === id ? ' Showing the cover image.' : ' Showing the same game during its live test.'));
     };
     video.src = url;
 }
@@ -254,6 +260,10 @@ function chooseArea(name) {
     listWork();
 }
 function listWork() {
+    const focused = document.activeElement;
+    const parent = focused?.parentElement;
+    const index = (parent === el('filters') || parent === el('areas'))
+        ? [...parent.children].indexOf(focused) : -1;
     const saved = new Set([...el('entries').querySelectorAll('details[open]')].map(r=>r.dataset.item));
     const found = data.items.filter(r => !query || [r.name,r.area,r.summary,r.evidence,r.next]
         .join(' ').toLowerCase().includes(query));
@@ -286,6 +296,7 @@ function listWork() {
         el('areas').append(b);
         el('choose').add(new Option(title,name,false,area===name));
     }
+    if (index >= 0) parent.children[index]?.focus({preventScroll:true});
     el('explain').hidden = !statusFilter;
     el('explain').textContent = states[statusFilter] || '';
     el('summary').textContent = take.length+' of '+data.items.length+' items';
@@ -435,8 +446,10 @@ function route() {
         clear();
         const row = document.querySelector('[data-item="'+section.slice(5)+'"]');
         row.open = true;
+        row.querySelector('summary').focus({preventScroll:true});
         row.scrollIntoView({block:'center'});
     } else window.scrollTo(0,0);
+    if (section === 'controls') el('playGuide').click();
 }
 function receiveQuestStatus(next) {
     const signature = JSON.stringify(next);
@@ -496,6 +509,11 @@ function refresh() {
     };
     document.head.append(tag);
 }
+// A source checkout includes stills. The optional local chapter player is
+// installed alongside its poster and movie files only on the capture machine.
+const chapterPoster = new Image();
+chapterPoster.onload = () => { if (!data?.snapshot) el('library').hidden = false };
+chapterPoster.src = 'Saved/Clips/MoonlitBay-CarpAndPerch.png';
 el('close').onclick = () => player.close();
 player.addEventListener('click',e=>{
     if (e.target !== player || !e.detail) return;
@@ -512,16 +530,19 @@ player.addEventListener('close',()=>{
     }
 });
 document.addEventListener('keydown',e=>{
-    if (!player.open || !player.querySelector('video')) return;
+    if (!player.open || e.altKey || e.ctrlKey || e.metaKey || !player.querySelector('video')) return;
     if (e.key===',' || e.key==='.') {
         document.querySelector('.mediaBar button[aria-label="'+(e.key===','?'Previous':'Next')+' frame"]').click();
         e.preventDefault();
     }
 });
 el('playGuide').onclick = ()=>{
-    el('viewTitle').textContent = 'Play Quest on this Mac';
+    el('viewTitle').textContent = data?.snapshot ? 'Playing the separate Quest project' : 'Play Quest on this Mac';
     const text = make('div','guide');
-    text.innerHTML = '<p>In the same Unreal folder as this report, double-click <strong>Play Quest.command</strong>. The playtest uses the installed Unreal Engine 5.9 editor, Xcode with Metal, and Rust. The first launch may take a few minutes.</p>'+
+    const intro = data?.snapshot
+        ? '<p>This copy contains the progress report and recordings only. To play, open the Unreal folder in the separate Quest project and double-click '
+        : '<p>In the same Unreal folder as this report, double-click ';
+    text.innerHTML = intro + '<strong>Play Quest.command</strong>. The playtest uses the installed Unreal Engine 5.9 editor, Xcode with Metal, and Rust. The first launch may take a few minutes.</p>'+
         '<h3>Start or continue</h3><p>Type a hero name and press Enter twice. To continue a terminal save, close terminal Quest and press <strong>Tab</strong> from the roster or first name screen. Choose <strong>Import a CLI save</strong>, review the files and confirm a separate copy.</p>'+
         '<p>Finish a cast or active challenge before importing. Quest keeps fishing progress and an active dungeon, but resets the cast and challenge board.</p>'+
         '<h3>In the field</h3><p>Quest explores and battles automatically. <strong>J</strong> opens Journey, <strong>C</strong> opens Character and <strong>A</strong> opens Achievements. <strong>Tab</strong> opens available challenges. <strong>F2</strong> hides the HUD.</p>'+
