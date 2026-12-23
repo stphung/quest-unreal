@@ -353,7 +353,7 @@ void Board::Surge()
         const FString Activity =
             Waiting && LastAttempt   ? TEXT("Overflow. Space for your last attempt.")
             : Waiting && Restart      ? TEXT("Overflow. Press Space to retry.")
-            : Waiting                 ? TEXT("Space to begin")
+            : Waiting                 ? TEXT("Arrows move   ·   Space swaps   ·   R raises a row")
             : AtRim && LastAttempt    ? TEXT("The next rise ends the challenge!")
             : AtRim                   ? TEXT("The next rise costs an attempt!")
             : Motion == TEXT("Swap")  ? TEXT("Swapping sigils")

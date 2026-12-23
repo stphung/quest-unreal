@@ -21,6 +21,45 @@ GAMES = {
 }
 
 
+TIMED = {"FlappyBird", "Snake", "Jezzball", "RunicShift"}
+
+
+def check_controls():
+    """Build a contact sheet source using real inputs, never synthetic actions."""
+    shots = {}
+    for label, recording, status in [
+        ("Ready", "Screens", (True, False, False)),
+        ("Paused", "TrialPauses", (False, True, False)),
+        ("Alert", "TrialWake", (False, False, True)),
+    ]:
+        found = set()
+        for frame in json.loads((ART / f"{recording}.json").read_text()).values():
+            board = (frame.get("panel") or {}).get("board") or {}
+            kind = board.get("kind")
+            if kind not in TIMED:
+                continue
+            assert frame["realtime"] and not board["outcome"], (label, kind)
+            assert (board["waiting"], board["forfeit"], bool(board.get("alert"))) == status, (label, kind)
+            shots[f"{kind}{label}"] = frame
+            found.add(kind)
+        assert found == TIMED, (recording, TIMED - found)
+    for name, kind in GAMES.items():
+        if kind in TIMED:
+            frames = json.loads((ART / f"Match{name}.json").read_text()).values()
+            for frame in frames:
+                board = frame["panel"]["board"]
+                if not any(board.get(k) for k in ("waiting", "forfeit", "outcome", "alert")):
+                    assert board["kind"] == kind and frame["realtime"]
+                    shots[f"{kind}Playing"] = frame
+                    break
+            else:
+                raise AssertionError(f"Missing live controls for {kind}")
+    assert len(shots) == 4 * len(TIMED)
+    path = ART / "TrialControls.json"
+    path.write_text(json.dumps(shots, ensure_ascii=False, separators=(",", ":")))
+    print(f"Checked launch, play, pause and alert controls for {len(TIMED)} games. Review {path.name}")
+
+
 def flattened(rows):
     return [cell for row in rows for cell in row]
 
@@ -28,6 +67,9 @@ def flattened(rows):
 def check_result(tape):
     head, end = tape[0], tape[-1]
     kind = end["kind"]
+    # The HUD uses the presence of the launch state to distinguish
+    # a pause prompt from a turn-based concession.
+    assert all(("waiting" in b) == (kind in TIMED) for b in tape), kind
     if kind in ("FlappyBird", "Snake", "Jezzball", "VaultWarden"):
         assert head["score"] < end["target"] <= end["score"]
     if kind == "FlappyBird":
@@ -97,7 +139,11 @@ def check(name):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("names", nargs="*", metavar="GAME")
-    for game in parser.parse_args().names or GAMES:
+    parser.add_argument("--controls", action="store_true", help="also prepare the timed control screens")
+    args = parser.parse_args()
+    if args.controls:
+        check_controls()
+    for game in args.names or GAMES:
         if game not in GAMES:
             parser.error(f"unknown match {game}, choose from {', '.join(GAMES)}")
         try:

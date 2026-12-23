@@ -40,6 +40,8 @@ At the water, the hero carries a bucket onto the pier, puts it down and takes th
 
 Confirming a return to the roster forfeits pending challenges. In Challenges, use **Enter** to inspect an invitation, **↑ ↓** to choose difficulty and **Enter** to accept. Acknowledge results with **Enter**, then press it again after the countdown.
 
+During Skyward Gauntlet, Serpent’s Path, Containment Breach or Sigil Surge, press **Esc** once to pause. **Space** resumes without making a move. A second **Esc** forfeits the match. These controls become available after you start the round.
+
 ## What drives the game
 
 [The bridge](Bridge/Presentation/lib.rs) compiles Quest’s Rust modules and [extracts rules from the terminal loop](Bridge/build.rs). Rust resolves ticks, encounters, rewards and unlocks. Unreal presents the results in 2.5D with rigged characters, seven visible equipment slots and original art inspired by classic Warcraft III.

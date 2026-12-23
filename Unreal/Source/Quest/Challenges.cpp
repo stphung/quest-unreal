@@ -377,7 +377,11 @@ void Board::Keys(const TArray<TPair<FString, FString>> &Items, const TArray<FStr
     TArray<TPair<FString, FString>> All = Items;
     if (D.HasField(TEXT("outcome")) && !B(TEXT("waiting")) && Kind != TEXT("Menu") &&
         !Items.ContainsByPredicate([](const auto &Item) { return Item.Key == TEXT("Esc"); }))
-        All.Add({TEXT("Esc"), TEXT("Forfeit")});
+    {
+        // Only the four timed boards expose a launch state. Once
+        // launched, the first Esc freezes play until the player chooses.
+        All.Add({TEXT("Esc"), D.HasField(TEXT("waiting")) ? TEXT("Pause / forfeit") : TEXT("Forfeit")});
+    }
     const double Span = FMath::Min(1390., All.Num() * 276.);
     const double W = Span / FMath::Max(All.Num(), 1);
     for (int I = 0; I < All.Num(); ++I)
@@ -594,8 +598,7 @@ void Board::Finish()
     {
         if (!Forfeit)
             return;
-        const bool Paused = Kind == TEXT("Snake") || Kind == TEXT("FlappyBird") ||
-                            Kind == TEXT("Jezzball") || Kind == TEXT("RunicShift");
+        const bool Paused = D.HasField(TEXT("waiting"));
         if (Duel || Paused)
         {
             // Duels allow moves with a concession pending. Timed games

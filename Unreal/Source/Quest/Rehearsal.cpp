@@ -639,6 +639,7 @@ void AMeadowHUD::Probe()
                 return;
             ProbeLast = Scroll;
             Back();
+            Shot(TEXT("Paused"));
             Next(.24);
             return;
         case 5:

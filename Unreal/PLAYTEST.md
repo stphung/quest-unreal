@@ -73,10 +73,13 @@ After a full progression run, execute the bridge suite with the longer tests inc
 QUEST_CAPTURE_FIXTURES=1 cargo test --release --locked \
   --manifest-path Unreal/Bridge/Cargo.toml -- \
   --include-ignored --skip ascent::play --test-threads=2
-python3 Unreal/Tools/check_challenges.py
+python3 Unreal/Tools/check_challenges.py --controls
+python3 Unreal/Tools/frame_check.py Prompts --take TrialControls --smooth --capture
 ```
 
 The challenge check reads fourteen recorded victories and inspects the decisive board state. The bridge tests also exercise losses, forfeits, retries, reward caps, cooldowns, changed shop availability, and the achievement popup that can follow a win. These matches have distinct clocks. Capturing a real-time game at 30 frames per second does not change the rules or physics.
+
+Inspect the 16 `Melee-Prompts_` screenshots for the timed challenges. At launch the footer only offers Start or Take flight. After launch it shows Pause / forfeit. While paused, Space resumes and Esc confirms. During an alert, gameplay commands should give way to the acknowledgement. The Skyward viewport test also holds Esc, checks that the flight stops moving, resumes with Space and plays to the last gate.
 
 ## Review travel and attacks
 

@@ -257,9 +257,19 @@ void Board::Serpent()
     Mark(1074, 579, 413, TEXT("Length"), FString::FromInt(Chain.Num()));
     Mark(1074, 631, 413, TEXT("Step time"), FString::Printf(TEXT("%.0f ms"), N(TEXT("interval"))));
     Rule(1074, 680, 409);
-    if (!Finished && !D.HasField(TEXT("alert")))
-        Text(B(TEXT("waiting")) ? TEXT("Space to begin") : TEXT("Follow the gold"), 1279, 723, 22, Green,
-             true);
+    if (!Finished && !D.HasField(TEXT("alert")) && !B(TEXT("forfeit")))
+    {
+        if (B(TEXT("waiting")))
+        {
+            const P Heading = Pair(TEXT("direction"));
+            const TCHAR *First = Heading.X > 0 ? TEXT("Starts moving right")
+                               : Heading.X < 0 ? TEXT("Starts moving left")
+                               : Heading.Y > 0 ? TEXT("Starts moving down") : TEXT("Starts moving up");
+            Text(First, 1279, 723, 22, Green, true);
+        }
+        else
+            Text(TEXT("Follow the gold"), 1279, 723, 22, Green, true);
+    }
     if (B(TEXT("waiting")))
         Keys({{TEXT("Space"), TEXT("Start")}});
     else
@@ -650,14 +660,14 @@ void Board::Breach()
     Mark(1074, 632, 413, TEXT("Wall axis"), Horizontal ? TEXT("Horizontal") : TEXT("Vertical"), Sun);
     Rule(1075, 677, 410);
     const bool Wait = B(TEXT("waiting")), Retry = Wait && N(TEXT("lives")) < N(TEXT("maxLives"));
-    if (S(TEXT("outcome")).IsEmpty() && !D.HasField(TEXT("alert")))
+    if (S(TEXT("outcome")).IsEmpty() && !D.HasField(TEXT("alert")) && !B(TEXT("forfeit")))
         Text(Retry && N(TEXT("lives")) == 0 ? TEXT("Wall shattered. Last attempt.")
              : Retry                        ? TEXT("Wall shattered. Try again.")
-             : Wait                         ? TEXT("Space or Enter to begin")
+             : Wait                         ? TEXT("Arrows aim   ·   X rotates   ·   Space builds")
              : Wall.Num()                   ? TEXT("Extending the wall")
              : Blocked(Col, Row)            ? TEXT("Move to open floor")
                                             : TEXT("Choose a starting point"),
-             1279, 722, 21, Retry ? Ruby : Accent, true);
+             1279, 722, 21, Retry ? Ruby : Accent, true, true, 409);
     if (Wait)
         Keys({{TEXT("Space / Enter"), Retry ? TEXT("Retry") : TEXT("Start")}});
     else
