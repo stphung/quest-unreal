@@ -29,6 +29,37 @@ FString Ratio(double N, double Total)
 
 void AMeadowHUD::DrawHUD()
 {
+    if (!Canvas)
+        return;
+    DrawInterface();
+    FString Warning;
+    if (!Ready || !Run.Frame || !Run.Frame->TryGetStringField(TEXT("saveWarning"), Warning) || Warning.IsEmpty())
+        return;
+    // The roster has room for the full warning in context. Elsewhere,
+    // keep a rejected write visible through panels and HUD hiding.
+    if (const auto Page = Run.Object(TEXT("panel")); Page && !HiddenUI)
+    {
+        const Trials::View *Lobby = nullptr;
+        FString InlineNotice;
+        if ((Page->TryGetObjectField(TEXT("lobby"), Lobby) || Page->TryGetObjectField(TEXT("accounts"), Lobby)) &&
+            (*Lobby)->TryGetStringField(TEXT("warning"), InlineNotice) && InlineNotice == Warning)
+            return;
+    }
+    const double Scale = FMath::Min(Canvas->SizeX / 1600., Canvas->SizeY / 900.);
+    const double Center = Canvas->SizeX * .5;
+    const double Roof = (Canvas->SizeY - 900 * Scale) * .5;
+    const double Width = FMath::Clamp(11. * Warning.Len() + 55., 575., 1500.) * Scale;
+    DrawRect({.117,.024,.014,.98}, Center-Width*.5, Roof, Width, 32*Scale);
+    DrawRect(Coral, Center-Width*.5, Roof+31*Scale, Width, Scale);
+    FSlateFontInfo Font(Typeface, Scale * FMath::Min(12.8, 1430. / Warning.Len()), TEXT("Bold"));
+    FCanvasTextItem Line(FVector2D(Center,Roof + 16*Scale),FText::FromString(Warning),Font,Paper);
+    Line.bCentreX = Line.bCentreY = true;
+    Canvas->DrawItem(Line);
+}
+
+void AMeadowHUD::DrawInterface()
+{
+    TGuardValue<Trials::View> Presentation(Run.Frame, ShownFrame.IsValid() ? ShownFrame : Run.Frame);
     if (!Canvas || HiddenUI)
         return;
     const double Scale = FMath::Min(Canvas->SizeX / 1600., Canvas->SizeY / 900.);
@@ -443,18 +474,50 @@ void AMeadowHUD::DrawHUD()
     const FString Actions = Run.Text(TEXT("actions"));
     Label(Actions, 782, 869, Fit(Actions,18,1042), Mist, true);
     Label(TEXT("[Esc] Heroes    [F2] HUD"),1425,869,17,Mist,true);
-    if (HitTime >= ContactTime && HitTime < .85 && (!Fish || !Arrived))
-        Label(Count(Strike) + (Critical ? TEXT("!") : TEXT("")), 1010, 336 - HitTime * 94, Critical ? 48 : 38,
-              Critical ? Gold : Paper, true);
-    if (HurtTime >= ContactTime && HurtTime < .85 && !Fish)
-        Label(TEXT("-") + Count(Hurt), 559, 270 - HurtTime * 94, 34, {1, .39, .24}, true);
-    if (RewardTime >= ContactTime && RewardTime < 1.6 && (!Fish || !Arrived))
-        Label(TEXT("+") + Count(Award) + TEXT(" XP"), 1017, 400 - RewardTime * 58, 28, Gold, true);
-    if (NoticeTime < 4 && Travel >= 1 && !Fish && !Sheet)
+    if (Reviewing && !AnimatedReview)
+    {
+        if (HitTime >= ContactTime && HitTime < .85 && (!Fish || !Arrived))
+            Label(Count(Strike) + (Critical ? TEXT("!") : TEXT("")), 1010, 336 - HitTime * 94, Critical ? 48 : 38,
+                  Critical ? Gold : Paper, true);
+        if (HurtTime >= ContactTime && HurtTime < .85 && !Fish)
+            Label(TEXT("-") + Count(Hurt), 559, 270 - HurtTime * 94, 34, {1, .39, .24}, true);
+    }
+    else if (!Fish || !Arrived)
+    {
+        using QuestCombat::EKind;
+        for (const auto &Mark : Numbers)
+        {
+            const double Age = PresentTime - Mark.At;
+            const bool Win = Mark.Kind == EKind::Award;
+            const double Life = Win ? 1.1 : .69;
+            if (Age < 0 || Age >= Life)
+                continue;
+            const bool Taken = Mark.Kind == EKind::Hurt;
+            const bool Heal = Mark.Kind == EKind::Heal;
+            const bool Deflect = Mark.Kind == EKind::Return;
+            const bool Guard = Mark.Kind == EKind::Blocked;
+            const bool Big = Mark.Kind == EKind::Critical;
+            const bool Left = Taken || Heal;
+            const double P = Age / Life;
+            const double Jump = FMath::SmoothStep(.0,.065,Age) * (1 - FMath::SmoothStep(.065,.16,Age));
+            const auto N = Count(Mark.Amount);
+            FString Caption = Guard ? TEXT("BLOCKED") : Win ? TEXT("+") + N + TEXT(" XP")
+                          : Heal ? TEXT("+") + N : Taken ? TEXT("-") + N
+                          : Deflect ? N + TEXT("  RETURN") : Big ? N + TEXT("!") : N;
+            Tint Dye = Win || Big ? Gold : Guard || Deflect ? Blue : Heal ? Jade : Taken ? Tint(1,.35,.19) : Paper;
+            Dye.A = 1 - FMath::SmoothStep(.63,1.,P);
+            const double X = (Left ? 545 : 1010) + (Left ? -1 : 1) * (P * 92 + 117 * Mark.Stack);
+            const double Y = (Win ? 370 : Heal ? 327 : Taken ? 249 : 308) - 95 * P - Mark.Stack * 36;
+            const double Size = Win || Guard || Deflect ? 26 : Big ? 43 : 34;
+            Label(Caption, X, Y, Fit(Caption, Size * (1 + .157 * Jump),Win ? 290 : 168),Dye,true);
+        }
+    }
+    if (NoticeTime >= 0 && NoticeTime < 4 && Travel >= 1 && (!Fish || LegendaryNotice) && !Sheet)
     {
         const double Width=FMath::Clamp(Notice.Len()*12.+65,400.,1060.);
-        Box(800-Width*.5,167,Width,46,Ink);
-        Label(Notice,800,190,Fit(Notice,21,Width-45),Gold,true);
+        const double Y = Dungeon ? 243. : 190.;
+        Box(800-Width*.5,Y-23,Width,46,Ink);
+        Label(Notice,800,Y,Fit(Notice,21,Width-45),Gold,true);
     }
     if (Sheet && Book)
     {

@@ -408,12 +408,22 @@ void AMeadowHUD::Probe()
             ProbeMax = FMath::Max(ProbeMax, Time - ProbeLast);
             ProbeLast = Time;
             ++ProbeCount;
+            // Quest intentionally ignores commands during the simulated
+            // thinking delay. Distinguish those short ticks from MCTS,
+            // when the terminal would be busy and keys stay queued.
+            if (ProbeCount == 1)
+            {
+                Key(EKeys::Right, 0, true);
+                Back();
+            }
             if (Run.Waiting())
             {
-                if (++ProbeFrames == 1)
+                ++ProbeFrames;
+                if (!ProbeBuffered && Time - LastStep > Run.Number(TEXT("tickMs")) * .002)
                 {
                     Key(EKeys::Left, 0, true);
                     Back();
+                    ProbeBuffered = true;
                 }
             }
             return;
@@ -427,7 +437,7 @@ void AMeadowHUD::Probe()
                         "during pending work, longest frame %.1fms, stones %d/%d"),
                    ProbeAttempts, ProbeCount, Time - ProbeBegin, ProbeFrames, 1000 * ProbeMax, Stones[1],
                    Stones[2]);
-            if (!Check(Stones[1] == 1 && Stones[2] == 1 && ProbeFrames > 0 &&
+            if (!Check(Stones[1] == 1 && Stones[2] == 1 && ProbeBuffered && ProbeFrames > 0 &&
                            Game->GetArrayField(TEXT("cursor"))[1]->AsNumber() == ProbeCursor &&
                            !Game->GetBoolField(TEXT("forfeit")),
                        TEXT("reply published before buffered input")))

@@ -31,10 +31,11 @@ void AMeadowHUD::RetireEnemy(bool Defeated)
     FallBase = FallenRig->GetComponentTransform();
     PastShape = Shape;
     PastCue = LiveCue;
-    FallTime = Clock + (Defeated ? FMath::Max(0.f, ContactTime - HitTime) : 0.f);
-    FallenRig->SetMaterial(0, Defeated     ? static_cast<UMaterialInterface *>(Ashes.Get())
-                              : Travel < 1 ? static_cast<UMaterialInterface *>(Departing.Get())
-                                           : Surface.Get());
+    FallTime = Clock;
+    if (Defeated)
+        Swap(EnemySkin, Ashes);
+    else if (Travel < 1)
+        FallenRig->SetMaterial(0, Departing.Get());
 }
 
 void AMeadowHUD::FadeEnemy()

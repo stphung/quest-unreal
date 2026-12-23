@@ -124,8 +124,8 @@ Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe
     if (Great)
     {
         const double Gather = FMath::SmoothStep(.0, .16, Time) * (1 - FMath::SmoothStep(.22, double(Contact), Time));
-        K.Hilt.X = K.Hilt.X * .57 + 1 - 29 * Gather;
-        K.Hilt.Y -= 22 * Gather;
+        K.Hilt.X = K.Hilt.X * .57 + 1 - 15 * Gather;
+        K.Hilt.Y -= 5 * Gather;
         K.Yaw += 19 * Gather;
         K.Twist += 11 * Gather;
         K.Blade -= 20 * Gather + 6 * (1 - FMath::SmoothStep(.0, .2, Time)) + 6 * FMath::SmoothStep(.75, 1., Time);

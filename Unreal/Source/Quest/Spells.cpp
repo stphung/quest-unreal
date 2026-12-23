@@ -215,5 +215,5 @@ void AMeadowHUD::StrikeSparks(double Age, bool Player)
         Burst.Stem(Tail,Current,.08,Size*Ease,Paint,4);
         Burst.Stem(Current,Current+.31*(Current-Tail),Size*Ease,.01,Paint,4);
     }
-    Burst.Apply(Sparks,Surface);
+    Burst.Apply(Player ? Sparks : CounterSparks,Surface);
 }

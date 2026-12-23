@@ -372,7 +372,10 @@ void AMeadowHUD::BeginPlay()
     FallenShade = MakePart(false);
     Embers = MakePart(false);
     auto *Burn = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Defeat.M_Defeat"));
+    // A live beast wears the same material as its final frame. The cut
+    // plane starts below its feet and rises only once the impact lands.
     Ashes = UMaterialInstanceDynamic::Create(Burn, this);
+    EnemySkin = UMaterialInstanceDynamic::Create(Burn, this);
     Meadow::Mesh Cinders(false);
     FRandomStream Scatter(762);
     for (int I = 0; I < 74; I++)
@@ -401,6 +404,7 @@ void AMeadowHUD::BeginPlay()
     }
     HeroRig->SetMaterial(0, Surface);
     Sparks = MakePart(false);
+    CounterSparks = MakePart(false);
     Spell = MakePart(false);
     for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, Shoulder, OffHand, Vambrace, Body,
                       Headgear, Sword, Scarf})
@@ -443,37 +447,6 @@ void AMeadowHUD::BeginPlay()
     }
     else
         UE_LOG(LogTemp, Error, TEXT("Quest bridge missing. Run Unreal/play.sh to build the Rust session."));
-}
-
-void AMeadowHUD::ReceiveStep(int OldLevel)
-{
-    if (double Damage = Run.Frame->GetNumberField(TEXT("strike")))
-    {
-        Strike = Damage;
-        Critical = Run.Flag(TEXT("critical"));
-        HitTime = 0;
-    }
-    if (double Damage = Run.Frame->GetNumberField(TEXT("hurt")))
-    {
-        Hurt = Damage;
-        HurtTime = 0;
-    }
-    if (double XP = Run.Frame->GetNumberField(TEXT("reward")))
-    {
-        Award = XP;
-        RewardTime = 0;
-    }
-    FString Message = Run.Text(TEXT("notice"));
-    if (OldLevel != Run.Number(TEXT("level")))
-    {
-        FString Up = FString::Printf(TEXT("Level %d"), Run.Number(TEXT("level")));
-        Message = Message.IsEmpty() ? Up : Up + TEXT("     /     ") + Message;
-    }
-    if (!Message.IsEmpty())
-    {
-        Notice = Message;
-        NoticeTime = 0;
-    }
 }
 
 void AMeadowHUD::Dress()
@@ -590,6 +563,8 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
 
 void AMeadowHUD::Pose()
 {
+    CombatPose();
+    TGuardValue<Trials::View> Presentation(Run.Frame, ShownFrame);
     // Track sideways to frame the hero in the open half of a decision or
     // roster. The perspective change happens entirely in presentation time.
     const auto Page = Run.Object(TEXT("panel"));
@@ -650,7 +625,8 @@ void AMeadowHUD::Pose()
             if (Beast)
             {
                 BeastRig->SetSkinnedAssetAndUpdate(Beast);
-                BeastRig->SetMaterial(0, Surface);
+                EnemySkin->SetScalarParameterValue(TEXT("Height"), -200.f);
+                BeastRig->SetMaterial(0, EnemySkin);
                 // Use the solid lens for spacing. The satellites swing
                 // past the blade without taking the load of a strike.
                 if (BeastRig->GetBoneIndex(TEXT("Lens")) != INDEX_NONE)
@@ -713,7 +689,9 @@ void AMeadowHUD::Pose()
                                   : Spear ? 99
                                   : Axe   ? 80
                                           : 93)) *
-                       Motion(HitTime, .223, .37) * (1 - Motion(HitTime, .437, .68));
+                       Motion(HitTime, .223, .37) *
+                       (1 - (Great && GuardZ < 93 ? Motion(HitTime, ContactTime, .465)
+                                                  : Motion(HitTime, .437, .68)));
     K.Hilt.Z += .5 * Aim;
     K.Blade -= Aim * (Short ? .35 : Spear || Great ? .2 : .28);
     K.Lean -= Aim * .057;
@@ -872,9 +850,15 @@ void AMeadowHUD::Pose()
     float Arrive = 1 - Motion(SpawnTime, 0, ArrivalDuration);
     // Haste may shorten the time available for an entrance. Ease into
     // range by contact rather than swinging at empty space.
-    const float FirstBlow = FMath::Min(HitTime, HurtTime);
-    if (FirstBlow <= SpawnTime)
-        Arrive *= 1 - Motion(FirstBlow, 0, ContactTime);
+    const bool BladeInRange = HitTime / SwingRate <= SpawnTime + .0001;
+    const bool ClawsInRange = HurtTime <= SpawnTime + .0001;
+    if (BladeInRange || ClawsInRange)
+    {
+        const float PhaseAtRange = FMath::Max(BladeInRange ? HitTime : 0.f, ClawsInRange ? HurtTime : 0.f);
+        Arrive *= 1 - Motion(PhaseAtRange, 0, ContactTime);
+        if (PhaseAtRange >= ContactTime)
+            SpawnTime = FMath::Max(SpawnTime, ArrivalDuration);
+    }
     BeastRig->SetVisibility(Beast != nullptr);
     if (Beast)
     {
@@ -891,31 +875,36 @@ void AMeadowHUD::Pose()
     EnemyShade->SetVisibility(Beast != nullptr);
     EnemyShade->SetWorldLocation(FVector(0, BeastRig->GetComponentLocation().Y, -2.1));
     EnemyShade->SetWorldScale3D(FVector(Size, Size, 1));
-    const bool PlayerHit = HitTime <= HurtTime;
-    const float Flash = FMath::Max(0.f, FMath::Min(HitTime, HurtTime) - ContactTime);
-    Sparks->SetVisibility((Travel > .85 || Travel < .16 || Contested) && !Fish &&
-                          FMath::Min(HitTime, HurtTime) >= ContactTime && Flash < .24);
-    // Keep sparks at the edge where it lands while the hands follow through.
+    // Each blade and jaw owns its contact, even on the same tick.
+    const bool Visible = (Travel > .85 || Travel < .16 || Contested) && !Fish;
+    const float HeroAge = (HitTime - ContactTime) / SwingRate;
+    const float FoeAge = HurtTime - ContactTime;
+    Sparks->SetVisibility(Visible && HeroAge >= 0 && HeroAge < .24);
+    CounterSparks->SetVisibility(Visible && FoeAge >= 0 && FoeAge < .24);
     const double Reach = Spear ? Meadow::LanceTip - 16 : Great ? 120 : Short ? (Weapon.Worn() ? 69 : 89) : Heavy ? 95 : 106;
     BladeTrace.Trace(HitTime, Hand + BladeRotation.RotateVector(Spear ? Meadow::LanceAxis * Reach : FVector(0, Axe ? 34. : 0., Reach)));
     const auto &MonsterContact = MonsterTrace.Point;
-    const FVector Contact(-69,
-                          PlayerHit    ? BladeTrace.Point.Y
-                          : Shape.Mesh ? FMath::Clamp(MonsterContact.Y, -117., -59.)
-                                       : -90.,
-                          PlayerHit    ? BladeTrace.Point.Z
-                          : Shape.Mesh ? FMath::Clamp(MonsterContact.Z, 62., 201.)
-                                       : 130.);
-    // The spark belongs in front of the target. Project the edge onto
-    // that plane on its camera ray so canting the spear doesn't lower it.
+    const FVector Counter(-69, Shape.Mesh ? FMath::Clamp(MonsterContact.Y, -117., -59.) : -90.,
+                          Shape.Mesh ? FMath::Clamp(MonsterContact.Z, 62., 201.) : 130.);
+    // Project the weapon edge onto a plane in front of the target, keeping
+    // it on the camera ray so canting a spear does not lower the spark.
     const FVector Eye = RoadCamera->GetActorLocation();
     const FVector Sight = BladeTrace.Point - Eye;
-    Sparks->SetWorldLocation(PlayerHit && Sight.X > 1. ?
-        Eye + Sight * ((Contact.X - Eye.X) / Sight.X) : Contact);
-    Impact->SetWorldLocation(Contact + FVector(-17, 0, 0));
-    Impact->SetIntensity(Sparks->IsVisible() ? 2900 * Pulse(Flash, .21) : 0);
+    const FVector Contact = Sight.X > 1. ? Eye + Sight * ((-69. - Eye.X) / Sight.X) : BladeTrace.Point;
+    const float Flash = Sparks->IsVisible() ? Pulse(HeroAge, .21) : 0;
+    const float CounterFlash = CounterSparks->IsVisible() ? Pulse(FoeAge, .21) : 0;
+    Impact->SetWorldLocation((Flash >= CounterFlash ? Contact : Counter) + FVector(-17, 0, 0));
+    Impact->SetIntensity(2900 * FMath::Max(Flash, CounterFlash));
     if (Sparks->IsVisible())
-        StrikeSparks(Flash, PlayerHit);
+    {
+        Sparks->SetWorldLocation(Contact);
+        StrikeSparks(HeroAge, true);
+    }
+    if (CounterSparks->IsVisible())
+    {
+        CounterSparks->SetWorldLocation(Counter);
+        StrikeSparks(FoeAge, false);
+    }
 }
 
 // Automated screenshots use only real ticks. Hold the pose to let TAA converge.
@@ -983,32 +972,18 @@ void AMeadowHUD::Review()
         }
         if (Run.Frame != Take->GetObjectField(Shots[Tick]))
         {
+            const int OldLevel = Run.Number(TEXT("level"));
             Run.Frame = Take->GetObjectField(Shots[Tick]);
-            if (double D = Run.Frame->GetNumberField(TEXT("strike")))
-            {
-                Strike = D;
-                HitTime = 0;
-                Critical = Run.Flag(TEXT("critical"));
-            }
-            if (double D = Run.Frame->GetNumberField(TEXT("hurt")))
-            {
-                Hurt = D;
-                HurtTime = 0;
-            }
-            if (double D = Run.Frame->GetNumberField(TEXT("reward")))
-            {
-                Award = D;
-                RewardTime = 0;
-            }
+            ReceiveStep(OldLevel);
         }
         Pose();
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%s-%04d.png"), *Sequence, Frame), false,
                                               false);
         Clock += 1. / Rate;
         SpawnTime += 1. / Rate;
-        HitTime += 1. / Rate;
+        NoticeTime += 1. / Rate;
+        HitTime += SwingRate / Rate;
         HurtTime += 1. / Rate;
-        RewardTime += 1. / Rate;
         return;
     }
     if (Take.IsValid())
@@ -1033,7 +1008,10 @@ void AMeadowHUD::Review()
             Hurt = Run.Frame->GetNumberField(TEXT("hurt"));
             HitTime = Strike ? ContactTime + .04f : 2;
             HurtTime = Hurt ? ContactTime + .04f : 2;
-            Award = Run.Frame->GetNumberField(TEXT("reward"));
+            LegendaryNotice = false;
+            Run.Frame->TryGetBoolField(TEXT("landed"), LegendaryNotice);
+            Notice = Run.Text(TEXT("notice"));
+            NoticeTime = LegendaryNotice ? .39f : 100.f;
             Sheet = Shot.StartsWith(TEXT("Sheet"));
             SheetPage = Shot.Contains(TEXT("Gear"))   ? 1
                         : Shot.Contains(TEXT("Path")) ? 2
@@ -1086,10 +1064,9 @@ void AMeadowHUD::Tick(float Dt)
         }
     }
     Clock += Dt;
-    HitTime += Dt;
+    HitTime += Dt * SwingRate;
     HurtTime += Dt;
     SpawnTime += Dt;
-    RewardTime += Dt;
     NoticeTime += Dt;
 
     auto *Viewport = Cast<UQuestViewport>(GetWorld()->GetGameViewport());

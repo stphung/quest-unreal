@@ -12,6 +12,30 @@
 #include "Chamber.h"
 #include "Meadow.generated.h"
 
+namespace QuestCombat
+{
+enum class EKind {Strike,Critical,Blocked,Hurt,Return,Heal,Award};
+struct Impact
+{
+    Trials::View Before;
+    double When, Tempo;
+    bool Player, Enemy, Critical;
+};
+struct Number
+{
+    double At;
+    EKind Kind;
+    double Amount;
+    int Stack;
+};
+struct Notice
+{
+    double At;
+    FString Label;
+    bool Legendary;
+};
+}
+
 // Keep text entry and discrete key presses in OS event order. Polling
 // one key each render frame can drop letters or reorder rapid commands.
 UCLASS()
@@ -171,12 +195,22 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UMaterialInterface> ContactShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sparks;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Spell;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> CounterSparks;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> EnemySkin;
+    Trials::View ShownFrame, LastGameFrame;
+    TArray<QuestCombat::Impact> Blows;
+    TArray<QuestCombat::Number> Numbers;
+    TArray<QuestCombat::Notice> Messages;
+    double SwingRate = 1, PresentTime = 0;
+    bool LegendaryNotice = false;
+    void CombatPose();
+    void DrawInterface();
     FQuestSession Run;
     Trials::Memory Challenge;
     bool Ready = false, Sheet = false, HiddenUI = false, Reviewing = false;
-    float Clock = 0, HitTime = 100, HurtTime = 100, RewardTime = 100, NoticeTime = 100;
+    float Clock = 0, HitTime = 100, HurtTime = 100, NoticeTime = 100;
     float SpawnTime = 0;
-    double Strike = 0, Hurt = 0, Award = 0;
+    double Strike = 0, Hurt = 0;
     int32 SheetPage = 0;
     bool Critical = false;
     FString Model, Notice;
@@ -189,6 +223,7 @@ class AMeadowHUD : public AHUD
     FString ProbeMode;
     double ProbeTime = 0, ProbeMax = 0, ProbeBegin = 0, ProbeLast = 0;
     int ProbeStep = 0, ProbeCount = 0, ProbeCursor = 0, ProbeAttempts = 0, ProbeFrames = 0;
+    bool ProbeBuffered = false;
     bool StartProbe();
     void Probe();
 #endif
