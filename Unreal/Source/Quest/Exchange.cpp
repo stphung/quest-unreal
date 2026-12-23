@@ -345,6 +345,18 @@ void Services(Board &B, bool Slots, bool Time)
     }
 }
 
+void EmptyLot(Board &B, P At)
+{
+    B.Light(At, 175, 123, A(Ruby, .13));
+    B.Disc(At, 82, Abyss, 72);
+    B.Ring(At, 82, Brass, 2, 72);
+    Crystal(B, At, 24, 53, .12, Mute, B.Now);
+    const P Slash(53, -53);
+    B.Stroke(At - Slash, At + Slash, Abyss, 13);
+    B.Stroke(At - Slash, At + Slash, Ruby, 5);
+    B.Ring(At, 75, Ruby, 4, 72);
+}
+
 void Bargain(Board &B, const FString &Phase)
 {
     auto &Items = B.L(TEXT("items"));
@@ -370,7 +382,8 @@ void Bargain(Board &B, const FString &Phase)
     SpellMark(B, O, Id, Tint, 73);
     Price(B);
     B.Fade(674, 242, 735, 426, Dye(0x132c45), Dye(0x0c1324));
-    B.Frame(674, 242, 735, 426, Undo ? Ruby : Brass);
+    const bool Alert = Undo || !B.S(TEXT("warning")).IsEmpty();
+    B.Frame(674, 242, 735, 426, Alert ? Ruby : Brass);
     const double Slot = B.N(TEXT("slot"));
     FString Heading = Lure       ? TEXT("THE LEVIATHAN")
                       : Slot > 0 ? FString::Printf(TEXT("SIGIL SLOT   %.0f"), Slot)
@@ -378,22 +391,31 @@ void Bargain(Board &B, const FString &Phase)
     B.Text(Heading, 1041, 304, 17, Tint, true, true, 605, 161);
     if (Invoke)
     {
-        for (int I = -1; I <= 1; I++)
+        const int Count = int(B.N(TEXT("trialCount"), 3));
+        for (int I = 0; I < Count; I++)
         {
-            const P Q(1041 + I * 167, 446);
+            const double Offset = I - (Count - 1) * .5;
+            const P Q(1041 + Offset * 167, 446);
             B.Fade(Q.X - 63, Q.Y - 84, 126, 168, Dye(0x2c4665), Abyss);
             B.Frame(Q.X - 63, Q.Y - 84, 126, 168);
-            Crystal(B, Q, 24, 53, I * .15, Tint, B.Now + I);
+            Crystal(B, Q, 24, 53, Offset * .15, Tint, B.Now + Offset);
         }
-        B.Text(TEXT("Choose one when the glass breaks"), 1041, 599, 22, Ivory, true);
+        if (!Count)
+            EmptyLot(B, {1041, 446});
+        const FString Offer = Count == 0   ? TEXT("Cancel to keep your Stormglass")
+                              : Count == 1 ? TEXT("One trial at full price")
+                                           : FString::Printf(TEXT("Choose one of %d trials"), Count);
+        B.Text(Offer, 1041, 599, 23, Alert ? Sun : Ivory, true, true, 614);
     }
     else if (Lure)
     {
+        if (Alert)
+            B.Text(B.S(TEXT("warning")), 1041, 356, 25, Ruby, true, true, 610);
         for (int I = 0; I < Items.Num(); I++)
         {
             const auto Row = Items[I]->AsObject();
-            B.Mark(771, 406 + I * 75, 557, Row->GetStringField(TEXT("label")),
-                   Row->GetStringField(TEXT("value")), Green);
+            B.Mark(771, (Alert ? 427 : 406) + I * 75, 557, Row->GetStringField(TEXT("label")),
+                   Row->GetStringField(TEXT("value")), Alert ? Mute : Green);
         }
         B.Rule(783, 544, 517);
         B.Text(B.S(TEXT("subtitle")), 1041, 609, 20, Ivory, true, true, 621);
@@ -417,9 +439,9 @@ void Bargain(Board &B, const FString &Phase)
         B.Text(Amount(B.N(TEXT("cost"))) + TEXT(" Stormglass"), 1041, 622, 20, Sun, true);
     }
 }
-double CardCenter(int Index)
+double CardCenter(int Index, int Count)
 {
-    return 800. + (Index - 1) * 461.;
+    return 800. + (Index - (Count - 1) * .5) * 461.;
 }
 
 void CardKeys(Board &B)
@@ -438,7 +460,7 @@ void CardKeys(Board &B)
             Dim.Add(Key);
             return;
         }
-        const double X = CardCenter(Cursor + Step), Y = 722.;
+        const double X = CardCenter(Cursor + Step, Cards.Num()), Y = 722.;
         B.Light({X, Y}, 143, 53, A(Ice, .12));
         B.Fade(X - 88, Y - 23, 176, 46, Dye(0x233c52), Abyss);
         B.Box(X - 88, Y - 23, 176, 1.5, A(Ice, .51));
@@ -475,7 +497,13 @@ void Fracture(Board &B, const FString &Phase)
     const C Ink = Sigil ? Moon : Ice;
     double Progress = Ongoing ? (*Animation)->GetNumberField(TEXT("progress")) : 1.;
     double T = B.Now;
-    if (Items.IsEmpty())
+    if (Items.IsEmpty() && !Ongoing && !Abandon && !Sigil)
+    {
+        EmptyLot(B, {800, 382});
+        B.Text(TEXT("No trials available"), 800, 529, 33, Ivory, true);
+        B.Text(TEXT("Press Enter to close the Exchange"), 800, 587, 21, Frost, true);
+    }
+    else if (Items.IsEmpty() && Ongoing)
     {
         const P O(800, 447);
         Orrery(B, O, 204, Ink);
@@ -495,8 +523,8 @@ void Fracture(Board &B, const FString &Phase)
         const double Reveal = Row->GetNumberField(TEXT("reveal"));
         const double Grade = Row->GetNumberField(TEXT("gradeReveal"));
         const C Color = Mix(Dye(Row->GetIntegerField(TEXT("color"))), Ivory, .37);
-        const double Center = CardCenter(I), Top = 247 + (On ? -26 : 0) + (1 - Smooth(Reveal)) * 36,
-                     W = 391, H = 420;
+        const double Center = CardCenter(I, Items.Num());
+        const double Top = 247 + (On ? -26 : 0) + (1 - Smooth(Reveal)) * 36, W = 391, H = 420;
         const P Mid(Center, Top + 151);
         const double X = Center - W * .5;
         B.Light(Mid, W * .92, H * .89, A(Ink, On ? .28 : .073));

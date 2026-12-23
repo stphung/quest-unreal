@@ -62,6 +62,8 @@ struct Page {
     title: &'static str,
     subtitle: String,
     warning: String,
+    unavailable: bool,
+    trial_count: Option<usize>,
     cursor: Option<usize>,
     cost: Option<u64>,
     slot: Option<usize>,
@@ -190,12 +192,56 @@ fn trial_item(index: usize, trial: &TrialOption, name: &str, action: &str) -> Va
     row
 }
 
+fn trial_offer(state: &GameState) -> Page {
+    // Enter checks the size of the pool, but Y spends the full price and
+    // draws from the *current* pool. Passive discoveries can shrink it.
+    let pending: Vec<_> = state
+        .challenge_menu
+        .challenges
+        .iter()
+        .map(|trial| trial.challenge_type.clone())
+        .collect();
+    let count = available_trial_types(&pending).min(TRIAL_OPTION_COUNT);
+    let mut page = Page::confirm(
+        "Invoke Challenge?",
+        "Pending challenges are excluded from the draw.",
+        INVOKE_TRIAL_COST,
+        "Invoke",
+    );
+    page.trial_count = Some(count);
+    if count < TRIAL_OPTION_COUNT {
+        page.warning = format!("Y still spends {} SG.", format_number(INVOKE_TRIAL_COST));
+        page.subtitle = match count {
+            0 => "All eligible challenges are pending. You would receive nothing.".into(),
+            1 => "Only one challenge remains in the draw.".into(),
+            _ => format!("Only {count} challenges remain in the draw."),
+        };
+        if count == 0 {
+            page.hints(&[("N / Esc", "Keep Stormglass"), ("Y", "Spend anyway")]);
+        }
+    }
+    page
+}
+
 fn trials(ui: &ExchangeUiState) -> Page {
     let mut page = Page::named(
         "Invoke Challenge",
         "Stormglass shatters. Trials emerge from the fracture.",
     );
-    page.list(ui.trial_selected, "Select", "Forfeit");
+    match ui.trial_options.len() {
+        0 => {
+            page.subtitle = format!(
+                "{} SG spent. No trials were available.",
+                format_number(INVOKE_TRIAL_COST)
+            );
+            page.hints(&[("Enter", "Close"), ("Esc", "Forfeit")]);
+        }
+        1 => {
+            page.cursor = Some(ui.trial_selected);
+            page.hints(&[("Enter", "Select"), ("Esc", "Forfeit")]);
+        }
+        _ => page.list(ui.trial_selected, "Select", "Forfeit"),
+    }
     page.items = ui
         .trial_options
         .iter()
@@ -249,7 +295,7 @@ fn rolling(ui: &ExchangeUiState, now: u128) -> Page {
     let elapsed = now.saturating_sub(start.unwrap_or(now));
     let (stage, title, subtitle) = if invoke {
         let (stage, text) = if elapsed < INVOKE_PHASE1_END_MS {
-            (1, "Casting storm-lot… Thunder picks three trials.")
+            (1, "Casting the storm-lot…")
         } else if elapsed < INVOKE_PHASE2_END_MS {
             (2, "Reading the fracture… Names coalesce from static.")
         } else {
@@ -278,6 +324,9 @@ fn rolling(ui: &ExchangeUiState, now: u128) -> Page {
     }
     if !invoke {
         page.slot = Some(ui.sigil_target_slot + 1);
+    } else if ui.trial_options.is_empty() {
+        page.subtitle = "No trials remain in the draw.".into();
+        return page;
     }
     if stage == 1 {
         return page;
@@ -342,12 +391,7 @@ fn exchange_page(state: &GameState, ui: &ExchangeUiState) -> Option<Page> {
     let slot = ui.sigil_target_slot;
     Some(match ui.phase {
         Menu => service_menu(state, ui),
-        InvokeTrialConfirm => Page::confirm(
-            "Invoke Challenge?",
-            "You will choose one of three random challenges.",
-            INVOKE_TRIAL_COST,
-            "Invoke",
-        ),
+        InvokeTrialConfirm => trial_offer(state),
         InvokeTrialRolling | SigilRolling => rolling(ui, current_millis()),
         InvokeTrial => trials(ui),
         InvokeTrialForfeitConfirm => abandon(trials(ui), "Abandon Trial?", INVOKE_TRIAL_COST),
@@ -408,6 +452,24 @@ fn exchange_page(state: &GameState, ui: &ExchangeUiState) -> Option<Page> {
                 STORM_LURE_COST,
                 "Confirm",
             );
+            // The rank gate applies on entry. Y checks funds and lure/catch
+            // status again because the pond keeps running behind this prompt.
+            let reason = if state.fishing.leviathan_caught {
+                Some("Leviathan already caught")
+            } else if state.fishing.storm_lure_active {
+                Some("Storm Lure already active")
+            } else if state.stormglass < STORM_LURE_COST {
+                Some("Not enough Stormglass")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                page.unavailable = true;
+                page.title = "Storm Lure unavailable";
+                page.warning = reason.into();
+                page.subtitle = "No Stormglass spent. Return to the Exchange.".into();
+                page.hints(&[("N / Esc", "Back")]);
+            }
             let mut row = item(0, "Tracking", "");
             row["value"] = json!(format!("+{:.1}%", state.fishing.lure_tracking_bonus * 100.));
             page.items.push(row);
@@ -467,7 +529,7 @@ pub(super) fn view(
         return None;
     };
 
-    let mut enabled = page.cost.is_none_or(|cost| state.stormglass >= cost);
+    let mut enabled = !page.unavailable && page.cost.is_none_or(|cost| state.stormglass >= cost);
     for row in &mut page.items {
         let selected = page.cursor.is_some_and(|i| row["index"] == i);
         row["selected"] = json!(selected);
@@ -502,7 +564,8 @@ pub(super) fn view(
     }
     Some(json!({
         "phase":phase,"title":page.title,"subtitle":page.subtitle,"warning":page.warning,
-        "balance":state.stormglass,"cost":page.cost,"after":page.cost.and_then(|cost|state.stormglass.checked_sub(cost)),
+        "balance":state.stormglass,"cost":page.cost,"trialCount":page.trial_count,
+        "after":page.cost.filter(|_| enabled).and_then(|cost|state.stormglass.checked_sub(cost)),
         "enabled":enabled,"cursor":page.cursor,"slot":page.slot,"items":page.items,"hints":page.hints,
         "pool":pool,"rotation":rotation,"animation":page.animation,
         "transition":stats.is_none().then(||transition(ui)),"surge":stats
@@ -584,6 +647,34 @@ mod tests {
         assert_eq!(f["panel"]["exchange"]["phase"], "Menu");
         assert_eq!(f["panel"]["exchange"]["enabled"], false);
         assert_eq!(s.state.stormglass, INVOKE_TRIAL_COST);
+    }
+
+    #[test]
+    fn live_lure_offer_matches_the_confirm_handler_for_active_lures_and_short_funds() {
+        for (active, balance, reason) in [
+            (true, STORM_LURE_COST, "Storm Lure already active"),
+            (false, STORM_LURE_COST - 1, "Not enough Stormglass"),
+        ] {
+            let mut s = session(STORM_LURE_COST);
+            s.state.fishing.rank = LURE_RANK;
+            for key in ["G", "Down", "Down", "Down", "Enter"] {
+                s.input(key);
+            }
+            assert_eq!(snapshot(&mut s)["panel"]["exchange"]["enabled"], true);
+            s.state.fishing.storm_lure_active = active;
+            s.state.stormglass = balance;
+            s.input("Y");
+            let offer = &snapshot(&mut s)["panel"]["exchange"];
+            assert_eq!(offer["phase"], "StormLureConfirm");
+            assert_eq!(offer["warning"], reason);
+            assert_eq!(offer["enabled"], false);
+            assert_eq!(offer["after"], Value::Null);
+            assert_eq!(offer["hints"][0]["key"], "N / Esc");
+            assert_eq!(s.state.stormglass, balance);
+            assert_eq!(s.state.fishing.storm_lure_active, active);
+            s.input("N");
+            assert_eq!(snapshot(&mut s)["panel"]["exchange"]["phase"], "Menu");
+        }
     }
 
     #[test]
@@ -709,6 +800,117 @@ mod tests {
             } else {
                 thread::sleep(Duration::from_millis(floor as u64));
             }
+        }
+    }
+
+    #[test]
+    fn live_invoke_counts_match_the_actual_draw_even_if_the_pool_empties() {
+        use quest::challenges::{try_discover_challenge_with_haven, ChallengeType};
+        use rand::{rngs::StdRng, SeedableRng};
+
+        let mut g = Gallery {
+            capture: env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1"),
+            frames: Map::new(),
+        };
+        // Start with just enough room to invoke. Runic Lights can be a
+        // discovery but is not one of the exchange's random choices.
+        let mut rng = StdRng::seed_from_u64(32);
+        let mut pending = vec![ChallengeType::RunicLights];
+        while available_trial_types(&pending) > TRIAL_OPTION_COUNT {
+            let free = available_trial_types(&pending) - TRIAL_OPTION_COUNT;
+            pending.extend(
+                generate_trial_options(&mut rng, &pending)
+                    .into_iter()
+                    .take(free)
+                    .map(|trial| trial.challenge_type),
+            );
+        }
+        for (left, decline) in (0..TRIAL_OPTION_COUNT)
+            .rev()
+            .map(|n| (n, false))
+            .chain([(0, true)])
+        {
+            let mut s = session(INVOKE_TRIAL_COST);
+            for kind in &pending {
+                s.state.challenge_menu.add_challenge(create_challenge(kind));
+            }
+            let prompt = g.record(&mut s, "OfferFull", &["G", "Enter"], "InvokeTrialConfirm");
+            assert_eq!(prompt["trialCount"], TRIAL_OPTION_COUNT);
+            assert_eq!(prompt["warning"], "");
+            assert!(!s.ui.blocking());
+
+            for n in (left..TRIAL_OPTION_COUNT).rev() {
+                // Use Quest's real discovery roll and weighted selection, only
+                // advancing the discovery stage while the player is deciding.
+                assert!((0..1_000_000).any(|_| try_discover_challenge_with_haven(
+                    &mut s.state,
+                    &mut rng,
+                    0.
+                )
+                .is_some()));
+                let offer = g.record(&mut s, &format!("Offer{n}"), &[], "InvokeTrialConfirm");
+                assert_eq!(offer["trialCount"], n);
+                assert_eq!(offer["enabled"], true, "Y still spends the full cost");
+                assert_eq!(offer["balance"], INVOKE_TRIAL_COST);
+                assert_eq!(offer["after"], 0);
+                assert!(offer["warning"]
+                    .as_str()
+                    .unwrap()
+                    .contains(&format_number(INVOKE_TRIAL_COST)));
+                assert!(offer["items"].as_array().unwrap().is_empty());
+                if n == 0 {
+                    assert_eq!(offer["hints"][0]["key"], "N / Esc");
+                }
+            }
+
+            if decline {
+                let menu = g.record(&mut s, "OfferDeclined", &["N", "Enter"], "Menu");
+                assert_eq!(menu["enabled"], false);
+                assert_eq!(menu["after"], Value::Null);
+                assert_eq!(s.state.stormglass, INVOKE_TRIAL_COST);
+                continue;
+            }
+            let before = s.state.challenge_menu.challenges.len();
+            g.roll(&mut s, true, false);
+            let draw = g.record(
+                &mut s,
+                &format!("PaidDraw{left}"),
+                &["SpaceBar"],
+                "InvokeTrial",
+            );
+            assert_eq!(s.state.stormglass, 0);
+            assert_eq!(draw["items"].as_array().unwrap().len(), left);
+            if left <= 1 {
+                assert_eq!(draw["hints"][0]["key"], "Enter");
+            }
+            if left == 0 {
+                assert_eq!(draw["cursor"], Value::Null);
+                assert_eq!(draw["hints"][0]["label"], "Close");
+                g.record(
+                    &mut s,
+                    "EmptyForfeit",
+                    &["Escape"],
+                    "InvokeTrialForfeitConfirm",
+                );
+                g.record(&mut s, "EmptyBack", &["Escape"], "InvokeTrial");
+            }
+            s.input("Enter");
+            assert!(snapshot(&mut s)["panel"].get("exchange").is_none());
+            assert_eq!(s.state.challenge_menu.is_open, left > 0);
+            assert_eq!(
+                s.state.challenge_menu.challenges.len(),
+                before + usize::from(left > 0)
+            );
+            assert_eq!(s.state.stormglass, 0);
+        }
+        if g.capture {
+            let dir = Path::new("../Saved/ArtReview");
+            fs::create_dir_all(dir).unwrap();
+            fs::write(
+                dir.join("LiveInvoke.json"),
+                Value::Object(g.frames).to_string(),
+            )
+            .unwrap();
         }
     }
 

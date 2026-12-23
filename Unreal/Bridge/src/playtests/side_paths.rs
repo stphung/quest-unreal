@@ -834,6 +834,65 @@ fn buy_lure(s: &mut Session, shots: &mut Shots) {
 }
 
 #[test]
+fn live_lure_confirm_retires_when_the_leviathan_lands_before_payment() {
+    use quest::fishing::FishingPhase;
+
+    let mut s = fisher(MAX_FISHING_RANK);
+    s.state.stormglass = STORM_LURE_COST;
+    s.state.fishing.leviathan_encounters = 10;
+    keys(&mut s, "G Down Down Down Enter");
+    let initial = frame(&mut s, vec![]);
+    let offer = &initial["panel"]["exchange"];
+    assert_eq!(offer["phase"], "StormLureConfirm");
+    assert_eq!(offer["enabled"], true);
+    assert_eq!(offer["after"], 0);
+    assert!(!s.ui.blocking());
+
+    // A genuine unassisted catch. The fishing clock keeps advancing while
+    // the confirmation is visible, and no payment has been made yet.
+    let mut rng = StdRng::seed_from_u64(5);
+    for _ in 0..200 {
+        let spot = s.state.active_fishing.as_ref().unwrap();
+        if spot.phase == FishingPhase::Reeling && spot.ticks_remaining == 1 {
+            break;
+        }
+        seeded_tick(&mut s, &mut rng);
+    }
+    let events = seeded_tick(&mut s, &mut StdRng::seed_from_u64(84));
+    assert!(s.state.fishing.leviathan_caught);
+    let funds = s.state.stormglass;
+    assert!(funds >= STORM_LURE_COST);
+    let retired = frame(&mut s, events);
+    assert_eq!(retired["landed"], true);
+    let offer = &retired["panel"]["exchange"];
+    assert_eq!(offer["phase"], "StormLureConfirm");
+    assert_eq!(offer["enabled"], false);
+    assert_eq!(offer["warning"], "Leviathan already caught");
+    assert_eq!(offer["after"], Value::Null);
+    assert_eq!(offer["hints"].as_array().unwrap().len(), 1);
+    assert_eq!(offer["hints"][0]["key"], "N / Esc");
+    keys(&mut s, "Y");
+    assert_eq!(panel(&mut s)["exchange"]["phase"], "StormLureConfirm");
+    assert!(!s.state.fishing.storm_lure_active);
+    assert_eq!(s.state.stormglass, funds);
+    keys(&mut s, "Escape Enter");
+    let restricted = panel(&mut s);
+    assert_eq!(restricted["exchange"]["phase"], "Menu");
+    assert_eq!(restricted["exchange"]["enabled"], false);
+    assert_eq!(s.state.stormglass, funds);
+
+    if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
+        let dir = Path::new("../Saved/ArtReview");
+        fs::create_dir_all(dir).unwrap();
+        fs::write(
+            dir.join("LiveLure.json"),
+            json!({"LureOpen": initial, "LureCaught": retired}).to_string(),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
 fn paid_lure_persists_but_cannot_be_bought_twice() {
     let mut s = fisher(MAX_FISHING_RANK - 1);
     s.state.stormglass = STORM_LURE_COST * 2;
