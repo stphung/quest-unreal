@@ -428,6 +428,14 @@ pub fn view(state: &GameState) -> Option<Value> {
                     })
                 })
                 .collect();
+            // A friendly piece can be blocked, pinned or unable to answer check.
+            // Ask Quest about this exact cursor without showing its destinations
+            // early, changing the live selection, or simulating a reply.
+            let can_select = g.game_result.is_none()
+                && !g.ai_thinking
+                && g.is_player_turn()
+                && g.cursor_on_player_piece()
+                && (g.selected_square == Some(g.cursor) || g.clone().select_piece_at_cursor());
             let recent: Vec<_> = g.move_history.iter().rev().take(6).collect();
             board!(
                 g,
@@ -435,7 +443,7 @@ pub fn view(state: &GameState) -> Option<Value> {
                 json!({"pieces":map,"cursor":cell(g.cursor),"selected":g.selected_square.map(cell),
                 "legal":g.legal_move_destinations.iter().copied().map(cell).collect::<Vec<_>>(),
                 "last":g.last_move.map(|(a,b)|[cell(a),cell(b)]),"moves":recent,"count":g.move_history.len(),
-                "white":g.player_is_white,"ai":g.ai_thinking,
+                "white":g.player_is_white,"ai":g.ai_thinking,"canSelect":can_select,
                 "turnWhite":turn==Color::White,"inCheck":board.is_in_check(turn)})
             )
         }

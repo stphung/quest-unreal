@@ -768,6 +768,52 @@ struct Table
             Stone(Art, O, (Go ? 28.3 : 16.8) * Size, !Ours(Code));
     }
 
+    struct EnterCue
+    {
+        const TCHAR *Verb;
+        bool Enabled;
+        bool Highlight;
+    };
+
+    // Label the action that Enter will actually perform. In the two games
+    // with selection, pressing on an invalid destination can drop the
+    // selection. Such a square is actionable but never a valid move target.
+    EnterCue CursorCue() const
+    {
+        if (Cursor < 0 || Cursor >= Count || Thinking || Finished || NoTurn)
+            return {TEXT("Select"), false, false};
+        const int Piece = Men[Cursor];
+        if (Go)
+        {
+            if (Art.B(TEXT("legal")))
+                return {TEXT("Place"), true, true};
+            if (Piece)
+                return {TEXT("Occupied"), false, false};
+            return {Index(Art.Pair(TEXT("ko"))) == Cursor ? TEXT("Ko") : TEXT("No liberties"), false, false};
+        }
+        if (Taking)
+        {
+            if (Legal[Cursor])
+                return {TEXT("Capture"), true, true};
+            return {Piece && !Ours(Piece) ? TEXT("Protected") : TEXT("Capture"), false, false};
+        }
+        if (!Chess && (!Morris || Art.S(TEXT("phase")) == TEXT("Placing")))
+            return {Piece ? TEXT("Occupied") : TEXT("Place"), !Piece, !Piece};
+        if (Picked >= 0 && Legal[Cursor])
+            return {Piece ? TEXT("Capture") : TEXT("Move here"), true, true};
+        if (Ours(Piece))
+        {
+            if (Picked == Cursor)
+                return {TEXT("Selected"), false, true};
+            if (Chess && Art.D.HasField(TEXT("canSelect")) && !Art.B(TEXT("canSelect")))
+                return {TEXT("No moves"), false, false};
+            return {Picked >= 0 ? TEXT("Reselect") : TEXT("Select"), true, true};
+        }
+        if (Picked >= 0)
+            return {TEXT("Deselect"), true, false};
+        return {TEXT("Select"), false, false};
+    }
+
     void Settle()
     {
         const double Reach = Chess ? 29 : Morris ? 33 : Go ? 31 : 18;
@@ -871,10 +917,7 @@ struct Table
         }
         if (!InPlay || NoTurn || Cursor < 0 || Cursor >= Count)
             return;
-        const bool Valid = Go ? Art.B(TEXT("legal")) : (Taking || Picked >= 0) ?
-                Legal[Cursor] || (Ours(Men[Cursor]) && !Taking) :
-                Chess ? Ours(Men[Cursor]) : Morris && Art.S(TEXT("phase")) != TEXT("Placing") ?
-                Ours(Men[Cursor]) : !Men[Cursor];
+        const bool Valid = CursorCue().Highlight;
         const C Ink = Valid ? (Taking ? Ruby : Friend) : Honey;
         const P O = Point(Cursor);
         if (!Men[Cursor] && Valid && !Legal[Cursor])
@@ -979,14 +1022,16 @@ struct Table
         }
         if (Finished)
             return;
-        const FString Verb = Taking ? TEXT("Capture") : Picked >= 0 ? TEXT("Move here") :
-            Chess || (Morris && Art.S(TEXT("phase")) != TEXT("Placing")) ? TEXT("Select") : TEXT("Place");
-        TArray<TPair<FString, FString>> Actions = {{TEXT("Arrows"), TEXT("Cursor")}, {TEXT("Enter"), Verb}};
+        const EnterCue Cue = CursorCue();
+        TArray<TPair<FString, FString>> Actions = {{TEXT("Arrows"), TEXT("Cursor")}, {TEXT("Enter"), Cue.Verb}};
         if (Go)
-            Actions.Add({TEXT("P"), TEXT("Pass")});
+            Actions.Add({TEXT("P"), Passed ? TEXT("Pass to score") : TEXT("Pass")});
         if (Picked >= 0)
             Actions.Add({TEXT("Esc"), Taking ? TEXT("Deselect") : TEXT("Cancel")});
-        Art.Keys(Actions);
+        TArray<FString> Inactive;
+        if (!Cue.Enabled)
+            Inactive.Add(TEXT("Enter"));
+        Art.Keys(Actions, Inactive);
     }
 
     void Label(double X, double Y, const FString &Text, C Ink)
@@ -1026,7 +1071,11 @@ struct Table
             Carving(Art, {121, 597}, Men[I], .86);
         Art.Text(FString::Printf(TEXT("%s   ·   %s"), Names[Rank], *Square),
                  Rank ? 158 : 99, 598, 26, Ivory, false, true, 249);
-        if (Picked >= 0)
+        if (!Thinking && Ours(Men[Cursor]) && Art.D.HasField(TEXT("canSelect")) && !Art.B(TEXT("canSelect")))
+            Note(99, 648, Picked >= 0
+                 ? TEXT("The piece under the cursor has no legal moves. Your selection stays in place.")
+                 : TEXT("This piece has no legal moves. Choose a different white piece."));
+        else if (Picked >= 0)
         {
             const int Choices = Art.L(TEXT("legal")).Num();
             int Targets = 0;
@@ -1084,6 +1133,7 @@ struct Table
     {
         const P Hands = Art.Pair(TEXT("hand"), {0., 0.});
         const bool Placing = Art.S(TEXT("phase")) == TEXT("Placing");
+        const bool Blocked = !Taking && !Thinking && Picked >= 0 && Art.L(TEXT("legal")).IsEmpty();
         for (int I : {0, 1})
         {
             const double X = I ? 1187 : 99;
@@ -1106,11 +1156,13 @@ struct Table
                 const bool Mill = Taking && (Thinking == (I == 1));
                 Label(X, 546, Mill ? TEXT("Mill formed") : I ? TEXT("Millkeeper") : TEXT("Movement"), Tint);
                 const FString Status = Mill ? TEXT("Take a stone") : Totals[I] == 3 ? TEXT("Free flight") :
-                    I ? TEXT("Mill protection") : Picked >= 0 ? TEXT("Choose a socket") : TEXT("Slide along lines");
+                    I ? TEXT("Mill protection") : Blocked ? TEXT("No open path") :
+                    Picked >= 0 ? TEXT("Choose a socket") : TEXT("Slide along lines");
                 Art.Text(Status, X, 594, 24, Ivory, false, true, 312);
             }
         }
         Note(99, 648, Taking && !Thinking ? TEXT("Mill formed. Capture one of the stones marked with a red ring.") :
+             Blocked ? TEXT("This stone is blocked. Select another jade stone or press Esc to cancel.") :
              Placing ? TEXT("Line up three stones along an engraved path to form a mill and take an enemy stone.") :
              Totals[0] == 3 ? TEXT("With three stones you can fly to any vacant socket.") :
              TEXT("Form a mill to capture. Reduce the Millkeeper to two stones or block every move."));
@@ -1127,13 +1179,14 @@ struct Table
             const bool Pass = Art.N(TEXT("passes")) > 0 && !Thinking;
             const bool Ko = Index(Art.Pair(TEXT("ko"))) == Cursor;
             const bool Open = Art.B(TEXT("legal"));
-            const FString State = Pass ? TEXT("Pass to score") : Thinking || Finished ? TEXT("Territory") :
+            const FString State = Thinking || Finished ? TEXT("Territory") :
                 Ko ? TEXT("Ko") : Men[Cursor] ? TEXT("Occupied") : Open ? TEXT("Open point") :
-                TEXT("Illegal move");
-            const FString Place = Thinking || Pass || Finished ? State : State + TEXT("   ·   ") + Coordinate(Cursor);
+                TEXT("No liberties");
+            const FString Place = Thinking || Finished ? State : State + TEXT("   ·   ") + Coordinate(Cursor);
             Art.Text(Place, 99, 601, 25, Ivory, false, true, 313);
             Note(99, 651, Pass ? TEXT("White has passed. Pass now to finish, or place a stone to keep playing.") :
-                 Ko ? TEXT("You cannot immediately recapture here. Choose a different point.") :
+                 !Thinking && Ko ? TEXT("You cannot immediately recapture here. Choose a different point.") :
+                 !Thinking && !Open && !Men[Cursor] ? TEXT("Placing here would leave your group without a liberty. Choose a different point.") :
                  TEXT("Take every open point beside a group to capture it. Diagonal stones do not connect."));
             Art.Text(TEXT("Scoring"), 1187, 601, 25, Ivory);
             Note(1187, 651, TEXT("Two passes end the game. Count stones and enclosed points. White gets 6 extra for moving second."));

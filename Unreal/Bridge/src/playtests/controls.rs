@@ -161,12 +161,113 @@ fn skyward_waits_then_pauses_for_forfeit_and_consumes_a_retry_on_collision() {
 #[ignore = "use all retries, then wait for the real result cooldown"]
 fn exhausted_retries_never_pay_a_reward() {
     let mut p = Play::enter(&Kind::FlappyBird, 0);
-    for _ in 0..=bird(&p).lives {
+    p.frames(10);
+    for retries in (0..=bird(&p).lives).rev() {
         assert!(bird(&p).waiting_to_start);
+        assert_eq!(bird(&p).lives, retries);
         p.tap("SpaceBar", 60);
+        assert_eq!(p.done(), retries == 0);
     }
     assert_eq!(bird(&p).lives, 0);
+    p.frames(30);
+    if let Some(tape) = &p.tape {
+        tape.write("SkyLoss");
+    }
     assert!(!p.finish("Crash", AchievementId::FlappyNovice));
+}
+
+#[test]
+#[ignore = "test a real wall collision at Master speed, including the result cooldown"]
+fn snake_turn_buffer_and_wall_loss() {
+    use quest::challenges::snake::types::{Direction, SnakeResult};
+    let mut p = Play::enter(&Kind::Snake, 3);
+    p.frames(11);
+    p.tap("SpaceBar", 12);
+    p.key("Up");
+    let Game::Snake(g) = p.game() else {
+        unreachable!()
+    };
+    assert_eq!(g.direction, Direction::Right);
+    assert_eq!(g.next_direction, Direction::Up);
+    p.frames(6);
+    p.key("Down"); // Reversing into the neck must not change the queued turn.
+    let Game::Snake(g) = p.game() else {
+        unreachable!()
+    };
+    assert_eq!(g.direction, Direction::Up);
+    assert_eq!(g.next_direction, Direction::Up);
+    for _ in 0..90 {
+        if p.done() {
+            break;
+        }
+        p.frames(1);
+    }
+    let Game::Snake(g) = p.game() else {
+        unreachable!()
+    };
+    assert_eq!(g.game_result, Some(SnakeResult::Loss));
+    assert_eq!(g.snake[0].y, 0); // Quest stops on the last safe plate.
+    assert!(!g.forfeit_pending);
+    p.frames(35);
+    if let Some(tape) = &p.tape {
+        tape.write("SnakeLoss");
+    }
+    assert!(!p.finish("SnakeLoss", AchievementId::SnakeMaster));
+}
+
+#[test]
+#[ignore = "raise the well through all attempts and check the actual result cooldown"]
+fn sigil_overflow_consumes_attempts_and_ends_the_match() {
+    use quest::challenges::{runic_shift::types::MAX_LIVES, RunicShiftResult};
+    // The next row can set off an automatic chain. If it happens to win
+    // the challenge, start a new one instead of editing the incoming row.
+    for _ in 0..3 {
+        let mut p = Play::enter(&Kind::RunicShift, 3);
+        let mut overflows = 0;
+        while !p.done() {
+            assert!(p.elapsed < 120_000);
+            let Game::RunicShift(g) = p.game() else {
+                unreachable!()
+            };
+            if g.waiting_to_start {
+                p.frames(12);
+                p.tap("SpaceBar", 8);
+            } else if g.has_active_animation() || g.clear_timer_ms > 0 {
+                p.frames(1);
+            } else {
+                let (before, occupied) = (g.lives, g.has_top_occupancy());
+                if occupied {
+                    p.frames(13);
+                }
+                p.key("R");
+                let Game::RunicShift(after) = p.game() else {
+                    unreachable!()
+                };
+                assert_eq!(after.lives + u32::from(occupied), before);
+                if occupied {
+                    overflows += 1;
+                    assert_eq!(after.waiting_to_start, before > 1);
+                }
+                p.frames(6);
+            }
+        }
+        let Game::RunicShift(g) = p.game() else {
+            unreachable!()
+        };
+        if g.game_result == Some(RunicShiftResult::Win) {
+            continue;
+        }
+        assert_eq!(g.game_result, Some(RunicShiftResult::Loss));
+        assert_eq!(g.lives, 0);
+        assert_eq!(overflows, MAX_LIVES);
+        p.frames(35);
+        if let Some(tape) = &p.tape {
+            tape.write("SurgeLoss");
+        }
+        assert!(!p.finish("SurgeLoss", AchievementId::SigilSurgeMaster));
+        return;
+    }
+    panic!("no overflow loss after repeated manual rises");
 }
 
 #[test]
@@ -219,6 +320,88 @@ impl TrialReview {
             .unwrap();
         }
     }
+}
+
+#[test]
+fn strategy_cursor_prompts_match_real_selections_and_rejections() {
+    use serde_json::json;
+    let mut review = TrialReview::default();
+    let mut p = Play::enter(&Kind::Chess, 0);
+    let pawn = review.shot("ChessPawn", &mut p.s);
+    assert_eq!(pawn["canSelect"], true);
+    assert!(pawn["selected"].is_null());
+    assert_eq!(pawn["legal"], json!([]));
+    p.key("Down"); // The king on e1 is surrounded on the opening turn.
+    let blocked = review.shot("ChessBlocked", &mut p.s);
+    assert_eq!(blocked["canSelect"], false);
+    p.key("Enter");
+    assert_eq!(crate::boards::view(&p.s.state).unwrap(), blocked);
+    p.key("Up");
+    p.key("Enter");
+    let picked = review.shot("ChessPicked", &mut p.s);
+    assert_eq!(picked["selected"], pawn["cursor"]);
+    assert_eq!(picked["legal"].as_array().unwrap().len(), 2);
+    p.key("Right");
+    let next = review.shot("ChessReselect", &mut p.s);
+    assert_eq!(next["canSelect"], true);
+    assert_eq!(next["selected"], pawn["cursor"]);
+    p.key("Enter");
+    p.key("Down");
+    let locked = review.shot("ChessLocked", &mut p.s);
+    assert_eq!(locked["selected"], next["cursor"]);
+    assert_eq!(locked["canSelect"], false);
+    p.key("Enter");
+    assert_eq!(crate::boards::view(&p.s.state).unwrap(), locked);
+    for key in ["Up", "Up"] {
+        p.key(key);
+    }
+    let valid = review.shot("ChessMove", &mut p.s);
+    assert!(valid["legal"]
+        .as_array()
+        .unwrap()
+        .contains(&valid["cursor"]));
+    for key in ["Up", "Up"] {
+        p.key(key);
+    }
+    let invalid = review.shot("ChessDeselect", &mut p.s);
+    assert!(!invalid["legal"]
+        .as_array()
+        .unwrap()
+        .contains(&invalid["cursor"]));
+    p.key("Enter");
+    let empty = review.shot("ChessEmpty", &mut p.s);
+    assert!(empty["selected"].is_null());
+    assert_eq!(empty["pieces"], pawn["pieces"]);
+    assert_eq!(empty["count"], 0);
+    review.publish("ChessKeys");
+}
+
+#[test]
+#[ignore = "play a full AI reply in Go, Morris and Gomoku"]
+fn strategy_occupied_points_do_not_place_another_stone() {
+    let mut review = TrialReview::default();
+    for (kind, name) in [
+        (Kind::Morris, "Mill"),
+        (Kind::Go, "Go"),
+        (Kind::Gomoku, "Five"),
+    ] {
+        let mut p = Play::enter(&kind, 0);
+        review.shot(&format!("{name}Open"), &mut p.s);
+        p.key("Enter");
+        p.wait_for_ai();
+        let occupied = review.shot(&format!("{name}Occupied"), &mut p.s);
+        if name == "Go" {
+            assert_eq!(occupied["legal"], false);
+        }
+        p.key("Enter");
+        assert_eq!(crate::boards::view(&p.s.state).unwrap(), occupied);
+        p.key("Escape");
+        p.key("Escape");
+        let loss = review.shot(&format!("{name}Conceded"), &mut p.s);
+        assert_eq!(loss["outcome"], "Loss");
+        assert_eq!(loss["pieces"], occupied["pieces"]);
+    }
+    review.publish("StoneKeys");
 }
 
 #[test]
