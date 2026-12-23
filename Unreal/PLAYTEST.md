@@ -58,12 +58,12 @@ run=Unreal/Saved/Ascent/run-EXAMPLE
 checkpoint="$run/save-$(cat "$run/ticks")"
 python3 Unreal/Tools/replay_ascent.py "$run" --import-cli --check-only
 python3 Unreal/Tools/replay_ascent.py "$run" --check-only
-python3 Unreal/Tools/live_check.py Import Panels Go Skyward --checkpoint "$checkpoint"
+python3 Unreal/Tools/live_check.py Import MixedImport Panels Go Skyward --checkpoint "$checkpoint"
 ```
 
 The import pass places the available hero and shared account files in a temporary terminal folder. It opens Accounts, previews the import, confirms it, verifies every copied byte before play, then checks that the originals and modification times remain untouched. The direct pass exercises the same checkpoints as local saves. Both passes check zone and subzone, offline credit, the player’s available actions, mission reports, persistence, title selection and the paid challenge path when available. Remove `--check-only` to save the visual fixtures for those checkpoints.
 
-The viewport checks create a separate local hero, import the late account, resume it in a new process, inspect the Loom and Deep, and play through Go and Skyward with actual game inputs. These tests default to local play quality. Add `--native` to use full-resolution rendering. Logs are under `Unreal/Saved/Playtests`. Check the `Probe-` screenshots under `Unreal/Saved/Screenshots/MacEditor` after each run.
+The viewport checks create a separate local hero, import the late account, resume it in a new process, inspect the Loom and Deep, and play through Go and Skyward with actual game inputs. `MixedImport` puts three damaged exports beside the valid checkpoint. Right should reveal the last skipped file. Review should restore the first page. Only the valid files should reach the new account. These tests default to local play quality. Add `--native` to use full-resolution rendering. Logs are under `Unreal/Saved/Playtests`. Check the `Probe-` screenshots under `Unreal/Saved/Screenshots/MacEditor` after each run.
 
 ## Regression and challenge coverage
 

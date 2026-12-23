@@ -169,16 +169,22 @@ void Board::Accounts()
     {
         if (!Warnings.IsEmpty())
         {
-            // Quest puts account-wide consequences first. Keep those and the first
-            // skipped export legible, and disclose the exact number beyond them.
-            const int Shown = FMath::Min(Warnings.Num(), 2);
-            double Y = 611;
-            for (int I = 0; I < Shown; ++I)
+            // Older review recordings have no page fields. They start
+            // at the same account-wide warning as a fresh inspection.
+            const int Count = Warnings.Num();
+            const int First = FMath::Clamp(int(N(TEXT("firstWarning"))), 0, Count - 1);
+            const int Limit = FMath::Clamp(int(N(TEXT("warningLimit"), 2)), 1, 2);
+            const int End = FMath::Min(Count, First + Limit);
+            double Y = 610;
+            for (int I = First; I < End; ++I)
                 Y = Wrap(Warnings[I]->AsString(), X, Y, 18, Ruby, W, 22) + 3;
-            const int More = Warnings.Num() - Shown;
-            if (More)
-                Text(FString::Printf(TEXT("%d more warning%s"), More, More == 1 ? TEXT("") : TEXT("s")),
-                     X, Y, 17, Sun);
+            if (Count > Limit)
+            {
+                const FString Range = End == First + 1 ? FString::FromInt(End)
+                                      : FString::Printf(TEXT("%d–%d"), First + 1, End);
+                Text(FString::Printf(TEXT("Left / Right     •     Warnings %s of %d"), *Range, Count),
+                     X, FMath::Max(Y, 690.), 18, Sun, false, true, W);
+            }
         }
         else
             Text(Confirm && !SharedOnly ? TEXT("Choose a hero after copying to apply offline progress.")

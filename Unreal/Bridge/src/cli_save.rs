@@ -262,6 +262,10 @@ impl Snapshot {
         self.files.iter().all(|file| !file.hero)
     }
 
+    pub(crate) fn warning_count(&self) -> usize {
+        self.summary["warnings"].as_array().map_or(0, Vec::len)
+    }
+
     pub(crate) fn preview(&self) -> Value {
         self.summary.clone()
     }

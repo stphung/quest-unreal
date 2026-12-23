@@ -1201,13 +1201,32 @@ fn lobby_warning_snapshots_keep_the_private_source_untouched() {
     let mut game = roster(&homes);
     frames.insert("LobbyCreate", press(&mut game, ""));
     frames.insert("ImportWarnings", press(&mut game, "Tab"));
+    let initial = &frames["ImportWarnings"]["panel"]["accounts"];
+    assert_eq!(initial["firstWarning"], 0);
+    assert_eq!(initial["warningLimit"], 2);
+    frames.insert("ImportRemaining", press(&mut game, "Right"));
+    assert_eq!(
+        frames["ImportRemaining"]["panel"]["accounts"]["firstWarning"],
+        2
+    );
     frames.insert("ImportConfirm", press(&mut game, "Enter"));
     let confirm = &frames["ImportConfirm"]["panel"]["accounts"];
     assert_eq!(confirm["confirm"], true);
     let flags = confirm["details"]["warnings"].as_array().unwrap();
     assert_eq!(flags.len(), 4);
     assert!(flags[0].as_str().unwrap().contains("legacy Loom"));
+    assert_eq!(confirm["firstWarning"], 0);
     let reset_notice = flags[0].clone();
+    let remaining = press(&mut game, "Left");
+    let review = &remaining["panel"]["accounts"];
+    assert_eq!(review["firstWarning"], 2);
+    assert_eq!(review["confirm"], true);
+    assert_eq!(review["details"], confirm["details"]);
+    assert_eq!(
+        press(&mut game, "Right")["panel"]["accounts"]["firstWarning"],
+        0
+    );
+    assert_eq!(contents(&homes.cli), original);
     frames.insert("LobbyCopied", press(&mut game, "Enter"));
     let copied = &frames["LobbyCopied"]["panel"]["lobby"];
     assert_eq!(copied["readOnly"], false);
@@ -1375,6 +1394,47 @@ fn legacy_loom_disclosure_precedes_multiple_skipped_exports() {
         .as_str()
         .unwrap()
         .contains("legacy Loom"));
+}
+
+#[test]
+fn skipped_exports_page_through_an_odd_list_without_publishing() {
+    let homes = Homes::new();
+    homes.save("Glimmer");
+    for name in [
+        "ash.json",
+        "bark.json",
+        "coal.json",
+        "dawn.json",
+        "elm.json",
+    ] {
+        fs::write(homes.cli.join(name), b"{").unwrap();
+    }
+    let source = contents(&homes.cli);
+    let mut game = roster(&homes);
+    let original = contents(&homes.root);
+    for (key, offset) in [
+        ("Tab", 0),
+        ("Left", 4),
+        ("Right", 0),
+        ("Right", 2),
+        ("Right", 4),
+        ("Enter", 0),
+        ("Right", 2),
+        ("Escape", 2),
+        ("Down", 0),
+        ("Up", 0),
+        ("Left", 4),
+        ("R", 0),
+    ] {
+        let frame = press(&mut game, key);
+        let page = &frame["panel"]["accounts"];
+        assert_eq!(page["firstWarning"], offset, "{key}");
+        if page["import"] == true {
+            assert_eq!(page["details"]["warnings"].as_array().unwrap().len(), 5);
+        }
+    }
+    assert_eq!(contents(&homes.cli), source);
+    assert_eq!(contents(&homes.root), original);
 }
 
 #[test]

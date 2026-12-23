@@ -19,6 +19,8 @@ def test(mode, checkpoint, port, native=False):
     DECK.mkdir(parents=True, exist_ok=True)
     log = DECK / f"{mode}-{port}.log"
     with TemporaryDirectory(prefix="probe-", dir=DECK) as folder:
+        importing = mode in ("Import", "MixedImport")
+        skipped = {"Faded.json", "Split.json", "Torn.json"} if mode == "MixedImport" else set()
         profiles = Path(folder) / "Saved/QuestProfiles"
         profiles.mkdir(parents=True)
         env = os.environ.copy()
@@ -43,10 +45,12 @@ def test(mode, checkpoint, port, native=False):
             if (SAVED / "Ascent").resolve() not in checkpoint.parents:
                 raise SystemExit("Choose an isolated Ascent save")
             target = profiles
-            if mode == "Import":
+            if importing:
                 env["QUEST_UNREAL_ROSTER"] = "1"
                 terminal.mkdir()
                 target = terminal
+                for name in skipped:
+                    (terminal / name).write_text("{")
             for filename in ("rowan", "loom", "deep", "haven", "enhancement", "achievements"):
                 src = checkpoint / f"{filename}.json"
                 if src.exists():
@@ -80,18 +84,19 @@ def test(mode, checkpoint, port, native=False):
         def contents(path):
             return {f.name: (f.stat().st_mtime_ns, f.read_bytes()) for f in path.iterdir() if f.is_file()}
 
-        if mode == "Import":
+        if importing:
             before = contents(terminal)
             original = json.loads(before["rowan.json"][1])
         play(mode)
-        if mode == "Import":
+        if importing:
             copies = list(profiles.glob("import-*"))
             assert len(copies) == 1
             account = copies[0]
             assert (profiles / ".active-account").read_text() == account.name
             assert json.loads((profiles / "nia.json").read_text())["character_name"] == "Nia"
             assert not (profiles / "rowan.json").exists() and not (account / "nia.json").exists()
-            assert all((account / name).is_file() for name in before)
+            assert all((account / name).is_file() for name in before if name not in skipped)
+            assert all(not (account / name).exists() for name in skipped)
             current = json.loads((account / "rowan.json").read_text())
             for field in ("character_id", "character_name", "total_prestige_count", "ascension_level"):
                 assert original[field] == current[field], field
@@ -101,7 +106,8 @@ def test(mode, checkpoint, port, native=False):
             after_play = contents(account)
             play("Reload")
             assert contents(terminal) == before and contents(account) == after_play and contents(profiles) == local
-            print(f"Independent copy verified with {len(before)} files and unchanged CLI timestamps")
+            print(f"Verified {len(before)-len(skipped)} copied files, {len(skipped)} skipped, "
+                  "unchanged CLI contents and timestamps")
         if mode == "New":
             hero = json.loads((profiles / "nia.json").read_text())
             assert hero["character_name"] == "Nia", "Incorrect saved character"
@@ -110,7 +116,7 @@ def test(mode, checkpoint, port, native=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["Go", "Skyward", "New", "Panels", "Import", "Cadence"], nargs="+")
+    parser.add_argument("mode", choices=["Go", "Skyward", "New", "Panels", "Import", "MixedImport", "Cadence"], nargs="+")
     parser.add_argument("--native", action="store_true", help="use native rendering quality")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--port", type=int, default=8031)

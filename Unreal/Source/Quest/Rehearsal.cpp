@@ -266,7 +266,8 @@ void AMeadowHUD::Probe()
     // Snapshot a destination only after it is actually visible. A fixed
     // delay could coincide exactly with the darkest part of the crossing.
     // Leave Cadence, Go and Skyward on their own input clocks.
-    if ((ProbeMode == TEXT("Panels") || ProbeMode == TEXT("New") || ProbeMode == TEXT("Import")) &&
+    const bool Mixed = ProbeMode == TEXT("MixedImport");
+    if ((ProbeMode == TEXT("Panels") || ProbeMode == TEXT("New") || ProbeMode == TEXT("Import") || Mixed) &&
         (Clock - PassageAt < .36 || (Sheet && (FocusAmount < .995f || WorldFade > .05f))))
         return;
     if (ProbeMode == TEXT("Cadence"))
@@ -297,7 +298,7 @@ void AMeadowHUD::Probe()
             Passed();
         return;
     }
-    if (ProbeMode == TEXT("Import") || ProbeMode == TEXT("Reload"))
+    if (ProbeMode == TEXT("Import") || Mixed || ProbeMode == TEXT("Reload"))
     {
         auto Accounts = Read(TEXT("accounts"));
         // Let the current frame finish before sending the next key or
@@ -341,37 +342,49 @@ void AMeadowHUD::Probe()
                 return;
             if (Posing(TEXT("Inspect")))
                 return;
-            Enter();
+            Key(EKeys::Right);
             break;
         case 2:
-            if (!Check(Accounts && Accounts->GetBoolField(TEXT("confirm")),
+            if (!Check(Accounts && !Accounts->GetBoolField(TEXT("confirm")) &&
+                           Accounts->GetIntegerField(TEXT("firstWarning")) == (Mixed ? 2 : 0) &&
+                           Accounts->GetObjectField(TEXT("details"))->GetArrayField(TEXT("warnings")).Num() ==
+                               (Mixed ? 3 : 0),
+                       TEXT("page through skipped exports before copying")))
+                return;
+            if (Mixed && Posing(TEXT("Skipped")))
+                return;
+            Enter();
+            break;
+        case 3:
+            if (!Check(Accounts && Accounts->GetBoolField(TEXT("confirm")) &&
+                           Accounts->GetIntegerField(TEXT("firstWarning")) == 0,
                        TEXT("copy requires explicit confirmation")))
                 return;
             if (Posing(TEXT("ReviewCopy")))
                 return;
             Back();
             break;
-        case 3:
+        case 4:
             if (!Check(Accounts && !Accounts->GetBoolField(TEXT("confirm")) &&
                            Accounts->GetArrayField(TEXT("rows")).Num() == 2,
                        TEXT("confirmation cancelled")))
                 return;
             Back();
             break;
-        case 4:
+        case 5:
             if (!Check(Lobby && Lobby->GetStringField(TEXT("name")) == TEXT("Nia"),
                        TEXT("unfinished name preserved")))
                 return;
             Enter();
             break;
-        case 5:
+        case 6:
             if (!Check(Lobby && Lobby->GetArrayField(TEXT("heroes")).Num() == 1, TEXT("local hero created")))
                 return;
             Key(EKeys::Tab);
             Enter();
             Enter();
             break;
-        case 6:
+        case 7:
             if (!Check(Lobby && Lobby->GetArrayField(TEXT("heroes")).Num() == 1 &&
                            Lobby->GetArrayField(TEXT("heroes"))[0]->AsObject()->GetStringField(
                                TEXT("name")) == TEXT("Rowan"),
@@ -382,7 +395,7 @@ void AMeadowHUD::Probe()
             Key(EKeys::Tab);
             Key(EKeys::Down);
             break;
-        case 7:
+        case 8:
             if (!Check(Accounts && Accounts->GetArrayField(TEXT("rows")).Num() == 3 &&
                            Accounts->GetIntegerField(TEXT("cursor")) == 1,
                        TEXT("separate account list")))
@@ -391,7 +404,7 @@ void AMeadowHUD::Probe()
                 return;
             Enter();
             break;
-        case 8:
+        case 9:
             if (!Check(Lobby && Lobby->GetArrayField(TEXT("heroes")).Num() == 1 &&
                            Lobby->GetArrayField(TEXT("heroes"))[0]->AsObject()->GetStringField(
                                TEXT("name")) == TEXT("Nia"),
@@ -402,14 +415,14 @@ void AMeadowHUD::Probe()
             Key(EKeys::Down);
             Enter();
             break;
-        case 9:
+        case 10:
             if (!Check(Lobby && Lobby->GetStringField(TEXT("account")).StartsWith(TEXT("CLI copy")),
                        TEXT("reopen copy")))
                 return;
             ProbeCursor = Lobby->GetArrayField(TEXT("heroes"))[0]->AsObject()->GetIntegerField(TEXT("level"));
             Enter();
             break;
-        case 10:
+        case 11:
             if (!Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Rowan") &&
                            Run.Number(TEXT("level")) >= ProbeCursor,
                        TEXT("original load and progression")))
@@ -427,7 +440,7 @@ void AMeadowHUD::Probe()
         default:
             if (!Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Rowan"), TEXT("live imported hero")))
                 return;
-            if (ProbeStep == 11)
+            if (ProbeStep == 12)
             {
                 Shot(TEXT("Adventure"));
                 Next(.12);

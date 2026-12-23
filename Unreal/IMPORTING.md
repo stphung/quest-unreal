@@ -4,7 +4,7 @@ Each import creates an independent Act I account. Unreal reads your terminal sav
 
 ## Import your heroes
 
-Close terminal Quest so your saves stay consistent. Run this command from the project root to preview them.
+Finish an active fishing trip or challenge before quitting terminal Quest. The original save keeps fishing progress and an active dungeon, but the current cast and challenge board reset on load. Close terminal Quest, then run this command from the project root to preview your saves.
 
 ```sh
 ./Unreal/play.sh --import-cli
@@ -13,8 +13,8 @@ Close terminal Quest so your saves stay consistent. Run this command from the pr
 Already playing? Press **Tab** on **Choose a hero** or the first **Create a hero** screen. Select **Import a CLI save**.
 
 1. Press **O** for a folder of up to three heroes or **F** for one hero’s JSON file.
-2. Check the heroes and **Shared progress**. Even a single hero brings along any matching `achievements.json`, `haven.json`, `enhancement.json` (Soulforge), `deep.json` and `loom.json` in the same folder. Missing systems appear under **Will start fresh**.
-3. Press **Enter** to review, then **Enter** again to create the copy. **Esc** backs out.
+2. Check the heroes and **Shared progress**. Even a single hero brings along any matching `achievements.json`, `haven.json`, `enhancement.json` (Soulforge), `deep.json` and `loom.json` in the same folder. These are matched by filename. Keep only files from that account together. Missing systems appear under **Will start fresh**.
+3. Use **Left/Right** to read additional warnings, including any skipped files. Press **Enter** to review. The first page returns so you can check shared progress again. Press **Enter** a second time to create the copy. **Esc** backs out.
 4. Choose a hero with **Up/Down** and press **Enter** to play. Opening that hero applies eligible offline progress. Play before renaming because a rename resets the save time.
 
 If you deleted your last hero in terminal Quest, choose the original folder with **O**. The preview will say **Shared progress only** if the folder contains just the recognized account files. Review the systems listed, create the copy and name a new hero. Your shared unlocks carry over. An unreadable or unsupported hero file in a folder with no usable heroes can prevent this option.

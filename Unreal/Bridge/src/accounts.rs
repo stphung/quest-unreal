@@ -14,6 +14,7 @@ use std::{
 
 const CHOICE: &str = ".active-account";
 const LOCAL: &str = "local";
+const WARNINGS_PER_PAGE: usize = 2;
 
 struct Row {
     id: String,
@@ -26,6 +27,7 @@ struct Picker {
     rows: Vec<Row>,
     cursor: usize,
     preview: Option<cli_save::Snapshot>,
+    warning_page: usize,
     warning: String,
     confirm: bool,
 }
@@ -150,6 +152,7 @@ impl Library {
             rows,
             cursor: 0,
             preview: None,
+            warning_page: 0,
             warning: String::new(),
             confirm: false,
         };
@@ -178,6 +181,7 @@ impl Library {
         Some(
             json!({"cursor":picker.cursor,"rows":rows,"import":importing,
             "source":if importing{self.source.to_string_lossy().into_owned()}else{String::new()},
+            "firstWarning":picker.warning_page * WARNINGS_PER_PAGE,"warningLimit":WARNINGS_PER_PAGE,
             "confirm":picker.confirm,"enabled":row_warning.is_empty()&&(!importing||picker.preview.is_some()),
             "warning":if picker.warning.is_empty(){row_warning}else{&picker.warning},"details":details}),
         )
@@ -187,6 +191,7 @@ impl Library {
 impl Picker {
     fn inspect(&mut self, source: &Path, root: &Path) {
         self.confirm = false;
+        self.warning_page = 0;
         self.warning.clear();
         self.preview = match cli_save::inspect_for(source, root) {
             Ok(snapshot) => Some(snapshot),
@@ -312,11 +317,24 @@ impl Session {
             }
             return true;
         }
+        // Both the preview and confirmation refer to the same inspected
+        // bytes. Browsing warnings cannot refresh or publish that copy.
+        if picker.cursor == 0 && matches!(key, "Left" | "Right") {
+            if let Some(snapshot) = &picker.preview {
+                let pages = snapshot.warning_count().div_ceil(WARNINGS_PER_PAGE);
+                if pages > 1 {
+                    let step = if key == "Left" { pages - 1 } else { 1 };
+                    picker.warning_page = (picker.warning_page + step) % pages;
+                }
+            }
+            return true;
+        }
         if !picker.confirm {
             if key == "Up" || key == "Down" {
                 let length = picker.rows.len();
                 picker.cursor = (picker.cursor + if key == "Up" { length - 1 } else { 1 }) % length;
                 picker.warning.clear();
+                picker.warning_page = 0;
                 if picker.cursor == 0 {
                     picker.inspect(&library.source, &library.base);
                 }
@@ -341,6 +359,8 @@ impl Session {
                 return true;
             };
             if !picker.confirm {
+                // Lead with shared consequences again before copying.
+                picker.warning_page = 0;
                 picker.confirm = true;
                 return true;
             }
