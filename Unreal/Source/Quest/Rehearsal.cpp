@@ -5,6 +5,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "UnrealClient.h"
+#include "QuestFilm.h"
 
 // Capture the solved world-space positions without a frame readback.
 // The check consumes the same tick recordings as the visible rehearsals.
@@ -240,6 +241,13 @@ bool AMeadowHUD::StartProbe()
         FPlatformMisc::RequestExitWithStatus(false, 2);
         return false;
     }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestFilm")) &&
+        (ProbeMode == TEXT("New") || ProbeMode == TEXT("Panels") ||
+         ProbeMode == TEXT("Import") || ProbeMode == TEXT("MixedImport")))
+    {
+        ProbeFilm = MakeShared<FQuestFilm>();
+        ProbeFilm->Start();
+    }
     return true;
 }
 void AMeadowHUD::Probe()
@@ -262,23 +270,36 @@ void AMeadowHUD::Probe()
         return Good;
     };
     auto Shot = [&](const TCHAR *Label) {
+        if (ProbeFilm)
+            return;
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Probe-%s-%s.png"), *ProbeMode, Label),
                                               false, false);
     };
     auto Passed = [&]() {
+        if (ProbeFilm)
+            ProbeFilm->Stop();
         UE_LOG(LogTemp, Display, TEXT("Quest probe passed %s after %d frames and %d steps"), *ProbeMode,
                ReviewFrame, ProbeStep);
         FPlatformMisc::RequestExit(false);
     };
-    if (!Check(++ReviewFrame < 30000, TEXT("timeout")) || ReviewFrame < 30)
+    const bool FullMatch = ProbeMode == TEXT("Victories");
+    if (!Check(++ReviewFrame < (FullMatch ? 200000 : 30000), TEXT("timeout")) || ReviewFrame < 30)
         return;
     const double Time = FPlatformTime::Seconds();
+    if (ProbeFilm)
+    {
+        ProbeFilm->Sample(Time);
+        if (ReviewFrame == 30)
+            ProbeTime = Time + 1.25;
+    }
     auto Key = [&](FKey K, TCHAR Ch = 0, bool Hold = false) { Keys->TryKey(K, Ch, Hold); };
     auto Enter = [&]() { Key(EKeys::Enter); };
     auto Back = [&]() { Key(EKeys::Escape, 0, true); };
     auto Next = [&](double Wait = .055) {
         ++ProbeStep;
-        ProbeTime = Time + Wait;
+        // Give a viewer time to read the page before the next test
+        // input. No modifications to the live clock or UI transitions.
+        ProbeTime = Time + (ProbeFilm ? FMath::Max(Wait, 1.4) : Wait);
     };
     if (Time < ProbeTime)
         return;
@@ -289,7 +310,7 @@ void AMeadowHUD::Probe()
     if ((ProbeMode == TEXT("Panels") || ProbeMode == TEXT("New") || ProbeMode == TEXT("Import") || Mixed) &&
         (Clock - PassageAt < .36 || (Sheet && (FocusAmount < .995f || WorldFade > .05f))))
         return;
-    if (ProbeMode == TEXT("Trials"))
+    if (ProbeMode == TEXT("Trials") || FullMatch)
     {
         ProbeTrials(*Keys, Time);
         return;
@@ -332,7 +353,7 @@ void AMeadowHUD::Probe()
                 return false;
             ProbeCount = ProbeStep + 1;
             Shot(TitleName);
-            ProbeTime = Time + .18;
+            ProbeTime = Time + (ProbeFilm ? 1.2 : .18);
             return true;
         };
         if (ProbeMode == TEXT("Reload"))

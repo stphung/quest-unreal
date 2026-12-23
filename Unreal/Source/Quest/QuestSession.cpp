@@ -42,8 +42,15 @@ class FQuestSession::FOwner final : public FRunnable
     bool Initialize()
     {
         const bool Release = FParse::Param(FCommandLine::Get(), TEXT("QuestRelease"));
-        const FString Path = FPaths::ProjectDir() / TEXT("Bridge/target") /
-                             (Release ? TEXT("release") : TEXT("debug")) / TEXT("libquest_bridge.dylib");
+        FString Profile = Release ? TEXT("release") : TEXT("debug");
+#if !UE_BUILD_SHIPPING
+        // StartProbe has already checked the disposable account. Normal
+        // play never loads the library with the test input adviser.
+        FString Mode;
+        if (FParse::Value(FCommandLine::Get(), TEXT("QuestProbe="), Mode) && Mode == TEXT("Victories"))
+            Profile = TEXT("viewport/release");
+#endif
+        const FString Path = FPaths::ProjectDir() / TEXT("Bridge/target") / Profile / TEXT("libquest_bridge.dylib");
         Library = FPlatformProcess::GetDllHandle(*FPaths::ConvertRelativePathToFull(Path));
         if (!Library)
             return false;

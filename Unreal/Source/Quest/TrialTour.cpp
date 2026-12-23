@@ -6,6 +6,7 @@
 #if !UE_BUILD_SHIPPING
 #include "Engine/World.h"
 #include "UnrealClient.h"
+#include "QuestFilm.h"
 
 namespace
 {
@@ -191,16 +192,46 @@ bool Responded(const FString &Kind, const View &Before, const View &After)
         return After->GetIntegerField(TEXT("count")) >= 1;
     return false;
 }
+// A dedicated copy of the Rust playtest library recommends one key at
+// a time. Only the real viewport may deliver it, including the character
+// and repeat events that accompany a printable key on macOS.
+bool MatchKey(UQuestViewport &Keys, const FString &Name)
+{
+    if (Name.Len() == 1 && FChar::IsDigit(Name[0]) && Name[0] >= '0' && Name[0] <= '9')
+    {
+        const FKey Digits[] = {EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
+                               EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
+        Keys.TryKey(Digits[Name[0] - '0'], Name[0], true);
+        return true;
+    }
+    for (const auto &Key : {EKeys::Left, EKeys::Right, EKeys::Up, EKeys::Down, EKeys::Enter,
+                            EKeys::Escape, EKeys::BackSpace, EKeys::SpaceBar, EKeys::F, EKeys::X,
+                            EKeys::P, EKeys::R})
+    {
+        if (Key.GetFName().ToString().Equals(Name, ESearchCase::IgnoreCase))
+        {
+            const TCHAR Character = Key == EKeys::SpaceBar ? ' ' : Name.Len() == 1 ? FChar::ToLower(Name[0]) : 0;
+            Keys.TryKey(Key, Character, true);
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 struct FQuestTrialTour
 {
     enum class Stage
     {
-        Invoke, Confirm, Roll, Offer, Invitations, Discover, Select, Difficulty, Launch, Play, Pause, Result, Collect, Return
+        Invoke, Confirm, Roll, Offer, Invitations, Discover, Select, Difficulty, Launch, Play, Pause, Result, Collect, Return,
+        OpenDetails, AcceptTier
     };
     Stage At = Stage::Invoke;
-    FString Kind;
+    FString Kind, Target;
+    FQuestFilm Film;
+    int Tier = 0, LastCommand = -1, Inputs = 0;
+    bool Won = false;
     TSet<FString> Played;
     TArray<FIntPoint> Lights;
     Trials::View Before;
@@ -210,15 +241,24 @@ struct FQuestTrialTour
 
 void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
 {
+    const bool Full = ProbeMode == TEXT("Victories");
     if (!TrialTour)
+    {
         TrialTour = MakeShared<FQuestTrialTour>();
+        if (Full)
+        {
+            TrialTour->Target = FPlatformMisc::GetEnvironmentVariable(TEXT("QUEST_VIEWPORT_GAME"));
+            TrialTour->Tier = FCString::Atoi(*FPlatformMisc::GetEnvironmentVariable(TEXT("QUEST_VIEWPORT_TIER")));
+        }
+    }
     FQuestTrialTour &Tour = *TrialTour;
     using Stage = FQuestTrialTour::Stage;
+    Tour.Film.Sample(Time);
     if (Time < Tour.ResumeAt || Run.Waiting() || Run.Flag(TEXT("opponentThinking")))
         return;
     auto Fail = [&](const TCHAR *Why) {
-        UE_LOG(LogTemp, Error, TEXT("Quest probe Trials at %d (%s) failed %s"),
-               int(Tour.At), *Tour.Kind, Why);
+        UE_LOG(LogTemp, Error, TEXT("Quest probe %s at %d (%s) failed %s"),
+               *ProbeMode, int(Tour.At), *Tour.Kind, Why);
         Keys.Discard();
         FPlatformMisc::RequestExitWithStatus(false, 3);
     };
@@ -241,10 +281,12 @@ void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
     auto Count = [&]() { return Run.Object(TEXT("journal"))->GetIntegerField(TEXT("challenges")); };
     auto Wins = [&]() { return Run.Object(TEXT("journal"))->GetIntegerField(TEXT("wins")); };
     const bool Menu = Game && Game->GetStringField(TEXT("kind")) == TEXT("Menu");
-    const bool Puzzle = Tour.Kind == TEXT("RunicLights");
+    const bool Puzzle = !Full && Tour.Kind == TEXT("RunicLights");
+    const bool Guided = Full && Tour.At == Stage::Play && Game &&
+                        Game->GetStringField(TEXT("outcome")).IsEmpty();
     // Acknowledge genuine wake reports and achievements on the same
     // disposable profile, including any earned on the discovery route.
-    if ((Panel && !Game && !Shop) || (Game && Game->HasField(TEXT("alert"))))
+    if ((Panel && !Game && !Shop) || (!Guided && Game && Game->HasField(TEXT("alert"))))
     {
         Enter();
         Next(Tour.At, .12);
@@ -253,7 +295,7 @@ void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
     switch (Tour.At)
     {
     case Stage::Invoke:
-        if (Panel || Tour.Invoked >= 13)
+        if (Panel || Tour.Invoked >= 13 || (Full && Tour.Target.IsEmpty()))
             return Fail(TEXT("open Stormglass"));
         Key(EKeys::G, 'g');
         Enter();
@@ -300,9 +342,14 @@ void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
         const auto &Options = Shop->GetArrayField(TEXT("items"));
         if (!Options.Num())
             return Fail(TEXT("no paid option"));
-        for (int I = 1; I < Options.Num(); ++I)
+        int Pick = Options.Num() - 1;
+        if (Full)
+            for (int I = 0; I < Options.Num(); ++I)
+                if (Options[I]->AsObject()->GetStringField(TEXT("trialKind")) == Tour.Target)
+                    Pick = I;
+        for (int I = 0; I < Pick; ++I)
             Key(EKeys::Down);
-        Tour.Kind = Options.Last()->AsObject()->GetStringField(TEXT("trialKind"));
+        Tour.Kind = Options[Pick]->AsObject()->GetStringField(TEXT("trialKind"));
         if (Tour.Kind == TEXT("RunicLights"))
             return Fail(TEXT("unexpected discovery-only game in store"));
         Enter();
@@ -318,6 +365,11 @@ void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
             Kinds.Add(Offer->AsObject()->GetStringField(TEXT("kind")));
         if (!Kinds.Contains(Tour.Kind) || Kinds.Num() != Count())
             return Fail(TEXT("paid invitation or duplicate"));
+        if (Full && Kinds.Contains(Tour.Target))
+        {
+            Next(Stage::Select);
+            return;
+        }
         Back();
         Next(Stage::Invoke);
         return;
@@ -354,32 +406,62 @@ void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
         for (int I = Offers.Num() - 1; I >= 0; --I)
         {
             const auto Id = Offers[I]->AsObject()->GetStringField(TEXT("kind"));
-            if (Tour.Played.Contains(Id))
+            if (Tour.Played.Contains(Id) || (Full && Tour.Target != Id))
                 continue;
             Tour.Kind = Id;
             Tour.Wins = Wins();
-            for (int J = 0; J < I; ++J)
-                Key(EKeys::Down);
+            if (Full)
+                Tour.Film.Start();
+            const int Offset = I - Game->GetIntegerField(TEXT("index"));
+            for (int J = 0; J < FMath::Abs(Offset); ++J)
+                Key(Offset < 0 ? EKeys::Up : EKeys::Down);
+            if (Full)
+            {
+                Next(Stage::OpenDetails, .82);
+                return;
+            }
             Enter();
             Next(Stage::Difficulty, .24);
             return;
         }
         return Fail(TEXT("missing board"));
     }
+    case Stage::OpenDetails:
+        Enter();
+        Next(Stage::Difficulty, .31);
+        return;
     case Stage::Difficulty:
         if (!Menu || !Game->GetBoolField(TEXT("detail")) ||
             Game->GetArrayField(TEXT("offers"))[Game->GetIntegerField(TEXT("index"))]->AsObject()->
                 GetStringField(TEXT("kind")) != Tour.Kind)
             return Fail(TEXT("right invitation opened"));
+        if (Full)
+        {
+            if (Tour.Tier < 0 || Tour.Tier >= Game->GetArrayField(TEXT("tiers")).Num())
+                return Fail(TEXT("invalid difficulty"));
+            for (int I = 0; I < Tour.Tier; ++I)
+                Key(EKeys::Down);
+            Next(Stage::AcceptTier, 1.05);
+            return;
+        }
         if (Puzzle)
             for (int I = 1; I < Game->GetArrayField(TEXT("tiers")).Num(); ++I)
                 Key(EKeys::Down);
+        [[fallthrough]];
+    case Stage::AcceptTier:
         Enter();
         Next(Stage::Launch, .48);
         return;
     case Stage::Launch:
         if (!Game || Game->GetStringField(TEXT("kind")) != Tour.Kind)
             return Fail(TEXT("launched board"));
+        if (Full)
+        {
+            UE_LOG(LogTemp, Display, TEXT("Quest match opened %s on %s after %d draws"),
+                   *Tour.Kind, *Game->GetStringField(TEXT("difficulty")), Tour.Invoked);
+            Next(Stage::Play, 0.);
+            return;
+        }
         Tour.Before = Game;
         if (Puzzle)
         {
@@ -395,6 +477,36 @@ void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
     case Stage::Play:
         if (!Game || Game->GetStringField(TEXT("kind")) != Tour.Kind)
             return Fail(TEXT("current board"));
+        if (Full)
+        {
+            const auto Outcome = Game->GetStringField(TEXT("outcome"));
+            if (!Outcome.IsEmpty())
+            {
+                Tour.Won = Outcome == TEXT("Win");
+                UE_LOG(LogTemp, Display, TEXT("Quest match result %s %s %s with %d viewport commands"),
+                       *Tour.Kind, *Game->GetStringField(TEXT("difficulty")), *Outcome, Tour.Inputs);
+                Next(Stage::Result, 1.2);
+                return;
+            }
+            if (const auto Input = Run.Object(TEXT("testInput")))
+            {
+                FString Error;
+                if (Input->TryGetStringField(TEXT("error"), Error))
+                    return Fail(*Error);
+                const int Id = Input->GetIntegerField(TEXT("id"));
+                if (Id == Tour.LastCommand)
+                    return;
+                const auto Name = Input->GetStringField(TEXT("key"));
+                if (Id < Tour.LastCommand || !MatchKey(Keys, Name))
+                    return Fail(TEXT("unknown or reordered test command"));
+                Tour.LastCommand = Id;
+                if (++Tour.Inputs % 50 == 0)
+                {
+                    UE_LOG(LogTemp, Display, TEXT("Quest match %s %d inputs"), *Tour.Kind, Tour.Inputs);
+                }
+            }
+            return;
+        }
         if (Puzzle)
         {
             if (Game->GetIntegerField(TEXT("moves")) != Tour.NextLight)
@@ -431,7 +543,8 @@ void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
         Next(Stage::Result, .09);
         return;
     case Stage::Result:
-        if (!Game || Game->GetStringField(TEXT("outcome")) != (Puzzle ? TEXT("Win") : TEXT("Loss")) ||
+        if (!Game || (!Full && Game->GetStringField(TEXT("outcome")) != (Puzzle ? TEXT("Win") : TEXT("Loss"))) ||
+            (Full && (Game->GetStringField(TEXT("outcome")).IsEmpty() || Tour.Inputs == 0)) ||
             Game->GetIntegerField(TEXT("closeInMs")) != -1)
             return Fail(TEXT("match outcome"));
         Enter();
@@ -446,11 +559,25 @@ void AMeadowHUD::ProbeTrials(UQuestViewport &Keys, double Time)
             return;
         }
         Enter();
-        Next(Stage::Return, .23);
+        Next(Stage::Return, Full ? 1.25 : .23);
         return;
     case Stage::Return:
-        if (Game || Wins() != Tour.Wins + int(Puzzle))
+        if (Game || Wins() != Tour.Wins + int(Puzzle || Tour.Won))
             return Fail(TEXT("settled win count and exit"));
+        if (Full)
+        {
+            Tour.Film.Stop();
+            if (Tour.Won)
+            {
+                UE_LOG(LogTemp, Display, TEXT("Quest probe passed Victories %s, claimed win %d"), *Tour.Kind, Wins());
+            }
+            else
+            {
+                UE_LOG(LogTemp, Display, TEXT("Quest match settled without a win %s"), *Tour.Kind);
+            }
+            FPlatformMisc::RequestExitWithStatus(false, Tour.Won ? 0 : 4);
+            return;
+        }
         Tour.Played.Add(Tour.Kind);
         UE_LOG(LogTemp, Display, TEXT("Quest probe Trials %d of 14, %s, %s"), Tour.Played.Num(),
                *Tour.Kind, Puzzle ? TEXT("won and claimed") : TEXT("input and forfeit"));

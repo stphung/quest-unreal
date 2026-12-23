@@ -9,6 +9,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from editor_log import has_presentation_error
+import viewport_movie
 
 ROOT = Path(__file__).resolve().parents[1]
 SAVED = ROOT / "Saved"
@@ -17,9 +18,14 @@ EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEdi
 DECK = SAVED / "Playtests"
 
 
-def test(mode, checkpoint, port, native=False, opponent_fps=None):
+def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, film=False, publish=False):
+    """A match optionally selects a separate test build. The regular launcher is unchanged."""
+    if (mode == "Victories") != (match is not None):
+        raise ValueError("Use play_victories.py for a complete challenge")
+    if (film or publish) and mode not in viewport_movie.GUIDES:
+        raise ValueError("Choose a New, Panels, Import or MixedImport recording")
     DECK.mkdir(parents=True, exist_ok=True)
-    log = DECK / f"{mode}-{port}.log"
+    log = DECK / f"{mode}-{port}.log" if not match else match.log
     with TemporaryDirectory(prefix="probe-", dir=DECK) as folder:
         importing = mode in ("Import", "MixedImport")
         skipped = {"Faded.json", "Split.json", "Torn.json"} if mode == "MixedImport" else set()
@@ -32,6 +38,12 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None):
         env.update(QUEST_UNREAL_SAVE="1", QUEST_DIR=str(profiles), QUEST_CLI_DIR=str(terminal))
         for option in ("QUEST_UNREAL_ROSTER", "QUEST_ACT2", "QUEST_DEBUG"):
             env.pop(option, None)
+        if match:
+            env["QUEST_VIEWPORT_GAME"] = match.kind
+            env["QUEST_VIEWPORT_TIER"] = str(match.tier)
+        if match or film or publish:
+            views = profiles.parent / "Frames"
+            views.mkdir()
         if mode == "Cadence":
             pass  # Disposable single hero, no roster or checkpoint.
         elif mode == "New":
@@ -59,13 +71,15 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None):
                     copyfile(src, target / src.name)
             print(f"{mode} from {checkpoint.name}", flush=True)
         def play(scenario):
-            log = DECK / f"{scenario}-{port}.log"
+            log = DECK / f"{scenario}-{port}.log" if not match else match.log
             commands = [] if native else [(ROOT / "Config/Smooth.txt").read_text().strip()]
             if scenario == "Cadence":
                 commands.append("t.MaxFPS 24")
             if scenario == "Go" and opponent_fps:
                 commands.append(f"t.MaxFPS {opponent_fps}")
             options = ["-ExecCmds=" + ",".join(commands)] if commands else []
+            if (match or film or publish) and scenario == mode:
+                options.append("-QuestFilm")
             with log.open("w") as stream:
                 result = subprocess.run([
                     str(EDITOR), str(ROOT / "Quest.uproject"), "-game", "-RenderOffscreen",
@@ -74,17 +88,21 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None):
                     "-QuestRelease", "-Messaging", f"-port={port}", f"-ModelContextProtocolPort={port+31}",
                     f"-QuestProbe={scenario}", *options,
                 ], env=env, stdout=stream, stderr=subprocess.STDOUT,
-                   timeout=1800 if scenario == "Trials" else 240)
+                   timeout=1800 if scenario in ("Trials", "Victories") else 240)
             output = log.read_text(errors="replace")
             errors = False
             for line in output.splitlines():
                 if has_presentation_error(line):
                     print(line)
                     errors = True
-                elif "Quest probe" in line:
+                elif "Quest probe" in line or (match and "Quest match" in line):
                     print(line)
+            if (match and not errors and result.returncode in (0, 4)
+                    and f"Quest match settled without a win {match.kind}" in output):
+                return False
             if result.returncode or f"Quest probe passed {scenario}" not in output or errors:
                 raise SystemExit(f"Check {log}")
+            return True
 
         def contents(path):
             return {f.name: (f.stat().st_mtime_ns, f.read_bytes()) for f in path.iterdir() if f.is_file()}
@@ -92,7 +110,11 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None):
         if importing:
             before = contents(terminal)
             original = json.loads(before["rowan.json"][1])
-        play(mode)
+        passed = play(mode)
+        if match:
+            if passed:
+                match.save(views)
+            return passed
         if importing:
             copies = list(profiles.glob("import-*"))
             assert len(copies) == 1
@@ -117,6 +139,8 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None):
             hero = json.loads((profiles / "nia.json").read_text())
             assert hero["character_name"] == "Nia", "Incorrect saved character"
         print(f"Passed {mode}, log at {log}")
+        if film or publish:
+            viewport_movie.guide(mode, views, publish)
 
 
 if __name__ == "__main__":
@@ -127,6 +151,11 @@ if __name__ == "__main__":
                         help="cap Go rendering to exercise input around slow opponent turns")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--port", type=int, default=8031)
+    parser.add_argument("--film", action="store_true", help="record New, Panels, Import or MixedImport in real time")
+    parser.add_argument("--publish", action="store_true", help="record and add verified menu videos to Progress.html")
     args = parser.parse_args()
+    if (args.film or args.publish) and any(m not in viewport_movie.GUIDES for m in args.mode):
+        parser.error("Choose New, Panels, Import or MixedImport to record")
     for mode in args.mode:
-        test(mode, args.checkpoint, args.port, args.native, args.opponent_fps)
+        test(mode, args.checkpoint, args.port, args.native, args.opponent_fps,
+             film=args.film, publish=args.publish)

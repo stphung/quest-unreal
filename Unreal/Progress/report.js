@@ -283,7 +283,7 @@ function extraPages() {
         const card = make('article','film');
         const text = make('div','filmText');
         const tag = kind(proof(id).clip);
-        const topic = proof(id).clip.startsWith('Live-') ? 'Live matches' : category === 'Challenges' ? 'Final moves' : category;
+        const topic = id.startsWith('victory-') ? 'Live matches' : category === 'Challenges' ? 'Final moves' : category;
         topics.set(topic,(topics.get(topic)||0)+1);
         card.dataset.topic = topic;
         card.dataset.film = id;
