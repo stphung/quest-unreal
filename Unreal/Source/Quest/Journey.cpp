@@ -7,18 +7,6 @@
 
 namespace
 {
-float Daylight(FIntVector Place)
-{
-    if (Place.Z == 2)
-        return 2.35f;
-    if (Place.Z == 1)
-        return 5.1f;
-    if (Place.X == 1 && Place.Y == 3)
-        return 2.9f;
-    if (Place.X == 8 || Place.X == 24)
-        return 3.85f;
-    return Place.X == 2 ? 4.25f : 6.6f;
-}
 FLinearColor Lanterns(FIntVector Place)
 {
     if (Place.Z == 2)
@@ -173,7 +161,7 @@ void AMeadowHUD::TravelPose()
             Part->ClearAllMeshSections();
         Sky->RecaptureSky();
     }
-    KeyLight->SetIntensity(FMath::Lerp(Daylight(FromScene), Daylight(LastScene), P) + RoomWave * .77f);
+    LightJourney(P, RoomWave);
     const auto Light = FMath::Lerp(Lanterns(FromScene), Lanterns(LastScene), P);
     const float Power = FMath::Max3(Light.R, Light.G, Light.B);
     for (auto &Lamp : Lamps)

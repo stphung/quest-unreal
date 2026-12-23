@@ -264,7 +264,7 @@ void AMeadowHUD::BeginPlay()
         return Sun;
     };
     KeyLight = Light(FRotator(-31, -143, 0), 6.6, {1, .84, .61}, true);
-    Light(FRotator(-45, 24, 0), 1.58, {.52, .73, 1}, false);
+    FillLight = Light(FRotator(-45, 24, 0), 1.58, {.52, .73, 1}, false);
     // A low, warm pool just inside the arch separates the silhouettes of the
     // legs from the ground. The key still casts the long directional shadows.
     auto Bounce = [&](FVector P, float Radius, float Intensity, FLinearColor Tint) {
@@ -281,11 +281,15 @@ void AMeadowHUD::BeginPlay()
     };
     for (int Sign : {-1, 1})
         Lamps.Add(Bounce({135., Sign * 365., 174.}, 401, 0, {1, .4, .12}));
-    Bounce({105, 205, 137}, 315, 4150, {1, .63, .32});
+    LaneLight = Bounce({105, 205, 137}, 315, 4150, {1, .63, .32});
     Bounce({-96, -42, 210}, 230, 1475, {1, .76, .54});
     Bounce({217, 413, 178}, 181, 1900, {1, .48, .12});
-    Light(FRotator(-22, -46, 0), 1.88, {.81, .87, 1}, false, true);
-    Light(FRotator(-7, 148, 0), 3.3, {1, .75, .49}, false, true);
+    FaceLight = Light(FRotator(-22, -46, 0), 1.88, {.81, .87, 1}, false, true);
+    RimLight = Light(FRotator(-7, 148, 0), 3.3, {1, .75, .49}, false, true);
+    RimLight->SetSpecularScale(.51f);
+    BounceLight = Light(FRotator(39, 11, 0), .72, {1, .7, .43}, false, true);
+    BounceLight->SetSpecularScale(0.f);
+    FillLight->SetSpecularScale(.36f);
     Impact = NewObject<UPointLightComponent>(Stage);
     Impact->SetMobility(EComponentMobility::Movable);
     Impact->SetCastShadows(true);
@@ -295,6 +299,7 @@ void AMeadowHUD::BeginPlay()
     Impact->SetLightColor({1, .35, .08});
     Impact->RegisterComponent();
     auto *Fog = World->SpawnActor<AExponentialHeightFog>()->GetComponent();
+    AirVeil = Fog;
     Fog->SetMobility(EComponentMobility::Movable);
     Fog->SetFogDensity(.162);
     Fog->SetFogHeightFalloff(.52);
@@ -407,7 +412,7 @@ void AMeadowHUD::BeginPlay()
     CounterSparks = MakePart(false);
     Spell = MakePart(false);
     for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, Shoulder, OffHand, Vambrace, Body,
-                      Headgear, Sword, Scarf})
+                      Headgear, Sword, Scarf, LeftGlove, RightGlove})
         Part->SetLightingChannels(true, true, false);
     Reviewing = FParse::Param(FCommandLine::Get(), TEXT("QuestReview"));
     FString TakeName;

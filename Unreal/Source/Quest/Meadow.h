@@ -132,6 +132,13 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UMaterialInterface> Haze;
     UPROPERTY() TObjectPtr<class USkyLightComponent> Sky;
     UPROPERTY() TObjectPtr<class UDirectionalLightComponent> KeyLight;
+    UPROPERTY() TObjectPtr<UDirectionalLightComponent> RimLight;
+    UPROPERTY() TObjectPtr<UDirectionalLightComponent> FillLight;
+    UPROPERTY() TObjectPtr<UDirectionalLightComponent> FaceLight;
+    UPROPERTY() TObjectPtr<UDirectionalLightComponent> BounceLight;
+    UPROPERTY() TObjectPtr<UPointLightComponent> LaneLight;
+    UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> AirVeil;
+    void LightJourney(float Blend, float Door);
     UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lamps;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Gate;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sill;
