@@ -3,6 +3,7 @@ receiveQuestStatus({
     "Travel & fishing",
     "Combat & equipment",
     "Progression",
+    "Cinematics",
     "Challenges",
     "Menus & saves",
     "Build & controls",
@@ -455,6 +456,13 @@ receiveQuestStatus({
       0,
       "Find both heroes after an import",
       "0:37"
+    ],
+    "Quest-Departure-05": [
+      "Quest-Departure-05",
+      "Quest-Departure-05",
+      0,
+      "Departure · Animatic 05",
+      "1:24"
     ]
   },
   "items": [
@@ -850,9 +858,30 @@ receiveQuestStatus({
       "name": "Cloud synchronization",
       "summary": "The importer and the game use local copies.",
       "evidence": "Cloud saves are outside this milestone. The importer never syncs progress back into the terminal account."
+    },
+    {
+      "id": "departure",
+      "name": "The Vessel’s departure · Act I cinematic",
+      "area": "Cinematics",
+      "state": "doing",
+      "summary": "Animatic 05 sets the flight path. The roots lift the bow, the Forge ignites and home slips behind the ship. The wide shot ends with the journey just beginning.",
+      "media": "Quest-Departure-05",
+      "evidence": "The five story beats are mapped from Quest’s original twelve lines. These are preproduction films. The Unreal playtest still ends with the Vessel docked.",
+      "next": "Build Animatic 06 around the hero’s lever pull and the engine starting up. Keep the score’s original rise and the final flight.",
+      "extra": [
+        "Quest-Departure-05-1",
+        "View still"
+      ]
     }
   ],
   "updates": [
+    [
+      "2026-12-23T12:31:16-08:00",
+      "The Vessel’s departure",
+      "Animatic 05 sets the flight path. The roots lift the bow, the Forge ignites and home slips behind the ship. The wide shot ends with the journey just beginning.",
+      "departure",
+      "Quest-Departure-05"
+    ],
     [
       "2026-12-23T02:00:31-08:00",
       "Choose when to switch heroes",
@@ -1408,15 +1437,20 @@ receiveQuestStatus({
     ]
   ],
   "focus": {
-    "id": "import",
-    "title": "Choose when to switch heroes",
-    "label": "Latest change   ·   Saves",
-    "body": "Creating a copy keeps your current roster selected. Enter opens the new roster. Esc stays with the original. From an imported roster, press L then Enter to find your local heroes.",
-    "media": "guide-Import-2",
-    "next": ""
+    "id": "departure",
+    "title": "The Vessel’s departure",
+    "media": "Quest-Departure-05",
+    "body": "Animatic 05 sets the flight path. The roots lift the bow, the Forge ignites and home slips behind the ship. The wide shot ends with the journey just beginning.",
+    "next": "Build Animatic 06 around the hero’s lever pull and the engine starting up. Keep the score’s original rise and the final flight.",
+    "label": "In progress   ·   Act I finale"
   },
-  "updated": "2026-12-23T02:00:31-08:00",
+  "updated": "2026-12-23T12:31:16-08:00",
   "videos": [
+    [
+      "Quest-Departure-05",
+      "Cinematics",
+      "Animatic 05 sets the flight path. The roots lift the bow, the Forge ignites and home slips behind the ship. The wide shot ends with the journey just beginning."
+    ],
     [
       "guide-Import-2",
       "Menus",
@@ -2268,6 +2302,40 @@ receiveQuestStatus({
         1049,
         "Resume in Zone 50"
       ]
+    ],
+    "Quest-Departure-05": [
+      [
+        0,
+        "Farewell"
+      ],
+      [
+        432,
+        "Unweaving"
+      ],
+      [
+        696,
+        "Woven hull"
+      ],
+      [
+        840,
+        "Construction"
+      ],
+      [
+        1200,
+        "The signal"
+      ],
+      [
+        1320,
+        "Launch"
+      ],
+      [
+        1601,
+        "The dying branch"
+      ],
+      [
+        1824,
+        "First light"
+      ]
     ]
   },
   "bestiary": {
@@ -2338,5 +2406,32 @@ receiveQuestStatus({
       "proof": "Form-TheUnmaker"
     }
   },
-  "formCount": 282
+  "formCount": 282,
+  "animatics": {
+    "Quest-Departure-05": {
+      "fps": 24,
+      "shots": [
+        [
+          "Quest-Departure-05-1",
+          58.95,
+          "The roots lift the Vessel"
+        ],
+        [
+          "Quest-Departure-05-2",
+          60.75,
+          "The Forge ignites"
+        ],
+        [
+          "Quest-Departure-05-3",
+          72.82,
+          "Home passes beneath the ship"
+        ],
+        [
+          "Quest-Departure-05-4",
+          78.65,
+          "A distant signal answers"
+        ]
+      ]
+    }
+  }
 });

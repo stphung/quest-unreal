@@ -6,6 +6,10 @@ Run these commands from the separate Unreal checkout. See [the player guide](REA
 
 [Act I progress](Progress.html) opens from disk without a server. It reads `Progress/status.js` when focused and every 30 seconds while visible. A change waits for an open player to close. The small previews live in Git. Full local movies live in `Saved/Clips`. Keep that folder alongside the playtest if moving it to another Mac.
 
+Every work session should leave a dated entry in this report, including visual studies, research decisions and ongoing work. Update the relevant area, include a screenshot or playable excerpt where useful and state what the next person should resume. Keep the previous evidence available. Distinguish a storyboard, an animatic and a live game recording. Verify the published page before handing off.
+
+For the [Act I finale](Progress/Departure.html), run `python3 Unreal/Tools/launch_report.py --help` to add a numbered cut with its score, stills and chapter markers. Keep the cinematic in progress until integrated and playtested. Record later stages against the same `departure` item. After changing report code, reload the page once so the new controls take effect.
+
 Run `python3 Unreal/Tools/progress.py check --media` to verify the report and local recordings. Omit `--media` on a checkout without recordings. After a verified milestone use `python3 Unreal/Tools/progress.py note --help` for the item IDs and update fields. Descriptions, recordings, measurements and individual challenge results are in the same status file. Record the coverage and any limitations. Only mark a live win after a viewport playtest collects the reward.
 
 To keep a portable offline copy with the videos, run `python3 Unreal/Tools/progress.py export` after the last capture. It checks the linked films and saves a dated `Quest-Act-I-Report-*.zip` beside the original report. Extract the archive and open `Quest Act I/Progress.html`. The archive contains the report, its referenced recordings and the chapter gallery when present. It excludes profiles, logs, the Unreal editor and the playable game. It is a snapshot. Use the original report to see later updates.

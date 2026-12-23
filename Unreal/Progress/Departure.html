@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quest · The Vessel’s departure</title>
+<link rel="stylesheet" href="report.css">
+<style>
+.wrap{max-width:1190px}
+.top{flex-wrap:wrap;gap:12px;padding-block:14px}
+main{padding-block:36px 55px}
+h1{margin:9px 0 15px}
+h2{font-size:25px}
+p{line-height:1.5}
+#summary{max-width:74ch;font-size:16px}
+#cuts,.channels, .panelHead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.panelHead{justify-content:space-between;gap:14px;margin:27px 0 13px}
+#cuts button,.channels a{color:var(--sub);padding:6px 13px;border:1px solid var(--line);border-radius:6px;font-weight:600;font-size:13px}
+#cuts button[aria-pressed=true],#cuts button:hover,.channels a:hover{color:var(--gold);border-color:#97743d;background:#302921}
+.screen{display:grid;grid-template-columns:minmax(0,1fr) 298px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#10232f}
+video{display:block;width:100%;aspect-ratio:2;background:black}
+aside.plan{display:block;padding:25px;align-self:center;position:static}
+.plan h2{margin:10px 0}
+.plan p{font-size:14px}
+.plan .eyebrow{color:var(--good);padding:0}
+.plan .line{border-top:1px solid var(--line);padding-top:15px;margin-top:15px;font-size:13px}
+.controls{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin:15px 0 22px}
+
+#shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:14px;margin-top:19px}
+.still{display:block;text-align:left;align-self:start;font-size:14px;line-height:1.4}
+.still img{display:block;border-radius:7px;aspect-ratio:2;width:100%;border:1px solid #455862;margin-bottom:9px}
+.still span{color:var(--gold);font-weight:600;font-size:12px;font-variant-numeric:tabular-nums;margin-right:8px}
+.still:hover img{border-color:var(--gold)}
+section{border-top:1px solid var(--line);padding-top:25px;margin-top:30px}
+ol{padding:0;margin:17px 0 0;list-style:none}
+li{display:grid;grid-template-columns:32px 215px 1fr 124px;gap:15px;padding:14px 0;align-items:baseline;border-bottom:1px solid var(--line)}
+li span{color:var(--mute);font-variant-numeric:tabular-nums}
+li strong{font-size:16px}
+li small{color:var(--mute);text-align:right}
+li:first-child small{color:var(--good)}
+li:nth-child(2) small{color:var(--gold)}
+#missing{color:var(--gold)}
+@media(max-width:1000px){.screen{grid-template-columns:1fr}aside.plan{padding:20px}.plan .line{margin:8px 0 0;padding-top:8px}}
+@media(max-width:750px){
+.wrap{width:92%}main{padding-block:25px}
+li{grid-template-columns:25px 1fr auto;gap:6px}
+li p{grid-row:2;grid-column:2/-1;font-size:14px}
+li strong{font-size:15px}li small{font-size:12px}
+#shots{grid-template-columns:repeat(2,minmax(0,1fr));gap:17px 10px}
+.still{font-size:13px}.still span{display:block}
+.chapterList{width:100%}}
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+<a class="brand" href="../Progress.html#progress">QUEST <span>ACT I</span></a>
+<div class="channels"><a href="../Progress.html#item-departure">← Progress report</a><a href="Storyboard.html">Original storyboard ↗</a></div>
+</div></header>
+<main class="wrap">
+<div class="eyebrow">Act I finale &nbsp; / &nbsp; In progress</div>
+<h1>The Vessel’s departure</h1>
+<p id="summary" aria-live="polite"></p>
+<div class="panelHead"><h2>Review the cut</h2><div id="cuts" role="group" aria-label="Available animatics"></div></div>
+<div class="screen">
+<video id="film" aria-label="Departure animatic with music and on-screen dialogue" controls playsinline preload="metadata"></video>
+<aside class="plan"><div class="eyebrow">Current milestone</div><h2>Where to resume</h2>
+<p id="resume"></p><p class="line">The films are preproduction studies. In the Mac playtest, the Vessel stays docked after all launch requirements are met.</p></aside>
+</div>
+<div class="controls"><select class="chapterList" id="chapters" aria-label="Jump to a chapter"></select><a id="file" class="link" download>Save this film ↓</a></div>
+<p id="missing" hidden>The film is unavailable. Keep Saved/Clips with the report to watch it. The stills below are available offline.</p>
+<h2>Jump to a shot</h2>
+<div id="shots"></div>
+<section>
+<h2>From storyboard to game</h2>
+<ol>
+<li><span>01</span><strong>Storyboard</strong><p>Compare the five scenes with the original terminal replay. The Loom unweaves, the Vessel takes shape and a distant signal calls.</p><small>Complete</small></li>
+<li><span>02</span><strong>Animatic</strong><p>Review timing, framing and the score. Keep the launch legible, carry the ship along the engine line and end with home still visible.</p><small>In progress</small></li>
+<li><span>03</span><strong>Unreal blocking</strong><p>Place the hero, ship and branch in Sequencer. Check every camera move and edit against the approved timing with simple models.</p><small>Not started</small></li>
+<li><span>04</span><strong>Ignition quality check</strong><p>Finish one ignition shot with final materials, lighting and effects. Review the look and rendering cost before producing the rest.</p><small>Not started</small></li>
+<li><span>05</span><strong>Full cinematic</strong><p>Finish character and hull animation, cloth, engine effects, lighting and the final mix. Check dialogue readability throughout.</p><small>Not started</small></li>
+<li><span>06</span><strong>Game integration</strong><p>Verify eligibility, playback, skipping and reloading from disposable saves. Test the Act I exit without assuming what happens in Act II.</p><small>Not started</small></li>
+</ol>
+</section>
+<section><h2>Direction to keep</h2>
+<p style="margin:12px 0 18px;max-width:85ch">The hero is leaving a dying branch of Yggdrasil. The threads form the hull and the Deep’s roots raise the ship. The final wide shot shows the beginning of the voyage. A jade light answers once. The destination stays unseen.</p>
+<a class="link" href="Storyboard.html">Open the first five panels and terminal replay →</a></section>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const film = el('film'), select = el('chapters');
+function time(t) {return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
+function receiveQuestStatus(data) {
+    const item=data.items.find(row=>row.id==='departure');
+    el('resume').textContent=item.next;
+    function jump(at){
+        if(film.error) return;
+        film.currentTime=at;
+        film.play().catch(()=>{});
+    }
+    function pick(id){
+        const [poster,clip]=data.covers[id];
+        const study=data.animatics[id];
+        film.pause();
+        el('missing').hidden=true;
+        film.onerror=()=>{el('missing').hidden=false};
+        film.poster='Images/'+poster+'.jpg';
+        film.src='../Saved/Clips/'+clip+'.mp4';
+        el('file').href=film.src;
+        el('summary').textContent=data.videos.find(v=>v[0]===id)[2];
+        for(const button of el('cuts').children) button.setAttribute('aria-pressed',String(button.dataset.cut===id));
+        select.replaceChildren();
+        for(const [frame,label] of data.chapters[id]){
+            const at=frame/study.fps;
+            select.add(new Option(time(at)+'   '+label,at));
+        }
+        select.onchange=()=>jump(+select.value);
+        film.ontimeupdate=()=>{
+            if(document.activeElement===select)return;
+            let i=0;
+            while(i+1<select.length && +select.options[i+1].value<=film.currentTime+.001)i++;
+            select.selectedIndex=i;
+        };
+        el('shots').replaceChildren();
+        for(const [image,at,label] of study.shots){
+            const b=document.createElement('button'), img=document.createElement('img'), stamp=document.createElement('span');
+            b.className='still';
+            img.src='Images/'+image+'.jpg';
+            img.alt='';
+            stamp.textContent=time(at);
+            b.append(img,stamp,label);
+            b.onclick=()=>{ if (film.error) {location.href=img.src;return} jump(at);film.scrollIntoView({block:'center'}) };
+            el('shots').append(b);
+        }
+    }
+    for(const id of Object.keys(data.animatics).reverse()){
+        const b=document.createElement('button');
+        b.dataset.cut=id;
+        b.textContent='Animatic '+id.slice(-2)+'  ·  '+data.covers[id][4];
+        b.onclick=()=>pick(id);
+        el('cuts').append(b);
+    }
+    pick(item.media);
+}
+</script>
+<script src="status.js"></script>
+</body>
+</html>

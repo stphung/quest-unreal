@@ -40,6 +40,7 @@ function proof(id) {
     return { poster, clip, time, title, length };
 }
 function kind(clip) {
+    if (data.animatics?.[clip]) return 'Animatic with sound';
     if (clip && (clip.startsWith('Form-') || clip.startsWith('Act-I-Combat') || /^(?:Armory-Solo|(?:Hero|Enemy|Spell)Forms)/.test(clip))) return 'Animation study';
     if (clip === 'Act-I-Challenges') return 'Recorded challenge wins';
     if (clip === 'Act-I-Journeys') return 'Travel highlights';
@@ -56,13 +57,16 @@ function showStill(id, title, caption = '') {
 }
 function openClip(id, chapter = null) {
     const {poster, clip, title: original, time: start} = proof(id);
+    const animatic = data.animatics?.[clip];
+    const fps = animatic?.fps || 30;
     const title = chapter ? chapter.name : original;
-    const time = chapter ? chapter.frame / 30 : start;
+    const time = chapter ? chapter.frame / fps : start;
     const video = make('video');
     const media = el('inside');
     video.controls = true;
     video.playsInline = true;
-    video.muted = true;
+    video.muted = !animatic;
+    if (animatic) video.style.aspectRatio = '2 / 1';
     video.preload = 'metadata';
     const still = data.victories[chapter?.id]?.proof || id;
     video.poster = 'Progress/Images/' + (still === id ? poster : proof(still).poster) + '.jpg';
@@ -73,9 +77,9 @@ function openClip(id, chapter = null) {
     const step = delta => {
         if (video.readyState < 1) return;
         video.pause();
-        const last = Math.round(video.duration * 30) - 1;
-        const frame = Math.floor(video.currentTime * 30 + .0001);
-        video.currentTime = Math.max(0, Math.min(frame + delta, last)) / 30;
+        const last = Math.round(video.duration * fps) - 1;
+        const frame = Math.floor(video.currentTime * fps + .0001);
+        video.currentTime = Math.max(0, Math.min(frame + delta, last)) / fps;
     };
     const prev = button('', '‹', () => step(-1));
     const next = button('', '›', () => step(1));
@@ -100,10 +104,10 @@ function openClip(id, chapter = null) {
         let stop = true;
         const boundary = () => {
             if (!player.open || !media.contains(video)) return;
-            if (stop && !video.paused && video.currentTime >= end - 1 / 30) {
+            if (stop && !video.paused && video.currentTime >= end - 1 / fps) {
                 video.pause();
                 stop = false;
-                video.currentTime = end - 1 / 30;
+                video.currentTime = end - 1 / fps;
             }
             if (video.currentTime < end - .1) stop = true;
             if (!video.paused) requestAnimationFrame(boundary);
@@ -124,7 +128,7 @@ function openClip(id, chapter = null) {
         jumpList = make('select','chapterList');
         jumpList.setAttribute('aria-label','Jump to a moment');
         for (const [frame, name] of moments) {
-            const sec = Math.floor(frame / 30);
+            const sec = Math.floor(frame / fps);
             const when = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2,'0');
             const item = make('option','',when+'    '+name);
             item.value = String(frame);
@@ -132,7 +136,7 @@ function openClip(id, chapter = null) {
         }
         jumpList.onchange = () => {
             if (!video.readyState) return;
-            video.currentTime = +jumpList.value / 30;
+            video.currentTime = +jumpList.value / fps;
             video.play().catch(()=>{});
         };
         controls.append(jumpList);
@@ -161,27 +165,31 @@ function openClip(id, chapter = null) {
         : clip.startsWith('Armory-Solo') ? 'Two attacks per outfit in a solo rehearsal. The game controls the timing during play.'
         : kind(clip) === 'Animation study' ? 'Posed in Unreal to compare movement across weapons and enemy families.'
         : 'Unreal renders the recorded Quest states at 30 frames per second.';
-    const note = make('p','mediaNote', kind(clip) + ' · ' + caption + ' Silent video.');
+    const note = make('p','mediaNote', animatic
+        ? 'Animatic with music · ' + fps + ' fps · Preproduction for the Act I finale. The playable Vessel stays docked.'
+        : kind(clip) + ' · ' + caption + ' Silent video.');
     el('viewTitle').textContent = title;
     const actor = Object.values(data.bestiary || {}).find(x=>x.proof===id);
     media.replaceChildren(video);
     if (actor) media.append(formPlayer(video,actor));
     media.append(controls,note);
     if (!player.open) player.showModal();
+    // Start scored films directly from the viewer's click for browsers
+    // that block sound if the request comes from a later metadata event.
     video.onloadedmetadata = () => {
         video.currentTime = time;
-        video.play().catch(()=>{});
+        if (!animatic) video.play().catch(()=>{});
     };
     video.ontimeupdate = video.onseeked = () => {
         if (jumpList) {
-            const at = video.currentTime * 30 + .001;
+            const at = video.currentTime * fps + .001;
             let i = 0;
             while (i + 1 < moments.length && moments[i+1][0] <= at) i++;
             if (document.activeElement !== jumpList) jumpList.selectedIndex = i;
             el('viewTitle').textContent = moments[i][1];
         }
-        mark.textContent = 'Frame ' + (1 + Math.min(Math.round(video.duration * 30) - 1,
-            Math.floor(video.currentTime * 30 + .0001)));
+        mark.textContent = 'Frame ' + (1 + Math.min(Math.round(video.duration * fps) - 1,
+            Math.floor(video.currentTime * fps + .0001)));
     };
     video.onerror = () => {
         if (!media.contains(video)) return;
@@ -191,6 +199,7 @@ function openClip(id, chapter = null) {
         showStill(still, title, help + (still === id ? ' Showing the cover image.' : ' Showing the same game during its live test.'));
     };
     video.src = url;
+    if (animatic) video.play().catch(()=>{});
 }
 function poster(id, eager = false) {
     const f = proof(id);
@@ -203,6 +212,11 @@ function poster(id, eager = false) {
     b.append(p,play);
     return b;
 }
+function productionLink() {
+    const link = make('a','link','Storyboard & production plan →');
+    link.href = 'Progress/Departure.html';
+    return link;
+}
 function highlight() {
     const f = data.focus;
     const notes = make('div','feature');
@@ -213,6 +227,7 @@ function highlight() {
         next.append(make('strong','','Up next'), f.next);
         notes.append(next);
     }
+    if (f.id === 'departure') notes.append(productionLink());
     el('lead').replaceChildren(poster(f.media,true),notes);
 }
 function dot(state) {
@@ -248,7 +263,7 @@ function entry(item,open) {
     if (show) {
         const actions = make('div','actions');
         if (show.clip) {
-            actions.append(button('small','▶  Play recording',()=>openClip(item.media)),
+            actions.append(button('small',data.animatics?.[show.clip] ? '▶  Play animatic' : '▶  Play recording',()=>openClip(item.media)),
                 make('span','desc',kind(show.clip)));
         } else {
             actions.append(button('small','View screenshot',()=>showStill(item.media,item.name,item.summary)));
@@ -259,6 +274,7 @@ function entry(item,open) {
             guide.href='#bestiary';
             actions.append(guide);
         }
+        if (item.id === 'departure') actions.append(productionLink());
         if (item.id === 'import') {
             const plan = make('a','link','Options for existing players →');
             plan.href = 'Progress/Continuing.html';
@@ -474,7 +490,7 @@ function formPlayer(video, row) {
 }
 
 function extraPages() {
-    heading('films','Videos from testing','Browse the latest captures or pick a topic. Use the chapter list to jump to a catch, an enemy or a weapon. Slow down a move or step through it frame by frame. All clips are silent.');
+    heading('films','Videos','Choose Cinematics for scored previews of the Act I finale. Playtest recordings are silent. Use the chapter list, change playback speed or step through a move frame by frame.');
     const movies = make('div','filmGrid');
     for (const [id,category,desc] of data.videos) {
         const card = make('article','film');

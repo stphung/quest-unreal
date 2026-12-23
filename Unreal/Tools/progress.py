@@ -57,12 +57,27 @@ def check(data, recordings=False, *, assets=None):
             images.add(item["extra"][0])
     for key, group, caption in data["videos"]:
         require(key in data["covers"] and group and caption, key)
+    animatics = data.get("animatics", {})
+    if animatics:
+        for page in ["Departure.html", "Storyboard.html"]:
+            companion = REPORT.parent / page
+            require(companion.is_file(), f"Missing {page}")
+            if assets is not None:
+                assets.add(companion)
+        require(items["departure"]["media"] in animatics, "Missing featured animatic")
+    for name, cut in animatics.items():
+        require(name in films and name in data["chapters"] and name in data["covers"], name)
+        require(cut["fps"] == 24 and cut["shots"], f"Check animatic {name}")
+        for image, second, label in cut["shots"]:
+            require(second >= 0 and label, f"Invalid shot for {name}")
+            images.add(image)
+            films[name] = max(films[name], second)
     for name, chapters in data.get("chapters", {}).items():
         require(name in films and chapters, f"Missing film for chapters in {name}")
         previous = -1
         for frame, label in chapters:
             require(isinstance(frame, int) and frame > previous and label, f"Check chapters in {name}")
-            films[name] = max(films[name], frame / 30)
+            films[name] = max(films[name], frame / animatics.get(name, {}).get('fps', 30))
             previous = frame
     focus = data["focus"]
     require(focus["media"] in data["covers"] and focus["id"] in items, "Check cover story")
@@ -107,11 +122,15 @@ def check(data, recordings=False, *, assets=None):
     if recordings:
         for name, start in films.items():
             info = subprocess.check_output([
-                "ffprobe", "-v", "error", "-select_streams", "v:0", "-of", "json",
-                "-show_entries", "stream=duration,width,height,r_frame_rate", CLIPS / (name + ".mp4")
+                "ffprobe", "-v", "error", "-of", "json",
+                "-show_entries", "stream=codec_type,duration,width,height,r_frame_rate", CLIPS / (name + ".mp4")
             ])
-            stream = json.loads(info)["streams"][0]
-            require(stream["r_frame_rate"] == "30/1", f"Check frame rate in {name}")
+            streams = json.loads(info)["streams"]
+            stream = next(s for s in streams if s["codec_type"] == "video")
+            fps = animatics.get(name, {}).get("fps", 30)
+            require(stream["r_frame_rate"] == f"{fps}/1", f"Check frame rate in {name}")
+            if name in animatics:
+                require(any(s["codec_type"] == "audio" for s in streams), f"Missing music in {name}")
             require(float(stream["duration"]) > start, f"Missing timestamp in {name}")
             if name in seen:
                 require(abs(float(stream["duration"]) - 3) < .001, f"Check three-second study {name}")
