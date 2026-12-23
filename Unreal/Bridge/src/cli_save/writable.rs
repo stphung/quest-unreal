@@ -56,7 +56,15 @@ pub(crate) fn prepare_root(path: &Path, source: &Path) -> Result<(), String> {
             .canonicalize()
             .or_else(|_| std::path::absolute(root))
             .map_err(|_| UNSAFE)?;
-        if destination.starts_with(&root) || root.starts_with(&destination) {
+        // A selected hero also imports the shared saves beside it. Check
+        // that same directory boundary before creating any profile folders,
+        // just as Snapshot::publish does when the copy is confirmed.
+        let root = if root.is_file() {
+            root.parent().ok_or(UNSAFE)?
+        } else {
+            root.as_path()
+        };
+        if destination.starts_with(root) || root.starts_with(&destination) {
             return Err(UNSAFE.into());
         }
     }
@@ -66,9 +74,10 @@ pub(crate) fn prepare_root(path: &Path, source: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn read_marker(dir: &Path, name: &str) -> Option<String> {
-    let (_, bytes) = Folder::open(dir).ok()?.read(name.as_ref(), 64).ok()?;
-    String::from_utf8(bytes).ok()
+pub(crate) fn read_marker(dir: &Path, name: &str) -> io::Result<String> {
+    let root = Folder::open(dir).map_err(io::Error::other)?;
+    let (_, bytes) = root.read(name.as_ref(), 64)?;
+    String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
 pub(crate) fn remember(dir: &Path, name: &str, id: &str) -> Result<(), String> {

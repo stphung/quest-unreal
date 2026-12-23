@@ -90,10 +90,14 @@ fn directory(base: &Path, id: &str) -> Option<PathBuf> {
     Some(path)
 }
 
-// Avoid following a linked copy or reading a marker from an unrelated location.
+// No marker is a normal first launch. A marker that cannot safely be read
+// or points to a missing account should explain why the roster changed.
 fn last_account(base: &Path) -> Option<String> {
-    let id = cli_save::read_marker(base, CHOICE)?;
-    directory(base, id.trim()).map(|_| id.trim().to_owned())
+    match cli_save::read_marker(base, CHOICE) {
+        Ok(id) => directory(base, id.trim()).map(|_| id.trim().to_owned()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(LOCAL.to_owned()),
+        Err(_) => None,
+    }
 }
 
 impl Library {
@@ -219,24 +223,27 @@ impl Session {
     ) -> Option<()> {
         cli_save::prepare_root(base, &source).ok()?;
         directory(base, LOCAL)?;
+        let previous = last_account(base);
+        let mut unavailable = previous.is_none();
         let mut library = Library {
             base: base.to_owned(),
-            active: last_account(base).unwrap_or_else(|| LOCAL.to_owned()),
+            active: previous.unwrap_or_else(|| LOCAL.to_owned()),
             source,
             picker: None,
         };
-        if let Err(reason) = self.open_roster(&library.dir()) {
-            if library.active == LOCAL {
-                self.protect_roster(reason);
-            } else {
-                library.active = LOCAL.to_owned();
-                if let Err(why) = self.open_roster(base) {
-                    self.protect_roster(why);
-                } else {
-                    self.ui.profiles.lobby.as_mut()?.warning =
-                        "Could not open the previous copy. Showing local heroes.".into();
-                }
-            }
+        let mut opened = self.open_roster(&library.dir());
+        if opened.is_err() && library.active != LOCAL {
+            unavailable = true;
+            library.active = LOCAL.to_owned();
+            opened = self.open_roster(base);
+        }
+        if let Err(reason) = opened {
+            self.protect_roster(reason);
+        } else if unavailable {
+            // Keep the selection marker intact so a restored copy reopens.
+            self.ui.profiles.lobby.as_mut()?.warning =
+                "Could not open the previous copy. Showing local heroes. Press Tab for accounts."
+                    .into();
         }
         if preview {
             library.browse();
