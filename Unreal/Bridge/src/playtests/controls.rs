@@ -51,6 +51,7 @@ fn declining_removes_only_the_selected_invitation() {
 #[test]
 fn action_challenges_require_launch_and_confirmation_to_forfeit() {
     use quest::challenges::*;
+    let mut review = TrialReview::default();
     macro_rules! check {
         ($($kind:ident:$result:ident),+) => {
             $({
@@ -58,10 +59,18 @@ fn action_challenges_require_launch_and_confirmation_to_forfeit() {
                 p.tap("Escape",1);
                 let Game::$kind(g)=p.game() else {unreachable!()};
                 assert!(g.waiting_to_start && !g.forfeit_pending);
-                p.tap("SpaceBar",1);
+                p.tap("SpaceBar",4);
                 p.tap("Escape",1);
                 let Game::$kind(g)=p.game() else {unreachable!()};
                 assert!(!g.waiting_to_start && g.forfeit_pending && !p.done());
+                let mut frozen = review.shot(concat!("Paused",stringify!($kind)), &mut p.s);
+                p.s.realtime(120);
+                assert_eq!(p.s.panel()["board"], frozen);
+                p.key("SpaceBar");
+                frozen["forfeit"] = false.into();
+                assert_eq!(p.s.panel()["board"], frozen, "resume leaked a game action");
+                assert!(!matches!(p.game(), Game::FlappyBird(g) if g.flap_queued));
+                p.key("Escape");
                 p.key("Escape");
                 let Game::$kind(g)=p.game() else {unreachable!()};
                 assert_eq!(g.game_result,Some($result::Loss));
@@ -70,6 +79,7 @@ fn action_challenges_require_launch_and_confirmation_to_forfeit() {
     }
     check!(FlappyBird:FlappyBirdResult,RunicShift:RunicShiftResult,
            Snake:SnakeResult,Jezzball:JezzballResult);
+    review.publish("TrialPauses");
 }
 
 #[test]
@@ -363,9 +373,40 @@ impl TrialReview {
         let frame: serde_json::Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
         let board = frame["panel"]["board"].clone();
         assert!(board.is_object(), "board missing in {name}");
+        assert!(frame["receipt"].is_null(), "premature receipt in {name}");
         assert!(self.0.insert(name.to_owned(), frame).is_none());
         board
     }
+
+    fn settle(&mut self, name: &str, s: &mut Session) -> serde_json::Value {
+        // UE dispatches the final key, then a second frame ending the poll.
+        // Neither frame should overwrite the claim or award it twice.
+        s.process_input(Some("Enter"), 0, false);
+        let first: serde_json::Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
+        assert!(first["panel"].is_null());
+        assert!(first["receipt"].is_object(), "missing receipt in {name}");
+        s.process_input(None, 0, true);
+        let frame: serde_json::Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
+        let receipt = frame["receipt"].clone();
+        for k in [
+            "outcome",
+            "payout",
+            "reward",
+            "forfeit",
+            "name",
+            "kind",
+            "difficulty",
+        ] {
+            assert_eq!(
+                receipt[k], first["receipt"][k],
+                "{name} changed at poll end"
+            );
+        }
+        assert!(receipt["remaining"].as_f64().unwrap() > 0.);
+        assert!(self.0.insert(name.to_owned(), frame).is_none());
+        receipt
+    }
+
     fn publish(self, name: &str) {
         if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
             let dir = Path::new("../Saved/ArtReview");
@@ -765,6 +806,111 @@ fn notices_preserve_the_live_round_and_exact_input_priority() {
     review.publish("TrialDetails");
 }
 
+// Populate the other invitation slots to keep the real, randomly shuffled
+// offer deterministic in membership. The order of the three offers may vary.
+fn open_paid_trial(s: &mut Session, target: &str) {
+    use quest::stormglass::types::INVOKE_TRIAL_COST;
+    s.state.stormglass_discovered = true;
+    s.state.stormglass = INVOKE_TRIAL_COST;
+    for kind in [
+        Kind::Chess,
+        Kind::Morris,
+        Kind::Gomoku,
+        Kind::Minesweeper,
+        Kind::Go,
+        Kind::Jezzball,
+        Kind::RunicShift,
+        Kind::Sudoku,
+        Kind::ShardFusion,
+        Kind::VaultWarden,
+    ] {
+        s.state
+            .challenge_menu
+            .add_challenge(create_challenge(&kind));
+    }
+    let pending = s.state.challenge_menu.challenges.len();
+    for key in ["G", "Enter", "Y"] {
+        s.input(key);
+    }
+    assert_eq!(s.state.stormglass, 0);
+    std::thread::sleep(Duration::from_millis(225)); // Real skip floor
+    s.input("SpaceBar");
+    let menu = s.panel();
+    assert_eq!(menu["exchange"]["phase"], "InvokeTrial");
+    let index = menu["exchange"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|item| item["trialKind"] == target)
+        .unwrap();
+    for _ in 0..index {
+        s.input("Down");
+    }
+    s.input("Enter");
+    assert_eq!(s.state.challenge_menu.challenges.len(), pending + 1);
+    assert_eq!(s.state.challenge_menu.selected_index, 0);
+    for _ in 0..pending {
+        s.input("Down");
+    }
+    s.input("Enter");
+    assert!(s.state.challenge_menu.viewing_detail);
+    assert_eq!(s.state.challenge_menu.selected_index, pending);
+}
+
+#[test]
+#[ignore = "real paid trials, collision, concession and terminal cooldown"]
+fn paid_trial_receipts_cover_collision_and_forfeit_without_a_refund() {
+    let mut review = TrialReview::default();
+    for (label, concede) in [("Loss", false), ("Forfeit", true)] {
+        let mut s = Session::new();
+        open_paid_trial(&mut s, "Snake");
+        s.input("Enter");
+        s.input("SpaceBar");
+        if concede {
+            s.input("Escape");
+            s.input("Escape");
+        } else {
+            // The initial heading leads straight into a wall.
+            for _ in 0..200 {
+                s.realtime(100);
+                if s.state.active_minigame.as_ref().unwrap().has_game_result() {
+                    break;
+                }
+            }
+        }
+        s.input("Enter");
+        let gate = review.shot(&format!("{label}Result"), &mut s);
+        assert_eq!(gate["kind"], "Snake");
+        assert_eq!(gate["outcome"], "Loss");
+        assert_eq!(gate["forfeit"], concede);
+        let wait = gate["closeInMs"].as_u64().unwrap();
+        std::thread::sleep(Duration::from_millis(wait + 5));
+        let slip = review.settle(&format!("{label}Receipt"), &mut s);
+        assert_eq!(slip["kind"], "Snake");
+        assert_eq!(slip["outcome"], "Loss");
+        assert_eq!(slip["forfeit"], concede);
+        assert_eq!(slip["message"].as_str().unwrap().is_empty(), concede);
+        assert_eq!(slip["reward"], "No reward");
+        assert_eq!(
+            slip["payout"],
+            serde_json::json!({"prestige":0,"fishing":0,"stormglass":0,"xp":0})
+        );
+        assert_eq!(s.state.stormglass, 0);
+        assert_eq!(s.achievements.total_minigame_wins, 0);
+        s.step();
+        let tick: serde_json::Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
+        assert_eq!(tick["receipt"]["forfeit"], concede);
+        s.process_input(Some("A"), 0, false);
+        assert!(s.ui.receipt.is_none());
+        assert!(s.panel()["achievements"].is_object());
+        s.process_input(Some("Escape"), 0, false);
+        let returned: serde_json::Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
+        assert!(returned["panel"].is_null() && returned["receipt"].is_null());
+        assert_eq!(s.state.stormglass, 0);
+    }
+    review.publish("TrialReceipts");
+}
+
 #[test]
 #[ignore = "Earn Master Tablet prizes with real controls, including the two-key result cooldown"]
 fn effective_rewards_match_the_actual_claim() {
@@ -786,11 +932,15 @@ fn effective_rewards_match_the_actual_claim() {
             // tablet via the real invitation and solve it using public clues.
             s.state.fishing.rank = rank;
             s.state.stormglass_discovered = glass;
-            s.state
-                .challenge_menu
-                .add_challenge(create_challenge(&Kind::Rune));
-            s.input("Tab");
-            s.input("Enter");
+            if label == "Near" {
+                open_paid_trial(&mut s, "Rune");
+            } else {
+                s.state
+                    .challenge_menu
+                    .add_challenge(create_challenge(&Kind::Rune));
+                s.input("Tab");
+                s.input("Enter");
+            }
             for _ in 0..master {
                 s.input("Down");
             }
@@ -857,13 +1007,33 @@ fn effective_rewards_match_the_actual_claim() {
             let ready = sample.shot(&format!("{label}Claim"), &mut s);
             assert_eq!(ready["closeInMs"], 0);
             assert_eq!(ready["payout"], *payout);
-            s.input("Enter");
+            let slip = sample.settle(&format!("{label}Receipt"), &mut s);
+            assert_eq!(slip["kind"], "Rune");
+            assert_eq!(slip["outcome"], "Win");
+            assert_eq!(slip["forfeit"], false);
+            assert_eq!(slip["payout"], *payout);
+            assert_eq!(slip["reward"], ready["reward"]);
             assert!(s.state.active_minigame.is_none());
             assert_eq!(payout["prestige"], s.state.prestige_rank - before.0);
             assert_eq!(payout["fishing"], s.state.fishing.rank - before.1);
             assert_eq!(payout["stormglass"], s.state.stormglass - before.2);
             assert_eq!(payout["xp"], s.state.character_xp - before.3);
             assert_eq!(s.achievements.total_minigame_wins, 1);
+            if !glass {
+                // The terminal batches the first achievement for half a second.
+                // Its automatic popup takes priority without eating the receipt.
+                std::thread::sleep(Duration::from_millis(525));
+                s.step();
+                let modal: serde_json::Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
+                assert_eq!(modal["panel"]["decision"]["mode"], "AchievementUnlocked");
+                assert!(modal["receipt"].is_null());
+                s.process_input(Some("Enter"), 0, false);
+                let shown: serde_json::Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
+                assert!(shown["panel"].is_null());
+                assert_eq!(shown["receipt"]["payout"], *payout);
+                assert_eq!(s.achievements.total_minigame_wins, 1);
+                sample.0.insert("AfterHonor".into(), shown);
+            }
             review.0.extend(sample.0);
             won = true;
             break;

@@ -529,6 +529,54 @@ void Board::Side(const FString &Goal, const FString &Guide)
     Wrap(Guide, X, Y + 46, 21, Mute, 418, 29);
 }
 
+// The bridge emits a short-lived receipt only after the terminal's input
+// handler has closed the round. Never award or predict anything here.
+void Board::Receipt()
+{
+    const double Age = N(TEXT("age")), Left = N(TEXT("remaining"));
+    if (Left <= 0.)
+        return;
+    const FString Result = S(TEXT("outcome"));
+    const bool Won = Result == TEXT("Win"), Draw = Result == TEXT("Draw");
+    const C Edge = Won ? Sun : Draw ? Sea : Ruby;
+    const double Opacity = Smooth(Left / .46);
+    const double Rise = 1. - Smooth(Age / .4);
+    const double Y = 649. + 9. * Rise;
+    const FString Label = Won ? TEXT("REWARD CLAIMED")
+                           : B(TEXT("forfeit")) ? TEXT("FORFEITED")
+                           : Draw ? TEXT("DRAW") : TEXT("DEFEAT");
+    const FString Title = Label + TEXT("    /    ") + S(TEXT("name"));
+    FString Details = S(TEXT("reward"));
+    const FString Story = S(TEXT("message"));
+    if (!Won && !Story.IsEmpty() && TextWidth(Details + TEXT("    /    ") + Story, 17, true) <= 550.)
+        Details += TEXT("    /    ") + Story;
+    const double TextSpan = FMath::Clamp(FMath::Max(TextWidth(Title, 17, true),
+                                                    TextWidth(Details, 21, true)) + 10., 367., 550.);
+    const double W = TextSpan + 107., X = 800. - W * .5;
+    Fade(X - 3, Y - 38, W + 6, 80, A(Coal, Opacity * .39), A(Coal, Opacity * .65));
+    Fade(X, Y - 36, W, 72, A(Mix(Night, Edge, .047), Opacity * .98), A(Night, Opacity * .98));
+    for (int Sign : {-1, 1})
+    {
+        const double Rim = Y + Sign * 36.;
+        Line(X, Rim, X + W, Rim, A(Brass, Opacity * .88), 1.6);
+        for (double EndX : {X, X + W})
+            Gem({EndX, Rim}, 4.6, 4.6, A(Edge, Opacity));
+    }
+    const P Seal(X + 43., Y);
+    Light(Seal, 64, 45, A(Edge, (.1 + Rise * .19) * Opacity));
+    if (Opacity > .04)
+        TrialCrest(S(TEXT("kind")), Seal, (26. + 4. * Rise) * FMath::Sqrt(Opacity), false);
+    if (Won && Age < .82)
+    {
+        const double T = Age / .82;
+        for (int I = 0; I < 8; ++I)
+            Star(Seal + Ray(I * Tau / 8. + T * .6) * (29. + 19. * Smooth(T)), 4.8 * (1. - T),
+                 A(I % 2 ? Sun : Ivory, (1. - T) * Opacity));
+    }
+    Text(Title, X + 83, Y - 14, 17, A(Edge, Opacity), false, true, TextSpan);
+    Text(Details, X + 83, Y + 13, 21, A(Ivory, Opacity), false, true, TextSpan);
+}
+
 void Board::Finish()
 {
     const FString Result = S(TEXT("outcome"));
@@ -538,18 +586,26 @@ void Board::Finish()
     {
         if (!Forfeit)
             return;
-        if (Duel)
+        const bool Paused = Kind == TEXT("Snake") || Kind == TEXT("FlappyBird") ||
+                            Kind == TEXT("Jezzball") || Kind == TEXT("RunicShift");
+        if (Duel || Paused)
         {
-            // These two games alone permit a legal move with a concession
-            // pending. Do not conceal a live board behind a blocking popup.
+            // Duels allow moves with a concession pending. Timed games
+            // freeze, then consume the resume key without a gameplay action.
+            // Both need a clear view of the last position before resuming.
             const bool Thinking = B(TEXT("ai"));
             const bool NoTurn = Kind == TEXT("Chess") && !Thinking && D.HasField(TEXT("turnWhite")) &&
                                 B(TEXT("white")) != B(TEXT("turnWhite"));
             Fade(68, 793, 1464, 98, Dye(0x361f2b), Dye(0x110f20));
             Line(68, 793, 1532, 793, Ruby, 2);
             TrialCrest(Kind, {132, 842}, 32, false);
-            Text(TEXT("Forfeit this challenge?"), 192, 824, 24, Ivory);
-            Text(Thinking ? TEXT("Wait for your turn to confirm or resume.")
+            Text(Paused ? TEXT("Paused    /    Forfeit without a reward?") : TEXT("Forfeit this challenge?"),
+                 192, 824, 24, Ivory, false, true, 645);
+            Text(Kind == TEXT("Snake") ? TEXT("Space resumes without changing your queued turn.")
+                 : Kind == TEXT("FlappyBird") ? TEXT("Space resumes without a flap. Press it again to fly.")
+                 : Kind == TEXT("Jezzball") ? TEXT("Space resumes without starting a new wall.")
+                 : Kind == TEXT("RunicShift") ? TEXT("Space resumes without swapping the pair.")
+                 : Thinking ? TEXT("Wait for your turn to confirm or resume.")
                  : NoTurn ? TEXT("The match will end without a reward.")
                           : TEXT("Arrows and Enter still play. Forfeiting gives no reward."),
                  192, 860, 19, Mute, false, false, 647);

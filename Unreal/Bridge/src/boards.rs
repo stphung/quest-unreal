@@ -9,19 +9,34 @@ use serde_json::{json, Value};
 use std::fmt::Debug;
 include!(concat!(env!("OUT_DIR"), "/result_time.rs"));
 
+// The same labels are used on invitations, on the result board and on the
+// receipt after a real settlement. Only the caller decides the amounts.
+pub(super) fn reward_label(r: c::menu::ChallengeReward, glass: bool, xp: u64) -> String {
+    let mut label = r
+        .description(glass)
+        .trim_start_matches("Win: ")
+        .replace('💎', "");
+    if xp > 0 {
+        if r == Default::default() {
+            label.clear();
+        } else {
+            label.push_str(", ");
+        }
+        label.push_str(&format!(
+            "+{} XP",
+            quest::ui::game_common::format_number(xp)
+        ));
+    }
+    label
+}
+
 // The invitation quotes the original stake. Some heroes have less room for
 // fishing ranks than the prize offers. Quest uses the absolute cap even if
 // the Haven dock isn't built. Only the final acknowledgement pays the prize.
 fn prize<D: DifficultyInfo>(state: &GameState, d: &D, outcome: &str, view: &mut Value) {
     use quest::core::{constants::MAX_FISHING_RANK, xp_for_next_level};
-    use quest::ui::game_common::format_number;
     let glass = state.stormglass_discovered;
     let base = d.reward();
-    let label = |r: c::menu::ChallengeReward| {
-        r.description(glass)
-            .trim_start_matches("Win: ")
-            .replace('💎', "")
-    };
     let mut effective = if outcome.is_empty() || outcome == "Win" {
         base
     } else {
@@ -32,32 +47,25 @@ fn prize<D: DifficultyInfo>(state: &GameState, d: &D, outcome: &str, view: &mut 
         effective.fishing_ranks = room;
         view["rewardCap"] = json!(format!("Fishing cap at rank {MAX_FISHING_RANK}"));
     }
-    let mut display = label(effective);
+    let mut xp = 0;
     if !outcome.is_empty() {
         // Keep the percent while playing. The hero may level between a win
         // and the claim. Match apply_challenge_rewards' integer conversion at
         // the CURRENT level, without applying anything to the live session.
-        let mut xp = 0;
         if !glass && effective.stormglass > 0 {
             let percent = effective.stormglass / 10;
             let level_xp = xp_for_next_level(state.character_level.max(1));
             xp = level_xp.saturating_mul(percent) / 100;
             effective.stormglass = 0;
-            let prefix = if effective.prestige_ranks > 0 || effective.fishing_ranks > 0 {
-                format!("{}, ", label(effective))
-            } else {
-                String::new()
-            };
-            display = format!("{prefix}+{} XP", format_number(xp));
             view["xpBasis"] = json!(format!("{percent}% of level XP"));
         }
         view["payout"] = json!({"prestige":effective.prestige_ranks,
             "fishing":effective.fishing_ranks,"stormglass":effective.stormglass,"xp":xp});
     }
     if effective != base {
-        view["baseReward"] = json!(label(base));
+        view["baseReward"] = json!(reward_label(base, glass, 0));
     }
-    view["reward"] = json!(display);
+    view["reward"] = json!(reward_label(effective, glass, xp));
 }
 
 fn options<D: DifficultyInfo>(all: &[D], state: &GameState) -> Vec<Value> {

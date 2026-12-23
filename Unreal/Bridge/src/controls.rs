@@ -60,6 +60,7 @@ pub struct Screens {
     last_autosave: Instant,
     last_written: Option<(Instant, String)>,
     pub(super) resumed: bool,
+    pub(super) receipt: Option<super::receipt::Receipt>,
     pub quit: bool,
 }
 impl Screens {
@@ -79,6 +80,7 @@ impl Screens {
             last_autosave: Instant::now(),
             last_written: None,
             resumed: false,
+            receipt: None,
             quit: false,
         }
     }
@@ -329,7 +331,13 @@ impl Session {
         }
         let prestige = self.state.prestige_rank;
         let fishing = self.state.fishing.rank;
+        let pending = super::receipt::Pending::before(&self.state);
         let result = input::handle_game_input(event, &mut self.context());
+        // Observe the actual settlement before Quest consumes its win marker
+        // for achievements. A cooldown press never closes a challenge.
+        if let Some(claim) = pending.and_then(|p| p.settled(&self.state)) {
+            self.ui.receipt = Some(claim);
+        }
         track_input_achievements(&mut self.state, &mut self.achievements, prestige, fishing);
         if self.state.prestige_rank != prestige {
             self.state.recalculate_prestige_bonuses();

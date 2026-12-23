@@ -348,7 +348,7 @@ void Board::Surge()
     const bool Restart = N(TEXT("lives")) < N(TEXT("maxLives"));
     // An alert consumes Space before the well sees the key. Leave
     // the actual rise clock visible, but don't invite a swap yet.
-    if (!Finished && !Notice)
+    if (!Finished && !Notice && !B(TEXT("forfeit")))
     {
         const FString Activity =
             Waiting && LastAttempt   ? TEXT("Overflow. Space for your last attempt.")

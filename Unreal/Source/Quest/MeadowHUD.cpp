@@ -626,6 +626,13 @@ void AMeadowHUD::DrawInterface()
             Label(Notice,800,190,Fit(Notice,21,Width-45),Letter,true);
         }
     }
+    if (const auto Slip = Run.Object(TEXT("receipt")); Slip && !Sheet && !Run.Object(TEXT("panel")))
+    {
+        Trials::Memory StaticMenu;
+        Trials::Board Claim(Canvas, Typeface, Slip, StaticMenu, Clock, Run.Number(TEXT("tickMs")) * .001,
+                            TEXT("receipt"));
+        Claim.Receipt();
+    }
     if (auto Panel = Run.Object(TEXT("panel")))
     {
         const Trials::List *Area = nullptr, *Rows = nullptr;

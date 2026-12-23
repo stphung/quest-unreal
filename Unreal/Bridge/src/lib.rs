@@ -20,6 +20,7 @@ mod loom_view;
 #[cfg(test)]
 mod playtests;
 mod profiles;
+mod receipt;
 #[cfg(test)]
 mod regression;
 use quest::{
@@ -344,8 +345,10 @@ impl Session {
             AttributeType::all().map(|a| format!("{}   {}", a.abbrev(), s.attributes.get(a)));
         let equipment = equipment_view(&s.equipment);
         let tier = get_next_prestige_tier(s.prestige_rank);
+        let receipt = receipt::visible(&mut self.ui, s, panel.is_null()).cloned();
         let (last_saved, just_saved) = self.ui.save_badge();
         let frame = json!({
+            "receipt":receipt,
             "lastSaved":last_saved, "justSaved":just_saved, "opponentThinking":boards::thinking(s),
             "tickMs": quest::TICK_INTERVAL_MS, "zoneId": zone.id, "subId": sub.id, "subCount": zone.subzones.len(),
             "hero": s.player_name(), "level": s.player_level(), "xp": s.player_xp(),

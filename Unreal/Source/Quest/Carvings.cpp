@@ -193,6 +193,44 @@ void Flare(Board &Art, P Q, double Step, double AgeSeconds, C Ink)
         Art.Star(Q + Ray(I * Tau / 5 + .6 * U) * R, Step * .089 * (1 - U), A(Ivory, 1 - U));
 }
 
+// Twin sparks trace the rim of a newly filled unit. No solution data
+// or candidate checks. A conflict or deletion clears the trace at once.
+void Trace(Board &Art, int Id, bool Full, P Start, P Size, C Ink)
+{
+    const double Elapsed = Age(Art, Id, int(Full));
+    if (!Full || Elapsed < 0. || Elapsed >= .84)
+        return;
+    const double Travel = Smooth(Elapsed / .47), Bright = 1. - Smooth((Elapsed - .48) / .36);
+    const P Inset(5., 5.);
+    Start += Inset;
+    Size -= Inset * 2.;
+    const P End = Start + Size;
+    for (int Side : {0, 1})
+    {
+        const P Corner = Start + (Side ? P(Size.X, 0.) : P(0., Size.Y));
+        const double First = Side ? Size.X : Size.Y;
+        const double Distance = (Size.X + Size.Y) * Travel;
+        const P Head = Distance < First ? FMath::Lerp(Start, Corner, Distance / First)
+                                        : FMath::Lerp(Corner, End, (Distance - First) / (Side ? Size.Y : Size.X));
+        auto Trail = [&](P From, P To) {
+            Art.Stroke(From, To, A(Ink, .23 * Bright), 8.);
+            Art.Stroke(From, To, A(Ink, .91 * Bright), 2.6);
+        };
+        if (Distance < First)
+            Trail(Start, Head);
+        else
+        {
+            Trail(Start, Corner);
+            Trail(Corner, Head);
+        }
+        if (Travel < 1. || !Side)
+        {
+            Art.Light(Head, 17., 17., A(Ink, .68 * Bright));
+            Art.Star(Head, 7. * Bright, A(Ivory, Bright));
+        }
+    }
+}
+
 // The two exposed arcs are parts of one brass astrolabe passing behind
 // the inscription. Its moving lights are decorative and never encode digits.
 void Astrolabe(Board &Art, P Center, int Sign, C Violet)
@@ -435,7 +473,7 @@ void Board::Matrix()
     const auto &Grid = L(TEXT("grid"));
     const auto &Given = L(TEXT("given"));
     const auto &Conflicts = L(TEXT("conflicts"));
-    if (Grid.IsEmpty() || Given.Num() != Grid.Num() || Conflicts.Num() != Grid.Num())
+    if (Grid.Num() != 9 || Given.Num() != Grid.Num() || Conflicts.Num() != Grid.Num())
         return;
     const P Selected = Pair(TEXT("cursor"));
     const int Row = int(Selected.X), Col = int(Selected.Y);
@@ -448,7 +486,7 @@ void Board::Matrix()
     Accent = Dye(0xc49aff);
     Header(TEXT("The ancient inscription"));
     Side(TEXT("Complete the inscription."),
-         TEXT("Use 1 to 9 once in each row, column and 3 x 3 square. Duplicates glow red."));
+         TEXT("Use each digit once per row, column and 3×3 square. Duplicates glow red."));
     for (int Sign : {-1, 1})
         Carvings::Astrolabe(*this, Center, Sign, Accent);
 
@@ -456,6 +494,7 @@ void Board::Matrix()
     TArray<Carvings::Letter> Digits;
     Digits.Reserve(Total);
     int FixedCount = 0, Conflicting = 0;
+    int ClearRows[9] = {}, ClearColumns[9] = {}, ClearBoxes[9] = {};
     bool Locked = false, Clash = false, Blank = true;
     for (int J = 0; J < Count; ++J)
     {
@@ -468,6 +507,12 @@ void Board::Matrix()
             const bool Fixed = Inscribed[I]->AsBool(), Warning = Faults[I]->AsBool();
             FixedCount += Fixed;
             Conflicting += Warning;
+            if (Value && !Warning)
+            {
+                ++ClearRows[J];
+                ++ClearColumns[I];
+                ++ClearBoxes[J / 3 * 3 + I / 3];
+            }
             if (J == Row && I == Col)
             {
                 Locked = Fixed;
@@ -537,6 +582,17 @@ void Board::Matrix()
             Gem(Join, 8, 8, Sun);
             Gem(Join, 5, 5, Dye(0x8450cf));
         }
+    // IDs beyond the 81 digit cells keep the completion pulses separate
+    // from entry feedback and the cursor. Opening a filled page stays quiet.
+    for (int I = 0; I < Count; ++I)
+    {
+        Carvings::Trace(*this, Total + I, ClearRows[I] == Count,
+                        Start + P(0., I * Step), P(Span, Step), Sea);
+        Carvings::Trace(*this, Total + Count + I, ClearColumns[I] == Count,
+                        Start + P(I * Step, 0.), P(Step, Span), Sea);
+        Carvings::Trace(*this, Total + 2 * Count + I, ClearBoxes[I] == Count,
+                        Start + P(I % 3, I / 3) * (Step * 3.), P(Step * 3.), Sun);
+    }
     if (S(TEXT("outcome")).IsEmpty())
         Carvings::Cursor(*this, Cell(Col, Row), Row * Count + Col, Step);
     for (const auto &Digit : Digits)

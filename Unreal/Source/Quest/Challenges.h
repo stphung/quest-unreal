@@ -150,6 +150,7 @@ class Board
     void Header(const FString &Hint);
     void Side(const FString &Goal, const FString &Guide);
     void Finish();
+    void Receipt();
     void Skyward();
     void Clockwork(P Center, double S, double Angle, double Flap);
     void Serpent();
