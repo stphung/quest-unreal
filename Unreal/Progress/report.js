@@ -675,6 +675,7 @@ el('playGuide').onclick = ()=>{
         '<h3>Start or continue</h3><p>Type a hero name and press Enter twice. To continue a terminal save, close terminal Quest and press <strong>Tab</strong> from the roster or first name screen. Choose <strong>Import a CLI save</strong>, review the files and confirm a separate copy.</p>'+
         '<p>Finish a cast or active challenge before importing. Quest keeps fishing progress and an active dungeon, but resets the cast and challenge board.</p>'+
         '<h3>In the field</h3><p>Quest explores and battles automatically. <strong>J</strong> opens Journey, <strong>C</strong> opens Character and <strong>A</strong> opens Achievements. <strong>Tab</strong> opens available challenges. <strong>F2</strong> hides the HUD.</p>'+
+        '<p>If a Power Core raises your rank while a prestige or equipment prompt is open, press <strong>Esc</strong>. Confirming before you qualify can log an extra generation in The Deep.</p>'+
         '<p>The original terminal files stay separate. Keep a backup of <strong>Saved/QuestProfiles</strong> before clearing generated Unreal files.</p>';
     el('inside').replaceChildren(text);
     player.showModal();

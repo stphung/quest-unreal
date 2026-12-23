@@ -434,6 +434,13 @@ receiveQuestStatus({
       0,
       "Rowan’s footwork",
       "0:24"
+    ],
+    "footwork-2": [
+      "footwork-2",
+      "Armory-Solo-2",
+      0,
+      "Rowan’s footwork",
+      "0:24"
     ]
   },
   "items": [
@@ -498,7 +505,7 @@ receiveQuestStatus({
       "name": "Hero and equipment",
       "summary": "Seven equipment slots change the hero’s appearance as items are equipped.",
       "evidence": "The body and fitted equipment move together. These eight wardrobe fittings show the starter blade, dagger, sword, axe, mace, greatsword and spear. The last outfit shows a greatsword with Asprika, Sleipnir and Megingjord. These outfits are visual tests, separate from earned gear.",
-      "media": "footwork"
+      "media": "footwork-2"
     },
     {
       "id": "strike",
@@ -506,8 +513,12 @@ receiveQuestStatus({
       "state": "done",
       "name": "Full-body attacks",
       "summary": "The feet plant, the hips turn and the torso follows the weapon through contact.",
-      "evidence": "The solo view shows both strokes in each outfit. A separate test measured hip and chest rotation, steps, wrist alignment and weapon clearance. The two attacks in every outfit reached the target within 2.37 cm of one another.",
-      "media": "footwork"
+      "evidence": "Each of the eight fittings has two strokes. In the revised mace draw the head clears the boot by at least 13 pixels at 1600 × 900 in the gameplay view. Ten windup samples changed. Contact and recovery matched the previous test. The two strokes in each outfit reached the same target within 2.37 cm of each other.",
+      "media": "footwork-2",
+      "extra": [
+        "mace-clearance",
+        "Compare the windup · Before on the left"
+      ]
     },
     {
       "id": "enemies",
@@ -560,8 +571,12 @@ receiveQuestStatus({
       "state": "done",
       "name": "The full Act I route",
       "summary": "A fresh hero met the launch requirements and resumed with the Vessel docked.",
-      "evidence": "The accelerated playtest used 23,346,001 original ticks, 121 prestige resets and 3,593 dungeons. Reaching zone 50 alone does not finish Act I. These are one run’s results, not progression targets.",
-      "media": "hero"
+      "evidence": "A fresh account played 23,346,001 original ticks on an accelerated clock. This run included 121 prestige resets and 3,593 dungeons. It cleared Zone 50 well before meeting every Vessel requirement. The clip shows a live tour of the late-game save in Unreal.",
+      "media": "guide-Panels",
+      "extra": [
+        "hero",
+        "View the completed Journey page"
+      ]
     },
     {
       "id": "prestige",
@@ -824,6 +839,20 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-23T00:01:24-08:00",
+      "Act I is ready for review",
+      "The Mac build passed the new hero and clock checks. The release library passed 181 checks and reopened 107 checkpoints each way. The campaign used an accelerated clock. Packaging is on hold for review.",
+      "act",
+      "road"
+    ],
+    [
+      "2026-12-23T00:01:24-08:00",
+      "The mace clears the front boot",
+      "Rowan opens the elbow during the draw. A comparison of 1,440 pose samples confirmed the original impact and recovery. Jump to Mace in the film to see both attacks.",
+      "strike",
+      "footwork-2"
+    ],
     [
       "2026-12-22T23:53:35-08:00",
       "Rowan’s footwork",
@@ -1330,19 +1359,19 @@ receiveQuestStatus({
     ]
   ],
   "focus": {
-    "id": "strike",
-    "label": "Act I · Animation study",
-    "title": "Rowan’s footwork",
-    "body": "Watch two attacks in each of eight outfits. Compare the planted foot, turn of the hips and recovery. Use the chapter menu to jump to a weapon.",
-    "media": "footwork",
+    "id": "act",
+    "label": "Mac playtest",
+    "title": "Act I is ready for review",
+    "body": "A fresh hero reached all 50 zones and qualified to launch the Vessel. The playtest stops at the dock. We also won all 14 challenges with scripted keys in Unreal and verified each reward.",
+    "media": "road",
     "next": ""
   },
-  "updated": "2026-12-22T23:53:35-08:00",
+  "updated": "2026-12-23T00:01:24-08:00",
   "videos": [
     [
-      "footwork",
+      "footwork-2",
       "Combat",
-      "Watch two attacks in each of eight outfits. Compare the planted foot, turn of the hips and recovery. Use the chapter menu to jump to a weapon."
+      "Two attacks per outfit. At 13.9 seconds, watch the mace pass the front boot as Rowan steps into the return swing."
     ],
     [
       "victory-RunicLights-2",
@@ -2032,6 +2061,40 @@ receiveQuestStatus({
       ]
     ],
     "Armory-Solo": [
+      [
+        0,
+        "Starter blade"
+      ],
+      [
+        90,
+        "Dagger"
+      ],
+      [
+        180,
+        "Sword"
+      ],
+      [
+        270,
+        "Axe"
+      ],
+      [
+        360,
+        "Mace"
+      ],
+      [
+        450,
+        "Greatsword"
+      ],
+      [
+        540,
+        "Spear"
+      ],
+      [
+        630,
+        "Greatsword with God Items"
+      ]
+    ],
+    "Armory-Solo-2": [
       [
         0,
         "Starter blade"

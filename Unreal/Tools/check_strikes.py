@@ -76,8 +76,11 @@ def record(second, port, reuse):
             env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
             subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
                            check=True, timeout=200)
-    rows = {}
+    rows, gaps = {}, {}
     for line in path.read_text(errors="replace").splitlines():
+        if "Quest mace gap " in line:
+            index, pixels = line.split("Quest mace gap ")[-1].split()
+            gaps[int(index)] = float(pixels)
         if TAG not in line:
             continue
         label, index, *values = line.split(TAG)[-1].split()
@@ -87,6 +90,13 @@ def record(second, port, reuse):
         assert int(index) == len(samples)
         samples.append(Pose(int(index), *n[:11], tuple(n[11:14]), tuple(n[14:17]), *map(int, n[17:])))
     assert set(rows) == set(WARDROBE), (path, rows.keys())
+    if second:
+        mace = next(rows[k] for k, parts in WARDROBE.items() if parts and parts[0] == "Mace")
+        contact = next(p for p in mace if p.spark)
+        expected = {p.frame for p in mace if 0 <= p.time <= contact.time}
+        assert set(gaps) == expected and gaps, ("missing mace draw measurements", path)
+        assert all(0 < n < 1600 for n in gaps.values()), ("mace overlaps front boot", gaps)
+        print(f"Mace draw clears the forward boot by at least {min(gaps.values()):.1f} px at 1600 × 900")
     return rows
 
 

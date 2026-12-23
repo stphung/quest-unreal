@@ -173,6 +173,32 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const FVector Direction = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
     const auto OffGrip = Spear ? FVector::CrossProduct(Support - Grip, Direction).Size()
                         : Long ? FVector::Distance(Support, Grip - Direction * 28) : 0.;
+    if (Hammer && ReplyCut && HitTime <= ContactTime)
+    {
+        // Separate the projected head from the lead sabaton along the
+        // rising diagonal. Account for the camera pitch and perspective.
+        const auto Lens = RoadCamera->GetActorTransform().Inverse();
+        const double Scale = 800. / (FMath::Sqrt(2.) * FMath::Tan(FMath::DegreesToRadians(
+                                        RoadCamera->GetCameraComponent()->FieldOfView * .5)));
+        auto Edge = [&](UProceduralMeshComponent *Part, bool Head)
+        {
+            double Bound = MAX_dbl;
+            const auto PartToWorld = Part->GetComponentTransform();
+            if (const auto *Section = Part->GetProcMeshSection(0))
+                for (const auto &V : Section->ProcVertexBuffer)
+                {
+                    // The steel collar starts 62 cm along the haft.
+                    if (Head && V.Position.Z < 62.)
+                        continue;
+                    const FVector P = Lens.TransformPosition(PartToWorld.TransformPosition(V.Position));
+                    const double D = Scale * (P.Y + P.Z) / P.X;
+                    Bound = FMath::Min(Bound, Head ? D : -D);
+                }
+            return Bound;
+        };
+        const double Gap = Edge(Sword, true) + Edge(LeadBoot, false);
+        UE_LOG(LogTemp, Display, TEXT("Quest mace gap %d %.3f"), Frame, Gap);
+    }
     const FVector Foot = LeadBoot->GetComponentTransform().TransformPosition(FVector(21,18,0));
     const FVector Center = HeroRig->GetComponentLocation();
     const FVector Hit = BladeTrace.Point;

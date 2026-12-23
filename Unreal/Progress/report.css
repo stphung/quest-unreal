@@ -64,7 +64,7 @@ nav a[aria-current]::after { content:""; height: 2px; background: var(--gold); p
 .poster { display: block; position: relative; width: 100%; isolation: isolate; text-align: left; min-height: 100%; background: #050c14; overflow: hidden }
 .poster > img { width: 100%; height: 100%; display: block; object-fit: cover; aspect-ratio: 16/9; position: absolute; inset: 0; z-index: -2 }
 .poster::after { content:""; display:block; aspect-ratio: 16/9; width: 100% }
-.poster::before { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(transparent 56%,#030b1599 85%,#030b15e0) }
+.poster::before { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(transparent 57%,#030b15c9 83%,#030b15f5 93%) }
 .play { display:flex; align-items:center; gap:13px; position:absolute; bottom: 20px; left:24px; right:22px; font-size:16px; color: white; font-weight:600; text-shadow:0 1px 4px #000 }
 .play i { width:44px; height:44px; display:grid; place-items:center; border-radius:50%; background: #fbd28d; color:#132432; font:normal 16px sans-serif; padding-left:3px; text-shadow:none }
 .poster:hover i { background: #fff3d2 }

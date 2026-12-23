@@ -121,6 +121,16 @@ Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe
             K.Hilt += (Axe ? FVector(-2,-3,-1) : FVector(-8,0,-3)) * Bind;
             K.Blade += (Axe ? -6. : 4.) * Bind;
             K.Yaw -= Bind;
+            if (!Axe)
+            {
+                // Open the elbow as the mace drops. Keep the flanges
+                // forward of the planted boot and release into the same hit.
+                const double Draw = FMath::SmoothStep(.024, .185, Time) *
+                                    (1. - FMath::SmoothStep(.222, .365, Time));
+                K.Hilt += FVector(2, 42, 12) * Draw;
+                K.Yaw -= 16 * Draw;
+                K.Blade -= 5.5 * Draw;
+            }
         }
         return K;
     }
