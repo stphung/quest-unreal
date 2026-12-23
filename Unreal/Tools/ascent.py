@@ -40,7 +40,11 @@ for rel in ["src", "Unreal/Bridge/src", "Unreal/Bridge/Presentation",
         if rel == "build.rs":
             # No Git repository is created in the disposable tree.
             code = code.replace("rerun-if-changed=.git/HEAD","rerun-if-changed=lib.rs")
-        module = "quest" if "Bridge/src/" in str(src) else "crate"
+        # build.rs also emits Rust that is compiled as part of the
+        # bridge. The redirected clock lives in the Quest dependency,
+        # including for Loom's generated time labels.
+        bridge = rel in ("Unreal/Bridge/src", "Unreal/Bridge/build.rs")
+        module = "quest" if bridge else "crate"
         code = re.sub(r"(?<![:\w])(?:(?:quest::)?chrono::)?Utc::now\(\)", module + "::playclock::utc()", code)
         if src.name == "minigame_input.rs":
             code = code.replace("std::time::Instant::now()", "crate::playclock::instant()")
@@ -63,9 +67,7 @@ pub mod playclock {
 """
         if not dest.exists() or dest.read_text() != code:
             dest.write_text(code)
-env = os.environ.copy()
-env.pop("QUEST_ACT2", None)
-env.pop("QUEST_UNREAL_ROSTER", None)
+env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
 env.update(QUEST_DIR=str(run / "Saved/QuestProfiles"), QUEST_UNREAL_SAVE="1",
            QUEST_ASCENT=str(run), QUEST_TICKS=str(opts.ticks), QUEST_UNTIL=opts.until)
 subprocess.run(["cargo","test","--offline","--locked","--release","--manifest-path",
