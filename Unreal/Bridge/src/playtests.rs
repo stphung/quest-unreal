@@ -94,6 +94,9 @@ impl Play {
             .as_ref()
             .expect("challenge still active")
     }
+    fn board(&self) -> serde_json::Value {
+        crate::boards::view(&self.s.state).unwrap()
+    }
     fn done(&self) -> bool {
         self.game().has_game_result()
     }

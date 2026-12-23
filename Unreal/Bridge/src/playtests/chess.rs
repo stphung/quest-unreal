@@ -112,7 +112,7 @@ fn chess(p: &mut Play) {
         assert_eq!(g.last_move, Some((from, to)));
         assert_eq!(g.move_history.len(), n + 1);
         let live = g.board;
-        let hud = crate::boards::view(&p.s.state).unwrap();
+        let hud = p.board();
         let index = |(file, rank): (u8, u8)| usize::from((7 - rank) * 8 + file);
         assert_eq!(hud["pieces"][index(from)], 0);
         assert!(hud["pieces"][index(to)].as_i64().unwrap() > 0);

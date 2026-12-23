@@ -23,6 +23,8 @@ mod profiles;
 mod receipt;
 #[cfg(test)]
 mod regression;
+#[cfg(feature = "viewport-tests")]
+mod viewport;
 use quest::{
     character::{get_adventurer_rank, get_next_prestige_tier, AttributeType},
     core::{
@@ -86,6 +88,8 @@ pub struct Session {
     prestige_xp: journal::PrestigeXp,
     ui: controls::Screens,
     library: Option<accounts::Library>,
+    #[cfg(feature = "viewport-tests")]
+    probe: Option<viewport::Driver>,
 }
 
 impl Session {
@@ -109,6 +113,8 @@ impl Session {
             prestige_xp: journal::PrestigeXp::default(),
             ui: controls::Screens::new(),
             library: None,
+            #[cfg(feature = "viewport-tests")]
+            probe: None,
         }
     }
 
@@ -161,6 +167,14 @@ impl Session {
     }
     fn render(&mut self, events: Vec<TickEvent>) {
         let panel = self.panel();
+        #[cfg(feature = "viewport-tests")]
+        if let Some(probe) = &mut self.probe {
+            probe.observe(
+                self.state.active_minigame.as_ref(),
+                &self.ui.overlay,
+                &panel,
+            );
+        }
         let resumed = std::mem::take(&mut self.ui.resumed);
         let s = &self.state;
         let (mut strike, mut hurt, mut crit, mut award) = (0_u64, 0, false, 0);
@@ -381,6 +395,14 @@ impl Session {
             "hits":hits,"reflected":reflected,"healed":healed,"blocked":blocked,
             "activity": if s.is_fishing() { "Fishing" } else if s.is_in_dungeon() { "Exploring" } else { "Recovering" }
         });
+        #[cfg(feature = "viewport-tests")]
+        let frame = {
+            let mut frame = frame;
+            if let Some(key) = self.probe.as_mut().and_then(viewport::Driver::recommend) {
+                frame["testInput"] = key;
+            }
+            frame
+        };
         self.frame = CString::new(frame.to_string()).unwrap();
     }
 }
@@ -388,6 +410,15 @@ impl Session {
 #[no_mangle]
 pub extern "C" fn quest_start() -> *mut Session {
     let mut s = Session::new();
+    // Unit tests exercise the ordinary ABI in isolated folders. The separate
+    // viewport library must validate its probe before opening any account.
+    #[cfg(feature = "viewport-tests")]
+    if !cfg!(test) {
+        let Some(driver) = viewport::Driver::isolated() else {
+            return std::ptr::null_mut();
+        };
+        s.probe = Some(driver);
+    }
     if s.resume().is_none() {
         return std::ptr::null_mut();
     }
@@ -440,6 +471,10 @@ pub unsafe extern "C" fn quest_poll(
         session.process_input(None, ms, true);
     } else {
         let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
+        #[cfg(feature = "viewport-tests")]
+        if let Some(probe) = &mut session.probe {
+            probe.pressed(&name);
+        }
         session.process_input(Some(&name), 0, false);
     }
     session.frame.as_ptr()
