@@ -620,6 +620,23 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
     assert_eq!(frame(&run)["resumed"], false);
     assert_eq!(run.tick, 1);
 
+    // A single OS poll can contain several queued keys. The fresh
+    // report must survive all of them. No extra tick or second credit.
+    run.state.last_save_time -= 3600;
+    for key in [c"Left", c"Right"] {
+        unsafe { quest_poll(&mut run, key.as_ptr(), 0) };
+        assert_eq!(frame(&run)["resumed"], false);
+        assert!(!matches!(
+            run.ui.overlay,
+            GameOverlay::OfflineWelcome { .. }
+        ));
+    }
+    unsafe { quest_poll(&mut run, std::ptr::null(), 0) };
+    assert!(matches!(run.ui.overlay, GameOverlay::OfflineWelcome { .. }));
+    assert_eq!(frame(&run)["resumed"], true);
+    assert_eq!(run.tick, 1);
+    run.input("Enter");
+
     // The first callback after waking can also be a real-time frame.
     run.state.last_save_time -= 3600;
     unsafe { quest_input(&mut run, c"".as_ptr(), 3_600_000) };
@@ -863,4 +880,160 @@ fn ticker_keeps_native_item_colors_glyphs_and_fractional_scroll() {
         )
         .unwrap();
     }
+}
+
+#[test]
+fn reels_project_every_catch_in_order_even_when_the_session_ends() {
+    let mut run = Session::new();
+    run.state.active_fishing = Some(quest::fishing::generate_fishing_session(&mut rand::rng()));
+    let mut observed = vec![];
+    let mut frames = Vec::new();
+    let first = preview(&mut run);
+    let n = first["fish"]["total"].as_u64().unwrap();
+    assert_eq!(
+        first["fish"]["ticksLeft"],
+        run.state.active_fishing.as_ref().unwrap().ticks_remaining
+    );
+    frames.push(first);
+    use quest::fishing::{CASTING_TICKS_MAX, REELING_TICKS_MAX, WAITING_TICKS_MAX};
+    let limit = 2 + n * u64::from(CASTING_TICKS_MAX + WAITING_TICKS_MAX + REELING_TICKS_MAX);
+    let mut end = None;
+    for _ in 0..limit {
+        let events = run.tick_game();
+        let reported: Vec<Value> = events
+            .iter()
+            .filter_map(|event| match event {
+                TickEvent::FishCaught {
+                    fish_name, rarity, ..
+                } if !fish_name.contains(" fish at ") => Some(json!([fish_name, rarity.name()])),
+                _ => None,
+            })
+            .collect();
+        run.render(events);
+        let next = frame(&run);
+        assert_eq!(next["catches"], json!(reported));
+        observed.extend(reported);
+        let done = next["fish"].is_null();
+        frames.push(next);
+        if done {
+            end = Some(frames.len() - 1);
+            break;
+        }
+    }
+    assert_eq!(observed.len() as u64, n);
+    let last = end.expect("game never finished the session");
+    assert_eq!(frames[last]["catches"][0], observed.last().unwrap().clone());
+    assert_eq!(run.state.fishing.total_fish_caught as u64, n);
+    assert_eq!(preview(&mut run)["catches"], json!([]));
+    if std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
+        for _ in 0..33 {
+            let events = run.tick_game();
+            run.render(events);
+            frames.push(frame(&run));
+        }
+        let first_hit = frames
+            .iter()
+            .position(|v| v["catches"][0].is_array())
+            .unwrap();
+        let dir = std::path::Path::new("../Saved/ArtReview");
+        std::fs::create_dir_all(dir).unwrap();
+        for (name, lo, hi) in [
+            ("CastAgain", first_hit.saturating_sub(34), first_hit + 30),
+            ("LastReel", last.saturating_sub(29), last + 32),
+        ] {
+            let take = frames[lo..=hi]
+                .iter()
+                .enumerate()
+                .map(|(i, s)| (format!("{i:05}"), s.clone()))
+                .collect();
+            std::fs::write(
+                dir.join(format!("{name}.json")),
+                Value::Object(take).to_string(),
+            )
+            .unwrap();
+        }
+    }
+}
+
+#[test]
+fn double_reels_do_not_drop_the_first_fish_or_invent_a_legendary() {
+    let mut run = Session::new();
+    run.render(vec![
+        TickEvent::FishCaught {
+            fish_name: "Perch".into(),
+            rarity: quest::Rarity::Common,
+            message: "Caught Perch [Common]! +5 XP".into(),
+        },
+        TickEvent::FishCaught {
+            fish_name: "Trout".into(),
+            rarity: quest::Rarity::Magic,
+            message: "Caught Trout [Uncommon]! +20 XP (DOUBLE!)".into(),
+        },
+    ]);
+    let v = frame(&run);
+    assert_eq!(
+        v["catches"],
+        json!([["Perch", "Common"], ["Trout", "Magic"]])
+    );
+    assert_eq!(v["landed"], false);
+    assert_eq!(v["notice"], "Caught Trout [Uncommon]! +20 XP (DOUBLE!)");
+    assert_eq!(preview(&mut run)["catches"], json!([]));
+}
+
+#[test]
+fn action_poll_uses_the_original_capped_step_before_the_welcome_report() {
+    use quest::challenges::{
+        flappy::{FlappyBirdDifficulty, FlappyBirdGame},
+        ActiveMinigame,
+    };
+    let Some(_root) = isolated_profile(
+        "regression::action_poll_uses_the_original_capped_step_before_the_welcome_report",
+    ) else {
+        return;
+    };
+    let manager = quest::character::manager::CharacterManager::new().unwrap();
+    manager
+        .save_character(&fixtures::fresh("Orin", Utc::now().timestamp()))
+        .unwrap();
+    let mut run = Session::new();
+    run.resume().unwrap();
+    run.input("Enter");
+    preview(&mut run);
+    let mut direct = Session::new();
+    for s in [&mut direct, &mut run] {
+        s.state.active_minigame = Some(ActiveMinigame::FlappyBird(FlappyBirdGame::new(
+            FlappyBirdDifficulty::Novice,
+        )));
+    }
+    let motion = |s: &Session| {
+        let Some(ActiveMinigame::FlappyBird(g)) = &s.state.active_minigame else {
+            panic!("expected the active board")
+        };
+        (g.waiting_to_start, g.bird_y, g.bird_velocity, g.flap_timer)
+    };
+    run.state.last_save_time -= 3600;
+    for key in [c"SpaceBar", c"SpaceBar"] {
+        direct.input(key.to_str().unwrap());
+        unsafe { quest_poll(&mut run, key.as_ptr(), 0) };
+        assert_eq!(motion(&run), motion(&direct));
+        assert_eq!(frame(&run)["resumed"], false);
+    }
+    assert!(!motion(&run).0);
+    let launched = motion(&run);
+    direct.realtime(3_600_000);
+    unsafe { quest_poll(&mut run, std::ptr::null(), 3_600_000) };
+    assert_ne!(launched, motion(&run));
+    assert_eq!(motion(&run), motion(&direct));
+    assert_eq!(frame(&run)["resumed"], true);
+    assert_eq!(
+        frame(&run)["panel"]["board"]["alert"]["mode"],
+        "OfflineWelcome"
+    );
+    assert_eq!(run.tick, 0);
+    unsafe {
+        quest_poll(&mut run, c"Escape".as_ptr(), 0);
+        quest_poll(&mut run, std::ptr::null(), 0);
+    }
+    assert_eq!(motion(&run), motion(&direct));
+    assert_eq!(frame(&run)["resumed"], false);
 }

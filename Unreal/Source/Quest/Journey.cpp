@@ -77,6 +77,9 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
         // delayed, the session continues to receive the original ticks.
         const float Recover = Contested ? .25f : .58f;
         TravelStart = Clock + FMath::Max(0.f, Recover - FMath::Min(HitTime, HurtTime));
+        // Let the last catch break the water before the pier starts sliding.
+        if (FromScene.Z == 1 && !Contested && !Landings.IsEmpty())
+            TravelStart = FMath::Max(TravelStart, float(Landings.Last().At + .38));
     }
     else
     {
@@ -103,7 +106,7 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
             ShoreLights = Section->ProcVertexBuffer;
     Dust.Apply(Motes, Arriving);
     DressChamber(Room, true, false);
-    LineTime = -1;
+    PolePhase.Reset();
     ShoreFrame = -1;
     TravelPose();
     if (!Move)

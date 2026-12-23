@@ -471,8 +471,12 @@ void AMeadowHUD::DrawInterface()
         if (Book->TryGetNumberField(TEXT("sg"),Shards)) Wallet += TEXT("     ") + Count(Shards) + TEXT(" SG");
         Label(Wallet.TrimStartAndEnd(),800,731,17,Paper,true);
         FString Pending;
-        if (Waiting) Pending += FString::Printf(TEXT("%d challenges"),Waiting);
-        if (Unread) Pending += (Waiting?TEXT("    /    "):FString()) + FString::Printf(TEXT("%d new awards"),Unread);
+        if (Waiting) Pending += Waiting == 1 ? TEXT("1 challenge") : FString::Printf(TEXT("%d challenges"), Waiting);
+        if (Unread)
+        {
+            if (Waiting) Pending += TEXT("    /    ");
+            Pending += Unread == 1 ? TEXT("1 new award") : FString::Printf(TEXT("%d new awards"), Unread);
+        }
         if (Pending.IsEmpty() && Book->GetBoolField(TEXT("canPrestige"))) Pending=TEXT("Prestige available");
         Label(Pending,800,800,16,Jade,true);
         if (!Sheet && !Run.Object(TEXT("panel")))
@@ -507,8 +511,10 @@ void AMeadowHUD::DrawInterface()
         Label(Ratio(Caught, Total) + TEXT(" caught"), 1480, 741, 19, Paper, true);
         Meter(1051, 766, 490, 13, Caught, Total, Blue);
         const auto Last = Fish->GetStringField(TEXT("last"));
-        Label(Last.IsEmpty() ? TEXT("Watching the float") : TEXT("Last catch     /     ") + Last, 1051, 805,
-              19, Mist);
+        const auto Hint = Foe == TEXT("Casting") ? TEXT("Sending out the line")
+                        : Foe == TEXT("Reeling") ? TEXT("A bite on the line")
+                                                : TEXT("Watching the float");
+        Label(Last.IsEmpty() ? Hint : TEXT("Last catch     /     ") + Last, 1051, 805, 19, Mist);
     }
     else if (!Model.IsEmpty())
     {

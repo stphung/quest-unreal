@@ -230,7 +230,7 @@ impl Session {
             format!("+{:.1}%", bonus * 100.)
         };
         json!({
-            "spot":session.spot_name,"phase":format!("{:?}",session.phase),
+            "spot":session.spot_name,"phase":format!("{:?}",session.phase),"ticksLeft":session.ticks_remaining,
             "total":session.total_fish,"caught":session.fish_caught.len(),
             "last":session.fish_caught.last().map(|a|a.name.as_str()).unwrap_or_default(),
             "rank":fishing.rank, "tier":fishing.rank_name(), "maxRank":max,

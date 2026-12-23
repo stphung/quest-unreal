@@ -1059,3 +1059,80 @@ fn generated_fishing_spots_keep_their_names_in_unreal() {
         .unwrap();
     }
 }
+
+// Exercise the ordinary catches as real double-reel events. Only the
+// pre-existing angler and completed Dock are fixtures. No forced fish,
+// fabricated countdown, reward, catch message or rig-specific game state.
+#[test]
+#[ignore = "full species coverage through the seeded Rust fishing loop"]
+fn every_species_survives_a_double_reel_in_order() {
+    use quest::fishing::{
+        generate_fishing_session, FishingPhase, FISH_NAMES_COMMON, FISH_NAMES_EPIC,
+        FISH_NAMES_LEGENDARY, FISH_NAMES_RARE, FISH_NAMES_UNCOMMON,
+    };
+    use std::collections::BTreeSet;
+    let mut missing: BTreeSet<_> = [
+        FISH_NAMES_COMMON,
+        FISH_NAMES_UNCOMMON,
+        FISH_NAMES_RARE,
+        FISH_NAMES_EPIC,
+        FISH_NAMES_LEGENDARY,
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let mut rng = StdRng::seed_from_u64(536);
+    let mut reels = 0;
+    for _ in 0..2048 {
+        let mut s = fisher(BASE_MAX_FISHING_RANK + 1);
+        s.state.active_fishing = Some(generate_fishing_session(&mut rng));
+        for _ in 0..200 {
+            let current = s.state.active_fishing.as_ref().unwrap();
+            if current.phase == FishingPhase::Reeling && current.ticks_remaining == 1 {
+                break;
+            }
+            seeded_tick(&mut s, &mut rng);
+            dismiss(&mut s);
+        }
+        let before = frame(&mut s, Vec::new());
+        let events = seeded_tick(&mut s, &mut rng);
+        let landed = frame(&mut s, events);
+        let actual = &s.state.active_fishing.as_ref().unwrap().fish_caught;
+        assert_eq!(actual.len(), 2);
+        assert_eq!(landed["catches"].as_array().unwrap().len(), 2);
+        reels += 1;
+        let mut new_names = vec![];
+        for (idx, fish) in actual.iter().enumerate() {
+            assert_eq!(landed["catches"][idx][0], fish.name);
+            if missing.remove(fish.name.as_str()) {
+                new_names.push(fish.name.clone());
+            }
+        }
+        if !new_names.is_empty() && std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
+            let mut take = Shots::from([("00000".into(), before), ("00001".into(), landed)]);
+            for index in 2..=11 {
+                dismiss(&mut s);
+                let events = seeded_tick(&mut s, &mut rng);
+                take.insert(format!("{index:05}"), frame(&mut s, events));
+            }
+            let out = std::path::Path::new("../Saved/ArtReview");
+            fs::create_dir_all(out).unwrap();
+            for name in new_names {
+                let id: String = name
+                    .chars()
+                    .filter(|ch| ch.is_ascii_alphanumeric())
+                    .collect();
+                fs::write(
+                    out.join(format!("Reel{id}.json")),
+                    serde_json::to_vec(&take).unwrap(),
+                )
+                .unwrap();
+            }
+        }
+        if missing.is_empty() {
+            break;
+        }
+    }
+    assert!(missing.is_empty(), "Missing {missing:?}");
+    eprintln!("Replayed {reels} double catches with all 25 ordinary species");
+}

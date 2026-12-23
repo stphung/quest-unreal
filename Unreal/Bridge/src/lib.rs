@@ -111,6 +111,24 @@ impl Session {
         }
     }
 
+    // The CLI polls all queued keys first, then one elapsed action frame,
+    // then checks wall time for suspend. Checking on each key instead
+    // allowed a second buffered key to dismiss a brand new wake report.
+    fn process_input(&mut self, key: Option<&str>, ms: u64, end_of_poll: bool) {
+        self.with_files(|s| {
+            if let Some(name) = key {
+                s.input(name);
+            }
+            if end_of_poll {
+                if ms > 0 {
+                    s.realtime(ms);
+                }
+                s.resume_from_sleep();
+            }
+            s.render(Vec::new());
+        });
+    }
+
     fn step(&mut self) {
         let events = if self.resume_from_sleep() || self.ui.blocking() || self.advance_surge() {
             Vec::new()
@@ -157,6 +175,7 @@ impl Session {
             .iter()
             .any(|event| matches!(event, TickEvent::StormLeviathanCaught));
         let mut landing_reward = String::new();
+        let mut catches = Vec::new();
         for event in events {
             if let TickEvent::SubzoneBossDefeated { result, .. } = &event {
                 use quest::zones::BossDefeatResult::*;
@@ -222,8 +241,22 @@ impl Session {
                         landing_reward = reward.to_owned();
                     }
                 }
+                // The last fish ends the session in the same tick. Double
+                // catches and rank ups can also supersede the notice.
+                TickEvent::FishCaught {
+                    fish_name,
+                    rarity,
+                    message,
+                } => {
+                    // Quest also categorizes the "Caught N fish at ..." summary as
+                    // FishCaught. Preserve the event, including the terminal's counters,
+                    // but only draw a fish for individual catches with a rarity tag.
+                    if message.contains(" [") {
+                        catches.push(json!([fish_name, rarity.name()]));
+                    }
+                    notice = message;
+                }
                 TickEvent::FishingRankUp { message }
-                | TickEvent::FishCaught { message, .. }
                 | TickEvent::DungeonRoomEntered { message, .. }
                 | TickEvent::FishingItemFound { message, .. } => notice = message,
                 TickEvent::DungeonKeyFound => notice = "Dungeon key found".into(),
@@ -325,7 +358,7 @@ impl Session {
             "boss": z.fighting_boss, "kills": z.kills_in_subzone, "target": KILLS_FOR_BOSS,
             "zone": zone.name, "place": sub.name, "guardian": sub.boss.name,
             "next":zone.subzones.get(sub.id as usize).map(|next|next.name).unwrap_or(""),
-            "sceneColor":u32::from_be_bytes([0,r,g,b]),"fish":fish,"dungeon":dungeon,"panel":panel,
+            "sceneColor":u32::from_be_bytes([0,r,g,b]),"fish":fish,"catches":catches,"dungeon":dungeon,"panel":panel,
             "archetype":e.map(|v|format!("{:?}",quest::enemy_sprites::get_archetype_for_enemy(&v.name,zone.id))).unwrap_or_default(),
             "saveWarning":self.ui.profiles.save_warning,
             "resumed":resumed,"quit":self.ui.quit,"actions":actions.join("     "),"realtime":quest::main_helpers::scene::is_realtime_minigame(s),
@@ -367,19 +400,35 @@ pub unsafe extern "C" fn quest_input(
     ms: u64,
 ) -> *const c_char {
     let session = unsafe { &mut *session };
-    session.with_files(|session| {
-        if ms > 0 {
-            // Match the terminal's order on wake. Each original game caps
-            // its own physics step before Quest checks for suspension.
-            session.realtime(ms);
-            session.resume_from_sleep();
-        } else {
-            let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
-            session.input(&name);
-            session.resume_from_sleep();
-        }
-        session.render(Vec::new());
-    });
+    if ms > 0 {
+        session.process_input(None, ms, true);
+    } else {
+        let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
+        session.process_input(Some(&name), 0, true);
+    }
+    session.frame.as_ptr()
+}
+
+/// Send one of the viewport's ordered presses. A null key ends the poll,
+/// with the elapsed real-time interval if an action game was active.
+/// Keep quest_input above for one-shot test and recording clients.
+///
+/// # Safety
+/// A live session on its owning worker. Supply either null or a NUL-terminated
+/// UTF-8 key. Copy the returned snapshot before the next call.
+#[no_mangle]
+pub unsafe extern "C" fn quest_poll(
+    session: *mut Session,
+    key: *const c_char,
+    ms: u64,
+) -> *const c_char {
+    let session = unsafe { &mut *session };
+    if key.is_null() {
+        session.process_input(None, ms, true);
+    } else {
+        let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
+        session.process_input(Some(&name), 0, false);
+    }
     session.frame.as_ptr()
 }
 

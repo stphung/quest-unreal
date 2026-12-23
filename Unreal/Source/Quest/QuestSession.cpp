@@ -53,7 +53,7 @@ class FQuestSession::FOwner final : public FRunnable
             FPlatformProcess::GetDllExport(Library, TEXT("quest_stop")));
         Step = reinterpret_cast<decltype(Step)>(FPlatformProcess::GetDllExport(Library, TEXT("quest_step")));
         Input =
-            reinterpret_cast<decltype(Input)>(FPlatformProcess::GetDllExport(Library, TEXT("quest_input")));
+            reinterpret_cast<decltype(Input)>(FPlatformProcess::GetDllExport(Library, TEXT("quest_poll")));
         if (!Start || !StopSession || !Step || !Input)
             return false;
         Thread = FRunnableThread::Create(this, TEXT("Quest Session"), 8 * 1024 * 1024, TPri_Normal);
@@ -78,8 +78,9 @@ class FQuestSession::FOwner final : public FRunnable
                 Game = Start();
             const char *Data = nullptr;
             if (Game)
-                Data =
-                    (Action == EAction::Input) ? Input(Game, TCHAR_TO_UTF8(*Name), Milliseconds) : Step(Game);
+                Data = Action == EAction::Input
+                           ? Input(Game, Name.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*Name), Milliseconds)
+                           : Step(Game);
             Result = Data ? FString(UTF8_TO_TCHAR(Data)) : FString();
             Finished = FPlatformTime::Seconds();
             Done->Trigger();

@@ -83,6 +83,13 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
     if (XP)
         Mark(EKind::Award, XP);
 
+    const Trials::List *Catches = nullptr;
+    if (Active && Now->TryGetArrayField(TEXT("catches"), Catches))
+        for (int I = 0; I < Catches->Num(); ++I)
+        {
+            const auto &Fish = (*Catches)[I]->AsArray();
+            Landings.Add({When, Fish[0]->AsString(), Fish[1]->AsString(), I, Catches->Num()});
+        }
     const bool Landing = Flag(Now, TEXT("landed"));
     FString Message = String(Now, TEXT("notice"));
     if (OldLevel != Run.Number(TEXT("level")))
@@ -105,6 +112,8 @@ void AMeadowHUD::CombatPose()
         NoticeTime = HitTime = HurtTime = 100;
         LegendaryNotice = false;
         Messages.Reset();
+        Landings.Reset();
+        PolePhase.Reset();
         Numbers.Reset();
         Blows.Reset();
     }
@@ -129,6 +138,7 @@ void AMeadowHUD::CombatPose()
         }
         Messages.RemoveAt(0, 1, EAllowShrinking::No);
     }
+    Landings.RemoveAll([&](const auto &Fish) { return PresentTime - Fish.At >= .83; });
     Numbers.RemoveAll([&](const auto &N) { return PresentTime - N.At > 1.15; });
     for (const auto &Blow : Blows)
     {

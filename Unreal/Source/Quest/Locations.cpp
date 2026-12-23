@@ -517,25 +517,58 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
     }
 }
 
-void Rod(Mesh &M)
+V Rod(Mesh &M, double Load, double Crank)
 {
-    M.Stem(V(0, 0, -28), Up * 27, 3.2, 3.1, Ash);
-    M.Stem(Up * 27, Up * 213, 2.7, 1, 0xcc883e);
-    M.Oval(V(-4, 0, -15), V(4, 8, 8), Brass);
-    for (int I : {24, 48, 116, 171, 208})
-        M.Stem(Up * I, Up * (I + 4), 3.1 - I * .008, 3.1 - I * .008, Iron);
+    // Keep the handle rigid in the palms. Bend the rest of the blank with
+    // increasing curvature and re-use its exact endpoint as the line origin.
+    M.Stem(V(0, 0, -28), Up * 27, 3.2, 3.1, Ash, 12);
+    M.Stem(-Up * 28, -Up * 25, 4., 4., Brass);
+    M.Stem(-Up * 22, -Up * 9, 3.5, 3.5, Finish(0x692e21));
+    M.Stem(-Up * 9, Up * 23, 3.6, 3.4, Finish(0xa65e35));
+    const V Reel = Front * 5 - Up * 12;
+    M.Stem(Reel - Front * 3, Reel + Front * 4, 7.9, 8., Iron, 16);
+    M.Stem(Reel + Front * 4, Reel + Front * 6, 8., 7.3, Brass, 16);
+    M.Stem(Reel + Front * 6, Reel + Front * 6.6, 5.4, 5.4, Ash, 16);
+    const V Grip = Reel + Front * 7 + Right * (cos(Crank) * 8) + Up * (sin(Crank) * 8);
+    M.Stem(Reel + Front * 7, Grip, 1.6, 1.6, Brass);
+    M.Stem(Grip, Grip + Front * 6, 2.4, 2.2, Ash);
+    M.Stem(Up * 23, Up * 28, 3.9, 3.3, Brass);
+    constexpr int Pieces = 24;
+    V Points[Pieces + 1] = {Up * 27};
+    auto Tangent = [Load](double T) {
+        const double Angle = Load * .83 * T * T;
+        return Up * cos(Angle) + Right * sin(Angle);
+    };
+    for (int I = 1; I <= Pieces; ++I)
+        Points[I] = Points[I-1] + Tangent((I - .5) / Pieces) * (186. / Pieces);
+    M.Patch(11, Pieces + 1, [&](int I, int J) {
+        const double Angle = I * UE_DOUBLE_PI / 5., T = double(J) / Pieces;
+        const V Normal = V(1, 0, 0) * cos(Angle) + (Tangent(T) ^ V(1, 0, 0)) * sin(Angle);
+        const Finish Cane = Finish(0xd18e44).Shade(.83 + .19 * cos(Angle * 3 + T));
+        return Mesh::PatchSample{Points[J] + Normal * (2.75 - T * 1.69), Normal, Cane};
+    });
+    for (int J : {3, 11, 18, 23})
+    {
+        const V D = Tangent(double(J) / Pieces);
+        const double R = 3.25 - J * .064;
+        M.Stem(Points[J], Points[J] + D * 4, R, R, Iron, 10);
+        M.Stem(Points[J] + D * 4, Points[J] + D * 5, R, R, Brass, 10);
+    }
+    return Points[Pieces];
 }
-void CastLine(Mesh &M, V Tip, double Time, bool Reel, double Reach)
+
+void CastLine(Mesh &M, V Tip, double Time, double Tension, double Reach)
 {
-    double Bob = sin(Time * (Reel ? 16. : 3.));
-    V Float(-45, (Reel ? 162 : 205) + 8 * sin(Time * 2), -25 + (Reel ? 7 : 3) * Bob);
-    // The float travels out from the pole on cast and back on departure.
-    Float = FMath::Lerp(Tip, Float, Reach) + Right * (59 * sin(UE_DOUBLE_PI * Reach));
+    const double Bob = FMath::Lerp(3. * sin(Time * 3), 7. * sin(Time * 16), Tension);
+    V Float(-45, 205 - 43 * Tension + 8 * sin(Time * 2), -25 + Bob);
+    const double Arc = sin(UE_DOUBLE_PI * Reach);
+    Float = FMath::Lerp(Tip, Float, Reach) + Right * (54 * Arc) + Up * (42 * Arc);
     V A = Tip;
     for (int I = 1; I <= 22; I++)
     {
         double F = I / 22.;
-        V B = FMath::Lerp(Tip, Float, F) + Right * (21 * Reach * sin(F * UE_DOUBLE_PI));
+        V B = FMath::Lerp(Tip, Float, F) + (Right * (14 - 10 * Tension) - Up * 9) *
+                                               (Reach * sin(F * UE_DOUBLE_PI));
         // A narrow cool edge lets the strand cross pale water and sky.
         const V Shade(1.65, .21, -.17);
         M.Stem(A + Shade, B + Shade, 1.09, 1.09, Finish(0x26354a, .91), 5);
@@ -560,10 +593,10 @@ void CastLine(Mesh &M, V Tip, double Time, bool Reel, double Reach)
                 M.Stem(P, Q, 1.35 - .011 * R, 1.35 - .011 * R, Finish(0xbcede0, .62, 0, .44), 4);
         }
     }
-    if (Reel)
+    if (Tension > .25)
         for (int J = 0; J < 19; J++)
         {
-            V P = Float + V(14 * sin(J), J * 3 - 27, 27 * abs(sin(Time * 6 + J)));
+            V P = Float + V(14 * sin(J), J * 3 - 27, 27 * Tension * abs(sin(Time * 6 + J)));
             M.Oval(P, V(1.3, 1.3, 3), Finish(0x99ffff, .34, 0, .26), 6);
         }
 }

@@ -240,7 +240,7 @@ void Board::Selection()
         Text(TEXT("Inspect the rules and rewards before you accept."), 1071, 671, 21, Mute, true, false);
         Keys({{TEXT("Up / Down"), TEXT("Browse")},
               {TEXT("Enter"), TEXT("Inspect")},
-              {TEXT("Esc"), TEXT("Return")}});
+              {TEXT("Esc / Tab"), TEXT("Return")}});
     }
     else
     {
@@ -291,7 +291,7 @@ void Board::Selection()
         Keys({{TEXT("Enter"), TEXT("Accept")},
               {TEXT("Up / Down"), TEXT("Difficulty")},
               {TEXT("D"), TEXT("Decline")},
-              {TEXT("Esc"), TEXT("Back")}});
+              {TEXT("Esc / Tab"), TEXT("Back")}});
     }
 }
 } // namespace Trials

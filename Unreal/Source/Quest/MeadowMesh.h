@@ -406,8 +406,12 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
               uint32 Hue, const FString &Destination);
 void Threshold(Mesh &M, Mesh &Mist, int Seed, bool Dungeon, bool Shore, bool Forest);
 void Portcullis(Mesh &M);
-void Rod(Mesh &M);
-void CastLine(Mesh &M, V Tip, double Time, bool Reel, double Reach);
+// Both the upright on the dock and Rowan's hand use this resting pole.
+inline const V RodSocket(-32, -80, 113);
+inline const FQuat DockAngle = FRotator(0., 0., 112.).Quaternion();
+V Rod(Mesh &M, double Load = 0, double Crank = 0);
+void CastLine(Mesh &M, V Tip, double Time, double Tension, double Reach);
+void LandFish(Mesh &M, const FString &Name, const FString &Rarity, double Age, int Index, int Count);
 void Landscape(Mesh &Ground, Mesh &Vista, Mesh &Pollen);
 struct Piece
 {

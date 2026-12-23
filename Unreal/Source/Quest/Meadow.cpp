@@ -355,6 +355,8 @@ void AMeadowHUD::BeginPlay()
     VistaPart = MakePart(false);
     MistPart = MakePart(false);
     LinePart = MakePart(false);
+    CatchPart = MakePart(false);
+    CatchPart->SetVisibility(false);
     RodPart = MakePart();
     Haze = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Haze.M_Haze"));
     Meadow::Mesh Pole;
@@ -363,8 +365,8 @@ void AMeadowHUD::BeginPlay()
     ContactShade = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Contact.M_Contact"));
     Meadow::Mesh Shade;
     Shade.GroundShade(0, -130, 93, 119, .57);
-    Shade.GroundShade(-21, -161, 42, 52, .87);
-    Shade.GroundShade(21, -89, 46, 57, .94);
+    LeadContact = MakePart(false);
+    RearContact = MakePart(false);
     auto *FootShade = MakePart(false);
     Shade.Apply(FootShade, ContactShade);
     FootShade->SetWorldLocation(FVector(0, 0, -2.3));
@@ -579,7 +581,9 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
         const FVector Offset = (Pivot - FootTurn.RotateVector(Pivot)) * (1 - Walk);
         const FVector Target =
             FVector(0, -131, -3) + RestAnkle + Offset +
-            FVector(0, FMath::Lerp(Lead ? Action.Step : 0., -3 + Sign * 31 * FootPhase - RestAnkle.Y, Walk),
+            // The lane already eases in and out via Road(). Do not
+            // ease the same displacement again beneath a planted sole.
+            FVector(0, (Lead ? Action.Step * (1 - Walk) : 0.) - 3 + Sign * 31 * FootPhase - RestAnkle.Y,
                     FMath::Lerp(Lead ? Action.Raise : 0., Arc * (14 + 3 * cos(UE_DOUBLE_PI * SwingT)), Walk));
 
         // Solve in three dimensions. The hips change yaw, lean and depth
@@ -606,6 +610,27 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
             ->SetWorldLocationAndRotation(Joint - Lower.RotateVector(RestKnee), Lower);
         (Lead ? LeadBoot : RearBoot)
             ->SetWorldLocationAndRotation(Ankle - FootTurn.RotateVector(RestAnkle), FootTurn);
+
+        // Use the actual heel and toe, including the turn about the ball
+        // of the rear foot. Keep the broad body penumbra under the pelvis.
+        const FVector Heel = Ankle + FootTurn.RotateVector({0, -10, -13});
+        const FVector Toe = Ankle + FootTurn.RotateVector({0, 33, -13});
+        const double Clearance = FMath::Max(0., FMath::Min(Heel.Z, Toe.Z) + 3.);
+        const double Fade = FMath::SmoothStep(0., 13., Clearance);
+        const double Roll = FMath::Clamp((Heel.Z - Toe.Z) / 38., -.42, .42);
+        const FVector Center = FMath::Lerp(Heel, Toe, .5 + Roll);
+        auto *Shadow = Lead ? LeadContact.Get() : RearContact.Get();
+        const int Opacity = FMath::RoundToInt(20. * (1 - .88 * Fade));
+        int32 &Painted = SoleOpacity[Lead ? 1 : 0];
+        if (Opacity != Painted)
+        {
+            Painted = Opacity;
+            Meadow::Mesh Contact(false);
+            Contact.GroundShade(0, 0, 38, 54, Opacity * .046);
+            Contact.Apply(Shadow, ContactShade);
+        }
+        Shadow->SetWorldLocationAndRotation({Center.X, Center.Y, -2.25}, FRotator(0, FootTurn.Rotator().Yaw, 0));
+        Shadow->SetWorldScale3D({1 + .17 * Fade, 1 - .8 * FMath::Abs(Roll), 1});
     }
 }
 
@@ -750,7 +775,7 @@ void AMeadowHUD::Pose()
     K.Hilt.Z += .5 * Aim;
     K.Blade -= Aim * (Short ? .35 : Spear || Great ? .2 : .28);
     K.Lean -= Aim * .057;
-    const Rowan::Weight Action = Rowan::Footwork(HitTime, Great, Heavy, Spear, Short);
+    Rowan::Weight Action = Rowan::Footwork(HitTime, Great, Heavy, Spear, Short);
     const float Flinch = Motion(HurtTime, ContactTime, .465) * (1 - Motion(HurtTime, .465, .74));
     const float Idle = sin(Clock * 2.6);
     const double Progress = Rowan::Road(WalkingPhase());
@@ -758,29 +783,60 @@ void AMeadowHUD::Pose()
     const double Cycle = Progress * StrideCount * 2 * UE_DOUBLE_PI * (FromScene.Z == 1 ? -1 : 1);
     const double Step = cos(Cycle - .16);
     const double BounceZ = 2.6 * cos(2 * Cycle - .47);
-    const double Shift = (K.Shift + Action.Shift) * (1 - Walk) - 7 * Flinch;
-    const FVector Base(2.6 * Walk * sin(Cycle) + Action.Cross * (1 - Walk), -131 + Shift,
-                       -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch);
-    const bool Retrieving = FromScene.Z == 1 && Travel < .29;
-    const double Grip = Retrieving ? 1 - Motion(Travel, .11, .29) : Fish ? Motion(Travel, .53, .77) : 0;
+    const bool AtPier = LastScene.Z == 1;
+    const bool Leaving = FromScene.Z == 1 && !AtPier && Travel < 1;
+    const bool Retrieving = Leaving && Travel < .34;
+    const double Grip = Retrieving ? 1 - Motion(Travel, .189, .34) : Fish ? Motion(Travel, .57, .72) : 0;
+    const double TakeRod = Leaving ? 1 - Motion(Travel, .064, .191) : Motion(Travel, .727, .84);
+    const FVector Dock = Meadow::RodSocket + (Leaving ? OtherGround : GroundPart)->GetComponentLocation();
+    const double LastCatch = Landings.IsEmpty() ? 1. : PresentTime - Landings.Last().At;
+    const double ReturnLine = (1 - Motion(Travel, 0, .10)) * (Landings.IsEmpty() ? 1 - Motion(Travel, 0, .10)
+                                                                         : 1 - Motion(LastCatch, 0, .204));
     const FString Phase = Fish ? Fish->GetStringField(TEXT("phase")) : FString();
     const bool Reel = Phase == TEXT("Reeling"), Cast = Phase == TEXT("Casting");
-    const double Lift = Retrieving ? 11 + 6 * Motion(Travel, 0, .17)
-                        : Reel     ? 11 + 3 * sin(Clock * 9)
-                        : Cast     ? 17 + 18 * sin(Clock * 5)
-                                   : 0;
+    if (Phase != PolePhase)
+    {
+        // The countdown is read once, on each real change of phase. One cast
+        // per Rust cast, even when the garden or gear shortens the action.
+        PolePhase = Phase;
+        PoleStart = Clock;
+        double Ticks = 0;
+        PhaseDuration = Fish && Fish->TryGetNumberField(TEXT("ticksLeft"), Ticks)
+                            ? FMath::Max(.001, Ticks * Run.Number(TEXT("tickMs")) * .001)
+                            : 1.;
+    }
+    const double Since = Clock - PoleStart;
+    const double Turn = FMath::Clamp(Since / PhaseDuration, 0., 1.);
+    const bool Recast = Cast && Fish->GetIntegerField(TEXT("caught")) > 0;
+    const double Toss = Recast ? Turn : Motion(Travel, .79, 1.);
+    const double Wind = Motion(Toss, 0, .42) * (1 - Motion(Toss, .42, .79));
+    const double Follow = Motion(Toss, .46, .78) * (1 - Motion(Toss, .78, 1));
+    const double Tension = Retrieving ? ReturnLine
+                             : Reel ? Motion(Turn, 0., .23)
+                             : Recast ? 1 - Motion(Turn, 0., .22) : 0.;
+    const double Tug = Reel ? sin(Since * 9.) : 0.;
+    const double Lift = Retrieving ? 13 + 4 * Motion(Travel, 0, .17)
+                                    : 19 * Wind - 4.6 * Follow + Tension * (14 + 3 * Tug);
+    const double Rest = Grip * (1 - Walk);
+    const double Breath = sin(Clock * 1.68);
+    Action.Heel += Rest * (6.5 + 2. * Breath + 5 * Follow - 3 * Tension);
+    const double Shift = (K.Shift + Action.Shift) * (1 - Walk) - 7 * Flinch +
+                         Rest * (-3.8 + 1.2 * Breath - .31 * Lift + 6 * Follow);
+    const FVector Base(2.6 * Walk * sin(Cycle) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind), -131 + Shift,
+                       -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch +
+                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow));
 
     // Keep the eyes on the target as the chest turns through the cut.
     // The loaded side of the ribcage counter-rotates against the leading leg.
-    const double Tilt = FMath::Lerp(FMath::Lerp(K.Lean + Action.Lean, 3.2, Walk), -1. - Lift * .46, Grip) +
+    const double Tilt = FMath::Lerp(FMath::Lerp(K.Lean + Action.Lean, 3.2, Walk), 2.8 - Lift * .54 + Follow * 4, Grip) +
                         .65 * Idle - 7 * Flinch;
     const double Twist = FMath::Lerp(
-        FMath::Lerp(K.Twist + 6 * Action.Coil - 10 * Action.Drive, 7. - 10 * Step, Walk), 5., Grip);
+        FMath::Lerp(K.Twist + 6 * Action.Coil - 10 * Action.Drive, 7. - 10 * Step, Walk), 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip);
     const double ActionWeight = (1 - Walk) * (1 - Grip);
     const FQuat Chest =
-        FRotator(-Action.Bank * 1.4 * ActionWeight + 3 * Walk * sin(Cycle), Twist, Tilt).Quaternion();
+        FRotator(-Action.Bank * 1.4 * ActionWeight + 3 * Walk * sin(Cycle) + Rest * (3 + .7 * Breath - 4 * Wind), Twist, Tilt).Quaternion();
     const FQuat Hips = FRotator(ActionWeight * Action.Bank + 2 * Walk * sin(Cycle),
-                                ActionWeight * Action.Yaw + 6 * Walk * Step + 6 * Flinch,
+                                ActionWeight * Action.Yaw + 6 * Walk * Step + 6 * Flinch + Rest * (5. - 9. * Wind + 4. * Follow),
                                 .56 * ActionWeight * Action.Lean - 3 * Flinch)
                            .Quaternion();
     const auto Space = EBoneSpaces::WorldSpace;
@@ -796,7 +852,7 @@ void AMeadowHUD::Pose()
     Spine.SetRotation(Chest * Hips.Inverse() * Spine.GetRotation());
     HeroRig->SetBoneTransformByName(TEXT("Spine"), Spine, Space);
     const auto Look = FRotator(0, FMath::Lerp(15., 7., Grip) + .20 * (Twist - 15),
-                               1 + .35 * Tilt + 6 * Grip + 1.3 * Idle - 5 * Flinch)
+                               1 + .35 * Tilt + Grip * (13. + Breath - 4. * Wind - 3. * Tension) + 1.3 * Idle - 5 * Flinch)
                           .Quaternion();
     auto Head = HeroRig->GetBoneTransformByName(TEXT("Head"), Space);
     Head.SetRotation(Look * Chest.Inverse() * Head.GetRotation());
@@ -813,11 +869,12 @@ void AMeadowHUD::Pose()
     const FVector Loose(-39, 8 + 34 * Pendulum, 91 + 9 * Pendulum * Pendulum + 3 * Pendulum);
     const FVector Carry(-40, 28 + 12 * Pendulum, 103 + 4 * Pendulum);
     const bool OnBack = Spear || Heavy;
-    const FVector Hook = OnBack ? FVector(-34, -34, 112) : FVector(-42, -6, 114);
+    const FVector Hook = OnBack ? FVector(-30, -39, 131) : FVector(-42, -6, 114);
     const double Unarmed = Motion(Holster, .7, 1);
     const FVector TravelHand = FMath::Lerp(FMath::Lerp(Carry, Hook, Motion(Holster, 0, .7)), Loose, Unarmed);
     FVector Target = FMath::Lerp(K.Hilt + FVector(0, -6 * Flinch, 1.7 * Idle + 4 * Flinch), TravelHand, Walk);
-    Target = FMath::Lerp(Target, FVector(-19, 59 - .92 * Lift, 137 + .61 * Lift + 2 * Idle), Grip);
+    const FVector RodHand(-24 - 5 * Wind, 54 - .87 * Lift + 6 * Follow, 128 + .94 * Lift + 1.7 * Breath);
+    Target = FMath::Lerp(Target, FMath::Lerp(Dock - Base, RodHand, TakeRod), Grip);
     const double Blade = FMath::Lerp(K.Blade + 1.2 * Idle, 108 + 4 * Step, Walk);
     const double CarryAngle = FMath::Lerp(Blade, 118., Motion(Holster, 0, .7));
     const double Yaw = FMath::Lerp(K.Yaw, 6., Walk) + (OnBack ? 0 : 174) * Holster;
@@ -825,12 +882,12 @@ void AMeadowHUD::Pose()
     if (OnBack && Holster > 0)
     {
         const FVector Axis = Spear ? Meadow::LanceAxis.GetSafeNormal() : FVector::UpVector;
-        const FQuat Stowed = Chest * FQuat::FindBetweenNormals(Axis, FVector(.14, -.53, .84).GetSafeNormal());
+        const FQuat Stowed = Chest * FQuat::FindBetweenNormals(Axis, FVector(.205, -.40, .92).GetSafeNormal());
         BladeRotation = FQuat::Slerp(BladeRotation, Stowed, Motion(Holster, .13, .82));
     }
     const double RodAngle =
-        66 - Lift * 1.65 + .9 * Idle - (Retrieving ? 0 : 39 * (1 - Motion(Travel, .84, .955)));
-    const auto RodRotation = FRotator(0, -6, RodAngle).Quaternion();
+        65 - Lift * 1.83 + .75 * Breath - (Retrieving ? 0 : 17 * (1 - Motion(Travel, .82, .95)));
+    const auto RodRotation = FQuat::Slerp(Meadow::DockAngle, FRotator(0, -6, RodAngle).Quaternion(), TakeRod);
     FQuat RightWrist = FQuat::Slerp(BladeRotation, FRotator(0, 0, 78 - 22 * Step).Quaternion(), Unarmed);
     RightWrist = FQuat::Slerp(RightWrist, RodRotation, Grip);
     const FVector Hand = PlaceArm(HeroRig, true, Base + Target, RightWrist, Arm, Vambrace, RightGlove, Chest);
@@ -841,7 +898,7 @@ void AMeadowHUD::Pose()
     const FVector StrapOffset(-1, -4 - 15 * High, -3 - 10 * High);
     Shoulder->SetWorldLocationAndRotation(Arm->GetComponentLocation() + StrapOffset, Plate);
     const FVector HookPoint =
-        OnBack ? Origin + Chest.RotateVector(FVector(-10, -42, 106)) : Base + Hook;
+        OnBack ? Origin + Chest.RotateVector(FVector(-7, -50, 135)) : Base + Hook;
     const double Latched = Motion(Holster, .67, .78);
     Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
     Sword->SetVisibility(true);
@@ -890,24 +947,42 @@ void AMeadowHUD::Pose()
                                                     14 * Action.Drive * ActionWeight +
                                                     Walk * (12 + 3 * cos(Cycle * 2 - .76))));
 
-    const bool Casting = Fish && Travel > .69;
-    RodPart->SetVisibility(Casting || Retrieving);
-    const double Extension = Retrieving ? 1 - Motion(Travel, .13, .27) : Motion(Travel, .69, .82);
-    RodPart->SetWorldScale3D(FVector(1, 1, Extension));
-    const double LineReach = Retrieving ? 1 - Motion(Travel, 0, .14) : Motion(Travel, .88, .995);
-    LinePart->SetVisibility((Casting || Retrieving) && LineReach > 0);
-    if (Casting || Retrieving)
+    const bool Casting = Fish && Travel > .719;
+    const bool InHand = (Casting || Retrieving) && TakeRod > 0;
+    const bool ShowRod = AtPier || Leaving;
+    RodPart->SetVisibility(ShowRod);
+    const double Flight = Retrieving ? ReturnLine
+                             : Recast ? 1 - Motion(Turn, 0, .25) + Motion(Turn, .55, 1.)
+                                      : Motion(Travel, .87, .995);
+    const double LineReach = FMath::Clamp(Flight, 0., 1.);
+    LinePart->SetVisibility(InHand && LineReach > 0);
+    if (ShowRod)
     {
-        RodPart->SetWorldLocationAndRotation(Hand, RodRotation);
-        if (LinePart->IsVisible() && (Travel < 1 || Clock - LineTime >= 1. / 30 || LinePhase != Phase))
+        const auto Hold = Motion(TakeRod, 0, .2);
+        RodPart->SetWorldLocationAndRotation(InHand ? FMath::Lerp(Dock, Hand, Hold) : Dock, RodRotation);
+        // Keep the visible strand pinned to the flexing blank in every
+        // pose. Avoid a stale tip during swings at high refresh rates.
+        const double Load = TakeRod * (.15 + Tension * (.76 + .16 * Tug) + .36 * Wind - .63 * Follow);
+        Meadow::Mesh Pole;
+        const FVector Tip = Meadow::Rod(Pole, Load, Reel ? 9 * Since : 0.);
+        auto *RodMaterial = Leaving ? Departing.Get() : Arriving.Get();
+        Pole.Apply(RodPart, InHand ? Surface.Get() : static_cast<UMaterialInterface *>(RodMaterial));
+        if (InHand && LineReach > 0)
         {
-            LineTime = Clock;
-            LinePhase = Phase;
             Meadow::Mesh Line(false);
-            Meadow::CastLine(Line, RodPart->GetComponentTransform().TransformPosition({0, 0, 213}), Clock,
-                             Reel, LineReach);
+            Meadow::CastLine(Line, RodPart->GetComponentTransform().TransformPosition(Tip), Clock, Tension, LineReach);
             Line.Apply(LinePart, Surface);
         }
+    }
+    const bool ShowCatch = (Fish || (FromScene.Z == 1 && Travel < .49)) && !Landings.IsEmpty();
+    CatchPart->SetVisibility(ShowCatch);
+    if (ShowCatch)
+    {
+        Meadow::Mesh Landing;
+        for (const auto &Caught : Landings)
+            Meadow::LandFish(Landing, Caught.Name, Caught.Rarity, PresentTime - Caught.At,
+                             Caught.Index, Caught.Count);
+        Landing.Apply(CatchPart, Surface);
     }
 
     const float Size = Boss ? 1.13 : 1.;
@@ -1191,7 +1266,6 @@ void AMeadowHUD::Tick(float Dt)
             return;
         }
         FinishLiveStep(OldLevel);
-        LastRealtime = Run.CompletedAt;
         // Publish the opponent's reply before replaying buffered controls.
         // Cheap thinking-delay ticks can continue without losing a draw.
         bool StillThinking = false;
@@ -1225,7 +1299,11 @@ void AMeadowHUD::Tick(float Dt)
     auto CheckWake = [&]() {
         if (!Run.Flag(TEXT("resumed")))
             return;
-        LastStep = LastRealtime = FPlatformTime::Seconds();
+        LastStep = FPlatformTime::Seconds();
+        // Only selecting a character starts a new real-time clock. A
+        // suspension resets the regular tick, as in the terminal loop.
+        if (!WasRealtime)
+            LastRealtime = LastStep;
         Resumed = true;
     };
     for (const FString &KeyName : Pending)
@@ -1305,22 +1383,20 @@ void AMeadowHUD::Tick(float Dt)
             Sheet = HiddenUI = false;
     }
     const double Current = FPlatformTime::Seconds();
-    if (!Resumed && WasRealtime && Run.Flag(TEXT("realtime")))
+    const uint64 Elapsed = static_cast<uint64>(FMath::Max(0., Current - LastRealtime) * 1000.);
+    const bool Physics = WasRealtime && Elapsed >= uint64(Run.Number(TEXT("frameMs")));
+    if (!Pending.IsEmpty() || Physics)
     {
-        const uint64 Elapsed = static_cast<uint64>(FMath::Max(0., Current - LastRealtime) * 1000.);
-        if (Elapsed >= uint64(Run.Number(TEXT("frameMs"))))
-        {
-            Ready = Run.Send(TEXT(""), Elapsed);
-            if (!Ready)
-                return;
-            // Count serialization and drawing toward the next frame as
-            // they occur after Quest has already stepped the live board.
+        // A null key closes the entire poll in Rust. The terminal samples
+        // live mode before draining inputs and leaves its clock untouched
+        // between action games, including buffered accept/start presses.
+        Ready = Run.Send(TEXT(""), Physics ? Elapsed : 0);
+        if (!Ready)
+            return;
+        if (Physics)
             LastRealtime = Current;
-            CheckWake();
-        }
+        CheckWake();
     }
-    else
-        LastRealtime = Current;
     // Exactly one regular tick per interval, including during challenges.
     // Don't burst through simulated turns after sleeping or AI work.
     if (!Resumed && (FPlatformTime::Seconds() - LastStep) * 1000. >= Run.Number(TEXT("tickMs")))

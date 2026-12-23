@@ -29,6 +29,12 @@ struct Number
     double Amount;
     int Stack;
 };
+struct Catch
+{
+    double At;
+    FString Name, Rarity;
+    int Index, Count;
+};
 struct Notice
 {
     double At;
@@ -155,6 +161,9 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeadShin;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RearBoot;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeadBoot;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeadContact;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> RearContact;
+    int32 SoleOpacity[2] = {-1, -1};
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Arriving;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Departing;
     FIntVector LastScene = FIntVector::ZeroValue;
@@ -187,8 +196,10 @@ class AMeadowHUD : public AHUD
     bool AnimatedReview = false, Studying = false, Forms = false;
     Rowan::StrikePoint BladeTrace, MonsterTrace;
     FString Sequence;
-    FString LinePhase;
-    float LineTime = -1;
+    FString PolePhase;
+    float PoleStart = -1, PhaseDuration = 1;
+    TArray<QuestCombat::Catch> Landings;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> CatchPart;
     int64 ShoreFrame = -1;
     TArray<FProcMeshVertex> ShoreLights, DepartedShoreLights;
     double LastStep = 0, LastRealtime = 0;

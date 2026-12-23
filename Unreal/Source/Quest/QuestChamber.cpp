@@ -573,7 +573,7 @@ void Gallery(Mesh &M, Hall H)
 void Passage(Mesh &M)
 {
     M.Glow({0, 0, 183}, R * 164, U * 396, Finish(0x151a2a, 1, 0, .53));
-    M.Glow({0, 0, 201}, R * 67, U * 480, Finish(0x0d1424, 1, 0, .79));
+    M.Glow({0, 0, 201}, R * 76, U * 810, Finish(0x0d1424, 1, 0, 1));
     FRandomStream Dust(417);
     for (int K = 0; K < 22; ++K)
     {

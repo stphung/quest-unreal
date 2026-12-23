@@ -265,6 +265,19 @@ struct Landing : Scene
                 Ground.Stem(Post + Up * 89.7, Post + Up * 90, 8, 8, End, 13);
                 Eddy(Post, 28, Finish(Site.Shallows, .7, 0, .4));
             }
+        // Rest the pole in a fork at the end of the dock. It stays here
+        // when the character leaves, and moves with the outgoing deck.
+        const V Fork = RodSocket + DockAngle.GetUpVector() * 55;
+        const V Heel(Fork.X, Fork.Y, -4.);
+        Ground.Stem(Heel, Fork - Up * 5, 6.1, 4.1, Bark, 13);
+        Ground.Stem(Heel, Heel + Up * 9., 8., 7., Iron, 13);
+        Ground.Stem(Fork - Up * 24, Fork - Up * 13, 5., 5., Rope, 13);
+        for (int S : {-1, 1})
+        {
+            const V Seat = Fork + Front * (S * 6.);
+            Ground.Stem(Fork - Up * 11, Seat - Up * 2, 3.1, 2.1, Iron, 12);
+            Ground.Stem(Seat - Up * 2, Seat + Up * 8, 2.1, 1.7, Brass, 12);
+        }
         // Crooked lantern and iron hook on the far side of the walkway.
         const V Base(108, -457, 35), Cap = Base + V(-8, 14, 205);
         Ground.Stem(Base, Cap, 10, 6, Timber.Shade(.78), 13);
