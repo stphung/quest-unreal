@@ -12,7 +12,7 @@
   <div class="wrap top">
     <a class="brand" href="#progress" aria-label="Quest progress"><svg viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M30 5v9m-17-3 6 8M4 24l10 4m32 0 10-4M41 19l6-8M6 37h48M12 43h36M22 50h16M17 34a13 13 0 0 1 26 0"/><path d="m30 27 5 7H25z" fill="currentColor"/></svg>QUEST <span>ACT I</span></a>
     <nav aria-label="Report">
-      <a href="#progress">Progress</a><a href="#films">Videos</a><a href="#tests">Playtests</a><a href="#updates">Updates</a>
+      <a href="#progress">Progress</a><a href="#films">Videos</a><a href="#bestiary">Bestiary</a><a href="#tests">Playtests</a><a href="#updates">Updates</a>
     </nav>
     <div class="tools">
       <a href="Saved/Clips/Quest-Act-I.html" id="library" hidden target="_blank" rel="noopener">Chapters <span aria-hidden="true">↗</span></a>
@@ -44,6 +44,18 @@
     </div>
   </section>
   <section id="panel-films" hidden aria-label="Videos from playtests"></section>
+  <section id="panel-bestiary" hidden aria-label="Animated Bestiary">
+    <div class="sectionTitle">
+      <div>
+        <span id="formCount" class="eyebrow" aria-live="polite"></span>
+        <h1>Bestiary</h1>
+        <p>Compare six spellcasters from Act I. Each three-second clip shows the enemy enter, attack and react to Rowan’s counter.</p>
+      </div>
+      <label class="search"><input type="search" id="formFind" aria-label="Find an enemy, region or zone" placeholder="Enemy, region or zone number"></label>
+    </div>
+    <div id="formRoles" class="topics" role="group" aria-label="Enemy types"></div>
+    <div id="forms"></div>
+  </section>
   <section id="panel-tests" hidden aria-label="Playtest results"></section>
   <section id="panel-updates" hidden aria-label="Updates"></section>
   <noscript>Allow JavaScript in your browser to open this local report.</noscript>

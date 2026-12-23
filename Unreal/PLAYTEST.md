@@ -134,6 +134,8 @@ python3 Unreal/Tools/study_reel.py
 
 The combined film has seven weapon grips followed by 25 enemies. The wardrobe is a fitting for comparison. Both opponents use the animation code from the game. The actors repeat the same timings for comparison, independently of any actual combat. Verify the reel in motion, then point its report covers and chapter index at the new film together.
 
+The Bestiary in the report contains six excerpts from the spellcaster reel. Run `python3 Unreal/Tools/field_guide.py` on the recording machine to check each against the names in the Unreal log and verify the frame counts. The optional `--restore-missing` flag extracts missing excerpts from the existing recording. Additional enemy recordings are deferred.
+
 ## Review travel and attacks
 
 ```sh

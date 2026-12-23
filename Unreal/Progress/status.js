@@ -315,6 +315,111 @@ receiveQuestStatus({
       0,
       "Sigil Matrix",
       "0:35"
+    ],
+    "victory-Minesweeper-2": [
+      "victory-Minesweeper-2",
+      "Live-Minesweeper-2",
+      0,
+      "Trap Detection",
+      "0:26"
+    ],
+    "victory-ShardFusion-2": [
+      "victory-ShardFusion-2",
+      "Live-ShardFusion-2",
+      0,
+      "Shard Fusion",
+      "0:43"
+    ],
+    "victory-Gomoku-2": [
+      "victory-Gomoku-2",
+      "Live-Gomoku-2",
+      0,
+      "Five Stones",
+      "0:28"
+    ],
+    "victory-Morris-2": [
+      "victory-Morris-2",
+      "Live-Morris-2",
+      0,
+      "The Millkeeper's Game",
+      "0:43"
+    ],
+    "victory-RunicShift-2": [
+      "victory-RunicShift-2",
+      "Live-RunicShift-2",
+      0,
+      "Sigil Surge",
+      "0:19"
+    ],
+    "victory-Snake-2": [
+      "victory-Snake-2",
+      "Live-Snake-2",
+      0,
+      "Serpent's Path",
+      "0:53"
+    ],
+    "Form-InfernoHeart": [
+      "Form-InfernoHeart",
+      "Form-InfernoHeart",
+      0,
+      "Ember Elemental",
+      "0:03"
+    ],
+    "Form-PrismaticOne": [
+      "Form-PrismaticOne",
+      "Form-PrismaticOne",
+      0,
+      "Prism Elemental",
+      "0:03"
+    ],
+    "Form-AuroraLord": [
+      "Form-AuroraLord",
+      "Form-AuroraLord",
+      0,
+      "Wind Elemental Lord",
+      "0:03"
+    ],
+    "Form-TheOrigin": [
+      "Form-TheOrigin",
+      "Form-TheOrigin",
+      0,
+      "The Origin",
+      "0:03"
+    ],
+    "Form-GrandArchitect": [
+      "Form-GrandArchitect",
+      "Form-GrandArchitect",
+      0,
+      "The Grand Architect",
+      "0:03"
+    ],
+    "Form-TheUnmaker": [
+      "Form-TheUnmaker",
+      "Form-TheUnmaker",
+      0,
+      "The Unmaker",
+      "0:03"
+    ],
+    "victory-Jezzball-2": [
+      "victory-Jezzball-2",
+      "Live-Jezzball-2",
+      0,
+      "Containment Breach",
+      "0:11"
+    ],
+    "victory-FlappyBird-2": [
+      "victory-FlappyBird-2",
+      "Live-FlappyBird-2",
+      0,
+      "Skyward Gauntlet",
+      "1:00"
+    ],
+    "victory-Go-2": [
+      "victory-Go-2",
+      "Live-Go-2",
+      0,
+      "Territory Control",
+      "1:23"
     ]
   },
   "items": [
@@ -398,6 +503,15 @@ receiveQuestStatus({
       "summary": "Enemy families have their own movement, reactions and attacks.",
       "evidence": "All 151,760 generated encounter names and variants resolve to 282 enemy meshes. Movement was checked at two scales per mesh. Related enemies share models.",
       "media": "casts"
+    },
+    {
+      "id": "forms",
+      "name": "Full Bestiary recordings",
+      "area": "Combat & equipment",
+      "state": "hold",
+      "summary": "The report keeps six sample attacks. A recording of every creature is set aside.",
+      "media": "Form-InfernoHeart",
+      "evidence": "The six examples show different windups, attacks and reactions to Rowan. Automated checks still exercise all 282 enemy rigs at both scales. The recording list does not affect which enemies can appear in Act I."
     },
     {
       "id": "boss",
@@ -513,8 +627,8 @@ receiveQuestStatus({
       "name": "Live victories in Unreal",
       "summary": "14 of 14 games have verified wins in the running Unreal build.",
       "evidence": "Each win went through Unreal’s keyboard controls, the result screen and a reward check. Open Playtests for each game’s evidence. These are scripted input runs on isolated saves.",
-      "media": "victory-Sudoku-2",
-      "next": "Check the visible reward in the remaining 10 games."
+      "media": "victory-Go-2",
+      "next": "Check the field reward in Runic Lights."
     },
     {
       "id": "boards",
@@ -571,7 +685,7 @@ receiveQuestStatus({
       "state": "done",
       "name": "Import a terminal save",
       "summary": "Preview a folder or hero file and continue in a separate Unreal copy.",
-      "evidence": "All 107 checkpoints across 50 zones matched before play. Original files and timestamps stayed intact. The earlier name Imported Character works. If a hero’s name conflicts with a shared file, the preview shows both names and only the copy changes. Fishing rank and active dungeons carry over. Current casts and challenge boards reset. Older Loom data can reset. Act II heroes stay in terminal Quest.",
+      "evidence": "All 107 checkpoints across 50 zones matched before play. Original files and timestamps stayed intact. 48 save checks passed, including reopening a hero called Achievements without duplicating offline gains. If a hero’s name conflicts with a shared file, the preview shows both names and only the copy changes. Fishing rank and active dungeons carry over. Current casts and challenge boards reset. Older Loom data can reset. Act II heroes stay in terminal Quest.",
       "media": "guide-Import",
       "extra": [
         "earlier-names",
@@ -689,6 +803,83 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-22T23:39:34-08:00",
+      "Six examples retained",
+      "The full recording catalogue is set aside. The game keeps all 282 enemy models and the existing rig tests.",
+      "forms",
+      "Form-InfernoHeart"
+    ],
+    [
+      "2026-12-22T23:38:45-08:00",
+      "Win and reward verified in Territory Control",
+      "Novice · +1 Prestige Rank, +1,000 Stormglass. The reward shown after 122 scripted board commands matched the result screen.",
+      "live",
+      "victory-Go-2"
+    ],
+    [
+      "2026-12-22T23:36:33-08:00",
+      "Win and reward verified in Skyward Gauntlet",
+      "Novice · +500 Stormglass. The reward shown after 50 scripted board commands matched the result screen.",
+      "live",
+      "victory-FlappyBird-2"
+    ],
+    [
+      "2026-12-22T23:34:53-08:00",
+      "Win and reward verified in Containment Breach",
+      "Novice · +500 Stormglass. The reward shown after 16 scripted board commands matched the result screen.",
+      "live",
+      "victory-Jezzball-2"
+    ],
+    [
+      "2026-12-22T23:34:33-08:00",
+      "Bestiary · 6 forms in motion",
+      "Three elementals, the Origin, the Grand Architect and the Unmaker. These six examples come from the same animation review.",
+      "forms",
+      "Form-InfernoHeart"
+    ],
+    [
+      "2026-12-22T23:34:09-08:00",
+      "Win and reward verified in Serpent's Path",
+      "Master · +1 Prestige Rank, +4,000 Stormglass. The reward shown after 493 scripted board commands matched the result screen.",
+      "live",
+      "victory-Snake-2"
+    ],
+    [
+      "2026-12-22T23:32:39-08:00",
+      "Win and reward verified in Sigil Surge",
+      "Novice · +500 Stormglass. The reward shown after 29 scripted board commands matched the result screen.",
+      "live",
+      "victory-RunicShift-2"
+    ],
+    [
+      "2026-12-22T23:31:50-08:00",
+      "Win and reward verified in The Millkeeper's Game",
+      "Novice · +800 Stormglass. The reward shown after 67 scripted board commands matched the result screen.",
+      "live",
+      "victory-Morris-2"
+    ],
+    [
+      "2026-12-22T23:30:29-08:00",
+      "Win and reward verified in Five Stones",
+      "Novice · +800 Stormglass. The reward shown after 55 scripted board commands matched the result screen.",
+      "live",
+      "victory-Gomoku-2"
+    ],
+    [
+      "2026-12-22T23:29:25-08:00",
+      "Win and reward verified in Shard Fusion",
+      "Novice · +800 Stormglass. The reward shown after 128 scripted board commands matched the result screen.",
+      "live",
+      "victory-ShardFusion-2"
+    ],
+    [
+      "2026-12-22T23:28:05-08:00",
+      "Win and reward verified in Trap Detection",
+      "Novice · +500 Stormglass. The reward shown after 80 scripted board commands matched the result screen.",
+      "live",
+      "victory-Minesweeper-2"
+    ],
     [
       "2026-12-22T23:27:25-08:00",
       "Coming from terminal Quest",
@@ -1040,9 +1231,9 @@ receiveQuestStatus({
       "import"
     ],
     [
-      "4 / 14",
+      "13 / 14",
       "Rewards verified on screen",
-      "Every challenge passed a live input check. 14 have a live win. In 4 games the final offer also matched the reward displayed back in the field.",
+      "Every challenge passed a live input check. 14 have a live win. In 13 games the final offer also matched the reward displayed back in the field.",
       "live"
     ],
     [
@@ -1083,15 +1274,60 @@ receiveQuestStatus({
     ]
   ],
   "focus": {
-    "id": "import",
-    "label": "Player continuity",
-    "media": "guide-Import",
-    "title": "Coming from terminal Quest",
-    "body": "Watch Rowan return at Zone 50. The options for future terminal support are in the save import entry.",
-    "next": ""
+    "id": "live",
+    "label": "Live Unreal playtest",
+    "media": "victory-Go-2",
+    "title": "Territory Control",
+    "body": "Novice · +1 Prestige Rank, +1,000 Stormglass. The reward shown after 122 scripted board commands matched the result screen.",
+    "next": "Check the field reward in Runic Lights."
   },
-  "updated": "2026-12-22T23:27:25-08:00",
+  "updated": "2026-12-22T23:39:34-08:00",
   "videos": [
+    [
+      "victory-Go-2",
+      "Challenges",
+      "Novice · +1 Prestige Rank, +1,000 Stormglass. The reward shown after 122 scripted board commands matched the result screen."
+    ],
+    [
+      "victory-FlappyBird-2",
+      "Challenges",
+      "Novice · +500 Stormglass. The reward shown after 50 scripted board commands matched the result screen."
+    ],
+    [
+      "victory-Jezzball-2",
+      "Challenges",
+      "Novice · +500 Stormglass. The reward shown after 16 scripted board commands matched the result screen."
+    ],
+    [
+      "victory-Snake-2",
+      "Challenges",
+      "Master · +1 Prestige Rank, +4,000 Stormglass. The reward shown after 493 scripted board commands matched the result screen."
+    ],
+    [
+      "victory-RunicShift-2",
+      "Challenges",
+      "Novice · +500 Stormglass. The reward shown after 29 scripted board commands matched the result screen."
+    ],
+    [
+      "victory-Morris-2",
+      "Challenges",
+      "Novice · +800 Stormglass. The reward shown after 67 scripted board commands matched the result screen."
+    ],
+    [
+      "victory-Gomoku-2",
+      "Challenges",
+      "Novice · +800 Stormglass. The reward shown after 55 scripted board commands matched the result screen."
+    ],
+    [
+      "victory-ShardFusion-2",
+      "Challenges",
+      "Novice · +800 Stormglass. The reward shown after 128 scripted board commands matched the result screen."
+    ],
+    [
+      "victory-Minesweeper-2",
+      "Challenges",
+      "Novice · +500 Stormglass. The reward shown after 80 scripted board commands matched the result screen."
+    ],
     [
       "victory-Sudoku-2",
       "Challenges",
@@ -1141,51 +1377,6 @@ receiveQuestStatus({
       "victory-RunicLights",
       "Challenges",
       "Master · A test player sent 38 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
-      "victory-FlappyBird",
-      "Challenges",
-      "Novice · A test player sent 52 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
-      "victory-Jezzball",
-      "Challenges",
-      "Novice · A test player sent 10 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
-      "victory-Snake",
-      "Challenges",
-      "Master · A test player sent 428 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
-      "victory-RunicShift",
-      "Challenges",
-      "Novice · A test player sent 37 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
-      "victory-Go",
-      "Challenges",
-      "Novice · A test player sent 265 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
-      "victory-Morris",
-      "Challenges",
-      "Novice · A test player sent 92 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
-      "victory-Gomoku",
-      "Challenges",
-      "Novice · A test player sent 27 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
-      "victory-ShardFusion",
-      "Challenges",
-      "Novice · A test player sent 193 key presses through Unreal. The game counted the win after the reward was claimed."
-    ],
-    [
-      "victory-Minesweeper",
-      "Challenges",
-      "Novice · A test player sent 62 key presses through Unreal. The game counted the win after the reward was claimed."
     ],
     [
       "bay",
@@ -1317,7 +1508,10 @@ receiveQuestStatus({
     },
     "FlappyBird": {
       "tier": "Novice",
-      "proof": "victory-FlappyBird"
+      "proof": "victory-FlappyBird-2",
+      "reward": "+500 Stormglass",
+      "finish": 50.21,
+      "claim": 59.15
     },
     "Rune": {
       "tier": "Master",
@@ -1342,19 +1536,31 @@ receiveQuestStatus({
     },
     "Minesweeper": {
       "tier": "Novice",
-      "proof": "victory-Minesweeper"
+      "proof": "victory-Minesweeper-2",
+      "reward": "+500 Stormglass",
+      "finish": 16.95,
+      "claim": 25.78
     },
     "ShardFusion": {
       "tier": "Novice",
-      "proof": "victory-ShardFusion"
+      "proof": "victory-ShardFusion-2",
+      "reward": "+800 Stormglass",
+      "finish": 33.63,
+      "claim": 42.48
     },
     "Gomoku": {
       "tier": "Novice",
-      "proof": "victory-Gomoku"
+      "proof": "victory-Gomoku-2",
+      "reward": "+800 Stormglass",
+      "finish": 18.29,
+      "claim": 27.02
     },
     "Morris": {
       "tier": "Novice",
-      "proof": "victory-Morris"
+      "proof": "victory-Morris-2",
+      "reward": "+800 Stormglass",
+      "finish": 33.15,
+      "claim": 42.05
     },
     "Chess": {
       "tier": "Novice",
@@ -1365,19 +1571,31 @@ receiveQuestStatus({
     },
     "Go": {
       "tier": "Novice",
-      "proof": "victory-Go"
+      "proof": "victory-Go-2",
+      "reward": "+1 Prestige Rank, +1,000 Stormglass",
+      "finish": 75.14,
+      "claim": 82.5
     },
     "RunicShift": {
       "tier": "Novice",
-      "proof": "victory-RunicShift"
+      "proof": "victory-RunicShift-2",
+      "reward": "+500 Stormglass",
+      "finish": 9.26,
+      "claim": 18.06
     },
     "Snake": {
       "tier": "Master",
-      "proof": "victory-Snake"
+      "proof": "victory-Snake-2",
+      "reward": "+1 Prestige Rank, +4,000 Stormglass",
+      "finish": 44.0,
+      "claim": 52.81
     },
     "Jezzball": {
       "tier": "Novice",
-      "proof": "victory-Jezzball"
+      "proof": "victory-Jezzball-2",
+      "reward": "+500 Stormglass",
+      "finish": 2.71,
+      "claim": 10.06
     }
   },
   "chapters": {
@@ -1749,5 +1967,74 @@ receiveQuestStatus({
         "The Unmaker"
       ]
     ]
-  }
+  },
+  "bestiary": {
+    "InfernoHeart": {
+      "name": "Ember Elemental",
+      "role": "Field",
+      "zone": 5,
+      "sub": 1,
+      "region": "Volcanic Wastes",
+      "place": "Scorched Badlands",
+      "bones": 34,
+      "aliases": [],
+      "proof": "Form-InfernoHeart"
+    },
+    "PrismaticOne": {
+      "name": "Prism Elemental",
+      "role": "Other boss",
+      "zone": 7,
+      "sub": 2,
+      "region": "Crystal Caverns",
+      "place": "Prismatic Halls",
+      "bones": 34,
+      "aliases": [],
+      "proof": "Form-PrismaticOne"
+    },
+    "AuroraLord": {
+      "name": "Wind Elemental Lord",
+      "role": "Other boss",
+      "zone": 9,
+      "sub": 2,
+      "region": "Floating Isles",
+      "place": "Sky Bridges",
+      "bones": 34,
+      "aliases": [],
+      "proof": "Form-AuroraLord"
+    },
+    "TheOrigin": {
+      "name": "The Origin",
+      "role": "Zone guardian",
+      "zone": 50,
+      "sub": 5,
+      "region": "The Origin Thread",
+      "place": "The Origin Thread",
+      "bones": 65,
+      "aliases": [],
+      "proof": "Form-TheOrigin"
+    },
+    "GrandArchitect": {
+      "name": "The Grand Architect",
+      "role": "Zone guardian",
+      "zone": 43,
+      "sub": 5,
+      "region": "The Blueprint Halls",
+      "place": "The Grand Blueprint",
+      "bones": 49,
+      "aliases": [],
+      "proof": "Form-GrandArchitect"
+    },
+    "TheUnmaker": {
+      "name": "The Unmaker",
+      "role": "Other boss",
+      "zone": 42,
+      "sub": 3,
+      "region": "Heart of the Unraveling",
+      "place": "Unmaking Ground",
+      "bones": 51,
+      "aliases": [],
+      "proof": "Form-TheUnmaker"
+    }
+  },
+  "formCount": 282
 });

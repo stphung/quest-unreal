@@ -17,7 +17,7 @@ const one = id => data.items.find(item => item.id === id);
 const player = el('view');
 let data, version, pending, waiting = false;
 let statusFilter = '', area = '', query = '', filmFilter = '', updateFilter = '';
-const panels = ['progress','films','tests','updates'];
+const panels = ['progress','films','bestiary','tests','updates'];
 const states = {
     done:'Finished means the feature works in the Mac playtest and has the evidence shown here. Further art and animation refinements are still possible.',
     doing:'These are the remaining changes and checks currently being worked on.',
@@ -40,7 +40,7 @@ function proof(id) {
     return { poster, clip, time, title, length };
 }
 function kind(clip) {
-    if (clip && (clip.startsWith('Act-I-Combat') || /^(Hero|Enemy|Spell)Forms/.test(clip))) return 'Animation study';
+    if (clip && (clip.startsWith('Form-') || clip.startsWith('Act-I-Combat') || /^(Hero|Enemy|Spell)Forms/.test(clip))) return 'Animation study';
     if (clip === 'Act-I-Challenges') return 'Recorded challenge wins';
     if (clip === 'Act-I-Journeys') return 'Travel highlights';
     if (clip && clip.startsWith('Live-')) return 'Live Unreal playtest';
@@ -162,7 +162,10 @@ function openClip(id, chapter = null) {
         : 'Unreal renders the recorded Quest states at 30 frames per second.';
     const note = make('p','mediaNote', kind(clip) + ' · ' + caption + ' Silent video.');
     el('viewTitle').textContent = title;
-    media.replaceChildren(video,controls,note);
+    const actor = Object.values(data.bestiary || {}).find(x=>x.proof===id);
+    media.replaceChildren(video);
+    if (actor) media.append(formPlayer(video,actor));
+    media.append(controls,note);
     if (!player.open) player.showModal();
     video.onloadedmetadata = () => {
         video.currentTime = time;
@@ -250,6 +253,11 @@ function entry(item,open) {
             actions.append(button('small','View screenshot',()=>showStill(item.media,item.name,item.summary)));
         }
         if (item.extra) actions.append(button('link', item.extra[1], () => showStill(item.extra[0],item.name)));
+        if (['forms','enemies','boss'].includes(item.id)) {
+            const guide = make('a','link','See Bestiary →');
+            guide.href='#bestiary';
+            actions.append(guide);
+        }
         if (item.id === 'import') {
             const plan = make('a','link','Options for existing players →');
             plan.href = 'Progress/Continuing.html';
@@ -351,6 +359,119 @@ function topicsFor(container, filter, change, all, cssClass) {
     select(topics.has(filter) ? filter : '');
     return filters;
 }
+// The filtered result also defines the previous and next buttons in the
+// player. Keep the controls mounted while new batches arrive on disk.
+let formRole = '', formQuery = '', formList = [], formVersion = '';
+const roleNames = {'':'All samples', 'Zone guardian':'Zone guardians', 'Other boss':'Other bosses', 'Field':'Field', 'Dungeon':'Dungeon'};
+const roleKeys = Object.keys(roleNames);
+function showForms() {
+    if (el('panel-bestiary').hidden || !data) return;
+    const entries = Object.values(data.bestiary || {});
+    const key = JSON.stringify([entries, data.formCount, formQuery, formRole]);
+    if (key === formVersion) return;
+    formVersion = key;
+    const sorted = entries.sort((a,b) => roleKeys.indexOf(a.role)-roleKeys.indexOf(b.role)
+        || a.zone-b.zone || a.sub-b.sub || a.name.localeCompare(b.name));
+    const terms = formQuery.toLowerCase().trim().split(/\s+/);
+    const matched = sorted.filter(x => {
+        const text = [x.name,x.region,x.place,x.role,'zone',x.zone,...x.aliases].join(' ').toLowerCase();
+        return terms.every(q=>/^\d+$/.test(q) ? +q === x.zone : text.includes(q));
+    });
+    formList = matched.filter(x=>!formRole || x.role===formRole);
+    const filters = el('formRoles');
+    const active = filters.contains(document.activeElement) && document.activeElement;
+    filters.replaceChildren();
+    for (const [role,label] of Object.entries(roleNames)) {
+        const n = matched.filter(x=>!role || x.role===role).length;
+        if (role && !entries.some(x=>x.role===role)) continue;
+        const b = button('',label,()=>{formRole=role;showForms()});
+        b.setAttribute('aria-pressed',String(formRole===role));
+        b.dataset.role = role;
+        b.append(make('span','',String(n)));
+        filters.append(b);
+        if (active && active.dataset.role===role) b.focus({preventScroll:true});
+    }
+    el('formCount').textContent = entries.length+' selected attacks';
+    const grid = el('forms');
+    const current = document.activeElement?.closest('[data-form]')?.dataset.form;
+    grid.replaceChildren();
+    if (!formList.length) {
+        const blank = make('div','empty');
+        blank.append(make('p','','No filmed forms match.'),
+            button('small','Show all',()=>{formQuery=el('formFind').value='';formRole='';showForms()}));
+        grid.append(blank);
+        return;
+    }
+    for (const row of formList) {
+        const card = button('creature','',()=>openClip(row.proof));
+        card.dataset.form = row.proof;
+        card.setAttribute('aria-label','Watch '+row.name+' in '+row.region);
+        const frame = make('span','frame');
+        const icon = make('i','','▶');
+        icon.setAttribute('aria-hidden','true');
+        frame.append(picture(proof(row.proof).poster),icon);
+        const info = make('span','formInfo');
+        info.append(make('span','eyebrow',row.role+'  /  Zone '+row.zone),
+            make('strong','',row.name),make('span','desc',row.region+(row.place===row.region ? '' : '  ·  '+row.place)));
+        card.append(frame,info);
+        grid.append(card);
+        if (current===row.proof) card.focus({preventScroll:true});
+    }
+}
+el('formFind').oninput = e => {formQuery=e.target.value;showForms()};
+function formPlayer(video, row) {
+    const band = make('div','castNav');
+    const index = formList.findIndex(x=>x.proof===row.proof);
+    const controls = make('div','castActions');
+    const go = (offset) => {
+        const rate = video.playbackRate;
+        const loop = video.loop;
+        const dest = formList[(index + offset + formList.length) % formList.length];
+        video.pause();
+        video.onerror = null;
+        video.removeAttribute('src');
+        video.load();
+        openClip(dest.proof);
+        const next = el('inside').querySelector('video');
+        if (next) {
+            next.loop = loop;
+            next.playbackRate = rate;
+            el('loopStudy').setAttribute('aria-pressed',String(loop));
+            el(offset>0 ? 'nextActor':'prevActor').focus({preventScroll:true});
+        }
+    };
+    video.loop = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const loop = button('outline','Repeat',()=>{
+        video.loop = !video.loop;
+        loop.setAttribute('aria-pressed',String(video.loop));
+        if (video.loop && video.ended) video.play().catch(()=>{});
+    });
+    loop.id='loopStudy';
+    loop.setAttribute('aria-pressed',String(video.loop));
+    controls.append(loop);
+    if (index>=0 && formList.length>1 && !el('panel-bestiary').hidden) {
+        const prev = button('outline','‹  Previous',()=>go(-1));
+        const next = button('outline','Next  ›',()=>go(1));
+        prev.id='prevActor';next.id='nextActor';
+        controls.append(prev,make('span','desc',(index+1)+' / '+formList.length),next);
+    } else {
+        const link = make('a','link','See Bestiary →');
+        link.href='#bestiary';
+        link.onclick=()=>player.close();
+        controls.append(link);
+    }
+    const desc=make('div');
+    desc.append(make('div','eyebrow',row.role+'  /  Zone '+row.zone), make('p','',row.region+(row.place===row.region?'':' · '+row.place)));
+    band.append(desc,controls);
+    if (row.aliases.length) {
+        const names = make('details','also');
+        names.append(make('summary','','Also used for '+row.aliases.length+' other '+(row.aliases.length===1?'encounter':'encounters')),
+                     make('p','',row.aliases.join(' · ')));
+        band.append(names);
+    }
+    return band;
+}
+
 function extraPages() {
     heading('films','Videos from testing','Browse the latest captures or pick a topic. Use the chapter list to jump to a catch, an enemy or a weapon. Slow down a move or step through it frame by frame. All clips are silent.');
     const movies = make('div','filmGrid');
@@ -446,6 +567,7 @@ function route() {
         if (page===id) link.setAttribute('aria-current','page');
         else link.removeAttribute('aria-current');
     }
+    showForms();
     document.title = 'Quest · Act I ' + (page==='films' ? 'videos' : page);
     if (section.startsWith('item-') && one(section.slice(5))) {
         clear();
@@ -464,7 +586,7 @@ function receiveQuestStatus(next) {
         return;
     }
     const first = !data;
-    const anchor = !first && [...document.querySelectorAll('.row, .film, .change')].find(n=>{
+    const anchor = !first && [...document.querySelectorAll('.row, .film, .change, .creature')].find(n=>{
         const r = n.getBoundingClientRect();
         return r.bottom>0 && r.top<innerHeight && scrollY>0;
     });
@@ -477,8 +599,9 @@ function receiveQuestStatus(next) {
     listWork();
     extraPages();
     if (first) route();
-    else if (anchor) {
-        const row = anchor.dataset.revision
+    else showForms();
+    if (!first && anchor) {
+        const row = anchor.dataset.form ? document.querySelector('[data-form="'+anchor.dataset.form+'"]') : anchor.dataset.revision
             ? [...document.querySelectorAll('.change')].find(n=>n.dataset.revision===anchor.dataset.revision)
             : document.querySelector(anchor.dataset.film ? '[data-film="'+anchor.dataset.film+'"]' : '[data-item="'+anchor.dataset.item+'"]');
         if (row) window.scrollBy(0,row.getBoundingClientRect().top-top);

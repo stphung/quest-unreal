@@ -57,7 +57,8 @@ def post(kind, tier, commands, attempt, file, length, payout, finish, claim):
                             "with the final offer, including any level caps. Open Playtests to jump to a win.")
     else:
         live["state"] = "doing"
-        live["next"] = f"Check the visible reward in the remaining {total-verified} games."
+        live["next"] = ("Check the last visible reward." if total - verified == 1 else
+                        f"Check the visible reward in the remaining {total-verified} games.")
     for card in report["checks"]:
         if card[3] == "live":
             card[0] = f"{verified} / {total}"

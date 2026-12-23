@@ -87,6 +87,17 @@ def check(data, recordings=False, *, assets=None):
             require(0 <= win["finish"] < win["claim"], f"Check {kind} markers")
             name = data["covers"][key][1]
             films[name] = max(films[name], win["claim"])
+    gallery = data.get("bestiary", {})
+    require(len(gallery) <= data.get("formCount", 0), "Unexpected Bestiary size")
+    seen = set()
+    for mesh, entry in gallery.items():
+        safe(mesh)
+        key = entry["proof"]
+        require(key in data["covers"] and key not in seen, f"Check Bestiary clip for {mesh}")
+        seen.add(key)
+        cover = data["covers"][key]
+        require(cover[1] == key and cover[3] == entry["name"] and key.startswith("Form-"), mesh)
+        require(entry["zone"] > 0 and entry["bones"] > 0 and entry["role"], mesh)
     for image in images:
         safe(image)
         require((ART / (image + ".jpg")).is_file(), f"Missing screenshot {image}")
@@ -102,6 +113,8 @@ def check(data, recordings=False, *, assets=None):
             stream = json.loads(info)["streams"][0]
             require(stream["r_frame_rate"] == "30/1", f"Check frame rate in {name}")
             require(float(stream["duration"]) > start, f"Missing timestamp in {name}")
+            if name in seen:
+                require(abs(float(stream["duration"]) - 3) < .001, f"Check three-second study {name}")
             if name == data["covers"]["all"][1]:
                 require(float(stream["duration"]) >= len(data["trials"]) * 4.5, name)
     return f"{len(items)} items, {len(images)} images, {len(films)} movies, {len(data['updates'])} updates"

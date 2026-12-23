@@ -18,6 +18,17 @@ ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
 EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 
 
+def check_length(movie, width, height, length):
+    info = subprocess.check_output([
+        "ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0",
+        "-show_entries", "stream=nb_read_frames,width,height,avg_frame_rate", "-of", "json", movie,
+    ])
+    video = json.loads(info)["streams"][0]
+    actual = video["width"], video["height"], int(video["nb_read_frames"]), video["avg_frame_rate"]
+    if actual != (width, height, length, "30/1"):
+        raise SystemExit(f"{movie.name} expected {width} × {height} and {length} frames at 30fps, got {actual}")
+
+
 def export(name, args):
     tape = TAKES / f"{name}.json"
     if not name.isidentifier() or not tape.is_file() or tape.is_symlink():
@@ -79,14 +90,7 @@ def export(name, args):
                         "-i", work / "frame-%04d.png", "-frames:v", str(length), "-an", "-c:v", "libx264",
                         "-crf", "16", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-movflags", "+faststart",
                         movie], check=True)
-        info = subprocess.check_output([
-            "ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0",
-            "-show_entries", "stream=nb_read_frames,width,height", "-of", "json", movie,
-        ])
-        video = json.loads(info)["streams"][0]
-        actual = video["width"], video["height"], int(video["nb_read_frames"])
-        if actual != (width, height, length):
-            raise SystemExit(f"{name} expected {width} × {height} and {length} frames, got {actual}")
+        check_length(movie, width, height, length)
         # Publish without replacing a previous review, even if two renders race.
         os.link(movie, output)
         print(f"Verified {length / 30:.2f}s", flush=True)

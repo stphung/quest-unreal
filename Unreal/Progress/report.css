@@ -282,3 +282,43 @@ td:last-child button { color:var(--good) }
   td, th { padding:11px 6px; font-size:13px }
   thead th, td button.link, td .desc { font-size:12px }
 }
+
+/* Act I bestiary */
+#panel-bestiary .sectionTitle { max-width:none; display:flex; align-items:end; gap:26px; justify-content:space-between }
+#panel-bestiary .sectionTitle p { max-width:71ch }
+#panel-bestiary .search { max-width:none; flex-shrink:0 }
+#formFind { width:235px }
+#formCount { display:block; margin:0 0 11px; color:var(--good) }
+#forms { display:grid; gap:18px; grid-template-columns:repeat(3,minmax(0,1fr)) }
+#forms .empty { grid-column:1/-1 }
+.creature { text-align:left; display:flex; flex-direction:column; background:var(--paper); overflow:hidden; border-radius:10px; border:1px solid var(--line) }
+.creature:hover { border-color:var(--gold); background:#152a39 }
+.creature .frame { position:relative; width:100%; background:#050c14; aspect-ratio:16/9 }
+.creature .frame img { display:block; width:100%; height:100%; object-fit:cover; position:absolute; inset:0 }
+.creature .frame i { display:grid; place-items:center; position:absolute; top:11px; right:12px; padding-left:2px; font:14px Arial,sans-serif; width:34px; height:34px; border-radius:50%; background:var(--gold); color:#13212d; box-shadow:0 2px 10px #02040755 }
+.formInfo { display:grid; align-content:start; gap:5px; padding:15px 17px 18px }
+.formInfo .eyebrow,.castNav .eyebrow { color:var(--good); font-size:10px }
+.formInfo strong { font:600 22px/1.15 var(--serif) }
+.formInfo .desc { font-size:13px; margin:0 }
+.castNav { display:flex; align-items:center; justify-content:space-between; gap:9px 17px; padding:14px 20px 0; flex-wrap:wrap }
+.castActions { display:flex; gap:9px; flex-wrap:wrap; align-items:center }
+.castActions .outline { padding:7px 12px; font-size:13px }
+.castActions [aria-pressed=true] { color:var(--gold); border-color:#99703b; background:#352c1f }
+.castNav .also { width:100%; font-size:13px; color:var(--sub) }
+.castNav .also summary { width:fit-content; color:var(--gold) }
+.castNav .also p { max-height:65px; overflow:auto; padding-top:4px }
+@media(max-width:1160px) { nav { gap:17px; margin-left:0 } .top { gap:16px } }
+@media(max-width:990px) { #forms { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media(min-width:851px) and (max-width:985px) { .brand span { display:none } .tools { gap:10px } nav { gap:14px } }
+@media(max-width:850px) {
+ #panel-bestiary .sectionTitle { align-items:stretch; flex-direction:column; gap:16px }
+ #formFind { width:100% }
+}
+@media(max-width:600px) {
+ nav { justify-content:space-between; gap:5px }
+ nav a { font-size:clamp(11px,3.24vw,14px) }
+ #forms { grid-template-columns:1fr; gap:14px }
+ .castNav {padding:9px 10px 0}
+ .castActions {gap:6px}
+ .castActions .outline { padding:6px 9px }
+}
