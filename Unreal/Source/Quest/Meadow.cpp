@@ -1052,7 +1052,7 @@ void AMeadowHUD::Pose()
     const double Unarmed = Motion(Holster, .7, 1);
     const double ArcOut = OnBack ? FMath::Square(sin(Holster * UE_DOUBLE_PI)) : 0.;
     const FVector TravelHand = FMath::Lerp(FMath::Lerp(Carry, Hook, Motion(Holster, 0, OnBack ? .54 : .7)), Loose, Unarmed)
-                              + FVector(-27, -7, 4) * ArcOut;
+                              + FVector(-27, -7, Spear ? -17. : 4.) * ArcOut;
     FVector Target = FMath::Lerp(K.Hilt + FVector(0, -6 * Flinch, 1.7 * Idle + 4 * Flinch), TravelHand, FMath::Max(Carrying, Unarmed));
     Target = FMath::Lerp(Target, FVector(-42, 38 + 8 * Pendulum, 98 + 3 * Step), Wound);
     const FVector RodHand(-24 - 5 * Wind - 12 * Sweep, 54 - .87 * Lift + 6 * Follow, 128 + .94 * Lift + 1.7 * Breath);
@@ -1087,7 +1087,11 @@ void AMeadowHUD::Pose()
         const double Sling = FMath::Clamp((Holster - .024) / .865, 0., 1.);
         const FVector From = Held.RotateVector(Axis), To = Stowed.RotateVector(Axis);
         const double Angle = FMath::Lerp(atan2(From.Y, From.Z), atan2(To.Y, To.Z), Sling);
-        const double Side = FMath::Lerp(From.X, To.X, Sling) - .39 * sin(UE_DOUBLE_PI * Sling);
+        // The long spear clears the shoulder on the camera side, then
+        // rolls out below the face. Only the draw follows this wider arc.
+        const double Cross = FMath::Lerp(From.X, To.X, Sling);
+        const double Out = sin(UE_DOUBLE_PI * Sling);
+        const double Side = Spear ? FMath::Lerp(Cross, -.52, Out * Out) : Cross - .39 * Out;
         const double Length = sqrt(FMath::Max(0., 1. - Side * Side));
         const FVector Around(Side, Length * sin(Angle), Length * cos(Angle));
         BladeRotation = FQuat::Slerp(Held, Stowed, Sling);
@@ -1302,6 +1306,7 @@ void AMeadowHUD::Pose()
         const auto Tip = Bestiary::Animate(BeastRig, Shape, LiveCue);
         MonsterTrace.Trace(HurtTime, Tip);
     }
+    UpdateEnemyBar();
     Spell->SetVisibility(false);
     if (Beast && BeastRig->GetBoneIndex(TEXT("Gem")) != INDEX_NONE &&
         BeastRig->GetBoneIndex(TEXT("Channel")) != INDEX_NONE && HurtTime > .13 && HurtTime < .57)

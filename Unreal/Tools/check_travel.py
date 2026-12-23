@@ -191,6 +191,34 @@ def check_pail(name, lines, samples, states):
           f"{seen} fish   {worst[0]:.2f} cm minimum clearance", flush=True)
 
 
+def check_opponents(name, lines, samples):
+    """A rapid kill must not give the dying creature its successor's health."""
+    bars = {}
+    for line in lines:
+        if "Quest bar " not in line:
+            continue
+        parts = line.split("Quest bar ")[-1].split(maxsplit=8)
+        i, encounter, down = map(int, parts[:3])
+        hp, cap, life, maximum, opacity = map(float, parts[3:8])
+        shown, actor = parts[8].split("|")
+        assert 0 <= opacity <= 1 and shown, (name, i, "invalid health bar")
+        prev = bars.get(i - 1)
+        if down:
+            assert samples[i].survivor and hp == 0 and cap > 0 and opacity > 0, (name, i, "invalid defeat")
+            assert prev and (shown, cap) == prev[:2], (name, i, "switched bar before collapse")
+        else:
+            assert (shown, hp, cap) == (actor, life, maximum), (name, i, "wrong opponent health")
+        if prev and prev[4] and prev[2] != encounter and samples[i].travel >= 1:
+            assert down, (name, i, "immediate refill on a killing blow")
+        bars[i] = shown, cap, encounter, down, actor
+    if name in ("Handoff", "SwiftPond", "SwiftReels", "FieldSwitch", "SameName"):
+        holds = [i for i, (_, _, _, down, _) in bars.items() if down]
+        assert holds, (name, "missing final reactions, refresh this trace")
+        if name.startswith("Swift"):
+            assert any(bars[i][4] for i in holds), (name, "no overlapping arrivals")
+        print(f"  {len(holds)} frames of defeated opponents with empty health bars", flush=True)
+
+
 def check(name, log, verbose=False):
     take = json.loads((TAKES / f"{name}.json").read_text())
     tick = next(iter(take.values()))["tickMs"]
@@ -245,6 +273,7 @@ def check(name, log, verbose=False):
     if name in DEFAULT and name != "Handoff":
         assert seams, f"{name} never travelled"
     check_pail(name, lines, samples, states)
+    check_opponents(name, lines, samples)
     if name in TRIPS:
         # The real-time simulation caught the fish. Verify the entire
         # presentation, from an adventuring lane back to a live enemy.

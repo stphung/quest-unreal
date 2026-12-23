@@ -65,6 +65,14 @@ void AMeadowHUD::TraceJourney(int Frame)
                FVector::Distance(H, Rod), Count, Age, int(LinePart->IsVisible()), int(CatchPart->IsVisible()),
                Share, Other, int(PailFish->IsVisible()));
     }
+    if (!Model.IsEmpty() || !EnemyBar.Name.IsEmpty())
+    {
+        const double Value = Model.IsEmpty() ? 0. : ShownFrame->GetNumberField(TEXT("life"));
+        const double Cap = Model.IsEmpty() ? 0. : ShownFrame->GetNumberField(TEXT("maxLife"));
+        UE_LOG(LogTemp, Display, TEXT("Quest bar %d %d %d %.0f %.0f %.0f %.0f %.3f %s|%s"),
+               Frame, LastEncounter, int(EnemyBar.Defeated), EnemyBar.Current, EnemyBar.Maximum,
+               Value, Cap, EnemyBar.Opacity, *EnemyBar.Name, *Model);
+    }
     const bool ContactFlash = Sparks->IsVisible() || CounterSparks->IsVisible();
     UE_LOG(LogTemp, Display,
            TEXT("Quest route %d %.4f %d %d %d %d %d %.4f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f "

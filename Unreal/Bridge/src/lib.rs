@@ -376,6 +376,7 @@ impl Session {
             "resumed":resumed,"quit":self.ui.quit,"actions":actions.join("     "),"realtime":quest::main_helpers::scene::is_realtime_minigame(s),
             "frameMs":quest::core::constants::REALTIME_FRAME_MS,"description":sub.description,
             "strike": strike, "hurt": hurt, "critical": crit, "reward": award, "notice": notice.trim(), "landed":landed,
+            "combat":combat_view::strip(s),
             "swingSeconds":combat_view::interval(s),"enemySwing":enemy_swing,
             "hits":hits,"reflected":reflected,"healed":healed,"blocked":blocked,
             "activity": if s.is_fishing() { "Fishing" } else if s.is_in_dungeon() { "Exploring" } else { "Recovering" }

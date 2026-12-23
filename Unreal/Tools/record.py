@@ -23,6 +23,10 @@ q.quest_stop.argtypes=[c.c_void_p]
 # A short buffer retains the real combat beats leading up to each discovery.
 from collections import deque
 import sys
+if '--encounters' in sys.argv:
+    from routes import encounters
+    encounters(q, out)
+    sys.exit(0)
 if '--outing' in sys.argv:
     from routes import outing
     outing(q, out)

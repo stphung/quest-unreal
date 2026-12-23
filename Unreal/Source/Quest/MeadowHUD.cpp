@@ -398,7 +398,8 @@ void AMeadowHUD::DrawInterface()
     {
         float Alpha = 1 - I / 72.f;
         Box(0, I * 3, 1600, 3, {.003, .009, .019, .81f * Alpha * Alpha});
-        Box(0, 896 - I * 4, 1600, 4, {.002, .007, .017, FMath::Min(1.f, Alpha * 1.37f)});
+        // Keep the small clocks legible over sunlit grass and flowers.
+        Box(0, 896 - I * 4, 1600, 4, {.002, .007, .017, FMath::SmoothStep(0.f, .59f, Alpha)});
     }
 
     // A completed transaction is the only source of this indicator.
@@ -498,6 +499,37 @@ void AMeadowHUD::DrawInterface()
         }
     }
 
+    // Use Quest's status-strip estimates. Its next-hit gauges differ
+    // from the animation interval, especially for haste and divine items.
+    const bool OnRoad = Travel < (Fish ? .995f : .864f);
+    const auto Timers = OnRoad || Fish ? nullptr : Run.Object(TEXT("combat"));
+    const bool InCombat = Timers && Timers->GetBoolField(TEXT("active")) &&
+                          !EnemyBar.Defeated && !EnemyBar.Name.IsEmpty();
+    auto Tempo = [&](double End, bool Player) {
+        if (!Timers || (!Player && !InCombat))
+            return;
+        double Dps = 0.;
+        if (!Timers->TryGetNumberField(Player ? TEXT("playerDps") : TEXT("enemyDps"), Dps))
+            return;
+        const FString Rate = Count(FMath::RoundHalfToEven(Dps)) + TEXT(" DPS");
+        Label(Rate, End - 175, 708, Fit(Rate, 16, 103), Mist, true, true, 0, true);
+        if (!InCombat)
+            return;
+        double Next = 0., Fill = 0.;
+        if (!Timers->TryGetNumberField(Player ? TEXT("playerNext") : TEXT("enemyNext"), Next) ||
+            !Timers->TryGetNumberField(Player ? TEXT("playerFill") : TEXT("enemyFill"), Fill))
+            return;
+        const Tint Mark = Player ? Jade : Coral;
+        const Tint Color = Next < .30 ? Paper : Mark;
+        const double Start = End - 115;
+        const double Length = 65 * FMath::Clamp(Fill, 0., 1.);
+        Box(Start - 1, 706, 67, 5, Ink);
+        Box(Start, 707, 65, 3, {.14,.19,.22,.88});
+        Box(Start, 707, Length, 3, Mark);
+        Diamond(Start + Length, 708, 3., Color);
+        Label(FString::Printf(TEXT("%.1fs"), Next), End - 20, 708, 16, Color, true, true, 0, true);
+    };
+
     // Lower rail. Health flanks the controls, XP sits under the hero.
     Box(55, 840, 1490, 1, {.99, .75, .39, .39});
     Diamond(800, 840, 5, Gold);
@@ -511,7 +543,7 @@ void AMeadowHUD::DrawInterface()
     if (Book)
     {
         FString Desc = Book->GetStringField(TEXT("title"));
-        if (!Desc.IsEmpty()) Label(Desc,174,707,Fit(Desc,16,358),Gold);
+        if (!Desc.IsEmpty()) Label(Desc,174,707,Fit(Desc,16,Timers ? 174 : 358),Gold);
         const int P = Num(TEXT("prestige"));
         const int A = Book->GetIntegerField(TEXT("ascension"));
         const int Unread = Book->GetIntegerField(TEXT("pending"));
@@ -545,7 +577,9 @@ void AMeadowHUD::DrawInterface()
     Meter(175, 766, 407, 13, Amount(TEXT("hp")), Amount(TEXT("maxHP")), Jade);
     Meter(175, 798, 246, 6, Amount(TEXT("xp")), Amount(TEXT("goal")), Blue);
     Label(Ratio(Amount(TEXT("xp")), Amount(TEXT("goal"))) + TEXT("  XP"), 503, 801, 17, Mist, true);
-    const bool OnRoad = Travel < (Fish ? .995f : .864f);
+    Tempo(582, true);
+    Layer = OnRoad || Fish || EnemyBar.Name.IsEmpty() ? 1.f : EnemyBar.Opacity;
+    Tempo(1541, false);
     const FString Foe =
         OnRoad            ? (Fish               ? (Travel > .83 ? TEXT("Casting")
                                                : Travel >= .695 ? TEXT("Taking the rod")
@@ -562,9 +596,9 @@ void AMeadowHUD::DrawInterface()
         : Fish && !Landings.IsEmpty() && CatchAge() <
              (Landings.Last().Count > 1 ? 1.18 : 1.03) ? TEXT("Landing the catch")
         : Fish            ? Fish->GetStringField(TEXT("phase"))
-        : Model.IsEmpty() ? Run.Text(TEXT("activity"))
-                          : Model;
-    Label(Foe, 1050, 738, Foe.Len() > 23 ? 19 : Foe.Len() > 16 ? 24 : 30, Paper);
+        : EnemyBar.Name.IsEmpty() ? Run.Text(TEXT("activity"))
+                                  : EnemyBar.Name;
+    Label(Foe, 1050, 738, Fit(Foe, Foe.Len() > 23 ? 19 : Foe.Len() > 16 ? 24 : 30, 329), Paper);
     if (OnRoad)
     {
         Label(Destination, 1051, 779, 20, Mist, false, false);
@@ -581,13 +615,13 @@ void AMeadowHUD::DrawInterface()
                                                 : TEXT("Watching the float");
         Label(Last.IsEmpty() ? Hint : TEXT("Last catch     /     ") + Last, 1051, 805, 19, Mist);
     }
-    else if (!Model.IsEmpty())
+    else if (!EnemyBar.Name.IsEmpty())
     {
-        Label(Ratio(Amount(TEXT("life")), Amount(TEXT("maxLife"))) + TEXT("  HP"), 1480, 741, 19, Paper,
-              true);
-        Meter(1051, 766, 490, 13, Amount(TEXT("life")), Amount(TEXT("maxLife")), Coral);
+        Label(Ratio(EnemyBar.Current, EnemyBar.Maximum) + TEXT("  HP"), 1480, 741, 19, Paper, true);
+        Meter(1051, 766, 490, 13, EnemyBar.Current, EnemyBar.Maximum, Coral);
         const int Remaining = Target - Kills;
-        Label(Dungeon ? Dungeon->GetStringField(TEXT("room")).ToUpper() + TEXT(" ROOM")
+        Label(EnemyBar.Defeated ? TEXT("DEFEATED")
+              : Dungeon ? Dungeon->GetStringField(TEXT("room")).ToUpper() + TEXT(" ROOM")
               : Boss  ? TEXT("SUBZONE BOSS")
                       : FString::Printf(TEXT("%d %s TO BOSS"), Remaining,
                                        Remaining == 1 ? TEXT("KILL") : TEXT("KILLS")),
@@ -599,6 +633,7 @@ void AMeadowHUD::DrawInterface()
               Mist, false, false);
     }
 
+    Layer = 1.f;
     Label(OnRoad  ? TEXT("TRAVELLING")
           : Fish    ? TEXT("FISHING")
           : Dungeon ? TEXT("DUNGEON")

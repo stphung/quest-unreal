@@ -1,4 +1,6 @@
 #include "Meadow.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -25,6 +27,13 @@ void AMeadowHUD::RetireEnemy(bool Defeated)
     if (!BeastRig->IsVisible() || !BeastRig->GetSkinnedAsset())
         return;
     Dispersing = Defeated;
+    if (Defeated && !EnemyBar.Name.IsEmpty() && EnemyBar.Name == Model)
+    {
+        // A defeated opponent can be followed immediately by another
+        // with the same name. The event, not a name change, ends its bar.
+        EnemyBar.Current = 0.;
+        EnemyBar.Defeated = true;
+    }
     Swap(FallenRig, BeastRig);
     Swap(FallenShade, EnemyShade);
     FallShade = FallenShade->GetComponentScale();
@@ -34,6 +43,42 @@ void AMeadowHUD::RetireEnemy(bool Defeated)
     FallTime = Clock;
     if (Defeated)
         Swap(EnemySkin, Ashes);
+}
+
+void AMeadowHUD::UpdateEnemyBar()
+{
+    // A rapid kill can put the next opponent in the snapshot while the
+    // previous one is still falling. Wait for the new torso to cross
+    // the edge of this camera. A quicker approach needs a shorter handoff.
+    float Entrance = 1.f;
+    if (BeastRig->IsVisible() && LiveCue.Approach > 0.)
+    {
+        const FVector Chest = BeastRig->GetComponentLocation() + FVector(0, 0, 96 * LiveCue.Size);
+        const FVector P = RoadCamera->GetActorTransform().InverseTransformPosition(Chest);
+        const double Half = P.X * FMath::Tan(FMath::DegreesToRadians(
+            double(RoadCamera->GetCameraComponent()->FieldOfView) * .5));
+        const double Span = .54 * Shape.Span * LiveCue.Size;
+        Entrance = FMath::SmoothStep(-Span, Span, Half - P.Y);
+    }
+    float Opacity = Entrance;
+    if (Dispersing && PastShape.Mesh && !AtRoster && Travel >= 1 && !Run.Object(TEXT("fish")))
+    {
+        const float Change = BeastRig->IsVisible() ? Entrance
+                            : FMath::SmoothStep(.24f, .52f, float(Clock - FallTime));
+        if (EnemyBar.Defeated && Change < .5f)
+        {
+            EnemyBar.Opacity = 1.f - 1.4f * Change;
+            return;
+        }
+        Opacity = .30f + .70f * FMath::Max(0.f, 2.f * Change - 1.f);
+    }
+    if (Model.IsEmpty())
+    {
+        EnemyBar = {};
+        return;
+    }
+    EnemyBar = {Model, Run.Frame->GetNumberField(TEXT("life")),
+                Run.Frame->GetNumberField(TEXT("maxLife")), Opacity, false};
 }
 
 void AMeadowHUD::FadeEnemy()

@@ -30,6 +30,14 @@ struct Number
     double Amount;
     int Stack;
 };
+// Health belongs to the opponent on screen, including its final reaction.
+struct HealthBar
+{
+    FString Name;
+    double Current = 0., Maximum = 0.;
+    float Opacity = 1.f;
+    bool Defeated = false;
+};
 struct Reel
 {
     Trials::View Before, Result;
@@ -257,6 +265,8 @@ class AMeadowHUD : public AHUD
     Bestiary::Cue PastCue{}, LiveCue{};
     void RetireEnemy(bool Defeated);
     void FadeEnemy();
+    QuestCombat::HealthBar EnemyBar;
+    void UpdateEnemyBar();
     UPROPERTY() TObjectPtr<UMaterialInterface> ContactShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sparks;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Spell;

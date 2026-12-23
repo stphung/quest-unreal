@@ -136,3 +136,44 @@ def outing(quest, output):
         finally:
             quest.quest_stop(handle)
     raise SystemExit("No uninterrupted fishing trip this time")
+
+
+def encounters(quest, output):
+    """Capture real field replacements, including a repeated enemy name."""
+    wanted = {"FieldSwitch", "SameName"}
+    for _ in range(6):
+        recent = deque(maxlen=90)
+        handle = quest.quest_start()
+        if not handle:
+            raise RuntimeError("Could not initialize a disposable session")
+        try:
+            for _ in range(14000):
+                f = json.loads(quest.quest_step(handle))
+                if f["panel"]:
+                    quest.quest_input(handle, b"Enter", 0)
+                if f["panel"] or f["fish"] or f["dungeon"] or f["boss"]:
+                    recent.clear()
+                    continue
+                if recent and (f["zoneId"], f["subId"]) != (recent[-1]["zoneId"], recent[-1]["subId"]):
+                    recent.clear()
+                recent.append(f)
+                # Hold two seconds after the new spawn. Look back to a
+                # real kill, keeping three seconds of the previous fight.
+                if len(recent) < 53 or not recent[-21]["enemy"] or recent[-22]["enemy"]:
+                    continue
+                seq = list(recent)
+                before = next((i for i in range(len(seq)-22, 28, -1) if seq[i]["enemy"]), None)
+                if before is None or seq[before]["encounter"] + 1 != seq[-21]["encounter"]:
+                    continue
+                old, new = seq[before]["enemy"], seq[-21]["enemy"]
+                key = "SameName" if old == new else "FieldSwitch"
+                if key in wanted:
+                    frames = seq[before-29:]
+                    (output / f"{key}.json").write_text(json.dumps(dict(enumerate(frames))))
+                    print(key, frames[0]["place"], old, new, len(frames), "ticks", flush=True)
+                    wanted.remove(key)
+                    if not wanted:
+                        return
+        finally:
+            quest.quest_stop(handle)
+    raise SystemExit(f"No uninterrupted recording for {sorted(wanted)}")

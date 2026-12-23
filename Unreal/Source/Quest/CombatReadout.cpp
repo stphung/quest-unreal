@@ -165,6 +165,7 @@ void AMeadowHUD::CombatPose()
         Messages.Reset();
         Landings.Reset();
         Reels.Reset();
+        EnemyBar = {};
         PoleReady = 0.;
         PolePhase.Reset();
         Numbers.Reset();
