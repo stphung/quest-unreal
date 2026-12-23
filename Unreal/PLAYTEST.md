@@ -8,6 +8,8 @@ Run these commands from the separate Unreal checkout. See [the player guide](REA
 
 Every work session should leave a dated entry in this report, including visual studies, research decisions and ongoing work. Update the relevant area, include a screenshot or playable excerpt where useful and state what the next person should resume. Keep the previous evidence available. Distinguish a storyboard, an animatic and a live game recording. Verify the published page before handing off.
 
+The pre-remaster animation source is tagged `departure-06-draft` in the separate Departure repository. A portable copy in `Progress/Sources/Quest-Departure-06.zip` is linked from the cinematic page and included in the offline export. It contains the renderer, tests, score, effects and shot notes. Unpack a fresh copy before revising it. Keep 06 as the comparison cut.
+
 For the [Act I finale](Progress/Departure.html), run `python3 Unreal/Tools/launch_report.py --help` to add a numbered cut with its score, stills and chapter markers. Keep the cinematic in progress until integrated and playtested. Record later stages against the same `departure` item. After changing report code, reload the page once so the new controls take effect.
 
 Run `python3 Unreal/Tools/progress.py check --media` to verify the report and local recordings. Omit `--media` on a checkout without recordings. After a verified milestone use `python3 Unreal/Tools/progress.py note --help` for the item IDs and update fields. Descriptions, recordings, measurements and individual challenge results are in the same status file. Record the coverage and any limitations. Only mark a live win after a viewport playtest collects the reward.

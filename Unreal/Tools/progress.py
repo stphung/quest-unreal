@@ -68,6 +68,15 @@ def check(data, recordings=False, *, assets=None):
     for name, cut in animatics.items():
         require(name in films and name in data["chapters"] and name in data["covers"], name)
         require(cut["fps"] == 24 and cut["shots"], f"Check animatic {name}")
+        if cut.get("sourceRevision"):
+            safe(name)
+            source = REPORT.parent / "Sources" / (name + ".zip")
+            with ZipFile(source) as archive:
+                require(archive.comment.decode() == cut["sourceRevision"], f"Source mismatch for {name}")
+                if recordings or assets is not None:
+                    require(archive.testzip() is None, f"Damaged sources for {name}")
+            if assets is not None:
+                assets.add(source)
         for image, second, label in cut["shots"]:
             require(second >= 0 and label, f"Invalid shot for {name}")
             images.add(image)

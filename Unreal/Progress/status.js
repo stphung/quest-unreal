@@ -873,10 +873,10 @@ receiveQuestStatus({
       "name": "The Vessel’s departure · Act I cinematic",
       "area": "Cinematics",
       "state": "doing",
-      "summary": "Animatic 06 adds 18 seconds before launch. The hero pulls a lever, gears engage and light travels down the hull. Earlier themes return before the original musical buildup resumes at 1:10.",
+      "summary": "Animatic 06 is saved. Cinematic work is paused while Act I gets a visual remaster. Keep the launch timing, flight path and score as references.",
       "media": "Quest-Departure-06",
-      "evidence": "The five story beats are mapped from Quest’s original twelve lines. These are preproduction films. The Unreal playtest still ends with the Vessel docked.",
-      "next": "Review 0:55 through ignition at 1:18, including the temporary lever and engine sounds. Keep the approved flight from Animatic 05. Agree on timing before staging the shots in Unreal.",
+      "evidence": "The report includes the storyboard, cuts 05 and 06, review frames, and the editable draft with its three audio recordings. The Mac playtest still ends at the dock.",
+      "next": "After the art pass, compare the hero at 0:56, the Forge at 1:09 and home at 1:32 with the updated game. Reframe a test shot before starting full production.",
       "extra": [
         "Quest-Departure-06-1",
         "View still"
@@ -884,6 +884,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-23T12:45:17-08:00",
+      "The Vessel’s departure is paused",
+      "The current draft stays in progress while Act I is remastered. Open the production plan for three comparison frames, the editable source, original audio and a place to resume.",
+      "departure",
+      "Quest-Departure-06"
+    ],
     [
       "2026-12-23T12:38:07-08:00",
       "The moment of ignition",
@@ -1461,13 +1468,13 @@ receiveQuestStatus({
   ],
   "focus": {
     "id": "departure",
-    "title": "The moment of ignition",
+    "title": "The Vessel’s departure is paused",
     "media": "Quest-Departure-06",
-    "body": "Animatic 06 adds 18 seconds before launch. The hero pulls a lever, gears engage and light travels down the hull. Earlier themes return before the original musical buildup resumes at 1:10.",
-    "next": "Review 0:55 through ignition at 1:18, including the temporary lever and engine sounds. Keep the approved flight from Animatic 05. Agree on timing before staging the shots in Unreal.",
-    "label": "In progress   ·   Act I finale"
+    "body": "Animatic 06 preserves the launch and its score. The hero, equipment and world may change during the Act I remaster.",
+    "next": "Polish Act I first. Return to the three comparison shots before staging the cinematic in Unreal.",
+    "label": "Draft saved   ·   Act I finale"
   },
-  "updated": "2026-12-23T12:38:07-08:00",
+  "updated": "2026-12-23T12:45:17-08:00",
   "videos": [
     [
       "Quest-Departure-06",
@@ -2550,7 +2557,9 @@ receiveQuestStatus({
           96.65,
           "A distant answer"
         ]
-      ]
+      ],
+      "sourceRevision": "8f16fc17c6015aa76ad4b990ed06b02dc936e64d",
+      "paused": true
     }
   }
 });
