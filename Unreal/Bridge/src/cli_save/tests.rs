@@ -2193,3 +2193,65 @@ fn legacy_roster_preview_shows_every_new_name_before_confirmation() {
         .unwrap();
     }
 }
+
+#[test]
+fn old_achievements_hero_earns_offline_xp_once_and_coexists_with_the_shared_file() {
+    use quest::{
+        character::AttributeType,
+        core::{offline::calculate_offline_xp, xp::xp_for_next_level},
+        input::GameOverlay,
+    };
+    let homes = Homes::new();
+    let file = homes.save("Achievements");
+    let saved = Utc::now().timestamp() - 8 * 24 * 3600;
+    edit(&file, |v| v["last_save_time"] = json!(saved));
+    let original = contents(&homes.cli);
+    let mut game = roster(&homes);
+    let copied = import(&mut game);
+    let manager = CharacterManager::with_dir(copied.clone()).unwrap();
+    let hero = || manager.load_character("achievements_2.json").unwrap();
+    let before = hero();
+    assert_eq!(before.last_save_time, saved);
+    assert!(!copied.join("achievements.json").exists());
+    let first = press(&mut game, "Enter");
+    assert_eq!(first["hero"], "Achievements 2");
+    let GameOverlay::OfflineWelcome { report } = &game.ui.overlay else {
+        panic!("Expected the original offline report")
+    };
+    let expected = calculate_offline_xp(
+        report.elapsed_seconds,
+        before.prestige_rank,
+        before.attributes.modifier(AttributeType::Wisdom),
+        before.attributes.modifier(AttributeType::Charisma),
+        0.,
+    ) as u64;
+    let credited = hero();
+    let spent: u64 = (before.character_level..credited.character_level)
+        .map(xp_for_next_level)
+        .sum();
+    assert!(expected > 0 && credited.last_save_time > saved);
+    assert_eq!(
+        spent + credited.character_xp,
+        before.character_xp + expected
+    );
+    assert_eq!(credited.character_id, before.character_id);
+
+    assert_eq!(
+        validation::shared(
+            "achievements.json",
+            &fs::read(copied.join("achievements.json")).unwrap()
+        ),
+        Ok(None)
+    );
+    assert_eq!(manager.list_characters().unwrap().len(), 1);
+    drop(game);
+    let mut reopened = roster(&homes);
+    let second = press(&mut reopened, "Enter");
+    assert_ne!(second["panel"]["decision"]["mode"], "OfflineWelcome");
+    assert_eq!(reopened.state.character_level, credited.character_level);
+    assert_eq!(reopened.state.character_xp, credited.character_xp);
+    assert_eq!(reopened.state.character_id, before.character_id);
+    press(&mut reopened, "Escape");
+    assert_eq!(hero().character_id, before.character_id);
+    assert_eq!(original, contents(&homes.cli));
+}
