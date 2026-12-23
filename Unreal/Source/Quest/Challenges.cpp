@@ -323,7 +323,7 @@ void Board::Hints()
 
 void Board::Keys(const TArray<TPair<FString, FString>> &Items, const TArray<FString> &Unavailable)
 {
-    if (B(TEXT("forfeit")) || !S(TEXT("outcome")).IsEmpty())
+    if (B(TEXT("forfeit")) || !S(TEXT("outcome")).IsEmpty() || D.HasField(TEXT("alert")))
         return;
     TArray<TPair<FString, FString>> All = Items;
     if (D.HasField(TEXT("outcome")) && !B(TEXT("waiting")) && Kind != TEXT("Menu") &&
@@ -350,6 +350,63 @@ void Board::Keys(const TArray<TPair<FString, FString>> &Items, const TArray<FStr
              true, true, KeyW - 9);
         Text(Prompt.Value, X + KeyW + 13, Y, 19, Dim ? Dye(0x7e92a7) : Mute, false, false, W - KeyW - 19);
     }
+}
+// Break at an award boundary, never a comma inside a number. Use the
+// same font measure as Text so larger or smaller viewports choose the
+// same wrapping policy without reducing the whole award to fine print.
+void Board::RewardText(const FString &Amount, double X, double Y, double Size, double Width, C Ink)
+{
+    const int Split = Amount.Find(TEXT(", +"), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+    if (Split != INDEX_NONE)
+    {
+        const FSlateFontInfo Font(Face, FMath::Max(1, FMath::RoundToInt(Size * .75 * Scale)), TEXT("Bold"));
+        const auto Measure = [&](const FString &Part) {
+            return Lettering(P::ZeroVector, FText::FromString(Part), Font, Ink).Width();
+        };
+        if (Measure(Amount) > Width * Scale)
+        {
+            const int First = Amount.Find(TEXT(", +"));
+            // Three-part rewards read best when the two rank gains stay
+            // together. If the first award is longer, balance the lines.
+            const int Cut = First != Split && Measure(Amount.Left(Split)) > Measure(Amount.Mid(First + 2))
+                                ? First
+                                : Split;
+            const double LineSize = FMath::Min(21., Size);
+            Text(Amount.Left(Cut), X, Y - LineSize * .61, LineSize, Ink, true, true, Width);
+            Text(Amount.Mid(Cut + 2), X, Y + LineSize * .61, LineSize, Ink, true, true, Width);
+            return;
+        }
+    }
+    Text(Amount, X, Y, Size, Ink, true, true, Width);
+}
+
+// Quest still owns the controls during this notification. Keep the
+// playing field visible and replace the now-unavailable input legend.
+void Board::LiveNotice(const FJsonObject &Notice)
+{
+    const C Tint = Dye(Notice.GetIntegerField(TEXT("color")));
+    const auto &Hints = Notice.GetArrayField(TEXT("hints"));
+    const FString Key = Hints[0]->AsObject()->GetStringField(TEXT("key"));
+    const FString Badge = Notice.GetStringField(TEXT("badge"));
+    const FString Sub = Notice.GetStringField(TEXT("sub"));
+    const FString Title = Notice.GetStringField(TEXT("title"));
+    const double Pulse = .5 + .5 * sin(5 * Now);
+    Fade(68, 793, 1464, 98, Mix(Tint, Dye(0x18243a), .9), Dye(0x0a1120));
+    Line(68, 793, 1532, 793, A(Tint, .65), 2);
+    Light({130, 841}, 87, 54, A(Tint, .18 + Pulse * .12));
+    Medal({130, 841}, 32, Tint);
+    Star({130, 841}, 19 + Pulse * 2, Tint);
+    Gem({130, 841}, 4, 7, Ivory);
+    Text((Sub + (Badge.IsEmpty() ? FString() : TEXT("    ·    ") + Badge)).ToUpper(),
+         189, 822, 16, Tint, false, true, 633, 104);
+    Text(Title, 188, 860, 26, Ivory, false, true, 672);
+    Line(883, 810, 883, 872, A(Tint, .45), 1.4);
+    Gem({883, 841}, 5, 8, Tint);
+    Fade(921, 821, 249, 42, Tint, Mix(Tint, Coal, .47));
+    Fade(923, 823, 245, 38, Dye(0x32465c), Night);
+    Text(Key, 1045, 842, 19, Ivory, true, true, 223);
+    Text(TEXT("ROUND IN PROGRESS"), 1200, 824, 15, Sun, false, true, 301, 111);
+    Text(TEXT("Dismiss to regain control"), 1200, 858, 21, Ivory, false, false, 304);
 }
 void Board::Header(const FString &Hint)
 {
@@ -386,14 +443,17 @@ void Board::Header(const FString &Hint)
     const FString Name = S(TEXT("name"));
     Text(Hint.ToUpper(), 81, 39, 15, Accent, false, true, 756, 174);
     Text(Name, 79, 81, 40, Ivory, false, true, 804);
-    Text(S(TEXT("difficulty")).ToUpper(), 1377, 42, 16, Sun, true, true, 255, 140);
-    // Show the stake while the board or a forfeit prompt is open. Only
-    // victories earn it, and the full award appears on the result card.
+    // Show the effective prize while playing. The result card breaks down
+    // the amount a win would pay at the current level.
     const FString Outcome = S(TEXT("outcome"));
+    const FString Cap = Outcome.IsEmpty() ? S(TEXT("rewardCap")) : FString();
+    const FString Level = S(TEXT("difficulty")).ToUpper();
+    Text(Cap.IsEmpty() ? Level : Level + TEXT("   ·   ") + Cap, 1377, 32, 16, Sun, true, true, 320,
+         Cap.IsEmpty() ? 140 : 12);
     const FString Stake = Outcome.IsEmpty() ? S(TEXT("reward"))
                         : Outcome == TEXT("Win") ? TEXT("Reward ready")
                                                  : TEXT("No reward");
-    Text(Stake, 1377, 81, 22, Outcome.IsEmpty() ? Ivory : Mute, true, true, 320);
+    RewardText(Stake, 1377, 77, 21, 320, Outcome.IsEmpty() ? Ivory : Mute);
     Line(1204, 33, 1204, 98, A(Brass, .62), 1.5);
     Gem({1204, 65}, 6, 10, Brass);
 }
@@ -412,12 +472,41 @@ void Board::Side(const FString &Goal, const FString &Guide)
 void Board::Finish()
 {
     const FString Result = S(TEXT("outcome"));
-    const bool Forfeit = B(TEXT("forfeit"));
+    const bool Forfeit = B(TEXT("forfeit")) && (Result.IsEmpty() || Result == TEXT("Loss"));
     const bool Duel = Kind == TEXT("Morris") || Kind == TEXT("Chess");
     if (Result.IsEmpty())
     {
         if (!Forfeit)
             return;
+        if (Duel)
+        {
+            // These two games alone permit a legal move with a concession
+            // pending. Do not conceal a live board behind a blocking popup.
+            const bool Thinking = B(TEXT("ai"));
+            const bool NoTurn = Kind == TEXT("Chess") && !Thinking && D.HasField(TEXT("turnWhite")) &&
+                                B(TEXT("white")) != B(TEXT("turnWhite"));
+            Fade(68, 793, 1464, 98, Dye(0x361f2b), Dye(0x110f20));
+            Line(68, 793, 1532, 793, Ruby, 2);
+            TrialCrest(Kind, {132, 842}, 32, false);
+            Text(TEXT("Forfeit this challenge?"), 192, 824, 24, Ivory);
+            Text(Thinking ? TEXT("Wait for your turn to confirm or resume.")
+                 : NoTurn ? TEXT("The match will end without a reward.")
+                          : TEXT("Arrows and Enter still play. Forfeiting gives no reward."),
+                 192, 860, 19, Mute, false, false, 647);
+            if (Thinking)
+                Text(TEXT("Opponent thinking…"), 1194, 842, 24, Sun, true);
+            else
+                for (int I : {0, 1})
+                {
+                    const double KeyX = 918. + I * 298.;
+                    const C Edge = I ? Ruby : Sun;
+                    Fade(KeyX, 820, 114, 44, Edge, Brass);
+                    Fade(KeyX + 2, 822, 110, 40, Dye(0x32465c), Night);
+                    Text(I ? TEXT("Esc") : TEXT("Space"), KeyX + 57, 842, 19, Edge, true);
+                    Text(I ? TEXT("Forfeit") : TEXT("Resume"), KeyX + 133, 842, 23, Ivory);
+                }
+            return;
+        }
         Box(0, 0, 1600, 900, A(Coal, .63));
         Fade(455, 320, 690, 284, Dye(0x282639), Dye(0x080e1b));
         Frame(455, 320, 690, 284, Ruby);
@@ -425,9 +514,7 @@ void Board::Finish()
         Text(TEXT("Forfeit this challenge?"), 800, 407, 39, Ivory, true);
         Text(TEXT("Your attempt will end without a reward."), 800, 464, 23, Mute, true, false, 609);
         Rule(531, 507, 538);
-        Text(Duel ? TEXT("[Esc]  Confirm       [Space]  Resume")
-                  : TEXT("[Esc]  Confirm       [Any other key]  Resume"),
-             800, 552, 20, Sun, true, true, 632);
+        Text(TEXT("[Esc]  Confirm       [Any other key]  Resume"), 800, 552, 20, Sun, true, true, 632);
         return;
     }
     const bool Won = Result == TEXT("Win"), Draw = Result == TEXT("Draw");
@@ -629,21 +716,17 @@ void Board::Finish()
     }
     else
     {
-        Text(Won ? TEXT("REWARD") : TEXT("CHALLENGE ENDED"), CX, Y + 497, 16, Won ? Sun : Mute,
-             true, true, W - 54, 137);
+        const FString Cap = S(TEXT("rewardCap")), Basis = S(TEXT("xpBasis"));
+        const FString Detail = Cap.IsEmpty() ? Basis : Basis.IsEmpty() ? Cap : Basis + TEXT("   ·   ") + Cap;
+        const bool Explain = Won && !Detail.IsEmpty();
+        Text(Won ? TEXT("REWARD READY") : TEXT("CHALLENGE ENDED"), CX, Y + (Explain ? 478 : 491), 16,
+             Won ? Sun : Mute, true, true, W - 54, 137);
         if (Won)
             Light({CX, Y + 536}, W * .48, 58., A(Sun, .12));
-        const FString Reward = Won ? S(TEXT("reward")) : TEXT("No reward");
-        // Split multi-part awards at their final component. Keep commas
-        // inside Stormglass amounts and retain the leading plus signs.
-        const int Split = Reward.Find(TEXT(", +"), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
-        if (Split > 0 && Reward.Len() > (Centered ? 29 : 34))
-        {
-            Text(Reward.Left(Split), CX, Y + 529, 21, Ivory, true, true, W - 56);
-            Text(Reward.Mid(Split + 2), CX, Y + 558, 21, Ivory, true, true, W - 56);
-        }
-        else
-            Text(Reward, CX, Y + 541, 26, Won ? Ivory : Mute, true, true, W - 55);
+        RewardText(Won ? S(TEXT("reward")) : TEXT("No reward"), CX, Y + (Explain ? 522 : 547),
+                   25, W - 53, Won ? Ivory : Mute);
+        if (Explain)
+            Text(Detail, CX, Y + 568, 17, Cap.IsEmpty() ? Mute : Sea, true, false, W - 39);
     }
 
     // The first accepted key starts Quest's own cooldown. A second key
@@ -714,6 +797,9 @@ bool Board::Paint()
     else
         return false;
     Finish();
+    const View *Notice = nullptr;
+    if (D.TryGetObjectField(TEXT("alert"), Notice))
+        LiveNotice(**Notice);
     Flush();
     return true;
 }

@@ -431,7 +431,7 @@ struct Table
 {
     Board &Art;
     Memory &Record;
-    bool Chess, Morris, Go, Thinking, Finished, Taking;
+    bool Chess, Morris, Go, Thinking, Finished, Taking, NoTurn;
     int Count, Width, Cursor, Picked, Last, StartSquare;
     int Men[Matrix]{}, Totals[2]{};
     bool Legal[Matrix]{};
@@ -444,6 +444,11 @@ struct Table
         Go = Art.Kind == TEXT("Go");
         Finished = !Art.S(TEXT("outcome")).IsEmpty();
         Thinking = Art.B(TEXT("ai")) && !Finished;
+        // In a terminal reply the original AI can stop thinking without
+        // handing the turn back. Never announce a turn the player cannot
+        // take, nor synthesize a result or play on the opponent's behalf.
+        NoTurn = Chess && !Thinking && !Finished && Art.D.HasField(TEXT("turnWhite")) &&
+                 Art.B(TEXT("white")) != Art.B(TEXT("turnWhite"));
         Taking = Art.B(TEXT("capture"));
         Width = Chess ? 8 : int(Art.N(TEXT("w")));
         Beat = .5 + .5 * sin(Art.Now * 4.);
@@ -766,7 +771,9 @@ struct Table
     void Settle()
     {
         const double Reach = Chess ? 29 : Morris ? 33 : Go ? 31 : 18;
-        const bool InPlay = !Finished && !Thinking && !Art.B(TEXT("forfeit"));
+        // Chess and Morris keep accepting arrows and Enter during the
+        // concession prompt. Keep their cursor visible until the AI turn.
+        const bool InPlay = !Finished && !Thinking && (Chess || Morris || !Art.B(TEXT("forfeit")));
         const int Ko = Go ? Index(Art.Pair(TEXT("ko"))) : -1;
         if (Ko >= 0 && Ko < Count)
         {
@@ -862,7 +869,7 @@ struct Table
             for (const auto &Place : Line)
                 Art.Ring(Point(Index(ReadPoint(Place))), 17, Sun, 2, 20);
         }
-        if (!InPlay || Cursor < 0 || Cursor >= Count)
+        if (!InPlay || NoTurn || Cursor < 0 || Cursor >= Count)
             return;
         const bool Valid = Go ? Art.B(TEXT("legal")) : (Taking || Picked >= 0) ?
                 Legal[Cursor] || (Ours(Men[Cursor]) && !Taking) :
@@ -892,7 +899,7 @@ struct Table
     {
         const double X = Human ? 256. : 1344.;
         const C Tint = Human ? Friend : Foe;
-        const bool Active = !Finished && (Thinking != Human);
+        const bool Active = !Finished && !NoTurn && (Thinking != Human);
         const FString Name = Human ? TEXT("You") : Chess ? TEXT("Hooded Challenger") :
                              Go ? TEXT("Ancient Master") : Morris ? TEXT("Millkeeper") :
                              TEXT("Wandering Strategist");
@@ -915,22 +922,31 @@ struct Table
 
     void Turn()
     {
-        const bool Check = Chess && Art.B(TEXT("inCheck")) && !Art.B(TEXT("forfeit"));
-        const bool Passed = Go && Art.N(TEXT("passes")) > 0;
         const FString Match = Art.S(TEXT("outcome"));
-        const FString Action = Finished ? (Art.B(TEXT("forfeit")) ? TEXT("Forfeited") :
-            Check ? TEXT("Checkmate") : Match == TEXT("Win") ?
-            TEXT("Victory") : Match == TEXT("Draw") ? TEXT("Draw") : TEXT("Defeat")) :
+        const bool Forfeited = Match == TEXT("Loss") && Art.B(TEXT("forfeit"));
+        const bool Check = Chess && Art.B(TEXT("inCheck")) && !Forfeited;
+        const bool Passed = Go && Art.N(TEXT("passes")) > 0;
+        const FString Action = Finished ? (Forfeited ? TEXT("Forfeited") :
+            Match == TEXT("Draw") ? (Chess ? TEXT("Stalemate") : TEXT("Draw")) :
+            Check ? TEXT("Checkmate") : Match == TEXT("Win") ? TEXT("Victory") : TEXT("Defeat")) :
+            NoTurn ? TEXT("No playable turn") :
             Thinking ? (Check ? TEXT("Check") : Taking ? TEXT("Mill formed") :
             Passed ? TEXT("You passed") : TEXT("Thinking")) :
             Check ? TEXT("In check") : Taking ? TEXT("Capture") :
             Passed ? TEXT("White passed") : Picked >= 0 ? TEXT("Choose a target") : TEXT("Your move");
-        const C Ink = Finished ? Honey : Thinking ? Foe : Check ? Garnet : Friend;
+        const C Ink = Finished ? Honey : NoTurn ? Ruby : Thinking ? Foe : Check ? Garnet : Friend;
         const double X = 1032;
         Art.Light({X, 68}, 158, 78, A(Ink, .11));
         Art.Text(Thinking ? TEXT("OPPONENT") : Finished ? TEXT("RESULT") : TEXT("TURN"),
                  X, 42, 15, Mute, true, true, 263, 126);
         Art.Text(Action, X, 81, 26, Ink, true, true, 271);
+        if (Art.B(TEXT("forfeit")))
+            return; // The concession banner owns the footer.
+        if (NoTurn)
+        {
+            Art.Keys({{TEXT("Esc"), TEXT("Forfeit")}});
+            return;
+        }
         if (Thinking)
         {
             // Keep the last move in view while the opponent considers it.
@@ -983,6 +999,14 @@ struct Table
     }
     void ChessNotes()
     {
+        if (NoTurn)
+        {
+            Label(99, 546, TEXT("Turn unavailable"), Ruby);
+            Art.Text(TEXT("Black to move"), 99, 597, 26, Ivory);
+            Note(99, 648, TEXT("Your opponent did not finish the turn. Press Esc twice to concede this match."));
+            MoveLedger(1187.);
+            return;
+        }
         static const TCHAR *Names[] = {TEXT("Open square"), TEXT("Pawn"), TEXT("Knight"), TEXT("Bishop"),
                                        TEXT("Rook"), TEXT("Queen"), TEXT("King")};
         static const TCHAR *Hints[] = {
@@ -1020,8 +1044,8 @@ struct Table
         const auto &Moves = Art.L(TEXT("moves"));
         if (!Moves.Num())
         {
-            Label(1187, 546, TEXT("Checkmate"), Foe);
-            Art.Text(TEXT("Corner the king"), 1187, 597, 26, Ivory, false, true, 310);
+            Label(1187, 546, TEXT("Objective"), Foe);
+            Art.Text(TEXT("Checkmate the king"), 1187, 597, 26, Ivory, false, true, 310);
             Note(1187, 648, TEXT("Threaten the enemy king so that no move can save it."));
             return;
         }

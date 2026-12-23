@@ -228,7 +228,7 @@ void Board::Serpent()
     Mark(1074, 579, 413, TEXT("Length"), FString::FromInt(Chain.Num()));
     Mark(1074, 631, 413, TEXT("Step time"), FString::Printf(TEXT("%.0f ms"), N(TEXT("interval"))));
     Rule(1074, 680, 409);
-    if (!Finished)
+    if (!Finished && !D.HasField(TEXT("alert")))
         Text(B(TEXT("waiting")) ? TEXT("Space to begin") : TEXT("Follow the gold"), 1279, 723, 22, Green, true);
     if (B(TEXT("waiting")))
         Keys({{TEXT("Space"), TEXT("Start")}});
@@ -474,7 +474,7 @@ void Board::Breach()
     Mark(1074, 632, 413, TEXT("Wall axis"), Horizontal ? TEXT("Horizontal") : TEXT("Vertical"), Sun);
     Rule(1075, 677, 410);
     const bool Wait = B(TEXT("waiting")), Retry = Wait && N(TEXT("lives")) < N(TEXT("maxLives"));
-    if (S(TEXT("outcome")).IsEmpty())
+    if (S(TEXT("outcome")).IsEmpty() && !D.HasField(TEXT("alert")))
         Text(Retry               ? TEXT("Wall shattered. Try again.")
              : Wait              ? TEXT("Space or Enter to begin")
              : Wall.Num()        ? TEXT("Extending the wall")

@@ -275,12 +275,18 @@ void Board::Selection()
                 Focus({993, Mid}, W + 1, Space * .88, Sun);
                 Light({625, Mid}, 191, 45, A(Sun, .08 + Rise * .1));
             }
-            const FString Extra = Option->GetStringField(TEXT("extra"));
+            FString Extra = Option->GetStringField(TEXT("extra"));
+            if (ID == TEXT("FlappyBird") || ID == TEXT("Jezzball"))
+                Extra.ReplaceInline(TEXT(" lives"), TEXT(" retries")); // Earlier replay snapshots.
             Text(Option->GetStringField(TEXT("name")), 618, Mid - (Extra.IsEmpty() ? 0 : 14), 24, Hue, false,
                  true, 277);
             Text(Extra, 618, Mid + 16, 17, Mute, false, false, 357);
-            Text(Option->GetStringField(TEXT("reward")), 1223, Mid, 21, Active ? Ivory : Mute, true, true,
-                 462);
+            FString Cap;
+            Option->TryGetStringField(TEXT("rewardCap"), Cap);
+            RewardText(Option->GetStringField(TEXT("reward")), 1223, Mid - (Cap.IsEmpty() ? 0 : 13),
+                       21, 462, Active ? Ivory : Mute);
+            if (!Cap.IsEmpty())
+                Text(Cap, 1223, Mid + 26, 17, Sea, true, false, 462);
         }
         Keys({{TEXT("Enter"), TEXT("Accept")},
               {TEXT("Up / Down"), TEXT("Difficulty")},

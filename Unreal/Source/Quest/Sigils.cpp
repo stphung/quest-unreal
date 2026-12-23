@@ -240,13 +240,14 @@ void Board::Surge()
     bool CanSwap = Raise && (HasLeft || HasRight);
     D.TryGetBoolField(TEXT("canSwap"), CanSwap);
     const bool Finished = !S(TEXT("outcome")).IsEmpty();
+    const bool Notice = D.HasField(TEXT("alert"));
     if (!Finished)
     {
-        const C Edge = CanSwap ? Ivory : Mute;
+        const C Edge = CanSwap && !Notice ? Ivory : Mute;
         Focus(Q, Step * 2 + 3, Step + 3, Edge);
         // A single arrow points into the vacant space. Two arrows trade
         // places. Keep the badge off the gold line and out of the symbols.
-        if (CanSwap && !Waiting)
+        if (CanSwap && !Waiting && !Notice)
         {
             const double SideY = Cursor.X == N(TEXT("targetRow")) + 1 ? 1. : -1.;
             const P Center = Q + P(0, SideY * Step * .51);
@@ -301,7 +302,9 @@ void Board::Surge()
     for (int I = 0; I < Next.Num(); ++I)
         Symbol({1128. + I * 60, 662}, Next[I]->AsNumber(), 26);
     const bool Restart = N(TEXT("lives")) < N(TEXT("maxLives"));
-    if (!Finished)
+    // An alert consumes Space before the well sees the key. Leave
+    // the actual rise clock visible, but don't invite a swap yet.
+    if (!Finished && !Notice)
     {
         const FString Activity =
             Waiting                 ? (Restart ? TEXT("Space to try again") : TEXT("Space to begin"))

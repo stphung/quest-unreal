@@ -480,7 +480,21 @@ impl Session {
         // Keep Quest's priority for modal decisions. A challenge without
         // another overlay goes directly to the native board, even in real time.
         let overlay = &self.ui;
-        if matches!(overlay.overlay, GameOverlay::None)
+        let live_notice = main_helpers::scene::is_realtime_minigame(&self.state)
+            && matches!(
+                overlay.overlay,
+                GameOverlay::AchievementUnlocked { .. }
+                    | GameOverlay::HavenDiscovery
+                    | GameOverlay::SoulforgeDiscovery
+                    | GameOverlay::StormglassDiscovery
+                    | GameOverlay::DeepDiscovery
+                    | GameOverlay::LoomDiscovery
+                    | GameOverlay::FractureRegionUnlock { .. }
+                    | GameOverlay::PatternMilestoneUnlock { .. }
+                    | GameOverlay::LeviathanEncounter { .. }
+                    | GameOverlay::LeviathanCatchMiss { .. }
+            );
+        if (matches!(overlay.overlay, GameOverlay::None) || live_notice)
             && !overlay.haven.showing
             && !overlay.forge.open
             && !overlay.market.open
@@ -489,8 +503,20 @@ impl Session {
             && overlay.surge.is_none()
             && overlay.summary.is_none()
         {
-            if let Some(view) = super::boards::view(&self.state) {
-                return json!({"board":view});
+            if let Some(mut view) = super::boards::view(&self.state) {
+                if !live_notice {
+                    return json!({"board":view});
+                }
+                // Quest's timed rounds continue behind notices, including
+                // while they consume input. Preserve the camera, board and
+                // prompt until the original handler accepts a dismissal.
+                // When physics has stopped there is room for the full card.
+                if view["waiting"] == false && view["forfeit"] == false && view["outcome"] == "" {
+                    if let Some(alert) = super::decision_view::view(self) {
+                        view["alert"] = alert;
+                        return json!({"board":view});
+                    }
+                }
             }
         }
         let (width, height) = (120, 40);

@@ -135,6 +135,8 @@ class Board
     void Forge();
     void Decision();
     void TrialCrest(const FString &ID, P Q, double R, bool Alive);
+    void RewardText(const FString &Amount, double X, double Y, double Size, double Width, C Ink);
+    void LiveNotice(const FJsonObject &Notice);
     void Header(const FString &Hint);
     void Side(const FString &Goal, const FString &Guide);
     void Finish();
