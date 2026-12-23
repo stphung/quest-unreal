@@ -3,6 +3,7 @@
 use super::*;
 use quest::{
     chrono::Utc,
+    combat::orchestration::resolve_combat_retreat,
     deep::{self, GuildRank, MercArchetype, MercQuality, MercStatus, MissionType},
     fixtures,
     power_cores::ALL_POWER_CORES,
@@ -129,17 +130,81 @@ fn final_conquest_has_one_ordinary_notice_without_an_act_two_prompt() {
     assert_eq!(frame(&mut run)["notice"], "");
 }
 
+fn clear_zone_boss(run: &mut Session) {
+    let zone = get_zone(run.state.current_zone_id()).unwrap();
+    let progress = &mut run.state.zone_progression;
+    progress.current_subzone_id = zone.subzones.len() as u32;
+    progress.fighting_boss = true;
+    progress.on_boss_defeated_with_cap(
+        run.state.prestige_rank,
+        &mut run.achievements,
+        run.deep.persistent.fracture_zone_cap,
+        run.state.cached_loom_zone_cap,
+    );
+}
+
 #[test]
-fn regrouping_counts_boss_cycles_from_the_existing_cooldown() {
+fn regrouping_counts_only_blocked_advances_from_the_prior_zone() {
     let mut run = Session::new();
-    for (cycles, hint) in [
-        (2, "Regrouping  /  2 boss cycles left"),
-        (1, "Regrouping  /  1 boss cycle left"),
-        (0, ""),
-    ] {
-        run.state.zone_progression.frontier_cooldown_cycles = cycles;
-        assert_eq!(run.journal()["hint"], hint);
+    fixtures::advance_to_zone(&mut run.state, 2, 1);
+    for retreats in 1..=2 {
+        resolve_combat_retreat(&mut run.state, true);
+        assert_eq!(run.state.current_zone_id(), 1);
+        if retreats == 2 {
+            assert_eq!(run.journal()["hint"], "Regrouping  /  2 boss cycles left");
+            clear_zone_boss(&mut run);
+        }
+        assert_eq!(run.journal()["hint"], "Regrouping  /  1 boss cycle left");
+        clear_zone_boss(&mut run);
+        assert_eq!(run.state.current_zone_id(), 1);
+        assert_eq!(run.journal()["hint"], "");
+        clear_zone_boss(&mut run);
+        assert_eq!(run.state.current_zone_id(), 2);
     }
+}
+
+#[test]
+fn regrouping_does_not_hide_the_next_gate_after_a_same_zone_retreat() {
+    let mut run = Session::new();
+    fixtures::advance_to_zone(&mut run.state, 2, 2);
+    let gate = run.journal()["hint"].clone();
+    assert_eq!(gate, "Zone 3  /  Requires P5");
+    resolve_combat_retreat(&mut run.state, true);
+    resolve_combat_retreat(&mut run.state, true);
+    assert_eq!(run.state.current_zone_id(), 2);
+    assert_eq!(run.state.current_subzone_id(), 1);
+    assert_eq!(run.state.zone_progression.frontier_cooldown_cycles, 2);
+    assert_eq!(run.journal()["hint"], gate);
+    // The first area boss clears the retreat memory without an extra cycle.
+    run.state.zone_progression.on_boss_defeated_with_cap(
+        run.state.prestige_rank,
+        &mut run.achievements,
+        run.deep.persistent.fracture_zone_cap,
+        run.state.cached_loom_zone_cap,
+    );
+    assert_eq!(run.state.current_subzone_id(), 2);
+    assert_eq!(run.state.zone_progression.frontier_cooldown_cycles, 0);
+}
+
+#[test]
+fn regrouping_never_delays_the_storms_end_crossing_to_the_expanse() {
+    let mut run = Session::new();
+    run.achievements
+        .unlock(AchievementId::TheStormbreaker, None);
+    fixtures::advance_to_zone(&mut run.state, EXPANSE_ZONE_ID, 1);
+    resolve_combat_retreat(&mut run.state, true);
+    assert_eq!(run.state.current_zone_id(), FINAL_ZONE_ID);
+    assert!(run
+        .state
+        .zone_progression
+        .frontier_backoff_blocks(EXPANSE_ZONE_ID));
+    assert_eq!(run.journal()["hint"], "");
+    clear_zone_boss(&mut run);
+    assert_eq!(run.state.current_zone_id(), EXPANSE_ZONE_ID);
+    assert_eq!(
+        run.journal()["hint"],
+        "Explore the Expanse to discover the Deep"
+    );
 }
 
 #[test]

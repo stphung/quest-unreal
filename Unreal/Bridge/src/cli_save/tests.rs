@@ -1460,6 +1460,9 @@ fn missing_last_copy_explains_the_empty_editor_and_reopens_when_restored() {
     assert_eq!(lobby["canSwitch"], true);
     assert!(lobby["warning"].as_str().unwrap().contains("previous copy"));
     assert!(press(&mut fallback, "Tab")["panel"]["accounts"].is_object());
+    press(&mut fallback, "Down");
+    let cancelled = press(&mut fallback, "Escape");
+    assert_eq!(cancelled["panel"]["lobby"]["warning"], lobby["warning"]);
     drop(fallback);
     assert_eq!(fs::read(&marker).unwrap(), remembered);
     assert!(!copy.exists());
@@ -1468,6 +1471,45 @@ fn missing_last_copy_explains_the_empty_editor_and_reopens_when_restored() {
     let page = press(&mut roster(&homes), "");
     assert_eq!(page["panel"]["lobby"]["heroes"][0]["name"], "Gale");
     assert_eq!(page["panel"]["lobby"]["warning"], "");
+    assert_eq!(contents(&homes.cli), original);
+}
+
+#[test]
+fn missing_last_copy_explicit_local_choice_survives_restoring_the_copy() {
+    let homes = Homes::new();
+    homes.save("Gale");
+    let original = contents(&homes.cli);
+    let copy = import(&mut roster(&homes));
+    let moved = homes.tmp.join("temporarily unavailable");
+    fs::rename(&copy, &moved).unwrap();
+    let mut fallback = roster(&homes);
+    let first = press(&mut fallback, "");
+    assert!(first["panel"]["lobby"]["warning"]
+        .as_str()
+        .unwrap()
+        .contains("previous copy"));
+
+    press(&mut fallback, "Tab");
+    press(&mut fallback, "Down");
+    let chosen = press(&mut fallback, "Enter");
+    assert_eq!(chosen["panel"]["lobby"]["account"], "Local heroes");
+    assert_eq!(chosen["panel"]["lobby"]["warning"], "");
+    assert_eq!(
+        fs::read(homes.root.join(".active-account")).unwrap(),
+        b"local"
+    );
+    drop(fallback);
+
+    fs::rename(&moved, &copy).unwrap();
+    let mut reopened = roster(&homes);
+    let page = press(&mut reopened, "");
+    assert_eq!(page["panel"]["lobby"]["account"], "Local heroes");
+    assert_eq!(page["panel"]["lobby"]["warning"], "");
+    // The restored copy remains selectable and the source stays untouched.
+    press(&mut reopened, "Tab");
+    press(&mut reopened, "Up");
+    let restored = press(&mut reopened, "Enter");
+    assert_eq!(restored["panel"]["lobby"]["heroes"][0]["name"], "Gale");
     assert_eq!(contents(&homes.cli), original);
 }
 

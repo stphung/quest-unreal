@@ -14,6 +14,9 @@ use std::{
 
 const CHOICE: &str = ".active-account";
 const LOCAL: &str = "local";
+const UNAVAILABLE: &str =
+    "Could not open the previous copy. Showing local heroes. Press Tab for accounts.";
+const SESSION_ONLY: &str = "Account opened. Choose it again next launch with Tab.";
 const WARNINGS_PER_PAGE: usize = 2;
 
 struct Row {
@@ -100,6 +103,19 @@ fn last_account(base: &Path) -> Option<String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(LOCAL.to_owned()),
         Err(_) => None,
     }
+}
+
+// Enter is an explicit selection even when a missing copy led us to the
+// local roster. Browsing or cancelling leaves the original choice intact.
+fn remember_selection(base: &Path, id: &str, lobby: &mut crate::profiles::Lobby) -> bool {
+    if last_account(base).as_deref() != Some(id) && cli_save::remember(base, CHOICE, id).is_err() {
+        lobby.warning = SESSION_ONLY.into();
+        return false;
+    }
+    if matches!(lobby.warning.as_str(), UNAVAILABLE | SESSION_ONLY) {
+        lobby.warning.clear();
+    }
+    true
 }
 
 impl Library {
@@ -258,9 +274,7 @@ impl Session {
                 .lobby
                 .as_mut()
                 .ok_or("Cannot open local heroes.")?
-                .warning =
-                "Could not open the previous copy. Showing local heroes. Press Tab for accounts."
-                    .into();
+                .warning = UNAVAILABLE.into();
         }
         if preview {
             library.browse();
@@ -388,6 +402,9 @@ impl Session {
                 .as_ref()
                 .is_some_and(|files| files.check().is_ok())
         {
+            if let Some(lobby) = &mut self.ui.profiles.lobby {
+                remember_selection(&library.base, &id, lobby);
+            }
             library.picker = None;
             return true;
         }
@@ -400,11 +417,8 @@ impl Session {
             return true;
         }
         let copied = picker.cursor == 0;
-        let persisted = cli_save::remember(&library.base, CHOICE, &id).is_ok();
         if let Some(lobby) = &mut next.ui.profiles.lobby {
-            if !persisted {
-                lobby.warning = "Account opened. Choose it again next launch with Tab.".into();
-            } else if copied {
+            if remember_selection(&library.base, &id, lobby) && copied {
                 lobby.notice = if picker
                     .preview
                     .as_ref()

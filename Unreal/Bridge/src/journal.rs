@@ -137,11 +137,6 @@ impl Session {
         if let Some(weapon) = z.boss_weapon_blocked(&self.achievements) {
             return format!("Blocked  /  Forge {weapon} in Haven");
         }
-        match z.frontier_cooldown_cycles {
-            0 => (),
-            1 => return "Regrouping  /  1 boss cycle left".into(),
-            n => return format!("Regrouping  /  {n} boss cycles left"),
-        }
         let id = s.current_zone_id();
         if id == LAST_LOOM_ZONE_ID {
             if let Some(status) = finale {
@@ -166,6 +161,14 @@ impl Session {
                 String::new()
             } else {
                 "Stormbreaker required  /  Storm Forge".into()
+            };
+        }
+        // A retreat can land in the same zone, where the first boss clears
+        // the counter. Storm's End above also advances before the backoff.
+        if z.frontier_backoff_blocks(next) {
+            return match z.frontier_cooldown_cycles {
+                1 => "Regrouping  /  1 boss cycle left".into(),
+                n => format!("Regrouping  /  {n} boss cycles left"),
             };
         }
         // A prestige reset can set the Z12 mask on rank alone. Quest still
