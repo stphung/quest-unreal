@@ -1602,9 +1602,70 @@ struct Motion
         }
     }
 
+    // The Endless Shuttle skims low and comes up through the weave. The
+    // Last Shuttle stalls high before a single heavy, descending pass.
+    void ShuttlePass(Skeleton &M, bool Last)
+    {
+        const double T0 = Q.HurtTime;
+        const double Moor = Beat(T0, .006, .172, .208, .374);
+        const double Dart = Beat(T0, .202, .375, .42, .675);
+        const double Wake = Beat(T0, .362, .488, .544, .786);
+        const double Return = Beat(T0, .478, .656, .691, .927);
+        const double Glide = sin(3.38 * Time);
+        const double Sweep = Ease(T0, .143, .844);
+        const double Path = sin(Circle * Sweep);
+        const double Tilt = Last ? 3 + 2 * Glide + 18 * Moor - 17 * Dart - 9 * Wake + 8 * Return
+                                 : -5 + 4 * Glide - 16 * Moor + 13 * Dart + 17 * Wake - 4 * Return;
+        const double Turn = Last ? 15 * Moor - 9 * Dart - 4 * Wake
+                                 : 5 * Breath - 21 * Moor - 11 * Dart + 10 * Path;
+        const double Bank = Last ? 4 * Breath - 14 * Moor + 13 * Dart
+                                 : 5 * Glide + 19 * Moor - 9 * Dart + 14 * Wake;
+        Height = Last ? 5 * Glide + 42 * Moor - 2 * Dart - 10 * Wake + 19 * Return
+                      : 8 * Glide - 29 * Moor - 18 * Dart + 37 * Wake + 9 * Return;
+        Height += 13 * Run;
+        M.Move(TEXT("Body"), V(Last ? 9 * Moor : -22 * Path, (Last ? 29 : 18) * Moor - 15 * Dart,
+                               3 * Breath - 7 * Flinch),
+               Tilt + 9 * Flinch, Turn, Bank);
+        M.Turn(TEXT("Head"), -.39 * Tilt + (Last ? -7 : 5) * Moor + 4 * Flinch, -.68 * Turn);
+        M.Turn(TEXT("Spool"), 0, (Last ? -1 : 1) * (Time * 91 + 360 * Sweep));
+        // Keep the needle inside its guide. Its delayed thrust lets the
+        // hull lead the strike, with the long vanes following the recoil.
+        const double Needle = Beat(T0, Last ? .252 : .211, .372, .409, Last ? .586 : .516);
+        M.Move(TEXT("Reed"), V(0, 14 * Moor - (Last ? 26 : 17) * Needle, 2 * Breath),
+               3 * Breath + (Last ? -3 : 5) * Needle - 4 * Wake);
+        for (int S : {-1, 1})
+        {
+            const TCHAR *Side = S < 0 ? TEXT("Near") : TEXT("Far");
+            for (int I = 0; I < 4; ++I)
+            {
+                const double Wave = sin(4.59 * Time - .69 * I + .63 * S);
+                const double Lag = .024 * I + (S < 0 ? 0. : .031);
+                const double Flare = Beat(T0, .262 + Lag, .421 + Lag, .47 + Lag, .768 + Lag);
+                const double Brake = Beat(T0, .406 + Lag, .554 + Lag, .608 + Lag, .83 + Lag);
+                const double Spread = Last ? 10 * Moor - 18 * Flare + 17 * Brake
+                                           : -17 * Moor + 27 * Flare - 14 * Brake;
+                // The first gold sail carries a thread anchored to the keel.
+                const double Tether = Last && I == 0 ? .36 : 1.;
+                M.Turn(*FString::Printf(TEXT("Sail%d%s"), I, Side), Tether * (5 * Wave + Spread),
+                       S * Tether * (7 * Glide + 17 * Moor - 11 * Flare),
+                       S * Tether * (9 * Wave + 14 * Flare - 15 * Brake));
+                M.Turn(*FString::Printf(TEXT("Tail%d%s"), I, Side), 7 * Wave - .69 * Spread,
+                       S * (12 * Moor - 8 * Brake));
+                M.Turn(*FString::Printf(TEXT("Tassel%d%s"), I, Side),
+                       9 * cos(4.59 * Time - .69 * I + .63 * S) + (Last ? 13 : -14) * (Flare - Brake));
+            }
+        }
+    }
+
     void Spinner(Skeleton &M)
     {
         const bool Flying = M.Has(TEXT("Skiff"));
+        if (Flying)
+        {
+            const FName Mesh = M.Rig->GetSkinnedAsset()->GetFName();
+            if (Mesh == TEXT("EndlessShuttle") || Mesh == TEXT("LastShuttle"))
+                return ShuttlePass(M, Mesh == TEXT("LastShuttle"));
+        }
         const bool Shears = M.Has(TEXT("ShearNear"));
         const double T0 = Q.HurtTime, Walk = sin(Step * Circle) * Run;
         const double Lock = Beat(T0, .055, .179, .277, .357);
@@ -1744,8 +1805,91 @@ struct Motion
                        12 * sin(Time * 5 + I + S) + 18 * Wind - 17 * Hit, 12 * S * Wind);
     }
 
+    // The World Weaver works the heddles with opposing hands. The Origin
+    // gathers the six strands into one light between both palms, then opens
+    // the entire fan. Both casts leave from the actual gem in the near palm.
+    void FinalWeave(Skeleton &M, bool Origin)
+    {
+        const double T0 = Q.HurtTime;
+        const double Gather = Beat(T0, .008, .177, .207, .363);
+        const double Send = Beat(T0, Origin ? .205 : .163, .358, .419, Origin ? .699 : .579);
+        const double Open = Beat(T0, .18, .361, .487, .784);
+        const double Trail = Beat(T0, .37, .492, .519, .722);
+        const double Settle = Beat(T0, .469, .621, .659, .91);
+        const double Shuttle = sin(Time * 4.12);
+        const double Bend = Origin ? -14 * Gather + 7 * Open - 7 * Trail
+                                   : 11 * Gather - 15 * Send + 8 * Settle;
+        const double Twist = Origin ? -13 * Gather + 12 * Send - 11 * Settle
+                                    : 25 * Gather - 19 * Send - 9 * Trail + 5 * Shuttle;
+        const double Lean = Origin ? 4 * Breath - 11 * Gather + 8 * Send
+                                   : 3 * Breath + 7 * Gather - 9 * Open;
+        Height = Origin ? 4 * Breath - 8 * Gather + 6 * Open - 4 * Settle
+                        : 6 * Shuttle + 13 * Gather - 10 * Send + 9 * Settle;
+        Height += 11 * Run;
+        Offset = -34 * Beat(Q.HitTime, .05, .32, .383, .676);
+        M.Move(TEXT("Body"), V(4 * Breath, 12 * Gather - 16 * Send + 8 * Settle, -6 * Flinch),
+               .48 * Bend + 6 * Flinch, .52 * Twist, .6 * Lean);
+        M.Turn(TEXT("Mantle"), .52 * Bend + 2 * Breath + 4 * Flinch, .48 * Twist, .4 * Lean);
+        M.Turn(TEXT("Head"), -.81 * Bend - 2 * Breath - 5 * Gather, -Twist - 6, -.6 * Lean);
+        const double Turn = Origin ? 18 * Time - 34 * Gather + 360 * Ease(T0, .178, .889)
+                                   : -31 * Time - 360 * Ease(T0, .059, .773);
+        M.Move(TEXT("Halo"), V(0, 0, Origin ? -6 - 11 * Open : 0.), Turn, -Twist, -Lean);
+        M.Turn(TEXT("Gem"), -137 * Time + 51 * Gather, 15 * Breath);
+        for (int I = 0; I < 10; ++I)
+            M.Turn(*FString::Printf(TEXT("Fold%d"), I),
+                   5 * sin(3 * Time - .77 * I) + 11 * Gather - 19 * Open + 7 * Settle - 13 * Flinch,
+                   5 * Breath - .47 * Twist);
+        for (int S : {-1, 1})
+        {
+            const bool Near = S < 0;
+            const TCHAR *Tag = Near ? TEXT("Near") : TEXT("Far");
+            // Aim in stage space, leaving a gap between the lit hand and brow.
+            // The far elbow leads on the draw, the near palm on the release.
+            V Aim;
+            double Wrist;
+            if (Origin)
+            {
+                Aim = Near ? V(12 + 19 * Gather - 4 * Open, -13 - 23 * Gather - 38 * Send,
+                               -14 + 28 * Gather + 59 * Send - 13 * Trail)
+                           : V(-19 - 19 * Gather + 27 * Open, -21 - 23 * Gather + 62 * Send,
+                               38 + 22 * Gather + 32 * Open - 12 * Settle);
+                Wrist = Near ? -7 - 18 * Send + 11 * Trail : 124 + 27 * Gather - 104 * Open;
+            }
+            else
+            {
+                Aim = Near ? V(8 + 9 * Gather - 7 * Send, -10 + 35 * Gather - 38 * Send + 22 * Settle,
+                               -17 - 16 * Gather + 19 * Send - 15 * Trail + 7 * Shuttle)
+                           : V(-12 + 20 * Gather - 8 * Open, -12 - 5 * Gather + 57 * Send,
+                               42 + 29 * Gather - 46 * Send - 9 * Shuttle);
+                Wrist = Near ? 6 + 23 * Gather - 12 * Send : 58 + 39 * Gather - 81 * Send;
+            }
+            M.Reach(M.Index(Key(TEXT("Raise"), S)), M.Index(Key(TEXT("Sleeve"), S)),
+                    M.Index(Key(TEXT("Grasp"), S)), Aim + V(3 * S * Breath, 3 * Breath, 4 * Breath),
+                    Wrist, S * (11 * Gather - 17 * Open));
+            for (int I = 0; I < 4; ++I)
+                M.Turn(*FString::Printf(TEXT("Digit%s%d"), Tag, I),
+                       5 * sin(4 * Time + I) + 25 * Gather - 38 * Open);
+            const int Count = Origin ? 6 : 3;
+            for (int I = 0; I < Count; ++I)
+            {
+                const double Rank = I / double(Count - 1) - .5;
+                const double Phase = .019 * I + (Near ? 0. : .032);
+                const double Fan = Beat(T0, .171 + Phase, .344 + Phase, .447 + Phase, .72 + Phase);
+                const double BeatArm = (I == 1 ? -1 : 1) * (Shuttle * 5 + 18 * (Gather - Fan + Settle));
+                const double Spread = Origin ? Rank * (11 - 27 * Gather + 52 * Fan) : BeatArm;
+                M.Turn(*FString::Printf(TEXT("Quill%s%d"), Tag, I), Spread,
+                       S * (Origin ? 9 * Gather + 13 * Fan : .52 * BeatArm));
+                M.Turn(*FString::Printf(TEXT("Nib%s%d"), Tag, I),
+                       Origin ? .39 * Spread + 7 * Trail : -.87 * BeatArm, S * 6 * Breath);
+            }
+        }
+    }
+
     void Architect(Skeleton &M)
     {
+        const FName Mesh = M.Rig->GetSkinnedAsset()->GetFName();
+        if (Mesh == TEXT("WorldLoom") || Mesh == TEXT("TheOrigin"))
+            return FinalWeave(M, Mesh == TEXT("TheOrigin"));
         const bool Origin = M.Has(TEXT("Origin")), Breaker = M.Has(TEXT("Sever"));
         const double T0 = Q.HurtTime;
         const double Load = Beat(T0, .005, .18, .198, .339);
