@@ -42,7 +42,7 @@ void Board::RuneStone(P Q, int Id, double R)
     {
         auto Cut = [&](double X, double Y, double X2, double Y2) {
             const P Offset = Q + P(0, I ? -.015 : .06) * R;
-            Stroke(Offset + P(X, Y) * R, Offset + P(X2, Y2) * R, I ? Ink : Coal, R * (I ? .123 : .172));
+            Stroke(Offset + P(X, Y) * R, Offset + P(X2, Y2) * R, I ? Ink : Coal, R * (I ? .136 : .2));
         };
         switch (Id)
         {
@@ -51,10 +51,10 @@ void Board::RuneStone(P Q, int Id, double R)
             Cut(-.40, -.31, .4, .31);
             Cut(-.40, .31, .4, -.31);
             break; // cross
-        case 1:
-            Cut(-.18, -.58, -.18, .58);
-            Cut(-.18, -.36, .34, 0);
-            Cut(.34, 0, -.18, .31);
+        case 1: // Thorn has a central bowl and a clearly exposed ascender.
+            Cut(-.16, -.69, -.16, .67);
+            Cut(-.16, -.26, .42, .06);
+            Cut(.42, .06, -.16, .39);
             break;
         case 2:
             Cut(0, -.62, .36, -.14);
@@ -73,10 +73,10 @@ void Board::RuneStone(P Q, int Id, double R)
             Cut(-.3, .06, .31, -.11);
             Cut(.31, -.11, -.2, .55);
             break;
-        case 5:
-            Cut(-.16, -.61, -.16, .6);
-            Cut(-.16, -.55, .32, -.23);
-            Cut(.32, -.23, -.16, .13);
+        case 5: // Wynn carries its pennant at the top of the staff.
+            Cut(-.16, -.65, -.16, .67);
+            Cut(-.16, -.65, .35, -.31);
+            Cut(.35, -.31, -.16, -.01);
             break;
         case 6:
             Cut(0, -.63, 0, .63);
@@ -112,7 +112,23 @@ void Board::Runes()
     // seal away from the slots so a mark cannot look position-specific.
     Frame(107, 158, 861, 595);
     const double H = 462. / Max;
-    const int Entries = Count + (S(TEXT("outcome")).IsEmpty() ? 1 : 0);
+    const bool Playing = S(TEXT("outcome")).IsEmpty();
+    const int Entries = Count + (Playing ? 1 : 0);
+    int Occupied = 0, Selected = -1;
+    TMap<int, int> Uses;
+    for (int I = 0; I < Draft.Num(); ++I)
+        if (!Draft[I]->IsNull())
+        {
+            ++Occupied;
+            const int Id = Draft[I]->AsNumber();
+            ++Uses.FindOrAdd(Id);
+            if (I == Cursor && Playing)
+                Selected = Id;
+        }
+    // Clearing the row empties its slots immediately. Quest retains the last
+    // rejection until the next rune is chosen, but it applied to the old draft.
+    const FString Warning = Occupied == Slots ? S(TEXT("warning")) : FString();
+    bool Highlighted = false;
     const auto MarkX = [&](int Id) { return 803 + (Id - (Slots - 1) * .5) * 42; };
     const auto SlotX = [&](int Id) { return 435 + (Id - (Slots - 1) * .5) * 86; };
     Fade(125, 175, 825, 45, Dye(0x3f365a), Slate);
@@ -120,10 +136,11 @@ void Board::Runes()
     Text(TEXT("INSCRIPTION"), 435, 198, 15, Mute, true, true, 255, 140);
     Text(TEXT("MARKS"), 803, 198, 15, Mute, true, true, 181, 140);
     Line(125, 220, 949, 220, Brass, 1.2);
-    if (!History.Values.Contains(-1) || Count != History.Values.FindRef(-1))
+    const bool Opening = !History.Values.Contains(-1);
+    if (Opening || Count != History.Values.FindRef(-1))
     {
         History.Values.Add(-1, Count);
-        History.Ages.Add(-1, Now);
+        History.Ages.Add(-1, Opening ? Now - 10. : Now);
     }
     const double Elapsed = Now - History.Ages.FindRef(-1);
     for (int I = 0; I < Max; ++I)
@@ -133,6 +150,11 @@ void Board::Runes()
         const double Radius = H * .365;
         const C Base = Active ? Dye(0x503663) : Done ? Dye(0x262b41) : Dye(0x181930);
         Fade(125, CY - H * .5 + 1, 825, H - 2, Base, Mix(Base, Night, .47));
+        if (Done && I == Count - 1 && Elapsed < .38)
+        {
+            const double Sweep = Smooth(Elapsed / .38);
+            Light({259 + 601 * Sweep, CY}, 123, H * .47, A(Sun, .31 * sin(Sweep * UE_DOUBLE_PI)));
+        }
         if (Active)
         {
             Box(125, CY - H * .5, 825, 2, Brass);
@@ -152,12 +174,28 @@ void Board::Runes()
             const int ID = Filled ? RunesInRow[J]->AsNumber() : -1;
             const int Key = I * Slots + J;
             if (Filled && (!History.Values.Contains(Key) || ID != History.Values.FindRef(Key)))
-                History.Ages.Add(Key, Now);
+                History.Ages.Add(Key, Opening ? Now - 10. : Now);
             History.Values.Add(Key, ID);
             if (Active && Cursor == J)
                 Light(Position, H, H * .7, A(Iris, .21));
             if (Filled)
             {
+                // Trace only an identical glyph in a submitted row. The sorted
+                // marks remain separate and never take part in this comparison.
+                const bool Echo = Done && Selected == ID && Warning.IsEmpty();
+                const bool Rejected = Active && !Warning.IsEmpty() && !Duplicates && Uses.FindRef(ID) > 1;
+                if (Echo || Rejected)
+                {
+                    Highlighted = Highlighted || Echo;
+                    const C Halo = Rejected ? Ruby : StoneColor(ID);
+                    Light(Position, 42, H * .54, A(Halo, .42));
+                    for (int Sign : {-1, 1})
+                    {
+                        const P Pin = Position + P(Sign * (Radius + 7.), 0);
+                        Gem(Pin, 5., 7., Coal);
+                        Gem(Pin, 3.5, 5., Rejected ? Ruby : Ivory);
+                    }
+                }
                 const double T = 1. - Smooth((Now - History.Ages.FindRef(Key)) / .19);
                 RuneStone(Position, ID, Radius * (1. + .13 * T));
             }
@@ -181,7 +219,8 @@ void Board::Runes()
             const auto &Hints = Guesses[I]->AsArray()[1]->AsArray();
             for (int J = 0; J < Hints.Num(); ++J)
             {
-                const double Pulse = I == Count - 1 ? 1. - Smooth((Elapsed - .045 * J) / .25) : 0.;
+                const double Age = (Elapsed - .045 * J) / .25;
+                const double Pulse = I == Count - 1 && Age > 0 && Age < 1 ? sin(UE_DOUBLE_PI * Age) : 0.;
                 Clue(*this, {MarkX(J), CY}, Hints[J]->AsNumber(), H * (.184 + .05 * Pulse));
             }
         }
@@ -192,23 +231,15 @@ void Board::Runes()
     }
     for (int J : {228, 664})
         Line(J, 177, J, 691, A(Brass, .52), 1.2);
-    const FString Warning = S(TEXT("warning"));
-    const bool Playing = S(TEXT("outcome")).IsEmpty();
-    int Occupied = 0, Selected = -1;
-    for (int I = 0; I < Draft.Num(); I++)
-        if (!Draft[I]->IsNull())
-        {
-            ++Occupied;
-            if (I == Cursor)
-                Selected = Draft[I]->AsNumber();
-        }
     const bool Filled = Occupied == Slots;
     if (Playing)
     {
-        const FString Prompt = !Warning.IsEmpty() ? Warning
-                               : Filled           ? TEXT("Press Enter to submit.")
-                               : Selected >= 0    ? TEXT("Use Left or Right to choose another slot.")
-                                                  : TEXT("Use Up or Down to choose a rune.");
+        FString Prompt = !Warning.IsEmpty() ? Warning
+                         : Filled           ? TEXT("Press Enter to submit.")
+                         : Selected >= 0    ? TEXT("Use Left or Right to choose another slot.")
+                                            : TEXT("Use Up or Down to choose a rune.");
+        if (Highlighted)
+            Prompt += TEXT("   Earlier uses of this rune glow.");
         Text(Prompt, 536, 714, 21, !Warning.IsEmpty() ? Ruby : Filled ? Sun : Mute, true, false, 781);
     }
     const TCHAR *Labels[] = {TEXT("No match"), TEXT("Right rune, wrong slot"), TEXT("Right rune and slot")};

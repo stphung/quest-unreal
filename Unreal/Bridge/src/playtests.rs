@@ -295,3 +295,4 @@ mod progression;
 mod puzzles;
 mod side_paths;
 mod territory;
+mod trap_loss;

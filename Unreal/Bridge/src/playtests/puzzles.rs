@@ -261,12 +261,15 @@ fn traps(p: &mut Play) {
     }
 }
 
-fn route(g: &VaultWardenGame) -> Vec<&'static str> {
+pub(super) fn vault_route(
+    g: &VaultWardenGame,
+    reached: impl Fn(&VaultWardenGame) -> bool,
+) -> Option<Vec<&'static str>> {
     let mut queue = VecDeque::from([(g.clone(), vec![])]);
     let mut seen = HashSet::new();
     while let Some((node, path)) = queue.pop_front() {
-        if node.crates_on_goals() == node.total_crates() {
-            return path;
+        if reached(&node) {
+            return Some(path);
         }
         for (key, step) in [
             ("Up", Walk::Up),
@@ -289,14 +292,15 @@ fn route(g: &VaultWardenGame) -> Vec<&'static str> {
             queue.push_back((next, sequence));
         }
     }
-    panic!("no solution on original Vault Warden board");
+    None
 }
 
 fn vault(p: &mut Play) {
     let Game::VaultWarden(g) = p.game() else {
         unreachable!()
     };
-    let plan = route(g);
+    let plan = vault_route(g, |node| node.crates_on_goals() == node.total_crates())
+        .expect("no solution on original Vault Warden board");
     eprintln!("Vault {} crates, {} moves", g.total_crates(), plan.len());
     for key in plan {
         p.tap(key, 6);

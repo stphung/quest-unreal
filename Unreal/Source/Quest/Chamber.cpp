@@ -11,6 +11,32 @@ namespace
 {
 const V Shrine(0, 36800, 156);
 const V FloorOrigin = Shrine + V(-16, -261, 0);
+// The heading stays on the flagstone during a step, clear of the helmet and
+// cloak. Its broad point follows the warden's turn independently of his lean.
+void Heading(Mesh &M)
+{
+    const V Normal(0, 0, 1);
+    for (int Layer : {0, 1})
+    {
+        const Meadow::Finish Ink = Layer ? Meadow::Finish(0xffedab, .8, 0, 1.35)
+                                         : Meadow::Finish(0x321b13);
+        const double Z = Layer ? 6.8 : 6.;
+        const double Width = Layer ? 2. : 4.4;
+        auto At = [Z](double A, double R) { return V(cos(A) * R, sin(A) * R, Z); };
+        for (int S : {-1, 1})
+            for (int I = 0; I < 20; ++I)
+            {
+                const double A = S * (.42 + I * .119);
+                const double B = A + S * .119;
+                M.Quad(At(A, 40 - Width), At(B, 40 - Width), At(B, 40 + Width),
+                       At(A, 40 + Width), Ink, Normal);
+            }
+        const double Tip = Layer ? 47. : 50.;
+        const double Wing = Layer ? 12. : 16.;
+        const double Base = Layer ? 32. : 29.;
+        M.Quad({Tip, 0, Z}, {Base, Wing, Z}, {Base + 3, 0, Z}, {Base, -Wing, Z}, Ink, Normal);
+    }
+}
 P ReadTile(const List &Coordinates)
 {
     return {Coordinates[0]->AsNumber(), Coordinates[1]->AsNumber()};
@@ -119,9 +145,9 @@ void AMeadowHUD::VaultScene()
             ShrineLights.Add(Lamp);
         }
     }
-    // The dungeon, torso, gloves and boots stay in place in the component
-    // array. Reuse one part per seal and crate across every attempt.
-    const int GoalFirst = 6, BoxFirst = GoalFirst + Goals.Num();
+    // Reuse the dungeon, warden and heading plus one part per seal and crate.
+    constexpr int HeadingIndex = 6, GoalFirst = HeadingIndex + 1;
+    const int BoxFirst = GoalFirst + Goals.Num();
     if (!Rig.Open || !Rig.Width || Rig.Freight.Num() != Freight.Num())
     {
         Rig.Reset(Field);
@@ -134,9 +160,9 @@ void AMeadowHUD::VaultScene()
             Part->SetVisibility(I < Total);
             if (I >= Total)
                 continue;
-            const bool Figure = I > 0 && I < GoalFirst;
+            const bool Figure = I > 0 && I < HeadingIndex;
             Part->SetLightingChannels(true, Figure, false);
-            Part->SetCastShadow(I < GoalFirst || I >= BoxFirst);
+            Part->SetCastShadow(I < HeadingIndex || I >= BoxFirst);
             if (I >= BoxFirst)
                 continue;
             Mesh Geometry(Figure);
@@ -155,6 +181,9 @@ void AMeadowHUD::VaultScene()
             case 4:
             case 5:
                 Boot(Geometry);
+                break;
+            case HeadingIndex:
+                Heading(Geometry);
                 break;
             default:
                 Seal(Geometry);
@@ -202,19 +231,27 @@ void AMeadowHUD::VaultScene()
             Box.Apply(Part, Surface);
             Rig.Trims[I] = Trim;
         }
+        // A short weighty settle accents contact only on a newly filled seal.
         const double Bob = sin(Track.Elapsed(Clock) * UE_DOUBLE_PI);
+        const double SettlePhase = FMath::Clamp((Clock - Track.Since - .08) / .24, 0., 1.);
+        const double Settle = Trim == 1 && At == Tile && Track.Start != Tile
+                                  ? sin(UE_DOUBLE_PI * SettlePhase)
+                                  : 0.;
+        const V Size(1 + .04 * Settle, 1 + .04 * Settle, 1 - .085 * Settle);
         Part->SetWorldTransform(
             FTransform(FRotator(1.6 * Bob, 0., 0.),
-                       Rig.Position(Track.Position(Clock)) + V(0, 0, 2.5 * Bob * Rig.Scale), V(Rig.Scale)));
+                       Rig.Position(Track.Position(Clock)) + V(0, 0, 2.5 * Bob * Rig.Scale), Size * Rig.Scale));
     }
     const double Bearing =
         Rig.Prior + FMath::FindDeltaAngleDegrees(Rig.Prior, Rig.Bearing) * Trials::Smooth(Stride * 2.);
     const double Lift = sin(Stride * UE_DOUBLE_PI), Reach = Pushing ? Lift : 0.;
     const V Floor = Rig.Position(Rig.Walker.Position(Clock));
     const FQuat Root = FRotator(0, Bearing, 0).Quaternion();
+    ShrineParts[HeadingIndex]->SetWorldTransform(FTransform(Root, Floor, V(Rig.Scale)));
+    const double FigureScale = Rig.Scale * 1.08;
     auto Place = [&](int Index, V Offset, FRotator Turn) {
         ShrineParts[Index]->SetWorldTransform(FTransform(
-            Root * Turn.Quaternion(), Floor + Root.RotateVector(Offset) * Rig.Scale, V(Rig.Scale)));
+            Root * Turn.Quaternion(), Floor + Root.RotateVector(Offset) * FigureScale, V(FigureScale)));
     };
     Place(1, {5 * Reach, 0, 4 * Lift + 1.1 * sin(Clock * 4)},
           FRotator(-12 * Reach, 0, 3 * Lift * (Steps % 2 ? 1 : -1)));
@@ -241,7 +278,15 @@ void Trials::Board::Vault()
          TEXT("Walk into a crate to push it one space. You cannot pull crates or push two at once."));
     Mark(1074, 454, 413, TEXT("Seals filled"),
          FString::Printf(TEXT("%.0f / %.0f"), N(TEXT("score")), N(TEXT("target"))), Sea);
-    Gauge(1074, 491, 410, 12, N(TEXT("score")) / N(TEXT("target")), Sea);
+    const double Filled = N(TEXT("score")) / N(TEXT("target"));
+    Gauge(1074, 491, 410, 12, Filled, Sea);
+    const double Arrival = (Now - History.Pulse - .08) / .46;
+    if (Filled > 0 && Arrival > 0 && Arrival < 1)
+    {
+        const P Tip(1074 + 410 * Filled, 497);
+        Light(Tip, 37, 30, A(Sea, .7 * (1 - Arrival)));
+        Star(Tip, 19 * sin(UE_DOUBLE_PI * sqrt(Arrival)), Ivory);
+    }
     Mark(1074, 553, 413, TEXT("Restarts"), FString::Printf(TEXT("%d / %d"), Attempts, Max),
          Attempts ? Sun : Ruby);
     for (int I = 0; I < Max; ++I)
@@ -260,8 +305,8 @@ void Trials::Board::Vault()
         Wrap(TEXT("A red crate is stuck. Use a restart to try a different route."), 1074, 689, 21, Ruby, 409,
              28);
     else
-        Wrap(TEXT("Crates turn turquoise on a seal. Red trim warns of a stuck crate."), 1074, 689, 21, Mute,
-             409, 28);
+        Wrap(TEXT("A check marks a filled seal. A red crate with an exclamation mark is stuck."), 1074,
+             689, 21, Mute, 409, 28);
     Keys({{TEXT("Arrows"), TEXT("Walk / push")},
           {TEXT("R"), Attempts ? TEXT("Restart") : TEXT("End attempt")}});
 }

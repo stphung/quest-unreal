@@ -160,6 +160,28 @@ void Skull(Board &Art, P Q, double Step)
     Art.Tri(At(-.047, .16), At(.047, .16), At(0, .047), Coal);
 }
 
+// A single blast marks the plate actually opened. The other exposed traps
+// remain on their own plates as quiet landmarks, even on a crowded board.
+void Blast(Board &Art, P Q, double Step, double AgeSeconds)
+{
+    const double U = FMath::Clamp(AgeSeconds / .42, 0., 1.);
+    const double Flash = 1. - U;
+    Art.Light(Q, Step, Step, A(Ruby, .64 * Flash));
+    if (U < 1)
+    {
+        const double R = Step * (.35 + .72 * sqrt(U));
+        Art.Ring(Q, R, A(Sun, .82 * Flash), 3, 26);
+        for (int I = 0; I < 11; ++I)
+        {
+            const P Direction = Ray((I + .25) * Tau / 11);
+            const P Tip = Q + Direction * (R * (I % 2 ? 1.26 : 1.04));
+            Art.Stroke(Tip - Direction * (Step * .26 * Flash), Tip, A(I % 2 ? Ivory : Ruby, Flash), 2.5);
+        }
+    }
+    Skull(Art, Q, Step * (1 + .15 * Flash));
+    Art.Focus(Q, .91 * Step, .91 * Step, Sun);
+}
+
 void Flare(Board &Art, P Q, double Step, double AgeSeconds, C Ink)
 {
     if (AgeSeconds < 0. || AgeSeconds >= .36)
@@ -264,6 +286,8 @@ void Board::Traps()
     const int Rows = Grid.Num(), Cols = Grid[0]->AsArray().Num();
     const P Selected = Pair(TEXT("cursor")); // [row, column]
     const int Row = int(Selected.X), Col = int(Selected.Y);
+    if (!Grid.IsValidIndex(Row) || !Grid[Row]->AsArray().IsValidIndex(Col))
+        return;
     const double Step = FMath::Min(590. / Rows, 750. / Cols);
     const P Center(539, 456), Extent(Cols * Step * .5, Rows * Step * .5);
     const P Start = Center - Extent;
@@ -273,7 +297,7 @@ void Board::Traps()
     Carvings::Counter(*this, 966, TEXT("GRID"), FString::Printf(TEXT("%d x %d"), Cols, Rows), Ivory);
     Carvings::Counter(*this, 1110, TEXT("TRAPS"), FString::FromInt(int(N(TEXT("total")))), Sun);
     Side(TEXT("Reveal every safe plate."),
-         TEXT("Numbers count neighboring traps, including diagonals. Mark suspected traps with flags."));
+         TEXT("Numbers count nearby traps, including diagonals. Select a number to trace its neighbors."));
 
     const double Gap = 474. - Extent.X;
     for (int Sign : {-1, 1})
@@ -287,7 +311,11 @@ void Board::Traps()
     Box(Start.X, Start.Y, 2 * Extent.X, 2 * Extent.Y, Coal);
     TArray<Carvings::Letter> Digits;
     Digits.Reserve(Cols * Rows);
-    int Chosen = Hidden;
+    const int Chosen = int(Grid[Row]->AsArray()[Col]->AsNumber());
+    const bool Playing = S(TEXT("outcome")).IsEmpty();
+    const bool Trace = Playing && Chosen > 0;
+    const bool Hit = S(TEXT("outcome")) == TEXT("Loss") && !B(TEXT("forfeit")) && Chosen == Triggered;
+    int NearbyFlags = 0, NearbyHidden = 0;
     for (int J = 0; J < Rows; ++J)
     {
         const auto &Cells = Grid[J]->AsArray();
@@ -295,14 +323,20 @@ void Board::Traps()
         {
             const int Value = int(Cells[I]->AsNumber());
             const P Q = Cell(I, J);
-            if (I == Col && J == Row)
-                Chosen = Value;
+            const bool Neighbor = Trace && FMath::Abs(I - Col) <= 1 && FMath::Abs(J - Row) <= 1 &&
+                                  (I != Col || J != Row);
             const double Delay = Value < 0 ? 0. : FMath::Min(.19, .019 * P(I - Col, J - Row).Size());
             const double Age = Carvings::Age(*this, J * Cols + I, Value, Delay);
             const double Wear = .5 + .38 * sin(59.4 * J + I * 11.57) + .12 * cos(3.75 * I - J);
             if (Value == Hidden || Value == Flagged)
             {
                 Carvings::Plate(*this, Q, Step, Wear);
+                if (Neighbor)
+                {
+                    NearbyFlags += Value == Flagged;
+                    NearbyHidden += Value == Hidden;
+                    Light(Q, Step * .68, Step * .68, A(Sea, .2));
+                }
                 if (Value == Flagged)
                     Carvings::Pennant(*this, Q, Step, Age);
             }
@@ -310,18 +344,21 @@ void Board::Traps()
             {
                 const P Top = Q - P(.5 * Step - .65);
                 const double W = Step - 1.3;
-                const C Well = Value == Triggered ? Dye(0x641e2c) : Mix(Dye(0x12202c), Dye(0x1d3041), Wear);
+                const bool Impact = Hit && I == Col && J == Row;
+                const C Well = Impact ? Dye(0xb72f24)
+                               : Value == Triggered ? Dye(0x4b2232)
+                                                   : Mix(Dye(0x12202c), Dye(0x1d3041), Wear);
                 Fade(Top.X, Top.Y, W, W, Mix(Well, Coal, .42), Well);
                 Box(Top.X + 1, Top.Y + W - 1, W - 2, 1, A(Mute, .13));
-                if (Value == Triggered)
-                    Carvings::Skull(*this, Q, Step);
+                if (Value == Triggered && !Impact)
+                    Carvings::Skull(*this, Q, .76 * Step);
                 else if (Value == 0)
                     Disc(Q, Step * .047, A(Mute, .42), 9);
                 else if (Value > 0 && Value < int(UE_ARRAY_COUNT(Tints)))
                     Digits.Add(Carvings::Letter{Q, Value, .58 * Step, Tints[Value]});
                 // A gold ripple crosses freshly opened plates without
                 // delaying the number, cursor or any subsequent action.
-                if (Age >= 0 && Age < .23)
+                if (Value != Triggered && Age >= 0 && Age < .23)
                 {
                     const double T = Smooth(Age / .23);
                     const double H = W * .38 * (1 - T);
@@ -329,12 +366,29 @@ void Board::Traps()
                     Fade(Top.X, Top.Y + W - H, W, H, A(Sun, .38 * (1 - T)), A(Sun, .04));
                 }
             }
-            Carvings::Flare(*this, Q, Step, Age, Value == Flagged || Value == Triggered ? Ruby : Sun);
+            if (Value != Triggered)
+                Carvings::Flare(*this, Q, Step, Age, Value == Flagged ? Ruby : Sun);
         }
     }
     Frame(Start.X, Start.Y, 2 * Extent.X, 2 * Extent.Y);
-    if (S(TEXT("outcome")).IsEmpty())
+    if (Trace)
+    {
+        // Outline the exact visible neighborhood, clipped at the edge. Neither
+        // the outline nor its counts assume a player flag is correct.
+        const P NW = Cell(FMath::Max(0, Col - 1), FMath::Max(0, Row - 1)) - P(Step * .5 - 3);
+        const P SE = Cell(FMath::Min(Cols - 1, Col + 1), FMath::Min(Rows - 1, Row + 1)) + P(Step * .5 - 3);
+        const P Corners[] = {NW, P(SE.X, NW.Y), SE, P(NW.X, SE.Y)};
+        for (int I = 0; I < 4; ++I)
+        {
+            const P From = Corners[I], To = Corners[(I + 1) % 4];
+            Stroke(From, To, A(Night, .72), 4);
+            Stroke(From, To, A(Sea, .84), 2);
+        }
+    }
+    if (Playing)
         Carvings::Cursor(*this, Cell(Col, Row), Row * Cols + Col, Step);
+    else if (Hit)
+        Carvings::Blast(*this, Cell(Col, Row), Step, Now - History.Ages.FindRef(Row * Cols + Col));
     for (const auto &Digit : Digits)
         Text(FString::FromInt(Digit.Value), Digit.Position.X, Digit.Position.Y, Digit.Height, Digit.Ink,
              true);
@@ -359,7 +413,11 @@ void Board::Traps()
                      : Chosen == 0         ? TEXT("Empty plate")
                                            : FString::Printf(TEXT("%d adjacent trap%s"), Chosen,
                                                      Chosen == 1 ? TEXT("") : TEXT("s"));
-    Text(Status, 1280, 719, 23, Chosen == Flagged || Chosen == Triggered ? Ruby : Accent, true, true, 407);
+    Text(Status, 1280, Trace ? 705 : 719, 23, Chosen == Flagged || Hit ? Ruby : Accent, true, true, 407);
+    if (Trace)
+        Text(FString::Printf(TEXT("%d flag%s    ·    %d hidden"), NearbyFlags,
+                             NearbyFlags == 1 ? TEXT("") : TEXT("s"), NearbyHidden),
+             1280, 737, 20, Sea, true, false, 407);
     TArray<FString> Inactive;
     // On the opening click Quest places the traps even on a flagged
     // plate. From then on flags protect the plate against revealing it.

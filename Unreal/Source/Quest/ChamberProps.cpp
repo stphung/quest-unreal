@@ -94,9 +94,10 @@ void Chamber::Masonry(Mesh &M) const
             Ashlar(M, Center + Up * 50, 33.6, 1.7, 4.1, Iron.Shade(Wear * .54));
             if (Post)
             {
-                M.Block(Center + Up * 53, {19, 19, 2}, Copper, FRotator(0, 45, 0));
-                M.Block(Center + Up * 56, {13, 13, 2}, Brass, FRotator(0, 45, 0));
-                M.Block(Center + Up * 59, {10, 10, 2}, Inlay, FRotator(0, 45, 0));
+                // Rivets along the wall leave the turquoise diamonds exclusive to goals.
+                M.Stem(Center + Up * 51, Center + Up * 55, 18., 15., Shade, 8);
+                M.Stem(Center + Up * 55, Center + Up * 58, 14., 12., Copper, 8);
+                M.Stem(Center + Up * 58, Center + Up * 61, 9., 6., Iron, 8);
                 if (I == 0 && (J == 0 || J == Width - 1))
                     Sconce(M, Center + Up * 61);
             }
@@ -151,12 +152,25 @@ void Crate(Mesh &M, int Trim)
             M.Oval(At + Up * 29, {3.3, 3.3, 2}, Bead, 7, true);
         }
     }
-    M.Block({0, 0, 52}, {12, 12, 2}, Coal, FRotator(0, 45, 0));
-    M.Block({0, 0, 54}, {8.7, 8.7, 2}, Bead, FRotator(0, 45, 0));
+    if (!Trim)
+    {
+        M.Block({0, 0, 52}, {12, 12, 2}, Coal, FRotator(0, 45, 0));
+        M.Block({0, 0, 54}, {8.7, 8.7, 2}, Bead, FRotator(0, 45, 0));
+        return;
+    }
+    // The stamp remains legible when the trim colors are hard to distinguish.
+    M.Stem({0, 0, 52}, {0, 0, 55}, 23, 22, Edge, 20);
+    M.Stem({0, 0, 55}, {0, 0, 57}, 20, 20, Coal, 20);
     if (Trim == 1)
     {
-        for (int S : {-1, 1})
-            M.Block({0, 0, 57.}, {S > 0 ? 18. : 3., S > 0 ? 3. : 18., 1.8}, Cold);
+        M.Stem({1, -13, 59}, {-10, -3, 59}, 3.9, 4.7, Cold, 10);
+        M.Stem({-10, -5, 59}, {11, 12, 59}, 4.5, 3.9, Cold, 10);
+    }
+    else
+    {
+        const Finish Alert(0xffdf9a, .78, 0, 1.34);
+        M.Stem({-4, 0, 59}, {14, 0, 59}, 3.8, 5.3, Alert, 10);
+        M.Oval({-12, 0, 59}, {4.3, 4.3, 3.}, Alert, 10, true);
     }
 }
 
@@ -204,8 +218,8 @@ void Warden(Mesh &M)
         M.HornCurve({16, 3. * S, 62}, {16, 17. * S, 63}, {-8, 16. * S, 70}, 2.7, Gold);
     }
     M.HornCurve({17, 0, 63}, {9, 0, 79}, {-15, 0, 69}, 4.5, Brass);
-    M.HornCurve({4, 0, 76}, {-14, 0, 92}, {-35, 0, 59}, 6.8, Ruby);
-    M.HornCurve({4, 0, 78}, {-15, 0, 94}, {-37, 0, 70}, 4.1, 0xd52e33);
+    M.HornCurve({4, 0, 76}, {-14, 0, 92}, {-35, 0, 59}, 8.4, Ruby);
+    M.HornCurve({4, 0, 78}, {-15, 0, 94}, {-37, 0, 70}, 5.6, Finish(0xfa3e37, .78, 0, .26));
 }
 void Gauntlet(Mesh &M, int Side)
 {
