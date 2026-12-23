@@ -464,6 +464,13 @@ receiveQuestStatus({
       0,
       "Departure · Animatic 05",
       "1:24"
+    ],
+    "Quest-Departure-06": [
+      "Quest-Departure-06",
+      "Quest-Departure-06",
+      0,
+      "Departure · Animatic 06",
+      "1:42"
     ]
   },
   "items": [
@@ -866,17 +873,24 @@ receiveQuestStatus({
       "name": "The Vessel’s departure · Act I cinematic",
       "area": "Cinematics",
       "state": "doing",
-      "summary": "Animatic 05 sets the flight path. The roots lift the bow, the Forge ignites and home slips behind the ship. The wide shot ends with the journey just beginning.",
-      "media": "Quest-Departure-05",
+      "summary": "Animatic 06 adds 18 seconds before launch. The hero pulls a lever, gears engage and light travels down the hull. Earlier themes return before the original musical buildup resumes at 1:10.",
+      "media": "Quest-Departure-06",
       "evidence": "The five story beats are mapped from Quest’s original twelve lines. These are preproduction films. The Unreal playtest still ends with the Vessel docked.",
-      "next": "Build Animatic 06 around the hero’s lever pull and the engine starting up. Keep the score’s original rise and the final flight.",
+      "next": "Review 0:55 through ignition at 1:18, including the temporary lever and engine sounds. Keep the approved flight from Animatic 05. Agree on timing before staging the shots in Unreal.",
       "extra": [
-        "Quest-Departure-05-1",
+        "Quest-Departure-06-1",
         "View still"
       ]
     }
   ],
   "updates": [
+    [
+      "2026-12-23T12:38:07-08:00",
+      "The moment of ignition",
+      "Animatic 06 adds 18 seconds before launch. The hero pulls a lever, gears engage and light travels down the hull. Earlier themes return before the original musical buildup resumes at 1:10.",
+      "departure",
+      "Quest-Departure-06"
+    ],
     [
       "2026-12-23T12:33:47-08:00",
       "A plan for game audio",
@@ -1447,14 +1461,19 @@ receiveQuestStatus({
   ],
   "focus": {
     "id": "departure",
-    "title": "The Vessel’s departure",
-    "media": "Quest-Departure-05",
-    "body": "Animatic 05 sets the flight path. The roots lift the bow, the Forge ignites and home slips behind the ship. The wide shot ends with the journey just beginning.",
-    "next": "Build Animatic 06 around the hero’s lever pull and the engine starting up. Keep the score’s original rise and the final flight.",
+    "title": "The moment of ignition",
+    "media": "Quest-Departure-06",
+    "body": "Animatic 06 adds 18 seconds before launch. The hero pulls a lever, gears engage and light travels down the hull. Earlier themes return before the original musical buildup resumes at 1:10.",
+    "next": "Review 0:55 through ignition at 1:18, including the temporary lever and engine sounds. Keep the approved flight from Animatic 05. Agree on timing before staging the shots in Unreal.",
     "label": "In progress   ·   Act I finale"
   },
-  "updated": "2026-12-23T12:33:47-08:00",
+  "updated": "2026-12-23T12:38:07-08:00",
   "videos": [
+    [
+      "Quest-Departure-06",
+      "Cinematics",
+      "Animatic 06 adds 18 seconds before launch. The hero pulls a lever, gears engage and light travels down the hull. Earlier themes return before the original musical buildup resumes at 1:10."
+    ],
     [
       "Quest-Departure-05",
       "Cinematics",
@@ -2345,6 +2364,52 @@ receiveQuestStatus({
         1824,
         "First light"
       ]
+    ],
+    "Quest-Departure-06": [
+      [
+        0,
+        "Farewell"
+      ],
+      [
+        432,
+        "Unweaving"
+      ],
+      [
+        696,
+        "Woven hull"
+      ],
+      [
+        840,
+        "Construction"
+      ],
+      [
+        1200,
+        "The signal"
+      ],
+      [
+        1320,
+        "Commitment"
+      ],
+      [
+        1453,
+        "Lockworks"
+      ],
+      [
+        1600,
+        "The Forge"
+      ],
+      [
+        1788,
+        "Ignition"
+      ],
+      [
+        2033,
+        "Yggdrasil"
+      ],
+      [
+        2256,
+        "First light"
+      ]
     ]
   },
   "bestiary": {
@@ -2439,6 +2504,51 @@ receiveQuestStatus({
           "Quest-Departure-05-4",
           78.65,
           "A distant signal answers"
+        ]
+      ]
+    },
+    "Quest-Departure-06": {
+      "fps": 24,
+      "shots": [
+        [
+          "Quest-Departure-06-1",
+          56.76,
+          "One last look home"
+        ],
+        [
+          "Quest-Departure-06-2",
+          59.93,
+          "The lever locks"
+        ],
+        [
+          "Quest-Departure-06-3",
+          61.83,
+          "The gears engage"
+        ],
+        [
+          "Quest-Departure-06-4",
+          64.4,
+          "Power crosses the woven hull"
+        ],
+        [
+          "Quest-Departure-06-5",
+          68.96,
+          "The Forge spins up"
+        ],
+        [
+          "Quest-Departure-06-6",
+          74.08,
+          "The final pause"
+        ],
+        [
+          "Quest-Departure-06-7",
+          78.7,
+          "The Vessel clears the cradle"
+        ],
+        [
+          "Quest-Departure-06-8",
+          96.65,
+          "A distant answer"
         ]
       ]
     }
