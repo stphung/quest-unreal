@@ -1,6 +1,9 @@
 # Quest in Unreal
 
 [![Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml/badge.svg?branch=main)](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml)
+[![Act I · 50 zones](Unreal/Progress/Badges/Journey.svg)](Unreal/PLAYTEST.md#play-to-the-end-of-act-i)
+[![Challenges · 14 games](Unreal/Progress/Badges/Challenges.svg)](Unreal/PLAYTEST.md#regression-and-challenge-coverage)
+[![Bestiary · 282 forms](Unreal/Progress/Badges/Bestiary.svg)](Unreal/Art/Sculpt)
 
 A 2.5D incremental RPG built in Unreal Engine 5.9. Rowan fights automatically while you choose when to prestige, build up Haven, send expeditions into the Deep and weave the patterns that unlock the Vessel. [Quest](https://github.com/stphung/quest) supplies the original Rust rules and progression.
 
