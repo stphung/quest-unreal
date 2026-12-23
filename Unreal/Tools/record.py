@@ -20,6 +20,10 @@ q.quest_stop.argtypes=[c.c_void_p]
 # A short buffer retains the real combat beats leading up to each discovery.
 from collections import deque
 import sys
+if '--routes' in sys.argv:
+    from routes import record
+    record(q, out)
+    sys.exit(0)
 if '--journey' in sys.argv:
     todo=set(['Pond','Return','Entrance','Escape','Trail','Room','Handoff'])
     def scene(f):
@@ -28,7 +32,7 @@ if '--journey' in sys.argv:
         return (f['zoneId'],f['subId'])
     def room(f):
         if f['dungeon']:
-            return next((r[:2] for r in f['dungeon']['rooms'] if r[2]=='Current'),None)
+            return f['dungeon']['player']
     for attempt in range(8):
         h=q.quest_start()
         recent=deque(maxlen=9)
