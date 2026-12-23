@@ -659,6 +659,26 @@ fn stale_session_cannot_replace_a_newer_save_and_can_reopen_with_tab() {
 }
 
 #[test]
+fn reloading_an_active_hero_hands_future_saves_to_the_new_session_only() {
+    let homes = Homes::new();
+    homes.campaign();
+    let source = contents(&homes.cli);
+    let mut first = roster(&homes);
+    let copy = import(&mut first);
+    assert_eq!(press(&mut first, "Enter")["hero"], "Iris Frost");
+    let mut resumed = roster(&homes);
+    assert_eq!(press(&mut resumed, "Enter")["hero"], "Iris Frost");
+    let latest = contents(&copy);
+    first.with_files(crate::Session::save);
+    assert!(first.ui.profiles.save_warning.contains("changed"));
+    assert_eq!(contents(&copy), latest);
+    resumed.with_files(crate::Session::save);
+    assert!(resumed.ui.profiles.save_warning.is_empty());
+    assert_ne!(contents(&copy), latest);
+    assert_eq!(contents(&homes.cli), source);
+}
+
+#[test]
 fn two_heroes_keep_independent_timestamps_and_share_only_the_imported_account() {
     let homes = Homes::new();
     let first = homes.save("Hérö 2");

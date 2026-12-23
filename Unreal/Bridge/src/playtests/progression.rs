@@ -31,7 +31,13 @@ fn capture() -> bool {
     env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1")
 }
 
+fn check_save(s: &Session, name: &str) {
+    let warning = &s.ui.profiles.save_warning;
+    assert!(warning.is_empty(), "{name} failed to save: {warning}");
+}
+
 fn shot(s: &mut Session, views: &mut Views, name: &str) {
+    check_save(s, name);
     s.render(vec![]);
     let frame: Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
     let panel = &frame["panel"];
@@ -89,6 +95,14 @@ fn load() -> Session {
         s.input("Enter");
     }
     s
+}
+
+// Loading a profile applies offline progress, saves a new timestamp and
+// takes ownership of subsequent writes. Reopen the menu in that session
+// instead of letting a stale instance overwrite the newly loaded profile.
+fn reopen(s: &mut Session, name: &str) {
+    check_save(s, name);
+    *s = load();
 }
 
 fn checkpoints() -> Vec<PathBuf> {
@@ -212,6 +226,7 @@ fn late_panels() {
             "Honors" => honors(s, v),
             _ => panic!("unknown checkpoint branch"),
         }
+        check_save(s, &name);
         fs::write(
             root.join("panels.json"),
             serde_json::to_vec(&views).unwrap(),
@@ -706,7 +721,11 @@ fn loom(s: &mut Session, v: &mut Views) {
     assert_eq!(s.loom.persistent.shuttles.len(), count - 1);
     assert!(s.ui.loom.selected_graph_node.is_none());
     shot(s, v, "LoomRemoved");
-    assert_eq!(load().loom.persistent.shuttles.len(), count - 1);
+    reopen(s, "LoomRemoved");
+    assert_eq!(s.loom.persistent.shuttles.len(), count - 1);
+    s.input("L");
+    assert!(s.ui.loom.open);
+    s.panel();
     s.input("B");
     let plan = s.ui.loom.build.as_ref().unwrap();
     let recipe = &loom::recipes::all_recipes()[plan.recipe_index];
@@ -951,8 +970,9 @@ fn honors(s: &mut Session, v: &mut Views) {
     let picked = unlocked.last().unwrap();
     assert_eq!(s.achievements.selected_title, Some(picked.achievement_id));
     assert_eq!(s.title(), picked.title_text);
-    assert_eq!(load().title(), picked.title_text);
-    keys(s, "T");
+    reopen(s, "HonorEquipped");
+    assert_eq!(s.title(), picked.title_text);
+    keys(s, "A T");
     for _ in 0..unlocked.len() {
         s.input("Down");
     }
