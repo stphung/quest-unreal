@@ -19,7 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TAKES = ROOT / "Saved" / "ArtReview"
 LOGS = ROOT / "Saved" / "Playtests"
 DEFAULT = ("Entrance", "Escape", "Pond", "Return", "Trail", "Room", "Handoff")
-TRIPS = ("FishingTrip", "SwiftPond", "SwiftReels", "AnglerBook", "TwoPonds")
+RESETS = ("PrestigePier", "PrestigeSetup")
+MENUS = ("AnglerBook", *RESETS)
+TRIPS = ("FishingTrip", "SwiftPond", "SwiftReels", "TwoPonds", *MENUS)
 TAG = "Quest route "
 
 
@@ -182,7 +184,10 @@ def check_pail(name, lines, samples, states):
             put, lift = min(grounded), max(grounded)
             assert first < put < lift < last and any(i in span for _, i in shared), (
                 name, first, "missing lift or set-down")
-            assert not records[first][-1] and records[last][-1], (name, first, "wrong arrival or exit contents")
+            kept = name != "PrestigeSetup"
+            assert not records[first][-1] and bool(records[last][-1]) == kept, (name, first, "wrong arrival or exit contents")
+            if not kept:
+                assert all(not records[i][-1] for i in span), (name, "unearned fish in bucket")
             assert all(records[i][5] < .1 for i in span if i < put or i > lift), (
                 name, "pole taken before set-down or held on departure")
             assert all(math.dist(records[i][:3], dock) < .1 for i in range(put, lift + 1)), (
@@ -191,7 +196,7 @@ def check_pail(name, lines, samples, states):
     if name in TRIPS or name.startswith("Reel"):
         expected = [fish for v in states for fish, _ in v.get("catches", [])]
         entered = [fish for _, fish in sorted(submerged.items())]
-        assert seen == len(expected) > 0, (name, seen, expected)
+        assert seen == len(expected) and bool(seen) == (name != "PrestigeSetup"), (name, seen, expected)
         assert entered == expected, (name, "catch order entering bucket", entered, expected)
     print(f"  {len(records)} pail frames   {len(carried)} carried   {len(shared)} two hands   "
           f"{seen} fish   {worst[0]:.2f} cm minimum clearance", flush=True)
@@ -291,19 +296,51 @@ def check(name, log, verbose=False):
             assert (samples[into].origin, samples[into].target) == (0, 1)
             assert (samples[out].origin, samples[out].target) == (1, 0)
             assert any(abs(s.angle) > 175 and s.rod for s in samples[into:out])
-            assert all(s.rod and not s.enemy for s in samples[into:out])
+            assert all(s.rod and not s.enemy and not s.impact for s in samples[into:out]), (name, "fight on pier")
             assert all(not s.rod for s in samples[out:end])
             assert any(s.enemy for s in samples[out:end] if s.travel >= 1), (name, out, "no opponent between trips")
+        if any(row[0] == "Weapon" and row[2] == "Spear" for row in states[0]["equipment"]):
+            # Measure in reference pixels through the actual camera, including
+            # its shift when the prestige panel opens.
+            visor = [(float(gap), int(frame)) for frame, gap in
+                     (line.split("Quest visor ")[1].split() for line in lines if "Quest visor " in line)]
+            assert visor and min(visor)[0] >= 24., (name, "spear across face", min(visor, default=None))
+            print(f"  {min(visor)[0]:.1f} px minimum eye clearance during spear transfer")
         assert all(not s.rod for s in samples[:piers[0]])
-        assert any(f.get("catches") for f in states)
-    if name == "AnglerBook":
-        # The actual Achievements screen closes just before the lethal
-        # tick. An old attack frame must never reopen it during recovery.
+        assert any(f.get("catches") for f in states) == (name != "PrestigeSetup")
+    if name in RESETS:
+        outfits = [tuple(map(int, line.split("Quest outfit ")[-1].split()))
+                   for line in lines if "Quest outfit " in line]
+        assert len(outfits) == len(samples), (name, "missing equipment trace")
+        reset = next(i for i, s in enumerate(states) if s["prestige"] != states[0]["prestige"])
+        first = math.ceil(reset * tick * .03)
+        assert into < first < out and states[reset]["level"] == 1
+        assert not any(row[2] for row in states[reset]["equipment"])
+        original = sum(bool(row[2]) for row in states[0]["equipment"])
+        for i, actual, shown, level, equipped in outfits:
+            assert actual == shown == states[i * 1000 // (30 * tick)]["prestige"], (name, "stale prestige", i)
+            if i == first:
+                assert level == 1, (name, "stale level", i)
+            if i < out:
+                assert equipped == original, (name, "changed outfit on the pier", i)
+            if i == out:
+                assert not equipped and samples[i].cover > .98, (name, "outfit change outside fade", i)
+        contact = next(s for s in samples[out:] if s.impact)
+        assert contact.travel >= 1, (name, "first impact during exit", contact.frame)
+        heals = [tuple(map(int, line.split("Quest heal ")[-1].split()))
+                 for line in lines if "Quest heal " in line]
+        earned = [s["healed"] for s in states[reset:] if s["healed"]]
+        assert [amount for i, amount, hp in heals] == earned, (name, "lost healing", heals, earned)
+        assert all(i >= out and hp > states[reset]["hp"] for i, amount, hp in heals), (
+            name, "heal appeared before the health meter changed", heals)
+        print(f"  prestige at {first}, equipment changed under cover at {out}, first impact at {contact.frame}")
+    if name in MENUS:
+        # Live panels must follow their actual inputs, even in a queued reel.
         pages = [tuple(map(int, line.split("Quest menu ")[-1].split()))
                  for line in lines if "Quest menu " in line]
         expected = [(i, 1, 1, 1) for i in range(len(samples)) if states[i * 1000 // (30 * tick)]["panel"]]
         assert pages == expected and pages, (name, "panel outlived input", pages[-1:], expected[-1:])
-        print(f"  open panel matches all {len(pages)} frames, closes on the finishing blow", flush=True)
+        print(f"  open panel matches all {len(pages)} frames and closes on input", flush=True)
     if name == "DryLand":
         assert seams and any(s.rod and abs(s.angle) > 175 for s in samples)
         assert all(not s.rod for s in samples[seams[0]:])
@@ -338,6 +375,6 @@ if __name__ == "__main__":
             parser.error(f"Missing recording {key}")
         path = LOGS / f"Walk-{key}.log" if args.logs else run(key, args.port)
         check(key, path, args.verbose)
-        if args.book or (args.fishing and key in TRIPS and key != "AnglerBook"):
+        if args.book or (args.fishing and key in TRIPS and key not in MENUS):
             overlay = LOGS / f"Book-{key}.log" if args.logs else run(key, args.port, read_book=True)
             check_book(key, path, overlay)

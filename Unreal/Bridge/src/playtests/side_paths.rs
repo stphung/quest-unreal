@@ -25,6 +25,8 @@ use std::{collections::BTreeMap, fs, os::unix::fs::DirBuilderExt, path::PathBuf}
 
 #[path = "chained_fishing.rs"]
 mod chained_fishing;
+#[path = "fishing_prestige.rs"]
+mod fishing_prestige;
 #[path = "swift_fishing.rs"]
 mod swift_fishing;
 

@@ -233,6 +233,8 @@ class AMeadowHUD : public AHUD
     // A quick bite can arrive while the player's hands are still full.
     // Hold only the picture of that reel until the pole is in hand.
     TArray<QuestCombat::Reel> Reels;
+    Trials::View InterruptedPier;
+    bool KeepHandle = false;
     TArray<QuestCombat::Catch> Landings;
     double PoleReady = 0., LandingRate = 1.;
     bool SwiftAngler = false;

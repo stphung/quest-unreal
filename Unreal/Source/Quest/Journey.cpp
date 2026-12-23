@@ -172,6 +172,20 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
             const float Recover = Retreating ? .64f : Recovery;
             TravelStart =
                 !Live ? Clock - 10 : Clock + FMath::Max(0.f, Recover - FMath::Min(HitTime, HurtTime));
+            if (Live && FromScene.Z == 1 && !Landings.IsEmpty())
+            {
+                // Even the shortest procedural route needs a settled frame
+                // after the splash before the bucket leaves the boards.
+                using namespace Meadow::Angling;
+                const float Dry = Clock + (FinishTime - CatchAge()) / LandingRate + .05;
+                TravelStart = FMath::Max(TravelStart, Dry - float(LiftPail) * TravelDuration);
+            }
+            if (InterruptedPier && !Fishing)
+            {
+                if (KeepHandle && Live && FromScene.Z == 1)
+                    TravelStart -= Meadow::Angling::LiftPail * TravelDuration;
+                InterruptedPier.Reset();
+            }
             OnLocation = false;
             Retreat = Retreating;
         }

@@ -735,10 +735,17 @@ void AMeadowHUD::Pose()
     HavenScene();
     ForgeScene();
     StormScene();
-    Dress();
     const auto FishingNow = Run.Object(TEXT("fish"));
     const auto Dungeon = Run.Object(TEXT("dungeon"));
+    // A prestige can remove every item while the hero is on the dock.
+    // Change silhouette under the covered cut, never mid-lift.
+    const bool Packing = Appearance.IsSet() && !FishingNow &&
+                         (LastScene.Z == 1 || (FromScene.Z == 1 && !OnLocation));
+    if (!Packing)
+        Dress();
     SetLocation(FishingNow.IsValid(), Dungeon.IsValid());
+    if (Packing && OnLocation)
+        Dress();
     const auto Fish = OnLocation ? FishingNow : nullptr;
     const bool Boss =
         Run.Flag(TEXT("boss")) || (Dungeon && Dungeon->GetStringField(TEXT("room")) == TEXT("Boss"));
@@ -1087,11 +1094,14 @@ void AMeadowHUD::Pose()
         const double Sling = FMath::Clamp((Holster - .024) / .865, 0., 1.);
         const FVector From = Held.RotateVector(Axis), To = Stowed.RotateVector(Axis);
         const double Angle = FMath::Lerp(atan2(From.Y, From.Z), atan2(To.Y, To.Z), Sling);
-        // The long spear clears the shoulder on the camera side, then
-        // rolls out below the face. Only the draw follows this wider arc.
+        // The long spear clears the shoulder on the camera side. Stowing
+        // it while striding forward needs a wider arc to clear the visor.
         const double Cross = FMath::Lerp(From.X, To.X, Sling);
         const double Out = sin(UE_DOUBLE_PI * Sling);
-        const double Side = Spear ? FMath::Lerp(Cross, -.52, Out * Out) : Cross - .39 * Out;
+        const double Stow = Motion(Sling, .10, .53) * (1. - Motion(Sling, .683, 1.));
+        const double Side = !Spear ? Cross - .39 * Out
+                          : LastScene.Z == 1 ? FMath::Lerp(Cross, -.835, Stow)
+                                              : FMath::Lerp(Cross, -.52, Out * Out);
         const double Length = sqrt(FMath::Max(0., 1. - Side * Side));
         const FVector Around(Side, Length * sin(Angle), Length * cos(Angle));
         BladeRotation = FQuat::Slerp(Held, Stowed, Sling);

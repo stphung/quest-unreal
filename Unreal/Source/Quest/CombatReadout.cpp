@@ -114,10 +114,6 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
         const double Rate = FinalReel ? Pace : (Fast || When > Clock + .01 ? 1.46 : 1.);
         Reels.Add({LastGameFrame, Now, When, Rate});
         PoleReady = When + Meadow::Angling::FinishTime / Rate;
-        // A quick spot may be empty before we even put the pail down.
-        // Keep the first real attack on the trail behind the final reel.
-        if (FinalReel && When > Clock)
-            NextContact = FMath::Max(NextContact, When + Meadow::Angling::ReturnSeconds * LongestRoute / Pace + .33);
     }
     auto Mark = [&](EKind Kind, double Amount, int Stack = 0) {
         if (Active)
@@ -141,14 +137,22 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
         Mark(EKind::Return, Reflected, Stack++);
     if (Answering)
         Mark(EKind::Hurt, Taken);
-    if (Healed)
-        Mark(EKind::Heal, Healed);
+    if (Active && Healed)
+    {
+        // Regeneration following a queued hit belongs to the recovered
+        // health bar. Preserve every value, including small final top-ups.
+        double At = Blows.IsEmpty() ? When : FMath::Max(When, Blows.Last().When);
+        for (const auto &N : Numbers)
+            if (N.Kind == EKind::Heal && N.At > Clock)
+                At = FMath::Max(At, N.At + .19);
+        Numbers.Add({At, EKind::Heal, Healed});
+    }
     if (XP)
         Mark(EKind::Award, XP);
 
     const bool Landing = Flag(Now, TEXT("landed"));
     FString Message = String(Now, TEXT("notice"));
-    if (OldLevel != Run.Number(TEXT("level")))
+    if (OldLevel < Run.Number(TEXT("level")))
     {
         const FString Up = FString::Printf(TEXT("Level %d"), Run.Number(TEXT("level")));
         Message = Message.IsEmpty() ? Up : Up + TEXT("     /     ") + Message;
@@ -181,11 +185,40 @@ void AMeadowHUD::CombatPose()
         Messages.Reset();
         Landings.Reset();
         Reels.Reset();
+        InterruptedPier.Reset();
         EnemyBar = {};
         PoleReady = 0.;
         PolePhase.Reset();
         Numbers.Reset();
         Blows.Reset();
+    }
+    else if (LastGameFrame && LastGameFrame != Run.Frame)
+    {
+        // Commands can end a session between ticks. A prestige clears the
+        // loadout immediately, but an earned catch still belongs on the pier.
+        const Trials::View *Previous = nullptr;
+        if (LastGameFrame->TryGetObjectField(TEXT("fish"), Previous) && !Run.Object(TEXT("fish")))
+        {
+            using namespace Meadow::Angling;
+            bool Fast = SwiftAngler;
+            (*Previous)->TryGetBoolField(TEXT("swift"), Fast);
+            const double Pace = Fast ? SwiftTempo : 1.;
+            const double Home = ReturnSeconds * LongestRoute / Pace;
+            if (!Reels.IsEmpty())
+            {
+                Reels.Last().Rate = Pace;
+                NextContact = FMath::Max(NextContact, Reels.Last().At + Home + .33);
+            }
+            else if (LastScene.Z == 1 && OnLocation && Travel < 1)
+            {
+                // With no catch pending, reverse the set-down at the moment
+                // the wood touches the boards if we still have the handle.
+                InterruptedPier = LastGameFrame;
+                KeepHandle = Travel < PutDown;
+                const double ReadyAt = TravelStart + TravelDuration * (KeepHandle ? PutDown : 1.);
+                NextContact = FMath::Max(NextContact, ReadyAt + Home * (KeepHandle ? 1. - LiftPail : 1.) + .33);
+            }
+        }
     }
     LastGameFrame = Run.Frame;
     if (Reviewing && !AnimatedReview)
@@ -243,14 +276,29 @@ void AMeadowHUD::CombatPose()
     {
         ShownFrame = Reels[0].Before;
     }
+    if (InterruptedPier && Travel < (KeepHandle ? Meadow::Angling::PutDown : 1.))
+        ShownFrame = InterruptedPier;
+
     // Input and a regular tick can share one poll. A blow's first frame
     // may still contain a panel closed by that input. Use the timed scene
     // but always route the *current* menu, key hints and challenge clock.
     const Trials::View *Prior = nullptr;
-    if (ShownFrame != Run.Frame && (Page || ShownFrame->TryGetObjectField(TEXT("panel"), Prior)))
+    const bool Reset = ShownFrame != Run.Frame && Value(ShownFrame, TEXT("prestige")) != Run.Number(TEXT("prestige"));
+    if (ShownFrame != Run.Frame && (Reset || Page || ShownFrame->TryGetObjectField(TEXT("panel"), Prior)))
     {
         auto Scene = MakeShared<FJsonObject>();
         Scene->Values = ShownFrame->Values;
+        // The player sees the new rank as soon as they accept. Keep the
+        // old physical scene through the lift, even on a fast double reel.
+        if (Reset)
+        {
+            const auto &Player = !Blows.IsEmpty() && Value(Blows[0].Before, TEXT("prestige")) == Run.Number(TEXT("prestige"))
+                                     ? Blows[0].Before : Run.Frame;
+            for (const TCHAR *Key : {TEXT("level"), TEXT("prestige"), TEXT("xp"), TEXT("goal"), TEXT("hp"),
+                                      TEXT("maxHP"), TEXT("rank"), TEXT("tier"), TEXT("journal"), TEXT("stats")})
+                if (auto Field = Player->TryGetField(Key))
+                    Scene->SetField(Key, Field);
+        }
         for (const TCHAR *Key : {TEXT("panel"), TEXT("realtime"), TEXT("actions")})
         {
             if (auto Field = Run.Frame->TryGetField(Key))

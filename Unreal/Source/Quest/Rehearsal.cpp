@@ -1,6 +1,8 @@
 #include "Meadow.h"
 #if !UE_BUILD_SHIPPING
 #include "Engine/World.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "UnrealClient.h"
 
@@ -14,6 +16,38 @@ void AMeadowHUD::TraceJourney(int Frame)
     if (LivePanel || HasPage)
         UE_LOG(LogTemp, Display, TEXT("Quest menu %d %d %d %d"), Frame, int(bool(LivePanel)), int(HasPage),
                int(HasPage && *Screen == LivePanel));
+    if (Appearance && Run.Number(TEXT("prestige")) > 0)
+    {
+        const auto &Kit = *Appearance;
+        const int Slots = Kit.Weapon.Worn() + Kit.Armor.Worn() + Kit.Helmet.Worn() + Kit.Gloves.Worn() +
+                          Kit.Boots.Worn() + Kit.Amulet.Worn() + Kit.Ring.Worn();
+        UE_LOG(LogTemp, Display, TEXT("Quest outfit %d %d %d %d %d"), Frame, Run.Number(TEXT("prestige")),
+               ShownFrame->GetIntegerField(TEXT("prestige")), ShownFrame->GetIntegerField(TEXT("level")), Slots);
+    }
+    for (const auto &N : Numbers)
+        if (N.Kind == QuestCombat::EKind::Heal && PresentTime >= N.At && PresentTime - N.At < 1. / 30)
+            UE_LOG(LogTemp, Display, TEXT("Quest heal %d %.0f %d"), Frame, N.Amount,
+                   ShownFrame->GetIntegerField(TEXT("hp")));
+    if (Travel < 1 && Appearance && Appearance->Weapon.Is(TEXT("Spear")) &&
+        ((LastScene.Z == 1 && !OnLocation) || (FromScene.Z == 1 && OnLocation)))
+    {
+        // Project the eye carved into sculpt.py's portrait and the shaft
+        // through the actual camera at the reference 1600px width.
+        const auto Lens = RoadCamera->GetActorTransform().Inverse();
+        const double Focal = 800. / FMath::Tan(FMath::DegreesToRadians(
+                                    RoadCamera->GetCameraComponent()->FieldOfView * .5));
+        auto Project = [&](FVector World) {
+            const FVector Point = Lens.TransformPosition(World);
+            return FVector2D(Point.Y, Point.Z) * (Focal / Point.X);
+        };
+        const auto Face = Project(Headgear->GetComponentTransform().TransformPosition({-10, 35, 214}));
+        const auto Steel = Sword->GetComponentTransform();
+        const auto Tip = Project(Steel.TransformPosition(Meadow::LanceAxis * Meadow::LanceTip));
+        const auto Butt = Project(Steel.GetLocation());
+        const auto Blade = Tip - Butt;
+        const auto U = FMath::Clamp(((Face - Butt) | Blade) / FMath::Max(1., Blade.SizeSquared()), 0., 1.);
+        UE_LOG(LogTemp, Display, TEXT("Quest visor %d %.2f"), Frame, (Face - (Butt + U * Blade)).Size());
+    }
     if (Sheet)
         UE_LOG(LogTemp, Display, TEXT("Quest read book %d %d %d"), Frame, SheetPage, Reels.Num());
     const auto Foot = [&](bool Lead) {
