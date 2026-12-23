@@ -923,6 +923,10 @@ void Tassets(Mesh &Legs, const Piece &Armor)
     const bool Bare = !Armor.Worn();
     auto Skirt = [Bare](double I, double T) {
         const double A = I * 2 * UE_DOUBLE_PI / Panels, X = cos(A), Y = sin(A);
+        // Paired riding vents clear the lifted thighs while retaining
+        // the long side hems and the split at centre front.
+        const double Vent = FMath::Max(0., 1. - .5 * FMath::Abs(FMath::Abs(I - 9.) - 5.5));
+        T *= 1. - .64 * Vent;
         const double Fold = 1 + .05 * T * sin(7 * A + .6);
         const double Drop = 37 + 20 * X * X + 6 * sin(3 * A);
         // Keep the rigid fittings on their original seat. Only the
@@ -930,24 +934,30 @@ void Tassets(Mesh &Legs, const Piece &Armor)
         const double Loose = Bare ? 1. : FMath::SmoothStep(.075, .43, Y);
         const double Ease = Loose * (1 - (1. - T) * (1. - T) * (1. - T));
         const double Drape = Loose * 5.7 * sin(UE_DOUBLE_PI * T);
-        const double Flare = .48 * Drape + 3.7 * Ease * FMath::Max(0., Y);
-        return V(X * (27 + 16 * T + Drape + 1.5 * Ease) * Fold,
-                 Y * (26 + 15 * T + Flare) * Fold - T * 7 + 3.5 * Ease, 133 - Drop * T);
+        // Bow the inner edge of each vent over the raised knee. Taper
+        // this out at both the long side seam and the centre front.
+        const double Gusset = Ease * FMath::SmoothStep(.55, .70, Y) * (1 - FMath::SmoothStep(.77, .98, Y));
+        const double Flare = .48 * Drape + 3.7 * Ease * FMath::Max(0., Y) + 4.4 * Gusset;
+        const double Lift = 8.5 * Ease * Vent * (Bare ? 1. : FMath::SmoothStep(.34, .56, Y)) + 7.5 * Gusset;
+        return V(X * (27 + 16 * T + Drape + 1.5 * Ease + Lift) * Fold,
+                 Y * (26 + 15 * T + Flare) * Fold - T * 7 + 3.5 * Ease, 133 - (Drop - 6 * Gusset) * T);
     };
-    for (int I = 0; I < Panels; ++I)
+    for (int K = 0; K < Panels * 2; ++K)
     {
+        const int I = K / 2;
+        const double First = K * .5, Next = First + .5;
         if (I == 8 || I == 9)
             continue;
         auto Dye = I > 10 && I < 15 ? Under : Coat;
-        const V N = Skirt(I, 0) + Skirt(I + 1, 0) - Up * 266;
+        const V N = Skirt(First, 0) + Skirt(Next, 0) - Up * 266;
         auto Panel = [&](double A, double B) {
-            Legs.Quad(Skirt(I, A), Skirt(I + 1, A), Skirt(I + 1, B), Skirt(I, B),
+            Legs.Quad(Skirt(First, A), Skirt(Next, A), Skirt(Next, B), Skirt(First, B),
                       Dye.Shade(.91 + .16 * sin(1.25 * I)), N);
         };
         Panel(0, .34);
         Panel(.34, .62);
         Panel(.62, .94);
-        Legs.Quad(Skirt(I, .94), Skirt(I + 1, .94), Skirt(I + 1, 1), Skirt(I, 1),
+        Legs.Quad(Skirt(First, .94), Skirt(Next, .94), Skirt(Next, 1), Skirt(First, 1),
                   Armor.Worn() ? Leather : Coat.Shade(.61), N);
     }
     if (Bare)
