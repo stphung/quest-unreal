@@ -255,23 +255,27 @@ void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, b
         }
         Torch(M, Haze, V(159, 458 * I, -3), 145);
         Torch(Vista, Haze, V(880, I * 118, 3), 134);
-        for (int J = 0; J < 2; J++)
+        // The banner poles are part of the architecture. Fabric, heraldry
+        // and relics belong to the current room and move independently.
+        M.Stem({202., I * 286., 271}, {202., I * 571., 271}, 5, 5, Iron, 12);
+        for (int End : {286, 571})
         {
-            V P(207, I * (499 - J * 114), 261);
-            V Tail = P - Up * 153;
-            M.Quad(P - Right * 33, P + Right * 33, Tail + Right * 33, Tail - Right * 33, 0x5e1734, Front);
-            M.Tri(Tail - Right * 33, Tail + Right * 33, Tail - Up * 44, 0x5e1734, Front);
-            for (int S : {-1, 1})
-            {
-                M.Stem(P + Right * S * 30 + Front, Tail + Right * S * 30 + Front, 2, 2, Brass);
-                for (int T : {-1, 1})
-                    M.Stem(P + Front * 2 + V(0, S * 18, -80), P + Front * 2 + Up * (-80 + T * 35), 2, 2,
-                           Brass);
-            }
+            V P(202, I * End, 271);
+            M.Oval(P, {9, 12, 9}, Brass, 12, true);
+            M.Stem(P + Right * (I * (End == 286 ? -9 : 9)), P + Right * (I * (End == 286 ? -27 : 27)),
+                   7, 0, Brass, 10);
         }
     }
     if (Underworld)
     {
+        // The iron grate travels behind this rounded opening. Cover its
+        // raised teeth above the voussoirs, including on an open doorway.
+        for (int K = -11; K <= 11; ++K)
+        {
+            const double Y = K * 16.;
+            const double Height = 203. + sqrt(FMath::Max(0., 171. * 171. - Y * Y));
+            M.Block({474, Y, (750. + Height) * .5}, {7, 8.05, (750. - Height) * .5}, Mortar);
+        }
         Haze.Glow(V(800, 0, 176), Right * 610, Up * 360, Finish(0x288ad2, 1, 0, .76));
         for (int K = 0; K < 8; K++)
             M.Block(V(545 + K * 62, 0, K * 12), V(33, 179, 6), Stone);
@@ -532,7 +536,10 @@ void CastLine(Mesh &M, V Tip, double Time, bool Reel, double Reach)
     {
         double F = I / 22.;
         V B = FMath::Lerp(Tip, Float, F) + Right * (21 * Reach * sin(F * UE_DOUBLE_PI));
-        M.Stem(A, B, .74, .74, Finish(0xeadcb4, .7, 0, .45), 5);
+        // A narrow cool edge lets the strand cross pale water and sky.
+        const V Shade(1.65, .21, -.17);
+        M.Stem(A + Shade, B + Shade, 1.09, 1.09, Finish(0x26354a, .91), 5);
+        M.Stem(A, B, .79, .79, Finish(0xeadcb4, .7, 0, .45), 5);
         A = B;
     }
     M.Oval(Float + Up * 6, V(6, 6, 10), 0xc33122, 10, true);

@@ -125,6 +125,7 @@ class Board
     }
     void Text(const FString &Message, double X, double Y, double Size, C Ink, bool Center = false,
               bool Bold = true, double Max = 0, int Tracking = 0);
+    double TextWidth(const FString &Message, double Size, bool Bold) const;
     double Wrap(const FString &Message, double X, double Y, double Size, C Ink, double Width, double Height);
     void Frame(double X, double Y, double Width, double Height, C Edge = Brass);
     void Gauge(double X, double Y, double Width, double Height, double Part, C Ink);

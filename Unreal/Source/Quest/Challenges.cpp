@@ -226,6 +226,13 @@ void Board::Text(const FString &Message, double X, double Y, double Size, C Ink,
     Canvas->DrawItem(Caption);
 }
 
+double Board::TextWidth(const FString &Message, double Size, bool Bold) const
+{
+    FSlateFontInfo Font(Face, FMath::Max(1, FMath::RoundToInt(Size * .75 * Scale)),
+                        Bold ? TEXT("Bold") : TEXT("Regular"));
+    return Lettering(P::ZeroVector, FText::FromString(Message), Font, Ivory).Width() / Scale;
+}
+
 double Board::Wrap(const FString &Message, double X, double Y, double Size, C Ink, double Width,
                    double Height)
 {

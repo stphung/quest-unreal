@@ -1,5 +1,6 @@
 #include "Meadow.h"
 #include "Waypoints.h"
+#include "QuestShore.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
@@ -31,9 +32,11 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
     const bool Live = !Reviewing || AnimatedReview;
     if (Scene == LastScene && (!Fishing || FishingSpot == Destination))
     {
-        if (Dungeon && Room != LastRoom && Live)
+        if (Dungeon)
         {
-            RoomStart = Clock;
+            DressChamber(Room, false, Live && Travel >= 1);
+            if (Room != LastRoom && Live)
+                RoomStart = Clock;
             LastRoom = Room;
         }
         TravelPose();
@@ -51,6 +54,7 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
         Swap(GroundPart, OtherGround);
         Swap(VistaPart, OtherVista);
         Swap(MistPart, OtherMist);
+        Swap(ShoreLights, DepartedShoreLights);
         Swap(Motes, OtherMotes);
         OtherGround->SetMaterial(0, Departing);
         OtherVista->SetMaterial(0, Departing);
@@ -93,8 +97,14 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
     Ground.Apply(GroundPart, Arriving);
     Vista.Apply(VistaPart, Arriving);
     Mist.Apply(MistPart, Haze);
+    ShoreLights.Reset();
+    if (Fishing)
+        if (const auto *Section = MistPart->GetProcMeshSection(0))
+            ShoreLights = Section->ProcVertexBuffer;
     Dust.Apply(Motes, Arriving);
+    DressChamber(Room, true, false);
     LineTime = -1;
+    ShoreFrame = -1;
     TravelPose();
     if (!Move)
         Sky->RecaptureSky();
@@ -128,30 +138,60 @@ void AMeadowHUD::TravelPose()
     Arriving->SetScalarParameterValue(TEXT("Direction"), Direction);
     GroundPart->SetWorldLocation(To);
     VistaPart->SetWorldLocation(To * .58);
-    MistPart->SetWorldLocation(
-        To + FVector(0, Direction * 1350 * (1 - FMath::SmoothStep(.52f, .92f, Travel)), RoomWave * 28));
+    const bool OnWater = LastScene.Z == 1;
+    const bool LeavingWater = Moving && FromScene.Z == 1;
+    if (OnWater)
+    {
+        MistPart->SetWorldLocation(FVector::ZeroVector);
+        if (Moving || WasMoving)
+            Meadow::Country::CrossShore(MistPart, ShoreLights, To.Y, Edge, Moving ? Direction : 0.);
+    }
+    else
+        MistPart->SetWorldLocation(
+            To + FVector(0, Direction * 1350 * (1 - FMath::SmoothStep(.52f, .92f, Travel)), RoomWave * 28));
     MistPart->SetWorldScale3D(FVector(1, 1 + .29 * RoomWave, 1 + .25 * RoomWave));
     const bool Sea = LastScene.Z == 0 && (LastScene.X == 8 || LastScene.X == 24);
     const float Current = Sea ? .085f * sin(Clock * 2.65f) + .036f * sin(Clock * 5.73f) : 0.f;
-    Motes->SetWorldLocation(To + FVector(0, 30 * sin(Clock * .47), (Sea ? 48 : 17) * sin(Clock * .82)));
-    Gate->SetVisibility(LastScene.Z == 2);
-    Gate->SetWorldLocation(
-        To +
-        FVector(0, 0,
-                RoomWave * 167 + (Moving ? 201 * (1 - FMath::SmoothStep(.59, .98, double(Travel))) : 0)));
+    if (OnWater || LeavingWater)
+    {
+        // Reuse the existing moving layer on both sides of a crossing.
+        // Let the boat keep sailing while its shoreline leaves the frame.
+        const int64 Sample = FMath::FloorToInt64(Clock * 30. + .0001);
+        if (Sample != ShoreFrame)
+        {
+            ShoreFrame = Sample;
+            auto Ripples = [&](const FString &Place, UProceduralMeshComponent *Part, UMaterialInterface *Finish) {
+                Meadow::Mesh Water(false);
+                Meadow::Country::FishingSurface(Water, Place, Sample / 30.);
+                Water.Apply(Part, Finish);
+            };
+            if (OnWater)
+                Ripples(Destination, Motes, Arriving);
+            if (LeavingWater)
+                Ripples(Departed, OtherMotes, Departing);
+        }
+    }
+    // Keep spray attached to the falls and use the same parallax on departure.
+    Motes->SetWorldLocation(OnWater ? To * .58
+                                    : To + FVector(0, 30 * sin(Clock * .47), (Sea ? 48 : 17) * sin(Clock * .82)));
+    ChamberPose(To, From, RoomWave, Moving);
     for (auto Part : {OtherGround, OtherVista, OtherMist, OtherMotes, Sill, TrailGlow})
         Part->SetVisibility(Moving);
-    OtherGate->SetVisibility(Moving && FromScene.Z == 2);
     if (Moving)
     {
         Departing->SetScalarParameterValue(TEXT("Boundary"), Edge);
         Departing->SetScalarParameterValue(TEXT("Direction"), -Direction);
         OtherGround->SetWorldLocation(From);
         OtherVista->SetWorldLocation(From * .58);
-        OtherMist->SetWorldLocation(From -
-                                    FVector(0, Direction * 1350 * FMath::SmoothStep(.08f, .47f, Travel), 0));
-        OtherMotes->SetWorldLocation(From);
-        OtherGate->SetWorldLocation(From + FVector(0, 0, 206 * FMath::SmoothStep(0., .37, double(Travel))));
+        if (LeavingWater)
+        {
+            OtherMist->SetWorldLocation(FVector::ZeroVector);
+            Meadow::Country::CrossShore(OtherMist, DepartedShoreLights, From.Y, Edge, -Direction);
+        }
+        else
+            OtherMist->SetWorldLocation(From -
+                                        FVector(0, Direction * 1350 * FMath::SmoothStep(.08f, .47f, Travel), 0));
+        OtherMotes->SetWorldLocation(LeavingWater ? From * .58 : From);
         Sill->SetWorldLocation({0, Edge * 1.073, 0});
         TrailGlow->SetWorldLocation(Sill->GetComponentLocation());
     }

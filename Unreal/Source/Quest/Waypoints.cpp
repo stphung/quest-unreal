@@ -207,6 +207,40 @@ void Angler(Board &B)
     B.Text(B.S(TEXT("tier")), X, 79, 25, Ivory, false, true, 1519 - X);
 }
 
+// Reserve the central arch for the ward, lock and portcullis. The caption
+// sits between the room name and map, just below the save indicator.
+void RoomNotice(Board &B, const FString &Message, double Age)
+{
+    if (Message.IsEmpty())
+        return;
+    constexpr double Size = 20., Span = 532., X = 762.;
+    const double In = Smooth(Age / .16), Alpha = In * (1 - Smooth((Age - 3.5) / .5));
+    const double Y = 103 - 5 * (1 - In);
+    FString First = Message, Last;
+    if (B.TextWidth(Message, Size, true) > Span)
+    {
+        int Best = 0;
+        // Keep both lines balanced, including names with long affixes.
+        for (int I = 1; I < Message.Len() - 1; ++I)
+            if (Message[I] == ' ' && FMath::Abs(Message.Len() - 2 * I) < FMath::Abs(Message.Len() - 2 * Best))
+                Best = I;
+        if (Best)
+        {
+            First = Message.Left(Best).TrimEnd();
+            Last = Message.Mid(Best + 1).TrimStart();
+        }
+    }
+    const double Width =
+        47 + FMath::Min(Span, FMath::Max(B.TextWidth(First, Size, true), B.TextWidth(Last, Size, true)));
+    const double H = Last.IsEmpty() ? 21 : 33;
+    B.Fade(X - Width * .5, Y - H, Width, H * 2, Dye(0x0d1726, Alpha * .93), Dye(0x101d2e, Alpha * .85));
+    B.Line(X - Width * .5 + 9, Y + H, X + Width * .5 - 9, Y + H, A(Brass, Alpha * .58), 1.);
+    for (int S : {-1, 1})
+        B.Gem({X + S * (Width * .5 - 8), Y + H}, 2.6, 2.6, A(Sun, Alpha));
+    B.Text(First, X, Y - (Last.IsEmpty() ? 0 : 12), Size, A(Sun, Alpha), true, true, Span);
+    B.Text(Last, X, Y + 12, Size, A(Sun, Alpha), true, true, Span);
+}
+
 void Landed(Board &B, const FString &Notice, double Age)
 {
     const double T = Smooth(Age / .32);
@@ -220,31 +254,57 @@ void Landed(Board &B, const FString &Notice, double Age)
     B.Text(Notice, 577, Y + 16, 28, Ivory, false, true, 502);
 }
 
-// Preserve Quest's own ordering, entry spacing and moving viewport.
-// Small drawn emblems work with the game's text face on every platform.
-void Ticker(Board &B)
+// The source reports integer columns. Reconstruct the fractional movement
+// of each visible entry from the same ticker's scroll offset, including
+// its acceleration when several rewards are queued. No new gameplay clock.
+void Ticker(Board &B, Scroll &State)
 {
-    for (const auto &V : B.L(TEXT("ticker")))
+    const auto &Items = B.L(TEXT("ticker"));
+    const double ScrollNow = B.N(TEXT("scroll"), -1);
+    if (Items.IsEmpty())
     {
-        const auto &R = V->AsArray();
-        const int Column = R[1]->AsNumber();
+        State = {};
+        return;
+    }
+    if (ScrollNow != State.Last || ScrollNow < 0 || Items.Num() != State.Active.Num())
+    {
+        const bool Continue =
+            State.Last >= 0 && ScrollNow >= State.Last && B.Now - State.When < 2 * B.TickSeconds;
+        auto Old = MoveTemp(State.Active);
+        State.Active.Reserve(Items.Num());
+        for (const auto &V : Items)
+        {
+            const auto &R = V->AsArray();
+            const auto Name = R[0]->AsString();
+            double Born = ScrollNow + R[1]->AsNumber();
+            if (Continue)
+                for (const auto &Prior : Old)
+                    if (FMath::Abs(Prior.Origin - Born) < 2. && Prior.Text == Name)
+                    {
+                        Born = Prior.Origin;
+                        break;
+                    }
+            State.Active.Add({Name, Born});
+        }
+        State.From = Continue ? State.Last : ScrollNow;
+        State.Last = ScrollNow;
+        State.When = B.Now;
+    }
+    const double Offset =
+        FMath::Lerp(State.From, ScrollNow, FMath::Clamp((B.Now - State.When) / B.TickSeconds, 0., 1.));
+    for (int I = 0; I < Items.Num(); ++I)
+    {
+        const auto &R = Items[I]->AsArray();
+        const double Column = State.Active[I].Origin - Offset;
         const uint32 RGB = R[2]->AsNumber();
         const uint32 Glyph = R.Num() > 3 ? R[3]->AsNumber() : 0;
         const bool Bold = R.Num() > 4 && R[4]->AsBool();
-        const int Indent = Glyph ? 2 : 0;
-        const int X = Column + Indent;
-        if (X >= 120)
-            continue;
-        FString S = R[0]->AsString();
-        if (X < 0)
-            S.RightChopInline(-X);
-        const int Start = FMath::Max(0, X);
-        S.LeftInline(120 - Start);
-        if (S.IsEmpty())
-            continue;
-        const C Ink = RGB ? Mix(Dye(RGB), Ivory, .27) : Mute;
+        auto Tint = [](uint32 Code) {
+            return Code ? Mix(Dye(Code), Ivory, Code == 0x555555 ? .43 : .31) : Mute;
+        };
+        const C Ink = Tint(RGB);
         const P Q(88 + 12 * Column, 826);
-        if (Column >= 0 && Glyph)
+        if (Q.X > 76 && Q.X < 1525 && Glyph)
         {
             B.Light(Q, 14, 11, A(Ink, .18));
             switch (Glyph)
@@ -277,7 +337,66 @@ void Ticker(Board &B)
                 break;
             }
         }
-        B.Text(S, 80 + 12 * Start, 826, 16.5, Ink, false, Bold, 12 * S.Len());
+        // Roboto lacks the terminal's power and auto-equip glyphs. Paint
+        // them in place, measuring the original coloured runs on each side.
+        double X = 80 + 12 * Column + (Glyph ? 24 : 0);
+        auto DrawText = [&](FString Text, C Color) {
+            if (Text.IsEmpty() || X > 1528)
+                return;
+            const double W = B.TextWidth(Text, 16.5, Bold);
+            const double End = X + W;
+            if (End > 71)
+            {
+                // Crop by advances, not by scaling partial words at the edge.
+                double Start = X;
+                while (!Text.IsEmpty() && Start < 71)
+                {
+                    Text.RightChopInline(1);
+                    Start = End - B.TextWidth(Text, 16.5, Bold);
+                }
+                while (!Text.IsEmpty() && Start + B.TextWidth(Text, 16.5, Bold) > 1528)
+                    Text.LeftChopInline(1);
+                B.Text(Text, Start, 826, 16.5, Color, false, Bold);
+            }
+            X = End;
+        };
+        auto Run = [&](FString Text, C Color) {
+            Text.ReplaceInline(TEXT("\U0001F528"), TEXT("\x1e"));
+            int Start = 0;
+            for (int J = 0; J < Text.Len(); ++J)
+            {
+                const bool Bolt = Text[J] == 0x26a1;
+                if (!Bolt && Text[J] != 0x1e)
+                    continue;
+                DrawText(Text.Mid(Start, J - Start), Color);
+                Start = J + 1;
+                const P O(X + 8, 826);
+                if (O.X > 78 && O.X < 1522)
+                {
+                    if (Bolt)
+                    {
+                        B.Tri(O + P(2, -7), O + P(-5, 1), O + P(2, 1), Color);
+                        B.Tri(O + P(-2, -1), O + P(5, -1), O + P(-2, 7), Color);
+                    }
+                    else
+                    {
+                        B.Stroke(O + P(-5, 6), O + P(3, -3), Sun, 2.2);
+                        B.Stroke(O + P(-1, -6), O + P(6, 1), Color, 5.);
+                    }
+                }
+                X += 16;
+            }
+            DrawText(Text.Mid(Start), Color);
+        };
+        if (R.Num() > 5 && R[5]->Type == EJson::Array)
+            for (const auto &Span : R[5]->AsArray())
+            {
+                const auto &Piece = Span->AsArray();
+                Run(Piece[0]->AsString(), Tint(Piece[1]->AsNumber()));
+            }
+        else
+            Run(R[0]->AsString(), Ink);
     }
+    B.Flush();
 }
 } // namespace Expedition

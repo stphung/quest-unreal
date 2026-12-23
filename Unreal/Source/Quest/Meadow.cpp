@@ -804,22 +804,30 @@ void AMeadowHUD::Pose()
     Headgear->SetWorldLocationAndRotation(Head.GetLocation() - Look.RotateVector({0, 9, 185}), Look);
 
     // Carry steel low and let the free arm swing from the shoulder.
-    // At the water, turn the sword around the hip and hook it on the belt.
+    // A long weapon hangs from the back strap, clear of both hands on
+    // the rod. Short weapons can stay on the belt.
     const double Holster = LastScene.Z == 1   ? Motion(Travel, .18, .43)
                            : FromScene.Z == 1 ? 1 - Motion(Travel, .47, .74)
                                               : 0;
     const double Pendulum = cos(Cycle - .28);
     const FVector Loose(-39, 8 + 34 * Pendulum, 91 + 9 * Pendulum * Pendulum + 3 * Pendulum);
     const FVector Carry(-40, 28 + 12 * Pendulum, 103 + 4 * Pendulum);
-    const FVector Hook(-42, 8, 124);
+    const bool OnBack = Spear || Heavy;
+    const FVector Hook = OnBack ? FVector(-34, -34, 112) : FVector(-42, -6, 114);
     const double Unarmed = Motion(Holster, .7, 1);
     const FVector TravelHand = FMath::Lerp(FMath::Lerp(Carry, Hook, Motion(Holster, 0, .7)), Loose, Unarmed);
     FVector Target = FMath::Lerp(K.Hilt + FVector(0, -6 * Flinch, 1.7 * Idle + 4 * Flinch), TravelHand, Walk);
     Target = FMath::Lerp(Target, FVector(-19, 59 - .92 * Lift, 137 + .61 * Lift + 2 * Idle), Grip);
     const double Blade = FMath::Lerp(K.Blade + 1.2 * Idle, 108 + 4 * Step, Walk);
     const double CarryAngle = FMath::Lerp(Blade, 118., Motion(Holster, 0, .7));
-    const double Yaw = FMath::Lerp(K.Yaw, 6., Walk) + 174 * Holster;
-    const FQuat BladeRotation = FRotator(0, Yaw, CarryAngle).Quaternion();
+    const double Yaw = FMath::Lerp(K.Yaw, 6., Walk) + (OnBack ? 0 : 174) * Holster;
+    FQuat BladeRotation = FRotator(0, Yaw, CarryAngle).Quaternion();
+    if (OnBack && Holster > 0)
+    {
+        const FVector Axis = Spear ? Meadow::LanceAxis.GetSafeNormal() : FVector::UpVector;
+        const FQuat Stowed = Chest * FQuat::FindBetweenNormals(Axis, FVector(.14, -.53, .84).GetSafeNormal());
+        BladeRotation = FQuat::Slerp(BladeRotation, Stowed, Motion(Holster, .13, .82));
+    }
     const double RodAngle =
         66 - Lift * 1.65 + .9 * Idle - (Retrieving ? 0 : 39 * (1 - Motion(Travel, .84, .955)));
     const auto RodRotation = FRotator(0, -6, RodAngle).Quaternion();
@@ -832,7 +840,8 @@ void AMeadowHUD::Pose()
     const FQuat Plate = FQuat::Slerp(Chest, Arm->GetComponentQuat(), .29 - .17 * High);
     const FVector StrapOffset(-1, -4 - 15 * High, -3 - 10 * High);
     Shoulder->SetWorldLocationAndRotation(Arm->GetComponentLocation() + StrapOffset, Plate);
-    const FVector HookPoint = Base + Hook;
+    const FVector HookPoint =
+        OnBack ? Origin + Chest.RotateVector(FVector(-10, -42, 106)) : Base + Hook;
     const double Latched = Motion(Holster, .67, .78);
     Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
     Sword->SetVisibility(true);

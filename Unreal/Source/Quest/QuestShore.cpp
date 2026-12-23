@@ -28,12 +28,128 @@ constexpr Fishery Charts[] = {
     {TEXT("Crystal Lake"), Coast::Lake, 0xffdaaa, 0x4776aa, 0x123669, 0x419aaf, 0x9cf0ff, 0x304161, 0x718caa, 0x73999a},
     {TEXT("Misty Pond"), Coast::Pond, 0xcadca5, 0x235566, 0x102f40, 0x42847a, 0xbee4a2, 0x233545, 0x638477, 0x688a42},
     {TEXT("Rushing Creek"), Coast::Creek, 0xffda8b, 0xad6461, 0x14374a, 0x36798b, 0xa7ece6, 0x4b3941, 0xb97a51, 0x8c873a},
-    {TEXT("Coral Shallows"), Coast::Coral, 0xffe29b, 0x288aaa, 0x075875, 0x56bda7, 0xcdfedc, 0x663849, 0x967665, 0xc69358},
+    {TEXT("Coral Shallows"), Coast::Coral, 0xffe29b, 0x288aaa, 0x094c70, 0x47a89a, 0xcdfedc, 0x663849, 0x967665, 0xc69358},
     {TEXT("Abyssal Rift"), Coast::Rift, 0x764da3, 0x181030, 0x120f34, 0x2f3568, 0xbb86ff, 0x1b152d, 0x5c3466, 0x874d97},
     {TEXT("Moonlit Bay"), Coast::Bay, 0x8189c3, 0x142041, 0x0f1737, 0x2b497c, 0x96d3ff, 0x181936, 0x544874, 0x436276},
     {TEXT("Serpent Cove"), Coast::Cove, 0xffb255, 0x804361, 0x0a353d, 0x21857b, 0xffd38f, 0x26303b, 0x954b45, 0x548358},
     {TEXT("Whispering Falls"), Coast::Falls, 0xc5e4bb, 0x318597, 0x153b50, 0x429e97, 0xc3fdf2, 0x25384a, 0x657981, 0x669947},
 };
+
+const Fishery &FishingPlace(const FString &Destination)
+{
+    for (const Fishery &Site : Charts)
+        if (Destination == Site.Name || (Site.Kind == Coast::Coral && Destination == TEXT("Storm Reef")))
+            return Site;
+    return Charts[0];
+}
+
+double ReflectionLane(Coast Kind)
+{
+    switch (Kind)
+    {
+    case Coast::Bay:
+        return .127;
+    case Coast::Cove:
+        return .20;
+    case Coast::Rift:
+        return .24;
+    default:
+        return .151;
+    }
+}
+
+struct Cascade
+{
+    V Lip;
+    double Width, Drop;
+    V At(double U, double T) const
+    {
+        const double Rill = sin(U * 25.) + .72 * cos(U * 19.);
+        return Lip + V(5. * Rill - 57. * T, U * Width * (1 + .14 * T) + 5. * sin(T * 7. + U),
+                       -Drop * T * T * (1. + .046 * sin(16. * U)));
+    }
+};
+
+const Cascade Steps[] = {{{795, 509, 252}, 171, 165}, {{591, 479, 102}, 187, 143},
+                         {{600, 610, 108}, 50, 150}, {{575, -634, 142}, 107, 178}};
+
+void Spray(Mesh &Water, double Time)
+{
+    for (const Cascade &Fall : Steps)
+    {
+        for (int I = 0; I < 29; ++I)
+        {
+            const double Phase = I * .133 + Time * (1.01 + .15 * cos(I * 7.)) * (159. / Fall.Drop);
+            const double T = .11 + .83 * (Phase - floor(Phase));
+            const double U = .46 * sin(I * 3.51);
+            const V A = Fall.At(U, T) + Front * 5., B = Fall.At(U, T + .14) + Front * 5.;
+            V Mid = (A + B) * .5;
+            V Gauge = Right * (2.43 * sin(UE_DOUBLE_PI * (Phase - floor(Phase))));
+            Water.Quad(A, Mid + Gauge, B, Mid - Gauge, Finish(0xbdfdfa, .79, 0., .54), Front);
+        }
+        const V Basin = Fall.Lip - V(75, 0, Fall.Drop - 8.);
+        for (int I = 0; I < 33; ++I)
+        {
+            const double Phase = Time * (1.28 + .34 * sin(I)) + .159 * I;
+            const double T = Phase - floor(Phase);
+            const V A = Basin + V(-41. * T, (.62 + .12 * T) * Fall.Width * sin(I * 1.49),
+                                 T * (153. + 79. * sin(4. * I)) * (1. - T));
+            const double R = (3.8 + 1.8 * cos(I)) * sin(T * UE_DOUBLE_PI);
+            Water.Quad(A - Up * R, A - Right * R, A + Up * R, A + Right * R, Finish(0x9adcd6, .86, 0., .44), Front);
+        }
+    }
+}
+
+void Sailing(Mesh &Water, double Time)
+{
+    const Finish Canvas(0x793c60, .86, 0, .29), Hull(0x261b35);
+    const double Lift = 3.1 * sin(2.46 * Time) + 1.1 * sin(3.45 * Time);
+    const V Base(938, 558 + 5.1 * sin(1.5 * Time), -31. + Lift);
+    const double Roll = .029 * sin(Time * 2.46 - 1.);
+    auto Frame = [&](double X, double Y, double Z) {
+        return Base + V(X, Y - Roll * Z, Z + Roll * Y) * .83;
+    };
+    Water.Loft({{Frame(0, 0, -14), 18, 88}, {Frame(0, -7, 17), 26, 133}, {Frame(0, -5, 34), 31, 152}},
+               Hull, 10);
+    Water.Stem(Frame(-34, -174, 36), Frame(-34, 181, 36), 3., 3., Brass, 7);
+    Water.Stem(Frame(0, -146, 27), Frame(0, -226, 77), 5., 2., Hull, 7);
+    for (int S : {-1, 1})
+    {
+        const double D = S * 62., H = S > 0 ? 167. : 222.;
+        const V Peak = Frame(0, D, 30 + H);
+        Water.Stem(Frame(0, D, 30), Peak, 5., 2.8, Hull, 7);
+        Water.Stem(Frame(0, D - 57, 30 + H * .8), Frame(0, D + 62, 30 + H * .9), 3., 2., Hull, 7);
+        auto Sail = [&](double U, double T) {
+            double Gust = 8. * sin(Time * 2.75 - T * .2 + S) + 5. * cos(1.7 * Time + U * .43);
+            const double Fill = sin(T * UE_DOUBLE_PI / 19.);
+            return Frame(-14. - (26. + Gust) * Fill, D + (U - 5.) * (11. - T * .18) - (31. + Gust) * Fill,
+                         30 + H * (.8 + U * .01 - T * .035) + .36 * Gust * T / 18.);
+        };
+        Water.Cloth(Sail, 10, 18, S > 0 ? Canvas : Finish(0xb7857d, .89, 0, .26));
+        Water.Stem(Peak, Frame(5, S * 174, 34), 1.42, 1.42, Brass, 6);
+        Water.Tri(Peak, Peak - Up * 17, Peak - V(0, 51, 12 + 6.6 * sin(Time * 4. - S)), 0xed7547, Front);
+        // A diamond in the centre of each sail billows with the canvas.
+        auto Patch = [&](double U, double T) { return Sail(U, T) + Front * 2.6; };
+        for (int I = 4; I < 12; ++I)
+        {
+            double A = 2.7 - .65 * FMath::Abs(I - 8), B = 2.7 - .65 * FMath::Abs(I - 7);
+            Water.Quad(Patch(5 - A, I), Patch(5 + A, I), Patch(5 + B, I + 1), Patch(5 - B, I + 1),
+                       Finish(0xf4b766, .95, 0, .42), Front);
+        }
+    }
+    for (int I = -4; I <= 4; ++I)
+        Water.Oval(Frame(-38, 24 * I, 22), V(3.4, 3.9, 3.9), Flame, 6, true);
+    for (int I = 0; I < 24; ++I)
+    {
+        const double Wave = Time * .47 + I / 10.;
+        const double T = Wave - floor(Wave);
+        const double Shine = sin(T * UE_DOUBLE_PI);
+        V A(Base.X - 27 - T * 83, Base.Y + sin(I * 1.61) * 118, -27.1);
+        V L = Right * (Shine * (32 + 11 * sin(I)));
+        Water.Quad(A - L, A + Front * 5., A + L, A - Front * 4.,
+                   Mix(0x375584, 0xa6e4ee, Shine * .66), Up);
+    }
+}
 
 struct Landing : Scene
 {
@@ -46,7 +162,7 @@ struct Landing : Scene
     {
         const bool Rapids = Is(Coast::Creek) || Is(Coast::Falls);
         const bool Moon = Is(Coast::Bay);
-        const double Lane = Moon ? .204 : Is(Coast::Cove) ? .172 : Is(Coast::Rift) ? .24 : .151;
+        const double Lane = ReflectionLane(Site.Kind);
         const Finish Deep(Site.Deep, .59, 0, .16), Clear(Site.Shallows, .53, 0, .23);
         const Finish Foam(Site.Crest, .66, 0, Moon ? .97 : .62);
         auto Paint = [&](V P) {
@@ -55,9 +171,12 @@ struct Landing : Scene
             const double Width = 156. + .088 * P.X;
             const double Reflection = FMath::SmoothStep(0., Width, Width - FMath::Abs(Channel));
             const double Rim = FMath::SmoothStep(260., 640., FMath::Abs(P.Y) - .26 * P.X);
-            const double Shoal = Is(Coast::Coral) ? .27 : Is(Coast::Pond) ? .12 : .0;
+            const double Shoal = Is(Coast::Coral) ? .17 : Is(Coast::Pond) ? .12 : .0;
             const double Ripple = Is(Coast::Rift) ? -.51 * Reflection : .25 * Reflection;
-            return Mix(Deep, Clear, .23 + Vein + Ripple - .36 * Rim + Shoal + .00014 * P.X);
+            const double CastShadow = Is(Coast::Coral) || Is(Coast::Pond)
+                                          ? .28 * (1. - FMath::SmoothStep(.0, .13, FMath::Abs(P.Y / (1550. + P.X) - .087)))
+                                          : .0;
+            return Mix(Deep, Clear, .23 + Vein + Ripple - .36 * Rim + Shoal - CastShadow + .00014 * P.X);
         };
         for (int I = -10; I < 45; ++I)
             for (int J = -20; J < 20; ++J)
@@ -76,8 +195,8 @@ struct Landing : Scene
             const double Y = Silver ? Center + Pick(-.045, .045) * Reach : Pick(-.39, .39) * Reach;
             if (X < 150. && Y < 284. && Y > 61.)
                 continue;
-            const double Sweep = Rapids ? -.77 + .39 * sin(.031 * Y + .011 * X) : .04 * sin(.078 * X);
-            const double Size = Pick(11., Rapids ? 103. : 65.);
+            const double Sweep = Is(Coast::Creek) ? -.77 + .39 * sin(.031 * Y + .011 * X) : .05 * sin(.078 * X);
+            const double Size = Pick(9., Rapids ? 81. : 52.);
             const V Long = V(Sweep, 1, 0) * Size;
             const V Across = V(1, -Sweep, 0) * Pick(1.2, 8.3);
             const V P(X, Y, Pick(-29.8, -28.6));
@@ -185,6 +304,24 @@ struct Landing : Scene
             V B = P + V(cos(A) * W * .48, sin(A) * W * .91, 4.);
             Stone(Vista, B, Pick(18., 45.), Mix(Rock, Cover, Pick(.06, .24)), Pick(.83, 1.45));
         }
+        // Broken layers around the lip keep the banks from reading as
+        // cylinders. Leave the walkable rim open where the bridge meets it.
+        for (int I = 0; I < 17; ++I)
+        {
+            const double A = 1.78 + .176 * I;
+            const V Lip = P + V(W * .445 * cos(A), W * .805 * sin(A), .92 * H);
+            V Point = Lip - V(5, 0, Pick(.06, .21) * H);
+            Vista.Oval(Point, V(W * .092, W * .17, Pick(.18, .34) * H),
+                       Mix(Rock, Site.Ridge, Pick(.1, .42)), 11, true, Pick(-.16, .21));
+            Stone(Vista, Lip, W * Pick(.068, .112), Cover.Shade(Pick(.67, 1.18)), .86);
+            if (Is(Coast::Creek) || Is(Coast::Falls) || Is(Coast::Cove))
+                for (int J = 0; J < 5; ++J)
+                {
+                    V Stem = Lip + V(-W * .058, Pick(-8, 8), 3.);
+                    V End = Stem + V(-W * .086, Pick(-19, 12), Pick(-66, -18));
+                    Shoot(Vista, Stem, (Stem + End) * .5 + Front * 13., End, Pick(2.2, 6.), Cover);
+                }
+        }
         Eddy(P, W * .91, Finish(Site.Shallows, .7, 0, .23));
     }
 
@@ -291,13 +428,18 @@ struct Landing : Scene
             Stone(Ground, Root, 96, Site.Stone, .82);
             for (int I = -3; I <= 3; ++I)
             {
-                const double F = (S > 0 ? 1. : .57) * (1. - FMath::Abs(I) * .21);
-                V A = Root + V(Pick(-9, 8), I * 35, 9);
-                V B = A + V(6, 42 * I + 29, 297 * F * Pick(.91, 1.));
+                const double F = (S > 0 ? 1. : .44) * (1. - FMath::Abs(I) * .19);
+                V A = Root + V(Pick(-49, 19), I * 35, 9);
+                V B = A + V(6, 27 * I + 15 + Pick(-16, 16), 343 * F * Pick(.61, 1.));
                 Crystal(Ground, A, B, Pick(25, 46), I % 2 ? 0x2874a0 : 0x435bb3, Finish(0xa1fafa, .52, .08, .89));
             }
-            for (int I = -3; I <= 3; ++I)
-                Stone(Ground, Root + V(-51, 33 * I, 12), Pick(19, 41), Ice);
+            for (int I = -4; I <= 4; ++I)
+            {
+                const V P = Root + V(Pick(-84., -58.), 31 * I, 14);
+                Stone(Ground, P, Pick(19, 38), I % 2 ? Ice : Finish(Site.Stone));
+                Crystal(Ground, P - Up * 13, P + V(-18, Pick(-45, 21), Pick(31, 84)),
+                        Pick(12, 20), 0x416c9d, Finish(0xa5eff9, .56, .12, .78));
+            }
             Eddy(Root, 127, Finish(0x65bdcc, .54, 0, .22));
             Light(Root + Front * 64 + Up * 92., 113, 154, 0x51d4ff, .28);
         }
@@ -342,7 +484,15 @@ struct Landing : Scene
         for (int I = -13; I <= 13; ++I)
         {
             V P(Pick(996, 1441), I * 84., -38);
-            Vista.Stem(P, P + V(0, Pick(-94, 74), 421), Pick(19, 51), 12, Finish(0x285453, .9, 0, .11), 10);
+            V B = P + V(0, Pick(-94, 74), 302);
+            const Finish Ash(0x285453, .9, 0, .11);
+            Vista.Stem(P, B, Pick(19, 51), 27., Ash, 10);
+            for (int S : {-1, 1})
+            {
+                V Crown = B + V(38, S * Pick(69, 149), Pick(148, 213));
+                Vista.Stem(B - Up * 16, Crown, 20, 11, Ash, 9);
+                Vista.Oval(Crown, V(182, 167, Pick(99, 151)), Mix(0x1f4149, 0x42745d, Pick(.1, .89)), 13, true);
+            }
             Stone(Vista, P, Pick(73, 121), Site.Stone, .62);
         }
         Light({860, -42, 129}, 1420, 330, 0x8adebb, .57);
@@ -363,24 +513,36 @@ struct Landing : Scene
     {
         Ridge(2450, 172, 159, 0x59394c, 0xb26e60);
         Light({1997, 176, 120}, 1223, 249, 0xffae4f, .33);
-        Span({1120, -459, 163}, {1250, 384, 138}, 60, true);
+        Span({1120, -459, 254}, {1250, 407, 231}, 46, true);
+        Light({997, -94, 236}, 773, 163, 0xfcc691, .24);
         for (int S : {-1, 1})
         {
             const V Foot(S > 0 ? 1250 : 1120, S * 615, -49);
-            Shelf(Foot, 331, S > 0 ? 179 : 204, 0x89653c);
+            Shelf(Foot, 331, S > 0 ? 273 : 296, 0x946631);
+            V Post(1091, -459, 251);
+            if (S > 0)
+                Post = V(1211, 407, 228);
+            Vista.Stem(Post - Up * 40, Post + Up * 77, 12, 10, Bark, 11);
+            Vista.Stem(Post + Up * 47, Post + Up * 64, 13, 13, Brass, 11);
             for (int I = 0; I < 8; ++I)
-                Spruce(Foot + V(Pick(-46, 95), Pick(-198, 196), S > 0 ? 123 : 146),
-                       Pick(107, 317), I % 3 == 0 ? 0xe4822d : I % 2 ? 0x93403d : 0xb34b28);
+                Spruce(Foot + V(Pick(-46, 95), Pick(-198, 196), S > 0 ? 217 : 238),
+                       Pick(86, 225), I % 3 == 0 ? 0xe4822d : I % 2 ? 0x93403d : 0xb34b28);
             for (int J = 0; J < 4; ++J)
             {
                 V P(Pick(230, 720), S * Pick(450, 665), -39);
                 Stone(Vista, P, Pick(75, 151), Mix(Site.Stone, Site.Ridge, .33), Pick(.73, 1.4));
-                Reed(P + Front * 92, Pick(48, 88), 0xb37835);
+                Reed(P + Front * 105., Pick(104, 149), 0xb37835);
+                for (int K = 0; K < 6; ++K)
+                {
+                    V A = P + V(-95, Pick(-62, 62), Pick(51, 104));
+                    Vista.Stem(P, A, 5., 2., Bark, 6);
+                    Vista.Oval(A, V(24, 36, 21), K % 2 ? 0xa33e2f : 0xbf7224, 10, true);
+                }
             }
         }
         for (int I = 0; I < 19; ++I)
         {
-            const double X = Pick(185, 1130);
+            const double X = Pick(274, 1130);
             V P(X, Pick(-375, 643), -42);
             const double W = Pick(22., 61.);
             Stone(Ground, P, W, Site.Stone, .99);
@@ -455,7 +617,7 @@ struct Landing : Scene
 
     void Coral()
     {
-        Ridge(2540, 17, 104, 0x356178, 0x539899);
+        Ridge(2540, 44, 107, 0x356178, 0x539899);
         Light({1844, 106, 102}, 1021, 282, 0xffcc86, .31);
         for (int S : {-1, 1})
         {
@@ -489,98 +651,69 @@ struct Landing : Scene
 
     void Rift()
     {
-        // The wound in reality descends between two curling walls of
-        // black stone. The bright edges break into a widening ink wake.
+        // A wound in reality between two chipped ridges. Each edge follows
+        // the actual cutout and narrows to a point against the dark sky.
         Ridge(2510, 197, 214, 0x271530, 0x52317c);
+        auto Scar = [](double T, double S) {
+            const double Beat = sin(T * UE_DOUBLE_PI);
+            const double Split = Beat * (79. + 16 * sin(17 * T) + 5 * cos(43 * T));
+            const double Veer = 24. * sin(4.7 * T) + 8. * cos(22 * T);
+            return V(804., 491. + Veer + S * Split, -32. + 305. * T);
+        };
         for (int I = 0; I < 48; ++I)
         {
-            double T = I / 48., U = (I + 1.) / 48.;
-            auto Rim = [](double Q, int Side) {
-                return V(866., 498. + 41 * Q + Side * (19. + 65. * sin(Q * 3.1)), -31. + 417. * Q);
-            };
-            Vista.Quad(Rim(T, 1), Rim(U, 1), Rim(U, -1), Rim(T, -1), Finish(0x0e081a, .97, 0, .01), Front);
+            const double T = I / 48., U = (I + 1.) / 48.;
+            Vista.Quad(Scar(T, 1), Scar(U, 1), Scar(U, -1), Scar(T, -1), 0x0a0513, Front);
         }
         for (int S : {-1, 1})
         {
             for (int I = 0; I < 6; ++I)
             {
-                V A(1543 - 203 * I, S * Pick(566, 822), -129);
-                Bluff(A, Pick(119, 203), Pick(295, 578), -S * 87, Site.Stone, Site.Ridge, false);
+                const double X = 1601 - 221 * I;
+                V A(X, S * (.35 * (1550. + X) + Pick(20, 134)), -129);
+                Bluff(A, Pick(107, 156), Pick(307, 584), -S * 68, Site.Stone, Site.Ridge, false);
             }
-            V Root(580, 421 + S * 180, -58);
-            Vista.HornCurve(Root, Root + V(49, 180 * S, 247), Root + V(64, -76 * S, 422), 67, 0x25183a);
-            for (int I = 0; I < 4; ++I)
+            for (int J = 0; J < 4; ++J)
             {
-                auto Edge = [&](double T) {
-                    const double Ripple = 11. * sin(11. * T + I) + 4. * sin(34. * T);
-                    return V(830. + I, 491. + 41 * T + S * (16. + 6. * I + Ripple + 66. * sin(T * 3.1)),
-                             -29. + 411. * T);
+                const V P(698, 487 + S * (154 + 31 * J), -51);
+                V Bend = P + V(47, S * 67, 152 - 21 * J);
+                V Tip = P + V(54, -S * (38 - J * 21), 298 - 44 * J);
+                Vista.HornCurve(P, Bend, Tip, 36., Mix(Site.Stone, 0x65366f, .41));
+                Vista.HornCurve(P + Front * 34., Bend + Front * 21., Tip, 6., Finish(0xaf5ecb, .7, 0, .41));
+                Stone(Vista, P, 54., Site.Stone);
+            }
+            for (int I = 0; I < 3; ++I)
+            {
+                auto Rim = [&](double T) {
+                    return Scar(T, S) + V(-4 - I, S * I * (7 + 4 * sin(T * 37. + I)), 0);
                 };
-                const Finish EdgeDye(I == 0 ? 0xedacfe : 0x8b48d1, .89, 0, I == 0 ? 1.2 : .38);
-                Stroke(Vista, Edge, EdgeDye, I == 0 ? 5.1 : 2.4, 42);
+                Stroke(Vista, Rim, Finish(I ? 0xa234db : 0xf59cff, .89, 0, I ? .59 : 1.2),
+                       I ? 1.6 : 3.4, 48);
+            }
+            for (int I = 0; I < 5; ++I)
+            {
+                V P(Pick(72., 265.), S * Pick(384., 536.), -43);
+                Crystal(Ground, P, P + V(31, S * Pick(-46, 53), Pick(42., 113.)), Pick(14., 26.),
+                        0x31205e, Finish(0xdf69ff, .59, 0., .91));
+                Eddy(P, 52, Finish(0x9e57dc, .73, 0., .48));
             }
         }
-        Light({654, 486, 99}, 276, 495, 0x983be5, .52);
+        Light({753, 479, 125}, 197, 291, 0x982ae5, .28);
         Light({242, -445, 74}, 269, 227, 0x624dff, .26);
-        for (int I = 0; I < 47; ++I)
-        {
-            V P(Pick(250., 787.), Pick(288., 651.), Pick(26., 336.));
-            Dust.Oval(P, V(1., 1., 1.) * Pick(1.6, 5.2), Finish(0xeb85ff, .83, 0., 1.71), 7, true);
-        }
-        for (int I = 0; I < 7; ++I)
-        {
-            V P(Pick(-55., 213.), Pick(387., 587.), -43);
-            Crystal(Ground, P, P + V(31, Pick(-59, 46), Pick(52., 117.)), Pick(16., 31.),
-                    0x31205e, Finish(0xdf69ff, .59, 0., .91));
-            Eddy(P, 52, Finish(0x9e57dc, .73, 0., .57));
-        }
-    }
-
-    void Cutter(V Base, double Scale)
-    {
-        const Finish Canvas(0x724767, .9, 0., .19), Hull(0x211c34);
-        auto Frame = [&](double X, double Y, double Z) { return Base + V(X, Y, Z) * Scale; };
-        Vista.Loft({{Frame(0, 0, -12), 21 * Scale, 113 * Scale},
-                    {Frame(0, -7, 17), 34 * Scale, 163 * Scale},
-                    {Frame(0, -5, 34), 42 * Scale, 186 * Scale}}, Hull, 14);
-        Vista.Stem(Frame(-43, -173, 36), Frame(-43, 183, 36), 4., 4., Brass);
-        Vista.Stem(Frame(0, -146, 27), Frame(0, -226, 77), 6., 3., Hull);
-        for (int I : {-1, 1})
-        {
-            const V Mast = Frame(0, I * 62, 30);
-            const double Height = (I > 0 ? 177. : 236.) * Scale;
-            Vista.Stem(Mast, Mast + Up * Height, 6, 3, Hull);
-            Vista.Stem(Mast - Right * 57 * Scale + Up * Height * .8,
-                       Mast + Right * 62 * Scale + Up * Height * .9, 4, 3, Hull);
-            auto Sail = [&](double U, double T) {
-                return Mast + V(-14. - 27. * sin(T * .149), (U - 5.) * (11. - T * .18) - 32 * sin(.155 * T),
-                                0.) * Scale + Up * Height * (.8 + U * .01 - T * .035);
-            };
-            Vista.Cloth(Sail, 10, 18, I > 0 ? Canvas : Finish(0xa57980));
-            Vista.Stem(Mast + Up * Height, Frame(5, I * 174, 34), 1.3, 1.3, Brass);
-            Vista.Tri(Mast + Up * Height, Mast + Up * Height - Up * 18,
-                      Mast + Up * Height - V(0, 51, 12), 0xe46940, Front);
-        }
-        for (int I = -4; I <= 4; ++I)
-        {
-            V P = Frame(-32, 24 * I, 24);
-            Vista.Oval(P, V(5., 4., 4.) * Scale, Flame, 7, true);
-            Light(P + Front * 6, 22., 20., 0xff8533, .51);
-        }
     }
 
     void Bay()
     {
         Stars(0xa1e9ff, 236);
-        V Moon(2670, 858, 137);
+        V Moon(2570, 522, 100);
         Disc(Moon, 92, 0xc4edff);
         Ridge(2190, -12, 72, 0x1e2646, 0x3f4873);
-        Cutter({923, 505, -30}, .88);
-        Light({883, 491, -12}, 365, 68, 0x6c89df, .23);
+        Light({884, 558, -12}, 348, 68, 0x6c89df, .23);
+        Light({881, 558, -14}, 116, 34, 0xff8040, .29);
         for (int S : {-1, 1})
         {
-            V P(S < 0 ? 901 : 1240, S * 715, -43);
-            Shelf(P, 227, S < 0 ? 173 : 96, 0x2a3e60);
+            V P(S < 0 ? 901 : 1070, S < 0 ? -705 : 935, -43);
+            Shelf(P, S < 0 ? 227 : 149, S < 0 ? 173 : 96, 0x2a3e60);
             for (int I = 0; I < 4; ++I)
                 Spruce(P + V(0, S * 44 * I, S < 0 ? 161 : 87), Pick(126, 214), 0x142643);
         }
@@ -594,74 +727,72 @@ struct Landing : Scene
 
     void Cove()
     {
-        // A hook of basalt with a downturned tooth. The waning sun sits
+        // A hook of basalt with a downturned tooth. The setting sun sits
         // in the opening, above a lagoon of broken orange reflections.
-        V Sun(2050, 601, 117);
-        Disc(Sun, 96, 0xffb23e);
-        Ridge(1710, -9, 71, 0x443349, 0xab6456);
-        for (int S : {-1, 1})
-        {
-            V P(S < 0 ? 571 : 1018, S < 0 ? -632 : 735, -47);
-            Shelf(P, 276, 113, Site.Moss);
-            Palm(P + Up * 107, 214, S * -146.);
-            Palm(P + Up * 101 + Right * 35, 321, S * -51.);
-        }
-        const V Root(664, 639, -91);
+        Disc({1910, 742, 23}, 74, 0xffbd5d);
+        Ridge(1710, -28, 68, 0x443349, 0xab6456);
+        const V P(571, -632, -47);
+        Shelf(P, 276, 113, Site.Moss);
+        Palm(P + Up * 107, 214, 146.);
+        Palm(P + Up * 101 + Right * 35, 321, 51.);
         const Finish Rock(Site.Stone), Rim(Site.Ridge);
-        // Wind-carved ribs follow a continuous bent spine. The asymmetric
-        // rings read as a geological formation, even in silhouette.
-        auto Edge = [&](double T, double A) {
-            const double Turn = -.65 + T * 3.22;
-            const double W = (93. + 56 * cos(4.8 * T) - 27. * T) * (1. + .1 * cos(7. * A + T * 10));
-            V Spine = V(0, -202 + 221 * cos(Turn), 185 + 214 * sin(Turn));
-            return Root + Spine + V(sin(A), cos(A) * cos(Turn), cos(A) * sin(Turn)) * W;
+        auto Spine = [](double T) {
+            const double Turn = -.91 + 3.62 * T;
+            return V(795., 542. + 193. * cos(Turn), 73. + 165. * sin(Turn));
         };
-        for (int I = 0; I < 39; ++I)
-            for (int J = 0; J < 22; ++J)
+        auto Edge = [&](double T, double A) {
+            const double Turn = -.91 + 3.62 * T;
+            const double Head = FMath::SmoothStep(.76, .93, T);
+            const double Roll = 1. + .062 * cos(7. * A + T * 11.) + .04 * sin(71. * T - 3. * A);
+            const double W = (91. - 68. * T + Head * 19.) * Roll *
+                             sqrt(1. - FMath::SmoothStep(.925, 1., T));
+            return Spine(T) + V(sin(A), cos(A) * cos(Turn), cos(A) * sin(Turn)) * W;
+        };
+        for (int I = 0; I < 44; ++I)
+            for (int J = 0; J < 24; ++J)
             {
-                const double T = I / 39., U = (I + 1.) / 39., A = J * Circle / 22., B = (J + 1.) * Circle / 22.;
-                const double Layer = .17 + .13 * cos(.62 * I + A) + .057 * sin(3 * A);
-                Vista.Quad(Edge(T, A), Edge(T, B), Edge(U, B), Edge(U, A),
-                           Mix(Rock, Rim, Layer), V(sin(A), 0., cos(A)));
+                const double T = I / 44., U = (I + 1.) / 44., A = J * Circle / 24., B = (J + 1.) * Circle / 24.;
+                const double Turn = -.91 + 3.62 * T;
+                const double Layer = .26 + .11 * cos(.69 * I + A) + .084 * sin(3 * A);
+                Vista.Quad(Edge(T, A), Edge(T, B), Edge(U, B), Edge(U, A), Mix(Rock, Rim, Layer),
+                           V(sin(A), cos(A) * cos(Turn), cos(A) * sin(Turn)));
             }
-        V Fist = Edge(1., .21);
-        Stone(Vista, Fist, 57, Rock, 1.23);
-        Vista.HornCurve(Fist, Fist + V(0, -8, -66), Fist + V(-23, 24, -125), 29., Mix(Rock, Rim, .47));
-        for (int I = 0; I < 11; ++I)
+        const V Jaw = Spine(.948);
+        Vista.HornCurve(Jaw, Jaw + V(0, -9, -66), Jaw + V(-23, 13, -111), 19., Mix(Rock, Rim, .69));
+        Vista.HornCurve(Jaw + Right * 30, Jaw + V(0, 34, -69), Jaw + V(6, 48, -92), 13., Rim);
+        for (int I = 0; I < 19; ++I)
         {
-            V P = Edge(.28 + I * .043, -.56);
-            Stone(Vista, P, Pick(16., 37.), Mix(Rock, Site.Moss, .51), .98);
-            Shoot(Vista, P, P - Up * 36., P - Up * Pick(42., 95.), 4.1, Site.Moss);
+            V Lip = Edge(.23 + I * .031, -.62);
+            Stone(Vista, Lip, Pick(11., 26.), Mix(Rock, Site.Moss, .69), .66);
+            const V Root = Lip + Front * 17.;
+            if (I < 8 || I > 14)
+                Shoot(Vista, Root, Root - Up * 36. + Front * 18., Root - Up * Pick(58., 143.), 4.7, 0x2f503a);
         }
-        Light({551, 423, 115}, 341, 192, 0xff962b, .22);
-        for (int I = 0; I < 5; ++I)
+        Light({551, 453, 85}, 242, 192, 0xff962b, .23);
+        for (int I = 0; I < 6; ++I)
         {
-            V P(Pick(-45, 246), Pick(436, 659), -45);
-            Stone(Ground, P, Pick(48, 93), Site.Stone, .8);
-            Reed(P, Pick(84., 144.), Site.Moss);
+            V B(Pick(-12, 182), Pick(419, 614), -45);
+            Stone(Ground, B, Pick(41, 74), Site.Stone, .8);
+            Reed(B + Front * 28, Pick(85., 151.), Site.Moss);
         }
     }
 
-    void Pour(V Lip, double Width, double Height)
+    void Pour(const Cascade &Fall)
     {
         const Finish Aqua(0x468fa3, .71, 0, .32), Foam(0xc1ebe3, .72, 0, .79);
-        auto Water = [&](double U, double T) {
-            const double Rill = sin(U * 29.) + .7 * cos(U * 17.);
-            return Lip + V(5. * Rill - 54. * T, U * Width * (1 + .15 * T) + 5. * sin(T * 9. + U),
-                           -Height * T * T * (1. + .047 * sin(16. * U)));
-        };
         for (int I = -17; I < 17; ++I)
         {
             const double A = I / 34., B = (I + 1.) / 34.;
-            const double Rill = Pick(.03, .59) + .21 * cos(1.27 * I);
+            const double Rill = Pick(.07, .23) + .14 * cos(.72 * I);
             for (int J = 0; J < 9; ++J)
             {
                 const double T = J / 9., U = (J + 1.) / 9.;
-                Vista.Quad(Water(A, T), Water(B, T), Water(B, U), Water(A, U),
-                           Mix(Aqua, Foam, Rill + .3 * T + (J == 0 ? .28 : .0)), Front);
+                Vista.Quad(Fall.At(A, T), Fall.At(B, T), Fall.At(B, U), Fall.At(A, U),
+                           Mix(Aqua, Foam, Rill + .27 * T + .11 * sin(.5 * I + J) + (J == 0 ? .23 : .0)), Front);
             }
         }
-        const V Pool = Lip - V(61, 0, Height - 9);
+        const V Pool = Fall.Lip - V(64, 0, Fall.Drop - 8);
+        const double Width = Fall.Width;
         for (int I = 0; I < 31; ++I)
         {
             V P = Pool + V(Pick(-19, 19), Pick(-.62, .62) * Width, Pick(-12., 12.));
@@ -680,18 +811,16 @@ struct Landing : Scene
             V P(Pick(980., 1258.), I * 218., -84);
             Bluff(P, Pick(142., 203.), Pick(191., 446.), Pick(-67., 64.), Site.Stone, Site.Ridge, false);
         }
-        Shelf({992, 523, -51}, 229, 359, Site.Moss);
-        Shelf({802, 585, -45}, 259, 191, Site.Moss);
-        Shelf({733, -536, -46}, 363, 209, 0x487443);
-        Pour({864, 489, 321}, 167, 189);
-        Pour({651, 462, 153}, 199, 193);
-        Pour({656, 602, 156}, 54, 197);
-        Pour({534, -357, 173}, 128, 207);
+        Shelf({951, 531, -51}, 264, 291, Site.Moss);
+        Shelf({757, 548, -49}, 275, 139, Site.Moss);
+        Shelf({792, -614, -46}, 341, 180, 0x487443);
+        for (const Cascade &Fall : Steps)
+            Pour(Fall);
         for (int S : {-1, 1})
         {
             for (int I = 0; I < 5; ++I)
             {
-                V P(498, S * Pick(556., 763.), -62);
+                V P(542, S * Pick(780., 961.), -62);
                 Bluff(P, Pick(98., 151.), Pick(255., 467.), -49. * S, Site.Stone, Site.Moss, false);
                 Reed(P + Front * 124., Pick(74., 159.), 0x4b8842);
             }
@@ -739,22 +868,86 @@ struct Landing : Scene
             Falls();
             break;
         }
-        Flurry(Is(Coast::Pond) ? 0xffdb51 : Site.Crest, Night ? 98 : 66, 1.36);
     }
 };
 } // namespace
 
 void FishingShore(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Sub, const FString &Destination)
 {
-    const Fishery *Found = &Charts[0];
-    for (const Fishery &Site : Charts)
-        if (Destination == Site.Name || (Site.Kind == Coast::Coral && Destination == TEXT("Storm Reef")))
-        {
-            Found = &Site;
-            break;
-        }
-    FRandomStream Random(501 * Zone + 77 * Sub + 719 * int(Found->Kind));
-    Landing Painter{{Ground, Vista, Dust, Mist, Zone, Sub, Random}, *Found};
+    const Fishery &Site = FishingPlace(Destination);
+    FRandomStream Random(501 * Zone + 77 * Sub + 719 * int(Site.Kind));
+    Landing Painter{{Ground, Vista, Dust, Mist, Zone, Sub, Random}, Site};
     Painter.Compose();
+}
+
+// M_Haze is additive, unlike the travelling terrain. Keep each glow on its
+// source plane and dim it as the foreground wipe passes its centre. Updating
+// only position and gain leaves the original section and material in place.
+void CrossShore(UProceduralMeshComponent *Part, const TArray<FProcMeshVertex> &Lights,
+                double Shift, double Boundary, double Side)
+{
+    if (Lights.IsEmpty() || Lights.Num() % 4)
+        return;
+    TArray<FVector> Positions;
+    TArray<FVector2D> Emission;
+    Positions.Reserve(Lights.Num());
+    Emission.Reserve(Lights.Num());
+    for (int I = 0; I < Lights.Num(); I += 4)
+    {
+        // Mesh::Glow stores one quad, with opposite corners first and last.
+        const V A = Lights[I].Position, B = Lights[I + 3].Position;
+        V Center = (A + B) * .5;
+        // The lantern and near-bank crystals move with the pier. Spray,
+        // sails, moon and sky are on the more distant vista.
+        const double Offset = Shift * (Center.X < 390. ? 1. : .58);
+        Center.Y += Offset;
+        // Same projected edge as M_Passage in Tools/material.py.
+        const double Depth = (Center.X + 1550.) * .987688 + (365. - Center.Z) * .156434;
+        const double Distance = Side * (Center.Y - Boundary * Depth / 1570.);
+        const double Radius = FMath::Clamp(.25 * (B.Y - A.Y), 83., 286.);
+        const double Fade = Side != 0. ? FMath::SmoothStep(-Radius, Radius, Distance) : 1.;
+        for (int J = I; J < I + 4; ++J)
+        {
+            Positions.Add(Lights[J].Position + Right * Offset);
+            Emission.Emplace(Lights[J].UV1.X * Fade, Lights[J].UV1.Y);
+        }
+    }
+    Part->UpdateMeshSection(0, Positions, {}, {}, Emission, {}, {}, {}, {});
+}
+
+// A few tapered reflections can move independently of the shoreline. The
+// clock is visual only and never samples the fishing or encounter RNG.
+void FishingSurface(Mesh &Water, const FString &Destination, double Time)
+{
+    const Fishery &Site = FishingPlace(Destination);
+    const bool Rapids = Site.Kind == Coast::Creek || Site.Kind == Coast::Falls;
+    const double Lane = ReflectionLane(Site.Kind);
+    const Finish Bright(Site.Crest, .72, 0., .77);
+    const Finish Quiet(Site.Shallows, .69, 0., .29);
+    for (int I = 0; I < 124; ++I)
+    {
+        const double Phase = Time * (Rapids ? .71 : .36) * (1. + .16 * sin(I * 3.41)) + .5178 * I;
+        const double T = Phase - floor(Phase);
+        const double Shine = FMath::Square(sin(UE_DOUBLE_PI * T));
+        const double X = 210. + 1561. * FMath::Square(sin(I * 4.43)) - (Rapids ? 132 : 35) * T;
+        const double Y = I % 3 == 0 ? Lane * (1550. + X) + 88. * sin(I * .73) : 790. * cos(I * 1.647);
+        const V P(X, Y + (Rapids ? 137. * T : 12. * sin(5. * Phase)), -27.2 + .21 * sin(I));
+        const V L = V(Rapids ? -.78 : .025, 1, 0) * Shine * (26 + 13 * cos(.53 * I));
+        const V W = V(4.7, Rapids ? 2. : .0, 0) * Shine;
+        Water.Quad(P - L, P + W, P + L, P - W, Mix(Quiet, Bright, Shine * (I % 3 ? .31 : .75)), Up);
+    }
+    if (Site.Kind == Coast::Bay)
+        Sailing(Water, Time);
+    else if (Site.Kind == Coast::Falls)
+        Spray(Water, Time);
+    // The fireflies float over the far bank, never across the bobber.
+    for (int I = 0; I < 61; ++I)
+    {
+        const double Drift = 1.514 * I + .64 * Time;
+        V P(822 + 422 * cos(7. * I), 827 * sin(5.11 * I) + 21 * cos(Drift), 145 + 129 * sin(I) + 21 * sin(Drift));
+        const double R = 1.25 + .81 * sin(Drift * 2.46);
+        Water.Quad(P - Up * R, P - Right * R, P + Up * R, P + Right * R,
+                   Finish(Site.Kind == Coast::Pond ? 0xffd758 : Site.Crest, .86, 0, 1.42), Front);
+    }
 }
 } // namespace Meadow::Country

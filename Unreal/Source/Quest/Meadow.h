@@ -10,6 +10,7 @@
 #include "Bestiary.h"
 #include "Challenges.h"
 #include "Chamber.h"
+#include "Waypoints.h"
 #include "Meadow.generated.h"
 
 namespace QuestCombat
@@ -159,6 +160,17 @@ class AMeadowHUD : public AHUD
     FIntVector LastScene = FIntVector::ZeroValue;
     FIntVector FromScene = FIntVector::ZeroValue;
     FIntPoint LastRoom = FIntPoint(-1, -1);
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> RoomSet;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> PreviousRoomSet;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Coffer;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> PreviousCoffer;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> RoomVeil;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RoomMask;
+    UPROPERTY() TObjectPtr<UPointLightComponent> RoomLamp;
+    int32 RoomStyle = INDEX_NONE;
+    float RoomChanged = -10, RoomDirection = 1, GateHeight = 0, PreviousHeight = 0;
+    void DressChamber(FIntPoint Here, bool Entering, bool Animate);
+    void ChamberPose(FVector To, FVector From, float Wave, bool Moving);
     static constexpr float ContactTime = Rowan::Contact;
     float ArrivalDuration = 1.096f, ApproachStride = 182.f;
     bool Contested = false;
@@ -177,6 +189,8 @@ class AMeadowHUD : public AHUD
     FString Sequence;
     FString LinePhase;
     float LineTime = -1;
+    int64 ShoreFrame = -1;
+    TArray<FProcMeshVertex> ShoreLights, DepartedShoreLights;
     double LastStep = 0, LastRealtime = 0;
     void SetLocation(bool Fishing, bool Dungeon);
     TOptional<Meadow::Outfit> Appearance;
@@ -224,6 +238,7 @@ class AMeadowHUD : public AHUD
     void CharacterSheet(const Trials::View &Book);
     FQuestSession Run;
     Trials::Memory Challenge;
+    Expedition::Scroll FeedMotion;
     bool Ready = false, Sheet = false, HiddenUI = false, Reviewing = false;
     float Clock = 0, HitTime = 100, HurtTime = 100, NoticeTime = 100;
     float SpawnTime = 0;

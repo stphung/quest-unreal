@@ -809,3 +809,58 @@ fn loom_frontier_distinguishes_account_ascension_from_boss_advancement() {
         assert_eq!(run.state.current_zone_id(), next);
     }
 }
+
+#[test]
+fn ticker_keeps_native_item_colors_glyphs_and_fractional_scroll() {
+    let mut run = Session::new();
+    run.state.ticker.viewport_width = 120;
+    let drop = |equipped| TickEvent::ItemDropped {
+        item_name: "Windblade".into(),
+        rarity: quest::Rarity::Epic,
+        tier: 4,
+        ilvl: 75,
+        power: 343,
+        equipped,
+        slot: "Weapon".into(),
+        stats: String::new(),
+        from_boss: false,
+    };
+    quest::tick_events::apply_tick_events(&mut run.state, &[drop(true), drop(false)]);
+    run.state.ticker.tick();
+    let shown = preview(&mut run);
+    assert_eq!(
+        shown["journal"]["scroll"].as_f64(),
+        Some(run.state.ticker.scroll_offset)
+    );
+    assert_ne!(run.state.ticker.scroll_offset.fract(), 0.);
+    let note = &shown["journal"]["ticker"][0];
+    assert_eq!(note[0], "Epic T4 Windblade Z7 ⚡343 🔨");
+    assert_eq!(note[1], run.state.ticker.visible_entries(120)[0].1);
+    assert_eq!(note[3], '⚔' as u32);
+    assert_eq!(note[4], true);
+    assert_eq!(note[5][3], json!([" Z7", 0x555555]));
+    assert_eq!(note[5][4], json!([" ⚡343", 0x00aaaa]));
+    assert_eq!(note[5][5], json!([" 🔨", note[2]]));
+    for _ in 0..95 {
+        run.state.ticker.tick();
+    }
+    let after = preview(&mut run);
+    assert_eq!(
+        after["journal"]["ticker"][1][0],
+        "Epic T4 Windblade Z7 ⚡343"
+    );
+    if std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
+        let mut frames = serde_json::Map::new();
+        for i in 0..65 {
+            run.state.ticker.tick();
+            frames.insert(format!("{i:05}"), preview(&mut run));
+        }
+        let dir = std::path::Path::new("../Saved/ArtReview");
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(
+            dir.join("TickerMoves.json"),
+            Value::Object(frames).to_string(),
+        )
+        .unwrap();
+    }
+}

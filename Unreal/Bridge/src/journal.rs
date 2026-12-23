@@ -372,13 +372,23 @@ impl Session {
                     || e.text.clone(),
                     |v| v.iter().map(|s| s.text.as_str()).collect(),
                 );
-                let (r, g, b) = quest::enemy_sprites::ansi_to_rgb(e.color);
+                let rgb = |color| {
+                    let (r, g, b) = quest::enemy_sprites::ansi_to_rgb(color);
+                    u32::from_be_bytes([0, r, g, b])
+                };
+                let parts = e.segments.as_ref().map(|segments| {
+                    segments
+                        .iter()
+                        .map(|part| json!([part.text, rgb(part.color)]))
+                        .collect::<Vec<_>>()
+                });
                 json!([
                     text,
                     x,
-                    u32::from_be_bytes([0, r, g, b]),
+                    rgb(e.color),
                     e.icon.chars().next().map_or(0, |c| c as u32),
-                    e.bold
+                    e.bold,
+                    parts
                 ])
             })
             .collect();
@@ -524,7 +534,7 @@ impl Session {
             "ascension":s.ascension_level,"sg":s.stormglass_discovered.then_some(s.stormglass),
             "enrage":boss.then_some((BOSS_ENRAGE_SECONDS-s.combat_state.boss_fight_timer).max(0.)),
             "weapon":s.zone_progression.boss_weapon_blocked(&self.achievements).unwrap_or_default(),
-            "path":path,"log":logs,"ticker":notes,"enhancements":self.enhancement.levels,
+            "path":path,"log":logs,"ticker":notes,"scroll":s.ticker.scroll_offset,"enhancements":self.enhancement.levels,
             "attributeCap":s.get_attribute_cap(),
             "attributeModifiers":AttributeType::all().map(|k|s.attributes.modifier(k)),
             "attributes":AttributeType::all().map(|k|[k.abbrev().to_string(),s.attributes.get(k).to_string()]),

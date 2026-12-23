@@ -400,7 +400,7 @@ void AMeadowHUD::DrawInterface()
     Title.A = Subtitle.A = Visibility;
     Label(Arrived ? RegionLabel : DepartedLabel, 140, 49, 16, Subtitle, false, true, 110);
     const FString Place = Arrived ? Destination : Departed;
-    Label(Place, 138, 87, Fit(Place,39,800), Title);
+    Label(Place, 138, 87, Fit(Place,39,Dungeon ? 314 : 800), Title);
     if (Book && Arrived && !Fish && !Dungeon && !Sheet)
     {
         FString Hint = Book->GetStringField(TEXT("hint"));
@@ -479,7 +479,7 @@ void AMeadowHUD::DrawInterface()
         {
             Trials::Memory StaticMenu;
             Trials::Board Feed(Canvas, Typeface, Book, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("feed"));
-            Expedition::Ticker(Feed);
+            Expedition::Ticker(Feed, FeedMotion);
         }
     }
     Label(Ratio(Amount(TEXT("hp")), Amount(TEXT("maxHP"))) + TEXT("  HP"), 526, 741, 19, Paper, true);
@@ -571,8 +571,8 @@ void AMeadowHUD::DrawInterface()
                           : Deflect ? N + TEXT("  RETURN") : Big ? N + TEXT("!") : N;
             Tint Dye = Win || Big ? Gold : Guard || Deflect ? Blue : Heal ? Jade : Taken ? Tint(1,.35,.19) : Paper;
             Dye.A = 1 - FMath::SmoothStep(.63,1.,P);
-            const double X = (Left ? 545 : 1010) + (Left ? -1 : 1) * (P * 92 + 117 * Mark.Stack);
-            const double Y = (Win ? 370 : Heal ? 327 : Taken ? 249 : 308) - 95 * P - Mark.Stack * 36;
+            const double X = Win ? 944 - 54 * P : (Left ? 517 : 1010) + (Left ? -1 : 1) * (P * 92 + 117 * Mark.Stack);
+            const double Y = Win ? 233 - 58 * P : (Heal ? 312 : Taken ? 249 : 308) - 95 * P - Mark.Stack * 36;
             const double Size = Win || Guard || Deflect ? 26 : Big ? 43 : 34;
             Label(Caption, X, Y, Fit(Caption, Size * (1 + .157 * Jump),Win ? 290 : 168),Dye,true);
         }
@@ -585,10 +585,18 @@ void AMeadowHUD::DrawInterface()
     }
     else if (NoticeTime >= 0 && NoticeTime < 4 && Travel >= 1 && !Fish && !Sheet)
     {
-        const double Width=FMath::Clamp(Notice.Len()*12.+65,400.,1060.);
-        const double Y = Dungeon ? 243. : 190.;
-        Box(800-Width*.5,Y-23,Width,46,Ink);
-        Label(Notice,800,Y,Fit(Notice,21,Width-45),Gold,true);
+        if (Dungeon)
+        {
+            Trials::Memory StaticMenu;
+            Trials::Board Card(Canvas, Typeface, Dungeon, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("caption"));
+            Expedition::RoomNotice(Card, Notice, NoticeTime);
+        }
+        else
+        {
+            const double Width=FMath::Clamp(Notice.Len()*12.+65,400.,1060.);
+            Box(800-Width*.5,167,Width,46,Ink);
+            Label(Notice,800,190,Fit(Notice,21,Width-45),Gold,true);
+        }
     }
     if (auto Panel = Run.Object(TEXT("panel")))
     {
