@@ -240,6 +240,12 @@ dialog:has(.guide) { width:min(600px,93vw) }
   #hint { grid-column:1/-1; grid-row:2 }
 }
 
+.filmFilters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:24px }
+.filmFilters button { display:flex; gap:9px; align-items:center; font-size:14px; border:1px solid var(--line); border-radius:24px; padding:8px 15px; background:var(--paper) }
+.filmFilters span { opacity:.78; font-size:12px; font-variant-numeric:tabular-nums }
+.filmFilters button:hover { border-color:var(--gold) }
+.filmFilters button[aria-pressed=true] { color:#10222d; background:var(--gold); border-color:transparent; font-weight:650 }
+@media(max-width:580px) { .filmFilters { gap:6px } .filmFilters button { font-size:13px; padding:7px 11px; gap:7px } }
 .filmGrid { display:grid; gap:24px; grid-template-columns:repeat(2,minmax(0,1fr)) }
 .film { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--paper) }
 .film .poster { min-height:0 }

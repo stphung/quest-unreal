@@ -16,7 +16,7 @@ function button(cls, title, action) {
 const one = id => data.items.find(item => item.id === id);
 const player = el('view');
 let data, version, pending, waiting = false;
-let statusFilter = '', area = '', query = '';
+let statusFilter = '', area = '', query = '', filmFilter = '';
 const panels = ['progress','films','tests','updates'];
 const states = {
     done:'Finished means the feature works in the Mac playtest and has the evidence shown here. Further art and animation refinements are still possible.',
@@ -120,7 +120,7 @@ function openClip(id, chapter = null) {
     file.rel = 'noopener';
     file.href = url;
     controls.append(file);
-    const caption = clip.startsWith('Live-') ? 'Keyboard input in the running game.'
+    const caption = clip.startsWith('Live-') ? 'Scripted keyboard input through Unreal. The video preserves the timing of the captured frames.'
         : clip === 'Act-I-Challenges' ? 'Victories played through the Rust game and shown in Unreal.'
         : clip === 'Act-I-Combat' ? 'Posed in Unreal to compare movement across weapons and enemy families.'
         : 'Unreal renders the recorded Quest states at 30 frames per second.';
@@ -142,14 +142,14 @@ function openClip(id, chapter = null) {
     };
     video.src = url;
 }
-function poster(id) {
+function poster(id, eager = false) {
     const f = proof(id);
     const b = button('poster', '', () => openClip(id));
     b.setAttribute('aria-label','Play ' + f.title);
     const play = make('span','play');
     play.append(make('i','','▶'),make('span','',f.title),make('small','',f.length));
     const p = picture(f.poster);
-    p.loading = 'eager';
+    if (eager) p.loading = 'eager';
     b.append(p,play);
     return b;
 }
@@ -163,7 +163,7 @@ function highlight() {
         next.append(make('strong','','Up next'), f.next);
         notes.append(next);
     }
-    el('lead').replaceChildren(poster(f.media),notes);
+    el('lead').replaceChildren(poster(f.media,true),notes);
 }
 function dot(state) {
     const n = make('i','dot',state === 'done' ? '✓' : state === 'hold' ? 'Ⅱ' : '');
@@ -273,16 +273,37 @@ function heading(id, label, text) {
     el('panel-'+id).replaceChildren(block);
 }
 function extraPages() {
-    heading('films','Videos from testing','Watch here or open the full recordings. All clips are silent. The label under each video tells you how it was made.');
+    heading('films','Videos from testing','Browse the latest captures or pick a topic. Open a video for slow motion, frame stepping and the original file. All clips are silent.');
+    const filters = make('div','filmFilters');
+    filters.setAttribute('role','group');
+    filters.setAttribute('aria-label','Video topics');
     const movies = make('div','filmGrid');
+    const topics = new Map([['',data.videos.length]]);
     for (const [id,category,desc] of data.videos) {
         const card = make('article','film');
         const text = make('div','filmText');
-        text.append(make('div','eyebrow',category+' · '+kind(proof(id).clip)),make('p','',desc));
+        const tag = kind(proof(id).clip);
+        const topic = proof(id).clip.startsWith('Live-') ? 'Live matches' : category === 'Challenges' ? 'Final moves' : category;
+        topics.set(topic,(topics.get(topic)||0)+1);
+        card.dataset.topic = topic;
+        card.dataset.film = id;
+        text.append(make('div','eyebrow',category+' · '+tag),make('p','',desc));
         card.append(poster(id),text);
         movies.append(card);
     }
-    el('panel-films').append(movies);
+    function showTopic(topic) {
+        filmFilter = topic;
+        for (const b of filters.children) b.setAttribute('aria-pressed',String(b.dataset.topic === topic));
+        for (const card of movies.children) card.hidden = !!topic && card.dataset.topic !== topic;
+    }
+    for (const [topic,count] of topics) {
+        const b = button('', topic || 'All videos', ()=>showTopic(topic));
+        b.append(make('span','',String(count)));
+        b.dataset.topic = topic;
+        filters.append(b);
+    }
+    showTopic(topics.has(filmFilter) ? filmFilter : '');
+    el('panel-films').append(filters,movies);
     heading('tests','Playtest results','These are observed results from isolated tests. The complete progression run used an accelerated clock. The running game uses the original Quest timing.');
     const grid = make('div','metricGrid');
     for (const [number, name, detail, id] of data.checks) {
@@ -294,10 +315,10 @@ function extraPages() {
     el('panel-tests').append(grid);
     const trials = make('div','score');
     trials.append(make('h2','','Challenge coverage'),
-        make('p','', 'Every game has a recorded win and a live input check. A live win requires a victory through keyboard input in the running Unreal build. Pending means that last step still needs verification.'));
+        make('p','', 'Final moves show the end of a Rust playtest rendered in Unreal. The live column shows wins from scripted keyboard input in the running game, with the difficulty played.'));
     const table = make('table');
     const title = table.createTHead().insertRow();
-    for (const s of ['Challenge','Recorded win','Live win in Unreal']) title.append(make('th','',s));
+    for (const s of ['Challenge','Final moves','Live win in Unreal']) title.append(make('th','',s));
     const list = table.createTBody();
     for (const game of data.trials) {
         const row = list.insertRow();
@@ -311,7 +332,7 @@ function extraPages() {
         const win = data.victories[game.id];
         if (!win) result.append(make('span','desc','Pending'));
         else {
-            const proofButton = button('link', '✓  '+win.tier, () => {
+            const proofButton = button('link', (data.covers[win.proof] ? '▶  ' : '✓  ')+win.tier, () => {
                 if (data.covers[win.proof]) openClip(win.proof);
                 else showStill(win.proof, game.name, 'Live win · '+win.tier);
             });
@@ -323,7 +344,7 @@ function extraPages() {
     el('panel-tests').append(trials);
     heading('updates','Development updates','Newest first. Open a feature to see its current status or select a thumbnail to view the supporting recording or screenshot.');
     const history = make('div','history');
-    for(const [stamp, title, desc, id] of data.updates) {
+    for(const [stamp, title, desc, id, media] of data.updates) {
         const item = one(id);
         const row = make('article','change');
         const time = make('time','',date(stamp));
@@ -331,10 +352,11 @@ function extraPages() {
         const copy = make('div');
         copy.append(make('h3','',title),make('p','',desc),button('link',item.name+'  →',()=>jump(id)));
         row.append(time,copy);
-        if (item.media) {
-            const f = proof(item.media);
-            const art = button('proof','',()=>f.clip ? openClip(item.media) : showStill(item.media,item.name));
-            art.setAttribute('aria-label',(f.clip?'Play ':'View ')+item.name);
+        const evidence = media === undefined ? item.media : media;
+        if (evidence) {
+            const f = proof(evidence);
+            const art = button('proof','',()=>f.clip ? openClip(evidence) : showStill(evidence,title));
+            art.setAttribute('aria-label',(f.clip?'Play ':'View ')+title);
             art.append(picture(f.poster));
             if (f.clip) art.append(make('span','','▶'));
             row.append(art);
@@ -350,7 +372,7 @@ function jump(id) {
 }
 function route() {
     if (!data) return;
-    const section = location.hash.slice(1);
+    const section = location.hash === '#videos' ? 'films' : location.hash.slice(1);
     const page = panels.includes(section) ? section : 'progress';
     if (player.open) player.close();
     for (const id of panels) {
@@ -375,7 +397,10 @@ function receiveQuestStatus(next) {
         return;
     }
     const first = !data;
-    const anchor = !first && [...document.querySelectorAll('.row')].find(n=>n.getBoundingClientRect().bottom>0);
+    const anchor = !first && [...document.querySelectorAll('.row, .film')].find(n=>{
+        const r = n.getBoundingClientRect();
+        return r.bottom>0 && r.top<innerHeight && scrollY>0;
+    });
     const top = anchor && anchor.getBoundingClientRect().top;
     data = next;
     version = signature;
@@ -386,7 +411,7 @@ function receiveQuestStatus(next) {
     extraPages();
     if (first) route();
     else if (anchor) {
-        const row = document.querySelector('[data-item="'+anchor.dataset.item+'"]');
+        const row = document.querySelector(anchor.dataset.film ? '[data-film="'+anchor.dataset.film+'"]' : '[data-item="'+anchor.dataset.item+'"]');
         if (row) window.scrollBy(0,row.getBoundingClientRect().top-top);
     }
 }

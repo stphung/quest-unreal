@@ -31,7 +31,7 @@ receiveQuestStatus({
     ],
     "catch": [
       "bank",
-      "TwoPonds-3",
+      "TwoPonds-4",
       0,
       "Two fishing spots",
       "0:31"
@@ -136,7 +136,7 @@ receiveQuestStatus({
     ],
     "lantern": [
       "lantern",
-      "SwiftPond-2",
+      "SwiftPond-3",
       0,
       "Moonlit Bay with the HUD",
       "0:16"
@@ -513,70 +513,95 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-22T22:32:10-08:00",
+      "Browse the test recordings by topic",
+      "Filter the Videos page by activity. Each development update now keeps a link to its own recording or screenshot.",
+      "play",
+      "sunny"
+    ],
+    [
+      "2026-12-22T22:27:20-08:00",
+      "Two short fishing trips refreshed",
+      "The revised reach is visible in two shore visits separated by a single battle. The fast Moonlit Bay trip also has a version with the full interface.",
+      "pond",
+      "catch"
+    ],
+    [
       "2026-12-22T22:18:35-08:00",
       "The supporting hand now clears the belt",
       "The revised grip passed all 416 measured turn frames. Watch the updated Moonlit Bay film in the report, or start at the handoff below.",
-      "support"
+      "support",
+      "lift"
     ],
     [
       "2026-12-22T22:10:39-08:00",
       "The glove clears the belt in Moonlit Bay",
       "The first retest of the wider reach passed at the fast fishing speed. Other outfits, full trips and a new recording are being checked.",
-      "support"
+      "support",
+      "lift"
     ],
     [
       "2026-12-22T22:01:13-08:00",
       "A clear view of the catch",
       "The 1440p recording follows two pairs onto the pier with the HUD hidden. A close-up review exposed a brief glove overlap.",
-      "bucket"
+      "bucket",
+      "bay"
     ],
     [
       "2026-12-22T21:55:06-08:00",
       "Every challenge opened in the Mac build",
       "The shop offered eleven invitations. The last three came from adventuring. Master Runic Lights was solved and the reward collected.",
-      "live"
+      "live",
+      "lights"
     ],
     [
       "2026-12-22T21:37:18-08:00",
       "A slow opponent turn in Go",
       "The computer completed its turn under a low frame rate. The queued cursor move and forfeit prompt arrived in sequence.",
+      "strategy",
       "strategy"
     ],
     [
       "2026-12-22T21:30:26-08:00",
       "Safer save reviews",
       "A mixed import copied six valid files, skipped three damaged exports and left the original contents and timestamps untouched. All warnings can be read before confirming.",
-      "import"
+      "import",
+      "save"
     ],
     [
       "2026-12-22T21:17:37-08:00",
       "A locked door stays shut",
       "A second visual review confirmed the gate waits for the key, fishing messages stay at the water and the defeated boss loses its timer.",
-      "dungeon"
+      "dungeon",
+      "room"
     ],
     [
       "2026-12-22T20:08:23-08:00",
       "The bucket travels with the hero",
       "The hero now sets it down before picking up the rod and lifts it by the handle on departure. Each caught fish follows its line to the water inside.",
-      "bucket"
+      "bucket",
+      "bay"
     ],
     [
       "2026-12-22T19:31:36-08:00",
       "The last zone and the Vessel",
       "The Journey screen distinguishes a zone clear from readiness to leave Act I.",
-      "act"
+      "act",
+      "hero"
     ],
     [
       "2026-12-22T15:27:04-08:00",
       "Fifty distinct zone guardians",
       "Each zone finale received its own silhouette. The creatures remain part of the same combat system.",
-      "boss"
+      "boss",
+      "drake"
     ],
     [
       "2026-12-22T09:55:07-08:00",
       "The first playable meadow",
       "Sunny Fields runs on the Rust game clock inside Unreal.",
-      "play"
+      "play",
+      "sunny"
     ]
   ],
   "checks": [
@@ -643,7 +668,7 @@ receiveQuestStatus({
     "body": "Aster sets the bucket on the pier, lands four fish and carries them home. The free hand now sweeps around the belt to steady the load.",
     "next": "Play more challenge victories through the running game and save footage of the controls in use."
   },
-  "updated": "2026-12-22T22:18:35-08:00",
+  "updated": "2026-12-22T22:32:10-08:00",
   "videos": [
     [
       "bay",

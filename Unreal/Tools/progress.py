@@ -60,6 +60,9 @@ def check(data, recordings=False):
     require(focus["media"] in data["covers"] and focus["id"] in items, "Check cover story")
     for row in data["updates"] + data["checks"]:
         require(row[3] in items, row[3])
+    for row in data["updates"]:
+        if len(row) > 4 and row[4]:
+            media(row[4])
     dates = [datetime.fromisoformat(data["updated"])]
     dates += [datetime.fromisoformat(row[0]) for row in data["updates"]]
     require(all(d.tzinfo is not None for d in dates), "Include the UTC offset in each timestamp")
@@ -94,7 +97,11 @@ def stamp():
 def publish(data, item, title, detail):
     """Publish in one rename so an open page never sees a partial update."""
     data["updated"] = stamp()
-    data["updates"].insert(0, [data["updated"], title, detail, item])
+    # Each history entry keeps its own evidence when a later test changes the feature.
+    current = next(row for row in data["items"] if row["id"] == item)
+    focus = data["focus"]
+    proof = focus["media"] if (focus["id"], focus["title"]) == (item, title) else current.get("media")
+    data["updates"].insert(0, [data["updated"], title, detail, item, proof])
     print(check(data))
     text = PREFIX + json.dumps(data, indent=2, ensure_ascii=False) + END + "\n"
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=REPORT.parent, delete=False) as f:
