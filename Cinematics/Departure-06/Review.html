@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Quest • Departure | Act I animatic 06</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 56% -42%,#273042,#0e111a 53%,#080910);color:#ebe3d4;font:14px system-ui,sans-serif;min-height:100vh}
+main{width:min(94%,1440px,max(740px,calc(170vh - 330px)));margin:auto;padding:1.8vh 0 12px}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+header{margin-bottom:1.5vh}
+i{font:normal 15px Georgia,serif;letter-spacing:.24em;color:#efc381}i:after{content:"  ✦";color:#bb8e52}
+h1{display:inline;margin:0 0 0 18px;font:normal clamp(20px,2.6vw,36px) Baskerville,Georgia,serif}
+small{font:11px system-ui;letter-spacing:.16em;text-transform:uppercase;color:#c9bda9}
+video{background:black;width:100%;aspect-ratio:2/1;display:block;box-shadow:0px 8px 38px #0006}
+nav{display:grid;gap:6px;grid-template-columns:repeat(11,1fr);margin-top:14px}
+button{border:0;padding:0;background:none;color:#c0c5d0;text-align:left;cursor:pointer;font:inherit}
+img{display:block;width:100%;aspect-ratio:2;opacity:.63;transition:opacity .2s}
+nav button{border-top:2px solid #393847;overflow:hidden;padding-bottom:4px}
+button[aria-pressed=true],button:hover,a:hover{border-color:#f2c778;color:#f2c778}
+button[aria-pressed=true] img,button:hover img{opacity:1}
+span{display:block;padding-top:5px;white-space:nowrap;font-size:clamp(10px,1.02vw,14px)}
+b,time{font:12px ui-monospace,monospace;color:#cab491}
+b{display:block;font-size:10px;color:#a49f9e;padding-bottom:3px}
+footer{margin-top:16px;font-size:12px;color:#949aa9;border-top:1px solid #ffffff1c;padding-top:14px}
+a{color:#d0c2aa;text-underline-offset:4px}
+label{cursor:pointer;color:#e2d8c5}input{accent-color:#ddb674;vertical-align:middle}
+@media(min-width:821px) and (max-width:1100px){nav{grid-template-columns:repeat(6,1fr)}nav img{max-height:42px;object-fit:cover}}
+@media(max-width:820px){main{width:96%}nav{grid-template-columns:repeat(4,1fr)}footer{gap:15px}.keyboard{display:none}header{gap:5px}small{font-size:10px}}
+#skip{color:#f1d3a6;border:1px solid #877052;padding:.45em .85em;border-radius:3px;font-size:13px}#skip:hover{background:#392e24}
+@media(max-width:820px){#skip{order:3;margin:6px 0}}
+</style>
+<main>
+<header><div><i>QUEST</i><h1>Departure</h1></div><button id="skip">Watch the launch  &nbsp; 0:55 – 1:42 &nbsp; ▷</button><small>Act I &nbsp; / &nbsp; Animatic 06 &nbsp; · &nbsp; 01:42</small></header>
+<video controls playsinline preload="auto" aria-label="Quest Act I finale with instrumental score and onscreen narration" poster="Ignition.jpg" src="Quest-Departure-06.mp4"></video>
+<nav aria-label="Jump to a sequence"></nav>
+<footer><time>00:00.00</time><label><input type="checkbox"> Loop chapter</label><div class="keyboard">Space &nbsp; Play or pause &nbsp; · &nbsp; ← → &nbsp; Step a frame &nbsp; · &nbsp; 1–9 &nbsp; Jump</div><a href="Quest-Departure-06.mp4" download>Save film ↓</a></footer>
+</main>
+<script>
+const v=document.querySelector('video'),bar=document.querySelector('nav'),loop=document.querySelector('input'),readout=document.querySelector('time');
+const cues=[0,18,29,35,50,55,1453/24,1600/24,74.5,2033/24,94,102],names=["Farewell","Unweaving","Woven hull","Construction","The signal","The lever","Lockworks","The Forge","Ignition","Yggdrasil","First light"];
+let active=0;
+document.querySelector("#skip").onclick=()=>{loop.checked=false;go(5)};
+let keys=Array.from({length:9},(_,i)=>String(i+1));
+function clock(t){return [Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':')}
+function mark(k){active=k;[...bar.children].forEach((el,i)=>el.setAttribute('aria-pressed',i===active))}
+function go(k){mark(k);v.currentTime=cues[k]+.001;v.play().catch(()=>{});}
+names.forEach((name,i)=>{const b=document.createElement('button');b.innerHTML='<img src="shot'+i+'.jpg" alt=""><span><b>'+clock(cues[i])+'</b>'+name+'</span>';b.onclick=()=>go(i);bar.appendChild(b)});mark(0);
+v.onended=()=>{if(loop.checked)go(active)};
+function sync(){let t=v.currentTime;if(!v.seeking){if(loop.checked&&!v.paused&&(t>=cues[active+1]-.005||t<cues[active]-.05))v.currentTime=cues[active]+.001;else if(!loop.checked||v.paused){let k=Math.min(names.length-1,cues.findLastIndex(x=>t+.0001>=x));if(k!==active)mark(k)}}
+readout.textContent=clock(t)+'.'+String(Math.floor((t%1)*100)).padStart(2,'0');requestAnimationFrame(sync)}sync();
+window.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input'))return;
+if(keys.includes(e.key))go(+e.key-1);
+else if(e.key===' '){e.preventDefault();v.paused?v.play():v.pause()}
+else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();v.pause();v.currentTime=Math.max(0,Math.min(cues.at(-1)-.01,(Math.floor(v.currentTime*24+.0001)+(e.key==='ArrowRight'?1:-1)+.02)/24))}});
+</script></html>
