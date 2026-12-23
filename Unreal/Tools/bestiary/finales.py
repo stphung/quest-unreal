@@ -10,6 +10,7 @@ from math import sin, cos, pi, tau, sqrt
 from .skin import V, UP, ACROSS, FRONT, SIDES, INK, IVORY, GOLD, STEEL, SUN, ICE, FIRE, pigment
 from .elders import crystal
 from .silk import DYES
+from .rift import ivory_tine, scute
 from .spirits import arc, AMBER, AZURE, BRONZE, LILAC, NIGHT, OPAL, PEARL
 
 
@@ -501,27 +502,168 @@ def night(m):
         m.oval(b, q, (7, 8, 9), LILAC, n=14)
 
 
+# The last beast in the Black Mouth. Its old, short interior teeth are
+# still visible when the jaw opens. The outer set follows the same hinge.
+_MAW = (0xb73a66, 0x24162e, 0x641d42, 0x8f5052, 0xf1d5b8)
+
+
+def hunger_face(m):
+    edge, shade, shell, _, bone = _MAW
+    origin = at(m, 'Head')
+    scale = (origin.x-at(m, 'Impact').x)/68
+
+    def p(x, y, z):
+        return origin+V((x, y, z))*scale
+
+    # Recess the inherited ivory rows inside the gums, retaining their roots.
+    # The long temporal horns and the smaller chin tusks keep their contours.
+    for part, gum in (('Head', 4), ('Hinge', -19)):
+        for i in m.influences[part, 1.]:
+            v = m.coords[i]
+            if m.finish[i][2] > .3 or m.colors[4*i] < .33:
+                continue
+            tooth = -23*scale < v.z-origin.z < 10*scale
+            if tooth:
+                base = origin.z+gum*scale
+                v.y *= .84
+                v.z = base+.71*(v.z-base)
+                wear = min(1., abs(v.z-base)/19)
+            else:
+                t = (v.z-origin.z)/scale-16 if part == 'Head' else (v.x-origin.x)/scale+19
+                wear = max(0., min(1., t/47))
+            m.colors[4*i:4*i+3] = pigment(0x753343)[0].lerp(
+                V(m.colors[4*i:4*i+3]), wear**2)*(.39 if tooth else 1.)
+
+    for s, _ in SIDES:
+        # Outer fangs sit clear of the tongue through the strike.
+        m.sweep('Head', [p(-66, s*19, 6), p(-51, s*33, 6), p(-31, s*42, 5), p(-17, s*39, 1)],
+                [2, 4, 5, 1], shell, 13, 4)
+        m.sweep('Hinge', [p(-66, s*17, -19), p(-60, s*26, -25), p(-40, s*37, -24),
+                          p(-21, s*39, -20), p(-9, s*39, -13)], [1, 5, 5, 4, 1], shell, 13, 4)
+        for x, y, length, width in ((-65, 19, 17, 4.1), (-56, 28, 37, 7),
+                                     (-42, 36, 14, 4), (-29, 40, 27, 6)):
+            ivory_tine(m, 'Head', p(x, y*s, 5), p(x-2, (y+5)*s, -length*.48),
+                       p(x+5, (y+3)*s, -length), width, _MAW, 1. if s < 0 else .41)
+        for x, y, top in ((-62, 21, -2), (-49, 32, -5), (-37, 37, -3), (-19, 39, 2)):
+            ivory_tine(m, 'Hinge', p(x, y*s, -24), p(x-3, (y+3)*s, -16),
+                       p(x-1, (y+2)*s, top), 4.8, _MAW, .82 if s < 0 else .31)
+        scute(m, 'Hinge', p(-26, 35*s, -29), s,
+              [(-40, 3), (-23, 10), (2, 10), (27, 23), (24, 5), (7, -10), (-25, -18)],
+              11, shell, edge)
+        scute(m, 'Head', p(-9, 42*s, 13), s,
+              [(-24, 0), (-11, 18), (4, 20), (20, 36), (24, 5), (19, -11), (-6, -19)],
+              10, shell, edge)
+        # Eyelids follow the taper of the three existing luminous eyes.
+        for j in range(3):
+            size = (1.17-.2*j)*scale
+            o = p(-46+j*14, (39+4*j)*s, 18+10*j)
+            def eye(x, y, z):
+                return o+V((x, y*s, z))*size
+            m.sweep('Head', [eye(-13, 2, -3), eye(-6, 7, 3), eye(6, 7, 5), eye(14, 3, 10)],
+                    [.35, 2.5*size, 3*size, .35], shade, 11, 4)
+            m.sweep('Head', [eye(-14, 5, -4), eye(-4, 7, -5), eye(6, 6, -4), eye(11, 2, 1)],
+                    [.3, 1.6*size, 2.6*size, .25], shell, 11, 4)
+            m.oval('Head', eye(-4, 7.7, 0), V((1.5, 1.5, 4.7))*size, INK, -.07, 14)
+            m.oval('Head', eye(-6, 7.7, -.1), V((1.2, 1.2, .85))*size, LILAC, n=10)
+        m.sweep('Head', [p(-66, s*23, 8), p(-52, 46*s, 25), p(-21, s*53, 46), p(19, s*36, 62)],
+                [.45, 4.2, 5.2, .3], shell, 13, 5)
+        m.sweep('Head', [p(-64, 27*s, 12), p(-48, 49*s, 29), p(-20, 57*s, 47), p(13, 39*s, 60)],
+                [.22, 1.4, 2.2, .2], edge, 9, 5)
+
+
+def hunger_legs(m):
+    edge, shade, shell = _MAW[:3]
+    for s, side in SIDES:
+        for j in range(2):
+            leg = 'Talus'+str(j)+side
+            shin = leg+'Shin'
+            knee, ankle, _ = m.bones[shin]
+            # The pointed knee guards move with the upper legs. Let them
+            # ride over the separate spurs as the beast pushes off the road.
+            scute(m, leg, knee+ACROSS*16*s, s,
+                  [(-18, 1), (-11, 19), (4, 14), (19, 16), (15, -4), (-3, -20), (-8, -5)],
+                  9, shell, edge)
+            mid = knee.lerp(ankle, .48)+V((9, 17*s, 0))
+            m.sweep(shin, [knee+ACROSS*7*s, mid, ankle+V((8, 9*s, 1)), ankle-FRONT*18],
+                    [9, 6, 4, .3], shade, 15, 4)
+            scute(m, shin, mid+ACROSS*s, s,
+                  [(-12, 1), (-11, 10), (3, 20), (12, 7), (8, -10), (5, -24), (-2, -16)],
+                  6, shell, edge)
+            ivory_tine(m, leg+'Foot', ankle+V((-6, 7*s, -1)), ankle+V((-16, 11*s, -2)),
+                       ankle+V((-24, 14*s, -10)), 5, _MAW, .78)
+
+
+def hunger_throat(m, p):
+    # A deep, pleated funnel cut into the flank. The upper lip follows
+    # the gullet through a bite. Blend into the torso at both corners.
+    edge, shade, shell = _MAW[:3]
+    # Blend by physical distance from the tilted jawline. An angle-only
+    # blend would pinch the smaller rings shut as the neck bends forward.
+    def bind(height):
+        w = max(0., min(1., .5+height/80))
+        return {'Body': 1.-w, 'Gullet': w}
+
+    n = 48
+    rear = m.vertex(p+ACROSS*50, shade, bind(0))
+    rings = ((.79, -35, shade, .4), (1.04, -21, shade, .65), (1.12, -7, shell, .82),
+             (1.04, 3, edge, 1.), (.97, 11, shell, .95), (.87, 15, shell, .61),
+             (.79, 13, shade, .62), (.71, 11, shell, .57), (.63, 9, shade, .54),
+             (.51, 11, shell, .38), (.44, 9, shade, .53), (.29, 8, ABYSS, .4))
+    for k, (r, depth, dye, light) in enumerate(rings):
+        start = len(m.coords)
+        for j in range(n):
+            a = tau*j/n
+            x, z = cos(a), sin(a)
+            fold = cos(8*a-r*6)
+            v = p+V((52*x*r, -depth-fold*1.5, (44*z+13*x)*r))
+            m.vertex(v, dye, bind(44*z*r), light*(.94+.21*z+.24*fold))
+        if k:
+            m.band(start-n, n)
+        else:
+            for j in range(n):
+                m.faces.append((rear, start+(j+1)%n, start+j))
+    void = m.vertex(p+NEAR*6, ABYSS, bind(0), .11)
+    for j in range(n):
+        m.faces.append((void, start+j, start+(j+1)%n))
+
+    for s, _ in SIDES:
+        for j, (angle, length, size) in enumerate(((.35, 16, 5), (.89, 28, 7.7), (1.38, 12, 5),
+                                                  (1.79, 19, 6.7), (2.39, 25, 8), (2.76, 12, 4.7))):
+            x, z = cos(angle+.07*s), sin(angle+.07*s)*s
+            root = p+V((49*x, -11, 41*z+12*x))
+            tilt = V((-x, 0, -z))
+            run = V((z, 0, -x))
+            mid = root+NEAR*9+tilt*(.39*length)+run*6
+            tip = root+NEAR*5+tilt*length+run*3
+            # Each fang moves with its socket along the inner ridge.
+            ivory_tine(m, bind(41*z), root, mid, tip, size, _MAW, .85 if j%2 else .72)
+
+
 def hunger(m):
-    # A second, cavernous mouth splits the flank. The vertical jaws
-    # open with the shoulders, away from the active strike socket.
     carve(m, 'Body', (4, 0, 98), (1.14, 1.08, 1.18), ABYSS)
+    hunger_face(m)
+    hunger_legs(m)
     p = V((35, -61, 111))
-    m.oval('Body', p, (56, 18, 48), ABYSS, .31, 28)
-    for s, bone in ((-1, 'Body'), (1, 'Gullet')):
-        a = p + V((-56, 1, -15))
-        b = p + NEAR*10 + UP*47*s
-        c = p + V((55, 7, 16))
-        m.sweep(bone, [a, b, c], [7, 13, 6], 0x661944, 13, 6)
-        for j in range(5):
-            angle = (j+1)*pi/6
-            t = p+V((-49*cos(angle), -14, 41*s*sin(angle)-9*cos(angle)))
-            m.horn(bone, t, t+V((-6, -6, -10*s)), t+V((-1, -7, -(17+8*(j%2))*s)), 7, BONE, 11)
-    # Blind sensory stalks are swept back from the primary jaws.
+    hunger_throat(m, p)
+    # Three recurved lures. The old light tips anchor the silhouette,
+    # with a pointed inner filament and a chitin hood curling toward the face.
+    edge, shade, shell = _MAW[:3]
     for j in range(3):
         a = p+V((7+j*19, 44, 26))
-        m.sweep('Body', [a, a+V((26, 6, 44-j*8)), a+V((67, 18, 71-j*24)),
-                         a+V((83, 4, 102-j*34))], [15, 11, 6, 1], 0x591944, 14, 5)
-        m.oval('Body', a+V((83, 4, 102-j*34)), (6, 5, 7), LILAC, n=14)
+        b = a+V((26, 6, 44-j*8))
+        c = a+V((58, 16, 62-j*24))
+        tip = a+V((83, 4, 102-j*34))
+        elbow = tip+V((-7, 5, -15+j*3))
+        m.sweep('Body', [a, b, c, elbow, tip], [15, 11, 7, 5, 2], shell, 16, 5)
+        m.sweep('Body', [a+NEAR*11, b+NEAR*9, c+NEAR*6, elbow+NEAR*4, tip],
+                [.25, 3.3, 1.9, 1.6, .3], edge, 10, 5)
+        bow = tip+V((-17+j*2, 5, -4))
+        barb = tip+V((-24+j*3, 2, -18+j*4))
+        m.sweep('Body', [elbow, tip+V((-4, 6, -2)), bow, barb], [5, 5, 3, .25], shade, 12, 5)
+        m.oval('Body', tip, (5+j*.5, 4.5, 7-j*1.4), LILAC, n=14)
+        m.sweep('Body', [tip, tip+V((-8, -3, -1)), bow+NEAR*5, barb],
+                [4.8, 4.3-j*.7, 2.5-j*.5, .2], (0xd473e9, .62, 0., .82), 12, 5)
+
 
 # Sunken Kingdom. Ivory tablets and old bronze below the waterline.
 

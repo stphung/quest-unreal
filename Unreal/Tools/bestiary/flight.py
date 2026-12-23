@@ -3,7 +3,84 @@ can fold at the wrist or open individual feathers for a braking flare."""
 from .skin import *
 from .wild import jaw
 
-def wings(m,parent,h,web,coat,trim,edge,scale=1.):
+# Ember drakes grow the same layered keratin on their crown, lower jaw
+# and wing thumbs. Shading follows the curve of each plate into its tip.
+def _scute(m,bone,points,radii,base,tip,*,horn=False):
+    n=16 if horn else 12
+    steps=5
+    first=len(m.coords)
+    m.sweep(bone,points,radii,0xffffff,n,steps)
+    root,light=pigment(base)[0],pigment(tip)[0]
+    rows=(len(points)-1)*steps
+    for i in range(rows+1):
+        u=i/rows
+        for j in range(n):
+            a=tau*j/n+.37*u
+            amount=min(1.,max(0.,(u-.15-.085*cos(3*a))*1.45))
+            at=(first+i*n+j)*4
+            grain=.91+.12*cos(4*a)+.068*sin(7*a-u)
+            if horn:
+                # Two interrupted growth lines curve around the horn.
+                r=u+.07*sin(2*a)
+                grain*=1-.43*max(0.,1.-min(abs(r-.28),abs(r-.45))*17)
+            m.colors[at:at+3]=root.lerp(light,amount**1.65)*(grain*m.colors[at])
+
+
+def _ember_elbow(m,wrist,b,s):
+    # A broad outer elbow tapers onto the leading edge. Its trailing
+    # scales overlap the upper arm even with the wrist fully folded.
+    def p(x,y,z):return b+V((x,y*s,z))
+    _scute(m,wrist,[p(-8,-9,-9),p(-1,2,0),p(9,10,9),p(19,13,19)],
+           [(11,11),(14,14),(9,10),.25],0x762337,0xc75027)
+    _scute(m,wrist,[p(-9,4,-8),p(-1,14,-2),p(9,19,2),p(17,17,7)],
+           [5,6,4,.28],0x902036,0xff9c3b)
+
+
+def _ember_thumb(m,fan,c,s):
+    # The fan rolls almost edge-on as the wings tuck. Sweep the exposed
+    # hook back over the web so it can't foreshorten to a circular pin.
+    def p(x,y,z):return c+V((x,y*s,z))
+    _scute(m,fan,[p(-2,0,-2),p(-6,4,8),p(-11,2,19),p(-6,1,30),p(5,0,36)],
+           [(8,7),(10,11),(7,7),3,.23],0x722137,0xffca75,horn=True)
+    _scute(m,fan,[p(-7,0,0),p(4,6,10),p(16,9,13),p(26,7,18)],
+           [5,(7,8),5,.25],0x7f2a24,0xec7c36)
+    _scute(m,fan,[p(-6,2,7),p(2,12,6),p(19,22,10)],
+           [(6,5),5,.28],0x9a3323,0xe98432)
+
+
+def _ember_crown(m,head,chin,shoulder,h,neck):
+    # The chin, including its ventral keel, travels with the lower teeth.
+    # Stay behind the original leading fang at every stage of the bite.
+    def v(x,z):return h+V((x,0,z))
+    _scute(m,chin,[v(-9,-10),v(-26,-18),v(-46,-20),v(-58,-18),v(-62,-14)],
+           [(18,8),(24,9),(20,10),(13,8),(8,3)],0x762037,0xe57832)
+    _scute(m,chin,[v(-56,-22),v(-52,-30),v(-43,-37),v(-32,-40)],
+           [(11,6),(8,7),4,.24],0x923920,0xffc263)
+    for s,_ in SIDES:
+        def p(x,y,z):return h+V((x,s*y,z))
+        # Offset the rear horn in elevation and reach, so the pair
+        # stays distinct in profile when the breast rolls into a bank.
+        far=s>0
+        _scute(m,head,[p(-6,19,18),p(1,27,32),p(11,37,52) if far else p(18,37,43),
+                       p(16,42,69) if far else p(48,37,48),
+                       p(28,34,82) if far else p(65,29,61)],
+               [(10,13),(13,15),(10,10),(5,6),.22],0x88332c,0xffe5a9,horn=True)
+        _scute(m,head,[p(-7,23,3),p(7,34,16),p(29,41,26),p(48,40,34)],
+               [(9,13),(10,14),(6,8),.24],0x732238,0xffa03c)
+        _scute(m,head,[p(-11,19,-3),p(2,28,0),p(23,33,5),p(41,28,15)],
+               [(7,10),(10,10),(6,6),.24],0x812a24,0xe6692c)
+        _scute(m,head,[p(-11,28,4),p(0,40,11),p(25,46,19)],
+               [(4,5),5,.24],0x9e382b,0xff9421)
+        _scute(m,chin,[p(-56,11,-19),p(-42,19,-22),p(-23,23,-20),p(-11,19,-14)],
+               [(2,3),(3,4),(3,5),.24],0xd95627,0xff9a41)
+        # A rising run of dark roots ties the crest into the shoulders.
+        for j,height in enumerate((42,38,29,19)):
+            a=neck+V((j*16-15,s*9,18-4*j))
+            _scute(m,shoulder,[a,a+V((10,7*s,16)),a+V((29,9*s,height))],
+                   [(8,11),7,.24],0x722139,0xf48330)
+
+
+def wings(m,parent,h,web,coat,trim,edge,scale=1.,*,ember=False):
     h=V(h)
     for s,side in SIDES:
         def v(x,y,z):return h+V((x,y*s,z))*scale
@@ -13,9 +90,15 @@ def wings(m,parent,h,web,coat,trim,edge,scale=1.):
         fan=m.bone('Fan'+side,c,d,wrist)
         m.sweep([arm,arm,wrist,wrist,fan],[a,a.lerp(b,.63),b,c,d],[15,12,13,9,3],coat,16,5)
         m.sweep([arm,wrist,fan],[a,b,c],[6,8,5],trim,12,5)
-        m.oval(wrist,b,(13,14,13),edge,n=17)
+        if ember:
+            _ember_elbow(m,wrist,b,s)
+        else:
+            m.oval(wrist,b,(13,14,13),edge,n=17)
         if web:
-            m.horn(fan,c,c+V((-11,s*6,13)),c+V((-18,s*8,29)),7,IVORY)
+            if ember:
+                _ember_thumb(m,fan,c,s)
+            else:
+                m.horn(fan,c,c+V((-11,s*6,13)),c+V((-18,s*8,29)),7,IVORY)
             # The membrane spans the elbow, wrist and four fingers.
             fanbase=[a,b,c,c,c,c]
             tips=[v(71,22,4),v(112,50,11),v(143,80,28),
@@ -86,17 +169,20 @@ def raptor(m,kind):
             [(11,15),(28,30),(46,47),(32,35),(17,21)],p,24,6)
     m.sweep([body,body,shoulder,n],[origin,origin+V((-19,0,-17)),chest+V((-22,0,-23)),h-UP*6],
             [(15,12),(24,15),(33,22),19],belly,20,4)
-    wings(m,shoulder,chest,wyrm or bat,flight,t,p,.82 if bat else 1.05 if wyrm else .94)
+    ember=kind=='drake'
+    wings(m,shoulder,chest,wyrm or bat,flight,t,p,.82 if bat else 1.05 if wyrm else .94,ember=ember)
     v=lambda x,y,z:h+V((x,y,z))
     if wyrm or bat:
         head,chin=jaw(m,n,h,p,t,eye,snout=.52 if bat else 1.11)
+        if ember:
+            _ember_crown(m,head,chin,shoulder,h,neck)
         for s,side in SIDES:
             if bat:
                 base=v(0,15*s,14)
                 b=m.pivot('Ear'+side,base,head)
                 for off,color,width in [(0,p,21),(4,t,15)]:
                     m.blade(b,base+ACROSS*off*s,v(12,28*s,52),v(11,39*s,84),width,color,belly)
-            else:
+            elif not ember:
                 for j in range(3):
                     a=v(-6,21*s,21-j*14)
                     m.horn(head,a,a+V((23,19*s,28-j*3)),a+V((72,j*7*s,61-j*14)),11,IVORY if j==0 else t)
