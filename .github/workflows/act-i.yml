@@ -1,0 +1,64 @@
+name: Act I checks
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: act-i-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playtest:
+    name: Mac game logic and project assets
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: '0'
+      GIT_LFS_SKIP_SMUDGE: '1'
+    steps:
+      - name: Check out the game and the pinned Quest revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          lfs: false
+          persist-credentials: false
+
+      - name: Check models, skeletons, large file pointers and report links
+        run: |
+          git submodule status -- QuestCore
+          git lfs fsck --pointers
+          python3 -B Unreal/Tools/check_project.py
+          node --check Unreal/Progress/report.js
+          node --check Unreal/Progress/status.js
+          bash -n Unreal/play.sh
+
+      - name: Identify the Rust compiler
+        id: rust
+        run: |
+          rustc -Vv
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Rust dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            Unreal/Bridge/target/debug
+          key: bridge-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Unreal/Bridge/Cargo.lock', 'Unreal/Bridge/**/Cargo.toml') }}
+
+      - name: Test progression, combat, fishing, challenges and menus
+        run: cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml
+
+      - name: Build the Mac library Unreal loads
+        run: cargo build --locked --manifest-path Unreal/Bridge/Cargo.toml
+
+      - name: Play an isolated session, save, resume and import a CLI roster
+        run: python3 -B Unreal/Tools/check_session.py

@@ -20,6 +20,8 @@ q.quest_step.argtypes = [c.c_void_p]
 q.quest_step.restype = c.c_char_p
 q.quest_input.argtypes = [c.c_void_p, c.c_char_p, c.c_uint64]
 q.quest_input.restype = c.c_char_p
+q.quest_poll.argtypes = q.quest_input.argtypes
+q.quest_poll.restype = c.c_char_p
 q.quest_stop.argtypes = [c.c_void_p]
 q.quest_stop.restype = None
 
@@ -49,9 +51,12 @@ with TemporaryDirectory() as tmp:
         assert start['zoneId'] == 1 and start['subId'] == 1
         for command in ('H', 'S', 'G', 'D', 'U', 'L', 'P', 'T', 'V'):
             assert send(session, command)['panel'] is None, command
-        awards = send(session, 'A')['panel']['achievements']
+        # Match QuestSession.cpp's ordered key and end-of-poll calls.
+        q.quest_poll(session, b'A', 0)
+        awards = json.loads(q.quest_poll(session, None, 0))['panel']['achievements']
         assert awards['entries'] and not awards['lobby'] and not awards['titlesOpen']
-        assert send(session, 'Escape')['panel'] is None
+        q.quest_poll(session, b'Escape', 0)
+        assert json.loads(q.quest_poll(session, None, 0))['panel'] is None
         for _ in range(480):
             state = json.loads(q.quest_step(session))
             if state['panel']:
