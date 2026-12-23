@@ -1,6 +1,6 @@
 ;FFMETADATA1
-title=Quest   •   Departure III
-comment=Act I finale / 3D animatic / Revision 03
+title=Quest   •   Departure IV
+comment=Act I finale / 3D animatic / Revision 04
 [CHAPTER]
 TIMEBASE=1/1000
 START=0
@@ -24,11 +24,11 @@ title=Construction
 [CHAPTER]
 TIMEBASE=1/1000
 START=50000
-END=60000
+END=55000
 title=The signal
 [CHAPTER]
 TIMEBASE=1/1000
-START=60000
+START=55000
 END=66708
 title=Launch
 [CHAPTER]

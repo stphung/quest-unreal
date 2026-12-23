@@ -73,6 +73,7 @@ void scene(float);
 #include "ship.hpp"
 #include "bough.hpp"
 #include "weave.hpp"
+#include "lift.hpp"
 #include "cut.hpp"
 struct Cue{float start,end; const char *line;};
 Cue cues[]={

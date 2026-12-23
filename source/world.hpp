@@ -55,7 +55,9 @@ void world(){
  for(int i=0;i<14;i++){
  V o={rnd(-21,30),rnd(-10,-6),rnd(-42,-26)};
  tower(o,rnd(.59,1.2),rnd(1.7,5.9));}
- V keep={12,-7,-52};
+ // Clear the flight path in the side view.
+ bool launchView=T>=44.46f;
+ V keep=launchView?V{29,-9,-52}:V{12,-7,-52};
  for(int i=0;i<11;i++){float a=tau*i/11;
  tower(keep+V{cosf(a)*5.71f,0,sinf(a)*4.9f},rnd(.82,1.59),rnd(6.05,10.41));}
  tower(keep,2.05,14);
@@ -67,13 +69,13 @@ void world(){
  tube(p,{.46},slate,8);}
  seed=1234;
  limb(V{-27,-16,-38},unit(V{.11,1,.1}),26,5.95,3);
- limb(V{-25,5,-37},unit(V{1,.35,0}),34,3.36,4);
+ limb(launchView?V{-32,11,-37}:V{-25,5,-37},unit(V{1,.35,0}),34,3.36,4);
  limb(V{-22,-4,-37},unit(V{-.32,1,0}),34,3.65,4);
  if(T>=21.75){
  seed=35;
  for(int s:{-1,1}){
- limb(V{19.f*s,-18,-12},V{-.4f*s,.76f,0},20,2.4,3);
- limb(V{20.f*s,-17,-8},V{-.78f*s,.55f,0},18,1.42,2);}
+ limb(V{(launchView?23.f:19.f)*s,-18,-12},V{-.4f*s,.76f,0},20,2.4,3);
+ limb(V{(launchView?(s>0?29.f:24.f):20.f)*s,-17,-8},V{-.78f*s,.55f,0},18,1.42,2);}
  for(int j=0;j<12;j++){
  float a=tau*j/12;
  V o={cosf(a)*6,-14,sinf(a)*2-2};

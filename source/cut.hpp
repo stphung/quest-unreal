@@ -12,26 +12,25 @@ void scene(float t){
  float f=(t-38)/5;
  camera(V{1.36f+.62f*f,1.24f+.27f*f,1.37f-.58f*f},V{4.49f,1.64f+.39f*f,-.17f},1.27);
  h.sun={.4,.325,0,1.45f*S(38,39.25,t)};
- }else if(t<48){
- float u=S(43,48,t);
- camera(V{-10.61f+2.74f*u,1.54f-1.6f*u,3.31f-u*2},V{-5,.54f,0},1.52,.07*u);
+ }else if(t<sideCut){
+ float u=S(43,sideCut,t);
+ camera(V{-10.61f+.83f*u,1.54f-.94f*u,3.31f-u*.47f},V{-5,.37f-.48f*u,0},1.52);
  }else if(t<64){
- // The camera tracks along one axis, never panning across the ship.
- // The engine, rail, and beak advance together at constant scale.
- constexpr float pitch=.292f,lens=1.48f,z=22.6f;
- const float sec=t-48.f;
- const V ahead=rot(X,pitch),up=rot(Y,pitch);
- const float q=sec<2.f ? sec*sec*.25f : sec-1.f;
- const float travelled=5.66f*q;
- const float frameX=-.465f+.058f*q+.058f*(S(50,55,t)-S(55,62,t));
- const float frameY=-.057f+tanf(pitch)*frameX;
- tr={ahead*travelled,ahead,up,Z};
- V focus=tr.o-V{frameX,frameY,0}*(z/lens);
+ constexpr float pitch=launchAngle,lens=1.48f,z=23.2f;
+ const float sec=max(0.f,t-release);
+ // Witness the lift from a stationary camera. From ignition onward
+ // the Vessel and tracking camera both advance along the rails.
+ const float q=sec<.96f ? sec*sec/1.92f : sec-.48f;
+ // Let the ship pull ahead on the slipway before the dolly catches up.
+ const float advance=.031f*q+.092f*S(0,1.22f,sec);
+ const Transform ready=cradlePose(release);
+ tr=cradlePose(t);
+ tr.o+=ready.x*(7.28f*q);
+ V focus=ready.o-V{-.23f,-.049f,0}*(z/lens);
+ focus+=ready.x*(7.28f*q-advance*z/(lens*ready.x.x));
  camera(focus+Z*z,focus,lens);
- if(t<51){
- h.sun={.56f-focus.x*.058f,.24f-focus.y*.058f,1.16f,0};
- }else if(t<54.7){
- h.sun={.56f-focus.x*.058f,.24f-focus.y*.058f,.8f,0};
+ if(t<54.7){
+ h.sun={.63f-focus.x*.023f,.343f-focus.y*.023f,1.09f,0};
  }else{
  float flight=t-54.7f;
  float span=.632f+1.86f*powf(1.f-flight/9.3f,2.44f);
@@ -55,13 +54,14 @@ void scene(float t){
  float beat=S(65.02f,66.4f,t)*S(69.07f,66.42f,t);
  h.sun={beaconX,bias+beaconX*slope,0,.105f+.69f*beat};
  }
- h.fx.y=.76*expf(-fabsf(t-48)*5)+.14f*expf(-fabsf(t-54.7f)*3);
+ h.fx.y=.41*expf(-fabsf(t-48.15f)*5)+.14f*expf(-fabsf(t-54.7f)*3);
  h.fx.z=tr.o.x;h.fx.w=tr.o.y;
- Transform ship=tr;tr={};if(t<51){
+ Transform ship=tr;tr={};if(t<52){
  size_t begin=model.size();
  world();
- if(t<25.3||t>=50.1) for(size_t i=begin;i<model.size();i++) model[i].n*=3;
+ if(t<25.3||t>=49.34) for(size_t i=begin;i<model.size();i++) model[i].n*=3;
  }
+ slipway(t);
  tr=ship;vessel();if(t>=28&&t<31)weave();
  if(t>=38){
  V start=keel(.763f,1,1);start.z=-.07f;

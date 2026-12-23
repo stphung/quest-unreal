@@ -6,8 +6,12 @@ V keel(float u,float v,int side,float extra=0){
  float waist=.26+.87*powf(1-u,3.f)+2.07*powf(u,5.f);
  return {x,mixv(bottom,waist,v),float(side)*(1.65f*beam*powf(max(.0f,v),.54f)+extra)};
 }
+// Actual centre and opposed filaments are sampled by the flight test.
+V jetCentre,jetPair[2];
 void vessel(){
- float t=T, formed=S(22.8,29,t),stones=S(27,32.3,t),roof=S(30,34,t),fire=S(30.85,33.12,t),burn=S(47.42,48.75,t);
+ float t=T, formed=S(22.8,29,t),stones=S(27,32.3,t),roof=S(30,34,t),fire=S(30.85,33.12,t),burn=S(47.98,48.52,t);
+ const float windup=S(43.15f,44.46f,t)*S(48.7f,47.98f,t);
+ const float charge=windup*(.15f+.84f*S(46.3f,47.92f,t));
  for(int side:{-1,1}){
  float s=side;
  for(int j=0;j<9;j++){
@@ -148,17 +152,50 @@ void vessel(){
  V e={-5.22f,.35f+2.8f*(1-wheel),0};
  for(int j=0;j<5;j++){ring(e-X*j*.107f,Y,Z,(.9-j*.11)*wheel,.095,j%2?iron:brass,48);}
  ball(e-X*.32f,V{.31,.55,.55}*wheel,light(amber*(.08f+fire*2.5f+4*burn)),24);
- for(int j=0;j<12;j++){float a=j*PI/6+T*.55;V ax=Y*cosf(a)+Z*sinf(a);beam(e-X*.39f+ax*.62f*wheel,e-X*.54f+ax*1.12f*wheel,.064,.078,gold);}
- h.engine=screen(tr.at(e-X*.61f),fire*(.32+burn*(1.72-.96*S(57,62,t)))*S(64,63.5,t));
- if(burn>.01)for(int j=0;j<28;j++){
- vector<V> path;vector<float> w;
- for(int i=0;i<87;i++){
- float v=i/86.f,u=v*(8+24*burn)*(.88+.19*cosf(j*6.3))*(1-.695*S(54.5,60.7,t)+.18*S(64,66,t));
- float a=j*2.4+v*8.2-T*1.8;
- float r=.09+.38*powf(sinf(14*j),2)+v*(.35+.63*sinf(j))+v*v*1.9f;
- r*=.88+.145*sinf(.79*u-(T-48)*6+6*48+j);
- path.push_back(e+V{-.48f-u*burn,cosf(a)*r,sinf(a)*r});
- w.push_back((.007+.028*fabsf(sinf(j*2)))*burn*(1+.93f*S(60,67,t))*(1-v)*(.5+.5*S(54,60,t)+.55*S(57,54,t)));}
- tube(path,w,light(amber*(2.36f+1.75f*sinf(T*3+j))),4);}
+ for(int j=0;j<12;j++){float a=j*PI/6+T*.55+1.25f*double(S(43.2,44.56,t))+2.5f*double(S(46.2,48.42,t));V ax=Y*cosf(a)+Z*sinf(a);beam(e-X*.39f+ax*.62f*wheel,e-X*.54f+ax*1.12f*wheel,.064,.078,gold);}
+ const V mouth=e-X*.61f;
+ h.engine=screen(tr.at(mouth),fire*(.32f+.72f*charge+burn*(1.72f-.96f*S(57,62,t)))*S(64,63.5,t));
+ if(windup>0){
+  ring(mouth+X*.025f,Y,Z,.53f,.043f*windup,light(amber*(1.f+3.f*charge)));
+  ring(mouth+X*.04f,Y,Z,.75f,.025f*windup,light(amber*(1.f+2.f*charge)));
+ }
+ if(burn>.01){
+  // Straight core. Wrap it with mirrored pairs of threads so even
+  // the illuminated wake points back down the line of travel.
+  float span=(4+27*burn)*burn*(1-.69f*S(54.5,60.7,t)+.18f*S(64,66,t));
+  float strength=burn*(1-.37f*S(55,62,t))*(1+.64f*S(64,66,t));
+  V mid=mouth-X*span*.25f;
+  jetCentre=tr.at(mid);
+  tube({mouth, mouth-X*span*.049f,mid,mouth-X*span*.52f,mouth-X*span},
+       {.21f*strength,.135f*strength,.068f*strength,.031f*strength,.001f},
+       light(V{4.5f,2.88f,.93f}),10);
+  for(int j=0;j<14;j++)for(int side:{1,-1}){
+   vector<V> path;vector<float> w;
+   for(int i=0;i<=96;i++){
+    float v=i/96.f,dist=v*span*(.88f+.115f*cosf(j*2.3f));
+    float a=j*2.4f+dist*.34f-(T-48)*1.28f;
+    float r=.12f+.34f*powf(sinf(14*j),2)+dist*(.009f+.012f*cosf(j*1.6f));
+    r*=.92f+.088f*sinf(.74*dist-(T-48)*6+j);
+    path.push_back(mouth-X*dist+side*r*(cosf(a)*Y+sinf(a)*Z));
+    w.push_back((.011f+.025f*fabsf(sinf(j*2)))*strength*(1-v)*(.85f+.15f*cosf(dist*1.3f-6*t+j)));
+   }
+   if(j==0)jetPair[side>0]=tr.at(path[24]);
+   tube(path,w,light(amber*(2.28f+1.28f*sinf(T*3+j))),6);
+  }
+  // A few sparks skim past the keel. Let the parallax outlast the
+  // horizon so that the cloud break never removes all motion cues.
+  if(t<57.f){
+   seed=34913;
+   float glow=S(48.15f,49.55f,t)*S(57.f,54.9f,t);
+   for(int i=0;i<68;i++){
+    float u=fmodf(rnd(0,1)+(t-48)*rnd(.75f,1.2f),1);
+    V a=V{2.4f-20*u,rnd(-2.94,-1.49),rnd(.43,2.86)};
+    float r=rnd(.006f,.024f)*glow*S(0,.24,u)*S(.99,.62,u);
+    float trail=rnd(.12,.58);
+    if(r>.001f)tube({a,a-X*trail*.74f,a-X*trail},{.001f,r,.002f},light(amber*rnd(1.5,4)),5);
+    else rnd();
+   }
+  }
+ }
  }
 }
