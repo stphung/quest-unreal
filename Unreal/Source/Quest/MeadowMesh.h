@@ -378,7 +378,7 @@ class Mesh
 };
 
 void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
-              uint32 Hue);
+              uint32 Hue, const FString &Destination);
 void Threshold(Mesh &M, Mesh &Mist, int Seed, bool Dungeon, bool Shore, bool Forest);
 void Portcullis(Mesh &M);
 void Rod(Mesh &M);

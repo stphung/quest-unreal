@@ -39,8 +39,9 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                            : Dungeon ? 2
                                      : 0);
     const FIntPoint Room = Expedition::Position(Run.Object(TEXT("dungeon")));
+    const FString FishingSpot = Fishing ? Run.Object(TEXT("fish"))->GetStringField(TEXT("spot")) : FString();
     const bool Live = !Reviewing || AnimatedReview;
-    if (Scene == LastScene)
+    if (Scene == LastScene && (!Fishing || FishingSpot == Destination))
     {
         if (Dungeon && Room != LastRoom && Live)
         {
@@ -93,12 +94,12 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
     DepartedLabel = RegionLabel;
     RegionLabel = FString::Printf(TEXT("ZONE  %02d     /     %s     /     %d OF %d"), Scene.X,
                                   *Run.Text(TEXT("zone")).ToUpper(), Scene.Y, Run.Number(TEXT("subCount")));
-    Destination = Fishing   ? Run.Object(TEXT("fish"))->GetStringField(TEXT("spot"))
+    Destination = Fishing   ? FishingSpot
                   : Dungeon ? Run.Object(TEXT("dungeon"))->GetStringField(TEXT("name"))
                             : Run.Text(TEXT("place"));
     Meadow::Mesh Ground(false), Vista(false), Dust(false), Mist(false);
     Meadow::Backdrop(Ground, Vista, Dust, Mist, Scene.X, Scene.Y, Fishing, Dungeon,
-                     Run.Number(TEXT("sceneColor")));
+                     Run.Number(TEXT("sceneColor")), Destination);
     for (auto Part : {GroundPart, VistaPart, MistPart, Motes})
         Part->SetVisibility(true);
     Ground.Apply(GroundPart, Arriving);

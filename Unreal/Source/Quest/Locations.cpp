@@ -492,7 +492,7 @@ void Shore(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng)
 } // namespace
 
 void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
-              uint32 Hue)
+              uint32 Hue, const FString &Destination)
 {
     FRandomStream Rng(591 * Z + Sub);
     if (Z == 1 && Sub == 1 && !Fishing && !Dungeon)
