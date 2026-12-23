@@ -1,5 +1,6 @@
 #include "MeadowMesh.h"
 #include "QuestLandscapeBrush.h"
+#include "QuestShore.h"
 
 namespace Meadow
 {
@@ -7,7 +8,7 @@ namespace
 {
 const V Up(0, 0, 1), Right(0, 1, 0), Front(-1, 0, 0);
 const Finish Mortar(0x343247), Flagstone(0x67586a), Iron(0x364359, .48, .48), Brass(0xc38939, .46, .56);
-const Finish Ash(0x453433), Flame(0xff972c, .74, 0, 3), Water(0x156682, .31, .03, .18);
+const Finish Ash(0x453433), Flame(0xff972c, .74, 0, 3);
 
 void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate)
 {
@@ -442,60 +443,18 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
     }
 }
 
-void Shore(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng)
-{
-    // Broken wave crests and a reflection path through open water.
-    M.Block(V(350, 0, -42), V(1650, 2190, 12), Water);
-    for (int I = 0; I < 1600; I++)
-    {
-        V A(Rng.FRandRange(-435, 1400), Rng.FRandRange(-1090, 1290), -28);
-        V L = Right * Rng.FRandRange(7, 81), W = Front * Rng.FRandRange(2, 12);
-        bool Silver = abs(A.Y - 148 - A.X * .1) < Rng.FRandRange(7, 164);
-        M.Quad(A - L, A + W + Up, A + L, A - W,
-               Silver ? Finish(0x70cabf, .42, 0, .62) : Finish(0x288794, .55, 0, .18), Up);
-    }
-    for (int I = -3; I <= 3; I++)
-    {
-        V P(41 * I, -351, -12);
-        M.Block(P, V(20, 349 + Rng.RandRange(-10, 9), 9), Finish(0x976440).Shade(Rng.FRandRange(.57, 1.08)));
-        for (int J : {-1, 1})
-            M.Oval(P + Up * 9 + Right * (300 * J), V(3, 3, 2), Iron);
-    }
-    for (int I : {-1, 1})
-        for (int J : {-1, 1})
-        {
-            V Post(111 * I, -249 + J * 215, -42);
-            M.Stem(Post, Post + Up * 84, 16, 15, Ash, 14);
-            for (int K : {0, 1, 2})
-                M.Stem(Post + Up * (55 + K * 5), Post + Up * (59 + K * 5), 17, 17, 0xb19858, 14);
-            M.Stem(Post + Up * 84, Post + Up * 86, 14, 14, 0xaf835b, 14);
-        }
-    Torch(M, Haze, V(0, -430, -3), 162);
-    for (int I = 0; I < 140; I++)
-    {
-        V P(Rng.FRandRange(680, 1150), Rng.FRandRange(-1800, 1800), -6);
-        Vista.Oval(P, V(114, 134, Rng.FRandRange(44, 103)), 0x1b4f54, 15, true);
-        if (I % 4 == 0)
-            Fungus(Vista, Haze, P + Up * 49, Rng.FRandRange(23, 107), I % 2 ? 0x564995 : 0x4c73bd);
-    }
-    for (int I = 0; I < 64; I++)
-    {
-        V P(Rng.FRandRange(-215, 470), Rng.FRandRange(298, 689), -25);
-        M.Oval(P, V(22, 29, 3), Finish(0x37845f, .56), 10, true);
-        if (I % 6 == 0)
-            for (int K = 0; K < 6; K++)
-                M.Oval(P + V(6 * cos(K * 1.047), 6 * sin(K * 1.047), 4), V(5, 5, 6),
-                       Finish(0xff9ea5, .74, 0, .4), 8, true);
-    }
-    Haze.Glow(V(745, 172, 103), Right * 621, Up * 314, Finish(0x40cbdc, 1, 0, .42));
-}
 } // namespace
 
 void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
               uint32 Hue, const FString &Destination)
 {
+    if (Fishing)
+    {
+        Country::FishingShore(Ground, Vista, Dust, Mist, Z, Sub, Destination);
+        return;
+    }
     FRandomStream Rng(591 * Z + Sub);
-    if (Z == 1 && Sub == 1 && !Fishing && !Dungeon)
+    if (Z == 1 && Sub == 1 && !Dungeon)
     {
         Landscape(Ground, Vista, Dust);
         Mist.Glow({1180, 300, 375}, {0, 437, 0}, {0, 0, 350}, Finish(0xffcd69, 1, 0, .41));
@@ -503,12 +462,11 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
         Mist.Glow({213, 412, 178}, {0, 85, 0}, {0, 0, 116}, Finish(0xff9c32, 1, 0, .18));
         return;
     }
-    if (!Fishing && !Dungeon && Country::Build(Ground, Vista, Dust, Mist, Z, Sub))
+    if (!Dungeon && Country::Build(Ground, Vista, Dust, Mist, Z, Sub))
         return;
     const bool Cave = Z == 1 && Sub == 3, Forest = Z == 2 || (Z == 1 && Sub == 2);
-    const bool Sea = !Dungeon && !Fishing && (Z == 8 || Z == 24);
+    const bool Sea = !Dungeon && (Z == 8 || Z == 24);
     const uint32 Color = Sea       ? (Z == 24 ? 0x595f7a : 0x126682)
-                         : Fishing ? 0x288fb4
                          : Dungeon ? 0x5173b6
                          : Cave    ? 0x65409c
                          : Forest  ? (Z == 1 ? 0x458454 : 0x483c75)
@@ -519,9 +477,6 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
     Vista.Quad(P - Right * 2500 - Up * 620, P + Right * 2500 - Up * 620, P + Right * 2500 + Up * 1600,
                P - Right * 2500 + Up * 1600, Finish(Color, .93, 0, 1.27).Shade(.43), Front);
     Mist.Glow(V(1230, 0, 187), Right * 1200, Up * 467, Finish(Color, 1, 0, .61));
-    if (Fishing)
-        Shore(Ground, Vista, Mist, Rng);
-    else
     {
         Ground.Block(V(0, 0, -24), V(678, 1384, 20), Rock);
         for (int I = -7; I <= 7; I++)
@@ -543,18 +498,18 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
     else if (Sea)
         Reef(Ground, Vista, Dust, Mist, Rng, Z == 24, Sub);
     else
-        Grove(Ground, Vista, Mist, Rng, Forest, Cave && !Fishing,
+        Grove(Ground, Vista, Mist, Rng, Forest, Cave,
               Finish(Z == 2 ? 0x245056
                      : Cave ? 0x2d3059
                             : 0x316943),
-              !Fishing && Z == 2 && Sub == 3, !Fishing && Forest && Sub == 2);
+              Z == 2 && Sub == 3, Forest && Sub == 2);
     if (Sea && Z == 24)
         return;
     for (int I = 0; I < 192; I++)
     {
         V A(Rng.FRandRange(-222, 735), Rng.FRandRange(-645, 645), Rng.FRandRange(4, 395));
         Dust.Oval(A, V(1, 1, 1) * Rng.FRandRange(.38, 2.1),
-                  Finish(Fishing || Forest ? 0xf1e267 : 0x71fae6, 1, 0, 2.8), 5, true);
+                  Finish(Forest ? 0xf1e267 : 0x71fae6, 1, 0, 2.8), 5, true);
     }
 }
 

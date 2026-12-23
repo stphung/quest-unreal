@@ -983,3 +983,44 @@ fn last_three_casts(shots: &mut Shots) {
 fn lure_escape_miss_and_double_landing() {
     last_three_casts(&mut Shots::new());
 }
+
+#[test]
+fn generated_fishing_spots_keep_their_names_in_unreal() {
+    use quest::fishing::{generate_fishing_session, SPOT_NAMES};
+    // Use Quest's seeded generator, including its own duration and catch count.
+    let mut rng = StdRng::seed_from_u64(730);
+    let mut s = fisher(BASE_MAX_FISHING_RANK - 1);
+    let mut frames = Shots::new();
+    for _ in 0..256 {
+        let session = generate_fishing_session(&mut rng);
+        let index = SPOT_NAMES
+            .iter()
+            .position(|name| *name == session.spot_name)
+            .unwrap();
+        let spot = session.spot_name.clone();
+        let duration = session.ticks_remaining;
+        let catches = session.total_fish;
+        s.state.active_fishing = Some(session);
+        let scene = frame(&mut s, vec![]);
+        assert_eq!(scene["fish"]["spot"], spot);
+        let stored = s.state.active_fishing.as_ref().unwrap();
+        assert_eq!(
+            (stored.ticks_remaining, stored.total_fish),
+            (duration, catches)
+        );
+        frames.insert(format!("Shore{index:02}"), scene);
+        if frames.len() == SPOT_NAMES.len() {
+            break;
+        }
+    }
+    assert_eq!(frames.len(), SPOT_NAMES.len());
+    if std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
+        let out = std::path::Path::new("../Saved/ArtReview");
+        fs::create_dir_all(out).unwrap();
+        fs::write(
+            out.join("Shores.json"),
+            serde_json::to_vec(&frames).unwrap(),
+        )
+        .unwrap();
+    }
+}
