@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "Progress/Images"
@@ -24,7 +25,7 @@ def load():
     return json.loads(src[len(PREFIX):-len(END)])
 
 
-def check(data, recordings=False):
+def check(data, recordings=False, *, assets=None):
     def require(condition, detail):
         if not condition:
             raise ValueError(detail)
@@ -56,6 +57,13 @@ def check(data, recordings=False):
             images.add(item["extra"][0])
     for key, group, caption in data["videos"]:
         require(key in data["covers"] and group and caption, key)
+    for name, chapters in data.get("chapters", {}).items():
+        require(name in films and chapters, f"Missing film for chapters in {name}")
+        previous = -1
+        for frame, label in chapters:
+            require(isinstance(frame, int) and frame > previous and label, f"Check chapters in {name}")
+            films[name] = max(films[name], frame / 30)
+            previous = frame
     focus = data["focus"]
     require(focus["media"] in data["covers"] and focus["id"] in items, "Check cover story")
     for row in data["updates"] + data["checks"]:
@@ -73,9 +81,18 @@ def check(data, recordings=False):
     for kind, win in data["victories"].items():
         require(any(g["id"] == kind for g in data["trials"]), kind)
         media(win["proof"])
+        if "reward" in win:
+            key = win["proof"]
+            require(key in data["covers"] and win["reward"], kind)
+            require(0 <= win["finish"] < win["claim"], f"Check {kind} markers")
+            name = data["covers"][key][1]
+            films[name] = max(films[name], win["claim"])
     for image in images:
         safe(image)
         require((ART / (image + ".jpg")).is_file(), f"Missing screenshot {image}")
+    if assets is not None:
+        assets.update(ART / (name + ".jpg") for name in images)
+        assets.update(CLIPS / (name + ".mp4") for name in films)
     if recordings:
         for name, start in films.items():
             info = subprocess.check_output([
@@ -110,10 +127,53 @@ def publish(data, item, title, detail):
     os.replace(f.name, REPORT)
 
 
+def export(data):
+    """Keep an offline snapshot without including profiles, logs or unreferenced captures."""
+    files = {ROOT / "Progress.html", REPORT.parent / "report.js", REPORT.parent / "report.css"}
+    print(check(data, recordings=True, assets=files))
+    gallery = CLIPS / "Quest-Act-I.html"
+    if gallery.is_file():
+        groups = json.loads(gallery.read_text().split("const groups=", 1)[1].split(";\n", 1)[0])
+        for group in groups:
+            if group["id"] == "progress":
+                for row in group["items"]:
+                    if not re.fullmatch(r"Journal/[A-Za-z0-9_-]+\.png", row[3]):
+                        raise ValueError("Unexpected journal path")
+                    files.add(CLIPS / row[3])
+            else:
+                films = [group["film"]] if group.get("film") else [row[3] for row in group["items"]]
+                for name in films:
+                    if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+                        raise ValueError("Unexpected chapter path")
+                    files.add(CLIPS / (name + ".mp4"))
+        files.add(gallery)
+    snapshot = {**data, "snapshot": True, "hasChapters": gallery.is_file()}
+    text = PREFIX + json.dumps(snapshot, indent=2, ensure_ascii=False) + END + "\n"
+    prefix = "Quest Act I/"
+    # Never overwrite an earlier review. Finish and verify the archive off to
+    # the side so a reader cannot open a half-written copy.
+    with tempfile.TemporaryDirectory(prefix="Bundle_", dir=CLIPS) as tmp:
+        path = Path(tmp) / "report.zip"
+        with ZipFile(path, "w") as bundle:
+            for source in sorted(files):
+                if not source.is_file() or source.resolve() != source:
+                    raise ValueError(f"Missing or redirected asset {source.name}")
+                bundle.write(source, prefix + source.relative_to(ROOT).as_posix())
+            bundle.writestr(prefix + "Progress/status.js", text)
+        with ZipFile(path) as bundle:
+            if bundle.testzip() is not None or len(bundle.namelist()) != len(files) + 1:
+                raise RuntimeError("Incomplete review archive")
+        stamp_id = datetime.now().strftime("%Y%m%d-%H%M%S")
+        destination = ROOT / f"Quest-Act-I-Report-{stamp_id}.zip"
+        os.link(path, destination)
+        print(f"Verified {len(files)+1} files in {destination}")
+
+
 def main():
     data = load()
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("export", help="make a portable offline zip of the report, including its videos")
     validate = commands.add_parser("check", help="validate links, statuses and the timeline")
     validate.add_argument("--media", action="store_true", help="verify the local films with ffprobe")
     note = commands.add_parser("note", help="record a milestone, with an optional change of status")
@@ -126,6 +186,9 @@ def main():
     note.add_argument("--next", help="next step for that item")
     note.add_argument("--cover", choices=data["covers"], help="feature this update and film at the top")
     args = parser.parse_args()
+    if args.command == "export":
+        export(data)
+        return
     if args.command == "check":
         print(check(data, args.media))
         return

@@ -10,3 +10,6 @@ Tools/__pycache__/
 
 # Pin dependencies for the preview bridge.
 !Bridge/Cargo.lock
+
+# Local exports include full-size playtest videos.
+/Quest-Act-I-Report*.zip

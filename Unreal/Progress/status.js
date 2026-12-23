@@ -122,14 +122,14 @@ receiveQuestStatus({
     ],
     "misty": [
       "misty",
-      "FishingTrip-2",
+      "FishingTrip-3",
       0,
       "Misty Pond",
       "0:32"
     ],
     "precast": [
       "setup",
-      "PrestigeSetup",
+      "PrestigeSetup-2",
       0,
       "Before the first bite",
       "0:15"
@@ -143,7 +143,7 @@ receiveQuestStatus({
     ],
     "reset": [
       "retain",
-      "PrestigePier-3",
+      "PrestigePier-4",
       0,
       "Prestige during a catch",
       "0:15"
@@ -153,6 +153,104 @@ receiveQuestStatus({
       "SwiftPond-Clean-2",
       0,
       "Storm Citadel",
+      "0:16"
+    ],
+    "victory-Rune": [
+      "victory-Rune",
+      "Live-Rune",
+      0,
+      "Ancient Tablet",
+      "0:28"
+    ],
+    "victory-Sudoku": [
+      "victory-Sudoku",
+      "Live-Sudoku",
+      0,
+      "Sigil Matrix",
+      "0:38"
+    ],
+    "victory-VaultWarden": [
+      "victory-VaultWarden",
+      "Live-VaultWarden",
+      0,
+      "Vault Warden",
+      "1:02"
+    ],
+    "victory-Minesweeper": [
+      "victory-Minesweeper",
+      "Live-Minesweeper",
+      0,
+      "Trap Detection",
+      "0:19"
+    ],
+    "victory-ShardFusion": [
+      "victory-ShardFusion",
+      "Live-ShardFusion",
+      0,
+      "Shard Fusion",
+      "1:00"
+    ],
+    "victory-Gomoku": [
+      "victory-Gomoku",
+      "Live-Gomoku",
+      0,
+      "Five Stones",
+      "0:15"
+    ],
+    "victory-Morris": [
+      "victory-Morris",
+      "Live-Morris",
+      0,
+      "The Millkeeper's Game",
+      "0:47"
+    ],
+    "victory-Chess": [
+      "victory-Chess",
+      "Live-Chess",
+      0,
+      "The Hooded Challenger",
+      "0:51"
+    ],
+    "victory-Go": [
+      "victory-Go",
+      "Live-Go",
+      0,
+      "Territory Control",
+      "3:07"
+    ],
+    "victory-RunicShift": [
+      "victory-RunicShift",
+      "Live-RunicShift",
+      0,
+      "Sigil Surge",
+      "0:19"
+    ],
+    "victory-Snake": [
+      "victory-Snake",
+      "Live-Snake",
+      0,
+      "Serpent's Path",
+      "0:46"
+    ],
+    "victory-Jezzball": [
+      "victory-Jezzball",
+      "Live-Jezzball",
+      0,
+      "Containment Breach",
+      "0:11"
+    ],
+    "victory-FlappyBird": [
+      "victory-FlappyBird",
+      "Live-FlappyBird",
+      0,
+      "Skyward Gauntlet",
+      "0:58"
+    ],
+    "victory-RunicLights": [
+      "victory-RunicLights",
+      "Live-RunicLights",
+      0,
+      "Runic Lights",
       "0:16"
     ]
   },
@@ -280,7 +378,7 @@ receiveQuestStatus({
       "state": "done",
       "name": "Prestige and unlocks",
       "summary": "The original prerequisites, resets, permanent bonuses and branches drive progress.",
-      "evidence": "The playtest checked resets in the world and at the water. It followed the original requirements to the later regions, then reloaded checkpoints along the way.",
+      "evidence": "The playtest checked resets in the world and at the water. It followed the original requirements to the later regions, then reloaded checkpoints along the way. A separate test found an inherited edge case. If a Power Core raises your rank during confirmation, press Esc. Confirming before you qualify can log an extra Deep generation without awarding another rank. Your mercenaries remain in the roster.",
       "media": "prestige"
     },
     {
@@ -329,7 +427,7 @@ receiveQuestStatus({
       "state": "done",
       "name": "Fractures and Loom of Worlds",
       "summary": "Regional progression opens the weaving and pattern systems.",
-      "evidence": "The complete run reached all 28 Loom patterns and verified that the account could reopen the network after loading.",
+      "evidence": "The complete run reached all 28 Loom patterns and verified that the account could reopen the network after loading. The current Loom display separates each node’s rolling 20-second output from its rated production.",
       "media": "loom"
     },
     {
@@ -346,10 +444,10 @@ receiveQuestStatus({
       "area": "Challenges",
       "state": "doing",
       "name": "Live victories in Unreal",
-      "summary": "Two games have verified live wins. All fourteen have recorded wins and live input checks.",
-      "evidence": "Master Runic Lights paid out after a solution entered through the viewport. Skyward Gauntlet finished all ten gates. The other twelve live checks played an action and exercised the forfeit and return paths.",
-      "media": "lights",
-      "next": "Work toward complete wins using the live viewport in the remaining games."
+      "summary": "Every challenge has a win filmed through the Unreal keyboard controls.",
+      "evidence": "All fourteen test saves gained a win after settlement. In some recordings combat resumes before the reward strip appears. The videos show the exact frames captured.",
+      "media": "victory-RunicLights",
+      "next": "Check the visible payout against the final offer in all fourteen games."
     },
     {
       "id": "boards",
@@ -393,7 +491,7 @@ receiveQuestStatus({
       "state": "done",
       "name": "Heroes and local saves",
       "summary": "Create a hero, return to the roster, switch accounts and pick up where you left off.",
-      "evidence": "The Mac viewport tests cover a new hero, independent profiles, local restarts and a resumed late-game character.",
+      "evidence": "The Mac viewport tests cover a new hero, independent profiles, local restarts and a resumed late-game character. If a copy is missing, selecting Local keeps that choice after a restart. Cancelling preserves the previous selection.",
       "media": "save"
     },
     {
@@ -411,7 +509,7 @@ receiveQuestStatus({
       "state": "done",
       "name": "Character and Journey",
       "summary": "Check attributes, equipped gear, next requirements, the battle log and later systems.",
-      "evidence": "Character and Journey were opened in the live playtest and during four fishing trips. In those trips the same catches and movements were preserved with the menus open.",
+      "evidence": "Character and Journey were opened in the live playtest and during four fishing trips. In those trips the same catches and movements were preserved with the menus open. After a retreat, Journey now counts extra boss cycles only when they actually block entry to the next zone.",
       "media": "hero"
     },
     {
@@ -512,6 +610,153 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-22T23:02:18-08:00",
+      "All 14 wins captured through Unreal",
+      "Each test ran on an independent copy. The first round exposed a missing reward strip after some wins. The journal credited each result. A second round will check the banner too.",
+      "live",
+      "victory-RunicLights"
+    ],
+    [
+      "2026-12-22T23:01:41-08:00",
+      "Live win in Runic Lights",
+      "Master · A test player sent 38 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-RunicLights"
+    ],
+    [
+      "2026-12-22T22:59:02-08:00",
+      "176 checks passed on the updated game",
+      "New cases cover the next zone after a retreat, choosing Local after an import goes missing, and a rank increase during a prestige prompt. The longer progression run is tracked separately.",
+      "play",
+      "sunny"
+    ],
+    [
+      "2026-12-22T22:57:04-08:00",
+      "Live win in Skyward Gauntlet",
+      "Novice · A test player sent 52 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-FlappyBird"
+    ],
+    [
+      "2026-12-22T22:55:23-08:00",
+      "Live win in Containment Breach",
+      "Novice · A test player sent 10 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-Jezzball"
+    ],
+    [
+      "2026-12-22T22:54:37-08:00",
+      "Live win in Serpent's Path",
+      "Master · A test player sent 428 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-Snake"
+    ],
+    [
+      "2026-12-22T22:53:59-08:00",
+      "Jump to a specific weapon or enemy",
+      "The video player now lists all seven weapon attacks and 25 enemy studies. The fishing and travel videos have their own menus for catches, crossings and returns.",
+      "strike",
+      "duel"
+    ],
+    [
+      "2026-12-22T22:53:16-08:00",
+      "Live win in Sigil Surge",
+      "Novice · A test player sent 37 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-RunicShift"
+    ],
+    [
+      "2026-12-22T22:52:32-08:00",
+      "Live win in Territory Control",
+      "Novice · A test player sent 265 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-Go"
+    ],
+    [
+      "2026-12-22T22:48:20-08:00",
+      "Live win in The Hooded Challenger",
+      "Novice · A test player sent 78 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-Chess"
+    ],
+    [
+      "2026-12-22T22:46:55-08:00",
+      "Live win in The Millkeeper's Game",
+      "Novice · A test player sent 92 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-Morris"
+    ],
+    [
+      "2026-12-22T22:45:36-08:00",
+      "Live win in Five Stones",
+      "Novice · A test player sent 27 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-Gomoku"
+    ],
+    [
+      "2026-12-22T22:44:56-08:00",
+      "Live win in Shard Fusion",
+      "Novice · A test player sent 193 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-ShardFusion"
+    ],
+    [
+      "2026-12-22T22:44:03-08:00",
+      "A Power Core can change an open prestige offer",
+      "If your rank changes before you confirm, press Esc. Confirming too early can record another Deep generation without granting a rank. Tests verified that the roster survives. The original rule is unchanged.",
+      "prestige",
+      "prestige"
+    ],
+    [
+      "2026-12-22T22:44:03-08:00",
+      "Local hero selection survives a restart",
+      "With a missing imported save, choosing Local explicitly now sticks. Pressing Esc keeps the old choice in case that copy returns.",
+      "roster",
+      "save"
+    ],
+    [
+      "2026-12-22T22:44:03-08:00",
+      "The next zone after a retreat",
+      "Journey keeps the actual requirement in view when the first boss clears a retreat penalty. Tests also confirmed that the crossing to the Expanse still takes priority.",
+      "journal",
+      "hero"
+    ],
+    [
+      "2026-12-22T22:43:12-08:00",
+      "Live win in Trap Detection",
+      "Novice · A test player sent 62 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-Minesweeper"
+    ],
+    [
+      "2026-12-22T22:42:20-08:00",
+      "Live win in Vault Warden",
+      "Apprentice · A test player sent 181 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-VaultWarden"
+    ],
+    [
+      "2026-12-22T22:40:39-08:00",
+      "Live win in Sigil Matrix",
+      "Apprentice · A test player sent 176 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-Sudoku"
+    ],
+    [
+      "2026-12-22T22:39:19-08:00",
+      "Live win in Ancient Tablet",
+      "Master · A test player sent 111 key presses through Unreal. The game counted the win after the reward was claimed.",
+      "live",
+      "victory-Rune"
+    ],
+    [
+      "2026-12-22T22:36:54-08:00",
+      "Five fishing recordings refreshed",
+      "Watch the supporting hand on the way home from Misty Pond and after both prestige interruptions. If the trip ends before the first bite, the hero picks up an empty bucket.",
+      "bucket",
+      "bay"
+    ],
     [
       "2026-12-22T22:32:10-08:00",
       "Browse the test recordings by topic",
@@ -620,7 +865,7 @@ receiveQuestStatus({
     [
       "14 / 14",
       "Live input checks",
-      "Every challenge was opened and played through the viewport. Recorded wins cover all 14. Two live wins have been verified independently.",
+      "All 14 games passed an action check. Recorded Rust wins cover all 14. Live viewport wins have been verified in 14 games.",
       "live"
     ],
     [
@@ -654,22 +899,92 @@ receiveQuestStatus({
       "achievements"
     ],
     [
-      "172",
+      "176",
       "Bridge tests passed",
       "These checks cover the connection between Rust and Unreal. The longer progression run was exercised separately.",
       "play"
     ]
   ],
   "focus": {
-    "id": "support",
-    "label": "Latest change",
-    "title": "Taking the catch home",
-    "media": "bay",
-    "body": "Aster sets the bucket on the pier, lands four fish and carries them home. The free hand now sweeps around the belt to steady the load.",
-    "next": "Play more challenge victories through the running game and save footage of the controls in use."
+    "id": "live",
+    "label": "Live Unreal playtest",
+    "media": "victory-RunicLights",
+    "title": "All 14 games played through a win",
+    "body": "The final invitation arrived through adventure after eleven Stormglass draws. This Master Runic Lights win took 38 scripted key presses.",
+    "next": "Check the visible payout against the final offer in all fourteen games."
   },
-  "updated": "2026-12-22T22:32:10-08:00",
+  "updated": "2026-12-22T23:02:18-08:00",
   "videos": [
+    [
+      "victory-RunicLights",
+      "Challenges",
+      "Master · A test player sent 38 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-FlappyBird",
+      "Challenges",
+      "Novice · A test player sent 52 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-Jezzball",
+      "Challenges",
+      "Novice · A test player sent 10 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-Snake",
+      "Challenges",
+      "Master · A test player sent 428 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-RunicShift",
+      "Challenges",
+      "Novice · A test player sent 37 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-Go",
+      "Challenges",
+      "Novice · A test player sent 265 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-Chess",
+      "Challenges",
+      "Novice · A test player sent 78 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-Morris",
+      "Challenges",
+      "Novice · A test player sent 92 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-Gomoku",
+      "Challenges",
+      "Novice · A test player sent 27 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-ShardFusion",
+      "Challenges",
+      "Novice · A test player sent 193 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-Minesweeper",
+      "Challenges",
+      "Novice · A test player sent 62 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-VaultWarden",
+      "Challenges",
+      "Apprentice · A test player sent 181 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-Sudoku",
+      "Challenges",
+      "Apprentice · A test player sent 176 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
+    [
+      "victory-Rune",
+      "Challenges",
+      "Master · A test player sent 111 key presses through Unreal. The game counted the win after the reward was claimed."
+    ],
     [
       "bay",
       "Fishing",
@@ -795,12 +1110,404 @@ receiveQuestStatus({
   ],
   "victories": {
     "RunicLights": {
-      "proof": "lights",
-      "tier": "Master"
+      "tier": "Master",
+      "proof": "victory-RunicLights"
     },
     "FlappyBird": {
-      "proof": "skywin",
-      "tier": "Novice"
+      "tier": "Novice",
+      "proof": "victory-FlappyBird"
+    },
+    "Rune": {
+      "tier": "Master",
+      "proof": "victory-Rune"
+    },
+    "Sudoku": {
+      "tier": "Apprentice",
+      "proof": "victory-Sudoku"
+    },
+    "VaultWarden": {
+      "tier": "Apprentice",
+      "proof": "victory-VaultWarden"
+    },
+    "Minesweeper": {
+      "tier": "Novice",
+      "proof": "victory-Minesweeper"
+    },
+    "ShardFusion": {
+      "tier": "Novice",
+      "proof": "victory-ShardFusion"
+    },
+    "Gomoku": {
+      "tier": "Novice",
+      "proof": "victory-Gomoku"
+    },
+    "Morris": {
+      "tier": "Novice",
+      "proof": "victory-Morris"
+    },
+    "Chess": {
+      "tier": "Novice",
+      "proof": "victory-Chess"
+    },
+    "Go": {
+      "tier": "Novice",
+      "proof": "victory-Go"
+    },
+    "RunicShift": {
+      "tier": "Novice",
+      "proof": "victory-RunicShift"
+    },
+    "Snake": {
+      "tier": "Master",
+      "proof": "victory-Snake"
+    },
+    "Jezzball": {
+      "tier": "Novice",
+      "proof": "victory-Jezzball"
     }
+  },
+  "chapters": {
+    "SwiftPond-Clean-2": [
+      [
+        0,
+        "Beginning"
+      ],
+      [
+        118,
+        "Arrival"
+      ],
+      [
+        145,
+        "Set-down"
+      ],
+      [
+        190,
+        "First pair"
+      ],
+      [
+        226,
+        "Second pair"
+      ],
+      [
+        256,
+        "Stow rod"
+      ],
+      [
+        269,
+        "Lift"
+      ]
+    ],
+    "FishingTrip-3": [
+      [
+        0,
+        "Beginning"
+      ],
+      [
+        133,
+        "Arrival"
+      ],
+      [
+        157,
+        "Set-down"
+      ],
+      [
+        281,
+        "Carp"
+      ],
+      [
+        550,
+        "Minnow"
+      ],
+      [
+        800,
+        "Bluegill"
+      ],
+      [
+        848,
+        "Lift"
+      ]
+    ],
+    "TwoPonds-4": [
+      [
+        0,
+        "Beginning"
+      ],
+      [
+        110,
+        "Crystal Lake"
+      ],
+      [
+        191,
+        "Double catch"
+      ],
+      [
+        322,
+        "Return"
+      ],
+      [
+        424,
+        "On the road"
+      ],
+      [
+        464,
+        "Serpent Cove"
+      ],
+      [
+        664,
+        "Last pair"
+      ]
+    ],
+    "PrestigePier-4": [
+      [
+        0,
+        "Beginning"
+      ],
+      [
+        116,
+        "Confirm"
+      ],
+      [
+        144,
+        "Lower"
+      ],
+      [
+        193,
+        "Land the pair"
+      ],
+      [
+        235,
+        "Carry"
+      ],
+      [
+        301,
+        "Back at level 1"
+      ]
+    ],
+    "PrestigeSetup-2": [
+      [
+        0,
+        "Beginning"
+      ],
+      [
+        111,
+        "Arrival"
+      ],
+      [
+        144,
+        "Reset"
+      ],
+      [
+        172,
+        "Turn"
+      ],
+      [
+        204,
+        "Return"
+      ]
+    ],
+    "SwiftPond-3": [
+      [
+        0,
+        "Beginning"
+      ],
+      [
+        110,
+        "Arrive"
+      ],
+      [
+        190,
+        "First pair"
+      ],
+      [
+        222,
+        "Second pair"
+      ],
+      [
+        276,
+        "Lift"
+      ]
+    ],
+    "Act-I-Journeys": [
+      [
+        0,
+        "Sunny Fields"
+      ],
+      [
+        228,
+        "Beyond the Field Guardian"
+      ],
+      [
+        444,
+        "Crystal Lake"
+      ],
+      [
+        848,
+        "Spider’s Hollow"
+      ],
+      [
+        1064,
+        "The locked passage"
+      ],
+      [
+        1562,
+        "A wounded retreat"
+      ],
+      [
+        1787,
+        "The open gate"
+      ]
+    ],
+    "Act-I-Combat": [
+      [
+        0,
+        "Sword"
+      ],
+      [
+        90,
+        "Dagger"
+      ],
+      [
+        180,
+        "Greatsword"
+      ],
+      [
+        270,
+        "Spear"
+      ],
+      [
+        360,
+        "Mace"
+      ],
+      [
+        450,
+        "Axe"
+      ],
+      [
+        540,
+        "Starter blade"
+      ],
+      [
+        630,
+        "Sunny Serpent"
+      ],
+      [
+        720,
+        "Sunny Grub"
+      ],
+      [
+        810,
+        "Cliff Ram"
+      ],
+      [
+        900,
+        "Glacial Mammoth"
+      ],
+      [
+        990,
+        "Glacial Bear"
+      ],
+      [
+        1080,
+        "Ember Hellhound"
+      ],
+      [
+        1170,
+        "Cliff Eagle"
+      ],
+      [
+        1260,
+        "Ember Phoenix"
+      ],
+      [
+        1350,
+        "Cliff Bandit"
+      ],
+      [
+        1440,
+        "Bandit King"
+      ],
+      [
+        1530,
+        "Cliff Troll"
+      ],
+      [
+        1620,
+        "Ember Drake"
+      ],
+      [
+        1710,
+        "Frost Wyrm"
+      ],
+      [
+        1800,
+        "Abyssal Ray"
+      ],
+      [
+        1890,
+        "Abyssal Kraken"
+      ],
+      [
+        1980,
+        "Abyssal Hydra"
+      ],
+      [
+        2070,
+        "Ember Elemental"
+      ],
+      [
+        2160,
+        "Prism Elemental"
+      ],
+      [
+        2250,
+        "Wind Elemental Lord"
+      ],
+      [
+        2340,
+        "Loom Threader"
+      ],
+      [
+        2430,
+        "Loom Weaver"
+      ],
+      [
+        2520,
+        "Loom Bobbin"
+      ],
+      [
+        2610,
+        "The Origin"
+      ],
+      [
+        2700,
+        "The Grand Architect"
+      ],
+      [
+        2790,
+        "The Unmaker"
+      ]
+    ],
+    "ThroughTwelveRooms-3": [
+      [
+        0,
+        "At the gate"
+      ],
+      [
+        59,
+        "Enter the passage"
+      ],
+      [
+        191,
+        "Cross the hall"
+      ],
+      [
+        435,
+        "Approach the chest"
+      ],
+      [
+        458,
+        "Treasure"
+      ]
+    ]
   }
 });

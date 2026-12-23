@@ -16,7 +16,7 @@ function button(cls, title, action) {
 const one = id => data.items.find(item => item.id === id);
 const player = el('view');
 let data, version, pending, waiting = false;
-let statusFilter = '', area = '', query = '', filmFilter = '';
+let statusFilter = '', area = '', query = '', filmFilter = '', updateFilter = '';
 const panels = ['progress','films','tests','updates'];
 const states = {
     done:'Finished means the feature works in the Mac playtest and has the evidence shown here. Further art and animation refinements are still possible.',
@@ -40,7 +40,7 @@ function proof(id) {
     return { poster, clip, time, title, length };
 }
 function kind(clip) {
-    if (clip === 'Act-I-Combat') return 'Animation study';
+    if (clip && (clip.startsWith('Act-I-Combat') || /^(Hero|Enemy|Spell)Forms/.test(clip))) return 'Animation study';
     if (clip === 'Act-I-Challenges') return 'Recorded challenge wins';
     if (clip === 'Act-I-Journeys') return 'Travel highlights';
     if (clip && clip.startsWith('Live-')) return 'Live Unreal playtest';
@@ -80,7 +80,7 @@ function openClip(id, chapter = null) {
     prev.setAttribute('aria-label','Previous frame');
     next.setAttribute('aria-label','Next frame');
     controls.append(prev, mark, next);
-    for (const [rate,label] of [[.25,'¼×'],[.5,'½×'],[1,'1×']]) {
+    for (const [rate,label] of [[.25,'¼×'],[.5,'½×'],[1,'1×'],[2,'2×']]) {
         const b = button('', label, () => { video.playbackRate = rate });
         b.dataset.rate = String(rate);
         b.setAttribute('aria-pressed',String(rate === 1));
@@ -115,6 +115,40 @@ function openClip(id, chapter = null) {
         video.currentTime = time;
         video.play().catch(()=>{});
     }));
+    const moments = (!chapter && clip === 'Act-I-Challenges')
+        ? data.trials.map(x=>[x.frame,x.name]) : data.chapters?.[clip];
+    let jumpList;
+    if (moments?.length) {
+        jumpList = make('select','chapterList');
+        jumpList.setAttribute('aria-label','Jump to a moment');
+        for (const [frame, name] of moments) {
+            const sec = Math.floor(frame / 30);
+            const when = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2,'0');
+            const item = make('option','',when+'    '+name);
+            item.value = String(frame);
+            jumpList.append(item);
+        }
+        jumpList.onchange = () => {
+            if (!video.readyState) return;
+            video.currentTime = +jumpList.value / 30;
+            video.play().catch(()=>{});
+        };
+        controls.append(jumpList);
+    }
+    const win = Object.values(data.victories).find(x => x.proof===id && x.reward);
+    if (win) {
+        const seek = (label, position, freeze = false) => {
+            const jump = button('', label, () => {
+                video.currentTime = position;
+                if (freeze) video.pause();
+                else video.play().catch(()=>{});
+            });
+            jump.dataset.seek = position;
+            controls.append(jump);
+        };
+        seek('Last moves', win.finish);
+        seek('Reward', win.claim, true);
+    }
     const file = make('a','link','Open original ↗');
     file.target = '_blank';
     file.rel = 'noopener';
@@ -122,7 +156,7 @@ function openClip(id, chapter = null) {
     controls.append(file);
     const caption = clip.startsWith('Live-') ? 'Scripted keyboard input through Unreal. The video preserves the timing of the captured frames.'
         : clip === 'Act-I-Challenges' ? 'Victories played through the Rust game and shown in Unreal.'
-        : clip === 'Act-I-Combat' ? 'Posed in Unreal to compare movement across weapons and enemy families.'
+        : kind(clip) === 'Animation study' ? 'Posed in Unreal to compare movement across weapons and enemy families.'
         : 'Unreal renders the recorded Quest states at 30 frames per second.';
     const note = make('p','mediaNote', kind(clip) + ' · ' + caption + ' Silent video.');
     el('viewTitle').textContent = title;
@@ -133,6 +167,12 @@ function openClip(id, chapter = null) {
         video.play().catch(()=>{});
     };
     video.ontimeupdate = video.onseeked = () => {
+        if (jumpList && document.activeElement !== jumpList) {
+            const at = video.currentTime * 30 + .001;
+            let i = 0;
+            while (i + 1 < moments.length && moments[i+1][0] <= at) i++;
+            jumpList.selectedIndex = i;
+        }
         mark.textContent = 'Frame ' + (1 + Math.min(Math.round(video.duration * 30) - 1,
             Math.floor(video.currentTime * 30 + .0001)));
     };
@@ -272,37 +312,44 @@ function heading(id, label, text) {
     block.append(make('h1','',label),make('p','',text));
     el('panel-'+id).replaceChildren(block);
 }
-function extraPages() {
-    heading('films','Videos from testing','Browse the latest captures or pick a topic. Open a video for slow motion, frame stepping and the original file. All clips are silent.');
-    const filters = make('div','filmFilters');
+function topicsFor(container, filter, change, all, cssClass) {
+    const filters = make('div','topics '+cssClass);
     filters.setAttribute('role','group');
-    filters.setAttribute('aria-label','Video topics');
+    filters.setAttribute('aria-label','Filter '+all.toLowerCase());
+    const topics = new Map([['',container.children.length]]);
+    for (const row of container.children) {
+        const tag = row.dataset.topic;
+        topics.set(tag, (topics.get(tag)||0)+1);
+    }
+    function select(topic) {
+        change(topic);
+        for (const b of filters.children) b.setAttribute('aria-pressed', String(b.dataset.topic === topic));
+        for (const card of container.children) card.hidden = !!topic && card.dataset.topic !== topic;
+    }
+    for (const [topic,count] of topics) {
+        const b = button('', topic || all, ()=>select(topic));
+        b.append(make('span','',String(count)));
+        b.dataset.topic = topic;
+        filters.append(b);
+    }
+    select(topics.has(filter) ? filter : '');
+    return filters;
+}
+function extraPages() {
+    heading('films','Videos from testing','Browse the latest captures or pick a topic. Use the chapter list to jump to a catch, an enemy or a weapon. Slow down a move or step through it frame by frame. All clips are silent.');
     const movies = make('div','filmGrid');
-    const topics = new Map([['',data.videos.length]]);
     for (const [id,category,desc] of data.videos) {
         const card = make('article','film');
         const text = make('div','filmText');
         const tag = kind(proof(id).clip);
         const topic = id.startsWith('victory-') ? 'Live matches' : category === 'Challenges' ? 'Final moves' : category;
-        topics.set(topic,(topics.get(topic)||0)+1);
         card.dataset.topic = topic;
         card.dataset.film = id;
         text.append(make('div','eyebrow',category+' · '+tag),make('p','',desc));
         card.append(poster(id),text);
         movies.append(card);
     }
-    function showTopic(topic) {
-        filmFilter = topic;
-        for (const b of filters.children) b.setAttribute('aria-pressed',String(b.dataset.topic === topic));
-        for (const card of movies.children) card.hidden = !!topic && card.dataset.topic !== topic;
-    }
-    for (const [topic,count] of topics) {
-        const b = button('', topic || 'All videos', ()=>showTopic(topic));
-        b.append(make('span','',String(count)));
-        b.dataset.topic = topic;
-        filters.append(b);
-    }
-    showTopic(topics.has(filmFilter) ? filmFilter : '');
+    const filters = topicsFor(movies, filmFilter, x=>filmFilter=x, 'All videos', 'filmFilters');
     el('panel-films').append(filters,movies);
     heading('tests','Playtest results','These are observed results from isolated tests. The complete progression run used an accelerated clock. The running game uses the original Quest timing.');
     const grid = make('div','metricGrid');
@@ -347,6 +394,8 @@ function extraPages() {
     for(const [stamp, title, desc, id, media] of data.updates) {
         const item = one(id);
         const row = make('article','change');
+        row.dataset.topic = item.area;
+        row.dataset.revision = stamp+' '+title;
         const time = make('time','',date(stamp));
         time.dateTime = stamp;
         const copy = make('div');
@@ -363,7 +412,7 @@ function extraPages() {
         }
         history.append(row);
     }
-    el('panel-updates').append(history);
+    el('panel-updates').append(topicsFor(history, updateFilter, x=>updateFilter=x, 'All updates', 'updateFilters'),history);
 }
 function jump(id) {
     const dest = '#item-'+id;
@@ -397,7 +446,7 @@ function receiveQuestStatus(next) {
         return;
     }
     const first = !data;
-    const anchor = !first && [...document.querySelectorAll('.row, .film')].find(n=>{
+    const anchor = !first && [...document.querySelectorAll('.row, .film, .change')].find(n=>{
         const r = n.getBoundingClientRect();
         return r.bottom>0 && r.top<innerHeight && scrollY>0;
     });
@@ -411,12 +460,14 @@ function receiveQuestStatus(next) {
     extraPages();
     if (first) route();
     else if (anchor) {
-        const row = document.querySelector(anchor.dataset.film ? '[data-film="'+anchor.dataset.film+'"]' : '[data-item="'+anchor.dataset.item+'"]');
+        const row = anchor.dataset.revision
+            ? [...document.querySelectorAll('.change')].find(n=>n.dataset.revision===anchor.dataset.revision)
+            : document.querySelector(anchor.dataset.film ? '[data-film="'+anchor.dataset.film+'"]' : '[data-item="'+anchor.dataset.item+'"]');
         if (row) window.scrollBy(0,row.getBoundingClientRect().top-top);
     }
 }
 function refresh() {
-    if (waiting) return;
+    if (waiting || data?.snapshot) return;
     waiting = true;
     const tag = document.createElement('script');
     el('reload').setAttribute('aria-busy','true');
@@ -427,7 +478,14 @@ function refresh() {
         tag.remove();
     };
     tag.onload = () => {
-        el('hint').textContent = 'Checks for updates every 30 seconds while visible.';
+        el('hint').textContent = data?.snapshot
+            ? 'Offline snapshot. The report in your Unreal project tracks new milestones.'
+            : 'Checks for updates every 30 seconds while visible.';
+        if (data?.snapshot) {
+            el('reload').hidden = true;
+            el('date').textContent = 'Snapshot · '+date(data.updated);
+            el('library').hidden = !data.hasChapters;
+        }
         if (!data) el('date').textContent = 'Waiting for report data';
         done();
     };
