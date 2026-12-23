@@ -67,8 +67,12 @@ void AMeadowHUD::DrawInterface()
 {
     // The journal always reads the current account, even when the scene
     // is still showing the previous blow or a fish on the line.
-    const bool LiveBook = Sheet && !Run.Object(TEXT("panel"));
-    TGuardValue<Trials::View> Presentation(Run.Frame, LiveBook || !ShownFrame ? Run.Frame : ShownFrame);
+    const auto LivePanel = Run.Frame ? Run.Object(TEXT("panel")) : nullptr;
+    const Trials::View *Displayed = nullptr;
+    const bool LiveMenu = LivePanel ? ShownFrame && ShownFrame->TryGetObjectField(TEXT("panel"), Displayed) &&
+                                         *Displayed == LivePanel
+                                    : Sheet;
+    TGuardValue<Trials::View> Presentation(Run.Frame, LiveMenu || !ShownFrame ? Run.Frame : ShownFrame);
     if (!Canvas || HiddenUI)
         return;
     const double Scale = FMath::Min(Canvas->SizeX / 1600., Canvas->SizeY / 900.);

@@ -728,7 +728,7 @@ void AMeadowHUD::Pose()
     FocusAmount = Reviewing && !AnimatedReview
                       ? Goal
                       : FMath::Lerp(FocusFrom,FocusGoal,FMath::SmoothStep(0.f,.43f,Clock-FocusAt));
-    RoadCamera->SetActorLocation(FVector(-1550,0,365) + FocusAmount*FVector(183,132,-30));
+    RoadCamera->SetActorLocation(FVector(-1550,0,365) + FocusAmount*FVector(183,0,-30));
     RoadCamera->GetCameraComponent()->PostProcessSettings.DepthOfFieldFocalDistance=1576-185*FocusAmount;
     FlightScene();
     VaultScene();
@@ -1176,6 +1176,18 @@ void AMeadowHUD::Pose()
                                                     Walk * (12 + 3 * cos(Cycle * 2 - .76))));
 
     WalkRig();
+    if (FocusAmount > 0)
+    {
+        // Center the traveller in the open part of the sheet. Track the
+        // path, not the head bob or sword arm. This also works in the
+        // gallery where the camera already follows a diagonal route.
+        const FVector Feet = InAisle() ? AislePosition() : FVector(0, -131, -3) + WalkPath.Offset(Travel);
+        const FVector Local = RoadCamera->GetActorTransform().InverseTransformPosition(Feet + FVector(0, 0, 111));
+        const double Half = Local.X * FMath::Tan(FMath::DegreesToRadians(
+            double(RoadCamera->GetCameraComponent()->FieldOfView) * .5));
+        const double Pan = Local.Y + .57 * Half;
+        RoadCamera->AddActorWorldOffset(RoadCamera->GetActorRightVector() * Pan * FocusAmount);
+    }
     PailPart->SetVisibility(ShowRod);
     BailPart->SetVisibility(ShowRod);
     PailContact->SetVisibility(ShowRod);

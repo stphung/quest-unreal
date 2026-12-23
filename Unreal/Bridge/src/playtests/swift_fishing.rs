@@ -6,7 +6,7 @@ use quest::god_items::{equipped_god_item_fishing_reduction_percent, GodItemId};
 const LEAD: usize = 2 * TICKS_PER_SECOND as usize;
 const TRAIL: usize = 10 * TICKS_PER_SECOND as usize;
 
-fn angler() -> Session {
+pub(super) fn angler() -> Session {
     use HavenRoomId::*;
     let mut s = veteran();
     fixtures::advance_to_zone(&mut s.state, 10, 1);
@@ -27,6 +27,10 @@ fn angler() -> Session {
 // Enemy generation also uses thread-local rolls. Select by the actual tick
 // sequence, not a particular enemy name or the exact duration of a fight.
 fn encounter(seed: u64, quick_exit: bool) -> Option<Shots> {
+    record(seed, quick_exit, None)
+}
+
+fn record(seed: u64, quick_exit: bool, book: Option<std::ops::Range<usize>>) -> Option<Shots> {
     let mut s = angler();
     let mut rng = StdRng::seed_from_u64(seed);
     let mut frames = Vec::new();
@@ -35,7 +39,28 @@ fn encounter(seed: u64, quick_exit: bool) -> Option<Shots> {
     let mut depleted = None;
     for tick in 0..60 * TICKS_PER_SECOND as usize {
         let previous = s.state.fishing.total_fish_caught;
+        let clock = |s: &Session| {
+            s.state.play_time_seconds * u64::from(TICKS_PER_SECOND) + u64::from(s.tick)
+        };
+        let before = clock(&s);
+        let mut reading = false;
+        let mut closing = false;
+        if let (Some(range), Some(arrival)) = (book.as_ref(), discovered) {
+            let index = tick - arrival + LEAD;
+            reading = range.contains(&index);
+            closing = index == range.end;
+            if index == range.start || closing {
+                // The live viewport dispatches the press and ends its input
+                // poll before the next Rust tick. Record no extra time here.
+                s.process_input(Some(if closing { "Escape" } else { "Text:a" }), 0, false);
+                s.process_input(None, 0, true);
+                assert_eq!(clock(&s), before);
+                assert_eq!(s.has_game_panel(), reading);
+            }
+        }
+        assert!(!s.ui.blocking(), "a blocking overlay cannot be stepped");
         let events = seeded_tick(&mut s, &mut rng);
+        assert_eq!(clock(&s), before + 1);
         if s.state.is_in_dungeon() {
             return None;
         }
@@ -63,9 +88,15 @@ fn encounter(seed: u64, quick_exit: bool) -> Option<Shots> {
         }
         // Acknowledge ordinary trophies through the same Enter control used
         // during gameplay. No ticks, pauses or animation frames are inserted.
-        dismiss(&mut s);
+        if !reading && !closing {
+            dismiss(&mut s);
+        }
         let hud = frame(&mut s, events);
-        assert!(hud["panel"].is_null());
+        if reading {
+            assert!(hud["panel"]["achievements"].is_object());
+        } else {
+            assert!(hud["panel"].is_null());
+        }
         if s.state.is_fishing() {
             assert_eq!(hud["fish"]["swift"], true);
         }
@@ -151,5 +182,75 @@ fn swift_fishing_keeps_pairs_through_arrival_recast_and_departure() {
             )
             .unwrap();
         }
+    }
+}
+
+// Reproduce closing the book in the same poll as the first killing blow
+// after fishing. The baseline is a new isolated run, never a saved tape.
+#[test]
+#[ignore = "play a complete fast pond twice and compare live awards with the book open"]
+fn angler_book_closes_immediately_before_the_first_trail_blow() {
+    let seed = 179;
+    let plain = encounter(seed, true).expect("a quick two-reel pond");
+    let final_pair = plain
+        .values()
+        .rposition(|f| !f["catches"].as_array().unwrap().is_empty())
+        .unwrap();
+    let blow = plain
+        .values()
+        .enumerate()
+        .skip(final_pair + 1)
+        .find(|(_, f)| f["strike"].as_u64().unwrap() > 0)
+        .map(|(i, _)| i)
+        .unwrap();
+    let open = final_pair - 2;
+    let tape = record(seed, true, Some(open..blow)).expect("repeat the same pond while reading");
+    assert_eq!(plain.len(), tape.len());
+    for (i, (a, b)) in plain.values().zip(tape.values()).enumerate() {
+        // The engine chooses the exact enemy name and base health with
+        // thread-local randomness. Compare earned outcomes, not identities.
+        for key in [
+            "tickMs",
+            "xp",
+            "level",
+            "prestige",
+            "kills",
+            "reward",
+            "fish",
+            "catches",
+            "equipment",
+            "zoneId",
+            "subId",
+        ] {
+            assert_eq!(a[key], b[key], "{key} at tick {i}");
+        }
+        for key in ["time", "sg", "unlocked", "path"] {
+            assert_eq!(
+                a["journal"][key], b["journal"][key],
+                "journal.{key} at tick {i}"
+            );
+        }
+        assert_eq!(
+            b["panel"]["achievements"].is_object(),
+            (open..blow).contains(&i)
+        );
+    }
+    let frame = |i: usize| &tape[&format!("{i:05}")];
+    assert_eq!(frame(final_pair)["catches"].as_array().unwrap().len(), 2);
+    assert!(frame(final_pair)["fish"].is_null());
+    let before = frame(blow - 1);
+    let hit = frame(blow);
+    assert!(before["life"].as_u64().unwrap() > 0 && before["panel"]["achievements"].is_object());
+    assert!(hit["panel"].is_null() && hit["strike"].as_u64().unwrap() > 0);
+    assert!(hit["reward"].as_u64().unwrap() > 0 && hit["life"] == 0);
+    eprintln!("AnglerBook: A {open}, final pair {final_pair}, Escape before strike {blow}, +{} XP, {} ticks",hit["reward"],tape.len());
+    if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
+        let out = std::path::Path::new("../Saved/ArtReview");
+        fs::create_dir_all(out).unwrap();
+        fs::write(
+            out.join("AnglerBook.json"),
+            serde_json::to_vec(&tape).unwrap(),
+        )
+        .unwrap();
     }
 }

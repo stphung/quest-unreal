@@ -20,6 +20,8 @@ To [import terminal saves](IMPORTING.md), press **Tab** on the first name screen
 
 Combat, fishing and dungeon exploration run automatically. Press **J** to check the requirements for your next destination.
 
+During a fight the small gauges above the health bars track the next strikes. The damage per second estimates and attack times come from the same calculations as the terminal display. On a killing blow the defeated creature’s bar empties. Its successor’s bar appears as the new creature enters the frame.
+
 At the water, the hero carries a bucket onto the pier, puts it down and takes the rod. Watch for a second line when a cast lands two fish. The hero returns the rod to its rest and carries the catch back along the pier. You can read Character or Journey throughout the trip. The bucket is part of the animation. It uses no inventory space and adds no actions or costs.
 
 | Where | Keys | Action |

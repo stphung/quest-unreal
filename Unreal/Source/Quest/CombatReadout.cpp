@@ -40,9 +40,10 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
     const bool Multiple = Now->TryGetArrayField(TEXT("hits"), Hits) && !Hits->IsEmpty();
     const bool Attacking = Damage > 0 || Block || Multiple;
     const bool Answering = Taken > 0 || Flag(Now, TEXT("enemySwing")) || Reflected > 0;
-    // The character sheet and journal are transparent overlays on a
-    // running game. Keep posing the scene behind them.
-    const bool Active = !Run.Object(TEXT("panel"));
+    // Quest can still resolve attacks while a menu is open. Keep the
+    // scene moving underneath, including the blow that discovers a pond.
+    const auto Page = Run.Object(TEXT("panel"));
+    const bool Active = !Page || (!Page->HasField(TEXT("lobby")) && !Page->HasField(TEXT("accounts")));
     const bool ImpactDue = Active && (Attacking || Answering) && LastGameFrame.IsValid();
     double When = Clock + (ImpactDue ? ContactTime : 0.f);
 
@@ -60,7 +61,7 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
         // Anchor only this presentation to the first planted strike.
         // Preserve the ordering of overlapping blows and their numbers.
         const double RealContact = When;
-        if (Travel < 1 && !Run.Object(TEXT("fish")))
+        if (Travel < 1)
             When = FMath::Max(When, TravelStart + TravelDuration + .28);
         // The next strike can arrive after the first was popped from the
         // queue but before its recovery has played. Only reserve recovery
@@ -88,20 +89,35 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
     // At strong Garden and equipment bonuses, a double catch can precede
     // the arrival on the dock. The originals remain in Run.Frame and are
     // saved immediately. Reserve the hands, not any game time.
+    const auto Fishing = Run.Object(TEXT("fish"));
+    const Trials::View *Earlier = nullptr;
+    const bool WasFishing = LastGameFrame && LastGameFrame->TryGetObjectField(TEXT("fish"), Earlier);
+    bool Fast = SwiftAngler;
+    if (Fishing || WasFishing)
+        (Fishing ? Fishing : *Earlier)->TryGetBoolField(TEXT("swift"), Fast);
+    const double Pace = Fast ? Meadow::Angling::SwiftTempo : 1.;
+    if (Fishing && !WasFishing && When > Clock + ContactTime + .001)
+    {
+        // The first kill on the way back can find another pond. Its first
+        // bite might arrive before this finishing blow has even played.
+        // Allow for the recovery and the full walk onto the *new* pier.
+        PoleReady = FMath::Max(PoleReady, When + (Recovery - ContactTime) +
+            Meadow::Angling::ApproachSeconds * LongestRoute / Pace + Meadow::Angling::CastLead);
+    }
     const Trials::List *Catches = nullptr;
     if (Now->TryGetArrayField(TEXT("catches"), Catches) && !Catches->IsEmpty())
     {
-        const bool FinalReel = !Run.Object(TEXT("fish"));
-        const double InHand = LastScene.Z == 1 && Travel < 1 ? TravelStart + TravelDuration + .19 : When;
+        const bool FinalReel = !Fishing;
+        const double InHand = LastScene.Z == 1 && Travel < 1
+                              ? TravelStart + TravelDuration + Meadow::Angling::CastLead : When;
         When = FMath::Max3(When, InHand, PoleReady);
-        const double Tempo = SwiftAngler ? Meadow::Angling::SwiftTempo : 1.;
-        const double Rate = FinalReel ? Tempo : (SwiftAngler || When > Clock + .01 ? 1.46 : 1.);
+        const double Rate = FinalReel ? Pace : (Fast || When > Clock + .01 ? 1.46 : 1.);
         Reels.Add({LastGameFrame, Now, When, Rate});
         PoleReady = When + Meadow::Angling::FinishTime / Rate;
         // A quick spot may be empty before we even put the pail down.
         // Keep the first real attack on the trail behind the final reel.
         if (FinalReel && When > Clock)
-            NextContact = FMath::Max(NextContact, When + Meadow::Angling::ReturnSeconds * 1.031 / Tempo + .33);
+            NextContact = FMath::Max(NextContact, When + Meadow::Angling::ReturnSeconds * LongestRoute / Pace + .33);
     }
     auto Mark = [&](EKind Kind, double Amount, int Stack = 0) {
         if (Active)
@@ -175,16 +191,6 @@ void AMeadowHUD::CombatPose()
     if (Reviewing && !AnimatedReview)
         return;
 
-    // Keep an actual action panel current. A committed catch must
-    // still land even if the panel opens while the pole is racked.
-    if (Page)
-    {
-        BladeFree = ClawsFree = 0;
-        if (Reels.IsEmpty())
-            NextContact = 0;
-        Blows.Reset();
-        Numbers.Reset();
-    }
     while (!Messages.IsEmpty() && Messages[0].At <= PresentTime)
     {
         const auto &Event = Messages[0];
@@ -235,18 +241,23 @@ void AMeadowHUD::CombatPose()
         ShownFrame = Blows[0].Before;
     if (!Reels.IsEmpty() && Reels[0].Before && (Blows.IsEmpty() || Reels[0].At < Blows[0].When))
     {
-        const auto &Before = Reels[0].Before;
-        const Trials::View *PriorPage = nullptr;
-        if (!Page && !Before->TryGetObjectField(TEXT("panel"), PriorPage))
-            ShownFrame = Before;
-        else
+        ShownFrame = Reels[0].Before;
+    }
+    // Input and a regular tick can share one poll. A blow's first frame
+    // may still contain a panel closed by that input. Use the timed scene
+    // but always route the *current* menu, key hints and challenge clock.
+    const Trials::View *Prior = nullptr;
+    if (ShownFrame != Run.Frame && (Page || ShownFrame->TryGetObjectField(TEXT("panel"), Prior)))
+    {
+        auto Scene = MakeShared<FJsonObject>();
+        Scene->Values = ShownFrame->Values;
+        for (const TCHAR *Key : {TEXT("panel"), TEXT("realtime"), TEXT("actions")})
         {
-            // A challenge or decision can open or close between a bite
-            // and its animation. Only hold the shore, never an old menu.
-            // Copy the top level so no Rust snapshot is modified.
-            ShownFrame = MakeShared<FJsonObject>();
-            ShownFrame->Values = Run.Frame->Values;
-            ShownFrame->SetField(TEXT("fish"), Before->TryGetField(TEXT("fish")));
+            if (auto Field = Run.Frame->TryGetField(Key))
+                Scene->SetField(Key, Field);
+            else
+                Scene->RemoveField(Key);
         }
+        ShownFrame = MoveTemp(Scene);
     }
 }

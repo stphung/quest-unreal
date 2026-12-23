@@ -9,7 +9,8 @@ inline const V Foot(-85., -54., -3.);
 inline constexpr double Hinge = 43., Rise = 40., Water = 49., Rim = 56., Bore = 32.;
 // The catch rate only affects the performed gesture. Timers, fish and
 // rewards are already resolved by Quest when we receive a pair.
-inline constexpr float ReturnSeconds = 4.4f, SwiftTempo = 1.22f;
+inline constexpr float ApproachSeconds = 4.11f, ReturnSeconds = 4.4f, SwiftTempo = 1.22f;
+inline constexpr double CastLead = .19;
 inline constexpr double Release = .655, PairLag = .153, FinishTime = 1.69;
 inline constexpr double PutDown = .657, SetRod = .273, TakePail = .337, LiftPail = .388;
 inline constexpr double PoleUp = .779, Rack = .206;

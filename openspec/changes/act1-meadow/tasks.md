@@ -23,6 +23,8 @@
 - [x] Keep scenery anchored on exits, carry the retreat through the turn and let the hero lead the camera through cleared rooms.
 - [x] Record an uninterrupted discovery, fishing trip and return to the next encounter. Check the transfer of the weapon and rod, the stationary shoreline and the route past the matching lantern.
 - [x] Attach the bucket to the solved hand on both walks, plant it during fishing and release each fish into the water inside it.
+- [x] Check the landing order of all 25 fish, rapid double catches, real menu interruptions and a second pond separated by a single kill.
+- [x] Check opponent health through identical and different encounters. Compare attack estimates and countdowns against the terminal display.
 - [x] Copy terminal rosters, single heroes and accounts with only shared progress into isolated Unreal profiles. Verify the original files and timestamps after play.
 - [x] Import and resume checkpoints from the full Act I playtest, then repeat with local saves.
 - [x] Verify real keyboard inputs and frame timing in the Mac game window. Compare full and reduced render resolutions with a full-resolution HUD.

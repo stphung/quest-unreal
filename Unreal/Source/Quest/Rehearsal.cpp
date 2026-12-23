@@ -8,6 +8,12 @@
 // The check consumes the same tick recordings as the visible rehearsals.
 void AMeadowHUD::TraceJourney(int Frame)
 {
+    const Trials::View *Screen = nullptr;
+    const auto LivePanel = Run.Object(TEXT("panel"));
+    const bool HasPage = ShownFrame->TryGetObjectField(TEXT("panel"), Screen);
+    if (LivePanel || HasPage)
+        UE_LOG(LogTemp, Display, TEXT("Quest menu %d %d %d %d"), Frame, int(bool(LivePanel)), int(HasPage),
+               int(HasPage && *Screen == LivePanel));
     if (Sheet)
         UE_LOG(LogTemp, Display, TEXT("Quest read book %d %d %d"), Frame, SheetPage, Reels.Num());
     const auto Foot = [&](bool Lead) {
@@ -215,7 +221,7 @@ void AMeadowHUD::Probe()
     // delay could coincide exactly with the darkest part of the crossing.
     // Leave Cadence, Go and Skyward on their own input clocks.
     if ((ProbeMode == TEXT("Panels") || ProbeMode == TEXT("New") || ProbeMode == TEXT("Import")) &&
-        Clock - PassageAt < .36)
+        (Clock - PassageAt < .36 || (Sheet && (FocusAmount < .995f || WorldFade > .05f))))
         return;
     if (ProbeMode == TEXT("Cadence"))
     {

@@ -7,6 +7,7 @@ test fixtures with QUEST_CAPTURE_FIXTURES=1. No live profiles are loaded.
 
 import argparse
 from dataclasses import dataclass
+from itertools import groupby
 import json
 import math
 import os
@@ -18,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TAKES = ROOT / "Saved" / "ArtReview"
 LOGS = ROOT / "Saved" / "Playtests"
 DEFAULT = ("Entrance", "Escape", "Pond", "Return", "Trail", "Room", "Handoff")
-TRIPS = ("FishingTrip", "SwiftPond", "SwiftReels")
+TRIPS = ("FishingTrip", "SwiftPond", "SwiftReels", "AnglerBook", "TwoPonds")
 TAG = "Quest route "
 
 
@@ -168,20 +169,25 @@ def check_pail(name, lines, samples, states):
     assert max(shared, default=(0,))[0] < 2., (name, "lost second grip", max(shared))
     assert max(moving, default=(0,))[0] < .1, (name, "bucket moved during catch", max(moving))
     if name in TRIPS:
-        # A fixed prop left on the dock would otherwise pass the resting
-        # and clearance checks. Both walks must carry it by the handle.
-        first, last = min(records), max(records)
-        # At the first fraction of lift, vertical displacement can be
-        # smaller than a millimeter. Use the exact logged resting height.
-        grounded = [i for i, row in records.items() if row[2] == dock[2]]
-        put, lift = min(grounded), max(grounded)
-        assert first < put < lift < last and shared, (name, "missing lift or set-down")
-        assert not records[first][-1] and records[last][-1], (name, "wrong contents on arrival or exit")
-        assert all(row[5] < .1 for i, row in records.items() if i < put or i > lift), (
-            name, "pole taken before set-down or held on departure")
-        assert all(math.dist(records[i][:3], dock) < .1 for i in range(put, lift + 1)), (
-            name, "bucket moved while fishing")
-        assert all(put < i < lift for i, row in records.items() if row[7]), (name, "fish before pail")
+        # Separate contiguous walks. No pail should wait on the second
+        # pier or carry the first spot's contents into the next session.
+        visits = [[s.frame for s in group] for present, group in groupby(samples, lambda s: s.rod) if present]
+        assert len(visits) == (2 if name == "TwoPonds" else 1), (name, "missing trip", len(visits))
+        for span in visits:
+            first, last = min(span), max(span)
+            # At the first fraction of lift, vertical displacement can be
+            # smaller than a millimeter. Use the exact resting height.
+            grounded = [i for i in span if records[i][2] == dock[2]]
+            assert grounded, (name, first, "no set-down")
+            put, lift = min(grounded), max(grounded)
+            assert first < put < lift < last and any(i in span for _, i in shared), (
+                name, first, "missing lift or set-down")
+            assert not records[first][-1] and records[last][-1], (name, first, "wrong arrival or exit contents")
+            assert all(records[i][5] < .1 for i in span if i < put or i > lift), (
+                name, "pole taken before set-down or held on departure")
+            assert all(math.dist(records[i][:3], dock) < .1 for i in range(put, lift + 1)), (
+                name, "bucket moved while fishing")
+            assert all(put < i < lift for i in span if records[i][7]), (name, first, "fish before pail")
     if name in TRIPS or name.startswith("Reel"):
         expected = [fish for v in states for fish, _ in v.get("catches", [])]
         entered = [fish for _, fish in sorted(submerged.items())]
@@ -277,15 +283,27 @@ def check(name, log, verbose=False):
     if name in TRIPS:
         # The real-time simulation caught the fish. Verify the entire
         # presentation, from an adventuring lane back to a live enemy.
-        assert len(seams) == 2, (name, seams)
-        into, out = seams[:2]
-        assert (samples[into].origin, samples[into].target) == (0, 1)
-        assert (samples[out].origin, samples[out].target) == (1, 0)
-        assert any(abs(s.angle) > 175 and s.rod for s in samples[into:out])
-        assert all(s.rod and not s.enemy for s in samples[into:out])
-        assert all(not s.rod for s in samples[:into] + samples[out:])
-        assert any(s.enemy for s in samples[out:] if s.travel >= 1)
+        piers = [i for i in seams if samples[i].rod != samples[i-1].rod]
+        assert len(piers) == (4 if name == "TwoPonds" else 2), (name, "pier cuts", piers)
+        for j in range(0, len(piers), 2):
+            into, out = piers[j:j+2]
+            end = piers[j+2] if j+2 < len(piers) else len(samples)
+            assert (samples[into].origin, samples[into].target) == (0, 1)
+            assert (samples[out].origin, samples[out].target) == (1, 0)
+            assert any(abs(s.angle) > 175 and s.rod for s in samples[into:out])
+            assert all(s.rod and not s.enemy for s in samples[into:out])
+            assert all(not s.rod for s in samples[out:end])
+            assert any(s.enemy for s in samples[out:end] if s.travel >= 1), (name, out, "no opponent between trips")
+        assert all(not s.rod for s in samples[:piers[0]])
         assert any(f.get("catches") for f in states)
+    if name == "AnglerBook":
+        # The actual Achievements screen closes just before the lethal
+        # tick. An old attack frame must never reopen it during recovery.
+        pages = [tuple(map(int, line.split("Quest menu ")[-1].split()))
+                 for line in lines if "Quest menu " in line]
+        expected = [(i, 1, 1, 1) for i in range(len(samples)) if states[i * 1000 // (30 * tick)]["panel"]]
+        assert pages == expected and pages, (name, "panel outlived input", pages[-1:], expected[-1:])
+        print(f"  open panel matches all {len(pages)} frames, closes on the finishing blow", flush=True)
     if name == "DryLand":
         assert seams and any(s.rod and abs(s.angle) > 175 for s in samples)
         assert all(not s.rod for s in samples[seams[0]:])
@@ -320,6 +338,6 @@ if __name__ == "__main__":
             parser.error(f"Missing recording {key}")
         path = LOGS / f"Walk-{key}.log" if args.logs else run(key, args.port)
         check(key, path, args.verbose)
-        if args.book or (args.fishing and key in TRIPS):
+        if args.book or (args.fishing and key in TRIPS and key != "AnglerBook"):
             overlay = LOGS / f"Book-{key}.log" if args.logs else run(key, args.port, read_book=True)
             check_book(key, path, overlay)

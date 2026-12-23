@@ -45,6 +45,18 @@ The renderer SHALL connect locations and encounters with animation that runs alo
 - **AND** each fish follows its hook from the water and drops into the bucket, including both fish in a pair
 - **AND** reading Character or Journey shows live information and preserves the catch and departure animations
 
+#### Scenario: Two nearby fishing spots
+
+- **WHEN** a kill reveals another spot during the previous return
+- **THEN** the hero finishes returning, faces the intervening opponent and carries an empty bucket onto the next pier before landing any new fish
+
+#### Scenario: Combat readouts during movement
+
+- **WHEN** a visible enemy is defeated and a second enemy arrives, even with the same name
+- **THEN** the first health bar empties before the next bar appears with its owner
+- **AND** combat estimates and next-hit clocks follow the terminal display
+- **AND** an attack or catch in progress cannot reopen a menu the player has closed
+
 #### Scenario: Dungeon
 
 - **WHEN** the player enters, changes rooms or exits

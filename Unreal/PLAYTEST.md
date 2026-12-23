@@ -83,13 +83,17 @@ The challenge check reads fourteen recorded victories and inspects the decisive 
 ```sh
 python3 Unreal/Tools/record.py
 python3 Unreal/Tools/record.py --journey
+python3 Unreal/Tools/record.py --encounters
 python3 Unreal/Tools/check_travel.py
+python3 Unreal/Tools/check_travel.py FieldSwitch SameName
 python3 Unreal/Tools/check_travel.py DryLand VictoryRoad MazeWalk QuickMaze
 python3 Unreal/Tools/check_strikes.py --verbose
 python3 Unreal/Tools/check_rigs.py
 ```
 
-The first two commands use the debug library. The additional travel takes come from the regression suite with recording enabled. The checks measure the root, both planted feet, scenery drift, overlap with attacks, visibility of scene changes and the gate. QuickMaze equips Sleipnir in a disposable test and uses the original auto-explorer. MazeWalk includes a reload with the key. Use `--logs` with the travel and strike checks to inspect an existing trace without opening the editor.
+The recording commands use the debug library. The additional travel takes come from the regression suite with recording enabled. The checks measure the root, both planted feet, scenery drift, overlap with attacks, visibility of scene changes and the gate. QuickMaze equips Sleipnir in a disposable test and uses the original auto-explorer. MazeWalk includes a reload with the key. Use `--logs` with the travel and strike checks to inspect an existing trace without opening the editor.
+
+In `FieldSwitch` and `SameName`, check the old health bar on the killing blow and the next opponent’s bar as it enters. The second take has two creatures with the same name. The combat display tests render the terminal’s status strip to compare its damage estimates and countdowns with the Unreal data. The original attack intervals, including bonuses, continue to drive combat.
 
 Review both walks along the pier. The hero should carry the empty bucket in, lower it onto the planks, fold the handle and reach for the rod. Follow the float as a fish comes out of the water. The fish should follow the hook, fall through the opening and disturb the water inside. On departure, watch the rod settle onto both supports and the hero lift the handle and carry the full bucket back toward the bank. Check the floor and the horizon during a room change. The character should go through the gate on victory or turn away from the surviving foe when retreating. A long return through cleared rooms should keep the same walking cadence. The gallery camera follows the character through stationary architecture.
 
@@ -114,12 +118,14 @@ After recording the trip and running the regression suite with capture enabled, 
 ```sh
 python3 Unreal/Tools/check_travel.py SwiftPond --book
 python3 Unreal/Tools/check_travel.py --fishing
-python3 Unreal/Tools/clip.py SwiftPond --smooth
+python3 Unreal/Tools/clip.py SwiftPond TwoPonds --smooth
 ```
 
 `SwiftPond` depletes a spot while the hero is still setting up. `SwiftReels` includes two double catches close together. Both use actual equipment, Garden and Dock bonuses in a disposable account. The Rust session awards each fish on its original tick. When both hands are busy, the animation waits for the rod.
 
-The full check covers three round trips, a final catch on departure and all 25 species in recorded pairs. It measures both wrists against the hinged handle, clearance from boots and legs, the resting position on deck and the order of the rod transfers. For each round trip it repeats the same ticks while opening and closing Character and Journey, then compares the motion to the uninterrupted trace.
+In `AnglerBook`, the real Achievements screen opens before the last pair and closes on the next killing blow. The recording test checks the rewards against uninterrupted play. The Unreal check compares every frame of the displayed menu against the actual panel. In `TwoPonds`, the first kill on the trail uncovers a second spot. Both walks must include a set-down and a lift, with an actual field opponent in between.
+
+The full check adds the final catch on departure and all 25 species in recorded pairs. It measures both wrists against the hinged handle, clearance from boots and legs, the resting position on deck and the order of the rod transfers. It also checks the vertices of every fish as it crosses the rim and compares the order with the awards. The trips without a recorded menu run again while opening and closing Character and Journey. Their motion traces must match.
 
 Use the name of any continuous recording in place of `FishingTrip`. By default, the exporter renders the recorded Quest ticks at 30 fps using native resolution. Use `--smooth` to match the play launcher, `--trim 4` to omit four frames at each end, or `--frames` for challenge recordings already sampled at 30 fps. Challenge frames and the regular Quest tick are different time units.
 

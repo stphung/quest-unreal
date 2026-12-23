@@ -200,6 +200,7 @@ class AMeadowHUD : public AHUD
     void DressChamber(FIntPoint Here, bool Entering, bool Animate);
     void ChamberPose(bool Inside, float Door);
     static constexpr float ContactTime = Rowan::Contact;
+    static constexpr float Recovery = .77f, LongestRoute = 1.031f;
     float ArrivalDuration = 1.096f, ApproachStride = 182.f;
     Rowan::Crossing WalkPath;
     bool OnLocation = false, WaitingRoom = false, AtRoster = false;

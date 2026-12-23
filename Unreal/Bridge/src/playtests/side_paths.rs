@@ -23,6 +23,8 @@ use rand::{rngs::StdRng, SeedableRng};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, os::unix::fs::DirBuilderExt, path::PathBuf};
 
+#[path = "chained_fishing.rs"]
+mod chained_fishing;
 #[path = "swift_fishing.rs"]
 mod swift_fishing;
 

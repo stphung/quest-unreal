@@ -147,7 +147,7 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                     // Keep the walk's cadence. Plant, crouch and set down
                     // the bucket before taking the pole off its supports.
                     WalkPath = {0, .54f, .267f, -8.f + Bend, 0, SwiftAngler ? 2.f : 3.f};
-                    TravelDuration = 4.11f / (SwiftAngler ? Meadow::Angling::SwiftTempo : 1.f);
+                    TravelDuration = Meadow::Angling::ApproachSeconds / (SwiftAngler ? Meadow::Angling::SwiftTempo : 1.f);
                 }
                 else if (FromScene.Z == 2)
                 {
@@ -167,9 +167,9 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                     WalkPath = {0, 1, .50f, Bend, Pace.FRandRange(-6.f, 8.f), 3};
                     TravelDuration = 2.37f;
                 }
-                TravelDuration *= Pace.FRandRange(.977f, 1.031f);
+                TravelDuration *= Pace.FRandRange(.977f, LongestRoute);
             }
-            const float Recover = Retreating ? .64f : .77f;
+            const float Recover = Retreating ? .64f : Recovery;
             TravelStart =
                 !Live ? Clock - 10 : Clock + FMath::Max(0.f, Recover - FMath::Min(HitTime, HurtTime));
             OnLocation = false;
