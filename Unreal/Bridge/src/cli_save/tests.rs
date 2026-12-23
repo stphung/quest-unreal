@@ -93,7 +93,7 @@ fn contents(path: &Path) -> BTreeMap<OsString, (Stamp, Vec<u8>)> {
 
 fn corpus(name: &str) -> Vec<u8> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/saves/v1")
+        .join("../../QuestCore/tests/fixtures/saves/v1")
         .join(name);
     fs::read(path).unwrap()
 }

@@ -29,6 +29,10 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 cd "$(dirname "$0")"
+if [[ ! -f ../QuestCore/src/lib.rs ]]; then
+    echo 'QuestCore is missing. From the quest-unreal repository root, run git submodule update --init QuestCore.' >&2
+    exit 1
+fi
 engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.9}/Engine"
 project="$PWD/Quest.uproject"
 editor="$engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"

@@ -22,7 +22,7 @@ fn stamp(key: &str, tool: &str, args: &[&str]) -> String {
 fn main() {
     // Stamp the inputs actually being compiled. A new test movie, profile,
     // or progress report is unrelated to the player library.
-    for source in ["build.rs", "Cargo.toml", "lib.rs", "../../../src"] {
+    for source in ["build.rs", "Cargo.toml", "lib.rs", "../../../QuestCore/src"] {
         println!("cargo:rerun-if-changed={source}");
     }
     let commit = stamp("BUILD_COMMIT", "git", &["rev-parse", "--short=7", "HEAD"]);

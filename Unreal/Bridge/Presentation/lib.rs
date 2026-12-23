@@ -2,17 +2,17 @@
 //! overlay and event dispatch for use by the Unreal bridge.
 pub use chess_engine;
 pub use ratatui;
-#[path = "../../../src/achievements/mod.rs"]
+#[path = "../../../QuestCore/src/achievements/mod.rs"]
 pub mod achievements;
-#[path = "../../../src/ascension/mod.rs"]
+#[path = "../../../QuestCore/src/ascension/mod.rs"]
 pub mod ascension;
-#[path = "../../../src/challenges/mod.rs"]
+#[path = "../../../QuestCore/src/challenges/mod.rs"]
 pub mod challenges;
-#[path = "../../../src/character/mod.rs"]
+#[path = "../../../QuestCore/src/character/mod.rs"]
 pub mod character;
-#[path = "../../../src/combat/mod.rs"]
+#[path = "../../../QuestCore/src/combat/mod.rs"]
 pub mod combat;
-#[path = "../../../src/core/mod.rs"]
+#[path = "../../../QuestCore/src/core/mod.rs"]
 mod quest_core;
 pub mod core {
     pub use crate::quest_core::*;
@@ -52,43 +52,43 @@ pub mod core {
         }
     }
 }
-#[path = "../../../src/deep/mod.rs"]
+#[path = "../../../QuestCore/src/deep/mod.rs"]
 pub mod deep;
-#[path = "../../../src/dungeon/mod.rs"]
+#[path = "../../../QuestCore/src/dungeon/mod.rs"]
 pub mod dungeon;
-#[path = "../../../src/enhancement/mod.rs"]
+#[path = "../../../QuestCore/src/enhancement/mod.rs"]
 pub mod enhancement;
-#[path = "../../../src/fishing/mod.rs"]
+#[path = "../../../QuestCore/src/fishing/mod.rs"]
 pub mod fishing;
-#[path = "../../../src/fixtures.rs"]
+#[path = "../../../QuestCore/src/fixtures.rs"]
 pub mod fixtures;
-#[path = "../../../src/god_items/mod.rs"]
+#[path = "../../../QuestCore/src/god_items/mod.rs"]
 pub mod god_items;
-#[path = "../../../src/haven/mod.rs"]
+#[path = "../../../QuestCore/src/haven/mod.rs"]
 pub mod haven;
-#[path = "../../../src/history/mod.rs"]
+#[path = "../../../QuestCore/src/history/mod.rs"]
 pub mod history;
-#[path = "../../../src/input/mod.rs"]
+#[path = "../../../QuestCore/src/input/mod.rs"]
 pub mod input;
-#[path = "../../../src/items/mod.rs"]
+#[path = "../../../QuestCore/src/items/mod.rs"]
 pub mod items;
-#[path = "../../../src/loom/mod.rs"]
+#[path = "../../../QuestCore/src/loom/mod.rs"]
 pub mod loom;
-#[path = "../../../src/main_helpers/mod.rs"]
+#[path = "../../../QuestCore/src/main_helpers/mod.rs"]
 pub mod main_helpers;
-#[path = "../../../src/power_cores/mod.rs"]
+#[path = "../../../QuestCore/src/power_cores/mod.rs"]
 pub mod power_cores;
-#[path = "../../../src/stormglass/mod.rs"]
+#[path = "../../../QuestCore/src/stormglass/mod.rs"]
 pub mod stormglass;
-#[path = "../../../src/tick_events.rs"]
+#[path = "../../../QuestCore/src/tick_events.rs"]
 pub mod tick_events;
-#[path = "../../../src/ui/mod.rs"]
+#[path = "../../../QuestCore/src/ui/mod.rs"]
 pub mod ui;
-#[path = "../../../src/utils/mod.rs"]
+#[path = "../../../QuestCore/src/utils/mod.rs"]
 pub mod utils;
-#[path = "../../../src/vessel/mod.rs"]
+#[path = "../../../QuestCore/src/vessel/mod.rs"]
 pub mod vessel;
-#[path = "../../../src/zones/mod.rs"]
+#[path = "../../../QuestCore/src/zones/mod.rs"]
 pub mod zones;
 
 // Re-export commonly used types at crate root for convenience
@@ -111,12 +111,12 @@ pub use haven::{Haven, HavenBonusType, HavenBonuses, HavenRoomId};
 pub use items::{Equipment, EquipmentSlot, Item, Rarity};
 
 // The terminal's sprite selector supplies the original monster archetype.
-#[path = "../../../src/ui/enemy_sprite_data.rs"]
+#[path = "../../../QuestCore/src/ui/enemy_sprite_data.rs"]
 mod enemy_sprite_data;
-#[path = "../../../src/ui/enemy_sprites.rs"]
+#[path = "../../../QuestCore/src/ui/enemy_sprites.rs"]
 pub mod enemy_sprites;
-#[path = "../../../src/ui/fracture_sprites_1.rs"]
+#[path = "../../../QuestCore/src/ui/fracture_sprites_1.rs"]
 mod fracture_sprites_1;
-#[path = "../../../src/ui/fracture_sprites_2.rs"]
+#[path = "../../../QuestCore/src/ui/fracture_sprites_2.rs"]
 mod fracture_sprites_2;
 pub use chrono;

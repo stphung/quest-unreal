@@ -10,7 +10,7 @@ Open [Act I progress](Progress.html) in a browser to see what is playable, what 
 
 ## Start playing
 
-Use Unreal Engine 5.9, Xcode with Metal and Rust with Cargo. If Unreal lives outside `/Users/Shared/Epic Games/UE_5.9`, set `UE_ROOT` to the folder containing `Engine`. Run all commands from the repository root.
+Use Unreal Engine 5.9, Xcode with Metal and Rust with Cargo. If Unreal lives outside `/Users/Shared/Epic Games/UE_5.9`, set `UE_ROOT` to the folder containing `Engine`. Run all commands from the repository root. After cloning or pulling changes to the Quest pin, run `git submodule update --init QuestCore`. See the [repository guide](../README.md) for the two-project workflow.
 
 ```sh
 ./Unreal/play.sh

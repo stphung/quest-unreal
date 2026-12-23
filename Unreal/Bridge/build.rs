@@ -18,7 +18,7 @@ fn section<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
 // overlay renderer remains the only owner of refresh, selection and time.
 fn loom_helpers(output: &std::path::Path) {
     let read = |name: &str| {
-        let file = format!("../../src/ui/{name}.rs");
+        let file = format!("../../QuestCore/src/ui/{name}.rs");
         println!("cargo:rerun-if-changed={file}");
         fs::read_to_string(file).unwrap()
     };
@@ -102,8 +102,8 @@ fn recipe_window(build: &BuildState, cursor_row: usize, avail_h: usize) -> std::
 // Keep the Storm Leviathan's illustrated health and narrative in step
 // with the fishing scene. These display helpers are private in Quest.
 fn decision_helpers(output: &std::path::Path) {
-    let fishing = "../../src/ui/fishing_scene.rs";
-    let prestige = "../../src/ui/stats_prestige.rs";
+    let fishing = "../../QuestCore/src/ui/fishing_scene.rs";
+    let prestige = "../../QuestCore/src/ui/stats_prestige.rs";
     println!("cargo:rerun-if-changed={fishing}");
     println!("cargo:rerun-if-changed={prestige}");
     let stages = fs::read_to_string(fishing).unwrap();
@@ -126,7 +126,7 @@ fn decision_helpers(output: &std::path::Path) {
 
     // Keep Journey's visible horizon, boss completion and first unmet gates
     // identical to the terminal HUD, including after prestige resets.
-    let stats_path = "../../src/ui/stats_panel.rs";
+    let stats_path = "../../QuestCore/src/ui/stats_panel.rs";
     println!("cargo:rerun-if-changed={stats_path}");
     let stats = fs::read_to_string(stats_path).unwrap();
     let counts = section(
@@ -156,7 +156,7 @@ fn decision_helpers(output: &std::path::Path) {
 // archetype guidance and countdowns do not become independent balance tables.
 fn deep_helpers(output: &std::path::Path) {
     let read = |name: &str| {
-        let file = format!("../../src/ui/deep_{name}.rs");
+        let file = format!("../../QuestCore/src/ui/deep_{name}.rs");
         println!("cargo:rerun-if-changed={file}");
         fs::read_to_string(file).unwrap()
     };
@@ -166,7 +166,7 @@ fn deep_helpers(output: &std::path::Path) {
     let events = read("events");
     let shared = read("shared");
     let scene = read("scene");
-    let input = "../../src/input/deep_input.rs";
+    let input = "../../QuestCore/src/input/deep_input.rs";
     println!("cargo:rerun-if-changed={input}");
     let inputs = fs::read_to_string(input).unwrap();
     let mut code = String::new();
@@ -261,7 +261,7 @@ fn consequence(choice:&EventChoice) -> String {{
 // countdown labels. No second RNG, spending path or animation clock.
 fn exchange_helpers(output: &std::path::Path) {
     let read = |file: &str| {
-        let file = format!("../../src/{file}.rs");
+        let file = format!("../../QuestCore/src/{file}.rs");
         println!("cargo:rerun-if-changed={file}");
         fs::read_to_string(file).unwrap()
     };
@@ -406,7 +406,7 @@ fn reveal_amount(i:usize,phase_elapsed:u128)->Option<f64>{{
 // anchored to the exact main-loop block included for Soulforge settlement.
 fn haven_forge_helpers(output: &std::path::Path, forge: &str) {
     let read = |name: &str| {
-        let file = format!("../../src/ui/{name}.rs");
+        let file = format!("../../QuestCore/src/ui/{name}.rs");
         println!("cargo:rerun-if-changed={file}");
         fs::read_to_string(file).unwrap()
     };
@@ -508,12 +508,12 @@ fn main() {
     exchange_helpers(&output);
     deep_helpers(&output);
     decision_helpers(&output);
-    println!("cargo:rerun-if-changed=../../src/main.rs");
-    println!("cargo:rerun-if-changed=../../src/main_helpers/update.rs");
+    println!("cargo:rerun-if-changed=../../QuestCore/src/main.rs");
+    println!("cargo:rerun-if-changed=../../QuestCore/src/main_helpers/update.rs");
     // The art test enumerates the actual name tables, including the
     // dungeon suffixes private to the original random name generator.
-    println!("cargo:rerun-if-changed=../../src/combat/enemy_generation.rs");
-    let roster = fs::read_to_string("../../src/combat/enemy_generation.rs").unwrap();
+    println!("cargo:rerun-if-changed=../../QuestCore/src/combat/enemy_generation.rs");
+    let roster = fs::read_to_string("../../QuestCore/src/combat/enemy_generation.rs").unwrap();
     let lists = section(
         &roster,
         "fn get_zone_enemy_prefixes(",
@@ -523,19 +523,19 @@ fn main() {
     fs::write(output.join("roster.rs"), format!("{lists}\nfn dungeon_words() -> (Vec<&'static str>,Vec<&'static str>,Vec<&'static str>) {{ {dungeon} (prefixes.to_vec(),roots.to_vec(),suffixes.to_vec()) }}")).unwrap();
     // The original input handler owns this dismissal delay. The board uses
     // it only to show when the next keypress will return to the adventure.
-    let input = "../../src/input/minigame_input.rs";
+    let input = "../../QuestCore/src/input/minigame_input.rs";
     println!("cargo:rerun-if-changed={input}");
     let handler = fs::read_to_string(input).unwrap();
     let cooldown = section(&handler, "const GAME_OVER_COOLDOWN:", ";");
     fs::write(output.join("result_time.rs"), format!("{cooldown};")).unwrap();
-    let terminal = fs::read_to_string("../../src/main.rs").unwrap();
+    let terminal = fs::read_to_string("../../QuestCore/src/main.rs").unwrap();
     // Keep the wall-clock gap test in sync with the terminal's suspension
     // detector. Its tick timers and save destinations belong to the host.
     let suspended = section(&terminal, "if elapsed_since_save > ", "&& !matches!(")
         .strip_prefix("if ")
         .unwrap();
     fs::write(output.join("suspended.rs"), suspended).unwrap();
-    let loader = fs::read_to_string("../../src/main_helpers/update.rs").unwrap();
+    let loader = fs::read_to_string("../../QuestCore/src/main_helpers/update.rs").unwrap();
     let slots = loader
         .lines()
         .find(|s| s.trim().starts_with("let has_create_slot = "))

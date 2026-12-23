@@ -1,0 +1,3 @@
+[submodule "QuestCore"]
+	path = QuestCore
+	url = https://github.com/stphung/quest.git

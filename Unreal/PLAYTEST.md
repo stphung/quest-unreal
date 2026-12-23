@@ -45,8 +45,8 @@ The first command builds the debug library used by the Python session checks. Th
 For independent compatibility checks, generate saves with the terminal game's own executable. After building with the launcher, pass `--release` to `check_session.py` and `replay_ascent.py` to test the exact Rust library used for normal play. Both default to the debug library.
 
 ```sh
-cargo build --locked --bin mkstate
-python3 Unreal/Tools/check_session.py --mkstate target/debug/mkstate
+cargo build --manifest-path QuestCore/Cargo.toml --bin mkstate
+python3 Unreal/Tools/check_session.py --mkstate QuestCore/target/debug/mkstate
 ```
 
 This test generates a full roster in a temporary folder, opens a copy of each hero, plays, saves, and reimports a single hero in another account. It checks all seven equipment names, identity, rank, XP, level and location, then verifies that every original file kept its contents and modification time. Use the actual executable path if Cargo builds into a custom target directory.

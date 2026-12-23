@@ -24,8 +24,8 @@ work.mkdir(exist_ok=True)
 run = opts.resume.resolve() if opts.resume else Path(tempfile.mkdtemp(dir=base, prefix="run-"))
 assert run.parent == base and run.name.startswith("run-") and run.is_dir()
 print("Ascent playtest", run, flush=True)
-for rel in ["src", "Unreal/Bridge/src", "Unreal/Bridge/Presentation",
-            "Unreal/Bridge/Cargo.lock", "Unreal/Bridge/Cargo.toml", "build.rs", "Unreal/Bridge/build.rs"]:
+for rel in ["QuestCore/src", "Unreal/Bridge/src", "Unreal/Bridge/Presentation",
+            "Unreal/Bridge/Cargo.lock", "Unreal/Bridge/Cargo.toml", "QuestCore/build.rs", "Unreal/Bridge/build.rs"]:
     target = root / rel
     for src in (target.rglob("*") if target.is_dir() else [target]):
         if not src.is_file():
@@ -37,7 +37,7 @@ for rel in ["src", "Unreal/Bridge/src", "Unreal/Bridge/Presentation",
                 shutil.copyfile(src, dest)
             continue
         code = src.read_text()
-        if rel == "build.rs":
+        if rel == "QuestCore/build.rs":
             # No Git repository is created in the disposable tree.
             code = code.replace("rerun-if-changed=.git/HEAD","rerun-if-changed=lib.rs")
         # build.rs also emits Rust that is compiled as part of the
