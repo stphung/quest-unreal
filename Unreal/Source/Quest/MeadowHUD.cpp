@@ -33,6 +33,7 @@ void AMeadowHUD::DrawHUD()
     if (!Canvas)
         return;
     DrawInterface();
+    DrawPassage();
     FString Warning;
     if (!Ready || !Run.Frame || !Run.Frame->TryGetStringField(TEXT("saveWarning"), Warning) || Warning.IsEmpty())
         return;

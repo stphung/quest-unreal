@@ -67,9 +67,9 @@ class Board
     P Origin;
     double Scale;
     TArray<FCanvasUVTri> Batch;
-    void Flush();
 
   public:
+    void Flush();
     const FJsonObject &D;
     Memory &History;
     double Now, TickSeconds;

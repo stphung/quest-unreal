@@ -198,6 +198,13 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> CounterSparks;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> EnemySkin;
     Trials::View ShownFrame, LastGameFrame;
+    Trials::View LensFrame;
+    FName Doorway;
+    Trials::C PassageHue = Trials::Sun;
+    double PassageAt = -10, IrisSpin = 0, IrisAngle = 0;
+    uint32 Passages = 0;
+    void PassagePose();
+    void DrawPassage();
     TArray<QuestCombat::Impact> Blows;
     TArray<QuestCombat::Number> Numbers;
     TArray<QuestCombat::Notice> Messages;

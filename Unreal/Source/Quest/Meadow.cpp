@@ -580,6 +580,7 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
 void AMeadowHUD::Pose()
 {
     CombatPose();
+    PassagePose();
     TGuardValue<Trials::View> Presentation(Run.Frame, ShownFrame);
     // Track sideways to frame the hero in the open half of a decision or
     // roster. The perspective change happens entirely in presentation time.
@@ -1141,6 +1142,9 @@ void AMeadowHUD::Tick(float Dt)
             Viewport->TryKey(EKeys::Escape, 0, true);
         Viewport->Drain(Pending);
     }
+    // A key through a scene change always takes effect on the new screen.
+    if (!Pending.IsEmpty())
+        PassageAt = -10;
     bool Resumed = false;
     auto CheckWake = [&]() {
         if (!Run.Flag(TEXT("resumed")))
