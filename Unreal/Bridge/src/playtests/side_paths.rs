@@ -23,6 +23,9 @@ use rand::{rngs::StdRng, SeedableRng};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, os::unix::fs::DirBuilderExt, path::PathBuf};
 
+#[path = "swift_fishing.rs"]
+mod swift_fishing;
+
 fn keys(s: &mut Session, sequence: &str) {
     s.with_files(|s| {
         for key in sequence.split_ascii_whitespace() {
