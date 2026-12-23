@@ -131,6 +131,14 @@ python3 Unreal/Tools/clip.py FishingTrip --smooth
 
 The recorder plays a disposable character and retains consecutive ticks before, during and after a fishing encounter. It rejects interruptions such as a menu opening during the trip. The catch and location depend on Quest’s random draws. A second recording replaces `Unreal/Saved/ArtReview/FishingTrip.json`. The exporter writes a numbered MP4 if a movie already exists. Find the movie and its render log under `Unreal/Saved/Clips`. Temporary render frames are removed after encoding.
 
+For a closer view of the grip, line, bucket and foot placement, export the F2 view at native resolution. This leaves the arrival and exit fades in the movie. Keep the HUD visible for menu and challenge recordings.
+
+```sh
+python3 Unreal/Tools/clip.py FishingTrip --clean --height 1440
+```
+
+This writes `FishingTrip-Clean.mp4` at 2560 × 1440. The exporter verifies the decoded dimensions and frame count. The default stays at 1600 × 900 with the HUD on. The render uses a temporary PNG sequence, so longer or larger takes need more free space.
+
 ### Check quick catches and interrupted views
 
 After recording the trip and running the regression suite with capture enabled, try the following checks. They run the editor without rendering images. To recheck existing logs in seconds, append `--logs` to either travel command.

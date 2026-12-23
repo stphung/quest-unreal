@@ -476,6 +476,8 @@ void AMeadowHUD::BeginPlay()
             // frames in Screenshots and no reuse of another recording.
             if (!Sequence.StartsWith(TEXT("Render_")) || Sequence != TakeName)
                 return;
+            // Use the player's F2 view without suppressing the scene fade.
+            HiddenUI = FParse::Param(FCommandLine::Get(), TEXT("QuestClean"));
             const FString Folder = FPaths::ProjectSavedDir() / TEXT("Clips") / Sequence;
             Path = Folder / TEXT("take.json");
             Sequence = FPaths::ConvertRelativePathToFull(Folder / TEXT("frame"));
