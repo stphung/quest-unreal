@@ -17,6 +17,8 @@ Already playing? Press **Tab** on **Choose a hero** or the first **Create a hero
 3. Press **Enter** to review, then **Enter** again to create the copy. **Esc** backs out.
 4. Choose a hero with **Up/Down** and press **Enter** to play. Opening that hero applies eligible offline progress. Play before renaming because a rename resets the save time.
 
+If you deleted your last hero in terminal Quest, choose the original folder with **O**. The preview will say **Shared progress only** if the folder contains just the recognized account files. Review the systems listed, create the copy and name a new hero. Your shared unlocks carry over. An unreadable or unsupported hero file in a folder with no usable heroes can prevent this option.
+
 The default folder is `~/.quest`. If configured, `QUEST_CLI_DIR` takes priority over `QUEST_DIR`. You can also supply a folder or file directly with `./Unreal/play.sh --import-cli "$HOME/Downloads/My hero.json"`.
 
 ## Switch accounts

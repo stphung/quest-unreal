@@ -169,9 +169,11 @@ impl Library {
                 .preview
                 .as_ref()
                 .map(cli_save::Snapshot::preview)
-                .unwrap_or_else(|| json!({"heroes":[],"shared":[],"warnings":[]}))
+                .unwrap_or_else(
+                    || json!({"heroes":[],"shared":[],"sharedOnly":false,"warnings":[]}),
+                )
         } else {
-            json!({"heroes":picker.rows[picker.cursor].heroes,"shared":[],"warnings":[]})
+            json!({"heroes":picker.rows[picker.cursor].heroes,"shared":[],"sharedOnly":false,"warnings":[]})
         };
         Some(
             json!({"cursor":picker.cursor,"rows":rows,"import":importing,
@@ -383,7 +385,16 @@ impl Session {
             if !persisted {
                 lobby.warning = "Account opened. Choose it again next launch with Tab.".into();
             } else if copied {
-                lobby.notice = "CLI copy ready. Choose a hero to continue.".into();
+                lobby.notice = if picker
+                    .preview
+                    .as_ref()
+                    .is_some_and(cli_save::Snapshot::shared_only)
+                {
+                    "CLI progress copied. Create a hero to continue."
+                } else {
+                    "CLI copy ready. Choose a hero to continue."
+                }
+                .into();
             }
         }
         library.picker = None;

@@ -44,6 +44,7 @@ void Board::Accounts()
     const auto &Heroes = Details->GetArrayField(TEXT("heroes"));
     const auto &Shared = Details->GetArrayField(TEXT("shared"));
     const auto &Warnings = Details->GetArrayField(TEXT("warnings"));
+    const bool SharedOnly = Copy && Enabled && Heroes.IsEmpty() && !Shared.IsEmpty();
     const C Ink = Confirm ? Sun : Sea;
     Fade(0, 0, 1600, 900, A(Dye(0x050d19), .90), A(Dye(0x0b0d1a), .981));
     Light({1352, 255}, 795, 768, Dye(0x1c4659, .42));
@@ -118,6 +119,13 @@ void Board::Accounts()
                  X + 686, Y, 18, Mute, true, false, 135);
         }
     }
+    else if (SharedOnly)
+    {
+        Tome(*this, {760, 410}, 37, Ink, false);
+        Text(TEXT("Shared progress only"), X + 130, 378, 26, Sun);
+        Wrap(TEXT("There are no heroes in this folder. Create a hero after importing to continue with these unlocks."),
+             X + 130, 425, 20, Ivory, W - 155, 29);
+    }
     else if (!Copy && Enabled)
         Text(TEXT("No heroes yet"), X, 385, 22, Mute);
     else if (!Copy)
@@ -173,7 +181,7 @@ void Board::Accounts()
                      X, Y, 17, Sun);
         }
         else
-            Text(Confirm ? TEXT("Choose a hero after copying to apply offline progress.")
+            Text(Confirm && !SharedOnly ? TEXT("Choose a hero after copying to apply offline progress.")
                          : TEXT("Each import creates a separate account."),
                  X, 635, 20, Ink, false, true, W);
         Text(TEXT("Your CLI files and existing heroes stay untouched."), X, 730, 19, Ivory, false, false, W);

@@ -229,7 +229,7 @@ impl Folder {
         Ok(())
     }
 
-    fn json_names(&self, profile: bool) -> Result<Vec<OsString>, String> {
+    pub(super) fn json_names(&self, profile: bool) -> Result<Vec<OsString>, String> {
         let mut names = Vec::new();
         let error = "Cannot list the CLI save folder.";
         for entry in fs::read_dir(&self.path).map_err(|_| error)? {

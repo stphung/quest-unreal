@@ -319,6 +319,8 @@ void AMeadowHUD::DrawInterface()
             else
             {
                 const FString Name = Folio.S(TEXT("name"));
+                if (Creating && Folio.B(TEXT("firstLaunch")))
+                    Folio.Wrap(Folio.S(TEXT("notice")), 898, 267, 21, Jade, 635, 28);
                 if (!Creating && Heroes.IsValidIndex(Cursor))
                 {
                     const auto Hero = Heroes[Cursor]->AsObject();

@@ -497,6 +497,146 @@ fn import(game: &mut crate::Session) -> PathBuf {
 }
 
 #[test]
+fn shared_only_cli_account_survives_import_creation_and_reopen() {
+    let homes = Homes::new();
+    homes.campaign();
+    let manager = CharacterManager::with_dir(homes.cli.clone()).unwrap();
+    manager.delete_character("iris_frost.json").unwrap();
+    assert!(manager.list_characters().unwrap().is_empty());
+    let original = contents(&homes.cli);
+    assert_eq!(original.len(), SHARED.len());
+
+    // Give the local account the same name as the future new hero.
+    let local = CharacterManager::with_dir(homes.root.clone()).unwrap();
+    local.save_character(&fixtures::fresh("Rowan", 0)).unwrap();
+    let existing = contents(&homes.root);
+    let mut game = roster(&homes);
+    let preview = press(&mut game, "Tab");
+    let row = &preview["panel"]["accounts"];
+    assert_eq!(row["enabled"], true);
+    assert_eq!(row["details"]["sharedOnly"], true);
+    assert_eq!(row["details"]["heroes"], json!([]));
+    assert_eq!(row["details"]["missing"], json!([]));
+    assert_eq!(row["details"]["warnings"], json!([]));
+    assert_eq!(
+        row["details"]["shared"].as_array().unwrap().len(),
+        SHARED.len()
+    );
+    let confirm = press(&mut game, "Enter");
+    assert_eq!(confirm["panel"]["accounts"]["confirm"], true);
+    assert_eq!(contents(&homes.root), existing);
+    assert_eq!(fs::read_dir(&homes.root).unwrap().count(), existing.len());
+
+    let opened = press(&mut game, "Enter");
+    let lobby = &opened["panel"]["lobby"];
+    assert_eq!(lobby["page"], "create");
+    assert_eq!(lobby["firstLaunch"], true);
+    assert_eq!(lobby["canSwitch"], true);
+    assert_eq!(lobby["readOnly"], false);
+    assert_eq!(lobby["enhancements"][1], 8);
+    assert!(lobby["notice"].as_str().unwrap().contains("Create a hero"));
+    let dir = game.with_files(|_| quest::core::paths::get_quest_dir().unwrap());
+    assert_eq!(dir.parent(), Some(homes.root.as_path()));
+    assert_eq!(fs::metadata(&dir).unwrap().mode() & 0o777, 0o700);
+    let imported = contents(&dir);
+    assert_eq!(imported.len(), original.len());
+    for (name, (stamp, data)) in &original {
+        let (copy, bytes) = &imported[name];
+        assert_ne!(copy.id, stamp.id);
+        assert_eq!(bytes, data);
+        assert_eq!(fs::metadata(dir.join(name)).unwrap().mode() & 0o777, 0o600);
+    }
+
+    for c in "Rowan".chars() {
+        press(&mut game, &format!("Text:{c}"));
+    }
+    let named = press(&mut game, "Enter");
+    assert_eq!(named["panel"]["lobby"]["heroes"][0]["name"], "Rowan");
+    let mut created = contents(&dir);
+    assert!(created.remove(OsStr::new("rowan.json")).is_some());
+    assert_eq!(created, imported, "creating a hero touched shared files");
+    let first = press(&mut game, "Enter");
+    assert_eq!(first["hero"], "Rowan");
+    assert_eq!(first["level"], 1);
+    assert_eq!(first["saveWarning"], "");
+    assert_ne!(
+        game.state.character_id,
+        local.load_character("rowan.json").unwrap().character_id
+    );
+    drop(game);
+
+    let mut game = roster(&homes);
+    assert_eq!(press(&mut game, "Enter")["hero"], "Rowan");
+    assert_eq!(game.achievements.total_kills, 986);
+    assert!(game.haven.discovered);
+    assert_eq!(game.enhancement.levels[1], 8);
+    assert_eq!(game.deep.prestige.active_missions.len(), 1);
+    assert_eq!(game.loom.persistent.shuttles.len(), 1);
+    assert_eq!(contents(&homes.cli), original);
+    assert_eq!(contents(&homes.root), existing);
+    if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
+        let out = Path::new("../Saved/ArtReview");
+        fs::create_dir_all(out).unwrap();
+        let mut frames = json!({"SharedPreview":preview,"SharedConfirm":confirm,
+            "SharedCreate":opened,"SharedHero":named});
+        for label in ["SharedPreview", "SharedConfirm"] {
+            frames[label]["panel"]["accounts"]["source"] = json!("~/.quest");
+        }
+        fs::write(out.join("SharedAccount.json"), frames.to_string()).unwrap();
+    }
+}
+
+#[test]
+fn shared_only_requires_valid_account_data_and_no_skipped_heroes() {
+    let homes = Homes::new();
+    assert!(inspect(&homes.cli).is_err());
+    let shared = homes.cli.join("achievements.json");
+    fs::write(&shared, b"{").unwrap();
+    assert!(inspect(&homes.cli).is_err());
+    fs::write(&shared, corpus("achievements.json")).unwrap();
+    assert!(
+        inspect(&shared).is_err(),
+        "a shared file alone is not a hero"
+    );
+    let clean = inspect(&homes.cli).unwrap();
+    assert_eq!(clean.preview()["shared"], json!(["Achievements"]));
+    assert!(clean.shared_only());
+    fs::write(homes.cli.join(".cloud.json"), b"ignored private settings").unwrap();
+    assert!(inspect(&homes.cli).unwrap().shared_only());
+    let hidden = homes.cli.join(".scout.json");
+    fs::write(&hidden, corpus("fresh.json")).unwrap();
+    assert!(inspect(&homes.cli).is_err(), "hidden hero");
+    fs::remove_file(hidden).unwrap();
+    let hero = homes.save("Scout");
+    assert!(
+        clean.publish(&homes.root).is_err(),
+        "new hero since preview"
+    );
+    assert_eq!(inspect(&homes.cli).unwrap().preview()["sharedOnly"], false);
+    edit(&hero, |v| v["vessel_launched"] = json!(true));
+    assert!(inspect(&homes.cli).is_err(), "unsupported hero");
+    for bad in [
+        b"{".as_slice(),
+        b"{}",
+        br#"{"character_id":"truncated"}"#,
+        br#"{"character_name":"Scout"}"#,
+    ] {
+        fs::write(&hero, bad).unwrap();
+        let before = contents(&homes.cli);
+        assert!(inspect(&homes.cli).is_err());
+        let mut game = roster(&homes);
+        assert_eq!(
+            press(&mut game, "Tab")["panel"]["accounts"]["enabled"],
+            false
+        );
+        press(&mut game, "Enter");
+        press(&mut game, "Enter");
+        assert_eq!(contents(&homes.cli), before);
+        assert_eq!(fs::read_dir(&homes.root).unwrap().count(), 0);
+    }
+}
+
+#[test]
 fn unsafe_roots_and_ancestors_are_never_created_or_opened_for_play() {
     let homes = Homes::new();
     let hero = homes.save("Rowan");

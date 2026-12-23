@@ -140,7 +140,19 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
     let mut shared = Vec::new();
     let mut warnings = Vec::new();
     let mut remaining = FOLDER_LIMIT;
-    for name in candidates(&folder, chosen)? {
+    let names = candidates(&folder, chosen)?;
+    // The CLI can delete the last hero without deleting account progress.
+    // Only an explicitly account-only folder qualifies. A rejected hero,
+    // unrecognized JSON or empty folder must never be treated as a fresh roster.
+    let shared_only = chosen.is_none()
+        && !names.is_empty()
+        && names.iter().all(|name| shared_name(name).is_some())
+        // The terminal roster also considers dot-prefixed JSON. Ignore its
+        // known private settings by name only, never open hidden files.
+        && folder.json_names(true)?.iter().all(|name| {
+            name == OsStr::new(".cloud.json") || shared_name(name).is_some()
+        });
+    for name in names {
         let (stamp, bytes) =
             folder
                 .read(&name, FILE_LIMIT.min(remaining))
@@ -208,7 +220,7 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
             hero,
         });
     }
-    if heroes.is_empty() {
+    if heroes.is_empty() && !shared_only {
         return Err(warnings
             .into_iter()
             .next()
@@ -231,7 +243,8 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
         directory: folder.path,
         folder_id: folder.id,
         files,
-        summary: json!({"heroes":heroes,"shared":shared,"missing":missing,"warnings":warnings}),
+        summary: json!({"heroes":heroes,"shared":shared,"sharedOnly":shared_only,
+            "missing":missing,"warnings":warnings}),
     })
 }
 
@@ -245,6 +258,10 @@ pub(crate) fn inspect_for(source: &Path, root: &Path) -> Result<Snapshot, String
 }
 
 impl Snapshot {
+    pub(crate) fn shared_only(&self) -> bool {
+        self.files.iter().all(|file| !file.hero)
+    }
+
     pub(crate) fn preview(&self) -> Value {
         self.summary.clone()
     }
