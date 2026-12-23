@@ -16,7 +16,7 @@ void scene(float t){
  float u=S(43,sideCut,t);
  camera(V{-10.61f+.83f*u,1.54f-.94f*u,3.31f-u*.47f},V{-5,.37f-.48f*u,0},1.52);
  }else if(t<64){
- constexpr float pitch=launchAngle,lens=1.48f,z=23.2f;
+ constexpr float lens=1.48f,z=23.2f;
  const float sec=max(0.f,t-release);
  // Witness the lift from a stationary camera. From ignition onward
  // the Vessel and tracking camera both advance along the rails.
@@ -32,10 +32,7 @@ void scene(float t){
  if(t<54.7){
  h.sun={.63f-focus.x*.023f,.343f-focus.y*.023f,1.09f,0};
  }else{
- float flight=t-54.7f;
- float span=.632f+1.86f*powf(1.f-flight/9.3f,2.44f);
- float left=-.286f-.039f*flight;
- canopy(t,left,-.052f+tanf(pitch)*left-.115f*span,span,.235f-.133f*S(54.7,64,t));
+ homeInProfile();
  h.sun={.84f,.24f,0,0};
  }
  }else{

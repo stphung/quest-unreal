@@ -19,6 +19,11 @@ int main(){
  P prev{},first{},end{};
  float worst=0, speed=1e6, bowSpeed=1e6, lastBowX=0, miss=0, wakeError=0;
  int samples=0;
+ Q firstHome{};
+ V firstEye{};
+ P previousHome{};
+ float depth=0,homeTravel=0,maxSideSlip=0;
+ int profiles=0;
  for(int i=range.first*24;i<range.second*24;i++){
  scene(i/24.f-12);
  // The hero is local to the deck. Its forward direction is the ship axis.
@@ -26,6 +31,23 @@ int main(){
  P engine=xy(h.engine);
  V nozzle=h.eye+(h.f*h.time.y+h.u*engine.y+h.r*engine.x)/h.engine.w;
  P bow=xy(screen(nozzle+axis*12.f,1)),fore=simd::normalize(bow-engine);
+ if(i>=1601&&i<1824){
+   // Home and the Vessel live at different, fixed depths in profile.
+   // Test camera travel and the actual projected centre vs the wake.
+   if(!profiles){
+     firstHome=h.planet; firstEye=h.eye; depth=h.engine.w;
+   }else{
+     assert(abs(h.engine.w-depth)<1.e-6f);
+     assert(abs(h.planet.z-firstHome.z)<1.e-6f && h.planet.w==firstHome.w);
+     assert(abs(h.eye.z-firstEye.z)<1.e-6f && abs(axis.z)<1.e-6f);
+     assert(simd::dot(previousHome-xy(h.planet),fore)>0);
+     P back=xy(firstHome)-xy(h.planet);
+     maxSideSlip=max(maxSideSlip,abs(back.x*fore.y-back.y*fore.x)*960.f);
+     homeTravel=simd::dot(back,fore)*960.f;
+   }
+   previousHome=xy(h.planet);
+   ++profiles;
+ }
  if(i>60*24){
    // Derive the plume direction from points on the rendered core and
    // the first opposed pair, separately from the projected ship heading.
@@ -50,6 +72,10 @@ int main(){
  }
  printf("%d-%ds: min engine advance %.3f, min bow advance %.3f px/frame; worst deviation %.3f degrees; heading residual %.6f\n",range.first,range.second,speed,bowSpeed,worst,miss);
  printf("Core and ribbon direction: %d samples, worst deviation %.4f degrees\n",samples,wakeError);
+ if(range.first==60){
+   printf("%d profile frames: %.1f px of home travel, %.4f px cross-track drift\n",profiles,homeTravel,maxSideSlip);
+   assert(profiles==223 && homeTravel>0 && maxSideSlip<.02f);
+ }
  fflush(stdout);
  if(wakeError>.05||speed<=0||bowSpeed<=0||worst>.15||miss>.0001)return 1;
  }

@@ -166,6 +166,21 @@ void departingLimb(){
  branch(rootAt(x,-1.25,.85),V{rnd(-.85,.85),-.84f,rnd(-.2,.2)},rnd(.12,.36),rnd(.01,.033),2,twigColor);}
  crag();hangingWater(-.157f,.018f,.36);hangingWater(.291f,.023f,.42);hangingWater(.33f,.007f,.273f);hangingWater(-.488,.031,.48);
 }
+// Seen side-on, home has a fixed location, attitude and size in 3D.
+// All the parallax comes from the traveling camera. Only the atmosphere
+// needs the projected centre of the branch.
+constexpr V homeOrigin={47.2f,-7.1f,-103.8f};
+constexpr float homeSize=54.8f,homeTilt=.092f;
+void homeInProfile(){
+ Transform save=tr;
+ const float c=cosf(homeTilt),s=sinf(homeTilt);
+ const float rise=.133f;
+ tr={homeOrigin,rot(X,rise)*homeSize,rot(Y*c+Z*s,rise)*homeSize,rot(Z*c-Y*s,rise)*homeSize};
+ const Q p=screen(homeOrigin,1);
+ h.planet={p.x,p.y,homeSize*p.w,homeTilt};
+ departingLimb();tr=save;
+}
+
 void canopy(float t,float x,float y,float span,float tilt){
  Transform save=tr;
  float d=(h.eye.z+90.f)*1.26f,scale=d/h.time.y;
