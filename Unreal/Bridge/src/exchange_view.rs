@@ -223,10 +223,16 @@ fn trial_offer(state: &GameState) -> Page {
     page
 }
 
-fn trials(ui: &ExchangeUiState) -> Page {
+fn trials(state: &GameState, ui: &ExchangeUiState) -> Page {
+    // Enter appends the trial and opens the menu on its first row. A long
+    // list can leave the paid invitation entirely below the fold.
     let mut page = Page::named(
         "Invoke Challenge",
-        "Stormglass shatters. Trials emerge from the fracture.",
+        if state.challenge_menu.challenges.is_empty() {
+            "Choose a trial to open the challenge menu."
+        } else {
+            "Enter adds your trial to the end of the challenge list. Scroll down to play it."
+        },
     );
     match ui.trial_options.len() {
         0 => {
@@ -393,8 +399,10 @@ fn exchange_page(state: &GameState, ui: &ExchangeUiState) -> Option<Page> {
         Menu => service_menu(state, ui),
         InvokeTrialConfirm => trial_offer(state),
         InvokeTrialRolling | SigilRolling => rolling(ui, current_millis()),
-        InvokeTrial => trials(ui),
-        InvokeTrialForfeitConfirm => abandon(trials(ui), "Abandon Trial?", INVOKE_TRIAL_COST),
+        InvokeTrial => trials(state, ui),
+        InvokeTrialForfeitConfirm => {
+            abandon(trials(state, ui), "Abandon Trial?", INVOKE_TRIAL_COST)
+        }
         ChronoSurge => durations(state, ui),
         SigilsList => slots(state, ui),
         SigilUnlockConfirm => {
@@ -897,6 +905,18 @@ mod tests {
             s.input("Enter");
             assert!(snapshot(&mut s)["panel"].get("exchange").is_none());
             assert_eq!(s.state.challenge_menu.is_open, left > 0);
+            if left > 0 {
+                assert!(draw["subtitle"]
+                    .as_str()
+                    .unwrap()
+                    .contains("end of the challenge list"));
+                assert_eq!(s.state.challenge_menu.selected_index, 0);
+                let added = &s.state.challenge_menu.challenges[before];
+                assert_eq!(
+                    draw["items"][0]["trialKind"],
+                    format!("{:?}", added.challenge_type)
+                );
+            }
             assert_eq!(
                 s.state.challenge_menu.challenges.len(),
                 before + usize::from(left > 0)
