@@ -390,9 +390,14 @@ pub unsafe extern "C" fn quest_stop(session: *mut Session) {
         // The unplayed portion of a paid Surge lives only in the current
         // screen. Closing the window is the same as using Quest's skip,
         // which finishes the remaining ticks and saves the summary once.
-        if s.state.chrono_surge_active {
+        let surge = s.state.chrono_surge_active;
+        if surge {
             s.input("Escape");
-        } else {
+        }
+        // Closing the window can be the first callback after sleep. Check
+        // Quest's wall clock before an ordinary final save stamps away time.
+        // Both the skip and the wake paths already save their own changes.
+        if !s.resume_from_sleep() && !surge {
             s.save();
         }
     });

@@ -337,7 +337,18 @@ impl Session {
         } else {
             picker.rows[picker.cursor].id.clone()
         };
-        if id == library.active && self.ui.profiles.save_warning.is_empty() {
+        // Browsing may have recovered a pending save, or a different session
+        // may have advanced this account. Keep a first-launch name draft only
+        // while the current roster still owns the exact files shown.
+        if id == library.active
+            && self.ui.profiles.save_warning.is_empty()
+            && self
+                .ui
+                .profiles
+                .files
+                .as_ref()
+                .is_some_and(|files| files.check().is_ok())
+        {
             library.picker = None;
             return true;
         }

@@ -1389,3 +1389,98 @@ fn interrupted_stage_without_a_marker_is_never_adopted_or_removed() {
     assert_eq!(before, contents(&path));
     assert!(contents(&homes.root).is_empty());
 }
+
+#[test]
+fn reopening_the_active_account_keeps_a_live_draft_but_reloads_changed_files() {
+    let homes = Homes::new();
+    let mut game = roster(&homes);
+    press(&mut game, "Text:J");
+    press(&mut game, "Tab");
+    press(&mut game, "Down");
+    assert_eq!(press(&mut game, "Enter")["panel"]["lobby"]["name"], "J");
+    // Another game created the first local hero while that draft was open.
+    fs::copy(homes.save("Juniper"), homes.root.join("juniper.json")).unwrap();
+    let disk = contents(&homes.root);
+    press(&mut game, "Tab");
+    press(&mut game, "Down");
+    let lobby = &press(&mut game, "Enter")["panel"]["lobby"];
+    assert_eq!(lobby["readOnly"], false);
+    assert_eq!(lobby["page"], "heroes");
+    assert_eq!(lobby["heroes"][0]["name"], "Juniper");
+    assert_eq!(disk, contents(&homes.root));
+}
+
+#[test]
+fn reopening_the_active_copy_after_recovery_uses_its_new_roster_immediately() {
+    let homes = Homes::new();
+    homes.campaign();
+    let original = contents(&homes.cli);
+    let mut game = roster(&homes);
+    let root = import(&mut game);
+    let level = CharacterManager::with_dir(root.clone())
+        .unwrap()
+        .load_character("iris_frost.json")
+        .unwrap()
+        .character_level;
+    interrupt(&root, "save", 1);
+    press(&mut game, "Tab"); // browsing opens each account under the writer lock
+    assert!(!root.join(PENDING).exists());
+    let disk = contents(&root);
+    press(&mut game, "Up");
+    let lobby = &press(&mut game, "Enter")["panel"]["lobby"];
+    assert_eq!(lobby["readOnly"], false);
+    assert_eq!(lobby["heroes"][0]["level"], level + 7);
+    assert_eq!(disk, contents(&root)); // a roster refresh does not award time
+    assert_eq!(press(&mut game, "Enter")["level"], level + 7);
+    assert_eq!(original, contents(&homes.cli));
+}
+
+#[test]
+fn shutdown_before_the_first_wake_frame_awards_original_offline_xp_once() {
+    use quest::character::attributes::AttributeType;
+    use quest::core::{offline::calculate_offline_xp, xp::xp_for_next_level};
+    let shutdown = |game: crate::Session| {
+        // SAFETY: hand the actual UE shutdown callback sole ownership.
+        unsafe { crate::quest_stop(Box::into_raw(Box::new(game))) }
+    };
+    for away in [0, 8 * 24 * 3600] {
+        let homes = Homes::new();
+        homes.save("Ash");
+        let original = contents(&homes.cli);
+        let mut game = roster(&homes);
+        let root = import(&mut game);
+        let manager = CharacterManager::with_dir(root.clone()).unwrap();
+        assert_eq!(press(&mut game, "Enter")["hero"], "Ash");
+        let prior = manager.load_character("ash.json").unwrap();
+        let now = Utc::now().timestamp();
+        game.state.last_save_time = now - away;
+        shutdown(game); // no intervening input, realtime frame or ordinary tick
+        let saved = manager.load_character("ash.json").unwrap();
+        let spent: u64 = (prior.character_level..saved.character_level)
+            .map(xp_for_next_level)
+            .sum();
+        let expected = calculate_offline_xp(
+            away,
+            prior.prestige_rank,
+            prior.attributes.modifier(AttributeType::Wisdom),
+            prior.attributes.modifier(AttributeType::Charisma),
+            0.,
+        ) as u64;
+        assert_eq!(spent + saved.character_xp, prior.character_xp + expected);
+        assert_eq!(saved.play_time_seconds, prior.play_time_seconds);
+        assert!(saved.last_save_time >= now);
+        assert_eq!(saved.character_id, prior.character_id);
+        let stable = contents(&root);
+        let mut lobby = roster(&homes);
+        lobby.state.last_save_time = now - away;
+        shutdown(lobby);
+        assert_eq!(stable, contents(&root));
+        let mut again = roster(&homes);
+        let next = press(&mut again, "Enter");
+        assert_ne!(next["panel"]["decision"]["mode"], "OfflineWelcome");
+        assert_eq!(next["level"], saved.character_level);
+        assert_eq!(next["xp"], saved.character_xp);
+        shutdown(again);
+        assert_eq!(original, contents(&homes.cli));
+    }
+}
