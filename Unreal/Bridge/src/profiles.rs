@@ -88,6 +88,10 @@ impl Lobby {
         })
     }
 
+    pub(crate) fn selecting(&self) -> bool {
+        matches!(self.page, Page::Heroes)
+    }
+
     pub(crate) fn can_switch(&self) -> bool {
         matches!(&self.page, Page::Heroes)
             || (self.first_launch && matches!(&self.page, Page::Create(_)))
@@ -111,11 +115,17 @@ impl Lobby {
         let warning = warning.unwrap_or(&self.warning);
         let warning = if warning.is_empty() && self.can_switch() {
             session
-                .ui
-                .profiles
-                .files
+                .library
                 .as_ref()
-                .and_then(|f| f.loom_notice)
+                .and_then(|l| l.selection_warning)
+                .or_else(|| {
+                    session
+                        .ui
+                        .profiles
+                        .files
+                        .as_ref()
+                        .and_then(|f| f.loom_notice)
+                })
                 .unwrap_or_default()
         } else {
             warning
@@ -134,6 +144,9 @@ impl Lobby {
         let haven = &session.haven;
         json!({
             "notice":self.notice,"account":session.library.as_ref().map(|l|l.current()),
+            "otherAccounts":session.library.as_ref().map(|l|&l.others),
+            "moreAccounts":session.library.as_ref().map_or(0, |l|l.more_accounts),
+            "local":session.library.as_ref().is_none_or(|l|l.is_local()),
             "readOnly":!session.ui.profiles.save_warning.is_empty(),
             "renameOffline":matches!(self.page,Page::Rename(_)) && self.heroes.get(self.select.selected_index)
                 .is_some_and(|h|quest::chrono::Utc::now().timestamp().saturating_sub(h.last_save_time)>60),
@@ -437,6 +450,9 @@ impl Session {
                     self.ui.profiles.lobby.as_mut().unwrap().warning =
                         "Unable to read this save.".into();
                 } else {
+                    if let Some(library) = &mut self.library {
+                        library.playing();
+                    }
                     self.ui.profiles.selected_row = index;
                     self.ui.profiles.lobby = None;
                     // Quest initializes both play clocks after the hero loads.
@@ -462,6 +478,7 @@ impl Session {
         } else {
             0
         };
+        let creating = code == KeyCode::Enter && matches!(lobby.page, Page::Create(_));
         let changed = if code == KeyCode::Enter {
             let Some(files) = profiles.files.as_mut() else {
                 return;
@@ -509,6 +526,11 @@ impl Session {
         // New and Delete reset selection in the terminal. Rename preserves it.
         if let Some(fresh) = Lobby::new(manager, row) {
             *lobby = fresh;
+            if creating && !lobby.heroes.is_empty() {
+                if let Some(library) = &mut self.library {
+                    library.playing();
+                }
+            }
         }
     }
 }

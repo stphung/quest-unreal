@@ -192,11 +192,17 @@ with TemporaryDirectory() as tmp:
         assert press('Enter')['panel']['accounts']['confirm']
         assert not press('Escape')['panel']['accounts']['confirm']
         assert not list(save.glob('import-*'))
-        copy = press('Enter', 'Enter')
+        assert review['duplicate'] and review['existingHero']['name'] == hero
+        assert press('Enter', 'Enter')['panel']['accounts']['cursor'] == 1
+        assert not list(save.glob('import-*'))
+        created = press('Text:i', 'Enter', 'Text:c')['panel']['accounts']
+        assert created['copyReady'] and created['rows'][1]['current']
+        assert not (save / '.active-account').exists()
+        copy = press('Enter')
         assert names(copy) == [hero] and slot(copy)['account'].startswith('CLI copy')
         assert press('Enter')['hero'] == hero
         home()
-        assert sorted(names(press('Tab','Down','Enter'))) == sorted(previous)
+        assert sorted(names(press('Text:l','Enter'))) == sorted(previous)
         assert {p.name: p.read_bytes() for p in save.glob('*.json')} == original
         assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in cli.iterdir()} == source
     finally:
@@ -236,6 +242,13 @@ def check_terminal(generator):
                 assert review['enabled'] and not review['confirm'], review
                 assert {h['name'] for h in review['details']['heroes']} == expected
                 assert send(session, 'Enter')['panel']['accounts']['confirm']
+                marker = save / '.active-account'
+                old = marker.read_bytes() if marker.exists() else None
+                assert review['duplicate'] == (old is not None)
+                create = 'Text:c' if review['duplicate'] else 'Enter'
+                created = send(session, create)['panel']['accounts']
+                assert created['copyReady'] and created['rows'][created['cursor']]['new']
+                assert (marker.read_bytes() if marker.exists() else None) == old
                 lobby = send(session, 'Enter')['panel']['lobby']
                 dest = save / (save / '.active-account').read_text()
                 assert dest.parent == save and dest.name.startswith('import-')

@@ -18,7 +18,9 @@ You can also double-click **Play Quest.command** in Finder. The launcher builds 
 
 Local play renders the 3D scene at 83% resolution, uses Unreal’s temporal upsampling and keeps the HUD at full resolution. Lumen remains on. Use `./Unreal/play.sh --native` for full-resolution rendering with denser indirect lighting samples. Both modes take the same inputs and use the same Quest clock. Stills and recorded motion default to native quality. Put `--smooth` first to review the local play settings instead.
 
-To [import terminal saves](IMPORTING.md), press **Tab** on the first name screen or roster, or run `./Unreal/play.sh --import-cli`. Each confirmed import creates a separate account. Back up `Unreal/Saved/QuestProfiles` before clearing generated files.
+**Looking for your original hero?** Press **L**, then **Enter** on an imported roster to open **Local heroes**. **Tab** lists all accounts with their heroes and levels.
+
+To [import terminal saves](IMPORTING.md), press **Tab** then **I** on the first name screen or roster, or run `./Unreal/play.sh --import-cli`. After a copy is created, **Enter** opens it and **Esc** stays on the current roster. Quest offers to show an existing match before creating another copy. Back up `Unreal/Saved/QuestProfiles` before clearing generated files.
 
 ## Controls
 
@@ -32,7 +34,11 @@ At the water, the hero carries a bucket onto the pier, puts it down and takes th
 | --- | --- | --- |
 | Roster | ↑ ↓, Enter | Choose and play a hero |
 | Roster | N, R, D | Create, rename or delete a hero |
-| Roster | Tab, Esc | Switch accounts or quit |
+| Roster | Tab, Esc | View all accounts or quit |
+| Imported roster | L, then Enter | Open Local heroes |
+| Accounts | ↑ ↓, Enter | Select and open a roster |
+| Accounts | I, L | Highlight Import or Local heroes |
+| Repeat import | E, C | View existing progress, or create another copy with C at confirmation |
 | Field | C, J | Open Character or Journey |
 | Character sheet | ← → | Browse equipment, journey, battle log and The Deep when available |
 | Field | A, P | View achievements or review prestige |

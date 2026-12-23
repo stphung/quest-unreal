@@ -490,7 +490,15 @@ fn roster(homes: &Homes) -> crate::Session {
 
 fn import(game: &mut crate::Session) -> PathBuf {
     press(game, "Tab");
-    assert_eq!(press(game, "Enter")["panel"]["accounts"]["confirm"], true);
+    press(game, "Text:i");
+    let review = press(game, "Enter");
+    assert_eq!(review["panel"]["accounts"]["confirm"], true);
+    let create = if review["panel"]["accounts"]["duplicate"] == true {
+        "Text:c"
+    } else {
+        "Enter"
+    };
+    assert_eq!(press(game, create)["panel"]["accounts"]["copyReady"], true);
     let ready = press(game, "Enter");
     assert_eq!(ready["panel"]["lobby"]["readOnly"], false);
     game.with_files(|_| quest::core::paths::get_quest_dir().unwrap())
@@ -527,6 +535,11 @@ fn shared_only_cli_account_survives_import_creation_and_reopen() {
     assert_eq!(contents(&homes.root), existing);
     assert_eq!(fs::read_dir(&homes.root).unwrap().count(), existing.len());
 
+    assert_eq!(
+        press(&mut game, "Enter")["panel"]["accounts"]["copyReady"],
+        true
+    );
+    assert!(!homes.root.join(".active-account").exists());
     let opened = press(&mut game, "Enter");
     let lobby = &opened["panel"]["lobby"];
     assert_eq!(lobby["page"], "create");
@@ -668,7 +681,7 @@ fn unsafe_roots_and_ancestors_are_never_created_or_opened_for_play() {
 fn standalone_export_accepts_an_unrelated_downloads_or_workspace_folder() {
     let homes = Homes::new();
     let hero = homes.save("Scout");
-    for folder in ["Downloads", "workspace"] {
+    for (folder, repeated) in [("Downloads", false), ("workspace", true)] {
         let source = homes.tmp.join(folder);
         fs::create_dir(&source).unwrap();
         let file = source.join("My character.json");
@@ -686,6 +699,12 @@ fn standalone_export_accepts_an_unrelated_downloads_or_workspace_folder() {
             press(&mut game, "Enter")["panel"]["accounts"]["confirm"],
             true
         );
+        assert_eq!(preview["panel"]["accounts"]["duplicate"], repeated);
+        let approve = if repeated { "Text:c" } else { "Enter" };
+        assert_eq!(
+            press(&mut game, approve)["panel"]["accounts"]["copyReady"],
+            true
+        );
         let copied = press(&mut game, "Enter");
         assert_eq!(copied["panel"]["lobby"]["heroes"][0]["name"], "Scout");
         assert_eq!(contents(&source), before);
@@ -701,7 +720,7 @@ fn loose_hero_above_the_project_is_distinct_from_importing_its_folder() {
     let project = workspace.join("quest-unreal/Unreal");
     fs::create_dir_all(&project).unwrap();
     let base = project.join("Saved/QuestProfiles");
-    for folder in [&home, &workspace] {
+    for (folder, repeated) in [(&home, false), (&workspace, true)] {
         let export = folder.join("Quest export.json");
         fs::copy(&hero, &export).unwrap();
         fs::write(
@@ -728,6 +747,12 @@ fn loose_hero_above_the_project_is_distinct_from_importing_its_folder() {
         press(&mut game, &format!("QuestImport:{}", export.display()));
         assert_eq!(
             press(&mut game, "Enter")["panel"]["accounts"]["confirm"],
+            true
+        );
+        assert_eq!(preview["panel"]["accounts"]["duplicate"], repeated);
+        let approve = if repeated { "Text:c" } else { "Enter" };
+        assert_eq!(
+            press(&mut game, approve)["panel"]["accounts"]["copyReady"],
             true
         );
         let ready = press(&mut game, "Enter");
@@ -929,7 +954,7 @@ fn malformed_shared_files_protect_valid_siblings_and_still_allow_switch_or_impor
     assert_eq!(local["panel"]["lobby"]["readOnly"], false);
     press(&mut switched, "Tab");
     assert_eq!(
-        press(&mut switched, "Up")["panel"]["accounts"]["enabled"],
+        press(&mut switched, "Down")["panel"]["accounts"]["enabled"],
         false
     );
     assert!(
@@ -1227,6 +1252,11 @@ fn lobby_warning_snapshots_keep_the_private_source_untouched() {
         0
     );
     assert_eq!(contents(&homes.cli), original);
+    frames.insert("ImportCreated", press(&mut game, "Enter"));
+    assert_eq!(
+        frames["ImportCreated"]["panel"]["accounts"]["copyReady"],
+        true
+    );
     frames.insert("LobbyCopied", press(&mut game, "Enter"));
     let copied = &frames["LobbyCopied"]["panel"]["lobby"];
     assert_eq!(copied["readOnly"], false);
@@ -1292,8 +1322,7 @@ fn lobby_warning_snapshots_keep_the_private_source_untouched() {
     frames.insert("LobbyDelete", press(&mut game, "D"));
     assert_eq!(frames["LobbyDelete"]["panel"]["lobby"]["canSubmit"], false);
     press(&mut game, "Escape");
-    press(&mut game, "Tab");
-    frames.insert("ImportRoster", press(&mut game, "Up"));
+    frames.insert("ImportRoster", press(&mut game, "Tab"));
     assert_eq!(contents(&copy_dir), imported);
     assert_eq!(contents(&homes.cli), original);
 
@@ -1507,7 +1536,7 @@ fn missing_last_copy_explicit_local_choice_survives_restoring_the_copy() {
     assert_eq!(page["panel"]["lobby"]["warning"], "");
     // The restored copy remains selectable and the source stays untouched.
     press(&mut reopened, "Tab");
-    press(&mut reopened, "Up");
+    press(&mut reopened, "Down");
     let restored = press(&mut reopened, "Enter");
     assert_eq!(restored["panel"]["lobby"]["heroes"][0]["name"], "Gale");
     assert_eq!(contents(&homes.cli), original);
@@ -1636,6 +1665,12 @@ fn unreal_roster_continues_cli_once_without_touching_same_named_local_hero() {
     );
     assert_eq!(contents(&homes.root), local_before);
     press(&mut s, "Enter");
+    let created = press(&mut s, "Enter");
+    let panel = &created["panel"]["accounts"];
+    assert_eq!(panel["copyReady"], true);
+    assert_eq!(panel["rows"][1]["current"], true);
+    assert_eq!(s.achievements.total_kills, 12);
+    assert!(!homes.root.join(".active-account").exists());
     let lobby = press(&mut s, "Enter");
     assert_eq!(lobby["panel"]["lobby"]["heroes"][0]["level"], 1);
     assert_eq!(s.achievements.total_kills, 986);
@@ -1689,8 +1724,8 @@ fn unreal_roster_continues_cli_once_without_touching_same_named_local_hero() {
     assert_eq!(resumed.state.character_xp, credited.character_xp);
     drop(resumed);
     let mut switch = open();
-    press(&mut switch, "Tab");
-    press(&mut switch, "Down");
+    assert_eq!(press(&mut switch, "Tab")["panel"]["accounts"]["cursor"], 2);
+    press(&mut switch, "Up");
     let local = press(&mut switch, "Enter");
     assert_eq!(local["panel"]["lobby"]["heroes"][0]["level"], 1);
     assert_eq!(switch.achievements.total_kills, 12);
@@ -1978,7 +2013,6 @@ fn reopening_the_active_copy_after_recovery_uses_its_new_roster_immediately() {
     press(&mut game, "Tab"); // browsing opens each account under the writer lock
     assert!(!root.join(PENDING).exists());
     let disk = contents(&root);
-    press(&mut game, "Up");
     let lobby = &press(&mut game, "Enter")["panel"]["lobby"];
     assert_eq!(lobby["readOnly"], false);
     assert_eq!(lobby["heroes"][0]["level"], level + 7);
@@ -2070,6 +2104,10 @@ fn historical_names_are_disclosed_and_only_the_new_name_changes() {
             true
         );
         assert!(contents(&homes.root).is_empty());
+        assert_eq!(
+            press(&mut game, "Enter")["panel"]["accounts"]["copyReady"],
+            true
+        );
         press(&mut game, "Enter");
         let copied = game.with_files(|_| quest::core::paths::get_quest_dir().unwrap());
         let slot = format!("{}_3.json", name.to_lowercase());
@@ -2254,4 +2292,280 @@ fn old_achievements_hero_earns_offline_xp_once_and_coexists_with_the_shared_file
     press(&mut reopened, "Escape");
     assert_eq!(hero().character_id, before.character_id);
     assert_eq!(original, contents(&homes.cli));
+}
+
+#[test]
+fn import_stays_on_original_until_chosen_and_exposes_both_versions_on_restart() {
+    let homes = Homes::new();
+    let marker = homes.root.join(".active-account");
+    let local = CharacterManager::with_dir(homes.root.clone()).unwrap();
+    let mut nia = fixtures::fresh("Nia", 0);
+    nia.character_level = 16;
+    local.save_character(&nia).unwrap();
+    let source = homes.save("Rowan");
+    edit(&source, |v| v["character_level"] = json!(42));
+    let cli = contents(&homes.cli);
+    let existing = contents(&homes.root);
+    let mut frames = BTreeMap::new();
+    let mut game = roster(&homes);
+    press(&mut game, "Tab");
+    press(&mut game, "Enter");
+    frames.insert("Choose", press(&mut game, "Enter"));
+    let ready = &frames["Choose"]["panel"]["accounts"];
+    assert_eq!(ready["currentAccount"], "Local heroes");
+    assert_eq!(ready["rows"][1]["heroes"][0]["name"], "Nia");
+    assert_eq!(ready["rows"][2]["new"], true);
+    let first_name = ready["rows"][2]["name"].clone();
+    assert_eq!(ready["copyReady"], true);
+    assert_eq!(ready["cursor"], 2);
+    assert!(!marker.exists());
+    drop(game); // Quit immediately after publication without choosing it.
+
+    let mut game = roster(&homes);
+    let home = press(&mut game, "");
+    let lobby = &home["panel"]["lobby"];
+    assert_eq!(lobby["heroes"][0]["name"], "Nia");
+    assert_eq!(lobby["otherAccounts"][0]["heroes"][0]["name"], "Rowan");
+    assert_eq!(press(&mut game, "Tab")["panel"]["accounts"]["cursor"], 1);
+    press(&mut game, "Down");
+    assert_eq!(
+        press(&mut game, "Enter")["panel"]["lobby"]["heroes"][0]["level"],
+        42
+    );
+    let id = fs::read_to_string(&marker).unwrap();
+    let first = homes.root.join(&id);
+    drop(game);
+    // Simulate subsequent play on just the first independent copy.
+    edit(&first.join("rowan.json"), |v| {
+        v["character_level"] = json!(86)
+    });
+    let advanced = contents(&first);
+
+    let mut game = roster(&homes);
+    let active = press(&mut game, "Tab");
+    assert_eq!(active["panel"]["accounts"]["cursor"], 2);
+    assert_eq!(active["panel"]["accounts"]["import"], false);
+    let review = press(&mut game, "Text:i");
+    assert_eq!(review["panel"]["accounts"]["duplicate"], true);
+    assert_eq!(review["panel"]["accounts"]["rows"][2]["matching"], true);
+    let mut confirm = press(&mut game, "Enter");
+    assert_eq!(confirm["panel"]["accounts"]["duplicate"], true);
+    confirm["panel"]["accounts"]["source"] = json!("Terminal Quest");
+    frames.insert("Repeat", confirm);
+    assert_eq!(review["panel"]["accounts"]["existingHero"]["level"], 86);
+    let resume = press(&mut game, "Enter");
+    assert_eq!(resume["panel"]["accounts"]["confirm"], false);
+    assert_eq!(
+        resume["panel"]["accounts"]["details"]["heroes"][0]["level"],
+        86
+    );
+    assert_eq!(
+        resume["panel"]["accounts"]["rows"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    press(&mut game, "Text:i");
+    press(&mut game, "Enter");
+    frames.insert("Second", press(&mut game, "Text:c"));
+    let rows = &frames["Second"]["panel"]["accounts"]["rows"];
+    assert!(rows[2]["name"].as_str().unwrap().starts_with("CLI copy 2"));
+    assert!(rows[3]["name"].as_str().unwrap().starts_with("CLI copy 1"));
+    assert_eq!(rows[3]["name"], first_name);
+    assert_eq!(frames["Second"]["panel"]["accounts"]["copyReady"], true);
+    assert_eq!(fs::read_to_string(&marker).unwrap(), id);
+    assert_eq!(
+        press(&mut game, "R")["panel"]["accounts"]["copyReady"],
+        true
+    );
+    let stayed = press(&mut game, "Escape");
+    assert_eq!(stayed["panel"]["lobby"]["heroes"][0]["level"], 86);
+    assert_eq!(fs::read_to_string(&marker).unwrap(), id);
+    drop(game);
+
+    let mut game = roster(&homes);
+    frames.insert("Reopened", press(&mut game, ""));
+    let lobby = &frames["Reopened"]["panel"]["lobby"];
+    assert_eq!(lobby["heroes"][0]["level"], 86);
+    assert_eq!(lobby["otherAccounts"][0]["heroes"][0]["name"], "Nia");
+    assert_eq!(lobby["otherAccounts"][1]["heroes"][0]["level"], 42);
+    frames.insert("Accounts", press(&mut game, "Tab"));
+    assert_eq!(frames["Accounts"]["panel"]["accounts"]["cursor"], 3);
+    press(&mut game, "Up");
+    assert_eq!(
+        press(&mut game, "Enter")["panel"]["lobby"]["heroes"][0]["level"],
+        42
+    );
+    let second = homes.root.join(fs::read_to_string(&marker).unwrap());
+    assert_ne!(first, second);
+    assert_eq!(
+        fs::read(second.join("rowan.json")).unwrap(),
+        fs::read(source).unwrap()
+    );
+    frames.insert("Local", press(&mut game, "Text:l"));
+    assert_eq!(frames["Local"]["panel"]["accounts"]["cursor"], 1);
+    assert_eq!(
+        press(&mut game, "Enter")["panel"]["lobby"]["heroes"][0]["name"],
+        "Nia"
+    );
+    drop(game);
+    let mut game = roster(&homes);
+    frames.insert("Home", press(&mut game, ""));
+    assert_eq!(frames["Home"]["panel"]["lobby"]["heroes"][0]["level"], 16);
+    assert_eq!(contents(&first), advanced);
+    assert_eq!(contents(&homes.root), existing);
+    assert_eq!(contents(&homes.cli), cli);
+    if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
+        let out = Path::new("../Saved/ArtReview");
+        fs::create_dir_all(out).unwrap();
+        fs::write(
+            out.join("AccountChoice.json"),
+            serde_json::to_vec(&frames).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn import_cancel_keeps_a_draft_and_duplicate_follows_saved_identity_not_name() {
+    let homes = Homes::new();
+    homes.save("Rowan");
+    let mut game = roster(&homes);
+    for c in "Lily".chars() {
+        press(&mut game, &format!("Text:{c}"));
+    }
+    press(&mut game, "Tab");
+    press(&mut game, "Enter");
+    press(&mut game, "Enter");
+    assert_eq!(press(&mut game, "Escape")["panel"]["lobby"]["name"], "Lily");
+    assert!(!homes.root.join(".active-account").exists());
+    press(&mut game, "Enter");
+    let local = contents(&homes.root);
+    let picker = press(&mut game, "Tab");
+    assert_eq!(
+        picker["panel"]["accounts"]["rows"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    press(&mut game, "Down");
+    press(&mut game, "Enter");
+    press(&mut game, "R");
+    for c in "Lily".chars() {
+        press(&mut game, &format!("Text:{c}"));
+    }
+    assert_eq!(
+        press(&mut game, "Enter")["panel"]["lobby"]["heroes"][0]["name"],
+        "Lily"
+    );
+    press(&mut game, "Tab");
+    let repeat = press(&mut game, "Text:i");
+    let rows = &repeat["panel"]["accounts"]["rows"];
+    assert_eq!(rows[1]["matching"], false);
+    assert_eq!(rows[2]["matching"], true);
+    assert_eq!(press(&mut game, "Text:e")["panel"]["accounts"]["cursor"], 2);
+    assert_eq!(contents(&homes.root), local);
+}
+
+#[test]
+fn local_play_after_a_missing_copy_is_an_explicit_choice_but_browsing_is_not() {
+    for create in [false, true] {
+        let homes = Homes::new();
+        homes.save("Rowan");
+        if !create {
+            CharacterManager::with_dir(homes.root.clone())
+                .unwrap()
+                .save_character(&fixtures::fresh("Nia", 0))
+                .unwrap();
+        }
+        let copy = import(&mut roster(&homes));
+        let moved = homes.tmp.join("missing");
+        fs::rename(&copy, &moved).unwrap();
+        let marker = homes.root.join(".active-account");
+        let mut game = roster(&homes);
+        let first = press(&mut game, if create { "Text:N" } else { "Up" });
+        assert!(first["panel"]["lobby"]["warning"]
+            .as_str()
+            .unwrap()
+            .contains("previous copy"));
+        assert_ne!(fs::read(&marker).unwrap(), b"local");
+        if create {
+            press(&mut game, "Text:i");
+            press(&mut game, "Text:a");
+        }
+        press(&mut game, "Enter");
+        assert_eq!(fs::read(&marker).unwrap(), b"local");
+        drop(game);
+        fs::rename(&moved, &copy).unwrap();
+        let reopened = press(&mut roster(&homes), "");
+        assert_eq!(reopened["panel"]["lobby"]["heroes"][0]["name"], "Nia");
+        assert_eq!(
+            reopened["panel"]["lobby"]["otherAccounts"][0]["heroes"][0]["name"],
+            "Rowan"
+        );
+    }
+}
+
+#[test]
+fn the_roster_hint_never_replays_a_pending_save_or_follows_links() {
+    let homes = Homes::new();
+    homes.campaign();
+    let copy = homes.publish(&inspect(&homes.cli).unwrap());
+    interrupt(&copy, "save", 1);
+    let pending = contents(&copy);
+    assert!(copy.join(PENDING).exists());
+    symlink(&homes.cli, homes.root.join("import-2")).unwrap();
+    let first = press(&mut roster(&homes), "");
+    assert_eq!(
+        first["panel"]["lobby"]["otherAccounts"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        first["panel"]["lobby"]["otherAccounts"][0]["unavailable"],
+        true
+    );
+    assert!(copy.join(PENDING).exists());
+    assert_eq!(contents(&copy), pending);
+    let link = homes.root.join("import-3");
+    fs::create_dir(&link).unwrap();
+    symlink(
+        homes.cli.join("iris_frost.json"),
+        link.join("iris_frost.json"),
+    )
+    .unwrap();
+    assert!(peek_heroes(&link).is_err());
+}
+
+#[test]
+fn failed_preference_survives_play_until_the_player_can_reselect() {
+    let homes = Homes::new();
+    CharacterManager::with_dir(homes.root.clone())
+        .unwrap()
+        .save_character(&fixtures::fresh("Briar", 0))
+        .unwrap();
+    let marker = homes.root.join(".active-account");
+    let invalid = vec![b'x'; 65];
+    fs::write(&marker, &invalid).unwrap();
+    let mut game = roster(&homes);
+    assert_eq!(press(&mut game, "Enter")["hero"], "Briar");
+    // The viewport sets QUEST_UNREAL_ROSTER to take this branch on Esc.
+    // Avoid changing process-wide flags while other unit tests are running.
+    game.with_files(crate::Session::to_select);
+    let page = press(&mut game, "");
+    assert!(page["panel"]["lobby"]["warning"]
+        .as_str()
+        .unwrap()
+        .contains("next launch"));
+    assert_eq!(fs::read(&marker).unwrap(), invalid);
+    fs::write(&marker, b"import-123").unwrap();
+    press(&mut game, "Tab");
+    press(&mut game, "Text:l");
+    let selected = press(&mut game, "Enter");
+    assert_eq!(selected["panel"]["lobby"]["warning"], "");
+    assert_eq!(fs::read(&marker).unwrap(), b"local");
 }

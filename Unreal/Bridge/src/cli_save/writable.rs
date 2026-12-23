@@ -164,6 +164,36 @@ pub(crate) fn remember(dir: &Path, name: &str, id: &str) -> Result<(), String> {
         .map_err(|_| FAILED.into())
 }
 
+/// A lobby hint for an inactive account. Never start a character manager,
+/// replay a pending write or load shared progress just to draw this list.
+pub(crate) fn peek_heroes(path: &Path) -> Result<Vec<serde_json::Value>, String> {
+    let folder = Folder::open(path)?;
+    protect_terminal(&folder.path)?;
+    let _lock = folder.lock()?;
+    if recovery::pending(&folder) {
+        return Err(CHANGED.into());
+    }
+    let files = folder.profile_files()?;
+    let mut heroes = vec![];
+    for (name, stamp) in &files {
+        if shared_name(name).is_some() {
+            continue;
+        }
+        let (actual, bytes) = folder.read(name, super::FILE_LIMIT).map_err(|_| CHANGED)?;
+        if actual != *stamp {
+            return Err(CHANGED.into());
+        }
+        if let Some(hero) = validation::hero(&bytes)? {
+            heroes.push((hero.saved, hero.summary));
+        }
+    }
+    if !folder.unchanged() || files != folder.profile_files()? {
+        return Err(CHANGED.into());
+    }
+    heroes.sort_by_key(|(saved, _)| std::cmp::Reverse(*saved));
+    Ok(heroes.into_iter().map(|(_, summary)| summary).collect())
+}
+
 pub(crate) struct Writable {
     location: PathBuf,
     folder: Folder,

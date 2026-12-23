@@ -143,6 +143,7 @@ class Board
     void Deep();
     void Haven();
     void Accounts();
+    void OtherAccounts();
     void Forge();
     void Decision();
     void TrialCrest(const FString &ID, P Q, double R, bool Alive);

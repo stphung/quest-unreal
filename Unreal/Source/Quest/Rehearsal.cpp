@@ -386,8 +386,13 @@ void AMeadowHUD::Probe()
         {
             if (!Check(Lobby && Lobby->GetStringField(TEXT("page")) == TEXT("heroes") &&
                            Lobby->GetStringField(TEXT("account")).StartsWith(TEXT("CLI copy")) &&
-                           Lobby->GetArrayField(TEXT("heroes")).Num() == 1,
-                       TEXT("remembered imported account")))
+                           Lobby->GetArrayField(TEXT("heroes")).Num() == 1 &&
+                           Lobby->GetArrayField(TEXT("otherAccounts")).Num() == 1 &&
+                           Lobby->GetArrayField(TEXT("otherAccounts"))[0]->AsObject()->GetArrayField(
+                               TEXT("heroes")).Num() == 1 &&
+                           Lobby->GetArrayField(TEXT("otherAccounts"))[0]->AsObject()->GetArrayField(
+                               TEXT("heroes"))[0]->AsObject()->GetStringField(TEXT("name")) == TEXT("Nia"),
+                       TEXT("remembered import with original local hero still visible")))
                 return;
             if (Posing(TEXT("Copied")))
                 return;
@@ -456,44 +461,103 @@ void AMeadowHUD::Probe()
             Enter();
             break;
         case 7:
+            if (!Check(Accounts && Accounts->GetBoolField(TEXT("copyReady")) &&
+                           Accounts->GetIntegerField(TEXT("cursor")) == 2 &&
+                           Accounts->GetArrayField(TEXT("rows"))[1]->AsObject()->GetBoolField(TEXT("current")),
+                       TEXT("creating a copy leaves Nia selected")))
+                return;
+            if (Posing(TEXT("CopyReady")))
+                return;
+            if (Mixed)
+                Back();
+            else
+                Enter();
+            break;
+        case 8:
+            if (Mixed)
+            {
+                if (!Check(Lobby && Lobby->GetBoolField(TEXT("local")) &&
+                               Lobby->GetArrayField(TEXT("otherAccounts")).Num() == 1,
+                           TEXT("stay with local roster without losing the new copy")))
+                    return;
+                if (Posing(TEXT("StayLocal")))
+                    return;
+                Key(EKeys::Tab);
+                Key(EKeys::Down);
+                Enter();
+            }
+            break;
+        case 9:
             if (!Check(Lobby && Lobby->GetArrayField(TEXT("heroes")).Num() == 1 &&
                            Lobby->GetArrayField(TEXT("heroes"))[0]->AsObject()->GetStringField(
-                               TEXT("name")) == TEXT("Rowan"),
-                       TEXT("CLI hero published")))
+                               TEXT("name")) == TEXT("Rowan") &&
+                           Lobby->GetArrayField(TEXT("otherAccounts")).Num() == 1,
+                       TEXT("CLI hero published alongside local roster")))
                 return;
             if (Posing(TEXT("Imported")))
                 return;
-            Key(EKeys::Tab);
-            Key(EKeys::Down);
+            Key(EKeys::L, 'l');
             break;
-        case 8:
+        case 10:
             if (!Check(Accounts && Accounts->GetArrayField(TEXT("rows")).Num() == 3 &&
-                           Accounts->GetIntegerField(TEXT("cursor")) == 1,
-                       TEXT("separate account list")))
+                           Accounts->GetIntegerField(TEXT("cursor")) == 1 &&
+                           Accounts->GetArrayField(TEXT("rows"))[2]->AsObject()->GetBoolField(TEXT("current")),
+                       TEXT("shortcut highlights local heroes without switching")))
                 return;
             if (Posing(TEXT("SwitchToLocal")))
                 return;
             Enter();
             break;
-        case 9:
+        case 11:
             if (!Check(Lobby && Lobby->GetArrayField(TEXT("heroes")).Num() == 1 &&
                            Lobby->GetArrayField(TEXT("heroes"))[0]->AsObject()->GetStringField(
                                TEXT("name")) == TEXT("Nia"),
                        TEXT("local roster survived")))
                 return;
+            if (Posing(TEXT("Original")))
+                return;
             Key(EKeys::Tab);
-            Key(EKeys::Down);
-            Key(EKeys::Down);
+            break;
+        case 12:
+            if (!Check(Accounts && Accounts->GetIntegerField(TEXT("cursor")) == 1 &&
+                           !Accounts->GetBoolField(TEXT("import")), TEXT("Tab highlights current roster")))
+                return;
+            Key(EKeys::I, 'i');
+            break;
+        case 13:
+            if (!Check(Accounts && Accounts->GetBoolField(TEXT("duplicate")) &&
+                           Accounts->GetArrayField(TEXT("rows")).Num() == 3,
+                       TEXT("detect the previously imported hero")))
+                return;
+            if (Posing(TEXT("Existing")))
+                return;
             Enter();
             break;
-        case 10:
+        case 14:
+            if (!Check(Accounts && Accounts->GetBoolField(TEXT("duplicate")) &&
+                           Accounts->GetBoolField(TEXT("confirm")), TEXT("confirm another copy explicitly")))
+                return;
+            if (Posing(TEXT("Repeat")))
+                return;
+            if (Mixed)
+                Key(EKeys::E, 'e');
+            else
+                Enter();
+            break;
+        case 15:
+            if (!Check(Accounts && Accounts->GetIntegerField(TEXT("cursor")) == 2 &&
+                           !Accounts->GetBoolField(TEXT("import")), TEXT("return to existing copy")))
+                return;
+            Enter();
+            break;
+        case 16:
             if (!Check(Lobby && Lobby->GetStringField(TEXT("account")).StartsWith(TEXT("CLI copy")),
                        TEXT("reopen copy")))
                 return;
             ProbeCursor = Lobby->GetArrayField(TEXT("heroes"))[0]->AsObject()->GetIntegerField(TEXT("level"));
             Enter();
             break;
-        case 11:
+        case 17:
             if (!Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Rowan") &&
                            Run.Number(TEXT("level")) >= ProbeCursor,
                        TEXT("original load and progression")))
@@ -511,7 +575,7 @@ void AMeadowHUD::Probe()
         default:
             if (!Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Rowan"), TEXT("live imported hero")))
                 return;
-            if (ProbeStep == 12)
+            if (ProbeStep == 18)
             {
                 Shot(TEXT("Adventure"));
                 Next(.12);

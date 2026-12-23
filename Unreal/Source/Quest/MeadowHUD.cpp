@@ -212,8 +212,6 @@ void AMeadowHUD::DrawInterface()
             }
             Box(832,0,768,900,{.006,.012,.022,.95});
             Box(832,0,2,900,{.42,.30,.14,.85});
-            Label(TEXT("Q U E S T"),66,784,67,Paper,false,true,105);
-            Label(TEXT("ACT I      /      THE ASCENT"),71,851,18,Gold,false,true,220);
             Trials::Board Folio(Canvas, Typeface, *Menu, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001,
                                 TEXT("lobby"));
             const FString Account = Folio.S(TEXT("account")), Warning = Folio.S(TEXT("warning"));
@@ -224,9 +222,18 @@ void AMeadowHUD::DrawInterface()
                        896, 94, 16, Gold, false, true, 637, 108);
             if (Switch)
             {
-                Line(70, 688, 526, 688, {.64, .44, .14, .91});
-                Label(TEXT("[Tab]   Import CLI save or switch accounts"), 70, 720, 21, Gold);
+                Folio.OtherAccounts();
+                Folio.Fade(0, 651, 832, 88, Trials::Dye(0x07101c, 0.), Trials::Dye(0x07101c, .87));
+                Folio.Fade(0, 739, 832, 161, Trials::Dye(0x07101c, .87), Trials::Dye(0x07101c, .20));
+                Line(70, 688, 658, 688, {.64, .44, .14, .91});
+                const bool HaveOthers = !Folio.L(TEXT("otherAccounts")).IsEmpty();
+                const bool ShowLocal = HaveOthers && Selecting && !Folio.B(TEXT("local"));
+                Folio.Text(ShowLocal ? TEXT("[L]   Local heroes          [Tab]   Accounts & imports")
+                           : HaveOthers ? TEXT("[Tab]   Accounts & imports") : TEXT("[Tab]   Import a CLI save"),
+                           70, 720, 21, Gold, false, true, 666);
             }
+            Label(TEXT("Q U E S T"),66,784,67,Paper,false,true,105);
+            Label(TEXT("ACT I      /      THE ASCENT"),71,851,18,Gold,false,true,220);
             Folio.Text(ReadOnly ? TEXT("Account protected") : Selecting ? TEXT("Choose a hero")
                        : Creating ? TEXT("Create a hero") : Deleting ? TEXT("Delete hero") : TEXT("Rename hero"),
                        894, 148, 44, Paper, false, true, 637);

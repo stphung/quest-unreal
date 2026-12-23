@@ -16,10 +16,10 @@ GUIDES = {
             "Create Nia, inspect her character sheet and achievements, then rejoin the adventure from the roster."),
     "Panels": ("journal", "Inside a late-game save", 11.2,
                "Inspect the Loom, back out of a demolition, then visit the Chronicle, Journey and Deep pages."),
-    "Import": ("import", "Continue a terminal hero", 12.0,
-               "Review the files, create an independent copy and resume Rowan’s adventure. The test then reopens the copy and checks the terminal files and timestamps."),
-    "MixedImport": ("import", "Review a partial import", 6.6,
-                    "Inspect a test folder with three damaged files. The game lists the skipped files, copies the readable saves and resumes Rowan."),
+    "Import": ("import", "Find both heroes after an import", 14.0,
+               "Copy Rowan, return to Nia with L and find Rowan again without making a second copy. A restart checks that both heroes stay visible."),
+    "MixedImport": ("import", "Stay with the original hero", 17.3,
+                    "Review three damaged exports and copy the readable saves. Press Esc to stay with Nia, then open Rowan’s copy from Accounts."),
 }
 
 

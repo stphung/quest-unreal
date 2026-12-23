@@ -22,7 +22,7 @@ const WARNINGS_PER_PAGE: usize = 2;
 struct Row {
     id: String,
     label: String,
-    heroes: Vec<Value>,
+    heroes: Vec<CharacterInfo>,
     warning: String,
 }
 
@@ -33,13 +33,20 @@ struct Picker {
     warning_page: usize,
     warning: String,
     confirm: bool,
+    // Creating a copy and choosing where to play are separate decisions.
+    created: Option<(String, bool)>, // folder and whether it was shared-only
 }
 
 pub(crate) struct Library {
     base: PathBuf,
     active: String,
+    active_label: String,
     source: PathBuf,
     picker: Option<Picker>,
+    // Cached only on roster entry / account changes, never per frame.
+    pub(crate) others: Vec<Value>,
+    pub(crate) more_accounts: usize,
+    pub(crate) selection_warning: Option<&'static str>,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -48,7 +55,7 @@ fn valid_id(id: &str) -> bool {
     })
 }
 
-fn label(id: &str) -> String {
+fn label(id: &str, number: usize) -> String {
     if id == LOCAL {
         return "Local heroes".into();
     }
@@ -67,12 +74,12 @@ fn label(id: &str) -> String {
     });
     match time {
         Some(stamp) => format!(
-            "CLI copy  ·  {}",
+            "CLI copy {number}  ·  {}",
             stamp
                 .with_timezone(&quest::chrono::Local)
                 .format("%b %e, %Y   %H:%M:%S")
         ),
-        None => format!("CLI copy  ·  {suffix}"),
+        None => format!("CLI copy {number}  ·  {suffix}"),
     }
 }
 
@@ -105,22 +112,9 @@ fn last_account(base: &Path) -> Option<String> {
     }
 }
 
-// Enter is an explicit selection even when a missing copy led us to the
-// local roster. Browsing or cancelling leaves the original choice intact.
-fn remember_selection(base: &Path, id: &str, lobby: &mut crate::profiles::Lobby) -> bool {
-    if last_account(base).as_deref() != Some(id) && cli_save::remember(base, CHOICE, id).is_err() {
-        lobby.warning = SESSION_ONLY.into();
-        return false;
-    }
-    if matches!(lobby.warning.as_str(), UNAVAILABLE | SESSION_ONLY) {
-        lobby.warning.clear();
-    }
-    true
-}
-
 impl Library {
-    pub(crate) fn current(&self) -> String {
-        label(&self.active)
+    pub(crate) fn current(&self) -> &str {
+        &self.active_label
     }
     fn dir(&self) -> PathBuf {
         if self.active == LOCAL {
@@ -130,7 +124,7 @@ impl Library {
         }
     }
 
-    fn browse(&mut self) {
+    fn catalog(&mut self) -> Vec<(String, String)> {
         let mut ids = vec![];
         if let Ok(entries) = fs::read_dir(&self.base) {
             for entry in entries.flatten() {
@@ -140,48 +134,122 @@ impl Library {
                 }
             }
         }
-        ids.sort_unstable_by(|a, b| b.cmp(a));
-        ids.insert(0, LOCAL.into());
+        // Number from the oldest copy so new imports don't relabel old
+        // ones. Only the real directory ID is ever used to select a save.
+        ids.sort_unstable_by(|a, b| a.len().cmp(&b.len()).then(a.cmp(b)));
+        let mut catalog = vec![(LOCAL.to_owned(), label(LOCAL, 0))];
+        catalog.extend(ids.into_iter().enumerate().rev().map(|(i, id)| {
+            let name = label(&id, i + 1);
+            (id, name)
+        }));
+        self.active_label = catalog
+            .iter()
+            .find(|(id, _)| id == &self.active)
+            .map(|(_, name)| name.clone())
+            .unwrap_or_else(|| "CLI copy unavailable".into());
+        catalog
+    }
+
+    pub(crate) fn is_local(&self) -> bool {
+        self.active == LOCAL
+    }
+
+    fn remember_selection(&mut self) {
+        // The lobby is dropped on play. Keep a failed preference on the
+        // library so it is still visible after returning from the field.
+        self.selection_warning = (last_account(&self.base).as_deref() != Some(&self.active)
+            && cli_save::remember(&self.base, CHOICE, &self.active).is_err())
+        .then_some(SESSION_ONLY);
+    }
+
+    // Playing or creating a local hero after a fallback is a selection.
+    // Browsing and cancellation must preserve the original marker.
+    pub(crate) fn playing(&mut self) {
+        if self.selection_warning.is_some() {
+            self.remember_selection();
+        }
+    }
+
+    fn refresh_others(&mut self) {
+        let mut others = self.catalog();
+        others.retain(|(id, _)| id != &self.active);
+        self.more_accounts = others.len().saturating_sub(2);
+        self.others = others
+            .into_iter()
+            .take(2)
+            .map(|(id, name)| {
+                let heroes =
+                    directory(&self.base, &id).and_then(|path| cli_save::peek_heroes(&path).ok());
+                json!({"name":name, "local":id == LOCAL, "unavailable":heroes.is_none(),
+                "heroes":heroes.unwrap_or_default()})
+            })
+            .collect();
+    }
+
+    fn close_picker(&mut self) {
+        self.picker = None;
+        self.refresh_others();
+    }
+
+    // None opens the active account if there are already copies. The
+    // empty ID is the explicit import action, including --import-cli.
+    fn browse(&mut self, focus: Option<&str>) {
         let mut rows = vec![Row {
             id: String::new(),
             label: "Import a CLI save".into(),
             heroes: vec![],
             warning: String::new(),
         }];
-        for id in ids {
+        for (id, label) in self.catalog() {
             let Some(path) = directory(&self.base, &id) else {
                 continue;
             };
             let (heroes, warning) =
                 match cli_save::Writable::open(&path).and_then(|files| files.heroes()) {
-                    Ok(list) => (list.iter().map(hero_row).collect(), String::new()),
+                    Ok(list) => (list, String::new()),
                     Err(e) => (vec![], e),
                 };
             rows.push(Row {
-                label: label(&id),
+                label,
                 id,
                 heroes,
                 warning,
             });
         }
+        let initial = focus.unwrap_or(if rows.len() > 2 { &self.active } else { "" });
+        let cursor = rows
+            .iter()
+            .position(|r| r.id == initial)
+            .or_else(|| rows.iter().position(|r| r.id == self.active))
+            .unwrap_or(0);
         let mut picker = Picker {
             rows,
-            cursor: 0,
+            cursor,
             preview: None,
             warning_page: 0,
             warning: String::new(),
             confirm: false,
+            created: None,
         };
-        picker.inspect(&self.source, &self.base);
+        if cursor == 0 {
+            picker.inspect(&self.source, &self.base);
+        }
         self.picker = Some(picker);
     }
 
     fn view(&self) -> Option<Value> {
         let picker = self.picker.as_ref()?;
-        let rows:Vec<_>=picker.rows.iter().map(|row|{
-            json!({"name":row.label,"current":self.active==row.id,"count":row.heroes.len()})
-        }).collect();
         let importing = picker.cursor == 0;
+        let existing = picker.existing(&self.active);
+        let rows: Vec<_> = picker
+            .rows
+            .iter()
+            .map(|row| {
+                json!({"name":row.label, "current":self.active == row.id, "count":row.heroes.len(),
+                "heroes":row.heroes.iter().map(hero_row).collect::<Vec<_>>(), "protected":!row.warning.is_empty(),
+                "new":picker.is_new(row), "matching":importing && picker.matching_hero(row).is_some()})
+            })
+            .collect();
         let row_warning = &picker.rows[picker.cursor].warning;
         let details = if importing {
             picker
@@ -192,10 +260,12 @@ impl Library {
                     || json!({"heroes":[],"shared":[],"sharedOnly":false,"warnings":[]}),
                 )
         } else {
-            json!({"heroes":picker.rows[picker.cursor].heroes,"shared":[],"sharedOnly":false,"warnings":[]})
+            json!({"heroes":rows[picker.cursor]["heroes"],"shared":[],"sharedOnly":false,"warnings":[]})
         };
         Some(
             json!({"cursor":picker.cursor,"rows":rows,"import":importing,
+            "copyReady":picker.is_new(&picker.rows[picker.cursor]), "currentAccount":self.current(),
+            "duplicate":existing.is_some(), "existingHero":existing.map(|(_, h)|hero_row(h)),
             "source":if importing{self.source.to_string_lossy().into_owned()}else{String::new()},
             "firstWarning":picker.warning_page * WARNINGS_PER_PAGE,"warningLimit":WARNINGS_PER_PAGE,
             "confirm":picker.confirm,"enabled":row_warning.is_empty()&&(!importing||picker.preview.is_some()),
@@ -205,6 +275,43 @@ impl Library {
 }
 
 impl Picker {
+    fn is_new(&self, row: &Row) -> bool {
+        self.created.as_ref().is_some_and(|(id, _)| id == &row.id)
+    }
+
+    fn matching_hero<'a>(&self, row: &'a Row) -> Option<&'a CharacterInfo> {
+        let snapshot = self.preview.as_ref()?;
+        row.heroes
+            .iter()
+            .find(|h| !h.is_corrupted && snapshot.contains_hero(&h.character_id))
+    }
+
+    // Prefer the current roster, then a recently saved match. A lower
+    // level after prestige does not mean a hero has made less progress.
+    fn existing(&self, active: &str) -> Option<(usize, &CharacterInfo)> {
+        self.preview.as_ref()?;
+        self.rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| self.matching_hero(row).map(|hero| (i, hero)))
+            .max_by_key(|(i, hero)| {
+                (
+                    self.rows[*i].id == active,
+                    hero.last_save_time,
+                    hero.play_time_seconds,
+                    std::cmp::Reverse(*i),
+                )
+            })
+    }
+
+    fn select(&mut self, cursor: usize) {
+        self.cursor = cursor;
+        self.warning.clear();
+        self.warning_page = 0;
+        self.confirm = false;
+        self.preview = None;
+    }
+
     fn inspect(&mut self, source: &Path, root: &Path) {
         self.confirm = false;
         self.warning_page = 0;
@@ -256,8 +363,12 @@ impl Session {
         let mut library = Library {
             base: base.to_owned(),
             active: previous.unwrap_or_else(|| LOCAL.to_owned()),
+            active_label: String::new(),
             source,
             picker: None,
+            others: vec![],
+            more_accounts: 0,
+            selection_warning: None,
         };
         let mut opened = self.open_roster(&library.dir());
         if opened.is_err() && library.active != LOCAL {
@@ -269,15 +380,12 @@ impl Session {
             self.protect_roster(reason);
         } else if unavailable {
             // Keep the selection marker intact so a restored copy reopens.
-            self.ui
-                .profiles
-                .lobby
-                .as_mut()
-                .ok_or("Cannot open local heroes.")?
-                .warning = UNAVAILABLE.into();
+            library.selection_warning = Some(UNAVAILABLE);
         }
         if preview {
-            library.browse();
+            library.browse(Some(""));
+        } else {
+            library.refresh_others();
         }
         self.library = Some(library);
         Ok(())
@@ -310,16 +418,19 @@ impl Session {
             return false;
         };
         let Some(picker) = &mut library.picker else {
-            if key == "Tab"
-                && self
-                    .ui
-                    .profiles
-                    .lobby
-                    .as_ref()
-                    .is_some_and(|page| page.can_switch())
-            {
-                library.browse();
-                return true;
+            let lobby = self.ui.profiles.lobby.as_ref().unwrap();
+            if lobby.can_switch() {
+                if key == "Tab" {
+                    library.browse(None);
+                    return true;
+                }
+                if !library.is_local()
+                    && lobby.selecting()
+                    && matches!(key, "L" | "Text:l" | "Text:L")
+                {
+                    library.browse(Some(LOCAL));
+                    return true;
+                }
             }
             return false;
         };
@@ -327,7 +438,7 @@ impl Session {
             if picker.confirm {
                 picker.confirm = false;
             } else {
-                library.picker = None;
+                library.close_picker();
             }
             return true;
         }
@@ -346,12 +457,21 @@ impl Session {
         if !picker.confirm {
             if key == "Up" || key == "Down" {
                 let length = picker.rows.len();
-                picker.cursor = (picker.cursor + if key == "Up" { length - 1 } else { 1 }) % length;
-                picker.warning.clear();
-                picker.warning_page = 0;
+                picker.select((picker.cursor + if key == "Up" { length - 1 } else { 1 }) % length);
                 if picker.cursor == 0 {
                     picker.inspect(&library.source, &library.base);
                 }
+                return true;
+            }
+            if matches!(key, "L" | "Text:l" | "Text:L") {
+                if let Some(row) = picker.rows.iter().position(|r| r.id == LOCAL) {
+                    picker.select(row);
+                }
+                return true;
+            }
+            if matches!(key, "I" | "Text:i" | "Text:I") && picker.cursor != 0 {
+                picker.select(0);
+                picker.inspect(&library.source, &library.base);
                 return true;
             }
             if let Some(path) = key.strip_prefix("QuestImport:").filter(|p| !p.is_empty()) {
@@ -361,14 +481,28 @@ impl Session {
                 return true;
             }
             if matches!(key, "R" | "Text:r" | "Text:R") {
-                library.browse();
+                let focus = picker.rows[picker.cursor].id.clone();
+                let created = picker.created.take();
+                library.browse(Some(&focus));
+                library.picker.as_mut().unwrap().created = created;
                 return true;
             }
         }
-        if key != "Enter" {
+        // Consecutive Enter presses should never fork an existing hero.
+        // Reviewing a match defaults to the existing roster. A separate
+        // copy needs an explicit C on the confirmation screen.
+        let mut create_another = false;
+        if let Some((row, _)) = picker.existing(&library.active) {
+            if matches!(key, "E" | "Text:e" | "Text:E") || (picker.confirm && key == "Enter") {
+                picker.select(row);
+                return true;
+            }
+            create_another = picker.confirm && matches!(key, "C" | "Text:c" | "Text:C");
+        }
+        if key != "Enter" && !create_another {
             return true;
         }
-        let id = if picker.cursor == 0 {
+        if picker.cursor == 0 {
             let Some(snapshot) = picker.preview.as_ref() else {
                 return true;
             };
@@ -380,16 +514,26 @@ impl Session {
             }
             picker.confirm = false;
             match snapshot.publish(&library.base) {
-                Ok(id) => id,
+                Ok(id) => {
+                    let shared_only = snapshot.shared_only();
+                    library.browse(Some(&id));
+                    let next = library.picker.as_mut().unwrap();
+                    if next.rows[next.cursor].id == id {
+                        next.created = Some((id, shared_only));
+                    } else {
+                        next.warning =
+                            "Copy created but unavailable. Press R to refresh accounts.".into();
+                    }
+                    return true;
+                }
                 Err(e) => {
                     picker.warning = e;
                     picker.preview = None;
                     return true;
                 }
             }
-        } else {
-            picker.rows[picker.cursor].id.clone()
-        };
+        }
+        let id = picker.rows[picker.cursor].id.clone();
         // Browsing may have recovered a pending save, or a different session
         // may have advanced this account. Keep a first-launch name draft only
         // while the current roster still owns the exact files shown.
@@ -402,10 +546,8 @@ impl Session {
                 .as_ref()
                 .is_some_and(|files| files.check().is_ok())
         {
-            if let Some(lobby) = &mut self.ui.profiles.lobby {
-                remember_selection(&library.base, &id, lobby);
-            }
-            library.picker = None;
+            library.remember_selection();
+            library.close_picker();
             return true;
         }
         let mut next = Session::new();
@@ -416,23 +558,22 @@ impl Session {
             picker.warning = error;
             return true;
         }
-        let copied = picker.cursor == 0;
-        if let Some(lobby) = &mut next.ui.profiles.lobby {
-            if remember_selection(&library.base, &id, lobby) && copied {
-                lobby.notice = if picker
-                    .preview
-                    .as_ref()
-                    .is_some_and(cli_save::Snapshot::shared_only)
-                {
-                    "CLI progress copied. Create a hero to continue."
-                } else {
-                    "CLI copy ready. Choose a hero to continue."
-                }
-                .into();
-            }
-        }
-        library.picker = None;
+        let created = picker
+            .created
+            .as_ref()
+            .filter(|(copy, _)| copy == &id)
+            .map(|(_, shared)| *shared);
         library.active = id;
+        library.remember_selection();
+        if let (Some(lobby), Some(shared_only)) = (&mut next.ui.profiles.lobby, created) {
+            lobby.notice = if shared_only {
+                "CLI progress copied. Create a hero to continue."
+            } else {
+                "CLI copy ready. Choose a hero to continue."
+            }
+            .into();
+        }
+        library.close_picker();
         next.library = self.library.take();
         *self = next;
         true

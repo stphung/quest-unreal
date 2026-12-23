@@ -10,7 +10,9 @@ mod storage;
 mod tests;
 mod validation;
 mod writable;
-pub(crate) use writable::{configured_source, prepare_root, read_marker, remember, Writable};
+pub(crate) use writable::{
+    configured_source, peek_heroes, prepare_root, read_marker, remember, Writable,
+};
 
 use quest::character::manager::CharacterManager;
 use serde_json::{json, Value};
@@ -62,6 +64,7 @@ pub(crate) struct Snapshot {
     folder_id: Identity,
     single_file: bool,
     files: Vec<Save>,
+    hero_ids: HashSet<String>,
     summary: Value,
 }
 
@@ -268,6 +271,7 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
         directory: folder.path,
         folder_id: folder.id,
         files,
+        hero_ids: ids,
         summary: json!({"heroes":heroes,"shared":shared,"sharedOnly":shared_only,
             "missing":missing,"warnings":warnings}),
     })
@@ -283,6 +287,12 @@ pub(crate) fn inspect_for(source: &Path, root: &Path) -> Result<Snapshot, String
 }
 
 impl Snapshot {
+    // Identity survives a rename, prestige or further play. Keep IDs private
+    // to the picker. They must never appear in the rendered frame or logs.
+    pub(crate) fn contains_hero(&self, id: &str) -> bool {
+        self.hero_ids.contains(id)
+    }
+
     pub(crate) fn shared_only(&self) -> bool {
         self.files.iter().all(|file| !file.hero)
     }

@@ -178,6 +178,8 @@ for src in stops:
                 assert [h["name"] for h in review["details"]["heroes"]] == [prior["character_name"]]
                 assert press("Enter")["panel"]["accounts"]["confirm"]
                 assert not list(save.glob("import-*"))
+                assert press("Enter")["panel"]["accounts"]["copyReady"]
+                assert not (save / ".active-account").exists()
                 lobby = press("Enter")
                 assert lobby["panel"]["lobby"]["account"].startswith("CLI copy")
                 (copy,) = save.glob("import-*")

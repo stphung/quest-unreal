@@ -33,11 +33,66 @@ FString HeroText(const View &H)
         Rank += FString::Printf(TEXT("   ·   Ascension %d"), Asc);
     return Rank;
 }
+
+// Keep labels compact enough for the roster and account picker. The
+// detail page still shows rank, ascension and play time for every hero.
+FString RosterNames(const View &Entry, const Board &B, double Width)
+{
+    const List *Heroes = nullptr;
+    if (!Entry->TryGetArrayField(TEXT("heroes"), Heroes))
+        return FString();
+    TArray<FString> Names;
+    for (const auto &Item : *Heroes)
+    {
+        const View Hero = Item->AsObject();
+        bool Damaged = false;
+        if (Hero->TryGetBoolField(TEXT("damaged"), Damaged) && Damaged)
+            Names.Add(TEXT("Unreadable save"));
+        else
+            Names.Add(FString::Printf(TEXT("%s   Lv. %d"), *Hero->GetStringField(TEXT("name")),
+                                       Hero->GetIntegerField(TEXT("level"))));
+    }
+    const FString Line = FString::Join(Names, TEXT("    •    "));
+    if (Names.Num() > 1 && B.TextWidth(Line, 16, true) > Width)
+        return Names[0] + FString::Printf(TEXT("    +%d more"), Names.Num() - 1);
+    return Line;
+}
 } // namespace
+
+void Board::OtherAccounts()
+{
+    const auto &Others = L(TEXT("otherAccounts"));
+    if (Others.IsEmpty())
+        return;
+    // Leave the whole silhouette visible, even for a crested helm.
+    const double H = 62 + Others.Num() * 38;
+    Fade(65, 35, 680, H, Dye(0x101e2e, .97), Dye(0x07101c, .92));
+    Frame(65, 35, 680, H, Brass);
+    Text(TEXT("OTHER ACCOUNTS"), 93, 60, 16, Sun, false, true, 303, 130);
+    const int More = N(TEXT("moreAccounts"));
+    Text(More ? FString::Printf(TEXT("[Tab]   View all   (+%d more)"), More) : TEXT("[Tab]   Switch accounts"),
+         506, 60, 17, Ivory, false, true, 212);
+    Rule(93, 81, 625);
+    for (int I = 0; I < Others.Num(); ++I)
+    {
+        const auto Entry = Others[I]->AsObject();
+        const bool Local = Entry->GetBoolField(TEXT("local"));
+        const double Y = 105 + I * 38;
+        Tome(*this, {107, Y}, 13, Local ? Sea : Sun, false);
+        const FString Names = RosterNames(Entry, *this, 275);
+        Text(Entry->GetBoolField(TEXT("unavailable")) ? TEXT("Check this account with Tab")
+             : Names.IsEmpty() ? TEXT("No heroes yet") : Names,
+             138, Y, 21, Ivory, false, true, 275);
+        const bool Shortcut = Local && S(TEXT("page")) == TEXT("heroes");
+        Text(Shortcut ? TEXT("[L]   Local heroes") : Entry->GetStringField(TEXT("name")),
+             431, Y, 16, Local ? Sea : Mute, false, true, 286);
+    }
+}
 
 void Board::Accounts()
 {
     const bool Copy = B(TEXT("import")), Confirm = B(TEXT("confirm")), Enabled = B(TEXT("enabled"));
+    const bool Created = B(TEXT("copyReady")), Duplicate = B(TEXT("duplicate"));
     const auto &Rows = L(TEXT("rows"));
     int Selected = N(TEXT("cursor"));
     const auto &Details = D.GetObjectField(TEXT("details"));
@@ -46,6 +101,35 @@ void Board::Accounts()
     const auto &Warnings = Details->GetArrayField(TEXT("warnings"));
     const bool SharedOnly = Copy && Enabled && Heroes.IsEmpty() && !Shared.IsEmpty();
     const C Ink = Confirm ? Sun : Sea;
+    FString Current = S(TEXT("currentAccount"));
+    FString Keep = TEXT("Stay here");
+    const View *Existing = nullptr;
+    FString Match;
+    if (Duplicate && D.TryGetObjectField(TEXT("existingHero"), Existing))
+        Match = FString::Printf(TEXT("%s   Lv. %d"), *(*Existing)->GetStringField(TEXT("name")),
+                                (*Existing)->GetIntegerField(TEXT("level")));
+    for (const auto &Row : Rows)
+    {
+        const auto Entry = Row->AsObject();
+        if (Entry->GetBoolField(TEXT("current")))
+        {
+            const FString Names = RosterNames(Entry, *this, 755);
+            if (Names.IsEmpty() && Entry->HasField(TEXT("heroes")))
+            {
+                bool Protected = false;
+                Entry->TryGetBoolField(TEXT("protected"), Protected);
+                Current = Protected ? TEXT("Account protected") : TEXT("No heroes yet");
+            }
+            else if (!Names.IsEmpty())
+            {
+                Current = Names;
+                const auto &Originals = Entry->GetArrayField(TEXT("heroes"));
+                if (Originals.Num() == 1 && !Originals[0]->AsObject()->GetBoolField(TEXT("damaged")))
+                    Keep = TEXT("Stay with ") + Originals[0]->AsObject()->GetStringField(TEXT("name"));
+            }
+            break;
+        }
+    }
     Fade(0, 0, 1600, 900, A(Dye(0x050d19), .90), A(Dye(0x0b0d1a), .981));
     Light({1352, 255}, 795, 768, Dye(0x1c4659, .42));
     Light({237, 682}, 738, 469, A(Brass, .082));
@@ -66,20 +150,34 @@ void Board::Accounts()
         if (FocusRow)
             Focus({349, Y}, 532, 95, Sun);
         Tome(*this, {138, Y}, 20, Edge, FocusRow);
-        Text(Entry->GetStringField(TEXT("name")), 188, Y - 13, 22, Edge, false, true, 397);
-        const int Count = Entry->GetIntegerField(TEXT("count"));
+        bool NewRow = false, Matching = false, Protected = false;
+        Entry->TryGetBoolField(TEXT("new"), NewRow);
+        Entry->TryGetBoolField(TEXT("matching"), Matching);
+        Entry->TryGetBoolField(TEXT("protected"), Protected);
+        const FString Label = Entry->GetStringField(TEXT("name"));
+        const FString Tag = Here ? TEXT("CURRENT") : NewRow ? TEXT("NEW") : Matching ? TEXT("MATCH") : TEXT("");
+        const FString Names = RosterNames(Entry, *this, Tag.IsEmpty() ? 403 : 303);
+        const bool ShowNames = !Names.IsEmpty();
+        Text(ShowNames ? Names : Label, 185, Y - 14, 22, FocusRow ? Sun : Ivory, false, true,
+             Tag.IsEmpty() ? 403 : 303);
+        if (!Tag.IsEmpty())
+        {
+            const C Badge = Matching ? Sun : Sea;
+            Fade(504, Y - 28, 88, 28, A(Badge, .18), A(Badge, .055));
+            Text(Tag, 548, Y - 14, 14, Badge, true, true, 81, 50);
+        }
         FString Detail;
         if (I == 0)
-            Detail = TEXT("From terminal Quest");
-        else if (FocusRow && !Enabled)
-            Detail = TEXT("Protected");
-        else if (Count == 0)
-            Detail = TEXT("No heroes listed");
-        else
+            Detail = TEXT("Create a separate account");
+        else if (Protected || (FocusRow && !Enabled))
+            Detail = TEXT("Account protected");
+        else if (ShowNames)
+            Detail = Label;
+        else if (const int Count = Entry->GetIntegerField(TEXT("count")); Count > 0)
             Detail = FString::Printf(TEXT("%d %s"), Count, Count == 1 ? TEXT("hero") : TEXT("heroes"));
-        if (Here)
-            Detail += TEXT("    •    Current account");
-        Text(Detail, 188, Y + 19, 17, Here ? Sea : Mute, false, false, 394);
+        else
+            Detail = TEXT("No heroes yet");
+        Text(Detail, 185, Y + 18, 17, Here ? Sea : Mute, false, false, 403);
     }
     if (Rows.Num() > 5)
         Text(FString::Printf(TEXT("%d of %d"), Selected + 1, Rows.Num()), 343, 762, 17, Mute, true);
@@ -87,7 +185,9 @@ void Board::Accounts()
     Fade(663, 205, 841, 550, Dye(0x1b3141), Dye(0x091020));
     Frame(663, 205, 841, 550, Confirm ? Sun : Brass);
     const double X = 707, W = 755;
-    Text(Confirm ? TEXT("Create a separate copy?")
+    Text(Created && Enabled ? TEXT("Your copy is ready")
+         : Confirm && Duplicate ? TEXT("Create another copy?")
+         : Confirm ? TEXT("Create a separate copy?")
          : Copy  ? TEXT("Import a CLI save")
                  : Rows[Selected]->AsObject()->GetStringField(TEXT("name")),
          X, 256, 30, Ivory, false, true, W);
@@ -98,8 +198,10 @@ void Board::Accounts()
     }
     else
     {
-        Text(Enabled ? TEXT("Choose this account to open its hero roster.")
-                     : TEXT("Saving is paused to protect this account."),
+        Text(!Enabled ? TEXT("Saving is paused to protect this account.")
+             : Created ? Rows[Selected]->AsObject()->GetStringField(TEXT("name"))
+             : Rows[Selected]->AsObject()->GetBoolField(TEXT("current")) ? TEXT("This is your current account.")
+             : TEXT("Open this roster to choose a hero."),
              X, 295, 19, Mute, false, false, W);
     }
     Rule(X, 326, W);
@@ -135,7 +237,8 @@ void Board::Accounts()
              X + 130, 425, 20, Ivory, W - 155, 29);
     }
     else if (!Copy && Enabled)
-        Text(TEXT("No heroes yet"), X, 385, 22, Mute);
+        Text(Created ? TEXT("Shared progress copied. Create a hero when you’re ready.") : TEXT("No heroes yet"),
+             X, 385, 22, Mute, false, true, W);
     else if (!Copy)
     {
         Tome(*this, {760, 435}, 37, Ruby, false);
@@ -159,7 +262,7 @@ void Board::Accounts()
                              : FString::Join(Files, TEXT("   •   ")),
              X, Absent.IsEmpty() ? 548 : 535, 19, Ivory, false, true, W);
         if (!Absent.IsEmpty())
-            Text(TEXT("Will start fresh     /     ") + FString::Join(Absent, TEXT("   •   ")), X, 565, 18,
+            Text(TEXT("Fresh in this copy     /     ") + FString::Join(Absent, TEXT("   •   ")), X, 565, 18,
                  Sun, false, true, W);
     }
     else if (Copy)
@@ -195,10 +298,22 @@ void Board::Accounts()
             }
         }
         else
-            Text(Confirm && !SharedOnly ? TEXT("Choose a hero after copying to apply offline progress.")
-                         : TEXT("Each import creates a separate account."),
+            Text(Duplicate ? Match + TEXT("    •    Existing progress stays intact.")
+                 : Confirm && !SharedOnly ? TEXT("Offline progress applies when you play the copied hero.")
+                 : TEXT("This creates a separate roster. Your current heroes stay saved."),
                  X, 635, 20, Ink, false, true, W);
-        Text(TEXT("Your CLI files and existing heroes stay untouched."), X, 730, 19, Ivory, false, false, W);
+        Text(Duplicate ? (Confirm ? TEXT("[C]   Create a separate copy from this CLI save.")
+                                  : TEXT("[E]   View existing progress     •     ") + Match)
+                       : TEXT("Your CLI files stay untouched. You choose when to switch."),
+             X, 730, 19, Duplicate ? Sun : Ivory, false, Duplicate, W);
+    }
+    else if (Created && Enabled)
+    {
+        Text(TEXT("CURRENT ACCOUNT     /     ") + S(TEXT("currentAccount")).ToUpper(),
+             X, 620, 15, Sea, false, true, W, 100);
+        Text(Current, X, 657, 25, Ivory, false, true, W);
+        Text(TEXT("Press Esc to stay on this roster. The new copy will be under Tab."),
+             X, 708, 20, Mute, false, false, W);
     }
     else
     {
@@ -207,8 +322,13 @@ void Board::Accounts()
              X, 634, 21, Mute, W, 31);
     }
     Rule(75, 787, 1450);
-    if (Confirm)
+    if (Confirm && Duplicate)
+        Keys({{TEXT("Enter"), TEXT("View existing")}, {TEXT("C"), TEXT("Create another")},
+              {TEXT("Esc"), TEXT("Go back")}});
+    else if (Confirm)
         Keys({{TEXT("Enter"), TEXT("Create copy")}, {TEXT("Esc"), TEXT("Go back")}});
+    else if (Created && Enabled && Warning.IsEmpty())
+        Keys({{TEXT("Enter"), TEXT("Open copy")}, {TEXT("Esc"), Keep}, {TEXT("Up/Down"), TEXT("Select")}});
     else
     {
         TArray<TPair<FString, FString>> Items = {{TEXT("Up/Down"), TEXT("Select")},
@@ -220,6 +340,11 @@ void Board::Accounts()
             Items.Add({TEXT("F"), TEXT("File")});
         }
 #endif
+        if (!Copy)
+        {
+            Items.Add({TEXT("I"), TEXT("Import")});
+            Items.Add({TEXT("L"), TEXT("Local heroes")});
+        }
         Items.Add({TEXT("R"), TEXT("Refresh")});
         Items.Add({TEXT("Esc"), TEXT("Back")});
         Keys(Items, Enabled ? TArray<FString>{} : TArray<FString>{TEXT("Enter")});
