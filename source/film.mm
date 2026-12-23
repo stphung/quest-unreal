@@ -71,13 +71,15 @@ V amber={1,.51,.15},brass=rgb(0xbc8140),gold=rgb(0xf2bb67),oak=rgb(0x673827),sla
 void scene(float);
 #include "world.hpp"
 #include "ship.hpp"
+#include "bough.hpp"
+#include "weave.hpp"
 #include "cut.hpp"
 struct Cue{float start,end; const char *line;};
 Cue cues[]={
-{.8,3.9,"The Origin Thread has spoken."},{4.1,7.55,"This branch of Yggdrasil is dying."},{7.72,11.9,"Everything you built was preparation for this moment."},
-{12.4,15.4,"The Loom unweaves itself."},{15.55,19.6,"Twenty-eight patterns unspool into something new."},{19.78,22.94,"Woven fate becomes woven hull."},
-{23.25,27.65,"Reality folds. The Deep's roots become a keel."},{27.85,33.33,"Haven's stones become ballast. The forge becomes an engine."},{33.53,38.0,"A vessel takes shape from everything you were."},
-{38.22,41.56,"A signal from 10,000 light-years away."},{41.75,45.92,"A living branch. The last hope of a dying tree."},{46.55,49.75,"The Vessel launches into the void."}};
+{1.05,5.75,"The Origin Thread has spoken."},{6.17,11.12,"This branch of Yggdrasil is dying."},{11.5,17.71,"Everything you built was preparation for this moment."},
+{18.5,22.6,"The Loom unweaves itself."},{23,28.33,"Twenty-eight patterns unspool into something new."},{29.14,34.66,"Woven fate becomes woven hull."},
+{35.1,39.65,"Reality folds. The Deep's roots become a keel."},{39.87,45.52,"Haven's stones become ballast. The forge becomes an engine."},{45.74,50,"A vessel takes shape from everything you were."},
+{50.2,53.57,"A signal from 10,000 light-years away."},{53.76,58.12,"A living branch. The last hope of a dying tree."},{58.48,61.86,"The Vessel launches into the void."}};
 id<MTLDevice> gpu;
 id<MTLTexture> tex(int w,int h,MTLPixelFormat fmt,MTLTextureUsage us){
  auto d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:fmt width:w height:h mipmapped:NO];d.usage=us;
@@ -93,7 +95,7 @@ void title(){
  vector<unsigned char> alpha(w*d,0);
  if(idx>=0){
  auto ctx=CGBitmapContextCreate(alpha.data(),w,d,8,w,NULL,kCGImageAlphaOnly);
- CTFontRef font=CTFontCreateWithName(CFSTR("Baskerville"),W*.0225,NULL);
+ CTFontRef font=CTFontCreateWithName(CFSTR("Baskerville"),W*.0238,NULL);
  NSAttributedString *a=[[NSAttributedString alloc] initWithString:[NSString stringWithUTF8String:cues[idx].line] attributes:@{(__bridge NSString *)kCTFontAttributeName:(__bridge id)font,(__bridge NSString*)kCTKernAttributeName:@(W*.00032)}];
  CTLineRef line=CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)a);
  auto size=CTLineGetTypographicBounds(line,NULL,NULL,NULL);
@@ -122,7 +124,8 @@ int main(int argc,char**argv){ @autoreleasepool{
  vector<uint32_t> pixels(W*H);
  auto pass=[MTLRenderPassDescriptor renderPassDescriptor];pass.colorAttachments[0].texture=hdr;pass.colorAttachments[0].storeAction=MTLStoreActionStore;pass.colorAttachments[0].loadAction=MTLLoadActionDontCare;pass.depthAttachment.texture=depth;pass.depthAttachment.loadAction=MTLLoadActionClear;pass.depthAttachment.clearDepth=1.;
  auto render=[&](float t){ @autoreleasepool{
- scene(t);title();
+ float action=t<18?t*(2.f/3.f):t<26?t-6:t<35?20+(t-26)/3:t-12;
+ scene(action);T=t;title();
  auto buf=[gpu newBufferWithBytes:model.data() length:model.size()*sizeof(Pt) options:MTLResourceStorageModeShared];
  auto cm=[q commandBuffer];auto enc=[cm renderCommandEncoderWithDescriptor:pass];
  [enc setVertexBytes:&h length:sizeof(h) atIndex:1];[enc setFragmentBytes:&h length:sizeof(h) atIndex:1];

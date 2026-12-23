@@ -1,26 +1,35 @@
-# Quest • Departure
+# Quest • Departure II
 
-Act I exit, review cut 01. Open Review.html beside Quest-Departure.mp4 to review the whole film or loop any of seven chapters. The arrow keys step through individual frames. The timestamps refer to the start of this cut.
+Act I exit, animatic 02. Open Review.html beside Quest-Departure-02.mp4 to review the film or loop a chapter. Click a thumbnail or use 1–8. Space pauses, the arrow keys step frames, and the readout gives the current time in minutes, seconds and hundredths.
 
-The five beats retain the original text from Quest's ignition sequence in src/vessel/transition.rs. Timing is fixed for review. The game decides when the player advances. The ending leaves the destination and future cast open. The round world beneath the branch, hero, Loom, and Vessel are visual proposals. The original instrumental score is temporary.
+## Cut notes
+
+- 0:00–0:18. The three lines of Farewell have 4.7, 4.95 and 6.21 seconds. The opening uses the Asprika fitting as a costume study. It assumes no particular player inventory.
+- 0:18–0:35. Twenty-eight persistent curves run from the Loom into fourteen courses on each side of the ship. The woven shape appears before the timbers settle.
+- 0:35–0:50. Roots bind the keel, stone becomes ballast and the forge takes its place.
+- 0:50–1:00. The hero sees the signal. The score holds its breath.
+- 1:00–1:07. The Vessel accelerates along its engine axis and breaks through the clouds.
+- 1:07–1:24. The camera pulls back continuously. The keep and bridge sit on a dying limb of Yggdrasil. The Vessel, its wake and the distant beacon share one projected heading. The last frame leaves the hero in transit.
+
+The five story beats preserve all twelve lines in Quest's src/vessel/transition.rs. The world-tree is literal in docs/dossiers/world-and-narrative.md. The shape of the landscape, the far bough and the fixed timing are cinematic proposals. The illustration of home gives it no new name. The cut ends before the next act.
 
 ## Rebuild on a Mac
 
-Requires a Metal device, Apple command line tools, Baskerville and FFmpeg with libx264. From this folder run
+This standalone study requires Metal, Apple command line tools, Baskerville, and FFmpeg with libx264. From this folder run
 
 ```
 zsh source/render.sh
 zsh source/stills.sh
 ```
 
-The first command replaces the local review movie. It streams a 2880×1440 image sequence directly into the 1920×960 film at 24 frames per second. The second command refreshes the viewer images. Raw frames are never stored.
+These commands replace the second review film and its thumbnails. The renderer streams 2880×1440 imagery into a 1920×960, 24 fps video. It saves no raw frames. The source WAV is unchanged from cut 01. The edit time-stretches the opening and crossfades back into the original clip in time for construction. Both cuts have separate local folders.
 
-- source/cut.hpp controls cameras, blocking and shot timing.
-- source/world.hpp models the valley, hero and unweaving.
-- source/ship.hpp models and assembles the Vessel.
-- source/light.metal shades the world and sky, planet, atmosphere and effects.
-- source/film.mm draws the scene and original captions.
-- source/chapters.ffmeta supplies the movie chapters. Review.html has matching navigation.
-- The WAV under source is the original score. The renderer adjusts the mix on export.
+- source/film.mm contains the camera tools, render pass, captions and mapping from film time to scene time. Local scene time retains cut 01 cues after the first 35 seconds.
+- source/cut.hpp contains shot blocking and the departure trajectory.
+- source/world.hpp adapts the original game's Traveler.cpp Asprika mantle, vane construction and Stormglass ornament for the reverse angle. The hero is a stand-in.
+- source/weave.hpp and source/ship.hpp model the transformation and the ship. The thread colors use QuestLandscapeLoom.cpp.
+- source/bough.hpp creates the tree, the Fracture seams, mountains, waterfalls, and a canopy adapted from Realm::Pine in QuestLandscape.cpp.
+- source/light.metal draws the atmosphere, stars and materials.
+- source/chapters.ffmeta and Review.html share chapter boundaries.
 
-This is an independent study. It has no dependency on the Unreal or terminal projects and loads no player data.
+This Git worktree is separate from the game projects and never reads or writes player data.

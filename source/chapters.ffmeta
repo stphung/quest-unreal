@@ -1,38 +1,43 @@
 ;FFMETADATA1
-title=Quest   •   Departure
-comment=Act I finale / 3D animatic / Revision 01
+title=Quest   •   Departure II
+comment=Act I finale / 3D animatic / Revision 02
 [CHAPTER]
 TIMEBASE=1/1000
 START=0
-END=12000
+END=18000
 title=Farewell
 [CHAPTER]
 TIMEBASE=1/1000
-START=12000
-END=23000
+START=18000
+END=29000
 title=Unweaving
 [CHAPTER]
 TIMEBASE=1/1000
-START=23000
-END=38000
+START=29000
+END=35000
+title=Woven hull
+[CHAPTER]
+TIMEBASE=1/1000
+START=35000
+END=50000
 title=Construction
 [CHAPTER]
 TIMEBASE=1/1000
-START=38000
-END=48000
+START=50000
+END=60000
 title=The signal
 [CHAPTER]
 TIMEBASE=1/1000
-START=48000
-END=54708
+START=60000
+END=66708
 title=Launch
 [CHAPTER]
 TIMEBASE=1/1000
-START=54708
-END=64000
-title=Leaving home
+START=66708
+END=76000
+title=The dying branch
 [CHAPTER]
 TIMEBASE=1/1000
-START=64000
-END=72000
-title=Void
+START=76000
+END=84000
+title=Across the void

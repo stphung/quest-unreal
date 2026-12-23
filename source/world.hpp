@@ -69,7 +69,7 @@ void world(){
  limb(V{-27,-16,-38},unit(V{.11,1,.1}),26,5.95,3);
  limb(V{-25,5,-37},unit(V{1,.35,0}),34,3.36,4);
  limb(V{-22,-4,-37},unit(V{-.32,1,0}),34,3.65,4);
- if(T>=23){
+ if(T>=21.75){
  seed=35;
  for(int s:{-1,1}){
  limb(V{19.f*s,-18,-12},V{-.4f*s,.76f,0},20,2.4,3);
@@ -85,9 +85,21 @@ void world(){
  tube(p,w,oak,9,.12);}
  }
 }
+// Traveler.cpp, Vane and Mantlet. Give both shoulders full reverse faces.
+void vane(V root,V tip,V outward,float width,V metal,V edge){
+ V run=tip-root,lift=unit(cross(run,outward))*width;
+ V ridge=root+.43f*run+outward*width*.8f,bend=root+.69f*run;
+ for(int j:{-1,1}){
+ V a=root+.24f*run+lift*j,b=bend+lift*(.68f*j-.24f);
+ V c=j>0?metal:metal*.62f;
+ tri(root,ridge,a,c);tri(a,ridge,b,c);tri(b,ridge,tip,c*1.18f);
+ quad(root,a,b,tip,metal*.47f);
+ tube({root,a,b,tip},{.006f,.009f,.006f,.001f},edge,5);}
+ tube({ridge,tip},{width*.16f,.001f},edge,6);
+}
 void knight(){
  // Backplate, layered harness, horned helm, sword and scarf.
- V mail=rgb(0x29405b),cloth=rgb(0x911d34);
+ V mail=rgb(0x1b2947),cloth=rgb(0x9d1728),pale=rgb(0xd1e3ec),gilt=rgb(0xe2a046),storm=rgb(0x48deee);
  float breath=.021f*sinf(2.3f*T);
  V chest=Y*(1.48f+breath);
  for(int s:{1,-1}){
@@ -103,6 +115,12 @@ void knight(){
  ring(helm-Y*.045,X,Z,.255,.031,brass);
  ring(helm-Y*.002,X,Z,.251,.011,gold);
  ring(helm,Y*1.19,Z,.259,.016,brass);
+ for(int j=0;j<32;j++){
+ V a=yaw(Z,j*PI/16);
+ ball(helm+a*.284f-Y*.045f,V{.008,.009,.008},pale,8);}
+ V clasp=helm+Z*.263f-Y*.027f;
+ box(clasp,(X+Y)*.041f,(X-Y)*.041f,Z*.013f,gilt);
+ box(clasp+Z*.017f,(X+Y)*.026f,(X-Y)*.026f,Z*.007f,light(storm));
  for(int s:{-1,1}){
  V v=X*s;
  tube({helm+v*.199f,helm+v*.292f+Y*.039,helm+v*.343f+Y*.12,helm+v*.332f+Y*.236,helm+v*.255f+Y*.427f-Z*.045f},{.089,.098,.081,.051,.003},gold,10);
@@ -116,6 +134,20 @@ void knight(){
  ball(cap,V{.248f-j*.009f,.193,.286},mail*(1.15f-.11f*j),16);
  ring(cap-Y*.038f,X,Z*1.17,.237f-j*.009f,.02,brass,24);
  line(mixv(elbow,hand,.24f*j),mixv(elbow,hand,.24f*j+.13f),.151-j*.012,j%3?mail:brass,12);}
+ V outer=unit(v*.74f+Z*.68f),crest=shoulder+outer*.264f-Y*.057f;
+ for(int i=0;i<3;i++){
+ V root=crest+Y*(.04f+.03f*i);
+ V tip=crest+Z*(.357f-.079f*i)+Y*(.214f+.113f*i)+v*(.156f-.009f*i);
+ vane(root,tip,outer,.077f,i==1?pale:gilt,i==1?gilt:pale);}
+ V side=cross(outer,Y);
+ ball(crest,V{.117,.127,.117},mail,16);
+ ring(crest+outer*.035f,side,Y,.114f,.014f,gilt,32);
+ V mount=crest+outer*.122f;
+ box(mount,side*.067f+Y*.088f,side*.067f-Y*.088f,outer*.012f,brass);
+ for(int k=0;k<4;k++){
+ V a=(k%2?Y*.078f:side*.058f)*(k>=2?-1:1);
+ V b=(k%2?-side*.058f:Y*.078f)*(k>=2?-1:1);
+ tri(mount+a+outer*.014f,mount+b+outer*.014f,mount+outer*.066f,light(storm*(.61f+.21f*k)));}
  if(s>0){
  V blade=unit(V{.42f,-.43f,-.75f}+Y*.31f*S(8,1,T));
  V g=unit(cross(blade,Z)),k=cross(g,blade);V p=hand+blade*.23f;
@@ -132,7 +164,26 @@ void knight(){
  return chest+V{.342f*v*w-.72f*u*u+.09f*u*sinf(u*5+3*T),.344f-u*(1.4f-.132f*sin(6*v))-u*.104f*sinf(7*u-3*T+v),.35f+u*(.72f+.19f*sinf(6*u-3.37f*T+v))+.055f*cosf(11*v+u*4+T*2)};
  };
  for(int i=0;i<36;i++)for(int j=0;j<26;j++){float u=i/36.f,v=(j-13)/13.f;
- quad(cape(u,v),cape(u+1/36.f,v),cape(u+1/36.f,v+1/13.f),cape(u,v+1/13.f),i==33||j==1||j==24?brass:cloth*.95f);}
+ quad(cape(u,v),cape(u+1/36.f,v),cape(u+1/36.f,v+1/13.f),cape(u,v+1/13.f),i==33||j==1||j==24?brass:cloth*(.95f+.19f*sinf(v*11+u*4+T*2)));}
+ // Adapt the double edge and woven runes of the Asprika mantle.
+ auto stitch=[&](float a,float b,float c,float d,float radius,V col){
+ vector<V> p;
+ for(int j=0;j<=16;j++)p.push_back(cape(mixv(a,c,j/16.f),mixv(b,d,j/16.f))+Z*.009f);
+ tube(p,{radius},col,5);};
+ for(int j=0;j<24;j++){
+ float v=(j-12)/13.f,next=(j-11)/13.f;
+ stitch(.837f,v,.837f,next,.006f,pale);
+ stitch(j%2?.837f:.92f,v,j%2?.92f:.837f,next,.0055f,gilt);}
+ stitch(.14,0,.587,0,.012,gilt);
+ for(int side:{1,-1}){
+ for(int j=0;j<3;j++){
+ float a=.277f+.092f*j;
+ stitch(a,0,a-.066f,side*.322f,.008,gilt);
+ stitch(a-.066f,side*.322f,a-.161f,side*.32f,.0075f,gilt);
+ stitch(a-.066f,side*.322f,a-.081f,side*.55f,.0075f,gilt);}
+ stitch(.54,0,.64,side*.42f,.008,gilt);
+ stitch(.57,0,.7,side*.17f,.008,gilt);}
+
 }
 void motes(float t,float speed,int count,V col,float size){
  seed=77;
@@ -145,7 +196,7 @@ void motes(float t,float speed,int count,V col,float size){
  }}
 void prologue(){
  float u=T/12,q=S(0,12,T);
- camera(V{1.16f-1.38f*q,1.93f+1.21f*q,2.54f+4.65f*u},V{.89f+2.14f*u,1.74f+.78f*u,-.88f},1.41f-.19f*u);
+ camera(V{1.11f-1.33f*q,1.93f+1.21f*q,2.87f+4.32f*u},V{.89f+2.14f*u,1.74f+.78f*u,-.88f},1.41f-.19f*u);
  h.sun={.485f-.072f*q,.171f+.082f*q,.92f-.68f*q,0};
  world();seed=30;
  for(int j=0;j<50;j++){
@@ -157,47 +208,4 @@ void prologue(){
  tri(o-X*.033f,tip,o+X*.035f,i%4?rgb(0x755336):gold);}
  knight();motes(T,.44,302,amber*.84f,.009f);
  h.time.w*=S(12,11.46,T);
-}
-
-void loom(){
- float v=(T-12)/11,q=S(12,16,T),f=S(17,23,T);
- camera(V{2.65f-4.67f*q+1.f*f,.79f-.84f*q,4.15f+5.41f*q-6.74f*f},V{.15f+1.1f*f,.1f,0},1.58,.12-.23*q);
- h.time.w*=S(12,12.58,T);
- float s=S(23,18,T)*.27f+.73f;
- tr={V{2.1f*f,0,0},rot(X,T*.034f)*s,rot(Y,T*.034f)*s,Z*s};
- V violet=rgb(0x694577);
- for(int i=0;i<9;i++){
- float a=2.18f+.065f*i;
- float k=S(22.6-i*.31,17.7-i*.15,T);if(k==0)continue;
- vector<V> p;vector<float> w;
- for(int j=0;j<=132;j++){
- float u=j/132.f;V pt=polar(u*tau+PI*.9-T*.215)*a+Z*.02f*cosf(u*tau*14);
- p.push_back(pt-X*(1-k)*(1-k)*18*u*u);w.push_back((i%4?.028f:.059f)*k);}
- tube(p,w,i%4==0?gold:i%4==1?brass:violet);
- }
- for(int j=0;j<28;j++){
- float a=tau*j/28+T*.071;V r=polar(a),up=polar(a+PI*.5f);
- float k=S(14.2+j*.161,18.43+j*.162,T);
- V o=r*2.42f;float yaw=.5f+.5f*cosf(4*T+j*3);
- if(k<.98){
- V e=o-X*powf(k,3.f)*15;
- box(e,r*.141f*(1-k)+up*.095f*(1-k),r*.141f*(1-k)-up*.095f*(1-k),Z*.096f,gold);
- box(e+Z*.105,r*.09f*(1-k)+up*.059f*(1-k),r*.09f*(1-k)-up*.059f*(1-k),Z*.025f,light(amber*(1+1.5f*yaw+2*k)));}
- vector<V> p;vector<float> w;
- for(int i=0;i<=120;i++){
- float u=i/120.f,b=tau*u;
- float phase=PI*(j%2);
- V petal=r*(1.45f+.93f*cosf(b))+up*(.89f*sinf(b)+.17f*sinf(b*2));
- petal+=Z*(.145f*cosf(5*b+phase)+.07f*sinf(j));
- float y=(j-13.5f)*.079f+.32f*sinf(u*8+T*3+j)+.072f*sinf(u*17+T*4);
- V thread=V{2.9f-18*u,y,.634f*cosf(u*7+T+j)};
- V a=mixv(petal,thread,S(.02f,.86f,k*(1+.65f*u)));
- a.x-=S(19.8+j*.073,22.83+j*.05,T)*5;
- p.push_back(a);w.push_back((.014f+.024f*(j%3==0))*(1-.76f*k));}
- V color=j%4==0?V{.11,.75,.84}:j%3==0?V{.67,.31,.97}:amber;
- V c=light(color*(.91f+1.32f*k+.31f*yaw));
- tube(p,w,k<.03f&&j%3==0?violet*1.9f:c,7);
- ball(p[int(fmodf(T*21+j*14,120))],V{.026,.026,.026},light(color*4),8);
- }
- tr={};motes(T,.32,303,amber,.009);h.fx.y=.92*expf(-fabsf(T-22.94f)*6);
 }

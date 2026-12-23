@@ -30,36 +30,19 @@ V space(P p,float t){
  V gas=mix(V(.23,.09,.22),V(.06,.29,.44),smoothstep(.24,.73,a))*band*pow(b*1.45,3.);
  return V(.012,.022,.06)+gas+starfield(p,t);
 }
-V home(P q,float t,float r){
- float z=sqrt(max(0.,1.-dot(q,q))); V n=V(q,z);V light=normalize(V(.78,.74,-.24));
- float lit=dot(n,light);
- P m=P(atan2(n.x,n.z)*.75+3.4+t*.003,asin(n.y)*.86);
- P w=P(fb(m*3.),fb(m*4.+7.));
- float rock=fb(m*8.+w*2.,8);
- float ridge=fb(m*37.+w,6);
- float seas=smoothstep(.482,.525,rock);
- V albedo=mix(V(.045,.15,.26),mix(V(.15,.25,.26),V(.59,.47,.34),ridge),seas);
- float cloud=fb(m*P(8.,18.)+w*5.6+rock*.28+t*.002,8);
- float sh=fb(m*P(8.,18.)+w*5.6+rock*.28+t*.002+.12,6);
- albedo*=1.-.65*smoothstep(.44,.62,sh);
- albedo=mix(albedo,V(.94,.93,.96),smoothstep(.36,.78,cloud));
- float dusk=exp(-sq((lit-.01)*4));
- V c=albedo*(V(.022,.046,.12)+smoothstep(-.09,.52,lit)*mix(V(1.45,.79,.4),V(1.1,1.14,1.23),smoothstep(.05,.64,lit)));
- c+=V(.019,.032,.076)+V(.4,.16,.07)*dusk*.44;
- float windows=smoothstep(.66,.82,fb(m*66.+w*2.,4))*smoothstep(.72,.97,noise(m*410.));
- c+=V(1.6,.79,.23)*windows*(1.-smoothstep(-.12,.19,lit))*seas*(1.-smoothstep(.51,.66,cloud));
- V limb=mix(V(.18,.6,1),V(1.6,.75,.3),dusk*.85);
- c+=limb*(.22+max(.0,lit))*exp(-z*3.6)*1.9;
- c+=V(.45,.72,1)*(.36+max(.0,lit))*exp(-z*16.);
- return c;
-}
 V glitter(P delta,V col,float power){
  float l=length(delta);return col*power*(.18*fall(l*10.)+.65*fall(l*60.)+4.*fall(l*360.)+.82*fall(delta.x*14.)*fall(delta.y*970.)+.5*fall(delta.y*38.)*fall(delta.x*920.));}
+V fabric(P p,float t){
+ P at=(p+P(t*.009,-t*.002))*.73+P(.4,-.13);
+ float k=fb(at*P(3,4)+.9,6);
+ return space(at,t)+V(.3,.125,.31)*sq(k)*exp(-sq((p.y+sin(t*.4+p.x*2.)*.11)*3.1));
+}
+float weaveFade(float t,P p){return smoothstep(21.78,24.6,t-.29*p.x+.14*p.y-.25);}
 fragment Q sky(Q pos [[position]],constant U &h [[buffer(1)]]){
  float t=h.time.x;P p=(pos.xy/h.time.z-P(.5,.25))*P(2,-2);
  V ray=normalize(h.f+(p.x*h.r+p.y*h.u)/h.time.y);
  V c;P s=h.sun.xy;
- if((t>=12.&&t<23.)||t>=54.7){
+ if((t>=12.&&t<21.75)||t>=54.7){
  P at=p+P(t*.009,-t*.002);
  if(t<23.)at=at*.73+P(.4,-.13);
  c=space(at,t)*(1.-.58*smoothstep(63.,69.,t));
@@ -67,12 +50,14 @@ fragment Q sky(Q pos [[position]],constant U &h [[buffer(1)]]){
  float k=fb(at*P(3,4)+.9,6);
  c+=V(.3,.125,.31)*sq(k)*exp(-sq((p.y+sin(t*.4+p.x*2.)*.11)*3.1));
  }else{
- float R=h.planet.z;P q=(p-h.planet.xy)/R;float d=length(q);
- if(d<1.)c=home(q,t,R);
- else {float edge=(d-1.)*min(1.,R*3.);
- float b=saturate(dot(normalize(q),P(.68,.73)));
- c+=V(.15,.54,1)*(.23+.8*b)*(fall(edge*92.)+.28*fall(edge*14.));
- c+=V(1,.54,.21)*pow(b,12.)*.6*fall(edge*6.);}
+ P limb=(p-h.planet.xy)/max(.24,h.planet.z);
+ float mist=fb(limb*P(3,8)+t*.018,5);
+ float halo=exp(-sq(limb.y*2.9-.4)-sq(limb.x*1.51));
+ c+=V(.79,.33,.14)*halo*(.24+mist*.64)*(1.-smoothstep(61.,68.,t));
+ c+=V(.33,.21,.38)*fall(length((limb-P(-.26,.08))*P(1.4,2.7))*1.35);
+ c+=V(.075,.45,.34)*fall(length(p-s)*7.)*h.sun.w;
+
+
  }
  }else{
  P a=P(ray.x*1.6-ray.z*.8+.006*t,ray.y);
@@ -96,6 +81,7 @@ fragment Q sky(Q pos [[position]],constant U &h [[buffer(1)]]){
  c+=V(1,.56,.19)*fall((field-.47)*14.)*(1.-a);
  }
  }
+ if(t>=21.75&&t<25.3)c=mix(fabric(p,t),c,weaveFade(t,p));
  c+=glitter(p-s,V(.78,1,.87),h.sun.w);
  return Q(c,1);
 }
@@ -112,15 +98,29 @@ fragment Q paint(Out v [[stage_in]],constant U &h [[buffer(1)]]){
  V tone=V(.28,.33,.5)+V(.23,.29,.42)*n.y*.68+V(1.18,.85,.58)*max(.0,k);
  V c=base*tone*(1.+.21*a+.29*b);
  c+=V(.42,.48,.72)*rim*.16+V(1,.66,.29)*(.72*rim*max(0.,k)+glint*(.15+.63*base.x));
- if(t>23.){
+ if(t>21.75){
  float flare=h.engine.z;
  c+=V(1.,.47,.14)*flare*fall(length(p-V(-4.8,0.,0.))*.55)*(.2+base.r);
  c+=V(.045,.1,.2)*smoothstep(51.,55.,t)*max(.0,-n.y);
  }
  if(t>=38.&&t<43.&&p.y<1.4){float distToBoot=length((p.xz-P(3.58,-.07))*P(1.16,2.)); c*=1.-.74*exp(-sq(distToBoot*2.1))*smoothstep(.56,.8,n.y);}
+ if(t>=54.7 && dist>h.eye.z+44.){
+ float a=fb(P(p.x+p.z*.7,p.y*3.)*1.27,4);
+ c+=V(.056,.054,.088)*(.53+a);
+ c+=base*V(.45,.43,.61)*(.67+a);
+ c+=V(.196,.105,.16)*max(0.,n.y)*a;
+ c*=V(.79,.76,.74);
+ float rock=smoothstep(.34,.72,base.b)*smoothstep(.18,.45,base.g);
+ c=mix(c,V(.31,.35,.51)+c*V(.14,.19,.21),rock*.87);
+ P q=(v.pos.xy/h.time.z-P(.5,.25))*P(2,-2);
+ float mist=exp(-sq(((q.y-h.planet.y)/h.planet.z-.078)*11.));
+ c+=V(.17,.128,.176)*mist*(.19+a*.85);
+
+ }
  if(base.x<0.)c=-base;
+ if(t>=54.7 && dist>h.eye.z+44.&&base.x<0.&&base.g<base.x*.45)c*=.78;
  float fog=0;
- if(t<12.|| (t>23.&&t<51.)){
+ if(t<12.|| (t>21.75&&t<51.)){
  float factor=t<12.?.012:.008;
  fog=1.-exp(-max(0.,dist-(t<12.?6.:22.))*factor);
  if(p.y< -2.&&t<51.)fog=max(fog,.99*smoothstep(2.,14.,-p.y));
@@ -128,6 +128,9 @@ fragment Q paint(Out v [[stage_in]],constant U &h [[buffer(1)]]){
  V mist=mix(V(.29,.31,.44),V(.72,.57,.57),smoothstep(-.55,.09,dot(-view,h.u)));
  mist+=V(.39,.19,.08)*fall(length((v.pos.xy/h.time.z-P(.5,.25))*P(2,-2)-h.sun.xy)*2.4);
  c=mix(c,mist,min(.97,fog)*(base.x<0.?.66:1.));}
+ if(t>=21.75&&t<25.3&&length(v.n)>1.7){
+ P px=(v.pos.xy/h.time.z-P(.5,.25))*P(2,-2);
+ c=mix(fabric(px,t),c,weaveFade(t,px));}
  return Q(c,1);
 }
 kernel void shine(texture2d<float,access::read> im [[texture(0)]], texture2d<float,access::write> target [[texture(1)]],uint2 id [[thread_position_in_grid]]){
@@ -148,12 +151,13 @@ kernel void finish(texture2d<float,access::read> im [[texture(0)]], texture2d<fl
  float f=smoothstep(.47,.74,a)*.85*fall((t-52.8)*1.6);
  c=mix(c,V(1.36,.93,.73),f);
  }
- if(t<12.||(t>=23.&&t<51.)){
+ if(t<12.||(t>=21.75&&t<51.)){
  float k=fb(p*P(3.,13.)+P(-.044*t,5),5);
- float mist=smoothstep(-.07,.42,-p.y+.32*(k-.5))*.38;
+ float mist=smoothstep(-.07,.42,-p.y+.32*(k-.5))*.38*(t<12.?1.:weaveFade(t,p));
  c=mix(c,V(.45,.45,.62)*(.7+k*.58),mist);
- c+=V(.28,.15,.08)*fall(length(p-h.sun.xy)*3.9)*h.sun.z;
+ c+=V(.28,.15,.08)*fall(length(p-h.sun.xy)*3.9)*h.sun.z*(t<12.?1.:weaveFade(t,p));
  }
+ if(t>=58.)c+=glitter(p-h.sun.xy,V(.57,1.,.71),.81*smoothstep(58.,64.,t));
  c+=V(1.,.77,.47)*h.fx.y;
  c*=1.-.30*dot(p,p*P(1.,1.6));
  c=mix(c,V(1.)-.33*exp((.67-c)*3.),smoothstep(.67,.99,c));
