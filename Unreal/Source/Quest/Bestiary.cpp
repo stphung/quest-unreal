@@ -761,20 +761,33 @@ struct Motion
           Snap(Beat(Q.HurtTime, .282, Rowan::Contact, .4, .58)),
           Recover(Beat(Q.HurtTime, .39, .515, .52, .92)),
           Flinch(Beat(Q.HitTime, Rowan::Contact, .466, .48, .71) * (1 - Hit)), Breath(sin(Time * 2.84)),
-          Step(-566 * Q.Approach / Q.Stride), Run(Ease(Q.Approach, 0, .155))
+          Step(-566 * Q.Approach / (Q.Stride * Q.Size)), Run(Ease(Q.Approach, 0, .155))
     {
     }
     void StepLeg(Skeleton &M, const FString &Leg, double Phase, double HeightZ, double Pitch,
                  double Shift = 0, double Rise = 0) const
     {
-        const double P = Step + Phase;
-        const double T0 = P - floor(P);
-        // Stance moves the foot backwards at road speed, then the toes lift.
-        const double U = FMath::Max(0., 2 * T0 - 1);
+        // Step is signed ground distance, in unscaled strides. During
+        // support the paw's displacement exactly cancels root travel.
+        // Divide the last two steps so every foot can finish at its guard
+        // mark. Merely attenuating a walk cycle lets the feet slide there.
+        const double PhaseOffset = Phase - floor(Phase);
+        constexpr double HalfStance = .154;
+        const double Penultimate = -(PhaseOffset < .35 ? 2. : 1.) - PhaseOffset;
+        const double Last = .5 * Penultimate;
+        double From = floor(Step + PhaseOffset + HalfStance) - PhaseOffset;
+        double To = From + 1;
+        if (Step >= Penultimate - HalfStance)
+        {
+            const bool Final = Step >= Last - HalfStance;
+            From = Final ? Last : Penultimate;
+            To = Final ? 0. : Last;
+        }
+        const double U = Ease(Step, From + HalfStance, To - (To == 0. ? .075 : HalfStance));
         const double Heel = sin(UE_DOUBLE_PI * U);
-        const double Reach = T0 < .5 ? T0 - .25 : .25 - .5 * Ease(U, 0, 1);
-        M.Limb(Leg, V(0, Shift + Reach * Q.Stride * Run, Rise + HeightZ * Heel * Run),
-               Pitch * Heel * Run * (2 * U - 1));
+        const double Reach = Step - FMath::Lerp(From, To, U);
+        M.Limb(Leg, V(0, Shift + Reach * Q.Stride, Rise + HeightZ * Heel),
+               Pitch * Heel * (2 * U - 1));
     }
     // The root goes to the mark measured at contact, independent of the
     // moving elbow/weapon after the blow. A fixed mark prevents foot skating.
@@ -787,7 +800,7 @@ struct Motion
     // On a charge each foot leaves its original mark, then lands under the
     // new centre of mass. Break contact in alternating sets on the way back.
     void Bound(Skeleton &M, const FString &Leg, double Phase, bool Front, double Leap, double Fold,
-               double Splay = 0) const
+               double Splay = 0, double StepHeight = 24) const
     {
         const double T0 = Q.HurtTime;
         const double Drive = (Q.Mark - GroundY()) / Q.Size;
@@ -802,7 +815,7 @@ struct Motion
         double Plant = Drive - Goal * Air * (1 - Back);
         Plant = FMath::Clamp(Plant, -32., 32.);
         const double Up = Leap * (Kick + .66 * Lift) + Fold;
-        StepLeg(M, Leg, Phase, 24, 21, Plant + Splay, Up);
+        StepLeg(M, Leg, Phase, StepHeight, 21, Plant + Splay, Up);
         M.Turn(*(Leg + TEXT("Foot")), 32 * Kick - 21 * Lift);
     }
 
@@ -1026,15 +1039,18 @@ struct Motion
             const double Near = S < 0 ? 0. : 1.;
             const double P = (Hare ? .082 : Tusk ? .47 : .35) * Near;
             const double Reach = (Cat ? 23 : Bear ? 21 : Hare ? 14 : 9) * (Air + .61 * Snap);
+            // The meadow pair have low hips. A full wolf stride would lift
+            // a rear hock past the knee just before the foot plants.
+            const bool ShortLegs = Hare || Boar;
             Bound(M, Key(TEXT("Front"), S).ToString(), P, true, Charge ? 15 : 24,
                   (Bear     ? 46
                    : Charge ? 0
                             : 18) *
                           Rear +
                       (Cat ? 18 : 9) * Air,
-                  17 * Brace - Reach);
+                  17 * Brace - Reach, ShortLegs ? 13 : 24);
             Bound(M, Key(TEXT("Hind"), S).ToString(), FMath::Frac(.49 + P), false, Charge ? 14 : 19,
-                  (Hare ? 13 : 6) * Air, (Hare ? 26 : 17) * Air);
+                  (Hare ? 13 : 6) * Air, (Hare ? 26 : 17) * Air, ShortLegs ? 11 : 24);
         }
     }
 

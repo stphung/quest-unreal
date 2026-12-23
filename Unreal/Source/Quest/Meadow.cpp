@@ -668,8 +668,14 @@ void AMeadowHUD::Pose()
             // Each arrival gets a slightly different cadence and arc, even
             // for consecutive enemies of the same species. No gameplay RNG.
             FRandomStream Approach(GetTypeHash(Model) ^ uint32(Encounter) ^ (uint32(Visit) * 7919u));
-            ArrivalDuration = (Boss ? .84f : .62f) * Approach.FRandRange(.91f, 1.08f);
-            ApproachStride = Approach.FRandRange(23.f, 29.f);
+            ArrivalDuration = (Boss ? 1.24f : 1.096f) * Approach.FRandRange(.963f, 1.05f);
+            // Include the rendered extent, but keep knee travel within the
+            // reach of small rigs. The actual gait accounts for boss scale.
+            const double Stride = FMath::Clamp(123. + Shape.Span * .43, 169., 205.);
+            ApproachStride = Stride * Approach.FRandRange(.964f, 1.044f);
+            double Interval = 0;
+            if (Run.Frame->TryGetNumberField(TEXT("swingSeconds"), Interval) && Interval > 0)
+                ArrivalDuration = FMath::Min(ArrivalDuration, float(Interval + ContactTime));
             BeastPhase = Approach.FRandRange(0.f, 4.f);
             SpawnTime = 0;
         }
@@ -863,22 +869,37 @@ void AMeadowHUD::Pose()
     }
 
     const float Size = Boss ? 1.13 : 1.;
-    float Arrive = 1 - Motion(SpawnTime, 0, ArrivalDuration);
-    // Haste may shorten the time available for an entrance. Ease into
-    // range by contact rather than swinging at empty space.
+    // Reach cruising speed beyond the frame. Spend the final part of the
+    // approach braking so the last footfall settles at the actual guard.
+    const double Enter = FMath::Clamp(double(SpawnTime / ArrivalDuration),0.,1.);
+    constexpr double Brake = .49;
+    double Arrive = Enter < Brake ? 1. - Enter * 2. / (1.+Brake)
+                                   : FMath::Square(1.-Enter) / (1.-Brake*Brake);
+    // A fast cast may leave less room. Start the closing bound at the
+    // event, including any part of a shortened windup that is still queued.
+    if (Arrive > 0. && !Blows.IsEmpty())
+    {
+        const double Until = Blows[0].When - PresentTime;
+        if (Until > 0 && Until < ArrivalDuration - SpawnTime)
+            Arrive *= FMath::SmoothStep(0., double(ContactTime), Until);
+    }
     const bool BladeInRange = HitTime / SwingRate <= SpawnTime + .0001;
     const bool ClawsInRange = HurtTime <= SpawnTime + .0001;
     if (BladeInRange || ClawsInRange)
     {
         const float PhaseAtRange = FMath::Max(BladeInRange ? HitTime : 0.f, ClawsInRange ? HurtTime : 0.f);
-        Arrive *= 1 - Motion(PhaseAtRange, 0, ContactTime);
+        if (Studying)
+            Arrive *= 1 - Motion(PhaseAtRange, 0, ContactTime);
         if (PhaseAtRange >= ContactTime)
+        {
             SpawnTime = FMath::Max(SpawnTime, ArrivalDuration);
+            Arrive = 0.;
+        }
     }
     BeastRig->SetVisibility(Beast != nullptr);
     if (Beast)
     {
-        LiveCue = {Clock, HurtTime, HitTime, Arrive, ApproachStride * 5., BeastPhase, EnemyMark, Size};
+        LiveCue = {Clock, HurtTime, HitTime, Arrive, ApproachStride, BeastPhase, EnemyMark, Size};
         const auto Tip = Bestiary::Animate(BeastRig, Shape, LiveCue);
         MonsterTrace.Trace(HurtTime, Tip);
     }
@@ -973,7 +994,7 @@ void AMeadowHUD::Review()
         const int Frame = ReviewFrame++ - 42;
         if (Frame < 0)
         {
-            SpawnTime = 1;
+            SpawnTime = 2;
             Pose();
             return;
         }
@@ -1034,7 +1055,7 @@ void AMeadowHUD::Review()
                         : Shot.Contains(TEXT("Log"))  ? 3
                                                       : 0;
             Pose();
-            SpawnTime = 1;
+            SpawnTime = 2;
             Pose();
         }
         if (ReviewFrame % 48 == 44)

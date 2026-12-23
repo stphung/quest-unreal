@@ -151,7 +151,7 @@ class AMeadowHUD : public AHUD
     FIntVector FromScene = FIntVector::ZeroValue;
     FIntPoint LastRoom = FIntPoint(-1, -1);
     static constexpr float ContactTime = Rowan::Contact;
-    float ArrivalDuration = .63f, ApproachStride = 26.f;
+    float ArrivalDuration = 1.096f, ApproachStride = 182.f;
     bool Contested = false;
     float TravelStart = -10, TravelDuration = 1, Travel = 1, RoomStart = -10;
     int Visit = 0, StrideCount = 0;
