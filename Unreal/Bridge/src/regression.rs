@@ -80,6 +80,7 @@ fn map_preserves_backtracking_and_hides_unexplored_contents() {
     assert_eq!(view["rooms"].as_array().unwrap().len(), count);
     assert_eq!(view["player"], json!([0, 0]));
     assert_eq!(view["moving"], true);
+    assert_eq!(view["swift"], false);
     assert_eq!(view["rooms"][0][2], "Cleared");
     assert_eq!(view["rooms"][0][4], json!([false, true, false, false]));
     assert_eq!(view["rooms"][2][2], "Revealed");

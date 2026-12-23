@@ -469,6 +469,7 @@ fn sleipnir_traverses_consecutive_cleared_rooms_and_defeats_the_boss() {
                 let hud = frame(&mut s, vec![]);
                 assert_eq!(hud["dungeon"]["player"], json!(here));
                 assert_eq!(hud["dungeon"]["moving"], returning);
+                assert_eq!(hud["dungeon"]["swift"], speed > 0.);
                 assert!(hud["equipment"]
                     .as_array()
                     .unwrap()

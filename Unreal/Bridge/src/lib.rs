@@ -311,7 +311,8 @@ impl Session {
             json!({"name":format!("{:?} Dungeon",d.size),"rooms":rooms,"size":d.size.grid_size(),
                 "cleared":d.rooms_cleared,"count":d.room_count(),"key":d.has_key,"xp":d.xp_earned,
                 "room":d.current_room().map(|a|format!("{:?}",a.room_type)).unwrap_or_default(),
-                "moving":d.is_traveling,"player":d.player_position})
+                "moving":d.is_traveling,"player":d.player_position,
+                "swift":s.cached_god_item_bonuses.dungeon_speed_percent > 0.0})
         });
         let mut actions = vec!["[A] Achievements"];
         if !s.challenge_menu.challenges.is_empty() {

@@ -77,7 +77,11 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
         const bool Retreating = Different && LastScene.Z == 2 && Completed <= DungeonsOnEntry;
         if (Different && Dungeon)
             DungeonsOnEntry = Completed;
-        const bool Swift = Appearance && Appearance->Boots.Is(TEXT("Sleipnir"));
+        // Follow the bonus the current Rust session actually uses. Older
+        // review tapes exposed the boot model but not the cached modifier.
+        bool Swift = false;
+        if (Maze && !Maze->TryGetBoolField(TEXT("swift"), Swift))
+            Swift = Appearance && Appearance->Boots.Is(TEXT("Sleipnir"));
         const bool Reroute = Live && !OnLocation && Different && !InAisle();
         if (!Reroute)
         {
