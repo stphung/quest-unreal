@@ -40,7 +40,7 @@ dungeon.rooms[][4]  [4]
 dungeon.rooms[][4][]  bool
 dungeon.size  int
 dungeon.swift  bool
-dungeon.xp  int
+dungeon.xp  long
 encounter  int
 enemy  string
 enemySwing  bool
@@ -70,7 +70,7 @@ fish.ticksLeft  int
 fish.tier  string
 fish.total  int
 frameMs  int
-goal  int
+goal  long
 guardian  string
 healed  int
 hero  string
@@ -186,7 +186,7 @@ journal.title  string
 journal.unlocked  int
 journal.weapon  string
 journal.wins  int
-journal.xpPerHour  int|null
+journal.xpPerHour  long|null
 justSaved  bool
 kills  int
 landed  bool
@@ -1201,6 +1201,7 @@ panel.deep.rows[].chosen  bool
 panel.deep.rows[].cleared?  bool
 panel.deep.rows[].color  int
 panel.deep.rows[].cost?  int
+panel.deep.rows[].duration?  int
 panel.deep.rows[].event?  bool
 panel.deep.rows[].expertise?  int
 panel.deep.rows[].fill  number
@@ -1209,6 +1210,7 @@ panel.deep.rows[].id  int
 panel.deep.rows[].kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"Farewell"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
 panel.deep.rows[].layer  int
 panel.deep.rows[].level  int
+panel.deep.rows[].minimum?  int
 panel.deep.rows[].name  string
 panel.deep.rows[].power?  int
 panel.deep.rows[].promotable?  bool
@@ -1642,6 +1644,6 @@ swingSeconds  number
 target  int
 tickMs  int
 tier  string
-xp  int
+xp  long
 zone  string
 zoneId  int

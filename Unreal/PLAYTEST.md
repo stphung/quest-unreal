@@ -80,6 +80,8 @@ Check the final log for the first signal, all 28 Loom patterns, the highest zone
 
 For a shorter run, use `--until Deep`, `--until Loom`, `--until Fracture` or `--until Signal`. Resume with `--resume` and the printed folder. The optional tick budget is an absolute stopping point. Run one Ascent build at a time.
 
+If the run stops because a frame breaks `frame.contract`, it met a value that no quick test sends. Give a quick test the same value, then accept the contract. Accepting alone changes nothing, because it only learns from the quick tests.
+
 ## Check imports and the player controls
 
 Set `run` to the printed folder and `checkpoint` to the last numbered save inside it.

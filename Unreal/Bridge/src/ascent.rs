@@ -413,11 +413,12 @@ fn play() {
                 s.state.fishing.rank,s.state.fishing.leviathan_encounters,s.achievements.is_unlocked(AchievementId::TheStormbreaker),
                 s.deep.persistent.discovered,layer,s.state.ascension_level,s.loom.persistent.discovered,count,
                 s.achievements.total_minigame_wins,s.achievements.total_dungeons_completed,s.achievements.unlocked.len());
+            // Holds the frame to the contract, with values no quick test reaches.
+            s.render(Vec::new());
             if (milestone && seen.insert((z, layer, count)))
                 || !signal && s.state.vessel_signal_discovered
                 || ready
             {
-                s.render(Vec::new());
                 std::fs::write(out.join(format!("tick-{t}.json")), s.frame.as_bytes()).unwrap();
             }
             s.save();

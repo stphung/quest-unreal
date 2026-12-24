@@ -251,6 +251,27 @@ fn progression_and_deep_timers_use_character_and_account_state() {
         .contains(&json!("Haven")));
 }
 
+/// A full playtest of Act I ends near level 300,000. Quick tests stay small, so
+/// this tells the contract that no C++ may read these as 32-bit integers.
+#[test]
+fn late_experience_needs_more_than_32_bits() {
+    let mut run = Session::new();
+    run.state = fixtures::midgame("Rowan", Utc::now().timestamp(), &mut rand::rng());
+    run.state.character_level = 300_000;
+    let goal = xp_for_next_level(run.state.player_level());
+    run.state.character_xp = goal - 1;
+    run.state.xp_rate_samples.extend([2_000_000; 10]);
+    let mut dungeon = fixtures::dungeon_in_progress(11);
+    dungeon.xp_earned = goal;
+    run.state.active_dungeon = Some(dungeon);
+    let view = preview(&mut run);
+    assert!(goal > i32::MAX as u64);
+    assert_eq!(view["dungeon"]["xp"], goal);
+    assert_eq!(view["goal"], goal);
+    assert_eq!(view["xp"], goal - 1);
+    assert_eq!(view["journal"]["xpPerHour"], 7_200_000_000_u64);
+}
+
 #[test]
 fn frontier_follows_explicit_region_unlocks_after_spending_prestige() {
     let mut run = Session::new();

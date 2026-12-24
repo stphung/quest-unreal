@@ -1312,6 +1312,10 @@ mod tests {
         s.deep.session.available_missions =
             deep::generate_mission_pool(&s.deep.persistent, &[], &mut rng);
         s.input("Right");
+        let orders = capture(&mut s, frames, "FixtureOrders", "Deploy");
+        let first = &s.deep.session.available_missions[0];
+        assert_eq!(orders["rows"][0]["duration"], first.duration_secs);
+        assert_eq!(orders["rows"][0]["minimum"], first.min_squad_power);
         s.input("Enter");
         s.input("Text:?");
         s.input("Enter");
