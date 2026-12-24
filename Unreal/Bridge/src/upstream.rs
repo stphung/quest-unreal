@@ -129,6 +129,8 @@ mod tests {
             "src/controls.rs Session::input"),
         ("src/main_helpers/input_routing.rs", "pub fn route_game_input(", "\n}",
             "src/controls.rs Session::input"),
+        ("src/input/mod.rs", "// 2. Haven screen (blocks other input when open)", "handle_base_game(",
+            "src/pointer.rs Session::cursors"),
         ("src/main.rs", "// Flappy Bird real-time tick", "// Detect process suspension",
             "src/controls.rs Session::realtime, src/lib.rs Session::process_input"),
         ("src/main.rs", "// Detect process suspension", "// ── Chrono Surge: batched tick execution",

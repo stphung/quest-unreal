@@ -116,6 +116,12 @@ impl Library {
     pub(crate) fn current(&self) -> &str {
         &self.active_label
     }
+    /// Some while the list is open. It holds the highlighted row, unless a
+    /// confirmation has the keys.
+    pub(crate) fn cursor(&self) -> Option<Option<usize>> {
+        let picker = self.picker.as_ref()?;
+        Some((!picker.confirm).then_some(picker.cursor))
+    }
     fn dir(&self) -> PathBuf {
         if self.active == LOCAL {
             self.base.clone()

@@ -105,6 +105,7 @@ mirror 119bd8eccb93ec8c src/fishing/logic.rs "// Special message for Storm Levia
 mirror 0468e09123aa5b3f src/haven/logic.rs "pub fn haven_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror 3ab23f0555b710d4 src/input/deep_input.rs "// ── Promotion confirmation mode ──" .. "deep_ui.promotion_pending = false;" => src/deep_view.rs roster, src/deep_view.rs promotion_panel
 mirror 8e43093560bb8d6d src/input/minigame_input.rs "match state.game_over_shown_at {" .. "if let Some(ref mut minigame)" => src/receipt.rs Pending::before
+mirror 5c91702b733531a9 src/input/mod.rs "// 2. Haven screen (blocks other input when open)" .. "handle_base_game(" => src/pointer.rs Session::cursors
 mirror 84fe1f961e5ffe2d src/input/mod.rs "KeyCode::Char('w') | KeyCode::Char('W') => {" .. "_ => InputResult::Continue," => src/profiles.rs Session::profile_input, src/profiles.rs Session::show_report
 mirror 4e80c8a8fee2cace src/input/mod.rs "fn handle_bug_report_overlay(" .. "\n}" => src/profiles.rs Session::profile_input
 mirror b5dbc1928a966efc src/input/stormglass_input.rs "fn handle_invoke_trial_confirm(" .. "\n}" => src/exchange_view.rs trial_offer

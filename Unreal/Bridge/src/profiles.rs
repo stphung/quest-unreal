@@ -96,6 +96,11 @@ impl Lobby {
         matches!(self.page, Page::Heroes)
     }
 
+    /// The highlighted row, while the arrow keys move it.
+    pub(crate) fn cursor(&self) -> Option<usize> {
+        self.selecting().then_some(self.select.selected_index)
+    }
+
     pub(crate) fn can_switch(&self) -> bool {
         matches!(&self.page, Page::Heroes)
             || (self.first_launch && matches!(&self.page, Page::Create(_)))
