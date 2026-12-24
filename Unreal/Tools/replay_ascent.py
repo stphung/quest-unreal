@@ -4,12 +4,13 @@ Open a disposable copy of each generated account. Run with --check-only
 to verify the controls without refreshing any visual-review captures.
 """
 import argparse
-import ctypes as c
 import json
 import os
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+import bridge
 
 root = Path(__file__).resolve().parents[1]
 arg = argparse.ArgumentParser(description=__doc__)
@@ -23,15 +24,7 @@ run = args.run.resolve()
 if run.parent != (root / "Saved/Ascent").resolve() or not run.name.startswith("run-"):
     arg.error("Choose a generated run-* directory under Unreal/Saved/Ascent")
 
-profile = "release" if args.release else "debug"
-q = c.CDLL(str(root / "Bridge/target" / profile / "libquest_bridge.dylib"))
-q.quest_start.restype = c.c_void_p
-q.quest_step.argtypes = [c.c_void_p]
-q.quest_step.restype = c.c_char_p
-q.quest_input.argtypes = [c.c_void_p, c.c_char_p, c.c_uint64]
-q.quest_input.restype = c.c_char_p
-q.quest_stop.argtypes = [c.c_void_p]
-q.quest_stop.restype = None
+q = bridge.load(release=args.release)
 
 os.environ.pop("QUEST_ACT2", None)
 os.environ.pop("QUEST_IMPORT_REVIEW", None)

@@ -6,7 +6,7 @@ writes the same ones into the C++ header, so neither side can drift from Rust.
 from __future__ import annotations
 
 import ctypes
-import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -53,15 +53,26 @@ def fingerprint(data):
     return value
 
 
-def load(release=False, viewport=False):
-    """Build the library from the current source, then load it with typed functions."""
+def cargo_environment(**more):
+    """The macOS python3 sets a few compiler paths. With them, Cargo rebuilds
+    everything here, and again at the next play.sh."""
+    return {**{k: v for k, v in os.environ.items() if k not in ("SDKROOT", "CPATH", "LIBRARY_PATH")}, **more}
+
+
+def build(release=False, viewport=False):
+    """Build the library where Unreal loads it, so that no tool tests an old one."""
     target = CRATE / "target" / ("viewport" if viewport else "")
     command = ["cargo", "build", "--quiet", "--locked", "--manifest-path", str(CRATE / "Cargo.toml"),
                "--target-dir", str(target)]
     command += ["--release"] if release else []
     command += ["--features", "viewport-tests"] if viewport else []
-    subprocess.run(command, check=True)
-    library = ctypes.CDLL(str(target / ("release" if release else "debug") / "libquest_bridge.dylib"))
+    subprocess.run(command, env=cargo_environment(), check=True)
+    return target / ("release" if release else "debug") / "libquest_bridge.dylib"
+
+
+def load(release=False):
+    """Build the library, then load it with typed functions."""
+    library = ctypes.CDLL(str(build(release)))
     for export in exports():
         function = getattr(library, export.name)
         function.argtypes = [TYPES[kind][1] for kind in export.arguments]
@@ -69,10 +80,3 @@ def load(release=False, viewport=False):
     if library.quest_contract() != fingerprint((CRATE / "frame.contract").read_bytes()):
         raise SystemExit(f"{library._name} was not built from this checkout")
     return library
-
-
-def frame(library, data):
-    """Read a returned frame, or explain why the bridge returned none."""
-    if data is None:
-        raise RuntimeError(f"The bridge returned no frame. {library.quest_error().decode()}")
-    return json.loads(data)
