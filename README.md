@@ -78,7 +78,7 @@ Blender, the film render and longer playtests stay local. Run `python3 -B Unreal
 
 `QuestCore` is a Git submodule pinned to the tested Quest commit. [The bridge](Unreal/Bridge/Presentation/lib.rs) reads those Rust modules directly. [Its build script](Unreal/Bridge/build.rs) also draws rules and display data from the terminal code. An upstream change only enters this build when the pin moves.
 
-[Quest updates](https://github.com/stphung/quest-unreal/actions/workflows/quest-updates.yml) builds and tests this game with Quest's latest main every day. While the pin is behind, it keeps one issue open that lists what the new revision changes, breaks and needs a person to agree to. To see the same report at any time, run `python3 -B Unreal/Tools/upstream.py trial`.
+To see how far the pin is behind, run `python3 -B Unreal/Tools/upstream.py trial`. It builds and tests this game with Quest's latest main in a temporary copy, then lists what the new revision changes, what it breaks and what needs a person to agree. Nothing runs it on a schedule.
 
 Make shared rules changes in Quest first and push the revision there. Then follow [the seam guide](Unreal/Bridge/AGENTS.md#move-the-questcore-pin), which starts with a trial in a temporary copy and shows what the new revision changes in balance and saves. Commit the new pin with any matching presentation changes here. Keep Unreal code, original inputs and review notes in this repository.
 
