@@ -1,8 +1,10 @@
 name: Act I checks
 
 on:
+  # A branch is checked through its pull request. Checking every branch push
+  # too would run the same Mac job twice.
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
