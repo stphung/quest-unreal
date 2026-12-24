@@ -675,21 +675,29 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
 fn corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_files() {
     let Some(root) = isolated_profile("regression::corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_files") else {return};
     std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("raven.json"), b"bad character").unwrap();
-    let mut s = Session::new();
-    s.resume().unwrap();
-    s.input("Enter");
-    assert!(s.ui.profiles.lobby.is_some());
-    assert_eq!(s.panel()["lobby"]["heroes"][0]["damaged"], true);
-    s.input("D");
-    assert_eq!(s.panel()["lobby"]["page"], "delete");
-    s.input("Enter");
-    assert!(root.join("raven.json").exists());
-    for ch in "[CORRUPTED]".chars() {
-        s.input(&format!("Text:{ch}"));
+    let open = || {
+        let mut s = Session::new();
+        s.resume().unwrap();
+        s
+    };
+    // Quest reserves Colony, but this game has no shared file of that name.
+    for file in ["raven.json", "colony.json"] {
+        std::fs::write(root.join(file), b"bad character").unwrap();
+        let mut s = open();
+        s.input("Enter");
+        assert!(s.ui.profiles.lobby.is_some());
+        assert_eq!(s.panel()["lobby"]["heroes"][0]["damaged"], true);
+        s.input("D");
+        assert_eq!(s.panel()["lobby"]["page"], "delete");
+        s.input("Enter");
+        assert!(root.join(file).exists());
+        for ch in "[CORRUPTED]".chars() {
+            s.input(&format!("Text:{ch}"));
+        }
+        s.input("Enter");
+        assert!(!root.join(file).exists());
     }
-    s.input("Enter");
-    assert!(!root.join("raven.json").exists());
+    let mut s = open();
     std::fs::write(root.join("haven.json"), b"bad account").unwrap();
     s.to_select();
     s.input("D");

@@ -36,6 +36,8 @@ A character named **Deep**, **Haven**, **Achievements**, **Enhancement** or **Lo
 
 For these names, only the character name changes in the copy. The character ID, stored time and other fields stay intact. An existing **Deep 2** in the same import keeps its name. The older hero then gets **Deep 3**. Back out before confirming if you want to keep the terminal name. Each original file stays untouched.
 
+A character named **Colony** or **Voyage** keeps its name, and plays and saves as before. Quest has reserved both names for Act II, so you can no longer give them to a new character.
+
 ## Switch accounts
 
 Press **Esc** in the field to return to the roster. If warned about pending challenges, **Enter** forfeits them and **Esc** keeps you in the game. Press **Tab** on the roster, highlight **Local heroes** or a numbered **CLI copy** with **↑ ↓**, then press **Enter**. Quest remembers the roster you open. Browsing other rosters and pressing **Esc** keeps your current choice.
@@ -47,4 +49,5 @@ Back up `Unreal/Saved/QuestProfiles` before clearing Unreal’s generated files.
 - **Previous copy unavailable.** Quest shows your local account. If you restore the missing copy without choosing another roster, Quest can reopen it next time. Opening the local roster, playing a local hero or creating one remembers Local heroes instead. If Quest cannot save this choice, it will ask you to choose the roster again next time.
 - **Missing or changed files.** Close other sessions. Press **R** in Accounts to refresh or choose the new location with **O** or **F**.
 - **Skipped or unsupported data.** Check the listed heroes before confirming. Try a compatible Act I backup for damaged or newer saves. A legacy Loom warning means its progress resets when the copy opens.
+- **Cannot load shared progress.** If a character file named like a shared file, such as `loom.json`, was copied into an Unreal account by hand, that account stays locked so that nothing overwrites the character. Copy the folder to a place outside Unreal and import it. The character gets a free name such as **Loom 2**.
 - **Account protected.** Saving is paused. Use **Tab** if offered to reopen a restored copy or switch accounts. If only **Esc** is available, quit and check permissions. Keep Unreal profiles separate from terminal saves and select files and folders without links.
