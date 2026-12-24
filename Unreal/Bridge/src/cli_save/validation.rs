@@ -1,7 +1,11 @@
 //! Validate with Quest's own schema, including its defaults and aliases for
 //! older saves. Reject out-of-range indices before any live game sees them.
+use super::shared_name;
 use quest::{
-    character::manager::{sanitize_name, validate_name},
+    character::{
+        manager::{sanitize_name, validate_name},
+        name_validation::RESERVED_NAMES,
+    },
     chrono::{DateTime, Duration, Utc},
     core::constants,
     deep::{DeepState, GuildRank},
@@ -36,6 +40,19 @@ fn valid_dungeon(d: &quest::Dungeon) -> bool {
             .all(|&(x, y)| d.get_room(x, y).is_some())
 }
 
+// Quest can reserve a name that a hero already has. That hero keeps it here
+// and still plays, unless its file is one that this game shares. Quest itself
+// refuses the name for a new hero or a rename.
+fn playable(name: &str) -> bool {
+    let plain = name.trim().to_lowercase();
+    // The original single-character migration assigned this literal
+    // name. Existing heroes may load it even though new names are shorter.
+    name == "Imported Character"
+        || validate_name(name).is_ok()
+        || RESERVED_NAMES.contains(&plain.as_str())
+            && shared_name(format!("{plain}.json").as_ref()).is_none()
+}
+
 pub(super) fn hero(bytes: &[u8]) -> Result<Option<Hero>, &'static str> {
     let raw: Value = serde_json::from_slice(bytes).map_err(|_| DAMAGED)?;
     if raw.get("character_name").is_none() {
@@ -64,12 +81,9 @@ pub(super) fn hero(bytes: &[u8]) -> Result<Option<Hero>, &'static str> {
     }
     let name = &s.character_name;
     let stem = sanitize_name(name);
-    // The original single-character migration assigned this literal
-    // name. Existing heroes may load it even though new names are shorter.
-    if (name != "Imported Character" && validate_name(name).is_err())
+    if !playable(name)
         || name.chars().any(char::is_control)
         || stem.is_empty()
-        || stem == "loom"
         || s.character_id.trim().is_empty()
         || s.character_id.chars().any(char::is_control)
     {
@@ -142,7 +156,7 @@ fn valid_deep(raw: &Value, bytes: &[u8]) -> Result<(), &'static str> {
     }
     let deep: DeepState = serde_json::from_slice(bytes).map_err(|_| DAMAGED)?;
     let p = &deep.persistent;
-    let run = &deep.prestige;
+    let run = &deep.session;
     // Resolving a mission can grow layers to its saved target index. Bound
     // that implied allocation too, even if the actual JSON is tiny.
     let layer_limit = super::FILE_LIMIT as usize / std::mem::size_of::<quest::deep::LayerRecord>();

@@ -12,7 +12,7 @@ use quest::{
     },
     dungeon::RoomType,
     enhancement::enhancement_cost,
-    fishing::FishingState,
+    fishing::{generation::LEVIATHAN_REQUIRED_ENCOUNTERS, FishingState},
     fixtures,
     haven::{tier_cost, HavenRoomId},
     input::GameOverlay,
@@ -635,7 +635,7 @@ fn lost_crew_stay_until_the_last_report_and_injured_crew_remain() {
             let mut rng = StdRng::seed_from_u64(seed);
             let mut s = veteran();
             s.deep = fixtures::deep_state_active(Utc::now() - quest::chrono::Duration::hours(3));
-            let p = &mut s.deep.prestige;
+            let p = &mut s.deep.session;
             let mut supplies = p.active_missions[0].clone();
             supplies.id += 1;
             supplies.mission_type = MissionType::SupplyRun;
@@ -651,13 +651,13 @@ fn lost_crew_stay_until_the_last_report_and_injured_crew_remain() {
                 p.roster.insert(id, merc);
             }
             seeded_tick(&mut s, &mut rng);
-            let p = &s.deep.prestige;
+            let p = &s.deep.session;
             assert_eq!(p.pending_results.len(), 2);
             let report = p.pending_results[0].result.as_ref().unwrap();
             (!report.lost_mercs.is_empty() && !report.injured_mercs.is_empty()).then_some(s)
         })
         .expect("a failed mission with both loss and injury");
-    let report = init.deep.prestige.pending_results[0]
+    let report = init.deep.session.pending_results[0]
         .result
         .as_ref()
         .unwrap();
@@ -670,13 +670,13 @@ fn lost_crew_stay_until_the_last_report_and_injured_crew_remain() {
     let account = Account::new(&init);
     let mut s = account.open();
     let mut xp = s.state.character_xp;
-    let marks = s.deep.prestige.warband_marks;
+    let marks = s.deep.session.warband_marks;
     for remaining in [2, 1] {
         keys(&mut s, "D Escape");
         let deep = &panel(&mut s)["deep"];
         assert_eq!(deep["reports"], remaining);
         assert_eq!(deep["modal"]["kind"], "Report");
-        let p = &s.deep.prestige;
+        let p = &s.deep.session;
         for id in lost {
             assert_eq!(p.roster[id].status, MercStatus::Lost);
         }
@@ -685,11 +685,11 @@ fn lost_crew_stay_until_the_last_report_and_injured_crew_remain() {
         assert_eq!(s.state.character_xp, xp);
         close(s);
         s = account.open();
-        assert_eq!(s.deep.prestige.pending_results.len(), remaining - 1);
+        assert_eq!(s.deep.session.pending_results.len(), remaining - 1);
         assert_eq!(s.state.character_xp, xp);
-        assert_eq!(s.deep.prestige.warband_marks, marks);
+        assert_eq!(s.deep.session.warband_marks, marks);
     }
-    let p = &s.deep.prestige;
+    let p = &s.deep.session;
     for id in lost {
         assert!(!p.roster.contains_key(id));
     }
@@ -735,6 +735,20 @@ fn fisher(rank: u32) -> Session {
         }
     }
     s
+}
+
+// Fish until the next tick lands the line.
+fn reel(s: &mut Session, rng: &mut StdRng) {
+    use quest::fishing::FishingPhase;
+    for _ in 0..200 {
+        let spot = s.state.active_fishing.as_ref().unwrap();
+        if spot.phase == FishingPhase::Reeling && spot.ticks_remaining == 1 {
+            return;
+        }
+        seeded_tick(s, rng);
+        dismiss(s);
+    }
+    panic!("fishing failed to reach a bite");
 }
 
 fn next_catch(s: &mut Session) -> Vec<TickEvent> {
@@ -821,6 +835,27 @@ fn fishing_progress_stops_until_the_fourth_dock_upgrade() {
     assert_eq!(story["CapRaised"]["fish"]["catchCap"], MAX_FISHING_RANK);
 }
 
+// These seed the normal game tick at a bite during the last encounters. No
+// catch, rarity, encounter roll or prize is assigned by a test.
+const ESCAPE: u64 = 4631;
+const MISS: u64 = 50;
+const CATCH: u64 = 84;
+
+fn no_more_lures(s: &mut Session) -> Value {
+    let funds = s.state.stormglass;
+    assert!(funds >= STORM_LURE_COST);
+    keys(s, "G Down Down Down Enter");
+    let refused = frame(s, vec![]);
+    let offer = &refused["panel"]["exchange"];
+    assert_eq!(offer["phase"], "Menu");
+    assert_eq!(offer["enabled"], false);
+    assert_eq!(offer["warning"], "All 10 encounters complete");
+    keys(s, "Escape");
+    assert_eq!(s.state.stormglass, funds);
+    assert!(!s.state.fishing.storm_lure_active);
+    refused
+}
+
 fn buy_lure(s: &mut Session, shots: &mut Shots) {
     let funds = s.state.stormglass;
     assert!(funds >= STORM_LURE_COST);
@@ -841,13 +876,13 @@ fn buy_lure(s: &mut Session, shots: &mut Shots) {
     assert!(panel(s).is_null());
 }
 
+// Quest stops selling the lure once the hunt has had all its encounters. The
+// lines are fished with real ticks, so the last one can arrive at any prompt.
 #[test]
-fn live_lure_confirm_retires_when_the_leviathan_lands_before_payment() {
-    use quest::fishing::FishingPhase;
-
+fn live_lure_confirm_retires_when_the_hunt_moves_on_before_payment() {
     let mut s = fisher(MAX_FISHING_RANK);
     s.state.stormglass = STORM_LURE_COST;
-    s.state.fishing.leviathan_encounters = 10;
+    s.state.fishing.leviathan_encounters = LEVIATHAN_REQUIRED_ENCOUNTERS - 1;
     keys(&mut s, "G Down Down Down Enter");
     let initial = frame(&mut s, vec![]);
     let offer = &initial["panel"]["exchange"];
@@ -856,37 +891,49 @@ fn live_lure_confirm_retires_when_the_leviathan_lands_before_payment() {
     assert_eq!(offer["after"], 0);
     assert!(!s.ui.blocking());
 
-    // A genuine unassisted catch. The fishing clock keeps advancing while
-    // the confirmation is visible, and no payment has been made yet.
+    // The fishing clock keeps advancing while the confirmation is visible,
+    // and no payment has been made yet. First comes the last escape, then a
+    // genuine unassisted catch.
     let mut rng = StdRng::seed_from_u64(5);
-    for _ in 0..200 {
-        let spot = s.state.active_fishing.as_ref().unwrap();
-        if spot.phase == FishingPhase::Reeling && spot.ticks_remaining == 1 {
-            break;
-        }
-        seeded_tick(&mut s, &mut rng);
+    let mut retired = Vec::new();
+    for (seed, reason) in [
+        (ESCAPE, "All 10 encounters complete"),
+        (CATCH, "Leviathan already caught"),
+    ] {
+        reel(&mut s, &mut rng);
+        let events = seeded_tick(&mut s, &mut StdRng::seed_from_u64(seed));
+        let landed = frame(&mut s, events);
+        dismiss(&mut s);
+        let funds = s.state.stormglass;
+        assert!(funds >= STORM_LURE_COST);
+        let offer = panel(&mut s)["exchange"].take();
+        assert_eq!(offer["phase"], "StormLureConfirm");
+        assert_eq!(offer["enabled"], false);
+        assert_eq!(offer["warning"], reason);
+        assert_eq!(offer["after"], Value::Null);
+        assert_eq!(offer["hints"].as_array().unwrap().len(), 1);
+        assert_eq!(offer["hints"][0]["key"], "N / Esc");
+        retired.push(landed);
     }
-    let events = seeded_tick(&mut s, &mut StdRng::seed_from_u64(84));
+    assert_eq!(
+        s.state.fishing.leviathan_encounters,
+        LEVIATHAN_REQUIRED_ENCOUNTERS
+    );
     assert!(s.state.fishing.leviathan_caught);
-    let funds = s.state.stormglass;
-    assert!(funds >= STORM_LURE_COST);
-    let retired = frame(&mut s, events);
+    let retired = retired.pop().unwrap();
     assert_eq!(retired["landed"], true);
-    let offer = &retired["panel"]["exchange"];
-    assert_eq!(offer["phase"], "StormLureConfirm");
-    assert_eq!(offer["enabled"], false);
-    assert_eq!(offer["warning"], "Leviathan already caught");
-    assert_eq!(offer["after"], Value::Null);
-    assert_eq!(offer["hints"].as_array().unwrap().len(), 1);
-    assert_eq!(offer["hints"][0]["key"], "N / Esc");
+    let funds = s.state.stormglass;
     keys(&mut s, "Y");
-    assert_eq!(panel(&mut s)["exchange"]["phase"], "StormLureConfirm");
-    assert!(!s.state.fishing.storm_lure_active);
-    assert_eq!(s.state.stormglass, funds);
-    keys(&mut s, "Escape Enter");
     let restricted = panel(&mut s);
     assert_eq!(restricted["exchange"]["phase"], "Menu");
     assert_eq!(restricted["exchange"]["enabled"], false);
+    assert_eq!(
+        restricted["exchange"]["warning"],
+        "Leviathan already caught"
+    );
+    keys(&mut s, "Enter");
+    assert_eq!(panel(&mut s)["exchange"]["phase"], "Menu");
+    assert!(!s.state.fishing.storm_lure_active);
     assert_eq!(s.state.stormglass, funds);
 
     if std::env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1") {
@@ -898,6 +945,80 @@ fn live_lure_confirm_retires_when_the_leviathan_lands_before_payment() {
         )
         .unwrap();
     }
+}
+
+#[test]
+fn stormglass_purchases_are_on_disk_as_soon_as_they_are_paid_for() {
+    use quest::stormglass::sigils::{ETCH_COST, SLOT_UNLOCK_COSTS};
+    type Kept = fn(&quest::GameState) -> bool;
+    let whole: Kept = |s| {
+        let sigils = &s.storm_sigils;
+        sigils.slots_unlocked == 1 && sigils.sigils[0].is_some() && !s.fishing.storm_lure_active
+    };
+    let unlocked: Kept = |s| s.storm_sigils.slots_unlocked == 2;
+    let shattered: Kept = |s| s.storm_sigils.sigils[0].is_none();
+    let lured: Kept = |s| s.fishing.storm_lure_active;
+    let mut start = fisher(MAX_FISHING_RANK);
+    start.state.stormglass = STORM_LURE_COST + SLOT_UNLOCK_COSTS[1];
+    start.state.storm_sigils = Default::default();
+    start.state.storm_sigils.slots_unlocked = 1;
+    start.state.storm_sigils.sigils[0] = Some(quest::stormglass::sigils::Sigil {
+        effect: quest::stormglass::sigils::SigilEffectType::DamagePercent,
+        value: 5.0,
+        grade: quest::stormglass::sigils::SigilGrade::from_percentile(0.5),
+    });
+    // Leave the game without its closing save, as in a crash. Backing out
+    // must leave the file alone as well.
+    for (script, answer, cost, kept) in [
+        ("G Enter", "Y", INVOKE_TRIAL_COST, whole),
+        (
+            "G Down Down Enter Down Enter",
+            "Y",
+            SLOT_UNLOCK_COSTS[1],
+            unlocked,
+        ),
+        ("G Down Down Enter Enter", "Y", ETCH_COST, shattered),
+        ("G Down Down Down Enter", "Y", STORM_LURE_COST, lured),
+        ("G Enter", "N", 0, whole),
+        ("G Down Down Enter Down Enter", "N", 0, whole),
+        ("G Down Down Enter Enter", "N", 0, whole),
+        ("G Down Down Down Enter", "N", 0, whole),
+    ] {
+        let account = Account::new(&start);
+        let mut s = account.open();
+        let funds = s.state.stormglass;
+        let file = account.dir().join("aster.json");
+        let before = fs::read(&file).unwrap();
+        keys(&mut s, script);
+        assert_eq!(fs::read(&file).unwrap(), before, "{script}");
+        keys(&mut s, answer);
+        drop(s);
+        let paid = fs::read(&file).unwrap() != before;
+        assert_eq!(paid, cost > 0, "{script} {answer}");
+        let s = account.open();
+        assert_eq!(s.state.stormglass, funds - cost, "{script} {answer}");
+        assert!(kept(&s.state), "{script} {answer}");
+    }
+
+    // The chosen sigil has its own save. Leaving before that keeps the slot
+    // empty, so an unwanted roll cannot be undone.
+    let account = Account::new(&start);
+    let mut s = account.open();
+    keys(&mut s, "G Down Down Enter Enter Y");
+    std::thread::sleep(Duration::from_millis(250));
+    keys(&mut s, "SpaceBar");
+    assert_eq!(panel(&mut s)["exchange"]["phase"], "SigilPick");
+    assert!(shattered(&account.open().state));
+    let mut s = account.open();
+    keys(&mut s, "G Down Down Enter Enter Y");
+    std::thread::sleep(Duration::from_millis(250));
+    keys(&mut s, "SpaceBar Enter");
+    let picked = s.state.storm_sigils.sigils[0].take().unwrap();
+    drop(s);
+    let s = account.open();
+    let saved = s.state.storm_sigils.sigils[0].as_ref().unwrap();
+    assert_eq!((saved.effect, saved.value), (picked.effect, picked.value));
+    assert_eq!(s.state.stormglass, start.state.stormglass - 2 * ETCH_COST);
 }
 
 #[test]
@@ -942,20 +1063,18 @@ fn leviathan_hunt() {
     shots.insert("HuntBegins".into(), unlocked);
     let started = s.state.fishing.total_fish_caught;
     let mut purchases = 0;
-    let mut misses = 0;
     let mut encounters = 0;
     for step in 0..10_000_000 {
-        if !s.state.fishing.storm_lure_active && s.state.active_fishing.is_some() {
+        if encounters == LEVIATHAN_REQUIRED_ENCOUNTERS {
+            shots
+                .entry("LureUnneeded".into())
+                .or_insert_with(|| no_more_lures(&mut s));
+        } else if !s.state.fishing.storm_lure_active && s.state.active_fishing.is_some() {
             buy_lure(&mut s, &mut shots);
             purchases += 1;
             let live = frame(&mut s, vec![]);
             assert_eq!(live["fish"]["lure"], true);
-            let label = if encounters == 10 {
-                "LastLure"
-            } else {
-                "ActiveLure"
-            };
-            shots.insert(label.into(), live);
+            shots.insert("ActiveLure".into(), live);
         }
         let track = s.state.fishing.lure_tracking_bonus;
         let ramp = s.state.fishing.lure_miss_ramp;
@@ -965,14 +1084,14 @@ fn leviathan_hunt() {
         assert_eq!(fish.fish_toward_next_rank, progress);
         if fish.leviathan_caught {
             encounters = fish.leviathan_encounters;
-            assert_eq!(encounters, 10);
+            assert_eq!(encounters, LEVIATHAN_REQUIRED_ENCOUNTERS);
             assert!(events
                 .iter()
                 .any(|e| matches!(e, TickEvent::StormLeviathanCaught)));
             assert!(!fish.storm_lure_active);
             assert_eq!(fish.lure_miss_ramp, 0.);
             assert!(s.achievements.is_unlocked(AchievementId::StormLeviathan));
-            eprintln!("Caught after {step} ticks: {} fish, {encounters} encounters, {misses} missed landings, {purchases} paid lures", fish.total_fish_caught-started);
+            eprintln!("Caught after {step} ticks: {} fish, {encounters} encounters, {purchases} paid lures", fish.total_fish_caught-started);
             let landing = frame(&mut s, events);
             assert_eq!(landing["landed"], true);
             assert!(landing["notice"]
@@ -1005,13 +1124,6 @@ fn leviathan_hunt() {
             let chasing = frame(&mut s, events);
             assert_eq!(chasing["fish"]["lure"], true);
             shots.insert("Tracking".into(), chasing);
-        } else if matches!(s.ui.overlay, GameOverlay::LeviathanCatchMiss { .. }) {
-            assert!(!fish.storm_lure_active);
-            assert!(fish.lure_miss_ramp >= ramp);
-            misses += 1;
-            let miss = frame(&mut s, events);
-            assert_eq!(miss["panel"]["decision"]["lure"], true);
-            shots.insert("CatchMiss".into(), miss);
         }
         if s.ui.blocking() {
             let before = (s.tick, s.state.fishing.total_fish_caught);
@@ -1183,10 +1295,10 @@ fn late_master_prizes_respect_the_absolute_fishing_cap() {
 }
 
 // Reproduce the last escape, a failed landing and a double catch, even in
-// the short suite. These are seeds for normal game ticks at the three
-// bites. No catch, rarity, encounter roll or prize is assigned by the test.
+// the short suite. Quest no longer sells a lure for the last two, but a save
+// from before that can still hold one.
 fn last_three_casts(shots: &mut Shots) {
-    use quest::fishing::{generate_fishing_session, FishingPhase, STORM_LEVIATHAN};
+    use quest::fishing::{generate_fishing_session, STORM_LEVIATHAN};
     let mut s = fisher(MAX_FISHING_RANK);
     s.state.stormglass = STORM_LURE_COST * 3;
     s.state.fishing.leviathan_encounters = 9;
@@ -1194,20 +1306,21 @@ fn last_three_casts(shots: &mut Shots) {
     s.state.active_fishing = std::iter::repeat_with(|| generate_fishing_session(&mut rng))
         .take(64)
         .find(|spot| spot.total_fish > 6);
-    for (stage, seed) in [4631, 50, 84].into_iter().enumerate() {
-        buy_lure(&mut s, shots);
-        for _ in 0..200 {
-            let spot = s.state.active_fishing.as_ref().unwrap();
-            if spot.phase == FishingPhase::Reeling && spot.ticks_remaining == 1 {
-                break;
-            }
-            seeded_tick(&mut s, &mut rng);
-            dismiss(&mut s);
+    for (stage, seed) in [ESCAPE, MISS, CATCH].into_iter().enumerate() {
+        if stage == 0 {
+            buy_lure(&mut s, shots);
+        } else {
+            no_more_lures(&mut s);
+            s.state.fishing.storm_lure_active = true;
         }
+        reel(&mut s, &mut rng);
         let events = seeded_tick(&mut s, &mut StdRng::seed_from_u64(seed));
         let f = frame(&mut s, events);
         assert!(!s.state.fishing.storm_lure_active);
-        assert_eq!(s.state.fishing.leviathan_encounters, 10);
+        assert_eq!(
+            s.state.fishing.leviathan_encounters,
+            LEVIATHAN_REQUIRED_ENCOUNTERS
+        );
         match stage {
             0 => {
                 assert_eq!(f["panel"]["decision"]["mode"], "LeviathanEncounter");

@@ -140,7 +140,7 @@ CHECKS = (
           needs=("unreal", "blender", "art"), after=("compile", "release"),
           expect=r"Quest live session reached .*", editor=True, heavy=True, timeout=1800),
     Check("replay", "engine", tool("contract.py", "replay"),
-          "Unreal draws one real frame of every shape that the bridge tests render.",
+          "Unreal draws a real frame of every shape and state that the bridge tests render.",
           "Read the log it names. A LogJson warning names a field that C++ expected.",
           needs=("rust", "unreal", "art"), after=("compile", "release"),
           expect=r"Unreal drew \d+ frames", heavy=True, timeout=1200),

@@ -212,7 +212,7 @@ fn save_files_are_the_accepted_ones() {
     let mut out = String::new();
     macro_rules! fact { ($($part:tt)*) => { writeln!(out, $($part)*).unwrap() }; }
 
-    fact!("\n# Names that a hero cannot have. An existing hero with one of them stops loading");
+    fact!("\n# Names that a new hero cannot have. An existing hero keeps its name if Unreal does not use the file");
     let reserved: BTreeSet<_> = quest::character::name_validation::RESERVED_NAMES
         .iter()
         .collect();

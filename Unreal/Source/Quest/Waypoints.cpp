@@ -177,7 +177,8 @@ void Angler(Board &B)
         B.Text(FString::Printf(TEXT("%d / 10"), Count), 1492, Won ? 144 : 141, 18, Ivory, true);
         if (Hunt)
         {
-            B.Text(!Lure         ? TEXT("No Storm Lure")
+            // Quest stops selling the lure once the hunt has all its encounters.
+            B.Text(!Lure         ? Count == 10 ? TEXT("No lure needed") : TEXT("No Storm Lure")
                    : Count == 10 ? TEXT("Catch chance")
                                  : TEXT("Tracking bonus"),
                    1154, 169, 17, Mute);

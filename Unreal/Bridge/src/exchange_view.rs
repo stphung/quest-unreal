@@ -2,10 +2,11 @@
 //! handler, including spend timing, hidden rolls, skips and irreversible choices.
 use quest::{
     chrono::{self, Datelike},
+    fishing::generation::{LEVIATHAN_MIN_RANK, LEVIATHAN_REQUIRED_ENCOUNTERS},
     ratatui::style::Color,
     stormglass::{
         sigils::{self, Sigil, ETCH_COST, MAX_SIGIL_SLOTS},
-        spending::{available_trial_types, TRIAL_OPTION_COUNT},
+        spending::{available_trial_types, storm_lure_block, StormLureBlock, TRIAL_OPTION_COUNT},
         types::{
             ChronoSurgeState, ChronoSurgeSummary, ExchangePhase, ExchangeUiState, TrialOption,
             CHRONO_SURGE_OPTIONS, EXCHANGE_MENU_ITEMS, INVOKE_TRIAL_COST, STORM_LURE_COST,
@@ -18,6 +19,14 @@ use serde_json::{json, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 include!(concat!(env!("OUT_DIR"), "/exchange_ui.rs"));
+
+// Quest's animation clock is private to its interface.
+fn current_millis() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+}
 
 fn color(c: Color) -> u32 {
     let (r, g, b) = match c {
@@ -48,8 +57,10 @@ fn item(index: usize, label: &str, action: &str) -> Value {
     })
 }
 
+// Quest gives the short name wherever the value stands beside it, and the full
+// name only to the finished sigil.
 fn sigil_item(index: usize, sigil: &Sigil, action: &str) -> Value {
-    let mut row = item(index, sigil.effect.sigil_name(), action);
+    let mut row = item(index, sigil.effect.short_name(), action);
     row["effectId"] = json!(sigil.effect as u8);
     row["value"] = json!(sigil.effect.format_value(sigil.value));
     row["grade"] = json!(sigil.grade.label());
@@ -98,8 +109,22 @@ impl Page {
     }
 }
 
+// Name every reason Quest can refuse a lure, so that a new one stops the
+// build instead of borrowing the text of another.
+fn lure_reason(block: StormLureBlock) -> String {
+    match block {
+        StormLureBlock::LeviathanCaught => "Leviathan already caught".into(),
+        StormLureBlock::EncountersComplete => {
+            format!("All {LEVIATHAN_REQUIRED_ENCOUNTERS} encounters complete")
+        }
+        StormLureBlock::AlreadyActive => "Storm Lure already active".into(),
+        StormLureBlock::RankTooLow => format!("Requires Fishing rank {LEVIATHAN_MIN_RANK}"),
+        StormLureBlock::NotEnoughStormglass => "Not enough Stormglass".into(),
+    }
+}
+
 fn service_menu(state: &GameState, ui: &ExchangeUiState) -> Page {
-    let mut page = Page::named("Stormglass Exchange", description(ui));
+    let mut page = Page::named("Stormglass Exchange", &description(state, ui));
     page.list(ui.selected_item, "Exchange", "Close");
     for (i, (label, _, enabled)) in services(state).into_iter().enumerate() {
         // The original label starts with one glyph. UE draws its own emblem.
@@ -113,11 +138,9 @@ fn service_menu(state: &GameState, ui: &ExchangeUiState) -> Page {
         row["cost"] = json!(cost);
         row["enabled"] = json!(enabled);
         if !enabled {
-            let fish = &state.fishing;
+            let lure = storm_lure_block(state.stormglass, &state.fishing);
             row["reason"] = json!(match i {
-                3 if fish.leviathan_caught => "Leviathan already caught".into(),
-                3 if fish.storm_lure_active => "Storm Lure already active".into(),
-                3 if fish.rank < LURE_RANK => format!("Requires Fishing rank {LURE_RANK}"),
+                3 => lure.map_or_else(String::new, lure_reason),
                 0 if state.stormglass >= INVOKE_TRIAL_COST =>
                     format!("Need {TRIAL_OPTION_COUNT} available challenge types"),
                 _ => "Not enough Stormglass".into(),
@@ -129,7 +152,7 @@ fn service_menu(state: &GameState, ui: &ExchangeUiState) -> Page {
 }
 
 fn durations(state: &GameState, ui: &ExchangeUiState) -> Page {
-    let mut page = Page::named("Chrono Surge", description(ui));
+    let mut page = Page::named("Chrono Surge", &description(state, ui));
     page.list(ui.surge_selected, "Activate", "Back");
     for (i, (ticks, cost, label)) in CHRONO_SURGE_OPTIONS.into_iter().enumerate() {
         let mut row = item(i, label, "Activate");
@@ -370,7 +393,7 @@ fn rolling(ui: &ExchangeUiState, now: u128) -> Page {
                 let text = if stage == 2 {
                     sigil_characters(sigil, i, elapsed - PHASE1_END_MS).unwrap_or_default()
                 } else {
-                    format!("{} {}", sigil.effect.icon(), sigil.effect.sigil_name())
+                    format!("{} {}", sigil.effect.icon(), sigil.effect.short_name())
                 };
                 let mut glyphs = text.chars();
                 let visible = glyphs.next().is_some();
@@ -380,7 +403,7 @@ fn rolling(ui: &ExchangeUiState, now: u128) -> Page {
                 }
                 row["reveal"] = json!(fraction(
                     text.chars().count() as u128,
-                    (2 + sigil.effect.sigil_name().chars().count()) as u128
+                    (2 + sigil.effect.short_name().chars().count()) as u128
                 ));
                 row["gradeReveal"] = json!(0.);
                 row
@@ -453,6 +476,7 @@ fn exchange_page(state: &GameState, ui: &ExchangeUiState) -> Option<Page> {
             let sigil = ui.sigil_result.as_ref()?;
             page.slot = Some(slot + 1);
             let mut row = sigil_item(slot, sigil, "Etched");
+            row["label"] = json!(sigil.effect.sigil_name());
             row["range"] = json!(sigil.effect.format_range());
             page.items.push(row);
             page.hints(&[("Enter / Esc", "Continue")]);
@@ -465,21 +489,12 @@ fn exchange_page(state: &GameState, ui: &ExchangeUiState) -> Option<Page> {
                 STORM_LURE_COST,
                 "Confirm",
             );
-            // The rank gate applies on entry. Y checks funds and lure/catch
-            // status again because the pond keeps running behind this prompt.
-            let reason = if state.fishing.leviathan_caught {
-                Some("Leviathan already caught")
-            } else if state.fishing.storm_lure_active {
-                Some("Storm Lure already active")
-            } else if state.stormglass < STORM_LURE_COST {
-                Some("Not enough Stormglass")
-            } else {
-                None
-            };
-            if let Some(reason) = reason {
+            // The pond keeps running behind this prompt, so Y checks the
+            // whole offer again and returns to the menu if it is gone.
+            if let Some(block) = storm_lure_block(state.stormglass, &state.fishing) {
                 page.unavailable = true;
                 page.title = "Storm Lure unavailable";
-                page.warning = reason.into();
+                page.warning = lure_reason(block);
                 page.subtitle = "No Stormglass spent. Return to the Exchange.".into();
                 page.hints(&[("N / Esc", "Back")]);
             }
@@ -662,31 +677,72 @@ mod tests {
         assert_eq!(s.state.stormglass, INVOKE_TRIAL_COST);
     }
 
+    // Every reason Quest can refuse a lure, before and after the prompt opens.
+    // The pond keeps running, so any of them can arrive between the two.
     #[test]
-    fn live_lure_offer_matches_the_confirm_handler_for_active_lures_and_short_funds() {
-        for (active, balance, reason) in [
-            (true, STORM_LURE_COST, "Storm Lure already active"),
-            (false, STORM_LURE_COST - 1, "Not enough Stormglass"),
-        ] {
+    fn the_lure_is_offered_only_when_quest_would_sell_it_and_says_why_not() {
+        type Change = fn(&mut GameState);
+        let cases: [(Change, &str); 5] = [
+            (
+                |s| s.fishing.leviathan_caught = true,
+                "Leviathan already caught",
+            ),
+            (
+                |s| s.fishing.leviathan_encounters = 10,
+                "All 10 encounters complete",
+            ),
+            (
+                |s| s.fishing.storm_lure_active = true,
+                "Storm Lure already active",
+            ),
+            (|s| s.fishing.rank = 39, "Requires Fishing rank 40"),
+            (
+                |s| s.stormglass = STORM_LURE_COST - 1,
+                "Not enough Stormglass",
+            ),
+        ];
+        let ready = || {
             let mut s = session(STORM_LURE_COST);
-            s.state.fishing.rank = LURE_RANK;
+            s.state.fishing.rank = LEVIATHAN_MIN_RANK;
+            s.state.fishing.leviathan_encounters = LEVIATHAN_REQUIRED_ENCOUNTERS - 1;
+            s
+        };
+        let refused = |offer: &Value, phase: &str, reason: &str| {
+            assert_eq!(offer["phase"], phase, "{reason}");
+            assert_eq!(offer["warning"], reason);
+            assert_eq!(offer["enabled"], false, "{reason}");
+            assert_eq!(offer["after"], Value::Null, "{reason}");
+        };
+        for (change, reason) in cases {
+            let mut s = ready();
             for key in ["G", "Down", "Down", "Down", "Enter"] {
                 s.input(key);
             }
-            assert_eq!(snapshot(&mut s)["panel"]["exchange"]["enabled"], true);
-            s.state.fishing.storm_lure_active = active;
-            s.state.stormglass = balance;
-            s.input("Y");
             let offer = &snapshot(&mut s)["panel"]["exchange"];
             assert_eq!(offer["phase"], "StormLureConfirm");
-            assert_eq!(offer["warning"], reason);
-            assert_eq!(offer["enabled"], false);
-            assert_eq!(offer["after"], Value::Null);
+            assert_eq!(offer["enabled"], true);
+            change(&mut s.state);
+            let (funds, active) = (s.state.stormglass, s.state.fishing.storm_lure_active);
+            let offer = &snapshot(&mut s)["panel"]["exchange"];
+            refused(offer, "StormLureConfirm", reason);
             assert_eq!(offer["hints"][0]["key"], "N / Esc");
-            assert_eq!(s.state.stormglass, balance);
+            // Quest sends a refused payment back to the menu, which says why.
+            s.input("Y");
+            refused(&snapshot(&mut s)["panel"]["exchange"], "Menu", reason);
+            assert_eq!(s.state.stormglass, funds);
             assert_eq!(s.state.fishing.storm_lure_active, active);
-            s.input("N");
-            assert_eq!(snapshot(&mut s)["panel"]["exchange"]["phase"], "Menu");
+
+            let mut s = ready();
+            change(&mut s.state);
+            for key in ["G", "Down", "Down", "Down", "Enter"] {
+                s.input(key);
+            }
+            let menu = &snapshot(&mut s)["panel"]["exchange"];
+            refused(menu, "Menu", reason);
+            assert_eq!(menu["items"][3]["reason"], reason);
+            // Short funds are the only case where Quest still describes it.
+            let sold = menu["subtitle"].as_str().unwrap().starts_with("Lure the");
+            assert_eq!(sold, reason == "Not enough Stormglass", "{menu}");
         }
     }
 
@@ -729,9 +785,18 @@ mod tests {
         let reveal = rolling(&ui, now + PHASE2_END_MS);
         assert_ne!(reveal.items[0]["grade"], "");
         assert_eq!(reveal.items[1]["grade"], "");
+        // The typed name is the one that stays, and counts as whole before its
+        // grade appears. Only the first is sure to be typed to its last letter.
+        let typed = rolling(&ui, now + PHASE2_END_MS - 1);
+        let names = ui.sigil_choices.iter().flatten();
+        let rows = reveal.items.iter().zip(names.clone());
+        for (row, choice) in rows.chain(typed.items.iter().zip(names).take(1)) {
+            assert_eq!(row["label"], choice.effect.short_name());
+            assert_eq!(row["reveal"], 1.);
+        }
         let visible = rolling(&ui, now + PHASE3_END_MS);
         for (row, choice) in visible.items.iter().zip(ui.sigil_choices.iter().flatten()) {
-            assert_eq!(row["label"], choice.effect.sigil_name());
+            assert_eq!(row["label"], choice.effect.short_name());
             assert_eq!(row["grade"], choice.grade.label());
             assert_eq!(row["value"], choice.effect.format_value(choice.value));
         }
@@ -1041,11 +1106,15 @@ mod tests {
         assert_eq!(selected["selected"], true);
         g.record(&mut s, "AbandonSigil", &["Escape"], "SigilForfeitConfirm");
         let etched = g.record(&mut s, "Etched", &["Escape", "Enter"], "SigilResult");
-        assert_eq!(etched["items"][0]["label"], selected["label"]);
+        let sigil = s.state.storm_sigils.sigils[0].as_ref().unwrap().effect;
+        assert_eq!(selected["label"], sigil.short_name());
+        assert_eq!(etched["items"][0]["label"], sigil.sigil_name());
         assert_eq!(etched["items"][0]["value"], selected["value"]);
         assert_eq!(etched["items"][0]["grade"], selected["grade"]);
         let stored = g.record(&mut s, "SigilList", &["Enter"], "SigilsList");
         assert_eq!(stored["items"][0]["action"], "Reroll");
+        assert_eq!(stored["items"][0]["label"], selected["label"]);
+        assert_eq!(s.journal()["sigilSlots"][0]["name"], selected["label"]);
         let reroll = g.record(&mut s, "Reroll", &["Enter"], "SigilRerollConfirm");
         assert_eq!(reroll["items"][0]["label"], selected["label"]);
         s.input("N");
@@ -1065,7 +1134,7 @@ mod tests {
         assert_eq!(s.state.stormglass, 0);
 
         let mut s = session(STORM_LURE_COST);
-        s.state.fishing.rank = LURE_RANK - 1;
+        s.state.fishing.rank = LEVIATHAN_MIN_RANK - 1;
         let locked = g.record(
             &mut s,
             "LockedLure",
@@ -1073,7 +1142,7 @@ mod tests {
             "Menu",
         );
         assert_eq!(locked["enabled"], false);
-        s.state.fishing.rank = LURE_RANK;
+        s.state.fishing.rank = LEVIATHAN_MIN_RANK;
         let lure = g.record(&mut s, "Lure", &["Enter"], "StormLureConfirm");
         assert_eq!(lure["cost"], STORM_LURE_COST);
         s.input("Y");

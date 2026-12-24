@@ -1022,7 +1022,10 @@ fn effective_rewards_match_the_actual_claim() {
             if !glass {
                 // The terminal batches the first achievement for half a second.
                 // Its automatic popup takes priority without eating the receipt.
+                // Quest holds the popup back while the hero fishes, and a tick
+                // during the puzzle can find a pond.
                 std::thread::sleep(Duration::from_millis(525));
+                s.state.active_fishing = None;
                 s.step();
                 let modal: serde_json::Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
                 assert_eq!(modal["panel"]["decision"]["mode"], "AchievementUnlocked");

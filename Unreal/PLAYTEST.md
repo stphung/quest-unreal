@@ -80,6 +80,8 @@ Check the final log for the first signal, all 28 Loom patterns, the highest zone
 
 For a shorter run, use `--until Deep`, `--until Loom`, `--until Fracture` or `--until Signal`. Resume with `--resume` and the printed folder. The optional tick budget is an absolute stopping point. Run one Ascent build at a time.
 
+If the run stops because a frame breaks `frame.contract`, it met a value that no quick test sends. Give a quick test the same value, then accept the contract. Accepting alone changes nothing, because it only learns from the quick tests.
+
 ## Check imports and the player controls
 
 Set `run` to the printed folder and `checkpoint` to the last numbered save inside it.
@@ -149,6 +151,21 @@ python3 Unreal/Tools/frame_check.py Prompts --take TrialControls --smooth --capt
 The challenge check reads fourteen recorded victories and inspects the decisive board state. The bridge tests also exercise losses, forfeits, retries, reward caps, cooldowns, changed shop availability, and the achievement popup that can follow a win. These matches have distinct clocks. Capturing a real-time game at 30 frames per second does not change the rules or physics.
 
 Inspect the 16 `Melee-Prompts_` screenshots for the timed challenges. At launch the footer only offers Start or Take flight. After launch it shows Pause / forfeit. While paused, Space resumes and Esc confirms. During an alert, gameplay commands should give way to the acknowledgement. The Skyward viewport test also holds Esc, checks that the flight stops moving, resumes with Space and plays to the last gate.
+
+### Run the long playtests alone
+
+No check includes the tests marked `ignored`. Run them after a new Quest revision or a change to a challenge, fishing or the Soulforge. Territory Control takes up to 16 minutes and the rest far less, so run them side by side in `bash`.
+
+```sh
+cd Unreal/Bridge
+long=$(cargo test --locked -- --ignored --list 2>/dev/null | sed -n 's/: test$//p' |
+  grep -v -e '^ascent::play$' -e '::late_panels$')
+wc -l <<< "$long"
+xargs -n 1 -P 4 sh -c 'cargo test --locked -- --ignored --exact "$0" 2>&1 |
+  grep "1 passed" > /dev/null || echo "Did not pass: $0"' <<< "$long"
+```
+
+The first line of the output is the number of tests. No other line means that every one ran and passed. A misspelled name would pass with 0 tests, so the command looks for the 1. The two excluded tests need the snapshots from `Unreal/Tools/ascent.py`.
 
 ### Recreate the remaster review
 

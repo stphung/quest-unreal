@@ -2,11 +2,14 @@
 # Do not edit. A person reviews every difference before it is accepted with
 # QUEST_BLESS=saves cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml golden
 
-# Names that a hero cannot have. An existing hero with one of them stops loading
+# Names that a new hero cannot have. An existing hero keeps its name if Unreal does not use the file
 reserved achievements
+reserved colony
 reserved deep
 reserved enhancement
 reserved haven
+reserved loom
+reserved voyage
 
 # Versions written to the files
 version hero 2

@@ -148,7 +148,7 @@ fn real_cli_account_keeps_exact_bytes_timers_and_all_shared_progress() {
         assert_eq!(quest::achievements::load_achievements().total_kills, 986);
         assert_eq!(quest::enhancement::load_enhancement().levels[1], 8);
         assert!(quest::haven::load_haven().discovered);
-        assert_eq!(quest::deep::load_deep().prestige.active_missions.len(), 1);
+        assert_eq!(quest::deep::load_deep().session.active_missions.len(), 1);
         assert_eq!(quest::loom::load_loom().persistent.shuttles.len(), 1);
         s.character_level += 1;
         m.save_character(&s).unwrap();
@@ -583,7 +583,7 @@ fn shared_only_cli_account_survives_import_creation_and_reopen() {
     assert_eq!(game.achievements.total_kills, 986);
     assert!(game.haven.discovered);
     assert_eq!(game.enhancement.levels[1], 8);
-    assert_eq!(game.deep.prestige.active_missions.len(), 1);
+    assert_eq!(game.deep.session.active_missions.len(), 1);
     assert_eq!(game.loom.persistent.shuttles.len(), 1);
     assert_eq!(contents(&homes.cli), original);
     assert_eq!(contents(&homes.root), existing);
@@ -1772,6 +1772,9 @@ fn interrupted_child(cut: &str) -> ! {
         .is_some_and(|v| v.len() == 32 && v.bytes().all(|b| b.is_ascii_hexdigit())));
     assert!(private.starts_with(Path::new(name).join("QuestProfiles")));
     let (operation, n) = cut.split_once(':').unwrap();
+    let (operation, file) = operation
+        .split_once(' ')
+        .unwrap_or((operation, "iris_frost.json"));
     writable::cut_after(n.parse().unwrap());
     let mut files = Writable::open(&root).unwrap();
     match operation {
@@ -1779,7 +1782,7 @@ fn interrupted_child(cut: &str) -> ! {
             let mut game = crate::Session::new();
             game.state = CharacterManager::with_dir(root.clone())
                 .unwrap()
-                .load_character("iris_frost.json")
+                .load_character(file)
                 .unwrap();
             game.state.character_level += 7;
             game.achievements.total_kills = 1501;
@@ -1794,9 +1797,8 @@ fn interrupted_child(cut: &str) -> ! {
         }
         "rename" => {
             files
-                .change(Some("iris_frost.json"), &["river.json".into()], |m| {
-                    m.rename_character("iris_frost.json", "River".into())
-                        .is_ok()
+                .change(Some(file), &["river.json".into()], |m| {
+                    m.rename_character(file, "River".into()).is_ok()
                 })
                 .unwrap();
         }
@@ -2231,6 +2233,134 @@ fn historical_names_are_disclosed_and_only_the_new_name_changes() {
         assert_eq!(imported.character_name, format!("{name} 3"));
         assert_eq!(manager.list_characters().unwrap().len(), 2);
         assert_eq!(before, contents(&homes.cli));
+    }
+}
+
+// Names that Quest reserved for files of its own that this game never reads
+// or writes. A hero may have had one of them for a long time.
+fn reserved_elsewhere() -> Vec<(String, String)> {
+    let names: Vec<_> = quest::character::name_validation::RESERVED_NAMES
+        .iter()
+        .map(|stem| (format!("{stem}.json"), stem))
+        .filter(|(file, _)| shared_name(file.as_ref()).is_none())
+        .map(|(file, stem)| (format!("{}{}", stem[..1].to_uppercase(), &stem[1..]), file))
+        .collect();
+    assert!(names.iter().any(|(name, _)| name == "Colony"));
+    assert!(names.iter().any(|(name, _)| name == "Voyage"));
+    names
+}
+
+#[test]
+fn a_hero_whose_name_quest_later_reserved_still_plays_beside_the_others() {
+    for (name, file) in reserved_elsewhere() {
+        let homes = Homes::new();
+        for hero in [&*name, "Fern"] {
+            let path = homes.save(hero);
+            fs::copy(&path, homes.root.join(path.file_name().unwrap())).unwrap();
+        }
+        let start = contents(&homes.root);
+        let fern = &start[OsStr::new("fern.json")];
+        let id = |file: &str| {
+            let hero: Value =
+                serde_json::from_slice(&fs::read(homes.root.join(file)).unwrap()).unwrap();
+            hero["character_id"].clone()
+        };
+        let original = id(&file);
+
+        // Looking at the roster changes nothing, here or in the account list.
+        assert_eq!(peek_heroes(&homes.root).unwrap().len(), 2);
+        let mut game = roster(&homes);
+        let lobby = press(&mut game, "Up")["panel"]["lobby"].clone();
+        assert_eq!(lobby["heroes"].as_array().unwrap().len(), 2, "{name}");
+        assert_eq!(lobby["warning"], "");
+        assert_eq!(lobby["readOnly"], false);
+        assert_eq!(contents(&homes.root), start);
+
+        let row = |lobby: &Value, name: &str| {
+            let heroes = lobby["heroes"].as_array().unwrap();
+            heroes.iter().position(|h| h["name"] == name).unwrap()
+        };
+        let choose = |game: &mut crate::Session, name: &str| {
+            let lobby = press(game, "Up")["panel"]["lobby"].clone();
+            let (from, to) = (lobby["cursor"].as_u64().unwrap(), row(&lobby, name) as u64);
+            for _ in from..to {
+                press(game, "Down");
+            }
+        };
+        choose(&mut game, &name);
+        assert_eq!(press(&mut game, "Enter")["hero"], *name);
+        game.state.character_level += 3;
+        game.with_files(|s| s.save());
+        assert_eq!(game.ui.profiles.save_warning, "");
+        assert_eq!(id(&file), original);
+        assert_eq!(contents(&homes.root)[OsStr::new("fern.json")], *fern);
+
+        // Closing in the middle of a save must not lose the account either.
+        drop(game);
+        interrupt(&homes.root, &format!("save {file}"), 1);
+        let mut game = roster(&homes);
+        let manager = CharacterManager::with_dir(homes.root.clone()).unwrap();
+        assert_eq!(manager.load_character(&file).unwrap().character_level, 11);
+        assert_eq!(contents(&homes.root)[OsStr::new("fern.json")], *fern);
+
+        // The player can give the hero another name but never take this one.
+        let rename = |game: &mut crate::Session, to: &str| {
+            press(game, "R");
+            for c in to.chars() {
+                press(game, &format!("Text:{c}"));
+            }
+            press(game, "Enter")["panel"]["lobby"].clone()
+        };
+        choose(&mut game, "Fern");
+        let refused = rename(&mut game, &name);
+        assert_eq!(refused["page"], "rename");
+        assert_eq!(id(&file), original);
+        assert_eq!(contents(&homes.root)[OsStr::new("fern.json")], *fern);
+        press(&mut game, "Escape");
+        choose(&mut game, &name);
+        let renamed = rename(&mut game, "River");
+        assert_eq!(renamed["page"], "heroes");
+        assert_eq!(id("river.json"), original);
+        assert!(!homes.root.join(&file).exists());
+        assert_eq!(contents(&homes.root)[OsStr::new("fern.json")], *fern);
+        // Free again, and still refused to a new hero.
+        press(&mut game, "N");
+        for c in name.chars() {
+            press(&mut game, &format!("Text:{c}"));
+        }
+        let refused = press(&mut game, "Enter")["panel"]["lobby"].clone();
+        assert_eq!(refused["page"], "create");
+        assert_eq!(refused["warning"], format!("Name '{name}' is reserved"));
+        assert!(!homes.root.join(&file).exists());
+    }
+}
+
+#[test]
+fn a_hero_whose_name_quest_later_reserved_is_imported_unchanged() {
+    for (name, file) in reserved_elsewhere() {
+        let homes = Homes::new();
+        let path = homes.save(&name);
+        homes.save("Fern");
+        let original = contents(&homes.cli);
+        for (source, heroes) in [(&homes.cli, 2), (&path, 1)] {
+            let found = inspect(source).unwrap();
+            let preview = found.preview();
+            let list = preview["heroes"].as_array().unwrap();
+            assert_eq!(list.len(), heroes);
+            assert!(list.iter().any(|h| h["name"] == *name));
+            assert!(list.iter().all(|h| h["sourceName"].is_null()));
+            assert_eq!(found.warning_count(), 0);
+            let copy = homes.publish(&found);
+            assert_eq!(
+                fs::read(copy.join(&file)).unwrap(),
+                fs::read(&path).unwrap()
+            );
+            assert_eq!(
+                Writable::open(&copy).unwrap().heroes().unwrap().len(),
+                heroes
+            );
+        }
+        assert_eq!(contents(&homes.cli), original);
     }
 }
 

@@ -362,7 +362,7 @@ fn play() {
             let now = quest::chrono::Utc::now();
             let seconds = s
                 .deep
-                .prestige
+                .session
                 .active_missions
                 .iter()
                 .map(|m| (m.ends_at - now).num_seconds() + 1)
@@ -378,7 +378,7 @@ fn play() {
                         } else {
                             0
                         }
-                    } else if s.deep.prestige.available_merc_count() == 0 {
+                    } else if s.deep.session.available_merc_count() == 0 {
                         3600
                     } else {
                         0
@@ -413,11 +413,12 @@ fn play() {
                 s.state.fishing.rank,s.state.fishing.leviathan_encounters,s.achievements.is_unlocked(AchievementId::TheStormbreaker),
                 s.deep.persistent.discovered,layer,s.state.ascension_level,s.loom.persistent.discovered,count,
                 s.achievements.total_minigame_wins,s.achievements.total_dungeons_completed,s.achievements.unlocked.len());
+            // Holds the frame to the contract, with values no quick test reaches.
+            s.render(Vec::new());
             if (milestone && seen.insert((z, layer, count)))
                 || !signal && s.state.vessel_signal_discovered
                 || ready
             {
-                s.render(Vec::new());
                 std::fs::write(out.join(format!("tick-{t}.json")), s.frame.as_bytes()).unwrap();
             }
             s.save();
@@ -491,21 +492,21 @@ fn play() {
 // decisions below are attempts through the normal keyboard routing.
 fn warband(s: &mut Session) {
     use quest::deep::{MercStatus, MissionType::*};
-    if !s.deep.prestige.pending_results.is_empty() {
+    if !s.deep.session.pending_results.is_empty() {
         s.input("D");
-        while !s.deep.prestige.pending_results.is_empty() {
+        while !s.deep.session.pending_results.is_empty() {
             s.input("Enter");
         }
         s.input("Escape");
         return;
     }
-    if !s.deep.prestige.active_missions.is_empty()
+    if !s.deep.session.active_missions.is_empty()
         || s.deep.persistent.deepest_layer_reached >= quest::deep::GATEWAY_LAYER
     {
         return;
     }
     let rank = s.deep.persistent.guild_rank;
-    let corps = &s.deep.prestige;
+    let corps = &s.deep.session;
     let cash = corps.warband_marks;
     let roster = corps
         .roster
@@ -596,7 +597,7 @@ fn warband(s: &mut Session) {
         previous = i;
     }
     keys(s, &["Enter", "Escape"]);
-    assert!(!s.deep.prestige.active_missions.is_empty());
+    assert!(!s.deep.session.active_missions.is_empty());
 }
 
 use quest::loom::{self, graph::LoomGraphNode, Resource};

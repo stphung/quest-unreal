@@ -478,15 +478,51 @@ const ACCEPT: &str = "If the change is intended, run \
     `python3 -B Unreal/Tools/contract.py accept` and update the C++ readers it names.";
 
 static WRITTEN: LazyLock<Shape> = LazyLock::new(|| Shape::parse(crate::FRAME_CONTRACT));
-/// The last known shape, to pass most frames without opening the file.
-static LEARNED: Mutex<Option<Shape>> = Mutex::new(None);
+/// The last known shape and states, to pass most frames without opening a file.
+static LEARNED: Mutex<Option<(Shape, BTreeSet<String>)>> = Mutex::new(None);
+
+/// The fixed words a frame sends, each with its place. C++ picks what to draw
+/// by these, so two frames of one shape can be two different screens.
+fn states(value: &Value, path: &str, found: &mut BTreeSet<String>) {
+    match value {
+        Value::String(word) if words::of(path).is_some() => {
+            found.insert(format!("{path} {word}"));
+        }
+        Value::Object(map) => {
+            for (key, value) in map {
+                states(
+                    value,
+                    format!("{path}.{key}").trim_start_matches('.'),
+                    found,
+                );
+            }
+        }
+        Value::Array(items) => {
+            for (i, item) in items.iter().enumerate() {
+                let place = format!("{path}[{i}]");
+                let known = item.is_string() && words::of(&place).is_some();
+                states(
+                    item,
+                    &if known { place } else { format!("{path}[]") },
+                    found,
+                );
+            }
+        }
+        _ => {}
+    }
+}
 
 /// Called from `Session::render` in every test build.
 pub(crate) fn observe(frame: &Value) {
     if let Some(file) = std::env::var_os("QUEST_LEARN_CONTRACT") {
+        let mut found = BTreeSet::new();
+        states(frame, "", &mut found);
         let mut known = LEARNED.lock().unwrap_or_else(|e| e.into_inner());
-        if !known.as_ref().is_some_and(|known| known.admits(frame)) {
-            *known = Some(learn(&PathBuf::from(file), frame).unwrap());
+        if !known
+            .as_ref()
+            .is_some_and(|(shape, drawn)| shape.admits(frame) && found.is_subset(drawn))
+        {
+            *known = Some(learn(&PathBuf::from(file), frame, found).unwrap());
         }
     } else {
         assert!(WRITTEN.admits(frame), "{}", difference(&WRITTEN, frame));
@@ -497,27 +533,46 @@ pub(crate) fn observe(frame: &Value) {
 /// nothing. Starting over is what makes a renamed field disappear instead of
 /// lingering as an optional one that C++ still appears to read. Several tests
 /// run themselves again as a child process, so merge through the locked file.
-fn learn(path: &Path, frame: &Value) -> std::io::Result<Shape> {
+fn learn(
+    path: &Path,
+    frame: &Value,
+    found: BTreeSet<String>,
+) -> std::io::Result<(Shape, BTreeSet<String>)> {
     let mut open = File::options();
     let mut file = open.read(true).append(true).create(true).open(path)?;
     file.lock()?;
     let mut text = String::new();
     file.read_to_string(&mut text)?;
+    let mut list = open.open(path.with_extension("states"))?;
+    let mut drawn = String::new();
+    list.read_to_string(&mut drawn)?;
+    let mut drawn: BTreeSet<_> = drawn.lines().map(str::to_owned).collect();
+
     let mut shape = Shape::of(frame, "");
+    let mut admitted = false;
     if !text.is_empty() {
         let mut known = Shape::parse(&text);
-        if known.admits(frame) {
-            return Ok(known);
+        admitted = known.admits(frame);
+        if !admitted {
+            known.join(shape);
         }
-        known.join(shape);
         shape = known;
     }
-    file.set_len(0)?;
-    write!(file, "{HEADER}{}", shape.text())?;
-    // One frame for each shape. Unreal replays them through its real readers.
-    let mut frames = open.open(path.with_extension("jsonl"))?;
-    writeln!(frames, "{frame}")?;
-    Ok(shape)
+    if !admitted {
+        file.set_len(0)?;
+        write!(file, "{HEADER}{}", shape.text())?;
+    }
+    if !admitted || !found.is_subset(&drawn) {
+        // One frame for each shape and state. Unreal replays them through its
+        // real readers, so a new screen is drawn even if its fields are not new.
+        let mut frames = open.open(path.with_extension("jsonl"))?;
+        writeln!(frames, "{frame}")?;
+        for state in found.difference(&drawn) {
+            writeln!(list, "{state}")?;
+        }
+        drawn.extend(found);
+    }
+    Ok((shape, drawn))
 }
 
 fn difference(written: &Shape, frame: &Value) -> String {
@@ -555,6 +610,30 @@ mod tests {
     #[test]
     fn the_file_is_written_the_way_it_reads() {
         assert_eq!(format!("{HEADER}{}", WRITTEN.text()), crate::FRAME_CONTRACT);
+    }
+
+    /// Quest once added a phase to the Soulforge that had no new field. Nothing
+    /// kept a frame of it, so no check drew that screen in Unreal.
+    #[test]
+    fn a_new_state_is_kept_even_if_its_shape_is_known() {
+        let dir = std::env::temp_dir().join(format!("quest-learn-{:032x}", rand::random::<u128>()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("frame.contract");
+        let forge = |phase: &str| json!({"panel": {"forge": {"phase": phase}}});
+        for phase in ["Menu", "Cancelled", "Menu", "Cancelled"] {
+            let frame = forge(phase);
+            let mut found = BTreeSet::new();
+            states(&frame, "", &mut found);
+            assert_eq!(found, [format!("panel.forge.phase {phase}")].into());
+            learn(&path, &frame, found).unwrap();
+        }
+        let kept = std::fs::read_to_string(path.with_extension("jsonl")).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let kept: Vec<Value> = kept
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(kept, [forge("Menu"), forge("Cancelled")]);
     }
 
     #[test]

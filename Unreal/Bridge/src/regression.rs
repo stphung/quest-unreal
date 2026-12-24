@@ -251,6 +251,27 @@ fn progression_and_deep_timers_use_character_and_account_state() {
         .contains(&json!("Haven")));
 }
 
+/// A full playtest of Act I ends near level 300,000. Quick tests stay small, so
+/// this tells the contract that no C++ may read these as 32-bit integers.
+#[test]
+fn late_experience_needs_more_than_32_bits() {
+    let mut run = Session::new();
+    run.state = fixtures::midgame("Rowan", Utc::now().timestamp(), &mut rand::rng());
+    run.state.character_level = 300_000;
+    let goal = xp_for_next_level(run.state.player_level());
+    run.state.character_xp = goal - 1;
+    run.state.xp_rate_samples.extend([2_000_000; 10]);
+    let mut dungeon = fixtures::dungeon_in_progress(11);
+    dungeon.xp_earned = goal;
+    run.state.active_dungeon = Some(dungeon);
+    let view = preview(&mut run);
+    assert!(goal > i32::MAX as u64);
+    assert_eq!(view["dungeon"]["xp"], goal);
+    assert_eq!(view["goal"], goal);
+    assert_eq!(view["xp"], goal - 1);
+    assert_eq!(view["journal"]["xpPerHour"], 7_200_000_000_u64);
+}
+
 #[test]
 fn frontier_follows_explicit_region_unlocks_after_spending_prestige() {
     let mut run = Session::new();
@@ -295,7 +316,7 @@ fn deep_page_reports_live_mission_crew_and_each_power_core() {
             &mut rand::rng(),
         );
         merc.status = status;
-        run.deep.prestige.roster.insert(id, merc);
+        run.deep.session.roster.insert(id, merc);
     }
     let view = run.journal();
     let panel = &view["deep"];
@@ -306,7 +327,7 @@ fn deep_page_reports_live_mission_crew_and_each_power_core() {
         deep::effective_concurrent_missions(p.guild_rank, p.deepest_layer_reached)
     );
     assert_eq!(panel["frontier"], p.frontier_layer());
-    assert_eq!(panel["marks"], run.deep.prestige.warband_marks);
+    assert_eq!(panel["marks"], run.deep.session.warband_marks);
     assert_eq!(panel["rosterCapacity"], p.guild_rank.max_roster());
     for key in ["active", "available", "onMission", "injured"] {
         assert_eq!(panel[key], 1, "{key}");
@@ -334,9 +355,9 @@ fn deep_page_reports_live_mission_crew_and_each_power_core() {
     assert_eq!(cores[1]["remaining"], 0);
     assert_eq!(cores[1]["fill"], 1.);
     assert_eq!(cores[2]["fill"], 0.);
-    run.deep.prestige.active_missions[0].status = MissionStatus::EventPending;
+    run.deep.session.active_missions[0].status = MissionStatus::EventPending;
     assert_eq!(run.journal()["deep"]["events"], 1);
-    run.deep.prestige.active_missions.clear();
+    run.deep.session.active_missions.clear();
     let idle = run.journal();
     assert_eq!(idle["missionEta"], Value::Null);
     assert_eq!(idle["deep"]["missionProgress"], Value::Null);
@@ -675,21 +696,29 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
 fn corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_files() {
     let Some(root) = isolated_profile("regression::corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_files") else {return};
     std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("raven.json"), b"bad character").unwrap();
-    let mut s = Session::new();
-    s.resume().unwrap();
-    s.input("Enter");
-    assert!(s.ui.profiles.lobby.is_some());
-    assert_eq!(s.panel()["lobby"]["heroes"][0]["damaged"], true);
-    s.input("D");
-    assert_eq!(s.panel()["lobby"]["page"], "delete");
-    s.input("Enter");
-    assert!(root.join("raven.json").exists());
-    for ch in "[CORRUPTED]".chars() {
-        s.input(&format!("Text:{ch}"));
+    let open = || {
+        let mut s = Session::new();
+        s.resume().unwrap();
+        s
+    };
+    // Quest reserves Colony, but this game has no shared file of that name.
+    for file in ["raven.json", "colony.json"] {
+        std::fs::write(root.join(file), b"bad character").unwrap();
+        let mut s = open();
+        s.input("Enter");
+        assert!(s.ui.profiles.lobby.is_some());
+        assert_eq!(s.panel()["lobby"]["heroes"][0]["damaged"], true);
+        s.input("D");
+        assert_eq!(s.panel()["lobby"]["page"], "delete");
+        s.input("Enter");
+        assert!(root.join(file).exists());
+        for ch in "[CORRUPTED]".chars() {
+            s.input(&format!("Text:{ch}"));
+        }
+        s.input("Enter");
+        assert!(!root.join(file).exists());
     }
-    s.input("Enter");
-    assert!(!root.join("raven.json").exists());
+    let mut s = open();
     std::fs::write(root.join("haven.json"), b"bad account").unwrap();
     s.to_select();
     s.input("D");

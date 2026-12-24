@@ -85,6 +85,12 @@ pub(super) fn view(
     };
     let mut after = cost.and_then(|cost| prestige.checked_sub(cost));
     let mut result = None;
+    // The word that Unreal compares. A cancelled attempt carries its reason.
+    let phase = match ui.phase {
+        SoulforgePhase::Cancelled(_) => "Cancelled".to_string(),
+        phase => format!("{phase:?}"),
+    };
+    let reason;
     let (title, subtitle, warning, enabled, actions) = match ui.phase {
         SoulforgePhase::Menu => {
             let warning = if active.target.is_none() {
@@ -164,9 +170,23 @@ pub(super) fn view(
                 hints(&[("Any key", "Continue")]),
             )
         }
+        // The attempt no longer fits the hero, so Quest dropped it whole.
+        SoulforgePhase::Cancelled(why) => {
+            reason = why.to_string();
+            cost = None;
+            after = None;
+            rate = None;
+            (
+                "Enhancement cancelled".to_string(),
+                "Your save changed while you were hammering.".to_string(),
+                &*reason,
+                true,
+                hints(&[("Any key", "Continue")]),
+            )
+        }
     };
     Some(json!({
-        "phase":format!("{:?}",ui.phase),"title":title,"subtitle":subtitle,"warning":warning,
+        "phase":phase,"title":title,"subtitle":subtitle,"warning":warning,
         "cursor":cursor,"prestige":prestige,"cost":cost,"after":after,"rate":rate,"enabled":enabled,
         "hints":actions,"slots":slots,"maxLevel":MAX_ENHANCEMENT_LEVEL,"tithe":ui.soul_tithe,
         "attempts":enhancement.total_attempts,"successes":enhancement.total_successes,

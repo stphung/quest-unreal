@@ -68,7 +68,7 @@ pub(crate) struct Snapshot {
     summary: Value,
 }
 
-fn shared_name(name: &OsStr) -> Option<(&'static str, &'static str)> {
+pub(crate) fn shared_name(name: &OsStr) -> Option<(&'static str, &'static str)> {
     SHARED
         .into_iter()
         .find(|(filename, _)| name.eq_ignore_ascii_case(*filename))

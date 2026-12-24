@@ -112,6 +112,16 @@ class CheckTests(SeamTest):
         self.assert_problem("Changed\n    src/panel.rs", "Compiled into src/view.rs",
                             "Mirrored by src/view.rs price", upstream.ACCEPT)
 
+    def test_only_the_lines_that_changed_in_the_block_are_shown(self):
+        self.edit("QuestCore/src/panel.rs", "fn header() {}", "fn header() { title() }")
+        self.edit("QuestCore/src/panel.rs", "rank * 2", "rank * 3")
+        found = self.assert_problem("      -rank * 2\n      +rank * 3\n    See git")
+        self.assertNotIn("title()", found)
+        entry = upstream.load_lock(self.root)[1][0]
+        lines = upstream.changed_lines(entry, {"src/panel.rs": PANEL}.get, "x\n" * 30)
+        self.assertEqual((len(lines), lines[-1].strip()), (13, "and 20 more lines"))
+        self.assertEqual(upstream.changed_lines(entry, {}.get, "x"), [])
+
     def test_indentation_is_not_a_change(self):
         self.edit("QuestCore/src/panel.rs", "    rank * 2", "\trank *\n  2")
         self.assertEqual(upstream.check(self.root), ([], []))
@@ -188,9 +198,9 @@ class CheckTests(SeamTest):
 
 
 class TrialTests(SeamTest):
-    def trial(self, adapt=(), rules=(), saves=()):
+    def trial(self, adapt=(), rules=(), saves=(), unchecked=()):
         out = io.StringIO()
-        result = list(adapt), {"rules": list(rules), "saves": list(saves)}
+        result = list(adapt), {"rules": list(rules), "saves": list(saves)}, list(unchecked)
         with mock.patch.object(upstream, "build", return_value=result), redirect_stdout(out):
             return upstream.trial(self.root, "HEAD"), out.getvalue()
 
@@ -221,6 +231,59 @@ class TrialTests(SeamTest):
         self.assertEqual(upstream.facts(["a 1", "b 2", "c 3"], ["a 1", "b 4", "c 3", "d 5 6"]),
                          ["b [2 -> 4]", "+ d 5 6"])
         self.assertEqual(upstream.facts(["a 1"], ["a 1 2"]), ["- a 1", "+ a 1 2"])
+        self.assertEqual(upstream.facts(["power 44, had 1,"], ["power 70, had 1;"]), ["power [44 -> 70], had [1, -> 1;]"])
+
+    def test_a_changed_outcome_is_not_lost_among_changed_numbers(self):
+        numbers = [f"drop {n} leaves power [{n} -> {n + 1}]" for n in range(20)]
+        _, out = self.trial(rules=[*numbers, "drop 20 [wears -> leaves] power [48 -> 62], had 44"])
+        self.assertIn("Balance, more than a number (1)\n  drop 20 [wears -> leaves]", out)
+        self.assertIn("Balance, numbers alone (20)\n  drop 0 leaves", out)
+        self.assertIn("\nBalance (20)\n", self.trial(rules=numbers)[1])
+        self.assertIn("\nSave files (1)\n  + reserved loom", self.trial(saves=["+ reserved loom"])[1])
+
+    def test_tests_and_comments_are_not_a_change_to_saves(self):
+        save = self.core / "src/persistence.rs"
+        save.write_text("/// Gold.\n#[derive(Serialize)]\npub struct Purse {\n    gold: u32, // coins\n}\nfn load() {}\n")
+        old = self.commit(self.core)
+        save.write_text(save.read_text().replace("Gold.", "Coins.").replace("// coins", "// all of it")
+                        + "\n#[cfg(test)]\nmod tests {\n    fn loads() {}\n}\n")
+        same = self.commit(self.core)
+        self.assertEqual(upstream.save_changes(self.core, old, same), [])
+        self.edit("QuestCore/src/persistence.rs", "fn load() {}", 'fn load() { get("https://a") }')
+        link = self.commit(self.core)
+        self.assertEqual(upstream.save_changes(self.core, same, link),
+                         ["src/persistence.rs  Loading or saving changed"])
+        self.edit("QuestCore/src/persistence.rs", "gold: u32", "gold: u64")
+        self.assertEqual(upstream.save_changes(self.core, link, self.commit(self.core)),
+                         ["src/persistence.rs  Purse changed"])
+
+    def run_build(self, failing):
+        """Run the real build() with a cargo that only records how it was called."""
+        tools = self.root / "tools"
+        tools.mkdir()
+        calls = tools / "calls"
+        cargo = tools / "cargo"
+        cargo.write_text(f'#!/bin/sh\necho "$*" >> "{calls}"\ncase "$*" in {failing}) exit 1;; esac\n')
+        cargo.chmod(0o755)
+        (self.root / upstream.BRIDGE / "src").mkdir()
+        for name in ("build.rs", "src/lib.rs", "rules.golden", "saves.golden"):
+            (self.root / upstream.BRIDGE / name).write_text("same\n")
+        with mock.patch.dict(os.environ, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}"), \
+                redirect_stdout(io.StringIO()):
+            return (*upstream.build(self.root, self.core, "HEAD"), calls.read_text())
+
+    def test_what_a_failed_build_leaves_open_is_said(self):
+        adapt, decide, unchecked, calls = self.run_build("build*")
+        self.assertEqual((len(adapt), decide), (1, {"rules": [], "saves": []}))
+        self.assertIn("every old save still opens", " ".join(unchecked))
+        self.assertNotIn(upstream.CORPUS, calls)
+        out = self.trial(adapt=adapt, unchecked=unchecked)[1]
+        self.assertIn("every old save still opens", out.split("NEEDS A PERSON\n", 1)[1])
+
+    def test_old_saves_are_opened_even_when_another_test_fails(self):
+        adapt, decide, unchecked, calls = self.run_build("*--skip*")
+        self.assertEqual((len(adapt), decide["saves"], unchecked), (1, [], []))
+        self.assertTrue(calls.strip().endswith(upstream.CORPUS))
 
     def test_temporary_copy_is_removed_after_a_failure(self):
         work = self.root / "work"
