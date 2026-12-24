@@ -70,9 +70,9 @@ def build(release=False, viewport=False):
     return target / ("release" if release else "debug") / "libquest_bridge.dylib"
 
 
-def load(release=False):
-    """Build the library, then load it with typed functions."""
-    library = ctypes.CDLL(str(build(release)))
+def load(release=False, path=None):
+    """Load a finished library, or build this checkout's first, with typed functions."""
+    library = ctypes.CDLL(str(path or build(release)))
     for export in exports():
         function = getattr(library, export.name)
         function.argtypes = [TYPES[kind][1] for kind in export.arguments]

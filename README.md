@@ -52,6 +52,7 @@ See [the build guide](Unreal/BUILD.md) for cache locations, repairs and adding h
 
 - [Play and controls](Unreal/README.md) covers launching, equipment, travel and menus.
 - Open [Progress.html](Unreal/Progress.html) locally to review recordings and test results for each milestone. [Playtesting](Unreal/PLAYTEST.md) explains verification and how to record a milestone.
+- [Making a release](Unreal/RELEASING.md) covers the packaged Mac and Windows games and the Steam scripts.
 - [Continuing a terminal save](Unreal/IMPORTING.md) explains how to copy a roster. Back up `Unreal/Saved/QuestProfiles` separately. These private files stay on the player's machine. The terminal and Unreal rosters progress independently.
 
 ## What a green check means
@@ -71,6 +72,8 @@ make check
 `python3 -B Unreal/Tools/verify.py --list` describes each check. Add `--only NAME` to repeat one, `--json` for a machine-readable result or `--strict` to fail when a check is skipped. A skipped check is reported as not verified, never as a pass. Full output is under `Unreal/Saved/Checks`. Every check runs with a temporary home folder, so none can open a personal save.
 
 [Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml) runs `make check` in strict mode on a Mac for every pull request and every push to main. To check a branch that has no pull request, start the workflow by hand with `gh workflow run act-i.yml --ref BRANCH`. GitHub has no Unreal, so **a green check does not mean the C++ compiles**. `make check-engine` records what passed for the exact files it tested. When a push changes the C++, configuration, bridge or Quest pin, the pre-push hook requires that record for the compile and warns if the rest is missing. `python3 -B Unreal/Tools/verify.py receipt HEAD` shows what is covered. The hook tests the files on disk, so commit your work and push from a checkout of the same commit.
+
+**A green check does not make a release either.** Packaged games for Mac and Windows are built only when someone asks for one. [The release guide](Unreal/RELEASING.md) covers building, checking and preparing them for Steam.
 
 Blender, the film render and longer playtests stay local. Run `python3 -B Unreal/Tools/check_rigs.py` on an Unreal-equipped Mac to check the imported rigs. Run `python3 -B Unreal/Tools/progress.py check --media` with FFmpeg installed to verify playback metadata. Full progression runs and longer randomized matches have [separate commands](Unreal/PLAYTEST.md).
 

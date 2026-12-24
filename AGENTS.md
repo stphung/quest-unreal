@@ -30,6 +30,13 @@
 - Keep the painterly, readable Warcraft III reference direction with original Quest art. Review full-body motion, contact, grip, equipment changes and scene transitions at gameplay scale. Use representative clips for reviews.
 - Commit original inputs only. Leave generated Blender, FBX, Unreal packages, clips, review ZIPs and caches local. Treat earlier checkouts and review archives as irreplaceable until verified. Use a shallow checkout and never clear Saved or run a blanket clean.
 
+## Releases
+
+- Follow [the release guide](Unreal/RELEASING.md). Make a release, start [its workflow](.github/workflows/release.yml) or upload to Steam only when the user asks. Keep releases out of every push, pull request, hook and schedule.
+- Run `python3 -B Unreal/Tools/release.py build` after a change to [Standalone.cpp](Unreal/Source/Quest/Standalone.cpp), `Quest.Build.cs`, `Quest.Target.cs`, `Unreal/Build` or the packaging settings in `Unreal/Config`. `make check-engine` runs only the editor, so it cannot see a broken package.
+- Keep packaging settings in `Unreal/Config/Mac`, `Unreal/Config/Windows` and `DefaultGame.ini`. An edit to `DefaultEngine.ini` or `Quest.uproject` imports every model again.
+- Keep the save folders and the missing Mac sandbox as they are. Changing either one after the first outside playtest hides players' heroes.
+
 ## Verify and record each milestone
 
 1. Run `make check` for every change. For C++, bridge, configuration or pin changes, also run `make check-engine` with the editor closed and inspect the screenshots under `Unreal/Saved/Screenshots/MacEditor`. GitHub has no Unreal, so [a green check](README.md#what-a-green-check-means) says nothing about the C++ or how it looks. A skipped check is unverified. Report it as such. Use `python3 -B Unreal/Tools/check_rigs.py` after model or animation changes. Run targeted [viewport or progression tests](Unreal/PLAYTEST.md) for the affected path.
