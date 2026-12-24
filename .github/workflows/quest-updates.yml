@@ -1,5 +1,7 @@
 name: Quest updates
 
+# The result is the issue, not the color of this run. A green run means that
+# Quest's main was tried and reported, even if the game has to be adapted to it.
 on:
   schedule:
     - cron: '17 13 * * *'
@@ -28,16 +30,35 @@ jobs:
       - name: Check out the game and the pinned Quest revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           submodules: true
           lfs: false
           persist-credentials: false
 
+      - name: Fetch the history of Quest's main branch
+        run: git -C QuestCore fetch --quiet --no-tags --unshallow origin main:refs/remotes/origin/main
+
       - name: Install the Rust compiler pinned in rust-toolchain.toml
         run: rustc -Vv
 
-      - name: Try Quest's main and keep the issue about it current
+      # Otherwise a problem with Linux would look like a problem with Quest.
+      - name: Test the bridge with the pinned Quest on Linux
+        if: github.event_name == 'pull_request'
+        run: cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml
+
+      - name: See whether Quest has moved
+        id: look
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLISH: ${{ github.event_name != 'pull_request' && '--publish' || '' }}
-        run: python3 -B Unreal/Tools/quest_updates.py $PUBLISH
+        run: python3 -B Unreal/Tools/quest_updates.py look
+
+      # This compiles Quest and its dependencies, so it never gets the token.
+      - name: Try the game with Quest's main
+        if: github.event_name == 'pull_request' || steps.look.outputs.new == 'true'
+        run: python3 -B Unreal/Tools/quest_updates.py try "$RUNNER_TEMP/quest-update.json"
+
+      - name: Open or update the issue
+        if: steps.look.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B Unreal/Tools/quest_updates.py publish "$RUNNER_TEMP/quest-update.json"

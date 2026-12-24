@@ -24,70 +24,79 @@ class UpdateTests(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.quest = self.root / "quest"
-        subprocess.run(["git", "init", "-qb", "main", str(self.quest)], check=True)
-        self.pin = commit(self.quest, "Pinned")
-        subprocess.run(["git", "clone", "-q", str(self.quest), str(self.root / "QuestCore")], check=True)
-        self.issues, self.calls, self.trials = [], [], []
-        self.clean = True
-        for target, name, value in ((updates, "gh", self.gh), (updates.upstream, "trial", self.trial),
-                                    (updates.upstream, "pinned", lambda root: self.pin)):
+        self.core = self.root / "QuestCore"
+        subprocess.run(["git", "init", "-qb", "main", str(self.core)], check=True)
+        self.pin = self.move("Pinned")
+        self.issues, self.calls = [], []
+        for target, name, value in ((updates, "gh", self.gh), (updates.upstream, "pinned", lambda root: self.pin)):
             change = patch.object(target, name, value)
             change.start()
             self.addCleanup(change.stop)
 
+    def move(self, text):
+        """Quest's main gets another commit, and it is fetched."""
+        latest = commit(self.core, text)
+        subprocess.run(["git", "-C", str(self.core), "update-ref", "refs/remotes/origin/main", latest], check=True)
+        return latest
+
     def gh(self, *args, text=None):
-        self.calls.append((*args[:2], text))
-        return json.dumps(self.issues) if args[1] == "list" else "https://example.com/issues/20"
+        if args[1] == "list":
+            return json.dumps(self.issues)
+        self.calls.append((args[1], *(a for a in args[2:3] if a.isdigit())))
+        return "https://example.com/issues/20"
 
-    def trial(self, root, latest):
-        self.trials.append(latest)
-        print("Commits since the pin\n  abc Pay @someone back (#837)")
-        return 0 if self.clean else 1
-
-    def run_once(self, publish=True):
-        self.calls.clear()
+    def quietly(self, function, *args):
         with contextlib.redirect_stdout(io.StringIO()):
-            updates.update(self.root, publish)
-        return [call for call in self.calls if call[1] != "list"]
+            return function(*args)
+
+    def update(self, clean=False, report="report", output="error: no such field"):
+        return updates.describe(*updates.revisions(self.root), clean, report, output)
 
     def test_one_issue_opens_follows_quest_and_closes(self):
-        self.assertEqual(self.run_once(), [])
-        self.clean = False
-        first = commit(self.quest, "Rebalance")
-        (_, action, body), = self.run_once()
-        self.assertEqual(action, "create")
-        self.assertTrue(body.startswith(updates.marker(self.pin, first)))
-        self.assertIn("[1 commit ahead]", body)
+        other = dict(number=3, body="Someone wrote about Quest")
+        self.issues = [other]
+        self.assertFalse(self.quietly(updates.look, self.root))
+        self.move("Rebalance")
+        self.assertTrue(self.quietly(updates.look, self.root))
+        first = self.update()
+        self.quietly(updates.publish, first)
+        self.issues = [other, dict(number=20, body=first["body"])]
+        self.assertFalse(self.quietly(updates.look, self.root), "an unchanged Quest is not built again")
+        latest = self.move("Fix")
+        self.assertTrue(self.quietly(updates.look, self.root))
+        second = self.update()
+        self.assertEqual(second["title"], "Bring in the latest Quest (2 commits)")
+        self.quietly(updates.publish, second)
+        self.pin = latest
+        self.assertFalse(self.quietly(updates.look, self.root))
+        self.assertEqual(self.calls, [("create",), ("edit", "20"), ("close", "20")])
+
+    def test_the_issue_says_what_is_wrong_and_notifies_nobody(self):
+        self.move("Rebalance")
+        body = self.update(report="abc Pay @someone back (#837)")["body"]
         self.assertIn("needs a person", body)
+        self.assertIn("error: no such field", body)
         # A name or number from a Quest commit must stay plain text.
         self.assertLess(body.index("~~~~text"), body.index("@someone"))
-
-        self.issues = [dict(number=3, body="Someone wrote about Quest"), dict(number=20, body=body)]
-        self.assertEqual(self.run_once(), [])
-        self.assertEqual(self.trials, [first], "an unchanged Quest is not built again")
-        second = commit(self.quest, "Fix")
-        (_, action, body), = self.run_once()
-        self.assertEqual(action, "edit")
-        self.assertIn("[2 commits ahead]", body)
-
-        self.issues[1]["body"], self.pin = body, second
-        (_, action, _), = self.run_once()
-        self.assertEqual(action, "close")
-
-    def test_clean_and_broken_updates_read_differently(self):
-        results = [updates.describe("a" * 40, "b" * 40, ["one"], clean, "report")[1] for clean in (True, False)]
-        self.assertIn("Only the pin has to move", results[0])
-        self.assertNotIn("Only the pin has to move", results[1])
-
-    def test_a_dry_run_never_reaches_github(self):
-        commit(self.quest, "Rebalance")
-        self.run_once(publish=False)
-        self.assertEqual(self.calls, [])
+        clean = self.update(clean=True)["body"]
+        self.assertIn("Only the pin has to move", clean)
+        self.assertNotIn("no such field", clean)
 
     def test_a_long_report_fits_in_an_issue(self):
-        body = updates.describe("a" * 40, "b" * 40, ["one"], False, "x" * 200_000)[1]
-        self.assertLess(len(body), 65_536)
+        self.move("Rebalance")
+        self.assertLess(len(self.update(report="x" * 200_000, output="y" * 200_000)["body"]), 65_536)
+
+    def test_a_trial_that_never_reports_is_a_failure(self):
+        tools = self.root / "Unreal/Tools"
+        tools.mkdir(parents=True)
+        for ending, passes in (("print('NEEDS A PERSON'); sys.exit(1)", True), ("sys.exit(1)", False)):
+            (tools / "upstream.py").write_text(f"import sys\nprint('error: E0425', file=sys.stderr)\n{ending}\n")
+            with self.subTest(passes=passes):
+                if passes:
+                    clean, report, output = updates.run_trial(self.root, self.pin)
+                    self.assertEqual((clean, report, output), (False, "NEEDS A PERSON", "error: E0425"))
+                else:
+                    self.assertRaises(SystemExit, updates.run_trial, self.root, self.pin)
 
 
 if __name__ == "__main__":
