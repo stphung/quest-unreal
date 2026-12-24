@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import re
 
-from check_strikes import WARDROBE, wardrobe
+from check_strikes import WARDROBE, pairs, wardrobe
 import frame_check
 
 CORE = Path(__file__).resolve().parents[2] / "QuestCore/src"
@@ -32,7 +32,7 @@ def check_names():
     if not named or len(named) != len(re.findall(r"id:\s*GodItemId::\w+,", gods)):
         raise ValueError("Check the named equipment definitions in QuestCore")
     fits = {(slot, item) for suit in WARDROBE.values() if suit
-            for slot, item in zip(SLOTS, suit, strict=True)}
+            for slot, item in pairs(SLOTS, suit)}
     if normal | named != fits:
         raise ValueError(f"Equipment fittings changed. Missing {sorted((normal | named) - fits)}, "
                          f"unrecognized {sorted(fits - normal - named)}")
@@ -50,7 +50,7 @@ def check_names():
     armory = (frame_check.ROOT / "Source/Quest/Armory.h").read_text()
     grid = armory.split("Models[][Grid] = {", 1)[1].split("};", 1)[0]
     rows = [re.findall(r'TEXT\("([^"]+)"\)', group) for group in re.findall(r"\{([^}]+)\}", grid)]
-    icons = [(slot, key) for slot, row in zip(SLOTS, rows, strict=True) for key in row]
+    icons = [(slot, key) for slot, row in pairs(SLOTS, rows) for key in row]
     if set(icons) != fits or len(icons) != len(fits) or max(map(len, rows)) > 8:
         raise ValueError("The item miniatures and fitted equipment must agree")
     print(f"{len(normal)} base items and {len(named)} god items covered in {len(WARDROBE)} outfits")

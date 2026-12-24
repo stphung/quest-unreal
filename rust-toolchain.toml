@@ -1,0 +1,6 @@
+# One compiler for local runs, git hooks and GitHub. A different rustfmt or
+# clippy can disagree about the same source.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

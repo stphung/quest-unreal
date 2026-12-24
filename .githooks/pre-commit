@@ -1,0 +1,3 @@
+#!/bin/sh
+# Turned on by make setup. verify.py owns the list of checks.
+exec python3 -B Unreal/Tools/verify.py pre-commit

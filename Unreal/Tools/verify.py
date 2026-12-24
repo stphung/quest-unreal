@@ -1,0 +1,555 @@
+#!/usr/bin/env python3
+"""Run the project's checks. Agents, git hooks and GitHub all use this one list.
+
+  verify.py fast            seconds, no compile
+  verify.py core            fast, then the Rust bridge and an isolated session (default)
+  verify.py engine          the C++ build, the release library and the Unreal smoke test
+  verify.py receipt [REV]   which engine checks passed for these exact inputs
+  verify.py doctor          missing tools, each with its fix
+  verify.py setup           load the pinned rules and turn on the git hooks
+
+A skipped check is never a pass. --strict turns it into a failure.
+"""
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
+from functools import lru_cache
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import threading
+import time
+from typing import Callable, Optional
+
+import check_syntax
+from editor_log import has_presentation_error
+
+REPO = Path(__file__).resolve().parents[2]
+LOGS = REPO / "Unreal/Saved/Checks"
+ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9")).expanduser() / "Engine"
+BUILD = ENGINE / "Build/BatchFiles/Mac/Build.sh"
+BLENDER = Path(os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")).expanduser()
+# Everything Git tracks that the editor compiles or loads as rules.
+ENGINE_INPUTS = ("Unreal/Source", "Unreal/Config", "Unreal/Quest.uproject", "Unreal/Bridge", "QuestCore")
+PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    tier: str
+    command: tuple
+    proves: str
+    fix: str
+    needs: tuple = ()      # Keys of TOOLS. A missing one skips the check.
+    after: tuple = ()      # Checks whose output this one reads.
+    expect: str = ""       # A pattern the output must contain. Shown as the result.
+    editor: bool = False   # The output is an editor log. Any presentation error fails it.
+    heavy: bool = False    # Uses the whole machine, so only one runs at a time.
+    timeout: int = 900
+
+
+def tool(script, *args):
+    return (sys.executable, "-B", "Unreal/Tools/" + script, *args)
+
+
+def cargo(verb, *args):
+    # check_session.py and Unreal load the library from this exact folder,
+    # even if Cargo has a global target directory.
+    return ("cargo", verb, "--locked", "--manifest-path", "Unreal/Bridge/Cargo.toml",
+            "--target-dir", "Unreal/Bridge/target", *args)
+
+
+# The only list of checks. To add one, add an entry here.
+CHECKS = (
+    Check("python", "fast", tool("check_syntax.py", "python"),
+          "Every tracked Python file works on 3.9, the version macOS supplies.",
+          "Use syntax and keywords that Python 3.9 accepts.", expect=r"\d+ files parse"),
+    Check("shell", "fast", tool("check_syntax.py", "shell"),
+          "Every launcher, film script and git hook parses.",
+          "Correct the line that bash reports.", expect=r"\d+ files parse"),
+    Check("javascript", "fast", tool("check_syntax.py", "javascript"),
+          "The progress report's scripts parse.",
+          "Correct the line that the JavaScript parser reports.",
+          needs=("javascript",), expect=r"\d+ files parse"),
+    Check("project", "fast", tool("check_project.py"),
+          "Equipment, models, film inputs and the report agree with Quest at its pin.",
+          "Follow the message. After deleting or moving files, stage the change first.",
+          needs=("questcore",)),
+    Check("tools", "fast",
+          (sys.executable, "-B", "-m", "unittest", "discover", "-s", "Unreal/Tools", "-p", "test_*.py"),
+          "Art cache recovery, film staging and this checker behave as their tests describe.",
+          "Run the failing test alone with python3 -B -m unittest from Unreal/Tools.",
+          needs=("compiler",), expect=r"Ran [1-9]\d* tests"),
+    Check("tests", "core", cargo("test"),
+          "Progression, combat, fishing, challenges, menus and saves follow Quest's rules.",
+          "Run cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml NAME for one test.",
+          needs=("rust", "questcore"), expect=r"[1-9]\d* passed", heavy=True),
+    Check("format", "core", ("cargo", "fmt", "--check", "--manifest-path", "Unreal/Bridge/Cargo.toml"),
+          "The bridge matches rustfmt.", "Run make fmt.", needs=("rust", "rustfmt")),
+    Check("clippy", "core", cargo("clippy", "--all-targets", "--", "-D", "warnings"),
+          "The bridge and its tests have no clippy warnings.",
+          "Fix the warning, or allow that one lint on that one item with a reason.",
+          needs=("rust", "clippy", "questcore")),
+    Check("library", "core", cargo("build"),
+          "The debug library builds.", "Fix the first compiler error.", needs=("rust", "questcore")),
+    Check("session", "core", tool("check_session.py"),
+          "The built library saves, resumes and imports a roster through its C interface.",
+          "Run python3 -B Unreal/Tools/check_session.py and read the failed assertion.",
+          after=("library",), expect=r"return to local heroes passed"),
+    Check("release", "engine", cargo("build", "--release"),
+          "The library players load builds.", "Fix the first compiler error.",
+          needs=("rust", "questcore"), heavy=True),
+    Check("session-release", "engine", tool("check_session.py", "--release"),
+          "The release library passes the same session. Arithmetic overflow differs from debug.",
+          "Run python3 -B Unreal/Tools/check_session.py --release and read the failed assertion.",
+          after=("release",), expect=r"return to local heroes passed"),
+    # The same call as play.sh. It needs no generated art.
+    Check("compile", "engine",
+          (str(BUILD), "QuestEditor", "Mac", "Development", f"-Project={REPO / 'Unreal/Quest.uproject'}",
+           "-NoHotReloadFromIDE", "-WaitMutex"),
+          "The C++ compiles and links as QuestEditor.",
+          "Fix the first compiler error. Close the editor if the library is in use.",
+          needs=("unreal", "questcore"), heavy=True, timeout=5400),
+    # The Mac editor exits with 0 even when the session fails. Only its own
+    # completion line, in the output of this run, counts.
+    Check("smoke", "engine", ("./Unreal/play.sh", "--check", "-stdout", "-FullStdOutLogOutput"),
+          "The editor plays a disposable hero offscreen without a presentation error.",
+          "Read the reported log lines, then the screenshots in Unreal/Saved/Screenshots/MacEditor.",
+          needs=("unreal", "blender", "art"), after=("compile", "release"),
+          expect=r"Quest live session reached .*", editor=True, heavy=True, timeout=1800),
+)
+
+
+@dataclass(frozen=True)
+class Result:
+    name: str
+    status: str
+    detail: str
+    seconds: float = 0
+    tail: tuple = ()
+
+
+def clean_environment():
+    """Drop what a hook or a play session leaves behind. GIT_DIR would redirect every git call.
+
+    The python3 that macOS supplies adds the last three. Cargo then rebuilds every C dependency
+    here, and again at the next play.sh.
+    """
+    return {k: v for k, v in os.environ.items() if not k.startswith(("QUEST_", "GIT_"))
+            and k not in ("SDKROOT", "CPATH", "LIBRARY_PATH")}
+
+
+def child_environment(home):
+    """No check may reach a personal save, by an override or by the default of ~/.quest."""
+    env = clean_environment()
+    for name, folder in (("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")):
+        env[name] = env.get(name) or str(Path.home() / folder)
+    env.update(HOME=str(home), QUEST_DIR=str(home / "Quest"), QUEST_CLI_DIR=str(home / "Terminal"),
+               CARGO_TERM_COLOR="never")
+    return env
+
+
+def git(*args, **env):
+    return subprocess.run(["git", *args], cwd=REPO, env={**clean_environment(), **env}, check=True,
+                          text=True, stdout=subprocess.PIPE).stdout.strip()
+
+
+# Tools
+
+def answer(*command):
+    """The first line a tool prints about itself, or None if it is missing or broken."""
+    try:
+        result = subprocess.run(command, cwd=REPO, env=clean_environment(), text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+    return result.stdout.partition("\n")[0] if result.returncode == 0 else None
+
+
+def file(path):
+    return str(path) if path.is_file() else None
+
+
+def rust():
+    pin = re.search(r'channel = "(.+)"', (REPO / "rust-toolchain.toml").read_text()).group(1)
+    version = answer("rustc", "--version")
+    return version if version and version.split()[1] == pin else None
+
+
+def hooks():
+    enabled = answer("git", "config", "core.hooksPath") == ".githooks"
+    ready = all(os.access(REPO / ".githooks" / name, os.X_OK) for name in ("pre-commit", "pre-push"))
+    return ".githooks" if enabled and ready else None
+
+
+def pinned():
+    if not (REPO / "QuestCore/.git").exists():
+        return None
+    head, pin = git("-C", "QuestCore", "rev-parse", "HEAD"), git("rev-parse", ":QuestCore")
+    return head if head == pin else None
+
+
+# What to look for, and what to do when it isn't there. Rust tools answer for
+# themselves because rustup leaves a launcher behind for every missing one.
+TOOLS: dict[str, tuple[Callable[[], Optional[str]], str]] = {
+    "git": (lambda: answer("git", "--version"), "Run xcode-select --install."),
+    "python": (lambda: sys.version.split()[0] if sys.version_info >= check_syntax.OLDEST else None,
+               "Install Python 3.9 or newer."),
+    "compiler": (lambda: answer(os.environ.get("CXX", "c++"), "--version"), "Run xcode-select --install."),
+    "javascript": (lambda: (check_syntax.javascript() or [None])[0], "Use macOS, or install Node.js."),
+    "questcore": (lambda: file(REPO / "QuestCore/src/lib.rs"), "Run make setup."),
+    "rust": (rust, "Install rustup from https://rustup.rs, then run rustup toolchain install in this "
+                   "folder. It reads rust-toolchain.toml."),
+    "rustfmt": (lambda: answer("cargo", "fmt", "--version"), "Run rustup component add rustfmt in this folder."),
+    "clippy": (lambda: answer("cargo", "clippy", "--version"), "Run rustup component add clippy in this folder."),
+    "unreal": (lambda: file(BUILD), "Install Unreal Engine 5.9, or set UE_ROOT to the folder containing Engine."),
+    "blender": (lambda: file(BLENDER), "Install Blender 5.3.1, or set BLENDER to its executable."),
+    "art": (lambda: file(REPO / "Unreal/Saved/SourceBuild/manifest.json"),
+            "Run ./Unreal/play.sh --build to generate the art."),
+}
+
+
+@lru_cache(maxsize=None)
+def find(name):
+    return TOOLS[name][0]()
+
+
+def doctor():
+    core = {"git", "python"}.union(*(c.needs for c in CHECKS if c.tier != "engine"))
+    engine = set().union(*(c.needs for c in CHECKS if c.tier == "engine")) - core
+    gaps = 0
+    rows = [(name, find(name), TOOLS[name][1]) for name in TOOLS if name in core]
+    rows.append(("pin", pinned(), "Inspect QuestCore, then run git submodule update --init QuestCore. "
+                                  "If you meant to move the pin, stage QuestCore."))
+    rows.append(("hooks", hooks(), "Run make setup."))
+    for name, found, fix in rows:
+        gaps += not found
+        print(f"ok       {name:<11} {found}" if found else f"MISSING  {name:<11} {fix}")
+    print("\nNeeded only for the engine checks")
+    for name in TOOLS:
+        if name in engine:
+            print(f"ok       {name:<11} {find(name)}" if find(name) else f"MISSING  {name:<11} {TOOLS[name][1]}")
+    print(f"\n{gaps} missing for the core checks" if gaps else "\nReady for the core checks")
+    return 1 if gaps else 0
+
+
+def setup():
+    # Only fill an empty folder. A checkout that differs may hold unpublished work.
+    if not (REPO / "QuestCore/.git").exists():
+        subprocess.run(["git", "submodule", "update", "--init", "QuestCore"], cwd=REPO,
+                       env=clean_environment(), check=True)
+    elif not pinned():
+        print("Left QuestCore alone because it is not at its pin.")
+    previous = answer("git", "config", "core.hooksPath")
+    if previous not in (None, ".githooks"):
+        print(f"Replaced the hooks in {previous}. To restore them, run git config core.hooksPath {previous}")
+    git("config", "core.hooksPath", ".githooks")
+    return doctor()
+
+
+# Running
+
+running = set()
+interrupted = threading.Event()
+heavy = threading.Lock()
+slots = threading.Semaphore(4)
+
+
+def stop(process):
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def execute(check, log):
+    """Run one check. Return what is wrong, the matched output and the lines worth reading."""
+    problems = []
+    with TemporaryDirectory(prefix="quest-check-") as folder:
+        home = Path(folder)
+        with log.open("w") as stream:
+            # Its own group, so that a timeout also ends what the command started.
+            process = subprocess.Popen(check.command, cwd=REPO, env=child_environment(home), stdout=stream,
+                                       stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                       start_new_session=True)
+            running.add(process)
+            if interrupted.is_set():
+                stop(process)
+            try:
+                if process.wait(check.timeout):
+                    problems.append(f"exit status {process.returncode}")
+            except subprocess.TimeoutExpired:
+                stop(process)
+                process.wait()
+                problems.append(f"no result after {check.timeout} s")
+            finally:
+                running.discard(process)
+        if (home / ".quest").exists():
+            problems.append("it wrote to ~/.quest")
+    text = log.read_text(errors="replace")
+    lines = text.splitlines()
+    found = re.search(check.expect, text)
+    # After an ordinary failure this would only repeat it.
+    if not found and not problems:
+        problems.append(f"the output never matched “{check.expect}”")
+    faults = [line for line in lines if has_presentation_error(line)] if check.editor else []
+    if faults:
+        problems.append(f"{len(faults)} presentation errors")
+    return problems, found.group() if found else "", (*faults[:10], *lines[-25:])
+
+
+def run(check, earlier):
+    LOGS.mkdir(parents=True, exist_ok=True)
+    log = LOGS / f"{check.name}.log"
+    # An old log must never be read as the result of this run.
+    if log.exists():
+        log.unlink()
+    blocked = [future.result().name for future in earlier if future.result().status != PASS]
+    if blocked:
+        return Result(check.name, SKIP, f"{' and '.join(blocked)} did not pass")
+    missing = [name for name in check.needs if not find(name)]
+    if missing:
+        return Result(check.name, SKIP, "; ".join(f"no {name}. {TOOLS[name][1]}" for name in missing))
+    turn = heavy if check.heavy else threading.Lock()
+    with turn, slots:
+        if interrupted.is_set():
+            return Result(check.name, SKIP, "interrupted")
+        start = time.monotonic()
+        try:
+            problems, detail, tail = execute(check, log)
+        except OSError as error:
+            problems, tail = [str(error)], ()
+        seconds = round(time.monotonic() - start, 1)
+    if problems:
+        return Result(check.name, FAIL, ", ".join(problems), seconds, tail)
+    return Result(check.name, PASS, detail, seconds)
+
+
+def verify(label, checks, strict=False, as_json=False):
+    """Run independent checks together, report them all in list order, and return the exit status."""
+    start = time.monotonic()
+    inputs = disk_inputs() if any(c.tier == "engine" for c in checks) else None
+    results, futures = [], {}
+    # A thread each, so that one waiting for another's output can't hold it up.
+    with ThreadPoolExecutor(len(checks)) as pool:
+        try:
+            for check in checks:
+                futures[check.name] = pool.submit(run, check, [futures[n] for n in check.after])
+            for check in checks:
+                result = futures[check.name].result()
+                results.append(result)
+                if not as_json:
+                    show(check, result)
+        except KeyboardInterrupt:
+            # Checks waiting for a turn must not start once the running ones end.
+            interrupted.set()
+            for process in list(running):
+                stop(process)
+            raise
+    record(results, inputs, quiet=as_json)
+    failed = [r.name for r in results if r.status == FAIL]
+    skipped = [r.name for r in results if r.status == SKIP]
+    status = "FAILED" if failed or (strict and skipped) else "INCOMPLETE" if skipped else "PASSED"
+    seconds = round(time.monotonic() - start, 1)
+    if as_json:
+        print(json.dumps(dict(run=label, status=status, strict=strict, seconds=seconds,
+                              checks=[dict(asdict(r), fix=by_name(r.name).fix,
+                                           log=str(LOGS / f"{r.name}.log")) for r in results]), indent=1))
+    else:
+        parts = [f"{len(results) - len(failed) - len(skipped)} of {len(results)} checks passed"]
+        parts += [f"failed: {', '.join(failed)}"] if failed else []
+        parts += [f"skipped and not verified: {', '.join(skipped)}"] if skipped else []
+        print(f"{status} {label} in {seconds:.0f} s. {'. '.join(parts)}.")
+    return 1 if status == "FAILED" else 0
+
+
+def show(check, result):
+    seconds = f"{result.seconds:.1f} s" if result.status != SKIP else "not run"
+    print(f"{result.status}  {check.name:<16}{seconds:>8}  {result.detail}".rstrip(), flush=True)
+    if result.status == FAIL:
+        for line in result.tail:
+            print("      | " + line)
+        print(f"      Fix  {check.fix}\n      Log  {LOGS / (check.name + '.log')}", flush=True)
+
+
+def by_name(name):
+    return next(c for c in CHECKS if c.name == name)
+
+
+def tier(name):
+    return [c for c in CHECKS if c.tier == name or (name == "core" and c.tier == "fast")]
+
+
+def only(names):
+    """The named checks and whatever they read, so that none can pass on an old build."""
+    wanted = set(names)
+    for check in reversed(CHECKS):
+        if check.name in wanted:
+            wanted.update(check.after)
+    return [c for c in CHECKS if c.name in wanted]
+
+
+# Receipt. GitHub has no Unreal, so this is the only record that the C++ compiled.
+
+def commit_inputs(rev):
+    """Name the exact blobs of the engine inputs in a commit or tree."""
+    return sha256(git("ls-tree", "-r", rev, "--", *ENGINE_INPUTS).encode()).hexdigest()
+
+
+def disk_inputs():
+    """The same for the files on disk, committed or not. None if no commit could hold them."""
+    if not (REPO / "QuestCore/.git").exists() or git("-C", "QuestCore", "status", "--porcelain"):
+        return None
+    with TemporaryDirectory() as folder:
+        # A private index leaves the real one, and anything staged in it, untouched.
+        index = str(Path(folder) / "index")
+        git("read-tree", "HEAD", GIT_INDEX_FILE=index)
+        git("add", "-A", "--", *ENGINE_INPUTS, GIT_INDEX_FILE=index)
+        return commit_inputs(git("write-tree", GIT_INDEX_FILE=index))
+
+
+def covered(inputs):
+    """When each engine check passed for these inputs. Empty for any other inputs."""
+    try:
+        receipt = json.loads((LOGS / "engine.json").read_text())
+        return receipt["passed"] if inputs and receipt["inputs"] == inputs else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def record(results, inputs, quiet=False):
+    engine = {r.name: r.status for r in results if by_name(r.name).tier == "engine" and r.status != SKIP}
+    if not engine:
+        return
+    if inputs is None or disk_inputs() != inputs:
+        if not quiet:
+            print("No receipt written. The engine inputs changed during the run, or QuestCore has local edits.")
+        return
+    passed = {**covered(inputs), **{name: time.strftime("%Y-%m-%d %H:%M") for name in engine}}
+    passed = {name: when for name, when in passed.items() if engine.get(name) != FAIL}
+    (LOGS / "engine.json").write_text(json.dumps(dict(inputs=inputs, passed=passed), indent=1) + "\n")
+
+
+def receipt(rev):
+    inputs = commit_inputs(rev + "^{commit}") if rev else disk_inputs()
+    print(f"Engine checks for {rev or 'the files on disk'}")
+    passed = covered(inputs)
+    names = [c.name for c in tier("engine")]
+    for name in names:
+        print(f"{name:<16}{'passed ' + passed[name] if name in passed else 'NOT VERIFIED'}")
+    return 0 if all(name in passed for name in names) else 1
+
+
+# Git hooks
+
+def pre_commit():
+    # The hook's own environment names the index being committed.
+    edits = subprocess.run(["git", "diff", "--name-only"], cwd=REPO, check=True, text=True,
+                           stdout=subprocess.PIPE).stdout.split("\n")[:-1]
+    if edits:
+        print(f"WARNING  {len(edits)} files have edits outside this commit, such as {edits[0]}. "
+              "These checks read the files on disk. Pre-push checks the commit itself.")
+    return verify("pre-commit", tier("fast"), strict=True)
+
+
+def pushed(remote, lines):
+    """The commits being published for the first time, each with its ref and what the remote has."""
+    tips = {}
+    for line in lines:
+        ref, new, _, old = line.split()
+        if not new.strip("0"):
+            continue  # Deleting a branch publishes nothing.
+        commit = git("rev-parse", "--verify", new + "^{commit}")  # An annotated tag names a tag object.
+        known = ["--not", f"--remotes={remote}"]
+        if old.strip("0") and answer("git", "cat-file", "-t", old):
+            known.append(old)
+        if git("rev-list", "-n1", commit, *known):
+            tips[commit] = (ref, known)
+    return tips
+
+
+def pre_push(remote, lines):
+    tips = pushed(remote, lines)
+    if not tips:
+        print("Nothing new to check. The remote already has these commits.")
+        return 0
+    here = git("rev-parse", "HEAD^{tree}")
+    edits = git("status", "--porcelain", "--untracked-files=normal")
+    for commit, (ref, _) in tips.items():
+        if git("rev-parse", commit + "^{tree}") != here:
+            print(f"BLOCKED  {ref} is not checked out here, so the checks would test other files. "
+                  "Push it from a worktree that has it checked out.")
+            return 1
+    if edits:
+        print("BLOCKED  The files on disk differ from the commit being pushed, so the checks would test "
+              f"something else. Commit them, or push from a clean worktree.\n{edits}")
+        return 1
+    status = verify("pre-push", tier("core"), strict=True)
+    for commit, (ref, known) in tips.items():
+        if not git("rev-list", "-n1", commit, *known, "--", *ENGINE_INPUTS):
+            continue
+        passed = covered(commit_inputs(commit))
+        missing = [c.name for c in tier("engine") if c.name not in passed]
+        if not find("unreal"):
+            print(f"WARNING  {ref} changes engine inputs and Unreal is not installed here. "
+                  "Nothing has compiled the C++, and GitHub can't.")
+        elif "compile" in missing:
+            print(f"BLOCKED  {ref} changes engine inputs and there is no record that its C++ compiles. "
+                  "Close the editor, run make check-engine, then push again.")
+            status = 1
+        elif missing:
+            print(f"WARNING  {ref} changes engine inputs. NOT VERIFIED in Unreal: {', '.join(missing)}. "
+                  "Run make check-engine before asking for a review.")
+    return status
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("action", nargs="?", default="core", choices=(
+        "fast", "core", "engine", "receipt", "doctor", "setup", "pre-commit", "pre-push"))
+    parser.add_argument("target", nargs="?", help="a revision for receipt")
+    parser.add_argument("--list", action="store_true", help="describe every check without running any")
+    parser.add_argument("--only", action="append", metavar="NAME", choices=[c.name for c in CHECKS],
+                        help="run this check and those it depends on. Repeat for more")
+    parser.add_argument("--strict", action="store_true", help="fail if any check is skipped")
+    parser.add_argument("--json", action="store_true", help="print one machine-readable result")
+    args = parser.parse_args(argv)
+    if args.target and args.action not in ("receipt", "pre-push"):
+        parser.error(f"{args.action} takes no other argument")
+    if args.list:
+        if args.json:
+            print(json.dumps([asdict(c) for c in CHECKS], indent=1))
+        for c in () if args.json else CHECKS:
+            command = " ".join(c.command).replace(sys.executable, "python3")
+            needs = f"\n{'':24}needs {', '.join(c.needs)}" if c.needs else ""
+            print(f"{c.tier:<8}{c.name:<16}{c.proves}\n{'':24}{command}{needs}")
+        return 0
+    if args.only:
+        return verify("selection", only(args.only), args.strict, args.json)
+    if args.action in ("fast", "core", "engine"):
+        return verify(args.action, tier(args.action), args.strict, args.json)
+    if args.action == "receipt":
+        return receipt(args.target)
+    if args.action == "pre-push":
+        return pre_push(args.target, sys.stdin.read().splitlines())
+    return {"doctor": doctor, "setup": setup, "pre-commit": pre_commit}[args.action]()
+
+
+if __name__ == "__main__":
+    # An agent's time limit sends this instead of Ctrl-C. End the children too.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"{' '.join(error.cmd)} failed")

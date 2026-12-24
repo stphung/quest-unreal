@@ -47,8 +47,8 @@ fn lights(s: &mut Session) {
                     board[r - 1][c]
                 } {
                     moves.push((r, c));
-                    for i in r.saturating_sub(1)..=(r + 1).min(n - 1) {
-                        board[i][c] ^= true;
+                    for row in &mut board[r.saturating_sub(1)..=(r + 1).min(n - 1)] {
+                        row[c] ^= true;
                     }
                     if c > 0 {
                         board[r][c - 1] ^= true;
@@ -232,7 +232,7 @@ fn act(s: &mut Session, t: u64) {
         s.input("Escape");
         return;
     }
-    if t % 30 != 0 {
+    if !t.is_multiple_of(30) {
         return;
     }
     if s.state.total_prestige_count < 2 && can_prestige(&s.state) {
@@ -270,11 +270,11 @@ fn act(s: &mut Session, t: u64) {
             println!("Ascension {}", current + 1);
             return;
         }
-        if s.loom.persistent.discovered && t % 1800 == 0 {
+        if s.loom.persistent.discovered && t.is_multiple_of(1800) {
             weave(s);
             return;
         }
-        if t % 300 == 0 {
+        if t.is_multiple_of(300) {
             warband(s);
             return;
         }
@@ -351,11 +351,11 @@ fn play() {
         }
         // Log out between missions. The unmodified load path must resolve
         // the result, apply offline credit, and persist account milestones.
-        if t % 900 == 0
+        if t.is_multiple_of(900)
             && !s.has_panel()
             && s.deep.persistent.discovered
             && (s.deep.persistent.deepest_layer_reached < quest::deep::GATEWAY_LAYER
-                || (t % 18000 == 0
+                || (t.is_multiple_of(18000)
                     && s.loom.persistent.discovered
                     && !s.loom.persistent.nodes.iter().any(|n| n.upgrading)))
         {
@@ -400,7 +400,7 @@ fn play() {
         let milestone = z > highest || layer > layers || count > patterns;
         let ready = quest::vessel::can_launch(&s.state, count);
         if milestone
-            || t % 360000 == 0
+            || t.is_multiple_of(360000)
             || t == 1
             || (!signal && s.state.vessel_signal_discovered)
             || ready
