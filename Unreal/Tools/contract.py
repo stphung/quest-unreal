@@ -3,7 +3,7 @@
 check    Fast. Each field C++ reads exists where it looks, with a type its accessor accepts.
          Each word C++ compares is one that Rust can send.
 accept   Relearn the contract from the bridge tests after an intended change to a frame.
-replay   Draw one real frame of each distinct shape in Unreal. Needs a built game.
+replay   Draw a real frame of each shape and state in Unreal. Needs a built game.
 unread   List the fields that no C++ names.
 
 The bridge tests check the other half, that Rust sends nothing outside the contract.

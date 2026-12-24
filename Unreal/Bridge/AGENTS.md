@@ -15,7 +15,7 @@ Commands write all four files and [QuestContract.h](../Source/Quest/QuestContrac
 1. Change the view in `src`. For a screen or state that the tests don't already reach, stage it in [stages.rs](src/contract/stages.rs) by driving a real session. Add any new word that C++ will compare to [words.rs](src/contract/words.rs).
 2. Run `python3 -B Unreal/Tools/contract.py accept`. It describes the frames of the whole test suite from nothing, so a renamed field disappears. It then lists every C++ read that no longer works.
 3. Update each C++ read it names until `contract.py check` passes. The diff of `frame.contract` must show only the change you meant.
-4. Run `make check-engine`. Unreal refuses a library with another contract, so the two sides ship together. The `replay` check draws one real frame of every shape.
+4. Run `make check-engine`. Unreal refuses a library with another contract, so the two sides ship together. The `replay` check draws a real frame of every shape, and of every word in `words.rs` that a test renders. So give a new Quest state a quick test, then look at its screenshot.
 
 A test that fails with “This frame breaks frame.contract” found a shape that nobody wrote down. Find out why it appeared before accepting it.
 
