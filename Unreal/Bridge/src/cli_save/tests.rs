@@ -1863,6 +1863,114 @@ fn interrupted_save_recovers_each_cut() {
     }
 }
 
+// Seconds after the last attempt, without waiting for them.
+fn later(game: &mut crate::Session, seconds: u64) {
+    let now = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    game.with_files(|s| s.autosave_if_due(now));
+}
+fn level(path: &Path) -> u64 {
+    let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    saved["character_level"].as_u64().unwrap()
+}
+fn allow_writes(root: &Path, allowed: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if allowed { 0o700 } else { 0o500 };
+    fs::set_permissions(root, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[test]
+fn a_failed_save_warns_and_retries_until_it_reaches_the_disk() {
+    let homes = Homes::new();
+    let hero = homes.root.join("oak.json");
+    fs::copy(homes.save("Oak"), &hero).unwrap();
+    let mut game = roster(&homes);
+    press(&mut game, "Enter");
+    game.state.character_level = 11;
+    allow_writes(&homes.root, false);
+    game.with_files(crate::Session::save);
+    let frame = press(&mut game, "");
+    let warning = frame["saveWarning"].as_str().unwrap();
+    assert!(warning.contains("Trying again"), "{warning}");
+    assert_eq!(frame["lastSaved"], "");
+    // The roster would drop this hero. Stay for as long as it is unsaved.
+    press(&mut game, "Escape");
+    assert!(!game.ui.quit && game.ui.profiles.lobby.is_none());
+    later(&mut game, 6);
+    assert_eq!(press(&mut game, "")["saveWarning"], warning);
+    assert_eq!(level(&hero), 1);
+
+    allow_writes(&homes.root, true);
+    later(&mut game, 1);
+    assert_eq!(level(&hero), 1, "one attempt every few seconds");
+    later(&mut game, 6);
+    assert_eq!(level(&hero), 11);
+    let frame = press(&mut game, "");
+    assert_eq!(frame["saveWarning"], "");
+    assert_eq!(frame["justSaved"], true);
+    no_remnants(&homes.root);
+    press(&mut game, "Escape");
+    assert!(game.ui.quit);
+}
+
+#[test]
+fn a_save_that_stops_part_way_is_finished_and_then_brought_up_to_date() {
+    // Before the first of six files, after each one, and after the last.
+    for writes in 0..=6 {
+        let homes = Homes::new();
+        homes.campaign();
+        let mut game = roster(&homes);
+        let root = import(&mut game);
+        press(&mut game, "Enter");
+        let start = game.state.character_level;
+        game.state.character_level = start + 1;
+        writable::fail_after(writes);
+        game.with_files(crate::Session::save);
+        assert!(root.join(PENDING).exists());
+        assert!(game.ui.profiles.save_warning.contains("Trying again"));
+        game.state.character_level = start + 2;
+        later(&mut game, 6);
+        assert_eq!(game.ui.profiles.save_warning, "", "after {writes} files");
+        assert_eq!(level(&root.join("iris_frost.json")), u64::from(start) + 2);
+        no_remnants(&root);
+        Writable::open(&root).unwrap();
+    }
+}
+
+#[test]
+fn a_retry_never_replaces_progress_that_another_session_saved() {
+    for writes in [None, Some(0), Some(1), Some(6)] {
+        let homes = Homes::new();
+        homes.campaign();
+        let mut old = roster(&homes);
+        let root = import(&mut old);
+        press(&mut old, "Enter");
+        match writes {
+            Some(writes) => writable::fail_after(writes),
+            None => allow_writes(&root, false),
+        }
+        old.with_files(crate::Session::save);
+        allow_writes(&root, true);
+        assert!(old.ui.profiles.save_warning.contains("Trying again"));
+
+        // Opening the account finishes the other save, then moves on from it.
+        let mut newer = roster(&homes);
+        press(&mut newer, "Enter");
+        newer.state.character_level += 5;
+        newer.with_files(crate::Session::save);
+        assert_eq!(newer.ui.profiles.save_warning, "");
+        let latest = contents(&root);
+        for seconds in [6, 12, 60] {
+            later(&mut old, seconds);
+            assert!(old.ui.profiles.save_warning.contains("changed"));
+            assert_eq!(latest, contents(&root));
+        }
+        // Nothing here can still be saved, so the player may leave.
+        press(&mut old, "Escape");
+        assert!(old.ui.quit);
+        assert_eq!(latest, contents(&root));
+    }
+}
+
 #[test]
 fn interrupted_rename_leaves_one_identity_then_allows_normal_delete() {
     for writes in 0..=2 {

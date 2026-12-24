@@ -28,6 +28,8 @@ Local play renders the 3D scene at 83% resolution, uses Unreal’s temporal upsa
 
 To [import terminal saves](IMPORTING.md), press **Tab** then **I** on the first name screen or roster, or run `./Unreal/play.sh --import-cli`. After a copy is created, **Enter** opens it and **Esc** stays on the current roster. Quest offers to show an existing match before creating another copy. Back up `Unreal/Saved/QuestProfiles` before clearing generated files.
 
+**If a save fails**, a warning stays at the top of the screen and Quest tries again every five seconds until one succeeds. Keep the game open, free some disk space and check that you can write to `Unreal/Saved/QuestProfiles`. **Esc** keeps you with your hero until the save succeeds, because the roster would drop unsaved progress. If the warning says that files changed, another session has saved this account since. Press **Esc**, then reopen the account with **Tab**.
+
 ## Controls
 
 Combat, fishing and dungeon exploration run automatically. Press **J** to check the requirements for your next destination.

@@ -60,10 +60,15 @@ pub struct Screens {
     pub(crate) profiles: Profiles,
     last_autosave: Instant,
     last_written: Option<(Instant, String)>,
+    // The latest attempt, while progress is still only in memory.
+    save_failed: Option<Instant>,
     pub(super) resumed: bool,
     pub(super) receipt: Option<super::receipt::Receipt>,
     pub quit: bool,
 }
+const RETRY_SAVE: Duration = Duration::from_secs(5);
+const UNSAVED: &str =
+    "Could not save. Trying again every few seconds. Check free space and permissions before you leave.";
 impl Screens {
     pub fn new() -> Self {
         Self {
@@ -80,6 +85,7 @@ impl Screens {
             profiles: Profiles::default(),
             last_autosave: Instant::now(),
             last_written: None,
+            save_failed: None,
             resumed: false,
             receipt: None,
             quit: false,
@@ -258,11 +264,20 @@ impl Session {
             self.state.last_save_time = chrono::Utc::now().timestamp();
             self.ui.last_autosave = now;
             self.save();
+        } else if self
+            .ui
+            .save_failed
+            .is_some_and(|at| now.duration_since(at) >= RETRY_SAVE)
+        {
+            self.save();
         }
     }
 
+    /// A failed save stays on screen and is tried again until one succeeds.
+    /// `change` refuses an account that anyone else has saved since, so trying
+    /// again can never replace newer progress.
     pub fn save(&mut self) {
-        if self.ui.profiles.lobby.is_some() || !self.ui.profiles.save_warning.is_empty() {
+        if self.ui.profiles.lobby.is_some() {
             return;
         }
         let Some(files) = self.ui.profiles.files.as_mut() else {
@@ -294,13 +309,18 @@ impl Session {
             true
         }) {
             Ok(true) => {
+                self.ui.save_failed = None;
+                self.ui.profiles.save_warning.clear();
                 self.ui.last_written = Some((
                     Instant::now(),
                     chrono::Local::now().format("%-I:%M %p").to_string(),
                 ));
             }
             Ok(false) => (),
-            Err(reason) => self.ui.profiles.save_warning = reason,
+            Err(_) => {
+                self.ui.save_failed = Some(Instant::now());
+                self.ui.profiles.save_warning = files.lost().unwrap_or_else(|| UNSAVED.into());
+            }
         }
     }
     fn context(&mut self) -> GameContext<'_> {
@@ -393,6 +413,10 @@ impl Session {
         match result {
             InputResult::QuitToSelect => {
                 self.save();
+                // The roster would drop the hero, and with it everything unsaved.
+                if self.ui.profiles.save_warning == UNSAVED {
+                    return;
+                }
                 if std::env::var("QUEST_UNREAL_ROSTER").as_deref() == Ok("1") {
                     self.to_select();
                 } else {
