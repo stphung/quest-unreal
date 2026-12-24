@@ -1,7 +1,8 @@
 """Keep one GitHub issue about how Quest's latest main fits this game.
 
-GitHub runs these in order every day. Only the first and last use its token,
-because the middle one runs the build scripts of Quest and its dependencies.
+GitHub runs these in order every day, each on its own machine. Only the first and
+last can write to GitHub, because the middle one runs the build scripts of Quest
+and its dependencies.
 
 look          Close the issue if the pin has caught up. Say whether Quest has moved since.
 try FILE      Build and test the game with Quest's main, and write the issue to a file.
@@ -85,12 +86,15 @@ def describe(base, latest, commits, clean, report, output):
               "and what needs a person.")
     if len(report) > REPORT:
         report = report[:REPORT] + "\n… The rest is in the log of the workflow run."
+    if len(output) > ERRORS:
+        output = "The start is in the log of the workflow run. …\n" + output[-ERRORS:]
     body = [marker(base, latest),
             f"Quest's main is [{count} ahead]({COMPARE}/{base[:12]}...{latest[:12]}) of the revision this game uses.",
-            "", f"**Result:** {result}", "", f"To bring it in, follow [the guide]({GUIDE}).",
-            *fold("Full report", report)]
+            "", f"**Result:** {result}", "", f"To bring it in, follow [the guide]({GUIDE})."]
+    # The report speaks of the errors above it.
     if not clean and output:
-        body += fold("The errors, from the end of the build and test output", output[-ERRORS:])
+        body += fold("Errors from the build and the tests", output)
+    body += fold("Full report", report)
     body += ["", "This issue follows Quest every day and closes when the pin catches up."]
     return dict(title=f"Bring in the latest Quest ({count})", body="\n".join(body))
 
@@ -121,9 +125,10 @@ def main():
         publish(json.loads(options.file.read_text(encoding="utf-8")))
     else:
         base, latest, commits = revisions(upstream.REPO)
-        update = describe(base, latest, commits, *run_trial(upstream.REPO, latest))
+        clean, report, output = run_trial(upstream.REPO, latest)
+        print(f"{output}\n\n{report}")
+        update = describe(base, latest, commits, clean, report, output)
         options.file.write_text(json.dumps(update), encoding="utf-8")
-        print(f"{update['title']}\n\n{update['body']}")
 
 
 if __name__ == "__main__":
