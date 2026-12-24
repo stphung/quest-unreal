@@ -1318,7 +1318,7 @@ panel.forge.hints[]  object
 panel.forge.hints[].key  string
 panel.forge.hints[].label  string
 panel.forge.maxLevel  int
-panel.forge.phase  "Confirming"|"Hammering"|"Menu"|"ResultFailure"|"ResultSuccess"
+panel.forge.phase  "Cancelled"|"Confirming"|"Hammering"|"Menu"|"ResultFailure"|"ResultSuccess"
 panel.forge.prestige  int
 panel.forge.rate  number|null
 panel.forge.result  object|null

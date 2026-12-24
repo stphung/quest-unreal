@@ -22,10 +22,7 @@ use quest::{
         style::Color,
         Terminal,
     },
-    stormglass::{
-        self,
-        types::{ChronoSurgeState, ChronoSurgeSummary, ExchangeUiState},
-    },
+    stormglass::types::{ChronoSurgeState, ChronoSurgeSummary, ExchangeUiState},
     ui,
     utils::debug_menu::DebugMenu,
     ActiveMinigame, GameState, TickResult,
@@ -503,10 +500,10 @@ impl Session {
         if !self.ui.forge.open {
             return;
         }
-        let soulforge_ui = &mut self.ui.forge;
-        let state = &mut self.state;
+        let mut soulforge_ui = &mut self.ui.forge;
+        let mut state = &mut self.state;
         let mut enhancement = &mut self.enhancement;
-        let global_achievements = &mut self.achievements;
+        let mut global_achievements = &mut self.achievements;
         let mut needs_save = false;
         include!(concat!(env!("OUT_DIR"), "/forge.rs"));
         if needs_save {

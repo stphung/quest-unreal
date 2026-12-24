@@ -295,7 +295,7 @@ fn deep_page_reports_live_mission_crew_and_each_power_core() {
             &mut rand::rng(),
         );
         merc.status = status;
-        run.deep.prestige.roster.insert(id, merc);
+        run.deep.session.roster.insert(id, merc);
     }
     let view = run.journal();
     let panel = &view["deep"];
@@ -306,7 +306,7 @@ fn deep_page_reports_live_mission_crew_and_each_power_core() {
         deep::effective_concurrent_missions(p.guild_rank, p.deepest_layer_reached)
     );
     assert_eq!(panel["frontier"], p.frontier_layer());
-    assert_eq!(panel["marks"], run.deep.prestige.warband_marks);
+    assert_eq!(panel["marks"], run.deep.session.warband_marks);
     assert_eq!(panel["rosterCapacity"], p.guild_rank.max_roster());
     for key in ["active", "available", "onMission", "injured"] {
         assert_eq!(panel[key], 1, "{key}");
@@ -334,9 +334,9 @@ fn deep_page_reports_live_mission_crew_and_each_power_core() {
     assert_eq!(cores[1]["remaining"], 0);
     assert_eq!(cores[1]["fill"], 1.);
     assert_eq!(cores[2]["fill"], 0.);
-    run.deep.prestige.active_missions[0].status = MissionStatus::EventPending;
+    run.deep.session.active_missions[0].status = MissionStatus::EventPending;
     assert_eq!(run.journal()["deep"]["events"], 1);
-    run.deep.prestige.active_missions.clear();
+    run.deep.session.active_missions.clear();
     let idle = run.journal();
     assert_eq!(idle["missionEta"], Value::Null);
     assert_eq!(idle["deep"]["missionProgress"], Value::Null);

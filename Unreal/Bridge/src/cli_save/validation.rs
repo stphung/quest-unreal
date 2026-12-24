@@ -142,7 +142,7 @@ fn valid_deep(raw: &Value, bytes: &[u8]) -> Result<(), &'static str> {
     }
     let deep: DeepState = serde_json::from_slice(bytes).map_err(|_| DAMAGED)?;
     let p = &deep.persistent;
-    let run = &deep.prestige;
+    let run = &deep.session;
     // Resolving a mission can grow layers to its saved target index. Bound
     // that implied allocation too, even if the actual JSON is tiny.
     let layer_limit = super::FILE_LIMIT as usize / std::mem::size_of::<quest::deep::LayerRecord>();

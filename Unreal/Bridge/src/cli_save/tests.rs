@@ -148,7 +148,7 @@ fn real_cli_account_keeps_exact_bytes_timers_and_all_shared_progress() {
         assert_eq!(quest::achievements::load_achievements().total_kills, 986);
         assert_eq!(quest::enhancement::load_enhancement().levels[1], 8);
         assert!(quest::haven::load_haven().discovered);
-        assert_eq!(quest::deep::load_deep().prestige.active_missions.len(), 1);
+        assert_eq!(quest::deep::load_deep().session.active_missions.len(), 1);
         assert_eq!(quest::loom::load_loom().persistent.shuttles.len(), 1);
         s.character_level += 1;
         m.save_character(&s).unwrap();
@@ -583,7 +583,7 @@ fn shared_only_cli_account_survives_import_creation_and_reopen() {
     assert_eq!(game.achievements.total_kills, 986);
     assert!(game.haven.discovered);
     assert_eq!(game.enhancement.levels[1], 8);
-    assert_eq!(game.deep.prestige.active_missions.len(), 1);
+    assert_eq!(game.deep.session.active_missions.len(), 1);
     assert_eq!(game.loom.persistent.shuttles.len(), 1);
     assert_eq!(contents(&homes.cli), original);
     assert_eq!(contents(&homes.root), existing);

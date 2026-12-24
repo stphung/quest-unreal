@@ -661,6 +661,51 @@ mod tests {
         failed
     }
 
+    // The save can change below a raised hammer. Quest then drops the attempt.
+    fn drop_stale_attempts(g: &mut Gallery) {
+        type Change = fn(&mut Session);
+        let changes: [(&str, Change, &str); 3] = [
+            (
+                "ForgeUnpaid",
+                |s| s.state.prestige_rank = 1,
+                "Prestige Ranks needed: 4. You have 1.",
+            ),
+            (
+                "ForgeMoved",
+                |s| s.enhancement.set_level(0, 9),
+                "This slot is now +9, not +7.",
+            ),
+            (
+                "ForgeLost",
+                |s| s.enhancement.discovered = false,
+                "This save has not found the Soulforge yet.",
+            ),
+        ];
+        for (label, change, why) in changes {
+            let mut s = session();
+            s.enhancement.set_level(0, 7);
+            s.state.prestige_rank = enhancement_cost(8);
+            let raised = g.forge(&mut s, "ForgeStale", &["S", "Enter", "Enter"], "Hammering");
+            change(&mut s);
+            let (prestige, levels) = (s.state.prestige_rank, s.enhancement.levels);
+            for _ in 0..raised["animation"]["total"].as_u64().unwrap() {
+                s.forge_tick();
+            }
+            let stopped = g.forge(&mut s, label, &[], "Cancelled");
+            assert_eq!(stopped["title"], "Enhancement cancelled");
+            assert_eq!(stopped["warning"], why);
+            // Nothing that could pass for a result, a price or a payment.
+            for field in ["result", "animation", "cost", "after", "rate"] {
+                assert_eq!(stopped[field], Value::Null, "{label} {field}");
+            }
+            assert_eq!(s.state.prestige_rank, prestige);
+            assert_eq!(s.enhancement.levels, levels);
+            assert_eq!(s.enhancement.total_attempts, 0);
+            let menu = g.forge(&mut s, "ForgeStaleMenu", &["Z"], "Menu");
+            assert_ne!(menu["warning"], why);
+        }
+    }
+
     #[test]
     #[ignore = "record original time-stepped upgrade frames for Unreal"]
     fn soulforge_in_motion() {
@@ -716,6 +761,7 @@ mod tests {
         let s = build_haven(&mut gallery);
         preserve_equipment(s, &mut gallery);
         pay_tithe(&mut gallery);
+        drop_stale_attempts(&mut gallery);
         let failed = roll_standard(&mut gallery);
         if env::var_os("QUEST_CAPTURE_HAVEN").is_some() {
             // An illustration of failure should be a real roll. No random

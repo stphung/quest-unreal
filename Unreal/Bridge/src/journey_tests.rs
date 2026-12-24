@@ -275,7 +275,7 @@ fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
     run.deep = fixtures::deep_state_active(now);
     run.deep.persistent.guild_rank = GuildRank(3);
     fixtures::unlock_power_cores(&mut run.achievements, 2, now.timestamp());
-    let team = &mut run.deep.prestige;
+    let team = &mut run.deep.session;
     let m = &mut team.active_missions[0];
     m.mission_type = MissionType::Recon;
     m.layer = 1;
@@ -315,7 +315,7 @@ fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
 
     // A completed mission is always collected before a pending decision.
     let mut report = fixtures::deep_state_active(now)
-        .prestige
+        .session
         .active_missions
         .pop()
         .unwrap();
@@ -324,12 +324,12 @@ fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
     let d = &mut run.deep;
     deep::missions::resolve_mission(
         &mut report,
-        &mut d.prestige,
+        &mut d.session,
         &mut d.persistent,
         end,
         &mut rng,
     );
-    d.prestige.pending_results.push(report);
+    d.session.pending_results.push(report);
     assert_eq!(run.deep_label(), "[D] Results");
     run.input("Text:d");
     assert_eq!(frame(&mut run)["panel"]["deep"]["modal"]["kind"], "Report");
@@ -468,7 +468,7 @@ fn stale_prestige_can_record_a_generation_without_gaining_a_rank() {
         let id = run.deep.persistent.next_merc_id();
         let merc =
             deep::generate_mercenary(id, MercArchetype::ALL[0], MercQuality::Common, &mut rng);
-        run.deep.prestige.roster.insert(id, merc);
+        run.deep.session.roster.insert(id, merc);
         let before = run.state.prestige_rank;
         run.input("Text:p");
         if vault {
@@ -477,7 +477,7 @@ fn stale_prestige_can_record_a_generation_without_gaining_a_rank() {
         }
         run.step();
         assert_eq!(run.state.prestige_rank, before + 1);
-        let roster = serde_json::to_value(&run.deep.prestige.roster).unwrap();
+        let roster = serde_json::to_value(&run.deep.session.roster).unwrap();
         let panel = run.panel();
         if vault {
             assert_eq!(panel["haven"]["phase"], "VaultConfirm");
@@ -495,7 +495,7 @@ fn stale_prestige_can_record_a_generation_without_gaining_a_rank() {
         assert_eq!(run.deep.persistent.generation_counter, 1);
         assert_eq!(run.deep.persistent.generation_records.len(), 1);
         assert_eq!(
-            serde_json::to_value(&run.deep.prestige.roster).unwrap(),
+            serde_json::to_value(&run.deep.session.roster).unwrap(),
             roster
         );
     }

@@ -12,6 +12,7 @@ pub const QUEST: &str = "../../QuestCore/";
 #[derive(Clone, Copy, PartialEq)]
 pub enum Pick {
     Only,
+    #[allow(dead_code)] // No anchor repeats at the moment.
     Last,
 }
 
@@ -199,6 +200,7 @@ mod tests {
         ("src/input/minigame_input.rs", "match state.game_over_shown_at {", "if let Some(ref mut minigame)",
             "src/receipt.rs Pending::before"),
         ("src/challenges/flappy/logic.rs", "let half_gap = game.pipe_gap", "handle_collision(game);", "src/boards.rs view"),
+        ("src/input/stormglass_input.rs", "fn handle_invoke_trial_confirm(", "\n}", "src/exchange_view.rs trial_offer"),
         ("src/input/stormglass_input.rs", "fn handle_storm_lure_confirm(", "\n}", "src/exchange_view.rs exchange_page"),
         ("src/input/deep_input.rs", "// ── Promotion confirmation mode ──", "deep_ui.promotion_pending = false;",
             "src/deep_view.rs roster, src/deep_view.rs promotion_panel"),
