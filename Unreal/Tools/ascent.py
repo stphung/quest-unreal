@@ -18,14 +18,18 @@ args = argparse.ArgumentParser(description=__doc__)
 args.add_argument("--ticks", type=int, default=180_000_000)
 args.add_argument("--resume", type=Path)
 args.add_argument("--until", default="LaunchReady", choices=["Deep","Loom","Fracture","Signal","LaunchReady"])
+args.add_argument("--build", action="store_true", help="build the private copy and stop, to see that it still compiles")
 opts = args.parse_args()
 work = base / "test-build"
 work.mkdir(exist_ok=True)
-run = opts.resume.resolve() if opts.resume else Path(tempfile.mkdtemp(dir=base, prefix="run-"))
-assert run.parent == base and run.name.startswith("run-") and run.is_dir()
-print("Ascent playtest", run, flush=True)
-for rel in ["QuestCore/src", "Unreal/Bridge/src", "Unreal/Bridge/Presentation",
-            "Unreal/Bridge/Cargo.lock", "Unreal/Bridge/Cargo.toml", "QuestCore/build.rs", "Unreal/Bridge/build.rs"]:
+cargo = ["cargo","test","--offline","--locked","--release","--manifest-path","Unreal/Bridge/Cargo.toml"]
+run = None if opts.build else opts.resume.resolve() if opts.resume else Path(tempfile.mkdtemp(dir=base, prefix="run-"))
+if run:
+    assert run.parent == base and run.name.startswith("run-") and run.is_dir()
+    print("Ascent playtest", run, flush=True)
+# All of the bridge, because it also compiles files that are not Rust.
+bridge_files = sorted(p.name for p in (root / "Unreal/Bridge").iterdir() if p.name != "target")
+for rel in ["QuestCore/src", "QuestCore/build.rs", *(f"Unreal/Bridge/{name}" for name in bridge_files)]:
     target = root / rel
     for src in (target.rglob("*") if target.is_dir() else [target]):
         if not src.is_file():
@@ -68,8 +72,11 @@ pub mod playclock {
         if not dest.exists() or dest.read_text() != code:
             dest.write_text(code)
 env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
+if opts.build:
+    subprocess.run([*cargo, "--no-run"], check=True, cwd=work, env=env)
+    print("The bridge builds with a private clock")
+    raise SystemExit
 env.update(QUEST_DIR=str(run / "Saved/QuestProfiles"), QUEST_UNREAL_SAVE="1",
            QUEST_ASCENT=str(run), QUEST_TICKS=str(opts.ticks), QUEST_UNTIL=opts.until)
-subprocess.run(["cargo","test","--offline","--locked","--release","--manifest-path",
-                "Unreal/Bridge/Cargo.toml","ascent::play", "--","--ignored","--exact","--nocapture"],
+subprocess.run([*cargo, "ascent::play", "--","--ignored","--exact","--nocapture"],
                check=True, cwd=work, env=env)

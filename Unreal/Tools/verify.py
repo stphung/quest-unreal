@@ -121,6 +121,10 @@ CHECKS = (
           "The release library passes the same session. Arithmetic overflow differs from debug.",
           "Run python3 -B Unreal/Tools/check_session.py --release and read the failed assertion.",
           after=("release",), expect=r"return to local heroes passed"),
+    Check("ascent", "engine", tool("ascent.py", "--build"),
+          "The full Act I playtest still builds in its private copy of the bridge.",
+          "Fix the first compiler error, or the way Unreal/Tools/ascent.py redirects the clock.",
+          needs=("rust", "questcore"), expect=r"builds with a private clock", heavy=True),
     # The same call as play.sh. It needs no generated art.
     Check("compile", "engine",
           (str(BUILD), "QuestEditor", "Mac", "Development", f"-Project={REPO / 'Unreal/Quest.uproject'}",
