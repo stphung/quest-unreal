@@ -3,6 +3,8 @@
 ## Start here
 
 - Work from the root of `quest-unreal`. Check `git status -sb` and `git submodule status -- QuestCore` before editing. Preserve existing changes. Initialize a missing checkout with `git submodule update --init QuestCore`. Inspect any differing revision or local edits before switching it.
+- Run `make setup` once in each clone. It turns on the git hooks for every worktree and lists missing tools with their fixes.
+- Before changing the bridge, a frame field that C++ reads, or the QuestCore pin, read [the seam guide](Unreal/Bridge/AGENTS.md).
 - Read [the player guide](Unreal/README.md), [the playtest guide](Unreal/PLAYTEST.md) and the relevant [GitHub issue](https://github.com/stphung/quest-unreal/issues). The [local report](Unreal/Progress.html) holds the evidence from past milestones.
 
 ## Track work in GitHub Issues
@@ -15,24 +17,25 @@
 ## Ownership and scope
 
 - QuestCore is the exact revision of [Quest](https://github.com/stphung/quest) that supplies the Rust rules. Preserve its numbers, timing, eligibility, inputs, encounters, awards, save semantics and nonlinear progression. Keep presentation changes independent of balance. Any intended rules change belongs upstream, with an explicit, reviewed pin update here.
-- The bridge compiles the original modules in `Unreal/Bridge/Presentation/lib.rs`. `Unreal/Bridge/build.rs` reads the terminal implementation. Check these paths and the bridge tests before changing a pin. Confirm the pin is available upstream before committing it.
+- The bridge compiles the original modules in `Unreal/Bridge/Presentation/lib.rs`. `Unreal/Bridge/build.rs` reads the terminal implementation. A change to `rules.golden` or `saves.golden` is a change to balance or saves. Show it to a person and wait for their agreement before accepting it.
 - `Unreal/Source/Quest/QuestSession.cpp` owns the runtime library and input queue. `Meadow.cpp` and `MeadowHUD.cpp` orchestrate presentation. Use Rust snapshots for state and rewards. Keep the game clock running through visual transitions.
 - Act I currently ends with the Vessel docked. Leave Time Vault and in-game Git out. Act II, future CLI support and game-wide audio remain open. Keep the [sixth animatic](Cinematics/Departure-06/README.md) intact. [Departure 07](Cinematics/Departure-07) is a standalone render and optional in-game replay. Journey reads the existing Rust readiness flag. Keep the clock running, never charge a launch or change a save to enable playback.
 - Preserve the 06 score inputs. Run `python3 -B Cinematics/Departure-07/verify.py --source` for fast checks. Rebuild the film only for an intentional cinematic change. Use [the local movie tests](Unreal/PLAYTEST.md#verify-the-act-i-finale) before publishing film work. Keep rendered movies, exported meshes, build caches and playtest recordings out of commits.
 
 ## Save and asset safety
 
-- Personal Unreal saves live in `Unreal/Saved/QuestProfiles`. The terminal normally uses `~/.quest`. Use only isolated test accounts. Never reset or delete either save tree, or commit profiles, imported accounts, local preferences, logs or raw frame sequences. [Import behavior](Unreal/IMPORTING.md) must preserve the original account and terminal files.
+- Personal Unreal saves live in `Unreal/Saved/QuestProfiles`. The terminal normally uses `~/.quest`. Use only isolated test accounts. The library refuses the personal folder to everything except an ordinary `./Unreal/play.sh`, which sets `QUEST_PERSONAL_SAVE`. Leave that variable to the launcher. Never reset or delete either save tree, or commit profiles, imported accounts, local preferences, logs or raw frame sequences. [Import behavior](Unreal/IMPORTING.md) must preserve the original account and terminal files.
 - Read [the build guide](Unreal/BUILD.md) before changing art. Edit the generators and source inputs. Run `./Unreal/play.sh --build` with the editor closed. Make a separate copy before hand-editing any generated file. An intentional hand-authored asset must become a tracked input with a tested build recipe. Do not overwrite or discard unknown work.
 - Keep the painterly, readable Warcraft III reference direction with original Quest art. Review full-body motion, contact, grip, equipment changes and scene transitions at gameplay scale. Use representative clips for reviews.
 - Commit original inputs only. Leave generated Blender, FBX, Unreal packages, clips, review ZIPs and caches local. Treat earlier checkouts and review archives as irreplaceable until verified. Use a shallow checkout and never clear Saved or run a blanket clean.
 
 ## Verify and record each milestone
 
-1. Follow the [push checks](README.md#what-a-green-check-means) for code and asset changes. For engine changes also run `./Unreal/play.sh --check` and inspect the screenshots under `Unreal/Saved/Screenshots/MacEditor`. Use `python3 -B Unreal/Tools/check_rigs.py` after model or animation changes. Run targeted [viewport or progression tests](Unreal/PLAYTEST.md) for the affected path.
-2. For a reviewable milestone, add evidence to the local report. See `python3 -B Unreal/Tools/progress.py note --help` and use `--issue NUMBER` to link the GitHub discussion. Include what changed, the tests actually run and their limitations. Keep prior evidence and add screenshots or clips when useful. Distinguish an animatic, a simulated test and a live Unreal capture.
-3. Run `python3 -B Unreal/Tools/progress.py check --media` with a full local archive. Use `check` alone for metadata-only work without media. Verify affected links. Regenerate a portable snapshot with `export` when needed. The generated ZIP stays local.
-4. Review `git diff --check`, `git diff --cached --stat` and `git status -sb`. Include the corresponding sources and review notes. Verify that no generated files are staged. State which checks ran locally, which ran on GitHub and what still needs review.
+1. Run `make check` for every change. For C++, bridge, configuration or pin changes, also run `make check-engine` with the editor closed and inspect the screenshots under `Unreal/Saved/Screenshots/MacEditor`. GitHub has no Unreal, so [a green check](README.md#what-a-green-check-means) says nothing about the C++ or how it looks. A skipped check is unverified. Report it as such. Use `python3 -B Unreal/Tools/check_rigs.py` after model or animation changes. Run targeted [viewport or progression tests](Unreal/PLAYTEST.md) for the affected path.
+2. When something breaks that these checks missed, add the check with the fix. [verify.py](Unreal/Tools/verify.py) holds the only list, and the hooks and GitHub follow it. Show that the new check fails without the fix.
+3. For a reviewable milestone, add evidence to the local report. See `python3 -B Unreal/Tools/progress.py note --help` and use `--issue NUMBER` to link the GitHub discussion. Include what changed, the tests actually run and their limitations. Keep prior evidence and add screenshots or clips when useful. Distinguish an animatic, a simulated test and a live Unreal capture.
+4. Run `python3 -B Unreal/Tools/progress.py check --media` with a full local archive. Use `check` alone for metadata-only work without media. Verify affected links. Regenerate a portable snapshot with `export` when needed. The generated ZIP stays local.
+5. Review `git diff --check`, `git diff --cached --stat` and `git status -sb`. Include the corresponding sources and review notes. Verify that no generated files are staged. State which checks ran locally, which ran on GitHub and what still needs review.
 
 ## Monitor every push
 
