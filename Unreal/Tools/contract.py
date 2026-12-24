@@ -3,7 +3,7 @@
 check    Fast. Each field C++ reads exists where it looks, with a type its accessor accepts.
          Each word C++ compares is one that Rust can send.
 accept   Relearn the contract from the bridge tests after an intended change to a frame.
-frames   Write one real frame for each distinct shape, to replay with frame_check.py.
+replay   Draw one real frame of each distinct shape in Unreal. Needs a built game.
 unread   List the fields that no C++ names.
 
 The bridge tests check the other half, that Rust sends nothing outside the contract.
@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -21,6 +20,7 @@ from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 import bridge
+import frame_check
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGE = ROOT / "Bridge"
@@ -28,7 +28,6 @@ SOURCE = ROOT / "Source/Quest"
 RULES = ROOT.parent / "QuestCore/src"
 CONTRACT = BRIDGE / "frame.contract"
 HEADER = SOURCE / "QuestContract.h"
-FRAMES = ROOT / "Saved/ArtReview/Contract.json"
 
 # Where each file looks. The same name often exists in several panels, so a
 # read outside these branches is an error even if another panel has the field.
@@ -237,11 +236,10 @@ def within(field, file):
         for scope in SCOPES[file])
 
 
-def wrong(read, fields):
-    """Explain why this read cannot work, or return nothing."""
+def wrong(read, named):
+    """Explain why this read cannot work, or return nothing. `named` has every field of its name."""
     if read.name in STAGED or (read.file, read.name) in ELSEWHERE:
         return None
-    named = [f for f in fields if f.name == read.name]
     if not named:
         return "Rust sends no such field"
     # A few helpers see both the frame and one panel, so the top level is always in reach.
@@ -300,20 +298,21 @@ def sources():
 
 
 def problems(fields, files, known):
-    words = vocabulary(fields)
+    words, named = vocabulary(fields), defaultdict(list)
     for field in fields:
+        named[field.name].append(field)
         if field.types in ({"null"}, {"unseen"}):
             yield (f"{CONTRACT.name}: no test ever renders {field.path}, so its shape is unknown. "
                    "Stage it in Bridge/src/contract/stages.rs")
     for file, text in files.items():
         found, computed = reads(file, text)
         for read in found:
-            if reason := wrong(read, fields):
+            if reason := wrong(read, named[read.name]):
                 yield f"{file}:{read.line}: \"{read.name}\": {reason}"
         for read in computed:
             names = COMPUTED.get((file, read.name), ())
             for name in names if isinstance(names, tuple) else ():
-                if reason := wrong(read._replace(name=name), fields):
+                if reason := wrong(read._replace(name=name), named[name]):
                     yield f"{file}:{read.line}: \"{name}\": {reason}"
             if not names:
                 yield (f"{file}:{read.line}: {read.accessor}({read.name}) hides which field it reads. "
@@ -365,7 +364,7 @@ def check():
 def learn(folder):
     """Describe the frames of the whole bridge suite from nothing."""
     learned = Path(folder) / "frame.contract"
-    environment = dict(os.environ, QUEST_LEARN_CONTRACT=str(learned))
+    environment = bridge.cargo_environment(QUEST_LEARN_CONTRACT=str(learned))
     # These two compare the file being replaced.
     stale = [f"contract::tests::{name}" for name in
              ("the_words_in_the_file_match_their_lists", "the_file_is_written_the_way_it_reads")]
@@ -391,12 +390,16 @@ def accept():
     check()
 
 
-def frames():
+def replay():
+    """The check above reads the C++. This runs it, so that a read it can't see is logged by Unreal."""
     with TemporaryDirectory() as folder:
         lines = learn(folder).with_suffix(".jsonl").read_text().splitlines()
-    FRAMES.parent.mkdir(parents=True, exist_ok=True)
-    FRAMES.write_text(json.dumps({f"Shape{i:03}": json.loads(line) for i, line in enumerate(lines)}))
-    print(f"Wrote {len(lines)} frames to {FRAMES}")
+    shots = {f"Shape{i:03}": json.loads(line) for i, line in enumerate(lines)}
+    # Meadow.cpp opens a page of the journal for these names.
+    fullest = max(shots.values(), key=lambda frame: len(json.dumps(frame["journal"])))
+    shots.update({f"Sheet{page}": fullest for page in ("", "Gear", "Path", "Log", "Deep")})
+    frame_check.run("Contract", shots, 8064, [], capture=True)
+    print(f"Unreal drew {len(shots)} frames without a presentation error")
 
 
 def unread():
@@ -410,6 +413,6 @@ def unread():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    commands = {f.__name__: f for f in (check, accept, frames, unread)}
+    commands = {f.__name__: f for f in (check, accept, replay, unread)}
     parser.add_argument("command", choices=commands)
     commands[parser.parse_args().command]()

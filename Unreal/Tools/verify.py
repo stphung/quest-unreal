@@ -84,6 +84,15 @@ CHECKS = (
           "Equipment, models, film inputs and the report agree with Quest at its pin.",
           "Follow the message. After deleting or moving files, stage the change first.",
           needs=("questcore",)),
+    Check("contract", "fast", tool("contract.py", "check"),
+          "Every frame field and word that C++ reads is one that the Rust bridge sends.",
+          "Correct the C++ named above. If the frame was meant to change, run "
+          "python3 -B Unreal/Tools/contract.py accept.",
+          needs=("questcore",), expect=r"\d+ C\+\+ reads match the \d+ fields"),
+    Check("upstream", "fast", tool("upstream.py", "check"),
+          "The Quest code that the bridge compiles or copies is the code that was reviewed.",
+          "Follow the message. To move the pin, start with python3 -B Unreal/Tools/upstream.py trial.",
+          needs=("questcore",)),
     Check("tools", "fast",
           (sys.executable, "-B", "-m", "unittest", "discover", "-s", "Unreal/Tools", "-p", "test_*.py"),
           "Art cache recovery, film staging and this checker behave as their tests describe.",
@@ -121,11 +130,16 @@ CHECKS = (
           needs=("unreal", "questcore"), heavy=True, timeout=5400),
     # The Mac editor exits with 0 even when the session fails. Only its own
     # completion line, in the output of this run, counts.
-    Check("smoke", "engine", ("./Unreal/play.sh", "--check", "-stdout", "-FullStdOutLogOutput"),
+    Check("smoke", "engine", ("./Unreal/play.sh", "--check"),
           "The editor plays a disposable hero offscreen without a presentation error.",
           "Read the reported log lines, then the screenshots in Unreal/Saved/Screenshots/MacEditor.",
           needs=("unreal", "blender", "art"), after=("compile", "release"),
           expect=r"Quest live session reached .*", editor=True, heavy=True, timeout=1800),
+    Check("replay", "engine", tool("contract.py", "replay"),
+          "Unreal draws one real frame of every shape that the bridge tests render.",
+          "Read the log it names. A LogJson warning names a field that C++ expected.",
+          needs=("rust", "unreal", "art"), after=("compile", "release"),
+          expect=r"Unreal drew \d+ frames", heavy=True, timeout=1200),
 )
 
 
