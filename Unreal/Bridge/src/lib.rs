@@ -23,6 +23,8 @@ mod profiles;
 mod receipt;
 #[cfg(test)]
 mod regression;
+#[cfg(test)]
+mod upstream;
 #[cfg(feature = "viewport-tests")]
 mod viewport;
 use quest::{
