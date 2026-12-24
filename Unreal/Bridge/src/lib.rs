@@ -14,6 +14,8 @@ mod exchange_view;
 mod forge_view;
 #[cfg(test)]
 mod gallery;
+#[cfg(test)]
+mod golden;
 mod haven_view;
 mod journal;
 mod loom_view;
