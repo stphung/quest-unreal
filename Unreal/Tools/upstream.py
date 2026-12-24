@@ -134,19 +134,35 @@ def load_lock(root):
     return rev[0], entries
 
 
-def fragments(read, entries, diff):
+def changed_lines(entry, before, now, limit=12):
+    """The lines that differ in one block. The diff of its whole file is often much longer."""
+    try:
+        old = entry.cut(before)
+    except Problem:
+        return []  # The reviewed revision is not in this clone.
+    old, new = ([" ".join(line.split()) for line in code.splitlines()] for code in (old, now))
+    found = [line for line in list(difflib.unified_diff(old, new, lineterm="", n=0))[2:] if line[0] in "+-"]
+    if len(found) > limit:
+        found[limit:] = [f"and {len(found) - limit} more lines"]
+    return [f"      {line}" for line in found]
+
+
+def fragments(read, entries, diff, before):
     """Every compiled block and mirrored function that is not the reviewed text."""
     found = []
     for entry in entries:
+        lines = []
         try:
-            if digest(entry.cut(read)) == entry.hash:
+            block = entry.cut(read)
+            if digest(block) == entry.hash:
                 continue
-            what = "Changed"
+            what, lines = "Changed", changed_lines(entry, before, block)
         except Problem as e:
             what = f"{e}. Correct the anchor in " + (
                 "build.rs" if entry.kind == "compile" else "MIRRORS (src/upstream.rs)")
         role = "Compiled into" if entry.kind == "compile" else "Mirrored by"
-        found.append(f"{what}\n    {entry.block}\n    {role} {entry.user}\n    See {diff} -- {entry.file}")
+        found.append("\n".join([what, f"    {entry.block}", f"    {role} {entry.user}", *lines,
+                                f"    See {diff} -- {entry.file}"]))
     return found
 
 
@@ -268,7 +284,7 @@ def check(root=REPO):
     # Compare the checkout, since that is what Cargo compiles.
     read = files(core)
     span = "" if git(core, "rev-parse", "HEAD") == reviewed else f" {reviewed}"
-    changed = fragments(read, entries, f"git -C QuestCore diff{span}")
+    changed = fragments(read, entries, f"git -C QuestCore diff{span}", revision(core, reviewed))
     if changed:
         found += [*changed, f"Review each block above, correct the anchors that moved, then accept with\n    {ACCEPT}"]
     for compare in (dependencies, modules):
@@ -284,9 +300,13 @@ SERDE = re.compile(r"#\[derive\([^)]*(?:Serialize|Deserialize)[^)]*\)\]\s*(?:(?:
 SAVES = re.compile(r"^.*(?:\w*SAVE\w*VERSION\w*: |\.join\(\"[^\"]*\.json\"\)).*$", re.M)
 
 
-def saved(read, file):
+def shipped(read, file):
+    """The code a player runs, without comments and tests."""
+    return re.sub(r"(?<!:)//.*", "", (read(file) or "").split("#[cfg(test)]\nmod ")[0])
+
+
+def saved(code):
     """Serialized types and save locations, by name."""
-    code = (read(file) or "").split("#[cfg(test)]\nmod ")[0]
     found = {match.group(1): digest(match.group()) for match in SERDE.finditer(code)}
     found.update((line.strip(), "") for line in SAVES.findall(code))
     return found
@@ -296,7 +316,10 @@ def save_changes(core, base, rev):
     old, new, found = revision(core, base), revision(core, rev), []
     names = git(core, "diff", "--no-renames", "--name-only", base, rev, "--", "src").splitlines()
     for file in (name for name in names if name.endswith(".rs") and "/bin/" not in name):
-        before, after = saved(old, file), saved(new, file)
+        was, now = shipped(old, file), shipped(new, file)
+        if digest(was) == digest(now):
+            continue
+        before, after = saved(was), saved(now)
         what = [f"{name} {'changed' if name in before and name in after else 'added' if name in after else 'removed'}"
                 for name in sorted(before.keys() | after.keys()) if before.get(name) != after.get(name)]
         if not what and file.endswith("persistence.rs"):
@@ -310,6 +333,20 @@ def report(title, lines, empty="None"):
     print("\n".join(f"  {line}" for line in lines or [empty]), flush=True)
 
 
+def side_by_side(was, now):
+    if was == now:
+        return was
+    # A comma that both words end with is not part of the change.
+    end = was[-1] if was[-1] in ",.;:" and now.endswith(was[-1]) else ""
+    return f"[{was[:len(was) - len(end)]} -> {now[:len(now) - len(end)]}]{end}"
+
+
+def outcome(fact):
+    """Whether more than a number changed. Long lists of new numbers hide such a line."""
+    return fact[0] in "+-" or any(not re.search(r"\d", pair)
+                                  for pair in re.findall(r"\[(\S+ -> \S+)\]", fact))
+
+
 def facts(old, new):
     """The differences between two golden files, with changed words side by side."""
     found = []
@@ -318,7 +355,7 @@ def facts(old, new):
             continue
         pairs = [(was.split(), now.split()) for was, now in zip(old[a:b], new[c:d])]
         if b - a == d - c and all(len(was) == len(now) for was, now in pairs):
-            found += [" ".join(x if x == y else f"[{x} -> {y}]" for x, y in zip(*pair)) for pair in pairs]
+            found += [" ".join(side_by_side(x, y) for x, y in zip(*pair)) for pair in pairs]
         else:
             found += [f"- {line}" for line in old[a:b]] + [f"+ {line}" for line in new[c:d]]
     return found
@@ -327,10 +364,10 @@ def facts(old, new):
 def build(root, core, rev):
     """Compile a copy of this working tree's bridge with the other revision.
 
-    Returns what to adapt, and by golden file what a person has to decide.
+    Returns what to adapt, by golden file what a person has to decide, and what never ran.
     """
     work = Path(tempfile.mkdtemp(prefix="quest-trial-")).resolve()
-    adapt, decide = [], {name: [] for name in GOLDEN}
+    adapt, decide, unchecked = [], {name: [] for name in GOLDEN}, []
     try:
         names = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", BRIDGE)
         for name in filter(None, names.split("\0")):
@@ -367,17 +404,20 @@ def build(root, core, rev):
         for name, content in own.items():
             (bridge / name).write_bytes(content)
 
+        print(f"\nRunning cargo build in {work}", flush=True)
+        if not cargo("build"):
+            adapt.append("cargo build failed. The errors are above. More can follow once these are fixed")
+            unchecked += ["Whether the bridge's tests pass. Their failures show changed behavior that the blocks "
+                          "above cannot", "Whether every old save still opens in Unreal"]
+            return adapt, decide, unchecked
         # The lock and the golden files are in the report already.
-        for title, *args in (("build",), ("test", "--", "--skip", "lock_matches_the_sources",
-                                          "--skip", "golden::", "--skip", CORPUS)):
-            print(f"\nRunning cargo {title} in {work}", flush=True)
-            if not cargo(title, *args):
-                adapt.append(f"cargo {title} failed. The errors are above. More can follow once these are fixed")
-                break
-        else:
-            if not cargo("test", CORPUS):
-                decide["saves"].append("An existing save no longer opens in Unreal. The error is above")
-        return adapt, decide
+        print(f"\nRunning cargo test in {work}", flush=True)
+        if not cargo("test", "--", "--skip", "lock_matches_the_sources", "--skip", "golden::", "--skip", CORPUS):
+            adapt.append("cargo test failed. The errors are above. Find out what changed in the game before "
+                         "adjusting a test")
+        if not cargo("test", CORPUS):
+            decide["saves"].append("- An existing save no longer opens in Unreal. The error is above")
+        return adapt, decide, unchecked
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -398,13 +438,13 @@ def trial(root, name):
     dropped = git(core, "log", "--oneline", f"{rev}..{base}").splitlines()
     if dropped:
         report("Pinned commits that this revision does not have", dropped)
-    failed, decide = build(root, core, rev)
+    failed, decide, unchecked = build(root, core, rev)
     read = revision(core, rev)
     diff = f"git -C QuestCore diff {base[:7]} {rev[:7]}"
     needed = 0
     print("\nAN AGENT MAY ADAPT THESE ALONE")
     for title, kind in (("Compiled blocks to review", "compile"), ("Mirrored code to review", "mirror")):
-        found = fragments(read, [entry for entry in entries if entry.kind == kind], diff)
+        found = fragments(read, [entry for entry in entries if entry.kind == kind], diff, revision(core, base))
         report(title, found)
         needed += len(found)
     for title, compare in (("Dependency differences", dependencies), ("Module differences", modules)):
@@ -419,7 +459,16 @@ def trial(root, name):
     report("Serialized types and save code worth a look", save_changes(core, base, rev))
     print("\nNEEDS A PERSON")
     for file, title in GOLDEN.items():
-        report(title, decide[file])
+        first = [fact for fact in decide[file] if outcome(fact)]
+        rest = [fact for fact in decide[file] if not outcome(fact)]
+        if first and rest:
+            report(f"{title}, more than a number", first)
+            report(f"{title}, numbers alone", rest)
+        else:
+            report(title, decide[file])
+    if unchecked:
+        print("\nNOT CHECKED YET. Adapt the bridge, then run this trial again")
+        print("\n".join(f"  {line}" for line in unchecked))
     changed = [file for file in GOLDEN if decide[file]]
     if not needed and not changed:
         print(f"\nNothing needs adaptation. To move the pin, run git -C QuestCore checkout {rev}, accept the new "
@@ -430,11 +479,12 @@ def trial(root, name):
     if needed:
         steps.append(f"Adapt the {needed} items above in {BRIDGE} until cargo test only reports the lock"
                      + (" and the golden files" if changed else ""))
-    steps.append(ACCEPT)
+    steps += [ACCEPT, f"git add QuestCore {BRIDGE}", "python3 -B Unreal/Tools/upstream.py check"]
     if changed:
         steps.append("Show a person everything under NEEDS A PERSON. Only once they agree, run\n     "
-                     f"QUEST_BLESS={','.join(changed)} {CARGO_TEST} golden")
-    steps += [f"git add QuestCore {BRIDGE}", "python3 -B Unreal/Tools/upstream.py check"]
+                     f"QUEST_BLESS={','.join(changed)} {CARGO_TEST} golden\n     "
+                     "and commit the result on its own")
+    steps.append(f"Read \"Move the QuestCore pin\" in {BRIDGE}/AGENTS.md for what no command checks")
     print("\n".join(f"  {n}. {step}" for n, step in enumerate(steps, 1)))
     return 1
 

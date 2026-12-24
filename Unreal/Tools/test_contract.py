@@ -1,4 +1,6 @@
+import subprocess
 import unittest
+from unittest import mock
 
 import bridge
 import contract
@@ -96,6 +98,14 @@ class WordsTest(unittest.TestCase):
         code = 'if (Name == TEXT("Storm Reef"))'
         self.assertIn('"Storm Reef" is not a name in QuestCore', found("RoadLight.cpp", code))
         self.assertEqual("", found("RoadLight.cpp", code, known=["Storm Reef"]))
+
+
+class LearnTest(unittest.TestCase):
+    def test_a_frame_can_be_accepted_before_a_person_agrees_to_new_figures(self):
+        done = subprocess.CompletedProcess([], 0, "")
+        with mock.patch.object(contract.subprocess, "run", return_value=done) as run:
+            contract.learn("folder")
+        self.assertLessEqual({"--skip=golden::", "--skip=lock_matches_the_sources"}, set(run.call_args[0][0]))
 
 
 class BridgeTest(unittest.TestCase):
