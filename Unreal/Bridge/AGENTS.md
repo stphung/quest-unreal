@@ -33,10 +33,16 @@ Exports in `src/lib.rs` pass only the types listed in [bridge.py](../Tools/bridg
 
 ## Move the QuestCore pin
 
-1. Run `python3 -B Unreal/Tools/upstream.py trial`. It builds the bridge against Quest's latest main in a temporary copy and lists every compiled block, copy, dependency and module that changed.
+1. Run `python3 -B Unreal/Tools/upstream.py trial`. It builds the bridge against Quest's latest main in a temporary copy and lists every compiled block, copy, dependency and module that changed, with the changed lines.
 2. Show a person everything under NEEDS A PERSON, which covers balance and save files. Wait for their agreement.
-3. Check out the revision in QuestCore. Adapt the bridge until `cargo test --locked` reports only the lock and the golden files. During a bump, `git submodule update` would restore the old pin.
-4. Accept the lock with `QUEST_BLESS=1 cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml upstream`. After the agreement in step 2, accept the figures with `QUEST_BLESS=rules` or `QUEST_BLESS=saves` and the `golden` filter.
-5. Accept the frame as above. Stage QuestCore with the bridge changes, run `make check`, and commit them together.
+3. Read each commit with `git -C QuestCore log -p OLD..NEW`. Look for [what no check sees](#what-no-check-sees-in-a-new-quest).
+4. Check out the revision in QuestCore. Adapt the bridge until `cargo test --locked` reports only the lock and the golden files. During a bump, `git submodule update` would restore the old pin. If the trial's build failed, run the trial again, because it had to leave the tests out.
+5. Accept the lock with `QUEST_BLESS=1 cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml upstream`. Accept the frame as above. Stage QuestCore with the bridge changes and commit them together.
+6. After the agreement in step 2, accept the figures with `QUEST_BLESS=rules,saves` and the `golden` filter. Give them a commit of their own, so that its diff is the list of what changes for players.
+7. Run `make check`, then the [long playtests](../PLAYTEST.md#run-the-long-playtests-alone), which no check includes.
 
-A new copy of Quest logic in the bridge must join `MIRRORS` in [upstream.rs](src/upstream.rs). The lock cannot see a copy that nobody listed.
+### What no check sees in a new Quest
+
+- **Text for whatever is left over.** An `else` or a `_` in a view keeps its old words when Quest adds a case. Match Quest's enum in full, so that a new case stops the build. Then draw that case in C++, where an unknown word falls through without an error.
+- **A new rule for old saves.** Quest checks a name or a limit when something is created. Try a hero that already breaks the new rule. It must not lock the other heroes in the account.
+- **A copy that nobody listed.** Every copy of Quest logic in the bridge must be in `MIRRORS` in [upstream.rs](src/upstream.rs), or the lock cannot see it change. Add each new copy, and any that you find missing.

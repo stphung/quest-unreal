@@ -150,6 +150,21 @@ The challenge check reads fourteen recorded victories and inspects the decisive 
 
 Inspect the 16 `Melee-Prompts_` screenshots for the timed challenges. At launch the footer only offers Start or Take flight. After launch it shows Pause / forfeit. While paused, Space resumes and Esc confirms. During an alert, gameplay commands should give way to the acknowledgement. The Skyward viewport test also holds Esc, checks that the flight stops moving, resumes with Space and plays to the last gate.
 
+### Run the long playtests alone
+
+No check includes the tests marked `ignored`. Run them after a new Quest revision or a change to a challenge, fishing or the Soulforge. Territory Control takes up to 16 minutes and the rest far less, so run them side by side in `bash`.
+
+```sh
+cd Unreal/Bridge
+long=$(cargo test --locked -- --ignored --list 2>/dev/null | sed -n 's/: test$//p' |
+  grep -v -e '^ascent::play$' -e '::late_panels$')
+wc -l <<< "$long"
+xargs -n 1 -P 4 sh -c 'cargo test --locked -- --ignored --exact "$0" 2>&1 |
+  grep "1 passed" > /dev/null || echo "Did not pass: $0"' <<< "$long"
+```
+
+The first line of the output is the number of tests. No other line means that every one ran and passed. A misspelled name would pass with 0 tests, so the command looks for the 1. The two excluded tests need the snapshots from `Unreal/Tools/ascent.py`.
+
 ### Recreate the remaster review
 
 The [replay inputs](Review/Remaster) include ten disposable display recordings, a guide, two title strips and a note of the historical revision tested. Run these commands from a source checkout for a repeatable view of the current build.
