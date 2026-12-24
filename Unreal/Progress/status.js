@@ -1075,6 +1075,20 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-24T13:36:15-08:00",
+      "Item power follows the latest Quest",
+      "The game now uses Quest a57e37c. Item power counts an item's base and the quality of its rolls, so Asprika shows 2304 instead of 100. Drops, names and attributes are the same. In a sequence of 16 test drops, one ended differently: the hero now leaves the third drop. All 36 long playtests passed. A scripted player went from a new hero to The Deep in 15.33 million ticks, against 15.18 million on the previous Quest, with one run of each. Unreal drew 254 staged test frames, including a cancelled Soulforge attempt and a refused Storm Lure. The new balance waits for review in the pull request.",
+      "equipment",
+      "gear-hd"
+    ],
+    [
+      "2026-12-24T13:36:15-08:00",
+      "Quest keeps trying after a failed save",
+      "A failed save used to stop all saving until the next session. Quest now tries again every five seconds, and the warning stays on screen until a save succeeds. Esc keeps you with the hero while progress is unsaved. Tests covered a folder that refuses writes, a save cut off at each of its seven steps, and another session that saved first. The warning was viewed in Unreal over play and over a menu, in staged frames.",
+      "roster",
+      "guide-New"
+    ],
+    [
       "2026-12-23T21:46:52-08:00",
       "The Vessel’s departure",
       "Rowan looks back at Haven. Twenty-eight threads take the shape of a hull. The Forge ignites and the Vessel leaves its dying branch behind.",
@@ -1824,7 +1838,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-23T21:46:52-08:00",
+  "updated": "2026-12-24T13:36:15-08:00",
   "videos": [
     [
       "Quest-Departure-07",
