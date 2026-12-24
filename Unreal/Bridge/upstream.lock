@@ -1,7 +1,7 @@
 # Upstream Quest source that the bridge compiles or mirrors by hand, as last reviewed.
 # Do not edit. Review what changed, then accept it with
 # QUEST_BLESS=1 cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml upstream
-revision a57e37c8674d3099899cb50be12c6dbe2ba17ce1
+revision 7dacfb870e898e892db5e5ef0e8ab2a80cfac193
 compile 5962d86772272c37 src/combat/enemy_generation.rs "fn get_zone_enemy_prefixes(" .. "/// Generates a zone-themed" => src/gallery.rs
 compile e962f4807681a1e8 src/combat/enemy_generation.rs "let prefixes = [" .. "let prefix = prefixes[" => src/gallery.rs
 compile 090f7cf16d2d16a8 src/input/deep_input.rs "fn hub_active_display_order(" .. "\n}" => src/deep_view.rs
@@ -127,7 +127,7 @@ mirror f568a854dcf1dee7 src/main.rs "let mut game_ctx = main_helpers::game_conte
 mirror 9bcafa08f5054f1f src/main_helpers/character_screens.rs "pub fn handle_creation_frame(" .. "\n}" => src/profiles.rs editing, src/profiles.rs Lobby::edit
 mirror 76803cb67dfe31ea src/main_helpers/character_screens.rs "pub fn handle_delete_frame(" .. "\n}" => src/profiles.rs editing, src/profiles.rs Lobby::edit
 mirror ae1c408f7e227250 src/main_helpers/character_screens.rs "pub fn handle_rename_frame(" .. "\n}" => src/profiles.rs editing, src/profiles.rs Lobby::edit
-mirror 163dc280c904242e src/main_helpers/input_routing.rs "pub fn route_game_input(" .. "\n}" => src/controls.rs Session::input
+mirror d58e6d53f0e4d240 src/main_helpers/input_routing.rs "pub fn route_game_input(" .. "\n}" => src/controls.rs Session::input
 mirror f644c333da12955b src/main_helpers/persistence.rs "pub fn save_files(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror 5c34605a75e5f07b src/main_helpers/update.rs "// Achievement browser blocks other input" .. "// Normal key dispatch" => src/profiles.rs Session::profile_input
 mirror f481cac1b180835c src/main_helpers/update.rs "// Normal key dispatch" .. "StartupKeyAction::OpenTimeVault => {" => src/profiles.rs Session::select_input, src/profiles.rs Session::profile_input
