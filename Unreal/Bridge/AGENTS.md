@@ -33,8 +33,6 @@ Exports in `src/lib.rs` pass only the types listed in [bridge.py](../Tools/bridg
 
 ## Move the QuestCore pin
 
-GitHub opens an issue called “Bring in the latest Quest” when the pin falls behind, and closes it when the pin catches up.
-
 1. Run `python3 -B Unreal/Tools/upstream.py trial`. It builds the bridge against Quest's latest main in a temporary copy and lists every compiled block, copy, dependency and module that changed.
 2. Show a person everything under NEEDS A PERSON, which covers balance and save files. Wait for their agreement.
 3. Check out the revision in QuestCore. Adapt the bridge until `cargo test --locked` reports only the lock and the golden files. During a bump, `git submodule update` would restore the old pin.
