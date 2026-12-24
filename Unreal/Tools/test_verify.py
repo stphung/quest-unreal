@@ -121,10 +121,11 @@ class ResultTests(Scratch):
     def test_interrupt_starts_nothing_else(self):
         self.addCleanup(verify.interrupted.clear)
         stop = "import os, signal, time; os.kill(os.getppid(), signal.SIGINT); time.sleep(60)"
-        checks = (script("first", stop, heavy=True), script("second", "", heavy=True))
+        # Either one can take the only turn first. The other must never start.
+        checks = tuple(script(name, stop, heavy=True) for name in ("one", "other"))
         with self.assertRaises(KeyboardInterrupt):
             self.call(verify.verify, "test", checks)
-        self.assertFalse((verify.LOGS / "second.log").exists())
+        self.assertEqual(len(list(verify.LOGS.glob("*.log"))), 1)
         self.assertFalse(verify.running)
 
     def test_checks_never_see_personal_saves_or_hook_state(self):
