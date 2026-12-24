@@ -365,10 +365,12 @@ def learn(folder):
     """Describe the frames of the whole bridge suite from nothing."""
     learned = Path(folder) / "frame.contract"
     environment = bridge.cargo_environment(QUEST_LEARN_CONTRACT=str(learned))
-    # These two compare the file being replaced.
-    stale = [f"contract::tests::{name}" for name in
-             ("the_words_in_the_file_match_their_lists", "the_file_is_written_the_way_it_reads")]
-    command = ["cargo", "test", "--quiet", "--locked", "--", *(f"--skip={name}" for name in stale)]
+    # The first two compare the file being replaced. The others draw no frame and
+    # stay red during a QuestCore bump until a person accepts the new figures.
+    skip = [f"contract::tests::{name}" for name in
+            ("the_words_in_the_file_match_their_lists", "the_file_is_written_the_way_it_reads")]
+    skip += ["golden::", "lock_matches_the_sources"]
+    command = ["cargo", "test", "--quiet", "--locked", "--", *(f"--skip={name}" for name in skip)]
     result = subprocess.run(command, cwd=BRIDGE, env=environment, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if result.returncode:

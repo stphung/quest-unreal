@@ -279,7 +279,6 @@ fn exchange_helpers(output: &std::path::Path) {
     let scene = read("ui/stormglass_scene");
     let input = read("input/stormglass_input");
     let fx = read("ui/scene_fx");
-    let now = section(&input, "fn current_millis(", "/// Handle input while");
     let invoke = section(
         &input,
         "const INVOKE_ANIMATION_SKIP_FLOOR_MS:",
@@ -310,12 +309,17 @@ fn exchange_helpers(output: &std::path::Path) {
         "let items: [(&str, String, bool);",
         "let menu_start_row",
     );
+    let lure = section(
+        &scene,
+        "fn storm_lure_description(",
+        "/// Render the context-sensitive description",
+    );
     let description = section(&scene, "match exchange_ui.selected_item", "let desc_area");
     let description = description.trim_end_matches(';');
     let grade = section(
         &scene,
         "fn sigil_grade_color(",
-        "/// Render the sigils list",
+        "/// Today's sigil rotation",
     );
     let rotation = section(
         &scene,
@@ -327,8 +331,6 @@ fn exchange_helpers(output: &std::path::Path) {
         "let base_ticks = (summary.ticks_total",
         "let detail_row =",
     );
-    let rank = section(&input, "state.fishing.rank >= ", "=>");
-    let rank = rank.trim_start_matches("state.fishing.rank >= ");
     let hash = section(&fx, "pub fn hash2d(", "pub fn lerp_channel(");
     let scramble = section(
         &scene,
@@ -363,7 +365,6 @@ fn exchange_helpers(output: &std::path::Path) {
     let reveal_fade = section(&reveal, "let grade_start =", "let value_str =");
     let helpers = format!(
         r#"
-{now}
 {invoke}
 {sigil}
 {timings}
@@ -372,12 +373,12 @@ fn exchange_helpers(output: &std::path::Path) {
 {grade}
 {hash}
 {scramble}
-const LURE_RANK: u32 = {rank};
+{lure}
 fn services(state:&GameState)->[(&'static str,String,bool);EXCHANGE_MENU_ITEMS] {{
     {menu}
     items
 }}
-fn description(exchange_ui:&ExchangeUiState)->&'static str {{
+fn description(state:&GameState,exchange_ui:&ExchangeUiState)->String {{
     {description}
 }}
 fn rotation_seconds(now:chrono::DateTime<chrono::Utc>)->i64 {{
@@ -421,7 +422,8 @@ fn haven_forge_helpers(output: &std::path::Path) {
     let open = section(&scene, "const OPEN_FX_MS:", ";");
     let bonuses = section(&scene, "let bonus_types =", "let mut first");
     let label = section(&scene, "let text = fmt.replace", ";");
-    let power = section(&scene, "let mult = crate::enhancement::", "};");
+    let powers = scope(&scene, "let power_texts =", "let widest_power =");
+    let power = section(&powers, "let mult = crate::enhancement::", "let bonus_text");
     let helpers = format!(
         r#"
 {open};
@@ -438,8 +440,10 @@ fn summary(haven: &Haven) -> Vec<String> {{
     }}
     lines
 }}
-fn vault_bonus(base_power: u32, enhancement_levels: &[u8; 7], i: usize) -> u32 {{
+#[allow(clippy::let_and_return)]
+fn vault_bonus(base: u32, enhancement_levels: &[u8; 7], i: usize) -> u32 {{
     {power}
+    bonus
 }}
 "#
     );
@@ -469,9 +473,8 @@ fn vault_bonus(base_power: u32, enhancement_levels: &[u8; 7], i: usize) -> u32 {
     let hammer = hammer
         .strip_prefix("if soulforge_ui.animation_tick >= ")
         .unwrap();
-    // The roll sets the same phase before the arm that times its result.
     let result_ticks = |phase: &str| {
-        let arm = pick(&forge, Pick::Last, phase, "=>");
+        let arm = section(&forge, phase, "=>");
         let (_, ticks) = arm
             .split_once("if soulforge_ui.animation_tick < ")
             .unwrap_or_else(|| panic!("Quest moved the length of {phase}"));
@@ -596,12 +599,15 @@ fn main() {
         // Replace only the binary's save/history callback. A capture has no
         // account manager, but must still apply the identical forge resolution.
         let adapted = if file == "forge" {
-            let (body, save) = adapted.split_once("// Persist changes and commit").unwrap();
+            let moved = "Quest moved how a Soulforge attempt is saved";
+            let (body, save) = adapted
+                .split_once("// Persist changes and commit")
+                .expect(moved);
             let (_, end) = save
-                .split_once("pending_commit = Some(soulforge_event);")
-                .unwrap();
+                .split_once("pending_commit = Some(event);")
+                .expect(moved);
             let tail = end.trim_start().strip_prefix('}').unwrap();
-            format!("{body}needs_save=true;{tail}")
+            format!("{body}needs_save = settled.is_some();{tail}")
         } else {
             adapted
         };

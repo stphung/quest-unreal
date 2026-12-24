@@ -168,9 +168,9 @@ void Board::Forge()
     const FString Phase = S(TEXT("phase"));
     const bool Confirm = Phase == TEXT("Confirming"), Work = Phase == TEXT("Hammering"),
                Good = Phase == TEXT("ResultSuccess"), Bad = Phase == TEXT("ResultFailure"),
-               Result = Good || Bad;
+               Stopped = Phase == TEXT("Cancelled"), Result = Good || Bad;
     const bool Paid = B(TEXT("tithe")), Max = FocusSlot->GetBoolField(TEXT("maxed"));
-    const C Hue = Good ? Green : Bad ? Ruby : Paid ? Sea : Sun;
+    const C Hue = Good ? Green : Bad ? Ruby : Paid && !Stopped ? Sea : Sun;
     const int Old = FocusSlot->GetIntegerField(TEXT("level"));
     double Cost = 0, TithePrice = 0;
     const bool ShowCost = D.TryGetNumberField(TEXT("cost"), Cost);
@@ -220,7 +220,7 @@ void Board::Forge()
     }
 
     Fade(1115, 172, 411, 561, Dye(0x241f2c, .975), Dye(0x0e1020, .99));
-    Frame(1115, 172, 411, 561, Confirm || Result ? Hue : Brass);
+    Frame(1115, 172, 411, 561, Confirm || Result || Stopped ? Hue : Brass);
     const double X = 1145, W = 351;
     const FString Name = FocusSlot->GetStringField(TEXT("name"));
     if (Result)
@@ -238,6 +238,17 @@ void Board::Forge()
         Text(FString::Printf(TEXT("%.0f successful    /    %.0f failed"), N(TEXT("successes")),
                              N(TEXT("failures"))),
              X, 687, 19, Mute, false, false, W);
+    }
+    else if (Stopped)
+    {
+        // Quest dropped the whole attempt. A price or a level here would read as a result.
+        Text(TEXT("NO CHANGE"), X, 222, 15, Hue, false, true, W, 135);
+        Text(S(TEXT("title")), X, 275, 36, Hue, false, true, W);
+        Wrap(S(TEXT("subtitle")), X, 328, 22, Ivory, W, 29);
+        Rule(X, 406, W);
+        Wrap(S(TEXT("warning")), X, 450, 22, Ivory, W, 29);
+        Rule(X, 527, W);
+        Text(TEXT("Nothing was spent."), X, 572, 22, Green, false, true, W);
     }
     else
     {
@@ -319,13 +330,13 @@ void Board::Forge()
     else
     {
         Fade(551, 667, 498, 74, A(Coal, .57), A(Coal, .82));
-        Text(Result    ? S(TEXT("title"))
-             : Confirm ? S(TEXT("subtitle"))
-                       : TEXT("PERMANENT POWER"),
+        Text(Result || Stopped ? S(TEXT("title"))
+             : Confirm         ? S(TEXT("subtitle"))
+                               : TEXT("PERMANENT POWER"),
              800, 687, 16, Hue, true, true, 449, 135);
-        Text(Result    ? S(TEXT("subtitle"))
-             : Confirm ? Name + TEXT("   /   ") + Ranks(Cost)
-                       : TEXT("The slot keeps its bonus when you change gear."),
+        Text(Result || Stopped ? S(TEXT("subtitle"))
+             : Confirm         ? Name + TEXT("   /   ") + Ranks(Cost)
+                               : TEXT("The slot keeps its bonus when you change gear."),
              800, 720, 18, Ivory, true, false, 466);
         if (Confirm && Offer && !TitheAllowed)
             Keys({{TEXT("Enter"), TEXT("Confirm")},

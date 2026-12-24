@@ -116,7 +116,7 @@ impl Session {
             .unwrap_or_default()
     }
     pub(crate) fn deep_label(&self) -> &'static str {
-        let p = &self.deep.prestige;
+        let p = &self.deep.session;
         // Quest collects waiting reports before accepting a check-in.
         if !p.pending_results.is_empty() {
             "[D] Results"
@@ -247,7 +247,10 @@ impl Session {
     }
 
     pub(super) fn fishing_view(&self, session: &quest::FishingSession) -> Value {
-        use quest::fishing::{FishingState, LEVIATHAN_CATCH_CHANCE, RANK_NAMES};
+        use quest::fishing::{
+            generation::LEVIATHAN_REQUIRED_ENCOUNTERS, FishingState, LEVIATHAN_CATCH_CHANCE,
+            RANK_NAMES,
+        };
         let fishing = &self.state.fishing;
         let max = fishing.rank as usize >= RANK_NAMES.len();
         let caught = self.achievements.is_unlocked(AchievementId::StormLeviathan);
@@ -256,7 +259,7 @@ impl Session {
         // percentage switches from bonus to total chance at the last pip.
         let lure_label = if !fishing.storm_lure_active {
             "--".to_string()
-        } else if fishing.leviathan_encounters >= 10 {
+        } else if fishing.leviathan_encounters >= LEVIATHAN_REQUIRED_ENCOUNTERS {
             format!("{:.1}%", (LEVIATHAN_CATCH_CHANCE + bonus) * 100.)
         } else {
             format!("+{:.1}%", bonus * 100.)
@@ -281,7 +284,7 @@ impl Session {
     pub(crate) fn journal(&self) -> Value {
         let s = &self.state;
         let p = &self.deep.persistent;
-        let party = &self.deep.prestige;
+        let party = &self.deep.session;
         let l = &self.loom.persistent;
         // Clearing the last boss can precede the remaining requirements.
         // Keep the terminal release gate closed and don't disclose Act II.
@@ -563,7 +566,7 @@ impl Session {
                 .enumerate()
                 .filter_map(|(index, slot)| {
                     slot.as_ref().map(|sigil| json!({
-                "slot":index + 1, "name":sigil.effect.sigil_name(),
+                "slot":index + 1, "name":sigil.effect.short_name(),
                 "grade":sigil.grade.label(), "value":sigil.effect.format_value(sigil.value)
             }))
                 })
@@ -594,7 +597,7 @@ impl Session {
                 ["HP recovery",format!("{:.2}x",d.hp_regen_multiplier)],["XP",format!("{:.2}x",d.xp_multiplier)]],
             "prestigeBonus":format!("+{} HP   +{} damage   +{} defense   +{:.1}% crit",
                 bonuses.flat_hp,bonuses.flat_damage,bonuses.flat_defense,bonuses.crit_chance),
-            "sigils":s.storm_sigils.sigils.iter().flatten().map(|v|format!("{}   {}",v.effect.sigil_name(),v.effect.format_value(v.value))).collect::<Vec<_>>()
+            "sigils":s.storm_sigils.sigils.iter().flatten().map(|v|format!("{}   {}",v.effect.short_name(),v.effect.format_value(v.value))).collect::<Vec<_>>()
         })
     }
 }

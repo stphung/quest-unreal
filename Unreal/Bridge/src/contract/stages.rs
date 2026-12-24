@@ -137,7 +137,7 @@ fn positions_that_take_many_moves() {
 fn a_company_lost_to_prestige() {
     let mut s = Session::new();
     s.deep = fixtures::deep_state_active(quest::chrono::Utc::now());
-    let mission = &mut s.deep.prestige.active_missions[0];
+    let mission = &mut s.deep.session.active_missions[0];
     mission.mission_type = MissionType::Construction(Infrastructure::Outpost);
     let shown = press(&mut s, &["Text:d", "Right"]);
     let rows = shown["panel"]["deep"]["rows"].as_array().unwrap();

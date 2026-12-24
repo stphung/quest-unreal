@@ -430,10 +430,10 @@ fn promotion_save(saves: &[PathBuf]) -> &Path {
             let Ok(d) = serde_json::from_value::<DeepState>(read(path, "deep")) else {
                 return false;
             };
-            !d.prestige.pending_results.is_empty()
-                && d.prestige.roster.values().any(|m| {
+            !d.session.pending_results.is_empty()
+                && d.session.roster.values().any(|m| {
                     !matches!(m.status, MercStatus::Lost)
-                        && deep::can_promote(m, d.persistent.guild_rank, d.prestige.warband_marks)
+                        && deep::can_promote(m, d.persistent.guild_rank, d.session.warband_marks)
                             .is_ok()
                 })
         })
@@ -441,14 +441,14 @@ fn promotion_save(saves: &[PathBuf]) -> &Path {
 }
 
 fn promotion(s: &mut Session, v: &mut Views) {
-    let reports = s.deep.prestige.pending_results.len();
+    let reports = s.deep.session.pending_results.len();
     assert!(reports > 0);
     keys(s, "D Escape Right");
-    assert_eq!(s.deep.prestige.pending_results.len(), reports);
+    assert_eq!(s.deep.session.pending_results.len(), reports);
     shot(s, v, "DeepReport");
     let earned = s
         .deep
-        .prestige
+        .session
         .pending_results
         .iter()
         .filter_map(|m| m.result.as_ref())
@@ -457,22 +457,22 @@ fn promotion(s: &mut Session, v: &mut Views) {
     let before = s.state.character_xp;
     for remaining in (0..reports).rev() {
         s.input("Enter");
-        assert_eq!(s.deep.prestige.pending_results.len(), remaining);
+        assert_eq!(s.deep.session.pending_results.len(), remaining);
     }
     assert_eq!(s.state.character_xp, before + earned);
     assert!(!s
         .deep
-        .prestige
+        .session
         .roster
         .values()
         .any(|m| matches!(m.status, MercStatus::Lost)));
 
     keys(s, "Left Left");
-    let marks = s.deep.prestige.warband_marks;
+    let marks = s.deep.session.warband_marks;
     let rank = s.deep.persistent.guild_rank;
     let (index, merc, (target, cost)) = s
         .deep
-        .prestige
+        .session
         .roster
         .values()
         .enumerate()
@@ -484,48 +484,48 @@ fn promotion(s: &mut Session, v: &mut Views) {
     s.input("P");
     shot(s, v, "DeepPromotion");
     s.input("Escape");
-    assert_eq!(s.deep.prestige.warband_marks, marks);
-    assert_eq!(s.deep.prestige.roster[&merc.id].quality, merc.quality);
+    assert_eq!(s.deep.session.warband_marks, marks);
+    assert_eq!(s.deep.session.roster[&merc.id].quality, merc.quality);
     keys(s, "P Enter");
-    assert_eq!(s.deep.prestige.roster[&merc.id].quality, target);
-    assert_eq!(s.deep.prestige.warband_marks, marks - cost);
+    assert_eq!(s.deep.session.roster[&merc.id].quality, target);
+    assert_eq!(s.deep.session.warband_marks, marks - cost);
     shot(s, v, "DeepPromoted");
     let resumed = load();
-    assert!(resumed.deep.prestige.pending_results.is_empty());
-    assert_eq!(resumed.deep.prestige.roster[&merc.id].quality, target);
-    assert_eq!(resumed.deep.prestige.warband_marks, marks - cost);
+    assert!(resumed.deep.session.pending_results.is_empty());
+    assert_eq!(resumed.deep.session.roster[&merc.id].quality, target);
+    assert_eq!(resumed.deep.session.warband_marks, marks - cost);
     assert_eq!(resumed.state.character_xp, before + earned);
 }
 
 fn deploy(s: &mut Session, v: &mut Views) {
-    let roster = s.deep.prestige.roster.len();
-    let marks = s.deep.prestige.warband_marks;
-    assert!(s.deep.prestige.active_missions.is_empty());
-    assert!(s.deep.prestige.pending_results.is_empty());
+    let roster = s.deep.session.roster.len();
+    let marks = s.deep.session.warband_marks;
+    assert!(s.deep.session.active_missions.is_empty());
+    assert!(s.deep.session.pending_results.is_empty());
     s.input("D");
     shot(s, v, "DeepFrontier");
     s.input("?");
     shot(s, v, "DeepHelp");
     keys(s, "? Left Down");
-    let pool = &s.deep.prestige.recruit_pool;
+    let pool = &s.deep.session.recruit_pool;
     let recruits = pool.candidates.len();
     let recruit = pool.candidates[1].clone();
     let fee = pool.recruit_costs[1];
     shot(s, v, "DeepRecruit");
     s.input("Enter");
-    assert_eq!(s.deep.prestige.recruit_pool.candidates.len(), recruits - 1);
-    assert_eq!(s.deep.prestige.roster.len(), roster + 1);
-    assert_eq!(s.deep.prestige.warband_marks, marks - fee);
-    let new_id = s.deep.prestige.roster.keys().copied().max().unwrap();
-    assert_eq!(s.deep.prestige.roster[&new_id].name, recruit.name);
-    assert_eq!(s.deep.prestige.roster[&new_id].quality, recruit.quality);
+    assert_eq!(s.deep.session.recruit_pool.candidates.len(), recruits - 1);
+    assert_eq!(s.deep.session.roster.len(), roster + 1);
+    assert_eq!(s.deep.session.warband_marks, marks - fee);
+    let new_id = s.deep.session.roster.keys().copied().max().unwrap();
+    assert_eq!(s.deep.session.roster[&new_id].name, recruit.name);
+    assert_eq!(s.deep.session.roster[&new_id].quality, recruit.quality);
     s.input("Left");
     shot(s, v, "DeepRoster");
     s.input("Left");
     shot(s, v, "DeepMissions");
     let (index, mission) = s
         .deep
-        .prestige
+        .session
         .available_missions
         .iter()
         .enumerate()
@@ -536,17 +536,17 @@ fn deploy(s: &mut Session, v: &mut Views) {
         s.input("Down");
     }
     keys(s, "Enter Enter");
-    assert!(s.deep.prestige.active_missions.is_empty());
+    assert!(s.deep.session.active_missions.is_empty());
     shot(s, v, "DeepEmptySquad");
     keys(s, "SpaceBar Escape");
-    assert!(s.deep.prestige.active_missions.is_empty());
-    assert_eq!(s.deep.prestige.warband_marks, marks - fee);
+    assert!(s.deep.session.active_missions.is_empty());
+    assert_eq!(s.deep.session.warband_marks, marks - fee);
     for _ in 0..index {
         s.input("Down");
     }
     let squad: Vec<_> = s
         .deep
-        .prestige
+        .session
         .roster
         .values()
         .filter(|m| m.is_available())
@@ -557,25 +557,23 @@ fn deploy(s: &mut Session, v: &mut Views) {
     keys(s, "Enter SpaceBar Down SpaceBar Down SpaceBar");
     shot(s, v, "DeepSquad");
     s.input("Enter");
-    assert_eq!(s.deep.prestige.active_missions.len(), 1);
-    let order = &s.deep.prestige.active_missions[0];
+    assert_eq!(s.deep.session.active_missions.len(), 1);
+    let order = &s.deep.session.active_missions[0];
     assert_eq!(order.layer, mission.layer);
     assert_eq!(order.mission_type, mission.mission_type);
     assert_eq!(order.squad, squad);
     assert_eq!(
-        s.deep.prestige.warband_marks,
+        s.deep.session.warband_marks,
         marks - fee - mission.marks_cost
     );
     for id in &squad {
-        assert!(
-            matches!(s.deep.prestige.roster[id].status,MercStatus::OnMission(n) if n==order.id)
-        );
+        assert!(matches!(s.deep.session.roster[id].status,MercStatus::OnMission(n) if n==order.id));
     }
     shot(s, v, "DeepDispatched");
     let resumed = load();
-    assert_eq!(resumed.deep.prestige.active_missions[0].squad, squad);
+    assert_eq!(resumed.deep.session.active_missions[0].squad, squad);
     assert_eq!(
-        resumed.deep.prestige.warband_marks,
+        resumed.deep.session.warband_marks,
         marks - fee - mission.marks_cost
     );
 }
@@ -658,11 +656,8 @@ fn vault(s: &mut Session, v: &mut Views) {
         old_deep.persistent.deepest_layer_reached
     );
     assert_eq!(s.deep.persistent.guild_rank, old_deep.persistent.guild_rank);
-    assert_eq!(
-        s.deep.prestige.warband_marks,
-        old_deep.prestige.warband_marks
-    );
-    assert_eq!(s.deep.prestige.roster.len(), old_deep.prestige.roster.len());
+    assert_eq!(s.deep.session.warband_marks, old_deep.session.warband_marks);
+    assert_eq!(s.deep.session.roster.len(), old_deep.session.roster.len());
     s.input("D");
     shot(s, v, "DeepFarewell");
     keys(s, "Enter Escape");

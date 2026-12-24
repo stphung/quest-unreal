@@ -40,7 +40,7 @@ variants! {
         SigilPick SigilForfeitConfirm SigilResult StormLureConfirm
     }
     FISHING: FishingPhase { Casting Waiting Reeling }
-    FORGE: SoulforgePhase { Menu Confirming Hammering ResultSuccess ResultFailure }
+    FORGE: SoulforgePhase { Menu Confirming Hammering ResultSuccess ResultFailure Cancelled }
     HAVEN_ROOM: HavenRoomId {
         Hearthstone Armory TrainingYard TrophyHall Watchtower AlchemyLab WarRoom Bedroom Garden
         Library FishingDock Workshop Vault StormForge

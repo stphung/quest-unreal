@@ -84,7 +84,7 @@ fn order(r: &mut Value, kind: MissionType, layer: u32) {
 fn roster(d: &DeepState) -> impl Iterator<Item = &Mercenary> {
     // The input handler uses native map order, excluding Lost. Sorting would
     // display the wrong merc when P or Enter is pressed.
-    d.prestige
+    d.session
         .roster
         .values()
         .filter(|m| !matches!(m.status, MercStatus::Lost))
@@ -248,7 +248,7 @@ fn promotion_panel(d: &DeepState, index: usize, now: DateTime<Utc>) -> Value {
         let mut panel = card(row(name, "Promotion unavailable", "Roster changed", RED));
         panel["kind"] = json!("PromotionUnavailable");
         panel["body"] = json!(reason);
-        line(&mut panel, "Warband Marks", d.prestige.warband_marks, GOLD);
+        line(&mut panel, "Warband Marks", d.session.warband_marks, GOLD);
         panel["tip"] =
             json!("Return to the roster to review your selection. No marks will be spent.");
         panel
@@ -261,7 +261,7 @@ fn promotion_panel(d: &DeepState, index: usize, now: DateTime<Utc>) -> Value {
         };
         return unavailable("Empty roster position", reason.into());
     };
-    let (to, fee) = match deep::can_promote(m, d.persistent.guild_rank, d.prestige.warband_marks) {
+    let (to, fee) = match deep::can_promote(m, d.persistent.guild_rank, d.session.warband_marks) {
         Ok(offer) => offer,
         Err(error) => {
             let reason = match error {
@@ -293,11 +293,11 @@ fn promotion_panel(d: &DeepState, index: usize, now: DateTime<Utc>) -> Value {
     line(&mut panel, "Power", format!("+{power}"), MINT);
     line(&mut panel, "Resilience", format!("+{resilience}"), MINT);
     line(&mut panel, "Expertise", format!("+{expertise}"), MINT);
-    line(&mut panel, "Balance", d.prestige.warband_marks, IVORY);
+    line(&mut panel, "Balance", d.session.warband_marks, IVORY);
     line(
         &mut panel,
         "After promotion",
-        d.prestige.warband_marks.saturating_sub(fee),
+        d.session.warband_marks.saturating_sub(fee),
         GOLD,
     );
     panel
@@ -309,7 +309,7 @@ fn people(
     now: DateTime<Utc>,
     recruit: bool,
 ) -> (Vec<Value>, Value) {
-    let p = &d.prestige;
+    let p = &d.session;
     let rank = d.persistent.guild_rank;
     let (count, max) = company(d, rank);
     let list: Vec<_> = if recruit {
@@ -459,7 +459,7 @@ fn mission_row(m: &AvailableMission) -> Value {
 }
 
 fn deploy(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> (Vec<Value>, Value) {
-    let p = &d.prestige;
+    let p = &d.session;
     let staging = ui.staging_mission_index.is_some();
     let index = ui.staging_mission_index.unwrap_or(ui.selected_index);
     let rows = if staging {
@@ -605,7 +605,7 @@ fn outcome(outcome: &MissionOutcome) -> (&'static str, u32) {
 }
 
 fn active(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> (Vec<Value>, Value) {
-    let p = &d.prestige;
+    let p = &d.session;
     // Quest's own selection order puts pending decisions before shorter ETAs.
     let list: Vec<_> = p
         .pending_results
@@ -688,7 +688,7 @@ fn report(d: &DeepState, m: &Mission, now: DateTime<Utc>) -> Option<Value> {
         stat(&mut panel, "Item level", ilvl);
     }
     let mut crew = Vec::new();
-    for merc in m.squad.iter().filter_map(|id| d.prestige.find_merc(*id)) {
+    for merc in m.squad.iter().filter_map(|id| d.session.find_merc(*id)) {
         let mut r = crew_row(merc, now);
         let gained = result
             .merc_level_ups
@@ -731,14 +731,14 @@ fn report(d: &DeepState, m: &Mission, now: DateTime<Utc>) -> Option<Value> {
     panel["rows"] = json!(crew);
     panel["tip"] = json!(format!(
         "{} marks on hand  ·  {} ready  ·  {} injured  ·  {} lost",
-        d.prestige.warband_marks,
-        d.prestige.available_merc_count(),
-        d.prestige
+        d.session.warband_marks,
+        d.session.available_merc_count(),
+        d.session
             .roster
             .values()
             .filter(|m| matches!(m.status, MercStatus::Injured { .. }))
             .count(),
-        d.prestige
+        d.session
             .roster
             .values()
             .filter(|m| matches!(m.status, MercStatus::Lost))
@@ -749,7 +749,7 @@ fn report(d: &DeepState, m: &Mission, now: DateTime<Utc>) -> Option<Value> {
 
 fn event(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> Option<Value> {
     let id = ui.event_mission_id?;
-    let m = d.prestige.active_missions.iter().find(|m| m.id == id)?;
+    let m = d.session.active_missions.iter().find(|m| m.id == id)?;
     let event = m.events.iter().find(|e| !e.is_resolved())?;
     let (remaining, fill, urgency, tint) = countdown(event, now);
     let mut panel = card(deployed(m, now));
@@ -775,7 +775,7 @@ fn event(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> Option<Value> {
     let squad: Vec<_> = m
         .squad
         .iter()
-        .filter_map(|id| d.prestige.find_merc(*id))
+        .filter_map(|id| d.session.find_merc(*id))
         .collect();
     panel["squad"] = json!(squad.iter().map(|m| crew_row(m, now)).collect::<Vec<_>>());
     // The original handler accepts only event.choices. Its automatic fallback
@@ -1046,7 +1046,7 @@ pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
     if !ui.open {
         return None;
     }
-    let p = &d.prestige;
+    let p = &d.session;
     let persistent = &d.persistent;
     let rank = persistent.guild_rank;
     let (roster_count, max) = company(d, rank);
@@ -1175,7 +1175,7 @@ mod tests {
         ] {
             let mut s = Session::new();
             s.deep = company.clone();
-            let m = &mut s.deep.prestige.active_missions[0];
+            let m = &mut s.deep.session.active_missions[0];
             m.mission_type = kind;
             m.layer = deep::GATEWAY_LAYER;
             m.status = deep::MissionStatus::Active;
@@ -1217,7 +1217,7 @@ mod tests {
             assert_eq!(keys.iter().any(|v| v["key"] == "Up/Down"), count > 1);
             s.input("Enter");
             assert_eq!(
-                s.deep.prestige.active_missions[0].events[index].resolved_choice,
+                s.deep.session.active_missions[0].events[index].resolved_choice,
                 Some(count - 1)
             );
         }
@@ -1231,7 +1231,7 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(135);
         s.deep = fixtures::deep_state_active(now);
         let persistent = &mut s.deep.persistent;
-        let p = &mut s.deep.prestige;
+        let p = &mut s.deep.session;
         persistent.guild_rank = GuildRank(3);
         p.warband_marks = 1200;
         let mission = &mut p.active_missions[0];
@@ -1272,7 +1272,7 @@ mod tests {
         }
         check_in_sizes(frames, &s.deep, now);
         s.input("Text:1");
-        let p = &mut s.deep.prestige;
+        let p = &mut s.deep.session;
         let mut completed = p.active_missions.pop().unwrap();
         let end = completed.ends_at;
         deep::missions::resolve_mission(&mut completed, p, &mut s.deep.persistent, end, &mut rng);
@@ -1295,7 +1295,7 @@ mod tests {
         for row in party {
             let merc = s
                 .deep
-                .prestige
+                .session
                 .find_merc(row["id"].as_u64().unwrap())
                 .unwrap();
             let target = Mercenary::missions_to_next_level(merc.level);
@@ -1307,9 +1307,9 @@ mod tests {
             );
         }
         s.input("Enter");
-        assert!(s.deep.prestige.pending_results.is_empty());
-        assert_eq!(s.deep.prestige.warband_marks, balance);
-        s.deep.prestige.available_missions =
+        assert!(s.deep.session.pending_results.is_empty());
+        assert_eq!(s.deep.session.warband_marks, balance);
+        s.deep.session.available_missions =
             deep::generate_mission_pool(&s.deep.persistent, &[], &mut rng);
         s.input("Right");
         s.input("Enter");
@@ -1335,8 +1335,8 @@ mod tests {
         assert_eq!(decision["hints"][0]["key"], "Enter");
         s.input("Escape");
         assert_eq!(s.panel()["deep"]["modal"]["kind"], "Help");
-        assert_eq!(s.deep.prestige.warband_marks, balance);
-        s.deep.prestige.recruit_pool = deep::generate_recruit_pool(
+        assert_eq!(s.deep.session.warband_marks, balance);
+        s.deep.session.recruit_pool = deep::generate_recruit_pool(
             s.deep.persistent.guild_rank,
             || s.deep.persistent.next_merc_id(),
             &mut rng,
@@ -1344,7 +1344,7 @@ mod tests {
         s.input("Right");
         s.input("Text:?");
         let recruit = capture(&mut s, frames, "FixtureGuideRecruit", "Recruit");
-        let fee = s.deep.prestige.recruit_pool.recruit_costs[0];
+        let fee = s.deep.session.recruit_pool.recruit_costs[0];
         assert_eq!(recruit["rows"][0]["cost"], fee);
         let keys = recruit["hints"].as_array().unwrap();
         assert!(keys
@@ -1354,7 +1354,7 @@ mod tests {
             .iter()
             .any(|v| v["key"] == "?" && v["label"] == "Close guide"));
         s.input("Enter");
-        assert_eq!(s.deep.prestige.warband_marks, balance - fee);
+        assert_eq!(s.deep.session.warband_marks, balance - fee);
         assert_eq!(s.panel()["deep"]["modal"]["kind"], "Help");
     }
 
@@ -1370,13 +1370,13 @@ mod tests {
         deep::injure_merc(&mut mercs[0], deep::InjurySeverity::Moderate, now, &mut rng);
         let hurt = mercs[0].id;
         for merc in mercs {
-            company.prestige.roster.insert(merc.id, merc);
+            company.session.roster.insert(merc.id, merc);
         }
-        company.prestige.recruit_pool =
+        company.session.recruit_pool =
             deep::generate_recruit_pool(p.guild_rank, || p.next_merc_id(), &mut rng);
         // This is a projection fixture, separate from the real Ascent route.
         // A scheduled event comes from Quest's own event pool and trigger clock.
-        let mission = &mut company.prestige.active_missions[0];
+        let mission = &mut company.session.active_missions[0];
         mission.events =
             deep::generate_mission_events(mission.mission_type, mission.layer, &[], &mut rng);
         deep::tick_mission_events(mission, &[], now, &mut rng);
@@ -1401,12 +1401,12 @@ mod tests {
         assert_eq!(cursor as usize, 1.min(choices - 1));
         s.input("Escape");
         assert!(s.panel()["deep"]["modal"].is_null());
-        assert!(s.deep.prestige.active_missions[0].has_pending_event());
+        assert!(s.deep.session.active_missions[0].has_pending_event());
         s.input("Enter");
         s.input("Text:1");
         assert!(s.panel()["deep"]["modal"].is_null());
         assert_eq!(
-            s.deep.prestige.active_missions[0].events[0].resolved_choice,
+            s.deep.session.active_missions[0].events[0].resolved_choice,
             Some(0)
         );
         s.input("Text:?");
@@ -1475,7 +1475,7 @@ mod tests {
         let mut s = Session::new();
         s.deep = fixtures::deep_state_active(Utc::now());
         s.deep.persistent.guild_rank = GuildRank(3);
-        let p = &mut s.deep.prestige;
+        let p = &mut s.deep.session;
         p.warband_marks = 1200;
         let mut rng = StdRng::seed_from_u64(51);
         for id in 1..=3 {
@@ -1504,7 +1504,7 @@ mod tests {
 
         for _ in 0..128 {
             let mut company = s.deep.clone();
-            let p = &mut company.prestige;
+            let p = &mut company.session;
             let mut m = p.active_missions.pop().unwrap();
             let end = m.ends_at;
             deep::missions::resolve_mission(&mut m, p, &mut company.persistent, end, &mut rng);
@@ -1513,7 +1513,7 @@ mod tests {
                 s.deep = company;
                 assert_eq!(s.panel()["deep"]["modal"]["kind"], "Report");
                 s.input("Enter");
-                assert_eq!(s.deep.prestige.roster.len(), 2);
+                assert_eq!(s.deep.session.roster.len(), 2);
                 return s;
             }
         }
@@ -1530,14 +1530,14 @@ mod tests {
             ("Right", "Recruit"),
         ] {
             let mut s = interrupted_promotion(2, true);
-            let marks = s.deep.prestige.warband_marks;
+            let marks = s.deep.session.warband_marks;
             let panel = &s.panel()["deep"];
             assert_eq!(panel["selected"], 2);
             assert_eq!(panel["modal"]["kind"], "PromotionUnavailable");
             assert_eq!(panel["hints"][0]["label"], "Dismiss");
             assert_eq!(panel["detail"]["name"], "Roster changed");
             s.input(key);
-            assert_eq!(s.deep.prestige.warband_marks, marks);
+            assert_eq!(s.deep.session.warband_marks, marks);
             assert_eq!(s.panel()["deep"]["mode"], tab);
             assert!(s.panel()["deep"]["modal"].is_null());
             if tab == "Roster" {
@@ -1548,7 +1548,7 @@ mod tests {
 
         for eligible in [false, true] {
             let mut s = interrupted_promotion(1, eligible);
-            let marks = s.deep.prestige.warband_marks;
+            let marks = s.deep.session.warband_marks;
             let modal = &s.panel()["deep"]["modal"];
             let merc = roster(&s.deep).nth(1).unwrap();
             let id = merc.id;
@@ -1559,14 +1559,14 @@ mod tests {
                 assert_eq!(modal["id"], id);
                 assert!(modal["body"].as_str().unwrap().contains(&fee.to_string()));
                 s.input("Enter");
-                assert_eq!(s.deep.prestige.roster[&id].quality, quality);
-                assert_eq!(s.deep.prestige.warband_marks, marks - fee);
+                assert_eq!(s.deep.session.roster[&id].quality, quality);
+                assert_eq!(s.deep.session.warband_marks, marks - fee);
             } else {
                 assert_eq!(modal["kind"], "PromotionUnavailable");
                 assert_eq!(modal["name"], merc.name);
                 assert!(modal["body"].as_str().unwrap().contains("missions"));
                 s.input("Enter");
-                assert_eq!(s.deep.prestige.warband_marks, marks);
+                assert_eq!(s.deep.session.warband_marks, marks);
                 assert!(s.panel()["deep"]["flash"]
                     .as_str()
                     .unwrap()
@@ -1580,12 +1580,12 @@ mod tests {
     fn empty_lists_and_lost_mercs_keep_valid_navigation() {
         let mut s = Session::new();
         s.deep = fixtures::deep_state_active(Utc::now());
-        s.deep.prestige.active_missions.clear();
+        s.deep.session.active_missions.clear();
         let mut rng = StdRng::seed_from_u64(82);
         let mut lost =
             deep::generate_mercenary(1, MercArchetype::Scout, MercQuality::Common, &mut rng);
         deep::mark_merc_lost(&mut lost);
-        s.deep.prestige.roster.insert(lost.id, lost);
+        s.deep.session.roster.insert(lost.id, lost);
         s.input("Text:d");
         for mode in ["Active", "Deploy", "Roster", "Recruit"] {
             s.input("Right");

@@ -1,6 +1,10 @@
 //! Local character selection and name entry. Only play.sh opts into these
 //! screens. Rendering a fixture cannot create, advance or overwrite a profile.
-use super::{cli_save::Writable, controls::Screens, Session};
+use super::{
+    cli_save::{shared_name, Writable},
+    controls::Screens,
+    Session,
+};
 use quest::utils::bug_report;
 use quest::{
     achievements,
@@ -430,11 +434,8 @@ impl Session {
         // in that list and is never a deletable character.
         if let Some(hero) = lobby.heroes.get(index) {
             if hero.is_corrupted {
-                let stem = hero.filename.trim_end_matches(".json").to_lowercase();
                 if command == SelectInput::Delete {
-                    if stem == "loom"
-                        || character::name_validation::RESERVED_NAMES.contains(&stem.as_str())
-                    {
+                    if shared_name(hero.filename.as_ref()).is_some() {
                         lobby.warning =
                             "This is shared account data. Restore it from a backup.".into();
                     } else {

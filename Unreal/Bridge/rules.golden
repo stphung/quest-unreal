@@ -85,59 +85,59 @@ dungeon elite hp x2.2 damage x1.5 defense x1.6
 dungeon boss hp x3.5 damage x1.8 defense x2
 
 # Items rolled from a fixed seed. Attributes are str/dex/con/int/wis/cha
-Common Weapon ilvl 10 tier 0 power 1 "Sword" attributes 1/0/0/0/0/0
-Common Armor ilvl 10 tier 1 power 2 "Leather Armor" attributes 0/0/0/1/1/0
-Common Helmet ilvl 10 tier 0 power 2 "Crown" attributes 0/0/1/1/0/0
-Common Gloves ilvl 10 tier 0 power 1 "Gauntlets" attributes 0/1/0/0/0/0
-Common Boots ilvl 10 tier 2 power 3 "Shoes" attributes 0/0/1/0/0/2
-Common Amulet ilvl 10 tier 2 power 1 "Pendant" attributes 0/1/0/0/0/0
-Common Ring ilvl 10 tier 1 power 2 "Band" attributes 1/0/0/0/0/1
-Magic Weapon ilvl 50 tier 4 power 9 "Fine Axe" attributes 2/6/0/0/0/0 AttackSpeed 1.00
-Magic Armor ilvl 50 tier 0 power 3 "Fine Plate Mail" attributes 0/0/0/2/0/0 AttackSpeed 1.00
-Magic Helmet ilvl 50 tier 1 power 1 "Fine Coif" attributes 0/0/0/1/0/0 CritMultiplier 0.07
-Magic Gloves ilvl 50 tier 0 power 7 "Fine Mitts" attributes 0/0/0/0/0/1 DamagePercent 3.00
-Magic Boots ilvl 50 tier 0 power 3 "Fine Greaves" attributes 2/0/0/0/0/1 CritMultiplier 0.05
-Magic Amulet ilvl 50 tier 0 power 5 "Fine Talisman" attributes 2/1/0/1/0/0 DamageReflection 1.00
-Magic Ring ilvl 50 tier 0 power 13 "Fine Band" attributes 0/0/0/0/2/2 HPBonus 18.00
-Rare Weapon ilvl 100 tier 2 power 24 "Spear of Renewal" attributes 0/0/6/0/0/0 HPRegen 5.00 CritChance 7.00 AttackSpeed 2.00
-Rare Armor ilvl 100 tier 3 power 40 "Leather Armor of Power" attributes 5/0/5/0/0/0 DamagePercent 7.00 CritChance 8.00 AttackSpeed 3.00
-Rare Helmet ilvl 100 tier 0 power 29 "Coif of Power" attributes 0/0/3/0/5/0 DamagePercent 5.00 HPRegen 5.00 DamagePercent 3.00
-Rare Gloves ilvl 100 tier 2 power 22 "Handwraps of Carnage" attributes 6/6/4/0/0/0 CritMultiplier 0.24 AttackSpeed 2.00 AttackSpeed 3.00
-Rare Boots ilvl 100 tier 1 power 27 "Shoes of Carnage" attributes 6/0/0/0/4/0 CritMultiplier 0.20 DamagePercent 5.00 HPRegen 7.00
-Rare Amulet ilvl 100 tier 3 power 36 "Necklace of Learning" attributes 0/0/5/7/0/7 XPGain 10.00 CritMultiplier 0.33 DamageReduction 5.00
-Rare Ring ilvl 100 tier 3 power 28 "Circle of Thorns" attributes 0/0/0/0/12/0 DamageReflection 7.00 HPRegen 8.00 AttackSpeed 2.00
-Epic Weapon ilvl 300 tier 2 power 172 "Dagger of Vitality" attributes 17/0/0/0/23/0 HPBonus 202.00 CritMultiplier 1.41 HPRegen 29.00
-Epic Armor ilvl 300 tier 0 power 188 "Sturdy Plate Mail" attributes 0/0/30/0/0/0 HPBonus 135.00 XPGain 21.00 HPBonus 138.00
-Epic Helmet ilvl 300 tier 1 power 218 "Helm of Haste" attributes 20/0/0/20/0/20 AttackSpeed 9.00 DamagePercent 21.00 HPBonus 207.00 CritMultiplier 1.22
-Epic Gloves ilvl 300 tier 1 power 152 "Vicious Handwraps" attributes 0/15/0/0/0/0 CritMultiplier 0.94 AttackSpeed 9.00 HPRegen 24.00 HPBonus 202.00
-Epic Boots ilvl 300 tier 2 power 212 "Greaves of Precision" attributes 0/0/17/0/0/0 CritChance 34.00 CritChance 23.00 HPBonus 218.00
-Epic Amulet ilvl 300 tier 4 power 156 "Swift Amulet" attributes 0/0/0/51/0/0 AttackSpeed 12.00 AttackSpeed 11.00 DamageReflection 38.00 CritChance 31.00
-Epic Ring ilvl 300 tier 2 power 211 "Loop of Learning" attributes 0/0/0/0/23/0 XPGain 34.00 DamageReduction 30.00 CritChance 31.00 DamagePercent 34.00
-Legendary Weapon ilvl 500 tier 0 power 274 "Spear of Carnage" attributes 0/0/0/28/0/63 CritMultiplier 2.19 XPGain 54.00 AttackSpeed 15.00 HPRegen 61.00 DamageReflection 59.00
-Legendary Armor ilvl 500 tier 2 power 1109 "Chain Mail of Power" attributes 0/47/0/47/0/56 DamagePercent 86.00 HPBonus 558.00 HPBonus 526.00 DamageReduction 81.00 CritChance 93.00
-Legendary Helmet ilvl 500 tier 0 power 398 "Cruel Crown" attributes 0/42/0/0/0/0 DamagePercent 44.00 DamagePercent 60.00 CritChance 55.00 XPGain 65.00
-Legendary Gloves ilvl 500 tier 0 power 282 "Regenerating Mitts" attributes 0/0/0/0/42/0 HPRegen 51.00 XPGain 65.00 XPGain 45.00 DamageReflection 42.00 HPRegen 45.00
-Legendary Boots ilvl 500 tier 0 power 220 "Sabatons of Thorns" attributes 0/42/0/35/0/0 DamageReflection 49.00 DamageReduction 64.00 CritMultiplier 2.25 AttackSpeed 14.00
-Legendary Amulet ilvl 500 tier 0 power 323 "Thorned Pendant" attributes 28/0/28/0/0/0 DamageReflection 59.00 HPRegen 68.00 AttackSpeed 20.00 DamagePercent 64.00
-Legendary Ring ilvl 500 tier 1 power 415 "Armored Loop" attributes 0/0/49/0/0/74 DamageReduction 54.00 CritMultiplier 1.75 XPGain 69.00 DamageReduction 74.00 XPGain 54.00
-God Armor ilvl 100 tier 9 power 100 "Asprika" attributes 0/0/40/0/20/0 XPGain 40.00
-God Boots ilvl 100 tier 9 power 100 "Sleipnir" attributes 0/40/0/0/20/0 XPGain 40.00
-God Ring ilvl 100 tier 9 power 100 "Megingjord" attributes 40/0/20/0/0/0 XPGain 40.00
+Common Weapon ilvl 10 tier 0 power 4 "Sword" attributes 1/0/0/0/0/0
+Common Armor ilvl 10 tier 1 power 5 "Leather Armor" attributes 0/0/0/1/1/0
+Common Helmet ilvl 10 tier 0 power 5 "Crown" attributes 0/0/1/1/0/0
+Common Gloves ilvl 10 tier 0 power 4 "Gauntlets" attributes 0/1/0/0/0/0
+Common Boots ilvl 10 tier 2 power 7 "Shoes" attributes 0/0/1/0/0/2
+Common Amulet ilvl 10 tier 2 power 6 "Pendant" attributes 0/1/0/0/0/0
+Common Ring ilvl 10 tier 1 power 5 "Band" attributes 1/0/0/0/0/1
+Magic Weapon ilvl 50 tier 4 power 37 "Fine Axe" attributes 2/6/0/0/0/0 AttackSpeed 1.00
+Magic Armor ilvl 50 tier 0 power 22 "Fine Plate Mail" attributes 0/0/0/2/0/0 AttackSpeed 1.00
+Magic Helmet ilvl 50 tier 1 power 24 "Fine Coif" attributes 0/0/0/1/0/0 CritMultiplier 0.07
+Magic Gloves ilvl 50 tier 0 power 21 "Fine Mitts" attributes 0/0/0/0/0/1 DamagePercent 3.00
+Magic Boots ilvl 50 tier 0 power 21 "Fine Greaves" attributes 2/0/0/0/0/1 CritMultiplier 0.05
+Magic Amulet ilvl 50 tier 0 power 21 "Fine Talisman" attributes 2/1/0/1/0/0 DamageReflection 1.00
+Magic Ring ilvl 50 tier 0 power 22 "Fine Band" attributes 0/0/0/0/2/2 HPBonus 18.00
+Rare Weapon ilvl 100 tier 2 power 87 "Spear of Renewal" attributes 0/0/6/0/0/0 HPRegen 5.00 CritChance 7.00 AttackSpeed 2.00
+Rare Armor ilvl 100 tier 3 power 101 "Leather Armor of Power" attributes 5/0/5/0/0/0 DamagePercent 7.00 CritChance 8.00 AttackSpeed 3.00
+Rare Helmet ilvl 100 tier 0 power 65 "Coif of Power" attributes 0/0/3/0/5/0 DamagePercent 5.00 HPRegen 5.00 DamagePercent 3.00
+Rare Gloves ilvl 100 tier 2 power 91 "Handwraps of Carnage" attributes 6/6/4/0/0/0 CritMultiplier 0.24 AttackSpeed 2.00 AttackSpeed 3.00
+Rare Boots ilvl 100 tier 1 power 77 "Shoes of Carnage" attributes 6/0/0/0/4/0 CritMultiplier 0.20 DamagePercent 5.00 HPRegen 7.00
+Rare Amulet ilvl 100 tier 3 power 103 "Necklace of Learning" attributes 0/0/5/7/0/7 XPGain 10.00 CritMultiplier 0.33 DamageReduction 5.00
+Rare Ring ilvl 100 tier 3 power 100 "Circle of Thorns" attributes 0/0/0/0/12/0 DamageReflection 7.00 HPRegen 8.00 AttackSpeed 2.00
+Epic Weapon ilvl 300 tier 2 power 366 "Dagger of Vitality" attributes 17/0/0/0/23/0 HPBonus 202.00 CritMultiplier 1.41 HPRegen 29.00
+Epic Armor ilvl 300 tier 0 power 266 "Sturdy Plate Mail" attributes 0/0/30/0/0/0 HPBonus 135.00 XPGain 21.00 HPBonus 138.00
+Epic Helmet ilvl 300 tier 1 power 336 "Helm of Haste" attributes 20/0/0/20/0/20 AttackSpeed 9.00 DamagePercent 21.00 HPBonus 207.00 CritMultiplier 1.22
+Epic Gloves ilvl 300 tier 1 power 324 "Vicious Handwraps" attributes 0/15/0/0/0/0 CritMultiplier 0.94 AttackSpeed 9.00 HPRegen 24.00 HPBonus 202.00
+Epic Boots ilvl 300 tier 2 power 358 "Greaves of Precision" attributes 0/0/17/0/0/0 CritChance 34.00 CritChance 23.00 HPBonus 218.00
+Epic Amulet ilvl 300 tier 4 power 472 "Swift Amulet" attributes 0/0/0/51/0/0 AttackSpeed 12.00 AttackSpeed 11.00 DamageReflection 38.00 CritChance 31.00
+Epic Ring ilvl 300 tier 2 power 380 "Loop of Learning" attributes 0/0/0/0/23/0 XPGain 34.00 DamageReduction 30.00 CritChance 31.00 DamagePercent 34.00
+Legendary Weapon ilvl 500 tier 0 power 666 "Spear of Carnage" attributes 0/0/0/28/0/63 CritMultiplier 2.19 XPGain 54.00 AttackSpeed 15.00 HPRegen 61.00 DamageReflection 59.00
+Legendary Armor ilvl 500 tier 2 power 908 "Chain Mail of Power" attributes 0/47/0/47/0/56 DamagePercent 86.00 HPBonus 558.00 HPBonus 526.00 DamageReduction 81.00 CritChance 93.00
+Legendary Helmet ilvl 500 tier 0 power 637 "Cruel Crown" attributes 0/42/0/0/0/0 DamagePercent 44.00 DamagePercent 60.00 CritChance 55.00 XPGain 65.00
+Legendary Gloves ilvl 500 tier 0 power 645 "Regenerating Mitts" attributes 0/0/0/0/42/0 HPRegen 51.00 XPGain 65.00 XPGain 45.00 DamageReflection 42.00 HPRegen 45.00
+Legendary Boots ilvl 500 tier 0 power 642 "Sabatons of Thorns" attributes 0/42/0/35/0/0 DamageReflection 49.00 DamageReduction 64.00 CritMultiplier 2.25 AttackSpeed 14.00
+Legendary Amulet ilvl 500 tier 0 power 649 "Thorned Pendant" attributes 28/0/28/0/0/0 DamageReflection 59.00 HPRegen 68.00 AttackSpeed 20.00 DamagePercent 64.00
+Legendary Ring ilvl 500 tier 1 power 775 "Armored Loop" attributes 0/0/49/0/0/74 DamageReduction 54.00 CritMultiplier 1.75 XPGain 69.00 DamageReduction 74.00 XPGain 54.00
+God Armor ilvl 100 tier 9 power 2304 "Asprika" attributes 0/0/40/0/20/0 XPGain 40.00
+God Boots ilvl 100 tier 9 power 2600 "Sleipnir" attributes 0/40/0/0/20/0 XPGain 40.00
+God Ring ilvl 100 tier 9 power 2564 "Megingjord" attributes 40/0/20/0/0/0 XPGain 40.00
 
 # What one hero puts on as weapons drop
-drop 1 wears Epic ilvl 40 tier 2 power 44, had 0
-drop 2 leaves Rare ilvl 30 tier 0 power 14, had 44
-drop 3 wears Legendary ilvl 30 tier 0 power 48, had 44
-drop 4 leaves Common ilvl 10 tier 1 power 3, had 48
-drop 5 leaves Legendary ilvl 20 tier 2 power 30, had 48
-drop 6 leaves Common ilvl 30 tier 2 power 3, had 48
-drop 7 leaves Rare ilvl 30 tier 0 power 7, had 48
-drop 8 leaves Magic ilvl 10 tier 0 power 2, had 48
-drop 9 leaves Epic ilvl 30 tier 1 power 24, had 48
-drop 10 leaves Legendary ilvl 30 tier 0 power 42, had 48
-drop 11 leaves Magic ilvl 50 tier 1 power 2, had 48
-drop 12 wears Epic ilvl 50 tier 2 power 61, had 48
-drop 13 leaves Rare ilvl 20 tier 2 power 18, had 61
-drop 14 leaves Legendary ilvl 30 tier 1 power 60, had 61
-drop 15 leaves Epic ilvl 50 tier 1 power 27, had 61
-drop 16 leaves Magic ilvl 40 tier 0 power 5, had 61
+drop 1 wears Epic ilvl 40 tier 2 power 70, had 0
+drop 2 leaves Rare ilvl 30 tier 0 power 28, had 70
+drop 3 leaves Legendary ilvl 30 tier 0 power 62, had 70
+drop 4 leaves Common ilvl 10 tier 1 power 6, had 70
+drop 5 leaves Legendary ilvl 20 tier 2 power 67, had 70
+drop 6 leaves Common ilvl 30 tier 2 power 11, had 70
+drop 7 leaves Rare ilvl 30 tier 0 power 26, had 70
+drop 8 leaves Magic ilvl 10 tier 0 power 9, had 70
+drop 9 leaves Epic ilvl 30 tier 1 power 52, had 70
+drop 10 leaves Legendary ilvl 30 tier 0 power 65, had 70
+drop 11 leaves Magic ilvl 50 tier 1 power 25, had 70
+drop 12 wears Epic ilvl 50 tier 2 power 81, had 70
+drop 13 leaves Rare ilvl 20 tier 2 power 29, had 81
+drop 14 leaves Legendary ilvl 30 tier 1 power 74, had 81
+drop 15 leaves Epic ilvl 50 tier 1 power 72, had 81
+drop 16 leaves Magic ilvl 40 tier 0 power 19, had 81
