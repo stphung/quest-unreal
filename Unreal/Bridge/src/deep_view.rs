@@ -12,6 +12,8 @@ use quest::{
 use serde_json::{json, Value};
 
 include!(concat!(env!("OUT_DIR"), "/deep_ui.rs"));
+#[cfg(test)]
+pub(crate) const MISSION_CODE: fn(MissionType) -> &'static str = mission_type_code;
 
 const GOLD: u32 = 0xffcf75;
 const MINT: u32 = 0x63d9ad;

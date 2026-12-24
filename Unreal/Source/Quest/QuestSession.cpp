@@ -2,7 +2,10 @@
 #include "HAL/Event.h"
 #include "HAL/Runnable.h"
 #include "HAL/RunnableThread.h"
+#include "QuestContract.h"
 #include "Serialization/JsonSerializer.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogQuest, Log, All);
 
 // Quest is single-threaded. Start, input, step and stop all execute on
 // this one thread, including its thread-local RNG and search state.
@@ -22,10 +25,11 @@ class FQuestSession::FOwner final : public FRunnable
     FEvent *Done = FPlatformProcess::GetSynchEventFromPool(false);
     FRunnableThread *Thread = nullptr;
     void *Library = nullptr;
-    void *(*Start)() = nullptr;
-    const char *(*Input)(void *, const char *, uint64) = nullptr;
-    const char *(*Step)(void *) = nullptr;
-    void (*StopSession)(void *) = nullptr;
+    FQuestStart Start = nullptr;
+    FQuestPoll Input = nullptr;
+    FQuestStep Step = nullptr;
+    FQuestStop StopSession = nullptr;
+    FQuestError Error = nullptr;
     FString Name, Result;
     uint64 Milliseconds = 0;
     double Finished = 0;
@@ -36,6 +40,14 @@ class FQuestSession::FOwner final : public FRunnable
         Action = Next;
         Pending = true;
         Wake->Trigger();
+    }
+
+    // Each failure has its own message. Checks and players see only the log.
+    template <typename Function> bool Bind(Function &Out, const TCHAR *Export)
+    {
+        Out = reinterpret_cast<Function>(FPlatformProcess::GetDllExport(Library, Export));
+        UE_CLOG(!Out, LogQuest, Error, TEXT("Quest bridge has no %s"), Export);
+        return Out != nullptr;
     }
 
   public:
@@ -53,16 +65,24 @@ class FQuestSession::FOwner final : public FRunnable
         const FString Path = FPaths::ProjectDir() / TEXT("Bridge/target") / Profile / TEXT("libquest_bridge.dylib");
         Library = FPlatformProcess::GetDllHandle(*FPaths::ConvertRelativePathToFull(Path));
         if (!Library)
+        {
+            UE_LOG(LogQuest, Error, TEXT("Quest bridge did not load from %s"), *Path);
             return false;
-        Start =
-            reinterpret_cast<decltype(Start)>(FPlatformProcess::GetDllExport(Library, TEXT("quest_start")));
-        StopSession = reinterpret_cast<decltype(StopSession)>(
-            FPlatformProcess::GetDllExport(Library, TEXT("quest_stop")));
-        Step = reinterpret_cast<decltype(Step)>(FPlatformProcess::GetDllExport(Library, TEXT("quest_step")));
-        Input =
-            reinterpret_cast<decltype(Input)>(FPlatformProcess::GetDllExport(Library, TEXT("quest_poll")));
-        if (!Start || !StopSession || !Step || !Input)
+        }
+        FQuestContract Contract = nullptr;
+        if (!Bind(Contract, TEXT("quest_contract")) || !Bind(Error, TEXT("quest_error")) ||
+            !Bind(Start, TEXT("quest_start")) || !Bind(Step, TEXT("quest_step")) ||
+            !Bind(Input, TEXT("quest_poll")) || !Bind(StopSession, TEXT("quest_stop")))
             return false;
+        // Unreal and Rust build separately. Either one can be older than the other.
+        if (Contract() != QuestContract)
+        {
+            UE_LOG(LogQuest, Error,
+                   TEXT("Quest bridge at %s uses another frame contract (%016llx, expected %016llx). ")
+                       TEXT("Rebuild with ./Unreal/play.sh --build"),
+                   *Path, Contract(), QuestContract);
+            return false;
+        }
         Thread = FRunnableThread::Create(this, TEXT("Quest Session"), 8 * 1024 * 1024, TPri_Normal);
         if (!Thread)
             return false;
@@ -89,6 +109,9 @@ class FQuestSession::FOwner final : public FRunnable
                            ? Input(Game, Name.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*Name), Milliseconds)
                            : Step(Game);
             Result = Data ? FString(UTF8_TO_TCHAR(Data)) : FString();
+            // The reason belongs to this thread and lasts until the next call.
+            UE_CLOG(!Data, LogQuest, Error, TEXT("Quest bridge returned no frame. %s"),
+                    UTF8_TO_TCHAR(Error()));
             Finished = FPlatformTime::Seconds();
             Done->Trigger();
         }

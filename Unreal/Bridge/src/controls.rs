@@ -51,7 +51,7 @@ pub struct Screens {
     haven: HavenUiState,
     forge: SoulforgeUiState,
     market: ExchangeUiState,
-    deep: DeepUiState,
+    pub(super) deep: DeepUiState,
     pub(super) loom: LoomUiState,
     debug: DebugMenu,
     surge: Option<ChronoSurgeState>,

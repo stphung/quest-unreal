@@ -1,0 +1,118 @@
+import unittest
+
+import bridge
+import contract
+
+FIELDS = contract.parse('''\
+# A comment
+archetype  ""|"Insect"
+combat?  object
+combat.flash  int
+fish  object|null
+fish.phase  "Casting"|"Reeling"
+hero  string
+hp  int
+maxHP  int
+panel  object
+panel.board  object
+panel.board<Go>.ko  [2]|null
+panel.board<Go>.score  number
+panel.haven  object
+panel.haven.balance  long
+panel.haven.rooms  list
+panel.haven.rooms[]  object
+panel.haven.rooms[].name  string
+panel.haven.vault?  object
+panel.loom  object
+panel.loom.speed  int
+''')
+
+
+def found(file, code, fields=FIELDS, known=()):
+    return "\n".join(contract.problems(fields, {file: code}, set(known)))
+
+
+class ReadsTest(unittest.TestCase):
+    def test_accepts_each_way_that_the_game_reads_a_field(self):
+        self.assertEqual("", found("Haven.cpp", '''
+            N(TEXT("balance")); L(TEXT("rooms"));
+            Room->GetStringField(TEXT("name"));
+            D.TryGetObjectField(TEXT("vault"), Out);
+            Run.Number(TEXT("hp")); Run.Text(TEXT("hero"));
+            for (const TCHAR *Key : {TEXT("hp"), TEXT("maxHP")}) Run.Frame->GetIntegerField(Key);
+        '''))
+
+    def test_refuses_a_renamed_field(self):
+        self.assertIn('Haven.cpp:1: "title": Rust sends no such field',
+                      found("Haven.cpp", 'S(TEXT("title"))'))
+
+    def test_refuses_a_field_of_another_panel(self):
+        self.assertIn('"speed": not in panel.haven. Rust sends it as panel.loom.speed',
+                      found("Haven.cpp", 'N(TEXT("speed"))'))
+
+    def test_refuses_a_panel_field_at_the_top_of_the_frame(self):
+        self.assertIn('"name": not in the top of the frame', found("Meadow.cpp", 'Run.Text(TEXT("name"))'))
+
+    def test_refuses_the_wrong_type(self):
+        self.assertIn('S cannot read list', found("Haven.cpp", 'S(TEXT("rooms"))'))
+
+    def test_refuses_a_large_number_in_an_int(self):
+        self.assertIn('GetIntegerField cannot read long',
+                      found("Haven.cpp", 'D.GetIntegerField(TEXT("balance"))'))
+
+    def test_refuses_an_unguarded_read_of_a_missing_or_null_field(self):
+        for file, code in (("Haven.cpp", 'D.GetObjectField(TEXT("vault"))'),
+                           ("Meadow.cpp", 'Run.Frame->GetObjectField(TEXT("fish"))')):
+            self.assertIn("Use TryGetObjectField", found(file, code))
+
+    def test_refuses_a_name_it_cannot_see(self):
+        self.assertIn("hides which field it reads", found("Haven.cpp", "D.GetStringField(Pick(I))"))
+
+    def test_ignores_comments_and_command_line_options(self):
+        self.assertEqual("", found("Meadow.cpp", '''
+            // GetStringField(TEXT("gone"))
+            /* S(TEXT("gone")) */
+            FParse::Value(FCommandLine::Get(), TEXT("QuestTake="), Name);
+        '''))
+
+    def test_refuses_a_shape_that_no_test_renders(self):
+        self.assertIn("no test ever renders panel.rows[]",
+                      found("Meadow.cpp", "", contract.parse("panel.rows[]  unseen\n")))
+
+
+class WordsTest(unittest.TestCase):
+    def test_refuses_a_word_that_rust_never_sends(self):
+        for code in ('Fish->GetStringField(TEXT("phase")) == TEXT("Reelin")',
+                     'const FString Now = Fish->GetStringField(TEXT("phase"));\nif (Now != TEXT("Reelin"))',
+                     'if (Phase == TEXT("Reelin"))'):
+            self.assertIn('no `phase` is "Reelin". Rust sends Casting, Reeling', found("Meadow.cpp", code))
+            self.assertEqual("", found("Meadow.cpp", code.replace("Reelin", "Reeling")))
+
+    def test_knows_the_boards_and_panels(self):
+        self.assertEqual("", found("Meadow.cpp", 'Kind == TEXT("Go") || Kind == TEXT("haven")'))
+        self.assertIn('no `kind` is "Chess"', found("Meadow.cpp", 'Kind == TEXT("Chess")'))
+
+    def test_refuses_a_name_that_quest_does_not_have(self):
+        code = 'if (Name == TEXT("Storm Reef"))'
+        self.assertIn('"Storm Reef" is not a name in QuestCore', found("RoadLight.cpp", code))
+        self.assertEqual("", found("RoadLight.cpp", code, known=["Storm Reef"]))
+
+
+class BridgeTest(unittest.TestCase):
+    def test_reads_the_type_of_every_export(self):
+        found = bridge.exports('pub unsafe extern "C" fn quest_poll(\n    a: *mut Session,\n    b: u64,\n'
+                               ') -> *const c_char {}\npub extern "C" fn quest_go() {}')
+        self.assertEqual([("quest_poll", ("*mut Session", "u64"), "*const c_char"), ("quest_go", (), None)], found)
+
+    def test_refuses_a_type_without_a_cpp_and_python_equal(self):
+        with self.assertRaisesRegex(SystemExit, "quest_go passes `usize`"):
+            bridge.exports('pub extern "C" fn quest_go(a: usize) {}')
+
+    def test_fingerprints_the_contract_like_the_library(self):
+        # Published FNV-1a values. quest_contract in lib.rs uses the same constants.
+        self.assertEqual(0xCBF29CE484222325, bridge.fingerprint(b""))
+        self.assertEqual(0x85944171F73967E8, bridge.fingerprint(b"foobar"))
+
+
+if __name__ == "__main__":
+    unittest.main()

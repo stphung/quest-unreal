@@ -181,7 +181,7 @@ bool Responded(const FString &Kind, const View &Before, const View &After)
     if (Kind == TEXT("VaultWarden"))
         return After->GetIntegerField(TEXT("moves")) == 1 && TrialPosition(Before, TEXT("hero")) != TrialPosition(After, TEXT("hero"));
     if (Kind == TEXT("ShardFusion"))
-        return After->GetBoolField(TEXT("sliding")) || After->GetIntegerField(TEXT("score")) > 0 ||
+        return After->GetNumberField(TEXT("sliding")) > 0 || After->GetIntegerField(TEXT("score")) > 0 ||
                After->GetIntegerField(TEXT("empty")) < Before->GetIntegerField(TEXT("empty"));
     if (Kind == TEXT("Go"))
         return After->GetArrayField(TEXT("pieces")).ContainsByPredicate(
