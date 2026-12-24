@@ -48,7 +48,7 @@ The equipment room in Haven and the Vault Warden challenge are part of Act I. Ti
 
 ## Build and smoke test
 
-Use Python 3.10 or newer. Cargo needs a populated cache before an offline run.
+Use Python 3.9 or newer. Cargo needs a populated cache before an offline run.
 
 ```sh
 cargo build --locked --manifest-path Unreal/Bridge/Cargo.toml
