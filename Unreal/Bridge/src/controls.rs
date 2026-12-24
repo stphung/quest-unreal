@@ -117,8 +117,9 @@ fn refusal(dir: &Path, personal: bool) -> Option<&'static str> {
         root.is_some_and(|root| root.join("Quest.uproject").exists())
     };
     let real = dir.canonicalize().is_ok_and(|real| beside_project(&real));
-    ((real || beside_project(dir)) && !personal)
-        .then_some("Refused to open personal saves. Use ./Unreal/play.sh to play, and a copy to test.")
+    ((real || beside_project(dir)) && !personal).then_some(
+        "Refused to open personal saves. Use ./Unreal/play.sh to play, and a copy to test.",
+    )
 }
 
 #[test]

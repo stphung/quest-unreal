@@ -200,14 +200,22 @@ impl Folder {
 
     pub fn lock(&self) -> Result<Self, String> {
         let held = Self::open(&self.path)?;
-        // SAFETY: held owns this independent descriptor until the transaction
-        // completes. Closing it releases the advisory lock even on early exit.
-        if self.id != held.id
-            || unsafe { libc::flock(held.fd.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0
-        {
-            return Err("This account is being updated. Reopen it with Tab.".into());
+        let busy = "This account is being updated. Reopen it with Tab.";
+        if self.id != held.id {
+            return Err(busy.into());
         }
-        Ok(held)
+        // Another save holds the lock for milliseconds. So does a program that is
+        // just starting, such as a browser, because it inherits the descriptor.
+        // A refusal stops saving for the rest of the session, so wait for those.
+        for _ in 0..50 {
+            // SAFETY: held owns this independent descriptor until the transaction
+            // completes. Closing it releases the advisory lock even on early exit.
+            if unsafe { libc::flock(held.fd.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+                return Ok(held);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+        Err(busy.into())
     }
 
     pub fn child(&self, name: &OsStr) -> Result<Self, String> {
@@ -483,4 +491,26 @@ impl Drop for Staging<'_> {
             }
         }
     }
+}
+
+#[test]
+fn a_lock_outlasts_a_brief_holder_and_refuses_a_lasting_one() {
+    use std::time::{Duration, Instant};
+    let path = std::env::temp_dir().join(format!("quest-lock-{}", std::process::id()));
+    fs::create_dir_all(&path).unwrap();
+    let account = Folder::open(&path).unwrap();
+    let held = account.lock().unwrap();
+    let brief = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(30));
+        drop(held);
+    });
+    let next = account
+        .lock()
+        .expect("a save waits for a holder that lets go");
+    brief.join().unwrap();
+    let start = Instant::now();
+    assert!(account.lock().is_err());
+    assert!(start.elapsed() < Duration::from_secs(2));
+    drop(next);
+    fs::remove_dir_all(&path).unwrap();
 }
