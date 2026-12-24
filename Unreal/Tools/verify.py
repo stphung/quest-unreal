@@ -37,7 +37,7 @@ LOGS = REPO / "Unreal/Saved/Checks"
 ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9")).expanduser() / "Engine"
 BUILD = ENGINE / "Build/BatchFiles/Mac/Build.sh"
 BLENDER = Path(os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")).expanduser()
-# Everything Git tracks that the editor compiles or loads as rules.
+# Everything Git tracks that the editor compiles or loads as rules, except guides.
 ENGINE_INPUTS = ("Unreal/Source", "Unreal/Config", "Unreal/Quest.uproject", "Unreal/Bridge", "QuestCore")
 PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
 
@@ -420,7 +420,8 @@ def only(names):
 
 def commit_inputs(rev):
     """Name the exact blobs of the engine inputs in a commit or tree."""
-    return sha256(git("ls-tree", "-r", rev, "--", *ENGINE_INPUTS).encode()).hexdigest()
+    blobs = git("ls-tree", "-r", rev, "--", *ENGINE_INPUTS).splitlines()
+    return sha256("\n".join(b for b in blobs if not b.endswith(".md")).encode()).hexdigest()
 
 
 def disk_inputs():
@@ -513,7 +514,7 @@ def pre_push(remote, lines):
         return 1
     status = verify("pre-push", tier("core"), strict=True)
     for commit, (ref, known) in tips.items():
-        if not git("rev-list", "-n1", commit, *known, "--", *ENGINE_INPUTS):
+        if not git("rev-list", "-n1", commit, *known, "--", *ENGINE_INPUTS, ":(exclude,glob)**/*.md"):
             continue
         passed = covered(commit_inputs(commit))
         missing = [c.name for c in tier("engine") if c.name not in passed]
