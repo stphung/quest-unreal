@@ -21,7 +21,7 @@ use quest::{
 };
 use rand::{rngs::StdRng, SeedableRng};
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, fs, os::unix::fs::DirBuilderExt, path::PathBuf};
+use std::{collections::BTreeMap, fs, path::PathBuf};
 
 #[path = "chained_fishing.rs"]
 mod chained_fishing;
@@ -75,7 +75,7 @@ impl Account {
     fn new(s: &Session) -> Self {
         let tmp =
             std::env::temp_dir().join(format!("quest-branch-{:032x}", rand::random::<u128>()));
-        fs::DirBuilder::new().mode(0o700).create(&tmp).unwrap();
+        crate::disk::private_dir(&tmp);
         let home = Self(tmp);
         let dir = home.dir();
         fs::create_dir_all(&dir).unwrap();

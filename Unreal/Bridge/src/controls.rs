@@ -139,7 +139,7 @@ fn only_the_play_command_opens_personal_saves() {
     assert!(refusal(&saves, false).is_some());
     let copy = root.join("copy/Saved/QuestProfiles");
     std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
-    std::os::unix::fs::symlink(&saves, &copy).unwrap();
+    crate::disk::symlink(&saves, &copy).unwrap();
     assert!(refusal(&copy, false).is_some());
     assert!(refusal(&saves, true).is_none());
     std::fs::remove_dir_all(&root).unwrap();

@@ -11,10 +11,16 @@ viewport-tests = []
 crate-type = ["cdylib"]
 
 [dependencies]
-libc = "0.2"
 quest = { package = "quest_presentation", path = "Presentation" }
 rand = "0.10"
 serde_json = { version = "1", features = ["raw_value"] }
+
+# The save folder needs calls that the standard library leaves out.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [profile.dev]
 debug = 0

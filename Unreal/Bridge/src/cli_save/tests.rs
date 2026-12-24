@@ -1,13 +1,10 @@
 //! All paths are synthetic. Only the read-only, versioned compatibility
 //! corpus is read from outside the test's private directory.
-use super::*;
+use super::{storage::identity, *};
+use crate::disk::{allow_writes, assert_mode, private_dir, symlink, unlink_dir};
 use quest::{chrono::Utc, core::paths::with_save_dir, fixtures};
 use rand::{rngs::StdRng, SeedableRng};
-use std::{
-    collections::BTreeMap,
-    fs::DirBuilder,
-    os::unix::fs::{symlink, DirBuilderExt, MetadataExt},
-};
+use std::collections::BTreeMap;
 
 struct Homes {
     tmp: PathBuf,
@@ -17,7 +14,10 @@ struct Homes {
 impl Homes {
     fn new() -> Self {
         let tmp = std::env::temp_dir().join(format!("quest-copy-{:032x}", rand::random::<u128>()));
-        DirBuilder::new().mode(0o700).create(&tmp).unwrap();
+        private_dir(&tmp);
+        // The roster opens the full path there. Compare with the same one.
+        #[cfg(windows)]
+        let tmp = tmp.canonicalize().unwrap();
         let cli = tmp.join("CLI saves");
         let root = tmp.join("QuestProfiles");
         fs::create_dir(&cli).unwrap();
@@ -129,14 +129,14 @@ fn real_cli_account_keeps_exact_bytes_timers_and_all_shared_progress() {
     assert!(!v.to_string().contains("character_id"));
     assert_eq!(fs::read_dir(&homes.root).unwrap().count(), 0);
     let path = homes.publish(&snapshot);
-    assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o700);
+    assert_mode(&path, 0o700);
     let copy = contents(&path);
     assert_eq!(before.len(), copy.len());
     for (name, (source, original)) in &before {
         let (dest, copied) = &copy[name];
         assert_eq!(original, copied);
         assert_ne!(source.id, dest.id);
-        assert_eq!(fs::metadata(path.join(name)).unwrap().mode() & 0o777, 0o600);
+        assert_mode(&path.join(name), 0o600);
     }
     with_save_dir(&path, || {
         let m = CharacterManager::new().unwrap();
@@ -435,16 +435,13 @@ fn private_staging_rollback_exclusive_publish_and_repeated_copies() {
     let s = inspect(&homes.cli).unwrap();
     let root = Folder::open(&homes.root).unwrap();
     fs::create_dir(homes.root.join("import-1")).unwrap();
-    let existing = fs::metadata(homes.root.join("import-1")).unwrap().ino();
+    let existing = identity(&homes.root.join("import-1"));
     let mut stage = Staging::new(&root).unwrap();
     stage.write("lake.json", b"initial").unwrap();
     assert!(stage.write("lake.json", b"replacement").is_err());
     assert!(stage.write("../escape.json", b"escape").is_err());
     assert!(stage.finish("import-1").is_err());
-    assert_eq!(
-        fs::metadata(homes.root.join("import-1")).unwrap().ino(),
-        existing
-    );
+    assert_eq!(identity(&homes.root.join("import-1")), existing);
     assert_eq!(fs::read_dir(&homes.root).unwrap().count(), 1);
     let a = homes.publish(&s);
     let b = homes.publish(&s);
@@ -550,14 +547,14 @@ fn shared_only_cli_account_survives_import_creation_and_reopen() {
     assert!(lobby["notice"].as_str().unwrap().contains("Create a hero"));
     let dir = game.with_files(|_| quest::core::paths::get_quest_dir().unwrap());
     assert_eq!(dir.parent(), Some(homes.root.as_path()));
-    assert_eq!(fs::metadata(&dir).unwrap().mode() & 0o777, 0o700);
+    assert_mode(&dir, 0o700);
     let imported = contents(&dir);
     assert_eq!(imported.len(), original.len());
     for (name, (stamp, data)) in &original {
         let (copy, bytes) = &imported[name];
         assert_ne!(copy.id, stamp.id);
         assert_eq!(bytes, data);
-        assert_eq!(fs::metadata(dir.join(name)).unwrap().mode() & 0o777, 0o600);
+        assert_mode(&dir.join(name), 0o600);
     }
 
     for c in "Rowan".chars() {
@@ -843,7 +840,7 @@ fn terminal_roots_remain_protected_when_reviewing_another_export() {
                 true
             );
             let alias = temp.join("moving");
-            fs::remove_file(&alias).unwrap();
+            unlink_dir(&alias);
             symlink(&workspace, &alias).unwrap();
             let blocked = press(&mut game, "Enter");
             let pane = &blocked["panel"]["accounts"];
@@ -903,6 +900,7 @@ fn terminal_roots_remain_protected_when_reviewing_another_export() {
             .current_dir(&temp)
             .env(CHILD, scenario)
             .env("HOME", &temp)
+            .env("USERPROFILE", &temp)
             .env("QUEST_DIR", project.join("Saved/QuestProfiles"))
             .env("QUEST_UNREAL_SAVE", "1")
             .env("QUEST_UNREAL_ROSTER", "1")
@@ -1144,7 +1142,7 @@ fn playing_the_import_reserializes_all_five_shared_files_in_the_copy_only() {
         assert_eq!(quest::loom::load_loom().persistent.shuttles.len(), 1);
     });
     for path in fs::read_dir(copied).unwrap() {
-        assert_eq!(path.unwrap().metadata().unwrap().mode() & 0o777, 0o600);
+        assert_mode(&path.unwrap().path(), 0o600);
     }
     assert_eq!(original, contents(&homes.cli));
     assert!(contents(&homes.root).is_empty());
@@ -1602,10 +1600,10 @@ fn linked_selection_marker_is_neither_read_nor_replaced() {
             .as_str()
             .unwrap()
             .contains("previous copy"));
-        let before = fs::symlink_metadata(&to).unwrap();
+        let before = identity(&to);
         let copied = import(&mut s);
         assert!(copied.join("helm.json").exists());
-        assert_eq!(fs::symlink_metadata(&to).unwrap().ino(), before.ino());
+        assert_eq!(identity(&to), before);
         assert_eq!(fs::read(&from).unwrap(), b"import-1");
         fs::remove_file(&to).unwrap();
     }
@@ -1839,8 +1837,7 @@ fn interrupted_save_recovers_each_cut() {
         let start = m.load_character("iris_frost.json").unwrap();
         interrupt(&root, "save", writes);
         assert!(stale.check().is_err()); // even before the first install
-        let marker = fs::metadata(root.join(PENDING)).unwrap();
-        assert_eq!(marker.mode() & 0o077, 0);
+        assert_mode(&root.join(PENDING), 0o600);
         if writes == 2 {
             interrupt(&root, "recover", 1); // an interrupted recovery is repeatable
         }
@@ -1873,11 +1870,6 @@ fn later(game: &mut crate::Session, seconds: u64) {
 fn level(path: &Path) -> u64 {
     let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     saved["character_level"].as_u64().unwrap()
-}
-fn allow_writes(root: &Path, allowed: bool) {
-    use std::os::unix::fs::PermissionsExt;
-    let mode = if allowed { 0o700 } else { 0o500 };
-    fs::set_permissions(root, fs::Permissions::from_mode(mode)).unwrap();
 }
 
 #[test]
@@ -2049,7 +2041,7 @@ fn interrupted_saves_refuse_conflicts_before_any_further_install() {
             }
             "directory" => {
                 fs::rename(&scratch, root.join("other")).unwrap();
-                DirBuilder::new().mode(0o700).create(&scratch).unwrap();
+                private_dir(&scratch);
             }
             "marker" => fs::write(&marker, b"{").unwrap(),
             "escape" => edit(&marker, |v| v[4][1][0] = json!("../achievements.json")),
@@ -2075,7 +2067,7 @@ fn interrupted_stage_without_a_marker_is_never_adopted_or_removed() {
     let path = homes
         .root
         .join(".quest-save-00000000000000000000000000000000");
-    DirBuilder::new().mode(0o700).create(&path).unwrap();
+    private_dir(&path);
     fs::copy(homes.save("Fern"), path.join("fern.json")).unwrap();
     let before = contents(&path);
     assert!(Writable::open(&homes.root)
