@@ -37,12 +37,20 @@ WARDROBE = {
 }
 
 
+def pairs(left, right):
+    """zip(strict=True) needs Python 3.10. A short row must still fail, never drop an item."""
+    left, right = tuple(left), tuple(right)
+    if len(left) != len(right):
+        raise ValueError(f"{len(left)} entries against {len(right)}")
+    return zip(left, right)
+
+
 def wardrobe(src):
     """Set up the same item combinations for motion and close camera review."""
     suits = {}
     for outfit, models in WARDROBE.items():
         shot = deepcopy(src)
-        for row, item in zip(shot["equipment"], models or [""] * 7, strict=True):
+        for row, item in pairs(shot["equipment"], models or [""] * 7):
             # Outfit labels are independent of the rarity strings sent by Quest.
             if outfit == "Lancer":
                 rarity = "Legendary" if item == "Spear" else "Rare"
@@ -137,8 +145,8 @@ def record(move, port, reuse):
 def angle_error(poses, frame, single_edge):
     """Angle between the fitted edge and transverse tip travel, measured in world space."""
     p = poses[frame]
-    travel = [b - a for a, b in zip(poses[frame - 1].tip, poses[frame + 1].tip, strict=True)]
-    along, across = (sum(a * b for a, b in zip(travel, axis, strict=True)) for axis in (p.bevel, p.side))
+    travel = [b - a for a, b in pairs(poses[frame - 1].tip, poses[frame + 1].tip)]
+    along, across = (sum(a * b for a, b in pairs(travel, axis)) for axis in (p.bevel, p.side))
     # A stationary or purely axial tip would make atan2(0, 0) appear aligned.
     if math.hypot(along, across) < 1:
         return 180.

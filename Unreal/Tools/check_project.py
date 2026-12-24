@@ -92,9 +92,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--built", action="store_true", help="also verify local Blender and Unreal outputs")
     args = parser.parse_args()
-    pin = git("rev-parse", "HEAD:QuestCore")
+    # The staged pin, so that the commit moving it can be checked before it exists.
+    pin = git("rev-parse", ":QuestCore")
     require(git("-C", "QuestCore", "rev-parse", "HEAD") == pin,
-            "Run git submodule update --init QuestCore to load the pinned rules.")
+            "QuestCore is not at its pin. Run git submodule update --init QuestCore to load the "
+            "pinned rules, or stage QuestCore to move the pin.")
     print(f"Quest revision {pin}")
     check_fittings.check_names()
     project = json.loads((ROOT / "Quest.uproject").read_text())
