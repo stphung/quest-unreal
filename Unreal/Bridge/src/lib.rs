@@ -457,7 +457,7 @@ pub extern "C" fn quest_start() -> *mut Session {
     match failure::catch(start) {
         Some(Some(session)) => session,
         Some(None) => {
-            failure::set("Quest refused the save folder, or could not read an account in it.");
+            failure::set_if_unknown("Quest could not read an account in the save folder.");
             std::ptr::null_mut()
         }
         None => std::ptr::null_mut(),

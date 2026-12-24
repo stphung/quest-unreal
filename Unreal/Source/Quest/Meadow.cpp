@@ -576,7 +576,7 @@ void AMeadowHUD::BeginPlay()
         LastRealtime = LastStep = FPlatformTime::Seconds();
     }
     else
-        UE_LOG(LogTemp, Error, TEXT("Quest bridge missing. Run Unreal/play.sh to build the Rust session."));
+        UE_LOG(LogTemp, Error, TEXT("Quest did not start. An earlier LogQuest line says why."));
 }
 
 void AMeadowHUD::Dress()
@@ -1915,7 +1915,12 @@ void AMeadowHUD::Tick(float Dt)
     }
     if (!Ready)
     {
-        if (Reviewing || FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")))
+        // Nobody watches these runs. Waiting here would last until their timeout.
+        bool Unattended = Reviewing || FParse::Param(FCommandLine::Get(), TEXT("QuestCheck"));
+#if !UE_BUILD_SHIPPING
+        Unattended |= !ProbeMode.IsEmpty();
+#endif
+        if (Unattended)
             FPlatformMisc::RequestExit(false);
         return;
     }

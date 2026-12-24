@@ -1,6 +1,6 @@
 //! In-memory adaptation of Quest's screens. The original input handlers decide
 //! what a key means, including inside a challenge or a prestige confirmation.
-use super::{cli_save, profiles::Profiles, Session};
+use super::{cli_save, failure, profiles::Profiles, Session};
 use quest::{
     achievements, challenges,
     character::manager::CharacterManager,
@@ -33,6 +33,7 @@ use quest::{
 use serde_json::{json, Value};
 use std::{
     collections::VecDeque,
+    path::Path,
     time::{Duration, Instant},
 };
 
@@ -104,6 +105,42 @@ impl Screens {
     }
 }
 
+/// Why this folder must not be opened. Tests and tools use a copy in another
+/// place. Only the play command may open the heroes saved beside the project.
+fn refusal(dir: &Path, personal: bool) -> Option<&'static str> {
+    if !dir.ends_with("Saved/QuestProfiles") {
+        return Some("QUEST_DIR must end in Saved/QuestProfiles.");
+    }
+    // The folder may not exist yet, or be a link to the real one.
+    let beside_project = |dir: &Path| {
+        let root = dir.ancestors().nth(2);
+        root.is_some_and(|root| root.join("Quest.uproject").exists())
+    };
+    let real = dir.canonicalize().is_ok_and(|real| beside_project(&real));
+    ((real || beside_project(dir)) && !personal)
+        .then_some("Refused to open personal saves. Use ./Unreal/play.sh to play, and a copy to test.")
+}
+
+#[test]
+fn only_the_play_command_opens_personal_saves() {
+    let root = std::env::temp_dir().join(format!("quest-refusal-{}", std::process::id()));
+    let saves = root.join("game/Saved/QuestProfiles");
+    std::fs::create_dir_all(root.join("game")).unwrap();
+    assert!(refusal(&root, true).is_some());
+    assert!(refusal(&saves, false).is_none());
+    std::fs::write(root.join("game/Quest.uproject"), "").unwrap();
+    // Before the first save, once it exists, and through a link from a copy.
+    assert!(refusal(&saves, false).is_some());
+    std::fs::create_dir_all(&saves).unwrap();
+    assert!(refusal(&saves, false).is_some());
+    let copy = root.join("copy/Saved/QuestProfiles");
+    std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&saves, &copy).unwrap();
+    assert!(refusal(&copy, false).is_some());
+    assert!(refusal(&saves, true).is_none());
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 include!(concat!(env!("OUT_DIR"), "/tally.rs"));
 impl Session {
     #[allow(clippy::needless_borrow)]
@@ -128,7 +165,9 @@ impl Session {
             return Some(());
         }
         let dir = std::env::var("QUEST_DIR").ok()?;
-        if !std::path::Path::new(&dir).ends_with("Saved/QuestProfiles") {
+        let personal = std::env::var("QUEST_PERSONAL_SAVE").as_deref() == Ok("1");
+        if let Some(reason) = refusal(Path::new(&dir), personal) {
+            failure::set(reason);
             return None;
         }
         if std::env::var("QUEST_UNREAL_ROSTER").as_deref() == Ok("1") {

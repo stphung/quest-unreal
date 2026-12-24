@@ -15,6 +15,13 @@ pub(crate) fn set(reason: &str) {
     REASON.set(reason);
 }
 
+/// Keep a more specific reason if there is one.
+pub(crate) fn set_if_unknown(reason: &str) {
+    if REASON.with_borrow(|known| known.is_empty()) {
+        set(reason);
+    }
+}
+
 pub(crate) fn text() -> *const c_char {
     REASON.with_borrow(|reason| reason.as_ptr())
 }
@@ -41,12 +48,9 @@ pub(crate) fn catch<T>(call: impl FnOnce() -> T) -> Option<T> {
     match catch_unwind(AssertUnwindSafe(call)) {
         Ok(value) => Some(value),
         Err(cause) => {
-            let known = REASON.with_borrow(|reason| !reason.is_empty());
-            if !known {
-                let text = cause.downcast_ref::<String>().map(String::as_str);
-                let text = text.or(cause.downcast_ref::<&str>().copied());
-                set(text.unwrap_or("The Rust library stopped without a reason."));
-            }
+            let text = cause.downcast_ref::<String>().map(String::as_str);
+            let text = text.or(cause.downcast_ref::<&str>().copied());
+            set_if_unknown(text.unwrap_or("The Rust library stopped without a reason."));
             None
         }
     }
