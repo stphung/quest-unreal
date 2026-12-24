@@ -17,6 +17,8 @@ mod failure;
 mod forge_view;
 #[cfg(test)]
 mod gallery;
+#[cfg(test)]
+mod golden;
 mod haven_view;
 mod journal;
 mod loom_view;
@@ -26,6 +28,8 @@ mod profiles;
 mod receipt;
 #[cfg(test)]
 mod regression;
+#[cfg(test)]
+mod upstream;
 #[cfg(feature = "viewport-tests")]
 mod viewport;
 use quest::{

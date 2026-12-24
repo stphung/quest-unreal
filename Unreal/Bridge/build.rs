@@ -1,29 +1,49 @@
 //! A few rules still live inside Quest's terminal loop. Compile those blocks
 //! directly so that a change in the original cannot silently fork the balance.
 //! If the loop is reorganized, fail the build until these boundaries are reviewed.
-use std::{env, fs, path::PathBuf};
+#[path = "src/upstream.rs"]
+mod upstream;
+use std::{cell::RefCell, collections::BTreeSet, env, fs, path::PathBuf};
+use upstream::{Pick, Source, QUEST};
 
-fn section<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
-    let pos = source
-        .find(start)
-        .unwrap_or_else(|| panic!("Quest moved {start}"));
-    source[pos..]
-        .split_once(end)
-        .unwrap_or_else(|| panic!("Quest moved {end}"))
-        .0
-        .trim()
+thread_local! {
+    // Everything cut below, for the comparison with upstream.lock.
+    static COMPILED: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+}
+
+// A file is read on behalf of the bridge source that includes the result, so
+// that a change upstream names the code to review.
+fn read(file: &str, user: &str) -> Source {
+    println!("cargo:rerun-if-changed={QUEST}{file}");
+    Source::read(file, user).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn cut(source: &Source, pick: Pick, start: &str, end: &str) -> Source {
+    source.cut(pick, start, end).unwrap_or_else(|e| {
+        panic!("{e}. Review the new source and correct the anchor in Unreal/Bridge/build.rs")
+    })
+}
+
+// Narrow the search without compiling the surrounding function.
+fn scope(source: &Source, start: &str, end: &str) -> Source {
+    cut(source, Pick::Only, start, end)
+}
+
+fn pick(source: &Source, pick: Pick, start: &str, end: &str) -> Source {
+    let block = cut(source, pick, start, end);
+    COMPILED.with_borrow_mut(|all| all.insert(block.entry("compile")));
+    block
+}
+
+fn section(source: &Source, start: &str, end: &str) -> Source {
+    pick(source, Pick::Only, start, end)
 }
 
 // Use Quest's private display helpers alongside its public graph. The
 // overlay renderer remains the only owner of refresh, selection and time.
 fn loom_helpers(output: &std::path::Path) {
-    let read = |name: &str| {
-        let file = format!("../../QuestCore/src/ui/{name}.rs");
-        println!("cargo:rerun-if-changed={file}");
-        fs::read_to_string(file).unwrap()
-    };
-    let scene = read("loom_scene");
-    let graph = read("loom_graph");
+    let scene = read("src/ui/loom_scene.rs", "src/loom_view.rs");
+    let graph = read("src/ui/loom_graph.rs", "src/loom_view.rs");
     let names = section(&scene, "fn resource_name(", "fn source_name(");
     let gauges = section(
         &graph,
@@ -102,12 +122,11 @@ fn recipe_window(build: &BuildState, cursor_row: usize, avail_h: usize) -> std::
 // Keep the Storm Leviathan's illustrated health and narrative in step
 // with the fishing scene. These display helpers are private in Quest.
 fn decision_helpers(output: &std::path::Path) {
-    let fishing = "../../QuestCore/src/ui/fishing_scene.rs";
-    let prestige = "../../QuestCore/src/ui/stats_prestige.rs";
-    println!("cargo:rerun-if-changed={fishing}");
-    println!("cargo:rerun-if-changed={prestige}");
-    let stages = fs::read_to_string(fishing).unwrap();
-    let numerals = fs::read_to_string(prestige).unwrap();
+    let stages = read("src/ui/fishing_scene.rs", "src/decision_view.rs");
+    let numerals = read(
+        "src/ui/stats_prestige.rs",
+        "src/decision_view.rs, src/journal.rs",
+    );
     let encounters = section(
         &stages,
         "struct LeviathanEncounterData {",
@@ -126,9 +145,7 @@ fn decision_helpers(output: &std::path::Path) {
 
     // Keep Journey's visible horizon, boss completion and first unmet gates
     // identical to the terminal HUD, including after prestige resets.
-    let stats_path = "../../QuestCore/src/ui/stats_panel.rs";
-    println!("cargo:rerun-if-changed={stats_path}");
-    let stats = fs::read_to_string(stats_path).unwrap();
+    let stats = read("src/ui/stats_panel.rs", "src/journal.rs");
     let counts = section(
         &stats,
         "let fracture_cap = game_state.cached_fracture_zone_cap;",
@@ -155,20 +172,14 @@ fn decision_helpers(output: &std::path::Path) {
 // Compile only read-only display fragments, so their thresholds, ranges,
 // archetype guidance and countdowns do not become independent balance tables.
 fn deep_helpers(output: &std::path::Path) {
-    let read = |name: &str| {
-        let file = format!("../../QuestCore/src/ui/deep_{name}.rs");
-        println!("cargo:rerun-if-changed={file}");
-        fs::read_to_string(file).unwrap()
-    };
-    let missions = read("missions");
-    let roster = read("roster");
-    let layers = read("layers");
-    let events = read("events");
-    let shared = read("shared");
-    let scene = read("scene");
-    let input = "../../QuestCore/src/input/deep_input.rs";
-    println!("cargo:rerun-if-changed={input}");
-    let inputs = fs::read_to_string(input).unwrap();
+    let read = |name: &str| read(&format!("src/{name}.rs"), "src/deep_view.rs");
+    let missions = read("ui/deep_missions");
+    let roster = read("ui/deep_roster");
+    let layers = read("ui/deep_layers");
+    let events = read("ui/deep_events");
+    let shared = read("ui/deep_shared");
+    let scene = read("ui/deep_scene");
+    let inputs = read("input/deep_input");
     let mut code = String::new();
     for (source, names) in [
         (&missions, "quality_display_name quality_display_color risk_label risk_color mission_type_label mission_type_code mission_callsign mission_urgency_badge mission_type_hint"),
@@ -179,18 +190,20 @@ fn deep_helpers(output: &std::path::Path) {
         (&inputs, "hub_active_display_order"),
     ] {
         for name in names.split_whitespace() {
-            code.push_str(section(source, &format!("fn {name}("), "\n}"));
+            code.push_str(&section(source, &format!("fn {name}("), "\n}"));
             code.push_str("\n}\n");
         }
     }
-    let summary = &missions[missions.find("fn render_squad_summary_panel(").unwrap()..];
-    let power = section(summary, "let squad_power:", "let mut row =");
-    let forecast = section(summary, "let ratio = if min", "let power_str =");
-    let reward = section(summary, "let base = base_marks_earned(", "put_text(");
-    let threat = section(&layers, "let threat_label = match tier", "let threat_w")
+    let summary = scope(&missions, "fn render_squad_summary_panel(", "\n}");
+    let power = section(&summary, "let squad_power:", "let mut row =");
+    let forecast = section(&summary, "let ratio = if min", "let power_str =");
+    let reward = section(&summary, "let base = base_marks_earned(", "put_text(");
+    let threat = section(&layers, "let threat_label = match tier", "let threat_w");
+    let threat = threat
         .trim_start_matches("let threat_label = ")
         .trim_end_matches(';');
-    let refresh = section(&roster, "let refresh_secs =", "let capacity_color")
+    let refresh = section(&roster, "let refresh_secs =", "let capacity_color");
+    let refresh = refresh
         .trim_start_matches("let refresh_secs = ")
         .trim_end_matches(';');
     let promotion = section(
@@ -198,7 +211,8 @@ fn deep_helpers(output: &std::path::Path) {
         "let flat_delta = target.flat_bonus()",
         "let stats_str =",
     );
-    let tribute = section(&scene, "let flavor = match *level", "lines.push(")
+    let tribute = section(&scene, "let flavor = match *level", "lines.push(");
+    let tribute = tribute
         .trim_start_matches("let flavor = ")
         .trim_end_matches(';');
     let best = section(&roster, "let best_same_arch =", "if let Some(best)");
@@ -206,7 +220,8 @@ fn deep_helpers(output: &std::path::Path) {
     // The terminal tooltip says 30 minutes. The real event resolver uses
     // AUTO_RESOLVE_TIMEOUT_HOURS, so source the countdown period there.
     let remaining = section(&events, "let seconds_since_fired =", "let pulse_on");
-    let consequence = section(&events, "let consequence =", "let tag =")
+    let consequence = section(&events, "let consequence =", "let tag =");
+    let consequence = consequence
         .trim_start_matches("let consequence = ")
         .trim_end_matches(';');
     code.push_str(&format!(
@@ -260,11 +275,7 @@ fn consequence(choice:&EventChoice) -> String {{
 // Project the source's actual Exchange availability, reveal timings and
 // countdown labels. No second RNG, spending path or animation clock.
 fn exchange_helpers(output: &std::path::Path) {
-    let read = |file: &str| {
-        let file = format!("../../QuestCore/src/{file}.rs");
-        println!("cargo:rerun-if-changed={file}");
-        fs::read_to_string(file).unwrap()
-    };
+    let read = |name: &str| read(&format!("src/{name}.rs"), "src/exchange_view.rs");
     let scene = read("ui/stormglass_scene");
     let input = read("input/stormglass_input");
     let fx = read("ui/scene_fx");
@@ -299,8 +310,8 @@ fn exchange_helpers(output: &std::path::Path) {
         "let items: [(&str, String, bool);",
         "let menu_start_row",
     );
-    let description =
-        section(&scene, "match exchange_ui.selected_item", "let desc_area").trim_end_matches(';');
+    let description = section(&scene, "match exchange_ui.selected_item", "let desc_area");
+    let description = description.trim_end_matches(';');
     let grade = section(
         &scene,
         "fn sigil_grade_color(",
@@ -316,40 +327,40 @@ fn exchange_helpers(output: &std::path::Path) {
         "let base_ticks = (summary.ticks_total",
         "let detail_row =",
     );
-    let rank = section(&input, "state.fishing.rank >= ", "=>")
-        .trim_start_matches("state.fishing.rank >= ");
+    let rank = section(&input, "state.fishing.rank >= ", "=>");
+    let rank = rank.trim_start_matches("state.fishing.rank >= ");
     let hash = section(&fx, "pub fn hash2d(", "pub fn lerp_channel(");
     let scramble = section(
         &scene,
         "fn scramble_trial_name(",
         "fn render_trial_option_rows(",
     );
-    let trial = section(
+    let trial = scope(
         &scene,
         "fn render_invoke_rolling_phase2(",
         "fn render_invoke_rolling_phase3(",
     );
-    let trial_delay = section(trial, "let stagger_ms:", "for (i, trial)");
-    let trial_text = section(trial, "let row_elapsed =", "let fg_rgb =");
-    let etch = section(
+    let trial_delay = section(&trial, "let stagger_ms:", "for (i, trial)");
+    let trial_text = section(&trial, "let row_elapsed =", "let fg_rgb =");
+    let etch = scope(
         &scene,
         "fn render_rolling_phase2(",
         "fn render_rolling_phase3(",
     );
-    let etch_delay = section(etch, "let stagger_ms:", "for (i, choice)");
+    let etch_delay = section(&etch, "let stagger_ms:", "for (i, choice)");
     let etch_text = section(
-        etch,
+        &etch,
         "let icon = sigil.effect.icon();",
         "// Match slots col:",
     )
     .replace("continue;", "return None;");
-    let reveal = section(
+    let reveal = scope(
         &scene,
         "fn render_rolling_phase3(",
         "fn render_rolling_phase4(",
     );
-    let reveal_delay = section(reveal, "let stagger_ms:", "for (i, choice)");
-    let reveal_fade = section(reveal, "let grade_start =", "let value_str =");
+    let reveal_delay = section(&reveal, "let stagger_ms:", "for (i, choice)");
+    let reveal_fade = section(&reveal, "let grade_start =", "let value_str =");
     let helpers = format!(
         r#"
 {now}
@@ -404,13 +415,8 @@ fn reveal_amount(i:usize,phase_elapsed:u128)->Option<f64>{{
 
 // Read display-only data private to the terminal. Animation timing stays
 // anchored to the exact main-loop block included for Soulforge settlement.
-fn haven_forge_helpers(output: &std::path::Path, forge: &str) {
-    let read = |name: &str| {
-        let file = format!("../../QuestCore/src/ui/{name}.rs");
-        println!("cargo:rerun-if-changed={file}");
-        fs::read_to_string(file).unwrap()
-    };
-    let scene = read("haven_scene");
+fn haven_forge_helpers(output: &std::path::Path) {
+    let scene = read("src/ui/haven_scene.rs", "src/haven_view.rs");
     let badge = section(&scene, "fn highest_haven_badge(", "/// Paint a stone-toned");
     let open = section(&scene, "const OPEN_FX_MS:", ";");
     let bonuses = section(&scene, "let bonus_types =", "let mut first");
@@ -443,26 +449,33 @@ fn vault_bonus(base_power: u32, enhancement_levels: &[u8; 7], i: usize) -> u32 {
     )
     .unwrap();
 
-    let effects = read("soulforge_effects");
-    let slots = read("soulforge_slots");
+    let read = |name: &str| read(&format!("src/{name}.rs"), "src/forge_view.rs");
+    let effects = read("ui/soulforge_effects");
+    let slots = read("ui/soulforge_slots");
+    let forge = scope(
+        &read("main"),
+        "// Advance soulforge animation",
+        "// Auto-save every 30 seconds",
+    );
     let flavor = section(&slots, "let flavor_lines =", "let pulse_t =");
     let strike = section(&effects, "let is_strike =", "let hammer_raised");
     let glow = section(&effects, "let strike_ticks:", "let anvil_rgb");
     let shake = section(&effects, "let shake_offset:", "let failed_text");
-    let spark_lifetime = section(&effects, "if age > ", " {")
-        .strip_prefix("if age > ")
-        .unwrap();
-    let flash = section(&effects, "let title_color = if ", " {")
-        .strip_prefix("let title_color = if ")
-        .unwrap();
-    let hammer = section(forge, "if soulforge_ui.animation_tick >= ", " {")
+    let spark_lifetime = section(&effects, "if age > ", " {");
+    let spark_lifetime = spark_lifetime.strip_prefix("if age > ").unwrap();
+    let flash = section(&effects, "let title_color = if ", " {");
+    let flash = flash.strip_prefix("let title_color = if ").unwrap();
+    let hammer = section(&forge, "if soulforge_ui.animation_tick >= ", " {");
+    let hammer = hammer
         .strip_prefix("if soulforge_ui.animation_tick >= ")
         .unwrap();
+    // The roll sets the same phase before the arm that times its result.
     let result_ticks = |phase: &str| {
-        let (_, source) = forge.rsplit_once(phase).unwrap();
-        section(source, "if soulforge_ui.animation_tick < ", "=>")
-            .strip_prefix("if soulforge_ui.animation_tick < ")
-            .unwrap()
+        let arm = pick(&forge, Pick::Last, phase, "=>");
+        let (_, ticks) = arm
+            .split_once("if soulforge_ui.animation_tick < ")
+            .unwrap_or_else(|| panic!("Quest moved the length of {phase}"));
+        ticks.to_owned()
     };
     let success = result_ticks("input::SoulforgePhase::ResultSuccess");
     let failure = result_ticks("input::SoulforgePhase::ResultFailure");
@@ -508,12 +521,10 @@ fn main() {
     exchange_helpers(&output);
     deep_helpers(&output);
     decision_helpers(&output);
-    println!("cargo:rerun-if-changed=../../QuestCore/src/main.rs");
-    println!("cargo:rerun-if-changed=../../QuestCore/src/main_helpers/update.rs");
+    haven_forge_helpers(&output);
     // The art test enumerates the actual name tables, including the
     // dungeon suffixes private to the original random name generator.
-    println!("cargo:rerun-if-changed=../../QuestCore/src/combat/enemy_generation.rs");
-    let roster = fs::read_to_string("../../QuestCore/src/combat/enemy_generation.rs").unwrap();
+    let roster = read("src/combat/enemy_generation.rs", "src/gallery.rs");
     let lists = section(
         &roster,
         "fn get_zone_enemy_prefixes(",
@@ -523,28 +534,23 @@ fn main() {
     fs::write(output.join("roster.rs"), format!("{lists}\nfn dungeon_words() -> (Vec<&'static str>,Vec<&'static str>,Vec<&'static str>) {{ {dungeon} (prefixes.to_vec(),roots.to_vec(),suffixes.to_vec()) }}")).unwrap();
     // The original input handler owns this dismissal delay. The board uses
     // it only to show when the next keypress will return to the adventure.
-    let input = "../../QuestCore/src/input/minigame_input.rs";
-    println!("cargo:rerun-if-changed={input}");
-    let handler = fs::read_to_string(input).unwrap();
+    let handler = read("src/input/minigame_input.rs", "src/boards.rs");
     let cooldown = section(&handler, "const GAME_OVER_COOLDOWN:", ";");
     fs::write(output.join("result_time.rs"), format!("{cooldown};")).unwrap();
-    let terminal = fs::read_to_string("../../QuestCore/src/main.rs").unwrap();
+    let terminal = read("src/main.rs", "src/controls.rs");
     // Keep the wall-clock gap test in sync with the terminal's suspension
     // detector. Its tick timers and save destinations belong to the host.
-    let suspended = section(&terminal, "if elapsed_since_save > ", "&& !matches!(")
-        .strip_prefix("if ")
-        .unwrap();
+    let suspended = section(&terminal, "if elapsed_since_save > ", "&& !matches!(");
+    let suspended = suspended.strip_prefix("if ").unwrap();
     fs::write(output.join("suspended.rs"), suspended).unwrap();
-    let loader = fs::read_to_string("../../QuestCore/src/main_helpers/update.rs").unwrap();
-    let slots = loader
-        .lines()
-        .find(|s| s.trim().starts_with("let has_create_slot = "))
-        .unwrap();
+    let select = read("src/main_helpers/update.rs", "src/profiles.rs");
+    let slots = section(&select, "let has_create_slot = ", ";");
     fs::write(
         output.join("slots.rs"),
-        format!("{{{slots}has_create_slot}}"),
+        format!("{{    {slots};has_create_slot}}"),
     )
     .unwrap();
+    let loader = read("src/main_helpers/update.rs", "src/controls.rs");
     let surge_tally = section(
         &terminal,
         "fn tally_chrono_surge_events(",
@@ -570,25 +576,21 @@ fn main() {
         &terminal,
         "// Queue discovery/encounter overlays",
         "last_tick = Instant::now();",
-    )
-    .strip_suffix('}')
-    .unwrap();
+    );
     let forge = section(
         &terminal,
         "// Advance soulforge animation",
         "// Auto-save every 30 seconds",
-    )
-    .strip_suffix('}')
-    .unwrap();
-    haven_forge_helpers(&output, forge);
+    );
     for (file, code) in [
-        ("tally", surge_tally),
-        ("skip", skip),
-        ("milestone", milestone),
-        ("load", load),
-        ("resume", after),
-        ("queue", queue),
-        ("forge", forge),
+        ("tally", &*surge_tally),
+        ("skip", &skip),
+        ("milestone", &milestone),
+        ("load", &load),
+        ("resume", &after),
+        // Both blocks end with the brace that closes the surrounding check.
+        ("queue", queue.strip_suffix('}').unwrap()),
+        ("forge", forge.strip_suffix('}').unwrap()),
     ] {
         let adapted = code.replace("crate::", "quest::");
         // Replace only the binary's save/history callback. A capture has no
@@ -610,4 +612,6 @@ fn main() {
         };
         fs::write(output.join(format!("{file}.rs")), adapted).unwrap();
     }
+    let compiled = COMPILED.take().into_iter().collect::<Vec<_>>().join("\n");
+    fs::write(output.join("upstream.txt"), compiled + "\n").unwrap();
 }

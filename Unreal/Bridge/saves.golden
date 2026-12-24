@@ -1,0 +1,118 @@
+# What Quest writes to disk, as last accepted. A difference can lock players out of a save.
+# Do not edit. A person reviews every difference before it is accepted with
+# QUEST_BLESS=saves cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml golden
+
+# Names that a hero cannot have. An existing hero with one of them stops loading
+reserved achievements
+reserved deep
+reserved enhancement
+reserved haven
+
+# Versions written to the files
+version hero 2
+version loom 2
+
+# Files next to the hero. Unreal leaves the Act II ones out
+file achievements.json
+file deep.json
+file enhancement.json
+file golden_hero.json
+file haven.json
+file loom.json
+file voyage.json
+file colony.json
+
+# What each file stores
+achievements expanse_cycles_completed
+achievements highest_deep_layer
+achievements highest_fishing_rank
+achievements highest_guild_rank
+achievements highest_level
+achievements highest_prestige_rank
+achievements pilgrims_hailed_mask
+achievements progress
+achievements selected_title
+achievements souls_lost_lifetime
+achievements total_bosses_defeated
+achievements total_deep_missions_completed
+achievements total_dungeons_completed
+achievements total_fish_caught
+achievements total_kills
+achievements total_minigame_wins
+achievements total_souls_delivered
+achievements ui_border_style
+achievements unlocked
+achievements waypoints_docked_mask
+achievements zones_fully_cleared
+deep persistent
+deep persistent.deepest_layer_reached
+deep persistent.discovered
+deep persistent.first_orders_queued
+deep persistent.fracture_zone_cap
+deep persistent.gateway_opened
+deep persistent.generation_counter
+deep persistent.generation_records
+deep persistent.guild_rank
+deep persistent.guild_upgrade_cost
+deep persistent.layers
+deep persistent.merc_id_counter
+deep persistent.mission_id_counter
+deep persistent.pending_fracture_region_unlock
+deep persistent.power_core_last_granted
+deep prestige
+deep prestige.active_missions
+deep prestige.available_missions
+deep prestige.generation_number
+deep prestige.pending_results
+deep prestige.pool_refreshed_at
+deep prestige.recruit_pool
+deep prestige.roster
+deep prestige.total_marks_earned
+deep prestige.total_mercs_lost
+deep prestige.total_missions_completed
+deep prestige.warband_log
+deep prestige.warband_marks
+enhancement discovered
+enhancement highest_level_reached
+enhancement levels
+enhancement total_attempts
+enhancement total_failures
+enhancement total_successes
+golden_hero active_dungeon
+golden_hero ascension_level
+golden_hero attributes
+golden_hero character_id
+golden_hero character_level
+golden_hero character_name
+golden_hero character_xp
+golden_hero combat_state
+golden_hero equipment
+golden_hero fishing
+golden_hero last_crossing_complete
+golden_hero last_save_time
+golden_hero play_time_seconds
+golden_hero prestige_rank
+golden_hero storm_sigils
+golden_hero stormglass
+golden_hero stormglass_discovered
+golden_hero total_prestige_count
+golden_hero version
+golden_hero vessel_arrived
+golden_hero vessel_launched
+golden_hero vessel_signal_discovered
+golden_hero vessel_transition_played
+golden_hero zone_progression
+haven discovered
+haven last_vault_selections
+haven rooms
+loom persistent
+loom persistent.active_pattern
+loom persistent.archetype
+loom persistent.codex
+loom persistent.discovered
+loom persistent.nodes
+loom persistent.patterns
+loom persistent.second_node_unlock_elapsed
+loom persistent.shuttles
+loom persistent.version
+loom persistent.wr_pr_last_granted_at
