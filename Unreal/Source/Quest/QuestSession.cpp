@@ -4,6 +4,7 @@
 #include "HAL/RunnableThread.h"
 #include "QuestContract.h"
 #include "Serialization/JsonSerializer.h"
+#include "Standalone.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogQuest, Log, All);
 
@@ -51,6 +52,8 @@ class FQuestSession::FOwner final : public FRunnable
     }
 
   public:
+    // Written by the session thread before it hands over an empty frame.
+    FString Failure;
     bool Initialize()
     {
         const bool Release = FParse::Param(FCommandLine::Get(), TEXT("QuestRelease"));
@@ -62,7 +65,11 @@ class FQuestSession::FOwner final : public FRunnable
         if (FParse::Value(FCommandLine::Get(), TEXT("QuestProbe="), Mode) && Mode == TEXT("Victories"))
             Profile = TEXT("viewport/release");
 #endif
-        const FString Path = FPaths::ProjectDir() / TEXT("Bridge/target") / Profile / TEXT("libquest_bridge.dylib");
+#if !WITH_EDITOR
+        QuestStandalone::ChooseSaves();
+#endif
+        Failure = TEXT("Part of the game is missing or does not match. Reinstall Quest, or verify its files in Steam.");
+        const FString Path = QuestStandalone::Library(Profile);
         Library = FPlatformProcess::GetDllHandle(*FPaths::ConvertRelativePathToFull(Path));
         if (!Library)
         {
@@ -110,8 +117,9 @@ class FQuestSession::FOwner final : public FRunnable
                            : Step(Game);
             Result = Data ? FString(UTF8_TO_TCHAR(Data)) : FString();
             // The reason belongs to this thread and lasts until the next call.
-            UE_CLOG(!Data, LogQuest, Error, TEXT("Quest bridge returned no frame. %s"),
-                    UTF8_TO_TCHAR(Error()));
+            if (!Data)
+                Failure = UTF8_TO_TCHAR(Error());
+            UE_CLOG(!Data, LogQuest, Error, TEXT("Quest bridge returned no frame. %s"), *Failure);
             Finished = FPlatformTime::Seconds();
             Done->Trigger();
         }
@@ -170,6 +178,10 @@ bool FQuestSession::Send(const FString &Key, uint64 Ms)
 {
     Owner->Send(Key, Ms);
     return Collect(true) == EResult::Ready;
+}
+FString FQuestSession::Failure() const
+{
+    return Owner ? Owner->Failure : FString();
 }
 bool FQuestSession::Waiting() const
 {
