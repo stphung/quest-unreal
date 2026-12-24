@@ -257,6 +257,16 @@ class GitTests(Scratch):
         self.write("Unreal/notes.md", "second")
         self.assertEqual(self.call(verify.receipt, None)[0], 0)
 
+    def test_a_guide_beside_the_bridge_is_not_an_engine_input(self):
+        self.engine("compile", "smoke")
+        self.write("Unreal/Bridge/AGENTS.md", "second")
+        self.assertEqual(self.call(verify.receipt, None)[0], 0)
+        commit = self.commit()
+        (verify.LOGS / "engine.json").unlink()
+        status, output = self.push(commit)
+        self.assertEqual(status, 0)
+        self.assertNotIn("engine inputs", output)
+
     def test_receipt_for_edits_covers_only_the_commit_that_holds_them(self):
         self.write("Unreal/Source/Game.cpp", "second")
         self.engine("compile", "smoke")

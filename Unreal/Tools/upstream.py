@@ -350,6 +350,11 @@ def build(root, core, rev):
             return not subprocess.run(["cargo", args[0], "--locked", "--quiet", *args[1:]], cwd=bridge,
                                       env={**env, **extra}, stdout=sys.stderr).returncode
 
+        # Otherwise a network problem would read as something Quest broke.
+        if not cargo("fetch"):
+            raise Problem("Cargo could not download the bridge's dependencies, so nothing was tried. "
+                          "The error is above. Check the connection, then try again")
+
         # golden.rs needs nothing from the bridge. Run it alone first, because the
         # bridge often has to be adapted before it compiles against a new Quest.
         print(f"\nComparing rules and save files in {work}", flush=True)
