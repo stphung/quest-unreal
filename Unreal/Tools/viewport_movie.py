@@ -70,6 +70,7 @@ def movie(views: Path, name: str):
 
 
 def attach(report, key, title, category, detail, file, length, shot):
+    progress.ART.mkdir(parents=True, exist_ok=True)
     seconds = round(length / 30)
     shot = min(shot, (length - 2) / 30)
     with TemporaryDirectory(prefix="Still_", dir=progress.CLIPS) as temp:

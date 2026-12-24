@@ -167,12 +167,14 @@ class Skin:
         collection.objects.link(mesh)
         color=data.color_attributes.new(name='Dye',type='FLOAT_COLOR',domain='POINT')
         data.color_attributes.active_color=color
-        color.data.foreach_set('color',self.colors)
+        from .varnish import temper
+        painted, coatings=temper(data,self.colors,self.finish)
+        color.data.foreach_set('color',painted)
         channel=[[],[],[],[]]
         for loop in data.loops:
             j=loop.vertex_index
             x,y,z=self.coords[j]
-            rough,metal,light,spec=self.finish[j]
+            rough,metal,light,spec=coatings[j]
             channel[0].extend((rough,1-metal))
             channel[1].extend((light,1-spec))
             channel[2].extend((y,1-x))
@@ -201,6 +203,10 @@ class Skin:
         mesh.modifiers.new('Skin','ARMATURE').object=rig
         mesh.select_set(True)
         bpy.ops.export_scene.fbx(filepath=str(folder/(self.name+'.fbx')),use_selection=True,
+            # The tiny cap polygons on the Mouth's overlapping plates fail
+            # FBX SDK tessellation. Keep the editable quads and send Blender's
+            # exact triangles to Unreal for this mesh.
+            use_triangles=self.name=='MouthUnending',
             object_types={'ARMATURE','MESH'},add_leaf_bones=False,bake_anim=False,
             mesh_smooth_type='FACE',apply_unit_scale=True,colors_type='LINEAR',axis_forward='-Y',axis_up='Z')
         rig.name=self.name+' rig'

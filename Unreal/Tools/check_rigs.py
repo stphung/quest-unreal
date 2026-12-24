@@ -39,6 +39,7 @@ if __name__ == "__main__":
         project = f"-Project={root / 'Quest.uproject'}"
         subprocess.run([engine / "Build/BatchFiles/Mac/Build.sh", "QuestEditor", "Mac", "Development",
                         project, "-NoHotReloadFromIDE", "-WaitMutex"], cwd=root, env=env, check=True)
+        subprocess.run([sys.executable, "-B", root / "Tools/build_art.py"], cwd=root, env=env, check=True)
         output = frames / "RigReview.log"
         with output.open("w") as log:
             subprocess.run([editor, root / "Quest.uproject", "-game", "-nullrhi", "-unattended",

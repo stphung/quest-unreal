@@ -1,6 +1,7 @@
 #pragma once
 
 #include "QuestLandscape.h"
+#include "QuestTerrainArt.h"
 
 namespace Meadow::Country
 {
@@ -10,12 +11,7 @@ inline const Finish Brass(0xc0894a, .61, .34), Steel(0x354055, .57, .26), Bark(0
 inline const Finish Flame(0xff8426, .86, 0, 1.9), ArcLight(0x8be4ff, .81, 0, 1.18);
 inline Finish Mix(Finish A, Finish B, double T)
 {
-    float U = FMath::Clamp(float(T), 0.f, 1.f);
-    A.Color = FMath::Lerp(A.Color, B.Color, U);
-    A.Roughness = FMath::Lerp(A.Roughness, B.Roughness, U);
-    A.Metal = FMath::Lerp(A.Metal, B.Metal, U);
-    A.Glow = FMath::Lerp(A.Glow, B.Glow, U);
-    return A;
+    return Terra::Blend(A, B, T);
 }
 
 struct Scene
@@ -30,21 +26,28 @@ struct Scene
 
     void Light(V P, double W, double H, uint32 Tint, double Strength, double Lean = 0.)
     {
-        Mist.Glow(P, Right * W, Up * H + Right * Lean, Finish(Tint, 1., 0., Strength));
+        // Distant glows behind a face or weapon should give the silhouette
+        // air without flattening the planes around the actual point of impact.
+        const double Central = 1. - FMath::SmoothStep(.05, .19, FMath::Abs(P.Y) / (1550. + P.X));
+        const double Recede = FMath::SmoothStep(170., 881., P.X);
+        Mist.Glow(P, Right * W, Up * H + Right * Lean,
+                  Finish(Tint, 1., 0., Strength * (1. - .32 * Central * Recede)));
     }
 
     // The stage is 15.5 m from the lens. Rise slightly towards the edges
     // to frame the fighters. Leave a quieter band at eye height.
     void Sky(uint32 Horizon, uint32 Zenith, double Gain = .64, double Depth = 4920.)
     {
-        for (int I = 0; I < 112; ++I)
-        {
-            V A(Depth, 0., -1350. + I * 20.);
-            Finish Dye = Mix(Horizon, Zenith, FMath::SmoothStep(-410., 580., A.Z));
+        // Continuous sky wash with a warm horizon on the key-light side.
+        // Shared samples prevent banding across low-contrast cloud layers.
+        Vista.Patch(19, 29, [&](int I, int J) -> Mesh::PatchSample {
+            const V P(Depth, (9 - I) * 431., -1350. + J * 86.);
+            const double T = FMath::SmoothStep(-398., 672., P.Z + 54. * sin(P.Y * .0037));
+            const double Haze = exp(-FMath::Square((P.Y - 931.) / 1517.) - FMath::Square((P.Z - 154.) / 682.));
+            Finish Dye = Mix(Horizon, Zenith, T);
             Dye.Glow = Gain;
-            Vista.Quad(A - Right * 3600, A + Right * 3600, A + Right * 3600 + Up * 20,
-                       A - Right * 3600 + Up * 20, Dye, Front);
-        }
+            return {P, Front, Dye.Shade(.81 + .24 * Haze + .054 * sin(P.Y * .0016 + P.Z * .003))};
+        });
     }
 
     // Keep some knife-edge peaks on the horizon, but blend the light over
@@ -65,13 +68,21 @@ struct Scene
         bool Snow = false;
         for (int I = 0; I < N; ++I)
         {
-            const double U = (I - 144.) / 144., R = U * 11. + Phase;
+            const double U = (I - 144.) / 144.;
+            const double R = U * (8.7 + Drift) + Phase + .47 * sin(5. * U + Phase);
             Spur &S = RangeData[I];
             S.Fold = sin(R * 1.66) + .4 * cos(R * 3.1) + .22 * sin(R * 5.9 + Phase);
-            const double Wave = .74 * cos(R + Drift) + .31 * S.Fold + .063 * sin(15. * R);
-            S.Summit = Height + Range * (Wave + .37 * FMath::Abs(U) + Pick(-.034, .034));
-            const double Ice = S.Summit - IceLine + Range * (.16 * sin(R * 5.7) + Pick(-.07, .07));
-            S.Cap = FMath::Clamp(Ice * .69, 0., .39 * Range + 9.);
+            const double Shelf = .19 * sin(R * 1.43 + Phase) - .17 * cos(.44 * R);
+            const double Wave = .62 * cos(R + Drift) + .34 * S.Fold + .052 * sin(11. * R) + Shelf;
+            const double Valley = .27 * exp(-FMath::Square((U - .04) * 3.6));
+            S.Summit = Height + Range * (Wave + .43 * FMath::Abs(U) - Valley + Pick(-.021, .021));
+            // Wind scours the exposed ridges. Narrow tongues of snow
+            // reach much farther down the shadowed gullies than the crags.
+            const double Hollow = .5 - .5 * cos(R * 6.1 + .92 * sin(R * 4.7));
+            const double Gully = FMath::Square(.5 + .5 * sin(12. * R + .71 * sin(9. * R)));
+            const double Ice = S.Summit - IceLine + Range * (.17 * sin(R * 5.7) + Pick(-.07, .07));
+            const double Lip = .066 + .294 * Hollow + .279 * Gully;
+            S.Cap = FMath::Clamp(Ice * .64, 0., Lip * Range + 4.);
             Snow = Snow || S.Cap > 1.;
         }
         auto At = [&](int I) -> const Spur & { return RangeData[FMath::Clamp(I, 0, N - 1)]; };
@@ -79,7 +90,8 @@ struct Scene
         {
             Spur &S = RangeData[I];
             const double F = S.Fold, Y = (I - 144.) * Span / 144.;
-            const double Top = .54 * S.Summit + .23 * (At(I - 1).Summit + At(I + 1).Summit);
+            const double Top = .42 * S.Summit + .23 * (At(I - 1).Summit + At(I + 1).Summit) +
+                               .06 * (At(I - 2).Summit + At(I + 2).Summit);
             const double Ice = .7 * S.Cap + .15 * (At(I - 1).Cap + At(I + 1).Cap);
             S.Band[0] = V(X + F * 39., Y, Top);
             S.Band[1] = S.Band[0] + V(-32. - Ice * .54, .8 * F + Ice * Drift * .06, -Ice - 5.);
@@ -96,10 +108,21 @@ struct Scene
             // Long troughs of the earth pigment run diagonally down the
             // slope, across several columns rather than a single triangle.
             const double Flank = FMath::Clamp((At(I - 3).Summit - At(I + 3).Summit) / Range, -.31, .31);
-            const double Sweep = .08 * sin(.28 * I + .54 * J + Phase) + .04 * cos(.47 * I - J);
+            const double Sweep = .084 * sin(.19 * I + .66 * J + Phase) + .056 * cos(.37 * I - J) +
+                                 .031 * sin(.78 * I + 1.31 * J);
             Finish Dye = Mix(High, Low, FMath::Clamp(.21 * J + .1 - .13 * S.Fold, .0, .99));
             if (Cap)
-                Dye = Mix(Dye, Finish(0xe0f4ff, .92, 0, .29), .81 * FMath::SmoothStep(.0, 5., S.Cap));
+            {
+                const double Lit = .69 + .56 * Flank + .081 * cos(.77 * I + .51 * J);
+                Dye = Mix(Dye, Finish(0xe0f4ff, .92, 0, .29), Lit * FMath::SmoothStep(.0, 5., S.Cap));
+            }
+            else if (Snow && J == 1)
+            {
+                const double Scree = .5 + .5 * cos(I * 1.73 + Phase);
+                const double Gully = .5 - .5 * cos(I * .47 + Phase + .66 * sin(I * .33));
+                const double Frost = FMath::Square(Gully * Scree) * FMath::SmoothStep(3., 31., S.Cap);
+                Dye = Mix(Dye, 0xc9dfed, .19 * Frost).Shade(.83 + .21 * Gully + .11 * Scree);
+            }
             return {S.Band[J], Normal, Dye.Shade(1. + (.63 * Flank + Sweep) * (J > 2 ? .43 : 1.))};
         };
         if (Snow)
@@ -122,15 +145,30 @@ struct Scene
             for (int J = -15; J < 15; ++J)
             {
                 V A = Point(I, J), B = Point(I + 1, J), C = Point(I + 1, J + 1), D = Point(I, J + 1);
-                double Edge = FMath::SmoothStep(1.5, 6.5, FMath::Abs(I + .5));
-                Finish Dye = Mix(Earth, Rock, .75 * Edge).Shade(Pick(Paved ? .84 : .91, 1.032));
+                const double Edge = FMath::SmoothStep(1.5, 6.5, FMath::Abs(I + .5));
+                const double Border = FMath::SmoothStep(231., 592., FMath::Abs(A.Y));
+                const double Wear = Pick(Paved ? .85 : .92, 1.048);
+                const double Shade = (1. - .28 * Edge - .18 * Border) * Wear;
+                const Finish Dye = Mix(Earth, Rock, .72 * Edge).Shade(Shade);
                 if (Paved)
                 {
-                    V Mid = (A + C) * .5;
-                    Ground.Block({A.X + 29., Mid.Y, -13.}, {28.62, 44.98, 10.}, Dye);
+                    const V Top(A.X + 29., A.Y + 45.5, -3.);
+                    Terra::Paver(Ground, Top, 28.67, 45.08, Dye);
                 }
                 else
-                    Ground.Quad(A, B, C, D, Dye, Up);
+                {
+                    // Soil runs across the cell boundaries. Let the visible
+                    // track follow a shallow curve where it meets each bank.
+                    auto Soil = [&](V P) {
+                        const double Width = FMath::Abs(P.X + 12. * sin(.012 * P.Y));
+                        const double Margin = FMath::SmoothStep(83., 301., Width);
+                        const double Mottle = .94 + .073 * sin(.026 * P.X + P.Y * .017) +
+                                              .042 * cos(P.Y * .032 - P.X * .018);
+                        const double Side = .18 * FMath::SmoothStep(231., 592., FMath::Abs(P.Y));
+                        return Mix(Earth, Rock, Margin * .72).Shade(Mottle * (1. - .31 * Margin - Side));
+                    };
+                    Ground.Turf(A, D, C, B, Soil);
+                }
             }
         for (int I = 0; I < 240; ++I)
         {
@@ -140,8 +178,13 @@ struct Scene
             V A(X, Y, Z);
             // Thin, broken strokes in the direction of traffic.
             const V L(0., S * Pick(1.3, 3.6), 0.);
-            Ground.Quad(A - L, A + V(-S, 0, .4 * S), A + L, A + V(.8 * S, .3 * S, .22 * S),
-                        Mix(Earth, Rock, .43).Shade(Pick(.53, 1.51)), Up);
+            const Finish Mark = Mix(Earth, Rock, .43).Shade(Pick(.51, 1.19));
+            if (Paved && I % 3)
+                continue;
+            if (FMath::Abs(X) < 144.)
+                Ground.Quad(A - L, A + V(-S, 0, .11 * S), A + L, A + V(.8 * S, .3 * S, .09 * S), Mark, Up);
+            else
+                Terra::Outcrop(Ground, A - Up * (.57 * S), V(S, 1.56 * S, .78 * S), Mark);
         }
         if (!Scatter)
             return;
@@ -158,24 +201,9 @@ struct Scene
         }
     }
 
-    // Flared skirts and pitched crests avoid the ball-bearing look of
-    // detached ellipsoids. The lopsided profile catches the rim light.
     void Stone(Mesh &M, V P, double W, Finish Paint, double Stretch = 1.)
     {
-        const double H = W * Stretch;
-        if (W < 31.)
-        {
-            M.Oval(P + Up * .14 * H, V(W, W * 1.34, H * .73), Paint, 15, true);
-            return;
-        }
-        const double Lean = sin(P.X * .063 + P.Y * .117);
-        const double Skew = .12 * cos(P.X * .113 - P.Y * .163);
-        M.Loft({{P - Up * H * .38, W * .99, W * 1.34},
-                {P + Up * H * .12, W, W * 1.39},
-                {P + V((.08 + Skew) * W, .19 * Lean * W, .57 * H), W * .71, W * .96},
-                {P + V(.17 * W, .43 * Lean * W, .81 * H), W * .39, W * .56},
-                {P + V(.19 * W, .49 * Lean * W, .90 * H), W * .14, W * .21}},
-               Paint, 10, false, .063);
+        Terra::Outcrop(M, P, V(W, W * 1.32, W * Stretch), Paint);
     }
 
     // Bent rock strata share their contour samples. The slopes can catch a
@@ -191,6 +219,16 @@ struct Scene
         const V Peak = V(.37 * W, Lean, H) + V(.31 * W * cos(Seed), W * sin(Seed * 1.33),
                                                 .11 * H * (.61 + .39 * sin(Seed))) * Pitch;
         const double Sweep = Ice ? .05 : (.23 + .10 * cos(Seed * 2.)) * FMath::SmoothStep(.45, 1.1, H / W);
+        const bool Reef = Zone == 8 || Zone == 24;
+        const bool Quiet = Zone == 24;
+        // Salt terraces take broad, tilted steps up the wall. Sampling the
+        // same rings for the lip and the bluff keeps the shadow tucked in.
+        auto Terrace = [&](int J, double A) {
+            const double Split = sin(3. * A + Seed + .31 * J);
+            const double Chip = .038 * sin(7. * A + .79 * J - Seed);
+            const double Shelf = J == 3 || J == 6 ? .088 : J == 4 || J == 7 ? -.071 : 0.;
+            return 1. + Shelf * (.79 + .5 * Split) + Chip + .041 * Split;
+        };
         V Ring[Rows][Sides];
         double Vein[Sides];
         for (int I = 0; I < Sides; ++I)
@@ -207,8 +245,12 @@ struct Scene
                 const double Section = 1. - .33 * T - .16 * FMath::SmoothStep(.59, .94, T);
                 const double Roof = FMath::Max(0., (T - .85) / .15);
                 const double Roll = sqrt(1. - Roof * Roof) * (1. - Sweep * Roof);
-                const double R = W * (1. + Cut) * Roll * (Section + .054 * sin(T * 11. + .73 * Twist + Seed));
-                const double Z = H * (T + .13 * Tilt * T * Shoulder) + .22 * W * (Cut + Tilt) * sin(T * UE_DOUBLE_PI);
+                const double Footprint =
+                    W * (1. + Cut) * Roll * (Section + .054 * sin(T * 11. + .73 * Twist + Seed));
+                const double R = Reef ? Footprint * Terrace(J, A) : Footprint;
+                double Z = H * (T + .13 * Tilt * T * Shoulder) + .22 * W * (Cut + Tilt) * sin(T * UE_DOUBLE_PI);
+                if (Reef)
+                    Z += W * (.15 * S + .061 * sin(2. * A + Seed)) * sin(UE_DOUBLE_PI * T);
                 const V Bow = (Peak - V(W * .37, Lean, H)) * FMath::SmoothStep(.47, 1., T);
                 Ring[J][I] = P + V(R * C + W * .37 * T, 1.24 * R * S + Lean * T, Z) + Bow;
             }
@@ -233,17 +275,54 @@ struct Scene
             if (Ice && J >= 8)
                 Coat = J == 8 ? .61 : .87;
             const double Wash = (Vein[I] - .5) * .26 * (1. - T * T);
-            return {Ring[J][I], Normal, Mix(Base, Rim, Coat).Shade(1. + Wash)};
+            Finish Rock = Mix(Base, Rim, Coat).Shade(1. + Wash);
+            // The highlands keep a matte stone face under a point light.
+            // Save sharp reflections for the material in the seams.
+            if (Reef)
+            {
+                const double Fracture = .5 + .5 * sin(I * 6. * Circle / Sides + Seed + .13 * J);
+                const double Deposits = Vein[I] * .68 + Fracture * .32;
+                const double High = J == 3 || J == 6 ? .25 : J == 8 ? .16 : 0.;
+                const double Light = .52 + .32 * T + .21 * Deposits;
+                const double Fog = FMath::SmoothStep(896., 1790., P.X);
+                Finish VeinColor(Quiet ? 0x7e7798 : 0x48a2a8, .94, 0., Quiet ? .26 : .4);
+                Rock = Mix(Rock, VeinColor, .074 + High * Deposits + .14 * Fog);
+                Rock = Rock.Shade(Light * (J == 4 || J == 7 ? .83 : 1.));
+            }
+            Rock.Roughness = Ice ? .86f : .938f;
+            Rock.Metal *= .13f;
+            return {Ring[J][I], Normal, Rock};
         });
+        if (!Reef)
+            return;
+        // Mineral seams break into shorter fragments as the wall bends.
+        // Keep the middle of the combat lane quieter than its outer edges.
+        for (int J : {3, 6, 8})
+        {
+            const double Exposure = FMath::SmoothStep(116., 799., FMath::Abs(P.Y));
+            const double Width = (J == 6 ? 6.7 : 4.8) * (.61 + .44 * Exposure);
+            Vista.Patch(19, 4, [&](int K, int Line) -> Mesh::PatchSample {
+                const int I = K + 7;
+                const V Edge = Ring[J][I];
+                const V N = ((Ring[J][I + 1] - Ring[J][I - 1]) ^
+                             (Ring[J + 1][I] - Ring[J - 1][I])).GetSafeNormal();
+                const double Gap = FMath::SmoothStep(.16, .62, Vein[I]);
+                const double T = (Line - 1.6) * Width * (.23 + .77 * Gap);
+                const double Carve = Line == 1 || Line == 2 ? 3.3 : -.56;
+                const V Bend = Edge + Up * T + N * (Carve * Gap);
+                const double Sheen = (Line == 2 ? .67 : Line == 1 ? .23 : .02) * (.45 + Exposure * .55);
+                const Finish Lip(Quiet ? 0x9c91b5 : 0x60a6ac, .8, 0., Quiet ? .15 : .27);
+                return {Bend, (N + Up * (Line == 2 ? .46 : -.2)).GetSafeNormal(),
+                        Mix(Base, Lip, Sheen * Gap)};
+            });
+        }
     }
 
     // A narrow, distant shoot needs a curved silhouette but its underside
     // is never seen. Save the fully swept tubes for nearby roots and horns.
     void Shoot(Mesh &M, V Base, V Bend, V End, double Width, Finish Dye)
     {
-        auto Center = [&](double T) {
-            return FMath::Lerp(FMath::Lerp(Base, Bend, T), FMath::Lerp(Bend, End, T), T);
-        };
+        auto Center = [&](double T) { return Terra::BendPoint(Base, Bend, End, T); };
         Stroke(M, Center, Dye, Width, 8, true);
     }
 
@@ -253,7 +332,10 @@ struct Scene
         {
             V P(Pick(-140, 1250), Pick(-820, 820), Pick(29., 449.));
             const double Size = Pick(.57, 1.86);
-            Dust.Oval(P, V(.9, 1., 1.1) * Size, Finish(Tint, 1., 0., Glow), 6, true);
+            if (FMath::Abs(P.Y) < 216. && P.Z < 256. && I % 4)
+                continue;
+            Dust.Quad(P - Right * Size, P + Up * Size, P + Right * Size, P - Up * Size,
+                      Finish(Tint, 1., 0., Glow), Front);
         }
     }
 
@@ -284,16 +366,35 @@ struct Scene
         Ground.Stem(P - Up * 20, Tip, 5 * S, 3 * S, Bark, 14);
         Ground.Stem(Tip - Up * 4 * S, Tip + Up * 13 * S, 7 * S, 5 * S, Brass, 12);
         Ground.HornCurve(Tip + Up * 11 * S, Tip + Up * 28 * S, Tip + Up * 43 * S, 6 * S, Brass);
-        Ground.Cloth(
-            [=](double X, double Y) {
-                double F = Y / 18.;
-                double C = X / 10.;
-                double Tear = Tattered ? (7 * sin(X * 1.4) - 13 * cos(.7 * X)) : 19 * sin(C * UE_DOUBLE_PI);
-                return Tip + V(sin(9 * C + 3 * F) * 4.7 - 2., 1. + 75 * C + 3 * sin(F * 6. + C * 8.),
-                               -7. - F * (44. + Tear) + 5 * sin(C * 7.)) *
-                                 S;
-            },
-            10, 18, Cloth);
+        auto Fabric = [=](double X, double Y) {
+            const double F = Y / 18., C = X / 10.;
+            const double Tear = Tattered ? (7 * sin(X * 1.4) - 13 * cos(.7 * X)) : 19 * sin(C * UE_DOUBLE_PI);
+            return Tip + V(sin(9 * C + 3 * F) * 4.7 - 2., 1. + 75 * C + 3 * sin(F * 6. + C * 8.),
+                           -7. - F * (44. + Tear) + 5 * sin(C * 7.)) * S;
+        };
+        Ground.Cloth(Fabric, 10, 18, Cloth.Shade(1.23));
+        // Woven border and twin chevrons follow the folds. Keep a few
+        // missing stitches on flags still standing after a long siege.
+        const Finish Gold(0xd99f48, .84, .12, .18);
+        auto Stitch = [&](double X, double Y) { return Fabric(X, Y) + Front * S * 1.67; };
+        for (int I = 0; I < 10; ++I)
+        {
+            if (Tattered && I == 7)
+                continue;
+            Ground.Quad(Stitch(I, 1.), Stitch(I + 1, 1.), Stitch(I + 1, 1.93), Stitch(I, 1.93), Gold, Front);
+        }
+        for (int Side : {-1, 1})
+            for (int J = 0; J < 3; ++J)
+            {
+                const double X = 5. + Side * J, Y = 4. + 1.33 * J;
+                Ground.Quad(Stitch(X, Y), Stitch(X + Side, Y + 1.33), Stitch(X + Side, Y + 2.62),
+                            Stitch(X, Y + 1.29), Gold, Front);
+                if (J < 2)
+                    Ground.Quad(Stitch(X, Y + 3.2), Stitch(X + Side, Y + 4.53), Stitch(X + Side, Y + 5.54),
+                                Stitch(X, Y + 4.21), Gold.Shade(.87), Front);
+            }
+        Ground.Stem(P - Up * 4., P + Up * (13. * S), 9. * S, 6. * S, Steel, 13);
+        Ground.Stem(P + Up * (11. * S), P + Up * (15. * S), 7. * S, 7. * S, Brass, 13);
         Ground.Stem(Tip, Tip + Right * 89 * S, 3.8, 2.8, Brass, 12);
         for (int J : {0, 1, 2})
         {
@@ -309,26 +410,50 @@ struct Scene
         V Direction = (Tip - P).GetSafeNormal();
         V A = (Direction ^ Front).GetSafeNormal(), B = Direction ^ A;
         const int Sides = Mirror ? 5 : 7;
-        const V Crown = FMath::Lerp(P, Tip, .77);
+        const double Twist = .23 + .26 * sin(.072 * P.Y + .047 * P.X);
+        auto Out = [&](int K) {
+            const double R = Circle * K / Sides + Twist;
+            return (A * cos(R) + B * sin(R) * (Mirror ? .41 : .87)) * Radius;
+        };
+        auto Shoulder = [&](int K) {
+            const double R = Circle * K / Sides + Twist;
+            return FMath::Lerp(P, Tip, .724 + .049 * cos(3. * R) + .053 * sin(R + P.Z * .02)) + Out(K) * .87;
+        };
         for (int I = 0; I < Sides; ++I)
         {
-            auto Out = [&](double T) {
-                double R = Circle * T / Sides + .18;
-                return (A * cos(R) + B * sin(R) * (Mirror ? .41 : .87)) * Radius;
-            };
-            V L = Out(I), R = Out(I + 1), Mid = (L + R) * .5;
-            V C = Crown + L * .82, D = Crown + R * .82;
-            Finish Face = Mix(Body, Shine, I % 2 ? .04 : .19);
-            M.Quad(P + L, P + R, D, C, Face.Shade(I % 3 ? .83 : 1.28), Mid);
-            M.Tri(C, D, Tip, Mix(Body, Shine, I % 2 ? .67 : .28), Mid + Up);
-            if (I == 3 || I == 4)
+            const V L = Out(I), R = Out(I + 1), Mid = (L + R) * .5;
+            const V C = Shoulder(I), D = Shoulder(I + 1);
+            const V N = ((R - L) ^ Direction).GetSafeNormal();
+            const Finish Face = Mix(Body, Shine, I % 2 ? .027 : .17).Shade(I % 3 ? .81 : 1.18);
+            if (Radius > 18. && N.X < .11)
             {
-                M.Tri(C + L * .022, C + R * .10, Tip, Shine, Front);
-                M.Tri(C + L * .023, P + L * 1.026, C + (R - L) * .08 + L * .026, Shine, Front);
-                V E = FMath::Lerp(C, P + L, .49), F = FMath::Lerp(D, P + R, .57);
-                M.Quad(E + Mid * .03, F + Mid * .03, F + Mid * .03 - Direction * 4.,
-                       E + Mid * .03 - Direction * 2., Mix(Body, Shine, .38), Front);
+                // Long changes of value inside the face and one cut edge
+                // suggest mineral depth without an extra glass material.
+                M.Patch(3, 4, [&](int K, int J) -> Mesh::PatchSample {
+                    const double T = K == 0 ? 0. : K == 1 ? .13 : 1.;
+                    const double Rise = J == 0 ? .0 : J == 1 ? .42 + .19 * T : J == 2 ? .76 + .11 * T : 1.;
+                    const V Lower = FMath::Lerp(P + L, P + R, T);
+                    const V Upper = FMath::Lerp(C, D, T);
+                    const double Lightness = J == 0 ? .43 : J == 1 ? .89 : J == 2 ? .67 : 1.16;
+                    const double Tint = (K == 0 ? .19 : .0) + (J == 3 ? .11 : .0);
+                    return {FMath::Lerp(Lower, Upper, Rise), N, Mix(Face.Shade(Lightness), Shine, Tint)};
+                });
+                const V Edge = (D - C) * .061;
+                M.Tri(C + N * .48, P + L + N * .53, C + Edge + N * .48, Mix(Face, Shine, .88), N);
+                if (I % 2)
+                {
+                    const V Start = FMath::Lerp(C, P + L, .26) + N;
+                    const V End = FMath::Lerp(D, P + R, .43) + N;
+                    M.Tri(Start, End, Start - Direction * Radius * .18, Mix(Face, Shine, .28), N);
+                    M.Tri(Start + Direction * Radius * .07, End, End + Direction * Radius * .04,
+                          Mix(Face, Shine, .49), N);
+                }
             }
+            else
+                M.Quad(P + L, P + R, D, C, Face, Mid);
+            M.Tri(C, D, Tip, Mix(Body, Shine, I % 2 ? .63 : .21), Mid + Direction * Radius * .56);
+            if (N.X < -.11)
+                M.Tri(C + N * .41, C + (D - C) * .08 + N * .41, Tip, Shine, N);
         }
     }
 
@@ -393,16 +518,48 @@ struct Scene
         }
         for (int I = 0; I < 25; ++I)
         {
-            if (Broken && ((I > 5 && I < 12) || I == 17))
+            if (Broken && I > 5 && I <= 17)
                 continue;
             double A = (I + .5) * UE_DOUBLE_PI / 25.;
             V N(0., cos(A), sin(A));
             V B = P + Up * H + N * W;
             FRotator Turn(0, 0, -FMath::RadiansToDegrees(A));
             M.Block(B, V(R * 1.32, R * 1.23, W * .065), Paint.Shade(I % 3 ? .91 : 1.11), Turn);
+            if (I % 4 == 0)
+            {
+                const V Key = B + Front * R * 1.38;
+                const V Tangent = N ^ Front;
+                M.Quad(Key + N * R * .69, Key + Tangent * R * .32, Key - N * R * .69,
+                       Key - Tangent * R * .32, Trim, Front);
+            }
             for (double K : {-1., 1.})
                 M.Block(B + N * R * K + Front * R * 1.32, V(.19 * R, .15 * R, .072 * W), Trim, Turn);
         }
+    }
+
+    // A pale core under two separate tongues. The hot edge borrows
+    // the local hue so the same sculpture can carry an archive candle,
+    // a violet spirit light or an ember in the scorched valley.
+    void WickFire(Mesh &M, V Base, double Height, double Width, Finish Tint, double Draft)
+    {
+        const Finish Hot = Mix(Tint, Finish(0xffeed1, .89, .0, 1.76), .73);
+        const Finish Mantle = Tint.Shade(.93);
+        const Finish Edge = Mix(Tint, Zone == 18 ? 0xe63921 : 0x7b4766, .39);
+        auto Tongue = [&](V P, double Tall, double Radius, double Shift, Finish Glow, Finish Tip) {
+            M.Patch(9, 10, [&](int I, int J) -> Mesh::PatchSample {
+                const double A = (I % 8) * UE_DOUBLE_PI * .25;
+                const double T = J / 9.;
+                const double Curl = Shift * T + .56 * sin(5.7 * T + Draft) + .26 * cos(4. * T + Shift);
+                const V Wick = P + V(.17 * Radius * T, Curl * T * Radius, Tall * T);
+                const double R = (1. - T) * Radius * (1.01 + .51 * sin(5.1 * T) + .14 * sin(A * 3.1 - 4. * T));
+                const V N(cos(A), sin(A), .13 + .36 * T);
+                const double Burn = FMath::SmoothStep(.21, .89, T + .17 * sin(A * 2. + T * 7.));
+                return {Wick + V(N.X, N.Y, .0) * R, N.GetSafeNormal(), Mix(Glow, Tip, Burn)};
+            });
+        };
+        Tongue(Base, Height, Width, .97 * cos(Draft), Mantle, Edge);
+        Tongue(Base + V(-.42, -.59, .0) * Width, Height * .63, Width * .57, -1.33, Mantle, Edge);
+        Tongue(Base + V(-.71, .23, .0) * Width, Height * .67, Width * .46, .87, Hot, Tint);
     }
 
     void Vigil(V P, double Scale, Finish Stone, Finish LightSource)
@@ -423,12 +580,40 @@ struct Scene
             Vista.Stem(A, B, 14. * Scale, 12. * Scale, Stone, 11);
             Vista.Stem(B, C, 11. * Scale, 9. * Scale, Stone, 11);
         }
-        V Cup = Vary({-33, 0, 81});
+        const Finish Trim = Mix(Stone, Brass, .48);
+        // Tuck the cuffs under the bowl and follow the stance with a
+        // folded stole. The hood and hands turn towards the same light.
+        for (int S : {-1, 1})
+        {
+            const V Fist = Vary({-36., 11. * S, 84.});
+            Vista.Oval(Fist, V(7., 8., 8.) * Scale, Stone.Shade(1.34), 8, true);
+            Vista.Stem(Fist + V(11., 9. * S, -5.) * Scale, Fist + V(6., 5. * S, -3.) * Scale,
+                       11. * Scale, 11.7 * Scale, Trim);
+            Vista.Patch(4, 9, [&](int I, int J) -> Mesh::PatchSample {
+                const double T = J / 8., U = I / 3.;
+                const double Sway = 7. * sin(T * 6.4);
+                const V Q = Vary({-34. + 12. * sin(T * 3.47), S * (8. + 11. * U + Sway), 9. + 91. * T});
+                const Finish Pigment = I == 0 || I == 3 ? Trim : Stone;
+                return {Q + Front * (2. * Scale * sin(UE_DOUBLE_PI * U)), Front, Pigment.Shade(.54 + .64 * T)};
+            });
+            Vista.Stem(Vary({-15., 13. * S, 110.}), Vary({-18., 21. * S, 134.}),
+                       4.9 * Scale, 3.1 * Scale, Trim, 6);
+        }
+        Vista.Stem(Vary({.0, .0, 6.}), Vary({.0, .0, 10.}), 34. * Scale, 33. * Scale, Trim, 16);
+        V Cup = Vary({-39., .0, 81.});
         Vista.Stem(Cup, Cup + Up * 14. * Scale, 8 * Scale, 19 * Scale, Brass, 13);
+        Vista.Stem(Cup + Up * 12. * Scale, Cup + Up * 15. * Scale, 21. * Scale, 19. * Scale, Brass, 13);
         V Wick = Cup + Up * 21. * Scale;
-        Vista.Oval(Wick, V(9., 8., 11.) * Scale, LightSource, 12, true);
-        Vista.HornCurve(Wick, Wick + V(-7., -8., 14.) * Scale, Wick + V(6., 8., 27.) * Scale, 8. * Scale,
-                        LightSource);
+        Light(Wick + Front * (11. * Scale), 71. * Scale, 109. * Scale,
+              Zone == 4 ? 0xc5a2ff : Zone == 23 ? 0xe95271 : 0xff722b, Zone == 18 ? .33 : .11);
+        const V Hearth = Cup + Up * (15. * Scale);
+        Vista.Oval(Hearth, V(17., 16., 2.8) * Scale, LightSource.Shade(.78), 11, true);
+        WickFire(Vista, Hearth, (33. + 6. * cos(P.Y)) * Scale, 8.7 * Scale, LightSource, .034 * P.Y);
+        for (int S : {-1, 1})
+        {
+            const V A = Cup + V(-5., S * 14., 9.) * Scale;
+            Vista.Stem(A, A + V(0., S * 9., 14.) * Scale, 3. * Scale, .31 * Scale, Trim, 6);
+        }
     }
 
     // Ribbons live in the distant scenery. A continuous strip avoids
@@ -475,6 +660,44 @@ struct Scene
         }
     }
 
+    // A crack has a cold broken lip and a hotter core. The unbroken
+    // flat strip of the fighting lane is 2.1 m wide. Keep the cuts inside
+    // it and just clear of the soil, even where they branch.
+    void Fissure(int Side, double Start, double Depth, double End, Finish Rock, Finish Core)
+    {
+        constexpr int Steps = 9;
+        V Line[Steps];
+        double Width[Steps];
+        for (int J = 0; J < Steps; ++J)
+        {
+            const double T = J / double(Steps - 1);
+            const double X = Depth + 35. * sin(T * 3.61 + Start) + Pick(-18., 18.);
+            const double Y = Side * FMath::Lerp(Start, End, T);
+            Line[J] = V(94. * tanh(X / 104.), Y, -2.43 - .0003 * Start);
+            Width[J] = Pick(4.7, 9.6) * FMath::Clamp(3.6 * T + .08, .11, 1.) * (1. - T * T);
+        }
+        const Finish Soot = Rock.Shade(.48);
+        Ground.Patch(7, Steps, [&](int I, int J) -> Mesh::PatchSample {
+            const V Along = Line[FMath::Min(J + 1, Steps - 1)] - Line[FMath::Max(J - 1, 0)];
+            const V Perp = (Along ^ Up).GetSafeNormal();
+            constexpr double Cut[] = {-1., -.67, -.25, .04, .29, .53, 1.};
+            const int Edge = FMath::Abs(3 - I);
+            const double Heat = FMath::SmoothStep(1., 6., Width[J]);
+            const Finish Dye = Edge == 3 ? Rock : Edge == 2 ? Soot : Mix(Soot, Core, Heat * (Edge ? .67 : 1.));
+            return {Line[J] + Perp * (Width[J] * Cut[I]), Up, Dye};
+        });
+        for (int J : {3, 5})
+        {
+            const double K = (J - 4) * Side;
+            const V A = Line[J], B = A + V(24. * K, -23. * Side, -.03);
+            const V EndPoint = B + V(-8. * K, -34. * Side, -.07);
+            const Finish Dye = Mix(Rock, Core, .58);
+            Ground.Quad(A - V(2., 0., 0.), B - V(1., 0., 0.), B + V(1., 0., 0.),
+                        A + V(2., 0., 0.), Dye, Up);
+            Ground.Tri(B - V(1., 0., 0.), B + V(1., 0., 0.), EndPoint, Dye, Up);
+        }
+    }
+
     void ShatteredEdge(Finish Rock, Finish Seams)
     {
         for (int S : {-1, 1})
@@ -502,15 +725,7 @@ struct Scene
                 }
             }
             for (int I = 0; I < 4; ++I)
-            {
-                V A(Pick(-169., 261.), S * Pick(324., 511.), 2.);
-                for (int J = 0; J < 7; ++J)
-                {
-                    V B = A + V(Pick(-19., 41.), -S * Pick(13., 41.), Pick(-.3, .3));
-                    Ground.Stem(A, B, J % 2 ? 1.6 : .78, .94, Seams, 5);
-                    A = B;
-                }
-            }
+                Fissure(S, Pick(418., 602.), -95. + I * 71., Pick(192., 321.), Rock, Seams);
         }
     }
 

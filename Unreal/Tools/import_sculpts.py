@@ -4,6 +4,7 @@ import os
 import unreal as ue
 
 folder=Path(__file__).resolve().parents[1]/'Art'/'Sculpt'
+meshes=ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
 for source in sorted(folder.glob("*.fbx")):
     if source.stem not in os.environ.get('QUEST_FIGURE',source.stem).split(','):
         continue
@@ -21,11 +22,22 @@ for source in sorted(folder.glob("*.fbx")):
     data.set_editor_property('normal_import_method',ue.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
     for key,value in dict(filename=str(source),destination_path=destination,
         destination_name=source.stem,automated=True,replace_existing=True,
-        save=True,options=opts,factory=ue.FbxFactory()).items():
+        save=False,options=opts,factory=ue.FbxFactory()).items():
         task.set_editor_property(key,value)
     ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-    ue.log(f'Quest import {task.imported_object_paths}')
-    mesh=ue.load_asset(destination+'/'+source.stem)
-    assert isinstance(mesh,ue.SkeletalMesh),source
-    ue.EditorAssetLibrary.save_loaded_asset(mesh,False)
-    ue.EditorAssetLibrary.save_loaded_asset(mesh.get_editor_property('skeleton'),False)
+    # An FBX payload failure can leave an empty SkeletalMesh beside a valid
+    # skeleton. Verify the new geometry before replacing the package on disk.
+    path=destination+'/'+source.stem
+    if path+'.'+source.stem not in task.imported_object_paths:
+        raise RuntimeError(f'No mesh imported for {source.name}')
+    mesh=ue.load_asset(path)
+    if not isinstance(mesh,ue.SkeletalMesh) or not mesh.get_editor_property('skeleton'):
+        raise RuntimeError(f'Missing skeletal mesh or skeleton for {source.name}')
+    vertices=meshes.get_num_verts(mesh,0)
+    if vertices <= 0:
+        raise RuntimeError(f'Empty base mesh for {source.name}')
+    ue.log(f'Quest import {task.imported_object_paths} ({vertices} vertices)')
+    skeleton=mesh.get_editor_property('skeleton')
+    if not (ue.EditorAssetLibrary.save_loaded_asset(mesh,False)
+            and ue.EditorAssetLibrary.save_loaded_asset(skeleton,False)):
+        raise RuntimeError(f'Unable to save the imported model and skeleton for {source.name}')

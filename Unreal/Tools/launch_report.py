@@ -52,6 +52,7 @@ def main():
     shots = [[f"{key}-{i}", t, label] for i, (t, label) in enumerate(args.shot, 1)]
     target = progress.CLIPS / args.film.name
     progress.CLIPS.mkdir(exist_ok=True, parents=True)
+    progress.ART.mkdir(exist_ok=True, parents=True)
     if target.exists() and not args.film.samefile(target):
         parser.error(f"{target.name} already exists. Check the local copy before publishing.")
     with tempfile.TemporaryDirectory(dir=progress.CLIPS) as tmp:
@@ -74,12 +75,12 @@ def main():
     if item is None:
         item = dict(id="departure", name="The Vessel’s departure · Act I cinematic", area="Cinematics")
         data["items"].append(item)
-    item.update(state="doing", summary=args.summary, media=key,
+    item.update(issue=3, summary=args.summary, media=key,
                 evidence="The five story beats are mapped from Quest’s original twelve lines. "
                          "These are preproduction films. The Unreal playtest still ends with the Vessel docked.",
                 next=args.next, extra=[shots[0][0], "View still"])
     data["focus"] = dict(id=item["id"], title=args.title, media=key, body=args.summary,
-                         next=args.next, label="In progress   ·   Act I finale")
+                         next=args.next, label="Cinematic review   ·   Act I finale")
     progress.check(data, recordings=True)
     progress.publish(data, item["id"], args.title, args.summary)
 

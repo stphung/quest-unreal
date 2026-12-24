@@ -32,8 +32,9 @@ void AMeadowHUD::TraceJourney(int Frame)
     if (Travel < 1 && Appearance && Appearance->Weapon.Is(TEXT("Spear")) &&
         ((LastScene.Z == 1 && !OnLocation) || (FromScene.Z == 1 && OnLocation)))
     {
-        // Project the eye carved into sculpt.py's portrait and the shaft
-        // through the actual camera at the reference 1600px width.
+        // Keep the original visor clearance and check the new near eye too.
+        // Use the animated Focus control and rowan.py's iris offset, both
+        // projected through the actual camera at the reference 1600px width.
         const auto Lens = RoadCamera->GetActorTransform().Inverse();
         const double Focal = 800. / FMath::Tan(FMath::DegreesToRadians(
                                     RoadCamera->GetCameraComponent()->FieldOfView * .5));
@@ -41,13 +42,18 @@ void AMeadowHUD::TraceJourney(int Frame)
             const FVector Point = Lens.TransformPosition(World);
             return FVector2D(Point.Y, Point.Z) * (Focal / Point.X);
         };
-        const auto Face = Project(Headgear->GetComponentTransform().TransformPosition({-10, 35, 214}));
+        const auto Visor = Project(Headgear->GetComponentTransform().TransformPosition({-10, 35, 214}));
+        const auto Eye = Project(HeroRig->GetBoneLocationByName(TEXT("Focus"), EBoneSpaces::WorldSpace) +
+                                 Headgear->GetComponentQuat().RotateVector({-6.15, -.06, .28}));
         const auto Steel = Sword->GetComponentTransform();
         const auto Tip = Project(Steel.TransformPosition(Meadow::LanceAxis * Meadow::LanceTip));
         const auto Butt = Project(Steel.GetLocation());
         const auto Blade = Tip - Butt;
-        const auto U = FMath::Clamp(((Face - Butt) | Blade) / FMath::Max(1., Blade.SizeSquared()), 0., 1.);
-        UE_LOG(LogTemp, Display, TEXT("Quest visor %d %.2f"), Frame, (Face - (Butt + U * Blade)).Size());
+        auto Gap = [&](FVector2D Face) {
+            const auto U = FMath::Clamp(((Face - Butt) | Blade) / FMath::Max(1., Blade.SizeSquared()), 0., 1.);
+            return (Face - (Butt + U * Blade)).Size();
+        };
+        UE_LOG(LogTemp, Display, TEXT("Quest visor %d %.2f"), Frame, FMath::Min(Gap(Visor), Gap(Eye)));
     }
     if (Sheet)
         UE_LOG(LogTemp, Display, TEXT("Quest read book %d %d %d"), Frame, SheetPage, Reels.Num());
@@ -173,7 +179,7 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const FVector Direction = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
     const auto OffGrip = Spear ? FVector::CrossProduct(Support - Grip, Direction).Size()
                         : Long ? FVector::Distance(Support, Grip - Direction * 28) : 0.;
-    if (Hammer && ReplyCut && HitTime <= ContactTime)
+    if (Hammer && Gesture.Move == Rowan::Stroke::Rise && HitTime <= ContactTime)
     {
         // Separate the projected head from the lead sabaton along the
         // rising diagonal. Account for the camera pitch and perspective.
@@ -197,11 +203,39 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
             return Bound;
         };
         const double Gap = Edge(Sword, true) + Edge(LeadBoot, false);
-        UE_LOG(LogTemp, Display, TEXT("Quest mace gap %d %.3f"), Frame, Gap);
+        UE_LOG(LogTemp, Display, TEXT("Quest mace gap %s %d %.3f"), *Name, Frame, Gap);
     }
     const FVector Foot = LeadBoot->GetComponentTransform().TransformPosition(FVector(21,18,0));
     const FVector Center = HeroRig->GetComponentLocation();
     const FVector Hit = BladeTrace.Point;
+    // The old tip marker can clear the road even when a flange or bevel
+    // passes through it. Inspect the fitted vertices during an audit only.
+    double Metal = DBL_MAX;
+    if (const auto *Section = Sword->GetProcMeshSection(0))
+        for (const auto &Vertex : Section->ProcVertexBuffer)
+            Metal = FMath::Min(Metal, Pose.TransformPosition(FVector(Vertex.Position)).Z);
+    const FVector Toe = RearBoot->GetComponentTransform().TransformPosition(FVector(-21, 0, 0));
+    const FVector ShoulderAt = HeroRig->GetBoneLocation(TEXT("SwordArm"));
+    // Verify the actual leading edge of the fitted weapon, not merely an
+    // animation curve. Local Y is the bevel across a sword and the bit of an axe.
+    const FVector Bevel = Pose.GetRotation().GetRightVector();
+    const FVector AxisAt = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
+    const FVector Across = FVector::CrossProduct(AxisAt, Bevel);
+    const FVector RearPalm = HeroRig->GetBoneLocation(TEXT("GuardGrip"));
+    // Inspect the silhouette independent of the blade arc. Work in the
+    // plane of the field camera, where a depth-only turn is easy to miss.
+    const FVector Crown = HeroRig->GetBoneLocation(TEXT("Head"));
+    const FVector Ribs = HeroRig->GetBoneLocation(TEXT("Chest"));
+    const FVector Opposite = HeroRig->GetBoneLocation(TEXT("GuardArm"));
+    const FVector Elbow = HeroRig->GetBoneLocation(TEXT("Forearm"));
+    UE_LOG(LogTemp, Display, TEXT("Quest weight %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f"),
+           *Name, Frame, Crown.Y, Crown.Z, Ribs.Y, Ribs.Z, Opposite.X, Opposite.Y, Opposite.Z,
+           Elbow.X, Elbow.Y, Elbow.Z);
+    UE_LOG(LogTemp, Display, TEXT("Quest edge %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f"),
+           *Name, Frame, Bevel.X, Bevel.Y, Bevel.Z, Across.X, Across.Y, Across.Z,
+           RearPalm.X, RearPalm.Y, RearPalm.Z, Grip.X, Grip.Y, Grip.Z);
+    UE_LOG(LogTemp, Display, TEXT("Quest support %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f"),
+           *Name, Frame, Metal, Toe.X, Toe.Y, Toe.Z, ShoulderAt.X, ShoulderAt.Y, ShoulderAt.Z);
     UE_LOG(LogTemp, Display,
            TEXT("Quest gesture %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %d %d"),
            *Name, Frame, HitTime, Center.Y, Center.Z, Body->GetComponentRotation().Yaw,

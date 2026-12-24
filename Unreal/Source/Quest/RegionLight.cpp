@@ -13,25 +13,28 @@ struct LightStudy
     uint32 Day, Edge, Ground, Air;
     float Sun, Rim, Bounce;
     float Flame = 0;
+    // The veil always starts beyond the fighters. Distant shapes in
+    // smoke or mist recede earlier than silhouettes in clear night air.
+    float Density = .162f, Opacity = .47f;
 };
 LightStudy ColorKey(FIntVector Locale, const FString &Name)
 {
     if (Locale.Z == 2)
-        return {0xfcb579, 0x86ceff, 0xf87330, 0x7197dc, 2.42f, 4.1f, 1.35f, .65f};
+        return {0xfcb579, 0x86ceff, 0xf87330, 0x7197dc, 2.42f, 4.1f, 1.35f, .65f, .21f, .54f};
     if (Locale.Z == 1)
     {
         if (Name == TEXT("Crystal Lake"))
-            return {0xe1f3ff, 0x83dbff, 0x5ec2fc, 0xa9eaff, 5.7f, 4.15f, 1.55f};
+            return {0xe1f3ff, 0x83dbff, 0x5ec2fc, 0xa9eaff, 5.7f, 4.15f, 1.55f, 0, .144f, .42f};
         if (Name == TEXT("Misty Pond"))
-            return {0xffe8ad, 0xc7efba, 0x62997e, 0x99d1b4, 4.58f, 3.3f, 1.46f};
+            return {0xffe8ad, 0xc7efba, 0x62997e, 0xabcdb8, 4.58f, 3.3f, 1.46f, 0, .28f, .68f};
         if (Name == TEXT("Rushing Creek"))
             return {0xffedbd, 0x99dfef, 0x69bec5, 0x87d6e4, 5.89f, 4.4f, 1.68f};
         if (Name == TEXT("Coral Shallows") || Name == TEXT("Storm Reef"))
-            return {0xffdd9c, 0x8afffc, 0x46d9cb, 0x88dcec, 6.37f, 4.2f, 1.88f};
+            return {0xffe2a7, 0x9ee5ed, 0x59cfbc, 0x8accdc, 6.37f, 4.2f, 1.66f, 0, .146f, .41f};
         if (Name == TEXT("Abyssal Rift"))
-            return {0xd4baff, 0x952dff, 0x6974ff, 0x613fa8, 3.5f, 5.3f, 2.7f};
+            return {0xd4baff, 0x952dff, 0x6974ff, 0x613fa8, 3.5f, 5.3f, 2.7f, 0, .133f, .38f};
         if (Name == TEXT("Moonlit Bay"))
-            return {0xb7d9ff, 0x80bdff, 0x5186c0, 0x6074b1, 3.27f, 5.4f, 2.3f};
+            return {0xb7d9ff, 0x80bdff, 0x5186c0, 0x526899, 3.27f, 5.4f, 2.3f, 0, .124f, .35f};
         if (Name == TEXT("Serpent Cove"))
             return {0xffd998, 0x52fce5, 0x34af87, 0x72a9c7, 4.7f, 4.6f, 1.96f};
         return {0xffeadc, 0x80f8f2, 0x71bcdc, 0x97def3, 5.34f, 4.2f, 1.55f};
@@ -45,9 +48,9 @@ LightStudy ColorKey(FIntVector Locale, const FString &Name)
             return {0xffd498, 0xffbe73, 0xaec475, 0xbacadb, 5.9f, 3.8f, .91f};
         break;
     case 2:
-        return {0xceffcb, 0x8be0b9, 0x6f9d6e, 0x789bb8, 4.32f, 4.65f, .97f};
+        return {0xceffcb, 0x8be0b9, 0x6f9d6e, 0x719ab2, 4.32f, 4.65f, .97f, 0, .226f, .57f};
     case 3:
-        return {0xffe5c7, 0xb7deff, 0x9681ab, 0x94adce, 6.24f, 4.2f, 1.12f};
+        return {0xffe5c7, 0xb7deff, 0x9681ab, 0x91aac8, 6.24f, 4.2f, 1.12f, 0, .184f, .53f};
     case 4:
     case 21:
     case 23:
@@ -56,15 +59,15 @@ LightStudy ColorKey(FIntVector Locale, const FString &Name)
     case 12:
     case 13:
     case 14:
-        return {0xffa468, 0xff722c, 0xff5015, 0xc57679, 5.41f, 6.52f, 3.9f, 1};
+        return {0xffb177, 0xffc8a1, 0xf7602a, 0xb16b82, 5.23f, 5.87f, 3.36f, .87f, .218f, .56f};
     case 6:
         return {0xe0f4ff, 0x92daff, 0x86caff, 0xb6d8fc, 6.04f, 4.8f, 2.75f};
     case 7:
     case 15:
     case 16:
-        return {0xe1c2ff, 0x7ccaff, 0xb444ff, 0x9872cf, 4.87f, 5.56f, 2.02f};
+        return {0xe6cbff, 0x91e3ff, 0xab60f2, 0x8f79c1, 4.96f, 5.74f, 1.85f, 0, .203f, .54f};
     case 8:
-        return {0x93f4ff, 0x4bfff6, 0x218abe, 0x5488c1, 4.28f, 4.96f, 1.9f};
+        return {0x93f4ff, 0x4bfff6, 0x218abe, 0x5488c1, 4.28f, 4.96f, 1.9f, 0, .232f, .63f};
     case 9:
     case 17:
         return {0xffda96, 0xffedb5, 0xca94b3, 0x95bcec, 6.8f, 4.15f, 1.1f};
@@ -73,8 +76,9 @@ LightStudy ColorKey(FIntVector Locale, const FString &Name)
     case 11:
     case 18:
     case 19:
+        return {0xffbb95, 0xff9a73, 0xc65354, 0x946d96, 4.37f, 4.6f, 1.53f, .3f};
     case 20:
-        return {0xffbb95, 0xff825c, 0xc65354, 0x946d96, 4.37f, 4.6f, 1.53f, .3f};
+        return {0xffc298, 0xb7c4ff, 0xb35d83, 0x814e96, 4.55f, 5.37f, 1.66f, .18f, .185f, .46f};
     case 22:
         return {0xffefcb, 0xffdc9c, 0xb0c9e9, 0x9fbbcc, 5.48f, 4.09f, 1.85f};
     case 24:
@@ -87,7 +91,7 @@ LightStudy ColorKey(FIntVector Locale, const FString &Name)
     case 29:
         return {0xdee1eb, 0xa6dcff, 0x717994, 0x727a9f, 4.92f, 4.33f, 1.6f};
     case 30:
-        return {0xffa4a2, 0xff4b67, 0xfc2c62, 0xa5477e, 5.12f, 5.9f, 2.48f, .49f};
+        return {0xffb3a6, 0xffa5b8, 0xf83861, 0x924672, 5.12f, 5.49f, 2.25f, .42f, .151f, .43f};
     case 31:
     case 32:
     case 33:
@@ -112,7 +116,7 @@ LightStudy ColorKey(FIntVector Locale, const FString &Name)
     case 48:
     case 49:
     case 50:
-        return {0xffe3b4, 0xffcf76, 0x72c9d1, 0x82c0e3, 6.22f, 5.3f, 1.63f};
+        return {0xffe4bb, 0xffda94, 0x72bec5, 0x84b7d8, 6.22f, 5.04f, 1.63f, 0, .135f, .38f};
     }
     return {0xffedce, 0xffcd99, 0xb5b46b, 0x92c3ee, 6.62f, 3.4f, .72f};
 }
@@ -132,6 +136,8 @@ void AMeadowHUD::LightJourney(float Blend, float Door)
     const FLinearColor Rim = LocalDye(A.Edge, B.Edge), Floor = LocalDye(A.Ground, B.Ground),
                        SkyDye = LocalDye(A.Air, B.Air);
     AirVeil->SetFogInscatteringColor(SkyDye * .86f);
+    AirVeil->SetFogDensity(FMath::Lerp(A.Density, B.Density, Blend));
+    AirVeil->SetFogMaxOpacity(FMath::Lerp(A.Opacity, B.Opacity, Blend));
     RimLight->SetLightColor(Rim);
     RimLight->SetIntensity(FMath::Lerp(A.Rim, B.Rim, Blend) * (1 + .44f * Flicker));
     BounceLight->SetLightColor(Floor);

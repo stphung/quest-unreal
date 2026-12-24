@@ -81,9 +81,14 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
         }
         // Pick the gesture once per actual attack. A blocked cut or a
         // multi-hit weapon still has only one grip and a single windup.
-        Blows.Add({LastGameFrame, When, Tempo, Attacking, Answering, Run.Flag(TEXT("critical")), NextReply});
+        Rowan::Phrase Action;
         if (Attacking)
-            NextReply = !NextReply;
+        {
+            const auto &Steel = Appearance ? Appearance->Weapon : Meadow::Piece{};
+            Action = FootworkSequence.Next(Block, Steel.Is(TEXT("Greatsword")) || Steel.Is(TEXT("Spear")),
+                                           !Steel.Worn() || Steel.Is(TEXT("Dagger")), GuardZ, Tempo);
+        }
+        Blows.Add({LastGameFrame, When, Tempo, Attacking, Answering, Run.Flag(TEXT("critical")), Action});
     }
 
     // At strong Garden and equipment bonuses, a double catch can precede
@@ -182,7 +187,8 @@ void AMeadowHUD::CombatPose()
     if (Roster || (LastGameFrame && LastGameFrame->GetStringField(TEXT("hero")) != Run.Text(TEXT("hero"))))
     {
         NoticeTime = HitTime = HurtTime = 100;
-        NextReply = ReplyCut = false;
+        FootworkSequence = {};
+        Gesture = {};
         BladeFree = ClawsFree = NextContact = 0;
         LegendaryNotice = false;
         NoticeExit = QuestCombat::ENoticeExit::None;
@@ -266,7 +272,7 @@ void AMeadowHUD::CombatPose()
             // a hasted cut could cross the entire target between frames.
             HitTime = ContactTime + (Age >= 0. && Age * SwingRate < .17 ? 0. : Age * SwingRate);
             Critical = Blow.Critical;
-            ReplyCut = Blow.Reply;
+            Gesture = Blow.Action;
         }
         if (Blow.Enemy && Age + .0001 >= -ContactTime)
         {

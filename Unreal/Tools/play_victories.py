@@ -50,13 +50,11 @@ def post(kind, tier, commands, attempt, file, length, payout, finish, claim):
                         "Open Playtests for each game’s evidence. These are scripted input runs on isolated saves.")
     live["media"] = key
     if verified == total:
-        live["state"] = "done"
         live.pop("next", None)
         live["evidence"] = ("All fourteen recordings use scripted keys in Unreal on isolated saves. "
                             "For every victory we checked the win counter and compared the displayed receipt "
                             "with the final offer, including any level caps. Open Playtests to jump to a win.")
     else:
-        live["state"] = "doing"
         live["next"] = ("Check the last visible reward." if total - verified == 1 else
                         f"Check the visible reward in the remaining {total-verified} games.")
     for card in report["checks"]:

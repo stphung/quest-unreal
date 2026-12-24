@@ -1334,6 +1334,33 @@ struct Motion
                                    : 7 + 63 * High + 13 * Snap - 21 * Trail);
                 Blade += (Hammer ? 103 : 76) * High - (Hammer ? 33 : 65) * Chop - (Hammer ? 17 : 26) * Trail +
                          3 * Breath;
+                // At rest the far weapon needs a separate silhouette from
+                // a short blade held in the foreground. Return to the exact
+                // authored arc by the top of the windup, well before contact.
+                const double Guard = 1. - Beat(T0, 0., .172, .715, .99);
+                // Giant helms project further forward above the raised
+                // hand. Open that guard just enough to see the eye slit.
+                // Use the unscaled rest pose so boss variants inherit it.
+                const double Neck = M.At(TEXT("Head"), true).Z - M.At(TEXT("Chest"), true).Z;
+                const double Giant = FMath::SmoothStep(40., 51., Neck);
+                if (Hammer)
+                {
+                    // Counter the inward part of the idle breath at the
+                    // wrist. A broad hammer face can otherwise eclipse
+                    // the eye even when the shaft clears the visor.
+                    Blade += Guard * (19. - 9. * Giant - 2. * Breath);
+                    Target.Y += Guard * (3. - 3. * Giant - 5. * Breath);
+                    Target.Z += Guard * (37. - 17. * Giant);
+                }
+                else
+                {
+                    // Let the guard rise with the chest without sweeping
+                    // the steel across the eye on each inhale. Give the
+                    // two broad giant cleavers extra room at the cheek.
+                    Blade += Guard * (14. - 10. * Giant - 2.5 * Breath);
+                    Target.Y += Guard * (5. - 10. * Giant - 5. * Breath);
+                    Target.Z += Guard * (-3. + 3. * Giant);
+                }
                 Axis += -23 * Draw + 16 * Snap + 27 * Trail;
             }
             Target.Y += 11 * Flinch - 9 * Plant;

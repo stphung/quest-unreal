@@ -12,6 +12,9 @@ import bpy
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bestiary.skin import ACROSS, FRONT, SIDES, UP, Skin, V, blend, pigment
+from bestiary.gouache import stroke, fluted
+from bestiary.bloom import satin, tint
+from bestiary.astral import bezel
 
 
 # Storm clouds over a turquoise sea. Keep light in narrow channels, not the skin.
@@ -122,7 +125,14 @@ def scale(m,s,x,angle,width,arc,paint):
         for u,v in outline:
             w = x+u*r*width
             a = angle + arc*v*r - .055*u
-            m.vertex(shell(w,a,s,lift),col,attachment(w),.97+.26*v-.1*u)
+            # An eroded leading edge, with warm traces of the storm crest.
+            if i==2:
+                dye=tint(paint,FOAM if angle<.85 else BRASS[0],.14+.29*max(u,0))
+            elif i==3:
+                dye=tint(paint,FOAM,.11*max(v,0))
+            else:
+                dye=col
+            m.vertex(shell(w,a,s,lift),satin(dye,.67),attachment(w),.93+.26*v+.12*u)
         if i:
             m.band(start-count,count)
     tip = m.vertex(shell(x,angle,s,5.5),paint,attachment(x),1.18)
@@ -175,8 +185,13 @@ def sail(m,bones,rays,size=1.):
                     p,q = along(a,t),along(b,t)
                     normal = (along(a,t+.01)-p).cross(q-p).normalized()
                     pos = p.lerp(q,v) + normal*(size*face*(.19+sin(pi*v)))
-                    color = FOAM if i==12 else TIDE if i>=9 else SEA if i>=5 else DEEP
-                    k = m.vertex(pos,color,bend(t),.67+.29*sin(pi*v)+.12*t)
+                    # Fine, irregular rays converge on the cast spine. Keep
+                    # both sides shaded when the web folds past the camera.
+                    color=tint(DEEP,TIDE,.07+.86*t)
+                    color=tint(color,FOAM,.81 if i==12 else .35 if i==11 else .06)
+                    line=cos(v*pi*5+.19*sin(11*t))
+                    pos+=normal*(.91*face*line*sin(pi*v))
+                    k=m.vertex(pos,satin(color,.72),bend(t),.76+.24*sin(pi*v)+.28*t+.18*line)
                     if i and j:
                         quad = (k-8,k-1,k,k-7)
                         m.faces.append(quad if face>0 else quad[::-1])
@@ -307,7 +322,17 @@ def face(m,s,side):
             [4,9,11,.3],TIDE,16,5)
     m.sweep('Head',[(-94,s*46,98),(-74,s*51,104),(-56,s*55,114)],
             [1.5,3,.3],FOAM,11,5)
-    m.horn('Head',(-85,s*38,134),(-56,s*54,164),(-9,s*62,175),12,SLATE,18)
+    fluted(m,'Head',[(-85,s*38,134),(-68,s*46,149),(-41,s*56,164),(-9,s*62,175)],
+           [11,10,6,.22],INDIGO,FOAM,n=20,steps=6,rings=6)
+    for j in range(3):
+        a=(-83+j*11,s*(38+j*2),133-j*5)
+        b=(-62+j*9,s*(59+j*2),144-j*6)
+        c=(-24+j*6,s*(57-j),159-j*9)
+        stroke(m,'Head',a,b,c,8.6,INDIGO,FOAM if j!=1 else BRASS[0],
+               ACROSS*s,bend=.62,leaf=True)
+    for j in range(5):
+        m.oval('Head',(-119+j*3.2,s*(37+1.17*j),109+2.4*j),
+               (1.18,1.27,.81),FOAM if j%2 else SPARK,.34,n=9)
     m.horn('Head',(-78,s*47,140),(-50,s*62,163),(-9,s*62,175),4.3,GOLD,13)
     m.sweep('Head',[(-104,s*46,105),(-86,s*54,108),(-65,s*62,120),(-49,s*55,124)],
             [.16,2.7,3.4,.2],FOAM,11,5)
@@ -323,6 +348,8 @@ def face(m,s,side):
                 [1.2,6,6.3,.55],SLATE if j==0 else SEA,14,5)
         m.sweep('Keel',[(x+4,y,126),(x+10,y+s*4,114),(x+12,y+s*5,100),(x+7,y,89)],
                 [.25,2.5,2,.2],SPARK,11,5)
+        stroke(m,gill,(x-4,y*.82,127),(x+14,y+s*8,108),(x+6,y,82),
+               6.7,INDIGO,FOAM,s*ACROSS,bend=.94,leaf=True)
     # Barbs are independently weighted, with a hanging brass collar and
     # an arcing split tip to retain their shape in a hard turn.
     a,b = 'Barb'+side,'BarbTip'+side
@@ -335,6 +362,11 @@ def face(m,s,side):
             [4.5,5,4.3],BRONZE,13,3)
     m.sweep(a,[(-154,s*45,75),(-154,s*46,72),(-153,s*47,69)],
             [4.9,5.6,5.2],GOLD,13,2)
+    bezel(m,a,V((-154,s*50,72)),5.6,3.8,GOLD,DEEP,SPARK,s,n=10,aspect=1.15)
+    for j in range(3):
+        p=V((-85+j*8,s*(72+j),31))
+        stroke(m,b,p,p+V((18,s*7,2)),p+V((32,s*6,13+j*4)),2.8,
+               SEA,FOAM,ACROSS*s,bend=1.06)
     m.horn(b,(-83,s*73,30),(-54,s*77,31),(-40,s*77,45),3.1,SPARK,12)
 
 

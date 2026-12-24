@@ -31,15 +31,16 @@ def check_length(movie, width, height, length):
 
 def export(name, args):
     tape = TAKES / f"{name}.json"
+    if not tape.exists() and not tape.is_symlink():
+        tape = ROOT / "Review/Remaster" / tape.name
     if not name.isidentifier() or not tape.is_file() or tape.is_symlink():
-        raise SystemExit(f"Missing recording in {TAKES}: {name}")
+        raise SystemExit(f"Missing or invalid recording in {TAKES} or Review/Remaster: {name}")
     source = tape.read_bytes()
     data = json.loads(source)
     if not data:
         raise SystemExit("Empty recording")
     if args.study:
-        # Rehearsal poses each rig for three seconds, omitting warmup.
-        frames = 90 * len(data)
+        frames = (168 if args.quartet else 90) * len(data)
     else:
         ticks = next(iter(data.values()))["tickMs"]
         frames = len(data) if args.frames else math.ceil(len(data) * ticks * .03)
@@ -47,6 +48,12 @@ def export(name, args):
     stem = name + ("-Clean" if args.clean else "") + ("-Reply" if args.reply else "")
     if args.study == "solo":
         stem += "-Solo"
+    if args.quartet:
+        stem += "-Four"
+    if args.no_trails:
+        stem += "-UnlitBlade"
+    if args.high:
+        stem += "-High"
     output = CLIPS / f"{stem}.mp4"
     number = 1
     while output.exists() or output.is_symlink():
@@ -58,7 +65,7 @@ def export(name, args):
     print(f"{name}   {length} frames   {width} × {height}   {output}", flush=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
     # The Unreal capture path is ProjectSavedDir()/Clips/<take>.
-    # Keep temporary frames and logs outside the versioned movies.
+    # Keep temporary frames and logs outside the review movies.
     scratch = ROOT / "Saved/Clips"
     scratch.mkdir(parents=True, exist_ok=True)
     log = scratch / output.with_suffix(".log").name
@@ -79,6 +86,12 @@ def export(name, args):
                 cmd.append("-QuestReply")
         else:
             cmd.append("-QuestMotion")
+        if args.quartet:
+            cmd.append("-QuestQuartet")
+        if args.high:
+            cmd.append("-QuestHigh")
+        if args.no_trails:
+            cmd.append("-QuestNoTrails")
         if args.clean:
             cmd.append("-QuestClean")
         if args.frames:
@@ -110,6 +123,9 @@ if __name__ == "__main__":
     parser.add_argument("recordings", nargs="+")
     parser.add_argument("--frames", action="store_true", help="one sample per frame for 30 fps challenge recordings")
     parser.add_argument("--study", choices=("hero", "enemies", "solo"), help="compare 3-second rig rehearsals")
+    parser.add_argument("--high", action="store_true", help="check the blade from above during a solo study")
+    parser.add_argument("--quartet", action="store_true", help="show the four consecutive fitted blows at 30 fps")
+    parser.add_argument("--no-trails", action="store_true", help="hide blade glints and trails for motion review")
     parser.add_argument("--reply", action="store_true", help="second attack of each hero weapon")
     parser.add_argument("--trim", type=int, default=0, help="trim this many frames at both ends")
     parser.add_argument("--smooth", action="store_true", help="render with local play settings")
@@ -120,6 +136,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.study and (args.clean or args.frames):
         parser.error("Rig studies have fixed timing and captions")
+    if args.high and args.study != "solo":
+        parser.error("--high needs --study solo")
+    if args.quartet and (args.study not in ("hero", "solo") or args.reply):
+        parser.error("--quartet needs --study hero or --study solo without --reply")
     if args.reply and args.study != "hero":
         parser.error("--reply needs --study hero")
     if args.trim < 0:

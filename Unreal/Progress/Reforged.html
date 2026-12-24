@@ -1,0 +1,1162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Quest · Act I before and after</title>
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark; --bg:#09151d; --white:#fff4df; --copy:#c7d4d9; --dim:#a1b7bf;
+  --rule:#2b424e; --gold:#f1c77e; --aqua:#96e1cb; --well:#112631;
+  --serif:"Iowan Old Style",Palatino,"Palatino Linotype",Georgia,serif;
+}
+[hidden] { display:none!important }
+html { background:var(--bg); scroll-padding-top:82px }
+body { margin:0; color:var(--copy); font:16px/1.6 "Avenir Next",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  background:radial-gradient(ellipse 88% 720px at 80% -100px,#193846,transparent); -webkit-font-smoothing:antialiased }
+.wrap { width:min(1192px,92%); margin-inline:auto }
+a,button,summary { color:var(--gold); cursor:pointer; font-weight:600; text-decoration:none }
+button,select { font:inherit; line-height:1.4; font-size:14px; font-weight:600 }
+a:hover { text-decoration:underline; text-underline-offset:.25em }
+a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible { outline:2px solid var(--aqua); outline-offset:4px }
+img,video { display:block; width:100%; height:auto; background:#122934 }
+h1,h2,h3,p,figure,ol { margin:0 }
+h1,h2,h3 { color:var(--white); font:500 26px/1.12 var(--serif); letter-spacing:-.023em; text-wrap:balance }
+h1 { font-size:clamp(43px,5.8vw,76px); letter-spacing:-.047em }
+h2 { font-size:clamp(33px,4.2vw,52px); letter-spacing:-.035em }
+h3 { margin-bottom:11px; font-size:clamp(23px,2.5vw,31px) }
+p { text-wrap:pretty }
+p+p { margin-block-start:.8em }
+strong,b { color:var(--white); font-weight:600 }
+:where(header,.bar,nav,.brand,.row,.controls,.tabs,footer,figcaption,.prompt) { display:flex; align-items:center; gap:15px }
+.bar,.row,figcaption,footer { justify-content:space-between }
+header { background:#09151df8; border-bottom:1px solid var(--rule); position:sticky; top:0; z-index:4 }
+.bar { min-height:63px; font-size:14px }
+.brand { color:var(--white); font:600 21px/1 var(--serif); letter-spacing:.17em; gap:8px }
+.brand svg { width:36px; color:var(--gold) }
+.brand span { font:700 11px/1.4 "Avenir Next",sans-serif; letter-spacing:.15em; color:var(--gold);
+  margin-left:4px; padding-left:13px; border-left:1px solid #8e6e40 }
+nav { gap:clamp(12px,2.2vw,32px) }
+nav a { color:var(--copy) }
+nav i { font-style:normal; color:var(--gold); margin-right:6px; font-variant-numeric:tabular-nums }
+.hero { display:grid; grid-template-columns:1.3fr 1fr; align-items:end; gap:20px 44px; padding:42px 0 30px }
+.hero p { font-size:17px; line-height:1.55 }
+.tag { display:block; text-transform:uppercase; font-weight:700; font-size:12px; letter-spacing:.17em; color:var(--gold); margin-bottom:10px }
+.tag em { color:var(--aqua); font-style:normal }
+.leader { margin-top:28px }
+.controls,.tabs { flex-wrap:wrap; gap:6px }
+button,select { color:var(--copy); background:transparent; border-radius:5px; border:1px solid var(--rule); padding:8px 13px; min-height:38px }
+button:hover { background:var(--well); border-color:#69828b; color:var(--white) }
+button[aria-pressed=true] { color:#14201f; background:var(--gold); border-color:var(--gold) }
+select { background:var(--well); max-width:100%; color:var(--white); cursor:pointer }
+.row,figcaption,.prompt,footer { flex-wrap:wrap }
+figcaption,.note,.prompt { color:var(--dim); font-size:14px; line-height:1.52 }
+figcaption { margin-top:11px; gap:5px 16px }
+figure { min-width:0 }
+.reel { border:1px solid #42505a; border-radius:8px; overflow:hidden; position:relative; background:#061116 }
+.compare { aspect-ratio:16/9; margin-top:13px; isolation:isolate; --cut:50% }
+.compare img { position:absolute; inset:0; height:100%; object-fit:contain }
+.before { clip-path:inset(0 calc(100% - var(--cut)) 0 0) }
+.compare .line { position:absolute; inset:0 auto 0 var(--cut); width:2px; transform:translateX(-1px);
+  background:#f9df9e; box-shadow:0 0 8px #170c02c0; pointer-events:none }
+.line span { position:absolute; top:50%; transform:translate(-47%,-50%); border:1px solid #f7cf87; border-radius:50%; width:46px; height:46px;
+  color:var(--gold); font-size:27px; display:grid; place-items:center; background:#0a181feb; box-shadow:0 2px 15px #0b1014a8 }
+.compare input { cursor:ew-resize; opacity:0; touch-action:pan-y; position:absolute; z-index:2; margin:0; inset:0; width:100%; height:100% }
+.compare:focus-within { box-shadow:0 0 0 3px var(--aqua) }
+.flag { position:absolute; top:16%; padding:5px 11px; background:#07151ce6; text-transform:uppercase;
+  font-size:11px; letter-spacing:.14em; font-weight:700; color:var(--white); pointer-events:none }
+.flag.old { left:0; border-left:3px solid #dfb67d }
+.flag.new { right:0; color:var(--aqua); border-right:3px solid var(--aqua) }
+.prompt { margin-top:20px; padding:15px 0; border-block:1px solid var(--rule); justify-content:space-between }
+.prompt a { white-space:nowrap }
+section { margin-top:76px }
+section+section { padding-top:54px; border-top:1px solid var(--rule) }
+.intro { max-width:790px; margin:15px 0 26px; font-size:18px }
+.split,.twins { display:grid; gap:clamp(18px,3vw,42px); grid-template-columns:minmax(0,1.68fr) minmax(255px,.82fr); align-items:center }
+.twins { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:22px }
+aside .tag { color:var(--aqua) }
+aside p { font-size:16px }
+aside .controls { margin-top:20px }
+.media,.plate { display:block; border-radius:7px; border:1px solid var(--rule); overflow:hidden }
+.plate img { aspect-ratio:16 / 9; object-fit:contain }
+.grid { display:grid; gap:21px 15px; grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:17px }
+.grid a { display:block }
+.grid figcaption { justify-content:flex-start; align-items:baseline; gap:4px 8px; margin-top:7px }
+.grid figcaption b { font-variant-numeric:tabular-nums; color:var(--gold); font-size:12px; letter-spacing:.04em }
+.grid small { font-size:13px; display:block; color:var(--dim) }
+.grid .plate:hover,.plate:hover { border-color:var(--gold) }
+.studio,.features,.details { margin-top:39px }
+.studio .row { margin-bottom:13px }
+.note { margin-top:.65rem; max-width:86ch }
+.note a { white-space:nowrap }
+.prompt span { max-width:80ch }
+.summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:25px; margin-top:26px }
+.summary p { font-size:15px; padding-top:14px; border-top:1px solid var(--rule) }
+.summary strong { display:block; font:500 24px/1.28 var(--serif); margin-bottom:5px; color:var(--aqua) }
+details { border-top:1px solid var(--rule); margin-top:24px; padding:12px 0 0 }
+summary { padding:8px 0 }
+details .grid { margin-bottom:10px }
+details[open] summary { color:var(--white); margin-bottom:7px }
+.scroll { overflow:auto; margin-top:21px }
+table { width:100%; border-collapse:collapse; font-size:15px; font-variant-numeric:tabular-nums; text-align:right }
+td,th { padding:10px 17px; border-bottom:1px solid var(--rule); white-space:nowrap }
+th { color:var(--white); font-weight:600 }
+tr>:first-child { text-align:left; padding-left:0 }
+td:nth-child(3),td:nth-child(5) { color:var(--aqua) }
+caption { color:var(--gold); text-align:left; font-weight:600; padding:0 0 6px }
+footer { margin-top:68px; padding:24px 0 36px; border-top:1px solid var(--rule); font-size:14px }
+dialog { margin:auto; padding:0; border:1px solid var(--rule); border-radius:10px; background:var(--bg); color:var(--copy);
+  max-width:min(96vw,1800px); width:fit-content; max-height:96dvh; overflow:auto }
+dialog::backdrop { background:#020910ec }
+dialog img { max-height:calc(96dvh - 122px); width:auto; max-width:100%; margin:auto; background:transparent; object-fit:contain }
+dialog .row { padding:12px 17px; gap:8px; font-size:14px }
+dialog #caption { flex:1 1 230px }
+dialog button { padding:6px 13px }
+dialog a { margin-right:6px }
+@media(min-width:1050px) and (min-height:940px) {
+  .showcase { width:min(100%,calc((100svh - 352px)*16 / 9)); margin-inline:auto }
+}
+@media(min-width:961px) and (max-height:939px) {
+  .showcase { padding-top:clamp(28px,6svh,63px); display:grid; grid-template-columns:clamp(260px,24vw,316px) minmax(0,1fr);
+    column-gap:clamp(24px,3.4vw,48px) }
+  .showcase .hero { display:block; padding:0 0 24px; align-self:end }
+  .showcase .hero p { font-size:16px; line-height:1.52; margin-top:16px }
+  .showcase .tag { font-size:10px; letter-spacing:.145em }
+  .showcase h1 { font-size:clamp(47px,4.55vw,58px); line-height:1.04 }
+  .showcase > .row { grid-column:1; align-self:start; gap:11px }
+  .showcase select,.showcase .controls { width:100% }
+  .showcase button { flex:auto; padding-inline:8px }
+  .showcase figure { grid-column:2; grid-row:1 / 3; align-self:center }
+  .showcase .compare { margin-top:0 }
+}
+@media(min-width:961px) and (max-height:675px) {
+  .showcase { padding-top:20px }
+  .showcase .hero p { font-size:15px }
+}
+@media(max-width:960px) and (min-width:734px) {
+  .showcase h1 { font-size:46px }
+}
+@media(max-width:960px) {
+  nav i { display:none }
+  .hero { grid-template-columns:1fr; padding-block:26px; gap:13px }
+  .hero p { max-width:62ch }
+  .split { grid-template-columns:1fr }
+  aside { max-width:75ch }
+  .grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .summary { gap:16px }
+}
+@media(max-width:733px) {
+  html { scroll-padding-top:108px }
+  .bar { display:grid; grid-template-columns:1fr auto; gap:7px; padding-block:9px }
+  nav { grid-row:2; grid-column:1/-1; justify-content:space-between; gap:6px; font-size:13px }
+  .brand svg { width:28px }
+  .brand { font-size:18px }
+  .brand span { font-size:10px; padding-left:8px }
+  .row,.prompt { gap:11px }
+  .grid,.summary,.twins { grid-template-columns:1fr }
+  .flag { font-size:9px; padding:3px 6px }
+  .line span { width:32px; height:32px; font-size:21px }
+  .hero p,.intro { font-size:16px }
+  section { margin-top:45px }
+  section+section { padding-top:36px }
+  button,select { padding:8px 10px; font-size:13px }
+  select { width:100% }
+  table { font-size:13px }
+  td,th { padding:8px }
+}
+@media(max-width:408px) {
+  nav a[href="#armory"] { display:none }
+}
+@media print {
+  header,dialog,.line,.flag,.prompt,.controls,button { display:none }
+  .compare { aspect-ratio:auto }
+  .compare img { position:static; clip-path:none }
+  section,figure { break-inside:avoid }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="../Progress.html#item-remaster" aria-label="Quest Act I progress">
+      <svg viewBox="0 0 60 60" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3">
+        <path d="M30 5v9m-17-3 6 8M4 24l10 4m32 0 10-4M41 19l6-8M6 37h48M12 43h36M22 50h16M17 34a13 13 0 0 1 26 0"/>
+        <path d="m30 27 5 7H25z" fill="currentColor"/>
+      </svg>QUEST <span>ACT I</span>
+    </a>
+    <nav aria-label="Milestones">
+      <a href="#traveler"><i>01</i>Rowan</a><a href="#combat"><i>02</i>Combat</a>
+      <a href="#field"><i>03</i>Encounter</a><a href="#world"><i>04</i>World</a>
+      <a href="#armory">Equipment</a><a href="#checks">Tests</a>
+    </nav>
+    <a href="../Progress.html#item-remaster">← Report</a>
+  </div>
+</header>
+<main id="top" class="wrap">
+  <div class="showcase">
+  <div class="hero">
+    <div>
+      <span class="tag">Art review &nbsp; / &nbsp; 01–04 &nbsp; · &nbsp; <em>In the build</em></span>
+      <h1>Act I, remastered</h1>
+    </div>
+    <p>Start in Sunny Fields. Drag across the same moment in both builds, then <a href="#paired">watch both builds together</a> or <a href="#armory">inspect the equipment</a>. The poses, lighting and interface changed. Quest still decides when each blow lands.</p>
+  </div>
+  <div class="row">
+    <select id="scene" aria-label="Before and after scene">
+    <optgroup label="Same world and equipment">
+      <option data-before="Images/Then-Serpent.jpg" data-after="Images/HD-Serpent.jpg" data-note="First tick of the recorded fight">Sunny Fields · Flower Serpent</option>
+      <option data-before="Images/Then-Beetle.jpg" data-after="Images/HD-Beetle.jpg" data-note="Low target and contact shadows">Sunny Fields · Meadow Beetle</option>
+      <option data-before="Images/Then-Boss.jpg" data-after="Images/HD-Boss.jpg" data-note="First subzone boss">Sunny Fields · Field Guardian</option>
+      <option data-before="Images/Then-Pier.jpg" data-after="Images/HD-Pier.jpg" data-note="Water, equipment and shoreline">Coral Shallows · Fishing</option>
+      <option data-before="Images/Then-Dungeon.jpg" data-after="Images/HD-Dungeon.jpg" data-note="Torchlight and room depth">Small Dungeon · Shadowen Drake</option>
+      <option data-before="Images/Then-Region03.jpg" data-after="Images/HD-Region03.jpg" data-note="Zone 03 · Mountain Pass">Dragon’s Perch · Frost Wyrm</option>
+      <option data-before="Images/Then-Region05.jpg" data-after="Images/HD-Region05.jpg" data-note="Zone 05 · Volcanic Wastes">Magma Core · Infernal Titan</option>
+      <option data-before="Images/Then-Region07.jpg" data-after="Images/HD-Region07.jpg" data-note="Zone 07 · Crystal Caverns">Heart Crystal · Crystal Colossus</option>
+      <option data-before="Images/Then-Region20.jpg" data-after="Images/HD-Region20.jpg" data-note="Zone 20 · Secondary jaws and claw plates">The Black Mouth · The Mouth Unending</option>
+      <option data-before="Images/Then-Region30.jpg" data-after="Images/HD-Region30.jpg" data-note="Zone 30 · A creature of the rift">The Origin Wound · The First and Final</option>
+      <option data-before="Images/Then-Region50.jpg" data-after="Images/HD-Region50.jpg" data-note="Zone 50 · The last zone of Act I">The Origin Thread · The Origin</option>
+    </optgroup>
+    <optgroup label="Wardrobe · Staged fits at play size">
+      <option data-before="Images/Then-FitBare.jpg" data-after="Images/HD-FitBare.jpg" data-note="Same equipment study · Starter blade">Starter blade</option>
+      <option data-before="Images/Then-FitCommon.jpg" data-after="Images/HD-FitCommon.jpg" data-note="Same equipment study · Dagger · Leather">Dagger · Leather</option>
+      <option data-before="Images/Then-FitMagic.jpg" data-after="Images/HD-FitMagic.jpg" data-note="Same equipment study · Sword · Chain mail">Sword · Chain mail</option>
+      <option data-before="Images/Then-FitRare.jpg" data-after="Images/HD-FitRare.jpg" data-note="Same equipment study · Axe · Scale mail">Axe · Scale mail</option>
+      <option data-before="Images/Then-FitEpic.jpg" data-after="Images/HD-FitEpic.jpg" data-note="Same equipment study · Mace · Plate mail">Mace · Plate mail</option>
+      <option data-before="Images/Then-FitLegendary.jpg" data-after="Images/HD-FitLegendary.jpg" data-note="Same equipment study · Greatsword · Plate mail">Greatsword · Plate mail</option>
+      <option data-before="Images/Then-FitLancer.jpg" data-after="Images/HD-FitLancer.jpg" data-note="Same six armor and accessory pieces · Legendary spear with Rare fittings in the current study">Spear · Scale mail</option>
+      <option data-before="Images/Then-FitGod.jpg" data-after="Images/HD-FitGod.jpg" data-note="Same equipment study · Asprika · Sleipnir · Megingjord">Asprika · Sleipnir · Megingjord</option>
+    </optgroup>
+    <optgroup label="Enemy weapons · First fitting to current build">
+      <option data-before="Images/Guard-Early-Region06.jpg" data-after="Images/Guard-Final-Region06.jpg" data-note="The Frozen One · Before and after the final weapon fitting">The Frozen One</option>
+      <option data-before="Images/Guard-Early-Region05.jpg" data-after="Images/Guard-Final-Region05.jpg" data-note="Infernal Titan · Before and after the final weapon fitting">Infernal Titan</option>
+      <option data-before="Images/Guard-Early-Region14.jpg" data-after="Images/HD-Region14.jpg" data-note="The Red Tyrant · Before and after the final weapon fitting">The Red Tyrant</option>
+      <option data-before="Images/Guard-Early-FireGiantWarlord.jpg" data-after="Images/Enemy-FireGiantWarlord.jpg" data-note="Fire Giant Warlord · Before and after the final weapon fitting">Fire Giant Warlord</option>
+      <option data-before="Images/Guard-Early-IceGiant.jpg" data-after="Images/Guard-Final-IceGiant.jpg" data-note="Ice Giant · Before and after the final weapon fitting">Ice Giant</option>
+      <option data-before="Images/Guard-Early-Troll.jpg" data-after="Images/Guard-Final-Troll.jpg" data-note="Cliff Troll · Before and after the final weapon fitting">Cliff Troll</option>
+      <option data-before="Images/Guard-Early-Stormknight.jpg" data-after="Images/Guard-Final-Stormknight.jpg" data-note="Eternal Stormknight · Before and after the final weapon fitting">Eternal Stormknight</option>
+      <option data-before="Images/Guard-Early-BanditKing.jpg" data-after="Images/Guard-Final-BanditKing.jpg" data-note="Bandit King · Before and after the final weapon fitting">Bandit King</option>
+      <option data-before="Images/Guard-Early-King.jpg" data-after="Images/Guard-Final-King.jpg" data-note="Lightning King · Blade position at rest, before and after the wrist adjustment">Lightning King</option>
+      <option data-before="Images/Guard-Early-Bandit.jpg" data-after="Images/Guard-Final-Bandit.jpg" data-note="Cliff Bandit · Blade position at rest, before and after the wrist adjustment">Cliff Bandit</option>
+      <option data-before="Images/Guard-Early-Skeleton.jpg" data-after="Images/Guard-Final-Skeleton.jpg" data-note="Forgotten Skeleton · Blade position at rest, before and after the wrist adjustment">Forgotten Skeleton</option>
+    </optgroup>
+    <optgroup label="Progression and menus">
+      <option data-before="Images/Then-BuiltHaven.jpg" data-after="Images/HD-BuiltHaven.jpg" data-note="Saved progression screen · Haven · Buildings">Haven · Buildings</option>
+      <option data-before="Images/Then-Forge.jpg" data-after="Images/HD-Forge.jpg" data-note="Saved progression screen · The Soulforge">The Soulforge</option>
+      <option data-before="Images/Then-Patterns.jpg" data-after="Images/HD-Patterns.jpg" data-note="Saved progression screen · Loom of Worlds">Loom of Worlds</option>
+      <option data-before="Images/Then-Achieve.jpg" data-after="Images/HD-Achieve.jpg" data-note="Saved progression screen · Achievements">Achievements</option>
+      <option data-before="Images/Then-Create.jpg" data-after="Images/HD-Create.jpg" data-note="Same test state before and after the interface pass">Create a hero</option>
+      <option data-before="Images/Then-Roster.jpg" data-after="Images/HD-Roster.jpg" data-note="Same test state before and after the interface pass">Choose a hero</option>
+      <option data-before="Images/Then-Deep.jpg" data-after="Images/HD-Deep.jpg" data-note="Same test state before and after the interface pass">The Deep</option>
+      <option data-before="Images/Then-Stormglass.jpg" data-after="Images/HD-Stormglass.jpg" data-note="Same test state before and after the interface pass">Stormglass Exchange</option>
+      <option data-before="Images/Then-PrestigeConfirm.jpg" data-after="Images/HD-PrestigeConfirm.jpg" data-note="Same test state before and after the interface pass">Prestige</option>
+    </optgroup>
+    <optgroup label="Challenges · Board comparisons">
+      <option data-before="Images/Then-flappy.jpg" data-after="Images/HD-flappy.jpg" data-note="Same test state before and after the interface pass">Skyward Gauntlet</option>
+      <option data-before="Images/Then-jezzball.jpg" data-after="Images/HD-jezzball.jpg" data-note="Same test state before and after the interface pass">Containment Breach</option>
+      <option data-before="Images/Then-snake.jpg" data-after="Images/HD-snake.jpg" data-note="Same test state before and after the interface pass">Serpent&#x27;s Path</option>
+      <option data-before="Images/Then-runic_shift.jpg" data-after="Images/HD-runic_shift.jpg" data-note="Same test state before and after the interface pass">Sigil Surge</option>
+      <option data-before="Images/Then-shard_fusion.jpg" data-after="Images/HD-shard_fusion.jpg" data-note="Same test state before and after the interface pass">Shard Fusion</option>
+      <option data-before="Images/Then-runic_lights.jpg" data-after="Images/HD-runic_lights.jpg" data-note="Same test state before and after the interface pass">Runic Lights</option>
+      <option data-before="Images/Then-sudoku.jpg" data-after="Images/HD-sudoku.jpg" data-note="Same test state before and after the interface pass">Sigil Matrix</option>
+      <option data-before="Images/Then-minesweeper.jpg" data-after="Images/HD-minesweeper.jpg" data-note="Same test state before and after the interface pass">Trap Detection</option>
+      <option data-before="Images/Then-vault_warden.jpg" data-after="Images/HD-vault_warden.jpg" data-note="Same test state before and after the interface pass">Vault Warden</option>
+      <option data-before="Images/Then-rune.jpg" data-after="Images/HD-rune.jpg" data-note="Same test state before and after the interface pass">Ancient Tablet</option>
+      <option data-before="Images/Then-gomoku.jpg" data-after="Images/HD-gomoku.jpg" data-note="Same test state before and after the interface pass">Five Stones</option>
+      <option data-before="Images/Then-morris.jpg" data-after="Images/HD-morris.jpg" data-note="Same test state before and after the interface pass">The Millkeeper&#x27;s Game</option>
+      <option data-before="Images/Then-go.jpg" data-after="Images/HD-go.jpg" data-note="Same test state before and after the interface pass">Territory Control</option>
+      <option data-before="Images/Then-chess.jpg" data-after="Images/HD-chess.jpg" data-note="Same test state before and after the interface pass">The Hooded Challenger</option>
+    </optgroup>
+    </select>
+    <div class="controls" role="group" aria-label="Comparison view">
+      <button data-cut="100" aria-pressed="false">Before</button><button data-cut="50" aria-pressed="false">Split</button>
+      <button data-cut="0" aria-pressed="true">In the build</button>
+    </div>
+  </div>
+  <figure>
+    <div class="compare reel" id="pane" style="--cut:0%">
+      <img id="current" src="Images/HD-Serpent.jpg" width="1600" height="900" alt="Flower Serpent in Sunny Fields, remastered">
+      <img id="previous" class="before" src="Images/Then-Serpent.jpg" width="1600" height="900" alt="Flower Serpent in Sunny Fields, before">
+      <div class="flag old" hidden>Before</div><div class="flag new">In the build</div>
+      <div class="line" hidden><span aria-hidden="true">↔</span></div>
+      <input id="wipe" type="range" min="0" max="100" value="0" aria-label="Percentage of the old image visible">
+    </div>
+    <figcaption><span id="source" aria-live="polite">Sunny Fields · First tick of the recorded fight</span>
+      <span>Full size &nbsp; <a id="oldlink" href="Images/Then-Serpent.jpg">Before ↗</a> &nbsp; <a id="newlink" href="Images/HD-Serpent.jpg">In the build ↗</a></span>
+    </figcaption>
+  </figure>
+  </div>
+  <div class="prompt">
+    <span>Unreal Engine 5.9 · 1600 × 900 · Field and outfit comparisons start from <a href="https://github.com/stphung/quest-unreal/commit/35f35c0">35f35c0</a>. Other comparisons identify the earlier art pass.</span>
+    <a href="Remaster.html">Original proposal &amp; research ↗</a>
+  </div>
+
+  <section id="traveler">
+    <span class="tag">01 &nbsp; / &nbsp; The traveler</span>
+    <h2>Rowan, from the jaw to the boots</h2>
+    <p class="intro">The beard follows the jaw beneath the cheek. A lower brow, deeper sockets and a separate neck give the face a readable profile even under the starter hood.</p>
+    <div class="split">
+      <figure>
+        <video class="media" controls playsinline preload="none" poster="Images/Rowan-Pair-ThreeQuarter.jpg" src="Clips/Rowan-Turntable.mp4" aria-label="Clay and painted turntable of Rowan"></video>
+        <figcaption><b>Model review · Blender</b><span>Clay and color · 10 s</span></figcaption>
+      </figure>
+      <aside>
+        <span class="tag">In the build</span>
+        <h3>Look for the shape under the hood</h3>
+        <p>The head can turn separately from the shoulders. Small eye movements, blinks and a breath animate the face between attacks. The equipment still comes from each of the original seven slots.</p>
+        <p>Use the close views below to check the nose, jaw and hairline. The lit scenes show what survives at play size.</p>
+      </aside>
+    </div>
+    <div class="grid">
+        <figure><a class="plate" data-open="sculpt" href="Images/Rowan-Pair-Profile.jpg"><img width="1600" height="900" loading="lazy" src="Images/Rowan-Pair-Profile.jpg" alt="Profile · Jaw and beard"></a><figcaption>Profile · Jaw and beard</figcaption></figure>
+        <figure><a class="plate" data-open="sculpt" href="Images/Rowan-Pair-ThreeQuarter.jpg"><img width="1600" height="900" loading="lazy" src="Images/Rowan-Pair-ThreeQuarter.jpg" alt="Three-quarter · Brow and cheeks"></a><figcaption>Three-quarter · Brow and cheeks</figcaption></figure>
+        <figure><a class="plate" data-open="sculpt" href="Images/Rowan-Pair-Front.jpg"><img width="1600" height="900" loading="lazy" src="Images/Rowan-Pair-Front.jpg" alt="Front · Neck and shoulders"></a><figcaption>Front · Neck and shoulders</figcaption></figure>
+    </div>
+    <div class="studio">
+      <h3>Daylight and torchlight</h3>
+      <div class="row">
+        <div class="tabs" role="group" aria-label="Equipment study">
+          <button data-sun="Images/HD-BareSerpent.jpg" data-torch="Images/HD-BareDungeon.jpg" aria-pressed="false">Bare head</button>
+          <button data-sun="Images/HD-StarterSerpent.jpg" data-torch="Images/HD-StarterDungeon.jpg" aria-pressed="true">Starter hood</button>
+          <button data-sun="Images/HD-MagicSerpent.jpg" data-torch="Images/HD-MagicDungeon.jpg" aria-pressed="false">Coif</button>
+          <button data-sun="Images/HD-RareSerpent.jpg" data-torch="Images/HD-RareDungeon.jpg" aria-pressed="false">Helm</button>
+          <button data-sun="Images/HD-GodSerpent.jpg" data-torch="Images/HD-GodDungeon.jpg" aria-pressed="false">Asprika</button>
+        </div>
+        <span class="note">Unreal · Staged wardrobe study</span>
+      </div>
+      <div class="twins">
+        <figure><a href="Images/HD-StarterSerpent.jpg" class="plate" data-open="studio"><img src="Images/HD-StarterSerpent.jpg" alt="Starter hood in Sunny Fields" loading="lazy"></a>
+          <figcaption>Sunny Fields · Flower Serpent</figcaption></figure>
+        <figure><a href="Images/HD-StarterDungeon.jpg" class="plate" data-open="studio"><img src="Images/HD-StarterDungeon.jpg" alt="Starter hood in the dungeon" loading="lazy"></a>
+          <figcaption>Dungeon · Shadowen Drake</figcaption></figure>
+      </div>
+      <p class="note">The bare head is a fitting view. The hero starts with a hood. The <a href="../Progress.html#item-character-customizer">character customizer</a> is a future feature.</p>
+    </div>
+    <details>
+      <summary>Inspect the face, hood and helmet up close in Unreal</summary>
+      <div class="grid">
+        <figure><a class="plate" data-open="portrait" href="Images/HD-BareSerpentFace.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BareSerpentFace.jpg" alt="Daylight · Bare head"></a><figcaption>Daylight · Bare head</figcaption></figure>
+        <figure><a class="plate" data-open="portrait" href="Images/HD-StarterSerpentFace.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-StarterSerpentFace.jpg" alt="Daylight · Starter hood"></a><figcaption>Daylight · Starter hood</figcaption></figure>
+        <figure><a class="plate" data-open="portrait" href="Images/HD-MagicSerpentFace.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-MagicSerpentFace.jpg" alt="Daylight · Mail coif"></a><figcaption>Daylight · Mail coif</figcaption></figure>
+        <figure><a class="plate" data-open="portrait" href="Images/HD-BareDungeonFace.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BareDungeonFace.jpg" alt="Torchlight · Bare head"></a><figcaption>Torchlight · Bare head</figcaption></figure>
+        <figure><a class="plate" data-open="portrait" href="Images/HD-StarterDungeonFace.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-StarterDungeonFace.jpg" alt="Torchlight · Starter hood"></a><figcaption>Torchlight · Starter hood</figcaption></figure>
+        <figure><a class="plate" data-open="portrait" href="Images/HD-GodDungeonFace.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-GodDungeonFace.jpg" alt="Torchlight · Winged helm"></a><figcaption>Torchlight · Winged helm</figcaption></figure>
+      </div>
+    </details>
+    <div class="features" id="armory">
+      <span class="tag">Equipment &nbsp; / &nbsp; Unreal close-ups</span>
+      <h3>From leather to Stormglass</h3>
+      <p class="note">Choose an outfit, then check the fit from six angles. Each pair shows the early fitting on the left and the current build on the right. Compare that outfit at play size, jump to its attacks in the film or <a href="#opponents">inspect enemy weapons</a>.</p>
+      <div class="row leader">
+        <select id="outfit" aria-label="Select an outfit">
+          <option value="Bare" data-slots="Field clothes, hood and starter blade. All seven slots are empty." data-counts="Weapon triangles increased from 2,816 to 8,280. The fitted clothing, body and equipment went from 101,690 to 151,096 triangles, including the weapon. The separate face mesh is excluded.">Starter blade</option>
+          <option value="Common" data-slots="Dagger · Leather Armor · Cap · Handwraps · Shoes · Pendant · Loop" data-counts="Weapon triangles increased from 2,661 to 7,960. The fitted clothing, body and equipment went from 100,780 to 169,196 triangles, including the weapon. The separate face mesh is excluded.">Dagger · Leather</option>
+          <option value="Magic" data-slots="Sword · Chain Mail · Coif · Gloves · Boots · Necklace · Ring" data-counts="Weapon triangles increased from 2,877 to 8,440. The fitted clothing, body and equipment went from 95,829 to 179,185 triangles, including the weapon. The separate face mesh is excluded.">Sword · Chain mail</option>
+          <option value="Rare" data-slots="Axe · Scale Mail · Helm · Mitts · Greaves · Talisman · Circle" data-counts="Weapon triangles increased from 6,215 to 11,456. The fitted clothing, body and equipment went from 97,606 to 175,972 triangles, including the weapon. The separate face mesh is excluded.">Axe · Scale mail</option>
+          <option value="Epic" data-slots="Mace · Plate Mail · Crown · Gauntlets · Sabatons · Amulet · Band" data-counts="Weapon triangles increased from 6,736 to 11,768. The fitted clothing, body and equipment went from 96,474 to 180,261 triangles, including the weapon. The separate face mesh is excluded.">Mace · Plate mail</option>
+          <option value="Legendary" data-slots="Greatsword · Plate Mail · Helm · Gauntlets · Sabatons · Amulet · Ring" data-counts="Weapon triangles increased from 3,615 to 11,376. The fitted clothing, body and equipment went from 104,120 to 192,418 triangles, including the weapon. The separate face mesh is excluded.">Greatsword · Plate mail</option>
+          <option value="Lancer" data-slots="Spear · Scale Mail · Crown · Gauntlets · Greaves · Amulet · Loop" data-counts="Weapon triangles increased from 5,849 to 13,858. The fitted clothing, body and equipment went from 94,433 to 179,117 triangles, including the weapon. The separate face mesh is excluded.">Spear · Scale mail</option>
+          <option value="God" data-slots="Greatsword · Asprika · Helm · Gauntlets · Sleipnir · Amulet · Megingjord" data-counts="Weapon triangles increased from 3,615 to 11,376. The fitted clothing, body and equipment went from 105,450 to 199,159 triangles, including the weapon. The separate face mesh is excluded." selected>Asprika · Sleipnir · Megingjord</option>
+        </select>
+        <div class="controls" role="group" aria-label="Equipment detail">
+          <button data-scale="Suit" aria-pressed="true">Full figure</button>
+          <button data-scale="Plate" aria-pressed="false">Chest</button>
+          <button data-scale="Blade" aria-pressed="false">Weapon</button>
+          <button data-scale="Head" aria-pressed="false">Helmet</button>
+          <button data-scale="Grip" aria-pressed="false">Grip</button>
+          <button data-scale="Boots" aria-pressed="false">Boots</button>
+        </div>
+      </div>
+      <div id="gear-frame" style="margin-top:13px"></div>
+      <template id="frame-SuitBare"><div class="twins">
+        <figure><a class="plate" data-open="SuitBare" href="Images/FirstFit-SuitBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-SuitBare.jpg" alt="Starter blade · Full outfit · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="SuitBare" href="Images/HD-SuitBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-SuitBare.jpg" alt="Starter blade · Full outfit · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-PlateBare"><div class="twins">
+        <figure><a class="plate" data-open="PlateBare" href="Images/FirstFit-PlateBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-PlateBare.jpg" alt="Starter blade · Upper armor · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="PlateBare" href="Images/HD-PlateBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-PlateBare.jpg" alt="Starter blade · Upper armor · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BladeBare"><div class="twins">
+        <figure><a class="plate" data-open="BladeBare" href="Images/FirstFit-BladeBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BladeBare.jpg" alt="Starter blade · Weapon · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BladeBare" href="Images/HD-BladeBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BladeBare.jpg" alt="Starter blade · Weapon · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-HeadBare"><div class="twins">
+        <figure><a class="plate" data-open="HeadBare" href="Images/FirstFit-HeadBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-HeadBare.jpg" alt="Starter blade · Headgear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="HeadBare" href="Images/HD-HeadBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-HeadBare.jpg" alt="Starter blade · Headgear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-GripBare"><div class="twins">
+        <figure><a class="plate" data-open="GripBare" href="Images/FirstFit-GripBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-GripBare.jpg" alt="Starter blade · Wrist and grip · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="GripBare" href="Images/HD-GripBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-GripBare.jpg" alt="Starter blade · Wrist and grip · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BootsBare"><div class="twins">
+        <figure><a class="plate" data-open="BootsBare" href="Images/FirstFit-BootsBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BootsBare.jpg" alt="Starter blade · Footwear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BootsBare" href="Images/HD-BootsBare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BootsBare.jpg" alt="Starter blade · Footwear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-SuitCommon"><div class="twins">
+        <figure><a class="plate" data-open="SuitCommon" href="Images/FirstFit-SuitCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-SuitCommon.jpg" alt="Dagger · Leather · Full outfit · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="SuitCommon" href="Images/HD-SuitCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-SuitCommon.jpg" alt="Dagger · Leather · Full outfit · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-PlateCommon"><div class="twins">
+        <figure><a class="plate" data-open="PlateCommon" href="Images/FirstFit-PlateCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-PlateCommon.jpg" alt="Dagger · Leather · Upper armor · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="PlateCommon" href="Images/HD-PlateCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-PlateCommon.jpg" alt="Dagger · Leather · Upper armor · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BladeCommon"><div class="twins">
+        <figure><a class="plate" data-open="BladeCommon" href="Images/FirstFit-BladeCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BladeCommon.jpg" alt="Dagger · Leather · Weapon · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BladeCommon" href="Images/HD-BladeCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BladeCommon.jpg" alt="Dagger · Leather · Weapon · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-HeadCommon"><div class="twins">
+        <figure><a class="plate" data-open="HeadCommon" href="Images/FirstFit-HeadCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-HeadCommon.jpg" alt="Dagger · Leather · Headgear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="HeadCommon" href="Images/HD-HeadCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-HeadCommon.jpg" alt="Dagger · Leather · Headgear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-GripCommon"><div class="twins">
+        <figure><a class="plate" data-open="GripCommon" href="Images/FirstFit-GripCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-GripCommon.jpg" alt="Dagger · Leather · Wrist and grip · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="GripCommon" href="Images/HD-GripCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-GripCommon.jpg" alt="Dagger · Leather · Wrist and grip · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BootsCommon"><div class="twins">
+        <figure><a class="plate" data-open="BootsCommon" href="Images/FirstFit-BootsCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BootsCommon.jpg" alt="Dagger · Leather · Footwear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BootsCommon" href="Images/HD-BootsCommon.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BootsCommon.jpg" alt="Dagger · Leather · Footwear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-SuitMagic"><div class="twins">
+        <figure><a class="plate" data-open="SuitMagic" href="Images/FirstFit-SuitMagic.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-SuitMagic.jpg" alt="Sword · Chain mail · Full outfit · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="SuitMagic" href="Images/HD-SuitMagic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-SuitMagic.jpg" alt="Sword · Chain mail · Full outfit · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-PlateMagic"><div class="twins">
+        <figure><a class="plate" data-open="PlateMagic" href="Images/FirstFit-PlateMagic.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-PlateMagic.jpg" alt="Sword · Chain mail · Upper armor · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="PlateMagic" href="Images/HD-PlateMagic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-PlateMagic.jpg" alt="Sword · Chain mail · Upper armor · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BladeMagic"><div class="twins">
+        <figure><a class="plate" data-open="BladeMagic" href="Images/HiltInitial.jpg"><img width="1600" height="900" loading="lazy" src="Images/HiltInitial.jpg" alt="Sword · Chain mail · Weapon · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BladeMagic" href="Images/HD-BladeMagic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BladeMagic.jpg" alt="Sword · Chain mail · Weapon · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-HeadMagic"><div class="twins">
+        <figure><a class="plate" data-open="HeadMagic" href="Images/FirstFit-HeadMagic.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-HeadMagic.jpg" alt="Sword · Chain mail · Headgear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="HeadMagic" href="Images/HD-HeadMagic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-HeadMagic.jpg" alt="Sword · Chain mail · Headgear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-GripMagic"><div class="twins">
+        <figure><a class="plate" data-open="GripMagic" href="Images/FirstFit-GripMagic.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-GripMagic.jpg" alt="Sword · Chain mail · Wrist and grip · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="GripMagic" href="Images/HD-GripMagic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-GripMagic.jpg" alt="Sword · Chain mail · Wrist and grip · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BootsMagic"><div class="twins">
+        <figure><a class="plate" data-open="BootsMagic" href="Images/FirstFit-BootsMagic.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BootsMagic.jpg" alt="Sword · Chain mail · Footwear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BootsMagic" href="Images/HD-BootsMagic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BootsMagic.jpg" alt="Sword · Chain mail · Footwear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-SuitRare"><div class="twins">
+        <figure><a class="plate" data-open="SuitRare" href="Images/FirstFit-SuitRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-SuitRare.jpg" alt="Axe · Scale mail · Full outfit · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="SuitRare" href="Images/HD-SuitRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-SuitRare.jpg" alt="Axe · Scale mail · Full outfit · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-PlateRare"><div class="twins">
+        <figure><a class="plate" data-open="PlateRare" href="Images/FirstFit-PlateRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-PlateRare.jpg" alt="Axe · Scale mail · Upper armor · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="PlateRare" href="Images/HD-PlateRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-PlateRare.jpg" alt="Axe · Scale mail · Upper armor · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BladeRare"><div class="twins">
+        <figure><a class="plate" data-open="BladeRare" href="Images/FirstFit-BladeRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BladeRare.jpg" alt="Axe · Scale mail · Weapon · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BladeRare" href="Images/HD-BladeRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BladeRare.jpg" alt="Axe · Scale mail · Weapon · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-HeadRare"><div class="twins">
+        <figure><a class="plate" data-open="HeadRare" href="Images/FirstFit-HeadRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-HeadRare.jpg" alt="Axe · Scale mail · Headgear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="HeadRare" href="Images/HD-HeadRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-HeadRare.jpg" alt="Axe · Scale mail · Headgear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-GripRare"><div class="twins">
+        <figure><a class="plate" data-open="GripRare" href="Images/FirstFit-GripRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-GripRare.jpg" alt="Axe · Scale mail · Wrist and grip · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="GripRare" href="Images/HD-GripRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-GripRare.jpg" alt="Axe · Scale mail · Wrist and grip · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BootsRare"><div class="twins">
+        <figure><a class="plate" data-open="BootsRare" href="Images/FirstFit-BootsRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BootsRare.jpg" alt="Axe · Scale mail · Footwear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BootsRare" href="Images/HD-BootsRare.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BootsRare.jpg" alt="Axe · Scale mail · Footwear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-SuitEpic"><div class="twins">
+        <figure><a class="plate" data-open="SuitEpic" href="Images/FirstFit-SuitEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-SuitEpic.jpg" alt="Mace · Plate mail · Full outfit · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="SuitEpic" href="Images/HD-SuitEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-SuitEpic.jpg" alt="Mace · Plate mail · Full outfit · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-PlateEpic"><div class="twins">
+        <figure><a class="plate" data-open="PlateEpic" href="Images/FirstFit-PlateEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-PlateEpic.jpg" alt="Mace · Plate mail · Upper armor · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="PlateEpic" href="Images/HD-PlateEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-PlateEpic.jpg" alt="Mace · Plate mail · Upper armor · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BladeEpic"><div class="twins">
+        <figure><a class="plate" data-open="BladeEpic" href="Images/FirstFit-BladeEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BladeEpic.jpg" alt="Mace · Plate mail · Weapon · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BladeEpic" href="Images/HD-BladeEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BladeEpic.jpg" alt="Mace · Plate mail · Weapon · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-HeadEpic"><div class="twins">
+        <figure><a class="plate" data-open="HeadEpic" href="Images/FirstFit-HeadEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-HeadEpic.jpg" alt="Mace · Plate mail · Headgear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="HeadEpic" href="Images/HD-HeadEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-HeadEpic.jpg" alt="Mace · Plate mail · Headgear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-GripEpic"><div class="twins">
+        <figure><a class="plate" data-open="GripEpic" href="Images/FirstFit-GripEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-GripEpic.jpg" alt="Mace · Plate mail · Wrist and grip · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="GripEpic" href="Images/HD-GripEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-GripEpic.jpg" alt="Mace · Plate mail · Wrist and grip · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BootsEpic"><div class="twins">
+        <figure><a class="plate" data-open="BootsEpic" href="Images/FirstFit-BootsEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BootsEpic.jpg" alt="Mace · Plate mail · Footwear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BootsEpic" href="Images/HD-BootsEpic.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BootsEpic.jpg" alt="Mace · Plate mail · Footwear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-SuitLegendary"><div class="twins">
+        <figure><a class="plate" data-open="SuitLegendary" href="Images/FirstFit-SuitLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-SuitLegendary.jpg" alt="Greatsword · Plate mail · Full outfit · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="SuitLegendary" href="Images/HD-SuitLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-SuitLegendary.jpg" alt="Greatsword · Plate mail · Full outfit · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-PlateLegendary"><div class="twins">
+        <figure><a class="plate" data-open="PlateLegendary" href="Images/FirstFit-PlateLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-PlateLegendary.jpg" alt="Greatsword · Plate mail · Upper armor · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="PlateLegendary" href="Images/HD-PlateLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-PlateLegendary.jpg" alt="Greatsword · Plate mail · Upper armor · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BladeLegendary"><div class="twins">
+        <figure><a class="plate" data-open="BladeLegendary" href="Images/FirstFit-BladeLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BladeLegendary.jpg" alt="Greatsword · Plate mail · Weapon · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BladeLegendary" href="Images/HD-BladeLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BladeLegendary.jpg" alt="Greatsword · Plate mail · Weapon · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-HeadLegendary"><div class="twins">
+        <figure><a class="plate" data-open="HeadLegendary" href="Images/FirstFit-HeadLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-HeadLegendary.jpg" alt="Greatsword · Plate mail · Headgear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="HeadLegendary" href="Images/HD-HeadLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-HeadLegendary.jpg" alt="Greatsword · Plate mail · Headgear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-GripLegendary"><div class="twins">
+        <figure><a class="plate" data-open="GripLegendary" href="Images/FirstFit-GripLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-GripLegendary.jpg" alt="Greatsword · Plate mail · Wrist and grip · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="GripLegendary" href="Images/HD-GripLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-GripLegendary.jpg" alt="Greatsword · Plate mail · Wrist and grip · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BootsLegendary"><div class="twins">
+        <figure><a class="plate" data-open="BootsLegendary" href="Images/FirstFit-BootsLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BootsLegendary.jpg" alt="Greatsword · Plate mail · Footwear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BootsLegendary" href="Images/HD-BootsLegendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BootsLegendary.jpg" alt="Greatsword · Plate mail · Footwear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-SuitLancer"><div class="twins">
+        <figure><a class="plate" data-open="SuitLancer" href="Images/FirstFit-SuitLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-SuitLancer.jpg" alt="Spear · Scale mail · Full outfit · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="SuitLancer" href="Images/HD-SuitLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-SuitLancer.jpg" alt="Spear · Scale mail · Full outfit · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-PlateLancer"><div class="twins">
+        <figure><a class="plate" data-open="PlateLancer" href="Images/FirstFit-PlateLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-PlateLancer.jpg" alt="Spear · Scale mail · Upper armor · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="PlateLancer" href="Images/HD-PlateLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-PlateLancer.jpg" alt="Spear · Scale mail · Upper armor · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BladeLancer"><div class="twins">
+        <figure><a class="plate" data-open="BladeLancer" href="Images/FirstFit-BladeLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BladeLancer.jpg" alt="Spear · Scale mail · Weapon · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BladeLancer" href="Images/HD-BladeLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BladeLancer.jpg" alt="Spear · Scale mail · Weapon · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-HeadLancer"><div class="twins">
+        <figure><a class="plate" data-open="HeadLancer" href="Images/FirstFit-HeadLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-HeadLancer.jpg" alt="Spear · Scale mail · Headgear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="HeadLancer" href="Images/HD-HeadLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-HeadLancer.jpg" alt="Spear · Scale mail · Headgear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-GripLancer"><div class="twins">
+        <figure><a class="plate" data-open="GripLancer" href="Images/FirstFit-GripLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-GripLancer.jpg" alt="Spear · Scale mail · Wrist and grip · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="GripLancer" href="Images/HD-GripLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-GripLancer.jpg" alt="Spear · Scale mail · Wrist and grip · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BootsLancer"><div class="twins">
+        <figure><a class="plate" data-open="BootsLancer" href="Images/FirstFit-BootsLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BootsLancer.jpg" alt="Spear · Scale mail · Footwear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BootsLancer" href="Images/HD-BootsLancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BootsLancer.jpg" alt="Spear · Scale mail · Footwear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-SuitGod"><div class="twins">
+        <figure><a class="plate" data-open="SuitGod" href="Images/FirstFit-SuitGod.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-SuitGod.jpg" alt="Asprika · Sleipnir · Megingjord · Full outfit · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="SuitGod" href="Images/HD-SuitGod.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-SuitGod.jpg" alt="Asprika · Sleipnir · Megingjord · Full outfit · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-PlateGod"><div class="twins">
+        <figure><a class="plate" data-open="PlateGod" href="Images/GearInitial.jpg"><img width="1600" height="900" loading="lazy" src="Images/GearInitial.jpg" alt="Asprika · Sleipnir · Megingjord · Upper armor · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="PlateGod" href="Images/HD-PlateGod.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-PlateGod.jpg" alt="Asprika · Sleipnir · Megingjord · Upper armor · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BladeGod"><div class="twins">
+        <figure><a class="plate" data-open="BladeGod" href="Images/FirstFit-BladeGod.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BladeGod.jpg" alt="Asprika · Sleipnir · Megingjord · Weapon · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BladeGod" href="Images/HD-BladeGod.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BladeGod.jpg" alt="Asprika · Sleipnir · Megingjord · Weapon · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-HeadGod"><div class="twins">
+        <figure><a class="plate" data-open="HeadGod" href="Images/FirstFit-HeadGod.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-HeadGod.jpg" alt="Asprika · Sleipnir · Megingjord · Headgear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="HeadGod" href="Images/HD-HeadGod.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-HeadGod.jpg" alt="Asprika · Sleipnir · Megingjord · Headgear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-GripGod"><div class="twins">
+        <figure><a class="plate" data-open="GripGod" href="Images/FirstFit-GripGod.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-GripGod.jpg" alt="Asprika · Sleipnir · Megingjord · Wrist and grip · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="GripGod" href="Images/HD-GripGod.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-GripGod.jpg" alt="Asprika · Sleipnir · Megingjord · Wrist and grip · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <template id="frame-BootsGod"><div class="twins">
+        <figure><a class="plate" data-open="BootsGod" href="Images/FirstFit-BootsGod.jpg"><img width="1600" height="900" loading="lazy" src="Images/FirstFit-BootsGod.jpg" alt="Asprika · Sleipnir · Megingjord · Footwear · First fitting"></a><figcaption>First pass · Before equipment revisions</figcaption></figure>
+        <figure><a class="plate" data-open="BootsGod" href="Images/HD-BootsGod.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-BootsGod.jpg" alt="Asprika · Sleipnir · Megingjord · Footwear · In the build"></a><figcaption>In the build · Revised equipment</figcaption></figure>
+      </div></template>
+      <div class="row" style="margin-top:12px">
+        <span class="note" id="parts" aria-live="polite"></span>
+        <div class="controls">
+          <button id="field-fit">Compare at play size</button>
+          <button id="play-fit" data-go="sets" data-time="21">Watch this outfit</button>
+        </div>
+      </div>
+      <p class="note" id="counts"></p>
+      <p class="note">All six weapons and the starter blade are here. The seven slots cover every one of Quest’s 30 ordinary base items plus Asprika, Sleipnir and Megingjord. These outfits are test combinations. Loot, rarity and bonuses still come from Quest.</p>
+      <details>
+        <summary>See the inventory portraits and the matching equipment</summary>
+        <p class="note">Blender lit and rendered a miniature of each fitted model. The rim shows rarity. Look for the gold wings and turquoise inlay on the three God items. Compare equipment from the same late-game test character below. The earlier screen already uses the revised face.</p>
+        <div class="twins">
+        <figure><a class="plate" data-open="pouch" href="Images/Journal-Earlier.jpg"><img width="1600" height="900" loading="lazy" src="Images/Journal-Earlier.jpg" alt="Before the equipment pass · Slot symbols"></a><figcaption>Before the equipment pass · Slot symbols</figcaption></figure>
+        <figure><a class="plate" data-open="pouch" href="Images/Sheet-Gear.jpg"><img width="1600" height="900" loading="lazy" src="Images/Sheet-Gear.jpg" alt="In the build · Models of the equipped items"></a><figcaption>In the build · Models of the equipped items</figcaption></figure>
+        </div>
+        <p class="note">See the same three God items on Rowan and on the equipment page. The crown of wings marks each turquoise setting. These are staged combinations for checking the fit.</p>
+        <div class="twins">
+        <figure><a class="plate" data-open="relic" href="Images/Relics-Field.jpg"><img width="1600" height="900" loading="lazy" src="Images/Relics-Field.jpg" alt="Primordial Strand · Three God items equipped"></a><figcaption>Primordial Strand · Three God items equipped</figcaption></figure>
+        <figure><a class="plate" data-open="relic" href="Images/Inv-God.jpg"><img width="1600" height="900" loading="lazy" src="Images/Inv-God.jpg" alt="Asprika, Sleipnir and Megingjord · Equipment tab"></a><figcaption>Asprika, Sleipnir and Megingjord · Equipment tab</figcaption></figure>
+        </div>
+        <p class="note">The other fittings pair each model with its name and miniature. The spear outfit combines a Legendary weapon with Rare gear. Open a picture to see each slot.</p>
+        <div class="grid">
+        <figure><a class="plate" data-open="armory-card" href="Images/Inv-Bare.jpg"><img width="1600" height="900" loading="lazy" src="Images/Inv-Bare.jpg" alt="Starter blade"></a><figcaption>Starter blade</figcaption></figure>
+        <figure><a class="plate" data-open="armory-card" href="Images/Inv-Common.jpg"><img width="1600" height="900" loading="lazy" src="Images/Inv-Common.jpg" alt="Dagger · Leather"></a><figcaption>Dagger · Leather</figcaption></figure>
+        <figure><a class="plate" data-open="armory-card" href="Images/Inv-Magic.jpg"><img width="1600" height="900" loading="lazy" src="Images/Inv-Magic.jpg" alt="Sword · Chain mail"></a><figcaption>Sword · Chain mail</figcaption></figure>
+        <figure><a class="plate" data-open="armory-card" href="Images/Inv-Rare.jpg"><img width="1600" height="900" loading="lazy" src="Images/Inv-Rare.jpg" alt="Axe · Scale mail"></a><figcaption>Axe · Scale mail</figcaption></figure>
+        <figure><a class="plate" data-open="armory-card" href="Images/Inv-Epic.jpg"><img width="1600" height="900" loading="lazy" src="Images/Inv-Epic.jpg" alt="Mace · Plate mail"></a><figcaption>Mace · Plate mail</figcaption></figure>
+        <figure><a class="plate" data-open="armory-card" href="Images/Inv-Legendary.jpg"><img width="1600" height="900" loading="lazy" src="Images/Inv-Legendary.jpg" alt="Greatsword · Plate mail"></a><figcaption>Greatsword · Plate mail</figcaption></figure>
+        <figure><a class="plate" data-open="armory-card" href="Images/Inv-Lancer.jpg"><img width="1600" height="900" loading="lazy" src="Images/Inv-Lancer.jpg" alt="Spear · Scale mail"></a><figcaption>Spear · Scale mail</figcaption></figure>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section id="combat">
+    <span class="tag">02 &nbsp; / &nbsp; Combat</span>
+    <h2>Four ways to commit to a blow</h2>
+    <p class="intro">Watch the back heel, hips and shoulders in that order. Both cameras show the same four strokes with the trails hidden. The replay slows down for the side cut so you can follow the blade edge through contact.</p>
+    <div class="split">
+      <figure>
+        <video id="cuts" class="media" controls playsinline preload="none" src="Clips/HD-SwordAngles.mp4" poster="Images/HD-Motion.jpg" aria-label="Four sword attacks together from the field and above"></video>
+        <figcaption><b>In the build · Two cameras</b><span>Unreal rehearsal · Normal speed, then ¼ speed</span></figcaption>
+      </figure>
+      <aside>
+        <span class="tag">Jump to a gesture</span>
+        <h3>Same sword, different weight shifts</h3>
+        <p>The slash carries through the target, the rising cut starts low, the crosscut turns the edge sideways and the thrust drives the point forward.</p>
+        <div class="controls" role="group" aria-label="Strike chapters">
+          <button data-go="cuts" data-time="0">Cleave</button><button data-go="cuts" data-time="1.53">Rise</button>
+          <button data-go="cuts" data-time="2.8">Crosscut</button><button data-go="cuts" data-time="4.26">Thrust</button>
+          <button data-go="cuts" data-time="5.6">Side cut · ¼ speed</button>
+        </div>
+      </aside>
+    </div>
+    <div class="features twins">
+      <figure>
+        <video class="media" controls playsinline preload="none" poster="Images/Then-Sword.jpg" src="Clips/Then-Sword.mp4" aria-label="Earlier sword study"></video>
+        <figcaption><b>Before · Two swings</b><span>Magic sword</span></figcaption>
+      </figure>
+      <figure>
+        <video class="media" controls playsinline preload="none" poster="Images/HD-Sword.jpg" src="Clips/HD-Sword.mp4" aria-label="Current sword study"></video>
+        <figcaption><b>In the build · Two swings</b><span>Same loadout and camera</span></figcaption>
+      </figure>
+    </div>
+    <div class="summary">
+      <p><strong>96 fitted motions</strong>Four attacks, eight outfits and three target heights. The blade, grip, planted foot and shoulder travel are all measured.</p>
+      <p><strong>4.18° at contact</strong>Largest measured difference between the cutting edge and travel direction across 60 cutting strikes. The worst three-frame window on a side cut was 16.72°.</p>
+      <p><strong>16.73 cm of clearance</strong>Closest approach of the mace head to the road on the opening cut against the low Beetle. The return draw clears the boot by 24.9 pixels.</p>
+    </div>
+    <details>
+      <summary>Why the motion review is still open</summary>
+      <div class="split">
+        <figure>
+          <video class="media" controls playsinline preload="none" src="Clips/Remaster-BodyStudy.mp4" poster="Images/Remaster-Weight.jpg" aria-label="Two earlier motion studies"></video>
+          <figcaption>Development study · First pass on the left, added weight on the right</figcaption>
+        </figure>
+        <p>We stopped at the stronger upper-body motion to focus on visual quality. The <a href="../Progress.html#item-attack-review">follow-up</a> is to review the crosscut and thrust in a real fight, then decide how much farther the shoulders and rear leg should travel.</p>
+      </div>
+    </details>
+  </section>
+
+  <section id="field">
+    <span class="tag">03 &nbsp; / &nbsp; One encounter</span>
+    <h2>One fight in Sunny Fields</h2>
+    <p class="intro">Follow the Flower Serpent’s coils, the shadow beneath the front boot and the glint on the sword. Toggle builds while the film plays to keep the same moment in view.</p>
+    <div class="row">
+      <div class="tabs" role="group" aria-label="Encounter version">
+        <button data-film="Clips/Then-Field.mp4" data-poster="Images/Then-Serpent.jpg" aria-pressed="false">Before</button>
+        <button data-film="Clips/HD-Field.mp4" data-poster="Images/HD-Serpent.jpg" aria-pressed="true">In the build</button>
+      </div>
+      <div class="controls" role="group" aria-label="Encounter highlights">
+        <button data-go="encounter" data-time="0">Opening</button>
+        <button data-go="encounter" data-time="1.16">First hit</button>
+        <button data-go="encounter" data-time="5.55">Both attack</button>
+        <button data-go="encounter" data-time="8.55">Killing blow</button>
+      </div>
+    </div>
+    <figure style="margin-top:13px">
+      <video id="encounter" class="reel" controls playsinline preload="none" poster="Images/HD-Serpent.jpg" src="Clips/HD-Field.mp4" aria-label="Unreal replay of one recorded Rust encounter"></video>
+      <figcaption><b id="version" aria-live="polite">In the build · Sunny Fields</b><span>Same 96 Quest snapshots · 288 frames · 9.60 s</span></figcaption>
+    </figure>
+    <details id="paired">
+      <summary>Watch both builds side by side</summary>
+      <figure>
+        <video controls playsinline class="media" preload="none" poster="Images/HD-Comparison.jpg" src="Clips/HD-Comparison.mp4" aria-label="Before and after, playing together"></video>
+        <figcaption><b>Before on the left · Remaster on the right</b><span>Sword rehearsal for 3 s, then the same 9.6 s fight · Cropped to the action</span></figcaption>
+      </figure>
+    </details>
+    <div class="summary">
+      <p><strong>First contact</strong>Quest records a 10 HP hit at 1.5 s. The serpent answers at 2.0 s. The HUD waits for each weapon or bite to connect, about 0.38 s after the event.</p>
+      <p><strong>Two attacks at once</strong>At 6.0 s both combatants hit. Quest records 29 HP for Rowan and 14 for the serpent. Both reactions play through the exchange.</p>
+      <p><strong>The reward</strong>The last strike leaves Rowan at 22 HP and earns 103 XP. The following ticks restore health. Both renders use the very same rewards and equipment.</p>
+    </div>
+    <div class="features split">
+      <figure><a class="plate" data-open="materials" href="Images/HD-Beetle.jpg"><img src="Images/HD-Beetle.jpg" alt="Meadow Beetle shell and the shadow under its legs" loading="lazy"></a>
+        <figcaption><b>Meadow Beetle · A low target</b> <span>Current Unreal build</span></figcaption>
+      </figure>
+      <aside>
+        <h3>Painted forms under moving light</h3>
+        <p>Individual scales catch the sun while the seams stay dark. Worn iron reflects a narrower band of light than hide. Soft shadows break across the path, and cooler hills recede behind the warm edges of the fighters.</p>
+        <p>Quest’s indigo cloth, copper fittings and turquoise Stormglass tie the world together. The art direction takes its cue from <em>Warcraft III: Reforged</em>. All of the characters and scenery are Quest’s own.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section id="world">
+    <span class="tag">04 &nbsp; / &nbsp; Across Act I</span>
+    <h2>From the meadow to the Loom</h2>
+    <p class="intro">See the same traveler among animals, giants, creatures of the rift and the guardians of the Loom. The films are selected rehearsals in Unreal. The gallery includes an encounter in every zone.</p>
+    <div class="twins">
+      <figure>
+        <video controls playsinline class="media" preload="none" poster="Images/HD-Cast.jpg" src="Clips/HD-Cast.mp4" aria-label="Representative enemy motions"></video>
+        <figcaption><b>Five opponents</b><span>Serpent · Bear · Bandit · Drake · The Origin</span></figcaption>
+      </figure>
+      <figure>
+        <video id="sets" controls playsinline class="media" preload="none" poster="Images/HD-Arms.jpg" src="Clips/HD-Arms.mp4" aria-label="Attacks in eight wardrobes"></video>
+        <figcaption><b>Eight equipment sets</b><a href="#armory" id="return-fit">Inspect the current outfit ↑</a></figcaption>
+      </figure>
+    </div>
+    <div class="features split" id="opponents">
+      <div>
+      <figure><a href="Images/Arsenal.jpg" class="plate" data-open="arsenal"><img src="Images/Arsenal.jpg" alt="Eight armaments from the enemy workshops. Upper row before the last fitting, lower row after." loading="lazy"></a>
+        <figcaption><b>Blender · Eight weapons</b><span>First fitting above · Revised below</span></figcaption>
+      </figure>
+      <figure class="leader"><a href="Images/Giants.jpg" class="plate" data-open="arsenal"><img src="Images/Giants.jpg" alt="Three giants in the same unposed Blender view before and after their last fitting" loading="lazy"></a>
+        <figcaption><b>Blender · The three giants</b><span>Unposed · Before above · Revised below</span></figcaption>
+      </figure>
+      </div>
+      <aside>
+        <span class="tag">Enemy equipment</span>
+        <h3>Open the guard</h3>
+        <p>The new weapons have cutting edges, inset stones and leather wraps. They appear on 64 fighters and bosses. Look for the Infernal Titan’s inset stone, the Frozen One’s carved ice and the Red Tyrant’s molten cleaver. Each weapon still meets the same hand and strike point.</p>
+        <p>Compare two weapon fittings in Unreal. Watch the space between the Frozen One’s visor and hammer or follow the edge of the Lightning King’s sword.</p>
+        <div class="tabs" role="group" aria-label="Open an enemy in the comparison">
+          <button data-guard="Images/Guard-Early-Region06.jpg">The Frozen One</button>
+          <button data-guard="Images/Guard-Early-Region05.jpg">Infernal Titan</button>
+          <button data-guard="Images/Guard-Early-Region14.jpg">The Red Tyrant</button>
+          <button data-guard="Images/Guard-Early-FireGiantWarlord.jpg">Fire Giant Warlord</button>
+          <button data-guard="Images/Guard-Early-IceGiant.jpg">Ice Giant</button>
+          <button data-guard="Images/Guard-Early-Troll.jpg">Cliff Troll</button>
+          <button data-guard="Images/Guard-Early-Stormknight.jpg">Eternal Stormknight</button>
+          <button data-guard="Images/Guard-Early-BanditKing.jpg">Bandit King</button>
+          <button data-guard="Images/Guard-Early-King.jpg">Lightning King</button>
+          <button data-guard="Images/Guard-Early-Bandit.jpg">Cliff Bandit</button>
+          <button data-guard="Images/Guard-Early-Skeleton.jpg">Forgotten Skeleton</button>
+        </div>
+      </aside>
+    </div>
+    <div class="features">
+      <h3>Field guide</h3>
+      <p class="note">Open any capture at full size. Use the arrow keys to move between pictures. These are staged encounters in zone order. Actual progression branches through prestige and other gates.</p>
+      <div class="tabs leader" role="group" aria-label="Field guide">
+        <button data-album="1" aria-pressed="true">Zones 01–10</button>
+        <button data-album="2" aria-pressed="false">Zones 11–20</button>
+        <button data-album="3" aria-pressed="false">Zones 21–30</button>
+        <button data-album="4" aria-pressed="false">Zones 31–40</button>
+        <button data-album="5" aria-pressed="false">Zones 41–50</button>
+        <button data-album="6" aria-pressed="false">Creature studies</button>
+      </div>
+      <div class="grid" id="1">
+        <figure><a class="plate" data-open="1" href="Images/HD-Region01.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region01.jpg" alt="Meadow · Sporeling Queen"></a><figcaption><b>01</b> Meadow · Sporeling Queen</figcaption></figure>
+        <figure><a class="plate" data-open="1" href="Images/HD-Region02.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region02.jpg" alt="Dark Forest · Broodmother Arachne"></a><figcaption><b>02</b> Dark Forest · Broodmother Arachne</figcaption></figure>
+        <figure><a class="plate" data-open="1" href="Images/HD-Region03.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region03.jpg" alt="Mountain Pass · Frost Wyrm"></a><figcaption><b>03</b> Mountain Pass · Frost Wyrm</figcaption></figure>
+        <figure><a class="plate" data-open="1" href="Images/HD-Region04.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region04.jpg" alt="Ancient Ruins · Lich King&#x27;s Shade"></a><figcaption><b>04</b> Ancient Ruins · Lich King&#x27;s Shade</figcaption></figure>
+        <figure><a class="plate" data-open="1" href="Images/HD-Region05.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region05.jpg" alt="Volcanic Wastes · Infernal Titan"></a><figcaption><b>05</b> Volcanic Wastes · Infernal Titan</figcaption></figure>
+        <figure><a class="plate" data-open="1" href="Images/HD-Region06.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region06.jpg" alt="Frozen Tundra · The Frozen One"></a><figcaption><b>06</b> Frozen Tundra · The Frozen One</figcaption></figure>
+        <figure><a class="plate" data-open="1" href="Images/HD-Region07.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region07.jpg" alt="Crystal Caverns · Crystal Colossus"></a><figcaption><b>07</b> Crystal Caverns · Crystal Colossus</figcaption></figure>
+        <figure><a class="plate" data-open="1" href="Images/HD-Region08.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region08.jpg" alt="Sunken Kingdom · The Drowned King"></a><figcaption><b>08</b> Sunken Kingdom · The Drowned King</figcaption></figure>
+        <figure><a class="plate" data-open="1" href="Images/HD-Region09.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region09.jpg" alt="Floating Isles · Tempest Lord"></a><figcaption><b>09</b> Floating Isles · Tempest Lord</figcaption></figure>
+        <figure><a class="plate" data-open="1" href="Images/HD-Region10.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region10.jpg" alt="Storm Citadel · The Undying Storm"></a><figcaption><b>10</b> Storm Citadel · The Undying Storm</figcaption></figure>
+      </div>
+      <div class="grid" id="2" hidden>
+        <figure><a class="plate" data-open="2" href="Images/HD-Region11.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region11.jpg" alt="The Expanse · Avatar of Infinity"></a><figcaption><b>11</b> The Expanse · Avatar of Infinity</figcaption></figure>
+        <figure><a class="plate" data-open="2" href="Images/HD-Region12.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region12.jpg" alt="Splintered Rim · Fault Stalker"></a><figcaption><b>12</b> Splintered Rim · Fault Stalker</figcaption></figure>
+        <figure><a class="plate" data-open="2" href="Images/HD-Region13.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region13.jpg" alt="Ember Ravine · Cinder Maw"></a><figcaption><b>13</b> Ember Ravine · Cinder Maw</figcaption></figure>
+        <figure><a class="plate" data-open="2" href="Images/HD-Region14.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region14.jpg" alt="Heart of the Fault · The Red Tyrant"></a><figcaption><b>14</b> Heart of the Fault · The Red Tyrant</figcaption></figure>
+        <figure><a class="plate" data-open="2" href="Images/HD-Region15.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region15.jpg" alt="Shard Fields · Prism Widow"></a><figcaption><b>15</b> Shard Fields · Prism Widow</figcaption></figure>
+        <figure><a class="plate" data-open="2" href="Images/HD-Region16.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region16.jpg" alt="Refraction Steps · The Reflection Engine"></a><figcaption><b>16</b> Refraction Steps · The Reflection Engine</figcaption></figure>
+        <figure><a class="plate" data-open="2" href="Images/HD-Region17.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region17.jpg" alt="Hall of Second Suns · The Many-Faced Witness"></a><figcaption><b>17</b> Hall of Second Suns · The Many-Faced Witness</figcaption></figure>
+        <figure><a class="plate" data-open="2" href="Images/HD-Region18.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region18.jpg" alt="Ashen Verge · Hollow Giant"></a><figcaption><b>18</b> Ashen Verge · Hollow Giant</figcaption></figure>
+        <figure><a class="plate" data-open="2" href="Images/HD-Region19.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region19.jpg" alt="Throat of the World · Night Sovereign"></a><figcaption><b>19</b> Throat of the World · Night Sovereign</figcaption></figure>
+        <figure><a class="plate" data-open="2" href="Images/HD-Region20.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region20.jpg" alt="The Black Mouth · The Mouth Unending"></a><figcaption><b>20</b> The Black Mouth · The Mouth Unending</figcaption></figure>
+      </div>
+      <div class="grid" id="3" hidden>
+        <figure><a class="plate" data-open="3" href="Images/HD-Region21.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region21.jpg" alt="Sunken Processional · The Stone Procession"></a><figcaption><b>21</b> Sunken Processional · The Stone Procession</figcaption></figure>
+        <figure><a class="plate" data-open="3" href="Images/HD-Region22.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region22.jpg" alt="The Pale Archive · The Archivist Eternal"></a><figcaption><b>22</b> The Pale Archive · The Archivist Eternal</figcaption></figure>
+        <figure><a class="plate" data-open="3" href="Images/HD-Region23.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region23.jpg" alt="The Hollow Throne · The Hollow Sovereign"></a><figcaption><b>23</b> The Hollow Throne · The Hollow Sovereign</figcaption></figure>
+        <figure><a class="plate" data-open="3" href="Images/HD-Region24.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region24.jpg" alt="The Stillborn Sea · Mother of Still Waters"></a><figcaption><b>24</b> The Stillborn Sea · Mother of Still Waters</figcaption></figure>
+        <figure><a class="plate" data-open="3" href="Images/HD-Region25.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region25.jpg" alt="Resonance Fault · The Unheard Chorus"></a><figcaption><b>25</b> Resonance Fault · The Unheard Chorus</figcaption></figure>
+        <figure><a class="plate" data-open="3" href="Images/HD-Region26.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region26.jpg" alt="The Wailing Reach · The Voice at the Edge"></a><figcaption><b>26</b> The Wailing Reach · The Voice at the Edge</figcaption></figure>
+        <figure><a class="plate" data-open="3" href="Images/HD-Region27.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region27.jpg" alt="The Scar Root · Root of All Scars"></a><figcaption><b>27</b> The Scar Root · Root of All Scars</figcaption></figure>
+        <figure><a class="plate" data-open="3" href="Images/HD-Region28.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region28.jpg" alt="Echoing Abyss · The Eternal Reverberation"></a><figcaption><b>28</b> Echoing Abyss · The Eternal Reverberation</figcaption></figure>
+        <figure><a class="plate" data-open="3" href="Images/HD-Region29.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region29.jpg" alt="Threshold of Silence · The Silent Warden"></a><figcaption><b>29</b> Threshold of Silence · The Silent Warden</figcaption></figure>
+        <figure><a class="plate" data-open="3" href="Images/HD-Region30.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region30.jpg" alt="The Origin Wound · The First and Final"></a><figcaption><b>30</b> The Origin Wound · The First and Final</figcaption></figure>
+      </div>
+      <div class="grid" id="4" hidden>
+        <figure><a class="plate" data-open="4" href="Images/HD-Region31.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region31.jpg" alt="Threadbare Wastes · The Threadbare"></a><figcaption><b>31</b> Threadbare Wastes · The Threadbare</figcaption></figure>
+        <figure><a class="plate" data-open="4" href="Images/HD-Region32.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region32.jpg" alt="Spindle Hollow · The Eternal Spindle"></a><figcaption><b>32</b> Spindle Hollow · The Eternal Spindle</figcaption></figure>
+        <figure><a class="plate" data-open="4" href="Images/HD-Region33.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region33.jpg" alt="The Weft Expanse · The Weft King"></a><figcaption><b>33</b> The Weft Expanse · The Weft King</figcaption></figure>
+        <figure><a class="plate" data-open="4" href="Images/HD-Region34.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region34.jpg" alt="Heart of the Thread Wilds · The Wild Heart"></a><figcaption><b>34</b> Heart of the Thread Wilds · The Wild Heart</figcaption></figure>
+        <figure><a class="plate" data-open="4" href="Images/HD-Region35.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region35.jpg" alt="Loom&#x27;s Edge · Guardian of the Edge"></a><figcaption><b>35</b> Loom&#x27;s Edge · Guardian of the Edge</figcaption></figure>
+        <figure><a class="plate" data-open="4" href="Images/HD-Region36.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region36.jpg" alt="Shuttle Run · The Endless Shuttle"></a><figcaption><b>36</b> Shuttle Run · The Endless Shuttle</figcaption></figure>
+        <figure><a class="plate" data-open="4" href="Images/HD-Region37.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region37.jpg" alt="The Pattern Gate · The Pattern Lord"></a><figcaption><b>37</b> The Pattern Gate · The Pattern Lord</figcaption></figure>
+        <figure><a class="plate" data-open="4" href="Images/HD-Region38.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region38.jpg" alt="Heart of the Woven Frontier · Heart of the Frontier"></a><figcaption><b>38</b> Heart of the Woven Frontier · Heart of the Frontier</figcaption></figure>
+        <figure><a class="plate" data-open="4" href="Images/HD-Region39.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region39.jpg" alt="Frayed Reaches · The Frayed One"></a><figcaption><b>39</b> Frayed Reaches · The Frayed One</figcaption></figure>
+        <figure><a class="plate" data-open="4" href="Images/HD-Region40.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region40.jpg" alt="The Loose Ends · The Loose End"></a><figcaption><b>40</b> The Loose Ends · The Loose End</figcaption></figure>
+      </div>
+      <div class="grid" id="5" hidden>
+        <figure><a class="plate" data-open="5" href="Images/HD-Region41.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region41.jpg" alt="Tangle of Fates · The Fate Tangler"></a><figcaption><b>41</b> Tangle of Fates · The Fate Tangler</figcaption></figure>
+        <figure><a class="plate" data-open="5" href="Images/HD-Region42.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region42.jpg" alt="Heart of the Unraveling · Heart of Unraveling"></a><figcaption><b>42</b> Heart of the Unraveling · Heart of Unraveling</figcaption></figure>
+        <figure><a class="plate" data-open="5" href="Images/HD-Region43.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region43.jpg" alt="The Blueprint Halls · The Grand Architect"></a><figcaption><b>43</b> The Blueprint Halls · The Grand Architect</figcaption></figure>
+        <figure><a class="plate" data-open="5" href="Images/HD-Region44.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region44.jpg" alt="Architect&#x27;s Loom · The Architect&#x27;s Shadow"></a><figcaption><b>44</b> Architect&#x27;s Loom · The Architect&#x27;s Shadow</figcaption></figure>
+        <figure><a class="plate" data-open="5" href="Images/HD-Region45.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region45.jpg" alt="Tapestry of Stars · The Pole Star"></a><figcaption><b>45</b> Tapestry of Stars · The Pole Star</figcaption></figure>
+        <figure><a class="plate" data-open="5" href="Images/HD-Region46.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region46.jpg" alt="Heart of the Grand Design · The Grand Designer"></a><figcaption><b>46</b> Heart of the Grand Design · The Grand Designer</figcaption></figure>
+        <figure><a class="plate" data-open="5" href="Images/HD-Region47.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region47.jpg" alt="The Last Shuttle · The Last Shuttle"></a><figcaption><b>47</b> The Last Shuttle · The Last Shuttle</figcaption></figure>
+        <figure><a class="plate" data-open="5" href="Images/HD-Region48.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region48.jpg" alt="Reality&#x27;s Seam · The Seam Keeper"></a><figcaption><b>48</b> Reality&#x27;s Seam · The Seam Keeper</figcaption></figure>
+        <figure><a class="plate" data-open="5" href="Images/HD-Region49.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region49.jpg" alt="The World Loom · The World Weaver"></a><figcaption><b>49</b> The World Loom · The World Weaver</figcaption></figure>
+        <figure><a class="plate" data-open="5" href="Images/HD-Region50.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Region50.jpg" alt="The Origin Thread · The Origin"></a><figcaption><b>50</b> The Origin Thread · The Origin</figcaption></figure>
+      </div>
+      <div class="grid" id="6" hidden>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Hare.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Hare.jpg" alt="Sunny Hare"></a><figcaption>Sunny Hare</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Boar.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Boar.jpg" alt="Sunny Boar"></a><figcaption>Sunny Boar</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Toad.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Toad.jpg" alt="Sunny Toad"></a><figcaption>Sunny Toad</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Grub.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Grub.jpg" alt="Sunny Grub"></a><figcaption>Sunny Grub</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Wasp.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Wasp.jpg" alt="Sunny Wasp"></a><figcaption>Sunny Wasp</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Mantis.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Mantis.jpg" alt="Sunny Mantis"></a><figcaption>Sunny Mantis</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Wolf.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Wolf.jpg" alt="Wild Wolf"></a><figcaption>Wild Wolf</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Troll.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Troll.jpg" alt="Cliff Troll"></a><figcaption>Cliff Troll</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-BanditKing.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-BanditKing.jpg" alt="Bandit King"></a><figcaption>Bandit King</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Lich.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Lich.jpg" alt="Forgotten Lich"></a><figcaption>Forgotten Lich</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Yeti.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Yeti.jpg" alt="Cliff Yeti"></a><figcaption>Cliff Yeti</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-IceGiant.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-IceGiant.jpg" alt="Ice Giant"></a><figcaption>Ice Giant</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Stormknight.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Stormknight.jpg" alt="Eternal Stormknight"></a><figcaption>Eternal Stormknight</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-FireGiantWarlord.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-FireGiantWarlord.jpg" alt="Fire Giant Warlord"></a><figcaption>Fire Giant Warlord</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Mammoth.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Mammoth.jpg" alt="Glacial Mammoth"></a><figcaption>Glacial Mammoth</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Phoenix.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Phoenix.jpg" alt="Ember Phoenix"></a><figcaption>Ember Phoenix</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Hydra.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Hydra.jpg" alt="Abyssal Hydra"></a><figcaption>Abyssal Hydra</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Ray.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Ray.jpg" alt="Abyssal Ray"></a><figcaption>Abyssal Ray</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Kraken.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Kraken.jpg" alt="Abyssal Kraken"></a><figcaption>Abyssal Kraken</figcaption></figure>
+        <figure><a class="plate" data-open="6" href="Images/Enemy-Weaver.jpg"><img width="1600" height="900" loading="lazy" src="Images/Enemy-Weaver.jpg" alt="Loom Weaver"></a><figcaption>Loom Weaver</figcaption></figure>
+      </div>
+    </div>
+    <div class="features split">
+      <figure>
+        <video id="fishing" controls playsinline preload="none" class="media" poster="Images/HD-Pond.jpg" src="Clips/HD-Pond.mp4" aria-label="A continuous trip to a fishing spot and back"></video>
+        <figcaption><b>Fishing and return · 16 s</b><span>Recorded Quest ticks in Unreal</span></figcaption>
+      </figure>
+      <aside>
+        <span class="tag">Through a scene change</span>
+        <h3>Carry the catch home</h3>
+        <p>Aster slings the spear, puts down the pail, fishes and takes the loaded handle in both hands. The pail sits slightly farther out on the boards to clear the larger boot. The spear sweeps behind the new helmet.</p>
+        <p>The catch and its timing come from the saved outing. Opening a book during a cast leaves the fish and the motion intact.</p>
+      </aside>
+    </div>
+    <div class="features">
+      <h3 id="screens"><span id="challenges">From the pier to the challenge boards</span></h3>
+      <p class="note">The gallery shows captured Quest states in the current Unreal interface. <a href="../Progress.html#tests">Challenge results</a> in the progress report include earlier playtests and the original victory films.</p>
+      <div class="tabs leader" role="group" aria-label="Scenes and menus">
+        <button data-album="more1" aria-pressed="true">Fishing</button>
+        <button data-album="more2" aria-pressed="false">Dungeon</button>
+        <button data-album="more3" aria-pressed="false">Progression</button>
+        <button data-album="more4" aria-pressed="false">Hero &amp; journal</button>
+        <button data-album="more5" aria-pressed="false">14 challenges</button>
+      </div>
+      <div class="grid" id="more1">
+        <figure><a class="plate" data-open="more1" href="Images/HD-Shore00.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Shore00.jpg" alt="Crystal Lake"></a><figcaption>Crystal Lake</figcaption></figure>
+        <figure><a class="plate" data-open="more1" href="Images/HD-Shore01.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Shore01.jpg" alt="Misty Pond"></a><figcaption>Misty Pond</figcaption></figure>
+        <figure><a class="plate" data-open="more1" href="Images/HD-Shore02.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Shore02.jpg" alt="Rushing Creek"></a><figcaption>Rushing Creek</figcaption></figure>
+        <figure><a class="plate" data-open="more1" href="Images/HD-Shore03.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Shore03.jpg" alt="Coral Shallows"></a><figcaption>Coral Shallows</figcaption></figure>
+        <figure><a class="plate" data-open="more1" href="Images/HD-Shore04.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Shore04.jpg" alt="Abyssal Rift"></a><figcaption>Abyssal Rift</figcaption></figure>
+        <figure><a class="plate" data-open="more1" href="Images/HD-Shore05.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Shore05.jpg" alt="Moonlit Bay"></a><figcaption>Moonlit Bay</figcaption></figure>
+        <figure><a class="plate" data-open="more1" href="Images/HD-Shore06.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Shore06.jpg" alt="Serpent Cove"></a><figcaption>Serpent Cove</figcaption></figure>
+        <figure><a class="plate" data-open="more1" href="Images/HD-Shore07.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Shore07.jpg" alt="Whispering Falls"></a><figcaption>Whispering Falls</figcaption></figure>
+        <figure><a class="plate" data-open="more1" href="Images/HD-Leviathan06.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Leviathan06.jpg" alt="Storm Leviathan · Fury"></a><figcaption>Storm Leviathan · Fury</figcaption></figure>
+      </div>
+      <div class="grid" id="more2" hidden>
+        <figure><a class="plate" data-open="more2" href="Images/Room-Entrance.jpg"><img width="1600" height="900" loading="lazy" src="Images/Room-Entrance.jpg" alt="Through the gate"></a><figcaption>Through the gate</figcaption></figure>
+        <figure><a class="plate" data-open="more2" href="Images/Room-Combat.jpg"><img width="1600" height="900" loading="lazy" src="Images/Room-Combat.jpg" alt="Combat room"></a><figcaption>Combat room</figcaption></figure>
+        <figure><a class="plate" data-open="more2" href="Images/Room-Elite.jpg"><img width="1600" height="900" loading="lazy" src="Images/Room-Elite.jpg" alt="Elite room"></a><figcaption>Elite room</figcaption></figure>
+        <figure><a class="plate" data-open="more2" href="Images/Room-Treasure.jpg"><img width="1600" height="900" loading="lazy" src="Images/Room-Treasure.jpg" alt="Chest"></a><figcaption>Chest</figcaption></figure>
+        <figure><a class="plate" data-open="more2" href="Images/Room-BossRouteLocked.jpg"><img width="1600" height="900" loading="lazy" src="Images/Room-BossRouteLocked.jpg" alt="The locked route"></a><figcaption>The locked route</figcaption></figure>
+        <figure><a class="plate" data-open="more2" href="Images/Room-EliteKey.jpg"><img width="1600" height="900" loading="lazy" src="Images/Room-EliteKey.jpg" alt="The key"></a><figcaption>The key</figcaption></figure>
+        <figure><a class="plate" data-open="more2" href="Images/Room-BossRouteOpen.jpg"><img width="1600" height="900" loading="lazy" src="Images/Room-BossRouteOpen.jpg" alt="The opened route"></a><figcaption>The opened route</figcaption></figure>
+        <figure><a class="plate" data-open="more2" href="Images/Room-Boss.jpg"><img width="1600" height="900" loading="lazy" src="Images/Room-Boss.jpg" alt="Dungeon boss"></a><figcaption>Dungeon boss</figcaption></figure>
+        <figure><a class="plate" data-open="more2" href="Images/Room-EntranceReturn.jpg"><img width="1600" height="900" loading="lazy" src="Images/Room-EntranceReturn.jpg" alt="On return"></a><figcaption>On return</figcaption></figure>
+      </div>
+      <div class="grid" id="more3" hidden>
+        <figure><a class="plate" data-open="more3" href="Images/HD-Haven.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Haven.jpg" alt="Haven"></a><figcaption>Haven</figcaption></figure>
+        <figure><a class="plate" data-open="more3" href="Images/HD-HavenVault.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-HavenVault.jpg" alt="Haven vault"></a><figcaption>Haven vault</figcaption></figure>
+        <figure><a class="plate" data-open="more3" href="Images/HD-Soulforge.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Soulforge.jpg" alt="The Soulforge"></a><figcaption>The Soulforge</figcaption></figure>
+        <figure><a class="plate" data-open="more3" href="Images/HD-Deep.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Deep.jpg" alt="The Deep"></a><figcaption>The Deep</figcaption></figure>
+        <figure><a class="plate" data-open="more3" href="Images/HD-DeepRecruit.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-DeepRecruit.jpg" alt="Recruitment"></a><figcaption>Recruitment</figcaption></figure>
+        <figure><a class="plate" data-open="more3" href="Images/HD-Stormglass.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Stormglass.jpg" alt="Stormglass Exchange"></a><figcaption>Stormglass Exchange</figcaption></figure>
+        <figure><a class="plate" data-open="more3" href="Images/HD-Loom.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Loom.jpg" alt="The Loom"></a><figcaption>The Loom</figcaption></figure>
+        <figure><a class="plate" data-open="more3" href="Images/HD-LoomTier.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-LoomTier.jpg" alt="Pattern tiers"></a><figcaption>Pattern tiers</figcaption></figure>
+        <figure><a class="plate" data-open="more3" href="Images/HD-HonorStats.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-HonorStats.jpg" alt="Achievement statistics"></a><figcaption>Achievement statistics</figcaption></figure>
+        <figure><a class="plate" data-open="more3" href="Images/HD-HonorTitles.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-HonorTitles.jpg" alt="Titles"></a><figcaption>Titles</figcaption></figure>
+        <figure><a class="plate" data-open="more3" href="Images/HD-PrestigeConfirm.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-PrestigeConfirm.jpg" alt="Prestige"></a><figcaption>Prestige</figcaption></figure>
+        <figure><a class="plate" data-open="more3" href="Images/HD-FullHUD.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-FullHUD.jpg" alt="All field shortcuts"></a><figcaption>All field shortcuts</figcaption></figure>
+      </div>
+      <div class="grid" id="more4" hidden>
+        <figure><a class="plate" data-open="more4" href="Images/HD-Create.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Create.jpg" alt="Create a hero"></a><figcaption>Create a hero</figcaption></figure>
+        <figure><a class="plate" data-open="more4" href="Images/HD-Roster.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Roster.jpg" alt="Choose a hero"></a><figcaption>Choose a hero</figcaption></figure>
+        <figure><a class="plate" data-open="more4" href="Images/Sheet-Hero.jpg"><img width="1600" height="900" loading="lazy" src="Images/Sheet-Hero.jpg" alt="Attributes"></a><figcaption>Attributes</figcaption></figure>
+        <figure><a class="plate" data-open="more4" href="Images/Sheet-Gear.jpg"><img width="1600" height="900" loading="lazy" src="Images/Sheet-Gear.jpg" alt="Equipment"></a><figcaption>Equipment</figcaption></figure>
+        <figure><a class="plate" data-open="more4" href="Images/Sheet-Path.jpg"><img width="1600" height="900" loading="lazy" src="Images/Sheet-Path.jpg" alt="Journey"></a><figcaption>Journey</figcaption></figure>
+        <figure><a class="plate" data-open="more4" href="Images/HD-Achieve.jpg"><img width="1600" height="900" loading="lazy" src="Images/HD-Achieve.jpg" alt="Achievements"></a><figcaption>Achievements</figcaption></figure>
+      </div>
+      <div class="grid" id="more5" hidden>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-Sky195.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-Sky195.jpg" alt="Skyward Gauntlet"></a><figcaption>Skyward Gauntlet</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-Containment107.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-Containment107.jpg" alt="Containment Breach"></a><figcaption>Containment Breach</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-Snake190.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-Snake190.jpg" alt="Serpent&#x27;s Path"></a><figcaption>Serpent&#x27;s Path</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-Surge196.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-Surge196.jpg" alt="Sigil Surge"></a><figcaption>Sigil Surge</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-LiveFusion.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-LiveFusion.jpg" alt="Shard Fusion"></a><figcaption>Shard Fusion</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-LiveLights.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-LiveLights.jpg" alt="Runic Lights"></a><figcaption>Runic Lights</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-LiveMatrix.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-LiveMatrix.jpg" alt="Sigil Matrix"></a><figcaption>Sigil Matrix</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-LiveTraps.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-LiveTraps.jpg" alt="Trap Detection"></a><figcaption>Trap Detection</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-Vault149.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-Vault149.jpg" alt="Vault Warden"></a><figcaption>Vault Warden</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-LiveTablet.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-LiveTablet.jpg" alt="Ancient Tablet"></a><figcaption>Ancient Tablet</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-LiveGomoku.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-LiveGomoku.jpg" alt="Five Stones"></a><figcaption>Five Stones</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-LiveMorris.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-LiveMorris.jpg" alt="The Millkeeper&#x27;s Game"></a><figcaption>The Millkeeper&#x27;s Game</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-LiveGo.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-LiveGo.jpg" alt="Territory Control"></a><figcaption>Territory Control</figcaption></figure>
+        <figure><a class="plate" data-open="more5" href="Images/Challenge-LiveChess.jpg"><img width="1600" height="900" loading="lazy" src="Images/Challenge-LiveChess.jpg" alt="The Hooded Challenger"></a><figcaption>The Hooded Challenger</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="checks">
+    <span class="tag">Verification &nbsp; / &nbsp; Local Mac</span>
+    <h2>What changed at play speed</h2>
+    <p class="intro">On this Mac, all three scenes had lower median frame times on both presets. Sunny Fields went from 34.3 to 27.4 ms on Smooth and from 49.7 to 33.7 ms on Native. Slower frames still dropped below 30 fps in the meadow.</p>
+    <div class="scroll" role="region" aria-label="Timing table" tabindex="0">
+      <table>
+        <caption>Frame time in milliseconds · Median / slowest 5% threshold · Lower is better</caption>
+        <thead><tr><th scope="col">Scene</th><th scope="col">Smooth before</th><th scope="col">Smooth now</th><th scope="col">Native before</th><th scope="col">Native now</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Sunny Fields</th><td>34.3 / 58.9</td><td>27.4 / 41.2</td><td>49.7 / 76.2</td><td>33.7 / 41.4</td></tr>
+          <tr><th scope="row">Coral Shallows</th><td>29.5 / 32.7</td><td>23.8 / 28.9</td><td>45.7 / 48.8</td><td>33.3 / 35.6</td></tr>
+          <tr><th scope="row">Small Dungeon</th><td>29.9 / 32.4</td><td>23.5 / 27.7</td><td>44.8 / 49.8</td><td>32.8 / 36.1</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Apple M4, Unreal Engine 5.9, 1600 × 900 offscreen. The first row uses the Meadow Beetle. On Smooth, its 95th percentile ranged from 33.0 to 67.9 ms across the three new runs. The scenes are identical snapshots, and loading a fresh area can vary between runs. Each number is the middle result of three runs, with 45 warmup frames and 150 measured frames per scene. Smooth renders at 83% with lighter Lumen settings and updated temporal antialiasing. Native renders at 100%.</p>
+    <div class="summary">
+      <p><strong>107 save checkpoints</strong>Both direct reload and CLI import passed across 50 zones. The checks included 31 mission reports, persisted XP, locked actions and preservation of the original files.</p>
+      <p><strong>186 Rust tests</strong>The extended release run covered the bridge, rewards, saves and all 14 challenges. The full campaign simulation runs separately. This review reused its saved checkpoints.</p>
+      <p><strong>282 enemy meshes</strong>All 151,760 encounter records resolved. Each enemy moved and attacked at two scales. Names can share models. The import check also included Rowan and the Storm Leviathan.</p>
+    </div>
+    <details>
+      <summary>Local verification and limits</summary>
+      <p>Unreal rebuilt some FBX bind poses from frame zero. The Blender models carry a static skeleton, with motion added in Unreal. We compared all 8,326 imported joints and parents across 284 rigs against the editable Blender files. The largest position difference was under 0.002 cm. This verifies the starting positions. The films show the moving silhouettes and grips.</p>
+      <p>Across 48 recordings we checked 18,927 frames, 134 scene changes and all 25 fish species. Maximum measured heel slip was 0.36 cm. The pail cleared the legs and armor by at least 1.59 cm. Deck contact was checked separately. In four repeat trips, opening the character sheet or journal left the motion and catches unchanged.</p>
+      <p>In the running Mac build, isolated profiles passed character creation, screen navigation, ordinary and mixed imports, Go and Skyward Gauntlet. The game clock advanced 140 of 140 expected ticks in 14 seconds at 24.1 fps. Other challenge videos in the main report show earlier victories.</p>
+      <p><a href="Sources/Quest-Remaster-01-04.zip" download>Download the replay kit</a> for the Mac test build. It includes the original combat and fishing sequences, the fittings, the timing scenes and instructions for rendering them again in Unreal.</p>
+    </details>
+    <details>
+      <summary>See six screens from the running Mac playtest</summary>
+      <p>The launcher opened a fresh meadow and the achievement panel. The remaining shots are keyboard tests on isolated accounts. The Go test checks the opponent’s reply. The Skyward run reaches its tenth gate.</p>
+      <div class="grid">
+        <figure><a class="plate" data-open="run" href="Images/Run-Live-Field.jpg"><img width="1600" height="900" loading="lazy" src="Images/Run-Live-Field.jpg" alt="Mac launcher · Opening field"></a><figcaption>Mac launcher · Opening field</figcaption></figure>
+        <figure><a class="plate" data-open="run" href="Images/Run-Live-Panel.jpg"><img width="1600" height="900" loading="lazy" src="Images/Run-Live-Panel.jpg" alt="Mac launcher · Achievements"></a><figcaption>Mac launcher · Achievements</figcaption></figure>
+        <figure><a class="plate" data-open="run" href="Images/Run-Probe-Panels-Journey.jpg"><img width="1600" height="900" loading="lazy" src="Images/Run-Probe-Panels-Journey.jpg" alt="Journey · End of Act I checkpoint"></a><figcaption>Journey · End of Act I checkpoint</figcaption></figure>
+        <figure><a class="plate" data-open="run" href="Images/Run-Probe-MixedImport-StayLocal.jpg"><img width="1600" height="900" loading="lazy" src="Images/Run-Probe-MixedImport-StayLocal.jpg" alt="After importing a copy · Local hero still selected"></a><figcaption>After importing a copy · Local hero still selected</figcaption></figure>
+        <figure><a class="plate" data-open="run" href="Images/Run-Probe-Go-Reply.jpg"><img width="1600" height="900" loading="lazy" src="Images/Run-Probe-Go-Reply.jpg" alt="Go · Response to the first move"></a><figcaption>Go · Response to the first move</figcaption></figure>
+        <figure><a class="plate" data-open="run" href="Images/Run-Probe-Skyward-Win.jpg"><img width="1600" height="900" loading="lazy" src="Images/Run-Probe-Skyward-Win.jpg" alt="Skyward Gauntlet · Ten gates"></a><figcaption>Skyward Gauntlet · Ten gates</figcaption></figure>
+      </div>
+      <p>The movies were rendered frame by frame at 30 fps to show motion clearly. The table above measures live rendering separately. No Windows, Steam or packaged build is included in this review.</p>
+    </details>
+    <div class="prompt">
+      <span><b>Stopped for art review.</b> The Vessel stays docked. Additional attack direction, character customization, publishing and <a href="Departure.html">Departure 06</a> remain separate decisions.</span>
+      <a href="https://github.com/stphung/quest-unreal/issues/2" target="_blank" rel="noopener noreferrer">GitHub review #2 ↗</a>
+    </div>
+  </section>
+</main>
+<footer class="wrap"><a href="../Progress.html#item-remaster">← Quest progress</a><a href="Remaster.html">Original proposal</a><a href="#top">Back to the comparison ↑</a></footer>
+<dialog id="viewer" aria-labelledby="caption">
+  <img id="full" alt="">
+  <div class="row">
+    <span id="caption"></span>
+    <div class="controls">
+      <a id="source-link" href="Images/HD-Serpent.jpg" target="_blank" rel="noopener">Original size ↗</a>
+      <button id="back" aria-label="Previous image">←</button><button id="forward" aria-label="Next image">→</button>
+      <button id="close">Close</button>
+    </div>
+  </div>
+</dialog>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const all = selector => Array.from(document.querySelectorAll(selector));
+const press = (group, chosen) => group.forEach(b => b.setAttribute('aria-pressed', String(b === chosen)));
+const previous = byId('previous'), current = byId('current'), wipe = byId('wipe'), pane = byId('pane');
+function compare(amount) {
+  const cut = Math.min(100, Math.max(0, Math.round(amount)));
+  wipe.value = String(cut);
+  wipe.setAttribute('aria-valuetext', cut + '% before, ' + (100 - cut) + '% in the build');
+  pane.style.setProperty('--cut', cut + '%');
+  pane.querySelector('.line').hidden = cut === 0 || cut === 100;
+  pane.querySelector('.old').hidden = cut < 23;
+  pane.querySelector('.new').hidden = cut > 72;
+  for (const b of all('[data-cut]')) b.setAttribute('aria-pressed', String(Number(b.dataset.cut) === cut));
+}
+function scene() {
+  const item = byId('scene').selectedOptions[0];
+  previous.src = item.dataset.before;
+  current.src = item.dataset.after;
+  previous.alt = item.textContent + ', before';
+  current.alt = item.textContent + ', remastered';
+  byId('source').textContent = item.dataset.note;
+  byId('oldlink').href = previous.src;
+  byId('newlink').href = current.src;
+}
+byId('scene').addEventListener('change',scene);
+for (const b of all('[data-guard]')) b.addEventListener('click',() => {
+  const scenes = byId('scene');
+  scenes.selectedIndex = Array.from(scenes.options).findIndex(item => item.dataset.before === b.dataset.guard);
+  scene();
+  compare(0);
+  byId('top').scrollIntoView();
+  scenes.focus({preventScroll:true});
+});
+wipe.addEventListener('input',() => compare(wipe.valueAsNumber));
+for (const b of all('[data-cut]')) b.addEventListener('click',() => compare(Number(b.dataset.cut)));
+scene();
+compare(wipe.valueAsNumber);
+
+const fitting = all('[data-sun]');
+for (const b of fitting) b.addEventListener('click',() => {
+  press(fitting,b);
+  const lights = ['in Sunny Fields','in the dungeon'];
+  all('[data-open="studio"]').forEach((link,index) => {
+    const url = index === 0 ? b.dataset.sun : b.dataset.torch;
+    const image = link.querySelector('img');
+    link.href = image.src = url;
+    image.alt = b.textContent + ' ' + lights[index];
+  });
+});
+for (const b of all('[data-album]')) b.addEventListener('click',() => {
+  const siblings = Array.from(b.parentNode.querySelectorAll('button'));
+  press(siblings,b);
+  for (const tab of siblings) byId(tab.dataset.album).hidden = tab !== b;
+});
+
+function albumRoute() {
+  if (location.hash === '#paired') byId('paired').open = true;
+  if (location.hash === '#challenges') document.querySelector('[data-album="more5"]').click();
+}
+window.addEventListener('hashchange',albumRoute);
+albumRoute();
+
+const outfit = byId('outfit'), scales = all('[data-scale]');
+const gear = byId('gear-frame');
+function changeOutfit() {
+  const key = scales.find(b => b.getAttribute('aria-pressed') === 'true').dataset.scale + outfit.value;
+  gear.replaceChildren(byId('frame-' + key).content.cloneNode(true));
+  byId('play-fit').dataset.time = String(outfit.selectedIndex * 3);
+  byId('parts').textContent = outfit.selectedOptions[0].dataset.slots;
+  byId('counts').textContent = outfit.selectedOptions[0].dataset.counts;
+}
+for (const b of scales) b.onclick = () => {press(scales,b); changeOutfit();};
+outfit.addEventListener('change',changeOutfit);
+changeOutfit();
+const sets = byId('sets');
+byId('field-fit').onclick = () => {
+  const list = byId('scene');
+  const entry = Array.from(list.options).find(o => o.dataset.after === 'Images/HD-Fit' + outfit.value + '.jpg');
+  if (!entry) return;
+  sets.pause();
+  list.selectedIndex = entry.index;
+  scene();
+  compare(50);
+  byId('top').scrollIntoView();
+  list.focus({preventScroll:true});
+};
+byId('scene').addEventListener('change',e => {
+  const match = e.target.selectedOptions[0].dataset.after.match(/HD-Fit(\w+)\.jpg$/);
+  if (match) { outfit.value = match[1]; changeOutfit(); }
+});
+byId('return-fit').addEventListener('click',() => {
+  sets.pause();
+  if (sets.readyState > 0) {
+    outfit.selectedIndex = Math.min(outfit.length - 1,Math.floor(sets.currentTime / 3));
+    changeOutfit();
+  }
+});
+
+const viewer = byId('viewer');
+let gallery = [], slot = 0;
+function showPhoto(index) {
+  slot = (index + gallery.length) % gallery.length;
+  const link = gallery[slot], pic = byId('full');
+  pic.src = link.href;
+  pic.alt = link.querySelector('img').alt;
+  byId('caption').textContent = (slot+1) + ' / ' + gallery.length + '   ·   ' + pic.alt;
+  byId('source-link').href = pic.src;
+  byId('back').hidden = byId('forward').hidden = gallery.length === 1;
+}
+document.addEventListener('click',event => {
+  const link = event.target.closest('[data-open]');
+  if (!link || !viewer.showModal || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+  event.preventDefault();
+  gallery = all('[data-open]').filter(item => item.dataset.open === link.dataset.open);
+  showPhoto(gallery.indexOf(link));
+  viewer.showModal();
+});
+byId('back').onclick = () => showPhoto(slot - 1);
+byId('forward').onclick = () => showPhoto(slot + 1);
+byId('close').onclick = () => viewer.close();
+viewer.addEventListener('keydown',e => {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    showPhoto(slot + (e.key === 'ArrowRight' ? 1 : -1));
+  }
+});
+viewer.addEventListener('click',e => {
+  if (e.target !== viewer) return;
+  const r = viewer.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) viewer.close();
+});
+
+const videos = all('video');
+for (const movie of videos) {
+  movie.addEventListener('play',() => videos.forEach(v => { if (v !== movie) v.pause(); }));
+  movie.addEventListener('error',() => {
+    const caption = movie.parentElement.querySelector('figcaption');
+    if (caption.querySelector('.missing')) return;
+    const p = document.createElement('span');
+    p.className = 'missing';
+    p.textContent = 'Movie unavailable. Open the complete local archive or extract the full offline report.';
+    caption.append(p);
+  });
+  movie.addEventListener('loadeddata',() => movie.parentElement.querySelector('.missing')?.remove());
+}
+const encounter = byId('encounter');
+let transfer = null;
+function start(movie,at,play) {
+  movie.currentTime = Math.min(at,Math.max(0,movie.duration - 1 / 30));
+  if (play) movie.play().catch(() => {});
+}
+function ready(movie,fn) {
+  if (movie.readyState > 0) fn();
+  else {
+    movie.addEventListener('loadedmetadata',fn,{once:true});
+    if (movie.networkState === 0 || movie.networkState === 1) movie.load();
+  }
+}
+const builds = all('[data-film]');
+for (const b of builds) b.addEventListener('click',() => {
+  if (b.getAttribute('aria-pressed') === 'true') return;
+  press(builds,b);
+  const state = transfer || {time:encounter.ended ? 0 : encounter.currentTime, play:!encounter.paused};
+  transfer = state;
+  encounter.pause();
+  encounter.poster = b.dataset.poster;
+  encounter.src = b.dataset.film;
+  byId('version').textContent = b.textContent + ' · Sunny Fields';
+  encounter.preload = 'auto';
+  encounter.load();
+  ready(encounter,() => {
+    if (b.getAttribute('aria-pressed') !== 'true' || !transfer) return;
+    const target = transfer;
+    transfer = null;
+    start(encounter,target.time,target.play);
+  });
+});
+for (const button of all('[data-go]')) button.addEventListener('click',() => {
+  const movie = byId(button.dataset.go);
+  const time = Number(button.dataset.time);
+  if (movie === sets) {
+    sets.scrollIntoView({block:'center'});
+    sets.focus({preventScroll:true});
+  }
+  if (movie === encounter && transfer) transfer = {time,play:true};
+  else ready(movie,() => start(movie,time,true));
+});
+</script>
+</body>
+</html>

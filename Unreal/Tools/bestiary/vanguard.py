@@ -1,6 +1,12 @@
 """Crews, tombs, vanguards and the high court. A shared biped skeleton,
 distinct body plans, and grippable weapons with separate contact markers."""
 from .skin import *
+from . import vanguard_sculpt as art
+from .vanguard_sculpt import (
+    BRONZE, HIDE, LACE, SHADOW, SOLE, STEEL_EDGE,
+    frame, gem, lock, loft, mix, paint_metal, panel, segment, side_frame,
+)
+from .gouache import fluted, stroke
 
 # Skin, cloth, plate, edging, iris, headdress, weapon and build.
 BONE=0xe3ce98
@@ -51,380 +57,1049 @@ RANKS={
 }
 
 
-# Dungeon raider. Local X/Z profiles face the viewer on the axe arm.
-# All panels ride the existing limb, leaving the rig and strike targets alone.
-DUST_EDGE=(0x9da49b,.68,.32,.01)
-DUST_RUST=(0x93613e,.82,.24,.01)
-DUST_IRON=(0x293a4d,.79,.26,.01)
-DUST_SKIN=RANKS['orc'][0]
-DUST_HIDE=0x533336
-DUST_RED=0xaa3740
+def skull(m,h,skin,cloth,metal,rim,glow,style,kind):
+    v=lambda x,y,z:h+V((x,y,z))
+    closed=style in ('helm','horns','crown')
+    head=m.bone('Head',h,v(-19,0,31),'Chest')
+    m.bone('Jaw',v(-5,0,11),v(-31,0,2),head)
+    if closed:
+        art.helm(m,h,metal,rim,glow,style,kind)
+        return
+    if style=='hood':
+        art.cowl(m,h,cloth,rim,glow)
+        return
+    p=art.face(m,h,skin,glow,style)
+    if style in ('veil','crest','fin'):
+        art.plumage(m,p,skin,cloth,rim,glow,style)
+    if style in ('rot','stag','boneking','skull'):
+        art.shroud(m,p,skin,cloth,rim,style)
+    if style in ('boneking','devil','stag'):
+        art.horns(m,p,style,rim)
+    if style=='boneking':
+        art.coronet(m,h,metal,rim,glow,style)
+    if style in ('kerchief','wraps'):
+        art.headwrap(m,p,skin,cloth,rim,style)
+    elif style=='pirate':
+        art.captain(m,p,skin,cloth,metal,rim,kind=='admiral')
+    elif style in ('raider','tusk','devil','fur'):
+        art.wild(m,p,skin,cloth,rim,style)
 
 
-def raider_plane(origin,s,vertical=UP):
-    z=V((vertical.x,0,vertical.z)).normalized()
-    x=V((z.z,0,-z.x))
-    return lambda u,v,d=0:origin+x*u+z*v+ACROSS*(s*d)
+def whet(rows, spacing=6):
+    """Monotone cubics through the fitted edges. No overrun past a tip or heel."""
+    slopes = [[(v-u)/(b[0]-a[0]) for u,v in zip(a[1:],b[1:])]
+              for a,b in zip(rows,rows[1:])]
+    bends = [slopes[0]]
+    for left,right in zip(slopes,slopes[1:]):
+        bends.append([2.*u*v/(u+v) if u*v>0 else 0 for u,v in zip(left,right)])
+    bends.append(slopes[-1])
+    for i,(a,b) in enumerate(zip(rows,rows[1:])):
+        step = b[0]-a[0]
+        n = max(2,round(step/spacing))
+        for j in range(n):
+            t = j/n
+            ease = t*t*(3-2*t)
+            yield (a[0]+step*t, *(u+(v-u)*ease+step*t*(1-t)*((1-t)*p-t*q)
+                                  for u,v,p,q in zip(a[1:],b[1:],bends[i],bends[i+1])))
+    yield rows[-1]
 
 
-def raider_plate(m,bone,p,s,outline,paint,edge,depth=8):
-    """A flanged back, worn lip, inset face and hammered ridge."""
-    n=len(outline)
-    if s>0:
-        outline=outline[::-1]
-    first=len(m.coords)
-    for i,(radius,d,col) in enumerate(((.87,-depth,DUST_IRON),(1.,-.9,paint),
-                                       (.996,0,edge),(.88,1.2,edge),(.78,1.5,paint))):
-        row=len(m.coords)
-        for j,(x,z) in enumerate(outline):
-            # Break up the light on the rolled edge with dark oxide at nicks.
-            light=.87+.021*z+.08*sin(2.13*j)
-            m.vertex(p(x*radius,z*radius,d),col,bone,max(.37,light))
+def blade(m, bone, p, cuts, steel, fuller, edge=STEEL_EDGE, wire=None):
+    """A hollow fuller with two bright lips and a crisp double grind."""
+    # Interpolate the two edges independently so even the recurved sabre
+    # passes exactly through its authored stations and keeps its silhouette.
+    rows = list(whet([(z,x-w,x+w,d) for z,x,w,d in cuts]))
+    inlay = wire if wire is not None else mix(steel,edge,.51)
+    wash = mix(steel,edge,.16)
+    trough = mix(fuller,INK,.58)
+    half = [(0,.53,trough,.7),(.092,.56,trough,.8),(.155,.67,fuller,.98),
+            (.19,.88,inlay,1.12),(.224,.98,inlay,1.23),(.265,1,steel,1.1),
+            (.49,.92,wash,1.11),(.64,.813,steel,.96),(.683,.79,trough,.61),
+            (.716,.763,steel,.79),(.745,.746,edge,.89),(.88,.41,edge,1.12),
+            (.965,.133,edge,1.23),(1,0,edge,1.17)]
+    profile = [(-u,d,c,v) for u,d,c,v in half[:0:-1]]+half
+    profile += [(u,-d,c,v) for u,d,c,v in profile[-2:0:-1]]
+    first = len(m.coords)
+    n = len(profile)
+    for i,(z,left,right,depth) in enumerate(rows):
+        row = len(m.coords)
+        t = (z-rows[0][0])/(rows[-1][0]-rows[0][0])
+        for u,v,dye,value in profile:
+            x = left+(right-left)*(.5+.5*u)
+            flash = .82+.31*t-.11*u+.084*sin(10*t+u)+.046*cos(18*t-4*u)
+            m.vertex(p(x,-v*depth,z),dye,bone,value*flash)
+        if i:
+            m.band(row-n,n)
+    # Close each end across the two faces. Short strips avoid asking
+    # the importer to triangulate a tiny concave polygon at the point.
+    for offset in (first,row):
+        for j in range(n//2):
+            cap = (j,j+1,(-j-1)%n,(-j)%n)
+            indices = tuple(dict.fromkeys(offset+k for k in cap))
+            m.faces.append(indices[::-1] if offset==first else indices)
+    if wire is None or len(rows)<12:
+        return
+    # Two little rising barbs recall the split threads on the hero's hilt.
+    for side,_ in SIDES:
+        for sign in (-1,1):
+            path,radii = [],[]
+            branch = rows[3:len(rows)*2//3]
+            for i,(z,left,right,depth) in enumerate(branch):
+                t = i/(len(branch)-1)
+                u = .253+.12*t+.19*sin(pi*t)
+                x = (left+right+sign*(right-left)*u)*.5
+                path.append(p(x,side*(depth*(1.-.43*(u-.265))+.1),z))
+                radii.append((.27,.23+.48*sin(pi*t)))
+            m.sweep(bone,path,radii,wire,n=6,steps=1)
+
+
+def binding(m, bone, p, z, r, width, rim):
+    """A dark return and a narrow upper bevel around a satin ferrule."""
+    shade = mix(rim,INK,.31)
+    courses = [(0,.89,.56,shade),(.096,.948,.74,shade),(.18,.99,1.16,rim),
+               (.29,1.,1.02,rim),(.69,.987,.88,rim),(.79,1.,1.15,rim),
+               (.89,.993,1.19,rim),(1.,.94,.76,shade)]
+    loft(m,bone,p,[(z+t*width,0,r*u,r*u,v,col) for t,u,v,col in courses],
+         rim,24 if r>10 else 16,.96)
+
+
+def shaft(m, bone, p, low, high, r, trim, socket=None):
+    long = socket is not None
+    heel = r if long else .87*r
+    def grain(i,a,x,y,z,dye,v):
+        light = .17*cos(4*a-.009*z)+.12*sin(9*a+.02*z)+.054*cos(12*a+.01*z)
+        return x,y,z,dye,v*(1+light)
+    loft(m,bone,p,[(low,0,r*.78,r*.78,.58),(low+4,0,heel,heel,.87),
+                   (-9,0,r*.83,r*.83,.71),(13,0,r*.86,r*.86,.85),
+                   (high-5,0,r,r,.99),(high,0,r*.87,r*.87,.67)],0x613431,20,.94,grain)
+    binding(m,bone,p,low+1,r*1.29,6,trim)
+    # A continuous grip. Turn each leather strip on the bias and leave the
+    # hand centre unobstructed. The diameter stays inside the old bands.
+    start,end,count = (18.,41.,4) if long else (-20.,15.,6)
+    pitch = (end-start)/count
+    def leather(i,a,x,y,z,dye,v):
+        z += pitch*.35*cos(a)
+        return x,y,z,dye,v*(1+.13*cos(3*a+.05*z))
+    radius = r*(1.04 if long else .958)
+    for j in range(count):
+        z = start+j*pitch
+        rows = [(z+t*pitch,0,radius*u,radius*u,v) for t,u,v in (
+                (0,.85,.5),(.1,.98,.86),(.26,1.,1.13),(.8,.99,.98),(.98,.91,.66))]
+        loft(m,bone,p,rows,0x85503b if j%2 else 0x94563e,14,.92,leather)
+    if long:
+        binding(m,bone,p,14,r*1.26,4,trim)
+        binding(m,bone,p,41,r*1.29,4,trim)
+        # A short socket emerging below the guard, never across the grip.
+        steel = mix(STEEL,trim,.17)
+        rows = [(socket+z,0,r*u,r*u,v,col) for z,u,v,col in (
+            (-10,.91,.61,HIDE),(-8.25,1.095,.92,steel),(-7.4,1.13,1.23,trim),
+            (-6.59,1.14,.75,trim),(-5.93,1.09,.68,SLATE),(-1.1,1.21,1.,SLATE),
+            (1.,1.25,.87,steel))]
+        loft(m,bone,p,rows,steel,16,.87)
+        if low<-50:
+            # Protect the long exposed butt of a stave with a split ferrule.
+            loft(m,bone,p,[(low+6,0,r*1.17,r*1.17,1.),(low+8,0,r*1.13,r*1.13,.83),
+                           (low+18,0,r*1.03,r*1.03,1.),(low+20,0,r*.93,r*.93,.57)],
+                 SLATE,16,.87)
+            binding(m,bone,p,low+15,r*1.11,2.53,trim)
+
+
+def setting(m, bone, q, w, h, depth, stone, rim):
+    """Cut stone with a clipped table and a double rolled bezel."""
+    seat = mix(rim,INK,.67)
+    table = mix(stone,IVORY,.23)
+    rings = [(1.,-.88,.63,seat),(.988,.09,.84,rim),(.92,.19,1.25,rim),
+             (.803,.235,.96,rim),(.75,.19,.68,seat),(.698,.23,.86,seat),
+             (.656,.32,.42,mix(stone,INK,.31)),(.582,.53,.81,stone),(.405,.9,1.09,stone),
+             (.329,1.,1.21,table)]
+    origin = q(0,0,0)
+    sign = 1 if (q(1,0,0)-origin).cross(q(0,1,0)-origin).dot(q(0,0,1)-origin)>0 else -1
+    shape = [(1,0),(.953,.125),(.65,.5),(.125,.953),(0,1)]
+    loop = shape+[(-x,z) for x,z in shape[-2::-1]]
+    loop += [(-x,-z) for x,z in loop[1:-1]]
+    n,first = len(loop),len(m.coords)
+    for i,(scale,d,value,dye) in enumerate(rings):
+        row = len(m.coords)
+        for x,z in loop:
+            facet = 1+.36*z-.19*x+(.26 if i>5 and x*z<0 else -.09)
+            m.vertex(q(sign*x*w*scale,z*h*scale,d*depth),dye,bone,value*facet)
         if i:
             m.band(row-n,n)
     m.faces.append(tuple(reversed(range(first,first+n))))
-    peak=m.vertex(p(-1,1,3.9),paint,bone,1.21)
-    for j in range(n):
-        m.faces.append((row+j,row+(j+1)%n,peak))
+    m.faces.append(tuple(range(row,row+n)))
 
 
-def raider_head(m,h,head,jaw,skin,eye):
-    v=lambda x,y,z:h+V((x,y,z))
-    brow,shadow,scar=0x98a957,0x455632,0xb54836
-    # Low brow, broad nostrils and an underslung jaw. Tusks open with it.
-    m.sweep(head,[v(-1,0,1),v(-5,0,12),v(-6,0,26),v(-3,0,39),v(5,0,48)],
-            [(16,15),(24,26),(26,27),(23,23),(7,13)],skin,24,4)
-    m.sweep(jaw,[v(0,0,7),v(-13,0,2),v(-26,0,1),v(-34,0,3)],
-            [(18,11),(24,12),(22,10),(16,7)],skin,18)
-    m.oval(jaw,v(-26,0,8),(8,19,3),GUM,.15)
-    m.sweep(head,[v(-19,0,27),v(-28,0,17),v(-33,0,12)],[(9,6),(9,7),(6,4)],brow,16)
-    for s,_ in SIDES:
-        m.oval(head,v(-32,6*s,13),(2.4,3.7,2.2),INK,.36,10)
-        m.oval(head,v(-11,18*s,14),(15,9,7),skin,.39,16)
-        m.eye(head,v(-22,s*20,22),s,eye,.79)
-        m.sweep(head,[v(-33,11*s,24),v(-27,18*s,26),v(-16,23*s,31),v(-4,23*s,34)],
-                [2,4.6,6,2],brow,14)
-        m.sweep(head,[v(-24,12*s,38),v(-16,16*s,43),v(6,8*s,54)],
-                [1.5,4,3],0x3b2730,13)
-        m.horn(head,v(-2,15*s,33),v(14,25*s,29),v(27,19*s,14),6,0x352733,12)
-        # Ragged ears and the two halves of a red cheek slash.
-        m.sweep(head,[v(5,18*s,19),v(19,34*s,24),v(39,48*s,41)],
-                [(7,10),(5,9),.4],shadow,14)
-        m.blade(head,v(8,27*s,19),v(22,44*s,25),v(36,47*s,38),5,0xb27143,brow,ACROSS*s)
-        m.sweep(head,[v(-16,s*27,16),v(-9,s*26,12),v(-2,s*23,4)],[2.7,3.1,.4],scar,9)
-        m.sweep(head,[v(-9,s*23,33),v(-8,s*24,29),v(-6,s*26,25)],[1.2,2.8,.5],scar,8)
-        m.sweep(jaw,[v(-24,16*s,3),v(-33,21*s,10),v(-38,s*23,21),v(-39,s*22,32)],
-                [6.5,5.7,3.7,.25 if s<0 else 1.85],IVORY,14)
-        m.horn(jaw,v(-15,19*s,4),v(-23,23*s,10),v(-28,24*s,17),3.7,0xd6ac71)
-        m.horn(jaw,v(-17,13*s,-2),v(-5,14*s,-9),v(5,11*s,-11),5.2,0x382831)
-    # A wine-stained strip binds a broken crest into a high brush.
-    m.sweep(head,[v(-17,0,37),v(-4,0,46),v(17,0,42),v(32,0,23)],
-            [(6,4),(14,10),(15,11),3],0x28232a,16)
-    m.sweep(head,[v(0,0,47),v(4,0,54),v(11,0,61)],[(12,12),(10,11),(9,9)],DUST_RED,16)
-    for j in range(5):
-        mid=v(7+4*j,j*4-8,54)
-        m.sweep(head,[mid,v(12+5*j,2*j-8,69-j),v(28+5*j,2*j-7,78-3*j),
-                      v(39+6*j,2*j-6,82.8-8*j)],
-                [5,8,5,.38],0x392935 if j%2 else 0x251f29,12)
-    for j in range(3):
-        a=v(10+3*j,0,34-7*j)
-        m.horn(head,a,a+V((24,0,6)),a+V((39,0,-5-j*5)),10,0x372931,12)
-
-
-def raider_belt(m,waist,chest,f):
-    # Ochre stitches pick out the sloping hide harness across the chest.
-    a=waist+V((-21,-21*f,10))
-    b=chest+V((-42,-12,4))
-    c=chest+V((-20,35*f,19))
-    m.sweep('Chest',[a,b,c],[8,9,10],DUST_HIDE,14)
-    m.sweep('Chest',[a+FRONT*7,b+FRONT*8,c+FRONT*7],[1.2,2,1.4],0xd08747,8)
-    m.sweep('Body',[waist-UP*3,waist+UP*6,waist+UP*15],
-            [(30*f,27*f),(31*f,28*f),(30*f,27*f)],DUST_HIDE,20)
-    m.oval('Body',waist+V((-27*f,0,5)),(6,12,12),DUST_RUST,n=14)
-    m.sweep('Chest',[chest+V((-12,-11,14)),chest+V((21,-38,8)),waist+V((32,-12,14))],
-            [(11,10),(18,10),(11,8)],0x67312c,16,4)
-    for s,_ in SIDES:
-        p=raider_plane(waist+V((-2,38*s,5)),s)
-        raider_plate(m,'Body',p,s,[(-12,5),(-13,-6),(3,-9),(12,-5),(8,8)],DUST_IRON,DUST_RUST)
-        m.oval('Body',p(-2,1,4),(3,2,3),DUST_EDGE,n=10)
-
-
-def raider_sash(m,bone,a,s):
-    # Two off-centre tails taper from a tucked belt, with a frayed split hem.
-    m.sweep(bone,[a,a+V((12,13*s,-9)),a+V((23,15*s,-27)),a+V((30,11*s,-41))],
-            [(10,15),(8,19),(6,20),(4,14)],0x732732,16,4)
-    for j in range(3):
-        p=a+V((j*11,13*s,-5))
-        q=p+V((8,7*s,-23))
-        r=a+V((24+j*10,s*(11+j*3),-58+6*j-11*(j%2)))
-        m.blade(bone,p,q,r,10 if j!=1 else 13,DUST_RED if j!=1 else 0x8c2938,0xd76242,ACROSS*s)
-    p=raider_plane(a+V((14,21*s,-14)),s)
-    raider_plate(m,bone,p,s,[(-10,4),(-7,-9),(6,-11),(12,-3),(8,8)],0x70422e,DUST_RUST)
-    m.oval(bone,p(-1,2,4),(2.6,2,2.6),0xe9bc79,n=9)
-
-
-def raider_boot(m,leg,shin,foot,hip,knee,ankle,s):
-    # The split hide leggings stop above the knee.
-    m.sweep(leg,[hip+UP*5,hip,hip.lerp(knee,.38)+FRONT*3,hip.lerp(knee,.62)+FRONT*4,
-                   hip.lerp(knee,.8)+FRONT*5],
-            [21,26,25,23,14],0x54313b,18)
-    m.sweep(shin,[knee.lerp(ankle,.48),knee.lerp(ankle,.68),ankle],
-            [15,17,14],DUST_HIDE,17)
-
-    # A high outer knee and a separate lower ridge expose the calf.
-    p=raider_plane(knee.lerp(ankle,.42)+ACROSS*(16*s),s,knee-ankle)
-    raider_plate(m,shin,p,s,[(-17,14),(-14,0),(-9,-19),(4,-22),(8,-5),
-                             (15,14),(9,22),(-6,27)],DUST_IRON,DUST_RUST,13)
-    m.sweep(shin,[p(-14,15,2),p(-7,9,3),p(-5,-14,2)],[2,3,1],DUST_EDGE,9)
-    m.oval(shin,p(6,12,3),(2.6,2,2.6),0xd49650,n=9)
-    m.sweep(shin,[knee+FRONT*11+UP*9,knee+FRONT*17,knee+FRONT*15-UP*14],
-            [(14,9),(18,6),(12,4)],DUST_IRON,16)
-    # Never alter the sole, which the walking solver measures at the foot.
-    toe=ankle+V((-22,s*8,-4))
-    m.sweep(foot,[toe+V((-12,-7*s,1)),toe+V((-6,s*7,3)),toe+V((11,s*8,7))],
-            [1.8,3.4,1.4],DUST_RUST,9)
-    for j in range(2):
-        a=ankle+V((-25+7*j,9*s,2+j*2))
-        m.sweep(foot,[a,a+V((-3,5*s,-4)),a+V((-7,6*s,-8))],[1,1.7,1],0xc19467,8,2)
-
-
-def raider_arm(m,s,bicep,fore,shoulder,elbow,hand):
-    # Let the deltoid and triceps show below a single, angled shoulder cap.
-    m.sweep(bicep,[shoulder+UP*13,shoulder+FRONT*3,shoulder.lerp(elbow,.52)],
-            [(14,15),(24,25),(18,17)],DUST_SKIN,20,4)
-    m.sweep(bicep,[shoulder+V((8,s*13,-5)),elbow+V((12,s*12,17)),elbow+V((7,s*4,0))],
-            [7,11,6],0x62753e,14)
-    m.sweep(bicep,[shoulder+V((-9,s*8,-10)),elbow+V((-14,s*13,22)),elbow+V((-8,s*5,2))],
-            [7,11,5],0x8c994a,14)
-    if s<0:
-        p=raider_plane(shoulder+V((2,-25,7)),s)
-        m.sweep(bicep,[shoulder+V((-19,-13,7)),shoulder+V((1,-14,10)),
-                       shoulder+V((19,-8,9)),shoulder+V((29,-3,2))],
-                [(12,13),(17,17),(13,15),(6,10)],DUST_IRON,18)
-        # A dark, battered plate with a hooked crest and a broken tooth.
-        outline=[(-28,-3),(-19,-12),(-7,-17),(10,-14),(28,-5),(23,8),
-                 (18,9),(16,15),(2,21),(-18,14)]
-        raider_plate(m,bicep,p,s,outline,DUST_IRON,DUST_EDGE,22)
-        m.sweep(bicep,[p(-19,8,-3),p(-1,12,-10),p(15,10,-19)],
-                [(6,8),(9,13),(6,10)],DUST_IRON,14,3,UP)
-        m.sweep(bicep,[p(8,10,0),p(13,15,7),p(20,21,13),p(27,27,18)],
-                [7,6,3.6,.3],0xdbba7d,13)
-        m.sweep(bicep,[p(-7,9,0),p(-10,14,7),p(-10,17,12)],[6,4.9,3.2],0xab8455,12)
-        # Broken dungeon arch stamped into green enamel.
-        raider_plate(m,bicep,lambda u,v,d=0:p(u,v,d+4),s,
-                     [(-11,1),(-9,-7),(2,-11),(10,-4),(8,6),(0,10)],0x1a554e,DUST_RUST,5)
-        m.sweep(bicep,[p(-5,-4,7),p(-4,2,7),p(0,4,8),p(4,1,7)],
-                [1.4,2,2,1.1],0xe6bd75,8,3)
-        for x,z in ((-19,-3),(16,-4)):
-            m.oval(bicep,p(x,z,2.1),(2.8,2.3,2.8),DUST_RUST,n=10)
+def sword(m, bone, base, style, plate, trim, glow):
+    p = frame(base)
+    steel = mix(STEEL,plate,.28)
+    shaft(m,bone,p,-29,29,5.2,trim)
+    binding(m,bone,p,15,7.7,5,plate)
+    if style=='sabre':
+        cuts = [(23,0,8,3.3),(31,-2,10.5,3.9),(46,-4.5,10,3.6),
+                (64,-6.4,10.7,3.5),(81,-6.6,11.6,3.3),(98,-4.5,12.8,3.),
+                (109,-1,12.3,2.8),(118,3,10.4,2.3),(126,9,6.9,1.8),(133,16,.18,.2)]
+        guard = [p(-23,0,28),p(-26,0,13),p(-25,0,-4),p(-17,0,-18),p(-4,0,-22)]
+        lock(m,bone,guard,[3.7,3.1,2.4,2.,1.8],trim,ACROSS,.83,14)
+        for s,_ in SIDES:
+            m.sweep(bone,[pt+ACROSS*(s*d) for pt,d in zip(guard,(3.4,3.,2.31,1.92,1.42))],
+                    [.36,.88,.91,.58,.23],plate,n=7,steps=4)
     else:
-        m.sweep(bicep,[shoulder+V((-22,10,7)),shoulder+V((0,16,16)),shoulder+V((19,11,9))],
-                [4,8,3],DUST_HIDE,13)
-    # Open bracer. A raised ridge follows the forearm towards the wrist;
-    # rawhide cross-lacing gathers it on the exposed elbow side.
-    p=raider_plane(elbow.lerp(hand,.43)+ACROSS*(17*s),s,elbow-hand)
-    outline=[(-18,10),(-14,-9),(-8,-21),(8,-18),(15,-8),(19,15),(4,22),(-10,16)]
-    raider_plate(m,fore,p,s,outline,0x674035,DUST_RUST,13)
-    raider_plate(m,fore,lambda u,v,d=0:p(u,v,d+4),s,
-                 [(-14,13),(-9,-8),(-4,-20),(1,-10),(7,12),(4,19)],DUST_IRON,DUST_EDGE)
-    for j in range(3):
-        a=14-7*j
-        m.sweep(fore,[p(6,a,4),p(9,a-3,4),p(14-j,a-5,2)],[1,1.4,1],0xe2aa65,8,2)
-    m.sweep(fore,[elbow.lerp(hand,.72),elbow.lerp(hand,.89)],[15,14],DUST_HIDE,18,2)
+        cuts = [(22,0,9,5),(28,0,15,5.3),(38,0,13,5.1),(48,0,10,4.7),
+                (94,0,13,4.5),(106,0,16,4.7),(112,0,18.4,4.7),
+                (119,0,10,3.3),(137,0,.22,.21)]
+    blade(m,bone,p,cuts,steel,plate,wire=trim)
+
+    # Swept quillons made from one continuous solid, with trim on the two
+    # ridges. Extend the sabre bow into the same seat as the heavy guard.
+    guard = [(-29,29.68,30,.27),(-23,22,28,2.8),(-16,19.6,27.1,3.1),
+             (-8,17,27.6,4.2),(0,14,35,5.31),(8,19.5,27.5,4.2),
+             (18,21.4,27.5,3.),(24,25,30,2.43),(29,33.67,34,.26)]
+    q = frame(base,ACROSS,UP,-FRONT)
+    sections = list(whet(guard,3))
+    def stripe(i,a,x,y,z,col,value):
+        y += (sections[i][1]+sections[i][2])*.5
+        lit = -sin(a)
+        if abs(lit)>.935:
+            col = trim
+        elif abs(lit)>.77:
+            col = mix(plate,INK,.38)
+        elif lit>.25:
+            col = mix(plate,STEEL_EDGE,.29)
+        return x,y,z,col,value*(1+.28*lit+.21*sin(8*a+.3*i))
+    loft(m,bone,q,[(x,0,thick,(high-low)*.5,1.) for x,low,high,thick in sections],
+         plate,20,.83,stripe)
+    for s,_ in SIDES:
+        q = side_frame(p(0,3.6*s,23),s)
+        setting(m,bone,q,7.67,10.1,6.5,glow,trim)
+        if style=='cleaver':
+            q = side_frame(p(0,4.75*s,42),s)
+            # A low spear-shaped ricasso puts the weight at the hand.
+            panel(m,bone,q,[(-8,-8),(0,-12),(8,-8),(5,4),(0,22),(-5,4)],
+                  plate,trim,3,.16,1.1)
+            setting(m,bone,lambda x,z,d:q(x,z,d+1.53),3.12,7.9,1.38,plate,trim)
+    loft(m,bone,p,[(-33,0,2,2,.75),(-31,0,6,6,.87),(-29,0,8,8,1.08),
+                   (-28.4,0,8.06,8.06,.68,plate),(-25,0,8.1,8.1,1.06,plate),
+                   (-24,0,8.1,8.1,1.18),(-22,0,7,7,.97),(-21,0,5,5,.69)],
+         trim,16,.78)
 
 
-def raider_axe(m,palm,hand):
-    # Keep the cutting edge, handle and hammer back. Dress the socket with
-    # a pitted steel cheek, a split copper wedge and angled grip bindings.
-    p=raider_plane(hand+V((-22,-10.5,94)),-1)
-    raider_plate(m,palm,p,-1,[(-19,17),(-17,-14),(2,-8),(19,-6),(21,6),(3,9)],
-                 DUST_IRON,DUST_EDGE,6)
-    m.sweep(palm,[p(-12,-7,3),p(-8,0,4),p(-14,8,3)],[1,2.4,1],0x905038,9)
-    for x in (0,13):
-        m.oval(palm,p(x,0,3.8),(2.8,2.4,2.8),0xc98649,n=10)
-    m.sweep(palm,[p(-25,33,-10.5),p(-26,23,-10.5),p(-29,11,-10.5)],
-            [2,5,4],DUST_EDGE,12)
-    m.sweep(palm,[p(22,7,-10.5),p(22,18,-10.5),p(22,25,-10.5)],
-            [11,12,9],DUST_IRON,13)
-    knuckles=raider_plane(hand+V((0,-14,1)),-1)
-    raider_plate(m,palm,knuckles,-1,[(-6,10),(-6,-9),(3,-10),(10,-5),(9,9)],
-                 0x4e2f30,DUST_RUST)
-    m.oval(palm,knuckles(1,2,4),(2.1,1.4,2.1),DUST_EDGE,n=8)
-    for j in range(4):
-        a=hand+UP*(27+j*11)
-        m.sweep(palm,[a+V((-5,0,2)),a+V((0,-6.3,0)),a+V((5,0,-4))],
-                [1.3,2.1,1.2],0x9a5538 if j%2 else 0xb87949,8,2)
+def polearm(m, bone, base, focus, plate, trim, glow):
+    p = frame(base)
+    shaft(m,bone,p,-81,101,5.4,trim,socket=68)
+    binding(m,bone,p,68,8.4,8,plate)
+    binding(m,bone,p,76,9.,3.6,trim)
+    binding(m,bone,p,87,12.7,6.3,trim)
+    blade(m,bone,p,[(81,0,5,4),(91,0,12,5.3),(103,0,8.5,5.6),
+                     ((108 if focus else 147),0,.21,.21)],plate,trim,wire=trim)
+    if focus:
+        orb = m.pivot('Gem',p(0,0,119),bone)
+        # The centre crystal rotates on its own pivot, separate from the claws.
+        def cut(i,a,x,y,z,dye,light):
+            # Seven existing corners, each with a narrow sparkling bevel.
+            # The intermediate ribs lie on the chords connecting
+            # the original seven corners, inside the spinning envelope.
+            if cos(7*a)<0:
+                scale = cos(pi/7)
+                x,y = x*scale,y*scale
+                dye = mix(glow,INK,.14 if i<4 else .21)
+            spark = .18*cos(7*a)+.18*cos(3*a+.32*i)+.16*sin(a-.6*i)
+            return x,y,z,dye,light*(1+spark)
+        loft(m,orb,p,[(99,0,1.3,1.3,.46),(109.5,0,10.84,9.7,.6),
+                      (111,0,12.3,11.1,.78),(113,0,12.63,11.46,.88),
+                      (122,0,13.35,12.,.97),(124,0,13.5,12.2,1.01),
+                      (126,0,12.21,10.98,.87),(137,0,3.78,3.45,1.19),
+                      (141,0,.7,.7,1.26,mix(glow,IVORY,.54))],glow,14,.98,cut)
+    # A continuous enamel collar ties the tines together. On the staff
+    # this fitting holds the crystal above its freely rotating socket.
+    for s,_ in SIDES:
+        q = side_frame(p(0,7.02*s,95),s)
+        setting(m,bone,q,8.2,10.5,5.5,plate,trim)
+    for side,_ in SIDES:
+        if focus:
+            lock(m,bone,[p(0,0,90),p(side*12,0,97),p(side*21,0,113),
+                         p(side*22,0,128),p(side*17,0,140),p(side*10,0,149)],
+                 [8.4,8,5.6,4.8,3.5,.19],trim,ACROSS,.75)
+            stroke(m,bone,p(side*7,0,94),p(side*28,0,111),p(side*30,0,132),
+                   6,plate,trim,-ACROSS,bend=.92,leaf=True)
+            for s,_ in SIDES:
+                path = [p(side*x,s*d,z) for x,d,z in
+                        ((5,8,92),(12,7.84,97),(21,5.52,113),(22,4.72,128),(17,3.35,140))]
+                m.sweep(bone,path,[.31,1.23,1.09,.98,.23],plate,n=7,steps=3)
+        else:
+            blade(m,bone,p,[(87,0,5.7,3.3),(96,side*12,6,4.4),(106,side*16,5.1,4.4),
+                             (116,side*17,6.1,3.9),(130,side*17,.2,.2)],plate,trim,wire=trim)
+            lock(m,bone,[p(side*16,0,115),p(side*21,0,112),
+                         p(side*25,0,108),p(side*28,0,101)],
+                 [3.9,3.6,2.3,.25],trim,ACROSS,.87)
+            for s,_ in SIDES:
+                path = [p(side*x,s*d,z) for x,d,z in
+                        ((13,4.4,100),(16,4.49,107),(17,4.,114),(17,3.,118))]
+                m.sweep(bone,path,[.2,.76,1.,.21],trim,n=7,steps=2)
+    m.pivot('Impact',p(0,0,119) if focus else p(0,0,146),orb if focus else bone)
 
 
-def cuff(m,bone,a,b,width,plate,edging):
-    u=lambda t:a.lerp(b,t)
-    m.sweep(bone,[u(.12),u(.24),u(.53),u(.91)],[width*.91,width,width*.88,.74*width],plate,18)
-    for i,r in [(.19,width),(.81,width*.84)]:
-        m.sweep(bone,[u(i-.04),u(i+.05)],[r+.8,r+.9],edging,18)
+def axe(m, bone, base, plate, trim):
+    p = frame(base)
+    shaft(m,bone,p,-34,109,6.1,trim,socket=77)
+    # The bit sweeps through (-55,96). The two cheeks meet along a true
+    # cutting edge, with a second reflective step below the dark socket.
+    profile = [(57,-32,-31.76,.13),(66,-44,-29.52,3.8),(72,-48.3,-28,4.8),
+               (79,-52,-20.9,5.44),(80,-52.36,-19,5.67),(83,-53.47,-2,6.3),
+               (89,-54.62,7,7.5),(96,-55,7,7.73),(99,-54.94,7,7.67),
+               (104,-54.61,-11,6.26),(110,-53.62,-29,5.12),(113,-53,-34,4.57),
+               (118,-51.5,-40,3.72),(129,-46,-45.76,.13)]
+    steel = mix(plate,STEEL,.59)
+    shade = mix(plate,INK,.52)
+    half = [(0,0,STEEL_EDGE,1.22),(.029,.084,STEEL_EDGE,1.21),
+            (.154,.404,STEEL_EDGE,1.06),(.202,.483,STEEL_EDGE,1.02),
+            (.214,.502,steel,.74),(.242,.507,shade,.55),(.27,.564,steel,.87),
+            (.367,.731,steel,1.16),(.481,.838,steel,1.03),(.65,.932,plate,.98),
+            (.78,1.,plate,.94),(.89,.98,plate,.87),(.97,.92,plate,.98),
+            (.99,.86,steel,1.13),(1,.65,steel,.87),(1,0,plate,.71)]
+    cuts = half+[(u,-d,c,v) for u,d,c,v in half[-2:0:-1]]
+    n = len(cuts)
+    first = len(m.coords)
+    for i,(z,x,back,r) in enumerate(whet(profile,3)):
+        row = len(m.coords)
+        # Keep the grind continuous when the back of the head flares
+        # abruptly into the socket. It tapers with the bit, not the cheek.
+        span = back-x
+        grind = .202*(44*(1.-((z-93)/36)**2)+.24)
+        for t,d,dye,v in cuts:
+            u = grind*t/.202 if t<.202 else grind+(span-grind)*(t-.202)/.798
+            flash = .94+.11*cos(z*.23+t*3.6)+.12*(z-93)/36
+            m.vertex(p(x+u,-r*d,z),dye,bone,v*flash)
+        if i:
+            m.band(row-n,n)
+    m.faces.append(tuple(reversed(range(first,first+n))))
+    m.faces.append(tuple(range(row,row+n)))
+    for s,_ in SIDES:
+        # A flaring steel cheek with two rivets. Lift the spine just
+        # enough for the return on the uprights to stay visible.
+        q = side_frame(p(-16,8.3*s,94),s)
+        panel(m,bone,q,[(-18,13),(-17.34,7),(-16,.4),(-15,-13),(-7,-10),(3,-8),
+                        (10,-8.4),(17,-9),(18,9),(11,7.7),(1,7),(-8,8.45)],
+              plate,trim,7,.11,2.14)
+        for j in (-9,5):
+            m.oval(bone,q(j,0,3.2),(2.28,1.46,2.28),trim,n=8)
+        for top in (-1,1):
+            path = [q(x,z*top,d) for x,z,d in
+                    ((-12.6,6.6,1.23),(-8.2,4.61,1.87),(-1,3.64,2.16),(7,4.2,1.78),(11,5,1.4))]
+            m.sweep(bone,path,[.21,.77,1.,.64,.19],mix(steel,trim,.56),n=7,steps=2)
+    lock(m,bone,[p(0,0,93),p(12,0,93),p(24,0,97),p(35,0,109)],
+         [10.8,9.,5.1,.23],plate,ACROSS,1.1)
+    for s,_ in SIDES:
+        path = [p(x,s*d,z) for x,d,z in
+                ((2,10.3,96),(9,9.54,94),(17,7.48,94.8),(24,5.,97),(32,1.34,105))]
+        m.sweep(bone,path,[.3,1.16,1.39,1.,.22],mix(steel,trim,.54),n=8,steps=3)
+    binding(m,bone,p,77,10.2,6.2,trim)
+    binding(m,bone,p,103,10.5,6.8,trim)
+    loft(m,bone,p,[(109,0,7.7,7.7,.51),(110.1,0,8.37,8.37,.67),
+                   (111,0,9.57,9.57,1.18),(112,0,9.8,9.8,1.1),
+                   (114,0,9.,9.,1.),(118,0,5.6,5.6,.96,steel),(121,0,.57,.57,1.13,steel)],
+         plate,16,.86,lambda i,a,x,y,z,col,v:(x,y,z,col,v*(.97+.23*cos(6*a))))
 
 
-def skull(m,h,skin,cloth,metal,rim,glow,style,build):
-    v=lambda x,y,z:h+V((x,y,z))
-    brute=style in ('fur','tusk','devil')
-    skull=style in ('skull','boneking','stag')
-    closed=style in ('helm','horns','crown')
-    head=m.bone('Head',h,v(-19,0,31),'Chest')
-    jaw=m.bone('Jaw',v(-5,0,11),v(-31,0,2),head)
-    if style=='raider':
-        raider_head(m,h,head,jaw,skin,glow)
-        return
-    if style=='hood':
-        m.sweep(head,[v(8,0,-9),v(3,0,14),v(2,0,35),v(19,0,50),v(42,0,54)],
-                [(34,36),(37,35),(31,27),(18,18),1],cloth,24,5)
-        m.oval(head,v(-22,0,16),(19,26,25),INK,-.28,24)
+def hammer(m, bone, base, heavy, plate, trim, glow, frost):
+    p = frame(base)
+    shaft(m,bone,p,-34,114,6.4,trim,socket=67)
+    binding(m,bone,p,67,11.6,7.6,plate)
+    binding(m,bone,p,72,13.6,5,trim)
+    shade = mix(plate,INK,.47)
+    steel = mix(plate,STEEL_EDGE,.29)
+    if heavy:
+        # The broad striking face is centred on the original impact marker.
+        # A broad lip protects the two narrower turned bands. The peen is
+        # faceted along its length; the striking face stays dead flat.
+        t = frame(p(0,0,97),ACROSS,UP,-FRONT)
+        def ribs(i,a,x,y,z,col,value):
+            if -27<z<-15 or z>27:
+                value *= .91+.24*cos(8*a)
+            return x,y,z,col,value*(1+.16*sin(3*a+.067*z))
+        loft(m,bone,t,[
+            (-40,0,9.4,9.4,.87,steel),(-39.83,0,10.7,10.7,.76,plate),
+            (-39.74,0,11.2,11.2,.71,shade),(-39.88,0,12.,12.,1.12,steel),
+            (-40,0,14,14,.85,steel),(-40,0,17,17,.97,steel),
+            (-39.64,0,18.4,18.4,1.1,steel),(-38,0,21,21,1.23,steel),
+            (-36,0,21,21,.92),(-35,0,20.72,20.72,.74,shade),
+            (-34,0,21,21,.89),(-33.63,0,21.13,21.13,.68,trim),
+            (-32,0,22,22,1.13,trim),(-29.36,0,22,22,.91,trim),
+            (-28,0,21.87,21.87,1.15,trim),(-27.5,0,21.43,21.43,.87,trim),
+            (-26,0,18.7,18.7,.57,shade),(-23,0,17.55,17.55,.89),(-17,0,16.1,16.1,.94),
+            (-16,0,16,16,.59,shade),(-14,0,19.39,19.67,.83),
+            (-12,0,20,21,1.21,steel),(-10,0,20,21,.93),
+            (11,0,20,21,.89),(13,0,20,21,1.06,steel),(17,0,16,16,.71),
+            (19,0,15,15,.62,shade),(22,0,16,16,.86),
+            (24,0,17,17,1.18,trim),(27,0,17,17,.95,trim),
+            (28,0,16.84,16.84,1.21,trim),(29,0,15.67,15.67,.56,shade),
+            (31,0,14.3,14.3,.93),(38,0,7,7,1.11,steel),
+            (44,0,1.,1.,.85,steel)],plate,24,.61,ribs)
+        for s,_ in SIDES:
+            q = side_frame(p(0,s*20.1,97),s)
+            panel(m,bone,q,[(-14,13),(-14.74,8),(-15,-11),(-14.2,-13.58),
+                            (0,-23),(13.3,-13.6),(14,-12),(14,12.3),(13.5,13.4),(0,22)],
+                  mix(plate,INK,.31),trim,9,.113,3.14)
+            setting(m,bone,lambda x,z,d:q(x,z,d+2.8),8.8,14,4.7,glow,trim)
+            for sign in (-1,1):
+                m.sweep(bone,[q(sign*x,z,d) for x,z,d in
+                         ((1,-16,1.32),(9.91,-6,1.4),(10.4,1,1.58),
+                          (8.11,10.14,1.4),(2,16,1.21))],
+                        [.23,.84,1.05,.78,.2],steel,n=7,steps=2)
     else:
-        m.oval(head,v(-4,0,21),(29 if brute else 24,26 if brute else 23,29),skin,.09,24)
-        m.sweep(jaw,[v(0,0,7),v(-18,0,4),v(-33 if brute else -25,0,4)],
-                [(19,13),(25 if brute else 19,13),(16,8)],skin,18)
-        m.oval(head,v(-22,0,14),(10,20,6),skin,n=16)
-        if not closed:
-            m.horn(head,v(-19,0,25),v(-29,0,16),v(-34 if brute else -30,0,11),7,INK if skull else skin)
-            m.oval(jaw,v(-25,0,8),(8,19,3),GUM,.15)
-    for s,side in SIDES:
-        y=20*s if brute else 17*s
-        if style=='hood':
-            m.eye(head,v(-34,19*s,20),s,glow,.83,False)
-            m.sweep(head,[v(-42,11*s,25),v(-32,23*s,27),v(-11,30*s,35),v(17,23*s,38)],
-                    [2,5,7,1],cloth,15)
-        else:
-            m.eye(head,v(-22,y,22),s,glow,.68 if not brute else .86,not skull and not closed)
-            m.sweep(head,[v(-33,12*s,25),v(-22,22*s,29),v(0,23*s,36)],[2,6,7],metal if closed else skin,13)
-        if brute or style in ('fin','crest'):
-            m.horn(head,v(4,19*s,19),v(23,36*s,26),v(40,49*s,42),9,skin)
-        if brute:
-            m.horn(jaw,v(-25,17*s,4),v(-38,23*s,16),v(-39,22*s,32),6,IVORY,14)
-            m.horn(jaw,v(-17,20*s,4),v(-27,23*s,10),v(-31,25*s,19),4,IVORY)
-        if skull or style=='rot':
-            for i in range(4):
-                a=v(-30+2*i,5*s*i,8)
-                m.sweep(jaw,[a-UP*3,a+UP*4],[2.4,2.1],BONE,8,2)
-            m.horn(head,v(-25,y,16),v(-11,23*s,15),v(-9,21*s,4),6,skin)
-        if style in ('veil','fin','crest','fur','rot','tusk'):
-            for j in range(4):
-                a=v(j*6-6,s*17,35-7*j)
-                b=a+V((23,s*13,-3))
-                c=a+V((54,j*5*s,8-j*7))
-                if style=='veil':c.z-=51
-                if style=='crest':c.z+=20
-                m.blade(head,a,b,c,12,cloth if j%2 else rim,skin,ACROSS*s)
-        if style in ('devil','horns','boneking'):
-            m.sweep(head,[v(0,s*16,36),v(7,s*38,48),v(5,s*49,66),v(-16,s*47,84)],
-                    [11,10,6,.4],rim if closed else IVORY,16,5)
-        if style=='stag':
-            a=v(-4,13*s,34)
-            b=v(14,37*s,67)
-            m.sweep(head,[a,b,v(42,55*s,109)],[11,7,.5],BONE,13)
-            for j in range(3):
-                p=b+V((j*8,j*4*s,j*11))
-                m.horn(head,p,p+V((-26,s*12,16)),p+V((-35,s*15,39)),5,BONE)
-        if style in ('helm','horns','crown','boneking'):
-            m.sweep(head,[v(11,17*s,38),v(5,24*s,15),v(-7,25*s,-5)],[(14,9),(15,9),(10,7)],metal)
-            m.sweep(head,[v(-12,24*s,27),v(-11,27*s,11),v(-13,26*s,-2)],[4,3,3],rim)
-    if closed:
-        m.sweep(head,[v(-6,0,30),v(-3,0,43),v(4,0,55),v(9,0,59)],
-                [(28,32),(28,30),(21,21),5],metal,24,5)
-        m.sweep(head,[v(-7,0,31),v(-6,0,36)],[(30,34),(30,34)],rim,24)
-        m.sweep(head,[v(-26,0,37),v(-36,0,21),v(-34,0,5)],[7,4,5],rim,13)
-        m.sweep(jaw,[v(-22,0,15),v(-25,0,3),v(-22,0,-8)],[(22,14),(22,15),(16,10)],metal,21)
-        for i in range(4):
-            y=i*6-9
-            m.sweep(jaw,[v(-38,y,12),v(-39,y,4)],[1.2,1.4],INK,8,2)
-    if style in ('boneking','crown','fin'):
-        m.sweep(head,[v(-6,0,36),v(-3,0,45)],[31,31],rim,21)
-        for i in range(7):
-            d=V((cos(i*tau/7),sin(i*tau/7),0))
-            a=v(-3,0,40)+d*26
-            m.horn(head,a,a+d*4+UP*19,a+d*14+UP*(32+11*(i%2)),9,rim)
-        m.oval(head,v(-35,0,36),(6,8,11),glow,n=15)
-    if style in ('kerchief','pirate','wraps'):
-        m.sweep(head,[v(-7,0,28),v(-5,0,40),v(-1,0,52),v(5,0,54)],
-                [(25,28),(28,31),(21,21),5],cloth,21,4)
-        m.sweep(head,[v(-7,0,27),v(-6,0,32)],[(25,30),(27,31)],rim if style=='pirate' else cloth,22)
-        if style=='pirate':
-            for s,side in SIDES:
-                m.sweep(head,[v(-28,0,36),v(0,34*s,49),v(38,50*s,46)],[(9,14),(8,21),(4,12)],metal)
-                m.sweep(head,[v(-29,0,48),v(0,34*s,69),v(41,50*s,57)],[3,4,2],rim)
-            m.oval(head,v(-35,0,35),(7,11,11),rim)
-            for i in range(7):
-                a=v(-19+i*2,i*6-18,0)
-                m.horn(jaw,a,a+V((-11,0,-14)),a+V((-5,0,-34+abs(i-3)*5)),8,INK)
-        else:
-            m.sweep(jaw,[v(-5,0,18),v(-7,0,7),v(-9,0,-9),v(-15,0,-19)],
-                    [(22,27),(24,29),(21,22),10],cloth,21)
-            for i in range(2):
-                m.blade(head,v(16,0,33),v(48,-8,37),v(81,3,16*i-1),6,cloth,rim)
-    if style in ('veil','crest','tusk','fur','rot'):
-        for i in range(4):
-            p=v(-16+i*10,0,37-2*i)
-            m.horn(head,p,p+UP*21,p+V((36,0,46-i*6)),11,cloth)
-    if style=='devil':
-        m.horn(jaw,v(-16,0,2),v(-23,0,-14),v(-40,0,-32),10,INK)
+        core = plate if frost else 0x744031
+        tip = steel if frost else mix(core,IVORY,.23)
+        def staves(i,a,x,y,z,col,value):
+            # A stave catches light up one side. Keep the spike bases
+            # dark to separate them from the hoops at gameplay size.
+            groove = cos(12*a)
+            return x,y,z,col,value*(.95+.16*groove+.11*sin(a*5-.12*z))
+        loft(m,bone,p,[(69,0,7,7,.56),(73,0,14,14,.79),(76,0,18,18,.77),
+                       (85,0,21.39,21.39,.73),(91,0,22,22,.88),
+                       (99,0,22,22,.98),(106,0,21.4,21.4,.77),(114,0,20.6,20.6,.68),
+                       (117,0,19.13,19.13,.88),(121,0,16.4,16.4,1.14),
+                       (124,0,13,13,1.06),(125,0,10,10,1.04,tip),
+                       (126,0,5,5,.86,tip)],core,24,.93,staves)
+        for z in (77,107):
+            binding(m,bone,p,z,23.2,8.1,plate)
+            binding(m,bone,p,z+6,23.5,2.5,trim)
+            # Recessed stave nails at the centre of the broad iron return.
+            for j in range(6):
+                a = tau*(j+.5)/6
+                m.oval(bone,p(23.01*cos(a),23.01*sin(a),z+3.42),(1.6,1.6,1.52),
+                       mix(steel,trim,.42),n=8)
+        for j in range(6):
+            d = V((cos(tau*j/6),sin(tau*j/6),0))
+            q = p(0,0,95)
+            seat = frame(q,UP.cross(d),UP,d)
+            loft(m,bone,seat,[(18,0,8,8,.52),(21,0,9,9,.75,shade),
+                 (22.2,0,8.95,8.95,1.16,steel),(23.5,0,8.4,8.4,1.09),
+                 (24.4,0,8.,8.,.77,shade),(25,0,7.14,7.14,1.19,trim)],plate,16,.91)
+            fluted(m,bone,[q+d*16,q+d*26,q+d*34+UP*2,q+d*43+UP*4],
+                   [7.7,6.7,4,.23],plate,glow if frost else STEEL_EDGE,n=10,steps=2,rings=2)
 
 
-def weapons(m,palm,base,style,metal,rim,glow):
-    v=lambda x,z,y=0:base+V((x,y,z))
+def weapons(m, palm, base, style, plate, rim, glow, kind):
+    v = lambda x,z: base+V((x,0,z))
     if style=='fist':
         m.pivot('Impact',v(-20,1),palm)
-        return
-    if style in ('focus','fork'):
+    elif style in ('focus','fork'):
         m.pivot('Channel' if style=='focus' else 'Pike',v(0,4),palm)
-        m.sweep(palm,[v(0,-81),v(0,8),v(0,89),v(0,113)],[4,5,6,8],0x512c32)
-        for i in (-76,48,74,90):
-            m.sweep(palm,[v(0,i),v(0,i+8)],[7,8],rim,13,1)
-        if style=='focus':
-            orb=m.pivot('Gem',v(0,119),palm)
-            m.oval(orb,v(0,119),(16,15,21),glow,n=20)
-            for s,_ in SIDES:
-                m.sweep(palm,[v(0,87),v(23*s,107),v(24*s,133),v(10*s,148)],[9,7,5,.2],rim,13)
-            m.pivot('Impact',v(0,119),orb)
-        else:
-            for i in (-1,0,1):
-                m.sweep(palm,[v(0,81),v(15*i,96),v(17*i,120),v(17*i,149-19*abs(i))],[7,6,5,.4],
-                        rim if i else STEEL,13)
-                m.horn(palm,v(i*17,120),v(i*23,120),v(i*27,103),4,STEEL)
-            m.pivot('Impact',v(0,146),palm)
+        polearm(m,palm,base,style=='focus',plate,rim,glow)
     elif style in ('cleaver','sabre'):
         m.pivot('Cutlass',v(0,21),palm)
-        m.sweep(palm,[v(0,-26),v(0,21)],[4,5],0x632d28)
-        m.oval(palm,v(0,-25),(8,8,9),rim,n=15)
-        m.sweep(palm,[v(-26,29),v(-15,22),v(0,21),v(16,23),v(26,34)],[1,6,9,6,1],rim,15)
-        m.oval(palm,v(0,22,-8),(7,5,8),glow)
-        for s,_ in SIDES:
-            if style=='sabre':
-                m.blade(palm,v(0,18),v(-16,103),v(16,132),14,STEEL,IVORY,s*ACROSS)
-            else:
-                m.sweep(palm,[v(0,27),v(0,56),v(0,114),v(0,137)],
-                        [(6,15),(5,13),(6,19),(1,1)],STEEL,9,3)
-                m.sweep(palm,[v(0,28,5*s),v(0,75,5*s),v(0,123,5*s)],[4,3,.2],metal,10,3)
-                for j in range(3):
-                    m.oval(palm,v(0,49+j*17,7*s),(3,2,6),glow,.48,12)
+        sword(m,palm,base,style,plate,rim,glow)
         m.pivot('Impact',v(-9,113),palm)
     else:
         m.pivot('Maul',v(0,81),palm)
-        m.sweep(palm,[v(0,-34),v(0,68),v(0,106)],[5,6,9],0x6a3432,15)
         if style=='axe':
-            m.sweep(palm,[v(14,92),v(-6,93),v(-35,96),v(-47,94)],
-                    [(6,7),(13,14),(10,25),(4,34)],metal,13,3)
-            m.sweep(palm,[v(-47,128),v(-53,99),v(-48,74),v(-39,55)],[1,6,6,1],IVORY,11)
-            m.horn(palm,v(4,90),v(22,97),v(36,111),10,rim)
+            axe(m,palm,base,plate,rim)
         else:
-            w=32 if style=='maul' else 21
-            m.sweep(palm,[v(0,59),v(0,77),v(0,112),v(0,123)],[12,w,w,15],metal if w==32 else 0x643c28,12)
-            for z in (77,106):
-                m.sweep(palm,[v(0,z),v(0,z+7)],[w+2,w+2],rim,12)
-            for i in range(7):
-                d=V((cos(tau*i/7),sin(tau*i/7),0))
-                m.horn(palm,v(0,90)+d*18,v(0,92)+d*34,v(0,99)+d*49,10,STEEL if style=='club' else glow)
-        m.oval(palm,v(0,115),(11,11,14),rim)
+            hammer(m,palm,base,style=='maul',plate,rim,glow,kind=='ice')
         m.pivot('Impact',v(-39,97),palm)
+
+
+def shield(m, bone, center, plate, trim, cloth, style, glow):
+    # A rounded buckler for brigands, a tapering kite for the guard. In
+    # profile, the layered shoulder and weapon remain clear of the far hand.
+    small = style in ('kerchief','pirate','raider','skull')
+    q = frame(center+FRONT*8, -ACROSS, UP, FRONT)
+    if small:
+        outline = [(33*cos(tau*j/16),35*sin(tau*j/16)) for j in range(16)]
+    else:
+        outline = [(-36,24),(-32,-4),(-21,-26),(0,-48),(21,-26),(32,-4),
+                   (36,24),(24,34),(0,42),(-24,34)]
+    panel(m,bone,q,outline,plate,trim,15,.11,9.)
+    r = lambda x,z,d=0:q(x,z,d+8.4)
+    panel(m,bone,r,[(-21,6),(-14,-10),(0,-25),(14,-10),(21,6),(0,21)],cloth,trim,8,.1)
+    gem(m,bone,lambda x,z,d:r(x,z,d+3),10,15,plate if small else glow,trim,5)
+    for s,_ in SIDES:
+        segment(m,bone,center+ACROSS*s*14,center+ACROSS*s*14+V((12,-15,0)),
+                [(0,4,.43),(1,4,.8)],HIDE,9)
+
+
+def grip(m, bone, hand, s, f, palette):
+    """The palm cups the axis of the shaft. Tendons cross the knuckles."""
+    skin,cloth,plate,rim,eye,style,weapon,build = palette
+    bare = style in ('tusk','raider','fur','stag','rot','devil','fin','crest','wraps')
+    thin = build=='bones'
+    claws = weapon=='fist'
+    mailed = style in ('helm','horns','crown','boneking') and not thin
+    size = min(1.23, f)*(1.18 if claws else 1.)
+    leather = mix(plate,HIDE,.55) if mailed else HIDE
+    dye = skin if bare or thin else leather
+    p = frame(hand, -FRONT*size, ACROSS*size, UP*size)
+    def point(x,y,z):
+        return p(x,y*s,z)
+    loft(m,bone,p,[(-12,4,6,6,.61),(-10,4,9,8,.71),(-6,5,10,9,.91),
+                   (3,4,10,10,1.08),(9,3,9,10,1.1),(12,3,6,7,.87)],
+         dye,16,.72)
+    for j in range(4):
+        z = 9.33-6.05*j-.13*j*j
+        tip = -12.8+1.39*abs(j-1.2)
+        if claws:
+            path = [point(6,7,z),point(-5,9,z+1),point(-12+j,7,z+.5),point(-17+j,3,z-.9),
+                    point(-18+j,1,z-3),point(-16+j,-3,z-4.4)]
+        else:
+            path = [point(5,8,z),point(-5,9,z+.6),point(tip+1,7,z),point(tip-1,1,z-.9),
+                    point(tip+1,-6,z-.8),point(-6,-8,z-.7)]
+        r = (2.9 if thin else 3.72-.12*j)*size
+        m.sweep(bone,path,[r*1.29,r*1.04,r*.91,r*.96,r*.86,r*.68],dye,10,2,UP)
+        if claws and not thin:
+            mid = path[1]
+            stroke(m,bone,path[0]+ACROSS*s*1.3,mid+ACROSS*s*6.7,path[2]+ACROSS*s*1.4,
+                   2.3,dye,mix(dye,IVORY,.28),ACROSS*s,bend=.59,n=5)
+        if mailed or thin:
+            q = side_frame(point(-6,12,z+.4),s,UP,size)
+            panel(m,bone,q,[(-5,1),(-4,-2),(4,-2),(6,1),(3,3),(-3,3)],
+                  plate if mailed else skin,rim if mailed else mix(skin,INK,.31),3,.08,.34)
+        elif claws and style!='wraps':
+            fluted(m,bone,[path[3],point(-21+j,3,z-1.7),point(-23+j,1,z-5),point(-21+j,0,z-9)],
+                   [r*.86,r*.81,r*.47,.2],0x804331,IVORY,n=8,steps=2,rings=2)
+        elif j in (1,2):
+            stroke(m,bone,path[1],point(2,13,z),point(12,8,z-2),1.7,
+                   dye,mix(dye,IVORY,.14),ACROSS*s,bend=.56,n=5)
+    thumb = [point(10,-4,1),point(6,-9,6),point(-2,-11,10),
+             point(-9,-10,11),point(-14,-7,8),point(-15,-4,6)]
+    m.sweep(bone,thumb,[r*1.78,r*1.62,r*1.41,r*1.23,r*1.15,r*.8],dye,11,2,UP)
+    if not bare and not thin:
+        q = side_frame(point(5,11,1),s,UP,size)
+        panel(m,bone,q,[(-5,9),(-6,-8),(2,-10),(9,-5),(8,6),(0,10)],
+              plate if mailed else mix(dye,INK,.25),rim if mailed else LACE,4,.115,1.4)
+        m.oval(bone,q(1,1,2.4),(2.,1.5,2.),rim,n=8)
+
+
+def laced_cuff(m, bone, a, b, s, size, color, rim, plated=True, leg=False):
+    """Taper to the wrist or ankle. A returned lip catches light at each end."""
+    r = size
+    segment(m,bone,a,b,[(.08,r*.78,.52),(.13,r,.97),(.2,r*1.02,1.04),(.34,r,.89),
+                        (.74,r*.76,.85),(.81,r*.75,.71),(.85,r*.82,1.1),(.92,r*.77,.79),
+                        (.95,r*.59,.47)],color,18)
+    for i,radius in ((.16,1.05),(.79,.84)):
+        segment(m,bone,a,b,[(i-.04,r*radius*.97,.71),(i-.02,r*radius,1.11),
+                            (i+.036,r*radius,1.),(i+.06,r*radius*.96,.67)],
+                rim if plated else HIDE,16)
+    # Center of the plate rides the outer plane. The broad top protects
+    # the elbow on the arm and turns into a raised poleyn on the leg.
+    f = min(1.25,r/18)
+    q = side_frame(a.lerp(b,.46)+ACROSS*(s*r*.94),s,a-b,f)
+    if plated:
+        outline = ([(-18,13),(-12,1),(-6,-18),(3,-23),(10,-11),(14,6),
+                    (12,18),(0,25)] if leg else
+                   [(-16,14),(-12,-5),(-5,-20),(2,-23),(13,-10),(17,15),(5,23),(-6,20)])
+        panel(m,bone,q,outline,color,rim,11,.115,2.8)
+        ridge = lambda x,z,d=0:q(x-2,z+1,d+2)
+        panel(m,bone,ridge,[(-6,8),(-3,-5),(0,-18),(6,9),(0,18)],
+              mix(color,STEEL_EDGE,.19),mix(color,STEEL_EDGE,.44),4,.13,1.3)
+        for u in (-9,9):
+            m.oval(bone,q(u,11,2.5),(2,1.6,2),rim,n=8)
+    else:
+        panel(m,bone,q,[(-13,12),(-7,-17),(6,-19),(12,-7),(15,14),(1,19)],
+              mix(color,HIDE,.68),BRONZE,10,.11,1.7)
+        # One continuous thong pulls the wrist and elbow eyelets tight.
+        # Leave open leather in the middle so the loop reads in profile.
+        for z in (11,-11):
+            m.oval(bone,q(0,z,1.34),(1.93,1.3,1.96),BRONZE,n=7)
+        for side in (-1,1):
+            path=[q(0,11,1.6),q(6.4*side,1,1.97),q(0,-11,1.57)]
+            m.sweep(bone,path,[.94,1.38,.82],LACE,7,2)
+        m.sweep(bone,[q(0,-11,1.58),q(-4,-10,1.89),q(-5,-6,1.91)],
+                [.92,1.21,.67],mix(LACE,HIDE,.23),7,2)
+
+
+def bindings(m, bone, a, b, width, cloth, strips=4):
+    # Broad, visibly overlapping linen. The seam line is formed by the
+    # cloth profile, so the arm can't poke through the teeth of the overlap.
+    def edge(i,angle,x,y,t,color,value):
+        return x,y,t+.045*sin(angle+i*.13),color,value
+    courses = [(-.11,width*.81,.58)]
+    for j in range(strips):
+        t = j/strips
+        radius = width*(1.32-.51*t)
+        dye = mix(cloth,HIDE,.12*(j%3))
+        courses += [(t-.032,radius*.95,.61,dye),(t,radius,1.16,dye),
+                    (t+.165,radius*.93,.91,dye),(t+.208,radius*.9,.78,dye)]
+    courses.append((1.09,width*.66,.61))
+    segment(m,bone,a,b,courses,cloth,18,.85,edge)
+
+
+def mantle(m, bone, shoulder, s, f, palette):
+    skin,cloth,plate,rim,eye,style,weapon,build = palette
+    light = style in ('kerchief','rot','crest','fin','veil')
+    leather = style in ('kerchief','raider','tusk','rot')
+    beast = style in ('tusk','raider','devil')
+    arcane = build in ('mage','ghost','coil')
+    crowned = style in ('horns','crown','boneking','helm')
+    size = min(f,1.28)*(.82 if light or build=='imp' else .94 if arcane else 1.)
+    p = frame(shoulder, -FRONT*size, ACROSS*size, UP*size)
+    color = mix(plate,HIDE,.43) if leather else plate
+    edge = mix(rim,HIDE,.32) if leather else rim
+    if style in ('fur','stag'):
+        for j in range(6):
+            x = -17+j*7
+            q = p(x,s*9,17-abs(j-3)*2)
+            end = q+V((12,j*s,-51+3*abs(j-2)))
+            stroke(m,bone,q,q+V((0,29*s,-9)),end,13,cloth,mix(cloth,IVORY,.53),
+                   ACROSS*s,bend=.93)
+            lock(m,bone,[q,q+V((1,s*13,-9)),q+V((6,s*17,-22)),end],
+                 [7,11,9,.2],mix(cloth,skin,.32),ACROSS,.96)
+        return
+    # No spherical caps. Each lame has its own angled flange and rolled lip.
+    for j in range(3 if crowned else 2):
+        shift = -18+j*10
+        span = 18+j*4
+        def lip(i,a,x,y,z,c,v):
+            drop = (-.15*abs(y)-.18*x if crowned else -.2*abs(y)-.07*x)
+            z += drop + 1.7*sin(a*3)
+            y += s*(4+j*1.5)
+            return x,y,z,c,v
+        dye = color if j else mix(color,INK,.35)
+        loft(m,bone,p,[(shift,0,span-3,span-4,.51),
+                       (shift+1,0,span,span-1,.89,dye),
+                       (shift+2,0,span+.4,span,1.12,edge),
+                       (shift+4,0,span,span-1,1.03,edge),
+                       (shift+5,0,span-1,span-2,.68,dye),
+                       (shift+14,1,span-4,span-5,1.13,dye),
+                       (shift+19,2,span-11,span-12,.88,dye)],dye,22,.78,lip)
+    if not crowned:
+        loft(m,bone,p,[(0,1,24,21,.58),(7,1,25,22,1.),(14,2,23,19,1.13),
+                       (19,2,17,13,1.18),(22,2,8,7,1.)],color,20,.83)
+    q = side_frame(p(1,s*(30 if crowned else 26),4),s,UP,size)
+    if leather:
+        outline = [(-23,-3),(-14,-12),(-1,-16),(13,-12),(24,-5),(19,9),(5,17),(-14,12)]
+        panel(m,bone,q,outline,color,edge,17,.089)
+        for j in (-14,14):
+            m.oval(bone,q(j,2,2.4),(2.6,1.7,2.6),rim,n=8)
+        if beast:
+            for j in (-1,1):
+                base = q(9*j,9,0)
+                fluted(m,bone,[base,base+V((4*j,s*8,6)),base+V((10*j,s*11,16)),
+                               base+V((14*j,s*12,24 if j>0 else 16))],
+                       [6.8,5.4,3.4,.25 if j>0 else 2.3],0x815338,IVORY,n=10,steps=2)
+        else:
+            m.sweep(bone,[q(-6,5,3),q(-1,-3,4),q(6,5,3)],[1.5,2.5,1.4],LACE,n=8,steps=2)
+    elif arcane or style in ('crest','fin'):
+        for i in range(3):
+            a = q(-16+i*5,-9+i*6,-3)
+            c = q(24+i*5,3+i*8,2-i*4)
+            stroke(m,bone,a,q(9,3+9*i,8),c,9.,color,edge,ACROSS*s,bend=.74,leaf=True)
+        gem(m,bone,lambda x,z,d:q(x-9,z,d+3.5),6.7,10,eye,edge,4.1)
+    else:
+        outline = [(-25,2),(-15,-12),(-3,-19),(15,-12),(26,2),(17,13),(4,21),(-15,13)]
+        panel(m,bone,q,outline,color,edge,16,.117,4.)
+        if style=='pirate':
+            for j in range(3):
+                v = q(-9+j*9,3,4.3)
+                stroke(m,bone,v,v+V((3,7*s,-14)),v+V((6,4*s,-25+j*2)),4.5,
+                       BRONZE,rim,ACROSS*s,bend=.9)
+            gem(m,bone,lambda x,z,d:q(x,z+5,d+5),8.5,7.9,cloth,rim,3)
+        elif crowned:
+            for j in range(2):
+                a = q(4*j-5,7+j*4,-5)
+                stroke(m,bone,a,q(19,16+j*11,4),q(31+j*5,23+j*11,-1),
+                       9.,color,mix(edge,STEEL_EDGE,.16),ACROSS*s,bend=.77,leaf=True)
+            if style=='horns':
+                panel(m,bone,lambda x,z,d:q(x,z,d+4),
+                      [(-14,4),(-9,-9),(3,-12),(14,4),(3,14)],mix(color,INK,.34),edge,4,.09)
+                m.sweep(bone,[q(5,12,7),q(-5,3,8),q(4,1,8),q(-7,-10,7)],
+                        [.29,2.9,2.4,.25],eye,n=9,steps=2)
+            else:
+                gem(m,bone,lambda x,z,d:q(x-2,z,d+4.1),9.5,13.5,eye,edge,4)
+        else:
+            panel(m,bone,lambda x,z,d:q(x,z,d+4),
+                  [(-10,0),(-4,-11),(2,-7),(9,4),(2,12),(-7,9)],cloth,edge,6,.16)
+            for j in (-1,1):
+                m.oval(bone,q(4*j,2,7),(2.42,1.87,2.8),eye,n=8)
+
+
+def arm(m,s,side,chest,palette,f,thin,low,kind):
+    skin,cloth,plate,rim,eye,style,weapon,build = palette
+    shoulder=chest+V((-4,38*s*f,1))
+    elbow=shoulder+V((6 if s<0 else -4,s*11,-45 if not low else -34))
+    hand=elbow+V((-49 if not low else -37,3*s,14 if s<0 else 23))
+    name=m.bone('Bicep'+side,shoulder,elbow,'Chest')
+    fore=m.bone('Elbow'+side,elbow,hand,name)
+    palm=m.bone('Hand'+side,hand,hand+FRONT*20,fore)
+    bare = style in ('raider','tusk','devil','fur','stag','rot','wraps','crest','fin')
+    size = 7.5 if thin else (13.4 if low else 16)*f
+    dye = cloth if style=='wraps' else skin if thin or bare else mix(cloth,INK,.22)
+    r = size
+    segment(m,name,shoulder,elbow,[
+        (-.23,.52*r,.62),(-.08,.94*r,.81),(.16,1.13*r,1.09),(.35,1.12*r,.92),
+        (.49,.98*r,.94),(.77,.82*r,.82),(.93,.68*r,.68),(1.1,.52*r,.56)],
+        dye,18,.87)
+    segment(m,fore,elbow,hand,[
+        (-.13,r*.57,.64),(.02,r*.72,.91),(.17,r*.88,1.09),(.37,r*.9,1.),
+        (.64,r*.69,.87),(.81,r*.58,.82),(1.05,r*.44,.59)],dye,16,.82)
+    if bare and style not in ('wraps','fur','stag'):
+        q = side_frame(shoulder,s,shoulder-elbow)
+        v = q(-.5*r,-8,.57*r)
+        stroke(m,name,v,q(-r,-19,1.12*r),q(-.54*r,-37,.56*r),
+               r*.53,skin,mix(skin,IVORY,.16),ACROSS*s,bend=.91)
+        stroke(m,name,q(.2*r,-1,.57*r),q(.64*r,-23,1.11*r),q(.5*r,-38,.52*r),
+               r*.5,skin,mix(skin,INK,.11),ACROSS*s,bend=.85)
+    if style=='wraps':
+        bindings(m,name,shoulder,elbow,r,cloth)
+        bindings(m,fore,elbow,hand,r*.91,cloth)
+    else:
+        if s<0 or style not in ('raider','tusk','rot','kerchief'):
+            mantle(m,name,shoulder,s,f,palette)
+        if not thin:
+            metal = not bare and style!='kerchief'
+            if style in ('fur','stag','fin','crest','devil','rot'):
+                if style not in ('fur','stag'):
+                    segment(m,fore,elbow,hand,[(.09,r*.89,.68),(.19,r,.89,rim),
+                            (.66,r*.8,1.),(.72,r*.81,.92,rim),(.82,r*.68,.69)],plate,15)
+                for i in range(4):
+                    a = elbow.lerp(hand,.81-i*.07)+V((0,r*s*.61,i*5-8))
+                    b = a+V((17,r*s*.69,3))
+                    c = elbow+V((7+i*2,r*s*.58,i*10-12))
+                    color = cloth if style in ('fur','stag','crest') else plate
+                    edge = mix(color,IVORY,.38) if style in ('fur','stag') else rim
+                    stroke(m,fore,a,b,c,8.4,color,edge,ACROSS*s,bend=.94,leaf=style=='fin')
+            else:
+                laced_cuff(m,fore,elbow,hand,s,r*1.09,plate if metal else HIDE,rim,metal)
+        else:
+            segment(m,fore,elbow,hand,[(.37,8,.58),(.41,10,1.,rim),(.78,8,1.),
+                                       (.8,9,1.,rim),(.91,7,.62)],cloth,14)
+    grip(m,palm,hand,s,f,palette)
+    if s<0:
+        weapons(m,palm,hand,weapon,plate,rim,eye,kind)
+    elif build in ('guard','broad') or style in ('skull','kerchief'):
+        center=hand+V((-12,15,0))
+        guard=m.pivot('Guard',center,palm)
+        shield(m,guard,center,plate,rim,cloth,style,eye)
+
+
+def boot(m, bone, ankle, s, f, palette):
+    """A broad grounded sole and a raised instep. The rest sole stays at -1 cm."""
+    skin,cloth,plate,rim,eye,style,weapon,build = palette
+    p = frame(ankle,-FRONT*f,ACROSS*f,UP)
+    claw = style in ('fur','stag','devil','tusk','crest','rot','wraps')
+    if build=='bones' or claw:
+        bare = style!='wraps'
+        dye = skin if bare else cloth
+        loft(m,bone,p,[(-18,-11,18,9,.46),(-17,-11,21,12,.65),(-14,-10,22,12,.87),
+                       (-10,-8,21,11.2,1.11),(-6,-4,16,10.9,1.08),
+                       (0,0,11,10,.81),(5,0,9,8,.68)],dye,18,.81)
+        if build=='bones':
+            # Separate the metatarsals from the heel with a bound leather sole.
+            loft(m,bone,p,[(-18,-11,21,12,.55),(-17,-11,23,13,1.,HIDE),
+                           (-15,-11,23,13,.87),(-14,-11,22,12,.63)],SOLE,16,.7)
+            segment(m,bone,p(-6,0,-11),p(-6,0,0),
+                    [(0,13,.8),(.18,14,.92,rim),(.67,13,1.),(1.,10,.63)],HIDE,16)
+        count = 4 if build=='bones' else 3
+        for j in range(count):
+            y = (j-(count-1)*.5)*(6 if count==4 else 7.8)
+            x = -32+abs(y)*.49
+            pos = p(x,y,-11)
+            radius = (3.1 if count==4 else 4.3)*f
+            lock(m,bone,[p(-16,y*.7,-9),p(x+6,y,-10),pos,
+                         p(x-4,y,-12),p(x-6,y,-14.5)],
+                 [radius,radius*1.13,radius,radius*.79,radius*.52],
+                 dye,ACROSS,.81)
+            if claw and bare:
+                fluted(m,bone,[pos,p(x-5,y,-12),p(x-8,y,-14),p(x-10,y,-16.3)],
+                       [3.1,2.3,1.7,.21],HORN,IVORY,n=8,steps=2,rings=2)
+        if style not in ('wraps','crest') and build!='bones':
+            segment(m,bone,p(-1,0,-7),p(-1,0,4),[(.28,12,.63),(.51,12.6,1.08),
+                    (.83,12.4,.91),(1.,11.6,.75)],mix(HIDE,plate,.23),16)
+        return
+    # The heel stays under the ankle. Only the toe and outsole extend forward.
+    plated = style in ('crown','helm','horns','fin')
+    leather = mix(HIDE,plate,.21)
+    loft(m,bone,p,[(-18,-11,23.5,12,.43),(-16.5,-11,25,13.5,.71),
+                   (-14,-11,25,13.8,.9),(-13.3,-11,24.8,13.6,1.1,HIDE),
+                   (-12.2,-11,24.3,13.3,.7),(-11.9,-11,23,13,.72)],SOLE,24,.64)
+    loft(m,bone,p,[(-13,-11,23.7,12.8,.59),(-10,-11,24,13.15,.83),
+                   (-6,-10,23.6,12.95,1.12),(-3,-7,20,12.2,1.16),
+                   (1,-4,15.4,11.65,.95),(5,0,11.5,11.6,.93),
+                   (10,0,10.4,10.2,.78)],leather,24,.75)
+    if plated:
+        loft(m,bone,p,[(-13,-23,13,13.2,.71),(-11,-23,13.5,13.7,1.12,rim),
+                       (-9.9,-23,13.5,13.7,.91),(-6,-22,13.6,13.2,1.14),
+                       (-2,-18,11.7,11.7,1.16),(1,-14,8,10,.93)],plate,18,.66)
+    else:
+        for x in (-16,-8):
+            m.sweep(bone,[p(x,-12,-9),p(x,-10,-3),p(x+1,0,2+(x+16)*.54),
+                          p(x,10,-3),p(x,12,-9)],[.8,1.45,1.62,1.45,.8],
+                    HIDE if x==-8 else mix(leather,LACE,.31),n=7,steps=2,axis=FRONT)
+    q = side_frame(p(-.5,12.2*s,-4),s,UP,min(f,1.1))
+    panel(m,bone,q,[(-7,2),(-5,-5),(6,-4),(9,2),(2,8),(-4,6)],
+          plate if plated else leather,rim if plated else BRONZE,5,.14,.93)
+    m.oval(bone,q(0,1,1.86),(2.24,1.65,2.24),rim,n=8)
+
+
+def leg(m,s,side,spine,f,thin,low,palette):
+    skin,cloth,plate,rim,eye,style,weapon,build = palette
+    a=spine+V((s*4,s*16*f,0))
+    knee=V((-25+s*29,s*22*f,51 if not low else 36))
+    ankle=V((3+s*35,s*25*f,17))
+    name=m.bone('Leg'+side,a,knee)
+    shin=m.bone(name+'Shin',knee,ankle,name)
+    foot=m.bone(name+'Foot',ankle,ankle+FRONT*31,shin)
+    bare = style in ('tusk','fur','rot','devil','stag','crest','wraps')
+    radial = 6.6 if thin else (12.8 if low else 16.3)*f
+    color = cloth if style=='wraps' else skin if thin or bare else mix(plate,INK,.57)[0]
+    if style in ('raider','kerchief','pirate'):
+        color = mix(cloth,INK,.61)
+    plated = style in ('helm','horns','crown','fin','raider','pirate') or build=='guard'
+    r = radial
+    segment(m,name,a,knee,[
+        (-.13,.82*r,.65),(.08,1.13*r,.79),(.32,1.17*r,1.04),(.56,1.06*r,.97),
+        (.68,.96*r,.84),(.88,.82*r,.91),(1.,.8*r,.87),(1.12,.63*r,.67)],color,18,.82)
+    segment(m,shin,knee,ankle,[
+        (-.15,.61*r,.66),(0,.79*r,.87),(.26,.86*r,1.08),(.42,.89*r,1.),
+        (.66,.75*r,.79),(.84,.57*r,.91),(1.13,.51*r,.69)],color,16,.81)
+    if style in ('tusk','devil','rot','crest','kerchief','raider','pirate') and not thin:
+        segment(m,name,a,knee,[
+            (.04,r*1.13,.54),(.28,r*1.21,1.03),(.47,r*1.17,.85),
+            (.55,r*1.13,.91),(.57,r*1.16,1.12,HIDE),(.66,r*1.08,.81,HIDE),
+            (.68,r*1.04,.65)],mix(cloth,INK,.42),16,.82)
+    if thin:
+        m.sweep(shin,[knee+V((0,4*s,0)),knee.lerp(ankle,.57)+V((4,7*s,0)),ankle+ACROSS*s*3],
+                [4.1,2.3,3.1],skin,n=9,steps=2)
+        lock(m,name,[knee+V((-2,0,8)),knee+FRONT*5,knee+V((-2,0,-6))],
+             [4.,7.,3.],skin)
+        segment(m,shin,knee,ankle,[(.51,8,.78),(.56,8.4,1.,rim),(.79,7.2,.78),
+                                   (.84,7.1,1.,rim)],HIDE,12)
+    elif style=='wraps':
+        bindings(m,name,a,knee,r,cloth)
+        bindings(m,shin,knee,ankle,r*.97,cloth)
+    elif style in ('fur','stag','crest'):
+        for j in range(4):
+            start = knee+V((-12+j*8,s*11,9+3*sin(j)))
+            middle = knee.lerp(ankle,.47)+V((-17+j*10,s*28,0))
+            end = ankle+V((-26+j*13,s*13,-5+j*2+5*cos(j)))
+            stroke(m,shin,start,middle,end,13,cloth,mix(cloth,IVORY,.34),
+                   ACROSS*s,bend=.78,leaf=style=='crest')
+    elif not low:
+        if plated:
+            laced_cuff(m,shin,knee,ankle,s,r*1.01,plate,rim,True,True)
+            q = side_frame(knee+V((-4,r*s,3)),s,knee-ankle,min(f,1.19))
+            panel(m,shin,q,[(-16,7),(-11,-5),(0,-13),(11,-6),(14,7),(5,14),(-8,13)],
+                  mix(plate,STEEL,.27),rim,15,.13,2.35)
+            m.oval(shin,q(0,1,3.12),(3.3,2.4,3.3),rim,n=9)
+        else:
+            dye = HIDE if not bare else mix(HIDE,plate,.21)
+            segment(m,shin,knee,ankle,[
+                (.21,r*.94,.64),(.27,r*1.03,1.1),(.42,r*.96,.87),
+                (.72,r*.79,.74),(.94,r*.74,.86),(1.06,r*.67,.56)],dye,17)
+            for t,rr in ((.31,1.06),(.78,.85)):
+                segment(m,shin,knee,ankle,[(t-.07,rr*r,.7),(t-.05,rr*r,1.11),
+                        (t+.04,rr*r*.98,1.),(t+.08,rr*r*.91,.83)],plate,14)
+                v = knee.lerp(ankle,t)+ACROSS*s*(rr*r)
+                m.oval(shin,v,(2.7,1.9,2.7),rim,n=8)
+            q = side_frame(knee+ACROSS*s*r*.79,s,UP,min(f,1.1))
+            panel(m,shin,q,[(-13,3),(-9,-9),(3,-12),(12,-4),(10,6),(0,12)],
+                  dye,plate,11,.16)
+    boot(m,foot,ankle,s,f,palette)
+
+
+def robe(m, spine, palette):
+    skin,cloth,plate,rim,eye,style,weapon,build = palette
+    bone=m.pivot('Robe',spine-UP*6)
+    # Bell-shaped folds, fluted all the way down to a broken hem. A narrow
+    # facing folds under the skirt rather than exposing a flat cut end.
+    def pleat(i,a,x,y,z,c,v):
+        t = 1.-i/9
+        k = .43*sin(7*a+2.1*t)+.51*sin(10*a+1.5*t)+.16*cos(14*a)
+        x -= t*7.1*k*cos(a)
+        y -= t*7.1*k*sin(a)
+        z += t*t*(5.2*sin(4*a+.81)+4.1*sin(7*a)+4.2)
+        return x,y,z,c,v*(1+.36*k)
+    p = frame(spine)
+    loft(m,bone,p,[
+        (-87,29,31,35,.42),(-86,30,40,45,.69),(-83,29,41,46,.9,plate),
+        (-80,28,40,45,1.21,rim),(-78,27,40,45,.67,plate),
+        (-72,25,39,43,.81),(-58,19,36,40,.88),(-38,9,30,34,1.),
+        (-17,3,25,29,.94),(-2,0,25,26,.68),(7,0,24,23,.58)],cloth,56,.97,pleat)
+    for s,_ in SIDES:
+        for j in range(3):
+            a = p(-13+j*15,17*s,-4)
+            b = a+V((3,22*s,-51))
+            c = a+V((32+j*6,19*s,-86+9*j))
+            stroke(m,bone,a,b,c,16,plate if j==0 else cloth,rim,
+                   ACROSS*s,leaf=True,bend=.67)
+
+
+def serpent(m, spine, palette):
+    skin,cloth,plate,rim,eye,style,weapon,build = palette
+    path=[spine,(18,0,66),(45,-8,31),(81,-26,25),(105,-57,19),(79,-77,16),(28,-85,16),(-13,-83,31)]
+    chain=[]
+    for i,(a,b) in enumerate(zip(path,path[1:])):
+        part=m.bone('Snake'+str(i),a,b,chain[-1] if chain else 'Body')
+        chain.append(part)
+    radii = [28,32,29,24,22,17,11,2]
+    m.sweep(chain+[chain[-1]],path,radii,skin,24,5)
+    for i in range(2,7):
+        a,b = V(path[i]),V(path[i+1])
+        for j in range(2):
+            q = a.lerp(b,.36*j)
+            segment(m,chain[i],q,q.lerp(b,.41),
+                    [(0,radii[i]*.96,.62),(.36,radii[i]*1.07,1.11),
+                     (.48,radii[i]*1.06,1.,rim),(1.,radii[i]*.89,.83)],plate,18)
+    stroke(m,chain[-1],path[-2],(-9,-83,38),(-35,-74,63),13,plate,eye,-ACROSS,leaf=True)
+
+
+def chestpiece(m, spine, sternum, chest, h, palette, f, low, thin):
+    skin,cloth,plate,rim,eye,style,weapon,build = palette
+    exposed = style in ('raider','tusk','fur','stag','fin','rot','devil')
+    heavy = style in ('crown','helm','horns') or build=='guard'
+    if thin:
+        m.sweep(['Body','Chest','Chest','Chest'],[spine,sternum,sternum+UP*23,h+UP*9],
+                [9,7,8,8],skin,n=12,steps=4)
+        for s,_ in SIDES:
+            for i in range(5):
+                j = i-2
+                width = 29+j*1.9
+                a = sternum+V((9,0,6.7*i))
+                lock(m,'Chest',[a,a+V((6,.56*width*s,3)),a+V((-5,width*s,2)),
+                                a+V((-28,width*s,-2)),a+V((-37,7*s,-5))],
+                     [3.2,3.7,3.1,2.63,2.35],skin,UP,1.21)
+            stroke(m,'Chest',chest+V((-16,0,9)),chest+V((-25,24*s,19)),
+                   chest+V((-4,41*s,14)),5,skin,IVORY,FRONT,bend=.95)
+        loft(m,'Chest',frame(sternum),[(-7,-25,4,4,.72),(1,-26,5.5,6,1.),
+                                      (19,-27,6,7,.91),(27,-25,5,11,1.1)],skin,12)
+        return
+    dye = skin if exposed else plate if heavy else cloth
+    width = f*(.87 if low else 1.)
+    body = frame(spine,-FRONT*width,ACROSS*width,UP*(.78 if low else 1.))
+    neck = (h.x-spine.x)/width
+    def torso(i,a,x,y,z,c,v):
+        # The centre of the rib cage is slightly concave. The planes above
+        # the midriff turn into each shoulder, with a warm upper key.
+        t = max(0,cos(a))
+        if i in (5,6,7,8,9):
+            bulge = (1.-abs(7.5-i)*.34)
+            x -= bulge*(5*t-4.2*t**28)
+            z += bulge*(2.1*abs(sin(a)) - 1.6*t**23)
+        return x,y,z,c,v*(1.-.16*t**22+.06*sin(6*a))
+    rows = [(-14,1,22,24,.73),(-3,0,24,29,.88),(7,-1,23,28,.78),
+            (15,-3,22,25,.67),(25,-6,23,27,.84),(31,-8,24,30,.91),
+            (37,-9,26,35,.96),(46,-10,28,39,1.16),(53,-10,27,40,1.2),
+            (60,-9,23,35,1.04),(65,-9,21,28,.94),(70,neck*.71,16,19,.81),
+            (75,neck*.93,14,15,.69),(82,neck,12,11,.58)]
+    loft(m,['Body']*3+[blend('Body','Chest',.32),blend('Body','Chest',.72)]+['Chest']*9,
+         body,rows,dye,32,.89,torso)
+    m.sweep('Chest',[chest+V((2,0,-4)),chest+UP*11,h+UP*2,h+UP*11],
+            [16*f,19*f,15*f,12*f],skin if exposed else mix(dye,INK,.42),16,2)
+    if heavy:
+        def flange(i,a,x,y,z,c,v):
+            return x,y,z+4.1*sin(a)**2+1.5*sin(a*4),c,v
+        for j in range(3):
+            z = 17+j*8.9
+            rx,ry = 24+j*2.35,29+j*3.7
+            loft(m,'Chest',body,[
+                (z,-6-j,rx-1,ry-1,.48), (z+.9,-6-j,rx,ry,.89,rim),
+                (z+2.5,-6-j,rx+.6,ry+.6,1.08,rim),
+                (z+3.2,-6-j,rx+.8,ry+.8,.89),
+                (z+8,-7-j,rx+1.4,ry+2.3,1.08)],plate,24,.77,flange)
+        q = frame(body(-40,0,46),-ACROSS*width,UP,FRONT)
+        panel(m,'Chest',q,[(-23,10),(-18,0),(0,-16),(18,0),(23,10),(0,14)],
+              mix(plate,STEEL_EDGE,.13),rim,13,.12,4.)
+        gem(m,'Chest',lambda x,z,d:q(x,z+2,d+4),8.3,12,eye,rim,4)
+    elif exposed:
+        for s,_ in SIDES:
+            a = body(-34,3*s,48)
+            stroke(m,'Chest',a,body(-47,s*23,50),body(-19,37*s,54),
+                   12*width,skin,mix(skin,IVORY,.2),FRONT,bend=.83)
+            for j in range(2):
+                stroke(m,'Chest',body(-24,s*26,45-6*j),body(-22,34*s,37-5*j),
+                       body(-12,s*28,29-6*j),5*width,skin,
+                       mix(skin,INK,.21),ACROSS*s,bend=.79)
+    # A diagonal baldric avoids the same horizontal gold bands on every rank.
+    if not heavy and style not in ('fur','stag','wraps','fin'):
+        path = [body(-21,-20,13),body(-31,-15,29),body(-40,-7,42),
+                body(-42,5,51),body(-34,21,61),body(-19,27,68),
+                body(1,27,66),body(12,18,54),body(19,9,31),body(20,-5,13)]
+        m.sweep(['Body']+['Chest']*8+['Body'],path,[(7.5,3.1)]*len(path),
+                HIDE,n=12,steps=2)
+        q = frame(body(-44,2,49),(-ACROSS+UP).normalized(),(UP+ACROSS).normalized(),FRONT)
+        panel(m,'Chest',q,[(-8,-7),(8,-7),(8,7),(-8,7)],HIDE,rim,6,.25,1.2)
+    if style in ('kerchief','pirate','veil','hood','wraps','rot','raider') or heavy:
+        for i in range(2):
+            a = h+V((5,0,-18+i*6))
+            loft(m,'Chest',frame(a),[
+                (-1,1,23*f,26*f,.54),(2,1,26*f,27*f,.96),
+                (6,2,26*f,27*f,1.15),(9,2,22*f,24*f,.79)],
+                cloth if i else mix(cloth,INK,.24),24,.9,
+                lambda k,t,x,y,z,c,v:(x,y,z+3*sin(3*t+i)-cos(t)*6,c,v))
+
+
+def sash(m, waist, f, palette):
+    skin,cloth,plate,rim,eye,style,weapon,build = palette
+    p = frame(waist, -FRONT*f, ACROSS*f, UP)
+    def belt(i,a,x,y,z,c,v):
+        return x,y,z+1.53*sin(a)-1.2*cos(2*a),c,v
+    color = mix(HIDE,plate,.23)
+    loft(m,'Body',p,[(-19,2,20,24,.71),(-13,1,25,29,.97),(-5,0,26,30,1.),
+                      (1,0,25,30,.72),(7,-2,26,29,.73),(12,-3,24,27,.47)],
+         mix(cloth,INK,.41),24,.76)
+    loft(m,'Body',p,[(-4,0,25,30,.51),(-2,0,27,32,.97),
+                     (0,0,27,32,1.16,BRONZE),(1,0,27,32,.78),
+                     (9,-1,26,31,1.),(10,-1,26.5,31.5,1.09,BRONZE),
+                     (12,-2,25,30,.76)],color,26,.78,belt)
+    q = frame(p(-28,0,4), -ACROSS,UP,FRONT)
+    panel(m,'Body',q,[(-12,8),(-12,-6),(-1,-11),(12,-6),(12,8),(0,11)],color,rim,7,.22)
+    gem(m,'Body',lambda x,z,d:q(x,z,d+3),4.4,5.8,plate,rim)
+    for s,_ in SIDES:
+        if style not in ('wraps','rot','stag','fur','skull','hood','veil','boneking'):
+            # The tassets stop above the flexing thigh and hang from the belt.
+            q = side_frame(p(-5,33*s,-9),s,UP,min(f,1.22))
+            panel(m,'Body',q,[(-14,8),(-11,-7),(0,-16),(11,-8),(14,6),(9,12),(-8,12)],
+                  plate if style not in ('kerchief','crest','tusk','devil') else cloth,rim,11,.09)
+            m.sweep('Body',[q(-9,2,2.7),q(-1,-6,3.3),q(8,2,2.7)],[.86,1.8,.88],
+                    mix(rim,IVORY,.16),n=7,steps=2)
+        q = side_frame(p(9,34*s,1),s,UP,min(f,1.17))
+        dye = mix(color,HIDE,.45)
+        panel(m,'Body',q,[(-8,6),(-8,-7),(0,-12),(8,-9),(8,6),(1,8)],
+              dye,mix(dye,IVORY,.24),10,.08,1.5)
+        panel(m,'Body',lambda x,z,d:q(x,z+4,d+2.1),
+              [(-8,3),(-7,-2),(0,-6),(8,0),(7,5)],dye,BRONZE,4,.12,.87)
+        m.oval('Body',q(0,1,4),(2.,1.51,2.1),rim,n=8)
+
+
+def tails(m, bone, origin, s, cloth, rim, long, cape, torn):
+    """Closed folded panels. The curved hem trails clear of knees and heels."""
+    length = (119 if long else 105) if cape else (78 if long else 53)
+    n = 24 if cape else 15
+    # Lay the front edge over the shoulder, then fan the rear edge out
+    # behind the hips. Every fold is supported by the existing coat joint.
+    def point(t,u,d):
+        wave = sin(2.5*pi*u+.9*t)+.57*sin(5.5*pi*u-t)
+        hem = t**4*((sin(2.5*pi*u+.5)**2)*8.+(6 if torn else 2.4)*sin(6*pi*u))
+        if cape:
+            x = 1+75*t**1.9 +15*sin(pi*t) - (12+38*t)*u + 5.5*wave
+            y = -29+u*(42+12*t)+5*sin(t*2.3)+wave*4
+            x += d
+        else:
+            x = -16+13*t+(u-.23)*(29+17*t)+5*wave
+            y = -1.5+6.5*sin(t*2.1)+3.9*wave+2*u
+            y += d
+        drop = -length*t + hem + 4*u + (0 if cape else 13*t*u*u)
+        return origin+V((x,s*y,drop))
+    start = len(m.coords)
+    count = 2*(n+1)
+    for i,t in enumerate((0,.08,.19,.34,.49,.64,.77,.87,.925,.94,.959,.985,1.)):
+        row = len(m.coords)
+        path = [(j/n,1) for j in range(n+1)] + [(1-j/n,-1) for j in range(n+1)]
+        if (s>0)==cape:
+            path.reverse()
+        for u,sign in path:
+            thickness = (2.8 if cape else 2.17)*(1.-.67*t)
+            value = (.72+.32*sin(2.6*t)+.19*sin(2.5*pi*u+.9*t))*(1 if sign==1 else .79)
+            edge = (i in (9,10) or u>.97) and not torn
+            dye = mix(cloth,INK,.24) if u>.92 or i in (8,11) else cloth
+            m.vertex(point(t,u,thickness*sign),rim if edge else dye,bone,value)
+        if i:
+            m.band(row-count,count)
+    m.faces.append(tuple(reversed(range(start,start+count))))
+    m.faces.append(tuple(range(row,row+count)))
+
 
 def fighter(m,kind):
     skin,cloth,plate,rim,eye,style,weapon,build=RANKS[kind]
+    plate,rim=paint_metal(plate),paint_metal(rim)
     brute=build in ('broad','giant')
     big=build=='giant'
     thin=build=='bones'
@@ -439,7 +1114,7 @@ def fighter(m,kind):
     m.bone('Body',spine,sternum,'Root')
     m.bone('Chest',sternum,h)
     own='Chest'
-    skull(m,h,skin,cloth,plate,rim,eye,style,build)
+    skull(m,h,skin,cloth,plate,rim,eye,style,kind)
     if build=='wing':
         from .flight import wings
         wings(m,own,sternum+UP*19,False,cloth,0xffdd94,plate,.84)
@@ -449,164 +1124,24 @@ def fighter(m,kind):
         wings(m,own,sternum,True,cloth,rim,plate,.61 if low else .75)
     waist=spine+UP*7
     chest=sternum+UP*(22 if big else 15)
-    if thin:
-        m.sweep(['Body','Chest','Chest'],[spine,sternum,h],[11,8,10],skin,14)
-        for s,_ in SIDES:
-            for i in range(5):
-                j=i-2
-                x,y,z=sternum
-                m.sweep(own,[(x+7,0,z+i*7),(x+16,s*(25+j),z+7*i+2),
-                              (x-9,s*(32+j),z+7*i),(x-27,s*7,z-4+i*7)],
-                        [3,4,4,2],BONE,12)
-        m.sweep(own,[sternum+V((-25,0,-4)),sternum+V((-26,0,27))],[6,8],skin)
-    else:
-        chestcoat=skin if style in ('raider','tusk','fur','stag','fin','rot','devil') else plate if closed_armour(build) else cloth
-        m.sweep(['Body','Body','Chest','Chest','Chest','Chest'],
-                [spine-UP*7,waist,sternum,chest,h+UP*2,h+UP*14],
-                [(24*f,23*f),(25*f,21*f),(36*f,27*f),(47*f,30*f),(27*f,20*f),(10,10)],
-                chestcoat,26,5)
-        if brute or style=='rot':
-            for s,_ in SIDES:
-                p=chest+V((-16*f,18*f*s,2))
-                m.oval(own,p,(18*f,24*f,15*f),chestcoat,-.11,21)
-            if kind!='orc':
-                m.sweep(own,[waist+V((-19,-20*f,7)),chest+V((-38,0,1)),chest+V((-18,35*f,19))],
-                        [7,8,10],0x53303a)
-        if closed_armour(build) and kind!='orc':
-            for i in range(3):
-                a=sternum+V((-5-i*3,0,8*i-7))
-                m.sweep(own,[a,a+V((-1,0,9))],[(37*f+i*3,30*f),(38*f+i*3,31*f)],plate,18)
-                m.sweep(own,[a,a+UP*2],[(37*f+i*3+.6,30*f+.7),(37*f+i*3+.7,30*f+1)],rim,18)
-    # Belt buckle, skirt panels and scarf. The coat-tails follow the waist.
-    m.oval('Body',spine,(26*f,28*f,21),cloth,.03,22)
-    if kind=='orc':
-        raider_belt(m,waist,chest,f)
-    else:
-        for i in range(3):
-            a=waist+UP*(i*6-3)
-            m.sweep('Body',[a,a+UP*6],[(31*f,28*f),(30*f,28*f)],rim if i==1 else 0x35212a,21)
-        m.oval('Body',waist+V((-27*f,0,5)),(6,12,12),rim,n=14)
+    palette=(skin,cloth,plate,rim,eye,style,weapon,build)
+    chestpiece(m,spine,sternum,chest,h,palette,f,low,thin)
+    sash(m,waist,f,palette)
+    torn = style in ('rot','stag','devil','fur','skull','tusk','raider')
     for s,side in SIDES:
         b=m.bone('Coat'+side,waist+V((14,s*20,6)),waist+V((39,s*28,-47)))
-        if kind=='orc':
-            raider_sash(m,b,waist+V((16,19*s,5)),s)
-        elif not thin:
-            a=waist+V((16,19*s,5))
-            m.blade(b,a,a+V((18,17*s,-31)),a+V((44,s*9,-78 if floating else -54)),24,cloth,rim,ACROSS*s)
+        if not thin:
+            tails(m,b,waist+V((14,s*25*f,6)),s,cloth,rim,floating,False,torn)
         if style in ('hood','veil','crown','helm','pirate','boneking','horns','kerchief'):
             a=chest+V((12,27*s,11))
             b=m.bone('Cape'+side,a,a+V((31,4*s,-58)),own)
-            m.sweep(b,[a,a+V((27,9*s,-39)),a+V((39,s*7,-86)),a+V((69,5*s,-127 if not low else -87))],
-                    [(21,8),(24,6),(32,6),(17,2)],cloth,14,5)
-            m.sweep(b,[a+V((0,19*s,3)),a+V((21,29*s,-39)),a+V((36,34*s,-86)),a+V((67,21*s,-122))],
-                    [4,3,2,.3],rim,9,5)
-            m.oval(own,a+V((-26,5*s,0)),(7,10,9),rim,n=16)
+            tails(m,b,a,s,cloth,rim,big or floating,True,torn)
     if floating and build!='wing':
-        m.pivot('Robe',spine-UP*6)
-        m.sweep('Robe',[spine,spine+V((5,0,-37)),spine+V((19,0,-64)),spine+V((41,0,-83))],
-                [(25,21),(31,27),(42,32),(45,34)],cloth,22,5)
-        for i in range(9):
-            d=V((cos(tau*i/9),sin(tau*i/9),0))
-            a=spine+d*17-UP*3
-            b=spine+V((21,0,-54))+d*33
-            c=spine+V((66,0,-91+9*sin(i)))+d*44
-            m.blade('Robe',a,b,c,17,plate if i%2 else cloth,rim,UP.cross(d))
+        robe(m,spine,palette)
     elif snake:
-        path=[spine,(18,0,66),(45,-8,31),(81,-26,25),(105,-57,19),(79,-77,16),(28,-85,16),(-13,-83,31)]
-        chain=[]
-        for i,(a,b) in enumerate(zip(path,path[1:])):
-            part=m.bone('Snake'+str(i),a,b,chain[-1] if chain else 'Body')
-            chain.append(part)
-            if i>1:m.oval(part,a,(36-i*4,32-i*4,31-i*4),plate,n=18)
-        m.sweep(chain+[chain[-1]],path,[28,32,29,24,22,17,11,2],skin,22,5)
-        m.blade(chain[-1],path[-2],(-9,-83,38),(-35,-74,63),11,plate,eye)
+        serpent(m,spine,palette)
     else:
-        trousers=skin if thin or low or style in ('raider','tusk','rot','wraps','fur') else 0x302333
         for s,side in SIDES:
-            a=spine+V((s*4,s*16*f,0))
-            knee=V((-25+s*29,s*22*f,51 if not low else 36))
-            ankle=V((3+s*35,s*25*f,17))
-            name=m.bone('Leg'+side,a,knee)
-            shin=m.bone(name+'Shin',knee,ankle,name)
-            foot=m.bone(name+'Foot',ankle,ankle+FRONT*31,shin)
-            w=7 if thin else 18*f
-            m.sweep(name,[a+UP*5,a,a.lerp(knee,.55)+FRONT*4,knee],[w*.82,w*1.12,w,w*.68],trousers,18)
-            m.oval(name,knee,(w*.83,w*.92,w*.95),trousers,.14,17)
-            m.sweep(shin,[knee,knee.lerp(ankle,.36),ankle],[w*.79,w*.86,w*.59],trousers,17)
-            if kind=='orc':
-                raider_boot(m,name,shin,foot,a,knee,ankle,s)
-            elif not low and not thin:
-                cuff(m,shin,knee,ankle,17*f,plate,rim)
-                m.oval(shin,knee+FRONT*11,(10*f,16*f,13*f),plate,-.12,17)
-            m.oval(foot,ankle+V((-11,0,-7)),(26*f,14*f,11),plate if not thin else skin,.1,20)
-            m.oval(foot,ankle+V((-12,0,-13)),(26*f,14*f,5),INK,n=18)
-            if style=='wraps':
-                wraps(m,name,a,knee,cloth,w)
-                wraps(m,shin,knee,ankle,cloth,w*.9)
+            leg(m,s,side,spine,f,thin,low,palette)
     for s,side in SIDES:
-        arm(m,s,side,chest,(skin,cloth,plate,rim,eye,style,weapon,build),f,thin,low)
-
-
-def wraps(m,bone,a,b,paint,r):
-    for i in range(4):
-        u=.15+.2*i
-        m.sweep(bone,[a.lerp(b,u),a.lerp(b,u+.14)],[r*(1.2-u*.29),r*(1.19-u*.29)],paint,15,1)
-
-
-def closed_armour(build):
-    return build in ('guard','broad','mage')
-
-def arm(m,s,side,chest,palette,f,thin,low):
-    skin,cloth,plate,rim,eye,style,weapon,build=palette
-    guard=closed_armour(build) or style in ('skull','boneking','pirate','helm')
-    shoulder=chest+V((-4,38*s*f,1))
-    elbow=shoulder+V((6 if s<0 else -4,s*11,-45 if not low else -34))
-    hand=elbow+V((-49 if not low else -37,3*s,14 if s<0 else 23))
-    name=m.bone('Bicep'+side,shoulder,elbow,'Chest')
-    fore=m.bone('Elbow'+side,elbow,hand,name)
-    palm=m.bone('Hand'+side,hand,hand+FRONT*20,fore)
-    bicep=plate if guard and not thin and style!='raider' else skin
-    size=7 if thin else (16 if low else 19)*f
-    m.sweep(name,[shoulder,shoulder.lerp(elbow,.42)+FRONT*5,elbow],
-            [size*.96,size,size*.61],bicep,18,5)
-    m.oval(name,elbow,(size*.75,)*3,bicep,n=16)
-    m.sweep(fore,[elbow,elbow.lerp(hand,.42),hand],[size*.64,size*.84,size*.55],skin,18,4)
-    if style=='raider':
-        raider_arm(m,s,name,fore,shoulder,elbow,hand)
-    elif guard or (s<0 and style not in ('wraps','rot')):
-        radius=24*f
-        m.oval(name,shoulder,(radius,radius*.97,radius*.89),plate,-.04,22)
-        m.oval(name,shoulder+V((0,s*radius*.88,0)),(radius*.72,7,radius*.7),rim,-.12,18)
-        m.oval(name,shoulder+V((0,s*radius*.98,0)),(radius*.56,6,radius*.54),plate,.1,18)
-        for i in range(-1,2):
-            a=shoulder+V((i*12,s*radius,3))
-            if build in ('giant','broad') or style=='devil':
-                m.horn(name,a,a+V((i*6,s*12,14)),a+V((i*14,s*17,31)),7,IVORY)
-            else:
-                m.oval(name,a+V((0,5*s,-4*i*i)),(3,3,4),eye if i==0 else rim,n=11)
-    if style=='wraps':
-        wraps(m,name,shoulder,elbow,cloth,size)
-        wraps(m,fore,elbow,hand,cloth,size)
-    elif style!='raider' and (not thin or guard):
-        cuff(m,fore,elbow,hand,17*f,plate if not thin else cloth,rim)
-    glove=skin if thin or not guard else plate
-    w=f*(1.29 if weapon=='fist' else 1.)
-    m.oval(palm,hand,(14*w,12*w,15*w),glove,.1,18)
-    for i in range(4):
-        at=hand+V((-8,s*5,i*6-9))*w
-        m.oval(palm,at,(9*w,9*w,4.2*w),skin if style=='raider' else glove,-.08,14)
-        if weapon=='fist':
-            m.horn(palm,at,at+FRONT*15*w,at+V((-20,0,-7))*w,3*w,IVORY)
-    m.oval(palm,hand+V((5,-7*s,7))*w,(7*w,8*w,10*w),glove,.38,14)
-    if s<0:
-        weapons(m,palm,hand,weapon,plate,DUST_IRON if style=='raider' else rim,eye)
-        if style=='raider':
-            raider_axe(m,palm,hand)
-    elif build in ('guard','broad') or style in ('skull','kerchief'):
-        center=hand+V((-12,15,0))
-        shield=m.pivot('Guard',center,palm)
-        for i,(r,paint) in enumerate([(40,rim),(36,plate),(25,cloth),(13,rim),(8,STEEL)]):
-            m.oval(shield,center+FRONT*i*5,(10,r,1.17*r),paint,.12,22)
-        for i in range(7):
-            a=center+V((-13,30*cos(tau*i/7),34*sin(tau*i/7)))
-            m.oval(shield,a,(4,4,4),rim,n=10)
+        arm(m,s,side,chest,palette,f,thin,low,kind)

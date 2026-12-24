@@ -1,0 +1,21 @@
+// The local mesh describes the rooted shape and bending weight. The
+// presentation clock is sampled by the journal and the live game alike.
+float3 p = float3(LocalXY, LocalZ.x);
+// Separate drifting motes and shoals from the rooted material. A continuous
+// curl field keeps both wings of a bird together without moving the entire
+// sky as a single layer. Position is always sampled in the undeformed mesh.
+if (LocalZ.y > 2.) {
+    bool deep = LocalZ.y > 3.5;
+    float drift = p.y*.0037+p.z*.0031+p.x*.0029;
+    float t = Seconds*.82 + drift*3.4;
+    float s = .62*Seconds - drift*1.24;
+    float3 lift = float3(9.*sin(.4*t),26.*sin(s)+9.*cos(.73*t),14.*sin(t)+6.*cos(1.51*s));
+    return deep ? lift*float3(1.,1.16,1.87) : lift;
+}
+float span = max(0., -1. - LocalZ.y);
+if (span <= 0.) return float3(0.,0.,0.);
+float wave = p.y*.008 + p.x*.004 - Seconds*1.62;
+float ripple = p.y*.028 - p.x*.018 - Seconds*3.4 + p.z*.004;
+float gust = .65 + .35*sin(p.x*.0031+p.y*.0019-Seconds*.79);
+float bend = (.7*sin(wave)+.27*sin(ripple)+.15*sin(wave*2.+ripple))*gust;
+return span*float3(.27*cos(wave+.8)*gust,bend,-.155*bend*bend);

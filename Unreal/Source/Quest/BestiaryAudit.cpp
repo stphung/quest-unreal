@@ -68,6 +68,41 @@ bool Audit(UPoseableMeshComponent *Rig)
     // Pose each resolved asset at both scales, checking the entire bone
     // hierarchy through approach, anticipation, contact, recoil and rest.
     FString Poses = TEXT("mesh\tbones\tscale\timpact_y\timpact_z\tbody_travel\tbody_rotation\tguard_z\n");
+    // FBX may fall back to the frame-zero pose on import. Capture the actual
+    // hierarchy Unreal animates, before applying any pose or display scale.
+    // check_bindings.py compares these joints to the original Blender files.
+    FString Rest = TEXT("mesh\tbone\tparent\tx\ty\tz\n");
+    auto Reference = [&](const USkeletalMesh *Mesh) {
+        const FReferenceSkeleton &Ref = Mesh->GetRefSkeleton();
+        TArray<FTransform> Space = Ref.GetRefBonePose();
+        for (int32 I = 0; I < Space.Num(); ++I)
+        {
+            const int32 Parent = Ref.GetParentIndex(I);
+            if (Parent != INDEX_NONE)
+                Space[I] = Space[I] * Space[Parent];
+            if (!Space[I].IsValid())
+            {
+                UE_LOG(LogTemp, Error, TEXT("Invalid reference transform in %s"), *Mesh->GetName());
+                ++Errors;
+                return;
+            }
+            const FString Name = Parent == INDEX_NONE ? FString() : Ref.GetBoneName(Parent).ToString();
+            const FVector Point = Space[I].GetLocation();
+            Rest += FString::Printf(TEXT("%s\t%s\t%s\t%.7f\t%.7f\t%.7f\n"), *Mesh->GetName(),
+                                    *Ref.GetBoneName(I).ToString(), *Name, Point.X, Point.Y, Point.Z);
+        }
+    };
+    for (const TCHAR *Path : {TEXT("/Game/Figures/Rowan.Rowan"),
+                              TEXT("/Game/Legends/StormLeviathan.StormLeviathan")})
+    {
+        if (const auto *Mesh = LoadObject<USkeletalMesh>(nullptr, Path))
+            Reference(Mesh);
+        else
+        {
+            UE_LOG(LogTemp, Error, TEXT("Missing linked rig %s"), Path);
+            ++Errors;
+        }
+    }
     for (const auto &Pair : Forms)
     {
         const FString Path = FString::Printf(TEXT("/Game/Figures/%s.%s"), *Pair.Key, *Pair.Key);
@@ -78,6 +113,7 @@ bool Audit(UPoseableMeshComponent *Rig)
             ++Errors;
             continue;
         }
+        Reference(Mesh);
         Rig->SetSkinnedAssetAndUpdate(Mesh);
         bool Valid = Rig->GetBoneIndex(TEXT("Forward")) != INDEX_NONE &&
                      Rig->GetBoneIndex(TEXT("Impact")) != INDEX_NONE &&
@@ -137,6 +173,12 @@ bool Audit(UPoseableMeshComponent *Rig)
             ++Errors;
             UE_LOG(LogTemp, Error, TEXT("Invalid or static body in %s"), *Path);
         }
+    }
+    if (!FFileHelper::SaveStringToFile(Rest, *(Directory / TEXT("Reference.tsv")),
+                                       FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Could not save the rig reference positions"));
+        ++Errors;
     }
     FFileHelper::SaveStringToFile(Poses, *(Directory / TEXT("Bones.tsv")),
                                   FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);

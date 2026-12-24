@@ -1,4 +1,7 @@
 #include "Meadow.h"
+#include "Enamel.h"
+#include "Armory.h"
+#include "Engine/Texture2D.h"
 
 namespace
 {
@@ -42,6 +45,10 @@ void FinePrint(Board &B, double Y, const FString &Left, const FString &Right, C 
 
 C RarityHue(const FString &Rarity)
 {
+    // Keep the field colors for ordinary drops. The highest rarity
+    // uses the same Stormglass as the three fitted relics.
+    if (Rarity == TEXT("God"))
+        return Dye(0x78f3f3);
     if (Rarity == TEXT("Legendary"))
         return Sun;
     if (Rarity == TEXT("Epic"))
@@ -53,17 +60,7 @@ C RarityHue(const FString &Rarity)
     return Rarity.IsEmpty() ? Dye(0x8699a3) : Ivory;
 }
 
-void Crest(Board &B, P At, C Metal, int Index)
-{
-    B.Light(At, 52, 49, A(Metal, .12));
-    B.Gem(At, 36, 36, A(Metal, .45));
-    B.Gem(At, 34, 34, Night);
-    B.Ring(At, 26, A(Metal, .63), 1.5);
-    B.Disc(At, 24, Mix(Night, Metal, .065));
-    SlotSign(B, At, Index, Metal, 18);
-}
-
-void EquipmentPage(Board &B, const FQuestSession &Run)
+void EquipmentPage(Board &B, const FQuestSession &Run, const FTexture *Icons)
 {
     const auto &Slots = Run.Frame->GetArrayField(TEXT("equipment"));
     const auto &Forge = B.L(TEXT("enhancements")), &Power = B.L(TEXT("gearPower"));
@@ -78,9 +75,40 @@ void EquipmentPage(Board &B, const FQuestSession &Run)
         const C Hue = RarityHue(Rarity);
         const bool Empty = Rarity.IsEmpty();
         const int Level = Forge.IsValidIndex(I) ? int(Forge[I]->AsNumber()) : 0;
-        B.Fade(720, Y - 43, 848, 88, Mix(Glass, Hue, Empty ? .008 : .034), Dye(0x131f2c));
+        QuestEnamel::Ribbon(B, 720, Y - 43, 848, 88, Hue, false);
         B.Box(720, Y - 43, 3, 88, A(Hue, Empty ? .23 : .79));
-        Crest(B, {771, Y}, Hue, I);
+        QuestEnamel::Socket(B, {771, Y}, Hue, !Empty);
+        if (Rarity == TEXT("God"))
+        {
+            // Echo the swept wings on Asprika and Sleipnir outside the
+            // portrait so the distinction also reads without color.
+            for (double Side : {-1., 1.})
+            {
+                auto Wing = [&](double X, double Z) { return P(771 + X * Side, Y + Z); };
+                for (int Feather = 0; Feather < 2; ++Feather)
+                {
+                    const P Tip = Wing(41. - 4. * Feather, -23. - 11. * Feather);
+                    const P Root = Wing(29. - 6. * Feather, -9. - 10. * Feather);
+                    const P Edge = Wing(26. - 7. * Feather, -16. - 9. * Feather);
+                    const P Ridge = (Root + Edge) * .5;
+                    B.Tri(Root, Ridge, Tip, Brass, Sun, Sun);
+                    B.Tri(Ridge, Edge, Tip, Sun, Ivory, Ivory);
+                }
+            }
+            B.Gem({771, Y - 32}, 5., 8., Sun);
+            B.Gem({771, Y - 32}, 3., 5., Hue);
+        }
+        // Rarity lives on the socket. The miniature follows the base item,
+        // even when the name includes a prefix or an enchantment.
+        const int Column = Empty ? INDEX_NONE : Meadow::Armory::Column(I, Row[2]->AsString());
+        if (Icons && Column != INDEX_NONE)
+        {
+            constexpr double Cell = 1. / Meadow::Armory::Grid;
+            const P UV = P(Column, I) * Cell;
+            B.Tile(Icons, {771, Y}, I == 0 ? 48. : 52., UV, UV + P(Cell, Cell));
+        }
+        else
+            SlotSign(B, {771, Y}, I, Hue, 18);
         FString Slot = Row[0]->AsString();
         if (Level)
             Slot += FString::Printf(TEXT("  +%d"), Level);
@@ -177,8 +205,8 @@ void AttributePage(Board &B, const FQuestSession &Run)
     B.Text(TEXT("Level  ") + RatioText(Level, Required) + TEXT("    /    ") + Run.Text(TEXT("tier")) +
                TEXT("   P") + Digits(B.N(TEXT("nextPrestigeRank"), Pr + 1)),
            735, 698, 20, Ivory, false, true, 632);
-    B.Text(ReadyNow ? TEXT("[P]   Prestige") : Estimate(B, TEXT("prestigeEta")), 1463, 698, 19,
-           ReadyNow ? Green : Plum, true, true, 178);
+    QuestEnamel::Prompts(B, ReadyNow ? TEXT("[P]   Prestige") : Estimate(B, TEXT("prestigeEta")), 1463, 698, 19,
+           ReadyNow ? Green : Plum, true, 178);
     B.Gauge(736, 724, 811, 10, Required > 0 ? Level / Required : 0, ReadyNow ? Green : Plum);
     const auto &Opens = B.L(TEXT("nextUnlocks"));
     B.Text(FString::Printf(TEXT("Next rank    +%.4f×"), B.N(TEXT("nextPrestigeBonus"))), 735,
@@ -270,7 +298,7 @@ void DeepPage(Board &B, const FJsonObject &Deep)
     const FString Command = Reports   ? TEXT("[D]   Review mission reports")
                             : CheckIns ? TEXT("[D]   [→]   [Enter]   Check in")
                                        : TEXT("[D]   Manage the warband");
-    B.Text(Command, 750, 290, 19, Reports || CheckIns ? Sun : Sea, false, true, 412);
+    QuestEnamel::Prompts(B, Command, 750, 290, 19, Reports || CheckIns ? Sun : Sea, false, 412);
     B.Text(FString::Printf(TEXT("%d %s    /    %d %s"), CheckIns, CheckIns == 1 ? TEXT("decision") : TEXT("decisions"),
                            Reports, Reports == 1 ? TEXT("report") : TEXT("reports")),
            1190, 290, 18, Reports || CheckIns ? Ivory : Mute, false, false, 351);
@@ -460,12 +488,7 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
     B.Fade(0, 0, 710, 259, A(Night, .95), A(Night, 0));
     B.Fade(0, 542, 710, 254, A(Night, 0), A(Night, .97));
     B.Box(0, 796, 710, 104, A(Night, .97));
-    for (int I = 0; I < 46; ++I)
-        B.Box(690 - 3 * I, 0, 3, 900, A(Night, .79 * FMath::Square(1. - I / 46.)));
-    B.Fade(690, 0, 910, 900, Dye(0x1c2c3b, .99), Dye(0x091625, .995));
-    B.Light({851, 0}, 665, 362, A(Sea, .048));
-    B.Box(690, 0, 2, 900, Brass);
-    B.Box(696, 0, 1, 900, A(Sun, .34));
+    QuestEnamel::Page(B, 690, 81, 816);
     const FString Title = B.S(TEXT("title"));
     B.Text(Run.Text(TEXT("rank")).ToUpper() +
                (Title.IsEmpty() ? FString() : TEXT("    /    ") + Title.ToUpper()),
@@ -485,11 +508,11 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
         const double Goal = Run.Frame->GetNumberField(TEXT("goal"));
         B.Text(TEXT("HP"), 55, 696, 19, Green);
         B.Text(RatioText(CurrentHP, TopHP), 113, 696, 22, Ivory, false, true, 493);
-        B.Gauge(55, 719, 563, 10, TopHP > 0 ? CurrentHP / TopHP : 0, Green);
+        QuestEnamel::Meter(B, 55, 719, 563, 10, TopHP > 0 ? CurrentHP / TopHP : 0, Green, true);
         B.Text(TEXT("XP"), 55, 766, 19, Sea);
         B.Text(RatioText(Points, Goal), 113, 766, 22, Ivory, false, true, 374);
         B.Text(Estimate(B, TEXT("levelEta")), 555, 766, 18, Sea, true, true, 123);
-        B.Gauge(55, 791, 563, 9, Goal > 0 ? Points / Goal : 0, Sea);
+        QuestEnamel::Meter(B, 55, 791, 563, 9, Goal > 0 ? Points / Goal : 0, Sea, true);
         const int64 Seconds = int64(B.N(TEXT("time")));
         B.Text(FString::Printf(TEXT("%lldh %02lldm played"), Seconds / 3600, Seconds / 60 % 60), 55, 846, 18,
                Mute, false, false, 225);
@@ -507,17 +530,17 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
         const double X = 719.5 + (I + .5) * Pitch;
         const bool On = Page == I;
         if (On)
-        {
-            B.Fade(X - Pitch * .49, 0, Pitch * .98, 80, A(Honey, 0), A(Honey, .13));
-            B.Line(X - Pitch * .44, 81, X + Pitch * .44, 81, Sun, 2);
-            B.Gem({X, 81}, 6, 6, Sun);
-        }
+            QuestEnamel::Tab(B, X, Pitch);
         B.Text(Tabs[I], X, 46, 18, On ? Sun : Mute, true, true, Pitch - 20, 100);
     }
     if (Page == 0)
         AttributePage(B, Run);
     else if (Page == 1)
-        EquipmentPage(B, Run);
+    {
+        if (!EquipmentIcons)
+            EquipmentIcons = LoadObject<UTexture2D>(nullptr, TEXT("/Game/T_Armory.T_Armory"));
+        EquipmentPage(B, Run, EquipmentIcons ? EquipmentIcons->GetResource() : nullptr);
+    }
     else if (Page == 2)
         RoutePage(B, Run);
     else if (Page == 4 && Deep)
@@ -525,8 +548,8 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
     else
         LogPage(B);
     B.Rule(727, 816, 830);
-    B.Text(TEXT("[←  →]  Change page      [W]  Wiki      [!]  Report      [Esc]  Close"), 735, 855, 18, Mute,
-           false, true, 604);
+    QuestEnamel::Prompts(B, TEXT("[←  →]  Change page      [W]  Wiki      [!]  Report      [Esc]  Close"), 735, 855, 18, Mute,
+           false, 604);
     B.Disc({1374, 856}, 4, Green);
     B.Text(TEXT("Play continues"), 1390, 855, 17, Green);
 }

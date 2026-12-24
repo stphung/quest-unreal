@@ -2,6 +2,10 @@
 of the Loom. The Origin holds all six and winds them back to one point."""
 from .skin import *
 from .elders import crystal
+from . import loomcraft
+from .astral import iris, meridian, bezel, gleam, metal
+from .gouache import hue, stroke, fluted
+from .bloom import tint, satin, quill
 from .silk import DYES,spool
 from .spirits import arc, AMBER, LILAC, PEARL, NIGHT, AZURE
 
@@ -21,8 +25,7 @@ def orb(m,position,parent,colors,label,scale):
     mount=m.pivot(label,a,parent)
     m.oval(mount,a,V((18,19,20))*scale,dark,n=19)
     for s,tag in SIDES:
-        m.oval(mount,a+ACROSS*s*13*scale,V((17,11,17))*scale,rim,n=16)
-        m.oval(mount,a+ACROSS*s*20*scale,V((13,9,13))*scale,light,n=16)
+        bezel(m,mount,a+ACROSS*s*16*scale,18.4*scale,15*scale,rim,dark,light,s,n=14)
     return mount
 
 
@@ -43,18 +46,21 @@ def orrery(m,colors,style):
         m.pivot('Sunder',p,axle)
     m.oval(head,p,(57,48,52),dark,n=30)
     m.oval(head,p+FRONT*19,(39,50,49),dye,n=24)
-    m.oval(gem,p+FRONT*43,(27,32,31),light,n=24)
-    m.oval(gem,p+FRONT*56,(20,27,22),HALO if is_star else NIGHT,n=21)
+    m.oval(gem,p+FRONT*43,(27,32,31),dark,n=27)
+    loomcraft.clockface(m,head,p,dye,dark,rim,light)
     if style=='oculus':
-        m.oval(gem,p+V((-69,-14,4)),(11,15,17),light,n=20)
-        m.oval(gem,p+V((-74,-21,4)),(6,7,13),dark,n=16)
+        iris(m,gem,p+V((-61,-18,4)),27,dark,light)
+    else:
+        bezel(m,gem,p+FRONT*46-ACROSS*26,27,12,rim,dark,HALO if is_star else light,n=14)
+        for s,tag in SIDES:
+            bezel(m,head,p+ACROSS*45*s,33,18,rim,dark,light,s,n=16)
     for j in range(3):
         key=m.pivot('Orrery'+str(j),p,axle)
         r=53+j*17
         for i in range(4):
             a=pi*i*.5
-            arc(m,key,p,FRONT*r,UP*r,a+.064,a+1.47,9-j*2,4,rim if j!=1 else dye,14)
-            arc(m,key,p,FRONT*(r+6),UP*(r+6),a+.11,a+1.47,2,1,light,14)
+            meridian(m,key,p,r,a+.064,a+1.47,10.-j*1.8,6.,
+                     rim if j!=1 else dye,dark,light,27)
             d=FRONT*cos(a)+UP*sin(a)
             m.oval(key,p+d*r,(9,11,9),rim,n=13)
             if style=='clock':
@@ -67,7 +73,7 @@ def orrery(m,colors,style):
                 u=tau*i/8
                 t=FRONT*cos(u)+UP*sin(u)
                 L=57 if i%2 else 30
-                crystal(m,key,p+t*(r-15),p+t*(r+L),17,rim,light)
+                loomcraft.point(m,key,p+t*(r-9),t,L+9,14,dye,dark,rim,light)
     for j in range(6):
         a=tau*j/6
         d=V((cos(a)*.89,.34*sin(2*a),sin(a)))
@@ -79,7 +85,7 @@ def orrery(m,colors,style):
                 b=p+d*105+ACROSS*(i*6-9)
                 m.sweep(part,[b,b+d*15+UP*7,b+d*(28+12*sin(i))],[4,3,.2],dye if i%2 else light)
         else:
-            crystal(m,part,p+d*96,p+d*(124+9*(j%2)),12,dye,light)
+            loomcraft.point(m,part,p+d*104,d,26+8*(j%2),10.5,dye,dark,rim,light)
         if not is_star:
             normal=V((-sin(a),0,cos(a)))
             m.sweep(part,[p+d*47,p+d*61+normal*17,p+d*88],[7,6,2],rim,12)
@@ -89,7 +95,10 @@ def orrery(m,colors,style):
             k=m.pivot('Ribbon'+tag+str(j),q,body)
             b=q+V((54,s*47,(j-2)*17))
             c=b+V((41,5*s,11*j-8))
-            m.sweep(k,[q,b,c,c+V((24,s*11,-11))],[5,7,4,.3],dye if j%2 else light)
+            end=c+V((29-j*4,s*11,15.-4*j))
+            stroke(m,k,q,b,end,13.4,dark,dye if j%2 else rim,ACROSS*s,bend=.8,leaf=True)
+            quill(m,k,q+ACROSS*5*s,b+ACROSS*8*s,end,8.,dye,hue(light),s*ACROSS)
+            m.sweep(k,[q,b,end],[1.2,2.3,.25],gleam(light,.34),10,6)
 
 
 def sovereign(m,colors,style):
@@ -128,9 +137,8 @@ def sovereign(m,colors,style):
         b=q+d*9+V((11,0,-31))
         c=b+d*16+V((26,0,-29+8*sin(a)))
         k=m.bone('Fold'+str(i),q,c,body)
-        m.sweep(k,[q,b,c,c+V((31,0,-11+9*sin(i*3)))],[(9,21),(13,23),(9,14),1],
-                dark if i%2 else dye,16,4,d)
-        m.sweep(k,[q+d*10,b+d*14,c+d*9,c+V((30,0,-10))],[3,4,3,.3],rim if i%2 else light,8)
+        loomcraft.mantle(m,k,q,b,c,c+V((31,0,-11+9*sin(i*3))),
+                         d,dye,dark,rim,light,i%2)
     # The luminous brow is visible between the outer edges of the mask.
     m.oval(head,h+UP*23,(29,31,38),dark,.13,24)
     m.sweep(head,[h+UP*20,h+V((9,0,43)),h+V((27,0,55)),h+V((59,0,47))],
@@ -138,29 +146,25 @@ def sovereign(m,colors,style):
     m.oval(head,h+V((-19,0,19)),(17,23,28),NIGHT,.07,20)
     for s,tag in SIDES:
         v=lambda x,y,z:h+V((x,s*y,z))
-        m.eye(head,v(-29,18,20),s,light,.86,False)
-        m.sweep(head,[v(-41,12,22),v(-23,27,28),v(2,33,41),v(42,41,69)],
-                [3,9,12,.4],rim,14,4)
-        m.sweep(head,[v(-29,23,13),v(-11,29,13),v(16,32,26),v(53,47,41)],
-                [4,7,11,.4],rim if source else dye,14)
-        m.horn(head,v(-11,26,12),v(-9,29,-7),v(-24,17,-36),8,rim if unmaker else dye)
+        loomcraft.face(m,head,h,s,dye,dark,rim,light,source,unmaker)
         if style=='great':
             for j in range(3):
                 a=v(17*j-16,19,24)
-                crystal(m,head,a,a+V((9,9*s,44+24*(j%2))),16,dark,rim)
+                loomcraft.point(m,head,a,V((9,9*s,44)),44+24*(j%2),13.,dye,dark,rim,light)
         elif architect:
             a=v(-3,21,42)
-            m.sweep(head,[a,v(-17,31,69),v(-28,17,93)],[10,7,1],rim,13,4)
+            fluted(m,head,[a,v(-17,31,69),v(-28,17,93)],[10,7,.19],dye,rim,n=18)
         if unmaker:
             m.sweep(head,[v(0,21,26),v(24,39,13),v(42,41,48),v(28,49,88)],
                     [14,12,8,.1],rim,16,5)
     if source:
-        m.sweep(head,[h+V((-29,0,14)),h+V((-34,0,41)),h+V((-25,0,70)),h+V((-9,0,107))],
-                [(8,7),(11,10),(9,5),.2],rim,14,4)
-        m.oval(head,h+V((-36,0,41)),(9,14,12),light,n=16)
+        fluted(m,head,[h+V((-29,0,14)),h+V((-34,0,41)),h+V((-25,0,70)),h+V((-9,0,107))],
+               [6.,10.,8.,.21],tint(hue(rim),0x6f1d2b,.54),0xffe7aa,n=20,steps=6,rings=5)
+        bezel(m,head,h+V((-36,-6,41)),9.5,11.,rim,dark,light,n=10,aspect=1.3)
         for j in range(-2,3):
             q=h+V((-26,8*j,5))
-            m.horn(head,q,q+V((-9,j*2,-17)),q+V((0,0,-46+11*abs(j))),7,rim)
+            stroke(m,head,q,q+V((-12,j*3,-22)),q+V((4,0,-49+9*abs(j))),
+                   6.3,0x7d383b,0xffdd8e,FRONT,bend=1.32,leaf=True)
     # Frames stand behind the head. The three pairs of spindle lights
     # correspond to the original paired choices in the Loom.
     if large or architect:
@@ -190,8 +194,10 @@ def sovereign(m,colors,style):
                 a=j*tau/6
                 r=size+(14 if unmaker and j%2 else 0)
                 start=a+(.27 if unmaker else .034)
-                arc(m,ring,origin,FRONT*r,UP*r,start,a+.989,10 if source else 7,7 if source else 4,rim,24)
-                arc(m,ring,origin,FRONT*(r-10),UP*(r-10),start,a+.964,3,1.5,DYES[j][3] if source else light,19)
+                sign=DYES[j][3] if source else light
+                meridian(m,ring,origin,r,start,a+.989,10 if source else 8,
+                         7.7 if source else 5.2,rim,dark,sign,34)
+                arc(m,ring,origin,FRONT*(r-11),UP*(r-11),start,a+.964,2,1.,gleam(sign,.52),21)
                 t=FRONT*cos(a)+UP*sin(a)
                 q=origin+t*r
                 orb(m,q,ring,DYES[j] if source or style=='world' else colors,'Star'+str(j),.69)
@@ -200,11 +206,15 @@ def sovereign(m,colors,style):
                         u=a+n*tau/30
                         ray=FRONT*cos(u)+UP*sin(u)
                         at=origin+ray*r
-                        m.sweep(ring,[at,at+ray*(24 if n==2 else 14)],[5,.2],DYES[j][3] if n==2 else rim,9,1)
+                        end=at+ray*(31 if n==2 else 17)
+                        stroke(m,ring,at,at.lerp(end,.48),end,7.1 if n==2 else 4.7,
+                               rim,sign if n==2 else 0xffdfa1,-ACROSS,bend=.87,n=6)
+                        if n==2:
+                            bezel(m,ring,at+ray*13-ACROSS*4,4.,3.,rim,dark,sign,n=8)
                 elif unmaker:
                     crystal(m,ring,q-t*15,q+t*17-FRONT*17,13,dye,light)
                 else:
-                    crystal(m,ring,q+t*6,q+t*(42 if j%2 else 23),9,rim,light)
+                    loomcraft.point(m,ring,q+t*4,t,42 if j%2 else 24,9,dye,dark,rim,light)
     for s,tag in SIDES:
         a=p+V((3,43*s,6))
         b=a+V((6,13*s,-56))
@@ -225,23 +235,21 @@ def sovereign(m,colors,style):
             q=a+V((j*9,15*s,-j*9))
             m.sweep(shoulder,[q+FRONT*21,q+UP*19,q+V((27,7*s,16)),q+V((45,8*s,36))],
                     [(5,5),(13,15),(12,11),1],rim if j==1 else dye,13)
-        m.oval(shoulder,a+aw*26,(17,8,17),rim,n=19)
-        m.oval(shoulder,a+aw*31,(12,8,12),dark,n=19)
-        m.oval(shoulder,a+aw*36,(6,6,9),light,n=16)
-        m.sweep(fore,[b,b.lerp(c,.44),c],[13,18,21],dye,16)
-        for t in (.27,.78,.93):
-            m.sweep(fore,[b.lerp(c,t-.063),b.lerp(c,t+.033)],[22,23],rim,16,1)
-        m.oval(hand,c+V((-9,0,-2)),(23,18,14),rim,n=17)
+        loomcraft.bracer(m,shoulder,fore,hand,a,b,c,s,dye,dark,rim,light)
         for i in range(4):
             q=c+V((-19,s*(i-1.5)*9,-3))
             finger=m.pivot('Digit'+tag+str(i),q,hand)
-            m.sweep(finger,[q,q+V((-13,2*i,2)),q+V((-21,3*i,12)),q+V((-24,i*3,24))],
-                    [6.5,6,4,.2],rim,12,4)
+            joint=q+V((-13,2*i,2))
+            m.sweep(finger,[q,joint,q+V((-21,3*i,12)),q+V((-24,i*3,24))],
+                    [6.5,6,4,.2],metal(rim),13,5)
+            m.sweep(finger,[joint-FRONT*3,joint,joint+FRONT*3+UP],
+                    [6.4,7.4,6.8],metal(rim,.5),13,2)
         if s<0:
             m.pivot('Channel',c,hand)
             ball=c+V((-19,0,29))
             focus=m.pivot('Gem',ball,hand)
-            m.oval(focus,ball,(15,13,16),light,n=20)
+            m.oval(focus,ball,(14,13,14),gleam(light,.9),n=26)
+            bezel(m,focus,ball-ACROSS*8,14.7,10,rim,dark,light,n=14)
             m.pivot('Impact',ball,focus)
             for j in range(3):
                 arc(m,focus,ball,FRONT*21,UP*21,j*tau/3,j*tau/3+1.64,3,1,rim,15)
@@ -278,12 +286,12 @@ def sovereign(m,colors,style):
                             [8,6,.17],(rim,light,dye)[k],11,5)
                 continue
             if style=='great':
-                m.sweep(outer,[b,c,d],[13,14,5],rim,8,1)
-                m.sweep(outer,[b+aw*14,c+aw*14,d+aw*6],[4,6,.1],light,7,1)
+                m.sweep(outer,[b,c,d],[12,13,4],metal(rim,.8),10,1)
+                m.sweep(outer,[b+aw*11,c+aw*13,d+aw*5],[4,6,.1],light,7,1)
+                loomcraft.point(m,outer,c,d-c,(d-c).length,13.,dye,dark,rim,light)
+                bezel(m,outer,c+aw*13,9.,5.,rim,dark,light,s,n=10)
                 continue
-            m.sweep(outer,[b,c,d],[(6,11),(8,16),(2,1)],shade,14,5)
-            m.sweep(outer,[b+aw*8,c+aw*9,d+aw*4],[3,4,.5],strand,10,4)
-            m.sweep(outer,[b+UP*7,c+UP*16,d],[3,4,1],rim,10,4)
+            loomcraft.pinion(m,outer,b,c,d,s,shade,dark,rim,strand)
             if architect:
                 m.horn(outer,c+V((-8,0,7)),d+UP*21,d+V((19,0,36)),7,rim)
     if style in ('world','robe'):

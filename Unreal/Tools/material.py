@@ -1,15 +1,41 @@
 """Build M_Meadow in Unreal. Mesh-local coordinates keep the grain attached to moving armor."""
+from pathlib import Path
 import unreal as ue
 
 lib = ue.MaterialEditingLibrary
 import os
 defeat = os.environ.get("QUEST_BUILD_DEFEAT") == "1"
-name = "M_Defeat" if defeat else "M_Meadow"
+scenery = os.environ.get("QUEST_BUILD_SCENERY") == "1"
+if scenery and defeat:
+    raise ValueError("Build either the landscape or the dissolving material per invocation")
+name = "M_Defeat" if defeat else "M_Verge" if scenery else "M_Meadow"
+tools = Path(__file__).resolve().parent
+tile = "/Game/T_Fieldwork"
+# Import once per material rebuild. Updating this map in-place keeps both
+# ordinary and dissolving meshes on exactly the same workbench finish.
+if (not defeat and os.environ.get("QUEST_IMPORT_PAINT") == "1") or not ue.EditorAssetLibrary.does_asset_exist(tile):
+    task = ue.AssetImportTask()
+    for key, value in dict(filename=str(tools.parent / "Art/Surfaces/Fieldwork.tga"),
+                           destination_path="/Game", destination_name="T_Fieldwork",
+                           replace_existing=True, automated=True, save=False).items():
+        task.set_editor_property(key, value)
+    ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    if "/Game/T_Fieldwork.T_Fieldwork" not in task.imported_object_paths:
+        raise RuntimeError(f"Failed to import T_Fieldwork, got {task.imported_object_paths}")
+    paint = ue.load_asset(tile)
+    assert isinstance(paint, ue.Texture2D), task.imported_object_paths
+    paint.set_editor_property("srgb", False)
+    paint.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_MASKS)
+    assert ue.EditorAssetLibrary.save_loaded_asset(paint, False)
+paint = ue.load_asset(tile)
+assert isinstance(paint, ue.Texture2D)
+assert not paint.get_editor_property("srgb")
 mat = ue.load_asset("/Game/"+name) if ue.EditorAssetLibrary.does_asset_exist("/Game/"+name) else (
     ue.AssetToolsHelpers.get_asset_tools().create_asset(name, "/Game", ue.Material, ue.MaterialFactoryNew()))
 lib.delete_all_material_expressions(mat)
 mat.set_editor_property("two_sided", True)
-lib.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+if not scenery:
+    lib.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_SKELETAL_MESH)
 
 
 def node(kind, x, y):
@@ -39,54 +65,32 @@ surface, light, xy, z = [uv(i) for i in range(4)]
 wear = node(ue.MaterialExpressionCustom, -590, -240)
 wear.set_editor_property("description", "Worn albedo and roughness")
 wear.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT4)
-inputs = {"Dye": color, "FinishUV": surface, "LocalXY": xy, "LocalZ": z}
+texture = node(ue.MaterialExpressionTextureObject, -1090, 745)
+texture.set_editor_property("texture", paint)
+texture.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
+inputs = {"Dye": color, "FinishUV": surface, "LocalXY": xy, "LocalZ": z,
+          "Paint": texture, "WorldPoint": node(ue.MaterialExpressionWorldPosition, -1050, 940)}
 pins = []
 for name in inputs:
     pin = ue.CustomInput()
     pin.set_editor_property("input_name", name)
     pins.append(pin)
 wear.set_editor_property("inputs", pins)
-wear.set_editor_property("code", """
-// Two scales of continuous 3D value noise. LocalZ.y selects surface wear.
-// Fade unresolved detail instead of letting the texture flicker in motion.
-struct Grain {
-    float hash3(float3 p) {
-        p = frac(p * float3(.1031,.1030,.0973));
-        p += dot(p, p.yxz + 33.33);
-        return frac((p.x+p.y)*p.z);
-    }
-    float layer(float3 p) {
-        float3 i = floor(p), f = smoothstep(0.,1.,frac(p));
-        float4 a = float4(hash3(i), hash3(i+float3(1,0,0)),
-                          hash3(i+float3(0,1,0)), hash3(i+float3(1,1,0)));
-        i.z++;
-        float4 b = float4(hash3(i), hash3(i+float3(1,0,0)),
-                          hash3(i+float3(0,1,0)), hash3(i+float3(1,1,0)));
-        float4 t = lerp(a,b,f.z);
-        float2 v = lerp(t.xy,t.zw,f.y);
-        return lerp(v.x,v.y,f.x)-.5;
-    }
-};
-Grain g;
-float3 q = float3(LocalXY,LocalZ.x);
-// Short broken strokes on the local surface. Vary the angle and palette
-// across a broad wash, and keep the fine shapes above a pixel.
-float texel = length(fwidth(q));
-float3 p = q * float3(.047,.036,.043);
-float wash = g.layer(p);
-float3 stroke = float3(q.x*.103, q.y*.064, (q.z+.39*q.y-.16*q.x)*.30+wash*2.8);
-float marks = g.layer(stroke);
-float bristles = g.layer(stroke*float3(2.3,1.4,2.1));
-float broken = marks + bristles*.37*saturate(1.94-texel);
-float light = smoothstep(.055,.17,broken+wash*.46);
-float dark = smoothstep(.04,.19,-broken-wash*.76);
-float w = LocalZ.y*(.58*wash + .21*light - .21*dark);
-float3 dye = lerp(float3(.70,.80,1.),float3(1.08,1.00,.86),saturate(.62+w));
-return float4(saturate(Dye.rgb*(1.+w)*dye),clamp(FinishUV.x+w*.1,.18,1.));
-""")
+extras = []
+for output, dim in (("ReliefNormal", ue.CustomMaterialOutputType.CMOT_FLOAT3),
+                    ("Cavity", ue.CustomMaterialOutputType.CMOT_FLOAT1)):
+    pin = ue.CustomOutput()
+    pin.set_editor_property("output_name", output)
+    pin.set_editor_property("output_type", dim)
+    extras.append(pin)
+wear.set_editor_property("additional_outputs", extras)
+program = (tools / "coating.ush").read_text()
+wear.set_editor_property("code", ("#define QUEST_FOLIAGE 1\n" if scenery else "") + program)
 for name, src in inputs.items():
     wire(src, wear, name)
 
+assert lib.connect_material_property(wear, "ReliefNormal", ue.MaterialProperty.MP_NORMAL)
+assert lib.connect_material_property(wear, "Cavity", ue.MaterialProperty.MP_AMBIENT_OCCLUSION)
 emit = node(ue.MaterialExpressionMultiply, -210, 340)
 wire(color, emit, "A")
 wire(mask(light, "r", -450, 400), emit, "B")
@@ -98,6 +102,23 @@ for source, prop in [
     (emit, ue.MaterialProperty.MP_EMISSIVE_COLOR),
 ]:
     assert lib.connect_material_property(source, "", prop)
+if scenery:
+    wind = node(ue.MaterialExpressionCustom, -214, 725)
+    wind.set_editor_property("description", "Bending from individually weighted roots")
+    wind.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
+    seconds = node(ue.MaterialExpressionScalarParameter, -782, 867)
+    seconds.set_editor_property("parameter_name", "BreezeSeconds")
+    params = {"LocalXY": xy, "LocalZ": z, "Seconds": seconds}
+    pins = []
+    for key in params:
+        pin = ue.CustomInput()
+        pin.set_editor_property("input_name", key)
+        pins.append(pin)
+    wind.set_editor_property("inputs", pins)
+    wind.set_editor_property("code", (tools / "breeze.ush").read_text())
+    for key, src in params.items():
+        wire(src, wind, key)
+    assert lib.connect_material_property(wind, "", ue.MaterialProperty.MP_WORLD_POSITION_OFFSET)
 if defeat:
     mat.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)
     burn=node(ue.MaterialExpressionCustom,-420,720)
@@ -131,7 +152,8 @@ if defeat:
     assert lib.connect_material_property(heat,"",ue.MaterialProperty.MP_EMISSIVE_COLOR)
 assert ue.EditorAssetLibrary.save_loaded_asset(mat, False)
 
-if not defeat:
+ue.log(f"Quest surfaces {mat.get_name()} from {paint.get_name()}")
+if not (defeat or scenery) and os.environ.get("QUEST_SURFACES_ONLY") != "1":
     # Soft discs in world space, depth-tested against the landscape.
     mat = (ue.load_asset("/Game/M_Haze") if ue.EditorAssetLibrary.does_asset_exist("/Game/M_Haze")
            else ue.AssetToolsHelpers.get_asset_tools().create_asset(

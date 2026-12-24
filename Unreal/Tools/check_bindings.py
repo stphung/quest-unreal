@@ -1,0 +1,61 @@
+"""Compare Unreal's loaded reference skeletons directly with the Blender files.
+
+Run check_rigs.py first, then run this script in a fresh background Blender
+process with --disable-autoexec --python-exit-code 1. The files stay read only.
+"""
+import csv
+import math
+from pathlib import Path
+
+import bpy
+
+if not bpy.app.background:
+    raise RuntimeError("Use a dedicated background Blender process.")
+root = Path(__file__).resolve().parents[1]
+sculpts = root / "Saved/SourceBuild/Art/Sculpt"
+source = root / "Saved/ArtReview/Reference.tsv"
+reference = {}
+with source.open(encoding="utf-8") as rows:
+    for row in csv.DictReader(rows, delimiter="\t"):
+        joints = reference.setdefault(row["mesh"], {})
+        name = row["bone"].casefold()
+        if name in joints:
+            raise ValueError(f"Duplicate bone {name} in {row['mesh']}")
+        joints[name] = row["parent"].casefold(), tuple(float(row[k]) for k in "xyz")
+exports = {path.stem for path in sculpts.glob("*.fbx")}
+if set(reference) != exports:
+    raise ValueError(f"Missing or stale imports {sorted(exports ^ set(reference))}")
+
+
+# Each exported mesh has one armature. Compare in armature space to exclude
+# the gallery offsets in the .blend. Unreal and Blender have opposite Y axes
+# under this project's FBX settings. Neither scale nor origin is inferred.
+measured = {}
+for library in ("Meadow", "Bestiary", "StormLeviathan"):
+    bpy.ops.wm.open_mainfile(filepath=str(sculpts / (library + ".blend")),
+                             load_ui=False, use_scripts=False)
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or not obj.parent or obj.parent.type != "ARMATURE":
+            continue
+        if obj.name in measured or obj.name not in reference:
+            raise ValueError(f"Duplicate or unpaired rig {library}/{obj.name}")
+        expected = reference[obj.name]
+        bones = obj.parent.data.bones
+        names = {b.name.casefold() for b in bones}
+        if names != set(expected) or len(names) != len(bones):
+            raise ValueError(f"Check {obj.name} joint names {names ^ set(expected)}")
+        errors = []
+        for bone in bones:
+            parent, position = expected[bone.name.casefold()]
+            if parent != (bone.parent.name.casefold() if bone.parent else ""):
+                raise ValueError(f"Changed parent at {obj.name}/{bone.name}")
+            x, y, z = bone.head_local
+            distance = math.dist((x, -y, z), position)
+            if not math.isfinite(distance) or distance > .01:  # one tenth of a millimeter
+                raise ValueError(f"Check {obj.name}/{bone.name} ({distance:.6f} cm)")
+            errors.append(distance)
+        measured[obj.name] = max(errors)
+if set(measured) != exports:
+    raise ValueError(f"Missing Blender skeletons {sorted(exports - set(measured))}")
+print(f"Checked {len(measured)} imported rigs and {sum(map(len, reference.values()))} joints. "
+      f"All parents match. Maximum positional error {max(measured.values()):.6f} cm.")

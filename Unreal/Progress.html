@@ -12,7 +12,7 @@
   <div class="wrap top">
     <a class="brand" href="#progress" aria-label="Quest progress"><svg viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M30 5v9m-17-3 6 8M4 24l10 4m32 0 10-4M41 19l6-8M6 37h48M12 43h36M22 50h16M17 34a13 13 0 0 1 26 0"/><path d="m30 27 5 7H25z" fill="currentColor"/></svg>QUEST <span>ACT I</span></a>
     <nav aria-label="Report">
-      <a href="#progress">Progress</a><a href="#films">Videos</a><a href="#bestiary">Bestiary</a><a href="#tests">Playtests</a><a href="#updates">Updates</a>
+      <a href="#progress">Reviews</a><a href="#films">Videos</a><a href="#bestiary">Bestiary</a><a href="#tests">Playtests</a><a href="#updates">Updates</a>
     </nav>
     <div class="tools">
       <a href="Progress/Clips/Quest-Act-I.html" id="library" hidden target="_blank" rel="noopener">Chapters <span aria-hidden="true">↗</span></a>
@@ -26,19 +26,26 @@
   </div>
   <section id="panel-progress" aria-label="Project progress">
     <div class="lead" id="lead"></div>
+    <div class="tracker" role="group" aria-label="Current work on GitHub">
+      <div><a class="link" href="https://github.com/stphung/quest-unreal/issues" target="_blank" rel="noopener noreferrer">GitHub Issues ↗</a>
+        <p>Follow current work and decisions on GitHub.</p></div>
+      <div class="trackerLinks">
+        <a class="doing" href="https://github.com/stphung/quest-unreal/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22In%20progress%22" target="_blank" rel="noopener noreferrer">In progress ↗</a>
+        <a class="todo" href="https://github.com/stphung/quest-unreal/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22Not%20started%22" target="_blank" rel="noopener noreferrer">Not started ↗</a>
+        <a class="hold" href="https://github.com/stphung/quest-unreal/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22Set%20aside%22" target="_blank" rel="noopener noreferrer">Set aside ↗</a>
+      </div>
+    </div>
     <div id="work" class="head">
-      <h2>Work by area</h2>
+      <h2>Review archive</h2>
       <label class="search">
         <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg>
         <input id="find" type="search" placeholder="Find a feature" aria-label="Find a feature">
       </label>
     </div>
-    <div id="filters" role="group" aria-label="Status"></div>
     <div class="worklist">
       <aside><div class="eyebrow">Game areas</div><div id="areas"></div></aside>
       <section class="catalog">
         <div class="scope"><select id="choose" aria-label="Game area"></select><span id="summary"></span></div>
-        <p id="explain" hidden></p>
         <div id="entries"></div>
       </section>
     </div>
@@ -49,7 +56,7 @@
       <div>
         <span id="formCount" class="eyebrow" aria-live="polite"></span>
         <h1>Bestiary</h1>
-        <p>Compare six spellcasters from Act I. Each three-second clip shows the enemy enter, attack and react to Rowan’s counter.</p>
+        <p>These six earlier spellcaster studies show the entry, attack and reaction to Rowan’s counter. See the <a href="Progress/Reforged.html#world">current models and zone gallery</a> in the art review.</p>
       </div>
       <label class="search"><input type="search" id="formFind" aria-label="Find an enemy, region or zone" placeholder="Enemy, region or zone number"></label>
     </div>

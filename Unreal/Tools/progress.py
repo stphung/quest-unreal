@@ -10,12 +10,20 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
+
+import review_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "Progress/Images"
 REPORT = ROOT / "Progress/status.js"
 CLIPS = ROOT / "Progress/Clips"
+GALLERY = CLIPS / "Quest-Act-I.html"
+PAGES = {ROOT / "Progress.html", GALLERY} | {
+    REPORT.parent / f"{name}.html"
+    for name in ("Continuing", "Departure", "Reforged", "Remaster", "Storyboard")
+}
+STATIC = {REPORT.parent / "report.js", REPORT.parent / "report.css"}
 PREFIX, END = "receiveQuestStatus(", ");"
 
 
@@ -26,11 +34,73 @@ def load():
     return json.loads(src[len(PREFIX):-len(END)])
 
 
-def check(data, recordings=False, *, assets=None):
-    def require(condition, detail):
-        if not condition:
-            raise ValueError(detail)
+def require(condition, detail):
+    if not condition:
+        raise ValueError(detail)
 
+
+def review_pages(images, films, archives):
+    """Check source links and collect media references without opening movies."""
+    pictures = set()
+    downloads = set()
+    links = PAGES | STATIC | {REPORT, ROOT / "IMPORTING.md", ROOT / "README.md"}
+
+    class ReviewMedia(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            values = dict(attrs)
+            for attr in ("src", "href", "poster", "data-src", "data-poster", "data-before",
+                         "data-after", "data-film", "data-sun", "data-torch", "data-guard"):
+                if attr not in values:
+                    continue
+                path = values[attr]
+                if path.startswith(("#", "https://", "http://", "data:image/")):
+                    continue
+                path = path.partition("#")[0].partition("?")[0]
+                target = Path(os.path.normpath(page.parent / path))
+                if target.parent == ART and re.fullmatch(r"[A-Za-z0-9_-]+\.jpg", target.name):
+                    images.add(target.stem)
+                elif target.parent == CLIPS and target.suffix == ".mp4":
+                    require(target.stem in films, f"Unknown review movie {path}")
+                    if attr == "data-src":
+                        start, end = float(values["data-start"]), float(values["data-end"])
+                        require(0 <= start < end, f"Check the excerpt in {path}")
+                        films[target.stem] = max(films[target.stem], end)
+                elif target in archives:
+                    downloads.add(target)
+                elif target == CLIPS / "MoonlitBay-CarpAndPerch.png":
+                    pictures.add(target)
+                else:
+                    require(target in links, f"Unknown link in {page.name}: {path}")
+
+    for path in links:
+        require(path.is_file() and path.stat().st_size, f"Missing or empty report file {path}")
+    for page in sorted(PAGES):
+        review = ReviewMedia()
+        text = page.read_text(encoding="utf-8")
+        require("<title>" in text, f"Missing report title in {page}")
+        review.feed(text)
+        review.close()
+
+    # The chapter page has its own playlist and progression journal.
+    _, declaration, text = GALLERY.read_text(encoding="utf-8").partition("const groups=")
+    require(declaration, "Missing chapter index")
+    groups, _ = json.JSONDecoder().raw_decode(text.lstrip())
+    require(groups, "Missing chapter groups")
+    for group in groups:
+        require(group["items"], f"Empty chapter group {group['id']}")
+        for row in group["items"]:
+            if group["id"] == "progress":
+                require(re.fullmatch(r"Journal/[A-Za-z0-9_-]+\.png", row[3]), "Unexpected journal path")
+                pictures.add(CLIPS / row[3])
+            else:
+                name = group.get("film") or row[3]
+                require(name in films and row[1] >= 0, f"Invalid chapter for {name}")
+                films[name] = max(films[name], row[1] / 30)
+    return pictures, downloads
+
+
+def check(data, recordings=False, *, assets=None):
+    """Collect source files for project checks, or portable files for a full media export."""
     def safe(name):
         require(re.fullmatch("[A-Za-z0-9_-]+", name), f"Bad identifier {name}")
 
@@ -50,7 +120,9 @@ def check(data, recordings=False, *, assets=None):
 
     for key, item in items.items():
         safe(key)
-        require(item["state"] in data["states"] and item["area"] in data["areas"], key)
+        require(item["area"] in data["areas"], key)
+        if "issue" in item:
+            require(type(item["issue"]) is int and item["issue"] > 0, f"Invalid GitHub issue for {key}")
         require(item["name"] and item["summary"] and item["evidence"], key)
         if item.get("media"):
             media(item["media"])
@@ -58,54 +130,19 @@ def check(data, recordings=False, *, assets=None):
             images.add(item["extra"][0])
     for key, group, caption in data["videos"]:
         require(key in data["covers"] and group and caption, key)
-    if "remaster" in items:
-        # Keep the paired stills and excerpt controls usable in the offline report.
-        page = REPORT.parent / "Remaster.html"
-
-        class ReviewMedia(HTMLParser):
-            def handle_starttag(self, tag, attrs):
-                values = dict(attrs)
-                for attr in ("src", "poster", "data-src", "data-poster"):
-                    if attr not in values:
-                        continue
-                    path = values[attr]
-                    still = re.fullmatch(r"Images/([A-Za-z0-9_-]+)\.jpg", path)
-                    if still:
-                        images.add(still[1])
-                        continue
-                    clip = re.fullmatch(r"Clips/([A-Za-z0-9_-]+)\.mp4", path)
-                    require(clip and clip[1] in films, f"Unknown review media {path}")
-                    if attr == "data-src":
-                        start, end = float(values["data-start"]), float(values["data-end"])
-                        require(0 <= start < end, f"Check the excerpt in {path}")
-                        films[clip[1]] = max(films[clip[1]], end)
-
-        review = ReviewMedia()
-        review.feed(page.read_text(encoding="utf-8"))
-        review.close()
-        if assets is not None:
-            assets.add(page)
-
+    sources, revision = review_archive.inputs()
+    archives = {review_archive.KIT: revision}
     animatics = data.get("animatics", {})
-    if animatics:
-        for page in ["Departure.html", "Storyboard.html"]:
-            companion = REPORT.parent / page
-            require(companion.is_file(), f"Missing {page}")
-            if assets is not None:
-                assets.add(companion)
-        require(items["departure"]["media"] in animatics, "Missing featured animatic")
+    require(items["departure"]["media"] in animatics, "Missing featured animatic")
+    require(animatics.get(review_archive.FILM, {}).get("sourceRevision") == review_archive.REVISION,
+            "Missing original Departure 06 source revision")
     for name, cut in animatics.items():
         require(name in films and name in data["chapters"] and name in data["covers"], name)
         require(cut["fps"] == 24 and cut["shots"], f"Check animatic {name}")
         if cut.get("sourceRevision"):
             safe(name)
-            source = REPORT.parent / "Sources" / (name + ".zip")
-            with ZipFile(source) as archive:
-                require(archive.comment.decode() == cut["sourceRevision"], f"Source mismatch for {name}")
-                if recordings or assets is not None:
-                    require(archive.testzip() is None, f"Damaged sources for {name}")
-            if assets is not None:
-                assets.add(source)
+            require(re.fullmatch(r"[0-9a-f]{40}", cut["sourceRevision"]), f"Check source revision for {name}")
+            archives[review_archive.SOURCES / f"{name}.zip"] = cut["sourceRevision"]
         for image, second, label in cut["shots"]:
             require(second >= 0 and label, f"Invalid shot for {name}")
             images.add(image)
@@ -151,13 +188,29 @@ def check(data, recordings=False, *, assets=None):
         cover = data["covers"][key]
         require(cover[1] == key and cover[3] == entry["name"] and key.startswith("Form-"), mesh)
         require(entry["zone"] > 0 and entry["bones"] > 0 and entry["role"], mesh)
+    pictures, downloads = review_pages(images, films, archives)
     for image in images:
         safe(image)
-        require((ART / (image + ".jpg")).is_file(), f"Missing screenshot {image}")
-    if assets is not None:
-        assets.update(ART / (name + ".jpg") for name in images)
-        assets.update(CLIPS / (name + ".mp4") for name in films)
+    if not recordings and assets is not None:
+        assets.update(sources | PAGES | STATIC | {REPORT})
     if recordings:
+        media_files = pictures | {ART / f"{name}.jpg" for name in images}
+        media_files.update(CLIPS / f"{name}.mp4" for name in films)
+        for path in sorted(media_files):
+            require(path.is_file() and path.stat().st_size, f"Missing or empty report media {path}")
+            if path.suffix in (".jpg", ".png"):
+                signature = b"\xff\xd8" if path.suffix == ".jpg" else b"\x89PNG\r\n\x1a\n"
+                with path.open("rb") as image:
+                    require(image.read(len(signature)) == signature, f"Invalid report image {path}")
+        for path, revision in archives.items():
+            if path.exists():
+                review_archive.verify(path, revision)
+            elif assets is not None and path in downloads:
+                raise ValueError(f"Missing download {path.name}. Restore the original or run "
+                                 "progress.py sources --departure before exporting.")
+        if assets is not None:
+            # The exporter rewrites the chapter index and status for offline use.
+            assets.update((PAGES - {GALLERY}) | STATIC | downloads | media_files)
         for name, start in films.items():
             info = subprocess.check_output([
                 "ffprobe", "-v", "error", "-of", "json",
@@ -174,7 +227,9 @@ def check(data, recordings=False, *, assets=None):
                 require(abs(float(stream["duration"]) - 3) < .001, f"Check three-second study {name}")
             if name == data["covers"]["all"][1]:
                 require(float(stream["duration"]) >= len(data["trials"]) * 4.5, name)
-    return f"{len(items)} items, {len(images)} images, {len(films)} movies, {len(data['updates'])} updates"
+    scope = "Verified media" if recordings else "Verified sources and references"
+    return (f"{scope} · {len(items)} items, {len(pictures) + len(images)} images, "
+            f"{len(films)} movies, {len(data['updates'])} updates")
 
 
 def stamp():
@@ -199,26 +254,9 @@ def publish(data, item, title, detail):
 
 def export(data):
     """Keep an offline snapshot without including profiles, logs or unreferenced captures."""
-    files = {ROOT / "Progress.html", REPORT.parent / "report.js", REPORT.parent / "report.css",
-             REPORT.parent / "Continuing.html"}
+    files = set()
     print(check(data, recordings=True, assets=files))
-    gallery = CLIPS / "Quest-Act-I.html"
-    if gallery.is_file():
-        groups = json.loads(gallery.read_text().split("const groups=", 1)[1].split(";\n", 1)[0])
-        for group in groups:
-            if group["id"] == "progress":
-                for row in group["items"]:
-                    if not re.fullmatch(r"Journal/[A-Za-z0-9_-]+\.png", row[3]):
-                        raise ValueError("Unexpected journal path")
-                    files.add(CLIPS / row[3])
-            else:
-                films = [group["film"]] if group.get("film") else [row[3] for row in group["items"]]
-                for name in films:
-                    if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
-                        raise ValueError("Unexpected chapter path")
-                    files.add(CLIPS / (name + ".mp4"))
-        files.add(CLIPS / "MoonlitBay-CarpAndPerch.png")
-    snapshot = {**data, "snapshot": True, "hasChapters": gallery.is_file()}
+    snapshot = {**data, "snapshot": True, "hasChapters": True}
     text = PREFIX + json.dumps(snapshot, indent=2, ensure_ascii=False) + END + "\n"
     prefix = "Quest Act I/"
     # Never overwrite an earlier review. Finish and verify the archive off to
@@ -230,14 +268,13 @@ def export(data):
                 if not source.is_file() or source.resolve() != source:
                     raise ValueError(f"Missing or redirected asset {source.name}")
                 bundle.write(source, prefix + source.relative_to(ROOT).as_posix())
-            if gallery.is_file():
-                chapter_page = gallery.read_text(encoding="utf-8")
-                chapter_page = chapter_page.replace("../../IMPORTING.md", "../../Progress.html#item-import")
-                chapter_page = chapter_page.replace("../../README.md", "../../Progress.html#controls")
-                chapter_page = chapter_page.replace("Save import guide ↗", "Terminal saves ↗")
-                bundle.writestr(prefix + "Progress/Clips/Quest-Act-I.html", chapter_page)
+            chapter_page = GALLERY.read_text(encoding="utf-8")
+            chapter_page = chapter_page.replace("../../IMPORTING.md", "../../Progress.html#item-import")
+            chapter_page = chapter_page.replace("../../README.md", "../../Progress.html#controls")
+            chapter_page = chapter_page.replace("Save import guide ↗", "Terminal saves ↗")
+            bundle.writestr(prefix + "Progress/Clips/Quest-Act-I.html", chapter_page)
             bundle.writestr(prefix + "Progress/status.js", text)
-        total = len(files) + 1 + int(gallery.is_file())
+        total = len(files) + 2
         with ZipFile(path) as bundle:
             if bundle.testzip() is not None or len(bundle.namelist()) != total:
                 raise RuntimeError("Incomplete review archive")
@@ -252,18 +289,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("export", help="make a portable offline zip of the report, including its videos")
-    validate = commands.add_parser("check", help="validate links, statuses and the timeline")
-    validate.add_argument("--media", action="store_true", help="verify the local films with ffprobe")
-    note = commands.add_parser("note", help="record a milestone, with an optional change of status")
+    sources = commands.add_parser("sources", help="rebuild the remaster replay ZIP from local inputs")
+    sources.add_argument("--departure", action="store_true",
+                         help="also recover the original draft ZIP from local history")
+    validate = commands.add_parser("check", help="validate source files, links and the timeline")
+    validate.add_argument("--media", action="store_true",
+                          help="also check local stills, available ZIPs and movie metadata")
+    note = commands.add_parser("note", help="record evidence and an optional GitHub issue number")
     note.add_argument("item", choices=[x["id"] for x in data["items"]])
     note.add_argument("title")
     note.add_argument("detail")
-    note.add_argument("--state", choices=data["states"])
+    note.add_argument("--issue", type=int, help="link an existing GitHub issue by positive number")
     note.add_argument("--summary")
     note.add_argument("--evidence")
-    note.add_argument("--next", help="next step for that item")
+    note.add_argument("--next", help="what to look for when reviewing the featured evidence")
     note.add_argument("--cover", choices=data["covers"], help="feature this update and film at the top")
     args = parser.parse_args()
+    if args.command == "sources":
+        review_archive.restore(args.departure)
+        return
     if args.command == "export":
         export(data)
         return
@@ -271,11 +315,11 @@ def main():
         print(check(data, args.media))
         return
     current = next(x for x in data["items"] if x["id"] == args.item)
-    for field in ("state", "summary", "evidence", "next"):
+    if args.issue is not None and args.issue <= 0:
+        parser.error("--issue must be a positive integer")
+    for field in ("issue", "summary", "evidence", "next"):
         if getattr(args, field) is not None:
             current[field] = getattr(args, field)
-    if current["state"] == "done":
-        current.pop("next", None)
     if args.cover:
         data["focus"] = dict(id=args.item, title=args.title, media=args.cover,
                              body=args.detail, next=args.next or "", label="Latest change")
@@ -283,4 +327,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, OSError, BadZipFile, subprocess.CalledProcessError) as error:
+        raise SystemExit(str(error)) from None

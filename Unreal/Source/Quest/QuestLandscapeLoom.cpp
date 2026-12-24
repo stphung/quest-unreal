@@ -41,6 +41,23 @@ struct Loom : Scene
             for (int I = -9; I <= 9; ++I)
             {
                 V Cross = Course + Right * 126. * I;
+                // At close range the inlay alternates over and under
+                // itself, echoing the warp on the horizon.
+                for (int Strand : {-1, 1})
+                {
+                    for (int K = 0; K < 6; ++K)
+                    {
+                        const double T = K / 6., U = (K + 1.) / 6.;
+                        const double Offset = Strand * (I % 2 == 0 ? 1. : -1.);
+                        auto Point = [&](double Vary) {
+                            return Cross + V(Offset * 14. * cos(Vary * UE_DOUBLE_PI), 126. * Vary,
+                                             .32 + Offset * .11);
+                        };
+                        const V EdgeWidth(1.37, 0., 0.);
+                        Ground.Quad(Point(T) - EdgeWidth, Point(T) + EdgeWidth, Point(U) + EdgeWidth,
+                                    Point(U) - EdgeWidth, Metal.Shade(Offset > 0. ? .87 : .49), Up);
+                    }
+                }
                 for (int J : {-1, 1})
                 {
                     V Side = Cross + V(J * 21., 0., .39);
@@ -65,9 +82,33 @@ struct Loom : Scene
 
     void Vault(uint32 Horizon, uint32 Zenith, uint32 Haze, int Count = 521)
     {
-        Sky(Horizon, Zenith, .53);
+        // A river of particulate light winds among the constellations.
+        // Its hue follows the material of this part of the Loom. Large
+        // washes live in the mesh alongside the existing, finer stars.
+        const double Phase = Zone * .61 + Sub * .27;
+        Vista.Patch(103, 47, [&](int I, int J) -> Mesh::PatchSample {
+            const double Y = (51. - I) * 59., Z = J * 46. - 1346.;
+            const double A = Y * .0027 + Phase;
+            const double Fold = 73. * sin(A * 1.31) + 46. * cos(A * .71) + 17. * sin(A * 3.64);
+            const double SkyBand = (Z - 186. - .13 * Y - Fold) / (241. + 71. * sin(A));
+            const double Stream = exp(-SkyBand * SkyBand);
+            const double Wisps = .57 + .19 * cos(.021 * Z - .0071 * Y + Phase) +
+                                 .14 * sin(A * 4. - .015 * Z) + .08 * sin(.024 * Y - .051 * Z);
+            const double Night = FMath::SmoothStep(-177., 751., Z + 52. * sin(A));
+            Finish Silk = Mix(Horizon, Zenith, Night);
+            Silk = Mix(Silk, Haze, Stream * (.13 + .21 * Wisps));
+            Silk = Mix(Silk, EchoGlass, .098 * Stream * Wisps * Wisps);
+            Silk.Glow = .42f;
+            return {V(4920., Y, Z), Front, Silk.Shade(.73 + .31 * Stream + .047 * Wisps)};
+        });
         Stars(EchoGlass, Count);
-        Light({2160., -93., 106.}, 1537., 514., Haze, .36, 196.);
+        Light({2160., -93., 128.}, 1419., 421., Haze, .24, 196.);
+        for (int S : {-1, 1})
+        {
+            const V Bank(2492., S * 874., 172. + 109. * sin(Phase + S));
+            Light(Bank, 159., 774., Haze, .109, 387. * S);
+            Light(Bank - Right * (96. * S), 39., 551., EchoGlass, .045, 311. * S);
+        }
     }
 
     // A point of reflected light in a dark metal setting. These are
@@ -76,8 +117,9 @@ struct Loom : Scene
     {
         M.Oval(P, V(.39, .92, 1.27) * W, Iron, 15, true);
         M.Oval(P + Front * W * .26, V(.47, .71, 1.01) * W, Gilt, 17, true);
-        M.Oval(P + Front * W * .42, V(.56, .51, .77) * W, Thread(Hue, 1.31), 15, true);
-        Light(P + Front * W * 1.11, W * 3.9, W * 4.49, Hue, .52);
+        M.Oval(P + Front * W * .42, V(.56, .51, .77) * W, Thread(Hue, .91), 15, true);
+        M.Oval(P + V(-.91, .11, .24) * W, V(.074, .13, .21) * W, Thread(EchoGlass, .92), 8, true);
+        Light(P + Front * W * 1.11, W * 3.4, W * 4.01, Hue, .36);
     }
 
     // Needles stand on fluted bases. The warp passes through the eye
@@ -87,6 +129,8 @@ struct Loom : Scene
         const double R = H * .132;
         const Finish Band = Worn ? Bronze : Brass, Cord = Thread(Dye);
         V Crown = Base + Up * H, Eye = Crown - Up * R * .27;
+        M.Stem(Base - Up * R * .41, Base + Up * R * .14, 1.63 * R, 1.49 * R, Iron, 19);
+        M.Stem(Base + Up * R * .11, Base + Up * R * .19, 1.5 * R, 1.31 * R, Band, 19);
         M.Loft({{Base, R * 1.23, R * 1.19},
                 {Base + Up * H * .09, R * 1.19, R * 1.21},
                 {Base + Up * H * .19, R * .86, R * .89},
@@ -244,7 +288,8 @@ struct Loom : Scene
         {
             V B(Pick(227., 899.), Pick(-811., 811.), Pick(41., 462.));
             V N(0., Pick(-7., 9.), Pick(4., 11.));
-            Dust.Quad(B - N, B - Right * 1.3, B + N, B + Right * 1.3, Thread(Hue, 1.41), Front);
+            if (FMath::Abs(B.Y) > 293. || B.Z > 276.)
+                Dust.Quad(B - N, B - Right * 1.3, B + N, B + Right * 1.3, Thread(Hue, 1.12), Front);
         }
     }
 
@@ -263,20 +308,23 @@ struct Loom : Scene
             };
             Finish Shadow = Woven ? Finish(0x263754) : Finish(0x7f4842);
             Finish Sunlit = Woven ? Finish(0x5493a1) : Finish(0xe29356);
-            for (int I = 0; I < 161; ++I)
-            {
-                double T = I / 80. - 1.;
-                for (int K = 0; K < 5; ++K)
+            // A single indexed cloth surface carries both the long
+            // highlights and the fine crossing threads of the dunes.
+            Vista.Patch(161, 13, [&](int I, int K) -> Mesh::PatchSample {
+                const double T = I / 80. - 1., U = K * .21;
+                const V Along = Surface(T + .0125, U) - Surface(T - .0125, U);
+                const V Across = Surface(T, U + .06) - Surface(T, U - .06);
+                const V N = ((Along ^ Across).GetSafeNormal() + Front * .24 + Up * .34).GetSafeNormal();
+                const double Weave = .039 * cos(I * 1.73 + K * .44) + .028 * sin(I * .93 - K * 1.83);
+                Finish Dye = Mix(Shadow, Sunlit, .65 + .067 * J - .38 * U + Weave);
+                return {Surface(T, U), N, Dye.Shade(.89 + .19 * sin(13. * T + Phase) + Weave)};
+            });
+            if (Woven)
+                for (int I = J % 3; I < 160; I += 3)
                 {
-                    V A = Surface(T, K * .5), B = Surface(T + .0125, K * .5);
-                    V C = Surface(T + .0125, (K + 1) * .5), D = Surface(T, (K + 1) * .5);
-                    Finish Dye = Mix(Shadow, Sunlit, .63 + .076 * J - .19 * K);
-                    Vista.Quad(A, B, C, D, Dye.Shade(.89 + .19 * sin(13. * T + Phase)), Front + Up);
-                    if (Woven && (I + J) % 3 == 0)
-                        Vista.Quad(A + Up * 3., B + Up * 3., B + Up * 1., A + Up * 1.,
-                                   Thread(Reflection, .33), Front);
+                    const V A = Surface(I / 80. - 1., 0.), B = Surface((I + 1.) / 80. - 1., 0.);
+                    Vista.Quad(A + Up * 3., B + Up * 3., B + Up, A + Up, Thread(Reflection, .33), Front);
                 }
-            }
             for (int I = 0; I < (Woven ? 13 : 4); ++I)
             {
                 auto Trace = [&](double T) {
@@ -446,7 +494,8 @@ struct Loom : Scene
                 const double R = 31. + Reach * T * T;
                 return C + V(54. * cos(A) + 39. * sin(T * 5. + A), cos(U) * R, sin(U) * R * .716);
             };
-            Stroke(Vista, Point, Thread(Dye, I % 3 ? .59 : .91), I % 4 ? 1.97 : 4.13, 133, Torn);
+            const Finish Cord = Mix(Thread(Dye, I % 3 ? .42 : .71), Violet, I % 4 ? .27 : .18);
+            Stroke(Vista, Point, Cord, I % 4 ? 1.57 : 3.27, 108, Torn);
             if (I % 2 == 0)
             {
                 V B = Point(Pick(.31, .82));
@@ -601,7 +650,19 @@ struct Loom : Scene
         Vault(0x387677, 0x171f44, 0x55ffcd);
         Causeway(0x586c72, 0x2c3d57, Gilt, Thread(WovenReality));
         V Foot(762., 0., -127.);
-        Vista.Block(Foot + V(517., 0., 49.), {811., 1356., 68.}, 0x324756);
+        // Carry the procession under all three arches. Muted inlaid
+        // lines lead the eye into the gate through the moving filaments.
+        Vista.Block(Foot + V(517., 0., 39.), {811., 1356., 68.}, 0x1e3447);
+        for (int J = 0; J < 14; ++J)
+        {
+            const V P(518. + J * 116., 0., -11.);
+            for (int K = -7; K <= 7; ++K)
+                Terra::Paver(Vista, P + Right * (152. * K + 52. * (J % 2)), 57.4, 75.4,
+                             Finish(0x445364).Shade(.88 + .12 * cos(K * 3.1 + J * 1.64)));
+            for (int S : {-1, 1})
+                for (double D : {251., 294., 589.})
+                    Vista.Block(P + V(0., S * D, .61), {58., 2., .51}, D == 294. ? Gilt : Jade);
+        }
         for (int I = 0; I < 3; ++I)
         {
             V P = Foot + V(I * 279., 0., 115.);
@@ -613,7 +674,7 @@ struct Loom : Scene
                 Needle(Vista, A, 373. - 36. * I, Memory);
             }
         }
-        const V B(1718., 0., 139.);
+        const V B(1718., 0., 226.);
         Disc(B, 61., WovenReality);
         for (int I = -22; I <= 22; ++I)
         {
@@ -624,8 +685,9 @@ struct Loom : Scene
                 return FMath::Lerp(Low, High, U) +
                        Right * (37. * sin(7. * U + T * 4.) + 19. * sin(13. * U + T * 6.));
             };
-            Stroke(Vista, Curve, I % 4 ? Thread(0x398889, .29) : Thread(WovenReality, .79),
-                   I % 3 ? 1.21 : 2.83, 53);
+            const double Shine = FMath::SmoothStep(.11, .72, FMath::Abs(T));
+            const Finish Strand = I % 4 ? Thread(0x398889, .29) : Thread(WovenReality, .74);
+            Stroke(Vista, Curve, Mix(0x3b6a70, Strand, .29 + .71 * Shine), I % 3 ? 1.21 : 2.37, 53);
         }
         if (Sub == 3)
             Sweep(Reflection, WovenReality, 642., 261., 1135., 11);
@@ -774,18 +836,18 @@ struct Loom : Scene
     {
         Vault(0x784467, 0x201936, 0x9b5377, 619);
         Causeway(0x695168, 0x452942, Bronze, Thread(Resonance));
-        const V C(1419., 0., 226.);
-        const double SpanY = Sub == 3 ? 146. : 111.;
-        // A trefoil doubles back through itself. The z and depth offsets
-        // let the three branches cross under and over as a real knot.
+        const V C(1419., -26., 332.);
+        const double SpanY = Sub == 3 ? 113. : 88.;
+        // Every loose strand enters the same three-dimensional knot. The
+        // linked loops cross well above the edge of the fighting line.
+        auto Loop = [&](double A, int Strand) {
+            const double R = SpanY + Strand * 1.76;
+            return C + V(-R * sin(3. * A) + Strand * 2., R * (sin(A) + 2. * sin(2. * A)),
+                         R * (cos(A) - 2. * cos(2. * A)) * .71);
+        };
         for (int I = -8; I <= 8; ++I)
         {
-            auto Knot = [&](double T) {
-                const double A = Circle * T;
-                double R = SpanY + I * 2.1;
-                return C + V(-R * sin(3. * A) + I * 2., R * (sin(A) + 2. * sin(2. * A)),
-                             R * (cos(A) - 2. * cos(2. * A)) * .83);
-            };
+            auto Knot = [&](double T) { return Loop(Circle * T, I); };
             Stroke(Vista, Knot, Thread(I % 5 ? I % 2 ? Resonance : Silence : EmberEcho, I % 3 ? .49 : .93),
                    I % 3 ? 2.16 : 3., 228);
             if (I % 4 == 0)
@@ -797,10 +859,11 @@ struct Loom : Scene
             Needle(Ground, {217., S * 441., -12.}, 278., S > 0 ? Resonance : Silence);
             for (int J = 0; J < 12; ++J)
             {
-                V P(967. + 23. * J, S * 776., Pick(-61., 481.));
-                V Tip = C + V(-47., S * 147., 19. * J - 91.);
+                const V P(967. + 23. * J, S * 1251., Pick(-74., 487.));
+                const V Tip = Loop(S * (.51 + J * .087), J - 5);
                 auto SpanLine = [&](double T) {
-                    return FMath::Lerp(P, Tip, T) + Up * (sin(T * Circle + J * .21) * 73.);
+                    const double Wave = sin(T * Circle + J * .21) * 74. + (J % 4 - 1.5) * 91.;
+                    return FMath::Lerp(P, Tip, T) + Up * (sin(T * UE_DOUBLE_PI) * Wave);
                 };
                 Stroke(Vista, SpanLine, Thread(J % 3 ? Resonance : Silence), 1.63, 61);
             }
@@ -812,7 +875,7 @@ struct Loom : Scene
     {
         Vault(0x633050, 0x201029, 0x97495e, 331);
         Path(0x7f5869, 0x432542);
-        V C(1273., 0., 194.);
+        V C(1273., -26., 283.);
         Converge(C, 39, Sub == 4 ? 7.2 : 4.9, 1647., true);
         Vista.Oval(C + Front * 153., {43., 134., 137.}, 0x140e23, 39, true);
         Halo(Vista, C + Front * 197., 137., 3., Thread(Resonance, 1.32));
@@ -862,7 +925,7 @@ struct Loom : Scene
         Vault(0x3763a1, 0x192558, 0x65a6db, 227);
         Causeway(0x626d85, 0x344068, Silver, Thread(Reflection));
         // Full-height drawing board with interrupted ruled lines.
-        const V C(1273., 0., 211.);
+        const V C(1273., -26., 298.);
         Vista.Block(C - Front * 41., {35., 1344., 697.}, 0x172e56);
         for (int I = -23; I <= 23; ++I)
         {
@@ -872,7 +935,8 @@ struct Loom : Scene
                 for (int J = -3; J <= 3; ++J)
                 {
                     V B = P + Up * J * 106.;
-                    Vista.Block(B, {1., 4., 4.}, Thread(EchoGlass, .48));
+                    if (FMath::Abs(B.Y) > 341. || B.Z > 221.)
+                        Vista.Block(B, {1., 3.6, 3.6}, Thread(EchoGlass, .28));
                 }
         }
         for (int I = -10; I <= 10; ++I)
@@ -881,11 +945,11 @@ struct Loom : Scene
             Vista.Stem(P - Right * 1291., P + Right * 1291., 1.07, 1.07, Thread(Reflection, .17).Shade(.37),
                        5);
         }
-        Compass(C + Front * 17., 227., Reflection);
+        Compass(C + Front * 17., 164., Reflection);
         for (int S : {-1, 1})
         {
-            V Dial = C + V(-21., S * 611., 84.);
-            Compass(Dial, 169., EchoGlass);
+            V Dial = C + V(-21., S * 719., 4.);
+            Compass(Dial, 134., EchoGlass);
             for (int I = 0; I < 6; ++I)
             {
                 V A = Dial + V(-13., -S * 116., -261. - I * 18.);
@@ -905,7 +969,16 @@ struct Loom : Scene
         const uint32 Dye = World ? ForgedLight : Reflection;
         const double Width = World ? 512. : 431.;
         Vista.Block({1441., 0., -39.}, {1061., 1731., 26.}, Slate);
-        V Beam(1097., 0., World ? 371. : 334.);
+        for (int I = 0; I < 12; ++I)
+        {
+            const V P(498. + I * 133., 0., -9.);
+            for (int J = -6; J <= 6; ++J)
+                Terra::Paver(Vista, P + Right * (158. * J + (I % 2) * 73.), 65.9, 78.4,
+                             Slate.Shade(.88 + .091 * cos(I * 3. + J)));
+            for (int S : {-1, 1})
+                Vista.Block(P + V(0., S * 274., .73), {66., 2.3, .61}, Brass);
+        }
+        V Beam(1097., 0., World ? 451. : 456.);
         for (int S : {-1, 1})
         {
             // Dim outside wheels support the upper beam and interlock with
@@ -918,10 +991,23 @@ struct Loom : Scene
                         {Bearing + Up * 316., 53., 49.},
                         {Bearing + Up * 457., 81., 79.}},
                        World ? 0x373452 : 0x394462, 12, false, .09);
-            for (int I = 0; I < 4; ++I)
+            // The axle housings flare into oval feet. A circular band
+            // through the flared skirt would leave only two gold slivers.
+            Terra::Paver(Vista, Bearing + Up * 17., 151., 99., Slate);
+            Vista.Loft({{Bearing + Up * 16., 141., 101.}, {Bearing + Up * 31., 122., 92.}}, Bronze, 14);
+            Vista.Loft({{Bearing + Up * 31., 122., 92.}, {Bearing + Up * 35., 119., 89.}}, Brass, 14);
+            for (int I = 1; I < 4; ++I)
             {
                 V B = Bearing + Up * (31. + 114. * I);
                 Vista.Stem(B, B + Up * 16., 91. - 5. * I, 89. - 5. * I, Brass, 21);
+            }
+            for (int K = -2; K <= 2; ++K)
+            {
+                const double Angle = .5236 * K;
+                const V Foot = Bearing + V(-119. * cos(Angle), 86. * sin(Angle), 34.);
+                const V Cap = Bearing + V(-77. * cos(Angle), 68. * sin(Angle), 139.);
+                Vista.Stem(Foot, Cap, 6.3, 4., Bronze.Shade(.69));
+                Vista.Stem(Foot + Up * 1., Foot + Up * 14., 10., 8., Brass);
             }
             Jewel(Vista, Bearing + V(-78., 0., 244.), 36., Dye);
         }
@@ -940,8 +1026,8 @@ struct Loom : Scene
             V B = Beam + Right * I * 13.7 + Front * 37.;
             const uint32 Cord = World ? Extractors[(I + 30) % 6] : I % 3 ? Reflection : Memory;
             V Heddle = B + V(I % 2 ? 24. : -46., 0., -126. + 26. * sin(I * .16 + Sub));
-            Vista.Stem(B, Heddle, 1.86, 1.86, Thread(Cord, .47), 6);
-            Vista.Stem(Heddle, B - Up * 228., 1.86, 1.86, Thread(Cord, .47), 6);
+            Vista.Stem(B, Heddle, 1.54, 1.54, Thread(Cord, .39), 6);
+            Vista.Stem(Heddle, B - Up * 228., 1.54, 1.54, Thread(Cord, .31), 6);
             if (I % 2 == 0)
             {
                 Vista.Block(Heddle, {6., 4., 34.}, Brass);
@@ -962,16 +1048,52 @@ struct Loom : Scene
         Engine(false);
         if (Sub == 5)
         {
-            V Seat(698., 0., 21.);
-            Vista.Block(Seat, {54., 81., 27.}, 0x343350);
-            Vista.Block(Seat + V(31., 0., 57.), {12., 69., 63.}, 0x293753);
-            Compass(Seat + V(16., 0., 73.), 47., ForgedLight);
+            const V Seat(712., 47., 28.);
+            Terra::Paver(Vista, Seat - Up * 30., 84., 121., Slate);
+            Terra::Paver(Vista, Seat - Up * 22., 76., 107., Brass);
+            const Finish Walnut(0x543044, .84, .09, .11), Ormolu(0xc58a54, .68, .24, .14);
+            const Finish Velvet(0x432e64, .89, .0, .21), Satin(0x844965, .83, .0, .24);
+            Terra::Paver(Vista, Seat - Up * 16., 67., 91., Walnut);
+            Vista.Block(Seat, {54., 81., 22.}, Walnut);
+            Terra::Paver(Vista, Seat + Up * 19., 61., 78., Bronze);
+            Terra::Paver(Vista, Seat + Up * 27., 63., 74., Velvet.Shade(1.63));
+            Vista.Block(Seat + V(31., 0., 78.), {12., 69., 87.}, Walnut);
+            // Tufted cloth on a timber back. The crossed seams are part of
+            // its colour and normal field, so the brass rose stays inlaid.
+            Vista.Patch(33, 33, [&](int I, int J) -> Mesh::PatchSample {
+                const double Y = (16. - I) * 3.96, Z = 28. + 4.21 * J;
+                const double A = Circle * (Y + Z) / 43., B = Circle * (Z - Y) / 43.;
+                const double Tuck = .5 + .25 * (cos(A) + cos(B));
+                const V N(-1., .144 * (sin(A) - sin(B)), .144 * (sin(A) + sin(B)));
+                const V P = Seat + V(14.7 + 3.6 * Tuck, Y, Z);
+                const double Glance = .27 + .17 * cos(Y * .033 - Z * .022) + .16 * J / 32.;
+                return {P, N.GetSafeNormal(), Mix(Velvet, Satin, Glance).Shade(1.31 - .71 * Tuck)};
+            });
+            const V Crest = Seat + V(12., 0., 128.);
+            Halo(Vista, Crest, 33., 2.1, Bronze);
+            Compass(Crest, 26., 0xe09a53);
             for (int S : {-1, 1})
             {
-                V A = Seat + Right * S * 71.;
-                Vista.Block(A + Up * 13., {62., 9., 41.}, Brass);
-                Vista.Stem(A + Front * 54., A + Front * 54. + Up * 93., 9., 7., Gilt, 16);
+                const V A = Seat + Right * S * 71.;
+                const V Rail = A + Front * 54.;
+                const V Post = A + V(21., 0., 176.);
+                Vista.Block(A + Up * 13., {62., 9., 34.}, Walnut);
+                Vista.Stem(Rail - Up * 11., Rail + Up * 66., 9., 7., Bronze, 14);
+                Vista.Stem(Rail + Up * 62., A + Up * 62. - Front * 38., 9., 8., Walnut, 13);
+                Vista.Stem(Rail + Up * 69., A + Up * 69. - Front * 38., 4., 3., Ormolu, 9);
+                for (double H : {-14., 19., 53.})
+                    Vista.Stem(Rail + Up * H, Rail + Up * (H + 6.), 10.3, 10.8, Ormolu, 13);
+                Vista.Stem(Rail + Up * 62., Rail + Up * 76., 11., 6., Bronze, 12);
+                Vista.Oval(Rail + Up * 77., {6.3, 6.3, 8.4}, Ormolu, 9, true);
+                Vista.Stem(A + V(21., 0., 0.), Post, 9., 6., Bronze, 14);
+                Vista.Stem(A + V(12., -S * 11., 29.), Post + V(-9., -S * 11., -10.), 2., 2., Ormolu);
+                Vista.Stem(Post, Crest + V(5., 0., 52.), 6., 5., Ormolu, 11);
+                Vista.Stem(Post, Post + Up * 9., 9., 7., Bronze, 12);
+                Vista.Stem(Post + Up * 8., Post + Up * 23., 7., .7, Ormolu, 12);
+                const V Apron = Seat + V(-55., 44. * S, -6.);
+                Vista.Stem(Apron, Apron - Right * (44. * S), 2.3, 2.3, Bronze);
             }
+            Vista.Oval(Seat + V(-57., 0., -6.), {5., 11., 8.}, Bronze, 9, true);
         }
         for (int S : {-1, 1})
             Spool(Ground, {237., S * 481., 27.}, 57., 158., S > 0 ? Reflection : Memory);
@@ -1117,8 +1239,7 @@ struct Loom : Scene
             Needle(Ground, {231., S * 472., -7.}, 286., Cord);
             Light({924., S * 381., 217.}, 593., 511., Cord, .24);
         }
-        Vista.Stem(Center - Up * 611., Center + Up * 661., Sub == 1 ? 3. : 8., 7., Thread(EchoGlass, 2.2),
-                   11);
+        Vista.Stem(Center - Up * 611., Center + Up * 661., Sub == 1 ? 2. : 4.5, 5., Thread(EchoGlass, .91), 11);
         Light(Center + Front * 286., 151., 796., ForgedLight, .23);
         DustLight(EmberEcho);
     }
@@ -1145,9 +1266,9 @@ struct Loom : Scene
 
     void Origin()
     {
-        Vault(0x287690, 0x161735, 0x57d4ce, 847);
+        Vault(0x265975, 0x161735, 0x5399ae, 637);
         Causeway(0x766782, 0x2f3251, Gilt, Thread(ForgedLight));
-        V C(1591., 0., 236.);
+        V C(1591., -27., 334.);
         const Finish Gold = Thread(ForgedLight, 1.13);
         // Six colors cross the halo. At the center only one thread leaves
         // the weave. No machinery obscures the beginning or end of it.
@@ -1162,30 +1283,37 @@ struct Loom : Scene
                     double R = 2174. * T * T;
                     return C + V(28. * I - 6. * J, R * cos(B), R * sin(B) * .58);
                 };
-                Stroke(Vista, Ribbon, Thread(Hue, J ? .49 : .94), J ? 1.76 : 3.93, 92);
+                Stroke(Vista, Ribbon, Thread(Hue, J ? .32 : .67), J ? 1.33 : 3.19, 92);
             }
         }
         V Crown = C + Front * 216.;
-        for (double R : {244., 268., 309.})
-            Halo(Vista, Crown, R, R == 268. ? 4.76 : 2.3, R == 268. ? Brass : Gilt);
+        for (double R : {191., 211., 237.})
+            Halo(Vista, Crown, R, R == 211. ? 4.76 : 2.3, R == 211. ? Brass : Gilt);
         for (int I = 0; I < 56; ++I)
         {
             double A = Circle * I / 56.;
             V N(0., cos(A), sin(A));
-            Vista.Stem(Crown + N * 285., Crown + N * (I % 4 ? 309. : 351.), 2.51, .76, Gilt, 7);
+            Vista.Stem(Crown + N * 223., Crown + N * (I % 4 ? 237. : 264.), 2.51, .76, Gilt, 7);
             if (I % 7 == 0)
-                Star(Crown + N * 309., 19., Gold);
+                Star(Crown + N * 237., 19., Gold);
         }
-        Vista.Stem(Crown - Up * 637., Crown + Up * 737., 3.1, 3.1, Gold, 12);
+        // The single thread thins through the fighting plane. It stays
+        // visible above the halo and where it re-enters the causeway.
+        Vista.Patch(3, 23, [&](int I, int J) -> Mesh::PatchSample {
+            const double Z = J * 42. - 267.;
+            const double Attenuation = FMath::SmoothStep(87., 174., FMath::Abs(Z - 91.));
+            const V Point(Crown.X, Crown.Y + (1. - I) * (1.73 + Attenuation * 1.39), Z);
+            return {Point, Front, Mix(0x668f9b, Gold, .09 + .91 * Attenuation)};
+        });
         Disc(Crown, Sub == 1 ? 18. : 41., ForgedLight);
         Star(Crown + Front * 17., 93., Thread(EchoGlass, 1.67));
         Light(Crown + Front * 37., 79., 671., CondensedEmber, .24);
         for (int S : {-1, 1})
         {
-            Needle(Ground, {233., S * 442., -9.}, 288., ForgedLight);
+            Needle(Ground, {233., S * 473., -9.}, 276., ForgedLight);
             for (int I = 0; I < 4; ++I)
             {
-                V P(791. + 227. * I, S * (587. + 107. * I), -181.);
+                V P(791. + 227. * I, S * (657. + 101. * I), -181.);
                 Needle(Vista, P, 371. + S * 46. + I * 54., Extractors[(I + 3 + (S > 0)) % 6]);
             }
         }

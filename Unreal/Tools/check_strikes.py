@@ -1,12 +1,14 @@
-"""Check the equipped hero's two attack motions in Unreal's skeletal runtime.
+"""Check four strikes for every wardrobe and three guard heights in Unreal.
 
-The isolated wardrobe fittings use one recorded encounter, adjusting only the
-visual item names. No inventory, character state, save, or game clock is used.
+The isolated fittings start from one recorded encounter. Armory.json remains
+suitable for a regular review. ArmoryAudit.json adds presentation-only reach
+tests. No inventory, character state, save, or game clock is used.
 Run record.py first, then this after building QuestEditor.
 """
 from dataclasses import dataclass
 from pathlib import Path
 from copy import deepcopy
+from itertools import combinations
 import argparse
 import json
 import math
@@ -19,6 +21,10 @@ LOGS = ROOT / "Saved/Playtests"
 ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
 EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 TAG = "Quest gesture "
+STROKES = ("FirstCut", "ReturnCut", "Crosscut", "Drive")
+# The original take uses a low Beetle. Exercise the same rig at middle
+# height and at the upper end of Bestiary::GuardHeight's clamped range.
+HEIGHTS = {"": None, "Mid": 105, "High": 139}
 WARDROBE = {
     "Bare": [],
     "Common": ["Dagger", "Leather Armor", "Cap", "Handwraps", "Shoes", "Pendant", "Loop"],
@@ -26,21 +32,35 @@ WARDROBE = {
     "Rare": ["Axe", "Scale Mail", "Helm", "Mitts", "Greaves", "Talisman", "Circle"],
     "Epic": ["Mace", "Plate Mail", "Crown", "Gauntlets", "Sabatons", "Amulet", "Band"],
     "Legendary": ["Greatsword", "Plate Mail", "Helm", "Gauntlets", "Sabatons", "Amulet", "Ring"],
-    "Mythic": ["Spear", "Scale Mail", "Crown", "Gauntlets", "Greaves", "Amulet", "Loop"],
+    "Lancer": ["Spear", "Scale Mail", "Crown", "Gauntlets", "Greaves", "Amulet", "Loop"],
     "God": ["Greatsword", "Asprika", "Helm", "Gauntlets", "Sleipnir", "Amulet", "Megingjord"],
 }
 
 
-def prepare():
-    src = json.loads((TAKES / "Act.json").read_text())["Scene1_1"]
+def wardrobe(src):
+    """Set up the same item combinations for motion and close camera review."""
     suits = {}
-    for tier, models in WARDROBE.items():
+    for outfit, models in WARDROBE.items():
         shot = deepcopy(src)
         for row, item in zip(shot["equipment"], models or [""] * 7, strict=True):
-            rarity = tier if tier != "God" or item in {"Asprika", "Sleipnir", "Megingjord"} else "Legendary"
+            # Outfit labels are independent of the rarity strings sent by Quest.
+            if outfit == "Lancer":
+                rarity = "Legendary" if item == "Spear" else "Rare"
+            elif outfit == "God":
+                rarity = "God" if item in {"Asprika", "Sleipnir", "Megingjord"} else "Legendary"
+            else:
+                rarity = outfit
             row[1:] = [item, item, rarity] if item else ["Empty", "", ""]
-        suits["Fit" + tier] = shot
+        suits["Fit" + outfit] = shot
+    return suits
+
+
+def prepare():
+    suits = wardrobe(json.loads((TAKES / "Act.json").read_text())["Scene1_1"])
     (TAKES / "Armory.json").write_text(json.dumps(suits))
+    audit = {name + suffix: shot if height is None else dict(shot, studyHeight=height)
+             for name, shot in suits.items() for suffix, height in HEIGHTS.items()}
+    (TAKES / "ArmoryAudit.json").write_text(json.dumps(audit))
 
 
 @dataclass
@@ -61,26 +81,41 @@ class Pose:
     contact: tuple
     spark: int
     glint: int
+    metal: float
+    toe: tuple
+    shoulder: tuple
+    bevel: tuple
+    side: tuple
+    guard_grip: tuple
+    grip: tuple
 
 
-def record(second, port, reuse):
-    path = LOGS / ("ReturnCut.log" if second else "FirstCut.log")
+def record(move, port, reuse):
+    path = LOGS / (STROKES[move] + ".log")
     if not reuse:
         cmd = [EDITOR, ROOT / "Quest.uproject", "-game", "-nullrhi", "-unattended",
                "-NoSplash", "-NoSound", "-NoP4", "-stdout", "-FullStdOutLogOutput",
-               "-QuestReview", "-QuestStudy", "-QuestForms", "-QuestTake=Armory",
-               "-QuestStrikeAudit", f"-ModelContextProtocolPort={port}", "-ExecCmds=t.MaxFPS 0"]
-        if second:
-            cmd.append("-QuestReply")
+               "-QuestReview", "-QuestStudy", "-QuestForms", "-QuestTake=ArmoryAudit",
+               "-QuestStrikeAudit", f"-QuestStroke={move}", f"-ModelContextProtocolPort={port}", "-ExecCmds=t.MaxFPS 0"]
         with path.open("w") as stream:
             env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
             subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
                            check=True, timeout=200)
-    rows, gaps = {}, {}
+    rows, gaps, joints, edges = {}, {}, {}, {}
     for line in path.read_text(errors="replace").splitlines():
         if "Quest mace gap " in line:
-            index, pixels = line.split("Quest mace gap ")[-1].split()
-            gaps[int(index)] = float(pixels)
+            label, index, pixels = line.split("Quest mace gap ")[-1].split()
+            gaps.setdefault(label[3:], {})[int(index)] = float(pixels)
+        if "Quest edge " in line:
+            label, index, *data = line.split("Quest edge ")[-1].split()
+            values = tuple(map(float, data))
+            assert len(values) == 12 and all(math.isfinite(v) for v in values), line
+            edges[label, int(index)] = values
+        if "Quest support " in line:
+            label, index, *data = line.split("Quest support ")[-1].split()
+            values = tuple(map(float, data))
+            assert len(values) == 7 and all(math.isfinite(v) for v in values), line
+            joints[label, int(index)] = values
         if TAG not in line:
             continue
         label, index, *values = line.split(TAG)[-1].split()
@@ -88,57 +123,118 @@ def record(second, port, reuse):
         assert len(n) == 19 and all(math.isfinite(v) for v in n), line
         samples = rows.setdefault(label[3:], [])
         assert int(index) == len(samples)
-        samples.append(Pose(int(index), *n[:11], tuple(n[11:14]), tuple(n[14:17]), *map(int, n[17:])))
-    assert set(rows) == set(WARDROBE), (path, rows.keys())
-    if second:
-        mace = next(rows[k] for k, parts in WARDROBE.items() if parts and parts[0] == "Mace")
-        contact = next(p for p in mace if p.spark)
-        expected = {p.frame for p in mace if 0 <= p.time <= contact.time}
-        assert set(gaps) == expected and gaps, ("missing mace draw measurements", path)
-        assert all(0 < n < 1600 for n in gaps.values()), ("mace overlaps front boot", gaps)
-        print(f"Mace draw clears the forward boot by at least {min(gaps.values()):.1f} px at 1600 × 900")
-    return rows
+        support = joints.pop((label, int(index)))
+        edge = edges.pop((label, int(index)))
+        samples.append(Pose(int(index), *n[:11], tuple(n[11:14]), tuple(n[14:17]), *map(int, n[17:]),
+                            support[0], support[1:4], support[4:7],
+                            edge[:3], edge[3:6], edge[6:9], edge[9:12]))
+    assert not joints and not edges, ("missing gesture", path, len(joints), len(edges))
+    expected = {key + suffix for key in WARDROBE for suffix in HEIGHTS}
+    assert set(rows) == expected, (path, rows.keys())
+    return rows, gaps
 
 
-def check(first, second, verbose):
+def angle_error(poses, frame, single_edge):
+    """Angle between the fitted edge and transverse tip travel, measured in world space."""
+    p = poses[frame]
+    travel = [b - a for a, b in zip(poses[frame - 1].tip, poses[frame + 1].tip, strict=True)]
+    along, across = (sum(a * b for a, b in zip(travel, axis, strict=True)) for axis in (p.bevel, p.side))
+    # A stationary or purely axial tip would make atan2(0, 0) appear aligned.
+    if math.hypot(along, across) < 1:
+        return 180.
+    error = math.degrees(math.atan2(across, along))
+    return abs(error) if single_edge else abs((error + 90) % 180 - 90)
+
+
+def check(takes, verbose):
     def span(seq):
         return max(seq) - min(seq)
-    problems = []
+
+    problems, cuts, swipes = [], [], []
+    mace = next(k for k, parts in WARDROBE.items() if parts and parts[0] == "Mace")
+    gaps = takes["ReturnCut"][1]
+    for suffix in HEIGHTS:
+        name = mace + suffix
+        samples = takes["ReturnCut"][0][name]
+        contact = next(p for p in samples if p.spark)
+        expected = {p.frame for p in samples if 0 <= p.time <= contact.time}
+        assert set(gaps[name]) == expected and expected, ("missing mace draw measurements", name)
+        width = min(gaps[name].values())
+        if not all(0 < n < 1600 for n in gaps[name].values()):
+            problems.append((name, "mace overlaps front boot", width))
+        print(f"{name} mace draw clears the forward boot by {width:.1f} px at 1600 × 900")
+
     for key, parts in WARDROBE.items():
         label = parts[0] if parts else "Starter"
-        a, b = first[key], second[key]
-        paths = []
-        for reply, poses in enumerate((a, b)):
-            assert len(poses) == 90
-            # The first spark, not an approximate timer in the test, marks
-            # the hit. Everything after recovery belongs to the enemy turn.
-            contacts = [p for p in poses if p.spark]
-            assert contacts and contacts[0].glint
-            contact = contacts[0]
-            paths.append(contact)
-            swing = poses[10:47]
-            stats = dict(chest=span([p.chest for p in swing]), hips=span([p.hips for p in swing]),
-                         shift=span([p.y for p in swing]), height=span([p.z for p in swing]),
-                         step=span([p.step for p in swing]), wrist=max(p.wrist for p in swing),
-                         support=max(p.support for p in swing), clearance=min(p.tip[2] for p in swing) + 3,
-                         heel=contact.heel + 3)
-            if verbose:
-                print(key, reply, " ".join(f"{k}={v:.2f}" for k, v in stats.items()))
-            for k in ("chest", "hips", "shift", "height", "step"):
-                if stats[k] < 5:
-                    problems.append((key, reply, "insufficient whole-body movement", k, stats[k]))
-            if (stats["wrist"] > .15 or stats["support"] > 1.5 or stats["clearance"] < 0
-                    or abs(stats["heel"]) > 1.5):
-                problems.append((key, reply, "lost physical contact", stats))
-            if any(p.glint for p in poses if p.time > .6):
-                problems.append((key, reply, "lingering trail"))
-        offset = math.dist(paths[0].contact, paths[1].contact)
-        change = max(math.dist(x.tip, y.tip) for x, y in zip(a, b))
-        print(f"{key:10} {label:13} hit at {paths[0].time:.3f}s  "
-              f"{offset:.2f} cm apart  {change:.1f} cm maximum separation")
-        if paths[0].time != paths[1].time or offset > 3 or change < 15:
-            problems.append((key, "gesture mismatch", offset, change))
+        for suffix in HEIGHTS:
+            name = key + suffix
+            paths = {}
+            motions = {move: rows[name] for move, (rows, _) in takes.items()}
+            for move, poses in motions.items():
+                assert len(poses) == 90
+                contacts = [p for p in poses if p.spark]
+                assert contacts and contacts[0].glint, (name, move, "no contact")
+                assert sum(p.spark and not prev.spark for prev, p in zip(poses, poses[1:])) == 1
+                contact = contacts[0]
+                paths[move] = contact
+                # Check the opening pose through recovery, before the enemy's turn.
+                swing = poses[10:47]
+                planted = poses[contact.frame - 1:contact.frame + 2]
+                drift = max(math.dist((p.step, p.heel), (contact.step, contact.heel)) for p in planted)
+                pivot = max(math.dist(p.toe, contact.toe) for p in planted)
+                stats = dict(chest=span([p.chest for p in swing]), hips=span([p.hips for p in swing]),
+                             shift=span([p.y for p in swing]), height=span([p.z for p in swing]),
+                             step=span([p.step for p in swing]), wrist=max(p.wrist for p in swing),
+                             support=max(p.support for p in swing), clearance=min(p.tip[2] for p in swing) + 3,
+                             metal=min(p.metal for p in swing) + 3, heel=contact.heel + 3,
+                             drift=drift, pivot=pivot)
+                stats["reach"] = math.dist(contact.shoulder, contact.grip)
+                # A mace has radial flanges and a thrust presents the point.
+                # The axe hooks even in the fourth slot. The spear sweeps once.
+                cutting = (label == "Axe" or label == "Spear" and move == "Crosscut" or
+                           label not in ("Mace", "Spear") and move != "Drive")
+                if cutting:
+                    error = angle_error(poses, contact.frame, label == "Axe")
+                    cuts.append(error)
+                    stats["edge_degrees"] = error
+                    if error > 8:
+                        problems.append((name, move, "edge off cutting plane", error))
+                    if move == "Crosscut":
+                        window = max(angle_error(poses, p.frame, label == "Axe") for p in planted)
+                        swipes.append(window)
+                        if window > 20 or stats["reach"] < 55:
+                            problems.append((name, move, "folded or flat swipe", window, stats["reach"]))
+                if verbose:
+                    print(name, move, " ".join(f"{k}={v:.2f}" for k, v in stats.items()))
+                for k in ("chest", "hips", "shift", "height", "step"):
+                    if stats[k] < 5:
+                        problems.append((name, move, "insufficient whole-body movement", k, stats[k]))
+                if (stats["wrist"] > .15 or stats["support"] > 1.5 or stats["clearance"] < 0
+                        or not 0 <= stats["metal"] < 1000 or abs(stats["heel"]) > 1.5 or
+                        max(drift, pivot) > 1.):
+                    problems.append((name, move, "lost physical contact", stats))
+                if any(p.glint for p in poses if p.time > .6):
+                    problems.append((name, move, "lingering trail"))
+
+            farthest, closest = 0., math.inf
+            for i, j in combinations(motions, 2):
+                a, b = paths[i], paths[j]
+                offset = math.dist(a.contact, b.contact)
+                change = max(math.dist(x.tip, y.tip) for x, y in zip(motions[i], motions[j]))
+                # Distinguish body silhouettes at the instant of contact, not
+                # only paths of the tip before or after the damage cue.
+                if (abs(a.chest - b.chest) < 5 and abs(a.step - b.step) < 4 and
+                        math.dist(a.shoulder, b.shoulder) < 5 and abs(a.z - b.z) < 5):
+                    problems.append((name, i, j, "same body pose at contact"))
+                if a.time != b.time or offset > 3 or change < 15:
+                    problems.append((name, i, j, "gesture mismatch", offset, change))
+                farthest, closest = max(farthest, offset), min(closest, change)
+            print(f"{name:14} {label:13} hit at {contact.time:.3f}s  "
+                  f"{farthest:.2f} cm max contact offset  {closest:.1f} cm least path separation")
     assert not problems, problems
+    print(f"{len(cuts)} cutting contacts, {max(cuts):.2f}° worst edge error. "
+          f"{len(swipes)} side cuts, {max(swipes):.2f}° worst over three frames.")
+    print(f"Passed {len(HEIGHTS) * len(WARDROBE) * len(takes)} fitted motions")
 
 
 if __name__ == "__main__":
@@ -150,4 +246,4 @@ if __name__ == "__main__":
     if not args.logs:
         LOGS.mkdir(parents=True, exist_ok=True)
         prepare()
-    check(record(False, args.port, args.logs), record(True, args.port, args.logs), args.verbose)
+    check({name: record(i, args.port, args.logs) for i, name in enumerate(STROKES)}, args.verbose)

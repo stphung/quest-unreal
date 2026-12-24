@@ -9,7 +9,7 @@ import bpy
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from bestiary.skin import Skin
-from bestiary import wild
+from bestiary import wild, bloom, marsh
 from bestiary import pack
 from bestiary import flight
 from bestiary import tide
@@ -22,7 +22,7 @@ from bestiary import court
 from bestiary import silk
 from bestiary import knots
 from bestiary import atelier
-from bestiary import carapace
+from bestiary import carapace, scarab
 from bestiary import finales
 
 models = {
@@ -263,17 +263,17 @@ models = {
     'FrostMammoth': partial(pack.animal,kind='mammoth'),
     'LavaNewt': partial(pack.animal,kind='salamander'),
     'RiftRavager': partial(pack.animal,kind='ravager'),
-    'GrassAdder': wild.adder,
-    'EmberAdder': partial(wild.adder,kind='magma'),
-    'BrineEel': partial(wild.adder,kind='eel'),
+    'GrassAdder': bloom.viper,
+    'EmberAdder': partial(bloom.viper,kind='magma'),
+    'BrineEel': wild.brine_eel,
     'AmberGrub': wild.grub,
-    'MarshToad': wild.toad,
+    'MarshToad': marsh.toad,
     'BriarSprout': wild.thicket,
     'SporeQueen': partial(wild.thicket,kind='queen'),
     'BriarHorror': partial(wild.thicket,kind='thorn'),
     'LeafMantis': carapace.mantis,
-    'SunBeetle': carapace.beetle,
-    'FieldGuardian': partial(carapace.beetle,royal=True),
+    'SunBeetle': scarab.beetle,
+    'FieldGuardian': partial(scarab.beetle,royal=True),
     'AmberWasp': carapace.wasp,
     'NightMoth': partial(carapace.wasp,moth=True),
     'WoodWidow': carapace.widow,
@@ -302,8 +302,39 @@ shade.cavity_type='BOTH'
 shade.show_shadows=True
 selection=os.environ.get("QUEST_FIGURE","")
 names=selection.split(',') if selection else list(models)
+if not names or len(names)!=len(set(names)) or set(names)-models.keys():
+    raise RuntimeError(f"Invalid monster selection {names}")
+# During look development only the listed FBX files need to change. On
+# approval refresh those exact collections in the editable source. Opening
+# the existing file keeps the layout and unrelated hand-authored work.
+mode=os.environ.get("QUEST_SCULPT_MODE","study" if selection else "all")
+if mode=="update" and selection:
+    source=folder/"Bestiary.blend"
+    bpy.ops.wm.open_mainfile(filepath=str(source),load_ui=False,use_scripts=False)
+    slots={}
+    for name in names:
+        group=bpy.data.collections.get(name)
+        if group is None or group.children or len(group.objects)!=2:
+            raise RuntimeError(f"Review custom collection before refresh: {name}")
+        rig,mesh=sorted(group.objects,key=lambda o:o.type)
+        if rig.type!="ARMATURE" or mesh.type!="MESH" or mesh.parent!=rig:
+            raise RuntimeError(f"Unexpected rig in {name}")
+        slots[name]=rig.matrix_world.copy()
+        for obj in (mesh,rig):
+            data=obj.data
+            bpy.data.objects.remove(obj,do_unlink=True)
+            if not data.users:
+                (bpy.data.meshes if isinstance(data,bpy.types.Mesh) else bpy.data.armatures).remove(data)
+        bpy.data.collections.remove(group)
+    bpy.context.view_layer.active_layer_collection=bpy.context.view_layer.layer_collection
+elif mode=="update" or (mode=="all" and selection) or mode not in ("study","fbx","all"):
+    raise RuntimeError(f"Invalid sculpt mode for this selection: {mode}")
 for i,name in enumerate(names):
     body=Skin(name)
     models[name](body)
     body.export(folder,i)
-bpy.ops.wm.save_as_mainfile(filepath=str(folder/("Study.blend" if selection else "Bestiary.blend")),compress=True)
+    if mode=="update":
+        bpy.data.objects[name+' rig'].matrix_world=slots[name]
+if mode!="fbx":
+    out="Study.blend" if mode=="study" else "Bestiary.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(folder/out),compress=True)

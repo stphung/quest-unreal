@@ -19,7 +19,7 @@ WEAPONS = [
     ("01-Beetle", "Sword", "Magic"),
     ("02-Broodmother Arachne", "Dagger", "Common"),
     ("01-Field Guardian", "Greatsword", "Legendary"),
-    ("01-Mantis", "Spear", "Mythic"),
+    ("01-Mantis", "Spear", "Lancer"),
     ("02-Spider", "Mace", "Epic"),
     ("01-Boar", "Axe", "Rare"),
     ("01-Beetle", "", "Bare"),
@@ -106,6 +106,7 @@ def main():
         if args.prepare:
             continue
         options = argparse.Namespace(**vars(args), frames=False, height=900, trim=0, smooth=True, clean=False,
+                                     quartet=False, no_trails=False, high=False,
                                      study="hero" if take == "HeroForms" else "enemies")
         parts.append(clip.export(take, options))
         frames += 90 * len(samples)

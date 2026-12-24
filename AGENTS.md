@@ -3,8 +3,14 @@
 ## Start here
 
 - Work from the root of `quest-unreal`. Check `git status -sb` and `git submodule status -- QuestCore` before editing. Preserve existing changes. Initialize a missing checkout with `git submodule update --init QuestCore`. Inspect any differing revision or local edits before switching it.
-- Read [the player guide](Unreal/README.md), [the playtest guide](Unreal/PLAYTEST.md) and the relevant entry in [the live report](Unreal/Progress.html). The report’s data is in `Unreal/Progress/status.js`.
-- For models or movies, run `git lfs pull` if the checkout contains pointers. Work on the current branch or a focused branch and keep reviewable commits. Use only the target repository and branch authorized by the user when publishing.
+- Read [the player guide](Unreal/README.md), [the playtest guide](Unreal/PLAYTEST.md) and the relevant [GitHub issue](https://github.com/stphung/quest-unreal/issues). The [local report](Unreal/Progress.html) holds the evidence from past milestones.
+
+## Track work in GitHub Issues
+
+- [GitHub Issues](https://github.com/stphung/quest-unreal/issues) is the source of truth for tasks, current status, review decisions and what to do next. Search open and closed issues before creating one. Keep Todoist and the local report out of backlog management.
+- Give each open work item one status label. Use `Not started` for a proposal, `In progress` for active work or a started milestone awaiting feedback, and `Set aside` for deferred or excluded work. Keep other labels intact. A deferred issue does not authorize implementation.
+- Record the stopping point, any blocker and the next decision in the issue. Link the tested revision and relevant evidence. Close completed work once it is verified and any requested review is complete. Keep personal information and saves out of public issues.
+- Work on the current branch or a focused branch and keep reviewable commits. Use only the target repository and branch authorized by the user when publishing.
 
 ## Ownership and scope
 
@@ -16,16 +22,16 @@
 ## Save and asset safety
 
 - Personal Unreal saves live in `Unreal/Saved/QuestProfiles`. The terminal normally uses `~/.quest`. Use only isolated test accounts. Never reset or delete either save tree, or commit profiles, imported accounts, local preferences, logs or raw frame sequences. [Import behavior](Unreal/IMPORTING.md) must preserve the original account and terminal files.
-- Edit Blender projects and current FBX files under `Unreal/Art/Sculpt`. Generators overwrite exports. Preserve hand edits first, run Blender in a separate background process and scope imports with `QUEST_FIGURE`. Playable assets live in `Unreal/Content`. Earlier studies and backups live outside Content.
+- Read [the build guide](Unreal/BUILD.md) before changing art. Edit the generators and source inputs. Run `./Unreal/play.sh --build` with the editor closed. Make a separate copy before hand-editing any generated file. An intentional hand-authored asset must become a tracked input with a tested build recipe. Do not overwrite or discard unknown work.
 - Keep the painterly, readable Warcraft III reference direction with original Quest art. Review full-body motion, contact, grip, equipment changes and scene transitions at gameplay scale. Use representative clips for reviews.
-- Track `.blend`, `.fbx` and `.mp4` via Git LFS. Keep selected films under `Unreal/Progress/Clips`, report stills under `Unreal/Progress/Images` and temporary rendering under `Unreal/Saved`.
+- Commit original inputs only. Leave generated Blender, FBX, Unreal packages, clips, review ZIPs and caches local. Treat earlier checkouts and review archives as irreplaceable until verified. Use a shallow checkout and never clear Saved or run a blanket clean.
 
 ## Verify and record each milestone
 
 1. Follow the [push checks](README.md#what-a-green-check-means) for code and asset changes. For engine changes also run `./Unreal/play.sh --check` and inspect the screenshots under `Unreal/Saved/Screenshots/MacEditor`. Use `python3 -B Unreal/Tools/check_rigs.py` after model or animation changes. Run targeted [viewport or progression tests](Unreal/PLAYTEST.md) for the affected path.
-2. Update the relevant feature in the report. Use `python3 -B Unreal/Tools/progress.py note --help` for the milestone command. Include what changed, the tests actually run, limitations and where to resume. Keep prior evidence and add screenshots or clips when useful. Distinguish an animatic, a simulated test and a live Unreal capture.
-3. Run `python3 -B Unreal/Tools/progress.py check --media` with downloaded movies. Use `check` alone for metadata-only work without media. Verify affected links. Regenerate a portable snapshot with `export` when needed. The generated ZIP stays local.
-4. Review `git diff --check`, `git diff --cached --stat` and `git status -sb`. Include the corresponding sources, exports and report evidence. State which checks ran locally, which ran on GitHub and what still needs review.
+2. For a reviewable milestone, add evidence to the local report. See `python3 -B Unreal/Tools/progress.py note --help` and use `--issue NUMBER` to link the GitHub discussion. Include what changed, the tests actually run and their limitations. Keep prior evidence and add screenshots or clips when useful. Distinguish an animatic, a simulated test and a live Unreal capture.
+3. Run `python3 -B Unreal/Tools/progress.py check --media` with a full local archive. Use `check` alone for metadata-only work without media. Verify affected links. Regenerate a portable snapshot with `export` when needed. The generated ZIP stays local.
+4. Review `git diff --check`, `git diff --cached --stat` and `git status -sb`. Include the corresponding sources and review notes. Verify that no generated files are staged. State which checks ran locally, which ran on GitHub and what still needs review.
 
 ## Monitor every push
 

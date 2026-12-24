@@ -1,4 +1,5 @@
 #include "Challenges.h"
+#include "Enamel.h"
 #include "CanvasItem.h"
 #include "Engine/Font.h"
 #include "GlobalRenderResources.h"
@@ -87,6 +88,16 @@ P Board::Pair(const TCHAR *K, P Missing) const
     const auto &V = L(K);
     return V.Num() >= 2 ? P(V[0]->AsNumber(), V[1]->AsNumber()) : Missing;
 }
+void Board::Tile(const FTexture *Texture, P Center, double Width, P TopLeft, P BottomRight)
+{
+    Flush();
+    const P Size(Width * Scale, Width * Scale);
+    FCanvasTileItem Item(Origin + Center * Scale - Size * .5, Texture, Size, TopLeft, BottomRight,
+                         A(C::White, Coverage));
+    Item.BlendMode = SE_BLEND_Translucent;
+    Canvas->DrawItem(Item);
+}
+
 void Board::Flush()
 {
     if (!Batch.Num())
@@ -218,8 +229,8 @@ void Board::Text(const FString &Message, double X, double Y, double Size, C Ink,
     if (Message.IsEmpty() || Ink.A < .01)
         return;
     Flush();
-    FSlateFontInfo Font(Face, FMath::Max(1, FMath::RoundToInt(Size * .75 * Scale)),
-                        Bold ? TEXT("Bold") : TEXT("Regular"));
+    auto Font = QuestEnamel::Typeface(Face, Message, FMath::Max(1, FMath::RoundToInt(Size * .75 * Scale)),
+                                      Bold, Size >= 26);
     Font.LetterSpacing = Tracking;
     Lettering Caption(Origin + P(X, Y) * Scale, FText::FromString(Message), Font, Ink);
     if (Max > 0)
@@ -236,8 +247,8 @@ void Board::Text(const FString &Message, double X, double Y, double Size, C Ink,
 
 double Board::TextWidth(const FString &Message, double Size, bool Bold) const
 {
-    FSlateFontInfo Font(Face, FMath::Max(1, FMath::RoundToInt(Size * .75 * Scale)),
-                        Bold ? TEXT("Bold") : TEXT("Regular"));
+    auto Font = QuestEnamel::Typeface(Face, Message, FMath::Max(1, FMath::RoundToInt(Size * .75 * Scale)),
+                                      Bold, Size >= 26);
     return Lettering(P::ZeroVector, FText::FromString(Message), Font, Ivory).Width() / Scale;
 }
 
@@ -269,77 +280,6 @@ double Board::Wrap(const FString &Message, double X, double Y, double Size, C In
     return Y;
 }
 
-void Board::Frame(double X, double Y, double W, double H, C Edge)
-{
-    for (int I = 0; I < 3; ++I)
-    {
-        const double E = 10 - 4 * I;
-        const C Metal = I == 0 ? Coal : I == 1 ? Edge : Dye(0x422637);
-        Box(X - E, Y - E, W + 2 * E, 4, Metal);
-        Box(X - E, Y + H + E - 4, W + 2 * E, 4, Metal);
-        Box(X - E, Y - E, 4, H + 2 * E, Metal);
-        Box(X + W + E - 4, Y - E, 4, H + 2 * E, Metal);
-    }
-    for (int SX : {-1, 1})
-        for (int SY : {-1, 1})
-        {
-            const P Corner(SX == 1 ? X : X + W, SY == 1 ? Y : Y + H);
-            const P U(SX, 0), V(0, SY);
-            Tri(Corner - U * 8 - V * 8, Corner + U * 30 - V * 8, Corner - U * 8 + V * 30, Dye(0x533022), Edge,
-                Brass);
-            Stroke(Corner + U * 39 - V * 6, Corner - U * 6 - V * 6, Sun, 2);
-            Stroke(Corner - U * 6 + V * 38, Corner - U * 6 - V * 6, Sun, 2);
-            Stroke(Corner + U * 22 - V * 7, Corner - U * 7 + V * 22, Coal, 2);
-            Gem(Corner, 9, 9, Night);
-            Gem(Corner, 5, 5, Edge);
-        }
-}
-void Board::Gauge(double X, double Y, double W, double H, double Part, C Ink)
-{
-    Box(X - 2, Y - 2, W + 4, H + 4, Dye(0x594237));
-    Box(X - 1, Y - 1, W + 2, H + 2, Coal);
-    const double Fill = W * FMath::Clamp(Part, 0., 1.);
-    Fade(X, Y, Fill, H, Ink, Mix(Ink, Night, .5));
-    if (Fill > 2)
-        Box(X, Y, Fill, 1, A(Ivory, .78));
-}
-void Board::Focus(P Center, double W, double H, C Ink)
-{
-    for (int I : {-1, 1})
-        for (int J : {-1, 1})
-        {
-            const P Q = Center + P(I * W * .5, J * H * .5);
-            for (auto T : {P(-I, 0), P(0, -J)})
-            {
-                const double S = FMath::Min(W, H) * .32;
-                Stroke(Q - T * 2, Q + T * S, Coal, 7);
-                Stroke(Q - T * 1.4, Q + T * S, Ink, 3.5);
-            }
-        }
-}
-void Board::Medal(P Center, double R, C Ink)
-{
-    Light(Center, R * 1.55, R * 1.55, A(Ink, .21));
-    for (int I = 0; I < 16; ++I)
-    {
-        double U = I * Tau / 16;
-        Tri(Center + Ray(U) * R * (I % 4 == 0 ? 1.23 : 1.07), Center + Ray(U - .16) * R * .86,
-            Center + Ray(U + .16) * R * .86, Brass, Sun, Brass);
-    }
-    Disc(Center, R, Coal, 56);
-    Ring(Center, R * .97, Brass, R * .07, 56);
-    Arc(Center, R * .97, 3.41, 5.43, Sun, R * .05, 28);
-    Disc(Center, R * .84, Mix(Ink, Coal, .87), 48);
-    Light(Center + P(0, -R * .5), R * .6, R * .48, A(Ink, .26));
-    Ring(Center, R * .8, A(Ink, .36), 1.3, 48);
-}
-void Board::Rule(double X, double Y, double W)
-{
-    const P H(X + W * .5, Y);
-    Line(X, Y, H.X - 11, Y, A(Brass, .67), 1.4);
-    Line(H.X + 11, Y, X + W, Y, A(Brass, .67), 1.4);
-    Gem(H, 6, 5, Sun);
-}
 void Board::Mark(double X, double Y, double W, const FString &Label, const FString &Value, C Ink)
 {
     Text(Label.ToUpper(), X, Y, 16, Mute, false, true, W * .53, 72);
@@ -392,16 +332,13 @@ void Board::Keys(const TArray<TPair<FString, FString>> &Items, const TArray<FStr
         const double X = Split - (KeyW + FMath::Min(W * .41, Prompt.Value.Len() * 10.) + 15) * .5, Y = 842;
         const bool Dim = Unavailable.Contains(Prompt.Key);
         const bool Primary = !Dim && (B(TEXT("waiting")) || I == 0);
-        const C StrokeColor = Dim ? Dye(0x394359) : Primary ? Sun : Brass;
-        Fade(X - 2, Y - 20, KeyW + 4, 42, StrokeColor, Dim ? Night : Dye(0x6a4426));
-        Fade(X, Y - 18, KeyW, 36, Dye(0x32465c), Dye(0x101727));
-        Box(X + 2, Y - 17, KeyW - 4, 2, A(Ivory, .19));
+        QuestEnamel::Keycap(*this, X, Y, KeyW, Primary, Dim);
         Text(Prompt.Key, X + KeyW * .5, Y, 18,
-             Dim       ? Dye(0x8e9cac)
+             Dim       ? Dye(0x9baec1)
              : Primary ? Sun
                        : Ivory,
              true, true, KeyW - 9);
-        Text(Prompt.Value, X + KeyW + 13, Y, 19, Dim ? Dye(0x7e92a7) : Mute, false, false, W - KeyW - 19);
+        Text(Prompt.Value, X + KeyW + 13, Y, 19, Dim ? Dye(0x8fa1b7) : Mute, false, false, W - KeyW - 19);
     }
 }
 // Break at an award boundary, never a comma inside a number. Use the
@@ -412,10 +349,7 @@ void Board::RewardText(const FString &Amount, double X, double Y, double Size, d
     const int Split = Amount.Find(TEXT(", +"), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
     if (Split != INDEX_NONE)
     {
-        const FSlateFontInfo Font(Face, FMath::Max(1, FMath::RoundToInt(Size * .75 * Scale)), TEXT("Bold"));
-        const auto Measure = [&](const FString &Part) {
-            return Lettering(P::ZeroVector, FText::FromString(Part), Font, Ink).Width();
-        };
+        const auto Measure = [&](const FString &Part) { return TextWidth(Part, Size, true) * Scale; };
         if (Measure(Amount) > Width * Scale)
         {
             const int First = Amount.Find(TEXT(", +"));
@@ -505,13 +439,7 @@ void Board::Header(const FString &Hint)
         double Y = FMath::Fmod(I * 197.88 + 933. - FMath::Fmod(Now * (2 + I % 7), 900.), 900.);
         Disc({X, Y}, .7 + (I % 4) * .26, A(Sun, .17 + .13 * sin(Now * 1.8 + 9 * I)), 7);
     }
-    Box(0, 0, 1600, 4, Brass);
-    Box(0, 895, 1600, 5, Brass);
-    Line(67, 123, 1533, 123, A(Brass, .68), 1.5);
-    Line(67, 788, 1533, 788, A(Brass, .68), 1.5);
-    for (int I : {0, 1})
-        for (int J : {0, 1})
-            Gem({67 + 1466. * I, 123 + 665. * J}, 8, 6, Sun);
+    QuestEnamel::TrialRails(*this);
     const FString Name = S(TEXT("name"));
     Text(Hint.ToUpper(), 81, 39, 15, Accent, false, true, 756, 174);
     Text(Name, 79, 81, 40, Ivory, false, true, 804);
@@ -627,8 +555,7 @@ void Board::Finish()
                 {
                     const double KeyX = 918. + I * 298.;
                     const C Edge = I ? Ruby : Sun;
-                    Fade(KeyX, 820, 114, 44, Edge, Brass);
-                    Fade(KeyX + 2, 822, 110, 40, Dye(0x32465c), Night);
+                    QuestEnamel::Keycap(*this, KeyX + 2, 842, 110, I == 0, false);
                     Text(I ? TEXT("Esc") : TEXT("Space"), KeyX + 57, 842, 19, Edge, true);
                     Text(I ? TEXT("Forfeit") : TEXT("Resume"), KeyX + 133, 842, 23, Ivory);
                 }
@@ -641,7 +568,7 @@ void Board::Finish()
         Text(TEXT("Forfeit this challenge?"), 800, 407, 39, Ivory, true);
         Text(TEXT("Your attempt will end without a reward."), 800, 464, 23, Mute, true, false, 609);
         Rule(531, 507, 538);
-        Text(TEXT("[Esc]  Confirm       [Any other key]  Resume"), 800, 552, 20, Sun, true, true, 632);
+        QuestEnamel::Prompts(*this, TEXT("[Esc]  Confirm       [Any other key]  Resume"), 800, 552, 20, Sun, true, 632);
         return;
     }
     const bool Won = Result == TEXT("Win"), Draw = Result == TEXT("Draw");
@@ -880,8 +807,7 @@ void Board::Finish()
                                : Won   ? TEXT("Claim reward")
                                        : TEXT("Return to the road");
         const double KeyX = Action.Len() > 13 ? 654. : 682.;
-        Fade(KeyX, 820, 98, 44, Sun, Brass);
-        Fade(KeyX + 2, 822, 94, 40, Dye(0x32465c), Night);
+        QuestEnamel::Keycap(*this, KeyX + 2, 842, 94, true, false);
         Text(TEXT("Enter"), KeyX + 49, 842, 20, Sun, true);
         Text(Action, KeyX + 116, 842, 22, Ivory);
     }

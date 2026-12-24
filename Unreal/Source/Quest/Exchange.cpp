@@ -222,7 +222,7 @@ void Price(Board &B)
     else if (B.N(TEXT("slot")) > 0)
         B.Text(FString::Printf(TEXT("SIGIL SLOT   %.0f"), B.N(TEXT("slot"))), 343, 669, 19, Sun, true, true,
                380, 99);
-    B.Text(B.S(TEXT("warning")), 342, 748, 19, Ruby, true, true, 493);
+    B.Text(B.S(TEXT("warning")), 342, 748, 19, Mix(Ruby, Ivory, .22), true, true, 493);
 }
 void Settle(Board &B, const View &V)
 {
@@ -306,8 +306,8 @@ void Services(Board &B, bool Slots, bool Time)
         const bool Pick = V->GetBoolField(TEXT("selected")), Enabled = V->GetBoolField(TEXT("enabled"));
         const int Index = Slots ? 2 : Time ? 1 : FMath::Min(3, I);
         const C Ink = Enabled ? Tints[Index] : Dye(0x95a4b5);
-        B.Fade(X, Y, W, H, Pick ? Mix(Ink, Night, .78) : Dye(0x1b2c41),
-               Pick ? Mix(Ink, Night, .92) : Dye(0x0d1423));
+        B.Fade(X, Y, W, H, Pick ? Mix(Ink, Night, Enabled ? .82 : .91) : Dye(0x1b2c41),
+               Pick ? Mix(Ink, Night, .96) : Dye(0x0d1423));
         B.Line(X, Y, X + W, Y, A(Ink, Pick ? .86 : .26), 1.6);
         B.Line(X, Y + H, X + W, Y + H, A(Ink, Pick ? .67 : .22), 1.6);
         if (Pick)
@@ -328,7 +328,8 @@ void Services(Board &B, bool Slots, bool Time)
         const FString Line = Value.IsEmpty() ? Reason : Value;
         B.Text(V->GetStringField(TEXT("label")), X + 124, Mid - (Line.IsEmpty() ? 0 : 14), Slots ? 22 : 26,
                Enabled ? Ivory : Mute, false, true, 349);
-        B.Text(Line, X + 124, Mid + 17, 18, Value.IsEmpty() ? Ruby : Ink, false, false, 348);
+        B.Text(Line, X + 124, Mid + 17, 18, Value.IsEmpty() ? Mix(Ruby, Ivory, .24) : Ink,
+               false, false, 348);
         if (Id >= 0)
         {
             B.Gem({X + 481, Mid}, 25, 31, Abyss);
@@ -339,7 +340,7 @@ void Services(Board &B, bool Slots, bool Time)
             B.Text(V->GetStringField(TEXT("action")), X + 589, Mid, 18, Pick ? Sun : Mute, true, true, 107);
         double N = 0;
         if (V->TryGetNumberField(TEXT("cost"), N))
-            B.Text(Amount(N) + TEXT(" SG"), X + 731, Mid, 20, Pick ? Ink : Mute, true, true, 156);
+            B.Text(Amount(N) + TEXT(" SG"), X + 731, Mid, 20, Pick && Enabled ? Ink : Mute, true, true, 156);
         else if (!Time && !Slots)
             B.Text(TEXT("Choose"), X + 731, Mid, 18, Mute, true);
     }

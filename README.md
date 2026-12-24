@@ -4,69 +4,64 @@
 [![Unreal Engine 5.9](https://img.shields.io/badge/Unreal%20Engine-5.9-242933?logo=unrealengine&logoColor=white)](Unreal/Quest.uproject)
 [![C++](https://img.shields.io/badge/C%2B%2B-00599C?logo=cplusplus&logoColor=white)](Unreal/Source/Quest)
 [![Rust](https://img.shields.io/badge/Rust-292524?logo=rust&logoColor=white)](Unreal/Bridge)
-[![Blender](https://img.shields.io/badge/Blender-E87D0D?logo=blender&logoColor=white)](Unreal/Art/Sculpt)
+[![Blender](https://img.shields.io/badge/Blender-E87D0D?logo=blender&logoColor=white)](Unreal/Tools/build_figures.py)
 [![macOS](https://img.shields.io/badge/macOS-171717?logo=apple&logoColor=white)](Unreal/README.md#start-playing)
 
 A 2.5D incremental RPG built in Unreal Engine 5.9. Rowan fights automatically while you choose when to prestige, build up Haven, send expeditions into the Deep and weave the patterns that unlock the Vessel. [Quest](https://github.com/stphung/quest) supplies the original Rust rules and progression.
 
-![Rowan faces a Flower Serpent under the castle in Sunny Fields](Unreal/Progress/Images/Standalone-Field.jpg)
+| Sunny Fields | Fishing | Dungeon |
+| --- | --- | --- |
+| ![An early battle](https://raw.githubusercontent.com/stphung/quest-unreal/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Progress/Images/Baseline-Scene1_1.jpg) | ![Fishing at the pond](https://raw.githubusercontent.com/stphung/quest-unreal/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Progress/Images/Baseline-Fishing.jpg) | ![Exploring a dungeon](https://raw.githubusercontent.com/stphung/quest-unreal/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Progress/Images/Baseline-Dungeon.jpg) |
 
-| Fishing at Moonlit Bay | Exploring a dungeon |
-| --- | --- |
-| ![Rowan at Moonlit Bay](Unreal/Progress/Images/moon.jpg) | ![An Act I dungeon room](Unreal/Progress/Images/pit.jpg) |
-| **Combat at Storm Citadel** | **Nine Men’s Morris** |
-| ![Battle at Storm Citadel](Unreal/Progress/Images/duel.jpg) | ![The Millkeeper challenge in the Unreal playtest](Unreal/Progress/Images/victory-Morris-2.jpg) |
+*These are pre-remaster captures from the [earlier release](https://github.com/stphung/quest-unreal/tree/6183a83cbe5f25bd6319a76516f551cd69cb5987). For the current art, [render a repeatable scene](Unreal/PLAYTEST.md#recreate-the-remaster-review) or open the full local review.*
 
-**Current milestone** · Act I is playable on macOS through the dock. The departure film is paused at Animatic 06 while the art is remastered. The Act II design and ongoing terminal support beyond Act I are open questions.
+**Current milestone** · Act I is playable on macOS through the dock. The [Act I remaster](https://github.com/stphung/quest-unreal/issues/2) is ready for art review. The departure film is paused at Animatic 06. The Act II design and ongoing terminal support beyond Act I are open questions.
+
+[GitHub Issues](https://github.com/stphung/quest-unreal/issues) is the source of truth for current work. Browse [In progress](https://github.com/stphung/quest-unreal/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22In%20progress%22), [Not started](https://github.com/stphung/quest-unreal/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22Not%20started%22) or [Set aside](https://github.com/stphung/quest-unreal/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22Set%20aside%22). The local report collects screenshots, videos and playtest results.
 
 [Controls](Unreal/README.md#controls) · [Import a terminal hero](Unreal/IMPORTING.md) · [Playtest guide](Unreal/PLAYTEST.md) · [Working with agents](AGENTS.md)
 
 ## Get the project
 
-For a Mac playtest, install Git LFS, Unreal Engine 5.9, Xcode with Metal, and Rust with Cargo. Set `UE_ROOT` if the engine is outside `/Users/Shared/Epic Games/UE_5.9`.
-
-The first option downloads the imported Unreal assets needed to play and skips about 3 GiB of editable art and video. The screenshots and progress report remain available.
+Use a Mac with Unreal Engine 5.9, Xcode and Metal, Rust with Cargo, Python 3.10 or newer, and Blender 5.3.1. The first run compiles the game, runs Blender in the background and imports the results into Unreal. Allow time for shader compilation. Open the project through the launcher so that the assets exist before the game starts.
 
 ```sh
-git lfs install
-GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/stphung/quest-unreal.git
+git clone --depth 1 https://github.com/stphung/quest-unreal.git
 cd quest-unreal
-git submodule update --init QuestCore
+git submodule update --init --depth 1 QuestCore
+./Unreal/play.sh --build
 ./Unreal/play.sh
 ```
 
-To update this lightweight checkout, use `GIT_LFS_SKIP_SMUDGE=1 git pull --ff-only`, then `git submodule update --init QuestCore`. The optional Quest wiki is unnecessary for play.
+`--build` stops before opening the game. You can skip that line to build and launch together. For custom installations, set `UE_ROOT` to the folder containing `Engine` and `BLENDER` to the Blender executable. The defaults are `/Users/Shared/Epic Games/UE_5.9` and `/Applications/Blender.app/Contents/MacOS/Blender`.
 
-### Download art and video as needed
+Keep the checkout shallow to skip the old binary history. The current source tree needs no Git LFS downloads. For updates run `git pull --ff-only`, then `git submodule update --init --depth 1 QuestCore`. The optional wiki is unnecessary. When moving from the older binary checkout, **keep a separate copy of any hand edits, films, stills and profiles before switching**. A new clone in a different folder keeps existing files safe.
 
-Choose the relevant command in the checkout. Git LFS reuses objects that are already present.
+### What the build creates
 
-```sh
-# Editable Blender projects and current FBX exports
-git lfs pull --include="Unreal/Art/Sculpt/**"
+| Input kept in Git | Created locally |
+| --- | --- |
+| QuestCore pin, Rust bridge, lockfile and Unreal C++ | Mac library and QuestEditor module |
+| [Blender model generators](Unreal/Tools/build_figures.py) | Three editable Blender scenes and 284 FBX files, then 284 Unreal meshes with skeletons |
+| [Armor and weapon geometry](Unreal/Source/Quest/Traveler.cpp) and [portrait renderer](Unreal/Tools/equipment_atlas.py) | Inventory illustrations for 33 items |
+| Paint generators, material scripts and shaders | Terrain, sunlight and armory maps plus six Unreal materials |
+| Font and license, replay inputs, storyboard, film renderer and original audio | Optional captures and review exports, separate from the game build |
 
-# Movies for the local progress report
-git lfs pull --include="Unreal/Progress/Clips/**"
-
-# Everything in the current revision, including the six cinematic drafts
-git lfs pull
-```
-
-[GitHub counts LFS downloads against the repository owner’s allowance](https://docs.github.com/en/billing/concepts/product-billing/git-lfs). Each new version of a binary uses its full size in storage. Commit the sources and final evidence for a milestone. Keep scratch renders and generated report ZIPs local.
+See [the build guide](Unreal/BUILD.md) for cache locations, repairs and adding hand-authored art. Older reports and videos remain separate from the build. A source checkout opens the review notes and test results. The full archive adds playback.
 
 - [Play and controls](Unreal/README.md) covers launching, equipment, travel and menus.
-- Open [Progress.html](Unreal/Progress.html) locally to watch recordings and see which features need work. [Playtesting](Unreal/PLAYTEST.md) explains verification and how to record a milestone.
+- Open [Progress.html](Unreal/Progress.html) locally to review recordings and test results for each milestone. [Playtesting](Unreal/PLAYTEST.md) explains verification and how to record a milestone.
 - [Continuing a terminal save](Unreal/IMPORTING.md) explains how to copy a roster. Back up `Unreal/Saved/QuestProfiles` separately. These private files stay on the player's machine. The terminal and Unreal rosters progress independently.
 
 ## What a green check means
 
-[Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml) runs on a Mac for every branch push and pull request. It matches Blender exports to Unreal meshes and skeletons, checks the report and Git LFS pointers, runs the Rust bridge tests, and loads the built library. A disposable hero opens Achievements through Unreal’s input interface, advances through combat, saves, resumes and tests terminal roster imports.
+[Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml) runs on a Mac for every branch push and pull request. It checks all equipment names and fittings against Quest, compares all model definitions to the encounter roster and planned Unreal assets, checks recorded inputs and tests cache recovery, runs the Rust bridge tests, and loads the built library. A disposable hero opens Achievements through Unreal’s input interface, advances through combat, saves, resumes and tests terminal roster imports.
 
 Run the same core checks from the project root with Python 3.10 or newer, Node.js and Rust installed.
 
 ```sh
-git lfs fsck --pointers
 python3 -B Unreal/Tools/check_project.py
+python3 -B -m unittest discover -s Unreal/Tools -p 'test_*.py'
 node --check Unreal/Progress/report.js
 node --check Unreal/Progress/status.js
 bash -n Unreal/play.sh
@@ -75,29 +70,22 @@ cargo build --locked --manifest-path Unreal/Bridge/Cargo.toml
 python3 -B Unreal/Tools/check_session.py
 ```
 
-The hosted check skips multi-gigabyte downloads of source art and footage. Run `./Unreal/play.sh --check` and `python3 -B Unreal/Tools/check_rigs.py` on an Unreal-equipped Mac to exercise the actual editor and imported rigs. Run `python3 -B Unreal/Tools/progress.py check --media` with FFmpeg installed to verify playback metadata. Full progression runs and longer randomized matches have [separate commands](Unreal/PLAYTEST.md).
+Hosted checks run without Blender or Unreal. Run `./Unreal/play.sh --check` and `python3 -B Unreal/Tools/check_rigs.py` on an Unreal-equipped Mac to exercise the actual editor and imported rigs. Run `python3 -B Unreal/Tools/progress.py check --media` with FFmpeg installed to verify playback metadata. Full progression runs and longer randomized matches have [separate commands](Unreal/PLAYTEST.md).
 
 ## Working across the two repositories
 
 `QuestCore` is a Git submodule pinned to the tested Quest commit. [The bridge](Unreal/Bridge/Presentation/lib.rs) reads those Rust modules directly. [Its build script](Unreal/Bridge/build.rs) also draws rules and display data from the terminal code. An upstream change only enters this build when the pin moves.
 
-Make shared rules changes in Quest first. Push the revision there, check it out in `QuestCore`, then run the [bridge and Unreal checks](Unreal/README.md#verify-a-change). Review the change with `git diff --submodule=log`, stage `QuestCore` and commit the new pin with any matching presentation changes here. Keep Unreal code, assets and report updates in this repository.
+Make shared rules changes in Quest first. Push the revision there, check it out in `QuestCore`, then run the [bridge and Unreal checks](Unreal/README.md#verify-a-change). Review the change with `git diff --submodule=log`, stage `QuestCore` and commit the new pin with any matching presentation changes here. Keep Unreal code, original inputs and review notes in this repository.
 
 The original Unreal work was developed on Quest's `codex/act1-meadow` branch at `2a364cbb21928eef664cc6b9b71e4ca09e351b3e`. This repository keeps the 137 commits affecting the Unreal project and its [design notes](openspec/changes/act1-meadow) with independent commit IDs. The initial Quest pin is [0096791](https://github.com/stphung/quest/commit/00967914f460da50d9c580a322d49aab9e436bb3).
 
 ## Art and film
 
-![Animatic 06 showing the Vessel leaving the cradle](Unreal/Progress/Images/Quest-Departure-06-7.jpg)
+![Animatic 06 showing the Vessel leaving the cradle](https://raw.githubusercontent.com/stphung/quest-unreal/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Progress/Images/Quest-Departure-06-7.jpg)
 
-*The Vessel clears the cradle in Animatic 06. This shot is from the cinematic study. The in-game launch is still in preproduction.*
+*The Vessel clears the cradle in Animatic 06. The playable game still ends at the dock.*
 
-| Work | Where to start |
-| --- | --- |
-| Act I visual direction | Open the [remaster plan](Unreal/Progress/Remaster.html) locally for Rowan’s model inspection, paired attack frames and proposed milestones. |
-| Editable Blender projects and 284 FBX exports | [Art/Sculpt](Unreal/Art/Sculpt) contains Meadow, Bestiary, StormLeviathan and Study. Commit hand edits before running a generator. |
-| Imported game assets and art tools | [Content](Unreal/Content) and [Tools](Unreal/Tools). Use the [import instructions](Unreal/README.md#review-the-visuals) to reimport a specific figure. |
-| Original art passes | [History](Unreal/Art/History) keeps reference screenshots, the previous Rowan export and older mesh revisions outside the playable assets. |
-| Animation studies and gameplay footage | [Art/Studies](Unreal/Art/Studies) and [Progress/Clips](Unreal/Progress/Clips). The progress report links the selected takes. |
-| Act I finale | [Storyboard](Unreal/Progress/Storyboard.html), [early staging](Cinematics/Quest-Ignition.html), [all six cuts](Cinematics) and [editable draft, score and resume notes](Cinematics/Departure-06). |
-
-Git LFS stores the Blender, FBX and MP4 files alongside the code. Open the HTML pages from a checkout with the media downloaded. The draft renderer has its own history, preserved through the `departure-06-draft` tag. The report also includes a self-contained [source archive](Unreal/Progress/Sources/Quest-Departure-06.zip) for offline reviews.
+- [Art review](https://github.com/stphung/quest-unreal/issues/2) covers Rowan, gear, enemies, zones and challenge boards. The [replay inputs](Unreal/Review/Remaster) let you reproduce the staged stills and footage.
+- [Model and equipment workflow](Unreal/BUILD.md) describes how the scripts generate the current artwork. [Earlier studies](Unreal/Art/History/README.md) document the previous passes.
+- [Storyboard](Unreal/Progress/Storyboard.html) and [Animatic 06](Cinematics/Departure-06) contain the staging, renderer, score and resume notes. The [draft tag](https://github.com/stphung/quest-unreal/tree/departure-06-draft) preserves the historical sources. [Issue #3](https://github.com/stphung/quest-unreal/issues/3) tracks the cinematic.

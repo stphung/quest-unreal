@@ -1,0 +1,58 @@
+# Building Act I from source
+
+Start in the root of `quest-unreal` with the editor closed. The Mac launcher needs Unreal Engine 5.9, Xcode with Metal, Rust and Cargo, Python 3.10 or newer and Blender 5.3.1. Use [the shallow clone instructions](../README.md#get-the-project) on a new machine. On the first build Cargo may need to download dependencies.
+
+```sh
+git submodule update --init --depth 1 QuestCore
+python3 -B Unreal/Tools/check_project.py
+./Unreal/play.sh --build
+python3 -B Unreal/Tools/check_project.py --built
+./Unreal/play.sh --check
+```
+
+The first check reads only tracked inputs and the pinned Quest rules. The launcher builds the Rust library and QuestEditor, then prepares all playable art. `--build` finishes before any hero is loaded. `--built` verifies all cached hashes. `--check` runs the editor game offscreen with disposable data. Run `./Unreal/play.sh` to play. A packaged application and Steam installers are separate milestones.
+
+## Where each asset comes from
+
+| What you want to edit | Source | Local result |
+| --- | --- | --- |
+| Hero, boar, hare | [sculpt.py](Tools/sculpt.py), [rowan.py](Tools/rowan.py), [meadow_beasts.py](Tools/meadow_beasts.py) | Meadow.blend and three FBX files |
+| Other encounter models | [bestiary.py](Tools/bestiary.py) and [its sculpting modules](Tools/bestiary) | Bestiary.blend and 280 FBX files |
+| Story creature | [storm_leviathan.py](Tools/storm_leviathan.py) and shared sculpting modules | StormLeviathan.blend and one FBX file |
+| Wearable gear and held weapons | [Traveler.cpp](Source/Quest/Traveler.cpp), [Armory.h](Source/Quest/Armory.h), [equipment_atlas.py](Tools/equipment_atlas.py) | Game geometry and 33 inventory portraits on one sheet |
+| Terrain and sunlight | [paint_tile.cpp](Tools/paint_tile.cpp), [sunbreak.cpp](Tools/sunbreak.cpp) | Fieldwork.tga and Sunbreak.tga |
+| Materials and textures | [surface builder](Tools/import_surfaces.py), material scripts and `.ush` shaders | Six materials and three texture assets |
+| Level layout, lighting and animation | [Quest runtime](Source/Quest) and [render settings](Config) | Built by the game at runtime |
+
+The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
+
+### Local files
+
+- Open `Unreal/Saved/SourceBuild/Art/Sculpt` for the generated Blender scenes and exports. Generated paint and inventory maps are under `Unreal/Saved/SourceBuild/Art/Surfaces`.
+- Meshes and skeletons appear under `Unreal/Content/Figures` and `Unreal/Content/Legends`. The generated materials and textures sit directly under `Unreal/Content`. The font and its license remain tracked.
+- Logs and `manifest.json` are in `Unreal/Saved/SourceBuild`. The manifest records recipe versions, input hashes, tool versions and output hashes. A normal launch checks metadata first. An explicit `--built` check hashes every output.
+- Rebuilds stage and validate outputs before installation. A newly discovered or edited generated file is moved to `Unreal/Art/Preserved/Build-…` before replacement. The older `Unreal/Art/Sculpt` and `Unreal/Art/Surfaces` folders are left alone. Preserve your own edits separately before changing branches.
+- **Never clear the whole Saved folder.** `Unreal/Saved/QuestProfiles` contains real players. Logs, recordings, build caches and local backups stay outside Git.
+
+## Change and repair
+
+1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating Rowan rebuilds the three Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is imported with its partner from the local FBX. The rest of the bestiary stays in place.
+2. For suspected corruption run `python3 -B Unreal/Tools/build_art.py --verify`. To force all art after compiling the latest project, use `python3 -B Unreal/Tools/build_art.py --force`. Keep the editor closed while replacing packages.
+3. Check the bindings and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). Use a fresh Blender background process.
+
+```sh
+python3 -B Unreal/Tools/check_rigs.py
+"${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}" \
+  --background --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python Unreal/Tools/check_bindings.py
+```
+
+To inspect just one library in a new folder without touching a build, run `python3 -B Unreal/Tools/build_figures.py /tmp/QuestMeadowStudy --group Meadow`. Choose a new directory if the path already exists.
+
+### Adding original assets
+
+A generated model can contain a new hand edit that its Python source cannot reproduce. Save such work separately, then either transfer the change into the generator or give the original file a tracked source location, explicit import recipe, dependency check and clean-build test. Review the storage plan for any large authored file before publishing. Keep hand-authored levels, Blueprints and textures outside the named generated paths. Do not silently ignore all of Content.
+
+## Review material
+
+[GitHub Issues](https://github.com/stphung/quest-unreal/issues) tracks work. [Progress.html](Progress.html) contains milestone notes and test results. The original machine and complete offline exports also have historical captures. Copy a full report separately to review past footage on another computer. The [recorded scenes](Review/Remaster) reproduce selected takes from the new build. Generated art can match the original even when binary timestamps, editor identifiers or embedded paths differ. Compare rigs, framing and rendered output for visual changes.

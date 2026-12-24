@@ -1,0 +1,133 @@
+"""Build the playable model libraries from Python in a clean Blender workspace."""
+import argparse
+import ast
+from contextlib import nullcontext
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+
+_SCRIPTS = {"Meadow": "sculpt.py", "Bestiary": "bestiary.py",
+            "StormLeviathan": "storm_leviathan.py"}
+GROUPS = tuple(_SCRIPTS)
+
+
+def _groups(group):
+    if group is None:
+        return GROUPS
+    if group not in GROUPS:
+        raise ValueError(f"Unknown model library {group!r}")
+    return (group,)
+
+
+def sources(tools: Path, group=None) -> list[Path]:
+    """Inputs relative to the same Tools directory, suitable for cache keys."""
+    groups = _groups(group)
+    files = [tools / _SCRIPTS[g] for g in groups]
+    if "Meadow" in groups:
+        files += [tools / "rowan.py", tools / "meadow_beasts.py"]
+    library = tools / "bestiary"
+    if "Bestiary" in groups:
+        files.extend(library.glob("*.py"))
+    else:
+        shared = ["__init__", "skin", "varnish", "bloom", "gouache"]
+        if "StormLeviathan" in groups:
+            shared.append("astral")
+        files.extend(library / (module + ".py") for module in shared)
+    return sorted(files)
+
+
+def _registry(path, variable):
+    """Read literal model keys without importing bpy or evaluating builders."""
+    tree = ast.parse(path.read_bytes(), filename=str(path))
+    for stmt in tree.body:
+        if (isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Dict)
+                and any(isinstance(t, ast.Name) and t.id == variable for t in stmt.targets)):
+            entries = {}
+            for key, value in zip(stmt.value.keys, stmt.value.values):
+                name = ast.literal_eval(key)
+                if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name):
+                    raise ValueError(f"Invalid model name {name!r} in {path}")
+                if name in entries:
+                    raise ValueError(f"Duplicate model {name} in {path}")
+                entries[name] = value
+            return entries
+    raise ValueError(f"Missing {variable} registry in {path}")
+
+
+def names(tools: Path, group=None) -> set[str]:
+    """Model stems, also available to source checks without Blender installed."""
+    groups = _groups(group)
+    result = set()
+    if "Meadow" in groups:
+        result.update(("Rowan", "FieldBoar", "GrassHare"))
+    if "StormLeviathan" in groups:
+        result.add("StormLeviathan")
+    if "Bestiary" in groups:
+        base = _registry(tools / "bestiary.py", "models")
+        special = _registry(tools / "bestiary/finales.py", "FIGURES")
+        # register() resolves the original makers first, then replaces some
+        # entries in place and adds others under new names.
+        for name, value in special.items():
+            if (not isinstance(value, ast.Tuple) or len(value.elts) != 2
+                    or ast.literal_eval(value.elts[0]) not in base):
+                raise ValueError(f"Missing base model for {name}")
+        monsters = base.keys() | special.keys()
+        if len(monsters) != 280 or monsters & {"Rowan", "FieldBoar", "GrassHare", "StormLeviathan"}:
+            raise ValueError("Expected 280 distinct Bestiary models separate from Meadow and StormLeviathan")
+        result.update(monsters)
+    if len({name.casefold() for name in result}) != len(result):
+        raise ValueError("Case-insensitive collision between model names")
+    return result
+
+
+def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> None:
+    """Publish a fresh Sculpt directory only after all requested exports succeed."""
+    tools = tools.resolve()
+    output = output.absolute()
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f"Preserving existing artwork in {output}. Choose a new directory.")
+    groups = _groups(group)
+    expected = {name + ".fbx" for name in names(tools, group)} | {g + ".blend" for g in groups}
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".figures-", dir=output.parent) as scratch:
+        root = Path(scratch)
+        scripts = root / "Tools"
+        for source in sources(tools, group):
+            target = scripts / source.relative_to(tools)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        # Never inherit an artist's incremental selection or open a source .blend.
+        env = dict(os.environ, HOME=str(root))
+        env.pop("QUEST_FIGURE", None)
+        env.pop("QUEST_SCULPT_MODE", None)
+        with (log.open("w") if log else nullcontext()) as out:
+            for library in groups:
+                print(f"Building {library}", file=out, flush=True)
+                subprocess.run([blender, "--background", "--factory-startup", "--disable-autoexec",
+                                "--python-exit-code", "1", "--python", scripts / _SCRIPTS[library]],
+                               env=env, check=True, stdout=out, stderr=subprocess.STDOUT)
+        stage = root / "Art/Sculpt"
+        actual = {p.name for p in stage.iterdir()}
+        if actual != expected:
+            raise RuntimeError(f"Missing or unexpected model exports {sorted(expected ^ actual)}")
+        for path in stage.iterdir():
+            if path.stat().st_size < 1024:
+                raise RuntimeError(f"Empty or truncated model export {path.name}")
+            if path.suffix == ".fbx":
+                with path.open("rb") as stream:
+                    if stream.read(18) != b"Kaydara FBX Binary":
+                        raise RuntimeError(f"Invalid FBX export {path.name}")
+        stage.rename(output)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, help="New directory for Blender projects and FBX files")
+    parser.add_argument("--group", choices=GROUPS)
+    parser.add_argument("--blender", type=Path, default=os.environ.get(
+        "BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender"))
+    args = parser.parse_args()
+    build(Path(__file__).resolve().parent, args.output, args.blender, args.group)

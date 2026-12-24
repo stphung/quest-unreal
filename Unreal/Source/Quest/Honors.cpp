@@ -151,12 +151,18 @@ void Trophy(Board &B, const View &Row, P Q, const FString &Category, bool Owned)
         B.Tri(Q + P(S * 66, 43), Q + P(S * 88, 111), Q + P(S * 15, 83), A(Color, .82), Dye(0x392539),
               Dye(0x36202c));
         B.Stroke(Q + P(S * 65, 49), Q + P(S * 87, 111), Brass, 1.3);
-        for (int I = 0; I < 7; I++)
+        // A crease down each cast feather separates the polished ridge
+        // from the dark return face while the award is still locked.
+        for (int I = 6; I >= 0; --I)
         {
-            P U = Q + P(S * (80 + 5 * I), -31 + I * 15);
-            double R = 11 - I * .99;
-            B.Tri(U, U + P(S * (102 - I * 10), -33), U + P(S * R, 18), Brass, Color, Coal);
-            B.Stroke(U, U + P(S * (102 - I * 10), -33), A(Sun, .85), 1.3);
+            const P Root = Q + P(S * (80 + 5 * I), -31 + I * 15);
+            const P Tip = Root + P(S * (102 - I * 10), -33);
+            const P Lower = Root + P(S * (11 - I * .99), 18);
+            const P Ridge = FMath::Lerp(Root, Lower, .48);
+            B.Tri(Root, Tip, Ridge, Brass, Mix(Color, Ivory, .62), Color);
+            B.Tri(Ridge, Tip, Lower, Mix(Color, Dye(0x713b28), .67), Color, Coal);
+            B.Stroke(Root, Tip, A(Sun, .85), 1.45);
+            B.Stroke(Tip, Lower, A(Coal, .66), 1.2);
         }
     }
     B.Medal(Q, 92, Color);

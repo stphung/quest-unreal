@@ -1,6 +1,6 @@
 # Early Act I art
 
-These are development references. The playable project loads [Content](../../Content) and the current Blender exports live in [Sculpt](../Sculpt).
+These development references remain in [the historical tree](https://github.com/stphung/quest-unreal/tree/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Art/History) and older local workspaces. Use the [source build](../../BUILD.md) to generate the current artwork.
 
 - Original, Round1 and Round2 show the first three visual passes.
 - BeforeMotion includes Rowan’s earlier FBX and the earlier body and paint assets.

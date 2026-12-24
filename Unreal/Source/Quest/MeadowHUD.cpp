@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Enamel.h"
 #include "Waypoints.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
@@ -98,7 +99,7 @@ void AMeadowHUD::DrawInterface()
     auto Label = [&](const FString &Value, double X, double Y, float Size, Tint Color, bool Center = false,
                      bool Bold = true, int Tracking = 0, bool Contour = false) {
         Color.A *= Layer;
-        FSlateFontInfo Font(Typeface, Size * Scale * .75, Bold ? TEXT("Bold") : TEXT("Regular"));
+        auto Font = QuestEnamel::Typeface(Typeface, Value, Size * Scale * .75, Bold, Size >= 26);
         Font.LetterSpacing = Tracking;
         FCanvasTextItem Text(FVector2D(X0 + X * Scale, Y0 + Y * Scale), FText::FromString(Value), Font,
                              Color);
@@ -140,14 +141,6 @@ void AMeadowHUD::DrawInterface()
         for (int S : {-1, 1})
             for (int T : {-1, 1})
                 Line(X + S * Radius, Y, X, Y + T * Radius, Color, Weight);
-    };
-    auto Meter = [&](double X, double Y, double W, double H, double N, double Max, Tint Color) {
-        const double Fill = Max > 0 ? W * FMath::Clamp(double(N) / Max, 0., 1.) : 0.;
-        Box(X - 2, Y - 2, W + 4, H + 4, {.32, .26, .16, .86});
-        Box(X - 1, Y - 1, W + 2, H + 2, Ink);
-        Box(X, Y, Fill, H, Color);
-        Box(X, Y, Fill, 2, {1, 1, .88, .43});
-        Box(X, Y + H - 3, Fill, 3, {0, 0, .02, .26});
     };
     if (!Ready)
     {
@@ -205,15 +198,10 @@ void AMeadowHUD::DrawInterface()
             const bool Selecting = Page == TEXT("heroes");
             const auto Accent = Deleting ? Coral : Gold;
             Box(0,0,1600,900,{.003,.007,.018,.15});
-            for (int I=0;I<100;I++)
-            {
-                Box(672+I*1.6,0,1.6,900,{.006,.012,.022,.91f*I/100});
-                Box(0,900-I*2,832,2,{.001,.006,.012,.91f*(1-I/100.f)});
-            }
-            Box(832,0,768,900,{.006,.012,.022,.95});
-            Box(832,0,2,900,{.42,.30,.14,.85});
             Trials::Board Folio(Canvas, Typeface, *Menu, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001,
                                 TEXT("lobby"));
+            Folio.Fade(0, 684, 832, 216, Trials::A(Trials::Night, 0), Trials::A(Trials::Night, .93));
+            QuestEnamel::Page(Folio, 832, 200, 734);
             const FString Account = Folio.S(TEXT("account")), Warning = Folio.S(TEXT("warning"));
             const bool ReadOnly = Folio.B(TEXT("readOnly"));
             const bool Switch = Folio.B(TEXT("canSwitch"));
@@ -225,14 +213,14 @@ void AMeadowHUD::DrawInterface()
                 Folio.OtherAccounts();
                 Folio.Fade(0, 651, 832, 88, Trials::Dye(0x07101c, 0.), Trials::Dye(0x07101c, .87));
                 Folio.Fade(0, 739, 832, 161, Trials::Dye(0x07101c, .87), Trials::Dye(0x07101c, .20));
-                Line(70, 688, 658, 688, {.64, .44, .14, .91});
+                Folio.Rule(70, 688, 588);
                 const bool HaveOthers = !Folio.L(TEXT("otherAccounts")).IsEmpty();
                 const bool ShowLocal = HaveOthers && Selecting && !Folio.B(TEXT("local"));
-                Folio.Text(ShowLocal ? TEXT("[L]   Local heroes          [Tab]   Accounts & imports")
+                QuestEnamel::Prompts(Folio, ShowLocal ? TEXT("[L]   Local heroes          [Tab]   Accounts & imports")
                            : HaveOthers ? TEXT("[Tab]   Accounts & imports") : TEXT("[Tab]   Import a CLI save"),
-                           70, 720, 21, Gold, false, true, 666);
+                           70, 720, 21, Gold, false, 666);
             }
-            Label(TEXT("Q U E S T"),66,784,67,Paper,false,true,105);
+            QuestEnamel::Wordmark(Folio);
             Label(TEXT("ACT I      /      THE ASCENT"),71,851,18,Gold,false,true,220);
             Folio.Text(ReadOnly ? TEXT("Account protected") : Selecting ? TEXT("Choose a hero")
                        : Creating ? TEXT("Create a hero") : Deleting ? TEXT("Delete hero") : TEXT("Rename hero"),
@@ -258,9 +246,9 @@ void AMeadowHUD::DrawInterface()
                 {
                     Folio.Wrap(TEXT("You can open a different account or make a separate copy of a terminal save."),
                                898, 578, 21, Mist, 615, 29);
-                    Folio.Text(TEXT("[Tab]   Accounts"), 898, 716, 22, Gold);
+                    QuestEnamel::Prompts(Folio, TEXT("[Tab]   Accounts"), 898, 716, 22, Gold);
                 }
-                Folio.Text(TEXT("[Esc]   Quit"), 1387, 716, 22, Mist);
+                QuestEnamel::Prompts(Folio, TEXT("[Esc]   Quit"), 1387, 716, 22, Mist);
             }
             else if (Selecting)
             {
@@ -276,20 +264,15 @@ void AMeadowHUD::DrawInterface()
                     const bool NewHero = I >= Heroes.Num();
                     const bool Damaged = !NewHero && Heroes[I]->AsObject()->GetBoolField(TEXT("damaged"));
                     const Tint Edge = Damaged ? Coral : Focus ? Gold : Mist;
-                    Folio.Fade(897, Y, 636, 112, Trials::Dye(Focus ? 0x344958 : 0x213241),
-                               Trials::Dye(Focus ? 0x202d40 : 0x121c2b));
-                    if (Focus)
-                        Folio.Focus({1215, Y + 56}, 638, 114, Edge);
+                    QuestEnamel::Ribbon(Folio, 897, Y, 636, 112, Edge, Focus);
                     const Trials::P Mark(938, Y + 56);
-                    Folio.Light(Mark, 43, 45, Trials::A(Edge, Focus ? .20 : .07));
-                    Folio.Gem(Mark, 17, 21, Trials::Brass);
-                    Folio.Gem(Mark, 14, 18, Ink);
+                    QuestEnamel::Socket(Folio, Mark, Edge, Focus || Damaged);
                     if (NewHero)
                     {
                         Folio.Line(931, Y + 56, 945, Y + 56, Edge, 3);
                         Folio.Line(938, Y + 49, 938, Y + 63, Edge, 3);
                         Folio.Text(TEXT("Create a new hero"), 977, Y + 56, 25, Focus ? Paper : Mist);
-                        Folio.Text(TEXT("[N]"), 1460, Y + 56, 19, Gold);
+                        QuestEnamel::Prompts(Folio, TEXT("[N]"), 1460, Y + 56, 19, Gold);
                         continue;
                     }
                     if (Damaged)
@@ -348,11 +331,11 @@ void AMeadowHUD::DrawInterface()
                     if (CanCreate)
                         Actions += TEXT("      [N]  New");
                 }
-                Folio.Text(Actions, 897, 695, 19, Paper, false, true, 635);
+                QuestEnamel::Prompts(Folio, Actions, 897, 695, 19, Paper, false, 635);
                 Folio.Rule(898, 735, 635);
-                Folio.Text(FString::Printf(TEXT("[A]  Achievements    %d"), Lobby.GetIntegerField(TEXT("achievements"))),
+                QuestEnamel::Prompts(Folio, FString::Printf(TEXT("[A]  Achievements    %d"), Lobby.GetIntegerField(TEXT("achievements"))),
                            897, 779, 20, Gold);
-                Folio.Text(TEXT("[Esc]  Quit"), 1417, 779, 20, Mist);
+                QuestEnamel::Prompts(Folio, TEXT("[Esc]  Quit"), 1417, 779, 20, Mist);
                 TArray<FString> Progress;
                 if (Folio.N(TEXT("totalRooms")) > 0)
                     Progress.Add(FString::Printf(TEXT("Haven   %d / %d rooms"), int(Folio.N(TEXT("rooms"))),
@@ -360,7 +343,7 @@ void AMeadowHUD::DrawInterface()
                 if (Folio.N(TEXT("deepest"), -1) >= 0)
                     Progress.Add(FString::Printf(TEXT("Deepest layer   %d"), int(Folio.N(TEXT("deepest")))));
                 Folio.Text(FString::Join(Progress, TEXT("      ·      ")), 897, 819, 17, Mist, false, false, 635);
-                Folio.Text(TEXT("[W]  Wiki         [!]  Report an issue"), 897, 861, 17, Mist);
+                QuestEnamel::Prompts(Folio, TEXT("[W]  Wiki         [!]  Report an issue"), 897, 861, 17, Mist);
             }
             else
             {
@@ -381,7 +364,7 @@ void AMeadowHUD::DrawInterface()
                 Folio.Text(Deleting ? TEXT("Type the name exactly as shown to delete this hero.")
                            : Creating ? TEXT("Give your hero a name.") : TEXT("Enter the new name."),
                            898, 353, 24, Accent, false, true, 635);
-                Folio.Fade(897, 396, 636, 92, Trials::Dye(0x324353), Trials::Dye(0x1e2b3d));
+                QuestEnamel::Ribbon(Folio, 897, 396, 636, 92, Accent, true);
                 Folio.Box(897, 486, 636, 2, Accent);
                 Folio.Text(Name + TEXT("▏"), 924, 443, 30, Paper, false, true, 585);
                 Folio.Wrap(Warning, 898, 520, 19, Coral, 635, 24);
@@ -396,10 +379,10 @@ void AMeadowHUD::DrawInterface()
                                923, 640, 18.5, Paper, 585, 24);
                 }
                 const bool Enabled = !Lobby.HasField(TEXT("canSubmit")) || Folio.B(TEXT("canSubmit"));
-                Folio.Text(Deleting ? TEXT("[Enter]  Delete hero") : Creating ? TEXT("[Enter]  Create hero")
+                QuestEnamel::Prompts(Folio, Deleting ? TEXT("[Enter]  Delete hero") : Creating ? TEXT("[Enter]  Create hero")
                                      : TEXT("[Enter]  Rename hero"),
                            898, 747, 22, Enabled ? Accent : Trials::A(Mist, .62));
-                Folio.Text(Folio.B(TEXT("firstLaunch")) ? TEXT("[Esc]  Quit") : TEXT("[Esc]  Cancel"), 1265, 747, 22, Mist);
+                QuestEnamel::Prompts(Folio, Folio.B(TEXT("firstLaunch")) ? TEXT("[Esc]  Quit") : TEXT("[Esc]  Cancel"), 1265, 747, 22, Mist);
             }
             return;
         }
@@ -420,14 +403,15 @@ void AMeadowHUD::DrawInterface()
     const bool Boss = Run.Flag(TEXT("boss"));
     const int Target = Num(TEXT("target")), Kills = Boss ? Target : Num(TEXT("kills"));
 
-    // Feathered edges leave the full combat lane clear.
-    for (int I = 0; I < 72; I++)
-    {
-        float Alpha = 1 - I / 72.f;
-        Box(0, I * 3, 1600, 3, {.003, .009, .019, .81f * Alpha * Alpha});
-        // Keep the small clocks legible over sunlit grass and flowers.
-        Box(0, 896 - I * 4, 1600, 4, {.002, .007, .017, FMath::SmoothStep(0.f, .59f, Alpha)});
-    }
+    Trials::Memory FieldMemory;
+    Trials::Board Atlas(Canvas, Typeface, Run.Frame, FieldMemory, Clock, Run.Number(TEXT("tickMs")) * .001,
+                        TEXT("field"));
+    QuestEnamel::Field(Atlas);
+    auto Meter = [&](double X, double Y, double W, double H, double N, double Max, Tint Color) {
+        TGuardValue<float> Visibility(Atlas.Coverage, Layer);
+        QuestEnamel::Meter(Atlas, X, Y, W, H, Max > 0 ? N / Max : 0., Color, H > 8.);
+        Atlas.Flush();
+    };
 
     // A completed transaction is the only source of this indicator.
     FString SavedAt;
@@ -445,23 +429,15 @@ void AMeadowHUD::DrawInterface()
     // Sunrise crest and location.
     const float Visibility = WalkPath.Room ? 1.f : FMath::Square(1.f - WorldFade);
     Layer = Visibility;
-    for (int I = 0; I < 13; I++)
-    {
-        double A = I * UE_PI / 12., R = I % 2 ? 26 : 35;
-        Line(84 + 20 * cos(A), 81 - 20 * sin(A), 84 + R * cos(A), 81 - R * sin(A), Gold, 2.7);
-        if (I > 0)
-            Line(84 + 15 * cos(A), 81 - 15 * sin(A), 84 + 15 * cos(A - UE_PI / 12),
-                 81 - 15 * sin(A - UE_PI / 12), Gold, 3);
-    }
-    Line(51, 86, 117, 86, Gold, 3);
-    Line(62, 93, 106, 93, Gold, 2);
-    Diamond(84, 101, 3, Gold);
+    Atlas.Coverage = Visibility;
+    QuestEnamel::Dawn(Atlas, {84, 75});
     // Let the road and the final blow lead the location card.
     const bool Arrived = OnLocation;
     Label(Arrived ? RegionLabel : DepartedLabel, 140, 49, 16, Gold, false, true, 110);
     const FString Place = Arrived ? Destination : Departed;
     const bool InChamber = (Arrived ? LastScene : FromScene).Z == 2;
-    Label(Place, 138, 87, Fit(Place, 39, InChamber ? 314 : 800), Paper);
+    Atlas.Text(Place, 138, 87, 39, Paper, false, true, InChamber ? 314 : 800);
+    Atlas.Coverage = 1.f;
     Layer = 1;
     // The room map, fishing record and guardian belong to a place. Carry
     // the outgoing card just long enough to fade it, then let the new one
@@ -496,10 +472,19 @@ void AMeadowHUD::DrawInterface()
                 const FString Hint = Journal->GetStringField(TEXT("hint"));
                 if (!Hint.IsEmpty())
                 {
-                    const double Width = FMath::Min(684., Hint.Len() * 11. + 60);
-                    Box(139, 123, Width, 37, Ink);
-                    Box(139, 123, 3, 37, Journal->GetBoolField(TEXT("ready")) ? Jade : Gold);
-                    Label(Hint, 159, 141, Fit(Hint, 18, Width - 39), Paper);
+                    TGuardValue<float> HintLayer(Atlas.Coverage, CardAlpha);
+                    const double Width = FMath::Min(684., Atlas.TextWidth(Hint, 18, true) + 47.);
+                    const double End = 139 + Width;
+                    const Tint Mark = Journal->GetBoolField(TEXT("ready")) ? Jade : Gold;
+                    Atlas.Fade(139, 123, Width, 37, Trials::Dye(0x142234, .97), Trials::A(Trials::Night, .94));
+                    Atlas.Tri({End, 123}, {End + 13., 141.5}, {End, 160}, Trials::A(Trials::Night, .94));
+                    Atlas.Line(139, 123, End, 123, Trials::A(Mark, .45), 1.5);
+                    Atlas.Line(139, 160, End, 160, Trials::A(Mark, .32), 1.5);
+                    Atlas.Box(139, 123, 3, 37, Mark);
+                    Atlas.Gem({140.5, 141.5}, 6., 8., Trials::Coal);
+                    Atlas.Gem({140.5, 141.5}, 4.3, 6.2, Mark);
+                    Atlas.Text(Hint, 159, 141, 18, Paper, false, true, Width - 39);
+                    Atlas.Flush();
                 }
             }
             const bool Encounter = Run.Flag(TEXT("boss"));
@@ -510,7 +495,8 @@ void AMeadowHUD::DrawInterface()
             Label(Won ? TEXT("BOSS DEFEATED") : Encounter ? TEXT("BOSS ENCOUNTER") : TEXT("BOSS PROGRESS"),
                   1158, 47, 16, Gold, false, true, 135);
             const FString Guardian = Run.Text(TEXT("guardian"));
-            Label(Guardian, 1157, 78, Fit(Guardian, 24, 292), Paper);
+            TGuardValue<float> GuardianLayer(Atlas.Coverage, CardAlpha);
+            Atlas.Text(Guardian, 1157, 78, 26, Paper, false, true, 292);
             double Remaining = 0;
             if (Encounter && Arrived && Journal && Journal->TryGetNumberField(TEXT("enrage"), Remaining))
             {
@@ -519,14 +505,7 @@ void AMeadowHUD::DrawInterface()
             }
             else
                 Label(Ratio(Defeated, Goal), 1501, 78, 20, Paper, true);
-            for (int I = 0; I < Goal; ++I)
-            {
-                const double X = 1166 + I * 367. / FMath::Max(1, Goal - 1);
-                Diamond(X, 111, 8, Ink, 6);
-                Diamond(X, 111, 8, Gold, 1.8);
-                if (I < Defeated)
-                    Diamond(X, 111, 4, Gold, 6);
-            }
+            QuestEnamel::Progress(Atlas, Goal, Defeated, Encounter);
         }
     }
 
@@ -562,15 +541,12 @@ void AMeadowHUD::DrawInterface()
     };
 
     // Lower rail. Health flanks the controls, XP sits under the hero.
-    Box(55, 840, 1490, 1, {.99, .75, .39, .39});
-    Diamond(800, 840, 5, Gold);
-    Diamond(101, 766, 46, Gold);
-    Diamond(101, 766, 40, {.96, .71, .34, .48}, 1);
+    QuestEnamel::Rank(Atlas, {101, 766});
     Label(TEXT("LV"), 101, 751, 14, Gold, true, true, 120);
     const FString Level = FString::FromInt(Num(TEXT("level")));
-    Label(Level,101,776,Fit(Level,30,57),Paper,true);
+    Atlas.Text(Level, 101, 776, 30, Paper, true, true, 57);
     const FString HeroName = Run.Text(TEXT("hero"));
-    Label(HeroName,174,738,Fit(HeroName,30,244),Paper);
+    Atlas.Text(HeroName, 174, 738, 30, Paper, false, true, 244);
     if (Book)
     {
         FString Desc = Book->GetStringField(TEXT("title"));
@@ -587,7 +563,7 @@ void AMeadowHUD::DrawInterface()
         if (Book->TryGetNumberField(TEXT("power"), Power) && Power > 0)
             Wallet += TEXT("     Power ") + Count(Power);
         Wallet.TrimStartAndEndInline();
-        Label(Wallet,800,731,Fit(Wallet,17,407),Paper,true);
+        Atlas.Text(Wallet, 800, 731, 17, Paper, true, true, 407);
         FString Pending;
         if (Waiting) Pending += Waiting == 1 ? TEXT("1 challenge") : FString::Printf(TEXT("%d challenges"), Waiting);
         if (Unread)
@@ -596,7 +572,7 @@ void AMeadowHUD::DrawInterface()
             Pending += Unread == 1 ? TEXT("1 new award") : FString::Printf(TEXT("%d new awards"), Unread);
         }
         if (Pending.IsEmpty() && Book->GetBoolField(TEXT("canPrestige"))) Pending=TEXT("Prestige available");
-        Label(Pending,800,800,16,Jade,true);
+        Atlas.Text(Pending, 800, 800, 16, Jade, true, true, 407);
         if (!Sheet && !Run.Object(TEXT("panel")))
         {
             Trials::Memory StaticMenu;
@@ -604,10 +580,10 @@ void AMeadowHUD::DrawInterface()
             Expedition::Ticker(Feed, FeedMotion);
         }
     }
-    Label(Ratio(Amount(TEXT("hp")), Amount(TEXT("maxHP"))) + TEXT("  HP"), 526, 741, 19, Paper, true);
+    Atlas.Text(Ratio(Amount(TEXT("hp")), Amount(TEXT("maxHP"))) + TEXT("  HP"), 512, 741, 19, Paper, true, true, 156);
     Meter(175, 766, 407, 13, Amount(TEXT("hp")), Amount(TEXT("maxHP")), Jade);
     Meter(175, 798, 246, 6, Amount(TEXT("xp")), Amount(TEXT("goal")), Blue);
-    Label(Ratio(Amount(TEXT("xp")), Amount(TEXT("goal"))) + TEXT("  XP"), 503, 801, 17, Mist, true);
+    Atlas.Text(Ratio(Amount(TEXT("xp")), Amount(TEXT("goal"))) + TEXT("  XP"), 507, 801, 17, Mist, true, true, 152);
     Tempo(582, true);
     Layer = OnRoad || Fish || EnemyBar.Name.IsEmpty() ? 1.f : EnemyBar.Opacity;
     Tempo(1541, false);
@@ -629,7 +605,8 @@ void AMeadowHUD::DrawInterface()
         : Fish            ? Fish->GetStringField(TEXT("phase"))
         : EnemyBar.Name.IsEmpty() ? Run.Text(TEXT("activity"))
                                   : EnemyBar.Name;
-    Label(Foe, 1050, 738, Fit(Foe, Foe.Len() > 23 ? 19 : Foe.Len() > 16 ? 24 : 30, 329), Paper);
+    Atlas.Coverage = Layer;
+    Atlas.Text(Foe, 1050, 738, 30, Paper, false, true, 329);
     if (OnRoad)
     {
         Label(Destination, 1051, 779, 20, Mist, false, false);
@@ -648,7 +625,7 @@ void AMeadowHUD::DrawInterface()
     }
     else if (!EnemyBar.Name.IsEmpty())
     {
-        Label(Ratio(EnemyBar.Current, EnemyBar.Maximum) + TEXT("  HP"), 1480, 741, 19, Paper, true);
+        Atlas.Text(Ratio(EnemyBar.Current, EnemyBar.Maximum) + TEXT("  HP"), 1468, 741, 19, Paper, true, true, 154);
         Meter(1051, 766, 490, 13, EnemyBar.Current, EnemyBar.Maximum, Coral);
         const int Remaining = Target - Kills;
         Label(EnemyBar.Defeated ? TEXT("DEFEATED")
@@ -670,12 +647,12 @@ void AMeadowHUD::DrawInterface()
           : Dungeon ? TEXT("DUNGEON")
                     : TEXT("AUTO BATTLE"),
           800, 767, 17, Gold, true, true, 175);
-    Line(665, 767, 696, 767, Gold);
-    Line(904, 767, 935, 767, Gold);
-    Label(TEXT("[C] Hero    [J] Journey"), 57, 869, 16, Mist);
+    Atlas.Coverage = 1.f;
+    QuestEnamel::LabelWings(Atlas);
+    QuestEnamel::Prompts(Atlas, TEXT("[C] Hero    [J] Journey"), 57, 869, 16, Mist, false, 194);
     const FString Actions = Run.Text(TEXT("actions"));
-    Label(Actions, 782, 869, Fit(Actions,18,1042), Mist, true);
-    Label(TEXT("[Esc] Heroes    [F2] HUD"),1425,869,17,Mist,true);
+    QuestEnamel::Prompts(Atlas, Actions, 782, 869, 18, Mist, true, 1028);
+    QuestEnamel::Prompts(Atlas, TEXT("[Esc] Heroes    [F2] HUD"), 1425, 869, 17, Mist, true, 218);
     if (Reviewing && !AnimatedReview)
     {
         if (HitTime >= ContactTime && HitTime < .85 && (!Fish || !Arrived))
@@ -764,7 +741,7 @@ void AMeadowHUD::DrawInterface()
         {
             Box(425,379,750,142,Ink);
             Label(TEXT("This screen could not be displayed."),800,421,25,Paper,true);
-            Label(TEXT("[Esc]   Back"),800,472,19,Gold,true);
+            QuestEnamel::Prompts(Atlas, TEXT("[Esc]   Back"), 800, 472, 19, Gold, true);
             return;
         }
         const auto &Bounds = *Area;

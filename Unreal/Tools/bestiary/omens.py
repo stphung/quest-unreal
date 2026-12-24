@@ -2,7 +2,10 @@
 the broken rings and mirrors turn around an axis of their own."""
 from .skin import *
 from .elders import crystal
-from .spirits import arc, NIGHT, PEARL, OPAL, BRONZE, AMBER, AZURE, LILAC, JADE, VIOLET
+from .bloom import tint, satin, quill
+from .gouache import scale, stroke, hue, fluted
+from .astral import iris, meridian, bezel, metal, gleam
+from .spirits import NIGHT, PEARL, OPAL, BRONZE, AMBER, AZURE, LILAC, JADE, VIOLET
 
 # Each apparition has a distinct outer construction, mask and satellites.
 OMENS={
@@ -55,14 +58,45 @@ def omen(m,kind):
         crystal(m,eye,p(-29,-17,-50),p(-31,-19,61),33*s,trim,glow)
     else:
         oval(eye,p(-32,-13,0),(27,35,34),NIGHT,n=26)
-    oval(gem,p(-43,-20,0),(22,29,24),glow,n=24)
-    oval(gem,p(-58,-34,1),(9,7,19),dark,.13,20)
-    oval(gem,p(-61,-40,9),(3.8,3.6,4.1),PEARL)
+    # A single recessed eye remains visible between the moving crescents.
+    if seed:
+        # The ball is a closed bud, with longer sepals along its back.
+        for j in range(10):
+            a=tau*j/10.
+            n=UP*cos(a)+ACROSS*sin(a)
+            stroke(m,watch,p(-19,0,0)+n*32*s,p(15,0,0)+n*63*s,
+                   p(47,0,0)+n*29*s,16*s,hull,trim,n,leaf=True,bend=.72)
+    oval(gem,p(-42,-21,0),(23,26,25),dark,n=30)
+    iris(m,gem,p(-54,-38,0),24.6*s,dark,glow)
+    for face,_ in SIDES:
+        point=ACROSS*face
+        for i in range(3):
+            x=-20+i*14
+            start=p(x-15,face*(37-i),0)
+            end=p(x+22,face*(43-i),0)
+            scale(m,eye,start,end,point,27*s,dark if i%2 else hull,
+                  tint(hue(trim),hull,.46),ridge=7*s,rows=9,arc=.33,rough=.64)
+        if not seed:
+            bezel(m,eye,p(4,face*45,0),16.2*s,8.4*s,trim,dark,glow,
+                  side=face,n=12,aspect=1.12)
+            for sign in (-1,1):
+                a=p(-23,face*43,sign*6)
+                b=p(-11,face*55,sign*19)
+                c=p(19,face*48,sign*20)
+                m.sweep(eye,[a,b,c],[1.6*s,3.3*s,.37],metal(trim),10,5)
     for side,tag in SIDES:
         b=m.pivot('Lid'+tag,p(0,0,9*side),eye)
         # A raised enamel lip points toward the spell focus.
         path=[p(-41,-38,side*20),p(-28,-46,side*29),p(0,-38,side*33),p(28,-22,side*22)]
-        m.sweep(b,path,[3*s,10*s,14*s,1],trim,14)
+        edge=tint(hue(trim),0xffecbd,.58)
+        m.sweep(b,path,[3*s,9*s,11*s,.36],trim,19,5)
+        m.sweep(b,[t-ACROSS*w*s for t,w in zip(path,(3.,8.8,10.,.27))],
+                [.25*s,1.54*s,1.25*s,.21],metal(edge),10,6)
+        for i in range(3):
+            a=p(-35+14*i,-34,side*(21+i*3))
+            c=p(-6+16*i,-45+i*2,side*(48+i*5))
+            stroke(m,b,a,a+V((12,-21,21*side))*s,c,10.8*s,hull,trim,
+                   -ACROSS,bend=.83,leaf=True)
         if style=='twin':
             q=p(-2,side*47,32*side)
             twin=m.pivot('Twin'+tag,q,root)
@@ -76,16 +110,24 @@ def omen(m,kind):
             for j in range(5):
                 tip=p(89+j*7,(67-5*j)*side,98-33*j)
                 bend=p(55+5*j,51*side,97-33*j)
+                high=hue(glow) if j%2 else hue(trim)
                 if style=='feathers':
-                    m.sweep(fan,[a,bend,tip],[11*s,9*s,.3],trim if j%2 else glow,13)
+                    stroke(m,fan,a,bend,tip,14*s,hull,high,side*ACROSS,bend=.74,leaf=True)
                 else:
-                    m.blade(fan,a,bend,tip,16*s,hull if j%2 else trim,glow,side*ACROSS)
+                    quill(m,fan,a,bend,tip,(17+(j%2)*4)*s,hull if j%2 else dark,high,side*ACROSS)
+                base=a+ACROSS*13*s*side
+                mid=bend+ACROSS*8*s*side
+                quill(m,fan,base,mid-FRONT*11*s,tip.lerp(mid,.63)+UP*(12-6*j)*s,
+                      13*s,dark,high,side*ACROSS)
+                m.sweep(fan,[base,base.lerp(mid,.62),mid],
+                        [2.6*s,1.47*s,.29],gleam(high,.25),9,4)
             for j in range(2):
                 a=p(1,13*side,-32)
                 end=p(52+31*j,side*(29+j*18),-105)
                 tail=m.pivot('Wick'+str(j)+tag,a,root)
                 m.sweep(tail,[a,p(47,side*27,-56-j*19),end],[9*s,6*s,.3],hull,13)
                 oval(tail,end,(4,4,5),glow)
+                stroke(m,tail,a,p(52,side*31,-48-j*21),end,9.8*s,dark,trim,ACROSS*side,leaf=True)
         if style=='scroll':
             q=p(3,44*side,51)
             b=m.pivot('Tablet'+tag,q,root)
@@ -103,8 +145,15 @@ def omen(m,kind):
         # of the other two rings move in and out of that plane.
         if not seed:
             for side in (0,pi):
-                arc(m,ring,center,FRONT*r,UP*r,side+.16,side+pi-.16,6*s,2*s,trim if j==0 else hull,22)
-                arc(m,ring,center,FRONT*(r+3),UP*(r+3),side+.3,side+pi-.16,2*s,.4,glow,22)
+                meridian(m,ring,center,r,side+.16,side+pi-.16,8*s,4.6*s,
+                         trim if j==0 else hull,dark,glow,52)
+                # Constellation marks turn with the ring.
+                for k in range(7):
+                    a=side+.29+.413*k
+                    n=FRONT*cos(a)+UP*sin(a)
+                    at=center+n*r-ACROSS*(6.8-k*.46)*s
+                    m.sweep(ring,[at-n*4*s,at-ACROSS*s,at+n*3.5*s],
+                            [.53*s,1.32*s,.49*s],metal(trim),7,2)
             if style in ('rings','eye','cogs','twin') or star:
                 for i in range(14 if style=='cogs' else 8):
                     angle=tau*i/(14 if style=='cogs' else 8)
@@ -128,18 +177,37 @@ def omen(m,kind):
         a=center+d*s*(81 if not seed else 63)
         q=m.pivot('Satellite'+str(i),a,root)
         if plate:
-            oval(q,a,(19,11,25),trim,n=18)
-            oval(q,a-ACROSS*11-UP*6,(6,3,8),dark)
+            oval(q,a,(17,10,22),trim,n=20)
+            oval(q,a-ACROSS*10*s-UP*6*s,(5,3,8),dark)
             for j in (-1,1):
-                oval(q,a-ACROSS*10+FRONT*7*j+UP*6,(5,4,4),glow,.14*j)
-            m.horn(q,a+UP*12,a+UP*25,a+UP*39+FRONT*10,7,hull)
+                oval(q,a+(-ACROSS*9+FRONT*7*j+UP*5)*s,(5.4,3,2.8),glow,.27*j)
+                stroke(m,q,a-ACROSS*10*s,a+(-ACROSS*15+FRONT*8*j+UP*13)*s,
+                       a+(FRONT*21*j+UP*23)*s,5.6*s,dark,hull,-ACROSS,bend=.8,leaf=True)
+                stroke(m,q,a+(-ACROSS*10+FRONT*11*j)*s,
+                       a+(-ACROSS*9+FRONT*14*j-UP*10)*s,a+(FRONT*6*j-UP*25)*s,
+                       5.3*s,hull,trim,-ACROSS)
+            fluted(m,q,[a+UP*9*s,a+UP*21*s,a+UP*39*s+FRONT*9*s],
+                   [7*s,5*s,.34],hull,trim,n=12)
         elif seed:
-            oval(q,a,(5,6,8),glow)
-            m.horn(q,a,a+UP*8,a+UP*19+FRONT*8,3,hull)
+            oval(q,a,(4.8,5.1,7.8),glow)
+            for k in (-1,1):
+                stroke(m,q,a-UP*7*s,a+(UP*2+FRONT*k*10)*s,
+                       a+(UP*18+FRONT*(8+k*4))*s,4*s,hull,trim,-ACROSS)
         else:
             length=57 if star and i%3==0 else 36 if i%2 else 24
             crystal(m,q,a-d*13*s,a+d*length*s,s*(17 if style=='splinter' else 11),hull,glow if i%2 else trim)
+            if not star and style!='splinter':
+                for j,k in enumerate((.0,7)):
+                    o=a+d*k*s
+                    m.sweep(q,[o,o+d*4*s],[(12-j)*s,(13-1.8*j)*s],
+                            metal(trim if j==0 else hull),14,1)
+                bezel(m,q,a-ACROSS*8.9*s,6.8*s,6.3*s,trim,dark,glow,n=9)
             if star:
-                oval(q,a,(14,16,14),trim)
-                oval(q,a-ACROSS*12,(8,11,9),dark)
-                oval(q,a-ACROSS*18,(7,7,7),glow)
+                oval(q,a,(14,13,14),dark)
+                bezel(m,q,a-ACROSS*10*s,13*s,11*s,trim,dark,glow,n=10)
+            elif style=='splinter':
+                for k in (-1,1):
+                    t=FRONT*cos(angle)-UP*sin(angle)
+                    crystal(m,q,a-d*13*s,a+(d*(length-3)+t*17*k)*s,6.4*s,
+                            tint(hull,hue(glow),.25),glow)
+                bezel(m,q,a-ACROSS*14*s,9*s,7*s,hull,dark,glow,n=9)

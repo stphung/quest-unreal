@@ -16,7 +16,7 @@ struct Beyond : Scene
         Stars(0xc1d6ff, 789);
         Light({2400, -684, 137}, 1214, 319, 0x7743ce, .31, 611);
         Light({2300, 624, 289}, 937, 477, Dawn, .38, 719);
-        V Center(1963., Sub == 1 ? -121. : 61., Sub == 1 ? 97. : 219.);
+        V Center(1963., Sub == 1 ? -98. : 61., Sub == 1 ? 218. : 291.);
         // A storm that predates the Citadel, spilling out from a single
         // bright point. The outer turns fan into long tapering ribbons.
         for (int I = 0; I < 19; ++I)
@@ -97,7 +97,9 @@ struct Beyond : Scene
         Ridge(3160., 127., 111., 0x534854, 0x8e7272);
         Ridge(2020., 31., 97., 0x403748, 0x675963);
         Path(Ash, Coal, Statues);
-        Light({1330, 0, 163}, 1381, 347, Heavy ? 0xb5b1b9 : 0xff7653, Heavy ? .59 : .27);
+        Terra::Cloudbank(Vista, {2931., -641., 143.}, 977., 281., .77,
+                         Finish(0x644c60, .96, 0., .15), Finish(0xbb7764, .94, 0., .36));
+        Light({1330, 0, 163}, 1381, 347, Heavy ? 0xb5b1b9 : 0xff7653, Heavy ? .48 : .23);
         for (int S : {-1, 1})
         {
             for (int J = 0; J < 9; ++J)
@@ -144,7 +146,7 @@ struct Beyond : Scene
         const uint32 Hue = Mouth ? 0x9c4ccc : 0xe96a36;
         Sky(0x080511, Mouth ? 0x160d23 : 0x301a24, .21, 941.);
         Path(Mouth ? 0x65425e : 0x74525b, Night);
-        const V Focus(1371., 0., 217.);
+        const V Focus(1371., -32., 258.);
         auto Lip = [&](double T, double A) {
             const double R = (Mouth ? 219. : 91.) + 724. * T * T + 591. * FMath::SmoothStep(.81, 1., T);
             const double Flute = sin(A * 9. + 3. * T) + .43 * cos(19. * A - 6. * T);
@@ -156,24 +158,28 @@ struct Beyond : Scene
             const V Lens(-1550., 0., 365.);
             return Lens + (Point - Lens) * ((1851. + (Point.X - 608.) * .32) / (Point.X + 1550.));
         };
+        // Sample the throat once. Broad reflected light now runs over a
+        // complete fold instead of breaking on every independent triangle.
         constexpr int Segments = 128, Levels = 51;
-        for (int I = 0; I < Segments; ++I)
-        {
-            double A = Circle * I / Segments, B = Circle * (I + 1) / Segments;
-            V Last = Lip(0., A), Next = Lip(0., B);
-            for (int J = 1; J <= Levels; ++J)
-            {
-                const double T = J / double(Levels);
-                V L = Lip(T, A), R = Lip(T, B);
-                double Edge = .24 - .19 * cos(11. * UE_DOUBLE_PI * T - .28 * sin(A * 9.));
-                Finish Dye = Mix(Night, Rim, (Edge + .09 * sin(13. * A + 2. * T)) * (1. + .71 * T));
-                if (J == 1 || J == 9 || J == 26 || J == 44)
-                    Dye = Mix(Dye, Vein, Mouth ? .37 : .27);
-                Vista.Quad(Last, Next, R, L, Dye.Shade(.46 + .53 * T), Front);
-                Next = R;
-                Last = L;
-            }
-        }
+        TArray<V> Rings;
+        Rings.Reserve((Levels + 1) * Segments);
+        for (int J = 0; J <= Levels; ++J)
+            for (int I = 0; I < Segments; ++I)
+                Rings.Add(Lip(J / double(Levels), Circle * I / Segments));
+        auto Sample = [&](int I, int J) {
+            return Rings[(I + Segments) % Segments + FMath::Clamp(J, 0, Levels) * Segments];
+        };
+        Vista.Patch(Segments + 1, Levels + 1, [&](int I, int J) -> Mesh::PatchSample {
+            const double T = J / double(Levels), A = Circle * I / Segments;
+            V Around = Sample(I + 1, J) - Sample(I - 1, J);
+            V Across = Sample(I, J + 1) - Sample(I, J - 1);
+            const V Normal = ((Around ^ Across).GetSafeNormal() + Front * .41).GetSafeNormal();
+            const double Edge = .24 - .21 * cos(11. * UE_DOUBLE_PI * T - .28 * sin(A * 9.));
+            Finish Dye = Mix(Night, Rim, (Edge + .073 * sin(13. * A + 2. * T)) * (1. + .61 * T));
+            if (J == 1 || J == 9 || J == 26 || J == 44)
+                Dye = Mix(Dye, Vein, Mouth ? .36 : .27);
+            return {Sample(I, J), Normal, Dye.Shade(.29 + .69 * T)};
+        });
         for (int Ring = 1; Ring < 4; ++Ring)
         {
             const double T = Ring * .234;
@@ -214,8 +220,8 @@ struct Beyond : Scene
         {
             for (int I = 0; I < 5; ++I)
             {
-                V P(39. + I * 69., S * (394. + 4. * I * I), -17.);
-                const double H = I == 2 ? Pick(191., 267.) : Pick(76., 156.);
+                V P(39. + I * 69., S * (414. + 5. * I * I) + (S > 0 ? 37. : 0.), -17.);
+                const double H = (I == 2 ? Pick(191., 267.) : Pick(76., 156.)) * (S > 0 ? .79 : 1.);
                 const double Curl = Pick(41., 109.);
                 V Bend = P + V(47., S * Curl, H * .83), Tip = P + V(8., -S * Pick(24., 73.), H);
                 Bluff(P + V(71., 23. * S, 0.), 66., H * .54, -S * 11., Night, Rim, false);
@@ -232,7 +238,8 @@ struct Beyond : Scene
                 Light(P + V(-73., 0., 68.), 77., 126., Hue, .21);
             }
         }
-        Light({284., 0., 194.}, 827., 322., Hue, Mouth ? .131 : .18);
+        Light({284., 0., 194.}, 827., 322., Hue, Mouth ? .093 : .16);
+        Light({279., 328., 91.}, 194., 329., Mouth ? 0x785eb9 : 0x983f48, .11, 59.);
         Flurry(Mouth ? 0xd45cb3 : 0xd4978b, Mouth ? 47 : 187, .85);
     }
 
@@ -244,7 +251,7 @@ struct Beyond : Scene
         Sky(0x438091, 0x301f51, .49);
         Ridge(2310., 47., 138., 0x343252, 0x7f6491);
         Path(0x7b718b, Basalt, Sub == 3);
-        const V C(1473., 0., 209.);
+        const V C(1473., -21., 269.);
         const double F = Sub * 1.51 + 18.;
         for (int J = -3; J <= 3; ++J)
         {
@@ -319,7 +326,7 @@ struct Beyond : Scene
         if (!Last)
             Stars(0xb7c1ea, 271);
         Path(0x6d6585, Rock, true);
-        V Center(Last ? 669. : 1521., 0., 249.);
+        V Center(Last ? 669. : 1521., -29., Last ? 296. : 278.);
         if (!Last)
         {
             // Sections of this corridor skip sideways at the tear.
@@ -390,7 +397,7 @@ struct Beyond : Scene
         Path(0x795353, BarkShade);
         Stars(0xe99068, 154);
         Ridge(2270., 93., 164., 0x352039, 0x9e4735);
-        const V Core(1531., 9., 214.);
+        const V Core(1531., -13., 289.);
         Light(Core, 713., 514., 0xd85123, .63);
         for (int S : {-1, 1})
         {
@@ -423,9 +430,14 @@ struct Beyond : Scene
         {
             for (int I = -2; I <= 2; ++I)
             {
-                V A(1007. + I * 14., I * 57., 573.);
-                Tendril(Vista, A, A + V(-97., I * 43., -296.), V(894., -37. * I, -179.),
-                        Sub == 3 ? 151. : 83., Wood.Shade(1.06 + .117 * I), Sap);
+                const V A(1157. + I * 19., I * 86., 558.);
+                const double Twist = 79. * sin(I * 2.13);
+                const V Bend = A + V(-91., I * 67. + Twist, -243.);
+                const V Root(963., -53. * I, -138.);
+                Tendril(Vista, A, Bend, Root, Sub == 3 ? 129. : 67., Wood.Shade(.91 + .117 * I),
+                        Mix(Wood, Sap, .49));
+                Tendril(Vista, A + V(-49., 25., 0.), Bend + V(-43., -87., -121.),
+                        Root + V(-51., 168., -63.), 29., BarkShade, Sap.Shade(.49));
             }
             if (Sub == 4)
                 for (int I = 0; I < 51; ++I)
@@ -450,7 +462,7 @@ struct Beyond : Scene
         {
             double W = 421. - 37. * I;
             double D = 1. - I * .09;
-            V Base(319. + 61. * I, 0., 201. + I * 3.);
+            V Base(319. + 61. * I, sin(I * .58) * 16., 242. + I * 3.);
             Finish Edge = Echo.Shade(D * .67);
             Halo(Vista, Base, W, 8. * D, Slate);
             Halo(Vista, Base + Front * 6., W + 11., 2.7 * D, Edge, 0., UE_DOUBLE_PI);
@@ -494,7 +506,7 @@ struct Beyond : Scene
         const Finish Slate(0x3a3640), Ash(0x82756e);
         Sky(0x0e0b18, Sub <= 2 ? 0x8f8275 : 0x554d53, .32, 471.);
         Path(Mix(Ash, Slate, .296), Slate);
-        const V Edge(438., 0., 201.);
+        const V Edge(438., 0., 279.);
         const double Dim = 1.08 - Sub * .141;
         Vista.Quad(Edge - Right * 1921., Edge + Right * 1921., Edge + Right * 1921. + Up * 5.,
                    Edge - Right * 1921. + Up * 5., Finish(0xe4c393, .87, 0, Dim), Front);
@@ -528,7 +540,7 @@ struct Beyond : Scene
         Path(0x745367, Rift);
         ShatteredEdge(Rift, Torchlight);
         Stars(0xd574ac, 237);
-        V C(1490., 0., 219.);
+        V C(1490., -36., 298.);
         const bool Whole = Sub == 3;
         if (Whole)
             Disc(C, 147., 0xdb7796);
@@ -538,7 +550,8 @@ struct Beyond : Scene
             // peel away as the original crack spreads across the field.
             for (int J = 0; J < 4; ++J)
             {
-                const double A = Circle * (J + .42) / 4.;
+                constexpr double Angle[] = {.77, 2.17, 3.379, 6.098};
+                const double A = Angle[J];
                 V N(0., cos(A), sin(A)), Across = N ^ Front;
                 const double Dim = Sub == 1 ? .35 : 1.;
                 V Last = C;
@@ -547,13 +560,19 @@ struct Beyond : Scene
                 {
                     const double R = 37. * I;
                     V Next = C + N * R + Across * Pick(-23., 31.);
-                    const double W = Dim * Pick(11., 32.) * (1. - I / 32.);
+                    const double W = Dim * Pick(8., 26.) * (1. - I / 32.);
                     for (int S : {-1, 1})
                     {
                         V P = Last + Across * Width * S, Q = Next + Across * W * S;
                         V Point = Q + V(291., 0., 0.) + Across * S * Pick(56., 231.) + N * 63.;
                         Vista.Tri(P, Q, Point, I % 2 ? Glass : Rift, Front);
-                        Vista.Stem(P, Q, 4., 5., Finish(0xff9376, .79, 0, 1.19), 6);
+                        Vista.Stem(P, Q, 2.4, 3.1, Finish(0xff9072, .79, 0., .94), 6);
+                        if ((I + J + S) % 5 == 0)
+                        {
+                            const V Splinter = Q + Across * (S * (31. + I)) + N * 27.;
+                            Shoot(Vista, Q, Splinter, Splinter + N * 91., 2.39,
+                                  Finish(0xe56066, .86, 0., .69));
+                        }
                     }
                     Vista.Quad(Last - Across * Width, Next - Across * W, Next + Across * W,
                                Last + Across * Width, Torchlight, Front);
@@ -563,10 +582,14 @@ struct Beyond : Scene
                     Last = Next;
                 }
             }
-            Vista.Oval(C + Front * 68., {53., 68., 69.}, 0x1c0e2b, 31, true);
-            Halo(Vista, C + Front * 91., 71., 3., Torchlight);
+            const V Wound = C + Front * 112.;
+            Vista.Oval(Wound, {34., 78., 79.}, 0x1c0e2b, 32, true);
+            Halo(Vista, Wound + Front * 21., 71., 3., Torchlight);
+            for (int J = 0; J < 7; ++J)
+                Halo(Vista, Wound + Front * 26., 82. + J % 3 * 5., 1.54,
+                     Mix(Glass, Torchlight, .67), J * .91, .32 + .14 * (J % 3));
         }
-        Light(C + Front * 176., 573., 519., 0xea2045, .31);
+        Light(C + Front * 176., 573., 519., 0xea2045, .22);
         for (int S : {-1, 1})
         {
             for (int I = 0; I < 8; ++I)

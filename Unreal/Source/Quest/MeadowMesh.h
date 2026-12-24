@@ -34,6 +34,9 @@ struct Finish
 // Flat normals on scenery, smooth normals where the armor and shells catch light.
 class Mesh
 {
+#if !UE_BUILD_SHIPPING
+    friend struct Miniature;
+#endif
     bool Detailed;
     TArray<V> Points, Normals;
     TArray<int32> Indices;
@@ -147,6 +150,28 @@ class Mesh
         return TConstArrayView<V>(Points).RightChop(Start);
     }
 #endif
+    // Only explicitly weighted vegetation responds to wind. Use the spare
+    // negative range of the local paint amount on the landscape material.
+    // Overlapping strokes share the strongest bend at their junction.
+    void Breeze(int32 First, double RootZ, double Height, double AmplitudeCm = 5.)
+    {
+        if (FMath::IsNearlyZero(Height) || AmplitudeCm <= 0.)
+            return;
+        for (int32 I = First; I < Points.Num(); ++I)
+        {
+            const double T = FMath::Clamp((Points[I].Z - RootZ) / Height, 0., 1.);
+            LocalZ[I].Y = FMath::Min(LocalZ[I].Y, -1. - AmplitudeCm * T * T);
+        }
+    }
+
+    // Reserved values above the painted range select gentle airborne
+    // drift or stronger underwater current in the scenery vertex shader.
+    void Drift(bool Deep)
+    {
+        for (auto &Local : LocalZ)
+            Local.Y = Deep ? 4. : 3.;
+    }
+
     void Immerse(int32 Start, V Pool, double Radius)
     {
         for (int32 I = Start; I < Points.Num(); ++I)
@@ -186,8 +211,10 @@ class Mesh
                 if (I && J)
                 {
                     const int D = Points.Num() - 1, C = D - 1, B = D - Columns, A = B - 1;
-                    Indices.Append({A, C, B});
-                    if (Points[C] != Points[D])
+                    // A scallop or vane may close along either axis.
+                    if (Points[A] != Points[B] && Points[A] != Points[C] && Points[B] != Points[C])
+                        Indices.Append({A, C, B});
+                    if (Points[C] != Points[D] && Points[B] != Points[D] && Points[B] != Points[C])
                         Indices.Append({C, D, B});
                 }
             }
@@ -252,7 +279,9 @@ class Mesh
                 double Angle = UE_DOUBLE_PI * 2 * I / Sides;
                 V U = Ring(Mid, Angle + .002) - Ring(Mid, Angle - .002);
                 V W = Ring(After, Angle) - Ring(Before, Angle);
-                V Normal = (U ^ W).GetSafeNormal();
+                // The last rings on a glove seam or visor taper to a
+                // fraction of a centimeter. Keep the tiny cross product.
+                V Normal = (U ^ W).GetSafeNormal(1.e-18);
                 Vertex(Ring(Mid, Angle), AlongY ? -Normal : Normal, Paint);
                 if (J)
                 {
@@ -274,30 +303,50 @@ class Mesh
         }
     }
 
+    // Adaptive meadow grid. Keep the worn road dense and widen the
+    // spacing as the hills recede. Adjacent slopes share smooth normals.
     template <typename Height> void Hills(Height Z)
     {
-        // Keep every road boundary on the grid, and use the actual height
-        // gradient at each vertex for a smooth horizon and grazing shadows.
-        constexpr int Density = 4, Columns = 84 * Density + 1;
-        constexpr double Cell = 42. / Density;
-        for (int I = -26 * Density; I <= 62 * Density; I++)
-        {
-            double X = Cell * I;
-            for (int J = -42 * Density; J <= 42 * Density; J++)
-            {
-                double Y = Cell * J;
-                V N(Z(X - 1, Y) - Z(X + 1, Y), Z(X, Y - 1) - Z(X, Y + 1), 2);
-                Finish Grass(X < -190 ? 0x40782e : X > 510 ? 0x4c9839 : 0x60903b);
-                Finish Paint = X >= -212 && X < 126 ? Finish(0x927352) : Grass;
-                Vertex(V(X, Y, Z(X, Y) - 3), N.GetSafeNormal(),
-                       Paint.Shade(.96 + .044 * sin(X * .03 + Y * .021) + .032 * cos(Y * .06)));
-                if (I > -26 * Density && J > -42 * Density)
-                {
-                    int D = Points.Num() - 1, C = D - 1, B = D - Columns, A = B - 1;
-                    Indices.Append({A, B, C, C, B, D});
-                }
-            }
-        }
+        const Finish Wheel(0x967148), Road(0xb39868), Clay(0x826139), Grass(0x697f40),
+                     Sunward(0x9fa755), Hollow(0x375f49), Heather(0x627d6b);
+        // Sample each knoll just once on arrival. Reuse the adjacent
+        // elevations for normals, accounting for the change in cell size.
+        constexpr int Width = 172, Rows = 193;
+        auto Depth = [](int I) { return I <= 85 ? I * 12. - 384. : 636. + (I - 85) * 24.; };
+        auto Lateral = [](int J) { return (J - 96) * 16.8; };
+        TArray<double> Elevation;
+        Elevation.Reserve(Width * Rows);
+        for (int J = 0; J < Rows; ++J)
+            for (int I = 0; I < Width; ++I)
+                Elevation.Add(Z(Depth(I), Lateral(J)));
+        auto At = [&](int I, int J) { return Elevation[J * Width + I]; };
+        Patch(Width, Rows, [&](int I, int J) -> PatchSample {
+            const double X = Depth(I), Y = Lateral(J), H = At(I, J);
+            const int L = FMath::Max(I - 1, 0), R = FMath::Min(I + 1, Width - 1);
+            const int A = FMath::Max(J - 1, 0), B = FMath::Min(J + 1, Rows - 1);
+            const V N((At(L, J) - At(R, J)) / (Depth(R) - Depth(L)),
+                      (At(I, A) - At(I, B)) / (Lateral(B) - Lateral(A)), 1.);
+            const double Bend = X + 9. * sin(.013 * Y) + 11. * cos(.024 * Y + X * .01);
+            const double Verge = FMath::SmoothStep(92., 158., FMath::Abs(Bend + 23.));
+            const double Track = FMath::SmoothStep(1., 22., FMath::Abs(FMath::Abs(Bend + 11.) - 58.));
+            const double Light = .46 + .17 * sin(.006 * X + .011 * Y + .014 * H) +
+                                 .19 * cos(.012 * X - .004 * Y) + .11 * sin(.026 * X + .003 * Y);
+            Finish Dye = Wheel;
+            auto Fade = [&](Finish To, double T) {
+                Dye.Color = FMath::Lerp(Dye.Color, To.Color, float(FMath::Clamp(T, 0., 1.)));
+            };
+            Fade(Road, Track * (.56 + Light * .39));
+            Fade(Clay, FMath::SmoothStep(62., 133., FMath::Abs(Bend + 22.)));
+            Fade(Grass, Verge);
+            Fade(Hollow, Verge * (1. - Light) * .84);
+            Fade(Sunward, Verge * Light * FMath::SmoothStep(168., 584., X) * .81);
+            Fade(Heather, .76 * FMath::SmoothStep(1150., 2520., X));
+            const double Dapple = .93 + .05 * sin(.013 * X + Y * .031) + .043 * cos(.024 * Y - .026 * X);
+            const double Frame = 1. - .46 * FMath::SmoothStep(115., 261., -X)
+                                     - .24 * FMath::SmoothStep(274., 558., FMath::Abs(Y)) *
+                                               (1. - FMath::SmoothStep(123., 490., X));
+            return {V(X, Y, H - 3.), N.GetSafeNormal(), Dye.Shade(Dapple * Frame)};
+        });
     }
 
     void Block(V P, V R, Finish Paint, FRotator Rotation = FRotator::ZeroRotator)
@@ -408,9 +457,8 @@ class Mesh
         };
         if (Smooth && Sides > 0)
         {
-            // Each smooth corner depends only on its latitude and longitude.
-            // Keep the closing longitude and pole samples for identical
-            // tangent frames, even when two positions appear to coincide.
+            // Keep the longitude seam and tangent samples. Only one half
+            // of a quad has area at the poles of a rivet or rounded cuff.
             const int Start = Points.Num();
             const int Stride = Sides + 1;
             for (int J = 0; J <= Rings; ++J)
@@ -421,7 +469,10 @@ class Mesh
                     if (J && I)
                     {
                         const int A = Start + (J - 1) * Stride + I - 1;
-                        Indices.Append({A, A + Stride + 1, A + 1, A, A + Stride, A + Stride + 1});
+                        if (J > 1)
+                            Indices.Append({A, A + Stride + 1, A + 1});
+                        if (J < Rings)
+                            Indices.Append({A, A + Stride, A + Stride + 1});
                     }
                 }
             return;
@@ -477,6 +528,7 @@ struct Piece
 struct Outfit
 {
     Piece Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring;
+    bool HoodDown = false; // A resting cloth pose with the head uncovered.
     bool operator==(const Outfit &) const = default;
 };
 struct Traveler

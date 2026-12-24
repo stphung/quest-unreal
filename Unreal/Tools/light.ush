@@ -1,0 +1,31 @@
+// Project from the directional light through every lit surface, including
+// the animated figures. Carrier.xy is the horizontal travel per cm of drop.
+// Do not darken the sky dome, interface dioramas, or distant mountains.
+float3 p = WorldPoint;
+float edge = max(abs(p.x)*.75,abs(p.y));
+float road = (1.-smoothstep(630.,2050.,edge)) * (1.-smoothstep(300.,570.,p.z));
+if (road < .0001) return 1.;
+float2 plane = p.xy - p.z * Carrier.xy;
+float2 uv = plane / 935.;
+float2 phase = Seconds * float2(.0047,-.008);
+float4 sky = Texture2DSampleLevel(Masks,MasksSampler,uv*.48 + .136 + phase,1.);
+float2 eddy = sky.ag - .5;
+// Fold the mask toward one side of the path as the breeze travels along it.
+float2 gust = .009*float2(cos(.91*Seconds+plane.y*.019),sin(1.23*Seconds-plane.x*.015));
+float2 leafUV = uv + float2(.273,.019) + gust + eddy*.071;
+float4 leaf = Texture2DSampleLevel(Masks,MasksSampler,leafUV,0.);
+float close = 1.-smoothstep(140.,510.,abs(p.x));
+float atFace = smoothstep(34.,128.,p.z)*(1.-smoothstep(237.,300.,p.z))*close;
+float opening = smoothstep(104.,372.,abs(p.y))*.4+.6;
+float dapple = leaf.r * (.79+.42*leaf.a) * opening * (1.-.67*atFace);
+float veil = smoothstep(.26,.76,sky.g+.28*(leaf.a-.5));
+// Refraction is anchored to the same plane. Two overlapping caustics
+// intensify where they cross, with a slow bend in each water column.
+float2 water = plane / 636. + .15*eddy;
+float2 tide = float2(.011,.021)*Seconds;
+float a = Texture2DSampleLevel(Masks,MasksSampler,water+tide, .45).b;
+float b = Texture2DSampleLevel(Masks,MasksSampler,water.yx*1.173 - tide.yx*.82, .63).b;
+float current = .46*(a+b) + .68*a*b;
+float beams = saturate(1.-Strength.x*dapple - Strength.y*veil +
+                       Strength.z*(-.46 + .75*current + .18*sky.a));
+return lerp(1.,beams,road);

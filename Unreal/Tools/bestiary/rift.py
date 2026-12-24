@@ -1,7 +1,7 @@
 """The mouths beneath the road. Articulated mandibles, hook blades,
 tendril whips and bent, weight-bearing legs built around a mobile sternum."""
 from .skin import *
-from .elders import crystal
+from . import rift_sculpt as art
 
 ORCHID=(0xdd62ff,.86,0,1.67)
 SEA=(0x73ffda,.79,0,1.32)
@@ -108,16 +108,16 @@ def fangs(m,top,jaw,p,radius,kind,s):
     for x,y,length,width in [(-63,21,16,4.1),(-54,30,34,6.6),(-42,36,14,4.5),
                              (-33,39,12,3.8),(-24,40,22,5.4)]:
         y*=s
-        ivory_tine(m,top,p(x,y,4),p(x-2,y*1.13,-5-length*.28),
+        art.tooth(m,top,p(x,y,4),p(x-2,y*1.13,-5-length*.28),
                    p(x+4,y*1.13,-length),width*scale,palette,1. if s<0 else .44)
     for x,y,height in [(-59,23,-4),(-46,30,-8),(-37,34,-7),(-29,36,-6),(-19,39,1)]:
         y*=s
-        ivory_tine(m,jaw,p(x,y,-23),p(x-3,y*1.12,-15),
+        art.tooth(m,jaw,p(x,y,-23),p(x-3,y*1.12,-15),
                    p(x-2,y*1.13,height),4.3*scale,palette,.87 if s<0 else .38)
     # A broken lower ridge follows the hinge independently of the skull.
     armor(jaw,-28,34,-28,[(-31,2),(-10,6),(7,11),(22,18),(25,-1),
                           (11,-12),(-13,-15)],9,plate,root)
-    ivory_tine(m,jaw,p(-33,s*40,-31),p(-5,s*49,-38),
+    art.tooth(m,jaw,p(-33,s*40,-31),p(-5,s*49,-38),
                p(14,s*46,-23),5*scale,palette,.81)
     armor(top,-8,37,18,[(-25,-6),(-14,17),(15,29),(35,18),(22,4),
                         (31,0),(6,-11),(-8,-20)],12,plate,edge)
@@ -125,15 +125,14 @@ def fangs(m,top,jaw,p,radius,kind,s):
                          (4,-12),(-11,-6)],10,dark,root)
     if kind=='render':
         # The attack cue is the amber eye and its reflecting edge above.
-        m.eye(top,p(-43,41*s,16),s,SUN,1.14*radius,False)
-        m.oval(top,p(-48,50*s,15),V((2.1,1.5,4.7))*radius,INK,.1,16)
+        art.glass_eye(m,top,p(-43,43*s,16),s,SUN,1.14*radius,angle=.31)
     elif kind=='scar':
         # A narrow vent, echoing the hot seams on the furnace boss.
         m.sweep(top,[p(-56,43*s,14),p(-43,46*s,17),p(-28,45*s,25)],
                 [.4,3.1,.3],FIRE,11,4)
     else:
         # Bone Maw hunts without eyes. A bony ridge guards the snout.
-        ivory_tine(m,top,p(-27,43*s,19),p(-44,48*s,13),p(-58,43*s,10),
+        art.tooth(m,top,p(-27,43*s,19),p(-44,48*s,13),p(-58,43*s,10),
                    5,palette,.73)
     # Raised brow and cheek guard flow into a swept horn.
     armor(top,-20,43,33,[(-42,-15),(-16,6),(7,18),(38,29),(23,5),
@@ -143,19 +142,17 @@ def fangs(m,top,jaw,p,radius,kind,s):
     m.sweep(top,[p(-65,22*s,8),p(-56,47*s,20),p(-30,55*s,34),p(-3,47*s,52)],
             [.3,1.7,2.9,.3],edge,11,4)
     if kind=='maw':
-        i=len(m.coords)
-        m.sweep(top,[p(-9,31*s,26),p(11,s*51,43),p(27,49*s,67),p(13,41*s,84)],
-                [13,10,6,.2],bone,13,4)
-        stain_horn(m,i,p(-9,31*s,26),p(13,41*s,84),palette)
+        art.fluted(m,top,[p(-9,31*s,26),p(11,s*51,43),p(27,49*s,67),p(13,41*s,84)],
+                   [13,10,6,.2],root,bone,n=17,steps=6,rings=6)
     elif kind=='scar':
-        crystal(m,top,p(-11,31*s,29),p(38,59*s,83),14,edge,bone)
+        art.crystal(m,top,p(-11,31*s,29),p(38,59*s,83),14,plate,bone,FIRE)
         m.sweep(top,[p(-4,43*s,38),p(8,47*s,51),p(26,56*s,67)],
                 [1,2.1,.22],FIRE,10,3)
     else:
-        ivory_tine(m,top,p(-4,44*s,35),p(18,48*s,54),
+        art.tooth(m,top,p(-4,44*s,35),p(18,48*s,54),
                    p(38,59*s,83),11,palette)
-        m.sweep(top,[p(-4,42*s,32),p(6,46*s,43),p(26,53*s,69)],
-                [(14,14),(15,11),.4],edge,15,4)
+        art.stroke(m,top,p(-12,35*s,24),p(6,56*s,44),p(26,53*s,69),
+                   13.,plate,edge,ACROSS*s,bend=.71,n=12,leaf=True)
 
 
 def shell_ribs(m,body,keel,s,kind):
@@ -173,8 +170,10 @@ def shell_ribs(m,body,keel,s,kind):
         scute(m,part,a,s,[(-15,5),(-6,27),(11,32-i*3),(34,23-i*2),(23,7),
                            (30,4),(3,-14),(-12,-10)],9,plate,edge)
         q=a+V((-2,5*s,2))
-        ivory_tine(m,part,q,q+V((-2,3*s,-26)),
+        art.tooth(m,part,q,q+V((-2,3*s,-26)),
                    q+V((-20,0,-48+5*i)),6.8,palette,.74-.075*i)
+        art.stroke(m,part,q,q+V((5,s*11,16)),q+V((20,0,24)),5.3,
+                   plate,edge,ACROSS*s,n=10)
         if kind=='scar':
             m.sweep(part,[q+UP*3,q+V((7,s*4,14)),q+V((21,0,20))],[.3,1.6,.2],FIRE,8,3)
     # Raised marking on the main collar. Keep the hollow under the chin.
@@ -184,7 +183,7 @@ def shell_ribs(m,body,keel,s,kind):
 
 
 def greave(m,leg,shin,toe,a,b,c,s,kind):
-    palette=CARAPACE[kind]
+    palette=CARAPACE.get(kind,art.palette(RIFTS[kind]))
     edge,dark,plate=palette[:3]
     m.sweep(leg,[a,a.lerp(b,.39),a.lerp(b,.74),b],[15,19,15,10],plate,18)
     m.sweep(shin,[b,b.lerp(c,.36)+V((7,4*s,0)),b.lerp(c,.68),c],
@@ -196,16 +195,16 @@ def greave(m,leg,shin,toe,a,b,c,s,kind):
             [4,2.4,.3],edge,11,4)
     scute(m,leg,b+ACROSS*11*s,s,[(-16,1),(-9,14),(5,15),(15,8),(11,-6),
                                   (2,-17),(-12,-9)],8,plate,edge)
-    ivory_tine(m,leg,b-ACROSS*5*s,b+V((11,s*14,13)),b+V((26,26*s,21)),9,palette,.9,10)
+    art.tooth(m,leg,b-ACROSS*5*s,b+V((11,s*14,13)),b+V((26,26*s,21)),9,palette,.9,10)
     m.sweep(toe,[c+UP*8,c+FRONT*8,c+FRONT*23-UP*7],[8,11,3],dark,13)
-    ivory_tine(m,toe,c+FRONT*11,c+V((-22,0,-2)),c+V((-33,0,-10)),6,palette)
-    ivory_tine(m,toe,c+V((-6,7*s,-1)),c+V((-16,11*s,-2)),c+V((-24,14*s,-10)),5,palette,.75)
+    art.tooth(m,toe,c+FRONT*11,c+V((-22,0,-2)),c+V((-33,0,-10)),6,palette)
+    art.tooth(m,toe,c+V((-6,7*s,-1)),c+V((-16,11*s,-2)),c+V((-24,14*s,-10)),5,palette,.75)
 
 
-def sickle(m,arm,guard,knife,a,b,c,d,s):
+def sickle(m,arm,guard,knife,a,b,c,d,s,kind):
     """Folding mantis arm. The cutting edge and the amber groove run on
     the same contour so the guard cannot pull them off the attack pivot."""
-    palette=CARAPACE['render']
+    palette=CARAPACE.get(kind,art.palette(RIFTS[kind]))
     edge,dark,plate=palette[:3]
     m.sweep(arm,[a,a.lerp(b,.45),b],[18,19,11],dark,20,5)
     m.sweep(arm,[a,a.lerp(b,.52)+ACROSS*s*14,b],[13,11,5],plate,18)
@@ -217,16 +216,18 @@ def sickle(m,arm,guard,knife,a,b,c,d,s):
     scute(m,guard,b.lerp(c,.59)+ACROSS*s*15,s,
           [(-28,12),(-9,21),(15,17),(28,9),(20,-3),(23,-9),(-8,-15),(-31,-9)],
           8,plate,edge)
-    for j,h in enumerate((49,38,28)):
-        q=b.lerp(c,j*.31)
-        ivory_tine(m,guard,q,q+V((0,9*s,21)),
+    heights=(49,38,28) if kind=='render' else (49,45,41,37)
+    for j,h in enumerate(heights):
+        q=b.lerp(c,j/(len(heights)+.2))
+        art.tooth(m,guard,q,q+V((0,9*s,21)),
                    q+V((14,13*s,h)),9-j,palette,.93,10)
-    cutting_edge(m,knife,c,d,s)
+    art.weapon(m,arm,guard,knife,a,b,c,s,palette,kind)
+    cutting_edge(m,knife,c,d,s,kind,palette)
     scute(m,knife,c+ACROSS*10*s,s,[(-15,6),(-6,15),(8,16),(16,3),
                                     (9,-9),(-5,-21)],7,dark,edge)
 
 
-def cutting_edge(m,knife,c,d,s):
+def cutting_edge(m,knife,c,d,s,kind,palette):
     # Shape the groove and contrasting bevels in one section. The long
     # edge converges at the original tip, passing through the hit marker.
     a=c+V((-29,0,-28))
@@ -242,9 +243,9 @@ def cutting_edge(m,knife,c,d,s):
             a=1.-t
             points.append(u*(a*a*a)+left*(3*a*a*t)+right*(3*a*t*t)+v*(t*t*t))
     points.append(stations[-1])
-    root,bone=CARAPACE['render'][-2:]
-    warm=0xe4b277
-    fine=SUN if s<0 else warm
+    root,bone=palette[-2:]
+    warm=0xe4b277 if kind=='render' else art.tint(root,bone,.61)
+    fine=RIFTS[kind][4] if s<0 else warm
     # Camera-side and back bevels share the same sharpened outline.
     profile=[(0,-1,root),(.41,-.91,warm),(.53,-.53,root),(.49,-.39,warm),
              (.48,-.3,fine),(.50,-.23,root),(.53,.07,warm),(.35,.49,bone),
@@ -273,54 +274,22 @@ def mouth(m,center,chest,radius,colors,kind,wide):
     jaw=m.bone('Hinge',hinge,hinge+V((-52,0,-21)),top)
     def p(x,y,z):
         return h+V((x,y,z))*radius
-    m.oval(top,p(2,0,12),(48*radius,42*radius,39*radius),skin,n=24)
-    m.sweep(top,[p(-3,0,14),p(-27,0,16),p(-55,0,11),p(-66,0,2)],
-            [(46*radius,26),(44*radius,29),(37*radius,22),(19*radius,15)],under,22,4)
-    m.sweep(jaw,[p(0,0,-12),p(-21,0,-28),p(-46,0,-28),p(-61,0,-17)],
-            [(36*radius,14),(41*radius,19),(36*radius,17),(21*radius,12)],skin,22,4)
-    m.sweep(jaw,[p(-5,0,-4),p(-27,0,-16),p(-58,0,-14)],[(25,8),(39*radius,8),(21*radius,9)],GUM,20)
-    m.sweep(top,[p(-9,0,-3),p(-32,0,-2),p(-59,0,-6)],[(34,9),(43*radius,6),(27*radius,9)],GUM,20)
-    m.oval(top,p(-13,0,-6),(15,39*radius,24),INK,n=18)
+    art.jawline(m,top,jaw,p,radius,colors)
     if wide:
         tip=p(-52,0,-23)
         tongue=m.bone('Tongue',p(-24,0,-22),tip,jaw)
         tongue2=m.bone('Lash',tip,p(-99,0,-24),tongue)
-        m.sweep([tongue,tongue,tongue2,tongue2],[p(-17,0,-21),tip,p(-79,-4,-21),p(-95,-7,-27)],
-                [11,10,7,2],veil,16,6)
-        for s,_ in SIDES:
-            m.horn(tongue2,p(-87,-4,-24),p(-97,7*s,-26),p(-107,11*s,-17),4,light)
+        art.tongue(m,p,tongue,tongue2,colors,radius)
     for s,side in SIDES:
         if kind in CARAPACE:
             fangs(m,top,jaw,p,radius,kind,s)
             continue
-        # Interlocking teeth follow the two separate hinge frames.
-        for j in range(7):
-            x=-65+j*7
-            y=(18+16*sin(.34*j+.21))*s
-            size=22 if j in (1,4) else (16 if wide else 13)
-            m.horn(top,p(x,y,4),p(x-2,y*1.09,-6),p(x+2,y*1.11,-size),5.5,ivory,11)
-            m.horn(jaw,p(x+4,y,-19),p(x,y*1.11,-11),p(x-1,y*1.13,size-24),5,IVORY,11)
-        if not wide or style in ('abyss','wingjaw'):
-            for i in range(3 if style in ('brood','wing','abyss') else 1):
-                m.eye(top,p(-46+i*14,(39+4*i)*s,18+10*i),s,light,(1.17-i*.2)*radius,False)
-        rim=[p(-62,33*s,21),p(-29,44*s,37),p(-3,39*s,51),p(58,50*s,59)]
-        m.sweep(top,rim,[5,11,14,.6],skin,15,5)
-        m.sweep(top,[v+V((0,5*s,7)) for v in rim],[1,4,6,.1],veil,11,5)
-        if style in ('glass','cinder','hooks'):
-            crystal(m,top,p(-11,31*s,29),p(38,59*s,83),14,veil,ivory)
-        elif style in ('iris','tear','petals','filament','whip'):
-            for j in range(4):
-                a=p(-9,34*s,34-j*8)
-                m.blade(top,a,a+V((27,24*s,49-21*j)),a+V((79,14*s,59-j*33)),18,veil,ivory,ACROSS*s)
-        else:
-            m.sweep(top,[p(-9,31*s,26),p(11,s*51,43),p(27,49*s,67),p(13,41*s,84)],
-                    [13,10,6,.2],ivory,13,4)
-            if wide:
-                m.horn(jaw,p(-18,29*s,-31),p(12,42*s,-49),p(42,34*s,-32),9,ivory)
+        art.mandibles(m,top,jaw,p,radius,colors,wide,s)
+        if style in ('glass','hooks'):
+            art.crystal(m,top,p(-11,31*s,29),p(38,59*s,83),14,skin,ivory,light)
     if style in ('iris','tear','petals'):
-        m.oval(top,p(-46,0,37),(25,31,31),under,n=21)
-        m.oval(top,p(-56,-14,38),(22,22,22),light,n=21)
-        m.oval(top,p(-73,-26,39),(8,4,18),INK,.17,18)
+        art.seer(m,top,p,radius,colors)
+    art.crest(m,top,jaw,p,radius,colors,kind)
     return top,jaw,p(-68,-15,-9)
 
 
@@ -345,39 +314,29 @@ def horror(m,kind):
         m.pivot('Impact',tip,head)
     if wing:
         from .flight import wings
-        wings(m,keel,ribs+UP*23,True,veil,ivory,under,.87)
+        wings(m,keel,ribs+UP*23,True,veil,ivory,under,.87,ember=True)
     if style=='brood':
         m.pivot('Brood',body+UP*26)
     if wide:
         for j in range(5):
             a=body+V((j*14-39,0,39))
             part=keel if j<2 else 'Body'
-            if kind in CARAPACE:
-                ivory_tine(m,part,a,a+V((17,0,35-j*4)),
-                           a+V((37,0,65-j*6)),17-j,CARAPACE[kind],1. if j%2 else .46)
-            else:
-                m.sweep(part,[a,a+V((18,0,29)),a+V((37,0,65-j*6))],
-                        [(18,16),(11,13),1],ivory if j%2 else under,14)
+            art.spine(m,part,a,colors,j,CARAPACE.get(kind))
     for s,side in SIDES:
+        art.haunch(m,body,s,colors)
         if kind in CARAPACE:
             shell_ribs(m,body,keel,s,kind)
         else:
             for i in range(5):
                 a=V((i*20-14,s*(43-1.4*i),body.z+16))
                 part=keel if i<2 else 'Body'
-                m.sweep(part,[a+V((-14,0,4)),a+UP*19,a+V((18,s*5,14)),a+V((38,s*4,32))],
-                        [7,13,11,.3],veil if i%2 else under,13)
-                m.horn(part,a,a+V((-7,s*12,-29)),a+V((-19,0,-44)),8,ivory)
+                art.rib(m,part,a,s,colors,i)
                 if style=='brood':
-                    m.oval(part,a+V((6,0,33)),(14,13,16),under,n=16)
-                    m.oval(part,a+V((3,8*s,37)),(10,9,12),light,n=16)
+                    art.nest(m,part,a,s,colors,i)
                 elif style=='masks':
                     q=a+V((10,s*4,26))
                     mask=m.pivot('Mask'+str(i)+side,q,part)
-                    m.oval(mask,q,(15,11,21),ivory,n=15)
-                    m.oval(mask,q+V((0,10*s,-5)),(7,5,11),under,n=12)
-                    for r,_ in SIDES:
-                        m.oval(mask,q+V((6*r,9*s,8)),(4,4,3),light,n=9)
+                    art.mask(m,mask,q,s,colors,i)
         # Long, bent legs carry the weight. Wings and tendrils deliberately
         # don't use the bird and serpent chains shared by the other families.
         for j in range(3 if style in ('brood','mouth','glass') else 2):
@@ -389,15 +348,8 @@ def horror(m,kind):
             leg=m.bone(label,a,b,keel if j==0 else 'Body')
             shin=m.bone(label+'Shin',b,c,leg)
             toe=m.bone(label+'Foot',c,c+FRONT*17,shin)
-            if kind in CARAPACE:
-                greave(m,leg,shin,toe,a,b,c,s,kind)
-                continue
-            m.sweep(leg,[a,a.lerp(b,.46),b],[15,21,13],skin,15)
-            m.oval(leg,b,(17,18,16),under,n=16)
-            m.horn(leg,b-ACROSS*5*s,b+V((11,s*14,13)),b+V((26,26*s,21)),9,ivory)
-            m.sweep(shin,[b,b.lerp(c,.47)+V((9,s*6,0)),c],[13,14,6],veil,14)
-            m.sweep(toe,[c+UP*8,c+FRONT*8,c+FRONT*23-UP*7],[8,11,3],under,13)
-            m.horn(toe,c+FRONT*11,c+V((-22,0,-2)),c+V((-33,0,-10)),6,ivory)
+            greave(m,leg,shin,toe,a,b,c,s,kind)
+            art.joints(m,leg,shin,toe,a,b,c,s,colors)
         if hook:
             # A hooked blade at the end of a folding four-link forelimb.
             a=ribs+V((0,s*43,36))
@@ -407,17 +359,7 @@ def horror(m,kind):
             arm=m.bone('Lever'+side,a,b,keel)
             guard=m.bone('Sickle'+side,b,c,arm)
             knife=m.bone('Edge'+side,c,d,guard)
-            if kind=='render':
-                sickle(m,arm,guard,knife,a,b,c,d,s)
-            else:
-                m.sweep(arm,[a,a.lerp(b,.53),b],[19,23,10],under,17)
-                m.oval(guard,b,(18,18,18),veil,n=18)
-                m.sweep(guard,[b,b.lerp(c,.33),c],[13,21,14],skin,15)
-                for j in range(4):
-                    q=b.lerp(c,j/4)
-                    m.horn(guard,q,q+V((0,9*s,21)),q+V((14,13*s,49-j*4)),9,ivory)
-                m.sweep(knife,[c,c+V((-29,0,-28)),d,d+V((-3,0,-25))],[(9,17),(8,19),(6,9),.3],ivory,14,5)
-                m.sweep(knife,[c+V((0,7*s,2)),c+V((-28,8*s,-31)),d+V((-4,4*s,1))],[6,4,.3],light)
+            sickle(m,arm,guard,knife,a,b,c,d,s,kind)
             if s<0:
                 m.pivot('Impact',d,knife)
         if whip:
@@ -429,13 +371,7 @@ def horror(m,kind):
                 for i,(x,y) in enumerate(zip(path,path[1:])):
                     b=m.bone('Whip'+str(j)+side+str(i),x,y,links[-1] if links else keel)
                     links.append(b)
-                    m.sweep(b,[x,x.lerp(y,.2)],[15-i,16-i],ivory if j else veil,12,1)
-                m.sweep(links+[b],path,[17,14,12,13,12,10,7],under if j else skin,18,4)
-                m.sweep(links+[b],[v+ACROSS*s*(14-i) for i,v in enumerate(path)],
-                        [1,3,2,3,4,3,.2],veil if j else ivory,9,4)
                 end=path[-1]
-                m.oval(b,end,(11,9,13),light,n=15)
-                for q in range(-1,2):
-                    m.horn(b,end,end+V((q*13,4*q,-12)),end+V((q*18,0,-31+5*q)),6,ivory)
+                art.whiplash(m,links+[b],path,s,j,colors)
                 if s<0 and j==0:
                     m.pivot('Impact',end,b)

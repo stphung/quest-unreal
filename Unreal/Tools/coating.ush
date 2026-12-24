@@ -1,0 +1,54 @@
+// Custom expression inputs are the four per-vertex paint attributes, a
+// linear RGBA mask and the pixel position. Keep projection locked to the
+// reference mesh during skinning. No camera-relative screen-space pattern.
+float3 rest = float3(LocalXY, LocalZ.x);
+float3 du = ddx(rest);
+float3 dv = ddy(rest);
+float3 orient = abs(cross(du, dv));
+orient /= max(orient.x + orient.y + orient.z, .0001);
+orient *= orient;
+orient /= max(orient.x + orient.y + orient.z, .0001);
+float sizeInCm = max(length(du), length(dv));
+float metal = saturate(FinishUV.y);
+float amount = saturate(LocalZ.y);
+#ifdef QUEST_FOLIAGE
+if (LocalZ.y < 0.) amount = .56;
+if (LocalZ.y > 2.) amount = .26;
+#undef QUEST_FOLIAGE
+#endif
+float cloth = smoothstep(.80, .944, FinishUV.x) * (1. - metal);
+// Orient the small strokes obliquely across the grain. Overlapping projections
+// let a single stroke travel over a rounded cheek or the rim of a pauldron.
+float3 uvw = rest * float3(.0097, .0109, .0137);
+float4 grain = Texture2DSample(Paint, PaintSampler, uvw.yz) * orient.x +
+               Texture2DSample(Paint, PaintSampler, uvw.xz + .27) * orient.y +
+               Texture2DSample(Paint, PaintSampler, uvw.xy + .69) * orient.z;
+float2 field = float2(rest.x - .66*rest.z, .94*rest.y + .35*rest.z);
+float4 broad = Texture2DSample(Paint, PaintSampler, field * .00367 + .42);
+grain -= .5;
+broad -= .5;
+float brush = .94 * grain.g + .72 * broad.g;
+float fibres = grain.b * cloth;
+float chips = grain.a * (.47 + .93 * metal);
+float wear = amount * clamp(.7 * brush + .34 * fibres + .76 * chips, -.42, .39);
+// Painterly temperature in the half tones, with slightly cooler hollows.
+// A polished bevel and the oiled leather below it reflect different lobes.
+float3 tint = lerp(float3(.89,.95,1.12),float3(1.085,1.025,.90),saturate(.565 + .94*wear));
+float3 albedo = Dye.rgb * (1. + wear) * lerp(float3(1.,1.,1.), tint, saturate(amount*1.65));
+float rough = clamp(FinishUV.x + amount * (.107 * brush + .25 * fibres - .33 * chips) +
+                    .033 * saturate(amount*3.) * (1. - metal), .245, .97);
+// Screen derivatives of the scalar relief in cm give a surface gradient
+// even where the stored UVs encode materials rather than a tangent basis.
+// Keep a flat normal on luminous fragments and subpixel distant foliage.
+float relief = (grain.r * .88 + .32 * broad.r + .26 * fibres + .52 * chips);
+float3 px = ddx(WorldPoint), py = ddy(WorldPoint);
+float3 n = normalize(Parameters.TangentToWorld[2]);
+float3 vx = cross(py, n), vy = cross(n, px);
+float determinant = dot(px, vx);
+float3 slope = (ddx(relief) * vx + ddy(relief) * vy);
+float attenuation = amount * (1. - smoothstep(1.6, 5.5, sizeInCm));
+slope *= attenuation * sign(determinant) / max(.0001,abs(determinant));
+float2 tangentSlope = mul(Parameters.TangentToWorld, slope).xy;
+ReliefNormal = normalize(float3(clamp(-tangentSlope, -.29, .29), 1.));
+Cavity = saturate(1. + amount * (.22*grain.r + .19*brush + .34*chips));
+return float4(saturate(albedo),rough);

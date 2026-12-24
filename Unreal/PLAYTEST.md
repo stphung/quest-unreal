@@ -4,13 +4,13 @@ Run these commands from the separate Unreal checkout. See [the player guide](REA
 
 ## Keep the progress report current
 
-[Act I progress](Progress.html) opens from disk without a server. It reads `Progress/status.js` when focused and every 30 seconds while visible. A change waits for an open player to close. Full movies in `Progress/Clips` use Git LFS. Run `git lfs pull` if the player only shows stills.
+[Act I progress](Progress.html) opens from disk without a server. It reads `Progress/status.js` when focused and every 30 seconds while visible. A change waits for an open player to close. The source checkout includes the notes and test results. Open the complete local archive for the recordings. The game build never downloads footage or recreates historical playthroughs.
 
-Every work session should leave a dated entry in this report, including visual studies, research decisions and ongoing work. Update the relevant area, include a screenshot or playable excerpt where useful and state what the next person should resume. Keep the previous evidence available. Distinguish a storyboard, an animatic and a live game recording. Verify the published page before handing off.
+Track work, status and next steps in [GitHub Issues](https://github.com/stphung/quest-unreal/issues). The report preserves the evidence from each milestone. Add a dated entry when there is a result to review, keep earlier captures available and distinguish a storyboard, animatic, recorded replay and live playtest. Link the matching GitHub issue with `--issue NUMBER` when recording a milestone. The report works offline. Its issue links open GitHub when clicked.
 
-The editable source, score and reference cut live in [Cinematics/Departure-06](../Cinematics/Departure-06). The tag `departure-06-draft` preserves the original renderer tree. A portable copy in `Progress/Sources/Quest-Departure-06.zip` is linked from the cinematic page and included in the offline export. It contains the renderer, tests, score, effects and shot notes. Unpack a fresh copy before revising it. Keep 06 as the comparison cut.
+The editable renderer and original recordings live in [Cinematics/Departure-06](../Cinematics/Departure-06). To recreate the two portable source ZIPs locally, run `python3 -B Unreal/Tools/progress.py sources --departure`. This optional step needs the historical tag. In a shallow checkout fetch it first with `git fetch --depth 1 origin tag departure-06-draft`. The report export also accepts previously preserved ZIPs. Keep 06 as the comparison cut.
 
-For the [Act I finale](Progress/Departure.html), run `python3 Unreal/Tools/launch_report.py --help` to add a numbered cut with its score, stills and chapter markers. Keep the cinematic in progress until integrated and playtested. Record later stages against the same `departure` item. After changing report code, reload the page once so the new controls take effect.
+For the [Act I finale](Progress/Departure.html), run `python3 Unreal/Tools/launch_report.py --help` to add a numbered cut with its score, stills and chapter markers. Record later cuts against the same `departure` item and keep decisions in [issue #3](https://github.com/stphung/quest-unreal/issues/3). After changing report code, reload the page once so the new controls take effect.
 
 Run `python3 Unreal/Tools/progress.py check --media` to verify the report and local recordings. Omit `--media` on a checkout without recordings. After a verified milestone use `python3 Unreal/Tools/progress.py note --help` for the item IDs and update fields. Descriptions, recordings, measurements and individual challenge results are in the same status file. Record the coverage and any limitations. Only mark a live win after a viewport playtest collects the reward.
 
@@ -135,6 +135,32 @@ The challenge check reads fourteen recorded victories and inspects the decisive 
 
 Inspect the 16 `Melee-Prompts_` screenshots for the timed challenges. At launch the footer only offers Start or Take flight. After launch it shows Pause / forfeit. While paused, Space resumes and Esc confirms. During an alert, gameplay commands should give way to the acknowledgement. The Skyward viewport test also holds Esc, checks that the flight stops moving, resumes with Space and plays to the last gate.
 
+### Recreate the remaster review
+
+The [replay inputs](Review/Remaster) include ten disposable display recordings, a guide, two title strips and a note of the historical revision tested. Run these commands from a source checkout for a repeatable view of the current build.
+
+```sh
+./Unreal/play.sh --build
+python3 -B Unreal/Tools/frame_check.py Inspect --take ReforgePortraits --scene PlateGod --capture --smooth
+```
+
+Look under `Unreal/Saved/Screenshots/MacEditor`. Use fresh labels. Local recordings under `Unreal/Saved/ArtReview` take precedence. To recreate the original portable replay kit, run `python3 -B Unreal/Tools/progress.py sources`. Follow the [archived instructions](Review/Remaster/README.md) for the field, pond, weapons and four timing scenes. The reviewed commit ID names the original local checkpoint. The current source includes its playable changes.
+
+### Review the armory
+
+The [fitting comparison](Progress/Reforged.html#armory) pairs the first equipment pass with the second. The [main comparison](Progress/Reforged.html#top) includes the earlier field build. These are posed test outfits. The runtime reads equipment and bonuses from Quest.
+
+Run the first check on a source checkout with the QuestCore submodule. To render, first build the editor and make a recording with `python3 -B Unreal/Tools/record.py` if `Unreal/Saved/ArtReview/Act.json` is absent. Pick a fresh capture label.
+
+```sh
+python3 -B Unreal/Tools/check_fittings.py
+python3 -B Unreal/Tools/check_fittings.py --capture Wardrobe
+```
+
+The source check matches the seven slots, ordinary items and god items against the names and rarity labels in Rust and the icon layout. The spear fitting uses a Legendary weapon with Rare gear. The three God items have gold wings around their turquoise rims. The renderer writes 48 views under `Unreal/Saved/Screenshots/MacEditor` and checks the fitted parts for invalid positions and normals. Look at each silhouette, the gap above the brow and the hand around the grip. Fitting triangle counts include both pauldrons and the cape. They exclude the separate head mesh.
+
+The in-game models live in [Traveler.cpp](Source/Quest/Traveler.cpp). After changing them or the [slot layout](Source/Quest/Armory.h), close the editor and run `./Unreal/play.sh --build`. The build exports 33 models, renders the 8 × 8 sheet in Blender and imports the texture in a staging project. The [build guide](BUILD.md) covers the cached artwork. Open **C** and move to Equipment. Verify each occupied socket matches its item, the rim indicates rarity, and empty slots retain their original symbols.
+
 ### Compare attacks in the video player
 
 For a solo view of Rowan, run the weapon fittings, then record the paired strikes at 30 frames per second. Each outfit gets three seconds. The first stroke starts on frame 8 and the return starts on frame 49. This review hides the opponent, the opponent’s shadow and the impact burst. The hand, weapon, hips and feet all use the gameplay rig.
@@ -142,9 +168,11 @@ For a solo view of Rowan, run the weapon fittings, then record the paired strike
 ```sh
 python3 Unreal/Tools/check_strikes.py --verbose
 python3 Unreal/Tools/clip.py Armory --study solo --smooth
+python3 Unreal/Tools/clip.py Armory --study solo --quartet --no-trails --smooth
+python3 Unreal/Tools/clip.py Armory --study solo --quartet --no-trails --high --smooth
 ```
 
-The previous two-character studies used the following commands after generating the roster and weapon fixtures.
+The second and third commands after the fitting check rehearse all four gestures from the play camera and above, with the trails hidden. Each outfit lasts 168 frames. The earlier two-character studies used the following commands after generating the roster and weapon fixtures.
 
 ```sh
 python3 Unreal/Tools/study_reel.py --focus casters
@@ -170,6 +198,15 @@ python3 Unreal/Tools/check_strikes.py --verbose
 python3 Unreal/Tools/check_rigs.py
 ```
 
+After an import, follow the Unreal rig audit with a joint-by-joint check in a separate Blender process.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python Unreal/Tools/check_bindings.py
+```
+
+The rig audit writes the positions that Unreal actually loaded to `Saved/ArtReview/Reference.tsv`. Blender checks every imported joint name, parent and position against the editable rigs in Meadow, Bestiary and StormLeviathan. Each position must be within 0.01 cm after converting the Y axis. Interchange may rebuild FBX bind poses from frame zero. These are static exports. Run both checks on the same revision before relying on that fallback. The comparison reads the files without saving. It does not test skin deformation, so inspect the grip and strike in motion as well.
+
 The recording commands use the debug library. The additional travel takes come from the regression suite with recording enabled. The checks measure the root, both planted feet, scenery drift, overlap with attacks, visibility of scene changes and the gate. QuickMaze equips Sleipnir in a disposable test and uses the original auto-explorer. MazeWalk includes a reload with the key. Use `--logs` with the travel and strike checks to inspect an existing trace without opening the editor.
 
 In `FieldSwitch` and `SameName`, check the old health bar on the killing blow and the next opponent’s bar as it enters. The second take has two creatures with the same name. The combat display tests render the terminal’s status strip to compare its damage estimates and countdowns with the Unreal data. The original attack intervals, including bonuses, continue to drive combat.
@@ -180,7 +217,7 @@ Check the floor and the horizon during a room change. The character should go th
 
 In `HiddenGold` and `ThroughTwelveRooms`, the chest should be closed when the hero arrives. Watch the hero lower their guard toward the clasp as the lid swings up, then settles. The travel check tracks the hinge, the hero’s glance and the first glints above the rim. Quest still awards the treasure on its original tick.
 
-The paired strike check measures the hands against the weapon, rotation of the chest and hips, transfer of weight to the lead foot, tip clearance and contact for each motion. The return swing with the mace must also leave a visible gap between the mace head and the lead boot during the draw. This check projects the actual mesh vertices through the gameplay camera. Rig coverage uses the encounter names generated by Quest and loads each distinct mesh in Unreal. Inspect motion as well as the numerical results.
+The strike check measures four gestures at three target heights for each of eight outfits. It compares hand placement, chest and hip rotation, transfer of weight, blade direction at contact, the three-frame window around the crosscut, tip and metal clearance, and contact timing. The return swing with the mace must also leave a visible gap between the mace head and the lead boot during the draw. This check projects the actual mesh vertices through the gameplay camera. Rig coverage uses the encounter names generated by Quest and loads each distinct mesh in Unreal. Inspect motion as well as the numerical results.
 
 ## Record a trip
 

@@ -76,19 +76,16 @@ nav a[aria-current]::after { content:""; height: 2px; background: var(--gold); p
 .search input:focus { outline:0 }
 .search:focus-within { border-color:var(--gold) }
 .search input::placeholder { color:#a1b5c2 }
-#filters { display:grid; grid-template-columns: .88fr repeat(4,1fr); gap:10px; margin-bottom:26px }
-.filter { display:flex; align-items:center; justify-content:space-between; padding:12px 18px; gap:6px; font-size:14px; background:#10202b; color:var(--sub); border:1px solid var(--line); border-radius:8px; font-weight:600; text-align:left }
-.filter span, .status { display:inline-flex; align-items:center; gap:9px }
-.filter b { font:600 23px/1.3 var(--serif); font-variant-numeric:lining-nums; color:#f5efdf }
-.filter:hover, .row:hover { border-color:#526c79; background:#142731 }
-.filter[aria-pressed=true] { border-color:#ad8c5c; background:#312d26; color:var(--accent) }
-.done { --ink:var(--good) }
-.doing { --ink:var(--gold) }
-.todo { --ink:#b8c7d4 }
-.hold { --ink:#b9abdc }
-.dot { display:inline-grid; place-content:center; width:13px; height:13px; flex-shrink:0; border:1.5px solid var(--ink); color:var(--ink); border-radius:50%; font:800 10px/1 sans-serif }
-.done .dot { background: var(--good); color:#08272d }
-.doing .dot { background:linear-gradient(to right,var(--gold) 50%,transparent 50%) }
+.tracker { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; background:#101f2a; border:1px solid var(--line); border-radius:9px; margin-top:18px }
+.tracker p { font-size:13px }
+.trackerLinks { display:flex; flex-wrap:wrap; gap:8px }
+.trackerLinks a { font-size:13px; font-weight:600; border:1px solid var(--line); padding:8px 12px; border-radius:6px; color:var(--sub) }
+.trackerLinks .doing { color:var(--good) }
+.trackerLinks .hold { color:#c6b6ea }
+.trackerLinks a:hover { color:var(--gold); border-color:var(--gold) }
+.row:hover { border-color:#526c79; background:#142731 }
+.feature .link + .link { margin-left:18px }
+.body > .link { display:inline-block; margin-top:10px }
 .worklist { display:grid; grid-template-columns: 214px minmax(0,1fr); gap:36px; align-items:start; min-height:350px }
 aside { position:sticky; top:22px }
 aside .eyebrow { color:var(--mute); padding:8px 10px 13px }
@@ -98,7 +95,6 @@ aside .eyebrow { color:var(--mute); padding:8px 10px 13px }
 #areas small { font-size:12px; color:#9db0bd }
 .scope { min-height:30px; margin-bottom:7px; color:#9db3c2; font-size:13px }
 #choose { display:none }
-#explain { margin:0 0 12px; font-size:14px; color:#cddde6; padding:14px 16px; background:#13232d; border-left:2px solid #88a7ab }
 .groupLabel { display:flex; align-items:center; gap:16px; font-size:12px; letter-spacing:.12em; color:#b5c6d4; text-transform:uppercase; font-weight:700; margin:23px 0 9px }
 .groupLabel:first-child { margin-top:0 }
 .groupLabel::after { content:""; height:1px; background:var(--line); flex:1 }
@@ -111,7 +107,7 @@ summary img, .blank { display:grid; place-items:center; width:100%; aspect-ratio
 .blank svg { width:24px; height:24px }
 .itemtitle { display:block; font-size:16px; font-weight:600; color:#f3f0e6; line-height:1.3; margin-bottom:4px }
 .desc { font-size:14px; line-height:1.45; color:var(--sub); display:block }
-.status { color:var(--ink); font-size:12.5px; font-weight:600; white-space:nowrap }
+.format { color:var(--mute); font-size:12.5px; font-weight:600; white-space:nowrap }
 .chev { border-bottom:1.5px solid #b6c6d3; border-right:1.5px solid #b6c6d3; width:8px; height:8px; transform:rotate(45deg); justify-self:center }
 [open] .chev { transform:rotate(225deg) }
 .body { margin:0 22px 20px 136px; padding:16px 0 0; border-top:1px solid var(--line) }
@@ -169,7 +165,6 @@ dialog:has(.guide) { width:min(600px,93vw) }
   .feature { padding:22px }
   .feature h1 { font-size:32px }
   .lead { grid-template-columns:50% 1fr }
-  .filter { padding:12px }
   .worklist { gap:18px; grid-template-columns:185px minmax(0,1fr) }
   summary { grid-template-columns:82px minmax(0,1fr) 104px 14px; gap:12px; padding:14px 12px }
   .body { margin-left:106px }
@@ -181,9 +176,6 @@ dialog:has(.guide) { width:min(600px,93vw) }
   .poster { min-height:0 }
   .feature { padding:22px 26px 27px }
   .feature p { max-width:none }
-  #filters { gap:7px; margin-bottom:18px }
-  .filter { display:flex; flex-direction:column-reverse; text-align:center; justify-content:flex-end; gap:3px; font-size:12px; padding:8px 3px }
-  .filter span { gap:5px }
   .worklist { display:block }
   aside { display:none }
   #choose { display:block; min-width:120px; padding:7px 8px; border-radius:5px; background:var(--paper); border:1px solid var(--line); color:var(--text) }
@@ -216,17 +208,16 @@ dialog:has(.guide) { width:min(600px,93vw) }
   .head h2 { font-size:22px }
   .search { padding:6px 8px; gap:6px; max-width:48% }
   .search input { width:114px; font-size:13px }
-  #filters { grid-template-columns:repeat(4,1fr); gap:5px }
-  .filter { font-size:11px }
-  .filter:first-child { grid-column:1/-1; flex-direction:row; justify-content:space-between; padding:3px 13px; font-size:13px }
-  .filter b { font-size:21px }
-  .filter .dot { display:none }
+  .tracker { padding:14px }
+  .trackerLinks { gap:6px }
+  .trackerLinks a { font-size:12px; padding:6px 7px }
+  .feature .link + .link { margin-left:0; display:block }
   .scope { margin-bottom:17px; font-size:12px }
   .metricGrid { grid-template-columns:1fr }
   summary { grid-template-columns:68px minmax(0,1fr) 13px; gap:5px 12px; padding:14px 12px }
   summary img,.blank { grid-row:1/3; align-self:start; margin-top:3px }
   .chev { grid-area:1/3; align-self:start; margin-top:5px }
-  .status { grid-column:2; font-size:12px; margin-top:2px }
+  .format { grid-column:2; font-size:12px; margin-top:2px }
   .itemtitle { font-size:15px }
   .desc,.body p { font-size:13px }
   .body { margin:0 13px 15px; padding:12px 0 0 }
@@ -323,3 +314,6 @@ td:last-child button { color:var(--good) }
  .castActions {gap:6px}
  .castActions .outline { padding:6px 9px }
 }
+
+.lead.notesOnly { grid-template-columns:1fr }
+.notesOnly .feature p { max-width:75ch }

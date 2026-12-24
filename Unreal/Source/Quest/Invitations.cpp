@@ -1,4 +1,5 @@
 #include "Challenges.h"
+#include "Enamel.h"
 
 namespace Trials
 {
@@ -24,10 +25,7 @@ void Crest(Board &B, const FString &ID, P Q, double R, bool Alive)
     const C Ink = CrestColor(ID);
     const double T = Alive ? B.Now : 0.;
     auto At = [&](double U, double V) { return Q + P(U, V) * R; };
-    B.Disc(Q, R * 1.08, Coal);
-    B.Ring(Q, R, Alive ? Sun : Brass, R * .069, 42);
-    B.Disc(Q, R * .937, Mix(Ink, Night, .927), 36);
-    B.Light(At(0, -.42), R * .88, R * .69, A(Ink, .21));
+    QuestEnamel::Stamp(B, Q, R, Ink, Alive);
     if (ID == TEXT("FlappyBird"))
         B.Clockwork(At(.1, .08 * sin(T * 4.)), R / 42, -.11, T);
     else if (ID == TEXT("Chess"))

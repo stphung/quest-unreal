@@ -36,7 +36,34 @@ struct Key
     double Blade, Yaw, Lean, Twist, Shift, Sink;
     FVector Free;
 };
-Key Strike(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Axe, bool Reply);
+
+// A single resolved attack has one contact marker, irrespective of the number
+// of damage entries. The free hand and both feet move with this same clock.
+enum class Stroke : uint8 { Cleave, Rise, Cross, Drive };
+enum class Guard : uint8 { Ready, Low, High, Outside, Close };
+struct Phrase
+{
+    Stroke Move = Stroke::Cleave;
+    Guard From = Guard::Ready;
+    bool Blocked = false;
+    bool Played = false;
+    Guard Finish() const;
+};
+struct Sequence
+{
+    // Local to this view. No combat state or random draws are shared.
+    Phrase Last;
+    uint32 Count = 0;
+    uint8 Used = 0;
+    Phrase Next(bool Blocked, bool TwoHands, bool Short, double GuardZ, double Tempo);
+};
+struct Weapon
+{
+    bool Great, Heavy, Spear, Short, Axe;
+    bool Blunt() const { return Heavy && !Great && !Axe; }
+    bool TwoHands() const { return Great || Spear; }
+};
+Key Strike(double Time, const Weapon &Kit, const Phrase &Action);
 // Lower the weapon between encounters. Reverse the blend from its actual
 // value if a new foe appears before the recover pose has settled.
 struct Watch
@@ -48,8 +75,10 @@ struct Watch
 struct Weight
 {
     double Yaw, Lean, Bank, Shift, Sink, Cross, Step, Raise, Roll, Heel, Coil, Drive;
+    double Shoulder = 0, Reach = 0, RollArm = 0, Elbow = 0;
+    double Hinge = 0, Ribs = 0, Head = 0, Sweep = 0;
 };
-Weight Footwork(double Time, bool Great, bool Heavy, bool Spear, bool Short, bool Reply);
+Weight Footwork(double Time, const Weapon &Kit, const Phrase &Action);
 double Road(double Progress);
 // A path consists of a departure, an edit under cover, and an approach.
 // Its clock drives both the stride in the skeleton and displacement in

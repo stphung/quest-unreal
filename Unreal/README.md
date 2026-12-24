@@ -2,9 +2,9 @@
 
 This macOS editor playtest focuses on Act I. Act II, Time Vault and packaging are outside its scope.
 
-Open [Act I progress](Progress.html) in a browser to see what is playable, what is in progress and what has been set aside. Select Videos for recordings, or expand a feature for its evidence. Playtests separates recorded victories from wins played through the Unreal viewport. The report rereads published updates every 30 seconds while visible. Open movies stay put until closed. A chapter menu jumps to specific enemies, weapons and catches. Full challenge recordings include shortcuts to the last moves and reward after the payout has been checked. For an [offline copy with the videos](PLAYTEST.md#keep-the-progress-report-current), use the report export command.
+Visit [GitHub Issues](https://github.com/stphung/quest-unreal/issues) for current work and decisions. Open [Act I progress](Progress.html) locally for the milestone archive. With the optional full archive, select Videos for recordings, or expand a feature for its evidence. Playtests separates recorded victories from wins played through the Unreal viewport. The report rereads published updates every 30 seconds while visible. Open movies stay put until closed. A chapter menu jumps to specific enemies, weapons and catches. Full challenge recordings include shortcuts to the last moves and reward after the payout has been checked. For an [offline copy with the videos](PLAYTEST.md#keep-the-progress-report-current), use the report export command.
 
-[Act I remaster plan](Progress/Remaster.html) compares Rowan’s current Blender model, two recorded strikes and three Unreal scenes. It includes the reference research, movement diagrams and proposed review milestones. Production is paused for direction review.
+[Act I before and after](Progress/Reforged.html) compares the same encounter in both builds. Drag the divider or switch versions during the replay. Inspect the [equipment fittings](Progress/Reforged.html#armory), four attacks from two angles, the zone gallery, challenge boards and frame times. The [original proposal](Progress/Remaster.html) keeps the reference research and earlier footage. The four visual milestones are ready for review.
 
 [The Vessel’s departure](Progress/Departure.html) collects the Act I storyboard, scored animatics and remaining production stages. The playable game still stops at the dock.
 
@@ -12,13 +12,13 @@ Open [Act I progress](Progress.html) in a browser to see what is playable, what 
 
 ## Start playing
 
-Use Unreal Engine 5.9, Xcode with Metal and Rust with Cargo. If Unreal lives outside `/Users/Shared/Epic Games/UE_5.9`, set `UE_ROOT` to the folder containing `Engine`. Run all commands from the repository root. After cloning or pulling changes to the Quest pin, run `git submodule update --init QuestCore`. See the [repository guide](../README.md) for the two-project workflow.
+Use Unreal Engine 5.9, Blender 5.3.1, Python 3.10 or newer, Xcode with Metal and Rust with Cargo. If Unreal lives outside `/Users/Shared/Epic Games/UE_5.9`, set `UE_ROOT` to the folder containing `Engine`. Run all commands from the repository root. After cloning or pulling changes to the Quest pin, run `git submodule update --init QuestCore`. See the [repository guide](../README.md) for the two-project workflow.
 
 ```sh
 ./Unreal/play.sh
 ```
 
-You can also double-click **Play Quest.command** in Finder. The launcher builds the Rust library and QuestEditor. The first run also compiles shaders. Type a hero name, press **Enter** to create the hero and **Enter** again to play.
+You can also double-click **Play Quest.command** in Finder. The launcher builds the Rust library, QuestEditor and the local art. Use `./Unreal/play.sh --build` to prepare the project without starting a session. The first launch also compiles shaders. Type a hero name, press **Enter** to create the hero and **Enter** again to play.
 
 Local play renders the 3D scene at 83% resolution, uses Unreal’s temporal upsampling and keeps the HUD at full resolution. Lumen remains on. Use `./Unreal/play.sh --native` for full-resolution rendering with denser indirect lighting samples. Both modes take the same inputs and use the same Quest clock. Stills and recorded motion default to native quality. Put `--smooth` first to review the local play settings instead.
 
@@ -60,7 +60,7 @@ During Skyward Gauntlet, Serpent’s Path, Containment Breach or Sigil Surge, pr
 
 ## What drives the game
 
-[The bridge](Bridge/Presentation/lib.rs) compiles Quest’s Rust modules and [extracts rules from the terminal loop](Bridge/build.rs). Rust resolves ticks, encounters, rewards and unlocks. Unreal presents the results in 2.5D with rigged characters, seven visible equipment slots and original art inspired by classic Warcraft III.
+[The bridge](Bridge/Presentation/lib.rs) compiles Quest’s Rust modules and [extracts rules from the terminal loop](Bridge/build.rs). Rust resolves ticks, encounters, rewards and unlocks. Unreal presents the results in 2.5D with rigged characters, seven visible equipment slots and original designs inspired by Warcraft III: Reforged.
 
 The hero walks past a lantern to the pond, leaves the rod on its rest after the last catch and follows the light back to the road. In a dungeon, the hero walks through cleared rooms without a stop at each doorway. Victory raises the portcullis. A wounded hero turns and retreats past the entrance. A brief fade covers scene changes while Quest’s clock keeps running.
 
@@ -93,4 +93,4 @@ Use `./Unreal/play.sh --screenshots` for stills, `--motion` for combat or `--jou
 
 To watch a whole fishing trip, [record a fresh journey and export the movie](PLAYTEST.md#record-a-trip). The exporter keeps a small MP4 and removes its temporary frames. Regular screenshot and motion runs keep every PNG, which can use several gigabytes per sequence.
 
-The imported assets are included. For model changes, back up hand edits in `Unreal/Art/Sculpt` before running the [hero](Tools/sculpt.py), [bestiary](Tools/bestiary.py) or [Leviathan](Tools/storm_leviathan.py) scripts in a fresh Blender background session. Set `QUEST_FIGURE` to a comma-separated list of mesh names to limit replacements by [Unreal’s importer](Tools/import_sculpts.py). Check colors and poses after reimport.
+The [art build](BUILD.md) runs the [hero](Tools/sculpt.py), [bestiary](Tools/bestiary.py) and [Leviathan](Tools/storm_leviathan.py) generators in a fresh Blender process. Edit their source and run `./Unreal/play.sh --build`. Check colors and poses after reimport. The [rig and motion checks](PLAYTEST.md#review-travel-and-attacks) compare the starting pose of every imported joint to the Blender projects. The [armory guide](PLAYTEST.md#review-the-armory) covers the wearable items and their inventory illustrations.

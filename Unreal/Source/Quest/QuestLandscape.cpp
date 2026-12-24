@@ -9,30 +9,52 @@ struct Realm : Scene
 {
     void Pine(V P, double H, bool Snow)
     {
-        Vista.Stem(P - Up * 8, P + Up * H * .89, H * .037, H * .012, 0x3e3844);
-        Finish Tip(Snow ? 0x52858a : 0x42634e), Shade(0x152d3c);
-        for (int J = 0; J < 8; ++J)
+        const double Lean = .064 * cos(P.X * .27);
+        const V Axis = V(.017, Lean, 1.) * H;
+        const Finish Tips(Snow ? 0x336875 : 0x316554);
+        Terra::Conifer(Vista, P, Axis, Tips, Snow, Rng, 48);
+    }
+
+    // Small warm shapes along the rim of the cold stone. Grow in groups
+    // around the rocks, with the same wind direction as the flag.
+    void AlpineBank(int Side, bool Frost)
+    {
+        FRandomStream Wind(4589 + Side * 127 + Sub);
+        for (int J = 0; J < 11; ++J)
         {
-            const double T = J / 8.;
-            V B = P + Up * H * (.12 + T * .83);
+            const double X = Wind.FRandRange(-61., 189.);
+            const V Foot(X, Side * Wind.FRandRange(336., 512.), -5.);
+            const double W = Wind.FRandRange(11., 34.);
+            const Finish Rock = Frost ? Finish(0x91a2b1) : Finish(0x524d53);
+            Terra::Outcrop(Ground, Foot, V(1., 1.43, .54) * W, Rock, Frost ? 0. : .36);
             for (int K = 0; K < 6; ++K)
             {
-                double A = K * Circle / 6. + J * 2.19;
-                V Out(cos(A), sin(A), 0), Side = Up ^ Out;
-                double W = H * (1. - .66 * T) * Pick(.135, .29);
-                V End = B + (Out - Up * .36) * W;
-                V Peak = B + Up * H * .20;
-                Finish Sprig = Mix(Shade, Tip, .22 + T * .63);
-                Vista.Tri(B + Side * W * .81, End, Peak, Sprig, Out + Up);
-                Vista.Tri(End, B - Side * W * .73, Peak, Sprig.Shade(.73), Out + Up);
-                if (Snow)
-                    Vista.Tri(End + Up * (W * .24), Peak + Out * 1.6, B + Side * (W * .65) + Up * (W * .17),
-                              Finish(0xa7c9d5).Shade(.74 + T * .41), Out + Up);
-                for (int L : {-1, 1})
+                const V Point = Foot + V(-.58, Wind.FRandRange(-1.4, 1.4), .04) * W;
+                const double H = Wind.FRandRange(13., 39.);
+                const double Hue = Wind.FRandRange(.19, .86);
+                Finish Leaf = Zone == 9 ? Mix(0x35644a, 0xaaba58, Hue) :
+                              Mix(Frost ? 0x536376 : 0x485f3f, Frost ? 0x95a8ae : 0xc29951, Hue);
+                Leaf.Glow = Frost ? .12 : .21;
+                const auto First = Ground.FirstVertex();
+                for (int Blade = -2; Blade <= 2; ++Blade)
                 {
-                    V Branch = B + (Out * .7 + Side * .43 * L) * W;
-                    Vista.Tri(B, Branch - Up * W * .53, Peak - Up * .1 * H, Sprig.Shade(.87), Out + Up);
+                    const V Tip = V(-.11, .29 + .44 * Blade, 1. - .17 * FMath::Abs(Blade)) * H;
+                    Terra::Leaf(Ground, Point, Tip, 2.54, .94 * Blade, Leaf);
                 }
+                if (!Frost && !K)
+                {
+                    const V Bud = Point + V(-.19, .49, 1.28) * H;
+                    Shoot(Ground, Point, Point + Up * H, Bud, 1.37, 0x9d743b);
+                    Ground.Oval(Bud, V(2.1, 2.1, 4.6), Finish(0xecc075, .91, 0., .19), 7, true);
+                    if (Zone == 9)
+                        for (int Petal = 0; Petal < 5; ++Petal)
+                        {
+                            const double A = Circle * Petal / 5. + X;
+                            const V Ray = V(-.25, cos(A), sin(A)) * 9.;
+                            Terra::Leaf(Ground, Bud, Ray, 3., .21, 0xd4dbf5);
+                        }
+                }
+                Ground.Breeze(First, Point.Z, H, H * (Frost ? .085 : .15));
             }
         }
     }
@@ -42,10 +64,16 @@ struct Realm : Scene
         const bool Snow = Tundra || Sub == 2;
         Sky(Tundra ? 0xf5caa3 : 0xffc78b, Tundra ? 0x3a719d : 0x4882bb);
         Disc({3770., 598., 301.}, Tundra ? 86. : 119., 0xffdea2);
+        const Finish StormCloud(0x687795, .93, 0., .42), Snowlight(0xf3dbb6, .96, 0., .69);
+        Terra::Cloudbank(Vista, {4081., -801., 144.}, 1071., 334., .91, StormCloud, Snowlight);
+        Terra::Cloudbank(Vista, {3649., 113., 129.}, 851., 152., 2.14, StormCloud, Snowlight);
+        Terra::Cloudbank(Vista, {3583., 1167., 185.}, 511., 212., 3.61, StormCloud, Snowlight);
         Ridge(3500., 170., 169., 0x5c7899, 0x94a8be, 139.);
         Ridge(2360., 69., 205., 0x314764, 0x7b92ad, Snow ? -61. : 91.);
         Ridge(1500., -41., 126., 0x1e324a, 0x416c89, Snow ? -93. : 53.);
         Light({1560, 102, -67}, 1560., 288., 0x9bc9ff, .33);
+        Light({1031., 268., 181.}, 68., 373., 0xffdfa4, .12, 162.);
+        Light({1139., 156., 173.}, 24., 286., 0xffe5b5, .09, 204.);
         Finish Earth(Snow ? 0xc1d1d6 : 0x867969), Rock(Snow ? 0x688399 : 0x4f4c56);
         const bool Lake = Tundra && Sub == 3;
         Path(Lake ? Finish(0x5d9eaa, .48, .08, .19) : Earth, Rock);
@@ -53,7 +81,7 @@ struct Realm : Scene
         {
             for (int I = 0; I < 13; ++I)
             {
-                V P(Pick(560., 1300.), S * Pick(237., 946.), Pick(-57., 12.));
+                V P(Pick(560., 1300.), S * Pick(338., 973.), Pick(-57., 12.));
                 double H = Pick(63., 214.) * (Tundra ? .62 : 1.);
                 if (!Tundra || Sub == 1 || Sub == 3)
                     Pine(P, H, Snow);
@@ -99,8 +127,26 @@ struct Realm : Scene
                 double Y = S * Pick(61., 934.);
                 V B(Pick(850., 1480.), Y, -82. + .069 * FMath::Abs(Y));
                 double H = Pick(60., 139.);
-                Vista.Tri(B - Right * H * .21, B + Right * H * .21, B + Up * H,
-                          Finish(0x213b50).Shade(Pick(.76, 1.25)), Front);
+                const auto First = Vista.FirstVertex();
+                const Finish Foliage = Finish(0x345568, .91, 0., .17).Shade(Pick(.76, 1.25));
+                for (int Layer = 0; Layer < 4; ++Layer)
+                {
+                    const double T = Layer / 4.;
+                    const V Root = B + Up * (.79 * T * H);
+                    const V Point = Root + V(-.017, .047 * sin(Y), .44 - .036 * T) * H;
+                    const V Edge = Root + Front * (H * .09);
+                    const V Branch = Right * (H * (.23 - .14 * T));
+                    for (int Side : {-1, 1})
+                    {
+                        const V End = Root + Branch * (Side * (1. + .21 * cos(Layer + Y)));
+                        const V Bend = FMath::Lerp(End, Point, .36) - Branch * (.136 * Side);
+                        const V Drop = FMath::Lerp(Edge, End, .68) - Up * H * .054;
+                        const Finish Tint = Foliage.Shade(.98 + .16 * Side + .14 * T);
+                        Vista.Quad(Edge, Drop, End, Bend, Tint.Shade(.87), Front);
+                        Vista.Tri(Edge, Bend, Point, Tint, Front);
+                    }
+                }
+                Vista.Breeze(First, B.Z, H, 3.3);
             }
         }
         if (Tundra)
@@ -110,9 +156,11 @@ struct Realm : Scene
                 {
                     V A(Pick(-169., 276.), S * Pick(309., 485.), 4.);
                     Stone(Ground, A, Pick(24., 71.), Finish(0xacccdd).Shade(Pick(.88, 1.15)), Pick(.18, .51));
+                    const auto First = Ground.FirstVertex();
                     for (int J = 0; J < 8; ++J)
                         Shoot(Ground, A, A + V(Pick(-7., 7.), S * 11., 14.),
                               A + V(3., Pick(-25., 25.), Pick(19., 43.)), 2., I % 3 ? 0x6a818f : 0x7e6758);
+                    Ground.Breeze(First, A.Z, 36., 3.7);
                 }
             // Curtains of northern light behind the snow-capped ridges.
             for (int I = 0; I < 62; ++I)
@@ -143,6 +191,30 @@ struct Realm : Scene
                     Vista.Block(Step, {93., 297. - I * 34., 42.}, 0x597d96);
                     Vista.Block(Step + Up * 41., {96., 301. - I * 34., 5.}, 0xb5d0df);
                 }
+                // Bronze eaves and a frost-bound door under the old
+                // king's sigil. Twin ridges meet below a capped keystone.
+                Vista.Stem({931., 0., 247.}, {931., 0., 331.}, 13., 9., Brass, 12);
+                Crystal(Vista, {936., 0., 306.}, {928., 0., 349.}, 13., Steel, ArcLight);
+                for (int S : {-1, 1})
+                {
+                    Vista.Stem({899., S * 164., 218.}, {899., 0., 291.}, 6., 8., Brass, 14);
+                    Vista.Stem({914., S * 162., 243.}, {914., 0., 317.}, 12., 9., 0xc7e3ef, 15);
+                    const V Foot(974., S * 61., 28.);
+                    Vista.Block(Foot + Up * 72., {7., 58., 71.}, 0x27405d);
+                    for (int K = 0; K < 5; ++K)
+                    {
+                        const V B = Foot + V(-9., (K - 2.) * 23., 14.);
+                        Vista.Block(B + Up * 47., {2., 9., 52.}, Finish(0x45627b).Shade(.67 + .17 * cos(K)));
+                    }
+                    for (double Height : {19., 89., 132.})
+                        Vista.Block(Foot + V(-13., 0., Height), {3., 55., 2.}, 0x768e99);
+                    for (int I = 0; I < 8; ++I)
+                    {
+                        const V Ice(901., (35. + I * 15.) * S, 291. - (35. + I * 15.) * .45);
+                        const double L = 24. + 13. * cos(4.7 * I + S);
+                        Vista.Stem(Ice, Ice - Up * L, 4., .16, 0xafcedc, 7);
+                    }
+                }
                 V Crest(893., 0., 224.);
                 Halo(Vista, Crest, 49., 4., Brass);
                 for (int S = -1; S <= 1; ++S)
@@ -167,6 +239,8 @@ struct Realm : Scene
         {
             // A trace of the trade route still clings to the cliffs.
             Standard({194., -396., -3.}, 216., 0x90253b, true);
+            for (int S : {-1, 1})
+                AlpineBank(S, Snow);
             if (Sub == 1)
             {
                 V Hub(271., 421., 59.);
@@ -181,16 +255,40 @@ struct Realm : Scene
                                  Finish(0x865339).Shade(Pick(.67, 1.)), FRotator(0, 0, 29.));
             }
             if (Sub == 2)
+            {
+                // The curve of a half-buried rib cage opens towards the
+                // path. Rib roots meet a common line of broken vertebrae.
+                const Finish Ivory(0xad916e, .84, 0., .061);
                 for (int I = 0; I < 6; ++I)
                 {
-                    V B(79., 363. + 29 * I, 19.);
-                    Ground.HornCurve(B, B + Up * 136., B + V(-71., -6., 114. - I * 12.), 13, Bone);
+                    const double Y = 356. + 34. * I;
+                    const V B(97. + 8. * I, Y, -14.);
+                    const double H = 173. - 26. * FMath::Square(I - 2.17) * .61;
+                    const V Shoulder = B + V(-51., -43., H);
+                    const V End = B + V(-123., -23., .76 * H);
+                    Ground.HornCurve(B, Shoulder, End, 13.7 - .48 * I, Ivory);
+                    const V Spine = B + V(-9., 1., 23.);
+                    Terra::Outcrop(Ground, Spine, {25., 22., 19.}, Ivory.Shade(.74));
+                    Terra::Outcrop(Ground, Spine + V(-11., 0., 13.), {21., 21., 9.}, 0xc2d8dd);
+                    Ground.Stem(Spine - Right * 18., Spine + Right * 18., 13., 12., Ivory, 8);
+                    const V Crest = FMath::Lerp(FMath::Lerp(B, Shoulder, .57), FMath::Lerp(Shoulder, End, .57), .57);
+                    Terra::Outcrop(Ground, Crest + Up * 7., {13.1, 6.3, 4.4}, 0xc7dbe2);
                 }
+            }
             if (Sub == 3)
                 for (int I = 0; I < 3; ++I)
                 {
-                    V A(-164. + I * 21., 246. + I * 27., -1.);
-                    Ground.HornCurve(A, A + V(19., 52., 2.), A + V(57., 136., 1.), 5, 0x3d3041);
+                    // Three tapered gouges in the stone, each with a
+                    // chipped rim. The shallow scoring stays below a sole.
+                    const V Start(-99. + I * 26., 201. + I * 11., -2.41);
+                    Ground.Patch(15, 4, [&](int K, int Row) -> Mesh::PatchSample {
+                        const double T = K / 14.;
+                        const double W = (5.3 + .94 * cos(K * 2.3 + I)) * sin(T * UE_DOUBLE_PI);
+                        const V P = Start + V(36. * T + 63. * T * T, T * (94. + 11. * I), .01);
+                        const V Across(-.87, .61, .027);
+                        constexpr uint32 Tones[] = {0x756154, 0x403644, 0x443746, 0xd4ae75};
+                        return {P + Across * (W * (Row - 1.5)), Up, Finish(Tones[Row])};
+                    });
                 }
             Flurry(Snow ? 0xcdeaff : 0xf6b76f, 64);
         }
@@ -213,7 +311,7 @@ struct Realm : Scene
     // Cooling crust, orange mantle and the hot vein share its edges.
     void Flow(std::initializer_list<V> Spillway, double W, double Slope)
     {
-        constexpr int Samples = 45;
+        constexpr int Samples = 65;
         constexpr double Band[] = {-1.38, -1.05, -.59, -.16, .34, .91, 1.33};
         const Finish Heat[] = {{0x702231, .87, 0, .53}, {0xbd301a, .8, 0, .76}, {0xfa5412, .74, 0, 1.42},
                                {0xffaf34, .72, 0, 2.06}, {0xff7619, .74, 0, 1.68}, {0xed4218, .81, 0, 1.19},
@@ -231,18 +329,30 @@ struct Realm : Scene
             A.Y += Slope * sin(UE_DOUBLE_PI * T) + W * .29 * sin(3 * UE_DOUBLE_PI * T);
             Bed[J] = A;
             Width[J] = W * (1. + .15 * sin(T * 19.) + .07 * cos(T * 36.) + .16 * FMath::SmoothStep(.84, 1., T));
-            if (J % 8 == 0)
-                Light(A + Front * 6., W * 4.6, W * 8., 0xff4a0e, .31);
+            if (J % 12 == 0)
+                Light(A + Front * 6., W * 4.6, W * 8., 0xff4a0e, .27);
         }
-        Vista.Patch(7, Samples, [&](int I, int J) -> Mesh::PatchSample {
-            const double T = J / double(Samples - 1);
+        Vista.Patch(19, Samples, [&](int I, int J) -> Mesh::PatchSample {
+            const double T = J / double(Samples - 1), U = I / 3.;
+            const int L = FMath::Min(5, I / 3);
+            const double Across = FMath::Lerp(Band[L], Band[L + 1], U - L);
             const V Down = Bed[FMath::Min(J + 1, Samples - 1)] - Bed[FMath::Max(0, J - 1)];
-            const double Swell = .071 * sin(27. * T + 1.63 * I) + .042 * cos(46. * T + 3.71 * I);
-            const V P = Bed[J] + Right * (Width[J] * (Band[I] + Swell));
-            const V N = ((Right ^ Down).GetSafeNormal() + Right * (.21 * Band[I])).GetSafeNormal();
-            const double Vein = sin(24. * T - 1.9 * I) + .63 * cos(16. * T + I);
-            const double Fissure = (I == 1 || I == 5) ? .23 * sin(37. * T + I) : .0;
-            return {P, N, Heat[I].Shade(.93 + .091 * Vein + Fissure)};
+            const double Swell = .07 * sin(27. * T + 1.63 * U) + .041 * cos(46. * T + 3.71 * U);
+            const double Channel = FMath::Square(1. - FMath::Abs(Across) * .71);
+            const double Pulse = .16 * sin(9. * T - U) + .079 * cos(31. * T + Across * 3.2);
+            // The cooler basalt forms a broken bank welded to the flow.
+            // Sculpt the lip from these same samples so it cannot float.
+            const double Crust = sin(U * 4.1 + 21. * T) + .69 * cos(2.83 * U - 37. * T) +
+                                 .41 * cos(6.79 * U - 87. * T);
+            const double Rim = FMath::SmoothStep(.81, 1.41, FMath::Abs(Across) + .21 * Swell);
+            const double Shelf = Rim * (.63 + .16 * Crust + .19 * sin(51. * T + U));
+            const V P = Bed[J] + (Right * (Across + Swell) + Front * (Channel * (.21 + Pulse) + .27 * Shelf)) * Width[J];
+            const V N = ((Right ^ Down).GetSafeNormal() + Right * ((.21 - .36 * Shelf) * Across)).GetSafeNormal();
+            const double Flowline = .93 + .17 * sin(24. * T - 1.9 * U) + .11 * cos(13. * T + 7. * U);
+            const double Cool = FMath::SmoothStep(.69, 1.3, Crust) * (.29 + .51 * FMath::Abs(Across));
+            const Finish Pigment = Mix(Heat[L], Heat[L + 1], U - L).Shade(Flowline);
+            const Finish Cinder = Mix(Pigment, Finish(0x88262d, .93, 0., .42), Cool);
+            return {P, N, Mix(Cinder, Finish(0x51212e, .94, 0., .22), Shelf)};
         });
     }
 
@@ -293,12 +403,28 @@ struct Realm : Scene
                       Basin + V(44., S * 16., 69.), Basin},
                      Pick(13., 24.), S * 11.);
                 Light(Basin + V(-17., 3., 61.), 141., 238., 0xee5027, .33);
+                // Flecks of spatter break off the thick pour. Avoid thin
+                // continuous arcs that would look like jets of water.
                 for (int I = -5; I <= 5; ++I)
                 {
-                    V Droplet = FMath::Lerp(Basin, Lip + Front * 81., Pick(.1, .44));
-                    Droplet += V(-7., 13. * I, 0.);
-                    Vista.HornCurve(Droplet, Droplet + V(-32., 3. * I, 21.), Droplet + V(-26., 9. * I, -58.),
-                                    Pick(2., 5.), Finish(0xf06829, .8, 0, .83));
+                    const double Flight = Pick(.06, .91);
+                    const double R = Pick(1.61, 3.5);
+                    const V Droplet = Basin + V(-11. + 28. * Flight, I * (7. + Flight * 11.),
+                                                  24. + (79. - FMath::Abs(I) * 8.) * Flight);
+                    const V Vector = V(-.51, .38 * I, 1.8 - Flight) * R;
+                    const V Width = V(0., Vector.Z, -Vector.Y).GetSafeNormal() * R;
+                    const Finish Melt = Mix(Flame, 0xc43225, Flight * .53);
+                    Vista.Tri(Droplet + Vector, Droplet + Width, Droplet - Width, Melt, Front);
+                    Vista.Tri(Droplet - Vector * 1.82, Droplet + Width, Droplet - Width, Melt, Front);
+                }
+                for (int K = 0; K < 13; ++K)
+                {
+                    const double A = K * Circle / 13.;
+                    if (cos(A) < -.66)
+                        continue;
+                    const V Root = Lip + V(62. * cos(A), 51. * sin(A), .0);
+                    const double Size = 12.3 + 5.4 * cos(K * 4.4 + S);
+                    Terra::Outcrop(Vista, Root, V(1., 1.16, .86) * Size, Mix(Shale, 0xb13828, .39));
                 }
                 Light(Lip + Front * 87., 161., 121., 0xff651f, .41);
             }
@@ -313,37 +439,85 @@ struct Realm : Scene
         Ridge(3120., 88., 169., 0x4b2636, 0x9c4553);
         Ridge(1930., -63., 118., 0x341e32, 0x723346);
         Light({1530., 22., 113.}, 1281, 511, 0xff6a2d, .34);
-        Vista.Block({1160, 0, -102}, {1130, 1779, 58}, Finish(0xe63e18, .87, 0, 1.42));
+        // The molten river is hotter at its banks. Cool wrinkled crust
+        // separates a fighter's arms and the weapon from the hot horizon.
+        Vista.Patch(47, 83, [&](int I, int J) -> Mesh::PatchSample {
+            const V P(85. + I * 49., (J - 41.) * 44., -44.);
+            const double Ripple = .36 * sin(.024 * P.X + .007 * P.Y) + .14 * cos(.062 * P.X - .021 * P.Y);
+            const double Margin = FMath::SmoothStep(181., 679., FMath::Abs(P.Y + 104. * Ripple));
+            const double Heat = .21 + .46 * Margin + Ripple;
+            const Finish Magma = Mix(Finish(0x54233c, .91, 0., .24), Finish(0xff6719, .87, 0., 1.21), Heat);
+            return {P, Up, Magma};
+        });
         for (int J = 0; J < 182; ++J)
         {
             V B(Pick(401., 1786.), Pick(-1220., 1220.), -42.);
             double R = Pick(8., 96.);
+            const bool Center = FMath::Abs(B.Y) < 369.;
+            const Finish Ember = Center ? Finish(0xcf4c25, .88, 0., .68) : Flame;
             Vista.Quad(B + Front * R * .085, B - Right * R, B - Front * R * .094, B + Right * R,
-                       J % 4 ? Flame : 0x9a3223, Up);
+                       J % 4 ? Ember : Finish(0x7c2d36), Up);
+            if (J % 4 == 0)
+                Terra::Outcrop(Vista, B - Up * R * .16, V(.55, 1.11, .36) * R, Coal);
         }
         Path(Volcano ? Cinder : 0x65424c, Coal, Kiln);
         if (Volcano)
         {
             // A broad caldera with a split lip and an incandescent river
             // visible in front of the blackened foothills.
-            V Foot(2040., Sub % 2 ? 238. : -270., -98.);
-            Vista.Loft({{Foot, 729., 972.},
-                        {Foot + Up * 167, 444., 576.},
-                        {Foot + V(64., -26., 325.), 258., 337.},
-                        {Foot + V(92., 7., 392.), 194., 235.}},
-                       0x4d2a3c, 18, false, .09);
-            V Vent = Foot + V(38., 11., 394.);
-            Vista.Oval(Vent, {211., 256., 19.}, Finish(0xe94b26, .82, 0, 2.), 26, true);
-            for (int I = -1; I <= 1; ++I)
-                Flow({Vent + V(-151., 105. * I, 11.), Vent + V(-219., 136. * I, -9.),
-                      Foot + V(-426., 289. * I, 220.), Foot + V(-706., 382. * I, 114.),
-                      Foot + V(-897., I * 468., 24.)},
-                     I ? 9. : 24., I * 38. + 16.);
+            V Foot(2130., Sub % 2 ? 57. : -39., -74.);
+            const V Vent = Foot + V(38., 11., 394.);
+            // The fluted cone carries the lava. Its streams are sampled
+            // on the same surface as the rock so they follow the gullies.
+            auto Flank = [&](double A, double T) {
+                const double Folds = .47 * sin(9. * A + 2.7 * T) + .31 * cos(16. * A - 1.5 * T) +
+                                     .19 * sin(25. * A + T * 5.1);
+                const double Run = T * (.49 + .51 * T);
+                const double Scarp = (1. + (.12 + .13 * Run) * Folds);
+                const double Rim = 17. * sin(4. * A + .41) + 6. * cos(11. * A) + 4. * sin(21. * A);
+                const double Z = (1. - T) * Rim - T * (411. + 32. * Folds) -
+                                 17. * sin(UE_DOUBLE_PI * T) * sin(T * 4.7 + A * 6.);
+                return Vent + V(-(189. + 539. * Run) * Scarp * cos(A), (219. + 754. * Run) * Scarp * sin(A), Z);
+            };
+            Vista.Patch(97, 19, [&](int I, int J) -> Mesh::PatchSample {
+                const double A = Circle * I / 96., T = J / 18.;
+                const V P = Flank(A, T);
+                const V Around = Flank(A + .029, T) - Flank(A - .029, T);
+                const V Down = Flank(A, T + .024) - Flank(A, T - .024);
+                const V Normal = (Around ^ Down).GetSafeNormal();
+                const double Rim = exp(-17. * T);
+                const double Heat = .15 + .38 * Rim + .09 * cos(A * 11. + 2.1 * T) +
+                                    .09 * sin(18. * A - T * 7.4);
+                const Finish Ash = Mix(0x372237, Finish(0xd34727, .9, 0., .63), Heat);
+                return {P, Normal, Ash.Shade(.84 + .29 * sin(A * 7. + T * 2.1) + .16 * sin(21. * A))};
+            });
+            Vista.Patch(97, 2, [&](int I, int J) -> Mesh::PatchSample {
+                const V P = Flank(-Circle * I / 96., 0.);
+                return {J ? Vent + Up * 19. : P, Up, J ? Flame : Finish(0xf15019, .82, 0., 1.24)};
+            });
+            constexpr double Sources[] = {-1.26, -.81, -.59, -.27, .23, .61, .78, 1.13};
+            for (int K = 0; K < int(UE_ARRAY_COUNT(Sources)); ++K)
+            {
+                const double Rill = Sources[K];
+                const bool Main = K == 1 || K == 6;
+                Vista.Patch(5, 37, [&](int I, int J) -> Mesh::PatchSample {
+                    const double U = J / 36., T = U * (Main ? .83 : .16 + .11 * sin(K * 2.7));
+                    const double Stream = Rill + T * (.09 * sin(K) + .17 * sin(9. * T + K) +
+                                                        .036 * cos(25. * T + K * 2.81));
+                    const double Width = (Main ? .029 : .016) * (1. - U * U) *
+                                         (1. + .39 * cos(18. * U + K) + .14 * sin(33. * U));
+                    const V P = Flank(Stream + Width * (I - 2), T) + Up * 3.7 + Front * 5.;
+                    const Finish Hot = Main ? Flame : Finish(0xff5727, .85, 0., 1.09);
+                    return {P, Front, Mix(Hot, 0x722334, FMath::Abs(I - 2) * .43)};
+                });
+            }
             for (int J = 0; J < 24; ++J)
             {
                 const double W = Pick(47., 137.);
                 V Plume = Vent + V(Pick(-90., 63.), J * 17. + Pick(-68., 68.), J * 9.);
-                Vista.Oval(Plume, V(.83, 1.19, .59) * W, Mix(0x783b49, 0x3f324a, J * .054), 14, true);
+                if (J % 4 == 0)
+                    Terra::Cloudbank(Vista, Plume, W * 2.1, W * 1.27, J * .71,
+                                     Finish(0x42283d, .94, 0., .21), Finish(0xb05840, .91, 0., .32));
             }
             Light(Vent + Front * 247, 592, 291, 0xff6317, .71);
             if (Sub == 3)
@@ -352,15 +526,31 @@ struct Realm : Scene
                     {
                         V B(803. + 147. * J, S * (277. + 124. * J), -47.);
                         double H = 177. + J * 48. + S * 31.;
-                        Vista.Block(B + Up * H * .5, {81., 69., .5 * H}, 0x292237);
-                        Vista.Stem(B + Up * H, B + Up * (H + 111), 107, 3, 0x22192e, 8);
+                        // Split battlements and iron collars mark this as
+                        // a fortified kiln rather than a cluster of roofs.
+                        const V Top = B + Up * H;
+                        Vista.Stem(B, Top, 98., 79., 0x2c2334, 13);
+                        Vista.Stem(Top - Up * 23., Top, 77., 97., 0x42253a, 13);
+                        Vista.Stem(Top - Up * 2., Top + Up * 6., 98., 99., 0x975240, 13);
+                        Vista.Stem(Top + Up * 6., Top + Up * 63., 76., 27., 0x2d1e30, 13);
+                        Vista.Stem(Top + Up * 57., Top + Up * 71., 36., 33., 0x462535, 13);
+                        Vista.Stem(Top + Up * 67., Top + Up * 123., 26., 1., 0x281831, 13);
+                        for (int K = 0; K < 9; ++K)
+                        {
+                            const V Thorn = Top + V(cos(Circle * K / 9.), sin(Circle * K / 9.), .08) * 83.;
+                            Vista.Stem(Thorn, Thorn + Up * 44., 13., 1., 0x412131, 7);
+                        }
                         for (int K : {-1, 0, 1})
-                            Vista.Block(B + V(-87., K * 31., H - 61.), {4., 6., 21.}, Flame);
+                        {
+                            const V Slit = B + V(-85. + 5. * FMath::Abs(K), K * 31., H - 61.);
+                            Vista.Block(Slit, {3., 8., 23.}, 0x1e1428);
+                            Vista.Block(Slit + Front * 4., {1., 4., 18.}, Flame);
+                        }
                     }
             if (Sub == 4)
-                for (int J = -1; J <= 1; ++J)
+                for (int J : {-1, 1})
                 {
-                    V B(1321., J * 207., -131.);
+                    V B(1471., J * 571., -161.);
                     Well(B, Pick(92., 143.), Coal, Brass);
                     for (int I = -3; I <= 3; ++I)
                     {
@@ -390,11 +580,11 @@ struct Realm : Scene
             }
             else
             {
-                Disc({1374., 12., 233.}, Sub == 5 ? 121. : 71., 0xff6727);
+                Disc({1374., 12., 302.}, Sub == 5 ? 106. : 71., 0xff6727);
                 for (int I = 0; I < 7; ++I)
                 {
-                    const double R = 153. + I * 27.;
-                    Halo(Vista, {1280., 10., 233.}, R, 3.1, I % 3 ? Scoria : Flame, I * .67,
+                    const double R = 133. + I * 19.;
+                    Halo(Vista, {1280., 10., 302.}, R, 2.67, I % 3 ? Scoria : Flame, I * .67,
                          Pick(1.71, 4.92));
                 }
             }
@@ -441,16 +631,8 @@ struct Realm : Scene
                     Crystal(Ground, P, P + V(-53., S * 108., Pick(118., 202.)), 31.,
                             Finish(0x741a31, .59, .12, .12), Finish(0xc92239, .5, 0, .54));
             }
-            for (int J = 0; J < 7; ++J)
-            {
-                V A(Pick(-219., 276.), S * Pick(335., 557.), 1.);
-                for (int I = 0; I < 6; ++I)
-                {
-                    V B = A + V(Pick(21., 43.), Pick(-52., 41.), 0.);
-                    Ground.Quad(A - Right * 3, A + Right * 3, B + Right * 2, B - Right * 2, Flame, Up);
-                    A = B;
-                }
-            }
+            for (int J = 0; J < 4; ++J)
+                Fissure(S, Pick(413., 621.), -96. + J * 68., Pick(219., 311.), Coal, Flame);
             Light({302., S * 377., 53.}, 316., 174., 0xff5718, .41);
         }
         Flurry(0xff8f3c, 112, 2.4);
@@ -459,20 +641,18 @@ struct Realm : Scene
 
     void Cloud(V P, double W, uint32 Hue, bool Clear)
     {
-        for (int I = -3; I <= 3; ++I)
-        {
-            V N = P + Right * W * .59 * I + Up * (W * .084 * sin(I * 2.7 + P.Y));
-            double H = (1. - FMath::Abs(I) * .19) * Pick(.57, 1.03);
-            Vista.Oval(N, V(.74, 1., H * (Clear ? .59 : .87)) * W,
-                       Finish(Hue, .95, 0, Clear ? .22 : .4).Shade(Pick(.81, 1.09)), 16, true);
-        }
+        const Finish Underside = Mix(Hue, Clear ? 0x4a6a99 : 0x34264a, .45);
+        const Finish Lip(Clear ? 0xffebc8 : 0xcf9186, .93, 0., Clear ? .71 : .32);
+        Terra::Cloudbank(Vista, P, W * 2.87, W * (Clear ? .91 : 1.23), P.Y * .016, Underside, Lip);
+        Terra::Cloudbank(Vista, P + V(-.49, -.67, -.19) * W, W * 1.93, W * .51,
+                         P.Z * .016, Underside, Mix(Hue, Lip, .28));
         if (Clear)
         {
             for (int I = 0; I < 4; ++I)
             {
                 V A = P + V(-.68, Pick(-1.27, 1.02), Pick(.22, .43)) * W;
-                Vista.HornCurve(A, A + V(0., 1.31, -.13) * W, A + V(.01, Pick(1.61, 2.54), .27) * W,
-                                W * Pick(.025, .08), Finish(0xc8e8f6, .98, 0, .29));
+                Shoot(Vista, A, A + V(0., 1.31, -.13) * W, A + V(.01, Pick(1.61, 2.54), .27) * W,
+                      W * Pick(.018, .033), Finish(0xc8e8f6, .98, 0, .23));
             }
         }
         Light(P + V(-W, 0., .21 * W), W * 3., W, 0xffebce, Clear ? .13 : .26);
@@ -513,11 +693,13 @@ struct Realm : Scene
                 V Q = P + V(-.71, S * Pick(.17, .77), -.075) * R;
                 V Bend = Q + V(-.07, .14 * S, -.29) * R;
                 V Tip = Q + V(.16, -.05, Pick(-.84, -.39)) * R;
+                const auto First = Vista.FirstVertex();
                 double W = R * Pick(.018, .055);
                 if (R < 88.)
                     Shoot(Vista, Q, Bend, Tip, W, I % 2 ? 0x336047 : 0x457437);
                 else
                     Vista.HornCurve(Q, Bend, Tip, W, I % 2 ? 0x336047 : 0x457437);
+                Vista.Breeze(First, Q.Z, Tip.Z - Q.Z, FMath::Min(8., R * .048));
             }
         }
         if (R > 70)
@@ -527,6 +709,21 @@ struct Realm : Scene
                 V A = P + V(-.51, Pick(-.89, .89), .021) * R;
                 Vista.Tri(A - Right * .021 * R, A + Right * .034 * R, A + V(-.02, -.03, Pick(.025, .092)) * R,
                           I % 2 ? 0x60903e : 0x9ebd52, Front);
+            }
+            // Ragged trailing foliage on the undercut banks.
+            for (int I = 0; I < 13; ++I)
+            {
+                const double U = I / 6. - 1.;
+                const V Start = P + V(-.74 + .28 * U * U, .91 * U, -.07) * R;
+                const double Length = R * (.21 + .13 * sin(I * 2.13));
+                const auto First = Vista.FirstVertex();
+                for (int K = 0; K < 7; ++K)
+                {
+                    const V Root = Start + V(-.059, .042 * sin(K), -K / 7.) * Length;
+                    Terra::Broadleaf(Vista, Root, V(-.03, .26 * cos(K * 3.), -.39) * Length,
+                                     R * .036, .17, Moss.Shade(.74 + .27 * cos(K * 1.73)));
+                }
+                Vista.Breeze(First, Start.Z, -Length, FMath::Min(6.7, Length * .15));
             }
             for (double K : {-.78, -.58, .69})
                 Pine(P + Right * R * K, R * Pick(.35, .81), false);
@@ -555,11 +752,21 @@ struct Realm : Scene
             for (int J = 0; J < 3; ++J)
             {
                 V Q = Top + V(-.99, I * .34, -1. - J * .91) * W;
-                Vista.Block(Q, V(.094, .059, .251) * W, Finish(0xffb43d, .9, 0, 1.43));
+                Vista.Block(Q, V(.092, .098, .32) * W, 0x26223a);
+                Vista.Block(Q + Front * (.057 * W), V(.052, .052, .22) * W,
+                            Finish(0xffbe66, .91, 0., J == 0 ? .81 : .42));
+                Vista.Stem(Q - Up * (W * .31) - Right * (.11 * W), Q - Up * (W * .31) + Right * (.11 * W),
+                           .041 * W, .041 * W, Edge);
             }
         }
         for (int I : {-1, 0, 1})
             Vista.Stem(Top + Up * W * .15 * I, Top + Up * W * (.15 * I + .06), W * 1.17, W * 1.19, Brass, 18);
+        for (int K = 1; K <= 3; ++K)
+        {
+            const double T = K * .517, R = W * (1.06 - .34 * T);
+            const V A = Top + Up * (W * T);
+            Vista.Stem(A, A + Up * (.06 * W), R * 1.07, R, K == 1 ? Edge : Stone, 17);
+        }
         Vista.Stem(Top + Up * 2.53 * W, Top + Up * 3.11 * W, 4, 2, Brass);
         Vista.Oval(Top + Up * 3.11 * W, V(.11, .11, .18) * W, ArcLight, 12, true);
     }
@@ -569,12 +776,12 @@ struct Realm : Scene
         const bool Storm = Zone == 10 || Sub == 3;
         Sky(Storm ? 0x976d58 : 0x60bddd, Storm ? 0x241d44 : 0x1f4694, Storm ? .68 : .47);
         if (!Storm)
-            Disc({3480., 166., 309.}, 73., 0xffdb7a);
+            Disc({3480., 117., 321.}, 73., 0xffdb7a);
         for (int I = -4; I <= 4; ++I)
         {
             V B(Pick(2540., 3420.), 417. * I, Pick(-146., 118.));
             if (!Storm)
-                B.Z = -217. + FMath::Abs(I) * 47. + Pick(-26., 58.);
+                B.Z = -538. + FMath::Abs(I) * 119. + Pick(-26., 58.);
             Cloud(B, Pick(119., 241.), Storm ? 0x836e79 : 0xa5c9e1, !Storm);
             if (Storm)
                 Cloud(B + Up * 493, Pick(134., 201.), 0x4a3646, false);
@@ -592,7 +799,7 @@ struct Realm : Scene
                     V B(Pick(1587., 2470.), S * Pick(211., 1491.), Pick(-16., 391.));
                     Isle(B, Pick(27., 77.));
                 }
-                V L(924., S < 0 ? -557. : 467., S < 0 ? 115. : 219.);
+                const V L(924., S < 0 ? -589. : 558., Sub < 4 ? (S < 0 ? 278. : 304.) : (S < 0 ? 150. : 192.));
                 Isle(L, S < 0 ? 207. : 131.);
                 if (S > 0 && (Sub == 1 || Sub == 4))
                 {
@@ -635,12 +842,14 @@ struct Realm : Scene
                         double H = Pick(49., 99.);
                         Stone(Ground, B, 67., 0x625568, H / 62.);
                         Stone(Ground, B + Up * H * .69, 51., 0x537e40, .54);
+                        const auto First = Ground.FirstVertex();
                         for (int K = 0; K < 14; ++K)
                         {
                             V A = B + V(Pick(-42., 19.), Pick(-51., 32.), H * .72);
                             Shoot(Ground, A, A + V(-5., 4., 21.), A + V(2., 17., Pick(21., 48.)),
                                   Pick(2., 5.), K % 2 ? 0x84a43e : 0x6a8a3b);
                         }
+                        Ground.Breeze(First, B.Z + H * .72, 41., 6.5);
                     }
             }
             for (int I = -14; I <= 14; ++I)
@@ -649,9 +858,11 @@ struct Realm : Scene
                 Stone(Ground, A, 31., I % 3 ? 0x5e6850 : 0x598149, Pick(.56, 1.24));
             }
             if (Sub < 4)
-                Span({905., -435., 118.}, {905., 407., 231.}, Sub == 2 ? 58. : 97., Sub == 2);
+                Span({905., -444., 285.}, {905., 478., 312.}, Sub == 2 ? 37. : 51., Sub == 2);
             if (Sub == 1)
                 Standard({169., -462., -8.}, 252., 0x9a273d, true);
+            for (int S : {-1, 1})
+                AlpineBank(S, false);
             for (int J = 0; J < 7; ++J)
             {
                 V P(Pick(1250., 1683.), Pick(-236., 289.), Pick(243., 347.));
@@ -664,20 +875,30 @@ struct Realm : Scene
         }
         else
         {
-            Path(0x6b6472, 0x414160, true);
+            Path(0x6b6472, 0x414160, true, false);
             for (int I = -11; I <= 11; ++I)
             {
                 V A(419., 65. * I, -18.);
                 Ground.Block(A, {21., 32., 27.}, Steel);
+                Terra::Paver(Ground, A + Up * 28., 22., 32., 0x504e67);
                 if (I % 3 == 0)
+                {
                     Ground.Block(A + Up * 39., {23., 26., 16.}, 0x484464);
+                    Ground.Block(A + Up * 54., {24., 27., 1.9}, Brass);
+                    Terra::Paver(Ground, A + Up * 61., 25., 29., 0x605c71);
+                }
             }
             for (int S : {-1, 1})
             {
                 for (int I = 0; I < 6; ++I)
                 {
-                    V P(734. + I * 174., S * (512. - 51. * I + 40. * sin(I * 4.)), -93.);
-                    Watchtower(P, Pick(194., 359.), Pick(44., 76.));
+                    V P(734. + I * 202., S * (774. - 39. * I + 94. * sin(I * 4. + S)), -113.);
+                    const double Height = Pick(194., 359.), Width = Pick(44., 76.);
+                    Vista.Stem(P - Up * 389., P + Up, Width * 1.66, Width * 1.19, 0x302e50, 14);
+                    for (int K : {0, 1})
+                        Vista.Stem(P - Up * (11. + 76. * K), P - Up * (76. * K), Width * 1.36,
+                                   Width * 1.31, 0x615566, 18);
+                    Watchtower(P, Height, Width);
                 }
                 // A pair of iron conductors carries the storm above the bridge.
                 V Coils(412., S * 438., -3.);
@@ -699,13 +920,13 @@ struct Realm : Scene
             }
             if (Sub == 3)
             {
-                V Core(973., 0., 231.);
+                V Core(973., 0., 312.);
                 for (int I = 0; I < 4; ++I)
                     Halo(Vista, Core, 121. + I * 21., I % 2 ? 6 : 2, I % 2 ? Brass : ArcLight);
                 Disc(Core, 49., 0x618eff);
             }
             if (Sub == 4)
-                Watchtower({1623., 6., -67.}, 231., 42.);
+                Watchtower({1723., -748., -67.}, 243., 48.);
         }
         Flurry(Storm ? 0x9ee6ff : 0xffddb6, 73);
     }
@@ -717,7 +938,7 @@ struct Realm : Scene
         Finish Body(Cave ? 0x4969b0 : Sun ? 0x7a6392 : Zone == 16 ? 0x9289cb : 0x5097ae, .54, .12, .097);
         Finish Shimmer(Cave ? 0x78e0ff : Sun ? 0xffdd84 : Zone == 16 ? 0xffc3f2 : 0x75ece4, .61, .09, .55);
         Sky(Sun ? 0xffb39a : Cave ? 0x7158b2 : 0x93d8eb, Sun ? 0x673974 : Cave ? 0x17193a : 0x3d448f);
-        Path(Sun ? 0x9e8392 : Cave ? 0x675481 : 0x8e9dac, Veil, Zone >= 16);
+        Path(Sun ? 0x9e8392 : Cave ? 0x675481 : 0x8e9dac, Veil, Zone >= 16, Zone < 16);
         Ridge(2310., 117., 179., Veil, Body);
         if (Cave)
         {
@@ -734,11 +955,26 @@ struct Realm : Scene
                 Bluff(Heart - Up * 192., 231., 231., -19., Veil, Body, false);
                 for (int I = 0; I < 18; ++I)
                 {
-                    V A = Heart + V(Pick(-156., 31.), Pick(-171., 171.), -189.);
+                    V A = Heart + V(Pick(-156., 31.), Pick(-171., 171.) + (I % 2 ? -477. : 477.), -209.);
                     Crystal(Vista, A, A + V(-9., A.Y * .38, Pick(219., 314.)), 34., Veil, Body);
                 }
-                Crystal(Vista, Heart, Heart + Up * 377., 146., 0x532781, 0xfca7ff);
-                Light(Heart + V(-128., 0., 208.), 391., 552., 0xed70fb, .38);
+                const V Spire = Heart + V(-14., -37., 401.);
+                Crystal(Vista, Heart, Spire, 148., 0x562e88, 0xda95f7);
+                // Broken strata cradle the high crystal. Leave the central
+                // facet blue-violet to separate it from the colossus.
+                for (int I = -4; I <= 4; ++I)
+                {
+                    const double W = 79. + 21. * sin(2.13 * I);
+                    V A = Heart + V(-178. + 13. * I, I * 57., -23. + FMath::Abs(I) * 14.);
+                    const double Peak = .77 + .27 * cos(4.2 * I);
+                    Terra::Outcrop(Vista, A - Up * 115., V(1.36 * W, 1.13 * W, 148.), 0x422f67);
+                    Terra::Outcrop(Vista, A, V(.91, 1.39, Peak) * W, 0x3e285e);
+                    Crystal(Vista, A, A + V(-18., I * 21., 48. + FMath::Abs(I) * 23.), W * .33,
+                            0x3b2a69, 0x983794);
+                }
+                Light(Heart + V(-383., 0., 17.), 487., 277., 0x8472fa, .23);
+                Light(Heart + V(-128., 0., 257.), 391., 512., 0xed70fb, .34);
+                Light(Spire + V(-21., 0., -34.), 81., 232., 0xf0a0ff, .29, 66.);
             }
         }
         if (Sun)
@@ -769,27 +1005,58 @@ struct Realm : Scene
             }
             for (int J = 0; J < 4; ++J)
             {
-                V B(Pick(-29., 241.), S * Pick(411., 582.), -31.);
+                V B(Pick(-29., 241.), S * Pick(429., 591.), -31.);
                 Stone(Ground, B, 72., Veil);
                 for (int I = -1; I <= 1; ++I)
                 {
                     V Tip = B + V(-28., I * 63., Pick(121., 238.) - FMath::Abs(I) * 46.);
-                    Finish Tone = I == 0 ? Body : Mix(Body, Veil, .44);
+                    Tip.Y += S * (I == 0 ? 26. : 17.) * cos(2.1 * J);
+                    Tip.Z *= 1. + .21 * cos(I * 4.3 + J * 2.7 + S);
+                    Finish Tone = Mix(Body, Veil, I == 0 ? .14 : .51);
                     Crystal(Ground, B + Right * I * 26., Tip, Pick(23., 38.), Tone, Shimmer, !Cave);
                 }
             }
+            for (int I = 0; I < 11; ++I)
+            {
+                const V Foot(29. + 41. * cos(I * 3.4), S * (319. + I * 16.), -7.);
+                const double H = 16. + 41. * (.5 + .5 * sin(I * 3.95 + S));
+                Terra::Outcrop(Ground, Foot, V(11., 29., 17.), Veil);
+                Crystal(Ground, Foot, Foot + V(-7., 29. * cos(I * 4.3), H), H * .21, Body, Shimmer);
+            }
             Light({202., S * 399., 69.}, 187., 261., Sun ? 0xff9c4f : Cave ? 0x9e6afa : 0x57e8e7, .24);
             if (Zone == 16)
-                for (int J = 0; J < 3; ++J)
+            {
+                // The two halves of the impossible staircase reflect
+                // through one another. A rising spiral, with light grading
+                // from the blue depths to the sunlit upper landing.
+                const V C(1531., -29., -93.);
+                auto Orbit = [&](double T) {
+                    const double A = 7.41 * T + .167;
+                    const double W = 462. - 126. * T;
+                    return C + V(-S * W * sin(A), S * W * cos(A), T * 581.);
+                };
+                for (int I = 0; I < 52; ++I)
                 {
-                    V A(960. + J * 204., S * (513. - J * 61.), 22. + J * 183.);
-                    for (int I = 0; I < 16; ++I)
+                    const double T = I / 51.;
+                    const V Center = Orbit(T);
+                    const V Edge = (Orbit(T + .01) - Orbit(T - .01)).GetSafeNormal2D();
+                    const V N = Edge ^ Up;
+                    const double Half = (Orbit(T + .01) - Orbit(T - .01)).Size2D() * .49;
+                    const FRotator Turn = Edge.Rotation();
+                    const Finish Stonework = Mix(Veil, Body, .38 + .31 * T);
+                    Vista.Block(Center, {Half, 57., 8.}, Stonework, Turn);
+                    Vista.Block(Center + Up * 7., {Half + 1., 59., 1.4}, Mix(Body, Shimmer, .26 + .37 * T), Turn);
+                    if (I % 4 == 0)
                     {
-                        V P = A + V(11. * I, -S * 33. * I, I * (J % 2 ? -16. : 16.));
-                        Vista.Block(P, {39., 18., 9.}, Mix(Body, Veil, .39));
-                        Vista.Block(P + V(-39., 0., 8.), {3, 19, 2}, Shimmer);
+                        const V Post = Center + N * 52.;
+                        Vista.Stem(Post, Post + Up * 34., 4., 2., Stonework, 7);
+                        Vista.Oval(Post + Up * 37., {5., 5., 7.}, Shimmer, 7, true);
                     }
                 }
+                auto Vein = [&](double T) { return Orbit(T) - Up * 14.; };
+                Stroke(Vista, Vein, Mix(Body, Veil, .37), 9., 111);
+                Light(C + V(-563., S * 134., 179.), 241., 277., 0x6cb0ec, .17);
+            }
             if (Zone == 15)
                 for (int J = 0; J < 15; ++J)
                 {
@@ -805,6 +1072,74 @@ struct Realm : Scene
         Flurry(Sun ? 0xffda73 : 0x79f6ff, 132);
     }
 
+    // The last bay of the hall. A leaded rose gives the light a
+    // source and makes the silhouettes between the distant columns legible.
+    void Apse(Finish Rock, Finish Trim, uint32 Hue, bool Flanking)
+    {
+        const Finish Lead = Mix(Rock, 0x171a32, .62);
+        const Finish Glass = Mix(Finish(Hue, .87, 0., 1.04), Finish(0x88adcf, .93, 0., .47), .27);
+        const Finish Honey = Mix(Finish(0xe7bd6e, .91, 0., .72), Glass, .29);
+        const V End(2347., 0., 0.);
+        Vista.Block(End + V(39., 0., 226.), {33., 1566., 434.}, Lead);
+        for (int I = -6; I <= 6; ++I)
+        {
+            const V Base = End + V(-11., 198. * I, -15.);
+            if (FMath::Abs(I) >= 2)
+            {
+                Vista.Stem(Base, Base + Up * 671., 41., 29., Rock.Shade(.87), 12);
+                for (int J : {0, 1, 7})
+                    Vista.Stem(Base + Up * (59. * J), Base + Up * (59. * J + 17.), 52., 49., Trim, 13);
+                const V Pane = Base + V(-3., I < 0 ? -93. : 93., 138.);
+                Vista.Block(Pane + Up * 104., {7., 36., 104.}, Glass.Shade(.53));
+                Vista.Tri(Pane + V(-7., -36., 207.), Pane + V(-7., 36., 207.),
+                          Pane + V(-7., 0., 276.), Glass.Shade(.71), Front);
+                for (int L : {-1, 0, 1})
+                    Vista.Block(Pane + V(-11., 0., 109. + L * 69.), {4., 36., 5.}, Lead);
+                Vista.Block(Pane + V(-11., 0., 123.), {4., 4., 121.}, Lead);
+            }
+        }
+        for (int S : {-1, 1})
+        {
+            if (!Flanking && S < 0)
+                continue;
+            const V C = End + V(-89., Flanking ? S * 491. : 0., Flanking ? 278. : 243.);
+            const double R = Flanking ? 106. : 158.;
+            constexpr double Rings[] = {.01, .16, .21, .41, .69, .78, .87, .96};
+            Vista.Patch(81, 8, [&](int I, int J) -> Mesh::PatchSample {
+                const double A = Circle * I / 80.;
+                const V Ray(0., cos(A), sin(A));
+                const double Petal = .5 - .5 * cos(A * 8.);
+                const double Radius = Rings[J] * (J == 4 ? .79 + .21 * Petal : 1.);
+                const Finish Dye = J < 2 || J == 6 ? Honey : (J == 2 || J == 5) ? Lead : Glass;
+                return {C + Ray * (R * Radius), Front, Dye.Shade(.64 + .36 * Petal)};
+            });
+            for (int J = 0; J < 8; ++J)
+            {
+                const double A = Circle * J / 8.;
+                const V Ray(0., cos(A), sin(A));
+                const V Edge = Ray ^ Front;
+                Vista.Stem(C + Ray * R * .18, C + Ray * R * .98, R * .017, R * .026, Lead, 5);
+                for (int K : {-1, 1})
+                {
+                    const V Start = C + Front * 4. + Ray * R * .46;
+                    Shoot(Vista, Start, Start + Ray * (.29 * R) + Edge * (K * R * .068),
+                          Start + Ray * (.29 * R) + Edge * (K * R * .31), R * .02, Trim);
+                }
+            }
+            Halo(Vista, C, R, R * .058, Rock);
+            Halo(Vista, C + Front * 9., R * 1.07, R * .019, Trim);
+            Light(C + Front * 16., R * 2.2, R * 2.2, Hue, .31);
+            for (int J : {-1, 0, 1})
+                Light(C + V(-623., 29. * J - 89., -91.), J ? 27. : 61., 282., Hue, .089, 193.);
+        }
+        for (int S : {-1, 1})
+        {
+            const V Base(1450., S * 431., -19.);
+            Vista.Stem(Base, Base + Up * 531., 36., 26., Rock, 18);
+            Light(Base + V(-33., -42. * S, 144.), 207., 496., Hue, .17, S * 73.);
+        }
+    }
+
     void Tombs()
     {
         const bool Ruin = Zone == 4, Hall = Zone == 21, Books = Zone == 22, Throne = Zone == 23;
@@ -812,8 +1147,9 @@ struct Realm : Scene
         const Finish Beacon(Hue, .75, 0, 1.33), Stone(Hall ? 0x774339 : Books ? 0x92909a : 0x4a4357);
         const Finish Metal(Hall ? 0xc78339 : Books ? 0xdcc9a9 : 0xb6803f, .54, .38);
         Sky(Hall ? 0x793d37 : Ruin ? 0x483d70 : 0x3d2c60, 0x1c1a37, .43);
-        Path(Hall ? 0x8e6652 : Books ? 0x918d89 : 0x68576b, Stone.Shade(.67), true);
-        Light({1180, 5, 203}, 594., 413., Hue, .35);
+        Path(Hall ? 0x8e6652 : Books ? 0x918d89 : 0x68576b, Stone.Shade(.67), true, !Books);
+        Apse(Stone, Metal, Hue, Throne || (Ruin && Sub == 3));
+        Light({1180, 5, 203}, 594., 413., Hue, Books ? .21 : .29);
         // Carry the paved aisle right through the arch to anchor the
         // columns even when the foreground slides away in a transition.
         Vista.Block({1641., 0., -67.}, {1272., 1469., 31.}, Stone.Shade(.74));
@@ -824,10 +1160,22 @@ struct Realm : Scene
                 {
                     V B(511. + 203. * I, 172. * J + double((I % 2) * 81), -24.);
                     Finish Tile = Mix(Stone, 0xb3a09c, .081).Shade(Pick(.61, .89));
-                    Vista.Block(B, {100.6, 85.2, 15.}, Tile);
+                    const double Aisle = FMath::SmoothStep(.0, 291., FMath::Abs(B.Y));
+                    const double Wash = .38 * exp(-FMath::Square((B.X - 1270.) / 597.));
+                    Tile = Mix(Tile, Finish(Hue, .89, 0., .27), (1. - Aisle) * Wash);
+                    Terra::Paver(Vista, B + Up * 15., 100.6, 85.2, Tile.Shade(1. - .38 * Aisle));
                 }
             for (int S : {-1, 1})
+            {
                 Vista.Block({1443., S * 126., -8.}, {1002., 3., 1.}, Metal);
+                Vista.Block({1443., S * 164., -8.}, {1002., 2., 1.}, Metal);
+                for (int I = 0; I < 21; ++I)
+                {
+                    const V Center(473. + I * 91., S * 145., -7.3);
+                    Vista.Quad(Center - Right * 13., Center + Front * 28., Center + Right * 13.,
+                               Center - Front * 28., Metal, Up);
+                }
+            }
         }
         if (Ruin && Sub == 2)
         {
@@ -843,7 +1191,7 @@ struct Realm : Scene
         {
             for (int J = 0; J < 5; ++J)
             {
-                V P(411. + J * 317., S * (482. - J * 21.), -27.);
+                V P(411. + J * 317., S * (517. + J * 13.), -27.);
                 double H = (Ruin && Sub <= 2 ? Pick(123., 378.) : 547.);
                 Vista.Loft({{P, 66., 72.},
                             {P + Up * H * .19, 49., 53.},
@@ -852,6 +1200,14 @@ struct Realm : Scene
                            Stone.Shade(.91), 11, false, .103);
                 for (int K : {0, 1, 2})
                     Vista.Stem(P + Up * H * .11 * K, P + Up * (H * .11 * K + 9.), 67., 66., Metal, 18);
+                if (H > 369.)
+                    for (int K = -3; K <= 3; ++K)
+                    {
+                        const V Out(-cos(K * .36), sin(K * .36), 0.);
+                        Vista.Stem(P + Out * 49. + Up * 114., P + Out * 41. + Up * 411.,
+                                   3.5, 2.9, Stone.Shade(K % 2 ? .65 : 1.1), 7);
+                        Vista.Stem(P + Out * 49. + Up * 107., P + Out * 49. + Up * 119., 5., 5., Metal, 7);
+                    }
                 if (Hall)
                 {
                     Crystal(Vista, P + V(-81., -37. * S, 17.), P + V(-64., 42. * S, 436.), 84.,
@@ -878,12 +1234,16 @@ struct Realm : Scene
                     Vista.Stem(Edge, Edge + Up * 529., 39., 29., Wall.Shade(1.18), 13);
                     for (int K = 0; K < 4; ++K)
                         Vista.Block(A + Up * (61. + K * 129.), {119., 58., 11.}, Wall.Shade(1.43));
+                    if (J % 3)
+                        continue;
                     V Lantern = Edge + V(-48., -58. * S, 189.);
+                    // A wrought wall arm reaches the underside of each cup.
+                    Vista.Stem(Edge + V(-21., -17. * S, 91.), Lantern - Up * 23., 12., 9., Metal, 11);
+                    Vista.Stem(Lantern - Up * 39., Lantern + Up * 4., 6., 11., Metal, 11);
                     Vista.Stem(Edge + Up * 129., Lantern - Up * 14., 9., 13., Metal, 9);
                     Vista.Stem(Edge + Up * 184., Lantern, 7., 9., Metal, 9);
                     Vista.Stem(Lantern - Up * 14., Lantern + Up * 12., 18., 38., Metal, 11);
-                    Vista.HornCurve(Lantern + Up * 12., Lantern + V(-7., 4., 61.), Lantern + V(7., -11., 84.),
-                                    17., Beacon);
+                    WickFire(Vista, Lantern + Up * 11., 66., 15., Beacon, S * .92 + J);
                     Light(Lantern + Front * 18., 97., 127., Hue, .39);
                 }
             }
@@ -902,17 +1262,53 @@ struct Realm : Scene
                         }
                         if ((J * 8 + I + Sub) % 7 != 0)
                         {
-                            Finish Tablet = Mix(Stone, Beacon, Pick(.1, .41));
-                            Vista.Block(Q + V(-62., 0., 0.), {6., 21., 28.}, Tablet,
-                                        FRotator(0, 0, Pick(-6., 6.)));
-                            for (int K = 0; K < 3; ++K)
-                                Vista.Block(Q + V(-72., 0., K * 11. - 9.), {1., Pick(4., 16.), 1.6}, Beacon);
+                            const int Index = (19 * I + 3 * J + S + 5 + Sub) % 11;
+                            const Finish Vellum = Mix(Stone, Beacon, Pick(.07, .32));
+                            if (Index < 6)
+                            {
+                                // Stitched spines, grouped and banded below the
+                                // shoulder. A little air where one is missing.
+                                constexpr uint32 Hide[] = {0x4c5976, 0x93624f, 0x694461, 0x43706e, 0x896856};
+                                for (int K = -2; K <= 2; ++K)
+                                {
+                                    if (K == 2 && Index % 2)
+                                        break;
+                                    const double H = 43. + 7. * cos(4.7 * K + J) + 4. * sin(5.3 * I - K);
+                                    const V Foot = Q + V(-62., K * 11.4, -32.);
+                                    const Finish Cover = Mix(Hide[(Index + K + 2) % 5], Vellum, .1);
+                                    Vista.Block(Foot + Up * (H * .5), {7., 5.16, H * .5}, Cover);
+                                    for (double Band : {6., H - 9.})
+                                        Vista.Quad(Foot + V(-7.5, -5., Band), Foot + V(-7.5, 5., Band),
+                                                   Foot + V(-7.5, 5., Band + 2.), Foot + V(-7.5, -5., Band + 2.),
+                                                   Metal, Front);
+                                }
+                            }
+                            else
+                            {
+                                // A gilt seal closes the hanging tablet. The
+                                // inscription stays quieter than the HUD.
+                                const V Center = Q + V(-65., 0., -3.);
+                                Vista.Block(Center, {5., 21., 28.}, Vellum);
+                                for (int K = 0; K < 4; ++K)
+                                {
+                                    const V Mark = Center + V(-6., -13., 17. - K * 6.);
+                                    const V StrokeEnd = Mark + Right * Pick(10., 26.);
+                                    Vista.Quad(Mark, Mark + Up * 1.6, StrokeEnd + Up * 1.6, StrokeEnd,
+                                               0x494258, Front);
+                                }
+                                const V Seal = Center + V(-7., 0., -14.);
+                                Vista.Quad(Seal - Up * 7., Seal + Right * 5., Seal + Up * 7.,
+                                           Seal - Right * 5., Metal, Front);
+                            }
                         }
                     }
             if (Throne || Books)
             {
                 V B(254., S * 472., -4.);
                 Ground.Stem(B, B + Up * 488., 37, 41, Stone, 20);
+                Ground.Stem(B, B + Up * 13., 54., 52., Stone.Shade(.73), 24);
+                Ground.Stem(B + Up * 13., B + Up * 19., 52., 43., Metal, 24);
+                Ground.Stem(B + Up * 19., B + Up * 36., 42., 38., Stone, 24);
                 Ground.Stem(B + Up * 127., B + Up * 143., 52, 48, Metal, 20);
                 Ground.Stem(B + Up * 405., B + Up * 424., 53, 57, Metal, 20);
                 Ground.Cloth(
@@ -938,14 +1334,47 @@ struct Realm : Scene
         }
         if (Ruin && Sub == 3)
         {
-            V Base(1273., 0., -16.);
+            V Base(1132., 0., -16.);
             Vista.Block(Base + Up * 157., {41., 186., 184.}, 0x202239);
             for (int S : {-1, 1})
             {
-                Vista.Block(Base + V(-44., 73. * S, 172.), {4., 67., 168.}, 0x40354e);
-                Vista.Stem(Base + V(-59., -146. * S, 43.), Base + V(-59., 133. * S, 309.), 6., 6., Steel);
+                const V Slab = Base + V(-47., S * 78., 175.);
+                Vista.Block(Slab, {6., 74., 166.}, 0x453850);
+                for (int K = -2; K <= 2; ++K)
+                {
+                    const V Inset = Slab + V(-8., K * 27., 0.);
+                    Vista.Block(Inset, {2., 12.1, 158.}, Finish(0x312e43).Shade(1. + K * .093));
+                    Vista.Block(Inset + Up * 137., {4., 6., 6.}, Metal, FRotator(0., 0., 45.));
+                }
+                for (int K : {-1, 1})
+                {
+                    const V A = Slab + V(-11., 71. * K, 0.);
+                    Vista.Stem(A - Up * 167., A + Up * 167., 3., 3., Metal, 9);
+                }
+                for (int K : {-1, 0, 1})
+                {
+                    const V Band = Slab + V(-11., 0., K * 127.);
+                    Vista.Block(Band, {3., 72., 9.}, Steel);
+                    for (int J : {-1, 1})
+                        Vista.Oval(Band + V(-4., J * 55., 0.), {3., 4., 4.}, Metal, 8, true);
+                }
+                // Deep scoring on the barred double doors.
+                for (int K = 0; K < 3; ++K)
+                {
+                    const V Scratch = Slab + V(-12., S * (16. + 12. * K), 78. - 3. * K);
+                    Shoot(Vista, Scratch, Scratch + V(-1., -S * 32., -31.),
+                          Scratch + V(0., -S * 27., -56.), 2.14, 0x8f7491);
+                }
+                Vista.Stem(Base + V(-71., -146. * S, 76.), Base + V(-71., 117. * S, 338.), 5., 5., Steel);
             }
-            V Seal = Base + V(-73., 0., 128.);
+            V Seal = Base + V(-85., 0., 222.);
+            Vista.Stem(Seal - Front * 14., Seal - Front, 41., 39., 0x261d36, 21);
+            for (int I = 0; I < 8; ++I)
+            {
+                const V Ray(0., cos(Circle * I / 8.), sin(Circle * I / 8.));
+                Vista.Tri(Seal + (Ray ^ Front) * 4., Seal - (Ray ^ Front) * 4., Seal + Ray * (I % 2 ? 11. : 22.),
+                          Beacon, Front);
+            }
             Halo(Vista, Seal, 39., 6., Metal);
             Halo(Vista, Seal, 25., 1.5, Beacon);
             Light(Seal + Front * 17., 88., 109., Hue, .34);
@@ -1004,14 +1433,32 @@ struct Realm : Scene
         if (Books)
         {
             // Floating pages cluster where knowledge is sealed away.
-            V C(967., 0., 298.);
+            V C(967., 0., 378.);
+            const Finish Vellum(0xe9d6ac, .83, 0., .39), Ink(0x655166);
             for (int I = 0; I < 15; ++I)
             {
                 const double A = Circle * I / 15.;
-                V B = C + V(14. * sin(A * 3.), 152. * cos(A), 117. * sin(A));
-                Dust.Block(B, {7., 17., 23.}, Finish(0x6e92ac, .74, .11, .29),
-                           FRotator(0, 21. * cos(A), 31. * sin(A)));
-                Dust.Block(B + Front * 9., {2., 3., 14.}, Beacon);
+                const V B = C + V(28. * sin(A * 3.), 134. * cos(A), 101. * sin(A));
+                const V Along = V(0., cos(A), sin(A));
+                const V Across = (Along ^ Front).GetSafeNormal();
+                auto Leaf = [&](double U, double T) {
+                    return B + Along * T + Across * U +
+                           Front * (2.97 * sin(.13 * T + 3. * A) + .27 * U * cos(A * 3.));
+                };
+                Dust.Patch(3, 8, [&](int J, int K) -> Mesh::PatchSample {
+                    return {Leaf((J - 1) * 13., (K - 3.5) * 5.), Front,
+                            Vellum.Shade(.88 + .17 * cos(1.1 * K + 3. * A))};
+                });
+                for (int J = 0; J < 3; ++J)
+                {
+                    const double Baseline = -8. + J * 4.;
+                    const double End = J == 2 ? 1.7 : 7.9;
+                    Dust.Quad(Leaf(-8., Baseline) + Front, Leaf(End, Baseline) + Front,
+                              Leaf(End, Baseline + 1.4) + Front, Leaf(-8., Baseline + 1.4) + Front, Ink, Front);
+                }
+                const V Seal = Leaf(3., 9.) + Front * 2.;
+                Dust.Quad(Seal - Along * 4., Seal + Across * 3., Seal + Along * 4., Seal - Across * 3.,
+                          0x8b3948, Front);
             }
             Disc(C, 31., Hue);
         }
@@ -1021,11 +1468,21 @@ struct Realm : Scene
                 {
                     V A(Pick(113., 314.), S * Pick(352., 532.), -1.);
                     double H = Pick(27., 127.);
-                    Ground.Stem(A, A + Up * H, 8., 9., Bone, 11);
-                    Ground.Stem(A + Up * H, A + Up * (H + 8.), 12., 12., Brass, 12);
-                    Ground.HornCurve(A + Up * (H + 8.), A + V(-3., 4., H + 24.), A + V(0., -5., H + 32.), 7.,
-                                     Beacon);
-                    Light(A + Front * 11. + Up * (H + 21.), 44., 67., Hue, .42);
+                    Ground.Stem(A - Up * 4., A + Up * H, 8., 8.4, Bone, 13);
+                    Ground.Stem(A - Up * 4., A + Up * 3., 14.3, 11., Stone, 15);
+                    Ground.Stem(A + Up * 2., A + Up * 6., 12., 10., Metal, 14);
+                    Ground.Stem(A + Up * (H - 4.), A + Up * H, 9., 10., Metal, 16);
+                    const V Wick = A + Up * (H + 4.);
+                    for (int K = 0; K < 3; ++K)
+                    {
+                        const V Vary = Wick + V(-7., K * 4. - 4., -2.);
+                        Ground.Stem(Vary, Vary - Up * (6. + 11. * (.5 + .5 * cos(I + K * 5.1))),
+                                    2.1, .76, Bone.Shade(1.21), 5);
+                    }
+                    Ground.Stem(Wick - Up * 4., Wick + Up * 2., 1.5, .8, Steel, 6);
+                    const double Tall = 17. + 4. * cos(I * 3.46);
+                    WickFire(Ground, Wick - Up * 1.6, Tall, 4.1, Beacon, I * 2.73);
+                    Light(Wick + Front * 11. + Up * 6., 39., 57., Hue, .31);
                 }
         Flurry(Hue, 86, 1.34);
     }

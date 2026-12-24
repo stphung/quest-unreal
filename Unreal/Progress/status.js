@@ -11,12 +11,6 @@ receiveQuestStatus({
     "Build & controls",
     "Future scope"
   ],
-  "states": {
-    "done": "Finished",
-    "doing": "In progress",
-    "todo": "Not started",
-    "hold": "Set aside"
-  },
   "covers": {
     "bay": [
       "moon",
@@ -486,27 +480,109 @@ receiveQuestStatus({
       0,
       "Mace clearance against a Meadow Beetle",
       "0:03"
+    ],
+    "head-study": [
+      "Rowan-Pair-ThreeQuarter",
+      "Rowan-Turntable",
+      0,
+      "Rowan · clay and painted turntable",
+      "0:10"
+    ],
+    "body-study": [
+      "Remaster-Weight",
+      "Remaster-BodyStudy",
+      0,
+      "Attack follow-up · weight transfer",
+      "0:25"
+    ],
+    "field-study": [
+      "FieldStudy",
+      "Remaster-FieldStudy",
+      0,
+      "Sunny Fields · first assembled pass",
+      "0:10"
+    ],
+    "field-hd": [
+      "HD-Serpent",
+      "HD-Field",
+      0,
+      "Sunny Fields · Remastered",
+      "0:10"
+    ],
+    "cast-hd": [
+      "HD-Cast",
+      "HD-Cast",
+      0,
+      "Five opponents across Act I",
+      "0:15"
+    ],
+    "comparison-hd": [
+      "HD-Comparison",
+      "HD-Comparison",
+      0,
+      "Before and after · Act I",
+      "0:13"
+    ],
+    "field-earlier": [
+      "Then-Serpent",
+      "Then-Field",
+      0,
+      "Sunny Fields · Before the remaster",
+      "0:10"
+    ],
+    "gear-hd": [
+      "HD-Arms",
+      "HD-Arms",
+      0,
+      "Eight outfits in motion",
+      "0:24"
+    ],
+    "angles-hd": [
+      "HD-Motion",
+      "HD-SwordAngles",
+      0,
+      "Four sword attacks · Two angles",
+      "0:10"
+    ],
+    "sword-hd": [
+      "HD-Sword",
+      "HD-Sword",
+      0,
+      "Sword · Current build",
+      "0:03"
+    ],
+    "sword-earlier": [
+      "Then-Sword",
+      "Then-Sword",
+      0,
+      "Sword · Earlier build",
+      "0:03"
+    ],
+    "pond-hd": [
+      "HD-Pond",
+      "HD-Pond",
+      0,
+      "Thunder Halls to Moonlit Bay",
+      "0:16"
     ]
   },
   "items": [
     {
       "id": "remaster",
-      "name": "Act I visual remaster",
+      "name": "Act I visual remaster · 01–04",
       "area": "Art direction",
-      "state": "doing",
-      "media": "toad-study",
+      "media": "field-hd",
       "extra": [
-        "Rowan-side-structure",
-        "Inspect the head without the beard"
+        "HD-FitGod",
+        "Inspect the winged armor"
       ],
-      "summary": "The direction study is ready. Compare the current face, sword strikes and lighting before production begins.",
-      "evidence": "The plan includes six Blender views, an encounter, a wardrobe reel, a new mace test, frame times and four proposed attacks. The mace clips through the ground against a low target. Game art and mechanics are unchanged.",
-      "next": "Review Rowan’s proportions and silhouette first. Prove the motion and a complete Sunny Fields fight before extending the style to the rest of Act I."
+      "summary": "Ready for art review. Compare the traveler, weapons and armor, four attacks, the opening fight and the world through zone 50.",
+      "evidence": "The comparison opens on the current Unreal build. Switch to Before or drag the divider. The old and new fight films replay the same 96 Rust snapshots. The armory pairs early and finished fittings. The world gallery includes every zone guardian, all eight fishing locations, the dungeon, the major progression menus and 14 challenge boards.",
+      "issue": 2
     },
     {
       "id": "support",
       "area": "Travel & fishing",
-      "state": "done",
       "name": "Hand placement on the way out",
       "summary": "The supporting hand comes around the hip to help lift the filled bucket.",
       "evidence": "The revised motion clears the belt in 416 measured frames. At the hardest part of the pivot, the glove and the sleeve both stay outside the tunic. The clip starts at the handoff.",
@@ -515,120 +591,169 @@ receiveQuestStatus({
     {
       "id": "bucket",
       "area": "Travel & fishing",
-      "state": "done",
       "name": "Carrying and filling the bucket",
       "summary": "The hero carries it in, sets it down, puts the rod back and takes the catch home.",
-      "evidence": "Tested 33 fishing recordings, including every fish species and two sets of rapid double catches. An early prestige leaves the bucket empty. No fishing rewards, odds or costs changed.",
-      "media": "bay"
+      "evidence": "Checked 33 fishing recordings including all 25 species, two rapid double catches and prestige during a trip. The reworked spear passes clear of the helmet. The pail position accounts for the heavier boots. Fishing rewards and costs still come from Quest.",
+      "media": "pond-hd"
     },
     {
       "id": "pond",
       "area": "Travel & fishing",
-      "state": "done",
       "name": "Eight fishing locations",
       "summary": "The road leads to a shoreline, then back to the next encounter.",
-      "evidence": "In one continuous run Aster catches eight fish at Crystal Lake and eight at Serpent Cove, with just one fight in between. Opening the journal does not consume a catch.",
-      "media": "catch"
+      "evidence": "The eight locations are in the art review. This remastered trip shows the switch from spear to rod and back. In four repeat recordings, opening Character or Journey while fishing preserved both the catch and the motion.",
+      "media": "pond-hd",
+      "extra": [
+        "HD-Shore05",
+        "View another fishing location"
+      ]
     },
     {
       "id": "travel",
       "area": "Travel & fishing",
-      "state": "done",
       "name": "Travel between scenes",
       "summary": "The hero walks out and the location changes under a short fade.",
-      "evidence": "Seventeen travel recordings cover exits, returns, retreats, new enemies, and movement through cleared rooms. They include 119 covered changes of scene.",
-      "media": "road"
+      "evidence": "48 recordings covered 18,927 frames, 134 changes of scene and all 25 fish species. Maximum measured heel slip was 0.36 cm. The pail cleared the armor and legs by at least 1.59 cm. The review includes entrances, returns, retreats and enemy handoffs.",
+      "media": "pond-hd"
     },
     {
       "id": "dungeon",
       "area": "Travel & fishing",
-      "state": "done",
       "name": "Dungeon exploration",
       "summary": "Room changes, keys, bosses, retreats and treasure all follow the original adventure.",
       "evidence": "The chained gate holds until the key arrives. The chest opens on approach. The hero walks back through cleared passages, or turns away after a defeat.",
-      "media": "room"
+      "media": "room",
+      "extra": [
+        "Room-Treasure",
+        "See the remastered chest"
+      ]
     },
     {
       "id": "leviathan",
       "area": "Travel & fishing",
-      "state": "done",
       "name": "The Storm Leviathan",
       "summary": "Fishing progression leads to the Leviathan encounter and the Stormbreaker path.",
       "evidence": "The long playtest reached fishing rank 40, caught the Leviathan and forged Stormbreaker. The encounter screen shows one stage of that journey.",
-      "media": "leviathan"
+      "media": "HD-Leviathan06",
+      "extra": [
+        "StormStudy",
+        "See the earlier creature study"
+      ]
     },
     {
       "id": "hero",
       "area": "Combat & equipment",
-      "state": "done",
-      "name": "Hero and equipment",
-      "summary": "Seven equipment slots change the hero’s appearance as items are equipped.",
-      "evidence": "The body and fitted equipment move together. These eight wardrobe fittings show the starter blade, dagger, sword, axe, mace, greatsword and spear. The last outfit shows a greatsword with Asprika, Sleipnir and Megingjord. These outfits are visual tests, separate from earned gear.",
-      "media": "footwork-2"
+      "name": "Rowan’s face and body",
+      "summary": "The head turns above its own neck. The lower brow, cheek plane and fitted beard keep the face readable under the hood.",
+      "evidence": "The Blender film shows the sculpt and paint together. The review includes five fittings in both daylight and torchlight plus Unreal close-ups. The bare head is a fitting view. Appearance customization is still a separate task.",
+      "media": "head-study",
+      "extra": [
+        "HD-StarterDungeonFace",
+        "Inspect the hood under torchlight"
+      ]
+    },
+    {
+      "id": "equipment",
+      "area": "Combat & equipment",
+      "name": "Armor, weapons and jewelry",
+      "summary": "All seven equipment slots change Rowan’s appearance. The starter blade, six weapon families, armor, boots, gloves and jewelry have new geometry. The journal shows miniatures of the actual items.",
+      "evidence": "Matched all 30 ordinary base items and Asprika, Sleipnir and Megingjord to the Rust tables. All 33 item exports passed the geometry checks. The armory shows 48 pairs of close-ups across eight test outfits and the matching item portraits. Loot rolls, rarity and bonuses still come from Quest.",
+      "media": "gear-hd",
+      "extra": [
+        "Sheet-Gear",
+        "Open the equipment tab"
+      ]
+    },
+    {
+      "id": "character-customizer",
+      "name": "Character customizer",
+      "area": "Art direction",
+      "media": "CharacterCreationToday",
+      "summary": "Let each player choose their hero’s appearance, including male and female options. All choices are cosmetic.",
+      "evidence": "The screenshot shows hero creation today. Players can enter a name. Each new character uses the same traveler model, with equipment changing the outfit.",
+      "issue": 11
     },
     {
       "id": "strike",
       "area": "Combat & equipment",
-      "state": "doing",
       "name": "Full-body attacks",
-      "summary": "Two full-body strokes exist per fitting. Impact poses still repeat, and the mace needs a clearance review on low targets.",
-      "evidence": "The earlier mace draw cleared the boot by 13 pixels against a Sunny Rabbit. In the new Meadow Beetle fitting the return draw clears it by 7.8 pixels, but the first swing’s tracked endpoint dips 12.02 cm below the test floor after impact. Both sword gestures reach the same chest angle and grip height at contact. The three-second Unreal replay shows the mace head sinking into the path.",
-      "media": "footwork-2",
+      "summary": "The cleave, rising cut, crosscut and thrust move the feet, hips, shoulders and hands together. The blade turns into the cut.",
+      "evidence": "All 96 combinations passed across eight outfits and three target heights. The largest angle between edge and travel at cutting contact was 4.18°. The mace head now clears the road by 16.73 cm in the opening low cut and clears the boot by 24.9 pixels on the return. The feel of the swing has a separate follow-up.",
+      "media": "angles-hd",
       "extra": [
-        "mace-clearance",
-        "Compare the windup · Before on the left"
-      ],
-      "next": "Correct the follow-through on low targets. Check both the weapon head and the boot through recovery. Test different weight shifts and recovery poses against short and tall opponents."
+        "HD-Motion",
+        "See both angles"
+      ]
+    },
+    {
+      "id": "attack-review",
+      "name": "Revisit commitment in the swing",
+      "area": "Combat & equipment",
+      "media": "body-study",
+      "summary": "Return after the graphics review. Watch the upper body at play speed, especially during the side cut and thrust.",
+      "evidence": "The right side of the clip is where the motion work paused. Watch the chest and back foot with trails off. Use the second half to see where the side view hides the blade and when the elbow folds.",
+      "issue": 4
     },
     {
       "id": "enemies",
       "area": "Combat & equipment",
-      "state": "done",
       "name": "Creature rigs and animation",
-      "summary": "Enemy families have their own movement, reactions and attacks.",
-      "evidence": "All 151,760 generated encounter names and variants resolve to 282 enemy meshes. Movement was checked at two scales per mesh. Related enemies share models.",
-      "media": "casts"
+      "summary": "The bestiary has revised silhouettes and surfaces, with family-specific attacks and reactions.",
+      "evidence": "All 151,760 generated encounter records resolve to 282 models. The audit exercised each at two scales. The final weapon pass reached 64 fighters and bosses. All 8,326 joints on the 284 imported rigs matched the Blender files within 0.002 cm. That check included Rowan and the Storm Leviathan. The five opponents in the film are a sample.",
+      "media": "cast-hd",
+      "extra": [
+        "Arsenal",
+        "Compare the eight weapon shapes"
+      ]
     },
     {
       "id": "forms",
       "name": "Full Bestiary recordings",
       "area": "Combat & equipment",
-      "state": "hold",
-      "summary": "The report keeps six sample attacks. A recording of every creature is set aside.",
+      "summary": "Six earlier spellcaster studies are available. Recording every creature is still set aside.",
       "media": "Form-InfernoHeart",
-      "evidence": "The six examples show different windups, attacks and reactions to Rowan. Automated checks still exercise all 282 enemy rigs at both scales. The recording list does not affect which enemies can appear in Act I."
+      "evidence": "The current art review includes selected attacks and a still for each of the 50 zone guardians. The earlier clips remain here for reference. The full rig test runs independently of the recording list.",
+      "issue": 5
     },
     {
       "id": "boss",
       "area": "Combat & equipment",
-      "state": "done",
       "name": "Zone guardians",
-      "summary": "Each of the 50 zone finales uses a distinct enemy model.",
-      "evidence": "The encounter list was matched by zone and boss name. No final guardian model was assigned to ordinary enemies. The reel shows a sample of the late-game creatures.",
-      "media": "drake"
+      "summary": "Each of the 50 zones has a distinct guardian. The giant bosses carry inset stones, a carved ice hammer and a molten cleaver.",
+      "evidence": "The encounter audit matched the guardians by zone and name. The weapons have the same attachment and impact points. The resting guard opens to keep the eyes visible. The art review includes a gallery of all 50 zones and matched comparisons of eleven armed opponents.",
+      "media": "Guard-Final-Region06",
+      "extra": [
+        "Guard-Early-Region06",
+        "See the previous hammer guard"
+      ]
     },
     {
       "id": "visuals",
       "area": "Combat & equipment",
-      "state": "done",
       "name": "Lighting and materials",
-      "summary": "The landscape, characters and equipment share a painted look under moving light.",
-      "evidence": "Unreal uses Lumen, contact shadows and materials with individual surface properties. This capture shows the Mac playtest at full resolution with the HUD hidden.",
-      "media": "clash"
+      "summary": "Painted forms, material-specific roughness, contact shadows and moving light tie the characters to the landscape.",
+      "evidence": "Compare sunlight on the meadow, firelight in the dungeon and the volcanic rim light. The play preset uses Lumen with temporal antialiasing. The comparison page includes the original scenes and measured frame times.",
+      "media": "HD-Dungeon",
+      "extra": [
+        "HD-Region05",
+        "See the volcanic lighting"
+      ]
     },
     {
       "id": "combat",
       "area": "Combat & equipment",
-      "state": "done",
       "name": "Combat readouts",
       "summary": "The HUD shows strike timing, damage estimates and the health of the enemy on screen.",
-      "evidence": "The previous foe stays at zero health until the next entrance. A killing blow now replaces the enrage timer with the defeat message.",
-      "media": "sunny"
+      "evidence": "The same recorded encounter runs in both builds. Both combatants hit at six seconds. The final blow leaves Rowan at 22 HP and awards 103 XP. The HUD waits for the visible impact while the Rust clock keeps advancing.",
+      "media": "field-hd",
+      "extra": [
+        "HD-Beetle",
+        "Inspect the opening HUD"
+      ]
     },
     {
       "id": "act",
       "area": "Progression",
-      "state": "done",
       "name": "The full Act I route",
       "summary": "A fresh hero met the launch requirements and resumed with the Vessel docked.",
       "evidence": "A fresh account played 23,346,001 original ticks on an accelerated clock. This run included 121 prestige resets and 3,593 dungeons. It cleared Zone 50 well before meeting every Vessel requirement. The clip shows a live tour of the late-game save in Unreal.",
@@ -641,7 +766,6 @@ receiveQuestStatus({
     {
       "id": "prestige",
       "area": "Progression",
-      "state": "done",
       "name": "Prestige and unlocks",
       "summary": "The original prerequisites, resets, permanent bonuses and branches drive progress.",
       "evidence": "The playtest checked resets in the world and at the water. It followed the original requirements to the later regions, then reloaded checkpoints along the way. A separate test found an inherited edge case. If a Power Core raises your rank during confirmation, press Esc. Confirming before you qualify can log an extra Deep generation without awarding another rank. Your mercenaries remain in the roster.",
@@ -654,7 +778,6 @@ receiveQuestStatus({
     {
       "id": "haven",
       "area": "Progression",
-      "state": "done",
       "name": "Haven",
       "summary": "Build rooms, decide which upgrades to take and store gear in the equipment Vault.",
       "evidence": "The run built 14 rooms, upgraded the Haven, forged Stormbreaker and opened the equipment Vault to choose which slots to keep through prestige.",
@@ -663,7 +786,6 @@ receiveQuestStatus({
     {
       "id": "forge",
       "area": "Progression",
-      "state": "done",
       "name": "Soulforge",
       "summary": "The forge shows the price, outcome risk and hammer timing of each attempt.",
       "evidence": "The tests exercised Standard and Soul Tithe attempts, checked the costs at each enhancement level and covered success, failure and downgrade outcomes.",
@@ -672,7 +794,6 @@ receiveQuestStatus({
     {
       "id": "shop",
       "area": "Progression",
-      "state": "done",
       "name": "Stormglass",
       "summary": "The exchange handles purchases, challenge invitations and Chrono Surge.",
       "evidence": "A live test bought eleven invitations. The shop disabled another draw when fewer than three eligible choices remained, just as it does in terminal Quest.",
@@ -681,7 +802,6 @@ receiveQuestStatus({
     {
       "id": "deep",
       "area": "Progression",
-      "state": "done",
       "name": "The Deep",
       "summary": "Recruit, build a squad, send missions, respond to decisions and collect reports.",
       "evidence": "The run reached layer 30 and activated six Power Cores. On reload, 31 mission reports kept their experience rewards.",
@@ -694,7 +814,6 @@ receiveQuestStatus({
     {
       "id": "loom",
       "area": "Progression",
-      "state": "done",
       "name": "Fractures and Loom of Worlds",
       "summary": "Regional progression opens the weaving and pattern systems.",
       "evidence": "The full playthrough completed all 28 patterns. The display separates measured output over 20 seconds from rated production and shows fractional targets. Missing a target pauses the whole pattern. A separate test checked the single-buffer cost to build a shuttle.",
@@ -707,7 +826,6 @@ receiveQuestStatus({
     {
       "id": "ascension",
       "area": "Progression",
-      "state": "done",
       "name": "Ascension and the Vessel",
       "summary": "Journey distinguishes clearing Zone 50 from meeting every Act I goal. The Vessel stays docked.",
       "evidence": "The same hero reached Ascension X. The final check used Quest’s launch eligibility and stopped at the Act I boundary.",
@@ -716,7 +834,6 @@ receiveQuestStatus({
     {
       "id": "live",
       "area": "Challenges",
-      "state": "done",
       "name": "Live victories in Unreal",
       "summary": "14 of 14 games have verified wins in the running Unreal build.",
       "evidence": "All fourteen recordings use scripted keys in Unreal on isolated saves. For every victory we checked the win counter and compared the displayed receipt with the final offer, including any level caps. Open Playtests to jump to a win.",
@@ -729,16 +846,18 @@ receiveQuestStatus({
     {
       "id": "boards",
       "area": "Challenges",
-      "state": "done",
       "name": "All 14 challenge boards",
-      "summary": "Browse invitations, choose a difficulty, play and collect the result.",
-      "evidence": "The reel shows the closing moments of fourteen victories recorded with the Rust game and replayed in Unreal. The live viewport test also checked the menu, controls, result timing and win count.",
-      "media": "all"
+      "summary": "The new interface covers all 14 challenges. Browse invitations, choose difficulty, play and collect the result.",
+      "evidence": "The art review pairs the old and new boards and shows games in progress. The victory reel and keyboard wins document earlier reward checks. All 14 challenge test groups passed again during the remaster. Go and Skyward Gauntlet were also played through the running Mac viewport.",
+      "media": "all",
+      "extra": [
+        "Challenge-LiveMorris",
+        "Open the current Morris board"
+      ]
     },
     {
       "id": "timed",
       "area": "Challenges",
-      "state": "done",
       "name": "Real-time games",
       "summary": "Skyward Gauntlet, Containment Breach, Serpent’s Path and Sigil Surge all use the original timing.",
       "evidence": "Launch, movement, pause, resume and forfeit prompts were checked. The live Skyward win finished with all three retries available.",
@@ -747,7 +866,6 @@ receiveQuestStatus({
     {
       "id": "puzzles",
       "area": "Challenges",
-      "state": "done",
       "name": "Puzzles and deduction",
       "summary": "Solve Shard Fusion, Runic Lights, Sigil Matrix, Trap Detection, Vault Warden and Ancient Tablet.",
       "evidence": "The boards use Quest’s own legal moves, move budgets and reward screens. This clip starts at the final tablet guesses.",
@@ -756,7 +874,6 @@ receiveQuestStatus({
     {
       "id": "strategy",
       "area": "Challenges",
-      "state": "done",
       "name": "Strategy games",
       "summary": "Five Stones, the Millkeeper’s Game, Territory Control and the Hooded Challenger have playable boards.",
       "evidence": "Go was exercised at normal speed and at a low frame rate while the opponent was thinking. The board accepted a queued move and Escape in the right order.",
@@ -765,20 +882,18 @@ receiveQuestStatus({
     {
       "id": "roster",
       "area": "Menus & saves",
-      "state": "done",
       "name": "Heroes and local saves",
       "summary": "See heroes across accounts. From an imported roster, press L then Enter for Local heroes.",
       "evidence": "The roster shows other heroes beside the one you can play. Tab lists every account with names and levels. The restart test kept Nia and two independent copies of Rowan at levels 42 and 86. Separate tests checked a missing copy and an account choice that could not be saved.",
       "media": "guide-New",
       "extra": [
-        "roster-Reopened",
-        "See the three heroes"
+        "Run-Probe-MixedImport-StayLocal",
+        "See Nia still selected after import"
       ]
     },
     {
       "id": "import",
       "area": "Menus & saves",
-      "state": "done",
       "name": "Import a terminal save",
       "summary": "Copy a terminal save and decide when to switch. Esc stays with your original roster.",
       "evidence": "Tab opens your accounts. Press I to import. When Quest recognizes a hero, Enter at confirmation shows the existing roster. Only C at that step creates another copy. All 53 save tests passed. All 107 checkpoints matched across 50 zones. The terminal files and timestamps stayed intact. Fishing rank and active dungeons carry over. Current casts and challenge boards reset. Older Loom data can reset. Act II heroes stay in terminal Quest.",
@@ -791,55 +906,67 @@ receiveQuestStatus({
     {
       "id": "journal",
       "area": "Menus & saves",
-      "state": "done",
       "name": "Character and Journey",
-      "summary": "Check attributes, equipped gear, next requirements, the battle log and later systems.",
-      "evidence": "Character and Journey were opened in the live playtest and during four fishing trips. In those trips the same catches and movements were preserved with the menus open. After a retreat, Journey now counts extra boss cycles only when they actually block entry to the next zone.",
-      "media": "guide-Panels",
+      "summary": "Character, Equipment and Journey show attributes, fitted gear, progress, the battle log and later systems.",
+      "evidence": "The seven item portraits come from the fitted models. A colored rim shows rarity. Asprika, Sleipnir and Megingjord have gold wings and turquoise inlays. Empty slots keep their original marks. Screen navigation passed in the running build. The fishing check repeated four trips with the journal open and matched the catches and poses.",
+      "media": "Sheet-Gear",
       "extra": [
-        "hero",
-        "View screenshot"
+        "Sheet-Path",
+        "Open Journey"
       ]
     },
     {
       "id": "achievements",
       "area": "Menus & saves",
-      "state": "done",
       "name": "Achievements and titles",
       "summary": "Browse achievements, progress, account records and earned titles.",
       "evidence": "The long run unlocked 158 of 240 achievements. The browser, notifications and title selection were checked. This is not a claim that every achievement was earned.",
-      "media": "record",
+      "media": "HD-Achieve",
       "extra": [
-        "prize",
-        "View achievement"
+        "HD-HonorTitles",
+        "View titles"
+      ]
+    },
+    {
+      "id": "source-build",
+      "name": "Build Act I from source",
+      "area": "Build & controls",
+      "issue": 1,
+      "summary": "The launcher generates artwork locally from the checked-in model, material and equipment sources.",
+      "evidence": "The first clean art build made 867 local files from source in 17 min 36 s on the test Mac. The next run skipped art generation. Removing Rowan’s mesh triggered only a two-file repair. All 151,760 encounter records resolved. The 284 imported rigs matched Blender across 8,326 joints, with a maximum position difference of 0.001228 cm. Three texture maps matched exactly. Five replay frames matched the previous build at 0.9993 or higher structural similarity with the same scene order. The field screenshot is from a live disposable session. The close-up is a staged fitting. Blender and Unreal files can differ in timestamps and internal identifiers. The portable archive is separate from the game build.",
+      "media": "Build-Field",
+      "extra": [
+        "Build-Gear",
+        "Inspect the regenerated armor"
       ]
     },
     {
       "id": "play",
       "area": "Build & controls",
-      "state": "done",
       "name": "Playable Mac build",
-      "summary": "Start Quest from Finder with the installed Unreal editor and Rust tools.",
-      "evidence": "The Mac launcher builds Unreal against QuestCore, pinned to the tested Quest revision. The new checkout launched in Sunny Fields and opened Achievements. Both loading and importing 107 test checkpoints covered all 50 zones. The original saves and their timestamps stayed intact.",
-      "media": "Standalone-Field",
+      "summary": "Build and start Quest on a Mac with Blender, Unreal Engine, Xcode, Python and Rust.",
+      "evidence": "Built the Mac editor game and launched it against the pinned QuestCore revision. The remaster passed new hero creation, screen navigation, ordinary and mixed imports, Go, Skyward Gauntlet and clock checks on isolated accounts. Direct reload and CLI import resumed 107 checkpoints across all 50 zones. The source saves and timestamps stayed intact.",
+      "media": "Run-Live-Field",
       "extra": [
-        "Standalone-Panel",
+        "Run-Live-Panel",
         "View achievements"
       ]
     },
     {
       "id": "quality",
       "area": "Build & controls",
-      "state": "done",
       "name": "Rendering options",
       "summary": "Local play uses a lighter rendering preset. Native resolution is also available.",
-      "evidence": "In the same opening scene at 1600 × 900 on the test Mac, the local preset measured 33.2 fps and native measured 23.3 fps. Both keep the interface at full resolution. Performance varies by scene and machine.",
-      "media": "duel"
+      "evidence": "On this Mac, all three scenes had lower median frame times on both presets. Sunny Fields went from 34.3 to 27.4 ms on Smooth and from 49.7 to 33.7 ms on Native. Slower frames still dropped below 30 fps in the meadow. The review lists frame times for the field, pier and dungeon at 1600 × 900 on an Apple M4. Both presets keep a full-resolution interface. The rendered review films use a fixed 30 fps.",
+      "media": "HD-Beetle",
+      "extra": [
+        "HD-Pier",
+        "Compare with the shoreline"
+      ]
     },
     {
       "id": "controls",
       "area": "Build & controls",
-      "state": "done",
       "name": "Keyboard controls",
       "summary": "Play from the keyboard, inspect menus and hide the HUD with F2.",
       "evidence": "Live checks cover paired key events, a held key, the opponent’s turn, invitation lists, roster actions and achievement screens.",
@@ -848,65 +975,79 @@ receiveQuestStatus({
     {
       "id": "audio",
       "area": "Music and sound effects",
-      "state": "todo",
       "name": "Game music and sound effects",
       "summary": "Gameplay audio is planned for a later pass. The temporary score and sound design belong only to the launch animatics.",
       "evidence": "The proposal is to use OpenAI Sound for original instrumental music and separate sound effects. Edit each recording and place it in Unreal. Try subtle variations for weapon hits, fishing casts and catches, menu actions and loot drops. Give music and effects independent volume controls.",
-      "next": "When work begins, map sounds to existing game events. Test long idle and active sessions for repetitive loops, frequent alerts and effects that mask quieter cues."
+      "issue": 13
     },
     {
       "id": "input",
       "area": "Build & controls",
-      "state": "todo",
       "name": "Controller and mouse gameplay",
       "summary": "The playtest currently uses keyboard input.",
-      "evidence": "Possible production work. Controller support, gameplay pointer controls and remapping have not been committed to this milestone."
+      "evidence": "Possible production work. Controller support, gameplay pointer controls and remapping have not been committed to this milestone.",
+      "issue": 14
     },
     {
       "id": "settings",
       "area": "Build & controls",
-      "state": "todo",
       "name": "In-game settings",
       "summary": "The launcher has quality choices. There is no in-game settings screen yet.",
-      "evidence": "Possible production work. The local and native rendering presets can already be chosen at launch."
+      "evidence": "Possible production work. The local and native rendering presets can already be chosen at launch.",
+      "issue": 15
+    },
+    {
+      "id": "steam",
+      "name": "Steam for Windows PC and Mac",
+      "area": "Future scope",
+      "summary": "Plan how players can install, launch and update Quest through Steam on Windows and macOS.",
+      "evidence": "The current build runs through Unreal Editor on Mac and loads the Rust library from a development folder. Standalone packaging remains on hold. No Steam build has shipped.",
+      "issue": 10
+    },
+    {
+      "id": "repository",
+      "name": "Consider a single Quest repository",
+      "area": "Future scope",
+      "summary": "Decide whether keeping the Rust game and the Unreal project together would simplify daily work.",
+      "evidence": "Quest and quest-unreal are separate repositories. The Unreal build uses a pinned QuestCore submodule for the original rules.",
+      "issue": 12
     },
     {
       "id": "package",
       "area": "Future scope",
-      "state": "hold",
       "name": "Standalone release",
       "summary": "Cooking and packaging are on hold for milestone review.",
-      "evidence": "This is a Mac editor playtest. Shipping binaries, a standalone Rust library bundle and platform installers have not been produced."
+      "evidence": "This is a Mac editor playtest. Shipping binaries, a standalone Rust library bundle and platform installers have not been produced.",
+      "issue": 6
     },
     {
       "id": "act2",
       "area": "Future scope",
-      "state": "hold",
       "name": "Act II",
       "summary": "Work stops with the Vessel ready at the dock.",
-      "evidence": "Act II is outside this pass. The character remains in Act I after meeting all launch requirements."
+      "evidence": "Act II is outside this pass. The character remains in Act I after meeting all launch requirements.",
+      "issue": 7
     },
     {
       "id": "vault",
       "area": "Future scope",
-      "state": "hold",
       "name": "Time Vault and in-game Git",
       "summary": "Excluded from this build by request.",
-      "evidence": "A replacement has not been chosen. The equipment Vault and Vault Warden puzzle are separate, playable systems."
+      "evidence": "A replacement has not been chosen. The equipment Vault and Vault Warden puzzle are separate, playable systems.",
+      "issue": 8
     },
     {
       "id": "cloud",
       "area": "Future scope",
-      "state": "hold",
       "name": "Cloud synchronization",
       "summary": "The importer and the game use local copies.",
-      "evidence": "Cloud saves are outside this milestone. The importer never syncs progress back into the terminal account."
+      "evidence": "Cloud saves are outside this milestone. The importer never syncs progress back into the terminal account.",
+      "issue": 9
     },
     {
       "id": "departure",
       "name": "The Vessel’s departure · Act I cinematic",
       "area": "Cinematics",
-      "state": "doing",
       "summary": "Animatic 06 is saved. Cinematic work is paused while Act I gets a visual remaster. Keep the launch timing, flight path and score as references.",
       "media": "Quest-Departure-06",
       "evidence": "The report includes the storyboard, cuts 05 and 06, review frames, and the editable draft with its three audio recordings. The Mac playtest still ends at the dock.",
@@ -914,10 +1055,137 @@ receiveQuestStatus({
       "extra": [
         "Quest-Departure-06-1",
         "View still"
-      ]
+      ],
+      "issue": 3
     }
   ],
   "updates": [
+    [
+      "2026-12-23T20:13:06-08:00",
+      "Act I ran using locally rebuilt artwork",
+      "The launcher generated the hero, enemies, equipment portraits, terrain maps, shaders and all 577 Unreal packages. The playtest reached Sunny Fields and opened Achievements. All 149 standard bridge tests passed. The game still uses the same pinned Quest rules. See GitHub for the build work and remaining decisions.",
+      "source-build",
+      "Build-Field"
+    ],
+    [
+      "2026-12-23T18:03:31-08:00",
+      "Act I remaster · Ready for review",
+      "All four visual milestones are in Unreal. Compare the same fight across both builds, then see the wardrobe, enemy weapons, the 50-zone gallery and all 14 challenge boards. Further choreography and the departure film remain on hold.",
+      "remaster",
+      "field-hd"
+    ],
+    [
+      "2026-12-23T18:03:31-08:00",
+      "Measured the Mac playtest",
+      "On this Mac, all three scenes had lower median frame times on both presets. Sunny Fields went from 34.3 to 27.4 ms on Smooth and from 49.7 to 33.7 ms on Native. Slower frames still dropped below 30 fps in the meadow.",
+      "quality",
+      "HD-Beetle"
+    ],
+    [
+      "2026-12-23T18:03:31-08:00",
+      "Complete wardrobe review",
+      "Watch the eight outfits in motion. The early and final fittings have six matching angles each. The inventory now shows all 33 items as miniatures of the models.",
+      "equipment",
+      "gear-hd"
+    ],
+    [
+      "2026-12-23T18:03:31-08:00",
+      "Through the pier and back",
+      "48 recordings covered 18,927 frames, 134 changes of scene and all 25 fish species. Maximum measured heel slip was 0.36 cm. The pail cleared the armor and legs by at least 1.59 cm. Four trips also passed with the menus open.",
+      "travel",
+      "pond-hd"
+    ],
+    [
+      "2026-12-23T18:03:31-08:00",
+      "The giant guards and enemy weapons",
+      "Eight weapon shapes appear across 64 fighters and bosses. The Frozen One’s hammer and the Red Tyrant’s cleaver sit clear of their visors. Open the art review to switch between the last two fittings.",
+      "boss",
+      "Guard-Final-Region06"
+    ],
+    [
+      "2026-12-23T17:25:20-08:00",
+      "The enemy armory is in Unreal",
+      "The new blades, hammers, maces, spear and staff are fitted on 64 enemies. All 8,326 imported joint positions and their parents were checked against the Blender projects. The last guard and timing reviews are under way.",
+      "enemies",
+      "cast-hd"
+    ],
+    [
+      "2026-12-23T16:55:33-08:00",
+      "The remastered armory",
+      "Watch the 9.6-second Flower Serpent encounter in the new wardrobe. The corresponding earlier playthrough and eight fitted attacks are being assembled for review.",
+      "remaster",
+      "field-hd"
+    ],
+    [
+      "2026-12-23T16:55:33-08:00",
+      "All 33 equipment models are in Unreal",
+      "Six weapon families, the starter blade and every armor and jewelry slot have new geometry. This contact sheet shows the fittings before the final fingertip shading adjustment.",
+      "equipment",
+      "FittedWeapons"
+    ],
+    [
+      "2026-12-23T16:31:31-08:00",
+      "All 282 enemy meshes verified in Unreal",
+      "The 280 regenerated armatures match their original joints. A mesh that failed to import is fixed. Unreal now checks the incoming vertex count before replacing a working asset.",
+      "remaster",
+      "MouthStudy"
+    ],
+    [
+      "2026-12-23T16:31:31-08:00",
+      "A closer look at the equipment",
+      "The first 48 Unreal fittings make the remaining angular edges visible. The review now includes a dedicated equipment pass across all seven slots.",
+      "equipment",
+      "GearInitial"
+    ],
+    [
+      "2026-12-23T16:18:19-08:00",
+      "One repository for Quest and Unreal?",
+      "Added a decision to the backlog. Compare the current two-repository workflow with one checkout and one review for a change that spans both projects.",
+      "repository",
+      null
+    ],
+    [
+      "2026-12-23T15:54:34-08:00",
+      "Dragon’s Perch and the challenge boards",
+      "Wing ribs, layered fur, engraved gear and the revised dungeon gate are in Unreal. The Wyrm is an equipment study. All fourteen challenge replays were checked through their Rust rewards in isolation.",
+      "remaster",
+      "WyrmStudy"
+    ],
+    [
+      "2026-12-23T15:35:45-08:00",
+      "Steam support for Windows and Mac added to the backlog",
+      "Plan the two desktop builds and test a private install and update on each. The release remains on hold while the graphics are in review.",
+      "steam",
+      null
+    ],
+    [
+      "2026-12-23T15:25:27-08:00",
+      "The meadow comes to life",
+      "First assembled field encounter in Unreal. The new blossom scales, tree canopy and gear appear together with the revised HUD. The recording uses an isolated replay, so no account changed.",
+      "remaster",
+      "field-study"
+    ],
+    [
+      "2026-12-23T15:24:01-08:00",
+      "Character customizer added to the backlog",
+      "Today the player names a single traveler model. A future cosmetic editor would let each player choose an appearance and preview their own equipment. The current creation screen is shown for reference.",
+      "character-customizer",
+      "CharacterCreationToday"
+    ],
+    [
+      "2026-12-23T14:55:39-08:00",
+      "Attack choreography saved for later",
+      "The latest feedback was to keep the larger weight shift and focus on graphics. This comparison preserves the two stages at full and quarter speed, with the blade trail hidden.",
+      "attack-review",
+      "body-study"
+    ],
+    [
+      "2026-12-23T14:51:22-08:00",
+      "Rowan’s new face",
+      "A connected jaw, neck and brow replace the old head shape. The eyes, lids and lower jaw move with the new rig. This turntable was rendered from the Blender source. Gear and movement are being checked in Unreal.",
+      "remaster",
+      "head-study"
+    ],
     [
       "2026-12-23T13:56:19-08:00",
       "The Act I remaster plan",
@@ -1491,21 +1759,27 @@ receiveQuestStatus({
       "enemies"
     ],
     [
+      "33 / 33",
+      "Equipment models",
+      "All of the regular and divine base items fit a review outfit and have a corresponding inventory portrait.",
+      "equipment"
+    ],
+    [
       "25 / 25",
       "Fish species",
       "The landing order matched every recorded pair. The bucket was checked against the handle, boots, rim and boards.",
       "bucket"
     ],
     [
-      "17",
+      "48",
       "Travel recordings",
-      "The travel test covered 13,155 frames and 119 changes of scene. The largest measured heel slip was 0.27 cm in this set.",
+      "48 recordings covered 18,927 frames, 134 changes of scene and all 25 fish species. Maximum measured heel slip was 0.36 cm. The pail cleared the armor and legs by at least 1.59 cm.",
       "travel"
     ],
     [
-      "16",
+      "96 / 96",
       "Weapon motions",
-      "Two swings for each of eight loadouts. Both hit on the same animation beat while taking visibly different paths.",
+      "Four gestures, three target heights and eight outfits. The largest edge error at contact was 4.18°. The earlier mace ground collision is fixed.",
       "strike"
     ],
     [
@@ -1519,24 +1793,78 @@ receiveQuestStatus({
       "Bridge tests passed",
       "The release library passed all 186 tests in the regression run, including 53 save checks. The full Act I campaign ran separately on an accelerated clock.",
       "play"
-    ],
-    [
-      "1 failure",
-      "Strike clearance",
-      "The first Epic mace swing failed the ground check against a Meadow Beetle in an isolated test of eight outfits and two attacks each. The visual plan includes the measurements and next checks.",
-      "strike"
     ]
   ],
   "focus": {
     "id": "remaster",
-    "title": "The Act I remaster plan",
-    "label": "Art direction   ·   Ready for review",
-    "media": "toad-study",
-    "body": "Inspect Rowan’s face beneath the beard and compare two attacks at impact. The study shows what the current build does and how we could change it.",
-    "next": "Review the head and full-body silhouette before modeling the rest of the cast."
+    "title": "Act I remaster · Ready for review",
+    "label": "Art review   ·   Milestones 01–04",
+    "media": "field-hd",
+    "body": "Watch Rowan face the Flower Serpent. Open the comparison to switch builds mid-fight, inspect all eight outfits or follow the art through 50 zones. The hero, equipment, opponents and interface are in the playable Mac build.",
+    "next": "Compare the same Flower Serpent fight in both builds. Check the starter face in torchlight, the side cut from above, the equipment close-ups and the Frozen One’s guard. Further motion work is set aside for feedback."
   },
-  "updated": "2026-12-23T13:56:19-08:00",
+  "updated": "2026-12-23T20:13:06-08:00",
   "videos": [
+    [
+      "comparison-hd",
+      "Combat",
+      "Synchronized Unreal captures of the same sword rehearsal and the Flower Serpent encounter. The left side shows the previous build. The right side shows the remaster. The frame is cropped to the combatants."
+    ],
+    [
+      "field-hd",
+      "Combat",
+      "The playable art pass in Unreal. Watch the starter blade, new hood and serpent scales over the same 96 Quest snapshots as the earlier film."
+    ],
+    [
+      "field-earlier",
+      "Combat",
+      "The very same Flower Serpent fight in the earlier Unreal build. Toggle between both takes in the art review."
+    ],
+    [
+      "gear-hd",
+      "Combat",
+      "Two attacks per outfit. These samples let you inspect the silhouette and grip as each piece changes. The equipment combinations are staged."
+    ],
+    [
+      "angles-hd",
+      "Combat",
+      "Look along the edge from above. Both views follow the same four motions without the trail, then the side cut plays at quarter speed."
+    ],
+    [
+      "sword-hd",
+      "Combat",
+      "The same Magic sword fitting after the visual pass. Watch the change of weight, shoulder turn and edge."
+    ],
+    [
+      "sword-earlier",
+      "Combat",
+      "The original two swings in the identical wardrobe study before the remaster."
+    ],
+    [
+      "cast-hd",
+      "Combat",
+      "A sample from the current bestiary. Watch the windup, contact and recovery at the same play camera."
+    ],
+    [
+      "pond-hd",
+      "Fishing",
+      "Aster switches from the spear to the rod, lands the catch in the pail and walks out with it. The heavier boots, helmet and cape stay equipped."
+    ],
+    [
+      "field-study",
+      "Combat",
+      "Early Unreal replay of a recorded Flower Serpent encounter. The new oak, scales and HUD are together for the first time. Moving light and final wardrobe work follow this take."
+    ],
+    [
+      "body-study",
+      "Combat",
+      "Unreal rehearsal. The left side shows the first four-cut pass. The right side adds a deeper windup and carries the upper body past impact. Slow motion begins at 5.6 seconds."
+    ],
+    [
+      "head-study",
+      "Combat",
+      "Blender study for the new playable Rowan. The unpainted head on the left shares its shape with the finished face."
+    ],
     [
       "toad-study",
       "Combat",
@@ -2523,6 +2851,214 @@ receiveQuestStatus({
       [
         26,
         "Check the mace head"
+      ]
+    ],
+    "Remaster-BodyStudy": [
+      [
+        0,
+        "Four strikes · real time"
+      ],
+      [
+        168,
+        "Cleave · quarter speed"
+      ],
+      [
+        328,
+        "Rising cut"
+      ],
+      [
+        488,
+        "Crosscut"
+      ],
+      [
+        648,
+        "Thrust"
+      ]
+    ],
+    "HD-Field": [
+      [
+        0,
+        "Opening"
+      ],
+      [
+        38,
+        "First strike"
+      ],
+      [
+        171,
+        "Both attack"
+      ],
+      [
+        259,
+        "Last hit"
+      ]
+    ],
+    "HD-Cast": [
+      [
+        0,
+        "Sunny Serpent"
+      ],
+      [
+        90,
+        "Glacial Bear"
+      ],
+      [
+        180,
+        "Cliff Bandit"
+      ],
+      [
+        270,
+        "Ember Drake"
+      ],
+      [
+        360,
+        "The Origin"
+      ]
+    ],
+    "HD-Comparison": [
+      [
+        0,
+        "Sword and mail"
+      ],
+      [
+        90,
+        "Sunny Fields"
+      ],
+      [
+        128,
+        "First strike"
+      ],
+      [
+        261,
+        "Both attack"
+      ],
+      [
+        349,
+        "Last hit"
+      ]
+    ],
+    "Then-Field": [
+      [
+        0,
+        "Opening"
+      ],
+      [
+        38,
+        "First strike"
+      ],
+      [
+        171,
+        "Both attack"
+      ],
+      [
+        259,
+        "Last hit"
+      ]
+    ],
+    "HD-Arms": [
+      [
+        0,
+        "Starter blade"
+      ],
+      [
+        90,
+        "Dagger"
+      ],
+      [
+        180,
+        "Sword"
+      ],
+      [
+        270,
+        "Axe"
+      ],
+      [
+        360,
+        "Mace"
+      ],
+      [
+        450,
+        "Greatsword"
+      ],
+      [
+        540,
+        "Spear"
+      ],
+      [
+        630,
+        "Asprika, Sleipnir and Megingjord"
+      ]
+    ],
+    "HD-SwordAngles": [
+      [
+        0,
+        "Cleave"
+      ],
+      [
+        46,
+        "Rising cut"
+      ],
+      [
+        84,
+        "Crosscut"
+      ],
+      [
+        128,
+        "Thrust"
+      ],
+      [
+        168,
+        "Crosscut at quarter speed"
+      ]
+    ],
+    "HD-Sword": [
+      [
+        0,
+        "Opening guard"
+      ],
+      [
+        46,
+        "Second swing"
+      ]
+    ],
+    "Then-Sword": [
+      [
+        0,
+        "Opening guard"
+      ],
+      [
+        46,
+        "Second swing"
+      ]
+    ],
+    "HD-Pond": [
+      [
+        0,
+        "Thunder Halls"
+      ],
+      [
+        91,
+        "Approach"
+      ],
+      [
+        137,
+        "Place the pail"
+      ],
+      [
+        186,
+        "Reel in"
+      ],
+      [
+        222,
+        "Land the catch"
+      ],
+      [
+        260,
+        "Lift the pail"
+      ],
+      [
+        313,
+        "Return"
       ]
     ]
   },

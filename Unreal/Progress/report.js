@@ -16,14 +16,16 @@ function button(cls, title, action) {
 const one = id => data.items.find(item => item.id === id);
 const player = el('view');
 let data, version, pending, waiting = false;
-let statusFilter = '', area = '', query = '', filmFilter = '', updateFilter = '';
+let area = '', query = '', filmFilter = '', updateFilter = '';
 const panels = ['progress','films','bestiary','tests','updates'];
-const states = {
-    done:'Finished means the feature works in the Mac playtest and has the evidence shown here. Further art and animation refinements are still possible.',
-    doing:'These are the remaining changes and checks currently being worked on.',
-    todo:'These production features have no implementation yet. They are options for a future pass, with no delivery dates agreed.',
-    hold:'These items are deliberately outside this milestone. Time Vault and in-game Git are excluded by request.'
-};
+const issueURL = 'https://github.com/stphung/quest-unreal/issues/';
+function issueLink(n) {
+    const link = make('a','link','GitHub issue #' + n + ' ↗');
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.href = issueURL + n;
+    return link;
+}
 
 function date(iso) {
     return new Date(iso).toLocaleString(undefined, { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
@@ -42,6 +44,10 @@ function proof(id) {
 function kind(clip) {
     if (data.animatics?.[clip]) return 'Animatic with sound';
     if (clip && (clip.startsWith('Form-') || clip.startsWith('Act-I-Combat') || clip === 'MaceClearance' || /^(?:Armory-Solo|(?:Hero|Enemy|Spell)Forms)/.test(clip))) return 'Animation study';
+    if (clip === 'HD-Comparison') return 'Synchronized Unreal comparison';
+    if (clip === 'Rowan-Turntable') return 'Blender model study';
+    if (clip === 'HD-Field' || clip === 'HD-Pond' || clip === 'Then-Field') return 'Unreal replay of recorded Quest events';
+    if (clip && /^(?:HD-|Then-|Remaster-Body)/.test(clip)) return 'Unreal animation study';
     if (clip === 'Act-I-Challenges') return 'Recorded challenge wins';
     if (clip === 'Act-I-Journeys') return 'Travel highlights';
     if (clip && clip.startsWith('Live-')) return 'Live Unreal playtest';
@@ -163,7 +169,10 @@ function openClip(id, chapter = null) {
     const caption = clip.startsWith('Live-') ? 'Scripted keyboard input through Unreal. The video preserves the timing of the captured frames.'
         : clip === 'Act-I-Challenges' ? 'Victories played through the Rust game and shown in Unreal.'
         : clip.startsWith('Armory-Solo') ? 'Two attacks per outfit in a solo rehearsal. The game controls the timing during play.'
-        : kind(clip) === 'Animation study' ? 'Posed in Unreal to compare movement across weapons and enemy families.'
+        : clip === 'HD-Comparison' ? 'Before on the left, remastered on the right. Three seconds of sword practice, then the same recorded fight.'
+        : clip === 'Rowan-Turntable' ? 'The sculpt and the painted head turn together in Blender.'
+        : clip === 'HD-SwordAngles' ? 'Two simultaneous views with trails hidden, then the side cut at quarter speed.'
+        : kind(clip) === 'Unreal animation study' || kind(clip) === 'Animation study' ? 'Posed in Unreal to compare movement across weapons and enemy families.'
         : 'Unreal renders the recorded Quest states at 30 frames per second.';
     const note = make('p','mediaNote', animatic
         ? 'Animatic with music · ' + fps + ' fps · Preproduction for the Act I finale. The playable Vessel stays docked.'
@@ -195,7 +204,7 @@ function openClip(id, chapter = null) {
         if (!media.contains(video)) return;
         const help = data.snapshot
             ? 'Extract the entire report before opening Progress.html. This browser could not play the movie.'
-            : 'Download the movies with Git LFS or extract the complete offline report, then reopen this page.';
+            : 'Open the complete local archive or extract the offline report to view recordings.';
         showStill(still, title, help + (still === id ? ' Showing the cover image.' : ' Showing the same game during its live test.'));
     };
     video.src = url;
@@ -217,29 +226,45 @@ function productionLink() {
     link.href = 'Progress/Departure.html';
     return link;
 }
-function remasterLink() {
-    const link = make('a','link','Explore the visual plan →');
-    link.href = 'Progress/Remaster.html';
+function remasterLink(item = 'remaster') {
+    const target = {equipment:'armory', hero:'traveler', strike:'combat', enemies:'world', visuals:'world', boards:'challenges', quality:'checks', boss:'opponents', journal:'armory', travel:'fishing', pond:'fishing', combat:'field'}[item];
+    const label = {
+        equipment:'Compare the fittings', hero:'Inspect Rowan', strike:'Watch the four attacks',
+        enemies:'Explore the field guide', visuals:'Explore all zones', boards:'View the current boards',
+        quality:'Compare frame times', boss:'Inspect enemy weapons', journal:'View equipment close-ups',
+        travel:'Watch the return', pond:'Watch the trip', combat:'Compare the encounter'
+    };
+    const link = make('a','link',(label[item] || 'Compare before and after') + ' →');
+    link.href = 'Progress/Reforged.html' + (target ? '#' + target : '');
     return link;
 }
 function highlight() {
     const f = data.focus;
     const notes = make('div','feature');
-    const label = make('div','eyebrow', f.label || 'Current work');
+    if (!hasMedia) {
+        notes.append(make('div','eyebrow','Act I   ·   Source checkout'),
+            make('h1','','Review notes and playtests'),
+            make('p','','Read the milestone notes and test results here. Screenshots and videos are in the separate full review archive. The game build uses the original art sources and runs without the archive.'));
+        const how = make('a','link','Recreate a review scene →');
+        how.href = 'PLAYTEST.md#recreate-the-remaster-review';
+        const board = make('a','link','Open storyboard →');
+        board.href = 'Progress/Storyboard.html';
+        notes.append(how,board);
+        el('lead').classList.add('notesOnly');
+        el('lead').replaceChildren(notes);
+        return;
+    }
+    const label = make('div','eyebrow', f.label || 'Latest review');
     notes.append(label, make('h1','',f.title), make('p','',f.body));
     if (f.next) {
         const next = make('div','next');
-        next.append(make('strong','','Up next'), f.next);
+        next.append(make('strong','','What to review'), f.next);
         notes.append(next);
     }
     if (f.id === 'departure') notes.append(productionLink());
     if (f.id === 'remaster') notes.append(remasterLink());
+    if (one(f.id)?.issue) notes.append(issueLink(one(f.id).issue));
     el('lead').replaceChildren(poster(f.media,true),notes);
-}
-function dot(state) {
-    const n = make('i','dot',state === 'done' ? '✓' : state === 'hold' ? 'Ⅱ' : '');
-    n.setAttribute('aria-hidden','true');
-    return n;
 }
 function emptyArt() {
     const n = make('span','blank');
@@ -248,24 +273,19 @@ function emptyArt() {
     return n;
 }
 function entry(item,open) {
-    const row = make('details','row ' + item.state);
+    const row = make('details','row');
     row.dataset.item = item.id;
     row.open = open;
     const s = make('summary');
     const words = make('span');
-    const label = make('span','status');
-    label.append(dot(item.state),data.states[item.state]);
     words.append(make('span','itemtitle',item.name),make('span','desc',item.summary));
-    const show = item.media && proof(item.media);
+    const show = hasMedia && item.media && proof(item.media);
     const thumb = show ? picture(show.poster) : emptyArt();
-    s.append(thumb,words,label,make('span','chev'));
+    const format = show?.clip ? 'Recording' : show ? 'Screenshot' : 'Notes';
+    s.append(thumb,words,make('span','format',format),make('span','chev'));
     const body = make('div','body');
     body.append(make('p','',item.evidence));
-    if (item.next) {
-        const p = make('p');
-        p.append(make('strong','','Next step  '),item.next);
-        body.append(p);
-    }
+    if (item.issue) body.append(issueLink(item.issue));
     if (show) {
         const actions = make('div','actions');
         if (show.clip) {
@@ -294,7 +314,8 @@ function entry(item,open) {
             }
         }
         if (item.id === 'departure') actions.append(productionLink());
-        if (['remaster','strike'].includes(item.id)) actions.append(remasterLink());
+        if (['remaster','equipment','hero','strike','enemies','visuals','boards','quality','boss','journal','travel','pond','combat'].includes(item.id))
+            actions.append(remasterLink(item.id));
         if (item.id === 'import') {
             const plan = make('a','link','Options for existing players →');
             plan.href = 'Progress/Continuing.html';
@@ -312,33 +333,16 @@ function chooseArea(name) {
 function listWork() {
     const focused = document.activeElement;
     const parent = focused?.parentElement;
-    const index = (parent === el('filters') || parent === el('areas'))
+    const index = parent === el('areas')
         ? [...parent.children].indexOf(focused) : -1;
     const saved = new Set([...el('entries').querySelectorAll('details[open]')].map(r=>r.dataset.item));
-    const found = data.items.filter(r => !query || [r.name,r.area,r.summary,r.evidence,r.next]
+    const found = data.items.filter(r => !query || [r.name,r.area,r.summary,r.evidence,r.issue ? '#' + r.issue : '']
         .join(' ').toLowerCase().includes(query));
-    const source = found.filter(i => !area || i.area === area);
-    const matches = i => !statusFilter || i.state === statusFilter;
-    const take = source.filter(matches);
-    const filters = el('filters');
-    filters.replaceChildren();
-    for (const [value,title] of Object.entries({'':'All work',...data.states})) {
-        const count = source.filter(i => !value || value === i.state).length;
-        const b = button('filter '+value,'',()=>{
-            statusFilter = statusFilter === value ? '' : value;
-            listWork();
-        });
-        b.setAttribute('aria-pressed',String(value === statusFilter));
-        const text = make('span');
-        if (value) text.append(dot(value));
-        text.append(title);
-        b.append(text,make('b','',String(count)));
-        filters.append(b);
-    }
+    const take = found.filter(i => !area || i.area === area);
     el('areas').replaceChildren();
     el('choose').replaceChildren();
     for (const name of ['',...data.areas]) {
-        const count = found.filter(i => matches(i) && (!name || i.area===name)).length;
+        const count = found.filter(i => !name || i.area===name).length;
         const title = name || 'All areas';
         const b = button('',title,()=>chooseArea(name));
         b.setAttribute('aria-pressed',String(area===name));
@@ -347,8 +351,6 @@ function listWork() {
         el('choose').add(new Option(title,name,false,area===name));
     }
     if (index >= 0) parent.children[index]?.focus({preventScroll:true});
-    el('explain').hidden = !statusFilter;
-    el('explain').textContent = states[statusFilter] || '';
     el('summary').textContent = take.length+' of '+data.items.length+' items';
     el('entries').replaceChildren();
     for (const section of data.areas) {
@@ -359,12 +361,12 @@ function listWork() {
     }
     if (!take.length) {
         const blank = make('div','empty');
-        blank.append(make('p','','No matching work.'),button('small','Reset filters',clear));
+        blank.append(make('p','','No matching evidence.'),button('small','Reset filters',clear));
         el('entries').append(blank);
     }
 }
 function clear() {
-    area = query = statusFilter = el('find').value = '';
+    area = query = el('find').value = '';
     listWork();
 }
 
@@ -510,21 +512,23 @@ function formPlayer(video, row) {
 }
 
 function extraPages() {
-    heading('films','Videos','Choose Cinematics for scored previews of the Act I finale. Playtest recordings are silent. Use the chapter list, change playback speed or step through a move frame by frame.');
-    const movies = make('div','filmGrid');
-    for (const [id,category,desc] of data.videos) {
-        const card = make('article','film');
-        const text = make('div','filmText');
-        const tag = kind(proof(id).clip);
-        const topic = id.startsWith('victory-') ? 'Live matches' : category === 'Challenges' ? 'Final moves' : category;
-        card.dataset.topic = topic;
-        card.dataset.film = id;
-        text.append(make('div','eyebrow',category+' · '+tag),make('p','',desc));
-        card.append(poster(id),text);
-        movies.append(card);
+    if (hasMedia) {
+        heading('films','Videos','Choose Cinematics for scored previews of the Act I finale. Playtest recordings are silent. Use the chapter list, change playback speed or step through a move frame by frame.');
+        const movies = make('div','filmGrid');
+        for (const [id,category,desc] of data.videos) {
+            const card = make('article','film');
+            const text = make('div','filmText');
+            const tag = kind(proof(id).clip);
+            const topic = id.startsWith('victory-') ? 'Live matches' : category === 'Challenges' ? 'Final moves' : category;
+            card.dataset.topic = topic;
+            card.dataset.film = id;
+            text.append(make('div','eyebrow',category+' · '+tag),make('p','',desc));
+            card.append(poster(id),text);
+            movies.append(card);
+        }
+        const filters = topicsFor(movies, filmFilter, x=>filmFilter=x, 'All videos', 'filmFilters');
+        el('panel-films').append(filters,movies);
     }
-    const filters = topicsFor(movies, filmFilter, x=>filmFilter=x, 'All videos', 'filmFilters');
-    el('panel-films').append(filters,movies);
     heading('tests','Playtest results','These are observed results from isolated tests. The complete progression run used an accelerated clock. The running game uses the original Quest timing.');
     const grid = make('div','metricGrid');
     for (const [number, name, detail, id] of data.checks) {
@@ -536,7 +540,7 @@ function extraPages() {
     el('panel-tests').append(grid);
     const trials = make('div','score');
     trials.append(make('h2','','Challenge coverage'),
-        make('p','', 'Final moves show the end of a Rust playtest rendered in Unreal. The live column shows wins from scripted keyboard input in the running game, with the difficulty played.'));
+        make('p','', 'These earlier victories document the rewards and the difficulty played. Final moves replay Rust matches in Unreal. Live wins used keyboard input in the game. The art review shows the current boards.'));
     const table = make('table');
     const title = table.createTHead().insertRow();
     for (const s of ['Challenge','Final moves','Live win in Unreal']) title.append(make('th','',s));
@@ -548,10 +552,11 @@ function extraPages() {
         row.append(name);
         const film = button('link','▶  Finish',()=>openClip('all',game));
         film.setAttribute('aria-label','Play final moves in '+game.name);
-        row.insertCell().append(film);
+        row.insertCell().append(hasMedia ? film : make('span','desc','Recorded'));
         const result = row.insertCell();
         const win = data.victories[game.id];
         if (!win) result.append(make('span','desc','Pending'));
+        else if (!hasMedia) result.append(make('span','desc',win.tier));
         else {
             const proofButton = button('link', (data.covers[win.proof] ? '▶  ' : '✓  ')+win.tier, () => {
                 if (data.covers[win.proof]) openClip(win.proof);
@@ -562,8 +567,9 @@ function extraPages() {
         }
     }
     trials.append(table);
+    if (hasMedia) trials.append(remasterLink('boards'));
     el('panel-tests').append(trials);
-    heading('updates','Development updates','Newest first. Open a feature to see its current status or select a thumbnail to view the supporting recording or screenshot.');
+    heading('updates','Development updates','Newest first. Open a feature for evidence and related GitHub issues.');
     const history = make('div','history');
     for(const [stamp, title, desc, id, media] of data.updates) {
         const item = one(id);
@@ -576,7 +582,7 @@ function extraPages() {
         copy.append(make('h3','',title),make('p','',desc),button('link',item.name+'  →',()=>jump(id)));
         row.append(time,copy);
         const evidence = media === undefined ? item.media : media;
-        if (evidence) {
+        if (hasMedia && evidence) {
             const f = proof(evidence);
             const art = button('proof','',()=>f.clip ? openClip(evidence) : showStill(evidence,title));
             art.setAttribute('aria-label',(f.clip?'Play ':'View ')+title);
@@ -596,7 +602,8 @@ function jump(id) {
 function route() {
     if (!data) return;
     const section = location.hash === '#videos' ? 'films' : location.hash.slice(1);
-    const page = panels.includes(section) ? section : 'progress';
+    const needsMedia = section === 'films' || section === 'bestiary';
+    const page = panels.includes(section) && (hasMedia || !needsMedia) ? section : 'progress';
     if (player.open) player.close();
     for (const id of panels) {
         el('panel-'+id).hidden = page!==id;
@@ -645,7 +652,7 @@ function receiveQuestStatus(next) {
     }
 }
 function refresh() {
-    if (waiting || data?.snapshot) return;
+    if (waiting || data?.snapshot || !cover.complete) return;
     waiting = true;
     const tag = document.createElement('script');
     el('reload').setAttribute('aria-busy','true');
@@ -674,11 +681,6 @@ function refresh() {
     };
     document.head.append(tag);
 }
-// A source checkout includes stills. The optional local chapter player is
-// installed alongside its poster and movie files only on the capture machine.
-const chapterPoster = new Image();
-chapterPoster.onload = () => { if (!data?.snapshot) el('library').hidden = false };
-chapterPoster.src = 'Progress/Clips/MoonlitBay-CarpAndPerch.png';
 el('close').onclick = () => player.close();
 player.addEventListener('click',e=>{
     if (e.target !== player || !e.detail) return;
@@ -707,7 +709,7 @@ el('playGuide').onclick = ()=>{
     const intro = data?.snapshot
         ? '<p>This copy contains the progress report and recordings only. To play, open the Unreal folder in the separate Quest project and double-click '
         : '<p>In the same Unreal folder as this report, double-click ';
-    text.innerHTML = intro + '<strong>Play Quest.command</strong>. The playtest uses the installed Unreal Engine 5.9 editor, Xcode with Metal, and Rust. The first launch may take a few minutes.</p>'+
+    text.innerHTML = intro + '<strong>Play Quest.command</strong>. The playtest requires Unreal Engine 5.9, Xcode with Metal, Blender 5.3.1, Python and Rust. The first launch builds the artwork and can take a while.</p>'+
         '<h3>Start or continue</h3><p>Type a hero name and press Enter twice. If you already have a hero, press <strong>Tab</strong> to compare rosters. From an imported roster, press <strong>L</strong> then <strong>Enter</strong> to open Local heroes.</p>'+
         '<p>To copy a terminal save, close terminal Quest. Press <strong>Tab</strong> then <strong>I</strong> from the roster or first name screen. Review and confirm. Once the copy is ready, <strong>Enter</strong> opens it and <strong>Esc</strong> stays on your current roster. If Quest recognizes the hero, review the existing save before using <strong>C</strong> to create another copy.</p>'+
         '<p>Finish a cast or active challenge before importing. Quest keeps fishing progress and an active dungeon, but resets the cast and challenge board.</p>'+
@@ -727,4 +729,20 @@ document.querySelectorAll('a[href="#progress"]').forEach(a => {
 window.addEventListener('focus',refresh);
 document.addEventListener('visibilitychange',()=>{ if (!document.hidden) refresh() });
 setInterval(()=>{ if (!document.hidden) refresh() },30000);
-refresh();
+// The archive includes the full collection. Source checkouts carry notes,
+// test results and replay inputs and can be read offline without media.
+let hasMedia = false;
+const cover = new Image();
+cover.onload = cover.onerror = () => {
+    hasMedia = cover.naturalWidth > 0;
+    for (const id of ['films','bestiary']) {
+        document.querySelector('nav a[href="#'+id+'"]').hidden = !hasMedia;
+    }
+    if (hasMedia) {
+        const chapters = new Image();
+        chapters.onload = () => { if (!data?.snapshot) el('library').hidden = false };
+        chapters.src = 'Progress/Clips/MoonlitBay-CarpAndPerch.png';
+    }
+    refresh();
+};
+cover.src = 'Progress/Images/HD-Serpent.jpg';

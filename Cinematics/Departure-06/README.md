@@ -40,7 +40,7 @@ The original 72-second instrumental from OpenAI Sound remains the only music sou
 
 ## Recover this draft
 
-Open `Cinematics/Departure-06/Review.html` after running `git lfs pull`. The original source and score are preserved at the tag `departure-06-draft`. The report compares cuts 05 and 06 in `Unreal/Progress/Departure.html`. Both masters are included under `Unreal/Progress/Clips` and in the offline report under `Quest Act I/Progress/Clips`. For the original portable source ZIP, put `Quest-Departure-06.mp4` beside its `Review.html` after extraction. Work in a new directory for revisions.
+The original renderer and audio inputs are in `source/`. Open `Review.html` beside its locally rendered film and stills. The full offline report compares cuts 05 and 06 in `Unreal/Progress/Departure.html`. The `departure-06-draft` tag preserves the original renderer and the reference stills. See [the playtest guide](../../Unreal/PLAYTEST.md#keep-the-progress-report-current) to rebuild the original portable source ZIP. Work in a new directory for revisions.
 
 The launch text and state contract are in `QuestCore/src/vessel/transition.rs`. Check `Unreal/Bridge/src/ascent.rs` and `Unreal/Bridge/src/journey_tests.rs` for the docked save baseline. At integration, keep eligibility, costs and save behavior under Rust control. Revisit how a timed film maps to the five Enter-advanced beats, including interruption and replay. The original transition has no cancel after confirmation. Skipping remains a design decision. Test on disposable saves.
 

@@ -5,7 +5,9 @@
 namespace Meadow::Angling
 {
 // Scene space only. The Rust session supplies every catch, including a pair.
-inline const V Foot(-85., -54., -3.);
+// Leave space beside the greave at the bottom of the crouch. The wrist,
+// bail and catch all use this same point on the boards.
+inline const V Foot(-89., -54., -3.);
 inline constexpr double Hinge = 43., Rise = 40., Water = 49., Rim = 56., Bore = 32.;
 // The catch rate only affects the performed gesture. Timers, fish and
 // rewards are already resolved by Quest when we receive a pair.

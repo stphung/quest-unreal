@@ -77,6 +77,7 @@ class Board
 
   public:
     void Flush();
+    void Tile(const FTexture *Texture, P Center, double Width, P TopLeft, P BottomRight);
     const FJsonObject &D;
     Memory &History;
     double Now, TickSeconds;

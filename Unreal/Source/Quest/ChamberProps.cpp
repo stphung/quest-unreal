@@ -1,4 +1,5 @@
 #include "Chamber.h"
+#include "QuestTerrainArt.h"
 
 namespace Sanctuary
 {
@@ -49,6 +50,8 @@ void Sconce(Mesh &M, V Q)
 void Chamber::Masonry(Mesh &M) const
 {
     // The vault is a freestanding diorama, one block per cell in Quest.
+    using Meadow::Terra::Blend;
+    const Finish Lantern(0xde8f56, .88, .08, .31), Bronze(0xb37a47, .64, .36, .13);
     const double DX = Height * 50., DY = Width * 50.;
     M.Block({0, 0, -95}, {1120 / Scale, 1830 / Scale, 8}, 0x10121f);
     for (int I = 0; I < 4; ++I)
@@ -64,14 +67,23 @@ void Chamber::Masonry(Mesh &M) const
             const V Center = ((Height - 1) * .5 - I) * 100. * Front + (J - (Width - 1) * .5) * 100. * Right;
             const double Wear = StoneType.FRandRange(.8, 1.13);
             auto Closed = [&](int R, int C) { return IsWall(I + R, J + C); };
+            // Amber bounce follows the actual sconces on the two far posts.
+            double Warmth = 0.;
+            for (int End : {0, Width - 1})
+            {
+                const int Side = End ? -1 : 1;
+                if (IsWall(0, End) && IsWall(0, End + Side) && IsWall(1, End))
+                    Warmth += exp(-.36 * (I * I + FMath::Square(J - End)));
+            }
             if (!Closed(0, 0))
             {
-                Ashlar(M, Center - Up * 6, 49.45, 6, 3., Tile.Shade(Wear));
+                const Finish Flagstone = Blend(Tile.Shade(Wear), Lantern, .17 * Warmth);
+                Ashlar(M, Center - Up * 6, 49.45, 6, 3., Flagstone);
                 for (int S : {-1, 1})
                     for (int K : {-1, 1})
                     {
                         const V Corner = Center + V(37 * S, 37 * K, .2);
-                        M.Block(Corner, {3.6, 3.6, .7}, Copper, FRotator(0, 45, 0));
+                        M.Block(Corner, {3.6, 3.6, .7}, Bronze, FRotator(0, 45, 0));
                     }
                 for (int K = 0; K < 4; ++K)
                 {
@@ -87,17 +99,33 @@ void Chamber::Masonry(Mesh &M) const
             Ashlar(M, Center + Up * 4, 49.85, 11, 4.5, Shade);
             Ashlar(M, Center + Up * 24, 48.7, 11, 4.5, Wall.Shade(Wear * .64));
             Ashlar(M, Center + Up * 36, 50, 4, 2.7, Iron.Shade(.74));
-            Ashlar(M, Center + Up * 44, 49, 5, 4., Wall.Shade(Wear));
+            const bool Inner = Closed(0, 1) && Closed(0, -1) && Closed(-1, 0) && Closed(1, 0);
+            const Finish Slate = Blend(Wall.Shade(Wear * (Inner ? .76 : 1.)), Lantern, .47 * Warmth);
+            Ashlar(M, Center + Up * 44, 49, 5, 4., Slate);
             // Dark central relief and warm iron corner guards separate
             // impassable wall courses from the inset flagstone floor.
             Ashlar(M, Center + Up * 49, 38, 1.2, 3, Shade.Shade(1.16));
-            Ashlar(M, Center + Up * 50, 33.6, 1.7, 4.1, Iron.Shade(Wear * .54));
+            const Finish Inset = Blend(Iron.Shade(Wear * (Inner ? .33 : .59)), Lantern, .32 * Warmth);
+            Ashlar(M, Center + Up * 50, 33.6, 1.7, 4.1, Inset);
+            // Chamfered copper spandrels draw a single line around each
+            // continuous wall. Nothing projects past a playable edge.
+            for (int S : {-1, 1})
+                for (int K : {-1, 1})
+                {
+                    const bool Edge = !Closed(-S, 0) || !Closed(0, K);
+                    if (!Edge)
+                        continue;
+                    const V Toe = Center + V(38. * S, 38. * K, 50.3);
+                    M.Tri(Toe, Toe - Front * 19. * S, Toe - Right * 19. * K, Bronze, Up);
+                    M.Tri(Toe + Up * .4, Toe - Front * 12. * S, Toe - Right * 12. * K, Slate, Up);
+                }
             if (Post)
             {
                 // Rivets along the wall leave the turquoise diamonds exclusive to goals.
-                M.Stem(Center + Up * 51, Center + Up * 55, 18., 15., Shade, 8);
-                M.Stem(Center + Up * 55, Center + Up * 58, 14., 12., Copper, 8);
-                M.Stem(Center + Up * 58, Center + Up * 61, 9., 6., Iron, 8);
+                M.Stem(Center + Up * 51, Center + Up * 55, 18., 15., Shade, 12);
+                M.Stem(Center + Up * 55, Center + Up * 58, 14., 12., Inner ? Iron : Bronze, 12);
+                M.Stem(Center + Up * 58, Center + Up * 61, 10., 7., Slate, 12);
+                M.Block(Center + Up * 61., {5., 1.4, .43}, Shade, FRotator(0, 34, 0));
                 if (I == 0 && (J == 0 || J == Width - 1))
                     Sconce(M, Center + Up * 61);
             }
@@ -107,7 +135,9 @@ void Chamber::Masonry(Mesh &M) const
                 {
                     const V Edge = (Closed(0, 1) || Closed(0, -1)) ? Right : Front;
                     M.Stem(Center + Up * 52 + Edge * (4 * S), Center + Up * 52 + Edge * (49 * S), 2., 1.8,
-                           Copper, 5);
+                           Bronze, 6);
+                    const V Anchor = Center + Up * 52.3 + Edge * (22. * S);
+                    M.Block(Anchor, {3.7, 3.7, 1.}, Bronze, FRotator(0, 45., 0));
                 }
             }
         }
@@ -155,7 +185,11 @@ void Crate(Mesh &M, int Trim)
     if (!Trim)
     {
         M.Block({0, 0, 52}, {12, 12, 2}, Coal, FRotator(0, 45, 0));
-        M.Block({0, 0, 54}, {8.7, 8.7, 2}, Bead, FRotator(0, 45, 0));
+        M.Block({0, 0, 54}, {8.7, 8.7, 1}, Copper, FRotator(0, 45, 0));
+        const V Tip = Up * 60.;
+        for (int S : {-1, 1})
+            for (int K : {-1, 1})
+                M.Tri(Tip, {11.9 * S, 0., 55.}, {0., 11.9 * K, 55.}, S > 0 ? Bead : Edge, Up);
         return;
     }
     // The stamp remains legible when the trim colors are hard to distinguish.

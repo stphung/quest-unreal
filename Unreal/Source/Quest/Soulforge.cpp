@@ -21,47 +21,66 @@ FString Level(int Number)
 
 void SlotSign(Board &B, P O, int Id, C Ink, double W)
 {
+    // Each mark is a small relief. Use the same upper-left catchlight
+    // and dark cut edge on the character sheet and at the anvil.
+    const C Lit = A(Mix(Ink, Ivory, .54), Ink.A), Shadow = A(Mix(Ink, Night, .70), Ink.A);
     auto Pt = [&](double X, double Y) { return O + P(X, Y) * W; };
     auto Bar = [&](double X, double Y, double U, double V, double S) {
-        B.Stroke(Pt(X, Y), Pt(U, V), Ink, S * W);
+        B.Stroke(Pt(X, Y), Pt(U, V), Shadow, S * W);
+        B.Stroke(Pt(X - .032, Y - .032), Pt(U - .032, V - .032), Ink, S * W * .74);
     };
     B.Light(O, W * 1.32, W * 1.32, A(Ink, .18));
     switch (Id)
     {
     case 0:
-        B.Quad(Pt(-.49, .05), Pt(.965, -.956), Pt(.67, -.12), Pt(-.22, .32), Ink);
-        B.Tri(Pt(-.15, .28), Pt(.965, -.956), Pt(.69, -.125), Mix(Ink, Night, .32));
-        Bar(-.78, -.17, .31, .89, .18);
-        Bar(-.19, .23, -.79, .79, .18);
-        B.Gem(Pt(-.81, .81), W * .18, W * .23, Sun);
+        B.Tri(Pt(-.51, .04), Pt(.965, -.956), Pt(-.33, .205), Ink, Lit, Ivory);
+        B.Tri(Pt(-.33, .205), Pt(.965, -.956), Pt(.69, -.125), Shadow, Ink, Ink);
+        B.Tri(Pt(-.33, .205), Pt(.69, -.125), Pt(-.17, .37), Shadow, Ink, Shadow);
+        B.Stroke(Pt(-.33, .205), Pt(.965, -.956), Lit, W * .069);
+        Bar(-.19, .23, -.79, .79, .24);
+        Bar(-.78, -.17, .31, .89, .21);
+        B.Gem(Pt(-.81, .81), W * .18, W * .23, Ink);
+        B.Gem(Pt(-.27, .27), W * .18, W * .22, Lit);
         break;
     case 1:
         for (double S : {-1., 1.})
         {
-            B.Quad(Pt(-.12 * S, -.34), Pt(.74 * S, -.81), Pt(.56 * S, .34), Pt(.0, .91), Ink);
-            B.Tri(Pt(S * .75, -.79), Pt(S * 1.13, -.1), Pt(S * .56, -.24), Ink);
-            Bar(S * .06, -.07, S * .47, -.21, .095);
+            const C Face = S < 0 ? Lit : Ink;
+            B.Tri(Pt(0, -.34), Pt(.74 * S, -.81), Pt(.56 * S, .34), Face, Lit, Shadow);
+            B.Tri(Pt(0, -.34), Pt(.56 * S, .34), Pt(0, .91), Face, Shadow, Ink);
+            B.Tri(Pt(S * .75, -.79), Pt(S * 1.13, -.1), Pt(S * .60, -.24), Lit, Ink, Shadow);
+            B.Stroke(Pt(S * .04, .28), Pt(S * .48, .09), Shadow, .105 * W);
+            B.Stroke(Pt(S * .04, .38), Pt(S * .45, .2), Face, .074 * W);
         }
         B.Gem(O, W * .17, W * .24, Night);
+        B.Gem(O, W * .095, W * .15, Lit);
         break;
     case 2:
-        B.Disc(Pt(0, -.18), W * .75, Ink);
+        B.Disc(Pt(0, -.18), W * .75, Shadow);
+        B.Disc(Pt(-.055, -.23), W * .69, Ink);
+        B.Light(Pt(-.29, -.57), W * .42, W * .35, Lit, 14);
         for (double S : {-1., 1.})
         {
-            B.Tri(Pt(.7 * S, -.42), Pt(.71 * S, .8), Pt(0, .32), Ink);
+            B.Tri(Pt(.7 * S, -.42), Pt(.71 * S, .8), Pt(0, .32), Lit, Shadow, Ink);
+            B.Stroke(Pt(.68 * S, .69), Pt(.30 * S, .18), Lit, .075 * W);
             B.Stroke(Pt(S * .09, .04), Pt(S * .66, -.16), Night, .18 * W);
         }
-        B.Tri(Pt(-.2, .45), Pt(.2, .45), Pt(0, .91), Ink);
+        B.Tri(Pt(-.17, -.16), Pt(.17, -.16), Pt(0, .91), Lit, Shadow, Ink);
+        B.Gem(Pt(0, -.41), W * .14, W * .39, Lit);
         break;
     case 3:
         for (int I = 0; I < 4; I++)
             Bar(-.51 + I * .33, -.74 - .19 * sin(I * 1.2), -.51 + I * .33, .33, .245);
-        B.Quad(Pt(-.96, -.43), Pt(.52, .11), Pt(.48, .56), Pt(-.43, .56), Ink);
+        B.Tri(Pt(-.96, -.43), Pt(.52, .11), Pt(-.43, .56), Lit, Ink, Shadow);
+        B.Tri(Pt(.52, .11), Pt(.48, .56), Pt(-.43, .56), Lit, Ink, Shadow);
+        B.Gem(Pt(-.06, .29), W * .18, W * .19, Lit);
         Bar(-.5, .79, .51, .79, .22);
         break;
     case 4:
-        B.Quad(Pt(-.74, -.79), Pt(.11, -.69), Pt(.34, .53), Pt(-.73, .53), Ink);
-        B.Tri(Pt(-.55, .48), Pt(.28, .14), Pt(.94, .58), Ink);
+        B.Tri(Pt(-.74, -.79), Pt(.11, -.69), Pt(-.73, .53), Lit, Ink, Shadow);
+        B.Tri(Pt(.11, -.69), Pt(.34, .53), Pt(-.73, .53), Ink, Lit, Shadow);
+        B.Tri(Pt(-.55, .48), Pt(.28, .14), Pt(.94, .58), Shadow, Lit, Ink);
+        B.Stroke(Pt(-.79, -.78), Pt(.16, -.67), Lit, .165 * W);
         Bar(-.82, .76, .87, .76, .18);
         B.Stroke(Pt(-.68, -.34), Pt(.13, -.21), Night, .13 * W);
         break;
@@ -69,12 +88,18 @@ void SlotSign(Board &B, P O, int Id, C Ink, double W)
         Bar(-.83, -.82, 0, .02, .158);
         Bar(.83, -.82, 0, .02, .158);
         B.Gem(Pt(0, .35), .61 * W, .7 * W, Ink);
-        B.Gem(Pt(0, .35), .32 * W, .43 * W, Night);
+        B.Gem(Pt(0, .35), .44 * W, .53 * W, Night);
+        B.Gem(Pt(0, .35), .29 * W, .39 * W, Ink);
+        B.Gem(Pt(-.61, -.63), .13 * W, .15 * W, Lit);
+        B.Gem(Pt(.61, -.63), .13 * W, .15 * W, Lit);
         break;
     case 6:
-        B.Ring(Pt(0, .17), W * .68, Ink, W * .209);
+        B.Ring(Pt(0, .17), W * .68, Shadow, W * .265);
+        B.Ring(Pt(0, .17), W * .71, Ink, W * .164);
+        B.Arc(Pt(0, .17), W * .78, 2.4, 3.99, Lit, W * .088, 14);
         B.Gem(Pt(0, -.56), W * .52, W * .51, Ink);
-        B.Gem(Pt(0, -.56), W * .25, W * .24, Night);
+        B.Gem(Pt(0, -.56), W * .33, W * .32, Night);
+        B.Gem(Pt(0, -.56), W * .22, W * .21, Ink);
         break;
     }
 }

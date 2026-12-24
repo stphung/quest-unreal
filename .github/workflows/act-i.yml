@@ -35,7 +35,6 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: '0'
-      GIT_LFS_SKIP_SMUDGE: '1'
     steps:
       - name: Check out the game and the pinned Quest revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,11 +43,11 @@ jobs:
           lfs: false
           persist-credentials: false
 
-      - name: Check models, skeletons, large file pointers and report links
+      - name: Check the source build, encounter models, equipment and review inputs
         run: |
           git submodule status -- QuestCore
-          git lfs fsck --pointers
           python3 -B Unreal/Tools/check_project.py
+          python3 -B -m unittest discover -s Unreal/Tools -p 'test_*.py'
           node --check Unreal/Progress/report.js
           node --check Unreal/Progress/status.js
           bash -n Unreal/play.sh

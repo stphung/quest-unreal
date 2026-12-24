@@ -9,10 +9,30 @@ namespace
 {
 const V Up(0, 0, 1), Right(0, 1, 0), Front(-1, 0, 0);
 const Finish Mortar(0x343247), Flagstone(0x67586a), Iron(0x364359, .48, .48), Brass(0xc38939, .46, .56);
-const Finish Ash(0x453433), Flame(0xff972c, .74, 0, 3);
+const Finish Ash(0x453433);
 
-void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate)
+// A cut stop at the crown of a vault or the junction of a pier. The
+// recessed bevel, rim and four facets read under either fire or skylight.
+void CarveSeal(Mesh &M, V Origin, V Axis, V Across, Finish Setting, Finish Inset)
 {
+    const V Corner[] = {Axis, Across, -Axis, -Across, Axis};
+    const Finish Groove(0x161625, .91, .0, .057);
+    for (int I = 0; I < 4; ++I)
+    {
+        const V A = Corner[I], B = Corner[I + 1];
+        const V Lip = Origin + Front * 2.4;
+        M.Quad(Origin + A, Origin + B, Lip + B * .78, Lip + A * .78, Groove, Front);
+        M.Quad(Lip + A * .78, Lip + B * .78, Lip + B * .58 + Front, Lip + A * .58 + Front,
+               Setting.Shade(I == 0 || I == 3 ? 1.26 : .73), Front + A * .024 + B * .024);
+        M.Tri(Lip + A * .58 + Front, Lip + B * .58 + Front, Lip + Front * 6.,
+              Inset.Shade(.67 + .41 * cos(1.57 * I)), Front);
+    }
+}
+
+void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate, bool Dressed = false)
+{
+    const Finish Reveal(0x45678b, .86, .0, .12), EdgeMetal(0x966940, .68, .31, .16);
+    const bool Nave = Dressed && FMath::Abs(Center.Y) < 1.;
     for (int S : {-1, 1})
     {
         V Root = Center + Right * S * R;
@@ -21,12 +41,69 @@ void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate)
                     Paint.Shade(.75 + .15 * (I % 3)));
         for (int Z : {0, H})
             M.Block(Root + Up * Z, V(44, 43, 8), Paint);
+        if (Dressed)
+        {
+            const V Foot = Root + Front * 35.;
+            for (int Flute : {-1, 1})
+            {
+                const V Bottom = Foot + Right * (Flute * 21.);
+                M.Stem(Bottom, Bottom + Up * H, 7.4, 6.9, Paint.Shade(1.28), 9);
+                M.Stem(Bottom + Up * 8., Bottom + Up * 31., 11., 7., Paint, 9);
+                M.Stem(Bottom + Up * (H - 31.), Bottom + Up * (H - 9.), 7., 13., Paint, 9);
+            }
+            for (double Level : {11., H - 12.})
+                M.Block(Root + Up * Level, V(46., 44., 2.5), EdgeMetal.Shade(.72));
+            const V Block = Foot + Up * H;
+            M.Block(Block, V(13., 37., 12.), Paint.Shade(1.41));
+            CarveSeal(M, Block + Front * 13.7, Up * 14., Right * 11., EdgeMetal, Iron);
+        }
     }
-    for (int I = 0; I < 17; I++)
+    // Carve a complete run of wedge stones. The joints radiate from
+    // the opening and a thin return catches the light on the inner lip.
+    const V Spring = Center + Up * H;
+    for (int I = 0; I < 19; ++I)
     {
-        double A = (I + .5) * UE_DOUBLE_PI / 17;
-        M.Block(Center + Up * H + V(0, cos(A), sin(A)) * R, V(40, I == 8 ? 47 : 35, R * .094),
-                Paint.Shade(I % 2 ? 1.14 : .91), FRotator(0, 0, -FMath::RadiansToDegrees(A)));
+        const double A = UE_DOUBLE_PI * (I + .023) / 19.;
+        const double B = UE_DOUBLE_PI * (I + .977) / 19.;
+        const V N(0., cos(A), sin(A)), T(0., cos(B), sin(B));
+        const bool Key = I == 9;
+        const double Outer = R + (Key ? 48. : 36.);
+        const double Inner = R - (Key ? 38. : 31.);
+        const double Depth = Key ? 49. : 41.;
+        const V L = Spring + N * Outer, Q = Spring + T * Outer;
+        const V U = Spring + N * Inner, W = Spring + T * Inner;
+        const V Edge = Front * Depth;
+        Finish Dye = Paint.Shade(.87 + .15 * sin(4.1 * I));
+        if (Dressed)
+            Dye = Terra::Blend(Dye, Reveal, Nave ? .31 : .084).Shade(Key ? 1.29 : 1.13);
+        M.Quad(L + Edge, Q + Edge, W + Edge, U + Edge, Dye, Front);
+        M.Quad(L + Edge, Q + Edge, Q - Edge, L - Edge, Dye, N + T);
+        M.Quad(U + Edge, W + Edge, W - Edge, U - Edge, Dye.Shade(.61), -N - T);
+        M.Quad(U + Edge, W + Edge, W + T * 5. + Edge + Front * 2.,
+               U + N * 5. + Edge + Front * 2., Dye.Shade(1.31), Front);
+        M.Quad(L + Edge, Q + Edge, Q - T * 3. + Edge + Front,
+               L - N * 3. + Edge + Front, Dye.Shade(1.22), Front);
+        if (!Dressed)
+            continue;
+        // Raised copper lip and a deep reveal, interrupted at each joint.
+        auto Course = [&](double RadiusA, double RadiusB, double RiseA, double RiseB, Finish Tint) {
+            const V Low = Spring + Edge + Front * RiseA, High = Spring + Edge + Front * RiseB;
+            const V Face = Front + (N + T) * (.5 * (RiseA - RiseB) / (RadiusB - RadiusA));
+            M.Quad(Low + N * RadiusA, Low + T * RadiusA, High + T * RadiusB, High + N * RadiusB, Tint, Face);
+        };
+        Course(Inner + 5., Inner + 11., 2., 6., Nave ? Reveal : Paint);
+        Course(Inner + 11., Inner + 13.4, 6., 5.6, EdgeMetal);
+        Course(Inner + 13.4, Inner + 17., 5.6, .4, Dye.Shade(.39));
+        Course(Outer - 18., Outer - 13., .4, 5., Dye.Shade(.48));
+        Course(Outer - 13., Outer - 9., 5., 3., Dye.Shade(1.66));
+        Course(Outer - 9., Outer - 3., 3., 1., Dye.Shade(1.21));
+        const V Radial = (N + T).GetSafeNormal(), Chord = (T - N).GetSafeNormal();
+        if (Key || I % 3 == 0)
+        {
+            const V P = Spring + Edge + Front * .74 + Radial * (R + 2.);
+            const Finish Inlay = Key && Nave ? Finish(0x5383a2, .54, .26, .35) : Iron;
+            CarveSeal(M, P, Radial * (Key ? 26. : 12.), Chord * (Key ? 13. : 7.), EdgeMetal, Inlay);
+        }
     }
     if (Gate)
     {
@@ -152,6 +229,7 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
                 {
                     const V Base = A + Right * (J * 16 - 19);
                     const double H = Rng.FRandRange(41, 186);
+                    const auto First = Ground.FirstVertex();
                     Ground.Cloth(
                         [=](double X, double Y) {
                             const double T = Y / 15.;
@@ -162,6 +240,8 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
                         Finish(Still   ? 0x505878
                                : J % 2 ? 0x176c73
                                        : 0x26948b));
+                    if (!Still)
+                        Ground.Breeze(First, Base.Z, H, 6.9);
                 }
             if (I < 9)
             {
@@ -205,18 +285,71 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
 
 void Torch(Mesh &M, Mesh &Haze, V B, double Height)
 {
-    V Top = B + Up * Height;
-    M.Stem(B, Top, 11, 6, Iron);
-    for (int I : {-29, -5, 5})
-        M.Stem(Top + Up * I, Top + Up * (I + 5), 13, 13, Brass);
-    M.Stem(Top - Up * 9, Top + Up * 15, 9, 24, Iron);
-    for (int I = -2; I <= 2; I++)
+    const V Top = B + Up * Height;
+    const bool NearTorch = B.X < 390.;
+    const double Lean = B.Y < 0. ? -.19 : .11;
+    const double Size = NearTorch ? 1. : .64;
+    const Finish Rim(0xb8743d, .54, .38, .24);
+    M.Stem(B, Top, 12., 6., Iron, 12);
+    if (NearTorch)
     {
-        V A = Top + Up * 13 + Right * I * 6;
-        M.HornCurve(A, A + V(-6, -8, 28), A + V(1, I * 4, 62 - 12 * abs(I)), 11, Flame);
+        // The foot straddles the plinth edge. The bracket, metal strap
+        // and iron prongs are forged around the same tapered shaft.
+        const V Foot = B + Up * 18.;
+        M.Stem(B - Up, Foot, 29., 23., Iron.Shade(.68), 14);
+        M.Stem(Foot, Foot + Up * 3., 25., 23., Rim, 14);
+        M.Stem(Foot + Up * 3., Foot + Up * 16., 21., 12., Iron, 14);
+        M.Stem(Foot + Up * 16., Foot + Up * 20., 15., 15., Brass, 14);
+        for (int Side : {-1, 1})
+        {
+            const V Heel = B + V(-13., Side * 15., 15.);
+            const V Joint = B + V(-10., Side * 4., 61.);
+            M.Stem(Heel, Joint, 4.4, 2.4, Iron.Shade(1.31), 7);
+            M.HornCurve(Top - Up * 39., Top + V(1., Side * 29., -21.),
+                        Top + V(2., Side * 19., 8.), 5.1, Iron);
+        }
+        CarveSeal(M, Top + V(-12., 0., -31.), Up * 17., Right * 9., Rim, Brass);
     }
-    M.Stem(Top + Up * 10, Top + Up * 16, 25, 25, Brass);
-    Haze.Glow(Top + Up * 31 + Front * 17, Right * 85, Up * 115, Finish(0xff862b, 1, 0, .43));
+    for (int K : {-29, -5, 5})
+        M.Stem(Top + Up * K, Top + Up * (K + 5), 13., 13., Brass, 10);
+    M.Stem(Top - Up * 9, Top + Up * 15, 8., 22., Iron, 16);
+    M.Stem(Top + Up * 11, Top + Up * 16, 24., 23., Rim, 16);
+    M.Oval(Top + Up * 16, V(19, 20, 6), Finish(0xf36520, .78, 0., .77), 12, true);
+
+    // Taper the flame around a bent spine. Copper tongues, the pale core
+    // and black iron fingers stay separate even with bloom turned down.
+    auto Tongue = [&](V Root, double W, double H, double Phase, Finish Core, Finish Tip) {
+        M.Patch(10, 10, [&](int I, int J) -> Mesh::PatchSample {
+            const double A = I * 2. * UE_DOUBLE_PI / 9., T = J / 9.;
+            const double Curl = T * T * H * Lean + .62 * W * sin(T * 6. + Phase) * T;
+            const V Center = Root + V(.26 * W * sin(T * 8.), Curl, H * T);
+            const double TongueWidth = .69 + .66 * sin(T * 5.) + .16 * sin(A * 3. + Phase);
+            const double Radius = W * (1. - T) * FMath::Max(.11, TongueWidth);
+            const V N(cos(A), sin(A), .33);
+            const V Ring = V(N.X, N.Y, 0.) * Radius;
+            return {Center + Ring, N.GetSafeNormal(), Terra::Blend(Core, Tip, T)};
+        });
+    };
+    const double Gain = NearTorch ? 1. : .61;
+    const Finish Fire(0xff872a, .89, 0., 1.41 * Gain), Orange(0xf64415, .88, 0., .76 * Gain);
+    const Finish White(0xffedab, .94, 0., 2.09 * Gain);
+    for (int I : {-1, 1})
+    {
+        V A = Top + V(1., I * 11., 15.);
+        Tongue(A, 8.3 * Size, (42. + I * 6.) * Size, I * 1.31, Fire, Orange);
+    }
+    Tongue(Top + Up * 15., 15.3 * Size, 61. * Size, .18, White, Orange);
+    Tongue(Top + V(-9., -3., 15.), 7.8 * Size, 38. * Size, 1.87, White, Fire);
+    for (int I : {-1, 1})
+    {
+        V A = Top + V(-11., I * 14., 4.);
+        M.Stem(A, A + V(-3., I * 7., 17.), 3.8, 3., Iron, 7);
+        M.Stem(A + V(-3., I * 7., 17.), A + V(-3., I * 5., 28.), 3., .21, Rim, 7);
+    }
+    Haze.Glow(Top + Up * 39. + Front * 24., Right * (100. * Size), Up * (152. * Size),
+              Finish(0xff6b1e, 1., 0., .29 * Gain));
+    Haze.Glow(Top + Up * 30. + Front * 17., Right * (46. * Size), Up * (55. * Size),
+              Finish(0xffb645, 1., 0., .41 * Gain));
 }
 
 void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, bool Underworld)
@@ -228,21 +361,41 @@ void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, b
             V P(600, I * 102 + (J % 2) * 51, J * 53 + 24);
             if (abs(P.Y) < 155 && P.Z < 326)
                 continue;
-            Vista.Block(P, V(31, 50, 25.7), Stone.Shade(Rng.FRandRange(.57, 1.21)));
+            const Finish Dye = Stone.Shade(Rng.FRandRange(.59, 1.05));
+            Vista.Block(P, V(31, 50, 25.6), Dye);
+            if (P.Z < 398. && FMath::Abs(P.Y) < 826.)
+            {
+                const V L = P + V(-31.4, -49., 25.7);
+                Vista.Quad(L, L + Right * 98., L + Right * 96. - Up * 2.7 + Front * 1.6,
+                           L + Right * 3. - Up * 2.3 + Front, Dye.Shade(1.27), Front + Up);
+            }
         }
     for (int I = -1; I <= 1; I++)
     {
         V Portal(494, 497 * I, -3);
-        Archway(M, Portal, 174, 208, Stone, I == 0 && !Underworld);
+        Archway(M, Portal, 174, 208, Stone, I == 0 && !Underworld, true);
         if (I == 0)
             continue;
-        for (int K = 0; K < 14; K++)
+        // Slender openings behind the side standards. A second ring
+        // of fitted stone marks the inner wall of the passage.
+        const V Sill = Portal + V(40., 0., 82.);
+        const Finish Recess(0x212033, .92, 0., .094);
+        M.Block(Sill + Up * 61., V(8., 133., 121.), Recess);
+        for (int K = -2; K <= 2; ++K)
         {
-            double T = K / 13.;
-            V A = Portal + V(-57, 147 * cos(T * UE_DOUBLE_PI), 213 + 66 * sin(T * UE_DOUBLE_PI));
-            M.Oval(A, V(3, 8, 13), Brass, 7, false, T * 3);
-            if (K % 3 == 1)
-                M.HornCurve(A, A - Up * 50, A - Up * (70 + K * 5), 7, Iron);
+            const double Rise = 169. + 9. * cos(K);
+            const V A = Sill + Right * (48. * K);
+            M.Block(A + Up * (Rise * .5), V(12., 9., Rise * .5), Mortar);
+            M.Stem(A + Up * Rise, A + Up * (Rise + 29.), 13., 2., Stone, 6);
+        }
+        for (int K = 0; K < 17; ++K)
+        {
+            const double A = K * UE_DOUBLE_PI / 17., B = (K + .96) * UE_DOUBLE_PI / 17.;
+            const V O = Portal + V(7., 0., 208.);
+            const V N(0., cos(A), sin(A)), T(0., cos(B), sin(B));
+            M.Quad(O + N * 121., O + T * 121., O + T * 143., O + N * 143., Stone.Shade(.78), Front);
+            M.Quad(O + N * 121., O + T * 121., O + T * 124. + Front, O + N * 124. + Front,
+                   Stone.Shade(1.51), Front);
         }
     }
     for (int I = -1; I <= 1; I += 2)
@@ -251,11 +404,40 @@ void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, b
         {
             V P(243, I * 401, 19 + J * 45);
             double R = J == 0 || J == 6 ? 61 : 48;
-            M.Stem(P - Up * 22, P + Up * 22, R, R, Stone.Shade(.78 + .09 * (J % 3)), 12);
-            M.Stem(P - Up * 21, P - Up * 16, R + 4, R + 4, J % 3 ? Mortar : Brass);
+            const double Dark = .79 + .09 * (J % 3);
+            const Finish Marble = Terra::Blend(Stone, 0x775665, .18 + .13 * cos(I + J * 3.1));
+            M.Stem(P - Up * 22, P + Up * 22, R, R, Marble.Shade(Dark), 19);
+            M.Stem(P - Up * 21, P - Up * 16, R + 4, R + 4, J % 3 ? Mortar : Brass, 19);
+            M.Stem(P + Up * 19., P + Up * 22., R + .8, R - 2., Stone.Shade(1.22), 19);
+            // Carved flutes have a light-facing return and a shaded
+            // groove. Share the vertices between vertical courses.
+            M.Patch(49, 5, [&](int K, int L) -> Mesh::PatchSample {
+                constexpr double Stop[] = {-16., -11., 2., 15., 19.};
+                const double T = K / 48.;
+                const double A = (.5 - T) * 2.93;
+                const double Height = L == 0 || L == 4 ? .14 : 1.;
+                const double Groove = T * UE_DOUBLE_PI * 16.;
+                const V Out(-cos(A), sin(A), .0), Tangent(sin(A), cos(A), .0);
+                const V Point = P + Up * Stop[L] + Out * (R + 2.3 + 1.97 * cos(Groove) * Height);
+                const V N = Out - Tangent * (.64 * sin(Groove) * Height) + Up * (L == 4 ? .59 : L ? .0 : -.57);
+                return {Point, N.GetSafeNormal(), Marble.Shade(Dark * (.94 + .19 * cos(Groove)))};
+            });
+            if (J && J % 3 == 0)
+                CarveSeal(M, P + V(-R - 5.2, 0., -17.), Up * 16., Right * 12., Brass, Iron);
         }
-        Torch(M, Haze, V(159, 458 * I, -3), 145);
-        Torch(Vista, Haze, V(880, I * 118, 3), 134);
+        const V Plinth(243., I * 401., -3.);
+        M.Block(Plinth + Up * 7., V(91., 88., 10.), Mortar);
+        M.Block(Plinth + Up * 16., V(88., 85., 1.8), Iron);
+        M.Block(Plinth + Up * 20., V(84., 81., 3.5), Stone.Shade(1.16));
+        for (int Stud = -3; Stud <= 3; ++Stud)
+        {
+            const V Head = Plinth + V(-92., 22. * Stud, 8.);
+            M.Stem(Head - Front, Head + Front * 2., 3.2, 2.1, Iron.Shade(1.74), 6);
+        }
+        M.Stem(Plinth + Up * 23., Plinth + Up * 38., 79., 66., Stone, 19);
+        M.Stem(Plinth + Up * 36., Plinth + Up * 43., 71., 69., Iron, 19);
+        Torch(M, Haze, V(159, 458 * I, -3), I < 0 ? 152 : 142);
+        Torch(Vista, Haze, V(935, I * 143, 31), 156);
         // The banner poles are part of the architecture. Fabric, heraldry
         // and relics belong to the current room and move independently.
         M.Stem({202., I * 286., 271}, {202., I * 571., 271}, 5, 5, Iron, 12);
@@ -277,9 +459,24 @@ void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, b
             const double Height = 203. + sqrt(FMath::Max(0., 171. * 171. - Y * Y));
             M.Block({474, Y, (750. + Height) * .5}, {7, 8.05, (750. - Height) * .5}, Mortar);
         }
-        Haze.Glow(V(800, 0, 176), Right * 610, Up * 360, Finish(0x288ad2, 1, 0, .76));
+        Haze.Glow(V(777, 0, 268), Right * 471., Up * 282., Finish(0x4780be, 1, 0, .29));
+        Haze.Glow(V(1034, 0, 241), Right * 163., Up * 136., Finish(0x5aa6be, 1, 0, .36));
+        // A worn runner leads to the lit gate. Keep the main band
+        // dark where it passes behind the weapons in silhouette.
         for (int K = 0; K < 8; K++)
-            M.Block(V(545 + K * 62, 0, K * 12), V(33, 179, 6), Stone);
+        {
+            const V Tread(545 + K * 62, 0, K * 12);
+            M.Block(Tread, V(33, 179, 6), Stone.Shade(.83 + .18 * sin(K * 2.91)));
+            M.Block(Tread + V(-32., 0., 4.), V(1.5, 179., 1.5), Stone.Shade(1.21));
+            M.Block(Tread + V(-33.6, 0., .21), V(.73, 72., 6.1), Finish(0x343553));
+            M.Block(Tread + Up * 6.37, V(32.7, 72., .54), Finish(0x424261));
+            for (int S : {-1, 1})
+            {
+                const V Border = Tread + Right * (68. * S);
+                M.Block(Border + Up * 6.98, V(32., 2.1, .33), Brass.Shade(.54));
+                M.Block(Border + V(-34.72, 0., .43), V(.47, 2.1, 6.1), Brass.Shade(.42));
+            }
+        }
         Archway(Vista, V(1230, 0, 57), 87, 192, Mortar, false);
     }
 }
@@ -315,7 +512,7 @@ void Fungus(Mesh &M, Mesh &Haze, V P, double Radius, Finish Cap)
 
 void Web(Mesh &M, V Center, double W, int Side)
 {
-    const Finish Silk(0x97acc2, .81, .01, .28);
+    const Finish Silk(0x9eacc1, .87, .02, W > 172. ? .11 : .21);
     const auto Node = [&](int I, double T) {
         const double A = 2. * UE_DOUBLE_PI * I / 11. + .194;
         const double Length = W * (1. + .14 * cos(3. * A) + .16 * sin(5. * A));
@@ -323,8 +520,9 @@ void Web(Mesh &M, V Center, double W, int Side)
     };
     for (int I = 0; I < 11; ++I)
     {
-        V End = Node(I, I % 3 ? 1.31 : 1.81);
-        M.Stem(Center, End, .91, .74, Silk, 6);
+        const bool Attached = I < 3 || I > 8;
+        const V End = Node(I, Attached ? 1.58 : 1.);
+        M.Stem(Center, End, .81, .54, Silk, 6);
         for (int J = 1; J <= 7; ++J)
         {
             if (I == 1 && J == 7)
@@ -332,8 +530,8 @@ void Web(Mesh &M, V Center, double W, int Side)
             const double T = J * .143;
             V A = Node(I, T), B = Node((I + 1) % 11, T);
             V Mid = FMath::Lerp(Center, (A + B) * .5, .89) - Up * (T * 4.);
-            M.Stem(A, Mid, .83, .87, Silk, 5);
-            M.Stem(Mid, B, .87, .83, Silk, 5);
+            M.Stem(A, Mid, .71, .79, Silk, 5);
+            M.Stem(Mid, B, .79, .71, Silk, 5);
             if ((I * 5 + J) % 7 == 0)
                 M.Oval(Mid, {1.8, 2., 3.1}, Finish(0xcce7ec, .73, .09, .71), 9, true);
         }
@@ -346,52 +544,84 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
     for (int I = 0; I < 52; I++)
     {
         V P(Rng.RandRange(380, 1750), Rng.RandRange(-1300, 1300), -32);
-        if (P.X < 950 && abs(P.Y) < 198)
+        if (P.X < 1090. && FMath::Abs(P.Y) < .132 * (1550. + P.X))
             continue;
-        double R = Rng.FRandRange(18, 58);
+        if (P.X > 1090. && FMath::Abs(P.Y) < 143.)
+            P.Y += P.Y < 0. ? -114. : 114.;
+        double R = Rng.FRandRange(18., 58.);
         V B = P + V(0, Rng.RandRange(-80, 80), 260);
-        const Finish Wood = P.X > 1050 ? Finish(0x31455b) : Ash;
+        const Finish Wood = Terra::Blend(Ash, Fungi ? 0x463c69 : 0x375460,
+                                         FMath::SmoothStep(447., 1470., P.X));
+        const V Foot = P - Up * 121.;
+        const V Elbow = Twist ? P + V(12., Rng.FRandRange(-118., 113.), 167.)
+                              : FMath::Lerp(P, B, .46) + V(-13., 37. * sin(1.49 * I), 0.);
+        const V Bend = Elbow + Right * (Elbow.Y - P.Y);
+        const V Fork = Terra::BendPoint(Foot, Bend, B, .63);
+        const V Neck = Terra::BendPoint(Foot, Bend, B, .84);
+        Terra::Limb(Vista, Foot, Bend, B, R * 1.45, R, Wood);
         if (Twist)
-        {
-            V Joint = P + V(12., Rng.FRandRange(-118., 113.), 167.);
-            Vista.Loft({{P - Up * 176., R * 1.49, R * 1.64},
-                        {P, R * 1.32, R * 1.37},
-                        {Joint, R * 1.03, R * 1.18},
-                        {B, R * .96, R}},
-                       Wood, 11, false, .19);
-            Vista.HornCurve(Joint, Joint + V(-36., 110., -31.), Joint + V(0., 192., 111.), R * .63, Wood);
-        }
+            Terra::Limb(Vista, Fork, Fork + V(-36., 110., -31.), Fork + V(0., 192., 111.), R * .63, 1., Wood);
         else
-            Vista.Stem(P - Up * 280, B, R * 1.72, R, Wood, 17);
+            Terra::Limb(Vista, Fork, Fork + V(0., -17., 76.), B - Right * (1.86 * R), R * .54, 1., Wood);
         for (int S : {-1, 1})
         {
-            V Tip = B + V(Rng.RandRange(-60, 60), S * R * 2, 208);
-            Vista.Stem(B, Tip, R, R * .42, Wood, 10);
-            Vista.Oval(Tip, V(3, 4, 2.5) * R, Leaves, 10, true);
+            const V Tip = B + V(Rng.RandRange(-60, 60), S * R * 2, 208);
+            const V Arch = B + V(-14., R * S, 101.);
+            const auto First = Vista.FirstVertex();
+            Terra::Limb(Vista, Neck, Arch, Tip, R * .93, R * .42, Wood);
+            Terra::Canopy(Vista, Tip, V(3, 4, 2.5) * R, Leaves.Shade(.76), .28 * S);
+            const V Limb = Terra::BendPoint(Neck, Arch, Tip, .47);
+            const V Twig = Limb + V(11., S * R * 2.46, R * 1.71);
+            Terra::Limb(Vista, Limb, Limb + V(13., S * R * 1.31, R * .31), Twig, R * .43, 1., Wood);
+            if (I % 3 != 1)
+                Terra::Canopy(Vista, Twig, V(1.41, 1.66, .83) * R, Leaves.Shade(.81), .32 * S);
+            Vista.Breeze(First, B.Z, Tip.Z - B.Z + R, 6.5);
         }
         if (Fungi)
             Fungus(Vista, Haze, P, Rng.FRandRange(48, 145), I % 2 ? 0x783677 : 0x3f4395);
     }
+    // Pale shafts in the clearing separate the distant trunks from
+    // the near silhouettes. Keep a pocket of blue behind the weapons.
+    const uint32 Beam = Fungi ? 0x77abdc : Silk ? 0x6e99dd : 0xb2ce93;
+    Haze.Glow({819., 173., 242.}, Right * 87., Up * 251. + Right * 163., Finish(Beam, .96, 0., .134));
+    Haze.Glow({769., 81., 229.}, Right * 39., Up * 239. + Right * 184., Finish(Beam, .96, 0., .081));
+    Haze.Glow({601., -181., 131.}, Right * 427., Up * 147., Finish(Beam, .94, 0., .072));
     for (int S : {-1, 1})
     {
         V P(197, 437 * S, -4);
-        M.Loft({{P - Up * 24., 83., 103.},
-                {P + Up * 79., 56., 61.},
-                {P + V(27., 13. * S, 217.), 57., 53.},
-                {P + V(-22., -38. * S, 361.), 49., 58.},
-                {P + Up * 516., 36., 47.}},
-               Fungi ? Finish(0x352947) : Ash, 12, false, .094);
+        const Finish Bark = Fungi ? Finish(0x352947, .89, 0., .127) : Finish(0x473740, .89, 0., .134);
+        Terra::Limb(M, P - Up * 25., P + V(31., 61. * S, 211.), P + V(-11., -53. * S, 468.), 69., 44., Bark);
         for (int I = -4; I <= 4; ++I)
         {
             V Out(-cos(I * .51), sin(I * .51), 0.);
-            V Top = P + Up * Rng.FRandRange(86., 131.) + Out * 27.;
-            M.HornCurve(Top, P + Out * 87., P + Out * Rng.FRandRange(117., 211.) - Up * 9., 31.,
-                        Fungi ? Finish(0x352947) : Ash.Shade(I % 2 ? .8 : 1.08));
+            V Top = P + Up * Rng.FRandRange(86., 131.) + Right * (S * 16.);
+            Terra::Limb(M, Top, P + Out * 86., P + Out * Rng.FRandRange(117., 211.) - Up * 11., 32., 5.,
+                        Bark.Shade(I % 2 ? .76 : 1.07));
+        }
+        // Fern rosettes in the hollows between the roots. Let the bare
+        // earth run under the swords and the full length of the stride.
+        if (!Fungi)
+        {
+            const Finish Moss(0x668957, .92, 0., .18);
+            for (int I : {-3, -1, 2, 3})
+            {
+                const double Arc = I * .527;
+                const V Root = P + V(-cos(Arc), S * sin(Arc), 0.) * (108. + 21. * sin(I * 4.37));
+                const auto First = M.FirstVertex();
+                for (int J = 0; J < 9; ++J)
+                {
+                    const double T = J * 2.38 + I * .38;
+                    const V Shoot(-36. * cos(T), 32. * sin(T), 26. + 16. * sin(2.61 * T));
+                    const Finish Dye = Terra::Blend(Leaves, Moss, .28 + .22 * cos(3.93 * T));
+                    Terra::Broadleaf(M, Root, Shoot, 6.1, 5.7 * sin(T), Dye.Shade(1.14 + .31 * sin(T)));
+                }
+                M.Breeze(First, Root.Z, 39., 3.6);
+            }
         }
         if (Silk)
         {
             Web(M, P + V(-93., -S * 43., 233. + 23. * S), S < 0 ? 119. : 99., S);
-            Web(Vista, {703., S * 537., 281.}, 243., S);
+            Web(Vista, {703., S * 591., 269.}, 198., S);
             Haze.Glow(P + V(-92., -S * 37., 237.), Right * 217., Up * 164., Finish(0x4a7cbf, .83, 0, .2));
         }
         if (Fungi)
@@ -403,14 +633,28 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
             }
         for (int J = 0; J < 15; J++)
         {
-            V B = P + V(0, -S * J * 25, 340 + 38 * sin(J * .4));
+            const double Rise = 72. * FMath::SmoothStep(4., 14., double(J)) + 21. * sin(J * .64 + S);
+            V B = P + V(0, -S * J * 25, 349. + 36. * sin(J * .4 + .63 * S) + Rise);
             M.Stem(B, B + V(0, -S * 28, 15 * cos(J * .4)), 36, 33, Ash);
             for (int I = 0; I < 6; I++)
             {
                 V A = B + V(Rng.RandRange(-50, 50), Rng.RandRange(-30, 35), Rng.RandRange(-35, 65));
-                M.Oval(A, V(57, 58, 37), Leaves.Shade(Rng.FRandRange(.43, 1.2)), 15, true);
+                const Finish NewLeaf = Terra::Blend(Leaves, Fungi ? 0x7970a4 : 0x71966c, .076 + .057 * cos(J + I));
+                const auto First = M.FirstVertex();
+                Terra::Canopy(M, A, V(55., 58., 34.), NewLeaf.Shade(Rng.FRandRange(.56, 1.09)), .22 * sin(J * I));
+                const double Length = FMath::Abs(A.Y) > 277. ? 1. : .61;
                 if (I == 0)
-                    M.HornCurve(A, A + V(0, -22, -49), A + V(0, 17, Rng.RandRange(-153, -87)), 8, Leaves);
+                    M.HornCurve(A, A + V(0, -22, -49), A + V(0, 17, Length * Rng.RandRange(-143, -89)), 7, Leaves);
+                for (int K = 0; K < 7; ++K)
+                {
+                    const double T = I * 3.71 + K * 1.99;
+                    const V Root = A + V(-29., 37. * sin(T), 18. * cos(T) - 9.);
+                    const V Twig = V(-24., 32. * sin(T + .21), -34. + 18. * sin(T * .53)) * Length;
+                    const Finish Crest = Terra::Blend(NewLeaf, Finish(Fungi ? 0x886aaf : 0x6c9e72, .91, .0, .21),
+                                                       .19 + .14 * cos(2.63 * T));
+                    Terra::Broadleaf(M, Root, Twig, 8.3, 3.2 * S, Crest.Shade(1.29 + .29 * sin(T)));
+                }
+                M.Breeze(First, A.Z, -81., 6.4);
             }
         }
         for (int K = 0; K < 10; K++)
@@ -422,8 +666,10 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
             else
             {
                 V Mid = A + V(-18, S * 49, 110 + K * 16);
-                M.HornCurve(A, Mid, A + V(0, -119 * S, 279 + K * 7), 19, Leaves.Shade(.6));
-                M.HornCurve(Mid, Mid + V(0, -17 * S, 35), Mid + V(0, -47 * S, 52), 9, 0x7d7150);
+                const V Tip = A + V(0, -119 * S, 279 + K * 7);
+                const V Joint = Terra::BendPoint(A, Mid, Tip, .59);
+                Terra::Limb(M, A, Mid, Tip, 19., 1., Leaves.Shade(.6));
+                Terra::Limb(M, Joint, Joint + V(0, -17 * S, 35), Joint + V(0, -47 * S, 52), 8., 1., 0x7d7150);
             }
         }
     }
@@ -436,13 +682,15 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
                 Fungus(M, Haze, A, Rng.FRandRange(9, 45), I % 2 ? 0x763c92 : 0xb43a61);
             else
             {
-                M.Oval(A, V(53, 67, 54), Leaves.Shade(Rng.FRandRange(.51, 1)), 14, true);
+                const auto First = M.FirstVertex();
+                Terra::Canopy(M, A, V(53, 67, 49), Leaves.Shade(Rng.FRandRange(.51, 1.06)));
                 for (int J = 0; J < 12; ++J)
                 {
                     V Leaf = A + V(-40., Rng.FRandRange(-43., 42.), Rng.FRandRange(31., 47.));
                     V Tip = Leaf + V(-17., Rng.FRandRange(-37., 37.), Rng.FRandRange(6., 18.));
-                    M.Tri(Leaf - Up * 7., Leaf + Up * 7., Tip, Leaves.Shade(J % 2 ? .49 : 1.21), Front);
+                    Terra::Broadleaf(M, Leaf, Tip - Leaf, 7., 2.4, Leaves.Shade(J % 2 ? .88 : 1.36));
                 }
+                M.Breeze(First, A.Z, 61., 4.7);
             }
         }
     }
@@ -462,8 +710,14 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
     if (Z == 1 && Sub == 1 && !Dungeon)
     {
         Landscape(Ground, Vista, Dust);
-        Mist.Glow({1180, 300, 375}, {0, 437, 0}, {0, 0, 350}, Finish(0xffcd69, 1, 0, .41));
-        Mist.Glow({1180, 300, 375}, {0, 171, 0}, {0, 0, 144}, Finish(0xffed9a, 1, 0, .88));
+        Mist.Glow({1180, 328, 380}, {0, 437, 0}, {0, 0, 350}, Finish(0xffcd69, 1, 0, .34));
+        Mist.Glow({1180, 328, 380}, {0, 171, 0}, {0, 0, 144}, Finish(0xffed9a, 1, 0, .56));
+        // Narrow sunbeams descend from the break next to the keep.
+        // The near branches occlude them, preserving the depth of the air.
+        Mist.Glow({741., 143., 228.}, Right * 59., Up * 336. + Right * 265., Finish(0xffdc92, 1., 0., .113));
+        Mist.Glow({981., 227., 214.}, Right * 17., Up * 318. + Right * 192., Finish(0xffdc92, 1., 0., .082));
+        Mist.Glow({799., 257., 171.}, Right * 53., Up * 344. + Right * 117., Finish(0xffecae, 1., 0., .069));
+        Mist.Glow({581., -188., 217.}, Right * 106., Up * 381. + Right * 219., Finish(0xffc680, 1., 0., .057));
         Mist.Glow({213, 412, 178}, {0, 85, 0}, {0, 0, 116}, Finish(0xff9c32, 1, 0, .18));
         return;
     }
@@ -476,26 +730,63 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
                          : Cave    ? 0x65409c
                          : Forest  ? (Z == 1 ? 0x458454 : 0x483c75)
                                    : Hue;
-    Finish Rock(Sea ? 0x30516a : Cave ? 0x443b64 : Forest ? 0x2d483f : 0x535168);
-    Finish Soil(Sea ? (Z == 24 ? 0x776e91 : 0x759697) : Forest ? 0x69523e : Cave ? 0x464563 : 0x685d6c);
-    V P(2250, 0, 0);
-    Vista.Quad(P - Right * 2500 - Up * 620, P + Right * 2500 - Up * 620, P + Right * 2500 + Up * 1600,
-               P - Right * 2500 + Up * 1600, Finish(Color, .93, 0, 1.27).Shade(.43), Front);
-    Mist.Glow(V(1230, 0, 187), Right * 1200, Up * 467, Finish(Color, 1, 0, .61));
+    Finish Rock(Dungeon ? 0x3f4257 : Sea ? 0x30516a : Cave ? 0x443b64 : Forest ? 0x2d483f : 0x535168);
+    Finish Soil(Dungeon ? 0x746775 : Sea ? (Z == 24 ? 0x776e91 : 0x759697)
+                                          : Forest ? 0x795d42 : Cave ? 0x464563 : 0x685d6c);
+    const V Horizon(2250, 0, 0);
+    Vista.Quad(Horizon - Right * 2500 - Up * 620, Horizon + Right * 2500 - Up * 620, Horizon + Right * 2500 + Up * 1600,
+               Horizon - Right * 2500 + Up * 1600, Finish(Color, .93, 0, Dungeon ? .51 : 1.17).Shade(Dungeon ? .28 : .43), Front);
+    Mist.Glow(V(1230, 0, 211), Right * 1200, Up * 467, Finish(Color, 1, 0, Dungeon ? .18 : .49));
+    // The floor stays on the same plane for every path. The dungeon has
+    // dressed, chipped paving. Out in the forest there is exposed earth,
+    // with relics of the old road disappearing under the verge.
     {
-        Ground.Block(V(0, 0, -24), V(678, 1384, 20), Rock);
-        for (int I = -7; I <= 7; I++)
-            for (int J = -11; J <= 11; J++)
+        Ground.Block(V(0., 0., -22.), V(678., 1384., 16.), Rock.Shade(.41));
+        for (int I = -7; I <= 7; ++I)
+            for (int J = -11; J <= 11; ++J)
             {
-                V A(I * 65, J * 107 + (I % 2) * 51, -15);
-                Ground.Block(A, V(32.1, 52.9, 12), Soil.Shade(Rng.FRandRange(.79, 1.09)));
+                const V P(I * 65., J * 107. + (I % 2) * 51., -3.);
+                const double Wear = Rng.FRandRange(.83, 1.11);
+                const double Edge = FMath::SmoothStep(124., 393., FMath::Abs(P.X));
+                const double Border = FMath::SmoothStep(209., 547., FMath::Abs(P.Y));
+                const Finish Dye = Terra::Blend(Soil, Rock, Edge * .72).Shade(Wear * (1. - .42 * Edge));
+                if (Dungeon || Sea)
+                {
+                    Finish Slab = Terra::Blend(Dye, Dungeon ? 0x865343 : 0x326779, .18 * Border);
+                    if (Dungeon)
+                    {
+                        const double DX = (P.X - 243.) / 181., DY = (FMath::Abs(P.Y) - 401.) / 171.;
+                        const double Foot = 1. - FMath::SmoothStep(.03, 1.37, DX * DX + DY * DY);
+                        const double GateLight = FMath::SmoothStep(102., 468., P.X) *
+                             (1. - FMath::SmoothStep(81., 267., FMath::Abs(P.Y)));
+                        Slab = Terra::Blend(Slab, Finish(0x4c6292, .76, .0, .14), .67 * GateLight).Shade(1. - .58 * Foot);
+                    }
+                    Slab.Roughness = .72f + .18f * Edge;
+                    Terra::Paver(Ground, P, 32.07, 53.01, Slab);
+                }
+                else
+                {
+                    auto Path = [&](V Q) {
+                        const double Bend = Q.X + 35. * sin(.014 * Q.Y);
+                        const double Bank = FMath::SmoothStep(87., 267., FMath::Abs(Bend));
+                        const double Dapple = sin(Q.X * .021 + Q.Y * .028) + cos(Q.Y * .013 - Q.X * .017);
+                        return Terra::Blend(Soil, Rock, Bank).Shade(.97 - .29 * Bank + .094 * Dapple);
+                    };
+                    Ground.Turf(P + V(-32.5, -53.5, 0.), P + V(-32.5, 53.5, 0.),
+                                P + V(32.5, 53.5, 0.), P + V(32.5, -53.5, 0.), Path);
+                }
             }
-        for (int I = 0; I < 333; I++)
+        for (int I = 0; I < 333; ++I)
         {
-            V B(Rng.FRandRange(-244, 462), Rng.FRandRange(-850, 850), -4);
-            double Size = (abs(B.X) < 132 ? 1 : 6) * Rng.FRandRange(1, 9);
-            Ground.Oval(B, V(1, 1.44, .6) * Size, Rock.Shade(Rng.FRandRange(.64, 1.38)), Size > 17 ? 13 : 8,
-                        true);
+            const V P(Rng.FRandRange(-244., 462.), Rng.FRandRange(-850., 850.), -4.);
+            const double Radius = Rng.FRandRange(1., 9.);
+            const Finish Dye = Rock.Shade(Rng.FRandRange(.64, 1.24));
+            const bool Verge = FMath::Abs(P.X) > 158.;
+            if (Dungeon && (!Verge || I % 5 || FMath::Abs(P.Y) < 234.))
+                continue;
+            const double Size = Radius * (Dungeon ? 1.33 : Verge ? 4.7 : .85);
+            const double Moss = Forest && !Dungeon && Verge ? .42 : .0;
+            Terra::Outcrop(Ground, P, V(1., 1.34, Verge ? .52 : .37) * Size, Dye, Moss);
         }
     }
     if (Dungeon)
@@ -513,8 +804,11 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
     for (int I = 0; I < 192; I++)
     {
         V A(Rng.FRandRange(-222, 735), Rng.FRandRange(-645, 645), Rng.FRandRange(4, 395));
-        Dust.Oval(A, V(1, 1, 1) * Rng.FRandRange(.38, 2.1),
-                  Finish(Forest ? 0xf1e267 : 0x71fae6, 1, 0, 2.8), 5, true);
+        const double Radius = Rng.FRandRange(.38, 1.68);
+        if ((FMath::Abs(A.Y) < 223. && A.Z < 263.) || (Dungeon && I % 3))
+            continue;
+        Dust.Quad(A - Right * Radius, A + Up * Radius, A + Right * Radius, A - Up * Radius,
+                  Finish(Dungeon ? 0xffb757 : Forest ? 0xf1e267 : 0x71fae6, 1., 0., Dungeon ? 1.7 : 2.1), Front);
     }
 }
 
@@ -649,18 +943,46 @@ namespace Meadow
 {
 void Portcullis(Mesh &M)
 {
-    V P(494, 0, -3);
-    for (int I = -6; I <= 6; I++)
+    const V P(494, 0, -3);
+    const Finish Bevel(0x7591a5, .35, .55), BlueSteel(0x1d273b, .64, .42);
+    const Finish Glint(0xe8b36b, .39, .63), Patina(0x684329, .58, .38);
+    // All relief travels on the existing gate. Retain the full view of
+    // the lock and leave clear negative spaces between the narrow teeth.
+    for (int I = -6; I <= 6; ++I)
     {
-        V B = P + Right * I * 174. / 7;
-        M.Stem(B + Up * 20, B + Up * (208 + 174 * sqrt(1. - I * I / 49.)), 5, 5, Iron);
-        M.Stem(B, B + Up * 20, 0, 8, Iron);
+        const V B = P + Right * I * 174. / 7;
+        const double Height = 208 + 174 * sqrt(1. - I * I / 49.);
+        M.Stem(B + Up * 18, B + Up * Height, 4.8, 5.1, Iron, 10);
+        M.Stem(B + Up * 23 + Front * 4.31, B + Up * Height + Front * 4.31, .94, .63, Bevel, 5);
+        const V Face = B + Front * 6.5 + Up * 17;
+        const V Flank = B + Up * 18;
+        for (int S : {-1, 1})
+        {
+            const V Edge = Flank + Right * S * 9.;
+            M.Tri(B, Face, Edge, S < 0 ? Iron : Bevel, Front);
+            M.Tri(B, Edge, Flank - Front * 6., BlueSteel, -Front);
+            M.Tri(Edge, Face, B + Up * 25, S < 0 ? BlueSteel : Iron, Front);
+        }
+        M.Stem(B + Up * 21, B + Up * 26, 7, 7, Patina, 12);
+        M.Stem(B + Up * 24, B + Up * 26, 7.2, 7.2, Brass, 12);
     }
     for (int I : {1, 3, 5, 7})
     {
-        M.Block(P + Up * I * 208 / 6, V(7, 174, 7), Iron);
-        for (int J = -5; J <= 5; J += 2)
-            M.Oval(P + Front * 7 + Right * J * 174. / 7 + Up * I * 208 / 6, V(3, 4, 4), Brass);
+        const V Beam = P + Up * I * 208 / 6;
+        M.Block(Beam, V(7, 174, 6.2), BlueSteel);
+        M.Block(Beam + Front * 6.8, V(1.2, 174, 3.35), Iron);
+        M.Block(Beam + Front * 7.1 + Up * 5.5, V(.83, 174, .68), Bevel);
+        for (int J = -6; J <= 6; ++J)
+        {
+            const V Stud = Beam + Front * 8.15 + Right * J * 174. / 7;
+            if ((J + 6) % 3 == 0)
+                CarveSeal(M, Stud, Up * 10, Right * 7.7, Patina, Glint);
+            else
+            {
+                M.Stem(Stud, Stud + Front * 2.7, 3.9, 2.3, Brass, 8);
+                M.Stem(Stud + Front * 2.7, Stud + Front * 3.2, 2.3, 1.8, Glint, 8);
+            }
+        }
     }
 }
 

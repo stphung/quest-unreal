@@ -13,3 +13,31 @@ Tools/__pycache__/
 
 # Local exports include full-size playtest videos.
 /Quest-Act-I-Report*.zip
+
+# The local build owns these packages. Any new hand-authored game
+# content outside these exact locations remains visible to Git.
+/Content/Figures/
+/Content/Legends/
+/Content/M_Meadow.uasset
+/Content/M_Verge.uasset
+/Content/M_Defeat.uasset
+/Content/M_Contact.uasset
+/Content/M_Haze.uasset
+/Content/M_Boughs.uasset
+/Content/T_Fieldwork.uasset
+/Content/T_Sunbreak.uasset
+/Content/T_Armory.uasset
+
+# Older checkouts can retain their art and playtest evidence on disk.
+/Art/Sculpt/
+/Art/Surfaces/
+/Art/Preserved/
+/Art/History/*
+!/Art/History/README.md
+/Art/Studies/*
+!/Art/Studies/Act1.ffmeta
+!/Art/Studies/Act1.txt
+/Progress/Images/
+/Progress/Clips/*
+!/Progress/Clips/Quest-Act-I.html
+/Progress/Sources/

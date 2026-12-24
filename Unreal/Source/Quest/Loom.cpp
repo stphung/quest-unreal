@@ -395,8 +395,15 @@ void Node(Board &B, const View &V, bool Sparse)
         B.Fade(Q.X - Width * .5, Mid - 13, Width, 39, A(Edge, .19), A(Edge, .034));
         B.Line(Q.X - Width * .5, Mid - 13, Q.X + Width * .5, Mid - 13, Edge, 1.8);
     }
+    // Fade inactive machinery while keeping the stalled output legible.
+    // Printing the figures before the dark wash hid the warning color.
+    if (Dim)
+    {
+        B.Disc(Q, R + 5, A(Midnight, .47));
+        B.Box(Q.X - Width * .5, Mid - 13, Width, 39, A(Midnight, .34));
+    }
     B.Text(V->GetStringField(TEXT("name")), Q.X, Mid - 1, Pattern ? 20 : 17,
-           Bright ? Ivory : Mix(Ivory, Ink, .3), true, true, Width - 7);
+           Dim ? A(Mute, .82) : Bright ? Ivory : Mix(Ivory, Ink, .3), true, true, Width - 7);
     FString Stat = V->GetStringField(TEXT("status"));
     if (!Pattern)
     {
@@ -406,13 +413,8 @@ void Node(Board &B, const View &V, bool Sparse)
                             : FString::Printf(TEXT("Lv %d"), V->GetIntegerField(TEXT("level")));
         Stat = Badge + TEXT("   /   ") + Stat;
     }
-    B.Text(Stat, Q.X, Mid + 17, 15.5, V->GetBoolField(TEXT("stalled")) ? Ruby : Mix(Ink, Ivory, .34), true,
-           false, Width - 6);
-    if (Dim)
-    {
-        B.Disc(Q, R + 5, A(Midnight, .47));
-        B.Box(Q.X - Width * .5, Mid - 13, Width, 39, A(Midnight, .34));
-    }
+    const C StatusInk = V->GetBoolField(TEXT("stalled")) ? Mix(Ruby, Ivory, .32) : Mix(Ink, Ivory, .34);
+    B.Text(Stat, Q.X, Mid + 17, 15.5, StatusInk, true, false, Width - 6);
     if (Highlight)
     {
         const P Mark = Q + P(R * .83, -R * .68);
@@ -511,7 +513,7 @@ void Detail(Board &B)
             B.Text(V->GetStringField(TEXT("label")), X + 60, M - 9, 18.5, Pick ? Ivory : Mute, false, true,
                    W - 89);
             B.Text(V->GetStringField(TEXT("value")), X + 60, M + 11, 16,
-                   V->GetBoolField(TEXT("enabled")) ? Ink : Ruby, false, false, W - 84);
+                   V->GetBoolField(TEXT("enabled")) ? Ink : Mix(Ruby, Ivory, .26), false, false, W - 84);
             if (!Recipe)
             {
                 B.Gem({X + W - 22, M}, 12, 14, On ? Sea : Gilt);

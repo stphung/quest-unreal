@@ -457,7 +457,8 @@ void AMeadowHUD::StormScene()
         if (Fish)
         {
             LeviathanRig->SetSkinnedAssetAndUpdate(Fish);
-            LeviathanRig->SetMaterial(0, Surface);
+            for (int32 Slot = 0; Slot < LeviathanRig->GetNumMaterials(); ++Slot)
+                LeviathanRig->SetMaterial(Slot, Surface);
         }
         for (int I = 0; I < 3; I++)
         {

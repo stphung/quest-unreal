@@ -1,4 +1,5 @@
 #include "Waypoints.h"
+#include "Enamel.h"
 
 namespace Expedition
 {
@@ -23,19 +24,7 @@ FIntPoint Position(const Trials::View &Dungeon)
 
 static void Border(Board &B, double W, double H, C Highlight)
 {
-    const double X = 1547 - W;
-    B.Fade(X, 26, W, H, Dye(0x101825, .82), Dye(0x0a1722, .93));
-    B.Line(X, 26, 1547, 26, A(Brass, .77), 1.3);
-    B.Line(X, 26 + H, 1547, 26 + H, A(Brass, .82), 1.3);
-    for (double X0 : {X, 1547.})
-    {
-        B.Line(X0, 26, X0, 26 + H, A(Brass, .58), 1.2);
-        for (double Y : {26., 26. + H})
-        {
-            B.Gem({X0, Y}, 6, 6, Night);
-            B.Gem({X0, Y}, 3, 3, Highlight);
-        }
-    }
+    QuestEnamel::Card(B, 1547 - W, 26, W, H, Highlight);
 }
 
 static void Key(Board &B, P Q, C Color)
@@ -80,6 +69,16 @@ void Map(Board &B, const View &Dungeon, const FString &Xp, double TimeSinceEntry
         const double Half = FMath::Min(Step * .295, 8.);
         B.Box(U.X - Half - 1, U.Y - Half - 1, 2 * Half + 2, 2 * Half + 2, Coal);
         B.Fade(U.X - Half, U.Y - Half, 2 * Half, 2 * Half, Tile, Mix(Tile, Night, .35));
+        B.Tri(U - P(Half, Half), U + P(Half, -Half), U - P(Half * .59, Half * .59),
+              Mix(Tile, Ivory, .57), Tile, Tile);
+        // The inset distinguishes explored rooms without relying solely
+        // on the teal swatch. Hidden room types still share one tile.
+        if (Cleared && !Boss)
+        {
+            const double Side = Half * .55;
+            B.Stroke(U - P(Side, 0), U + P(-.2 * Side, Side * .81), Night, Half * .31);
+            B.Stroke(U + P(-.2 * Side, Side * .81), U + P(Side, -Side * .69), Night, Half * .31);
+        }
         if (Boss)
         {
             B.Gem(U, Half + 2, Half + 2, Ruby);
@@ -204,7 +203,7 @@ void Angler(Board &B)
     }
     const double X = Hunt || Won ? 1225. : 1153.;
     B.Text(FString::Printf(TEXT("FISHING    /    RANK  %d"), Rank), X, 50, 15, Sun, false, true, 292, 124);
-    B.Text(B.S(TEXT("tier")), X, 79, 25, Ivory, false, true, 1519 - X);
+    B.Text(B.S(TEXT("tier")), X, 79, 26, Ivory, false, true, 1519 - X);
 }
 
 // Reserve the central arch for the ward, lock and portcullis. The caption
@@ -245,9 +244,7 @@ void Landed(Board &B, const FString &Notice, double Age)
 {
     const double T = Smooth(Age / .32);
     const double Y = 164. - 15 * T;
-    B.Fade(461, Y - 51, 641, 103, Dye(0x162337, .96), Dye(0x0c1e2b, .98));
-    B.Line(461, Y - 51, 1102, Y - 51, Brass, 1.5);
-    B.Line(461, Y + 52, 1102, Y + 52, Brass, 1.5);
+    QuestEnamel::Card(B, 461, Y - 51, 641, 103, Sun);
     Pennant(B, {512, Y}, 39 + 4 * sin(T * Tau * .5), Sun, true);
     B.Light({512, Y}, 145, 74, A(Sun, .26 * (1 - T)));
     B.Text(TEXT("LEGENDARY CATCH"), 578, Y - 18, 17, Sun, false, true, 495, 165);
@@ -304,7 +301,67 @@ void Ticker(Board &B, Scroll &State)
         };
         const C Ink = Tint(RGB);
         const P Q(88 + 12 * Column, 826);
-        if (Q.X > 76 && Q.X < 1525 && Glyph)
+        // The terminal scroll is in columns. Measure a complete notice
+        // in pixels, including its hand-drawn symbols, before it enters
+        // the rail. Let the whole notice fade at each edge, so a partial
+        // item name or half a reward never looks like a different pickup.
+        if (Q.X < 76 || Q.X >= 1525)
+            continue;
+        struct FPart
+        {
+            FString Label;
+            C Hue;
+            double Advance;
+            TCHAR Symbol;
+        };
+        TArray<FPart, TInlineAllocator<8>> Parts;
+        double Width = 0.;
+        auto Run = [&](FString Text, C Color) {
+            Text.ReplaceInline(TEXT("\U0001F528"), TEXT("\x1e"));
+            int Start = 0;
+            for (int J = 0; J <= Text.Len(); ++J)
+            {
+                const TCHAR Symbol = J == Text.Len() ? 0 : Text[J];
+                if (Symbol && Symbol != 0x26a1 && Symbol != 0x1e)
+                    continue;
+                if (J > Start)
+                {
+                    FString Part = Text.Mid(Start, J - Start);
+                    const double Advance = B.TextWidth(Part, 16.5, Bold);
+                    Width += Advance;
+                    Parts.Add({MoveTemp(Part), Color, Advance, 0});
+                }
+                if (Symbol)
+                {
+                    Width += 16.;
+                    Parts.Add({FString(), Color, 16., Symbol});
+                }
+                Start = J + 1;
+            }
+        };
+        if (R.Num() > 5 && R[5]->Type == EJson::Array)
+            for (const auto &Span : R[5]->AsArray())
+            {
+                const auto &Piece = Span->AsArray();
+                Run(Piece[0]->AsString(), Tint(Piece[1]->AsNumber()));
+            }
+        else
+        {
+            FString Label = R[0]->AsString();
+            // Retreat reuses the combat log line, including its leading
+            // icon. Keep the ticker's own marker and original scroll offset.
+            if (Glyph == 0x1f3c3)
+                Label.RemoveFromStart(TEXT("\U0001F3C3 "), ESearchCase::CaseSensitive);
+            Run(Label, Ink);
+        }
+        const double StartX = Q.X - 8. + (Glyph ? 24. : 0.);
+        const double Fit = Width > 1280. ? 1280. / Width : 1.;
+        const double LastX = StartX + Width * Fit;
+        const double Opacity = Smooth((Q.X - 76.) / 67.) * Smooth((1528. - LastX) / 67.);
+        if (Opacity <= .01)
+            continue;
+        TGuardValue<float> TickerLayer(B.Coverage, float(B.Coverage * Opacity));
+        if (Glyph)
         {
             B.Light(Q, 14, 11, A(Ink, .18));
             switch (Glyph)
@@ -344,73 +401,25 @@ void Ticker(Board &B, Scroll &State)
                 break;
             }
         }
-        // Roboto lacks the terminal's power and auto-equip glyphs. Paint
-        // them in place, measuring the original coloured runs on each side.
-        double X = 80 + 12 * Column + (Glyph ? 24 : 0);
-        auto DrawText = [&](FString Text, C Color) {
-            if (Text.IsEmpty() || X > 1528)
-                return;
-            const double W = B.TextWidth(Text, 16.5, Bold);
-            const double End = X + W;
-            if (End > 71)
-            {
-                // Crop by advances, not by scaling partial words at the edge.
-                double Start = X;
-                while (!Text.IsEmpty() && Start < 71)
-                {
-                    Text.RightChopInline(1);
-                    Start = End - B.TextWidth(Text, 16.5, Bold);
-                }
-                while (!Text.IsEmpty() && Start + B.TextWidth(Text, 16.5, Bold) > 1528)
-                    Text.LeftChopInline(1);
-                B.Text(Text, Start, 826, 16.5, Color, false, Bold);
-            }
-            X = End;
-        };
-        auto Run = [&](FString Text, C Color) {
-            Text.ReplaceInline(TEXT("\U0001F528"), TEXT("\x1e"));
-            int Start = 0;
-            for (int J = 0; J < Text.Len(); ++J)
-            {
-                const bool Bolt = Text[J] == 0x26a1;
-                if (!Bolt && Text[J] != 0x1e)
-                    continue;
-                DrawText(Text.Mid(Start, J - Start), Color);
-                Start = J + 1;
-                const P O(X + 8, 826);
-                if (O.X > 78 && O.X < 1522)
-                {
-                    if (Bolt)
-                    {
-                        B.Tri(O + P(2, -7), O + P(-5, 1), O + P(2, 1), Color);
-                        B.Tri(O + P(-2, -1), O + P(5, -1), O + P(-2, 7), Color);
-                    }
-                    else
-                    {
-                        B.Stroke(O + P(-5, 6), O + P(3, -3), Sun, 2.2);
-                        B.Stroke(O + P(-1, -6), O + P(6, 1), Color, 5.);
-                    }
-                }
-                X += 16;
-            }
-            DrawText(Text.Mid(Start), Color);
-        };
-        if (R.Num() > 5 && R[5]->Type == EJson::Array)
-            for (const auto &Span : R[5]->AsArray())
-            {
-                const auto &Piece = Span->AsArray();
-                Run(Piece[0]->AsString(), Tint(Piece[1]->AsNumber()));
-            }
-        else
+        double X = StartX;
+        for (const FPart &Part : Parts)
         {
-            FString Label = R[0]->AsString();
-            // Retreat reuses the combat log line, including its leading
-            // icon. Keep the ticker's own marker and original scroll offset.
-            if (Glyph == 0x1f3c3)
-                Label.RemoveFromStart(TEXT("\U0001F3C3 "), ESearchCase::CaseSensitive);
-            Run(Label, Ink);
+            const P O(X + 8. * Fit, 826);
+            if (Part.Symbol == 0x26a1)
+            {
+                B.Tri(O + P(2, -7), O + P(-5, 1), O + P(2, 1), Part.Hue);
+                B.Tri(O + P(-2, -1), O + P(5, -1), O + P(-2, 7), Part.Hue);
+            }
+            else if (Part.Symbol == 0x1e)
+            {
+                B.Stroke(O + P(-5, 6), O + P(3, -3), Sun, 2.2);
+                B.Stroke(O + P(-1, -6), O + P(6, 1), Part.Hue, 5.);
+            }
+            else
+                B.Text(Part.Label, X, 826, 16.5, Part.Hue, false, Bold, Fit < 1. ? Part.Advance * Fit : 0.);
+            X += Part.Advance * Fit;
         }
+        B.Flush();
     }
-    B.Flush();
 }
 } // namespace Expedition

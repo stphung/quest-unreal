@@ -21,7 +21,8 @@ struct Impact
 {
     Trials::View Before;
     double When, Tempo;
-    bool Player, Enemy, Critical, Reply;
+    bool Player, Enemy, Critical;
+    Rowan::Phrase Action;
 };
 struct Number
 {
@@ -144,7 +145,13 @@ class AMeadowHUD : public AHUD
     void StormScene();
     UPROPERTY() TObjectPtr<class UFont> Typeface;
     UPROPERTY() TObjectPtr<UFont> Mono;
+    UPROPERTY() TObjectPtr<class UTexture2D> EquipmentIcons;
     UPROPERTY() TObjectPtr<UMaterialInterface> Surface;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> LandscapeSurface;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CanopyShadow;
+    bool bProjectedSun = false;
+    void BreakLight(float Blend);
+    void FollowRoad();
     UPROPERTY() TObjectPtr<class UProceduralMeshComponent> Motes;
     UProceduralMeshComponent *MakePart(bool Shadow = true);
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Legs;
@@ -231,7 +238,9 @@ class AMeadowHUD : public AHUD
     void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action);
     bool AnimatedReview = false, Studying = false, Forms = false;
     Rowan::StrikePoint BladeTrace, MonsterTrace;
-    bool NextReply = false, ReplyCut = false;
+    Rowan::Sequence FootworkSequence;
+    Rowan::Phrase Gesture;
+    bool SplitTorso = false;
     Rowan::Watch Attention;
     FString Sequence;
     FString PolePhase;

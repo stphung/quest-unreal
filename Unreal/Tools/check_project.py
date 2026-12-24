@@ -1,12 +1,20 @@
-"""Check the game asset inventory and report even in a pointer-only Git LFS checkout."""
+"""Validate the inputs in a shallow clone. Use --built to verify every local output too."""
+from __future__ import annotations
+
+import argparse
 from pathlib import Path
 import json
+import re
 import subprocess
 
+import build_art
+import build_figures
+import check_fittings
 import progress
 
 ROOT = progress.ROOT
 REPO = ROOT.parent
+TOOLS = ROOT / "Tools"
 
 
 def git(*args):
@@ -18,44 +26,93 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def main():
-    pin = git("rev-parse", "HEAD:QuestCore")
-    require(git("-C", "QuestCore", "rev-parse", "HEAD") == pin,
-            "Run git submodule update --init QuestCore to load the pinned rules.")
-    print(f"Quest revision {pin}")
+def check_models():
+    # Cover both the normal encounter tables and the named bosses.
+    cpp = (ROOT / "Source/Quest/Bestiary.cpp").read_text()
+    models = {name for s in re.findall(r'return\s*\{([^{}]+)\};', cpp)
+              for name in re.findall(r'TEXT\("([A-Za-z0-9]+)"\)', s)}
+    models.update(re.findall(r'\{\d+,\s*TEXT\("[^"]+"\),\s*TEXT\("([A-Za-z0-9]+)"\)\}', cpp))
+    models.update(("Rowan", "StormLeviathan"))
+    expected = build_figures.names(TOOLS)
+    require(models == expected, f"Model registry and encounter tables disagree on {sorted(models ^ expected)}")
+    steps = list(build_art.recipes("blender", "editor", "compiler"))
+    paths = [p for step in steps for p in step.outputs]
+    require(len(paths) == len(set(paths)), "Duplicate generated output")
+    exports = {p.stem for p in paths if p.suffix == ".fbx"}
+    require(exports == expected, f"Unexpected or missing FBX targets {sorted(exports ^ expected)}")
+    packages = {p for p in paths if p.suffix == ".uasset"}
+    wanted = {p for name in expected for p in build_art.packages(name)}
+    wanted.update(Path("Content") / (name + ".uasset") for name in build_art.SURFACES)
+    require(wanted == packages, f"Incorrect Unreal package targets {sorted(wanted ^ packages)}")
+    names = ["Unreal/" + p.as_posix() for p in paths]
+    ignored = subprocess.check_output(["git", "check-ignore", "--no-index", "--stdin"],
+                                      cwd=REPO, input="\n".join(names) + "\n", text=True)
+    require(set(names) == set(ignored.splitlines()), "The build would leave unignored files")
+    print(f"{len(models)} model definitions, {len(packages)} Unreal package targets, "
+          f"{len(paths)} local outputs")
+    return set(names)
 
-    project = json.loads((ROOT / "Quest.uproject").read_text())
-    require(any(m["Name"] == "Quest" and m["Type"] == "Runtime" for m in project["Modules"]),
-            "Missing Quest runtime module")
-    assets = set()
-    status = progress.check(progress.load(), assets=assets)
-    assets.add(progress.CLIPS / "Quest-Act-I.html")
-    assets.add(progress.CLIPS / "MoonlitBay-CarpAndPerch.png")
-    art = ROOT / "Art/Sculpt"
-    for name in ("Meadow", "Bestiary", "StormLeviathan", "Study"):
-        assets.add(art / (name + ".blend"))
-    meshes = set()
-    for folder in ("Figures", "Legends"):
-        for package in (ROOT / "Content" / folder).glob("*.uasset"):
-            if package.stem.endswith("_Skeleton"):
-                continue
-            meshes.add(package.stem)
-            assets.update((package, package.with_name(package.stem + "_Skeleton.uasset")))
-    exports = {f.stem for f in art.glob("*.fbx")}
-    require({"Rowan", "StormLeviathan"} <= meshes, "Missing hero or Leviathan mesh")
-    require(exports == meshes, f"Missing FBX exports {sorted(meshes - exports)}, "
-            f"missing Unreal meshes {sorted(exports - meshes)}")
-    assets.update(art / (name + ".fbx") for name in exports)
-    tracked = set(git("ls-files", "-z").split("\0"))
+
+def check_index(assets, outputs):
+    tracked = set(git("ls-files", "-z").rstrip("\0").split("\0"))
+    for name in sorted(tracked):
+        if name == "QuestCore":
+            continue
+        path = REPO / name
+        require(name not in outputs and not name.startswith((
+            "Unreal/Art/Sculpt/", "Unreal/Art/Surfaces/", "Unreal/Art/Preserved/",
+            "Unreal/Progress/Images/", "Unreal/Progress/Sources/", "Unreal/Saved/",
+            "Unreal/Bridge/target/", "Unreal/Binaries/", "Unreal/Intermediate/",
+            "Unreal/DerivedDataCache/")) and path.suffix.lower() not in (".mp4", ".zip", ".fbx", ".blend"),
+            f"Generated or archival file in source revision: {name}")
+        require(path.is_file() and not path.is_symlink(), f"Missing or redirected file {name}")
+        with path.open("rb") as stream:
+            require(not stream.read(64).startswith(b"version https://git-lfs.github.com/spec/"),
+                    f"Unexpected Git LFS pointer in {name}")
+        if path.suffix == ".py":
+            compile(path.read_bytes(), name, "exec")
     for path in sorted(assets):
         name = path.relative_to(REPO).as_posix()
         require(name in tracked and path.is_file() and path.stat().st_size > 0,
                 f"Missing, empty or untracked project file {name}")
-        if path.suffix == ".uasset":
-            with path.open("rb") as package:
-                require(package.read(4) == bytes.fromhex("c1832a9e"), f"Bad Unreal package {name}")
-    print(f"{len(exports)} model exports with matching Unreal meshes and skeletons")
-    print(f"Report inventory verified. {status}")
+
+
+def check_generated_names(outputs):
+    """A renamed model must not leave a stale asset that still loads on one Mac."""
+    for directory, pattern in ((build_art.ART / "Sculpt", "*.fbx"), (Path("Content/Figures"), "*.uasset"),
+                               (Path("Content/Legends"), "*.uasset")):
+        found = {p.relative_to(REPO).as_posix() for p in (ROOT / directory).rglob(pattern)}
+        require(not found - outputs,
+                f"Preserve unexpected assets outside the generated directories: {sorted(found - outputs)}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--built", action="store_true", help="also verify local Blender and Unreal outputs")
+    args = parser.parse_args()
+    pin = git("rev-parse", "HEAD:QuestCore")
+    require(git("-C", "QuestCore", "rev-parse", "HEAD") == pin,
+            "Run git submodule update --init QuestCore to load the pinned rules.")
+    print(f"Quest revision {pin}")
+    check_fittings.check_names()
+    project = json.loads((ROOT / "Quest.uproject").read_text())
+    require(any(m["Name"] == "Quest" and m["Type"] == "Runtime" for m in project["Modules"]),
+            "Missing Quest runtime module")
+    outputs = check_models()
+    family = ROOT / "Content/Slate/Fonts/Spectral"
+    assets = {family / "Spectral-Bold.ttf", family / "OFL.txt", ROOT / "play.sh",
+              ROOT / "Quest.uproject", ROOT / "Bridge/Cargo.lock"}
+    assets.update(build_figures.sources(TOOLS))
+    assets.update(TOOLS / name for name in (*build_art.MATERIALS, *build_art.PAINT, "equipment_atlas.py",
+                  "build_figures.py", "build_art.py", "import_generated.py", "import_sculpts.py",
+                  "check_rigs.py", "check_bindings.py", "check_fittings.py"))
+    assets.update(ROOT / "Source/Quest" / name for name in build_art.ARMORY)
+    status = progress.check(progress.load(), assets=assets)
+    check_index(assets, outputs)
+    print(status)
+    if args.built:
+        check_generated_names(outputs)
+        build_art.build(verify=True)
 
 
 if __name__ == "__main__":

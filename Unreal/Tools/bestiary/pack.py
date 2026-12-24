@@ -2,6 +2,9 @@
 follow the direction of the shoulder, jaw and haunch, including in a leap."""
 from .skin import *
 from .wild import jaw
+from .pelt import hound, ruff, elbows, brush, snout, mammoth, cleats, ash_lizard
+from .bloom import satin, tint, quill
+from .gouache import stroke, fluted, glass_eye
 
 # Coat, mane, ventral fur, exposed skin, eyes. Streaks are painted into
 # the silhouette, without a specular overlay on the fur.
@@ -67,27 +70,18 @@ def legs(m,body,coat,mane,trim,skin,heavy,hoof,scale=1.,squat=False,giant=False)
                     [14*r,23*r,22*r,14*r],coat,18,5)
             m.sweep([root,shin,shin,foot],[b+UP*10,b,u,c],
                     [14*r,16*r,12*r,9.3*r],mane,16,4)
-            m.horn(root,a+V((0,11*s,7)),a.lerp(b,.6)+V((10,14*s,0)),b+V((22,12*s,2)),10*r,trim)
+            if not squat:
+                elbows(m,root,shin,a,b,c,r,s,front,coat,mane,trim,hoof)
             if hoof:
-                m.sweep(foot,[c+UP*5,c-FRONT*2,c+V((-4,0,-8)),c+V((-6,0,-c.z+1))],
-                        [10*r,12*r,14*r,17*r],skin,16)
-                m.sweep(foot,[c,c-UP*5],[12*r,14*r],trim,16)
-                m.sweep(foot,[c+FRONT*11,c+FRONT*19-UP*11],[1.4,2],INK)
+                m.sweep(foot,[c+UP*12,c+UP*4,c+V((-2,0,-3))],[10.3,11,11.7],mane,16)
+                m.sweep(foot,[c+UP*4,c-UP*2],[12.1,13.7],trim,17)
+                cleats(m,foot,c,skin,coat)
             else:
                 m.oval(foot,c+V((-8,0,-3)),(20*r,14*r,10*r),coat,.2,18)
                 for i in (-1,0,1):
                     end=c+V((-(22-3*abs(i))*r,i*8*r,7-c.z))
                     m.oval(foot,end,(11*r,6.4*r,7*r),mane,.05,14)
                     m.horn(foot,end+UP*3,end+FRONT*10,end+FRONT*16-UP*6,3.8*r,IVORY)
-
-def mane_fur(m,bone,where,width,depth,paint,trim,bulk=1.):
-    for s,side in SIDES:
-        for k in range(4):
-            for j in range(3):
-                root=V(where)+V((j*16-k*3,(width-abs(j-1)*2)*s,depth-14*k-j*5))
-                end=V((20+j*7,(6+j)*s,-34+k*3))*bulk
-                m.sweep(bone,[root,root+end*.53+V((1,s*6,3)),root+end],
-                        [9*bulk,11*bulk,.35],trim if j==2 and k%2==0 else paint,11)
 
 def tail(m,kind,h,coat,trim,mane):
     p=[h,h+V((33,0,0)),h+V((53,0,-19)),h+V((74,0,-34)),h+V((104,0,-23)),h+V((116,0,-4))]
@@ -109,6 +103,8 @@ def tail(m,kind,h,coat,trim,mane):
             m.oval(bone,a,(r[i]+3,)*3,mane,n=14)
             m.horn(bone,a,a+UP*r[i],a+UP*r[i]*1.75-FRONT*8,7,FIRE)
     m.sweep(keys+[keys[-1]],p,r,mane if kind!='salamander' else coat,18,5)
+    if kind not in ('salamander','manticore','mammoth'):
+        brush(m,keys,p,r,coat,trim,mane)
     if kind=='manticore':
         m.pivot('Stinger',p[-1],keys[-1])
         m.oval('Stinger',p[-1],(23,18,20),coat)
@@ -123,15 +119,15 @@ def headpiece(m,kind,h,coat,mane,trim,skin,light):
         m.pivot(head,h,'Neck')
         m.oval(head,h+V((-18,0,2)),(52,49,58),coat,.07,28)
         for s,side in SIDES:
-            m.eye(head,h+V((-42,s*38,3)),s,light,.97)
+            glass_eye(m,head,h+V((-42,s*39,3)),s,light,.97,slit=False)
             m.sweep(head,[h+V((-59,33*s,5)),h+V((-42,42*s,13)),h+V((-21,43*s,21))],
                     [3,9,12],mane,16)
             m.horn(head,h+V((-27,s*24,43)),h+V((-49,30*s,41)),h+V((-64,31*s,13)),18,mane)
             b=m.pivot('Ear'+side,h+V((0,s*29,24)),head)
             m.oval(b,h+V((4,50*s,-2)),(36,18,46),mane,-.47,22)
             m.oval(b,h+V((-4,63*s,2)),(22,9,33),trim,-.36,18)
-            m.sweep(head,[h+V(p) for p in [(-43,s*28,-21),(-54,s*37,-49),(-84,47*s,-70),
-                    (-126,s*55,-59),(-143,s*54,-37),(-146,s*49,-9)]],[14,14,12,9,5,.3],IVORY,18,6)
+            fluted(m,head,[h+V(p) for p in [(-43,s*28,-21),(-54,s*37,-49),(-84,47*s,-70),
+                    (-126,s*55,-59),(-143,s*54,-37),(-146,s*49,-9)]],[14,14,12,9,5,.3],0xc48d5e,IVORY,n=21,steps=6,rings=4)
             m.sweep(head,[h+V((-48,s*31,-28)),h+V((-52,s*36,-42))],[16,17],GOLD)
         trunk=[h+V(p) for p in [(-46,0,7),(-67,0,-13),(-79,0,-53),(-89,0,-102),(-118,0,-134),(-154,0,-131),(-165,0,-106)]]
         chain=[]
@@ -145,6 +141,7 @@ def headpiece(m,kind,h,coat,mane,trim,skin,light):
                 m.sweep(bone,[root,root.lerp(b,.12)],[scale+.4,scale],0x995451 if i%2 else 0x86434b,19,1)
         m.sweep(chain+[chain[-1]],trunk,[24,23,19,16,14,11,10],0x76394a,20,6)
         m.pivot('Impact',h+V((-143,-54,-37)),head)
+        mammoth(m,h,mane,trim,coat)
         return
     hoof=kind in ('goat','ram','moose','pegasus')
     if hoof:
@@ -154,27 +151,28 @@ def headpiece(m,kind,h,coat,mane,trim,skin,light):
         m.oval(head,h+V((-64,0,-31)),(18,23,16),skin,.48,20)
         m.horn(head,h+V((-13,0,-13)),h+V((0,0,-47)),h+V((17,0,-66)),17,mane)
         for s,side in SIDES:
-            m.oval(head,h+V((-72,16*s,-25)),(7,5,5),INK)
-            m.eye(head,h+V((-31,23*s,5)),s,light,.85)
+            snout(m,h,s,skin,mane,coat,trim)
+            glass_eye(m,head,h+V((-31,23*s,5)),s,light,.85,slit=False)
             m.sweep(head,[h+V((-47,s*16,3)),h+V((-28,s*25,14)),h+V((3,s*17,28))],[2,7,13],mane)
             e=m.pivot("Ear"+side,h+V((4,17*s,17)),head)
             m.horn(e,h+V((0,s*14,14)),h+V((15,s*31,29)),h+V((24,s*42,44)),10,coat)
             if kind=='ram':
                 points=[h+V(v) for v in [(-22,16*s,18),(-20,29*s,43),(15,39*s,57),(43,41*s,35),
                         (39,44*s,-8),(5,46*s,-18),(-10,46*s,4),(6,47*s,22)]]
-                m.sweep(head,points,[15,18,18,16,13,10,6,.4],trim,18,6)
-                for i,p in enumerate(points[1:5]):
-                    m.oval(head,p,(19-i,19-i,19-i),0x9c592e,n=17)
+                fluted(m,head,points,[15,18,18,16,13,10,6,.4],0x844733,IVORY,n=21,steps=11,rings=16)
             elif kind=='goat':
-                m.horn(head,h+V((-11,16*s,24)),h+V((4,26*s,65)),h+V((51,28*s,87)),13,IVORY,15)
+                fluted(m,head,[h+V((-11,16*s,24)),h+V((4,26*s,65)),h+V((51,28*s,87))],
+                       [13,8,.35],0x684042,IVORY,n=17,steps=15,rings=8)
             elif kind=='moose':
                 a=h+V((0,15*s,19))
                 b=a+V((37,38*s,43))
-                m.sweep(head,[a,b,a+V((100,74*s,57))],[12,18,5],0xd6904f,15,5)
+                fluted(m,head,[a,b,a+V((100,74*s,57))],[12,18,5],0x814036,0xf4b75d,
+                       n=17,steps=9,rings=5)
                 for i in range(5):
                     x=-26+i*25
                     base=b+V((x*.77,x*s*.39,x*.21))
-                    m.horn(head,base,base+V((x*.76-21,16*s,29)),base+V((x*.71-36,25*s,45)),11,IVORY)
+                    fluted(m,head,[base-UP*6,base+V((x*.76-21,16*s,29)),base+V((x*.71-36,25*s,45))],
+                           [12,7,.4],0xb96e44,IVORY,n=14,steps=5,rings=3)
             else:
                 for i in range(5):
                     m.horn(head,h+V((-22+i*9,6*s,20)),h+V((5+i*13,s*13,49-i*5)),
@@ -182,10 +180,10 @@ def headpiece(m,kind,h,coat,mane,trim,skin,light):
         m.pivot('Impact',h+V((-65,0,-22)),head)
         return
     short=kind in ('lynx','bear','manticore')
-    head,chin=jaw(m,'Neck',h,coat,trim,light,snout=.79 if short else 1.17)
-    if kind!='salamander':
-        m.oval(head,h+V((-46 if short else -70,0,10)),(10,17,9),skin,.15,18)
-        m.oval(head,h+V((-8,0,3)),(24,32,30),coat,-.03,22)
+    if kind=='salamander':
+        head,chin=jaw(m,'Neck',h,coat,trim,light,snout=1.17)
+    else:
+        head,chin=hound(m,h,coat,mane,trim,skin,light,short,kind=='bear')
         for s,side in SIDES:
             a=h+V((1,s*19,19))
             e=m.pivot('Ear'+side,a,head)
@@ -195,14 +193,19 @@ def headpiece(m,kind,h,coat,mane,trim,skin,light):
             else:
                 p=a+V((12,s*6,24))
                 end=a+V((13 if kind=='lynx' else 26,11*s,47))
-                m.sweep(e,[a,p,end],[14,11,.3],mane,16,4)
-                m.sweep(e,[a+ACROSS*s*9,p+ACROSS*s*6,end-UP*8],[7,7,.3],trim,12)
+                m.sweep(e,[a,p,end],[(13,20),(10,14),.4],mane,18,5)
+                stroke(m,e,a+V((-11,s*11,1)),p+V((-7,s*13,4)),end+V((-2,s,-5)),10,
+                       tint(mane,0xaa5345,.66),trim,ACROSS*s,bend=.72)
+                stroke(m,e,a+V((-14,s*7,3)),p+V((-14,s*8,4)),end,6,coat,trim,
+                       ACROSS*s,bend=.58)
                 if kind=='lynx':m.horn(e,end-UP*11,end,end+V((8,4*s,20)),4,INK)
             for i in range(3):
                 a=h+V((-17,23*s,10-10*i))
-                m.horn(head,a,a+V((17,10*s,-6)),a+V((48,11*s,4-i*11)),10,trim if i>0 else mane)
+                stroke(m,head,a,a+V((16,19*s,-6)),a+V((38-4*i,11*s,9-i*10)),
+                       13,trim if i>0 else mane,tint(trim,IVORY,.25),ACROSS*s,bend=.8,n=8)
             if kind in ('hound','jackal','manticore','ravager'):
-                m.horn(head,h+V((0,s*27,12)),h+V((24,s*48,34)),h+V((80,s*32,56)),11,light if kind=='jackal' else IVORY)
+                fluted(m,head,[h+V((0,s*27,12)),h+V((24,s*48,34)),h+V((80,s*32,56))],
+                       [13,9,.39],skin,light if kind=='jackal' else IVORY,n=16,steps=6,rings=8)
             if kind=='griffin':
                 m.horn(head,h+V((-51,0,6)),h+V((-75,0,6)),h+V((-85,0,-19)),19,0xfda535,16)
 
@@ -236,8 +239,10 @@ def animal(m,kind):
     legs(m,'Spine',coat,mane,trim,skin,heavy,hoof,scale,squat,giant)
     headpiece(m,kind,head,coat,mane,trim,skin,light)
     tail(m,kind,root-FRONT*24+UP*14,coat,trim,mane)
-    if not squat:
-        mane_fur(m,'Neck',neck+FRONT*16,34*f,26*f,trim if kind in ('ram','griffin') else mane,coat,f)
+    if squat:
+        ash_lizard(m,coat,mane,trim)
+    else:
+        ruff(m,'Neck',neck+FRONT*16,34*f,26*f,trim if kind in ('ram','griffin') else mane,coat,f)
         # Silhouette follows the shoulder ridge. Offset the central locks
         # and overlap two short ranks to avoid a continuous straight crest.
         for i in range(9):
@@ -249,11 +254,9 @@ def animal(m,kind):
                 a=neck+V((x+s*2,s*(6+4*(i%2)),z))
                 b=a+V((9,s*(3+i%3),rise*.61))
                 c=a+V((26+(i%3)*5,s*(6+i%2),rise-3*s))
-                m.sweep('Spine', [a-UP*8,b,c],[12*f,8*f,.26],coat if (i+s)%3==0 else mane,12)
+                stroke(m,'Spine',a-UP*9,b+UP*6,c,14*f,coat if (i+s)%3==0 else mane,
+                       tint(coat,trim,.31),ACROSS*s+UP*.37,bend=.85,n=7)
     if giant:
-        for i in range(5):
-            a=head+V((-40,14*(i-2),38))
-            m.horn('Head',a,a+V((-8,0,25)),a+V((-30,0,-14+4*abs(i-2))),12,trim)
         for i in range(7):
             for s,_ in SIDES:
                 p=V((i*18-46,s*(46-5*sin(i)),height-5))
@@ -270,8 +273,9 @@ def animal(m,kind):
                     m.oval(b,base,(8,5,10),mane,.43)
                     m.oval(b,base+V((9,0,-14)),(4,6,5),mane,.2)
                 else:
-                    m.horn(b,base,base+V((9,s*6,25)),base+V((38,9*s,47-i*3)),12,
-                           trim if i%2 else light if kind in ('hound','jackal','salamander') else mane,13)
+                    fluted(m,b,[base,base+V((9,s*6,25)),base+V((38,9*s,47-i*3))],[12,9,.36],
+                           mane,trim if i%2 else light if kind in ('hound','jackal','salamander') else coat,
+                           n=12,steps=4,rings=3)
                     m.sweep(b,[base,base+V((10,5*s,-12)),base+V((18,3*s,-28))],[3,5,1],light if i%2 else trim,9)
     if kind in ('pegasus','griffin','manticore'):
         from .flight import wings

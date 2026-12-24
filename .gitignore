@@ -1,8 +1,12 @@
 .DS_Store
 __pycache__/
 *.pyc
+*.blend[0-9]*
 /Unreal/Bridge/Presentation/Cargo.lock
 /Quest-Act-I-*.zip
-*.blend[0-9]*
-/Unreal/Art/Sculpt/Config/
-/Unreal/Progress/Clips/*.log
+
+# The authored storyboard lives in Unreal/Progress.
+/Cinematics/Quest-Ignition.html
+/Cinematics/Departure*/*.mp4
+/Cinematics/Departure*/*.jpg
+/Cinematics/Departure*/*.png

@@ -1,194 +1,411 @@
-#include "MeadowMesh.h"
+#include "QuestTerrainArt.h"
 
 namespace Meadow
 {
 namespace
 {
-const Finish Sandstone(0x90867b), Slate(0x4d5264), Brass(0xffb545, .29, .65), Bark(0x4d3234);
+const Finish Sandstone(0x938773), Slate(0x4c5263), Brass(0xc29457, .43, .64), Bark(0x453236);
 const V Up(0, 0, 1), Right(0, 1, 0), Front(-1, 0, 0);
 
-void Keep(Mesh &M, V Base, double Height, double Width)
+// Tapered stone drum, corbelled parapet and three overlapping skirts of
+// weathered slate. The dark overhangs make the roofline read at 25 pixels.
+void Keep(Mesh &M, V Base, double Height, double Width, bool Banner)
 {
-    const V Top = Base + Up * Height;
-    M.Stem(Base, Top, Width, Width * .9, 0x776851, 8);
-    M.Stem(Top - Up * 16, Top, Width * .98, Width * 1.13, 0x765341, 8);
-    M.Stem(Top, Top + Up * 6, Width * 1.14, Width * 1.14, 0xc99459);
-    M.Stem(Top + Up * 6, Top + Up * (Width * 2.7), Width * 1.26, 2, 0x273243, 8);
+    const V Eave = Base + Up * Height;
+    const Finish Wall(0x9b7b59, .88, 0, .11), Tile(0x31445c, .77, .08, .07);
+    M.Stem(Base, Eave, Width * 1.07, Width * .93, Wall, 13);
+    M.Stem(Eave - Up * Width * .44, Eave, Width * .92, Width * 1.16, Wall.Shade(.66), 13);
+    M.Stem(Eave - Up * Width * .17, Eave, Width * 1.18, Width * 1.18, Wall.Shade(1.34), 13);
+    M.Stem(Eave, Eave + Up * 7, Width * 1.38, Width * 1.3, Tile.Shade(.49), 14);
+    for (int I = 0; I < 3; ++I)
+    {
+        const V A = Eave + Up * (7. + I * Width * .79);
+        M.Stem(A, A + Up * Width * .84, Width * (1.39 - I * .44), Width * (.82 - I * .39),
+               Tile.Shade(.87 + I * .15), 14);
+    }
+    // Lower buttresses, projecting sill courses and spandrels stand
+    // proud of the drum, so its lit face reads under the deep roof.
+    const Finish Trim(0xd1a463, .63, .26, .24), Reveal(0x3a3341, .85, 0., .07);
+    for (double Level : {.28, .64, .92})
+    {
+        const V Sill = Base + Up * (Height * Level);
+        const double R = Width * (1.13 - Level * .11);
+        M.Stem(Sill - Up * 5., Sill + Up * 2., R * .982, R, Level < .8 ? Wall.Shade(.69) : Trim, 15);
+        M.Stem(Sill + Up * 2., Sill + Up * 5., R, R, Wall.Shade(1.23), 15);
+    }
+    for (int J : {-1, 1})
+    {
+        const V N(-.61, .78 * J, 0.);
+        const V A = Base + N * Width;
+        M.Stem(A, Eave + N * Width - Up * 14., Width * .17, Width * .094, Wall.Shade(1.12), 7);
+        M.Stem(A + Up * Height * .36, A + Up * Height * .38, Width * .22, Width * .22, Trim, 7);
+    }
+    for (int I = 0; I < 3; ++I)
+    {
+        const V Band = Eave + Up * (8. + I * Width * .79);
+        const double R = Width * (1.405 - I * .44);
+        M.Stem(Band - Up * 2., Band + Up * 1., .94 * R, R, Tile.Shade(.51), 14);
+        M.Stem(Band + Up, Band + Up * 3., R, .95 * R, I == 0 ? Trim : Tile.Shade(1.94), 14);
+    }
     for (int I : {-1, 0, 1})
-        M.Block(Top + V(-Width * .87, I * Width * .52, -40), V(4, 4, 13), Finish(0xffaa45, 1, 0, 3.2));
-    const V Peak = Top + Up * (Width * 2.7);
-    M.Stem(Peak, Peak + Up * 32, 2, 1, Brass);
-    M.Tri(Peak + Up * 30, Peak + Up * 13, Peak + V(0, -65, 18), 0xc52926, Front);
+    {
+        const double A = I * .63;
+        const V N(-cos(A), sin(A), 0.);
+        const V P = Eave + N * (Width * .99) - Up * Width * .88;
+        M.Stem(P - Up * Width * .37, P + Up * Width * .28, Width * .131, Width * .111, Reveal, 7);
+        M.Stem(P + N * 3. - Up * Width * .24, P + N * 3. + Up * Width * .16, Width * .079, Width * .08,
+               Finish(0xffba65, .87, 0, Banner || I == 0 ? 1.62 : .59), 6);
+        M.Stem(P + N * 3. + Up * Width * .16, P + N * 3. + Up * Width * .29,
+               Width * .08, .1, Finish(0xffc47b, .91, 0., .84), 6);
+        if (Height > Width * 4.)
+        {
+            const V Slit = P - Up * Height * .31 + N * 3.;
+            M.Stem(Slit - Up * 11., Slit + Up * 9., 4.1, 3.3, Reveal, 6);
+        }
+    }
+    const V Peak = Eave + Up * (7. + Width * 2.42);
+    M.Stem(Peak, Peak + Up * 25, 3., .9, Brass);
+    if (Banner)
+    {
+        M.Oval(Peak + Up * 23, V(4, 4, 5), Brass, 8, true);
+        M.Cloth([&](double I, double J) {
+            const double T = I / 8.;
+            return Peak + V(7. * sin(T * 7.), -T * 73., 22. - J * (3.7 - 2.2 * T) + 4. * sin(T * 7.5));
+        }, 8, 6, Finish(0x9e3837, .89, 0, .18));
+    }
 }
 
 void Horizon(Mesh &M, FRandomStream &Rng)
 {
-    // Gradient sky, distant cumulus banks, then three successively darker ridges.
-    for (int I = 0; I < 96; ++I)
+    // Continue the sky wash past the original frame. A close look at a
+    // long weapon can see above the distant hills and out past both sides.
+    M.Patch(29, 40, [&](int I, int J) -> Mesh::PatchSample {
+        const double Across = I == 0 ? 21500. : I == 28 ? -21500. : (14. - I) * 407.;
+        const V P(8850., Across, J == 39 ? 5200. : -866. + J * 57.);
+        const double T = FMath::SmoothStep(-328., 625., P.Z);
+        Finish Sky = Terra::Blend(0xfad49a, 0x2864a8, T);
+        Sky = Terra::Blend(Sky, 0xfbe2ba, .29 * FMath::Max(0., 1. - FMath::Abs(P.Y - 1280.) / 3480.));
+        Sky.Glow = .94;
+        return {P, Front, Sky};
+    });
+    const Finish Pearl(0xffdea9, .98, 0., .88), Indigo(0x626c89, .98, 0., .32);
+    Terra::Cloudbank(M, {7190., -951., 131.}, 1527., 373., 1.44, Indigo, Pearl);
+    Terra::Cloudbank(M, {7050., 1271., 73.}, 1891., 216., .63, Indigo, Pearl);
+    Terra::Cloudbank(M, {6020., -1719., 221.}, 1633., 507., 3.12, Indigo, Pearl);
+    Terra::Cloudbank(M, {5671., 1512., 192.}, 749., 301., 2.17, Indigo, Pearl);
+    Terra::Cloudbank(M, {5171., 626., 183.}, 523., 69., 1.14, Indigo, Pearl);
+    M.Oval(V(6310, 941, 409), V(24, 154, 154), Finish(0xffce82, 1, 0, 6.4), 52, true);
+    // Long folds descend from the skyline. Alternating spur directions
+    // and asymmetric shoulders leave the keep clear against the light.
+    for (int L = 0; L < 4; ++L)
     {
-        Finish Sky(0x62b4eb, 1, 0, 1.36);
-        Sky.Color = FMath::Lerp(Sky.Color, Finish(0x226ddc).Color, float(I) / 110);
-        V P(9000, 0, -380 + I * 22);
-        M.Quad(P - Right * 6000, P + Right * 6000, P + Right * 6000 + Up * 23, P - Right * 6000 + Up * 23,
-               Sky, Front);
-    }
-    for (int I = 0; I < 13; I++)
-    {
-        V P(7960, Rng.FRandRange(-3600, 3600), Rng.FRandRange(480, 1360));
-        for (int J = -4; J <= 4; J++)
-        {
-            M.Oval(P + Right * J * 121, V(156, 265, Rng.FRandRange(55, 200) * (1 - .15 * abs(J))),
-                   Finish(0xffefcf, .95, 0, 1.2), 9);
-        }
-    }
-    // Broken ridgelines in successively warmer layers. Keep the valley bright
-    // behind the shoulders so the character reads even in the tree shadow.
-    for (int I = 0; I < 4; I++)
-    {
-        const double X = 6800 - I * 1050;
-        const uint32 Tints[] = {0x93afbc, 0x7194aa, 0x506893, 0x375878};
-        V Last, Foot;
-        double D = 0;
-        for (int J = -145; J <= 145; J++)
-        {
-            double Y = J * 29;
-            D = .88 * D + Rng.FRandRange(-27, 27);
-            double Z =
-                270 - I * 112 + 142 * sin(J * .079 + I * 3.28) + 69 * cos(J * .17 + I) + D + abs(Y) * .055;
-            V A(X, Y, Z), B(X - 350, Y, -450);
-            if (J > -145)
+        const double X = 6740. - L * 1050.;
+        constexpr uint32 Dye[] = {0x8fa5b4, 0x728c9e, 0x576e84, 0x374f65};
+        auto Summit = [L](double Y) {
+            const double T = Y * .0023 + L * 1.87;
+            return 137. - L * 83. + 103. * sin(T) + 44. * cos(1.77 * T) + 18. * sin(5.9 * T + L) +
+                   9. * cos(T * 14.6) + .11 * FMath::Abs(Y) - 105. * exp(-Y * Y * .00000167);
+        };
+        M.Patch(275, 5, [&](int I, int J) -> Mesh::PatchSample {
+            const double Y = (I - 137) * (X + 1550.) * .003;
+            const double T = J * .25;
+            const double Slope = (Summit(Y - 51.) - Summit(Y + 51.)) / 102.;
+            const double Ridge = Summit(Y);
+            const V Point(X - 254. * T + 42. * cos(Y * .006), Y + 115. * T,
+                          Ridge - T * (817. + Ridge * .54));
+            const V N = V(-1., .34 * Slope, .21).GetSafeNormal();
+            Finish Rock = Terra::Blend(Dye[L], 0x9db1be, .36 * T);
+            Rock.Glow = .22;
+            return {Point, N, Rock.Shade(1. - .24 * Slope * (1. - T))};
+        });
+        if (L > 1)
+            for (int I = 0; I < 173; ++I)
             {
-                M.Quad(Last, A, B, Foot, Finish(Tints[I], .88, 0, .21), Front);
-                if (I > 1 && J % 2 == 0)
-                    M.Stem(A - Up * 44, A + Up * Rng.RandRange(22, 102), 29, 1, Tints[I], 5);
+                const double Y = Rng.FRandRange(-2240., 2240.);
+                const V Foot(X + 112., Y, Summit(Y) - 32.);
+                const double Height = Rng.FRandRange(40., 121.);
+                M.Tri(Foot - Right * 21., Foot + Right * 21., Foot + Up * Height, Dye[L], Front);
             }
-            Last = A;
-            Foot = B;
+    }
+
+    // The keep occupies the gap between the HUD panels and the two
+    // silhouettes. A diagonal arched causeway leads the eye back to it.
+    const V Crag(2820, 68, -216);
+    for (int I = 0; I < 16; ++I)
+    {
+        const double Y = Rng.FRandRange(-321., 262.);
+        const V P = Crag + V(Rng.FRandRange(-111., 163.), Y, 131. - FMath::Abs(Y) * .33);
+        Terra::Outcrop(M, P, V(164., 139., 201.), 0x596676, .27);
+    }
+    M.Block(Crag + Up * 257, V(125, 167, 63), 0x7c6956);
+    Keep(M, Crag + Up * 234, 252, 54, true);
+    Keep(M, Crag + V(28, -96, 180), 210, 37, false);
+    Keep(M, Crag + V(-74, 86, 180), 198, 46, true);
+    Keep(M, Crag + V(-97, -183, 157), 153, 31, true);
+    Keep(M, Crag + V(-100, 169, 149), 128, 34, false);
+    Keep(M, Crag + V(-153, -48, 165), 148, 39, false);
+    Keep(M, Crag + V(60, 62, 207), 301, 29, false);
+    // A curtain wall planted into the rock, a recessed arched entrance
+    // and a red standard that repeats the traveler's scarf at a distance.
+    const V Gate(2490., 34., -56.);
+    const Finish Stone(0x8b755f, .86, 0., .14), Gold(0xe0a854, .63, .22, .32);
+    M.Block(Gate, V(31., 169., 113.), Stone.Shade(.84));
+    M.Block(Gate + Front * 4. + Up * 97., V(36., 176., 9.), 0x584859);
+    M.Block(Gate + Up * 109., V(42., 176., 5.), Stone.Shade(1.28));
+    for (int K = -6; K <= 6; ++K)
+        M.Block(Gate + V(-29., K * 26., 123.), V(9., 8., 11.), Stone);
+    const V Door = Gate + Front * 35. + Up * 26.;
+    const Finish Interior(0x292237, .96, 0., .05);
+    M.Block(Door - Up * 36., V(5., 36., 41.), Interior);
+    M.Oval(Door + Up * 3., V(5., 36., 36.), Interior, 18, true);
+    for (int S : {-1, 1})
+    {
+        const V Frame = Door + Right * (41. * S);
+        M.Block(Frame - Up * 39., V(7., 7., 42.), Stone.Shade(1.43));
+        const V Wing = Door + V(-11., 136. * S, -99.);
+        Keep(M, Wing, S < 0 ? 211. : 184., S < 0 ? 31. : 29., S > 0);
+        const V Banner = Door + V(-7., 76. * S, 72.);
+        M.Block(Banner - Up * 44., V(3., 13., 45.), 0x923a33);
+        M.Block(Banner, V(4., 18., 3.), Gold);
+        M.Tri(Banner + V(-6., 0., -26.), Banner + V(-6., 9., -43.), Banner + V(-6., -9., -43.), Gold, Front);
+        M.Stem(Frame + Right * 16. * S - Up * 14., Frame + Right * 16. * S + Up * 4., 4.1, 5.2,
+               Finish(0xffb14f, .9, 0, 1.74), 7);
+    }
+    for (int K = 0; K < 11; ++K)
+    {
+        const double A = (K + .5) * UE_DOUBLE_PI / 11.;
+        M.Block(Door + V(0., cos(A), sin(A)) * 42., V(8., K == 5 ? 11. : 7., 6.4),
+                K == 5 ? Gold : Stone.Shade(1.26), FRotator(0., 0., -FMath::RadiansToDegrees(A)));
+    }
+    for (int I = 0; I < 6; ++I)
+    {
+        const V A(2572. - 22. * I, 195. + 101. * I, 131. - 8. * I);
+        M.Block(A - Up * 111., V(25., 13., 111.), 0x635658);
+        M.Block(A + V(-11., 50., -14.), V(29., 54., 9.), 0x7e6952, FRotator(0., 0., 4.5));
+        M.Block(A + V(-15., 50., -2.), V(31., 54., 4.), Gold, FRotator(0., 0., 4.5));
+        M.Block(A + Up * 6., V(26., 9., 14.), Stone.Shade(.82));
+        for (int K = 0; K < 11; ++K)
+        {
+            const double T = (K + .5) * UE_DOUBLE_PI / 11.;
+            const V Mid = A + V(-11., 50. + 43. * cos(T), -61. + 43. * sin(T));
+            M.Block(Mid, V(31., 7.2, 7.4), Stone.Shade(K % 2 ? .78 : 1.21),
+                    FRotator(0., 0., -FMath::RadiansToDegrees(T)));
         }
     }
-    // The setting sun is emissive and sits beyond the nearer ridges.
-    M.Oval(V(6080, 850, 389), V(25, 156, 156), Finish(0xffca68, 1, 0, 24), 44, true);
-    V Crag(2870, -231, -185);
-    for (int I = 0; I < 32; I++)
+    for (int I = 0; I < 6; ++I)
     {
-        V P = Crag + V(Rng.FRandRange(-260, 260), Rng.FRandRange(-510, 510), -95);
-        double H = 331 - .32 * abs(P.Y - Crag.Y) + Rng.RandRange(-48, 38);
-        M.Stem(P, P + Up * H, 202, 103, 0x4e6170, 7);
-        M.Oval(P + Up * H, V(124, 127, 32), 0x75803f, 8);
-    }
-    M.Block(Crag + Up * 248, V(80, 160, 59), 0x5f5d57);
-    Keep(M, Crag + Up * 218, 240, 48);
-    Keep(M, Crag + V(22, -75, 200), 182, 30);
-    Keep(M, Crag + V(-67, 76, 195), 167, 40);
-    Keep(M, Crag + V(-80, -162, 149), 154, 30);
-    Keep(M, Crag + V(-70, 169, 150), 123, 31);
-    for (int I = 0; I < 16; I++)
-    {
-        V A = Crag + V(Rng.RandRange(-130, 50), Rng.RandRange(-215, 225), 108);
-        Keep(M, A, Rng.RandRange(65, 150), Rng.RandRange(10, 23));
-    }
-    Keep(M, Crag + V(70, 65, 218), 304, 37);
-    for (int I = 0; I < 10; I++)
-    {
-        V A = Crag + V(-170, 202 + I * 84, 205 - 10 * I);
-        M.Block(A - Up * 142, V(21, 15, 142), 0x625751);
-        M.Block(A - Up * 11, V(24, 45, 13), 0x5c5450);
+        const V P(1730, 217 + I * 34, 221 + Rng.RandRange(7, 64));
         for (int S : {-1, 1})
-            M.Stem(A - Up * 60, A + V(0, S * 43, -13), 13, 10, 0x625751);
-    }
-    for (int I = -3; I <= 3; I++)
-        M.Block(Crag + V(-80, 42 * I, 311), V(9, 11, 14), 0xc8b392);
-    for (int I = 0; I < 5; I++)
-    {
-        V P(1740, 60 + I * 41, 221 + Rng.RandRange(0, 76));
-        for (int S : {-1, 1})
-            M.Tri(P, P + V(0, 12 * S, 12), P + V(0, 26 * S, 10), 0x344457, Front);
+            M.Tri(P, P + V(0, 9 * S, 8), P + V(0, 17 * S, 7 + I % 3), 0x364657, Front);
     }
 }
 
 double Terrain(double X, double Y)
 {
-    if (X < 0)
-        return -.006 * X + .000032 * X * X + 6 * sin(Y * .022);
-    const double Ridge = 45 * sin(Y * .007 + X * .003) + 26 * sin(Y * .013 - X * .006) +
-                         18 * cos(Y * .0034 + X * .013) + .048 * abs(Y);
-    return FMath::Clamp((X - 130) / 480, 0., 1.) * Ridge;
+    if (X < 130.)
+        return FMath::SmoothStep(123., 345., -X) * (8. + 4. * sin(Y * .019));
+    auto Knoll = [X, Y](double A, double B, double Depth, double Width) {
+        const double U = (X - A) / Depth, W = (Y - B + .26 * (X - A)) / Width;
+        return exp(-U * U - W * W);
+    };
+    const double Bank = 22. * Knoll(321., -342., 146., 191.) + 17. * Knoll(476., 392., 162., 269.);
+    const double Hillside = 141. * Knoll(1275., -734., 512., 624.) +
+                            92. * Knoll(1587., 463., 463., 474.) +
+                            119. * Knoll(1197., 1012., 418., 462.) +
+                            72. * Knoll(822., -244., 285., 412.) -
+                            67. * Knoll(1390., -91., 528., 432.);
+    const double Wash = 6. * sin(Y * .009 + X * .016) + 4.2 * sin(Y * .017 - X * .007);
+    return FMath::SmoothStep(130., 437., X) * (Bank + Wash + Hillside - 88. * FMath::SmoothStep(1700., 2720., X));
 }
 
+// Layer loose sprays of needles over the broad shadow underneath each
+// branch. Their silhouette receives most of the detail on nearby trees.
 void Fir(Mesh &M, V P, double H, FRandomStream &Rng)
 {
-    FRandomStream Detail(Rng.RandRange(3, 150000));
-    M.Stem(P, P + Up * H, H * .022, H * .003, Bark, 6);
-    Finish Needles(Detail.FRand() > .53 ? 0x203e40 : 0x317149);
-    for (int I = 0; I < 41; I++)
+    const double Lean = Rng.FRandRange(-.09, .12);
+    const double Depth = FMath::SmoothStep(472., 1730., P.X);
+    Finish Needles = Terra::Blend(0x193b39, 0x4a7169, Depth + Rng.FRandRange(-.1, .12));
+    const int Sprays = H > 204. ? 32 : H < 92. ? 13 : 19;
+    Terra::Conifer(M, P, (Up + Right * Lean) * H, Needles, false, Rng, Sprays);
+}
+
+// A mass of leaves is painted in three planes. The sprays share the
+// outer contour of the parent bough, so sunlit tips grow out of shade.
+void OakCrown(Mesh &M, V P, V Size, double Key, bool Ivy = false)
+{
+    const Finish Pool(0x234638, .93, .0, .16), Light(0x87a84d, .93, .0, .27);
+    const Finish Shadow(0x173e42, .91, .0, .19), Gold(0xc6bd5c, .97, 0., .32);
+    const double Warm = .19 + .11 * cos(Key * 1.79);
+    const auto First = M.FirstVertex();
+    Terra::Canopy(M, P, Size, Terra::Blend(Pool, Light, Warm), .27 * sin(Key));
+    for (int I = 0; I < 4; ++I)
     {
-        double T = .15 + .84 * I / 40.;
-        V A = P + Up * H * T;
-        double Angle = I * 2.4;
-        V Out(cos(Angle), sin(Angle), 0), Side = Out ^ Up;
-        double Length = H * (1.08 - T) * Detail.FRandRange(.14, .31);
-        V B = A + Out * Length - Up * Length * .48;
-        for (int J = -1; J <= 1; J += 2)
+        const double A = I * 1.53 + Key;
+        const V Off(-.49 - .14 * sin(A), .67 * cos(A), .61 * sin(A));
+        const V Root = P + Off * Size;
+        const double Lit = FMath::SmoothStep(-.61, .91, .74 * Off.Z + .39 * Off.Y);
+        const Finish Tone = Terra::Blend(Shadow, Light, .073 + .49 * Lit);
+        if (I % 2 == 0)
+            Terra::Canopy(M, Root, Size * V(.62, .54, .61), Tone, .33 * cos(A));
+        const V Limb = Root + Front * (Size.X * .32);
+        for (int K = 0; K < 4; ++K)
         {
-            V C = A + (Out * .47 + Side * .47 * J - Up * .8) * Length;
-            M.Tri(A + Up * Length * .46, C, B, Needles.Shade(.72 + T * .7), Out + Up);
-            M.Tri(A - Up * Length * .15, C, B, Needles.Shade(.53), Out);
-            for (int K = 0; K < 4; K++)
-            {
-                V Tip = FMath::Lerp(B, C, K * .24);
-                M.Tri(A + Up * .2 * Length, Tip, Tip + (Out * .3 - Up * .33 + Side * .18 * J) * Length,
-                      Needles, Out + Up);
-            }
+            const double Angle = Key + K * 1.84 + .31 * I;
+            const double Reach = Size.Z * (.47 + .18 * sin(3.1 * Angle));
+            const V Foot = Limb + Size * V(-.08, .25 * sin(Angle), .22 * cos(Angle));
+            const V End = V(-.42, sin(Angle) + .29 * Off.Y,
+                            .69 * cos(Angle) + .57 * Off.Z - (Ivy ? .91 : .34)) * Reach;
+            const Finish Pigment = Terra::Blend(Tone, Gold, .24 * Lit * (.5 + .45 * sin(Angle * 3.3)));
+            Terra::Broadleaf(M, Foot, End, FMath::Min(6.7, Reach * .46), 2.6 * cos(Angle), Pigment);
+        }
+    }
+    M.Breeze(First, P.Z, -Size.Z * 1.47, Ivy ? 4.3 : 5.6);
+    M.Breeze(First, P.Z, Size.Z * 1.23, 4.4);
+}
+
+void OldOak(Mesh &M, V P, FRandomStream &Rng)
+{
+    auto Core = [&](double T) {
+        return P + V(24. * sin(T * 3.), 58. - 47. * sin(T * 5.1) + 19. * T * T, 417. * T - 39.);
+    };
+    const Finish Dark(0x372e3d, .9, .0, .16), Sun(0x986846, .86, .0, .23);
+    auto BarkPoint = [&](double T, double A) {
+        const double Angle = A + .13 * sin(T * 7.1);
+        const double Furrow = .12 * cos(Angle * 7. + T * 2.3) + .089 * sin(Angle * 4. - T);
+        const double R = (81. - 48. * T + 56. * exp(-11. * T)) * (1. + Furrow);
+        return Core(T) + V(cos(Angle), sin(Angle), .0) * R;
+    };
+    M.Patch(57, 29, [&](int I, int J) -> Mesh::PatchSample {
+        const double T = J / 28., A = (I % 56) * UE_DOUBLE_PI * 2. / 56.;
+        const V Q = BarkPoint(T, A);
+        const V Around = BarkPoint(T, A + .021) - BarkPoint(T, A - .021);
+        const V Vertical = BarkPoint(T + .011, A) - BarkPoint(T - .011, A);
+        const V N = (Around ^ Vertical).GetSafeNormal();
+        const double Ridge = cos(7. * A + 2. * T + .91 * sin(T * 7.1));
+        const double Grain = .31 * Ridge + .16 * sin(17. * A + .86 * cos(17. * T));
+        const double Warm = FMath::SmoothStep(-.51, .81, .47 * N.Y + .24 * T + Grain);
+        const Finish Wood = Terra::Blend(Dark, Sun, Warm * .69);
+        const double Lichen = (1. - FMath::SmoothStep(.08, .24, T)) * (.39 + .31 * sin(A * 5. + T * 8.));
+        return {Q, N, Terra::Blend(Wood, 0x52634a, Lichen).Shade(.87 + .51 * Grain)};
+    });
+    // Bury both ends of the buttresses. Their high ends merge into the
+    // bole, instead of showing open circular cuts against the clearing.
+    for (int I = 0; I < 7; ++I)
+    {
+        const double A = I * UE_DOUBLE_PI * 2. / 7.;
+        const V N(cos(A), sin(A), 0.);
+        const V Root = Core(.391 + .04 * sin(3.1 * I));
+        const V Ground = Core(.076) + N * (173. + 43. * cos(3.1 * I));
+        Terra::Limb(M, Root + N * 14., Core(.118) + N * 94., Ground - Up * 3., 36., 4., Bark);
+    }
+    for (int I = 0; I < 7; ++I)
+    {
+        const double U = I / 6.;
+        const V Base = Core(.34 + U * .363);
+        const V Bend = Base + V(-61. + 44. * sin(I * 3.73), 79. + 75. * U, 68. + 46. * sin(2.1 * I));
+        const V Tip = Bend + V(-9., 66. + 101. * U, Rng.FRandRange(36., 103.));
+        Terra::Limb(M, Base, Bend, Tip, 28. - U * 13., 7., Bark);
+        for (int J = 0; J < 4; ++J)
+        {
+            const double T = .39 + J * .198;
+            const V A = Terra::BendPoint(Base, Bend, Tip, T);
+            const V B = A + V(Rng.FRandRange(-47., 32.), Rng.FRandRange(21., 79.),
+                              Rng.FRandRange(-14., 67.) + (J % 2 ? -14. : 29.));
+            Terra::Limb(M, A, A + V(6., 21., -7.), B, 8.4, 2.1, Bark);
+            const V Size = V(36., 53., 35.) * Rng.FRandRange(.76, 1.15);
+            OakCrown(M, B, Size, I * 2.13 + J * 1.67);
         }
     }
 }
-void OldOak(Mesh &M, V P, FRandomStream &Rng)
+
+double TrailCenter(double X)
 {
-    const V Bend = P + V(10, -58, 230), Crown = Bend + V(0, 136, 170);
-    M.Stem(P - Up * 42, Bend, 86, 56, Bark, 11);
-    M.Stem(Bend, Crown, 57, 33, Bark, 10);
-    for (int I = 0; I < 9; ++I)
+    const double T = FMath::Max(0., (X - 406.) / 1716.);
+    const double Bend = 147. * sin(8.7 * T + .1) + 31. * cos(15.3 * T) - 97. + T * 217.;
+    const double Close = -7. - 73. * FMath::SmoothStep(96., 374., X);
+    return FMath::Lerp(Close, FMath::Lerp(Bend, 29., FMath::SmoothStep(.76, .99, T)),
+                       FMath::SmoothStep(278., 431., X));
+}
+
+double HalfTrail(double X)
+{
+    const double Verge = 57. * (1. - FMath::SmoothStep(73., 438., X));
+    const double Rough = 1.7 * sin(X * .032) + 2.1 * sin(X * .016);
+    return 34. + Verge - 14. * FMath::SmoothStep(398., 2220., X) + Rough;
+}
+
+void FieldRoad(Mesh &M, FRandomStream &Rng)
+{
+    // The spur turns off the battle lane and winds up towards the keep.
+    // Both shoulders follow the actual meadow profile and soften at the
+    // fork so there is no raised lip across the walkable path.
+    M.Patch(133, 9, [](int I, int J) -> Mesh::PatchSample {
+        const double X = 76. + I * 17.;
+        const double Y = TrailCenter(X) + (J - 4) * .25 * HalfTrail(X);
+        const double Shoulder = FMath::SmoothStep(2., 4.1, FMath::Abs(J - 4.));
+        const double Far = FMath::SmoothStep(363., 1575., X);
+        const Finish Earth = Terra::Blend(0x957647, 0xc5af7d, .21 + .62 * Far);
+        const Finish Sod = Terra::Blend(0x577348, 0x88965d, FMath::SmoothStep(151., 555., X));
+        Finish Dye = Terra::Blend(Earth, Sod, Shoulder * .97 + Far * .12);
+        Dye = Terra::Blend(0x916f42, Dye, FMath::SmoothStep(72., 153., X));
+        const double Rut = .972 + .051 * sin(.076 * X + .14 * Y) + .05 * cos(.021 * X - .067 * Y);
+        const V N(Terrain(X - 4., Y) - Terrain(X + 4., Y), Terrain(X, Y - 4.) - Terrain(X, Y + 4.), 8.);
+        const double Z = Terrain(X, Y) - 2.46 + .83 * FMath::SmoothStep(113., 407., X);
+        return {V(X, Y, Z), N.GetSafeNormal(), Dye.Shade(Rut)};
+    });
+    for (int I = 0; I < 21; ++I)
     {
-        double A = I * UE_DOUBLE_PI * 2 / 9;
-        V N(cos(A), sin(A), 0);
-        M.Stem(P + Up * 94 + N * 45, P + N * 178, 35, 3, Bark, 6);
+        const double X = 493. + I * 65.;
+        const double Y = TrailCenter(X) +
+                         (I % 2 ? -1. : 1.) * Rng.FRandRange(94., 171.);
+        if (I % 5 == 1 || FMath::Abs(Y) < 136.)
+            continue;
+        const V P(X, Y, Terrain(X, Y));
+        const double H = Rng.FRandRange(21., 51.);
+        Fir(M, P - Up * 12., 1.36 * H, Rng);
+        if (I % 2)
+            Fir(M, P + Right * 26. - Up * 8., 1.15 * H, Rng);
     }
-    for (int I = -3; I <= 3; I++)
-    {
-        V Start = I > 0 ? Crown : Bend;
-        V Fork = Start + V(Rng.RandRange(-90, 100), I * 50, Rng.RandRange(38, 156));
-        V Tip = Fork + V(0, I * 19, Rng.RandRange(53, 121));
-        M.Stem(Start, Fork, 37, 17, Bark);
-        M.Stem(Fork, Tip, 18, 5, Bark);
-        for (int J = 0; J < 17; J++)
+}
+
+void MeadowVerge(Mesh &M, FRandomStream &Rng)
+{
+    // Flattened, overlapping shoulder stones with a worn trough between
+    // them. Leave the combat floor at z = -3 for the soles and shadow.
+    for (int S : {-1, 1})
+        for (int I = 0; I < 31; ++I)
         {
-            V B = Tip + V(Rng.RandRange(-88, 72), Rng.RandRange(-126, 126), Rng.RandRange(-51, 74));
-            const uint32 Palette[] = {0x2d7031, 0x429536, 0x7da137, 0x99c842, 0x96b73c};
-            M.Oval(B, V(49, 59, 47) * Rng.FRandRange(.55, 1.24), Palette[Rng.RandRange(0, 4)], 7);
+            const double Y = (I - 15) * 37. + Rng.FRandRange(-9., 9.);
+            const double X = S * (124. + 16. * sin(Y * .018)) - 19. + Rng.FRandRange(-12., 13.);
+            if (I % 7 == 2 || (S < 0 && FMath::Abs(Y) < 225.) ||
+                (S > 0 && FMath::Abs(Y - TrailCenter(X)) < HalfTrail(X)))
+                continue;
+            const V P(X, Y, Terrain(X, Y) - 4.);
+            const double R = Rng.FRandRange(8., 25.);
+            Terra::Outcrop(M, P, V(R * .7, R, R * .43), Terra::Blend(0x826348, 0x5e5860, Rng.FRand()),
+                           S > 0 ? .19 : .07);
+        }
+    for (int I = 0; I < 87; ++I)
+    {
+        const double Y = Rng.FRandRange(-550., 555.);
+        const double X = Rng.FRandRange(-139., 125.);
+        for (int J = 0; J < 4; ++J)
+        {
+            const double R = Rng.FRandRange(1.1, 5.1);
+            const V P(X + Rng.FRandRange(-11., 15.), Y + Rng.FRandRange(-23., 19.), -3.47);
+            Terra::Outcrop(M, P, V(R * .61, R, R * .42), Terra::Blend(0x705748, 0xb0925d, Rng.FRand()));
         }
     }
-    // Break the silhouette into sprays of amber leaves against the sky.
-    FRandomStream Leaves(177);
-    for (int J = 0; J < 7; J++)
+    for (int I = 0; I < 119; ++I)
     {
-        V Tip = Crown + V(-85, 72 + J * 33, Leaves.FRandRange(-69, 27));
-        V BendTip = FMath::Lerp(Crown, Tip, .62) + Up * Leaves.FRandRange(-26, 18);
-        M.Stem(Crown, BendTip, 12, 6, Bark);
-        M.Stem(BendTip, Tip, 6, 1, Bark);
-        for (int I = 0; I < 13; I++)
-        {
-            V A = FMath::Lerp(BendTip, Tip, I / 13.);
-            V B = A + V(Leaves.FRandRange(-18, 18), Leaves.FRandRange(21, 78), Leaves.FRandRange(-55, 29));
-            M.Stem(A, B, 1.5, .2, Bark, 4);
-            for (int K = 0; K < 17; K++)
-            {
-                V L =
-                    B + V(Leaves.FRandRange(-18, 18), Leaves.FRandRange(-28, 30), Leaves.FRandRange(-13, 13));
-                V D(0, Leaves.FRandRange(-13, 21), Leaves.FRandRange(-19, 3)), T = (D ^ Front) * .29;
-                M.Quad(L, L + D * .51 + T, L + D, L + D * .46 - T,
-                       Finish(K % 3 ? 0x408431 : 0xb5ca36, .8, 0, .18), Front);
-            }
-        }
+        const double Y = Rng.FRandRange(-595., 595.);
+        const double X = Rng.FRandRange(-214., 110.);
+        const V P(X, Y, Terrain(X, Y) - 2.67);
+        const double R = Rng.FRandRange(2., 7.);
+        const V Grain(0., Rng.FRandRange(8., 36.), .04);
+        if (X > -136.)
+            M.Quad(P - Grain, P + V(R, 0., 0.), P + Grain, P + V(-R * .48, 0., .05),
+                   Finish(I % 3 ? 0x8d714c : 0xc3a56e).Shade(.9), Up);
     }
 }
 
@@ -203,11 +420,10 @@ void Arch(Mesh &M, V P, FRandomStream &Rng)
             M.Block(A + Up * (I * 43 + 20), V(R, R, 20.9), Sandstone.Shade(Rng.FRandRange(.65, 1.1)),
                     FRotator(0, Rng.FRandRange(-3, 3), 0));
         }
-        for (int I = 0; I < 24; I++)
+        for (int I = 0; I < 13; I++)
         {
             V B = A + V(Rng.RandRange(-92, 92), Rng.RandRange(-87, 84), 10);
-            M.Oval(B, V(51, 46, 38) * Rng.FRandRange(.3, 1.2), Slate, 7);
-            M.Oval(B + Up * 22, V(43, 37, 18), 0x595836, 6);
+            Terra::Outcrop(M, B, V(51, 46, 42) * Rng.FRandRange(.46, 1.18), Slate, .61);
         }
     }
     V C = P + Up * 258;
@@ -217,13 +433,22 @@ void Arch(Mesh &M, V P, FRandomStream &Rng)
         V N(0, cos(A), sin(A));
         M.Block(C + N * 155, V(49, 45, 18), Sandstone.Shade(Rng.FRandRange(.65, 1.1)),
                 FRotator(0, 0, -FMath::RadiansToDegrees(A)));
-        M.Oval(C + N * 197, V(61, 38, 26), 0x53592e, 7);
+        const V Coping = C + N * 185.;
+        Terra::Outcrop(M, Coping, V(54, 41, 25), 0x5a674a, .61);
+        if (I > 6)
+            OakCrown(M, Coping + V(-49., -9., 11.), V(29., 46., 31.), 2.3 * I, true);
         if (I % 2)
         {
             V B = C + N * 199 + Front * 54;
+            const auto First = M.FirstVertex();
             const int Count = Rng.RandRange(5, 21);
-            for (int J = 0; J < Count; J++)
-                M.Oval(B + V(0, 7 * sin(J * .6), -J * 6), V(8, 16, 10) * (1. - J * .034), 0x345e23, 5);
+            for (int J = 0; J < Count; ++J)
+            {
+                const V A0 = B + V(-4., 7. * sin(J * .6), -J * 6.);
+                const V Axis(-2., 11. * sin(2.41 * J), -12. - 4. * cos(4.27 * I));
+                Terra::Broadleaf(M, A0, Axis, 6.2, 1.86, Finish(0x5b863a, .94, .0, .22));
+            }
+            M.Breeze(First, B.Z, -Count * 6., 3.8);
         }
     }
     // Taller broken buttresses and the creepers clinging to the old stone.
@@ -237,28 +462,36 @@ void Arch(Mesh &M, V P, FRandomStream &Rng)
             for (int I : {32, 63, 201, 231})
                 M.Stem(Edge + Up * I, Edge + Up * (I + 7), 14, 14, Brass.Shade(.51));
         }
-        for (int J = 0; J < 20; J++)
+        for (int J = 0; J < 13; J++)
         {
             V B = Foot + V(Rng.RandRange(-40, -22), Rng.RandRange(-70, 67), Rng.RandRange(246, 380));
+            const double RootZ = B.Z;
+            const auto First = M.FirstVertex();
             int Len = Rng.RandRange(4, 28);
             for (int I = 0; I < Len; I++)
             {
                 V D = B + V(0, 2 * sin(I * .55), -6);
                 M.Stem(B, D, .95, .96, Bark, 4);
                 V Sprig = D + V(-2, (I % 2 ? 1 : -1) * Rng.FRandRange(5, 13), -8);
-                M.Quad(B, D, Sprig, D + V(-1, (I % 2 ? 6 : -6), 3), I % 3 ? 0x546032 : 0x9b7e35, Front);
+                const Finish Paint = Terra::Blend(Finish(0x2b543b, .92, .0, .19), Finish(0x9da047, .95, .0, .26),
+                                                   .46 + .39 * sin(J * 2.64 + I * .71));
+                Terra::Broadleaf(M, B, Sprig - B, 5.3, I % 2 ? -1.7 : 1.7, Paint);
                 B = D;
             }
+            M.Breeze(First, RootZ, -6. * Len, 5.7);
         }
     }
     // A split-tail standard on the near pier.
     const V A = P + V(-68, -155, 256);
     M.Stem(A - Right * 56, A + Right * 56, 3, 3, Brass);
-    auto Point = [A](double Y, double Z) { return A + V(-5 * sin(Z * .07), Y, -Z); };
+    auto Point = [A](double Y, double Z) {
+        return A + V(-3.9 * sin(Z * .054 + Y * .14), Y + 7. * sin(Z * .018), -Z);
+    };
+    const auto Flag = M.FirstVertex();
+    M.Cloth([&](double I, double J) { return Point(I * 6. - 36., J * 6.); }, 12, 20, 0x751e2d);
     for (int I = 0; I < 12; I++)
     {
         const int Z = I * 10;
-        M.Quad(Point(-36, Z), Point(36, Z), Point(36, Z + 10), Point(-36, Z + 10), 0x721b1f, Front);
         for (int S : {-1, 1})
             M.Stem(Point(S * 31, Z) + Front, Point(S * 31, Z + 10) + Front, 1.5, 1.5, Brass, 4);
     }
@@ -269,12 +502,22 @@ void Arch(Mesh &M, V P, FRandomStream &Rng)
             M.Stem(A + V(-10, 18 * S, -63), A + V(-10, 0, -63 + 33 * T), 2, 2, Brass, 4);
     }
     M.Oval(A + V(-11, 0, -63), V(4, 7, 12), Brass, 6);
+    M.Breeze(Flag, A.Z, -162., 7.3);
     // An iron lantern on the old stone pier.
     V Lamp(226, 412, 178);
     M.Stem(Lamp + Up * 58, Lamp + Up * 22, 1.4, 1.4, Bark);
     M.Stem(Lamp + Up * 58, Lamp + Up * 58 - Front * 72, 3, 3, Bark);
-    M.Stem(Lamp - Up * 16, Lamp + Up * 12, 10, 13, Finish(0xffae40, .4, 0, 1.8), 6);
-    M.Stem(Lamp + Up * 12, Lamp + Up * 27, 18, 2, Slate, 6);
+    M.Patch(13, 6, [&](int I, int J) -> Mesh::PatchSample {
+        const double U = J / 5., A0 = (I % 12) * UE_DOUBLE_PI / 6.;
+        const V N(cos(A0), sin(A0), -.13);
+        const double Gleam = sin(UE_DOUBLE_PI * U) * (.81 + .19 * cos(3. * A0));
+        const Finish Glass = Terra::Blend(Finish(0xd96326, .79, 0., .87),
+                                          Finish(0xffdb81, .79, 0., 1.68), Gleam);
+        return {Lamp + V(N.X, N.Y, 0.) * (10. + 3. * U) + Up * (28. * U - 16.), N.GetSafeNormal(), Glass};
+    });
+    M.Stem(Lamp - Up * 17., Lamp - Up * 14., 14., 12., Brass, 12);
+    M.Stem(Lamp + Up * 11., Lamp + Up * 13., 16., 18., Brass, 12);
+    M.Stem(Lamp + Up * 12, Lamp + Up * 27, 18, 2, Slate, 12);
     M.Stem(Lamp - Up * 23, Lamp - Up * 16, 3, 14, Brass.Shade(.6), 6);
     for (int I = 0; I < 6; I++)
     {
@@ -285,6 +528,7 @@ void Arch(Mesh &M, V P, FRandomStream &Rng)
 
 void Wildflower(Mesh &M, V P, double Height, Finish Dye, FRandomStream &Rng)
 {
+    const auto First = M.FirstVertex();
     V N(-.78, Rng.FRandRange(-.6, .6), .74);
     N.Normalize();
     V A, B;
@@ -295,87 +539,185 @@ void Wildflower(Mesh &M, V P, double Height, Finish Dye, FRandomStream &Rng)
     for (int J = 0; J < 6; J++)
     {
         V U = A * cos(J * 1.047) + B * sin(J * 1.047), W = U ^ N;
-        V Tip = Head + U * (Height * .18) + N;
+        V Tip = Head + U * (Height * .157) + N;
         M.Quad(Head, Tip + W * 2, Tip + U * 1.7, Tip - W * 2, Dye, N);
     }
+    M.Breeze(First, P.Z, Height, FMath::Min(6.8, Height * .15));
 }
+
+// Short stems in separate root clumps lead the eye along the bend. The
+// blooms behind the fighting line are smaller and quieter than the ones
+// under the arch. Leave the space above them free for blade silhouettes.
+void TrailFlowers(Mesh &M)
+{
+    enum class Kind { Buttercup, Daisy, Lavender };
+    struct Clump
+    {
+        double X, Y, Height;
+        Kind Flower;
+        int Count;
+    };
+    const Clump Banks[] = {
+        {143., -219., 19., Kind::Buttercup, 5}, {182., -232., 23., Kind::Lavender, 3},
+        {247., 32., 15., Kind::Buttercup, 4},   {312., -2., 14., Kind::Daisy, 3},
+        {391., 27., 12., Kind::Buttercup, 2},   {458., 79., 11., Kind::Lavender, 3},
+        {186., 302., 22., Kind::Daisy, 4},      {154., 338., 24., Kind::Lavender, 5},
+        {138., 369., 17., Kind::Buttercup, 3},
+    };
+    FRandomStream R(786);
+    for (const Clump &Bank : Banks)
+    {
+        const bool Tall = Bank.Flower == Kind::Lavender, Pale = Bank.Flower == Kind::Daisy;
+        const Finish Petal(Tall ? 0xada0ed : Pale ? 0xffedc9 : 0xffbf38, .92, 0., .31);
+        for (int J = 0; J < Bank.Count; ++J)
+        {
+            const double X = Bank.X + R.FRandRange(-9., 8.);
+            const double Y = Bank.Y + (J - (Bank.Count - 1) * .5) * 9. + R.FRandRange(-2.7, 2.6);
+            const double H = Bank.Height * R.FRandRange(.81, 1.26);
+            const V Root(X, Y, Terrain(X, Y) - 4.4);
+            const V Head = Root + V(-1.7, R.FRandRange(-4., 5.), H);
+            const Finish Green = Terra::Blend(0x4e693c, 0x919744, R.FRandRange(.15, .85));
+            const auto First = M.FirstVertex();
+            M.Tri(Root - Right * .82, Root + Right * .82, Head, Green, Front);
+            for (int K = -2; K <= 2; ++K)
+            {
+                const V Blade(-1.6, K * H * .184, H * R.FRandRange(.35, .72));
+                Terra::Leaf(M, Root, Blade, 1.36, K * .41, Green);
+            }
+            if (Tall)
+            {
+                for (int K = 0; K < 5; ++K)
+                {
+                    const V Tip = Head + V(-.3, (K % 2 ? 1. : -1.) * (1.9 - .34 * K), 2.27 * K - 4.);
+                    Terra::Leaf(M, Tip - Up * 2.7, Up * 5.1, 1.88, .42, Petal.Shade(.81 + .23 * K));
+                }
+            }
+            else
+            {
+                const double Radius = H * (Pale ? .276 : .212);
+                const V Normal = V(-1., .14 * J, .51).GetSafeNormal();
+                V A, B;
+                Normal.FindBestAxisVectors(A, B);
+                for (int K = 0; K < 6; ++K)
+                {
+                    const double T = J * .49 + K * UE_DOUBLE_PI / 3.;
+                    const V U = (A * cos(T) + B * sin(T)) * Radius;
+                    const V Mid = Head + U * .67, Width = (U ^ Normal) * .31;
+                    M.Quad(Head, Mid - Width, Head + U + Normal * .7, Mid + Width, Petal, Normal);
+                }
+                M.Oval(Head + Normal * .74, {1.32, 1.32, 1.32}, Finish(0xd57a1d, .93, 0., .33), 6, true);
+            }
+            M.Breeze(First, Root.Z, H, H * .16);
+        }
+    }
+}
+
 }
 
 void Landscape(Mesh &Ground, Mesh &Vista, Mesh &Pollen)
 {
-    FRandomStream Rng(103);
-    Horizon(Vista, Rng);
-    for (int I = 0; I < 132; I++)
-    {
-        double X = Rng.FRandRange(560, 1980), Y = Rng.FRandRange(-1490, 1490);
-        if (abs(Y) < 255 + X * .17)
-            continue;
-        Fir(Vista, V(X, Y, Terrain(X, Y) - 23), Rng.FRandRange(104, 410), Rng);
-    }
+    // Each layer gets its own repeatable stream. Moving a stone will never
+    // change the skyline, the location of a flower, or a gameplay roll.
+    FRandomStream SkySeed(103), Woods(312), Road(472), Bank(845), Flora(77), Motes(113);
+    Horizon(Vista, SkySeed);
     Ground.Hills(Terrain);
-    // Preserve the placement stream used by the rest of the meadow.
-    for (int I = 0; I < 88 * 84; I++)
-        Rng.GetUnsignedInt();
-    OldOak(Ground, V(215, -584, -5), Rng);
-    Arch(Ground, V(360, 601, -3), Rng);
-    for (int I = 0; I < 80; I++)
+    FieldRoad(Vista, Road);
+    for (int I = 0; I < 83; ++I)
     {
-        V P(Rng.FRandRange(110, 290), Rng.FRandRange(-880, 880), 0);
-        if (abs(P.Y) < 315)
+        const double X = Woods.FRandRange(693., 2160.);
+        const double Y = Woods.FRandRange(-1210., 1210.);
+        if (FMath::Abs(Y) < 245. + X * .139 || FMath::Abs(Y) > (X + 1550.) * .41)
             continue;
-        Ground.Oval(P, V(53, 58, 46) * Rng.FRandRange(.3, 1.4), Slate.Shade(Rng.FRandRange(.76, 1.6)), 7);
+        Fir(Vista, V(X, Y, Terrain(X, Y) - 21.), Woods.FRandRange(106., 332.), Woods);
     }
-    // Interrupted wheel ruts edged by worn cobbles.
-    for (int I = 0; I < 470; I++)
-    {
-        double X = Rng.FRandRange(-177, 126), Y = Rng.FRandRange(-653, 653);
-        double R = Rng.FRandRange(1.5, 8);
-        if (abs(X) > 90 && I % 3 == 0)
-            R *= 3.8;
-        Ground.Oval(V(X, Y, Terrain(X, Y) - 2), V(R * .79, R * 1.24, 1 + R * .29),
-                    Finish(I % 3 ? 0xb49b75 : 0x6a5949).Shade(Rng.FRandRange(.69, 1.22)), 6);
-    }
-    for (int I = 0; I < 14500; I++)
-    {
-        double X = Rng.FRandRange(-851, 703), Y = Rng.FRandRange(-880, 880);
-        if (X > -240 + sin(Y * .028) * 23 && X < 116 + cos(Y * .019) * 32)
-            continue;
-        V P(X, Y, Terrain(X, Y) - 6);
-        const uint32 Colors[] = {0x498f32, 0x63a543, 0x99bb48, 0x89ae3f, 0xc09e3c, 0x42832b};
-        Finish Leaf(Colors[Rng.RandRange(0, 5)]);
-        double H = Rng.FRandRange(11, 38) * (X < -450 ? 1.42 : (X < 0 ? .71 : 1.));
-        if (X < -250)
-            Leaf = Leaf.Shade(.38);
-        for (int J = -1; J <= 1; J++)
-        {
-            V B = P + Right * J * 6;
-            Ground.Tri(B - Right * 3.5, B + Right * 3.5,
-                       B + V(J * 4, J * 10 + sin(Y * .02) * 9 - 7, H * Rng.FRandRange(.56, 1.34)), Leaf,
-                       V(-.6, 0, 1));
-        }
-        if (I % 25 == 0 && X < 354)
-        {
-            const uint32 Dye[] = {0xfff8cd, 0xffa712, 0xffffff, 0xac75ff, 0xff5325};
-            Wildflower(Ground, P, H + 8, Finish(Dye[Rng.RandRange(0, 4)], .82, 0, .58), Rng);
-        }
-    }
-    // A cluster of long seed heads at each edge frames a clear combat lane.
     for (int S : {-1, 1})
-        for (int I = 0; I < 165; I++)
+        for (int I = 0; I < 5; ++I)
         {
-            double Y = S * Rng.FRandRange(295, 620), X = Rng.FRandRange(-445, -225);
-            V P(X, Y, Terrain(X, Y) - 4), B = P + V(0, -8, Rng.FRandRange(42, 98));
-            Ground.Stem(P, B, 1.1, .74, 0x575027, 4);
-            Ground.Stem(B, B + V(0, -6, 19), 2.4, .3, 0xac833b, 5);
-            for (int J : {-1, 1})
-                Ground.Tri(P - Right * 3, P + Right * 4, P + V(0, J * 19, Rng.FRandRange(34, 72)), 0x55521e,
-                           Front);
+            const double X = 434. + I * 91.;
+            const double Y = S * (351. + I * 56. + Woods.FRandRange(-24., 46.));
+            Fir(Vista, V(X, Y, Terrain(X, Y) - 9.), Woods.FRandRange(200., 359.), Woods);
         }
-    for (int I = 0; I < 138; I++)
+    OldOak(Ground, V(211, -594, -4), Woods);
+    Arch(Ground, V(360, 601, -3), Bank);
+    for (int S : {-1, 1})
+        for (int I = 0; I < 19; ++I)
+        {
+            const double X = Bank.FRandRange(107., 387.);
+            const double Y = S * Bank.FRandRange(314., 656.);
+            const double W = Bank.FRandRange(25., 88.);
+            const V P(X, Y, Terrain(X, Y) - 18.);
+            Terra::Outcrop(Ground, P, V(W, W * 1.27, W * Bank.FRandRange(.48, 1.33)),
+                           Slate.Shade(Bank.FRandRange(.69, 1.2)), Bank.FRandRange(.11, .57));
+        }
+    MeadowVerge(Ground, Road);
+    TrailFlowers(Ground);
+
+    // Group blades by root and pigment. Distant grasses lean into the wind
+    // in long, muted bands. The quiet middle leaves room for moving steel.
+    for (int I = 0; I < 1184; ++I)
     {
-        V P(Rng.FRandRange(-290, 371), Rng.FRandRange(-610, 610), Rng.FRandRange(17, 380));
-        const double R = Rng.FRandRange(.18, 1.45);
-        Pollen.Oval(P, V(R, R, R), Finish(0xffc55f, 1, 0, 6.4), 4);
+        const double X = I % 4 ? Flora.FRandRange(118., 479.) : Flora.FRandRange(-332., -139.);
+        const double Y = Flora.FRandRange(-655., 641.);
+        const double Frame = FMath::SmoothStep(149., 362., FMath::Abs(Y));
+        const double Along = FMath::Abs(Y - TrailCenter(X));
+        // Short, splayed blades in the middle read like detached sprigs.
+        // Reserve dense, tall clusters for the banks, clearing both the
+        // walking track and the view between blade and opponent.
+        if ((X < 0. && Frame < .35) || (X > 0. && Along < HalfTrail(X) + 15.) ||
+            Frame < .035 || (Frame < .38 && I % 6))
+            continue;
+        const double H = Flora.FRandRange(20., 46.) * (.46 + Frame * .71);
+        const double Lean = sin(Y * .022 + X * .013) * H * .17;
+        const double Warm = .47 + .18 * sin(Y * .041 + X * .019) + Flora.FRandRange(-.24, .22);
+        Finish Grass = Terra::Blend(0x315642, 0xb7b650, Warm);
+        Grass = Terra::Blend(Grass, 0x869548, .73 * (1. - Frame));
+        if (X < 0.)
+            Grass = Terra::Blend(0x27362e, 0x736b35, Warm);
+        for (int J = -3; J <= 3; ++J)
+        {
+            const double B = Y + J * 2.17 + 3.73 * sin(I * 2.31 + J);
+            const double Rise = X + 9.7 * sin(J * 1.62 + .39 * I);
+            const V Root(Rise, B, Terrain(Rise, B) - 6.2);
+            const V Shoot(Flora.FRandRange(-.18, .12) * H, Lean + J * H * .079, H * Flora.FRandRange(.74, 1.28));
+            const auto First = Ground.FirstVertex();
+            if (I % 4 == 1 && H > 28.)
+                Terra::Leaf(Ground, Root, Shoot, 3.87, -J * .89, Grass);
+            else
+                Ground.Tri(Root - Right * 1.78, Root + Right * 1.78, Root + Shoot,
+                           Grass.Shade(Flora.FRandRange(.87, 1.31)), Front + Up);
+            Ground.Breeze(First, Root.Z, Shoot.Z, FMath::Min(6.2, Shoot.Z * .17));
+        }
+        if (I % 17 == 0 && X < 305. && Frame > .31)
+        {
+            const uint32 Petals[] = {0xf8dd98, 0xefae47, 0xffedcc, 0xb293dd, 0xda5839};
+            const Finish Bloom(Petals[Flora.RandRange(0, 4)], .93, 0., .26);
+            for (int J = 0; J < 3; ++J)
+            {
+                const V Root(X, Y + J * 11., Terrain(X, Y) - 3.);
+                Wildflower(Ground, Root, H * Flora.FRandRange(.88, 1.14) + 9., Bloom, Flora);
+            }
+        }
+    }
+    for (int S : {-1, 1})
+        for (int I = 0; I < 39; ++I)
+        {
+            const double Y = S * Flora.FRandRange(299., 486.);
+            const double X = Flora.FRandRange(-344., -216.);
+            const V P(X, Y, Terrain(X, Y) - 4.);
+            const V B = P + V(0, S * 12., Flora.FRandRange(39., 88.));
+            const auto First = Ground.FirstVertex();
+            Ground.Stem(P, B, .88, .73, 0x666131, 4);
+            Terra::Leaf(Ground, P, V(-5., -S * 22., 51.), 4., S * 5., 0x667039);
+            Terra::Leaf(Ground, B, V(0., S * 7., 22.), 2.6, 1., 0xbe9245);
+            Ground.Breeze(First, P.Z, B.Z - P.Z + 16., 6.7);
+        }
+    for (int I = 0; I < 91; ++I)
+    {
+        V P(Motes.FRandRange(-182., 664.), Motes.FRandRange(-740., 740.), Motes.FRandRange(31., 371.));
+        if (FMath::Abs(P.Y) < 210. && P.Z < 251.)
+            continue;
+        const double R = Motes.FRandRange(.31, 1.48);
+        Pollen.Quad(P - Right * R, P + Up * R, P + Right * R, P - Up * R, Finish(0xffcc77, 1, 0, 2.36), Front);
     }
 }
-}
+} // namespace Meadow

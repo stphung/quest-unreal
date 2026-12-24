@@ -249,15 +249,18 @@ void AMeadowHUD::TravelPose()
                              LastScene.Z == 2, Run.Number(TEXT("sceneColor")), Destination);
             if (FromScene.Z == 1 && LastScene.Z == 0)
                 Meadow::Country::TrailLanding(Ground, Mist, Departed);
-            Ground.Apply(GroundPart, Surface);
-            Vista.Apply(VistaPart, Surface);
+            Ground.Apply(GroundPart, LandscapeSurface);
+            Vista.Apply(VistaPart, LandscapeSurface);
             Mist.Apply(MistPart, Haze);
-            Dust.Apply(Motes, Surface);
+            Dust.Drift(LastScene.Z == 0 && (LastScene.X == 8 || LastScene.X == 24));
+            Dust.Apply(Motes, LandscapeSurface);
             PolePhase.Reset();
             ShoreFrame = -1;
         }
     }
     const FIntVector Here = OnLocation ? LastScene : FromScene;
+    if (LandscapeSurface)
+        LandscapeSurface->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
     const bool Sea = Here.Z == 0 && (Here.X == 8 || Here.X == 24);
     const float Current = Sea ? .085f * sin(Clock * 2.65f) + .036f * sin(Clock * 5.73f) : 0.f;
     if (Here.Z == 1)
@@ -270,15 +273,13 @@ void AMeadowHUD::TravelPose()
             Meadow::Country::FishingSurface(Water, OnLocation ? Destination : Departed, Sample / 30.);
             Water.Apply(Motes, Surface);
         }
-        Motes->SetWorldLocation(FVector::ZeroVector);
     }
-    else
-        Motes->SetWorldLocation(FVector(0, 30 * sin(Clock * .47), (Sea ? 48 : 17) * sin(Clock * .82)));
     if (Here.Z == 2 && OnLocation && !WaitingRoom)
         DressChamber(LastRoom, Change, !Reviewing || AnimatedReview);
     const float Door = Here.Z != 2 || Travel >= 1 ? 0 : FMath::Square(FMath::Sin(UE_PI * Travel));
     ChamberPose(Here.Z == 2, Door);
     LightJourney(Mix, Door);
+    BreakLight(Mix);
     const auto Light = FMath::Lerp(Lanterns(FromScene), Lanterns(LastScene), Mix);
     const float Power = FMath::Max3(Light.R, Light.G, Light.B);
     for (auto &Lamp : Lamps)

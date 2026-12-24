@@ -599,9 +599,9 @@ void Gallery(Mesh &M, Hall H)
     }
     else
     {
-        const V P(430, 0, 273);
+        const V P(430, 83, 288);
         for (int S : {-1, 1})
-            Chain(M, {441, S * 158., 307}, P + U * 19, 26);
+            Chain(M, {441, S * 158., S < 0 ? 337. : 311.}, P + U * 19, S < 0 ? 29. : 11.);
         M.Stem(P - U * 19, P + U * 17, 20, 14, H == Hall::Return ? Iron : Sea, 8);
         M.Stem(P + U * 17, P + U * 29, 21, 4, Bronze);
         M.Stem(P - U * 33, P - U * 18, 5, 23, Bronze);

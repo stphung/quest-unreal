@@ -1,1 +1,1 @@
-r.ScreenPercentage 83,r.Lumen.ScreenProbeGather.DownsampleFactor 32,r.Lumen.ScreenProbeGather.TracingOctahedronResolution 4
+r.ScreenPercentage 83,r.Lumen.ScreenProbeGather.DownsampleFactor 32,r.Lumen.ScreenProbeGather.TracingOctahedronResolution 4,r.TemporalAAFilterSize 0.82,r.Tonemapper.Sharpen 0.65,r.TemporalAACurrentFrameWeight 0.11

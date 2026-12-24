@@ -40,9 +40,14 @@ if [[ ! -x "$editor" ]]; then
     echo 'Set UE_ROOT to your UE_5.9 installation.' >&2
     exit 1
 fi
-cargo build --release --locked --manifest-path Bridge/Cargo.toml
+# QuestSession loads this precise path even if Cargo has a global target-dir.
+cargo build --release --locked --manifest-path Bridge/Cargo.toml --target-dir "$PWD/Bridge/target"
 "$engine/Build/BatchFiles/Mac/Build.sh" QuestEditor Mac Development \
     -Project="$project" -NoHotReloadFromIDE -WaitMutex
+python3 -B Tools/build_art.py
+if [[ "${1:-}" == "--build" ]]; then
+    exit 0
+fi
 options=(-game -QuestRelease -nosplash -nop4 -windowed -ResX=1600 -ResY=900)
 # Keep full detail for stills and recorded motion unless explicitly overridden.
 if [[ "$quality" == auto ]]; then

@@ -34,6 +34,8 @@ TIMING = re.compile(r"Quest timing (.+?): (\d+) frames, ([.\d]+) fps, ([.\d]+) m
 def prepare(label, take):
     if take:
         source = DATA / f"{take}.json"
+        if not source.exists() and not source.is_symlink():
+            source = ROOT / "Review/Remaster" / source.name
         return {f"{label}_{k}": v for k, v in json.loads(source.read_text()).items()}
     shots = {}
     for fixture, names in SCENES.items():
@@ -65,6 +67,7 @@ def location(frame):
 def run(label, shots, port, settings, capture):
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
     RESULTS.mkdir(parents=True, exist_ok=True)
+    DATA.mkdir(parents=True, exist_ok=True)
     path = DATA / f"Timing{label}.json"
     path.write_text(json.dumps(shots))
     cmd = [EDITOR, ROOT / "Quest.uproject", "-game", "-RenderOffscreen", "-unattended",
@@ -108,7 +111,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("label", help="identifier for saved results and optional captures")
     parser.add_argument("--port", type=int, default=8062)
-    parser.add_argument("--take", help="use all scenes from one recorded JSON take in ArtReview")
+    parser.add_argument("--take", help="use scenes from Saved/ArtReview or Review/Remaster")
     parser.add_argument("--scene", action="append", help="one scene name, e.g. Scene1_1. Repeat to include more")
     parser.add_argument("--capture", action="store_true", help="render matching stills after measuring")
     parser.add_argument("--smooth", action="store_true", help="use the launcher’s play settings")

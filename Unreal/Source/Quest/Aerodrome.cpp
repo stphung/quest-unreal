@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "QuestTerrainArt.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
@@ -112,132 +113,212 @@ void GateSpire(Mesh &M)
     M.Block({-33, 0, 23}, {2, 7, 7}, Finish(0xff5d21, .73, 0, 1.64), FRotator(0, 0, 45));
 }
 
+// Paint this distant stage once. Project the long folds and sun disc
+// through the same lens as the lane so the negative space around the
+// kestrel is deliberate. Nothing here has a flight or collision role.
 void Horizon(Mesh &M)
 {
-    // Sunset behind the air docks. A warm band sits directly on the flight line.
-    for (int I = 0; I < 184; ++I)
+    using Meadow::Terra::Blend;
+    using Meadow::Terra::Cloudbank;
+    auto SkyAt = [](double U, double Y, double Depth) { return AtPixel(U, Y, Depth) - Isles; };
+    constexpr double SunX = 1184., SunY = 307.;
+    M.Patch(73, 31, [&](int I, int J) -> Mesh::PatchSample {
+        const double X = (I - 36.) * 24. + 800., Y = 151. + J * 20.;
+        const double D = FMath::Square((X - SunX) / 319.) + FMath::Square((Y - SunY) / 164.);
+        const double Wake = sin((X + Y * 1.37) * .011) + .49 * sin(X * .031 - Y * .017);
+        Finish Dye = Blend(0x253866, 0x987093, FMath::SmoothStep(161., 407., Y + 4.2 * Wake));
+        Dye = Blend(Dye, 0xf49b6b, FMath::SmoothStep(284., 493., Y + 5.1 * Wake));
+        Dye = Blend(Dye, 0xffb86e, .67 * exp(-D));
+        Dye = Blend(Dye, 0xffeba6, .87 * exp(-D * 7.));
+        Dye.Glow = .79 + exp(-D * 6.);
+        return {SkyAt(X, Y, 6110.), Near, Dye};
+    });
+    const double R = Unit(5740.) * 48.;
+    M.Oval(SkyAt(SunX, SunY, 5740.), {25., R, R}, Finish(0xffd992, 1., 0., 4.6), 44, true);
+    const Finish Dusk(0x695783, .96, 0., .51), Rose(0xffae7d, .96, 0., .92),
+        Lavender(0x927998, .95, 0., .54), GoldLight(0xffce83, .97, 0., 1.26);
+    Cloudbank(M, SkyAt(189., 300., 5620.), 1247., 385., 3.33, Dusk, Rose);
+    Cloudbank(M, SkyAt(690., 282., 5570.), 601., 116., .73, Dusk, Rose);
+    Cloudbank(M, SkyAt(892., 384., 5460.), 1107., 334., .85, Lavender, GoldLight);
+    Cloudbank(M, SkyAt(1488., 337., 5390.), 1144., 412., 4.21, Dusk, GoldLight);
+    Cloudbank(M, SkyAt(478., 401., 5240.), 1352., 148., 1.6, Lavender, Rose);
+    Cloudbank(M, SkyAt(1196., 353., 5160.), 670., 83., 3.29, Lavender, GoldLight);
+
+    // Distant granite faces split along long diagonal folds. A narrow
+    // band of warm alpenglow follows only the sunward shoulders.
+    constexpr uint32 StoneDye[] = {0x9e7a91, 0x665c80, 0x434769, 0x252f51};
+    for (int L = 0; L < 4; ++L)
     {
-        const double T = I / 183.;
-        Finish Paint(0xff9867, 1, 0, .68);
-        const auto Sky = Finish(0x2466a3);
-        Paint.Color = FMath::Lerp(Paint.Color, Sky.Color, float(FMath::SmoothStep(.42, .73, T)));
-        const V P(6110, 0, -1520 + I * 17);
-        M.Quad(P - Right * 3410, P + Right * 3410, P + Right * 3410 + Up * 18, P - Right * 3410 + Up * 18,
-               Paint, Near);
-    }
-    M.Oval({5750, 1260, 279}, {51, 193, 193}, Finish(0xffdb81, .82, 0, 2.7), 50, true);
-    FRandomStream Weather(63209);
-    for (int J = 0; J < 17; ++J)
-    {
-        const V P(Weather.FRandRange(4690, 5190), Weather.FRandRange(-3000, 3000),
-                  Weather.FRandRange(-340, 530));
-        for (int K = -3; K <= 3; ++K)
-        {
-            const double H = 88 - 16 * abs(K);
-            M.Oval(P + Up * Weather.FRandRange(-22, 14) + Right * 111 * K, {128, 203, H},
-                   Finish(K % 2 ? 0xffddbb : 0xf6ded7, 1, 0, .62), 14, true);
-        }
-    }
-    for (int Layer = 0; Layer < 3; ++Layer)
-    {
-        const double X = 4640 - 770 * Layer;
-        auto Crest = [&](int I, int Depth) {
-            const double S = I * 17.5 + Layer * 337 + Depth * 23;
-            const double Peak =
-                93 * sin(S * .00375) + 66 * sin(.0142 * S) + 38 * sin(S * .0211) + 18 * cos(S * .045);
-            return V(X - Depth * 37, S - 3220 - Layer * 337,
-                     (Peak - 111 * Layer + 49 - (Depth * 57. + Depth * Depth * 16.)) +
-                         Weather.FRandRange(-12, 12));
+        auto Ridge = [L](double X) {
+            const double P = .009 * X + L * 2.47;
+            const double Spine = 51. * sin(P) + 26. * sin(P * 2.83) + 13. * cos(P * 6.23);
+            const double Scar = 4.7 * sin(P * 12.32) + 2.5 * cos(P * 26.38);
+            const double Valley = 105. * exp(-FMath::Square((X - 1174.) / 188.)) +
+                                  62. * exp(-FMath::Square((X - 373.) / 155.));
+            return 414. + L * 53. - .052 * FMath::Abs(X - 800.) + Spine + Scar + Valley;
         };
-        TArray<V> Old;
-        for (int I = 0; I < 355; ++I)
-        {
-            TArray<V> Section;
-            for (int K = 0; K < 8; ++K)
-                Section.Add(Crest(I, K));
-            if (I)
-                for (int K = 0; K < 7; ++K)
-                {
-                    const uint32 Edge = Layer == 0 ? 0xb8979c : Layer == 1 ? 0x907996 : 0x524d72;
-                    const auto Paint = Finish(K == 0 && Layer < 2 ? 0xffccaf : Edge, .91, 0, .19);
-                    M.Quad(Old[K], Section[K], Section[K + 1], Old[K + 1], Paint, Near);
-                }
-            Old = MoveTemp(Section);
-        }
+        constexpr double Run[] = {0., .024, .08, .19, .36, .63, 1.};
+        M.Patch(369, 7, [&](int I, int J) -> Mesh::PatchSample {
+            const double X = 800. + 5.6 * (I - 184), T = Run[J];
+            const double Crest = Ridge(X);
+            const double Fold = .59 * sin(.073 * X + 3. * T + L) + .41 * cos(.15 * X - T * 1.21);
+            const double Rise = (Ridge(X + 9.) - Ridge(X - 9.)) / 18.;
+            const double Sun = FMath::SmoothStep(-.4, 1.72, Rise + .37 * Fold);
+            const double Snow = FMath::SmoothStep(.0, .17, .16 - T + .065 * Fold + .049 * Rise);
+            const double Skew = 51. * cos(.005 * X + L) + (L % 2 ? -48. : 45.);
+            const V P = SkyAt(X + T * Skew, FMath::Lerp(Crest, 781., T) + 2.4 * Fold,
+                              4870. - L * 691. - 201. * T);
+            Finish Paint = Blend(StoneDye[L], 0xb18c9a, .43 * T);
+            Paint = Blend(Paint, 0xffb880, Snow * Sun * (.54 - .168 * L));
+            Paint.Glow = .42 - .042 * L;
+            return {P, V(-1., Rise * .23, .21 + Fold * .09).GetSafeNormal(),
+                    Paint.Shade(.84 + (.21 * Sun + .094 * Fold) * (1. - T))};
+        });
     }
 }
-void SkyKeep(Mesh &M, V P, double Radius, double Height, int Style)
+
+// A clock face under the main eaves ties these keeps to the little
+// brass bird. Keep all the distant trim softer than the playable gates.
+void SkyKeep(Mesh &M, V P, double R, double H, bool Belfry)
 {
-    // Push the airborne keeps into the same cool haze as the mountain
-    // layers. Reserve dark blue, bright brass and hard rims for obstacles.
-    const Finish Wall(Style % 2 ? 0x977f89 : 0xa78f91, .91, 0, .32),
-        Roof(Style % 2 ? 0x685883 : 0x536a88, .89, 0, .43), Trim(0xb59e8e, .87, .04, .34),
-        Lantern(0xffdab0, .86, 0, .72);
-    const V Top = P + Up * Height;
-    M.Stem(P, Top, Radius, Radius * .89, Wall, 16);
-    for (int J = 1; J < 4; ++J)
-        M.Stem(Top - Up * J * 22, Top - Up * (J * 22 - 5), Radius, Radius, Trim, 16);
-    for (int J : {-1, 1})
+    const Finish Wall(0x968191, .94, 0., .26), Tile(0x3a4667, .89, .03, .33),
+        Trim(0xc39a7e, .81, .06, .32), Shadow(0x423a56, .97, 0., .3), Glass(0xffac65, .92, 0., .68);
+    const V Top = P + Up * H;
+    M.Stem(P, Top, R * 1.08, R * .91, Wall, 18);
+    for (int S : {-1, 1})
     {
-        const V Q = Top + Near * Radius * .77 + Right * Radius * .47 * J;
-        M.Block(Q - Up * 22, {5, 3.2, 11}, Lantern);
-        M.Block(Q - Up * 54, {5, 2.6, 8}, Lantern);
+        const V Axis(-.58, .8 * S, 0.);
+        M.Stem(P + Axis * R, Top + Axis * (.91 * R), .17 * R, .094 * R, Wall.Shade(1.29), 7);
     }
-    M.Stem(Top - Up * 13, Top, Radius, Radius * 1.21, Trim, 16);
-    const V Peak = Top + Up * (Radius * (2.2 + .54 * Style));
-    M.Stem(Top, Peak, Radius * 1.46, 2, Roof, 14);
-    M.Stem(Peak, Peak + Up * 32, 2.2, 1.4, Trim, 12);
-    M.Oval(Peak + Up * 32, {4, 4, 4}, Lantern);
-    M.Tri(Peak + Up * 29, Peak + Up * 14, Peak + V(0, -48, 17), Finish(0xab566b, .88, 0, .36), Near);
+    for (double T : {.29, .51, .93})
+    {
+        const V Sill = P + Up * (H * T);
+        const double Width = R * (1.16 - .16 * T);
+        M.Stem(Sill - Up * 4., Sill, Width * .91, Width, Shadow, 16);
+        M.Stem(Sill, Sill + Up * 2., Width, Width, Trim, 16);
+    }
+    for (int J = -1; J <= 1; ++J)
+    {
+        const double A = J * .54;
+        const V N(-cos(A), sin(A), 0.);
+        const V Seat = P + Up * H * (Belfry ? .32 : .61) + N * R;
+        M.Stem(Seat, Seat + Up * H * .15, R * .128, R * .11, Shadow, 8);
+        const V Pane = Seat + N * R * .09;
+        M.Stem(Pane, Pane + Up * H * .114, .079 * R, .079 * R, Glass, 7);
+        M.Stem(Pane + Up * H * .114, Pane + Up * H * .157, .08 * R, .12, Glass, 7);
+    }
+    if (Belfry)
+    {
+        const V Face = P + Up * H * .731 + Near * R;
+        M.Stem(Face - Near * 6., Face + Near * 3., R * .54, R * .54, Trim, 24);
+        M.Stem(Face + Near * 3., Face + Near * 4., R * .46, R * .45, Shadow, 24);
+        const V Pin = Face + Near * 5.;
+        for (int J = 0; J < 8; ++J)
+        {
+            const V N = Up * cos(J * UE_DOUBLE_PI / 4.) + Right * sin(J * UE_DOUBLE_PI / 4.);
+            M.Stem(Pin + N * R * .35, Pin + N * R * .42, .98, .98, Trim, 5);
+        }
+        M.Stem(Pin, Pin + V(0., .21, .29) * R, 1.77, .78, Glass, 7);
+        M.Stem(Pin, Pin + V(0., -.26, .12) * R, 1.77, .78, Glass, 7);
+    }
+    // Undercut the lips to cast a narrow, legible shadow even in haze.
+    M.Stem(Top - Up * 7., Top, R, R * 1.29, Trim, 16);
+    const double Rise = Belfry ? R * .74 : R * .88;
+    constexpr double Width[] = {1.33, .89, .49, .03};
+    for (int I = 0; I < 3; ++I)
+    {
+        const V Rim = Top + Up * (Rise * I);
+        const double Skirt = Width[I] * R;
+        M.Stem(Rim, Rim + Up * 3., Skirt, Skirt * .985, Shadow, 17);
+        M.Stem(Rim + Up * 3., Rim + Up * 5., Skirt, Skirt * .93, I == 0 ? Trim : Tile.Shade(1.81), 17);
+        M.Stem(Rim + Up * 5., Rim + Up * Rise, Skirt * .93, R * Width[I + 1] * .81,
+               Tile.Shade(.94 + .22 * I), 17);
+    }
+    const V Peak = Top + Up * (3. * Rise);
+    M.Stem(Peak, Peak + Up * 27., 1.93, .94, Trim, 9);
+    M.Oval(Peak + Up * 27., {2.7, 2.7, 2.7}, Glass, 9, true);
+    if (Belfry)
+        M.Cloth([&](double I, double J) {
+            const double T = I / 15.;
+            return Peak + V(7.2 * sin(T * 6.2), -68. * T, 22. - J * (3.1 - 1.9 * T) + 6. * sin(7.3 * T));
+        }, 15, 6, Finish(0xb04344, .91, 0., .23));
 }
 void Archipelago(Mesh &M, int Subject)
 {
+    using Meadow::Terra::Outcrop;
     FRandomStream Land(963 + Subject);
-    const double R = Subject == 1 ? 166 : Subject == 2 ? 128 : 191;
-    const Finish Cliff(0x797793, .89, 0, .37), Moss(0x71909d, .93, 0, .39),
-        MeadowGreen(0x85a2a6, .93, 0, .37);
-    M.Oval({0, 0, -23}, {97, R, 48}, Cliff, 26, true);
-    for (int I = 0; I < 18; ++I)
+    const double R = Subject == 1 ? 166. : Subject == 2 ? 128. : 191.;
+    const Finish Cliff(0x73627e, .97, 0., .34), Moss(0x628889, .94, 0., .42),
+        Needles(0x446479, .94, 0., .41);
+    // Each floating shelf breaks into vertical seams of basalt. Narrow
+    // the lower ends inward and let the sun graze their exposed ridges.
+    M.Oval({0., 0., -15.}, {76., .82 * R, 65.}, Cliff, 23, true);
+    for (int I = 0; I < 22; ++I)
     {
-        const double A = I * 2 * UE_DOUBLE_PI / 18.;
-        const V P(56 * cos(A), R * .78 * sin(A), -10 + Land.FRandRange(-19, 11));
-        const double Length = Land.FRandRange(68, 145);
-        M.Stem(P, P * .66 - Up * Length, Land.FRandRange(27, 53), 5,
-               Finish(I % 2 ? 0x696e90 : 0x827c99, .94, 0, .39), 14);
-        M.Oval(P + Up * 18, {39, 46, 27}, I % 3 ? Moss : MeadowGreen, 14, true);
-        if (I % 4 == 0)
-            M.Stem(P + Near * 15, P + Near * 14 - Up * Length, 2, 1, Gold);
+        const double A = I * 2. * UE_DOUBLE_PI / 22.;
+        const V P(63. * cos(A), R * .788 * sin(A), -8. + Land.FRandRange(-16., 7.));
+        const double Drop = Land.FRandRange(51., 115.) + 41. * cos(A) * cos(A);
+        const double Size = Land.FRandRange(26., 48.);
+        const Finish StoneHue = Cliff.Shade(.98 + .16 * sin(A) + .21 * cos(A * 7.));
+        M.Patch(12, 8, [&](int J, int K) -> Mesh::PatchSample {
+            if (K == 7)
+                return {P + Up * 24., Up, Moss};
+            constexpr double Strata[] = {1., .75, .37, .22, .14, .03, -.14};
+            constexpr double Reach[] = {.04, .29, .71, .86, 1., 1.08, .83};
+            const double U = Strata[K], B = (J % 11) * 2. * UE_DOUBLE_PI / 11. + A;
+            const double Grain = .5 * (sin(3. * B + A) + cos(5. * B - A));
+            const V Out(cos(B), sin(B), 0.);
+            const V Core = P * (1. - .51 * U) - Up * (Drop * U);
+            const V Q = Core + (Out + Up * (.19 * Grain + .09 * cos(B))) * (Size * Reach[K]);
+            const double Light = .89 + .19 * Grain + .26 * Out.Y - .29 * U - (K == 3 ? .31 : 0.);
+            const Finish Hue = Meadow::Terra::Blend(StoneHue, 0xb08180, .15 * FMath::Max(0., Out.Y));
+            return {Q, (Out - Up * (.17 + .59 * U)).GetSafeNormal(), Hue.Shade(Light)};
+        });
+        Outcrop(M, P + Up * 17., {Size, Size * 1.19, 15.}, Moss.Shade(1.03 + .27 * sin(A)), .31);
+        if (I % 3)
+            Meadow::Terra::Canopy(M, P + V(-16., 0., 25.), {17., 26., 14.}, Moss, .28 * cos(A));
     }
-    M.Oval({0, 0, 16}, {89, R * .86, 31}, Moss, 29, true);
-    for (int J = -8; J <= 8; J++)
-    {
-        const double U = J * .11;
-        const V StoneCap(-92 + 58 * U * U, R * U, 10 + 6 * cos(11.4 * J));
-        M.Oval(StoneCap, {16, 19, 17}, J % 3 ? Moss : MeadowGreen, 14, true);
-        M.Oval(StoneCap + V(-4., 3, 10), {10, 15, 9}, MeadowGreen, 12, true);
-    }
+    M.Oval({0., 0., 14.}, {89., R * .86, 31.}, Moss, 29, true);
     if (Subject != 2)
     {
-        const double DX = Subject ? 37. : -19.;
-        M.Block({22, DX, 56}, {47, 68, 32}, Cliff);
-        SkyKeep(M, {16, DX, 55}, 36., Subject ? 78. : 142., Subject);
-        SkyKeep(M, {-15, DX - 56, 26}, 21., 108., 1);
-        SkyKeep(M, {-31, DX + 59, 25}, 19., 78., 0);
-        SkyKeep(M, {42, DX + 35, 43}, 22., 127., 0);
-    }
-    for (int J = 0; J < 18; ++J)
-    {
-        const V P(Land.FRandRange(-58, 62), Land.FRandRange(-R * .88, R * .88), 22);
-        if (Subject != 2 && abs(P.Y) < 65)
-            continue;
-        const double H = Land.FRandRange(46, 101);
-        M.Stem(P, P + Up * H, 4, 2, Burnished);
-        for (int K = 0; K < 4; ++K)
+        const double Offset = Subject ? 37. : -19.;
+        const V Seat(0., Offset, 35.);
+        M.Block(Seat + Up * 25., {36., 62., 32.}, Cliff);
+        SkyKeep(M, Seat + V(16., 0., 6.), 36., Subject ? 115. : 149., true);
+        SkyKeep(M, Seat + V(-15., -56., -7.), 19., 103., false);
+        SkyKeep(M, Seat + V(-31., 57., -11.), 17., 76., false);
+        SkyKeep(M, Seat + V(42., 36., 9.), 18., 122., false);
+        const V Parapet = Seat + V(-48., 0., 13.);
+        M.Block(Parapet, {14., 63., 21.}, Cliff);
+        M.Block(Parapet + Up * 20., {15., 65., 2.}, Cliff.Shade(1.77));
+        const V Door = Parapet + Near * 15.;
+        for (int I = 0; I < 2; ++I)
         {
-            const V Q = P + Up * (H * (.28 + .17 * K));
-            M.Stem(Q, Q + Up * H * .43, (.22 - .03 * K) * H, 1,
-                   Finish(K % 2 ? 0x5a758d : 0x66899c, .94, 0, .44), 14);
+            const Finish Trim = I ? Finish(0x34304b, .97, 0., .22) : Finish(0xc49c86, .96, 0., .29);
+            const double W = I ? 10. : 14.;
+            const V Axis = Door + Near * I * 3.;
+            M.Block(Axis - Up * 8., {2., W, 11.}, Trim);
+            M.Oval(Axis + Up * 3., {2., W, W}, Trim, 16, true);
         }
+        for (int I : {-1, 1})
+        {
+            const V Buttress = Door + Right * I * 38.;
+            M.Block(Buttress, {5., 4., 22.}, Cliff.Shade(1.21));
+            M.Oval(Buttress + Near * 6. + Up * 9., {1., 2., 4.}, Finish(0xffaf69, .95, 0., .73), 9, true);
+        }
+        for (int I = -4; I <= 4; ++I)
+            M.Block(Parapet + V(-11., I * 14.93, 26.), {4.8, 4.2, 5.}, Cliff.Shade(1.34));
+    }
+    FRandomStream Boughs(1089 + Subject);
+    for (int I = 0; I < 19; ++I)
+    {
+        const V P(Land.FRandRange(-57., 62.), Land.FRandRange(-R * .865, R * .865), 25.);
+        if (Subject != 2 && FMath::Abs(P.Y - (Subject ? 37. : -19.)) < 76.)
+            continue;
+        // Keep the kestrel's starting silhouette clear of the treetops.
+        const double H = Land.FRandRange(47., 102.) * (Subject == 1 && P.Y < 0. ? .59 : 1.);
+        const Finish Hue = I % 5 == 1 ? Finish(0x956275, .94, 0., .38) : Needles;
+        Meadow::Terra::Conifer(M, P, V(0., -.048 * H, H), Hue.Shade(1. + .19 * sin(I)), false, Boughs, 11);
     }
     // Drifting chips of the same rock under each keep. A split keel
     // and trailing creepers give the underside its own silhouette.
@@ -250,12 +331,12 @@ void Archipelago(Mesh &M, int Subject)
     }
     for (int I : {-1, 1})
     {
-        V Bud(-53, I * R * .79, 15);
+        V Bud(-72, I * R * .74, 11);
         for (int J = 0; J < (I > 0 ? 17 : 10); ++J)
         {
             V Stem = Bud + Right * (3.8 * sin(.74 * J)) - Up * 9.;
             M.Stem(Bud, Stem, 2.7, 2.3, Moss, 7);
-            M.Stem(Bud, Stem + Right * (J % 2 ? 11 : -12) - Up * 6, 5., .2, J % 3 ? Moss : MeadowGreen, 8);
+            M.Stem(Bud, Stem + Right * (J % 2 ? 11 : -12) - Up * 6, 5., .2, J % 3 ? Moss : Moss.Shade(1.25), 8);
             Bud = Stem;
         }
     }

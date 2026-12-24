@@ -1,0 +1,204 @@
+"""Exercise the build without an editor, Blender, network access or player data."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import build_art as art
+
+PACKAGE = bytes.fromhex("c1832a9e") + b"\x05" * 512
+
+
+class CacheTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.cache = self.root / "Saved/SourceBuild"
+        self.stage = self.cache / "Build-test"
+        self.stage.mkdir(parents=True)
+        config = patch.multiple(art, ROOT=self.root, CACHE=self.cache, MANIFEST=self.cache / "manifest.json")
+        config.start()
+        self.addCleanup(config.stop)
+        self.rowan = art.packages("Rowan")
+        self.hare = art.packages("GrassHare")
+        self.name = "Import Meadow"
+        self.steps = [art.Recipe(self.name, "initial", self.rowan + self.hare)]
+
+    def write(self, root, path, data=PACKAGE):
+        dest = root / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        return dest
+
+    def install(self):
+        dirty, keep = art.plan(self.steps, {})
+        self.assertEqual(dirty, {self.name: set(self.rowan + self.hare)})
+        self.assertFalse(keep)
+        for path in self.rowan + self.hare:
+            self.write(self.stage, path)
+        art.publish(self.stage, self.steps, dirty, {}, keep)
+        previous = art.load_manifest()
+        self.assertEqual(art.plan(self.steps, previous), ({}, set()))
+        return previous
+
+    def test_script_path_with_spaces_is_one_unquoted_argument(self):
+        stage = self.stage / "Quest on a new Mac"
+        (stage / "Tools").mkdir(parents=True)
+        self.write(stage, Path("Art/Sculpt/Rowan.fbx"), b"FBX")
+
+        def commandlet(root, log, *args):
+            self.assertEqual(root, stage)
+            self.assertEqual(args, ("-run=pythonscript", "-script=" + str(stage / "Tools/import_generated.py")))
+            (stage / "Tools/complete").write_text("ok")
+
+        with patch.object(art, "editor", commandlet):
+            art.import_assets(stage, {self.name: set(self.rowan)})
+
+    def test_missing_package_repairs_pair_only(self):
+        previous = self.install()
+        (self.root / self.rowan[0]).unlink()
+        dirty, keep = art.plan(self.steps, previous)
+        self.assertEqual(dirty, {self.name: {self.rowan[0]}})
+        for path in self.rowan:
+            self.write(self.stage, path, PACKAGE + b"repair")
+        art.publish(self.stage, self.steps, dirty, previous, keep)
+        for path in self.hare:
+            self.assertEqual(art.inventory(self.root / path), previous[self.name]["files"][str(path)])
+        self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
+
+    def test_incomplete_import_cannot_replace_a_working_pair(self):
+        previous = self.install()
+        self.write(self.stage, self.rowan[0], PACKAGE + b"new")
+        with self.assertRaisesRegex(RuntimeError, "Missing or truncated"):
+            art.publish(self.stage, self.steps, {self.name: set(self.rowan)}, previous, set())
+        self.assertEqual(art.load_manifest(), previous)
+        self.assertEqual(art.plan(self.steps, previous, full=True), ({}, set()))
+
+    def test_unknown_and_hand_edited_files_survive(self):
+        previous = self.install()
+        self.write(self.root, self.rowan[0], b"hand edit")
+        dirty, keep = art.plan(self.steps, previous)
+        self.assertEqual(keep, {self.rowan[0]})
+        self.assertEqual(art.plan(self.steps, {})[1], set(self.rowan + self.hare))
+        for path in self.rowan:
+            self.write(self.stage, path)
+        art.publish(self.stage, self.steps, dirty, previous, keep)
+        saved = self.root / "Art/Preserved" / self.stage.name / self.rowan[0]
+        self.assertEqual(saved.read_bytes(), b"hand edit")
+        self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
+
+    def test_hidden_edit_survives_a_sibling_repair(self):
+        previous = self.install()
+        model, skeleton = self.rowan
+        stamp = (self.root / model).stat().st_mtime_ns
+        edit = b"y" * len(PACKAGE)
+        path = self.write(self.root, model, edit)
+        os.utime(path, ns=(stamp, stamp))
+        (self.root / skeleton).unlink()
+        dirty, keep = art.plan(self.steps, previous)
+        for dest in self.rowan:
+            self.write(self.stage, dest)
+        art.publish(self.stage, self.steps, dirty, previous, keep)
+        self.assertEqual((self.root / "Art/Preserved" / self.stage.name / model).read_bytes(), edit)
+        self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
+
+    def test_manifest_install_error_restores_every_prior_file(self):
+        previous = self.install()
+        for path in self.rowan:
+            self.write(self.stage, path, PACKAGE + b"new")
+        original = Path.replace
+
+        def fail_manifest(src, dest):
+            if dest == art.MANIFEST:
+                raise OSError("simulated interrupted install")
+            return original(src, dest)
+
+        with patch.object(Path, "replace", fail_manifest), self.assertRaisesRegex(OSError, "simulated"):
+            art.publish(self.stage, self.steps, {self.name: set(self.rowan)}, previous, set())
+        self.assertEqual(art.load_manifest(), previous)
+        self.assertEqual(art.plan(self.steps, previous, full=True), ({}, set()))
+
+    def test_full_integrity_check_detects_damage_with_matching_size_and_date(self):
+        previous = self.install()
+        target = self.root / self.hare[1]
+        mtime = target.stat().st_mtime_ns
+        target.write_bytes(b"x" * len(PACKAGE))
+        os.utime(target, ns=(mtime, mtime))
+        dirty, keep = art.plan(self.steps, previous, full=True)
+        self.assertEqual(dirty, {self.name: {self.hare[1]}})
+        self.assertEqual(keep, {self.hare[1]})
+        with self.assertRaisesRegex(RuntimeError, "valid package"):
+            art.inventory(target)
+
+    def test_already_modified_file_changed_during_build(self):
+        previous = self.install()
+        self.write(self.root, self.rowan[0], b"local edit")
+        before = art.snapshot(self.steps)
+        self.write(self.root, self.rowan[0], b"second longer edit")
+        self.assertNotEqual(art.snapshot(self.steps), before)
+        self.assertEqual(art.plan(self.steps, previous)[1], {self.rowan[0]})
+
+    def test_incomplete_manifest_stops_before_install(self):
+        art.MANIFEST.write_text('{"format":1,"steps":{"Meadow":{}}}')
+        with self.assertRaisesRegex(RuntimeError, "metadata"):
+            art.load_manifest()
+
+    def test_redirected_folder_is_never_written(self):
+        other = self.root / "unrelated"
+        other.mkdir()
+        (self.root / "Content").symlink_to(other, target_is_directory=True)
+        with self.assertRaisesRegex(RuntimeError, "redirected"):
+            art.plan(self.steps, {})
+        self.assertFalse(list(other.iterdir()))
+
+
+class SourceTests(unittest.TestCase):
+    @staticmethod
+    def keys():
+        return {step.name: step.key for step in art.recipes("Blender", "UE", "C++")}
+
+    def test_invalidation_follows_sources(self):
+        baseline = self.keys()
+        original = art.digest
+        # Substitute a digest without changing the real working tree.
+        for edited, expected in [
+            ("rowan.py", {"Meadow", "Import Meadow"}),
+            ("finales.py", {"Bestiary", "Import Bestiary"}),
+            ("Traveler.cpp", {"Armory", "Materials"}),
+            ("sunbreak.cpp", {"Paint", "Materials"}),
+            ("breeze.ush", {"Materials"}),
+            ("import_sculpts.py", {"Import " + g for g in art.figures.GROUPS}),
+            ("import_generated.py", {"Materials", *("Import " + g for g in art.figures.GROUPS)}),
+        ]:
+            with self.subTest(edited=edited), patch.object(
+                    art, "digest", lambda p: "changed" if p.name == edited else original(p)):
+                current = self.keys()
+                self.assertEqual({key for key, value in current.items() if value != baseline[key]}, expected)
+
+    def test_maps_build_twice_from_cpp(self):
+        with TemporaryDirectory() as temp:
+            for source, image in art.PAINT.items():
+                exe = Path(temp) / Path(source).stem
+                output = Path(temp) / image
+                subprocess.run([art.COMPILER, "-std=c++17", "-O2", "-ffp-contract=off",
+                                art.TOOLS / source, "-o", exe], check=True)
+                subprocess.run([exe, output], check=True)
+                first = output.read_bytes()
+                width, height, depth, origin = struct.unpack_from("<HHBB", first, 12)
+                self.assertEqual((depth, origin), (32, 40))
+                self.assertEqual(len(first), 18 + 4 * width * height)
+                self.assertGreaterEqual(min(width, height), 512)
+                self.assertGreater(len(set(first[18:])), 64)
+                output.unlink()
+                subprocess.run([exe, output], check=True)
+                self.assertEqual(first, output.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

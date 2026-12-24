@@ -9,6 +9,11 @@ void AMeadowHUD::EdgeLight(bool Visible)
     using namespace Meadow;
     const double Now = HitTime;
     Sheen->SetVisibility(false);
+#if !UE_BUILD_SHIPPING
+    static const bool Bare = FParse::Param(FCommandLine::Get(), TEXT("QuestNoTrails"));
+    if (Reviewing && Bare)
+        Visible = false;
+#endif
     if (!Visible || Now < .17 || Now > .56)
     {
         EdgeHistory.Reset();
@@ -31,6 +36,7 @@ void AMeadowHUD::EdgeLight(bool Visible)
     const bool Axe = Weapon.Is(TEXT("Axe"));
     const bool Hammer = Weapon.Is(TEXT("Mace"));
     const bool Spear = Weapon.Is(TEXT("Spear"));
+    const bool Point = Spear || (Gesture.Move == Rowan::Stroke::Drive && !Hammer && !Axe);
     const V Length = Spear    ? LanceAxis * LanceTip
                      : Axe    ? V(0, 34, 95)
                      : Hammer ? V(0, 14, 102)
@@ -46,13 +52,13 @@ void AMeadowHUD::EdgeLight(bool Visible)
     Mesh Ray(false);
     // Cast a very short highlight along the bevel. A thrust catches light
     // at the spearhead only. Blunt weapons have no lengthwise cutting edge.
-    const V Shine = Axe ? Frame.Aim.RotateVector(V(0, 0, 16)) : Edge * (Hammer ? .09 : Spear ? .136 : .369);
+    const V Shine = Axe ? Frame.Aim.RotateVector(V(0, 0, 16)) : Edge * (Hammer ? .09 : Point ? .136 : .369);
     const V Half = V(0, Shine.Y, Shine.Z);
     const V Centre = (Axe || Hammer) ? Tip : Tip - Half;
     const V Normal = (V(1, 0, 0) ^ Half).GetSafeNormal();
     Ray.Glow(Centre, Half * 1.44, Normal * 8.0, Finish(0x89caff, 1, 0, Strength * .54));
     Ray.Glow(Centre, Half * 1.30, Normal * 2.55, Finish(0xe6fbff, 1, 0, Strength * 1.85));
-    if (!Spear && !Hammer)
+    if (!Point && !Hammer)
     {
         // Reconstruct the sweep from successive wrist transforms. Sampling
         // the rotation avoids straight chords at low refresh rates. There
