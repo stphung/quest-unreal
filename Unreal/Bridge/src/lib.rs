@@ -7,13 +7,18 @@ mod ascent;
 mod boards;
 mod cli_save;
 mod combat_view;
+#[cfg(test)]
+mod contract;
 mod controls;
 mod decision_view;
 mod deep_view;
 mod exchange_view;
+mod failure;
 mod forge_view;
 #[cfg(test)]
 mod gallery;
+#[cfg(test)]
+mod golden;
 mod haven_view;
 mod journal;
 mod loom_view;
@@ -23,6 +28,8 @@ mod profiles;
 mod receipt;
 #[cfg(test)]
 mod regression;
+#[cfg(test)]
+mod upstream;
 #[cfg(feature = "viewport-tests")]
 mod viewport;
 use quest::{
@@ -40,6 +47,9 @@ use quest::{
 use serde_json::json;
 use std::ffi::{c_char, CString};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// The written half of the interface. See contract.rs for its notation.
+const FRAME_CONTRACT: &str = include_str!("../frame.contract");
 
 const GEAR_SLOTS: [quest::EquipmentSlot; 7] = [Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring];
 
@@ -88,6 +98,8 @@ pub struct Session {
     prestige_xp: journal::PrestigeXp,
     ui: controls::Screens,
     library: Option<accounts::Library>,
+    /// Set by a panic. The state may be half changed, so never save it.
+    broken: bool,
     #[cfg(feature = "viewport-tests")]
     probe: Option<viewport::Driver>,
 }
@@ -113,6 +125,7 @@ impl Session {
             prestige_xp: journal::PrestigeXp::default(),
             ui: controls::Screens::new(),
             library: None,
+            broken: false,
             #[cfg(feature = "viewport-tests")]
             probe: None,
         }
@@ -395,6 +408,8 @@ impl Session {
             "hits":hits,"reflected":reflected,"healed":healed,"blocked":blocked,
             "activity": if s.is_fishing() { "Fishing" } else if s.is_in_dungeon() { "Exploring" } else { "Recovering" }
         });
+        #[cfg(test)]
+        contract::observe(&frame);
         #[cfg(feature = "viewport-tests")]
         let frame = {
             let mut frame = frame;
@@ -407,22 +422,59 @@ impl Session {
     }
 }
 
+/// Unreal compares this with the contract its readers were compiled against,
+/// because the library and the game module are built and loaded separately.
+#[no_mangle]
+pub extern "C" fn quest_contract() -> u64 {
+    // FNV-1a. Tools/contract.py writes the same value into the C++ header.
+    let bytes = FRAME_CONTRACT.bytes();
+    bytes.fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Why the last call on this thread returned null. Empty if none has.
+/// Copy the text before the next call.
+#[no_mangle]
+pub extern "C" fn quest_error() -> *const c_char {
+    failure::text()
+}
+
 #[no_mangle]
 pub extern "C" fn quest_start() -> *mut Session {
-    let mut s = Session::new();
-    // Unit tests exercise the ordinary ABI in isolated folders. The separate
-    // viewport library must validate its probe before opening any account.
-    #[cfg(feature = "viewport-tests")]
-    if !cfg!(test) {
-        let Some(driver) = viewport::Driver::isolated() else {
-            return std::ptr::null_mut();
-        };
-        s.probe = Some(driver);
+    failure::watch();
+    let start = || {
+        let mut s = Session::new();
+        // Unit tests exercise the ordinary ABI in isolated folders. The separate
+        // viewport library must validate its probe before opening any account.
+        #[cfg(feature = "viewport-tests")]
+        if !cfg!(test) {
+            s.probe = Some(viewport::Driver::isolated()?);
+        }
+        s.resume()?;
+        Some(Box::into_raw(Box::new(s)))
+    };
+    match failure::catch(start) {
+        Some(Some(session)) => session,
+        Some(None) => {
+            failure::set_if_unknown("Quest could not read an account in the save folder.");
+            std::ptr::null_mut()
+        }
+        None => std::ptr::null_mut(),
     }
-    if s.resume().is_none() {
-        return std::ptr::null_mut();
+}
+
+/// A panic must not cross into C++, where it would abort the whole editor.
+/// Report it as a missing frame and leave the last good save alone.
+fn guarded(session: &mut Session, call: impl FnOnce(&mut Session)) -> *const c_char {
+    if session.broken {
+        return std::ptr::null();
     }
-    Box::into_raw(Box::new(s))
+    session.broken = failure::catch(|| call(session)).is_none();
+    if session.broken {
+        return std::ptr::null();
+    }
+    session.frame.as_ptr()
 }
 
 /// # Safety
@@ -430,27 +482,26 @@ pub extern "C" fn quest_start() -> *mut Session {
 /// returned string before the next step or before destroying the session.
 #[no_mangle]
 pub unsafe extern "C" fn quest_step(session: *mut Session) -> *const c_char {
-    let session = unsafe { &mut *session };
-    session.with_files(Session::step);
-    session.frame.as_ptr()
+    guarded(unsafe { &mut *session }, |s| s.with_files(Session::step))
 }
 
 /// # Safety
 /// The caller must pass a live session and a NUL terminated UTF-8 key name.
+/// The key is not read, and can be null, when time has passed.
 #[no_mangle]
 pub unsafe extern "C" fn quest_input(
     session: *mut Session,
     key: *const c_char,
     ms: u64,
 ) -> *const c_char {
-    let session = unsafe { &mut *session };
-    if ms > 0 {
-        session.process_input(None, ms, true);
-    } else {
-        let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
-        session.process_input(Some(&name), 0, true);
-    }
-    session.frame.as_ptr()
+    guarded(unsafe { &mut *session }, |session| {
+        if ms > 0 || key.is_null() {
+            session.process_input(None, ms, true);
+        } else {
+            let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
+            session.process_input(Some(&name), 0, true);
+        }
+    })
 }
 
 /// Send one of the viewport's ordered presses. A null key ends the poll,
@@ -466,18 +517,18 @@ pub unsafe extern "C" fn quest_poll(
     key: *const c_char,
     ms: u64,
 ) -> *const c_char {
-    let session = unsafe { &mut *session };
-    if key.is_null() {
-        session.process_input(None, ms, true);
-    } else {
-        let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
-        #[cfg(feature = "viewport-tests")]
-        if let Some(probe) = &mut session.probe {
-            probe.pressed(&name);
+    guarded(unsafe { &mut *session }, |session| {
+        if key.is_null() {
+            session.process_input(None, ms, true);
+        } else {
+            let name = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
+            #[cfg(feature = "viewport-tests")]
+            if let Some(probe) = &mut session.probe {
+                probe.pressed(&name);
+            }
+            session.process_input(Some(&name), 0, false);
         }
-        session.process_input(Some(&name), 0, false);
-    }
-    session.frame.as_ptr()
+    })
 }
 
 /// # Safety
@@ -485,20 +536,22 @@ pub unsafe extern "C" fn quest_poll(
 #[no_mangle]
 pub unsafe extern "C" fn quest_stop(session: *mut Session) {
     let mut session = unsafe { Box::from_raw(session) };
-    session.with_files(|s| {
-        // The unplayed portion of a paid Surge lives only in the current
-        // screen. Closing the window is the same as using Quest's skip,
-        // which finishes the remaining ticks and saves the summary once.
-        let surge = s.state.chrono_surge_active;
-        if surge {
-            s.input("Escape");
-        }
-        // Closing the window can be the first callback after sleep. Check
-        // Quest's wall clock before an ordinary final save stamps away time.
-        // Both the skip and the wake paths already save their own changes.
-        if !s.resume_from_sleep() && !surge {
-            s.save();
-        }
+    guarded(&mut session, |session| {
+        session.with_files(|s| {
+            // The unplayed portion of a paid Surge lives only in the current
+            // screen. Closing the window is the same as using Quest's skip,
+            // which finishes the remaining ticks and saves the summary once.
+            let surge = s.state.chrono_surge_active;
+            if surge {
+                s.input("Escape");
+            }
+            // Closing the window can be the first callback after sleep. Check
+            // Quest's wall clock before an ordinary final save stamps away time.
+            // Both the skip and the wake paths already save their own changes.
+            if !s.resume_from_sleep() && !surge {
+                s.save();
+            }
+        });
     });
 }
 

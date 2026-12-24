@@ -3,11 +3,11 @@
 #[path = "recovery.rs"]
 mod recovery;
 #[cfg(test)]
-pub(super) use recovery::cut_after;
+pub(super) use recovery::{cut_after, fail_after};
 
 use super::{
     shared_name,
-    storage::{Folder, Staging, Stamp},
+    storage::{Folder, Record, Staging, Stamp},
     validation,
 };
 use quest::{character::manager::CharacterManager, core::paths::with_save_dir};
@@ -201,6 +201,8 @@ pub(crate) struct Writable {
     // Reuse the shared validation pass. Keep the warning until Quest has
     // actually saved a current Loom, even across unrelated hero edits.
     pub(crate) loom_notice: Option<&'static str>,
+    // What a save that stopped part way was writing.
+    unfinished: Vec<(String, Record)>,
 }
 
 impl Writable {
@@ -247,6 +249,7 @@ impl Writable {
             folder,
             files,
             loom_notice,
+            unfinished: vec![],
         };
         account.check()?;
         Ok(account)
@@ -269,6 +272,38 @@ impl Writable {
         Ok(())
     }
 
+    /// A save that stopped between two files looks like someone else's change
+    /// until it is finished. Accept the result only if every new file is ours.
+    fn finish(&mut self) -> Result<(), String> {
+        if self.unfinished.is_empty() {
+            return Ok(());
+        }
+        let _lock = self.folder.lock()?;
+        recovery::finish_pending(&self.folder)?;
+        let files = self.folder.profile_files()?;
+        let ours = files.iter().all(|(name, stamp)| {
+            self.files.get(name) == Some(stamp)
+                || self
+                    .unfinished
+                    .iter()
+                    .any(|(file, sealed)| name == file.as_str() && stamp.installed(*sealed))
+        });
+        if ours && self.files.keys().all(|name| files.contains_key(name)) {
+            self.files = files;
+        }
+        self.unfinished.clear();
+        Ok(())
+    }
+
+    /// Why this session can't save here any more. None if only the write failed.
+    pub(crate) fn lost(&self) -> Option<String> {
+        if self.unfinished.is_empty() {
+            self.check().err()
+        } else {
+            None
+        }
+    }
+
     pub(crate) fn name_taken(&self, file: &str) -> bool {
         shared_name(file.as_ref()).is_some()
             || !matches!(fs::symlink_metadata(self.folder.path.join(file)),Err(e) if e.kind()==io::ErrorKind::NotFound)
@@ -283,6 +318,7 @@ impl Writable {
         outputs: &[String],
         apply: impl FnOnce(&CharacterManager) -> bool,
     ) -> Result<bool, String> {
+        self.finish()?;
         self.check()?;
         let mut stage = Staging::for_save(&self.folder).map_err(|_| FAILED)?;
         if let Some(input) = old {
@@ -345,8 +381,13 @@ impl Writable {
         } else {
             None
         };
+        self.unfinished = prepared
+            .iter()
+            .map(|(name, _, sealed, _)| (name.clone(), *sealed))
+            .collect();
         recovery::publish(self, &scratch, &mut stage, &prepared, remove.as_ref())?;
         self.files = self.folder.profile_files()?;
+        self.unfinished.clear();
         self.loom_notice = loom_notice;
         Ok(true)
     }

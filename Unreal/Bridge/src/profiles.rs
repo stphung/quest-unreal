@@ -163,6 +163,8 @@ impl Lobby {
         })
     }
 
+    // The included line is Quest's own binding, kept verbatim.
+    #[allow(clippy::let_and_return)]
     fn can_create(&self) -> bool {
         let characters = &self.heroes;
         include!(concat!(env!("OUT_DIR"), "/slots.rs"))
@@ -234,6 +236,8 @@ impl Session {
         true
     }
 
+    // Moves to the character select. It isn't a conversion.
+    #[allow(clippy::wrong_self_convention)]
     pub(crate) fn to_select(&mut self) {
         if !self.roster_safe() {
             return;

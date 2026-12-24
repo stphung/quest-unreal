@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 
+import bridge
 import live_check
 import progress
 import viewport_movie
@@ -111,8 +112,7 @@ def main():
         parser.error("Use one or more attempts")
     if not all(shutil.which(t) for t in ["ffmpeg", "ffprobe"]):
         parser.error("Install FFmpeg with ffprobe")
-    if not (live_check.ROOT / "Bridge/target/viewport/release/libquest_bridge.dylib").is_file():
-        parser.error("Build the viewport-tests feature in its own target directory first")
+    bridge.build(release=True, viewport=True)
     progress.CLIPS.mkdir(parents=True, exist_ok=True)
     live_check.DECK.mkdir(parents=True, exist_ok=True)
     lost = []

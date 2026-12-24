@@ -14,7 +14,7 @@ In a regular game, open **Journey** with **J**. Once Quest confirms that every l
 
 ## Start playing
 
-Use Unreal Engine 5.9, Blender 5.3.1, Python 3.10 or newer, Xcode with Metal and Rust with Cargo. If Unreal lives outside `/Users/Shared/Epic Games/UE_5.9`, set `UE_ROOT` to the folder containing `Engine`. Run all commands from the repository root. After cloning or pulling changes to the Quest pin, run `git submodule update --init QuestCore`. See the [repository guide](../README.md) for the two-project workflow.
+Use Unreal Engine 5.9, Blender 5.3.1, Python 3.9 or newer, Xcode with Metal and Rust with Cargo. If Unreal lives outside `/Users/Shared/Epic Games/UE_5.9`, set `UE_ROOT` to the folder containing `Engine`. Run all commands from the repository root. After cloning or pulling changes to the Quest pin, run `git submodule update --init QuestCore`. See the [repository guide](../README.md) for the two-project workflow.
 
 ```sh
 ./Unreal/play.sh
@@ -27,6 +27,8 @@ Local play renders the 3D scene at 83% resolution, uses Unreal’s temporal upsa
 **Looking for your original hero?** Press **L**, then **Enter** on an imported roster to open **Local heroes**. **Tab** lists all accounts with their heroes and levels.
 
 To [import terminal saves](IMPORTING.md), press **Tab** then **I** on the first name screen or roster, or run `./Unreal/play.sh --import-cli`. After a copy is created, **Enter** opens it and **Esc** stays on the current roster. Quest offers to show an existing match before creating another copy. Back up `Unreal/Saved/QuestProfiles` before clearing generated files.
+
+**If a save fails**, a warning stays at the top of the screen and Quest tries again every five seconds until one succeeds. Keep the game open, free some disk space and check that you can write to `Unreal/Saved/QuestProfiles`. **Esc** keeps you with your hero until the save succeeds, because the roster would drop unsaved progress. If the warning says that files changed, another session has saved this account since. Press **Esc**, then reopen the account with **Tab**.
 
 ## Controls
 
@@ -70,13 +72,11 @@ The hero walks past a lantern to the pond, leaves the rod on its rest after the 
 
 ## Verify a change
 
-Run these checks in order with Python 3. The session test loads the debug library. The live viewport tests need the release library and editor built by `play.sh --check`.
+`make check` runs the [core checks](../README.md#what-a-green-check-means). `make check-engine` builds the release library and the editor that the live viewport tests use.
 
 ```sh
-cargo build --locked --manifest-path Unreal/Bridge/Cargo.toml
-cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml
-python3 Unreal/Tools/check_session.py
-./Unreal/play.sh --check
+make check
+make check-engine
 python3 Unreal/Tools/live_check.py New Cadence
 python3 Unreal/Tools/check_rigs.py
 ```

@@ -1,6 +1,6 @@
 //! In-memory adaptation of Quest's screens. The original input handlers decide
 //! what a key means, including inside a challenge or a prestige confirmation.
-use super::{cli_save, profiles::Profiles, Session};
+use super::{cli_save, failure, profiles::Profiles, Session};
 use quest::{
     achievements, challenges,
     character::manager::CharacterManager,
@@ -33,6 +33,7 @@ use quest::{
 use serde_json::{json, Value};
 use std::{
     collections::VecDeque,
+    path::Path,
     time::{Duration, Instant},
 };
 
@@ -51,7 +52,7 @@ pub struct Screens {
     haven: HavenUiState,
     forge: SoulforgeUiState,
     market: ExchangeUiState,
-    deep: DeepUiState,
+    pub(super) deep: DeepUiState,
     pub(super) loom: LoomUiState,
     debug: DebugMenu,
     surge: Option<ChronoSurgeState>,
@@ -59,10 +60,15 @@ pub struct Screens {
     pub(crate) profiles: Profiles,
     last_autosave: Instant,
     last_written: Option<(Instant, String)>,
+    // The latest attempt, while progress is still only in memory.
+    save_failed: Option<Instant>,
     pub(super) resumed: bool,
     pub(super) receipt: Option<super::receipt::Receipt>,
     pub quit: bool,
 }
+const RETRY_SAVE: Duration = Duration::from_secs(5);
+const UNSAVED: &str =
+    "Could not save. Trying again every few seconds. Check free space and permissions before you leave.";
 impl Screens {
     pub fn new() -> Self {
         Self {
@@ -79,6 +85,7 @@ impl Screens {
             profiles: Profiles::default(),
             last_autosave: Instant::now(),
             last_written: None,
+            save_failed: None,
             resumed: false,
             receipt: None,
             quit: false,
@@ -102,6 +109,43 @@ impl Screens {
                 GameOverlay::LeviathanEncounter { .. } | GameOverlay::LeviathanCatchMiss { .. }
             )
     }
+}
+
+/// Why this folder must not be opened. Tests and tools use a copy in another
+/// place. Only the play command may open the heroes saved beside the project.
+fn refusal(dir: &Path, personal: bool) -> Option<&'static str> {
+    if !dir.ends_with("Saved/QuestProfiles") {
+        return Some("QUEST_DIR must end in Saved/QuestProfiles.");
+    }
+    // The folder may not exist yet, or be a link to the real one.
+    let beside_project = |dir: &Path| {
+        let root = dir.ancestors().nth(2);
+        root.is_some_and(|root| root.join("Quest.uproject").exists())
+    };
+    let real = dir.canonicalize().is_ok_and(|real| beside_project(&real));
+    ((real || beside_project(dir)) && !personal).then_some(
+        "Refused to open personal saves. Use ./Unreal/play.sh to play, and a copy to test.",
+    )
+}
+
+#[test]
+fn only_the_play_command_opens_personal_saves() {
+    let root = std::env::temp_dir().join(format!("quest-refusal-{}", std::process::id()));
+    let saves = root.join("game/Saved/QuestProfiles");
+    std::fs::create_dir_all(root.join("game")).unwrap();
+    assert!(refusal(&root, true).is_some());
+    assert!(refusal(&saves, false).is_none());
+    std::fs::write(root.join("game/Quest.uproject"), "").unwrap();
+    // Before the first save, once it exists, and through a link from a copy.
+    assert!(refusal(&saves, false).is_some());
+    std::fs::create_dir_all(&saves).unwrap();
+    assert!(refusal(&saves, false).is_some());
+    let copy = root.join("copy/Saved/QuestProfiles");
+    std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&saves, &copy).unwrap();
+    assert!(refusal(&copy, false).is_some());
+    assert!(refusal(&saves, true).is_none());
+    std::fs::remove_dir_all(&root).unwrap();
 }
 
 include!(concat!(env!("OUT_DIR"), "/tally.rs"));
@@ -128,7 +172,9 @@ impl Session {
             return Some(());
         }
         let dir = std::env::var("QUEST_DIR").ok()?;
-        if !std::path::Path::new(&dir).ends_with("Saved/QuestProfiles") {
+        let personal = std::env::var("QUEST_PERSONAL_SAVE").as_deref() == Ok("1");
+        if let Some(reason) = refusal(Path::new(&dir), personal) {
+            failure::set(reason);
             return None;
         }
         if std::env::var("QUEST_UNREAL_ROSTER").as_deref() == Ok("1") {
@@ -218,11 +264,20 @@ impl Session {
             self.state.last_save_time = chrono::Utc::now().timestamp();
             self.ui.last_autosave = now;
             self.save();
+        } else if self
+            .ui
+            .save_failed
+            .is_some_and(|at| now.duration_since(at) >= RETRY_SAVE)
+        {
+            self.save();
         }
     }
 
+    /// A failed save stays on screen and is tried again until one succeeds.
+    /// `change` refuses an account that anyone else has saved since, so trying
+    /// again can never replace newer progress.
     pub fn save(&mut self) {
-        if self.ui.profiles.lobby.is_some() || !self.ui.profiles.save_warning.is_empty() {
+        if self.ui.profiles.lobby.is_some() {
             return;
         }
         let Some(files) = self.ui.profiles.files.as_mut() else {
@@ -254,13 +309,18 @@ impl Session {
             true
         }) {
             Ok(true) => {
+                self.ui.save_failed = None;
+                self.ui.profiles.save_warning.clear();
                 self.ui.last_written = Some((
                     Instant::now(),
                     chrono::Local::now().format("%-I:%M %p").to_string(),
                 ));
             }
             Ok(false) => (),
-            Err(reason) => self.ui.profiles.save_warning = reason,
+            Err(_) => {
+                self.ui.save_failed = Some(Instant::now());
+                self.ui.profiles.save_warning = files.lost().unwrap_or_else(|| UNSAVED.into());
+            }
         }
     }
     fn context(&mut self) -> GameContext<'_> {
@@ -353,6 +413,10 @@ impl Session {
         match result {
             InputResult::QuitToSelect => {
                 self.save();
+                // The roster would drop the hero, and with it everything unsaved.
+                if self.ui.profiles.save_warning == UNSAVED {
+                    return;
+                }
                 if std::env::var("QUEST_UNREAL_ROSTER").as_deref() == Ok("1") {
                     self.to_select();
                 } else {

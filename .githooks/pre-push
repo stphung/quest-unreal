@@ -1,0 +1,3 @@
+#!/bin/sh
+# Turned on by make setup. Git sends the refs being pushed on standard input.
+exec python3 -B Unreal/Tools/verify.py pre-push "$1"

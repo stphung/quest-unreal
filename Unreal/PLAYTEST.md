@@ -48,7 +48,7 @@ The equipment room in Haven and the Vault Warden challenge are part of Act I. Ti
 
 ## Build and smoke test
 
-Use Python 3.10 or newer. Cargo needs a populated cache before an offline run.
+Use Python 3.9 or newer. Cargo needs a populated cache before an offline run.
 
 ```sh
 cargo build --locked --manifest-path Unreal/Bridge/Cargo.toml
@@ -119,12 +119,10 @@ The test opens each game from the menu. For the thirteen games in the shop it ch
 
 The Videos page can show both fast recaps and full matches. A recap uses a Rust recording. A live match starts in Unreal, sends scripted keys into the actual viewport and waits through the real result timer. The keyboard driver has no game session. It observes a separate copy of the board, with unrevealed answers and planned opponent moves removed. Only the ordinary input handlers can change the game or award anything.
 
-Use a disposable Ascent checkpoint from the steps above. The menu tests run against the ordinary library. The challenge player needs a separate test library. Always give it a distinct target folder so the normal launcher keeps its own library.
+Use a disposable Ascent checkpoint from the steps above. The menu tests run against the ordinary library. The challenge player needs a separate test library, which it builds in its own folder so that the normal launcher keeps its own.
 
 ```sh
 python3 Unreal/Tools/live_check.py New Panels Import MixedImport --checkpoint "$checkpoint" --publish
-cargo build --locked --release --features viewport-tests \
-  --manifest-path Unreal/Bridge/Cargo.toml --target-dir Unreal/Bridge/target/viewport
 python3 Unreal/Tools/play_victories.py Rune Sudoku VaultWarden Minesweeper \
   ShardFusion Gomoku Morris Chess Go RunicShift Snake Jezzball FlappyBird RunicLights \
   --checkpoint "$checkpoint" --attempts 5 --publish

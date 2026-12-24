@@ -1,0 +1,88 @@
+"""Run the real play.sh with a stand-in for the engine, Cargo and the art build."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+UNREAL = Path(__file__).resolve().parents[1]
+TELL = 'echo "$0 $*" >> "$CALLS"; env | grep ^QUEST_ >> "$CALLS"\n'
+FINISHED = "Quest live session reached Zone 1 at level 3"
+
+
+class PlayTest(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        for part in ("play.sh", "Config/Smooth.txt", "Tools/editor_log.py"):
+            target = self.root / "Unreal" / part
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(UNREAL / part, target)
+        rules = self.root / "QuestCore/src/lib.rs"
+        rules.parent.mkdir(parents=True)
+        rules.touch()
+        engine = self.root / "UE/Engine"
+        self.editor = engine / "Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+        self.program(self.editor, TELL + 'echo "$EDITOR_SAYS"')
+        self.program(engine / "Build/BatchFiles/Mac/Build.sh", TELL)
+        self.program(self.root / "bin/cargo", TELL)
+        self.program(self.root / "bin/python3",
+                     TELL + f'case "$*" in *editor_log.py*) exec "{sys.executable}" "$@" ;; esac')
+        self.calls = self.root / "calls"
+
+    def program(self, path, body):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/bash\n" + body + "\n")
+        path.chmod(0o755)
+
+    def play(self, *options, says=FINISHED, **more):
+        self.calls.write_text("")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
+        env.update(PATH=f"{self.root / 'bin'}:{env['PATH']}", UE_ROOT=str(self.root / "UE"), CALLS=str(self.calls),
+                   HOME=str(self.root), EDITOR_SAYS=says, **more)
+        result = subprocess.run(["bash", str(self.root / "Unreal/play.sh"), *options], env=env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        calls = self.calls.read_text()
+        return result, calls.partition(str(self.editor))[2], calls
+
+    def test_an_ordinary_game_opens_the_personal_heroes(self):
+        for options in ((), ("--native",), ("-nosound",), ("--import-cli", "/tmp/Hero.json")):
+            result, editor, _ = self.play(*options)
+            self.assertEqual(0, result.returncode, result.stdout)
+            for setting in ("QUEST_UNREAL_SAVE=1", "QUEST_UNREAL_ROSTER=1", "QUEST_PERSONAL_SAVE=1",
+                            f"QUEST_DIR={self.root}/Unreal/Saved/QuestProfiles"):
+                self.assertIn(setting, editor, options)
+
+    def test_checks_and_reviews_never_do(self):
+        # Even when the shell that starts them has been used to play.
+        left = dict(QUEST_UNREAL_SAVE="1", QUEST_UNREAL_ROSTER="1", QUEST_PERSONAL_SAVE="1")
+        for option in ("--check", "--screenshots", "--motion", "--journey"):
+            _, editor, _ = self.play(option, **left)
+            self.assertIn("-game", editor, option)
+            for name in left:
+                self.assertNotIn(name, editor, option)
+
+    def test_a_misspelled_or_misplaced_command_builds_and_opens_nothing(self):
+        for options in (("--chekc",), ("-nosound", "--check"), ("-QuestCheck",), ("--native", "--screenshot"),
+                        ("--import-cli", "--chekc")):
+            result, _, calls = self.play(*options)
+            self.assertEqual(2, result.returncode, options)
+            self.assertIn("Unknown option", result.stdout)
+            self.assertEqual("", calls, options)
+
+    def test_a_check_fails_unless_the_session_finishes_cleanly(self):
+        # The stand-in exits with 0 each time, as the Mac editor does.
+        self.assertEqual(0, self.play("--check")[0].returncode)
+        for says, reason in (("", "The run ended before"),
+                             (f"LogQuest: Error: no frame\n{FINISHED}", "LogQuest: Error: no frame"),
+                             (f"LogJson: Warning: Field hp was not found.\n{FINISHED}", "Field hp")):
+            result = self.play("--check", says=says)[0]
+            self.assertEqual(1, result.returncode, says)
+            self.assertIn(reason, result.stdout.splitlines()[-2])
+
+
+if __name__ == "__main__":
+    unittest.main()

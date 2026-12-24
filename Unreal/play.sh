@@ -28,6 +28,21 @@ while [[ $# -gt 0 ]]; do
         *) break ;;
     esac
 done
+# Only an ordinary game opens the personal heroes. A misspelled or misplaced
+# command must never become one, so stop before building anything.
+case "${1:-}" in
+    --build|--check|--journey|--screenshots|--motion|--departure|--departure-parts) ;;
+    *)
+        for option in "$@"; do
+            case "$option" in
+                --*|-Quest*)
+                    echo "Unknown option $option. To play: [--native|--smooth] [--import-cli [PATH]]" >&2
+                    echo 'To build or review, begin with one of: --build --check --screenshots --motion' >&2
+                    echo '--journey [SCENE] --departure --departure-parts' >&2
+                    exit 2 ;;
+            esac
+        done ;;
+esac
 cd "$(dirname "$0")"
 engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.9}/Engine"
 project="$PWD/Quest.uproject"
@@ -78,11 +93,15 @@ fi
 if [[ "$quality" == --smooth ]]; then
     options+=("-ExecCmds=$(<Config/Smooth.txt)")
 fi
-unset QUEST_UNREAL_SAVE QUEST_UNREAL_ROSTER QUEST_ACT2
+unset QUEST_UNREAL_SAVE QUEST_UNREAL_ROSTER QUEST_PERSONAL_SAVE QUEST_ACT2
 export QUEST_DIR="$PWD/Saved/QuestProfiles" QUEST_BRIDGE_RELEASE=1
 if [[ "${1:-}" == --check ]]; then
-    options+=(-QuestCheck -RenderOffscreen -unattended -nosound -ForceRes)
+    options+=(-QuestCheck -RenderOffscreen -unattended -nosound -ForceRes -stdout -FullStdOutLogOutput)
     shift
+    # The Mac editor exits with 0 even when the session fails, so read its log.
+    mkdir -p Saved/Checks
+    "$editor" "$project" "${options[@]}" "$@" 2>&1 | tee Saved/Checks/play.log
+    exec python3 -B Tools/editor_log.py Saved/Checks/play.log 'Quest live session reached'
 elif [[ "${1:-}" == --journey ]]; then
     case "${2:-Pond}" in
         Pond|Return|Entrance|Escape|Trail|Room|Handoff) ;;
@@ -102,6 +121,6 @@ elif [[ "${1:-}" == --screenshots || "${1:-}" == --motion ]]; then
     options+=(-QuestReview -RenderOffscreen -unattended -nosound -ForceRes)
     shift
 else
-    export QUEST_UNREAL_SAVE=1 QUEST_UNREAL_ROSTER=1
+    export QUEST_UNREAL_SAVE=1 QUEST_UNREAL_ROSTER=1 QUEST_PERSONAL_SAVE=1
 fi
 exec "$editor" "$project" "${options[@]}" "$@"

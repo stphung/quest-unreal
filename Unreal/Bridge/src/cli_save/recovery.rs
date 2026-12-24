@@ -114,7 +114,7 @@ fn install(
     marker: Option<&Stamp>,
 ) -> Result<(), String> {
     #[cfg(test)]
-    cut_point();
+    cut_point()?;
     for (name, prior, sealed, _) in outputs {
         if !root.unchanged()
             || !scratch.unchanged()
@@ -125,7 +125,7 @@ fn install(
         }
         stage.install(name, prior.is_some()).map_err(|_| FAILED)?;
         #[cfg(test)]
-        cut_point();
+        cut_point()?;
     }
     if let Some((name, prior)) = remove {
         if !root.unchanged() || entry(root, name)? != Some(*prior) {
@@ -133,7 +133,7 @@ fn install(
         }
         root.remove_file(name.as_ref()).map_err(|_| FAILED)?;
         #[cfg(test)]
-        cut_point();
+        cut_point()?;
     }
     if let Some(marker) = marker {
         stage.retire(MARKER, marker).map_err(|_| FAILED)?;
@@ -258,20 +258,29 @@ pub(super) fn finish_pending(root: &Folder) -> Result<(), String> {
     )
 }
 
+// Stop after this many writes, either by ending the process or by failing once.
 #[cfg(test)]
 thread_local! {
-    static CUT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    static CUT: std::cell::Cell<Option<(usize, bool)>> = const { std::cell::Cell::new(None) };
 }
 #[cfg(test)]
 pub(crate) fn cut_after(writes: usize) {
-    CUT.set(Some(writes));
+    CUT.set(Some((writes, true)));
 }
 #[cfg(test)]
-fn cut_point() {
-    if let Some(left) = CUT.get() {
-        if left == 0 {
-            std::process::exit(73)
+pub(crate) fn fail_after(writes: usize) {
+    CUT.set(Some((writes, false)));
+}
+#[cfg(test)]
+fn cut_point() -> Result<(), String> {
+    match CUT.get() {
+        Some((0, true)) => std::process::exit(73),
+        Some((0, false)) => {
+            CUT.set(None);
+            return Err(FAILED.into());
         }
-        CUT.set(Some(left - 1));
+        Some((left, end)) => CUT.set(Some((left - 1, end))),
+        None => (),
     }
+    Ok(())
 }

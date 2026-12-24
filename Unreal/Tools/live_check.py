@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Run live viewport tests against a disposable Quest profile in UE5."""
 import argparse
-import ctypes as c
 from contextlib import nullcontext
 import json
 import os
@@ -11,6 +10,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import bridge
 from editor_log import has_presentation_error
 import viewport_movie
 
@@ -33,11 +33,7 @@ def copy_profile(checkpoint, target):
 def departure_checkpoint(candidates, env, ready):
     # Recorded tick data can predate the current launch gates. Ask the same
     # release bridge as UE, on fresh copies because opening a session saves it.
-    bridge = c.CDLL(str(ROOT / "Bridge/target/release/libquest_bridge.dylib"))
-    bridge.quest_start.restype = c.c_void_p
-    bridge.quest_step.argtypes = bridge.quest_stop.argtypes = [c.c_void_p]
-    bridge.quest_step.restype = c.c_char_p
-    bridge.quest_stop.restype = None
+    library = bridge.load(release=True)
     root = (SAVED / "Ascent").resolve()
     paths = [p for p in candidates if root in p.parent.resolve().parents and not p.is_symlink()]
 
@@ -52,14 +48,14 @@ def departure_checkpoint(candidates, env, ready):
             save.mkdir(parents=True)
             copy_profile(path.parent, save)
             with patch.dict(os.environ, dict(env, QUEST_DIR=str(save)), clear=True):
-                session = bridge.quest_start()
+                session = library.quest_start()
                 if not session:
                     continue
                 try:
-                    if json.loads(bridge.quest_step(session))["journal"]["ready"] is ready:
+                    if json.loads(library.quest_step(session))["journal"]["ready"] is ready:
                         return path.parent
                 finally:
-                    bridge.quest_stop(session)
+                    library.quest_stop(session)
     raise SystemExit("Run ascent.py through LaunchReady to generate both locked and eligible saves")
 
 
@@ -244,6 +240,7 @@ if __name__ == "__main__":
         parser.error("Choose New, Panels, Import or MixedImport to publish")
     if args.film and any(m not in viewport_movie.GUIDES and m != "Departure" for m in args.mode):
         parser.error("Choose New, Panels, Import, MixedImport or Departure to record")
+    bridge.build(release=True)
     for mode in args.mode:
         test(mode, args.checkpoint, args.port, args.native, args.opponent_fps,
              film=args.film, publish=args.publish, departure_file=args.departure_file)

@@ -1,8 +1,10 @@
 name: Act I checks
 
 on:
+  # A branch is checked through its pull request. Checking every branch push
+  # too would run the same Mac job twice.
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -33,7 +35,6 @@ jobs:
           && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 30
     env:
-      CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: '0'
     steps:
       - name: Check out the game and the pinned Quest revision
@@ -43,20 +44,13 @@ jobs:
           lfs: false
           persist-credentials: false
 
-      - name: Check the source build, encounter models, equipment and review inputs
-        run: |
-          git submodule status -- QuestCore
-          python3 -B Unreal/Tools/check_project.py
-          python3 -B -m unittest discover -s Unreal/Tools -p 'test_*.py'
-          node --check Unreal/Progress/report.js
-          node --check Unreal/Progress/status.js
-          bash -n Unreal/play.sh
+      # The checkout has only the pinned commit. It takes the history to prove that
+      # the pin is on Quest's main branch.
+      - name: Fetch the history of Quest's main branch
+        run: git -C QuestCore fetch --quiet --no-tags --unshallow origin main:refs/remotes/origin/main
 
-      - name: Identify the Rust compiler
-        id: rust
-        run: |
-          rustc -Vv
-          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - name: Install the Rust compiler pinned in rust-toolchain.toml
+        run: rustc -Vv
 
       - name: Cache Rust dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -65,13 +59,13 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             Unreal/Bridge/target/debug
-          key: bridge-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Unreal/Bridge/Cargo.lock', 'Unreal/Bridge/**/Cargo.toml') }}
+          # A saved cache is never updated, so this key starts a new one that includes clippy's output.
+          key: bridge-checks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Unreal/Bridge/Cargo.lock', 'Unreal/Bridge/**/Cargo.toml') }}
 
-      - name: Test progression, combat, fishing, challenges and menus
-        run: cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml
+      # The same list that pre-push runs. A check that can't run here is a failure.
+      - name: Run the core checks
+        run: python3 -B Unreal/Tools/verify.py --strict core
 
-      - name: Build the Mac library Unreal loads
-        run: cargo build --locked --manifest-path Unreal/Bridge/Cargo.toml
-
-      - name: Play an isolated session, save, resume and import a CLI roster
-        run: python3 -B Unreal/Tools/check_session.py
+      - name: Show the full output of each check
+        if: failure()
+        run: tail -n 400 Unreal/Saved/Checks/*.log

@@ -1,8 +1,9 @@
 """Record unmodified snapshots and consecutive tick sequences from the Quest bridge."""
-import ctypes as c
 import json
 import os
 from pathlib import Path
+
+import bridge
 
 root=Path(__file__).resolve().parents[1]
 out=root/'Saved'/'ArtReview'
@@ -11,14 +12,7 @@ out.mkdir(exist_ok=True, parents=True)
 for key in ('QUEST_UNREAL_SAVE', 'QUEST_UNREAL_ROSTER', 'QUEST_IMPORT_SOURCE',
             'QUEST_IMPORT_REVIEW', 'QUEST_ACT2'):
     os.environ.pop(key, None)
-profile = 'release' if os.environ.get('QUEST_BRIDGE_RELEASE') == '1' else 'debug'
-q=c.CDLL(str(root/'Bridge'/'target'/profile/'libquest_bridge.dylib'))
-q.quest_start.restype=c.c_void_p
-q.quest_step.argtypes=[c.c_void_p]
-q.quest_step.restype=c.c_char_p
-q.quest_input.argtypes=[c.c_void_p,c.c_char_p,c.c_uint64]
-q.quest_input.restype=c.c_char_p
-q.quest_stop.argtypes=[c.c_void_p]
+q = bridge.load(release=os.environ.get('QUEST_BRIDGE_RELEASE') == '1')
 
 # A short buffer retains the real combat beats leading up to each discovery.
 from collections import deque

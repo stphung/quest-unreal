@@ -23,7 +23,7 @@ A 2.5D incremental RPG built in Unreal Engine 5.9. Rowan fights automatically wh
 
 ## Get the project
 
-Use a Mac with Unreal Engine 5.9, Xcode and Metal, Rust with Cargo, Python 3.10 or newer, and Blender 5.3.1. The first run compiles the game, runs Blender in the background and imports the results into Unreal. Allow time for shader compilation. Open the project through the launcher so that the assets exist before the game starts.
+Use a Mac with Unreal Engine 5.9, Xcode and Metal, Rust through [rustup](https://rustup.rs), Python 3.9 or newer, and Blender 5.3.1. The Python that comes with Xcode is enough, and rustup installs the compiler version pinned in [rust-toolchain.toml](rust-toolchain.toml). The first run compiles the game, runs Blender in the background and imports the results into Unreal. Allow time for shader compilation. Open the project through the launcher so that the assets exist before the game starts.
 
 ```sh
 git clone --depth 1 https://github.com/stphung/quest-unreal.git
@@ -56,28 +56,29 @@ See [the build guide](Unreal/BUILD.md) for cache locations, repairs and adding h
 
 ## What a green check means
 
-[Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml) runs on a Mac for every branch push and pull request. It checks all equipment names and fittings against Quest, compares all model definitions to the encounter roster and planned Unreal assets, checks recorded inputs and tests cache recovery, runs the Rust bridge tests, and loads the built library. A disposable hero opens Achievements through Unreal’s input interface, advances through combat, saves, resumes and tests terminal roster imports.
-
-Run the same core checks from the project root with Python 3.10 or newer, Node.js and Rust installed.
+One command holds the list of checks. You, the git hooks and GitHub all run it, so a pass means the same thing everywhere. Run `make setup` once per clone. It loads the pinned Quest rules, turns on the hooks and lists any missing tool with its fix.
 
 ```sh
-python3 -B Unreal/Tools/check_project.py
-python3 -B -m unittest discover -s Unreal/Tools -p 'test_*.py'
-node --check Unreal/Progress/report.js
-node --check Unreal/Progress/status.js
-bash -n Unreal/play.sh
-cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml
-cargo build --locked --manifest-path Unreal/Bridge/Cargo.toml
-python3 -B Unreal/Tools/check_session.py
+make check
 ```
 
-Hosted checks compare the cinematic’s twelve lines with Quest and validate the chapter times and required sources. The film render, Blender and Unreal stay local. Run `./Unreal/play.sh --check` and `python3 -B Unreal/Tools/check_rigs.py` on an Unreal-equipped Mac to exercise the actual editor and imported rigs. Run `python3 -B Unreal/Tools/progress.py check --media` with FFmpeg installed to verify playback metadata. Full progression runs and longer randomized matches have [separate commands](Unreal/PLAYTEST.md).
+| Command | Runs | What it proves |
+| --- | --- | --- |
+| `make check-fast` | Before every commit, in seconds | Scripts parse. Equipment, models, film inputs and the report agree with Quest. Every frame field that C++ reads is one that Rust sends. The Quest code that the bridge compiles or copies is the code that was reviewed. The launcher, cache recovery and the checker itself work. |
+| `make check` | Before every push and on GitHub | All of the above, plus Rust formatting, clippy, the bridge tests, the debug library and an isolated session that plays, saves, resumes and imports a terminal roster. |
+| `make check-engine` | On a Mac with Unreal, editor closed | The C++ compiles, the release library passes the same session, the Act I playtest still builds, the editor plays a disposable hero offscreen, and Unreal draws one real frame of every shape the bridge tests render, without a presentation error. |
+
+`python3 -B Unreal/Tools/verify.py --list` describes each check. Add `--only NAME` to repeat one, `--json` for a machine-readable result or `--strict` to fail when a check is skipped. A skipped check is reported as not verified, never as a pass. Full output is under `Unreal/Saved/Checks`. Every check runs with a temporary home folder, so none can open a personal save.
+
+[Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml) runs `make check` in strict mode on a Mac for every pull request and every push to main. To check a branch that has no pull request, start the workflow by hand with `gh workflow run act-i.yml --ref BRANCH`. GitHub has no Unreal, so **a green check does not mean the C++ compiles**. `make check-engine` records what passed for the exact files it tested. When a push changes the C++, configuration, bridge or Quest pin, the pre-push hook requires that record for the compile and warns if the rest is missing. `python3 -B Unreal/Tools/verify.py receipt HEAD` shows what is covered. The hook tests the files on disk, so commit your work and push from a checkout of the same commit.
+
+Blender, the film render and longer playtests stay local. Run `python3 -B Unreal/Tools/check_rigs.py` on an Unreal-equipped Mac to check the imported rigs. Run `python3 -B Unreal/Tools/progress.py check --media` with FFmpeg installed to verify playback metadata. Full progression runs and longer randomized matches have [separate commands](Unreal/PLAYTEST.md).
 
 ## Working across the two repositories
 
 `QuestCore` is a Git submodule pinned to the tested Quest commit. [The bridge](Unreal/Bridge/Presentation/lib.rs) reads those Rust modules directly. [Its build script](Unreal/Bridge/build.rs) also draws rules and display data from the terminal code. An upstream change only enters this build when the pin moves.
 
-Make shared rules changes in Quest first. Push the revision there, check it out in `QuestCore`, then run the [bridge and Unreal checks](Unreal/README.md#verify-a-change). Review the change with `git diff --submodule=log`, stage `QuestCore` and commit the new pin with any matching presentation changes here. Keep Unreal code, original inputs and review notes in this repository.
+Make shared rules changes in Quest first and push the revision there. Then follow [the seam guide](Unreal/Bridge/AGENTS.md#move-the-questcore-pin), which starts with a trial in a temporary copy and shows what the new revision changes in balance and saves. Commit the new pin with any matching presentation changes here. Keep Unreal code, original inputs and review notes in this repository.
 
 The original Unreal work was developed on Quest's `codex/act1-meadow` branch at `2a364cbb21928eef664cc6b9b71e4ca09e351b3e`. This repository keeps the 137 commits affecting the Unreal project and its [design notes](openspec/changes/act1-meadow) with independent commit IDs. The initial Quest pin is [0096791](https://github.com/stphung/quest/commit/00967914f460da50d9c580a322d49aab9e436bb3).
 

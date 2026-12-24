@@ -1,6 +1,6 @@
 # Building Act I from source
 
-Start in the root of `quest-unreal` with the editor closed. The Mac launcher needs Unreal Engine 5.9, Xcode with Metal, Rust and Cargo, Python 3.10 or newer and Blender 5.3.1. Use [the shallow clone instructions](../README.md#get-the-project) on a new machine. On the first build Cargo may need to download dependencies.
+Start in the root of `quest-unreal` with the editor closed. The Mac launcher needs Unreal Engine 5.9, Xcode with Metal, Rust and Cargo, Python 3.9 or newer and Blender 5.3.1. Use [the shallow clone instructions](../README.md#get-the-project) on a new machine. On the first build Cargo may need to download dependencies.
 
 ```sh
 git submodule update --init --depth 1 QuestCore
