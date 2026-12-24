@@ -1,0 +1,43 @@
+name: Quest updates
+
+on:
+  schedule:
+    - cron: '17 13 * * *'
+  workflow_dispatch:
+  # Try a change to the job itself, without touching the issue.
+  pull_request:
+    paths:
+      - .github/workflows/quest-updates.yml
+      - Unreal/Tools/quest_updates.py
+      - Unreal/Tools/upstream.py
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: quest-updates-${{ github.ref }}
+
+jobs:
+  try:
+    name: Try the latest Quest
+    # The bridge needs no Mac to build and test, and a Mac costs ten times as much.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the game and the pinned Quest revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          submodules: true
+          lfs: false
+          persist-credentials: false
+
+      - name: Install the Rust compiler pinned in rust-toolchain.toml
+        run: rustc -Vv
+
+      - name: Try Quest's main and keep the issue about it current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ github.event_name != 'pull_request' && '--publish' || '' }}
+        run: python3 -B Unreal/Tools/quest_updates.py $PUBLISH
