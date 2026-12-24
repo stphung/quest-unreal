@@ -13,7 +13,7 @@
 struct FQuestFilm
 {
     FDelegateHandle Handle;
-    double Last = -1., Started = -1.;
+    double Last = -1., Started = -1., PausedAt = -1.;
 
     void Start()
     {
@@ -23,10 +23,10 @@ struct FQuestFilm
         const auto Profiles = FPlatformMisc::GetEnvironmentVariable(TEXT("QUEST_DIR"));
         const auto Folder = FPaths::GetPath(Profiles) / TEXT("Frames");
         Started = FPlatformTime::Seconds();
-        const double Origin = Started;
+        PausedAt = -1.;
         Handle = UGameViewportClient::OnScreenshotCaptured().AddLambda(
-            [Folder, Origin](int32 W, int32 H, const TArray<FColor> &Pixels) {
-                const auto Stamp = FMath::RoundToInt64((FPlatformTime::Seconds() - Origin) * 1000000.);
+            [this, Folder](int32 W, int32 H, const TArray<FColor> &Pixels) {
+                const auto Stamp = FMath::RoundToInt64((FPlatformTime::Seconds() - Started) * 1000000.);
                 const auto Path = Folder / FString::Printf(TEXT("view-%012lld.jpg"), static_cast<long long>(Stamp));
                 TArray64<uint8> Bytes;
                 if (!FImageUtils::CompressImage(Bytes, TEXT("jpg"), FImageView(Pixels.GetData(), W, H), 95) ||
@@ -37,8 +37,21 @@ struct FQuestFilm
                 }
             });
     }
-    void Sample(double Time)
+    // Omit a stretch of the recording without seeking the running game or
+    // saving thousands of frames for a section already in the full film.
+    void Sample(double Time, bool Omit = false)
     {
+        if (Omit)
+        {
+            if (PausedAt < 0.)
+                PausedAt = Time;
+            return;
+        }
+        if (PausedAt >= 0.)
+        {
+            Started += Time - PausedAt;
+            PausedAt = -1.;
+        }
         if (Handle.IsValid() && Time - Last >= 1. / 32. && !FScreenshotRequest::IsScreenshotRequested())
         {
             Last = Time;

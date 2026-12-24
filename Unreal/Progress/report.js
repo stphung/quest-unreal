@@ -42,6 +42,7 @@ function proof(id) {
     return { poster, clip, time, title, length };
 }
 function kind(clip) {
+    if (data.animatics?.[clip]?.production) return 'Act I cinematic';
     if (data.animatics?.[clip]) return 'Animatic with sound';
     if (clip && (clip.startsWith('Form-') || clip.startsWith('Act-I-Combat') || clip === 'MaceClearance' || /^(?:Armory-Solo|(?:Hero|Enemy|Spell)Forms)/.test(clip))) return 'Animation study';
     if (clip === 'HD-Comparison') return 'Synchronized Unreal comparison';
@@ -166,7 +167,8 @@ function openClip(id, chapter = null) {
     file.rel = 'noopener';
     file.href = url;
     controls.append(file);
-    const caption = clip.startsWith('Live-') ? 'Scripted keyboard input through Unreal. The video preserves the timing of the captured frames.'
+    const caption = clip.startsWith('Live-Departure') ? 'Journey opens the film, skips, then plays again to the end. The middle of the replay is omitted in this capture.'
+        : clip.startsWith('Live-') ? 'Scripted keyboard input through Unreal. The video preserves the timing of the captured frames.'
         : clip === 'Act-I-Challenges' ? 'Victories played through the Rust game and shown in Unreal.'
         : clip.startsWith('Armory-Solo') ? 'Two attacks per outfit in a solo rehearsal. The game controls the timing during play.'
         : clip === 'HD-Comparison' ? 'Before on the left, remastered on the right. Three seconds of sword practice, then the same recorded fight.'
@@ -174,8 +176,9 @@ function openClip(id, chapter = null) {
         : clip === 'HD-SwordAngles' ? 'Two simultaneous views with trails hidden, then the side cut at quarter speed.'
         : kind(clip) === 'Unreal animation study' || kind(clip) === 'Animation study' ? 'Posed in Unreal to compare movement across weapons and enemy families.'
         : 'Unreal renders the recorded Quest states at 30 frames per second.';
-    const note = make('p','mediaNote', animatic
-        ? 'Animatic with music · ' + fps + ' fps · Preproduction for the Act I finale. The playable Vessel stays docked.'
+    const note = make('p','mediaNote', animatic?.production
+        ? 'Act I cinematic · ' + fps + ' fps · Stereo with on-screen dialogue. The movie plays in Unreal and returns to Journey.'
+        : animatic ? 'Archived animatic · ' + fps + ' fps · Timing and music study for the Act I finale.'
         : kind(clip) + ' · ' + caption + ' Silent video.');
     el('viewTitle').textContent = title;
     const actor = Object.values(data.bestiary || {}).find(x=>x.proof===id);
@@ -222,7 +225,7 @@ function poster(id, eager = false) {
     return b;
 }
 function productionLink() {
-    const link = make('a','link','Storyboard & production plan →');
+    const link = make('a','link','Film, comparisons & Unreal playback →');
     link.href = 'Progress/Departure.html';
     return link;
 }
@@ -249,7 +252,7 @@ function highlight() {
         how.href = 'PLAYTEST.md#recreate-the-remaster-review';
         const board = make('a','link','Open storyboard →');
         board.href = 'Progress/Storyboard.html';
-        notes.append(how,board);
+        notes.append(how,productionLink(),board);
         el('lead').classList.add('notesOnly');
         el('lead').replaceChildren(notes);
         return;
@@ -289,7 +292,7 @@ function entry(item,open) {
     if (show) {
         const actions = make('div','actions');
         if (show.clip) {
-            actions.append(button('small',data.animatics?.[show.clip] ? '▶  Play animatic' : '▶  Play recording',()=>openClip(item.media)),
+            actions.append(button('small',data.animatics?.[show.clip]?.production ? '▶  Play film' : data.animatics?.[show.clip] ? '▶  Play animatic' : '▶  Play recording',()=>openClip(item.media)),
                 make('span','desc',kind(show.clip)));
         } else {
             actions.append(button('small','View screenshot',()=>showStill(item.media,item.name,item.summary)));
@@ -714,6 +717,7 @@ el('playGuide').onclick = ()=>{
         '<p>To copy a terminal save, close terminal Quest. Press <strong>Tab</strong> then <strong>I</strong> from the roster or first name screen. Review and confirm. Once the copy is ready, <strong>Enter</strong> opens it and <strong>Esc</strong> stays on your current roster. If Quest recognizes the hero, review the existing save before using <strong>C</strong> to create another copy.</p>'+
         '<p>Finish a cast or active challenge before importing. Quest keeps fishing progress and an active dungeon, but resets the cast and challenge board.</p>'+
         '<h3>In the field</h3><p>Quest explores and battles automatically. <strong>J</strong> opens Journey, <strong>C</strong> opens Character and <strong>A</strong> opens Achievements. <strong>Tab</strong> opens available challenges. <strong>F2</strong> hides the HUD.</p>'+
+        '<p>After Quest clears every launch requirement, open <strong>J</strong> for Journey and press <strong>F</strong> to watch the installed film. <strong>Esc</strong> returns to Journey.</p>'+
         '<p>If a Power Core raises your rank while a prestige or equipment prompt is open, press <strong>Esc</strong>. Confirming before you qualify can log an extra generation in The Deep.</p>'+
         '<p>The original terminal files stay separate. Keep a backup of <strong>Saved/QuestProfiles</strong> before clearing generated Unreal files.</p>';
     el('inside').replaceChildren(text);

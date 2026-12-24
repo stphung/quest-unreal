@@ -2,13 +2,30 @@
 
 Run these commands from the separate Unreal checkout. See [the player guide](README.md) for the controls and [importing terminal saves](IMPORTING.md) for migration. Back up `Unreal/Saved/QuestProfiles` before clearing Unreal’s generated files. Tests use disposable folders. No test needs a personal save.
 
+## Verify the Act I finale
+
+Run `python3 -B Cinematics/Departure-07/verify.py --source` for the dialogue and timing check. The following local checks use an installed Mac editor and FFmpeg. The final three lines need disposable [Ascent checkpoints](#play-to-the-end-of-act-i) from before and after meeting the launch requirements. The test finds eligible and locked checkpoints by asking the current Rust bridge to open disposable copies. Never use a personal save.
+
+```sh
+bash Cinematics/Departure-07/render.sh
+python3 -B Cinematics/Departure-07/verify.py
+python3 -B Unreal/Tools/live_check.py DeparturePreview
+python3 -B Unreal/Tools/live_check.py DepartureLocked DepartureMissing
+python3 -B Unreal/Tools/live_check.py Departure
+python3 -B Unreal/Tools/live_check.py Departure --film
+```
+
+The movie check decodes 2,448 frames and both audio channels. The build tests the hand, planted boots, lift pivot, flight path, fixed home scale and plume. The screening checks use the real media decoder. The preview path opens no profile. Locked checks that the original rules gate the shortcut. Missing confirms the game can continue without the movie. Departure exercises Journey, skip, replay, sound, the final signal and return, and compares the original checkpoint with the saved game. Inspect the Journey, Forge, window and return captures in `Unreal/Saved/Screenshots/MacEditor`.
+
+`--film` preserves a short silent viewport proof under `Unreal/Progress/Clips` and removes its temporary images. The game plays the full second screening while the proof omits its middle. Pass the actual recording to `launch_report.py --game-capture` alongside `--production`, an evidence summary, `--before Quest-Departure-06` and the matched frames. The report keeps this recording distinct from the 24 fps movie with sound. Keep the original animatic and earlier evidence.
+
 ## Keep the progress report current
 
 [Act I progress](Progress.html) opens from disk without a server. It reads `Progress/status.js` when focused and every 30 seconds while visible. A change waits for an open player to close. The source checkout includes the notes and test results. Open the complete local archive for the recordings. The game build never downloads footage or recreates historical playthroughs.
 
 Track work, status and next steps in [GitHub Issues](https://github.com/stphung/quest-unreal/issues). The report preserves the evidence from each milestone. Add a dated entry when there is a result to review, keep earlier captures available and distinguish a storyboard, animatic, recorded replay and live playtest. Link the matching GitHub issue with `--issue NUMBER` when recording a milestone. The report works offline. Its issue links open GitHub when clicked.
 
-The editable renderer and original recordings live in [Cinematics/Departure-06](../Cinematics/Departure-06). To recreate the two portable source ZIPs locally, run `python3 -B Unreal/Tools/progress.py sources --departure`. This optional step needs the historical tag. In a shallow checkout fetch it first with `git fetch --depth 1 origin tag departure-06-draft`. The report export also accepts previously preserved ZIPs. Keep 06 as the comparison cut.
+The [production renderer](../Cinematics/Departure-07) uses the remastered game hero and the [preserved 06 score and reference film](../Cinematics/Departure-06). To recreate the two portable source ZIPs locally, run `python3 -B Unreal/Tools/progress.py sources --departure`. This optional step needs the historical tag. In a shallow checkout fetch it first with `git fetch --depth 1 origin tag departure-06-draft`. The report export also accepts previously preserved ZIPs. Keep 06 as the comparison cut.
 
 For the [Act I finale](Progress/Departure.html), run `python3 Unreal/Tools/launch_report.py --help` to add a numbered cut with its score, stills and chapter markers. Record later cuts against the same `departure` item and keep decisions in [issue #3](https://github.com/stphung/quest-unreal/issues/3). After changing report code, reload the page once so the new controls take effect.
 

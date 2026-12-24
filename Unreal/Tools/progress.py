@@ -133,7 +133,7 @@ def check(data, recordings=False, *, assets=None):
     sources, revision = review_archive.inputs()
     archives = {review_archive.KIT: revision}
     animatics = data.get("animatics", {})
-    require(items["departure"]["media"] in animatics, "Missing featured animatic")
+    require(items["departure"]["media"] in animatics, "Missing featured departure cut")
     require(animatics.get(review_archive.FILM, {}).get("sourceRevision") == review_archive.REVISION,
             "Missing original Departure 06 source revision")
     for name, cut in animatics.items():
@@ -143,6 +143,17 @@ def check(data, recordings=False, *, assets=None):
             safe(name)
             require(re.fullmatch(r"[0-9a-f]{40}", cut["sourceRevision"]), f"Check source revision for {name}")
             archives[review_archive.SOURCES / f"{name}.zip"] = cut["sourceRevision"]
+        if "live" in cut:
+            require(cut["live"] in films and cut["live"].startswith("Live-"),
+                    f"Missing game proof for {name}")
+        for original, replacement, at, description in cut.get("comparisons", []):
+            before = cut.get("before")
+            require(before in animatics and before in films and before != name,
+                    f"Missing comparison cut for {name}")
+            require(at >= 0 and description and original != replacement, f"Check comparison {name}")
+            images.update((original, replacement))
+            for clip in (before, name):
+                films[clip] = max(films[clip], at)
         for image, second, label in cut["shots"]:
             require(second >= 0 and label, f"Invalid shot for {name}")
             images.add(image)

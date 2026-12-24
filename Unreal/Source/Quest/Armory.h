@@ -28,5 +28,6 @@ inline int Column(int Slot, const FString &Model)
 
 #if !UE_BUILD_SHIPPING
 bool Export();
+bool ExportDepartureParts();
 #endif
 } // namespace Meadow::Armory

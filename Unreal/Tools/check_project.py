@@ -6,6 +6,7 @@ from pathlib import Path
 import json
 import re
 import subprocess
+import sys
 
 import build_art
 import build_figures
@@ -60,6 +61,7 @@ def check_index(assets, outputs):
             continue
         path = REPO / name
         require(name not in outputs and not name.startswith((
+            "Cinematics/Departure-07/cache/", "Unreal/Content/Movies/Quest-Departure-07",
             "Unreal/Art/Sculpt/", "Unreal/Art/Surfaces/", "Unreal/Art/Preserved/",
             "Unreal/Progress/Images/", "Unreal/Progress/Sources/", "Unreal/Saved/",
             "Unreal/Bridge/target/", "Unreal/Binaries/", "Unreal/Intermediate/",
@@ -107,6 +109,10 @@ def main():
                   "build_figures.py", "build_art.py", "import_generated.py", "import_sculpts.py",
                   "check_rigs.py", "check_bindings.py", "check_fittings.py"))
     assets.update(ROOT / "Source/Quest" / name for name in build_art.ARMORY)
+    # Source-only. The full 4K render and editor checks run locally on request.
+    departure = REPO / "Cinematics/Departure-07/verify.py"
+    assets.add(departure)
+    subprocess.run([sys.executable, "-B", departure, "--source"], check=True)
     status = progress.check(progress.load(), assets=assets)
     check_index(assets, outputs)
     print(status)

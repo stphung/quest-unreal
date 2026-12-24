@@ -11,6 +11,9 @@ Tools/__pycache__/
 # Pin dependencies for the preview bridge.
 !Bridge/Cargo.lock
 
+# Optional copy of the locally rendered film for staging a game build.
+/Content/Movies/Quest-Departure-07.mp4
+
 # Local exports include full-size playtest videos.
 /Quest-Act-I-Report*.zip
 

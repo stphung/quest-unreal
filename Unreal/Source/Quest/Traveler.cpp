@@ -3083,6 +3083,44 @@ bool Armory::Export()
     UE_LOG(LogTemp, Display, TEXT("Quest armory exported %d miniature studies"), Saved);
     return true;
 }
+
+// Keep the film's study independent of the active roster. This is the same
+// Asprika outfit as the remaster fittings, exported in rig-local coordinates.
+bool Armory::ExportDepartureParts()
+{
+    const FString Path = FPaths::ProjectSavedDir() / TEXT("DepartureParts");
+    if (!IFileManager::Get().MakeDirectory(*Path, true))
+        return false;
+    Outfit Set;
+    Set.Weapon = {TEXT("Greatsword"), TEXT("Legendary")};
+    Set.Armor = {TEXT("Asprika"), TEXT("God")};
+    Set.Helmet = {TEXT("Helm"), TEXT("Legendary")};
+    Set.Gloves = {TEXT("Gauntlets"), TEXT("Legendary")};
+    Set.Boots = {TEXT("Sleipnir"), TEXT("God")};
+    Set.Amulet = {TEXT("Amulet"), TEXT("Legendary")};
+    Set.Ring = {TEXT("Megingjord"), TEXT("God")};
+    const Traveler Study(Set);
+    const auto Save = [&](const TCHAR *Name, const Mesh &Part) {
+        Miniature Model;
+        Model.Append(Part);
+        return Model.Save(Path / Name);
+    };
+    return Save(TEXT("Legs.bin"), Study.Legs) &&
+           Save(TEXT("Chest.bin"), Study.Chest) &&
+           Save(TEXT("Arm.bin"), Study.Arm) &&
+           Save(TEXT("Shoulder.bin"), Study.Shoulder) &&
+           Save(TEXT("Vambrace.bin"), Study.Vambrace) &&
+           Save(TEXT("RightGlove.bin"), Study.RightGlove) &&
+           Save(TEXT("LeftGlove.bin"), Study.LeftGlove) &&
+           Save(TEXT("Weapon.bin"), Study.Weapon) &&
+           Save(TEXT("Cape.bin"), Study.Cape) &&
+           Save(TEXT("OffHand.bin"), Study.OffHand) &&
+           Save(TEXT("Headgear.bin"), Study.Headgear) &&
+           Save(TEXT("RearBoot.bin"), Study.RearBoot) &&
+           Save(TEXT("LeadBoot.bin"), Study.LeadBoot) &&
+           Save(TEXT("RearShin.bin"), Study.RearShin) &&
+           Save(TEXT("LeadShin.bin"), Study.LeadShin);
+}
 #endif
 
 

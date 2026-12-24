@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run live viewport tests against a disposable Quest profile in UE5."""
 import argparse
+import ctypes as c
 from contextlib import nullcontext
 import json
 import os
@@ -8,6 +9,7 @@ from pathlib import Path
 from shutil import copyfile
 import subprocess
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from editor_log import has_presentation_error
 import viewport_movie
@@ -19,15 +21,62 @@ EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEdi
 DECK = SAVED / "Playtests"
 
 
-def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, film=False, publish=False):
+def copy_profile(checkpoint, target):
+    for filename in ("rowan", "loom", "deep", "haven", "enhancement", "achievements"):
+        src = checkpoint / f"{filename}.json"
+        if src.is_symlink():
+            raise SystemExit("Choose a self-contained Ascent save")
+        if src.exists():
+            copyfile(src, target / src.name)
+
+
+def departure_checkpoint(candidates, env, ready):
+    # Recorded tick data can predate the current launch gates. Ask the same
+    # release bridge as UE, on fresh copies because opening a session saves it.
+    bridge = c.CDLL(str(ROOT / "Bridge/target/release/libquest_bridge.dylib"))
+    bridge.quest_start.restype = c.c_void_p
+    bridge.quest_step.argtypes = bridge.quest_stop.argtypes = [c.c_void_p]
+    bridge.quest_step.restype = c.c_char_p
+    bridge.quest_stop.restype = None
+    root = (SAVED / "Ascent").resolve()
+    paths = [p for p in candidates if root in p.parent.resolve().parents and not p.is_symlink()]
+
+    # Prefer a late, post-signal test. A run can meet every gate on the
+    # signal itself, in which case use the preceding save for the locked test.
+    def priority(p):
+        return bool(json.loads(p.read_bytes()).get("vessel_signal_discovered")), p.stat().st_mtime_ns
+
+    for path in sorted(paths, key=priority, reverse=True):
+        with TemporaryDirectory() as tmp:
+            save = Path(tmp) / "Saved/QuestProfiles"
+            save.mkdir(parents=True)
+            copy_profile(path.parent, save)
+            with patch.dict(os.environ, dict(env, QUEST_DIR=str(save)), clear=True):
+                session = bridge.quest_start()
+                if not session:
+                    continue
+                try:
+                    if json.loads(bridge.quest_step(session))["journal"]["ready"] is ready:
+                        return path.parent
+                finally:
+                    bridge.quest_stop(session)
+    raise SystemExit("Run ascent.py through LaunchReady to generate both locked and eligible saves")
+
+
+def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, film=False, publish=False,
+         departure_file=None):
     """A match optionally selects a separate test build. The regular launcher is unchanged."""
     if (mode == "Victories") != (match is not None):
         raise ValueError("Use play_victories.py for a complete challenge")
-    if (film or publish) and mode not in viewport_movie.GUIDES:
-        raise ValueError("Choose a New, Panels, Import or MixedImport recording")
+    if (film or publish) and mode not in viewport_movie.GUIDES and not (mode == "Departure" and not publish):
+        raise ValueError("Choose a menu guide, or use Departure --film for a short proof without publishing")
     DECK.mkdir(parents=True, exist_ok=True)
     log = DECK / f"{mode}-{port}.log" if not match else match.log
     importing = mode in ("Import", "MixedImport")
+    preview = mode == "DeparturePreview"
+    departure = mode.startswith("Departure") and not preview
+    if departure_file and not (preview or departure):
+        raise ValueError("Use --departure-file with a Departure test")
     # The import picker displays the folder path. In a public recording
     # keep the real user name and checkout path out of the picture.
     source = (TemporaryDirectory(prefix="quest-import-", dir="/private/tmp")
@@ -49,7 +98,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
         if match or film or publish:
             views = profiles.parent / "Frames"
             views.mkdir()
-        if mode == "Cadence":
+        if mode == "Cadence" or preview:
             pass  # Disposable single hero, no roster or checkpoint.
         elif mode == "New":
             env["QUEST_UNREAL_ROSTER"] = "1"
@@ -59,7 +108,10 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
                 candidates = list((SAVED / "Ascent").glob("run-*/save-*/rowan.json"))
                 if not candidates:
                     raise SystemExit("Run ascent.py first for the late-game tests")
-                checkpoint = max(candidates, key=lambda path: int(path.parent.name[5:])).parent
+                if departure:
+                    checkpoint = departure_checkpoint(candidates, env, mode != "DepartureLocked")
+                else:
+                    checkpoint = max(candidates, key=lambda path: int(path.parent.name[5:])).parent
             checkpoint = checkpoint.resolve()
             if (SAVED / "Ascent").resolve() not in checkpoint.parents:
                 raise SystemExit("Choose an isolated Ascent save")
@@ -70,10 +122,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
                 target = terminal
                 for name in skipped:
                     (terminal / name).write_text("{")
-            for filename in ("rowan", "loom", "deep", "haven", "enhancement", "achievements"):
-                src = checkpoint / f"{filename}.json"
-                if src.exists():
-                    copyfile(src, target / src.name)
+            copy_profile(checkpoint, target)
             print(f"{mode} from {checkpoint.name}", flush=True)
         def play(scenario):
             log = DECK / f"{scenario}-{port}.log" if not match else match.log
@@ -83,12 +132,20 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
             if scenario == "Go" and opponent_fps:
                 commands.append(f"t.MaxFPS {opponent_fps}")
             options = ["-ExecCmds=" + ",".join(commands)] if commands else []
+            if scenario == "DepartureMissing":
+                options.append(f"-QuestDepartureFile={folder}/missing.mp4")
+            elif departure_file:
+                options.append(f"-QuestDepartureFile={departure_file.resolve()}")
+            if preview:
+                options.append("-QuestDeparture")
+            elif scenario != "Departure":
+                options.append("-NoSound")
             if (match or film or publish) and scenario == mode:
                 options.append("-QuestFilm")
             with log.open("w") as stream:
                 result = subprocess.run([
                     str(EDITOR), str(ROOT / "Quest.uproject"), "-game", "-RenderOffscreen",
-                    "-unattended", "-NoSplash", "-NoSound", "-NoP4", "-windowed",
+                    "-unattended", "-NoSplash", "-NoP4", "-windowed",
                     "-ResX=1600", "-ResY=900", "-ForceRes", "-stdout", "-FullStdOutLogOutput",
                     "-QuestRelease", "-Messaging", f"-port={port}", f"-ModelContextProtocolPort={port+31}",
                     f"-QuestProbe={scenario}", *options,
@@ -105,6 +162,9 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
             if (match and not errors and result.returncode in (0, 4)
                     and f"Quest match settled without a win {match.kind}" in output):
                 return False
+            if (scenario in ("Departure", "DeparturePreview") and not departure_file
+                    and "Quest probe Departure Signal " not in output):
+                raise SystemExit(f"Missing the final Departure shot. Check {log}")
             if result.returncode or f"Quest probe passed {scenario}" not in output or errors:
                 raise SystemExit(f"Check {log}")
             return True
@@ -115,7 +175,23 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
         if importing:
             before = contents(terminal)
             original = json.loads(before["rowan.json"][1])
+        if departure:
+            before = contents(checkpoint)
+            original = json.loads(before["rowan.json"][1])
         passed = play(mode)
+        if preview:
+            assert not list(profiles.iterdir()) and not terminal.exists(), "unexpected preview save"
+            print("Verified standalone playback created no profiles")
+        if departure:
+            current = json.loads((profiles / "rowan.json").read_bytes())
+            assert contents(checkpoint) == before, "Ascent source changed"
+            for field in ("character_id", "vessel_signal_discovered", "vessel_launched",
+                          "vessel_arrived", "vessel_transition_played", "ascension_level", "total_prestige_count"):
+                assert current.get(field) == original.get(field), field
+            assert current["prestige_rank"] >= original["prestige_rank"], "lost prestige"
+            if mode == "Departure":
+                assert current["play_time_seconds"] > original["play_time_seconds"], "stopped clock"
+            print("Verified source checkpoint, docked hero and prestige")
         if match:
             if passed:
                 match.save(views)
@@ -144,23 +220,30 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
             hero = json.loads((profiles / "nia.json").read_text())
             assert hero["character_name"] == "Nia", "Incorrect saved character"
         print(f"Passed {mode}, log at {log}")
-        if film or publish:
+        if mode == "Departure" and film:
+            viewport_movie.movie(views, "Live-Departure")
+        elif film or publish:
             viewport_movie.guide(mode, views, publish)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["Go", "Skyward", "Trials", "New", "Panels", "Import", "MixedImport", "Cadence"], nargs="+")
+    parser.add_argument("mode", choices=["Go", "Skyward", "Trials", "New", "Panels", "Import", "MixedImport",
+                                        "Cadence", "Departure", "DepartureLocked", "DepartureMissing",
+                                        "DeparturePreview"], nargs="+")
+    parser.add_argument("--departure-file", type=Path, help="local film or excerpt for the Departure tests")
     parser.add_argument("--native", action="store_true", help="use native rendering quality")
     parser.add_argument("--opponent-fps", type=int, choices=range(1, 241), metavar="FPS",
                         help="cap Go rendering to exercise input around slow opponent turns")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--port", type=int, default=8031)
-    parser.add_argument("--film", action="store_true", help="record New, Panels, Import or MixedImport in real time")
+    parser.add_argument("--film", action="store_true", help="record a menu guide or the ends of Departure")
     parser.add_argument("--publish", action="store_true", help="record and add verified menu videos to Progress.html")
     args = parser.parse_args()
-    if (args.film or args.publish) and any(m not in viewport_movie.GUIDES for m in args.mode):
-        parser.error("Choose New, Panels, Import or MixedImport to record")
+    if args.publish and any(m not in viewport_movie.GUIDES for m in args.mode):
+        parser.error("Choose New, Panels, Import or MixedImport to publish")
+    if args.film and any(m not in viewport_movie.GUIDES and m != "Departure" for m in args.mode):
+        parser.error("Choose New, Panels, Import, MixedImport or Departure to record")
     for mode in args.mode:
         test(mode, args.checkpoint, args.port, args.native, args.opponent_fps,
-             film=args.film, publish=args.publish)
+             film=args.film, publish=args.publish, departure_file=args.departure_file)

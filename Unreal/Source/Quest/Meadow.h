@@ -106,6 +106,25 @@ class AMeadowHUD : public AHUD
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
   private:
+    // The finale is an optional film. Its only link to the session is the
+    // current Journey eligibility, computed by the original Rust rules.
+    UPROPERTY(Transient) TObjectPtr<class UMediaPlayer> DeparturePlayer;
+    UPROPERTY(Transient) TObjectPtr<class UMediaTexture> DeparturePicture;
+    UPROPERTY(Transient) TObjectPtr<class UMediaSoundComponent> DepartureSound;
+    bool PreviewDeparture = false, DepartureOver = false, DepartureVisible = false;
+    double DepartureFadeAt = -1., DepartureExitAt = 0., DepartureExitSeconds = 0.;
+    FTimespan DeparturePosition = FTimespan::Zero();
+    double DepartureProgress = 0., DepartureErrorUntil = 0., DepartureCheckAt = 0.;
+    bool HasDepartureFile = false;
+    bool CanWatchDeparture() const;
+    bool DepartureInstalled();
+    void DrawDepartureFade();
+    void OpenDeparture();
+    void TickDeparture();
+    void DrawDeparture();
+    void CloseDeparture(bool Failed = false);
+    UFUNCTION() void DepartureEnded();
+
     TSharedPtr<FJsonObject> Take;
     TArray<FString> Shots;
     int32 ReviewFrame = 0;
@@ -339,6 +358,7 @@ class AMeadowHUD : public AHUD
     bool StartProbe();
     void MeasureFrameTimes();
     void Probe();
+    void ProbeDeparture();
     TSharedPtr<struct FQuestTrialTour> TrialTour;
     TSharedPtr<struct FQuestFilm> ProbeFilm;
     Trials::View ProbeClaim;

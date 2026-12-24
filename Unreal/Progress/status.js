@@ -564,6 +564,20 @@ receiveQuestStatus({
       0,
       "Thunder Halls to Moonlit Bay",
       "0:16"
+    ],
+    "Live-Departure": [
+      "Live-Departure",
+      "Live-Departure",
+      0,
+      "Departure · Unreal playback",
+      "0:26"
+    ],
+    "Quest-Departure-07": [
+      "Quest-Departure-07",
+      "Quest-Departure-07",
+      0,
+      "Departure · Cinematic 07",
+      "1:42"
     ]
   },
   "items": [
@@ -1048,18 +1062,25 @@ receiveQuestStatus({
       "id": "departure",
       "name": "The Vessel’s departure · Act I cinematic",
       "area": "Cinematics",
-      "summary": "Animatic 06 is saved. Cinematic work is paused while Act I gets a visual remaster. Keep the launch timing, flight path and score as references.",
-      "media": "Quest-Departure-06",
-      "evidence": "The report includes the storyboard, cuts 05 and 06, review frames, and the editable draft with its three audio recordings. The Mac playtest still ends at the dock.",
-      "next": "After the art pass, compare the hero at 0:56, the Forge at 1:09 and home at 1:32 with the updated game. Reframe a test shot before starting full production.",
+      "summary": "Rowan looks back at Haven. Twenty-eight threads take the shape of a hull. The Forge ignites and the Vessel leaves its dying branch behind.",
+      "media": "Quest-Departure-07",
+      "evidence": "The 4K master and game copy each passed a full decode of all 2,448 frames and both audio channels. All twelve lines match Quest. We checked Rowan’s grip, the cradle pivot and the exhaust direction in both flight shots. In the Mac editor, seven captured frames matched the movie. Locked and missing-film cases, Esc, replay and natural completion passed on disposable characters. The clock advanced, the original test saves were unchanged and the Vessel stayed docked. This is a pre-rendered performance in Asprika armor. Playing it never starts Act II.",
+      "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
       "extra": [
-        "Quest-Departure-06-1",
+        "Quest-Departure-07-1",
         "View still"
       ],
       "issue": 3
     }
   ],
   "updates": [
+    [
+      "2026-12-23T21:46:52-08:00",
+      "The Vessel’s departure",
+      "Rowan looks back at Haven. Twenty-eight threads take the shape of a hull. The Forge ignites and the Vessel leaves its dying branch behind.",
+      "departure",
+      "Quest-Departure-07"
+    ],
     [
       "2026-12-23T20:13:06-08:00",
       "Act I ran using locally rebuilt artwork",
@@ -1796,15 +1817,25 @@ receiveQuestStatus({
     ]
   ],
   "focus": {
-    "id": "remaster",
-    "title": "Act I remaster · Ready for review",
-    "label": "Art review   ·   Milestones 01–04",
-    "media": "field-hd",
-    "body": "Watch Rowan face the Flower Serpent. Open the comparison to switch builds mid-fight, inspect all eight outfits or follow the art through 50 zones. The hero, equipment, opponents and interface are in the playable Mac build.",
-    "next": "Compare the same Flower Serpent fight in both builds. Check the starter face in torchlight, the side cut from above, the equipment close-ups and the Frozen One’s guard. Further motion work is set aside for feedback."
+    "id": "departure",
+    "title": "The Vessel’s departure",
+    "media": "Quest-Departure-07",
+    "body": "Rowan looks back at Haven. Twenty-eight threads take the shape of a hull. The Forge ignites and the Vessel leaves its dying branch behind.",
+    "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
+    "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-23T20:13:06-08:00",
+  "updated": "2026-12-23T21:46:52-08:00",
   "videos": [
+    [
+      "Quest-Departure-07",
+      "Cinematics",
+      "Rowan looks back at Haven. Twenty-eight threads take the shape of a hull. The Forge ignites and the Vessel leaves its dying branch behind."
+    ],
+    [
+      "Live-Departure",
+      "Cinematics",
+      "Live Unreal test. A ready character opens the film in Journey, skips, then replays it. The recording omits the middle of the second screening."
+    ],
     [
       "comparison-hd",
       "Combat",
@@ -3060,6 +3091,52 @@ receiveQuestStatus({
         313,
         "Return"
       ]
+    ],
+    "Quest-Departure-07": [
+      [
+        0,
+        "Farewell"
+      ],
+      [
+        432,
+        "Unweaving"
+      ],
+      [
+        696,
+        "Woven hull"
+      ],
+      [
+        840,
+        "Construction"
+      ],
+      [
+        1200,
+        "The signal"
+      ],
+      [
+        1320,
+        "Commitment"
+      ],
+      [
+        1453,
+        "Lockworks"
+      ],
+      [
+        1600,
+        "The Forge"
+      ],
+      [
+        1788,
+        "Ignition"
+      ],
+      [
+        2033,
+        "Yggdrasil"
+      ],
+      [
+        2256,
+        "First light"
+      ]
     ]
   },
   "bestiary": {
@@ -3203,6 +3280,134 @@ receiveQuestStatus({
       ],
       "sourceRevision": "8f16fc17c6015aa76ad4b990ed06b02dc936e64d",
       "paused": true
+    },
+    "Quest-Departure-07": {
+      "fps": 24,
+      "shots": [
+        [
+          "Quest-Departure-07-1",
+          3.125,
+          "The hill above Haven"
+        ],
+        [
+          "Quest-Departure-07-2",
+          8.38,
+          "The Origin Thread"
+        ],
+        [
+          "Quest-Departure-07-3",
+          21.2,
+          "Twenty-eight patterns"
+        ],
+        [
+          "Quest-Departure-07-4",
+          30.2,
+          "The hull begins to form"
+        ],
+        [
+          "Quest-Departure-07-5",
+          36.84,
+          "Thread becomes timber"
+        ],
+        [
+          "Quest-Departure-07-6",
+          44.17,
+          "The Forge locks in"
+        ],
+        [
+          "Quest-Departure-07-7",
+          52.35,
+          "The signal"
+        ],
+        [
+          "Quest-Departure-07-8",
+          56.75,
+          "One last look home"
+        ],
+        [
+          "Quest-Departure-07-9",
+          59.62,
+          "The lever"
+        ],
+        [
+          "Quest-Departure-07-10",
+          61.92,
+          "The locks withdraw"
+        ],
+        [
+          "Quest-Departure-07-11",
+          64.39,
+          "Power crosses the keel"
+        ],
+        [
+          "Quest-Departure-07-12",
+          69.0,
+          "Fire behind the iris"
+        ],
+        [
+          "Quest-Departure-07-13",
+          71.57,
+          "Resolve"
+        ],
+        [
+          "Quest-Departure-07-14",
+          75.38,
+          "The cradle rises"
+        ],
+        [
+          "Quest-Departure-07-15",
+          79.42,
+          "Clearing the cradle"
+        ],
+        [
+          "Quest-Departure-07-16",
+          83.76,
+          "Through the clouds"
+        ],
+        [
+          "Quest-Departure-07-17",
+          87.33,
+          "The branch below"
+        ],
+        [
+          "Quest-Departure-07-18",
+          92.0,
+          "Leaving home"
+        ],
+        [
+          "Quest-Departure-07-19",
+          96.67,
+          "An answer in the dark"
+        ],
+        [
+          "Quest-Departure-07-20",
+          99.87,
+          "The journey begins"
+        ]
+      ],
+      "production": true,
+      "before": "Quest-Departure-06",
+      "comparisons": [
+        [
+          "Quest-Departure-07-before-1",
+          "Quest-Departure-07-after-1",
+          56.75,
+          "Rowan"
+        ],
+        [
+          "Quest-Departure-07-before-2",
+          "Quest-Departure-07-after-2",
+          69.0,
+          "The Forge"
+        ],
+        [
+          "Quest-Departure-07-before-3",
+          "Quest-Departure-07-after-3",
+          92.0,
+          "Leaving home"
+        ]
+      ],
+      "live": "Live-Departure"
     }
   }
 });

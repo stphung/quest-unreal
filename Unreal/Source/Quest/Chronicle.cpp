@@ -362,7 +362,7 @@ void RoutePage(Board &B, const FQuestSession &Run)
     const double Height = Note.IsEmpty() ? 59. : 91.;
     B.Fade(726, 152, 838, Height, Mix(Glass, Guide, .065), Glass);
     B.Box(726, 152, 3, Height, Guide);
-    B.Text(Goal, 750, 181, 24, Guide, false, true, 785);
+    B.Text(Goal, 750, 181, 24, Guide, false, true, B.B(TEXT("ready")) ? 396 : 785);
     B.Text(Note, 750, 218, 18, Ivory, false, false, 785);
 
     double Top = 152 + Height + 31;
@@ -542,7 +542,18 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
         EquipmentPage(B, Run, EquipmentIcons ? EquipmentIcons->GetResource() : nullptr);
     }
     else if (Page == 2)
+    {
         RoutePage(B, Run);
+        if (CanWatchDeparture())
+        {
+            if (!DepartureInstalled())
+                B.Text(TEXT("Departure   /   Film not installed"), 1370, 181, 17, Mute, true, true, 320);
+            else if (FPlatformTime::Seconds() < DepartureErrorUntil)
+                B.Text(TEXT("Could not play Departure"), 1370, 181, 17, Mute, true, true, 320);
+            else
+                QuestEnamel::Prompts(B, TEXT("[F]   Watch Departure"), 1406, 181, 19, Sun, true, 270);
+        }
+    }
     else if (Page == 4 && Deep)
         DeepPage(B, **Deep);
     else

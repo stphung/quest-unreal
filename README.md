@@ -15,7 +15,7 @@ A 2.5D incremental RPG built in Unreal Engine 5.9. Rowan fights automatically wh
 
 *These are pre-remaster captures from the [earlier release](https://github.com/stphung/quest-unreal/tree/6183a83cbe5f25bd6319a76516f551cd69cb5987). For the current art, [render a repeatable scene](Unreal/PLAYTEST.md#recreate-the-remaster-review) or open the full local review.*
 
-**Current milestone** · Act I is playable on macOS through the dock. The [Act I remaster](https://github.com/stphung/quest-unreal/issues/2) is ready for art review. The departure film is paused at Animatic 06. The Act II design and ongoing terminal support beyond Act I are open questions.
+**Current milestone** · Act I is playable on macOS through the dock. The [Act I remaster](https://github.com/stphung/quest-unreal/issues/2) is ready for art review. The [departure film](Cinematics/Departure-07) plays in Unreal from Journey when Quest confirms launch readiness. The Act II design and ongoing terminal support beyond Act I are open questions.
 
 [GitHub Issues](https://github.com/stphung/quest-unreal/issues) is the source of truth for current work. Browse [In progress](https://github.com/stphung/quest-unreal/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22In%20progress%22), [Not started](https://github.com/stphung/quest-unreal/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22Not%20started%22) or [Set aside](https://github.com/stphung/quest-unreal/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22Set%20aside%22). The local report collects screenshots, videos and playtest results.
 
@@ -45,7 +45,8 @@ Keep the checkout shallow to skip the old binary history. The current source tre
 | [Blender model generators](Unreal/Tools/build_figures.py) | Three editable Blender scenes and 284 FBX files, then 284 Unreal meshes with skeletons |
 | [Armor and weapon geometry](Unreal/Source/Quest/Traveler.cpp) and [portrait renderer](Unreal/Tools/equipment_atlas.py) | Inventory illustrations for 33 items |
 | Paint generators, material scripts and shaders | Terrain, sunlight and armory maps plus six Unreal materials |
-| Font and license, replay inputs, storyboard, film renderer and original audio | Optional captures and review exports, separate from the game build |
+| [Film renderer, staging and effects](Cinematics/Departure-07) with the [original recordings](Cinematics/Departure-06/source) | On request, a 1920 × 960 game movie and optional 3840 × 1920 master |
+| Font and license, replay inputs and storyboard | Optional captures and review exports |
 
 See [the build guide](Unreal/BUILD.md) for cache locations, repairs and adding hand-authored art. Older reports and videos remain separate from the build. A source checkout opens the review notes and test results. The full archive adds playback.
 
@@ -70,7 +71,7 @@ cargo build --locked --manifest-path Unreal/Bridge/Cargo.toml
 python3 -B Unreal/Tools/check_session.py
 ```
 
-Hosted checks run without Blender or Unreal. Run `./Unreal/play.sh --check` and `python3 -B Unreal/Tools/check_rigs.py` on an Unreal-equipped Mac to exercise the actual editor and imported rigs. Run `python3 -B Unreal/Tools/progress.py check --media` with FFmpeg installed to verify playback metadata. Full progression runs and longer randomized matches have [separate commands](Unreal/PLAYTEST.md).
+Hosted checks compare the cinematic’s twelve lines with Quest and validate the chapter times and required sources. The film render, Blender and Unreal stay local. Run `./Unreal/play.sh --check` and `python3 -B Unreal/Tools/check_rigs.py` on an Unreal-equipped Mac to exercise the actual editor and imported rigs. Run `python3 -B Unreal/Tools/progress.py check --media` with FFmpeg installed to verify playback metadata. Full progression runs and longer randomized matches have [separate commands](Unreal/PLAYTEST.md).
 
 ## Working across the two repositories
 
@@ -84,7 +85,20 @@ The original Unreal work was developed on Quest's `codex/act1-meadow` branch at 
 
 ![Animatic 06 showing the Vessel leaving the cradle](https://raw.githubusercontent.com/stphung/quest-unreal/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Progress/Images/Quest-Departure-06-7.jpg)
 
-*The Vessel clears the cradle in Animatic 06. The playable game still ends at the dock.*
+*The original ignition study in Animatic 06. The finished film uses the remastered Rowan, armor, scenery and Forge.*
+
+### Watch the Act I finale
+
+Install FFmpeg with libx264 and AAC alongside the Mac build tools. From the repository root, close the editor and run the following commands.
+
+```sh
+bash Cinematics/Departure-07/render.sh
+./Unreal/play.sh --departure
+```
+
+The first command creates the movie locally. The second plays all 1 minute 42 seconds in Unreal without opening a character. During a normal game, press **J** for Journey and **F** to watch once Quest marks the Vessel ready. **Esc** or the end of the film returns to Journey. The simulation continues, the Vessel stays docked and no launch cost is charged. The film is a separate local build so that regular launches stay fast.
+
+See the [cinematic guide](Cinematics/Departure-07) for the 4K master, the [visual comparison](Unreal/Progress/Departure.html) in the full report and [issue #3](https://github.com/stphung/quest-unreal/issues/3) for review decisions.
 
 - [Art review](https://github.com/stphung/quest-unreal/issues/2) covers Rowan, gear, enemies, zones and challenge boards. The [replay inputs](Unreal/Review/Remaster) let you reproduce the staged stills and footage.
 - [Model and equipment workflow](Unreal/BUILD.md) describes how the scripts generate the current artwork. [Earlier studies](Unreal/Art/History/README.md) document the previous passes.

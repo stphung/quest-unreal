@@ -132,6 +132,8 @@ void UQuestViewport::Draw(FViewport *Target, FCanvas *SceneCanvas)
 
 bool AMeadowHUD::BoardCoversWorld() const
 {
+    if (DepartureVisible || PreviewDeparture)
+        return true;
     // PassagePose may still be showing the road during a doorway transition.
     const auto &Picture = ShownFrame.IsValid() ? ShownFrame : Run.Frame;
     if (HiddenUI || Studying || !Ready || !Picture)
@@ -271,11 +273,21 @@ void AMeadowHUD::BeginPlay()
 {
     Super::BeginPlay();
 #if !UE_BUILD_SHIPPING
+    // Previewing the film directly never opens an account or the Rust library.
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestDeparture")))
+    {
+        if (!StartProbe())
+            return;
+        PreviewDeparture = true;
+        OpenDeparture();
+        return;
+    }
     // Inventory portraits come from procedural equipment geometry. The first
     // export runs before any project materials or skeletal meshes exist.
-    if (FParse::Param(FCommandLine::Get(), TEXT("QuestArmory")))
+    const bool Parts = FParse::Param(FCommandLine::Get(), TEXT("QuestDepartureParts"));
+    if (Parts || FParse::Param(FCommandLine::Get(), TEXT("QuestArmory")))
     {
-        const bool Saved = Meadow::Armory::Export();
+        const bool Saved = Parts ? Meadow::Armory::ExportDepartureParts() : Meadow::Armory::Export();
         FPlatformMisc::RequestExitWithStatus(false, Saved ? 0 : 1);
         return;
     }
@@ -1896,6 +1908,11 @@ void AMeadowHUD::FinishLiveStep(int OldLevel)
 void AMeadowHUD::Tick(float Dt)
 {
     Super::Tick(Dt);
+    if (PreviewDeparture)
+    {
+        TickDeparture();
+        return;
+    }
     if (!Ready)
     {
         if (Reviewing || FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")))
@@ -1961,7 +1978,10 @@ void AMeadowHUD::Tick(float Dt)
         }
     }
     TArray<FString> Pending;
-    if (Viewport)
+    // Consume controls during the film, keeping the same simulation clock.
+    if (DeparturePlayer)
+        TickDeparture();
+    else if (Viewport)
     {
         if (Smoke && ReviewFrame == 60)
         {
@@ -1993,6 +2013,13 @@ void AMeadowHUD::Tick(float Dt)
     for (const FString &KeyName : Pending)
     {
         const bool Panel = Run.Object(TEXT("panel")).IsValid();
+        if (KeyName.Equals(TEXT("Text:f"), ESearchCase::IgnoreCase) && CanWatchDeparture())
+        {
+            OpenDeparture();
+            // Never forward a key queued beside the film shortcut to a menu.
+            Viewport->Discard();
+            break;
+        }
         if (KeyName == TEXT("F2") && !Panel)
         {
             HiddenUI = !HiddenUI;
@@ -2109,6 +2136,8 @@ void AMeadowHUD::Tick(float Dt)
 
 void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
+    PreviewDeparture = false;
+    CloseDeparture();
     Run.Close();
     if (FlightCamera)
         FlightCamera->Destroy();

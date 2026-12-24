@@ -12,6 +12,12 @@ python3 -B Unreal/Tools/check_project.py --built
 
 The first check reads only tracked inputs and the pinned Quest rules. The launcher builds the Rust library and QuestEditor, then prepares all playable art. `--build` finishes before any hero is loaded. `--built` verifies all cached hashes. `--check` runs the editor game offscreen with disposable data. Run `./Unreal/play.sh` to play. A packaged application and Steam installers are separate milestones.
 
+## Build the cinematic separately
+
+For a review or a game build with the Act I finale, install FFmpeg and FFprobe, close the Mac editor and run `bash Cinematics/Departure-07/render.sh` from the repository root. Add `--master` for the 3840 × 1920 edition or `--stage` to copy the game edition into `Unreal/Content/Movies` for a later packaging pass. Neither switch packages an application. An ordinary `play.sh` session and CI can run without a movie or FFmpeg.
+
+The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generators, a dedicated editor export of Rowan’s gear to `Unreal/Saved/DepartureParts`, and the original audio inputs. The render streams frames directly into the encoder. Keep all of `Cinematics/Departure-07/cache`, movie files, stages and review captures local. For a new machine, clone the sources and run the render there.
+
 ## Where each asset comes from
 
 | What you want to edit | Source | Local result |

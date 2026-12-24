@@ -44,20 +44,36 @@ bool AMeadowHUD::ShowNotice() const
 
 void AMeadowHUD::DrawHUD()
 {
+    // A failed game session stops ticking the movie. Release its decoder
+    // before drawing, so a frozen frame cannot cover the session error.
+    if (!PreviewDeparture && !Ready && DeparturePlayer)
+        CloseDeparture();
     if (!Canvas)
         return;
-    // Let the physical exit and arrival dissolve through shadow. Keep the
-    // HUD and any interactive menu readable throughout the fade.
-    if (WorldFade > 0 && Ready && Doorway.IsNone())
-        DrawRect({.0024f,.0045f,.009f,WorldFade}, 0,0, Canvas->SizeX,Canvas->SizeY);
-    DrawInterface();
-    DrawPassage();
+    if (DepartureVisible || PreviewDeparture)
+    {
+        DrawDeparture();
+        if (PreviewDeparture)
+            return;
+        // Autosaves continue during an in-game screening. Preserve the
+        // shared save-warning strip above the picture.
+    }
+    else
+    {
+        // Let the physical exit and arrival dissolve through shadow. Keep
+        // the HUD and any interactive menu readable throughout the fade.
+        if (WorldFade > 0 && Ready && Doorway.IsNone())
+            DrawRect({.0024f,.0045f,.009f,WorldFade}, 0,0, Canvas->SizeX,Canvas->SizeY);
+        DrawInterface();
+        DrawPassage();
+        DrawDepartureFade();
+    }
     FString Warning;
     if (!Ready || !Run.Frame || !Run.Frame->TryGetStringField(TEXT("saveWarning"), Warning) || Warning.IsEmpty())
         return;
     // The roster has room for the full warning in context. Elsewhere,
     // keep a rejected write visible through panels and HUD hiding.
-    if (const auto Page = Run.Object(TEXT("panel")); Page && !HiddenUI)
+    if (const auto Page = Run.Object(TEXT("panel")); Page && !HiddenUI && !DepartureVisible)
     {
         const Trials::View *Lobby = nullptr;
         FString InlineNotice;

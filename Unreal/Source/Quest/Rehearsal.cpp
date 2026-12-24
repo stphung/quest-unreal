@@ -6,6 +6,10 @@
 #include "Components/PoseableMeshComponent.h"
 #include "UnrealClient.h"
 #include "QuestFilm.h"
+#include "MediaPlayer.h"
+#include "MediaPlayerFacade.h"
+#include "MediaSoundComponent.h"
+#include "MediaTexture.h"
 
 // Capture the solved world-space positions without a frame readback.
 // The check consumes the same tick recordings as the visible rehearsals.
@@ -303,13 +307,41 @@ bool AMeadowHUD::StartProbe()
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestFilm")) &&
         (ProbeMode == TEXT("New") || ProbeMode == TEXT("Panels") ||
-         ProbeMode == TEXT("Import") || ProbeMode == TEXT("MixedImport")))
+         ProbeMode == TEXT("Import") || ProbeMode == TEXT("MixedImport") ||
+         ProbeMode == TEXT("Departure")))
     {
         ProbeFilm = MakeShared<FQuestFilm>();
         ProbeFilm->Start();
     }
     return true;
 }
+// Sample the final viewport in both the standalone screening and the replay.
+// Only the isolated probe routes the real sound mix to a muted meter.
+void AMeadowHUD::ProbeDeparture()
+{
+    if (DepartureSound)
+        ProbeMax = FMath::Max(ProbeMax, double(DepartureSound->GetEnvelopeValue()));
+    const double At = DeparturePosition.GetTotalSeconds();
+    constexpr double Markers[] = {2., 34., 56.75, 69., 78.5, 92., 96.};
+    const TCHAR *Labels[] = {TEXT("Opening"), TEXT("Loom"), TEXT("Rowan"), TEXT("Forge"),
+                             TEXT("Ignition"), TEXT("Home"), TEXT("Signal")};
+    static_assert(UE_ARRAY_COUNT(Markers) == UE_ARRAY_COUNT(Labels));
+    if (ProbeCount < int(UE_ARRAY_COUNT(Markers)) && At >= Markers[ProbeCount])
+    {
+        const auto Facade = DeparturePlayer->GetPlayerFacade();
+        const auto Video = Facade->GetLastProcessedVideoSampleTimeRange();
+        UE_LOG(LogTemp, Display, TEXT("Quest probe Departure %s %.3fs, video %.3f, audio %.3f"),
+               Labels[ProbeCount], At,
+               Video.HasLowerBound() && Video.GetLowerBoundValue().IsValid()
+                   ? Video.GetLowerBoundValue().Time.GetTotalSeconds() : -1.,
+               Facade->GetLastAudioRenderedSampleTime().GetTotalSeconds());
+        if (!ProbeFilm)
+            FScreenshotRequest::RequestScreenshot(
+                FString::Printf(TEXT("Probe-%s-%s.png"), *ProbeMode, Labels[ProbeCount]), false, false);
+        ++ProbeCount;
+    }
+}
+
 void AMeadowHUD::Probe()
 {
     auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
@@ -343,13 +375,21 @@ void AMeadowHUD::Probe()
         FPlatformMisc::RequestExit(false);
     };
     const bool FullMatch = ProbeMode == TEXT("Victories");
-    if (!Check(++ReviewFrame < (FullMatch ? 200000 : 30000), TEXT("timeout")) || ReviewFrame < 30)
+    const int FrameLimit = FullMatch || ProbeMode == TEXT("Departure") ? 200000 : 30000;
+    if (!Check(++ReviewFrame < FrameLimit, TEXT("timeout")) || ReviewFrame < 30)
         return;
     const double Time = FPlatformTime::Seconds();
     if (ProbeFilm)
     {
-        ProbeFilm->Sample(Time);
-        if (ReviewFrame == 30)
+        // Cut after the first complete caption and rejoin at the distant
+        // signal. The decoder, input checks and game clock run throughout.
+        const bool Middle = ProbeMode == TEXT("Departure") && ProbeStep == 6 && DeparturePlayer &&
+                            DeparturePosition.GetTotalSeconds() > 6. &&
+                            (DeparturePlayer->GetDuration() - DeparturePosition).GetTotalSeconds() > 6.;
+        ProbeFilm->Sample(Time, Middle);
+        // The first viewport readback can cost a second on a cold start.
+        // Keep the field visible for a beat before the Journey shortcut.
+        if (ReviewFrame == 30 || (ReviewFrame == 31 && ProbeMode == TEXT("Departure")))
             ProbeTime = Time + 1.25;
     }
     auto Key = [&](FKey K, TCHAR Ch = 0, bool Hold = false) { Keys->TryKey(K, Ch, Hold); };
@@ -367,7 +407,9 @@ void AMeadowHUD::Probe()
     // delay could coincide exactly with the darkest part of the crossing.
     // Leave Cadence, Go and Skyward on their own input clocks.
     const bool Mixed = ProbeMode == TEXT("MixedImport");
-    if ((ProbeMode == TEXT("Panels") || ProbeMode == TEXT("New") || ProbeMode == TEXT("Import") || Mixed) &&
+    const bool InJourney = ProbeMode.StartsWith(TEXT("Departure")) && !DeparturePlayer;
+    if ((InJourney || ProbeMode == TEXT("Panels") || ProbeMode == TEXT("New") ||
+         ProbeMode == TEXT("Import") || Mixed) &&
         (Clock - PassageAt < .36 || (Sheet && (FocusAmount < .995f || WorldFade > .05f))))
         return;
     if (ProbeMode == TEXT("Trials") || FullMatch)
@@ -714,6 +756,99 @@ void AMeadowHUD::Probe()
             return;
         Enter();
         ProbeTime = Time + .12;
+        return;
+    }
+    if (ProbeMode.StartsWith(TEXT("Departure")))
+    {
+        const bool Locked = ProbeMode == TEXT("DepartureLocked");
+        const bool Missing = ProbeMode == TEXT("DepartureMissing");
+        const auto Book = Run.Object(TEXT("journal"));
+        const int Played = Book->GetIntegerField(TEXT("time"));
+        if (!Check(Book->GetBoolField(TEXT("ready")) != Locked, TEXT("original launch conditions")))
+            return;
+        switch (ProbeStep)
+        {
+        case 0:
+            ProbeCursor = Played;
+            Key(EKeys::F, 'f');
+            Key(EKeys::J, 'j');
+            break;
+        case 1:
+            if (!Check(CanWatchDeparture() == !Locked && !DeparturePlayer && !Panel && Sheet && SheetPage == 2 &&
+                       (Locked || DepartureInstalled() == !Missing), TEXT("film availability in Journey")))
+                return;
+            Shot(TEXT("Journey"));
+            break;
+        case 2:
+            Key(EKeys::F, 'f', true);
+            break;
+        case 3:
+            if (Locked || Missing)
+            {
+                if (!Check(!DeparturePlayer && !Panel && Sheet && SheetPage == 2 &&
+                           (DepartureErrorUntil > Time) == Missing, TEXT("watching is unavailable")))
+                    return;
+                Shot(TEXT("Unavailable"));
+                break;
+            }
+            if (!Check(bool(DeparturePlayer), TEXT("opened the film")))
+                return;
+            if (DeparturePosition.GetTotalSeconds() < (ProbeFilm ? 2.5 : 1.25))
+                return;
+            if (!Check(DeparturePicture && DeparturePicture->GetWidth() > 1 &&
+                       DeparturePlayer->GetSelectedTrack(EMediaPlayerTrack::Video) != INDEX_NONE &&
+                       DeparturePlayer->GetSelectedTrack(EMediaPlayerTrack::Audio) != INDEX_NONE,
+                       TEXT("video and audio tracks")))
+                return;
+            UE_LOG(LogTemp, Display, TEXT("Quest probe Departure %s %dx%d audio channels %d, duration %.3fs"),
+                   *DeparturePlayer->GetPlayerName().ToString(), DeparturePicture->GetWidth(),
+                   DeparturePicture->GetHeight(), DeparturePlayer->GetAudioTrackChannels(INDEX_NONE, INDEX_NONE),
+                   DeparturePlayer->GetDuration().GetTotalSeconds());
+            Back();
+            Key(EKeys::P, 'p'); // Must not reach the underlying prestige command.
+            break;
+        case 4:
+            if (!Check(!DeparturePlayer && !Panel && Sheet && SheetPage == 2, TEXT("returned to Journey")))
+                return;
+            if (Locked || Missing)
+            {
+                Passed();
+                return;
+            }
+            if (Time - DepartureFadeAt < .52)
+                return;
+            UE_LOG(LogTemp, Display, TEXT("Quest probe Departure skipped %.3fs, returned to Journey"),
+                   DeparturePosition.GetTotalSeconds());
+            Shot(TEXT("Return"));
+            break;
+        case 5:
+            Key(EKeys::F, 'f');
+            break;
+        case 6:
+            if (DeparturePlayer)
+            {
+                ProbeDeparture();
+                return;
+            }
+            if (Time - DepartureFadeAt < .52)
+                return;
+            UE_LOG(LogTemp, Display, TEXT("Quest probe Departure played %.3fs, game clock +%ds, peak %.6f"),
+                   DepartureFadeAt - ProbeBegin, Played - ProbeCursor, ProbeMax);
+            if (!Check(DepartureOver && !Panel && Sheet && SheetPage == 2 && ProbeCount &&
+                       Played > ProbeCursor && ProbeMax > 0., TEXT("replay, natural end, audio and live clock")))
+                return;
+            Shot(TEXT("Complete"));
+            break;
+        case 7:
+            Back();
+            Key(EKeys::V, 'v');
+            break;
+        default:
+            if (Check(!DeparturePlayer && !Panel && !Sheet, TEXT("Act I remains docked")))
+                Passed();
+            return;
+        }
+        Next(.42);
         return;
     }
     if (ProbeMode == TEXT("Panels"))

@@ -6,181 +6,346 @@
 <title>Quest · The Vessel’s departure</title>
 <link rel="stylesheet" href="report.css">
 <style>
-.wrap{max-width:1190px}
-.top{flex-wrap:wrap;gap:12px;padding-block:14px}
-main{padding-block:36px 55px}
-h1{margin:9px 0 15px}
-h2{font-size:25px}
-p{line-height:1.5}
-#summary{max-width:74ch;font-size:16px}
-#cuts,.channels, .panelHead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.panelHead{justify-content:space-between;gap:14px;margin:27px 0 13px}
-#cuts button,.channels a{color:var(--sub);padding:6px 13px;border:1px solid var(--line);border-radius:6px;font-weight:600;font-size:13px}
-#cuts button[aria-pressed=true],#cuts button:hover,.channels a:hover{color:var(--gold);border-color:#97743d;background:#302921}
-.screen{display:grid;grid-template-columns:minmax(0,1fr) 298px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#10232f}
-video{display:block;width:100%;aspect-ratio:2;background:black}
-aside.plan{display:block;padding:25px;align-self:center;position:static}
-.plan h2{margin:10px 0}
-.plan p{font-size:14px}
-.plan .eyebrow{color:var(--good);padding:0}
-.plan .line{border-top:1px solid var(--line);padding-top:15px;margin-top:15px;font-size:13px}
-.controls{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin:15px 0 22px}
-
-#shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:14px;margin-top:19px}
-.still{display:block;text-align:left;align-self:start;font-size:14px;line-height:1.4}
-.still img{display:block;border-radius:7px;aspect-ratio:2;width:100%;border:1px solid #455862;margin-bottom:9px}
-.still span{color:var(--gold);font-weight:600;font-size:12px;font-variant-numeric:tabular-nums;margin-right:8px}
+.wrap{max-width:1260px}
+.top,.bar,.choices,.transport,.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.top{padding-block:14px}
+main{padding-block:34px 66px}
+.bar,.toolbar{justify-content:space-between}
+.bar{margin:8px 0 18px;gap:18px}
+h1{margin:8px 0 4px;letter-spacing:-.025em;font-size:clamp(31px,4.1vw,52px)}
+h2{font-size:clamp(23px,2.1vw,29px);margin:7px 0 11px}
+p{max-width:82ch;line-height:1.6}
+#summary{color:var(--text);font-size:16px}
+#phase{color:var(--good);font-weight:650}
+nav.choices{display:flex;gap:8px}
+.choices a,.choices button,.transport button,#matched,.actions a{border:1px solid var(--line);border-radius:6px;font-size:13px;color:var(--sub);background:#0d202c;padding:8px 13px;font-weight:600;transition:.15s}
+.choices a:hover,.choices button:hover,.transport button:hover,#matched:hover,.actions a:hover{color:var(--text);border-color:#7e99a9;background:#1d3948}
+.choices [aria-pressed=true],.choices [aria-pressed=true]:hover{border-color:#a98048;color:var(--gold);background:#30291f}
+.transport button{min-width:36px;padding:6px 11px;color:var(--text)}
+#position{font:13px ui-monospace,monospace;color:var(--gold);letter-spacing:.02em;white-space:nowrap}
+.screen,.study{display:grid;grid-template-columns:minmax(0,1fr) 294px;background:var(--paper);border:1px solid #344c5b;border-radius:12px;overflow:hidden;align-items:center}
+.screen{box-shadow:0 11px 48px #020a1277}
+#film,.screenInner{width:100%;display:block;background:#000;aspect-ratio:2}
+.screenInner{position:relative}
+#missing{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;text-align:center;padding:6%;background:linear-gradient(135deg,#142d3f,#0a1922);color:var(--sub)}
+#missing strong{font:25px var(--serif);color:var(--text)}
+code,kbd{color:var(--gold);font-family:ui-monospace,monospace;font-size:.91em}
+kbd{display:inline-block;padding:0 6px;border:1px solid #4c6170;border-radius:4px;background:#0a1822}
+.inset{display:block;position:static;padding:23px;background:none;border:0;align-self:center}
+.inset p{font-size:14px}
+.inset h2{line-height:1.15}
+.inset .line{border-top:1px solid #334855;margin-top:16px;padding-top:16px}
+.inset .eyebrow{padding:0}
+.inset a{display:inline-block;margin-top:15px}
+.toolbar{margin:14px 0 20px;gap:14px}
+#chapters{max-width:100%;min-width:215px}
+#shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(248px,100%),1fr));gap:19px 14px;margin-top:16px}
+.still{display:block;text-align:left;align-self:start;font-size:14px;line-height:1.42;color:var(--text)}
+.still img{display:block;border-radius:6px;aspect-ratio:2;width:100%;border:1px solid #374d5a;margin-bottom:8px}
+.still span{font-variant-numeric:tabular-nums;font-size:12px;color:var(--gold);margin-right:8px;font-weight:550}
 .still:hover img{border-color:var(--gold)}
-section{border-top:1px solid var(--line);padding-top:25px;margin-top:30px}
-ol{padding:0;margin:17px 0 0;list-style:none}
-li{display:grid;grid-template-columns:32px 215px 1fr 124px;gap:15px;padding:14px 0;align-items:baseline;border-bottom:1px solid var(--line)}
-li span{color:var(--mute);font-variant-numeric:tabular-nums}
-li strong{font-size:16px}
-li small{color:var(--mute);text-align:right}
-li:first-child small{color:var(--good)}
-li:nth-child(2) small{color:var(--gold)}
-#missing{color:var(--gold)}
-#checkpoint p{max-width:84ch;margin:10px 0}
-#checkpoint .channels{margin:14px 0 20px}
-#checkpoint button{border:1px solid var(--line);padding:8px 12px;border-radius:6px;font-size:14px}
-#checkpoint button:hover{background:#213643}
-#checkpoint button span{color:var(--gold);margin-right:9px;font-variant-numeric:tabular-nums}
-#checkpoint details{font-size:14px;line-height:1.55;color:var(--sub)}
-#checkpoint summary{display:flex;gap:8px;width:fit-content;padding:5px 0;color:var(--gold)}
-#checkpoint summary::before{content:'+';font-size:18px;line-height:1}
-#checkpoint details[open] summary::before{content:'−'}
-#checkpoint code{overflow-wrap:anywhere}
-@media(max-width:1000px){.screen{grid-template-columns:1fr}aside.plan{padding:20px}.plan .line{margin:8px 0 0;padding-top:8px}}
-@media(max-width:750px){
-.wrap{width:92%}main{padding-block:25px}
-li{grid-template-columns:25px 1fr auto;gap:6px}
-li p{grid-row:2;grid-column:2/-1;font-size:14px}
-li strong{font-size:15px}li small{font-size:12px}
-#shots{grid-template-columns:repeat(2,minmax(0,1fr));gap:17px 10px}
+section{border-top:1px solid var(--line);margin-top:30px;padding-top:25px}
+#pairs{margin-bottom:6px}
+#pairs button{font-variant-numeric:tabular-nums}
+.compare{position:relative;width:100%;aspect-ratio:2;background:#08141d;--reveal:48%;isolation:isolate}
+.compare img{position:absolute;inset:0;width:100%;height:100%}
+#old{clip-path:inset(0 calc(100% - var(--reveal)) 0 0)}
+.compare .tag{position:absolute;bottom:13px;padding:5px 10px;font-size:12px;background:#06121cd9;color:var(--text);font-weight:650;border-radius:4px;pointer-events:none}
+.compare .first{left:14px}
+.compare .last{right:14px;color:var(--gold)}
+#divider{position:absolute;top:0;bottom:0;left:var(--reveal);width:2px;transform:translateX(-1px);background:#ffe4a3;box-shadow:0 0 5px #3f291e99;pointer-events:none}
+#divider:after{content:"↔";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:35px;line-height:35px;background:#ffdfa1;color:#142531;border-radius:50%;text-align:center;font-weight:700;font-size:21px;box-shadow:0 1px 11px #020c186b}
+#reveal{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0;touch-action:pan-y}
+.compare:focus-within{box-shadow:inset 0 0 0 3px var(--gold)}
+.compare:focus-within #divider:after{outline:2px solid white;outline-offset:4px}
+#matched{display:inline-block;margin-top:14px;color:var(--gold)}
+#liveWrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,36%);align-items:center;gap:32px}
+#game{display:block;width:100%;aspect-ratio:16/9;border-radius:8px;border:1px solid var(--line);background:#000}
+#liveWrap p+p{margin-top:11px}
+ol{list-style:none;padding:0;margin:14px 0}
+li{display:grid;grid-template-columns:31px 187px 1fr 120px;gap:16px;border-bottom:1px solid var(--line);padding:13px 0;align-items:baseline}
+li strong{font-size:15px}
+li span{font-variant-numeric:tabular-nums;color:var(--mute)}
+li small{text-align:right;color:var(--good)}
+li p{font-size:14px}
+details{color:var(--sub);margin:18px 0 2px}
+summary{list-style:revert;cursor:pointer;width:fit-content;font-weight:600;color:var(--gold);margin-bottom:10px}
+#sourceNote{color:var(--sub);max-width:83ch}
+code{overflow-wrap:anywhere}
+@media(max-width:1050px){
+.screen,.study{grid-template-columns:1fr}
+.inset{padding:17px 22px}
+.inset .line{margin-top:11px;padding-top:11px}
+.inset p{max-width:100ch}
+.inset h2{font-size:21px}
+#liveWrap{grid-template-columns:1fr 1fr;gap:22px}
+}
+@media(max-width:760px){
+.wrap{width:92%}
+main{padding-block:24px 40px}
+.choices{gap:6px}
+.choices button,.choices a{font-size:12px;padding:6px 10px}
+#shots{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 10px}
 .still{font-size:13px}.still span{display:block}
-.chapterList{width:100%}}
+#liveWrap{grid-template-columns:1fr}
+#liveWrap>div{grid-row:1}
+#chapters{width:100%}
+li{grid-template-columns:23px 1fr auto;gap:6px}
+li p{grid-column:2/-1;grid-row:2;font-size:13px}
+li strong{font-size:14px}
+#missing,#missing p{font-size:12px}
+#missing strong{font-size:18px}
+}
+@media(max-width:460px){
+#file{font-size:12px}
+#position{font-size:11px}
+.toolbar{gap:9px}
+#cuts{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+}
+@media(prefers-reduced-motion:reduce){button,a{transition:none!important}}
 </style>
 </head>
 <body>
 <header><div class="wrap top">
 <a class="brand" href="../Progress.html#progress">QUEST <span>ACT I</span></a>
-<div class="channels"><a href="../Progress.html#item-departure">← Report</a><a href="https://github.com/stphung/quest-unreal/issues/3" target="_blank" rel="noopener noreferrer">GitHub issue #3 ↗</a><a href="Storyboard.html">Original storyboard ↗</a></div>
+<div class="choices"><a href="../Progress.html#item-departure">← Progress</a><a href="Storyboard.html">Storyboard</a><a href="https://github.com/stphung/quest-unreal/issues/3" target="_blank" rel="noopener noreferrer">Issue #3 ↗</a></div>
 </div></header>
 <main class="wrap">
-<div class="eyebrow" id="phase">Act I finale &nbsp; / &nbsp; Animatic</div>
-<h1>The Vessel’s departure</h1>
-<p id="summary" aria-live="polite"></p>
-<div class="panelHead"><h2>Review the cut</h2><div id="cuts" role="group" aria-label="Available animatics"></div></div>
+<div class="eyebrow" id="phase">Act I finale</div>
+<div class="bar"><h1>The Vessel’s departure</h1>
+<div id="cuts" class="choices" role="group" aria-label="Choose a version"></div></div>
 <div class="screen">
-<video id="film" aria-label="Departure animatic with music and on-screen dialogue" controls playsinline preload="metadata"></video>
-<aside class="plan"><div class="eyebrow">Current milestone</div><h2>Where to resume</h2>
-<p id="resume"></p><p class="line">The films are preproduction studies. In the Mac playtest, the Vessel stays docked after all launch requirements are met.</p></aside>
+<div class="screenInner">
+<video id="film" aria-label="The Vessel’s departure with stereo sound and on-screen dialogue" controls playsinline preload="metadata"></video>
+<div id="missing" hidden><strong>Film unavailable on this device</strong>
+<p>Keep the Clips folder with the report. In a source checkout you can build the film from the repository root.</p>
+<code>bash Cinematics/Departure-07/render.sh</code></div></div>
+<div class="inset">
+<div id="badge" class="eyebrow"></div><h2 id="name"></h2>
+<p id="summary" aria-live="polite"></p>
+<p class="line" id="review"></p>
+<a class="link" id="proofLink" href="#playtest">See the Unreal test ↓</a>
 </div>
-<div class="controls"><select class="chapterList" id="chapters" aria-label="Jump to a chapter"></select><a id="file" class="link" download>Save this film ↓</a></div>
-<p id="missing" hidden>The film is unavailable. Keep Progress/Clips with the report to watch it. The stills below are available offline.</p>
-<section id="checkpoint">
-<div class="eyebrow">Animatic 06 &nbsp; / &nbsp; Before the remaster</div>
-<h2>Three shots to revisit</h2>
-<p>Compare these frames with the updated Act I artwork before deciding which shots to rebuild. Each button opens a still frame in the player above.</p>
-<div class="channels">
-<button data-at="56.75"><span>0:56</span>Hero and armor</button>
-<button data-at="69"><span>1:09</span>Forge and materials</button>
-<button data-at="92"><span>1:32</span>Home and scale</button>
 </div>
-<details>
-<summary>Recover the editable draft</summary>
-<p>Save the source archive and open its README for the shot list, music cues, rebuild instructions and tests. To watch the exact cut in the included player, put the saved 06 film beside Review.html. The full build also works without the movie.</p>
-<p><a class="link" href="Sources/Quest-Departure-06.zip" download>Source and audio · ZIP ↓</a> &nbsp; · &nbsp; <a class="link" href="Clips/Quest-Departure-06.mp4" download>Film 06 · MP4 ↓</a></p>
-<p>Cinematics/Departure-06 &nbsp;·&nbsp; <code>departure-06-draft</code> &nbsp;·&nbsp; <code>8f16fc1</code>. Keep this copy intact and work in a new revision.</p>
-</details>
+<div class="toolbar">
+<select class="chapterList" id="chapters" aria-label="Jump to a chapter"></select>
+<div class="transport">
+<button id="prev" type="button" aria-label="Previous frame" title="Previous frame">‹</button>
+<output id="position" aria-label="Minutes, seconds and frame number">0:00 · 00</output>
+<button id="next" type="button" aria-label="Next frame" title="Next frame">›</button>
+</div>
+<a id="file" class="link" download>Save film ↓</a></div>
+<p id="sourceNote" hidden>The shot gallery, side-by-side frames and live test are in the complete local report. The full film is also available after a local render.</p>
+<section id="checkpoint" hidden>
+<div class="eyebrow">Matching frames</div>
+<div class="bar"><h2>From animatic to film</h2><div class="choices" role="group" id="pairs" aria-label="Choose a comparison"></div></div>
+<div class="study">
+<div class="compare" id="compare">
+<img id="fresh" alt=""><img id="old" alt="">
+<span class="tag first" id="beforeLabel"></span><span class="tag last" id="afterLabel"></span>
+<div id="divider"></div>
+<input type="range" id="reveal" min="0" max="100" value="48" aria-label="Share of the frame showing the animatic">
+</div>
+<div class="inset">
+<div class="eyebrow" id="pairTime"></div><h2 id="pairHeading"></h2>
+<p id="pairText"></p><p class="line">Drag across the frame or use the arrow keys to compare the same instant.</p>
+<button id="matched">Play from this shot ↑</button>
+</div></div>
 </section>
-<section>
-<h2>Jump to a shot</h2>
+<section id="selection">
+<div class="eyebrow" id="selectionTitle">Shot index</div><h2>Jump to a shot</h2>
 <div id="shots"></div>
 </section>
+<section id="playtest" hidden>
+<div id="liveWrap">
+<video id="game" aria-label="Short silent Unreal viewport capture" controls muted playsinline preload="none"></video>
+<div>
+<div class="eyebrow">Live Unreal capture &nbsp; / &nbsp; Silent</div>
+<h2>Watch from Journey</h2>
+<p>When Quest confirms every launch requirement, press <kbd>J</kbd> and then <kbd>F</kbd> to play the film. <kbd>Esc</kbd> brings you back to Journey. The normal game clock keeps running.</p>
+<p>This test uses a disposable character. It shows the first screening, a skip, then a complete replay with the middle omitted from this recording. The Vessel stays docked and the player keeps their prestige.</p>
+<p><a class="link" id="proofFile" download>Save gameplay excerpt ↓</a></p>
+</div>
+</div>
+</section>
 <section>
+<div class="eyebrow">Production notes</div>
 <h2>From storyboard to game</h2>
 <ol>
-<li><span>01</span><strong>Storyboard</strong><p>Compare the five scenes with the original terminal replay. The Loom unweaves, the Vessel takes shape and a distant signal calls.</p><small>Complete</small></li>
-<li><span>02</span><strong>Animatic</strong><p>Review timing, framing and the score. Keep the launch legible, carry the ship along the engine line and end with home still visible.</p><small id="draftState">In progress</small></li>
-<li><span>03</span><strong>Unreal blocking</strong><p>Place the hero, ship and branch in Sequencer. Use simple models to check the remastered silhouettes and camera angles against the draft timing.</p><small>Not started</small></li>
-<li><span>04</span><strong>Ignition quality check</strong><p>Finish one ignition shot with final materials, lighting and effects. Review the look and rendering cost before producing the rest.</p><small>Not started</small></li>
-<li><span>05</span><strong>Full cinematic</strong><p>Finish character and hull animation, cloth, engine effects, lighting and the final mix. Check dialogue readability throughout.</p><small>Not started</small></li>
-<li><span>06</span><strong>Game integration</strong><p>Confirm how the five beats advance and whether to offer a skip. Verify eligibility, playback and reloading with disposable saves. Leave Act II open.</p><small>Not started</small></li>
+<li><span>01</span><strong>Storyboard</strong><p>The first five scenes follow Quest’s twelve lines. Void carries the story through the stars without further dialogue.</p><small>Complete</small></li>
+<li><span>02</span><strong>Animatic 06</strong><p>Set the pauses, musical cues, mechanical lift and camera direction. The earlier cuts remain playable above in the full report.</p><small>Preserved</small></li>
+<li><span>03</span><strong>Characters and sets</strong><p>The Blender sculpt wears Rowan’s remastered armor. The keep and bridge you see from the hill return as pinpoints of light on the departing branch.</p><small>Rebuilt</small></li>
+<li><span>04</span><strong>Ignition</strong><p>The hand closes on the lever, the locks withdraw and light travels through the keel. The roots raise the hull level before the cradle tips it toward the sky.</p><small>Rendered</small></li>
+<li><span>05</span><strong>Full film</strong><p>An offline 3D render combines the remastered pieces, new scenery, effects and the original score. The jade signal stays distant. The voyage has just begun.</p><small>4K master</small></li>
+<li><span>06</span><strong>Unreal playback</strong><p>The Mac game plays a 1920 × 960 copy with stereo sound. Journey offers a replay when Quest confirms readiness. Starting Act II remains a separate decision.</p><small>Playtested</small></li>
 </ol>
+<details>
+<summary>Recreate the film</summary>
+<p>From the project root, run <code>bash Cinematics/Departure-07/render.sh --master</code> to create both editions. Use <code>./Unreal/play.sh --departure</code> to screen the game copy without opening a character. The local film has a fixed Asprika costume. It does not read a save.</p>
+</details>
+<details id="archive">
+<summary>Original draft and recordings</summary>
+<p>Animatic 06 remains the staging and score reference. Keep its source folder intact. The archive includes the renderer, source audio and the original shot list.</p>
+<p><a class="link" href="Sources/Quest-Departure-06.zip" download>Draft source and audio ↓</a> &nbsp; · &nbsp; <a class="link" href="Clips/Quest-Departure-06.mp4" download>Animatic 06 ↓</a></p>
+</details>
 </section>
-<section><h2>Direction to keep</h2>
-<p style="margin:12px 0 18px;max-width:85ch">The hero is leaving a dying branch of Yggdrasil. The threads form the hull. The lever releases the locks and light runs aft. The roots raise the hull level, then tip it before ignition at the musical crest. Track parallel to the thrust, keeping the branch at a fixed scale. The final wide shot shows the beginning of the voyage. A jade light answers once. The destination stays unseen.</p>
-<a class="link" href="Storyboard.html">Open the first five panels and terminal replay →</a></section>
 </main>
 <script>
+'use strict';
 const el = id => document.getElementById(id);
-const film = el('film'), select = el('chapters');
-function time(t) {return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
+const film = el('film'), live = el('game'), list = el('chapters');
+const two = n => String(n).padStart(2,'0');
+const time = t => Math.floor(t/60)+':'+two(Math.floor(t%60));
+const label = (name, cut) => (cut.production ? 'Film ' : 'Animatic ')+name.slice(-2);
+const notes = [
+    'The new camera travels past Rowan’s shoulder. His eyes turn back toward Haven before his hand finds the lever.',
+    'Two rings spin in opposite directions. Fourteen overlapping vanes part to reveal the fire inside the Forge.',
+    'The bridge and the ridge are still visible below. The camera follows the exhaust line while home drifts toward the lower left.'
+];
 function receiveQuestStatus(data) {
-    const item=data.items.find(row=>row.id==='departure');
-    el('resume').textContent=item.next;
-    const paused=data.animatics[item.media]?.paused;
-    if(paused){
-        el('phase').textContent='Act I finale  /  Paused for the remaster';
-        el('draftState').textContent='Draft saved';
+    const item=data.items.find(row => row.id==='departure');
+    const versions=data.animatics, current=item.media, production=versions[current];
+    const names=Object.keys(versions).sort().reverse();
+    const fps=production.fps;
+    let active='', comparison=0;
+    const setButton = (b, value) => b.setAttribute('aria-pressed', String(value));
+    function readClock(){
+        const frame=Math.max(0,Math.floor(film.currentTime*fps+.001));
+        const value=time(frame/fps)+' · '+two(frame%fps);
+        if(el('position').textContent!==value) el('position').textContent=value;
+        if(document.activeElement===list) return;
+        let i=0;
+        while(i+1<list.length && +list.options[i+1].value<=film.currentTime+.001) i++;
+        list.selectedIndex=i;
     }
-    function jump(at){
+    function jump(at, play){
         if(film.error) return;
-        film.currentTime=at;
-        film.play().catch(()=>{});
+        if(!play) film.pause();
+        const last=Number.isFinite(film.duration) ? film.duration-1/fps : Infinity;
+        film.currentTime=Math.max(0,Math.min(last,at));
+        readClock();
+        if(play) film.play().catch(()=>{});
     }
+    function step(amount) {
+        const frame=Math.floor(film.currentTime*fps+.001)+amount;
+        jump((frame+.05)/fps,false);
+    }
+    el('prev').onclick=()=>step(-1);
+    el('next').onclick=()=>step(1);
+    film.ontimeupdate=film.onseeked=readClock;
+    film.onplay=()=>live.pause();
+    live.onplay=()=>film.pause();
+    list.onchange=()=>jump(+list.value,true);
     function pick(id){
-        const [poster,clip]=data.covers[id];
-        const study=data.animatics[id];
+        const [poster,clip,,,duration]=data.covers[id], version=versions[id];
+        active=id;
         film.pause();
+        live.pause();
         el('missing').hidden=true;
-        film.onerror=()=>{el('missing').hidden=false};
+        let fallback=false;
+        film.onerror=()=>{
+            if(active!==id) return;
+            if(!fallback && !data.snapshot && version.production && location.protocol==='file:'){
+                fallback=true;
+                film.src='../../Cinematics/Departure-'+id.slice(-2)+'/'+clip+'.mp4';
+                el('file').href=film.src;
+                return;
+            }
+            el('missing').hidden=false;
+            el('file').hidden=true;
+            el('next').disabled=el('prev').disabled=list.disabled=true;
+        };
+        el('next').disabled=el('prev').disabled=list.disabled=false;
+        el('file').hidden=false;
         film.poster='Images/'+poster+'.jpg';
         film.src='Clips/'+clip+'.mp4';
         el('file').href=film.src;
+        el('badge').textContent=duration+'   /   '+version.fps+' fps   /   Stereo';
+        el('name').textContent=version.production ? 'Act I finale' : 'Archived study';
+        el('phase').textContent='Quest   /   '+label(id,version);
         el('summary').textContent=data.videos.find(v=>v[0]===id)[2];
-        for(const button of el('cuts').children) button.setAttribute('aria-pressed',String(button.dataset.cut===id));
-        select.replaceChildren();
-        for(const [frame,label] of data.chapters[id]){
-            const at=frame/study.fps;
-            select.add(new Option(time(at)+'   '+label,at));
+        el('review').textContent=version.production ? item.next :
+             'This earlier version records the timing and music decisions made before the Act I remaster.';
+        for(const b of el('cuts').children) setButton(b,b.dataset.cut===id);
+        list.replaceChildren();
+        for(const [frame,chapter] of data.chapters[id]){
+            const at=frame/version.fps;
+            list.add(new Option(time(at)+'   '+chapter,at));
         }
-        select.onchange=()=>jump(+select.value);
-        film.ontimeupdate=()=>{
-            if(document.activeElement===select)return;
-            let i=0;
-            while(i+1<select.length && +select.options[i+1].value<=film.currentTime+.001)i++;
-            select.selectedIndex=i;
-        };
+        readClock();
+        el('selectionTitle').textContent=label(id,version)+'   /   Shot index';
         el('shots').replaceChildren();
-        for(const [image,at,label] of study.shots){
+        for(const [image,at,text] of version.shots){
             const b=document.createElement('button'), img=document.createElement('img'), stamp=document.createElement('span');
             b.className='still';
             img.src='Images/'+image+'.jpg';
             img.alt='';
+            img.loading='lazy';
             stamp.textContent=time(at);
-            b.append(img,stamp,label);
-            b.onclick=()=>{ if (film.error) {location.href=img.src;return} jump(at);film.scrollIntoView({block:'center'}) };
+            b.append(img,stamp,text);
+            b.onclick=()=>{
+                if(film.error) {location.href=img.src;return}
+                jump(at,true);
+                film.scrollIntoView({block:'center'});
+            };
             el('shots').append(b);
         }
     }
-    for(const id of Object.keys(data.animatics).reverse()){
+    for(const name of names){
         const b=document.createElement('button');
-        b.dataset.cut=id;
-        b.textContent='Animatic '+id.slice(-2)+'  ·  '+data.covers[id][4];
-        b.onclick=()=>pick(id);
+        b.dataset.cut=name;
+        b.textContent=label(name,versions[name]);
+        b.onclick=()=>pick(name);
         el('cuts').append(b);
     }
-    pick(item.media);
-    for(const button of document.querySelectorAll('#checkpoint button[data-at]')){
-        button.onclick=()=>{
-            if(!film.src.endsWith('/Quest-Departure-06.mp4')) pick('Quest-Departure-06');
-            film.pause();
-            film.currentTime=Number(button.dataset.at);
-            film.scrollIntoView({block:'center'});
-        };
+    const pairs=production.comparisons || [];
+    function compare(index){
+        comparison=index;
+        const [before, after, at, subject]=pairs[index];
+        for(const [i,b] of Array.from(el('pairs').children).entries()) setButton(b,i===index);
+        el('old').src='Images/'+before+'.jpg';
+        el('fresh').src='Images/'+after+'.jpg';
+        el('beforeLabel').textContent=label(production.before,versions[production.before]);
+        el('afterLabel').textContent=label(current,production);
+        el('old').alt=subject+' in the animatic';
+        el('fresh').alt=subject+' in the production film';
+        el('pairHeading').textContent=subject;
+        el('pairTime').textContent=time(at)+'   /   Frame '+Math.round(at*fps);
+        el('pairText').textContent=notes[index] || 'Both images come from the same instant in the two versions.';
     }
+    for(const [i,entry] of pairs.entries()){
+        const b=document.createElement('button');
+        b.textContent=time(entry[2])+'  '+entry[3];
+        b.onclick=()=>compare(i);
+        el('pairs').append(b);
+    }
+    el('reveal').oninput=e=>el('compare').style.setProperty('--reveal',e.target.value+'%');
+    el('matched').onclick=()=>{
+        if(active!==current) pick(current);
+        jump(pairs[comparison][2],true);
+        film.scrollIntoView({block:'center'});
+    };
+    if(pairs.length) compare(0);
+    if(production.live){
+        const [poster,clip]=data.covers[production.live];
+        live.poster='Images/'+poster+'.jpg';
+        live.src='Clips/'+clip+'.mp4';
+        el('proofFile').href=live.src;
+    }
+    pick(current);
+    // The portable review and a shallow source checkout share this page.
+    // A rebuilt movie can play on a machine with no historical review media.
+    const cover=new Image();
+    cover.onload=cover.onerror=()=>{
+        const exists=cover.naturalWidth>0;
+        el('selection').hidden=el('archive').hidden=!exists;
+        el('checkpoint').hidden=!exists || !pairs.length;
+        el('playtest').hidden=el('proofLink').hidden=!exists || !production.live;
+        el('sourceNote').hidden=exists;
+        el('cuts').hidden=!exists;
+        if(!exists) film.removeAttribute('poster');
+    };
+    cover.src='Images/'+data.covers[current][0]+'.jpg';
 }
 </script>
 <script src="status.js"></script>

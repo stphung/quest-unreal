@@ -29,10 +29,6 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 cd "$(dirname "$0")"
-if [[ ! -f ../QuestCore/src/lib.rs ]]; then
-    echo 'QuestCore is missing. From the quest-unreal repository root, run git submodule update --init QuestCore.' >&2
-    exit 1
-fi
 engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.9}/Engine"
 project="$PWD/Quest.uproject"
 editor="$engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
@@ -40,10 +36,33 @@ if [[ ! -x "$editor" ]]; then
     echo 'Set UE_ROOT to your UE_5.9 installation.' >&2
     exit 1
 fi
-# QuestSession loads this precise path even if Cargo has a global target-dir.
-cargo build --release --locked --manifest-path Bridge/Cargo.toml --target-dir "$PWD/Bridge/target"
+# The standalone screening and wardrobe export never load a game or save.
+case "${1:-}" in
+    --departure)
+        film=Quest-Departure-07.mp4
+        if [[ ! -f "../Cinematics/Departure-07/$film" && ! -f "Content/Movies/$film" &&
+              " $* " != *" -QuestDepartureFile="* ]]; then
+            echo 'Film missing. Run bash Cinematics/Departure-07/render.sh from the repository root first.' >&2
+            exit 1
+        fi ;;
+    --departure-parts) ;;
+    *)
+        if [[ ! -f ../QuestCore/src/lib.rs ]]; then
+            echo 'QuestCore is missing. From the quest-unreal repository root, run git submodule update --init QuestCore.' >&2
+            exit 1
+        fi
+        # QuestSession loads this precise path even if Cargo has a global target-dir.
+        cargo build --release --locked --manifest-path Bridge/Cargo.toml --target-dir "$PWD/Bridge/target" ;;
+esac
 "$engine/Build/BatchFiles/Mac/Build.sh" QuestEditor Mac Development \
     -Project="$project" -NoHotReloadFromIDE -WaitMutex
+case "${1:-}" in
+    --departure-parts)
+        exec "$editor" "$project" -game -QuestDepartureParts -nullrhi -unattended -nosplash -nosound -nop4 ;;
+    --departure)
+        shift
+        exec "$editor" "$project" -game -QuestDeparture -nosplash -nop4 -windowed -ResX=1600 -ResY=900 "$@" ;;
+esac
 python3 -B Tools/build_art.py
 if [[ "${1:-}" == "--build" ]]; then
     exit 0

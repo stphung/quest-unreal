@@ -6,7 +6,9 @@ Visit [GitHub Issues](https://github.com/stphung/quest-unreal/issues) for curren
 
 [Act I before and after](Progress/Reforged.html) compares the same encounter in both builds. Drag the divider or switch versions during the replay. Inspect the [equipment fittings](Progress/Reforged.html#armory), four attacks from two angles, the zone gallery, challenge boards and frame times. The [original proposal](Progress/Remaster.html) keeps the reference research and earlier footage. The four visual milestones are ready for review.
 
-[The Vessel’s departure](Progress/Departure.html) collects the Act I storyboard, scored animatics and remaining production stages. The playable game still stops at the dock.
+[The Vessel’s departure](Progress/Departure.html) shows the finished film, previous animatics and an Unreal playtest in the full archive. To build just the movie from source, install FFmpeg, close the editor and run `bash Cinematics/Departure-07/render.sh` at the repository root. Then run `./Unreal/play.sh --departure` to watch without loading a character. See the [film guide](../Cinematics/Departure-07) for the 4K master.
+
+In a regular game, open **Journey** with **J**. Once Quest confirms that every launch requirement has been met, **F** plays the installed film. The animated hero wears the remastered Asprika outfit. The simulation keeps running. Press **Esc** to leave early or watch to the end. Both paths return to Journey with the Vessel docked. The film does not spend prestige or start Act II.
 
 [Continuing a terminal hero](Progress/Continuing.html) shows the current test and compares the choices for future terminal support. The proposal is open for discussion. In this build the two accounts progress independently.
 
@@ -44,6 +46,8 @@ At the water, the hero carries a bucket onto the pier, puts it down and takes th
 | Accounts | I, L | Highlight Import or Local heroes |
 | Repeat import | E, C | View existing progress, or create another copy with C at confirmation |
 | Field | C, J | Open Character or Journey |
+| Journey with a ready Vessel | F | Watch the installed Act I finale |
+| During the film | Esc | End the screening early |
 | Character sheet | ← → | Browse equipment, journey, battle log and The Deep when available |
 | Field | A, P | View achievements or review prestige |
 | Field | Tab | Inspect available challenges |
