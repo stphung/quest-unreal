@@ -83,6 +83,12 @@ class ResultTests(Scratch):
         self.assertEqual(status, 1)
         self.assertIn("FAILED fast", output)
 
+    def test_a_check_that_left_something_out_is_not_a_pass(self):
+        checks = (script("part", "print('fine')\nprint('NOT CHECKED: the history is shallow')"),)
+        for strict, status, word in ((False, 0, "INCOMPLETE"), (True, 1, "FAILED")):
+            result = self.results(*checks, strict=strict)
+            self.assertEqual(result, (status, word, {"part": ("SKIP", "the history is shallow")}))
+
     def test_exit_zero_without_the_completion_line_fails(self):
         # The Mac editor does this when a session fails to start.
         check = script("smoke", "print('Quest live session')", expect="session reached", editor=True)

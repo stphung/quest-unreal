@@ -44,6 +44,11 @@ jobs:
           lfs: false
           persist-credentials: false
 
+      # The checkout has only the pinned commit. It takes the history to prove that
+      # the pin is on Quest's main branch.
+      - name: Fetch the history of Quest's main branch
+        run: git -C QuestCore fetch --quiet --no-tags --unshallow origin main:refs/remotes/origin/main
+
       - name: Install the Rust compiler pinned in rust-toolchain.toml
         run: rustc -Vv
 

@@ -92,7 +92,7 @@ CHECKS = (
     Check("upstream", "fast", tool("upstream.py", "check"),
           "The Quest code that the bridge compiles or copies is the code that was reviewed.",
           "Follow the message. To move the pin, start with python3 -B Unreal/Tools/upstream.py trial.",
-          needs=("questcore",)),
+          needs=("questcore",), expect=r"matches the pinned Quest revision"),
     Check("tools", "fast",
           (sys.executable, "-B", "-m", "unittest", "discover", "-s", "Unreal/Tools", "-p", "test_*.py"),
           "Art cache recovery, film staging and this checker behave as their tests describe.",
@@ -345,6 +345,10 @@ def run(check, earlier):
         seconds = round(time.monotonic() - start, 1)
     if problems:
         return Result(check.name, FAIL, ", ".join(problems), seconds, tail)
+    # A check that ran but had to leave something out says so on its own line.
+    left_out = re.findall(r"^NOT CHECKED: (.+)", log.read_text(errors="replace"), re.M)
+    if left_out:
+        return Result(check.name, SKIP, "; ".join(left_out), seconds)
     return Result(check.name, PASS, detail, seconds)
 
 
