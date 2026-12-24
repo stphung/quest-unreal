@@ -75,7 +75,7 @@ class UpdateTests(unittest.TestCase):
         self.move("Rebalance")
         body = self.update(report="abc Pay @someone back (#837)")["body"]
         self.assertIn("needs a person", body)
-        self.assertIn("error: no such field", body)
+        self.assertLess(body.index("error: no such field"), body.index("Full report"))
         # A name or number from a Quest commit must stay plain text.
         self.assertLess(body.index("~~~~text"), body.index("@someone"))
         clean = self.update(clean=True)["body"]
@@ -84,7 +84,10 @@ class UpdateTests(unittest.TestCase):
 
     def test_a_long_report_fits_in_an_issue(self):
         self.move("Rebalance")
-        self.assertLess(len(self.update(report="x" * 200_000, output="y" * 200_000)["body"]), 65_536)
+        body = self.update(report="x" * 200_000, output="y" * 200_000 + "last")["body"]
+        self.assertLess(len(body), 65_536)
+        self.assertIn("last\n~~~~", body)
+        self.assertEqual(body.count("in the log of the workflow run"), 2)
 
     def test_a_trial_that_never_reports_is_a_failure(self):
         tools = self.root / "Unreal/Tools"
