@@ -66,7 +66,7 @@ make check
 | --- | --- | --- |
 | `make check-fast` | Before every commit, in seconds | Scripts parse. Equipment, models, film inputs and the report agree with Quest. Every frame field that C++ reads is one that Rust sends. The Quest code that the bridge compiles or copies is the code that was reviewed. The launcher, cache recovery and the checker itself work. |
 | `make check` | Before every push and on GitHub | All of the above, plus Rust formatting, clippy, the bridge tests, the debug library and an isolated session that plays, saves, resumes and imports a terminal roster. |
-| `make check-engine` | On a Mac with Unreal, editor closed | The C++ compiles, the release library passes the same session, the editor plays a disposable hero offscreen, and Unreal draws one real frame of every shape the bridge tests render, without a presentation error. |
+| `make check-engine` | On a Mac with Unreal, editor closed | The C++ compiles, the release library passes the same session, the Act I playtest still builds, the editor plays a disposable hero offscreen, and Unreal draws one real frame of every shape the bridge tests render, without a presentation error. |
 
 `python3 -B Unreal/Tools/verify.py --list` describes each check. Add `--only NAME` to repeat one, `--json` for a machine-readable result or `--strict` to fail when a check is skipped. A skipped check is reported as not verified, never as a pass. Full output is under `Unreal/Saved/Checks`. Every check runs with a temporary home folder, so none can open a personal save.
 
