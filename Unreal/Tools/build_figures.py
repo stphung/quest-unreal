@@ -1,13 +1,16 @@
 """Build the playable model libraries from Python in a clean Blender workspace."""
 import argparse
 import ast
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
+import time
 
 _SCRIPTS = {"Meadow": "sculpt.py", "Bestiary": "bestiary.py",
             "StormLeviathan": "storm_leviathan.py"}
@@ -83,6 +86,11 @@ def names(tools: Path, group=None) -> set[str]:
     return result
 
 
+def jobs() -> int:
+    """Processes to run at once. They use every core, but give way to other work."""
+    return os.cpu_count() or 1
+
+
 def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> None:
     """Publish a fresh Sculpt directory only after all requested exports succeed."""
     tools = tools.resolve()
@@ -103,12 +111,33 @@ def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> 
         env = dict(os.environ, HOME=str(root))
         env.pop("QUEST_FIGURE", None)
         env.pop("QUEST_SCULPT_MODE", None)
-        with (log.open("w") if log else nullcontext()) as out:
+        env.pop("QUEST_SHARE", None)
+
+        def run(library, share=""):
+            home = root / f"Home-{library}-{share}"
+            home.mkdir()
+            command = ["nice", "-n", "5", blender, "--background", "--factory-startup", "--disable-autoexec",
+                       "--python-exit-code", "1", "--python", scripts / _SCRIPTS[library]]
+            start = time.monotonic()
+            made = subprocess.run(command, env=dict(env, HOME=str(home), QUEST_SHARE=share), text=True,
+                                  errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            took = time.monotonic() - start
+            return made, f"Building {library} {share} took {took:.1f} s\n{made.stdout}"
+
+        # Blender shapes a model on one core. Share the monsters between cores.
+        with (log.open("w") if log else nullcontext(sys.stdout)) as out:
             for library in groups:
-                print(f"Building {library}", file=out, flush=True)
-                subprocess.run([blender, "--background", "--factory-startup", "--disable-autoexec",
-                                "--python-exit-code", "1", "--python", scripts / _SCRIPTS[library]],
-                               env=env, check=True, stdout=out, stderr=subprocess.STDOUT)
+                shares = [""]
+                if library == "Bestiary" and jobs() > 1:
+                    shares = [str(i) for i in range(jobs())]
+                with ThreadPoolExecutor(len(shares)) as pool:
+                    results = list(pool.map(lambda share: run(library, share), shares))
+                if len(shares) > 1 and not any(made.returncode for made, _ in results):
+                    results.append(run(library, "join"))
+                for _, text in results:
+                    print(text, file=out, flush=True)
+                for made, _ in results:
+                    made.check_returncode()
         stage = root / "Art/Sculpt"
         actual = {p.name for p in stage.iterdir()}
         if actual != expected:

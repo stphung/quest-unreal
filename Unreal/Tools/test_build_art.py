@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import os
 from pathlib import Path
 import struct
@@ -10,6 +11,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+import art_cache
 import build_art as art
 
 PACKAGE = bytes.fromhex("c1832a9e") + b"\x05" * 512
@@ -26,6 +28,9 @@ class CacheTests(unittest.TestCase):
         config = patch.multiple(art, ROOT=self.root, CACHE=self.cache, MANIFEST=self.cache / "manifest.json")
         config.start()
         self.addCleanup(config.stop)
+        shared = patch.object(art_cache, "HOME", self.root / "Shared")
+        shared.start()
+        self.addCleanup(shared.stop)
         self.rowan = art.packages("Rowan")
         self.hare = art.packages("GrassHare")
         self.name = "Import Meadow"
@@ -144,6 +149,64 @@ class CacheTests(unittest.TestCase):
         self.write(self.root, self.rowan[0], b"second longer edit")
         self.assertNotEqual(art.snapshot(self.steps), before)
         self.assertEqual(art.plan(self.steps, previous)[1], {self.rowan[0]})
+
+    def test_a_new_checkout_copies_finished_art(self):
+        files = self.install()[self.name]["files"]
+        step = self.steps[0]
+        art_cache.store(step, self.root, files)
+        fresh = self.root / "Fresh"
+        self.assertTrue(art_cache.restore(step, lambda path: fresh / path))
+        for path in step.outputs:
+            self.assertEqual(art_cache.digest(fresh / path), files[str(path)]["sha256"])
+        changed = art.Recipe(step.name, "other inputs", step.outputs)
+        self.assertFalse(art_cache.restore(changed, lambda path: self.root / "Other" / path))
+
+    def test_a_damaged_shared_copy_is_built_again(self):
+        files = self.install()[self.name]["files"]
+        step = self.steps[0]
+        art_cache.store(step, self.root, files)
+        shared = art_cache.HOME / step.name / step.key / self.rowan[0]
+        shared.write_bytes(shared.read_bytes()[:-1] + b"x")
+        fresh = self.root / "Fresh"
+        self.assertFalse(art_cache.restore(step, lambda path: fresh / path))
+        self.assertFalse(any((fresh / path).exists() for path in step.outputs))
+        self.assertFalse(shared.exists())
+
+    def test_the_shared_folder_forgets_old_versions(self):
+        files = self.install()[self.name]["files"]
+        for i in range(art_cache.KEEP + 2):
+            art_cache.store(art.Recipe(self.name, f"key{i}", self.steps[0].outputs), self.root, files)
+            os.utime(art_cache.HOME / self.name / f"key{i}", (i, i))
+        kept = {p.name for p in (art_cache.HOME / self.name).iterdir()}
+        self.assertEqual(kept, {f"key{i}" for i in range(2, art_cache.KEEP + 2)})
+
+    def test_every_import_is_shared_out_once(self):
+        names = [f"Beast{i}" for i in range(70)]
+        dirty = {"Import Bestiary": {p for name in names for p in art.packages(name)}}
+        for name in names:
+            self.write(self.stage, art.ART.relative_to("Saved/SourceBuild") / "Sculpt" / (name + ".fbx"), b"FBX")
+        requested = []
+
+        def commandlet(project, log, *args):
+            request = json.loads((project / "Tools/request.json").read_text())
+            requested.append((project, request["models"]))
+            for name in request["models"]:
+                self.assertTrue((project / "Art/Sculpt" / (name + ".fbx")).exists())
+                for path in art.packages(name):
+                    self.write(project, path)
+            (project / "Tools/complete").write_text("ok")
+
+        def project(folder):
+            (folder / "Tools").mkdir()
+
+        project(self.stage)
+        with patch.object(art, "editor", commandlet), patch.object(art, "staging_project", project), \
+                patch.object(art, "importers", lambda models: 3):
+            art.import_assets(self.stage, dirty)
+        self.assertEqual(len({p for p, _ in requested}), 3)
+        self.assertEqual(sorted(n for _, some in requested for n in some), sorted(names))
+        for path in dirty["Import Bestiary"]:
+            self.assertTrue((self.stage / path).exists())
 
     def test_incomplete_manifest_stops_before_install(self):
         art.MANIFEST.write_text('{"format":1,"steps":{"Meadow":{}}}')

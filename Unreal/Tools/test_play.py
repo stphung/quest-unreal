@@ -56,6 +56,16 @@ class PlayTest(unittest.TestCase):
                             f"QUEST_DIR={self.root}/Unreal/Saved/QuestProfiles"):
                 self.assertIn(setting, editor, options)
 
+    def test_a_failed_compile_never_opens_the_game(self):
+        builds = (self.root / "bin/cargo", self.root / "UE/Engine/Build/BatchFiles/Mac/Build.sh")
+        for broken in builds:
+            for program in builds:
+                self.program(program, TELL + ("exit 7" if program == broken else ""))
+            result, editor, calls = self.play()
+            self.assertEqual(7, result.returncode, broken)
+            self.assertEqual("", editor)
+            self.assertNotIn("build_art.py", calls)
+
     def test_an_ordinary_game_keeps_the_players_settings(self):
         kept = self.root / "Unreal/Saved/Config/MacEditor/GameUserSettings.ini"
         kept.parent.mkdir(parents=True)

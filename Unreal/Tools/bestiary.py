@@ -329,7 +329,30 @@ if mode=="update" and selection:
     bpy.context.view_layer.active_layer_collection=bpy.context.view_layer.layer_collection
 elif mode=="update" or (mode=="all" and selection) or mode not in ("study","fbx","all"):
     raise RuntimeError(f"Invalid sculpt mode for this selection: {mode}")
+# The build shares the whole library between processes. Each takes the next
+# figure that nobody has claimed, so none runs out of work before the rest. A
+# final run joins their scenes. A figure keeps its own place in the gallery.
+share=os.environ.get("QUEST_SHARE","")
+if share and (selection or mode!="all"):
+    raise RuntimeError("Only a complete library can be shared between processes")
+claims=folder.parent/'Claims'
+def mine(i):
+    if not share: return True
+    if share=="join": return False
+    try: (claims/str(i)).mkdir(parents=True)
+    except FileExistsError: return False
+    return True
+if share=="join":
+    for source in sorted(folder.glob("Bestiary-*.blend")):
+        with bpy.data.libraries.load(str(source),link=False) as (found,wanted):
+            wanted.collections=found.collections
+        source.unlink()
+    if set(bpy.data.collections.keys())!=set(names):
+        raise RuntimeError("The shared monster scenes are incomplete")
+    for name in names:
+        scene.collection.children.link(bpy.data.collections[name])
 for i,name in enumerate(names):
+    if not mine(i): continue
     body=Skin(name)
     models[name](body)
     body.export(folder,i)
@@ -337,4 +360,6 @@ for i,name in enumerate(names):
         bpy.data.objects[name+' rig'].matrix_world=slots[name]
 if mode!="fbx":
     out="Study.blend" if mode=="study" else "Bestiary.blend"
-    bpy.ops.wm.save_as_mainfile(filepath=str(folder/out),compress=True)
+    partial=share not in ("","join")
+    if partial: out=f"Bestiary-{share}.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(folder/out),compress=not partial)

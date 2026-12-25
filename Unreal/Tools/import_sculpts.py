@@ -5,6 +5,7 @@ import unreal as ue
 
 folder=Path(__file__).resolve().parents[1]/'Art'/'Sculpt'
 meshes=ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
+pending=[]
 for source in sorted(folder.glob("*.fbx")):
     if source.stem not in os.environ.get('QUEST_FIGURE',source.stem).split(','):
         continue
@@ -41,3 +42,9 @@ for source in sorted(folder.glob("*.fbx")):
     if not (ue.EditorAssetLibrary.save_loaded_asset(mesh,False)
             and ue.EditorAssetLibrary.save_loaded_asset(skeleton,False)):
         raise RuntimeError(f'Unable to save the imported model and skeleton for {source.name}')
+    # Every model stays in memory otherwise, and several editors import at once.
+    pending+=[mesh.get_outermost(),skeleton.get_outermost()]
+    if len(pending)>=24:
+        del mesh,skeleton,task,opts,data
+        ue.EditorLoadingAndSavingUtils.unload_packages(pending)
+        pending=[]

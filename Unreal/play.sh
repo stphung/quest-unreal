@@ -51,6 +51,7 @@ if [[ ! -x "$editor" ]]; then
     echo 'Set UE_ROOT to your UE_5.9 installation.' >&2
     exit 1
 fi
+rules=
 # The standalone screening and wardrobe export never load a game or save.
 case "${1:-}" in
     --departure)
@@ -67,10 +68,13 @@ case "${1:-}" in
             exit 1
         fi
         # QuestSession loads this precise path even if Cargo has a global target-dir.
-        cargo build --release --locked --manifest-path Bridge/Cargo.toml --target-dir "$PWD/Bridge/target" ;;
+        # The game does not link it, so both compile at once.
+        cargo build --release --locked --manifest-path Bridge/Cargo.toml --target-dir "$PWD/Bridge/target" &
+        rules=$! ;;
 esac
 "$engine/Build/BatchFiles/Mac/Build.sh" QuestEditor Mac Development \
     -Project="$project" -NoHotReloadFromIDE -WaitMutex
+if [[ -n "$rules" ]]; then wait "$rules"; fi
 case "${1:-}" in
     --departure-parts)
         exec "$editor" "$project" -game -QuestDepartureParts -nullrhi -unattended -nosplash -nosound -nop4 ;;
