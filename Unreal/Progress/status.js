@@ -1075,6 +1075,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-24T16:54:36-08:00",
+      "Heroes follow a Steam player between computers",
+      "A Steam build keeps one copy of every roster in a file that Steam carries. A second computer that got only that file opened the same hero. Tested in a packaged Mac game from ddabcc4, in 15 save tests with a stand-in for Steam, and through the library's C interface. Real Steam, two real computers, Windows and the folder window for bringing terminal heroes are not tested yet.",
+      "cloud",
+      null
+    ],
+    [
       "2026-12-24T16:05:31-08:00",
       "The Mac game opens without the editor",
       "Both Mac editions were packaged from ee67a63f. Each opened twice in a throwaway folder, created a hero, reached level 3, quit and resumed. All 12 core and 6 engine checks passed. Tested only on the Mac that built them, with an ad hoc signature. The Windows save code compiles but has not run, and no Windows game has been built. Save transfer, clean computers and Steam installs are untested.",
@@ -1852,7 +1859,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-24T16:05:31-08:00",
+  "updated": "2026-12-24T16:54:36-08:00",
   "videos": [
     [
       "Quest-Departure-07",
