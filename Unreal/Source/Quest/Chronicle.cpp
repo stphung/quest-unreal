@@ -245,7 +245,7 @@ void Crystal(Board &B, P At, C Tone, bool Earned, bool Ready)
         B.Line(At.X, At.Y + 3, At.X, At.Y + 7, Night, 2.);
         return;
     }
-    const double Pulse = Ready ? .72 + .10 * sin(B.Now * 3.) : .34;
+    const double Pulse = Ready ? .72 + .10 * sin(B.Idle * 3.) : .34;
     B.Light(At, 40, 34, A(Tone, Pulse));
     const P Top = At - P(0, 20), Tip = At + P(0, 20), Axis = At - P(2, 3);
     const P L = At - P(12, 2), R = At + P(12, -2);
@@ -295,9 +295,9 @@ void DeepPage(Board &B, const FJsonObject &Deep)
            true, true, 169);
     // Opening The Deep starts at Layers. Waiting reports take precedence
     // over check-ins. The Active tab sorts decisions ahead of other missions.
-    const FString Command = Reports   ? TEXT("[D]   Review mission reports")
-                            : CheckIns ? TEXT("[D]   [→]   [Enter]   Check in")
-                                       : TEXT("[D]   Manage the warband");
+    const TCHAR *Command = Reports    ? TEXT("[D]   Review mission reports")
+                           : CheckIns ? TEXT("[D]   Check in")
+                                      : TEXT("[D]   Manage the warband");
     QuestEnamel::Prompts(B, Command, 750, 290, 19, Reports || CheckIns ? Sun : Sea, false, 412);
     B.Text(FString::Printf(TEXT("%d %s    /    %d %s"), CheckIns, CheckIns == 1 ? TEXT("decision") : TEXT("decisions"),
                            Reports, Reports == 1 ? TEXT("report") : TEXT("reports")),
@@ -531,6 +531,7 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
         const bool On = Page == I;
         if (On)
             QuestEnamel::Tab(B, X, Pitch);
+        B.Touch(X - Pitch * .5 + 6, 0, Pitch - 12, 81, FString::Printf(TEXT("Sheet:%d"), I));
         B.Text(Tabs[I], X, 46, 18, On ? Sun : Mute, true, true, Pitch - 20, 100);
     }
     if (Page == 0)

@@ -50,6 +50,8 @@ void AMeadowHUD::DrawHUD()
         CloseDeparture();
     if (!Canvas)
         return;
+    auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
+    QuestControls::FPainting Painting(Keys ? &Keys->Screen : nullptr, FVector2D(Canvas->SizeX, Canvas->SizeY));
     if (DepartureVisible || PreviewDeparture)
     {
         DrawDeparture();
@@ -66,6 +68,7 @@ void AMeadowHUD::DrawHUD()
             DrawRect({.0024f,.0045f,.009f,WorldFade}, 0,0, Canvas->SizeX,Canvas->SizeY);
         DrawInterface();
         DrawPassage();
+        DrawMenu();
         DrawDepartureFade();
     }
     FString Warning;
@@ -105,7 +108,23 @@ void AMeadowHUD::DrawInterface()
     const bool LiveMenu = LivePanel ? ShownFrame && ShownFrame->TryGetObjectField(TEXT("panel"), Displayed) &&
                                          *Displayed == LivePanel
                                     : Sheet;
+    auto *Screen = QuestControls::FScreen::Painting();
+    if (Screen)
+    {
+        // A queued blow can keep an earlier picture up for a moment. Its
+        // buttons no longer belong to what Quest would do with them.
+        const bool Current = LiveMenu || (!LivePanel && !(ShownFrame && ShownFrame->TryGetObjectField(TEXT("panel"), Displayed)));
+        Screen->Mute(!Current);
+    }
     TGuardValue<Trials::View> Presentation(Run.Frame, LiveMenu || !ShownFrame ? Run.Frame : ShownFrame);
+    if (Canvas && HiddenUI && Screen && Ready)
+    {
+        // Anything brings the interface back.
+        Screen->Rest();
+        Screen->Add({FBox2D(FVector2D(-4000, -4000), FVector2D(6000, 6000)), TEXT("Escape")});
+        Screen->Offer(TEXT("Escape"));
+        Screen->Offer(TEXT("Enter"));
+    }
     if (!Canvas || HiddenUI)
         return;
     const double Scale = FMath::Min(Canvas->SizeX / 1600., Canvas->SizeY / 900.);
@@ -264,13 +283,14 @@ void AMeadowHUD::DrawInterface()
                                898, 578, 21, Mist, 615, 29);
                     QuestEnamel::Prompts(Folio, TEXT("[Tab]   Accounts"), 898, 716, 22, Gold);
                 }
-                QuestEnamel::Prompts(Folio, TEXT("[Esc]   Quit"), 1387, 716, 22, Mist);
+                QuestEnamel::Prompts(Folio, TEXT("[Esc]   Menu"), 1367, 716, 22, Mist);
             }
             else if (Selecting)
             {
                 const bool CanCreate = Folio.B(TEXT("canCreate"));
                 const int Rows = Heroes.Num() + CanCreate;
                 const int Start = FMath::Clamp(Cursor - 1, 0, FMath::Max(0, Rows - 3));
+                Folio.Scrolling();
                 if (Rows > 3)
                     Folio.Text(FString::Printf(TEXT("%d of %d"), Cursor + 1, Rows), 1460, 154, 18, Mist, true);
                 for (int I = Start; I < FMath::Min(Rows, Start + 3); ++I)
@@ -283,6 +303,10 @@ void AMeadowHUD::DrawInterface()
                     QuestEnamel::Ribbon(Folio, 897, Y, 636, 112, Edge, Focus);
                     const Trials::P Mark(938, Y + 56);
                     QuestEnamel::Socket(Folio, Mark, Edge, Focus || Damaged);
+                    if (NewHero)
+                        Folio.Touch(897, Y, 636, 112, TEXT("Text:n"));
+                    else
+                        Folio.Pick(TEXT("heroes"), I, 0, 897, Y, 636, 112, {}, {}, Damaged ? TEXT("") : TEXT("Enter"));
                     if (NewHero)
                     {
                         Folio.Line(931, Y + 56, 945, Y + 56, Edge, 3);
@@ -351,7 +375,7 @@ void AMeadowHUD::DrawInterface()
                 Folio.Rule(898, 735, 635);
                 QuestEnamel::Prompts(Folio, FString::Printf(TEXT("[A]  Achievements    %d"), Lobby.GetIntegerField(TEXT("achievements"))),
                            897, 779, 20, Gold);
-                QuestEnamel::Prompts(Folio, TEXT("[Esc]  Quit"), 1417, 779, 20, Mist);
+                QuestEnamel::Prompts(Folio, TEXT("[Esc]  Menu"), 1397, 779, 20, Mist);
                 TArray<FString> Progress;
                 if (Folio.N(TEXT("totalRooms")) > 0)
                     Progress.Add(FString::Printf(TEXT("Haven   %d / %d rooms"), int(Folio.N(TEXT("rooms"))),
@@ -364,6 +388,8 @@ void AMeadowHUD::DrawInterface()
             else
             {
                 const FString Name = Folio.S(TEXT("name"));
+                if (Screen)
+                    Screen->Type();
                 if (Creating && Folio.B(TEXT("firstLaunch")))
                     Folio.Wrap(Folio.S(TEXT("notice")), 898, 267, 21, Jade, 635, 28);
                 if (!Creating && Heroes.IsValidIndex(Cursor))
@@ -398,7 +424,7 @@ void AMeadowHUD::DrawInterface()
                 QuestEnamel::Prompts(Folio, Deleting ? TEXT("[Enter]  Delete hero") : Creating ? TEXT("[Enter]  Create hero")
                                      : TEXT("[Enter]  Rename hero"),
                            898, 747, 22, Enabled ? Accent : Trials::A(Mist, .62));
-                QuestEnamel::Prompts(Folio, Folio.B(TEXT("firstLaunch")) ? TEXT("[Esc]  Quit") : TEXT("[Esc]  Cancel"), 1265, 747, 22, Mist);
+                QuestEnamel::Prompts(Folio, Folio.B(TEXT("firstLaunch")) ? TEXT("[Esc]  Menu") : TEXT("[Esc]  Cancel"), 1265, 747, 22, Mist);
             }
             return;
         }
@@ -665,10 +691,7 @@ void AMeadowHUD::DrawInterface()
           800, 767, 17, Gold, true, true, 175);
     Atlas.Coverage = 1.f;
     QuestEnamel::LabelWings(Atlas);
-    QuestEnamel::Prompts(Atlas, TEXT("[C] Hero    [J] Journey"), 57, 869, 16, Mist, false, 194);
-    const FString Actions = Run.Text(TEXT("actions"));
-    QuestEnamel::Prompts(Atlas, Actions, 782, 869, 18, Mist, true, 1028);
-    QuestEnamel::Prompts(Atlas, TEXT("[Esc] Heroes    [F2] HUD"), 1425, 869, 17, Mist, true, 218);
+    DrawCommands(Atlas, Book);
     if (Reviewing && !AnimatedReview)
     {
         if (HitTime >= ContactTime && HitTime < .85 && (!Fish || !Arrived))
@@ -677,7 +700,7 @@ void AMeadowHUD::DrawInterface()
         if (HurtTime >= ContactTime && HurtTime < .85 && !Fish)
             Label(TEXT("-") + Count(Hurt), 559, 270 - HurtTime * 94, 34, {1, .39, .24}, true);
     }
-    else if (!Fish || !Arrived)
+    else if ((!Fish || !Arrived) && QuestPreferences::Value(QuestPreferences::Option::Numbers))
     {
         using QuestCombat::EKind;
         for (const auto &Mark : Numbers)

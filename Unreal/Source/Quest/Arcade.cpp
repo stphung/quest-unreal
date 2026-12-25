@@ -7,7 +7,7 @@ void Board::Serpent()
     Accent = Green;
     Header(TEXT("Trail of the old gods"));
     Side(TEXT("Collect the golden runes."),
-         TEXT("Use the arrows to turn. Avoid the walls and your own scales as the serpent grows."));
+         TEXT("Turn to avoid the walls and your own scales as the serpent grows."));
     const int Cols = N(TEXT("w")), Rows = N(TEXT("h"));
     const double Step = 590. / Rows, X = 539. - Step * Cols * .5, Y = 161.;
     auto Cell = [&](int I, int J) { return P(X + (I + .5) * Step, Y + (J + .5) * Step); };
@@ -18,7 +18,7 @@ void Board::Serpent()
         const P Base(539 + Sign * 385, 628);
         const C Verdigris = Dye(0x24565a);
         auto Twist = [&](double T) { return Base + P(Sign * 36 * sin(T * Tau * 1.4), -315 * T); };
-        const double Shine = (.5 + .5 * sin(3 * Now));
+        const double Shine = (.5 + .5 * sin(3 * Idle));
         // Each scale is indexed along the curve, with one common dorsal
         // ridge and dark undercuts on the trailing edge.
         for (int I = 0; I < 75; ++I)
@@ -88,7 +88,7 @@ void Board::Serpent()
         for (int I = -2; I <= 2; ++I)
         {
             const P Ember = Base + P(I * 11, -61);
-            const P Tip = Ember + P(8 * sin(7 * Now + I), -75 + I * I * 9 + 9 * sin(I + Now * 9));
+            const P Tip = Ember + P(8 * sin(7 * Idle + I), -75 + I * I * 9 + 9 * sin(I + Idle * 9));
             Tri(Ember - P(11, 0), Ember + P(11, 0), Tip, Ivory, Green, A(Sea, .22));
         }
     }
@@ -131,7 +131,7 @@ void Board::Serpent()
     }
     if (S(TEXT("outcome")) != TEXT("Win"))
     {
-        const double Flash = .5 + .5 * cos(Now * 5);
+        const double Flash = .5 + .5 * cos(Idle * 5);
         Light(Prize, 52, 52, A(Sun, .31 + Flash * .18));
         Ring(Prize, 12 + Flash * 6, A(Sun, .74 - .54 * Flash), 1.4, 18);
         Gem(Prize, 10, 13, Brass);
@@ -191,7 +191,7 @@ void Board::Serpent()
         const P F = Turning ? (Direction + Queued * .77).GetSafeNormal() : Direction;
         const P SideAxis(-F.Y, F.X);
         const double R = Step * .47;
-        const double Fork = sin(Now * 20.);
+        const double Fork = sin(Idle * 20.);
         auto Mask = [&](double U, double V) { return Head + (F * U + SideAxis * V) * R; };
         if (!Finished)
             for (int J : {-1, 1})
@@ -270,6 +270,14 @@ void Board::Serpent()
         else
             Text(TEXT("Follow the gold"), 1279, 723, 22, Green, true);
     }
+    using EKind = QuestControls::FTarget::EKind;
+    const auto &Coils = L(TEXT("body"));
+    if (B(TEXT("waiting")))
+        Field(X, Y, Cols * Step, Rows * Step, EKind::Button);
+    else if (!Coils.IsEmpty())
+        // A click turns the serpent towards the pointer.
+        Field(X, Y, Cols * Step, Rows * Step, EKind::Steer,
+              Cell(Coils[0]->AsArray()[0]->AsNumber(), Coils[0]->AsArray()[1]->AsNumber()));
     if (B(TEXT("waiting")))
         Keys({{TEXT("Space"), TEXT("Start")}});
     else
@@ -350,7 +358,7 @@ void Board::Breach()
         Ring({540, 456}, (I + 1) * 54, A(Sea, .069), 1.8, 96);
     for (int I = 0; I < 24; ++I)
     {
-        const P U = Ray(Tau * I / 24 + .03 * Now);
+        const P U = Ray(Tau * I / 24 + .03 * Idle);
         Stroke(P(540, 456) + U * 169, P(540, 456) + U * (I % 3 == 0 ? 214 : 186), A(Sea, .052), 3);
     }
     const auto &Map = L(TEXT("blocked"));
@@ -598,7 +606,7 @@ void Board::Breach()
             if (!Done)
             {
                 Light(End, 33, 33, A(Sun, .59));
-                Star(End, 12 + 2.7 * cos(20 * Now), Ivory);
+                Star(End, 12 + 2.7 * cos(20 * Idle), Ivory);
             }
             else
             {
@@ -646,7 +654,7 @@ void Board::Breach()
         Disc(Q, Radius + 1, Coal);
         Disc(Q, Radius, Ruby);
         Light(Q + P(-.19, -.22) * Radius, .89 * Radius, Radius, Ivory);
-        Arc(Q, Radius - .57, Now * 7., Now * 7. + 3.6, Sun, 1.43, 21);
+        Arc(Q, Radius - .57, Idle * 7., Idle * 7. + 3.6, Sun, 1.43, 21);
     }
     if (Stopped && BreakAge < .31)
         Box(X, Y, W, H, A(Ruby, .17 * (1. - BreakAge / .31)));
@@ -663,11 +671,15 @@ void Board::Breach()
     if (S(TEXT("outcome")).IsEmpty() && !D.HasField(TEXT("alert")) && !B(TEXT("forfeit")))
         Text(Retry && N(TEXT("lives")) == 0 ? TEXT("Wall shattered. Last attempt.")
              : Retry                        ? TEXT("Wall shattered. Try again.")
-             : Wait                         ? TEXT("Arrows aim   ·   X rotates   ·   Space builds")
+             : Wait                         ? TEXT("Aim and turn the wall, then build")
              : Wall.Num()                   ? TEXT("Extending the wall")
              : Blocked(Col, Row)            ? TEXT("Move to open floor")
                                             : TEXT("Choose a starting point"),
              1279, 722, 21, Retry ? Ruby : Accent, true, true, 409);
+    if (Wait)
+        Field(X, Y, W, H, QuestControls::FTarget::EKind::Button);
+    else if (!Wall.Num())
+        Squares(Rows, Cols, {X, Y}, Size, TEXT("SpaceBar"), TEXT("Text:x"));
     if (Wait)
         Keys({{TEXT("Space / Enter"), Retry ? TEXT("Retry") : TEXT("Start")}});
     else

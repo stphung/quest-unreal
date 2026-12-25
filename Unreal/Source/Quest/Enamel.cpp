@@ -42,11 +42,6 @@ FSlateFontInfo Typeface(UFont *Fallback, const FString &Text, float Size, bool B
     return FSlateFontInfo(Fallback, Size, Bold ? TEXT("Bold") : TEXT("Regular"));
 }
 
-namespace
-{
-const C Copper = Dye(0x965635), Bronze = Dye(0x6e442e), High = Dye(0xffdf92), Edge = Dye(0xd8964e),
-        Patina = Dye(0x372433), Glass = Dye(0x1e4356), Garnet = Dye(0x982e36), Iron = Dye(0x273747);
-
 // The four sides of a bevel catch different values from the same
 // upper-left key. The brightest stroke stays on the narrow top plane.
 void Plane(Board &B, P A0, P A1, P B1, P B0, C Top, C Bottom)
@@ -68,7 +63,7 @@ void Spear(Board &B, P Root, P End, double Width, C Metal)
     B.Tri(Root, Ridge + R, End, Bronze, Metal, Mix(Metal, High, .65));
     B.Tri(Root, End, Ridge - R, Patina, Metal, Mix(Metal, Bronze, .73));
 }
-void Band(Board &B, P Center, double Radius, double Width, C Metal, int Count = 48)
+void Band(Board &B, P Center, double Radius, double Width, C Metal, int Count)
 {
     P Prev(Radius, 0);
     for (int I = 1; I <= Count; ++I)
@@ -90,8 +85,6 @@ void Pin(Board &B, P Q, double R, C Hue)
     B.Gem(Q, R, R, Brass);
     B.Gem(Q, R * .72, R * .72, Hue);
 }
-} // namespace
-
 void Field(Board &B)
 {
     // Continuous gradients leave the middle of the road untouched.
@@ -455,59 +448,6 @@ void Keycap(Board &B, double X, double Y, double W, bool Primary, bool Dim, doub
     Bevel(0, Dim ? Dye(0x233444) : Primary ? Dye(0x633038) : Dye(0x334a62), Dye(0x111622));
     B.Box(X + 5 * Scale, Y - 17 * Scale, W - 10 * Scale, 1.8 * Scale, A(Ivory, Dim ? .09 : .24));
     B.Box(X + 5 * Scale, Y + 15 * Scale, W - 10 * Scale, 1.4 * Scale, A(Top, .22));
-}
-
-// Only authored command strips come here. Player names, chat and other
-// content that happens to contain brackets remain ordinary text.
-// The keycaps replace the visual brackets, keeping the command order
-// and every key supplied by the current Quest state.
-void Prompts(Board &B, const FString &Controls, double X, double Y, double Size, C Ink, bool Center, double Max)
-{
-    struct FPrompt
-    {
-        FString Key, Label;
-        double W, Text;
-    };
-    TArray<FPrompt, TInlineAllocator<8>> Parts;
-    double Total = 0.;
-    constexpr double AfterKey = 8., Between = 20.;
-    int At = 0;
-    while (At < Controls.Len() && Controls[At] == '[')
-    {
-        const int End = Controls.Find(TEXT("]"), ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1);
-        if (End <= At + 1)
-            break;
-        const int Next = Controls.Find(TEXT("["), ESearchCase::CaseSensitive, ESearchDir::FromStart, End + 1);
-        FPrompt &Part = Parts.AddDefaulted_GetRef();
-        Part.Key = Controls.Mid(At + 1, End - At - 1);
-        At = Next == INDEX_NONE ? Controls.Len() : Next;
-        Part.Label = Controls.Mid(End + 1, At - End - 1).TrimStartAndEnd();
-        Part.W = FMath::Max(21., B.TextWidth(Part.Key, Size, true) + 11.);
-        Part.Text = Part.Label.IsEmpty() ? 0. : B.TextWidth(Part.Label, Size, true);
-        Total += Part.W + (Part.Text > 0 ? AfterKey + Part.Text : 0.) + (Next == INDEX_NONE ? 0. : Between);
-    }
-    if (At != Controls.Len() || Parts.IsEmpty())
-    {
-        B.Text(Controls, X, Y, Size, Ink, Center, true, Max);
-        return;
-    }
-    const double Fit = Max > 0. && Total > Max ? Max / Total : 1.;
-    double Left = X - (Center ? Total * Fit * .5 : 0.);
-    const bool Dim = Ink.A < .75f;
-    for (const FPrompt &Part : Parts)
-    {
-        const bool Return = Part.Key == TEXT("Enter");
-        Keycap(B, Left, Y, Part.W * Fit, Return, Dim, FMath::Clamp(Size * Fit / 27., .52, .85));
-        B.Text(Part.Key, Left + Part.W * Fit * .5, Y, Size, Dim ? Ink : Return ? Sun : Ivory,
-               true, true, (Part.W - 10.) * Fit);
-        Left += Part.W * Fit;
-        if (Part.Text > 0.)
-        {
-            B.Text(Part.Label, Left + AfterKey * Fit, Y, Size, Ink, false, true, Part.Text * Fit);
-            Left += (Part.Text + AfterKey) * Fit;
-        }
-        Left += Between * Fit;
-    }
 }
 
 void Stamp(Board &B, P Q, double R, C Hue, bool Active)

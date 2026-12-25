@@ -299,7 +299,7 @@ void Trials::Board::Vault()
     }
     Rule(1074, 640, 410);
     if (!Attempts)
-        Wrap(TEXT("No restarts left. Pressing R now ends this attempt in defeat."), 1074, 689, 21, Ruby, 409,
+        Wrap(TEXT("No restarts left. Restarting now ends this attempt in defeat."), 1074, 689, 21, Ruby, 409,
              28);
     else if (Jam)
         Wrap(TEXT("A red crate is stuck. Use a restart to try a different route."), 1074, 689, 21, Ruby, 409,
@@ -307,6 +307,14 @@ void Trials::Board::Vault()
     else
         Wrap(TEXT("A check marks a filled seal. A red crate with an exclamation mark is stuck."), 1074,
              689, 21, Mute, 409, 28);
+    // The camera looks straight across the hall, one unit to a unit of the
+    // canvas. A click walks one space towards the pointer.
+    Sanctuary::Chamber Hall;
+    Hall.Reset(D);
+    const auto &Hero = L(TEXT("hero"));
+    const double Steep = sin(FMath::DegreesToRadians(63.));
+    const FVector Spot = Hall.Position({Hero[0]->AsNumber(), Hero[1]->AsNumber()}) - Sanctuary::Shrine;
+    Field(91, 163, 895, 586, QuestControls::FTarget::EKind::Steer, {800. + Spot.Y, 450. - Spot.X * Steep});
     Keys({{TEXT("Arrows"), TEXT("Walk / push")},
           {TEXT("R"), Attempts ? TEXT("Restart") : TEXT("End attempt")}});
 }

@@ -26,7 +26,7 @@ void Counter(Board &Art, double X, const FString &Title, const FString &Value, C
 void Cursor(Board &Art, P Q, int Id, double Step)
 {
     const double Arrived = 1. - Smooth(Age(Art, -1, Id) / .19);
-    const double Breath = .5 + .5 * sin(4. * Art.Now);
+    const double Breath = .5 + .5 * sin(4. * Art.Idle);
     const double W = Step * (.88 + .07 * Arrived);
     Art.Light(Q, Step * .87, Step * .87, A(Sun, .11 + .04 * Breath + .15 * Arrived));
     Art.Focus(Q, W, W, Mix(Sun, Ivory, .3 + .45 * Breath));
@@ -133,7 +133,7 @@ void Pennant(Board &Art, P Q, double Step, double AgeSeconds)
     const double Lift = .15 * sin(UE_DOUBLE_PI * Land);
     auto At = [&](double X, double Y) { return Q + P(X, Y - Lift) * Step; };
     const C Red = Dye(0xff4338), Fold = Dye(0x98192d);
-    const double Rip = .034 * sin(Art.Now * 6 + Q.X);
+    const double Rip = .034 * sin(Art.Idle * 6 + Q.X);
     Art.Ellipse(Q + P(-.04, .294) * Step, .27 * Step, .078 * Step, A(Coal, .81), 12);
     Art.Stroke(At(-.185, .3), At(-.185, -.32), Coal, .1 * Step);
     Art.Stroke(At(-.185, .3), At(-.185, -.32), Sun, .045 * Step);
@@ -236,7 +236,7 @@ void Trace(Board &Art, int Id, bool Full, P Start, P Size, C Ink)
 void Astrolabe(Board &Art, P Center, int Sign, C Violet)
 {
     const double Phase = Sign < 0 ? Tau * .5 : 0.;
-    const double T = Art.Now * .67 + Sign;
+    const double T = Art.Idle * .67 + Sign;
     const double Shine = .5 + .5 * sin(T * 1.84);
     for (double R : {357., 397., 411.})
     {
@@ -431,6 +431,7 @@ void Board::Traps()
         Text(FString::FromInt(Digit.Value), Digit.Position.X, Digit.Position.Y, Digit.Height, Digit.Ink,
              true);
 
+    Squares(Rows, Cols, Start, Step, TEXT("Enter"), TEXT("Text:f"));
     const int Remaining = int(N(TEXT("remaining")));
     Mark(1074, 416, 413, TEXT("Flags placed"), FString::FromInt(int(N(TEXT("flags")))));
     Mark(1074, 466, 413, TEXT("Unmarked estimate"), FString::FromInt(Remaining), Remaining < 0 ? Ruby : Sun);
@@ -445,8 +446,8 @@ void Board::Traps()
     Text(TEXT("Empty"), 1334, 617, 21, Mute, false, false);
     Rule(1074, 672, 413);
     FString Status = Chosen == Flagged     ? TEXT("Flagged plate")
-                     : !B(TEXT("started")) ? TEXT("Press Enter to begin")
-                     : Chosen == Hidden    ? TEXT("Press Enter to reveal")
+                     : !B(TEXT("started")) ? TEXT("Choose a plate to begin")
+                     : Chosen == Hidden    ? TEXT("Hidden plate")
                      : Chosen == Triggered ? TEXT("Trap triggered")
                      : Chosen == 0         ? TEXT("Empty plate")
                                            : FString::Printf(TEXT("%d adjacent trap%s"), Chosen,
@@ -599,6 +600,7 @@ void Board::Matrix()
         Text(FString::FromInt(Digit.Value), Digit.Position.X, Digit.Position.Y, Digit.Height, Digit.Ink,
              true);
 
+    Squares(Count, Count, Start, Step, {}, TEXT("BackSpace"));
     Carvings::Counter(*this, 966, TEXT("GIVEN"), FString::FromInt(FixedCount), Ivory);
     Carvings::Counter(*this, 1110, TEXT("OPEN"), FString::FromInt(Open), Open == 0 ? Green : Sun);
     Mark(1074, 414, 413, TEXT("Your entries"),

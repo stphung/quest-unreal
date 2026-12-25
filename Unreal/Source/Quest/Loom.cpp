@@ -118,7 +118,7 @@ void Filament(Board &B, P O, int Id, double R, C Ink)
     default: // Woven Reality, or a pattern
         for (int I = 0; I < 3; I++)
         {
-            const double T = B.Now * .12 + I * Tau / 3.;
+            const double T = B.Idle * .12 + I * Tau / 3.;
             for (int J = 0; J < 40; J++)
             {
                 auto Thread = [&](double U) {
@@ -163,7 +163,7 @@ void LoomScene(Board &B)
     for (int I = 1; I <= 170; I++)
     {
         P Q(81 + FMath::Frac(157.7391 * I) * 963., 194 + FMath::Frac(13.52 * I + cos(8.127 * I)) * 536.);
-        const double F = .54 + .41 * sin(B.Now * .92 + I);
+        const double F = .54 + .41 * sin(B.Idle * .92 + I);
         B.Star(Q, (I % 7 ? 1.6 : 3.1) * F, A(Silk, F * .55));
     }
     for (int S : {-1, 1})
@@ -362,10 +362,10 @@ void Node(Board &B, const View &V, bool Sparse)
             }
         B.Ring(Q, R + 9, A(Edge, .34), 2, 48);
         for (int I = 0; I < 12; I++)
-            B.Gem(Q + Ray(I * Tau / 12. + .17 * B.Now) * (R + 9), 3, 4, Edge);
+            B.Gem(Q + Ray(I * Tau / 12. + .17 * B.Idle) * (R + 9), 3, 4, Edge);
     }
     if (Bright)
-        B.Light(Q, R * 3.9, R * 2.4, A(Edge, .245 + .041 * sin(4 * B.Now)));
+        B.Light(Q, R * 3.9, R * 2.4, A(Edge, .245 + .041 * sin(4 * B.Idle)));
     B.Disc(Q, R + 5, Midnight, 48);
     B.Ring(Q, R + 1.5, Dim ? A(Edge, .44) : Edge, Selected ? 4 : 2.2, 48);
     B.Disc(Q, R - 2, Mix(Ink, Midnight, .893), 36);
@@ -373,8 +373,8 @@ void Node(Board &B, const View &V, bool Sparse)
     {
         for (int I : {-1, 1})
         {
-            B.Gem(Q + P(I * (R + 11 + 2 * sin(B.Now * 4)), 0), 6, 10, Edge);
-            B.Gem(Q + P(I * (R + 11 + 2 * sin(B.Now * 4)), 0), 3, 6, Ivory);
+            B.Gem(Q + P(I * (R + 11 + 2 * sin(B.Idle * 4)), 0), 6, 10, Edge);
+            B.Gem(Q + P(I * (R + 11 + 2 * sin(B.Idle * 4)), 0), 3, 6, Ivory);
         }
         B.Arc(Q, R + 6, Tau * .537, Tau * .966, A(Edge, .85), 1.7);
     }
@@ -389,6 +389,10 @@ void Node(Board &B, const View &V, bool Sparse)
         B.Arc(Q, R + 6, B.Now * 2, B.Now * 2 + 1.5, Silk, 2.5);
     double Width = Pattern ? 177 : Sparse ? 197 : 168;
     double Mid = Q.Y + R + 16.5;
+    const View *Building = nullptr;
+    const FString Mode = B.S(TEXT("mode"));
+    if (!(B.D.TryGetObjectField(TEXT("build"), Building) && Building && Building->IsValid()) && Mode != TEXT("blocked"))
+        B.Pick(TEXT("nodes"), V->GetIntegerField(TEXT("id")), 0, Q.X - Width * .5, Q.Y - R - 4, Width, 2 * R + 47);
     B.Box(Q.X - Width * .5, Mid - 13, Width, 39, A(Midnight, .952));
     if (Selected)
     {
@@ -491,10 +495,12 @@ void Detail(Board &B)
                 bool Active = Tier == Build->GetIntegerField(TEXT("tier"));
                 B.Box(CX - 47, Y - 16, 94, 31, Active ? Dye(0x76522e) : Midnight);
                 B.Text(FString::Printf(TEXT("Tier %d"), Tier), CX, Y, 17, Active ? Ivory : Mute, true);
+                B.Pick(TEXT("weights"), 0, I, CX - 47, Y - 16, 94, 31);
             }
             Y += 38;
         }
         const auto &Items = Build->GetArrayField(TEXT("items"));
+        B.Scrolling();
         const double Pitch = Recipe ? 57. : FMath::Min(68., 315. / FMath::Max(1, Items.Num()));
         for (auto &Line : Items)
         {
@@ -508,6 +514,8 @@ void Detail(Board &B)
                 B.Box(X, Y, 3, H, Silk);
                 B.Focus({X + W * .5, M}, W, H, Silk);
             }
+            B.Pick(Recipe ? TEXT("recipes") : TEXT("sources"), V->GetIntegerField(TEXT("index")), 0, X, Y, W, H,
+                   Recipe ? TEXT("") : TEXT("SpaceBar"));
             Filament(B, {X + 30, M}, V->GetIntegerField(TEXT("resourceId")), FMath::Min(19., Pitch * .32),
                      Ink);
             B.Text(V->GetStringField(TEXT("label")), X + 60, M - 9, 18.5, Pick ? Ivory : Mute, false, true,

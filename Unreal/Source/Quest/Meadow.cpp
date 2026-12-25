@@ -1,6 +1,7 @@
 #include "Meadow.h"
 #include "MeadowMesh.h"
 #include "Armory.h"
+#include "Preferences.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Camera/CameraActor.h"
@@ -116,20 +117,6 @@ FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat 
 
 } // namespace
 
-// Full-screen boards never sample the 3D world. Skip submitting it for this
-// viewport draw only. The level, camera, poses and simulation keep ticking.
-void UQuestViewport::Draw(FViewport *Target, FCanvas *SceneCanvas)
-{
-    const bool WasDisabled = bDisableWorldRendering;
-    if (auto *ActiveWorld = GetWorld())
-        if (auto *Owner = ActiveWorld->GetFirstPlayerController())
-            if (auto *Game = Cast<AMeadowHUD>(Owner->GetHUD()))
-                if (Game->BoardCoversWorld())
-                    bDisableWorldRendering = true;
-    Super::Draw(Target, SceneCanvas);
-    bDisableWorldRendering = WasDisabled;
-}
-
 bool AMeadowHUD::BoardCoversWorld() const
 {
     if (DepartureVisible || PreviewDeparture)
@@ -143,114 +130,6 @@ bool AMeadowHUD::BoardCoversWorld() const
     return Picture->TryGetObjectField(TEXT("panel"), Panel) &&
            (*Panel)->TryGetObjectField(TEXT("board"), Board) &&
            (*Board)->TryGetStringField(TEXT("kind"), Kind) && Trials::DrawsBackdrop(Kind);
-}
-
-bool UQuestViewport::InputKey(const FInputKeyEventArgs &Args)
-{
-    const FKey &K = Args.Key;
-    if (K == EKeys::LeftShift || K == EKeys::RightShift)
-        Shift = Args.Event != IE_Released;
-    if (Args.Event == IE_Repeat)
-    {
-        Printable = false;
-        SuppressCharacter = true;
-        return true;
-    }
-    if (Args.Event != IE_Pressed)
-    {
-        if (Args.Event == IE_Released)
-            SuppressCharacter = false;
-        return Super::InputKey(Args);
-    }
-    SuppressCharacter = false;
-    Printable = false;
-    const FKey Digits[] = {EKeys::Zero, EKeys::One, EKeys::Two,   EKeys::Three, EKeys::Four,
-                           EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
-    FString Name = K.GetFName().ToString();
-    for (int I = 0; I < 10; I++)
-        if (K == Digits[I])
-            Name = Shift && I == 1 ? TEXT("!") : FString::FromInt(I);
-    if (K == EKeys::Hyphen)
-        Name = Shift ? TEXT("_") : TEXT("-");
-    if (K == EKeys::Equals)
-        Name = Shift ? TEXT("+") : TEXT("=");
-    if (K == EKeys::Slash)
-        Name = Shift ? TEXT("?") : TEXT("/");
-    if (K == EKeys::Period)
-        Name = Shift ? TEXT(">") : TEXT(".");
-    if (K == EKeys::Comma)
-        Name = Shift ? TEXT("<") : TEXT(",");
-    if (K == EKeys::Tab && Shift)
-        Name = TEXT("BackTab");
-    if (K == EKeys::SpaceBar)
-        Name = TEXT(" ");
-    if (Name.Len() == 1)
-    {
-        Printable = true;
-        Commands.Add(TEXT("Text:") + (Shift ? Name.ToUpper() : Name.ToLower()));
-    }
-    else if (K == EKeys::Enter || K == EKeys::Escape || K == EKeys::BackSpace || K == EKeys::Tab ||
-             K == EKeys::Left || K == EKeys::Right || K == EKeys::Up || K == EKeys::Down ||
-             K == EKeys::PageUp || K == EKeys::PageDown || K == EKeys::Home || K == EKeys::End ||
-             K == EKeys::Delete || K == EKeys::F2)
-        Commands.Add(Name);
-    return Super::InputKey(Args);
-}
-
-bool UQuestViewport::InputChar(FViewport *Source, int32 Id, TCHAR Ch)
-{
-    if (Ch >= 32 && Ch != 127 && !(Ch >= 0xf700 && Ch <= 0xf8ff))
-    {
-        if (SuppressCharacter)
-        {
-            SuppressCharacter = false;
-            return true;
-        }
-        const FString Typed = TEXT("Text:") + FString::Chr(Ch);
-        if (Printable && !Commands.IsEmpty())
-            Commands.Last() = Typed;
-        else
-            Commands.Add(Typed);
-        Printable = false;
-        return true;
-    }
-    return Super::InputChar(Source, Id, Ch);
-}
-
-void UQuestViewport::Discard()
-{
-    Commands.Reset();
-    Printable = false;
-}
-void UQuestViewport::Drain(TArray<FString> &Pending)
-{
-    // Same FIFO bound as Quest's terminal event loop. Greater pastes stay
-    // in order without starving a time-sensitive challenge.
-    constexpr int MaxEvents = 32;
-    if (Commands.Num() <= MaxEvents)
-    {
-        Swap(Pending, Commands);
-        Printable = false;
-    }
-    else
-    {
-        Pending.Append(Commands.GetData(), MaxEvents);
-        Commands.RemoveAt(0, MaxEvents, EAllowShrinking::No);
-    }
-}
-void UQuestViewport::TryKey(FKey Key, TCHAR Character, bool WithRepeat)
-{
-    auto Emit = [&](EInputEvent Event) {
-        const FInputKeyEventArgs KeyArgs(Viewport, FInputDeviceId::CreateFromInternalId(0), Key, Event,
-                                         FPlatformTime::Cycles64());
-        InputKey(KeyArgs);
-        if (Character && Event != IE_Released)
-            InputChar(Viewport, 0, Character);
-    };
-    Emit(IE_Pressed);
-    if (WithRepeat)
-        Emit(IE_Repeat);
-    Emit(IE_Released);
 }
 
 AMeadowGameMode::AMeadowGameMode()
@@ -272,6 +151,7 @@ UProceduralMeshComponent *AMeadowHUD::MakePart(bool Shadow)
 void AMeadowHUD::BeginPlay()
 {
     Super::BeginPlay();
+    QuestPreferences::Start();
 #if !UE_BUILD_SHIPPING
     // Previewing the film directly never opens an account or the Rust library.
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestDeparture")))
@@ -1807,6 +1687,7 @@ void AMeadowHUD::Review()
             SpawnTime = 2;
             Pose();
 #if !UE_BUILD_SHIPPING
+            ReviewControls();
             // Close camera tests are restricted to individual developer
             // stills. No player-facing zoom, inventory edits or stat changes.
             double Angle = 0.;
@@ -1955,6 +1836,8 @@ void AMeadowHUD::Tick(float Dt)
     NoticeTime += Dt;
 
     auto *Viewport = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
+    if (Viewport)
+        UseMenu(*Viewport);
     // The terminal cannot poll input while its opponent computes a move.
     // Keep genuine presses ordered in the viewport until the reply arrives.
     if (Run.Waiting())
@@ -2015,8 +1898,10 @@ void AMeadowHUD::Tick(float Dt)
             LastRealtime = LastStep;
         Resumed = true;
     };
-    for (const FString &KeyName : Pending)
+    for (FString &KeyName : Pending)
     {
+        if (TakeKey(KeyName))
+            continue;
         const bool Panel = Run.Object(TEXT("panel")).IsValid();
         if (KeyName.Equals(TEXT("Text:f"), ESearchCase::IgnoreCase) && CanWatchDeparture())
         {

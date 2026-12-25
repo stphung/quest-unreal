@@ -218,13 +218,13 @@ static void Carving(Board &Art, P O, int Code, double Size)
 // player's light can catch the bevels without obscuring any intersections.
 static void Banner(Board &Art, double X, bool Player, C Tint, bool Active)
 {
-    const double Glow = Active ? .75 + .14 * sin(Art.Now * 4) : .22;
+    const double Glow = Active ? .75 + .14 * sin(Art.Idle * 4) : .22;
     const C Cloth = Mix(Tint, CoalBlue, .88), Deep = Mix(Cloth, Coal, .68);
     const C Edge = Mix(Brass, Honey, Glow), Bright = Mix(Tint, Ivory, .29);
     const P O(X, 269);
     auto At = [&](double U, double V) { return O + P(U, V); };
     Art.Light(O, 218, 185, A(Tint, Glow * .24));
-    const double Sway = sin(Art.Now * 1.4 + X) * 2.2;
+    const double Sway = sin(Art.Idle * 1.4 + X) * 2.2;
     for (int I = -10; I < 10; ++I)
     {
         auto Hem = [&](int J)
@@ -413,9 +413,9 @@ static void Banner(Board &Art, double X, bool Player, C Tint, bool Active)
     Art.Gem(At(0, 85), 8, 14, Tint);
     if (Active)
     {
-        const P Flare = O + Ray(4.2 + .41 * sin(Art.Now * 1.4)) * 87;
+        const P Flare = O + Ray(4.2 + .41 * sin(Art.Idle * 1.4)) * 87;
         Art.Light(Flare, 26, 25, A(Honey, .57));
-        Art.Star(Flare, 10 + 4 * sin(Art.Now * 4), Ivory);
+        Art.Star(Flare, 10 + 4 * sin(Art.Idle * 4), Ivory);
     }
 }
 
@@ -451,7 +451,7 @@ struct Table
                  Art.B(TEXT("white")) != Art.B(TEXT("turnWhite"));
         Taking = Art.B(TEXT("capture"));
         Width = Chess ? 8 : int(Art.N(TEXT("w")));
-        Beat = .5 + .5 * sin(Art.Now * 4.);
+        Beat = .5 + .5 * sin(Art.Idle * 4.);
         Friend = Go ? Sea : Morris ? Jade : Dye(0x62dffd);
         Foe = Go ? Honey : Chess ? Dye(0xe680af) : Garnet;
         const auto &Pieces = Art.L(TEXT("pieces"));
@@ -740,7 +740,7 @@ struct Table
                 Art.Stroke(L, R, A(Tone, .24), 17);
                 Art.Stroke(L, R, Tone, 5);
                 Art.Stroke(L, R, A(Ivory, .53 + Beat * .35), 1.9);
-                Art.Star(FMath::Lerp(L, R, FMath::Frac(Art.Now * .44)), 9, Sun);
+                Art.Star(FMath::Lerp(L, R, FMath::Frac(Art.Idle * .44)), 9, Sun);
             }
         }
         Art.Medal(Mid, 43, Taking ? Sun : Jade);
@@ -1022,6 +1022,13 @@ struct Table
         }
         if (Finished)
             return;
+        const double Across = Morris ? 74. : Chess ? 70. : (Go ? 488. : 516.) / (Width - 1);
+        if (Morris && Art.Playable())
+            for (int I = 0; I < Count; ++I)
+                Art.Pick(TEXT("point"), I, 0, Point(I).X - Across * .5, Point(I).Y - Across * .5, Across, Across,
+                         TEXT("Enter"));
+        else if (!Morris)
+            Art.Squares(Width, Width, Point(0) - P(Across * .5), Across, TEXT("Enter"));
         const EnterCue Cue = CursorCue();
         TArray<TPair<FString, FString>> Actions = {{TEXT("Arrows"), TEXT("Cursor")}, {TEXT("Enter"), Cue.Verb}};
         if (Go)

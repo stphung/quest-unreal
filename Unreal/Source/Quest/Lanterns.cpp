@@ -154,6 +154,7 @@ void Board::Lights()
         }
     if (Playing)
         Focus(Aim, Step * .989, Step * .989, Ivory);
+    Squares(Count, Count, {X, Y}, Step, TEXT("SpaceBar"));
     Text(TEXT("MOVES LEFT"), 979, 39, 15, Mute, true, true, 170, 112);
     Text(FString::FromInt(Limit - Moves), 979, 79, 34, Limit - Moves <= 3 ? Ruby : Sun, true);
     Mark(1074, 461, 414, TEXT("Lights on"), FString::Printf(TEXT("%d / %.0f"), Lit, N(TEXT("total"))), Sun);

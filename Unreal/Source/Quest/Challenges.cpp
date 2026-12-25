@@ -1,5 +1,6 @@
 #include "Challenges.h"
 #include "Enamel.h"
+#include "Preferences.h"
 #include "CanvasItem.h"
 #include "Engine/Font.h"
 #include "GlobalRenderResources.h"
@@ -52,6 +53,7 @@ void Memory::Begin(const View &State, double Time, const FString &Name)
 Board::Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock,
              double TickDuration, const TCHAR *Section)
     : Canvas(CanvasIn), Face(Font), D(*State), History(Record), Now(Clock), TickSeconds(TickDuration),
+      Idle(QuestPreferences::ReducedMotion() ? 0. : Clock),
       Kind(Section ? FString(Section) : D.GetStringField(TEXT("kind"))), Accent(Sea)
 {
     Scale = FMath::Min(Canvas->SizeX / 1600., Canvas->SizeY / 900.);
@@ -228,6 +230,7 @@ void Board::Text(const FString &Message, double X, double Y, double Size, C Ink,
     Ink.A *= Coverage;
     if (Message.IsEmpty() || Ink.A < .01)
         return;
+    Size = FMath::Max(Size, QuestPreferences::SmallestText());
     Flush();
     auto Font = QuestEnamel::Typeface(Face, Message, FMath::Max(1, FMath::RoundToInt(Size * .75 * Scale)),
                                       Bold, Size >= 26);
@@ -247,6 +250,7 @@ void Board::Text(const FString &Message, double X, double Y, double Size, C Ink,
 
 double Board::TextWidth(const FString &Message, double Size, bool Bold) const
 {
+    Size = FMath::Max(Size, QuestPreferences::SmallestText());
     auto Font = QuestEnamel::Typeface(Face, Message, FMath::Max(1, FMath::RoundToInt(Size * .75 * Scale)),
                                       Bold, Size >= 26);
     return Lettering(P::ZeroVector, FText::FromString(Message), Font, Ivory).Width() / Scale;
@@ -255,6 +259,11 @@ double Board::TextWidth(const FString &Message, double Size, bool Bold) const
 double Board::Wrap(const FString &Message, double X, double Y, double Size, C Ink, double Width,
                    double Height)
 {
+    if (const double Least = QuestPreferences::SmallestText(); Size < Least)
+    {
+        Height *= Least / Size;
+        Size = Least;
+    }
     const FSlateFontInfo Font(Face, FMath::Max(1, FMath::RoundToInt(.75 * Size * Scale)), TEXT("Regular"));
     TArray<FString> Words;
     Message.ParseIntoArrayWS(Words);
@@ -302,12 +311,17 @@ void Board::Lives(double X, double Y)
 void Board::Hints()
 {
     TArray<TPair<FString, FString>> Choices;
+    TArray<FString> Unavailable;
     for (const auto &Hint : L(TEXT("hints")))
     {
         const auto Data = Hint->AsObject();
-        Choices.Add({Data->GetStringField(TEXT("key")), Data->GetStringField(TEXT("label"))});
+        const FString Key = Data->GetStringField(TEXT("key"));
+        bool Enabled = true;
+        if (Data->TryGetBoolField(TEXT("enabled"), Enabled) && !Enabled)
+            Unavailable.Add(Key);
+        Choices.Add({Key, Data->GetStringField(TEXT("label"))});
     }
-    Keys(Choices);
+    Keys(Choices, Unavailable);
 }
 
 void Board::Keys(const TArray<TPair<FString, FString>> &Items, const TArray<FString> &Unavailable)
@@ -322,24 +336,19 @@ void Board::Keys(const TArray<TPair<FString, FString>> &Items, const TArray<FStr
         // launched, the first Esc freezes play until the player chooses.
         All.Add({TEXT("Esc"), D.HasField(TEXT("waiting")) ? TEXT("Pause / forfeit") : TEXT("Forfeit")});
     }
-    const double Span = FMath::Min(1390., All.Num() * 276.);
-    const double W = Span / FMath::Max(All.Num(), 1);
+    // The red button is the one that goes ahead.
+    auto Named = [&All](const TCHAR *Key) {
+        return All.IndexOfByPredicate([Key](const auto &Item) { return Item.Key.StartsWith(Key); });
+    };
+    int Main = Named(TEXT("Enter"));
+    if (Main == INDEX_NONE)
+        Main = Named(TEXT("Space"));
+    if (Main == INDEX_NONE && All.Num() && All[0].Key.Len() == 1)
+        Main = 0;
+    TArray<QuestEnamel::FPrompt> Row;
     for (int I = 0; I < All.Num(); ++I)
-    {
-        const auto &Prompt = All[I];
-        const double Split = 800 - Span * .5 + (I + .5) * W;
-        const double KeyW = FMath::Clamp(25. + Prompt.Key.Len() * 11., 46., W * .54);
-        const double X = Split - (KeyW + FMath::Min(W * .41, Prompt.Value.Len() * 10.) + 15) * .5, Y = 842;
-        const bool Dim = Unavailable.Contains(Prompt.Key);
-        const bool Primary = !Dim && (B(TEXT("waiting")) || I == 0);
-        QuestEnamel::Keycap(*this, X, Y, KeyW, Primary, Dim);
-        Text(Prompt.Key, X + KeyW * .5, Y, 18,
-             Dim       ? Dye(0x9baec1)
-             : Primary ? Sun
-                       : Ivory,
-             true, true, KeyW - 9);
-        Text(Prompt.Value, X + KeyW + 13, Y, 19, Dim ? Dye(0x8fa1b7) : Mute, false, false, W - KeyW - 19);
-    }
+        Row.Add({All[I].Key, All[I].Value, !Unavailable.Contains(All[I].Key), I == Main});
+    QuestEnamel::Buttons(*this, Row, 800, 842, 20, Ivory, true, 1440);
 }
 // Break at an award boundary, never a comma inside a number. Use the
 // same font measure as Text so larger or smaller viewports choose the
@@ -380,7 +389,7 @@ void Board::LiveNotice(const FJsonObject &Notice)
     FString OfflineXP;
     if (Notice.TryGetStringField(TEXT("xp"), OfflineXP) && !OfflineXP.IsEmpty())
         Title += TEXT("    ·    +") + OfflineXP + TEXT(" XP");
-    const double Pulse = .5 + .5 * sin(5 * Now);
+    const double Pulse = .5 + .5 * sin(5 * Idle);
     Fade(68, 793, 1464, 98, Mix(Tint, Dye(0x18243a), .9), Dye(0x0a1120));
     Line(68, 793, 1532, 793, A(Tint, .65), 2);
     Light({130, 841}, 87, 54, A(Tint, .18 + Pulse * .12));
@@ -392,9 +401,8 @@ void Board::LiveNotice(const FJsonObject &Notice)
     Text(Title, 188, 860, 26, Ivory, false, true, 672);
     Line(883, 810, 883, 872, A(Tint, .45), 1.4);
     Gem({883, 841}, 5, 8, Tint);
-    Fade(921, 821, 249, 42, Tint, Mix(Tint, Coal, .47));
-    Fade(923, 823, 245, 38, Dye(0x32465c), Night);
-    Text(Key, 1045, 842, 19, Ivory, true, true, 223);
+    Cover();
+    QuestEnamel::Buttons(*this, {{Key, TEXT("Dismiss"), true, true}}, 1045, 842, 20, Ivory, true, 260);
     Text(TEXT("ROUND IN PROGRESS"), 1200, 824, 15, Sun, false, true, 301, 111);
     Text(TEXT("Dismiss to regain control"), 1200, 858, 21, Ivory, false, false, 304);
 }
@@ -436,8 +444,8 @@ void Board::Header(const FString &Hint)
     for (int I = 0; I < 95; ++I)
     {
         double X = FMath::Fmod(I * 283.73 + 26., 1600.);
-        double Y = FMath::Fmod(I * 197.88 + 933. - FMath::Fmod(Now * (2 + I % 7), 900.), 900.);
-        Disc({X, Y}, .7 + (I % 4) * .26, A(Sun, .17 + .13 * sin(Now * 1.8 + 9 * I)), 7);
+        double Y = FMath::Fmod(I * 197.88 + 933. - FMath::Fmod(Idle * (2 + I % 7), 900.), 900.);
+        Disc({X, Y}, .7 + (I % 4) * .26, A(Sun, .17 + .13 * sin(Idle * 1.8 + 9 * I)), 7);
     }
     QuestEnamel::TrialRails(*this);
     const FString Name = S(TEXT("name"));
@@ -527,6 +535,9 @@ void Board::Finish()
         if (!Forfeit)
             return;
         const bool Paused = D.HasField(TEXT("waiting"));
+        Cover();
+        if (auto *Screen = QuestControls::FScreen::Painting())
+            Screen->Perilous();
         if (Duel || Paused)
         {
             // Duels allow moves with a concession pending. Timed games
@@ -540,25 +551,19 @@ void Board::Finish()
             TrialCrest(Kind, {132, 842}, 32, false);
             Text(Paused ? TEXT("Paused    /    Forfeit without a reward?") : TEXT("Forfeit this challenge?"),
                  192, 824, 24, Ivory, false, true, 645);
-            Text(Kind == TEXT("Snake") ? TEXT("Space resumes without changing your queued turn.")
-                 : Kind == TEXT("FlappyBird") ? TEXT("Space resumes without a flap. Press it again to fly.")
-                 : Kind == TEXT("Jezzball") ? TEXT("Space resumes without starting a new wall.")
-                 : Kind == TEXT("RunicShift") ? TEXT("Space resumes without swapping the pair.")
+            Text(Kind == TEXT("Snake") ? TEXT("Resuming keeps your queued turn.")
+                 : Kind == TEXT("FlappyBird") ? TEXT("Resuming does not flap. Flap again to fly.")
+                 : Kind == TEXT("Jezzball") ? TEXT("Resuming does not start a wall.")
+                 : Kind == TEXT("RunicShift") ? TEXT("Resuming does not swap the pair.")
                  : Thinking ? TEXT("Wait for your turn to confirm or resume.")
                  : NoTurn ? TEXT("The match will end without a reward.")
-                          : TEXT("Arrows and Enter still play. Forfeiting gives no reward."),
+                          : TEXT("Forfeiting gives no reward."),
                  192, 860, 19, Mute, false, false, 647);
             if (Thinking)
                 Text(TEXT("Opponent thinking…"), 1194, 842, 24, Sun, true);
             else
-                for (int I : {0, 1})
-                {
-                    const double KeyX = 918. + I * 298.;
-                    const C Edge = I ? Ruby : Sun;
-                    QuestEnamel::Keycap(*this, KeyX + 2, 842, 110, I == 0, false);
-                    Text(I ? TEXT("Esc") : TEXT("Space"), KeyX + 57, 842, 19, Edge, true);
-                    Text(I ? TEXT("Forfeit") : TEXT("Resume"), KeyX + 133, 842, 23, Ivory);
-                }
+                QuestEnamel::Buttons(*this, {{TEXT("Space"), TEXT("Resume"), true, true}, {TEXT("Esc"), TEXT("Forfeit")}},
+                                     1190, 842, 22, Ivory, true, 600);
             return;
         }
         Box(0, 0, 1600, 900, A(Coal, .63));
@@ -568,11 +573,12 @@ void Board::Finish()
         Text(TEXT("Forfeit this challenge?"), 800, 407, 39, Ivory, true);
         Text(TEXT("Your attempt will end without a reward."), 800, 464, 23, Mute, true, false, 609);
         Rule(531, 507, 538);
-        QuestEnamel::Prompts(*this, TEXT("[Esc]  Confirm       [Any other key]  Resume"), 800, 552, 20, Sun, true, 632);
+        QuestEnamel::Prompts(*this, TEXT("[Any other key]  Resume       [Esc]  Forfeit"), 800, 552, 20, Sun, true, 632);
         return;
     }
     const bool Won = Result == TEXT("Win"), Draw = Result == TEXT("Draw");
     const double Age = Now - History.End;
+    Cover();
     const double Ms = N(TEXT("closeInMs"), -1);
     // Let the final move land. A key already recorded by Quest takes
     // precedence, including while the last pair of shards is sliding.
@@ -806,10 +812,7 @@ void Board::Finish()
         const FString Action = Ms < 0. ? TEXT("Acknowledge")
                                : Won   ? TEXT("Claim reward")
                                        : TEXT("Return to the road");
-        const double KeyX = Action.Len() > 13 ? 654. : 682.;
-        QuestEnamel::Keycap(*this, KeyX + 2, 842, 94, true, false);
-        Text(TEXT("Enter"), KeyX + 49, 842, 20, Sun, true);
-        Text(Action, KeyX + 116, 842, 22, Ivory);
+        QuestEnamel::Buttons(*this, {{TEXT("Enter"), Action, true, true}}, 800, 842, 22, Ivory, true);
     }
 }
 

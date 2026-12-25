@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Engine/Canvas.h"
 #include "Dom/JsonObject.h"
+#include "Controls.h"
 
 namespace Trials
 {
@@ -81,6 +82,8 @@ class Board
     const FJsonObject &D;
     Memory &History;
     double Now, TickSeconds;
+    // The clock for ornaments. It stands still when the player wants less motion.
+    double Idle;
     float Coverage = 1;
     FString Kind;
     C Accent;
@@ -136,6 +139,22 @@ class Board
     void Lives(double X, double Y);
     void Mark(double X, double Y, double W, const FString &Label, const FString &Value, C Ink = Ivory);
     void Rule(double X, double Y, double Width);
+    // Call these after drawing the thing that they make pressable. The light
+    // of the pointer goes over the finished artwork.
+    QuestControls::FTouch Touch(const QuestControls::FTarget &Target);
+    QuestControls::FTouch Touch(double X, double Y, double W, double H, const FString &Press);
+    QuestControls::FTouch Pick(const TCHAR *Area, int Row, int Column, double X, double Y, double W, double H,
+                               const FString &Key = {}, const FString &Other = {}, const FString &Twice = {});
+    // A list that the wheel, a held key and a held button all move through.
+    void Scrolling();
+    // What was drawn so far can no longer be pressed.
+    void Cover();
+    // Whether a board is taking moves, rather than waiting, asking or over.
+    bool Playable() const;
+    // Every square of a board, from its top left corner.
+    void Squares(int Rows, int Cols, P Corner, double Step, const FString &Key, const FString &Other = {});
+    // The whole playing field acts, without a highlight over the game.
+    void Field(double X, double Y, double W, double H, QuestControls::FTarget::EKind How, P Hub = P::ZeroVector);
     void Keys(const TArray<TPair<FString, FString>> &Items, const TArray<FString> &Unavailable = {});
     void Hints();
     void Weave();

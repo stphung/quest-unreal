@@ -11,6 +11,8 @@
 #include "Bestiary.h"
 #include "Challenges.h"
 #include "Chamber.h"
+#include "Controls.h"
+#include "Menu.h"
 #include "Waypoints.h"
 #include "Meadow.generated.h"
 
@@ -68,22 +70,45 @@ struct Notice
 
 // Keep text entry and discrete key presses in OS event order. Polling
 // one key each render frame can drop letters or reorder rapid commands.
+// The pointer and the controller press what the last picture offered, and
+// join the same queue.
 UCLASS()
 class UQuestViewport : public UGameViewportClient
 {
     GENERATED_BODY()
   public:
+    virtual void Init(FWorldContext &Context, UGameInstance *Game, bool NewAudio) override;
     virtual void Draw(FViewport *Viewport, FCanvas *SceneCanvas) override;
     virtual bool InputKey(const FInputKeyEventArgs &Args) override;
     virtual bool InputChar(FViewport *Source, int32 Id, TCHAR Ch) override;
+    virtual bool InputAxis(const FInputKeyEventArgs &Args) override;
+    virtual EMouseCursor::Type GetCursor(FViewport *Target, int32 X, int32 Y) override;
+    virtual void LostFocus(FViewport *Target) override;
+    virtual void ReceivedFocus(FViewport *Target) override;
     TArray<FString> Commands;
+    QuestControls::FScreen Screen;
+    // The next key becomes a shortcut instead of doing anything.
+    bool Listening = false;
+    void Poll(double Now);
     void Discard();
     void Drain(TArray<FString> &Pending);
+    // Rehearsals act through the same events as a person. Once one has moved
+    // the pointer, the real one on this computer no longer takes part.
     void TryKey(FKey Key, TCHAR Character, bool WithRepeat = false);
+    void TryPoint(FVector2D Place);
+    void TryClick(FVector2D Place, FKey Button = EKeys::LeftMouseButton, bool Twice = false);
+    void TryPad(FKey Button);
 
   private:
-    bool Printable = false;
+    bool Printable = false, Rehearsed = false;
     bool Shift = false, SuppressCharacter = false;
+    TArray<FKey> Modifiers;
+    double FocusAt = -1.;
+    bool KeyboardKey(const FInputKeyEventArgs &Args);
+    void DeviceChanged(EInputDeviceConnectionState State, FPlatformUserId User, FInputDeviceId Device);
+    void Follow();
+    void Settle(int Before);
+    void Emit(FKey Key, EInputEvent Event);
 };
 
 UCLASS()
@@ -115,7 +140,10 @@ class AMeadowHUD : public AHUD
     double DepartureFadeAt = -1., DepartureExitAt = 0., DepartureExitSeconds = 0.;
     FTimespan DeparturePosition = FTimespan::Zero();
     double DepartureProgress = 0., DepartureErrorUntil = 0., DepartureCheckAt = 0.;
-    bool HasDepartureFile = false;
+    bool HasDepartureFile = false, DepartureHeld = false;
+    double DepartureShown = 0.;
+    // Skip, pause and volume, for a moment after any input.
+    void DrawDepartureControls();
     bool CanWatchDeparture() const;
     bool DepartureInstalled();
     void DrawDepartureFade();
@@ -326,7 +354,16 @@ class AMeadowHUD : public AHUD
     bool ShowNotice() const;
     void CombatPose();
     void DrawInterface();
+    void DrawCommands(Trials::Board &B, const Trials::View &Book);
     void CharacterSheet(const Trials::View &Book);
+    // This game's own menus. They never hold the clock or change a rule.
+    FQuestMenu GameMenu;
+    FQuestMenu::EPlace MenuPlace() const;
+    void UseMenu(UQuestViewport &Keys);
+    bool TakeKey(FString &KeyName);
+    void PauseBoard(UQuestViewport &Keys);
+    void DrawMenu();
+    double FrameSpan = 0.;
     FQuestSession Run;
     Trials::Memory Challenge;
     Expedition::Scroll FeedMotion;
@@ -347,6 +384,7 @@ class AMeadowHUD : public AHUD
     void Pose();
     void Review();
 #if !UE_BUILD_SHIPPING
+    void ReviewControls();
     void TraceJourney(int Frame);
     void TraceStrike(const FString &Name, int Frame);
     FString ProbeMode;

@@ -176,6 +176,7 @@ void Board::Selection()
         History.Ages.Add(-1, Now);
     }
     const double Rise = 1. - Smooth((Now - History.Ages.FindRef(-1)) / .28);
+    Scrolling();
     if (!Detail)
     {
         const int Shown = FMath::Min(Offers.Num(), 8),
@@ -201,6 +202,7 @@ void Board::Selection()
                 Box(92, Cy - 26, 4, 52, Sun);
                 Tri({581, Cy - 7}, {592, Cy}, {581, Cy + 7}, Sun);
             }
+            Pick(TEXT("offers"), I + Start, 0, 93, Cy - 33, 504, 66, {}, {}, TEXT("Enter"));
             Crest(*this, Name, {134, Cy}, 22., false);
             Text(Card.GetStringField(TEXT("title")), 176, Cy, 21, On ? Ivory : Mute, false, true, 387);
         }
@@ -227,7 +229,7 @@ void Board::Selection()
         Crest(*this, ID, Center, 93. + 5 * Rise, true);
         for (int J = 0; J < 22; ++J)
         {
-            const double T = FMath::Frac(.317 * J + Now * .16);
+            const double T = FMath::Frac(.317 * J + Idle * .16);
             Star(Center + P((J % 2 ? 1. : -1.) * (143. + J * 7), 115 - T * 221),
                  sin(UE_DOUBLE_PI * T) * (3 + J % 6), Sun);
         }
@@ -273,6 +275,7 @@ void Board::Selection()
                 Focus({993, Mid}, W + 1, Space * .88, Sun);
                 Light({625, Mid}, 191, 45, A(Sun, .08 + Rise * .1));
             }
+            Pick(TEXT("tiers"), I, 0, 505, Mid - Space * .44, W, Space * .88);
             FString Extra = Option->GetStringField(TEXT("extra"));
             if (ID == TEXT("FlappyBird") || ID == TEXT("Jezzball"))
                 Extra.ReplaceInline(TEXT(" lives"), TEXT(" retries")); // Earlier replay snapshots.

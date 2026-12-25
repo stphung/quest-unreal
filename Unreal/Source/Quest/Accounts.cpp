@@ -1,3 +1,4 @@
+#include "Enamel.h"
 #include "Challenges.h"
 
 namespace Trials
@@ -70,9 +71,10 @@ void Board::OtherAccounts()
     Frame(65, 35, 680, H, Brass);
     Text(TEXT("OTHER ACCOUNTS"), 93, 60, 16, Sun, false, true, 303, 130);
     const int More = N(TEXT("moreAccounts"));
-    Text(More ? FString::Printf(TEXT("[Tab]   View all   (+%d more)"), More) : TEXT("[Tab]   Switch accounts"),
+    Text(More ? FString::Printf(TEXT("View all   (+%d more)"), More) : TEXT("Switch accounts"),
          506, 60, 17, Ivory, false, true, 212);
     Rule(93, 81, 625);
+    Touch(65, 35, 680, H, TEXT("Tab"));
     for (int I = 0; I < Others.Num(); ++I)
     {
         const auto Entry = Others[I]->AsObject();
@@ -80,12 +82,14 @@ void Board::OtherAccounts()
         const double Y = 105 + I * 38;
         Tome(*this, {107, Y}, 13, Local ? Sea : Sun, false);
         const FString Names = RosterNames(Entry, *this, 275);
-        Text(Entry->GetBoolField(TEXT("unavailable")) ? TEXT("Check this account with Tab")
+        Text(Entry->GetBoolField(TEXT("unavailable")) ? TEXT("Check this account")
              : Names.IsEmpty() ? TEXT("No heroes yet") : Names,
              138, Y, 21, Ivory, false, true, 275);
         const bool Shortcut = Local && S(TEXT("page")) == TEXT("heroes");
-        Text(Shortcut ? TEXT("[L]   Local heroes") : Entry->GetStringField(TEXT("name")),
+        Text(Shortcut ? TEXT("Local heroes") : Entry->GetStringField(TEXT("name")),
              431, Y, 16, Local ? Sea : Mute, false, true, 286);
+        if (Shortcut)
+            Touch(80, Y - 18, 650, 36, TEXT("Text:l"));
     }
 }
 
@@ -138,6 +142,7 @@ void Board::Accounts()
     Text(TEXT("Your heroes"), 181, 101, 38, Ivory);
     Text(TEXT("ACT I"), 1444, 89, 19, Sun, true, true, 175, 148);
     Rule(75, 157, 1450);
+    Scrolling();
     const int Start = FMath::Min(FMath::Max(0, Selected - 2), FMath::Max(0, Rows.Num() - 5));
     for (int I = Start; I < FMath::Min(Rows.Num(), Start + 5); I++)
     {
@@ -149,6 +154,8 @@ void Board::Accounts()
              FocusRow ? Dye(0x2b1c20) : Dye(0x101522));
         if (FocusRow)
             Focus({349, Y}, 532, 95, Sun);
+        if (!Confirm)
+            Pick(TEXT("accounts"), I, 0, 86, Y - 44, 526, 89);
         Tome(*this, {138, Y}, 20, Edge, FocusRow);
         bool NewRow = false, Matching = false, Protected = false;
         Entry->TryGetBoolField(TEXT("new"), NewRow);
@@ -243,7 +250,7 @@ void Board::Accounts()
     {
         Tome(*this, {760, 435}, 37, Ruby, false);
         Text(TEXT("Account protected"), X + 130, 408, 26, Sun);
-        Wrap(TEXT("Choose a different account or press R to refresh after restoring these files."),
+        Wrap(TEXT("Choose a different account or refresh after restoring these files."),
              X + 130, 453, 20, Ivory, W - 155, 29);
     }
 
@@ -293,8 +300,8 @@ void Board::Accounts()
             {
                 const FString Range = End == First + 1 ? FString::FromInt(End)
                                       : FString::Printf(TEXT("%d–%d"), First + 1, End);
-                Text(FString::Printf(TEXT("Left / Right     •     Warnings %s of %d"), *Range, Count),
-                     X, FMath::Max(Y, 690.), 18, Sun, false, true, W);
+                QuestEnamel::Prompts(*this, FString::Printf(TEXT("[←  →]  Warnings %s of %d"), *Range, Count),
+                                     X, FMath::Max(Y, 690.), 18, Sun, false, W);
             }
         }
         else
@@ -302,23 +309,25 @@ void Board::Accounts()
                  : Confirm && !SharedOnly ? TEXT("Offline progress applies when you play the copied hero.")
                  : TEXT("This creates a separate roster. Your current heroes stay saved."),
                  X, 635, 20, Ink, false, true, W);
-        Text(Duplicate ? (Confirm ? TEXT("[C]   Create a separate copy from this CLI save.")
-                                  : TEXT("[E]   View existing progress     •     ") + Match)
-                       : TEXT("Your CLI files stay untouched. You choose when to switch."),
-             X, 730, 19, Duplicate ? Sun : Ivory, false, Duplicate, W);
+        if (Duplicate && !Confirm)
+            QuestEnamel::Prompts(*this, TEXT("[E]   View existing progress"), X, 725, 18, Sun, false, W);
+        else
+            Text(Duplicate ? TEXT("You can still create a separate copy from this CLI save.")
+                           : TEXT("Your CLI files stay untouched. You choose when to switch."),
+                 X, 730, 19, Duplicate ? Sun : Ivory, false, Duplicate, W);
     }
     else if (Created && Enabled)
     {
         Text(TEXT("CURRENT ACCOUNT     /     ") + S(TEXT("currentAccount")).ToUpper(),
              X, 620, 15, Sea, false, true, W, 100);
         Text(Current, X, 657, 25, Ivory, false, true, W);
-        Text(TEXT("Press Esc to stay on this roster. The new copy will be under Tab."),
+        Text(TEXT("You can also stay on this roster and open the copy later."),
              X, 708, 20, Mute, false, false, W);
     }
     else
     {
-        Wrap(TEXT("Hero slots and shared unlocks belong to this account. Use Tab on the roster to switch "
-                  "accounts whenever you like."),
+        Wrap(TEXT("Hero slots and shared unlocks belong to this account. Open your accounts from the "
+                  "roster to switch whenever you like."),
              X, 634, 21, Mute, W, 31);
     }
     Rule(75, 787, 1450);
