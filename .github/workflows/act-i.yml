@@ -9,11 +9,11 @@ on:
   workflow_dispatch:
     inputs:
       architecture:
-        description: Mac architecture (automatic uses Apple Silicon first, then Intel on rerun)
+        description: Where to run. Linux starts at once. A Mac can wait a long time or never come.
         type: choice
-        default: automatic
+        default: linux
         options:
-          - automatic
+          - linux
           - arm64
           - intel
 
@@ -26,13 +26,12 @@ concurrency:
 
 jobs:
   playtest:
-    name: Mac game logic and project assets
-    # A capacity timeout happens before any steps can run. A rerun can
-    # use the other standard Mac pool. A manual architecture stays pinned.
+    name: Game logic and project assets
+    # None of these checks needs a Mac, and GitHub often has none free. The
+    # pre-push hook runs the same list on the Mac that made the change.
     runs-on: >-
-      ${{ (inputs.architecture == 'intel' ||
-           (inputs.architecture != 'arm64' && github.run_attempt != '1'))
-          && 'macos-15-intel' || 'macos-15' }}
+      ${{ inputs.architecture == 'arm64' && 'macos-15' ||
+          inputs.architecture == 'intel' && 'macos-15-intel' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: '0'
