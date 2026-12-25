@@ -267,9 +267,9 @@ void Board::Accounts()
     }
     else if (Copy)
     {
-        Text(TEXT("Choose a Quest folder or character file."), X, 389, 23, Sun, false, true, W);
-        Wrap(TEXT("Choose the folder to bring over every hero. A single hero also brings the shared progress "
-                  "stored alongside the save."),
+        Text(TEXT("Press O and choose your Quest folder."), X, 389, 23, Sun, false, true, W);
+        Wrap(TEXT("It is usually named .quest, inside your home folder. Every hero comes over with your Haven, "
+                  "achievements and other shared progress."),
              X, 444, 21, Ivory, W, 32);
     }
     Rule(X, 588, W);
@@ -333,13 +333,13 @@ void Board::Accounts()
     {
         TArray<TPair<FString, FString>> Items = {{TEXT("Up/Down"), TEXT("Select")},
                                                  {TEXT("Enter"), Copy ? TEXT("Review") : TEXT("Open")}};
-#if WITH_EDITOR
         if (Copy)
         {
             Items.Add({TEXT("O"), TEXT("Folder")});
+#if WITH_EDITOR
             Items.Add({TEXT("F"), TEXT("File")});
-        }
 #endif
+        }
         if (!Copy)
         {
             Items.Add({TEXT("I"), TEXT("Import")});

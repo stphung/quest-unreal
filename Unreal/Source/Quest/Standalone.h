@@ -7,6 +7,8 @@ namespace QuestStandalone
 {
 // The Rust library, in Cargo's folder or beside the packaged executable.
 FString Library(const FString &Profile);
+// Ask the player for a folder. False if they closed the window.
+bool ChooseFolder(const FString &Title, const FString &Start, FString &Picked);
 
 #if !WITH_EDITOR
 // Name the save folder before the library reads it.
