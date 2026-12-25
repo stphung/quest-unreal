@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Play the real game from a terminal, with the playtest tools, and take pictures of it.
+
+  playtest.py start                      build and open the game without a window
+  playtest.py actions [WORDS]            list what the tools can do, by name
+  playtest.py do jump.zone:12 "wait 2"   run orders one after another
+  playtest.py shot forge [ORDER ...]     run orders, take a picture and print its path
+  playtest.py state [FIELD ...]          print the hero, or any fields of the frame
+  playtest.py stop
+
+An order is the name of an action, with :NUMBER for an exact value, or one of
+  key Escape        press a key by Unreal's name for it
+  type Nia          type text
+  pad Gamepad_FaceButton_Bottom
+  press Menu:Open   click whatever on the screen sends this. See targets
+  click 800 450     click a place on the 1600 x 900 screen. point only moves
+  send Text:h       send a key straight to the game
+  wait 1.5          let the game play
+  finish            wait for a skip to end
+  targets           print everything on the screen that can be pressed
+
+The heroes live in Unreal/Saved/Playtests/<account>, never among personal ones.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait")
+
+
+class Game:
+    def __init__(self, account):
+        self.account = account
+        self.home = ROOT / "Saved/Playtests" / account
+        self.note = self.home / "running.json"
+
+    def running(self):
+        try:
+            seen = json.loads(self.note.read_text())
+            os.kill(seen["pid"], 0)
+        except (OSError, ValueError, KeyError):
+            return None
+        return seen
+
+    def start(self, window, options):
+        if self.running():
+            raise SystemExit("The game is already running. Use stop first")
+        folder = self.home / "Drive" / time.strftime("%Y%m%d-%H%M%S")
+        folder.mkdir(parents=True)
+        command = [str(ROOT / "play.sh"), "--debug", f"-QuestDrive={folder}", f"-GameUserSettingsINI={folder}/Settings.ini",
+                   "-windowed", "-ResX=1600", "-ResY=900", "-stdout", "-FullStdOutLogOutput",
+                   "-ModelContextProtocolPort=8093", *options]
+        if not window:
+            command += ["-RenderOffscreen", "-unattended", "-nosound", "-ForceRes"]
+        env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
+        with (folder / "game.log").open("w") as log:
+            # play.sh becomes the editor, so this is also the game's own number.
+            game = subprocess.Popen(command, env=dict(env, QUEST_PLAYTEST=self.account), stdin=subprocess.DEVNULL,
+                                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        self.note.write_text(json.dumps(dict(pid=game.pid, folder=str(folder))))
+        self.send(["wait 1"], timeout=1800, game=game)
+        print(f"Playing as {self.account}. Log at {folder}/game.log")
+
+    def send(self, orders, timeout=120, game=None):
+        """Hand over a list of orders and wait until the game has done all of them."""
+        seen = self.running()
+        if not seen:
+            raise SystemExit("The game is not running. Use start first")
+        folder = Path(seen["folder"])
+        index = len(list(folder.glob("*.in")))
+        part = folder / f"{index}.part"
+        part.write_text("\n".join(orders) + "\n")
+        part.rename(folder / f"{index}.in")
+        answer, end = folder / f"{index}.out", time.monotonic() + timeout
+        while not answer.exists():
+            if game and game.poll() is not None or not self.running():
+                raise SystemExit(f"The game stopped. Read {folder}/game.log")
+            if time.monotonic() > end:
+                raise SystemExit(f"No answer after {timeout} s. Read {folder}/game.log")
+            time.sleep(.05)
+        fault = answer.read_text().strip()
+        if fault:
+            raise SystemExit(fault)
+        return folder
+
+    def frame(self):
+        path = self.home / "frame.json"
+        self.send([f"frame {path}"])
+        return json.loads(path.read_text())
+
+    def do(self, orders):
+        for order in orders:
+            verb = order.split(" ")[0]
+            if order == "finish":
+                while self.frame()["debug"]["skipped"] is not None:
+                    time.sleep(.5)
+            elif order == "targets":
+                path = self.home / "targets.txt"
+                self.send([f"targets {path}"])
+                print(path.read_text().strip())
+                continue
+            elif verb in VERBS:
+                self.send([order, "wait 0.15"], timeout=600)
+            elif re.fullmatch(r"[\w.]+(:-?\d+)?", order):
+                self.send([f"send Debug:Do:{order}", "wait 0.15"])
+            else:
+                raise SystemExit(f"There is no order {order!r}. See --help")
+            said = self.frame()["debug"]["note"]
+            print(f"{order}{': ' + said if said else ''}")
+
+    def shot(self, name):
+        path = self.home / "Shots" / f"{name}.png"
+        path.parent.mkdir(exist_ok=True)
+        self.send([f"shot {path}"])
+        # The file appears before all of it is written.
+        for _ in range(200):
+            if path.read_bytes()[-8:-4] == b"IEND":
+                break
+            time.sleep(.05)
+        print(path)
+
+    def actions(self, words):
+        before = self.frame()["debug"]
+        for index, section in enumerate(before["tabs"]):
+            self.send(["send Debug:Open", f"send Debug:Tab:{index}", "wait 0.1"])
+            for row in self.frame()["debug"]["rows"]:
+                line = f"{row['id']:<22}{row['label']:<36}{row['value']}"
+                if row["id"] and all(word.lower() in (section + line).lower() for word in words):
+                    print(f"{section:<15}{line}".rstrip())
+        self.send([f"send Debug:Tab:{before['tab']}"] + ([] if before["open"] else ["send Debug:Close"]))
+
+    def state(self, fields):
+        frame = self.frame()
+        for name in fields or (
+                "hero", "zone", "place", "activity", "level", "prestige", "hp", "maxHP", "enemy", "life", "panel"):
+            value = frame
+            for part in name.split("."):
+                value = value.get(part) if isinstance(value, dict) else None
+            if not fields and isinstance(value, dict):
+                value = ", ".join(value)
+            print(f"{name}: {json.dumps(value) if isinstance(value, (dict, list)) else value}")
+
+    def stop(self):
+        seen = self.running()
+        if not seen:
+            print("The game is not running")
+            return
+        try:
+            self.send(["quit"], timeout=20)
+        except SystemExit:
+            pass  # It can close before it answers.
+        for _ in range(100):
+            if not self.running():
+                break
+            time.sleep(.1)
+        else:
+            os.killpg(seen["pid"], signal.SIGTERM)
+        self.note.unlink()
+        print("Stopped")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--account", default="Robot", help="which test heroes to use. A new name starts afresh")
+    parser.add_argument("--window", action="store_true", help="with start, show the game")
+    parser.add_argument("action", choices=("start", "actions", "do", "shot", "state", "stop"))
+    parser.add_argument("orders", nargs="*")
+    args = parser.parse_args()
+    game = Game(args.account)
+    if args.action == "start":
+        game.start(args.window, args.orders)
+    elif args.action == "shot":
+        if not args.orders:
+            parser.error("Name the picture")
+        game.do(args.orders[1:])
+        game.shot(args.orders[0])
+    elif args.action == "stop":
+        game.stop()
+    else:
+        getattr(game, args.action)(args.orders)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

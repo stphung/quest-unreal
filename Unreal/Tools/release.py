@@ -383,19 +383,24 @@ def check_contents(game, logs, target, app=0):
 
 
 def check_privacy(game):
-    """No file may name the person or the folders that built it."""
+    """No file may name the person or the folders that built it, or hold the playtest tools."""
     secrets = {str(folder) for folder in (Path.home(), REPO)}
     secrets |= {folder.replace("\\", "/") for folder in secrets}
-    patterns = [text.encode(code) for text in secrets for code in ("utf-8", "utf-16-le")]
+    codes = ("utf-8", "utf-16-le")
+    patterns = {text.encode(code): "a folder name from this computer" for text in secrets for code in codes}
+    # What ./Unreal/play.sh --debug adds, in Rust and then in C++.
+    tools = (bridge.PLAYTEST_MARK, "Debug:Toggle", "QuestDrive=")
+    patterns.update({text.encode(code): "the playtest tools" for text in tools for code in codes})
     longest = max(map(len, patterns))
     for path in files(game):
         with path.open("rb") as stream:
             tail = b""
             for block in iter(lambda: stream.read(1 << 24), b""):
-                if any(pattern in tail + block for pattern in patterns):
-                    raise Problem(f"{path.relative_to(game)} contains a folder name from this computer")
+                for pattern, what in patterns.items():
+                    if pattern in tail + block:
+                        raise Problem(f"{path.relative_to(game)} contains {what}")
                 tail = block[-longest:]
-    return "no folder names from this computer"
+    return "no folder names from this computer and no playtest tools"
 
 
 def check_signature(game):

@@ -1,0 +1,377 @@
+#include "Debug.h"
+
+#if QUEST_DEBUG_MENU
+#include "Enamel.h"
+#include "HAL/FileManager.h"
+#include "Meadow.h"
+#include "Misc/FileHelper.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "UnrealClient.h"
+
+using namespace Trials;
+using QuestControls::FScreen;
+using QuestControls::FTarget;
+
+namespace
+{
+// The rows, right of the sections.
+constexpr double Left = 1026., Width = 550., Roof = 92., Floor = 694., Step = 34., Title = 40.;
+
+FTarget Zone(double X, double Y, double W, double H, const FString &Press)
+{
+    FTarget T;
+    T.Area = FBox2D(P(X, Y), P(X + W, Y + H));
+    T.Press = Press;
+    return T;
+}
+
+void Chevron(Board &B, P Q, double Way, C Ink)
+{
+    B.Stroke(Q + P(-4 * Way, -7), Q + P(4 * Way, 0), Ink, 2.8);
+    B.Stroke(Q + P(-4 * Way, 7), Q + P(4 * Way, 0), Ink, 2.8);
+}
+} // namespace
+
+View FQuestDebug::In(const View &Frame)
+{
+    const View *Tools = nullptr;
+    return Frame && Frame->TryGetObjectField(TEXT("debug"), Tools) ? *Tools : nullptr;
+}
+
+bool FQuestDebug::IsOpen(const View &Frame)
+{
+    const auto Tools = In(Frame);
+    return Tools && Tools->GetBoolField(TEXT("open"));
+}
+
+void FQuestDebug::DrawPage(Board &B, const FJsonObject &Tools)
+{
+    auto *Screen = FScreen::Painting();
+    const FString Filter = Tools.GetStringField(TEXT("filter")), Entry = Tools.GetStringField(TEXT("entry"));
+    const FString Undo = Tools.GetStringField(TEXT("undo")), Cheats = Tools.GetStringField(TEXT("cheats"));
+    const int Section = Tools.GetIntegerField(TEXT("tab")), Cursor = Tools.GetIntegerField(TEXT("cursor"));
+    B.Box(832, 0, 768, 900, Night);
+    QuestEnamel::Page(B, 832, 81, 806);
+    if (Screen)
+    {
+        Screen->Type();
+        Screen->Turn(TEXT("Debug:Page:-1"), TEXT("Debug:Page:1"));
+        Screen->Repeat(true, true);
+        Screen->Scroll();
+    }
+
+    B.Text(TEXT("Playtest"), 862, 41, 31, Ivory, false, true, 155);
+    const bool Searching = !Filter.IsEmpty();
+    B.Fade(Left, 23, 316, 37, A(Coal, .8), A(Coal, .55));
+    B.Fade(Left, 58, 316, 2, Searching ? Sun : Brass, Searching ? Sun : Brass);
+    B.Text(Searching ? Filter + TEXT("|") : TEXT("Type to search everything"), Left + 14, 42, 18,
+           Searching ? Ivory : Mute, false, Searching, 290);
+    const FString Speed = Tools.GetStringField(TEXT("speed"));
+    FString State = Speed == TEXT("Paused") ? Speed : Speed + TEXT(" speed");
+    if (!Cheats.IsEmpty())
+        State += TEXT(", ") + Cheats.ToLower();
+    B.Text(State, 1468, 42, 16, Sea, true, true, 224);
+
+    const auto &Sections = Tools.GetArrayField(TEXT("tabs"));
+    for (int I = 0; I < Sections.Num(); ++I)
+    {
+        const double Y = Roof + I * 59.;
+        const bool Here = I == Section && !Searching;
+        QuestEnamel::Ribbon(B, 850, Y, 162, 51, Here ? Sun : Mute, Here);
+        B.Text(Sections[I]->AsString(), 868, Y + 26, 18, Here ? Ivory : Mute, false, true, 136);
+        B.Touch(Zone(850, Y, 162, 51, FString::Printf(TEXT("Debug:Tab:%d"), I)));
+    }
+
+    // Keep the selected row, and one more on either side of it, in sight.
+    const auto &Rows = Tools.GetArrayField(TEXT("rows"));
+    double Height = 0., Low = 0.;
+    int Index = 0;
+    for (const auto &Value : Rows)
+    {
+        const bool Head = Value->AsObject()->GetStringField(TEXT("kind")) == TEXT("head");
+        if (!Head && Index++ == Cursor)
+            Low = Height;
+        Height += Head ? Title : Step;
+    }
+    constexpr double Room = Floor - Roof;
+    Top = FMath::Clamp(Top, Low + Step * 2. - Room, FMath::Max(0., Low - Step - Title));
+    Top = FMath::Clamp(Top, 0., FMath::Max(0., Height - Room));
+
+    double Y = Roof - Top;
+    Index = 0;
+    for (const auto &Value : Rows)
+    {
+        const auto &Row = *Value->AsObject();
+        const FString Kind = Row.GetStringField(TEXT("kind")), Name = Row.GetStringField(TEXT("label"));
+        const bool Head = Kind == TEXT("head");
+        const double At = Y, H = Head ? Title : Step;
+        const int I = Head ? INDEX_NONE : Index++;
+        Y += H;
+        // Whole rows only, because nothing here clips.
+        if (At < Roof - 1. || At + H > Floor + 1.)
+            continue;
+        if (Head)
+        {
+            B.Text(Name.ToUpper(), Left + 4, At + 24, 15, Sun, false, true, Width - 10, 70);
+            continue;
+        }
+        const double Mid = At + Step * .5 - 1.;
+        const bool Here = I == Cursor, Adjusts = Row.GetBoolField(TEXT("adjusts"));
+        const bool Runs = Kind == TEXT("do") || Kind == TEXT("go") || Kind == TEXT("pick");
+        FString Shown = Row.GetStringField(TEXT("value"));
+        if (Here)
+            QuestEnamel::Ribbon(B, Left, At, Width, Step - 3, Sun, true);
+        const auto Touch = B.Touch(Zone(Left, At, Width, Step - 3, FString::Printf(TEXT("Debug:Row:%d"), I)));
+        const C Ink = Here || Touch.Over ? Ivory : Mute;
+        B.Text(Name, Left + 18, Mid, 18, Ink, false, true, Adjusts || !Shown.IsEmpty() ? 290 : 480);
+        if (Runs)
+            B.Gem({Left + 7, Mid}, 4, 5, Kind == TEXT("go") ? Sun : Sea);
+        if (Adjusts)
+        {
+            const double Center = Left + 425;
+            const bool Typing = Here && !Entry.IsEmpty();
+            B.Text(Typing ? Entry + TEXT("|") : Shown, Center, Mid, 18, Typing ? Sun : Ink, true, true, 176);
+            for (int Side : {-1, 1})
+            {
+                if (!Row.GetBoolField(Side < 0 ? TEXT("less") : TEXT("more")))
+                    continue;
+                const double X = Center + Side * 106;
+                const auto Arrow = B.Touch(Zone(X - 18, At, 36, Step - 3, FString::Printf(TEXT("Debug:Nudge:%d:%d"), I, Side)));
+                Chevron(B, {X, Mid}, Side, Arrow.Over ? Ivory : Here ? Sun : Mute);
+            }
+        }
+        else if (Kind == TEXT("switch"))
+            B.Text(Shown, Left + 425, Mid, 18, Shown == TEXT("Off") ? A(Mute, .7) : Green, true, true, 176);
+        else if (!Shown.IsEmpty())
+            B.Text(Shown, Left + 425, Mid, 17, A(Ink, .8), true, false, 230);
+    }
+    if (Rows.IsEmpty())
+        B.Text(TEXT("Nothing matches. Press Esc to clear the search."), Left + 16, Roof + 30, 18, Mute, false, false, Width);
+    if (Height > Room)
+    {
+        B.Fade(1584, Roof, 4, Room, A(Coal, .7), A(Coal, .7));
+        B.Fade(1584, Roof + Room * Top / Height, 4, Room * Room / Height, Brass, Brass);
+    }
+
+    B.Rule(858, 706, 718);
+    double Done = 0.;
+    if (Tools.TryGetNumberField(TEXT("skipped"), Done))
+    {
+        B.Text(FString::Printf(TEXT("Playing ahead, %d%% done"), int(Done * 100.)), 862, 732, 18, Ivory, false, true, 400);
+        QuestEnamel::Meter(B, 862, 750, 712, 8, Done, Sun);
+    }
+    else
+        B.Wrap(Tools.GetStringField(TEXT("hint")), 862, 728, 18, Mute, 712, 23);
+    B.Wrap(Tools.GetStringField(TEXT("note")), 862, 779, 17, Green, Undo.IsEmpty() ? 712 : 450, 21);
+    if (!Undo.IsEmpty())
+    {
+        B.Text(TEXT("Undo: ") + Undo, 1450, 787, 17, Sun, true, true, 240);
+        B.Touch(Zone(1325, 770, 252, 33, TEXT("Debug:Do:undo")));
+    }
+    QuestEnamel::Prompts(B, TEXT("[↑ ↓]  Select      [←  →]  Change      [Enter]  Do it      [Tab]  Section      [Esc]  Close"), 862,
+                         850, 18, Ivory, false, 716);
+    B.Flush();
+}
+
+void FQuestDebug::DrawStatus(Board &B, const FJsonObject &Tools, bool Paged)
+{
+    FString State = TEXT("Playtest");
+    const FString Speed = Tools.GetStringField(TEXT("speed")), Cheats = Tools.GetStringField(TEXT("cheats"));
+    if (Speed != TEXT("Normal"))
+        State += TEXT("   ") + Speed;
+    if (!Cheats.IsEmpty())
+        State += TEXT("   ") + Cheats;
+    double Done = 0.;
+    const bool Skips = Tools.TryGetNumberField(TEXT("skipped"), Done);
+    if (Skips)
+        State = FString::Printf(TEXT("Playing ahead, %d%% done"), int(Done * 100.));
+    const double W = B.TextWidth(State, 16, true) + 58.;
+    // Left of the binding on a page, and between the two titles on the road.
+    const double Start = 812. - W;
+    B.Fade(Start, 6, W, 27, A(Coal, .78), A(Coal, .62));
+    QuestEnamel::Keycap(B, Start + 5, 20, 24, false, false, .7);
+    B.Text(TEXT("`"), Start + 17, 24, 18, Sun, true, true, 20);
+    B.Text(State, Start + 38, 20, 16, Skips || Speed != TEXT("Normal") ? Sun : Mute, false, true, W - 40);
+    if (Skips)
+        QuestEnamel::Meter(B, Start, 33, W, 4, Done, Sun);
+    B.Touch(Zone(Start, 4, W, 31, TEXT("Debug:Toggle")));
+
+    const FString Note = Tools.GetStringField(TEXT("note"));
+    const double Now = FPlatformTime::Seconds();
+    if (Note != LastNote)
+        NoteAt = Now;
+    LastNote = Note;
+    const double Fades = FMath::Clamp((NoteAt + 8. - Now) * 2., 0., 1.);
+    if (!Note.IsEmpty() && Fades > 0. && !Skips)
+    {
+        // Above a page or a popup. On the road, below its titles and notices.
+        const double Y = Paged ? 58. : 141., Room = Paged ? 1000. : 620.;
+        TArray<FString> Lines, Words;
+        Note.ParseIntoArrayWS(Words);
+        double Long = 0.;
+        for (const FString &Word : Words)
+        {
+            const FString Longer = Lines.Num() ? Lines.Last() + TEXT(" ") + Word : Word;
+            if (Lines.IsEmpty() || B.TextWidth(Longer, 18, true) > Room)
+                Lines.Add(Word);
+            else
+                Lines.Last() = Longer;
+            Long = FMath::Max(Long, B.TextWidth(Lines.Last(), 18, true));
+        }
+        B.Fade(778 - Long * .5, Y - 17, Long + 44, 10 + 24 * Lines.Num(), A(Coal, .86 * Fades), A(Coal, .74 * Fades));
+        for (int I = 0; I < Lines.Num(); ++I)
+            B.Text(Lines[I], 800, Y + I * 24, 18, A(Green, Fades), true, true, Room + 40);
+    }
+    B.Flush();
+}
+
+// Tools/playtest.py writes numbered lists of orders into a folder. The answer
+// to each list says that all of it was done.
+void FQuestDebug::Follow(UQuestViewport &Keys, const View &Frame)
+{
+    static const bool Driven = FParse::Value(FCommandLine::Get(), TEXT("QuestDrive="), Folder);
+    if (!Driven || !In(Frame) || FPlatformTime::Seconds() < Until)
+        return;
+    FString Fault;
+    if (!Busy)
+    {
+        if (!FFileHelper::LoadFileToStringArray(Orders, *(Folder / FString::Printf(TEXT("%d.in"), Batch))))
+            return;
+        Orders.RemoveAll([](const FString &Order) { return Order.TrimStartAndEnd().IsEmpty(); });
+        Busy = true;
+    }
+    // A picture is on its way to disk.
+    if (!Waiting.IsEmpty() && IFileManager::Get().FileSize(*Waiting) <= 0)
+        return;
+    Waiting.Reset();
+    // One order to a frame, so that each acts on what the last one showed.
+    if (Orders.Num())
+    {
+        Fault = Obey(Orders[0], Keys, Frame);
+        if (!Fault.IsEmpty())
+            Fault = Orders[0] + TEXT(": ") + Fault;
+        Orders.RemoveAt(0);
+    }
+    if (!Fault.IsEmpty())
+        Orders.Reset();
+    if (Orders.IsEmpty() && Waiting.IsEmpty() && FPlatformTime::Seconds() >= Until)
+    {
+        Busy = false;
+        const FString Answer = Folder / FString::Printf(TEXT("%d.out"), Batch++);
+        FFileHelper::SaveStringToFile(Fault, *(Answer + TEXT(".part")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+        IFileManager::Get().Move(*Answer, *(Answer + TEXT(".part")));
+    }
+}
+
+FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View &Frame)
+{
+    FString Verb, Rest;
+    if (!Order.Split(TEXT(" "), &Verb, &Rest))
+        Verb = Order;
+    TArray<FString> Words;
+    Rest.ParseIntoArrayWS(Words);
+    auto Number = [&Words](int I) { return Words.IsValidIndex(I) ? FCString::Atod(*Words[I]) : 0.; };
+    auto Place = [&]() { return FVector2D(Number(0), Number(1)); };
+    if (Verb == TEXT("send"))
+        Keys.Commands.Add(Rest);
+    else if (Verb == TEXT("wait"))
+        Until = FPlatformTime::Seconds() + Number(0);
+    else if (Verb == TEXT("key") || Verb == TEXT("pad"))
+    {
+        const FKey Key(*Rest);
+        if (!Key.IsValid())
+            return TEXT("Unreal has no such key");
+        if (Verb == TEXT("pad"))
+            Keys.TryPad(Key);
+        else
+            Keys.TryKey(Key, Rest.Len() == 1 ? FChar::ToLower(Rest[0]) : 0);
+    }
+    else if (Verb == TEXT("type"))
+        for (const TCHAR Letter : Rest)
+            Keys.InputChar(Keys.Viewport, 0, Letter);
+    else if (Verb == TEXT("point"))
+        Keys.TryPoint(Place());
+    else if (Verb == TEXT("click"))
+        Keys.TryClick(Place());
+    else if (Verb == TEXT("press"))
+    {
+        const auto *Target = Keys.Screen.Targets().FindByPredicate([&](const FTarget &T) { return T.Press == Rest; });
+        if (!Target)
+            return TEXT("Nothing on the screen does this");
+        Keys.TryClick(Target->Area.GetCenter());
+    }
+    else if (Verb == TEXT("shot"))
+    {
+        IFileManager::Get().Delete(*Rest, false, false, true);
+        FScreenshotRequest::RequestScreenshot(Rest, false, false);
+        Waiting = Rest;
+    }
+    else if (Verb == TEXT("frame"))
+    {
+        FString Text;
+        FJsonSerializer::Serialize(Frame.ToSharedRef(), TJsonWriterFactory<>::Create(&Text));
+        FFileHelper::SaveStringToFile(Text, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    }
+    else if (Verb == TEXT("targets"))
+    {
+        TArray<FString> Lines;
+        for (const FTarget &T : Keys.Screen.Targets())
+            Lines.Add(FString::Printf(TEXT("%.0f %.0f %s"), T.Area.GetCenter().X, T.Area.GetCenter().Y, *T.Press));
+        FFileHelper::SaveStringArrayToFile(Lines, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    }
+    else if (Verb == TEXT("quit"))
+        FPlatformMisc::RequestExit(false);
+    else
+        return TEXT("There is no such order");
+    return FString();
+}
+
+void AMeadowHUD::DrawDebug()
+{
+    const auto Tools = Ready && Canvas ? FQuestDebug::In(Run.Frame) : nullptr;
+    if (!Tools || (HiddenUI && !FQuestDebug::IsOpen(Run.Frame)))
+        return;
+    Memory Still;
+    Board B(Canvas, Typeface, Tools, Still, Clock, .1, TEXT("menu"));
+    if (FQuestDebug::IsOpen(Run.Frame))
+    {
+        if (auto *Screen = FScreen::Painting())
+        {
+            Screen->Mute(false);
+            Screen->Cover();
+        }
+        Tester.DrawPage(B, *Tools);
+    }
+    else
+        Tester.DrawStatus(B, *Tools, Run.Object(TEXT("panel")).IsValid());
+}
+
+// While the page is open every key belongs to it, whatever lies underneath.
+bool AMeadowHUD::TakeDebug(const FString &KeyName)
+{
+    const bool Own = KeyName.StartsWith(TEXT("Debug:"));
+    if (!Ready || !FQuestDebug::In(Run.Frame))
+        return Own;
+    if (!Own && !FQuestDebug::IsOpen(Run.Frame))
+        return false;
+    int32 Before = 0, After = 0;
+    Run.Frame->TryGetNumberField(TEXT("encounter"), Before);
+    Ready = Run.Send(KeyName);
+    if (!Ready)
+        return true;
+    // A jump cuts to the new place, instead of ending the old fight first.
+    Run.Frame->TryGetNumberField(TEXT("encounter"), After);
+    if (Before != After)
+    {
+        ForgetExchange();
+        LastGameFrame.Reset();
+        Sheet = HiddenUI = false;
+    }
+    if (Run.Flag(TEXT("resumed")))
+        LastStep = LastRealtime = FPlatformTime::Seconds();
+    if (Run.Object(TEXT("panel")))
+        Sheet = HiddenUI = false;
+    return true;
+}
+#endif

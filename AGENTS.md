@@ -30,6 +30,12 @@
 - Keep the painterly, readable Warcraft III reference direction with original Quest art. Review full-body motion, contact, grip, equipment changes and scene transitions at gameplay scale. Use representative clips for reviews.
 - Commit original inputs only. Leave generated Blender, FBX, Unreal packages, clips, review ZIPs and caches local. Treat earlier checkouts and review archives as irreplaceable until verified. Use a shallow checkout and never clear Saved or run a blanket clean.
 
+## Playtest tools
+
+- To see a change in the game, use [playtest.py](Unreal/Tools/playtest.py). It jumps to any point in Act I, plays with keys, mouse or controller and takes pictures. `./Unreal/play.sh --debug` opens [the same tools](Unreal/PLAYTEST.md#jump-to-any-point-in-act-i) for a person.
+- Add an action for new content in `Unreal/Bridge/src/debug/rows.rs`. The page, search and playtest.py pick it up from there. Change state through Quest's own functions.
+- Keep the tools out of every build that players get. Rust compiles them only with the `playtest` feature and C++ only in the editor. Never turn either on elsewhere, or weaken the `playtest-guard` check.
+
 ## Releases
 
 - To make a release, commit, close the editor and run `python3 -B Unreal/Tools/release.py build` on the target platform. Add `--edition release` for Quest instead of Quest Playtest. To test the bridge on Mac and Windows without packaging, run `gh workflow run release.yml`.

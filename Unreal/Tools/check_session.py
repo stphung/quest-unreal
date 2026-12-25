@@ -15,7 +15,10 @@ parser.add_argument('--library', type=Path, help='test this finished library, su
 args = parser.parse_args()
 
 ROOT = Path(__file__).resolve().parents[1]
-q = bridge.load(release=args.release, path=args.library)
+# The menu that ./Unreal/play.sh --debug adds. No library that anyone else loads may have it.
+library = args.library or bridge.build(args.release)
+assert bridge.PLAYTEST_MARK.encode() not in library.read_bytes(), f'{library} contains the playtest tools'
+q = bridge.load(path=library)
 
 
 # Never let editor review settings point a probe at a personal CLI folder.
@@ -36,9 +39,15 @@ with TemporaryDirectory() as tmp:
     assert not q.quest_start(), 'An unrelated save folder must be rejected'
     save = Path(tmp) / 'Saved/QuestProfiles'
     os.environ['QUEST_DIR'] = str(save)
+    # Asking for the playtest tools must do nothing here.
+    os.environ['QUEST_DEBUG'] = '1'
     session = q.quest_start()
+    del os.environ['QUEST_DEBUG']
     assert session
     try:
+        for command in ('Debug:Toggle', 'Debug:Do:jump.zone:12'):
+            frame = send(session, command)
+            assert frame['debug'] is None and frame['zoneId'] == 1, 'The playtest tools opened'
         start = json.loads(q.quest_step(session))
         assert start['zoneId'] == 1 and start['subId'] == 1
         for command in ('H', 'S', 'G', 'D', 'U', 'L', 'P', 'T', 'V'):

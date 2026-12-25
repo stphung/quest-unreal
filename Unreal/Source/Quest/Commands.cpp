@@ -217,6 +217,10 @@ void AMeadowHUD::UseMenu(UQuestViewport &Keys)
     QuestPreferences::Tick();
     Keys.Poll(FPlatformTime::Seconds());
     GameMenu.Place = MenuPlace();
+#if QUEST_DEBUG_MENU
+    Keys.Playtesting = GameMenu.Playtesting = FQuestDebug::In(Run.Frame).IsValid();
+    Tester.Follow(Keys, Run.Frame);
+#endif
     TArray<FString> Rest;
     bool Pause = false;
     for (const FString &Command : TArray<FString>(MoveTemp(Keys.Commands)))
@@ -230,6 +234,15 @@ void AMeadowHUD::UseMenu(UQuestViewport &Keys)
         }
         else if (Command == TEXT("Menu:Away") || Command == TEXT("Menu:Lost"))
             Pause = true;
+#if QUEST_DEBUG_MENU
+        else if (Command.StartsWith(TEXT("Debug:")))
+        {
+            GameMenu.Close();
+            Rest.Add(Command);
+        }
+        else if (Command.StartsWith(TEXT("Menu:")) && FQuestDebug::IsOpen(Run.Frame))
+            Rest.Add(TEXT("Debug:Close"));
+#endif
         else if (GameMenu.IsOpen())
             GameMenu.Take(Command, GetWorld(), Rest);
         else if (Command == TEXT("Quit"))
@@ -254,6 +267,10 @@ void AMeadowHUD::UseMenu(UQuestViewport &Keys)
 // True when the key opened or used a menu instead of reaching Quest.
 bool AMeadowHUD::TakeKey(FString &KeyName)
 {
+#if QUEST_DEBUG_MENU
+    if (TakeDebug(KeyName))
+        return true;
+#endif
     if (GameMenu.IsOpen())
     {
         TArray<FString> Rest;
@@ -287,6 +304,9 @@ bool AMeadowHUD::TakeKey(FString &KeyName)
 
 void AMeadowHUD::DrawMenu()
 {
+#if QUEST_DEBUG_MENU
+    DrawDebug();
+#endif
     auto *Screen = FScreen::Painting();
     if (Motes)
         Motes->SetVisibility(!QuestPreferences::ReducedMotion());

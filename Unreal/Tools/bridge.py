@@ -15,6 +15,8 @@ from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 CRATE = ROOT / "Bridge"
+# Exported by Bridge/src/debug.rs, so it is in every library that has the playtest tools.
+PLAYTEST_MARK = "quest_playtest_tools"
 EXPORT = re.compile(r'pub (?:unsafe )?extern "C" fn (quest_\w+)\((.*?)\)(?: -> ([^{]+?))? \{', re.S)
 # Each Rust type that may cross the boundary, in C++ and in Python.
 TYPES = {
@@ -60,13 +62,13 @@ def cargo_environment(**more):
     return {**{k: v for k, v in os.environ.items() if k not in ("SDKROOT", "CPATH", "LIBRARY_PATH")}, **more}
 
 
-def build(release=False, viewport=False):
+def build(release=False, viewport=False, playtest=False):
     """Build the library where Unreal loads it, so that no tool tests an old one."""
-    target = CRATE / "target" / ("viewport" if viewport else "")
+    target = CRATE / "target" / ("viewport" if viewport else "playtest" if playtest else "")
     command = ["cargo", "build", "--quiet", "--locked", "--manifest-path", str(CRATE / "Cargo.toml"),
                "--target-dir", str(target)]
     command += ["--release"] if release else []
-    command += ["--features", "viewport-tests"] if viewport else []
+    command += ["--features", "viewport-tests"] if viewport else ["--features", "playtest"] if playtest else []
     subprocess.run(command, env=cargo_environment(), check=True)
     return target / ("release" if release else "debug") / ("libquest_bridge.dylib" if sys.platform == "darwin" else "libquest_bridge.so")
 

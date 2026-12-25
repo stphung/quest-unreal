@@ -43,6 +43,7 @@ SCOPES: dict[str, tuple[str, ...]] = {
     "Challenges.cpp": ("panel.board", "receipt"),
     "Chronicle.cpp": ("journal", "panel.board"),
     "CombatReadout.cpp": ("panel", "hits", "fish", "dungeon"),
+    "Debug.cpp": ("debug",),
     "Decisions.cpp": ("panel.decision",),
     "Departure.cpp": ("journal",),
     "Exchange.cpp": ("panel.exchange",),

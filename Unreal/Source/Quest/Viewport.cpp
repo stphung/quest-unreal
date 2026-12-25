@@ -127,6 +127,16 @@ bool UQuestViewport::KeyboardKey(const FInputKeyEventArgs &Args)
         SuppressCharacter = true;
         return true;
     }
+#if QUEST_DEBUG_MENU
+    if (Playtesting && Args.Key == EKeys::Tilde)
+    {
+        if (Args.Event == IE_Pressed)
+            Commands.Add(TEXT("Debug:Toggle"));
+        Printable = false;
+        SuppressCharacter = true;
+        return true;
+    }
+#endif
     // A player can move any action to another key. Names are typed as printed.
     const FKey K = Screen.IsTyping() ? Args.Key : QuestPreferences::Meaning(Args.Key);
     FString Name = K.ToString();

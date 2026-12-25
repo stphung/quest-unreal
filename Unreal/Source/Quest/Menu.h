@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Challenges.h"
+#include "Debug.h"
 #include "Preferences.h"
 
 // The menus that belong to this game and not to Quest's rules. They open over
@@ -27,6 +28,9 @@ class FQuestMenu
     EPlace Place = EPlace::Field;
     FString Warning;      // Why the last save failed.
     bool Contest = false; // A challenge would be lost.
+#if QUEST_DEBUG_MENU
+    bool Playtesting = false;
+#endif
 
     bool IsOpen() const
     {
@@ -53,6 +57,7 @@ class FQuestMenu
     {
         Resume,
         Settings,
+        Playtest,
         Heroes,
         Wiki,
         Report,

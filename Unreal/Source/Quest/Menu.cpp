@@ -75,6 +75,13 @@ void FQuestMenu::ShowSettings(QuestPreferences::EPage At, int Selected)
 
 TArray<FQuestMenu::EItem> FQuestMenu::Items() const
 {
+#if QUEST_DEBUG_MENU
+    // A tester needs these more than the wiki.
+    if (Playtesting && Place == EPlace::Field)
+        return {EItem::Resume, EItem::Settings, EItem::Playtest, EItem::Heroes, EItem::Report, EItem::Quit};
+    if (Playtesting)
+        return {EItem::Resume, EItem::Settings, EItem::Playtest, EItem::Report, EItem::Quit};
+#endif
     if (Place == EPlace::Field)
         return {EItem::Resume, EItem::Settings, EItem::Heroes, EItem::Wiki, EItem::Report, EItem::Quit};
     if (Place == EPlace::Roster)
@@ -111,6 +118,10 @@ void FQuestMenu::Perform(EItem Chosen, TArray<FString> &Out)
         return;
     }
     Close();
+#if QUEST_DEBUG_MENU
+    if (Chosen == EItem::Playtest)
+        Out.Add(TEXT("Debug:Open"));
+#endif
     if (Chosen == EItem::Heroes)
         Out.Add(TEXT("Leave"));
     if (Chosen == EItem::Wiki)
@@ -263,6 +274,10 @@ void FQuestMenu::DrawGame(Board &B)
         const TCHAR *Name = TEXT("Resume"), *Note = Place == EPlace::Field ? TEXT("Return to the road") : TEXT("Go back");
         if (List[I] == EItem::Settings)
             Name = TEXT("Settings"), Note = TEXT("Display, graphics, audio, controls and comfort");
+#if QUEST_DEBUG_MENU
+        if (List[I] == EItem::Playtest)
+            Name = TEXT("Playtest tools"), Note = TEXT("Jump ahead, change the hero, control time");
+#endif
         if (List[I] == EItem::Heroes)
             Name = TEXT("Change hero"), Note = TEXT("Save and choose another hero");
         if (List[I] == EItem::Wiki)

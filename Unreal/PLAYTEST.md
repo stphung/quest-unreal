@@ -2,6 +2,46 @@
 
 Run these commands from the separate Unreal checkout. See [the player guide](README.md) for the controls and [importing terminal saves](IMPORTING.md) for migration. Back up `Unreal/Saved/QuestProfiles` before clearing Unreal’s generated files. Tests use disposable folders. No test needs a personal save.
 
+## Jump to any point in Act I
+
+```sh
+./Unreal/play.sh --debug
+```
+
+This opens the game with the playtest tools. Press **`** (the key above Tab), click **Playtest** at the top of the screen, or choose **Menu > Playtest tools**. The game keeps running beside the page. Type to search every section, and use **Undo** to take back any change along with everything played since.
+
+| Section | What it does |
+| --- | --- |
+| Jump | Start in any of the 50 zones, or just before a story moment such as the first prestige, the Haven, the Storm Leviathan, a region of The Deep, the final boss or the Vessel. The hero gets the level, prestige, gear and progress that a player would have there. |
+| Hero | Set the level, prestige, ascension and more. Turn on **Can't die** or **Kill with one hit**. |
+| Gear | Wear any item in any rarity, item level and Soulforge level. |
+| World | Travel with the same hero, call a boss, win or lose the fight, enter a dungeon of any size, start fishing. |
+| Time | Play at up to 100 times the speed, pause, skip ahead, skip to the next discovery, or come back after hours away. |
+| Challenges | Play any of the 14 at any difficulty, or win or lose the one in progress. |
+| Haven & Forge, Deep & Loom | Set and finish everything in those buildings. |
+| Popups | Show any popup without the event behind it. |
+| Saves | Undo a change, or keep a moment and return to it later. |
+
+A skip plays every moment with Quest's own rules, so what you see is what a player would get. Only the changes you ask for are made up. Use an ordinary playthrough to judge balance.
+
+Heroes made here live in `Unreal/Saved/Playtests/Debug`, apart from your own. `QUEST_PLAYTEST=Name ./Unreal/play.sh --debug` keeps a separate set.
+
+**Players never get these tools.** They are compiled only for `--debug`, into a library that nothing else loads. An ordinary `./Unreal/play.sh` cannot open them either. `make check` proves that a release containing them would be refused.
+
+### Drive the game from a terminal
+
+[playtest.py](Tools/playtest.py) starts the same game without a window, runs any of those actions by name and takes pictures. It suits an agent or a script. Its heroes live in `Unreal/Saved/Playtests/Robot`.
+
+```sh
+python3 -B Unreal/Tools/playtest.py start
+python3 -B Unreal/Tools/playtest.py actions boss
+python3 -B Unreal/Tools/playtest.py shot citadel jump.citadel "wait 4"
+python3 -B Unreal/Tools/playtest.py state
+python3 -B Unreal/Tools/playtest.py stop
+```
+
+`--help` lists every order, including clicks, keys and controller buttons. Stop the game before `make check-engine`.
+
 ## Verify the Act I finale
 
 Run `python3 -B Cinematics/Departure-07/verify.py --source` for the dialogue and timing check. The following local checks use an installed Mac editor and FFmpeg. The final three lines need disposable [Ascent checkpoints](#play-to-the-end-of-act-i) from before and after meeting the launch requirements. The test finds eligible and locked checkpoints by asking the current Rust bridge to open disposable copies. Never use a personal save.
