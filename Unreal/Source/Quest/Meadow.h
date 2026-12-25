@@ -6,6 +6,7 @@
 #include "GameFramework/HUD.h"
 #include "QuestSession.h"
 #include "MeadowMesh.h"
+#include "Physique.h"
 #include "FishingKit.h"
 #include "RowanMotion.h"
 #include "Bestiary.h"
@@ -287,7 +288,7 @@ class AMeadowHUD : public AHUD
     Rowan::StrikePoint BladeTrace, MonsterTrace;
     Rowan::Sequence FootworkSequence;
     Rowan::Phrase Gesture;
-    bool SplitTorso = false;
+    bool Poised = false; // A hero shown at rest, with the weight on one leg.
     Rowan::Watch Attention;
     FString Sequence;
     FString PolePhase;
@@ -309,6 +310,9 @@ class AMeadowHUD : public AHUD
     double LastStep = 0, LastRealtime = 0;
     void SetLocation(bool Fishing, bool Dungeon);
     TOptional<Meadow::Outfit> Appearance;
+    // The meshes of both heroes stay loaded, so a preview changes at once.
+    UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> HeroMeshes;
+    const Meadow::Physique &Hero() const;
     void Dress();
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Headgear;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Body;

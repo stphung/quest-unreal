@@ -96,7 +96,7 @@ def bind_hero(force):
     print("Exporting the remastered outfit from the editor without opening a player profile.", flush=True)
     run(UE / "play.sh", "--departure-parts")
     with TemporaryDirectory(dir=CACHE) as temp:
-        # An isolated Meadow build needs three sculpts, no bestiary or content import.
+        # An isolated Meadow build needs four sculpts, no bestiary or content import.
         sculpt = Path(temp) / "Sculpt"
         build_figures.build(TOOLS, sculpt, blender, "Meadow", log=CACHE / "meadow.log")
         run(blender, "--background", "--factory-startup", "--disable-autoexec",

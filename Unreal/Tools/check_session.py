@@ -120,9 +120,16 @@ with TemporaryDirectory() as tmp:
         enter('ROWAN')
         assert slot(press('Enter'))['warning']
         press('Escape', 'Down', 'Enter')
-        enter('Iris')
-        assert sorted(names(press('Enter'))) == ['Iris', 'Rowan']
-        shots['Roster'] = step(1)
+        assert slot(enter('Iris'))['figure'] == 'male'
+        shots['CreateFemale'] = press('Right')
+        assert slot(shots['CreateFemale'])['figure'] == 'female'
+        shots['Roster'] = press('Enter')
+        assert {h['name']: h['figure'] for h in slot(shots['Roster'])['heroes']} == {
+            'Iris': 'female', 'Rowan': 'male'}
+        first = slot(shots['Roster'])['heroes'][slot(shots['Roster'])['cursor']]
+        for key in ('Right', 'Left'):
+            changed = slot(press(key))
+            assert (changed['heroes'][changed['cursor']]['figure'] == first['figure']) == (key == 'Left')
         assert slot(press('R'))['page'] == 'rename'
         enter('Wren')
         assert 'Wren' in names(press('Enter'))

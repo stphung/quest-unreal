@@ -3,6 +3,7 @@
 use super::{
     cli_save::{shared_name, Writable},
     controls::Screens,
+    figures::{Figure, Figures},
     Session,
 };
 use quest::utils::bug_report;
@@ -23,6 +24,8 @@ use quest::{
     },
 };
 use serde_json::{json, Value};
+const UNKEPT: &str = "Hero created. Their figure could not be saved for the next launch.";
+const UNCHANGED: &str = "This look could not be saved for the next launch.";
 const ISSUES: &str = "https://github.com/stphung/quest/issues/new";
 
 // Keep actual browser launches and clipboard writes out of automated play.
@@ -52,6 +55,8 @@ pub(crate) struct Lobby {
     // avoid formatting dates or opening additional save files each frame.
     cards: Vec<Value>,
     page: Page,
+    // The choice on the creation page. Nothing is written until Submit.
+    figure: Figure,
     // Only the mandatory first-launch editor exits the game on Escape.
     // Opening it later from the roster (even after deleting the last
     // character) returns to that roster, like the original startup loop.
@@ -61,7 +66,7 @@ pub(crate) struct Lobby {
 }
 
 impl Lobby {
-    fn new(manager: &CharacterManager, index: usize) -> Option<Self> {
+    fn new(manager: &CharacterManager, figures: &Figures, index: usize) -> Option<Self> {
         let heroes = manager.list_characters().ok()?;
         let cards = heroes.iter().map(|h| {
             let saved = quest::chrono::DateTime::from_timestamp(h.last_save_time, 0)
@@ -73,6 +78,7 @@ impl Lobby {
                 "ascension":h.ascension_level, "time":h.play_time_seconds,"damaged":h.is_corrupted,
                 "class":character::get_adventurer_rank(h.character_level),
                 "equipment":crate::equipment_view(&h.equipment),
+                "figure":figures.of(&h.character_id).name(),
                 "saved":saved, "equipped":h.equipment.iter_equipped().count(),
                 "sigils":h.storm_sigils.sigils.iter().flatten().count()
             })
@@ -86,6 +92,7 @@ impl Lobby {
             heroes,
             cards,
             page: Page::Heroes,
+            figure: Figure::default(),
             first_launch: false,
             warning: String::new(),
             notice: String::new(),
@@ -99,6 +106,11 @@ impl Lobby {
     /// The highlighted row, while the arrow keys move it.
     pub(crate) fn cursor(&self) -> Option<usize> {
         self.selecting().then_some(self.select.selected_index)
+    }
+
+    /// The chosen figure, from the left, while the creation page shows both.
+    pub(crate) fn figure(&self) -> Option<usize> {
+        matches!(self.page, Page::Create(_)).then_some(usize::from(self.figure == Figure::Female))
     }
 
     pub(crate) fn can_switch(&self) -> bool {
@@ -161,7 +173,7 @@ impl Lobby {
                 .is_some_and(|h|quest::chrono::Utc::now().timestamp().saturating_sub(h.last_save_time)>60),
             "canSwitch":self.can_switch() && session.library.is_some(),
             "page":page, "heroes":self.cards, "cursor":self.select.selected_index, "canSubmit":can_submit,
-            "name":text, "warning":warning,
+            "name":text, "figure":self.figure.name(), "warning":warning,
             "canCreate":session.ui.profiles.save_warning.is_empty() && self.can_create(), "firstLaunch":self.first_launch,
             "title":session.title(), "achievements":session.achievements.unlocked.len(),
             "score":session.achievements.achievement_score(),
@@ -186,6 +198,7 @@ pub(crate) struct Profiles {
     pub(crate) save_warning: String,
     pub(crate) browser_failed: bool,
     pub(crate) files: Option<Writable>,
+    pub(crate) figures: Figures,
     pub lobby: Option<Lobby>,
     // The terminal owns these across trips from the roster into a game.
     selected_row: usize,
@@ -225,6 +238,7 @@ impl Session {
             heroes: vec![],
             cards: Vec::new(),
             page: Page::Heroes,
+            figure: Figure::default(),
             first_launch: false,
             warning: reason,
             notice: String::new(),
@@ -255,7 +269,8 @@ impl Session {
             self.ui.quit = true;
             return;
         };
-        let Some(mut lobby) = Lobby::new(manager, self.ui.profiles.selected_row) else {
+        let profiles = &self.ui.profiles;
+        let Some(mut lobby) = Lobby::new(manager, &profiles.figures, profiles.selected_row) else {
             self.ui.quit = true;
             return;
         };
@@ -405,7 +420,8 @@ impl Session {
     }
 
     fn select_input(&mut self, code: KeyCode) {
-        let lobby = self.ui.profiles.lobby.as_mut().unwrap();
+        let profiles = &mut self.ui.profiles;
+        let lobby = profiles.lobby.as_mut().unwrap();
         lobby.warning.clear();
         lobby.notice.clear();
         let index = lobby.select.selected_index;
@@ -415,6 +431,22 @@ impl Session {
             let mut page = CharacterCreationScreen::new();
             page.has_existing_characters = !lobby.heroes.is_empty();
             lobby.page = Page::Create(page);
+            lobby.figure = Figure::default();
+            return;
+        }
+        // The look is ours, so the arrows never reach Quest or the save.
+        if matches!(code, KeyCode::Left | KeyCode::Right) && index < lobby.heroes.len() {
+            let (hero, card) = (&lobby.heroes[index], &mut lobby.cards[index]);
+            if let Some(files) = profiles.files.as_ref().filter(|_| !hero.is_corrupted) {
+                let figure = profiles.figures.of(&hero.character_id).other();
+                let kept = profiles
+                    .figures
+                    .choose(files.path(), &hero.character_id, figure);
+                card["figure"] = figure.name().into();
+                if kept.is_err() {
+                    lobby.warning = UNCHANGED.into();
+                }
+            }
             return;
         }
         let command = match code {
@@ -483,12 +515,19 @@ impl Session {
         let lobby = profiles.lobby.as_mut().unwrap();
         let index = lobby.select.selected_index;
         lobby.warning.clear();
+        // Two figures, so either arrow shows the other one.
+        if matches!(code, KeyCode::Left | KeyCode::Right) && matches!(lobby.page, Page::Create(_)) {
+            lobby.figure = lobby.figure.other();
+            return;
+        }
+        let figure = lobby.figure;
         let row = if matches!(lobby.page, Page::Rename(_)) {
             index
         } else {
             0
         };
         let creating = code == KeyCode::Enter && matches!(lobby.page, Page::Create(_));
+        let mut made = None;
         let changed = if code == KeyCode::Enter {
             let Some(files) = profiles.files.as_mut() else {
                 return;
@@ -521,7 +560,12 @@ impl Session {
             match files.change(old.as_deref(), &outputs, |staged| {
                 lobby.edit(code, staged, &mut self.ui.quit)
             }) {
-                Ok(changed) => changed,
+                Ok(changed) => {
+                    if creating && changed {
+                        made = outputs.into_iter().next();
+                    }
+                    changed
+                }
                 Err(reason) => {
                     self.protect_roster(reason);
                     return;
@@ -533,9 +577,24 @@ impl Session {
         if !changed {
             return;
         }
+        // The hero is safe on disk before its look is written beside it. A
+        // failure here costs the figure at the next launch, never the hero.
+        let mut unkept = false;
+        if let (Some(file), Some(files)) = (made, &profiles.files) {
+            let id = manager
+                .list_characters()
+                .ok()
+                .and_then(|list| list.into_iter().find(|hero| hero.filename == file))
+                .map(|hero| hero.character_id);
+            unkept =
+                id.is_none_or(|id| profiles.figures.choose(files.path(), &id, figure).is_err());
+        }
         // New and Delete reset selection in the terminal. Rename preserves it.
-        if let Some(fresh) = Lobby::new(manager, row) {
+        if let Some(fresh) = Lobby::new(manager, &profiles.figures, row) {
             *lobby = fresh;
+            if unkept {
+                lobby.warning = UNKEPT.into();
+            }
             if creating && !lobby.heroes.is_empty() {
                 if let Some(library) = &mut self.library {
                     library.playing();

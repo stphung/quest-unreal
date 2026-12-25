@@ -1,6 +1,6 @@
 //! In-memory adaptation of Quest's screens. The original input handlers decide
 //! what a key means, including inside a challenge or a prestige confirmation.
-use super::{cli_save, failure, profiles::Profiles, Session};
+use super::{cli_save, failure, figures::Figures, profiles::Profiles, Session};
 use quest::{
     achievements, challenges,
     character::manager::CharacterManager,
@@ -180,6 +180,7 @@ impl Session {
         let root = std::path::Path::new(&dir);
         cli_save::prepare_root(root, &cli_save::configured_source()).ok()?;
         self.ui.profiles.files = Some(cli_save::Writable::open(root).ok()?);
+        self.ui.profiles.figures = Figures::load(root);
         let manager = CharacterManager::new().ok()?;
         self.load_account();
         self.ui.profiles.manager = Some(manager.clone());

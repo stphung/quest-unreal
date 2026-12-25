@@ -106,7 +106,7 @@ python3 Unreal/Tools/live_check.py Mouse MouseBoards --checkpoint "$checkpoint"
 python3 Unreal/Tools/live_check.py DepartureMouse --checkpoint "$checkpoint" --departure-file clip.mp4
 ```
 
-`Mouse` types a name and then only clicks. It creates and opens a hero, changes settings, checks that the clock runs behind the menu and returns to the roster. It then restarts the game and confirms that the settings came back and never reached a hero. `MouseBoards` buys trials in the Stormglass until four boards with squares have taken a click exactly under the pointer. `DepartureMouse` pauses, resumes and skips the film, and changes its volume. Any film of ten seconds or more with sound will do. These tests press virtual mouse buttons inside Unreal. They can’t show how a physical mouse feels.
+`Mouse` types a name and then only clicks. It chooses a female hero, creates and opens them, changes settings, checks that the clock runs behind the menu and returns to the roster. It then restarts the game and confirms that the settings came back and never reached a hero. `MouseBoards` buys trials in the Stormglass until four boards with squares have taken a click exactly under the pointer. `DepartureMouse` pauses, resumes and skips the film, and changes its volume. Any film of ten seconds or more with sound will do. These tests press virtual mouse buttons inside Unreal. They can’t show how a physical mouse feels.
 
 `python3 -B Unreal/Tools/contract.py replay` measures the targets of every recorded screen. It runs with `make check-engine`.
 
@@ -211,12 +211,13 @@ For a solo view of Rowan, run the weapon fittings, then record the paired strike
 
 ```sh
 python3 Unreal/Tools/check_strikes.py --verbose
+python3 Unreal/Tools/check_strikes.py --verbose --figure female
 python3 Unreal/Tools/clip.py Armory --study solo --smooth
 python3 Unreal/Tools/clip.py Armory --study solo --quartet --no-trails --smooth
 python3 Unreal/Tools/clip.py Armory --study solo --quartet --no-trails --high --smooth
 ```
 
-The second and third commands after the fitting check rehearse all four gestures from the play camera and above, with the trails hidden. Each outfit lasts 168 frames. The earlier two-character studies used the following commands after generating the roster and weapon fixtures.
+Add `--figure female` to the fitting or strike check to dress the female hero. The clip then shows the hero from the latest strike check. The last two clips rehearse all four gestures from the play camera and above, with the trails hidden. Each outfit lasts 168 frames. The earlier two-character studies used the following commands after generating the roster and weapon fixtures.
 
 ```sh
 python3 Unreal/Tools/study_reel.py --focus casters
@@ -241,6 +242,8 @@ python3 Unreal/Tools/check_travel.py HiddenGold ThroughTwelveRooms
 python3 Unreal/Tools/check_strikes.py --verbose
 python3 Unreal/Tools/check_rigs.py
 ```
+
+Add `--figure female` to any travel or strike check to repeat it with the female hero. Run both after changing an arm, a carry or a strike. Each reaches with a different arm length.
 
 After an import, follow the Unreal rig audit with a joint-by-joint check in a separate Blender process.
 

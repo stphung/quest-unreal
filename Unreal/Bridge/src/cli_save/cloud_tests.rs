@@ -222,6 +222,39 @@ fn heroes_shared_progress_and_the_open_roster_reach_another_computer() {
 }
 
 #[test]
+fn the_figure_of_each_hero_reaches_another_computer() {
+    let world = World::new();
+    let (mut home, mut laptop, mut steam) =
+        (world.computer("home"), world.computer("laptop"), None);
+    let mut game = home.open();
+    press(&mut game, "Right");
+    enter(&mut game, "Iris");
+    drop(game);
+    assert_eq!(home.files(), home.sent());
+    home.upload(&mut steam);
+    laptop.download(&mut steam, true);
+    let mut game = laptop.open();
+    assert_eq!(lobby(&mut game)["heroes"][0]["figure"], "female");
+    assert_eq!(laptop.files(), home.files());
+    press(&mut game, "Left");
+    assert_eq!(lobby(&mut game)["heroes"][0]["figure"], "male");
+    assert_eq!(laptop.files(), laptop.sent(), "a new look is sent at once");
+    drop(game);
+
+    // One that is too long or cannot be read never holds the heroes back.
+    let mut files = home.files();
+    files.insert(FIGURES.into(), "x".repeat(LIMIT as usize + 1));
+    laptop.place(&written_by(revision(), &files));
+    let mut game = laptop.open();
+    assert_eq!(lobby(&mut game)["heroes"][0]["name"], "Iris");
+    assert_eq!(lobby(&mut game)["heroes"][0]["figure"], "male");
+    fs::create_dir(laptop.live().join(FIGURES)).unwrap();
+    play(&mut game, 1);
+    assert!(!laptop.sent().contains_key(FIGURES));
+    assert_eq!(evenings(&laptop.sent()), [1]);
+}
+
+#[test]
 fn opening_the_game_without_playing_gives_steam_nothing_new() {
     let world = World::new();
     let home = world.computer("home");

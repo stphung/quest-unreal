@@ -3139,5 +3139,6 @@ Traveler::Traveler(const Outfit &Gear)
     Collar(Chest, Gear);
     Mantle(Cape, Gear.Armor);
     Blade(Weapon, Gear.Weapon);
+    Fit(Gear.Body);
 }
 } // namespace Meadow

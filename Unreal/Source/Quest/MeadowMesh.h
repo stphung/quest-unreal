@@ -188,6 +188,25 @@ class Mesh
         }
     }
 
+    // Carry finished work onto another figure. The warp moves each point and
+    // its local slope turns the normal and tangent with the surface. Paint and
+    // rest coordinates stay behind, so the grain keeps its place in the cloth.
+    template <typename Warp> void Reshape(Warp Fit)
+    {
+        constexpr double Step = .04;
+        for (int32 I = 0; I < Points.Num(); ++I)
+        {
+            const V P = Points[I], Q = Fit(P), N = Normals[I];
+            const V U = Fit(P + V(Step, 0, 0)) - Q, W = Fit(P + V(0, Step, 0)) - Q, H = Fit(P + V(0, 0, Step)) - Q;
+            const V Turned = (W ^ H) * N.X + (H ^ U) * N.Y + (U ^ W) * N.Z;
+            Points[I] = Q;
+            Normals[I] = Turned.GetSafeNormal(1.e-24);
+            V Tangent, Axis;
+            Normals[I].FindBestAxisVectors(Tangent, Axis);
+            Tangents[I] = FProcMeshTangent(Tangent, false);
+        }
+    }
+
     void GroundShade(double X, double Y, double Width, double Depth, float Opacity)
     {
         Glow(V(X, Y, 0), V(Width, 0, 0), V(0, Depth, 0), Finish(0x100d1d, 1, 0, Opacity));
@@ -525,10 +544,14 @@ struct Piece
         return Model == Type;
     }
 };
+// The two heroes a player can choose. Every piece of equipment is cut on
+// Rowan and then fitted to the figure that wears it.
+enum class Figure : uint8 { Rowan, Aspen };
 struct Outfit
 {
     Piece Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring;
     bool HoodDown = false; // A resting cloth pose with the head uncovered.
+    Figure Body = Figure::Rowan;
     bool operator==(const Outfit &) const = default;
 };
 struct Traveler
@@ -536,6 +559,9 @@ struct Traveler
     Mesh Legs, Chest, Arm, Shoulder, Vambrace, RightGlove, LeftGlove, Weapon, Cape, OffHand, Headgear,
         RearBoot, LeadBoot, RearShin, LeadShin;
     explicit Traveler(const Outfit &Gear);
+
+  private:
+    void Fit(Figure Body);
 };
 void ContactPoints(Mesh &M, const Bestiary::Form &Shape, UPoseableMeshComponent *Rig);
 } // namespace Meadow

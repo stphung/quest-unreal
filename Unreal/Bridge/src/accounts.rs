@@ -1,7 +1,7 @@
 //! Import only from the roster. Each CLI snapshot becomes a separate playable
 //! account. Neither merging characters nor recalculating timers on import is
 //! safe: Quest awards offline credit when a character is first opened.
-use super::{cli_save, Session};
+use super::{cli_save, figures::Figures, Session};
 use quest::{
     character::manager::{CharacterInfo, CharacterManager},
     core::paths::with_save_dir,
@@ -470,6 +470,7 @@ impl Session {
         with_save_dir(dir, || {
             self.ui.profiles.manager =
                 Some(CharacterManager::new().map_err(|_| "Cannot open this account.")?);
+            self.ui.profiles.figures = Figures::load(dir);
             self.ui.profiles.files = Some(files);
             self.load_account();
             self.to_select();

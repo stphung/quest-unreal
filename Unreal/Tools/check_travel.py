@@ -89,15 +89,23 @@ class Sample:
                    tuple(n[12:15]), tuple(n[15:18]), n[18], *map(int, n[19:24]), n[24])
 
 
-def run(name, port, read_book=False):
+def trace(name, figure, read_book=False):
+    return LOGS / f"{'Book' if read_book else 'Walk'}-{name}-{figure}.log"
+
+
+def run(name, port, figure, read_book=False):
     engine = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9")) / "Engine"
     editor = engine / "Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
     LOGS.mkdir(parents=True, exist_ok=True)
-    log = LOGS / f"{'Book' if read_book else 'Walk'}-{name}.log"
+    log = trace(name, figure, read_book)
+    # The recordings hold the male hero. Dress the other in the same journey.
+    take = f"Walk_{name}_{figure}"
+    states = json.loads((TAKES / f"{name}.json").read_text())
+    (TAKES / f"{take}.json").write_text(json.dumps({k: dict(v, figure=figure) for k, v in states.items()}))
     cmd = [editor, ROOT / "Quest.uproject", "-game", "-nullrhi", "-unattended",
            "-NoSplash", "-NoSound", "-NoP4", "-QuestReview", "-QuestMotion",
-           f"-QuestTake={name}", "-QuestRouteAudit", "-stdout", "-FullStdOutLogOutput",
+           f"-QuestTake={take}", "-QuestRouteAudit", "-stdout", "-FullStdOutLogOutput",
            "-ExecCmds=t.MaxFPS 0", f"-ModelContextProtocolPort={port}"]
     if read_book:
         cmd.append("-QuestReadBook")
@@ -433,6 +441,7 @@ if __name__ == "__main__":
     parser.add_argument("takes", nargs="*")
     parser.add_argument("--fishing", action="store_true", help="round trips, book interruptions and all 25 species")
     parser.add_argument("--book", action="store_true", help="repeat with Character and Journey toggled")
+    parser.add_argument("--figure", choices=("male", "female"), default="male", help="which hero walks")
     parser.add_argument("--port", type=int, default=8057)
     parser.add_argument("--logs", action="store_true", help="use existing Unreal route traces")
     parser.add_argument("--verbose", action="store_true")
@@ -442,8 +451,9 @@ if __name__ == "__main__":
     for key in (fishing_runs() if args.fishing else args.takes or DEFAULT):
         if not key.isidentifier() or not (TAKES / f"{key}.json").is_file():
             parser.error(f"Missing recording {key}")
-        path = LOGS / f"Walk-{key}.log" if args.logs else run(key, args.port)
+        path = trace(key, args.figure) if args.logs else run(key, args.port, args.figure)
         check(key, path, args.verbose)
         if args.book or (args.fishing and key in TRIPS and key not in MENUS):
-            overlay = LOGS / f"Book-{key}.log" if args.logs else run(key, args.port, read_book=True)
+            overlay = (trace(key, args.figure, True) if args.logs
+                       else run(key, args.port, args.figure, read_book=True))
             check_book(key, path, overlay)

@@ -22,10 +22,10 @@ The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generator
 
 | What you want to edit | Source | Local result |
 | --- | --- | --- |
-| Hero, boar, hare | [sculpt.py](Tools/sculpt.py), [rowan.py](Tools/rowan.py), [meadow_beasts.py](Tools/meadow_beasts.py) | Meadow.blend and three FBX files |
+| Both heroes, boar, hare | [sculpt.py](Tools/sculpt.py), [rowan.py](Tools/rowan.py), [aspen.py](Tools/aspen.py), their shared [figure.py](Tools/figure.py), [meadow_beasts.py](Tools/meadow_beasts.py) | Meadow.blend and four FBX files |
 | Other encounter models | [bestiary.py](Tools/bestiary.py) and [its sculpting modules](Tools/bestiary) | Bestiary.blend and 280 FBX files |
 | Story creature | [storm_leviathan.py](Tools/storm_leviathan.py) and shared sculpting modules | StormLeviathan.blend and one FBX file |
-| Wearable gear and held weapons | [Traveler.cpp](Source/Quest/Traveler.cpp), [Armory.h](Source/Quest/Armory.h), [equipment_atlas.py](Tools/equipment_atlas.py) | Game geometry and 33 inventory portraits on one sheet |
+| Wearable gear and held weapons | [Traveler.cpp](Source/Quest/Traveler.cpp), its fit on the female hero in [Tailor.cpp](Source/Quest/Tailor.cpp), [Armory.h](Source/Quest/Armory.h), [equipment_atlas.py](Tools/equipment_atlas.py) | Game geometry and 33 inventory portraits on one sheet |
 | Terrain and sunlight | [paint_tile.cpp](Tools/paint_tile.cpp), [sunbreak.cpp](Tools/sunbreak.cpp) | Fieldwork.tga and Sunbreak.tga |
 | Materials and textures | [surface builder](Tools/import_surfaces.py), material scripts and `.ush` shaders | Six materials and three texture assets |
 | Level layout, lighting and animation | [Quest runtime](Source/Quest) and [render settings](Config) | Built by the game at runtime |
@@ -42,7 +42,7 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 
 ## Change and repair
 
-1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating Rowan rebuilds the three Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is imported with its partner from the local FBX. The rest of the bestiary stays in place.
+1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating either hero rebuilds the four Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is imported with its partner from the local FBX. The rest of the bestiary stays in place.
 2. For suspected corruption run `python3 -B Unreal/Tools/build_art.py --verify`. To force all art after compiling the latest project, use `python3 -B Unreal/Tools/build_art.py --force`. Keep the editor closed while replacing packages.
 3. Check the bindings and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). Use a fresh Blender background process.
 

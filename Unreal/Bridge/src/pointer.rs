@@ -180,8 +180,9 @@ impl Session {
             return match accounts {
                 Some(row) => row.map(|row| list("accounts", row)).into_iter().collect(),
                 None if ui.profiles.save_warning.is_empty() => {
-                    let row = lobby.cursor();
-                    row.map(|row| list("heroes", row)).into_iter().collect()
+                    let row = lobby.cursor().map(|row| list("heroes", row));
+                    let figure = lobby.figure().map(|column| tabs("figures", column));
+                    row.or(figure).into_iter().collect()
                 }
                 None => Vec::new(),
             };
@@ -433,7 +434,16 @@ mod tests {
             for c in name.chars() {
                 key(&format!("Text:{c}"));
             }
+            // Clicking the chosen figure again keeps it.
+            for (column, figure) in [(1, "female"), (1, "female"), (0, "male"), (1, "female")] {
+                let shown = key(&format!("QuestPick:figures:0,{column}"));
+                assert_eq!(shown["lobby"]["figure"], figure);
+            }
+            assert_eq!(key("QuestPick:figures:0,2")["lobby"]["figure"], "female");
             assert_eq!(key("Enter")["lobby"]["page"], "heroes");
+            // The roster has its own arrows, and no pair to point at.
+            let shown = key("QuestPick:figures:0,0");
+            assert_eq!(shown["lobby"]["heroes"][0]["figure"], "female");
         }
         for row in [0, 2, 1, 1, 0] {
             let shown = key(&format!("QuestPick:heroes:{row},0"));

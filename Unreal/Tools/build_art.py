@@ -28,7 +28,7 @@ SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Contact", "M_Haze", "M_Boughs"
 PAINT = {"paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
 MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "import_armory.py",
              "coating.ush", "breeze.ush", "light.ush")
-ARMORY = ("Traveler.cpp", "MeadowMesh.h", "Armory.h", "Bestiary.h", "Meadow.cpp")
+ARMORY = ("Traveler.cpp", "Tailor.cpp", "MeadowMesh.h", "Physique.h", "Armory.h", "Bestiary.h", "Meadow.cpp")
 BLENDER = Path(os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")).expanduser()
 ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9")).expanduser() / "Engine"
 EDITOR = ENGINE / "Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
