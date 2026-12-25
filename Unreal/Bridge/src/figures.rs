@@ -291,6 +291,40 @@ mod tests {
         assert_eq!(fs::read_to_string(&note).unwrap(), "another giant\n");
     }
 
+    #[test]
+    fn a_hero_from_before_the_choice_changes_look_and_nothing_else() {
+        let home = Home::new();
+        let mut game = home.open();
+        enter(&mut game, "Rowan");
+        press(&mut game, &["Enter", "N"]);
+        enter(&mut game, "Oak");
+        press(&mut game, &["Enter"]);
+        let before = home.files();
+        assert!(!before.contains_key(FILE));
+
+        // The first arrow only touches the hero under the cursor.
+        let roster = press(&mut game, &["Right"]);
+        let cursor = roster["panel"]["lobby"]["cursor"].as_u64().unwrap() as usize;
+        let chosen = roster["panel"]["lobby"]["heroes"][cursor]["name"].clone();
+        let looks = figures(&roster);
+        assert_eq!(looks[chosen.as_str().unwrap()], "female");
+        assert_eq!(looks.values().filter(|look| *look == "male").count(), 1);
+        let mut after = home.files();
+        assert!(after.remove(FILE).is_some());
+        assert_eq!(after, before, "every save keeps its bytes");
+        assert_eq!(figures(&press(&mut home.open(), &[])), looks);
+        assert_eq!(press(&mut game, &["Enter"])["figure"], "female");
+        game.with_files(Session::to_select);
+
+        // Back again, and nothing at all on the row for a new hero.
+        let back = press(&mut game, &["Left"]);
+        assert!(figures(&back).values().all(|look| look == "male"));
+        let note = home.files()[FILE].clone();
+        press(&mut game, &["Down", "Down", "Right"]);
+        assert_eq!(home.files()[FILE], note);
+        assert_eq!(note, b"");
+    }
+
     /// A backup of this game is a folder like the terminal's, and keeps the look.
     #[test]
     fn an_import_brings_the_look_of_the_heroes_that_it_copies() {

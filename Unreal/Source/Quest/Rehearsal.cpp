@@ -751,10 +751,23 @@ void AMeadowHUD::Probe()
             Shot(TEXT("Roster"));
             break;
         case 13:
+            Key(EKeys::Right, 0, true);
+            break;
+        case 14:
+            // A hero that already exists changes on the road at once.
+            if (!Check(Lobby && Lobby->GetArrayField(TEXT("heroes"))[0]->AsObject()->GetStringField(TEXT("figure")) ==
+                                    TEXT("male") &&
+                           Appearance && Appearance->Body == Meadow::Figure::Rowan,
+                       TEXT("new look on the roster")))
+                return;
+            Shot(TEXT("Look"));
+            break;
+        case 15:
             Enter();
             break;
         default:
-            if (Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Nia"), TEXT("reload")))
+            if (Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Nia") && Run.Text(TEXT("figure")) == TEXT("male"),
+                      TEXT("reload")))
                 Passed();
             return;
         }

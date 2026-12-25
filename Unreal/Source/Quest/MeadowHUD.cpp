@@ -344,7 +344,7 @@ void AMeadowHUD::DrawInterface()
                 else
                 {
                     if (!Heroes[Cursor]->AsObject()->GetBoolField(TEXT("damaged")))
-                        Actions += TEXT("[Enter]  Play      [R]  Rename      ");
+                        Actions += TEXT("[←  →]  Look      [Enter]  Play      [R]  Rename      ");
                     Actions += TEXT("[D]  Delete");
                     if (CanCreate)
                         Actions += TEXT("      [N]  New");
@@ -417,8 +417,10 @@ void AMeadowHUD::DrawInterface()
                 }
                 if (Creating && Switch && Folio.B(TEXT("firstLaunch")))
                 {
-                    Folio.Text(TEXT("Already played Quest in a terminal?"), 898, 604, 21, Mist, false, false, 635);
-                    QuestEnamel::Prompts(Folio, TEXT("[Tab]   Bring your heroes"), 898, 644, 22, Gold);
+                    // Below the choice of hero, which fills the page above.
+                    Folio.Rule(898, 785, 635);
+                    Folio.Text(TEXT("Already played Quest in a terminal?"), 898, 820, 21, Mist, false, false, 635);
+                    QuestEnamel::Prompts(Folio, TEXT("[Tab]   Bring your heroes"), 898, 859, 22, Gold);
                 }
                 const bool Enabled = !Lobby.HasField(TEXT("canSubmit")) || Folio.B(TEXT("canSubmit"));
                 QuestEnamel::Prompts(Folio, Deleting ? TEXT("[Enter]  Delete hero") : Creating ? TEXT("[Enter]  Create hero")

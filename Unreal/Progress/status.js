@@ -684,7 +684,7 @@ receiveQuestStatus({
       "area": "Art direction",
       "media": "CharacterCreationToday",
       "summary": "Let each player choose their hero’s appearance, including male and female options. All choices are cosmetic.",
-      "evidence": "Live Unreal on a Mac, with throwaway heroes. The menu test chose the female hero and found them on the road. Both heroes passed 96 fitted swings each, the walks, dungeon rooms and fishing trips, and all joints matched Blender. Bridge tests cover rename, restart, cancel, import and the Steam Cloud file. The screenshot still shows the page from before. The choice has keys only until issue 14 adds the mouse and controller. The film still shows the earlier Rowan.",
+      "evidence": "Live Unreal on a Mac, with throwaway heroes. The menu test chose the female hero and found them on the road. Both heroes passed 96 fitted swings each, the walks, dungeon rooms and fishing trips, and all joints matched Blender. It then switched that hero to the male one on the hero list. Bridge tests cover rename, restart, cancel, switching, import and the Steam Cloud file. The screenshot still shows the page from before. The choice has keys only until issue 14 adds the mouse and controller. The film still shows the earlier Rowan.",
       "issue": 11
     },
     {

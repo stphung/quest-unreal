@@ -235,8 +235,11 @@ fn the_figure_of_each_hero_reaches_another_computer() {
     laptop.download(&mut steam, true);
     let mut game = laptop.open();
     assert_eq!(lobby(&mut game)["heroes"][0]["figure"], "female");
-    drop(game);
     assert_eq!(laptop.files(), home.files());
+    press(&mut game, "Left");
+    assert_eq!(lobby(&mut game)["heroes"][0]["figure"], "male");
+    assert_eq!(laptop.files(), laptop.sent(), "a new look is sent at once");
+    drop(game);
 
     // One that is too long or cannot be read never holds the heroes back.
     let mut files = home.files();

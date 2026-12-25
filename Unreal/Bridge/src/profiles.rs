@@ -25,6 +25,7 @@ use quest::{
 };
 use serde_json::{json, Value};
 const UNKEPT: &str = "Hero created. Their figure could not be saved for the next launch.";
+const UNCHANGED: &str = "This look could not be saved for the next launch.";
 const ISSUES: &str = "https://github.com/stphung/quest/issues/new";
 
 // Keep actual browser launches and clipboard writes out of automated play.
@@ -409,7 +410,8 @@ impl Session {
     }
 
     fn select_input(&mut self, code: KeyCode) {
-        let lobby = self.ui.profiles.lobby.as_mut().unwrap();
+        let profiles = &mut self.ui.profiles;
+        let lobby = profiles.lobby.as_mut().unwrap();
         lobby.warning.clear();
         lobby.notice.clear();
         let index = lobby.select.selected_index;
@@ -420,6 +422,21 @@ impl Session {
             page.has_existing_characters = !lobby.heroes.is_empty();
             lobby.page = Page::Create(page);
             lobby.figure = Figure::default();
+            return;
+        }
+        // The look is ours, so the arrows never reach Quest or the save.
+        if matches!(code, KeyCode::Left | KeyCode::Right) && index < lobby.heroes.len() {
+            let (hero, card) = (&lobby.heroes[index], &mut lobby.cards[index]);
+            if let Some(files) = profiles.files.as_ref().filter(|_| !hero.is_corrupted) {
+                let figure = profiles.figures.of(&hero.character_id).other();
+                let kept = profiles
+                    .figures
+                    .choose(files.path(), &hero.character_id, figure);
+                card["figure"] = figure.name().into();
+                if kept.is_err() {
+                    lobby.warning = UNCHANGED.into();
+                }
+            }
             return;
         }
         let command = match code {
