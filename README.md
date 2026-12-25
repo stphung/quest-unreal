@@ -73,9 +73,22 @@ make check
 
 [Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml) runs `make check` in strict mode on a Mac for every pull request and every push to main. To check a branch that has no pull request, start the workflow by hand with `gh workflow run act-i.yml --ref BRANCH`. GitHub has no Unreal, so **a green check does not mean the C++ compiles**. `make check-engine` records what passed for the exact files it tested. When a push changes the C++, configuration, bridge or Quest pin, the pre-push hook requires that record for the compile and warns if the rest is missing. `python3 -B Unreal/Tools/verify.py receipt HEAD` shows what is covered. The hook tests the files on disk, so commit your work and push from a checkout of the same commit.
 
-**A green check does not make a release either.** Packaged games for Mac and Windows are built only when someone asks for one. [The release guide](Unreal/RELEASING.md) covers building, checking and preparing them for Steam.
+**A green check does not make a release either.** [Make one](#make-a-release-build) when you need it.
 
 Blender, the film render and longer playtests stay local. Run `python3 -B Unreal/Tools/check_rigs.py` on an Unreal-equipped Mac to check the imported rigs. Run `python3 -B Unreal/Tools/progress.py check --media` with FFmpeg installed to verify playback metadata. Full progression runs and longer randomized matches have [separate commands](Unreal/PLAYTEST.md).
+
+## Make a release build
+
+A release build is a game that opens without Unreal or `play.sh`. Close the editor, commit your work and run this on the platform you are building for:
+
+```sh
+python3 -B Unreal/Tools/release.py build                     # Quest Playtest
+python3 -B Unreal/Tools/release.py build --edition release   # Quest
+```
+
+The finished game is in a new folder under `Unreal/Saved/Releases`. The command checks it and says whether it passed. To test the rules, saves and players' library on Mac and Windows without packaging, run `gh workflow run release.yml`. Nothing makes a release on its own.
+
+The Mac game works on the Mac that built it. **The packaged Windows game has never been built**, and nothing has been through Steam. [Steam integration](https://github.com/stphung/quest-unreal/issues/22) must prove both platforms again. [The release guide](Unreal/RELEASING.md) covers Windows setup, signing and the Steam upload.
 
 ## Working across the two repositories
 
