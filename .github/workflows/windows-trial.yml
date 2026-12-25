@@ -1,0 +1,14 @@
+name: Windows trial (temporary)
+
+# Remove before merging. GitHub can't start release.yml by hand until it is on main,
+# so this runs it for pushes to this one branch.
+on:
+  push:
+    branches: [release-builds]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    uses: ./.github/workflows/release.yml
