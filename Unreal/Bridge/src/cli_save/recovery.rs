@@ -27,13 +27,13 @@ type Plan = (
     Option<Removal>,
 );
 
-pub(super) fn pending(root: &Folder) -> bool {
+pub(in crate::cli_save) fn pending(root: &Folder) -> bool {
     !matches!(fs::symlink_metadata(root.path.join(MARKER)), Err(e) if e.kind() == io::ErrorKind::NotFound)
 }
 
 // Stable FNV-1a check for accidental edits preserving length and mtime.
 // File identities, permissions and exclusive moves are checked separately.
-pub(super) fn checksum(data: &[u8]) -> u64 {
+pub(in crate::cli_save) fn checksum(data: &[u8]) -> u64 {
     data.iter().fold(0xcbf29ce484222325, |h, b| {
         (h ^ u64::from(*b)).wrapping_mul(0x100000001b3)
     })

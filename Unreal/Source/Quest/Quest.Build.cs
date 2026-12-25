@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using UnrealBuildTool;
 
 public class Quest : ModuleRules
@@ -8,15 +9,25 @@ public class Quest : ModuleRules
         // Keep the private geometry and palette helpers local to each scene.
         // An editor build must compile the same units after a Git commit.
         bUseUnity = false;
-        PrivateDependencyModuleNames.AddRange(new[] { "ImageCore", "MediaAssets", "AudioMixer", "MediaUtils" });
+        PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "ImageCore", "MediaAssets", "AudioMixer", "MediaUtils" });
         if (Target.bBuildEditor)
             PrivateDependencyModuleNames.Add("DesktopPlatform");
         else
+        {
             Package();
+            Steam();
+        }
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "InputCore", "Json", "RenderCore", "SlateCore", "ProceduralMeshComponent"
         });
+    }
+
+    // Only a build for a Steam app needs Steam. The engine has the library.
+    void Steam()
+    {
+        if (!Target.ProjectDefinitions.Contains("QUEST_STEAM_APP=0"))
+            AddEngineThirdPartyPrivateStaticDependencies(Target, "Steamworks");
     }
 
     // The editor loads the bridge from Cargo's folder. A package has no such

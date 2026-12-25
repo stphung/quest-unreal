@@ -2,6 +2,14 @@
 
 Each import creates an independent Act I account. Unreal reads your terminal saves without changing them. Act II heroes and Time Vault history stay in terminal Quest.
 
+## In the packaged game
+
+The first time you open Quest, press **Tab** to bring your heroes. If you play the terminal game on this computer, they are already listed. Otherwise press **O** and choose your Quest folder. It is usually `.quest` in your home folder, and choosing the home folder works too.
+
+Press **Enter** to review, again to copy, and again to open the copy. All your heroes come over with your Haven, Soulforge, achievements, Deep and Loom. This happens once. The two games then keep separate progress.
+
+The rest of this guide is for `./Unreal/play.sh`. The keys are the same.
+
 ## Find a hero you already played
 
 At **Choose a hero**, look under **Other accounts**. From an imported roster, press **L**, then **Enter** to open **Local heroes**. Press **Tab** to see all accounts, including any older copies. Use **↑ ↓** to compare hero names, levels, ranks and play time. Press **Enter** to open a roster, then choose your hero. There is no need to import again.

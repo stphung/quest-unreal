@@ -1075,6 +1075,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-24T16:54:36-08:00",
+      "Heroes follow a Steam player between computers",
+      "A Steam build keeps one copy of every roster in a file that Steam carries. A second computer that got only that file opened the same hero. Tested in a packaged Mac game from ddabcc4, in 15 save tests with a stand-in for Steam, and through the library's C interface. Real Steam, two real computers, Windows and the folder window for bringing terminal heroes are not tested yet.",
+      "cloud",
+      null
+    ],
+    [
       "2026-12-24T16:44:49-08:00",
       "Quest's rules and saves run on Windows",
       "The first Windows run failed 9 of 191 bridge tests. Seven compared a short path with a full one, one could not empty a developer file, and one gave up on a save lock after 0.2 seconds. A save now waits up to a second. On the next run all 191 enabled tests passed, 38 were ignored, and the packaged library saved, resumed and imported. The lock test also passed 20 times by itself, waiting 30 to 34 ms. GitHub has no Unreal, so the packaged Windows game is still unbuilt. Run: https://github.com/stphung/quest-unreal/actions/runs/51694041439",
@@ -1859,7 +1866,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-24T16:44:49-08:00",
+  "updated": "2026-12-24T16:54:36-08:00",
   "videos": [
     [
       "Quest-Departure-07",

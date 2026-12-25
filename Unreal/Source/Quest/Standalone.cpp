@@ -7,6 +7,13 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "UnrealClient.h"
+#if !WITH_EDITOR && QUEST_STEAM_APP
+#include "Containers/Ticker.h"
+#include "Misc/CoreDelegates.h"
+THIRD_PARTY_INCLUDES_START
+#include "steam/steam_api.h"
+THIRD_PARTY_INCLUDES_END
+#endif
 
 FString QuestStandalone::Library(const FString &Profile)
 {
@@ -52,21 +59,70 @@ bool Report(const FJsonObject &Result)
     return true;
 }
 
-FString SaveFolder()
+#if QUEST_STEAM_APP
+// Steam's number for the person playing. It names their own save folder, which
+// is also how the cloud settings on Steam's website find it.
+FString FindPlayer(FString &Player)
+{
+#if PLATFORM_WINDOWS
+    const FString Folder = FPaths::EngineDir() / TEXT("Binaries/ThirdParty/Steamworks") / STEAM_SDK_VER_PATH;
+    if (!FPlatformProcess::GetDllHandle(*(Folder / TEXT("Win64/steam_api64.dll"))))
+        return TEXT("Part of the game is missing. Verify its files in Steam.");
+#endif
+    if (SteamAPI_RestartAppIfNecessary(QUEST_STEAM_APP))
+    {
+        // Steam brings the saves first, then opens the game again by itself.
+        // Leave at once. No save is open yet, and any message would cover the
+        // game that Steam is opening.
+        FPlatformMisc::RequestExit(true);
+    }
+    SteamErrMsg Reason = {};
+    if (SteamAPI_InitEx(&Reason) != k_ESteamAPIInitResult_OK)
+    {
+        UE_LOG(LogTemp, Error, TEXT("Steam did not start. %s"), UTF8_TO_TCHAR(Reason));
+        // Without a player this would have to open some other folder, and an
+        // empty one looks like lost heroes.
+        return TEXT("Quest could not reach Steam. Open Steam, sign in, and start Quest from your library.");
+    }
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float) {
+        SteamAPI_RunCallbacks();
+        return true;
+    }), 1.f);
+    FCoreDelegates::OnExit.AddStatic(&SteamAPI_Shutdown);
+    const uint64 Number = SteamUser()->GetSteamID().ConvertToUint64();
+    Player = FString::Printf(TEXT("%llu"), static_cast<unsigned long long>(Number));
+    return FString();
+}
+#endif
+
+FString SaveFolder(const FString &Player)
 {
     const FString Chosen = Throwaway();
     if (!Chosen.IsEmpty())
-        return Chosen / TEXT("Saved/QuestProfiles");
+        return Chosen / Player / TEXT("Saved/QuestProfiles");
     // Unreal's own default would file the heroes under Epic's name.
     FPlatformProcess::ApplicationSettingsContext Personal;
     Personal.Location = FPlatformProcess::ApplicationSettingsContext::Context::LocalUser;
     Personal.bIsEpic = false;
-    return FPlatformProcess::GetApplicationSettingsDir(Personal) / Edition / TEXT("Saved/QuestProfiles");
+    return FPlatformProcess::GetApplicationSettingsDir(Personal) / Edition / Player / TEXT("Saved/QuestProfiles");
 }
 } // namespace
 
-void QuestStandalone::ChooseSaves()
+FString QuestStandalone::ChooseSaves()
 {
+    // Each Steam player has a folder, and Steam carries one file from it.
+    FString Player;
+    if (!Throwaway().IsEmpty())
+    {
+        // Tools/release.py names a made-up player, and never talks to Steam.
+        FParse::Value(FCommandLine::Get(), TEXT("QuestPlayer="), Player);
+        if (!Player.IsEmpty() && !Player.IsNumeric())
+            return TEXT("A Steam player is a number.");
+    }
+#if QUEST_STEAM_APP
+    else if (const FString Why = FindPlayer(Player); !Why.IsEmpty())
+        return Why;
+#endif
     // QUEST_DIR belongs to the terminal game. Keep pointing the import there,
     // and the save guard with it, before giving the variable to this one.
     auto Given = [](const TCHAR *Name) { return FPlatformMisc::GetEnvironmentVariable(Name).TrimStartAndEnd(); };
@@ -79,9 +135,11 @@ void QuestStandalone::ChooseSaves()
     for (const TCHAR *Name : {TEXT("QUEST_IMPORT_REVIEW"), TEXT("QUEST_IMPORT_SOURCE"), TEXT("QUEST_ACT2"),
                               TEXT("QUEST_PERSONAL_SAVE")})
         Set(Name, FString());
-    Set(TEXT("QUEST_DIR"), SaveFolder());
+    Set(TEXT("QUEST_DIR"), SaveFolder(Player));
+    Set(TEXT("QUEST_CLOUD"), Player.IsEmpty() ? FString() : FString(TEXT("1")));
     Set(TEXT("QUEST_UNREAL_SAVE"), TEXT("1"));
     Set(TEXT("QUEST_UNREAL_ROSTER"), TEXT("1"));
+    return FString();
 }
 
 void QuestStandalone::ApplyQuality()
