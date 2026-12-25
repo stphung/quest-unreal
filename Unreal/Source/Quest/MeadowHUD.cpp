@@ -384,6 +384,25 @@ void AMeadowHUD::DrawInterface()
                 Folio.Box(897, 486, 636, 2, Accent);
                 Folio.Text(Name + TEXT("▏"), 924, 443, 30, Paper, false, true, 585);
                 Folio.Wrap(Warning, 898, 520, 19, Coral, 635, 24);
+                if (Creating)
+                {
+                    // The hero on the road changes with the choice.
+                    QuestEnamel::Prompts(Folio, TEXT("[←  →]   Choose your hero"), 898, 586, 21, Gold, false, 635);
+                    const FString Figure = Folio.S(TEXT("figure"));
+                    int Column = 0;
+                    for (const TCHAR *Choice : {TEXT("male"), TEXT("female")})
+                    {
+                        const double X = 897. + 323. * Column++;
+                        const bool Focus = Figure == Choice;
+                        const Tint Edge = Focus ? Gold : Mist;
+                        QuestEnamel::Ribbon(Folio, X, 613, 313, 76, Edge, Focus);
+                        QuestEnamel::Socket(Folio, {X + 41, 651}, Edge, Focus);
+                        if (Focus)
+                            Folio.Gem({X + 41, 651}, 9, 12, Edge);
+                        Folio.Text(FCString::Strcmp(Choice, TEXT("female")) ? TEXT("Male") : TEXT("Female"), X + 80, 651, 25,
+                                   Focus ? Paper : Mist);
+                    }
+                }
                 if (Folio.B(TEXT("renameOffline")) || Deleting)
                 {
                     Folio.Fade(897, 577, 636, 115, Trials::Dye(Deleting ? 0x3b2429 : 0x382f24), Trials::Dye(0x1a1b24));

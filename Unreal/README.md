@@ -20,7 +20,7 @@ Use Unreal Engine 5.9, Blender 5.3.1, Python 3.9 or newer, Xcode with Metal and 
 ./Unreal/play.sh
 ```
 
-You can also double-click **Play Quest.command** in Finder. The launcher builds the Rust library, QuestEditor and the local art. Use `./Unreal/play.sh --build` to prepare the project without starting a session. The first launch also compiles shaders. Type a hero name, press **Enter** to create the hero and **Enter** again to play.
+You can also double-click **Play Quest.command** in Finder. The launcher builds the Rust library, QuestEditor and the local art. Use `./Unreal/play.sh --build` to prepare the project without starting a session. The first launch also compiles shaders. Type a hero name, choose a male or female hero with **← →**, press **Enter** to create the hero and **Enter** again to play. The choice is only about looks. It never changes stats, timing or rewards.
 
 Local play renders the 3D scene at 83% resolution, uses Unreal’s temporal upsampling and keeps the HUD at full resolution. Lumen remains on. Use `./Unreal/play.sh --native` for full-resolution rendering with denser indirect lighting samples. Both modes take the same inputs and use the same Quest clock. Stills and recorded motion default to native quality. Put `--smooth` first to review the local play settings instead.
 
@@ -42,6 +42,7 @@ At the water, the hero carries a bucket onto the pier, puts it down and takes th
 | --- | --- | --- |
 | Roster | ↑ ↓, Enter | Choose and play a hero |
 | Roster | N, R, D | Create, rename or delete a hero |
+| Create a hero | ← →, Enter | Choose a male or female hero, then create them |
 | Roster | Tab, Esc | View all accounts or quit |
 | Imported roster | L, then Enter | Open Local heroes |
 | Accounts | ↑ ↓, Enter | Select and open a roster |

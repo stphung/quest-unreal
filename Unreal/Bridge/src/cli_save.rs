@@ -11,7 +11,8 @@ mod tests;
 mod validation;
 mod writable;
 pub(crate) use writable::{
-    configured_source, peek_heroes, prepare_root, read_marker, remember, Writable,
+    configured_source, peek_heroes, prepare_root, read_marker, read_note, remember, write_note,
+    Writable,
 };
 
 use quest::character::manager::CharacterManager;

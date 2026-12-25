@@ -21,7 +21,7 @@ def verify(log):
     count = sum(len(z[1]) for z in records)
     models = {t.split("\t")[0] for t in (frames / "Bones.tsv").read_text().splitlines()[1:]}
     assets = {p.stem for p in (root / "Content/Figures").glob("*.uasset")
-              if not p.stem.endswith("_Skeleton") and p.stem != "Rowan"}
+              if not p.stem.endswith("_Skeleton") and p.stem not in ("Rowan", "Aspen")}
     assert assets == models, f"Unexercised or missing models: {sorted(models ^ assets)}"
     match = re.search(r"Quest rig audit: (\d+) records, (\d+) meshes, 0 unmapped names \(0 forms\), 0 invalid assets",
                       log.read_text(errors="replace"))

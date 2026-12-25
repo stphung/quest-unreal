@@ -136,22 +136,33 @@ pub(crate) fn prepare_root(path: &Path, source: &Path) -> Result<(), String> {
 }
 
 pub(crate) fn read_marker(dir: &Path, name: &str) -> io::Result<String> {
-    let root = Folder::open(dir).map_err(io::Error::other)?;
-    let (_, bytes) = root.read(name.as_ref(), 64)?;
-    String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    read_note(dir, name, MARKER)
 }
 
 pub(crate) fn remember(dir: &Path, name: &str, id: &str) -> Result<(), String> {
+    write_note(dir, name, id, MARKER)
+}
+
+const MARKER: u64 = 64;
+
+/// A small file of our own beside the saves. Quest never reads it.
+pub(crate) fn read_note(dir: &Path, name: &str, limit: u64) -> io::Result<String> {
+    let root = Folder::open(dir).map_err(io::Error::other)?;
+    let (_, bytes) = root.read(name.as_ref(), limit)?;
+    String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
+pub(crate) fn write_note(dir: &Path, name: &str, text: &str, limit: u64) -> Result<(), String> {
     let root = Folder::open(dir)?;
     protect_terminal(&root.path)?;
     let _lock = root.lock()?;
-    let existing = match root.read(name.as_ref(), 64) {
+    let existing = match root.read(name.as_ref(), limit) {
         Ok((stamp, _)) => Some(stamp),
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(_) => return Err(CHANGED.into()),
     };
     let mut stage = Staging::new(&root).map_err(|_| FAILED)?;
-    stage.write(name, id.as_bytes()).map_err(|_| FAILED)?;
+    stage.write(name, text.as_bytes()).map_err(|_| FAILED)?;
     if !root.unchanged()
         || existing
             .as_ref()
@@ -302,6 +313,10 @@ impl Writable {
         } else {
             None
         }
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.location
     }
 
     pub(crate) fn name_taken(&self, file: &str) -> bool {

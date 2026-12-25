@@ -64,9 +64,10 @@ void AMeadowHUD::TraceJourney(int Frame)
     const auto Foot = [&](bool Lead) {
         const auto *Boot = Lead ? LeadBoot.Get() : RearBoot.Get();
         const auto Transform = Boot->GetComponentTransform();
-        const FVector Ankle(Lead ? 21 : -21, Lead ? 28 : -34, 0);
-        const FVector Heel = Transform.TransformPosition(Ankle - FVector(0, 10, 0));
-        const FVector Toe = Transform.TransformPosition(Ankle + FVector(0, 33, 0));
+        const auto &Limbs = Hero();
+        const FVector Ankle = Limbs.Ankle(Lead) * FVector(1, 1, 0);
+        const FVector Heel = Transform.TransformPosition(Ankle - FVector(0, 10 * Limbs.Foot, 0));
+        const FVector Toe = Transform.TransformPosition(Ankle + FVector(0, 33 * Limbs.Foot, 0));
         return FVector(Heel.X, Heel.Y, FMath::Min(Heel.Z, Toe.Z));
     };
     const FVector Lead = Foot(true), Rear = Foot(false), Root = HeroRig->GetComponentLocation();
@@ -209,7 +210,7 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
         const double Gap = Edge(Sword, true) + Edge(LeadBoot, false);
         UE_LOG(LogTemp, Display, TEXT("Quest mace gap %s %d %.3f"), *Name, Frame, Gap);
     }
-    const FVector Foot = LeadBoot->GetComponentTransform().TransformPosition(FVector(21,18,0));
+    const FVector Foot = LeadBoot->GetComponentTransform().TransformPosition(Hero().Ankle(true) * FVector(1, 1, 0) - FVector(0, 10 * Hero().Foot, 0));
     const FVector Center = HeroRig->GetComponentLocation();
     const FVector Hit = BladeTrace.Point;
     // The old tip marker can clear the road even when a flange or bevel
@@ -218,7 +219,7 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     if (const auto *Section = Sword->GetProcMeshSection(0))
         for (const auto &Vertex : Section->ProcVertexBuffer)
             Metal = FMath::Min(Metal, Pose.TransformPosition(FVector(Vertex.Position)).Z);
-    const FVector Toe = RearBoot->GetComponentTransform().TransformPosition(FVector(-21, 0, 0));
+    const FVector Toe = RearBoot->GetComponentTransform().TransformPosition(Hero().Ankle(false) * FVector(1, 1, 0) + FVector(0, 34 * Hero().Foot, 0));
     const FVector ShoulderAt = HeroRig->GetBoneLocation(TEXT("SwordArm"));
     // Verify the actual leading edge of the fitted weapon, not merely an
     // animation curve. Local Y is the bevel across a sword and the bit of an axe.
@@ -681,10 +682,16 @@ void AMeadowHUD::Probe()
             Key(EKeys::Z, 'z');
             Key(EKeys::BackSpace, 0, true);
             Key(EKeys::A, 'a');
+            Key(EKeys::Right, 0, true);
+            Shot(TEXT("Choice"));
             break;
         case 2:
             if (!Check(Lobby && Lobby->GetStringField(TEXT("name")) == TEXT("Nia"),
                        TEXT("paired text and repeat")))
+                return;
+            if (!Check(Lobby->GetStringField(TEXT("figure")) == TEXT("female") && Appearance &&
+                           Appearance->Body == Meadow::Figure::Aspen,
+                       TEXT("preview of the chosen hero")))
                 return;
             // Creation returns to the roster. Confirm the selected hero.
             Enter();
@@ -692,6 +699,10 @@ void AMeadowHUD::Probe()
             break;
         case 3:
             if (!Check(!Panel && Run.Text(TEXT("hero")) == TEXT("Nia"), TEXT("start")))
+                return;
+            if (!Check(Run.Text(TEXT("figure")) == TEXT("female") && Appearance &&
+                           Appearance->Body == Meadow::Figure::Aspen,
+                       TEXT("chosen hero on the road")))
                 return;
             Shot(TEXT("Meadow"));
             break;

@@ -1,10 +1,10 @@
 """Build the editable Sunny Fields actors in Blender background mode.
 
-    blender -b --factory-startup --python-exit-code 1 -P Unreal/Tools/sculpt.py -- --rowan-only
+    blender -b --factory-startup --python-exit-code 1 -P Unreal/Tools/sculpt.py -- --heroes-only
     blender -b --factory-startup --python-exit-code 1 -P Unreal/Tools/sculpt.py -- --beasts-only
 
 Either flag replaces only those meshes and rigs in Meadow.blend and exports
-only their FBXs. Without a flag all three actors are generated from scratch.
+only their FBXs. Without a flag all four actors are generated from scratch.
 Back up any hand edits to the selected characters first.
 """
 import runpy
@@ -20,13 +20,13 @@ output.mkdir(exist_ok=True, parents=True)
 if not bpy.app.background:
     raise RuntimeError('Run in a separate Blender background process to protect open artwork.')
 flags = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
-rowan_only, beasts_only = '--rowan-only' in flags, '--beasts-only' in flags
-if rowan_only and beasts_only:
+heroes_only, beasts_only = '--heroes-only' in flags, '--beasts-only' in flags
+if heroes_only and beasts_only:
     raise ValueError("Select one group or omit both flags to regenerate the whole scene.")
-if rowan_only or beasts_only:
+if heroes_only or beasts_only:
     bpy.ops.wm.open_mainfile(filepath=str(output / 'Meadow.blend'), load_ui=False)
     scene = bpy.context.scene
-    replace = [('Rowan', 'Rowan', 'Rowan Rig')] if rowan_only else [
+    replace = [('Rowan', 'Rowan', 'Rowan Rig'), ('Aspen', 'Aspen', 'Aspen Rig')] if heroes_only else [
         ('Field Boar', 'FieldBoar', 'Boar Rig'), ('Grass Hare', 'GrassHare', 'Hare Rig')]
     for label, actor, skeleton in replace:
         target = bpy.data.collections[label]
@@ -66,7 +66,7 @@ else:
 
 def collection(name):
     global group
-    if rowan_only or beasts_only:
+    if heroes_only or beasts_only:
         group = bpy.data.collections[name]
     else:
         group = bpy.data.collections.new(name)
@@ -171,15 +171,17 @@ def beast_rig(name,is_hare=False):
     return bind(name, bones, weights, finishes)
 
 
-def traveler():
-    collection('Rowan')
-    build = runpy.run_path(str(Path(__file__).with_name('rowan.py')))['build']
+def traveler(name):
+    collection(name)
+    build = runpy.run_path(str(Path(__file__).with_name(name.lower()+'.py')))['build']
     bones, weights, finishes = build(mesh)
-    return bind('Rowan', bones, weights, finishes)
+    rig, _ = bind(name, bones, weights, finishes)
+    rig.name = name+' Rig'
+    return rig
 
 
-if not rowan_only:
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+if not heroes_only:
     collection('Field Boar')
     boar_rig, boar_body = beast_rig('FieldBoar')
     boar_rig.location.x = 330
@@ -188,7 +190,8 @@ if not rowan_only:
     hare_rig, hare_body = beast_rig('GrassHare', True)
     hare_rig.location.x = 630
     hare_rig.name = 'Hare Rig'
-hero = bpy.data.objects['Rowan Rig'] if beasts_only else traveler()[0]
-hero.name = 'Rowan Rig'
-active(hero)
+if not beasts_only:
+    traveler('Aspen').location.x = -300
+    traveler('Rowan')
+active(bpy.data.objects['Rowan Rig'])
 bpy.ops.wm.save_as_mainfile(filepath=str(output/'Meadow.blend'), compress=True)

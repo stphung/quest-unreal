@@ -1,6 +1,7 @@
 """Exercise the build without an editor, Blender, network access or player data."""
 from __future__ import annotations
 
+import ast
 import os
 from pathlib import Path
 import struct
@@ -180,6 +181,20 @@ class SourceTests(unittest.TestCase):
                     art, "digest", lambda p: "changed" if p.name == edited else original(p)):
                 current = self.keys()
                 self.assertEqual({key for key, value in current.items() if value != baseline[key]}, expected)
+
+    def test_a_hero_never_redefines_the_shared_kit(self):
+        # Both sculpts import every name from figure.py. A table called HEAD in
+        # one of them once replaced the part number and broke its mesh.
+        def names(file):
+            for stmt in ast.parse((art.TOOLS / file).read_bytes()).body:
+                if isinstance(stmt, (ast.FunctionDef, ast.ClassDef)):
+                    yield stmt.name
+                for target in getattr(stmt, "targets", ()):
+                    yield from (n.id for n in ast.walk(target) if isinstance(n, ast.Name))
+        shared = set(names("figure.py"))
+        self.assertIn("HEAD", shared)
+        for hero in ("rowan.py", "aspen.py"):
+            self.assertFalse(shared & set(names(hero)), hero)
 
     def test_maps_build_twice_from_cpp(self):
         with TemporaryDirectory() as temp:

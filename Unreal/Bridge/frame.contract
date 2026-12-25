@@ -47,6 +47,7 @@ enemySwing  bool
 equipment  list
 equipment[]  [6]
 equipment[][]  string
+figure  "female"|"male"
 fish  object|null
 fish.catchCap  int
 fish.caught  int
@@ -1445,6 +1446,7 @@ panel.lobby.cursor  int
 panel.lobby.deepest  int|null
 panel.lobby.enhancements  [7]|null
 panel.lobby.enhancements[]  int
+panel.lobby.figure  "female"|"male"
 panel.lobby.firstLaunch  bool
 panel.lobby.heroes  list
 panel.lobby.heroes[]  object
@@ -1455,6 +1457,7 @@ panel.lobby.heroes[].equipment  list
 panel.lobby.heroes[].equipment[]  [6]
 panel.lobby.heroes[].equipment[][]  string
 panel.lobby.heroes[].equipped  int
+panel.lobby.heroes[].figure  "female"|"male"
 panel.lobby.heroes[].file  string
 panel.lobby.heroes[].level  int
 panel.lobby.heroes[].name  string

@@ -7,7 +7,7 @@
 [![Blender](https://img.shields.io/badge/Blender-E87D0D?logo=blender&logoColor=white)](Unreal/Tools/build_figures.py)
 [![macOS](https://img.shields.io/badge/macOS-171717?logo=apple&logoColor=white)](Unreal/README.md#start-playing)
 
-A 2.5D incremental RPG built in Unreal Engine 5.9. Rowan fights automatically while you choose when to prestige, build up Haven, send expeditions into the Deep and weave the patterns that unlock the Vessel. [Quest](https://github.com/stphung/quest) supplies the original Rust rules and progression.
+A 2.5D incremental RPG built in Unreal Engine 5.9. Your hero, a man or a woman, fights automatically while you choose when to prestige, build up Haven, send expeditions into the Deep and weave the patterns that unlock the Vessel. [Quest](https://github.com/stphung/quest) supplies the original Rust rules and progression.
 
 | Sunny Fields | Fishing | Dungeon |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ Keep the checkout shallow to skip the old binary history. The current source tre
 | Input kept in Git | Created locally |
 | --- | --- |
 | QuestCore pin, Rust bridge, lockfile and Unreal C++ | Mac library and QuestEditor module |
-| [Blender model generators](Unreal/Tools/build_figures.py) | Three editable Blender scenes and 284 FBX files, then 284 Unreal meshes with skeletons |
+| [Blender model generators](Unreal/Tools/build_figures.py) | Three editable Blender scenes and 285 FBX files, then 285 Unreal meshes with skeletons |
 | [Armor and weapon geometry](Unreal/Source/Quest/Traveler.cpp) and [portrait renderer](Unreal/Tools/equipment_atlas.py) | Inventory illustrations for 33 items |
 | Paint generators, material scripts and shaders | Terrain, sunlight and armory maps plus six Unreal materials |
 | [Film renderer, staging and effects](Cinematics/Departure-07) with the [original recordings](Cinematics/Departure-06/source) | On request, a 1920 × 960 game movie and optional 3840 × 1920 master |
