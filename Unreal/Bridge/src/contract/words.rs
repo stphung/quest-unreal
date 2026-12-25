@@ -128,15 +128,7 @@ pub fn of(path: &str) -> Option<Vec<&'static str>> {
         deep if deep.starts_with("panel.deep.") && deep.ends_with(".archetype") => &[MERC, NONE],
         deep if deep.starts_with("panel.deep.") && deep.ends_with(".kind") => &[
             &missions,
-            &[
-                "Choice",
-                "Event",
-                "Farewell",
-                "Help",
-                "Layer",
-                "Merc",
-                "Promotion",
-            ],
+            &["Choice", "Event", "Help", "Layer", "Merc", "Promotion"],
             &["PromotionUnavailable", "Report"],
             NONE,
         ],

@@ -55,7 +55,7 @@ void Board::Skyward()
     const double Rise = N(TEXT("velocity"));
     const bool Wait = B(TEXT("waiting"));
     const FString Outcome = S(TEXT("outcome"));
-    const bool FinalFlight = N(TEXT("lives")) == 0 && Outcome.IsEmpty();
+    const bool FinalFlight = N(TEXT("lives")) == 1 && Outcome.IsEmpty();
     const bool Crashed = Outcome == TEXT("Loss") && !B(TEXT("forfeit"));
     const P Bird(X + (N(TEXT("x")) + 1) * CW, Y + (N(TEXT("y")) + .5) * CH);
     Header(TEXT("The clockwork bird"));
@@ -156,7 +156,7 @@ void Board::Skyward()
     Frame(X, Y, W, H, Brass);
     Text(TEXT("GATES"), 910, 43, 15, Mute, false, true, 120, 130);
     Text(FString::Printf(TEXT("%.0f / %.0f"), N(TEXT("score")), N(TEXT("target"))), 910, 81, 29, Sun);
-    Text(FinalFlight ? TEXT("LAST FLIGHT") : TEXT("RETRIES"), 1060, 43, 15,
+    Text(FinalFlight ? TEXT("LAST FLIGHT") : TEXT("LIVES"), 1060, 43, 15,
          FinalFlight ? Ruby : Mute, false, true, 125, 130);
     Lives(1071, 82);
     Field(X, Y, W, H, QuestControls::FTarget::EKind::Quick);
@@ -164,7 +164,7 @@ void Board::Skyward()
     {
         Fade(X, Y + H - 147, W, 117, A(Night, 0), A(Night, .86));
         const bool Retry = N(TEXT("lives")) < N(TEXT("maxLives"));
-        const FString Prompt = FinalFlight ? TEXT("Last flight. No retries left.")
+        const FString Prompt = FinalFlight ? TEXT("Last flight. No lives to spare.")
                                : Retry     ? TEXT("Flight lost. Start again at the first gate.")
                                            : TEXT("Fly between the brass gates");
         Text(Prompt, 800, Y + H - 80, 26, FinalFlight ? Sun : Ivory, true);

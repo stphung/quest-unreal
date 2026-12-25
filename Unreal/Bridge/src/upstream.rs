@@ -110,11 +110,10 @@ mod tests {
     /// layout that Unreal presents in its own way are not mirrors.
     #[rustfmt::skip]
     const MIRRORS: &[(&str, &str, &str, &str)] = &[
-        // Startup, and what becomes of the selected row between screens.
-        ("src/main.rs", "// Load account-level Haven state", "// Auto-fetch from cloud on launch",
+        // Startup, and what becomes of the selected row between screens. An empty
+        // roster opens the creation page only here. The terminal starts elsewhere.
+        ("src/main.rs", "// Load account-level Haven state", "// Screen state variables",
             "src/profiles.rs Session::load_account"),
-        ("src/main.rs", "// If no characters exist, go straight to creation first", "// Main loop: splash screen",
-            "src/profiles.rs Session::to_select, src/profiles.rs Lobby::edit"),
         ("src/main.rs", "StartupSplashResult::GoToCreation => {", "StartupSplashResult::LoadCharacter {",
             "src/profiles.rs Session::edit_name"),
         // The game loop. Each block ends where the next one starts, so moving

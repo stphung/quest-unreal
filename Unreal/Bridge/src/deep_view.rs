@@ -535,26 +535,23 @@ fn deploy(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> (Vec<Value>, V
             RED,
         );
     }
-    for (label, role) in [
-        ("Required", m.required_archetype),
-        ("Recommended", m.recommended_archetype),
-    ] {
-        if let Some(role) = role {
-            let present = if staging {
-                ui.staged_squad
-                    .iter()
-                    .filter_map(|id| p.find_merc(*id))
-                    .any(|m| m.archetype == role)
-            } else {
-                roster(d).any(|m| m.archetype == role)
-            };
-            let detail = if present {
-                role.display_name().to_string()
-            } else {
-                format!("{} missing", role.display_name())
-            };
-            line(&mut info, label, detail, if present { MINT } else { GOLD });
-        }
+    // Quest never enforces required_archetype and no longer shows it.
+    if let Some(role) = m.recommended_archetype {
+        let present = if staging {
+            ui.staged_squad
+                .iter()
+                .filter_map(|id| p.find_merc(*id))
+                .any(|m| m.archetype == role)
+        } else {
+            roster(d).any(|m| m.archetype == role)
+        };
+        let detail = if present {
+            role.display_name().to_string()
+        } else {
+            format!("{} missing", role.display_name())
+        };
+        let tint = if present { MINT } else { GOLD };
+        line(&mut info, "Recommended", detail, tint);
     }
     if let MissionType::Construction(infra) = mt {
         line(&mut info, "Build", infra.display_name(), MINT);
@@ -824,28 +821,6 @@ fn event(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> Option<Value> {
     Some(panel)
 }
 
-fn farewell(d: &DeepState, ui: &DeepUiState) -> Value {
-    let mut panel = card(row(
-        "The Deep claims another generation",
-        "The last company",
-        format!("Generation {}", d.persistent.generation_counter),
-        GOLD,
-    ));
-    panel["kind"] = json!("Farewell");
-    let rows: Vec<_> = ui
-        .farewell_mercs
-        .iter()
-        .map(|(name, level, count)| {
-            let mut r = row(name, tribute(level), format!("Lv {level}"), GOLD);
-            r["missions"] = json!(count);
-            r["level"] = json!(level);
-            r
-        })
-        .collect();
-    panel["rows"] = json!(rows);
-    panel
-}
-
 fn help(d: &DeepState, ui: &DeepUiState) -> Value {
     let mut h = card(row(ui.view.tab_label(), "The Deep", "Field guide", COOL));
     h["kind"] = json!("Help");
@@ -875,7 +850,7 @@ fn help(d: &DeepState, ui: &DeepUiState) -> Value {
             }
         }
         DeepView::Active | DeepView::EventResponse => {
-            h["body"]=json!("Missions earn Warband Marks for recruitment, promotions and guild upgrades. Open an active check-in to choose a response. Mission reports wait for Enter.");
+            h["body"]=json!("Missions earn Warband Marks for recruitment, promotions and guild upgrades. Mission reports wait for Enter.");
             for n in GuildRank::MIN.0..=GuildRank::MAX.0 {
                 let rank = GuildRank(n);
                 let slots =
@@ -966,7 +941,6 @@ fn hints(mode: &str, dialog: &Value) -> Vec<Value> {
     let responses = dialog["rows"].as_array().map_or(0, Vec::len);
     let input: &[(&str, &str)] = match modal {
         "Report" => &[("Enter", "Collect")],
-        "Farewell" => &[("Enter", "Continue")],
         "Promotion" => &[
             ("Enter", "Promote"),
             ("Left/Right", "Tab"),
@@ -1080,9 +1054,7 @@ pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
     };
     // Same visual precedence as render_deep_overlay. Unrecognized states
     // return None so the original renderer can still present the decision.
-    let modal = if !ui.farewell_mercs.is_empty() {
-        farewell(d, ui)
-    } else if let Some(pending) = p.pending_results.first() {
+    let modal = if let Some(pending) = p.pending_results.first() {
         report(d, pending, now)?
     } else if ui.event_modal_open {
         event(d, ui, now)?

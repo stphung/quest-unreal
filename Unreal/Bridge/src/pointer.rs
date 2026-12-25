@@ -249,9 +249,8 @@ impl Session {
         }
         if ui.deep.open {
             let deep = &ui.deep;
-            // A farewell and a report come before everything else.
-            let told =
-                deep.farewell_mercs.is_empty() && self.deep.session.pending_results.is_empty();
+            // A report comes before everything else.
+            let told = self.deep.session.pending_results.is_empty();
             if !told || (deep.promotion_pending && !deep.event_modal_open) {
                 return Vec::new();
             }

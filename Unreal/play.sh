@@ -119,7 +119,9 @@ if [[ "${1:-}" == --check ]]; then
     shift
     # The Mac editor exits with 0 even when the session fails, so read its log.
     mkdir -p Saved/Checks
-    "$editor" "$project" "${options[@]}" "$@" 2>&1 | tee Saved/Checks/play.log
+    # Other programs often hold the editor's default port, 8000. A busy port
+    # is an error in the log, so it would fail the check.
+    "$editor" "$project" "${options[@]}" "$@" -ModelContextProtocolPort=8064 2>&1 | tee Saved/Checks/play.log
     exec python3 -B Tools/editor_log.py Saved/Checks/play.log 'Quest live session reached'
 elif [[ "${1:-}" == --journey ]]; then
     case "${2:-Pond}" in

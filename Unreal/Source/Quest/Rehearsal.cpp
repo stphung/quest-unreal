@@ -1300,7 +1300,7 @@ void AMeadowHUD::Probe()
                 UE_LOG(
                     LogTemp, Display,
                     TEXT(
-                        "Quest probe Skyward %s after %d rolls, %d/%d gates, %d retries, %d frames in %.2fs"),
+                        "Quest probe Skyward %s after %d rolls, %d/%d gates, %d lives, %d frames in %.2fs"),
                     *Outcome, ProbeAttempts, Score, Game->GetIntegerField(TEXT("target")),
                     Game->GetIntegerField(TEXT("lives")), ProbeFrames, Time - ProbeBegin);
                 if (!Check(Outcome == TEXT("Win") && Score == Game->GetIntegerField(TEXT("target")),

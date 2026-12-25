@@ -1038,6 +1038,8 @@ fn paid_lure_persists_but_cannot_be_bought_twice() {
     keys(&mut s, "Escape");
     next_catch(&mut s);
     assert_eq!(s.state.fishing.rank, MAX_FISHING_RANK);
+    // Quest salvages an item from the catch when the hero has better.
+    let funds = s.state.stormglass;
     let account = Account::new(&s);
     let mut s = account.open();
     buy_lure(&mut s, &mut Shots::new());
@@ -1048,7 +1050,7 @@ fn paid_lure_persists_but_cannot_be_bought_twice() {
     let locked = panel(&mut s);
     assert_eq!(locked["exchange"]["phase"], "Menu");
     assert_eq!(locked["exchange"]["enabled"], false);
-    assert_eq!(s.state.stormglass, STORM_LURE_COST);
+    assert_eq!(s.state.stormglass, funds - STORM_LURE_COST);
 }
 
 #[test]
@@ -1186,7 +1188,7 @@ fn leviathan_hunt() {
 // works exclusively from the feedback visible after each guess.
 #[test]
 #[ignore = "Play three Master wins and one loss, including Quest's result cooldown"]
-fn late_master_prizes_respect_the_absolute_fishing_cap() {
+fn late_master_prizes_respect_the_heros_fishing_cap() {
     for (rank, want_win) in [
         (BASE_MAX_FISHING_RANK, true),
         (MAX_FISHING_RANK - 1, true),
@@ -1258,7 +1260,8 @@ fn late_master_prizes_respect_the_absolute_fishing_cap() {
             let xp = s.state.character_xp;
             let funds = s.state.stormglass;
             let prestige = s.state.prestige_rank;
-            let expected_rank = (rank + reward.fishing_ranks).min(MAX_FISHING_RANK);
+            let cap = quest::fishing::get_max_fishing_rank(s.haven.fishing_rank_bonus());
+            let expected_rank = (rank + reward.fishing_ranks).min(cap);
             keys(&mut s, "Enter Enter");
             assert_eq!(s.achievements.total_minigame_wins, 0);
             assert_eq!(s.state.stormglass, funds);

@@ -178,7 +178,6 @@ fn deep_helpers(output: &std::path::Path) {
     let layers = read("ui/deep_layers");
     let events = read("ui/deep_events");
     let shared = read("ui/deep_shared");
-    let scene = read("ui/deep_scene");
     let inputs = read("input/deep_input");
     let mut code = String::new();
     for (source, names) in [
@@ -211,10 +210,6 @@ fn deep_helpers(output: &std::path::Path) {
         "let flat_delta = target.flat_bonus()",
         "let stats_str =",
     );
-    let tribute = section(&scene, "let flavor = match *level", "lines.push(");
-    let tribute = tribute
-        .trim_start_matches("let flavor = ")
-        .trim_end_matches(';');
     let best = section(&roster, "let best_same_arch =", "if let Some(best)");
     let comparison = section(&roster, "let recruit_total =", "put_text(");
     // The terminal tooltip says 30 minutes. The real event resolver uses
@@ -239,9 +234,6 @@ fn reward_preview(mission:&AvailableMission) -> (u32,u32) {{
 fn promotion_preview(merc:&Mercenary,target:MercQuality)->[u32;3] {{
     {promotion}
     [dp,dr,de]
-}}
-fn tribute(level:&u32)->&'static str {{
-    {tribute}
 }}
 fn threat_name(tier:LayerTier) -> &'static str {{
     {threat}

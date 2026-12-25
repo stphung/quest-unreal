@@ -1,7 +1,7 @@
 # Upstream Quest source that the bridge compiles or mirrors by hand, as last reviewed.
 # Do not edit. Review what changed, then accept it with
 # QUEST_BLESS=1 cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml upstream
-revision 7dacfb870e898e892db5e5ef0e8ab2a80cfac193
+revision ea741dd470c9fde0183ecb1cef1db8b554612d93
 compile 5962d86772272c37 src/combat/enemy_generation.rs "fn get_zone_enemy_prefixes(" .. "/// Generates a zone-themed" => src/gallery.rs
 compile e962f4807681a1e8 src/combat/enemy_generation.rs "let prefixes = [" .. "let prefix = prefixes[" => src/gallery.rs
 compile 090f7cf16d2d16a8 src/input/deep_input.rs "fn hub_active_display_order(" .. "\n}" => src/deep_view.rs
@@ -16,7 +16,7 @@ compile 52a7316b52504c9e src/main.rs "// Queue discovery/encounter overlays" .. 
 compile 0d2d6520dd6f2057 src/main.rs "// Resolve Deep missions that completed while offline" .. "play_screen_transition(" => src/controls.rs
 compile 33620849591fd3f2 src/main.rs "// Run all remaining ticks headlessly" .. "if !debug_mode {" => src/controls.rs
 compile b770d4b8aec55395 src/main.rs "fn extract_save_event(" .. "fn main() ->" => src/controls.rs
-compile df318001738c8657 src/main.rs "fn tally_chrono_surge_events(" .. "/// Extract a meaningful save event" => src/controls.rs
+compile 8b8cb4bd68f9dc84 src/main.rs "fn tally_chrono_surge_events(" .. "/// Extract a meaningful save event" => src/controls.rs
 compile cb4424a911cd23c5 src/main.rs "if elapsed_since_save > " .. "&& !matches!(" => src/controls.rs
 compile 0017e2c19fa2f8e6 src/main_helpers/update.rs "fn load_character_for_game(" .. "/// Refresh the Time Vault browser" => src/controls.rs
 compile a2e027b54b4865a2 src/main_helpers/update.rs "let has_create_slot = " .. ";" => src/profiles.rs
@@ -30,7 +30,7 @@ compile 8b6b2d5e8806bb97 src/ui/deep_layers.rs "fn short_infra_desc(" .. "\n}" =
 compile 7ee2b669586c5fb9 src/ui/deep_layers.rs "let threat_label = match tier" .. "let threat_w" => src/deep_view.rs
 compile b45164b57744f087 src/ui/deep_missions.rs "fn mission_callsign(" .. "\n}" => src/deep_view.rs
 compile 77296da8705aa659 src/ui/deep_missions.rs "fn mission_type_code(" .. "\n}" => src/deep_view.rs
-compile fefe73803afb62c2 src/ui/deep_missions.rs "fn mission_type_hint(" .. "\n}" => src/deep_view.rs
+compile 9b4bda856a43f72c src/ui/deep_missions.rs "fn mission_type_hint(" .. "\n}" => src/deep_view.rs
 compile afc37f7c2dfef0ab src/ui/deep_missions.rs "fn mission_type_label(" .. "\n}" => src/deep_view.rs
 compile c19aaa2cf0df3f9b src/ui/deep_missions.rs "fn mission_urgency_badge(" .. "\n}" => src/deep_view.rs
 compile 53276dd44e80145c src/ui/deep_missions.rs "fn quality_display_color(" .. "\n}" => src/deep_view.rs
@@ -47,7 +47,6 @@ compile a43a8eb01714110d src/ui/deep_roster.rs "fn injury_status_display(" .. "\
 compile 51d6bdfd8de62532 src/ui/deep_roster.rs "let best_same_arch =" .. "if let Some(best)" => src/deep_view.rs
 compile 5ee5d8770471867c src/ui/deep_roster.rs "let recruit_total =" .. "put_text(" => src/deep_view.rs
 compile 4bc1092c0be02ef4 src/ui/deep_roster.rs "let refresh_secs =" .. "let capacity_color" => src/deep_view.rs
-compile b00d1d43a9c44a72 src/ui/deep_scene.rs "let flavor = match *level" .. "lines.push(" => src/deep_view.rs
 compile 482325421c479734 src/ui/deep_shared.rs "fn format_hours(" .. "\n}" => src/deep_view.rs
 compile f48c35d64e8488cf src/ui/fishing_scene.rs "struct LeviathanEncounterData {" .. "/// Renders the Storm Leviathan encounter modal." => src/decision_view.rs
 compile 5a645fff5c5988ec src/ui/haven_scene.rs "const OPEN_FX_MS:" .. ";" => src/haven_view.rs
@@ -71,7 +70,7 @@ compile 1f707c5072939816 src/ui/soulforge_effects.rs "let shake_offset:" .. "let
 compile da5435d837db9508 src/ui/soulforge_effects.rs "let strike_ticks:" .. "let anvil_rgb" => src/forge_view.rs
 compile ae9b7b8deb496722 src/ui/soulforge_effects.rs "let title_color = if " .. " {" => src/forge_view.rs
 compile dc71b9b5a12fbb85 src/ui/soulforge_slots.rs "let flavor_lines =" .. "let pulse_t =" => src/forge_view.rs
-compile 533e270f98e7f860 src/ui/stats_panel.rs "fn zone_gate_hint(" .. "/// Returns the icon of the highest unlocked zone completion achievement" => src/journal.rs
+compile ff4de813ad0d65d2 src/ui/stats_panel.rs "fn zone_gate_hint(" .. "/// Returns the icon of the highest unlocked zone completion achievement" => src/journal.rs
 compile 6a9c58fade7ad68d src/ui/stats_panel.rs "let fracture_cap = game_state.cached_fracture_zone_cap;" .. "let ratio = if max_zone > 0" => src/journal.rs
 compile 16a86f2f01cdb0a1 src/ui/stats_prestige.rs "fn to_roman(" .. "/// Draws the unified Deep panel" => src/decision_view.rs, src/journal.rs
 compile 682fc6d8dd5f410b src/ui/stormglass_scene.rs "const INVOKE_PHASE1_END_MS:" .. "/// Temporal-tech accent" => src/exchange_view.rs
@@ -93,7 +92,7 @@ compile 0558854bd366447e src/ui/stormglass_scene.rs "match exchange_ui.selected_
 mirror cea6db2004f977b8 build.rs "fn main() {" .. "\n}" => Presentation/build.rs main
 mirror 1384fa4ce605b875 src/achievements/persistence.rs "pub fn achievements_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror 8a946042bf78471b src/challenges/flappy/logic.rs "let half_gap = game.pipe_gap" .. "handle_collision(game);" => src/boards.rs view
-mirror 5e9db3fccdaedbfb src/challenges/mod.rs "pub fn apply_challenge_rewards(" .. "\n}" => src/boards.rs prize, src/receipt.rs Pending::settled
+mirror e5013b44ef6f0527 src/challenges/mod.rs "pub fn apply_challenge_rewards(" .. "\n}" => src/boards.rs prize, src/receipt.rs Pending::settled
 mirror a9cfc0ae11d11e2d src/character/manager.rs "pub(super) struct CharacterSaveData {" .. "\n}" => src/cli_save/validation.rs hero
 mirror e299fc30146406de src/character/persistence.rs "pub(super) fn load_character_header(" .. "\n    }" => src/cli_save/validation.rs hero
 mirror 1abb942d40aea136 src/combat/orchestration.rs "// Attack speed multiplier: higher = faster attacks" .. "let enemy_interval" => src/combat_view.rs interval
@@ -101,17 +100,17 @@ mirror 641fee347c327e6b src/core/paths.rs "pub fn get_quest_dir(" .. "\n}" => Pr
 mirror 65e6b39f2a97336c src/core/tick_stages.rs "attack_speed_percent: state.cached_god_item_bonuses.attack_speed_percent" .. "regen_reduction_percent:" => src/combat_view.rs interval
 mirror 2546b11749470f11 src/deep/persistence.rs "pub fn deep_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror b05c3ba53a81a62b src/enhancement/persistence.rs "pub fn enhancement_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
-mirror 119bd8eccb93ec8c src/fishing/logic.rs "// Special message for Storm Leviathan" .. "// Start casting again for next fish" => src/lib.rs Session::render
+mirror a1bdb621876d0733 src/fishing/logic.rs "// Special message for Storm Leviathan" .. "// Start casting again for next fish" => src/lib.rs Session::render
 mirror 0468e09123aa5b3f src/haven/logic.rs "pub fn haven_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror 3ab23f0555b710d4 src/input/deep_input.rs "// ── Promotion confirmation mode ──" .. "deep_ui.promotion_pending = false;" => src/deep_view.rs roster, src/deep_view.rs promotion_panel
 mirror 8e43093560bb8d6d src/input/minigame_input.rs "match state.game_over_shown_at {" .. "if let Some(ref mut minigame)" => src/receipt.rs Pending::before
-mirror 5c91702b733531a9 src/input/mod.rs "// 2. Haven screen (blocks other input when open)" .. "handle_base_game(" => src/pointer.rs Session::cursors
+mirror 1cf27e305284c99e src/input/mod.rs "// 2. Haven screen (blocks other input when open)" .. "handle_base_game(" => src/pointer.rs Session::cursors
 mirror 84fe1f961e5ffe2d src/input/mod.rs "KeyCode::Char('w') | KeyCode::Char('W') => {" .. "_ => InputResult::Continue," => src/profiles.rs Session::profile_input, src/profiles.rs Session::show_report
 mirror 4e80c8a8fee2cace src/input/mod.rs "fn handle_bug_report_overlay(" .. "\n}" => src/profiles.rs Session::profile_input
 mirror b5dbc1928a966efc src/input/stormglass_input.rs "fn handle_invoke_trial_confirm(" .. "\n}" => src/exchange_view.rs trial_offer
 mirror 38fa78d5e429d0c5 src/input/stormglass_input.rs "fn handle_storm_lure_confirm(" .. "\n}" => src/exchange_view.rs exchange_page
 mirror f509e4ab317521c1 src/loom/logic.rs "fn deduct_from_resource_buffer(" .. "\n}" => src/loom_view.rs payment
-mirror e354335ebf732fb8 src/loom/persistence.rs "pub fn load_loom_from_path(" .. "\n}" => src/cli_save/validation.rs loom
+mirror 572ef3830725c07e src/loom/persistence.rs "pub fn load_loom_from_path(" .. "\n}" => src/cli_save/validation.rs loom
 mirror 31a6d384c8c81151 src/loom/persistence.rs "pub fn loom_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror 0f824bb9a467be9c src/main.rs "// Auto-save every 30 seconds" .. "// Periodic update check" => src/controls.rs Session::autosave_if_due
 mirror 715bcfb31ca6e91f src/main.rs "// Chrono Surge summary: any key dismisses" .. "// Run all remaining ticks headlessly" => src/controls.rs Session::input
@@ -119,29 +118,28 @@ mirror aeef946e10f6b148 src/main.rs "// Detect process suspension" .. "// ──
 mirror 6bc7ad449aadccae src/main.rs "// Drain available events." .. "// Chrono Surge summary: any key dismisses" => src/lib.rs Session::process_input
 mirror afff6d2fbbe4d11e src/main.rs "// Flappy Bird real-time tick" .. "// Detect process suspension" => src/controls.rs Session::realtime, src/lib.rs Session::process_input
 mirror 88b667ce01f0ca4e src/main.rs "// Game tick every 100ms" .. "// Queue discovery/encounter overlays" => src/lib.rs Session::step, src/lib.rs Session::tick_game, src/controls.rs Session::finish_tick, src/controls.rs Screens::blocking
-mirror c98ca40bd8bd0fcc src/main.rs "// If no characters exist, go straight to creation first" .. "// Main loop: splash screen" => src/profiles.rs Session::to_select, src/profiles.rs Lobby::edit
-mirror 7ca9b63f493bb440 src/main.rs "// Load account-level Haven state" .. "// Auto-fetch from cloud on launch" => src/profiles.rs Session::load_account
+mirror 7ca9b63f493bb440 src/main.rs "// Load account-level Haven state" .. "// Screen state variables" => src/profiles.rs Session::load_account
 mirror c9529c157077a507 src/main.rs "// Track prestige/fishing rank before input to detect changes" .. "// Handle Time Vault actions before routing" => src/controls.rs Session::input
 mirror 180b37ae8cf43918 src/main.rs "// ── Chrono Surge: batched tick execution" .. "// Game tick every 100ms" => src/controls.rs Session::advance_surge, src/lib.rs Session::step
-mirror fc73227cf74a6f71 src/main.rs "StartupSplashResult::GoToCreation => {" .. "StartupSplashResult::LoadCharacter {" => src/profiles.rs Session::edit_name
-mirror f568a854dcf1dee7 src/main.rs "let mut game_ctx = main_helpers::game_context::GameContext {" .. "draw_game_overlays(" => src/controls.rs Session::context, src/controls.rs Session::panel
-mirror 9bcafa08f5054f1f src/main_helpers/character_screens.rs "pub fn handle_creation_frame(" .. "\n}" => src/profiles.rs editing, src/profiles.rs Lobby::edit
+mirror 88bbea7577339d3c src/main.rs "StartupSplashResult::GoToCreation => {" .. "StartupSplashResult::LoadCharacter {" => src/profiles.rs Session::edit_name
+mirror 790ce1f5170bbb17 src/main.rs "let mut game_ctx = main_helpers::game_context::GameContext {" .. "draw_game_overlays(" => src/controls.rs Session::context, src/controls.rs Session::panel
+mirror 99bf98069626b061 src/main_helpers/character_screens.rs "pub fn handle_creation_frame(" .. "\n}" => src/profiles.rs editing, src/profiles.rs Lobby::edit
 mirror 76803cb67dfe31ea src/main_helpers/character_screens.rs "pub fn handle_delete_frame(" .. "\n}" => src/profiles.rs editing, src/profiles.rs Lobby::edit
 mirror ae1c408f7e227250 src/main_helpers/character_screens.rs "pub fn handle_rename_frame(" .. "\n}" => src/profiles.rs editing, src/profiles.rs Lobby::edit
 mirror d58e6d53f0e4d240 src/main_helpers/input_routing.rs "pub fn route_game_input(" .. "\n}" => src/controls.rs Session::input
 mirror f644c333da12955b src/main_helpers/persistence.rs "pub fn save_files(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror 5c34605a75e5f07b src/main_helpers/update.rs "// Achievement browser blocks other input" .. "// Normal key dispatch" => src/profiles.rs Session::profile_input
-mirror f481cac1b180835c src/main_helpers/update.rs "// Normal key dispatch" .. "StartupKeyAction::OpenTimeVault => {" => src/profiles.rs Session::select_input, src/profiles.rs Session::profile_input
+mirror a50b502fe57379d5 src/main_helpers/update.rs "// Normal key dispatch" .. "StartupKeyAction::OpenTimeVault => {" => src/profiles.rs Session::select_input, src/profiles.rs Session::profile_input
 mirror 7dc6f4a9b31f729e src/main_helpers/update.rs "fn startup_key_action(" .. "\n}" => src/profiles.rs Session::profile_input, src/profiles.rs Session::select_input
 mirror f615e4d11e19eca5 src/ui/achievement_details.rs "fn build_stats_left_lines(" .. "\n}" => src/achievements_view.rs statistics
 mirror aebb49907603e1d4 src/ui/achievement_details.rs "fn build_stats_right_lines(" .. "\n}" => src/achievements_view.rs ZONES, src/achievements_view.rs GAMES, src/achievements_view.rs stats_max_scroll
 mirror 1f06bd6181796fad src/ui/deep_results.rs "// Progress bar toward next level" .. "let bar_width" => src/deep_view.rs report
-mirror 4aaf7d7a1e34508a src/ui/deep_scene.rs "// Help panel overlay ([?] toggle)" .. "\n}" => src/deep_view.rs view
+mirror cff9d7048afd1728 src/ui/deep_scene.rs "// Help panel overlay ([?] toggle)" .. "\n}" => src/deep_view.rs view
 mirror dad45b8b2d541d8c src/ui/loom_scene.rs "let build_active = ui.build.is_some();" .. "// Refresh graph data before rendering." => src/loom_view.rs recipe_bounds
 mirror fffdc59e23dac5fa src/ui/mod.rs "fn draw_status_strip_combat(" .. "\n}" => src/combat_view.rs strip
-mirror b4e5f5c49539377a src/ui/mod.rs "fn draw_status_strip_table(" .. "\n}" => src/combat_view.rs strip
+mirror 40bead383736d84a src/ui/mod.rs "fn draw_status_strip_table(" .. "\n}" => src/combat_view.rs strip
 mirror 71b77a019c42e988 src/ui/stats_equipment.rs "let slot_order = [" .. "];" => src/lib.rs GEAR_SLOTS
 mirror f84cb6857e561eaf src/ui/stats_panel.rs "fn prestige_unlock_names(" .. "\n}" => src/journal.rs prestige_unlocks
 mirror 81e0478eeacd19e0 src/ui/stats_prestige.rs "fn build_leviathan_tracker_line(" .. "\n}" => src/journal.rs Session::fishing_view
-mirror c402e97c4213e5a6 src/zones/access.rs "pub fn sync_account_zone_unlocks(" .. "\n}" => src/journal.rs Session::frontier
-mirror 12826053b026327d src/zones/boss_defeat.rs "pub fn on_boss_defeated_with_cap(" .. "\n    }" => src/journal.rs Session::frontier
+mirror 1b8e1c927a35bb4c src/zones/access.rs "pub fn sync_account_zone_unlocks(" .. "\n}" => src/journal.rs Session::frontier
+mirror a0441cc281e81b6d src/zones/boss_defeat.rs "pub fn on_boss_defeated_with_cap(" .. "\n    }" => src/journal.rs Session::frontier

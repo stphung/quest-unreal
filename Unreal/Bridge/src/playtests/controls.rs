@@ -58,7 +58,10 @@ fn action_challenges_require_launch_and_confirmation_to_forfeit() {
                 let mut p=Play::enter(&Kind::$kind,0);
                 p.tap("Escape",1);
                 let Game::$kind(g)=p.game() else {unreachable!()};
-                assert!(g.waiting_to_start && !g.forfeit_pending);
+                assert!(g.waiting_to_start && g.forfeit_pending && !p.done());
+                p.tap("SpaceBar",1);
+                let Game::$kind(g)=p.game() else {unreachable!()};
+                assert!(g.waiting_to_start && !g.forfeit_pending, "staying must not start the board");
                 p.tap("SpaceBar",4);
                 p.tap("Escape",1);
                 let Game::$kind(g)=p.game() else {unreachable!()};
@@ -131,11 +134,11 @@ fn chess_esc_cancels_selection_before_offering_to_forfeit() {
         p.key(key);
     }
     p.wait_for_ai();
-    let before = crate::boards::view(&p.s.state).unwrap();
+    let before = p.s.board().unwrap();
     assert_eq!(before["count"], 2);
     p.key("Escape");
     p.key("Escape");
-    let after = crate::boards::view(&p.s.state).unwrap();
+    let after = p.s.board().unwrap();
     assert_eq!(after["outcome"], "Loss");
     assert_eq!(after["pieces"], before["pieces"]);
 }
@@ -148,11 +151,14 @@ fn bird(p: &Play) -> &quest::challenges::FlappyBirdGame {
 }
 
 #[test]
-fn skyward_waits_then_pauses_for_forfeit_and_consumes_a_retry_on_collision() {
+fn skyward_waits_then_pauses_for_forfeit_and_consumes_a_life_on_collision() {
     let mut p = Play::enter(&Kind::FlappyBird, 0);
     p.tap("Escape", 10);
-    assert!(bird(&p).waiting_to_start && !bird(&p).forfeit_pending);
+    assert!(bird(&p).waiting_to_start && bird(&p).forfeit_pending);
     assert_eq!(bird(&p).tick_count, 0);
+    // The key that keeps the game must not start it as well.
+    p.tap("SpaceBar", 10);
+    assert!(bird(&p).waiting_to_start && !bird(&p).forfeit_pending);
     p.tap("SpaceBar", 4);
     assert!(!bird(&p).waiting_to_start);
     let at = bird(&p).tick_count;
@@ -168,15 +174,15 @@ fn skyward_waits_then_pauses_for_forfeit_and_consumes_a_retry_on_collision() {
 }
 
 #[test]
-#[ignore = "use all retries, then wait for the real result cooldown"]
-fn exhausted_retries_never_pay_a_reward() {
+#[ignore = "use all lives, then wait for the real result cooldown"]
+fn exhausted_lives_never_pay_a_reward() {
     let mut p = Play::enter(&Kind::FlappyBird, 0);
     p.frames(10);
-    for retries in (0..=bird(&p).lives).rev() {
+    for lives in (1..=bird(&p).lives).rev() {
         assert!(bird(&p).waiting_to_start);
-        assert_eq!(bird(&p).lives, retries);
+        assert_eq!(bird(&p).lives, lives);
         p.tap("SpaceBar", 60);
-        assert_eq!(p.done(), retries == 0);
+        assert_eq!(p.done(), lives == 1);
     }
     assert_eq!(bird(&p).lives, 0);
     p.frames(30);
@@ -439,7 +445,7 @@ fn shrine_highlight_and_last_move_match_the_lenses() {
     p.frames(12);
     for moves in 1..=limit {
         p.tap("SpaceBar", 13);
-        let v = crate::boards::view(&p.s.state).unwrap();
+        let v = p.s.board().unwrap();
         assert_eq!(v["moves"], moves);
         assert_eq!(v["limit"], limit);
         assert_eq!(v["forfeit"], false);
@@ -466,7 +472,7 @@ fn shrine_highlight_and_last_move_match_the_lenses() {
 fn shard_slide_ignores_arrows_and_spawns_only_when_it_lands() {
     use quest::challenges::shard_fusion::{FLASH_TICKS, SLIDE_TICKS};
     let mut p = Play::enter(&Kind::ShardFusion, 0);
-    let view = |p: &Play| crate::boards::view(&p.s.state).unwrap();
+    let view = |p: &Play| p.s.board().unwrap();
     let mut review = TrialReview::default();
     let open = review.shot("FusionOpen", &mut p.s);
     let slide = |p: &mut Play| {
@@ -527,7 +533,7 @@ fn strategy_cursor_prompts_match_real_selections_and_rejections() {
     let blocked = review.shot("ChessBlocked", &mut p.s);
     assert_eq!(blocked["canSelect"], false);
     p.key("Enter");
-    assert_eq!(crate::boards::view(&p.s.state).unwrap(), blocked);
+    assert_eq!(p.s.board().unwrap(), blocked);
     p.key("Up");
     p.key("Enter");
     let picked = review.shot("ChessPicked", &mut p.s);
@@ -543,7 +549,7 @@ fn strategy_cursor_prompts_match_real_selections_and_rejections() {
     assert_eq!(locked["selected"], next["cursor"]);
     assert_eq!(locked["canSelect"], false);
     p.key("Enter");
-    assert_eq!(crate::boards::view(&p.s.state).unwrap(), locked);
+    assert_eq!(p.s.board().unwrap(), locked);
     for key in ["Up", "Up"] {
         p.key(key);
     }
@@ -586,7 +592,7 @@ fn strategy_occupied_points_do_not_place_another_stone() {
             assert_eq!(occupied["legal"], false);
         }
         p.key("Enter");
-        assert_eq!(crate::boards::view(&p.s.state).unwrap(), occupied);
+        assert_eq!(p.s.board().unwrap(), occupied);
         p.key("Escape");
         p.key("Escape");
         let loss = review.shot(&format!("{name}Conceded"), &mut p.s);
@@ -759,24 +765,25 @@ fn notices_preserve_the_live_round_and_exact_input_priority() {
         let pending = review.shot(&format!("{kind:?}Concede"), &mut p.s);
         assert_eq!(pending["forfeit"], true);
         p.key("Enter");
+        let mut stayed = pending.clone();
+        stayed["forfeit"] = false.into();
+        assert_eq!(p.s.panel()["board"], stayed, "staying also played a move");
+        p.key("Enter");
         if let Game::Chess(g) = p.game() {
-            assert!(g.selected_square.is_some() && g.forfeit_pending);
+            assert!(g.selected_square.is_some());
             p.key("Up");
             p.key("Enter");
         }
         let next = review.shot(&format!("{kind:?}Reply"), &mut p.s);
         assert_eq!(next["ai"], true);
-        assert_eq!(next["forfeit"], true);
         assert_ne!(next["pieces"], pending["pieces"]);
-        p.key("SpaceBar");
+        p.key("Escape");
         assert_eq!(
             p.s.panel()["board"]["forfeit"],
-            true,
+            false,
             "AI still has the turn"
         );
         p.wait_for_ai();
-        p.key("SpaceBar");
-        assert_eq!(p.s.panel()["board"]["forfeit"], false);
         p.key("Escape");
         p.key("Escape");
         let loss = review.shot(&format!("{kind:?}Forfeit"), &mut p.s);
@@ -789,8 +796,8 @@ fn notices_preserve_the_live_round_and_exact_input_priority() {
         );
     }
     for (kind, label) in [
-        (Kind::FlappyBird, "SkyRetries"),
-        (Kind::Jezzball, "ContainmentRetries"),
+        (Kind::FlappyBird, "SkyLives"),
+        (Kind::Jezzball, "ContainmentLives"),
     ] {
         let mut s = Session::new();
         s.state
@@ -800,7 +807,7 @@ fn notices_preserve_the_live_round_and_exact_input_priority() {
         s.input("Enter");
         let menu = review.shot(label, &mut s);
         for tier in menu["tiers"].as_array().unwrap() {
-            assert!(tier["extra"].as_str().unwrap().contains("3 retries"));
+            assert!(tier["extra"].as_str().unwrap().contains("3 lives"));
         }
     }
     review.publish("TrialDetails");
@@ -932,6 +939,10 @@ fn effective_rewards_match_the_actual_claim() {
             // tablet via the real invitation and solve it using public clues.
             s.state.fishing.rank = rank;
             s.state.stormglass_discovered = glass;
+            // Ranks above 30 need the last tier of the Fishing Dock.
+            s.haven
+                .rooms
+                .insert(quest::haven::HavenRoomId::FishingDock, 4);
             if label == "Near" {
                 open_paid_trial(&mut s, "Rune");
             } else {

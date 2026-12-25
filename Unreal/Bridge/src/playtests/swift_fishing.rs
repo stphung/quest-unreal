@@ -190,8 +190,9 @@ fn swift_fishing_keeps_pairs_through_arrival_recast_and_departure() {
 #[test]
 #[ignore = "play a complete fast pond twice and compare live awards with the book open"]
 fn angler_book_closes_immediately_before_the_first_trail_blow() {
-    let seed = 179;
-    let plain = encounter(seed, true).expect("a quick two-reel pond");
+    let (seed, plain) = (0..10_000)
+        .find_map(|seed| Some((seed, encounter(seed, true)?)))
+        .expect("a quick two-reel pond");
     let final_pair = plain
         .values()
         .rposition(|f| !f["catches"].as_array().unwrap().is_empty())

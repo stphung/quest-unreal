@@ -659,8 +659,8 @@ fn vault(s: &mut Session, v: &mut Views) {
     assert_eq!(s.deep.session.warband_marks, old_deep.session.warband_marks);
     assert_eq!(s.deep.session.roster.len(), old_deep.session.roster.len());
     s.input("D");
-    shot(s, v, "DeepFarewell");
-    keys(s, "Enter Escape");
+    shot(s, v, "DeepAfterPrestige");
+    keys(s, "Escape");
     let resumed = load();
     assert_eq!(resumed.haven.last_vault_selections, keep);
     assert_eq!(resumed.state.prestige_rank, old_rank + 1);

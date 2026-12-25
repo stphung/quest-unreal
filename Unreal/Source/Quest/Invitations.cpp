@@ -276,9 +276,7 @@ void Board::Selection()
                 Light({625, Mid}, 191, 45, A(Sun, .08 + Rise * .1));
             }
             Pick(TEXT("tiers"), I, 0, 505, Mid - Space * .44, W, Space * .88);
-            FString Extra = Option->GetStringField(TEXT("extra"));
-            if (ID == TEXT("FlappyBird") || ID == TEXT("Jezzball"))
-                Extra.ReplaceInline(TEXT(" lives"), TEXT(" retries")); // Earlier replay snapshots.
+            const FString Extra = Option->GetStringField(TEXT("extra"));
             Text(Option->GetStringField(TEXT("name")), 618, Mid - (Extra.IsEmpty() ? 0 : 14), 24, Hue, false,
                  true, 277);
             Text(Extra, 618, Mid + 16, 17, Mute, false, false, 357);

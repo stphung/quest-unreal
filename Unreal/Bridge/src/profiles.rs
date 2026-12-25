@@ -57,9 +57,9 @@ pub(crate) struct Lobby {
     page: Page,
     // The choice on the creation page. Nothing is written until Submit.
     figure: Figure,
-    // Only the mandatory first-launch editor exits the game on Escape.
-    // Opening it later from the roster (even after deleting the last
-    // character) returns to that roster, like the original startup loop.
+    // Only the mandatory first-launch editor exits the game on Escape. The
+    // terminal opens its start screen there instead, to offer a cloud restore.
+    // Opening the editor later from the roster returns to that roster.
     first_launch: bool,
     pub(crate) warning: String,
     pub(crate) notice: String,
@@ -69,6 +69,9 @@ impl Lobby {
     fn new(manager: &CharacterManager, figures: &Figures, index: usize) -> Option<Self> {
         let heroes = manager.list_characters().ok()?;
         let cards = heroes.iter().map(|h| {
+            // Quest's list carries only the header. The preview also needs the gear.
+            let kit = (!h.is_corrupted).then(|| manager.load_character(&h.filename).ok()).flatten();
+            let (gear, sigils) = kit.map(|s| (s.equipment, s.storm_sigils)).unwrap_or_default();
             let saved = quest::chrono::DateTime::from_timestamp(h.last_save_time, 0)
                 .filter(|_| h.last_save_time > 0 && !h.is_corrupted)
                 .map(|stamp| stamp.with_timezone(&quest::chrono::Local).format("%b %-d, %Y  %H:%M").to_string())
@@ -77,10 +80,10 @@ impl Lobby {
                 "name":h.character_name,"file":h.filename, "level":h.character_level,"rank":h.prestige_rank,
                 "ascension":h.ascension_level, "time":h.play_time_seconds,"damaged":h.is_corrupted,
                 "class":character::get_adventurer_rank(h.character_level),
-                "equipment":crate::equipment_view(&h.equipment),
+                "equipment":crate::equipment_view(&gear),
                 "figure":figures.of(&h.character_id).name(),
-                "saved":saved, "equipped":h.equipment.iter_equipped().count(),
-                "sigils":h.storm_sigils.sigils.iter().flatten().count()
+                "saved":saved, "equipped":gear.iter_equipped().count(),
+                "sigils":sigils.sigils.iter().flatten().count()
             })
         }).collect();
         let mut select = CharacterSelectScreen::new();
@@ -428,9 +431,7 @@ impl Session {
         let create = matches!(code, KeyCode::Char('n' | 'N'))
             || code == KeyCode::Enter && index == lobby.heroes.len();
         if create && lobby.can_create() {
-            let mut page = CharacterCreationScreen::new();
-            page.has_existing_characters = !lobby.heroes.is_empty();
-            lobby.page = Page::Create(page);
+            lobby.page = Page::Create(CharacterCreationScreen::new());
             lobby.figure = Figure::default();
             return;
         }
@@ -610,19 +611,16 @@ impl Lobby {
     fn edit(&mut self, code: KeyCode, manager: &CharacterManager, quit: &mut bool) -> bool {
         let index = self.select.selected_index;
         match &mut self.page {
-            Page::Create(page) => match process_creation_input(
-                page,
-                editing!(code, CreationInput),
-                manager,
-                !self.heroes.is_empty(),
-            ) {
-                CreationResult::Quit if self.first_launch => {
-                    *quit = true;
-                    false
+            Page::Create(page) => {
+                match process_creation_input(page, editing!(code, CreationInput), manager) {
+                    CreationResult::Cancelled if self.first_launch => {
+                        *quit = true;
+                        false
+                    }
+                    CreationResult::Created | CreationResult::Cancelled => true,
+                    _ => false,
                 }
-                CreationResult::Created | CreationResult::Cancelled | CreationResult::Quit => true,
-                _ => false,
-            },
+            }
             Page::Rename(page) => matches!(
                 process_rename_input(
                     page,

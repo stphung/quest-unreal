@@ -399,7 +399,7 @@ impl Session {
             "hp": c.player_current_hp, "maxHP": c.player_max_hp,
             "encounter":self.encounter, "enemy": e.map_or("", |v| v.name.as_str()),
             "life": e.map_or(0, |v| v.current_hp), "maxLife": e.map_or(0, |v| v.max_hp),
-            "boss": z.fighting_boss, "kills": z.kills_in_subzone, "target": KILLS_FOR_BOSS,
+            "boss": s.is_fighting_subzone_boss(), "kills": z.kills_in_subzone, "target": KILLS_FOR_BOSS,
             "zone": zone.name, "place": sub.name, "guardian": sub.boss.name,
             "next":zone.subzones.get(sub.id as usize).map(|next|next.name).unwrap_or(""),
             "sceneColor":u32::from_be_bytes([0,r,g,b]),"fish":fish,"catches":catches,"dungeon":dungeon,"panel":panel,

@@ -134,7 +134,7 @@ fn positions_that_take_many_moves() {
 }
 
 #[test]
-fn a_company_lost_to_prestige() {
+fn a_company_that_is_building() {
     let mut s = Session::new();
     s.deep = fixtures::deep_state_active(quest::chrono::Utc::now());
     let mission = &mut s.deep.session.active_missions[0];
@@ -142,9 +142,6 @@ fn a_company_lost_to_prestige() {
     let shown = press(&mut s, &["Text:d", "Right"]);
     let rows = shown["panel"]["deep"]["rows"].as_array().unwrap();
     assert!(rows.iter().any(|row| row["kind"] == "BLD"), "{rows:?}");
-    s.ui.deep.farewell_mercs = vec![("Nia".into(), 7, 12)];
-    let shown = press(&mut s, &["Up"]);
-    assert_eq!(shown["panel"]["deep"]["modal"]["kind"], "Farewell");
 }
 
 #[test]

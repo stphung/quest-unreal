@@ -95,7 +95,7 @@ impl Play {
             .expect("challenge still active")
     }
     fn board(&self) -> serde_json::Value {
-        crate::boards::view(&self.s.state).unwrap()
+        self.s.board().unwrap()
     }
     fn done(&self) -> bool {
         self.game().has_game_result()
@@ -206,9 +206,10 @@ impl Play {
             quest::core::xp_for_next_level(x.character_level.max(1)) * (reward.stormglass / 10)
                 / 100
         };
+        let cap = quest::fishing::get_max_fishing_rank(s.haven.fishing_rank_bonus());
         let expected = (
             x.prestige_rank + reward.prestige_ranks,
-            (x.fishing.rank + reward.fishing_ranks).min(MAX_FISHING_RANK),
+            (x.fishing.rank + reward.fishing_ranks).min(cap.max(x.fishing.rank)),
             x.stormglass
                 + if x.stormglass_discovered {
                     reward.stormglass
