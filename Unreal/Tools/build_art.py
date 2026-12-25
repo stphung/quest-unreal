@@ -6,6 +6,7 @@ result replaces an existing cache. Never load a save or write in Art/Sculpt.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from hashlib import sha256
 import json
@@ -16,6 +17,7 @@ import subprocess
 import tempfile
 import time
 
+import art_cache
 import build_figures as figures
 
 TOOLS = Path(__file__).resolve().parent
@@ -169,6 +171,12 @@ def editor(stage, log, *args):
                            "\n".join((errors or tail)[-8:]))
 
 
+def importers(models):
+    """Editors to import with. Each needs about 3 GB, and half a minute to start and stop."""
+    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
+    return max(1, min(6, int(memory // 4), figures.jobs(), models // 30))
+
+
 def staging_project(stage):
     # Only the freshly compiled module and config are needed to run the editor tools.
     shutil.copy2(ROOT / "Quest.uproject", stage)
@@ -183,26 +191,26 @@ def staging_project(stage):
 def generate(stage, dirty):
     art = stage / "Art"
     surfaces = art / "Surfaces"
-    surfaces.mkdir(parents=True)
+    surfaces.mkdir(parents=True, exist_ok=True)
     sculpts = art / "Sculpt"
-    sculpts.mkdir()
-    for group in figures.GROUPS:
-        if group not in dirty:
-            continue
+    sculpts.mkdir(exist_ok=True)
+
+    def sculpt(group):
         print(f"Generating {group} in Blender…", flush=True)
         output = stage / "Figures" / group
-        log = CACHE / (group + ".log")
-        figures.build(TOOLS, output, BLENDER, group, log=log)
+        figures.build(TOOLS, output, BLENDER, group, log=CACHE / (group + ".log"))
         for path in output.iterdir():
             path.rename(sculpts / path.name)
-    if "Paint" in dirty:
+
+    def paint():
         print("Painting the terrain and sunlight maps…", flush=True)
         for cpp, image in PAINT.items():
             exe = stage / Path(cpp).stem
             subprocess.run([COMPILER, "-std=c++17", "-O2", "-ffp-contract=off",
                             TOOLS / cpp, "-o", exe], check=True)
             subprocess.run([exe, surfaces / image], check=True)
-    if "Armory" in dirty:
+
+    def armory():
         print("Exporting equipped items and rendering inventory portraits…", flush=True)
         editor(stage, CACHE / "armory.log", "-game", "-QuestArmory")
         with (CACHE / "portraits.log").open("w") as log:
@@ -211,18 +219,26 @@ def generate(stage, dirty):
                             "--", stage / "Saved/Armory", surfaces / "Armory.png"],
                            check=True, stdout=log, stderr=subprocess.STDOUT)
 
+    # None of these reads what another one makes.
+    work = [lambda group=group: sculpt(group) for group in figures.GROUPS if group in dirty]
+    work += [make for name, make in (("Paint", paint), ("Armory", armory)) if name in dirty]
+    together(work)
+
+
+def together(work):
+    """Run every job at once, then raise the first failure."""
+    if work:
+        with ThreadPoolExecutor(len(work)) as pool:
+            for job in [pool.submit(make) for make in work]:
+                job.result()
+
 
 def import_assets(stage, dirty):
-    """Populate the clean import project only with source inputs needed for this pass."""
+    """Populate clean import projects only with source inputs needed for this pass."""
     selected = set()
     for group in figures.GROUPS:
         for path in dirty.get("Import " + group, ()):
-            name = path.stem.removesuffix("_Skeleton")
-            selected.add(name)
-            src = ART / "Sculpt" / (name + ".fbx")
-            target = staged(stage, src)
-            if not target.exists():
-                shutil.copyfile(ROOT / src, target)
+            selected.add(path.stem.removesuffix("_Skeleton"))
     surfaces = "Materials" in dirty
     if surfaces:
         for name in (*PAINT.values(), "Armory.png"):
@@ -234,14 +250,37 @@ def import_assets(stage, dirty):
         return
     print(f"Importing {len(selected)} models" + (" and rebuilding materials" if surfaces else "") +
           " in a clean Unreal project…", flush=True)
-    request = {"models": sorted(selected), "surfaces": surfaces}
-    (stage / "Tools/request.json").write_text(json.dumps(request))
-    # The Mac launcher quotes arguments containing spaces. Passing literal
-    # quote characters too makes Unreal parse an empty -script value.
-    editor(stage, CACHE / "import.log", "-run=pythonscript",
-           "-script=" + str(stage / "Tools/import_generated.py"))
-    if not (stage / "Tools/complete").is_file():
-        raise RuntimeError(f"Unreal did not finish the import. See {CACHE / 'import.log'}")
+    models, count = sorted(selected), importers(len(selected))
+
+    def run(part):
+        # Two editors cannot share a project. The first one uses the stage.
+        project = stage / f"Import-{part}" if part else stage
+        if part:
+            project.mkdir()
+            staging_project(project)
+        chosen = models[part::count]
+        for name in chosen:
+            fbx = ART / "Sculpt" / (name + ".fbx")
+            target = staged(project, fbx)
+            if not target.exists():
+                made = staged(stage, fbx)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(made if made.exists() else ROOT / fbx, target)
+        (project / "Tools/request.json").write_text(json.dumps(
+            {"models": chosen, "surfaces": surfaces and not part}))
+        log = CACHE / (f"import-{part}.log" if part else "import.log")
+        # The Mac launcher quotes arguments containing spaces. Passing literal
+        # quote characters too makes Unreal parse an empty -script value.
+        editor(project, log, "-run=pythonscript", "-script=" + str(project / "Tools/import_generated.py"))
+        if not (project / "Tools/complete").is_file():
+            raise RuntimeError(f"Unreal did not finish the import. See {log}")
+        if part:
+            for path in (path for name in chosen for path in packages(name)):
+                target = staged(stage, path)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                staged(project, path).replace(target)
+
+    together([lambda part=part: run(part) for part in range(count)])
 
 
 def staged(stage, path):
@@ -339,6 +378,8 @@ def build(*, verify=False, force=False):
     if not dirty:
         print(f"Art {'verified' if verify else 'up to date'} · {len(figures.names(TOOLS))} meshes, "
               f"{len(SURFACES)} materials and textures.")
+        for step in steps:
+            art_cache.store(step, ROOT, previous[step.name]["files"])
         return
     print("Art to build · " + ", ".join(dirty), flush=True)
     if verify:
@@ -347,13 +388,24 @@ def build(*, verify=False, force=False):
     with tempfile.TemporaryDirectory(prefix="Build-", dir=CACHE) as tmp:
         stage = Path(tmp)
         staging_project(stage)
-        generate(stage, dirty)
-        import_assets(stage, dirty)
+        wanted = [step for step in steps if step.name in dirty]
+        with ThreadPoolExecutor(len(wanted)) as pool:
+            found = list(pool.map(lambda step: not force and art_cache.restore(
+                step, lambda path: staged(stage, path)), wanted))
+        shared = {step.name for step, ready in zip(wanted, found) if ready}
+        if shared:
+            print("Already built on this computer · " + ", ".join(s.name for s in wanted if s.name in shared), flush=True)
+        missing = {name: paths for name, paths in dirty.items() if name not in shared}
+        generate(stage, missing)
+        import_assets(stage, missing)
         # A file changed while Blender was running must never be silently lost.
         if (list(recipes(*tools())) != steps or snapshot(steps) != baseline
                 or load_manifest() != previous):
             raise RuntimeError("Art or inputs changed while building. Please retry.")
         publish(stage, steps, dirty, previous, preserve)
+    published = load_manifest()
+    for step in steps:
+        art_cache.store(step, ROOT, published[step.name]["files"])
     print(f"Built local art in {time.monotonic() - start:.1f}s.")
 
 

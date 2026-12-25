@@ -30,20 +30,21 @@ The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generator
 | Materials and textures | [surface builder](Tools/import_surfaces.py), material scripts and `.ush` shaders | Six materials and three texture assets |
 | Level layout, lighting and animation | [Quest runtime](Source/Quest) and [render settings](Config) | Built by the game at runtime |
 
-The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
+The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. Blender uses every core, at a low priority, and up to six editors import at once. A complete rebuild took 92 seconds on a 12-core Mac mini with 24 GB of memory. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
 
 ### Local files
 
 - Open `Unreal/Saved/SourceBuild/Art/Sculpt` for the generated Blender scenes and exports. Generated paint and inventory maps are under `Unreal/Saved/SourceBuild/Art/Surfaces`.
 - Meshes and skeletons appear under `Unreal/Content/Figures` and `Unreal/Content/Legends`. The generated materials and textures sit directly under `Unreal/Content`. The font and its license remain tracked.
 - Logs and `manifest.json` are in `Unreal/Saved/SourceBuild`. The manifest records recipe versions, input hashes, tool versions and output hashes. A normal launch checks metadata first. An explicit `--built` check hashes every output.
+- Finished art is also kept in `~/Library/Caches/QuestUnreal/Art`, so another checkout or worktree with the same inputs copies it in seconds. Each file is checked again on the way out. The last four versions of each recipe stay. Set `QUEST_ART_CACHE` to use another folder. You can delete it at any time.
 - Rebuilds stage and validate outputs before installation. A newly discovered or edited generated file is moved to `Unreal/Art/Preserved/Build-…` before replacement. The older `Unreal/Art/Sculpt` and `Unreal/Art/Surfaces` folders are left alone. Preserve your own edits separately before changing branches.
 - **Never clear the whole Saved folder.** `Unreal/Saved/QuestProfiles` contains real players. Logs, recordings, build caches and local backups stay outside Git.
 
 ## Change and repair
 
 1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating either hero rebuilds the four Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is imported with its partner from the local FBX. The rest of the bestiary stays in place.
-2. For suspected corruption run `python3 -B Unreal/Tools/build_art.py --verify`. To force all art after compiling the latest project, use `python3 -B Unreal/Tools/build_art.py --force`. Keep the editor closed while replacing packages.
+2. For suspected corruption run `python3 -B Unreal/Tools/build_art.py --verify`. To build all art again without those shared copies after compiling the latest project, use `python3 -B Unreal/Tools/build_art.py --force`. Keep the editor closed while replacing packages.
 3. Check the bindings and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). Use a fresh Blender background process.
 
 ```sh
