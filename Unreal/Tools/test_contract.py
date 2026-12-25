@@ -100,6 +100,17 @@ class WordsTest(unittest.TestCase):
         self.assertEqual("", found("RoadLight.cpp", code, known=["Storm Reef"]))
 
 
+class PickTest(unittest.TestCase):
+    def test_refuses_a_list_that_rust_would_ignore(self):
+        rust = 'vec![list("crew", 0), Cursor { area: "acts" }]'
+        self.assertEqual([], list(contract.strays({"A.cpp": 'Pick(TEXT("crew"), I); Pick(TEXT("acts"), 0)'}, rust)))
+        self.assertIn('A.cpp:2: Bridge/src/pointer.rs has no list named "team"',
+                      "".join(contract.strays({"A.cpp": '\nB.Pick(TEXT("team"), I)'}, rust)))
+
+    def test_leaves_the_games_own_menu_alone(self):
+        self.assertEqual("", found("Commands.cpp", 'if (Command == TEXT("Menu:Open"))'))
+
+
 class LearnTest(unittest.TestCase):
     def test_a_frame_can_be_accepted_before_a_person_agrees_to_new_figures(self):
         done = subprocess.CompletedProcess([], 0, "")

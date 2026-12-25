@@ -21,6 +21,7 @@ from typing import NamedTuple
 
 import bridge
 import frame_check
+import targets
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGE = ROOT / "Bridge"
@@ -62,7 +63,8 @@ SCOPES: dict[str, tuple[str, ...]] = {
 }
 
 # Fields that review and capture tools add to a frame. Rust never sends them.
-STAGED = {"studyHeight", "portraitDegrees", "fitting", "hoodDown"}
+STAGED = {"studyHeight", "portraitDegrees", "fitting", "hoodDown",
+          "reviewName", "reviewMenu", "reviewPoint", "reviewPad"}
 
 # Reads of JSON that is not a frame.
 ELSEWHERE = {
@@ -98,9 +100,16 @@ COMPUTED: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("TrialTour.cpp", "Field"): WRAPPER,
 }
 # Text that Unreal itself chooses, on the left of a comparison.
-OWN_WORDS = re.compile(r"ProbeMode|KeyName|Commands|GetFName|EnvironmentVariable|\bMesh$|\bDetail$")
+OWN_WORDS = re.compile(r"ProbeMode|KeyName|Commands|GetFName|EnvironmentVariable|\bMesh$|\bDetail$|\bVerb$")
+# Commands of the game's own menu. They never reach Rust.
+OWN_COMMAND = "Menu:"
+# The list that a click stands on, in C++ and in the Rust that moves there.
+PICKED = re.compile(r'\bPick\(TEXT\("(\w+)"\)')
+PICKABLE = re.compile(r'\b(?:list|tabs|square)\("(\w+)"|\barea: "(\w+)"')
 # Variables named after one field that hold another, or nothing from Rust.
 ALIASES = {("Invitations.cpp", "id"): "kind", ("QuestSession.cpp", "mode"): None}
+
+MENUS = ("Game", "Display", "Graphics", "Audio", "Controls", "Comfort", "Keyboard", "Quit")
 
 # Each accessor, with the type it needs and the position of the field name.
 STRING, BOOL, NUMBER, INT, LIST, OBJECT, ANY = "string", "bool", "number", "int", "list", "object", "any"
@@ -318,7 +327,7 @@ def problems(fields, files, known):
                 yield (f"{file}:{read.line}: {read.accessor}({read.name}) hides which field it reads. "
                        "Use a literal, or explain it in COMPUTED in Tools/contract.py")
         for line, left, name, word in compared(file, text):
-            if not word or OWN_WORDS.search(left) or ALIASES.get((file, name), name) is None:
+            if not word or word.startswith(OWN_COMMAND) or OWN_WORDS.search(left) or ALIASES.get((file, name), name) is None:
                 continue
             name = ALIASES.get((file, name), name)
             if name in words:
@@ -326,6 +335,16 @@ def problems(fields, files, known):
                     yield f"{file}:{line}: no `{name}` is \"{word}\". Rust sends {', '.join(sorted(words[name]))}"
             elif word not in known:
                 yield f"{file}:{line}: \"{word}\" is not a name in QuestCore or the bridge"
+
+
+def strays(files, pointer):
+    """Lists that C++ lets a mouse pick from, but that Rust would ignore."""
+    known = {a or b for a, b in PICKABLE.findall(pointer)}
+    for file, text in files.items():
+        for match in PICKED.finditer(text):
+            if match[1] not in known:
+                line = text.count("\n", 0, match.start()) + 1
+                yield f"{file}:{line}: Bridge/src/pointer.rs has no list named \"{match[1]}\", so a click does nothing"
 
 
 def header():
@@ -352,6 +371,7 @@ def check():
     fields = parse(CONTRACT.read_text())
     files = sources()
     found = list(problems(fields, files, rust_words()))
+    found += strays(files, (BRIDGE / "src/pointer.rs").read_text())
     if not HEADER.is_file() or HEADER.read_text() != header():
         found.append(f"{HEADER.name} does not match frame.contract and Bridge/src/lib.rs. "
                      "Run python3 -B Unreal/Tools/contract.py accept")
@@ -400,8 +420,15 @@ def replay():
     # Meadow.cpp opens a page of the journal for these names.
     fullest = max(shots.values(), key=lambda frame: len(json.dumps(frame["journal"])))
     shots.update({f"Sheet{page}": fullest for page in ("", "Gear", "Path", "Log", "Deep")})
-    frame_check.run("Contract", shots, 8064, [], capture=True)
+    # Every page of the game's own menu, over the road.
+    road = next(frame for frame in shots.values() if not frame["panel"] and not frame.get("dungeon"))
+    shots.update({f"Menu{page}": dict(road, reviewMenu=page) for page in MENUS})
+    # A still reports its targets once the next one starts.
+    shots["Last"] = road
+    shots = {name: dict(frame, reviewName=name) for name, frame in shots.items()}
+    log = frame_check.run("Contract", shots, 8064, [], capture=True)
     print(f"Unreal drew {len(shots)} frames without a presentation error")
+    targets.check(log, [name for name in shots if name != "Last"])
 
 
 def unread():
