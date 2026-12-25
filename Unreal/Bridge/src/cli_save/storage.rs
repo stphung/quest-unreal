@@ -165,15 +165,19 @@ impl Folder {
         }
         // Another save holds the lock for milliseconds. So does a program that is
         // just starting, such as a browser, because it inherits the descriptor.
-        // A refusal stops saving for the rest of the session, so wait for those.
-        for _ in 0..50 {
+        // A refusal can stop saving, so wait for those. On a busy computer the
+        // holder may not get another turn for a few tenths of a second.
+        let start = std::time::Instant::now();
+        loop {
             // Closing held releases the lock, even on an early exit.
             if held.dir.try_lock() {
                 return Ok(held);
             }
+            if start.elapsed() > std::time::Duration::from_secs(1) {
+                return Err(busy.into());
+            }
             std::thread::sleep(std::time::Duration::from_millis(4));
         }
-        Err(busy.into())
     }
 
     pub fn child(&self, name: &OsStr) -> Result<Self, String> {
@@ -409,9 +413,11 @@ fn a_lock_outlasts_a_brief_holder_and_refuses_a_lasting_one() {
         std::thread::sleep(Duration::from_millis(30));
         drop(held);
     });
+    let start = Instant::now();
     let next = account
         .lock()
         .expect("a save waits for a holder that lets go");
+    println!("waited {} ms", start.elapsed().as_millis());
     brief.join().unwrap();
     let start = Instant::now();
     assert!(account.lock().is_err());

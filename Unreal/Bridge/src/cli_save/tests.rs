@@ -815,7 +815,8 @@ fn terminal_roots_remain_protected_when_reviewing_another_export() {
     // to a concurrent session. Both the home and the project are disposable.
     const CHILD: &str = "QUEST_TEST_IMPORT_ROOT";
     if let Ok(scenario) = std::env::var(CHILD) {
-        let temp = std::env::current_dir().unwrap();
+        // Windows reports the short form of the folder it was given.
+        let temp = std::env::current_dir().unwrap().canonicalize().unwrap();
         assert_eq!(
             temp.parent(),
             Some(std::env::temp_dir().canonicalize().unwrap().as_path())
@@ -1760,7 +1761,7 @@ fn interrupt(root: &Path, operation: &str, writes: usize) {
 }
 
 fn interrupted_child(cut: &str) -> ! {
-    let root = std::env::current_dir().unwrap();
+    let root = std::env::current_dir().unwrap().canonicalize().unwrap();
     let private = root
         .strip_prefix(std::env::temp_dir().canonicalize().unwrap())
         .unwrap();
