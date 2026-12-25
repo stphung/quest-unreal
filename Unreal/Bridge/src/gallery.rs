@@ -254,6 +254,12 @@ fn accept_play_and_dismiss_every_challenge() {
             s.tick_game();
         }
         assert!(!thinking(&s), "{kind:?} AI did not move");
+        // A ball can touch the new wall at once. The round then waits to start
+        // again, and Quest hears no Escape until it does.
+        if matches!(s.state.active_minigame.as_ref().unwrap(), Game::Jezzball(g) if g.waiting_to_start)
+        {
+            s.input("SpaceBar");
+        }
         if !finished(&s) {
             s.input("Escape");
             assert!(!finished(&s), "{kind:?} should ask before forfeiting");
