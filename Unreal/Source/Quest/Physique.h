@@ -17,6 +17,7 @@ struct Physique
     double Foot;                     // Length of the sole beside Rowan's.
     double Lid;                      // Travel of the upper eyelid.
     bool LongHair, Contrapposto;
+    FVector Visor, Iris;             // The near rim of a helm, and the near eye from Focus.
 
     const FVector &Knee(bool Lead) const { return Lead ? LeadKnee : RearKnee; }
     const FVector &Ankle(bool Lead) const { return Lead ? LeadAnkle : RearAnkle; }

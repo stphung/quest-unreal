@@ -1116,9 +1116,11 @@ void AMeadowHUD::Pose()
     }
     // Lower the shaft under the chin while the forward knee takes the
     // weight after a high thrust. The point at contact stays on its mark.
+    // A shorter arm holds the shaft nearer the eyes, and has to clear more.
+    const double Near = 1. - Limbs.Reach;
     if (Spear)
-        K.Hilt.Z -= 15. * Motion(GuardZ, 94., 126.) * Motion(HitTime, ContactTime, .44) *
-                    (1. - Motion(HitTime, .497, .645));
+        K.Hilt.Z -= (15. + 75. * Near) * Motion(GuardZ, 94., 126.) * Motion(HitTime, ContactTime, .44) *
+                    (1. - Motion(HitTime, .497 + .5 * Near, .645 + .7 * Near));
     const float Flinch = Motion(HurtTime, ContactTime, .465) * (1 - Motion(HurtTime, .465, .74)) *
                          (1 - Bind);
     const float Idle = sin(Clock * 2.6);
@@ -1210,7 +1212,9 @@ void AMeadowHUD::Pose()
     Action.Heel += Rest * (6.5 + 2. * Breath + 5 * Follow - 3 * Tension);
     const double Shift = 6 * Share + 22 * Stooping + (K.Shift + Action.Shift) * (1 - Walk) - 7 * Flinch - 6 * Stagger +
                          Rest * (-3.8 + 1.2 * Breath - .31 * Lift + 6 * Follow);
-    const FVector Base(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift,
+    // A shorter arm bends lower to set the bucket down and to lift it.
+    const FVector Deeper = FVector(-24, 18, -42) * Near * Stooping;
+    const FVector Base = Deeper + FVector(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift,
                        -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger - 40 * Stooping +
                            Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow));
 
@@ -1324,7 +1328,7 @@ void AMeadowHUD::Pose()
     const double CarryRadius = FMath::Lerp(96., 103. + 1.5 * Walk * Pendulum, Share);
     const double Height = FMath::Lerp(124. + 3 * Sway, 150. + 1.8 * Sway, Share);
     const FVector AtSide(-CarryRadius * cos(Bearing) - 10. * Share, CarryRadius * sin(Bearing),
-                         Height + 6 * LoadTurn);
+                         Height + 6 * LoadTurn - Deeper.Z);
     const FVector PailGrip = FMath::Lerp(AtSide, Foot + Bucket.Handle() - Base, Bucket.Rest);
     Target = FMath::Lerp(Target, PailGrip, Bucket.Weight);
     const double Blade = FMath::Lerp(FMath::Lerp(K.Blade + 1.2 * Idle * (1 - Bind), 105 + 4 * ArmPhase, Carrying),
@@ -1348,10 +1352,10 @@ void AMeadowHUD::Pose()
         // it while striding forward needs a wider arc to clear the visor.
         const double Cross = FMath::Lerp(From.X, To.X, Sling);
         const double Out = sin(UE_DOUBLE_PI * Sling);
-        const double Stow = Motion(Sling, .10, .53) * (1. - Motion(Sling, .683, 1.));
+        const double Stow = Motion(Sling, .10 - .5 * Near, .53 - 1.2 * Near) * (1. - Motion(Sling, .683, 1.));
         const double Side = !Spear ? Cross - .39 * Out
-                          : LastScene.Z == 1 ? FMath::Lerp(Cross, -.855, Stow)
-                                              : FMath::Lerp(Cross, -.52, Out * Out);
+                          : LastScene.Z == 1 ? FMath::Lerp(Cross, -.855 - Near, Stow)
+                                              : FMath::Lerp(Cross, -.52 - 1.9 * Near, Out * Out);
         const double Length = sqrt(FMath::Max(0., 1. - Side * Side));
         const FVector Around(Side, Length * sin(Angle), Length * cos(Angle));
         BladeRotation = FQuat::Slerp(Held, Stowed, Sling);

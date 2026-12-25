@@ -231,6 +231,8 @@ python3 Unreal/Tools/check_strikes.py --verbose
 python3 Unreal/Tools/check_rigs.py
 ```
 
+Add `--figure female` to any travel or strike check to repeat it with the female hero. Run both after changing an arm, a carry or a strike. Each reaches with a different arm length.
+
 After an import, follow the Unreal rig audit with a joint-by-joint check in a separate Blender process.
 
 ```sh

@@ -92,7 +92,7 @@ bool Audit(UPoseableMeshComponent *Rig)
                                     *Ref.GetBoneName(I).ToString(), *Name, Point.X, Point.Y, Point.Z);
         }
     };
-    for (const TCHAR *Path : {TEXT("/Game/Figures/Rowan.Rowan"),
+    for (const TCHAR *Path : {TEXT("/Game/Figures/Rowan.Rowan"), TEXT("/Game/Figures/Aspen.Aspen"),
                               TEXT("/Game/Legends/StormLeviathan.StormLeviathan")})
     {
         if (const auto *Mesh = LoadObject<USkeletalMesh>(nullptr, Path))

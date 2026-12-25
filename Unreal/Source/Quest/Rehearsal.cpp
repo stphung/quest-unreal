@@ -37,7 +37,7 @@ void AMeadowHUD::TraceJourney(int Frame)
         ((LastScene.Z == 1 && !OnLocation) || (FromScene.Z == 1 && OnLocation)))
     {
         // Keep the original visor clearance and check the new near eye too.
-        // Use the animated Focus control and rowan.py's iris offset, both
+        // Use the animated Focus control and the sculpted iris, both
         // projected through the actual camera at the reference 1600px width.
         const auto Lens = RoadCamera->GetActorTransform().Inverse();
         const double Focal = 800. / FMath::Tan(FMath::DegreesToRadians(
@@ -46,16 +46,17 @@ void AMeadowHUD::TraceJourney(int Frame)
             const FVector Point = Lens.TransformPosition(World);
             return FVector2D(Point.Y, Point.Z) * (Focal / Point.X);
         };
-        const auto Visor = Project(Headgear->GetComponentTransform().TransformPosition({-10, 35, 214}));
+        const auto &Face = Meadow::Build(Appearance->Body);
+        const auto Visor = Project(Headgear->GetComponentTransform().TransformPosition(Face.Visor));
         const auto Eye = Project(HeroRig->GetBoneLocationByName(TEXT("Focus"), EBoneSpaces::WorldSpace) +
-                                 Headgear->GetComponentQuat().RotateVector({-6.15, -.06, .28}));
+                                 Headgear->GetComponentQuat().RotateVector(Face.Iris));
         const auto Steel = Sword->GetComponentTransform();
         const auto Tip = Project(Steel.TransformPosition(Meadow::LanceAxis * Meadow::LanceTip));
         const auto Butt = Project(Steel.GetLocation());
         const auto Blade = Tip - Butt;
-        auto Gap = [&](FVector2D Face) {
-            const auto U = FMath::Clamp(((Face - Butt) | Blade) / FMath::Max(1., Blade.SizeSquared()), 0., 1.);
-            return (Face - (Butt + U * Blade)).Size();
+        auto Gap = [&](FVector2D Mark) {
+            const auto U = FMath::Clamp(((Mark - Butt) | Blade) / FMath::Max(1., Blade.SizeSquared()), 0., 1.);
+            return (Mark - (Butt + U * Blade)).Size();
         };
         UE_LOG(LogTemp, Display, TEXT("Quest visor %d %.2f"), Frame, FMath::Min(Gap(Visor), Gap(Eye)));
     }
