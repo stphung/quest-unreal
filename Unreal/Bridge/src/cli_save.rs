@@ -13,9 +13,11 @@ mod validation;
 mod writable;
 pub(crate) use cloud::{terminal_folder, Arrival, Cloud, DAMAGED, UNSENT};
 pub(crate) use writable::{
-    configured_source, peek_heroes, prepare_root, read_marker, remember, Writable,
+    configured_source, peek_heroes, prepare_root, read_marker, read_note, remember, write_note,
+    Writable,
 };
 
+use crate::figures::{self, Figures};
 use quest::character::manager::CharacterManager;
 use serde_json::{json, Value};
 use std::{
@@ -82,6 +84,8 @@ pub(crate) struct Snapshot {
     single_file: bool,
     files: Vec<Save>,
     hero_ids: HashSet<String>,
+    // Only a folder of this game has them, such as a backup.
+    figures: Option<String>,
     summary: Value,
 }
 
@@ -284,6 +288,7 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
     }
     Ok(Snapshot {
         single_file: chosen.is_some(),
+        figures: Figures::copy_for(&folder.path, &ids),
         origin,
         directory: folder.path,
         folder_id: folder.id,
@@ -343,6 +348,11 @@ impl Snapshot {
         for file in &self.files {
             stage
                 .write(&file.destination, file.payload())
+                .map_err(|_| FAILED)?;
+        }
+        if let Some(text) = &self.figures {
+            stage
+                .write(figures::FILE, text.as_bytes())
                 .map_err(|_| FAILED)?;
         }
         let copied = Folder::open(&stage.path).map_err(|_| VERIFY)?;

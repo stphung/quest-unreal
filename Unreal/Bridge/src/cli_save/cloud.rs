@@ -16,7 +16,10 @@ use super::{
     writable::{checksum, pending, protect_terminal, read_marker, remember, Writable},
     writes, FILE_LIMIT, FOLDER_LIMIT,
 };
-use crate::accounts::{valid_id, CHOICE};
+use crate::{
+    accounts::{valid_id, CHOICE},
+    figures::{Figures, FILE as FIGURES, LIMIT},
+};
 use quest::{chrono::Local, core::constants::SAVE_FILE_VERSION, loom::types::LOOM_SAVE_VERSION};
 use serde_json::{json, Value};
 use std::{
@@ -85,6 +88,9 @@ fn allowed(path: &str) -> bool {
         None if path == CHOICE => return true,
         None => path,
     };
+    if name == FIGURES {
+        return true;
+    }
     !name.starts_with('.')
         && !name.contains(['/', '\\', ':'])
         && !name.chars().any(char::is_control)
@@ -111,7 +117,9 @@ fn decode(bytes: &[u8]) -> Result<Option<(Files, String)>, String> {
     });
     Ok(files
         .filter(|files| files.keys().all(|path| allowed(path)))
-        .map(|files| {
+        .map(|mut files| {
+            // Too long to be ours. It costs a look, never the heroes.
+            files.retain(|path, text| !path.ends_with(FIGURES) || text.len() as u64 <= LIMIT);
             let writer = pack["quest"].as_str().unwrap_or_default().to_owned();
             (files, writer)
         }))
@@ -172,7 +180,9 @@ fn understood(path: &str, text: &str) -> bool {
 }
 
 fn has_heroes(files: &Files) -> bool {
-    files.keys().any(|path| path != CHOICE)
+    files
+        .keys()
+        .any(|path| path != CHOICE && !path.ends_with(FIGURES))
 }
 
 /// Play time by hero, and the roster that has it.
@@ -224,6 +234,10 @@ fn gather(base: &Path) -> Result<Files, String> {
             let (_, bytes) = folder.read(&name, FILE_LIMIT).map_err(|_| UNREADABLE)?;
             // Only a damaged save has bytes that are not text.
             files.insert(path, String::from_utf8_lossy(&bytes).into_owned());
+        }
+        // A look that cannot be read must not keep the heroes from Steam.
+        if let Some(looks) = Figures::whole(&path) {
+            files.insert(format!("{prefix}{FIGURES}"), looks);
         }
     }
     if let Ok(choice) = read_marker(base, CHOICE) {

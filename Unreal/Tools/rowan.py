@@ -5,117 +5,11 @@ folds, eyelids and clumps use the same skin surface as their attachment.
 The side camera sees the edge of each feature, so no flat face decal is used.
 """
 from functools import lru_cache
-from math import acos, cos, exp, pi, sin, sqrt, tau
+from math import acos, atan2, cos, exp, pi, sin, sqrt, tau
 
 from mathutils import Vector as V, noise
 
-
-def clamp(x):
-    return min(max(x, 0.), 1.)
-
-
-def smooth(lo, hi, x):
-    t = clamp((x-lo)/(hi-lo))
-    return t*t*(3-2*t)
-
-
-def bell(x, center, width):
-    return exp(-((x-center)/width)**2)
-
-
-def lerp(a, b, t):
-    return a + t*(b-a)
-
-
-@lru_cache(maxsize=None)
-def rgb(value):
-    return V(tuple(((value >> i & 255)/255)**2.2 for i in (16, 8, 0)))
-
-
-def mix(a, b, weight):
-    return a.lerp(b, clamp(weight))
-
-
-def cubic(values, t):
-    x = clamp(t)*(len(values)-1)
-    i = min(int(x), len(values)-2)
-    a, b = values[max(i-1, 0)], values[i]
-    c, d = values[i+1], values[min(i+2, len(values)-1)]
-    x -= i
-    return b + .5*x*((c-a) + x*((2*a-5*b+4*c-d) + x*(-a+3*b-3*c+d)))
-
-
-def through(rows, x):
-    """Interpolate non-uniform sculpt rings with monotone Hermite tangents."""
-    i = 0
-    while i < len(rows)-2 and x > rows[i+1][0]:
-        i += 1
-    a, b = rows[i:i+2]
-    step = b[0]-a[0]
-    t = clamp((x-a[0])/step)
-
-    def tangent(k, j):
-        if k == 0 or k == len(rows)-1:
-            return 0
-        l, m, r = rows[k-1:k+2]
-        u, v = (m[j]-l[j])/(m[0]-l[0]), (r[j]-m[j])/(r[0]-m[0])
-        return 0 if u*v <= 0 else 2*u*v/(u+v)
-
-    return tuple(a[j]+(b[j]-a[j])*t*t*(3-2*t) +
-                 step*t*(1-t)*((1-t)*tangent(i, j)-t*tangent(i+1, j))
-                 for j in range(1, len(a)))
-
-
-# Packed finish: roughness, metal, ambient lift, specular, surface wear.
-CLOTH, SKIN, HAIR, EYE, LIP, HIDE, SEAM, SCAR = range(8)
-FINISHES = [(.89, 0, .05, .13, .65), (.59, 0, .075, .24, .10),
-            (.74, 0, .05, .19, .28), (.26, 0, .09, .44, .01),
-            (.49, 0, .06, .26, .08), (.68, 0, .04, .21, .55),
-            (.94, 0, .03, .12, .64), (.64, 0, .07, .18, .10)]
-TORSO, ARM_R, ARM_L, HAND_R, HAND_L, HEAD, NECK = range(7)
-ELBOW_R, ELBOW_L, REAR, LEAD, SHOE_R, SHOE_L = range(7, 13)
-
-
-class Sculpt:
-    def __init__(self):
-        self.vertices, self.faces, self.dyes = [], [], []
-        self.regions, self.finishes, self.locks = [], [], []
-        self.expression = []
-
-    def patch(self, columns, rows, sample, finish, region=HEAD, *, loop=False, reverse=False, hair=False, control=None):
-        """Sample a surface. The sample returns a coordinate and linear color."""
-        stride = columns if loop else columns+1
-        start = len(self.vertices)
-        for j in range(rows+1):
-            for i in range(stride):
-                point, tint = sample(i/columns, j/rows)
-                self.vertices.append(point)
-                self.dyes.extend((*tint, 1.))
-                self.regions.append(region)
-                self.finishes.append(finish)
-                self.locks.append(int(hair))
-                self.expression.append(control(i/columns, j/rows) if control else (0., 0.))
-                if j and i < columns:
-                    a = start+(j-1)*stride+i
-                    b = start+(j-1)*stride+(i+1) % stride
-                    self.faces.append((a, b, b+stride, a+stride))
-        if loop:
-            self.faces.append(tuple(reversed(range(start, start+stride))))
-            self.faces.append(tuple(range(len(self.vertices)-stride, len(self.vertices))))
-        if reverse:
-            count = rows*columns+(2 if loop else 0)
-            self.faces[-count:] = [f[::-1] for f in self.faces[-count:]]
-
-    def create(self, new_mesh):
-        obj = new_mesh('Rowan', self.vertices, self.faces)
-        m = obj.data
-        colors = m.color_attributes.new(name='Dye', type='FLOAT_COLOR', domain='POINT')
-        m.color_attributes.active_color = colors
-        colors.data.foreach_set('color', self.dyes)
-        for name, values in (('part_index', self.regions), ('finish_index', self.finishes),
-                             ('hair_region', self.locks)):
-            m.attributes.new(name, 'INT', 'POINT').data.foreach_set('value', values)
-        return obj
+from figure import *
 
 
 # Z, rear skull, forward plane at midline, half width, cheek squareness.
@@ -166,19 +60,19 @@ def face(y, z):
     cheek = bell(u, 6.54, 2.95)*bell(z, 208.8+.48*(u-7), 2.73)
     inset = bell(u, 9.58, 2.27)*bell(z, 218.1, 2.54)
     wrinkle = bell(u, 1.74, .42)*bell(z, 220.8+.66*u, 1.71)
-    offset = 1.72*brow-1.72*orbit+1.09*bone-.78*cheek-.54*inset-.17*wrinkle
-    offset -= .34*bell(u, 3.33+.44*(211.2-z), .36)*bell(z, 210.04, .83)
-    offset -= .19*bell(u, 6.78, 2.93)*bell(z, 214.86+.05*(u-6.75)**2, .4)
-    offset -= .12*bell(u, 9.84, 1.51)*bell(z, 217.24+.35*(u-8.34), .30)
+    offset = 1.62*brow-1.62*orbit+1.0*bone-.66*cheek-.50*inset-.05*wrinkle
+    offset -= .20*bell(u, 3.33+.44*(211.2-z), .36)*bell(z, 210.04, .83)
+    offset -= .03*bell(u, 6.78, 2.93)*bell(z, 214.86+.05*(u-6.75)**2, .4)
+    offset -= .02*bell(u, 9.84, 1.51)*bell(z, 217.24+.35*(u-8.34), .30)
     # The lower lid transitions into a short orbital bag and cheek plane.
-    offset += .32*bell(u, 6.65, 2.71)*bell(z, 215.52+.082*(u-6.46)**2, .63)
-    offset -= .08*bell(u,8.94,1.16)*bell(z,216.65-.73*(u-8),.22)
+    offset += .08*bell(u, 6.65, 2.71)*bell(z, 215.52+.082*(u-6.46)**2, .63)
+    offset -= .01*bell(u,8.94,1.16)*bell(z,216.65-.73*(u-8),.22)
     if 208.1 < z < 221.2:
         offset += .86*bridge*bell(u, 0, ridge*1.04) + 1.23*ala*bell(u, 2.54, 1.01)
-        offset -= .88*bell(u, 1.98, .59)*bell(z, 209.14+.11*u, .30)
+        offset -= .50*bell(u, 1.98, .59)*bell(z, 209.14+.11*u, .30)
     if 199 < z < 214:
         # Nasolabial fold, philtrum, lips and labiomental crease.
-        offset -= .38*bell(u, 3.23+.52*(209.46-z), .43)*bell(z, 208., 2.08)
+        offset -= .16*bell(u, 3.23+.52*(209.46-z), .43)*bell(z, 208., 2.08)
         offset += .32*bell(u, .91, .47)*bell(z, 207.3, 1.1)
         offset += .48*bell(u, 1.73, 2.95)*bell(z, 206.5, 2.67)
         m = z-lip_line(y)
@@ -193,46 +87,25 @@ def face(y, z):
 
 
 def complexion(y, z, front):
+    """Flat, sunned skin in two values, like the cel painting on Aspen."""
     u = abs(y)
-    # Face painted in broad temperature zones. The temple recedes into a
-    # muted purple brown, the weathered cheek and nose take the warmth.
-    tone = mix(rgb(0x6f4147), rgb(0xe6a26c), .11+.67*front+.09*bell(z, 215, 12))
-    tone = mix(tone, rgb(0x9d5543), .46*bell(u,10.47,2.96)*bell(z,218.2,4.13))
-    tone = mix(tone, rgb(0xf4bd82), .31*bell(u,4.01,5.67)*bell(z,224.8,4.73))
-    tone = mix(tone, rgb(0xa14635), .71*bell(u,2.81,1.21)*bell(z,210.7,1.15))
-    tone = mix(tone, rgb(0x944841), .52*bell(u,4.71,.9)*bell(z,207.5,1.32))
-    tone = mix(tone, rgb(0xcc5941), .55*bell(u,8.11,3.71)*bell(z,211.57,2.01))
-    tone = mix(tone, rgb(0xba6246), .49*bell(u, 8.34, 3.11)*bell(z, 212.7, 2.29))
-    tone = mix(tone, rgb(0x955a54), .48*bell(u, 6.79, 3.37)*bell(z, 215.52, .88))
-    tone = mix(tone, rgb(0x652f29), .87*bell(u, 6.01, 4.81)*bell(z, 217.54, 2.19))
-    tone = mix(tone, rgb(0x764334), .28*bell(u, 7.15, 2.17)*bell(z, 208.33+.61*(u-7.), 1.49))
-    tone = mix(tone, rgb(0x602e2d), .47*bell(u, 6.78, 2.93)*bell(z, 214.86+.079*(u-6.75)**2, .34))
-    tone = mix(tone, rgb(0xef996c), .53*bell(u,6.44,3.12)*bell(z,215.49+.078*(u-6.56)**2,.46))
-    tone = mix(tone, rgb(0xf9bf86), .39*bell(u, 9.32, 2.84)*bell(z, 213.77+.35*(u-8.), 1.05))
-    tone = mix(tone, rgb(0xffc588), .43*bell(u, 1.2, 1.)*bell(z, 213.78, 4.41))
-    tone = mix(tone, rgb(0xd4724c), .66*bell(u, 0., 3.5)*bell(z, 210.68, 1.39))
-    tone = mix(tone, rgb(0x632c28), .88*bell(u, 1.93, 2.64)*bell(z, 209.05, .58))
-    beard_edge = 205.74 + .16*u + 4.4*smooth(6.3, 12.4, u)
-    shade = smooth(beard_edge+2.55,beard_edge-.68,z)*smooth(3.2, 7.18, u)
-    tone = mix(tone, rgb(0x674847), .83*shade)
-    tone = mix(tone, rgb(0x654c50), .44*smooth(204.55,202.,z))
-    grain = noise.noise(V((y*1.91,z*1.73,1.29)))
-    tone *= 1.+.22*grain*shade
-    # Dusting of sun spots across the nose and cheekbone avoids symmetry.
-    tone = mix(tone, rgb(0x703429), .64*smooth(.39,.82,grain)*bell(z,212.93,1.45))
-    tone = mix(tone, rgb(0xd7825a), .45*bell(z,210.5,.54)*bell(u, .0, 1.33))
-    tone = mix(tone, rgb(0x78372b), .53*bell(z,217.85,1.52)*bell(u,1.44,1.12))
+    tone = mix(rgb(0xa4573d), rgb(0xe09a68), .22+.78*front)
+    tone = mix(tone, rgb(0xe9ab78), .30*bell(u, 3.6, 5.)*bell(z, 224.8, 4.4))
+    tone = mix(tone, rgb(0xb8694a), .50*bell(u, 6., 4.2)*bell(z, 219.6, 1.5))
+    tone = mix(tone, rgb(0xcf6b4a), .50*bell(u, 8., 3.)*bell(z, 211.9, 1.9))
+    tone = mix(tone, rgb(0xf0b482), .40*bell(u, 0., 1.)*bell(z, 213.6, 3.8))
+    tone = mix(tone, rgb(0xd0704e), .44*bell(u, 0., 2.6)*bell(z, 210.4, 1.2))
+    tone = mix(tone, rgb(0x99513f), .70*bell(u, 0., 2.6)*bell(z, 208.9, .42))
+    tone = mix(tone, rgb(0x9d5a40), .50*smooth(208., 204., z)*smooth(3., 7., u))
     if 201.3 < z < 207.7:
         m = z-lip_line(y)
-        tone = mix(tone, rgb(0x8f3836 if m > 0 else 0xc6725c),
-                   exp(-(u/4.58)**4)*bell(m, -.1, .87))
-        tone = mix(tone, rgb(0x401c21), exp(-(u/4.78)**6)*bell(m, 0, .22))
-        tone = mix(tone, rgb(0x481f1e), .93*bell(m,-1.57,.47)*bell(u,0.,4.18))
+        lips = exp(-(u/4.4)**6)
+        tone = mix(tone, rgb(0xb5624e if m > 0 else 0xd08468), .80*lips*bell(m, -.1, .85))
+        tone = mix(tone, rgb(0x4a2020), lips*bell(m, 0, .19))
     if y < -6:
-        w = bell(u, 9.1, 1.23)
-        tone = mix(tone, rgb(0xa25137), .43*w*bell(z, scar_height(u), .47))
-        tone = mix(tone, rgb(0xffcd96), .69*w*bell(z, scar_height(u)+.34, .21))
-    return tone * smooth(.0, .9, .78+.35*front) * (.80+.2*front+.047*noise.noise(V((y*.68, z*.53, 2.2))))
+        w = bell(u, 9.1, 1.3)
+        tone = mix(tone, rgb(0xb9644a), .50*w*bell(z, scar_height(u), .36))
+    return tone*(1.+.02*noise.noise(V((y*.5, z*.45, 2.2))))
 
 
 def portrait(m):
@@ -264,13 +137,13 @@ def portrait(m):
     def nick(u, v):
         y = 7.47+3.12*u
         z = scar_height(y)+(.014+.32*sin(pi*u))*(v-.43)
-        return V((face(-y,z)+.061, -y, z)), mix(rgb(0x883a2b),rgb(0xffc38c),smooth(.35,.77,v))
+        return V((face(-y,z)+.061, -y, z)), mix(rgb(0xa9523c),rgb(0xffd3ac),smooth(.35,.77,v))
     m.patch(29,5,nick,SCAR,reverse=True)
     for s in (-1, 1):
         def nostril(u, v):
             y = s*lerp(1.04, 2.89, u)
             z = 209.17+.10*abs(y)+(2*v-1)*(.01+.17*sin(pi*u))
-            return V((face(y, z)+.15, y, z)), rgb(0x522423)*(.65+.33*v)
+            return V((face(y, z)+.15, y, z)), rgb(0x7c4032)*(.80+.2*v)
         m.patch(16, 5, nostril, SKIN, reverse=s < 0)
         eye(m, s)
         ear(m, s)
@@ -278,71 +151,91 @@ def portrait(m):
 
 
 def eye(m, sign):
-    # Two curved lids meet at a medial tear duct. The outer corner turns
-    # around the temple, so the far eye recedes in a three-quarter view.
+    """The same construction as Aspen's: one dark lash over a large iris.
+
+    His opening is lower and more level, so it still reads as a hard look.
+    """
+    yc, zc, ry, rz = 6.02, 217.18, 1.50, 1.72
+
     def rim(u, v):
         un = clamp(u)
-        y = 3.25+5.92*u
-        arc = sin(pi*un)**.71
-        center = 216.83+.27*u+.085*sin(tau*un)-.04*sign
-        z = center+lerp(-.72*arc, .87*arc, v)+.032*(2*v-1)
-        return y, z
+        arc = sin(pi*un)**.66
+        return 3.05+6.25*u, 216.80+.42*u+lerp(-1.02*arc, 1.20*sin(pi*un**.9)**.60, v)
 
     def globe(y, z):
-        return 23.85 + sqrt(max(.06, 4.61**2 - (y-5.01)**2 - (z-217.16)**2)) - .33*(y-5.01)
+        return 24.05 + sqrt(max(.06, 4.61**2-(y-5.01)**2-(z-217.16)**2))-.33*(y-5.01)
 
     def sclera(u, v):
         y, z = rim(u, v)
-        x = globe(y, z)
-        # Amber reflected in the underside of a storm-blue iris.
-        radius = sqrt(((y-6.15)/1.33)**2+((z-217.28)/1.22)**2)
-        tint = mix(rgb(0x784c46), rgb(0xecceae), .86-.64*v-.83*abs(2*u-1)**2)
-        iris = mix(rgb(0x1a303e), rgb(0x5faaab), .26 + 1.13*(1-v))
-        iris *= .83+.14*sin(28*acos(min(1., max(-1., (y-6.15)/(1.33*radius+.001)))))
-        iris = mix(iris, rgb(0x132435), smooth(.74, .98, radius))
-        iris = mix(rgb(0x110f19), iris, smooth(.43, .62, radius))
-        tint = mix(tint, iris, smooth(1.12, 1., radius))
-        tint = mix(tint, rgb(0x9b4739), smooth(.135,.057,u))
-        # The upper lid shades the pupil. A tiny cool sky reflection is
-        # carried by the iris paint. The corneal glint remains dynamic.
-        tint *= (.63+.37*sin(pi*u))*(1.02-.54*v**3)
-        glint = bell(y,6.16-sign*.43,.18)*bell(z,217.56,.15)
-        tint = mix(tint, rgb(0xffedd8), glint)
-        return V((x, sign*y, z)), tint
+        a, b = (y-yc)/ry, (z-zc)/rz
+        r = sqrt(a*a+b*b)
+        high = rim(u, 1.)[1]
+        tint = mix(rgb(0xd9bdb0), rgb(0xfbefe4), 1.3*sin(pi*clamp(u)))
+        tint = mix(tint, rgb(0x84707f), .75*smooth(high-.85, high-.05, z))
+        if r < 1.12:
+            iris = mix(rgb(0x58b9b4), rgb(0x14505f), smooth(-.65, .45, b))
+            iris = mix(iris, rgb(0xa6ecdc), .75*bell(b, -.58, .30)*smooth(1., .45, abs(a)))
+            iris *= 1.+.09*sin(24*atan2(b, a)+.6)*smooth(.35, .6, r)
+            iris = mix(iris, rgb(0x0d2532), smooth(.77, .95, r))
+            iris = mix(iris, rgb(0x0b1520), smooth(1.12, .88, sqrt((a/.42)**2+((b+.02)/.45)**2)))
+            iris = mix(iris, rgb(0x0f2a36), .78*smooth(.20, .66, b))
+            tint = mix(tint, iris, smooth(1.07, .97, r))
+        side = -1 if sign > 0 else 1
+        glint = smooth(1.12, .74, sqrt(((a+side*.36)/.23)**2+((b-.18)/.21)**2))
+        spark = smooth(1.15, .6, sqrt(((a-side*.36)/.13)**2+((b+.46)/.12)**2))
+        tint = mix(tint, V((1.02, 1., .98)), glint)
+        return V((globe(y, z), sign*y, z)), mix(tint, rgb(0xe2fbf4), .7*spark)
 
     def gaze(u, v):
-        # Constrain the outer corners. Surrounding eye white compresses into
-        # the wet line when the upper lid closes over the iris.
         arc = sin(pi*u)**.71
-        blink = (.038+.88*arc)*v
         focus = .63*(sin(pi*u)*sin(pi*v))**.69
+        blink = (.038+.88*arc)*v
         return blink, min(1.-blink, focus)
 
-    m.patch(60, 19, sclera, EYE, reverse=sign < 0, control=gaze)
+    m.patch(80, 44, sclera, IRIS_WET, reverse=sign < 0, control=gaze)
     for upper in (False, True):
         def lid(u, v):
             y, z = rim(u, float(upper))
             d = 1 if upper else -1
-            outer = y + (.67+u*.72)*(2*u-1)
-            height = 1.91 if upper else 2.17
-            h = z+d*height*(.31+.69*sin(pi*u)**.67)*v
+            outer = y+(.67+u*.72)*(2*u-1)
+            h = z+d*(1.75 if upper else 2.0)*(.31+.69*sin(pi*u)**.67)*v
             a = lerp(y, outer, v)
-            x = lerp(globe(y, z)+.04, face(sign*a, h)-.26, smooth(0.,1.,v)**.81)
-            x -= .39*smooth(.86,.995,u)*sin(pi*v)
-            x += (.42 if upper else .53)*sin(pi*v)*(.13+.87*sin(pi*u))
-            tint = mix(rgb(0x572b2c if upper else 0x925047), complexion(sign*a, h, .82), v**.61)
-            tint *= .94+.24*sin(pi*v)
+            x = lerp(globe(y, z)+.06, face(sign*a, h)-.20, smooth(0., 1., v)**.81)
+            x -= .30*smooth(.86, .995, u)*sin(pi*v)
+            x += (.36 if upper else .26)*sin(pi*v)*(.13+.87*sin(pi*u))
+            tint = complexion(sign*a, h, .82)
             if upper:
-                tint = mix(rgb(0x321a1b), tint, smooth(.035, .14, v))
+                tint = mix(tint, rgb(0xa35c45), .60*bell(v, .55, .09)*smooth(.05, .3, u))
             else:
-                tint = mix(tint, rgb(0xffc194), .68*bell(v,.15,.09))
-                tint = mix(tint, rgb(0x8a4544), .62*bell(v,.65,.14))
-            tint = mix(tint, rgb(0xbc6454), smooth(.14, .01, u)*bell(v,.21,.2))
+                tint = mix(tint, rgb(0xc4785e), .55*smooth(.30, .03, v))
             return V((x, sign*a, h)), tint
+
         def blink(u, v):
             return ((.046+.95*sin(pi*u)**.71)*(1.-v)**1.47 if upper else 0., 0.)
 
-        m.patch(42, 13, lid, SKIN, reverse=(sign < 0) == upper, control=blink)
+        m.patch(48, 13, lid, SKIN, reverse=(sign < 0) == upper, control=blink)
+
+    def lash(u, v):
+        t = lerp(-.01, 1.09, v)
+        c, over = clamp(t), clamp((t-1.)/.09)
+        y, z = rim(c, 1.)
+        heavy = (.16+.52*smooth(.02, .55, c))*(1-over)**.8*smooth(-.03, .05, t)
+        a = tau*u
+        up, out = .48+.52*sin(a), .5+.5*cos(a)
+        return V((globe(y, z)+.08-.5*over+heavy*.55*out, sign*(y+.62*over), z-.12*heavy+up*heavy+.05*over)), rgb(0x24110f)
+
+    def close(u, v):
+        t = clamp(lerp(-.01, 1.09, v))
+        return .046+.95*sin(pi*t)**.71 if t < 1 else .046, 0.
+
+    m.patch(8, 64, lash, HAIR, loop=True, reverse=sign < 0, control=close)
+
+    def lower(u, v):
+        t = lerp(.42, 1., u)
+        y, z = rim(t, 0.)
+        z -= .02+.15*sin(pi*clamp(u*.94+.04))**.8*v
+        return V((globe(y, z)+.14+.06*sin(pi*v), sign*y, z)), mix(rgb(0x9b5542), rgb(0x46221c), smooth(.1, .7, u))
+    m.patch(24, 4, lower, HAIR, reverse=sign > 0)
 
 
 def ear(m, s):
@@ -372,27 +265,15 @@ def ear(m, s):
 
 
 def brow(m, s):
+    """One solid stroke, heavy at the nose and tapered at the temple."""
     def arc(u, v):
-        a = sin(pi*u)**.63
-        y = 1.54+9.94*u
-        z = 218.64+1.07*sin(pi*(u-.07))+.71*u-.28*s*bell(u,.38,.4)-.17*bell(u,.03,.2)
-        z += (.33+2.02*a*(1.29-u))*(v-.5)+.48*(1-u)*(1-v)
-        y += .48*v+.17*sin(9*u)*v
-        d = a*(.13+.59*sin(pi*v)+.023*sin(32*u-3.1*v))-.04
-        z += .28*bell(u,.62,.17) -.28*bell(u,.26,.24) + .044*sin(35*u+2.1*v)
-        tint = mix(rgb(0x2f1a18), rgb(0x99462c), .18+.46*v+.16*sin(41*u-3.8*v)+.09*sin(67*u-2*v))
-        return V((face(s*y,z)+d,s*y,z)), tint
-    m.patch(44, 8, arc, HAIR, reverse=s < 0, control=lambda u,v:(.09,0.))
-
-    # Lost edges along the high side break the stamped outline of the brow.
-    for j in range(4):
-        def feather(u, v):
-            a = sin(pi*u)**.63
-            y = 2.33+j*1.92+u*(2.86-.14*j)
-            center = 218.75+1.15*sin(pi*((y-1.5)*.103-.06))+.058*y+.31*bell(y,7.56,1.2)-.31*bell(y,4.12,1.82)
-            z = center+.67*(u-.3)-.16*j+.23*v*a-.2*s*bell(y,4,2.25)
-            return V((face(s*y, z)+.19+.32*a,s*y,z)), rgb(0x763522)*(.86+.41*v)
-        m.patch(10, 3, feather, HAIR, reverse=s < 0, control=lambda u,v:(.09,0.))
+        a = sin(pi*clamp(u*.94+.05))**.55
+        y = 1.75+8.75*u
+        z = 218.95+1.10*sin(pi*(u*.92-.05))+.62*u-.24*s*bell(u, .38, .4)
+        z += (.36+1.75*a*(1.24-u))*(v-.5)
+        d = a*(.10+.52*sin(pi*v))-.03
+        return V((face(s*y, z)+d, s*y, z)), mix(rgb(0x54231a), rgb(0x9c4527), .20+.62*v)
+    m.patch(44, 8, arc, HAIR, reverse=s < 0, control=lambda u, v: (.09, 0.))
 
 
 def locks(m):
@@ -443,17 +324,19 @@ def locks(m):
             width, depth = radii
             groove = .49*cos(6*phase-1.2*v)+.32*cos(4*phase-.7*v)+.19*cos(9*phase)
             strokes = .52*sin(12*phase+1.3*v)+.26*cos(7*phase-2.8*v)+.22*cos(5*phase+6.5*v)
-            fluting = 1+.092*groove+.041*strokes
+            fluting = 1+.030*groove+.008*strokes
             edge = sin(a)*fluting*max(.034, width)
             ridge = cos(a)*fluting*max(.032, depth*.85)
             x = mid + normal*ridge + across*edge
-            intensity = .10+.41*sin(pi*v*.92)+.23*max(cos(a),0)+.18*groove+.21*strokes
-            intensity -= .20*smooth(.73,1.,v)
+            top = max(cos(a), 0.)
+            intensity = .16+.24*sin(pi*v*.92)+.36*top+.10*groove-.16*smooth(.78, 1., v)
             tint = mix(rgb(dark), rgb(light), intensity)
-            tint = mix(tint, rgb(0xe0ad72), .14*smooth(.52,.92,strokes)*smooth(.01,.47,v))
-            if x.z > 220:
-                tint *= 1.+.19*sin(8*phase+1.51*v)+.14*sin(11*phase+.77*v)
-            return x, tint*(.9+.21*groove+.12*max(0.,cos(a))**7)
+            if x.z > 226:
+                ring = exp(-((x.z-235.2-.9*sin(5*a+seed))/1.7)**4)
+                tint = mix(tint, rgb(0xd98548), .30*ring*top*smooth(2., 14., x.x))
+            elif x.z < 206:
+                tint = mix(tint, rgb(0xdb7f42), .26*exp(-((x.z-201.6-.6*sin(4*a+seed))/1.5)**4)*top)
+            return x, tint
         m.patch(detail, steps, strand, HAIR, loop=True, hair=True)
 
     for s in (-1, 1):
@@ -495,42 +378,6 @@ def locks(m):
         sweep([(27.73,5.47,205.51),(29.46,5.29,204.69),(29.24,6.13,201.55),(27.58,8.32,199.71)],
               [(.19,.18),(.92,.61),(.93,.65),(.03,.04)], (1,.42,0),
               0xaf5c28,seed=-.55,detail=16)
-        # Several strands nestle across the main forms, with short
-        # pale-tipped locks at the temple and at the corner of the jaw.
-        sweep([(18.87,12.61,219.2),(19.37,13.88,213.82),(19.6,13.61,208.4),(18.7,13.53,204.64)],
-              [(.65,.31),(.78,.53),(.71,.48),(.03,.04)], (.21,1.,.01),
-              0xa5532e,seed=1.14,detail=16)
-        sweep([(20.53,12.47,212.1),(20.67,13.01,209.71),(20.8,13.01,205.4),(19.1,12.93,201.2)],
-              [(.17,.31),(.67,.52),(.71,.53),(.04,.04)], (.31,1.,.01),
-              0xb55f35,seed=4.21,detail=16)
-        sweep([(22.38,12.19,210.3),(23.31,12.62,206.03),(23.96,12.7,202.66),(24.31,11.79,198.92),
-               (21.73,10.92,196.53+s*.4)],
-              [(.16,.14),(.71,.54),(.92,.64),(.68,.57),(.03,.04)], (.48,1.,.01),
-              0xc77142,seed=1.33,detail=16)
-        sweep([(24.43,10.84,208.7),(25.56,11.21,205.76),(26.88,11.19,201.79),
-               (26.98,10.66,199.63),(25.74,10.29,196.55)],
-              [(.16,.14),(.74,.55),(1.21,.67),(.91,.72),(.04,.04)], (.51,1.,0),
-              0xb1572c,seed=5.63,detail=16)
-        sweep([(27.21,7.95,205.67),(28.33,9.1,202.76),(28.86,9.51,199.48),
-               (28.41,8.39,196.96),(27.72,6.61,193.66+.33*s)],
-              [(.12,.11),(.94,.65),(1.04,.8),(.61,.62),(.04,.04)], (.84,.72,.01),
-              0xbe612f,seed=3.82,detail=16)
-        sweep([(28.89,5.12,204.68),(29.45,6.82,201.81),(30.15,6.38,198.69),
-               (29.66,6.17,196.15),(28.03,5.86,193.59-.44*s)],
-              [(.18,.12),(.79,.73),(1.16,.91),(.61,.72),(.03,.04)], (1,.49,.01),
-              0xc76b31,seed=1.51,detail=16)
-        sweep([(29.81,1.01,203.66),(30.65,2.24,201.1),(31.57,2.46,197.84),(31.12,2.38,195.33),
-               (29.32,1.59,192.1+s*.40)],
-              [(.15,.11),(.87,.48),(.93,.71),(.64,.58),(.05,.04)], (1,.06,.0),
-              0xd87935,seed=4.11,detail=16)
-        # Short hairs grow off the larger carved masses.
-        for i in range(4):
-            x, y, z = [(22.75,12.42,210.2), (25.9,10.85,207.), (28.4,8.73,202.82),
-                       (30.55,5.73,200.44)][i]
-            sweep([(x,y,z),(x+.46,y+.48,z-2.24),(x+.84,y+.46,z-4.16),(x+.11,y-.38,z-6.7)],
-                  [(.1,.08),(.51,.34),(.52,.36),(.04,.03)], (i*.31+.16,1-.18*i,.04),
-                  0xc27c49 if i == 1 else 0xb4592b, seed=i+.72, detail=10,steps=9)
-
     clump([(29.28,-.08,204.23),(30.26,-.12,201.83),(30.63,-.42,198.57),
            (30.47,-.18,195.28),(28.43,.96,191.82)],
           [(.76,.16),(2.83,1.11),(3.23,1.73),(2.94,1.72),(.04,.06)],
@@ -582,7 +429,7 @@ def hair(m, clump):
         line = 204.8+21.4*smooth(-.44,.81,c)
         line += 7.68*bell(c,.017,.28)+1.87*bell(c,.73,.11)
         line -= 4.1*bell(c,.34,.16) + 1.3*bell(a,-.23,.23)
-        line += .11*sin(12*a)+.15*cos(22*a)
+        line += 2.5*smooth(.35,.95,c)+.11*sin(12*a)+.15*cos(22*a)
         z = lerp(line,237.72,v)
         (back, front, width, power), _ = section(z)
         distance = .21+.54*smooth(.0,.48,v)+.47*bell(v,.75,.22)
@@ -609,7 +456,7 @@ def hair(m, clump):
 
     # The side locks flow behind the temple and separate around the ear.
     for s in (-1,1):
-        for j in range(7):
+        for j in range(0, 7, 2):
             a = .88-.029*j+.067*sin(3.35*j)
             h = .04*s
             v = .083*j
@@ -619,16 +466,16 @@ def hair(m, clump):
                   (s*(a+1.24),.235+.93*v,.63),
                   (s*(a+1.69),.24+.76*v,.47),
                   (s*(a+2.04),.143+.73*v,.19)],
-                 [(.16,.09),(1.05,.58),(1.63,.76),(1.79,1.01),(1.06,.69),(.03,.04)],
-                 [0x8e3f23,0xa44d25,0x923b20][j%3],1.23*j)
-        for j in range(6):
+                 [(.3,.12),(1.7,.70),(2.6,.92),(2.7,1.1),(1.6,.8),(.03,.04)],
+                 [0x9a4323,0xa94e26][j//2%2],1.23*j)
+        for j in range(0, 6, 2):
             a = 1.87+.23*j+.03*s
             h = .23+.14*sin(5*j)
             tuft([(s*(a-.46),.34+h,.06),(s*(a-.16),.36,.39),
                   (s*a,.16,.32),(s*(a+.092),.03,.52),
                   (s*(a+.12),-.06-.075*sin(j),.17)],
-                 [(.17,.08),(1.71,.9),(1.89,.85),(1.15,.71),(.03,.05)],
-                 [0x8e3f23,0xad502c,0x834129][j%3],1.51*j+.18*s)
+                 [(.3,.1),(2.5,1.),(2.8,1.),(1.7,.8),(.03,.05)],
+                 [0x9a4323,0xa94e26][j//2%2],1.51*j+.18*s)
         # Short temple curls break the long surface along the ear.
         tuft([(s*1.12,.55,.24),(s*1.21,.33,.77),(s*1.3,.1,.98),
               (s*1.25,-.16,.36),(s*1.19,-.32,.17)],
@@ -648,15 +495,15 @@ def hair(m, clump):
 
     # Sweep the crown forward then back, with fewer ridges toward the nape.
     # The split runs obliquely across the head rather than straight down it.
-    for j in range(-5,6):
+    for j in (-5., -3., -1., 1., 3., 5.):
         k = abs(j)
         a = .14*j
         z = .37*sin(j*1.75)
         lead = -.88+2.02*j+.32*sin(2.37*j)
-        w = 1.0-.01*k*k+.11*cos(2.4*j)
+        w = 1.62-.016*k*k+.10*cos(2.4*j)
         path = [scalp(.5+a/tau,.03)[0],
-                V((30.47-.158*k*k,lead,228.32+.44*k+z)),
-                V((28.64-.136*k*k,lead-.83,233.52-.083*k*k+.61*z)),
+                V((30.05-.158*k*k,lead,230.4+.36*k+z)),
+                V((28.2-.136*k*k,lead-.83,234.6-.083*k*k+.61*z)),
                 V((23.17-.097*k*k,lead-.74,238.59-.18*k*k+z)),
                 V((15.06-.046*k*k,lead+.5,240.52-.21*k*k+z)),
                 V((7.31+.046*k*k,lead+.81,238.29-.225*k*k+.48*z)),
@@ -667,13 +514,13 @@ def hair(m, clump):
                 scalp(.991-.018*j,.208+.027*k+.22*z)[0]+V((-1.51+.036*k*k,.03,.09)),
                 scalp(1.000-.015*j,.094+.031*k+.26*z)[0]+V((-1.36+.029*k*k,.13,-.08))]
         path[0].x -= .65
-        clump(path,[(.27,.16),(1.77*w,1.07),(2.34*w,1.49),(2.79*w,1.58),
+        clump(path,[(.20,.12),(1.12*w,.86),(1.95*w,1.36),(2.79*w,1.58),
                     (2.49*w,1.34),(2.11*w,1.08),(1.67*w,.84),(1.81*w,.99),
                     (1.96*w,.96),(1.44*w,.85),(.74*w,.5),(.05,.04)],
               [V((c,a,h)).normalized() for c,h in ((1,0),(1,.18),(.81,.71),(.53,.91),
                                                    (.05,1),(-.42,.91),(-.77,.62),(-.9,.38),
                                                    (-1,.21),(-1,.16),(-1,.07),(-1,-.31))],
-              [0xa74924,0xb35b2a,0x9c4c25][j%3],seed=1.81*j,detail=16,steps=36)
+              [0xa94a24,0xb65a2a][int(j+5)//2%2],seed=1.81*j,detail=16,steps=36)
 
     for s in (-1,1):
         tuft([(s*1.33,.63,.03),(s*1.71,.76,.71),(s*2.09,.78,1.29),
@@ -852,7 +699,7 @@ def skeleton():
 
 
 def build(new_mesh):
-    m = Sculpt()
+    m = Sculpt('Rowan')
     portrait(m)
     locks(m)
     outfit(m)

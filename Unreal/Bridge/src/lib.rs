@@ -16,6 +16,7 @@ mod deep_view;
 mod disk;
 mod exchange_view;
 mod failure;
+mod figures;
 mod forge_view;
 #[cfg(test)]
 mod gallery;
@@ -389,6 +390,7 @@ impl Session {
             "receipt":receipt,
             "lastSaved":last_saved, "justSaved":just_saved, "opponentThinking":boards::thinking(s),
             "tickMs": quest::TICK_INTERVAL_MS, "zoneId": zone.id, "subId": sub.id, "subCount": zone.subzones.len(),
+            "figure": self.ui.profiles.figures.of(&s.character_id).name(),
             "hero": s.player_name(), "level": s.player_level(), "xp": s.player_xp(),
             "rank": get_adventurer_rank(s.player_level()), "tier": tier.name, "required": tier.required_level,
             "goal": xp_for_next_level(s.player_level()), "prestige": s.prestige_rank,

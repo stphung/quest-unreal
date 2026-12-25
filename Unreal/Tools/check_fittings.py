@@ -56,11 +56,11 @@ def check_names():
     print(f"{len(normal)} base items and {len(named)} god items covered in {len(WARDROBE)} outfits")
 
 
-def capture(label, port):
+def capture(label, port, figure):
     source = json.loads((frame_check.DATA / "Act.json").read_text())["Scene1_1"]
     if tuple(row[0] for row in source["equipment"]) != SLOTS:
         raise ValueError("The recording uses a different equipment order")
-    outfits = wardrobe(source)
+    outfits = wardrobe(source, figure)
     shots = {f"{label}_{view.title()}{name[3:]}": dict(shot, portraitDegrees=angle, fitting=view)
              for view, angle in ANGLES.items() for name, shot in outfits.items()}
     settings = (frame_check.ROOT / "Config/Smooth.txt").read_text().strip().split(",")
@@ -84,9 +84,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture", metavar="NAME", help="write stills under a new label")
     parser.add_argument("--port", type=int, default=8062)
+    parser.add_argument("--figure", choices=("male", "female"), default="male", help="which hero to fit")
     args = parser.parse_args()
     check_names()
     if args.capture:
         if not args.capture.isidentifier():
             parser.error("Use a short identifier for the capture name")
-        capture(args.capture, args.port)
+        capture(args.capture, args.port, args.figure)

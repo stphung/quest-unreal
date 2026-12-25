@@ -3,7 +3,7 @@
 The isolated fittings start from one recorded encounter. Armory.json remains
 suitable for a regular review. ArmoryAudit.json adds presentation-only reach
 tests. No inventory, character state, save, or game clock is used.
-Run record.py first, then this after building QuestEditor.
+Use --figure to check either hero. Run record.py first, then this after building QuestEditor.
 """
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,11 +45,11 @@ def pairs(left, right):
     return zip(left, right)
 
 
-def wardrobe(src):
+def wardrobe(src, figure="male"):
     """Set up the same item combinations for motion and close camera review."""
     suits = {}
     for outfit, models in WARDROBE.items():
-        shot = deepcopy(src)
+        shot = dict(deepcopy(src), figure=figure)
         for row, item in pairs(shot["equipment"], models or [""] * 7):
             # Outfit labels are independent of the rarity strings sent by Quest.
             if outfit == "Lancer":
@@ -63,12 +63,12 @@ def wardrobe(src):
     return suits
 
 
-def prepare():
-    suits = wardrobe(json.loads((TAKES / "Act.json").read_text())["Scene1_1"])
+def prepare(figure):
+    suits = wardrobe(json.loads((TAKES / "Act.json").read_text())["Scene1_1"], figure)
     (TAKES / "Armory.json").write_text(json.dumps(suits))
     audit = {name + suffix: shot if height is None else dict(shot, studyHeight=height)
              for name, shot in suits.items() for suffix, height in HEIGHTS.items()}
-    (TAKES / "ArmoryAudit.json").write_text(json.dumps(audit))
+    (TAKES / f"ArmoryAudit_{figure}.json").write_text(json.dumps(audit))
 
 
 @dataclass
@@ -98,12 +98,12 @@ class Pose:
     grip: tuple
 
 
-def record(move, port, reuse):
-    path = LOGS / (STROKES[move] + ".log")
+def record(move, port, reuse, figure):
+    path = LOGS / f"{STROKES[move]}-{figure}.log"
     if not reuse:
         cmd = [EDITOR, ROOT / "Quest.uproject", "-game", "-nullrhi", "-unattended",
                "-NoSplash", "-NoSound", "-NoP4", "-stdout", "-FullStdOutLogOutput",
-               "-QuestReview", "-QuestStudy", "-QuestForms", "-QuestTake=ArmoryAudit",
+               "-QuestReview", "-QuestStudy", "-QuestForms", f"-QuestTake=ArmoryAudit_{figure}",
                "-QuestStrikeAudit", f"-QuestStroke={move}", f"-ModelContextProtocolPort={port}", "-ExecCmds=t.MaxFPS 0"]
         with path.open("w") as stream:
             env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
@@ -250,8 +250,9 @@ if __name__ == "__main__":
     parser.add_argument("--logs", action="store_true", help="inspect previous captures")
     parser.add_argument("--port", type=int, default=8054)
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--figure", choices=("male", "female"), default="male", help="which hero to fit")
     args = parser.parse_args()
     if not args.logs:
         LOGS.mkdir(parents=True, exist_ok=True)
-        prepare()
-    check({name: record(i, args.port, args.logs) for i, name in enumerate(STROKES)}, args.verbose)
+        prepare(args.figure)
+    check({name: record(i, args.port, args.logs, args.figure) for i, name in enumerate(STROKES)}, args.verbose)

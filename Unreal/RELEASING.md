@@ -52,7 +52,7 @@ A Steam build adds a folder named after the player's Steam ID, so two people can
 | | |
 | --- | --- |
 | `Saved/QuestProfiles` | The heroes that the game plays |
-| `Cloud/heroes.json` | A copy of every roster in one file. The only file that Steam moves |
+| `Cloud/heroes.json` | A copy of every roster, and of the look chosen for each hero, in one file. The only file that Steam moves |
 | `Backups` | Older copies. See [Steam Cloud](#set-up-steam-cloud) |
 
 A build without a Steam app has only `Saved/QuestProfiles`, directly in the first folder.

@@ -55,7 +55,7 @@ def sculpt(path):
     v[:, 6:9] = encode(field(geo.color_attributes['Dye'].data, "color", 4)[:, :3])
     part = field(geo.attributes['part_index'].data, 'value', kind=np.int32)
     finish = field(geo.attributes['finish_index'].data, 'value', kind=np.int32)
-    v[:, 12] = np.take([CLOTH, SKIN, HAIR, EYE, SKIN, HIDE, CLOTH, SKIN], finish)
+    v[:, 12] = np.take([CLOTH, SKIN, HAIR, EYE, SKIN, HIDE, CLOTH, SKIN, EYE, GOLD], finish)
     groups = {obj.vertex_groups[name].index: i for i, name in enumerate(('Blink', 'Focus', 'Jaw'))}
     for vertex in geo.vertices:
         for group in vertex.groups:

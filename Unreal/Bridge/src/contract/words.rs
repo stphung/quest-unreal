@@ -75,6 +75,7 @@ pub fn of(path: &str) -> Option<Vec<&'static str>> {
         "dungeon.room" => &[ROOM, NONE],
         "dungeon.rooms[][2]" => &[ROOM_STATE],
         "dungeon.rooms[][3]" => &[ROOM, &["Unknown"]],
+        "figure" | "panel.lobby.figure" | "panel.lobby.heroes[].figure" => &[&["female", "male"]],
         "fish.phase" => &[FISHING],
         "journal.era" => &[&["Expanse", "Fracture", "Loom"]],
         "panel.board.offers[].kind" | "receipt.kind" => &[TRIAL],

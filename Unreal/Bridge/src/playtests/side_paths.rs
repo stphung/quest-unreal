@@ -370,10 +370,16 @@ fn dungeon_navigation_keeps_the_key_across_resume_and_clears_only_after_the_boss
                         .unwrap();
                         let mut exit: Shots = recording.into_iter().rev().take(18).collect();
                         let last = exit.len();
+                        let fought = exit.values().last().unwrap()["encounter"].as_u64().unwrap();
                         for i in 0..55 {
                             dismiss(&mut reopened);
                             let events = reopened.with_files(Session::tick_game);
-                            exit.insert(format!("Y{:05}", last + i), frame(&mut reopened, events));
+                            let mut shot = frame(&mut reopened, events);
+                            // Opening the save starts this count over. Unreal would
+                            // take the same number for the same, surviving boss.
+                            let count = shot["encounter"].as_u64().unwrap();
+                            shot["encounter"] = json!(fought + count);
+                            exit.insert(format!("Y{:05}", last + i), shot);
                         }
                         fs::write(
                             "../Saved/ArtReview/VictoryRoad.json",

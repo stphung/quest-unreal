@@ -344,7 +344,7 @@ void AMeadowHUD::DrawInterface()
                 else
                 {
                     if (!Heroes[Cursor]->AsObject()->GetBoolField(TEXT("damaged")))
-                        Actions += TEXT("[Enter]  Play      [R]  Rename      ");
+                        Actions += TEXT("[←  →]  Look      [Enter]  Play      [R]  Rename      ");
                     Actions += TEXT("[D]  Delete");
                     if (CanCreate)
                         Actions += TEXT("      [N]  New");
@@ -386,6 +386,25 @@ void AMeadowHUD::DrawInterface()
                 Folio.Box(897, 486, 636, 2, Accent);
                 Folio.Text(Name + TEXT("▏"), 924, 443, 30, Paper, false, true, 585);
                 Folio.Wrap(Warning, 898, 520, 19, Coral, 635, 24);
+                if (Creating)
+                {
+                    // The hero on the road changes with the choice.
+                    QuestEnamel::Prompts(Folio, TEXT("[←  →]   Choose your hero"), 898, 586, 21, Gold, false, 635);
+                    const FString Figure = Folio.S(TEXT("figure"));
+                    int Column = 0;
+                    for (const TCHAR *Choice : {TEXT("male"), TEXT("female")})
+                    {
+                        const double X = 897. + 323. * Column++;
+                        const bool Focus = Figure == Choice;
+                        const Tint Edge = Focus ? Gold : Mist;
+                        QuestEnamel::Ribbon(Folio, X, 613, 313, 76, Edge, Focus);
+                        QuestEnamel::Socket(Folio, {X + 41, 651}, Edge, Focus);
+                        if (Focus)
+                            Folio.Gem({X + 41, 651}, 9, 12, Edge);
+                        Folio.Text(FCString::Strcmp(Choice, TEXT("female")) ? TEXT("Male") : TEXT("Female"), X + 80, 651, 25,
+                                   Focus ? Paper : Mist);
+                    }
+                }
                 if (Folio.B(TEXT("renameOffline")) || Deleting)
                 {
                     Folio.Fade(897, 577, 636, 115, Trials::Dye(Deleting ? 0x3b2429 : 0x382f24), Trials::Dye(0x1a1b24));
@@ -398,8 +417,10 @@ void AMeadowHUD::DrawInterface()
                 }
                 if (Creating && Switch && Folio.B(TEXT("firstLaunch")))
                 {
-                    Folio.Text(TEXT("Already played Quest in a terminal?"), 898, 604, 21, Mist, false, false, 635);
-                    QuestEnamel::Prompts(Folio, TEXT("[Tab]   Bring your heroes"), 898, 644, 22, Gold);
+                    // Below the choice of hero, which fills the page above.
+                    Folio.Rule(898, 785, 635);
+                    Folio.Text(TEXT("Already played Quest in a terminal?"), 898, 820, 21, Mist, false, false, 635);
+                    QuestEnamel::Prompts(Folio, TEXT("[Tab]   Bring your heroes"), 898, 859, 22, Gold);
                 }
                 const bool Enabled = !Lobby.HasField(TEXT("canSubmit")) || Folio.B(TEXT("canSubmit"));
                 QuestEnamel::Prompts(Folio, Deleting ? TEXT("[Enter]  Delete hero") : Creating ? TEXT("[Enter]  Create hero")
