@@ -376,7 +376,7 @@ def check_contents(game, logs, target, app=0):
     models = build_art.figures.names(build_art.TOOLS)
     art = {f"Quest/{path.as_posix()}" for name in models for path in build_art.packages(name)}
     art |= {f"Quest/Content/{name}.uasset" for name in build_art.SURFACES}
-    art |= {"Quest/Config/Smooth.txt"}
+    art |= {"Quest/Config/Smooth.txt", "Quest/Config/Performance.txt"}
     if art - archived:
         raise Problem(f"{len(art - archived)} files were not cooked, such as {sorted(art - archived)[0]}")
     return f"{len(found)} files with all {len(models)} models"

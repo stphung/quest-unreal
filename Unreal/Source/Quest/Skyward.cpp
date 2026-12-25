@@ -159,6 +159,7 @@ void Board::Skyward()
     Text(FinalFlight ? TEXT("LAST FLIGHT") : TEXT("RETRIES"), 1060, 43, 15,
          FinalFlight ? Ruby : Mute, false, true, 125, 130);
     Lives(1071, 82);
+    Field(X, Y, W, H, QuestControls::FTarget::EKind::Quick);
     if (Wait)
     {
         Fade(X, Y + H - 147, W, 117, A(Night, 0), A(Night, .86));

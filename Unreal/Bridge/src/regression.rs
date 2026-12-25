@@ -402,7 +402,7 @@ fn character_page_preserves_signed_modifiers_and_hides_the_unreleased_act() {
     }
 }
 
-fn isolated_profile(test_name: &str) -> Option<std::path::PathBuf> {
+pub(crate) fn isolated_profile(test_name: &str) -> Option<std::path::PathBuf> {
     // QUEST_DIR is process-global. Isolate the real on-disk save/load test
     // from the terminal game, editor captures and every other unit test.
     use std::{env, fs, process::Command};

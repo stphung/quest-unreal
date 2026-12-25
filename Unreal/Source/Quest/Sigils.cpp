@@ -105,7 +105,7 @@ void Board::Surge()
     const double Step = 588. / Rows, W = Step * Cols, X = 540 - W * .5, Y = 162.;
     const double RuleY = Y + Step * (N(TEXT("targetRow")) + 1);
     const double Rise = N(TEXT("rise")) / N(TEXT("interval"));
-    const double Pulse = .5 + .5 * sin(Now * 5);
+    const double Pulse = .5 + .5 * sin(Idle * 5);
     const C Amethyst = Dye(0xd099ff), Glass = Dye(0x392e52);
     Accent = Danger ? Ruby : Amethyst;
     Header(TEXT("The rising altar"));
@@ -123,7 +123,7 @@ void Board::Surge()
     }
     for (int I = 0; I < 84; I++)
     {
-        const double U = Tau * I / 84 + Now * .026;
+        const double U = Tau * I / 84 + Idle * .026;
         if (FMath::Abs(sin(U)) > .8)
             continue;
         Stroke(Hub + Ray(U) * 328, Hub + Ray(U) * (I % 7 ? 335. : 343.), A(Sun, I % 7 ? .31 : .74),
@@ -321,7 +321,7 @@ void Board::Surge()
         if (!Left && Chain > 1)
             for (int J = 0; J < 12; ++J)
             {
-                Star(Badge + Ray(J * Tau / 12 + Now * .47) * (88 + 12 * cos(J + Now * 6)), 4 + 4 * Pop,
+                Star(Badge + Ray(J * Tau / 12 + Idle * .47) * (88 + 12 * cos(J + Idle * 6)), 4 + 4 * Pop,
                      Ivory);
             }
         const FString Count = Chain ? FString::Printf(TEXT("x%d"), Chain) : TEXT("-");
@@ -352,8 +352,8 @@ void Board::Surge()
     {
         const FString Activity =
             Waiting && LastAttempt   ? TEXT("Overflow. Space for your last attempt.")
-            : Waiting && Restart      ? TEXT("Overflow. Press Space to retry.")
-            : Waiting                 ? TEXT("Arrows move   ·   Space swaps   ·   R raises a row")
+            : Waiting && Restart      ? TEXT("Overflow. Try again.")
+            : Waiting                 ? TEXT("Swap a pair, or raise a new row")
             : AtRim && LastAttempt    ? TEXT("The next rise ends the challenge!")
             : AtRim                   ? TEXT("The next rise costs an attempt!")
             : Motion == TEXT("Swap")  ? TEXT("Swapping sigils")
@@ -363,8 +363,25 @@ void Board::Surge()
             : Danger                  ? TEXT("Keep the top row clear!")
             : !CanSwap                 ? TEXT("Move onto a sigil")
             : HasLeft != HasRight      ? TEXT("Swap into the empty space")
-                                       : TEXT("Space to swap the pair");
+                                       : TEXT("Ready to swap");
         Text(Activity, 1278, 731, 21, Waiting ? Sun : Accent, true, true, 411);
+    }
+    if (Waiting)
+        Field(X, Y, W, Step * Rows, QuestControls::FTarget::EKind::Button);
+    else if (Playable())
+    {
+        if (auto *Screen = QuestControls::FScreen::Painting())
+            Screen->Repeat(true, true);
+        // The pair starts at the square under the pointer. The last column
+        // belongs to the pair before it.
+        for (int Line = 0; Line < Rows; ++Line)
+            for (int Col = 0; Col < Cols; ++Col)
+            {
+                const int First = FMath::Min(Col, Cols - 2);
+                const P At = Seat(Line, Col) - P(Step * .5);
+                if (Pick(TEXT("square"), Line, First, At.X, At.Y, Step, Step, TEXT("SpaceBar")).Over)
+                    Focus(Seat(Line, First + .5), Step * 2, Step, Sun);
+            }
     }
     if (Waiting)
         Keys({{TEXT("Space"), Restart ? TEXT("Retry") : TEXT("Start")}});

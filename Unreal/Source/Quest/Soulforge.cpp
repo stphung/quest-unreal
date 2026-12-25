@@ -183,9 +183,9 @@ void Board::Forge()
     Box(0, 861, 1600, 39, Night);
     for (int I = 0; I < 77; I++)
     {
-        P At(522 + FMath::Fmod(315.47 * I + 14 * sin(Now * .94 + I), 566.),
-             724. - FMath::Fmod(I * 43. + Now * (13. + I % 9 * 6), 562.));
-        Light(At, 7, 9, A(Furnace, .31 + .11 * sin(Now + I)));
+        P At(522 + FMath::Fmod(315.47 * I + 14 * sin(Idle * .94 + I), 566.),
+             724. - FMath::Fmod(I * 43. + Idle * (13. + I % 9 * 6), 562.));
+        Light(At, 7, 9, A(Furnace, .31 + .11 * sin(Idle + I)));
         Disc(At, 1. + I % 2, A(I % 2 ? Sun : Fire, .75), 8);
     }
     Text(TEXT("EQUIPMENT    /    ENHANCEMENT"), 71, 44, 15, Furnace, false, true, 482, 142);
@@ -198,6 +198,8 @@ void Board::Forge()
     Frame(76, 172, 409, 561);
     Text(TEXT("SLOT"), 109, 211, 15, Mute, false, true, 148, 120);
     Text(TEXT("POWER"), 403, 211, 15, Mute, true, true, 130, 120);
+    if (!Confirm && !Work && !Result && !Stopped)
+        Scrolling();
     for (int I = 0; I < Slots.Num(); I++)
     {
         const auto Item = Slots[I]->AsObject();
@@ -212,6 +214,8 @@ void Board::Forge()
         }
         else
             Line(110, Y + 33, 448, Y + 33, A(Brass, .21), 1);
+        if (!Confirm && !Work && !Result && !Stopped)
+            Pick(TEXT("gear"), I, 0, 92, Y - 29, 375, 58);
         SlotSign(*this, {125, Y}, I, Selected ? Hue : Mute, 16);
         Text(Item->GetStringField(TEXT("name")), 157, Y, 22, Selected ? Ivory : Mute, false, true, 110);
         Text(Level(LevelNow), 300, Y, 22, Ink, true, true, 62);
@@ -274,6 +278,8 @@ void Board::Forge()
                     const C Ink = Selected ? Hue : I && !TitheAllowed ? Dye(0x8490a0) : Mute;
                     if (Selected)
                         Box(X - 7, Y - 21, W + 14, 42, A(Ink, .114));
+                    if (Confirm && (!I || TitheAllowed))
+                        Pick(TEXT("tithe"), 0, I, X - 7, Y - 22, W + 14, 44);
                     Gem({X + 8, Y}, 7, 9, Ink);
                     if (!Selected)
                         Gem({X + 8, Y}, 5, 7, Coal);
@@ -301,7 +307,7 @@ void Board::Forge()
             else if (Offer && !TitheAllowed)
                 Text(TEXT("Not enough PR for Soul Tithe."), X, 690, 17, Mute, false, false, W);
             else if (!Work && Offer && !Confirm)
-                Text(TEXT("Choose a mode after pressing Enter."), X, 690, 17, Mute, false, false, W);
+                Text(TEXT("Choose a mode in the next step."), X, 690, 17, Mute, false, false, W);
         }
         else
         {

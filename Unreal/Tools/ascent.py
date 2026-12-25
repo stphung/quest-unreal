@@ -72,6 +72,9 @@ pub mod playclock {
         if not dest.exists() or dest.read_text() != code:
             dest.write_text(code)
 env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
+# A shared target folder would put this private clock where Unreal and play.sh
+# load the real library, and Cargo would not notice.
+env["CARGO_TARGET_DIR"] = str(work / "Unreal/Bridge/target")
 if opts.build:
     subprocess.run([*cargo, "--no-run"], check=True, cwd=work, env=env)
     print("The bridge builds with a private clock")

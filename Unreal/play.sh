@@ -82,15 +82,30 @@ python3 -B Tools/build_art.py
 if [[ "${1:-}" == "--build" ]]; then
     exit 0
 fi
-options=(-game -QuestRelease -nosplash -nop4 -windowed -ResX=1600 -ResY=900)
+options=(-game -QuestRelease -nosplash -nop4)
+# An ordinary game keeps the settings that the player chose in its menu.
+settings=Saved/Config/MacEditor/GameUserSettings.ini
+case "${1:-}" in
+    --check|--journey|--screenshots|--motion) playing= ;;
+    *) playing=1 ;;
+esac
+if [[ -z "$playing" ]] || ! grep -qsF '[Quest.Preferences]' "$settings"; then
+    options+=(-windowed -ResX=1600 -ResY=900)
+fi
 # Keep full detail for stills and recorded motion unless explicitly overridden.
-if [[ "$quality" == auto ]]; then
+if [[ -n "$playing" ]]; then
+    # An explicit choice holds for this launch only.
+    case "$quality" in
+        --smooth) options+=(-QuestQuality=Smooth) ;;
+        --native) options+=(-QuestQuality=Native) ;;
+    esac
+elif [[ "$quality" == auto ]]; then
     case "${1:-}" in
         --screenshots|--motion|--journey) quality=--native ;;
         *) quality=--smooth ;;
     esac
 fi
-if [[ "$quality" == --smooth ]]; then
+if [[ -z "$playing" && "$quality" == --smooth ]]; then
     options+=("-ExecCmds=$(<Config/Smooth.txt)")
 fi
 unset QUEST_UNREAL_SAVE QUEST_UNREAL_ROSTER QUEST_PERSONAL_SAVE QUEST_ACT2

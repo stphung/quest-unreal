@@ -235,7 +235,7 @@ void Settle(Board &B, const View &V)
     B.Ring(Q, 179, Abyss, 10, 80);
     B.Arc(Q, 179, -Tau * .25, Tau * (Fill - .25), Color, 8.3, 108);
     B.Star(Q + Ray(Tau * (Fill - .25)) * 179, 13, Frost);
-    const double Angle = Done ? 0 : B.Now * .42;
+    const double Angle = Done ? 0 : B.Idle * .42;
     Crystal(B, Q - P(0, 51), 34, 58, Angle, Color, B.Now);
     B.Text(Done ? V->GetStringField(TEXT("duration")) : FString::Printf(TEXT("%.1f%%"), Fill * 100.), Q.X,
            Q.Y + 49, 44, Frost, true);
@@ -291,13 +291,14 @@ void Services(Board &B, bool Slots, bool Time)
     {
         for (int I = 0; I < 6; I++)
         {
-            double A1 = I * Tau / 6. - B.Now * .21;
+            double A1 = I * Tau / 6. - B.Idle * .21;
             Crystal(B, O + Ray(A1) * (126 + 8. * sin(3 * A1)), 10, 21, A1 + Tau * .25, I % 2 ? Moon : Tint,
                     B.Now);
         }
         SpellMark(B, O, Icons[Focus], Tint, 78);
     }
     Price(B);
+    B.Scrolling();
     const double Height = Slots ? 104. : 123., X = 654, W = 832;
     for (int I = 0; I < Items.Num(); I++)
     {
@@ -316,6 +317,7 @@ void Services(Board &B, bool Slots, bool Time)
             B.Focus({X + W * .5, Mid}, W, H, Sun);
             B.Gem({X - 12, Mid}, 9, 14, Sun);
         }
+        B.Pick(Slots ? TEXT("sigils") : Time ? TEXT("surges") : TEXT("services"), I, 0, X, Y, W, H);
         P Emblem(X + 62, Mid);
         B.Disc(Emblem, 34, Abyss, 36);
         B.Ring(Emblem, 34, Ink, 1.9, 36);
@@ -377,7 +379,7 @@ void Bargain(Board &B, const FString &Phase)
     Orrery(B, O, 192, Tint);
     for (int I = 0; I < 3; I++)
     {
-        double Angle = B.Now * .43 + I * Tau / 3.;
+        double Angle = B.Idle * .43 + I * Tau / 3.;
         Crystal(B, O + Ray(Angle) * 126, 14, 29, Angle + Tau * .25, Tint, B.Now + I);
     }
     SpellMark(B, O, Id, Tint, 73);
@@ -454,6 +456,10 @@ void CardKeys(Board &B)
         [](const auto &Value) { return Value->AsObject()->GetBoolField(TEXT("selected")); });
     TArray<TPair<FString, FString>> Choices;
     TArray<FString> Dim;
+    B.Scrolling();
+    for (int I = 0; I < Cards.Num(); ++I)
+        B.Pick(B.S(TEXT("phase")) == TEXT("SigilPick") ? TEXT("draws") : TEXT("trials"), I, 0,
+               CardCenter(I, Cards.Num()) - 195.5, 247, 391, 420);
     auto Direction = [&](int Step, const TCHAR *Key, const TCHAR *Caption) {
         Choices.Add({Key, Caption});
         if (Cursor == INDEX_NONE || !Cards.IsValidIndex(Cursor + Step))
@@ -471,6 +477,7 @@ void CardKeys(Board &B)
         for (int Side : {-1, 1})
             B.Stroke(Tip + P(-Side, Step), Tip + P(Side * 10, -Step * 10), Sun, 3.5);
         B.Text(Caption, X + 15, Y, 21, Ivory, true, true, 115);
+        B.Touch(X - 88, Y - 23, 176, 46, Key);
     };
     for (const auto &Hint : B.L(TEXT("hints")))
     {
@@ -502,7 +509,7 @@ void Fracture(Board &B, const FString &Phase)
     {
         EmptyLot(B, {800, 382});
         B.Text(TEXT("No trials available"), 800, 529, 33, Ivory, true);
-        B.Text(TEXT("Press Enter to close the Exchange"), 800, 587, 21, Frost, true);
+        B.Text(TEXT("Continue to close the Exchange"), 800, 587, 21, Frost, true);
     }
     else if (Items.IsEmpty() && Ongoing)
     {

@@ -103,6 +103,16 @@ impl Lobby {
         matches!(self.page, Page::Heroes)
     }
 
+    /// The highlighted row, while the arrow keys move it.
+    pub(crate) fn cursor(&self) -> Option<usize> {
+        self.selecting().then_some(self.select.selected_index)
+    }
+
+    /// The chosen figure, from the left, while the creation page shows both.
+    pub(crate) fn figure(&self) -> Option<usize> {
+        matches!(self.page, Page::Create(_)).then_some(usize::from(self.figure == Figure::Female))
+    }
+
     pub(crate) fn can_switch(&self) -> bool {
         matches!(&self.page, Page::Heroes)
             || (self.first_launch && matches!(&self.page, Page::Create(_)))

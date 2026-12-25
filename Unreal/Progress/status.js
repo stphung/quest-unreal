@@ -999,7 +999,7 @@ receiveQuestStatus({
       "area": "Build & controls",
       "name": "Controller and mouse gameplay",
       "summary": "The playtest currently uses keyboard input.",
-      "evidence": "Possible production work. Controller support, gameplay pointer controls and remapping have not been committed to this milestone.",
+      "evidence": "Live tests created and played a hero with clicks, played on four boards bought in the Stormglass, and paused, resumed and skipped a stand-in film. 2,616 targets across 243 recorded screens are large enough, on screen and uncovered. A physical mouse has not been used yet.",
       "issue": 14
     },
     {
@@ -1007,7 +1007,7 @@ receiveQuestStatus({
       "area": "Build & controls",
       "name": "In-game settings",
       "summary": "The launcher has quality choices. There is no in-game settings screen yet.",
-      "evidence": "Possible production work. The local and native rendering presets can already be chosen at launch.",
+      "evidence": "make check and make check-engine passed. A live test changed three settings with clicks, restarted Unreal and read them back. At 1600 × 900, Smooth ran at about 120 fps and Native at about 83 fps in the meadow, on the pier and in a dungeon. Windows and full screen were not tested by hand.",
       "issue": 15
     },
     {
@@ -1080,6 +1080,20 @@ receiveQuestStatus({
       "Aspen joins Rowan, who moves to the same drawn style. The hero creation page previews both, and the choice stays with each hero.",
       "character-customizer",
       "CharacterCreationToday"
+    ],
+    [
+      "2026-12-24T17:14:14-08:00",
+      "Act I plays with the mouse",
+      "Every prompt is a button, and rows, tabs, squares and timed boards take clicks. The keyboard still does everything. A controller is deferred to issue 23.",
+      "input",
+      null
+    ],
+    [
+      "2026-12-24T17:14:14-08:00",
+      "Settings for display, graphics, audio, controls and comfort",
+      "Esc opens a menu with 28 options. Changes take effect at once, survive a restart and never reach a hero. Volume works for the film. Music and effects have levels, but no sounds to play yet.",
+      "settings",
+      null
     ],
     [
       "2026-12-24T16:54:36-08:00",

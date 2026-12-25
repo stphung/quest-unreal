@@ -1,4 +1,6 @@
 #include "Meadow.h"
+#include "Enamel.h"
+#include "Preferences.h"
 #include "Engine/Canvas.h"
 #include "MediaPlayer.h"
 #include "MediaSoundComponent.h"
@@ -58,7 +60,8 @@ void AMeadowHUD::OpenDeparture()
         return;
     }
 
-    DepartureOver = false;
+    DepartureOver = DepartureHeld = false;
+    DepartureShown = 0.;
     DepartureErrorUntil = 0;
     DeparturePosition = FTimespan::Zero();
     DepartureFadeAt = DepartureProgress = FPlatformTime::Seconds();
@@ -106,13 +109,41 @@ void AMeadowHUD::TickDeparture()
     if (!DeparturePlayer)
         return;
     bool Skip = false;
+    const double Now = FPlatformTime::Seconds();
     if (auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport()))
     {
-        Skip = Keys->Commands.Contains(TEXT("Escape"));
+        // The standalone screening has no game to collect the input.
+        if (PreviewDeparture)
+            Keys->Poll(Now);
+        if (Keys->Screen.Pointing() || !Keys->Commands.IsEmpty())
+            DepartureShown = Now + 2.6;
+        for (const FString &Command : Keys->Commands)
+        {
+            using namespace QuestPreferences;
+            FString Level;
+            if (Command == TEXT("Escape"))
+                Skip = true;
+            else if ((Command == TEXT("SpaceBar") || Command == TEXT("Text: ") || Command == TEXT("Menu:Start")) &&
+                     DepartureVisible && DepartureExitAt == 0.)
+            {
+                DepartureHeld = !DepartureHeld;
+                DepartureHeld ? DeparturePlayer->Pause() : DeparturePlayer->Play();
+            }
+            else if (Command == TEXT("Left") || Command == TEXT("Right"))
+                Nudge(Option::Film, Command == TEXT("Left") ? -1 : 1);
+            else if (Command.Split(TEXT("Film:"), nullptr, &Level))
+                Change(Option::Film, FCString::Atoi(*Level));
+        }
         Keys->Discard();
     }
+    if (DepartureHeld)
+        DepartureProgress = Now; // A paused film has not stalled.
+#if !UE_BUILD_SHIPPING
+    if (ProbeMode.IsEmpty())
+#endif
+        if (DepartureSound && DepartureExitAt == 0.)
+            DepartureSound->SetVolumeMultiplier(QuestPreferences::Volume(QuestPreferences::ESound::Film));
 
-    const double Now = FPlatformTime::Seconds();
     // Prepare the decoder while the Journey card fades away. Play from the
     // first frame, including the whole opening cue, even on a slower disk.
     if (!Skip && !DepartureVisible && DepartureExitAt == 0. && DeparturePlayer->IsReady() &&
@@ -226,4 +257,43 @@ void AMeadowHUD::DrawDeparture()
         const float Alpha = FMath::SmoothStep(0., DepartureExitSeconds, FPlatformTime::Seconds() - DepartureExitAt);
         DrawRect({0, 0, 0, Alpha}, 0, 0, Width, Height);
     }
+    else
+        DrawDepartureControls();
+}
+
+void AMeadowHUD::DrawDepartureControls()
+{
+    using namespace Trials;
+    auto *Screen = QuestControls::FScreen::Painting();
+    const double Left = DepartureHeld ? 1. : DepartureShown - FPlatformTime::Seconds();
+    if (Screen)
+    {
+        if (Left <= 0.)
+            Screen->Rest();
+        Screen->Offer(TEXT("Escape"));
+        Screen->Offer(TEXT("SpaceBar"), EKeys::Gamepad_FaceButton_Bottom);
+    }
+    if (Left <= 0.)
+        return;
+    static const View Blank = MakeShared<FJsonObject>();
+    Memory Still;
+    Board B(Canvas, Typeface, Blank, Still, Clock, .1, TEXT("film"));
+    B.Fade(0, 760, 1600, 140, A(Coal, 0), A(Coal, .86));
+    QuestEnamel::Buttons(B, {{TEXT("Space"), DepartureHeld ? TEXT("Resume") : TEXT("Pause"), true, true},
+                             {TEXT("Esc"), TEXT("Skip")}}, 72, 846, 21, Ivory);
+    const int Level = QuestPreferences::Value(QuestPreferences::Option::Film);
+    constexpr double X = 1180, W = 280, Y = 846;
+    B.Text(TEXT("Volume"), 1070, Y, 20, Mute);
+    B.Gauge(X, Y - 5, W, 10, Level * .01, Sun);
+    B.Gem({X + W * Level * .01, Y}, 9, 13, Ivory);
+    B.Text(FString::Printf(TEXT("%d%%"), Level), 1504, Y, 20, Ivory, true);
+    if (Screen)
+    {
+        QuestControls::FTarget Slide;
+        Slide.Area = FBox2D(P(X, Y - 22), P(X + W, Y + 22));
+        Slide.Press = TEXT("Film:%");
+        Slide.Kind = QuestControls::FTarget::EKind::Slide;
+        Screen->Add(Slide);
+    }
+    B.Flush();
 }

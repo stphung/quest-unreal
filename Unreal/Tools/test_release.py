@@ -99,7 +99,7 @@ class ContentTests(Folder):
         super().setUp()
         self.patch(build_art.figures, names=lambda tools: {"Rowan"})
         self.manifest([f"Quest/{path.as_posix()}" for path in build_art.packages("Rowan")] +
-                      [f"Quest/Content/{name}.uasset" for name in build_art.SURFACES] + ["Quest/Config/Smooth.txt"])
+                      [f"Quest/Content/{name}.uasset" for name in build_art.SURFACES] + ["Quest/Config/Smooth.txt", "Quest/Config/Performance.txt"])
 
     def manifest(self, names):
         for machine in (release.MAC, release.WINDOWS):
@@ -148,7 +148,7 @@ class ContentTests(Folder):
                 extra.unlink()
 
     def test_a_model_that_was_not_cooked_fails(self):
-        self.manifest(["Quest/Config/Smooth.txt"])
+        self.manifest(["Quest/Config/Smooth.txt", "Quest/Config/Performance.txt"])
         self.refuses("were not cooked", release.check_contents, *self.game(release.MAC))
 
     def test_private_folders_are_found_in_either_encoding_and_across_reads(self):

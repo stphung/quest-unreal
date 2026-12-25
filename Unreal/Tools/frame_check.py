@@ -90,7 +90,7 @@ def run(label, shots, port, settings, capture):
         for name in shots:
             if f'Melee-{name}' not in lines:
                 raise SystemExit(f"Missing capture for {name} in {log}")
-        return
+        return lines
     results = {}
     print(f"{'Scene':32}   fps   median     p95   worst   (ms)    Location", flush=True)
     for name, count, fps, median, p95, worst in TIMING.findall(lines):

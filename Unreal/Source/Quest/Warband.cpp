@@ -159,7 +159,7 @@ void Grotto(Board &B)
     }
     for (int I = 0; I < 95; I++)
     {
-        double F = FMath::Frac(.3276 * I + B.Now * (.051 + .012 * (I % 5)));
+        double F = FMath::Frac(.3276 * I + B.Idle * (.051 + .012 * (I % 5)));
         P O(57 + FMath::Frac(.3733 * I) * 1488 + 12. * sin(9 * F), 810. - F * 728.);
         B.Star(O, 2.9 * sin(F * Tau * .5), A(Torch, .37));
     }
@@ -201,6 +201,9 @@ void Grotto(Board &B)
             B.Gem({X + 145, Y + 60}, 12, 9, Sun);
             B.Gem({X + 145, Y + 60}, 6, 4, Inkstone);
         }
+        // A squad belongs to the mission that is being staffed.
+        if (B.S(TEXT("mode")) != TEXT("Squad"))
+            B.Pick(TEXT("tabs"), 0, I, X, Y, 290, 60);
         bool Squad = Here && B.S(TEXT("mode")) == TEXT("Squad");
         B.Text(Squad ? TEXT("Select squad") : V->GetStringField(TEXT("name")), X + 127, Y + 28, 22,
                Here ? Ivory : Mute, true, true, 203);
@@ -219,6 +222,7 @@ void Company(Board &B)
     const int Cursor = B.N(TEXT("selected")), PerPage = 7,
               First = FMath::Clamp(Cursor - 3, 0, FMath::Max(0, Orders.Num() - PerPage));
     const double X = 62, W = 635;
+    B.Scrolling();
     if (Orders.Num() > PerPage)
     {
         B.Box(714, 239, 2, 508, A(Steel, .36));
@@ -246,6 +250,7 @@ void Company(Board &B)
             B.Focus({X + W * .5, Y + 34}, W + 2, 68, Sun);
             B.Gem({X - 5, Y + 34}, 7, 12, Sun);
         }
+        B.Pick(TEXT("crew"), I, 0, X, Y, W, 68, B.S(TEXT("mode")) == TEXT("Squad") ? TEXT("SpaceBar") : TEXT(""));
         Sigil(B, {X + 43, Y + 34}, 25, V);
         B.Text(V->GetStringField(TEXT("name")), X + 85, Y + 22, 20.4, Here ? Ivory : Mix(Ivory, Mute, .41),
                false, true, 332);
@@ -431,7 +436,7 @@ void FieldGuide(Board &B, const View &Guide)
         const FString Fee = Row->GetStringField(TEXT("badge"));
         if (Row->GetBoolField(TEXT("available")))
         {
-            Detail = TEXT("Enter hires this mercenary for ") + Fee;
+            Detail = TEXT("Hiring this mercenary costs ") + Fee;
             Action = Sun;
         }
         else
@@ -452,7 +457,7 @@ void FieldGuide(Board &B, const View &Guide)
             Detail = FString::Printf(TEXT("Guild upgrade requires %.0f marks"), Cost);
         else
         {
-            Detail = FString::Printf(TEXT("G upgrades the guild immediately for %.0f marks"), Cost);
+            Detail = FString::Printf(TEXT("Upgrading the guild costs %.0f marks at once"), Cost);
             Action = Sun;
         }
     }
@@ -463,7 +468,7 @@ void FieldGuide(Board &B, const View &Guide)
         {
             const int Count = Card->GetArrayField(TEXT("rows")).Num();
             if (!Count)
-                Detail = FString::Printf(TEXT("Select a squad with Space   /   %.0f marks to launch"), Cost);
+                Detail = FString::Printf(TEXT("Select a squad   /   %.0f marks to launch"), Cost);
             else if (!Card->GetBoolField(TEXT("affordable")))
             {
                 Detail = FString::Printf(TEXT("%d selected   /   Need %.0f marks to launch"), Count, Cost);
@@ -471,7 +476,7 @@ void FieldGuide(Board &B, const View &Guide)
             }
             else
             {
-                Detail = FString::Printf(TEXT("%d selected   /   Enter launches for %.0f marks"), Count, Cost);
+                Detail = FString::Printf(TEXT("%d selected   /   Launching costs %.0f marks"), Count, Cost);
                 Action = Sun;
             }
         }
@@ -500,6 +505,9 @@ void Dispatch(Board &B, const View &V)
     const bool Event = Mode == TEXT("Event"), Promotion = Mode == TEXT("Promotion");
     const bool Notice = Mode == TEXT("PromotionUnavailable");
     const double Inset = Notice ? 132. : 0.;
+    B.Cover();
+    if (Event)
+        B.Scrolling();
     B.Box(0, 0, 1600, 789, A(Inkstone, .82));
     B.Fade(317, 75 + Inset, 966, 660 - 2 * Inset, Dye(0x1b3446), Dye(0x0c101d));
     B.Frame(317, 75 + Inset, 966, 660 - 2 * Inset);
@@ -553,6 +561,8 @@ void Dispatch(Board &B, const View &V)
         B.Box(380, Top, 842, Height - 4, Focused ? Dye(0x4a3841) : Inkstone);
         if (Focused)
             B.Focus({801, Mid}, 842, Height - 4, Sun);
+        if (Event)
+            B.Pick(TEXT("answers"), I, 0, 380, Top, 842, Height - 4);
         if (Event)
         {
             // Only the first three entries are number-key actions.

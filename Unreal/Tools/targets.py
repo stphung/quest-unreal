@@ -1,0 +1,67 @@
+"""Check the places that a mouse can press in the interface.
+
+Unreal logs a line for each target of a still that has a reviewName. A person
+must be able to see, reach and tell apart every one of them.
+"""
+from collections import defaultdict
+from typing import NamedTuple
+
+WIDTH, HEIGHT = 1600, 900
+SMALLEST = 24  # The least that WCAG 2.2 asks for, on the 1600 × 900 canvas.
+SLACK = 4      # Neighbors may share a border.
+MARK = "QuestTarget "
+
+
+class Target(NamedTuple):
+    left: float
+    top: float
+    right: float
+    bottom: float
+    press: str
+    other: str = ""
+
+    def holds(self, inner):
+        return (self.left - SLACK <= inner.left and self.top - SLACK <= inner.top
+                and self.right + SLACK >= inner.right and self.bottom + SLACK >= inner.bottom)
+
+
+def read(log):
+    """The targets of each still in drawing order. A later one lies on top."""
+    found = defaultdict(list)
+    for line in log.splitlines():
+        if MARK in line:
+            name, *box, press, other = line.split(MARK, 1)[1].split("\t")
+            found[name].append(Target(*map(float, box), press, other))
+    return found
+
+
+def problems(name, targets):
+    for i, target in enumerate(targets):
+        width, height = target.right - target.left, target.bottom - target.top
+        if min(width, height) < SMALLEST:
+            yield f"{name}: {target.press} is only {width:.0f} × {height:.0f}"
+        if (target.left < -SLACK or target.top < -SLACK
+                or target.right > WIDTH + SLACK or target.bottom > HEIGHT + SLACK):
+            yield f"{name}: {target.press} reaches outside the screen"
+        for above in targets[i + 1:]:
+            across = min(target.right, above.right) - max(target.left, above.left)
+            down = min(target.bottom, above.bottom) - max(target.top, above.top)
+            if across <= SLACK or down <= SLACK or target.press == above.press:
+                continue
+            # A small button on a row is clear. The reverse hides the button.
+            if above.holds(target):
+                yield f"{name}: {above.press} hides {target.press}"
+            elif not target.holds(above):
+                yield f"{name}: {above.press} covers part of {target.press}"
+
+
+def check(log, stills):
+    """Fail on a bad target, or when almost no still offered one."""
+    found = read(log)
+    wrong = [line for name in stills for line in problems(name, found.get(name, []))]
+    offered = sum(bool(found.get(name)) for name in stills)
+    if offered < len(stills) * .8:
+        wrong.append(f"Only {offered} of {len(stills)} stills offered anything to press")
+    if wrong:
+        raise SystemExit("\n".join(wrong[:40]))
+    print(f"{sum(map(len, found.values()))} mouse targets in {offered} stills are clear and within reach")

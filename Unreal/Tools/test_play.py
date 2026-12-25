@@ -56,6 +56,32 @@ class PlayTest(unittest.TestCase):
                             f"QUEST_DIR={self.root}/Unreal/Saved/QuestProfiles"):
                 self.assertIn(setting, editor, options)
 
+    def test_an_ordinary_game_keeps_the_players_settings(self):
+        kept = self.root / "Unreal/Saved/Config/MacEditor/GameUserSettings.ini"
+        kept.parent.mkdir(parents=True)
+        first = self.play()[1]
+        self.assertIn("-windowed -ResX=1600 -ResY=900", first)
+        # The engine writes this file by itself, without anything a player chose.
+        kept.write_text("[/Script/Engine.GameUserSettings]\nFullscreenMode=1\n")
+        self.assertIn("-windowed", self.play()[1])
+        kept.write_text("[Quest.Preferences]\nVersion=1\n")
+        for options, quality in (((), None), (("--smooth",), "Smooth"), (("--native",), "Native")):
+            editor = self.play(*options)[1]
+            for forced in ("-windowed", "-ResX", "-ExecCmds"):
+                self.assertNotIn(forced, editor, options)
+            self.assertEqual(bool(quality), "-QuestQuality=" in editor, options)
+            self.assertIn(f"-QuestQuality={quality}" if quality else "-game", editor)
+
+    def test_checks_and_reviews_ignore_them(self):
+        kept = self.root / "Unreal/Saved/Config/MacEditor/GameUserSettings.ini"
+        kept.parent.mkdir(parents=True)
+        kept.write_text("[Quest.Preferences]\nVersion=1\n")
+        for options in (("--check",), ("--smooth", "--screenshots")):
+            editor = self.play(*options)[1]
+            self.assertIn("-windowed -ResX=1600 -ResY=900", editor, options)
+            self.assertIn("-ExecCmds=r.ScreenPercentage", editor, options)
+        self.assertNotIn("-ExecCmds", self.play("--motion")[1])
+
     def test_checks_and_reviews_never_do(self):
         # Even when the shell that starts them has been used to play.
         left = dict(QUEST_UNREAL_SAVE="1", QUEST_UNREAL_ROSTER="1", QUEST_PERSONAL_SAVE="1")

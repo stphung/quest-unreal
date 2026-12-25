@@ -9,7 +9,7 @@ public class Quest : ModuleRules
         // Keep the private geometry and palette helpers local to each scene.
         // An editor build must compile the same units after a Git commit.
         bUseUnity = false;
-        PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "ImageCore", "MediaAssets", "AudioMixer", "MediaUtils" });
+        PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "AudioMixer", "ImageCore", "MediaAssets", "MediaUtils", "Slate" });
         if (Target.bBuildEditor)
             PrivateDependencyModuleNames.Add("DesktopPlatform");
         else
@@ -31,8 +31,8 @@ public class Quest : ModuleRules
     }
 
     // The editor loads the bridge from Cargo's folder. A package has no such
-    // folder, so carry the library beside the executable, and the performance
-    // settings that play.sh passes on the command line. Tools/release.py builds
+    // folder, so carry the library beside the executable, and the quality
+    // presets that the settings menu applies. Tools/release.py builds
     // this copy for players, apart from the one that the editor uses.
     void Package()
     {
@@ -43,6 +43,7 @@ public class Quest : ModuleRules
         if (!File.Exists(Built))
             throw new BuildException("Build the game with Unreal/Tools/release.py. It builds {0} first", Built);
         RuntimeDependencies.Add("$(ProjectDir)/Binaries/" + Target.Platform + "/" + Library, Built);
-        RuntimeDependencies.Add("$(ProjectDir)/Config/Smooth.txt", StagedFileType.UFS);
+        foreach (string Preset in new[] { "Smooth", "Performance" })
+            RuntimeDependencies.Add("$(ProjectDir)/Config/" + Preset + ".txt", StagedFileType.UFS);
     }
 }

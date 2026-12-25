@@ -40,7 +40,7 @@ void Prism(Board &B, P Q, int Value, double R, double Burst = 0.)
         B.Gem(Tip, .089 * R, .147 * R, Value >= 64 ? Sun : Gleam);
     }
     if (Value >= 64)
-        B.Star(Q + P(-.72, -1.) * R, R * (.15 + .075 * cos(5. * B.Now + Q.X)), Ivory);
+        B.Star(Q + P(-.72, -1.) * R, R * (.15 + .075 * cos(5. * B.Idle + Q.X)), Ivory);
     if (Burst > 0)
         B.Light(Q, 1.5 * R, 1.5 * R, A(Gleam, .52 * Burst));
     const FString Number = FString::FromInt(Value);
@@ -69,11 +69,11 @@ void Obelisk(Board &B, P Base, C Ink, double Power)
     B.Ring(Base, 59, Brass, 2, 60);
     for (int I = 0; I < 8; ++I)
     {
-        const double U = I * Tau / 8 + B.Now * .36;
+        const double U = I * Tau / 8 + B.Idle * .36;
         B.Arc(Base, 51, U - .28, U + .28, I % 2 ? Brass : Sun, 1.8, 6);
         B.Gem(Base + Ray(U) * 59, 4, 7, Sun);
     }
-    const double T = B.Now * 1.24;
+    const double T = B.Idle * 1.24;
     const P O = Base + P(0, 8 * sin(T * 2));
     for (int J = 0; J < 8; ++J)
     {
@@ -265,7 +265,7 @@ void Board::Tiles()
     for (int J = 0; J < 3; ++J)
     {
         const P Q(1260 + J * 18, 517);
-        const C Hot = A(Accent, .38 + .58 * FMath::Max(0., sin(Now * 5 - J * 1.7)));
+        const C Hot = A(Accent, .38 + .58 * FMath::Max(0., sin(Idle * 5 - J * 1.7)));
         Stroke(Q + P(-6, -10), Q + P(3, 0), Hot, 4);
         Stroke(Q + P(-6, 10), Q + P(3, 0), Hot, 4);
     }
@@ -277,6 +277,9 @@ void Board::Tiles()
              : N(TEXT("flash")) ? TEXT("Fusing")
                                 : TEXT("Ready to slide"),
              1282, 744, 19, Accent, true);
+    // Swipe over the shards, or click the side to slide them to.
+    if (!Stage && N(TEXT("flash")) <= 0.)
+        Field(251, 167, 578, 578, QuestControls::FTarget::EKind::Swipe, {540, 456});
     const bool Locked = Stage || N(TEXT("flash")) > 0.;
     Keys({{TEXT("Arrows"), TEXT("Slide")}}, Locked ? TArray<FString>{TEXT("Arrows")} : TArray<FString>{});
 }

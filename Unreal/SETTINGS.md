@@ -1,0 +1,44 @@
+# Settings and controls
+
+What the game menu offers, and why. The research covers platform guidelines, recent games and Unreal’s own documentation, read in December 2026. The code is in [Preferences.cpp](Source/Quest/Preferences.cpp), [Menu.cpp](Source/Quest/Menu.cpp) and [Controls.cpp](Source/Quest/Controls.cpp).
+
+## What most games offer, and what Quest does
+
+| Common setting | In Quest | Reason |
+| --- | --- | --- |
+| Window mode and size | Windowed or full screen, with the sizes that fit the display | A new window goes back after 15 seconds unless the player keeps it. |
+| Frame rate limit | 30, 60, 120 or unlimited. 60 at first | [Minecraft’s energy study](https://learn.microsoft.com/en-us/gaming/sustainability/case-studies/case-studies-minecraft) found that limits save real power. Quest often runs for hours beside other work. |
+| Limit in the background | 30 fps at first | The clock and the rewards keep full speed. |
+| VSync, brightness, frame counter | Yes | Standard on PC. |
+| Quality presets | Performance, Smooth, Native and Custom | Smooth was already the tested default. Changing a detail selects Custom. |
+| Resolution scale, anti-aliasing, lighting, shadows, reflections, depth of field, sharpening | Yes | These have a visible effect or cost here. See Unreal’s [scalability reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference-for-unreal-engine) and [TSR guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine). |
+| Separate volumes | Main, music, effects, films, and mute in the background | [Xbox guideline 105](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/105). Only the film has sound today. Music and effects wait for [issue #13](https://github.com/stphung/quest-unreal/issues/13). |
+| Key remapping | Every shortcut, by swapping two keys | [Xbox guideline 107](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107). A swap can’t leave an action without a key. |
+| Text size | Standard or large for the small text | [Xbox guideline 101](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/101) and the [Steam Deck requirements](https://partner.steamgames.com/doc/steamhardware/compat?l=english). |
+| Reduce motion, combat numbers | Yes | [Xbox guideline 117](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117). |
+| Restore defaults | For each page | A bad choice is always reversible. |
+
+[Diablo IV’s accessibility menu](https://news.blizzard.com/en-us/article/23954932/combatting-demons-with-accessibility-in-diablo-iv) and [Baldur’s Gate 3’s graphics menu](https://www.pcgamesn.com/baldurs-gate-3/best-settings-pc) were useful comparisons.
+
+## Left out on purpose
+
+- **Field of view, camera shake and mouse sensitivity.** The camera is fixed and the pointer is the system’s own.
+- **Textures, foliage, view distance, ray tracing and frame generation.** The scenes are small, or the choice would do nothing on this Mac.
+- **Color filters.** No screen should rely on color alone. A filter would hide that problem.
+- **Subtitles and languages.** The film has no speech, and Quest has only English text.
+- **Difficulty and game speed.** Those are Quest’s rules.
+
+## How the controls work
+
+- Each prompt on the screen is also a button. Rows, tabs, squares and boards take clicks. A key is optional, except for typing a name.
+- A click moves Quest’s own cursor and then presses the key that the screen shows. The rules can’t tell a mouse from a keyboard.
+- One press counts per picture, so a pile of clicks after a stall can’t confirm something unseen. Timed boards are exempt.
+- A button acts when it is released on the place where it was pressed. Moving away first cancels it.
+- Timed boards pause through Quest’s own forfeit prompt when the menu opens or the window loses focus.
+- A mouse can be faster than keys on the boards that ask for a direction or a column. The rules, timing and rewards are the same.
+
+The code already has controller buttons, prompts and settings. They are untested. [Issue #23](https://github.com/stphung/quest-unreal/issues/23) tracks that work, including typing a name with a controller.
+
+## Where settings are kept
+
+An ordinary game writes `[Quest.Preferences]` to `Unreal/Saved/Config/MacEditor/GameUserSettings.ini`. The file belongs to this computer. It holds nothing about a hero, and Quest’s accounts and imports never see it. Checks, captures and live tests ignore it and use the defaults. `--smooth` and `--native` replace the quality for one launch.

@@ -1,7 +1,6 @@
 #include "Standalone.h"
 #include "Meadow.h"
 #include "Dom/JsonObject.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonSerializer.h"
@@ -142,23 +141,6 @@ FString QuestStandalone::ChooseSaves()
     return FString();
 }
 
-void QuestStandalone::ApplyQuality()
-{
-    // The file is a list for play.sh's -ExecCmds, which a player's build ignores.
-    FString List;
-    if (!FFileHelper::LoadFileToString(List, *(FPaths::ProjectConfigDir() / TEXT("Smooth.txt"))))
-        return;
-    TArray<FString> Settings;
-    List.TrimStartAndEnd().ParseIntoArray(Settings, TEXT(","));
-    for (const FString &Setting : Settings)
-    {
-        FString Name, Value;
-        if (Setting.TrimStartAndEnd().Split(TEXT(" "), &Name, &Value))
-            if (auto *Variable = IConsoleManager::Get().FindConsoleVariable(*Name))
-                Variable->Set(*Value, ECVF_SetByGameOverride);
-    }
-}
-
 void QuestStandalone::Refuse(const FString &Reason)
 {
     const FString Text = TEXT("Quest has to close. Your last save was left as it is.\n\n") +
@@ -245,9 +227,15 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
     case Leaving:
         if (!Lobby)
         {
-            // Escape leaves the field. A run in progress asks first.
+            // Leave through the menu, as a player would. A run in progress asks first.
             Note(TEXT("finish"));
-            Keys.TryKey(Panel ? EKeys::Enter : EKeys::Escape, 0);
+            if (Panel)
+                Keys.TryKey(EKeys::Enter, 0);
+            else if (!GameMenu.IsOpen())
+                Keys.TryKey(EKeys::Escape, 0);
+            else
+                for (const FKey Press : {EKeys::Down, EKeys::Down, EKeys::Enter})
+                    Keys.TryKey(Press, 0);
             return;
         }
         PackageStep = Done;

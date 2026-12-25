@@ -27,6 +27,7 @@ mod journal;
 mod loom_view;
 #[cfg(test)]
 mod playtests;
+mod pointer;
 mod profiles;
 mod receipt;
 #[cfg(test)]

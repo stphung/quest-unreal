@@ -213,6 +213,8 @@ void Board::Runes()
             }
             if (Active && Cursor == J)
                 Focus(Position, 62, H - 4, Sun);
+            if (Active && Playable())
+                Pick(TEXT("slot"), 0, J, Position.X - 40, CY - H * .5 + 2, 80, H - 4);
         }
         if (Done)
         {
@@ -235,9 +237,9 @@ void Board::Runes()
     if (Playing)
     {
         FString Prompt = !Warning.IsEmpty() ? Warning
-                         : Filled           ? TEXT("Press Enter to submit.")
-                         : Selected >= 0    ? TEXT("Use Left or Right to choose another slot.")
-                                            : TEXT("Use Up or Down to choose a rune.");
+                         : Filled           ? TEXT("Ready to submit.")
+                         : Selected >= 0    ? TEXT("Choose another slot.")
+                                            : TEXT("Choose a rune.");
         if (Highlighted)
             Prompt += TEXT("   Earlier uses of this rune glow.");
         Text(Prompt, 536, 714, 21, !Warning.IsEmpty() ? Ruby : Filled ? Sun : Mute, true, false, 781);
@@ -258,6 +260,8 @@ void Board::Runes()
         RuneStone(Slot, I, 21);
         if (Selected == I)
             Focus(Slot, 49, 60, Ivory);
+        if (Playable())
+            Pick(TEXT("stone"), I, 0, Slot.X - 26, Slot.Y - 30, 52, 60);
     }
     // Duplicate checks belong to the original submit action, including
     // the first submission that generates the code. Only gate empty slots.

@@ -185,7 +185,7 @@ void Trophy(Board &B, const View &Row, P Q, const FString &Category, bool Owned)
     else
         for (int I = 0; I < 16; I++)
         {
-            double T = FMath::Frac(I * .451 + .221 * B.Now);
+            double T = FMath::Frac(I * .451 + .221 * B.Idle);
             P V = Q + Ray(Tau * I / 16.) * (94 + T * 52);
             B.Star(V, 5. * sin(T * Tau * .5), A(Color, .76));
         }
@@ -257,6 +257,7 @@ void AccountStats(Board &B, const View &Stats)
 }
 void Titles(Board &B)
 {
+    B.Cover();
     B.Box(0, 0, 1600, 792, A(Coal, .76));
     B.Fade(351, 109, 898, 640, Dye(0x20374a), Dye(0x101624));
     B.Frame(351, 109, 898, 640);
@@ -275,6 +276,7 @@ void Titles(Board &B)
         auto Row = Rows[I]->AsObject();
         const double Y = 227 + (I - First) * 48;
         Ribbon(B, 397, Y, 415, 44, Sun, Cursor == I);
+        B.Pick(TEXT("titles"), I, 0, 397, Y, 415, 44);
         const bool Active = Row->GetBoolField(TEXT("active"));
         Seal(B, TEXT("Prestige"), {428, Y + 21}, 14, Active ? Sun : Mute);
         B.Text(Row->GetStringField(TEXT("name")), 459, Y + 22, 20, Cursor == I ? Ivory : Mute, false, true,
@@ -331,6 +333,7 @@ void Board::Honors()
         Gauge(X, 102, 411, 6, Count / double(FMath::Max(Total, 1)), Tint);
         if (Here)
             Gem({X - 22, 70}, 7, 12, Tint);
+        Pick(TEXT("acts"), 0, Index, X - 36, 44, 459, 74);
         Index++;
     }
     Rule(62, 151, 1476);
@@ -350,6 +353,7 @@ void Board::Honors()
         const int Count = V->GetIntegerField(TEXT("unlocked")), Total = V->GetIntegerField(TEXT("total"));
         C Color = Here ? Accent : Mute;
         Ribbon(*this, 68, Y, 309, 50, Color, Here);
+        Pick(TEXT("sections"), 0, I, 68, Y, 309, 50);
         Seal(*this, Title, {99, Y + 25}, 13.5, Here ? Color : Dye(0x9eacbd));
         Text(Title, 128, Y + 25, 20.5, Here ? Ivory : Mute, false, true, 136);
         if (V->GetIntegerField(TEXT("new")) > 0)
@@ -379,6 +383,7 @@ void Board::Honors()
                        Core = !V->GetStringField(TEXT("core")).IsEmpty();
             const double Y = 242 + (I - First) * 46.2;
             Ribbon(*this, 424, Y, 447, 43, Accent, Here);
+            Pick(TEXT("entries"), I, 0, 424, Y, 447, 43);
             const P O(454, Y + 21.5);
             Gem(O, 11, 13, Owned ? Sun : Dye(0x637486));
             Gem(O, 8, 10, Night);
@@ -444,6 +449,7 @@ void Board::Honors()
     }
     if (B(TEXT("titlesOpen")))
         Titles(*this);
+    Scrolling();
     Hints();
 }
 } // namespace Trials

@@ -8,7 +8,7 @@ Visit [GitHub Issues](https://github.com/stphung/quest-unreal/issues) for curren
 
 [The Vessel’s departure](Progress/Departure.html) shows the finished film, previous animatics and an Unreal playtest in the full archive. To build just the movie from source, install FFmpeg, close the editor and run `bash Cinematics/Departure-07/render.sh` at the repository root. Then run `./Unreal/play.sh --departure` to watch without loading a character. See the [film guide](../Cinematics/Departure-07) for the 4K master.
 
-In a regular game, open **Journey** with **J**. Once Quest confirms that every launch requirement has been met, **F** plays the installed film. The animated hero wears the remastered Asprika outfit. The simulation keeps running. Press **Esc** to leave early or watch to the end. Both paths return to Journey with the Vessel docked. The film does not spend prestige or start Act II.
+In a regular game, open **Journey** with **J**. Once Quest confirms that every launch requirement has been met, **F** plays the installed film. The animated hero wears the remastered Asprika outfit. The simulation keeps running. Move the mouse to show pause, volume and skip. Both paths return to Journey with the Vessel docked. The film does not spend prestige or start Act II.
 
 [Continuing a terminal hero](Progress/Continuing.html) shows the current test and compares the choices for future terminal support. The proposal is open for discussion. In this build the two accounts progress independently.
 
@@ -20,19 +20,25 @@ Use Unreal Engine 5.9, Blender 5.3.1, Python 3.9 or newer, Xcode with Metal and 
 ./Unreal/play.sh
 ```
 
-You can also double-click **Play Quest.command** in Finder. The launcher builds the Rust library, QuestEditor and the local art. Use `./Unreal/play.sh --build` to prepare the project without starting a session. The first launch also compiles shaders. Type a hero name, choose a male or female hero with **← →**, press **Enter** to create the hero and **Enter** again to play. You can change it later with **← →** on the hero list. The choice is only about looks. It never changes stats, timing or rewards.
+You can also double-click **Play Quest.command** in Finder. The launcher builds the Rust library, QuestEditor and the local art. Use `./Unreal/play.sh --build` to prepare the project without starting a session. The first launch also compiles shaders. Type a hero name, click **Male** or **Female**, click **Create hero**, then click **Play**. You can change the look later with the **←** and **→** buttons on the hero list. The choice is only about looks. It never changes stats, timing or rewards.
 
-Local play renders the 3D scene at 83% resolution, uses Unreal’s temporal upsampling and keeps the HUD at full resolution. Lumen remains on. Use `./Unreal/play.sh --native` for full-resolution rendering with denser indirect lighting samples. Both modes take the same inputs and use the same Quest clock. Stills and recorded motion default to native quality. Put `--smooth` first to review the local play settings instead.
+The game starts in a 1600 × 900 window with **Smooth** quality. It renders the 3D scene at 83% resolution, uses Unreal’s temporal upsampling and keeps the HUD at full resolution. Change this under **Menu > Settings**, where every change takes effect at once and is kept for next time. `./Unreal/play.sh --native` or `--smooth` sets the quality for one launch. All settings take the same inputs and use the same Quest clock. Stills and recorded motion default to native quality. Put `--smooth` first to review the local play settings instead.
 
 **Looking for your original hero?** Press **L**, then **Enter** on an imported roster to open **Local heroes**. **Tab** lists all accounts with their heroes and levels.
 
 To [import terminal saves](IMPORTING.md), press **Tab** then **I** on the first name screen or roster, or run `./Unreal/play.sh --import-cli`. After a copy is created, **Enter** opens it and **Esc** stays on the current roster. Quest offers to show an existing match before creating another copy. Back up `Unreal/Saved/QuestProfiles` before clearing generated files.
 
-**If a save fails**, a warning stays at the top of the screen and Quest tries again every five seconds until one succeeds. Keep the game open, free some disk space and check that you can write to `Unreal/Saved/QuestProfiles`. **Esc** keeps you with your hero until the save succeeds, because the roster would drop unsaved progress. If the warning says that files changed, another session has saved this account since. Press **Esc**, then reopen the account with **Tab**.
+**If a save fails**, a warning stays at the top of the screen and Quest tries again every five seconds until one succeeds. Keep the game open, free some disk space and check that you can write to `Unreal/Saved/QuestProfiles`. **Change hero** keeps you with your hero until the save succeeds, because the roster would drop unsaved progress. If the warning says that files changed, another session has saved this account since. Choose **Menu > Change hero**, then reopen the account with **Tab**.
 
 ## Controls
 
-Combat, fishing and dungeon exploration run automatically. Press **J** to check the requirements for your next destination.
+Combat, fishing and dungeon exploration run automatically. Open **Journey** to check the requirements for your next destination.
+
+**Play with the mouse.** Each prompt on the screen is also a button. Click a row, tab or square to select it, then click the main button. Double-click a hero or an invitation to open it. The wheel moves through lists. Right-click marks a mine, turns a wall or clears a digit. On a timed board, click where you want to go. The bar along the bottom of the road opens each place that you have discovered.
+
+**Open the menu** with **Esc** on the road or the roster, or with its button. It has settings, **Change hero** and **Quit**. The game clock keeps running behind it. [Settings and controls](SETTINGS.md) lists each option and the research behind it. A controller isn’t supported yet. [Issue #23](https://github.com/stphung/quest-unreal/issues/23) tracks it.
+
+The keyboard still does everything. You can move each shortcut under **Menu > Settings > Controls**.
 
 During a fight the small gauges above the health bars track the next strikes. The damage per second estimates and attack times come from the same calculations as the terminal display. On a killing blow the defeated creature’s bar empties. Its successor’s bar appears as the new creature enters the frame.
 
@@ -44,20 +50,20 @@ At the water, the hero carries a bucket onto the pier, puts it down and takes th
 | Roster | N, R, D | Create, rename or delete a hero |
 | Roster | ← → | Switch the selected hero between male and female |
 | Create a hero | ← →, Enter | Choose a male or female hero, then create them |
-| Roster | Tab, Esc | View all accounts or quit |
+| Roster | Tab, Esc | View all accounts or open the menu |
 | Imported roster | L, then Enter | Open Local heroes |
 | Accounts | ↑ ↓, Enter | Select and open a roster |
 | Accounts | I, L | Highlight Import or Local heroes |
 | Repeat import | E, C | View existing progress, or create another copy with C at confirmation |
 | Field | C, J | Open Character or Journey |
 | Journey with a ready Vessel | F | Watch the installed Act I finale |
-| During the film | Esc | End the screening early |
+| During the film | Space, ← →, Esc | Pause, change the volume or end the screening early |
 | Character sheet | ← → | Browse equipment, journey, battle log and The Deep when available |
 | Field | A, P | View achievements or review prestige |
 | Field | Tab | Inspect available challenges |
 | Field | H, S, G | Open Haven, Soulforge or Stormglass after discovery |
 | Field | D, U, L | Open The Deep, Ascension or the Loom when unlocked |
-| Field | F2, Esc | Toggle the HUD or return to the roster |
+| Field | F2, Esc | Toggle the HUD or open the menu |
 | Roster or field | W, ! | Open the wiki prompt or report an issue |
 
 **Prestige warning.** If a Power Core raises your rank while you’re confirming prestige or choosing equipment to keep, press **Esc** to back out and check the new requirement. Confirming while ineligible can record an extra generation in The Deep without granting a rank. This behavior comes from the original game.

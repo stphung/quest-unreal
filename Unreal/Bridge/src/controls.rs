@@ -46,14 +46,14 @@ mod milestone {
 pub struct Screens {
     pub overlay: GameOverlay,
     queue: VecDeque<GameOverlay>,
-    haven: HavenUiState,
-    forge: SoulforgeUiState,
-    market: ExchangeUiState,
+    pub(super) haven: HavenUiState,
+    pub(super) forge: SoulforgeUiState,
+    pub(super) market: ExchangeUiState,
     pub(super) deep: DeepUiState,
     pub(super) loom: LoomUiState,
     debug: DebugMenu,
-    surge: Option<ChronoSurgeState>,
-    summary: Option<ChronoSurgeSummary>,
+    pub(super) surge: Option<ChronoSurgeState>,
+    pub(super) summary: Option<ChronoSurgeSummary>,
     pub(crate) profiles: Profiles,
     last_autosave: Instant,
     last_written: Option<(Instant, String)>,
@@ -341,6 +341,9 @@ impl Session {
         }
     }
     pub fn input(&mut self, key: &str) {
+        if let Some(request) = key.strip_prefix("QuestPick:") {
+            return self.pick(request);
+        }
         if self.ui.summary.take().is_some() {
             return;
         }

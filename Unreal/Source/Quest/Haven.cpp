@@ -70,6 +70,7 @@ void Retained(Board &B, const View &Vault)
     B.Text(B.S(TEXT("subtitle")), 93, 150, 21, Mute, false, false);
     B.Rule(91, 184, 938);
     bool CanSwitch = false;
+    B.Scrolling();
     for (int I = 0; I < Items.Num(); I++)
     {
         const auto Row = Items[I]->AsObject();
@@ -86,6 +87,8 @@ void Retained(Board &B, const View &Vault)
                Dye(0x101624));
         if (Picked && !Confirm)
             B.Focus({563, Y}, 950, 72, Sun);
+        if (!Confirm && !RankChanged)
+            B.Pick(TEXT("vault"), I, 0, 90, Y - 34, 946, 68, TEXT("SpaceBar"));
         B.Gem({126, Y}, 16, 18, Chosen ? Sea : Brass);
         B.Gem({126, Y}, 13, 15, Night);
         if (Chosen)
@@ -124,7 +127,7 @@ void Retained(Board &B, const View &Vault)
     {
         B.Text(TEXT("Prestige rank increased"), 1307, 549, 23, Ruby, true, true, 355);
         B.Wrap(B.S(TEXT("warning")), 1143, 602, 21, Ivory, 329, 30);
-        B.Text(TEXT("Press Esc. Confirming now can record"), 1307, 682, 17, Sun, true, true, 365);
+        B.Text(TEXT("Go back. Confirming now can record"), 1307, 682, 17, Sun, true, true, 365);
         B.Text(TEXT("an extra Deep generation."), 1307, 706, 17, Sun, true, true, 365);
     }
     else if (Confirm)
@@ -219,7 +222,7 @@ void Board::Haven()
         const double Title = Q.Y + 48.;
         if (Selected)
         {
-            double T = sin(Now * 3.5);
+            double T = sin(Idle * 3.5);
             for (int J : {-1, 1})
             {
                 const P At = Q + P(J * (68. + 3 * T), -8);
@@ -240,6 +243,8 @@ void Board::Haven()
         Box(Q.X - W, Title - 15, W * 2, 31, Selected ? Sun : Tier ? Brass : Dye(0x2b3945));
         Fade(Q.X - W + 1.4, Title - 13.5, W * 2 - 2.8, 28, Selected ? Dye(0x5c3825) : Dye(0x142435), Coal);
         Text(Room->GetStringField(TEXT("name")), Q.X, Title, 18, Ink, true, true, W * 2 - 10);
+        if (Inspect)
+            Pick(TEXT("rooms"), I, 0, Q.X - 74, Q.Y - 54, 148, 128);
         for (int J = 0; J < Max; J++)
         {
             const P At(Q.X + (J - .5 * (Max - 1)) * 17, Title + 19.);
@@ -250,6 +255,8 @@ void Board::Haven()
         }
     }
 
+    if (Inspect)
+        Scrolling();
     Fade(1076, 48, 475, 713, Dye(0x182937), Dye(0x0b101e));
     if (!Inspect)
         Light({1313, 151}, 229, 177, A(Edge, .15));
