@@ -12,7 +12,7 @@ quest_cli_path() {
 QUEST_TERMINAL_ROOT="$(quest_cli_path "${QUEST_DIR:-}")"
 QUEST_CLI_DIR="$(quest_cli_path "${QUEST_CLI_DIR:-$QUEST_TERMINAL_ROOT}")"
 export QUEST_TERMINAL_ROOT QUEST_CLI_DIR
-unset QUEST_IMPORT_REVIEW QUEST_IMPORT_SOURCE
+unset QUEST_IMPORT_REVIEW QUEST_IMPORT_SOURCE QUEST_CLOUD
 quality=auto
 while [[ $# -gt 0 ]]; do
     case "$1" in

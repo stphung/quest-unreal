@@ -19,7 +19,7 @@ q = bridge.load(release=args.release, path=args.library)
 
 
 # Never let editor review settings point a probe at a personal CLI folder.
-for option in ('QUEST_IMPORT_REVIEW', 'QUEST_IMPORT_SOURCE', 'QUEST_TERMINAL_ROOT'):
+for option in ('QUEST_IMPORT_REVIEW', 'QUEST_IMPORT_SOURCE', 'QUEST_TERMINAL_ROOT', 'QUEST_CLOUD'):
     os.environ.pop(option, None)
 
 
@@ -209,6 +209,57 @@ with TemporaryDirectory() as tmp:
         target = ROOT / 'Saved/ArtReview/Profiles.json'
         target.parent.mkdir(exist_ok=True,parents=True)
         target.write_text(json.dumps(shots))
+
+
+# Steam carries one file between computers. Copy it by hand here, as Steam would.
+with TemporaryDirectory() as tmp:
+    os.environ['QUEST_CLI_DIR'] = str(Path(tmp) / 'terminal')
+
+    def play(computer, *commands, cloud=True):
+        """Start the game on one computer, press some keys and quit."""
+        os.environ.pop('QUEST_CLOUD', None)
+        if cloud:
+            os.environ['QUEST_CLOUD'] = '1'
+        os.environ['QUEST_DIR'] = str(Path(tmp) / computer / 'Saved/QuestProfiles')
+        handle = q.quest_start()
+        assert handle
+        try:
+            frame = json.loads(q.quest_step(handle))
+            for command in commands:
+                frame = send(handle, command)
+            return frame['panel']['lobby']
+        finally:
+            q.quest_stop(handle)
+
+    def pack(computer):
+        return Path(tmp) / computer / 'Cloud/heroes.json'
+
+    def carry(source, target):
+        pack(target).parent.mkdir(parents=True, exist_ok=True)
+        pack(target).write_bytes(pack(source).read_bytes())
+
+    def create(name):
+        return [*('Text:' + letter for letter in name), 'Enter']
+
+    play('desk', *create('Rowan'))
+    carry('desk', 'laptop')
+    lobby = play('laptop')
+    assert [h['name'] for h in lobby['heroes']] == ['Rowan'] and not lobby['warning']
+    play('laptop', 'N', *create('Iris'))
+    # Bringing the newer file back replaces the older heroes, after a backup.
+    carry('laptop', 'desk')
+    assert sorted(h['name'] for h in play('desk')['heroes']) == ['Iris', 'Rowan']
+    kept = list((Path(tmp) / 'desk/Backups').rglob('rowan.json'))
+    assert kept and not list((Path(tmp) / 'desk/Backups').rglob('iris.json'))
+    # A damaged file must not touch the heroes here.
+    pack('desk').write_bytes(pack('desk').read_bytes()[:-40])
+    lobby = play('desk')
+    assert sorted(h['name'] for h in lobby['heroes']) == ['Iris', 'Rowan'], lobby
+    # Only the packaged game turns this on.
+    play('source', *create('Rowan'), cloud=False)
+    assert not pack('source').parent.exists()
+    os.environ.pop('QUEST_CLOUD', None)
+    print('Heroes moved between two computers in one Steam file.')
 
 
 def check_terminal(generator):

@@ -2,6 +2,7 @@
 //! Only look at disk on account access or an actual save, never per frame.
 #[path = "recovery.rs"]
 mod recovery;
+pub(super) use recovery::{checksum, pending};
 #[cfg(test)]
 pub(super) use recovery::{cut_after, fail_after};
 
@@ -161,7 +162,9 @@ pub(crate) fn remember(dir: &Path, name: &str, id: &str) -> Result<(), String> {
     }
     stage
         .install(name, existing.is_some())
-        .map_err(|_| FAILED.into())
+        .map_err(|_| FAILED)?;
+    super::wrote();
+    Ok(())
 }
 
 /// A lobby hint for an inactive account. Never start a character manager,
@@ -389,6 +392,7 @@ impl Writable {
         self.files = self.folder.profile_files()?;
         self.unfinished.clear();
         self.loom_notice = loom_notice;
+        super::wrote();
         Ok(true)
     }
 }

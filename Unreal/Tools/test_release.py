@@ -21,7 +21,7 @@ GOOD = {name: dict(passed=True, detail="") for name in ("contents", "play")}
 
 def facts(**changes):
     return {**dict(version="0.1.0", revision="a" * 40, questcore="b" * 40, edited=False, edition="playtest",
-                   platform="Mac", signed="notarized", checks=GOOD), **changes}
+                   platform="Mac", signed="notarized", steam=480, checks=GOOD), **changes}
 
 
 class Folder(unittest.TestCase):
@@ -56,6 +56,13 @@ class SourceTests(unittest.TestCase):
         names = re.findall(r'\*Edition = TEXT\("(.+?)"\)', self.read("Source/Quest/Standalone.cpp"))
         self.assertEqual(names, [release.EDITIONS["playtest"].name, release.EDITIONS["release"].name])
         self.assertEqual(len({edition.bundle for edition in release.EDITIONS.values()}), 2)
+
+    def test_steam_carries_the_file_that_the_check_and_the_guide_name(self):
+        self.assertIn(f'PACK: &str = "{release.CLOUD_FILE}"', self.read("Bridge/src/cli_save/cloud.rs"))
+        guide = self.read("RELEASING.md")
+        for edition in release.EDITIONS.values():
+            self.assertIn(f"`{edition.name}/{{64BitSteamID}}/Cloud`", guide)
+        self.assertIn(f"`{release.CLOUD_FILE}`", guide)
 
     def test_unreal_packages_the_library_that_this_builds(self):
         rules, loader = self.read("Source/Quest/Quest.Build.cs"), self.read("Source/Quest/Standalone.cpp")
@@ -123,6 +130,13 @@ class ContentTests(Folder):
                 game = self.game(machine)
                 next(game[0].rglob(name)).unlink()
                 self.refuses("missing .*" + name, release.check_contents, *game)
+
+    def test_the_steam_library_ships_only_with_a_steam_app(self):
+        game = self.game(release.MAC)
+        self.refuses("Steam's library is missing", release.check_contents, *game, 480)
+        self.write("game/Quest.app/Contents/UE/Quest/Binaries/Mac/libsteam_api.dylib")
+        release.check_contents(*game, 480)
+        self.refuses("must not ship without a Steam app", release.check_contents, *game)
 
     def test_saves_editable_art_and_debug_files_never_ship(self):
         game = self.game(release.WINDOWS)
@@ -197,7 +211,7 @@ class SteamTests(Folder):
 
     def test_an_unfinished_release_can_only_be_previewed(self):
         failed = {"play": dict(passed=False, detail="")}
-        for why, changes in (("uncommitted", dict(edited=True)), ("notarized", dict(signed="ad hoc")),
+        for why, changes in (("uncommitted", dict(edited=True)), ("notarized", dict(signed="ad hoc")), ("--steam-app", dict(steam=0)),
                              ("checks", dict(checks=failed)), ("checks", dict(checks={}))):
             with self.subTest(changes):
                 folder = self.release("mac", **changes)
@@ -215,6 +229,7 @@ class SteamTests(Folder):
                      self.release("other", platform="Windows", revision="c" * 40))
         self.refuses("same revision", self.steam, mac, self.release("other", platform="Windows", edition="release"))
         self.refuses("one release for each", self.steam, mac, mac)
+        self.refuses("another Steam app", self.steam, self.release("wrong", steam=481))
         self.refuses("own Steam ID", self.steam, mac, depots={"Mac": 480})
         self.refuses("a depot", self.steam, mac, depots={"Windows": 482})
 

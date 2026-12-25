@@ -251,7 +251,9 @@ void AMeadowHUD::DrawInterface()
                 Folio.Rule(70, 688, 588);
                 const bool HaveOthers = !Folio.L(TEXT("otherAccounts")).IsEmpty();
                 const bool ShowLocal = HaveOthers && Selecting && !Folio.B(TEXT("local"));
-                QuestEnamel::Prompts(Folio, ShowLocal ? TEXT("[L]   Local heroes          [Tab]   Accounts & imports")
+                // A first launch offers the import beside the hero's name instead.
+                if (HaveOthers || !Folio.B(TEXT("firstLaunch")))
+                    QuestEnamel::Prompts(Folio, ShowLocal ? TEXT("[L]   Local heroes          [Tab]   Accounts & imports")
                            : HaveOthers ? TEXT("[Tab]   Accounts & imports") : TEXT("[Tab]   Import a CLI save"),
                            70, 720, 21, Gold, false, 666);
             }
@@ -419,6 +421,11 @@ void AMeadowHUD::DrawInterface()
                     Folio.Wrap(Deleting ? TEXT("Only this hero’s save will be deleted. The account’s shared progress stays intact.")
                                : TEXT("Renaming resets the save time. Cancel and play this hero first to collect offline progress."),
                                923, 640, 18.5, Paper, 585, 24);
+                }
+                if (Creating && Switch && Folio.B(TEXT("firstLaunch")))
+                {
+                    Folio.Text(TEXT("Already played Quest in a terminal?"), 898, 604, 21, Mist, false, false, 635);
+                    QuestEnamel::Prompts(Folio, TEXT("[Tab]   Bring your heroes"), 898, 644, 22, Gold);
                 }
                 const bool Enabled = !Lobby.HasField(TEXT("canSubmit")) || Folio.B(TEXT("canSubmit"));
                 QuestEnamel::Prompts(Folio, Deleting ? TEXT("[Enter]  Delete hero") : Creating ? TEXT("[Enter]  Create hero")

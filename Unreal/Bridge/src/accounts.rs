@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const CHOICE: &str = ".active-account";
+pub(crate) const CHOICE: &str = ".active-account";
 const LOCAL: &str = "local";
 const UNAVAILABLE: &str =
     "Could not open the previous copy. Showing local heroes. Press Tab for accounts.";
@@ -47,9 +47,11 @@ pub(crate) struct Library {
     pub(crate) others: Vec<Value>,
     pub(crate) more_accounts: usize,
     pub(crate) selection_warning: Option<&'static str>,
+    // Only a game that knows its Steam player has one.
+    cloud: Option<cli_save::Cloud>,
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     id.strip_prefix("import-").is_some_and(|number| {
         !number.is_empty() && number.len() <= 39 && number.bytes().all(|b| b.is_ascii_digit())
     })
@@ -121,6 +123,10 @@ impl Library {
     pub(crate) fn cursor(&self) -> Option<Option<usize>> {
         let picker = self.picker.as_ref()?;
         Some((!picker.confirm).then_some(picker.cursor))
+    }
+    #[cfg(test)]
+    pub(crate) fn wait_for_steam(&mut self, time: std::time::Duration) {
+        self.cloud.as_mut().unwrap().wait(time);
     }
     fn dir(&self) -> PathBuf {
         if self.active == LOCAL {
@@ -336,18 +342,35 @@ impl Session {
     // the account selected for this particular session. Tests, editor renders
     // and ordinary in-memory games never install an override.
     pub(crate) fn with_files<T>(&mut self, callback: impl FnOnce(&mut Self) -> T) -> T {
-        if let Some(library) = self.library.as_ref() {
-            with_save_dir(&library.dir(), || callback(self))
-        } else {
-            callback(self)
+        let Some(library) = self.library.as_ref() else {
+            return callback(self);
+        };
+        let result = with_save_dir(&library.dir(), || callback(self));
+        if let Some(cloud) = self.library.as_mut().and_then(|l| l.cloud.as_mut()) {
+            cloud.send();
         }
+        result
+    }
+
+    /// A save that failed, or one that only Steam's copy is missing.
+    pub(crate) fn save_warning(&self) -> &str {
+        let warning = &self.ui.profiles.save_warning;
+        let cloud = self.library.as_ref().and_then(|l| l.cloud.as_ref());
+        if warning.is_empty() && cloud.is_some_and(cli_save::Cloud::unsent) {
+            return cli_save::UNSENT;
+        }
+        warning
     }
 
     pub(crate) fn start_roster(&mut self, base: &Path) -> Option<()> {
-        if let Err(reason) = self.start_roster_from(
+        let given = |name| std::env::var(name).as_deref() == Ok("1");
+        // The heroes beside the project stay on this computer.
+        let synced = given("QUEST_CLOUD") && !given("QUEST_PERSONAL_SAVE");
+        if let Err(reason) = self.start_synced_roster(
             base,
             cli_save::configured_source(),
-            std::env::var("QUEST_IMPORT_REVIEW").as_deref() == Ok("1"),
+            given("QUEST_IMPORT_REVIEW"),
+            synced.then(|| cli_save::Cloud::beside(base)).flatten(),
         ) {
             // Keep the bridge alive to display the actual boot failure. An
             // untrusted base has no picker, manager or writable game state.
@@ -356,6 +379,44 @@ impl Session {
         }
         Some(())
     }
+
+    /// Bring in what Steam carried here first, then open the roster as usual.
+    pub(crate) fn start_synced_roster(
+        &mut self,
+        base: &Path,
+        source: PathBuf,
+        preview: bool,
+        cloud: Option<cli_save::Cloud>,
+    ) -> Result<(), String> {
+        let Some(mut cloud) = cloud else {
+            return self.start_roster_from(base, source, preview);
+        };
+        cli_save::prepare_root(base, &source)?;
+        let arrival = cloud.arrive()?;
+        self.start_roster_from(base, source, preview)?;
+        let Some(library) = &mut self.library else {
+            return Ok(());
+        };
+        library.cloud = Some(cloud);
+        let notice = match arrival {
+            cli_save::Arrival::Nothing => return Ok(()),
+            cli_save::Arrival::Damaged => {
+                library.selection_warning = Some(cli_save::DAMAGED);
+                return Ok(());
+            }
+            cli_save::Arrival::Opened(None) => "Continuing from your other computer.",
+            cli_save::Arrival::Opened(Some(backup)) => {
+                // The import already points at what the new version lacks.
+                library.source = backup;
+                "Steam’s version is missing progress from this computer. To get it back, press Tab, then I."
+            }
+        };
+        if let Some(lobby) = &mut self.ui.profiles.lobby {
+            lobby.notice = notice.into();
+        }
+        Ok(())
+    }
+
     pub(crate) fn start_roster_from(
         &mut self,
         base: &Path,
@@ -381,6 +442,7 @@ impl Session {
             others: vec![],
             more_accounts: 0,
             selection_warning: None,
+            cloud: None,
         };
         let mut opened = self.open_roster(&library.dir());
         if opened.is_err() && library.active != LOCAL {
@@ -487,7 +549,7 @@ impl Session {
                 return true;
             }
             if let Some(path) = key.strip_prefix("QuestImport:").filter(|p| !p.is_empty()) {
-                library.source = PathBuf::from(path);
+                library.source = cli_save::terminal_folder(PathBuf::from(path));
                 picker.cursor = 0;
                 picker.inspect(&library.source, &library.base);
                 return true;
