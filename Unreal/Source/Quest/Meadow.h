@@ -392,6 +392,8 @@ class AMeadowHUD : public AHUD
     int ProbeStep = 0, ProbeCount = 0, ProbeCursor = 0, ProbeAttempts = 0, ProbeFrames = 0;
     double ProbePriorReply = -1, ProbeWaitingSince = 0;
     bool ProbeBuffered = false;
+    TSet<FString> ProbeSeen;
+    FString ProbeTarget;
     TArray<double> Timing;
     bool StartProbe();
     void MeasureFrameTimes();

@@ -96,7 +96,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
             views.mkdir()
         if mode == "Cadence" or preview:
             pass  # Disposable single hero, no roster or checkpoint.
-        elif mode == "New":
+        elif mode in ("New", "Mouse"):
             env["QUEST_UNREAL_ROSTER"] = "1"
         else:
             # Only import checkpoints from the isolated original-clock run.
@@ -128,13 +128,16 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
             if scenario == "Go" and opponent_fps:
                 commands.append(f"t.MaxFPS {opponent_fps}")
             options = ["-ExecCmds=" + ",".join(commands)] if commands else []
+            if mode == "Mouse":
+                # A settings file of its own, so that the restart can read it.
+                options = [f"-GameUserSettingsINI={folder}/Settings.ini"]
             if scenario == "DepartureMissing":
                 options.append(f"-QuestDepartureFile={folder}/missing.mp4")
             elif departure_file:
                 options.append(f"-QuestDepartureFile={departure_file.resolve()}")
             if preview:
                 options.append("-QuestDeparture")
-            elif scenario != "Departure":
+            elif scenario not in ("Departure", "DepartureMouse"):
                 options.append("-NoSound")
             if (match or film or publish) and scenario == mode:
                 options.append("-QuestFilm")
@@ -212,7 +215,14 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
             assert contents(terminal) == before and contents(account) == after_play and contents(profiles) == local
             print(f"Verified {len(before)-len(skipped)} copied files, {len(skipped)} skipped, "
                   "unchanged CLI contents and timestamps")
-        if mode == "New":
+        if mode == "Mouse":
+            settings = Path(folder) / "Settings.ini"
+            assert settings.is_file(), "settings were not saved"
+            assert "MusicVolume=25" in settings.read_text(), "the music level was not saved"
+            heroes = "".join(f.read_text(errors="replace") for f in profiles.iterdir() if f.is_file())
+            assert "MusicVolume" not in heroes, "a setting reached a hero"
+            play("MouseAgain")
+        if mode in ("New", "Mouse"):
             hero = json.loads((profiles / "nia.json").read_text())
             assert hero["character_name"] == "Nia", "Incorrect saved character"
         print(f"Passed {mode}, log at {log}")
@@ -224,8 +234,8 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["Go", "Skyward", "Trials", "New", "Panels", "Import", "MixedImport",
-                                        "Cadence", "Departure", "DepartureLocked", "DepartureMissing",
+    parser.add_argument("mode", choices=["Mouse", "MouseBoards", "Go", "Skyward", "Trials", "New", "Panels", "Import", "MixedImport",
+                                        "Cadence", "Departure", "DepartureLocked", "DepartureMissing", "DepartureMouse",
                                         "DeparturePreview"], nargs="+")
     parser.add_argument("--departure-file", type=Path, help="local film or excerpt for the Departure tests")
     parser.add_argument("--native", action="store_true", help="use native rendering quality")

@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Preferences.h"
 #if !UE_BUILD_SHIPPING
 #include "Engine/World.h"
 #include "Camera/CameraActor.h"
@@ -409,7 +410,7 @@ void AMeadowHUD::Probe()
     const bool Mixed = ProbeMode == TEXT("MixedImport");
     const bool InJourney = ProbeMode.StartsWith(TEXT("Departure")) && !DeparturePlayer;
     if ((InJourney || ProbeMode == TEXT("Panels") || ProbeMode == TEXT("New") ||
-         ProbeMode == TEXT("Import") || Mixed) &&
+         ProbeMode.StartsWith(TEXT("Mouse")) || ProbeMode == TEXT("Import") || Mixed) &&
         (Clock - PassageAt < .36 || (Sheet && (FocusAmount < .995f || WorldFade > .05f))))
         return;
     if (ProbeMode == TEXT("Trials") || FullMatch)
@@ -666,6 +667,134 @@ void AMeadowHUD::Probe()
         Next(.16);
         return;
     }
+    // These two never press a key once the hero has a name.
+    auto Reach = [&](const FString &Press, double Across = .5, FKey Button = EKeys::LeftMouseButton,
+                     bool Twice = false) {
+        for (const auto &Target : Keys->Screen.Targets())
+            if (Target.Press == Press || Target.Press.StartsWith(Press + TEXT(":")))
+            {
+                const auto &Box = Target.Area;
+                const FVector2D Place(FMath::Lerp(Box.Min.X, Box.Max.X, Across), (Box.Min.Y + Box.Max.Y) * .5);
+                Keys->TryClick(Place, Button, Twice);
+                return true;
+            }
+        return false;
+    };
+    auto Click = [&](const FString &Press, double Across = .5) {
+        return Check(Reach(Press, Across), *(TEXT("nothing to click for ") + Press));
+    };
+    if (ProbeMode == TEXT("Mouse") || ProbeMode == TEXT("MouseAgain"))
+    {
+        using namespace QuestPreferences;
+        if (ProbeMode == TEXT("MouseAgain"))
+        {
+            if (Check(Value(Option::Music) == 25 && Value(Option::Frames) == 30 && Value(Option::Still) == 1,
+                      TEXT("settings survive a restart")))
+                Passed();
+            return;
+        }
+        const int Played = Lobby ? 0 : Run.Object(TEXT("journal"))->GetIntegerField(TEXT("time"));
+        switch (ProbeStep)
+        {
+        case 0:
+            Key(EKeys::N, 'N');
+            Key(EKeys::I, 'i');
+            Key(EKeys::A, 'a');
+            break;
+        case 1:
+            if (!Click(TEXT("Enter")))
+                return;
+            break;
+        case 2:
+            if (!Check(Lobby && Lobby->GetStringField(TEXT("page")) == TEXT("heroes"), TEXT("created by a click")) ||
+                !Click(TEXT("QuestPick:heroes:0,0")))
+                return;
+            Next(.12);
+            return;
+        case 3:
+            if (!Check(Reach(TEXT("QuestPick:heroes:0,0"), .5, EKeys::LeftMouseButton, true), TEXT("hero row")))
+                return;
+            break;
+        case 4:
+            if (!Check(!Panel && Run.Text(TEXT("hero")) == TEXT("Nia"), TEXT("double-click starts the hero")) ||
+                !Click(TEXT("Text:c")))
+                return;
+            break;
+        case 5:
+            if (!Check(Sheet && SheetPage == 0, TEXT("open the hero sheet")) || !Click(TEXT("Sheet:1")))
+                return;
+            break;
+        case 6:
+            if (!Check(Sheet && SheetPage == 1, TEXT("sheet tab")) || !Click(TEXT("Escape")))
+                return;
+            Shot(TEXT("Road"));
+            break;
+        case 7:
+            if (!Check(!Sheet, TEXT("close the sheet")) || !Click(TEXT("Menu:Open")))
+                return;
+            ProbeCursor = Played;
+            ProbeBegin = Time;
+            break;
+        case 8:
+            if (!Check(GameMenu.IsOpen(), TEXT("open the menu")) || !Click(TEXT("Menu:Row:1")))
+                return;
+            Shot(TEXT("Menu"));
+            break;
+        case 9:
+            if (!Check(GameMenu.ShowsSettings() && Value(Option::Frames) == 60, TEXT("open settings")) ||
+                !Click(TEXT("Menu:Nudge:FrameLimit:-1")))
+                return;
+            break;
+        case 10:
+            if (!Check(Value(Option::Frames) == 30, TEXT("change the frame rate limit")) || !Click(TEXT("Menu:Tab:2")))
+                return;
+            break;
+        case 11: {
+            // The slider leaves 12 units at both ends of its track.
+            for (const auto &Target : Keys->Screen.Targets())
+                if (Target.Press.StartsWith(TEXT("Menu:Set:MusicVolume")))
+                {
+                    const double Track = Target.Area.GetSize().X - 24;
+                    if (!Click(Target.Press, (12 + Track * .25) / (Track + 24)))
+                        return;
+                }
+            break;
+        }
+        case 12:
+            if (!Check(Value(Option::Music) == 25, TEXT("drag the music level")) || !Click(TEXT("Menu:Tab:4")))
+                return;
+            Shot(TEXT("Audio"));
+            break;
+        case 13:
+            if (!Click(TEXT("Menu:Nudge:ReduceMotion:1")))
+                return;
+            break;
+        case 14:
+            if (!Check(Value(Option::Still) == 1, TEXT("reduce motion")) || !Click(TEXT("Escape")))
+                return;
+            Shot(TEXT("Comfort"));
+            break;
+        case 15:
+            if (Time - ProbeBegin < 4.)
+                return;
+            if (!Check(FMath::Abs(Played - ProbeCursor - (Time - ProbeBegin)) <= 1.5, TEXT("clock runs behind the menu")) ||
+                !Click(TEXT("Menu:Row:2")))
+                return;
+            break;
+        case 16:
+            if (!Check(Lobby && Lobby->GetStringField(TEXT("page")) == TEXT("heroes") && !GameMenu.IsOpen(),
+                       TEXT("change hero")) || !Click(TEXT("Enter")))
+                return;
+            Shot(TEXT("Roster"));
+            break;
+        default:
+            if (Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Nia"), TEXT("return to the road")))
+                Passed();
+            return;
+        }
+        Next(.4);
+        return;
+    }
     if (ProbeMode == TEXT("New"))
     {
         switch (ProbeStep)
@@ -728,8 +857,13 @@ void AMeadowHUD::Probe()
             Back();
             break;
         case 11:
-            if (!Lobby && Panel)
-                Enter();
+            // The second Escape opened the menu. Change hero is its third row.
+            if (!Check(GameMenu.IsOpen() && !Panel, TEXT("Escape opens the menu")))
+                return;
+            Shot(TEXT("Menu"));
+            Key(EKeys::Down);
+            Key(EKeys::Down);
+            Enter();
             break;
         case 12:
             if (!Check(Lobby && Lobby->GetStringField(TEXT("page")) == TEXT("heroes") &&
@@ -750,7 +884,7 @@ void AMeadowHUD::Probe()
         return;
     }
     // A restored run may have a welcome message or a discovery to read.
-    if (ProbeStep == 0 && Panel)
+    if (ProbeStep == 0 && Panel && ProbeMode != TEXT("MouseBoards"))
     {
         if (!Check(++ProbeAttempts < 12, TEXT("opening modal")))
             return;
@@ -766,6 +900,64 @@ void AMeadowHUD::Probe()
         const int Played = Book->GetIntegerField(TEXT("time"));
         if (!Check(Book->GetBoolField(TEXT("ready")) != Locked, TEXT("original launch conditions")))
             return;
+        if (ProbeMode == TEXT("DepartureMouse"))
+        {
+            const double At = DeparturePosition.GetTotalSeconds();
+            switch (ProbeStep)
+            {
+            case 0:
+                if (!Click(TEXT("Text:j")))
+                    return;
+                break;
+            case 1:
+                if (!Check(Sheet && SheetPage == 2, TEXT("open Journey")) || !Click(TEXT("Text:f")))
+                    return;
+                break;
+            case 2:
+                if (!DepartureVisible || At < 1.)
+                    return;
+                // A moving pointer brings the controls back.
+                Keys->TryPoint({800, 400});
+                break;
+            case 3:
+                if (!Click(TEXT("SpaceBar")))
+                    return;
+                break;
+            case 4:
+                if (!Check(DepartureHeld, TEXT("pause the film")) || !Click(TEXT("Film"), .5))
+                    return;
+                ProbeBegin = At;
+                ProbeCursor = Played;
+                ProbeLast = Time;
+                break;
+            case 5:
+                if (Time - ProbeLast < 2.5)
+                    return;
+                if (!Check(FMath::Abs(At - ProbeBegin) < .1 && Played - ProbeCursor >= 2,
+                           TEXT("the film waits and the clock runs")) ||
+                    !Check(QuestPreferences::Value(QuestPreferences::Option::Film) == 50, TEXT("film volume")))
+                    return;
+                Shot(TEXT("Paused"));
+                Next(.3);
+                return;
+            case 6:
+                if (!Click(TEXT("SpaceBar")))
+                    return;
+                Next(1.);
+                return;
+            case 7:
+                if (!Check(!DepartureHeld && At > ProbeBegin + .4, TEXT("resume the film")) || !Click(TEXT("Escape")))
+                    return;
+                Next(1.);
+                return;
+            default:
+                if (Check(!DeparturePlayer && !Panel && Sheet && SheetPage == 2, TEXT("skip back to Journey")))
+                    Passed();
+                return;
+            }
+            Next(.3);
+            return;
+        }
         switch (ProbeStep)
         {
         case 0:
@@ -925,6 +1117,92 @@ void AMeadowHUD::Probe()
             return;
         }
         Next(.14);
+        return;
+    }
+    // Buy trials in the Stormglass with clicks until enough boards have been
+    // played on. Each one has to take the square under the pointer.
+    if (ProbeMode == TEXT("MouseBoards"))
+    {
+        const FString Kind = Game ? Game->GetStringField(TEXT("kind")) : FString();
+        if (!Check(++ProbeAttempts < 900, TEXT("too many clicks")))
+            return;
+        if (ProbeSeen.Num() >= 4 && !Panel)
+        {
+            Passed();
+            return;
+        }
+        auto First = [&](std::initializer_list<const TCHAR *> Presses) {
+            for (const TCHAR *Press : Presses)
+                if (Reach(Press))
+                    return;
+        };
+        static const TSet<FString> Boards = {TEXT("Chess"), TEXT("Go"), TEXT("Gomoku"),
+                                             TEXT("Minesweeper"), TEXT("RunicLights"), TEXT("Sudoku")};
+        ProbeTime = Time + .3;
+        if (Kind == TEXT("Menu"))
+        {
+            const auto &Offers = Game->GetArrayField(TEXT("offers"));
+            const FString Offer = Offers.Num() ? Offers[0]->AsObject()->GetStringField(TEXT("kind")) : FString();
+            if (!Offers.Num() || ProbeSeen.Num() >= 4)
+                First({TEXT("Escape")});
+            else if (Game->GetBoolField(TEXT("detail")))
+                First({Boards.Contains(Offer) && !ProbeSeen.Contains(Offer) ? TEXT("Enter") : TEXT("Text:d")});
+            else if (!ProbeTarget.IsEmpty() && Game->GetIntegerField(TEXT("index")) == 0)
+            {
+                ProbeTarget.Reset();
+                First({TEXT("Enter")});
+            }
+            else
+            {
+                ProbeTarget = TEXT("offer");
+                First({TEXT("QuestPick:offers:0,0")});
+            }
+            return;
+        }
+        if (Game)
+        {
+            const TArray<TSharedPtr<FJsonValue>> *Cursor = nullptr;
+            FString Outcome;
+            Game->TryGetStringField(TEXT("outcome"), Outcome);
+            const bool Fresh = Outcome.IsEmpty() && !Game->GetBoolField(TEXT("forfeit")) && !ProbeSeen.Contains(Kind);
+            if (!Fresh)
+                First({TEXT("Escape"), TEXT("Enter"), TEXT("SpaceBar")}); // The second Escape forfeits.
+            else if (ProbeTarget.StartsWith(TEXT("QuestPick:square:")))
+            {
+                if (!Check(Game->TryGetArrayField(TEXT("cursor"), Cursor) && Cursor->Num() == 2 &&
+                               ProbeTarget == FString::Printf(TEXT("QuestPick:square:%d,%d"),
+                                                              int((*Cursor)[0]->AsNumber()), int((*Cursor)[1]->AsNumber())),
+                           *(Kind + TEXT(" cursor under the pointer"))))
+                    return;
+                UE_LOG(LogTemp, Display, TEXT("Quest probe MouseBoards %s took a click on %s"), *Kind, *ProbeTarget);
+                Shot(*Kind);
+                ProbeSeen.Add(Kind);
+                ProbeTarget.Reset();
+            }
+            else
+            {
+                TArray<FString> Squares;
+                for (const auto &Target : Keys->Screen.Targets())
+                    if (Target.Press.StartsWith(TEXT("QuestPick:square:")))
+                        Squares.Add(Target.Press);
+                if (Squares.Num())
+                {
+                    TArray<FString> Parts;
+                    const FString Square = Squares[Squares.Num() / 3];
+                    Square.ParseIntoArray(Parts, TEXT(":"));
+                    ProbeTarget = FString::Join(TArrayView<FString>(Parts).Left(3), TEXT(":"));
+                    Reach(Square);
+                }
+            }
+            return;
+        }
+        ProbeTarget.Reset();
+        if (ProbeSeen.Num() >= 4)
+            First({TEXT("Escape"), TEXT("Enter"), TEXT("SpaceBar")});
+        else if (Panel)
+            First({TEXT("Text:y"), TEXT("Enter"), TEXT("SpaceBar"), TEXT("Escape")});
+        else
+            First({TEXT("Text:g")});
         return;
     }
     const bool Fly = ProbeMode == TEXT("Skyward");
