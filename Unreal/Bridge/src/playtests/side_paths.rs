@@ -1038,6 +1038,8 @@ fn paid_lure_persists_but_cannot_be_bought_twice() {
     keys(&mut s, "Escape");
     next_catch(&mut s);
     assert_eq!(s.state.fishing.rank, MAX_FISHING_RANK);
+    // Quest salvages an item from the catch when the hero has better.
+    let funds = s.state.stormglass;
     let account = Account::new(&s);
     let mut s = account.open();
     buy_lure(&mut s, &mut Shots::new());
@@ -1048,7 +1050,7 @@ fn paid_lure_persists_but_cannot_be_bought_twice() {
     let locked = panel(&mut s);
     assert_eq!(locked["exchange"]["phase"], "Menu");
     assert_eq!(locked["exchange"]["enabled"], false);
-    assert_eq!(s.state.stormglass, STORM_LURE_COST);
+    assert_eq!(s.state.stormglass, funds - STORM_LURE_COST);
 }
 
 #[test]
