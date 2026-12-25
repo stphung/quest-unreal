@@ -329,12 +329,13 @@ void Board::Keys(const TArray<TPair<FString, FString>> &Items, const TArray<FStr
     if (B(TEXT("forfeit")) || !S(TEXT("outcome")).IsEmpty() || D.HasField(TEXT("alert")))
         return;
     TArray<TPair<FString, FString>> All = Items;
-    if (D.HasField(TEXT("outcome")) && !B(TEXT("waiting")) && Kind != TEXT("Menu") &&
+    if (D.HasField(TEXT("outcome")) && Kind != TEXT("Menu") &&
         !Items.ContainsByPredicate([](const auto &Item) { return Item.Key == TEXT("Esc"); }))
     {
         // Only the four timed boards expose a launch state. Once
         // launched, the first Esc freezes play until the player chooses.
-        All.Add({TEXT("Esc"), D.HasField(TEXT("waiting")) ? TEXT("Pause / forfeit") : TEXT("Forfeit")});
+        const bool Running = D.HasField(TEXT("waiting")) && !B(TEXT("waiting"));
+        All.Add({TEXT("Esc"), Running ? TEXT("Pause / forfeit") : TEXT("Forfeit")});
     }
     // The red button is the one that goes ahead.
     auto Named = [&All](const TCHAR *Key) {
@@ -540,11 +541,10 @@ void Board::Finish()
             Screen->Perilous();
         if (Duel || Paused)
         {
-            // Duels allow moves with a concession pending. Timed games
-            // freeze, then consume the resume key without a gameplay action.
-            // Both need a clear view of the last position before resuming.
-            const bool Thinking = B(TEXT("ai"));
-            const bool NoTurn = Kind == TEXT("Chess") && !Thinking && D.HasField(TEXT("turnWhite")) &&
+            // Both wait here, then consume the resume key without a gameplay
+            // action. Keep a clear view of the last position before resuming.
+            // Quest ignores Esc during the opponent's turn.
+            const bool NoTurn = Kind == TEXT("Chess") && !B(TEXT("ai")) && D.HasField(TEXT("turnWhite")) &&
                                 B(TEXT("white")) != B(TEXT("turnWhite"));
             Fade(68, 793, 1464, 98, Dye(0x361f2b), Dye(0x110f20));
             Line(68, 793, 1532, 793, Ruby, 2);
@@ -555,15 +555,11 @@ void Board::Finish()
                  : Kind == TEXT("FlappyBird") ? TEXT("Resuming does not flap. Flap again to fly.")
                  : Kind == TEXT("Jezzball") ? TEXT("Resuming does not start a wall.")
                  : Kind == TEXT("RunicShift") ? TEXT("Resuming does not swap the pair.")
-                 : Thinking ? TEXT("Wait for your turn to confirm or resume.")
                  : NoTurn ? TEXT("The match will end without a reward.")
                           : TEXT("Forfeiting gives no reward."),
                  192, 860, 19, Mute, false, false, 647);
-            if (Thinking)
-                Text(TEXT("Opponent thinking…"), 1194, 842, 24, Sun, true);
-            else
-                QuestEnamel::Buttons(*this, {{TEXT("Space"), TEXT("Resume"), true, true}, {TEXT("Esc"), TEXT("Forfeit")}},
-                                     1190, 842, 22, Ivory, true, 600);
+            QuestEnamel::Buttons(*this, {{TEXT("Space"), TEXT("Resume"), true, true}, {TEXT("Esc"), TEXT("Forfeit")}},
+                                 1190, 842, 22, Ivory, true, 600);
             return;
         }
         Box(0, 0, 1600, 900, A(Coal, .63));
@@ -600,7 +596,7 @@ void Board::Finish()
     {
         Reason = Won ? TEXT("All gates cleared") : TEXT("The clockwork bird crashed");
         First = {TEXT("Gates"), Progress};
-        Second = {TEXT("Retries left"), Number(TEXT("lives"))};
+        Second = {TEXT("Lives left"), Number(TEXT("lives"))};
     }
     else if (Kind == TEXT("Snake"))
     {

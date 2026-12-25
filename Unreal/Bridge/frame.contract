@@ -1028,7 +1028,7 @@ panel.deep.detail.expertise?  int
 panel.deep.detail.fill  number
 panel.deep.detail.frontier?  bool
 panel.deep.detail.id  int
-panel.deep.detail.kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"Farewell"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
+panel.deep.detail.kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
 panel.deep.detail.layer  int
 panel.deep.detail.level  int
 panel.deep.detail.lines  list
@@ -1054,7 +1054,7 @@ panel.deep.detail.rows[].color  int
 panel.deep.detail.rows[].expertise  int
 panel.deep.detail.rows[].fill  number
 panel.deep.detail.rows[].id  int
-panel.deep.detail.rows[].kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"Farewell"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
+panel.deep.detail.rows[].kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
 panel.deep.detail.rows[].layer  int
 panel.deep.detail.rows[].level  int
 panel.deep.detail.rows[].name  string
@@ -1093,7 +1093,7 @@ panel.deep.history[].chosen  bool
 panel.deep.history[].color  int
 panel.deep.history[].fill  number
 panel.deep.history[].id  int
-panel.deep.history[].kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"Farewell"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
+panel.deep.history[].kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
 panel.deep.history[].layer  int
 panel.deep.history[].level  int
 panel.deep.history[].name  string
@@ -1116,7 +1116,7 @@ panel.deep.modal.event?  bool
 panel.deep.modal.expertise?  int
 panel.deep.modal.fill  number
 panel.deep.modal.id  int
-panel.deep.modal.kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"Farewell"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
+panel.deep.modal.kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
 panel.deep.modal.layer  int
 panel.deep.modal.level  int
 panel.deep.modal.lines  list
@@ -1143,10 +1143,9 @@ panel.deep.modal.rows[].expertise?  int
 panel.deep.modal.rows[].fill  number
 panel.deep.modal.rows[].gained?  int
 panel.deep.modal.rows[].id  int
-panel.deep.modal.rows[].kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"Farewell"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
+panel.deep.modal.rows[].kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
 panel.deep.modal.rows[].layer  int
 panel.deep.modal.rows[].level  int
-panel.deep.modal.rows[].missions?  int
 panel.deep.modal.rows[].name  string
 panel.deep.modal.rows[].power?  int
 panel.deep.modal.rows[].progressLabel?  string
@@ -1166,7 +1165,7 @@ panel.deep.modal.squad[].color  int
 panel.deep.modal.squad[].expertise  int
 panel.deep.modal.squad[].fill  number
 panel.deep.modal.squad[].id  int
-panel.deep.modal.squad[].kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"Farewell"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
+panel.deep.modal.squad[].kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
 panel.deep.modal.squad[].layer  int
 panel.deep.modal.squad[].level  int
 panel.deep.modal.squad[].name  string
@@ -1208,7 +1207,7 @@ panel.deep.rows[].expertise?  int
 panel.deep.rows[].fill  number
 panel.deep.rows[].frontier?  bool
 panel.deep.rows[].id  int
-panel.deep.rows[].kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"Farewell"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
+panel.deep.rows[].kind  ""|"BLD"|"BRK"|"Choice"|"EXP"|"Event"|"GAT"|"Help"|"Layer"|"Merc"|"Promotion"|"PromotionUnavailable"|"RCN"|"Report"|"SUP"
 panel.deep.rows[].layer  int
 panel.deep.rows[].level  int
 panel.deep.rows[].minimum?  int

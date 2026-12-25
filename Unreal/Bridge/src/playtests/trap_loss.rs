@@ -3,7 +3,7 @@
 use super::*;
 
 fn public_grid(p: &Play) -> (Vec<Vec<i32>>, (usize, usize)) {
-    let board = crate::boards::view(&p.s.state).unwrap();
+    let board = p.s.board().unwrap();
     (
         serde_json::from_value(board["grid"].clone()).unwrap(),
         serde_json::from_value(board["cursor"].clone()).unwrap(),
@@ -57,7 +57,7 @@ fn trap_impact_reveals_the_board_only_on_loss() {
         assert!(public_grid(&p).0[target.0][target.1] >= 0);
     };
     let (revealed, cursor) = public_grid(&p);
-    let board = crate::boards::view(&p.s.state).unwrap();
+    let board = p.s.board().unwrap();
     assert_eq!(board["outcome"], "Loss");
     assert_eq!(board["forfeit"], false);
     assert_eq!(cursor, impact);

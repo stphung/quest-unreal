@@ -884,20 +884,36 @@ fn loom_frontier_distinguishes_account_ascension_from_boss_advancement() {
             run.state.ascension_level,
         );
         assert!(!run.state.zone_progression.is_zone_unlocked(next));
-        assert!(run.journal()["hint"]
-            .as_str()
-            .unwrap()
-            .contains(&format!("Ascension {ascension} recommended")));
-        assert!(run.journal()["hint"]
-            .as_str()
-            .unwrap()
-            .contains("Boss route open"));
-        // Verify the same production path called by combat::damage.
+        assert_eq!(
+            run.journal()["hint"],
+            format!("Zone {next}  /  Requires Ascension {ascension}")
+        );
+        // Verify the same production path called by combat::damage. Without
+        // the level the boss sends the hero back around the same zone, even
+        // if an older version of Quest had already opened the next one.
+        run.state.zone_progression.unlock_zone(next);
+        assert_eq!(
+            run.journal()["hint"],
+            format!("Zone {next}  /  Requires Ascension {ascension}")
+        );
+        let held = run.state.zone_progression.on_boss_defeated_with_cap(
+            prestige,
+            &mut run.achievements,
+            LAST_FRACTURE_ZONE_ID,
+            cap,
+            run.state.ascension_level,
+        );
+        assert!(matches!(held, BossDefeatResult::LoomZoneCycle { zone_id } if zone_id == current));
+        assert_eq!(run.state.current_zone_id(), current);
+        run.state.ascension_level = ascension;
+        fixtures::advance_to_zone(&mut run.state, current, boss);
+        assert_eq!(run.journal()["hint"], "");
         let outcome = run.state.zone_progression.on_boss_defeated_with_cap(
             prestige,
             &mut run.achievements,
             LAST_FRACTURE_ZONE_ID,
             cap,
+            run.state.ascension_level,
         );
         assert!(
             matches!(outcome,BossDefeatResult::ZoneComplete{new_zone_id,..} if new_zone_id==next)

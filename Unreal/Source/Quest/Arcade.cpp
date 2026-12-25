@@ -663,13 +663,13 @@ void Board::Breach()
     if (SealAge < 1.35)
         Text(FString::Printf(TEXT("+%.1f%% sealed"), History.SealGain), 1280, 542 - 5 * Smooth(SealAge), 19,
              A(Green, 1. - Smooth((SealAge - .85) / .5)), true);
-    Text(TEXT("RETRIES"), 1074, 574, 16, Mute, false, true, 200, 90);
+    Text(TEXT("LIVES"), 1074, 574, 16, Mute, false, true, 200, 90);
     Lives(1352, 574);
     Mark(1074, 632, 413, TEXT("Wall axis"), Horizontal ? TEXT("Horizontal") : TEXT("Vertical"), Sun);
     Rule(1075, 677, 410);
     const bool Wait = B(TEXT("waiting")), Retry = Wait && N(TEXT("lives")) < N(TEXT("maxLives"));
     if (S(TEXT("outcome")).IsEmpty() && !D.HasField(TEXT("alert")) && !B(TEXT("forfeit")))
-        Text(Retry && N(TEXT("lives")) == 0 ? TEXT("Wall shattered. Last attempt.")
+        Text(Retry && N(TEXT("lives")) == 1 ? TEXT("Wall shattered. Last attempt.")
              : Retry                        ? TEXT("Wall shattered. Try again.")
              : Wait                         ? TEXT("Aim and turn the wall, then build")
              : Wall.Num()                   ? TEXT("Extending the wall")

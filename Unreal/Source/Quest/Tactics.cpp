@@ -817,9 +817,8 @@ struct Table
     void Settle()
     {
         const double Reach = Chess ? 29 : Morris ? 33 : Go ? 31 : 18;
-        // Chess and Morris keep accepting arrows and Enter during the
-        // concession prompt. Keep their cursor visible until the AI turn.
-        const bool InPlay = !Finished && !Thinking && (Chess || Morris || !Art.B(TEXT("forfeit")));
+        // While Quest asks about a forfeit, any other key only resumes.
+        const bool InPlay = !Finished && !Thinking && !Art.B(TEXT("forfeit"));
         const int Ko = Go ? Index(Art.Pair(TEXT("ko"))) : -1;
         if (Ko >= 0 && Ko < Count)
         {

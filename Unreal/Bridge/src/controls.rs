@@ -554,6 +554,12 @@ impl Session {
             || s.surge.is_some()
             || s.summary.is_some()
     }
+    /// The challenge menu or the active board.
+    pub(crate) fn board(&self) -> Option<Value> {
+        let bonus = self.haven.fishing_rank_bonus();
+        super::boards::view(&self.state, quest::fishing::get_max_fishing_rank(bonus))
+    }
+
     pub fn panel(&mut self) -> Value {
         if !self.has_game_panel() {
             if let Some(view) = self.accounts_view() {
@@ -597,7 +603,7 @@ impl Session {
             && overlay.surge.is_none()
             && overlay.summary.is_none()
         {
-            if let Some(mut view) = super::boards::view(&self.state) {
+            if let Some(mut view) = self.board() {
                 if !live_notice {
                     return json!({"board":view});
                 }
@@ -629,6 +635,7 @@ impl Session {
                     last_push_time: None,
                     has_history_repo: false,
                     has_cloud_config: false,
+                    vault_needs_attention: false,
                     chrono_surge: surge.as_ref(),
                     chrono_summary: summary.as_ref(),
                     layout_ctx: &layout,

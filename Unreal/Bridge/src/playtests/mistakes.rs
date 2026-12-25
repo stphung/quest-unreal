@@ -146,7 +146,7 @@ fn tablet_exhaustion() {
 #[test]
 fn rejected_tablet_draft_costs_no_guess_and_keeps_the_solution_private() {
     let mut p = Play::enter(&Kind::Rune, 0);
-    let board = |p: &Play| crate::boards::view(&p.s.state).unwrap();
+    let board = |p: &Play| p.s.board().unwrap();
     let initial = board(&p);
     assert_eq!(initial["duplicates"], false);
     p.frames(12);
@@ -209,7 +209,7 @@ fn apprentice_vault_layouts_can_show_a_warning() {
 #[ignore = "exercise deadlock, every restart and the live result cooldown"]
 fn vault_warning_and_last_restart() {
     let mut p = Play::enter(&Kind::VaultWarden, 1);
-    let board = |p: &Play| crate::boards::view(&p.s.state).unwrap();
+    let board = |p: &Play| p.s.board().unwrap();
     let initial = board(&p);
     let Game::VaultWarden(game) = p.game() else {
         unreachable!()

@@ -151,25 +151,24 @@ impl Session {
         let Some(zone) = get_zone(next) else {
             return String::new();
         };
-        if id == FINAL_ZONE_ID {
-            // Storm's End unlocks the Expanse directly, even if spending PR
-            // has put this character below the account unlock threshold.
-            return if self
-                .achievements
-                .is_unlocked(AchievementId::TheStormbreaker)
-            {
-                String::new()
-            } else {
-                "Stormbreaker required  /  Storm Forge".into()
-            };
+        let armed = self
+            .achievements
+            .is_unlocked(AchievementId::TheStormbreaker);
+        if id == FINAL_ZONE_ID && !armed {
+            return "Stormbreaker required  /  Storm Forge".into();
         }
         // A retreat can land in the same zone, where the first boss clears
-        // the counter. Storm's End above also advances before the backoff.
+        // the counter. The crossing to the Expanse waits for it as well.
         if z.frontier_backoff_blocks(next) {
             return match z.frontier_cooldown_cycles {
                 1 => "Regrouping  /  1 boss cycle left".into(),
                 n => format!("Regrouping  /  {n} boss cycles left"),
             };
+        }
+        // Storm's End unlocks the Expanse directly, even if spending PR
+        // has put this character below the account unlock threshold.
+        if id == FINAL_ZONE_ID {
+            return String::new();
         }
         // A prestige reset can set the Z12 mask on rank alone. Quest still
         // cycles the Expanse until the first Deep breakthrough lifts its cap.
@@ -210,39 +209,18 @@ impl Session {
                         m.pattern_count()
                     );
                 }
-                // Account unlocks check Ascension. The combat path at a Loom
-                // boss instead checks the pattern cap and prestige rank, so
-                // prioritize a real prestige gate over this recommendation.
-                if let Some(needed) = m.ascension_level_unlocked() {
-                    if s.ascension_level < needed
-                        && s.prestige_rank >= zone.prestige_requirement
-                        && !z.is_zone_unlocked(next)
-                    {
-                        return format!(
-                            "Zone {next}  /  Boss route open  ·  Ascension {needed} recommended"
-                        );
-                    }
-                }
             }
         }
         if zone.prestige_requirement > s.prestige_rank {
             return format!("Zone {next}  /  Requires P{}", zone.prestige_requirement);
         }
-        if region_entry {
-            let region = if next == FIRST_LOOM_ZONE_ID {
-                "Loom"
-            } else {
-                "Fracture"
-            };
-            return if can_prestige(s) {
-                format!("Prestige to refresh {region} access")
-            } else {
-                format!(
-                    "{region} access  /  Prestige at level {}",
-                    get_next_prestige_tier(s.prestige_rank).required_level
-                )
-            };
+        // Quest asks for the Ascension level at the boss, even when the next
+        // zone was opened before. Without it, the hero cycles this zone.
+        let needed = quest::zones::access::required_ascension(next);
+        if s.ascension_level < needed {
+            return format!("Zone {next}  /  Requires Ascension {needed}");
         }
+        // The boss before a region opens it once the gates above are met.
         String::new()
     }
 
@@ -458,9 +436,7 @@ impl Session {
                 );
             }
         }
-        let boss = s.zone_progression.fighting_boss
-            && s.active_dungeon.is_none()
-            && s.active_fishing.is_none();
+        let boss = s.is_fighting_subzone_boss() && s.active_fishing.is_none();
         let bonuses = &s.cached_prestige_bonuses;
         let tier = get_prestige_tier(s.prestige_rank);
         let next = get_next_prestige_tier(s.prestige_rank);

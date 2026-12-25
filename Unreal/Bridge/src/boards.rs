@@ -33,8 +33,14 @@ pub(super) fn reward_label(r: c::menu::ChallengeReward, glass: bool, xp: u64) ->
 // The invitation quotes the original stake. Some heroes have less room for
 // fishing ranks than the prize offers. Quest uses the absolute cap even if
 // the Haven dock isn't built. Only the final acknowledgement pays the prize.
-fn prize<D: DifficultyInfo>(state: &GameState, d: &D, outcome: &str, view: &mut Value) {
-    use quest::core::{constants::MAX_FISHING_RANK, xp_for_next_level};
+fn prize<D: DifficultyInfo>(
+    state: &GameState,
+    fishing_cap: u32,
+    d: &D,
+    outcome: &str,
+    view: &mut Value,
+) {
+    use quest::core::xp_for_next_level;
     let glass = state.stormglass_discovered;
     let base = d.reward();
     let mut effective = if outcome.is_empty() || outcome == "Win" {
@@ -42,10 +48,10 @@ fn prize<D: DifficultyInfo>(state: &GameState, d: &D, outcome: &str, view: &mut 
     } else {
         Default::default()
     };
-    let room = MAX_FISHING_RANK.saturating_sub(state.fishing.rank);
+    let room = fishing_cap.saturating_sub(state.fishing.rank);
     if effective.fishing_ranks > room {
         effective.fishing_ranks = room;
-        view["rewardCap"] = json!(format!("Fishing cap at rank {MAX_FISHING_RANK}"));
+        view["rewardCap"] = json!(format!("Fishing cap at rank {fishing_cap}"));
     }
     let mut xp = 0;
     if !outcome.is_empty() {
@@ -68,46 +74,36 @@ fn prize<D: DifficultyInfo>(state: &GameState, d: &D, outcome: &str, view: &mut 
     view["reward"] = json!(reward_label(effective, glass, xp));
 }
 
-fn options<D: DifficultyInfo>(all: &[D], state: &GameState) -> Vec<Value> {
+fn options<D: DifficultyInfo>(all: &[D], state: &GameState, fishing_cap: u32) -> Vec<Value> {
     all.iter()
         .map(|d| {
             let mut entry = json!({"name":d.name(),"extra":d.extra_info().unwrap_or_default()});
-            prize(state, d, "", &mut entry);
+            prize(state, fishing_cap, d, "", &mut entry);
             entry
         })
         .collect()
 }
 
-fn levels(kind: &Kind, state: &GameState) -> Vec<Value> {
-    let mut tiers = match kind {
-        Kind::Chess => options(&c::ChessDifficulty::ALL, state),
-        Kind::FlappyBird => options(&c::FlappyBirdDifficulty::ALL, state),
-        Kind::Gomoku => options(&c::GomokuDifficulty::ALL, state),
-        Kind::Morris => options(&c::MorrisDifficulty::ALL, state),
-        Kind::Jezzball => options(&c::JezzballDifficulty::ALL, state),
-        Kind::Minesweeper => options(&c::MinesweeperDifficulty::ALL, state),
-        Kind::Snake => options(&c::SnakeDifficulty::ALL, state),
-        Kind::Sudoku => options(&c::SudokuDifficulty::ALL, state),
-        Kind::Rune => options(&c::RuneDifficulty::ALL, state),
-        Kind::Go => options(&c::GoDifficulty::ALL, state),
-        Kind::RunicShift => options(&c::RunicShiftDifficulty::ALL, state),
-        Kind::RunicLights => options(&c::RunicLightsDifficulty::ALL, state),
-        Kind::VaultWarden => options(&c::VaultWardenDifficulty::ALL, state),
-        Kind::ShardFusion => options(&c::ShardFusionDifficulty::ALL, state),
-    };
-    // Both games start a fresh round at zero lives. The initial count
-    // is the number of retries, not the total number of attempts.
-    if matches!(kind, Kind::FlappyBird | Kind::Jezzball) {
-        for tier in &mut tiers {
-            if let Some(info) = tier["extra"].as_str() {
-                tier["extra"] = json!(info.replace(" lives", " retries"));
-            }
-        }
+fn levels(kind: &Kind, state: &GameState, fishing_cap: u32) -> Vec<Value> {
+    match kind {
+        Kind::Chess => options(&c::ChessDifficulty::ALL, state, fishing_cap),
+        Kind::FlappyBird => options(&c::FlappyBirdDifficulty::ALL, state, fishing_cap),
+        Kind::Gomoku => options(&c::GomokuDifficulty::ALL, state, fishing_cap),
+        Kind::Morris => options(&c::MorrisDifficulty::ALL, state, fishing_cap),
+        Kind::Jezzball => options(&c::JezzballDifficulty::ALL, state, fishing_cap),
+        Kind::Minesweeper => options(&c::MinesweeperDifficulty::ALL, state, fishing_cap),
+        Kind::Snake => options(&c::SnakeDifficulty::ALL, state, fishing_cap),
+        Kind::Sudoku => options(&c::SudokuDifficulty::ALL, state, fishing_cap),
+        Kind::Rune => options(&c::RuneDifficulty::ALL, state, fishing_cap),
+        Kind::Go => options(&c::GoDifficulty::ALL, state, fishing_cap),
+        Kind::RunicShift => options(&c::RunicShiftDifficulty::ALL, state, fishing_cap),
+        Kind::RunicLights => options(&c::RunicLightsDifficulty::ALL, state, fishing_cap),
+        Kind::VaultWarden => options(&c::VaultWardenDifficulty::ALL, state, fishing_cap),
+        Kind::ShardFusion => options(&c::ShardFusionDifficulty::ALL, state, fishing_cap),
     }
-    tiers
 }
 
-fn menu(state: &GameState) -> Value {
+fn menu(state: &GameState, fishing_cap: u32) -> Value {
     let list = &state.challenge_menu;
     let offers: Vec<_> = list
         .challenges
@@ -122,7 +118,7 @@ fn menu(state: &GameState) -> Value {
     let tiers = list
         .challenges
         .get(list.selected_index)
-        .map(|it| levels(&it.challenge_type, state))
+        .map(|it| levels(&it.challenge_type, state, fishing_cap))
         .unwrap_or_default();
     json!({"kind":"Menu","offers":offers,"index":list.selected_index,"tier":list.selected_difficulty,
         "detail":list.viewing_detail,"tiers":tiers})
@@ -130,6 +126,7 @@ fn menu(state: &GameState) -> Value {
 
 fn game<D: DifficultyInfo, R: Debug>(
     state: &GameState,
+    fishing_cap: u32,
     kind: Kind,
     d: D,
     result: &Option<R>,
@@ -157,9 +154,8 @@ fn game<D: DifficultyInfo, R: Debug>(
     view["kind"] = json!(format!("{kind:?}"));
     view["name"] = json!(title);
     view["difficulty"] = json!(d.name());
-    prize(state, &d, &outcome, &mut view);
-    // Chess and Morris allow moves while a concession is pending. A move
-    // can still win or draw. Never mark those results as forfeits.
+    prize(state, fishing_cap, &d, &outcome, &mut view);
+    // A win or a draw is never a forfeit, even with a concession pending.
     view["forfeit"] = json!(forfeit && (outcome.is_empty() || outcome == "Loss"));
     view["outcome"] = json!(outcome);
     view
@@ -175,6 +171,7 @@ fn a_pending_concession_cannot_override_a_mate_or_stalemate() {
     let display = |result| {
         game(
             &state,
+            quest::core::constants::BASE_MAX_FISHING_RANK,
             Kind::Chess,
             ChessDifficulty::Novice,
             &Some(result),
@@ -206,11 +203,14 @@ pub fn thinking(state: &GameState) -> bool {
     }
 }
 
-pub fn view(state: &GameState) -> Option<Value> {
+/// Quest stops a challenge prize at the hero's own maximum fishing rank, which
+/// depends on the Fishing Dock.
+pub fn view(state: &GameState, fishing_cap: u32) -> Option<Value> {
     macro_rules! board {
         ($g:ident,$kind:ident,$fields:expr) => {
             game(
                 state,
+                fishing_cap,
                 Kind::$kind,
                 $g.difficulty,
                 &$g.game_result,
@@ -220,7 +220,10 @@ pub fn view(state: &GameState) -> Option<Value> {
         };
     }
     let Some(active) = state.active_minigame.as_ref() else {
-        return state.challenge_menu.is_open.then(|| menu(state));
+        return state
+            .challenge_menu
+            .is_open
+            .then(|| menu(state, fishing_cap));
     };
     Some(match active {
         Game::FlappyBird(g) => {

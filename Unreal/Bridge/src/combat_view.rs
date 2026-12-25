@@ -36,9 +36,9 @@ pub(crate) fn strip(state: &GameState) -> serde_json::Value {
         let (next, fill) = gauge(seconds, hp.enemy_attack_timer);
         (foe.damage as f64 / seconds, next, fill)
     });
-    // The wide scene shows both enemy timing and the enrage clock. Only
-    // the overworld boss flag enables enrage, never a dungeon room name.
-    let enrage = (active && state.zone_progression.fighting_boss)
+    // The wide scene shows both enemy timing and the enrage clock. A boss
+    // that waits outside a dungeon does not enrage during the run.
+    let enrage = (active && state.is_fighting_subzone_boss())
         .then(|| (BOSS_ENRAGE_SECONDS - hp.boss_fight_timer).max(0.0));
     json!({
         "active":active, "playerDps":player_dps, "playerNext":next, "playerFill":fill,

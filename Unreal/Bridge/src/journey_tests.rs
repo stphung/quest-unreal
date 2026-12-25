@@ -140,6 +140,7 @@ fn clear_zone_boss(run: &mut Session) {
         &mut run.achievements,
         run.deep.persistent.fracture_zone_cap,
         run.state.cached_loom_zone_cap,
+        run.state.ascension_level,
     );
 }
 
@@ -181,13 +182,14 @@ fn regrouping_does_not_hide_the_next_gate_after_a_same_zone_retreat() {
         &mut run.achievements,
         run.deep.persistent.fracture_zone_cap,
         run.state.cached_loom_zone_cap,
+        run.state.ascension_level,
     );
     assert_eq!(run.state.current_subzone_id(), 2);
     assert_eq!(run.state.zone_progression.frontier_cooldown_cycles, 0);
 }
 
 #[test]
-fn regrouping_never_delays_the_storms_end_crossing_to_the_expanse() {
+fn regrouping_also_delays_the_storms_end_crossing_to_the_expanse() {
     let mut run = Session::new();
     run.achievements
         .unlock(AchievementId::TheStormbreaker, None);
@@ -198,6 +200,16 @@ fn regrouping_never_delays_the_storms_end_crossing_to_the_expanse() {
         .state
         .zone_progression
         .frontier_backoff_blocks(EXPANSE_ZONE_ID));
+    while run
+        .state
+        .zone_progression
+        .frontier_backoff_blocks(EXPANSE_ZONE_ID)
+    {
+        let hint = run.journal()["hint"].clone();
+        assert!(hint.as_str().unwrap().starts_with("Regrouping"), "{hint}");
+        clear_zone_boss(&mut run);
+        assert_eq!(run.state.current_zone_id(), FINAL_ZONE_ID);
+    }
     assert_eq!(run.journal()["hint"], "");
     clear_zone_boss(&mut run);
     assert_eq!(run.state.current_zone_id(), EXPANSE_ZONE_ID);
@@ -597,6 +609,7 @@ fn rank_mask_cannot_hide_the_first_fracture_breakthrough() {
                 &mut run.achievements,
                 run.deep.persistent.fracture_zone_cap,
                 run.state.cached_loom_zone_cap,
+                run.state.ascension_level,
             ));
         }
         result.unwrap()

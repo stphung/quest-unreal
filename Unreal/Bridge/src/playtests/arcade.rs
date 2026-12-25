@@ -47,7 +47,7 @@ fn sky(p: &mut Play) {
         unreachable!()
     };
     eprintln!(
-        "Gates {} / {}, remaining retries {}, prior high {best}",
+        "Gates {} / {}, remaining lives {}, prior high {best}",
         g.score, g.target_score, g.lives
     );
     assert_eq!(
@@ -212,7 +212,7 @@ fn containment(p: &mut Play) {
         unreachable!()
     };
     eprintln!(
-        "Captured {:.1}% / {}%, remaining retries {}",
+        "Captured {:.1}% / {}%, remaining lives {}",
         g.captured_percent, g.target_percent, g.lives
     );
     assert_eq!(
