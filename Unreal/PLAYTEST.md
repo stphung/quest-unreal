@@ -42,6 +42,7 @@ To keep a portable offline copy with the videos, run `python3 Unreal/Tools/progr
 | Full progression | A fresh character plays to the Vessel launch requirements on an isolated test clock. The policy uses the normal actions. Only the clock is accelerated. |
 | Import | A second process uses the normal bridge to copy and open those checkpoints, compare the source files, and check unlocked and locked actions. |
 | Viewport | Unreal drives its actual keyboard queue. These tests catch lost or repeated presses, rendering errors, timing drift and broken panel transitions. |
+| Mouse | Unreal clicks the buttons it draws. Every recorded screen is also checked for targets that are too small, covered or off the screen. |
 | Animation | Recorded ticks drive controlled shots. Separate wardrobe fittings test specific meshes and grips. Their loadouts are visual test cases. |
 
 The equipment room in Haven and the Vault Warden challenge are part of Act I. Time Vault history, in-game Git operations, the Act II launch and packaging are excluded.
@@ -97,6 +98,17 @@ python3 Unreal/Tools/live_check.py Import MixedImport Panels Go Skyward --checkp
 The import pass places the available hero and shared account files in a temporary terminal folder. It opens Accounts, reviews the import and creates the copy. It verifies that this step leaves the current account unchanged, opens the copy explicitly, checks every byte before play and confirms that the originals and modification times remain untouched. The direct pass exercises the same checkpoints as local saves. Both passes check zone and subzone, offline credit, the player’s available actions, mission reports, persistence, title selection and the paid challenge path when available. Remove `--check-only` to save the visual fixtures for those checkpoints.
 
 The viewport checks create Nia, copy Rowan and verify that Nia remains current until the player opens Rowan’s roster. They use **L** to find Nia, check **Tab** starts on the current roster and use **I** then **E** to find Rowan without duplicating him. They reopen the game, check that Nia is still listed beside Rowan, inspect the Loom and Deep, and play through Go and Skyward with actual game inputs. `MixedImport` puts three damaged exports beside the valid checkpoint. Right should reveal the last skipped file. Review should restore the first page. Only the valid files should reach the new account. **Esc** after copying keeps Nia selected, and the new account is then available through **Tab**. These tests default to local play quality. Add `--native` to use full-resolution rendering. Logs are under `Unreal/Saved/Playtests`. Check the `Probe-` screenshots under `Unreal/Saved/Screenshots/MacEditor` after each run.
+
+To check the mouse and the settings, run:
+
+```sh
+python3 Unreal/Tools/live_check.py Mouse MouseBoards --checkpoint "$checkpoint"
+python3 Unreal/Tools/live_check.py DepartureMouse --checkpoint "$checkpoint" --departure-file clip.mp4
+```
+
+`Mouse` types a name and then only clicks. It creates and opens a hero, changes settings, checks that the clock runs behind the menu and returns to the roster. It then restarts the game and confirms that the settings came back and never reached a hero. `MouseBoards` buys trials in the Stormglass until four boards with squares have taken a click exactly under the pointer. `DepartureMouse` pauses, resumes and skips the film, and changes its volume. Any film of ten seconds or more with sound will do. These tests press virtual mouse buttons inside Unreal. They can’t show how a physical mouse feels.
+
+`python3 -B Unreal/Tools/contract.py replay` measures the targets of every recorded screen. It runs with `make check-engine`.
 
 To reproduce the two-copy case, use the synthetic import test from the project root. It checks name and level hints after restart, **Esc** and **Enter** on both paths, the explicit **C** choice, and the contents of each earlier save. The recorded frames use test heroes only.
 
