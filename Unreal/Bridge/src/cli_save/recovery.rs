@@ -5,10 +5,10 @@
 use super::{validation, Folder, Staging, Stamp, Writable, CHANGED, FAILED};
 use crate::cli_save::{
     shared_name,
-    storage::{Identity, Record},
+    storage::{private, Identity, Record},
     SHARED,
 };
-use std::{collections::BTreeSet, fs, io, os::unix::fs::MetadataExt, path::Path};
+use std::{collections::BTreeSet, fs, io, path::Path};
 
 const MARKER: &str = ".quest-pending-v1";
 const LIMIT: u64 = 1024 * 1024;
@@ -27,13 +27,13 @@ type Plan = (
     Option<Removal>,
 );
 
-pub(super) fn pending(root: &Folder) -> bool {
+pub(in crate::cli_save) fn pending(root: &Folder) -> bool {
     !matches!(fs::symlink_metadata(root.path.join(MARKER)), Err(e) if e.kind() == io::ErrorKind::NotFound)
 }
 
 // Stable FNV-1a check for accidental edits preserving length and mtime.
 // File identities, permissions and exclusive moves are checked separately.
-pub(super) fn checksum(data: &[u8]) -> u64 {
+pub(in crate::cli_save) fn checksum(data: &[u8]) -> u64 {
     data.iter().fold(0xcbf29ce484222325, |h, b| {
         (h ^ u64::from(*b)).wrapping_mul(0x100000001b3)
     })
@@ -147,12 +147,6 @@ fn entry(dir: &Folder, name: &str) -> Result<Option<Record>, &'static str> {
         .map_err(|_| CONFLICT)?
         .as_ref()
         .map(Stamp::record))
-}
-
-fn private(path: &Path) -> bool {
-    // SAFETY: geteuid takes no arguments and cannot fail.
-    fs::symlink_metadata(path)
-        .is_ok_and(|m| m.uid() == unsafe { libc::geteuid() } && m.mode() & 0o077 == 0)
 }
 
 pub(super) fn finish_pending(root: &Folder) -> Result<(), String> {

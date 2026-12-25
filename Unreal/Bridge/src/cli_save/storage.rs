@@ -1,48 +1,45 @@
 //! Directory-relative I/O. Never follow a save link or expose partially
-//! copied files to the account selector. Unreal currently runs on macOS.
+//! copied files to the account selector. The rules are here. The two halves
+//! of `sys` hold only the calls that macOS and Windows spell differently.
+#[cfg_attr(unix, path = "storage/unix.rs")]
+#[cfg_attr(windows, path = "storage/windows.rs")]
+mod sys;
 use std::{
-    ffi::{CString, OsStr, OsString},
-    fs::{self, File, Metadata, OpenOptions},
+    ffi::{OsStr, OsString},
+    fs::{self, File},
     io::{self, Read, Write},
-    os::{
-        fd::{AsRawFd, FromRawFd},
-        unix::{
-            ffi::OsStrExt,
-            fs::{MetadataExt, OpenOptionsExt},
-        },
-    },
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
+use sys::Dir;
 
 pub(super) type Identity = (u64, u64);
-fn identity(m: &Metadata) -> Identity {
-    (m.dev(), m.ino())
+
+/// What the system says about one entry, without following a link.
+struct Facts {
+    id: Identity,
+    len: u64,
+    times: (i64, i64, i64, i64),
+    // An ordinary file with no other name.
+    single: bool,
+    folder: bool,
+    private: bool,
 }
 
-fn component(name: &OsStr) -> io::Result<CString> {
+/// Only this player can read or change it.
+pub(super) fn private(path: &Path) -> bool {
+    sys::look(path).is_ok_and(|entry| entry.private)
+}
+
+#[cfg(test)]
+pub(super) fn identity(path: &Path) -> Identity {
+    sys::look(path).unwrap().id
+}
+
+fn component(name: &OsStr) -> io::Result<()> {
     if Path::new(name).file_name() != Some(name) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    CString::new(name.as_bytes()).map_err(|_| io::ErrorKind::InvalidInput.into())
-}
-
-fn open_at(dir: &File, name: &OsStr, flags: i32) -> io::Result<File> {
-    let c = component(name)?;
-    // SAFETY: dir is open throughout the call, c is NUL-terminated, and
-    // 0600 is the creation mode (passed as a promoted integer for openat).
-    let fd = unsafe {
-        libc::openat(
-            dir.as_raw_fd(),
-            c.as_ptr(),
-            flags | libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK,
-            0o600 as libc::c_int,
-        )
-    };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: openat returned an owned, valid file descriptor.
-    Ok(unsafe { File::from_raw_fd(fd) })
+    Ok(())
 }
 
 #[derive(PartialEq, Eq, Debug)]
@@ -64,57 +61,28 @@ impl Stamp {
     }
 }
 
-fn stamp(meta: &Metadata) -> io::Result<Stamp> {
-    if !meta.is_file() || meta.nlink() != 1 {
+fn stamp(entry: Facts) -> io::Result<Stamp> {
+    if !entry.single {
         return Err(io::ErrorKind::InvalidData.into());
     }
     Ok(Stamp {
-        id: identity(meta),
-        len: meta.len(),
-        times: (
-            meta.mtime(),
-            meta.mtime_nsec(),
-            meta.ctime(),
-            meta.ctime_nsec(),
-        ),
+        id: entry.id,
+        len: entry.len,
+        times: entry.times,
     })
 }
 
-// Used both for publishing whole imports and adding new profile files.
-// Existing entries, including links, must never be replaced by a new name.
-fn move_new(src: &File, from: &CString, dst: &File, to: &CString) -> io::Result<()> {
-    // SAFETY: each directory stays open and both names are single components.
-    #[cfg(target_os = "macos")]
-    let status = unsafe {
-        libc::renameatx_np(
-            src.as_raw_fd(),
-            from.as_ptr(),
-            dst.as_raw_fd(),
-            to.as_ptr(),
-            libc::RENAME_EXCL,
-        )
-    };
-    #[cfg(target_os = "linux")]
-    let status = unsafe {
-        libc::renameat2(
-            src.as_raw_fd(),
-            from.as_ptr(),
-            dst.as_raw_fd(),
-            to.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let status = -1;
-    if status != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
+fn stamp_at(path: &Path) -> io::Result<Stamp> {
+    stamp(sys::look(path)?)
+}
+
+fn stamp_of(file: &File) -> io::Result<Stamp> {
+    stamp(sys::facts(file)?)
 }
 
 pub(super) struct Folder {
     pub path: PathBuf,
-    fd: File,
+    dir: Dir,
     pub id: Identity,
 }
 
@@ -133,36 +101,29 @@ impl Folder {
             {
                 continue;
             }
-            if !fs::symlink_metadata(parent).is_ok_and(|meta| meta.is_dir()) {
+            if !sys::look(parent).is_ok_and(|entry| entry.folder) {
                 return Err("Choose a save location without linked folders.".into());
             }
         }
-        let original = fs::symlink_metadata(&path).map_err(|_| "Cannot find this save folder.")?;
-        if !original.is_dir() {
+        let original = sys::look(&path).map_err(|_| "Cannot find this save folder.")?;
+        if !original.folder {
             return Err("Choose a real save folder, without links.".into());
         }
         let path = path
             .canonicalize()
             .map_err(|_| "Cannot resolve this save folder.")?;
-        let mut fd = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-            .open("/")
-            .map_err(|_| "Cannot access the file system.")?;
-        for part in path.components() {
-            if let Component::Normal(c) = part {
-                fd = open_at(&fd, c, libc::O_RDONLY | libc::O_DIRECTORY)
-                    .map_err(|_| "Cannot access this save folder.")?;
-            }
-        }
-        let id = identity(&original);
-        if fd.metadata().map(|m| identity(&m)).ok() != Some(id) {
+        let dir = Dir::open(&path).map_err(|_| "Cannot access this save folder.")?;
+        if dir.facts().map(|entry| entry.id).ok() != Some(original.id) {
             return Err("Save folder changed. Preview it again.".into());
         }
-        Ok(Self { path, fd, id })
+        Ok(Self {
+            path,
+            dir,
+            id: original.id,
+        })
     }
 
-    // macOS commonly uses case-insensitive paths. Check directory identities
+    // macOS and Windows commonly use case-insensitive paths. Check directory identities
     // as well as canonical paths for parent/child overlap.
     pub fn overlaps(&self, other: &Self) -> bool {
         let contains = |dir: &Self, child: &Self| {
@@ -170,14 +131,13 @@ impl Folder {
                 || child
                     .path
                     .ancestors()
-                    .any(|a| fs::metadata(a).is_ok_and(|meta| identity(&meta) == dir.id))
+                    .any(|a| sys::look(a).is_ok_and(|entry| entry.id == dir.id))
         };
         contains(self, other) || contains(other, self)
     }
 
     pub fn unchanged(&self) -> bool {
-        fs::symlink_metadata(&self.path)
-            .is_ok_and(|meta| meta.is_dir() && identity(&meta) == self.id)
+        sys::look(&self.path).is_ok_and(|entry| entry.folder && entry.id == self.id)
     }
 
     pub fn names(&self) -> Result<Vec<OsString>, String> {
@@ -190,8 +150,7 @@ impl Folder {
         self.json_names(true)?
             .into_iter()
             .map(|name| {
-                let m = fs::symlink_metadata(self.path.join(&name))
-                    .and_then(|m| stamp(&m))
+                let m = stamp_at(&self.path.join(&name))
                     .map_err(|_| "This account contains linked or unreadable files.".to_owned())?;
                 Ok((name, m))
             })
@@ -199,41 +158,48 @@ impl Folder {
     }
 
     pub fn lock(&self) -> Result<Self, String> {
-        let held = Self::open(&self.path)?;
+        let mut held = Self::open(&self.path)?;
         let busy = "This account is being updated. Reopen it with Tab.";
         if self.id != held.id {
             return Err(busy.into());
         }
         // Another save holds the lock for milliseconds. So does a program that is
         // just starting, such as a browser, because it inherits the descriptor.
-        // A refusal stops saving for the rest of the session, so wait for those.
-        for _ in 0..50 {
-            // SAFETY: held owns this independent descriptor until the transaction
-            // completes. Closing it releases the advisory lock even on early exit.
-            if unsafe { libc::flock(held.fd.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+        // A refusal can stop saving, so wait for those. On a busy computer the
+        // holder may not get another turn for a few tenths of a second.
+        let start = std::time::Instant::now();
+        loop {
+            // Closing held releases the lock, even on an early exit.
+            if held.dir.try_lock() {
                 return Ok(held);
+            }
+            if start.elapsed() > std::time::Duration::from_secs(1) {
+                return Err(busy.into());
             }
             std::thread::sleep(std::time::Duration::from_millis(4));
         }
-        Err(busy.into())
     }
 
     pub fn child(&self, name: &OsStr) -> Result<Self, String> {
         let why = "Could not create the local profiles folder.";
-        let c = component(name).map_err(|_| why)?;
-        // SAFETY: the parent is pinned, the new name is one component.
-        if unsafe { libc::mkdirat(self.fd.as_raw_fd(), c.as_ptr(), 0o700) } != 0 {
-            return Err(why.into());
-        }
+        self.dir.make_dir(name).map_err(|_| why)?;
         Self::open(&self.path.join(name))
     }
 
     pub fn remove_file(&self, name: &OsStr) -> io::Result<()> {
-        let name = component(name)?;
-        // SAFETY: remove only the checked component of the pinned account.
-        if unsafe { libc::unlinkat(self.fd.as_raw_fd(), name.as_ptr(), 0) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
+        self.dir.remove_file(name)
+    }
+
+    /// Only an empty folder.
+    pub fn remove_dir(&self, name: &OsStr) -> io::Result<()> {
+        self.dir.remove_dir(name)
+    }
+
+    /// Move a whole folder. Fails if anything already has the new name.
+    pub fn move_to(&self, name: &OsStr, to: &Self, new: &OsStr) -> io::Result<()> {
+        self.dir.move_new(name, &to.dir, new)?;
+        self.dir.sync();
+        to.dir.sync();
         Ok(())
     }
 
@@ -242,7 +208,7 @@ impl Folder {
         let error = "Cannot list the CLI save folder.";
         for entry in fs::read_dir(&self.path).map_err(|_| error)? {
             let name = entry.map_err(|_| error)?.file_name();
-            if (!profile && name.as_bytes().first() == Some(&b'.'))
+            if (!profile && name.as_encoded_bytes().first() == Some(&b'.'))
                 || !Path::new(&name)
                     .extension()
                     .is_some_and(|s| s.eq_ignore_ascii_case("json"))
@@ -259,22 +225,22 @@ impl Folder {
     }
 
     pub fn read(&self, name: &OsStr, limit: u64) -> io::Result<(Stamp, Vec<u8>)> {
-        // Inspect before opening to avoid devices. openat rechecks links
-        // at open time, O_NONBLOCK also prevents blocking on a swapped FIFO.
+        // Inspect before opening to avoid devices. Then compare the open file,
+        // in case a link or another file took its place.
         component(name)?;
-        let before = stamp(&fs::symlink_metadata(self.path.join(name))?)?;
+        let before = stamp_at(&self.path.join(name))?;
         if before.len > limit {
             return Err(io::ErrorKind::FileTooLarge.into());
         }
-        let mut f = open_at(&self.fd, name, libc::O_RDONLY)?;
-        if before != stamp(&f.metadata()?)? {
+        let mut f = self.dir.read(name)?;
+        if before != stamp_of(&f)? {
             return Err(io::ErrorKind::InvalidData.into());
         }
         let mut data = Vec::with_capacity(before.len as usize);
         Read::by_ref(&mut f)
             .take(before.len + 1)
             .read_to_end(&mut data)?;
-        if data.len() as u64 != before.len || before != stamp(&f.metadata()?)? {
+        if data.len() as u64 != before.len || before != stamp_of(&f)? {
             return Err(io::ErrorKind::InvalidData.into());
         }
         Ok((before, data))
@@ -282,26 +248,24 @@ impl Folder {
 
     pub fn entry(&self, name: &OsStr) -> io::Result<Option<Stamp>> {
         component(name)?;
-        match fs::symlink_metadata(self.path.join(name)) {
-            Ok(meta) => stamp(&meta).map(Some),
+        match sys::look(&self.path.join(name)) {
+            Ok(entry) => stamp(entry).map(Some),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e),
         }
     }
 
     pub fn verify(&self, name: &OsStr, expected: &Stamp) -> bool {
-        fs::symlink_metadata(self.path.join(name))
-            .and_then(|m| stamp(&m))
-            .is_ok_and(|m| m == *expected)
+        stamp_at(&self.path.join(name)).is_ok_and(|m| m == *expected)
     }
 }
 
 pub(super) struct Staging<'a> {
     root: &'a Folder,
-    directory: File,
+    directory: Dir,
     pub path: PathBuf,
-    name: CString,
-    files: Vec<CString>,
+    name: OsString,
+    files: Vec<OsString>,
     published: bool,
 }
 
@@ -315,28 +279,17 @@ impl<'a> Staging<'a> {
     }
 
     fn create(root: &'a Folder, prefix: &str) -> io::Result<Self> {
-        let name = format!("{prefix}{:032x}", rand::random::<u128>());
-        let c = component(name.as_ref())?;
-        // SAFETY: the parent descriptor and NUL-terminated single component
-        // remain valid throughout the exclusive directory creation.
-        if unsafe { libc::mkdirat(root.fd.as_raw_fd(), c.as_ptr(), 0o700) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let directory = match open_at(&root.fd, name.as_ref(), libc::O_DIRECTORY | libc::O_RDONLY) {
-            Ok(d) => d,
-            Err(e) => {
-                // SAFETY: only remove the freshly created empty directory.
-                unsafe {
-                    libc::unlinkat(root.fd.as_raw_fd(), c.as_ptr(), libc::AT_REMOVEDIR);
-                }
-                return Err(e);
-            }
-        };
+        let name = OsString::from(format!("{prefix}{:032x}", rand::random::<u128>()));
+        root.dir.make_dir(&name)?;
+        let directory = root.dir.subdir(&name).inspect_err(|_| {
+            // Only remove the freshly created empty directory.
+            let _ = root.dir.remove_dir(&name);
+        })?;
         Ok(Self {
             root,
             directory,
-            path: root.path.join(name),
-            name: c,
+            path: root.path.join(&name),
+            name,
             files: vec![],
             published: false,
         })
@@ -354,9 +307,9 @@ impl<'a> Staging<'a> {
         }
         Ok(Self {
             root,
-            directory: scratch.fd.try_clone()?,
+            directory: scratch.dir.again()?,
             path: scratch.path.clone(),
-            name: component(name)?,
+            name: name.to_owned(),
             files: vec![],
             published: true,
         })
@@ -364,12 +317,11 @@ impl<'a> Staging<'a> {
 
     pub fn arm(&mut self, marker: &str, data: &[u8]) -> io::Result<Stamp> {
         self.write(marker, data)?;
-        let created =
-            stamp(&open_at(&self.directory, marker.as_ref(), libc::O_RDONLY)?.metadata()?)?;
-        let _ = self.directory.sync_all();
+        let created = stamp_of(&self.directory.read(marker.as_ref())?)?;
+        self.directory.sync();
         self.install(marker, false)?;
         self.published = true; // Drop must retain the remaining outputs on error.
-        let _ = self.root.fd.sync_all();
+        self.root.dir.sync();
         self.root
             .entry(marker.as_ref())?
             .filter(|s| s.installed(created.record()))
@@ -377,29 +329,25 @@ impl<'a> Staging<'a> {
     }
 
     pub fn retire(&mut self, marker: &str, expected: &Stamp) -> io::Result<()> {
-        let _ = self.directory.sync_all();
-        let _ = self.root.fd.sync_all();
+        self.directory.sync();
+        self.root.dir.sync();
         if !self.root.unchanged() || !self.root.verify(marker.as_ref(), expected) {
             return Err(io::ErrorKind::InvalidData.into());
         }
         self.root.remove_file(marker.as_ref())?;
-        let _ = self.root.fd.sync_all();
+        self.root.dir.sync();
         self.published = false; // Only the empty directory remains.
         self.files.clear();
         Ok(())
     }
 
     pub fn write(&mut self, name: &str, data: &[u8]) -> io::Result<()> {
-        let mut f = open_at(
-            &self.directory,
-            name.as_ref(),
-            libc::O_CREAT | libc::O_EXCL | libc::O_WRONLY,
-        )?;
-        self.files.push(component(name.as_ref())?);
+        let mut f = self.directory.create(name.as_ref())?;
+        self.files.push(name.into());
         f.write_all(data)?;
         f.sync_all()?;
-        let meta = f.metadata()?;
-        if meta.len() != data.len() as u64 || meta.mode() & 0o077 != 0 || meta.nlink() != 1 {
+        let made = sys::facts(&f)?;
+        if made.len != data.len() as u64 || !made.private || !made.single {
             return Err(io::ErrorKind::InvalidData.into());
         }
         Ok(())
@@ -408,62 +356,50 @@ impl<'a> Staging<'a> {
     // Quest writes through its own serializers into this random, private
     // directory. Register expected outputs for cleanup before invoking them.
     pub fn expect(&mut self, name: &str) -> io::Result<()> {
-        let c = component(name.as_ref())?;
-        if !self.files.contains(&c) {
-            self.files.push(c);
+        component(name.as_ref())?;
+        let name = OsString::from(name);
+        if !self.files.contains(&name) {
+            self.files.push(name);
         }
         Ok(())
+    }
+
+    // The folder at the stage's path is still the one this guard created.
+    fn in_place(&self) -> io::Result<bool> {
+        Ok(sys::look(&self.path)?.id == self.directory.facts()?.id)
     }
 
     pub fn seal(&self, name: &str) -> io::Result<()> {
-        use std::os::unix::fs::PermissionsExt;
-        let f = open_at(&self.directory, name.as_ref(), libc::O_RDONLY)?;
-        let output = stamp(&f.metadata()?)?;
-        if output.len == 0
-            || !self.root.unchanged()
-            || identity(&fs::symlink_metadata(&self.path)?) != identity(&self.directory.metadata()?)
-        {
+        let output = stamp_of(&self.directory.read(name.as_ref())?)?;
+        if output.len == 0 || !self.root.unchanged() || !self.in_place()? {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        f.set_permissions(fs::Permissions::from_mode(0o600))?;
-        f.sync_all()
+        self.directory.seal(name.as_ref())
     }
 
     pub fn install(&self, name: &str, replace: bool) -> io::Result<()> {
-        let c = component(name.as_ref())?;
-        if !replace {
-            return move_new(&self.directory, &c, &self.root.fd, &c);
+        self.install_in(name, self.root, replace)
+    }
+
+    pub fn install_in(&self, name: &str, to: &Folder, replace: bool) -> io::Result<()> {
+        let name = name.as_ref();
+        if replace {
+            self.directory.replace(name, &to.dir)
+        } else {
+            self.directory.move_new(name, &to.dir, name)
         }
-        // SAFETY: both names are the same checked component in pinned folders.
-        // rename replaces the directory entry, never writing through a link.
-        if unsafe {
-            libc::renameat(
-                self.directory.as_raw_fd(),
-                c.as_ptr(),
-                self.root.fd.as_raw_fd(),
-                c.as_ptr(),
-            )
-        } != 0
-        {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
     }
 
     pub fn finish(mut self, name: &str) -> io::Result<()> {
-        let to = component(name.as_ref())?;
-        let meta = self.directory.metadata()?;
-        if !self.root.unchanged()
-            || meta.mode() & 0o077 != 0
-            || identity(&fs::symlink_metadata(&self.path)?) != identity(&meta)
-        {
+        if !self.root.unchanged() || !self.directory.facts()?.private || !self.in_place()? {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        move_new(&self.root.fd, &self.name, &self.root.fd, &to)?;
+        let root = &self.root.dir;
+        root.move_new(&self.name, root, name.as_ref())?;
         self.published = true;
         // A directory sync is not supported on all filesystems. The atomic
         // rename already committed, so do not invite another import on error.
-        let _ = self.root.fd.sync_all();
+        root.sync();
         Ok(())
     }
 }
@@ -472,23 +408,13 @@ impl Drop for Staging<'_> {
         if self.published {
             return;
         }
-        // SAFETY: only unlink files that this staging guard created, relative
-        // to its own directory. Never recursively remove unrecognized entries.
+        // Only unlink files that this staging guard created, relative to its
+        // own directory. Never recursively remove unrecognized entries.
         for name in &self.files {
-            unsafe {
-                libc::unlinkat(self.directory.as_raw_fd(), name.as_ptr(), 0);
-            }
+            let _ = self.directory.remove_file(name);
         }
-        if self.directory.metadata().is_ok_and(|m| {
-            fs::symlink_metadata(&self.path).is_ok_and(|n| identity(&m) == identity(&n))
-        }) {
-            unsafe {
-                libc::unlinkat(
-                    self.root.fd.as_raw_fd(),
-                    self.name.as_ptr(),
-                    libc::AT_REMOVEDIR,
-                );
-            }
+        if self.in_place().unwrap_or(false) {
+            let _ = self.root.dir.remove_dir(&self.name);
         }
     }
 }
@@ -504,9 +430,11 @@ fn a_lock_outlasts_a_brief_holder_and_refuses_a_lasting_one() {
         std::thread::sleep(Duration::from_millis(30));
         drop(held);
     });
+    let start = Instant::now();
     let next = account
         .lock()
         .expect("a save waits for a holder that lets go");
+    println!("waited {} ms", start.elapsed().as_millis());
     brief.join().unwrap();
     let start = Instant::now();
     assert!(account.lock().is_err());

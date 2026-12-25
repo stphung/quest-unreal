@@ -44,3 +44,9 @@ Tools/__pycache__/
 /Progress/Clips/*
 !/Progress/Clips/Quest-Act-I.html
 /Progress/Sources/
+
+# Unreal adds its own files here while packaging. Only the entitlements are ours.
+/Build/**
+!/Build/Mac/
+!/Build/Mac/Resources/
+!/Build/Mac/Resources/Quest.entitlements

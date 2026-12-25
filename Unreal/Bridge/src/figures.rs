@@ -2,11 +2,11 @@
 //! is a cosmetic choice of the Unreal game. It lives beside the saves of an
 //! account and never touches a hero's own file, stats or random draws.
 use super::cli_save;
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
 
-const FILE: &str = ".hero-figures";
+pub(crate) const FILE: &str = ".hero-figures";
 // Roughly ninety heroes. The oldest choices make room for new ones.
-const LIMIT: u64 = 4096;
+pub(crate) const LIMIT: u64 = 4096;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Figure {
@@ -40,13 +40,26 @@ pub(crate) struct Figures(Vec<(String, String)>);
 impl Figures {
     // A missing or damaged file only loses the look. It never blocks a hero.
     pub(crate) fn load(dir: &Path) -> Self {
-        let text = cli_save::read_note(dir, FILE, LIMIT).unwrap_or_default();
+        let text = Self::whole(dir).unwrap_or_default();
         Self(
             text.lines()
                 .filter_map(|line| line.split_once(' '))
                 .map(|(id, figure)| (id.to_owned(), figure.trim().to_owned()))
                 .collect(),
         )
+    }
+
+    /// The whole file, for a computer that keeps the same heroes.
+    pub(crate) fn whole(dir: &Path) -> Option<String> {
+        cli_save::read_note(dir, FILE, LIMIT).ok()
+    }
+
+    /// The part that belongs in a copy of these heroes. None if they all wear
+    /// the default, as in every folder of the terminal game.
+    pub(crate) fn copy_for(dir: &Path, heroes: &HashSet<String>) -> Option<String> {
+        let mut known = Self::load(dir);
+        known.0.retain(|(id, _)| heroes.contains(id));
+        (!known.0.is_empty()).then(|| known.text())
     }
 
     pub(crate) fn of(&self, id: &str) -> Figure {
@@ -276,6 +289,38 @@ mod tests {
         );
         known.choose(&home.saves(), &id, Figure::Male).unwrap();
         assert_eq!(fs::read_to_string(&note).unwrap(), "another giant\n");
+    }
+
+    /// A backup of this game is a folder like the terminal's, and keeps the look.
+    #[test]
+    fn an_import_brings_the_look_of_the_heroes_that_it_copies() {
+        let (old, new) = (Home::new(), Home::new());
+        let mut game = old.open();
+        press(&mut game, &["Right"]);
+        enter(&mut game, "Iris");
+        press(&mut game, &["Enter", "N"]);
+        enter(&mut game, "Rowan");
+        press(&mut game, &["Enter"]);
+        let note = old.saves().join(FILE);
+        let own = fs::read_to_string(&note).unwrap();
+        fs::write(&note, format!("stranger female\n{own}")).unwrap();
+        let before = old.files();
+
+        let mut game = Session::new();
+        game.start_roster_from(&new.saves(), old.saves(), false)
+            .unwrap();
+        let roster = press(&mut game, &["Tab", "Enter", "Enter", "Enter"]);
+        assert_eq!(
+            figures(&roster),
+            pairs(&[("Iris", "female"), ("Rowan", "male")])
+        );
+        assert_eq!(old.files(), before);
+        let copy = fs::read_dir(new.saves())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.is_dir())
+            .unwrap();
+        assert_eq!(fs::read_to_string(copy.join(FILE)).unwrap(), own);
     }
 
     #[test]

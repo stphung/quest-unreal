@@ -539,7 +539,14 @@ fn learn(
     found: BTreeSet<String>,
 ) -> std::io::Result<(Shape, BTreeSet<String>)> {
     let mut open = File::options();
-    let mut file = open.read(true).append(true).create(true).open(path)?;
+    open.read(true).append(true).create(true);
+    // Windows does not let a file that is open only for appending be emptied.
+    let mut file = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
     file.lock()?;
     let mut text = String::new();
     file.read_to_string(&mut text)?;
@@ -560,6 +567,7 @@ fn learn(
     }
     if !admitted {
         file.set_len(0)?;
+        std::io::Seek::rewind(&mut file)?;
         write!(file, "{HEADER}{}", shape.text())?;
     }
     if !admitted || !found.is_subset(&drawn) {

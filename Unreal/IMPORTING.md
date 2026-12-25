@@ -2,6 +2,14 @@
 
 Each import creates an independent Act I account. Unreal reads your terminal saves without changing them. Act II heroes and Time Vault history stay in terminal Quest.
 
+## In the packaged game
+
+The first time you open Quest, press **Tab** to bring your heroes. If you play the terminal game on this computer, they are already listed. Otherwise press **O** and choose your Quest folder. It is usually `.quest` in your home folder, and choosing the home folder works too.
+
+Press **Enter** to review, again to copy, and again to open the copy. All your heroes come over with your Haven, Soulforge, achievements, Deep and Loom. This happens once. The two games then keep separate progress.
+
+The rest of this guide is for `./Unreal/play.sh`. The keys are the same.
+
 ## Find a hero you already played
 
 At **Choose a hero**, look under **Other accounts**. From an imported roster, press **L**, then **Enter** to open **Local heroes**. Press **Tab** to see all accounts, including any older copies. Use **↑ ↓** to compare hero names, levels, ranks and play time. Press **Enter** to open a roster, then choose your hero. There is no need to import again.
@@ -22,7 +30,7 @@ Already playing? Press **Tab** on **Choose a hero** or the first **Create a hero
 2. Check the heroes and **Shared progress**. Even a single hero brings along any matching `achievements.json`, `haven.json`, `enhancement.json` (Soulforge), `deep.json` and `loom.json` in the same folder. These are matched by filename. Keep only files from that account together. Missing systems appear under **Fresh in this copy**.
 3. Use **Left/Right** to check warnings. Press **Enter** to review and **Enter** again to create a separate copy. If the same hero ID already exists in Unreal, **E** shows the matching roster. **Enter** at confirmation also highlights that roster. Only **C** at this repeat-import confirmation makes another independent copy.
 4. At **Your copy is ready**, **Enter** opens the new roster. **Esc** keeps the current roster and saves the copy for later. Even if you quit here, the new roster stays available under **Tab**.
-5. Choose a hero with **↑ ↓** and press **Enter** to play. Opening that hero applies eligible offline progress. Play before renaming because a rename resets the save time. Imported heroes, and heroes created before the choice existed, use the male hero. Terminal Quest has no such choice, so Unreal keeps it in its own `.hero-figures` file beside the saves.
+5. Choose a hero with **↑ ↓** and press **Enter** to play. Opening that hero applies eligible offline progress. Play before renaming because a rename resets the save time. Imported heroes, and heroes created before the choice existed, use the male hero. Terminal Quest has no such choice, so Unreal keeps it in its own `.hero-figures` file beside the saves. An import from a folder that has this file, such as one of the game’s own backups, brings the choice with it.
 
 If you deleted your last hero in terminal Quest, choose the original folder with **O**. The preview will say **Shared progress only** if the folder contains just the recognized account files. Review the systems listed, create the copy, open its roster and name a new hero. Your shared unlocks carry over. An unreadable or unsupported hero file in a folder with no usable heroes can prevent this option.
 

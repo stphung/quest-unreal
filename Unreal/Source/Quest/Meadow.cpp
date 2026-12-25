@@ -17,6 +17,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Serialization/JsonSerializer.h"
+#include "Standalone.h"
 #if WITH_EDITOR
 #include "DesktopPlatformModule.h"
 #include "IDesktopPlatform.h"
@@ -292,6 +293,9 @@ void AMeadowHUD::BeginPlay()
         FPlatformMisc::RequestExitWithStatus(false, Saved ? 0 : 1);
         return;
     }
+#endif
+#if !WITH_EDITOR
+    QuestStandalone::ApplyQuality();
 #endif
     UWorld *World = GetWorld();
     Stage = World->SpawnActor<AActor>();
@@ -1997,6 +2001,10 @@ void AMeadowHUD::Tick(float Dt)
 #endif
         if (Unattended)
             FPlatformMisc::RequestExit(false);
+#if !WITH_EDITOR
+        else if (!IsEngineExitRequested())
+            QuestStandalone::Refuse(Run.Failure());
+#endif
         return;
     }
     if (Reviewing)
@@ -2072,6 +2080,11 @@ void AMeadowHUD::Tick(float Dt)
         }
         if (Smoke && ReviewFrame == 103)
             Viewport->TryKey(EKeys::Escape, 0, true);
+#if !WITH_EDITOR
+        static const bool Packaged = FParse::Param(FCommandLine::Get(), TEXT("QuestPackageCheck"));
+        if (Packaged)
+            CheckPackage(*Viewport);
+#endif
         Viewport->Drain(Pending);
     }
     // Quest samples the action-game mode before draining queued input.
@@ -2132,37 +2145,37 @@ void AMeadowHUD::Tick(float Dt)
             Sheet = HiddenUI = false;
             continue;
         }
-#if WITH_EDITOR
         // The player must be on the import row. Pass only an explicitly
         // selected path to the save reader, never a command or a writable path.
-        if (Panel && (KeyName.Equals(TEXT("Text:o"), ESearchCase::IgnoreCase) ||
-                      KeyName.Equals(TEXT("Text:f"), ESearchCase::IgnoreCase)))
+        const bool File = WITH_EDITOR && KeyName.Equals(TEXT("Text:f"), ESearchCase::IgnoreCase);
+        if (Panel && (File || KeyName.Equals(TEXT("Text:o"), ESearchCase::IgnoreCase)))
         {
             const Trials::View *AccountView = nullptr;
             if (Run.Object(TEXT("panel"))->TryGetObjectField(TEXT("accounts"), AccountView) &&
                 (*AccountView)->GetBoolField(TEXT("import")) && !(*AccountView)->GetBoolField(TEXT("confirm")))
             {
-                IDesktopPlatform *Browser = FDesktopPlatformModule::Get();
-                if (!Browser || FApp::IsUnattended()) continue;
+                if (FApp::IsUnattended()) continue;
                 FString Start = (*AccountView)->GetStringField(TEXT("source"));
                 if (!IFileManager::Get().DirectoryExists(*Start)) Start = FPaths::GetPath(Start);
                 FString Picked;
-                if (KeyName.Equals(TEXT("Text:f"), ESearchCase::IgnoreCase))
+#if WITH_EDITOR
+                IDesktopPlatform *Browser = FDesktopPlatformModule::Get();
+                if (File && Browser)
                 {
                     TArray<FString> Files;
                     if (Browser->OpenFileDialog(nullptr, TEXT("Choose a Quest character"), Start, TEXT(""),
                                                 TEXT("Quest save (*.json)|*.json"), 0, Files) && !Files.IsEmpty())
                         Picked = Files[0];
                 }
-                else
-                    Browser->OpenDirectoryDialog(nullptr, TEXT("Choose a Quest save folder"), Start, Picked);
+#endif
+                if (!File)
+                    QuestStandalone::ChooseFolder(TEXT("Choose the folder with your Quest saves"), Start, Picked);
                 if (!Picked.IsEmpty()) Ready = Run.Send(TEXT("QuestImport:") + FPaths::ConvertRelativePathToFull(Picked));
                 if (!Ready) return;
                 // Closing the chooser cannot confirm an import on the same frame.
                 break;
             }
         }
-#endif
         Ready = Run.Send(KeyName);
         if (!Ready)
             return;
