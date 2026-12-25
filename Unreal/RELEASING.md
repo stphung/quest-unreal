@@ -1,0 +1,121 @@
+# Make a release of Quest
+
+A release is a game that opens by itself, with no Unreal Editor, no source checkout and no `play.sh`. Make one when you choose to. No push, pull request or git hook builds one.
+
+| | Mac | Windows |
+| --- | --- | --- |
+| Game rules and saves | Tested on every push | [Passed on December 24, 2026](https://github.com/stphung/quest-unreal/actions/runs/51694041439). Only the [release workflow](../.github/workflows/release.yml) tests them, so run it again before a release |
+| Packaged game | Built, played and resumed on an Apple silicon Mac | **Never built yet.** It needs a Windows PC with Unreal 5.9 |
+| Signature | Ad hoc. Steam needs a notarized app, which needs an Apple Developer ID | Unsigned |
+
+**Working on Steam?** [Issue #22](https://github.com/stphung/quest-unreal/issues/22) lists what must be proved again before the first upload. [Issue #6](https://github.com/stphung/quest-unreal/issues/6) tracks what is left, including clean computers and the save transfer. [Issue #10](https://github.com/stphung/quest-unreal/issues/10) holds the full checklist before anyone is invited.
+
+## Build and check the game
+
+Close the editor, commit your work, then run this on the platform you are building for.
+
+```sh
+python3 -B Unreal/Tools/release.py build                     # Quest Playtest
+python3 -B Unreal/Tools/release.py build --edition release   # Quest
+```
+
+Each run makes a new folder in `Unreal/Saved/Releases`, about 1 GB. Delete old ones by hand.
+
+| In the folder | What it is |
+| --- | --- |
+| `game` | Exactly what Steam installs. Ship nothing else |
+| `release.json` | The revision, Quest rules, tool versions, check results and a hash of every file |
+| `logs` | Build output, Unreal's file lists and screenshots from the check |
+| `symbols` | What you need to read a crash report. Keep it for as long as anyone plays that build |
+
+The build then checks the finished files. Run `release.py check FOLDER` to repeat this.
+
+- **contents**: every model, font, setting and library is there, and no saves, editable art, debug files or credentials are.
+- **privacy**: no file names your home folder or this checkout.
+- **library**: the library inside the package saves, resumes and imports a terminal roster.
+- **signature**: on a Mac, the app is sealed, has no sandbox and lets the Steam overlay load.
+- **play**: the game opens twice in a throwaway folder. The first run creates a hero and plays. The second must find that hero with its progress. A window appears for about a minute.
+
+A release built from uncommitted work can be tested but not uploaded.
+
+## Where players' saves go
+
+| | Mac | Windows |
+| --- | --- | --- |
+| Quest Playtest | `~/Library/Application Support/Quest Playtest/Saved/QuestProfiles` | `%LOCALAPPDATA%\Quest Playtest\Saved\QuestProfiles` |
+| Quest | `~/Library/Application Support/Quest/Saved/QuestProfiles` | `%LOCALAPPDATA%\Quest\Saved\QuestProfiles` |
+
+The two games never open each other's saves, and neither one opens `Unreal/Saved/QuestProfiles`. Steam leaves these folders alone when it updates or removes the game. **Settle the folder names and the missing Mac sandbox before the first outside invitation.** Changing either one later hides everyone's heroes.
+
+To give a tester a way back, ask for a copy of the `QuestProfiles` folder with the game closed. Never ask for `~/.quest`. It can hold a GitHub token.
+
+In a packaged game, **Import a CLI save** reads the terminal's own folder. It cannot yet open a file picker.
+
+## Set up a Windows PC
+
+Install Unreal Engine 5.9 with Windows support, Visual Studio with the C++ game tools, [rustup](https://rustup.rs), Git and Python 3.9 or newer. Use `python` where this guide says `python3`.
+
+The generated art comes from a Mac, because the generators need its Blender build. Save a pack from the revision you are releasing:
+
+```sh
+python3 -B Unreal/Tools/release.py save-art ~/Desktop/quest-art.zip
+```
+
+Then, on the Windows PC:
+
+```sh
+git config --global core.autocrlf false
+git clone --recurse-submodules https://github.com/stphung/quest-unreal.git
+cd quest-unreal
+python -B Unreal/Tools/release.py load-art C:\path\to\quest-art.zip
+python -B Unreal/Tools/release.py build
+```
+
+`load-art` refuses a pack from other art sources, and never replaces a file that you edited.
+
+## Sign the Mac app for Steam
+
+[Steam requires](https://partner.steamgames.com/doc/store/application/platforms) Mac apps that Apple has notarized. With an Apple Developer account, install a **Developer ID Application** certificate and [store a notarytool profile](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) in your keychain. Then name both and build as usual.
+
+```sh
+export QUEST_SIGN_IDENTITY="Developer ID Application: NAME (TEAM)"
+export QUEST_NOTARY_PROFILE="PROFILE"
+```
+
+This path is written but not yet tested, because it needs that account. Every build already uses the hardened runtime and permissions that notarization expects.
+
+## Prepare the Steam upload
+
+Create the app and one depot for each platform in Steamworks. A Steam Playtest has its own app ID. Then give both finished folders to the tool. Upload from the Mac, which keeps the permissions inside the Mac app.
+
+```sh
+python3 -B Unreal/Tools/release.py steam MAC_FOLDER WINDOWS_FOLDER \
+  --app 000 --mac-depot 001 --windows-depot 002 --branch internal
+```
+
+This writes the [SteamPipe scripts](https://partner.steamgames.com/doc/sdk/uploading) and prints the `steamcmd` command. It uploads nothing, and the scripts only preview until you add `--upload`. That option refuses a release with uncommitted work, a failed check or a Mac app that is not notarized, and platforms from different revisions. Steam sets the default branch only from its website.
+
+In Steamworks, set the launch options to `Quest Playtest.app` or `Quest.app` on macOS and `Quest.exe` on Windows. Mark the Mac build as 64-bit and notarized. The game needs Apple silicon and macOS 14, so say so in the system requirements.
+
+## Run it on GitHub
+
+Open **Actions › Release build › Run workflow**, or:
+
+```sh
+gh workflow run release.yml -f edition=playtest
+```
+
+This tests the rules, saves and players' library on Mac and Windows. GitHub's computers have no Unreal, so it packages nothing. To package there too, register your own Mac and Windows runners with the label `unreal-5.9`, prepare the art on each and add `-f package=true`. Each runner needs a signed-in desktop to draw on. Finished games stay on the runner, and GitHub keeps only the records, logs and screenshots. Without those runners a packaging job waits until GitHub cancels it.
+
+To use this from a release workflow of your own, add a job with `uses: ./.github/workflows/release.yml`.
+
+## Before anyone else plays
+
+A passing release still needs a person to check these. Record the results in the issues.
+
+- [ ] Install and start each platform's build on a clean computer without developer tools.
+- [ ] Update from an older build and go back, with an existing hero.
+- [ ] Move a playtest hero into the release game. Nothing does this yet.
+- [ ] Install privately through Steam, and try the overlay.
+- [ ] Replace Unreal's icon with Quest's.
+- [ ] Decide whether to include [the departure film](../Cinematics/Departure-07/README.md). `release.json` says whether a build has it.

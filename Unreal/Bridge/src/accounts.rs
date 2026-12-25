@@ -357,6 +357,12 @@ impl Session {
         preview: bool,
     ) -> Result<(), String> {
         cli_save::prepare_root(base, &source)?;
+        // Windows gives a few file names to devices, such as nul.json, and what
+        // is saved there is lost. In a full path they are ordinary names.
+        #[cfg(windows)]
+        let base = &base
+            .canonicalize()
+            .map_err(|_| "Cannot open Unreal profiles. Check folder permissions.")?;
         directory(base, LOCAL).ok_or("Cannot open Unreal profiles. Check folder permissions.")?;
         let previous = last_account(base);
         let mut unavailable = previous.is_none();

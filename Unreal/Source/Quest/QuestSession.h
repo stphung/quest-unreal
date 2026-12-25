@@ -32,6 +32,8 @@ class FQuestSession
     // Written on collection after the session worker has published a snapshot.
     // Waiting on an AI reply must not start a new interval at the next draw.
     double CompletedAt = 0;
+    // Why the last call returned no frame. Read it only after collecting one.
+    FString Failure() const;
     void BeginStep();
     bool Waiting() const;
     EResult Collect(bool Block);

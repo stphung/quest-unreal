@@ -12,6 +12,8 @@ mod contract;
 mod controls;
 mod decision_view;
 mod deep_view;
+#[cfg(test)]
+mod disk;
 mod exchange_view;
 mod failure;
 mod forge_view;

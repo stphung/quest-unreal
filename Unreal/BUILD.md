@@ -10,7 +10,7 @@ python3 -B Unreal/Tools/check_project.py --built
 ./Unreal/play.sh --check
 ```
 
-The first check reads only tracked inputs and the pinned Quest rules. The launcher builds the Rust library and QuestEditor, then prepares all playable art. `--build` finishes before any hero is loaded. `--built` verifies all cached hashes. `--check` runs the editor game offscreen with disposable data. Run `./Unreal/play.sh` to play. A packaged application and Steam installers are separate milestones.
+The first check reads only tracked inputs and the pinned Quest rules. The launcher builds the Rust library and QuestEditor, then prepares all playable art. `--build` finishes before any hero is loaded. `--built` verifies all cached hashes. `--check` runs the editor game offscreen with disposable data. Run `./Unreal/play.sh` to play. To make a game that opens without the editor, follow [the release guide](RELEASING.md).
 
 ## Build the cinematic separately
 

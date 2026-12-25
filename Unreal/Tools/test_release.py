@@ -1,0 +1,274 @@
+"""Exercise the release tool without Unreal, Steam, a signature or player data."""
+import io
+import json
+from pathlib import Path
+import re
+import sys
+from contextlib import redirect_stdout
+from tempfile import TemporaryDirectory
+import unittest
+from unittest import mock
+
+import build_art
+
+# The film has a verify.py too, which test_departure.py has already imported.
+with mock.patch.dict(sys.modules):
+    sys.modules.pop("verify", None)
+    import release
+
+GOOD = {name: dict(passed=True, detail="") for name in ("contents", "play")}
+
+
+def facts(**changes):
+    return {**dict(version="0.1.0", revision="a" * 40, questcore="b" * 40, edited=False, edition="playtest",
+                   platform="Mac", signed="notarized", checks=GOOD), **changes}
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+
+    def write(self, name, data=b""):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def patch(self, target, **values):
+        patch = mock.patch.multiple(target, **values)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def refuses(self, text, call, *args, **kwargs):
+        with self.assertRaisesRegex(release.Problem, text):
+            call(*args, **kwargs)
+
+
+class SourceTests(unittest.TestCase):
+    """Names that C++, C#, the workflow and this tool must share."""
+
+    def read(self, name):
+        return (release.ROOT / name).read_text()
+
+    def test_each_edition_saves_in_the_folder_that_the_check_protects(self):
+        names = re.findall(r'\*Edition = TEXT\("(.+?)"\)', self.read("Source/Quest/Standalone.cpp"))
+        self.assertEqual(names, [release.EDITIONS["playtest"].name, release.EDITIONS["release"].name])
+        self.assertEqual(len({edition.bundle for edition in release.EDITIONS.values()}), 2)
+
+    def test_unreal_packages_the_library_that_this_builds(self):
+        rules, loader = self.read("Source/Quest/Quest.Build.cs"), self.read("Source/Quest/Standalone.cpp")
+        for machine in (release.MAC, release.WINDOWS):
+            self.assertIn(f'"{machine.triple}"', rules)
+            self.assertIn(f'"{machine.library}"', rules)
+            self.assertIn(f'TEXT("{machine.library}")', loader)
+            self.assertEqual(release.library_path(machine).relative_to(release.bridge.CRATE).as_posix(),
+                             f"target/package/{machine.triple}/release/{machine.library}")
+
+    def test_the_mac_game_is_not_sandboxed(self):
+        # A sandbox moves the saves, hides ~/.quest and stops the Steam overlay.
+        self.assertEqual(release.plistlib.loads(release.ENTITLEMENTS.read_bytes()), {
+            "com.apple.security.cs.allow-dyld-environment-variables": True,
+            "com.apple.security.cs.disable-library-validation": True})
+        self.assertIn("ShippingSpecificMacEntitlements=(FilePath=\"/Game/Build/Mac/Resources/Quest.entitlements\")",
+                      self.read("Config/Mac/MacEngine.ini"))
+
+    def test_nothing_starts_a_release_by_itself(self):
+        workflow = (release.REPO / ".github/workflows/release.yml").read_text()
+        triggers = re.search(r"^on:\n((?:[ #].*\n|\n)+)", workflow, re.M).group(1)
+        self.assertEqual(re.findall(r"^  (\w+):", triggers, re.M), ["workflow_dispatch", "workflow_call"])
+        self.assertRegex(workflow.partition("\n  package:")[2], r"(?m)^ +clean: false$")
+        for other in (release.REPO / ".github/workflows").glob("*.yml"):
+            if other.name != "release.yml":
+                self.assertNotRegex(other.read_text(), r"release\.(py|yml)")
+
+    def test_version(self):
+        self.assertRegex(release.version(), r"^\d+\.\d+\.\d+$")
+
+
+class ContentTests(Folder):
+    def setUp(self):
+        super().setUp()
+        self.patch(build_art.figures, names=lambda tools: {"Rowan"})
+        self.manifest([f"Quest/{path.as_posix()}" for path in build_art.packages("Rowan")] +
+                      [f"Quest/Content/{name}.uasset" for name in build_art.SURFACES] + ["Quest/Config/Smooth.txt"])
+
+    def manifest(self, names):
+        for machine in (release.MAC, release.WINDOWS):
+            self.write(f"logs/Manifest_UFSFiles_{machine.name}.txt",
+                       "\n".join(name + "\t2026-12-24T00:00:00Z" for name in names).encode())
+
+    def game(self, machine):
+        inside = "game/Quest.app/Contents/UE/" if machine is release.MAC else "game/"
+        for kind in ("pak", "ucas", "utoc"):
+            self.write(f"{inside}Quest/Content/Paks/Quest-{machine.name}.{kind}")
+        self.write(f"{inside}Quest/Binaries/{machine.platform}/{machine.library}")
+        if machine is release.WINDOWS:
+            self.write("game/Quest.exe")
+            for name in ("Quest-Win64-Shipping.exe", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+                self.write("game/Quest/Binaries/Win64/" + name)
+        return self.root / "game", self.root / "logs", machine
+
+    def test_a_complete_game_passes_on_both_platforms(self):
+        for machine in (release.MAC, release.WINDOWS):
+            with self.subTest(machine.name):
+                release.shutil.rmtree(self.root / "game", ignore_errors=True)
+                self.assertIn("all 1 models", release.check_contents(*self.game(machine)))
+
+    def test_a_missing_library_or_windows_runtime_fails(self):
+        for machine, name in ((release.MAC, "libquest_bridge.dylib"), (release.WINDOWS, "vcruntime140.dll")):
+            with self.subTest(name):
+                release.shutil.rmtree(self.root / "game", ignore_errors=True)
+                game = self.game(machine)
+                next(game[0].rglob(name)).unlink()
+                self.refuses("missing .*" + name, release.check_contents, *game)
+
+    def test_saves_editable_art_and_debug_files_never_ship(self):
+        game = self.game(release.WINDOWS)
+        for name in ("Quest/Saved/QuestProfiles/rowan", "Quest/rowan.json", "Quest/Rowan.blend",
+                     "Quest/Quest.pdb", "notary.p8"):
+            with self.subTest(name):
+                extra = self.write("game/" + name)
+                self.refuses("must not ship", release.check_contents, *game)
+                extra.unlink()
+
+    def test_a_model_that_was_not_cooked_fails(self):
+        self.manifest(["Quest/Config/Smooth.txt"])
+        self.refuses("were not cooked", release.check_contents, *self.game(release.MAC))
+
+    def test_private_folders_are_found_in_either_encoding_and_across_reads(self):
+        home = str(Path.home())
+        for text in (home.encode(), home.encode("utf-16-le")):
+            with self.subTest(text):
+                path = self.write("game/Quest.exe", b"x" * ((1 << 24) - 5) + text)
+                self.refuses("folder name", release.check_privacy, self.root / "game")
+                path.unlink()
+        self.write("game/Quest.exe", b"/Users/someone-at-epic/Engine")
+        release.check_privacy(self.root / "game")
+
+
+class PlayTests(unittest.TestCase):
+    def runs(self):
+        hero = dict(hero="Rowan", level=1, xp=0)
+        return (dict(created=True, heroes=1, closing=40, start=hero, finish=dict(hero, level=3, xp=68)),
+                dict(created=False, heroes=1, closing=1, start=dict(hero, level=3, xp=68), finish=dict(hero, level=4)))
+
+    def test_a_saved_hero_that_returns_passes(self):
+        self.assertIn("reached level 3", release.judge(*self.runs()))
+
+    def test_lost_heroes_lost_progress_and_idle_runs_fail(self):
+        def forgotten(first, second):
+            second["created"] = True
+
+        def reset(first, second):
+            second["start"]["level"] = 1
+
+        def idle(first, second):
+            first["finish"] = first["start"]
+        for change in (forgotten, reset, idle):
+            with self.subTest(change.__name__):
+                runs = self.runs()
+                change(*runs)
+                with self.assertRaises(release.Problem):
+                    release.judge(*runs)
+
+
+class SteamTests(Folder):
+    def release(self, name, **changes):
+        self.write(f"{name}/release.json", json.dumps(facts(**changes)).encode())
+        return self.root / name
+
+    def steam(self, *folders, branch=None, upload=False, depots=None):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            release.steam(folders, 480, depots or {"Mac": 481, "Windows": 482}, branch, upload, self.root / "steam")
+        return output.getvalue(), (self.root / "steam/app_build_480.vdf").read_text()
+
+    def test_both_platforms_share_one_preview(self):
+        output, script = self.steam(self.release("mac"), self.release("windows", platform="Windows", signed="unsigned"))
+        self.assertIn('"Preview" "1"', script)
+        self.assertIn('"SetLive" ""', script)
+        self.assertIn('"481" "depot_build_481.vdf"', script)
+        self.assertIn('"482" "depot_build_482.vdf"', script)
+        depot = (self.root / "steam/depot_build_482.vdf").read_text()
+        self.assertIn(f'"ContentRoot" "{(self.root / "windows/game").as_posix()}"', depot)
+        self.assertIn("uploads nothing", output)
+
+    def test_an_unfinished_release_can_only_be_previewed(self):
+        failed = {"play": dict(passed=False, detail="")}
+        for why, changes in (("uncommitted", dict(edited=True)), ("notarized", dict(signed="ad hoc")),
+                             ("checks", dict(checks=failed)), ("checks", dict(checks={}))):
+            with self.subTest(changes):
+                folder = self.release("mac", **changes)
+                self.assertIn("NOT READY TO UPLOAD", self.steam(folder)[0])
+                self.refuses(why, self.steam, folder, upload=True)
+        self.assertIn('"SetLive" ""', self.steam(self.release("mac"), branch="internal")[1])
+        script = self.steam(self.release("mac"), upload=True, branch="internal")[1]
+        self.assertIn('"Preview" "0"', script)
+        self.assertIn('"SetLive" "internal"', script)
+
+    def test_mistakes_that_steam_would_accept(self):
+        mac = self.release("mac")
+        self.refuses("default branch", self.steam, mac, branch="Default")
+        self.refuses("same revision", self.steam, mac,
+                     self.release("other", platform="Windows", revision="c" * 40))
+        self.refuses("same revision", self.steam, mac, self.release("other", platform="Windows", edition="release"))
+        self.refuses("one release for each", self.steam, mac, mac)
+        self.refuses("own Steam ID", self.steam, mac, depots={"Mac": 480})
+        self.refuses("a depot", self.steam, mac, depots={"Windows": 482})
+
+
+class ArtTests(Folder):
+    PACKAGE = bytes.fromhex("c1832a9e") + b"\x05" * 512
+
+    def setUp(self):
+        super().setUp()
+        cache = self.root / "Saved/SourceBuild"
+        cache.mkdir(parents=True)
+        self.patch(build_art, ROOT=self.root, CACHE=cache, MANIFEST=cache / "manifest.json",
+                   recipes=lambda *tools: self.steps, tools=lambda: ["Blender", "Unreal", "c++"])
+        self.patch(release, ROOT=self.root, ART_PACK=cache / "pack.json", machine=lambda: release.MAC)
+        self.steps = [build_art.Recipe("Import Meadow", "one", build_art.packages("Rowan")),
+                      build_art.Recipe("Meadow", "blend", (build_art.ART / "Sculpt/Meadow.blend",))]
+        self.pack = self.root / "art.zip"
+        step = self.steps[0]
+        for path in step.outputs:
+            self.write(path, self.PACKAGE)
+        build_art.MANIFEST.write_text(json.dumps(dict(format=build_art.FORMAT, steps={
+            step.name: dict(key="one", files={str(p): build_art.inventory(self.root / p) for p in step.outputs})})))
+        with redirect_stdout(io.StringIO()):
+            release.save_art(self.pack)
+
+    def load(self):
+        with redirect_stdout(io.StringIO()):
+            release.load_art(self.pack)
+
+    def clear(self):
+        release.shutil.rmtree(self.root / "Content")
+        build_art.MANIFEST.unlink()
+
+    def test_another_computer_gets_the_same_art(self):
+        self.clear()
+        self.patch(release, machine=lambda: release.WINDOWS)
+        self.refuses("no art here", release.check_art)
+        self.load()
+        self.assertEqual((self.root / self.steps[0].outputs[0]).read_bytes(), self.PACKAGE)
+        release.check_art()
+        self.steps[0] = build_art.Recipe("Import Meadow", "two", self.steps[0].outputs)
+        self.refuses("does not match this source.*load a new pack", release.check_art)
+
+    def test_art_from_other_sources_is_refused(self):
+        self.clear()
+        self.steps[0] = build_art.Recipe("Import Meadow", "two", self.steps[0].outputs)
+        self.refuses("other art sources", self.load)
+        self.assertFalse((self.root / "Content").exists())
+
+    def test_a_hand_edit_is_never_replaced(self):
+        edited = self.write(self.steps[0].outputs[1], b"by hand")
+        self.refuses("other work", self.load)
+        self.assertEqual(edited.read_bytes(), b"by hand")
+
+
+if __name__ == "__main__":
+    unittest.main()

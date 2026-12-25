@@ -1075,6 +1075,20 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-24T16:44:49-08:00",
+      "Quest's rules and saves run on Windows",
+      "The first Windows run failed 9 of 191 bridge tests. Seven compared a short path with a full one, one could not empty a developer file, and one gave up on a save lock after 0.2 seconds. A save now waits up to a second. On the next run all 191 enabled tests passed, 38 were ignored, and the packaged library saved, resumed and imported. The lock test also passed 20 times by itself, waiting 30 to 34 ms. GitHub has no Unreal, so the packaged Windows game is still unbuilt. Run: https://github.com/stphung/quest-unreal/actions/runs/51694041439",
+      "package",
+      null
+    ],
+    [
+      "2026-12-24T16:05:31-08:00",
+      "The Mac game opens without the editor",
+      "Both Mac editions were packaged from ee67a63f. Each opened twice in a throwaway folder, created a hero, reached level 3, quit and resumed. All 12 core and 6 engine checks passed. Tested only on the Mac that built them, with an ad hoc signature. The Windows save code compiles but has not run, and no Windows game has been built. Save transfer, clean computers and Steam installs are untested.",
+      "package",
+      null
+    ],
+    [
       "2026-12-24T14:01:57-08:00",
       "A scripted player finished Act I on the latest Quest",
       "On Quest a57e37c, one new hero went from Sunny Fields to a Vessel that is ready to launch in 24.08 million game ticks, with a private clock and an isolated account. It cleared all 50 zones, wove all 28 Loom patterns and reached ascension 10. The save reloaded with the Vessel still docked. In Unreal, snapshots from the run passed the import, Loom, Deep, Go and Skyward Gauntlet tests, plus two recorded challenge wins with the right rewards. The films were not published. The run also showed that late XP values were missing from the frame contract, and that is fixed.",
@@ -1845,7 +1859,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-24T14:01:57-08:00",
+  "updated": "2026-12-24T16:44:49-08:00",
   "videos": [
     [
       "Quest-Departure-07",

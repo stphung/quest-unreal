@@ -5,10 +5,10 @@
 use super::{validation, Folder, Staging, Stamp, Writable, CHANGED, FAILED};
 use crate::cli_save::{
     shared_name,
-    storage::{Identity, Record},
+    storage::{private, Identity, Record},
     SHARED,
 };
-use std::{collections::BTreeSet, fs, io, os::unix::fs::MetadataExt, path::Path};
+use std::{collections::BTreeSet, fs, io, path::Path};
 
 const MARKER: &str = ".quest-pending-v1";
 const LIMIT: u64 = 1024 * 1024;
@@ -147,12 +147,6 @@ fn entry(dir: &Folder, name: &str) -> Result<Option<Record>, &'static str> {
         .map_err(|_| CONFLICT)?
         .as_ref()
         .map(Stamp::record))
-}
-
-fn private(path: &Path) -> bool {
-    // SAFETY: geteuid takes no arguments and cannot fail.
-    fs::symlink_metadata(path)
-        .is_ok_and(|m| m.uid() == unsafe { libc::geteuid() } && m.mode() & 0o077 == 0)
 }
 
 pub(super) fn finish_pending(root: &Folder) -> Result<(), String> {

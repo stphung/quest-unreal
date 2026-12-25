@@ -16,6 +16,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Serialization/JsonSerializer.h"
+#include "Standalone.h"
 #if WITH_EDITOR
 #include "DesktopPlatformModule.h"
 #include "IDesktopPlatform.h"
@@ -291,6 +292,9 @@ void AMeadowHUD::BeginPlay()
         FPlatformMisc::RequestExitWithStatus(false, Saved ? 0 : 1);
         return;
     }
+#endif
+#if !WITH_EDITOR
+    QuestStandalone::ApplyQuality();
 #endif
     UWorld *World = GetWorld();
     Stage = World->SpawnActor<AActor>();
@@ -1922,6 +1926,10 @@ void AMeadowHUD::Tick(float Dt)
 #endif
         if (Unattended)
             FPlatformMisc::RequestExit(false);
+#if !WITH_EDITOR
+        else if (!IsEngineExitRequested())
+            QuestStandalone::Refuse(Run.Failure());
+#endif
         return;
     }
     if (Reviewing)
@@ -1997,6 +2005,11 @@ void AMeadowHUD::Tick(float Dt)
         }
         if (Smoke && ReviewFrame == 103)
             Viewport->TryKey(EKeys::Escape, 0, true);
+#if !WITH_EDITOR
+        static const bool Packaged = FParse::Param(FCommandLine::Get(), TEXT("QuestPackageCheck"));
+        if (Packaged)
+            CheckPackage(*Viewport);
+#endif
         Viewport->Drain(Pending);
     }
     // Quest samples the action-game mode before draining queued input.
