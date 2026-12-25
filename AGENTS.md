@@ -35,6 +35,7 @@
 - Follow [the release guide](Unreal/RELEASING.md). Make a release, start [its workflow](.github/workflows/release.yml) or upload to Steam only when the user asks. Keep releases out of every push, pull request, hook and schedule.
 - Run `python3 -B Unreal/Tools/release.py build` after a change to [Standalone.cpp](Unreal/Source/Quest/Standalone.cpp), `Quest.Build.cs`, `Quest.Target.cs`, `Unreal/Build` or the packaging settings in `Unreal/Config`. `make check-engine` runs only the editor, so it cannot see a broken package.
 - Keep packaging settings in `Unreal/Config/Mac`, `Unreal/Config/Windows` and `DefaultGame.ini`. An edit to `DefaultEngine.ini` or `Quest.uproject` imports every model again.
+- Steam Cloud moves only `Cloud/heroes.json`, which [cloud.rs](Unreal/Bridge/src/cli_save/cloud.rs) writes. Never point Steam at the live saves, because a sync can stop between two files. Its folder is also typed into Steam's website, so change [the settings](Unreal/RELEASING.md#set-up-steam-cloud) with the code. `QUEST_CLOUD` belongs to the packaged game.
 - Keep the save folders and the missing Mac sandbox as they are. Changing either one after the first outside playtest hides players' heroes.
 
 ## Verify and record each milestone

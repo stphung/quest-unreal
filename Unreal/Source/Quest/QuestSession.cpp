@@ -66,7 +66,9 @@ class FQuestSession::FOwner final : public FRunnable
             Profile = TEXT("viewport/release");
 #endif
 #if !WITH_EDITOR
-        QuestStandalone::ChooseSaves();
+        Failure = QuestStandalone::ChooseSaves();
+        if (!Failure.IsEmpty())
+            return false;
 #endif
         Failure = TEXT("Part of the game is missing or does not match. Reinstall Quest, or verify its files in Steam.");
         const FString Path = QuestStandalone::Library(Profile);

@@ -19,6 +19,8 @@ python3 -B Unreal/Tools/release.py build                     # Quest Playtest
 python3 -B Unreal/Tools/release.py build --edition release   # Quest
 ```
 
+Add `--steam-app ID` for a build that goes to Steam. It gives each Steam player their own heroes and turns on Steam Cloud. Without it, the game never looks for Steam.
+
 Each run makes a new folder in `Unreal/Saved/Releases`, about 1 GB. Delete old ones by hand.
 
 | In the folder | What it is |
@@ -34,7 +36,7 @@ The build then checks the finished files. Run `release.py check FOLDER` to repea
 - **privacy**: no file names your home folder or this checkout.
 - **library**: the library inside the package saves, resumes and imports a terminal roster.
 - **signature**: on a Mac, the app is sealed, has no sandbox and lets the Steam overlay load.
-- **play**: the game opens twice in a throwaway folder. The first run creates a hero and plays. The second must find that hero with its progress. A window appears for about a minute.
+- **play**: the game opens three times in throwaway folders. The first run creates a hero and plays. The second must find that hero with its progress. The third plays another computer that gets only the Steam Cloud file, and must find the hero too. A window appears for a minute or two.
 
 A release built from uncommitted work can be tested but not uploaded.
 
@@ -42,14 +44,24 @@ A release built from uncommitted work can be tested but not uploaded.
 
 | | Mac | Windows |
 | --- | --- | --- |
-| Quest Playtest | `~/Library/Application Support/Quest Playtest/Saved/QuestProfiles` | `%LOCALAPPDATA%\Quest Playtest\Saved\QuestProfiles` |
-| Quest | `~/Library/Application Support/Quest/Saved/QuestProfiles` | `%LOCALAPPDATA%\Quest\Saved\QuestProfiles` |
+| Quest Playtest | `~/Library/Application Support/Quest Playtest` | `%LOCALAPPDATA%\Quest Playtest` |
+| Quest | `~/Library/Application Support/Quest` | `%LOCALAPPDATA%\Quest` |
+
+A Steam build adds a folder named after the player's Steam ID, so two people can share a computer. Inside it:
+
+| | |
+| --- | --- |
+| `Saved/QuestProfiles` | The heroes that the game plays |
+| `Cloud/heroes.json` | A copy of every roster in one file. The only file that Steam moves |
+| `Backups` | Older copies. See [Steam Cloud](#set-up-steam-cloud) |
+
+A build without a Steam app has only `Saved/QuestProfiles`, directly in the first folder.
 
 The two games never open each other's saves, and neither one opens `Unreal/Saved/QuestProfiles`. Steam leaves these folders alone when it updates or removes the game. **Settle the folder names and the missing Mac sandbox before the first outside invitation.** Changing either one later hides everyone's heroes.
 
 To give a tester a way back, ask for a copy of the `QuestProfiles` folder with the game closed. Never ask for `~/.quest`. It can hold a GitHub token.
 
-In a packaged game, **Import a CLI save** reads the terminal's own folder. It cannot yet open a file picker.
+A new player can press **Tab** to bring heroes from the terminal game. The game finds `~/.quest` by itself, and **O** opens a window to choose another folder.
 
 ## Set up a Windows PC
 
@@ -84,6 +96,54 @@ export QUEST_NOTARY_PROFILE="PROFILE"
 
 This path is written but not yet tested, because it needs that account. Every build already uses the hardened runtime and permissions that notarization expects.
 
+## Set up Steam Cloud
+
+The game needs only settings on Steam's website. In Steamworks, open your app, then **Application › Steam Cloud**. A Playtest has its own app ID and its own copy of these settings.
+
+1. Set **Byte quota per user** to `50000000` and **Number of files allowed per user** to `10`.
+2. Leave **Dynamic Cloud Sync** off. The game does not expect its file to change while it runs.
+3. Under **Steam Auto-Cloud**, add this root path:
+
+   | Setting | Value |
+   | --- | --- |
+   | Root | `WinAppDataLocal` |
+   | Subdirectory | `Quest Playtest/{64BitSteamID}/Cloud`, or `Quest/{64BitSteamID}/Cloud` for the release |
+   | Pattern | `heroes.json` |
+   | OS | Cross-Platform |
+   | Recursive | Off |
+
+4. Add this root override. Leave its path empty:
+
+   | Setting | Value |
+   | --- | --- |
+   | Original root | `WinAppDataLocal` |
+   | OS | macOS |
+   | New root | `MacAppSupport` |
+
+5. **Save**, then **Publish**. Steam can take 10 minutes to notice.
+
+### What a player sees
+
+Steam brings the file before the game starts and sends it after the game closes. Playing on a second computer continues from the first one.
+
+If both computers changed, Steam asks which version to keep. The game never merges them. The version that was on this computer moves to `Backups`, whole. If Steam's version has less progress, the game says so, and **Tab**, then **I**, brings the older heroes back in a separate roster.
+
+`Backups` also gets one copy a day. The newest 20 stay. Each is an ordinary save folder that the import can read.
+
+An older build refuses heroes that a newer Quest saved, because it would drop what it does not know. It asks the player to update.
+
+### Try it before inviting anyone
+
+Use two computers with the same Steam account and a build from a private branch.
+
+1. On each one, open `steam://open/console` in a browser. Enter `testappcloudpaths ID` with your app ID, then `set_spew_level 4 4`.
+2. Play on the first computer and quit. The console must show `heroes.json` going up.
+3. Start the game on the second one. The same hero must be there.
+4. Turn off the network on both, play on both, then turn it on again. Steam must ask. Try each answer.
+5. Enter `testappcloudpaths 0` and `set_spew_level 0 0`.
+
+If nothing moves, read `logs/cloud_log.txt` in Steam's own folder. [Steam's guide](https://partner.steamgames.com/doc/features/cloud) explains each setting.
+
 ## Prepare the Steam upload
 
 Create the app and one depot for each platform in Steamworks. A Steam Playtest has its own app ID. Then give both finished folders to the tool. Upload from the Mac, which keeps the permissions inside the Mac app.
@@ -93,7 +153,7 @@ python3 -B Unreal/Tools/release.py steam MAC_FOLDER WINDOWS_FOLDER \
   --app 000 --mac-depot 001 --windows-depot 002 --branch internal
 ```
 
-This writes the [SteamPipe scripts](https://partner.steamgames.com/doc/sdk/uploading) and prints the `steamcmd` command. It uploads nothing, and the scripts only preview until you add `--upload`. That option refuses a release with uncommitted work, a failed check or a Mac app that is not notarized, and platforms from different revisions. Steam sets the default branch only from its website.
+This writes the [SteamPipe scripts](https://partner.steamgames.com/doc/sdk/uploading) and prints the `steamcmd` command. It uploads nothing, and the scripts only preview until you add `--upload`. That option refuses a release with uncommitted work, a failed check, no Steam app or a Mac app that is not notarized, and platforms from different revisions. Steam sets the default branch only from its website.
 
 In Steamworks, set the launch options to `Quest Playtest.app` or `Quest.app` on macOS and `Quest.exe` on Windows. Mark the Mac build as 64-bit and notarized. The game needs Apple silicon and macOS 14, so say so in the system requirements.
 
@@ -115,7 +175,8 @@ A passing release still needs a person to check these. Record the results in the
 
 - [ ] Install and start each platform's build on a clean computer without developer tools.
 - [ ] Update from an older build and go back, with an existing hero.
-- [ ] Move a playtest hero into the release game. Nothing does this yet.
+- [ ] Move a playtest hero into the release game. Nothing does this automatically. **Tab**, then **O**, can import the playtest's `QuestProfiles` folder.
+- [ ] Play on two computers with [Steam Cloud](#set-up-steam-cloud), one Mac and one Windows PC.
 - [ ] Install privately through Steam, and try the overlay.
 - [ ] Replace Unreal's icon with Quest's.
 - [ ] Decide whether to include [the departure film](../Cinematics/Departure-07/README.md). `release.json` says whether a build has it.

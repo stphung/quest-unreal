@@ -11,8 +11,8 @@ FString Library(const FString &Profile);
 bool ChooseFolder(const FString &Title, const FString &Start, FString &Picked);
 
 #if !WITH_EDITOR
-// Name the save folder before the library reads it.
-void ChooseSaves();
+// Name the save folder before the library reads it. Returns why it could not.
+FString ChooseSaves();
 void ApplyQuality();
 // A player has no log to read, so say what went wrong and close.
 void Refuse(const FString &Reason);

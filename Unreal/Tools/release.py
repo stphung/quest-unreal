@@ -2,6 +2,7 @@
 """Make a game that opens without Unreal, this repository or play.sh, and check it.
 
   release.py build [--edition release]   package for this computer, then check it
+             [--steam-app ID]            and use that Steam app's players and Steam Cloud
   release.py check FOLDER                check a finished release again
   release.py bridge                      build and test only the Rust library that players get
   release.py save-art FILE               pack the generated art, for a Windows PC to load
@@ -44,6 +45,8 @@ MACOS = "14.0"
 # Playing takes 20 s. On a computer that has never run the game, Unreal then
 # waits for the graphics driver to finish compiling shaders before it closes.
 PLAY_LIMIT = 300
+# A made-up Steam player for the check, in the shape of a real one.
+PLAYER = "76561190000000000"
 
 
 class Machine(NamedTuple):
@@ -237,7 +240,7 @@ def load_art(file):
 
 # The package
 
-def package(target, edition, folder):
+def package(target, edition, app, folder):
     """Run Unreal's own packager. Return the folder that holds what it made."""
     logs = folder / "logs"
     unreal, project = engine(), ROOT / "Quest.uproject"
@@ -247,7 +250,7 @@ def package(target, edition, folder):
     check_art()
     command = [unreal / ("Build/BatchFiles/RunUAT" + target.suffix), "BuildCookRun", f"-project={project}",
                "-target=Quest", f"-platform={target.platform}", "-clientconfig=Shipping",
-               f"-ubtargs=-QuestEdition={edition.capitalize()}", "-build", "-skipbuildeditor", "-cook", "-stage",
+               f"-ubtargs=-QuestEdition={edition.capitalize()} -QuestSteamApp={app}", "-build", "-skipbuildeditor", "-cook", "-stage",
                "-pak", "-package", "-archive", f"-archivedirectory={folder / 'made'}", "-nodebuginfo",
                "-unattended", "-nop4", "-utf8output"]
     if target is WINDOWS:
@@ -300,6 +303,9 @@ def finish_mac(made, folder, edition, facts):
     # Keep the names that explain a crash report. They also list this computer's folders.
     shutil.copy2(program, symbols)
     tool("strip", "-S", program)
+    # Steam's library asks to be beside the program, but Unreal puts it with the
+    # others. Look for it there, or a game for a Steam app cannot start.
+    tool("install_name_tool", "-change", "@loader_path/libsteam_api.dylib", "@rpath/libsteam_api.dylib", program)
 
     identity = os.environ.get("QUEST_SIGN_IDENTITY", "-")
     sign = ["codesign", "--force", "--options", "runtime", "--sign", identity,
@@ -327,6 +333,8 @@ def finish_mac(made, folder, edition, facts):
 # Player data, editable art, debug files and credentials.
 FORBIDDEN = (".blend", ".fbx", ".uasset", ".umap", ".uproject", ".pdb", ".dsym", ".log", ".json", ".key", ".p8",
              ".p12", ".pem", ".env", ".rs", ".cpp", ".cs", ".py", ".sh")
+# What Steam carries between computers. cli_save/cloud.rs writes it.
+CLOUD_FILE = "heroes.json"
 PRIVATE = ("questprofiles", ".quest", ".active-account", ".ds_store", "saved", "developers", "progress")
 
 
@@ -339,7 +347,7 @@ def inner(game, target):
     return next(game.glob("*.app")) / "Contents/UE" if target is MAC else game
 
 
-def check_contents(game, logs, target):
+def check_contents(game, logs, target, app=0):
     found = files(game)
     names = {path.relative_to(inner(game, target)).as_posix() for path in found
              if path.is_relative_to(inner(game, target))}
@@ -348,6 +356,10 @@ def check_contents(game, logs, target):
     if target is WINDOWS:
         needed |= {"Quest.exe", "Quest/Binaries/Win64/Quest-Win64-Shipping.exe"}
         needed |= {f"Quest/Binaries/Win64/{name}.dll" for name in ("msvcp140", "vcruntime140", "vcruntime140_1")}
+    # Steam's library must be there only if the game was built to use it.
+    steam = {name for name in names if name.endswith(("/libsteam_api.dylib", "/steam_api64.dll"))}
+    if bool(steam) != bool(app):
+        raise Problem("Steam's library is missing" if app else f"{sorted(steam)[0]} must not ship without a Steam app")
     missing = needed - names
     if missing:
         raise Problem("missing " + ", ".join(sorted(missing)))
@@ -409,14 +421,15 @@ def listing(folder):
     return {str(path): (path.stat().st_size, path.stat().st_mtime_ns) for path in folder.rglob("*") if path.is_file()}
 
 
-def play(game, user, terminal, log):
+def play(game, user, terminal, log, player=None):
     """Open the finished game as a player would, and return what it saw."""
     report = user / "Package.json"
     program = next((next(game.glob("*.app")) / "Contents/MacOS").iterdir()) if machine() is MAC else game / "Quest.exe"
     env = {**clean_environment(), "QUEST_DIR": str(terminal)}
     with log.open("w") as stream:
         process = subprocess.Popen([str(program), f"-UserDir={user}", "-QuestPackageCheck", "-windowed",
-                                    "-ResX=1280", "-ResY=720", "-NoSound"], env=env, cwd=user,
+                                    "-ResX=1280", "-ResY=720", "-NoSound",
+                                    *([f"-QuestPlayer={player}"] if player else [])], env=env, cwd=user,
                                    stdout=stream, stderr=subprocess.STDOUT)
         try:
             process.wait(PLAY_LIMIT)
@@ -439,7 +452,7 @@ def play(game, user, terminal, log):
 
 
 def judge(first, second):
-    """The second run must open the hero that the first one saved."""
+    """A later run must open the hero that an earlier one saved."""
     if not first["created"] or second["created"] or (first["heroes"], second["heroes"]) != (1, 1):
         raise Problem(f"the hero was not found again: {first}, then {second}")
     saved, opened = first["finish"], second["start"]
@@ -460,19 +473,28 @@ def check_play(game, logs):
         terminal.mkdir()
         (terminal / "keep.txt").write_text("The terminal game's folder")
         kept = listing(terminal)
+        # Play, quit and resume. Then give another computer only the file that
+        # Steam would carry there.
+        other = Path(folder).resolve() / "other computer"
+        carried = Path(PLAYER, "Cloud", CLOUD_FILE)
         runs = []
-        for number in (1, 2):
-            runs.append(play(game, user, terminal, logs / f"play-{number}.log"))
-            for shot in user.rglob("Package-*.png"):
+        for number, computer in enumerate((user, user, other), 1):
+            if computer is other:
+                (other / carried).parent.mkdir(parents=True)
+                shutil.copyfile(user / carried, other / carried)
+            runs.append(play(game, computer, terminal, logs / f"play-{number}.log", PLAYER))
+            for shot in computer.rglob("Package-*.png"):
                 shutil.move(str(shot), str(logs / f"{number}-{shot.name}"))
-        saves = list((user / "Saved/QuestProfiles").glob("*.json"))
+        saves = list((user / PLAYER / "Saved/QuestProfiles").glob("*.json"))
         if not saves:
-            raise Problem("the game saved nothing in its own folder")
+            raise Problem("the game saved nothing in its player's folder")
         if listing(terminal) != kept:
             raise Problem("the game changed the terminal's folder")
     if [listing(folder) for folder in own] != before:
         raise Problem("the check reached this computer's own saves")
-    return judge(*runs)
+    # The second run made no hero either, so this compares only the progress.
+    judge(dict(runs[1], created=True), runs[2])
+    return judge(*runs[:2]) + ". The hero then opened on another computer"
 
 
 def check(folder):
@@ -484,7 +506,7 @@ def check(folder):
         raise Problem(f"Check a {facts['platform']} release on {facts['platform']}")
     game, logs = folder / "game", folder / "logs"
     library = inner(game, target) / f"Quest/Binaries/{target.platform}/{target.library}"
-    steps = [("contents", lambda: check_contents(game, logs, target)), ("privacy", lambda: check_privacy(game)),
+    steps = [("contents", lambda: check_contents(game, logs, target, facts.get("steam", 0))), ("privacy", lambda: check_privacy(game)),
              ("library", lambda: check_library(library))]
     if target is MAC:
         steps.append(("signature", lambda: check_signature(game)))
@@ -511,18 +533,20 @@ def passed(facts):
     return bool(facts.get("checks")) and all(result["passed"] for result in facts["checks"].values())
 
 
-def build(name):
+def build(name, app=0):
+    if app < 0:
+        raise Problem("A Steam app ID is a positive number")
     target, edition, facts = machine(), EDITIONS[name], source()
     label = "-".join([time.strftime("%Y%m%d-%H%M%S"), edition.name.replace(" ", ""), target.name,
                       facts["revision"][:8]] + ["edited"] * facts["edited"])
     folder = RELEASES / label
     (folder / "logs").mkdir(parents=True)
     build_library(target, folder / "logs/library.log")
-    made = package(target, name, folder)
+    made = package(target, name, app, folder)
     signed = finish_mac(made, folder, edition, facts) if target is MAC else finish_windows(made, folder)
     if source() != facts:
         raise Problem("The source changed while the game was building. Build it again")
-    facts.update(edition=name, platform=target.name, signed=signed, built=time.strftime("%Y-%m-%d %H:%M:%S %z"),
+    facts.update(edition=name, steam=app, platform=target.name, signed=signed, built=time.strftime("%Y-%m-%d %H:%M:%S %z"),
                  unreal=json.loads((engine() / "Build/Build.version").read_text())["Changelist"],
                  rust=subprocess.check_output(["rustc", "--version"], cwd=REPO, text=True).strip())
     (folder / "release.json").write_text(json.dumps(facts, indent=1) + "\n")
@@ -538,6 +562,8 @@ def obstacles(facts):
         found.append("It was built from uncommitted edits, so nobody could build it again")
     if facts["platform"] == "Mac" and facts["signed"] != "notarized":
         found.append(f"Steam needs a notarized Mac app, and this one is signed {facts['signed']}")
+    if not facts.get("steam"):
+        found.append("It was built without --steam-app, so it has no Steam Cloud or folder for each player")
     return found
 
 
@@ -572,6 +598,8 @@ def steam(folders, app, depots, branch, upload, out=None):
     numbers = [app, *(depots[platform] for platform in platforms)]
     if any(number <= 0 for number in numbers) or len(set(numbers)) != len(numbers):
         raise Problem("The app and each depot need their own Steam ID")
+    if any(facts.get("steam", 0) not in (0, app) for _, facts in releases):
+        raise Problem(f"A release was built for another Steam app. Build with --steam-app {app}")
     problems = [f"{facts['platform']}: {why}" for _, facts in releases for why in obstacles(facts)]
     if upload and problems:
         raise Problem("Not ready to upload\n" + "\n".join(problems))
@@ -602,6 +630,7 @@ def main(argv=None):
     actions = parser.add_subparsers(dest="action", required=True)
     one = actions.add_parser("build")
     one.add_argument("--edition", choices=EDITIONS, default="playtest")
+    one.add_argument("--steam-app", type=int, default=0, metavar="ID", help="the app's number in Steamworks")
     actions.add_parser("check").add_argument("folder", type=Path)
     actions.add_parser("bridge")
     for name in ("save-art", "load-art"):
@@ -616,7 +645,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.action == "build":
-            return build(args.edition)
+            return build(args.edition, args.steam_app)
         if args.action == "check":
             return check(args.folder.resolve())
         if args.action == "bridge":
