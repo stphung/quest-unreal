@@ -16,6 +16,8 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   click 800 450     click a place on the 1600 x 900 screen. point only moves
   send Text:h       send a key straight to the game
   wait 1.5          let the game play
+  film Haven        play a cinematic scene. film Haven 12.5 holds that second of it
+  record 30 FOLDER  save every picture of the next scene, and its sound
   finish            wait for a skip to end
   targets           print everything on the screen that can be pressed
 
@@ -34,7 +36,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait")
+VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record")
 
 
 class Game:

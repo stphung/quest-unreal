@@ -545,6 +545,9 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
     else if (Page == 2)
     {
         RoutePage(B, Run);
+        // The scene of the discovery can be seen again from here.
+        if (CanWatchHaven())
+            QuestEnamel::Prompts(B, TEXT("[V]   Watch the Haven found"), CanWatchDeparture() ? 1075 : 1392, 181, 19, Sun, true, 300);
         if (CanWatchDeparture())
         {
             if (!DepartureInstalled())

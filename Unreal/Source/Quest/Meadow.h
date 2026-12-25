@@ -12,6 +12,7 @@
 #include "Bestiary.h"
 #include "Challenges.h"
 #include "Chamber.h"
+#include "Cinema.h"
 #include "Controls.h"
 #include "Menu.h"
 #include "Waypoints.h"
@@ -124,6 +125,14 @@ class AMeadowGameMode : public AGameModeBase
     AMeadowGameMode();
 };
 
+// The light of the road, kept while a scene has the lamps.
+struct FHouseLights
+{
+    FRotator Key, Fill, Face, Rim, Bounce;
+    FVector SkyPlace;
+    float Shadows = 0.f, Veil = 0.f, SkyPower = 0.f, FacePower = 0.f, FillPower = 0.f, SkyThreshold = 0.f;
+};
+
 UCLASS()
 class AMeadowHUD : public AHUD
 {
@@ -157,6 +166,45 @@ class AMeadowHUD : public AHUD
     void DrawDeparture();
     void CloseDeparture(bool Failed = false);
     UFUNCTION() void DepartureEnded();
+
+    // The scenes for the biggest moments. See Cinema.h. They only read the
+    // page that Quest opened, and hold back its card until the last shot.
+    enum class EScreening : uint8
+    {
+        None,
+        Building, // The set is being made on another thread.
+        Dimming,  // The game goes dark, and then the set goes up.
+        Waiting,  // Nobody is at the controls.
+        Rolling,
+        Held, // The last shot, behind the card.
+        Leaving
+    };
+    EScreening Screening = EScreening::None;
+    TSharedPtr<Cinema::Film, ESPMode::ThreadSafe> Film;
+    TFuture<void> FilmDraft;
+    TOptional<Cinema::Actor> Staged; // The hero belongs to a scene.
+    FString FilmName, FilmShown;
+    bool FilmEncore = false;
+    double FilmAt = 0., FilmBeat = 0., FilmPrompt = -1., FilmReveal = -10., FilmDark = 0., LastTouched = FPlatformTime::Seconds();
+    int FilmCut = 0, FilmRecapture = 0, FilmFrames = 0;
+    double FilmStart = 0., FilmWorst = 0.;
+    FHouseLights House;
+    UPROPERTY() TObjectPtr<class ACameraActor> FilmCamera;
+    UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FilmParts;
+    UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> FilmLamps;
+    UPROPERTY() TObjectPtr<class UAudioComponent> FilmSound;
+    UPROPERTY() TObjectPtr<UMaterialInterface> VisionSurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> TrailSurface;
+    bool CanWatchHaven() const;
+    bool FilmCovers() const;
+    void OpenFilm(const FString &Name, bool Encore);
+    void TickFilm(float Dt);
+    void RaiseFilm();
+    void StartFilmSound();
+    void ShootFilm();
+    void StrikeFilm();
+    void DrawFilmShade();
+    void DrawFilm();
 
     TSharedPtr<FJsonObject> Take;
     TArray<FString> Shots;

@@ -307,6 +307,20 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
         FScreenshotRequest::RequestScreenshot(Rest, false, false);
         Waiting = Rest;
     }
+    else if (Verb == TEXT("film") && Words.Num())
+    {
+        // A cinematic scene by name, or one moment of it held still.
+        auto &Scene = Cinema::Direction();
+        Scene.Name = Words[0];
+        Scene.Hold = Words.Num() > 1 ? Number(1) : -1.;
+    }
+    else if (Verb == TEXT("record") && Words.Num() > 1)
+    {
+        // Every picture of the next scene, at an even pace, into a folder.
+        auto &Scene = Cinema::Direction();
+        Scene.Rate = Number(0);
+        Scene.Folder = Rest.RightChop(Words[0].Len()).TrimStart();
+    }
     else if (Verb == TEXT("frame"))
     {
         FString Text;
@@ -330,7 +344,7 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
 void AMeadowHUD::DrawDebug()
 {
     const auto Tools = Ready && Canvas ? FQuestDebug::In(Run.Frame) : nullptr;
-    if (!Tools || (HiddenUI && !FQuestDebug::IsOpen(Run.Frame)))
+    if (!Tools || ((HiddenUI || FilmCovers()) && !FQuestDebug::IsOpen(Run.Frame)))
         return;
     Memory Still;
     Board B(Canvas, Typeface, Tools, Still, Clock, .1, TEXT("menu"));

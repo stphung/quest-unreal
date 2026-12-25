@@ -122,6 +122,21 @@ class Mesh
         Indices.Append({Base, Base + 1, Base + 2, Base + 2, Base + 1, Base + 3});
     }
 
+    // A strip that a shader can light from one end to the other. The first
+    // coordinate is the distance along the whole line and the second runs
+    // from edge to edge.
+    void Ribbon(V A, V B, V SideA, V SideB, double From, double To, Finish Paint)
+    {
+        const int Base = Points.Num();
+        for (int J : {0, 1})
+            for (int I : {-1, 1})
+            {
+                Vertex(J ? B + SideB * I : A + SideA * I, V::UpVector, Paint);
+                Surface.Last() = FVector2D(J ? To : From, I);
+            }
+        Indices.Append({Base, Base + 1, Base + 2, Base + 2, Base + 1, Base + 3});
+    }
+
     // Four vertices across a fading band. The outside lands on the
     // moving tip. The narrow bright edge tapers into a cool inner wash.
     void TrailRow(V Outer, V Width, float Gain, bool Start)
