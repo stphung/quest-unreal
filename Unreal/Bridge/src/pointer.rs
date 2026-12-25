@@ -474,9 +474,11 @@ mod tests {
         assert!(back["accounts"].is_null());
         assert_eq!(back["lobby"]["page"], "heroes");
 
+        // Both were saved in the same second, so either can come first.
+        let second = back["lobby"]["heroes"][1]["name"].clone();
         let playing = key("QuestPick:heroes:1,0:Enter");
         assert!(playing["lobby"].is_null());
-        assert_eq!(s.state.character_name, "Birch");
+        assert_eq!(second, s.state.character_name.as_str());
     }
 
     #[test]

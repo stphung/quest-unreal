@@ -11,9 +11,11 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HOME = Path(os.environ.get("QUEST_ART_CACHE", "~/Library/Caches/QuestUnreal/Art")).expanduser()
+CLONE = ["-c"] if sys.platform == "darwin" else []
 KEEP = 4  # Versions of each recipe. A branch and main often differ.
 
 
@@ -33,7 +35,7 @@ def clone(pairs):
         folders.setdefault(target.parent, []).append(source)
     for folder, sources in folders.items():
         for i in range(0, len(sources), 200):
-            subprocess.run(["/bin/cp", "-c", *sources[i:i + 200], folder], check=True)
+            subprocess.run(["/bin/cp", *CLONE, *sources[i:i + 200], folder], check=True)
 
 
 def store(step, root, files):

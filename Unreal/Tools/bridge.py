@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,7 +68,7 @@ def build(release=False, viewport=False):
     command += ["--release"] if release else []
     command += ["--features", "viewport-tests"] if viewport else []
     subprocess.run(command, env=cargo_environment(), check=True)
-    return target / ("release" if release else "debug") / "libquest_bridge.dylib"
+    return target / ("release" if release else "debug") / ("libquest_bridge.dylib" if sys.platform == "darwin" else "libquest_bridge.so")
 
 
 def load(release=False, path=None):
