@@ -176,11 +176,8 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
             else if (!GameMenu.IsOpen())
                 Keys.TryKey(EKeys::Escape, 0);
             else
-            {
-                Shoot(TEXT("Menu"));
                 for (const FKey Press : {EKeys::Down, EKeys::Down, EKeys::Enter})
                     Keys.TryKey(Press, 0);
-            }
             return;
         }
         PackageStep = Done;
