@@ -1,6 +1,6 @@
 # Quest in Unreal · Act I playtest
 
-This macOS editor playtest focuses on Act I. Act II, Time Vault and packaging are outside its scope.
+This macOS editor playtest focuses on Act I. Act II and Time Vault are outside its scope. [The release guide](RELEASING.md) makes a game that opens without the editor.
 
 Visit [GitHub Issues](https://github.com/stphung/quest-unreal/issues) for current work and decisions. Open [Act I progress](Progress.html) locally for the milestone archive. With the optional full archive, select Videos for recordings, or expand a feature for its evidence. Playtests separates recorded victories from wins played through the Unreal viewport. The report rereads published updates every 30 seconds while visible. Open movies stay put until closed. A chapter menu jumps to specific enemies, weapons and catches. Full challenge recordings include shortcuts to the last moves and reward after the payout has been checked. For an [offline copy with the videos](PLAYTEST.md#keep-the-progress-report-current), use the report export command.
 

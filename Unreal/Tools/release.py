@@ -1,0 +1,640 @@
+#!/usr/bin/env python3
+"""Make a game that opens without Unreal, this repository or play.sh, and check it.
+
+  release.py build [--edition release]   package for this computer, then check it
+  release.py check FOLDER                check a finished release again
+  release.py bridge                      build and test only the Rust library that players get
+  release.py save-art FILE               pack the generated art, for a Windows PC to load
+  release.py load-art FILE               install that pack
+  release.py steam FOLDER... --app ID    write the SteamPipe scripts, and upload nothing
+
+Run it when you choose to make a release. No hook, push or pull request does.
+Read Unreal/RELEASING.md first. Each release gets its own folder in
+Unreal/Saved/Releases: game is what Steam installs, and nothing else may be shipped.
+"""
+from __future__ import annotations
+
+import argparse
+import configparser
+import json
+import os
+from pathlib import Path
+import platform
+import plistlib
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+from typing import NamedTuple
+import zipfile
+
+import bridge
+import build_art
+from build_art import digest
+from verify import REPO, child_environment, clean_environment, git
+
+ROOT = REPO / "Unreal"
+RELEASES = ROOT / "Saved/Releases"
+STAGED = ROOT / "Saved/StagedBuilds"
+ART_PACK = ROOT / "Saved/SourceBuild/pack.json"
+ENTITLEMENTS = ROOT / "Build/Mac/Resources/Quest.entitlements"
+# The oldest macOS that Unreal 5.9 supports. The library must not ask for a newer one.
+MACOS = "14.0"
+# Playing takes 20 s. On a computer that has never run the game, Unreal then
+# waits for the graphics driver to finish compiling shaders before it closes.
+PLAY_LIMIT = 300
+
+
+class Machine(NamedTuple):
+    name: str       # Unreal's name for the staged folder
+    platform: str   # Unreal's name for the target
+    triple: str     # Rust's
+    library: str
+    scripts: str
+    suffix: str
+
+
+MAC = Machine("Mac", "Mac", "aarch64-apple-darwin", "libquest_bridge.dylib", "Build/BatchFiles/Mac/Build", ".sh")
+WINDOWS = Machine("Windows", "Win64", "x86_64-pc-windows-msvc", "quest_bridge.dll", "Build/BatchFiles/Build", ".bat")
+
+
+class Edition(NamedTuple):
+    name: str       # Also the save folder. Standalone.cpp has the same two names.
+    bundle: str
+
+
+# Two games, so that a release never opens a playtest's saves by accident.
+EDITIONS = {"playtest": Edition("Quest Playtest", "io.github.stphung.quest.playtest"),
+            "release": Edition("Quest", "io.github.stphung.quest")}
+
+
+class Problem(Exception):
+    pass
+
+
+def machine():
+    here = platform.system(), platform.machine().lower()
+    found = {("Darwin", "arm64"): MAC, ("Windows", "amd64"): WINDOWS}.get(here)
+    if not found:
+        raise Problem(f"Releases are made on an Apple silicon Mac or 64-bit Windows, not {' '.join(here)}")
+    return found
+
+
+def engine():
+    usual = "/Users/Shared/Epic Games/UE_5.9" if machine() is MAC else r"C:\Program Files\Epic Games\UE_5.9"
+    found = Path(os.environ.get("UE_ROOT", usual)).expanduser() / "Engine"
+    if not found.is_dir():
+        raise Problem("Install Unreal Engine 5.9, or set UE_ROOT to the folder containing Engine")
+    return found
+
+
+def run(title, command, log, **env):
+    """Keep the whole output in a file, and show the lines that matter only if it fails."""
+    print(title, flush=True)
+    start = time.monotonic()
+    with log.open("w", encoding="utf-8") as stream:
+        status = subprocess.run([str(part) for part in command], cwd=REPO, stdout=stream, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, env={**clean_environment(), **env}).returncode
+    if status:
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+        faults = [line for line in lines if "error" in line.lower()]
+        raise Problem(f"exit status {status}. Read {log}\n" + "\n".join((faults or lines)[-12:]))
+    print(f"  done in {time.monotonic() - start:.0f} s", flush=True)
+
+
+# The source
+
+def version():
+    config = configparser.ConfigParser(strict=False, comment_prefixes=(";",), interpolation=None)
+    config.read_string((ROOT / "Config/DefaultGame.ini").read_text())
+    return config["/Script/EngineSettings.GeneralProjectSettings"]["ProjectVersion"]
+
+
+def source():
+    """Name the exact rules and game being shipped. An edited tree can be tested, not uploaded."""
+    # Git on Windows rewrites line endings by default. The bridge hashes and copies these files.
+    for path in (bridge.CRATE / "frame.contract", REPO / "QuestCore/src/lib.rs"):
+        if not path.is_file():
+            raise Problem("QuestCore is missing. Run git submodule update --init QuestCore")
+        if b"\r\n" in path.read_bytes():
+            raise Problem(f"{path} has Windows line endings. Run git config --global core.autocrlf false, "
+                          "then clone the repository again")
+    pin, rules = git("rev-parse", "HEAD:QuestCore"), git("-C", "QuestCore", "rev-parse", "HEAD")
+    return dict(version=version(), revision=git("rev-parse", "HEAD"), questcore=rules,
+                edited=bool(git("status", "--porcelain")) or rules != pin)
+
+
+# The library
+
+def library_path(target):
+    # Quest.Build.cs reads the same path.
+    return bridge.CRATE / "target/package" / target.triple / "release" / target.library
+
+
+def build_library(target, log):
+    cargo = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
+    # Rust records source paths for its error messages. Players need not see this computer's.
+    flags = [f"--remap-path-prefix={cargo}=cargo", f"--remap-path-prefix={REPO}=quest"]
+    if target is MAC:
+        flags.append(f"-Clink-arg=-Wl,-install_name,@rpath/{target.library}")
+    else:
+        # Unreal ships its own copy of the C runtime. Leave this library independent of it.
+        flags.append("-Ctarget-feature=+crt-static")
+    run("Building the Rust library", [
+        "cargo", "build", "--release", "--locked", "--manifest-path", bridge.CRATE / "Cargo.toml",
+        "--target-dir", bridge.CRATE / "target/package", "--target", target.triple], log,
+        CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), MACOSX_DEPLOYMENT_TARGET=MACOS)
+    return library_path(target)
+
+
+def check_library(path):
+    with TemporaryDirectory(prefix="quest-session-") as home:
+        env = {**child_environment(Path(home)), "USERPROFILE": home}  # Windows has no HOME.
+        result = subprocess.run([sys.executable, "-B", str(ROOT / "Tools/check_session.py"), "--library", str(path)],
+                                env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode:
+        raise Problem("the shipped library failed an isolated session\n" + result.stdout[-2000:])
+    return "saves, resumes and imports through its C interface"
+
+
+# The art. Only a Mac with Blender can generate it, and any computer can cook it.
+
+def art_steps(tools):
+    """The recipes whose results go into the game. The others only feed these."""
+    return [step for step in build_art.recipes(*tools) if all(path.parts[0] == "Content" for path in step.outputs)]
+
+
+def art_tools():
+    """What made the art here: the tools installed on a Mac, or those named in a loaded pack."""
+    if ART_PACK.is_file():
+        return json.loads(ART_PACK.read_text())["tools"]
+    if machine() is WINDOWS:
+        raise Problem("There is no art here. Run release.py save-art on the Mac, then release.py load-art")
+    return build_art.tools()
+
+
+def check_art():
+    steps = art_steps(art_tools())
+    stale, _ = build_art.plan(steps, build_art.load_manifest(), full=True)
+    if stale:
+        fix = "load a new pack" if ART_PACK.is_file() else "run ./Unreal/play.sh --build"
+        raise Problem(f"The art does not match this source ({', '.join(stale)}). To update it, {fix}")
+    return steps
+
+
+def save_art(file):
+    if ART_PACK.is_file():
+        raise Problem("This art came from a pack. Save one where the art was generated")
+    if file.exists():
+        raise Problem(f"{file} already exists")
+    steps = check_art()
+    paths = [path for step in steps for path in step.outputs]
+    index = dict(tools=art_tools(), steps={step.name: dict(key=step.key, files={
+        path.as_posix(): digest(ROOT / path) for path in step.outputs}) for step in steps})
+    with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as pack:
+        pack.writestr("pack.json", json.dumps(index, indent=1))
+        for path in paths:
+            pack.write(ROOT / path, path.as_posix())
+    print(f"Saved {len(paths)} art files in {file}")
+
+
+def load_art(file):
+    with zipfile.ZipFile(file) as pack:
+        index = json.loads(pack.read("pack.json"))
+        steps = art_steps(index["tools"])
+        # This source decides what may be written. The pack only supplies the bytes.
+        for step in steps:
+            found = index["steps"].get(step.name, {})
+            if found.get("key") != step.key or set(found["files"]) != {p.as_posix() for p in step.outputs}:
+                raise Problem(f"{file} was saved from other art sources ({step.name}). Save a new pack from this revision")
+        installed = build_art.load_manifest()
+        known = {name: info["sha256"] for step in installed.values() for name, info in step["files"].items()}
+        state = {}
+        with TemporaryDirectory(prefix="Art-", dir=ROOT / "Saved") as folder:
+            ready = []
+            for step in steps:
+                expected = index["steps"][step.name]["files"]
+                for path in step.outputs:
+                    part, target = Path(folder) / str(len(ready)), ROOT / path
+                    with pack.open(path.as_posix()) as data, part.open("wb") as out:
+                        shutil.copyfileobj(data, out, 1 << 20)
+                    if digest(part) != expected[path.as_posix()]:
+                        raise Problem(f"{path} is damaged in {file}")
+                    if target.exists() and digest(target) not in (known.get(str(path)), expected[path.as_posix()]):
+                        raise Problem(f"{target} has other work in it. Move it aside first")
+                    ready.append((part, target))
+            for part, target in ready:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(part, target)
+        for step in steps:
+            state[step.name] = dict(key=step.key, files={str(p): build_art.inventory(ROOT / p) for p in step.outputs})
+    build_art.CACHE.mkdir(parents=True, exist_ok=True)
+    build_art.MANIFEST.write_text(json.dumps(dict(format=build_art.FORMAT, steps=state), indent=1) + "\n")
+    ART_PACK.write_text(json.dumps(dict(tools=index["tools"], file=digest(file)), indent=1) + "\n")
+    print(f"Installed {len(ready)} art files")
+
+
+# The package
+
+def package(target, edition, folder):
+    """Run Unreal's own packager. Return the folder that holds what it made."""
+    logs = folder / "logs"
+    unreal, project = engine(), ROOT / "Quest.uproject"
+    run("Compiling the editor", [
+        unreal / (target.scripts + target.suffix), "QuestEditor", target.platform, "Development",
+        f"-Project={project}", "-NoHotReloadFromIDE", "-WaitMutex"], logs / "editor.log")
+    check_art()
+    command = [unreal / ("Build/BatchFiles/RunUAT" + target.suffix), "BuildCookRun", f"-project={project}",
+               "-target=Quest", f"-platform={target.platform}", "-clientconfig=Shipping",
+               f"-ubtargs=-QuestEdition={edition.capitalize()}", "-build", "-skipbuildeditor", "-cook", "-stage",
+               "-pak", "-package", "-archive", f"-archivedirectory={folder / 'made'}", "-nodebuginfo",
+               "-unattended", "-nop4", "-utf8output"]
+    if target is WINDOWS:
+        # Put Microsoft's runtime beside the game, so that a new PC needs no installer.
+        command.append(f"-applocaldirectory={unreal / 'Binaries/ThirdParty/AppLocalDependencies'}")
+    run("Packaging the game. A first build can take an hour", command, logs / "package.log")
+    for manifest in (STAGED / target.name).glob("Manifest_*.txt"):
+        shutil.copy2(manifest, logs)
+    return folder / "made" / target.name
+
+
+def finish_windows(made, folder):
+    game, symbols = folder / "game", folder / "symbols"
+    made.rename(game)
+    symbols.mkdir()
+    for manifest in game.glob("Manifest_*.txt"):
+        manifest.unlink()
+    for file in (ROOT / "Binaries/Win64").glob("Quest-Win64-Shipping.pdb"):
+        shutil.copy2(file, symbols)
+    return "unsigned"
+
+
+def tool(*command):
+    result = subprocess.run([str(part) for part in command], text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT)
+    if result.returncode:
+        raise Problem(f"{Path(str(command[0])).name} failed: {result.stdout.strip()[-1500:]}")
+    return result.stdout
+
+
+def finish_mac(made, folder, edition, facts):
+    """Name, strip and sign the app. Unreal signs it only to run on the Mac that built it."""
+    game, symbols = folder / "game", folder / "symbols"
+    apps = list(made.glob("*.app"))
+    if len(apps) != 1:
+        raise Problem(f"Expected one app in {made}")
+    game.mkdir()
+    symbols.mkdir()
+    app = game / (edition.name + ".app")
+    apps[0].rename(app)
+    shutil.rmtree(folder / "made")
+
+    plist = app / "Contents/Info.plist"
+    info = plistlib.loads(plist.read_bytes())
+    info.update(CFBundleName=edition.name, CFBundleDisplayName=edition.name, CFBundleIdentifier=edition.bundle,
+                CFBundleShortVersionString=facts["version"], CFBundleVersion=facts["version"],
+                QuestRevision=facts["revision"])
+    plist.write_bytes(plistlib.dumps(info))
+    program = app / "Contents/MacOS" / info["CFBundleExecutable"]
+    # Keep the names that explain a crash report. They also list this computer's folders.
+    shutil.copy2(program, symbols)
+    tool("strip", "-S", program)
+
+    identity = os.environ.get("QUEST_SIGN_IDENTITY", "-")
+    sign = ["codesign", "--force", "--options", "runtime", "--sign", identity,
+            "--timestamp" if identity != "-" else "--timestamp=none"]
+    for file in sorted(app.rglob("*.dylib")):
+        if not file.is_symlink():
+            tool(*sign, file)
+    tool(*sign, "--entitlements", ENTITLEMENTS, app)
+    if identity == "-":
+        return "ad hoc"
+    account = os.environ.get("QUEST_NOTARY_PROFILE")
+    if not account:
+        return "Developer ID"
+    print("Waiting for Apple to notarize the app", flush=True)
+    with TemporaryDirectory() as temporary:
+        upload = Path(temporary) / "Quest.zip"
+        tool("ditto", "-c", "-k", "--keepParent", app, upload)
+        tool("xcrun", "notarytool", "submit", upload, "--keychain-profile", account, "--wait")
+    tool("xcrun", "stapler", "staple", app)
+    return "notarized"
+
+
+# Checking what was made
+
+# Player data, editable art, debug files and credentials.
+FORBIDDEN = (".blend", ".fbx", ".uasset", ".umap", ".uproject", ".pdb", ".dsym", ".log", ".json", ".key", ".p8",
+             ".p12", ".pem", ".env", ".rs", ".cpp", ".cs", ".py", ".sh")
+PRIVATE = ("questprofiles", ".quest", ".active-account", ".ds_store", "saved", "developers", "progress")
+
+
+def files(game):
+    return sorted(path for path in game.rglob("*") if path.is_file() or path.is_symlink())
+
+
+def inner(game, target):
+    """The folder that Unreal treats as its root. A Mac app keeps it inside."""
+    return next(game.glob("*.app")) / "Contents/UE" if target is MAC else game
+
+
+def check_contents(game, logs, target):
+    found = files(game)
+    names = {path.relative_to(inner(game, target)).as_posix() for path in found
+             if path.is_relative_to(inner(game, target))}
+    needed = {f"Quest/Binaries/{target.platform}/{target.library}"}
+    needed |= {f"Quest/Content/Paks/Quest-{target.name}.{kind}" for kind in ("pak", "ucas", "utoc")}
+    if target is WINDOWS:
+        needed |= {"Quest.exe", "Quest/Binaries/Win64/Quest-Win64-Shipping.exe"}
+        needed |= {f"Quest/Binaries/Win64/{name}.dll" for name in ("msvcp140", "vcruntime140", "vcruntime140_1")}
+    missing = needed - names
+    if missing:
+        raise Problem("missing " + ", ".join(sorted(missing)))
+    for path in found:
+        parts = [part.lower() for part in path.relative_to(game).parts]
+        if parts[-1].endswith(FORBIDDEN) or set(parts) & set(PRIVATE):
+            raise Problem(f"{path.relative_to(game)} must not ship")
+    # Unreal lists what it put in its archive, which can't be searched directly.
+    archived = {line.split("\t")[0] for line in
+                (logs / f"Manifest_UFSFiles_{target.name}.txt").read_text(encoding="utf-8-sig").splitlines()}
+    for name in archived:
+        if name.startswith("Quest/") and set(name.lower().split("/")) & set(PRIVATE):
+            raise Problem(f"{name} must not ship")
+    models = build_art.figures.names(build_art.TOOLS)
+    art = {f"Quest/{path.as_posix()}" for name in models for path in build_art.packages(name)}
+    art |= {f"Quest/Content/{name}.uasset" for name in build_art.SURFACES}
+    art |= {"Quest/Config/Smooth.txt", "Quest/Config/Performance.txt"}
+    if art - archived:
+        raise Problem(f"{len(art - archived)} files were not cooked, such as {sorted(art - archived)[0]}")
+    return f"{len(found)} files with all {len(models)} models"
+
+
+def check_privacy(game):
+    """No file may name the person or the folders that built it."""
+    secrets = {str(folder) for folder in (Path.home(), REPO)}
+    secrets |= {folder.replace("\\", "/") for folder in secrets}
+    patterns = [text.encode(code) for text in secrets for code in ("utf-8", "utf-16-le")]
+    longest = max(map(len, patterns))
+    for path in files(game):
+        with path.open("rb") as stream:
+            tail = b""
+            for block in iter(lambda: stream.read(1 << 24), b""):
+                if any(pattern in tail + block for pattern in patterns):
+                    raise Problem(f"{path.relative_to(game)} contains a folder name from this computer")
+                tail = block[-longest:]
+    return "no folder names from this computer"
+
+
+def check_signature(game):
+    app = next(game.glob("*.app"))
+    tool("codesign", "--verify", "--deep", "--strict", app)
+    described = tool("codesign", "--display", "--verbose=2", app)
+    given = plistlib.loads(subprocess.run(["codesign", "--display", "--entitlements", "-", "--xml", str(app)],
+                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True).stdout)
+    if given != plistlib.loads(ENTITLEMENTS.read_bytes()):
+        raise Problem(f"the app has other entitlements than {ENTITLEMENTS.name}: {sorted(given)}")
+    if "runtime" not in described:
+        raise Problem("the app does not use Apple's hardened runtime, which notarization needs")
+    return "sealed, without a sandbox, and ready for the Steam overlay"
+
+
+def settings_folder():
+    if machine() is MAC:
+        return Path.home() / "Library/Application Support"
+    return Path(os.environ["LOCALAPPDATA"])
+
+
+def listing(folder):
+    return {str(path): (path.stat().st_size, path.stat().st_mtime_ns) for path in folder.rglob("*") if path.is_file()}
+
+
+def play(game, user, terminal, log):
+    """Open the finished game as a player would, and return what it saw."""
+    report = user / "Package.json"
+    program = next((next(game.glob("*.app")) / "Contents/MacOS").iterdir()) if machine() is MAC else game / "Quest.exe"
+    env = {**clean_environment(), "QUEST_DIR": str(terminal)}
+    with log.open("w") as stream:
+        process = subprocess.Popen([str(program), f"-UserDir={user}", "-QuestPackageCheck", "-windowed",
+                                    "-ResX=1280", "-ResY=720", "-NoSound"], env=env, cwd=user,
+                                   stdout=stream, stderr=subprocess.STDOUT)
+        try:
+            process.wait(PLAY_LIMIT)
+        except subprocess.TimeoutExpired:
+            if machine() is WINDOWS:  # Quest.exe starts the game as a child.
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], stdout=subprocess.DEVNULL)
+            process.kill()
+            process.wait()
+            raise Problem(f"the game did not {'close' if report.is_file() else 'finish playing'} within "
+                          f"{PLAY_LIMIT} s. It needs a desktop to draw on") from None
+    closed = time.time()
+    if not report.is_file():
+        raise Problem(f"the game closed without a report. Its exit status was {process.returncode}")
+    seen = json.loads(report.read_text(encoding="utf-8-sig"))
+    seen["closing"] = round(closed - report.stat().st_mtime)
+    report.unlink()
+    if "refused" in seen:
+        raise Problem(f"the game refused to start: {seen['refused']}")
+    return seen
+
+
+def judge(first, second):
+    """The second run must open the hero that the first one saved."""
+    if not first["created"] or second["created"] or (first["heroes"], second["heroes"]) != (1, 1):
+        raise Problem(f"the hero was not found again: {first}, then {second}")
+    saved, opened = first["finish"], second["start"]
+    if opened["hero"] != saved["hero"] or (opened["level"], opened["xp"]) < (saved["level"], saved["xp"]):
+        raise Problem(f"progress was lost: saved {saved}, opened {opened}")
+    if (saved["level"], saved["xp"]) <= (first["start"]["level"], first["start"]["xp"]):
+        raise Problem("the hero gained nothing in the first run")
+    return (f"created {saved['hero']}, reached level {saved['level']}, quit and resumed. "
+            f"Closing took {first['closing']} s, then {second['closing']} s")
+
+
+def check_play(game, logs):
+    own = [settings_folder() / edition.name for edition in EDITIONS.values()]
+    before = [listing(folder) for folder in own]
+    with TemporaryDirectory(prefix="quest-play-") as folder:
+        user, terminal = Path(folder).resolve() / "player", Path(folder).resolve() / "terminal"
+        user.mkdir()
+        terminal.mkdir()
+        (terminal / "keep.txt").write_text("The terminal game's folder")
+        kept = listing(terminal)
+        runs = []
+        for number in (1, 2):
+            runs.append(play(game, user, terminal, logs / f"play-{number}.log"))
+            for shot in user.rglob("Package-*.png"):
+                shutil.move(str(shot), str(logs / f"{number}-{shot.name}"))
+        saves = list((user / "Saved/QuestProfiles").glob("*.json"))
+        if not saves:
+            raise Problem("the game saved nothing in its own folder")
+        if listing(terminal) != kept:
+            raise Problem("the game changed the terminal's folder")
+    if [listing(folder) for folder in own] != before:
+        raise Problem("the check reached this computer's own saves")
+    return judge(*runs)
+
+
+def check(folder):
+    """Judge the finished files, never the ones they were made from."""
+    record = folder / "release.json"
+    facts = json.loads(record.read_text())
+    target = machine()
+    if facts["platform"] != target.name:
+        raise Problem(f"Check a {facts['platform']} release on {facts['platform']}")
+    game, logs = folder / "game", folder / "logs"
+    library = inner(game, target) / f"Quest/Binaries/{target.platform}/{target.library}"
+    steps = [("contents", lambda: check_contents(game, logs, target)), ("privacy", lambda: check_privacy(game)),
+             ("library", lambda: check_library(library))]
+    if target is MAC:
+        steps.append(("signature", lambda: check_signature(game)))
+    steps.append(("play", lambda: check_play(game, logs)))
+    results = {}
+    for name, step in steps:
+        try:
+            results[name] = dict(passed=True, detail=step())
+        except (Problem, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            results[name] = dict(passed=False, detail=str(error) or type(error).__name__)
+        print(f"{'PASS' if results[name]['passed'] else 'FAIL'}  {name:<10} {results[name]['detail']}", flush=True)
+    facts["checks"] = results
+    facts["files"] = {path.relative_to(game).as_posix(): dict(size=path.stat().st_size, sha256=digest(path))
+                      for path in files(game) if not path.is_symlink()}
+    facts["film"] = any(name.endswith(".mp4") for name in facts["files"])
+    record.write_text(json.dumps(facts, indent=1) + "\n")
+    for problem in obstacles(facts):
+        print(f"NOT READY TO UPLOAD  {problem}")
+    print(f"{'PASSED' if passed(facts) else 'FAILED'}  {folder}")
+    return 0 if passed(facts) else 1
+
+
+def passed(facts):
+    return bool(facts.get("checks")) and all(result["passed"] for result in facts["checks"].values())
+
+
+def build(name):
+    target, edition, facts = machine(), EDITIONS[name], source()
+    label = "-".join([time.strftime("%Y%m%d-%H%M%S"), edition.name.replace(" ", ""), target.name,
+                      facts["revision"][:8]] + ["edited"] * facts["edited"])
+    folder = RELEASES / label
+    (folder / "logs").mkdir(parents=True)
+    build_library(target, folder / "logs/library.log")
+    made = package(target, name, folder)
+    signed = finish_mac(made, folder, edition, facts) if target is MAC else finish_windows(made, folder)
+    if source() != facts:
+        raise Problem("The source changed while the game was building. Build it again")
+    facts.update(edition=name, platform=target.name, signed=signed, built=time.strftime("%Y-%m-%d %H:%M:%S %z"),
+                 unreal=json.loads((engine() / "Build/Build.version").read_text())["Changelist"],
+                 rust=subprocess.check_output(["rustc", "--version"], cwd=REPO, text=True).strip())
+    (folder / "release.json").write_text(json.dumps(facts, indent=1) + "\n")
+    return check(folder)
+
+
+# Steam
+
+def obstacles(facts):
+    """Why a release is good enough to test here and not good enough to send."""
+    found = [] if passed(facts) else ["Its checks did not all pass"]
+    if facts["edited"]:
+        found.append("It was built from uncommitted edits, so nobody could build it again")
+    if facts["platform"] == "Mac" and facts["signed"] != "notarized":
+        found.append(f"Steam needs a notarized Mac app, and this one is signed {facts['signed']}")
+    return found
+
+
+def quote(value):
+    text = str(value)
+    if '"' in text or "\n" in text:
+        raise Problem(f"SteamPipe can't read {text!r}")
+    return f'"{text}"'
+
+
+def vdf(name, fields, depth=0):
+    tab = "\t" * depth
+    lines = [f"{tab}{quote(name)}", tab + "{"]
+    for key, value in fields.items():
+        lines.append(vdf(key, value, depth + 1) if isinstance(value, dict)
+                     else f"{tab}\t{quote(key)} {quote(value)}")
+    return "\n".join(lines + [tab + "}"])
+
+
+def steam(folders, app, depots, branch, upload, out=None):
+    """Write the scripts that steamcmd reads. Only a person running steamcmd can send them."""
+    if branch and branch.lower() == "default":
+        raise Problem("Steam sets the default branch only from its website. Name a private branch")
+    releases = [(folder.resolve(), json.loads((folder / "release.json").read_text())) for folder in folders]
+    platforms = [facts["platform"] for _, facts in releases]
+    if len(set(platforms)) != len(platforms):
+        raise Problem("Give one release for each platform")
+    if len({tuple(facts[k] for k in ("revision", "questcore", "edition", "version")) for _, facts in releases}) != 1:
+        raise Problem("The releases must come from the same revision and edition")
+    if any(platform not in depots for platform in platforms):
+        raise Problem("Give each release a depot: " + ", ".join(f"--{p.lower()}-depot" for p in platforms))
+    numbers = [app, *(depots[platform] for platform in platforms)]
+    if any(number <= 0 for number in numbers) or len(set(numbers)) != len(numbers):
+        raise Problem("The app and each depot need their own Steam ID")
+    problems = [f"{facts['platform']}: {why}" for _, facts in releases for why in obstacles(facts)]
+    if upload and problems:
+        raise Problem("Not ready to upload\n" + "\n".join(problems))
+    facts = releases[0][1]
+    out = out or RELEASES / f"Steam-{app}"
+    out.mkdir(parents=True, exist_ok=True)
+    for folder, one in releases:
+        depot = depots[one["platform"]]
+        (out / f"depot_build_{depot}.vdf").write_text(vdf("DepotBuild", {
+            "DepotID": depot, "ContentRoot": (folder / "game").as_posix(),
+            "FileMapping": {"LocalPath": "*", "DepotPath": ".", "Recursive": 1}, "FileExclusion": "*.DS_Store"}) + "\n")
+    script = out / f"app_build_{app}.vdf"
+    script.write_text(vdf("AppBuild", {
+        "AppID": app, "Desc": f"{EDITIONS[facts['edition']].name} {facts['version']} {facts['revision'][:10]}",
+        "Preview": 0 if upload else 1, "SetLive": branch if upload and branch else "", "ContentRoot": releases[0][0].as_posix(),
+        "BuildOutput": (out / "output").as_posix(),
+        "Depots": {depots[one["platform"]]: f"depot_build_{depots[one['platform']]}.vdf" for _, one in releases}}) + "\n")
+    for problem in problems:
+        print(f"NOT READY TO UPLOAD  {problem}")
+    print(f"Wrote {script} for {' and '.join(platforms)}\n"
+          f"{'This uploads the build' if upload else 'This only previews the build and uploads nothing'}. "
+          f"Run it yourself:\n  steamcmd +login ACCOUNT +run_app_build {quote(script)} +quit")
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    actions = parser.add_subparsers(dest="action", required=True)
+    one = actions.add_parser("build")
+    one.add_argument("--edition", choices=EDITIONS, default="playtest")
+    actions.add_parser("check").add_argument("folder", type=Path)
+    actions.add_parser("bridge")
+    for name in ("save-art", "load-art"):
+        actions.add_parser(name).add_argument("file", type=Path)
+    one = actions.add_parser("steam")
+    one.add_argument("folders", type=Path, nargs="+")
+    one.add_argument("--app", type=int, required=True)
+    one.add_argument("--mac-depot", type=int)
+    one.add_argument("--windows-depot", type=int)
+    one.add_argument("--branch", help="a private branch to set live after the upload")
+    one.add_argument("--upload", action="store_true", help="write a real build instead of a preview")
+    args = parser.parse_args(argv)
+    try:
+        if args.action == "build":
+            return build(args.edition)
+        if args.action == "check":
+            return check(args.folder.resolve())
+        if args.action == "bridge":
+            source()
+            RELEASES.mkdir(parents=True, exist_ok=True)
+            path = build_library(machine(), RELEASES / "library.log")
+            print(f"PASS  {check_library(path)}\n{path}")
+        elif args.action == "steam":
+            depots = {"Mac": args.mac_depot, "Windows": args.windows_depot}
+            return steam(args.folders, args.app, {k: v for k, v in depots.items() if v is not None},
+                         args.branch, args.upload)
+        else:
+            (save_art if args.action == "save-art" else load_art)(args.file.resolve())
+    except (Problem, RuntimeError) as error:
+        print(f"FAILED  {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

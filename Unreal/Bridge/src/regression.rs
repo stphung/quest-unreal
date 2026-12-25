@@ -733,6 +733,46 @@ fn corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_file
     );
 }
 
+// Windows reserves these names for devices, even with an extension.
+#[test]
+fn heroes_named_like_a_windows_device_are_still_there_next_time() {
+    let Some(root) = isolated_profile(
+        "regression::heroes_named_like_a_windows_device_are_still_there_next_time",
+    ) else {
+        return;
+    };
+    let open = || {
+        let mut run = Session::new();
+        run.start_roster_from(&root, root.join("unused-test-source"), false)
+            .unwrap();
+        run
+    };
+    let mut run = open();
+    for (index, name) in ["Nul", "Con"].iter().enumerate() {
+        run.with_files(|s| {
+            if index > 0 {
+                s.input("N");
+            }
+            for c in name.chars() {
+                s.input(&format!("Text:{c}"));
+            }
+            s.input("Enter");
+        });
+    }
+    drop(run);
+    let mut run = open();
+    let lobby = run.with_files(|s| s.panel())["lobby"].clone();
+    let mut names: Vec<_> = lobby["heroes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hero| hero["name"].as_str().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["Con", "Nul"], "{lobby}");
+    assert!(root.read_dir().unwrap().count() >= 2);
+}
+
 #[test]
 fn roster_keeps_selected_row_and_its_own_achievement_section() {
     let Some(root) =

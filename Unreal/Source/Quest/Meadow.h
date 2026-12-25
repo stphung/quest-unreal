@@ -383,6 +383,12 @@ class AMeadowHUD : public AHUD
     void FinishLiveStep(int OldLevel);
     void Pose();
     void Review();
+#if !WITH_EDITOR
+    TSharedPtr<FJsonObject> PackageReport;
+    double PackageAt = 0;
+    int PackageStep = 0, PackageFrame = 0;
+    void CheckPackage(UQuestViewport &Keys);
+#endif
 #if !UE_BUILD_SHIPPING
     void ReviewControls();
     void TraceJourney(int Frame);

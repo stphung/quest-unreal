@@ -1,0 +1,123 @@
+name: Release build
+
+# Only a person starts this, from the Actions tab or gh workflow run. A release workflow that
+# you add later can also call it. Pushes and pull requests never do.
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Which game to build. Each one keeps its own saves
+        type: choice
+        default: playtest
+        options:
+          - playtest
+          - release
+      package:
+        description: Also package the game. Needs your own Mac and Windows runners with Unreal 5.9
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      edition:
+        type: string
+        default: playtest
+      package:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Two packages at once would share one Unreal project.
+concurrency:
+  group: release-build
+  cancel-in-progress: false
+
+jobs:
+  bridge:
+    name: Quest rules on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac
+            runner: macos-15
+            python: python3
+          # The older of the two. It still reserves file names that newer Windows allows.
+          - name: Windows
+            runner: windows-2022
+            python: python
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      # The bridge hashes and copies these files, so Windows must not rewrite their line endings.
+      - name: Keep the line endings in Git
+        run: git config --global core.autocrlf false
+
+      - name: Check out the game and the pinned Quest revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          lfs: false
+          persist-credentials: false
+
+      - name: Install the Rust compiler pinned in rust-toolchain.toml
+        run: rustc -Vv
+
+      - name: Test progression, menus and saves
+        run: cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml --target-dir Unreal/Bridge/target
+
+      - name: Build the players' library, then save, resume and import with it
+        run: ${{ matrix.python }} -B Unreal/Tools/release.py bridge
+
+  package:
+    name: Quest for ${{ matrix.name }}
+    needs: bridge
+    if: inputs.package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac
+            runner: [self-hosted, macOS, ARM64, unreal-5.9]
+            python: python3
+          - name: Windows
+            runner: [self-hosted, Windows, X64, unreal-5.9]
+            python: python
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Without clean: false, this would delete the generated art and every earlier release.
+      - name: Check out the game and the pinned Quest revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false
+          submodules: true
+          lfs: false
+          persist-credentials: false
+
+      - name: Package the game and check it
+        env:
+          EDITION: ${{ inputs.edition }}
+        run: ${{ matrix.python }} -B Unreal/Tools/release.py build --edition "$EDITION"
+
+      # The game stays in Unreal/Saved/Releases on this runner. An artifact would
+      # lose the links and permissions that a Mac app needs.
+      - name: Keep the record, logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}-${{ inputs.edition }}
+          path: |
+            Unreal/Saved/Releases/*/release.json
+            Unreal/Saved/Releases/*/logs/**
+          if-no-files-found: ignore
+          retention-days: 30
