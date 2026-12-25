@@ -12,3 +12,24 @@ permissions:
 jobs:
   release:
     uses: ./.github/workflows/release.yml
+
+  # On a quiet computer, does a second save get the lock as soon as the first lets go?
+  lock:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - run: |
+          failed=0
+          for i in $(seq 20); do
+            cargo test --quiet --locked --manifest-path Unreal/Bridge/Cargo.toml a_lock_outlasts -- --nocapture || failed=$((failed + 1))
+          done
+          echo "$failed of 20 failed"
+          test "$failed" = 0
