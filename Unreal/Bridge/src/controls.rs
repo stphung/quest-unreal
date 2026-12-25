@@ -99,6 +99,10 @@ impl Screens {
             None => ("", false),
         }
     }
+    #[cfg(any(test, feature = "playtest"))]
+    pub(super) fn next_overlay(&mut self) -> GameOverlay {
+        self.queue.pop_front().unwrap_or(GameOverlay::None)
+    }
     pub fn blocking(&self) -> bool {
         self.profiles.lobby.is_some()
             || matches!(
@@ -275,6 +279,10 @@ impl Session {
     /// `change` refuses an account that anyone else has saved since, so trying
     /// again can never replace newer progress.
     pub fn save(&mut self) {
+        #[cfg(any(test, feature = "playtest"))]
+        if self.holds_save() {
+            return;
+        }
         if self.ui.profiles.lobby.is_some() {
             return;
         }
@@ -341,6 +349,10 @@ impl Session {
         }
     }
     pub fn input(&mut self, key: &str) {
+        #[cfg(any(test, feature = "playtest"))]
+        if self.debug_input(key) {
+            return;
+        }
         if let Some(request) = key.strip_prefix("QuestPick:") {
             return self.pick(request);
         }

@@ -161,6 +161,11 @@ class ContentTests(Folder):
         self.write("game/Quest.exe", b"/Users/someone-at-epic/Engine")
         release.check_privacy(self.root / "game")
 
+    def test_the_playtest_tools_never_ship(self):
+        for text in ("Debug:Toggle".encode("utf-16-le"), release.bridge.PLAYTEST_MARK.encode()):
+            self.write("game/Quest.exe", b"x" + text)
+            self.refuses("playtest tools", release.check_privacy, self.root / "game")
+
 
 class PlayTests(unittest.TestCase):
     def runs(self):

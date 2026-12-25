@@ -101,6 +101,25 @@ class PlayTest(unittest.TestCase):
             for name in left:
                 self.assertNotIn(name, editor, option)
 
+    def test_the_playtest_tools_open_only_test_heroes(self):
+        left = dict(QUEST_PERSONAL_SAVE="1", QUEST_DEBUG="1")
+        result, editor, calls = self.play("--debug", "-nosound", **left)
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("QUEST_DEBUG=1", editor)
+        self.assertNotIn("QUEST_PERSONAL_SAVE", editor)
+        self.assertIn(f"QUEST_DIR={self.root}/Unreal/Saved/Playtests/Debug/Saved/QuestProfiles", editor)
+        self.assertIn(f"QUEST_CLI_DIR={self.root}/Unreal/Saved/Playtests/Debug/Terminal", editor)
+        # The library with the tools never lands where another game would load it.
+        self.assertIn(f"--features playtest --target-dir {self.root}/Unreal/Bridge/target/playtest\n", calls)
+        self.assertIn("/Playtests/Robot/", self.play("--debug", QUEST_PLAYTEST="Robot")[1])
+        self.assertEqual("", self.play("--debug", QUEST_PLAYTEST="../../QuestProfiles")[1])
+
+    def test_nothing_else_has_the_playtest_tools(self):
+        for options in ((), ("--native",), ("--check",), ("--build",), ("--screenshots",)):
+            _, editor, calls = self.play(*options, QUEST_DEBUG="1")
+            self.assertNotIn("playtest", calls, options)
+            self.assertNotIn("QUEST_DEBUG", editor, options)
+
     def test_a_misspelled_or_misplaced_command_builds_and_opens_nothing(self):
         for options in (("--chekc",), ("-nosound", "--check"), ("-QuestCheck",), ("--native", "--screenshot"),
                         ("--import-cli", "--chekc")):

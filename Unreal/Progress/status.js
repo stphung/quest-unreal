@@ -959,12 +959,14 @@ receiveQuestStatus({
       "area": "Build & controls",
       "name": "Playable Mac build",
       "summary": "Build and start Quest on a Mac with Blender, Unreal Engine, Xcode, Python and Rust.",
-      "evidence": "Built the Mac editor game and launched it against the pinned QuestCore revision. The remaster passed new hero creation, screen navigation, ordinary and mixed imports, Go, Skyward Gauntlet and clock checks on isolated accounts. Direct reload and CLI import resumed 107 checkpoints across all 50 zones. The source saves and timestamps stayed intact.",
+      "evidence": "Built the Mac editor game and launched it against the pinned QuestCore revision. The remaster passed new hero creation, screen navigation, ordinary and mixed imports, Go, Skyward Gauntlet and clock checks on isolated accounts. Direct reload and CLI import resumed 107 checkpoints across all 50 zones. The source saves and timestamps stayed intact. Playtest tools, December 25: make check passed 14 of 14 and make check-engine passed 6 of 6 on a Mac. A real release build passed, and a separate search of it found none of the tools. Every zone, story moment, popup, challenge and dungeon size was opened in the real game. A real controller and Windows were not tested.",
       "media": "Run-Live-Field",
       "extra": [
         "Run-Live-Panel",
         "View achievements"
-      ]
+      ],
+      "issue": 31,
+      "next": "Run ./Unreal/play.sh --debug and press the key above Tab."
     },
     {
       "id": "quality",
@@ -1074,6 +1076,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-25T12:12:47-08:00",
+      "Jump to any point in Act I",
+      "Playtest tools start a hero in any zone or just before a story moment, change the hero and the account, control time and undo all of it. They are compiled only for testing, and a new check proves that a release containing them is refused.",
+      "play",
+      "Run-Live-Field"
+    ],
     [
       "2026-12-24T18:03:38-08:00",
       "Choose a male or female hero",
@@ -1887,7 +1896,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-24T18:03:38-08:00",
+  "updated": "2026-12-25T12:12:47-08:00",
   "videos": [
     [
       "Quest-Departure-07",

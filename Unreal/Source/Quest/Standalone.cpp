@@ -23,7 +23,9 @@ FString QuestStandalone::Library(const FString &Profile)
     const TCHAR *File = TEXT("libquest_bridge.dylib");
 #endif
 #if WITH_EDITOR
-    return FPaths::ProjectDir() / TEXT("Bridge/target") / Profile / File;
+    // play.sh --debug builds its library apart from the one that players use.
+    const bool Playtest = FPlatformMisc::GetEnvironmentVariable(TEXT("QUEST_DEBUG")) == TEXT("1");
+    return FPaths::ProjectDir() / TEXT("Bridge/target") / (Playtest ? TEXT("playtest") : TEXT("")) / Profile / File;
 #else
     return FPaths::ProjectDir() / TEXT("Binaries") / FPlatformProcess::GetBinariesSubdirectory() / File;
 #endif
@@ -132,7 +134,7 @@ FString QuestStandalone::ChooseSaves()
     Set(TEXT("QUEST_TERMINAL_ROOT"), Terminal);
     Set(TEXT("QUEST_CLI_DIR"), Export.IsEmpty() ? Terminal : Export);
     for (const TCHAR *Name : {TEXT("QUEST_IMPORT_REVIEW"), TEXT("QUEST_IMPORT_SOURCE"), TEXT("QUEST_ACT2"),
-                              TEXT("QUEST_PERSONAL_SAVE")})
+                              TEXT("QUEST_PERSONAL_SAVE"), TEXT("QUEST_DEBUG")})
         Set(Name, FString());
     Set(TEXT("QUEST_DIR"), SaveFolder(Player));
     Set(TEXT("QUEST_CLOUD"), Player.IsEmpty() ? FString() : FString(TEXT("1")));

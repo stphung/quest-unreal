@@ -178,6 +178,26 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
     }
 }
 
+// Another hero has no part in the blows and catches still on their way.
+void AMeadowHUD::ForgetExchange()
+{
+    NoticeTime = HitTime = HurtTime = 100;
+    FootworkSequence = {};
+    Gesture = {};
+    BladeFree = ClawsFree = NextContact = 0;
+    LegendaryNotice = false;
+    NoticeExit = QuestCombat::ENoticeExit::None;
+    Messages.Reset();
+    Landings.Reset();
+    Reels.Reset();
+    InterruptedPier.Reset();
+    EnemyBar = {};
+    PoleReady = 0.;
+    PolePhase.Reset();
+    Numbers.Reset();
+    Blows.Reset();
+}
+
 void AMeadowHUD::CombatPose()
 {
     PresentTime = Clock;
@@ -185,23 +205,7 @@ void AMeadowHUD::CombatPose()
     const auto Page = Run.Object(TEXT("panel"));
     const bool Roster = Page && (Page->HasField(TEXT("lobby")) || Page->HasField(TEXT("accounts")));
     if (Roster || (LastGameFrame && LastGameFrame->GetStringField(TEXT("hero")) != Run.Text(TEXT("hero"))))
-    {
-        NoticeTime = HitTime = HurtTime = 100;
-        FootworkSequence = {};
-        Gesture = {};
-        BladeFree = ClawsFree = NextContact = 0;
-        LegendaryNotice = false;
-        NoticeExit = QuestCombat::ENoticeExit::None;
-        Messages.Reset();
-        Landings.Reset();
-        Reels.Reset();
-        InterruptedPier.Reset();
-        EnemyBar = {};
-        PoleReady = 0.;
-        PolePhase.Reset();
-        Numbers.Reset();
-        Blows.Reset();
-    }
+        ForgetExchange();
     else if (LastGameFrame && LastGameFrame != Run.Frame)
     {
         // Commands can end a session between ticks. A prestige clears the

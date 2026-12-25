@@ -72,6 +72,7 @@ pub fn of(path: &str) -> Option<Vec<&'static str>> {
     let lists: &[&[&'static str]] = match path {
         "activity" => &[&["Exploring", "Fishing", "Recovering"]],
         "archetype" => &[CREATURE, NONE],
+        "debug.rows[].kind" => &[&["do", "go", "head", "pick", "set", "switch"]],
         "dungeon.room" => &[ROOM, NONE],
         "dungeon.rooms[][2]" => &[ROOM_STATE],
         "dungeon.rooms[][3]" => &[ROOM, &["Unknown"]],

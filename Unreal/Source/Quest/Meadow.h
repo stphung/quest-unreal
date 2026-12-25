@@ -88,6 +88,10 @@ class UQuestViewport : public UGameViewportClient
     virtual void ReceivedFocus(FViewport *Target) override;
     TArray<FString> Commands;
     QuestControls::FScreen Screen;
+#if QUEST_DEBUG_MENU
+    // The key above Tab opens the playtest tools instead of the console.
+    bool Playtesting = false;
+#endif
     // The next key becomes a shortcut instead of doing anything.
     bool Listening = false;
     void Poll(double Now);
@@ -367,6 +371,11 @@ class AMeadowHUD : public AHUD
     bool TakeKey(FString &KeyName);
     void PauseBoard(UQuestViewport &Keys);
     void DrawMenu();
+#if QUEST_DEBUG_MENU
+    FQuestDebug Tester;
+    void DrawDebug();
+    bool TakeDebug(const FString &KeyName);
+#endif
     double FrameSpan = 0.;
     FQuestSession Run;
     Trials::Memory Challenge;
@@ -384,6 +393,7 @@ class AMeadowHUD : public AHUD
     void CastSpell(FVector Mouth);
     void StrikeSparks(double Age, bool Player);
     void ReceiveStep(int OldLevel);
+    void ForgetExchange();
     void FinishLiveStep(int OldLevel);
     void Pose();
     void Review();

@@ -33,7 +33,7 @@ Each run makes a new folder in `Unreal/Saved/Releases`, about 1 GB. Delete old o
 The build then checks the finished files. Run `release.py check FOLDER` to repeat this.
 
 - **contents**: every model, font, setting and library is there, and no saves, editable art, debug files or credentials are.
-- **privacy**: no file names your home folder or this checkout.
+- **privacy**: no file names your home folder or this checkout, or holds [the playtest tools](PLAYTEST.md#jump-to-any-point-in-act-i).
 - **library**: the library inside the package saves, resumes and imports a terminal roster.
 - **signature**: on a Mac, the app is sealed, has no sandbox and lets the Steam overlay load.
 - **play**: the game opens three times in throwaway folders. The first run creates a hero and plays. The second must find that hero with its progress. The third plays another computer that gets only the Steam Cloud file, and must find the hero too. A window appears for a minute or two.

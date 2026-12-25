@@ -30,6 +30,8 @@ To [import terminal saves](IMPORTING.md), press **Tab** then **I** on the first 
 
 **If a save fails**, a warning stays at the top of the screen and Quest tries again every five seconds until one succeeds. Keep the game open, free some disk space and check that you can write to `Unreal/Saved/QuestProfiles`. **Change hero** keeps you with your hero until the save succeeds, because the roster would drop unsaved progress. If the warning says that files changed, another session has saved this account since. Choose **Menu > Change hero**, then reopen the account with **Tab**.
 
+To test a later part of the game without playing up to it, use [the playtest tools](PLAYTEST.md#jump-to-any-point-in-act-i).
+
 ## Controls
 
 Combat, fishing and dungeon exploration run automatically. Open **Journey** to check the requirements for your next destination.

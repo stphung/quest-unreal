@@ -10,6 +10,8 @@ mod combat_view;
 #[cfg(test)]
 mod contract;
 mod controls;
+#[cfg(any(test, feature = "playtest"))]
+mod debug;
 mod decision_view;
 mod deep_view;
 #[cfg(test)]
@@ -104,6 +106,8 @@ pub struct Session {
     library: Option<accounts::Library>,
     /// Set by a panic. The state may be half changed, so never save it.
     broken: bool,
+    #[cfg(any(test, feature = "playtest"))]
+    debug: debug::Tools,
     #[cfg(feature = "viewport-tests")]
     probe: Option<viewport::Driver>,
 }
@@ -130,6 +134,8 @@ impl Session {
             ui: controls::Screens::new(),
             library: None,
             broken: false,
+            #[cfg(any(test, feature = "playtest"))]
+            debug: debug::Tools::default(),
             #[cfg(feature = "viewport-tests")]
             probe: None,
         }
@@ -154,10 +160,16 @@ impl Session {
     }
 
     fn step(&mut self) {
+        #[cfg(any(test, feature = "playtest"))]
+        self.clear_popups();
         let events = if self.resume_from_sleep() || self.ui.blocking() || self.advance_surge() {
             Vec::new()
         } else {
-            self.tick_game()
+            #[cfg(any(test, feature = "playtest"))]
+            let events = self.play();
+            #[cfg(not(any(test, feature = "playtest")))]
+            let events = self.tick_game();
+            events
         };
         self.autosave_if_due(std::time::Instant::now());
         self.render(events);
@@ -387,7 +399,12 @@ impl Session {
         let tier = get_next_prestige_tier(s.prestige_rank);
         let receipt = receipt::visible(&mut self.ui, s, panel.is_null()).cloned();
         let (last_saved, just_saved) = self.ui.save_badge();
+        #[cfg(any(test, feature = "playtest"))]
+        let debug = self.debug_view();
+        #[cfg(not(any(test, feature = "playtest")))]
+        let debug = serde_json::Value::Null;
         let frame = json!({
+            "debug":debug,
             "receipt":receipt,
             "lastSaved":last_saved, "justSaved":just_saved, "opponentThinking":boards::thinking(s),
             "tickMs": quest::TICK_INTERVAL_MS, "zoneId": zone.id, "subId": sub.id, "subCount": zone.subzones.len(),
@@ -450,6 +467,10 @@ pub extern "C" fn quest_start() -> *mut Session {
     failure::watch();
     let start = || {
         let mut s = Session::new();
+        #[cfg(any(test, feature = "playtest"))]
+        {
+            s.debug = debug::Tools::started();
+        }
         // Unit tests exercise the ordinary ABI in isolated folders. The separate
         // viewport library must validate its probe before opening any account.
         #[cfg(feature = "viewport-tests")]

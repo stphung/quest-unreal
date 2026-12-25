@@ -6,6 +6,8 @@ publish = false
 
 [features]
 viewport-tests = []
+# The playtest menu. Only ./Unreal/play.sh --debug asks for it.
+playtest = []
 
 [lib]
 crate-type = ["cdylib"]

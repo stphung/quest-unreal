@@ -31,14 +31,14 @@ done
 # Only an ordinary game opens the personal heroes. A misspelled or misplaced
 # command must never become one, so stop before building anything.
 case "${1:-}" in
-    --build|--check|--journey|--screenshots|--motion|--departure|--departure-parts) ;;
+    --build|--check|--debug|--journey|--screenshots|--motion|--departure|--departure-parts) ;;
     *)
         for option in "$@"; do
             case "$option" in
                 --*|-Quest*)
                     echo "Unknown option $option. To play: [--native|--smooth] [--import-cli [PATH]]" >&2
-                    echo 'To build or review, begin with one of: --build --check --screenshots --motion' >&2
-                    echo '--journey [SCENE] --departure --departure-parts' >&2
+                    echo 'To build or review, begin with one of: --build --check --debug --screenshots' >&2
+                    echo '--motion --journey [SCENE] --departure --departure-parts' >&2
                     exit 2 ;;
             esac
         done ;;
@@ -52,6 +52,12 @@ if [[ ! -x "$editor" ]]; then
     exit 1
 fi
 rules=
+# The playtest tools are compiled only for --debug, into a folder that nothing
+# else reads. An ordinary game and a release never contain them.
+library=(--target-dir "$PWD/Bridge/target")
+if [[ "${1:-}" == --debug ]]; then
+    library=(--features playtest --target-dir "$PWD/Bridge/target/playtest")
+fi
 # The standalone screening and wardrobe export never load a game or save.
 case "${1:-}" in
     --departure)
@@ -69,7 +75,7 @@ case "${1:-}" in
         fi
         # QuestSession loads this precise path even if Cargo has a global target-dir.
         # The game does not link it, so both compile at once.
-        cargo build --release --locked --manifest-path Bridge/Cargo.toml --target-dir "$PWD/Bridge/target" &
+        cargo build --release --locked --manifest-path Bridge/Cargo.toml "${library[@]}" &
         rules=$! ;;
 esac
 "$engine/Build/BatchFiles/Mac/Build.sh" QuestEditor Mac Development \
@@ -112,7 +118,7 @@ fi
 if [[ -z "$playing" && "$quality" == --smooth ]]; then
     options+=("-ExecCmds=$(<Config/Smooth.txt)")
 fi
-unset QUEST_UNREAL_SAVE QUEST_UNREAL_ROSTER QUEST_PERSONAL_SAVE QUEST_ACT2
+unset QUEST_UNREAL_SAVE QUEST_UNREAL_ROSTER QUEST_PERSONAL_SAVE QUEST_ACT2 QUEST_DEBUG
 export QUEST_DIR="$PWD/Saved/QuestProfiles" QUEST_BRIDGE_RELEASE=1
 if [[ "${1:-}" == --check ]]; then
     options+=(-QuestCheck -RenderOffscreen -unattended -nosound -ForceRes -stdout -FullStdOutLogOutput)
@@ -123,6 +129,22 @@ if [[ "${1:-}" == --check ]]; then
     # is an error in the log, so it would fail the check.
     "$editor" "$project" "${options[@]}" "$@" -ModelContextProtocolPort=8064 2>&1 | tee Saved/Checks/play.log
     exec python3 -B Tools/editor_log.py Saved/Checks/play.log 'Quest live session reached'
+elif [[ "${1:-}" == --debug ]]; then
+    shift
+    # Heroes made for testing live apart from the personal ones, and the
+    # library refuses to open the tools on any others.
+    account="${QUEST_PLAYTEST:-Debug}"
+    if [[ ! "$account" =~ ^[A-Za-z0-9_-]+$ ]]; then
+        echo 'Name QUEST_PLAYTEST with letters, digits, - and _ only.' >&2
+        exit 1
+    fi
+    export QUEST_DIR="$PWD/Saved/Playtests/$account/Saved/QuestProfiles"
+    export QUEST_UNREAL_SAVE=1 QUEST_UNREAL_ROSTER=1 QUEST_DEBUG=1
+    # A test has no business with the terminal's heroes unless it asks for them.
+    if [[ -z "${QUEST_IMPORT_REVIEW:-}" ]]; then
+        export QUEST_CLI_DIR="$PWD/Saved/Playtests/$account/Terminal"
+    fi
+    mkdir -p "$QUEST_DIR"
 elif [[ "${1:-}" == --journey ]]; then
     case "${2:-Pond}" in
         Pond|Return|Entrance|Escape|Trail|Room|Handoff) ;;
