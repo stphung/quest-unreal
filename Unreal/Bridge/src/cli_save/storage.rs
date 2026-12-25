@@ -186,6 +186,19 @@ impl Folder {
         self.dir.remove_file(name)
     }
 
+    /// Only an empty folder.
+    pub fn remove_dir(&self, name: &OsStr) -> io::Result<()> {
+        self.dir.remove_dir(name)
+    }
+
+    /// Move a whole folder. Fails if anything already has the new name.
+    pub fn move_to(&self, name: &OsStr, to: &Self, new: &OsStr) -> io::Result<()> {
+        self.dir.move_new(name, &to.dir, new)?;
+        self.dir.sync();
+        to.dir.sync();
+        Ok(())
+    }
+
     pub(super) fn json_names(&self, profile: bool) -> Result<Vec<OsString>, String> {
         let mut names = Vec::new();
         let error = "Cannot list the CLI save folder.";
@@ -361,11 +374,15 @@ impl<'a> Staging<'a> {
     }
 
     pub fn install(&self, name: &str, replace: bool) -> io::Result<()> {
+        self.install_in(name, self.root, replace)
+    }
+
+    pub fn install_in(&self, name: &str, to: &Folder, replace: bool) -> io::Result<()> {
         let name = name.as_ref();
         if replace {
-            self.directory.replace(name, &self.root.dir)
+            self.directory.replace(name, &to.dir)
         } else {
-            self.directory.move_new(name, &self.root.dir, name)
+            self.directory.move_new(name, &to.dir, name)
         }
     }
 

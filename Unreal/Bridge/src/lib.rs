@@ -401,7 +401,7 @@ impl Session {
             "next":zone.subzones.get(sub.id as usize).map(|next|next.name).unwrap_or(""),
             "sceneColor":u32::from_be_bytes([0,r,g,b]),"fish":fish,"catches":catches,"dungeon":dungeon,"panel":panel,
             "archetype":e.map(|v|format!("{:?}",quest::enemy_sprites::get_archetype_for_enemy(&v.name,zone.id))).unwrap_or_default(),
-            "saveWarning":self.ui.profiles.save_warning,
+            "saveWarning":self.save_warning(),
             "resumed":resumed,"quit":self.ui.quit,"actions":actions.join("     "),"realtime":quest::main_helpers::scene::is_realtime_minigame(s),
             "frameMs":quest::core::constants::REALTIME_FRAME_MS,"description":sub.description,
             "strike": strike, "hurt": hurt, "critical": crit, "reward": award, "notice": notice.trim(), "landed":landed,

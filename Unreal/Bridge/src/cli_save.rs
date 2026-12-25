@@ -4,12 +4,14 @@
 //! session, or invokes the CLI's "create on open" manager on the source.
 //! Only confirmed, verified copies are visible to the profile selector.
 //! The sole transformation is a disclosed name conflict in a legacy save.
+mod cloud;
 mod legacy;
 mod storage;
 #[cfg(test)]
 mod tests;
 mod validation;
 mod writable;
+pub(crate) use cloud::{terminal_folder, Arrival, Cloud, DAMAGED, UNSENT};
 pub(crate) use writable::{
     configured_source, peek_heroes, prepare_root, read_marker, remember, Writable,
 };
@@ -17,6 +19,7 @@ pub(crate) use writable::{
 use quest::character::manager::CharacterManager;
 use serde_json::{json, Value};
 use std::{
+    cell::Cell,
     collections::HashSet,
     ffi::{OsStr, OsString},
     fs, io,
@@ -38,6 +41,20 @@ const FOLDER_LIMIT: u64 = 64 * 1024 * 1024;
 const CHANGED: &str = "CLI saves changed. Close Quest and preview them again.";
 const FAILED: &str = "Could not create a private Unreal copy. Check free space and permissions.";
 const VERIFY: &str = "The new copy failed verification. No account was imported.";
+
+// Every change to a live account counts here, so that Steam's copy can't miss
+// one. A session stays on one thread.
+thread_local! {
+    static WRITES: Cell<u64> = const { Cell::new(0) };
+}
+
+fn writes() -> u64 {
+    WRITES.get()
+}
+
+fn wrote() {
+    WRITES.set(WRITES.get() + 1);
+}
 
 #[derive(PartialEq, Eq)]
 struct Save {
@@ -360,6 +377,7 @@ impl Snapshot {
         let name = format!("import-{ticks}");
         writable::protect_terminal(&root.path)?;
         stage.finish(&name).map_err(|_| FAILED)?;
+        wrote();
         Ok(name)
     }
 }
