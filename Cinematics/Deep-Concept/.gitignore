@@ -1,0 +1,6 @@
+*
+!.gitignore
+!/shots/
+!*.py
+!*.sh
+!*.md
