@@ -28,11 +28,11 @@ ROOT = TOOLS.parent
 CACHE = ROOT / "Saved/SourceBuild"
 ART = Path("Saved/SourceBuild/Art")
 MANIFEST = CACHE / "manifest.json"
-SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke", "M_Flame",
+SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke", "M_Flame", "M_Magma",
             "T_Fieldwork", "T_Sunbreak", "T_Armory")
 PAINT = {"paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
 MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py",
-             "coating.ush", "breeze.ush", "light.ush", "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
+             "coating.ush", "breeze.ush", "light.ush", "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush", "magma.ush")
 ARMORY = ("Traveler.cpp", "Tailor.cpp", "MeadowMesh.h", "Physique.h", "Armory.h", "Bestiary.h", "Meadow.cpp")
 BLENDER, ENGINE, EDITOR, COMPILER = host.BLENDER, host.ENGINE, host.EDITOR, host.COMPILER
 FORMAT = 1

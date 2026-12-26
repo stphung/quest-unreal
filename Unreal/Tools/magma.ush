@@ -1,0 +1,158 @@
+// Rock, from cold stone to running lava. Coord.y says when the heat arrives,
+// against Reach. Gain.x is how hot this place gets: 0 is stone, .5 glows in
+// its cracks and 1 is open lava. Flow is the way that lava runs, in cm/s.
+struct Stone
+{
+    float hash(float3 p)
+    {
+        p = frac(p * .1031);
+        p += dot(p, p.zyx + 31.32);
+        return frac((p.x + p.y) * p.z);
+    }
+    // Value noise, with its slope in yzw.
+    float4 slope(float3 x)
+    {
+        float3 i = floor(x), w = frac(x);
+        float3 u = w * w * w * (w * (w * 6. - 15.) + 10.), du = 30. * w * w * (w * (w - 2.) + 1.);
+        float a = hash(i), b = hash(i + float3(1, 0, 0)), c = hash(i + float3(0, 1, 0)), d = hash(i + float3(1, 1, 0)),
+              e = hash(i + float3(0, 0, 1)), f = hash(i + float3(1, 0, 1)), g = hash(i + float3(0, 1, 1)), h = hash(i + float3(1, 1, 1));
+        float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + g, k6 = a - b - e + f, k7 = -a + b + c - d + e - f - g + h;
+        return float4(2. * (a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z) - 1.,
+                      2. * du * float3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y));
+    }
+    float soft(float3 x) { return slope(x).x; }
+    // Plates that drift on lava. Bright in the seams between them.
+    float seams(float3 x)
+    {
+        float3 bend = float3(soft(x * .7 + 3.1), soft(x * .7 + 11.7), soft(x * .7 + 23.9));
+        x += bend * .55;
+        float a = 1. - abs(soft(x)), b = 1. - abs(soft(x * 2.17 + 5.3)), c = 1. - abs(soft(x * 4.6 + 9.1));
+        return .60 * pow(a, 7.) + .30 * pow(b, 6.) + .16 * pow(c, 4.);
+    }
+    // The colours of hot rock, from the first dull red to white.
+    float3 ember(float t)
+    {
+        float3 c = lerp(float3(.0, .0, .0), float3(.42, .012, .001), smoothstep(0., .28, t));
+        c = lerp(c, float3(2.3, .22, .012), smoothstep(.22, .52, t));
+        c = lerp(c, float3(5.2, 1.35, .09), smoothstep(.48, .78, t));
+        return lerp(c, float3(9., 4.1, .8), smoothstep(.78, 1.15, t));
+    }
+    float3 three(float3 p) { return float3(hash(p), hash(p + 19.7), hash(p + 47.3)); }
+    // Rock breaks along flat faces. Gives the lean of the face at this place,
+    // and in w how close the next one is.
+    float4 facet(float3 x)
+    {
+        float3 base = floor(x - .5);
+        float best = 9., next = 9.;
+        float3 who = 0.;
+        [unroll] for (int k = 0; k < 8; ++k)
+        {
+            float3 cell = base + float3(k & 1, (k >> 1) & 1, k >> 2);
+            float3 off = abs(cell + .15 + .7 * three(cell) - x);
+            float far = .6 * max(off.x, max(off.y, off.z)) + .4 * length(off);
+            if (far < best) { next = best; best = far; who = cell; }
+            else next = min(next, far);
+        }
+        return float4(three(who + 71.) - .5, next - best);
+    }
+} stone;
+float3 rest = Place;
+float size = max(length(ddx(rest)), length(ddy(rest)));
+// Heat arrives with a bright edge and settles.
+float since = Reach - Coord.y;
+float came = smoothstep(0., 1., since);
+float edge = came * exp(-max(since, 0.) * .55);
+float heat = saturate(Gain.x) * came * Heat;
+
+// Cold stone first: grain, pits and beds that lie almost level.
+float3 slope = 0.;
+float rise = 0., amp = 1.;
+float3 q = rest * .021;
+[unroll] for (int k = 0; k < 4; ++k)
+{
+    // Leave out what is finer than a pixel.
+    float seen = saturate(1.6 - size * .021 * pow(2.13, k) * 1.4);
+    if (seen > 0.)
+    {
+        float4 n = stone.slope(q + k * 7.3);
+        rise += amp * seen * n.x;
+        slope += amp * seen * n.yzw * .021 * pow(2.13, k);
+    }
+    q *= 2.13;
+    amp *= .56;
+}
+float3 warped = rest + 9. * float3(stone.soft(rest * .03), stone.soft(rest * .03 + 8.1), stone.soft(rest * .03 + 15.7));
+float clear1 = saturate(1.5 - size * .10), clear2 = saturate(1.5 - size * .33);
+float chip = 0.;
+[branch] if (clear1 > 0.)
+{
+    float4 face = stone.facet(warped * float3(.030, .030, .045));
+    slope += face.xyz * .44 * clear1;
+    chip = exp(-face.w * 18.) * clear1;
+}
+[branch] if (clear2 > 0.)
+{
+    float4 face = stone.facet(warped * float3(.105, .105, .16) + 5.);
+    slope += face.xyz * .28 * clear2;
+    chip += .4 * exp(-face.w * 13.) * clear2;
+}
+// Only here and there does a face stand open.
+chip *= smoothstep(-.10, .65, stone.soft(rest * .011 + 31.)) * .85;
+float bed = stone.soft(float3(rest.xy * .0016, rest.z * .031) + 40.);
+float broad = stone.soft(rest * .0034 + 9.);
+float pits = smoothstep(.25, .75, stone.soft(rest * .13 + 2.7)) * saturate(1.4 - size * .5);
+float3 albedo = Dye.rgb * (1. + .20 * rise + .14 * bed + .20 * broad - .16 * pits - .42 * saturate(chip));
+// Warm where it was broken last and cool in the hollows.
+albedo *= lerp(float3(.86, .94, 1.10), float3(1.12, 1.01, .88), saturate(.5 + .5 * rise + .35 * broad));
+float rough = saturate(Coord.x + .10 * rise - .10 * bed);
+
+// Then the heat under it.
+float3 glow = 0.;
+if (heat > .012)
+{
+    float seam, crust, wave;
+    float3 at = rest * .0125;
+    [branch] if (heat > .56)
+    {
+        // Two looks of the same stream take turns, so that it never stretches.
+        float turn = Seconds * .16;
+        float a = frac(turn), b = frac(turn + .5), mixed = abs(a * 2. - 1.);
+        float3 way = Flow * .0125 / .16;
+        float pace = .75 + .5 * stone.soft(rest * .004 + 17.);
+        float3 first = at - way * a * pace + floor(turn) * 3.7, second = at - way * b * pace + floor(turn + .5) * 3.7 + 13.;
+        seam = lerp(stone.seams(first * .8), stone.seams(second * .8), mixed);
+        crust = lerp(stone.soft(first * .42), stone.soft(second * .42), mixed);
+        wave = crust;
+    }
+    else
+    {
+        seam = stone.seams(at * .62);
+        crust = stone.soft(at * .3 + 4.);
+        wave = .35 * sin(Seconds * 1.1 + 5. * crust);
+    }
+    float open = smoothstep(.55, 1., heat);
+    // Cracks glow from inside. Open lava shows through a skin that cools.
+    float cracks = smoothstep(.74 - .46 * heat, 1.0 - .34 * heat, seam) * smoothstep(.0, .3, heat);
+    float skin = saturate(.16 + .95 * seam + .26 * crust + max(0., heat - 1.));
+    float temperature = lerp(cracks * (.42 + .58 * heat) * (1. + .10 * wave), skin * (.52 + .52 * heat), open);
+    temperature += edge * .5 * saturate(Gain.x * 1.6) * lerp(cracks, 1., .22);
+    // What lies next to a crack is hot as well.
+    float near = smoothstep(.40, .9, seam) * heat * (1. - open);
+    glow = (stone.ember(temperature) + near * float3(.34, .035, .004)) * Power;
+    // Fire of another colour, as bright as this one.
+    glow = lerp(glow, Tint * dot(glow, float3(.30, .55, .15)), Tinted);
+    albedo = lerp(albedo, albedo * float3(.42, .34, .32), saturate(near + open));
+    rough = lerp(rough, .62, open);
+    slope *= 1. - .6 * open;
+    slope += open * .010 * (seam - .4);
+}
+// Turn the slope of the grain into a normal.
+float3 n = normalize(Parameters.TangentToWorld[2]);
+float bump = 1.5 * saturate(1.5 - size * .22);
+float3 lean = slope - n * dot(slope, n);
+float3 turned = normalize(n - lean * bump);
+ReliefNormal = normalize(mul(Parameters.TangentToWorld, turned));
+Cavity = saturate(.84 + .28 * rise + .1 * bed - .4 * saturate(chip));
+Rough = clamp(rough, .22, .98);
+Emit = glow;
+return saturate(albedo);

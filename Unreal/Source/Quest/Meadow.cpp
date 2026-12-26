@@ -1109,16 +1109,16 @@ void AMeadowHUD::Pose()
                          Rest * (-3.8 + 1.2 * Breath - .31 * Lift + 6 * Follow);
     // A shorter arm bends lower to set the bucket down and to lift it.
     const FVector Deeper = FVector(-24, 18, -42) * Near * Stooping;
-    const FVector Base = Deeper + FVector(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift,
+    const FVector Base = Deeper + FVector(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single + (Acting ? Staged->Sway : 0.), -131 + Shift,
                        -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger - 40 * Stooping +
-                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow));
+                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow) - (Acting ? Staged->Crouch : 0.));
 
     // Keep the eyes on the target as the chest turns through the cut.
     // The loaded side of the ribcage counter-rotates against the leading leg.
     const double Tilt = 16 * Share + 6 * Single + 20 * Stooping + FMath::Lerp(FMath::Lerp(K.Lean + Action.Lean, 3.2, Walk), 2.8 - Lift * .54 + Follow * 4, Grip) +
                         .65 * Idle - 7 * Flinch + 12. * Wound + 4. * Stagger + (Acting ? Staged->Lean : 0.);
     const double Twist = -16 * Stooping + 19 * TurnLead * (1 - Share) - 9 * Single + 9 * Glance + FMath::Lerp(
-        FMath::Lerp(K.Twist + 6 * Action.Coil - 10 * Action.Drive, 7. - 10 * Step, Walk), 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip);
+        FMath::Lerp(K.Twist + 6 * Action.Coil - 10 * Action.Drive, 7. - 10 * Step, Walk), 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip) + (Acting ? Staged->Twist : 0.);
     const double ActionWeight = (1 - Walk) * (1 - Grip);
     const FQuat Fold = FRotator(0, 0, Action.Hinge * ActionWeight).Quaternion();
     const FQuat Chest = Fold *
@@ -1176,7 +1176,7 @@ void AMeadowHUD::Pose()
             return Motion(BlinkPhase, At, At + .052) * (1. - Motion(BlinkPhase, At + .089, At + .188));
         };
         const double Closing = FMath::Max3(Lid(1.36), Lid(6.08), Lid(9.39));
-        const double Blink = FMath::Max(Closing * (1. - Bind), .92 * Flinch);
+        const double Blink = FMath::Max3(Closing * (1. - Bind), .92 * Flinch, Acting ? Staged->Squint : 0.);
         const double Gaze = .35 * sin(Clock * 1.69) * (1. - FollowFoe) - .16 * FollowFoe;
         const double Down = FMath::Clamp(-.016 * Nod - .18 * Grip - .06 * Tension, -.21, .21);
         const double Exhale = FMath::Clamp(.16 + .14 * Breath + .62 * Bind + .77 * Flinch, 0., 1.);
@@ -1227,6 +1227,9 @@ void AMeadowHUD::Pose()
                          Height + 6 * LoadTurn - Deeper.Z);
     const FVector PailGrip = FMath::Lerp(AtSide, Foot + Bucket.Handle() - Base, Bucket.Rest);
     Target = FMath::Lerp(Target, PailGrip, Bucket.Weight);
+    // The arm on the light side goes up when the hips give way to the other.
+    const double Spread = Acting ? Staged->Spread : 0., Balance = Acting ? 1.6 * Staged->Sway : 0.;
+    Target = FMath::Lerp(Target, Limbs.Hand(FVector(-80, 20, 119 + Balance), true), Spread);
     const double Blade = FMath::Lerp(FMath::Lerp(K.Blade + 1.2 * Idle * (1 - Bind), 105 + 4 * ArmPhase, Carrying),
                                      (Spear ? 109. : Great ? 115. : 122.) + 3 * Step, Wound);
     const double CarryAngle = FMath::Lerp(Blade, 118., Motion(Holster, 0, .7));
@@ -1351,6 +1354,7 @@ void AMeadowHUD::Pose()
                          .Quaternion();
     if (Poised)
         LeftWrist = FRotator(-30, 70, -80).Quaternion();
+    Free = FMath::Lerp(Free, Base + Limbs.Hand(FVector(80, 24, 122 - Balance), false), Spread);
     if (Acting && Staged->Reach > 0.)
     {
         // A palm laid on something in the scene, in the hero's own space.

@@ -197,6 +197,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<class ACameraActor> FilmCamera;
     UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FilmParts;
     UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> FilmLamps;
+    UPROPERTY() TArray<TObjectPtr<class UPoseableMeshComponent>> FilmCast;
     // A film changes these while nothing on the set may be wearing them.
     UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> FilmCoats;
     UPROPERTY() TObjectPtr<class UAudioComponent> FilmSound;
@@ -204,6 +205,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UMaterialInterface> TrailSurface;
     UPROPERTY() TObjectPtr<UMaterialInterface> SmokeSurface;
     UPROPERTY() TObjectPtr<UMaterialInterface> FlameSurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> MagmaSurface;
     const Cinema::Billing *FilmDue();
     TArray<const Cinema::Billing *> PastScenes() const;
     bool TakeReel(const FString &KeyName);

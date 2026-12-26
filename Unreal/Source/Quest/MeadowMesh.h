@@ -577,6 +577,45 @@ class Mesh
             }
     }
 
+    // The same faces, sorted into squares of the ground. Large scenery in one
+    // piece is drawn whole for every light, even where nobody looks.
+    TArray<Mesh> Tiles(double Side) const
+    {
+        TArray<Mesh> Parts;
+        TArray<TMap<int32, int32>> Known;
+        TMap<FIntPoint, int32> Squares;
+        for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+        {
+            const V Middle = (Points[Indices[I]] + Points[Indices[I + 1]] + Points[Indices[I + 2]]) / 3.;
+            const FIntPoint At(FMath::FloorToInt(Middle.X / Side), FMath::FloorToInt(Middle.Y / Side));
+            int32 *Square = Squares.Find(At);
+            if (!Square)
+            {
+                Square = &Squares.Add(At, Parts.Emplace(Detailed));
+                Known.AddDefaulted();
+            }
+            Mesh &Part = Parts[*Square];
+            for (int32 K = I; K < I + 3; ++K)
+            {
+                const int32 Old = Indices[K];
+                int32 *New = Known[*Square].Find(Old);
+                if (!New)
+                {
+                    New = &Known[*Square].Add(Old, Part.Points.Add(Points[Old]));
+                    Part.Normals.Add(Normals[Old]);
+                    Part.Surface.Add(Surface[Old]);
+                    Part.Emission.Add(Emission[Old]);
+                    Part.LocalXY.Add(LocalXY[Old]);
+                    Part.LocalZ.Add(LocalZ[Old]);
+                    Part.Colors.Add(Colors[Old]);
+                    Part.Tangents.Add(Tangents[Old]);
+                }
+                Part.Indices.Add(*New);
+            }
+        }
+        return Parts;
+    }
+
     void Apply(UProceduralMeshComponent *Component, UMaterialInterface *Material)
     {
         Component->CreateMeshSection(0, Points, Indices, Normals, Surface, Emission, LocalXY, LocalZ, Colors,

@@ -6,6 +6,7 @@
 
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
+class UPoseableMeshComponent;
 class UProceduralMeshComponent;
 
 // The biggest moments of Act I play as short scenes on a set of their own,
@@ -50,6 +51,11 @@ struct Actor
     double Reach = 0.;             // How far the left palm has gone to this place.
     V Palm = V::ZeroVector;
     FRotator Wrist = FRotator::ZeroRotator;
+    double Crouch = 0.;            // Lower on bent knees, in cm.
+    double Sway = 0., Twist = 0.;  // Hips over the left foot in cm, and shoulders to the right in degrees.
+    double Spread = 0.;            // Both arms out from the body, to keep the balance.
+    double Squint = 0.;            // One closes the eyes.
+    V Gust = V::ZeroVector;        // More wind for the cloak and the hair than the open road has.
 };
 
 struct Mood
@@ -74,6 +80,12 @@ struct Shot
     int Cut = 0;      // A new number is a new angle, with nothing carried over.
 };
 
+// Who plays in it.
+struct Role
+{
+    Meadow::Outfit Now; // What the hero wears, and with it the body.
+};
+
 struct Caption
 {
     double From, To;
@@ -92,19 +104,25 @@ struct Set
         Smoke,  // Puffs of smoke and dust, lit from one side.
         Flame,  // Fire on cards that face the camera.
         Vision, // A thing that is only imagined, with a look of its own.
-        Trail   // A line of light that runs from one end to the other.
+        Trail,  // A line of light that runs from one end to the other.
+        Magma   // Rock that can glow in its cracks or run as lava. See Heated in Depths.h.
     };
     // Places are measured from the middle of the set.
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
-    // Only for a part that was painted as a vision, a trail or a flame.
+    // Only for a part that was painted as a vision, a trail, a flame or magma.
     TFunction<UMaterialInstanceDynamic *(UProceduralMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
+    // Someone other than the hero, by the name of the model. Player in Depths.h moves them.
+    TFunction<UPoseableMeshComponent *(const TCHAR *Name)> Figure;
 };
 
 class Film
 {
   public:
     virtual ~Film() = default;
+    // Comes first of all, for a scene that sets a hand, a look or a camera by
+    // the measures of the hero. See Physique.h.
+    virtual void Cast(const Role &) {}
     // Runs beside the game on another thread. Touch nothing but own data.
     virtual void Draft() = 0;
     // The picture is dark while the finished pieces go onto the set.

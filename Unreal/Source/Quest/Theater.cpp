@@ -11,8 +11,10 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/Canvas.h"
+#include "Engine/SkeletalMesh.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
@@ -58,6 +60,9 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
     if (!FilmBill)
         return;
     Film = FilmBill->Make();
+    Cinema::Role Hero;
+    Hero.Now = Appearance.Get(Hero.Now);
+    Film->Cast(Hero);
     FilmEncore = Encore;
     FilmCard &= !Encore;
     FilmAt = 0.;
@@ -93,7 +98,7 @@ void AMeadowHUD::TickFilm(float Dt)
         StrikeFilm();
     if (!Order.Name.IsEmpty() && !Film)
         OpenFilm(Order.Name, true);
-    else if (!Order.Name.IsEmpty() && Order.Hold >= 0.)
+    else if (!Order.Name.IsEmpty() && Order.Hold >= 0. && Screening != EScreening::Building && Screening != EScreening::Dimming)
         FilmAt = Order.Hold, Screening = EScreening::Rolling;
     Order.Name.Reset();
 #endif
@@ -247,6 +252,7 @@ void AMeadowHUD::RaiseFilm()
         TrailSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Trail.M_Trail"));
         FlameSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Flame.M_Flame"));
         SmokeSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
+        MagmaSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Magma.M_Magma"));
     }
     using namespace Cinema;
     Set Stock;
@@ -257,9 +263,9 @@ void AMeadowHUD::RaiseFilm()
                                    : Paint == Set::EPaint::Shade ? ContactShade.Get()
                                    : Paint == Set::EPaint::Smoke ? SmokeSurface.Get()
                                                                  : Surface.Get();
-        if (Paint == Set::EPaint::Vision || Paint == Set::EPaint::Trail || Paint == Set::EPaint::Flame)
+        if (Paint == Set::EPaint::Vision || Paint == Set::EPaint::Trail || Paint == Set::EPaint::Flame || Paint == Set::EPaint::Magma)
         {
-            auto *Own = UMaterialInstanceDynamic::Create(Paint == Set::EPaint::Vision ? VisionSurface : Paint == Set::EPaint::Trail ? TrailSurface : FlameSurface, this);
+            auto *Own = UMaterialInstanceDynamic::Create(Paint == Set::EPaint::Vision ? VisionSurface : Paint == Set::EPaint::Trail ? TrailSurface : Paint == Set::EPaint::Flame ? FlameSurface : MagmaSurface, this);
             const V Home = Cinema::District + Place.GetLocation();
             Own->SetVectorParameterValue(TEXT("Origin"), FLinearColor(Home.X, Home.Y, Home.Z));
             Coat = Own;
@@ -284,6 +290,20 @@ void AMeadowHUD::RaiseFilm()
         Lamp->RegisterComponent();
         FilmLamps.Add(Lamp);
         return Lamp;
+    };
+    Stock.Figure = [this](const TCHAR *Name) {
+        auto *Rig = NewObject<UPoseableMeshComponent>(Stage);
+        Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        // The hero's own lights fall on everybody who is made like a hero.
+        Rig->SetLightingChannels(true, true, false);
+        Rig->SetCastShadow(true);
+        Rig->SetCastContactShadow(true);
+        Rig->SetSkinnedAssetAndUpdate(LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Figures/%s.%s"), Name, Name)));
+        Rig->SetMaterial(0, Surface);
+        Rig->SetWorldLocation(Cinema::District);
+        Rig->RegisterComponent();
+        FilmCast.Add(Rig);
+        return Rig;
     };
     Film->Raise(Stock);
     // Light belongs to the place that the camera is in. Keep what was there.
@@ -384,8 +404,11 @@ void AMeadowHUD::StrikeFilm()
         Part->DestroyComponent();
     for (auto &Lamp : FilmLamps)
         Lamp->DestroyComponent();
+    for (auto &Rig : FilmCast)
+        Rig->DestroyComponent();
     FilmParts.Reset();
     FilmLamps.Reset();
+    FilmCast.Reset();
     FilmCoats.Reset();
     Film.Reset();
     Staged.Reset();
@@ -460,7 +483,7 @@ void AMeadowHUD::DrawFilm()
                 B.Gem({X + S * (32 + Wide), Y + 68}, 4, 6, A(Trials::Sun, Lit));
             }
             B.Gem({X, Y + 68}, 9, 13, A(Trials::Sun, Lit));
-            B.Text(Film->Title(), X, Y, 86, A(Dye(0xffe3a6), Lit), true, true, 900, 150 - int(60 * Lit));
+            B.Text(Film->Title(), X, Y, 86, A(Dye(0xffe3a6), Lit), true, true, 680, 150 - int(60 * Lit));
         }
     };
     if (Card)
