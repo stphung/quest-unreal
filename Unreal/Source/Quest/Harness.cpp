@@ -6,8 +6,9 @@ namespace
 {
 const V Up(0, 0, 1), Out(-1, 0, 0), Ahead(0, 1, 0);
 constexpr double Pi = UE_DOUBLE_PI, Turn = 2. * Pi;
-const Finish Black(0x172236, .59, .61), Blued(0x304766, .41, .76), Bright(0xb7d0dc, .32, .84),
-    Brass(0xc48b49, .39, .76), Hide(0x522b20, .82), Thread(0xd4ab74, .91), Quilt(0x323a4b, .94);
+const Finish Black(Grain::Steel, 0x172236, .43f), Blued(Grain::Steel, 0x304766, .32f),
+    Bright(Grain::Steel, 0xb7d0dc), Brass(Grain::Gold, 0xc48b49, .31f),
+    Hide(Grain::Leather, 0x522b20), Thread(Grain::Linen, 0xd4ab74), Quilt(Grain::Linen, 0x323a4b);
 
 int Grade(const Piece &Part)
 {

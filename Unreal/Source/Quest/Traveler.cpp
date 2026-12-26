@@ -12,11 +12,11 @@ namespace
 {
 // Broad surfaces share Rowan's road-worn palette. Rarity is carried by
 // small cabochons and inlays, leaving the silhouette to describe the item.
-const Finish Ink(0x181723, .93), Wool(0x394e65, .96), Leather(0x7f4028, .79), Rawhide(0xbe7f48, .77),
-    Hide(0x4b251d, .84), Flax(0xcdad79, .94), Coat(0x263e59, .96), Wine(0xbf202a, .94), Under(0x541928, .94),
-    Steel(0x7191ac, .56, .46), BlueSteel(0x263c5a, .61, .43), Silver(0xc3dce7, .43, .57, .07),
-    Bronze(0xad7037, .54, .45), Gilt(0xe2a046, .47, .53, .105), Teal(0x35757b, .59, .42),
-    Midnight(0x1b2543, .56, .46), Frost(0xd1e3ec, .51, .37, .12), Storm(0x48deee, .33, .22, 1.28);
+const Finish Ink(Grain::Linen, 0x181723), Wool(Grain::Linen, 0x394e65), Leather(Grain::Leather, 0x7f4028), Rawhide(Grain::Leather, 0xbe7f48),
+    Hide(Grain::Leather, 0x4b251d), Flax(Grain::Linen, 0xcdad79), Coat(Grain::Linen, 0x263e59), Wine(Grain::Linen, 0xbf202a), Under(Grain::Linen, 0x541928),
+    Steel(Grain::Steel, 0x7191ac), BlueSteel(Grain::Steel, 0x263c5a, .35f), Silver(Grain::Steel, 0xc3dce7),
+    Bronze(Grain::Gold, 0xad7037, .34f), Gilt(Grain::Gold, 0xe2a046), Teal(Grain::Steel, 0x35757b, .35f),
+    Midnight(Grain::Steel, 0x1b2543, .35f), Frost(Grain::Steel, 0xd1e3ec), Storm(0x48deee, .33, .22, 1.28);
 const V Up(0, 0, 1), Front(-1, 0, 0), Forward(0, 1, 0);
 
 bool Masterwork(const Piece &Part)
@@ -34,7 +34,7 @@ Finish Binding(const Piece &Part)
     if (Part.Rarity == TEXT("Magic"))
         return Silver;
     if (Part.Rarity == TEXT("Epic"))
-        return Finish(0xc29e76, .49, .51);
+        return Finish(Grain::Gold, 0xc29e76, .28f);
     return Part.Worn() ? Gilt : Bronze;
 }
 Finish Stone(const Piece &Part)
@@ -122,7 +122,7 @@ void Ashwood(Mesh &M, V A, V B, double R0, double R1, Finish Stain)
         const V N = Forward * cos(Angle) + Side * sin(Angle);
         const double R = FMath::Lerp(R0, R1, T) * (.983 + .011 * Fibre);
         const double Burnish = .8 + .14 * Fibre + .22 * sin(UE_DOUBLE_PI * T);
-        return Mesh::PatchSample{FMath::Lerp(A, B, T) + N * R, N, Stain.Shade(Burnish)};
+        return Mesh::PatchSample{FMath::Lerp(A, B, T) + N * R, N, Stain.As(Grain::Wood).Shade(Burnish)};
     });
 }
 
@@ -981,7 +981,7 @@ void Circlet(Mesh &M, const Piece &Helmet)
 {
     const bool High = Masterwork(Helmet);
     const Finish Edge = High ? Frost : Gilt.Shade(1.35);
-    const Finish Fillet(0xc27c32, .5, .49);
+    const Finish Fillet(Grain::Gold, 0xc27c32);
     auto BandPoint = [](double A, double T) {
         const double Wave = 2.44 * cos(2. * A) - 1.52 * cos(4 * A);
         const double D = 1.11 * sin(T * UE_DOUBLE_PI) + .42 * sin(3 * T * UE_DOUBLE_PI);
@@ -1263,7 +1263,7 @@ Finish MantleDye(const Piece &Armor, int I, int J, double Fold)
 {
     const bool Divine = Armor.Is(TEXT("Asprika")), Worn = Armor.Worn();
     const bool Fine = Ornate(Armor), High = Masterwork(Armor);
-    const Finish Dye = !Worn ? Under.Shade(1.9) : Divine ? Finish(0x9d1728, .92) : Wine;
+    const Finish Dye = !Worn ? Under.Shade(1.9) : Divine ? Finish(Grain::Linen, 0x9d1728) : Wine;
     const Finish Edge = Fine ? Gilt : Rawhide.Shade(.67);
     // Weave the trim directly into the train. The upper and lower courses
     // of the divine embroidery form a broken lozenge between the bindings.
@@ -1361,9 +1361,9 @@ namespace Forge
 {
 // These finishes stay cool in daylight. A dark step beneath the lip lets
 // the cutting edge read against pale sky as well as a crypt wall.
-const Finish Temper(0x435e7b, .58, .51), Flat(0x88aac5, .54, .49),
-    Polish(0xc0d9e3, .48, .52, .054), Oxide(0x182842, .67, .37),
-    Brass(0xba793a, .56, .47), Saddle(0x723421, .81);
+const Finish Temper(Grain::Steel, 0x435e7b, .35f), Flat(Grain::Steel, 0x88aac5),
+    Polish(Grain::Steel, 0xc0d9e3), Oxide(Grain::Steel, 0x182842, .35f),
+    Brass(Grain::Gold, 0xba793a, .34f), Saddle(Grain::Leather, 0x723421);
 
 struct Course
 {
@@ -1907,7 +1907,7 @@ void Blade(Mesh &M, const Piece &Weapon)
 void Scales(Mesh &M, V P, bool Shoulder, Finish Lip)
 {
     const double H = Shoulder ? 10.1 : 8.85;
-    const Finish Glaze(0x48948b, .59, .34), Turn(0x91c0ac, .55, .41);
+    const Finish Glaze(Grain::Steel, 0x48948b, .34f), Turn(Grain::Steel, 0x91c0ac, .31f);
     for (int J = 0; J < 3; ++J)
     {
         const double W = Shoulder ? H : J == 1 ? 7.32 : 7.56 + J * 1.1;
@@ -2895,12 +2895,12 @@ void FlatMantle(Mesh &M, const Piece &Armor)
         const double S = 1. - I / 28., T = CapePattern::Down(J);
         // Only the wash of age. The light finds the folds.
         const double Wash = .80 + .15 * T + .035 * sin(S * 9. + 3. * T);
-        return Mesh::PatchSample{V(S * (30. + 34. * T), 0., -145. * Shape.Drop * T), Lit, MantleDye(Armor, I, J, Wash)};
+        return Mesh::PatchSample{V(S * (30. + 34. * T), 0., -145. * Shape.Drop * T), Lit, MantleDye(Armor, I, J, Wash).As(Grain::Linen)};
     });
     for (int K = 0; K < Shape.Silks; ++K)
         M.Patch(CapePattern::SilkColumns, CapePattern::SilkRows, [&](int I, int J) {
             const double U = I / 8., T = J / 38.;
-            return Mesh::PatchSample{V(90. + 10. * U, 0., -115. * T), Lit, SilkDye(Armor, K, I, .92 + .1 * sin(U * UE_DOUBLE_PI))};
+            return Mesh::PatchSample{V(90. + 10. * U, 0., -115. * T), Lit, SilkDye(Armor, K, I, .92 + .1 * sin(U * UE_DOUBLE_PI)).As(Grain::Linen)};
         });
 }
 

@@ -443,6 +443,8 @@ class AMeadowHUD : public AHUD
     void DrawDebug();
     void LookClose();
     TObjectPtr<class ACameraActor> CloseCamera;
+    TObjectPtr<UProceduralMeshComponent> MaterialSwatches;
+    int SamplePage = -1;
     TObjectPtr<AActor> PlaceCamera;
     bool TakeDebug(const FString &KeyName);
 #endif

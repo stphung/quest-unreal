@@ -8,6 +8,7 @@
 namespace Hearth
 {
 using Meadow::Finish;
+using Meadow::Grain;
 using Meadow::Mesh;
 using Meadow::V;
 namespace Terra = Meadow::Terra;
@@ -16,11 +17,11 @@ inline const V Z(0, 0, 1), East(0, 1, 0), South(-1, 0, 0);
 
 namespace Hue
 {
-inline const Finish Plaster(0xe0c69a, .93), Stone(0x978c80, .88), Bluestone(0x747a88, .86), Basalt(0x3d3c52, .8),
-    Grout(0x3c3638, .95), Oak(0x6a4128, .86), Timber(0x8c5a34, .87), Pale(0xb98a54, .88), Straw(0xd9ac56, .95),
-    Gold(0xd99a3c, .4, .66, .05), Copper(0x9a5636, .46, .55, .03), Iron(0x343646, .5, .55), Steel(0x8496a6, .34, .7, .03),
-    Crimson(0xa8382f, .84), Azure(0x3f6d8e, .84), Teal(0x3b8172, .84), Violet(0x62488c, .82), Cream(0xf0deb4, .92),
-    Leafage(0x5d8a3a, .92, 0, .06), Pinewood(0x1d5044, .92), Soil(0x4a3427, .96), Rope(0xb79660, .95);
+inline const Finish Plaster(Grain::Stone, 0xe0c69a), Stone(Grain::Stone, 0x978c80), Bluestone(Grain::Stone, 0x747a88), Basalt(Grain::Stone, 0x3d3c52),
+    Grout(Grain::Stone, 0x3c3638), Oak(Grain::Wood, 0x6a4128), Timber(Grain::Wood, 0x8c5a34), Pale(Grain::Wood, 0xb98a54), Straw(0xd9ac56, .95),
+    Gold(Grain::Gold, 0xd99a3c), Copper(Grain::Gold, 0x9a5636), Iron(Grain::Steel, 0x343646), Steel(Grain::Steel, 0x8496a6),
+    Crimson(Grain::Linen, 0xa8382f), Azure(Grain::Linen, 0x3f6d8e), Teal(Grain::Linen, 0x3b8172), Violet(Grain::Linen, 0x62488c), Cream(Grain::Linen, 0xf0deb4),
+    Leafage(0x5d8a3a, .92, 0, .06), Pinewood(0x1d5044, .92), Soil(0x4a3427, .96), Rope(Grain::Linen, 0xb79660);
 } // namespace Hue
 
 // Repeatable chance from 0 to 1, and an even spread around zero.

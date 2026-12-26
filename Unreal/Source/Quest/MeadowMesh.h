@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "ProceduralMeshComponent.h"
 #include "Bestiary.h"
+#include "Grain.h"
 
 namespace Meadow
 {
@@ -15,11 +16,28 @@ struct Finish
 {
     FLinearColor Color;
     float Roughness, Metal, Glow;
+    Grain Kind = Grain::Painted;
 
     Finish(uint32 RGB, float Rough = .82, float Metallic = 0, float Emission = .035)
         : Color(FLinearColor::FromSRGBColor(FColor(RGB >> 16, RGB >> 8, RGB, 255))), Roughness(Rough),
           Metal(Metallic), Glow(Emission)
     {
+    }
+
+    Finish(Grain Material, uint32 RGB, float Rough = -1, float Metallic = -1, float Emission = 0)
+        : Finish(RGB, Rough < 0 ? Profile(Material).Roughness : Rough,
+                 Metallic < 0 ? Profile(Material).Metal : Metallic, Emission)
+    {
+        Kind = Material;
+    }
+
+    Finish As(Grain Material) const
+    {
+        Finish Copy = *this;
+        Copy.Kind = Material;
+        Copy.Roughness = Profile(Material).Roughness;
+        Copy.Metal = Profile(Material).Metal;
+        return Copy;
     }
 
     Finish Shade(float Factor) const
@@ -49,12 +67,13 @@ class Mesh
         Points.Add(Point);
         Normals.Add(Normal);
         Surface.Emplace(Paint.Roughness, Paint.Metal);
-        // Soft organic surfaces have a subdued, broad highlight. Keep sharp
-        // reflections on bevels and polished metal.
-        Emission.Emplace(Paint.Glow,
+        // UV1.y is a negative tile width for a named material. Positive
+        // values remain the authored specular level on older meshes.
+        const bool Named = Paint.Kind != Grain::Painted;
+        Emission.Emplace(Paint.Glow, Named ? -Profile(Paint.Kind).RepeatCm :
                          FMath::Lerp(.47f, .12f, FMath::Clamp((Paint.Roughness - .38f) * 2.f, 0.f, 1.f)));
         LocalXY.Emplace(Point.X, Point.Y);
-        LocalZ.Emplace(Point.Z, Paint.Glow > .5 ? 0. : (Detailed ? 1. : .56) - .18 * Paint.Metal);
+        LocalZ.Emplace(Point.Z, Named ? 1. : Paint.Glow > .5 ? 0. : (Detailed ? 1. : .56) - .18 * Paint.Metal);
         if (Detailed && Paint.Glow < .5)
         {
             // Paint the cool undersides and the sun-facing edges into the
@@ -66,6 +85,7 @@ class Mesh
             Paint.Color *= 1 + (.26f + .36f * Paint.Metal) * Crest;
         }
         Colors.Add(Paint.Color.ToFColor(false));
+        Colors.Last().A = uint8(Paint.Kind);
         V Tangent, Axis;
         Normal.FindBestAxisVectors(Tangent, Axis);
         Tangents.Emplace(Tangent, false);
@@ -228,6 +248,7 @@ class Mesh
             FLinearColor Dye = Colors[I].ReinterpretAsLinear();
             float Glow = Emission[I].X;
             Change(Points[I], Dye, Glow);
+            Dye.A = Colors[I].A / 255.f;
             Colors[I] = Dye.ToFColor(false);
             Emission[I].X = Glow;
         }
@@ -310,11 +331,15 @@ class Mesh
     };
     template <typename SampleAt> void Patch(int Columns, int Rows, SampleAt Sample)
     {
+        const int Start = Indices.Num();
+        const int First = Points.Num();
+        bool Mixed = false;
         for (int J = 0; J < Rows; ++J)
             for (int I = 0; I < Columns; ++I)
             {
                 const PatchSample S = Sample(I, J);
                 Vertex(S.Position, S.Normal, S.Paint);
+                Mixed |= Colors.Last().A != Colors[First].A;
                 if (I && J)
                 {
                     const int D = Points.Num() - 1, C = D - 1, B = D - Columns, A = B - 1;
@@ -325,6 +350,32 @@ class Mesh
                         Indices.Append({C, D, B});
                 }
             }
+        if (!Mixed)
+            return;
+        // A band of gold bordering steel can share normals and colour,
+        // but never interpolate through unrelated texture slices. Split
+        // just the minority corner at a material boundary.
+        for (int I = Start; I < Indices.Num(); I += 3)
+        {
+            const int A = Indices[I], B = Indices[I + 1], C = Indices[I + 2];
+            const int Use = Colors[B].A == Colors[C].A ? B : A;
+            for (int J = I; J < I + 3; ++J)
+            {
+                const int K = Indices[J];
+                if (Colors[K].A == Colors[Use].A)
+                    continue;
+                Indices[J] = Points.Num();
+                Points.Add(V(Points[K]));
+                Normals.Add(V(Normals[K]));
+                Tangents.Add(FProcMeshTangent(Tangents[K]));
+                Colors.Add(FColor(Colors[K]));
+                Colors.Last().A = Colors[Use].A;
+                Surface.Add(FVector2D(Surface[K]));
+                Emission.Add(FVector2D(Emission[K].X, Emission[Use].Y));
+                LocalXY.Add(FVector2D(LocalXY[K]));
+                LocalZ.Add(FVector2D(LocalZ[K]));
+            }
+        }
     }
 
     // A continuous normal field keeps the folds rounded through the hem.
