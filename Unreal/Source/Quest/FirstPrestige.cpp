@@ -248,8 +248,35 @@ struct Prestige final : Film
         if (Lost(&Outfit::Helmet))
         {
             Set(MoveTemp(Kit.Headgear), FRotator(0., -90. + 34., 0.), V(0., -14., Top + 2.), Pile);
+            // The hand rests on the helmet, not on the feathers above it. They
+            // are thin from some side, and a head is not.
+            const auto Points = Props.Last()->Shape.VerticesSince(0);
             const FBox Box = Bounds(Props.Last()->Shape);
             Crown = V(Box.GetCenter().X - 8., Box.GetCenter().Y, Box.Max.Z);
+            constexpr double Slice = 2.;
+            for (double High = Box.Max.Z; High > Box.GetCenter().Z; High -= Slice)
+            {
+                FBox Round(ForceInit);
+                double Thin = 1e9;
+                for (int Turn = 0; Turn < 12; ++Turn)
+                {
+                    const V Across(cos(Turn * UE_DOUBLE_PI / 12.), sin(Turn * UE_DOUBLE_PI / 12.), 0.);
+                    double Least = 1e9, Most = -1e9;
+                    for (const V &P : Points)
+                        if (P.Z <= High && P.Z > High - Slice)
+                        {
+                            Least = FMath::Min(Least, P | Across);
+                            Most = FMath::Max(Most, P | Across);
+                            Round += P;
+                        }
+                    Thin = FMath::Min(Thin, Most - Least);
+                }
+                if (Thin > 14. && Round.IsValid)
+                {
+                    Crown = V(Round.GetCenter().X - 5., Round.GetCenter().Y, High);
+                    break;
+                }
+            }
         }
         else
             Crown = V(-30., -34., Top + 4.);
@@ -859,7 +886,11 @@ struct Prestige final : Film
             const double S = (T - Pile) / (Night - Pile);
             Cam.Eye = FMath::Lerp(V(44., 252., 122.), V(-14., 226., 114.), Ease(S, -.1, 1.05)) + V(0., 0., Sway * .2);
             Cam.Target = FMath::Lerp(V(-26., 0., 92.), V(-30., -16., 98.), Ease(S, -.1, 1.05));
-            Cam.View = 48.;
+            // Keep the face in the picture. Rowan is broader and taller.
+            const bool Broad = Before.Body == Meadow::Figure::Rowan;
+            Cam.Target.Z += Broad ? 24. : 9.;
+            Cam.Eye.Y += Broad ? 26. : 4.;
+            Cam.View = Broad ? 52. : 50.;
             Cam.Stop = 4.;
         }
         else if (T < Break)

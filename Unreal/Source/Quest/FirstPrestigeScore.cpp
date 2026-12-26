@@ -130,5 +130,8 @@ void NextPrestigeScore(TArray<int16> &Out, double Seconds, double Take, double D
     S.Step(Dawn + .84, .14, -.1, false, 2);
     S.Step(Dawn + 1.38, .14, .1, false, 3);
     S.Finish(Out);
+    // It is heard again and again, so it stays a little under the long film.
+    for (int16 &Sample : Out)
+        Sample = int16(Sample * .5);
 }
 } // namespace Cinema
