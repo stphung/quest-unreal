@@ -179,6 +179,10 @@ void Study(const std::string &Who, const Body &B, const Walk &W, double Rate)
     if (W.Name == "set off and stop")
     {
         // The body goes over the leg that stays, and only then can the other lift.
+        double SideSpeed = 0;
+        for (size_t I = 1; I < All.size(); ++I)
+            SideSpeed = std::max(SideSpeed, std::abs(All[I].P.Body.Sway - All[I - 1].P.Body.Sway) * Rate);
+        Judge(Case, "sideways speed of hips, cm/s", SideSpeed, 0, .55 * B.Leg());
         double Over = 0, Since = -1, Lifts = -1;
         for (const Sample &S : All)
         {

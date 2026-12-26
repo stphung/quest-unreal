@@ -249,8 +249,12 @@ class Walker
                              &Out.Body.ChestYaw, &Out.Body.ChestRoll})
             *Part *= W;
         // The weight goes over the leg that stays before the other can lift.
+        // Count switches to the next landing at lift-off. Keep the same
+        // supporting side until the first weight transfer has finished.
+        if (Jump || Settled)
+            Support = Side_[1].Count > Side_[0].Count ? 1 : -1;
         if (!Fading)
-            Out.Body.Sway += (Side_[1].Count > Side_[0].Count ? 1 : -1) * .34 * std::abs(M.Rest[1].X) * Ease(W, 0, .55) * (1 - Ease(W, .7, 1));
+            Out.Body.Sway += Support * .34 * std::abs(M.Rest[1].X) * Ease(W, 0, .55) * (1 - Ease(W, .65, 1));
         Out.Body.HipRoll += .4 * Bank.At;
         Out.Body.ChestRoll += Bank.At;
         Out.Nod = Nod.At;
@@ -346,6 +350,7 @@ class Walker
     Spot Pace;
     double Turning = 0, Cycles = 0, Walk = 0, Dip = 0;
     Heavy Nod, Bank, Look, Run;
+    double Support = 0;
     double Speed = -1; // In centimeters a second, or below zero before anyone knows.
     bool Known = false, Moving = false, Fading = false, Settled = false;
 

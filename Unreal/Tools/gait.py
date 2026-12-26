@@ -50,7 +50,9 @@ class Frame:
         self.bend = {key: number.get(key + "Bend", 0.) for key in ("Lead", "Rear")}
         # Recordings from before the study don't say how the boots are cut. These are the broad ones.
         self.boot = tuple(number.get(name, usual) for name, usual in (("Heel", 10.), ("Ball", 16.), ("Toe", 33.), ("Sole", 13.)))
-        self.close = .25 if "Sole" in number else .8 # How near the ground counts as on it.
+        # Positions are recorded to .001 cm and boot dimensions to .01 cm.
+        # A heel even a millimetre up is still moving into contact.
+        self.close = .01
         for name in number:
             if name.endswith(".x"):
                 self.point[name[:-2]] = [number[f"{name[:-2]}.{axis}"] for axis in "xyz"]
@@ -167,34 +169,34 @@ def measure(frames):
     out["legs apart"] = max(abs(sum(r["Lead"][n] for r in rows if abs(r["Lead"]["share"] - s) < .04) / max(1, sum(1 for r in rows if abs(r["Lead"]["share"] - s) < .04))
                                 - sum(r["Rear"][n] for r in rows if abs(r["Rear"]["share"] - s) < .04) / max(1, sum(1 for r in rows if abs(r["Rear"]["share"] - s) < .04)))
                             for n in ("knee",) for s in (.1, .3, .7))
-    slide, deep, both = 0., 0., 0
-    for before, now in zip(rows, rows[1:]):
+    deep, both = 0., 0
+    for now in rows:
         down = 0
         for key in ("Lead", "Rear"):
             deep = min(deep, now[key]["low"])
             down += now[key]["down"]
         both += down == 2
-    out["deepest"], out["both feet down"] = deep, both / max(1, len(rows) - 1)
+    out["deepest"], out["both feet down"] = deep, both / len(rows)
     return out
 
 
 def slid(frames):
-    """How far each sole moves on the ground between lifting and landing, at most, in cm."""
+    """How far each sole moves on the ground between landing and lifting, at most, in cm."""
     worst, total = 0., {}
     for key in ("Lead", "Rear"):
-        last = None
+        last, cut = None, None
         for f in frames:
             ahead, up = turned(f.turn[key + "Sole"], (0, 1, 0)), turned(f.turn[key + "Sole"], (0, 0, 1))
             ankle, ground = f.point[key + "Foot"], f.point["Feet"][2]
             at = spots(f.boot, ankle, ahead, up, f.bend[key])
-            if last:
+            if last and f.cut == cut:
                 # The spot that bears the weight is the one that is down in both pictures and moves least.
                 moves = [math.hypot(at[p][0] - last[p][0], at[p][1] - last[p][1]) for p in at
                          if at[p][2] - ground < f.close and last[p][2] - ground < f.close]
                 if moves:
                     total[key] = total.get(key, 0.) + min(moves)
                     worst = max(worst, min(moves))
-            last = at
+            last, cut = at, f.cut
     return worst, sum(total.values())
 
 
@@ -249,7 +251,7 @@ def study(path, sole):
     out = measure(frames)
     out["sway by width"] = out["sway"] / out["step width"]
     out["bearing knee"] = sum(out["knee curve"][4:9]) / 5
-    out["slide"], out["slid"] = slid([f for f in frames if f.cut == 0])
+    out["slide"], out["slid"] = slid(frames)
     return out
 
 
@@ -257,7 +259,9 @@ def studies(paths):
     # An old recording of slender boots gets their share of the broad ones after a colon.
     made = []
     for path in paths:
-        name, _, sole = str(path).partition(":")
+        name, _, sole = str(path).rpartition(":")
+        if not name or not name.endswith(".tsv"):
+            name, sole = str(path), ""
         made.append((Path(name).stem, study(name, float(sole or 1))))
     return made
 
