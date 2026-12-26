@@ -58,14 +58,20 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
     if (!FilmBill)
         return;
     Film = FilmBill->Make();
+    if (Film->Passing() && !Encore && QuestPreferences::ReducedMotion())
+    {
+        // Without its movement there is nothing left of it.
+        Film.Reset();
+        return;
+    }
     Cinema::Role Hero;
     Hero.Now = Loadout();
     Hero.Before = Appearance.Get(Hero.Now);
     Hero.Rank = Run.Number(TEXT("prestige"));
     Hero.Again = Encore;
-    if (!Encore)
+    if (!Encore && !(Hero.Before == Hero.Now))
         LaidDown = Hero.Before;
-    else if (!Hero.Now.Armor.Worn() && !Hero.Now.Weapon.Worn() && LaidDown && LaidDown->Body == Hero.Now.Body)
+    if (Encore && !Hero.Now.Armor.Worn() && !Hero.Now.Weapon.Worn() && LaidDown && LaidDown->Body == Hero.Now.Body)
         Hero.Before = *LaidDown;
     Film->Cast(Hero);
     FilmEncore = Encore;
@@ -131,6 +137,8 @@ void AMeadowHUD::TickFilm(float Dt)
         if (!Due)
             return;
         OpenFilm(Due->Moment, false);
+        if (!Film)
+            return;
     }
     // Once the card is up, its own keys count again. Without a card, the game
     // keeps its keys until the picture goes dark.
@@ -161,6 +169,12 @@ void AMeadowHUD::TickFilm(float Dt)
         }
         break;
     case EScreening::Dimming:
+        if (Skip && Film->Passing())
+        {
+            StrikeFilm();
+            FilmReveal = Clock;
+            return;
+        }
         if (Clock - FilmBeat < (Film->Passing() ? LeaveSeconds : DimSeconds))
             break;
     {

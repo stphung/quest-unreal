@@ -21,6 +21,13 @@
 5. **`Play(T, Shot)`** says where the hero, the camera and the light are at second `T`. It must give the same picture for the same `T`, whatever came before, because a review holds single moments. A new `Cut` number is a new camera angle.
 6. **`Set::Skin`** gives the material of a vision, trail or flame, so that `Play` can drive it.
 
+Some scenes need more than that:
+
+- **Other clothes.** `Cast` comes before `Draft` and says what the hero wore when the moment came and what they wear now. Point `Actor::Gear` at the outfit for each shot. Until the scene begins, the hero on the road stays in the old one.
+- **Hands and knees.** `Actor::Kneel` puts the right knee down. `Give`, `Hilt` and `Steel` carry the weapon to a place in the scene, and `Bare` leaves it there.
+- **Another time of day.** Give each sky its own `Shot::Sky` number, so that its light reaches the set.
+- **A moment that comes again.** A film that is `Passing` is a short transition. It has no bars, never waits, any key ends it, and it stays away with reduced motion. [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) makes the film of the first prestige and the few seconds of every later one from the same set.
+
 [Cinema.h](Source/Quest/Cinema.h) describes each part. [Scenery.h](Source/Quest/Scenery.h) has trees, stones, marks and mountains. [QuestTerrainArt.h](Source/Quest/QuestTerrainArt.h) has the rocks and plants of the zones, and [Score.h](Source/Quest/Score.h) the instruments. Move a part there when a second scene wants it, and don't copy it.
 
 ## Look at it

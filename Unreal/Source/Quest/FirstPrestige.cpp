@@ -69,6 +69,21 @@ FBox Bounds(const Mesh &M)
     return FBox(Points.GetData(), Points.Num());
 }
 
+// The way that most of a long thing runs. A spear is not held straight.
+V Shaft(const Mesh &M)
+{
+    const V Middle = Bounds(M).GetCenter();
+    V Way = Up;
+    for (int Turn = 0; Turn < 12; ++Turn)
+    {
+        V Sum = V::ZeroVector;
+        for (const V &P : M.VerticesSince(0))
+            Sum += (P - Middle) * ((P - Middle) | Way);
+        Way = Sum.GetSafeNormal(1.e-9, Up);
+    }
+    return Way.Z < 0. ? -Way : Way;
+}
+
 // A whole sky with its far country. Only one is up at a time.
 struct Heaven
 {
@@ -179,7 +194,7 @@ struct Prestige final : Film
         const auto Lost = [&](const Piece Outfit::*Slot) { return (Before.*Slot).Worn() && !(Before.*Slot == After.*Slot); };
         Meadow::Traveler Kit(Before);
         // A blade lies flat with its point to the hero's left.
-        Flat = FRotationMatrix::MakeFromXZ(Up, -Side).ToQuat();
+        Flat = FRotationMatrix::MakeFromXZ(Up, -Side).ToQuat() * FQuat::FindBetweenNormals(Shaft(Kit.Weapon), Up);
         {
             Mesh Probe = Kit.Weapon;
             Probe.Reshape([&](V P) { return Flat.RotateVector(P); });
@@ -224,7 +239,7 @@ struct Prestige final : Film
         Set(MoveTemp(Kit.Weapon), Flat.Rotator(), Hilt, Lay, false)->Kept = After.Weapon.Worn();
         if (Lost(&Outfit::Helmet))
         {
-            Set(MoveTemp(Kit.Headgear), FRotator(0., -90. + 34., 0.), V(8., -14., Top + 2.), Pile);
+            Set(MoveTemp(Kit.Headgear), FRotator(0., -90. + 34., 0.), V(0., -14., Top + 2.), Pile);
             const FBox Box = Bounds(Props.Last()->Shape);
             Crown = V(Box.GetCenter().X - 8., Box.GetCenter().Y, Box.Max.Z);
         }
@@ -571,7 +586,7 @@ struct Prestige final : Film
         {
             Item->Part = Stage.Put(Item->Shape, EPaint::Vision, true, Here);
             Item->Skin = Stage.Skin(Item->Part);
-            Item->Skin->SetScalarParameterValue(TEXT("Grain"), 4.f);
+            Item->Skin->SetScalarParameterValue(TEXT("Detail"), 4.f);
         }
         Mesh Blank(false);
         Streams = Stage.Put(Blank, EPaint::Trail, false, Here);
@@ -674,7 +689,7 @@ struct Prestige final : Film
                 const V P = Flight(From, U, Wild, Home);
                 const V Q = Flight(From, FMath::Min(1., U + .01), Wild, Home);
                 Lean = ((Q - P) ^ (P - Out.Camera.Eye)).GetSafeNormal(1.e-6, Lean);
-                const V Edge = Lean * (1.5 * FMath::Pow(1. - Back, .7) + .15);
+                const V Edge = Lean * ((1.5 * FMath::Pow(1. - Back, .7) + .15) * FMath::Min(1., .08 + 11. * Back));
                 if (K && !(P - Last).IsNearlyZero(.01))
                 {
                     const double Body = (1. - Back) * (Head > 1. ? 1. - (Head - 1.) / .4 : 1.) * FMath::SmoothStep(0., .1, U);
@@ -776,7 +791,7 @@ struct Prestige final : Film
                 {
                     Hero.Reach = 1. - Away;
                     Hero.Palm = Crown + V(4. - 22. * Away, 12. * Away, -5. + 13. * Away);
-                    Hero.Lean = 16. - 4. * Away;
+                    Hero.Lean = (Before.Body == Meadow::Figure::Aspen ? 34. : 21.) * (1. - Away) + 12. * Away;
                     Hero.Look = -20. * (1. - Away);
                     Hero.Nod = 15.;
                 }
@@ -807,7 +822,7 @@ struct Prestige final : Film
             Out.Cut = 1;
             const double S = T / Kneel;
             Cam.Eye = V(262. - 34. * S, 196. - 30. * S, 74. + 22. * S + Sway * .5);
-            Cam.Target = FMath::Lerp(V(-330., 20., 138.), V(-210., -10., 163.), Ease(S, 0., .95));
+            Cam.Target = FMath::Lerp(V(-330., 20., 138.), V(-210., -10., 170.), Ease(S, 0., .95));
             Cam.View = 50.;
             Cam.Focus = FMath::Lerp(760., 370., S);
             Cam.Stop = 4.;
@@ -817,7 +832,7 @@ struct Prestige final : Film
             Out.Cut = 2;
             const double S = Ease(T, Kneel - .2, Pile);
             Cam.Eye = V(196. - 34. * S, 118. - 40. * S, 124. - 2. * S + Sway * .3);
-            Cam.Target = V(-92., 0., 152. - 30. * Ease(T, Kneel, Kneel + 1.6));
+            Cam.Target = V(-92., 0., 156. - 30. * Ease(T, Kneel, Kneel + 1.6));
             Cam.View = 56.;
             Cam.Focus = FMath::Lerp(280., 215., S);
             Cam.Stop = 4.5;
@@ -860,6 +875,10 @@ struct Prestige final : Film
             const double S = (T - Face) / (Dawn - Face);
             Cam.Eye = V(22. - 16. * S, -64. + 12. * S, 206. + 4. * S);
             Cam.Target = V(-112., 0., 211. + 2. * S);
+            // The same look into the eyes of a shorter hero.
+            const double Lower = Meadow::Build(Before.Body).Skull.Z - Meadow::Build(Meadow::Figure::Rowan).Skull.Z;
+            Cam.Eye.Z += Lower;
+            Cam.Target.Z += Lower;
             Cam.View = 36.;
             Cam.Stop = 3.2;
         }
@@ -956,7 +975,7 @@ struct Prestige final : Film
         const int Fifth = (Rank - 1) % 5;
         for (int I = 0; I < 5; ++I)
         {
-            const double Lately = Ease(T, Take + .05, Take + 1.1), Power = I < Fifth ? .55 + .5 * Flash : I == Fifth ? Lately * (.95 + 1.2 * Flash) : 0.;
+            const double Lately = Ease(T, Take + .05, Take + 1.1), Power = I < Fifth ? .8 + .5 * Flash : I == Fifth ? Lately * (1.5 + 1.6 * Flash) : 0.;
             MarkLight[I]->SetScalarParameterValue(TEXT("Reach"), I < Fifth ? 1000.f : float(3.4 * Lately));
             MarkLight[I]->SetScalarParameterValue(TEXT("Power"), Power);
             MarkLight[I]->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
