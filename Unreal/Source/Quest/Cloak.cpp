@@ -355,6 +355,8 @@ void AMeadowHUD::DrapeCloak()
     // A gate and four walls keep out most of the wind, not all of it.
     if (!Staged && (OnLocation ? LastScene : FromScene).Z == 2)
         Wind.Shelter = .62f;
+    if (Staged)
+        Wind.Shelter = float(Staged->Gale);
     const bool Mane = Hero().LongHair;
     Cape.Follow(Clock, Wearer, Wind, Mane ? Joint(TEXT("Hair2")) : Cloth::Vec());
     if (Mane)

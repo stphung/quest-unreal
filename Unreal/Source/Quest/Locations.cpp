@@ -812,6 +812,11 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
     }
 }
 
+V ReelHandle(double Crank)
+{
+    return Front * 15 - Up * 12 + Right * (cos(Crank) * 8) + Up * (sin(Crank) * 8);
+}
+
 V Rod(Mesh &M, double Load, double Crank)
 {
     // Keep the handle rigid in the palms. Bend the rest of the blank with
@@ -852,7 +857,7 @@ V Rod(Mesh &M, double Load, double Crank)
     return Points[Pieces];
 }
 
-void Angling::Strand(Mesh &M, V Tip, V To, V Slack)
+void Angling::Strand(Mesh &M, V Tip, V To, V Slack, double Girth)
 {
     const double Length = FVector::Distance(Tip, To);
     if (Length < 1.)
@@ -864,9 +869,9 @@ void Angling::Strand(Mesh &M, V Tip, V To, V Slack)
         const double F = double(I) / Steps;
         const V B = FMath::Lerp(Tip, To, F) + Slack * sin(F * UE_DOUBLE_PI);
         // A narrow cool edge lets the strand cross pale water and sky.
-        const V Shade(1.65, .29, -.17);
-        M.Stem(A + Shade, B + Shade, 1.17, 1.17, Finish(0x172339, .91), 5);
-        M.Stem(A, B, .84, .84, Finish(0xffe5b4, .71, 0, .61), 5);
+        const V Shade = V(1.65, .29, -.17) * Girth;
+        M.Stem(A + Shade, B + Shade, 1.17 * Girth, 1.17 * Girth, Finish(0x172339, .91), 5);
+        M.Stem(A, B, .84 * Girth, .84 * Girth, Finish(0xffe5b4, .71, 0, .61), 5);
         A = B;
     }
 }

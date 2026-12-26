@@ -133,6 +133,22 @@ class Mesh
             Emission[I].Y = Key;
     }
 
+    // The same on any four corners, each with a place on the pattern and a
+    // thickness of its own. The third and fourth lie beyond the first two.
+    void Veil(const V (&P)[4], const FVector2D (&Coord)[4], const float (&Body)[4], FLinearColor Dye, float Key)
+    {
+        const int Base = Points.Num();
+        for (int I = 0; I < 4; ++I)
+        {
+            Finish Paint(0xffffff, 1.f, 0.f, Body[I]);
+            Paint.Color = Dye;
+            Vertex(P[I], V(-1, 0, 0), Paint);
+            Surface.Last() = Coord[I];
+            Emission.Last().Y = Key;
+        }
+        Indices.Append({Base, Base + 1, Base + 2, Base + 2, Base + 1, Base + 3});
+    }
+
     // A strip that a shader can light from one end to the other. The first
     // coordinate is the distance along the whole line and the second runs
     // from edge to edge.
@@ -593,6 +609,8 @@ void Cloister(Mesh &Stone, Mesh &Mist, int Variant);
 inline const V RodSocket(-32, -80, 113);
 inline const FQuat DockAngle = FRotator(0., 0., 112.).Quaternion();
 V Rod(Mesh &M, double Load = 0, double Crank = 0);
+// Where a hand holds the reel, from the grip of the rod.
+V ReelHandle(double Crank);
 void CastLine(Mesh &M, V Tip, double Time, double Tension, double Reach, double Trail);
 void Landscape(Mesh &Ground, Mesh &Vista, Mesh &Pollen);
 struct Piece

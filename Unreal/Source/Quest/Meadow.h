@@ -191,12 +191,13 @@ class AMeadowHUD : public AHUD
     bool ReelsOpen = false;
     int ReelPick = 0;
     double FilmAt = 0., FilmBeat = 0., FilmPrompt = -1., FilmReveal = -10., FilmDark = 0., LastTouched = FPlatformTime::Seconds();
-    int FilmCut = 0, FilmRecapture = 0, FilmFrames = 0;
+    int FilmCut = 0, FilmHeaven = 0, FilmRecapture = 0, FilmFrames = 0;
     double FilmStart = 0., FilmWorst = 0.;
     FHouseLights House;
     UPROPERTY() TObjectPtr<class ACameraActor> FilmCamera;
     UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FilmParts;
     UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> FilmLamps;
+    UPROPERTY() TArray<TObjectPtr<class UPoseableMeshComponent>> FilmBeasts;
     // A film changes these while nothing on the set may be wearing them.
     UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> FilmCoats;
     UPROPERTY() TObjectPtr<class UAudioComponent> FilmSound;
@@ -204,6 +205,10 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UMaterialInterface> TrailSurface;
     UPROPERTY() TObjectPtr<UMaterialInterface> SmokeSurface;
     UPROPERTY() TObjectPtr<UMaterialInterface> FlameSurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> SeaSurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> HideSurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> SpraySurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> HeavenSurface;
     const Cinema::Billing *FilmDue();
     TArray<const Cinema::Billing *> PastScenes() const;
     bool TakeReel(const FString &KeyName);
@@ -211,6 +216,7 @@ class AMeadowHUD : public AHUD
     bool FilmCovers() const;
     void OpenFilm(const FString &Name, bool Encore);
     void TickFilm(float Dt);
+    void RaiseStorm();
     void RaiseFilm();
     void StartFilmSound();
     void ShootFilm();
@@ -256,6 +262,8 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> LeviathanRig;
     UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> GaleParts;
     UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> GaleLights;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GaleSea;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GaleHide;
     int HuntStage = -1;
     double HuntStart = 0;
     void StormScene();

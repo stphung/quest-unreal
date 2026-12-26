@@ -47,4 +47,7 @@ void Pine(Mesh &M, V O, double S, int Seed, double Mist, int Points = 22);
 // every peak and split on the way. The light is painted on, because the sun of
 // the set cannot reach this far. Sun points toward it.
 void Range(Mesh &M, double Radius, double Rise, double Jag, Finish Low, Finish High, V Sun, int Seed);
+// A stroke of lightning with its branches, seen from Eye. Put it on the set as
+// a Trail and drive its power.
+void Fork(Mesh &M, V From, V To, V Eye, double Thick, int Seed);
 } // namespace Cinema

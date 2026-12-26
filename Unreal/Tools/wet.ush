@@ -1,0 +1,213 @@
+// Wet hide over the worn paint of coating.ush. Small scales lie between the
+// modeled ones, water darkens the skin and runs down it, and light under it
+// leaks out along the seams. Soft is bare flesh, Thin is the skin of a fin, and
+// Glow is the light below, or -1 for an eye and -2 for horn, tooth and shell.
+// The eye is a clear dome with the iris some way behind it. See eyes() in
+// storm_leviathan.py for its measurements.
+struct Hide
+{
+    float hash(float2 p)
+    {
+        float3 q = frac(p.xyx * .1031);
+        q += dot(q, q.yzx + 33.33);
+        return frac((q.x + q.y) * q.z);
+    }
+    float3 hash3(float3 p)
+    {
+        p = frac(p * float3(.1031, .1030, .0973));
+        p += dot(p, p.yxz + 33.33);
+        return frac((p.xxy + p.yxx) * p.zyx);
+    }
+    float soft(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3. - 2. * f);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+    // Smooth noise in space, with its slope in yzw.
+    float4 cloud(float3 p)
+    {
+        float3 i = floor(p), f = frac(p);
+        float3 u = f * f * (3. - 2. * f), d = 6. * f * (1. - f);
+        float a = hash3(i).x, b = hash3(i + float3(1, 0, 0)).x, c = hash3(i + float3(0, 1, 0)).x, e = hash3(i + float3(1, 1, 0)).x;
+        float g = hash3(i + float3(0, 0, 1)).x, h = hash3(i + float3(1, 0, 1)).x, k = hash3(i + float3(0, 1, 1)).x, l = hash3(i + 1.).x;
+        float4 low = float4(a, b, c, e), high = float4(g, h, k, l);
+        float4 m = lerp(low, high, u.z), s = high - low;
+        float2 x = lerp(m.xz, m.yw, u.x);
+        float2 sx = lerp(s.xz, s.yw, u.x);
+        return float4(lerp(x.x, x.y, u.y), d.x * lerp(m.y - m.x, m.w - m.z, u.y), d.y * (x.y - x.x), d.z * lerp(sx.x, sx.y, u.y));
+    }
+    // Scales of uneven shape. The free edge of each lies over the next one
+    // toward the tail, which is along x. Returns the slope, and how far a place
+    // is from a seam. Which tells the scales apart.
+    float4 scales(float3 p, float over, out float which, out float tip)
+    {
+        float3 i = floor(p);
+        float one = 9., two = 9.;
+        float3 to = 0., from = 0.;
+        which = 0.;
+        for (int z = -1; z <= 1; ++z)
+            for (int y = -1; y <= 1; ++y)
+                for (int x = -1; x <= 1; ++x)
+                {
+                    float3 c = i + float3(x, y, z);
+                    float3 r = hash3(c);
+                    float3 d = p - c - .5 - .78 * (r - .5);
+                    // Leaning the measure makes the edge of one hide the root of the next.
+                    float far = length(d) - over * .32 * d.x;
+                    if (far < one)
+                    {
+                        two = one, from = to;
+                        one = far, to = d, which = r.x;
+                    }
+                    else if (far < two)
+                        two = far, from = d;
+                }
+        float gap = two - one;
+        float lip = smoothstep(0., .24, gap), rise = 6. * saturate(gap / .24) * (1. - saturate(gap / .24)) / .24;
+        tip = to.x;
+        float tall = .55 + .6 * to.x;
+        return float4(rise * tall * (normalize(from) - normalize(to)) + lip * .6 * float3(1., 0., 0.), lip);
+    }
+} hide;
+float3 rest = float3(LocalXY.y, LocalXY.x, LocalZ.x);
+float horn = step(Glow, -1.5), ball = step(Glow, -.5) * (1. - horn);
+float glowing = saturate(Glow) * (1. - Soft * .8);
+float3 du = ddx(rest), dv = ddy(rest);
+float away = max(length(du), length(dv));
+float3 px = ddx(Point), py = ddy(Point), n = normalize(Parameters.TangentToWorld[2]);
+float3 vx = cross(py, n), vy = cross(n, px);
+float area = dot(px, vx);
+float near = 1. - smoothstep(.55, 1.6, away), close = 1. - smoothstep(.12, .4, away), touch_ = 1. - smoothstep(.03, .1, away);
+float bare = saturate(Soft * 1.35), web = saturate(Thin);
+
+// The slope of the relief in the space of the model, in cm per cm.
+float3 grade = 0.;
+float seam = 0., tone = 1., rim = 0.;
+[branch] if (ball + horn < .5 && near > 0. && bare < .99 && web < .05)
+{
+    float which, tip;
+    float bend = hide.cloud(rest / 11.).x;
+    float3 at = rest * float3(.26, .33, .33) * (1. + .5 * smoothstep(-60., -105., rest.x)) + bend * .7;
+    float4 big = hide.scales(at, 1., which, tip);
+    float strong = near * (1. - bare);
+    grade += big.xyz * .42 * strong;
+    seam = (1. - big.w) * strong;
+    rim = big.w * smoothstep(.1, .5, tip) * strong;
+    tone = lerp(1., .72 + .56 * which, strong);
+    [branch] if (close > 0.)
+    {
+        float4 small = hide.scales(at * 3.4 + 7., .7, which, tip);
+        grade += small.xyz * .2 * close * (1. - bare) * big.w;
+        seam = max(seam, .55 * (1. - small.w) * close * (1. - bare));
+        tone *= lerp(1., .84 + .32 * which, close * (1. - bare));
+    }
+}
+[branch] if (ball < .5 && close > 0.)
+{
+    // Pores and creases of the skin itself. Bare flesh has soft bumps.
+    float4 fine = hide.cloud(rest * (1. + 1.4 * (1. - bare)) * 1.7), tiny = hide.cloud(rest * 6.3);
+    grade += (fine.yzw * lerp(.12, .34, bare) + tiny.yzw * .14 * touch_) * close * (1. - .7 * horn);
+    tone *= 1. + close * (fine.x - .5) * .3;
+}
+// A fin is ribbed, with veins that fork toward the edge.
+float vein = 0.;
+[branch] if (web > .02)
+{
+    float along = saturate((web - .12) / .88);
+    float wander = (hide.cloud(rest / 7.).x - .5) * .16;
+    float trunk = abs(frac((Side + wander) * 5.) - .5) * 2.;
+    float fork = abs(frac((Side + wander * 2.2 + along * .11) * 13.) - .5) * 2.;
+    float mesh_ = abs(hide.cloud(rest * float3(.5, .9, .9)).x - .5) * 2.;
+    vein = max(smoothstep(.22, .03, trunk) * (1. - .35 * along), .6 * smoothstep(.2, .04, fork) * smoothstep(.15, .6, along));
+    vein = max(vein, .45 * smoothstep(.14, .02, mesh_) * along) * (1. - smoothstep(.9, 2.6, away));
+    tone *= 1. - .3 * vein;
+}
+// Water runs down the world, whichever way the body lies.
+float height[3], film = 0.;
+for (int k = 2; k >= 0; --k)
+{
+    float3 w = Point + (k == 1 ? px : k == 2 ? py : 0.);
+    float2 flow = float2((w.x + w.y) * .7, w.z);
+    float bow = hide.soft(flow * .011) * 60.;
+    float runs = hide.soft(float2((flow.x + bow) * .075, flow.y * .012 + Seconds * 1.7));
+    film = Wet * smoothstep(.38, .72, runs) * (1. - ball);
+    height[k] = film * .35;
+}
+float2 lift = float2(height[1] - height[0] + dot(grade, du), height[2] - height[0] + dot(grade, dv));
+float3 slope = (lift.x * vx + lift.y * vy) * sign(area) / max(.0001, abs(area)) * Scale;
+float2 lean = (1. - ball) * clamp(-mul(Parameters.TangentToWorld, slope).xy, -.8, .8);
+Normal = normalize(float3(Relief.xy * (1. - ball) + lean, 1.));
+
+float3 dye = Paint.rgb * tone * (1. - .62 * seam) * (1. + .5 * rim);
+float grey = dot(dye, float3(.3, .59, .11));
+dye = lerp(grey.xxx, dye, 1. - .12 * Wet) * lerp(1., lerp(.56, .8, bare), Wet);
+Base = dye;
+// The thinnest film lies on the top of a scale. The seams stay dull.
+Rough = lerp(Paint.a, clamp(Paint.a * lerp(.56, .42, bare), .14, .46), Wet);
+Rough = lerp(Rough, .1, film * .8) + .22 * seam * Wet - .05 * horn;
+Through = lerp(dye, float3(.16, .36, .33), .4) * web * (1. - .8 * vein) * 1.5 * (1. - horn) * (1. - ball);
+
+float3 light = 0.;
+[branch] if (glowing > .004)
+{
+    // Threads that crawl under the skin. The scales hide them, the seams do not.
+    float4 drift = hide.cloud(rest / 9. - float3(Seconds * .5, 0., Seconds * .13));
+    float a = abs(hide.cloud(rest * float3(.13, .24, .24) + drift.yzw * .22 - float3(Seconds * .7, 0., 0.)).x - .5) * 2.;
+    float b = abs(hide.cloud(rest * float3(.33, .5, .5) + drift.x * 1.7 - float3(Seconds * 1.1, 0., 0.)).x - .5) * 2.;
+    float threads = smoothstep(.2, 0., a) + .55 * smoothstep(.17, 0., b);
+    float pulse = .6 + .4 * sin(rest.x * .062 - Seconds * 5.2) * sin(Seconds * 2.3 + rest.x * .034);
+    float open = lerp(.5, .16 + 1.25 * seam, near);
+    light = float3(.12, .62, .78) * glowing * Storm * pulse * (.07 + threads * open * 1.7) + float3(.5, .9, 1.) * pow(saturate(threads * glowing), 3.) * open * Storm * .7;
+}
+[branch] if (ball > .5)
+{
+    const float Size = 10.5;
+    float turn = rest.y < 0. ? -1. : 1.;
+    float3 flip = float3(1., turn, 1.);
+    float3 p = rest * flip - float3(-98., 41., 114.);
+    float3 out_ = normalize(p), a = du * flip, b = dv * flip;
+    float3 m = normalize(cross(a, b));
+    m *= dot(m, p) < 0. ? -1. : 1.;
+    // Take the line of sight into the space of the model.
+    float3 g = normalize(cross(px, py)), see = normalize(Eye);
+    g *= dot(g, see) < 0. ? -1. : 1.;
+    float3 gx = cross(py, g), gy = cross(g, px);
+    float whole = dot(px, gx);
+    whole = abs(whole) < .000001 ? .000001 : whole;
+    float3 sight = normalize(a * dot(see, gx) / whole + b * dot(see, gy) / whole + m * dot(see, g) * length(a) / max(length(px), .00001));
+    // Along the slit of the lids, up, and out.
+    float3 ax = float3(.9553, 0., .2955), oz = normalize(float3(-.3, .94, .02) - ax * dot(float3(-.3, .94, .02), ax)), uy = cross(ax, oz);
+    uy *= uy.z < 0. ? -1. : 1.;
+    float3 q = float3(dot(p, ax), dot(p, uy), dot(p, oz));
+    float3 bent = refract(-sight, out_, .74);
+    bent = float3(dot(bent, ax), dot(bent, uy), dot(bent, oz));
+    const float Plane = .69 * Size;
+    float clear = smoothstep(Plane - .1, Plane + .25, q.z);
+    float2 e = (q + bent * max(0., (Plane - q.z) / min(bent.z, -.05))).xy;
+    // The iris falls away toward its middle, like a shallow bowl.
+    e += bent.xy / min(bent.z, -.05) * -1.3 * (1. - saturate(dot(e, e) / 40.));
+    float r = length(e), round_ = atan2(e.y, e.x);
+    float thread = .55 * hide.soft(float2(round_ * 15., r * .55)) + .45 * hide.soft(float2(round_ * 39., r * 1.1 + 7.));
+    float crypt = hide.soft(float2(round_ * 6., r * .9 + 3.));
+    float3 iris = lerp(float3(.006, .05, .058), float3(.11, .42, .40), saturate(thread * 1.5 - .25));
+    iris *= .45 + .9 * crypt;
+    iris = lerp(float3(.52, .33, .09) * (.4 + thread), iris, smoothstep(1.5, 3.6, r + thread * 1.3));
+    iris *= 1. - .85 * smoothstep(4.9, 6.5, r);
+    float wide = Pupil * pow(max(.001, 1. - e.y * e.y / 27.), .75);
+    iris *= smoothstep(wide - .12, wide + .22, abs(e.x) + (thread - .5) * .22);
+    // Dark, with small vessels that thicken toward the corners.
+    float edge = length(q.xy);
+    float vessel = smoothstep(.13, .02, abs(hide.soft(float2(atan2(q.y, q.x) * 7., edge * .5) + hide.soft(q.xy * 1.4) * .8) - .5));
+    float3 white = lerp(float3(.052, .058, .046), float3(.10, .018, .014), .75 * vessel + .3 * smoothstep(7.5, 10., abs(q.x)));
+    white *= lerp(.35, 1., smoothstep(7.2, 8.4, edge));
+    float3 shown = lerp(white, iris, clear);
+    // The lid keeps the sky off it.
+    float over = atan2(q.y, q.z);
+    float shade = lerp(.22, 1., smoothstep(Lid + .06, Lid - .42, over)) * lerp(.5, 1., smoothstep(-.68, -.42, over));
+    Base = shown * shade;
+    Rough = lerp(.12, .045, clear);
+    Through = 0.;
+    light = iris * clear * shade * (.10 + .22 * min(Storm, 2.));
+}
+return light;

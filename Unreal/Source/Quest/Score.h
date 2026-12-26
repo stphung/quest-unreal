@@ -39,6 +39,8 @@ class Score
     void Bird(double At, double Level, double Pan, int Seed);
     void Step(double At, double Level, double Pan, bool Stone, int Seed);
     void Crackle(double From, double Until, double Level, int Seed);
+    // The voice of something very large. Its pitch slides between two in Hz.
+    void Growl(double From, double Until, double Low, double High, double Level, int Seed);
 
     // Adds the room, balances the whole and returns stereo samples.
     void Finish(TArray<int16> &Out);

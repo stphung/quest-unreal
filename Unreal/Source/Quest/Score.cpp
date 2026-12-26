@@ -244,6 +244,39 @@ void Score::Crackle(double From, double Until, double Level, int Seed)
     }
 }
 
+void Score::Growl(double From, double Until, double Start, double End, double Level, int Seed)
+{
+    FRandomStream Pick(Seed * 17 + 3);
+    double Phase[3] = {}, Air = 0., Rough = 0., A = 0., B = 0., C = 0., D = 0.;
+    const double Span = Until - From;
+    for (int I = FMath::Max(0, int(From * Rate)); I < FMath::Min(Length, int((Until + .5) * Rate)); ++I)
+    {
+        const double T = double(I) / Rate - From, U = FMath::Clamp(T / Span, 0., 1.), N = Pick.FRandRange(-1.f, 1.f);
+        const double Hold = FMath::Min(1., T / (.16 * Span)) * (1. - FMath::SmoothStep(.62 * Span, Span + .45, T));
+        // It rises, breaks and falls again.
+        const double Hz = FMath::Lerp(Start, End, U) * (1. + .34 * sin(UE_DOUBLE_PI * FMath::Pow(U, .7))) * (1. + .012 * sin(Tau * 5.3 * T));
+        Rough += .0021 * (N - Rough);
+        Air += .3 * (N - Air);
+        double Throat = 0.;
+        for (int K = 0; K < 3; ++K)
+        {
+            Phase[K] += Hz * (K == 0 ? .5 : K == 1 ? 1. : 1.507) * (1. + 1.6 * Rough) / Rate;
+            const double Saw = 2. * (Phase[K] - FMath::Floor(Phase[K])) - 1.;
+            Throat += Saw * (K == 0 ? .8 : K == 1 ? .7 : .34);
+        }
+        // Cords that flap apart let the breath through in bursts.
+        const double Flap = .5 + .5 * sin(Tau * Phase[0] * .5);
+        const double Voice = FMath::Tanh((Throat * (.55 + .45 * Flap) + .55 * Air * Flap) * 1.7);
+        // Two resonances that open with the jaw.
+        const double Open = sin(UE_DOUBLE_PI * U), F1 = Tau * (190. + 260. * Open) / Rate, F2 = Tau * (620. + 700. * Open) / Rate;
+        A += F1 * B;
+        B += F1 * (Voice - A - .34 * B);
+        C += F2 * D;
+        D += F2 * (Voice - C - .3 * D);
+        Add(I, Level * Hold * (.52 * A + .3 * D + .05 * Voice), .12 * sin(T * 1.7), .55);
+    }
+}
+
 void Score::Finish(TArray<int16> &Out)
 {
     TArray<Bus> Mixes;

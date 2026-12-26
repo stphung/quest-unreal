@@ -202,4 +202,29 @@ void Range(Mesh &M, double Radius, double Rise, double Jag, Finish Low, Finish H
         return {P, (-Out + Up * .4).GetSafeNormal(), Dye};
     });
 }
+
+void Fork(Mesh &M, V From, V To, V Eye, double Thick, int Seed)
+{
+    const V Sight = To - Eye;
+    FRandomStream Pick(Seed);
+    const Finish Core(0xe9f6ff, 1., 0., 5.), Halo(0x7f9dff, 1., 0., .7);
+    TFunction<void(V, V, double, int)> Branch = [&](V From, V To, double Thick, int Depth) {
+        const V Along = To - From, Over = (Along ^ Sight).GetSafeNormal(), Deep = (Along ^ Over).GetSafeNormal();
+        const int Steps = Depth ? 7 : 17;
+        V Last = From;
+        for (int I = 1; I <= Steps; ++I)
+        {
+            const double U = I / double(Steps), Wild = I == Steps && !Depth ? 0. : Along.Size() * (Depth ? .06 : .034);
+            const V P = From + Along * U + Over * Pick.FRandRange(-Wild, Wild) + Deep * Pick.FRandRange(-Wild, Wild);
+            const V Edge = ((P - Last) ^ Sight).GetSafeNormal();
+            const double W = Thick * (Depth ? 1. - .8 * U : 1.);
+            M.Ribbon(Last, P, Edge * W, Edge * W, 0., 0., Core);
+            M.Ribbon(Last, P, Edge * (W * 9.), Edge * (W * 9.), 0., 0., Halo);
+            if (Depth < 2 && I > 2 && I < Steps && Pick.FRand() < (Depth ? .2 : .42))
+                Branch(P, P + (Along.GetSafeNormal() + Over * Pick.FRandRange(-1.1, 1.1)).GetSafeNormal() * Along.Size() * (Depth ? .3 : Pick.FRandRange(.12, .3)), W * .5, Depth + 1);
+            Last = P;
+        }
+    };
+    Branch(From, To, Thick, 0);
+}
 } // namespace Cinema

@@ -2305,4 +2305,61 @@ FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Actio
         return FMath::Lerp(Source, V(-26, -82, 131), Ease(Action.HurtTime, .234, Rowan::Contact));
     return Source;
 }
+
+void Lay(UPoseableMeshComponent *Rig, TFunctionRef<FTransform(double)> Path, const Swim &How)
+{
+    Skeleton M(Rig);
+    // Stay close to the body, so that it is never taken for out of sight.
+    const V Home = Path(0.).GetLocation();
+    const TCHAR *Spine[] = {TEXT("Body"), TEXT("Keel"), TEXT("Head"), TEXT("Fluke0"), TEXT("Fluke1"), TEXT("Fluke2"), TEXT("Fluke3")};
+    const double Until[] = {-29., -67., -149., 64., 108., 145., 192.};
+    FQuat Turned[UE_ARRAY_COUNT(Spine)];
+    constexpr double Axis = 98.;
+    for (int I = 0; I < UE_ARRAY_COUNT(Spine); ++I)
+    {
+        const int Bone = M.Index(Spine[I]);
+        if (Bone == INDEX_NONE)
+            continue;
+        T Rest = M.Frame(Bone, true);
+        const double From = Rest.GetLocation().Y;
+        const T A = Path(From * How.Size), B = Path(Until[I] * How.Size);
+        const V Along = (B.GetLocation() - A.GetLocation()).GetSafeNormal() * (Until[I] > From ? 1. : -1.);
+        const V Lift = V::VectorPlaneProject(A.GetRotation().GetUpVector() + B.GetRotation().GetUpVector(), Along).GetSafeNormal();
+        const FQuat Way = FMatrix(Along ^ Lift, Along, Lift, V::ZeroVector).ToQuat();
+        Turned[I] = Way;
+        Rest.SetLocation((A.GetLocation() - Home) / How.Size + Way.RotateVector(Rest.GetLocation() - V(0., From, Axis)));
+        Rest.SetRotation(Way * Rest.GetRotation());
+        M.Set(Bone, Rest);
+    }
+    // The rest hangs from the spine and moves in the frame of its own part.
+    const auto Part = [&](FName Name, int On, double Roll, double Yaw = 0., double Bank = 0.) {
+        const int Bone = M.Index(Name);
+        if (Bone == INDEX_NONE)
+            return;
+        T Pose = M.Frame(Bone);
+        Pose.SetRotation(Turned[On] * FRotator(Bank, Yaw, Roll).Quaternion() * Turned[On].Inverse() * Pose.GetRotation());
+        M.Set(Bone, Pose);
+    };
+    const double Time = How.Clock, Flow = How.Beat * sin(1.9 * Time);
+    Part(TEXT("Chin"), 2, 6. - 40. * How.Jaw - 2. * sin(1.3 * Time));
+    Part(TEXT("Crown"), 2, 4. - 16. * How.Crest);
+    for (int S : {-1, 1})
+    {
+        Part(Key(TEXT("Gills"), S), 1, 0., -S * (3. + 13. * How.Gills + 3. * sin(1.3 * Time)));
+        Part(Key(TEXT("Fin"), S), 1, 4. * Flow, S * 24. * (How.Spread - .4), S * (10. * Flow + 12. * How.Spread));
+        Part(Key(TEXT("Fan"), S), 1, -6. * Flow, S * 9. * How.Spread, S * (13. * How.Beat * sin(1.9 * Time - .9) + 9. * How.Spread));
+        const double Wave = 1.7 * Time + S * .6;
+        Part(Key(TEXT("Barb"), S), 2, 7. * sin(Wave) - 22. * How.Jaw, -S * 5. * sin(Wave * .7), -S * 58. * How.Hang);
+        Part(Key(TEXT("BarbTip"), S), 2, 11. * sin(Wave - 1.1), 0., S * 7. * cos(Wave - .8));
+        Part(Key(TEXT("BarbEnd"), S), 2, 15. * sin(Wave - 2.1), 0., S * 9. * cos(Wave - 1.9));
+        // The upper lid slides over the ball, about the line between its corners.
+        if (const int Lid = M.Index(Key(TEXT("Lid"), S)); Lid != INDEX_NONE)
+        {
+            T Pose = M.Frame(Lid);
+            Pose.SetRotation(Turned[2] * FQuat(V(0., cos(.3), sin(.3)), S * 1.04 * How.Lids) * Turned[2].Inverse() * Pose.GetRotation());
+            M.Set(Lid, Pose);
+        }
+    }
+    M.Publish(Home, How.Size);
+}
 } // namespace Bestiary

@@ -11,8 +11,10 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/Canvas.h"
+#include "Engine/SkeletalMesh.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
@@ -61,7 +63,7 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
     FilmEncore = Encore;
     FilmCard &= !Encore;
     FilmAt = 0.;
-    FilmCut = 0;
+    FilmCut = FilmHeaven = 0;
     FilmBeat = Clock;
     FilmPrompt = -1.;
     Screening = EScreening::Building;
@@ -93,8 +95,13 @@ void AMeadowHUD::TickFilm(float Dt)
         StrikeFilm();
     if (!Order.Name.IsEmpty() && !Film)
         OpenFilm(Order.Name, true);
-    else if (!Order.Name.IsEmpty() && Order.Hold >= 0. && Screening != EScreening::Building && Screening != EScreening::Dimming)
-        FilmAt = Order.Hold, Screening = EScreening::Rolling;
+    else if (!Order.Name.IsEmpty() && Order.Hold >= 0.)
+    {
+        // Until the set is up there is nothing to hold.
+        FilmAt = Order.Hold;
+        if (Screening > EScreening::Dimming)
+            Screening = EScreening::Rolling;
+    }
     Order.Name.Reset();
 #endif
     if (!Film)
@@ -233,6 +240,14 @@ void AMeadowHUD::TickFilm(float Dt)
 #endif
 }
 
+// The encounters in Leviathan.cpp share these with the film.
+void AMeadowHUD::RaiseStorm()
+{
+    SeaSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Sea.M_Sea"));
+    HideSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Hide.M_Hide"));
+    SpraySurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Spray.M_Spray"));
+}
+
 void AMeadowHUD::RaiseFilm()
 {
     UWorld *World = GetWorld();
@@ -247,9 +262,12 @@ void AMeadowHUD::RaiseFilm()
         TrailSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Trail.M_Trail"));
         FlameSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Flame.M_Flame"));
         SmokeSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
+        RaiseStorm();
+        HeavenSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Tempest.M_Tempest"));
     }
     using namespace Cinema;
     Set Stock;
+    Stock.Body = &Hero();
     Stock.Put = [this](Mesh &Made, Set::EPaint Paint, bool Shadow, FTransform Place) {
         auto *Part = MakePart(Shadow);
         UMaterialInterface *Coat = Paint == Set::EPaint::Living  ? LandscapeSurface.Get()
@@ -257,9 +275,23 @@ void AMeadowHUD::RaiseFilm()
                                    : Paint == Set::EPaint::Shade ? ContactShade.Get()
                                    : Paint == Set::EPaint::Smoke ? SmokeSurface.Get()
                                                                  : Surface.Get();
-        if (Paint == Set::EPaint::Vision || Paint == Set::EPaint::Trail || Paint == Set::EPaint::Flame)
+        // Rays that look for bounced light have no use for these, and a sea that
+        // moves would be sorted for them again in every picture.
+        if (Paint >= Set::EPaint::Water)
+            Part->SetVisibleInRayTracing(false);
+        // The haze of the set ends before a painted sky.
+        if (Paint == Set::EPaint::Heaven)
+            AirVeil->SetFogCutoffDistance(Cinema::SkyRadius * .9);
+        UMaterialInterface *Driven = Paint == Set::EPaint::Vision   ? VisionSurface.Get()
+                                     : Paint == Set::EPaint::Spray  ? SpraySurface.Get()
+                                     : Paint == Set::EPaint::Trail  ? TrailSurface.Get()
+                                     : Paint == Set::EPaint::Flame  ? FlameSurface.Get()
+                                     : Paint == Set::EPaint::Water  ? SeaSurface.Get()
+                                     : Paint == Set::EPaint::Heaven ? HeavenSurface.Get()
+                                                                    : nullptr;
+        if (Driven)
         {
-            auto *Own = UMaterialInstanceDynamic::Create(Paint == Set::EPaint::Vision ? VisionSurface : Paint == Set::EPaint::Trail ? TrailSurface : FlameSurface, this);
+            auto *Own = UMaterialInstanceDynamic::Create(Driven, this);
             const V Home = Cinema::District + Place.GetLocation();
             Own->SetVectorParameterValue(TEXT("Origin"), FLinearColor(Home.X, Home.Y, Home.Z));
             Coat = Own;
@@ -284,6 +316,25 @@ void AMeadowHUD::RaiseFilm()
         Lamp->RegisterComponent();
         FilmLamps.Add(Lamp);
         return Lamp;
+    };
+    Stock.Beast = [this](const TCHAR *Asset) {
+        auto *Rig = NewObject<UPoseableMeshComponent>(Stage);
+        Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Rig->SetLightingChannels(true, true, false);
+        Rig->SetCastShadow(true);
+        // It is laid along a path, and then lies far outside the box it rests in.
+        Rig->SetBoundsScale(3.f);
+        Rig->RegisterComponent();
+        if (auto *Figure = LoadObject<USkeletalMesh>(nullptr, Asset))
+        {
+            Rig->SetSkinnedAssetAndUpdate(Figure);
+            auto *Own = UMaterialInstanceDynamic::Create(HideSurface, this);
+            FilmCoats.Add(Own);
+            for (int32 Slot = 0; Slot < Rig->GetNumMaterials(); ++Slot)
+                Rig->SetMaterial(Slot, Own);
+        }
+        FilmBeasts.Add(Rig);
+        return Rig;
     };
     Film->Raise(Stock);
     // Light belongs to the place that the camera is in. Keep what was there.
@@ -324,6 +375,7 @@ void AMeadowHUD::ShootFilm()
     Staged = Shot.Hero;
     Staged->Feet += Cinema::District;
     Staged->Palm += Cinema::District;
+    Staged->Line += Cinema::District;
     FilmDark = Shot.Dark;
     const auto &View = Shot.Camera;
     const FVector Eye = Cinema::District + View.Eye, Aim = Cinema::District + View.Target;
@@ -340,6 +392,8 @@ void AMeadowHUD::ShootFilm()
     const auto &Mood = Shot.Light;
     Look.BloomIntensity = Mood.Bloom;
     Look.VignetteIntensity = Mood.Vignette;
+    Look.bOverride_ScreenSpaceReflectionIntensity = true;
+    Look.ScreenSpaceReflectionIntensity = 100. * Mood.Mirror;
     if (Shot.Cut != FilmCut)
     {
         FilmCut = Shot.Cut;
@@ -366,6 +420,11 @@ void AMeadowHUD::ShootFilm()
     AirVeil->SetStartDistance(Mood.Veil);
     AirVeil->SetFogDensity(Mood.Density);
     AirVeil->SetFogMaxOpacity(Mood.Haze);
+    if (Shot.Heaven != FilmHeaven)
+    {
+        FilmHeaven = Shot.Heaven;
+        FilmRecapture = 2;
+    }
     // The new surfaces need a frame on screen before the sky can see them.
     if (FilmRecapture > 0 && --FilmRecapture == 0)
         Sky->RecaptureSky();
@@ -384,6 +443,9 @@ void AMeadowHUD::StrikeFilm()
         Part->DestroyComponent();
     for (auto &Lamp : FilmLamps)
         Lamp->DestroyComponent();
+    for (auto &Beast : FilmBeasts)
+        Beast->DestroyComponent();
+    FilmBeasts.Reset();
     FilmParts.Reset();
     FilmLamps.Reset();
     FilmCoats.Reset();
@@ -400,6 +462,7 @@ void AMeadowHUD::StrikeFilm()
         FaceLight->SetIntensity(House.FacePower);
         FillLight->SetIntensity(House.FillPower);
         AirVeil->SetStartDistance(House.Veil);
+        AirVeil->SetFogCutoffDistance(0.f);
         Sky->SetIntensity(House.SkyPower);
         Sky->SetWorldLocation(House.SkyPlace);
         Sky->RecaptureSky();
@@ -451,7 +514,7 @@ void AMeadowHUD::DrawFilm()
         const double Lit = Left * Smooth(T / 1.1);
         if (Lit > .003)
         {
-            const double X = 1236, Y = 150;
+            const double X = Film->TitleX(), Y = 150;
             B.Light({X, Y + 40}, 620, 260, A(Coal, .26 * Lit));
             const double Wide = 250. * Smooth((T - .25) / 1.2);
             for (int S : {-1, 1})
