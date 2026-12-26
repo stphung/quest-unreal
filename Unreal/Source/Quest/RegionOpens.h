@@ -3,8 +3,8 @@
 #include "Depths.h"
 
 // A region opens because hired hands have gone deep enough to wake a Power
-// Core. Five regions open this way, and the way there is the same film: the
-// sealed wall, the core below, the light that climbs, and then the land. A
+// Core. Five regions open this way, with a common set below ground.
+// A film can use the whole descent or just the moment the core wakes. A
 // region brings its colours, its core and its own land. RedFault.cpp is the
 // first, and CINEMATICS.md says how to add the next one.
 namespace Cinema
@@ -29,14 +29,19 @@ class RegionOpens : public Film
     void Draft() override final;
     void Raise(Set &Stage) override final;
     void Play(double T, Shot &Out) override final;
-    double Length() const override final { return Rest; }
-    double TitleAt() const override final { return Wide + 1.4; }
+    double Length() const override { return Rest; }
+    double TitleAt() const override { return Wide + 1.4; }
     const TCHAR *Title() const override final { return About().Title; }
     TConstArrayView<Caption> Captions() const override final { return Lines; }
 
   protected:
     Measure Fit{Meadow::Outfit().Body}; // Of the hero.
     virtual const Region &About() const = 0;
+    // Map film time to the shots below ground. Land or later plays the
+    // surface, on the original clock. A closer view can use the core as origin.
+    virtual double UndergroundAt(double T) const { return T; }
+    virtual void CoreView(double T, V Core, Shot &Out) const {}
+    virtual void Compose(TArray<Caption> &Text);
     // The core itself, about a meter to each side of the middle. Its light is
     // magma that is hot all through, or glass around it.
     virtual void Heart(Mesh &Stone, Mesh &Light) = 0;

@@ -59,11 +59,13 @@ Five regions open the same way: hired mercenaries break a layer of the Deep, a P
 1. **Make one file**, such as `MirrorScar.cpp`, with a class made from `RegionOpens` and a `Billing` with the name of the moment. Nothing else needs to change.
 2. **`About`** gives the title, three captions, the colour of the core and of its fire, the rock around it, the stone of the wall and the lowest note of the music. Take the words from the region's own card. Leave the alpha of `Heat` at zero for the colours of real heat, or set it to one for a fire of another colour, such as a cold blue.
 3. **`Heart`** builds the core, about a meter to each side of its middle. The cage, the chains and the light are there already. Give each region a core of its own shape.
-4. **`DraftLand`, `RaiseLand` and `PlayLand`** are the second half, from second `Land` on. The hero stands on 0, 0 and faces +X. The ground gives way at `Split`, the camera moves along it from `Along`, and the last wide shot starts at `Wide`. Keep the hero in its left third, because the card covers the right half. `PlayLand` also has the view for a player who is away. Use the scenery of the region's zones.
+4. **`DraftLand`, `RaiseLand` and `PlayLand`** handle the surface. By default it fills the second half, from second `Land` on. The hero stands on 0, 0 and faces +X. The ground gives way at `Split`, the camera moves along it from `Along`, and the last wide shot starts at `Wide`. Keep the hero in its left third, because the card covers the right half. `PlayLand` also has the view for a player who is away. Use the scenery of the region's zones.
 5. **Show the cause.** The land may only open where the light arrives. In the Red Fault, `Breaks(X)` gives the second for each place, and the ground, the lava, the lamps and the dust all follow it.
 6. **Show only what the player has reached.** The later regions don't appear in an earlier scene, not even far away.
 
-The shots underground are the same in all five. Before the second region ships, vary them a little so that they don't feel like a repeat: other people in the crew, another angle on the core, or a shorter wall.
+To take just part of the descent, override `UndergroundAt`. Return a second of the shared shots below ground, or `Land` to play the surface on the film?s own clock. `CoreView` can frame the core from another angle before the shaft moves to `Down`. `Compose` prepares the captions and score together. Match `TitleAt` and `Length` to the new timing.
+
+[Hollow Throne](Source/Quest/HollowThrone.cpp) starts at `Gaze`. [Wailing Reach](Source/Quest/WailingReach.cpp) opens above ground and visits the shaft once. They use the same landscapes as the playable zones. Pass `MovingParts` to `Country::Build` for the pieces that move independently, such as the sounding bars of the Oscillation Bridge.
 
 ### Where the scenery of the Deep plugs in
 
