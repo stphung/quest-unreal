@@ -119,8 +119,10 @@ struct Set
     };
     // Places are measured from the middle of the set.
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
-    // Only for a part that was painted as a vision, a trail or a flame.
-    TFunction<UMaterialInstanceDynamic *(UProceduralMeshComponent *)> Skin;
+    // A creature from the road, with its own pose and defeat material.
+    TFunction<UPoseableMeshComponent *(const Bestiary::Form &)> Creature;
+    // For a creature, a vision, a trail or a flame.
+    TFunction<UMaterialInstanceDynamic *(UMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
 };
 

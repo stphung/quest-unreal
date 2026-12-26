@@ -11,6 +11,8 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/Canvas.h"
 #include "Kismet/GameplayStatics.h"
@@ -314,7 +316,20 @@ void AMeadowHUD::RaiseFilm()
         FilmParts.Add(Part);
         return Part;
     };
-    Stock.Skin = [](UProceduralMeshComponent *Part) { return Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0)); };
+    Stock.Creature = [this](const Bestiary::Form &Form) -> UPoseableMeshComponent * {
+        auto *MeshAsset = CreatureMesh(Form);
+        if (!MeshAsset)
+            return nullptr;
+        auto *Rig = CreateRig();
+        Rig->SetSkinnedAssetAndUpdate(MeshAsset);
+        auto *Coat = UMaterialInstanceDynamic::Create(EnemySkin->Parent, this);
+        Coat->SetScalarParameterValue(TEXT("Height"), -200.f);
+        for (int32 Slot = 0; Slot < Rig->GetNumMaterials(); ++Slot)
+            Rig->SetMaterial(Slot, Coat);
+        FilmParts.Add(Rig);
+        return Rig;
+    };
+    Stock.Skin = [](UMeshComponent *Part) { return Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0)); };
     Stock.Lamp = [this](V Place, double Radius, FLinearColor Tint, bool Shadow) {
         auto *Lamp = NewObject<UPointLightComponent>(Stage);
         Lamp->SetMobility(EComponentMobility::Movable);

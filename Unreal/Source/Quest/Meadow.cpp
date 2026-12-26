@@ -150,6 +150,25 @@ UProceduralMeshComponent *AMeadowHUD::MakePart(bool Shadow)
     return Part;
 }
 
+UPoseableMeshComponent *AMeadowHUD::CreateRig()
+{
+    auto *Rig = NewObject<UPoseableMeshComponent>(Stage);
+    Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Rig->SetLightingChannels(true, true, false);
+    Rig->SetCastShadow(true);
+    Rig->SetCastContactShadow(true);
+    Rig->RegisterComponent();
+    return Rig;
+}
+
+USkeletalMesh *AMeadowHUD::CreatureMesh(const Bestiary::Form &Form)
+{
+    if (!Form.Mesh)
+        return nullptr;
+    const FString Asset = FString::Printf(TEXT("/Game/Figures/%s.%s"), Form.Mesh, Form.Mesh);
+    return LoadObject<USkeletalMesh>(nullptr, *Asset);
+}
+
 void AMeadowHUD::BeginPlay()
 {
     Super::BeginPlay();
@@ -358,15 +377,6 @@ void AMeadowHUD::BeginPlay()
     Headgear = MakePart();
     Sword = MakePart();
     Scarf = MakePart();
-    auto CreateRig = [&]() {
-        auto *Rig = NewObject<UPoseableMeshComponent>(Stage);
-        Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Rig->SetLightingChannels(true, true, false);
-        Rig->SetCastShadow(true);
-        Rig->SetCastContactShadow(true);
-        Rig->RegisterComponent();
-        return Rig;
-    };
     FallenRig = CreateRig();
     FallenShade = MakePart(false);
     Embers = MakePart(false);
@@ -795,13 +805,7 @@ void AMeadowHUD::Pose()
         LastEncounter = Encounter;
         Model = Name;
         Shape = Bestiary::Identify(Name, Run.Text(TEXT("archetype")), Boss, Run.Number(TEXT("zoneId")));
-        if (Shape.Mesh)
-        {
-            const FString Asset = FString::Printf(TEXT("/Game/Figures/%s.%s"), Shape.Mesh, Shape.Mesh);
-            Beast = LoadObject<USkeletalMesh>(nullptr, *Asset);
-        }
-        else
-            Beast = nullptr;
+        Beast = CreatureMesh(Shape);
         OpponentMesh = Beast;
         if (!Model.IsEmpty())
         {
