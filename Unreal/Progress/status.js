@@ -658,14 +658,15 @@ receiveQuestStatus({
       "id": "hero",
       "area": "Combat & equipment",
       "name": "Rowan’s face and body",
-      "summary": "The head turns above its own neck. The lower brow, cheek plane and fitted beard keep the face readable under the hood.",
-      "evidence": "The Blender film shows the sculpt and paint together. The review includes five fittings in both daylight and torchlight plus Unreal close-ups. The bare head is a fitting view. Appearance customization is still a separate task.",
+      "summary": "Both heroes have finer hair in an anime style.",
+      "evidence": "Same recordings rendered before and after on a Mac, 96 equipment views, live playtests on the road, at the pond, in a dungeon, in the Haven film and with ray tracing off.",
       "media": "head-study",
       "extra": [
         "HD-StarterDungeonFace",
         "Inspect the hood under torchlight"
       ],
-      "issue": 34
+      "issue": 42,
+      "next": "Watch Aspen's hair when she fights and Rowan's beard close up."
     },
     {
       "id": "equipment",
@@ -1078,6 +1079,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-25T23:24:33-08:00",
+      "Finer anime hair for Rowan and Aspen",
+      "Each hero keeps the same hairstyle. Large locks now carry thinner ones with sharp tips, dark lines and small broken highlights. Aspen's hair streams out level when she drops. Before, its ends stood up. Old and new hair ran at similar speeds under the same load, but other games were open on the Mac, so 60 fps at Smooth still needs a reading on a quiet Mac. Windows has not been tested.",
+      "hero",
+      "head-study"
+    ],
     [
       "2026-12-25T22:33:27-08:00",
       "The film renders on a Windows PC as well as a Mac",
@@ -1947,7 +1955,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T22:33:27-08:00",
+  "updated": "2026-12-25T23:24:33-08:00",
   "videos": [
     [
       "Quest-Departure-07",
