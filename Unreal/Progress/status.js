@@ -741,7 +741,8 @@ receiveQuestStatus({
       "extra": [
         "Guard-Early-Region06",
         "See the previous hammer guard"
-      ]
+      ],
+      "issue": 33
     },
     {
       "id": "visuals",
@@ -1079,6 +1080,20 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-26T13:03:53-08:00",
+      "Through the wheel in Zone 50",
+      "The Origin turns the first strike back on the hero. The hero pulls the Origin down by its own silk, leaps through the wheel, drives the weapon into the eye and tears down. The mask hits the stones before the robe comes apart. On Mac at 24b46bb, the full live Unreal capture used a greatsword, plate and helm. The fight lasts 36 seconds, with a moving hold under the title. Twelve stills for each of six weapons on each hero cover the first block, the leap, the wound, the falling ring and the release. The fight triggered the scene, Escape skipped it and Journey replayed it. Two real-time plays with a spear and plate each averaged 75.2 frames per second. The longest frames took 96 and 107 milliseconds. The core, rig and engine checks passed. The wrist light briefly washes out the bare face, and the side view of the leap can look stiff. The shared hand animation and Windows build still need review.",
+      "boss",
+      "Guard-Final-Region06"
+    ],
+    [
+      "2026-12-26T08:19:14-08:00",
+      "The Origin fights back in Zone 50",
+      "In the live scene the hero parries the first cast, is driven to one knee, cuts free and strikes the star. Six threads part, the wheel rolls away and breaks, and the hero gets up to follow the light. On Mac at 4e773f1, both 29.83-second captures were reviewed at five frames per second with a dagger and starting clothes on one hero and a spear, helm and plate on the other. The live fight triggered the scene, Escape returned to the road and Journey replayed it. With one editor and the same greatsword loadout, the second play averaged 79.4 fps against 51.5 for the Haven. The longest frame was 104 ms. The flare briefly hides the blade. Windows and other equipment combinations still need review.",
+      "boss",
+      "Guard-Final-Region06"
+    ],
     [
       "2026-12-25T23:24:33-08:00",
       "Finer anime hair for Rowan and Aspen",
@@ -1955,7 +1970,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T23:24:33-08:00",
+  "updated": "2026-12-26T13:03:53-08:00",
   "videos": [
     [
       "Quest-Departure-07",

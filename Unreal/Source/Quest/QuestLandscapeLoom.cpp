@@ -86,8 +86,13 @@ struct Loom : Scene
         // Its hue follows the material of this part of the Loom. Large
         // washes live in the mesh alongside the existing, finer stars.
         const double Phase = Zone * .61 + Sub * .27;
-        Vista.Patch(103, 47, [&](int I, int J) -> Mesh::PatchSample {
-            const double Y = (51. - I) * 59., Z = J * 46. - 1346.;
+        // The Origin is seen from both sides of the causeway. Continue
+        // the same vault around it, including the sky above the wheel.
+        const bool Round = Zone == 50;
+        Vista.Patch(Round ? 321 : 103, Round ? 145 : 47, [&](int I, int J) -> Mesh::PatchSample {
+            const double Az = Circle * (160. - I) / 320., Alt = Circle * (J - 72.) / 288.;
+            const V N = Round ? V(cos(Az) * cos(Alt), sin(Az) * cos(Alt), sin(Alt)) : -Front;
+            const double Y = Round ? 4920. * N.Y : (51. - I) * 59., Z = Round ? 4920. * N.Z : J * 46. - 1346.;
             const double A = Y * .0027 + Phase;
             const double Fold = 73. * sin(A * 1.31) + 46. * cos(A * .71) + 17. * sin(A * 3.64);
             const double SkyBand = (Z - 186. - .13 * Y - Fold) / (241. + 71. * sin(A));
@@ -99,7 +104,7 @@ struct Loom : Scene
             Silk = Mix(Silk, Haze, Stream * (.13 + .21 * Wisps));
             Silk = Mix(Silk, EchoGlass, .098 * Stream * Wisps * Wisps);
             Silk.Glow = .42f;
-            return {V(4920., Y, Z), Front, Silk.Shade(.73 + .31 * Stream + .047 * Wisps)};
+            return {V(4920. * N.X, Y, Z), -N, Silk.Shade(.73 + .31 * Stream + .047 * Wisps)};
         });
         Stars(EchoGlass, Count);
         Light({2160., -93., 128.}, 1419., 421., Haze, .24, 196.);
@@ -274,7 +279,7 @@ struct Loom : Scene
             const double Phase = Sub * .36 + K * .113;
             auto Point = [&](double T) {
                 double B = sin(UE_DOUBLE_PI * T);
-                return V(Depth + K * 22., (T - .5) * 2890.,
+                return V(Depth + K * 22., (T - .5) * (Zone == 50 ? 7500. : 2890.),
                          534. + 17. * K - Fall * B + Tilt * (T - .5) + 49. * sin(7. * T + Phase));
             };
             Stroke(Vista, Point, Thread(K % 4 ? Warp : Weft, K % 4 ? .41 : .79), K % 3 ? 1.39 : 2.63, 91);
@@ -1268,6 +1273,22 @@ struct Loom : Scene
     {
         Vault(0x265975, 0x161735, 0x5399ae, 637);
         Causeway(0x766782, 0x2f3251, Gilt, Thread(ForgedLight));
+        // Paired fine wires let into the stone, with the same six crossings
+        // as the spindle above. Leave a dark groove on either side of each.
+        for (double R : {156., 166., 184.})
+            for (int I = 0; I < 180; ++I)
+            {
+                auto Edge = [&](int K, double W, double Z) {
+                    const double A = Circle * K / 180.;
+                    const double D = R + W + (R == 166. ? 6. * cos(6. * A) : 0.);
+                    return V(D * cos(A), D * sin(A), Z);
+                };
+                auto Wire = [&](double W, double Z, Finish Metal) {
+                    Ground.Quad(Edge(I, -W, Z), Edge(I, W, Z), Edge(I + 1, W, Z), Edge(I + 1, -W, Z), Metal, Up);
+                };
+                Wire(1.75, -2.82, Obsidian);
+                Wire(I % 30 == 0 ? 1.32 : .72, -2.65, Gilt.Shade(.63 + .21 * sin(I * .31)));
+            }
         V C(1591., -27., 334.);
         const Finish Gold = Thread(ForgedLight, 1.13);
         // Six colors cross the halo. At the center only one thread leaves
@@ -1280,10 +1301,10 @@ struct Loom : Scene
             {
                 auto Ribbon = [&](double T) {
                     double B = A + 1.61 * T + J * .037;
-                    double R = 2174. * T * T;
+                    double R = 3850. * T * T;
                     return C + V(28. * I - 6. * J, R * cos(B), R * sin(B) * .58);
                 };
-                Stroke(Vista, Ribbon, Thread(Hue, J ? .32 : .67), J ? 1.33 : 3.19, 92);
+                Stroke(Vista, Ribbon, Thread(Hue, J ? .32 : .67), J ? 1.33 : 3.19, 144, true);
             }
         }
         V Crown = C + Front * 216.;

@@ -37,13 +37,22 @@ struct Lens
     double View = 36., Focus = 0., Stop = 2.8, Roll = 0.;
 };
 
-// What the hero does. The distance walked drives the feet, so that a boot
-// never slides. One step here is a full cycle of both legs.
+// How far the fingers have gone to a pose, from zero to one. All at zero grips
+// what the hand holds, and hangs relaxed when it is empty.
+struct Fingers
+{
+    double Open = 0., Spread = 0., Point = 0., Pinch = 0., Cradle = 0., Fist = 0.;
+};
+
 struct Actor
 {
+    // The distance walked drives the feet. A step is one full cycle of both legs.
     static constexpr double StepLength = 124.;
     V Feet = V::ZeroVector;
     double Heading = 0.;           // Degrees. Zero faces +X.
+    double Dive = 0.;              // Tip the entire rig forward in flight.
+    V Lead = V::ZeroVector, Rear = V::ZeroVector; // Extra travel for each ankle in a stunt.
+    FQuat Facing() const { return FRotator(0., Heading - 90., Dive).Quaternion(); }
     double Walk = 0., Steps = 0.;  // How much of a walk, and how far into it.
     double Stow = 0.;              // One with the weapon on the back or belt.
     double Look = 0., Nod = 0.;    // Turn and tip of the head, in degrees.
@@ -54,8 +63,10 @@ struct Actor
     double Kneel = 0.;             // Down on the right knee at one.
     double Give = 0.;              // How far the weapon has gone from the right hand's side to this place.
     V Hilt = V::ZeroVector;
+    double Slide = 0.;            // Centimetres the hands have travelled up the shaft.
     FQuat Steel = FQuat::Identity; // The turn of the weapon there, in the scene.
     bool Bare = false;             // The weapon is no longer with the hero. Give still leads the empty hand.
+    Fingers Left, Right;           // The left hand and the hand that carries the weapon.
     // What the body does while it stays in its place. The feet keep theirs.
     V Sway = V::ZeroVector;        // The weight moved ahead, to the right and up.
     double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.
@@ -139,8 +150,10 @@ struct Set
     };
     // Places are measured from the middle of the set.
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
-    // Only for a part that was painted as a vision, a trail or a flame.
-    TFunction<UMaterialInstanceDynamic *(UProceduralMeshComponent *)> Skin;
+    // A creature from the road, with its own pose and defeat material.
+    TFunction<UPoseableMeshComponent *(const Bestiary::Form &)> Creature;
+    // For a creature, a vision, a trail or a flame.
+    TFunction<UMaterialInstanceDynamic *(UMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
 };
 
@@ -157,6 +170,8 @@ class Film
     // Below zero the player is away. Hold on a view without the hero, with the
     // seconds that this has lasted as the size of the number.
     virtual void Play(double T, Shot &Out) = 0;
+    // Called after the hero and the weapon are in their final world poses.
+    virtual void Posed(const UPoseableMeshComponent &Rig, const FTransform &Weapon) {}
     // The last picture holds from here, moving, for as long as it is needed.
     virtual double Length() const = 0;
     virtual TConstArrayView<Caption> Captions() const = 0;

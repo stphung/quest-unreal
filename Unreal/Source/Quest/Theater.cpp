@@ -11,6 +11,8 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/Canvas.h"
 #include "Kismet/GameplayStatics.h"
@@ -314,7 +316,20 @@ void AMeadowHUD::RaiseFilm()
         FilmParts.Add(Part);
         return Part;
     };
-    Stock.Skin = [](UProceduralMeshComponent *Part) { return Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0)); };
+    Stock.Creature = [this](const Bestiary::Form &Form) -> UPoseableMeshComponent * {
+        auto *MeshAsset = CreatureMesh(Form);
+        if (!MeshAsset)
+            return nullptr;
+        auto *Rig = CreateRig();
+        Rig->SetSkinnedAssetAndUpdate(MeshAsset);
+        auto *Coat = UMaterialInstanceDynamic::Create(EnemySkin->Parent, this);
+        Coat->SetScalarParameterValue(TEXT("Height"), -200.f);
+        for (int32 Slot = 0; Slot < Rig->GetNumMaterials(); ++Slot)
+            Rig->SetMaterial(Slot, Coat);
+        FilmParts.Add(Rig);
+        return Rig;
+    };
+    Stock.Skin = [](UMeshComponent *Part) { return Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0)); };
     Stock.Lamp = [this](V Place, double Radius, FLinearColor Tint, bool Shadow) {
         auto *Lamp = NewObject<UPointLightComponent>(Stage);
         Lamp->SetMobility(EComponentMobility::Movable);
@@ -500,7 +515,8 @@ void AMeadowHUD::DrawFilm()
         const double Lit = Left * Smooth(T / 1.1);
         if (Lit > .003)
         {
-            const double X = 1236, Y = 150;
+            constexpr double X = 1236, Y = 150, Width = 2. * (1600. - X - 52.);
+            static_assert(X + Width * .5 <= 1600. && X - Width * .5 > 800.);
             B.Light({X, Y + 40}, 620, 260, A(Coal, .26 * Lit));
             const double Wide = 250. * Smooth((T - .25) / 1.2);
             for (int S : {-1, 1})
@@ -509,7 +525,7 @@ void AMeadowHUD::DrawFilm()
                 B.Gem({X + S * (32 + Wide), Y + 68}, 4, 6, A(Trials::Sun, Lit));
             }
             B.Gem({X, Y + 68}, 9, 13, A(Trials::Sun, Lit));
-            B.Text(Film->Title(), X, Y, 86, A(Dye(0xffe3a6), Lit), true, true, 900, 150 - int(60 * Lit));
+            B.Text(Film->Title(), X, Y, 86, A(Dye(0xffe3a6), Lit), true, true, Width, 150 - int(60 * Lit));
         }
     };
     if (Card)

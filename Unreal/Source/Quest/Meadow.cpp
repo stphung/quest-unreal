@@ -150,6 +150,25 @@ UProceduralMeshComponent *AMeadowHUD::MakePart(bool Shadow)
     return Part;
 }
 
+UPoseableMeshComponent *AMeadowHUD::CreateRig()
+{
+    auto *Rig = NewObject<UPoseableMeshComponent>(Stage);
+    Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Rig->SetLightingChannels(true, true, false);
+    Rig->SetCastShadow(true);
+    Rig->SetCastContactShadow(true);
+    Rig->RegisterComponent();
+    return Rig;
+}
+
+USkeletalMesh *AMeadowHUD::CreatureMesh(const Bestiary::Form &Form)
+{
+    if (!Form.Mesh)
+        return nullptr;
+    const FString Asset = FString::Printf(TEXT("/Game/Figures/%s.%s"), Form.Mesh, Form.Mesh);
+    return LoadObject<USkeletalMesh>(nullptr, *Asset);
+}
+
 void AMeadowHUD::BeginPlay()
 {
     Super::BeginPlay();
@@ -358,15 +377,6 @@ void AMeadowHUD::BeginPlay()
     Headgear = MakePart();
     Sword = MakePart();
     Scarf = MakePart();
-    auto CreateRig = [&]() {
-        auto *Rig = NewObject<UPoseableMeshComponent>(Stage);
-        Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Rig->SetLightingChannels(true, true, false);
-        Rig->SetCastShadow(true);
-        Rig->SetCastContactShadow(true);
-        Rig->RegisterComponent();
-        return Rig;
-    };
     FallenRig = CreateRig();
     FallenShade = MakePart(false);
     Embers = MakePart(false);
@@ -579,7 +589,7 @@ void AMeadowHUD::WalkRig()
     // Open the silhouette toward the player while choosing an adventurer.
     // The transition back to the road is covered by the roster fade.
     const double Heading = AtRoster ? 26. : WalkPath.Angle(Travel);
-    const auto Facing = Acting ? FRotator(0, Staged->Heading - 90., 0).Quaternion() : InAisle() ? FQuat::Identity : FRotator(0, Heading, 0).Quaternion();
+    const auto Facing = Acting ? Staged->Facing() : InAisle() ? FQuat::Identity : FRotator(0, Heading, 0).Quaternion();
     FootShade->SetWorldLocationAndRotation(Acting ? Staged->Feet + Facing.RotateVector(FVector(0, 0, -2.3) - Pivot) : Travelled + FVector(0, 0, -2.3),
                                            Acting ? Facing : FQuat::Identity);
     if (Travel >= 1 && !AtRoster && !Acting)
@@ -593,6 +603,13 @@ void AMeadowHUD::WalkRig()
     for (auto Part : {Legs, LeadBoot, RearBoot, LeadShin, RearShin, Body, Headgear, Shoulder, GuardShoulder, Arm, OffHand,
                       Vambrace, LeftGlove, RightGlove, Sword, LeadContact, RearContact})
         Place(Part);
+    if (Acting && (Staged->Dive != 0. || Staged->Feet.Z > 5.))
+    {
+        // Painted contact patches belong on the road. In flight the rig
+        // still casts its own shadow.
+        for (auto Patch : {FootShade, LeadContact, RearContact})
+            Patch->SetWorldLocation(FVector(0, 0, -2000));
+    }
 }
 
 // Solve both legs on the stationary road. Use the same transformed knee
@@ -655,6 +672,8 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
             if (!Lead)
                 FootTurn = FRotator(0, 0, 52. * Down).Quaternion() * FootTurn;
         }
+        if (Staged)
+            Local += Lead ? Staged->Lead : Staged->Rear;
         const bool Reorient = !InAisle() && (OnLocation || !WalkPath.Pivot());
         const double Heading = OnLocation ? WalkPath.In : WalkPath.Out;
         if (Reorient && Travel > 0 && Travel < 1 && FMath::Abs(Heading) > .01)
@@ -795,13 +814,7 @@ void AMeadowHUD::Pose()
         LastEncounter = Encounter;
         Model = Name;
         Shape = Bestiary::Identify(Name, Run.Text(TEXT("archetype")), Boss, Run.Number(TEXT("zoneId")));
-        if (Shape.Mesh)
-        {
-            const FString Asset = FString::Printf(TEXT("/Game/Figures/%s.%s"), Shape.Mesh, Shape.Mesh);
-            Beast = LoadObject<USkeletalMesh>(nullptr, *Asset);
-        }
-        else
-            Beast = nullptr;
+        Beast = CreatureMesh(Shape);
         OpponentMesh = Beast;
         if (!Model.IsEmpty())
         {
@@ -1306,7 +1319,7 @@ void AMeadowHUD::Pose()
     if (Acting && Staged->Give > 0.)
     {
         // The weapon goes to its place in the scene, and the hand with it.
-        const FQuat ToScene = FRotator(0, Staged->Heading - 90., 0).Quaternion();
+        const FQuat ToScene = Staged->Facing();
         const FVector LaidAt = FVector(0, -131, -3) + ToScene.UnrotateVector(Staged->Hilt - Staged->Feet) - Base;
         Target = FMath::Lerp(Target, LaidAt, Staged->Give) + FVector(-6, 8, 12) * sin(UE_DOUBLE_PI * Staged->Give);
         BladeRotation = FQuat::Slerp(BladeRotation, ToScene.Inverse() * Staged->Steel, Staged->Give);
@@ -1332,7 +1345,9 @@ void AMeadowHUD::Pose()
     const FVector HookPoint =
         OnBack ? Origin + Chest.RotateVector(FVector(-7, Limbs.Contrapposto ? -44 : -50, 135)) : Base + Limbs.Hand(Hook, true);
     const double Latched = Motion(Holster, .67, .78);
-    Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
+    const FVector GripSlide = Acting && Staged->Slide != 0.
+        ? BladeRotation.RotateVector(Meadow::LanceAxis.GetSafeNormal()) * Staged->Slide : FVector::ZeroVector;
+    Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand - GripSlide, HookPoint, Latched), BladeRotation);
     Sword->SetVisibility(!Acting || !Staged->Bare);
 
     FVector Free =
@@ -1387,7 +1402,7 @@ void AMeadowHUD::Pose()
     if (Acting && Staged->Reach > 0.)
     {
         // A palm laid on something in the scene, in the hero's own space.
-        const FQuat Home = FRotator(0, Staged->Heading - 90., 0).Quaternion();
+        const FQuat Home = Staged->Facing();
         const FVector Palm = FVector(0, -131, -3) + Home.UnrotateVector(Staged->Palm - Staged->Feet);
         const FVector Over = FMath::Lerp(Free, Palm, Staged->Reach) + FVector(0, 0, 9. * sin(UE_DOUBLE_PI * Staged->Reach));
         Free = Over;
@@ -1429,6 +1444,8 @@ void AMeadowHUD::Pose()
     // DrapeCloak does so once the cape and the hair hang on the placed body.
     WalkRig();
     DrapeCloak();
+    if (Acting && Film)
+        Film->Posed(*HeroRig, Sword->GetComponentTransform());
     if (FocusAmount > 0)
     {
         // Center the traveller in the open part of the sheet. Track the
