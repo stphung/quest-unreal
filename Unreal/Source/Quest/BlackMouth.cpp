@@ -410,7 +410,9 @@ struct Maw final : RegionOpens
         Hero.Steps = 60. - Gone / Actor::StepLength;
         Hero.Walk = Ease(Yet, 0., Brake * .8);
         Hero.Stow = 1.;
-        Hero.Gust = V(1., .05, .12) * (1500. * FMath::Pow(Draw2, 1.4)) + V(-.4, .5, 0.) * (24. + 14. * sin(T * .8));
+        // On one knee, the cloak streams past the shoulder and not over the head.
+        const double Bent = Ease(T, Plant, Plant + .6);
+        Hero.Gust = FMath::Lerp(V(1., .05, .12), V(.34, .62, -.10), Bent) * (1500. * FMath::Pow(Draw2, 1.4)) + V(-.4, .5, 0.) * (24. + 14. * sin(T * .8));
         if (T < Still)
         {
             // From one to the next, and none of them has a face.
