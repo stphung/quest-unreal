@@ -35,6 +35,10 @@ Open a new terminal in the project and run `python -B Unreal/Tools/verify.py set
 
 These guides write their commands for Git Bash, which comes with Git. In PowerShell, use `Unreal\play.cmd` for `./Unreal/play.sh`, with the same options, and set a variable such as `QUEST_BLESS` on its own line first, with `$env:QUEST_BLESS = "1"`.
 
+Run `make check` or `py -3 -B Unreal/Tools/verify.py core` to check the project. Add `--strict` to the Python command to fail if a check is skipped.
+
+If an older checkout reports a contract or golden file mismatch, check `git ls-files --eol Unreal/Bridge/frame.contract Unreal/Bridge/upstream.lock "Unreal/Bridge/*.golden" .githooks`. Save files marked `i/lf w/crlf` with LF line endings, preserve any local edits and rerun the checks.
+
 ### When Windows can't find a tool
 
 An app keeps the PATH it started with and hands it to every terminal inside it. After installing tools, restart the app, whether it is a terminal, an editor or an agent. Until then `make`, `cargo` and `gh` are missing, and `python3` reaches a placeholder that prints “Python was not found”. To carry on without a restart, load the current PATH first. In Git Bash:
@@ -82,13 +86,13 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 - Open `Unreal/Saved/SourceBuild/Art/Sculpt` for the generated Blender scenes and exports. Generated paint and inventory maps are under `Unreal/Saved/SourceBuild/Art/Surfaces`.
 - Meshes and skeletons appear under `Unreal/Content/Figures` and `Unreal/Content/Legends`. The generated materials and textures sit directly under `Unreal/Content`. The font and its license remain tracked.
 - Logs and `manifest.json` are in `Unreal/Saved/SourceBuild`. The manifest records recipe versions, input hashes, tool versions and output hashes. A normal launch checks metadata first. An explicit `--built` check hashes every output.
-- Finished art is also kept in `~/Library/Caches/QuestUnreal/Art` on a Mac and `%LOCALAPPDATA%\QuestUnreal\Art` on Windows, so another checkout or worktree with the same inputs copies it in seconds. Each file is checked again on the way out. The last four versions of each recipe stay. Set `QUEST_ART_CACHE` to use another folder. You can delete it at any time.
+- Finished art is also kept in `~/Library/Caches/QuestUnreal/Art` on a Mac and `%LOCALAPPDATA%\QuestUnreal\Art` on Windows. A worktree with matching inputs can restore it without preparing an editor project. The build verifies each copy by checksum and checks that it stayed unchanged until installation. The last four versions of each recipe stay. Set `QUEST_ART_CACHE` to use another folder. You can delete it at any time.
 - Rebuilds stage and validate outputs before installation. A newly discovered or edited generated file is moved to `Unreal/Art/Preserved/Build-…` before replacement. The older `Unreal/Art/Sculpt` and `Unreal/Art/Surfaces` folders are left alone. Preserve your own edits separately before changing branches.
 - **Never clear the whole Saved folder.** `Unreal/Saved/QuestProfiles` contains real players. Logs, recordings, build caches and local backups stay outside Git.
 
 ## Change and repair
 
-1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating either hero rebuilds the four Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is imported with its partner from the local FBX. The rest of the bestiary stays in place.
+1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating either hero rebuilds the four Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is restored with its partner from the shared cache. If that copy is missing or damaged, the editor imports the pair from the local FBX. The rest of the bestiary stays in place.
 2. For suspected corruption run `python3 -B Unreal/Tools/build_art.py --verify`. To build all art again without those shared copies after compiling the latest project, use `python3 -B Unreal/Tools/build_art.py --force`. Keep the editor closed while replacing packages.
 3. Check the bindings and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). Use a fresh Blender background process. On Windows, first run `export BLENDER="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"`.
 

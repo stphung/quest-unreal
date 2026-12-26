@@ -61,11 +61,20 @@ def tool(script, *args):
     return (sys.executable, "-B", "Unreal/Tools/" + script, *args)
 
 
+BRIDGE_TARGET = "Unreal/Bridge/target"
+
+
 def cargo(verb, *args):
     # check_session.py and Unreal load the library from this exact folder,
     # even if Cargo has a global target directory.
     return ("cargo", verb, "--locked", "--manifest-path", "Unreal/Bridge/Cargo.toml",
-            "--target-dir", "Unreal/Bridge/target", *args)
+            "--target-dir", BRIDGE_TARGET, *args)
+
+
+def session(profile):
+    # The prerequisite just built this library. A second Cargo call would wait
+    # behind unrelated clippy and test builds holding the target directory lock.
+    return tool("check_session.py", "--library", str(REPO / BRIDGE_TARGET / profile / host.LIBRARY))
 
 
 # The only list of checks. To add one, add an entry here.
@@ -122,14 +131,14 @@ CHECKS = (
           needs=("rust", "questcore"), expect=r"refused in a release"),
     Check("library", "core", cargo("build"),
           "The debug library builds.", "Fix the first compiler error.", needs=("rust", "questcore")),
-    Check("session", "core", tool("check_session.py"),
+    Check("session", "core", session("debug"),
           "The built library saves, resumes and imports a roster through its C interface.",
           "Run python3 -B Unreal/Tools/check_session.py and read the failed assertion.",
           after=("library",), expect=r"return to local heroes passed"),
     Check("release", "engine", cargo("build", "--release"),
           "The library players load builds.", "Fix the first compiler error.",
           needs=("rust", "questcore"), heavy=True),
-    Check("session-release", "engine", tool("check_session.py", "--release"),
+    Check("session-release", "engine", session("release"),
           "The release library passes the same session. Arithmetic overflow differs from debug.",
           "Run python3 -B Unreal/Tools/check_session.py --release and read the failed assertion.",
           after=("release",), expect=r"return to local heroes passed"),
@@ -355,7 +364,7 @@ def execute(check, log):
                 running.discard(process)
         if (home / ".quest").exists():
             problems.append("it wrote to ~/.quest")
-    text = log.read_text(errors="replace")
+    text = log.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     found = re.search(check.expect, text)
     # After an ordinary failure this would only repeat it.
@@ -392,7 +401,7 @@ def run(check, earlier):
     if problems:
         return Result(check.name, FAIL, ", ".join(problems), seconds, tail)
     # A check that ran but had to leave something out says so on its own line.
-    left_out = re.findall(r"^NOT CHECKED: (.+)", log.read_text(errors="replace"), re.M)
+    left_out = re.findall(r"^NOT CHECKED: (.+)", log.read_text(encoding="utf-8", errors="replace"), re.M)
     if left_out:
         return Result(check.name, SKIP, "; ".join(left_out), seconds)
     return Result(check.name, PASS, detail, seconds)

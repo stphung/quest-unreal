@@ -10,13 +10,35 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import tempfile
+from typing import NamedTuple
 
 import host
 
 HOME = host.setting("QUEST_ART_CACHE", host.CACHES / "QuestUnreal/Art")
 KEEP = 4  # Versions of each recipe. A branch and main often differ.
+
+
+class Stamp(NamedTuple):
+    inode: int
+    size: int
+    mtime: int
+    ctime: int
+
+
+def stamp(path):
+    """Identify a regular file without following a link or reading its contents."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(info.st_mode):
+        raise RuntimeError(f"Unexpected symlink at {path}. Preserve it outside the generated tree.")
+    if not stat.S_ISREG(info.st_mode):
+        raise RuntimeError(f"Expected a file at {path}")
+    return Stamp(info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
 def digest(file):
@@ -30,9 +52,9 @@ def digest(file):
 def clone(pairs):
     folders = {}
     for source, target in pairs:
-        target.parent.mkdir(parents=True, exist_ok=True)
         folders.setdefault(target.parent, []).append(source)
     for folder, sources in folders.items():
+        folder.mkdir(parents=True, exist_ok=True)
         host.copy(sources, folder)
 
 
@@ -56,23 +78,33 @@ def store(step, root, files):
         print(f"Could not share {step.name}. {problem}", flush=True)
 
 
-def restore(step, stage_path):
-    """Copy a recipe into the stage. Say whether every file arrived intact."""
+def restore(step, stage_path, paths=None):
+    """Check only the requested outputs. Return their stamps and verified hashes, or a miss."""
     entry = HOME / step.name / step.key
     try:
         expected = json.loads((entry / "files.json").read_text())
-        if set(expected) != {str(path) for path in step.outputs}:
-            return False
-        clone([(entry / path, stage_path(path)) for path in step.outputs])
-        if any(digest(stage_path(path)) != expected[str(path)] for path in step.outputs):
-            print(f"Rebuilding {step.name}. Its shared copy is damaged", flush=True)
-            shutil.rmtree(entry, ignore_errors=True)
-            for path in step.outputs:
-                stage_path(path).unlink(missing_ok=True)
-            return False
-        os.utime(entry)
-        return True
-    except (OSError, ValueError, subprocess.CalledProcessError):
-        for path in step.outputs:
-            stage_path(path).unlink(missing_ok=True)
-        return False
+    except (OSError, ValueError):
+        return None
+    if not isinstance(expected, dict) or set(expected) != {str(path) for path in step.outputs}:
+        return None
+    paths = step.outputs if paths is None else paths
+    checked = {}
+    try:
+        clone([(entry / path, stage_path(path)) for path in paths])
+        for path in paths:
+            target = stage_path(path)
+            before = stamp(target)
+            checksum = digest(target)
+            if checksum != expected[str(path)]:
+                print(f"Rebuilding {step.name}. Its shared copy is damaged", flush=True)
+                shutil.rmtree(entry, ignore_errors=True)
+                break
+            checked[path] = (before, checksum)
+        else:
+            os.utime(entry)
+            return checked
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    for path in paths:
+        stage_path(path).unlink(missing_ok=True)
+    return None

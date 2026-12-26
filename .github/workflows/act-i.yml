@@ -66,8 +66,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             Unreal/Bridge/target/debug
-          # A saved cache is never updated, so this key starts a new one that includes clippy's output.
-          key: bridge-checks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Unreal/Bridge/Cargo.lock', 'Unreal/Bridge/**/Cargo.toml') }}
+            Unreal/Bridge/target/playtest/debug
+          # The guard builds its own library. Keep both targets separate on every restore.
+          key: bridge-checks-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Unreal/Bridge/Cargo.lock', 'Unreal/Bridge/**/Cargo.toml') }}
 
       # The same list that pre-push runs. A check that can't run here is a failure.
       - name: Run the core checks

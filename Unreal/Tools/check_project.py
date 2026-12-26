@@ -46,6 +46,7 @@ def check_models():
     wanted.update(Path("Content") / (name + ".uasset") for name in build_art.SURFACES)
     require(wanted == packages, f"Incorrect Unreal package targets {sorted(wanted ^ packages)}")
     names = ["Unreal/" + p.as_posix() for p in paths]
+    # NUL keeps Windows text mode from appending a carriage return to each filename.
     ignored = subprocess.check_output(["git", "check-ignore", "--no-index", "-z", "--stdin"],
                                       cwd=REPO, input="\0".join(names) + "\0", text=True)
     require(set(names) == set(ignored.rstrip("\0").split("\0")), "The build would leave unignored files")

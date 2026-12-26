@@ -23,7 +23,9 @@ class AscentTest(unittest.TestCase):
             (root / "QuestCore/src").mkdir(parents=True)
             (root / "QuestCore/build.rs").touch()
             cargo = root / "bin/cargo"
-            stand_in.program(cargo, 'import os; open(os.environ["SEEN"], "w").write(os.environ["CARGO_TARGET_DIR"])')
+            stand_in.program(cargo, 'import os, sys\n'
+                                    'assert sys.argv[1] == "test" and "--no-run" in sys.argv\n'
+                                    'open(os.environ["SEEN"], "w").write(os.environ["CARGO_TARGET_DIR"])')
             real = root / "Unreal/Bridge/target"
             env = {**os.environ, "PATH": f"{cargo.parent}{os.pathsep}{os.environ['PATH']}", "SEEN": str(root / "seen"),
                    "CARGO_TARGET_DIR": str(real)}

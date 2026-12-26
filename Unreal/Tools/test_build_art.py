@@ -161,6 +161,96 @@ class CacheTests(unittest.TestCase):
         changed = art.Recipe(step.name, "other inputs", step.outputs)
         self.assertFalse(art_cache.restore(changed, lambda path: self.root / "Other" / path))
 
+    def build(self, **options):
+        with patch.object(art, "recipes", return_value=self.steps), patch.object(art, "tools", return_value=()):
+            art.build(**options)
+
+    def share(self):
+        previous = self.install()
+        art_cache.store(self.steps[0], self.root, previous[self.name]["files"])
+        self.assertTrue((art_cache.HOME / self.name / "initial/files.json").is_file())
+        return previous
+
+    def test_cached_repair_only_touches_the_affected_pair(self):
+        previous = self.share()
+        (self.root / self.rowan[1]).unlink()
+        untouched = art.snapshot(self.steps)
+        with patch.object(art_cache, "digest", wraps=art_cache.digest) as hashed, \
+                patch.object(art, "staging_project") as project:
+            self.build()
+        self.assertCountEqual([call.args[0].name for call in hashed.call_args_list],
+                              [p.name for p in self.rowan])
+        project.assert_not_called()
+        after = art.snapshot(self.steps)
+        current = art.load_manifest()
+        for path in self.hare:
+            self.assertEqual(untouched[path], after[path])
+            self.assertEqual(previous[self.name]["files"][str(path)], current[self.name]["files"][str(path)])
+        self.assertEqual(art.plan(self.steps, current, full=True), ({}, set()))
+
+    def test_fresh_restore_hashes_each_package_once_without_staging_an_editor(self):
+        self.share()
+        for path in self.steps[0].outputs:
+            (self.root / path).unlink()
+        art.MANIFEST.unlink()
+        with patch.object(art_cache, "digest", wraps=art_cache.digest) as checked, \
+                patch.object(art, "digest", wraps=art.digest) as hashed, \
+                patch.object(art, "staging_project") as project:
+            self.build()
+        self.assertEqual(checked.call_count + hashed.call_count, len(self.steps[0].outputs))
+        project.assert_not_called()
+        self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
+
+    def test_change_after_a_cache_hit_stops_before_install(self):
+        previous = self.share()
+        (self.root / self.rowan[0]).unlink()
+        restore = art_cache.restore
+
+        def changed(step, stage_path, *args):
+            checked = restore(step, stage_path, *args)
+            stage_path(self.rowan[1]).write_bytes(PACKAGE + b"later edit")
+            return checked
+
+        with patch.object(art_cache, "restore", changed), patch.object(art, "staging_project"), \
+                self.assertRaisesRegex(RuntimeError, "changed while building"):
+            self.build()
+        self.assertFalse((self.root / self.rowan[0]).exists())
+        self.assertEqual((self.root / self.rowan[1]).read_bytes(), PACKAGE)
+        self.assertEqual(art.load_manifest(), previous)
+
+    def test_warm_scan_checks_each_output_once_and_verify_still_hashes_all(self):
+        self.share()
+        original = Path.lstat
+        reads = []
+
+        def count(path, *args, **kwargs):
+            if path.suffix == ".uasset":
+                reads.append(path)
+            return original(path, *args, **kwargs)
+
+        with patch.object(Path, "lstat", count), patch.object(art, "digest", wraps=art.digest) as hashed:
+            self.build()
+            hashed.assert_not_called()
+            self.assertCountEqual(reads, [self.root / p for p in self.steps[0].outputs])
+            self.build(verify=True)
+            self.assertEqual(hashed.call_count, len(self.steps[0].outputs))
+
+    def test_damage_in_a_cached_repair_falls_back_to_reimporting_the_pair(self):
+        self.share()
+        (self.root / self.rowan[0]).unlink()
+        (art_cache.HOME / self.name / "initial" / self.rowan[1]).write_bytes(PACKAGE + b"damage")
+
+        def reimport(stage, missing):
+            self.assertEqual(missing, {self.name: {self.rowan[0]}})
+            for path in self.rowan:
+                self.assertFalse((stage / path).exists())
+                self.write(stage, path, PACKAGE + b"rebuilt")
+
+        with patch.object(art, "staging_project") as project, patch.object(art, "import_assets", reimport):
+            self.build()
+        project.assert_called_once()
+        self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
+
     def test_a_damaged_shared_copy_is_built_again(self):
         files = self.install()[self.name]["files"]
         step = self.steps[0]
@@ -226,6 +316,14 @@ class SourceTests(unittest.TestCase):
     @staticmethod
     def keys():
         return {step.name: step.key for step in art.recipes("Blender", "UE", "C++")}
+
+    def test_shared_inputs_are_read_once_per_recipe_scan(self):
+        with patch.object(art, "digest", wraps=art.digest) as hashed:
+            self.keys()
+            inputs = [call.args[0] for call in hashed.call_args_list]
+            self.assertEqual(len(inputs), len(set(inputs)))
+            self.keys()
+            self.assertEqual(hashed.call_count, 2 * len(inputs))
 
     def test_invalidation_follows_sources(self):
         baseline = self.keys()

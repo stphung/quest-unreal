@@ -947,7 +947,7 @@ receiveQuestStatus({
       "id": "source-build",
       "name": "Build Act I from source",
       "area": "Build & controls",
-      "issue": 1,
+      "issue": 37,
       "summary": "The launcher generates artwork locally from the checked-in model, material and equipment sources.",
       "evidence": "The first clean art build made 867 local files from source in 17 min 36 s on the test Mac. The next run skipped art generation. Removing Rowan’s mesh triggered only a two-file repair. All 151,760 encounter records resolved. The 284 imported rigs matched Blender across 8,326 joints, with a maximum position difference of 0.001228 cm. Three texture maps matched exactly. Five replay frames matched the previous build at 0.9993 or higher structural similarity with the same scene order. The field screenshot is from a live disposable session. The close-up is a staged fitting. Blender and Unreal files can differ in timestamps and internal identifiers. The portable archive is separate from the game build.",
       "media": "Build-Field",
@@ -1079,11 +1079,39 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-25T21:51:42-08:00",
+      "The merged Haven scene compiles on Windows",
+      "Visual Studio reported C4459 for two local names that hid scene timing constants. Renaming them to SunAlignment and DistanceLeft let QuestEditor compile and link on Windows. Reversing the renames in memory exactly reproduced the original C++ source. All 15 core checks passed. The checkout had no generated art manifest for a live smoke test or frame replay.",
+      "source-build",
+      "Build-Field"
+    ],
+    [
+      "2026-12-25T21:31:18-08:00",
+      "Cache repairs verified with the Haven assets",
+      "After merging main, a Windows simulation used the current build recipes and 874 disposable files. A warm build copied and hashed no outputs. One missing bestiary mesh required two copies and three hashes. A fresh restore copied and verified each file once. All 15 local core checks passed, including 145 Python tests and 253 Rust tests. The simulation used stand-in packages and did not launch Unreal or Blender.",
+      "source-build",
+      "Build-Field"
+    ],
+    [
       "2026-12-25T20:59:12-08:00",
       "The Haven is discovered in a cinematic",
       "The hero walks out of a dark wood, lays a hand on a cold hearth and sees what could stand there. It plays live with the player’s own hero and gear, with music, can be skipped, and can be watched again from Journey. The fourteen buildings of the Haven were rebuilt for the scene and the map alike. Every 3D scene now also has real bounced light. Seen in live Unreal captures on an M4 Pro at 58 to 73 frames a second, with one dip to 55 on a first play. Not run on Windows.",
       "haven",
       "settlement"
+    ],
+    [
+      "2026-12-25T20:53:32-08:00",
+      "All 15 core checks pass on Windows",
+      "Git now keeps the bridge inputs and hooks at LF. A disposable checkout with Windows line ending conversion preserved the exact bytes of all six files. The checker finds Git Bash and Clang, isolates the Windows home folder and stops timed-out child processes. The local run passed 140 Python tests and 247 Rust tests. The release session and private clock build also passed. Editor compilation, smoke and replay still need a Mac. No film or game assets were rebuilt.",
+      "source-build",
+      "Build-Field"
+    ],
+    [
+      "2026-12-25T20:35:34-08:00",
+      "Repair a missing mesh and its skeleton together",
+      "A Windows simulation used 870 disposable 128 KiB files and the real build manifest. With a populated cache, repairing one missing bestiary mesh copied two packages and hashed three files, including the installed partner. The previous build copied 560 and hashed 1,679. A fresh restore hashed each file once. All 51 focused tests passed, as did the debug and release sessions, playtest guard and private clock build. The contract and 247 Rust tests passed in a disposable checkout with Git line endings. The local core run still failed on Windows line endings and Unix-specific tool tests. This was a cache simulation without Blender or a live Mac editor.",
+      "source-build",
+      "Build-Field"
     ],
     [
       "2026-12-25T17:27:13-08:00",
@@ -1912,7 +1940,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T20:59:12-08:00",
+  "updated": "2026-12-25T21:51:42-08:00",
   "videos": [
     [
       "Quest-Departure-07",
