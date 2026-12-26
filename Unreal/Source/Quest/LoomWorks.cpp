@@ -14,7 +14,7 @@ const V X(1., 0., 0.), Y(0., 1., 0.), Z(0., 0., 1.);
 constexpr double Circle = UE_DOUBLE_PI * 2.;
 const Finish Slate(0x303552, .55, .21), Ink(0x11192f, .54, .23), Copper(0x985334, .51, .48),
     Brass(0xd7954d, .48, .46), Gold(0xf5c379, .4, .56), Jade(0x24626a, .52, .29);
-constexpr int Across = 116, Down = 72;
+constexpr int Across = 116, Down = 96;
 // Frustum of the film camera, including roll. Only for non-shadowing
 // filaments and dust. A segment can extend beyond either end of the view.
 struct FilmView
@@ -176,13 +176,14 @@ void LoomWorks::Bearings()
     }
     for (double H : {28., 689.})
     {
+        Mesh &Roll = H < 100. ? Beam : Frame;
         V P(523., 0., H);
-        Frame.Stem(P - Y * 751., P + Y * 751., 45., 45., Copper, 48);
+        Roll.Stem(P - Y * 751., P + Y * 751., 45., 45., Copper, 48);
         for (int I = -41; I <= 41; ++I)
         {
             V A = P + Y * (I * 14.);
-            Frame.Stem(A - Y * 6.8, A + Y * 6.8, 46., 46., I % 4 ? Ink : Brass, 24);
-            Frame.Oval(A - X * 47., V(4., 5., 5.), Gold, 9, true);
+            Roll.Stem(A - Y * 6.8, A + Y * 6.8, 46., 46., I % 4 ? Ink : Brass, 24);
+            Roll.Oval(A - X * 47., V(4., 5., 5.), Gold, 9, true);
         }
     }
     // A row of twenty-eight sockets, set in the order of the pattern trail.
@@ -214,12 +215,11 @@ void LoomWorks::Bearings()
     }
 }
 
-// Lay out the design for the weaver once. Steps in the outline are individual
-// stitches. The warp takes the colour with it as the cloth gathers.
+// Lay out the warp. The nearest point on the loop is expensive to find,
+// so store its distance here. The material works the gold into the silk.
 void LoomWorks::Brocade()
 {
-    const Finish Body(Hue, .83, .05, .13), Light(0xf6be76, .63, .28, .24);
-    TArray<Finish> Pattern;
+    const Finish Body(Hue, .83, .05, .13);
     TArray<FVector2D> Knot;
     if (Count == 16)
         for (int K = 0; K < 256; ++K)
@@ -227,58 +227,17 @@ void LoomWorks::Brocade()
             const double A = K * Circle / 256.;
             Knot.Emplace(.148 * (sin(A) + 2. * sin(2. * A)), .51 - .118 * (cos(A) - 2. * cos(2. * A)));
         }
-    for (int J = 0; J <= Down; ++J)
-        for (int I = 0; I <= Across; ++I)
-        {
-            const double U = double(I) / Across, H = double(J) / Down;
-            const double A = atan2(H - .5, U), R = sqrt(U * U + FMath::Square(H - .5));
-            const double Ray = cos((Count < 8 ? 16. : Count) * A);
-            double Mark = 1. - Ease(R, .112, .123);
-            const double Dune = .55 + .074 * sin(U * 9.4) + .046 * sin(18. * U);
-            if (Count == 4 && H > Dune)
-                Mark = .16 + .44 * FMath::Pow(.5 + .5 * cos((H - Dune) * 66.), 4.);
-            else if (R > .16 && R < .34 && Ray > (R - .23) * 8.)
-                Mark = .39 + .33 * cos(93. * R);
-            if (FMath::Abs(R - .36) < .009 || FMath::Abs(R - .394) < .007)
-                Mark = .88;
-            if (Count == 8)
+    TArray<double> Distances;
+    if (Count == 16)
+        for (int J = 0; J <= Down; ++J)
+            for (int I = 0; I <= Across; ++I)
             {
-                // Three nested arches point through the gate.
-                const double Arch = FMath::Max(0., .53 - H) * 1.55;
-                const double D = sqrt(Arch * Arch + U * U);
-                Mark = .08 + .75 * FMath::Pow(.5 + .5 * cos(D * 26.1), 7.);
-                if (D > .85) Mark *= .2;
-            }
-            if (Count == 16)
-            {
-                double Line = 1.;
+                const FVector2D UV(double(I) / Across, double(J) / Down);
+                double Dist = 1.;
                 for (const auto &Stitch : Knot)
-                    Line = FMath::Min(Line, (Stitch - FVector2D(U, H)).SizeSquared());
-                Mark = .14 + .77 * (1. - Ease(Line, .00029, .0012));
-                Mark += .08 * sin(U * 36. - H * 13.);
+                    Dist = FMath::Min(Dist, (Stitch - UV).SizeSquared());
+                Distances.Add(sqrt(Dist));
             }
-            if (Count == 22)
-            {
-                const double Star = .052 + .34 * FMath::Pow(.5 + .5 * cos(4. * A), 8.);
-                if (R < Star) Mark = .92;
-                if (R > .4) Mark = (I * 123 + J * 71) % 87 == 0 ? 1. : .04;
-            }
-            if (Count == 28)
-            {
-                // The crossed stitches along the seam. The two sets
-                // turn together as the brocade falls away.
-                const double Stitch = FMath::Abs(sin(42. * H + U * 13.));
-                const double Return = FMath::Abs(sin(42. * H - U * 13.));
-                if (U < .13) Mark = FMath::Min(Stitch, Return) < .33 ? .91 : .09;
-                if (U > .46) Mark = .1 + .48 * FMath::Pow(.5 + .5 * cos(52. * H + 3. * cos(U * 12.)), 4.);
-            }
-            const double Edge = FMath::Min3(H, 1. - H, 1. - U);
-            if (Edge < .086)
-                Mark = Edge < .02 || Edge > .073 || FMath::Abs(cos((I + J) * .63)) > .85 ? .89 : .11;
-            const double Course = .88 + .073 * cos(3.14 * J) + .084 * sin(I * 2.71 + J * .18);
-            Finish Dye = Blend(0x142446, Body, .032 + .033 * sin(32. * R + Ray) + .31 * Mark);
-            Pattern.Add(Blend(Dye, Light, FMath::Square(Mark)).Shade(Course));
-        }
 
     const Finish Strand(Hue, .72, .09, .51), Pale(0xffdaa0, .64, .14, .54);
     for (int S : {-1, 1})
@@ -286,17 +245,18 @@ void LoomWorks::Brocade()
         // Store integer column and row in UV2 so the left and right
         // selvages are distinct even at the closed seam. UV3 names the
         // surface (0), selvage (1), hem (2), or pin along the warp (3..5).
-        auto KnotAt = [&](int I, int J, int Kind, int Edge, V Offset, Finish Dye) -> Mesh::PatchSample {
+        auto KnotAt = [&](int I, int J, int Kind, double Edge, V Offset, Finish Dye) -> Mesh::PatchSample {
             Stitches.Emplace(S * (I + 1), J);
             Binding.Emplace(Kind, Edge);
             return {V(482., S * (574. * I / Across), 672. - 588. * J / Down) + Offset, -X, Dye};
         };
         Cloth.Patch(Across + 1, Down + 1, [&](int Column, int J) {
             const int I = S > 0 ? Column : Across - Column;
-            Finish Dye = Pattern[J * (Across + 1) + I];
+            const double Distance = Count == 16 ? Distances[J * (Across + 1) + I] : 0.;
+            Finish Dye = Body;
             if (Count == 28 && S > 0)
                 Dye = Blend(Dye, Finish(0x694fb6, .62, .21, .24), .41);
-            return KnotAt(I, J, 0, 0, V::ZeroVector, Dye);
+            return KnotAt(I, J, 0, Distance, V::ZeroVector, Dye);
         });
         Cloth.Patch(2, Down + 1, [&](int Column, int J) {
             int Side = S > 0 ? Column : 1 - Column;
@@ -366,6 +326,7 @@ void LoomWorks::Raise(Set &Stage)
     };
     Put(Night, false);
     Put(Masonry);
+    Roller = Put(Beam);
     for (auto &Part : Wheel)
         Part = Put(Wheels);
     for (int I = 0; I < 6; ++I)
@@ -385,6 +346,7 @@ void LoomWorks::Raise(Set &Stage)
         Panels->SetMaterial(0, Fabric);
         Fabric->SetScalarParameterValue(TEXT("Columns"), Across);
         Fabric->SetScalarParameterValue(TEXT("Rows"), Down);
+        Fabric->SetScalarParameterValue(TEXT("Patterns"), Count);
         Fabric->SetScalarParameterValue(TEXT("Torn"), Count == 16 ? 1.f : 0.f);
     }
     Silk = Put(Empty, false);
@@ -587,6 +549,8 @@ void LoomWorks::Turn(const Motion &At, const Lens &Camera)
                                              FQuat(X, (2 * I - 1) * (.023 * T + W * .24)));
     for (int I = 0; I < 6; ++I)
         Spindle[I]->SetWorldLocationAndRotation(District + BobbinAt(I), FQuat(Z, (I % 2 ? -1. : 1.) * (W + T * .16)));
+    // As the selvages part, the cloth beam sinks into its slot.
+    Roller->SetWorldLocation(District - Z * (84. * Ease(At.Open, .06, .72)));
     Shuttle->SetWorldLocationAndRotation(District + Needle, FQuat(X, -.084 * sin(W)));
     Handle->SetWorldLocation(District + At.Handle);
     Bobbin->SetWorldLocation(District + Needle - X * 35.);

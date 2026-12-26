@@ -31,7 +31,8 @@ struct LoomWorks
     TArray<UProceduralMeshComponent *> Parts;
     UProceduralMeshComponent *Wheel[2]{}, *Spindle[6]{}, *Shuttle{}, *Handle{}, *Silk{}, *Air{};
     UPointLightComponent *Bobbin{}, *Cord{};
-    Mesh Cloth{false};
+    Mesh Cloth{false}, Beam{false};
+    UProceduralMeshComponent *Roller{};
     TArray<FVector2D> Stitches, Binding;
     UMaterialInstanceDynamic *Fabric{};
     int Count = 0;

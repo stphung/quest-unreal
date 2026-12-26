@@ -40,7 +40,8 @@ else if (Binding.x < 2.5)
     p += float3(-5. * (1. - Binding.y), 0., -5. * Binding.y);
 else
 {
-    float3 pin = float3(478., side * 574. * u, 38.);
+    float part = smoothstep(.06, .72, Opened);
+    float3 pin = float3(478., side * lerp(459. * part, 574., u), 38. - 84. * part);
     float shed = (fmod(i,4.) > .5 ? 35. : -35.) * sin(Crossings * 3.141593);
     float3 middle = .5 * (p + pin) + float3(shed, 2. * sin(7. * Seconds + i * .71) + side * Opened * 47., 0.);
     p = Binding.x < 3.5 ? p : Binding.x < 4.5 ? middle : pin;

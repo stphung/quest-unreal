@@ -13,7 +13,7 @@ void Workshop(Score &S, const LoomCues &C)
     int Step = 0;
     for (double At : C.Feet)
     {
-        S.Step(At, .25, Step % 2 ? -.13 : .14, true, Step);
+        S.Step(At, At < C.Part ? .25 : .15, Step % 2 ? -.13 : .14, true, Step);
         ++Step;
     }
     S.Wind(0., C.End, 67., 344., [&](double T) {
@@ -73,7 +73,8 @@ void Wilds(Score &S, const LoomCues &C)
                                            {74., 1.28, .65}, {76., 1.98, 1.02}, {71., 3.1, 1.65}})
         S.Flute(Note, {C.Land + At, C.Land + At + Length, .105, -.14, .12, .42, .84});
     S.Wind(C.Land - .2, C.End, 650., 4400., [&](double T) {
-        return .038 * (.7 + .3 * sin(T * 2.)) * Ease(T, C.Land - .2, C.Land + .86);
+        const double Gust = Swell(T - C.Land, .88, 1.68, 2.03, 3.21);
+        return (.038 + .064 * Gust) * (.7 + .3 * sin(T * 2.)) * Ease(T, C.Land - .2, C.Land + .86);
     }, .36, .3, 71);
 }
 // The hero runs in sixes. The three gate arches answer in brass.
@@ -101,6 +102,7 @@ void Running(Score &S, const LoomCues &C)
     for (int I = 0; I < 12; ++I)
         S.Harp(Notes[I % 6] + 5. + I / 6 * 12., C.Land + I * .2, .085, sin(I * 2.) * .54);
     S.Flute(78., {C.Land + .3, C.Land + 1.8, .12, .11, .14, .46});
+    S.Harp(81., C.Land + 2.86, .12, -.26);
     S.Flute(76., {C.Land + 1.73, C.End - .58, .11, .11, .26, 1.34});
 }
 
@@ -124,6 +126,10 @@ void Strain(Score &S, const LoomCues &C)
     }, -.1, .61, 77);
     S.Step(C.Beat + .46, .32, -.11, true, 16);
     S.Step(C.Beat + .99, .37, .16, true, 17);
+    S.Wind(C.Land + 3.33, C.Land + 4.1, 630., 4900., [&](double T) {
+        return .13 * Swell(T - C.Land, 3.33, 3.51, 3.56, 4.1);
+    }, .25, .53, 99);
+    S.Step(C.Land + 4.21, .26, -.15, true, 18);
     for (double N : {29., 36., 44., 48., 51., 55.})
     {
         S.Strings(N, {C.Part - .32, C.End - .39, .099, .49 * sin(N), 1.28, 2.14}, .3);
