@@ -1,4 +1,5 @@
 #include "Cinema.h"
+#include "LastBossCues.h"
 #include "Async/ParallelFor.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -10,10 +11,9 @@
 // the grip, the great wheel comes down and the whole causeway falls quiet.
 namespace Cinema
 {
-void LastBossScore(TArray<int16> &Out, double Seconds, double Blow, double Stone, double Rim, double Knee);
 namespace
 {
-constexpr double Blow = 5.8, Stone = 9.45, Rim = 10.02, Knee = 12.1, Rest = 21.;
+using namespace OriginCues;
 constexpr double Tau = UE_DOUBLE_PI * 2., Size = 1.13;
 const V Up(0., 0., 1.), Right(-1., 0., 0.);
 
@@ -37,7 +37,7 @@ struct LastBoss final : Film
 
     double Length() const override { return Rest; }
     const TCHAR *Title() const override { return TEXT("THE ORIGIN"); }
-    double TitleAt() const override { return 19.55; }
+    double TitleAt() const override { return 25.11; }
     TConstArrayView<Caption> Captions() const override { return {}; }
 
     void Cast(const Role &Role) override
@@ -55,7 +55,7 @@ struct LastBoss final : Film
     {
         ParallelFor(2, [&](int I) {
             if (I)
-                return LastBossScore(Sound, Rest + 3.4, Blow, Stone, Rim, Knee);
+                return ScoreFight(Sound);
             Meadow::Country::Build(Floor, Sky, Dust, Mist, 50, 5);
             // Hold the distant thread below the brightness of the one being cut.
             Sky.Retouch(0, [](V P, FLinearColor &Dye, float &Glow) {
@@ -79,97 +79,119 @@ struct LastBoss final : Film
         });
     }
 
-    // Distance fixes the stride. The feet plant before the shoulders turn.
+    // The first cast is turned on the blade. The second drives the hero
+    // back a stride on the stones. Only the skid moves a planted boot.
     void Move(double T, Actor &H) const
     {
         const Measure Body(Clothes.Body);
         const auto &Build = Meadow::Build(Clothes.Body);
-        const double Run = Ease(T, 3.83, 5.32), Wind = Swell(T, 3.18, 5.32, 5.38, 5.95);
-        const double Drive = Swell(T, 5.27, 5.86, 6.17, 7.49);
-        const double Watch = Swell(T, 6.26, 7.58, 8.45, 9.7);
-        const double Shield = Swell(T, 9.03, 9.49, 9.86, 11.04);
-        const double Down = Ease(T, 11.16, Knee), Rise = Ease(T, 14.6, 17.93);
-        const double Weight = Echo(T, Stone, 18., 3.) + .47 * Echo(T, Rim, 22., 4.) + Echo(T, Knee, 14., 4.1);
-        double Air = .7 * sin(3.8 * T) * (1. - Ease(T, 3., 4.)) + Wind - Drive + .78 * Watch - Shield;
-        for (double At : {Knee + .18, Knee + 1.71, Knee + 3.55, Knee + 6.4})
+        const double Advance = Ease(T, 0., 2.18), Slide = 1. - FMath::Square(1. - FMath::Clamp((T - Bind) / (Skid - Bind), 0., 1.));
+        const double Run = Ease(T, 8.39, 10.99), Step = Ease(T, 20.58, 23.67);
+        const double Block = Swell(T, 2.24, Parry, 3.09, 4.14);
+        const double Clash = Echo(T, Parry, 17., 3.6), Buckle = Echo(T, Bind, 11., 3.1);
+        const double Brace = Swell(T, 4.04, 4.97, Bind, 5.55);
+        const double Caught = Swell(T, Bind, Skid, 6.79, 8.29);
+        const double Cut = Swell(T, 7.54, 8.16, 8.29, 9.03);
+        const double Wind = Swell(T, 9.11, 10.94, 11.03, 11.55);
+        const double Drive = Swell(T, 10.94, Blow + .04, 11.78, 12.94);
+        const double Watch = Swell(T, 12., 13.24, 14.62, 15.71);
+        const double Shield = Swell(T, 14.98, Stone, 15.99, 17.57);
+        const double Down = Swell(T, 15.61, Knee, 17.89, 19.92);
+        const double Rise = Ease(T, 17.9, 20.23);
+        const double Wonder = Ease(T, 22.96, 25.66);
+        const double Weight = Echo(T, Stone, 18., 3.) + .47 * Echo(T, Rim, 22., 4.) + Echo(T, Knee, 14., 4.1)
+                            + Echo(T, Skid, 15., 4.) + .6 * Echo(T, Blow, 23., 5.);
+        double Air = .56 * sin(3.8 * T) + Block - Caught + Cut + Wind - Drive + .78 * Watch - Shield;
+        for (double At : {6.37, Knee + .18, Knee + 1.71, Knee + 3.55, Knee + 6.4, 25.9})
             Air += 1.16 * Swell(T, At, At + .57, At + .65, At + 1.35) - .61 * Swell(T, At + .68, At + 1.26, At + 1.37, At + 1.76);
-        Air += .49 * sin(2.45 * (T - Rest)) * Ease(T, 19., Rest);
         H.Gear = &Clothes;
-        H.Feet = V(0., -Guard - 2. * Actor::StepLength * (1. - Run), -3.);
+        H.Steps = Advance + 3. * Run + 1.5 * Step;
+        H.Feet = V(0., -Guard + Actor::StepLength * (H.Steps - 3. - Slide), -3.);
         H.Heading = 90.;
-        H.Walk = Swell(T, 3.83, 4.18, 5.05, 5.32);
-        H.Steps = 2. * Run;
-        H.Kneel = Down;
+        H.Walk = Swell(T, 0., .44, 1.81, 2.18) + Swell(T, 8.39, 8.85, 10.65, 10.99) + Swell(T, 20.58, 21.16, 23.1, 23.67);
+        H.Kneel = Down + Caught;
         H.Breath = Air;
-        H.Shrug = 5. * Swell(T, 2.58, 3.46, 3.55, 4.12) + 3. * Wind - 4. * Drive + 5. * Shield - 4. * Down + 2. * Rise - 4. * Weight;
-        H.Sway = V(3. - 10. * Wind + 19. * Drive - 11. * Shield + 12. * Down - 9. * Rise + 2. * Weight - Air,
-                   2. * sin(T * 1.9) + 9. * Wind - 8. * Drive - 5. * Shield + 4. * Down,
-                   -6. - 9. * Wind - 9. * Drive + 5. * Watch - 15. * Shield - 5. * Down + 5. * Rise - 6. * Weight + Air);
-        H.Lean = 9. - 11. * Wind + 17. * Drive - 12. * Watch + 18. * Shield + 16. * Down - 21. * Rise + 5. * Weight;
-        H.Twist = 5. + 28. * Wind - 32. * Drive + 9. * Watch - 19. * Shield - 13. * Down + 8. * Rise + 2.5 * Air;
-        H.Bank = 7. * Wind - 11. * Drive + 9. * Shield + 6. * Down - 6. * Rise + 3. * Weight + sin(2. * T);
-        H.Nod = -8. + 15. * Swell(T, 2.35, 2.75, 2.84, 3.72) - 6. * Wind + 7. * Drive - 17. * Watch + 31. * Shield + 26. * Down - 14. * Rise + 4. * Weight - 2. * Air;
-        H.Look = -3. - 12. * Swell(T, 2.1, 2.67, 2.75, 3.61) - .45 * H.Twist + 7. * sin(T * 1.3) - 10. * Down + 17. * Rise;
-        H.Tip = -4. * Wind + 8. * Drive + 7. * Shield - 7. * Down + 6. * Rise;
-        H.Lids = Swell(T, 3.06, 3.16, 3.22, 3.39) + Swell(T, 5.72, 5.81, 5.9, 6.17) +
-                 Swell(T, 9.31, 9.43, 9.89, 10.24) + Swell(T, 14.78, 15.17, 16.18, 16.57) + Swell(T, 19.1, 19.24, 19.35, 19.58);
-        H.Eyes = FVector2D(.48 * sin(1.21 * T) + .35 * Rise, .28 + .47 * Watch - .99 * Down + .69 * Rise);
+        H.Shrug = 5. * Block + 4. * Cut + 3. * Wind - 4. * Drive + 5. * Shield - 4. * H.Kneel - 4. * Weight;
+        H.Sway = V(3. - 10. * Wind + 19. * Drive - 11. * Shield + 12. * H.Kneel + 2. * Weight - Air
+                       + 9. * Block - 16. * Clash + 12. * Brace - 27. * Buckle - 10. * Cut,
+                   3. * sin(T * 1.9) + 9. * Wind - 8. * Drive - 5. * Shield + 4. * Down + 10. * Caught - 13. * Cut - 8. * Block,
+                   -6. - 9. * Wind - 9. * Drive + 5. * Watch - 15. * Shield - 5. * H.Kneel - 6. * Weight + Air
+                       - 9. * Clash - 8. * Brace - 11. * Caught + 5. * Wonder);
+        H.Lean = 9. - 11. * Wind + 17. * Drive - 12. * Watch + 18. * Shield + 16. * Down + 5. * Weight
+               + 11. * Block - 20. * Clash - 28. * Buckle + 27. * Caught - 14. * Cut - 10. * Wonder;
+        H.Twist = 5. + 28. * Wind - 32. * Drive + 9. * Watch - 19. * Shield - 13. * Down + 2.5 * Air
+                - 28. * Block + 22. * Clash + 18. * Brace + 24. * Caught - 39. * Cut - 12. * Wonder;
+        H.Bank = 7. * Wind - 11. * Drive + 9. * Shield + 6. * Down + 3. * Weight + 3. * sin(2. * T)
+               - 9. * Block + 17. * Buckle + 12. * Caught - 14. * Cut;
+        H.Nod = -8. - 6. * Wind + 7. * Drive - 17. * Watch + 31. * Shield + 26. * Down + 4. * Weight - 2. * Air
+              + 9. * Clash - 16. * Buckle + 29. * Caught - 27. * Swell(T, 6.43, 7.45, 7.66, 8.2)
+              + 17. * Swell(T, 18.92, 20.2, 21.5, 23.8) - 24. * Wonder;
+        H.Look = -3. - .45 * H.Twist + 6. * sin(T * 1.3) - 10. * Down - 12. * Caught + 9. * Rise;
+        H.Tip = -4. * Wind + 8. * Drive + 7. * Shield - 7. * Down + 11. * Caught - 9. * Cut + 5. * Wonder;
+        H.Lids = Swell(T, 2.86, 2.93, 3.04, 3.22) + Swell(T, 5.13, 5.21, 6.38, 6.92) +
+                 Swell(T, 11.32, Blow, 11.5, 11.77) + Swell(T, 15.51, Stone, 16., 16.46) +
+                 Swell(T, 17.1, 17.4, 17.84, 18.13) + Swell(T, 23.3, 23.44, 23.54, 23.76);
+        H.Eyes = FVector2D(.31 * sin(1.21 * T), .28 + .47 * Watch - .99 * Down + .45 * Wonder);
 
-        // The wrist leads a rising cut. Rotate the actual blade axis, including
-        // the cant of a spear. A long weapon settles more level above the stone.
-        const double Through = Ease(T, 5.35, 6.14), Back = Ease(T, 6.24, 8.37), Lower = Ease(T, 9.78, Knee + 1.15);
-        const double High = Swell(T, 5.47, 6.19, 6.24, 7.86);
+        const double Through = Ease(T, 10.99, 11.74), Back = Ease(T, 11.84, 13.97), Lower = Ease(T, 15.98, Knee + 1.15);
+        const double High = Swell(T, 11.07, 11.79, 11.84, 13.46);
         const double Reach = Body.Reach;
         H.Give = 1.;
-        H.Hilt = H.Feet + V(-FMath::Abs(Build.SwordArm.X) - 23. * Wind + 18. * High - 19. * Shield - 15. * Lower,
-                             37. * Reach - 51. * Wind + 29. * Drive - 12. * Shield + 16. * Lower,
-                             Build.SwordArm.Z - 41. * Reach - 16. * Wind + 65. * High - 19. * Shield - 50. * Down - 23. * Lower + 4. * Rise) +
+        H.Hilt = H.Feet + V(Build.SwordArm.X - 23. * Wind + 18. * High - 19. * Shield - 15. * Lower
+                                 + 11. * Block - 13. * Caught + 25. * Cut,
+                             Reach * (37. - 51. * Wind + 25. * Drive - 12. * Shield + 12. * Lower
+                                 + 17. * Block - 21. * Clash - 13. * Caught + 22. * Cut - 21. * Rise),
+                             Build.SwordArm.Z - Reach * (41. + 16. * Wind - 65. * High + 19. * Shield
+                                 - 32. * Block - 14. * Brace + 22. * Caught - 55. * Cut + 20. * Lower) - 50. * H.Kneel) +
                  V(-H.Sway.Y, H.Sway.X, H.Sway.Z + 1.7 * Air);
-        const double Swing = 59. + 25. * Swell(T, 2.1, 2.6, 3.32, 4.22) + 68. * Wind - 30. * High + 14. * Back + 19. * Shield + 30. * Lower +
-                             Swell(T, 5.38, Blow, Blow, 6.2) * (35. - FMath::RadiansToDegrees(asin(FMath::Clamp((206. - H.Hilt.Z) / Tip.Size(), -.8, .8))));
-        // Round off the bottom of the arc before a pole can scrape the floor.
+        const double Swing = 59. - 34. * Block + 19. * Clash + 22. * Brace + 50. * Caught - 39. * Cut
+                           + 68. * Wind - 30. * High + 14. * Back + 19. * Shield + 30. * Lower +
+                             Swell(T, 10.98, Blow, Blow, 11.8) * (35. - FMath::RadiansToDegrees(asin(FMath::Clamp((206. - H.Hilt.Z) / Tip.Size(), -.8, .8))));
         const double Limit = 90. + FMath::RadiansToDegrees(asin(FMath::Clamp((H.Hilt.Z - 13.) / Tip.Size(), 0., 1.)));
         const double Angle = FMath::Min(Swing, Limit) - 2.5 * FMath::Square(FMath::Max(0., 1. - FMath::Abs(Swing - Limit) * .1));
-        const double Across = 10. + 46. * Wind - 46. * Through + 39. * Back + 12. * Lower;
+        const double Across = 10. + 46. * Wind - 46. * Through + 39. * Back + 12. * Lower
+                            - 39. * Block + 31. * Brace + 44. * Caught - 52. * Cut + 22. * Rise;
         H.Steel = FRotator(0., Across, Angle).Quaternion() * FQuat::FindBetweenNormals(Tip.GetSafeNormal(), Up);
-        // Follow the movement with the other arm. Last, the palm finds
-        // the chest under the scarf and feels it rise and fall.
-        const double Heart = Ease(T, 13.92, 15.37), Along = Swell(T, 3.17, 4.31, 5.31, 6.18);
+
+        const double Heart = Swell(T, 16.85, 17.86, 19.76, 21.05);
         H.Reach = .8 + .2 * Heart;
-        H.Palm = H.Feet + V(Build.GuardArm.X + Reach * (21. + 21. * Drive - 36. * Shield) - H.Sway.Y,
-                              Reach * (45. + 16. * Wind - 78. * Drive + 19. * Shield) + H.Sway.X,
-                              Build.GuardArm.Z - Reach * (27. + 13. * Along - 51. * Shield) - 50. * Down + H.Sway.Z);
-        H.Palm = FMath::Lerp(H.Palm, H.Feet + V(-9. - 6. * Body.Broad, 27. + H.Sway.X + 10. * (1. - Rise) + 1.5 * Air,
-                                                Build.Ribs.Z - 39. + H.Sway.Z + Air), Heart);
-        H.Wrist = FRotator(0., -39. + 86. * Heart, 51. + 28. * Heart);
+        H.Palm = H.Feet + V(Build.GuardArm.X + Reach * (21. + 21. * Drive - 36. * Shield - 17. * Block - 12. * Wonder) - H.Sway.Y,
+                              Reach * (45. + 16. * Wind - 78. * Drive + 19. * Shield - 67. * Cut + 24. * Wonder) + H.Sway.X,
+                              Build.GuardArm.Z - Reach * (27. + 13. * Wind - 51. * Shield + 42. * Caught - 38. * Wonder) - 50. * H.Kneel + H.Sway.Z);
+        H.Palm = FMath::Lerp(H.Palm, H.Feet + V(-9. - 6. * Body.Broad, 27. + H.Sway.X + 10. * Down + 1.5 * Air,
+                                                Build.Ribs.Z + 11. - 50. * Down + H.Sway.Z + Air), Heart);
+        H.Wrist = FRotator(0., -39. + 86. * Heart, 51. + 28. * Heart - 65. * Wonder);
         if (Clothes.Weapon.Is(TEXT("Greatsword")) || Clothes.Weapon.Is(TEXT("Spear")))
         {
-            const double Hold = Swell(T, 2.76, 4.27, 6.42, 7.37);
+            const double Hold = Swell(T, 1.32, 2.36, 5.2, 5.82) + Swell(T, 7.04, 7.82, 12.02, 12.97);
             const V Grip = H.Steel.RotateVector(Tip.GetSafeNormal());
             H.Reach = FMath::Lerp(H.Reach, 1., Hold);
-            H.Palm = FMath::Lerp(H.Palm, H.Hilt + Grip * (Clothes.Weapon.Is(TEXT("Spear")) ? 34. : -25.), Hold);
+            H.Palm = FMath::Lerp(H.Palm, H.Hilt + Grip * (Clothes.Weapon.Is(TEXT("Spear")) ? 30. : -25.), Hold);
             H.Wrist = FQuat::Slerp(H.Wrist.Quaternion(), H.Steel, Hold).Rotator();
         }
     }
 
     V Bone(FName Name) const { return Origin->GetBoneLocation(Name) - District; }
+    V Spindle(int I) const { return Bone(*FString::Printf(TEXT("Star%d"), I)); }
 
-    // Use the encounter's actual grasp, mask, wheel and fall. Slow the cast
-    // before contact and the first recoil, then let the body accelerate.
     void Pose(double T)
     {
-        const double Age = T - Blow;
-        const double D = FMath::Max(0., Age);
-        const double Crest = Ease(T, Blow, 7.48);
-        const double Plunge = FMath::Square(FMath::Clamp((T - 7.48) / (Stone - 7.48), 0., 1.));
-        const double F = .16 * Crest + .32 * Plunge + .08 * FMath::Clamp((T - Stone) / (Rim - Stone), 0., 1.) + .08 * Ease(T, Rim, Rim + .53);
+        const double D = FMath::Max(0., T - Blow);
+        const double Crest = Ease(T, Blow, Release);
+        const double Plunge = FMath::Square(FMath::Clamp((T - Release) / (Stone - Release), 0., 1.));
+        const double F = .16 * Crest + .32 * Plunge + .08 * FMath::Clamp((T - Stone) / .57, 0., 1.) + .08 * Ease(T, Stone + .57, Stone + 1.1);
         const double Clock = 3. + FMath::Min(T, Blow) * .72 + .63 * (1. - exp(-D));
-        const double CastAt = .175 * Ease(T, 0., Blow) + .025 * Crest;
-        Bestiary::Cue Q{Clock, CastAt, Rowan::Contact + .43 * (1. - exp(-D * .68)), 0., 130., 0., 0., Size, F};
+        // Run the road cast twice. The last draw never reaches release.
+        const double CastAt = T < 3.92 ? .18 * Ease(T, 0., 2.11) + .2 * Ease(T, 2.11, 2.77) + .54 * Ease(T, 2.77, 3.92)
+                            : T < 7.88 ? .18 * Ease(T, 3.92, 4.61) + .2 * Ease(T, 4.61, 5.08) + .54 * Ease(T, 5.08, 7.88)
+                            : .175 * Ease(T, 8.08, Blow) + .025 * Crest;
+        const double Hurt = T < 9.3 ? .83 * Ease(T, 7.86, 8.74) : Rowan::Contact * Ease(T, 9.3, Blow) + .43 * (1. - exp(-D * .68));
+        Bestiary::Cue Q{Clock, CastAt, Hurt, 0., 130., 0., 0., Size, F};
         Bestiary::Animate(Origin, Form, Q);
         const double Lift = 113. * Crest - (108. + Place.Z) * Plunge + 10. * Echo(T, Stone, 16., 6.)
-                            - 39. * Ease(T, Stone, Rim) + 4. * Echo(T, Rim, 19., 8.);
-        const V Drift(14. * Crest, 66. * Crest - 12. * Plunge, Lift);
+                            - 39. * Ease(T, Stone, Stone + .57) + 4. * Echo(T, Stone + .57, 19., 8.);
+        const V Drift(14. * Crest, 66. * Crest - 12. * Plunge + 59. * Swell(T, BreakFree, 8.53, 8.71, 10.42),
+                      Lift + 59. * Swell(T, 3.93, 4.98, 5.28, 7.23));
         Origin->AddWorldOffset(District + Place + Drift);
     }
 
@@ -222,56 +244,82 @@ struct LastBoss final : Film
             Cam = {Place + V(-364. + 19. * sin(.27 * T), -321., 234. + 6. * Air),
                    Place + V(-6., -33., 222.), 37., 0., 3.8};
         }
-        else if (T < 2.6)
+        else if (T < 2.22)
         {
             Out.Cut = 1;
-            const double U = Ease(T, -.5, 3.);
-            Cam = {Place + V(-436. + 83. * U, -364. - 45. * U, 123. + 54. * U),
-                   Place + V(-18., -68., 183. + 28. * U), 52., 0., 3.8, -4. + 4. * U};
+            const double U = Ease(T, -.31, 2.53);
+            Cam = {H.Feet + V(-143. - 48. * U, -234. + 94. * U, 47. + 34. * U),
+                   V(0., H.Feet.Y + 269., 185. + 29. * U), 68., 0., 7.4, -4. + 3. * U};
         }
-        else if (T < 4.35)
+        else if (T < 4.03)
         {
             Out.Cut = 2;
-            const double U = Ease(T, 2.3, 4.81);
-            Cam = {Face + V(-142. + 42. * U, 157., -22. + 4. * Air),
-                   Face + V(0., 13., -16. + 10. * U), 38. + 4. * Body.Broad, 0., 3.4};
+            const double U = Ease(T, 2., 4.4), Kick = Echo(T, Parry, 25., 5.);
+            Cam = {H.Feet + V(-438. + 76. * U, 331. - 194. * U, 179. + 39. * U + 8. * Kick),
+                   Face + V(0., 93., -14. + 6. * Kick), 56., 0., 5., -3. * Kick};
         }
-        else if (T < 6.86)
+        else if (T < 5.04)
         {
             Out.Cut = 3;
-            const double U = Ease(T, 4.25, 6.95), Close = Swell(T, 4.55, 5.77, 5.87, 6.97);
-            const double Kick = Echo(T, Blow, 23., 5.);
-            Cam = {V(-782. + 134. * Close, -323. + U * 238., 92. + 70. * U + 7. * Kick),
-                   V(0., (H.Feet.Y + Place.Y) * .5, 152. + 58. * U + 9. * Kick), 60., 0., 6., -3. + U * 6. - 2. * Kick};
+            Cam = {Place + V(-471. + 97. * (T - 4.), -392., 119.),
+                   Place + V(-21., -52., 214. + 49. * (T - 4.)), 52., 0., 4.8};
         }
-        else if (T < 11.64)
+        else if (T < 6.62)
         {
             Out.Cut = 4;
-            const double U = Ease(T, 6.36, 12.), Drop = Ease(T, 8.14, 9.88);
-            const double Shock = Echo(T, Stone, 22., 4.6) + .58 * Echo(T, Rim, 27., 5.7);
-            Cam = {V(-819. - 122. * U, -293. + 490. * U, 95. + 264. * U + 14. * Shock),
-                   V(0., 72. + 59. * U, 231. - 126. * Drop + 6. * Shock), 63., 0., 6.5, 1.6 - 2. * U + 1.3 * Shock};
+            const double U = Ease(T, 5., 6.77), Kick = Echo(T, Bind, 26., 5.) + .65 * Echo(T, Skid, 23., 6.);
+            Cam = {V(-891. + 131. * U, 137. - 393. * U, 347. - 237. * U + 16. * Kick),
+                   V(0., .56 * H.Feet.Y, 166. - 51. * U + 7. * Kick), 66., 0., 7., 4. * Kick - 4. * U};
         }
-        else if (T < 14.57)
+        else if (T < 7.81)
         {
             Out.Cut = 5;
-            const double U = Ease(T, 11.43, 15.);
-            Cam = {V(-419. - 17. * U, Place.Y + 5., 69. + 66. * U),
-                   V(0., 16. - 133. * U - .43 * (Guard - 142.), 82. + 19. * U), 57., 415. + 129. * U, 3.8};
+            const double U = Ease(T, 6.41, 8.);
+            Cam = {Face + V(-142. + 69. * U, 178., -66. + 33. * U),
+                   Face + V(0., 12., -13.), 44. + 4. * Body.Broad, 0., 3.7};
         }
-        else if (T < 18.45)
+        else if (T < 10.84)
         {
             Out.Cut = 6;
-            const double U = Ease(T, 14.2, 18.95);
-            Cam = {H.Feet + V(-161. + 65. * U, 204. - 34. * U, 137. + Body.Taller + 9. * U + Air),
-                   Face + V(0., 12., -23. + 17. * U), 38. + 5. * Body.Broad, 0., 3.4};
+            const double U = Ease(T, 8., 11.), Kick = Echo(T, BreakFree, 22., 5.);
+            Cam = {V(-637. + 251. * U, H.Feet.Y - 26. - 273. * U, 85. + 8. * Kick + 45. * U),
+                   V(0., H.Feet.Y + 134., 121. + 46. * U), 62., 0., 6., 3. - 6. * U + 2. * Kick};
+        }
+        else if (T < 12.21)
+        {
+            Out.Cut = 7;
+            const double U = Ease(T, 10.81, 12.36), Kick = Echo(T, Blow, 27., 5.);
+            Cam = {Contact + V(-407. + 137. * U, -134. + 205. * U, -57. + 88. * U + 13. * Kick),
+                   Contact + V(0., -69. + 78. * U, -36. + 55. * U + 6. * Kick), 51., 0., 5., -5. + 9. * U - 4. * Kick};
+        }
+        else if (T < 14.32)
+        {
+            Out.Cut = 9;
+            const double U = Ease(T, 12., 14.62);
+            Cam = {V(-397. - 94. * U, -476. + 213. * U, 78. + 41. * U),
+                   V(0., 117., 251. + 53. * U), 59., 0., 6.1};
+        }
+        else if (T < 18.12)
+        {
+            Out.Cut = 10;
+            const double U = Ease(T, 14.07, 18.7);
+            const double Shock = Echo(T, Stone, 22., 4.6) + .58 * Echo(T, Rim, 27., 5.7) + .33 * Echo(T, Split, 25., 5.);
+            Cam = {V(-1050. - 137. * U, -122. + 621. * U, 226. + 473. * U + 17. * Shock),
+                   V(0., 174. + 107. * U, 196. - 143. * Ease(T, 14.51, 16.51) + 6. * Shock), 62., 0., 7.5, 2. - 5. * U + 2. * Shock};
+        }
+        else if (T < 20.78)
+        {
+            Out.Cut = 11;
+            const double U = Ease(T, 17.98, 21.);
+            Cam = {Face + V(-223. + 123. * U, 264. - 59. * U, -51. + Air),
+                   Face + V(0., 9., -38. + 26. * U), 46. + 4. * Body.Broad, 0., 4.};
         }
         else
         {
-            Out.Cut = 7;
-            const double U = 1. - exp(-(T - 18.45) * .26);
-            Cam = {V(-675. - 197. * U, 81. + 35. * U, 134. + 36. * U + Air),
-                   V(0., 22., 143. + 18. * U), 52., 0., 5.6};
+            Out.Cut = 12;
+            const double U = 1. - exp(-(T - 20.78) * .24);
+            Cam = {V(-573. - 161. * U, 373. - 591. * U, 96. + 88. * U + Air),
+                   V(0., H.Feet.Y + 127., 131. + 54. * U), 56., 0., 5.6};
         }
     }
 
@@ -292,10 +340,10 @@ struct LastBoss final : Film
         const double Hit = Ease(T, Blow, Blow + .047) * exp(-7. * FMath::Max(0., T - Blow - .047));
         const double On = Swell(T, -.5, Blow, Blow, Blow + .62);
         const V Gem = Bone(TEXT("Gem"));
-        const double Hot = Swell(T, Stone, Rim + .64, 12.9, 14.4);
-        const double Edge = -42. + 301. * Ease(T, Rim + 1.4, 15.27);
+        const double Hot = Swell(T, Stone, Knee, 18.1, 19.9);
+        const double Edge = -42. + 301. * Ease(T, Knee + .36, 20.1);
         Ash->SetScalarParameterValue(TEXT("Height"), Edge);
-        Origin->SetVisibility(T < 14.4);
+        Origin->SetVisibility(T < 20.1);
         Palm->SetWorldLocation(District + Gem + Right * 27.);
         Palm->SetIntensity(2600. * On + 17400. * Hit);
         Dot(Gem + Right * 19., 78., 0xffbf65, .26 * On);
@@ -334,7 +382,7 @@ struct LastBoss final : Film
                 }
             }
         // The cutting edge, sampled along the same arc as the hand.
-        if (T > 5.37 && T < 6.28)
+        if (T > 10.97 && T < 11.88)
         {
             V Last = V::ZeroVector;
             for (int I = 0; I <= 16; ++I)
@@ -343,17 +391,17 @@ struct LastBoss final : Film
                 Move(T - .009 * I, Hero);
                 const V EdgeAt = Hero.Hilt + Hero.Steel.RotateVector(Tip);
                 if (I)
-                    Silk(Last, EdgeAt, 3.7, 0xffedc3, Swell(T, 5.37, 5.7, 5.93, 6.28) * (1. - I / 16.));
+                    Silk(Last, EdgeAt, 3.7, 0xffedc3, Swell(T, 10.97, 11.3, 11.53, 11.88) * (1. - I / 16.));
                 Last = EdgeAt;
             }
         }
         FRandomStream Pick(122);
         const V Mask = Bone(TEXT("Head")), Wheel = Bone(TEXT("Halo"));
         Coal->SetWorldLocation(District + V(Mask.X - 18., Mask.Y, FMath::Max(38., Edge + 12.)));
-        Coal->SetIntensity(5400. * Hot * (1. - Ease(T, 11.7, 13.8)));
-        const double Low = Ease(T, 8.45, Stone);
-        ContactShade.GroundShade(Mask.X, Mask.Y, 111., 145., (.29 + Low * .57) * (1. - Ease(T, 11., 12.76)));
-        ContactShade.GroundShade(Wheel.X, Wheel.Y, 151., 164., .51 * Swell(T, Stone, Rim, 11., 12.5));
+        Coal->SetIntensity(5400. * Hot * (1. - Ease(T, 17.6, 19.6)));
+        const double Low = Ease(T, 14.45, Stone);
+        ContactShade.GroundShade(Mask.X, Mask.Y, 111., 145., (.29 + Low * .57) * (1. - Ease(T, 17.42, 19.25)));
+        ContactShade.GroundShade(Wheel.X, Wheel.Y, 151., 164., .51 * Swell(T, Rim, Stone, 16.61, 17.5));
         ContactShade.Apply(Shade, Shade->GetMaterial(0));
         Shade->SetWorldLocation(District - Up * 2.32);
         // Three distinct impacts. Ballistic flecks go ahead of the slower
@@ -409,11 +457,11 @@ struct LastBoss final : Film
         for (int I = 0; I < 1050; ++I)
         {
             const double A = Pick.FRandRange(0., Tau), R = Pick.FRandRange(2., 134.);
-            const double Start = Rim + .4 + Pick.FRandRange(0., 2.56), U = (T - Start) / 2.47;
+            const double Start = Stone + .4 + Pick.FRandRange(0., 2.56), U = (T - Start) / 2.47;
             if (U < 0. || U >= 1.)
                 continue;
             const V P = V(Mask.X, Mask.Y + 83., 4.) + V(cos(A), 1.61 * sin(A), 0.) * R +
-                        V(-85. * U + 24. * sin(A + 8. * U), 64. * U * cos(A), 278. * U * U + 21. * U + 28. * (Start - Rim));
+                        V(-85. * U + 24. * sin(A + 8. * U), 64. * U * cos(A), 278. * U * U + 21. * U + 28. * (Start - Stone));
             Dot(P, 1.1 + 1.7 * U, I % 4 ? 0xff9a49 : 0xffdc91, 1.9 * sin(UE_DOUBLE_PI * sqrt(U)));
         }
         for (int I = 0; I < 350; ++I)
