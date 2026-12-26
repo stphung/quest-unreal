@@ -237,6 +237,7 @@ void AMeadowHUD::DrawInterface()
                 if (Overlay->TryGetObjectField(Page, Board))
                 {
                     Trials::Board Window(Canvas, Typeface, *Board, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001, Page);
+                    Window.Sight = DeepSight();
                     if (Window.Paint()) return;
                 }
             Challenge = {};

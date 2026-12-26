@@ -5,11 +5,13 @@ import ast
 import json
 import os
 from pathlib import Path
+import re
+import runpy
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import art_cache
 import build_art as art
@@ -330,18 +332,60 @@ class SourceTests(unittest.TestCase):
         original = art.digest
         # Substitute a digest without changing the real working tree.
         for edited, expected in [
-            ("rowan.py", {"Meadow", "Import Meadow"}),
+            # The mercenaries are the two heroes in other gear.
+            ("rowan.py", {"Meadow", "Import Meadow", "Warband", "Import Warband"}),
+            ("bestiary.py", {"Bestiary", "Import Bestiary"}),
             ("finales.py", {"Bestiary", "Import Bestiary"}),
+            ("warband.py", {"Warband", "Import Warband"}),
+            ("saboteur.py", {"Warband", "Import Warband"}),
+            # Both wear the same bodies.
+            ("hands.py", {"Meadow", "Import Meadow", "Warband", "Import Warband"}),
+            ("road.py", {"Meadow", "Import Meadow", "Warband", "Import Warband"}),
             ("Traveler.cpp", {"Armory", "Materials"}),
             ("sunbreak.cpp", {"Paint", "Materials"}),
             ("breeze.ush", {"Materials"}),
-            ("import_sculpts.py", {"Import " + g for g in art.figures.GROUPS}),
+            ("shallows.py", {"Deep", "Import Deep"}),
+            ("deep_surface.py", {"Materials"}),
+            # Scenery has an importer of its own.
+            ("import_scenery.py", {"Import Deep"}),
+            ("import_sculpts.py", {"Import " + g for g in art.figures.GROUPS if g not in art.figures.SCENERY}),
             ("import_generated.py", {"Materials", *("Import " + g for g in art.figures.GROUPS)}),
         ]:
             with self.subTest(edited=edited), patch.object(
                     art, "digest", lambda p: "changed" if p.name == edited else original(p)):
                 current = self.keys()
                 self.assertEqual({key for key, value in current.items() if value != baseline[key]}, expected)
+
+    def test_a_generator_brings_every_module_it_imports(self):
+        # The build runs each one in a folder that holds its sources and nothing else.
+        for group in art.figures.GROUPS:
+            files = set(art.figures.sources(art.TOOLS, group))
+            for file in sorted(files):
+                package = file.parent.relative_to(art.TOOLS).parts
+                for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+                    if isinstance(node, ast.Import):
+                        names = [name.name for name in node.names]
+                    elif isinstance(node, ast.ImportFrom):
+                        # A name after "import" can be a module of its own.
+                        start = ".".join(package[:len(package) - node.level + 1]) if node.level else ""
+                        start = ".".join(filter(None, (start, node.module)))
+                        names = [start, *(f"{start}.{name.name}" for name in node.names)]
+                    else:
+                        continue
+                    for name in names:
+                        # Without a package around it, a script finds only what lies beside it in Tools.
+                        module = art.TOOLS.joinpath(*name.split("."))
+                        for found in (module.with_suffix(".py"), module / "__init__.py"):
+                            if found.is_file():
+                                with self.subTest(group=group, file=file.name, module=name):
+                                    self.assertIn(found, files, "Add it to sources in build_figures.py, or don't import it")
+
+    def test_a_generator_renders_on_any_graphics_card(self):
+        # Blender refuses the name of a card that the computer cannot have, and the build stops there.
+        for group in art.figures.GROUPS:
+            for file in sorted(art.figures.sources(art.TOOLS, group)):
+                with self.subTest(group=group, file=file.name):
+                    self.assertNotRegex(file.read_text(encoding="utf-8"), r"compute_device_type\s*=\s*['\"]", "Ask Blender which kinds there are")
 
     def test_a_hero_never_redefines_the_shared_kit(self):
         # Both sculpts import every name from figure.py. A table called HEAD in
@@ -356,6 +400,52 @@ class SourceTests(unittest.TestCase):
         self.assertIn("HEAD", shared)
         for hero in ("rowan.py", "aspen.py"):
             self.assertFalse(shared & set(names(hero)), hero)
+
+    def test_a_forearm_turns_in_the_game_as_it_was_sculpted(self):
+        # road.py makes the skin for a wrist that Tailor.cpp turns. Apart, they wring it.
+        body = (art.TOOLS / "company/road.py").read_text(encoding="utf-8")
+        game = (art.ROOT / "Source/Quest/Tailor.cpp").read_text(encoding="utf-8")
+        ease = re.search(r"^EASE = \{NEAR: (\S+), FAR: (\S+)\}\nSHARE = (\S+)$", body, re.M)
+        turn = re.search(r"Ease = Right \? (\S+) : (\S+), Share = (\S+);", game)
+        self.assertEqual([float(n) for n in ease.groups()], [float(n) for n in turn.groups()])
+
+    def test_only_scenery_arrives_without_a_skeleton(self):
+        # A monster without one is invisible in the game. The Deep Siren only sounds like scenery.
+        scenery = {name for group in art.figures.SCENERY for name in art.figures.names(art.TOOLS, group)}
+        figures = art.figures.names(art.TOOLS) - scenery
+        self.assertEqual([], sorted(name for name in figures if len(art.packages(name)) != 2))
+        self.assertEqual([], sorted(name for name in scenery if len(art.packages(name)) != 1))
+        with TemporaryDirectory() as temp:
+            tools, sculpts = Path(temp) / "Tools", Path(temp) / "Art/Sculpt"
+            tools.mkdir()
+            sculpts.mkdir(parents=True)
+            script = tools / "import_sculpts.py"
+            script.write_bytes((art.TOOLS / script.name).read_bytes())
+            (tools / "import_scenery.py").write_text("def bring(source):\n    raise LookupError(source.stem)\n")
+            for name in sorted(figures) + sorted(scenery):
+                model = sculpts / f"{name}.fbx"
+                model.touch()
+                # Nothing really arrives, so the importer of the figures complains about the first one.
+                refusal = LookupError if name in scenery else RuntimeError
+                with self.subTest(name), patch.dict("sys.modules", unreal=MagicMock()), self.assertRaisesRegex(refusal, name):
+                    runpy.run_path(str(script))
+                model.unlink()
+
+    def test_scenery_never_lands_on_an_older_mesh(self):
+        # Unreal would keep the old paint where a vertex has not moved and leave everything else white.
+        events, engine = [], MagicMock()
+        engine.EditorAssetLibrary.does_asset_exist.return_value = True
+        engine.EditorAssetLibrary.delete_asset.side_effect = lambda path: events.append("delete " + path) or True
+        engine.AssetToolsHelpers.get_asset_tools().import_asset_tasks.side_effect = lambda tasks: events.append("import")
+        engine.StaticMesh = MagicMock
+        engine.load_asset().get_num_vertices.return_value = 3
+        with patch.dict("sys.modules", unreal=engine):
+            bring = runpy.run_path(str(art.TOOLS / "import_scenery.py"))["bring"]
+            bring(Path("DeepRoot.fbx"))
+            self.assertEqual(events, ["delete /Game/Deep/DeepRoot", "import"])
+            engine.EditorAssetLibrary.delete_asset.side_effect = lambda path: False
+            with self.assertRaises(RuntimeError):
+                bring(Path("DeepRoot.fbx"))
 
     def test_maps_build_twice_from_cpp(self):
         with TemporaryDirectory() as temp:

@@ -205,6 +205,11 @@ mod tests {
         ("src/input/stormglass_input.rs", "fn handle_storm_lure_confirm(", "\n}", "src/exchange_view.rs exchange_page"),
         ("src/input/deep_input.rs", "// ── Promotion confirmation mode ──", "deep_ui.promotion_pending = false;",
             "src/deep_view.rs roster, src/deep_view.rs promotion_panel"),
+        ("src/input/deep_input.rs", "fn map_hub_selection(", "\n}",
+            "src/deep_view.rs active, src/deep_view/world.rs world"),
+        ("src/input/deep_input.rs", "// Cap squad size at 5.", "}", "src/deep_view/world.rs SQUAD"),
+        ("src/deep/missions.rs", "fn progression_candidate(", "\n}", "src/deep_view/world.rs aim"),
+        ("src/deep/mercenaries.rs", "const MERC_FIRST_NAMES", "];", "../Source/Quest/Descent.h Women"),
         ("src/ui/deep_scene.rs", "// Help panel overlay ([?] toggle)", "\n}", "src/deep_view.rs view"),
         ("src/ui/deep_results.rs", "// Progress bar toward next level", "let bar_width", "src/deep_view.rs report"),
         ("src/ui/loom_scene.rs", "let build_active = ui.build.is_some();", "// Refresh graph data before rendering.",
@@ -232,9 +237,15 @@ mod tests {
             let (path, name) = user.split_once(' ').unwrap();
             let name = name.rsplit("::").next().unwrap();
             let code = fs::read_to_string(path).unwrap_or_default();
-            if !["fn {}(", "fn {}<", "const {}:", "macro_rules! {} "]
-                .iter()
-                .any(|form| code.contains(&form.replace("{}", name)))
+            if ![
+                "fn {}(",
+                "fn {}<",
+                "const {}:",
+                "macro_rules! {} ",
+                " *{}[] = {",
+            ]
+            .iter()
+            .any(|form| code.contains(&form.replace("{}", name)))
             {
                 return Err(format!(
                     "The bridge no longer has {user}. Correct its MIRRORS entry"

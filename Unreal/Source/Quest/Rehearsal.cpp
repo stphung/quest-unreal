@@ -1,3 +1,4 @@
+#include "DeepPlay.h"
 #include "Meadow.h"
 #include "Preferences.h"
 #if !UE_BUILD_SHIPPING
@@ -348,6 +349,13 @@ void AMeadowHUD::ProbeDeparture()
 void AMeadowHUD::Probe()
 {
     auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
+#if WITH_EDITOR
+    if (ProbeMode == TEXT("Deep"))
+    {
+        Ready = QuestDeepPlay::Tick(Run, *Keys);
+        return;
+    }
+#endif
     auto Panel = Run.Object(TEXT("panel"));
     auto Read = [&](const TCHAR *Field) -> Trials::View {
         const Trials::View *Out = nullptr;

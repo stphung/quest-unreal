@@ -75,12 +75,14 @@ The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generator
 
 | What you want to edit | Source | Local result |
 | --- | --- | --- |
-| Both heroes, boar, hare | [sculpt.py](Tools/sculpt.py), [rowan.py](Tools/rowan.py), [aspen.py](Tools/aspen.py), their shared [figure.py](Tools/figure.py), [meadow_beasts.py](Tools/meadow_beasts.py) | Meadow.blend and four FBX files |
+| Both heroes, boar, hare | [sculpt.py](Tools/sculpt.py), [rowan.py](Tools/rowan.py), [aspen.py](Tools/aspen.py), their shared [figure.py](Tools/figure.py), their [two bodies](Tools/company/physique) as [road.py](Tools/company/road.py) fits them to the overworld, [meadow_beasts.py](Tools/meadow_beasts.py) | Meadow.blend and four FBX files |
 | Other encounter models | [bestiary.py](Tools/bestiary.py) and [its sculpting modules](Tools/bestiary) | Bestiary.blend and 280 FBX files |
+| Mercenaries of the Deep, four people for each class and grade | [warband.py](Tools/warband.py) and [its sculpting modules](Tools/company), with [two shared bodies](Tools/company/physique), which borrow the heads of [rowan.py](Tools/rowan.py) and [aspen.py](Tools/aspen.py) | Warband.blend with the skeletons and 80 FBX files |
+| Scenery of the Deep | [deep_set.py](Tools/deep_set.py) and [its sculpting modules](Tools/deepset) | 459 FBX files. Each hall comes in ten rooms and a far view that also carries its lamps. Each depth has one flank of rock that closes both sides of its halls |
 | Story creature | [storm_leviathan.py](Tools/storm_leviathan.py) and shared sculpting modules | StormLeviathan.blend and one FBX file |
 | Wearable gear and held weapons | [Traveler.cpp](Source/Quest/Traveler.cpp), its fit on the female hero in [Tailor.cpp](Source/Quest/Tailor.cpp), [Armory.h](Source/Quest/Armory.h), [equipment_atlas.py](Tools/equipment_atlas.py) | Game geometry and 33 inventory portraits on one sheet |
 | Terrain and sunlight | [paint_tile.cpp](Tools/paint_tile.cpp), [sunbreak.cpp](Tools/sunbreak.cpp) | Fieldwork.tga and Sunbreak.tga |
-| Materials and textures | [surface builder](Tools/import_surfaces.py), material scripts and `.ush` shaders | Six materials and three texture assets |
+| Materials and textures | [surface builder](Tools/import_surfaces.py), material scripts and `.ush` shaders | Ten materials and three texture assets |
 | Level layout, lighting and animation | [Quest runtime](Source/Quest) and [render settings](Config) | Built by the game at runtime |
 
 The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. Blender uses every core, at a low priority, and up to six editors import at once. A complete rebuild took 92 seconds on a 12-core Mac mini with 24 GB of memory. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
@@ -99,11 +101,12 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 
 1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating either hero rebuilds the four Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is restored with its partner from the shared cache. If that copy is missing or damaged, the editor imports the pair from the local FBX. The rest of the bestiary stays in place.
 2. For suspected corruption run `python3 -B Unreal/Tools/build_art.py --verify`. To build all art again without those shared copies after compiling the latest project, use `python3 -B Unreal/Tools/build_art.py --force`. Keep the editor closed while replacing packages.
-3. Check the bindings and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). The second check starts its own Blender.
+3. Check the bindings and the ground of the Deep, and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). The second and the third check start their own Blender.
 
 ```sh
 python3 -B Unreal/Tools/check_rigs.py
 python3 -B Unreal/Tools/check_bindings.py
+python3 -B Unreal/Tools/check_ground.py
 ```
 
 To inspect just one library in a new folder without touching a build, run `python3 -B Unreal/Tools/build_figures.py /tmp/QuestMeadowStudy --group Meadow`. Choose a new directory if the path already exists.

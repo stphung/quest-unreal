@@ -1,4 +1,4 @@
-"""Exercise every original encounter name and contact phase in UE's skeletal runtime."""
+"""Exercise every encounter name, mercenary and contact phase in UE's skeletal runtime."""
 from pathlib import Path
 import json
 import os
