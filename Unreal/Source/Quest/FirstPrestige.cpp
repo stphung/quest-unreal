@@ -28,6 +28,7 @@ const V Up(0., 0., 1.), Ahead(1., 0., 0.), Side(0., 1., 0.);
 
 // The story, in seconds.
 constexpr double Kneel = 4.9, Lay = 8., Pile = 9.5, Night = 12.6, Wake = 15.6, Break = 17.3, Take = 20.8, Face = 22.1, Dawn = 24.1, Rest = 29.2;
+constexpr double Haste = 1.95, Over = 2.15; // The later prestiges go from the light to the road here.
 constexpr double Top = 62.; // The height of the flat stone.
 const V Post(-124., 0., 0.); // Where the hero kneels.
 
@@ -35,6 +36,15 @@ double RoadAt(double X)
 {
     const double W = FMath::Max(0., X - 60.);
     return 165. * FMath::SmoothStep(-420., 40., X) + .17 * W * sin(W / (640. + .1 * W));
+}
+double RiverAt(double X)
+{
+    return -1500. + .3 * (X - 3000.) + (500. + .06 * X) * sin(X / 1250.);
+}
+// Fields where it is high and dark woods where it is low.
+double Copse(double X, double Y)
+{
+    return sin(.0016 * X + .5 * sin(.0008 * Y)) * sin(.0013 * Y + .4 * sin(.0011 * X));
 }
 double Height(double X, double Y)
 {
@@ -104,7 +114,7 @@ struct Prestige final : Film
     double Length() const override { return Brief ? 4.1 : Rest; }
     bool Passing() const override { return Brief; }
     const TCHAR *Title() const override { return Brief ? *Name : TEXT("A NEW ROAD"); }
-    double TitleAt() const override { return Brief ? 2.2 : Dawn + 1.5; }
+    double TitleAt() const override { return Brief ? Over + .05 : Dawn + 1.9; }
     TConstArrayView<Caption> Captions() const override
     {
         static constexpr Caption Lines[] = {{1., 4.3, TEXT("One road ends here.")},
@@ -117,7 +127,7 @@ struct Prestige final : Film
     {
         if (!Brief)
             return T;
-        return T < 2.1 ? Break + .3 + T * 1.75 : Dawn + .5 + (T - 2.1);
+        return T < Over ? Break + .3 + T * Haste : Dawn + 2.5 + (T - Over);
     }
 
     void Cast(const Role &Part) override
@@ -182,12 +192,12 @@ struct Prestige final : Film
             Cloth.Reshape([](V P) { return V(P.X, P.Y * .001, P.Z); });
             Cloth.Reshape([](V P) {
                 const bool Silk = P.X > 80.;
-                const double Down = -P.Z, Edge = 84.;
+                const double Down = -P.Z, Edge = 97.;
                 const double X = Silk ? (P.X - 95.) + 72. + .06 * Down * sin(Down * .05) : P.X * (.86 + .1 * sin(Down * .03));
                 const double Wrinkle = 1.5 * sin(.19 * X + .06 * Down) + 1.1 * sin(.33 * X - .09 * Down + 2.) + .7 * sin(.6 * X + 1.);
                 const double Fall = FMath::Max(0., Down - Edge), Bend = FMath::SmoothStep(-9., 9., Down - Edge);
                 const double Fold = FMath::Min(1., Fall / 26.) * (3.6 + 3.4 * sin(.21 * X + .8) + 1.5 * sin(.47 * X + 2.));
-                return V(-27. + FMath::Min(Down, Edge) + 3. * Bend + Fold, 42. - X + 5. * sin(Down * .021),
+                return V(-27. + FMath::Min(Down, Edge) + 3. * Bend + Fold, 4. - X + 5. * sin(Down * .021),
                          FMath::Max(1.5 + .5 * sin(X), Top + 2.8 + (1. - Bend) * Wrinkle - 2. * Bend - Fall * .985));
             });
             auto Item = MakeUnique<Prop>();
@@ -196,8 +206,8 @@ struct Prestige final : Film
             Props.Add(MoveTemp(Item));
             // The coat stands as it was worn, with its shoulders on.
             const auto &Limbs = Meadow::Build(Before.Body);
-            const FRotator Turn(0., -90. - 17., 0.);
-            const V Spot(6., 90., Top + 3.);
+            const FRotator Turn(0., -90. + 48., 0.);
+            const V Spot(10., -92., Top + 3.);
             const FBox Box = Bounds(Kit.Chest);
             const V Foot(0., Box.GetCenter().Y, Box.Min.Z);
             const FQuat Q = Turn.Quaternion();
@@ -214,16 +224,16 @@ struct Prestige final : Film
         Set(MoveTemp(Kit.Weapon), Flat.Rotator(), Hilt, Lay, false)->Kept = After.Weapon.Worn();
         if (Lost(&Outfit::Helmet))
         {
-            Set(MoveTemp(Kit.Headgear), FRotator(0., -90. + 24., 0.), V(24., -78., Top), Pile);
+            Set(MoveTemp(Kit.Headgear), FRotator(0., -90. + 34., 0.), V(8., -14., Top + 2.), Pile);
             const FBox Box = Bounds(Props.Last()->Shape);
-            Crown = V(Box.GetCenter().X - 6., Box.GetCenter().Y, Box.Max.Z);
+            Crown = V(Box.GetCenter().X - 8., Box.GetCenter().Y, Box.Max.Z);
         }
         else
             Crown = V(-30., -34., Top + 4.);
         if (Lost(&Outfit::Gloves))
         {
-            Set(MoveTemp(Kit.RightGlove), FRotator(0., 30., 78.), V(36., -6., Top + 1.), Pile);
-            Set(MoveTemp(Kit.LeftGlove), FRotator(0., -25., 82.), V(30., -30., Top + 1.), Pile);
+            Set(MoveTemp(Kit.RightGlove), FRotator(0., 200., 78.), V(44., -26., Top + 1.), Pile);
+            Set(MoveTemp(Kit.LeftGlove), FRotator(0., 160., 82.), V(46., 10., Top + 1.), Pile);
         }
         if (Lost(&Outfit::Boots))
         {
@@ -233,7 +243,7 @@ struct Prestige final : Film
                 const FRotator Turn(0., -90. + (I ? 22. : -6.), 0.);
                 const FBox Box = Bounds(Boot);
                 const V Foot(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z);
-                const V Spot = V(58. + 14. * I, -112. - 34. * I, .5) - Turn.RotateVector(Foot);
+                const V Spot = V(88. + 10. * I, -50. - 34. * I, .5) - Turn.RotateVector(Foot);
                 Set(MoveTemp(Boot), Turn, Spot, Pile, false);
                 Set(MoveTemp(Shin), Turn, Spot, Pile, false);
             }
@@ -243,12 +253,12 @@ struct Prestige final : Film
             if (Item->Kept)
                 continue;
             const auto Points = Item->Shape.VerticesSince(0);
-            const int Count = FMath::Max(40, 1100 / Props.Num());
+            const int Count = FMath::Max(60, 2600 / Props.Num());
             for (int I = 0; I < Count; ++I)
                 Perches.Add(Points[Pick.RandRange(0, Points.Num() - 1)]);
         }
         if (Perches.IsEmpty())
-            for (int I = 0; I < 700; ++I)
+            for (int I = 0; I < 1600; ++I)
                 Perches.Add(V(Pick.FRandRange(-40., 40.), Pick.FRandRange(-110., 110.), Top + Pick.FRandRange(0., 20.)));
     }
 
@@ -272,18 +282,35 @@ struct Prestige final : Film
             const double A = .5 + .24 * sin(.0061 * X + .0047 * Y) + .17 * cos(.0137 * X - .0093 * Y) + .12 * sin(.031 * X + .027 * Y);
             Finish Dye = Blend(Blend(Deep, Sunny, A), Straw, FMath::SmoothStep(.55, 1., A) * .75);
             // Down in the valley there are fields and dark woods.
-            const double Low = FMath::SmoothStep(4200., 7200., X);
-            const double Plot = sin(.0016 * X + .5 * sin(.0008 * Y)) * sin(.0013 * Y + .4 * sin(.0011 * X));
-            Dye = Blend(Dye, Blend(Blend(Deep, Sunny, .5 + .5 * sin(.004 * Y)), Wheat, FMath::SmoothStep(.1, .25, Plot)), .75 * Low);
+            const double Low = FMath::SmoothStep(1500., 4200., X);
+            const double Plot = Copse(X, Y);
+            Dye = Blend(Dye, Blend(Blend(Finish(0x3f7a3a, .94, 0., .07), Finish(0x7da348, .94, 0., .07), .5 + .5 * sin(.004 * Y)), Wheat, FMath::SmoothStep(.1, .25, Plot)), .75 * Low);
             Dye = Blend(Dye, Wood, FMath::SmoothStep(.18, .34, -Plot) * Low);
             const double Steep = 1. - N.GetSafeNormal().Z;
-            Dye = Blend(Dye, Bare, FMath::SmoothStep(.1, .24, Steep + .04 * A));
-            const double Wide = FMath::Lerp(58., 95., FMath::SmoothStep(1500., 6000., X));
+            Dye = Blend(Dye, Bare, (1. - .85 * Low) * FMath::SmoothStep(.1, .24, Steep + .04 * A));
+            const double Wide = FMath::Lerp(58., 95., FMath::SmoothStep(900., 5000., X));
             const double Off = FMath::Min(FMath::Abs(Y - RoadAt(X)), X < -60. ? FMath::Abs(Y) : 1e9) + 13. * sin(.05 * X);
             const double Track = 1. - FMath::SmoothStep(Wide * .72, Wide * 1.75, Off);
             const double Round = 1. - FMath::SmoothStep(170., 330., FMath::Sqrt(X * X + Y * Y) + 30. * sin(5. * FMath::Atan2(Y, X)));
-            Dye = Blend(Dye, Blend(Dirt, Clay, A), .88 * FMath::Max(Track, .8 * Round));
+            Dye = Blend(Dye, Blend(Dirt, Clay, A), .92 * FMath::Max(Track, .8 * Round));
             return {V(X, Y, H), N.GetSafeNormal(), Dye.Shade(.84 + .22 * A)};
+        });
+        // A river that carries the morning sky. Its banks wander.
+        constexpr int Reaches = 260, Wide = 13;
+        Earth.Patch(Reaches, Wide, [&](int I, int J) -> Mesh::PatchSample {
+            const double X = 2500. + 46. * I + .172 * I * I, W = 2. * J / (Wide - 1.) - 1.;
+            const double Half = (190. + .04 * X) * (1. + .22 * sin(X * .0031 + 2. * W) + .1 * sin(X * .0083));
+            const double Y = RiverAt(X) + W * Half, Shore = FMath::SmoothStep(.8, 1., FMath::Abs(W));
+            const Finish Water = Blend(Finish(0xffab70, .3, 0., .3), Finish(0xe29a88, .36, 0., .24), .5 + .5 * sin(X * .004 + 3. * W));
+            return {Floor(X, Y, 95. - 150. * Shore), Up, Blend(Water, Finish(0x6d7a44, .94, 0., .06), Shore)};
+        });
+        // The new road, all the way down.
+        Earth.Patch(330, 9, [&](int I, int J) -> Mesh::PatchSample {
+            const double X = 900. + 28. * I + .13 * I * I, W = J / 4. - 1., Half = 62. + .014 * X;
+            const double Turned = (RoadAt(X + 14.) - RoadAt(X - 14.)) / 28., Side1 = 1. / FMath::Sqrt(1. + Turned * Turned);
+            const double A = .5 + .3 * sin(.021 * X + 3. * W) + .2 * sin(.053 * X - 5. * W), Verge = FMath::SmoothStep(.7, 1., FMath::Abs(W));
+            const V P(X - Turned * Side1 * W * Half, RoadAt(X) + Side1 * W * Half, 0.);
+            return {Floor(P.X, P.Y, FMath::Min(38., .03 * (X - 900.)) - 46. * Verge), Up, Blend(Blend(Finish(0xa9814f, .95, 0., .05), Finish(0xd2aa70, .95, 0., .06), A), Sunny, .8 * Verge)};
         });
         const int Blades = 15000;
         for (int I = 0; I < Blades; ++I)
@@ -311,13 +338,20 @@ struct Prestige final : Film
                 }
         }
         // Woods on the slopes. They stay clear of the view down the road.
-        for (int I = 0; I < 1500; ++I)
+        for (int I = 0; I < 3200; ++I)
         {
             const double X = Pick.FRandRange(1500., 11000.), Y = Pick.FRandRange(-9000., 9000.);
             const double Clump = sin(.0011 * X + 1.) * cos(.0013 * Y) + .4 * sin(.003 * X + .002 * Y);
-            if (Clump < .1 || FMath::Abs(Y - RoadAt(X)) < 420. + .05 * X)
+            if (Clump < .02 || FMath::Abs(Y - RoadAt(X)) < 360. + .04 * X || FMath::Abs(Y - RiverAt(X)) < 260. + .05 * X)
                 continue;
             Pine(Trees, Floor(X, Y, -10.), Pick.FRandRange(330., 640.), I, .08 + .3 * FMath::SmoothStep(3000., 11000., X), 10);
+        }
+        for (int I = 0; I < 9000; ++I)
+        {
+            const double X = Pick.FRandRange(7000., 23000.), Y = Pick.FRandRange(-.42, .55) * X;
+            if (Copse(X, Y) > -.3 || FMath::Abs(Y - RoadAt(X)) < 300. + .02 * X || FMath::Abs(Y - RiverAt(X)) < 420. + .05 * X)
+                continue;
+            Pine(Trees, Floor(X, Y, -10.), Pick.FRandRange(300., 560.), I, .3 + .3 * FMath::SmoothStep(9000., 22000., X), 5);
         }
         for (int I = 0; I < 90; ++I)
         {
@@ -379,7 +413,7 @@ struct Prestige final : Film
         static constexpr Weather Kinds[] = {
             {0x182a66, 0x5b5f9e, 0xd9653f, 0xff7a24, 0xffc06a, 0x584a78, 0xff9a62, 1.},
             {0x050a1e, 0x0c1a40, 0x1c3560, 0x26487a, 0x2c5284, 0x10183a, 0x2a3c6c, .55},
-            {0x3a6fc0, 0x86b4dc, 0xffb890, 0xffa84a, 0xfff0c0, 0xb48ba4, 0xffd9a4, 1.}};
+            {0x2456b4, 0x6f8fd0, 0xff8a66, 0xff7a2c, 0xffc870, 0x8a6494, 0xffb074, .62}};
         const Weather &K = Kinds[Hour];
         Heaven &Sky = Skies[Hour];
         // The day ends behind the hero and starts again ahead.
@@ -424,8 +458,8 @@ struct Prestige final : Film
         }
         else
         {
-            Range(Hills, 33500., 2500., 4600., Tone(0xeab294, .62), Tone(0x8896c4, .56), Light, 3);
-            Range(Hills, 26000., 900., 3000., Tone(0xc4a698, .5), Tone(0x6a80a4, .42), Light, 8);
+            Range(Hills, 33500., 2500., 4600., Tone(0xe89a80, .62), Tone(0x7480c0, .6), Light, 3);
+            Range(Hills, 26000., 900., 3000., Tone(0xa8808c, .5), Tone(0x46609a, .46), Light, 8);
         }
         const double Yaw = Hour == Sunrise ? 0. : UE_DOUBLE_PI;
         Hills.Reshape([&](V P) { return V(P.X * cos(Yaw), P.Y * cos(Yaw), P.Z - 900. * (Hour == Sunrise)); });
@@ -433,7 +467,7 @@ struct Prestige final : Film
         Sky.Country.Append(Hills);
         if (Hour == Dark)
         {
-            for (int I = 0; I < 1500; ++I)
+            for (int I = 0; I < 3000; ++I)
             {
                 // A third of them lie in one pale band.
                 V N = V(Pick.FRandRange(-1., 1.), Pick.FRandRange(-1., 1.), Pick.FRandRange(-1., 1.)).GetSafeNormal(1.e-6, Up);
@@ -450,7 +484,7 @@ struct Prestige final : Film
                 N = (N - Pole * (N | Pole)).GetSafeNormal(1.e-6, Up);
                 const V High = Pole, Wide = N ^ Pole;
                 Sky.Lights.Glow(N * 39500. + Pole * Pick.FRandRange(-2600., 2600.), Wide * Pick.FRandRange(4000., 8000.), High * Pick.FRandRange(1500., 3600.),
-                                Finish(I % 3 ? 0x5d7fc4 : 0x8a78c0, 1., 0., Pick.FRandRange(.02, .055)));
+                                Finish(I % 3 ? 0x5d7fc4 : 0x8a78c0, 1., 0., Pick.FRandRange(.04, .1)));
             }
             return;
         }
@@ -467,16 +501,16 @@ struct Prestige final : Film
         // Morning mist lies on the valley floor, in layers.
         for (int I = 0; I < 64; ++I)
         {
-            const double X = Pick.FRandRange(3400., 17000.), Y = Pick.FRandRange(-9000., 9000.);
-            Mist.Glow(Floor(X, Y, Pick.FRandRange(60., 420.)), Side * Pick.FRandRange(1500., 4200.), Up * Pick.FRandRange(130., 330.),
-                      Finish(I % 3 ? 0xffcfa4 : 0xe9c0c6, 1., 0., Pick.FRandRange(.05, .13)));
+            const double X = Pick.FRandRange(6500., 13000.), Y = Pick.FRandRange(-9000., 9000.);
+            Mist.Glow(Floor(X, Y, Pick.FRandRange(60., 420.)), Side * Pick.FRandRange(1500., 4200.), Up * Pick.FRandRange(200., 460.),
+                      Finish(I % 3 ? 0xffcfa4 : 0xe9c0c6, 1., 0., Pick.FRandRange(.025, .06)));
         }
         // A ring of light over the grass when the hero has taken it in.
         const Finish Gold(0xffb45a, 1., 0., .7);
         constexpr int Around = 96, Out = 40;
         auto At = [](int I, int J) {
             const double A = I * Tau / Around, D = 40. + 34. * J;
-            return Floor(Post.X + cos(A) * D, sin(A) * D, 6.);
+            return Floor(Post.X + cos(A) * D, sin(A) * D, 13.);
         };
         for (int J = 0; J < Out; ++J)
             for (int I = 0; I < Around; ++I)
@@ -487,7 +521,7 @@ struct Prestige final : Film
     {
         if (Brief)
         {
-            NextPrestigeScore(Sound, Length() + 1.6, (Take - Break - .3) / 1.75, 2.1, Rank);
+            NextPrestigeScore(Sound, Length() + 1.6, (Take - Break - .3) / Haste, Over, Rank);
             return;
         }
         PrestigeCues Cue{{}, Kneel, Lay, Pile, Night, Wake, Break, Take, Face, Dawn};
@@ -512,7 +546,7 @@ struct Prestige final : Film
                                           [this] { Overhead(Dark, FRandomStream(915)); },
                                           [this] { Overhead(Sunrise, FRandomStream(916)); },
                                           [this] { Air(FRandomStream(917)); }};
-        ParallelFor(UE_ARRAY_COUNT(Work), [&](int I) { const double S0 = FPlatformTime::Seconds(); Work[I](); UE_LOG(LogTemp, Display, TEXT("TIMING part %d %.2f"), I, FPlatformTime::Seconds() - S0); }, EParallelForFlags::Unbalanced);
+        ParallelFor(UE_ARRAY_COUNT(Work), [&](int I) { Work[I](); }, EParallelForFlags::Unbalanced);
     }
 
     void Raise(Cinema::Set &Stage) override
@@ -556,7 +590,7 @@ struct Prestige final : Film
     static V Heart(double T)
     {
         const double Standing = Ease(T, Break + 1.3, Break + 2.9);
-        return Post + V(17., 0., FMath::Lerp(106., 153., Standing));
+        return Post + V(17., 0., FMath::Lerp(112., 164., Standing));
     }
     // One grain of light on its way from the gear into the hero. It leaves its
     // place, circles, and comes home.
@@ -565,9 +599,9 @@ struct Prestige final : Film
         const V Off = From - Post;
         const double Start = FMath::Atan2(Off.Y, Off.X), Radius = Off.Size2D();
         const double Turn = (1.15 + .5 * Wild) * Tau * FMath::Pow(U, 1.35);
-        const double Wide = Radius * FMath::Square(1. - U) + (85. + 75. * Wild) * sin(UE_DOUBLE_PI * FMath::Pow(U, .8)) * (1. - .55 * U);
+        const double Wide = Radius * FMath::Square(1. - U) + (52. + 62. * Wild) * sin(UE_DOUBLE_PI * FMath::Pow(U, .8)) * (1. - .55 * U);
         const V Axis = FMath::Lerp(Post, V(Home.X, Home.Y, 0.), Ease(U, .55, 1.));
-        const double High = FMath::Lerp(From.Z, Home.Z, Ease(U, 0., 1.)) + (55. + 150. * Wild) * FMath::Pow(sin(UE_DOUBLE_PI * U), 1.4);
+        const double High = FMath::Lerp(From.Z, Home.Z, Ease(U, 0., 1.)) + (40. + 95. * Wild) * FMath::Pow(sin(UE_DOUBLE_PI * U), 1.4);
         return V(Axis.X + cos(Start + Turn) * Wide, Axis.Y + sin(Start + Turn) * Wide, High);
     }
     double Melt(double T) const
@@ -593,28 +627,35 @@ struct Prestige final : Film
                 const double Mark = Pick.FRand(), Wild = Pick.FRand(), Fast = Pick.FRandRange(.8, 1.25), A = Pick.FRandRange(0., Tau);
                 // The first few leave early, one by one.
                 const double Edge = Break + 2.7 * FMath::Pow(FMath::Clamp((HighestProp + 48. - From.Z) / (HighestProp + 83.), 0., 1.), .8);
-                const double Born = I % 45 == 0 ? Wake + 1.7 * Mark : Edge - .25 + .6 * Mark;
-                const double Life = 1.5 * Fast + .35, U = (T - Born) / Life;
+                const double Born = I % 60 == 0 ? Wake - .4 + 1.7 * Mark : Edge - .25 + .6 * Mark;
+                const bool Early = I % 60 == 0;
+                const double Life = Early ? 3.4 * Fast : 1.5 * Fast + .35, U = (T - Born) / Life;
                 if (U <= 0. || U >= 1.)
                     continue;
                 const uint32 Dye = I % 4 ? 0xffab42 : 0xffe4a6;
+                if (Early)
+                {
+                    const V P = From + V(16. * sin(U * 7. + A), 16. * cos(U * 6. + A), 170. * U);
+                    Mote(P, 1.7 * (1. - .5 * U), I % 120 ? 0xff8a26 : 0xffc05a, 1.25 * sin(UE_DOUBLE_PI * FMath::Sqrt(U)) * (.8 + .2 * sin(T * 9. + A)));
+                    continue;
+                }
                 if (I % 6 == 5)
                 {
                     // Some are let go. They climb until they are stars.
                     const V P = From + V(26. * sin(U * 5. + A), 26. * cos(U * 4. + A), 420. * U * (.6 + U));
-                    Mote(P, 2.5 * (1. - .6 * U), Dye, 2. * sin(UE_DOUBLE_PI * FMath::Sqrt(U)));
+                    Mote(P, 1.5 * (1. - .6 * U), Dye, 2.4 * sin(UE_DOUBLE_PI * FMath::Sqrt(U)));
                     continue;
                 }
                 const V P = Flight(From, U, Wild, Home), Q = Flight(From, FMath::Max(0., U - .03), Wild, Home);
                 const double Bright = 2.6 * FMath::SmoothStep(0., .12, U) * (1. - .45 * U);
                 const V Along = P - Q;
                 const V Flat2 = Along - Sight * (Along | Sight);
-                const double Size = (1.5 + 1.9 * Mark) * (1. - .35 * U);
+                const double Size = (.55 + 1.15 * Mark * Mark) * (1. - .3 * U);
                 if (((P - Out.Camera.Eye) | Sight) > 25.)
                 {
                     // Longer when it is faster, as an eye or a lens sees it.
-                    const V Dir = Flat2.GetSafeNormal(1.e-6, Wide), Over = Dir ^ Sight;
-                    M.Glow(P - Flat2 * .5, Dir * FMath::Max(Size, Flat2.Size() * .62), Over * Size, Finish(Dye, 1., 0., Bright));
+                    const V Dir = Flat2.GetSafeNormal(1.e-6, Wide), Thin = Dir ^ Sight;
+                    M.Glow(P - Flat2 * .5, Dir * FMath::Max(Size, Flat2.Size() * .55), Thin * Size, Finish(Dye, 1., 0., Bright));
                 }
             }
         // Ribbons of light that carry the most of it.
@@ -625,14 +666,15 @@ struct Prestige final : Film
             if (Head <= 0. || Head >= 1.4 || T > Dawn)
                 continue;
             const double Wild = .5 + .5 * sin(I * 2.7);
-            V Last, LastSide;
+            V Last, LastSide, Lean = Up;
             constexpr int Steps = 40;
             for (int K = 0; K <= Steps; ++K)
             {
                 const double Back = K / double(Steps), U = FMath::Clamp(Head - .4 * Back, 0., 1.);
                 const V P = Flight(From, U, Wild, Home);
                 const V Q = Flight(From, FMath::Min(1., U + .01), Wild, Home);
-                const V Edge = ((Q - P) ^ (P - Out.Camera.Eye)).GetSafeNormal(1.e-9, LastSide.IsZero() ? Up : LastSide) * (2.1 * FMath::Pow(1. - Back, .7) + .2);
+                Lean = ((Q - P) ^ (P - Out.Camera.Eye)).GetSafeNormal(1.e-6, Lean);
+                const V Edge = Lean * (1.5 * FMath::Pow(1. - Back, .7) + .15);
                 if (K && !(P - Last).IsNearlyZero(.01))
                 {
                     const double Body = (1. - Back) * (Head > 1. ? 1. - (Head - 1.) / .4 : 1.) * FMath::SmoothStep(0., .1, U);
@@ -733,7 +775,7 @@ struct Prestige final : Film
                 if (T < Night)
                 {
                     Hero.Reach = 1. - Away;
-                    Hero.Palm = Crown + V(-3. - 14. * Away, 10. * Away, 3. + 7. * Away);
+                    Hero.Palm = Crown + V(4. - 22. * Away, 12. * Away, -5. + 13. * Away);
                     Hero.Lean = 16. - 4. * Away;
                     Hero.Look = -20. * (1. - Away);
                     Hero.Nod = 15.;
@@ -764,8 +806,8 @@ struct Prestige final : Film
         {
             Out.Cut = 1;
             const double S = T / Kneel;
-            Cam.Eye = V(262. - 46. * S, 176. - 22. * S, 66. + 16. * S + Sway * .5);
-            Cam.Target = FMath::Lerp(V(-330., 24., 118.), V(-250., 6., 128.), Ease(S, 0., 1.));
+            Cam.Eye = V(262. - 34. * S, 196. - 30. * S, 74. + 22. * S + Sway * .5);
+            Cam.Target = FMath::Lerp(V(-330., 20., 138.), V(-210., -10., 163.), Ease(S, 0., .95));
             Cam.View = 50.;
             Cam.Focus = FMath::Lerp(760., 370., S);
             Cam.Stop = 4.;
@@ -775,8 +817,8 @@ struct Prestige final : Film
             Out.Cut = 2;
             const double S = Ease(T, Kneel - .2, Pile);
             Cam.Eye = V(196. - 34. * S, 118. - 40. * S, 124. - 2. * S + Sway * .3);
-            Cam.Target = V(-92., 4., 136. - 26. * Ease(T, Kneel, Kneel + 1.6));
-            Cam.View = 52.;
+            Cam.Target = V(-92., 0., 152. - 30. * Ease(T, Kneel, Kneel + 1.6));
+            Cam.View = 56.;
             Cam.Focus = FMath::Lerp(280., 215., S);
             Cam.Stop = 4.5;
         }
@@ -784,9 +826,9 @@ struct Prestige final : Film
         {
             Out.Cut = 3;
             const double S = (T - Pile) / (Night - Pile);
-            Cam.Eye = FMath::Lerp(V(150., 96., 112.), V(142., -44., 118.), Ease(S, -.1, 1.05)) + V(0., 0., Sway * .2);
-            Cam.Target = FMath::Lerp(V(-4., 62., 88.), V(-14., -62., 90.), Ease(S, -.1, 1.05));
-            Cam.View = 46.;
+            Cam.Eye = FMath::Lerp(V(44., 252., 122.), V(-14., 226., 114.), Ease(S, -.1, 1.05)) + V(0., 0., Sway * .2);
+            Cam.Target = FMath::Lerp(V(-26., 0., 92.), V(-30., -16., 98.), Ease(S, -.1, 1.05));
+            Cam.View = 48.;
             Cam.Stop = 4.;
         }
         else if (T < Break)
@@ -804,10 +846,10 @@ struct Prestige final : Film
         {
             Out.Cut = 5;
             Hour = Dark;
-            const double S = (T - Break) / (Face - Break), A = FMath::DegreesToRadians(FMath::Lerp(118., 158., Ease(S, 0., 1.)));
-            const double Far = FMath::Lerp(400., 470., S);
+            const double S = (T - Break) / (Face - Break), A = FMath::DegreesToRadians(FMath::Lerp(110., 133., Ease(S, 0., 1.)) + (Brief ? 8. * sin(Rank * 2.4) : 0.));
+            const double Far = FMath::Lerp(420., 520., S);
             Cam.Eye = V(-50. + cos(A) * Far, sin(A) * Far, 92. + 34. * S + Sway * .4);
-            Cam.Target = V(-22., -26., 128. + 22. * Ease(S, .1, .8));
+            Cam.Target = V(-22., -26., 128. + 38. * Ease(S, .1, .75));
             Cam.View = 54.;
             Cam.Stop = 7.;
         }
@@ -816,8 +858,8 @@ struct Prestige final : Film
             Out.Cut = 6;
             Hour = Dark;
             const double S = (T - Face) / (Dawn - Face);
-            Cam.Eye = V(8. - 14. * S, -58. + 10. * S, 189. + 2. * S);
-            Cam.Target = V(-112., 0., 186. + 3. * S);
+            Cam.Eye = V(22. - 16. * S, -64. + 12. * S, 206. + 4. * S);
+            Cam.Target = V(-112., 0., 211. + 2. * S);
             Cam.View = 36.;
             Cam.Stop = 3.2;
         }
@@ -826,8 +868,8 @@ struct Prestige final : Film
             Out.Cut = 7;
             Hour = Sunrise;
             const double S = Ease(T, Dawn - 1., Rest + 4.);
-            Cam.Eye = V(-292. - 34. * S, 22. - 36. * S, 128. + 74. * S + Sway * .4);
-            Cam.Target = V(900., 130., 20. + 60. * S);
+            Cam.Eye = V(-262. - 90. * S, -34. - 20. * S, 150. + 100. * S + Sway * .4);
+            Cam.Target = Cam.Eye + 1000. * V(1., FMath::Lerp(.08, .33, Ease(T, Dawn + .2, Dawn + 3.6)), FMath::Lerp(-.03, -.1, S));
             Cam.View = 52.;
             Cam.Focus = 700.;
             Cam.Stop = 11.;
@@ -840,9 +882,9 @@ struct Prestige final : Film
             const double Late = Ease(T, Kneel, Night);
             Light.SunYaw = -9.;
             Light.SunPitch = -8.5 + 3.5 * Late;
-            Light.Sun = 6.6 - 4.6 * Ease(T, Lay - 1., Night);
+            Light.Sun = 6.6 + 1.6 * Ease(T, Pile - .1, Pile) - 7. * Ease(T, Pile + 1.2, Night);
             Light.SunTint = FMath::Lerp(FLinearColor(1.f, .5f, .2f), FLinearColor(1.f, .3f, .14f), float(Late));
-            Light.Sky = 1.15 - .45 * Late;
+            Light.Sky = 1.15 + .75 * Ease(T, Pile - .1, Pile) - .7 * Ease(T, Pile + 1.4, Night);
             Light.Air = FLinearColor(.5f, .24f, .2f);
             Light.Veil = 2600.;
             Light.Haze = .36;
@@ -857,9 +899,9 @@ struct Prestige final : Film
             // The moon stands to the left. Then the only light is their own.
             Light.SunYaw = 62.;
             Light.SunPitch = -34.;
-            Light.Sun = 1.5 - .7 * Melting;
+            Light.Sun = 2.1 - 1.1 * Melting;
             Light.SunTint = FLinearColor(.42f, .6f, 1.f);
-            Light.Sky = 1.1;
+            Light.Sky = 1.5;
             Light.Air = FLinearColor(.03f, .055f, .12f);
             Light.Veil = 2200.;
             Light.Haze = .3;
@@ -876,10 +918,10 @@ struct Prestige final : Film
             Light.Sun = 7.6;
             Light.SunTint = FLinearColor(1.f, .7f, .4f);
             Light.Sky = 1.1;
-            Light.Air = FLinearColor(.75f, .5f, .36f);
-            Light.Veil = 4200.;
-            Light.Density = .06;
-            Light.Haze = .42;
+            Light.Air = FLinearColor(.62f, .36f, .24f);
+            Light.Veil = 5200.;
+            Light.Density = .05;
+            Light.Haze = .17;
             Light.Face = .9;
             Light.Rim = 4.;
             Light.RimTint = FLinearColor(1.f, .8f, .52f);
@@ -891,7 +933,7 @@ struct Prestige final : Film
         // Hours pass in the dark between two pictures.
         const double Start = Brief ? 0. : .9;
         Out.Dark = FMath::Max3(Now < 0. ? 0. : 1. - Ease(Now, 0., FMath::Max(.25, Start)), Swell(T, Night - .3, Night - .02, Night + .12, Night + .9),
-                               Swell(T, Dawn - .25, Dawn - .02, Dawn + .1, Dawn + (Brief ? .5 : .8)));
+                               Brief ? Swell(Now, Over - .2, Over - .02, Over + .02, Over + .3) : Swell(T, Dawn - .25, Dawn - .02, Dawn + .1, Dawn + .8));
 
         for (int I = 0; I < Hours; ++I)
             for (auto *Part : {Domes[I], Lands[I], Glows[I]})
@@ -920,7 +962,7 @@ struct Prestige final : Film
             MarkLight[I]->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
         }
         WaveLight->SetScalarParameterValue(TEXT("Reach"), T < Take ? 0. : 11.5 * (1. - exp(-(T - Take) * 1.5)));
-        WaveLight->SetScalarParameterValue(TEXT("Power"), T < Take || T > Dawn ? 0. : .5 * exp(-(T - Take) * 2.3));
+        WaveLight->SetScalarParameterValue(TEXT("Power"), T < Take || T > Dawn ? 0. : 1.5 * exp(-(T - Take) * 1.5));
         WaveLight->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
 
         const double Flicker = 1. + .08 * sin(T * 11.) + .06 * sin(T * 17.3);
@@ -928,7 +970,7 @@ struct Prestige final : Film
         PileLamp->SetIntensity(34000. * Glowing * Flicker);
         const V Home = Heart(T);
         HeartLamp->SetWorldLocation(District + Home + V(34., -12., 4.));
-        HeartLamp->SetIntensity(T > Dawn ? 0. : 5200. * Ease(T, Break + 1.8, Take) * (1. - .55 * Ease(T, Take, Dawn)) + 26000. * Flash);
+        HeartLamp->SetIntensity(T > Dawn ? 0. : (T > Face ? 3000. : 5200.) * Ease(T, Break + 1.8, Take) * (1. - .55 * Ease(T, Take, Dawn)) + (T > Face ? 9000. : 60000.) * Flash);
         const V Stone(74., -128., 146. + 58. * Fifth);
         MarkLamp->SetWorldLocation(District + Stone);
         MarkLamp->SetIntensity(3800. * Ease(T, Take + .1, Take + 1.) * (Hour == Sunrise ? .35 : 1.));

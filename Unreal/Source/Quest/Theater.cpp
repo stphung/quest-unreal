@@ -249,10 +249,11 @@ void AMeadowHUD::TickFilm(float Dt)
         }
     }
 #if QUEST_DEBUG_MENU
-    if (Order.Rate > 0 && (Screening == EScreening::Rolling || Screening == EScreening::Held))
+    const bool Gone = Film->Passing() && Screening == EScreening::Leaving;
+    if (Order.Rate > 0 && (Screening == EScreening::Rolling || Screening == EScreening::Held || Gone))
     {
         FScreenshotRequest::RequestScreenshot(Order.Folder / FString::Printf(TEXT("frame-%05d.png"), Order.Frame++), true, false);
-        if (FilmAt > Film->Length() + (Film->Passing() ? 0. : 3.3))
+        if (Gone || FilmAt > Film->Length() + 3.3)
         {
             Order.Rate = 0;
             FFileHelper::SaveStringToFile(TEXT("done"), *(Order.Folder / TEXT("done")));
