@@ -10,6 +10,22 @@ A release is a game that opens by itself, with no Unreal Editor, no source check
 
 **Working on Steam?** [Issue #22](https://github.com/stphung/quest-unreal/issues/22) lists what must be proved again before the first upload. [Issue #6](https://github.com/stphung/quest-unreal/issues/6) tracks what is left, including clean computers and the save transfer. [Issue #10](https://github.com/stphung/quest-unreal/issues/10) holds the full checklist before anyone is invited.
 
+## What each computer can make
+
+| | On a Mac | On a Windows PC |
+| --- | --- | --- |
+| Package the Mac game | Yes | No. The Unreal that Epic installs on Windows can't build for a Mac |
+| Sign and notarize it | Yes | No. Apple's tools run only on a Mac |
+| Package the Windows game | No. Microsoft's compiler and libraries run only on Windows | Yes |
+| Prepare the Steam upload | Both games | Only the Windows game. Windows loses the permissions and links inside a Mac app |
+
+So whichever one you work on, have the other do its half from the same commit:
+
+1. Get the commit onto the other computer and run `python3 -B Unreal/Tools/release.py build` there. You can do that by hand, or start an agent on it from this one, for example with T3 Code's linked computers.
+2. Copy the finished Windows folder to the Mac. It holds only ordinary files, so any copy will do. The next steps check that every file arrived.
+3. Leave the Mac folder on the Mac. If it has to travel, pack it with `ditto -c -k --keepParent FOLDER game.zip` and unpack it only on a Mac.
+4. [Prepare the upload](#prepare-the-steam-upload) on the Mac with both folders.
+
 ## Build and check the game
 
 Close the editor, commit your work, then run this on the platform you are building for.

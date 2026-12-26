@@ -124,7 +124,8 @@ class ResultTests(Scratch):
         code = ("import subprocess, sys, time\n"
                 "print(subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']).pid, flush=True)\n"
                 "time.sleep(60)")
-        self.assertEqual(self.results(script("slow", code, timeout=1))[0], 1)
+        status, _, results = self.results(script("slow", code, timeout=2))
+        self.assertEqual((status, results["slow"]), (1, ("FAIL", "no result after 2 s")))
         self.assertTrue(gone(int((verify.LOGS / "slow.log").read_text())))
 
     def test_interrupt_starts_nothing_else(self):
@@ -147,13 +148,16 @@ class ResultTests(Scratch):
         personal = {name: "/personal" for name in (
             "QUEST_DIR", "QUEST_CLI_DIR", "QUEST_TERMINAL_ROOT", "QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER",
             "QUEST_IMPORT_SOURCE", "QUEST_IMPORT_REVIEW", "QUEST_ACT2", "GIT_DIR", "GIT_INDEX_FILE", "SDKROOT")}
-        with patch.dict(os.environ, dict(personal, **host.home("/personal"), CARGO_HOME="", RUSTUP_HOME="/rust")):
+        home = self.root / "personal"
+        with patch.dict(os.environ, dict(personal, **host.home(home), CARGO_HOME="", RUSTUP_HOME="/rust")):
             self.results(script("env", "import json, os; print(json.dumps(dict(os.environ)))"))
         env = json.loads((verify.LOGS / "env.log").read_text())
         self.assertEqual({k for k in env if k.startswith(("QUEST_", "GIT_"))}, {"QUEST_DIR", "QUEST_CLI_DIR"})
-        self.assertFalse([k for k in ("HOME", "QUEST_DIR", "QUEST_CLI_DIR") if env[k].startswith("/personal")])
+        self.assertFalse([k for k in ("HOME", "QUEST_DIR", "QUEST_CLI_DIR") if env[k].startswith(str(home))])
+        if host.WINDOWS:
+            self.assertEqual(env["USERPROFILE"], env["HOME"])
         self.assertNotIn("SDKROOT", env)
-        self.assertEqual((env["CARGO_HOME"], env["RUSTUP_HOME"]), (str(Path("/personal/.cargo")), "/rust"))
+        self.assertEqual((env["CARGO_HOME"], env["RUSTUP_HOME"]), (str(home / ".cargo"), "/rust"))
 
     def test_writing_to_the_terminal_save_fails(self):
         status, _, results = self.results(script("leak", "import pathlib; (pathlib.Path.home() / '.quest').mkdir()"))
@@ -174,6 +178,19 @@ class RegistryTests(unittest.TestCase):
     def test_core_includes_fast_and_a_selection_includes_what_it_reads(self):
         self.assertLess({c.name for c in verify.tier("fast")}, {c.name for c in verify.tier("core")})
         self.assertEqual([c.name for c in verify.only(["session"])], ["library", "session"])
+
+    def test_sessions_load_the_output_of_their_prerequisite_without_rebuilding(self):
+        for name, build, profile in (("session", "library", "debug"), ("session-release", "release", "release")):
+            with self.subTest(profile=profile):
+                compile_check, session = verify.only([name])
+                self.assertEqual(compile_check.name, build)
+                command = compile_check.command
+                target = verify.REPO / command[command.index("--target-dir") + 1]
+                self.assertEqual("--release" in command, profile == "release")
+                self.assertIn("--library", session.command)
+                library = Path(session.command[session.command.index("--library") + 1])
+                self.assertEqual(library, target / profile / host.LIBRARY)
+                self.assertTrue(library.is_absolute())
 
 
 class SyntaxTests(unittest.TestCase):
@@ -244,6 +261,34 @@ class GitTests(Scratch):
 
     def push(self, new, old=ZERO, ref="refs/heads/work"):
         return self.call(verify.pre_push, "origin", [f"{ref} {new} {ref} {old}"])
+
+    def test_setup_repairs_files_that_windows_rewrote(self):
+        """A checkout from before .gitattributes keeps old line endings, and Git calls it clean."""
+        self.write(".gitattributes", "* text=auto eol=lf\n*.cmd text eol=crlf\n")
+        for name in ("Unreal/rules.golden", "Unreal/edited.py"):
+            (self.root / name).write_bytes(b"first\nsecond\n")
+        (self.root / "Unreal/play.cmd").write_bytes(b"first\r\nsecond\r\n")
+        (self.core / "rules.rs").write_bytes(b"first\nsecond\n")
+        self.git("commit", "-qam", "lines", cwd=self.core)
+        self.commit()
+        old = b"first\r\nsecond\r\n"
+        for path in ("Unreal/rules.golden", "Unreal/play.cmd", "QuestCore/rules.rs"):
+            (self.root / path).write_bytes(old)
+        (self.root / "Unreal/edited.py").write_bytes(old + b"mine\r\n")
+        stale = verify.stale_endings()
+        self.assertLessEqual({"Unreal/rules.golden", "Unreal/edited.py"}, set(stale[self.root]))
+        self.assertNotIn("Unreal/play.cmd", stale[self.root])
+        self.assertEqual(stale[self.core], ["rules.rs"])
+        verify.keep_line_endings()
+        self.assertEqual(verify.stale_endings(), {})
+        for path in ("Unreal/rules.golden", "QuestCore/rules.rs"):
+            self.assertEqual((self.root / path).read_bytes(), b"first\nsecond\n")
+        self.assertEqual((self.root / "Unreal/play.cmd").read_bytes(), old)
+        self.assertEqual((self.root / "Unreal/edited.py").read_bytes(), b"first\nsecond\nmine\n")
+        # Only the edit is left, and it is not staged.
+        self.assertEqual(self.git("status", "--porcelain"), "M Unreal/edited.py")
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+        self.assertEqual(self.git("status", "--porcelain", cwd=self.core), "")
 
     def test_receipt_follows_every_engine_input(self):
         self.engine("compile", "smoke")

@@ -21,7 +21,10 @@ winget install --exact --id Git.Git
 winget install --exact --id Python.Python.3.13
 winget install --exact --id Rustlang.Rustup
 winget install --exact --id OpenJS.NodeJS.LTS
+winget install --exact --id ezwinports.make
+winget install --exact --id GitHub.cli
 winget install --exact --id BlenderFoundation.Blender --version 5.3.1
+winget install --exact --id Gyan.FFmpeg
 winget install --exact --id Microsoft.VisualStudio.2022.Community --override "--passive --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --add Microsoft.VisualStudio.Workload.NativeGame --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100 --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.Net.Component.4.8.SDK --add Microsoft.Net.Component.4.8.TargetingPack"
 ```
 
@@ -31,17 +34,40 @@ winget install --exact --id Microsoft.VisualStudio.2022.Community --override "--
 
 Open a new terminal in the project and run `python -B Unreal/Tools/verify.py setup`. It keeps the line endings of the Quest rules, adds the `python3` command that the hooks and guides use, turns on the hooks and lists anything still missing.
 
-In PowerShell, start the game with `Unreal\play.cmd`. It takes the same options as `./Unreal/play.sh`, which works in Git Bash. For `make check`, install `ezwinports.make` with winget or run `python3 -B Unreal/Tools/verify.py core`.
+These guides write their commands for Git Bash, which comes with Git. In PowerShell, use `Unreal\play.cmd` for `./Unreal/play.sh`, with the same options, and set a variable such as `QUEST_BLESS` on its own line first, with `$env:QUEST_BLESS = "1"`.
+
+Run `make check` or `py -3 -B Unreal/Tools/verify.py core` to check the project. Add `--strict` to the Python command to fail if a check is skipped.
+
+If an older checkout reports a contract or golden file mismatch, check `git ls-files --eol Unreal/Bridge/frame.contract Unreal/Bridge/upstream.lock "Unreal/Bridge/*.golden" .githooks`. Save files marked `i/lf w/crlf` with LF line endings, preserve any local edits and rerun the checks.
+
+### When Windows can't find a tool
+
+An app keeps the PATH it started with and hands it to every terminal inside it. After installing tools, restart the app, whether it is a terminal, an editor or an agent. Until then `make`, `cargo` and `gh` are missing, and `python3` reaches a placeholder that prints “Python was not found”. To carry on without a restart, load the current PATH first. In Git Bash:
+
+```sh
+export PATH="/usr/bin:$(cygpath -pu "$(powershell.exe -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')")")"
+```
+
+In PowerShell:
+
+```powershell
+$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
+```
+
+If only `python3` is still missing, run `python -B Unreal/Tools/verify.py setup`, which adds it.
 
 ## Where the two computers differ
 
 [host.py](Tools/host.py) holds every folder, program and system call that differs. The other tools ask it, and [its test](Tools/test_host.py) fails if one names a platform itself. [play.py](Tools/play.py) is the only launcher. `play.sh`, `play.cmd` and `Play Quest.command` just start it. [Compiler.h](Source/Quest/Compiler.h) quiets the few Visual Studio warnings that a Mac never shows. `.gitattributes` gives every file the same bytes on both.
 
-Only a Mac can render the Act I finale, because its renderer uses Metal. Sign and notarize the Mac release there too.
+Both render the Act I finale, [a Mac with Metal and a PC with Direct3D](../Cinematics/Departure-07/README.md#how-both-computers-draw-it). Two jobs still need one particular computer:
+
+- **Packaging a game** takes the computer that the game is for. [The release guide](RELEASING.md#what-each-computer-can-make) says why, and how to have the other computer do its half.
+- **Rebuilding cut 06**, the old animatic, takes a Mac. [Its guide](../Cinematics/Departure-06/README.md#rebuild-on-a-mac) says why. The finale uses that cut's music on either computer.
 
 ## Build the cinematic separately
 
-For a review or a game build with the Act I finale, use a Mac. Install FFmpeg and FFprobe, close the editor and run `bash Cinematics/Departure-07/render.sh` from the repository root. Add `--master` for the 3840 × 1920 edition or `--stage` to copy the game edition into `Unreal/Content/Movies` for a later packaging pass. Neither switch packages an application. An ordinary `play.sh` session and CI can run without a movie or FFmpeg.
+For a review or a game build with the Act I finale, install FFmpeg with FFprobe, close the editor and run `bash Cinematics/Departure-07/render.sh` from the repository root. Add `--master` for the 3840 × 1920 edition or `--stage` to copy the game edition into `Unreal/Content/Movies` for a later packaging pass. Neither switch packages an application. An ordinary `play.sh` session and CI can run without a movie or FFmpeg.
 
 The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generators, a dedicated editor export of Rowan’s gear to `Unreal/Saved/DepartureParts`, and the original audio inputs. The render streams frames directly into the encoder. Keep all of `Cinematics/Departure-07/cache`, movie files, stages and review captures local. For a new machine, clone the sources and run the render there.
 
@@ -64,21 +90,19 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 - Open `Unreal/Saved/SourceBuild/Art/Sculpt` for the generated Blender scenes and exports. Generated paint and inventory maps are under `Unreal/Saved/SourceBuild/Art/Surfaces`.
 - Meshes and skeletons appear under `Unreal/Content/Figures` and `Unreal/Content/Legends`. The generated materials and textures sit directly under `Unreal/Content`. The font and its license remain tracked.
 - Logs and `manifest.json` are in `Unreal/Saved/SourceBuild`. The manifest records recipe versions, input hashes, tool versions and output hashes. A normal launch checks metadata first. An explicit `--built` check hashes every output.
-- Finished art is also kept in `~/Library/Caches/QuestUnreal/Art` on a Mac and `%LOCALAPPDATA%\QuestUnreal\Art` on Windows, so another checkout or worktree with the same inputs copies it in seconds. Each file is checked again on the way out. The last four versions of each recipe stay. Set `QUEST_ART_CACHE` to use another folder. You can delete it at any time.
+- Finished art is also kept in `~/Library/Caches/QuestUnreal/Art` on a Mac and `%LOCALAPPDATA%\QuestUnreal\Art` on Windows. A worktree with matching inputs can restore it without preparing an editor project. The build verifies each copy by checksum and checks that it stayed unchanged until installation. The last four versions of each recipe stay. Set `QUEST_ART_CACHE` to use another folder. You can delete it at any time.
 - Rebuilds stage and validate outputs before installation. A newly discovered or edited generated file is moved to `Unreal/Art/Preserved/Build-…` before replacement. The older `Unreal/Art/Sculpt` and `Unreal/Art/Surfaces` folders are left alone. Preserve your own edits separately before changing branches.
 - **Never clear the whole Saved folder.** `Unreal/Saved/QuestProfiles` contains real players. Logs, recordings, build caches and local backups stay outside Git.
 
 ## Change and repair
 
-1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating either hero rebuilds the four Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is imported with its partner from the local FBX. The rest of the bestiary stays in place.
+1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating either hero rebuilds the four Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is restored with its partner from the shared cache. If that copy is missing or damaged, the editor imports the pair from the local FBX. The rest of the bestiary stays in place.
 2. For suspected corruption run `python3 -B Unreal/Tools/build_art.py --verify`. To build all art again without those shared copies after compiling the latest project, use `python3 -B Unreal/Tools/build_art.py --force`. Keep the editor closed while replacing packages.
-3. Check the bindings and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). Use a fresh Blender background process.
+3. Check the bindings and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). The second check starts its own Blender.
 
 ```sh
 python3 -B Unreal/Tools/check_rigs.py
-"${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}" \
-  --background --factory-startup --disable-autoexec --python-exit-code 1 \
-  --python Unreal/Tools/check_bindings.py
+python3 -B Unreal/Tools/check_bindings.py
 ```
 
 To inspect just one library in a new folder without touching a build, run `python3 -B Unreal/Tools/build_figures.py /tmp/QuestMeadowStudy --group Meadow`. Choose a new directory if the path already exists.

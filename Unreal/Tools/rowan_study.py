@@ -1,7 +1,6 @@
 """Render the unmodified Rowan rig from Meadow.blend, without saving the scene.
 
-    blender -b Unreal/Saved/SourceBuild/Art/Sculpt/Meadow.blend --python-exit-code 1 \
-        -P Unreal/Tools/rowan_study.py -- --output /tmp/RowanStudy --film
+    python3 -B Unreal/Tools/rowan_study.py --output Unreal/Saved/RowanStudy --film
 
 The left bust is shaved on a disposable mesh copy. The right bust shows the
 vertex paint. This studio study checks deformation before the Unreal fitting.
@@ -12,8 +11,14 @@ import sys
 from array import array
 from pathlib import Path
 
+try:
+    import bpy
+except ModuleNotFoundError:
+    # Started outside Blender, so start it with the finished sculpt.
+    import host
+    sys.exit(host.blender(__file__, *sys.argv[1:], scene=Path(__file__).resolve().parents[1]
+                          / "Saved/SourceBuild/Art/Sculpt/Meadow.blend"))
 import bmesh
-import bpy
 from mathutils import Matrix, Vector
 
 

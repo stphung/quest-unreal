@@ -23,6 +23,9 @@ class FQuestDebug
     void DrawStatus(Trials::Board &B, const FJsonObject &Tools, bool Paged);
     // Follow Tools/playtest.py, through the same events as a person.
     void Follow(UQuestViewport &Keys, const Trials::View &Frame);
+    // Where a close camera stands around the hero's head: degrees from the
+    // face, distance, height above the eyes and field of view.
+    TArray<double> Look;
 
   private:
     double Top = 0., NoteAt = -100.;

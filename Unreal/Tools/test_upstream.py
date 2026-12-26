@@ -200,6 +200,14 @@ class CheckTests(SeamTest):
 
 
 class TrialTests(SeamTest):
+    def test_a_revision_and_its_checkout_use_the_same_line_endings(self):
+        path = "src/panel.rs"
+        (self.core / path).write_bytes(PANEL.replace("\n", "\r\n").encode())
+        # Override the input conversion in setUpClass to commit actual CRLF bytes.
+        with mock.patch.dict(os.environ, GIT_CONFIG_VALUE_0="false"):
+            rev = self.commit(self.core)
+        self.assertEqual(upstream.revision(self.core, rev)(path), upstream.files(self.core)(path))
+
     def trial(self, adapt=(), rules=(), saves=(), unchecked=()):
         out = io.StringIO()
         result = list(adapt), {"rules": list(rules), "saves": list(saves)}, list(unchecked)

@@ -449,6 +449,9 @@ class AMeadowHUD : public AHUD
 #if QUEST_DEBUG_MENU
     FQuestDebug Tester;
     void DrawDebug();
+    void LookClose();
+    TObjectPtr<class ACameraActor> CloseCamera;
+    TObjectPtr<AActor> PlaceCamera;
     bool TakeDebug(const FString &KeyName);
 #endif
     double FrameSpan = 0.;

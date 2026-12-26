@@ -2,7 +2,7 @@
 
 Quest in Unreal brings [Quest](https://github.com/stphung/quest), a terminal-based incremental RPG, to a 2.5D world. Your hero fights automatically. You choose their gear, decide when to prestige, and send expeditions into the Deep. Along the way, you'll build up Haven and weave the patterns that unlock the Vessel.
 
-**Act I is playable from source on macOS and Windows.** It ends with the Vessel docked. On a Mac, you can also [build and watch the optional finale](Cinematics/Departure-07).
+**Act I is playable from source on macOS and Windows.** It ends with the Vessel docked. You can also [build and watch the optional finale](Cinematics/Departure-07).
 
 | Sunny Fields | Fishing | Dungeon |
 | --- | --- | --- |

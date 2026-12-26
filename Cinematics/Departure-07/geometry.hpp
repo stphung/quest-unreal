@@ -1,23 +1,23 @@
 // All views use a right-handed world with Y up. The bow points along local X.
 // The renderer exports the same frame to the movie and the staging tools.
-#import <Metal/Metal.h>
-#import <Foundation/Foundation.h>
+#include "vectors.hpp"
 #include <chrono>
 #include <array>
 #include <cassert>
 #include <fstream>
 #include <stdexcept>
-#import <CoreText/CoreText.h>
-#import <simd/simd.h>
 #include <algorithm>
 #include <vector>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 #include <random>
 using namespace std;
 using V=simd_float3;
 using Q=simd_float4;
-const float PI=M_PI, tau=2*M_PI;
+const float PI=3.14159265358979323846, tau=2*3.14159265358979323846;
 const V X={1,0,0},Y={0,1,0},Z={0,0,1},O={};
 using simd::cross; using simd::dot; using simd::normalize; using simd::length;
 inline V unit(V a){return a*(1.f/sqrtf(max(1.e-20f,dot(a,a))));}

@@ -5,11 +5,15 @@ folds, eyelids and clumps use the same skin surface as their attachment.
 The side camera sees the edge of each feature, so no flat face decal is used.
 """
 from functools import lru_cache
-from math import acos, atan2, cos, exp, pi, sin, sqrt, tau
+from math import atan2, cos, exp, pi, sin, sqrt, tau
 
 from mathutils import Vector as V, noise
 
 from figure import *
+
+# Auburn, from the deepest overlap to the shine. The beard is darker and duller.
+AUBURN = Dye(0x3c1a16, 0x743020, 0xa34a25, 0xc96f36, 0xeda664)
+RUSSET = Dye(0x3a1815, 0x6e2d1e, 0x984222, 0xb75e2e, 0xd98a4c)
 
 
 # Z, rear skull, forward plane at midline, half width, cheek squareness.
@@ -270,10 +274,16 @@ def brow(m, s):
         a = sin(pi*clamp(u*.94+.05))**.55
         y = 1.75+8.75*u
         z = 218.95+1.10*sin(pi*(u*.92-.05))+.62*u-.24*s*bell(u, .38, .4)
-        z += (.36+1.75*a*(1.24-u))*(v-.5)
-        d = a*(.10+.52*sin(pi*v))-.03
-        return V((face(s*y, z)+d, s*y, z)), mix(rgb(0x54231a), rgb(0x9c4527), .20+.62*v)
-    m.patch(44, 8, arc, HAIR, reverse=s < 0, control=lambda u, v: (.09, 0.))
+        # The hairs lean outward, so the inner end is cut on a slant and the
+        # upper edge breaks into a few short points.
+        y += .55*(v-.5)*smooth(.35, 0., u)
+        points = .15*sum(clamp(1-abs(u-at)/.085) if u < at else clamp(1-(u-at)/.03) for at in (.40, .62, .81))
+        z += (.30+1.75*a*(1.24-u))*(v-.5)*lerp(.62, 1., smooth(0., .16, u))+points*v*v
+        d = a*(.10+.34*sin(pi*v))-.03
+        hairs = .5+.5*sin(58*u-7.5*v)
+        tint = mix(rgb(0x4f2118), rgb(0x8e3f25), .24+.52*v-.20*hairs*smooth(.1, .5, v))
+        return V((face(s*y, z)+d, s*y, z)), tint
+    m.patch(88, 10, arc, HAIR, reverse=s < 0, control=lambda u, v: (.09, 0.))
 
 
 def locks(m):
@@ -297,47 +307,18 @@ def locks(m):
 
     m.patch(66, 19, beard, HAIR, loop=True, hair=True)
 
-    def clump(path, size, facing, light, dark=0x391d1c, seed=0., detail=18, steps=15):
+    def clump(path, size, facing, tone=0., seed=0., dye=RUSSET, **more):
+        """One lock along a curve. The size gives its half width and depth."""
         guide = [V(v) for v in path]
         # Give adjacent locks a shared sweep but separate their tips.
         for i,p in enumerate(guide):
             p.x -= .71*smooth(204., 197., p.z)+.18*smooth(198.,193.,p.z)
             p.y += .41*sin(1.16*i+.31*p.y) * smooth(204., 197., p.z)
-        detail = 2*detail if detail >= 16 else 14
-        widths = [V(w) for w in size]
-        animated = isinstance(facing, list)
-        outward = None if animated else V(facing).normalized()
-
-        @lru_cache(maxsize=steps+1)
-        def frame(v):
-            mid = cubic(guide,v)
-            tangent = (cubic(guide, v+.002)-cubic(guide,v-.002)).normalized()
-            outward_at = cubic(facing,v) if animated else outward
-            across = tangent.cross(outward_at).normalized()
-            normal = across.cross(tangent).normalized()
-            return mid, normal, across, cubic(widths,v)
-
-        def strand(u, v):
-            a = tau*u
-            phase = a+seed+.13*sin(3.8*v+seed)-.15*v
-            mid, normal, across, radii = frame(v)
-            width, depth = radii
-            groove = .49*cos(6*phase-1.2*v)+.32*cos(4*phase-.7*v)+.19*cos(9*phase)
-            strokes = .52*sin(12*phase+1.3*v)+.26*cos(7*phase-2.8*v)+.22*cos(5*phase+6.5*v)
-            fluting = 1+.030*groove+.008*strokes
-            edge = sin(a)*fluting*max(.034, width)
-            ridge = cos(a)*fluting*max(.032, depth*.85)
-            x = mid + normal*ridge + across*edge
-            top = max(cos(a), 0.)
-            intensity = .16+.24*sin(pi*v*.92)+.36*top+.10*groove-.16*smooth(.78, 1., v)
-            tint = mix(rgb(dark), rgb(light), intensity)
-            if x.z > 226:
-                ring = exp(-((x.z-235.2-.9*sin(5*a+seed))/1.7)**4)
-                tint = mix(tint, rgb(0xd98548), .30*ring*top*smooth(2., 14., x.x))
-            elif x.z < 206:
-                tint = mix(tint, rgb(0xdb7f42), .26*exp(-((x.z-201.6-.6*sin(4*a+seed))/1.5)**4)*top)
-            return x, tint
-        m.patch(detail, steps, strand, HAIR, loop=True, hair=True)
+        faces = facing if isinstance(facing, list) else [facing]*len(guide)
+        spot, _ = ribbon(guide, [w for w, _ in size], faces, bow=.22)
+        depths = [V((d, 0., 0.)) for _, d in (*size[:-1], (0., .7*size[-2][1]))]
+        look = dict(dict(outer=22, steps=30, lines=3, riders=2, point=.45, root=.34, neck=.12), **more)
+        tress(m, spot, lambda v: max(.05, .62*cubic(depths, v).x), 7.+seed, dye, tone=tone, **look)
 
     for s in (-1, 1):
         def sweep(path, size, facing, *args, **kwargs):
@@ -346,45 +327,45 @@ def locks(m):
 
         # Sideburn, hollow below the cheek and two unequal low forks.
         sweep([(16,12.3,223.2),(18.3,12.9,218.2),(19.3,13,210.1),(18.7,12.6,204.6),(18.4,10.6,200.1)],
-              [(.8,.44),(2.14,.92),(2.09,1.07),(1.71,.87),(.07,.09)], (.31,1,.0), 0x944429)
+              [(.8,.44),(2.14,.92),(2.09,1.07),(1.71,.87),(.07,.09)], (.31,1,.0), -.04)
         sweep([(19.8,11.2,211.2),(18.5,12.4,206.4),(17.8,11.2,201.6),(19.1,10.2,196.2)],
-              [(.67,.32),(2.24,1.23),(2.51,1.78),(.04,.06)], (.02,1,.0), 0x893822, seed=2.4)
+              [(.67,.32),(2.24,1.23),(2.51,1.78),(.04,.06)], (.02,1,.0), -0.05, seed=2.4)
         sweep([(20.5,12.3,214.44),(21.7,12.,209.48),(22.9,11.5,204.8),(22.2,11.5,200.12),
                (21.2,9.3,195.44+.5*s)],
-              [(.1,.06),(2.02,.84),(2.96,1.68),(2.52,1.78),(.07,.06)], (.45,1,.03), 0xb65a2e, seed=1.25)
+              [(.1,.06),(2.02,.84),(2.96,1.68),(2.52,1.78),(.07,.06)], (.45,1,.03), .02, seed=1.25)
         sweep([(23.04,10.31,209.41),(24.61,10.12,206.91),(25.28,10.71,202.68),
                (25.33,10.41,198.45),(23.81,7.65,193.6+.4*s)],
-              [(.47,.13),(2.11,1.34),(2.72,1.69),(2.43,1.40),(.04,.04)], (.53,1,0), 0xc05f32, seed=5.11)
+              [(.47,.13),(2.11,1.34),(2.72,1.69),(2.43,1.40),(.04,.04)], (.53,1,0), .03, seed=5.11)
         sweep([(26.99,6.87,206.27),(28.47,7.32,203.42),(28.07,8.17,199.3),
                (27.2,7.56,196.35),(24.84,6.46,193.3-.47*s)],
-              [(.67,.28),(2.29,1.39),(2.55,1.76),(1.69,1.22),(.06,.04)], (.87,.82,0), 0xbd572b, seed=1.8)
+              [(.67,.28),(2.29,1.39),(2.55,1.76),(1.69,1.22),(.06,.04)], (.87,.82,0), .03, seed=1.8)
         sweep([(29.06,3.18,203.76),(29.95,4.05,201.12),(29.71,4.42,197.48),
                (29.43,4.55,195.21),(27.19,4.68,192.72+.72*s)],
-              [(.91,.43),(2.67,1.55),(2.52,1.8),(1.59,1.39),(.04,.06)], (1,.38,0), 0xcf6633, seed=3.6)
+              [(.91,.43),(2.67,1.55),(2.52,1.8),(1.59,1.39),(.04,.06)], (1,.38,0), 0.05, seed=3.6)
         # A short moustache parts at the philtrum and turns down just
         # beyond the corner of the mouth, leaving the lower lip in light.
         sweep([(29.44,-.17,207.61),(30.3,1.41,207.17),(30.34,3.47,206.72),
                (28.88,5.62,205.31),(27.94,7.31,203.68),(27.16,8.46,202.18+.43*s)],
               [(.51,.52),(1.12,.85),(1.06,.84),(1.24,.94),(.84,.76),(.06,.04)], (1,.21,.08),
-              0xbf542b,seed=1.1,detail=24)
+              0.03,seed=1.1)
         sweep([(29.04,.07,208.38),(30.32,2.59,207.75),(29.35,5.65,206.52),(27.12,8.52,205.06),
                (26.68,9.35,203.45)],
               [(.22,.16),(.72,.51),(.92,.76),(.81,.81),(.02,.06)], (1,.34,.1),
-              0xcd6936,seed=2.52,detail=16)
+              0.05,seed=2.52)
         sweep([(26.01,6.35,206.56),(28.63,6.71,206.34),(27.93,8.91,205.24),(27.21,10.27,202.87),
                (26.03,11.17,201.15)],
               [(.2,.07),(.83,.73),(1.31,1.02),(.98,.75),(.05,.06)], (1,.54,.17),
-              0xad522e,seed=-.3,detail=16)
+              0.0,seed=-.3)
         sweep([(27.73,5.47,205.51),(29.46,5.29,204.69),(29.24,6.13,201.55),(27.58,8.32,199.71)],
               [(.19,.18),(.92,.61),(.93,.65),(.03,.04)], (1,.42,0),
-              0xaf5c28,seed=-.55,detail=16)
-    clump([(29.28,-.08,204.23),(30.26,-.12,201.83),(30.63,-.42,198.57),
-           (30.47,-.18,195.28),(28.43,.96,191.82)],
+              0.,seed=-.55)
+    clump([(29.7,-.08,204.6),(31.0,-.12,201.83),(31.4,-.42,198.57),
+           (31.0,-.18,195.28),(28.6,.96,191.82)],
           [(.76,.16),(2.83,1.11),(3.23,1.73),(2.94,1.72),(.04,.06)],
-          (1,0,.1), 0xcd632e,seed=5.8,detail=24)
+          (1,0,.1), .02,seed=5.8,riders=3,neck=.45)
 
     clump([(29.12, .23,204.06),(29.71,.37,203.25),(30.04,.14,202.34),(30.68,-.24,200.5)],
-          [(1.25,.17),(1.75,.34),(1.34,.58),(.07,.04)], (1,0,0), 0xac4c25,seed=.35,detail=16)
+          [(1.25,.17),(1.75,.34),(1.34,.58),(.07,.04)], (1,0,0), 0.,seed=.35,riders=1)
     # A broken undercoat tucks under the nasal septum and ties both
     # moustache wings to the cheek. Leave the mouth seam unobstructed.
     def undercoat(u, v):
@@ -440,58 +421,61 @@ def hair(m, clump):
         phase = 37*a+.37*sin(21*a)+.61*cos(9*a-.24*v)
         tuft = .11*sin(phase)+.12*cos(11*a+.46*v)
         p = V((x+c*(distance+tuft),sn*(width+distance+.34*tuft),z+1.04*v*v))
-        tint = mix(rgb(0x321a1d),rgb(0x87402a),.17+.64*v+.12*c+.59*tuft)
+        tint = mix(rgb(0x4a2019),rgb(0x87402a),.24+.55*v+.10*c+.50*tuft)
         return p,tint
 
     m.patch(116, 32, scalp, HAIR, loop=True)
 
-    def tuft(guide, widths, dye, seed):
+    def tuft(guide, widths, tone, seed, **more):
         path, normals = [], []
         for angle,v,lift in guide:
             p,_ = scalp(.5+angle/tau,v)
             normal = V((cos(angle),sin(angle),.07+1.79*v**2)).normalized()
             path.append(p+normal*lift)
             normals.append(normal)
-        clump(path,widths,normals,dye,seed=seed,detail=15,steps=18)
+        clump(path, widths, normals, tone, seed=seed, dye=AUBURN, **dict(dict(shine=235., neck=.25), **more))
 
     # The side locks flow behind the temple and separate around the ear.
     for s in (-1,1):
-        for j in range(0, 7, 2):
-            a = .88-.029*j+.067*sin(3.35*j)
-            h = .04*s
-            v = .083*j
-            tuft([(s*a, .01+.012*j, -.11),
-                  (s*(a+.25),.15+.79*v+h,.37),
-                  (s*(a+.78),.16+.82*v+h,.49),
-                  (s*(a+1.24),.235+.93*v,.63),
-                  (s*(a+1.69),.24+.76*v,.47),
-                  (s*(a+2.04),.143+.73*v,.19)],
-                 [(.3,.12),(1.7,.70),(2.6,.92),(2.7,1.1),(1.6,.8),(.03,.04)],
-                 [0x9a4323,0xa94e26][j//2%2],1.23*j)
-        for j in range(0, 6, 2):
-            a = 1.87+.23*j+.03*s
-            h = .23+.14*sin(5*j)
-            tuft([(s*(a-.46),.34+h,.06),(s*(a-.16),.36,.39),
-                  (s*a,.16,.32),(s*(a+.092),.03,.52),
-                  (s*(a+.12),-.06-.075*sin(j),.17)],
-                 [(.3,.1),(2.5,1.),(2.8,1.),(1.7,.8),(.03,.05)],
-                 [0x9a4323,0xa94e26][j//2%2],1.51*j+.18*s)
+        for j in range(10):
+            up = .075*j
+            front = .80-.035*j+.05*sin(3.3*j+s)
+            back = 2.62+.13*sin(2.1*j+.6*s)-.05*j
+            drop = .10+.05*sin(4.*j)
+            lift = .34+.10*sin(2.7*j+s)
+            tuft([(s*lerp(front, back, t), up+rise, lift*g) for t, rise, g in (
+                      (0., .02, -.3), (.18, .115, .9), (.42, .135, 1.2), (.66, .10, 1.3), (.85, .10-.5*drop, 1.2), (1., .08-drop, .8))],
+                 [(.5, .3), (1.5, .8), (2.0, 1.), (2.1, 1.), (1.8, .9), (.03, .04)],
+                 .03*sin(2.3*j+s), 1.23*j+.4*s, steps=38, lines=4, outer=24, point=.58, neck=.3, shine=.30 if j > 2 else None)
+        # Two more close the hollow where the sides pass under the crown.
+        for j in range(2):
+            tuft([(s*(1.95+.2*j), .70-.05*j, .2), (s*(2.3+.17*j), .62-.05*j, .8), (s*(2.58+.12*j), .46, 1.), (s*(2.74+.10*j), .26, 1.), (s*(2.78+.08*j), .08, .6)],
+                 [(.5, .4), (1.8, .8), (2.1, .9), (1.7, .8), (.05, .04)], -.03, 4.4*j+.7*s, neck=.4)
+        for j in range(2):
+            tuft([(s*(2.02+.22*j), .46-.04*j, .1), (s*(2.26+.2*j), .40-.03*j, .8), (s*(2.44+.17*j), .29, 1.), (s*(2.54+.15*j), .14, 1.), (s*(2.56+.15*j), .0, .9)],
+                 [(.4, .3), (1.6, .8), (1.9, .9), (1.4, .7), (.05, .04)], .01, 3.1*j+1.7*s, neck=.4, riders=1)
+        # Below them the hair behind the ear turns down toward the neck.
+        for j in range(5):
+            a = 1.78+.20*j+.03*s
+            tuft([(s*(a-.42), .40-.02*j, .1), (s*(a-.22), .33, .5), (s*(a-.05), .22, .62), (s*(a+.05), .09, .6), (s*(a+.06+.05*sin(3*j)), -.07-.035*(j % 2), .30)],
+                 [(.4, .3), (1.5, .8), (1.7, .9), (1.2, .7), (.03, .05)],
+                 -.03+.02*(j % 2), 1.51*j+.18*s, riders=1, neck=.4)
         # Short temple curls break the long surface along the ear.
         tuft([(s*1.12,.55,.24),(s*1.21,.33,.77),(s*1.3,.1,.98),
               (s*1.25,-.16,.36),(s*1.19,-.32,.17)],
-             [(.23,.21),(1.42,.76),(1.61,.94),(1.2,.86),(.04,.07)],0x944424,1.22*s)
+             [(.23,.21),(1.42,.76),(1.61,.94),(1.2,.86),(.04,.07)],-.04,1.22*s)
         tuft([(s*.69,.2,.32),(s*.96,.28,.71),(s*1.12,.26,.95),(s*1.41,.18,1.21),
               (s*1.71,.08,1.04)],
-             [(.31,.19),(1.61,.93),(1.47,.97),(.74,.59),(.07,.06)],0xb7582e,1.1*s)
+             [(.31,.19),(1.61,.93),(1.47,.97),(.74,.59),(.07,.06)],.02,1.1*s)
 
         clump([(25.8,s*8.45,227.9),(23.7,s*10.71,230.5),(17.4,s*13.16,231.42),
                (10.01,s*13.21,230.3),(5.11,s*11.76,227.49),(2.51,s*9.25,223.74)],
               [(.43,.24),(2.03,.99),(2.36,1.06),(1.81,1.23),(1.30,.75),(.04,.07)],
-              (.07,s,.39),0x98441f,seed=s*.79,detail=16,steps=22)
+              (.07,s,.39),-.035,seed=s*.79,dye=AUBURN,shine=230.5)
         clump([(25.01,s*8.43,227.05),(22.2,s*11.01,228.2),(16.07,s*13.97,228.8),
                (10.92,s*14.14,227.48),(6.06,s*12.82,224.94)],
               [(.25,.16),(1.48,.99),(1.56,1.23),(1.07,.78),(.07,.06)],
-              (.16,s,.22),0xb2562c,seed=s*1.8,detail=16,steps=18)
+              (.16,s,.22),.008,seed=s*1.8,dye=AUBURN,shine=228.)
 
     # Sweep the crown forward then back, with fewer ridges toward the nape.
     # The split runs obliquely across the head rather than straight down it.
@@ -514,35 +498,37 @@ def hair(m, clump):
                 scalp(.991-.018*j,.208+.027*k+.22*z)[0]+V((-1.51+.036*k*k,.03,.09)),
                 scalp(1.000-.015*j,.094+.031*k+.26*z)[0]+V((-1.36+.029*k*k,.13,-.08))]
         path[0].x -= .65
-        clump(path,[(.20,.12),(1.12*w,.86),(1.95*w,1.36),(2.79*w,1.58),
+        # The outer two rise from under the sides, away from the forehead.
+        skip = 2 if k == 5 else 0
+        clump(path[skip:],[(.20,.12),(1.12*w,.86),(1.95*w,1.36),(2.79*w,1.58),
                     (2.49*w,1.34),(2.11*w,1.08),(1.67*w,.84),(1.81*w,.99),
-                    (1.96*w,.96),(1.44*w,.85),(.74*w,.5),(.05,.04)],
+                    (1.96*w,.96),(1.44*w,.85),(.74*w,.5),(.05,.04)][skip:],
               [V((c,a,h)).normalized() for c,h in ((1,0),(1,.18),(.81,.71),(.53,.91),
                                                    (.05,1),(-.42,.91),(-.77,.62),(-.9,.38),
-                                                   (-1,.21),(-1,.16),(-1,.07),(-1,-.31))],
-              [0xa94a24,0xb65a2a][int(j+5)//2%2],seed=1.81*j,detail=16,steps=36)
+                                                   (-1,.21),(-1,.16),(-1,.07),(-1,-.31))][skip:],
+              (-.02, .02)[int(j+5)//2%2],seed=1.81*j,dye=AUBURN,shine=.27,outer=36,steps=60,lines=4,riders=3 if abs(j) < 5 else 0,point=.6,neck=.55 if abs(j) < 5 else .2)
 
     for s in (-1,1):
         tuft([(s*1.33,.63,.03),(s*1.71,.76,.71),(s*2.09,.78,1.29),
               (s*2.36,.67,1.46),(s*2.58,.49,1.25),(s*2.64,.32,.67)],
-             [(.17,.09),(1.61,.73),(1.9,.93),(1.79,.84),(1.07,.71),(.05,.04)],0x9e4a22,1.84*s)
+             [(.17,.09),(1.61,.73),(1.9,.93),(1.79,.84),(1.07,.71),(.05,.04)],-.02,1.84*s)
         tuft([(s*1.22,.59,.03),(s*1.61,.63,.68),(s*2.,.66,1.31),
               (s*2.29,.57,1.71),(s*2.52,.39,1.43),(s*2.55,.24,.93)],
-             [(.23,.04),(1.14,.76),(1.72,.81),(1.58,.87),(.83,.57),(.04,.04)],0xaf5329,2.83*s)
+             [(.23,.04),(1.14,.76),(1.72,.81),(1.58,.87),(.83,.57),(.04,.04)],.00,2.83*s)
 
-    # Short locks sweep across the nape to soften the edge of the crop.
-    for j in range(-2,3):
-        a = .147*j
-        tuft([(pi+a-.16,.54,.49),
-              (pi+a+.01,.383,1.27),
-              (pi+a+.08,.295,1.47),
-              (pi+.78*a+.06,.18,1.21),
-              (pi+.69*a-.01,.063+.09*sin(2.41*j),.63)],
-             [(.12,.09),(1.44,.62),(1.61,.74),(1.17,.66),(.05,.04)],
-             [0x9c4223,0x8b3e21,0x9b4927][j%3],1.91*j+.16)
+    # Short uneven points soften the edge of the crop at the nape. They end
+    # on the neck, which stands behind the skull there.
+    for j in range(9):
+        a = pi+.165*(j-4)+.03*sin(5*j)
+        out, b = V((cos(a), sin(a), 0.)), 1.+.35*sin(4.3*j)
+        path = [scalp(.5+a/tau, v)[0]+out*lift for v, lift in ((.38, .55), (.27, 1.))]
+        for z, lift in ((211.2, .8), (208.2, 1.), (204.6-1.5*sin(2.4*j), .45)):
+            path.append(V((10.8+(10.7+lift)*cos(a+.06*sin(3*j)), (11.5+lift)*sin(a+.06*sin(3*j)), z)))
+        clump(path, [(w*b, d) for w, d in ((.6, .4), (1.4, .6), (1.6, .7), (1.4, .6), (.05, .04))], [out]*5,
+              (-.02, -.04, 0.)[j % 3], 1.91*j+.16, AUBURN, riders=1, lines=2, outer=18, steps=28, point=.4)
 
     tuft([(-.12,.5,1.02),(-.26,.32,1.56),(-.41,.19,2.31),(-.58,.018,1.5),(-.64,-.31,.6)],
-         [(.37,.2),(1.87,1.09),(1.34,.97),(.78,.61),(.03,.04)],0xbc5e2e,3.17)
+         [(.37,.2),(1.87,1.09),(1.34,.97),(.78,.61),(.03,.04)],.025,3.17,riders=0)
     m.locks[start:] = [2]*(len(m.vertices)-start)
 
 

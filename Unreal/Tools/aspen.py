@@ -386,60 +386,10 @@ def hairline(u):
     return toward(s*a, z)
 
 
-SHADES = ((0., 0x80552c), (.38, 0xb98438), (.72, 0xdca544), (1.06, 0xecbd62))
-
-
-def honey(level, gloss=0., inner=0.):
-    """Honey blonde, from the deep overlaps to the band of light."""
-    level = min(max(level, 0.), 1.05)
-    i = next(i for i in range(3) if level <= SHADES[i+1][0])
-    a, b = SHADES[i], SHADES[i+1]
-    tint = mix(rgb(a[1]), rgb(b[1]), (level-a[0])/(b[0]-a[0]))
-    tint = mix(tint, rgb(0x8f6532), inner)
-    return mix(mix(tint, rgb(0xf3cf7c), gloss/.7), rgb(0xfbdf9c), (gloss-.7)/.3)
-
-
-def band(p, seed, c):
-    """A broken ring of light around the crown, a quarter of the way down."""
-    ragged = .9*sin(7*c+2.3*seed)+.6*sin(17*c-1.1*seed)
-    ring = exp(-((p.z-221.2-.7*sin(1.7*seed)-1.25*ragged)/1.35)**4)
-    fall = .34*exp(-((p.z-181.-2.5*sin(2.9*seed)-1.6*ragged)/5.5)**2)
-    return ring*smooth(214., 218., p.z)*smooth(-8., 6., p.x) + (fall if p.x < 0 else 0.)
-
-
-def leaf(m, spot, thick, seed, *, across=22, steps=56, region=HEAD, tone=0., inner=0., cuts=3, ends=(.10, .20)):
-    """A clump of hair: a flattened leaf that lies on a guide surface.
-
-    The spot function maps a position across and along the clump to a point
-    and its outward direction. The crest sits off center, a few shallow cuts
-    fade before the root and tip, and the rest is paint.
-    """
-    lean = .22*sin(5.1*seed)
-    lines = [(-.62+.52*i+.17*sin(seed*(2.3+i)), .75+.25*sin(seed*(4.1+i))) for i in range(cuts)]
-
-    @lru_cache(maxsize=None)
-    def turn(v):
-        # Keep the outer face outside on either side of the head.
-        (a, n), (b, _), (c, _) = spot(0., v), spot(0., min(1., v+.01)), spot(.2, v)
-        return 1 if (b-a).cross(n).dot(c-a) >= 0 else -1
-
-    def strand(u, v):
-        v *= .62+.38*v
-        a = tau*(u-.5)
-        a -= .42*sin(a)
-        c, top = sin(a)*turn(min(v, .97)), cos(a)
-        p, n = spot(c, v)
-        body = smooth(0., ends[0], v)*smooth(1.01, 1-ends[1], v)
-        cut = sum(k*bell(c, x+.10*sin(3.1*v+seed+x), .075) for x, k in lines)*body
-        w = thick(v)
-        rise = (max(0., top)**.85*(1+lean*c)*(1-.24*cut) if top > 0 else .42*top)-.30*smooth(.62, 1., abs(c))
-        level = .70+.17*max(0., top)-.36*cut-.30*smooth(.74, 1., abs(c))+.10*sin(2.2*seed)+tone
-        level -= .30*smooth(.07, 0., v)
-        if top < 0:
-            level = .16
-        gloss = band(p, seed, c)*(1-.75*cut)*smooth(.98, .70, abs(c)) if top > 0 else 0.
-        return p+n*(w*rise), honey(level, gloss, inner)
-    m.patch(across, steps, strand, HAIR, region, loop=True, hair=True)
+# Honey blonde, from the deepest overlap to the shine. The shadows turn
+# toward orange, never gray.
+HONEY = Dye(0x5c321f, 0x9d6231, 0xd29f50, 0xebc27c, 0xfbe3aa)
+RING = 221.2
 
 
 def comb():
@@ -453,7 +403,7 @@ def comb():
             (.6, 2.04, 220.7, 2.47, 212.8), (.8, 2.48, 221.4, 2.81, 213.2), (1., 2.96, 221.9, 3.12, 213.5))
     back = ((-6.4, 207.5), (-8.8, 200.5), (-12.4, 193.), (-16.8, 184.5), (-20.6, 175.), (-23.4, 164.5), (-25.8, 154.), (-29.2, 144.5), (-34., 136.5))
     edge = ((7., 208.), (2.2, 202.4), (-4., 195.4), (-10., 187.), (-14.8, 176.5), (-17.8, 165.5), (-20., 154.8), (-22.8, 145.4), (-26.6, 138.2))
-    wide = (13.3, 14.5, 16., 17.4, 18.3, 18.3, 17.2, 14.8, 12.)
+    wide = (13.8, 14.7, 16., 17.4, 18.3, 18.3, 17.2, 14.8, 12.)
     rows = []
     for i in range(COMB+1):
         k = lerp(-1.04, 1.04, i/COMB)
@@ -512,53 +462,35 @@ def mane(m):
         return p, n.normalized()
 
     def lay(k, half, end, lift, thick, seed, start=0., **more):
-        """One clump on the sheet. It narrows only over its last third."""
+        """One lock on the sheet, from the parting or partway down."""
         def spot(c, v):
-            shape = cos(pi/2*clamp((v-.66)/.34)**1.5)**.8+.004
-            drift = .045*sin(4.6*v+1.9*seed)*smooth(.35, .8, v)
-            p, n = flow(k+drift+c*half*shape*(.55+.45*smooth(0., .12, v) if start else 1.), start+(end-start)*v)
+            drift = .035*sin(4.6*v+1.9*seed)*smooth(.35, .8, v)
+            p, n = flow(k+drift+c*half, start+(end-start)*v)
             sink = -1.1*smooth(.16, 0., v) if start else 0.
             curl = .9*sin(6.3*v+1.3*seed)*smooth(.45, .95, v)
-            return p+n*(lift+sink+curl), n
+            # The locks share one surface at the parting and stack up below it.
+            settle = 1. if start else smooth(.02, .30, v)
+            return p+n*(lift*settle+sink+curl), n
 
         def depth(v):
-            return thick*(.45+.55*smooth(0., .22, v))*(1-.55*smooth(.55, 1., v))
-        leaf(m, spot, depth, seed, region=MANE, **more)
+            return thick*(.42+.58*smooth(.12, .42, v))
+        tress(m, spot, depth, seed, HONEY, region=MANE, **more)
 
     # A shaded layer closes the gaps between the tails.
-    for i, (k, end) in enumerate(((-.80, .88), (-.41, .95), (.02, .97), (.42, .94), (.81, .87))):
-        lay(k, .25, end, -1.5, .9, 1.9+i, tone=-.16, inner=.62, cuts=2, across=18, steps=44)
-    # The main clumps, uneven in width and length so that no two match.
+    for i, (k, end) in enumerate(((-.74, .88), (-.41, .95), (.02, .97), (.42, .94), (.75, .87))):
+        lay(k, .30 if i in (1, 2, 3) else .18, end, -1.75-.4*(i % 2) if i in (1, 2, 3) else -.95, .7, 1.9+i, inner=1., lines=4, outer=20, steps=32, point=.80)
+    # The main locks, uneven in width and length so that no two match.
     for i, (k, half, end, lift) in enumerate((
-            (-.915, .125, .93, .10), (-.675, .155, 1.0, .45), (-.41, .135, .95, .0), (-.165, .155, 1.0, .40),
-            (.10, .145, .955, .05), (.345, .150, 1.0, .45), (.590, .135, .935, .0), (.815, .150, .985, .40), (.965, .095, .90, .05))):
-        lay(k, half, end, lift, 1.15, 3.1+1.37*i, cuts=3 if i % 2 else 2, tone=.03*sin(2.7*i))
-    # Medium clumps ride over the seams, and slivers break the outline.
+            (-.930, .120, .91, .10), (-.700, .165, 1.0, .40), (-.430, .115, .93, .05), (-.190, .180, .985, .38),
+            (.075, .120, .94, .05), (.330, .175, 1.0, .40), (.585, .125, .92, .0), (.800, .160, .975, .38), (.965, .095, .89, .05))):
+        lay(k, half, end, lift, 1.0, 3.1+1.37*i, lines=4, riders=2+i % 2, outer=40, steps=60, shine=RING, point=.62, neck=1., hook=.22*sin(2.1*i+1))
+    # Medium locks ride over the seams, and slivers break the outline.
     for i, (k, half, start, end) in enumerate((
-            (-.80, .050, .10, .92), (-.54, .046, .20, .95), (-.29, .052, .14, .90), (-.03, .044, .24, .96),
-            (.22, .050, .12, .92), (.47, .046, .22, .97), (.71, .052, .15, .90), (.89, .045, .26, .95))):
-        lay(k, half, end, .95, .62, 11.3+1.9*i, start=start, cuts=1, across=16, steps=44, tone=.05)
-    for i, (k, start, end) in enumerate(((-.93, .34, .90), (-.10, .46, .95), (.86, .36, .90))):
-        lay(k, .026, end, 1.25, .36, 23.+2.3*i, start=start, cuts=0, across=10, steps=36, tone=.08)
-
-
-def lock(m, path, widths, facing, seed, depth=.36, **more):
-    """A free clump along a curve. Its flat side follows the facing."""
-    guide = [V(p) for p in path]
-    sizes = [V((w, 0., 0.)) for w in widths]
-    faces = [V(f).normalized() for f in facing]
-
-    @lru_cache(maxsize=None)
-    def frame(v):
-        along = (cubic(guide, min(1., v+.004))-cubic(guide, max(0., v-.004))).normalized()
-        out = cubic(faces, v)
-        side = along.cross(out).normalized()
-        return cubic(guide, v), side, side.cross(along).normalized(), max(.03, cubic(sizes, v).x)
-
-    def spot(c, v):
-        p, side, n, w = frame(v)
-        return p+side*(c*w)-n*(.16*w*c*c), (n+side*(.35*c)).normalized()
-    leaf(m, spot, lambda v: max(.05, 2*depth*frame(v)[3]), seed, **more)
+            (-.82, .052, .16, .95), (-.565, .040, .30, .97), (-.31, .056, .20, .90), (-.055, .038, .34, .98),
+            (.205, .054, .18, .93), (.46, .040, .32, .985), (.70, .056, .22, .90), (.89, .042, .30, .96))):
+        lay(k, half, end, .85, .55, 11.3+1.9*i, start=start, lines=2, outer=18, steps=42, point=.45, neck=0., root=.3, tone=.03, hook=.3*sin(3.*i))
+    for i, (k, start, end) in enumerate(((-.96, .34, .93), (-.50, .52, .99), (-.12, .46, .96), (.27, .50, .985), (.64, .55, .97), (.90, .36, .93))):
+        lay(k, .016, end, 1.15, .28, 23.+2.3*i, start=start, lines=0, outer=8, steps=36, point=.4, neck=0., root=.3, tone=.06, hook=.8*sin(2.*i+.6))
 
 
 def hair(m):
@@ -569,10 +501,10 @@ def hair(m):
         d = arc_between(hairline(u), parting(smooth(-.05, 1.05, t if t <= 1 else 2-t)), .995*v)
         k = u*tau
         strands = .5*cos(29*k+.8*sin(3*k))+.5*cos(47*k+1.7)
-        lift = .06+.95*smooth(0., .24, v)+.10*strands*smooth(.02, .30, v)-.35*smooth(.94, 1., v)
-        return on(d, lift), honey(.46+.10*strands-.26*smooth(.10, 0., v)-.18*smooth(.90, 1., v))
+        lift = .06+.80*smooth(0., .24, v)+.08*strands*smooth(.02, .30, v)-.55*smooth(.90, 1., v)
+        return on(d, lift), HONEY.at(.44+.08*strands-.22*smooth(.10, 0., v)-.30*smooth(.88, .99, v))
 
-    m.patch(200, 24, sheet, HAIR, loop=True, reverse=True, hair=True)
+    m.patch(200, 24, sheet, LOCK, loop=True, reverse=True, hair=True)
     mane(m)
     bangs(m)
     sides(m)
@@ -581,8 +513,9 @@ def hair(m):
 
 def bangs(m):
     """Swept from the parting to her right. No tip crosses an iris."""
-    def fall(path, widths, seed, thick=.75, **more):
-        guide, sizes = [V(p) for p in path], [V((w, 0., 0.)) for w in widths]
+    def fall(path, widths, seed, thick=.62, **more):
+        guide = [V(p) for p in path]
+        sizes = [V((w, 0., 0.)) for w in (*widths[:-1], .72*widths[-2])]
 
         def spot(c, v):
             a, z, lift = cubic(guide, v)
@@ -592,36 +525,42 @@ def bangs(m):
             p = skull_at(a, z)
             d = (p-CENTER).normalized()
             return p+d*lift, d
-        leaf(m, spot, lambda v: thick*(.35+.65*smooth(0., .25, v))*(1-.45*smooth(.6, 1., v)), seed, steps=40, ends=(.10, .30), **more)
+        more = dict(dict(outer=36, steps=46, lines=4, riders=2, shine=RING-2.2, point=.42, neck=.35, root=.22), **more)
+        tress(m, spot, lambda v: thick*(.45+.55*smooth(0., .25, v)), seed, HONEY, **more)
 
     # Azimuth from the nose, height and lift. Positive is her left.
-    fall([(.34, 223.7, .5), (-.02, 221.6, 1.5), (-.46, 217.4, 1.7), (-.80, 212.7, 1.5), (-.97, 208.4, 1.4), (-1.03, 204.6, 1.4)],
-         (1.0, 2.5, 3.1, 2.6, 1.5, .03), 1.3)
-    fall([(.30, 223.2, .7), (.02, 220.8, 1.7), (-.30, 217.0, 1.8), (-.54, 213.6, 1.4), (-.66, 211.0, 1.2)],
-         (.9, 2.2, 2.6, 1.6, .03), 2.9, tone=.04)
-    fall([(.33, 222.6, .8), (.16, 219.8, 1.7), (-.04, 216.4, 1.6), (-.16, 213.7, 1.2), (-.20, 211.8, 1.1)],
-         (.7, 1.5, 1.7, 1.0, .03), 4.4, cuts=2, tone=.05)
+    fall([(.33, 223.9, 1.3), (-.06, 221.8, 2.0), (-.48, 217.4, 1.7), (-.84, 212.7, 1.5), (-1.09, 208.4, 1.4), (-1.20, 204.6, 1.4)],
+         (1.0, 2.5, 3.1, 2.7, 1.9, .03), 1.3, riders=3)
+    fall([(.31, 223.4, .7), (.02, 220.9, 1.7), (-.30, 217.0, 1.8), (-.54, 213.6, 1.4), (-.66, 211.0, 1.2)],
+         (.9, 2.2, 2.6, 2.0, .03), 2.9, tone=.02)
+    fall([(.34, 222.8, .8), (.16, 219.8, 1.7), (-.04, 216.4, 1.6), (-.16, 213.7, 1.2), (-.20, 211.8, 1.1)],
+         (.7, 1.5, 1.7, 1.3, .03), 4.4, riders=1, outer=28, tone=.03)
     fall([(.44, 222.9, .8), (.55, 219.6, 1.7), (.60, 216.2, 1.6), (.59, 213.2, 1.2)],
-         (.7, 1.6, 1.5, .03), 6.1, cuts=2, tone=.04)
-    fall([(.42, 223.5, .5), (.74, 220.8, 1.5), (1.02, 217.0, 1.6), (1.20, 212.6, 1.3), (1.27, 208.4, 1.1), (1.27, 204.8, 1.2)],
-         (.9, 2.2, 2.6, 2.0, 1.1, .03), 7.7)
-    for path, w, seed in ((((.35, 222.4, 1.1), (.26, 219.0, 2.1), (.13, 215.8, 1.8), (.07, 213.9, 1.5)), .42, 9.2),
-                          (((.20, 221.8, 1.5), (-.25, 218.0, 2.4), (-.66, 213.2, 2.0), (-.80, 209.8, 1.8)), .46, 10.6),
-                          (((.52, 222.0, 1.2), (.80, 218.2, 2.2), (.94, 214.2, 1.8), (.98, 211.2, 1.5)), .40, 12.)):
-        fall(path, (.2, w, w*.9, .03), seed, thick=.34, cuts=0, across=10, tone=.08)
+         (.7, 1.6, 1.6, .03), 6.1, riders=1, outer=28, tone=.02)
+    fall([(.42, 223.7, 1.3), (.76, 220.8, 2.2), (1.02, 217.0, 2.0), (1.20, 212.6, 1.5), (1.27, 208.4, 1.1), (1.27, 204.8, 1.2)],
+         (.9, 2.2, 2.6, 2.1, 1.4, .03), 7.7)
+    for path, w, seed in ((((.35, 222.4, 1.1), (.26, 219.0, 2.1), (.13, 215.8, 1.8), (.07, 213.3, 1.4)), .36, 9.2),
+                          (((.20, 221.8, 1.5), (-.25, 218.0, 2.4), (-.66, 213.4, 2.0), (-.78, 210.4, 1.7)), .42, 10.6),
+                          (((.30, 222.2, 1.3), (-.10, 218.8, 2.3), (-.42, 214.6, 1.9), (-.50, 212.0, 1.5)), .30, 11.4),
+                          (((.52, 222.0, 1.2), (.80, 218.2, 2.2), (.94, 214.2, 1.8), (1.00, 210.6, 1.4)), .36, 12.)):
+        fall(path, (.2, w, w, .03), seed, thick=.30, riders=0, lines=0, outer=10, steps=36, tone=.05, point=.3)
 
 
 def sides(m):
     """A lock before each ear, out at the cheek and in at the jaw."""
     for s, long in ((-1, 0.), (1, 3.4)):
-        path = [on(toward(s*1.16, 218.4), .2), on(toward(s*1.20, 214.8), .9), V((18.3, s*12.1, 210.4)), V((17.5, s*12.9, 205.2)), V((17.1, s*12.5, 199.8)),
+        path = [on(toward(s*1.06, 221.2), -.3), on(toward(s*1.14, 218.4), .5), on(toward(s*1.20, 214.8), .9), V((18.3, s*12.1, 210.4)), V((17.5, s*12.9, 205.2)), V((17.1, s*12.5, 199.8)),
                 V((17.3, s*11.3, 194.6-.2*long)), V((18.0, s*10.6, 189.6-.5*long)), V((19.0, s*11.0, 185.6-.8*long)), V((20.3, s*12.2, 182.2-long))]
-        out = [(.35, s, .30), (.35, s, .15)]+[(.42, s, 0.)]*4+[(.60, s, .05)]*3
-        lock(m, path, (.6, 1.5, 2.25, 2.45, 2.40, 2.15, 1.7, 1.0, .03), out, 3.3+s, region=FORE, steps=52, tone=.03)
-        path = [p+V((-1.7, s*.4, 0.)) for p in path[1:7]]+[V((14.8, s*12.2, 187.6-long))]
-        lock(m, path, (.4, 1.0, 1.35, 1.4, 1.2, .8, .03), out[1:8], 5.9+s, region=FORE, cuts=1, across=14, steps=42, tone=-.05)
-        path = [on(toward(s*1.06, 214.6), .9), V((19.4, s*12.2, 209.)), V((19.2, s*11.9, 203.6)), V((19.5, s*10.7, 198.6)), V((20.4, s*9.4, 194.2))]
-        lock(m, path, (.2, .5, .55, .42, .03), [(.6, s, .1)]*5, 8.4+s, region=FORE, cuts=0, across=10, steps=30, tone=.08)
+        out = [(.35, s, .45), (.35, s, .30), (.35, s, .15)]+[(.42, s, 0.)]*4+[(.60, s, .05)]*3
+
+        def lock(path, widths, facing, seed, depth=.30, **more):
+            spot, wide = ribbon(path, widths, facing)
+            tress(m, spot, lambda v: max(.12, 2*depth*wide(v)), seed, HONEY, region=FORE, **more)
+        lock(path, (.9, 1.2, 1.6, 2.0, 2.2, 2.15, 1.95, 1.7, 1.3, .03), out, 3.3+s, lines=5, riders=3, outer=36, steps=52, point=.60, hook=.15, neck=.05, root=.2)
+        back = [p+V((-2.0, s*.3, 0.)) for p in path[2:8]]+[V((14.8, s*12.2, 187.6-long))]
+        lock(back, (.4, 1.2, 1.6, 1.6, 1.45, 1.2, .03), out[2:9], 5.9+s, lines=3, riders=2, outer=24, steps=44, tone=-.05, neck=.05, root=.2)
+        thin = [on(toward(s*1.06, 214.6), .5), V((19.2, s*12.2, 209.)), V((19.0, s*12.1, 203.6)), V((19.3, s*10.9, 198.6)), V((20.4, s*9.4, 194.2))]
+        lock(thin, (.2, .42, .46, .40, .03), [(.6, s, .1)]*5, 8.4+s, lines=0, outer=10, steps=40, tone=.05, point=.35)
 
 
 def pin(m):

@@ -61,11 +61,20 @@ def tool(script, *args):
     return (sys.executable, "-B", "Unreal/Tools/" + script, *args)
 
 
+BRIDGE_TARGET = "Unreal/Bridge/target"
+
+
 def cargo(verb, *args):
     # check_session.py and Unreal load the library from this exact folder,
     # even if Cargo has a global target directory.
     return ("cargo", verb, "--locked", "--manifest-path", "Unreal/Bridge/Cargo.toml",
-            "--target-dir", "Unreal/Bridge/target", *args)
+            "--target-dir", BRIDGE_TARGET, *args)
+
+
+def session(profile):
+    # The prerequisite just built this library. A second Cargo call would wait
+    # behind unrelated clippy and test builds holding the target directory lock.
+    return tool("check_session.py", "--library", str(REPO / BRIDGE_TARGET / profile / host.LIBRARY))
 
 
 # The only list of checks. To add one, add an entry here.
@@ -102,6 +111,10 @@ CHECKS = (
           "A cloak sways with the grass, streams, settles, recovers from a jump and stays off its wearer.",
           "Run python3 -B Unreal/Tools/check_cloth.py and read the scene and the number that failed.",
           needs=("compiler",), expect=r"recovers in \d+ scenes"),
+    Check("film", "core", tool("check_film.py"),
+          "The departure film compiles, down to the shaders on this computer's graphics card.",
+          "Run python3 -B Unreal/Tools/check_film.py and read the first error.",
+          needs=("compiler",), expect=r"The film's scene.* compiles?\b"),
     Check("tests", "core", cargo("test"),
           "Progression, combat, fishing, challenges, menus and saves follow Quest's rules.",
           "Run cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml NAME for one test.",
@@ -122,14 +135,14 @@ CHECKS = (
           needs=("rust", "questcore"), expect=r"refused in a release"),
     Check("library", "core", cargo("build"),
           "The debug library builds.", "Fix the first compiler error.", needs=("rust", "questcore")),
-    Check("session", "core", tool("check_session.py"),
+    Check("session", "core", session("debug"),
           "The built library saves, resumes and imports a roster through its C interface.",
           "Run python3 -B Unreal/Tools/check_session.py and read the failed assertion.",
           after=("library",), expect=r"return to local heroes passed"),
     Check("release", "engine", cargo("build", "--release"),
           "The library players load builds.", "Fix the first compiler error.",
           needs=("rust", "questcore"), heavy=True),
-    Check("session-release", "engine", tool("check_session.py", "--release"),
+    Check("session-release", "engine", session("release"),
           "The release library passes the same session. Arithmetic overflow differs from debug.",
           "Run python3 -B Unreal/Tools/check_session.py --release and read the failed assertion.",
           after=("release",), expect=r"return to local heroes passed"),
@@ -258,6 +271,7 @@ TOOLS: dict[str, tuple[Callable[[], Optional[str]], str]] = {
     "clippy": (lambda: answer("cargo", "clippy", "--version"), "Run rustup component add clippy in this folder."),
     "unreal": (lambda: file(BUILD), "Install Unreal Engine 5.9, or set UE_ROOT to the folder containing Engine."),
     "blender": (lambda: file(BLENDER), "Install Blender 5.3.1, or set BLENDER to its executable."),
+    "ffmpeg": (lambda: answer("ffmpeg", "-version") and answer("ffprobe", "-version"), host.FFMPEG),
     "art": (lambda: file(REPO / "Unreal/Saved/SourceBuild/manifest.json"),
             "Run ./Unreal/play.sh --build to generate the art."),
 }
@@ -276,6 +290,7 @@ def doctor():
     rows.append(("pin", pinned(), "Inspect QuestCore, then run git submodule update --init QuestCore. "
                                   "If you meant to move the pin, stage QuestCore."))
     rows.append(("hooks", hooks(), "Run make setup."))
+    rows.append(("endings", not stale_endings() and "the same bytes as Git", "Run make setup."))
     for name, found, fix in rows:
         gaps += not found
         print(f"ok       {name:<11} {found}" if found else f"MISSING  {name:<11} {fix}")
@@ -283,17 +298,38 @@ def doctor():
     for name in TOOLS:
         if name in engine:
             print(f"ok       {name:<11} {find(name)}" if find(name) else f"MISSING  {name:<11} {TOOLS[name][1]}")
+    print("\nNeeded only for the departure film and for recordings")
+    print(f"ok       {'ffmpeg':<11} {find('ffmpeg')}" if find("ffmpeg") else f"MISSING  {'ffmpeg':<11} {TOOLS['ffmpeg'][1]}")
     print(f"\n{gaps} missing for the core checks" if gaps else "\nReady for the core checks")
     return 1 if gaps else 0
 
 
+def stale_endings():
+    """Files that a Windows checkout gave its own line endings, by repository. Git still calls them unchanged."""
+    found = {}
+    for folder in (REPO, REPO / "QuestCore"):
+        for line in git("-C", str(folder), "ls-files", "--eol", "-z").split("\0"):
+            facts, _, name = line.partition("\t")
+            if facts.split()[:2] == ["i/lf", "w/crlf"] and "eol=crlf" not in facts:
+                found.setdefault(folder, []).append(name)
+    return found
+
+
 def keep_line_endings():
-    """The bridge hashes the rules, and Git for Windows rewrites line endings unless told not to."""
-    core = REPO / "QuestCore"
-    git("-C", str(core), "config", "core.autocrlf", "false")
-    if b"\r\n" in (core / "src/lib.rs").read_bytes() and not git("-C", str(core), "status", "--porcelain"):
-        git("-C", str(core), "rm", "-rq", "--cached", ".")
-        git("-C", str(core), "reset", "-q", "--hard")
+    """The checks compare exact bytes, and Git for Windows rewrites line endings unless told not to.
+
+    Git leaves a file alone when only its settings change, so an older checkout keeps the old endings.
+    """
+    git("-C", str(REPO / "QuestCore"), "config", "core.autocrlf", "false")
+    for folder, names in stale_endings().items():
+        edited = git("-C", str(folder), "diff", "--name-only", "-z").split("\0")
+        for name in names:
+            path = folder / name
+            path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+        # Git takes a new size for an edit until it reads the file again. Never stage a real one.
+        same = [name for name in names if name not in edited]
+        for i in range(0, len(same), 200):
+            git("-C", str(folder), "add", "--", *same[i:i + 200])
 
 
 def add_python3():
@@ -355,7 +391,7 @@ def execute(check, log):
                 running.discard(process)
         if (home / ".quest").exists():
             problems.append("it wrote to ~/.quest")
-    text = log.read_text(errors="replace")
+    text = log.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     found = re.search(check.expect, text)
     # After an ordinary failure this would only repeat it.
@@ -392,7 +428,7 @@ def run(check, earlier):
     if problems:
         return Result(check.name, FAIL, ", ".join(problems), seconds, tail)
     # A check that ran but had to leave something out says so on its own line.
-    left_out = re.findall(r"^NOT CHECKED: (.+)", log.read_text(errors="replace"), re.M)
+    left_out = re.findall(r"^NOT CHECKED: (.+)", log.read_text(encoding="utf-8", errors="replace"), re.M)
     if left_out:
         return Result(check.name, SKIP, "; ".join(left_out), seconds)
     return Result(check.name, PASS, detail, seconds)

@@ -54,6 +54,9 @@ if WINDOWS:
     # A folder for recordings that show their path, without the user's name in it.
     PLAIN = os.environ.get("PUBLIC") or "C:/Users/Public"
     CACHES = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
+    FFMPEG = "Run winget install --exact --id Gyan.FFmpeg, then open a new terminal."
+    # The part of the film that draws with Direct3D, and the libraries it needs.
+    FILM = ("direct3d.cpp", "-ld3d11", "-ldxgi", "-ld3dcompiler")
     # Windows has its own bash.exe, which opens Linux.
     BASH = str(next((folder / "bin/bash.exe" for folder in Path(shutil.which("git") or "git").parents
                      if (folder / "bin/bash.exe").is_file()), PROGRAMS / "Git/bin/bash.exe"))
@@ -65,10 +68,14 @@ else:
     BUILD = ENGINE / "Build/BatchFiles/Mac/Build.sh"
     PACKAGER = ENGINE / "Build/BatchFiles/RunUAT.sh"
     BLENDER = setting("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
-    COMPILER = os.environ.get("CXX") or "c++"
+    # The film needs Clang, which is what c++ is on a Mac.
+    COMPILER = os.environ.get("CXX") or ("c++" if MAC else shutil.which("clang++") or "c++")
     LIBRARY = "libquest_bridge.dylib" if MAC else "libquest_bridge.so"
     PLAIN = "/private/tmp" if MAC else "/tmp"
     CACHES = Path("~/Library/Caches").expanduser()
+    FFMPEG = "Run brew install ffmpeg."
+    # The part of the film that draws with Metal, and the libraries it needs. Linux has none.
+    FILM = ("metal.mm", "-fobjc-arc", "-framework", "Foundation", "-framework", "Metal") if MAC else ()
     BASH = "/bin/bash"
 
 # Unreal keeps the editor's screenshots and settings in a folder with this name.
@@ -95,12 +102,22 @@ def program(path):
 
 
 def compile_cpp(source, output, *options):
-    """Compile one C++ file into a program and return where it is."""
+    """Compile a C++ file, and any more named in the options, into a program and return where it is."""
     output = program(output)
     # Windows would have fopen replaced with a function of its own.
     options = [*options, "-D_CRT_SECURE_NO_WARNINGS"] if WINDOWS else options
     subprocess.run([COMPILER, "-std=c++17", "-O2", *options, str(source), "-o", str(output)], check=True)
     return output
+
+
+def blender(script, *options, scene=None):
+    """Run a script inside a fresh Blender that saves nothing by itself. Return its exit status."""
+    if not BLENDER.is_file():
+        sys.exit("Install Blender 5.3.1, or set BLENDER to its executable.")
+    # Blender would load a scene's own scripts, so refuse them before it opens the scene.
+    command = [BLENDER, "--background", "--factory-startup", "--disable-autoexec", *([scene] if scene else []),
+               "--python-exit-code", "1", "--python", script, "--", *options]
+    return subprocess.run([str(part) for part in command]).returncode
 
 
 def home(folder):

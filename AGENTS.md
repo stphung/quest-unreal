@@ -2,11 +2,17 @@
 
 ## Start here
 
-- Work from the root of `quest-unreal`. Check `git status -sb` and `git submodule status -- QuestCore` before editing. Preserve existing changes. Initialize a missing checkout with `git submodule update --init QuestCore`. Inspect any differing revision or local edits before switching it.
-- Run `make setup` once in each clone. It turns on the git hooks for every worktree and lists missing tools with their fixes. On Windows, run `python -B Unreal/Tools/verify.py setup` and follow [the PC steps](Unreal/BUILD.md#set-up-a-windows-pc).
-- Develop on a Mac or a Windows PC. Put anything that differs between them in [host.py](Unreal/Tools/host.py), and launch steps in [play.py](Unreal/Tools/play.py). `play.sh` and `play.cmd` only start it. Never name a platform, a program’s folder or a Unix-only call in another tool.
+- Work from the root of `quest-unreal`. Check `git status -sb` and `git submodule status -- QuestCore` before editing. Preserve existing changes. Inspect any differing QuestCore revision or local edits before switching it.
+- Run `make setup` in every new clone and worktree, even when QuestCore is already there. It loads a missing QuestCore, turns on the git hooks and lists missing tools with their fixes. On Windows it also corrects QuestCore's line endings. A plain `git submodule update --init` gets them wrong there, and `release.py` then refuses to build.
 - Before changing the bridge, a frame field that C++ reads, or the QuestCore pin, read [the seam guide](Unreal/Bridge/AGENTS.md).
 - Read [the player guide](Unreal/README.md), [the playtest guide](Unreal/PLAYTEST.md) and the relevant [GitHub issue](https://github.com/stphung/quest-unreal/issues). The [local report](Unreal/Progress.html) holds the evidence from past milestones.
+
+## Work on a Mac or a Windows PC
+
+- Every guide writes its commands for a Mac terminal and for Git Bash on Windows. Use Git Bash there. [The PC steps](Unreal/BUILD.md#set-up-a-windows-pc) cover a new PC and PowerShell.
+- On Windows, suspect a stale PATH when `make`, `cargo` or `gh` is missing or `python3` prints “Python was not found”. An app keeps the PATH it started with, so it can't see tools installed since. [Load the current PATH](Unreal/BUILD.md#when-windows-cant-find-a-tool) at the start of each command, including `git commit` and `git push`, whose hooks need Python. Ask the user to restart the app.
+- Run `python3 -B Unreal/Tools/verify.py doctor` to see which tools are ready. `make` only starts the same file. Without it, run `verify.py` with `setup`, `fast`, `core` or `engine`.
+- Put anything that differs between the two in [host.py](Unreal/Tools/host.py), and launch steps in [play.py](Unreal/Tools/play.py). `play.sh` and `play.cmd` only start it. Never name a platform, a program’s folder or a Unix-only call in another tool.
 
 ## Track work in GitHub Issues
 
@@ -22,7 +28,7 @@
 - The bridge compiles the original modules in `Unreal/Bridge/Presentation/lib.rs`. `Unreal/Bridge/build.rs` reads the terminal implementation. A change to `rules.golden` or `saves.golden` is a change to balance or saves. Show it to a person and wait for their agreement before accepting it.
 - `Unreal/Source/Quest/QuestSession.cpp` owns the runtime library and input queue. `Meadow.cpp` and `MeadowHUD.cpp` orchestrate presentation. Use Rust snapshots for state and rewards. Give anything a player can press a target with `Board::Touch` or `Board::Pick`, and name each new list in `Unreal/Bridge/src/pointer.rs`. [Settings](Unreal/SETTINGS.md) stay on the computer and never reach Quest. Keep the game clock running through visual transitions.
 - Act I currently ends with the Vessel docked. Leave Time Vault and in-game Git out. Act II, future CLI support and game-wide audio remain open. Keep the [sixth animatic](Cinematics/Departure-06/README.md) intact. [Departure 07](Cinematics/Departure-07) is a standalone render and optional in-game replay. Journey reads the existing Rust readiness flag. Keep the clock running, never charge a launch or change a save to enable playback.
-- Preserve the 06 score inputs. Run `python3 -B Cinematics/Departure-07/verify.py --source` for fast checks. Rebuild the film only for an intentional cinematic change. Use [the local movie tests](Unreal/PLAYTEST.md#verify-the-act-i-finale) before publishing film work. Keep rendered movies, exported meshes, build caches and playtest recordings out of commits.
+- Preserve the 06 score inputs. Run `python3 -B Cinematics/Departure-07/verify.py --source` for fast checks. Rebuild the film only for an intentional cinematic change, on either computer. Change its look in the files that both share, and give a new shader word to both `metal.shader` and `direct3d.shader`. Use [the local movie tests](Unreal/PLAYTEST.md#verify-the-act-i-finale) before publishing film work. Keep rendered movies, exported meshes, build caches and playtest recordings out of commits.
 
 ## Save and asset safety
 

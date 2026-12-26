@@ -297,14 +297,14 @@ def rust_words():
     found = set()
     for folder in (RULES, BRIDGE / "src"):
         for path in folder.rglob("*.rs"):
-            text = path.read_text()
+            text = path.read_text(encoding="utf-8")
             found |= set(re.findall(r'"((?:[^"\\\n]|\\.)*)"', text)) | set(re.findall(r"\b[A-Z]\w+\b", text))
     return found
 
 
 def sources():
-    return {path.name: path.read_text() for path in sorted(SOURCE.glob("*.cpp")) + sorted(SOURCE.glob("*.h"))
-            if path != HEADER}
+    paths = sorted(SOURCE.glob("*.cpp")) + sorted(SOURCE.glob("*.h"))
+    return {path.name: path.read_text(encoding="utf-8") for path in paths if path != HEADER}
 
 
 def problems(fields, files, known):
@@ -369,11 +369,11 @@ inline constexpr uint64 QuestContract = 0x{bridge.fingerprint(CONTRACT.read_byte
 
 
 def check():
-    fields = parse(CONTRACT.read_text())
+    fields = parse(CONTRACT.read_text(encoding="utf-8"))
     files = sources()
     found = list(problems(fields, files, rust_words()))
-    found += strays(files, (BRIDGE / "src/pointer.rs").read_text())
-    if not HEADER.is_file() or HEADER.read_text() != header():
+    found += strays(files, (BRIDGE / "src/pointer.rs").read_text(encoding="utf-8"))
+    if not HEADER.is_file() or HEADER.read_text(encoding="utf-8") != header():
         found.append(f"{HEADER.name} does not match frame.contract and Bridge/src/lib.rs. "
                      "Run python3 -B Unreal/Tools/contract.py accept")
     if found:
@@ -401,14 +401,15 @@ def learn(folder):
 
 def accept():
     with TemporaryDirectory() as folder:
-        learned = learn(folder).read_text()
-    before, after = CONTRACT.read_text().splitlines(), learned.splitlines()
+        learned = learn(folder).read_text(encoding="utf-8")
+    before, after = CONTRACT.read_text(encoding="utf-8").splitlines(), learned.splitlines()
     for line in sorted(set(before) - set(after)):
         print("-", line)
     for line in sorted(set(after) - set(before)):
         print("+", line)
-    CONTRACT.write_bytes(learned.encode())
-    HEADER.write_bytes(header().encode())
+    # Rust embeds these exact bytes and the editor checks their fingerprint.
+    CONTRACT.write_bytes(learned.encode("utf-8"))
+    HEADER.write_bytes(header().encode("utf-8"))
     print("The contract is up to date" if before == after else "Review the changes above, then rebuild Unreal")
     check()
 
@@ -416,7 +417,7 @@ def accept():
 def replay():
     """The check above reads the C++. This runs it, so that a read it can't see is logged by Unreal."""
     with TemporaryDirectory() as folder:
-        lines = learn(folder).with_suffix(".jsonl").read_text().splitlines()
+        lines = learn(folder).with_suffix(".jsonl").read_text(encoding="utf-8").splitlines()
     shots = {f"Shape{i:03}": json.loads(line) for i, line in enumerate(lines)}
     # Meadow.cpp opens a page of the journal for these names.
     fullest = max(shots.values(), key=lambda frame: len(json.dumps(frame["journal"])))
@@ -436,7 +437,7 @@ def unread():
     named = set()
     for text in sources().values():
         named |= set(LITERAL.findall(text))
-    for field in parse(CONTRACT.read_text()):
+    for field in parse(CONTRACT.read_text(encoding="utf-8")):
         if re.fullmatch(r"\w+", field.name) and field.name not in named:
             print(field.path)
 

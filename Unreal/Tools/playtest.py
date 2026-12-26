@@ -21,6 +21,9 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   film Haven        play a cinematic scene. film Haven 12.5 holds that second of it
   record 30 FOLDER  save every picture of the next scene, and its sound
   tune r.Name 1     set one of Unreal's console variables for this run
+  look 40 150       stand beside the hero's head. Give degrees round from the
+                    face, distance, then height, lens angle and aim if needed
+  look away         go back to the usual camera
   pace LABEL        write the frame rate of the last second or so to the log
   finish            wait for a skip to end
   targets           print everything on the screen that can be pressed
@@ -42,7 +45,7 @@ import host
 
 ROOT = Path(__file__).resolve().parents[1]
 VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record", "visit",
-         "tune", "pace")
+         "tune", "look", "pace")
 
 
 class Game:

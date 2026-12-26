@@ -45,7 +45,7 @@ def export(name, args):
         ticks = next(iter(data.values()))["tickMs"]
         frames = len(data) if args.frames else math.ceil(len(data) * ticks * .03)
     width, height = args.height * 16 // 9, args.height
-    stem = name + ("-Clean" if args.clean else "") + ("-Reply" if args.reply else "")
+    stem = name + ("-Look" if args.look else "") + ("-Clean" if args.clean else "") + ("-Reply" if args.reply else "")
     if args.study == "solo":
         stem += "-Solo"
     if args.quartet:
@@ -96,6 +96,8 @@ def export(name, args):
             cmd.append("-QuestClean")
         if args.frames:
             cmd.append("-QuestFrames")
+        if args.look:
+            cmd.append(f"-QuestLook={args.look}")
         if args.smooth:
             cmd.append("-ExecCmds=" + (ROOT / "Config/Smooth.txt").read_text().strip())
         with log.open("w") as handle:
@@ -130,6 +132,8 @@ if __name__ == "__main__":
     parser.add_argument("--trim", type=int, default=0, help="trim this many frames at both ends")
     parser.add_argument("--smooth", action="store_true", help="render with local play settings")
     parser.add_argument("--clean", action="store_true", help="hide the HUD as with F2 during travel or combat")
+    parser.add_argument("--look", metavar="DEGREES,DISTANCE", type=lambda text: ",".join(str(float(n)) for n in text.split(",")),
+                        help="stand beside the hero's head, as look does in playtest.py")
     parser.add_argument("--height", type=int, default=900, choices=(900, 1080, 1440, 1800, 2160),
                         help="16:9 output height in pixels (default 900)")
     parser.add_argument("--port", type=int, default=8068)
