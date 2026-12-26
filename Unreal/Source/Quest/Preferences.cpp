@@ -361,8 +361,8 @@ const TArray<FOption> &Options()
         L.Add(Pick(Text, Page, TEXT("Small text"), 0, {{0, TEXT("Standard")}, {1, TEXT("Large")}},
                    TEXT("Large raises the size of captions, notes and key names on every screen.")));
         L.Add(Pick(Still, Page, TEXT("Reduce motion"), 0, Switch,
-                   TEXT("Stops drifting sparks, pulsing highlights and other movement behind the menus. "
-                        "Combat and travel stay animated.")));
+                   TEXT("Stops drifting sparks, pulsing highlights and movement behind the menus, and calms "
+                        "cloaks. Combat and travel stay animated.")));
         L.Add(Pick(Numbers, Page, TEXT("Combat numbers"), 1, Switch,
                    TEXT("Shows damage, healing and experience over the fight.")));
         return L;

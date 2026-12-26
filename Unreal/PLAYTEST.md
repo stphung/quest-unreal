@@ -84,6 +84,7 @@ To keep a portable offline copy with the videos, run `python3 Unreal/Tools/progr
 | Viewport | Unreal drives its actual keyboard queue. These tests catch lost or repeated presses, rendering errors, timing drift and broken panel transitions. |
 | Mouse | Unreal clicks the buttons it draws. Every recorded screen is also checked for targets that are too small, covered or off the screen. |
 | Animation | Recorded ticks drive controlled shots. Separate wardrobe fittings test specific meshes and grips. Their loadouts are visual test cases. |
+| Cloaks | The same cloth code runs without Unreal through standing, walking, turning, strikes, pauses and jumps. The smoke test measures the cape on the real hero. Neither can say whether it looks right. |
 
 The equipment room in Haven and the Vault Warden challenge are part of Act I. Time Vault history, in-game Git operations, the Act II launch and packaging are excluded.
 
@@ -244,6 +245,21 @@ python3 -B Unreal/Tools/check_fittings.py --capture Wardrobe
 The source check matches the seven slots, ordinary items and god items against the names and rarity labels in Rust and the icon layout. The spear fitting uses a Legendary weapon with Rare gear. The three God items have gold wings around their turquoise rims. The renderer writes 48 views under `Unreal/Saved/Screenshots/MacEditor` and checks the fitted parts for invalid positions and normals. Look at each silhouette, the gap above the brow and the hand around the grip. Fitting triangle counts include both pauldrons and the cape. They exclude the separate head mesh.
 
 The in-game models live in [Traveler.cpp](Source/Quest/Traveler.cpp). After changing them or the [slot layout](Source/Quest/Armory.h), close the editor and run `./Unreal/play.sh --build`. The build exports 33 models, renders the 8 × 8 sheet in Blender and imports the texture in a staging project. The [build guide](BUILD.md) covers the cached artwork. Open **C** and move to Equipment. Verify each occupied socket matches its item, the rim indicates rarity, and empty slots retain their original symbols.
+
+### Check the cloaks
+
+[Cloth.h](Source/Quest/Cloth.h) moves the cape, the scarf ends and Aspen’s long hair. [Cloak.cpp](Source/Quest/Cloak.cpp) cuts them to fit the outfit and draws them.
+
+```sh
+python3 -B Unreal/Tools/check_cloth.py
+python3 -B Unreal/Tools/clip.py Motion --clean --smooth
+```
+
+The first check takes seconds and is part of `make check`. It fails when a cape stands still, buzzes, tears, goes into the body, or does not start calm after a pause or a jump. It also compares the wind on the cloaks with the wind in the grass from [breeze.ush](Tools/breeze.ush), so change both together. Then watch a clip. Look at the folds, the hem against the legs and the hair on the cape.
+
+Add `-QuestCloak` to any run of the game to get one line in its log, with how far the cape swayed, its distance from the body and its cost. `playtest.py start -- -QuestCloak` does so for a live game.
+
+A scene that poses the hero by hand gets the cloth for free, because `Pose` drapes it on the body wherever the body is. The cloth moves by the change in `Clock`. Call `Cape.StepBy(Seconds)` before `Pose` to give an exact step instead, and `Cape.Hang()` to start again from a calm pose. A jump of more than 55 cm in one picture, a pause of more than a quarter second or a clock that goes back starts again by itself.
 
 ### Compare attacks in the video player
 
