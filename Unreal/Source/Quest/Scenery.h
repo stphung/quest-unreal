@@ -47,6 +47,10 @@ void Elder(Mesh &M, V P, double R, double Tall, Finish Leaves, FRandomStream &Pi
 // A pine in the shape of those on the Haven map. Mist fades it with distance.
 // Fewer points are enough far away.
 void Pine(Mesh &M, V O, double S, int Seed, double Mist, int Points = 22);
+// The weapon that can hurt the last boss of Zone 10. This is a stand-in, the
+// finest great sword there is. Every scene asks here, so the real one only has
+// to be put in once.
+Meadow::Piece Stormbreaker();
 // A stroke of lightning with its branches, seen from Eye. Put it on the set as
 // a Trail and drive its power.
 void Fork(Mesh &M, V From, V To, V Eye, double Thick, int Seed);

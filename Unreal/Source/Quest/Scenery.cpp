@@ -233,6 +233,11 @@ void Firmament(Mesh &M, const Highland::Hour &Light, double Yaw, double Power, f
     });
 }
 
+Meadow::Piece Stormbreaker()
+{
+    return {TEXT("Greatsword"), TEXT("Legendary")};
+}
+
 void Fork(Mesh &M, V From, V To, V Eye, double Thick, int Seed)
 {
     const V Sight = To - Eye;

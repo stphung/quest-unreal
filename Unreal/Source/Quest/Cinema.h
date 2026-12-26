@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Debug.h"
 #include "Physique.h"
+#include "RowanMotion.h"
 
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
@@ -75,6 +76,12 @@ struct Actor
     V Line = V::ZeroVector;
     double Swing = 0., Reeling = 0.; // The rod to the right in degrees, and the left hand on the reel.
     V Hands = V::ZeroVector;         // Both hands with the rod: to the left, ahead and up.
+    bool Aloft = false; // In the air, or on something else than the ground.
+    // One with the weapon held ready or in a blow, as in a fight, and this is the
+    // pose. Take it from a row of them with Rowan::Flow. The body follows it.
+    double Guard = 0.;
+    Rowan::Key Stance{};
+    FVector2D Toes = FVector2D::ZeroVector; // The point of the lead and the rear boot down, in degrees.
     const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
     FQuat Facing() const { return Deck.Quaternion() * FRotator(0., Heading - 90., 0.).Quaternion(); }
 };
@@ -163,8 +170,8 @@ struct Set
     // Only for a part that was painted as a vision, a trail, a flame, water or a sky.
     TFunction<UMaterialInstanceDynamic *(UProceduralMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
-    // A creature of the game with wet skin, to pose with the Bestiary.
-    TFunction<UPoseableMeshComponent *(const TCHAR *Asset)> Beast;
+    // A creature of the game to pose with the Bestiary, and the surface for it.
+    TFunction<UPoseableMeshComponent *(const TCHAR *Asset, const TCHAR *Skin)> Beast;
 };
 
 class Film

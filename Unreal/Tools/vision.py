@@ -121,8 +121,9 @@ smoke = g.custom("A billow", (tools / "smoke.ush").read_text(), 1, {
                   default_value=ue.LinearColor(-.75, .5, 0., 0.)),
     "Lit": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Lit",
                   default_value=ue.LinearColor(1.25, 1.02, .78, 1.)),
-    "Seconds": g.scalar("BreezeSeconds", 0.)}, (("Shade", 3),))
+    "Seconds": g.scalar("BreezeSeconds", 0.), "Detail": g.scalar("Detail", 0.)}, (("Shade", 3),))
 soft = g.node(ue.MaterialExpressionDepthFade, fade_distance_default=45.)
+assert edit.connect_material_expressions(g.scalar("Soft", 45.), "", soft, "FadeDistance")
 assert edit.connect_material_expressions(smoke, "return", soft, "Opacity")
 g.out(smoke, "EMISSIVE_COLOR", "Shade")
 g.out(soft, "OPACITY")
@@ -185,6 +186,36 @@ g.out(wear, "AMBIENT_OCCLUSION", "Cavity")
 g.out(g.node(ue.MaterialExpressionConstant, r=.42), "SPECULAR")
 assert catalog.save_loaded_asset(mat, False)
 
+mat = material("M_Squall", ue.BlendMode.BLEND_MASKED, False)
+edit.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+g = Graph(mat)
+finish, light, xy, z = [g.uv(i) for i in range(4)]
+dye, point = g.node(ue.MaterialExpressionVertexColor), g.node(ue.MaterialExpressionWorldPosition)
+tile = g.node(ue.MaterialExpressionTextureObject, texture=paint, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
+wear = g.custom("Worn albedo and roughness", (tools / "coating.ush").read_text(), 4,
+                {"Dye": dye, "FinishUV": finish, "LocalXY": xy, "LocalZ": z, "Paint": tile, "WorldPoint": point},
+                (("ReliefNormal", 3), ("Cavity", 1)))
+storm = g.custom("A body of cloud", (tools / "squall.ush").read_text(), 3, {
+    "Paint": wear, "Relief": (wear, "ReliefNormal"), "Dye": dye, "FinishUV": finish, "Glow": g.mask(light, "r"), "Point": point,
+    "Eye": g.node(ue.MaterialExpressionCameraVectorWS), "LocalXY": xy, "LocalZ": z, "Seconds": g.scalar("BreezeSeconds", 0.),
+    "Power": g.scalar("Power", 1.), "Fray": g.scalar("Fray", 1.), "Scale": g.scalar("Scale", 1.), "Height": g.scalar("Height", -100000.),
+    "Fade": g.scalar("Fade", 0.), "Grey": g.scalar("Grey", 0.), "Drawn": g.scalar("Drawn", 1000.), "Cleft": g.scalar("Cleft", 0.), "Gap": g.scalar("Gap", -100.)},
+    (("Base", 3), ("Rough", 1), ("Normal", 3), ("Mask", 1)))
+g.out(storm, "EMISSIVE_COLOR", "return")
+g.out(storm, "BASE_COLOR", "Base")
+g.out(storm, "ROUGHNESS", "Rough")
+g.out(storm, "NORMAL", "Normal")
+g.out(storm, "OPACITY_MASK", "Mask")
+g.out(g.mask(finish, "g"), "METALLIC")
+g.out(wear, "AMBIENT_OCCLUSION", "Cavity")
+# The cloud swells and sinks, and the halves of a body that was cut lean away
+# from each other.
+apart = g.custom("Two halves", (tools / "swell.ush").read_text(), 3,
+                 {"LocalXY": xy, "LocalZ": z, "FinishUV": finish, "Glow": g.mask(light, "r"), "Out": g.node(ue.MaterialExpressionVertexNormalWS),
+                  "Seconds": g.scalar("BreezeSeconds", 0.), "Swell": g.scalar("Swell", 0.), "Apart": vector(g, "Apart", (0., 0., 0., 0.))})
+g.out(apart, "WORLD_POSITION_OFFSET")
+assert catalog.save_loaded_asset(mat, False)
+
 mat = material("M_Spray", ue.BlendMode.BLEND_TRANSLUCENT, True)
 g = Graph(mat)
 spray = g.custom("Thrown water", (tools / "spray.ush").read_text(), 1, {
@@ -203,7 +234,7 @@ bolt = vector(g, "Bolt", (0., -1., .3, 0.))
 sky = g.custom("Clouds", (tools / "tempest.ush").read_text(), 3, {
     "Point": g.node(ue.MaterialExpressionWorldPosition), "Origin": vector(g, "Origin", (0., 0., 0., 0.)),
     "Seconds": g.scalar("BreezeSeconds", 0.), "Storm": g.scalar("Storm", 1.), "Sun": vector(g, "Sun", (0., -1., .1, 0.)),
-    "Light": vector(g, "Light", (1., .7, .4, 1.)), "Bolt": bolt, "Power": (bolt, "A")})
+    "Light": vector(g, "Light", (1., .7, .4, 1.)), "Tint": vector(g, "Tint", (1., 1., 1., 1.)), "Bolt": bolt, "Power": (bolt, "A")})
 g.out(sky, "EMISSIVE_COLOR")
 assert catalog.save_loaded_asset(mat, False)
-ue.log("Quest surfaces M_Vision, M_Trail, M_Smoke, M_Flame, M_Sea, M_Hide, M_Spray and M_Tempest")
+ue.log("Quest surfaces M_Vision, M_Trail, M_Smoke, M_Flame, M_Sea, M_Hide, M_Squall, M_Spray and M_Tempest")

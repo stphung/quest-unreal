@@ -1,0 +1,30 @@
+// Moves the surface of a body of cloud. Swell is how far it heaves, in the
+// world, where it is not metal or gem. Apart drives the two halves of a body
+// that was cut away from each other, most at the crown.
+struct Heave
+{
+    float hash(float3 p)
+    {
+        p = frac(p * float3(.1031, .1030, .0973));
+        p += dot(p, p.yxz + 33.33);
+        return frac((p.x + p.y) * p.z);
+    }
+    float soft(float3 p)
+    {
+        float3 i = floor(p), f = frac(p);
+        f = f * f * (3. - 2. * f);
+        float2 low = lerp(float2(hash(i), hash(i + float3(0, 0, 1))), float2(hash(i + float3(1, 0, 0)), hash(i + float3(1, 0, 1))), f.x);
+        float2 high = lerp(float2(hash(i + float3(0, 1, 0)), hash(i + float3(0, 1, 1))), float2(hash(i + float3(1, 1, 0)), hash(i + 1.)), f.x);
+        float2 both = lerp(low, high, f.y);
+        return lerp(both.x, both.y, f.z);
+    }
+} heave;
+float3 at = float3(LocalXY, LocalZ.x);
+float3 move = Apart.xyz * (LocalXY.y < 0. ? -1. : 1.) * (.25 + saturate(LocalZ.x / 210.));
+if (Swell > 0.)
+{
+    float vapor = (1. - smoothstep(.09, .26, FinishUV.y)) * (1. - smoothstep(.45, .8, Glow));
+    float n = heave.soft(at * .085 + float3(0., 0., -Seconds * .5)) + .6 * heave.soft(at * .19 + float3(3.1, 0., -Seconds * .8)) - .7;
+    move += Out * (Swell * vapor * n);
+}
+return move;

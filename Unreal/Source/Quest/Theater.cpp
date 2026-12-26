@@ -359,7 +359,7 @@ void AMeadowHUD::RaiseFilm()
         FilmLamps.Add(Lamp);
         return Lamp;
     };
-    Stock.Beast = [this](const TCHAR *Asset) {
+    Stock.Beast = [this](const TCHAR *Asset, const TCHAR *Skin) {
         auto *Rig = NewObject<UPoseableMeshComponent>(Stage);
         Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Rig->SetLightingChannels(true, true, false);
@@ -370,7 +370,7 @@ void AMeadowHUD::RaiseFilm()
         if (auto *Figure = LoadObject<USkeletalMesh>(nullptr, Asset))
         {
             Rig->SetSkinnedAssetAndUpdate(Figure);
-            auto *Own = UMaterialInstanceDynamic::Create(HideSurface, this);
+            auto *Own = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, Skin), this);
             FilmCoats.Add(Own);
             for (int32 Slot = 0; Slot < Rig->GetNumMaterials(); ++Slot)
                 Rig->SetMaterial(Slot, Own);

@@ -457,7 +457,7 @@ struct Landed final : Film
         StrokeSkin->SetScalarParameterValue(TEXT("Reach"), 1000.f);
         for (auto *Part : {Mist, Rain, Halo, Stroke})
             Part->SetVisibleInRayTracing(false);
-        Beast = Stage.Beast(TEXT("/Game/Legends/StormLeviathan.StormLeviathan"));
+        Beast = Stage.Beast(TEXT("/Game/Legends/StormLeviathan.StormLeviathan"), TEXT("/Game/M_Hide.M_Hide"));
         Hide = Cast<UMaterialInstanceDynamic>(Beast->GetMaterial(0));
         Lantern = Stage.Lamp(V::ZeroVector, 1500., FLinearColor(1.f, .52f, .18f), true);
         Lantern->SetSourceRadius(6.f);

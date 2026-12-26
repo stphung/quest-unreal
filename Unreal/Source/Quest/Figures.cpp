@@ -41,7 +41,7 @@ void AMeadowHUD::RetireEnemy(bool Defeated)
     PastShape = Shape;
     PastCue = LiveCue;
     FallTime = Clock;
-    if (Defeated)
+    if (Defeated && FallenRig->GetMaterial(0) == EnemySkin)
         Swap(EnemySkin, Ashes);
 }
 
@@ -117,7 +117,8 @@ void AMeadowHUD::FadeEnemy()
     const float T = FMath::SmoothStep(0.f, .65f, Elapsed);
     const float Recoil = FMath::SmoothStep(0.f, .22f, Elapsed);
     const float Height = -65 + 405 * T;
-    Ashes->SetScalarParameterValue(TEXT("Height"), Height);
+    if (auto *Burning = Cast<UMaterialInstanceDynamic>(FallenRig->GetMaterial(0)))
+        Burning->SetScalarParameterValue(TEXT("Height"), Height);
     Next.Fall = Elapsed;
     Bestiary::Animate(FallenRig, PastShape, Next);
     const FVector Position =

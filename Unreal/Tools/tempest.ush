@@ -1,6 +1,7 @@
 // A sky over the sea. Storm is one under heavy cloud and zero when it has
-// broken. Sun points toward the light, whose color is Light. Bolt is where the
-// lightning is and Power is how bright. The dome only has to be large.
+// broken. Sun points toward the light, whose color is Light. Tint colors the
+// storm. Bolt is where the lightning is and Power is how bright. The dome only
+// has to be large.
 struct Vapor
 {
     float hash(float2 p)
@@ -50,6 +51,7 @@ storm += Light.rgb * .05 * pow(toward, 3.) * (1. - hollow);
 // Rain hangs from the clouds far away.
 float curtain = vapor.soft(float2(atan2(look.y, look.x) * 9. + .4 * up, 3.1)) * vapor.soft(float2(atan2(look.y, look.x) * 61. + 14. * up, up * 5.));
 storm *= 1. - .62 * curtain * exp(-up * 5.) * smoothstep(0., .02, up);
+storm *= Tint.rgb;
 // Lightning inside a cloud shows its shape.
 float close = saturate(dot(look, normalize(Bolt.xyz + .0001)));
 float burst = pow(close, 26.) * 1.5 + pow(close, 5.) * .34 + .05;
@@ -57,7 +59,7 @@ storm += Power * float3(.52, .68, 1.) * burst * (.18 + 1.25 * pow(saturate(1.15 
 
 // Rain and spray hide the line where the sky meets the sea.
 float bands = .75 + .5 * vapor.soft(float2(atan2(look.y, look.x) * 5., 1.7 + Seconds * .05));
-storm = lerp(storm, float3(.055, .08, .1) * (1. + 1.5 * Power) * bands, saturate(1.15 * exp(-up * 26.)));
+storm = lerp(storm, float3(.055, .08, .1) * Tint.rgb * (1. + 1.5 * Power) * bands, saturate(1.15 * exp(-up * 26.)));
 
 // The sky after it. Clouds have an edge on the side of the sun.
 float3 dawn = lerp(float3(.86, .50, .26), float3(.10, .20, .36), smoothstep(0., .42, up));

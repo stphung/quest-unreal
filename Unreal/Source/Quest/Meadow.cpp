@@ -580,6 +580,7 @@ void AMeadowHUD::WalkRig()
     // The transition back to the road is covered by the roster fade.
     const double Heading = AtRoster ? 26. : WalkPath.Angle(Travel);
     const auto Facing = Acting ? Staged->Facing() : InAisle() ? FQuat::Identity : FRotator(0, Heading, 0).Quaternion();
+    FootShade->SetVisibility(!Acting || !Staged->Aloft);
     FootShade->SetWorldLocationAndRotation(Acting ? Staged->Feet + Facing.RotateVector(FVector(0, 0, -2.3) - Pivot) : Travelled + FVector(0, 0, -2.3),
                                            Acting ? Facing : FQuat::Identity);
     if (Travel >= 1 && !AtRoster && !Acting)
@@ -677,7 +678,7 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
             // A step that a scene asks for. The heel leaves the ground first.
             const FVector &Mark = Lead ? Staged->Lead : Staged->Rear;
             Local += Mark;
-            FootTurn = FootTurn * FRotator(0, 0, FMath::Min(24., 1.5 * Mark.Z)).Quaternion();
+            FootTurn = FootTurn * FRotator(0, 0, FMath::Min(24., 1.5 * Mark.Z) + (Lead ? Staged->Toes.X : Staged->Toes.Y)).Quaternion();
         }
         const FVector Target = FVector(0, -131, -3) + Local;
 
@@ -820,8 +821,12 @@ void AMeadowHUD::Pose()
                 EnemySkin->SetScalarParameterValue(TEXT("Height"), -200.f);
                 // All the paint is on the vertices. Interchange may retain
                 // an unused first slot when the same FBX is reimported.
+                UMaterialInstanceDynamic *Skin = EnemySkin;
+                if (FCString::Strcmp(Shape.Mesh, TEXT("UndyingStorm")) == 0)
+                    // Its body is cloud, with a surface of its own.
+                    Skin = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Squall.M_Squall")), this);
                 for (int32 Slot = 0; Slot < BeastRig->GetNumMaterials(); ++Slot)
-                    BeastRig->SetMaterial(Slot, EnemySkin);
+                    BeastRig->SetMaterial(Slot, Skin);
                 // Use the solid lens for spacing. The satellites swing
                 // past the blade without taking the load of a strike.
                 if (BeastRig->GetBoneIndex(TEXT("Lens")) != INDEX_NONE)
@@ -877,6 +882,9 @@ void AMeadowHUD::Pose()
         EnemyMark = FMath::Clamp(Edge + EnemyFront * (Boss ? 1.13 : 1.), 39., Limit);
     }
     FadeEnemy();
+    for (UPoseableMeshComponent *Rig : {BeastRig.Get(), FallenRig.Get()})
+        if (auto *Skin = Cast<UMaterialInstanceDynamic>(Rig->GetMaterial(0)); Skin && Skin != EnemySkin && Skin != Ashes)
+            Skin->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
     auto Pulse = [](float Time, float Duration) {
         return FMath::Square(FMath::Max(0.f, 1 - Time / Duration));
     };
@@ -926,6 +934,15 @@ void AMeadowHUD::Pose()
         K.Twist = 14. - 2.4 * Settle;
         K.Shift = -4. + 2.4 * Settle;
         K.Sink = .93 * Breath;
+    }
+    if (Acting && Staged->Guard > 0.)
+    {
+        const Rowan::Key &To = Staged->Stance;
+        const double G = Staged->Guard;
+        K.Hilt = FMath::Lerp(K.Hilt, To.Hilt, G);
+        K.Free = FMath::Lerp(K.Free, To.Free, G);
+        for (auto Field : {&Rowan::Key::Blade, &Rowan::Key::Yaw, &Rowan::Key::Lean, &Rowan::Key::Twist, &Rowan::Key::Shift, &Rowan::Key::Sink})
+            K.*Field = FMath::Lerp(K.*Field, To.*Field, G);
     }
 
     const auto &Limbs = Hero();
@@ -1063,7 +1080,7 @@ void AMeadowHUD::Pose()
                                 : 0.;
     // Keep both arms in travelling posture from the pivot until the
     // last heel strike. Never re-grip the sword between those beats.
-    const double Carrying = Acting ? 1. : WalkPath.Pivot() && !OnLocation
+    const double Carrying = Acting ? 1. - Staged->Guard : WalkPath.Pivot() && !OnLocation
                                 ? Motion(Travel, WalkPath.Start - .22, WalkPath.Start)
                                 : Walk;
     const double Cycle = (Acting ? Staged->Steps : InAisle() ? AisleSteps : Progress * WalkPath.Strides) * 2 * UE_DOUBLE_PI;

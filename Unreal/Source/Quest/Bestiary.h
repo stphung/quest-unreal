@@ -51,4 +51,20 @@ struct Swim
     double Lids = 0.;                        // One with the eyes closed.
 };
 void Lay(UPoseableMeshComponent *Rig, TFunctionRef<FTransform(double)> Path, const Swim &How);
+// A spirit on a whirlwind, at any size, outside the ordinary fight. The first of
+// each pair is its right side. Everything is in the units of its own body.
+struct Whirl
+{
+    double Size = 1., Clock = 0.;
+    FVector Foot = FVector::ZeroVector; // Where the wind it stands on ends.
+    double Heading = 0.;                // Degrees. Zero faces +X.
+    double Bow = 0., Turn = 0., Bank = 0.; // The chest forward, to the left and over, in degrees.
+    double Nod = 0., Look = 0.;         // The head down and to the left.
+    double Heave = 0.;                  // The chest lifted, in centimeters.
+    double Spin = 1., Wide = 0.;        // How fast the wind turns, and how far the plumes stand out.
+    FVector Hands[2] = {FVector::ZeroVector, FVector::ZeroVector}; // From where they rest: to its left, ahead and up.
+    double Wrists[2] = {0., 0.};        // The palms up.
+    double Claws[2] = {0., 0.};         // Closed at one, and open wide below zero.
+};
+void Loom(UPoseableMeshComponent *Rig, const Whirl &How);
 } // namespace Bestiary
