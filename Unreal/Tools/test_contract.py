@@ -1,4 +1,6 @@
 import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest import mock
 
@@ -112,6 +114,19 @@ class PickTest(unittest.TestCase):
 
 
 class LearnTest(unittest.TestCase):
+    def test_accept_writes_the_same_contract_bytes_on_every_platform(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            learned = root / "learned"
+            learned.write_bytes(b"hp  int\r\n")
+            target = root / "frame.contract"
+            target.write_bytes(b"hp  int\n")
+            with mock.patch.multiple(contract, CONTRACT=target, HEADER=root / "header.h"), \
+                    mock.patch.object(contract, "learn", return_value=learned), \
+                    mock.patch.object(contract, "check"):
+                contract.accept()
+            self.assertEqual(target.read_bytes(), b"hp  int\n")
+
     def test_a_frame_can_be_accepted_before_a_person_agrees_to_new_figures(self):
         done = subprocess.CompletedProcess([], 0, "")
         with mock.patch.object(contract.subprocess, "run", return_value=done) as run:
@@ -120,6 +135,13 @@ class LearnTest(unittest.TestCase):
 
 
 class BridgeTest(unittest.TestCase):
+    def test_git_keeps_byte_compared_inputs_at_lf(self):
+        paths = ["Unreal/Bridge/" + name for name in ("frame.contract", "upstream.lock", "rules.golden",
+                                                       "saves.golden")]
+        attrs = subprocess.check_output(["git", "check-attr", "eol", "--", *paths],
+                                        cwd=bridge.ROOT.parent, text=True)
+        self.assertEqual(attrs.splitlines(), [f"{path}: eol: lf" for path in paths])
+
     def test_reads_the_type_of_every_export(self):
         found = bridge.exports('pub unsafe extern "C" fn quest_poll(\n    a: *mut Session,\n    b: u64,\n'
                                ') -> *const c_char {}\npub extern "C" fn quest_go() {}')

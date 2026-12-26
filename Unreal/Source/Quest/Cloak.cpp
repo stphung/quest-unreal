@@ -369,6 +369,8 @@ void AMeadowHUD::DrapeCloak()
                 Down = Bone.InverseTransformVectorNoScale(HeroRig->GetBoneLocationByName(TEXT("Hair3"), Space) - Bone.GetLocation());
             Below += Down.Size() + (Below ? 2. : 0.);
             FVector Aim = Meadow::From(Cape.Lock(FMath::Min(Below, Meadow::Cloak::Mane))) - Bone.GetLocation();
+            // In a drop it streams out level. It never stands on end.
+            Aim.Z = FMath::Min(Aim.Z, -1. - .15 * Aim.Size2D());
             // A thick head of hair bends in a curve and never in a crease.
             const FQuat Bend = FQuat::FindBetweenVectors(Above, Aim);
             Above = Aim = FQuat::Slerp(FQuat::Identity, Bend, FMath::Min(1., FMath::DegreesToRadians(38.) / FMath::Max(Bend.GetAngle(), .01))) * Above;
@@ -384,5 +386,8 @@ void AMeadowHUD::DrapeCloak()
     static const bool Examined = FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) || FParse::Param(FCommandLine::Get(), TEXT("QuestCloak"));
     if (Examined)
         Cape.Examine(Wearer, (FPlatformTime::Seconds() - Began) * 1000.);
+#endif
+#if QUEST_DEBUG_MENU
+    LookClose();
 #endif
 }

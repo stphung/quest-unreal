@@ -236,6 +236,21 @@ class SteamTests(Folder):
         self.assertIn('"Preview" "0"', script)
         self.assertIn('"SetLive" "internal"', script)
 
+    def test_a_game_damaged_on_its_way_from_the_other_computer(self):
+        # Only the computer that built a game can check it, so the one that uploads compares the files.
+        info = dict(size=4, sha256=release.digest(self.write("whole", b"game")))
+        for damage in (None, b"gam", b"lame"):
+            with self.subTest(damage):
+                folder = self.release("windows", platform="Windows", files={"Quest.exe": info, "Quest/Quest.pak": info})
+                for name in ("Quest.exe", "Quest/Quest.pak"):
+                    self.write(f"windows/game/{name}", b"game")
+                self.steam(folder)
+                if damage is None:
+                    (folder / "game/Quest/Quest.pak").unlink()
+                else:
+                    self.write("windows/game/Quest/Quest.pak", damage)
+                self.refuses("Quest.pak", self.steam, folder)
+
     def test_mistakes_that_steam_would_accept(self):
         mac = self.release("mac")
         self.refuses("default branch", self.steam, mac, branch="Default")

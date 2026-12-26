@@ -1,4 +1,7 @@
 #include "Debug.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "HAL/IConsoleManager.h"
 
 #if QUEST_DEBUG_MENU
@@ -357,6 +360,13 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
             return TEXT("Unreal has no such console variable");
         Found->Set(*Words[1], ECVF_SetByConsole);
     }
+    else if (Verb == TEXT("look"))
+    {
+        Look.Reset();
+        if (Rest != TEXT("away"))
+            for (int I = 0; I < Words.Num(); ++I)
+                Look.Add(Number(I));
+    }
     else if (Verb == TEXT("pace"))
     {
         UE_LOG(LogTemp, Display, TEXT("Quest pace %s: %.1f fps"), *Rest, GAverageFPS);
@@ -366,6 +376,53 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
     else
         return TEXT("There is no such order");
     return FString();
+}
+
+// Stand beside the hero to judge a face, hair or a buckle. The hero goes on
+// walking and fighting, and the scene keeps its own light.
+void AMeadowHUD::LookClose()
+{
+    static bool Asked = false;
+    FString Given;
+    if (!Asked && FParse::Value(FCommandLine::Get(), TEXT("QuestLook="), Given, false))
+    {
+        TArray<FString> Words;
+        Given.ParseIntoArray(Words, TEXT(","));
+        for (const FString &Word : Words)
+            Tester.Look.Add(FCString::Atod(*Word));
+    }
+    Asked = true;
+    if (Tester.Look.IsEmpty())
+    {
+        if (CloseCamera)
+        {
+            PlayerOwner->SetViewTarget(PlaceCamera);
+            CloseCamera->Destroy();
+            CloseCamera = nullptr;
+            HiddenUI = false;
+        }
+        return;
+    }
+    const auto Pick = [&](int I, double Usual) { return Tester.Look.IsValidIndex(I) ? Tester.Look[I] : Usual; };
+    if (!CloseCamera)
+    {
+        PlaceCamera = PlayerOwner->GetViewTarget();
+        CloseCamera = GetWorld()->SpawnActor<ACameraActor>();
+        CloseCamera->GetCameraComponent()->SetAspectRatio(16.f / 9);
+        CloseCamera->GetCameraComponent()->bConstrainAspectRatio = true;
+    }
+    if (AActor *Now = PlayerOwner->GetViewTarget(); Now != CloseCamera)
+        PlaceCamera = Now;
+    auto *Lens = CloseCamera->GetCameraComponent();
+    Lens->PostProcessSettings = RoadCamera->GetCameraComponent()->PostProcessSettings;
+    Lens->PostProcessSettings.DepthOfFieldEnabled = false;
+    Lens->SetFieldOfView(Pick(3, 20.));
+    const FVector Head = HeroRig->GetBoneLocationByName(TEXT("Head"), EBoneSpaces::WorldSpace) + FVector(0, 0, Pick(4, 13.));
+    const FVector Ahead = FVector::VectorPlaneProject(Headgear->GetRightVector(), FVector::UpVector).GetSafeNormal();
+    const FVector Eye = Head + Ahead.RotateAngleAxis(Pick(0, 0.), FVector::UpVector) * Pick(1, 170.) + FVector(0, 0, Pick(2, 6.));
+    CloseCamera->SetActorLocationAndRotation(Eye, (Head - Eye).Rotation());
+    PlayerOwner->SetViewTarget(CloseCamera);
+    HiddenUI = true;
 }
 
 void AMeadowHUD::DrawDebug()

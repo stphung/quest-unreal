@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import lru_cache
 from hashlib import sha256
 import json
 import os
@@ -18,6 +19,7 @@ import tempfile
 import time
 
 import art_cache
+from art_cache import digest
 import build_figures as figures
 import host
 
@@ -36,24 +38,6 @@ BLENDER, ENGINE, EDITOR, COMPILER = host.BLENDER, host.ENGINE, host.EDITOR, host
 FORMAT = 1
 
 
-def digest(file):
-    h = sha256()
-    with file.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
-def fingerprint(paths, *dependencies):
-    h = sha256()
-    for path in sorted(paths):
-        h.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
-        h.update(digest(path).encode())
-    for token in dependencies:
-        h.update(b"\0" + token.encode())
-    return h.hexdigest()
-
-
 def packages(name):
     folder = Path("Content/Legends" if name == "StormLeviathan" else "Content/Figures")
     return (folder / (name + ".uasset"), folder / (name + "_Skeleton.uasset"))
@@ -68,6 +52,18 @@ class Recipe:
 
 def recipes(blender, engine, compiler):
     """Keep source dependencies separate so an armor change cannot trigger 280 monsters."""
+    # Share reads across recipes, never across the scans before and after a build.
+    source_hash = lru_cache(maxsize=None)(digest)
+
+    def fingerprint(paths, *dependencies):
+        h = sha256()
+        for path in sorted(paths):
+            h.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
+            h.update(source_hash(path).encode())
+        for token in dependencies:
+            h.update(b"\0" + token.encode())
+        return h.hexdigest()
+
     common = [TOOLS / "build_art.py"]
     for group in figures.GROUPS:
         source = [*common, TOOLS / "build_figures.py", *figures.sources(TOOLS, group)]
@@ -100,55 +96,55 @@ def tools():
     return (version(BLENDER), digest(ENGINE / "Build/Build.version"), version(COMPILER))
 
 
-def inspect(path, saved, *, full=False):
+def inspect(path, stamp, saved, *, full=False):
     """Return current, absent or edited. Hash on metadata changes, or always for --verify."""
-    if path.is_symlink():
-        raise RuntimeError(f"Unexpected symlink at {path}. Preserve it outside the generated tree.")
-    if not path.exists():
+    if stamp is None:
         return "absent"
-    if not path.is_file():
-        raise RuntimeError(f"Expected a file at {path}")
-    stat = path.stat()
-    if saved and ((not full and stat.st_size == saved["size"] and stat.st_mtime_ns == saved["mtime"])
+    if saved and ((not full and stamp.size == saved["size"] and stamp.mtime == saved["mtime"])
                   or digest(path) == saved["sha256"]):
         return "current"
     return "edited"
 
 
-def inventory(file):
-    if not file.is_file() or file.is_symlink() or file.stat().st_size < 256:
+def inventory(file, checked=None):
+    stamp = art_cache.stamp(file)
+    if stamp is None or stamp.size < 256:
         raise RuntimeError(f"Missing or truncated build output {file}")
+    if checked and stamp != checked[0]:
+        raise RuntimeError(f"Restored file changed while building: {file}")
     if file.suffix == ".uasset":
         with file.open("rb") as stream:
             if stream.read(4) != bytes.fromhex("c1832a9e"):
                 raise RuntimeError(f"Unreal did not save a valid package at {file}")
-    stat = file.stat()
-    return dict(size=stat.st_size, mtime=stat.st_mtime_ns, sha256=digest(file))
+    return dict(size=stamp.size, mtime=stamp.mtime, sha256=checked[1] if checked else digest(file))
 
 
 def snapshot(steps):
     """Detect even a second edit to an already dirty file while the build runs."""
     result = {}
+    folders = set()
     for step in steps:
         for path in step.outputs:
-            try:
-                info = (ROOT / path).lstat()
-            except FileNotFoundError:
-                continue
-            result[path] = (info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+            target = ROOT / path
+            folder = target.parent
+            if folder not in folders:
+                if folder.resolve() != folder:
+                    raise RuntimeError(f"Refusing a redirected output at {target}")
+                folders.add(folder)
+            result[path] = art_cache.stamp(target)
     return result
 
 
-def plan(steps, previous, *, force=False, full=False):
+def plan(steps, previous, *, force=False, full=False, baseline=None):
+    if baseline is None:
+        steps = tuple(steps)
+        baseline = snapshot(steps)
     dirty, preserve = {}, set()
     for step in steps:
         prior = previous.get(step.name, {})
         rebuild = force or prior.get("key") != step.key
         for path in step.outputs:
-            target = ROOT / path
-            if target.resolve() != target:
-                raise RuntimeError(f"Refusing a redirected output at {target}")
-            state = inspect(target, prior.get("files", {}).get(str(path)), full=full)
+            state = inspect(ROOT / path, baseline[path], prior.get("files", {}).get(str(path)), full=full)
             if state == "edited":
                 preserve.add(path)
             if state != "current" or rebuild:
@@ -171,7 +167,10 @@ def editor(stage, log, *args):
 
 def importers(models):
     """Editors to import with. Each needs about 3 GB, and half a minute to start and stop."""
-    return max(1, min(6, int(host.memory() // 4), figures.jobs(), models // 30))
+    batches = models // 30
+    if batches < 2:
+        return 1
+    return max(1, min(6, int(host.memory() // 4), figures.jobs(), batches))
 
 
 def staging_project(stage):
@@ -285,7 +284,15 @@ def staged(stage, path):
     return stage / path
 
 
-def publish(stage, steps, dirty, previous, preserve):
+def replacements(step, dirty):
+    """Generators produce a whole library. Imported meshes and skeletons travel in pairs."""
+    paths = dirty[step.name]
+    if step.name.startswith("Import ") and len(paths) < len(step.outputs):
+        return {part for path in paths for part in packages(path.stem.removesuffix("_Skeleton"))}
+    return step.outputs
+
+
+def publish(stage, steps, dirty, previous, preserve, restored=None):
     """Validate first. Keep unknown artwork and roll back a failed installation."""
     state = {}
     changes = []
@@ -293,16 +300,12 @@ def publish(stage, steps, dirty, previous, preserve):
         if step.name not in dirty:
             state[step.name] = previous[step.name]
             continue
-        files = {}
-        for path in step.outputs:
-            # Imports save a skeleton and mesh as one unit. Both must be valid.
+        checked = (restored or {}).get(step.name, {})
+        paths = replacements(step, dirty)
+        files = {} if len(paths) == len(step.outputs) else previous[step.name]["files"].copy()
+        for path in paths:
             src = staged(stage, path)
-            if step.name.startswith("Import ") and not src.exists():
-                name = path.stem.removesuffix("_Skeleton")
-                if set(packages(name)).isdisjoint(dirty[step.name]):
-                    files[str(path)] = previous[step.name]["files"][str(path)]
-                    continue
-            files[str(path)] = inventory(src)
+            files[str(path)] = inventory(src, checked.get(path))
             changes.append((src, path))
         state[step.name] = {"key": step.key, "files": files}
     # A changed recipe can rewrite a file that appeared current on the warm
@@ -310,7 +313,7 @@ def publish(stage, steps, dirty, previous, preserve):
     known = {name: info for step in previous.values() for name, info in step["files"].items()}
     preserve = set(preserve)
     for _, path in changes:
-        if inspect(ROOT / path, known.get(str(path)), full=True) == "edited":
+        if inspect(ROOT / path, art_cache.stamp(ROOT / path), known.get(str(path)), full=True) == "edited":
             preserve.add(path)
     new = stage / "manifest.json"
     new.write_text(json.dumps({"format": FORMAT, "steps": state}, indent=2, sort_keys=True) + "\n")
@@ -321,13 +324,18 @@ def publish(stage, steps, dirty, previous, preserve):
         raise RuntimeError(f"Choose a safe location for previous files at {kept}")
     backups = []
     installed = []
+
+    @lru_cache(maxsize=None)
+    def prepare(folder):
+        folder.mkdir(parents=True, exist_ok=True)
+
     try:
         for src, path in changes:
             dest = ROOT / path
-            dest.parent.mkdir(parents=True, exist_ok=True)
+            prepare(dest.parent)
             if dest.exists():
                 old = (kept if path in preserve else stage / "previous") / path
-                old.parent.mkdir(parents=True, exist_ok=True)
+                prepare(old.parent)
                 dest.rename(old)
                 backups.append((dest, old))
             src.replace(dest)
@@ -342,6 +350,7 @@ def publish(stage, steps, dirty, previous, preserve):
     kept_count = sum(path in preserve for _, path in changes)
     if kept_count:
         print(f"Kept {kept_count} previous or edited files in {kept}", flush=True)
+    return state
 
 
 def load_manifest():
@@ -370,9 +379,10 @@ def build(*, verify=False, force=False):
     steps = list(recipes(*tools()))
     previous = load_manifest()
     baseline = snapshot(steps)
-    dirty, preserve = plan(steps, previous, force=force, full=verify or force)
+    dirty, preserve = plan(steps, previous, force=force, full=verify or force, baseline=baseline)
     if not dirty:
-        print(f"Art {'verified' if verify else 'up to date'} · {len(figures.names(TOOLS))} meshes, "
+        meshes = sum(path.suffix == ".fbx" for step in steps for path in step.outputs)
+        print(f"Art {'verified' if verify else 'up to date'} · {meshes} meshes, "
               f"{len(SURFACES)} materials and textures.")
         for step in steps:
             art_cache.store(step, ROOT, previous[step.name]["files"])
@@ -383,23 +393,28 @@ def build(*, verify=False, force=False):
     start = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="Build-", dir=CACHE) as tmp:
         stage = Path(tmp)
-        staging_project(stage)
         wanted = [step for step in steps if step.name in dirty]
-        with ThreadPoolExecutor(len(wanted)) as pool:
-            found = list(pool.map(lambda step: not force and art_cache.restore(
-                step, lambda path: staged(stage, path)), wanted))
-        shared = {step.name for step, ready in zip(wanted, found) if ready}
+
+        def restore(step):
+            return art_cache.restore(step, lambda path: staged(stage, path), replacements(step, dirty))
+
+        shared = {}
+        if not force:
+            with ThreadPoolExecutor(len(wanted)) as pool:
+                shared = {step.name: files for step, files in zip(wanted, pool.map(restore, wanted)) if files}
         if shared:
-            print("Already built on this computer · " + ", ".join(s.name for s in wanted if s.name in shared), flush=True)
+            print("Already built on this computer · " + ", ".join(shared), flush=True)
         missing = {name: paths for name, paths in dirty.items() if name not in shared}
-        generate(stage, missing)
-        import_assets(stage, missing)
+        if missing:
+            if any(name in ("Armory", "Materials") or name.startswith("Import ") for name in missing):
+                staging_project(stage)
+            generate(stage, missing)
+            import_assets(stage, missing)
         # A file changed while Blender was running must never be silently lost.
         if (list(recipes(*tools())) != steps or snapshot(steps) != baseline
                 or load_manifest() != previous):
             raise RuntimeError("Art or inputs changed while building. Please retry.")
-        publish(stage, steps, dirty, previous, preserve)
-    published = load_manifest()
+        published = publish(stage, steps, dirty, previous, preserve, shared)
     for step in steps:
         art_cache.store(step, ROOT, published[step.name]["files"])
     print(f"Built local art in {time.monotonic() - start:.1f}s.")

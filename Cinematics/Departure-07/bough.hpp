@@ -103,7 +103,9 @@ void fracture(){
         float x=rnd(-.63f,.44f),a=rnd(-1.59f,-.52f);
         V p=root(x,a,.944f);
         float drop=rnd(.136f,.38f);
-        Haven::twig(p,V{rnd(-.88f,.71f),-.961f,-.12f},drop,rnd(.007f,.024f),2,wood);
+        const V down{rnd(-.88f,.71f),-.961f,-.12f};
+        const float width=rnd(.007f,.024f);
+        Haven::twig(p,down,drop,width,2,wood);
     }
 }
 void trunk(){

@@ -225,15 +225,18 @@ void cottage(V o,float s,int room,Village &town){
             if(!town.miniature){
                 V p=at(V{j*.789f,.22f,t*.32f});
                 box(p,Z*.136f*s,Y*.224f*s,X*.028f*s,loam);
-                town.lamp(p+X*.033f*s*j,Z*.079f*s,Y*.147f*s,rnd(1.07f,3.3f),rnd(5,16));
+                const float power=rnd(1.07f,3.3f),fade=rnd(5,16);
+                town.lamp(p+X*.033f*s*j,Z*.079f*s,Y*.147f*s,power,fade);
             }
         }
         V p=at(V{.377f*j,.233f,.677f});
         block(p,V{.178,.242,.044}*s,soil*.66f);
-        town.lamp(p+Z*.068f*s,X*.102f*s,Y*.158f*s,rnd(1.3f,4.3f),room%4?rnd(7,13):500.f);
+        const float power=rnd(1.3f,4.3f),fade=room%4?rnd(7,13):500.f;
+        town.lamp(p+Z*.068f*s,X*.102f*s,Y*.158f*s,power,fade);
     }
     V p=at(V{0,.98f,.696f});
-    town.lamp(p,X*.097f*s,Y*.095f*s,rnd(1.3f,4.3f),room%4?rnd(8,12):500.f);
+    const float power=rnd(1.3f,4.3f),fade=room%4?rnd(8,12):500.f;
+    town.lamp(p,X*.097f*s,Y*.095f*s,power,fade);
     block(at(V{-.462f,1.16f,-.411f}),V{.093,.422,.106}*s,shell*.69f);
     beam(at(V{0,1.467,-.99}),at(V{0,1.467,.99}),.057f*s,.057f*s,trim*.91f);
 }

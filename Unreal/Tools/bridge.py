@@ -35,7 +35,7 @@ class Export(NamedTuple):
 
 
 def exports(text=None):
-    text = text if text is not None else (CRATE / "src/lib.rs").read_text()
+    text = text if text is not None else (CRATE / "src/lib.rs").read_text(encoding="utf-8")
     found = []
     for name, arguments, result in EXPORT.findall(text):
         types = tuple(a.split(":", 1)[1].strip() for a in arguments.split(",") if a.strip())

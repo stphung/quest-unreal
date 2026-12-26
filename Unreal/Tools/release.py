@@ -568,6 +568,15 @@ def obstacles(facts):
     return found
 
 
+def intact(folder, facts):
+    """One of the two games was copied from another computer, where its checks ran. Every file must have arrived."""
+    game = folder / "game"
+    lost = [name for name, info in facts.get("files", {}).items() if not (game / name).is_file()
+            or (game / name).stat().st_size != info["size"] or digest(game / name) != info["sha256"]]
+    if lost:
+        raise Problem(f"{len(lost)} files in {game} are missing or changed. Copy the folder again. The first is {lost[0]}")
+
+
 def quote(value):
     text = str(value)
     if '"' in text or "\n" in text:
@@ -601,6 +610,8 @@ def steam(folders, app, depots, branch, upload, out=None):
         raise Problem("The app and each depot need their own Steam ID")
     if any(facts.get("steam", 0) not in (0, app) for _, facts in releases):
         raise Problem(f"A release was built for another Steam app. Build with --steam-app {app}")
+    for folder, facts in releases:
+        intact(folder, facts)
     problems = [f"{facts['platform']}: {why}" for _, facts in releases for why in obstacles(facts)]
     if upload and problems:
         raise Problem("Not ready to upload\n" + "\n".join(problems))
