@@ -246,27 +246,51 @@ void Pine(Mesh &M, V O, double S, int Seed, double Mist)
     }
 }
 
-// Far mountains, one row behind another. The nearer the sun, the paler.
+// Far mountains, one row behind another. Spurs run down from every peak and
+// split on the way. The low sun is painted on, because it cannot reach this far.
 void Range(Mesh &M, double Radius, double Rise, double Jag, Finish Low, Finish High, int Seed)
 {
-    constexpr int N = 301;
+    constexpr int N = 901, Rows = 26;
     auto Crest = [&](double A) {
         const double U = A * 5.3 + Seed * 1.7;
         const double Saw = 1. - FMath::Abs(sin(U * 1.9 + .6 * sin(U))) * 1.1;
         return Rise * (.62 + .38 * sin(A * 2.3 + Seed)) +
                Jag * (.62 * Saw + .3 * sin(U * 4.7) * cos(U * 1.3) + .13 * sin(U * 11.3) + .06 * sin(U * 27.));
     };
-    M.Patch(N, 5, [&](int I, int J) -> Mesh::PatchSample {
-        const double A = FMath::DegreesToRadians(-128. + 256. * I / (N - 1.));
-        const double Top = Crest(A), T = J / 4.;
+    auto Sharp = [](double X) { return 1. - 2. * FMath::Abs(FMath::Frac(X) - .5) * 2.; };
+    auto Spur = [&](double A, double T) {
+        const double Bend = .22 * sin(A * 17. + Seed) + .1 * sin(T * 7. + A * 31.);
+        return .56 * Sharp(A * 7.3 + Bend * T + Seed * .37) + .3 * Sharp(A * 17.9 - 1.6 * Bend * T + Seed * .71) * (.35 + .65 * T) +
+               .16 * Sharp(A * 43. + 2.3 * Bend + T * .8) * T;
+    };
+    auto Skin = [&](double A, double T) {
         const V Out(cos(A), sin(A), 0.);
-        const double Fold = sin(A * 61. + Seed + 2.6 * T) * .5 + .5 * sin(A * 23. - T);
-        const V P = Out * (Radius - T * T * Radius * .2 + Fold * T * 160.) + Up * FMath::Lerp(Top, -900., T * T * .6 + T * .4);
-        const double Slope = (Crest(A + .006) - Crest(A - .006)) / Jag;
-        const double Snow = (1. - FMath::SmoothStep(.05, .3, T + .1 * Fold)) * FMath::SmoothStep(.55, 1., Top / (Rise + Jag * .6));
-        Finish Dye = Blend(High, Low, T * 1.2 + .12 * Fold);
-        Dye = Blend(Dye, Finish(0xf2ddc9, .9, 0., .55), .75 * Snow);
-        return {P, (-Out + Up * .4).GetSafeNormal(), Dye.Shade(1. + FMath::Clamp(Slope * .5 * (1. - T), -.24, .24))};
+        const double Drop = T * (.72 + .28 * T);
+        return Out * (Radius - Radius * .17 * T - Jag * .5 * Spur(A, T) * FMath::Min(1., T * 3.)) +
+               Up * (FMath::Lerp(Crest(A), -900., Drop) + Jag * .07 * Spur(A, T) * T * (1. - T));
+    };
+    const V Sun = V(-.34, -.84, .42).GetSafeNormal();
+    const Finish White(0xffe9d6, .9, 0., .62), Blue(0x9fa9d6, .9, 0., .5), Gold(0xf0b488, 1., 0., .5), Wood(0x37564a, 1., 0., .2);
+    M.Patch(N, Rows, [&](int I, int J) -> Mesh::PatchSample {
+        const double A = FMath::DegreesToRadians(-128. + 256. * I / (N - 1.)), T = J / (Rows - 1.);
+        const V Out(cos(A), sin(A), 0.);
+        const V Along = Skin(A + .002, T) - Skin(A - .002, T), Down = Skin(A, FMath::Min(1., T + .02)) - Skin(A, FMath::Max(0., T - .02));
+        V Face = (Along ^ Down).GetSafeNormal(1.e-9, -Out);
+        if ((Face | Out) > 0.)
+            Face = -Face;
+        const V P = Skin(A, T);
+        const double Lit = FMath::SmoothStep(-.05, .42, Face | Sun);
+        const double Rough = .06 * sin(A * 190. + 9. * T) + .05 * sin(A * 83. - 14. * T);
+        // Snow lies deep on the high peaks and runs down between the spurs.
+        const double Line = -.05 + .24 * FMath::SmoothStep(.45, 1.15, Crest(A) / (Rise + Jag * .5)) - .17 * Spur(A, T) + Rough;
+        const double Snow = (1. - FMath::SmoothStep(Line - .03, Line + .03, T)) * FMath::SmoothStep(.3, .6, Crest(A) / (Rise + Jag * .5));
+        Finish Dye = Blend(High.Shade(.66), Blend(High, Gold, .55), Lit);
+        Dye = Blend(Dye, Blend(Blue, White, Lit), Snow);
+        // Woods climb the feet, and the haze of the valley hides them.
+        const double Trees = FMath::SmoothStep(.5, .56, T + Rough + .08 * Spur(A, T)) * FMath::Clamp(1.3 - Radius / 26000., 0., 1.);
+        Dye = Blend(Dye, Wood.Shade(.8 + .45 * Lit), Trees);
+        Dye = Blend(Dye, Low, .85 * FMath::SmoothStep(.35, .95, T));
+        return {P, (-Out + Up * .4).GetSafeNormal(), Dye};
     });
 }
 
@@ -773,7 +797,7 @@ struct Haven final : Film
         SweepLight = Stage.Skin(Stage.Put(Sweep, EPaint::Trail, false, Here));
         Embers = Stage.Put(Blank, EPaint::Glow, false, Here);
         Flock = Stage.Put(Blank, EPaint::Solid, false, Here);
-        HearthLamp = Stage.Lamp(V(-20., 0., 150.), 900., FLinearColor(.45f, .85f, 1.f), true);
+        HearthLamp = Stage.Lamp(V(-20., 0., 150.), 1500., FLinearColor(.45f, .85f, 1.f), true);
         FaceLamp = Stage.Lamp(V(120., -60., 210.), 520., FLinearColor(1.f, .62f, .25f), false);
         for (int I = 0; I < 3; ++I)
             HallLamp[I] = Stage.Lamp(Floor(620. + 1450. * I, I % 2 ? 180. : -120., 760.), 2600., FLinearColor(1.f, .6f, .24f), false);
@@ -1195,7 +1219,7 @@ struct Haven final : Film
         Lightning(T, Out);
         Birds(T);
         const double Flicker = 1. + .1 * sin(T * 11.) + .07 * sin(T * 17.3) + .05 * sin(T * 29.);
-        HearthLamp->SetRelativeLocation(District + V(Warm > 0. ? 0. : -30., 0., 128. + 18. * Warm));
+        HearthLamp->SetRelativeLocation(District + V(Warm > 0. ? 0. : -30., 0., 128. + 62. * Warm));
         HearthLamp->SetLightColor(FMath::Lerp(FLinearColor(.36f, .82f, 1.f), FLinearColor(1.f, .5f, .16f), float(Warm)));
         HearthLamp->SetIntensity(4200. * Hum * (1. - Warm) * (1. + .1 * sin(T * 4.)) + 26000. * Warm * Flicker);
         // By the camera while the bowl is between it and the sun.
