@@ -9,6 +9,7 @@ import re
 import runpy
 import struct
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
@@ -430,6 +431,24 @@ class SourceTests(unittest.TestCase):
                 with self.subTest(name), patch.dict("sys.modules", unreal=MagicMock()), self.assertRaisesRegex(refusal, name):
                     runpy.run_path(str(script))
                 model.unlink()
+
+    def test_binding_check_skips_scenery_but_still_requires_the_siren(self):
+        # With no imported rigs, only the monster should be reported missing.
+        with TemporaryDirectory() as temp, patch.dict(sys.modules, bpy=MagicMock()), patch.object(sys, "path", sys.path[:]):
+            root = Path(temp)
+            tools = root / "Tools"
+            tools.mkdir()
+            for name in ("check_bindings.py", "deep_set.py"):
+                (tools / name).write_bytes((art.TOOLS / name).read_bytes())
+            reference = root / "Saved/ArtReview/Reference.tsv"
+            reference.parent.mkdir(parents=True)
+            reference.write_text("mesh\tbone\tparent\tx\ty\tz\n")
+            sculpts = root / "Saved/SourceBuild/Art/Sculpt"
+            sculpts.mkdir(parents=True)
+            for name in ("DeepRoot", "DeepHall12FloorA", "DeepSiren"):
+                (sculpts / f"{name}.fbx").touch()
+            with self.assertRaisesRegex(ValueError, r"^Missing or stale imports \['DeepSiren'\]$"):
+                runpy.run_path(str(tools / "check_bindings.py"))
 
     def test_scenery_never_lands_on_an_older_mesh(self):
         # Unreal would keep the old paint where a vertex has not moved and leave everything else white.
