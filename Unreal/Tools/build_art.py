@@ -29,11 +29,11 @@ CACHE = ROOT / "Saved/SourceBuild"
 ART = Path("Saved/SourceBuild/Art")
 MANIFEST = CACHE / "manifest.json"
 SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke", "M_Flame",
-            "T_Fieldwork", "T_Sunbreak", "T_Armory")
-PAINT = {"paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
+            "T_Grain", "T_Fieldwork", "T_Sunbreak", "T_Armory")
+PAINT = {"grain.cpp": "Grain.dds", "paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
 MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py",
              "coating.ush", "breeze.ush", "light.ush", "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
-ARMORY = ("Traveler.cpp", "Tailor.cpp", "MeadowMesh.h", "Physique.h", "Armory.h", "Bestiary.h", "Meadow.cpp")
+ARMORY = ("Grain.h", "Traveler.cpp", "Tailor.cpp", "MeadowMesh.h", "Physique.h", "Armory.h", "Bestiary.h", "Meadow.cpp")
 BLENDER, ENGINE, EDITOR, COMPILER = host.BLENDER, host.ENGINE, host.EDITOR, host.COMPILER
 FORMAT = 1
 
@@ -75,7 +75,7 @@ def recipes(blender, engine, compiler):
                                   ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"], key, engine)
         yield Recipe("Import " + group, import_key,
                      tuple(path for model in models for path in packages(model)))
-    paint = fingerprint([*common, *(TOOLS / p for p in PAINT)], compiler)
+    paint = fingerprint([*common, ROOT / "Source/Quest/Grain.h", *(TOOLS / p for p in PAINT)], compiler)
     yield Recipe("Paint", paint, tuple(ART / "Surfaces" / p for p in PAINT.values()))
     gear = fingerprint([*common, TOOLS / "equipment_atlas.py",
                         *(ROOT / "Source/Quest" / p for p in ARMORY)], engine, blender)
@@ -170,7 +170,7 @@ def importers(models):
     batches = models // 30
     if batches < 2:
         return 1
-    return max(1, min(6, int(host.memory() // 4), figures.jobs(), batches))
+    return max(1, min(int(os.environ.get("QUEST_IMPORTERS", "6")), 6, int(host.memory() // 4), figures.jobs(), batches))
 
 
 def staging_project(stage):

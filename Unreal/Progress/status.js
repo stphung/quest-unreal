@@ -753,7 +753,8 @@ receiveQuestStatus({
       "extra": [
         "HD-Region05",
         "See the volcanic lighting"
-      ]
+      ],
+      "issue": 76
     },
     {
       "id": "combat",
@@ -1079,6 +1080,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-26T10:38:38-08:00",
+      "Plate, gold and cloth under the same light",
+      "The first nine procedural surfaces share a filtered texture array. In the Mac viewport the plate and crown reflect the sky, the cloak shows a weave, and the Haven has separate stone and wood. Eight equal-grey curved samples test whether the surface reads without its dye. Skin and steel still need a stronger lighting angle in that test. Starting point 7f656e2. The array generator and cache tests passed. The first editor build took 241 seconds with 285 models reimported. No final speed or Windows results yet.",
+      "visuals",
+      "HD-Dungeon"
+    ],
     [
       "2026-12-25T23:24:33-08:00",
       "Finer anime hair for Rowan and Aspen",
@@ -1955,7 +1963,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T23:24:33-08:00",
+  "updated": "2026-12-26T10:38:38-08:00",
   "videos": [
     [
       "Quest-Departure-07",

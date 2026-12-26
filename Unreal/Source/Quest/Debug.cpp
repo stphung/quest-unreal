@@ -363,6 +363,7 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
     else if (Verb == TEXT("look"))
     {
         Look.Reset();
+        Materials = Words.Num() && Words[0].Equals(TEXT("materials")) ? FMath::Max(0, int(Number(1))) : -1;
         if (Rest != TEXT("away"))
             for (int I = 0; I < Words.Num(); ++I)
                 Look.Add(Number(I));
@@ -392,6 +393,11 @@ void AMeadowHUD::LookClose()
             Tester.Look.Add(FCString::Atod(*Word));
     }
     Asked = true;
+    if (MaterialSwatches && Tester.Materials != SamplePage)
+    {
+        MaterialSwatches->DestroyComponent();
+        MaterialSwatches = nullptr;
+    }
     if (Tester.Look.IsEmpty())
     {
         if (CloseCamera)
@@ -416,6 +422,45 @@ void AMeadowHUD::LookClose()
     auto *Lens = CloseCamera->GetCameraComponent();
     Lens->PostProcessSettings = RoadCamera->GetCameraComponent()->PostProcessSettings;
     Lens->PostProcessSettings.DepthOfFieldEnabled = false;
+    // Equal-sized curved samples lit together on the road. A neutral
+    // second page tests whether colour alone is doing the work.
+    if (Tester.Materials >= 0)
+    {
+        using Meadow::Grain;
+        using Meadow::Finish;
+        using Meadow::Mesh;
+        using Meadow::V;
+        const V Center(-170, -100, 159);
+        if (!MaterialSwatches)
+        {
+            SamplePage = Tester.Materials;
+            MaterialSwatches = MakePart();
+            const Finish Dyes[] = {
+                {Grain::Steel, 0xa0b4c5}, {Grain::Mail, 0x94a0ac}, {Grain::Leather, 0x924d2d}, {Grain::Linen, 0xc45146},
+                {Grain::Fur, 0xb38962}, {Grain::Skin, 0xe2a580}, {Grain::Wood, 0xb27440}, {Grain::Stone, 0x9b958b}
+            };
+            Mesh Study(false);
+            Study.Block({6,0,0}, {1,52,31}, Finish(0x171922));
+            for (int I = 0; I < 8; ++I)
+            {
+                Finish Coating = Dyes[I];
+                if (SamplePage % 2)
+                    Coating.Color = FLinearColor(.31, .31, .31);
+                Study.Patch(49, 49, [&](int X, int Y) -> Mesh::PatchSample {
+                    const double U = (X-24)/24., W = (24-Y)/24.;
+                    const V P(3.7*U*U + 1.6*W*W, (I%4-1.5)*21 + 10*U, (I<4 ? 11 : -11) + 10*W);
+                    return {P, V(-1., .74*U, .32*W).GetSafeNormal(), Coating};
+                });
+            }
+            Study.Apply(MaterialSwatches, Surface);
+            MaterialSwatches->SetWorldLocation(Center);
+        }
+        Lens->SetFieldOfView(31.f);
+        CloseCamera->SetActorLocationAndRotation(Center - V(155,0,0), FRotator::ZeroRotator);
+        PlayerOwner->SetViewTarget(CloseCamera);
+        HiddenUI = true;
+        return;
+    }
     Lens->SetFieldOfView(Pick(3, 20.));
     const FVector Head = HeroRig->GetBoneLocationByName(TEXT("Head"), EBoneSpaces::WorldSpace) + FVector(0, 0, Pick(4, 13.));
     const FVector Ahead = FVector::VectorPlaneProject(Headgear->GetRightVector(), FVector::UpVector).GetSafeNormal();

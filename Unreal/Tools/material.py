@@ -68,7 +68,10 @@ wear.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT4)
 texture = node(ue.MaterialExpressionTextureObject, -1090, 745)
 texture.set_editor_property("texture", paint)
 texture.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
-inputs = {"Dye": color, "FinishUV": surface, "LocalXY": xy, "LocalZ": z,
+grain = node(ue.MaterialExpressionTextureObject, -1090, 575)
+grain.set_editor_property("texture", ue.load_asset("/Game/T_Grain"))
+grain.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+inputs = {"GrainMap": grain, "LightUV": light, "Dye": color, "FinishUV": surface, "LocalXY": xy, "LocalZ": z,
           "Paint": texture, "WorldPoint": node(ue.MaterialExpressionWorldPosition, -1050, 940)}
 pins = []
 for name in inputs:
@@ -78,6 +81,8 @@ for name in inputs:
 wear.set_editor_property("inputs", pins)
 extras = []
 for output, dim in (("ReliefNormal", ue.CustomMaterialOutputType.CMOT_FLOAT3),
+                    ("MetalFraction", ue.CustomMaterialOutputType.CMOT_FLOAT1),
+                    ("Reflectance", ue.CustomMaterialOutputType.CMOT_FLOAT1),
                     ("Cavity", ue.CustomMaterialOutputType.CMOT_FLOAT1)):
     pin = ue.CustomOutput()
     pin.set_editor_property("output_name", output)
@@ -91,14 +96,14 @@ for name, src in inputs.items():
 
 assert lib.connect_material_property(wear, "ReliefNormal", ue.MaterialProperty.MP_NORMAL)
 assert lib.connect_material_property(wear, "Cavity", ue.MaterialProperty.MP_AMBIENT_OCCLUSION)
+assert lib.connect_material_property(wear, "MetalFraction", ue.MaterialProperty.MP_METALLIC)
+assert lib.connect_material_property(wear, "Reflectance", ue.MaterialProperty.MP_SPECULAR)
 emit = node(ue.MaterialExpressionMultiply, -210, 340)
 wire(color, emit, "A")
 wire(mask(light, "r", -450, 400), emit, "B")
 for source, prop in [
     (mask(wear, "rgb", -245, -230), ue.MaterialProperty.MP_BASE_COLOR),
-    (mask(surface, "g", -245, -100), ue.MaterialProperty.MP_METALLIC),
     (mask(wear, "a", -245, 60), ue.MaterialProperty.MP_ROUGHNESS),
-    (mask(light, "g", -245, 178), ue.MaterialProperty.MP_SPECULAR),
     (emit, ue.MaterialProperty.MP_EMISSIVE_COLOR),
 ]:
     assert lib.connect_material_property(source, "", prop)
