@@ -16,6 +16,8 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   click 800 450     click a place on the 1600 x 900 screen. point only moves
   send Text:h       send a key straight to the game
   wait 1.5          let the game play
+  tune r.Name 1     set one of Unreal's console variables for this run
+  pace LABEL        write the frame rate of the last second or so to the log
   finish            wait for a skip to end
   targets           print everything on the screen that can be pressed
 
@@ -34,7 +36,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait")
+VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "tune", "pace")
 
 
 class Game:

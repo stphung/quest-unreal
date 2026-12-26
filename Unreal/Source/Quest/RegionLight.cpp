@@ -2,6 +2,9 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "HAL/IConsoleManager.h"
+#include "RenderUtils.h"
 
 namespace
 {
@@ -148,4 +151,21 @@ void AMeadowHUD::LightJourney(float Blend, float Door)
     FillLight->SetLightColor(FMath::Lerp(FLinearColor(.46f, .64f, .95f), SkyDye, .44f));
     LaneLight->SetLightColor(FMath::Lerp(LocalDye(A.Day, B.Day), Floor, .34f));
     LaneLight->SetIntensity(3610 + 6190 * Flame * (1 + Flicker));
+    BounceLights();
+}
+
+// Real bounce light: rays carry the colour of whatever they strike, seen or
+// not, back into the shade. They replace two lights that used to imitate it.
+// A machine or a setting without rays keeps the imitation.
+void AMeadowHUD::BounceLights()
+{
+    static const auto *Wanted = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing"));
+    const bool Rays = Wanted && Wanted->GetBool() && IsRayTracingEnabled();
+    FillLight->SetVisibility(!Rays);
+    BounceLight->SetVisibility(!Rays);
+    Sky->SetIntensity(Rays ? 1.05f : .70f);
+    KeyLight->SetIndirectLightingIntensity(Rays ? 3.6f : 1.f);
+    TInlineComponentArray<UPointLightComponent *> Glows(Stage);
+    for (auto *Glow : Glows)
+        Glow->SetIndirectLightingIntensity(Rays ? 4.f : 1.f);
 }

@@ -211,6 +211,9 @@ void AMeadowHUD::BeginPlay()
     Settings.AmbientOcclusionRadius = 68.f;
     Settings.bOverride_BloomIntensity = true;
     Settings.BloomIntensity = .161;
+    // How much of its own colour a surface passes on.
+    Settings.bOverride_LumenDiffuseColorBoost = true;
+    Settings.LumenDiffuseColorBoost = 2;
     PlayerOwner->bAutoManageActiveCameraTarget = false;
     PlayerOwner->SetViewTarget(Camera);
 

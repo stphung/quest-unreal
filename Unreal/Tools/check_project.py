@@ -102,6 +102,10 @@ def main():
     project = json.loads((ROOT / "Quest.uproject").read_text())
     require(any(m["Name"] == "Quest" and m["Type"] == "Runtime" for m in project["Modules"]),
             "Missing Quest runtime module")
+    light = set((ROOT / "Config/DefaultEngine.ini").read_text().splitlines())
+    needed = {"r.DynamicGlobalIlluminationMethod=1", "r.RayTracing=True", "r.SkinCache.CompileShaders=True",
+              "r.Lumen.HardwareRayTracing=True", "r.Lumen.HardwareRayTracing.LightingMode=1"}
+    require(needed <= light, f"Scenes would lose their bounced light without {sorted(needed - light)}")
     outputs = check_models()
     family = ROOT / "Content/Slate/Fonts/Spectral"
     assets = {family / "Spectral-Bold.ttf", family / "OFL.txt", ROOT / "play.sh",
