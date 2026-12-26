@@ -25,7 +25,28 @@ It is one night over one lake. The opening picture of I already holds everything
 - **People are only lights.** One window in I, a village by IV, boats in VI. Never a person up close. This tells the player that somebody sees it.
 - **The hero walks east in the first nine films.** In X they turn round, because the sun is behind them on the rope.
 - **Every film is a full film**, 21 to 32 seconds. Each has its own last picture, and the title appears there.
-- Captions are one or two short lines. The world tells the rest.
+- **Nothing shrinks away and nothing just fades.** What leaves the picture goes somewhere: it falls, flies off, is worn, or runs into something else. The next section names every case.
+- **The times are a minimum.** Give a scene more when it needs air, up to about four seconds. After every big blow, hold until its sound has finished. Leave a beat after a line of text, before a big action and before a cut.
+- **Hands and shoulders come last.** III to IX live from the grip and the shoulders. Build them in rough now. Record films for the user only when the new hands (#63) and the natural motion (#78) are in.
+- Captions are one or two short lines, without quotation marks. The world tells the rest. No lips move.
+
+### Where things go
+
+| Film | What leaves | How it leaves |
+|---|---|---|
+| I to VIII | The wings, if a film ends without them | Today they are scaled down. Instead they fold against the back and break into drops from the tips inward. The drops fall and make rings on the lake |
+| I | The light in the feather | It runs down the quill into the back. The feather stays |
+| II | Skin of water, fog | The skin tears and falls as rain. The fog rolls over the shore and away between the trees |
+| III | Water and mud on the giant | They run off and fall. The foam drifts to the shore |
+| V | Rain, storm cloud | The rain goes back up. The cloud is pushed outward from the hole |
+| VI | The light of the crack | The two edges cover it. Its last line becomes the gold seam. Burnt feather tips fall as ash |
+| VII | The curtains | Gathered from the hem up, and pulled into the line |
+| VIII | The moon | It goes under at full size, and the water closes over it. Its light goes on below the surface. The hill of water sinks back as one wide wave |
+| IX | The stars | Every one of them moves: into the giant, and then into the wings. None is dimmed where it stands |
+| X | The wings | Feather by feather, torn off and carried away by the wind, each at full size |
+| X | The rope | Its strands spring apart and fly outward as the first rays |
+| X | The glow of the lake | Sunlight outshines it from the shore inward, along the edge of the morning |
+| X | The last feather | It lies on the black water, alight, until the cut |
 
 ### What stays, and where it is seen again
 
@@ -55,7 +76,7 @@ The user likes this film. Flight, landing and music stay. Three things change: t
 | 7.6–9.35 | New cut, from behind the left shoulder, close on neck and back | The feather answers. See the next paragraph | One bell. A low hum climbs | |
 | 9.35–11.8 | Today's cuts 3 and 4 | Wings unfold. The hero sinks into the knees and gathers. The water dents under the boots | As today | |
 | 11.8–18.2 | Today's cuts 4 to 6 | Push off, two strokes, the still moment under the lights, the fall, the landing on one knee and one hand. In the first stroke the hero barely gets off the water and one boot drags a line through it. The second stroke carries | As today | This time, you rise. (13.1–16.8) |
-| 18.2–20.2 | Cut 7 | The wings fold to light and water. The hero gets up slowly, on the breath | As today | ASCENSION I (from 18.8) |
+| 18.2–20.2 | Cut 7 | The wings fold against the back and break into drops, tips first. The drops fall and ring on the lake. The hero gets up slowly, on the breath | As today | ASCENSION I (from 18.8) |
 | 20.2–24.0 | Same shot, drifting in | A second feather comes down, rocking. The hero follows it with the head, takes a half step and lets it settle in the **right** palm | The horn phrase once more, alone | |
 | 24.0–26.0 | Same shot, holds | They push it in at the right temple. The hand comes down. One feather on each side. The hero looks east and breathes out | A bell and the water | |
 
@@ -91,7 +112,7 @@ Around the boots the drops lift at the same time, as they do today.
 **New:** wings under water, water skin, fog that opens, far shore with houses. **Size: medium.**
 **60 frames:** the skin is one tent-shaped mesh that grows in height and is swapped for spray when it tears. The fog is about 60 large puffs that move outward.
 
-## III. The stone giant stands up (23 s)
+## III. The stone giant stands up (26 s)
 
 **First glance:** clear air, houses with four lit windows, and in the middle the five stone tips from I. Now we see that they stand in a circle.
 
@@ -100,27 +121,28 @@ Around the boots the drops lift at the same time, as they do today.
 | 0–3.4 | Wide over the water, then sinks to the tips | The hero walks between the stones. They are taller than a person. They lay a palm on one. A tremble runs through the water | Stone hums, very low | |
 | 3.4–6.2 | From above | The hero wipes the water with a boot, and the ripples clear. Between the tips lies a brow, a nose, a closed mouth, ten metres across. **They are standing on a crown** | The hum becomes one long note | Something old was waiting. (3.8–6.4) |
 | 6.2–10.6 | Side, at the water | The hero stands on the lake beside the crown, sets the right shoulder under its rim, both forearms against the stone. **First push,** from the legs. The stone grinds up by a hand's breadth. Then the water gives way: both feet sink, to the knee, to the hip. The rim presses the hero down | Grinding. Breath in short pushes | |
-| 10.6–14.4 | Close, then drops back fast | The wings beat once, flat on the water, and give the feet hold again. The hero gets the back under it, not only the shoulder. **Second push,** and the wings push with it. Mud lets go with a jolt. The rim goes up past the head. The hero follows it with straight arms until it leaves the hands | A deep crack from below, then the whole orchestra from the bottom up | |
-| 14.4–18.8 | Very low, looking up, wide | It rises by itself now. Face, shoulders, a cloak of stone, arms hidden under it. Water runs from the eyes, moss hangs from the crown. It stands, up to the waist in the lake, 60 m high, and rocks once. The wave it makes lifts the hero. They fly up along its chest | Falling water, one bell as large as a hill | |
-| 18.8–23.0 | High, beside the head | The hero lands on its shoulder and has to lean on the stone cheek to stay up. Chest heaving. Then they look where the giant looks: east. Far below, more windows go on | Wind. The last drops | ASCENSION III (19.6) |
+| 10.6–13.2 | Close | Pinned under the rim, water to the hip. The wings beat once, flat on the water, and give the feet hold again. The hero climbs out one leg at a time and gets the back under it, not only the shoulder. One full breath. The jaw sets | Water runs off. The breath. Nothing else | |
+| 13.2–17.4 | Same shot, then drops back fast | **Second push,** and the wings push with it. For a long second only the legs shake. Mud lets go with a jolt, and the hero nearly falls into the gap. **Hold:** stone, water and hero stand still until the sound has rolled away over the lake. Then the rim goes up past the head. The hero follows it with straight arms until it leaves the hands | A deep crack from below. It rolls out to the shore and comes back. Then the whole orchestra from the bottom up | |
+| 17.4–21.8 | Very low, looking up, wide | It rises by itself now. Face, shoulders, a cloak of stone, arms hidden under it. Water runs from the eyes, moss hangs from the crown. It stands, up to the waist in the lake, 60 m high, and rocks once. The wave it makes lifts the hero. They fly up along its chest | Falling water, one bell as large as a hill | |
+| 21.8–26.0 | High, beside the head | The hero lands on its shoulder and has to lean on the stone cheek to stay up. Chest heaving. Then they look where the giant looks: east. Far below, more windows go on | Wind. The last drops | ASCENSION III (22.6) |
 
 **Technique:** a press, first with the shoulder, then with back and legs. **Goes wrong:** the water gives way.
 **New:** the giant, water running off it, houses. **Size: large.** IV, VIII and X need it too.
 **60 frames:** it is one stiff mesh and only moves as a whole. No arms or hands to make, no face that moves. Twelve ribbons of water and about 80 puffs of spray are fixed to it. Later films use a small copy. Its light is the moon. Don't give it glowing eyes.
 
-## IV. A mountainside, stopped by hand (24 s)
+## IV. A mountainside, stopped by hand (28 s)
 
 **First glance:** over the giant's shoulder to the slope. The village climbs it. Right above the highest house hangs the overhang of snow from I.
 
 | Time | Camera | What we see, what moves | Sound | Text |
 |---|---|---|---|---|
-| 0–3.0 | From the giant's shoulder, slow push to the slope | The hero stands there and turns the head. A black line runs through the snow above the house | One dry crack. Silence | |
-| 3.0–6.0 | From below, long lens | The whole slope lets go. It starts slowly. Windows light up, one after the other, down the village | A rumble that never stops growing | |
-| 6.0–8.6 | Beside the hero in flight, then ahead of them | The hero falls off the shoulder, wings half closed, straight across the lake. Trees snap in the distance. They pass over the roofs, low enough to pull the smoke along, and turn in front of the highest house | Wind, snapping wood | |
-| 8.6–12.0 | From the house, at the height of the fence. The hero faces us, the wave comes behind them | They land hard, knees deep, and set **their back and both wings** against it. Heels cut in. The wave hits. It pushes them toward us, ten metres, two deep furrows in the snow. The body gets lower and lower | The blow, then a roar that swallows the music | Not one step more. (9.4–12.2) |
-| 12.0–15.6 | Same axis, close | The left wing bends in and gives. Snow breaks past on that side and buries half the fence. The hero throws the left forearm up against it, turns the hip in, gets the foot against the doorstep. The heel touches the wood. **There it stops** | The roar breaks off. Snow trickles | |
-| 15.6–19.0 | Goes round slowly, wide | A wave of snow, ice and whole trees, thirty metres high, curls over the hero and the house and stands still. The hero doesn't trust it. They take one shoulder away. It holds. They take the other away, step out from under it and nearly fall | Ice ticks. One slow breath after another | |
-| 19.0–24.0 | Wide, from the lake side | A door opens. Warm light falls over the snow to the hero's boots, with a long thin shadow in it. The hero looks at it, then up at the wave, frost on the wings, hands on the knees | A small melody on one harp | ASCENSION IV (20.0) |
+| 0–4.0 | From the giant's shoulder, slow push to the slope | The hero stands there and turns the head. A black line runs through the snow above the house. **Hold.** Nothing moves for more than a second. A little snow slides off a branch | One dry crack. Its echo goes round the lake. Silence | |
+| 4.0–8.2 | From below, long lens | The whole slope lets go. It starts slowly. Windows light up, one after the other, down the village | A rumble that never stops growing | |
+| 8.2–11.8 | Beside the hero in flight, then ahead of them | The hero falls off the shoulder, wings half closed, straight across the lake. Trees snap in the distance. They pass over the roofs, low enough to pull the smoke along, and turn in front of the highest house | Wind, snapping wood | |
+| 11.8–16.0 | From the house, at the height of the fence. The hero faces us, the wave comes behind them | They land hard, knees deep, and set **their back and both wings** against it. Heels cut in. The chest fills. For one breath there is only the hero, and the white behind them getting taller. At 13.4 the wave hits. It pushes them toward us, ten metres, two deep furrows in the snow. The body gets lower and lower | The roar drops away for that breath. The blow, then a roar that swallows the music | Not one step more. (12.2–14.8) |
+| 16.0–19.6 | Same axis, close | The left wing bends in and gives. Snow breaks past on that side and buries half the fence. The hero throws the left forearm up against it, turns the hip in, gets the foot against the doorstep. The heel touches the wood. **There it stops** | The roar breaks off. Snow trickles | |
+| 19.6–23.0 | Goes round slowly, wide | A wave of snow, ice and whole trees, thirty metres high, curls over the hero and the house and stands still. The hero doesn't trust it. They take one shoulder away. It holds. They take the other away, step out from under it and nearly fall | Ice ticks. One slow breath after another | |
+| 23.0–28.0 | Wide, from the lake side | A door opens. Warm light falls over the snow to the hero's boots, with a long thin shadow in it. The hero looks at it, then up at the wave, frost on the wings, hands on the knees | A small melody on one harp | ASCENSION IV (24.0) |
 
 **Technique:** a hold with the back, face to the camera. The only film in which the hero gives ground. **Goes wrong:** a wing gives way.
 **New:** slope with village, the wave, furrows, frost. **Size: large.**
@@ -164,7 +186,7 @@ Around the boots the drops lift at the same time, as they do today.
 **New:** crack with two edges, gold seam, burnt wings, lying on the water, boats as lanterns. **Size: medium.**
 **60 frames:** only 60 m of edge are real, as two stiff meshes that move together. The rest is a painted line on the sky. Behind it is one plain sheet of light, with two lamps. Never show a place behind it.
 
-## VII. A rope of northern lights (24 s)
+## VII. A rope of northern lights (28 s)
 
 This is the first one after eight Woven Patterns. The player knows the Loom now. From here on the hero ends the night.
 
@@ -173,15 +195,15 @@ This is the first one after eight Woven Patterns. The player knows the Loom now.
 | Time | Camera | What we see, what moves | Sound | Text |
 |---|---|---|---|---|
 | 0–3.4 | Wide, low over the water | They stand up slowly, still stiff, and roll the burnt shoulder. They look up. The curtains wave. They take off | Eight soft voices, not in tune | |
-| 3.4–6.6 | Among the curtains, wide | The hero is tiny between walls of green light. They reach into the first one. It is thread, very fine. The left fist closes on its hem. The whole curtain goes tight like a string | One voice finds its note | |
-| 6.6–11.6 | Behind the hero, fast | They fly in curves from curtain to curtain and pull each hem along. Curtain after curtain runs out into a line behind them. Each one makes the flight heavier: the seventh nearly stops them, and it takes four beats to reach the eighth | One more voice each time. Eight | |
-| 11.6–15.6 | Side | Eight lines meet in the fists. They are alive: they whip, lift the hero, throw them round like a kite. **First twist** springs open again. One line cuts across the chest and tears loose | The voices break apart | |
-| 15.6–19.4 | Close: fists, forearms, shoulders | They catch the loose one with the right hand, clamp all eight under the left arm, and put the whole body into it. Fists turn against each other. Shoulders and hips follow, one full turn of the body, then another. **Eight lines become one rope.** The twist runs away along it into the distance. A last hard pull between both fists. It holds | A deep string is tuned up, up, and stands | The night can be carried. (16.0–19.0) |
-| 19.4–24.0 | Medium, on the lake | The sky is darker now, only moon, stars and seam. The rope lies on the water in wide shining rings. The hero takes it up in loops, puts it over the shoulder, sags under the weight, straightens, and walks | The rope hums quietly at each step | ASCENSION VII (20.4) |
+| 3.4–7.2 | Among the curtains, wide | The hero is tiny between walls of green light. They hang there a moment and look. They reach into the first one. It is thread, very fine. The left fist closes on its hem and pulls. **The cloth folds from the hem up,** fold on fold, and runs through the fist into one bright line, until the last edge comes down from high above and slips in too | One voice slides about and finds its note | |
+| 7.2–14.0 | Behind the hero, fast | They fly in curves from curtain to curtain and pull each hem along. Each cloth is gathered in folds and runs into a line behind them. Give the second and the third one time to be seen whole. The next ones come faster. Each one makes the flight heavier: the seventh nearly stops them, and it takes four beats to reach the eighth | One more voice each time. Eight | |
+| 14.0–19.0 | Side | Eight lines meet in the fists. A beat: the hero looks at what they are holding. Then the lines come alive: they whip, lift the hero, throw them round like a kite. **First twist.** It holds for one breath, and springs open again. **Hold** until the sound is gone. One line cuts across the chest and tears loose | The voices break apart | |
+| 19.0–23.0 | Close: fists, forearms, shoulders | They catch the loose one with the right hand, clamp all eight under the left arm, and put the whole body into it. Fists turn against each other. Shoulders and hips follow, one full turn of the body, then another. **Eight lines become one rope.** The twist runs away along it into the distance. A last hard pull between both fists. It holds | A deep string is tuned up, up, and stands | The night can be carried. (19.6–22.6) |
+| 23.0–28.0 | Medium, on the lake | The sky is darker now, only moon, stars and seam. The rope lies on the water in wide shining rings. The hero takes it up in loops, puts it over the shoulder, sags under the weight, straightens, and walks | The rope hums quietly at each step | ASCENSION VII (24.2) |
 
 **Technique:** wring and twist with fists, shoulders and hips. **Goes wrong:** the lines throw the hero around and one gets away.
 **New:** curtains you can fly between, lines that run out of them, the real rope. **Size: medium.**
-**60 frames:** each curtain is one waving strip of light. When it is taken, its width shrinks to nothing while its line grows. The rope is one tube with a twisted pattern. Use two lamps on the hero, not eight.
+**60 frames:** each curtain is one waving strip of light, about 24 rows high. Never scale it down. Give each row a place on the way from the curtain to the fist, and let the rows run in one after the other, hem first. The folds bunch up in front of the fist, and the line behind it gets brighter and longer by as much cloth as went in. The rope is one tube with a twisted pattern. Use two lamps on the hero, not eight.
 
 ## VIII. The moon touches the lake (26 s)
 
@@ -255,8 +277,8 @@ Every light is real, and the whole set has to believe it. There is one direction
 |---|---|---|---|
 | 0–11 | Off. There is no moon any more | Very low, blue-black. The lake shines from below as an emissive surface | Two on the rope, one near each wing. They light the hero and the snow |
 | 11–14.4 | On at 0.3, deep red, at the height of the horizon, exactly in the east. Only the summit catches it | A narrow red band in the east | Wings go out with the feathers. The rope stays |
-| 14.4–20 | Climbs from 0 to 6 degrees. Red to orange. Strength 0.3 to 4 | Air turns from blue-black to violet to rose. New `Sky` number at the cut | The rope fades as the sun gets stronger |
-| 20–24 | Climbs from 6 to 14 degrees. Orange to warm white. Strength 4 to 9 | Blue sky with a warm east. New `Sky` number at the cut | Off. Lake glow down to zero between 22 and 23.5 |
+| 14.4–20 | Climbs from 0 to 6 degrees. Red to orange. Strength 0.3 to 4 | Air turns from blue-black to violet to rose. New `Sky` number at the cut | The rope keeps its strength. The sun outshines it |
+| 20–24 | Climbs from 6 to 14 degrees. Orange to warm white. Strength 4 to 9 | Blue sky with a warm east. New `Sky` number at the cut | None once the rope has sprung apart. The lake glow goes out behind the edge of the morning, from 22 to 23.5 |
 | 24–28.4 | The camera leaves the lit set. The night set of I with its own moonlight | As I. New `Sky` number, hidden in the dark blue middle of the fall | As I |
 | 28.4–32 | As at 24 | As at 24 | None |
 
@@ -277,7 +299,7 @@ Every light is real, and the whole set has to believe it. There is one direction
 | Feather, crest at the temple, wing in one size | I | all |
 | Rings on water and on air | I | II, VIII, X |
 | Whole-body tilt around the hips, for falling, flying and lying | V | VI, IV and the Origin duel. Build it once as a control of the hero |
-| Each foot placed by the scene, crouch | II | all lifts. `feat/cinematic-deep` already has `Left`, `Right` and `Crouch`. Those foot names clash with the new hands. Rename the feet when the branches meet |
+| Each foot placed by the scene, crouch | II | all lifts. `feat/cinematic-deep` already has `Left`, `Right` and `Crouch`. The feet are being renamed `LeftFoot` and `RightFoot`, because the new hands use the old names |
 | Hands: `Open`, `Pinch`, `Cradle` and closed fist | I | all |
 | Houses and lanterns as lights | II | III to X |
 | Giant, near and small | III | IV, V, VI, VIII, X |
@@ -308,13 +330,16 @@ Sizes assume that the parts from the row above already exist.
 | 10 | II | Medium | Stands almost alone |
 | 11 | X, finished | Medium | All stand-ins become the real parts |
 
-Show the user I, the rough X and III together. If the climb is clear from those three, the idea works.
+**First show for the user:** I, the rough X and III together. If the climb is clear from those three, the idea works.
 
 ## What has to change around the films
 
-- **Names.** Today there are only `FirstAscension` and `NextAscension`. Each film needs its own moment in `moments.rs`, so that all ten can be watched again from Journey.
+- **Names.** Keep `FirstAscension` for I and replace `NextAscension` with one moment for each of II to X in `moments.rs`. Each counts as earned through its own honor, `AscensionII` to `AscensionX`, as I does today. Then all ten can be watched again from Journey.
+- **When a film starts.** Go by the level of the hero, not by the honor. The honors belong to the account, so a second hero wouldn't get any film. Tell the moment of the new level each time the level rises, and make sure that I isn't told twice when honor and level arrive together.
+- **A second hero.** Their first Ascension plays film I in full, not the short form.
 - **Full films.** II to X are no longer `Passing`. They wait for the player and can be skipped like I.
-- **A second hero.** Their first Ascension plays the late short form today. Let it play film I.
+- **Watching again.** Each film brings its own level with it. Today the film reads the level from what the hero wears, so a hero at X would see ten feathers in film I. Set the crest and the marks on the set from the film.
+- **Saves.** From reading `moments.rs` and `Playbill.cpp`: the list of films to watch again is worked out from the honors in the save, and which films were already told is kept only while the game runs. So no save has to change. Prove it with tests: an old account at V gets I to V in the list and no film on loading, a second hero gets film I, and the frame has no `NextAscension` left in any tool or test.
 - **One set, many short files.** Put lake, sky, marks, wings and rope in one shared file. Each film is then a file of its own, as the guide asks. Let the shared file take the level and set up everything that stays.
 - **Sound.** One tune for all ten, the horn phrase from I. Each film adds one voice. X has all of them, then ends on the single one.
 - **The label in Journey** can be the picture: *The wings in the lake*, *The stone giant*, *The falling mountain*, *The still rain*, *The crack in the sky*, *The rope of lights*, *The fallen moon*, *The giant of stars*, *The sun*.
