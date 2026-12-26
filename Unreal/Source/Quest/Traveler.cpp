@@ -2640,13 +2640,18 @@ void Arms(Traveler &Body, const Outfit &Gear)
     Fist(Body.LeftGlove, false, Hard, Mitts, Glove, Lining);
 
     Body.Arm.Oval(-Up * 46, V(13.9, 13.9, 13.9), Gear.Armor.Worn() ? BlueSteel : Wool, 10);
-    WrapBand(Body.Arm, B, -Up * 47, .46, 15.93, 7.98, -3.86, 1.11, Wool.Shade(1.16), Coat);
-    WrapBand(Body.Arm, B, -Up * 47, .57, 16.3, 3.53, 2.73, -1.31, Leather, Rawhide.Shade(.72));
-    // The strap on the sleeve closes just above the elbow.
-    const V Tab(-16.78, -.76, -25.99);
-    Repousse(Body.Arm, Tab, 1.73, Hard ? BlueSteel : Hide, Hard ? Edge : Rawhide.Shade(.65),
-             {{-5.6, 3.1}, {1.,4.17}, {6.,2.12}, {5.48,-2.91}, {-1.,-4.2}, {-6.,-2.1}});
-    Pin(Body.Arm, Tab + Front * 1.72, Gloves.Worn() ? Edge : Bronze, 1.98);
+    // The full rerebrace already binds the sleeve. A second strap at
+    // this height would emerge through the moving lower lames.
+    if (!Gear.Armor.Is(TEXT("Plate Mail")) && !Gear.Armor.Is(TEXT("Asprika")))
+    {
+        WrapBand(Body.Arm, B, -Up * 47, .46, 15.93, 7.98, -3.86, 1.11, Wool.Shade(1.16), Coat);
+        WrapBand(Body.Arm, B, -Up * 47, .57, 16.3, 3.53, 2.73, -1.31, Leather, Rawhide.Shade(.72));
+        // The strap on the sleeve closes just above the elbow.
+        const V Tab(-16.78, -.76, -25.99);
+        Repousse(Body.Arm, Tab, 1.73, Hard ? BlueSteel : Hide, Hard ? Edge : Rawhide.Shade(.65),
+                 {{-5.6, 3.1}, {1.,4.17}, {6.,2.12}, {5.48,-2.91}, {-1.,-4.2}, {-6.,-2.1}});
+        Pin(Body.Arm, Tab + Front * 1.72, Gloves.Worn() ? Edge : Bronze, 1.98);
+    }
     const V Hand(0, 48, 0);
     Mesh &Cuff = Body.Vambrace;
     Cuff.Stem(B, Hand, 13, 8, Lining, 20);
@@ -2842,29 +2847,7 @@ void Collar(Mesh &Chest, const Outfit &Gear)
                 {{0, 6, 189.5}, 25.1, 19.1},
                 {{0, 6, 193.8}, 16.4, 13.2},
                 {{0, 6, 194.9}, 14.2, 11.8}}, Under.Shade(.81), 17);
-    // Rolled bias wraps. Follow the scarf all the way round its cross-
-    // section so the return is dark and the cloth has no cut-paper edge.
-    // Stagger the bunching across the upper folds and clear the chin.
-    for (int I = 0; I < 3; ++I)
-    {
-        const auto Wrap = [I](double A, double T) {
-            const double R = 2. * UE_DOUBLE_PI * T - UE_DOUBLE_PI;
-            const double Arch = -3.61 * cos(A) + (I == 1 ? -2.02 : 2.37) * sin(2. * A - .44 * I);
-            const double Gather = .82 * sin(4. * A + R + I * 3.4) + .42 * cos(7. * A - .4 * R);
-            const double Fold = .34 * exp(-87. * (R + .57) * (R + .57));
-            const double Roll = 4.24 * cos(R) - 2.85 * sin(R) + Gather - Fold;
-            const double Width = 32.94 - 5.72 * I + Roll;
-            return RingPoint(A, Width, 26.99 - 4.63 * I + Roll, 5.6,
-                             185.98 + 4.88 * I + 5.42 * sin(R) + Arch);
-        };
-        Drape(Chest, 64, 34, Wrap, [&](double A, double T) {
-            const double R = 2. * UE_DOUBLE_PI * T - UE_DOUBLE_PI;
-            const Finish Base = I == 1 ? Under.Shade(2.61) : Wine;
-            const double Seam = T > .4 && T < .43 ? .61 : T > .43 && T < .45 ? 1.21 : 1.;
-            const double Folds = .094 * sin(4. * A + R + I * 3.4) + .054 * sin(A * 9. - R);
-            return Base.Shade((.59 + .31 * cos(R - .31) + Folds) * Seam);
-        });
-    }
+    Harness::Scarf(Chest, Wine, Under, Gear.Armor.Worn());
     const Piece &Amulet = Gear.Amulet;
     const V Clip(-24.58, 29.23, 184.36);
     const Finish Edge = Amulet.Worn() ? Binding(Amulet) : Bronze;

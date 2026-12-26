@@ -6,6 +6,7 @@ namespace Meadow::Harness
 {
 // All dimensions are in the same rest space as the underlying garment.
 // Apply the entire assembly to the wearer's pattern in Traveler::Fit.
+void Scarf(Mesh &M, Finish Wine, Finish Shadow, bool Armored);
 void Cuff(Mesh &M, V Wrist, const Piece &Gloves, Finish Metal, Finish Edge);
 void Belt(Mesh &M, bool Strong, Finish Leather, Finish Trim);
 void Baldric(Mesh &M, Finish Leather);

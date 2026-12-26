@@ -82,6 +82,63 @@ void Chase(Mesh &M, Surface At, Finish Metal, int Length = 18)
 }
 } // namespace
 
+// Wind the scarf in three soft bias folds. Draw the bottom turn over the
+// breast, bunching it at the pin. Each tuck has a cool trough and a narrow
+// warm lip. Carry the dye around the back as well as across the collar.
+void Scarf(Mesh &M, Finish Wine, Finish Shadow, bool Armored)
+{
+    for (int I = 0; I < 3; ++I)
+    {
+        auto Cloth = [=](double A, double R, double Lift) {
+            const double S = sin(R), C = cos(R), Front = FMath::Max(0., cos(A));
+            const double Pinned = pow(.5 + .5 * cos(A - .76), 19.);
+            const double Arch = -3.56 * cos(A) + (I == 1 ? -2.02 : 2.37) * sin(2. * A - .44 * I);
+            const double Slant = .43 * sin(2. * A + .57 * I) + .18 * cos(5. * A - I);
+            const double Gather = .69 * sin(4. * A + R + I * 3.4) + .31 * cos(7. * A - R);
+            const double Seam = R + .49 + Slant;
+            const double Fold = (.84 + .23 * cos(9. * A)) * exp(-16. * Seam * Seam)
+                              + .54 * exp(-24. * FMath::Square(Seam - .98));
+            const double Turned = .49 * cos(R * 3. - Slant * 2.) + .22 * sin(R * 5. + Slant);
+            const double Roll = 4.48 * C - 2.85 * S + Gather + Turned - Fold + Lift;
+            const double Apron = Armored && I == 0 ? 4.45 * Front * Front * (.77 - .23 * S) : 0.;
+            const double Width = 32.94 - 5.72 * I + Roll;
+            const double Y = 26.99 - 4.63 * I + Roll + Apron;
+            const double Crease = .44 * sin(6. * A + C * 1.7) + .18 * sin(11. * A + R);
+            const double Z = 185.98 + 4.88 * I + (5.42 - 1.38 * Pinned) * S + Arch + Crease;
+            return V(-Width * sin(A), 5.6 + Y * cos(A), Z);
+        };
+        M.Patch(97, 49, [&](int K, int J) {
+            const double A = Turn * K / 96., R = Turn * J / 48. - Pi;
+            const V X = Cloth(A + .001, R, 0.) - Cloth(A - .001, R, 0.);
+            const V Z = Cloth(A, R + .001, 0.) - Cloth(A, R - .001, 0.);
+            const double Slant = .43 * sin(2. * A + .57 * I) + .18 * cos(5. * A - I);
+            const double Seam = R + .49 + Slant;
+            const double Tuck = exp(-23. * Seam * Seam) + .56 * exp(-31. * FMath::Square(Seam - .98));
+            const double Crest = exp(-15. * FMath::Square(Seam + .33));
+            const double Dye = .082 * sin(5. * A - R * 2.) + .061 * cos(11. * A + R * 3.)
+                             + .042 * sin(19. * A + R * 4.);
+            Finish Color = (I == 1 ? Shadow.Shade(2.14) : Wine).Shade(
+                .53 + .26 * cos(R - .27) + Dye - .29 * Tuck + .19 * Crest);
+            Color.Color.G *= 1. + .52 * Crest;
+            Color.Color.B *= 1. + .43 * Tuck + .23 * sin(6. * A + R);
+            return Mesh::PatchSample{Cloth(A, R, 0.), (X ^ Z).GetSafeNormal(1.e-18), Color};
+        });
+        if (!I)
+        {
+            // The rolled selvage is softer and a little darker than
+            // the face. The stitches just break the nap at the lip.
+            auto Hem = [&](double A, double R, double Lift) {
+                return Cloth(A, -1.07 + .063 * sin(5. * A) + R, Lift);
+            };
+            Cord(M, [&](double T) { return Hem(Turn * T, 0., .04); }, Up, 144, .49, Shadow.Shade(2.12), 8);
+            for (int K = -27; K < 27; ++K)
+                Cord(M, [&](double T) {
+                    return Hem(.054 * (K + T * .63), .132 + .014 * T, -.072 + .17 * sin(Pi * T));
+                }, Up, 3, .112, Wine.Shade(1.23), 5);
+        }
+    }
+}
+
 // A split bell fits either forearm in the local frame of the elbow. The
 // lacing and the two flanges follow the taper together under pronation.
 void Cuff(Mesh &M, V Wrist, const Piece &Gloves, Finish Metal, Finish Edge)
@@ -432,11 +489,20 @@ void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
     };
     const Finish Backing = Mail ? Blued.Shade(.51) : Scale ? Field.Shade(.39) : Field;
     auto QuiltAt = [&](double A, double T) {
-        const double Seam = cos(20. * A) + cos(12. * Pi * T);
-        const double Puff = Mail || Scale ? 0. : .61 * sqrt(.023 + Seam * Seam);
-        return At(A, T, Puff);
+        if (Mail || Scale)
+            return At(A, T, 0.);
+        // The lacing draws the facing flat. Further from the seam the
+        // courses bow around the ribs and take up the loose leather.
+        const double Slack = 1. - FMath::SmoothStep(.79, .972, cos(A));
+        const double Pull = .42 * cos(Turn * 4. * T) * (1. - Slack);
+        const double Across = 20. * A + .47 * sin(5. * A + 3.9 * T) + .28 * sin(9. * A - T);
+        const double Down = 12. * Pi * T + .72 * cos(3. * A - 2. * T) + .44 * sin(7. * A + T) + Pull;
+        const double Seam = cos(Across) + cos(Down);
+        const double Loft = .53 + .079 * sin(11. * A + 23. * T) + .061 * cos(6. * A - 37. * T);
+        const double Draw = .33 * (1. - Slack) * cos(10.8 * Turn * T - .56 * sin(6. * A));
+        return At(A, T, (.11 + .89 * Slack) * Loft * sqrt(.017 + Seam * Seam) + Draw);
     };
-    const int Columns = Scale || Mail ? 80 : 160, Rows = Scale || Mail ? 16 : 48;
+    const int Columns = Scale || Mail ? 80 : 192, Rows = Scale || Mail ? 24 : 56;
     M.Patch(Columns + 1, Rows + 1, [&](int I, int J) {
         const double A = Turn * I / Columns, T = double(J) / Rows;
         const V X = QuiltAt(A + .001, T) - QuiltAt(A - .001, T);
@@ -449,21 +515,22 @@ void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
     {
         // Alternate the lean of neighbouring courses. Change the pitch
         // at the ribs so the holes stay open even over the waist.
-        for (int J = 0; J < 14; ++J)
+        for (int J = 0; J < 15; ++J)
         {
-            const double T = .073 + .047 * J;
-            const int Count = FMath::RoundToInt(23. + 5. * FMath::SmoothStep(.1, .63, T));
+            const double T = .073 + .043 * J;
+            const double Pitch = 3.16 / (23. + 6. * FMath::SmoothStep(.0, .72, T));
+            constexpr int Count = 29;
             for (int I = 0; I < Count; ++I)
             {
-                const double A = (I + (J % 2) * .5 - Count * .5) * 3.16 / Count;
+                const double A = (I + (J % 2) * .5 - (Count - 1) * .5) * Pitch;
                 const V X = (At(A + .003, T, 0.) - At(A - .003, T, 0.)).GetSafeNormal(1.e-18);
                 const V Z = (At(A, T + .003, 0.) - At(A, T - .003, 0.)).GetSafeNormal(1.e-18);
                 const V N = (X ^ Z).GetSafeNormal(1.e-18);
                 const V Y = ((N ^ X) + N * (J % 2 ? .57 : -.57)).GetSafeNormal(1.e-18);
-                const V C = At(A, T, 1.43);
+                const V C = At(A, T, 1.61);
                 const Finish Metal = J < Rank && !(J % 3) ? Edge : J % 2 ? Field : Bright.Shade(.69);
-                Cord(M, [&](double U) { return C + X * (1.77 * cos(Turn * U)) + Y * (2.02 * sin(Turn * U)); },
-                     X ^ Y, 11, .38, Metal, 5);
+                Cord(M, [&](double U) { return C + X * (1.79 * cos(Turn * U)) + Y * (2.08 * sin(Turn * U)); },
+                     X ^ Y, 12, .39, Metal, 5);
             }
         }
     }
@@ -540,11 +607,31 @@ void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
         });
         for (int I = 0; I < 6; ++I)
             Rivet(M, Yoke(0., .09 + .16 * I, .02), Radial(S * (.16 + .26 * I)), .92, Edge);
+        if (!Mail && !Scale)
+            for (int I = 0; I < 25; ++I)
+                Cord(M, [&](double T) {
+                    return Yoke(.51 * S, .031 + (I + T * .68) * .037, -.08 + .24 * sin(Pi * T));
+                }, Up, 3, .152, Thread, 5);
         for (int I = 0; I < Rank; ++I)
             Chase(M, [&](double U, double T, double H) {
                 return Yoke(.35 * U + .24 * sin(T * Turn), .112 + .117 * T + I * .16, H);
             }, Edge, 9);
     }
+    // A hinged throat catch bridges the ends of the yoke. Place the pin
+    // along the opening, with a washer at each end of the hasp.
+    auto Catch = [&](double U, double T) {
+        return At(.108 * U, .683 + .038 * T, 4.25 - .32 * U * U);
+    };
+    const Finish Trim = Rank || Mail || Scale ? Edge : Brass;
+    for (int S : {-1, 1})
+    {
+        Cord(M, [&](double T) { return Catch(S * T, .0); }, Up, 9, .72, Trim, 8);
+        Rivet(M, Catch(S, .0) + Ahead * .41, Radial(S * .108), 1.03, Trim);
+    }
+    Cord(M, [&](double T) { return Catch(0., T * 2. - 1.); }, Ahead, 10, 1.14, Blued, 12);
+    for (int S : {-1, 1})
+        Cord(M, [&](double T) { return Catch(.0, S * (.44 + .45 * T)); }, Ahead, 4, 1.19, Trim, 12);
+
 }
 
 // The articulated waist already stands well clear of the underlying
@@ -562,17 +649,18 @@ void Cuirass(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
         auto Waist = [K](double A, double T, double Lift) {
             const double Z = 140.2 + K * 7.05 + 10.1 * T;
             const double Point = 1.7 * cos(A) + 2.3 * cos(2. * A) + .41 * cos(4. * A);
-            const double Radius = Lift + .88 * T + .25 * cos(8. * A);
+            const double Radius = Lift + .88 * T + .25 * cos(8. * A)
+                                - 2.14 * FMath::SmoothStep(.49, .96, T);
             return V(-(31.7 + 2.65 * K + Radius) * sin(A),
                      2.3 + K * 1.29 + (28.2 + K * 1.94 + Radius) * cos(A), Z - Point);
         };
         const Finish Plate = K == 0 ? Blued : Field.Shade(.86 + .07 * K);
-        M.Patch(81, 11, [&](int I, int J) {
-            constexpr double Step[] = {.095, .01, -.01, .01, .054, .11, .14, .19, .31, .69, 1.};
-            constexpr double Roll[] = {-3., -1., -.36, .02, .15, .14, -.04, -.1, 0., 0., -.16};
-            const double A = Turn * I / 80.;
+        M.Patch(113, 14, [&](int I, int J) {
+            constexpr double Step[] = {.095, .01, -.01, .01, .054, .11, .14, .19, .31, .41, .53, .69, .86, 1.};
+            constexpr double Roll[] = {-3., -1., -.36, .02, .15, .14, -.04, -.1, 0., 0., 0., 0., -.08, -.16};
+            const double A = Turn * I / 112.;
             const V U = Waist(A + .002, Step[J], Roll[J]) - Waist(A - .002, Step[J], Roll[J]);
-            const int B = FMath::Min(10, J + 1), C = FMath::Max(0, J - 1);
+            const int B = FMath::Min(13, J + 1), C = FMath::Max(0, J - 1);
             const V W = Waist(A, Step[B], Roll[B]) - Waist(A, Step[C], Roll[C]);
             const Finish Dye = J < 3 || J == 7 ? Black : J <= 5 ? Edge : Plate;
             return Mesh::PatchSample{Waist(A, Step[J], Roll[J]), (U ^ W).GetSafeNormal(), Dye};
@@ -583,30 +671,31 @@ void Cuirass(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
         if (Rank >= 2)
             for (int S : {-1, 1})
                 Chase(M, [&](double U, double T, double H) {
-                    return Waist(S * (.04 + .82 * T), .31 + .16 * sin(Pi * T) - S * U * .059, H * .75);
+                    return Waist(S * (.04 + .82 * T), .31 + .16 * sin(Pi * T) - S * U * .059, .11 + H * 1.12);
                 }, Edge);
     }
     auto Breast = [](double A, double T, double Lift) {
         const double Front = FMath::Max(0., cos(A)), S = sin(A);
         const double Vee = 5. * pow(Front, 6.) + 1.8 * cos(2. * A);
-        const double Neck = FMath::SmoothStep(.56, 1.03, T);
+        const double Neck = FMath::SmoothStep(.46, 1.01, T);
         const double Height = 163. - Vee + T * (27. + Vee);
         const double Dome = sin(Pi * (.12 + .86 * T));
         const double Keel = 3.6 * pow(Front, 26.) + .49 * cos(A * 16.) * Front;
-        const double X = 36. + 2.5 * Dome - 17.7 * Neck;
-        const double Y = 30.3 + (2.3 + Keel) * Dome - 16.2 * Neck;
+        const double Flare = 1.48 * (1. - FMath::SmoothStep(.0, .26, T));
+        const double X = 36. + 2.5 * Dome - 17.7 * Neck + Flare;
+        const double Y = 30.3 + (2.3 + Keel) * Dome - 16.2 * Neck + Flare;
         return V(-(X + Lift) * S, 5.4 + (Y + Lift) * cos(A), Height);
     };
-    M.Patch(97, 21, [&](int I, int J) {
-        const double A = Turn * I / 96., T = J / 20.;
+    M.Patch(129, 29, [&](int I, int J) {
+        const double A = Turn * I / 128., T = J / 28.;
         const V U = Breast(A + .001, T, 0.) - Breast(A - .001, T, 0.);
         const V W = Breast(A, T + .001, 0.) - Breast(A, T - .001, 0.);
         return Mesh::PatchSample{Breast(A, T, 0.), (U ^ W).GetSafeNormal(), Field.Shade(.83 + .18 * T)};
     });
-    M.Patch(97, 6, [&](int I, int J) {
+    M.Patch(129, 6, [&](int I, int J) {
         constexpr double Lip[] = {-3.7, -2.2, -.78, .06, .32, .0};
         constexpr double Height[] = {.032, -.014, -.019, .0, .027, .063};
-        const double A = Turn * I / 96.;
+        const double A = Turn * I / 128.;
         const V Start = Breast(A, Height[J], Lip[J]);
         const V U = Breast(A + .001, Height[J], Lip[J]) - Start;
         const int K = FMath::Min(5, J + 1), L = FMath::Max(0, J - 1);
@@ -627,20 +716,21 @@ void Cuirass(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
         {
             auto Leaf = [&](double U, double T, double H) {
                 const double A = S * (.012 + T * (1.12 - .26 * K));
-                const double Height = .21 + K * .075 + .54 * T - .09 * sin(Pi * T) - .047 * U * S;
+                const double Height = .174 + K * .079 + (.47 - K * .031) * T - .078 * sin(Pi * T) - .032 * U * S;
                 return Breast(A, Height, H * 3.);
             };
             Chase(M, Leaf, Divine ? Blued : K == 1 ? Bright : Blued, 28);
             if (Rank > K)
                 Chase(M, [&](double U, double T, double H) {
-                    return Leaf(.18 * U, T, .16 * H + .148 * sin(Pi * T));
+                    const double Crown = (.44 - .31 * FMath::Square(.19 * U)) * (.04 + .96 * sin(Pi * T));
+                    return Leaf(.19 * U, T, Crown + .16 * H);
                 }, Edge, 28);
         }
         if (Rank >= 3)
             for (int I = 0; I < Rank; ++I)
                 Chase(M, [&](double U, double T, double H) {
                     const double A = S * (.04 + .13 * I + .22 * T + .031 * U);
-                    return Breast(A, .51 + I * .068 + .173 * T, H);
+                    return Breast(A, .412 + I * .034 + .132 * T, H);
                 }, Edge);
     }
 }
