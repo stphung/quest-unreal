@@ -327,7 +327,7 @@ void Cloak::Draw(UProceduralMeshComponent *Part) const
 
 // The solved body of this picture, wherever the stage has put it. Everything
 // here is read from the placed parts, so a scene only has to pose the hero.
-void AMeadowHUD::DrapeCloak()
+void AMeadowHUD::DrapeCloak(double Closed)
 {
 #if !UE_BUILD_SHIPPING
     const double Began = FPlatformTime::Seconds();
@@ -336,6 +336,7 @@ void AMeadowHUD::DrapeCloak()
     const auto Joint = [&](const TCHAR *Bone) { return Meadow::To(HeroRig->GetBoneLocationByName(Bone, Space)); };
     const double Girth = FMath::Abs(Hero().SwordArm.X) / 29.;
     Cloth::Wearer Wearer;
+    Wearer.Strap = Cloth::Sling(float(Girth), float(Closed));
     Wearer.Chest = Meadow::To(Body->GetComponentTransform());
     Wearer.Hips = Meadow::To(Legs->GetComponentTransform());
     for (const TCHAR *Side : {TEXT("Lead"), TEXT("Rear")})

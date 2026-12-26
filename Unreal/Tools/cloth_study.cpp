@@ -192,6 +192,31 @@ int main(int Count, char **Words)
     const auto Still = [](float) { return Stance{}; };
     const auto Walk = [](float T) { return Stance{{0, 118.f * T, 0}, 0, .05f, 5.8f * T}; };
 
+    // Catch a loose hem and both scarf ends between the hero and a
+    // slung weapon. Measure in chest space through a complete stride.
+    {
+        Fabric Cape = Cut(true);
+        float Worst = 0;
+        for (int I = 0; I < 150; ++I)
+        {
+            const float T = I / 60.f;
+            Wearer W = Stand(Walk(T));
+            W.Strap = Sling(1, 1);
+            Air Wind;
+            Wind.Seconds = T;
+            if (!I)
+                Cape.Settle(W, Wind);
+            else
+                Cape.Step(1. / 60., W, Wind);
+            for (const Vec &Point : Cape.Points)
+            {
+                const Vec P = W.Chest.In(Point);
+                Worst = std::max(Worst, W.Strap.Inside(P) - P.Y);
+            }
+        }
+        Expect(Worst < .1f, "sling", "cape through a stowed weapon, cm", Worst);
+    }
+
     // Standing in the breeze. It may never rest, in any stretch of four seconds.
     Vec Rest;
     float Lively = 0;

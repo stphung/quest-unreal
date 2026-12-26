@@ -109,11 +109,33 @@ struct Bone
     float R = 0;
 };
 
+// A long weapon rides flat on the outside of the cape. The same
+// diagonal locates the hook and presses the cloth against the back.
+// Beyond the guard and pommel, leave the hem free to catch the wind.
+struct Sling
+{
+    Vec Hook;
+    Vec Axis = Unit({.46f, -.085f, .89f});
+    float Weight;
+    explicit Sling(float Frame = 1, float Closed = 0)
+        : Hook{-16.f * Frame, -29.f - 27.f * Frame, 135.f}, Weight(Closed) {}
+
+    float Inside(Vec P) const
+    {
+        const float Rise = (P.Z - Hook.Z) / Axis.Z;
+        const Vec Center = Hook + Axis * Rise;
+        const float Width = std::max(10.f, 43.f - .72f * std::abs(Rise - 26.f));
+        const float Free = std::max({0.f, std::abs(P.X - Center.X) - Width, -Rise - 73.f});
+        return Center.Y + 14.f - .052f * Free * Free;
+    }
+};
+
 // The body for one picture, in the world.
 struct Wearer
 {
     static constexpr int Most = 10;
     Frame Chest, Hips;
+    Sling Strap;
     Bone Limbs[Most];
     int Count = 0;
     float Floor = -1e4f;
@@ -469,9 +491,18 @@ class Fabric
                 float Limit = std::min(Torso.At(L.X, L.Z), Cover[N]);
                 for (int K = 0; K < Count; ++K)
                     Limit = std::min(Limit, Behind(Limbs[K], L));
-                if (L.Y > Limit - Skin)
+                // The weapon bears on the outer face of the cloth. Let
+                // the body take precedence in a tight bend at the hip.
+                float Back = L.Y;
+                if (Now.Strap.Weight > 0)
                 {
-                    L.Y = Limit - Skin;
+                    // Leave space outside the broad cape for the scarf and hair.
+                    Back += Now.Strap.Weight * std::max(0.f, Now.Strap.Inside(L) + (P.Columns > 1 ? 7.f : 0.f) - L.Y);
+                }
+                Back = std::min(Back, Limit - Skin);
+                if (L.Y != Back)
+                {
+                    L.Y = Back;
                     At = Chest.Out(L);
                 }
                 Vec W = Hips.In(At);

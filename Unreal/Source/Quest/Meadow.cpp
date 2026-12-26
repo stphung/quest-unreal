@@ -1219,6 +1219,7 @@ void AMeadowHUD::Pose()
     const FVector Loose(-42 - 4 * Lag, 11 + 34 * ArmPhase, 97 + 8 * ArmPhase * ArmPhase + 5 * ArmPhase);
     const FVector Carry(-43 - 3 * Lag, 31 + (Heavy ? 8 : 15) * ArmPhase, 107 + 3 * ArmPhase + 4 * ArmPhase * ArmPhase);
     const bool OnBack = Spear || Heavy;
+    const Cloth::Sling Strap(float(FMath::Abs(Limbs.SwordArm.X) / 29.));
     const FVector Hook = OnBack ? FVector(-30, -39, 131) : FVector(-42, -6, 114);
     const double Unarmed = Motion(Holster, .7, 1);
     const double ArcOut = OnBack ? FMath::Square(sin(Holster * UE_DOUBLE_PI)) : 0.;
@@ -1254,7 +1255,12 @@ void AMeadowHUD::Pose()
     if (OnBack && Holster > 0)
     {
         const FVector Axis = Spear ? Meadow::LanceAxis.GetSafeNormal() : FVector::UpVector;
-        const FQuat Stowed = Chest * FQuat::FindBetweenNormals(Axis, FVector(.205, -.40, .92).GetSafeNormal());
+        // Set the flat of the blade against the cloak. A crossguard
+        // stowed edge-on would run straight through it.
+        const FVector Diagonal(Strap.Axis.X, Strap.Axis.Y, Strap.Axis.Z);
+        const FQuat Stowed = Chest * FQuat::FindBetweenNormals(FVector::UpVector, Diagonal.GetSafeNormal())
+                           * FQuat(FVector::UpVector, UE_DOUBLE_PI * .5)
+                           * FQuat::FindBetweenNormals(Axis, FVector::UpVector);
         const FQuat Held = BladeRotation;
         // Holster already eases in and out. Sweep in elevation so the
         // shaft keeps its projected length through the shoulder turn. A
@@ -1315,7 +1321,8 @@ void AMeadowHUD::Pose()
     };
     FitPlate(Shoulder, Arm, Hand, -1);
     const FVector HookPoint =
-        OnBack ? Origin + Chest.RotateVector(FVector(-7, Limbs.Contrapposto ? -44 : -50, 135)) : Base + Limbs.Hand(Hook, true);
+        OnBack ? Origin + Chest.RotateVector(FVector(Strap.Hook.X, Strap.Hook.Y, Strap.Hook.Z))
+               : Base + Limbs.Hand(Hook, true);
     const double Latched = Motion(Holster, .67, .78);
     Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
     Sword->SetVisibility(true);
@@ -1413,7 +1420,7 @@ void AMeadowHUD::Pose()
     // pieces together so a fast downswing cannot expose last frame's palm.
     // DrapeCloak does so once the cape and the hair hang on the placed body.
     WalkRig();
-    DrapeCloak();
+    DrapeCloak(OnBack ? Latched : 0.);
     if (FocusAmount > 0)
     {
         // Center the traveller in the open part of the sheet. Track the
