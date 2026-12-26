@@ -291,6 +291,16 @@ The source check matches the seven slots, ordinary items and god items against t
 
 The in-game models live in [Traveler.cpp](Source/Quest/Traveler.cpp). After changing them or the [slot layout](Source/Quest/Armory.h), close the editor and run `./Unreal/play.sh --build`. The build exports 33 models, renders the 8 × 8 sheet in Blender and imports the texture in a staging project. The [build guide](BUILD.md) covers the cached artwork. Open **C** and move to Equipment. Verify each occupied socket matches its item, the rim indicates rarity, and empty slots retain their original symbols.
 
+### Check the hands
+
+[Hand.h](Source/Quest/Hand.h) holds the bones, the poses and the skin of a hand. It needs no Unreal, so the check bends the game's own hands on any computer.
+
+```sh
+python3 -B Unreal/Tools/check_hands.py
+```
+
+It takes seconds and is part of `make check`. Both heroes go through every pose with bare hands, gloves and mitts, from each pose to each other, and around every shaft they hold. It fails when a finger enters another finger, the palm or the shaft, when a joint bends too far, and when the skin tears, has a hole or loses flesh. Add `--all` to see every measure.
+
 ### Check the cloaks
 
 [Cloth.h](Source/Quest/Cloth.h) moves the cape, the scarf ends and Aspen’s long hair. [Cloak.cpp](Source/Quest/Cloak.cpp) cuts them to fit the outfit and draws them.
