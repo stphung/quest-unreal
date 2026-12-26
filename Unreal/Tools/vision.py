@@ -187,7 +187,9 @@ assert catalog.save_loaded_asset(mat, False)
 mat = material("M_Spray", ue.BlendMode.BLEND_TRANSLUCENT, True)
 g = Graph(mat)
 spray = g.custom("Thrown water", (tools / "spray.ush").read_text(), 1, {
-    "Pigment": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": g.uv(1)}, (("Shade", 3),))
+    "Pigment": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": g.uv(1),
+    "Point": g.node(ue.MaterialExpressionWorldPosition), "Eye": g.node(ue.MaterialExpressionCameraVectorWS),
+    "Origin": vector(g, "Origin", (0., 0., -500., 0.)), "Sun": vector(g, "Sun", (.8, -.35, .45, 0.)), "Light": vector(g, "Light", (.2, .28, .36, 1.))}, (("Shade", 3),))
 soft = g.node(ue.MaterialExpressionDepthFade, fade_distance_default=30.)
 assert edit.connect_material_expressions(spray, "return", soft, "Opacity")
 g.out(spray, "EMISSIVE_COLOR", "Shade")

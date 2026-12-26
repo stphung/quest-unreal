@@ -2351,6 +2351,14 @@ void Lay(UPoseableMeshComponent *Rig, TFunctionRef<FTransform(double)> Path, con
         const double Wave = 1.7 * Time + S * .6;
         Part(Key(TEXT("Barb"), S), 2, 7. * sin(Wave) - 22. * How.Jaw, -S * 5. * sin(Wave * .7), -S * 58. * How.Hang);
         Part(Key(TEXT("BarbTip"), S), 2, 11. * sin(Wave - 1.1), 0., S * 7. * cos(Wave - .8));
+        Part(Key(TEXT("BarbEnd"), S), 2, 15. * sin(Wave - 2.1), 0., S * 9. * cos(Wave - 1.9));
+        // The upper lid slides over the ball, about the line between its corners.
+        if (const int Lid = M.Index(Key(TEXT("Lid"), S)); Lid != INDEX_NONE)
+        {
+            T Pose = M.Frame(Lid);
+            Pose.SetRotation(Turned[2] * FQuat(V(0., cos(.3), sin(.3)), S * 1.04 * How.Lids) * Turned[2].Inverse() * Pose.GetRotation());
+            M.Set(Lid, Pose);
+        }
     }
     M.Publish(Home, How.Size);
 }

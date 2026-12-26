@@ -653,6 +653,13 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
                                           (RestAnkle - PathHeading.RotateVector(RestAnkle)) * Anchor);
             FootTurn = ToLocal * FRotator(0, Heading * (1 - Anchor), 0).Quaternion() * FootRoll;
         }
+        if (Staged.IsSet())
+        {
+            // A step that a scene asks for. The heel leaves the ground first.
+            const FVector &Mark = Lead ? Staged->Lead : Staged->Rear;
+            Local += Mark;
+            FootTurn = FootTurn * FRotator(0, 0, FMath::Min(24., 1.5 * Mark.Z)).Quaternion();
+        }
         const FVector Target = FVector(0, -131, -3) + Local;
 
         // Solve in three dimensions. The hips change yaw, lean and depth
@@ -1105,13 +1112,13 @@ void AMeadowHUD::Pose()
                                                : 19 * Wind - 4.6 * Follow + Tension * (14 + 3 * Tug),
                                     27., Sweep);
     const double Rest = Grip * (1 - Walk);
-    const double Breath = sin(Clock * 1.68);
+    const double Breath = sin(Clock * 1.68) + (Acting ? Staged->Heave : 0.);
     Action.Heel += Rest * (6.5 + 2. * Breath + 5 * Follow - 3 * Tension);
     const double Shift = 6 * Share + 22 * Stooping + (K.Shift + Action.Shift) * (1 - Walk) - 7 * Flinch - 6 * Stagger +
                          Rest * (-3.8 + 1.2 * Breath - .31 * Lift + 6 * Follow);
     // A shorter arm bends lower to set the bucket down and to lift it.
     const FVector Deeper = FVector(-24, 18, -42) * Near * Stooping;
-    const FVector Base = Deeper + FVector(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift,
+    const FVector Base = Deeper + (Acting ? Staged->Weight : FVector::ZeroVector) + FVector(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift,
                        -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger - 40 * Stooping +
                            Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow) - (Acting ? Staged->Crouch : 0.));
 
@@ -1120,13 +1127,13 @@ void AMeadowHUD::Pose()
     const double Tilt = 16 * Share + 6 * Single + 20 * Stooping + FMath::Lerp(FMath::Lerp(K.Lean + Action.Lean, 3.2, Walk), 2.8 - Lift * .54 + Follow * 4, Grip) +
                         .65 * Idle - 7 * Flinch + 12. * Wound + 4. * Stagger + (Acting ? Staged->Lean : 0.);
     const double Twist = -16 * Stooping + 19 * TurnLead * (1 - Share) - 9 * Single + 9 * Glance + FMath::Lerp(
-        FMath::Lerp(K.Twist + 6 * Action.Coil - 10 * Action.Drive, 7. - 10 * Step, Walk), 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip);
+        FMath::Lerp(K.Twist + 6 * Action.Coil - 10 * Action.Drive, 7. - 10 * Step, Walk), 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip) + (Acting ? Staged->Twist : 0.);
     const double ActionWeight = (1 - Walk) * (1 - Grip);
     const FQuat Fold = FRotator(0, 0, Action.Hinge * ActionWeight).Quaternion();
     const FQuat Chest = Fold *
-        FRotator(-14 * Stooping - 8 * Single - Action.Bank * (Poised ? .76 : 1.4) * ActionWeight + 3 * Walk * sin(Cycle) + Rest * (3 + .7 * Breath - 4 * Wind), Twist + Action.Ribs * ActionWeight, Tilt).Quaternion();
-    const FQuat Hips = FRotator(ActionWeight * Action.Bank + 2 * Walk * sin(Cycle),
-                                -9 * Stooping + ActionWeight * Action.Yaw + 6 * Walk * Step + 6 * Flinch + Rest * (5. - 9. * Wind + 4. * Follow),
+        FRotator(-14 * Stooping - 8 * Single - Action.Bank * (Poised ? .76 : 1.4) * ActionWeight + 3 * Walk * sin(Cycle) + Rest * (3 + .7 * Breath - 4 * Wind) + (Acting ? Staged->Bank : 0.), Twist + Action.Ribs * ActionWeight, Tilt).Quaternion();
+    const FQuat Hips = FRotator(ActionWeight * Action.Bank + 2 * Walk * sin(Cycle) + (Acting ? .4 * Staged->Bank : 0.),
+                                -9 * Stooping + ActionWeight * Action.Yaw + 6 * Walk * Step + 6 * Flinch + Rest * (5. - 9. * Wind + 4. * Follow) + (Acting ? .45 * Staged->Twist : 0.),
                                 .56 * ActionWeight * Action.Lean - 3 * Flinch)
                            .Quaternion();
     const auto Space = EBoneSpaces::WorldSpace;
@@ -1212,7 +1219,8 @@ void AMeadowHUD::Pose()
     // landed blow, the rod in its socket and the pail stay where they are.
     FVector Target = FMath::Lerp(K.Hilt + FVector(0, -6 * Flinch, 1.7 * Idle * (1 - Bind) + 4 * Flinch), Limbs.Hand(TravelHand, true), FMath::Max(Carrying, Unarmed));
     Target = FMath::Lerp(Target, Limbs.Hand(FVector(-42, 38 + 8 * Pendulum, 98 + 3 * Step), true), Wound);
-    const FVector RodHand(-24 - 5 * Wind - 12 * Sweep, 54 - .87 * Lift + 6 * Follow, 128 + .94 * Lift + 1.7 * Breath);
+    const FVector RodHand = FVector(-24 - 5 * Wind - 12 * Sweep, 54 - .87 * Lift + 6 * Follow, 128 + .94 * Lift + 1.7 * Breath) +
+                            (Fighting ? Staged->Hands : FVector::ZeroVector);
     Target = FMath::Lerp(Target, FMath::Lerp(Dock - Base, Limbs.Hand(RodHand, true), TakeRod), Grip);
     // Carry the bucket outboard of the leading boot. The palm meets the
     // moving handle before it bears weight in either direction.
@@ -1277,7 +1285,7 @@ void AMeadowHUD::Pose()
     }
     const double RodAngle =
         65 - Lift * 1.83 + .75 * Breath - (Retrieving ? 0 : 17 * (1 - Motion(Travel, .82, .95)));
-    const auto RodRotation = FQuat::Slerp(Meadow::DockAngle, FRotator(0, -6 + 21 * Sweep, RodAngle).Quaternion(), TakeRod);
+    const auto RodRotation = FQuat::Slerp(Meadow::DockAngle, FRotator(0, -6 + 21 * Sweep + (Fighting ? Staged->Swing : 0.), RodAngle).Quaternion(), TakeRod);
     FQuat RightWrist = FQuat::Slerp(BladeRotation, FRotator(0, 0, 78 - 22 * Step).Quaternion(), Unarmed);
     RightWrist = FQuat::Slerp(RightWrist, RodRotation, Grip);
     RightWrist = FQuat::Slerp(RightWrist, FRotator(0, -90, 90).Quaternion(), Bucket.Weight);
@@ -1334,6 +1342,9 @@ void AMeadowHUD::Pose()
     Free = FMath::Lerp(Free, Origin + Chest.RotateVector(FVector(12, 35, 131)), Wound);
     Free = FMath::Lerp(Free, Guide, Support);
     Free = FMath::Lerp(Free, Hand + RodRotation.GetUpVector() * 23, Grip);
+    // The left hand follows the handle of the reel around.
+    if (Fighting && Staged->Reeling > 0.)
+        Free = FMath::Lerp(Free, Hand + RodRotation.RotateVector(Meadow::ReelHandle(Staged->Crank)), Staged->Reeling);
     Free = FMath::Lerp(Free, Base + FVector(44, -19, 102), Stooping);
     // Start the free hand outside the hip as the hero straightens.
     // Sweep around the belt instead of reaching straight through the

@@ -273,7 +273,6 @@ void AMeadowHUD::RaiseFilm()
                                    : Paint == Set::EPaint::Glow  ? Haze.Get()
                                    : Paint == Set::EPaint::Shade ? ContactShade.Get()
                                    : Paint == Set::EPaint::Smoke ? SmokeSurface.Get()
-                                   : Paint == Set::EPaint::Spray ? SpraySurface.Get()
                                                                  : Surface.Get();
         // Rays that look for bounced light have no use for these, and a sea that
         // moves would be sorted for them again in every picture.
@@ -283,6 +282,7 @@ void AMeadowHUD::RaiseFilm()
         if (Paint == Set::EPaint::Heaven)
             AirVeil->SetFogCutoffDistance(Cinema::SkyRadius * .9);
         UMaterialInterface *Driven = Paint == Set::EPaint::Vision   ? VisionSurface.Get()
+                                     : Paint == Set::EPaint::Spray  ? SpraySurface.Get()
                                      : Paint == Set::EPaint::Trail  ? TrailSurface.Get()
                                      : Paint == Set::EPaint::Flame  ? FlameSurface.Get()
                                      : Paint == Set::EPaint::Water  ? SeaSurface.Get()
@@ -321,6 +321,8 @@ void AMeadowHUD::RaiseFilm()
         Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Rig->SetLightingChannels(true, true, false);
         Rig->SetCastShadow(true);
+        // It is laid along a path, and then lies far outside the box it rests in.
+        Rig->SetBoundsScale(3.f);
         Rig->RegisterComponent();
         if (auto *Figure = LoadObject<USkeletalMesh>(nullptr, Asset))
         {

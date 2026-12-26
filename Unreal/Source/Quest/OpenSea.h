@@ -69,6 +69,35 @@ inline const V Lantern(236., -46., 176.);
 void Build(Mesh &Wood, Mesh &Glow);
 } // namespace Skiff
 
+// Thrown water is seen through other thrown water. All of it is gathered here,
+// and then drawn from the farthest to the nearest.
+class Spume
+{
+  public:
+    enum class EKind : uint8
+    {
+        Mist,
+        Drops,
+        Wall
+    };
+    // Late runs from zero to one and tells one card from the next.
+    void Card(EKind Kind, V P, V U, V W, FLinearColor Light, float Body, double Late);
+    void Wall(const V (&P)[4], const FVector2D (&Coord)[4], const float (&Body)[4], FLinearColor Light, double Late);
+    void Fill(Mesh &M, V Eye);
+
+  private:
+    struct Leaf
+    {
+        V P[4];
+        FVector2D Coord[4];
+        float Body[4];
+        FLinearColor Light;
+        float Key;
+        double Far;
+    };
+    TArray<Leaf> Leaves;
+};
+
 // Water that was thrown. Every drop flies from where it started, so the same
 // moment always gives the same picture.
 struct Spout
@@ -78,9 +107,22 @@ struct Spout
     double Wide, Wild;       // Around the start, and how far drops leave the way.
     double Size, Life;       // Of a drop at the end, and how long it is seen.
     int Count, Seed;
-    double Fall = 981.;
+    double Fine = .4;        // How much of it is mist.
+    double Hollow = 0.;      // From zero for a jet to one for a ring.
 };
-void Throw(Mesh &M, const Spout &S, double T, V Eye, FLinearColor Light);
+void Throw(Spume &M, const Spout &S, double T, V Eye, FLinearColor Light);
+// The wall of water that stands up around something large as it goes through
+// the surface. It starts whole, tears at its upper edge and falls outward.
+struct Crown
+{
+    V From, Way;        // The middle at the surface, and a speed that all of it shares.
+    double At, Until;   // While it is pushed up.
+    double Wide, Out, Rise; // Radius in cm, and speeds outward and upward in cm/s.
+    int Seed;
+    V Along = V(1., 0., 0.); // The long way of an opening that is not round.
+    double Long = 1.;        // And how many times longer it is.
+};
+void Raise(Spume &M, const Crown &C, double T, V Eye, FLinearColor Light);
 // Rain around the camera, falling with the wind.
 void Pour(Mesh &M, double T, V Eye, V Look, V Wind, int Count, FLinearColor Light);
 } // namespace Cinema

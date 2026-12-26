@@ -324,37 +324,109 @@ void Build(Mesh &M, Mesh &Glow)
 }
 } // namespace Skiff
 
-void Throw(Mesh &M, const Spout &S, double T, V Eye, FLinearColor Light)
+void Spume::Card(EKind Kind, V P, V U, V W, FLinearColor Light, float Body, double Late)
 {
-    if (T < S.At || T > S.Until + S.Life)
+    Leaves.Add({{P - U - W, P + U - W, P - U + W, P + U + W},
+                {FVector2D(-1., -1.), FVector2D(1., -1.), FVector2D(-1., 1.), FVector2D(1., 1.)},
+                {Body, Body, Body, Body}, Light, float(16. * double(uint8(Kind)) + 15.9 * Late), 0.});
+}
+void Spume::Wall(const V (&P)[4], const FVector2D (&Coord)[4], const float (&Body)[4], FLinearColor Light, double Late)
+{
+    Leaves.Add({{P[0], P[1], P[2], P[3]}, {Coord[0], Coord[1], Coord[2], Coord[3]}, {Body[0], Body[1], Body[2], Body[3]},
+                Light, float(16. * double(uint8(EKind::Wall)) + 15.9 * Late), 0.});
+}
+void Spume::Fill(Mesh &M, V Eye)
+{
+    TArray<TPair<double, int32>> Order;
+    Order.Reserve(Leaves.Num());
+    for (int32 I = 0; I < Leaves.Num(); ++I)
+        Order.Emplace(((Leaves[I].P[0] + Leaves[I].P[3]) * .5 - Eye).SizeSquared(), I);
+    Order.Sort([](const auto &A, const auto &B) { return A.Key > B.Key; });
+    for (const auto &[Far, I] : Order)
+        M.Veil(Leaves[I].P, Leaves[I].Coord, Leaves[I].Body, Leaves[I].Light, Leaves[I].Key);
+}
+
+void Throw(Spume &M, const Spout &S, double T, V Eye, FLinearColor Light)
+{
+    if (T < S.At || T > S.Until + S.Life * 1.6)
         return;
     FRandomStream Pick(S.Seed);
     for (int I = 0; I < S.Count; ++I)
     {
         const double Born = FMath::Lerp(S.At, S.Until, FMath::Pow(Pick.FRand(), 1.4f));
-        const double A = Pick.FRand() * Tau, R = FMath::Sqrt(Pick.FRand()), Tall = Pick.FRandRange(.35f, 1.12f), Late = Pick.FRand(), Kind = Pick.FRand();
-        const double Life = S.Life * Pick.FRandRange(.55f, 1.f), Age = T - Born;
+        const double A = Pick.FRand() * Tau, R = FMath::Lerp(S.Hollow, 1., FMath::Sqrt(Pick.FRand())), Tall = Pick.FRandRange(.3f, 1.1f), Late = Pick.FRand(), Kind = Pick.FRand();
+        const bool Mist = Kind < S.Fine;
+        const double Life = S.Life * Pick.FRandRange(.55f, 1.f) * (Mist ? 1.6 : 1.), Age = T - Born;
         const V Spill(Pick.FRandRange(-1.f, 1.f), Pick.FRandRange(-1.f, 1.f), Pick.FRandRange(-.5f, .8f));
         if (Age <= 0. || Age >= Life)
             continue;
         const V Out(cos(A), sin(A), 0.);
-        // Air holds back the small drops. They end as mist.
-        const double Fine = Kind > .45 ? 1.9 : .5, Slowed = (1. - exp(-Fine * Age)) / Fine;
+        // Air holds back what is fine. It hangs and drifts while the rest falls.
+        const double Held = Mist ? 2.6 : .45, Slowed = (1. - exp(-Held * Age)) / Held, Weight = Mist ? 60. : 981.;
         const V Speed = S.Way * Tall + Out * (S.Wild * R) + Spill * (S.Wild * .3);
-        const V P = S.From + Out * (S.Wide * R) + Speed * Slowed - V::UpVector * (.5 * S.Fall * Age * Age / (1. + .55 * Fine * Age));
-        const V Now = Speed * exp(-Fine * Age) - V::UpVector * (S.Fall * Age / (1. + Fine * Age));
+        const V P = S.From + Out * (S.Wide * R) + Speed * Slowed - V::UpVector * (.5 * Weight * Age * Age / (1. + .5 * Held * Age));
+        const V Now = Speed * exp(-Held * Age) - V::UpVector * (Weight * Age / (1. + Held * Age));
         const V Sight = (P - Eye).GetSafeNormal();
         V Long = V::VectorPlaneProject(Now, Sight);
         const double Pace = Long.Size();
-        Long = Pace > 1. ? Long / Pace : V::VectorPlaneProject(V::UpVector, Sight).GetSafeNormal();
-        const double U = Age / Life, Grow = S.Size * (Kind > .45 ? .34 + 1.5 * U : .2 + .55 * U) * (.7 + .6 * Late);
-        const double Stretch = 1. + (Kind > .45 ? .35 : 1.) * FMath::Min(1., Pace / 900.);
-        // Do not fill the picture when a drop passes the lens.
+        Long = !Mist && Pace > 1. ? Long / Pace : V::VectorPlaneProject(V::UpVector, Sight).GetSafeNormal();
+        const double U = Age / Life, Grow = S.Size * (Mist ? .6 + 1.5 * FMath::Sqrt(U) : .4 + .6 * U) * (.7 + .6 * Late);
+        const double Stretch = Mist ? 1. : 1.1 + .9 * FMath::Min(1., Pace / 1100.);
+        // Do not fill the picture when some of it passes the lens.
         const double Clear = FMath::SmoothStep(150., 600., (P - Eye).Size());
-        const float Left = float(FMath::Min(1., Age * 9.) * (1. - U * U) * (Kind > .45 ? .82 : 1.) * Clear);
+        const float Left = float(FMath::Min(1., Age * (Mist ? 5. : 12.)) * (1. - U * U) * (Mist ? .5 * (1. - .5 * U) : 1.) * Clear);
         if (Left > .02f)
-            M.Puff(P, (Long ^ Sight) * Grow, Long * (Grow * Stretch), Light * float((.5 + .55 * Late) * (.72 + .5 * FMath::Clamp((P.Z - S.From.Z) / 900., 0., 1.))), Left, float(Late * 7.));
+            M.Card(Mist ? Spume::EKind::Mist : Spume::EKind::Drops, P, (Long ^ Sight) * Grow, Long * (Grow * Stretch), Light * float(.8 + .3 * Late), Left, Late);
     }
+}
+
+void Raise(Spume &M, const Crown &C, double T, V Eye, FLinearColor Light)
+{
+    constexpr int Round = 60, High = 22;
+    constexpr double Life = 1.35;
+    if (T <= C.At || T > C.Until + Life)
+        return;
+    const V Side = V::CrossProduct(V::UpVector, C.Along).GetSafeNormal();
+    // Uneven around, but closed.
+    const auto Rough = [&](double A, double Way) {
+        const double P = C.Seed * 1.7;
+        return .5 + .22 * sin(3. * A + P) + .15 * sin(7. * A - 2. * P + Way) + .08 * sin(13. * A + 3. * P - Way);
+    };
+    struct Point
+    {
+        V P;
+        FVector2D Coord;
+        float Body;
+    };
+    TArray<Point> Grid;
+    Grid.SetNum((Round + 1) * (High + 1));
+    // The first water thrown is the upper edge, and the last is at the foot.
+    const double Last = FMath::Min(T, C.Until), Length = FMath::Max(.05, C.Until - C.At);
+    for (int J = 0; J <= High; ++J)
+        for (int I = 0; I <= Round; ++I)
+        {
+            const double A = Tau * I / Round, V0 = double(J) / High, Born = FMath::Lerp(C.At, Last, V0), Age = T - Born, Spent = (Born - C.At) / Length;
+            const double Jag = Rough(A, 5. * Spent), Push = (1. - .62 * Spent) * (.62 + .62 * Jag);
+            const V Dir = C.Along * (cos(A) * C.Long) + Side * sin(A);
+            const double Slowed = (1. - exp(-.5 * Age)) / .5;
+            const V Go = C.Way * Push + Dir * (C.Out * (.55 + .75 * Rough(A + 1., 0.)) * (1. - .35 * Spent)) + V::UpVector * (C.Rise * Push);
+            Point &Q = Grid[J * (Round + 1) + I];
+            Q.P = C.From + Dir * C.Wide + Go * Slowed - V::UpVector * (490.5 * Age * Age / (1. + .16 * Age));
+            // The pattern travels with the water.
+            Q.Coord = FVector2D(A * C.Wide * (.5 + .5 * C.Long) * .01, Born * C.Rise * .0062);
+            // It thins as it spreads, and most of all at the edge.
+            const double Thin = FMath::Clamp(1. - Age / (Life * (.55 + .5 * Jag)), 0., 1.);
+            Q.Body = float(Thin * FMath::SmoothStep(-.02, .3, V0 + .10 * Jag) * FMath::SmoothStep(-140., 30., Q.P.Z - C.From.Z + 60.) * FMath::Min(1., (T - C.At) * 12.) * FMath::SmoothStep(150., 500., (Q.P - Eye).Size()));
+        }
+    for (int J = 0; J < High; ++J)
+        for (int I = 0; I < Round; ++I)
+        {
+            const Point *Q[4] = {&Grid[J * (Round + 1) + I], &Grid[J * (Round + 1) + I + 1], &Grid[(J + 1) * (Round + 1) + I], &Grid[(J + 1) * (Round + 1) + I + 1]};
+            if (Q[0]->Body + Q[1]->Body + Q[2]->Body + Q[3]->Body < .04f)
+                continue;
+            M.Wall({Q[0]->P, Q[1]->P, Q[2]->P, Q[3]->P}, {Q[0]->Coord, Q[1]->Coord, Q[2]->Coord, Q[3]->Coord},
+                   {Q[0]->Body, Q[1]->Body, Q[2]->Body, Q[3]->Body}, Light, FMath::Frac(C.Seed * .137));
+        }
 }
 
 void Pour(Mesh &M, double T, V Eye, V Look, V Wind, int Count, FLinearColor Light)

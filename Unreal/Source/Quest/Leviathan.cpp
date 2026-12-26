@@ -272,7 +272,7 @@ struct Water
             const V P = Point(U), Going = Point(U + .02) - P;
             const V Long = V::VectorPlaneProject(Going, Sight).GetSafeNormal();
             const double Drop = (6. + 27. * U) * (.5 + .9 * Late) * (.55 + .45 * FMath::Min(1., Leap + Torn * .4));
-            M.Puff(P, (Long ^ Sight) * Drop, Long * (Drop * 1.5), Light * float(.6 + .5 * Late), float(FMath::Min(1., U * 12.) * (1. - U * U) * FMath::Min(1., .25 + Torn)), float(Late * 9.));
+            M.Puff(P, (Long ^ Sight) * Drop, Long * (Drop * 1.5), Light * float(.6 + .5 * Late), float(FMath::Min(1., U * 12.) * (1. - U * U) * FMath::Min(1., .25 + Torn)), float(Late * 9. + (I % 3 ? 16. : 0.)));
         }
     }
 };

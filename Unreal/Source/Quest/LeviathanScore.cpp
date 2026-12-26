@@ -83,11 +83,13 @@ void StormScore(TArray<int16> &Out, double Seconds, const StormCues &Cue)
     }
     S.Growl(Cue.Under + .5, Cue.Fall - .1, 58., 42., .36, 3);
     // The fall, and the line snaps tight.
-    S.Drum(Cue.Fall, 1.05, 31.);
-    S.Drum(Cue.Fall + .07, .6, 45.);
-    S.Wind(Cue.Fall - .05, Cue.Fall + 3., 60., 4200., [&](double T) { return .74 * exp(-FMath::Max(0., T - Cue.Fall) * 1.1) * Ease(T, Cue.Fall - .05, Cue.Fall + .08); }, -.2, .4, 63);
-    S.Harp(38, Cue.Fall + .95, .3);
-    S.Harp(39, Cue.Fall + .95, .2);
+    const double Land = Cue.Fall + .27;
+    S.Drum(Land, .7, 38.);
+    S.Drum(Land + .36, 1.05, 31.);
+    S.Drum(Land + .43, .6, 45.);
+    S.Wind(Land - .05, Land + 3.2, 60., 4200., [&](double T) { return .74 * exp(-FMath::Max(0., T - Land - .4) * 1.1) * (.55 * Ease(T, Land - .05, Land + .08) + .45 * Ease(T, Land + .3, Land + .45)); }, -.2, .4, 63);
+    S.Harp(38, Cue.Fall + 1.13, .3);
+    S.Harp(39, Cue.Fall + 1.13, .2);
 
     // The last haul.
     Beat(Cue.Haul - .8, Cue.Yield + .6, .4, .4);

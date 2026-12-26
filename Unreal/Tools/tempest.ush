@@ -55,6 +55,10 @@ float close = saturate(dot(look, normalize(Bolt.xyz + .0001)));
 float burst = pow(close, 26.) * 1.5 + pow(close, 5.) * .34 + .05;
 storm += Power * float3(.52, .68, 1.) * burst * (.18 + 1.25 * pow(saturate(1.15 - thick), 2.2)) * (.55 + .7 * relief);
 
+// Rain and spray hide the line where the sky meets the sea.
+float bands = .75 + .5 * vapor.soft(float2(atan2(look.y, look.x) * 5., 1.7 + Seconds * .05));
+storm = lerp(storm, float3(.055, .08, .1) * (1. + 1.5 * Power) * bands, saturate(1.15 * exp(-up * 26.)));
+
 // The sky after it. Clouds have an edge on the side of the sun.
 float3 dawn = lerp(float3(.86, .50, .26), float3(.10, .20, .36), smoothstep(0., .42, up));
 dawn = lerp(dawn, float3(.055, .10, .23), smoothstep(.3, 1., up));

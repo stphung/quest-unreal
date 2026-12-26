@@ -58,6 +58,14 @@ struct Actor
     // Crank turns the reel, in radians. The line runs to a place on the set.
     double Rod = 0., Strain = 0., Haul = 0., Crank = 0., Slack = 0.;
     V Line = V::ZeroVector;
+    double Swing = 0., Reeling = 0.; // The rod to the right in degrees, and the left hand on the reel.
+    // How the body gives, fights and keeps its balance. Centimeters and degrees
+    // as the hero sees them: X toward the left hand, Y ahead and Z up.
+    V Weight = V::ZeroVector;                        // The hips, away from their usual place.
+    V Lead = V::ZeroVector, Rear = V::ZeroVector;    // Each boot, away from its usual mark.
+    V Hands = V::ZeroVector;                         // Both hands with the rod.
+    double Twist = 0., Bank = 0.;                    // The shoulders to the right, and over to the right.
+    double Heave = 0.;                               // Hard breath, on top of the usual.
     FQuat Facing() const { return Deck.Quaternion() * FRotator(0., Heading - 90., 0.).Quaternion(); }
 };
 

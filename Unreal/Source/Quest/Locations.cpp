@@ -812,6 +812,11 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
     }
 }
 
+V ReelHandle(double Crank)
+{
+    return Front * 15 - Up * 12 + Right * (cos(Crank) * 8) + Up * (sin(Crank) * 8);
+}
+
 V Rod(Mesh &M, double Load, double Crank)
 {
     // Keep the handle rigid in the palms. Bend the rest of the blank with
