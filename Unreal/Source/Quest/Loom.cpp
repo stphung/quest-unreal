@@ -132,6 +132,11 @@ void Filament(Board &B, P O, int Id, double R, C Ink)
     }
 }
 
+P Socket(int I, int Count)
+{
+    return {482. + 574. * I / FMath::Max(1, Count - 1), 108.};
+}
+
 void LoomScene(Board &B)
 {
     B.Fade(0, 0, 1600, 900, Dye(0x142238, .978), Dye(0x070d19, .99));
@@ -208,7 +213,8 @@ void LoomScene(Board &B)
         B.Text(FString::Printf(TEXT("%.0fx"), B.N(TEXT("warp"))), 1024, 57, 19, Sea, true);
     for (int I = 0; I < Count; I++)
     {
-        double X = 482 + (574. * I / FMath::Max(Count - 1, 1)), Y = 108;
+        const P At = Socket(I, Count);
+        const double X = At.X, Y = At.Y;
         const bool Done = B.L(TEXT("trail"))[I]->AsBool();
         if (I > 0)
             B.Line(X - 21, Y, X, Y, Done ? Gilt : String, 2);
@@ -276,6 +282,71 @@ Strand ThreadPath(const View &E, const TMap<int, P> &At)
     return Path;
 }
 
+// Watch the completed sockets on the page. The graph can already show
+// the next recipe, and a full gauge alone doesn't mean it was woven.
+void Woven(Board &B)
+{
+    auto &Seen = B.History;
+    const auto &Trail = B.L(TEXT("trail"));
+    if (Seen.PreviousBoard != Seen.Last)
+    {
+        if (Seen.PreviousBoard)
+        {
+            const auto &Old = Seen.PreviousBoard->GetArrayField(TEXT("trail"));
+            for (int I = FMath::Min(Old.Num(), Trail.Num()) - 1; I >= 0; --I)
+                if (!Old[I]->AsBool() && Trail[I]->AsBool())
+                {
+                    Seen.Pulse = B.Now;
+                    Seen.Gain = I;
+                    break;
+                }
+        }
+        Seen.PreviousBoard = Seen.Last;
+    }
+    const double Age = B.Now - Seen.Pulse;
+    if (B.Idle == 0. || Age >= 1.76 || !Trail.IsValidIndex(Seen.Gain) || !Trail[Seen.Gain]->AsBool()) return;
+
+    // Three fibres wind together as they leave the loom and settle in
+    // the finished socket. Paint below the controls and their readings.
+    const P End = Socket(Seen.Gain, Trail.Num());
+    const double Draw = Smooth(Age / 1.14);
+    const double Fade = 1. - Smooth((Age - .84) / .48);
+    for (const auto &Item : B.L(TEXT("nodes")))
+    {
+        const auto V = Item->AsObject();
+        if (V->GetStringField(TEXT("kind")) != TEXT("pattern")) continue;
+        const P Start = Location(V);
+        const P Across = (End - Start).GetSafeNormal();
+        const P Normal(-Across.Y, Across.X);
+        for (int J = 0; J < 3; ++J)
+        {
+            const C Ink = J == 0 ? Silk : J == 1 ? Sea : Ivory;
+            auto Point = [&](double U) {
+                const double Bow = sin(U * Tau * .5);
+                const double Twist = sin(U * Tau * 3. + J * Tau / 3. - Age * 6.);
+                return FMath::Lerp(Start, End, U) + Normal * (Bow * (33. + 16. * Twist));
+            };
+            const double From = Smooth((Age - .48) / .88);
+            P Last = Point(From);
+            for (int I = 1; I <= 42; ++I)
+            {
+                const double F = I / 42.;
+                const P Next = Point(FMath::Lerp(From, Draw, F));
+                B.Stroke(Last, Next, A(Ink, F * Fade * .18), 8.);
+                B.Stroke(Last, Next, A(Ink, F * Fade), 2.6);
+                Last = Next;
+            }
+            B.Light(Last, 26., 25., A(Ink, Fade * .35));
+            B.Star(Last, 7. * Fade, Ink);
+        }
+        break;
+    }
+    const double Lit = Smooth((Age - .84) / .26) * (1. - Smooth((Age - 1.17) / .59));
+    B.Light(End, 63., 36., A(Silk, .55 * Lit));
+    B.Ring(End, 8. + 18. * Smooth((Age - 1.) / .72), A(Silk, .84 * Lit), 1.6);
+    B.Star(End, 19. * Lit, Ivory);
+}
+
 void Threads(Board &B)
 {
     TMap<int, P> At;
@@ -334,6 +405,7 @@ void Threads(Board &B)
             Lay(Curve.Slide(.51), Caption);
         }
     }
+    Woven(B);
     for (auto &Pair : Labels)
     {
         P Q = Pair.Key;
