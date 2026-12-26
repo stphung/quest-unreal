@@ -13,7 +13,7 @@ A skipped check is never a pass. --strict turns it into a failure.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 from hashlib import sha256
@@ -21,6 +21,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -29,6 +30,7 @@ import threading
 import time
 from typing import Callable, Optional
 
+import bridge
 import check_syntax
 from editor_log import has_presentation_error
 
@@ -66,6 +68,12 @@ def cargo(verb, *args):
     # even if Cargo has a global target directory.
     return ("cargo", verb, "--locked", "--manifest-path", "Unreal/Bridge/Cargo.toml",
             "--target-dir", "Unreal/Bridge/target", *args)
+
+
+def session(profile):
+    # The prerequisite just built this library. A second Cargo call would wait
+    # behind unrelated clippy and test builds holding the target directory lock.
+    return tool("check_session.py", "--library", str(bridge.CRATE / "target" / profile / bridge.LIBRARY))
 
 
 # The only list of checks. To add one, add an entry here.
@@ -122,14 +130,14 @@ CHECKS = (
           needs=("rust", "questcore"), expect=r"refused in a release"),
     Check("library", "core", cargo("build"),
           "The debug library builds.", "Fix the first compiler error.", needs=("rust", "questcore")),
-    Check("session", "core", tool("check_session.py"),
+    Check("session", "core", session("debug"),
           "The built library saves, resumes and imports a roster through its C interface.",
           "Run python3 -B Unreal/Tools/check_session.py and read the failed assertion.",
           after=("library",), expect=r"return to local heroes passed"),
     Check("release", "engine", cargo("build", "--release"),
           "The library players load builds.", "Fix the first compiler error.",
           needs=("rust", "questcore"), heavy=True),
-    Check("session-release", "engine", tool("check_session.py", "--release"),
+    Check("session-release", "engine", session("release"),
           "The release library passes the same session. Arithmetic overflow differs from debug.",
           "Run python3 -B Unreal/Tools/check_session.py --release and read the failed assertion.",
           after=("release",), expect=r"return to local heroes passed"),
@@ -185,6 +193,8 @@ def child_environment(home):
         env[name] = env.get(name) or str(Path.home() / folder)
     env.update(HOME=str(home), QUEST_DIR=str(home / "Quest"), QUEST_CLI_DIR=str(home / "Terminal"),
                CARGO_TERM_COLOR="never")
+    if os.name == "nt":
+        env["USERPROFILE"] = str(home)  # Path.home() on Windows ignores HOME.
     return env
 
 
@@ -194,6 +204,29 @@ def git(*args, **env):
 
 
 # Tools
+
+def windows_tools():
+    """Set defaults for this run only. Git and Visual Studio keep these tools off PATH."""
+    os.environ["PYTHONUTF8"] = "1"
+    git_exe = shutil.which("git")
+    if git_exe:
+        # Prefer Git Bash to the Windows launcher for WSL.
+        folder = Path(git_exe).parent.parent / "bin"
+        if (folder / "bash.exe").is_file():
+            os.environ["PATH"] = str(folder) + os.pathsep + os.environ["PATH"]
+    if "CXX" in os.environ or shutil.which("c++"):
+        return
+    clang = shutil.which("clang++")
+    if not clang:
+        programs = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
+        locate = programs / "Microsoft Visual Studio/Installer/vswhere.exe"
+        if locate.is_file():
+            result = subprocess.run([locate, "-products", "*", "-find", r"VC\Tools\Llvm\x64\bin\clang++.exe",
+                                     "-utf8"], stdout=subprocess.PIPE, encoding="utf-8")
+            clang = next((p for p in result.stdout.splitlines() if Path(p).is_file()), None)
+    if clang:
+        os.environ["CXX"] = clang
+
 
 def answer(*command):
     """The first line a tool prints about itself, or None if it is missing or broken."""
@@ -234,7 +267,9 @@ TOOLS: dict[str, tuple[Callable[[], Optional[str]], str]] = {
     "git": (lambda: answer("git", "--version"), "Run xcode-select --install."),
     "python": (lambda: sys.version.split()[0] if sys.version_info >= check_syntax.OLDEST else None,
                "Install Python 3.9 or newer."),
-    "compiler": (lambda: answer(os.environ.get("CXX", "c++"), "--version"), "Run xcode-select --install."),
+    "compiler": (lambda: answer(os.environ.get("CXX", "c++"), "--version"),
+                 "Install Visual Studio's C++ Clang tools or set CXX to clang++." if os.name == "nt"
+                 else "Run xcode-select --install."),
     "javascript": (lambda: (check_syntax.javascript() or [None])[0], "Use macOS, or install Node.js."),
     "questcore": (lambda: file(REPO / "QuestCore/src/lib.rs"), "Run make setup."),
     "rust": (rust, "Install rustup from https://rustup.rs, then run rustup toolchain install in this "
@@ -295,6 +330,14 @@ slots = threading.Semaphore(4)
 
 
 def stop(process):
+    if os.name == "nt":
+        if process.poll() is None:
+            # Popen.kill() alone would leave Cargo, rustc or a test child running.
+            result = subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if result.returncode and process.poll() is None:
+                process.kill()
+        return
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
@@ -308,9 +351,10 @@ def execute(check, log):
         home = Path(folder)
         with log.open("w") as stream:
             # Its own group, so that a timeout also ends what the command started.
+            group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+                     else {"start_new_session": True})
             process = subprocess.Popen(check.command, cwd=REPO, env=child_environment(home), stdout=stream,
-                                       stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                       start_new_session=True)
+                                       stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **group)
             running.add(process)
             if interrupted.is_set():
                 stop(process)
@@ -325,7 +369,7 @@ def execute(check, log):
                 running.discard(process)
         if (home / ".quest").exists():
             problems.append("it wrote to ~/.quest")
-    text = log.read_text(errors="replace")
+    text = log.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     found = re.search(check.expect, text)
     # After an ordinary failure this would only repeat it.
@@ -362,7 +406,7 @@ def run(check, earlier):
     if problems:
         return Result(check.name, FAIL, ", ".join(problems), seconds, tail)
     # A check that ran but had to leave something out says so on its own line.
-    left_out = re.findall(r"^NOT CHECKED: (.+)", log.read_text(errors="replace"), re.M)
+    left_out = re.findall(r"^NOT CHECKED: (.+)", log.read_text(encoding="utf-8", errors="replace"), re.M)
     if left_out:
         return Result(check.name, SKIP, "; ".join(left_out), seconds)
     return Result(check.name, PASS, detail, seconds)
@@ -379,7 +423,11 @@ def verify(label, checks, strict=False, as_json=False):
             for check in checks:
                 futures[check.name] = pool.submit(run, check, [futures[n] for n in check.after])
             for check in checks:
-                result = futures[check.name].result()
+                future = futures[check.name]
+                # Older Windows Python cannot interrupt an indefinite lock wait.
+                while os.name == "nt" and not future.done():
+                    wait([future], timeout=0.2)
+                result = future.result()
                 results.append(result)
                 if not as_json:
                     show(check, result)
@@ -580,6 +628,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if os.name == "nt":
+        windows_tools()
     # An agent's time limit sends this instead of Ctrl-C. End the children too.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:

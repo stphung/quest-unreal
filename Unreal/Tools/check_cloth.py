@@ -6,6 +6,7 @@ walking, turning, strikes, pauses and jumps. Also holds its wind against the
 breeze that bends the grass, so that both feel the same gust.
 """
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -28,7 +29,7 @@ def grass(source, x, y, z, seconds):
 
 
 def main():
-    compiler = shutil.which("c++") or sys.exit("No C++ compiler. On a Mac, run xcode-select --install.")
+    compiler = shutil.which(os.environ.get("CXX", "c++")) or sys.exit("No C++ compiler. Set CXX or install c++.")
     with TemporaryDirectory(prefix="quest-cloth-") as folder:
         study = Path(folder) / "cloth_study"
         subprocess.run([compiler, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",

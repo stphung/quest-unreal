@@ -69,9 +69,10 @@ def files(folder):
 def revision(repo, rev):
     @lru_cache(maxsize=None)
     def read(name):
+        # Match files()'s universal newlines, including for CRLF blobs in Git.
         run = subprocess.run(["git", "-C", str(repo), "show", f"{rev}:{name}"],
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        return None if run.returncode else run.stdout.decode("utf-8")
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8")
+        return None if run.returncode else run.stdout
     return read
 
 

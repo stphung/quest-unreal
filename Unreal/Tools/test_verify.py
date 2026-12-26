@@ -1,4 +1,5 @@
 """Watch the checker fail. Uses scratch repositories, no build, network access or player data."""
+import _thread
 import contextlib
 from dataclasses import replace
 import importlib.util
@@ -8,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -118,37 +120,83 @@ class ResultTests(Scratch):
 
     def test_hung_check_ends_with_its_children(self):
         code = ("import subprocess, sys, time\n"
-                "print(subprocess.Popen(['sleep', '60']).pid, flush=True)\ntime.sleep(60)")
-        self.assertEqual(self.results(script("slow", code, timeout=1))[0], 1)
+                "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                "print(child.pid, flush=True)\ntime.sleep(60)")
+        status, _, results = self.results(script("slow", code, timeout=2))
+        self.assertEqual((status, results["slow"]), (1, ("FAIL", "no result after 2 s")))
         child = int((verify.LOGS / "slow.log").read_text())
-        state = subprocess.run(["ps", "-o", "stat=", "-p", str(child)], text=True, stdout=subprocess.PIPE)
-        self.assertIn(state.stdout.strip()[:1], ("", "Z"))
+        if os.name == "nt":
+            rows = subprocess.check_output(["tasklist", "/FI", f"PID eq {child}", "/FO", "CSV", "/NH"])
+            self.assertNotIn(f'"{child}"'.encode(), rows)
+        else:
+            state = subprocess.run(["ps", "-o", "stat=", "-p", str(child)], text=True, stdout=subprocess.PIPE)
+            self.assertIn(state.stdout.strip()[:1], ("", "Z"))
 
     def test_interrupt_starts_nothing_else(self):
         self.addCleanup(verify.interrupted.clear)
-        stop = "import os, signal, time; os.kill(os.getppid(), signal.SIGINT); time.sleep(60)"
+
+        # os.kill(parent, SIGINT) terminates the entire test runner on Windows.
+        class InterruptOnStart(set):
+            def add(self, process):
+                super().add(process)
+                if os.name == "nt":
+                    _thread.interrupt_main()
+                else:
+                    os.kill(os.getpid(), signal.SIGINT)
+
         # Either one can take the only turn first. The other must never start.
-        checks = tuple(script(name, stop, heavy=True) for name in ("one", "other"))
-        with self.assertRaises(KeyboardInterrupt):
+        checks = tuple(script(name, "import time; time.sleep(10)", heavy=True) for name in ("one", "other"))
+        running = InterruptOnStart()
+        with patch.object(verify, "running", running), self.assertRaises(KeyboardInterrupt):
             self.call(verify.verify, "test", checks)
         self.assertEqual(len(list(verify.LOGS.glob("*.log"))), 1)
-        self.assertFalse(verify.running)
+        self.assertFalse(running)
 
     def test_checks_never_see_personal_saves_or_hook_state(self):
         personal = {name: "/personal" for name in (
             "QUEST_DIR", "QUEST_CLI_DIR", "QUEST_TERMINAL_ROOT", "QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER",
             "QUEST_IMPORT_SOURCE", "QUEST_IMPORT_REVIEW", "QUEST_ACT2", "GIT_DIR", "GIT_INDEX_FILE", "SDKROOT")}
-        with patch.dict(os.environ, dict(personal, HOME="/personal", CARGO_HOME="", RUSTUP_HOME="/rust")):
+        home = self.root / "personal"
+        with patch.dict(os.environ, dict(personal, HOME=str(home), USERPROFILE=str(home),
+                                         CARGO_HOME="", RUSTUP_HOME="/rust")):
             self.results(script("env", "import json, os; print(json.dumps(dict(os.environ)))"))
         env = json.loads((verify.LOGS / "env.log").read_text())
         self.assertEqual({k for k in env if k.startswith(("QUEST_", "GIT_"))}, {"QUEST_DIR", "QUEST_CLI_DIR"})
-        self.assertFalse([k for k in ("HOME", "QUEST_DIR", "QUEST_CLI_DIR") if env[k].startswith("/personal")])
+        self.assertFalse([k for k in ("HOME", "QUEST_DIR", "QUEST_CLI_DIR") if env[k].startswith(str(home))])
+        if os.name == "nt":
+            self.assertEqual(env["USERPROFILE"], env["HOME"])
         self.assertNotIn("SDKROOT", env)
-        self.assertEqual((env["CARGO_HOME"], env["RUSTUP_HOME"]), ("/personal/.cargo", "/rust"))
+        self.assertEqual((env["CARGO_HOME"], env["RUSTUP_HOME"]), (str(home / ".cargo"), "/rust"))
 
     def test_writing_to_the_terminal_save_fails(self):
         status, _, results = self.results(script("leak", "import pathlib; (pathlib.Path.home() / '.quest').mkdir()"))
         self.assertEqual((status, results["leak"][1]), (1, "it wrote to ~/.quest"))
+
+
+class WindowsToolsTests(unittest.TestCase):
+    def test_git_bash_and_visual_studio_clang_outside_path(self):
+        with TemporaryDirectory() as temp:
+            programs = Path(temp)
+            git = programs / "Git/cmd/git.exe"
+            bash = programs / "Git/bin/bash.exe"
+            locator = programs / "Microsoft Visual Studio/Installer/vswhere.exe"
+            clang = programs / "Visual Studio/bin/clang++.exe"
+            for path in (git, bash, locator, clang):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            env = {"PATH": str(git.parent), "ProgramFiles(x86)": temp}
+            with patch.dict(os.environ, env, clear=True), \
+                    patch.object(shutil, "which", side_effect={"git": str(git)}.get), \
+                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, f"{clang}\n")):
+                verify.windows_tools()
+                self.assertEqual(os.environ["PATH"].split(os.pathsep)[0], str(bash.parent))
+                self.assertEqual(os.environ["CXX"], str(clang))
+                self.assertEqual(os.environ["PYTHONUTF8"], "1")
+
+    def test_windows_tools_keep_an_explicit_compiler(self):
+        with patch.dict(os.environ, CXX="custom"), patch.object(shutil, "which", return_value=None):
+            verify.windows_tools()
+            self.assertEqual(os.environ["CXX"], "custom")
 
 
 class RegistryTests(unittest.TestCase):
@@ -165,6 +213,19 @@ class RegistryTests(unittest.TestCase):
     def test_core_includes_fast_and_a_selection_includes_what_it_reads(self):
         self.assertLess({c.name for c in verify.tier("fast")}, {c.name for c in verify.tier("core")})
         self.assertEqual([c.name for c in verify.only(["session"])], ["library", "session"])
+
+    def test_sessions_load_the_output_of_their_prerequisite_without_rebuilding(self):
+        for name, build, profile in (("session", "library", "debug"), ("session-release", "release", "release")):
+            with self.subTest(profile=profile):
+                compile_check, session = verify.only([name])
+                self.assertEqual(compile_check.name, build)
+                command = compile_check.command
+                target = verify.REPO / command[command.index("--target-dir") + 1]
+                self.assertEqual("--release" in command, profile == "release")
+                self.assertIn("--library", session.command)
+                library = Path(session.command[session.command.index("--library") + 1])
+                self.assertEqual(library.parent, target / profile)
+                self.assertTrue(library.is_absolute())
 
     def test_compile_is_the_launcher_build(self):
         launcher = (verify.REPO / "Unreal/play.sh").read_text().replace("\\\n", " ")

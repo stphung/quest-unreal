@@ -1,3 +1,6 @@
 #!/bin/sh
 # Turned on by make setup. verify.py owns the list of checks.
+if [ "$OS" = Windows_NT ] && command -v py >/dev/null; then
+    exec py -3 -B Unreal/Tools/verify.py pre-commit
+fi
 exec python3 -B Unreal/Tools/verify.py pre-commit

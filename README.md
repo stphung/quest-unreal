@@ -63,6 +63,15 @@ One command holds the list of checks. You, the git hooks and GitHub all run it, 
 make check
 ```
 
+On Windows, use Git for Windows, Python 3.9 or newer, Node.js, rustup and Visual Studio with the C++ Clang tools. The file safety tests need permission to create symbolic links. The checker finds Git Bash and Visual Studio's Clang automatically. Set `CXX` to select a different C++ compiler. From PowerShell you can run the same checks without Make.
+
+```powershell
+py -3 -B Unreal/Tools/verify.py setup
+py -3 -B Unreal/Tools/verify.py --strict core
+```
+
+If an older Windows checkout reports a contract or golden file mismatch, check `git ls-files --eol Unreal/Bridge/frame.contract Unreal/Bridge/upstream.lock "Unreal/Bridge/*.golden" .githooks`. Files marked `i/lf w/crlf` should be saved with LF line endings. Preserve any local edits and rerun the checks before considering changes to the expected values.
+
 | Command | Runs | What it proves |
 | --- | --- | --- |
 | `make check-fast` | Before every commit, in seconds | Scripts parse. Equipment, models, film inputs and the report agree with Quest. Every frame field that C++ reads is one that Rust sends. The Quest code that the bridge compiles or copies is the code that was reviewed. The cloaks move like cloth and stay off the hero. The launcher, cache recovery and the checker itself work. |

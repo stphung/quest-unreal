@@ -9,3 +9,8 @@
 *.png binary
 *.sh text eol=lf
 *.command text eol=lf
+.githooks/* text eol=lf
+# Rust compares exact bytes. The C++ header records the contract fingerprint.
+Unreal/Bridge/frame.contract text eol=lf
+Unreal/Bridge/upstream.lock text eol=lf
+Unreal/Bridge/*.golden text eol=lf

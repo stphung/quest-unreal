@@ -1,5 +1,6 @@
 # Shortcuts for Unreal/Tools/verify.py, which owns the list of checks.
-VERIFY := python3 -B Unreal/Tools/verify.py
+PYTHON ?= $(if $(filter Windows_NT,$(OS)),py -3,python3)
+VERIFY := $(PYTHON) -B Unreal/Tools/verify.py
 
 .PHONY: check check-fast check-engine setup doctor fmt
 

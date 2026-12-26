@@ -1,11 +1,13 @@
 """Run the real ascent.py with a stand-in for Cargo."""
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 UNREAL = Path(__file__).resolve().parents[1]
 
@@ -20,16 +22,17 @@ class AscentTest(unittest.TestCase):
                 shutil.copy(UNREAL.parent / name, target)
             (root / "QuestCore/src").mkdir(parents=True)
             (root / "QuestCore/build.rs").touch()
-            cargo = root / "bin/cargo"
-            cargo.parent.mkdir()
-            cargo.write_text('#!/bin/bash\necho "$CARGO_TARGET_DIR" > "$SEEN"\n')
-            cargo.chmod(0o755)
             real = root / "Unreal/Bridge/target"
-            env = {**os.environ, "PATH": f"{cargo.parent}:{os.environ['PATH']}", "SEEN": str(root / "seen"),
-                   "CARGO_TARGET_DIR": str(real)}
-            subprocess.run([sys.executable, "-B", str(root / "Unreal/Tools/ascent.py"), "--build"], env=env,
-                           check=True, stdout=subprocess.DEVNULL)
-            used = Path((root / "seen").read_text().strip())
+            script = str(root / "Unreal/Tools/ascent.py")
+            # A shell script named cargo on PATH cannot intercept cargo.exe on Windows.
+            with patch.dict(os.environ, CARGO_TARGET_DIR=str(real)), patch.object(sys, "argv", [script, "--build"]), \
+                    patch.object(subprocess, "run") as cargo, self.assertRaises(SystemExit) as done:
+                runpy.run_path(script, run_name="__main__")
+            self.assertIsNone(done.exception.code)
+            cargo.assert_called_once()
+            self.assertEqual(cargo.call_args.args[0][:2], ["cargo", "test"])
+            self.assertIn("--no-run", cargo.call_args.args[0])
+            used = Path(cargo.call_args.kwargs["env"]["CARGO_TARGET_DIR"])
             self.assertIn(root / "Unreal/Saved/Ascent", used.parents)
             self.assertNotEqual(real, used)
 

@@ -1,5 +1,6 @@
 """Break a small copy of the seam in every way that upstream.py has to notice."""
 from contextlib import redirect_stdout
+from fnmatch import fnmatchcase
 import io
 import os
 from pathlib import Path
@@ -179,7 +180,7 @@ class CheckTests(SeamTest):
     def test_shallow_history_is_disclosed_and_not_a_failure(self):
         new = self.commit(self.core)
         shutil.move(self.core, self.root / "full")
-        full = f"file://{self.root / 'full'}"
+        full = (self.root / "full").as_uri()
         git(self.root, "clone", "--quiet", "--depth", "1", full, str(self.core))
         git(self.core, "fetch", "--quiet", "--depth", "1", full, self.pin)
         git(self.core, "checkout", "--quiet", self.pin)
@@ -198,6 +199,12 @@ class CheckTests(SeamTest):
 
 
 class TrialTests(SeamTest):
+    def test_a_revision_and_its_checkout_use_the_same_line_endings(self):
+        path = "src/panel.rs"
+        (self.core / path).write_bytes(PANEL.replace("\n", "\r\n").encode())
+        rev = self.commit(self.core)
+        self.assertEqual(upstream.revision(self.core, rev)(path), upstream.files(self.core)(path))
+
     def trial(self, adapt=(), rules=(), saves=(), unchecked=()):
         out = io.StringIO()
         result = list(adapt), {"rules": list(rules), "saves": list(saves)}, list(unchecked)
@@ -259,18 +266,20 @@ class TrialTests(SeamTest):
 
     def run_build(self, failing):
         """Run the real build() with a cargo that only records how it was called."""
-        tools = self.root / "tools"
-        tools.mkdir()
-        calls = tools / "calls"
-        cargo = tools / "cargo"
-        cargo.write_text(f'#!/bin/sh\necho "$*" >> "{calls}"\ncase "$*" in {failing}) exit 1;; esac\n')
-        cargo.chmod(0o755)
+        calls = []
+        run = subprocess.run
+
+        def record(command, **kwargs):
+            if command[0] != "cargo":
+                return run(command, **kwargs)
+            calls.append(" ".join(command[1:]))
+            return subprocess.CompletedProcess(command, int(fnmatchcase(calls[-1], failing)))
+
         (self.root / upstream.BRIDGE / "src").mkdir()
         for name in ("build.rs", "src/lib.rs", "rules.golden", "saves.golden"):
             (self.root / upstream.BRIDGE / name).write_text("same\n")
-        with mock.patch.dict(os.environ, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}"), \
-                redirect_stdout(io.StringIO()):
-            return (*upstream.build(self.root, self.core, "HEAD"), calls.read_text())
+        with mock.patch.object(subprocess, "run", record), redirect_stdout(io.StringIO()):
+            return (*upstream.build(self.root, self.core, "HEAD"), "\n".join(calls))
 
     def test_what_a_failed_build_leaves_open_is_said(self):
         adapt, decide, unchecked, calls = self.run_build("build*")

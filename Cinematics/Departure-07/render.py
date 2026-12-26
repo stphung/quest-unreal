@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 from hashlib import sha256
 import json
 import os
@@ -222,6 +221,11 @@ def main():
     args = parser.parse_args()
     if args.prepare and args.stage:
         parser.error("--stage requires a movie build")
+    # Only the Mac renderer takes a lock. The cache and staging checks run on Windows too.
+    if sys.platform == "win32":
+        parser.error("Rendering requires macOS with Unreal, Blender, Xcode and FFmpeg.")
+    import fcntl
+
     CACHE.mkdir(exist_ok=True)
     with (CACHE / "render.lock").open("a") as lock:
         try:
