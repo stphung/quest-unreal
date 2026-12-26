@@ -34,8 +34,13 @@ const V Post(-124., 0., 0.); // Where the hero kneels.
 
 double RoadAt(double X)
 {
-    const double W = FMath::Max(0., X - 60.);
-    return 165. * FMath::SmoothStep(-420., 40., X) + .17 * W * sin(W / (640. + .1 * W));
+    const double W = FMath::Max(0., X - 60.), Past = FMath::Max(0., -420. - X);
+    return 165. * FMath::SmoothStep(-420., 40., X) + .17 * W * sin(W / (640. + .1 * W)) + .2 * Past * sin(Past / (620. + .1 * Past));
+}
+// How far a place is from the road, or from the last steps to the stone.
+double Astray(double X, double Y)
+{
+    return FMath::Min(FMath::Abs(Y - RoadAt(X)), X > -420. && X < -60. ? FMath::Abs(Y) : 1e9);
 }
 double RiverAt(double X)
 {
@@ -55,7 +60,7 @@ double Height(double X, double Y)
     const double Walls = 2300. * FMath::SmoothStep(4200., 15000., FMath::Abs(Y + .1 * X)) * FMath::SmoothStep(1500., 7000., X) *
                          (.8 + .2 * sin(.0007 * X + (Y > 0. ? 1. : 3.)));
     const double Fields = 60. * sin(.0011 * X + .0007 * Y) * cos(.0009 * Y) * FMath::SmoothStep(5000., 9000., X);
-    const double Path = FMath::Min(FMath::Abs(Y - RoadAt(X)), X < 0. ? FMath::Abs(Y) : FMath::Sqrt(X * X + Y * Y));
+    const double Path = FMath::Min(FMath::Abs(Y - RoadAt(X)), X < -420. ? 1e9 : X < 0. ? FMath::Abs(Y) : FMath::Sqrt(X * X + Y * Y));
     return Rough * FMath::SmoothStep(140., 620., Path) + Shoulder * FMath::SmoothStep(150., 900., Path) + East + West + Walls + Fields;
 }
 V Floor(double X, double Y, double Lift = 0.)
@@ -101,6 +106,7 @@ struct Prestige final : Film
     const bool Brief;
     Outfit Before, After;
     int Rank = 1;
+    bool Keeps = false;
     FString Name;
 
     Mesh Earth{false}, Grass{false}, Rock{false}, Trees{false}, Cold{false}, Mist{false}, Wave{false};
@@ -132,10 +138,10 @@ struct Prestige final : Film
     double TitleAt() const override { return Brief ? Over + .05 : Dawn + 1.9; }
     TConstArrayView<Caption> Captions() const override
     {
-        static constexpr Caption Lines[] = {{1., 4.3, TEXT("One road ends here.")},
-                                            {7.6, 11.9, TEXT("Everything you own stays behind.")},
-                                            {18.2, 22.3, TEXT("Everything you learned goes with you.")}};
-        return Brief ? TConstArrayView<Caption>() : TConstArrayView<Caption>(Lines);
+        static constexpr Caption First{1., 4.3, TEXT("One road ends here.")}, Last{18.2, 22.3, TEXT("Everything you learned goes with you.")};
+        static constexpr Caption Bare[] = {First, {7.6, 11.9, TEXT("Everything you own stays behind.")}, Last};
+        static constexpr Caption Vault[] = {First, {7.6, 11.9, TEXT("Almost everything you own stays behind.")}, Last};
+        return Brief ? TConstArrayView<Caption>() : TConstArrayView<Caption>(Keeps ? Vault : Bare);
     }
     // The short scene shows two pieces of the same story, a little faster.
     double Story(double T) const
@@ -152,7 +158,8 @@ struct Prestige final : Film
         Rank = FMath::Max(1, Part.Rank);
         Name = FString::Printf(TEXT("PRESTIGE %d"), Rank);
         const auto Any = [](const Outfit &Kit) {
-            return Kit.Weapon.Worn() || Kit.Armor.Worn() || Kit.Helmet.Worn() || Kit.Gloves.Worn() || Kit.Boots.Worn();
+            return Kit.Weapon.Worn() || Kit.Armor.Worn() || Kit.Helmet.Worn() || Kit.Gloves.Worn() || Kit.Boots.Worn() ||
+                   Kit.Amulet.Worn() || Kit.Ring.Worn();
         };
         if (!Any(Before) && !Brief)
         {
@@ -166,6 +173,7 @@ struct Prestige final : Film
             After = {};
             After.Body = Before.Body;
         }
+        Keeps = Any(After); // The Haven's Vault holds on to what it is given.
         // A bare head shows the face of the one who gave it all away.
         After.HoodDown = !After.Helmet.Worn();
         Before.HoodDown = !Before.Helmet.Worn() && Before.Body == Meadow::Figure::Aspen;
@@ -297,14 +305,14 @@ struct Prestige final : Film
             const double A = .5 + .24 * sin(.0061 * X + .0047 * Y) + .17 * cos(.0137 * X - .0093 * Y) + .12 * sin(.031 * X + .027 * Y);
             Finish Dye = Blend(Blend(Deep, Sunny, A), Straw, FMath::SmoothStep(.55, 1., A) * .75);
             // Down in the valley there are fields and dark woods.
-            const double Low = FMath::SmoothStep(1500., 4200., X);
+            const double Low = FMath::SmoothStep(1500., 4200., X) + .8 * FMath::SmoothStep(1100., 2800., -X);
             const double Plot = Copse(X, Y);
             Dye = Blend(Dye, Blend(Blend(Finish(0x3f7a3a, .94, 0., .07), Finish(0x7da348, .94, 0., .07), .5 + .5 * sin(.004 * Y)), Wheat, FMath::SmoothStep(.1, .25, Plot)), .75 * Low);
             Dye = Blend(Dye, Wood, FMath::SmoothStep(.18, .34, -Plot) * Low);
             const double Steep = 1. - N.GetSafeNormal().Z;
             Dye = Blend(Dye, Bare, (1. - .85 * Low) * FMath::SmoothStep(.1, .24, Steep + .04 * A));
-            const double Wide = FMath::Lerp(58., 95., FMath::SmoothStep(900., 5000., X));
-            const double Off = FMath::Min(FMath::Abs(Y - RoadAt(X)), X < -60. ? FMath::Abs(Y) : 1e9) + 13. * sin(.05 * X);
+            const double Wide = FMath::Lerp(58., 95., FMath::SmoothStep(900., 5000., FMath::Abs(X)));
+            const double Off = Astray(X, Y) + 13. * sin(.05 * X);
             const double Track = 1. - FMath::SmoothStep(Wide * .72, Wide * 1.75, Off);
             const double Round = 1. - FMath::SmoothStep(170., 330., FMath::Sqrt(X * X + Y * Y) + 30. * sin(5. * FMath::Atan2(Y, X)));
             Dye = Blend(Dye, Blend(Dirt, Clay, A), .92 * FMath::Max(Track, .8 * Round));
@@ -334,7 +342,7 @@ struct Prestige final : Film
             const double X = Close ? Pick.FRandRange(-900., 1100.) : Pick.FRandRange(-1800., 3200.);
             const double Y = Close ? Pick.FRandRange(-900., 900.) : Pick.FRandRange(-2400., 2400.);
             const double D = FMath::Sqrt(X * X + Y * Y);
-            const double Off = FMath::Min(FMath::Abs(Y - RoadAt(X)), X < -60. ? FMath::Abs(Y) : 1e9);
+            const double Off = Astray(X, Y);
             if (Off < Pick.FRandRange(50., 112.) || D < Pick.FRandRange(165., 330.) || Pick.FRand() < .25 + .35 * sin(.006 * X) * sin(.007 * Y))
                 continue;
             const double A = .5 + .4 * sin(.0061 * X + .0047 * Y) + Pick.FRandRange(-.2, .2);
@@ -367,6 +375,14 @@ struct Prestige final : Film
             if (Copse(X, Y) > -.3 || FMath::Abs(Y - RoadAt(X)) < 300. + .02 * X || FMath::Abs(Y - RiverAt(X)) < 420. + .05 * X)
                 continue;
             Pine(Trees, Floor(X, Y, -10.), Pick.FRandRange(300., 560.), I, .3 + .3 * FMath::SmoothStep(9000., 22000., X), 5);
+        }
+        // The land behind, that the hero has crossed.
+        for (int I = 0; I < 2600; ++I)
+        {
+            const double X = -Pick.FRandRange(1700., 8000.), Y = Pick.FRandRange(-.8, .8) * X;
+            if (Copse(X, Y) > -.32 || Astray(X, Y) < 170. - .03 * X)
+                continue;
+            Pine(Trees, Floor(X, Y, -8.), Pick.FRandRange(190., 400.), I, .1 + .3 * FMath::SmoothStep(2000., 8000., -X), 8);
         }
         for (int I = 0; I < 90; ++I)
         {
@@ -416,7 +432,7 @@ struct Prestige final : Film
         {
             const double A = Pick.FRandRange(0., Tau), D = Pick.FRandRange(230., 1500.);
             const double X = cos(A) * D, Y = sin(A) * D;
-            if (FMath::Min(FMath::Abs(Y - RoadAt(X)), X < 0. ? FMath::Abs(Y) : 1e9) < 150.)
+            if (Astray(X, Y) < 150.)
                 continue;
             const double S = Pick.FRandRange(14., 60.) * (1. + D / 1500.);
             Terra::Outcrop(Rock, Floor(X, Y, -S * .1), V(S, S * Pick.FRandRange(.8, 1.5), S * Pick.FRandRange(.5, 1.)), Blend(Slab, Dark, Pick.FRand()), .7);
