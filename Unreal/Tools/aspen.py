@@ -622,6 +622,7 @@ def throat(m, shirt):
 # here as in rowan.py. Tailor.cpp cuts his armor down to her.
 FIGURE = dict(
     yaw=6., neck=6., middle=.8, foot=(.95,.82,1.2), palm=1.52, fore=((0.,1.3), (.6,1.3), (1.,1.52)),
+    guard_radii=(2.5, 2.4),
     heels={-1: (4.34,-8.88,-2.21), 1: (4.24,-8.88,-2.21)},
     pelvis=(135.,124.), ribs=(128.,140.), collar=(165.,183.,11.,22.), toe=(7.,14.),
     guard=dict(SwordArm=(.41,.42,0.), Forearm=(-.15,.01,-.45), Grip=(-.94,.07,-.16),

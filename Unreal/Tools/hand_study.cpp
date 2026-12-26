@@ -40,9 +40,10 @@ struct Study
     Skin K;
     double Still;
 
-    Study(const std::string &Name, const Build &B, Flesh::ECut Cut, double Pad) : Name(Name), S(B, Cut == Flesh::ECut::Mitt ? .4 : Pad > 0. ? 2. : 1.), F(S, Cut, Pad, Pad > 0. ? .42 : .10)
+    Study(const std::string &Name, const Build &B, Flesh::ECut Cut, double Pad, double Sleeve)
+        : Name(Name), S(B, Cut == Flesh::ECut::Mitt ? .4 : Pad > 0. ? 2. : 1.), F(S, Cut, Pad, Sleeve)
     {
-        K.Cast(F, .016 * B.Long);
+        K.Cast(F);
         std::vector<Vec> P;
         for (const Vertex &V : K.Points)
             P.push_back(V.P);
@@ -174,22 +175,31 @@ int main(int Count, char **Words)
 {
     Loud = !std::strcmp(Words[Count - 1], "--all");
     // check_hands.py brings a name, the measures of the hand and the way from
-    // the grip to the right and to the left wrist for each body.
-    constexpr int Row = 14;
+    // the grip to each wrist, then the two radii in the guard.
+    constexpr int Row = 16;
     for (int At = 1; At + Row <= Count; At += Row)
     {
         const std::string Name = Words[At];
         const auto Number = [&](int I) { return std::atof(Words[At + 1 + I]); };
         const Build Body{Number(0), Number(1), Number(2), Number(3), Number(4), Number(5), Number(6)};
-        // Weapon, spear or rod, bucket and the lever of the ship.
-        const double Weapon = Name == "Aspen" ? 2.5 : 4.15;
-        for (const auto &Cut : {std::make_tuple(" bare", Flesh::ECut::Skin, 0.), std::make_tuple(" gloved", Flesh::ECut::Glove, .009), std::make_tuple(" in mitts", Flesh::ECut::Mitt, .016)})
+        // The rest pose uses the original weapon. Also try the narrower
+        // handles, both parts of the rod, the bucket and the ship's lever.
+        const double Weapon = Number(13), Support = Number(14);
+        struct Layer
         {
-            Study One(Name + std::get<0>(Cut), Body, std::get<1>(Cut), std::get<2>(Cut) * Body.Long);
-            One.Run({Weapon, 3.5, 4.8, 2.4});
-            for (int Left = 0; Left < 2 && !std::get<2>(Cut); ++Left)
+            const char *Label;
+            Flesh::ECut Cut;
+            double Pad, Sleeve;
+        };
+        const Layer Layers[] = {{" bare", Flesh::ECut::Skin, 0., .10}, {" wrapped", Flesh::ECut::Skin, 0., .42},
+                                {" gloved", Flesh::ECut::Glove, .009, .42}, {" in mitts", Flesh::ECut::Mitt, .016, .42}};
+        for (const Layer &L : Layers)
+        {
+            Study One(Name + L.Label, Body, L.Cut, L.Pad * Body.Long, L.Sleeve);
+            One.Run({Weapon, 2.49, 2.394, 3.5, 3.6, 4.8, Support});
+            for (int Left = 0; Left < 2 && !L.Pad; ++Left)
             {
-                const Shaft Bar = Held(One.F, Left ? 2.4 : Weapon);
+                const Shaft Bar = Held(One.F, Left ? Support : Weapon);
                 const Vec Heel = Turn::Between(Bar.Axis, {0, 0, 1}) * -Bar.At;
                 Hold(Length(Heel - Vec{Number(7 + Left * 3), Number(8 + Left * 3), Number(9 + Left * 3)}) < .1, Name + (Left ? ", left" : ", right"),
                      "the forearm ends somewhere else than the hand begins", Length(Heel));

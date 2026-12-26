@@ -941,17 +941,17 @@ struct Skin
     std::vector<Vertex> Points;
     std::vector<int> Index;
 
-    void Cast(const Flesh &F, double Cell)
+    void Cast(const Flesh &F)
     {
-        Cast(F, Cell, [](int Count, const auto &Job) {
+        Cast(F, [](int Count, const auto &Job) {
             for (int I = 0; I < Count; ++I)
                 Job(I);
         });
     }
     // Each runs a job for every number below Count, on as many threads as it likes.
-    template <typename Each> void Cast(const Flesh &F, double Cell, Each Spread)
+    template <typename Each> void Cast(const Flesh &F, Each Spread)
     {
-        const double L = F.S.Of.Long, Room = .02 * L + F.Pad + Cell * 2;
+        const double L = F.S.Of.Long, Cell = .015 * L, Room = .02 * L + F.Pad + Cell * 2;
         // Around every bone, and a piece of the forearm.
         Vec Low{-.14 * L, -.30 * L, -.22 * L}, High{.13 * L, .1 * L, .22 * L};
         for (int I = 0; I < Digits; ++I)

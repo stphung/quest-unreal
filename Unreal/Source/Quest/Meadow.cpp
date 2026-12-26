@@ -27,6 +27,27 @@
 
 namespace
 {
+#if !UE_BUILD_SHIPPING
+// Neighbours must cross a shared edge in opposite directions. A rolled
+// plate with alternating winding shows up as a row of black squares.
+int32 ReversedHandEdges(const FProcMeshSection &Section)
+{
+    const auto &Indices = Section.ProcIndexBuffer;
+    TMap<uint64, int32> Balance;
+    for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+        for (int32 J = 0; J < 3; ++J)
+        {
+            const uint32 A = Indices[I + J], B = Indices[I + (J + 1) % 3];
+            const uint64 Key = (uint64(FMath::Min(A, B)) << 32) | FMath::Max(A, B);
+            Balance.FindOrAdd(Key) += A < B ? 1 : -1;
+        }
+    int32 Invalid = 0;
+    for (const auto &Edge : Balance)
+        Invalid += FMath::Abs(Edge.Value) > 1;
+    return Invalid;
+}
+#endif
+
 void ResetPose(UPoseableMeshComponent *Rig, FVector Location, double SkullHeight)
 {
     Rig->BoneSpaceTransforms = Rig->GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
@@ -1900,6 +1921,8 @@ void AMeadowHUD::Review()
                             Tris += Count;
                             if (Part == Sword)
                                 WeaponTris = Count;
+                            if (Part == RightGlove || Part == LeftGlove)
+                                Invalid += ReversedHandEdges(*Section);
                             for (const auto &Vertex : Section->ProcVertexBuffer)
                                 if (Vertex.Position.ContainsNaN() || Vertex.Normal.ContainsNaN())
                                     ++Invalid;

@@ -287,7 +287,7 @@ python3 -B Unreal/Tools/check_fittings.py
 python3 -B Unreal/Tools/check_fittings.py --capture Wardrobe
 ```
 
-The source check matches the seven slots, ordinary items and god items against the names and rarity labels in Rust and the icon layout. The spear fitting uses a Legendary weapon with Rare gear. The three God items have gold wings around their turquoise rims. The renderer writes 48 views under `Unreal/Saved/Screenshots/MacEditor` and checks the fitted parts for invalid positions and normals. Look at each silhouette, the gap above the brow and the hand around the grip. Fitting triangle counts include both pauldrons and the cape. They exclude the separate head mesh.
+The source check matches the seven slots, ordinary items and god items against the names and rarity labels in Rust and the icon layout. The spear fitting uses a Legendary weapon with Rare gear. The three God items have gold wings around their turquoise rims. The renderer writes 48 views under `Unreal/Saved/Screenshots/MacEditor` and checks the fitted parts for invalid positions and normals. On each hand it also checks that neighbouring triangles run in opposite directions along shared edges. A reversed edge can leave a black mark on a nail, seam or plate. Look at each silhouette, the gap above the brow and the hand around the grip. Fitting triangle counts include both pauldrons and the cape. They exclude the separate head mesh.
 
 The in-game models live in [Traveler.cpp](Source/Quest/Traveler.cpp). After changing them or the [slot layout](Source/Quest/Armory.h), close the editor and run `./Unreal/play.sh --build`. The build exports 33 models, renders the 8 × 8 sheet in Blender and imports the texture in a staging project. The [build guide](BUILD.md) covers the cached artwork. Open **C** and move to Equipment. Verify each occupied socket matches its item, the rim indicates rarity, and empty slots retain their original symbols.
 
@@ -299,7 +299,7 @@ The in-game models live in [Traveler.cpp](Source/Quest/Traveler.cpp). After chan
 python3 -B Unreal/Tools/check_hands.py
 ```
 
-It takes seconds and is part of `make check`. Both heroes go through every pose with bare hands, gloves and mitts, from each pose to each other, and around every shaft they hold. It fails when a finger enters another finger, the palm or the shaft, when a joint bends too far, and when the skin tears, has a hole or loses flesh. It also fails when a forearm in rowan.py or aspen.py ends somewhere else than the hand begins. Add `--all` to see every measure.
+It takes seconds and is part of `make check`. The check uses the same mesh spacing as the game. It bends both heroes’ bare hands and the skin under wraps, gloves, gauntlets and mitts through every pose, between poses and around the shafts they hold. Use the fitting captures above to inspect the outer layers. It fails when a finger enters another finger, the palm or the shaft, when a joint bends too far, and when the skin tears, has a hole or loses flesh. It also fails when a forearm in rowan.py or aspen.py ends somewhere else than the hand begins. Add `--all` to see every measure.
 
 ### Check the cloaks
 

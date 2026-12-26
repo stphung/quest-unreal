@@ -124,20 +124,27 @@ struct Handwear::Sculpt
             I = Loop ? (I < 0 ? Columns - 2 : I >= Columns ? 1 : I) : FMath::Clamp(I, 0, Columns - 1);
             return Knots[FMath::Clamp(J, 0, Rows - 1) * Columns + I].P;
         };
+        // A rolled edge turns away from Way. Choose the winding once for
+        // the whole piece, weighting each quad by its projected area.
+        double Facing = 0.;
+        for (int J = 1; J < Rows; ++J)
+            for (int I = 1; I < Columns; ++I)
+            {
+                const Vec Area = Cross(Near(I, J) - Near(I - 1, J - 1), Near(I - 1, J) - Near(I, J - 1));
+                Facing += Dot(Area, Knots[J * Columns + I].Way);
+            }
         const int Base = Rest.Points.Num();
         for (int J = 0; J < Rows; ++J)
             for (int I = 0; I < Columns; ++I)
             {
                 const Knot &K = Knots[J * Columns + I];
                 Vec N = Cross(Near(I + 1, J) - Near(I - 1, J), Near(I, J + 1) - Near(I, J - 1));
-                N = Hand::Length(N) < 1e-7 ? Unit(K.Way) : Unit(N) * (Dot(N, K.Way) < 0 ? -1. : 1.);
+                N = Hand::Length(N) < 1e-7 ? Unit(K.Way) : Unit(N) * (Facing < 0 ? -1. : 1.);
                 Add(K.P, N, K.Dye, K.W);
                 if (I && J)
                 {
                     const int D = Base + J * Columns + I, C = D - 1, B = D - Columns, A = B - 1;
-                    const Vec Face = Cross(Near(I, J - 1) - Near(I - 1, J - 1), Near(I - 1, J) - Near(I - 1, J - 1)) +
-                                     Cross(Near(I, J) - Near(I - 1, J), Near(I, J) - Near(I, J - 1));
-                    if (Dot(Face, K.Way) >= 0)
+                    if (Facing >= 0)
                         Rest.Indices.Append({A, C, B, B, C, D});
                     else
                         Rest.Indices.Append({A, B, C, B, D, C});
@@ -156,7 +163,7 @@ struct Handwear::Sculpt
     {
         const Finish &Light = Tone(Body).Light, &Deep = Tone(Body).Deep;
         Hand::Skin Cast;
-        Cast.Cast(F, .0150 * L, [](int Count, const auto &Job) { ParallelFor(Count, [&](int32 I) { Job(I); }); });
+        Cast.Cast(F, [](int Count, const auto &Job) { ParallelFor(Count, [&](int32 I) { Job(I); }); });
         TArray<Finish> Dyes;
         Dyes.Init(Light, int(Cast.Points.size()));
         ParallelFor(Dyes.Num(), [&](int32 I) {
@@ -240,12 +247,10 @@ struct Handwear::Sculpt
                     // It grows out of the skin and stays straight past the tip.
                     const double Lift = R * (.075 - .13 * pow(1. - T, 5.) - .10 * T * T - (Rim ? .16 : 0.) - .03 * pow(U, 6.));
                     const Vec P = S.Joint[D][2] + S.Along[D] * Y + Way * (Flat + Lift);
-                    // Its edges look forward and to the sides.
-                    const Vec Edge = S.Along[D] * (J >= Ny - 1 ? 2. : 0.) + (S.Axis[D] * cos(U * Half) - S.Up[D] * sin(U * Half)) * (I <= 1 ? -2. : I == Nx - 1 ? 2. : 0.);
                     if (Under)
-                        return {P - Way * (Rim ? 0. : .07 * R), Edge - Way, Pale.Shade(.8), W};
+                        return {P - Way * (Rim ? 0. : .07 * R), -Way, Pale.Shade(.8), W};
                     const double Moon = 1. - Smooth(.16, .26, T + .10 * U * U);
-                    return {P, Way + Edge, Rim ? Bed.Shade(.75) : Blend(Bed, Pale, FMath::Max(.55 * Moon, Smooth(.86, .93, T))), W};
+                    return {P, Way, Rim ? Bed.Shade(.75) : Blend(Bed, Pale, FMath::Max(.55 * Moon, Smooth(.86, .93, T))), W};
                 });
         }
     }
@@ -312,7 +317,7 @@ struct Handwear::Sculpt
                 Most = 1e9;
             };
         };
-        Shell(Across(.33, .475, -84., 84.), Weight(), {90., .2, 0., 0.}, Plate, Bright);
+        Shell(Across(.33, .475, -84., 84.), Weight(), {90., .7, 0., 0.}, Plate, Bright);
         Shell(Across(.185, .355, -86., 74.), Weight(), {90., 1.3, 0., 0.}, Plate.Shade(.94), Bright);
         Shell(Across(.03, .21, -88., 66.), Weight(), {90., 2.4, 0., 0.}, Blued, Edge);
         for (int D = 0; D < Hand::Digits; ++D)
@@ -447,13 +452,7 @@ struct Handwear::Sculpt
                     From = S.Joint[D][0] + S.Along[D] * Y;
                     Way = S.Axis[D] * (Side * cos(B)) + S.Along[D] * sin(B);
                 }, .0034 * L, Seam.Shade(1.7));
-        // A patch over the knuckles, and the strap that closes the glove.
-        Shell([&](double T, double A, Vec &P, Vec &Way, double &Most) {
-            const double Turn = Rad(FMath::Lerp(-62., 62., .5 + .5 * A / Rad(90.)));
-            P = {-.010 * L, (FMath::Lerp(.375, .475, T) - .05 * FMath::Square(sin(Turn) + .1)) * L, .012 * L};
-            Way = {cos(Turn), 0., sin(Turn)};
-            Most = 1e9;
-        }, Weight(), {90., -.45, 0., 0.}, Bark.Shade(1.25), Thong.Shade(.8));
+        // The strap that closes the glove.
         Strap(.0, .062, Bark, 1.);
         Mesh Small;
         Small.Sunlit = false;

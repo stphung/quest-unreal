@@ -574,7 +574,8 @@ FIGURE = dict(
     fore=((0.,1.82), (.35,1.72), (.75,1.55), (1.,1.487)),
     foot=(1.35,1.15,1.1), palm=1.487,
     # From the grip to the wrist: out of the back of the hand, along the fingers and to the thumb.
-    # Hand.h makes the hand around a shaft of 4.15, and of 2.4 on the left.
+    # Shaft radii in the guard, right then left. The game measures the equipped weapon.
+    guard_radii=(4.15, 2.4),
     heels={-1: (6.73,-10.92,-2.72), 1: (4.60,-10.92,-2.72)},
     # Where the skin goes over from one bone to the next.
     pelvis=(144.,123.), ribs=(140.,166.), collar=(161.,182.,18.,34.), toe=(13.,23.),
