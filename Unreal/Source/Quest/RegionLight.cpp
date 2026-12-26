@@ -161,7 +161,8 @@ void AMeadowHUD::BounceLights()
 {
     static const auto *Wanted = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing"));
     const bool Rays = Wanted && Wanted->GetBool() && IsRayTracingEnabled();
-    FillLight->SetVisibility(!Rays);
+    // The Haven map has a day of its own, whatever sky hangs over the road.
+    FillLight->SetVisibility(!Rays || (HomeLight && HomeLight->IsVisible()));
     BounceLight->SetVisibility(!Rays);
     Sky->SetIntensity(Rays ? 1.05f : .70f);
     KeyLight->SetIndirectLightingIntensity(Rays ? 3.6f : 1.f);
