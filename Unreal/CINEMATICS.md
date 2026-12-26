@@ -30,6 +30,8 @@ Some scenes need more than that:
 - **Far country.** `Mountains` and `Firmament` paint worn mountains and a sky in the light of one hour, from [Highland.h](Source/Quest/Highland.h). Give each range its own seed and look at several before you choose. Keep the bottom of the nearest one behind a hill or trees.
 - **Something that changes hands.** A thing that has just appeared is dark for one picture. Show it under the ground first, and lay it just below the old one before that goes.
 - **Another time of day.** Give each sky its own `Shot::Sky` number, so that its light reaches the set.
+- **The Vessel.** [Vessel.h](Source/Quest/Vessel.h) is the whole ship. A scene fills in its `State` in every picture: how much of the hull is woven, whether the engine is seated, how far the lever is pulled. `Helm`, `Grip`, `Deck` and `Rail` say where the hero stands, holds and walks, so never copy their numbers.
+- **Growing sideways.** A vision climbs upward unless its material gets another direction in `Along`. `Height` is then the distance in that direction.
 - **A moment that comes again.** A film that is `Passing` is a short transition. It has no bars, never waits, any key ends it, and it stays away with reduced motion. [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) makes the film of the first prestige and the few seconds of every later one from the same set.
 
 [Cinema.h](Source/Quest/Cinema.h) describes each part. [Scenery.h](Source/Quest/Scenery.h) has trees, stones, marks and mountains. [QuestTerrainArt.h](Source/Quest/QuestTerrainArt.h) has the rocks and plants of the zones, and [Score.h](Source/Quest/Score.h) the instruments. Move a part there when a second scene wants it, and don't copy it.

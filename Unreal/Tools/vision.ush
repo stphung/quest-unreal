@@ -1,10 +1,11 @@
 // A place that is only imagined. It climbs out of the ground behind an edge of
 // gold light and settles into the painted surface. Later it sinks back the way
-// it came. Height is the world height that it has reached. Dream is how much
-// of it is still light. Without any dream it is simply a building, and Lamps
-// says how brightly its lights burn. Detail is one for a building and more for
-// something small, so that the pattern stays finer than the thing itself.
-// Parts that move carry a kind, as in stir.ush.
+// it came. Along is the way that it grows, usually up, and Height is how far
+// it has come that way in the world. Dream is how much of it is still light.
+// Without any dream it is simply a building, and Lamps says how brightly its
+// lights burn. Detail is one for a building and more for something small, so
+// that the pattern stays finer than the thing itself. Parts that move carry a
+// kind, as in stir.ush.
 struct Grain
 {
     float hash(float3 p)
@@ -26,7 +27,7 @@ struct Grain
 // Measure from the thing itself, so that the pattern keeps still.
 float3 p = (Point - Origin.xyz) * Detail;
 float broad = grain.soft(p * .011), fine = grain.soft(p * .05 + 7.);
-float cut = (Height - Point.z) * Detail + (broad - .5) * 110. + (fine - .5) * 26.;
+float cut = (Height - dot(Point, Along.xyz)) * Detail + (broad - .5) * 110. + (fine - .5) * 26.;
 float3 gold = float3(1., .43, .075);
 // Round grains of light run ahead of the edge and thin out upward.
 float3 cell = p / 9.;
