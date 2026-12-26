@@ -521,6 +521,7 @@ impl Session {
                 "capacity":quest::deep::effective_concurrent_missions(p.guild_rank,p.deepest_layer_reached),
                 "events":party.active_missions.iter().filter(|m| m.has_pending_event()).count(),
                 "reports":party.pending_results.len(), "missionProgress":nearest.map(|m| m.progress(now)),
+                "call":crate::deep_view::call(&self.deep),
                 "available":available, "onMission":deployed, "injured":injured,
                 "rosterCapacity":p.guild_rank.max_roster(), "prPerDay":rate, "cores":gauges
             })

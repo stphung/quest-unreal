@@ -254,7 +254,7 @@ void AMeadowHUD::HavenScene()
     {
         if (AtHome)
         {
-            if (!InFlight && !ShrineMotion.Open)
+            if (!InFlight && !ShrineMotion.Open && !AtDeep)
                 PlayerOwner->SetViewTarget(RoadCamera);
             for (auto &Part : HomeParts)
                 Part->SetVisibility(false);

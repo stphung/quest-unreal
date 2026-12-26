@@ -4,6 +4,7 @@
 #include "Dom/JsonObject.h"
 #include "Controls.h"
 
+struct FDeepSight;
 namespace Trials
 {
 using C = FLinearColor;
@@ -66,6 +67,8 @@ struct Memory
 };
 
 bool DrawsBackdrop(const FString &Kind);
+// Quest's story ends with layer 30. A line for the places after it.
+FString Uncharted(int Layer);
 class Board;
 void SlotSign(Board &B, P O, int Id, C Ink, double W);
 class Board
@@ -87,6 +90,8 @@ class Board
     float Coverage = 1;
     FString Kind;
     C Accent;
+    // Where the picture behind the Deep put its people and places.
+    const FDeepSight *Sight = nullptr;
     Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock,
           double TickDuration, const TCHAR *Section = nullptr);
     bool Paint();

@@ -22,7 +22,7 @@ Use Unreal Engine 5.9, Blender 5.3.1, Python 3.9 or newer and Rust with Cargo. A
 
 In PowerShell, run `Unreal\play.cmd` with the same options. You can also double-click **Play Quest.command** in Finder or **play.cmd** in File Explorer. The launcher builds the Rust library, QuestEditor and the local art. Use `./Unreal/play.sh --build` to prepare the project without starting a session. The first launch also compiles shaders. Type a hero name, click **Male** or **Female**, click **Create hero**, then click **Play**. You can change the look later with the **←** and **→** buttons on the hero list. The choice is only about looks. It never changes stats, timing or rewards.
 
-The game starts in a 1600 × 900 window with **Smooth** quality. It renders the 3D scene at 83% resolution, uses Unreal’s temporal upsampling and keeps the HUD at full resolution. Change this under **Menu > Settings**, where every change takes effect at once and is kept for next time. `./Unreal/play.sh --native` or `--smooth` sets the quality for one launch. All settings take the same inputs and use the same Quest clock. Stills and recorded motion default to native quality. Put `--smooth` first to review the local play settings instead.
+The game starts in a 1600 × 900 window with **Smooth** quality. It renders the 3D scene at 83% resolution, uses Unreal’s temporal upsampling and keeps the HUD at full resolution. The Deep, whose lamps are traced with rays, uses 75% and TSR. Change this under **Menu > Settings**, where every change takes effect at once and is kept for next time. `./Unreal/play.sh --native` or `--smooth` sets the quality for one launch. All settings take the same inputs and use the same Quest clock. Stills and recorded motion default to native quality. Put `--smooth` first to review the local play settings instead.
 
 **Looking for your original hero?** Press **L**, then **Enter** on an imported roster to open **Local heroes**. **Tab** lists all accounts with their heroes and levels.
 
@@ -65,6 +65,16 @@ At the water, the hero carries a bucket onto the pier, puts it down and takes th
 | Field | Tab | Inspect available challenges |
 | Field | H, S, G | Open Haven, Soulforge or Stormglass after discovery |
 | Field | D, U, L | Open The Deep, Ascension or the Loom when unlocked |
+| The Deep | 1 to 5 | Open layers, active squads, orders, the roster or recruits. ← → also change the page, except among people |
+| The Deep | ← ↑ ↓ → on the roster or the recruits | Choose a person. A click on the person does the same |
+| The Deep | Enter twice on a recruit | Hire that person |
+| The Deep | N | Go to what comes next: the next seal, or an order that earns or trains towards it |
+| The Deep | F | Send the suggested squad, or fill the squad you are choosing. The game asks once before a squad that is too weak goes down, or before an order takes most of the marks |
+| The Deep | R, on a report | Collect, and send the same people on the same order again |
+| The Deep | N, on a report | Collect, and go to the seal when the company is strong enough for it |
+| The Deep | V, B on the layers | See a seal break or a core wake again, or the Gateway open again. After the last seal, V ends at the fire with the story of the whole company |
+| The Deep | Page Up, Page Down | Jump to another layer of the orders |
+| The Deep | ? | Read about the open page. 1 to 5 turn to the guide of another page |
 | Field | F2, Esc | Toggle the HUD or open the menu |
 | Roster or field | W, ! | Open the wiki prompt or report an issue |
 
@@ -107,4 +117,4 @@ Use `./Unreal/play.sh --screenshots` for stills, `--motion` for combat or `--jou
 
 To watch a whole fishing trip, [record a fresh journey and export the movie](PLAYTEST.md#record-a-trip). The exporter keeps a small MP4 and removes its temporary frames. Regular screenshot and motion runs keep every PNG, which can use several gigabytes per sequence.
 
-The [art build](BUILD.md) runs the [hero](Tools/sculpt.py), [bestiary](Tools/bestiary.py) and [Leviathan](Tools/storm_leviathan.py) generators in a fresh Blender process. Edit their source and run `./Unreal/play.sh --build`. Check colors and poses after reimport. The [rig and motion checks](PLAYTEST.md#review-travel-and-attacks) compare the starting pose of every imported joint to the Blender projects. The [armory guide](PLAYTEST.md#review-the-armory) covers the wearable items and their inventory illustrations.
+The [art build](BUILD.md) runs the [hero](Tools/sculpt.py), [bestiary](Tools/bestiary.py), [mercenary](Tools/warband.py) and [Leviathan](Tools/storm_leviathan.py) generators in a fresh Blender process. Edit their source and run `./Unreal/play.sh --build`. Check colors and poses after reimport. The [rig and motion checks](PLAYTEST.md#review-travel-and-attacks) compare the starting pose of every imported joint to the Blender projects. The [armory guide](PLAYTEST.md#review-the-armory) covers the wearable items and their inventory illustrations.

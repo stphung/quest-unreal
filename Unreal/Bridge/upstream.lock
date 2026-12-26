@@ -98,11 +98,15 @@ mirror e299fc30146406de src/character/persistence.rs "pub(super) fn load_charact
 mirror 1abb942d40aea136 src/combat/orchestration.rs "// Attack speed multiplier: higher = faster attacks" .. "let enemy_interval" => src/combat_view.rs interval
 mirror 641fee347c327e6b src/core/paths.rs "pub fn get_quest_dir(" .. "\n}" => Presentation/lib.rs get_quest_dir, src/cli_save/writable.rs default_cli
 mirror 65e6b39f2a97336c src/core/tick_stages.rs "attack_speed_percent: state.cached_god_item_bonuses.attack_speed_percent" .. "regen_reduction_percent:" => src/combat_view.rs interval
+mirror d9e8f5a73309cb8a src/deep/mercenaries.rs "const MERC_FIRST_NAMES" .. "];" => ../Source/Quest/Descent.h Women
+mirror 07e87067d3c8e00d src/deep/missions.rs "fn progression_candidate(" .. "\n}" => src/deep_view/world.rs aim
 mirror 2546b11749470f11 src/deep/persistence.rs "pub fn deep_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror b05c3ba53a81a62b src/enhancement/persistence.rs "pub fn enhancement_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror a1bdb621876d0733 src/fishing/logic.rs "// Special message for Storm Leviathan" .. "// Start casting again for next fish" => src/lib.rs Session::render
 mirror 0468e09123aa5b3f src/haven/logic.rs "pub fn haven_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
+mirror 0c028438a18572b6 src/input/deep_input.rs "// Cap squad size at 5." .. "}" => src/deep_view/world.rs SQUAD
 mirror 3ab23f0555b710d4 src/input/deep_input.rs "// ── Promotion confirmation mode ──" .. "deep_ui.promotion_pending = false;" => src/deep_view.rs roster, src/deep_view.rs promotion_panel
+mirror 0331c843a3232580 src/input/deep_input.rs "fn map_hub_selection(" .. "\n}" => src/deep_view.rs active, src/deep_view/world.rs world
 mirror 8e43093560bb8d6d src/input/minigame_input.rs "match state.game_over_shown_at {" .. "if let Some(ref mut minigame)" => src/receipt.rs Pending::before
 mirror 1cf27e305284c99e src/input/mod.rs "// 2. Haven screen (blocks other input when open)" .. "handle_base_game(" => src/pointer.rs Session::cursors
 mirror 84fe1f961e5ffe2d src/input/mod.rs "KeyCode::Char('w') | KeyCode::Char('W') => {" .. "_ => InputResult::Continue," => src/profiles.rs Session::profile_input, src/profiles.rs Session::show_report

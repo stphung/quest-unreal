@@ -105,6 +105,9 @@ class UQuestViewport : public UGameViewportClient
     void TryKey(FKey Key, TCHAR Character, bool WithRepeat = false);
     void TryPoint(FVector2D Place);
     void TryClick(FVector2D Place, FKey Button = EKeys::LeftMouseButton, bool Twice = false);
+    // A finger lets go some pictures after it came down. Meanwhile the world moves.
+    void TryPress(FVector2D Place, FKey Button = EKeys::LeftMouseButton, bool Twice = false);
+    void TryRelease(FKey Button);
     void TryPad(FKey Button);
 
   private:
@@ -259,6 +262,29 @@ class AMeadowHUD : public AHUD
     int HuntStage = -1;
     double HuntStart = 0;
     void StormScene();
+    UPROPERTY() TObjectPtr<ACameraActor> DeepCamera;
+    UPROPERTY() TArray<TObjectPtr<UActorComponent>> DeepParts;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DeepAsh; // A guardian that burns away.
+    TSharedPtr<struct FDeepStage> DeepStage;
+    bool AtDeep = false;
+    void DeepScene();
+    TSharedPtr<struct FDeepErrands> DeepErrands;
+    bool ChoosesHero() const; // One of the pages where the account can change is open.
+    bool DeepWoke = false; // One of their presses ended a suspension.
+    bool TakeDeepKey(FString &KeyName);
+    void RunErrands();
+    void ReadErrands(struct FDeepSight &Sight) const;
+    // The picture that the Deep's interface points into, or null elsewhere.
+    const struct FDeepSight *DeepSight() const;
+    // True while a scene plays. Any key ends it instead of reaching Quest.
+    bool SkipDeepScene();
+    // The way back to the camp is over at once. True if there was any left.
+    bool RushDeep(const FString &Key);
+    // Show again how a core woke, or how the Gateway opened.
+    bool RecallDeepScene(bool Gateway);
+    TSharedPtr<struct FDeepCall> DeepCall;
+    void Herald();
+    bool TakeHerald(const FString &KeyName);
     UPROPERTY() TObjectPtr<class UFont> Typeface;
     UPROPERTY() TObjectPtr<UFont> Mono;
     UPROPERTY() TObjectPtr<class UTexture2D> EquipmentIcons;

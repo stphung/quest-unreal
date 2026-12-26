@@ -11,9 +11,15 @@ use quest::{
 };
 use serde_json::{json, Value};
 
+mod errands;
+mod world;
+
 include!(concat!(env!("OUT_DIR"), "/deep_ui.rs"));
+pub(crate) use world::{call, chronicle};
 #[cfg(test)]
 pub(crate) const MISSION_CODE: fn(MissionType) -> &'static str = mission_type_code;
+#[cfg(test)]
+pub(crate) use world::tests as world_tests;
 
 const GOLD: u32 = 0xffcf75;
 const MINT: u32 = 0x63d9ad;
@@ -102,13 +108,7 @@ fn layers(d: &DeepState, ui: &DeepUiState) -> (Vec<Value>, Value) {
         .iter()
         .map(|l| {
             let tier = LayerTier::from_layer(l.index);
-            let status = if l.cleared {
-                "Cleared"
-            } else if l.index == front {
-                "Frontier"
-            } else {
-                "Uncharted"
-            };
+            let status = if l.cleared { "Cleared" } else { "Sealed" };
             let mut r = row(
                 format!("Layer {}  ·  {}", l.index, tier.display_name()),
                 format!(
@@ -142,13 +142,21 @@ fn layers(d: &DeepState, ui: &DeepUiState) -> (Vec<Value>, Value) {
     let tier = LayerTier::from_layer(l.index);
     let mut info = card(rows[ui.selected_index].clone());
     info["body"] = json!(layer_atmosphere_text(tier, l.cleared, l.index == front));
-    info["sub"] = json!(threat_name(tier));
+    // "Controlled" is Quest's word for the easiest threat, not for a layer.
+    info["sub"] = json!(match tier {
+        LayerTier::Shallows => "",
+        _ => threat_name(tier),
+    });
     let familiarity = FamiliarityLevel::from_familiarity(l.familiarity);
-    info["tip"] = json!(format!(
-        "Familiarity reduces duration by {:.0}% and increases marks by {:.0}%.",
-        (1. - familiarity.duration_factor()) * 100.,
-        (familiarity.mark_yield_multiplier() - 1.) * 100.
-    ));
+    let faster = (1. - familiarity.duration_factor()) * 100.;
+    let richer = (familiarity.mark_yield_multiplier() - 1.) * 100.;
+    info["tip"] = json!(if faster < 1. {
+        "Every mission here teaches the company more. Familiar ground takes less time and pays more marks.".into()
+    } else if richer < 1. {
+        format!("Familiarity reduces duration by {faster:.0}%.")
+    } else {
+        format!("Familiarity reduces duration by {faster:.0}% and increases marks by {richer:.0}%.")
+    });
     stat(
         &mut info,
         "Familiarity",
@@ -168,9 +176,9 @@ fn layers(d: &DeepState, ui: &DeepUiState) -> (Vec<Value>, Value) {
     for &infra in Infrastructure::ALL {
         let built = l.has_infrastructure(infra);
         let effect = if built {
-            active_infra_effect(infra, bridges)
+            world::honest(&active_infra_effect(infra, bridges))
         } else {
-            short_infra_desc(infra).into()
+            world::honest(short_infra_desc(infra))
         };
         line(
             &mut info,
@@ -179,20 +187,35 @@ fn layers(d: &DeepState, ui: &DeepUiState) -> (Vec<Value>, Value) {
             if built { MINT } else { MUTED },
         );
     }
+    let mut old = false;
     for t in [
         MissionType::SupplyRun,
         MissionType::Recon,
         MissionType::Expedition,
         MissionType::Breakthrough,
     ] {
-        let power = deep::mission_power_threshold(l.index, t);
+        // Quest has a number for a safe job as well, and never asks for it.
+        let who = match t.risk_tier() {
+            0 => "Any squad".into(),
+            _ => format!("{} power", deep::mission_power_threshold(l.index, t)),
+        };
+        // An order that waits already keeps the time that it was written with.
+        let offers = d.session.available_missions.iter();
+        let waits = offers
+            .filter(|m| m.mission_type == t && m.layer == l.index)
+            .map(world::length)
+            .next();
         let duration = deep::effective_duration_secs(tier, t, l.index, p);
-        line(
-            &mut info,
-            t.display_name(),
-            format!("{} power  ·  {}", power, format_hours(duration)),
-            COOL,
-        );
+        old |= waits.is_some_and(|waits| format_hours(waits) != format_hours(duration));
+        let duration = waits.unwrap_or(duration);
+        let terms = format!("{who}  ·  {}", format_hours(duration));
+        line(&mut info, t.display_name(), terms, COOL);
+    }
+    if old {
+        let tip = info["tip"].as_str().unwrap_or_default();
+        info["tip"] = json!(format!(
+            "{tip} New orders here will be faster than those on the list."
+        ));
     }
     (rows, info)
 }
@@ -224,6 +247,22 @@ fn crew_row(m: &Mercenary, now: DateTime<Utc>) -> Value {
     r
 }
 
+/// What a class is good for. The terminal also promises faster missions with a
+/// Scout or a Saboteur and no losses with a Medic, and its rules do neither.
+fn calling(class: MercArchetype) -> &'static str {
+    match class {
+        MercArchetype::Vanguard => "High power and resilience. Goes first, and is hard to hurt.",
+        MercArchetype::Scout => "High expertise. Has been around the next corner already.",
+        MercArchetype::Arcanist => {
+            "The highest expertise. Hears what the root is humming. Fragile."
+        }
+        MercArchetype::Medic => {
+            "The highest resilience. With a medic along, the others are hurt less often."
+        }
+        MercArchetype::Saboteur => "High expertise. Opens what was meant to stay shut.",
+    }
+}
+
 fn merc_detail(m: &Mercenary, now: DateTime<Utc>) -> Value {
     let mut info = card(crew_row(m, now));
     info["sub"] = json!(format!(
@@ -232,7 +271,7 @@ fn merc_detail(m: &Mercenary, now: DateTime<Utc>) -> Value {
         quality_display_name(m.quality),
         m.level
     ));
-    info["body"] = json!(archetype_role_desc(m.archetype).1);
+    info["body"] = json!(calling(m.archetype));
     stat(&mut info, "Power", m.effective_power());
     stat(&mut info, "Resilience", m.effective_resilience());
     stat(&mut info, "Expertise", m.expertise);
@@ -248,16 +287,16 @@ fn promotion_panel(d: &DeepState, index: usize, now: DateTime<Utc>) -> Value {
         let mut panel = card(row(name, "Promotion unavailable", "Roster changed", RED));
         panel["kind"] = json!("PromotionUnavailable");
         panel["body"] = json!(reason);
-        line(&mut panel, "Warband Marks", d.session.warband_marks, GOLD);
+        line(&mut panel, "Marks", d.session.warband_marks, GOLD);
         panel["tip"] =
             json!("Return to the roster to review your selection. No marks will be spent.");
         panel
     };
     let Some(m) = roster(d).nth(index) else {
         let reason = if roster(d).next().is_none() {
-            "The warband has no surviving mercenaries. Visit Recruit to rebuild your roster."
+            "Nobody is left in the company. Visit Recruit to hire somebody."
         } else {
-            "This position is now empty. After closing this notice, press Up to select a mercenary."
+            "This place is empty now. Close this notice, then press Up to choose somebody."
         };
         return unavailable("Empty roster position", reason.into());
     };
@@ -265,15 +304,17 @@ fn promotion_panel(d: &DeepState, index: usize, now: DateTime<Utc>) -> Value {
         Ok(offer) => offer,
         Err(error) => {
             let reason = match error {
-                PromotionError::AlreadyElite => "This mercenary is already Elite.".into(),
+                PromotionError::AlreadyElite => "Nobody can rise higher than Elite.".into(),
                 PromotionError::InsufficientMissions { have, need } => {
-                    format!("This mercenary has completed {have} of the {need} missions required for promotion.")
+                    format!(
+                        "They have been on {have} of the {need} missions that a promotion needs."
+                    )
                 }
                 PromotionError::InsufficientRank { have, need } => {
-                    format!("Promotion requires Guild Rank {need}. Your guild is Rank {have}.")
+                    format!("Promotion needs guild rank {need}. Your guild has rank {have}.")
                 }
                 PromotionError::InsufficientMarks { have, need } => {
-                    format!("Promotion costs {need} Warband Marks. You have {have}.")
+                    format!("Promotion costs {need} marks. You have {have}.")
                 }
             };
             return unavailable(&m.name, reason);
@@ -285,7 +326,7 @@ fn promotion_panel(d: &DeepState, index: usize, now: DateTime<Utc>) -> Value {
     panel["badge"] = json!(quality_display_name(to));
     panel["color"] = json!(rgb(quality_display_color(to)));
     panel["body"] = json!(format!(
-        "Spend {fee} Warband Marks to promote {} to {}.",
+        "Spend {fee} marks to promote {} to {}.",
         m.name,
         quality_display_name(to)
     ));
@@ -335,6 +376,9 @@ fn people(
                 r["available"] = json!(p.warband_marks >= cost(i) && count < max as usize);
             } else {
                 r["promotable"] = json!(deep::can_promote(m, rank, p.warband_marks).is_ok());
+                r["needs"] = json!(world::wants(d, m));
+                let fee = m.quality.next().map(|to| deep::promotion_cost(m.id, to));
+                r["cost"] = json!(fee.unwrap_or_default());
             }
             r
         })
@@ -342,13 +386,13 @@ fn people(
     let Some(&m) = list.get(ui.selected_index) else {
         if !recruit && !rows.is_empty() {
             let mut info = card(row("Roster changed", "Empty position", "", MUTED));
-            info["body"] = json!("Press Up to select a mercenary.");
+            info["body"] = json!("Press Up to choose somebody.");
             return (rows, info);
         }
         let msg = if recruit {
             "No recruits available"
         } else {
-            "No mercenaries in the warband"
+            "Nobody is in the company"
         };
         return (rows, card(row(msg, "", "", MUTED)));
     };
@@ -367,27 +411,48 @@ fn people(
             format_countdown(refresh_in(&p.recruit_pool, now))
         ));
         line(&mut info, "Recruit", format!("{} marks", fee), GOLD);
-        if let Some((other, verdict, color)) = comparison(d, m) {
-            line(&mut info, "Best in role", &other.name, IVORY);
-            for (label, current, best) in [
-                ("Power", m.effective_power(), other.effective_power()),
-                (
-                    "Resilience",
-                    m.effective_resilience(),
-                    other.effective_resilience(),
-                ),
-                ("Expertise", m.expertise, other.expertise),
-            ] {
+        let class = m.archetype.display_name();
+        if let Some((other, ..)) = comparison(d, m) {
+            // A beginner would lose to every veteran. Both once began at level 1.
+            let stats = |m: &Mercenary| [m.power, m.resilience, m.expertise];
+            let (new, old) = (stats(m), stats(other));
+            let (sum, best): (u32, u32) = (new.iter().sum(), old.iter().sum());
+            let (verdict, tint) = if sum > best + 5 {
+                ("Clearly better", MINT)
+            } else if sum >= best {
+                ("Just as good", COOL)
+            } else if new[0] > old[0] {
+                ("Stronger, but weaker elsewhere", GOLD)
+            } else if new[2] > old[2] {
+                ("More expert, but weaker", GOLD)
+            } else {
+                ("Weaker", MUTED)
+            };
+            line(&mut info, &format!("Your best {class}"), &other.name, IVORY);
+            line(&mut info, "Both at level 1", verdict, tint);
+            if tint == MUTED {
+                line(
+                    &mut info,
+                    "Good enough for",
+                    "Supply runs, buildings",
+                    IVORY,
+                );
+            }
+            for (i, label) in ["Power", "Resilience", "Expertise"].into_iter().enumerate() {
+                let tint = match new[i].cmp(&old[i]) {
+                    std::cmp::Ordering::Greater => MINT,
+                    std::cmp::Ordering::Equal => IVORY,
+                    std::cmp::Ordering::Less => MUTED,
+                };
                 line(
                     &mut info,
                     label,
-                    format!("{best}  ({:+})", i64::from(current) - i64::from(best)),
-                    if current >= best { MINT } else { MUTED },
+                    format!("{} against {}", new[i], old[i]),
+                    tint,
                 );
             }
-            line(&mut info, "Comparison", verdict, rgb(color));
         } else {
-            line(&mut info, "Role", "First of this class", MINT);
+            line(&mut info, "Role", format!("Your first {class}"), MINT);
         }
     } else {
         line(&mut info, "Missions", m.missions_completed, IVORY);
@@ -455,6 +520,12 @@ fn mission_row(m: &AvailableMission) -> Value {
     r["cost"] = json!(m.marks_cost);
     r["duration"] = json!(m.duration_secs);
     r["minimum"] = json!(m.min_squad_power);
+    // The ledger has a heading for each layer, so its rows don't repeat it.
+    let risk = match mt.risk_tier() {
+        0 => "No risk".into(),
+        tier => format!("{} risk", risk_label(tier)),
+    };
+    r["terms"] = json!(format!("{}  ·  {risk}", format_hours(world::length(m))));
     r
 }
 
@@ -497,12 +568,12 @@ fn deploy(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> (Vec<Value>, V
         flavor
     });
     info["description"] = json!(m.description);
-    info["tip"] = json!(mission_type_hint(mt));
+    info["tip"] = json!(purpose(mt));
     info["affordable"] = json!(afford);
     info["power"] = json!(power);
     info["selected"] = json!(ui.selected_index);
     stat(&mut info, "Cost", format!("{} marks", m.marks_cost));
-    stat(&mut info, "Duration", format_hours(m.duration_secs));
+    stat(&mut info, "Duration", format_hours(world::length(m)));
     stat(&mut info, "Risk", risk_label(mt.risk_tier()));
     if staging {
         let target = m.min_squad_power;
@@ -523,7 +594,12 @@ fn deploy(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> (Vec<Value>, V
             info["fill"] = json!((power as f64 / target as f64).min(1.));
         }
         line(&mut info, "Squad power", strength, rgb(color));
-        line(&mut info, "Forecast", forecast, rgb(color));
+        line(
+            &mut info,
+            "Forecast",
+            world::odds(forecast, power, m.min_squad_power),
+            rgb(color),
+        );
     } else {
         line(&mut info, "Power target", m.min_squad_power, IVORY);
     }
@@ -535,30 +611,31 @@ fn deploy(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> (Vec<Value>, V
             RED,
         );
     }
-    // Quest never enforces required_archetype and no longer shows it.
-    if let Some(role) = m.recommended_archetype {
-        let present = if staging {
-            ui.staged_squad
-                .iter()
-                .filter_map(|id| p.find_merc(*id))
-                .any(|m| m.archetype == role)
-        } else {
-            roster(d).any(|m| m.archetype == role)
-        };
-        let detail = if present {
-            role.display_name().to_string()
-        } else {
-            format!("{} missing", role.display_name())
-        };
-        let tint = if present { MINT } else { GOLD };
-        line(&mut info, "Recommended", detail, tint);
-    }
     if let MissionType::Construction(infra) = mt {
         line(&mut info, "Build", infra.display_name(), MINT);
-        line(&mut info, "Permanent", short_infra_desc(infra), MINT);
+        let effect = world::honest(short_infra_desc(infra));
+        line(&mut info, "Permanent", effect, MINT);
     } else {
-        let (min, max) = reward_preview(m);
-        line(&mut info, "Est. marks", format!("{min}–{max}"), GOLD);
+        let (min, max) = world::pay(d, mt, m.layer);
+        // A squad that turns back brings a fraction of that.
+        let sure = matches!(mt, MissionType::SupplyRun);
+        let label = if sure {
+            "Est. marks"
+        } else {
+            "If they succeed"
+        };
+        line(&mut info, label, format!("{min}–{max}"), GOLD);
+        let (low, high) = reward_preview(m);
+        if min > low {
+            let record = d.persistent.layer_record(m.layer);
+            let cache = record.is_some_and(|l| l.has_infrastructure(Infrastructure::SupplyCache));
+            let without = if cache {
+                "Without your cache"
+            } else {
+                "Without your map"
+            };
+            line(&mut info, without, format!("{low}–{high}"), MUTED);
+        }
         if matches!(mt, MissionType::Recon | MissionType::Expedition) {
             line(
                 &mut info,
@@ -573,7 +650,8 @@ fn deploy(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> (Vec<Value>, V
 
 fn deployed(m: &Mission, now: DateTime<Utc>) -> Value {
     let secs = (m.ends_at - now).num_seconds().max(0);
-    let (badge, color) = mission_urgency_badge(m, secs as u64);
+    // Quest colors a mission by the time left. Its icon stands for the job.
+    let (badge, _) = mission_urgency_badge(m, secs as u64);
     let mut r = row(
         mission_type_label(m.mission_type),
         format!(
@@ -582,7 +660,7 @@ fn deployed(m: &Mission, now: DateTime<Utc>) -> Value {
             format_countdown(secs)
         ),
         badge,
-        rgb(color),
+        rgb(risk_color(m.mission_type.risk_tier())),
     );
     order(&mut r, m.mission_type, m.layer);
     r["fill"] = json!(m.progress(now));
@@ -637,7 +715,7 @@ fn active(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> (Vec<Value>, V
     let power: u32 = members.iter().map(|m| m.effective_power()).sum();
     let crew: Vec<_> = members.iter().map(|m| crew_row(m, now)).collect();
     info["rows"] = json!(crew);
-    info["body"] = json!(deep::narratives::layer_narrative(m.layer, &m.mission_type));
+    info["body"] = json!(world::news(d, m, now));
     if m.has_pending_event() {
         info["tip"] = json!("Press Enter to review the check-in.");
     }
@@ -671,7 +749,7 @@ fn report(d: &DeepState, m: &Mission, now: DateTime<Utc>) -> Option<Value> {
         m.layer,
         LayerTier::from_layer(m.layer).display_name(),
     ));
-    panel["body"] = json!(deep::narratives::layer_narrative(m.layer, &m.mission_type));
+    panel["body"] = json!(world::story(d, m));
     panel["badge"] = json!(status);
     panel["color"] = json!(color);
     panel["fill"] = json!(-1.);
@@ -684,6 +762,9 @@ fn report(d: &DeepState, m: &Mission, now: DateTime<Utc>) -> Option<Value> {
     if let Some(ilvl) = result.item_ilvl {
         stat(&mut panel, "Item level", ilvl);
     }
+    // Quest shows these on the road, after the Deep is closed. They were won here.
+    world::prizes(&mut panel, d, m);
+    world::learned(&mut panel, d, m);
     let mut crew = Vec::new();
     for merc in m.squad.iter().filter_map(|id| d.session.find_merc(*id)) {
         let mut r = crew_row(merc, now);
@@ -708,6 +789,11 @@ fn report(d: &DeepState, m: &Mission, now: DateTime<Utc>) -> Option<Value> {
         r["badge"] = json!(badge);
         r["color"] = json!(tint);
         r["gained"] = json!(gained);
+        r["wait"] = json!(match merc.status {
+            MercStatus::Injured { recover_at } =>
+                format_countdown((recover_at - now).num_seconds()),
+            _ => String::new(),
+        });
         r["sub"] = json!(format!(
             "{}  ·  Lv {}  ·  {} power",
             merc.archetype.display_name(),
@@ -726,20 +812,27 @@ fn report(d: &DeepState, m: &Mission, now: DateTime<Utc>) -> Option<Value> {
         crew.push(r);
     }
     panel["rows"] = json!(crew);
+    // The whole company now. Whoever was lost on this trip stands above, and what
+    // became of the next squad is on the next page.
+    let read = |m: &&Mercenary| {
+        let mut unread = d.session.pending_results.iter().skip(1);
+        !unread.any(|out| out.squad.contains(&m.id))
+    };
+    let count = |is: fn(&MercStatus) -> bool| {
+        let all = d.session.roster.values().filter(read);
+        all.filter(|m| is(&m.status)).count()
+    };
+    let hurt = count(|status| matches!(status, MercStatus::Injured { .. }));
+    let ready = count(|status| matches!(status, MercStatus::Available));
+    panel["holds"] = json!(world::holds(d, m));
     panel["tip"] = json!(format!(
-        "{} marks on hand  ·  {} ready  ·  {} injured  ·  {} lost",
+        "{} marks on hand  ·  {} ready{}",
         d.session.warband_marks,
-        d.session.available_merc_count(),
-        d.session
-            .roster
-            .values()
-            .filter(|m| matches!(m.status, MercStatus::Injured { .. }))
-            .count(),
-        d.session
-            .roster
-            .values()
-            .filter(|m| matches!(m.status, MercStatus::Lost))
-            .count()
+        ready,
+        match hurt {
+            0 => String::new(),
+            _ => format!("  ·  {hurt} hurt"),
+        }
     ));
     Some(panel)
 }
@@ -824,12 +917,14 @@ fn event(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> Option<Value> {
 fn help(d: &DeepState, ui: &DeepUiState) -> Value {
     let mut h = card(row(ui.view.tab_label(), "The Deep", "Field guide", COOL));
     h["kind"] = json!("Help");
-    h["tip"] = json!("Controls stay active while the guide is open.");
+    h["tip"] =
+        json!("1 to 5 open the guide of another page. Everything else waits until it is closed.");
     match ui.view {
         DeepView::Infrastructure => {
-            h["body"]=json!("Send reconnaissance or expeditions to raise familiarity. Break through the frontier to reach the next layer. Construction missions build permanent infrastructure.");
+            h["body"]=json!("Recon and expeditions raise familiarity. A breakthrough breaks the seal and opens the next layer. A building stays for good, but squads only work on the three deepest layers.");
             for &infra in Infrastructure::ALL {
-                line(&mut h, infra.display_name(), short_infra_desc(infra), MINT);
+                let effect = world::honest(short_infra_desc(infra));
+                line(&mut h, infra.display_name(), effect, MINT);
             }
             for level in [
                 FamiliarityLevel::Unknown,
@@ -850,7 +945,7 @@ fn help(d: &DeepState, ui: &DeepUiState) -> Value {
             }
         }
         DeepView::Active | DeepView::EventResponse => {
-            h["body"]=json!("Missions earn Warband Marks for recruitment, promotions and guild upgrades. Mission reports wait for Enter.");
+            h["body"]=json!("Squads bring marks. Marks pay for orders, recruits, promotions and the guild rank. A squad that is back waits until you read its report.");
             for n in GuildRank::MIN.0..=GuildRank::MAX.0 {
                 let rank = GuildRank(n);
                 let slots =
@@ -858,7 +953,11 @@ fn help(d: &DeepState, ui: &DeepUiState) -> Value {
                 line(
                     &mut h,
                     rank.display_name(),
-                    format!("{} mercs · {} mission slots", rank.max_roster(), slots),
+                    format!(
+                        "{} people · {slots} {}",
+                        rank.max_roster(),
+                        if slots == 1 { "squad" } else { "squads" }
+                    ),
                     if rank == d.persistent.guild_rank {
                         GOLD
                     } else {
@@ -868,7 +967,7 @@ fn help(d: &DeepState, ui: &DeepUiState) -> Value {
             }
         }
         DeepView::NewMission => {
-            h["body"]=json!("Pick an order, then toggle mercenaries with Space. Launching spends the displayed marks. Check the forecast and roles before sending your squad.");
+            h["body"]=json!("Pick an order, then press the people who should go. Sending them costs the marks on the button. The forecast shows how it will probably end.");
             for mt in [
                 MissionType::SupplyRun,
                 MissionType::Recon,
@@ -879,13 +978,13 @@ fn help(d: &DeepState, ui: &DeepUiState) -> Value {
                 line(
                     &mut h,
                     mt.display_name(),
-                    mission_type_hint(mt),
+                    purpose(mt),
                     rgb(risk_color(mt.risk_tier())),
                 );
             }
         }
         DeepView::Roster => {
-            h["body"]=json!("Power affects mission success. Resilience helps mercenaries withstand injury. Expertise opens special choices. Injured mercenaries need time to recover.");
+            h["body"]=json!("Power decides whether a squad succeeds. Resilience keeps people from being hurt. Nothing below asks for expertise yet. Whoever is hurt needs time to heal.");
             for &class in MercArchetype::ALL {
                 line(
                     &mut h,
@@ -914,7 +1013,7 @@ fn help(d: &DeepState, ui: &DeepUiState) -> Value {
             }
         }
         DeepView::Recruit => {
-            h["body"]=json!("Hire a mercenary with Warband Marks. Guild rank affects pool quality and roster capacity. Compare each recruit to the strongest member of the same class.");
+            h["body"]=json!("Recruits cost marks. A higher guild rank brings better ones, and more beds. Each is compared with your best of the same class, as if both were at level 1.");
             for q in [
                 MercQuality::Common,
                 MercQuality::Uncommon,
@@ -934,6 +1033,17 @@ fn help(d: &DeepState, ui: &DeepUiState) -> Value {
     h
 }
 
+/// What an order is for. Two of Quest's lines do not fit these screens.
+fn purpose(mt: MissionType) -> &'static str {
+    match mt {
+        // Quest praises it for cleared ground, also where nothing is cleared.
+        MissionType::SupplyRun => "Steady marks. A cache and a good map of the layer raise them.",
+        // The screens say a layer is sealed, not that it is the frontier.
+        MissionType::Breakthrough => "Breaks the seal and opens the next layer.",
+        _ => mission_type_hint(mt),
+    }
+}
+
 fn hints(mode: &str, dialog: &Value) -> Vec<Value> {
     let modal = dialog["kind"].as_str().unwrap_or_default();
     // Only the first three responses have number shortcuts in deep_input.
@@ -941,16 +1051,8 @@ fn hints(mode: &str, dialog: &Value) -> Vec<Value> {
     let responses = dialog["rows"].as_array().map_or(0, Vec::len);
     let input: &[(&str, &str)] = match modal {
         "Report" => &[("Enter", "Collect")],
-        "Promotion" => &[
-            ("Enter", "Promote"),
-            ("Left/Right", "Tab"),
-            ("Esc", "Cancel"),
-        ],
-        "PromotionUnavailable" => &[
-            ("Enter", "Dismiss"),
-            ("Left/Right", "Tab"),
-            ("Esc", "Back to roster"),
-        ],
+        "Promotion" => &[("Enter", "Promote"), ("Esc", "Cancel")],
+        "PromotionUnavailable" => &[("Enter", "Dismiss"), ("Esc", "Back to roster")],
         "Event" if responses == 1 => &[("Enter", "Confirm"), ("1", "Quick pick"), ("Esc", "Back")],
         "Event" => &[
             ("Up/Down", "Choose"),
@@ -960,23 +1062,21 @@ fn hints(mode: &str, dialog: &Value) -> Vec<Value> {
         ],
         _ => match mode {
             "Squad" => &[
-                ("Up/Down", "Mercenary"),
+                ("Arrows", "Person"),
                 ("Space", "Toggle"),
                 ("Enter", "Launch"),
                 ("?", "Help"),
                 ("Esc", "Cancel"),
             ],
             "Roster" => &[
-                ("Left/Right", "Tab"),
-                ("Up/Down", "Select"),
+                ("Arrows", "Person"),
                 ("P", "Promote"),
                 ("G", "Rank up"),
                 ("?", "Help"),
                 ("Esc", "Close"),
             ],
             "Recruit" => &[
-                ("Left/Right", "Tab"),
-                ("Up/Down", "Select"),
+                ("Arrows", "Person"),
                 ("Enter", "Recruit"),
                 ("?", "Help"),
                 ("Esc", "Close"),
@@ -1014,6 +1114,17 @@ fn hints(mode: &str, dialog: &Value) -> Vec<Value> {
             json!({"key":key,"label":label})
         })
         .collect()
+}
+
+/// Quest's own message, in the words of the pages around it.
+fn plain(flash: &str) -> String {
+    if flash.starts_with("All mission slots are in use") {
+        return "Every squad is out. Wait for one to come back".into();
+    }
+    if flash.contains("[Space]") {
+        return "Choose somebody first".into();
+    }
+    flash.replace("Marks", "marks")
 }
 
 pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
@@ -1054,10 +1165,14 @@ pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
     };
     // Same visual precedence as render_deep_overlay. Unrecognized states
     // return None so the original renderer can still present the decision.
+    // A mission can end while its check-in is open. Quest draws nothing then, and
+    // its next key only closes the question that nobody sees any more.
+    let asked = ui.event_modal_open.then(|| event(d, ui, now)).flatten();
+    let lapsed = p.pending_results.is_empty() && ui.event_modal_open && asked.is_none();
     let modal = if let Some(pending) = p.pending_results.first() {
         report(d, pending, now)?
-    } else if ui.event_modal_open {
-        event(d, ui, now)?
+    } else if let Some(question) = asked {
+        question
     } else if ui.promotion_pending {
         // '?' is a side reference. Enter can still spend Marks, so show the
         // actual pending decision above that guide, just like a mission report.
@@ -1071,6 +1186,7 @@ pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
         .next()
         .and_then(|next| next.required_breakthrough_layer());
     let hints = hints(mode, &modal);
+    let mut built = std::collections::BTreeMap::new();
     let history: Vec<_> = p
         .warband_log
         .iter()
@@ -1078,12 +1194,27 @@ pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
         .take(5)
         .map(|e| {
             let (label, color) = outcome(&e.outcome);
-            let mut r = row(
-                &e.mission_name,
-                label,
-                format!("+{} marks", e.marks_earned),
-                color,
-            );
+            let seal = [MissionType::Breakthrough, MissionType::GatewayExpedition];
+            let seal = seal.iter().any(|t| t.display_name() == e.mission_name);
+            // A seal that holds is what matters there, not the marks.
+            let badge = match e.outcome {
+                MissionOutcome::Success => format!("+{} marks", e.marks_earned),
+                _ if seal => "Held".into(),
+                MissionOutcome::Failure => "Failed".into(),
+                MissionOutcome::PartialSuccess => format!("Partly, +{}", e.marks_earned),
+            };
+            // Quest's log only says that something was built. The layer remembers what.
+            let work = (e.mission_name
+                == MissionType::Construction(Infrastructure::Bridge).display_name())
+            .then(|| {
+                let nth = built.entry(e.layer).or_insert(0_usize);
+                *nth += 1;
+                let stands = &d.persistent.layer_record(e.layer)?.infrastructure;
+                stands.iter().rev().nth(*nth - 1)
+            })
+            .flatten()
+            .map(|infra| infra.display_name());
+            let mut r = row(work.unwrap_or(&e.mission_name), label, badge, color);
             place(&mut r, e.layer);
             r
         })
@@ -1097,7 +1228,8 @@ pub(super) fn view(d: &DeepState, ui: &DeepUiState) -> Option<Value> {
         "ready":p.available_merc_count(),"rosterCount":roster_count,"rosterMax":max,
         "injured":p.roster.values().filter(|m|matches!(m.status,MercStatus::Injured{..})).count(),
         "reports":p.pending_results.len(),"events":p.active_missions.iter().filter(|m|m.has_pending_event()).count(),
-        "history":history,"flash":ui.flash_message.as_deref().unwrap_or_default(),"rows":rows,"detail":detail,"modal":modal,"hints":hints,
+        "history":history,"flash":ui.flash_message.as_deref().map(plain).unwrap_or_default(),"rows":rows,"detail":detail,"modal":modal,"lapsed":lapsed,"hints":hints,
+        "world":world::world(d, ui, now),
     }))
 }
 

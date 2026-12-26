@@ -264,7 +264,7 @@ void AMeadowHUD::ForgeScene()
                 Part->SetVisibility(false);
             for (auto &Lamp : ForgeLights)
                 Lamp->SetVisibility(false);
-            if (!InFlight && !ShrineMotion.Open && !AtHome)
+            if (!InFlight && !ShrineMotion.Open && !AtHome && !AtDeep)
                 PlayerOwner->SetViewTarget(RoadCamera);
             AtForge = false;
             ForgeBeat = -1;

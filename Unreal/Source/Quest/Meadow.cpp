@@ -437,6 +437,8 @@ void AMeadowHUD::BeginPlay()
         AnimatedReview = FParse::Param(FCommandLine::Get(), TEXT("QuestMotion"));
         Studying = FParse::Param(FCommandLine::Get(), TEXT("QuestStudy"));
         Forms = FParse::Param(FCommandLine::Get(), TEXT("QuestForms"));
+        // Use the player's F2 view without suppressing the scene fade.
+        HiddenUI = FParse::Param(FCommandLine::Get(), TEXT("QuestClean"));
         Sequence = FPaths::MakeValidFileName(TakeName);
         FString Json;
         auto Path = FPaths::ProjectSavedDir() / TEXT("ArtReview") /
@@ -447,8 +449,6 @@ void AMeadowHUD::BeginPlay()
             // frames in Screenshots and no reuse of another recording.
             if (!Sequence.StartsWith(TEXT("Render_")) || Sequence != TakeName)
                 return;
-            // Use the player's F2 view without suppressing the scene fade.
-            HiddenUI = FParse::Param(FCommandLine::Get(), TEXT("QuestClean"));
             const FString Folder = FPaths::ProjectSavedDir() / TEXT("Clips") / Sequence;
             Path = Folder / TEXT("take.json");
             Sequence = FPaths::ConvertRelativePathToFull(Folder / TEXT("frame"));
@@ -754,6 +754,7 @@ void AMeadowHUD::Pose()
     HavenScene();
     ForgeScene();
     StormScene();
+    DeepScene();
     const auto FishingNow = Run.Object(TEXT("fish"));
     const auto Dungeon = Run.Object(TEXT("dungeon"));
     // A prestige can remove every item while the hero is on the dock.
@@ -2048,8 +2049,9 @@ void AMeadowHUD::Tick(float Dt)
         PassageAt = -10;
     bool Resumed = false;
     auto CheckWake = [&]() {
-        if (!Run.Flag(TEXT("resumed")))
+        if (!Run.Flag(TEXT("resumed")) && !DeepWoke)
             return;
+        DeepWoke = false;
         LastStep = FPlatformTime::Seconds();
         // Only selecting a character starts a new real-time clock. A
         // suspension resets the regular tick, as in the terminal loop.
@@ -2060,7 +2062,11 @@ void AMeadowHUD::Tick(float Dt)
     for (FString &KeyName : Pending)
     {
         if (TakeKey(KeyName))
+        {
+            if (DeepWoke)
+                CheckWake();
             continue;
+        }
         const bool Panel = Run.Object(TEXT("panel")).IsValid();
         if (KeyName.Equals(TEXT("Text:f"), ESearchCase::IgnoreCase) && CanWatchDeparture())
         {
@@ -2146,6 +2152,11 @@ void AMeadowHUD::Tick(float Dt)
         if (Run.Object(TEXT("panel")))
             Sheet = HiddenUI = false;
     }
+    RunErrands();
+    if (!Ready)
+        return;
+    if (DeepWoke)
+        CheckWake();
     const double Current = FPlatformTime::Seconds();
     const uint64 Elapsed = static_cast<uint64>(FMath::Max(0., Current - LastRealtime) * 1000.);
     const bool Physics = WasRealtime && Elapsed >= uint64(Run.Number(TEXT("frameMs")));
@@ -2179,6 +2190,7 @@ void AMeadowHUD::Tick(float Dt)
     }
     if (Ready)
     {
+        Herald();
         if (Run.Object(TEXT("panel")))
             Sheet = HiddenUI = false;
         Pose();
@@ -2208,6 +2220,8 @@ void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
         ForgeCamera->Destroy();
     if (GaleCamera)
         GaleCamera->Destroy();
+    if (DeepCamera)
+        DeepCamera->Destroy();
     if (RoadCamera)
         RoadCamera->Destroy();
     if (Stage)

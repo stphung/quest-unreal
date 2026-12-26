@@ -82,7 +82,7 @@ def run(label, shots, port, settings, capture):
     log = RESULTS / f"{tag}-{label}.log"
     with log.open("w") as stream:
         subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
-                       check=True, timeout=1000)
+                       check=True, timeout=1000 + 5 * len(shots))
     lines = log.read_text(errors="replace")
     if has_presentation_error(lines):
         raise SystemExit(f"Review Unreal errors in {log}")
