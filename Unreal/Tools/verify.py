@@ -168,6 +168,11 @@ CHECKS = (
           "Read the log it names. A LogJson warning names a field that C++ expected.",
           needs=("rust", "unreal", "art", "links"), after=("compile", "release"),
           expect=r"Unreal drew \d+ frames", heavy=True, timeout=1200),
+    Check("scenes", "engine", tool("check_scenes.py"),
+          "The playtest tools can hold any second of every cinematic, however long its set takes to make.",
+          "Run python3 -B Unreal/Tools/check_scenes.py and read the end of the game.log it names.",
+          needs=("rust", "unreal", "questcore", "blender", "art"), after=("compile", "smoke", "replay"),
+          expect=r"Held a moment of [1-9]\d* scenes", heavy=True, timeout=1800),
 )
 
 

@@ -93,7 +93,7 @@ void AMeadowHUD::TickFilm(float Dt)
         StrikeFilm();
     if (!Order.Name.IsEmpty() && !Film)
         OpenFilm(Order.Name, true);
-    else if (!Order.Name.IsEmpty() && Order.Hold >= 0.)
+    else if (!Order.Name.IsEmpty() && Order.Hold >= 0. && Screening != EScreening::Building && Screening != EScreening::Dimming)
         FilmAt = Order.Hold, Screening = EScreening::Rolling;
     Order.Name.Reset();
 #endif
