@@ -335,7 +335,9 @@ void Score::Finish(TArray<int16> &Out)
     const double Gain = 1.5 / Peak;
     for (int I = 0; I < Length; ++I)
     {
-        const double Tail = FMath::Min(1., (Length - I) / (Rate * .9));
+        const auto [From, Until, Share] = Quiet;
+        const double T = I / double(Rate), Held = FMath::SmoothStep(From, From + .09, T) * (1. - FMath::SmoothStep(Until - .03, Until, T));
+        const double Tail = FMath::Min(1., (Length - I) / (Rate * .9)) * (Until > From ? FMath::Lerp(1., Share, Held) : 1.);
         for (int S : {0, 1})
             Out[I * 2 + S] = int16(FMath::Clamp(FMath::Tanh(Dry[S][I] * Gain) * .93 * Tail, -1., 1.) * 32000.);
     }

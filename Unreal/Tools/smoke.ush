@@ -31,7 +31,8 @@ if (Detail > 0.)
     curl.x = Detail * (.5 * (small - billow.soft(q + e)) + .3 * (tiny - billow.soft((q + e) * 2.6 + 3.7)));
     edge += Detail * ((small - .5) * .30 + (tiny - .5) * .16);
 }
-float body = smoothstep(.06, .72, edge);
+// However ragged it is, it never reaches the straight border of its card.
+float body = smoothstep(.06, .72, edge) * (1. - smoothstep(.8, .98, max(abs(at.x), abs(at.y))));
 float2 lean = at + (float2(broad, fine) - .5) * .9;
 float day = saturate(.5 + .62 * dot(lean, Sun.xy) + .9 * curl.x);
 Shade = Pigment.rgb * lerp(float3(.5, .52, .66), Lit.rgb, day);
