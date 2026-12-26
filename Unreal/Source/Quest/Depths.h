@@ -53,6 +53,8 @@ void Rubble(Mesh &M, V Middle, V Size, Finish Stone, int Seed, double Heat = 0.,
 // Inside, the stone is still hot between its dark plates.
 void Breaks(Mesh &M, int Fine, int Rows, TFunctionRef<V(double, double)> Skin, V Home, V Through, double Narrow, double Block, Finish Stone,
             TFunctionRef<double(double Deep)> Arrives);
+// The iron setting that surrounds each Power Core, centred on the core.
+void CoreCage(Mesh &Cage);
 // A chain of real links that hangs through by this much.
 void Chain(Mesh &M, V From, V To, double Slack, double Link, Finish Iron);
 // A lantern that hangs from the middle of its ring. The flame is a thing apart.

@@ -110,6 +110,7 @@ void LoomWorks::Hall()
             }
         }
     }
+    if (!Count) return;
     const V High(63., -46., 692.);
     Night.Stem(High, V(472., -46., 710.), 1.65, 1.65, Finish(0xffdaa0, .64, .14, .54), 9);
     Night.Oval(High, V(13., 9., 13.), Brass, 16, true);
@@ -201,6 +202,7 @@ void LoomWorks::Bearings()
         Frame.Stem(P - Z * 38., P + Z * 4., 42., 63., Brass, 24);
         Round(Frame, P - Z * 69., X, Y, 65., 6., Brass);
     }
+    if (!Count) return;
     // Carved ends and a wrapped grip on the pull cord.
     Grip.Stem(-Z * 17., Z * 16., 3.1, 3.1, Copper, 24);
     for (int I = -6; I <= 6; ++I)
@@ -270,7 +272,6 @@ void LoomWorks::Brocade()
                 if (U < .13) Mark = FMath::Min(Stitch, Return) < .33 ? .91 : .09;
                 if (U > .46) Mark = .1 + .48 * FMath::Pow(.5 + .5 * cos(52. * H + 3. * cos(U * 12.)), 4.);
             }
-            if (Count == 0) Mark = .04;
             const double Edge = FMath::Min3(H, 1. - H, 1. - U);
             if (Edge < .086)
                 Mark = Edge < .02 || Edge > .073 || FMath::Abs(cos((I + J) * .63)) > .85 ? .89 : .11;
@@ -321,11 +322,36 @@ void LoomWorks::Draft(int Patterns, uint32 Thread)
     ParallelFor(11, [&](int I) {
         if (I == 0) Hall();
         else if (I == 1) Bearings();
-        else if (I == 2) Brocade();
+        else if (I == 2) { if (Count) Brocade(); }
         else if (I == 3) Meadow::Country::LoomWheel(Wheels, Hue);
-        else if (I == 4) Meadow::Country::LoomShuttle(Boat, Hue);
+        else if (I == 4) { if (Count) Meadow::Country::LoomShuttle(Boat, Hue); }
         else Resource[I - 5] = Meadow::Country::LoomSpindle(Yarn[I - 5], I - 5);
     });
+    if (!Count)
+    {
+        // Bare metal. The other five spindles are still cold when Ember starts.
+        auto Cold = [](V, FLinearColor &, float &Glow) { Glow = 0.f; };
+        Frame.Retouch(0, Cold);
+        Night.Retouch(0, Cold);
+        Wheels.Retouch(0, Cold);
+        for (auto &Spool : Yarn)
+            Spool.Retouch(0, [](V, FLinearColor &Dye, float &Glow) {
+                Glow = 0.f;
+                Dye = FMath::Lerp(Dye, FLinearColor(Dye.GetLuminance(), Dye.GetLuminance(), Dye.GetLuminance()), .53f);
+            });
+        // Ember fills the frame when the hero comes close. Wind one
+        // continuous strand around the spool, with a cross laid over it.
+        for (int Course : {-1, 1})
+            Yarn[0].Patch(64 * 37 + 1, 5, [Course](int I, int J) -> Mesh::PatchSample {
+                const double T = I / (64. * 37.), A = 37. * Circle * T * Course, B = Course * J * Circle / 4.;
+                V Out(cos(A), sin(A), 0.);
+                V Normal = Out * cos(B) + Z * sin(B);
+                const double Radius = 70. + 9. * sin(UE_DOUBLE_PI * T) + .82 * cos(97. * T) + Course;
+                V P = Out * Radius + Z * (9. + 157. * T) + Normal * 1.81;
+                Finish Dye(0xbf6235, .69, .12, 0.);
+                return {P, Normal, Dye.Shade(.62 + .22 * sin(14. * T + 4. * Course) + .13 * sin(267. * T))};
+            });
+    }
     Masonry.Append(Frame);
     Frame = Mesh(false);
 }
@@ -344,20 +370,23 @@ void LoomWorks::Raise(Set &Stage)
         Part = Put(Wheels);
     for (int I = 0; I < 6; ++I)
         Spindle[I] = Put(Yarn[I], false);
-    Shuttle = Put(Boat);
-    Handle = Put(Grip);
     Mesh Empty(false);
-    auto *Panels = Put(Cloth, false);
-    TArray<V> Rest;
-    Rest.Append(Cloth.VerticesSince(0).GetData(), Cloth.FirstVertex());
-    Panels->UpdateMeshSection(0, Rest, {}, {}, {}, Stitches, Binding, {}, {});
-    Panels->SetBoundsScale(1.25f);
-    auto *Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Silk.M_Silk"));
-    Fabric = UMaterialInstanceDynamic::Create(Surface, Panels);
-    Panels->SetMaterial(0, Fabric);
-    Fabric->SetScalarParameterValue(TEXT("Columns"), Across);
-    Fabric->SetScalarParameterValue(TEXT("Rows"), Down);
-    Fabric->SetScalarParameterValue(TEXT("Torn"), Count == 16 ? 1.f : 0.f);
+    if (Count)
+    {
+        Shuttle = Put(Boat);
+        Handle = Put(Grip);
+        auto *Panels = Put(Cloth, false);
+        TArray<V> Rest;
+        Rest.Append(Cloth.VerticesSince(0).GetData(), Cloth.FirstVertex());
+        Panels->UpdateMeshSection(0, Rest, {}, {}, {}, Stitches, Binding, {}, {});
+        Panels->SetBoundsScale(1.25f);
+        auto *Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Silk.M_Silk"));
+        Fabric = UMaterialInstanceDynamic::Create(Surface, Panels);
+        Panels->SetMaterial(0, Fabric);
+        Fabric->SetScalarParameterValue(TEXT("Columns"), Across);
+        Fabric->SetScalarParameterValue(TEXT("Rows"), Down);
+        Fabric->SetScalarParameterValue(TEXT("Torn"), Count == 16 ? 1.f : 0.f);
+    }
     Silk = Put(Empty, false);
     Air = Put(Empty, false, Paint::Glow);
     Bobbin = Stage.Lamp(V::ZeroVector, 615., Finish(Hue).Color, false);
@@ -371,6 +400,117 @@ void LoomWorks::Show(bool Visible)
         Part->SetVisibility(Visible);
     Bobbin->SetVisibility(Visible);
     Cord->SetVisibility(Visible);
+}
+
+// Time is in seconds from the first touch. Only Ember can pay out yet.
+// The bearings engage in turn, then the slack is taken up across the
+// width of the warp. No shuttle has been built and no cloth is woven.
+void LoomWorks::Awaken(double T, V Touch, const Lens &Camera)
+{
+    const auto Spin = [](double U) {
+        // Integrate a linear run up to speed. Neither wheel jumps at engagement.
+        return U <= 0. ? 0. : U < 2. ? U * U * .25 : U - 1.;
+    };
+    const double Ember = Ease(T, 0., .49), All = Ease(T, 4., 10.);
+    const double Catch = Swell(T, 0., .33, .58, 1.6);
+    const double Fly = Spin(T - .36);
+    for (int I = 0; I < 2; ++I)
+    {
+        const double Angle = Spin(T - 2.95 - 1.67 * I);
+        Wheel[I]->SetWorldLocationAndRotation(District + V(341., (2 * I - 1) * 648., 360.),
+            FQuat(X, (2 * I - 1) * .68 * Angle));
+    }
+    for (int I = 0; I < 6; ++I)
+        Spindle[I]->SetWorldLocationAndRotation(District + BobbinAt(I), FQuat(Z, I ? 0. : -Fly * 1.77));
+
+    Mesh M(false), Shine(false);
+    const FilmView LensAt(Camera);
+    const V Peak = BobbinAt(0) + V(-15., 0., 178.);
+    const V First(340., -648., 360.), Second(340., 648., 360.);
+    const V Crown(377., -617., 698.), Far(377., 617., 698.);
+    const V Track[] = {Touch, Peak, First - X * 19., Crown, Far, Second - X * 19.};
+    constexpr double Arrive[] = {0., 1.42, 2.95, 3.66, 4.2, 4.62};
+    V Tip = Touch;
+    const Finish Dusty(0x766859, .83, .15, 0.), Fire(0xff930f, .54, .17, 1.34);
+    for (int K = 0; K < 5; ++K)
+    {
+        V From = Track[K], To = Track[K + 1], Last = From;
+        const double Lit = Ease(T, Arrive[K], Arrive[K + 1]);
+        auto At = [&](double U) {
+            const double Slack = sin(U * UE_DOUBLE_PI);
+            return FMath::Lerp(From, To, U) + Slack * V(-18. - 12. * sin(U * 5. + Fly * 3.),
+                -11. * sin(U * 3. + 4. * Fly), -(1. - Lit) * (K == 3 ? 84. : 26.));
+        };
+        if (T >= Arrive[K]) Tip = At(Lit);
+        for (int I = 1; I <= 22; ++I)
+        {
+            const double U = I / 22.;
+            V Next = At(U);
+            const double Hot = Ease(Lit, U - .044, U + .005);
+            if (LensAt.Sees((Next + Last) * .5, .5 * (Next - Last).Size() + 5.))
+            {
+                const V Span = ((Next - Last) ^ (Camera.Eye - Next)).GetSafeNormal() * (K ? 2.4 : 1.6);
+                M.Quad(Last - Span, Next - Span, Next + Span, Last + Span, Blend(Dusty, Fire, Hot), -X);
+                if (Hot > 0.)
+                    Shine.Glow((Last + Next) * .5, (Next - Last) * .93, Span * 8., Finish(Hue, 1., 0., .24 * Hot));
+            }
+            Last = Next;
+        }
+    }
+    // Six banks of thread. From the first spool to the empty bearing,
+    // the disturbance moves across the reed and down to the stone.
+    const Finish Pale(0xffdf9e, .77, .1, .57);
+    for (int I = -36; I <= 36; ++I)
+    {
+        const double Off = I * 15.68, Start = 4.6 + (I + 36.) * .066;
+        const double Taut = Ease(T, Start, Start + 1.27);
+        const double Age = FMath::Max(0., T - Start);
+        const double Pluck = Taut * (14. * exp(-.61 * Age) + 2.8);
+        const V Top(465., Off, 675.), Foot(465., Off, 39.);
+        if (!LensAt.Sees((Top + Foot) * .5, 380.)) continue;
+        const double PaleAt = .5 + .37 * FMath::Square(cos(.23 * I)) + .13 * sin(2.3 * Age + I);
+        M.Patch(3, 22, [&](int Edge, int J) -> Mesh::PatchSample {
+            const double U = J / 21., Bow = sin(U * UE_DOUBLE_PI);
+            const double Ripple = sin(8. * Age + 8. * U);
+            const double Slack = (1. - Taut) * (35. + 53. * FMath::Square(sin(I * .43)));
+            const V Bend = Bow * V(-Slack + Pluck * Ripple, .32 * Slack * sin(3. * U + I * .31) +
+                                   Pluck * cos(12. * U + Age * 8.), 0.);
+            const double Side = Edge - 1.;
+            const V Normal = (-X + Y * (1.42 * Side)).GetSafeNormal();
+            V P = FMath::Lerp(Top, Foot, U) + Bend + Normal * (I % 6 ? 3.37 : 4.72);
+            double Lit = Ease(Age, U * 1.8, U * 1.8 + .36);
+            Finish Dye = Blend(Dusty, I % 6 ? Fire : Pale, Lit);
+            const double Crest = exp(-FMath::Square((Age - U * 1.8 - .33) * 1.94));
+            Dye.Glow *= PaleAt * (.27 + .32 * Crest) * (Edge == 1 ? 1. : .51);
+            return {P, Normal, Dye.Shade(Edge == 1 ? 1. : .63)};
+        });
+    }
+    // Follow the narrow grooves let into the faces of the two wheels.
+    // The two fronts meet under the axle and leave it warm.
+    for (int S : {-1, 1})
+    {
+        const V Pin(320., S * 648., 360.);
+        double U = T - (S < 0 ? 2.95 : 4.62);
+        if (U <= 0. || !LensAt.Sees(Pin, 210.)) continue;
+        for (int D : {-1, 1})
+            M.Patch(53, 2, [&](int I, int J) -> Mesh::PatchSample {
+                const double A = D * UE_DOUBLE_PI * I / 52.;
+                const double Passed = U - 1.54 * I / 52.;
+                const double On = Ease(Passed, 0., .31);
+                V P = Pin + V(0., sin(A), cos(A)) * (176. + J * 6.);
+                return {P, -X, Finish(0xffad48, .41, .4, On * (.52 + .65 * exp(-FMath::Square(Passed - .27) * 8.)))};
+            });
+    }
+    M.Apply(Silk, Silk->GetMaterial(0));
+    const double Spark = Swell(T, 0., .17, 4.69, 5.42);
+    Shine.Glow(Tip - X * 5., LensAt.Side * 37., LensAt.Up * 37., Finish(0xffbd55, .9, 0., Spark * .17));
+    Shine.Glow(Tip - X * 5., LensAt.Side * 8., LensAt.Up * 8., Finish(0xffecb6, .9, 0., Spark * .94));
+    Air->SetVisibility(Spark > 0.);
+    if (Spark > 0.) Shine.Apply(Air, Air->GetMaterial(0));
+    Cord->SetWorldLocation(District + Touch - X * 19.);
+    Cord->SetIntensity(144. * Ember + 94. * Catch);
+    Bobbin->SetWorldLocation(District + FMath::Lerp(Tip - X * 30., V(278., -51., 327.), All));
+    Bobbin->SetIntensity(11740. * Spark * Ease(T, .67, 1.87) + 39100. * All);
 }
 
 void LoomWorks::Weave(const Motion &At, V Needle, const Lens &Camera)

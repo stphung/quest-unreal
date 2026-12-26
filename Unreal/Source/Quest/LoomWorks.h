@@ -21,6 +21,8 @@ struct LoomWorks
     void Draft(int Patterns, uint32 Thread);
     void Raise(Set &Stage);
     void Turn(const Motion &At, const Lens &Camera);
+    // With zero patterns the first live thread rises from the hand.
+    void Awaken(double SinceTouch, V Touch, const Lens &Camera);
     void Show(bool Visible);
 
   private:
