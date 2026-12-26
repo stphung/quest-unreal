@@ -1332,7 +1332,7 @@ void AMeadowHUD::Pose()
                            Limbs.Hand(FVector(39 + 4 * Lag, 13 - 34 * ArmPhase, 98 + 11 * ArmPhase * ArmPhase - 8 * ArmPhase), false),
                            Carrying);
     const double Support = (Spear || Great) ? 1 - Motion(FMath::Max(Carrying, Unarmed), 0, .78) : 0;
-    FVector Guide = Hand - BladeRotation.GetUpVector() * 28;
+    FVector Guide = Hand - BladeRotation.GetUpVector() * Meadow::GreatswordSpacing;
     FQuat SupportWrist = BladeRotation;
     if (Spear)
     {

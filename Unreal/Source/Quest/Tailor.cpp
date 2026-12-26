@@ -157,7 +157,9 @@ void Traveler::Fit(const Outfit &Gear)
     FitWeapon(Gear.Weapon, Palm);
     Weapon.Reshape([=](V P) {
         const double Z = P | Axis;
-        const double Grip = Pike ? 80. : Long && Z < 0. ? 36. : 11.;
+        // The spear hand can slide to 84 cm. Allow the fingers ahead
+        // of the palm to close before flaring out under the langets.
+        const double Grip = Pike ? 90. : Long && Z < 0. ? 36. : 11.;
         const double Slim = FMath::Lerp(Palm, .84, FMath::SmoothStep(Grip, Grip + 8., FMath::Abs(Z)));
         return Axis * Z + (P - Axis * Z) * Slim;
     });

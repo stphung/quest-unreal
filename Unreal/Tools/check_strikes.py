@@ -114,8 +114,8 @@ def record(move, port, reuse, figure):
     tips, grips = {}, {}
     for line in path.read_text(errors="replace").splitlines():
         if "Quest handle " in line:
-            label, main, slide = line.split("Quest handle ")[-1].split()
-            grips[label[3:]] = float(main), float(slide)
+            label, main, second = line.split("Quest handle ")[-1].split()
+            grips[label[3:]] = float(main), float(second)
         if "Quest spear point " in line:
             label, distance = line.split("Quest spear point ")[-1].split()
             tips[label[3:]] = float(distance)
@@ -152,9 +152,11 @@ def record(move, port, reuse, figure):
     assert set(tips) == spears and all(0 <= d < .01 for d in tips.values()), (
         "Fitted spear misses its traced tip (cm)", tips)
     assert set(grips) == expected, (path, grips)
-    for name, (main, slide) in grips.items():
-        assert 4.9 <= main <= 7.01 and (name not in spears or 4.7 <= slide <= 7.01), (
-            "Grip diameter outside the closed hand (cm)", name, main, slide)
+    two_handed = spears | {name + suffix for name, parts in WARDROBE.items()
+                           if parts and parts[0] == "Greatsword" for suffix in HEIGHTS}
+    for name, (main, second) in grips.items():
+        assert 4.9 <= main <= 7.01 and (name not in two_handed or 4.7 <= second <= main + .01), (
+            "Grip diameter outside the closed hand (cm)", name, main, second)
     return rows, gaps
 
 
