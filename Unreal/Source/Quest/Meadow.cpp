@@ -672,7 +672,17 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
                                           (RestAnkle - PathHeading.RotateVector(RestAnkle)) * Anchor);
             FootTurn = ToLocal * FRotator(0, Heading * (1 - Anchor), 0).Quaternion() * FootRoll;
         }
-        const FVector Target = FVector(0, -131, -3) + Local;
+        FVector Target = FVector(0, -131, -3) + Local;
+        if (const auto *Down = !Staged ? nullptr : Lead ? &Staged->Left : &Staged->Right; Down && Down->On > 0.)
+        {
+            // The scene has put this foot down. It rolls about the ball.
+            const FQuat Aside = FRotator(0, Down->Turn, 0).Quaternion(), Placed = Aside * FRotator(0, 0, Down->Heel).Quaternion();
+            const FVector Ball(0, 24. * Sole, -RestAnkle.Z);
+            const FVector Ground = FRotator(0, Staged->Heading - 90., 0).Quaternion().UnrotateVector(Down->At - Staged->Feet);
+            Target = FMath::Lerp(Target, FVector(0, -131, -3 + RestAnkle.Z) + Ground + Aside.RotateVector(Ball) - Placed.RotateVector(Ball), Down->On);
+            FootTurn = FQuat::Slerp(FootTurn, Placed, Down->On);
+            KneeTurn = FQuat::Slerp(KneeTurn, Aside, Down->On);
+        }
 
         // Solve in three dimensions. The hips change yaw, lean and depth
         // while the leading knee tracks over the toe.
@@ -774,7 +784,7 @@ void AMeadowHUD::Pose()
     TGuardValue<double> NoAisle(AisleStart, Acting ? -1. : AisleStart);
     TGuardValue<FIntVector> Here(LastScene, Acting ? FIntVector(1, 1, 0) : LastScene), There(FromScene, Acting ? FIntVector(1, 1, 0) : FromScene);
     if (Acting)
-        Wear(Staged->Gear ? *Staged->Gear : Loadout());
+        Wear(Staged->Gear ? *Staged->Gear : FilmClothes);
     else if ((Packing && OnLocation) || (FishingNow && OnLocation && !Appearance->Helmet.Worn() && !Appearance->HoodDown))
         Dress();
     const auto Fish = OnLocation && !Acting ? FishingNow : nullptr;
@@ -1132,7 +1142,7 @@ void AMeadowHUD::Pose()
     const FVector Deeper = FVector(-24, 18, -42) * Near * Stooping;
     const FVector Base = Deeper + FVector(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift,
                        -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger - 40 * Stooping +
-                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow) - (Acting ? 50. * Staged->Kneel : 0.)) +
+                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow) - (Acting ? 50. * Staged->Kneel + Staged->Crouch : 0.)) +
                          (Acting ? FVector(-Staged->Sway.Y, Staged->Sway.X, Staged->Sway.Z) : FVector::ZeroVector);
 
     // Keep the eyes on the target as the chest turns through the cut.
@@ -1250,6 +1260,9 @@ void AMeadowHUD::Pose()
                          Height + 6 * LoadTurn - Deeper.Z);
     const FVector PailGrip = FMath::Lerp(AtSide, Foot + Bucket.Handle() - Base, Bucket.Rest);
     Target = FMath::Lerp(Target, PailGrip, Bucket.Weight);
+    // The arm on the light side goes up when the hips give way to the other.
+    const double Spread = Acting ? Staged->Spread : 0., Balance = Acting ? -1.6 * Staged->Sway.Y : 0.;
+    Target = FMath::Lerp(Target, Limbs.Hand(FVector(-80, 20, 119 + Balance), true), Spread);
     const double Blade = FMath::Lerp(FMath::Lerp(K.Blade + 1.2 * Idle * (1 - Bind), 105 + 4 * ArmPhase, Carrying),
                                      (Spear ? 109. : Great ? 115. : 122.) + 3 * Step, Wound);
     const double CarryAngle = FMath::Lerp(Blade, 118., Motion(Holster, 0, .7));
@@ -1384,6 +1397,7 @@ void AMeadowHUD::Pose()
                          .Quaternion();
     if (Poised)
         LeftWrist = FRotator(-30, 70, -80).Quaternion();
+    Free = FMath::Lerp(Free, Base + Limbs.Hand(FVector(80, 24, 122 - Balance), false), Spread);
     if (Acting && Staged->Reach > 0.)
     {
         // A palm laid on something in the scene, in the hero's own space.

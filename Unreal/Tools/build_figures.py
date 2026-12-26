@@ -32,7 +32,7 @@ def sources(tools: Path, group=None) -> list[Path]:
     groups = _groups(group)
     files = [tools / _SCRIPTS[g] for g in groups]
     if "Meadow" in groups:
-        files += [tools / f"{part}.py" for part in ("figure", "rowan", "aspen", "meadow_beasts")]
+        files += [tools / f"{part}.py" for part in ("figure", "rowan", "aspen", "captain", "meadow_beasts")]
     library = tools / "bestiary"
     if "Bestiary" in groups:
         files.extend(library.glob("*.py"))
@@ -67,7 +67,7 @@ def names(tools: Path, group=None) -> set[str]:
     groups = _groups(group)
     result = set()
     if "Meadow" in groups:
-        result.update(("Rowan", "Aspen", "FieldBoar", "GrassHare"))
+        result.update(("Rowan", "Aspen", "Captain", "Mercenary", "FieldBoar", "GrassHare"))
     if "StormLeviathan" in groups:
         result.add("StormLeviathan")
     if "Bestiary" in groups:
@@ -80,7 +80,7 @@ def names(tools: Path, group=None) -> set[str]:
                     or ast.literal_eval(value.elts[0]) not in base):
                 raise ValueError(f"Missing base model for {name}")
         monsters = base.keys() | special.keys()
-        if len(monsters) != 280 or monsters & {"Rowan", "Aspen", "FieldBoar", "GrassHare", "StormLeviathan"}:
+        if len(monsters) != 280 or monsters & {"Rowan", "Aspen", "Captain", "Mercenary", "FieldBoar", "GrassHare", "StormLeviathan"}:
             raise ValueError("Expected 280 distinct Bestiary models separate from Meadow and StormLeviathan")
         result.update(monsters)
     if len({name.casefold() for name in result}) != len(result):

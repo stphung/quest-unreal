@@ -173,8 +173,9 @@ def beast_rig(name,is_hare=False):
 
 def traveler(name):
     collection(name)
-    build = runpy.run_path(str(Path(__file__).with_name(name.lower()+'.py')))['build']
-    bones, weights, finishes = build(mesh)
+    people = name in ('Captain', 'Mercenary')
+    build = runpy.run_path(str(Path(__file__).with_name('captain.py' if people else name.lower()+'.py')))['build']
+    bones, weights, finishes = build(mesh, name) if people else build(mesh)
     rig, _ = bind(name, bones, weights, finishes)
     rig.name = name+' Rig'
     return rig
@@ -193,5 +194,8 @@ if not heroes_only:
 if not beasts_only:
     traveler('Aspen').location.x = -300
     traveler('Rowan')
+    # The people of the cinematic scenes share one file.
+    traveler('Captain').location.x = -600
+    traveler('Mercenary').location.x = -900
 active(bpy.data.objects['Rowan Rig'])
 bpy.ops.wm.save_as_mainfile(filepath=str(output/'Meadow.blend'), compress=True)
