@@ -1,4 +1,5 @@
 """The Deep playtest, without Unreal, Cargo or a checkpoint from ascent.py."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -148,6 +149,27 @@ class IsolationTest(PlaytestTest):
             deep_run.prepare("L3", "one", [self.ascent], replace=True)
         self.assertEqual("played", (run / "Saved/QuestProfiles/rowan.json").read_text())
         deep_run.prepare("L3", "one", [self.ascent], replace=True)
+
+    def test_starts_over_without_deleting_an_open_file(self):
+        # Windows refuses that. This holds every other system to the same rule.
+        run, held, unlink, locked = self.run_of(), deep_run.held, os.unlink, []
+
+        @contextmanager
+        def watched(folder):
+            with held(folder):
+                locked.append(folder)
+                yield
+                locked.pop()
+
+        def strict(path, *args, **options):
+            if locked and Path(path).name == deep_run.LOCK:
+                raise PermissionError(f"{path} is open")
+            unlink(path, *args, **options)
+
+        (run / "Saved/QuestProfiles/rowan.json").write_text("played")
+        with patch.object(deep_run, "held", watched), patch("os.unlink", strict):
+            deep_run.prepare("L3", "one", [self.ascent], replace=True)
+        self.assertNotEqual("played", (run / "Saved/QuestProfiles/rowan.json").read_text())
 
     def test_the_bot_starts_over_only_its_own_runs(self):
         self.run_of()

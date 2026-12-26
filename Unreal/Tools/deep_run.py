@@ -24,6 +24,7 @@ from live_check import copy_profile
 ROOT = Path(__file__).resolve().parents[1]
 DECK = ROOT / "Saved/Playtests"
 MARK = "run.json"
+LOCK = "session.lock"
 
 
 def milliseconds():
@@ -123,7 +124,7 @@ def alive(run):
 @contextmanager
 def held(run):
     """One player at a time without a window. The system lets go when the process ends, however it ends."""
-    with open(run / "session.lock", "w") as lock:
+    with open(run / LOCK, "w") as lock:
         try:
             host.lock(lock, wait=False)
         except OSError:
@@ -182,7 +183,13 @@ def prepare(start, name=None, folders=None, replace=False, whom="person"):
         if alive(old):
             raise SystemExit(f"{old.name} is open. Close its game before you start it over")
         with held(old):
-            shutil.rmtree(old)
+            # Windows never deletes an open file, and the lock is one. It goes last.
+            for path in old.iterdir():
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path)
+                elif path.name != LOCK:
+                    path.unlink()
+        shutil.rmtree(old)
     saves = run / "Saved/QuestProfiles"
     saves.mkdir(parents=True)
     copy_profile(source, saves)
