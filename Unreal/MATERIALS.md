@@ -36,3 +36,23 @@ python3 -B Unreal/Tools/playtest.py --account materials stop
 ```
 
 Try the second picture first. All eight patches use the same neutral albedo and curvature. The upper row shows steel, mail, leather and linen. Below are fur, skin, wood and cut stone. For a blind review, separate the crops and shuffle them before revealing this key. Check the real gear too. `look 22 146 -5 30 -39` frames the breastplate and `look 24 96 12 23 23` frames the crown.
+
+### Compare all 24 surfaces
+
+Start another playtest after the commands above. Pages 2 and 4 show the remaining materials in colour. Pages 3 and 5 show them with the same grey dye. For a blind review, use these commands with the default 1600 × 900 playtest window. Stay on the same road with the same sun. The study crops the interiors of the 24 curved faces and removes colour without changing contrast or brightness. Write down a name for each square row by row before checking the separate answer key. Use a new output folder for each review.
+
+```sh
+python3 -B Unreal/Tools/playtest.py --account materials start
+python3 -B Unreal/Tools/playtest.py --account materials shot neutral2 jump.zone:1 speed:0 "send Debug:Close" "look materials 3" "wait 3"
+python3 -B Unreal/Tools/playtest.py --account materials shot neutral3 "look materials 5" "wait 2"
+python3 -B Unreal/Tools/playtest.py --account materials stop
+python3 -B Unreal/Tools/material_study.py Unreal/Saved/Playtests/materials/Shots/neutral.png Unreal/Saved/Playtests/materials/Shots/neutral2.png Unreal/Saved/Playtests/materials/Shots/neutral3.png Unreal/Saved/Study
+```
+
+Keep the art review separate from the source checks. The latter compare the layer names, parameters, dimensions, channel ranges and deterministic output bytes. They cannot tell whether someone will recognise polished gold without its colour.
+
+### Use the library in another material
+
+The same array supplies the mesh, scenery and defeat shaders. For a separately authored graph, bind a linear texture array named `GrainMap` to `/Game/T_Grain`. Copy the inputs and outputs of the coating expression from [material.py](Tools/material.py) and load [coating.ush](Tools/coating.ush) directly. Use the mesh's unanimated position in centimetres for projection. The physical repeat width is per vertex so a miniature can use the same material at a smaller scale. Expose a scalar layer selector for geometry without a vertex colour channel, substituting it for the decoded alpha in that expression.
+
+The hero sculpts carry one layer per authored patch. Cloth and seams can differ, even where their dyes are identical. Hair and eyes keep their previous highlights. The staging area for Blender only contains Python, so [the Blender table](Tools/bestiary/__init__.py) mirrors the profiles in [Grain.h](Source/Quest/Grain.h). The source tests compare every entry. The array has 48 linear BC7 slices, 512 × 512 each. Including the lowest block-sized mips, its resident texture data is 16,778,496 bytes before platform alignment and streaming.

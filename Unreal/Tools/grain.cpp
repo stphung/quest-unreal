@@ -49,15 +49,16 @@ double noise(double u, double v, int w, int h = 0)
 // Distance to a seed and to the boundary between two cells. Wrap the
 // identity of the seed, keeping the unwrapped positions for distance.
 struct Cell { double radius, seam, value; };
-Cell cells(double u, double v, int count)
+Cell cells(double u, double v, int count, int rows = 0)
 {
     u *= count;
-    v *= count;
+    if (!rows) rows = count;
+    v *= rows;
     double a = 8, b = 8, value = 0;
     for (int y = int(floor(v))-1; y <= int(floor(v))+1; ++y)
         for (int x = int(floor(u))-1; x <= int(floor(u))+1; ++x)
         {
-            int i = wrap(x,count), j = wrap(y,count);
+            int i = wrap(x,count), j = wrap(y,rows);
             double d = sq(x+.1+.8*randomAt(i,j)-u) + sq(y+.1+.8*randomAt(i+317,j)-v);
             if (d < a)
             {
@@ -111,9 +112,9 @@ Sample finish(Grain kind, double u, double v, double line)
     case Grain::Steel:
     {
         double grind = noise(u+.001*drift,v,216,5);
-        double scuff = line*(.74+.26*cloud);
-        return {.13*cloud+.012*grind-.21*scuff, .08*brush+.035*grind+.27*scuff,
-                .057*brush+.028*grind+.26*scuff, .12*scuff, .15*scuff, -.18*brush};
+        double scuff = line*sat(.56+.48*cloud+.22*drift);
+        return {.21*cloud+.019*grind-.12*scuff, .24*brush+.045*grind+.05*scuff,
+                .087*brush+.032*grind+.17*scuff, .08*scuff, .04*scuff, -.43*brush};
     }
     case Grain::Gold:
     {
@@ -125,12 +126,13 @@ Sample finish(Grain kind, double u, double v, double line)
     }
     case Grain::Leather:
     {
-        auto hide = cells(u+.012*drift+.002*fine, v+.018*cloud+.002*dust, 49);
-        double groove = ease(1.-hide.seam*5.);
-        double crease = ease(1.-cells(u+.021*drift,v+.007*fine,8).seam*12.);
-        double pit = .35*groove+.55*crease+.11*line;
-        return {-.45*hide.radius-.58*pit+.034*dust, .22*brush+.09*hide.value-.69*pit+.13*line,
-                .21*pit+.07*fine-.14*line, .61*pit, 0., .45*brush};
+        double pebble = noise(u+.004*fine,v+.006*drift,98,142);
+        double roll = noise(u,v+.045*cloud+.009*drift,6,26);
+        double crease = ease((-roll-.28)*1.7)*sat(.42+.36*cloud+.21*fine);
+        double rub = ease((brush+.15)*1.3);
+        double tooth = .22*pebble+.13*dust;
+        return {tooth-.67*crease+.12*roll-.09*line, .13*drift+tooth-.36*crease-.19*rub+.13*line,
+                .09*crease+.09*pebble-.17*rub, .35*crease+.1*sat(-pebble), 0., .38*brush};
     }
     case Grain::Linen:
     {
@@ -146,10 +148,10 @@ Sample finish(Grain kind, double u, double v, double line)
     {
         double knot = exp(-sq(center(u-.39)*9)-sq(center(v-.61)*5));
         double saw = u+.029*noise(u,v,7,3)+.014*noise(u,v,13,4)+.069*knot;
-        double rings = cos(Tau*(saw*26+.15*noise(saw,v,28,4)));
+        double rings = cos(Tau*(saw*51+.48*noise(saw,v,28,4)+.23*drift));
         double late = pow(.5+.5*rings,5.);
         double fibre = noise(saw,v,193,7), split = ease((-fibre-.61)*4);
-        return {-.36*late+.16*fibre-.49*split, .23*brush+.18*fibre+.12-.49*late-.28*split-.27*knot,
+        return {-.36*late+.16*fibre-.49*split, .23*brush+.18*fibre+.12-.37*late-.24*split-.27*knot,
                 .11*fibre+.15*split, .17*late+.55*split, 0., .47*fibre};
     }
     case Grain::Stone:
@@ -157,10 +159,10 @@ Sample finish(Grain kind, double u, double v, double line)
         double grit = noise(u,v,51)+.63*fine+.37*dust;
         auto flake = cells(u+.017*drift+.006*fine,v+.023*cloud+.004*fine,14);
         double cut = ease(1.-flake.seam*8.)*sat(-drift+.12);
-        double pit = ease((-grit-.64)*2.)+.52*cut;
+        double pit = ease((-grit-.61)*1.16)+.37*cut;
         double chisel = sin(Tau*(u*65+v*11)+drift*3.)*sat(cloud);
         return {1.8*brush+.38*grit+.23*chisel-.94*pit,
-                .45*brush+.22*grit-.36*pit+.13*chisel+.11*flake.value,
+                .42*brush+.18*grit-.24*pit+.13*chisel+.11*flake.value,
                 .13*grit+.12*pit, .45*pit+.14*sat(-brush), 0., .65*drift};
     }
     case Grain::Fur:
@@ -194,6 +196,134 @@ Sample finish(Grain kind, double u, double v, double line)
         return {.04*fine+.02*dust-.14*pore, .09*brush-.18*pore+.035*dust,
                 .07*brush+.1*pore,.17*pore,0.,.33*cloud};
     }
+    case Grain::WornSteel:
+    {
+        double scale = ease((-brush-.13)*3.7);
+        double rust = scale*sat(.7+.43*fine+.26*dust);
+        double polish = noise(u,v,200,8);
+        return {.18*drift+.037*polish-.43*line-.22*rust,
+                .18*brush+.08*polish+.56*line-.47*rust, .25*rust+.037*polish-.15*line,
+                .36*rust+.15*line, .87*rust, rust};
+    }
+    case Grain::Iron:
+    {
+        auto hammer = cells(u,v,31);
+        double strike = ease(hammer.radius*1.4);
+        double scale = sat(.27-.71*brush+.36*dust);
+        return {.77*strike+.18*fine+.08*dust-.12*scale, .28*strike-.37*scale+.24*brush,
+                .19*scale-.11*strike+.09*fine, .44*scale, .67*scale, -.24*scale};
+    }
+    case Grain::Bronze:
+    {
+        double spin = noise(u,v+.008*drift,4,188);
+        double green = ease((-brush-.33-.23*dust)*4.);
+        return {.12*cloud+.036*spin+.18*green-.25*line,
+                .08*spin+.16*brush-.4*green+.29*line, .27*green+.04*spin-.13*line,
+                .18*green+.06*line,.85*green,-green};
+    }
+    case Grain::Rawhide:
+    {
+        auto grain = cells(u+.015*drift+.003*dust,v+.021*cloud,30);
+        double folds = ease(1.-grain.seam*3.4);
+        double bristle = noise(u+.014*cloud,v,221,64);
+        return {-.66*folds+.17*bristle+.08*fine, .24*grain.value-.36*folds+.2*bristle+.14*cloud,
+                .11*folds+.09*bristle, .36*folds+.13*sat(-bristle)};
+    }
+    case Grain::Wool:
+    {
+        double loop = cos(Tau*(u*33+.23*sin(Tau*v*28)+.1*drift));
+        double row = sin(Tau*v*28+.32*fine);
+        double pill = ease((fine+dust*.6-.5)*2.);
+        return {.26*loop+.28*row+.23*pill+.17*line,
+                .21*loop+.12*row+.27*pill+.3*line+.17*brush-.12, .11*dust-.04*loop,
+                .24*sat(-loop-row)};
+    }
+    case Grain::Velvet:
+    {
+        double stroke = noise(u+.015*cloud,v,27,7);
+        double pile = noise(u+.005*drift,v,210,123);
+        double wale = cos(Tau*(u*88+.19*drift));
+        return {.053*wale+.046*pile+.085*stroke, .16*wale+.28*stroke+.17*pile+.08*drift,
+                .135*stroke+.05*pile,.16*sat(-wale-pile),0.,.39*stroke};
+    }
+    case Grain::Bark:
+    {
+        double bend = u+.027*cloud+.012*drift+.002*fine;
+        auto ridge = cells(bend,v,36,9);
+        double split = ease(1.-ridge.seam*4.);
+        double splinter = noise(bend,v,135,13);
+        return {1.43*ridge.value-.91*split+.24*splinter+.11*dust,
+                .37*ridge.value-.52*split+.29*splinter+.12*cloud, .11*splinter+.1*split,
+                .63*split+.28*sat(-ridge.value)};
+    }
+    case Grain::Brick:
+    {
+        double x = u*4+.018*fine, y = v*10+.026*noise(u,v,90);
+        int j = int(floor(y));
+        x += (j&1)*.5;
+        double edge = min(.5-abs(center(y-.5)),2.5*(.5-abs(center(x-.5))));
+        double mortar = ease(1.-edge*12.);
+        double firing = randomAt(wrap(int(floor(x)),4),wrap(j,10))-.5;
+        return {.18*fine+.12*dust+.33*drift-1.35*mortar,
+                .53*firing+.29*brush+.12*dust-.46*mortar, .09*dust+.12*mortar,
+                .55*mortar+.11*sat(-dust),0.,firing+.14*cloud};
+    }
+    case Grain::Rock:
+    {
+        auto bed = cells(u+.029*drift+.011*fine,v+.056*cloud+.018*drift,9);
+        double fault = ease(1.-bed.seam*6.);
+        double layer = noise(u,v+.044*cloud+.027*drift,13,66);
+        double chip = ease((-fine-.35*dust-.45)*2.8);
+        return {1.63*bed.value+.63*layer+2.5*brush-.95*fault-.46*chip,
+                .28*bed.value+.29*layer+.44*brush-.41*fault-.21*chip,
+                .12*layer+.13*fault+.06*chip, .55*fault+.24*chip+.21*sat(-layer),0.,.6*brush};
+    }
+    case Grain::Ice:
+    {
+        auto floe = cells(u+.011*drift,v+.006*fine,6);
+        double white = ease(1.-floe.seam*31.);
+        double frost = ease((brush+.12*dust-.26)*3.);
+        return {.11*drift+.06*fine-.21*white+.1*frost, .72*white+.34*frost+.16*cloud,
+                .32*frost+.17*white+.035*fine,.16*white+.07*frost,0.,-.38*cloud};
+    }
+    case Grain::Crystal:
+    {
+        auto facet = cells(u,v,7);
+        double vein = ease(1.-facet.seam*22.)*sat(.26+drift);
+        double planes = cos(Tau*(u*13-v*7+.36*cloud));
+        return {.34*facet.value+.06*planes-.14*vein,.26*facet.value+.16*planes+.59*vein,
+                .06*facet.value+.12*vein+.04*dust,.13*vein+.08*sat(-planes),0.,-.58*facet.value};
+    }
+    case Grain::Bone:
+    {
+        double veins = noise(u+.009*drift,v,126,8);
+        double marrow = ease((-fine-.51-dust*.39)*3.)*sat(.3-cloud);
+        return {.09*veins+.1*drift-.39*marrow, .14*brush+.13*veins-.41*marrow,
+                .08*veins+.22*marrow, .62*marrow,0.,.25*cloud};
+    }
+    case Grain::Horn:
+    {
+        double bands = v+.034*noise(u,v,4)+.007*noise(u,v,10);
+        double ring = pow(.5+.5*cos(Tau*bands*19.),3.);
+        double fibres = noise(u+.006*drift,v,126,6);
+        return {.62*ring+.061*fibres, .2*fibres+.15*brush-.34*ring,
+                .07*fibres+.13*ring, .21*ring+.07*sat(-fibres),0.,.27*ring};
+    }
+    case Grain::Rune:
+    {
+        double cut = ease(1.-cells(u+.006*drift,v,10).seam*7.);
+        double sparks = ease((dust+fine*.6-.8)*3.);
+        return {.12*drift-.31*cut, .34*brush+.63*cut+.32*sparks, .13*fine-.19*cut,
+                .26*cut,0.,-.51*cut};
+    }
+    case Grain::Soil:
+    {
+        auto clod = cells(u+.008*drift,v+.005*fine,40);
+        double grit = sat((.45-clod.radius)*3.)*sat(clod.value+.21);
+        double earth = .45*brush+.36*fine+.19*dust;
+        return {.64*earth+1.49*grit+.21*dust, .7*earth+.58*grit+.13*dust,
+                .095*dust-.19*grit, .38*sat(-earth)+.16*sat(-fine),0.,.64*brush};
+    }
     default: abort();
     }
 }
@@ -206,9 +336,12 @@ bool bake(FILE *file, Grain kind)
 {
     seed = 1701 + unsigned(kind)*227;
     lines.fill(0.);
-    if (kind==Grain::Steel) { strokes(191,63,1.,1.42,.28,2.); strokes(65,28,.96,.23,1.7,3.); }
+    if (kind==Grain::Steel) { strokes(31,39,.83,1.42,.71,2.); strokes(12,17,.7,.23,2.3,3.); }
     if (kind==Grain::Gold) strokes(177,24,.8,.34,2.,7.);
     if (kind==Grain::Leather) strokes(73,26,1.3,1.3,3.,6.);
+    if (kind==Grain::WornSteel) { strokes(361,54,1.3,1.3,.52,3.); strokes(223,21,1.,.35,2.5,5.); }
+    if (kind==Grain::Bronze) strokes(256,19,1.,0.,1.,5.);
+    if (kind==Grain::Wool) strokes(6200,6,1.,0.,Tau,4.);
     if (kind==Grain::Fur) strokes(6400,26,1.8,1.55,.58,5.);
     for (int y=0; y<N; ++y)
         for (int x=0; x<N; ++x)

@@ -124,8 +124,15 @@ class Mesh
     template <typename ColorAt> void Turf(V A, V B, V C, V D, ColorAt Paint)
     {
         const int Base = Points.Num();
-        for (V P : {A, B, C, D})
-            Vertex(P, V::UpVector, Paint(P));
+        // Keep the dye blend continuous, the array slice constant.
+        const Finish Underfoot = Paint(A);
+        Vertex(A, V::UpVector, Underfoot);
+        for (V P : {B, C, D})
+        {
+            Finish Corner = Paint(P);
+            Corner.Kind = Underfoot.Kind;
+            Vertex(P, V::UpVector, Corner);
+        }
         Indices.Append({Base, Base+1, Base+2, Base, Base+2, Base+3});
     }
 
@@ -209,6 +216,26 @@ class Mesh
         return TConstArrayView<V>(Points).RightChop(Start);
     }
 #endif
+    // Haven buildings are modelled small enough to fit on a table.
+    void ScaleFinish(int32 First, double Scale)
+    {
+        for (int32 I = First; I < Points.Num(); ++I)
+            if (Emission[I].Y < 0.)
+                Emission[I].Y *= Scale;
+    }
+
+    void AlongTimber(int32 First, V Axis)
+    {
+        Axis.Normalize();
+        V U, W;
+        Axis.FindBestAxisVectors(U, W);
+        for (int32 I = First; I < Points.Num(); ++I)
+        {
+            LocalXY[I] = FVector2D(Points[I] | U, Points[I] | W);
+            LocalZ[I].X = Points[I] | Axis;
+        }
+    }
+
     // Only explicitly weighted vegetation responds to wind. Use the spare
     // negative range of the local paint amount on the landscape material.
     // Overlapping strokes share the strongest bend at their junction.
@@ -446,7 +473,7 @@ class Mesh
     // spacing as the hills recede. Adjacent slopes share smooth normals.
     template <typename Height> void Hills(Height Z)
     {
-        const Finish Wheel(0x967148), Road(0xb39868), Clay(0x826139), Grass(0x697f40),
+        const Finish Wheel(Grain::Soil, 0x967148), Road(0xb39868), Clay(0x826139), Grass(0x697f40),
                      Sunward(0x9fa755), Hollow(0x375f49), Heather(0x627d6b);
         // Sample each knoll just once on arrival. Reuse the adjacent
         // elevations for normals, accounting for the change in cell size.
@@ -490,6 +517,7 @@ class Mesh
 
     void Block(V P, V R, Finish Paint, FRotator Rotation = FRotator::ZeroRotator)
     {
+        const int32 First = FirstVertex();
         V Axis[] = {Rotation.RotateVector(V(R.X, 0, 0)), Rotation.RotateVector(V(0, R.Y, 0)),
                     Rotation.RotateVector(V(0, 0, R.Z))};
         for (int I = 0; I < 3; I++)
@@ -501,6 +529,8 @@ class Mesh
                 Quad(A - U - W, A + U - W, A + U + W, A - U + W, Paint, N);
             }
         }
+        if (Paint.Kind == Grain::Wood)
+            AlongTimber(First, Axis[R.X > R.Y && R.X > R.Z ? 0 : R.Y > R.Z ? 1 : 2]);
     }
 
     // Tapered quadratic swept around a constant binormal for horns and claws.
@@ -542,10 +572,13 @@ class Mesh
             return;
         V U, W;
         N.FindBestAxisVectors(U, W);
-        if (Detailed)
+        const bool Turned = Sides >= 8 && FMath::Max(R, Tip) >= 11. &&
+            (Paint.Kind == Grain::Stone || Paint.Kind == Grain::Steel || Paint.Kind == Grain::Iron ||
+             Paint.Kind == Grain::Bronze || Paint.Kind == Grain::Gold || Paint.Kind == Grain::WornSteel);
+        if (Detailed || Turned)
         {
             // Analytic normals follow the taper of the limb.
-            Sides = FMath::Max(Sides * 2, FMath::Clamp(int(FMath::Max(R, Tip) * 2), 10, 36));
+            Sides = Turned ? FMath::Max(Sides, 44) : FMath::Max(Sides * 2, FMath::Clamp(int(FMath::Max(R, Tip) * 2), 10, 36));
             int Base = Points.Num();
             for (int I = 0; I < Sides; I++)
             {
