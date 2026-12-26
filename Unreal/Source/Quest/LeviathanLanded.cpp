@@ -37,7 +37,7 @@ struct Flash
     double At, Power, Yaw, Seen; // Seen is one when the stroke itself is in the picture.
 };
 constexpr Flash Flashes[] = {{.75, .55, 118., 1.}, {2.75, 1., 62., 1.}, {6.1, .85, 40., 0.}, {9.55, .35, 200., 0.},
-                             {10.95, 1.05, 70., 1.}, {12.0, .5, 112., 0.}, {12.95, 1.1, 5., 1.}, {14.75, .8, 205., 1.}, {17.2, 1., 158., 1.}};
+                             {10.95, 1.05, 70., 1.}, {12.0, .5, 112., 0.}, {12.95, .8, 5., 1.}, {14.75, .8, 205., 1.}, {17.2, 1., 158., 1.}};
 
 double Glare(const Flash &F, double T)
 {
@@ -147,8 +147,9 @@ struct Landed final : Film
         }
         // At rest with its nose by the skiff. It breathes.
         return Swum([&](double B) {
-            const double Tail = (B + 149. * Scale) / (373. * Scale), Drift = 260. * Tail * Tail;
-            return V(630. + .8 * B - .6 * Drift, 808. + .6 * B + .8 * Drift, -6. + 9. * sin(T * .9) - 120. * Slide(.5, 1., Tail));
+            // The neck bends toward the skiff and the fins stay clear of it.
+            const double Tail = (B + 149. * Scale) / (373. * Scale), Bend = FMath::Max(0., Tail - .17), Drift = 2700. * FMath::Pow(Bend, 1.5) / (1. + 1.4 * Bend);
+            return V(622. + .8 * B - .6 * Drift, 819. + .6 * B + .8 * Drift, 16. + 9. * sin(T * .9) - 120. * Slide(.5, 1., Tail));
         }, Up);
     }
     // From below, the leap is seen again from its highest point and a little
@@ -498,8 +499,8 @@ struct Landed final : Film
             Hero.Haul = .2 + .6 * Ease(T, 15.1, 15.9);
             Hero.Lean = FMath::Lerp(3., -14., Ease(T, 15., 15.6));
             Hero.Slack = 150. * (1. - Ease(T, 14.9, 15.1));
-            Cam.Eye = Aboard(395. + 30. * S, -150., 208.) + V(0., 0., Sway);
-            Cam.Target = Aboard(-300., 40., 190. + 40. * (1. - S));
+            Cam.Eye = Aboard(400. + 30. * S, -235., 208.) + V(0., 0., Sway);
+            Cam.Target = Aboard(-300., 10., 190. + 40. * (1. - S));
             Cam.View = 54.;
             Cam.Focus = 800.;
             Cam.Stop = 6.;
@@ -518,7 +519,9 @@ struct Landed final : Film
             Hero.Crank = 13. * T;
             Cam.Eye = Aboard(-310. + 40. * S, 150. - 20. * S, 226.) + V(0., 0., Sway);
             Cam.Target = FMath::Lerp(Aboard(420., -20., 170.), Way(T, -110. * Scale).GetLocation(), .55);
-            Cam.View = 58.;
+            // Both of them stay in the picture when the bow drops.
+            Cam.Target.Z = FMath::Lerp(Aboard(420., -20., 190.).Z, Cam.Target.Z, .35);
+            Cam.View = 62.;
             Cam.Focus = 420.;
             Cam.Stop = 7.;
             Jaw = .75 + .25 * sin((T - Haul) * 2.9);
@@ -534,10 +537,10 @@ struct Landed final : Film
             Hero.Lean = -17. + 7. * Ease(T, Calm - 1.2, Calm);
             Hero.Crouch = 14. - 6. * S;
             Hero.Crank = 15. * T;
-            Cam.Eye = Aboard(385. - 30. * S, 330., 128.) + V(0., 0., Sway * .7);
-            Cam.Target = Aboard(96., -10., 156.);
-            Cam.View = 47.;
-            Cam.Stop = 4.;
+            Cam.Eye = Aboard(400. - 34. * S, 325., 262.) + V(0., 0., Sway * .7);
+            Cam.Target = Aboard(98., -10., 156.);
+            Cam.View = 52.;
+            Cam.Stop = 7.;
             Jaw = .5 * (1. - Spent(T));
             Gain = 1. - .6 * S;
             Out.Dark = Ease(T, Calm - .35, Calm);
@@ -549,7 +552,7 @@ struct Landed final : Film
             Hero.Gather = .5;
             const double Hand = Ease(T, 22., Touch);
             Hero.Reach = Hand;
-            Hero.Palm = V(20., 128., 122.);
+            Hero.Palm = V(20., 134., 122.);
             Hero.Lean = 3. + 9. * Hand;
             Hero.Nod = 7. * Ease(T, 21.4, 22.6);
             Hero.Crouch = 0.;
@@ -563,9 +566,9 @@ struct Landed final : Film
             {
                 Out.Cut = 8;
                 const double S = Ease(T, Calm, Wide + .5);
-                Cam.Eye = V(430. - 60. * S, -330. + 46. * S, 214. - 12. * S + Sway * .3);
-                Cam.Target = V(118., 110., 152.);
-                Cam.View = 50.;
+                Cam.Eye = V(445. - 50. * S, -400. + 40. * S, 240. - 14. * S + Sway * .3);
+                Cam.Target = V(132., 110., 146.);
+                Cam.View = 58.;
                 Cam.Stop = 4.5;
             }
             else
@@ -593,7 +596,7 @@ struct Landed final : Film
         {
             for (int I = 0; I <= 26; ++I)
                 Spine.Add(Way(T, Scale * FMath::Lerp(-149., 224., I / 26.)));
-            const Bestiary::Swim How{Scale, T, Jaw, .5 * Power, Dawn ? .2 + .3 * sin(T * .9) : .5, Spread, Dawn ? .15 : 1.};
+            const Bestiary::Swim How{Scale, T, Jaw, .5 * Power, Dawn ? .2 + .3 * sin(T * .9) : .5, Spread, Dawn ? .15 : 1., Dawn ? 1. : 0.};
             Bestiary::Lay(Beast, [&](double A) {
                 FTransform P = Way(T, A);
                 P.AddToTranslation(District);
@@ -613,7 +616,7 @@ struct Landed final : Film
         const FLinearColor Sunlight = Beam * float(Light.Sun);
         SeaSkin->SetScalarParameterValue(TEXT("BreezeSeconds"), Now);
         SeaSkin->SetVectorParameterValue(TEXT("Sun"), FLinearColor(Toward.X, Toward.Y, Toward.Z));
-        SeaSkin->SetVectorParameterValue(TEXT("Light"), Dawn ? Sunlight * .22f : Beam * float(.36 + 1.25 * Power));
+        SeaSkin->SetVectorParameterValue(TEXT("Light"), Dawn ? Sunlight * .22f : Beam * float(.27 + 1.3 * Power));
         SeaSkin->SetVectorParameterValue(TEXT("Glass"), Dawn ? FLinearColor(.016f, .036f, .032f) : FLinearColor(.05f, .42f, .40f));
         // Seen from straight above, the sea shows its own color.
         SeaSkin->SetVectorParameterValue(TEXT("Deep"), Out.Cut == 2 ? FLinearColor(.03f, .15f, .175f) : FLinearColor(.004f, .017f, .024f));
@@ -634,7 +637,8 @@ struct Landed final : Film
         Glow->SetWorldTransform(At);
         Halo->SetWorldTransform(At);
         const double Burn = (Dawn ? .4 : 1.) * (1. + .07 * sin(T * 9.) + .05 * sin(T * 15.7));
-        Lantern->SetWorldLocation(At.TransformPosition(Skiff::Lantern + V(0., 0., -1.)));
+        // A little inboard. Closer to its post, half the sea would lie in shadow.
+        Lantern->SetWorldLocation(At.TransformPosition(Skiff::Lantern + V(-24., 0., -4.)));
         Lantern->SetIntensity(15000. * Burn);
         Lantern->SetCastShadows(!Away && (Out.Cut == 1 || Out.Cut >= 4) && !Dawn);
         {
@@ -649,7 +653,7 @@ struct Landed final : Film
         Weather(T, Now, Gain, Power, Shown, Which, Out, Look, Bolt, Craft, Away);
         // What passes from the creature into the hand.
         const double Runs = Dawn ? Swell(T, Touch, Touch + .12, Touch + .7, Touch + 2.1) : 0.;
-        Spark->SetWorldLocation(District + V(30., 108., 128.));
+        Spark->SetWorldLocation(District + V(30., 113., 128.));
         Spark->SetIntensity(5200. * Runs * (.65 + .35 * sin(T * 47.) * sin(T * 31.)));
     }
 
@@ -682,7 +686,7 @@ struct Landed final : Film
             // Little sparks run over the skin and into the glove.
             Bright = Swell(T, Touch, Touch + .1, Touch + .8, Touch + 2.2);
             FRandomStream Pick(int(T * 19.) * 7 + 3);
-            const V Palm(20., 126., 122.);
+            const V Palm(20., 133., 122.);
             for (int I = 0; I < 5; ++I)
             {
                 const V From = Palm + V(Pick.FRandRange(-120.f, 120.f), Pick.FRandRange(4.f, 22.f), Pick.FRandRange(-10.f, 70.f));
@@ -698,7 +702,7 @@ struct Landed final : Film
     void Shed(Mesh &M, double Now, V Eye, FLinearColor Light) const
     {
         FRandomStream Pick(4242);
-        for (int I = 0; I < 1500; ++I)
+        for (int I = 0; I < 2600; ++I)
         {
             const double Born = Pick.FRandRange(10.4f, 15.2f), A = Scale * Pick.FRandRange(-135.f, 205.f), Round = Pick.FRandRange(-1.3f, 1.3f), Late = Pick.FRand();
             const V Wild(Pick.FRandRange(-1.f, 1.f), Pick.FRandRange(-1.f, 1.f), Pick.FRandRange(-1.f, .6f));
@@ -716,8 +720,8 @@ struct Landed final : Film
                 continue;
             const V Sight = (P - Eye).GetSafeNormal();
             const V Long = V::VectorPlaneProject(Going, Sight).GetSafeNormal();
-            const double U = Age / Life, Size = (13. + 46. * U) * (.6 + .8 * Late), Clear = Slide(90., 420., (P - Eye).Size());
-            M.Puff(P, (Long ^ Sight) * Size, Long * (Size * 2.3), Light * float(.8 + .4 * Late), float((1. - U * U) * .85 * Clear), float(Late * 9.));
+            const double U = Age / Life, Size = (7. + 27. * U) * (.5 + 1. * Late * Late), Clear = Slide(90., 420., (P - Eye).Size());
+            M.Puff(P, (Long ^ Sight) * Size, Long * (Size * 1.7), Light * float(.8 + .4 * Late), float((1. - U * U) * .85 * Clear), float(Late * 9.));
         }
     }
 };

@@ -47,6 +47,7 @@ struct Swim
     double Size = 1., Clock = 0.;
     double Jaw = 0., Crest = 0., Gills = 0.; // Open, from zero to one.
     double Spread = 0., Beat = 1.;           // Fins held out or back, and their stroke.
+    double Hang = 0.;                        // Barbs straight down instead of out to the sides.
 };
 void Lay(UPoseableMeshComponent *Rig, TFunctionRef<FTransform(double)> Path, const Swim &How);
 } // namespace Bestiary

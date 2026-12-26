@@ -353,7 +353,7 @@ void Throw(Mesh &M, const Spout &S, double T, V Eye, FLinearColor Light)
         const double Clear = FMath::SmoothStep(150., 600., (P - Eye).Size());
         const float Left = float(FMath::Min(1., Age * 9.) * (1. - U * U) * (Kind > .45 ? .82 : 1.) * Clear);
         if (Left > .02f)
-            M.Puff(P, (Long ^ Sight) * Grow, Long * (Grow * Stretch), Light * float(.75 + .5 * Late), Left, float(Late * 7.));
+            M.Puff(P, (Long ^ Sight) * Grow, Long * (Grow * Stretch), Light * float((.5 + .55 * Late) * (.72 + .5 * FMath::Clamp((P.Z - S.From.Z) / 900., 0., 1.))), Left, float(Late * 7.));
     }
 }
 

@@ -91,7 +91,7 @@ flat_ *= flat_.z < 0. ? -1. : 1.;
 float3 n = normalize(float3(flat_.xy - slope * flat_.z, flat_.z));
 
 // Foam holds together on the crest and tears into threads behind it.
-float foam = 0., bubbles = .35;
+float foam = 0., bubbles = .35, thick = 0.;
 [branch] if (Dye.r > .012)
 {
     float2 drift = rest + slope * 14.;
@@ -101,6 +101,10 @@ float foam = 0., bubbles = .35;
     float strings = saturate(1. - web * (2.4 + 5. * (1. - body))) * .8 + saturate(1. - net * (3. + 5. * (1. - body))) * .42;
     foam = max(smoothstep(.72, 1.02, body + strings * body * .95), .55 * smoothstep(.62, 1.2, body * strings * 1.7));
     foam *= 1. - .6 * smoothstep(30., 160., away);
+    // Where it lies thick it stands up white. Thin foam is a gray film.
+    float lumps = brine.swell(drift / 19. + t * .1).x * .6 + brine.swell(drift / 7.3 - t * .07).x * .4;
+    thick = saturate(body * 1.5 - .55 + (lumps - .5) * 1.1);
+    foam *= lerp(.62 + .38 * lumps, 1., thick);
     if (away < 3.) bubbles = brine.lace(drift / 5.2, t);
 }
 float3 eye = normalize(Eye);
@@ -116,7 +120,9 @@ float3 glass = Light.rgb * Glass.rgb * lens * lens * (.16 + 1.5 * through) * (1.
 float veil = brine.swell(rest / 130. + slope * 2.4 + t * .1).x;
 float3 below = Below.rgb * pow(saturate(Dye.g), 1.6) * (.45 + 1.1 * veil) * grip;
 
-Base = lerp(Deep.rgb * (1. - .85 * Dye.b) * (.7 + .8 * lens), float3(.62, .70, .73) * (.72 + .28 * saturate(bubbles * 3.)), foam);
-Rough = lerp(clamp(sqrt(.0045 + .16 * lost), .06, .34) + .1 * smoothstep(20., 200., away), .78, foam);
+Base = lerp(Deep.rgb * (1. - .85 * Dye.b) * (.7 + .8 * lens), lerp(float3(.46, .58, .62), float3(.90, .94, .96), thick) * (.76 + .24 * saturate(bubbles * 3.)), foam);
+Rough = lerp(clamp(sqrt(.0045 + .16 * lost), .06, .34) + .2 * smoothstep(9., 130., away), .7, foam);
 Normal = normalize(lerp(n, normalize(float3(flat_.xy - slope * .5 * flat_.z, flat_.z)), foam * .6));
-return (glass + below) * (1. - .75 * foam);
+// Light wanders about in foam before it comes out again, so it is never dull.
+float3 froth = Light.rgb * float3(.72, .88, .95) * foam * (.05 + .2 * thick) * (.65 + .35 * dot(n, sun));
+return (glass + below) * (1. - .8 * foam) + froth;

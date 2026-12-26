@@ -309,7 +309,7 @@ def mix(a,b,t):
 
 
 def gaze(m,bone,s):
-    """The eye itself, a clear dome with an iris around a slit. Its low roughness tells the hide material that it is an eye."""
+    """The eye itself, a clear dome with an iris around a slit. Its light below zero tells the hide material that it is an eye."""
     rings,n = 12,48
     along,rise = V((cos(.32),0,sin(.32))),V((-sin(.32),0,cos(.32)))
     middle = V((-100,s*49.6,114))
@@ -324,11 +324,11 @@ def gaze(m,bone,s):
             slit = abs(x)/(1.15*max(.02,1-(z/5.2)**2)**.7)
             # Broad colors for the plain surface. The hide material paints
             # the threads over them.
-            color,glow = (0x35b9cf,.6) if d<5.4 else (0x123c44,.1)
+            color = 0x35b9cf if d<5.4 else 0x123c44
             if slit<1.:
-                color,glow = 0x010204,0.
+                color = 0x010204
             bulge = 5.2*(1-r*r)**.5 if r<1 else 0.
-            m.vertex(middle+along*x+rise*z+ACROSS*(s*bulge),(color,.12,0.,glow),bone)
+            m.vertex(middle+along*x+rise*z+ACROSS*(s*bulge),(color,.3,0.,-1.),bone)
         if j:
             for i in range(n):
                 k = (i+1)%n
@@ -344,13 +344,13 @@ def face(m,s,side):
     m.oval(eye,(-98,s*45,114),(17,7,7.2),INK,.32,25)
     gaze(m,eye,s)
     m.sweep('Head',[(-117,s*36,114),(-101,s*44,123),(-78,s*43,135),(-43,s*39,150)],
-            [4,(10,11),(13,12),1],DEEP,18,6)
+            [4,(10,11),(13,12),1],DEEP,30,12)
     m.sweep('Head',[(-116,s*38,116),(-101,s*50,126),(-77,s*50,140),(-39,s*43,159)],
-            [1.2,5.2,8,.2],BRASS,15,5)
+            [1.2,5.2,8,.2],BRASS,28,12)
     m.sweep('Head',[(-112,s*42,122),(-90,s*52,138),(-62,s*47,149),(-39,s*43,159)],
-            [.5,2.2,2.9,.18],GOLD,10,5)
+            [.5,2.2,2.9,.18],GOLD,20,12)
     m.sweep('Head',[(-106,s*41,104),(-87,s*48,106),(-69,s*52,117),(-35,s*50,131)],
-            [4,9,11,.3],TIDE,16,5)
+            [4,9,11,.3],TIDE,28,12)
     m.sweep('Head',[(-94,s*46,98),(-74,s*51,104),(-56,s*55,114)],
             [1.5,3,.3],FOAM,11,5)
     fluted(m,'Head',[(-85,s*38,134),(-68,s*46,149),(-41,s*56,164),(-9,s*62,175)],

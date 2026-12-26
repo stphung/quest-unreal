@@ -2349,7 +2349,7 @@ void Lay(UPoseableMeshComponent *Rig, TFunctionRef<FTransform(double)> Path, con
         Part(Key(TEXT("Fin"), S), 1, 4. * Flow, S * 24. * (How.Spread - .4), S * (10. * Flow + 12. * How.Spread));
         Part(Key(TEXT("Fan"), S), 1, -6. * Flow, S * 9. * How.Spread, S * (13. * How.Beat * sin(1.9 * Time - .9) + 9. * How.Spread));
         const double Wave = 1.7 * Time + S * .6;
-        Part(Key(TEXT("Barb"), S), 2, 7. * sin(Wave) - 22. * How.Jaw, -S * 5. * sin(Wave * .7));
+        Part(Key(TEXT("Barb"), S), 2, 7. * sin(Wave) - 22. * How.Jaw, -S * 5. * sin(Wave * .7), -S * 58. * How.Hang);
         Part(Key(TEXT("BarbTip"), S), 2, 11. * sin(Wave - 1.1), 0., S * 7. * cos(Wave - .8));
     }
     M.Publish(Home, How.Size);
