@@ -1,0 +1,38 @@
+// A fire painted on one card. Coord runs from -1 to 1 across it and from foot
+// to tip. Gain.x is its strength and Gain.y tells one tongue from another.
+struct Lick
+{
+    float hash(float2 p)
+    {
+        float3 q = frac(p.xyx * .1031);
+        q += dot(q, q.yzx + 33.33);
+        return frac((q.x + q.y) * q.z);
+    }
+    float soft(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3. - 2. * f);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+} lick;
+float up = Coord.y * .5 + .5, seed = Gain.y * 13.7;
+// The whole fire leans and recovers. Curls run upward and grow on their way.
+float2 at = float2(Coord.x, up);
+at.x += up * up * (.3 * sin(Seconds * 1.9 + seed) + .16 * sin(Seconds * 4.3 + seed * 2.));
+float rise = Seconds * 1.75;
+float broad = lick.soft(float2(at.x * 1.7 + seed, up * 1.9 - rise)), mid = lick.soft(float2(at.x * 3.6 - seed, up * 3.4 - rise * 1.6)),
+      fine = lick.soft(float2(at.x * 7.5 + seed * 3., up * 6.5 - rise * 2.3));
+at.x += ((broad - .5) * 1.15 + (mid - .5) * .6) * smoothstep(.05, .85, up);
+// A round belly, then points that break away.
+float belly = .62 * sqrt(saturate(up * 9.)) * pow(saturate(1. - up), .72) + .03;
+float body = 1. - abs(at.x) / belly;
+body += (broad - .5) * .9 * up + (mid - .5) * .85 * up + (fine - .5) * .4 * up - .55 * up * up;
+body *= smoothstep(1., .82, up) * smoothstep(1., .85, abs(Coord.x));
+// Flat washes of color with soft borders, as with a brush.
+float3 red = float3(.95, .1, .012), orange = float3(1., .3, .03), gold = float3(1., .62, .12), white = float3(1., .9, .55);
+float heat = body * (1.25 - .55 * up) + .1 * (fine - .5);
+float3 paint = lerp(red, orange, smoothstep(.12, .3, heat));
+paint = lerp(paint, gold, smoothstep(.42, .56, heat));
+paint = lerp(paint, white, smoothstep(.84, 1.08, heat));
+Shade = paint * lerp(1.4, 2.9, smoothstep(.1, .8, heat)) * Pigment.rgb;
+return saturate(smoothstep(.03, .15, body) * Gain.x);

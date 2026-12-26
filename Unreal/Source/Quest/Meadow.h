@@ -8,6 +8,7 @@
 #include "MeadowMesh.h"
 #include "Physique.h"
 #include "FishingKit.h"
+#include "HavenMap.h"
 #include "RowanMotion.h"
 #include "Bestiary.h"
 #include "Challenges.h"
@@ -192,9 +193,13 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<class ACameraActor> FilmCamera;
     UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FilmParts;
     UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> FilmLamps;
+    // A film changes these while nothing on the set may be wearing them.
+    UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> FilmCoats;
     UPROPERTY() TObjectPtr<class UAudioComponent> FilmSound;
     UPROPERTY() TObjectPtr<UMaterialInterface> VisionSurface;
     UPROPERTY() TObjectPtr<UMaterialInterface> TrailSurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> SmokeSurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> FlameSurface;
     bool CanWatchHaven() const;
     bool FilmCovers() const;
     void OpenFilm(const FString &Name, bool Encore);
@@ -223,6 +228,10 @@ class AMeadowHUD : public AHUD
     void VaultScene();
     UPROPERTY() TObjectPtr<ACameraActor> HomeCamera;
     UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> HomeParts;
+    UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> HomeCoats;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> HomeSmoke;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> HomeSparks;
+    TArray<TArray<Hearth::Vent>> HomeVents;
     UPROPERTY() TObjectPtr<UPointLightComponent> HomeLight;
     TArray<int> HomeTiers;
     TArray<float> HomeTimes;

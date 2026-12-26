@@ -2,6 +2,7 @@
 #include "Async/ParallelFor.h"
 #include "Components/PointLightComponent.h"
 #include "Dom/JsonObject.h"
+#include "HavenKit.h"
 #include "HavenMap.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -273,16 +274,19 @@ struct Haven final : Film
 {
     // Not lit by a sun that is already painted into them.
     Mesh Earth{false}, Grass{false}, Wood{false}, Fringe{false}, Rock{false}, Hearth{false}, Vault{false}, Hills{false},
-        Rays{false}, Glade{false}, Ring{false}, Paths{false}, Marks{false}, Foot{false}, Coals{false};
+        Rays{false}, Glade{false}, Ring{false}, Paths{false}, Marks{false}, Sweep{false};
     Mesh Hall[Rooms] = {Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false),
                         Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false)};
     double Reached[Rooms] = {}, Grown[Rooms] = {}, Left[Rooms] = {};
-    double Longest = 0.;
+    double Longest = 0., Strike = 0.;
+    TArray<::Hearth::Vent> Vents[Rooms];
+    FTransform Places[Rooms];
     TArray<V> Perches;
 
     TArray<UProceduralMeshComponent *> Wild, Dreams;
-    UProceduralMeshComponent *Fire = nullptr, *Embers = nullptr, *Flock = nullptr, *Shafts = nullptr, *Haze = nullptr;
-    UMaterialInstanceDynamic *RingLight = nullptr, *PathLight = nullptr, *MarkLight = nullptr;
+    UProceduralMeshComponent *Fire = nullptr, *Embers = nullptr, *Flock = nullptr, *Shafts = nullptr, *Haze = nullptr,
+                             *Smoke = nullptr, *Storm = nullptr;
+    UMaterialInstanceDynamic *FireSkin = nullptr, *SweepLight = nullptr, *StormLight = nullptr, *RingLight = nullptr, *PathLight = nullptr, *MarkLight = nullptr;
     TArray<UMaterialInstanceDynamic *> DreamSkin;
     UPointLightComponent *HearthLamp = nullptr, *FaceLamp = nullptr, *HallLamp[3] = {}, *ForgeLamp = nullptr;
 
@@ -593,6 +597,7 @@ struct Haven final : Film
             Grown[I] = When(Reached[I]);
             Longest = FMath::Max(Longest, Reached[I]);
         }
+        Strike = Grown[13] + 1.8;
         for (int I = 0; I < Rooms; ++I)
             for (Left[I] = Wane; Ebb(Left[I]) > Reached[I]; Left[I] += .02)
             {
@@ -651,6 +656,26 @@ struct Haven final : Film
         Glade.Glow(V(21000., -13500., 3000.), V(1700., 2700., 0.), Up * 2500., Finish(0xffecc0, 1., 0., .9));
     }
 
+    // A ring of light over the whole meadow, ahead of everything that rises.
+    void Wash()
+    {
+        const Finish Gold(0xffb45a, 1., 0., .62);
+        constexpr int Around = 120, Out = 66;
+        auto At = [](int I, int J) {
+            const double A = I * Tau / Around, D = 400. + 96. * J;
+            const double X = cos(A) * D, Y = sin(A) * D;
+            return Floor(X, Y, 9.);
+        };
+        for (int J = 0; J < Out; ++J)
+            for (int I = 0; I < Around; ++I)
+            {
+                const V A = At(I, J), B = At(I + 1, J), C = At(I, J + 1), D = At(I + 1, J + 1);
+                if (FMath::Min(Clearing(A.X, A.Y), Clearing(D.X, D.Y)) < .25)
+                    continue;
+                Sweep.Shell(A, B, C, D, 4. + .96 * J, 4.96 + .96 * J, Gold);
+            }
+    }
+
     void Buildings(FRandomStream Pick)
     {
         for (int I = 0; I < Rooms; ++I)
@@ -659,7 +684,7 @@ struct Haven final : Film
             Room->SetStringField(TEXT("id"), Sites[I].Room);
             Room->SetNumberField(TEXT("tier"), 3);
             Room->SetNumberField(TEXT("index"), I);
-            ::Hearth::Structure(Hall[I], Room);
+            ::Hearth::Structure(Hall[I], Room, &Vents[I]);
             // Places on the roofs where the light breaks away later.
             for (int K = 0; K < 26; ++K)
             {
@@ -670,7 +695,7 @@ struct Haven final : Film
     }
     void Music()
     {
-        HavenCues Cue{{}, {}, {}, Clear, Touch, Spread, Wane, Kindle};
+        HavenCues Cue{{}, {}, {}, Clear, Touch, Spread, Strike, Wane, Kindle};
         Actor Before, Now;
         for (double T = 0.; T < Touch; T += .005)
         {
@@ -704,6 +729,7 @@ struct Haven final : Film
                                           [this] { Stones(FRandomStream(7744)); },
                                           [this] { Buildings(FRandomStream(7745)); },
                                           [this] {
+                                              Wash();
                                               Heavens();
                                               Air(FRandomStream(7746));
                                           }};
@@ -731,20 +757,27 @@ struct Haven final : Film
         {
             const Site &S = Sites[I];
             const double Home = FMath::RadiansToDegrees(FMath::Atan2(S.Y, S.X + 900.));
-            auto *Part = Stage.Put(Hall[I], EPaint::Vision, true,
-                                   FTransform(FRotator(0., Home * .8, 0.), Floor(S.X, S.Y, -6.), V(S.Scale)));
+            Places[I] = FTransform(FRotator(0., Home * .8, 0.), Floor(S.X, S.Y, -6.), V(S.Scale));
+            auto *Part = Stage.Put(Hall[I], EPaint::Vision, true, Places[I]);
             Dreams.Add(Part);
             DreamSkin.Add(Stage.Skin(Part));
+            DreamSkin.Last()->SetScalarParameterValue(TEXT("Lamps"), .3f);
         }
         Mesh Blank(false);
-        Fire = Stage.Put(Blank, EPaint::Solid, false, Here);
+        Fire = Stage.Put(Blank, EPaint::Flame, false, Here);
+        FireSkin = Stage.Skin(Fire);
+        Smoke = Stage.Put(Blank, EPaint::Smoke, false, Here);
+        Storm = Stage.Put(Blank, EPaint::Trail, false, Here);
+        StormLight = Stage.Skin(Storm);
+        StormLight->SetScalarParameterValue(TEXT("Reach"), 1000.f);
+        SweepLight = Stage.Skin(Stage.Put(Sweep, EPaint::Trail, false, Here));
         Embers = Stage.Put(Blank, EPaint::Glow, false, Here);
         Flock = Stage.Put(Blank, EPaint::Solid, false, Here);
         HearthLamp = Stage.Lamp(V(-20., 0., 150.), 900., FLinearColor(.45f, .85f, 1.f), true);
         FaceLamp = Stage.Lamp(V(120., -60., 210.), 520., FLinearColor(1.f, .62f, .25f), false);
         for (int I = 0; I < 3; ++I)
-            HallLamp[I] = Stage.Lamp(Floor(1000. + 1300. * I, I % 2 ? 300. : -250., 420.), 2100., FLinearColor(1.f, .6f, .24f), false);
-        ForgeLamp = Stage.Lamp(Floor(4500., -60., 760.), 2600., FLinearColor(.75f, .55f, 1.f), false);
+            HallLamp[I] = Stage.Lamp(Floor(620. + 1450. * I, I % 2 ? 180. : -120., 760.), 2600., FLinearColor(1.f, .6f, .24f), false);
+        ForgeLamp = Stage.Lamp(Floor(4450., -60., 900.), 5200., FLinearColor(.75f, .55f, 1.f), false);
     }
 
     // How much of each room stands in the light at this time.
@@ -798,12 +831,6 @@ struct Haven final : Film
             Mote(V(cos(A + .25 * Age) * R, sin(A + .25 * Age) * R, 8. + 74. * Age), 2.6 + 1.7 * sin(I), 0x9deaff, 1.5 * On * sin(UE_DOUBLE_PI * U));
         }
         const double Burning = Ease(T, Kindle, Kindle + .7);
-        for (int I = 0; I < 44; ++I)
-        {
-            const double Life = Pick.FRandRange(1.1, 2.6), Age = FMath::Fmod(T + Pick.FRandRange(0., 9.), Life), A = Pick.FRandRange(0., Tau);
-            Mote(V(20. * cos(A) + 17. * sin(3. * Age + A), 20. * sin(A) + 14. * cos(2.3 * Age + A), 104. + 120. * Age),
-                 1.9 + sin(I), 0xffa13a, 3. * Burning * (1. - Age / Life));
-        }
         // Dust in the sun under the trees.
         for (int I = 0; I < 130; ++I)
         {
@@ -812,37 +839,133 @@ struct Haven final : Film
             Mote(P + V(22. * sin(.6 * T + A), 16. * cos(.5 * T + A), 13. * sin(.8 * T + 2. * A)), 1.3 + sin(I) * .5, 0xffdd9f,
                  .75 * (1. - Ease(T, 10., 11.)) * (.5 + .5 * sin(T * 1.4 + A)));
         }
-        if (Burning > 0.)
-            Mote(V(0., 0., 150.), 165., 0xff8a32, .55 * Burning * (1. + .07 * sin(T * 11.) + .05 * sin(T * 17.3)));
+        // The sword throws sparks where the sky has touched it.
+        for (int I = 0; I < 120; ++I)
+        {
+            const double Life = Pick.FRandRange(.7, 1.9), A = Pick.FRandRange(0., Tau), Fast = Pick.FRandRange(150., 720.), Rise = Pick.FRandRange(60., 760.);
+            const double Age = T - Strike - .02, U = Age / Life;
+            if (U > 0. && U < 1.)
+                Mote(Places[13].TransformPosition(V(0., 0., 80.)) + V(cos(A) * Fast * Age, sin(A) * Fast * Age, Rise * Age - 620. * Age * Age), 13. * (1. - .7 * U),
+                     I % 3 ? 0xbcd8ff : 0xffe2a0, 4. * (1. - U));
+        }
+        // Fireflies come out when the day is over.
+        for (int I = 0; I < 150; ++I)
+        {
+            const V P = Floor(Pick.FRandRange(-900., 1500.), Pick.FRandRange(-1700., 420.), Pick.FRandRange(14., 150.));
+            const double A = Pick.FRandRange(0., Tau), Pace = Pick.FRandRange(.5, 1.1);
+            const double Blink = FMath::Pow(.5 + .5 * sin(T * 1.9 * Pace + 3. * A), 3.);
+            Mote(P + V(34. * sin(Pace * T + A), 30. * cos(.8 * Pace * T + 2. * A), 15. * sin(1.3 * Pace * T + A)), 3.4, 0xd8f07a, 1.9 * Blink * Ease(T, Gone, Kindle + .4));
+        }
         const double Hum = Ease(T, Touch, Touch + 1.2) * (1. - Burning);
         Mote(V(0., 0., 92.), 190., 0x5fcdf2, .2 * Hum * (1. + .12 * sin(T * 4.)));
+        Clouds(T, Out, M);
         M.Apply(Embers, Embers->GetMaterial(0));
     }
 
-    void Flames(double T)
+    void Flames(double T, const Shot &Out)
+    {
+        // It leaps up and then settles.
+        const double On = Ease(T, Kindle, Kindle + .4) * (1. + .5 * Swell(T, Kindle, Kindle + .25, Kindle + .3, Kindle + 1.2));
+        Mesh M(false);
+        if (On > .02)
+        {
+            const V Sight = (Out.Camera.Target - Out.Camera.Eye).GetSafeNormal2D(), Wide = (Up ^ Sight).GetSafeNormal();
+            // Low tongues around the bowl, behind and before the great one.
+            for (const auto &[Aside, Fore, Tall, Half] : {TTuple<double, double, double, double>{4., 26., 52., 40.}, {-26., 14., 42., 30.}, {28., 9., 38., 28.}, {0., 0., 80., 56.},
+                                                          {-15., -14., 36., 28.}, {17., -17., 42., 30.}})
+            {
+                Finish Dye(0xffffff, 1., 0., FMath::Min(1., On * 1.4));
+                M.Puff(V(0., 0., 74. + Tall * On) + Wide * Aside + Sight * Fore, Wide * (Half * FMath::Sqrt(On)), Up * (Tall * On), Dye.Color, Dye.Glow, Aside * .37 + Fore * .11);
+            }
+        }
+        M.Apply(Fire, Fire->GetMaterial(0));
+        FireSkin->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
+    }
+
+    // What rises with the rooms: earth at their feet, and later their smoke.
+    void Clouds(double T, const Shot &Out, Mesh &Light)
     {
         Mesh M(false);
-        const double On = Ease(T, Kindle, Kindle + .55) * (1. + .5 * Swell(T, Kindle, Kindle + .25, Kindle + .3, Kindle + .9));
-        if (On > .02)
-            for (int J = 0; J < 9; ++J)
+        const V Sight = (Out.Camera.Target - Out.Camera.Eye).GetSafeNormal();
+        const V Wide = (Up ^ Sight).GetSafeNormal(), Tall = Sight ^ Wide;
+        FRandomStream Pick(311);
+        for (int I = 0; I < Rooms; ++I)
+        {
+            const double S = Sites[I].Scale, Age = T - Grown[I];
+            const double Live = Ease(Age, 1.5, 2.6) * (1. - Ease(T, Left[I] - .9, Left[I]));
+            for (const auto &From : Vents[I])
+                ::Hearth::Exhale(M, Light, From, Places[I], T, Wide, Tall, Live);
+            // A shaft of light opens over the place before anything stands.
+            const double Beam = Swell(Age, -.35, .25, .7, 1.9) + .55 * Swell(T, Left[I] - .4, Left[I] + .1, Left[I] + .2, Left[I] + 1.1);
+            const V Foot = Floor(Sites[I].X, Sites[I].Y);
+            if (Beam > .01)
             {
-                const double A = J * 2.4, R = J ? 15. + 9. * sin(J * 1.7) : 0.;
-                const V P(cos(A) * R, sin(A) * R, 84.);
-                const double Tall = (J ? 34. + 13. * sin(J * 2.9) : 66.) * On * (1. + .16 * sin(T * (7.1 + J) + J) + .1 * sin(T * 13.7 + 2. * J));
-                const double Wide = (J ? 9.5 : 15.) * On;
-                for (int Layer : {0, 1})
-                    M.Patch(11, 9, [&](int I, int K) -> Mesh::PatchSample {
-                        const double U = K / 8., B = I * Tau / 10., S = Layer ? .55 : 1.;
-                        const V Out(cos(B), sin(B), 0.);
-                        const double Sway = U * U * (9. * sin(T * 5.3 + J * 2. - U * 3.) + 5. * sin(T * 9.1 + J));
-                        const double Belly = (1. - U) * (.62 + .9 * sin(UE_DOUBLE_PI * FMath::Min(1., U * 1.25)));
-                        const Finish Dye = Layer ? Blend(Finish(0xfff0b8, .8, 0., 5.), Finish(0xffb545, .8, 0., 3.4), U)
-                                                 : Blend(Finish(0xff9a2e, .8, 0., 2.6), Finish(0xe8471a, .8, 0., 1.7), U);
-                        return {P + Out * (Wide * Belly * S) + V(Sway * .7, Sway, U * Tall * (Layer ? .72 : 1.)), (Out + Up * .4).GetSafeNormal(), Dye};
-                    });
+                Light.Glow(Foot + Up * (S * 60.), Wide * (S * 62.), Up * (S * 230.), Finish(0xffb256, 1., 0., .34 * Beam));
+                Light.Glow(Foot + Up * (S * 60.), Wide * (S * 17.), Up * (S * 260.), Finish(0xffe3a8, 1., 0., .5 * Beam));
+                Light.Glow(Foot + Up * (S * 5.), Wide * (S * 96.), Up * (S * 17.), Finish(0xffc470, 1., 0., .8 * Beam));
             }
-        M.Apply(Fire, Fire->GetMaterial(0));
-        Fire->SetVisibility(On > .02);
+            for (int K = 0; K < 30; ++K)
+            {
+                const double Start = Pick.FRandRange(0., 1.1), Life = Pick.FRandRange(1.5, 2.6), A = Pick.FRandRange(0., Tau), Mark = Pick.FRand();
+                const double U = (Age - Start) / Life;
+                if (U <= 0. || U >= 1.)
+                    continue;
+                const double D = S * (47. + 27. * FMath::Sqrt(U)), R = S * (6. + 17. * FMath::Sqrt(U)) * (.7 + .6 * Mark);
+                const V P = Floor(Sites[I].X + cos(A) * D, Sites[I].Y + sin(A) * D, S * (3. + 13. * U * (.5 + Mark)));
+                const double Turned = Mark * 6. + U * (Mark - .5);
+                M.Puff(P, (Wide * cos(Turned) + Tall * sin(Turned)) * R, (Tall * cos(Turned) - Wide * sin(Turned)) * R,
+                       FMath::Lerp(FLinearColor(.95f, .56f, .22f), FLinearColor(.42f, .33f, .25f), float(FMath::Min(1., U * 1.6))),
+                       .55 * FMath::SmoothStep(0., .12, U) * FMath::Square(1. - U), Mark * 9.);
+            }
+        }
+        // The last fire has smoke of its own.
+        ::Hearth::Exhale(M, Light, {::Hearth::Vent::EKind::Fire, V(0., 0., 92.), 46.}, FTransform::Identity, T, Wide, Tall, Ease(T, Kindle, Kindle + .7));
+        ::Hearth::Exhale(M, Light, {::Hearth::Vent::EKind::Smoke, V(0., 0., 175.), 17.}, FTransform::Identity, T, Wide, Tall, .6 * Ease(T, Kindle + .3, Kindle + 1.4));
+        M.Apply(Smoke, Smoke->GetMaterial(0));
+    }
+
+    // Light at the forge. Each stroke of the bolt takes its own way down.
+    double Flash(double T) const
+    {
+        const double Age = T - Strike;
+        double Power = 0.;
+        for (const auto &[At, Much] : {TPair<double, double>{0., 1.}, {.1, .55}, {.24, .85}, {.52, .3}})
+            if (Age >= At)
+                Power = FMath::Max(Power, Much * exp(-(Age - At) * 9.));
+        return Power;
+    }
+    void Lightning(double T, const Shot &Out)
+    {
+        Mesh M(false);
+        const double Power = Flash(T);
+        if (Power > .02)
+        {
+            const V Hilt = Places[13].TransformPosition(V(0., 0., 88.)), Sight = Hilt - Out.Camera.Eye;
+            const int Stroke = T - Strike < .1 ? 0 : T - Strike < .24 ? 1 : T - Strike < .52 ? 2 : 3;
+            FRandomStream Pick(870 + Stroke);
+            const Finish Core(0xe9f6ff, 1., 0., 5.), Halo(0x7f9dff, 1., 0., .7);
+            TFunction<void(V, V, double, int)> Fork = [&](V From, V To, double Thick, int Depth) {
+                const V Along = To - From, Over = (Along ^ Sight).GetSafeNormal(), Deep = (Along ^ Over).GetSafeNormal();
+                const int Steps = Depth ? 7 : 17;
+                V Last = From;
+                for (int I = 1; I <= Steps; ++I)
+                {
+                    const double U = I / double(Steps), Wild = I == Steps && !Depth ? 0. : Along.Size() * (Depth ? .06 : .034);
+                    const V P = From + Along * U + Over * Pick.FRandRange(-Wild, Wild) + Deep * Pick.FRandRange(-Wild, Wild);
+                    const V Edge = ((P - Last) ^ Sight).GetSafeNormal();
+                    const double W = Thick * (Depth ? 1. - .8 * U : 1.);
+                    M.Ribbon(Last, P, Edge * W, Edge * W, 0., 0., Core);
+                    M.Ribbon(Last, P, Edge * (W * 9.), Edge * (W * 9.), 0., 0., Halo);
+                    if (Depth < 2 && I > 2 && I < Steps && Pick.FRand() < (Depth ? .2 : .42))
+                        Fork(P, P + (Along.GetSafeNormal() + Over * Pick.FRandRange(-1.1, 1.1)).GetSafeNormal() * Along.Size() * (Depth ? .3 : Pick.FRandRange(.12, .3)), W * .5, Depth + 1);
+                    Last = P;
+                }
+            };
+            Fork(Hilt + V(900., -700. + 500. * Stroke, 5200.), Hilt, 15., 0);
+        }
+        M.Apply(Storm, Storm->GetMaterial(0));
+        StormLight->SetScalarParameterValue(TEXT("Power"), Power);
+        StormLight->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
     }
 
     // Birds leave the trees when the light runs up the hill.
@@ -1045,6 +1168,11 @@ struct Haven final : Film
             Light.Bloom = .36 + .2 * Glory;
             Light.Rim = 5.;
         }
+        // The whole valley sees the strike and feels it.
+        const double Blow = Flash(T), Shock = T > Strike ? 13. * exp(-(T - Strike) * 3.4) : 0.;
+        Light.Sky += .9 * Blow;
+        Light.Bloom += .35 * Blow;
+        Cam.Eye += V(0., sin(T * 61.) * Shock, sin(T * 73. + 1.) * Shock);
         Out.Dark = FMath::Max(1. - Ease(T, 0., 1.1), 0.);
 
         const double Power = Hum * (1. - .72 * Ease(T, Kindle - .4, Rest));
@@ -1054,14 +1182,17 @@ struct Haven final : Film
         PathLight->SetScalarParameterValue(TEXT("Power"), (1. - Ease(T, Kindle - .5, Kindle)) * Ease(T, Spread, Spread + .1));
         MarkLight->SetScalarParameterValue(TEXT("Reach"), T < Spread ? Reach(T) + 3.4 * Ease(T, 12.8, 14.6) : FMath::Max(7., Reach(T)));
         MarkLight->SetScalarParameterValue(TEXT("Power"), Power);
-        for (auto *Skin : {RingLight, PathLight, MarkLight})
+        SweepLight->SetScalarParameterValue(TEXT("Reach"), T < Spread ? 0. : Reach(T) + 1.5);
+        SweepLight->SetScalarParameterValue(TEXT("Power"), .07 * Ease(T, Spread, Spread + .4) * (1. - Ease(T, Strike - .6, Strike + .6)));
+        for (auto *Skin : {RingLight, PathLight, MarkLight, SweepLight})
             Skin->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
         Shafts->SetVisibility(Out.Cut < 3 || Away);
         Wild[0]->SetVisibility(Out.Cut != 5);
         Haze->SetVisibility(Out.Cut != 3);
         Vision(T);
         Sparks(Away ? 4. - 4. * cos(.12 * Held) : T, Out);
-        Flames(T);
+        Flames(T, Out);
+        Lightning(T, Out);
         Birds(T);
         const double Flicker = 1. + .1 * sin(T * 11.) + .07 * sin(T * 17.3) + .05 * sin(T * 29.);
         HearthLamp->SetRelativeLocation(District + V(Warm > 0. ? 0. : -30., 0., 128. + 18. * Warm));
@@ -1071,10 +1202,11 @@ struct Haven final : Film
         const bool Low = Out.Cut == 4;
         FaceLamp->SetRelativeLocation(District + (Low ? V(-260., 210., 190.) : V(120., -60., 210.)));
         FaceLamp->SetLightColor(Low ? FLinearColor(.55f, .85f, 1.f) : FLinearColor(1.f, .62f, .25f));
-        FaceLamp->SetIntensity(Low ? 16000. : 9000. * Glory);
+        FaceLamp->SetIntensity(Low ? 16000. : 5200. * Glory);
         for (int I = 0; I < 3; ++I)
-            HallLamp[I]->SetIntensity(120000. * Swell(T, Spread + .8 + .9 * I, Spread + 2.4 + .9 * I, Wane, Wane + 1.6));
-        ForgeLamp->SetIntensity(260000. * Swell(T, Grown[13], Grown[13] + 1.2, Wane, Wane + 1.6));
+            HallLamp[I]->SetIntensity(130000. * Swell(T, Spread + .8 + .9 * I, Spread + 2.4 + .9 * I, Wane, Wane + 1.6));
+        ForgeLamp->SetIntensity(70000. * Swell(T, Grown[13], Grown[13] + 1.2, Wane, Wane + 1.6) + 5000000. * Flash(T));
+        ForgeLamp->SetLightColor(FMath::Lerp(FLinearColor(1.f, .58f, .3f), FLinearColor(.72f, .82f, 1.f), float(FMath::Min(1., 3. * Flash(T)))));
     }
 };
 } // namespace

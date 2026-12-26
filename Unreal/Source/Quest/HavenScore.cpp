@@ -102,6 +102,14 @@ void HavenScore(TArray<int16> &Out, double Seconds, const HavenCues &Cue)
         S.Wind(At - .2, At + 2.2, 120., 700., [&](double T) { return (Last ? .13 : .06) * Swell(T, At - .2, At + .35, At + .5, At + 2.); }, Pan, .4, 20 + I);
     }
     S.Drum(Top, .5, 55.);
+    // The storm finds the sword: a crack, a blow, and a roll over the hills.
+    S.Wind(Cue.Strike - .02, Cue.Strike + .5, 1800., 11000., [&](double T) { return .34 * exp(-FMath::Max(0., T - Cue.Strike) * 13.) * Ease(T, Cue.Strike - .02, Cue.Strike); }, .1, .4, 131);
+    S.Drum(Cue.Strike, .62, 38.);
+    S.Drum(Cue.Strike + .11, .34, 47.);
+    S.Wind(Cue.Strike, Cue.Strike + 3.2, 34., 260., [&](double T) {
+        const double Age = T - Cue.Strike;
+        return .42 * exp(-Age * 1.35) * (.62 + .38 * sin(Age * 9. + 2. * sin(Age * 3.7))) * Ease(Age, 0., .04) * (1. - Ease(Age, 2.4, 3.2));
+    }, .1, .7, 137);
     S.Wind(Cue.Spread - 1., Top + 1.4, 700., 5200., [&](double T) { return .055 * Swell(T, Cue.Spread - 1., Cue.Spread + .8, Top - .2, Top + 1.3); }, 0., .5, 51);
     // It lets go, and only the fire is left.
     S.Wind(Cue.Wane, Cue.Kindle, 1500., 8000., [&](double T) { return .05 * Swell(T, Cue.Wane, Cue.Wane + .7, Cue.Wane + .9, Cue.Kindle); }, 0., .7, 63);

@@ -122,6 +122,17 @@ class Mesh
         Indices.Append({Base, Base + 1, Base + 2, Base + 2, Base + 1, Base + 3});
     }
 
+    // One puff of smoke or dust, as thick as Body.
+    void Puff(V P, V U, V W, FLinearColor Dye, float Body, float Key)
+    {
+        Finish Paint(0xffffff, 1.f, 0.f, Body);
+        Paint.Color = Dye;
+        const int Base = Points.Num();
+        Glow(P, U, W, Paint);
+        for (int32 I = Base; I < Points.Num(); ++I)
+            Emission[I].Y = Key;
+    }
+
     // A strip that a shader can light from one end to the other. The first
     // coordinate is the distance along the whole line and the second runs
     // from edge to edge.
@@ -134,6 +145,19 @@ class Mesh
                 Vertex(J ? B + SideB * I : A + SideA * I, V::UpVector, Paint);
                 Surface.Last() = FVector2D(J ? To : From, I);
             }
+        Indices.Append({Base, Base + 1, Base + 2, Base + 2, Base + 1, Base + 3});
+    }
+
+    // One piece of a surface that light washes over, from one distance to the
+    // next.
+    void Shell(V A, V B, V C, V D, double From, double To, Finish Paint)
+    {
+        const int Base = Points.Num();
+        for (const auto &[P, Far] : {TPair<V, double>{A, From}, {B, From}, {C, To}, {D, To}})
+        {
+            Vertex(P, V::UpVector, Paint);
+            Surface.Last() = FVector2D(Far, 0.);
+        }
         Indices.Append({Base, Base + 1, Base + 2, Base + 2, Base + 1, Base + 3});
     }
 
@@ -177,6 +201,23 @@ class Mesh
             const double T = FMath::Clamp((Points[I].Z - RootZ) / Height, 0., 1.);
             LocalZ[I].Y = FMath::Min(LocalZ[I].Y, -1. - AmplitudeCm * T * T);
         }
+    }
+
+    // How a part of a building moves. Reach tells how far each point may go, up
+    // to 24 cm. Only the material of the Haven knows these. See Tools/stir.ush.
+    enum class EStir : uint8 { Flag = 1, Drape, Fire, Leaves, Hanging, Pulse, Lightning };
+    template <typename Far> void Stir(int32 First, EStir Kind, Far Reach)
+    {
+        for (int32 I = First; I < Points.Num(); ++I)
+            LocalZ[I].Y = -100. * int(Kind) - 4. * FMath::Clamp(double(Reach(Points[I])), 0., 24.);
+    }
+
+    // Take the movement out again.
+    void Rest(int32 First)
+    {
+        for (int32 I = First; I < Points.Num(); ++I)
+            if (LocalZ[I].Y <= -100.)
+                LocalZ[I].Y = .56;
     }
 
     // Change the colour and the light of finished work, by place.

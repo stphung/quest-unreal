@@ -1,4 +1,4 @@
-"""Build the two materials of the cinematic scenes, after M_Meadow and its paint tile."""
+"""Build the materials of the Haven and the cinematic scenes, after M_Meadow and its paint tile."""
 from pathlib import Path
 import unreal as ue
 
@@ -76,7 +76,7 @@ dye = g.node(ue.MaterialExpressionVertexColor)
 point = g.node(ue.MaterialExpressionWorldPosition)
 tile = g.node(ue.MaterialExpressionTextureObject, texture=paint,
               sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
-wear = g.custom("Worn albedo and roughness", (tools / "coating.ush").read_text(), 4,
+wear = g.custom("Worn albedo and roughness", "#define QUEST_FOLIAGE 1\n" + (tools / "coating.ush").read_text(), 4,
                 {"Dye": dye, "FinishUV": finish, "LocalXY": xy, "LocalZ": z, "Paint": tile, "WorldPoint": point},
                 (("ReliefNormal", 3), ("Cavity", 1)))
 seconds = g.scalar("BreezeSeconds", 0.)
@@ -85,7 +85,14 @@ vision = g.custom("Growing out of light", (tools / "vision.ush").read_text(), 3,
     "Origin": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Origin"),
     "Normal": g.node(ue.MaterialExpressionVertexNormalWS), "Eye": g.node(ue.MaterialExpressionCameraVectorWS),
     "Height": g.scalar("Height", 0.), "Dream": g.scalar("Dream", 1.),
-    "Seconds": seconds}, (("Base", 3), ("Mask", 1)))
+    "Seconds": seconds, "Dye": dye, "LocalXY": xy, "LocalZ": z, "Lamps": g.scalar("Lamps", 0.)},
+    (("Base", 3), ("Mask", 1)))
+stir = g.custom("Flags, fire and leaves", (tools / "stir.ush").read_text(), 3,
+                {"LocalXY": xy, "LocalZ": z, "Seconds": seconds})
+turn = g.node(ue.MaterialExpressionTransform, transform_source_type=ue.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
+              transform_type=ue.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+assert edit.connect_material_expressions(stir, "", turn, "")
+g.out(turn, "WORLD_POSITION_OFFSET")
 g.out(vision, "EMISSIVE_COLOR", "return")
 g.out(vision, "BASE_COLOR", "Base")
 g.out(vision, "OPACITY_MASK", "Mask")
@@ -103,4 +110,28 @@ trail = g.custom("Light along a line", (tools / "trail.ush").read_text(), 3, {
     "Reach": g.scalar("Reach", 0.), "Power": g.scalar("Power", 1.), "Seconds": g.scalar("BreezeSeconds", 0.)})
 g.out(trail, "EMISSIVE_COLOR")
 assert catalog.save_loaded_asset(mat, False)
-ue.log("Quest surfaces M_Vision and M_Trail")
+
+mat = material("M_Smoke", ue.BlendMode.BLEND_TRANSLUCENT, True)
+g = Graph(mat)
+smoke = g.custom("A billow", (tools / "smoke.ush").read_text(), 1, {
+    "Pigment": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": g.uv(1),
+    "Sun": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Sun",
+                  default_value=ue.LinearColor(-.75, .5, 0., 0.)),
+    "Lit": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Lit",
+                  default_value=ue.LinearColor(1.25, 1.02, .78, 1.)),
+    "Seconds": g.scalar("BreezeSeconds", 0.)}, (("Shade", 3),))
+soft = g.node(ue.MaterialExpressionDepthFade, fade_distance_default=45.)
+assert edit.connect_material_expressions(smoke, "return", soft, "Opacity")
+g.out(smoke, "EMISSIVE_COLOR", "Shade")
+g.out(soft, "OPACITY")
+assert catalog.save_loaded_asset(mat, False)
+
+mat = material("M_Flame", ue.BlendMode.BLEND_TRANSLUCENT, True)
+g = Graph(mat)
+flame = g.custom("Fire on a card", (tools / "flame.ush").read_text(), 1, {
+    "Pigment": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": g.uv(1),
+    "Seconds": g.scalar("BreezeSeconds", 0.)}, (("Shade", 3),))
+g.out(flame, "EMISSIVE_COLOR", "Shade")
+g.out(flame, "OPACITY", "return")
+assert catalog.save_loaded_asset(mat, False)
+ue.log("Quest surfaces M_Vision, M_Trail, M_Smoke and M_Flame")

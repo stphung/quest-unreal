@@ -89,12 +89,14 @@ struct Set
         Living, // The same, with leaves and grass in the wind.
         Glow,   // Soft light in the air.
         Shade,  // Soft shadow on the ground.
+        Smoke,  // Puffs of smoke and dust, lit from one side.
+        Flame,  // Fire on cards that face the camera.
         Vision, // A thing that is only imagined, with a look of its own.
         Trail   // A line of light that runs from one end to the other.
     };
     // Places are measured from the middle of the set.
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
-    // Only for a part that was painted as a vision or a trail.
+    // Only for a part that was painted as a vision, a trail or a flame.
     TFunction<UMaterialInstanceDynamic *(UProceduralMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
 };
@@ -128,7 +130,7 @@ TSharedRef<Film, ESPMode::ThreadSafe> HavenFound();
 struct HavenCues
 {
     TArray<double> Steps, Rooms, Sides;
-    double Clear, Touch, Spread, Wane, Kindle;
+    double Clear, Touch, Spread, Strike, Wane, Kindle;
 };
 void HavenScore(TArray<int16> &Out, double Seconds, const HavenCues &Cue);
 

@@ -1,4 +1,5 @@
 #include "HavenKit.h"
+#include "HavenMap.h"
 
 namespace Hearth
 {
@@ -188,6 +189,7 @@ void Tuft(Mesh &M, V P, double Size, Finish Dye, double Key)
 }
 void Bush(Mesh &M, V P, V Size, Finish Dye, Finish Bloom, int Flowers, double Key)
 {
+    const int32 First = M.FirstVertex();
     for (int I = 0; I < 3; ++I)
     {
         const double A = Key + I * 2.1;
@@ -202,10 +204,12 @@ void Bush(Mesh &M, V P, V Size, Finish Dye, Finish Bloom, int Flowers, double Ke
         M.Oval(At, V(R), Tint(Bloom, Key + I, .14), 6, true);
         M.Oval(At + N * (R * .8), V(R * .42), Finish(0xffd35a, .8, 0., .3), 5, true);
     }
+    M.Stir(First, Mesh::EStir::Leaves, [&](const V &Q) { return .05 * FMath::Max(0., Q.Z - P.Z); });
 }
 void Lantern(Mesh &M, V Hook, double S, Finish Glass)
 {
     const V Foot = Hook - Z * (3.1 * S);
+    const int32 First = M.FirstVertex();
     M.Stem(Hook, Hook - Z * (.7 * S), .12 * S, .12 * S, Hue::Iron, 5);
     Lathe(M, Foot, Z, {{.2 * S, -.3 * S, Hue::Iron}, {.72 * S, 0., Hue::Iron.Shade(1.2)}, {.72 * S, .2 * S, Hue::Iron}, {.56 * S, .22 * S, Glass.Shade(.7)}, {.66 * S, .9 * S, Glass.Shade(1.25)}, {.56 * S, 1.6 * S, Glass.Shade(.75)},
                       {.95 * S, 1.6 * S, Hue::Iron}, {.7 * S, 2. * S, Hue::Iron.Shade(1.5)}, {.12 * S, 2.45 * S, Hue::Iron}},
@@ -216,6 +220,7 @@ void Lantern(Mesh &M, V Hook, double S, Finish Glass)
         const V N(cos(A), sin(A), 0.);
         M.Stem(Foot + N * (.72 * S) + Z * (.1 * S), Foot + N * (.76 * S) + Z * (1.7 * S), .09 * S, .09 * S, Hue::Iron, 4);
     }
+    M.Stir(First, Mesh::EStir::Hanging, [&](const V &P) { return .11 * (Hook.Z - P.Z); });
 }
 void LampPost(Mesh &M, V Foot, V Arm, double Tall)
 {
@@ -229,6 +234,7 @@ void LampPost(Mesh &M, V Foot, V Arm, double Tall)
 void Blaze(Mesh &M, V P, double Size, int Tongues, double Key)
 {
     const Finish Core(0xfff3b0, .8, 0., 3.4), Heart(0xffc23c, .8, 0., 2.9), Edge(0xff7a1c, .8, 0., 2.1), Tip(0xc72f12, .8, 0., 1.05);
+    const int32 First = M.FirstVertex();
     for (int K = 0; K < Tongues; ++K)
     {
         const double Mark = Key + K * 1.77, A = K * 2.4 + Key, Inner = K / double(Tongues);
@@ -247,6 +253,7 @@ void Blaze(Mesh &M, V P, double Size, int Tongues, double Key)
             return {Q, (N + Z * .5).GetSafeNormal(), Fire};
         });
     }
+    M.Stir(First, Mesh::EStir::Fire, [&](const V &Q) { return Size * .24 * FMath::Pow(FMath::Max(0., Q.Z - P.Z) / Size, 1.4); });
 }
 void Shield(Mesh &M, const Side &F, double S, Finish Dye, Finish Sign)
 {
@@ -341,6 +348,7 @@ void Drape(Mesh &M, const Side &F, double Wide, double Tall, Finish Dye, Crest S
 {
     auto Fold = [&](double U, double T) { return F(U * Wide * .5 * (1. - .06 * T), -T * Tall, .8 + 1.1 * sin(U * 4.2 + T * 2.) * T + .9 * T); };
     const Finish Trim = Hue::Gold;
+    const int32 First = M.FirstVertex();
     M.Patch(9, 9, [&](int I, int J) -> Mesh::PatchSample {
         const double U = I / 4. - 1., T0 = J / 8.;
         // Swallowtail at the foot.
@@ -355,6 +363,7 @@ void Drape(Mesh &M, const Side &F, double Wide, double Tall, Finish Dye, Crest S
         M.Oval(F(S * Wide * .66, .4, .8), V(1.15), Trim, 7, true);
     if (Sign != Crest::None)
         Emblem(M, F.At(0., -Tall * .43, 1.9), Wide * .3, Sign, Trim);
+    M.Stir(First, Mesh::EStir::Drape, [&](const V &P) { return 2.6 * FMath::Max(0., (F.O - P) | F.Rise) / Tall; });
 }
 void Flag(Mesh &M, V Foot, double Tall, Finish Dye, double Size, double Heading)
 {
@@ -368,15 +377,17 @@ void Flag(Mesh &M, V Foot, double Tall, Finish Dye, double Size, double Heading)
         const double Half = 1. - .42 * U;
         return Tip + Fly * (24. * U * Size) + Face * (2.4 * Bow * U * Size) - Z * ((1.6 + 6. + (T - .5) * 12. * Half + 2.4 * U + 1.5 * Bow * U) * Size);
     };
+    const int32 First = M.FirstVertex();
     for (int Hand : {-1, 1})
-        M.Patch(9, 5, [&](int I, int J) -> Mesh::PatchSample {
-            const double T = J / 4.;
-            const int Along = Hand > 0 ? 8 - I : I;
-            const double U = Along / 8. * (1. - .26 * sin(UE_DOUBLE_PI * T) * (Along == 8 ? 1. : 0.));
+        M.Patch(15, 7, [&](int I, int J) -> Mesh::PatchSample {
+            const double T = J / 6.;
+            const int Along = Hand > 0 ? 14 - I : I;
+            const double U = Along / 14. * (1. - .26 * sin(UE_DOUBLE_PI * T) * FMath::Max(0., Along - 11.) / 3.);
             const V N = ((Wave(U, T + .05) - Wave(U, T - .05)) ^ (Wave(U + .05, T) - Wave(U - .05, T))).GetSafeNormal() * Hand;
-            const double Light = 1. + .28 * cos(6.4 * U + .8 * T);
-            return {Wave(U, T) + N * .12, N, (J == 0 || J == 4 ? Hue::Gold : Dye.Shade(1.25f)).Shade(Light)};
+            const double Light = 1. + .08 * cos(6.4 * U + .8 * T);
+            return {Wave(U, T) + N * .12, N, (J == 0 || J == 6 ? Hue::Gold : Dye.Shade(1.25f)).Shade(Light)};
         });
+    M.Stir(First, Mesh::EStir::Flag, [&](const V &P) { return .42 * FMath::Max(0., (P - Tip) | Fly); });
 }
 void Finial(Mesh &M, V P, double S, Finish Dye)
 {
@@ -838,5 +849,48 @@ void Pavilion(Mesh &M, V P, double Radius, double Wall, double Rise, Finish Dye,
         return {P + V(-cos(A), -sin(A), 0.) * (J ? 0. : Radius * .92) + Z * .5, Z, Hue::Soil.Shade(J ? .5 : .9)};
     });
     Lathe(M, Top + Z * (Rise - 3.), Z, {{3., 0., Hue::Gold.Shade(.7)}, {2.6, 2., Hue::Gold.Shade(1.2)}, {1.6, 5., Hue::Gold}}, 10);
+}
+
+void Exhale(Mesh &Smoke, Mesh &Light, const Vent &From, const FTransform &Place, double Clock, V Wide, V Tall, double Much)
+{
+    if (Much < .01)
+        return;
+    using EKind = Vent::EKind;
+    const V Mouth = Place.TransformPosition(From.At);
+    const double S = From.Size * Place.GetScale3D().X, Key = From.At.X * .37 + From.At.Y * .71;
+    // Each breath is told by its number, so that it keeps its shape from one
+    // picture to the next.
+    auto Breaths = [&](double Rate, double Life, auto Draw) {
+        const double Now = Clock * Rate + Key;
+        for (int I = FMath::FloorToInt(Now); I > Now - Life * Rate; --I)
+            Draw(FMath::Clamp((Now - I) / (Life * Rate), 0., 1.), I * 1.618 + Key);
+    };
+    auto Turned = [&](double A) { return TPair<V, V>(Wide * cos(A) + Tall * sin(A), Tall * cos(A) - Wide * sin(A)); };
+    if (From.Kind == EKind::Smoke || From.Kind == EKind::Steam)
+    {
+        const bool Steam = From.Kind == EKind::Steam;
+        const FLinearColor Thick = Steam ? FLinearColor(.3f, .85f, .55f) : FLinearColor(.2f, .19f, .215f);
+        const FLinearColor Thin = Steam ? FLinearColor(.5f, .75f, .62f) : FLinearColor(.62f, .55f, .52f);
+        Breaths(Steam ? 2.2 : 1.5, Steam ? 2.6 : 6.4, [&](double U, double Mark) {
+            // It leaves hot and straight, then leans with the evening wind.
+            const double Rise = S * (Steam ? 7. : 21.) * (1.25 * U - .25 * U * U), Lean = S * (Steam ? 1.5 : 12.) * U * U;
+            const V At = Mouth + V(Lean * .35 + Vary(Mark, S * .5 * U), -Lean + Vary(Mark + .3, S * 1.6 * U), Rise);
+            const double R = S * (Steam ? .9 + 2.1 * U : .85 + 4.6 * FMath::Pow(U, .75)) * (.85 + .3 * Chance(Mark + .7));
+            const auto Axes = Turned(Vary(Mark + .5, .7) + U * Vary(Mark + .9, .9));
+            const double Body = (Steam ? .34 : .72) * FMath::SmoothStep(0., .08, U) * FMath::Pow(1. - U, 1.3);
+            Smoke.Puff(At, Axes.Key * R, Axes.Value * R, FMath::Lerp(Thick, Thin, float(U)), Body * Much, Chance(Mark) * 7.);
+        });
+        return;
+    }
+    const bool Forge = From.Kind == EKind::Forge;
+    Breaths(Forge ? 13. : 7., Forge ? 2.1 : 1.6, [&](double U, double Mark) {
+        const double A = Chance(Mark) * Turn, Out = S * (Forge ? .9 : .5) * Chance(Mark + .2);
+        const V Swing(cos(A + U * 5.) * S * .5 * U, sin(A * 1.7 + U * 6.) * S * .6 * U - S * U * U, 0.);
+        const V At = Mouth + V(cos(A) * Out, sin(A) * Out, 0.) + Swing + Z * (S * (Forge ? 6. : 4.6) * U * (.6 + .7 * Chance(Mark + .4)));
+        const double R = S * (.055 + .05 * Chance(Mark + .6)) * (1. - .6 * U);
+        Light.Glow(At, Wide * R, Tall * R, Finish(U < .4 ? 0xffd27a : 0xff8a32, 1., 0., 4. * (1. - U) * Much));
+    });
+    const double Beat = 1. + .09 * sin(Clock * 11. + Key) + .06 * sin(Clock * 17.3 + Key * 2.);
+    Light.Glow(Mouth + Z * (S * .5), Wide * (S * 2.7), Tall * (S * 2.7), Finish(Forge ? 0xffa548 : 0xff8a32, 1., 0., .34 * Beat * Much));
 }
 } // namespace Hearth

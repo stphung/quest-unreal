@@ -258,6 +258,8 @@ void AMeadowHUD::HavenScene()
                 PlayerOwner->SetViewTarget(RoadCamera);
             for (auto &Part : HomeParts)
                 Part->SetVisibility(false);
+            HomeSmoke->SetVisibility(false);
+            HomeSparks->SetVisibility(false);
             HomeLight->SetVisibility(false);
         }
         AtHome = false;
@@ -291,16 +293,34 @@ void AMeadowHUD::HavenScene()
         HomeParts[0]->SetWorldLocation(District);
         HomeTiers.Init(-1, Count);
         HomeTimes.Init(-20.f, Count);
+        // The same material as in the scenes, with nothing left to imagine.
+        auto *Coat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Vision.M_Vision"));
         for (int I = 0; I < Count; ++I)
+        {
             HomeParts.Add(MakePart());
+            auto *Own = UMaterialInstanceDynamic::Create(Coat, this);
+            Own->SetScalarParameterValue(TEXT("Dream"), 0.f);
+            Own->SetScalarParameterValue(TEXT("Height"), 100000.f);
+            Own->SetScalarParameterValue(TEXT("Lamps"), 1.f);
+            HomeCoats.Add(Own);
+        }
+        HomeVents.SetNum(Count);
+        HomeSmoke = MakePart(false);
+        HomeSparks = MakePart(false);
+        for (auto *Part : {HomeSmoke.Get(), HomeSparks.Get()})
+            Part->SetWorldLocation(District);
     }
     if (!AtHome)
     {
         for (auto &Part : HomeParts)
             Part->SetVisibility(true);
+        HomeSmoke->SetVisibility(true);
+        HomeSparks->SetVisibility(true);
         HomeLight->SetVisibility(true);
         PlayerOwner->SetViewTarget(HomeCamera);
     }
+    Mesh Fumes(false), Fires(false);
+    const FRotationMatrix Frame(HomeCamera->GetActorRotation());
     for (int I = 0; I < Count; ++I)
     {
         const auto Room = (*Rooms)[I]->AsObject();
@@ -313,8 +333,9 @@ void AMeadowHUD::HavenScene()
         if (Tier != HomeTiers[I])
         {
             Mesh HallGeometry(false);
-            Structure(HallGeometry, Room);
-            HallGeometry.Apply(Part, Surface);
+            HomeVents[I].Reset();
+            Structure(HallGeometry, Room, &HomeVents[I]);
+            HallGeometry.Apply(Part, HomeCoats[I]);
             if (AtHome && Tier > HomeTiers[I])
                 HomeTimes[I] = Clock;
             HomeTiers[I] = Tier;
@@ -324,6 +345,10 @@ void AMeadowHUD::HavenScene()
         const V O = District + Land(Plot[I]);
         Part->SetWorldTransform(FTransform(
             FQuat::Identity, O, V(Size, Size, Size * (.56 + .44 * T + .24 * sin(T * UE_DOUBLE_PI)))));
+        HomeCoats[I]->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
+        const FTransform Here(FQuat::Identity, Land(Plot[I]), V(Size));
+        for (const Vent &From : HomeVents[I])
+            Exhale(Fumes, Fires, From, Here, Clock, Frame.GetUnitAxis(EAxis::Y), Frame.GetUnitAxis(EAxis::Z), T);
         if (Room->GetBoolField(TEXT("selected")))
         {
             HomeLight->SetWorldLocation(O + V(-72, -27, 115));
@@ -332,6 +357,8 @@ void AMeadowHUD::HavenScene()
                                                                           : FLinearColor(.46, .73, 1.));
         }
     }
+    Fumes.Apply(HomeSmoke, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke")));
+    Fires.Apply(HomeSparks, Haze);
     AtHome = true;
 #if !UE_BUILD_SHIPPING
     auto *Lens = HomeCamera->GetCameraComponent();

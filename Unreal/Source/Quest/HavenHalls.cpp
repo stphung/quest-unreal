@@ -15,9 +15,15 @@ struct Look
     int Tier;
     Finish Trim, Rail;
     bool Fine, Grand;
-    explicit Look(int Level)
-        : Tier(Level), Trim(Level > 2 ? Hue::Gold : Hue::Timber), Rail(Level > 1 ? Hue::Gold : Hue::Copper), Fine(Level > 1), Grand(Level > 2)
+    TArray<Vent> *Vents;
+    Look(int Level, TArray<Vent> *Out)
+        : Tier(Level), Trim(Level > 2 ? Hue::Gold : Hue::Timber), Rail(Level > 1 ? Hue::Gold : Hue::Copper), Fine(Level > 1), Grand(Level > 2), Vents(Out)
     {
+    }
+    void Breathes(Vent::EKind Kind, V At, double Size) const
+    {
+        if (Vents)
+            Vents->Add({Kind, At, Size});
     }
 };
 
@@ -371,6 +377,7 @@ void Hearthstone(Mesh &M, const Side &F, const Look &How)
     for (const Side *Wall : {&Home.Right, &Home.Left})
         Window(M, Wall->At(0., 17., 0.), Light, 21.);
     Chimney(M, Seat(26. + 8., 0., -2.), 8., 0., 82., Hue::Stone, 6.);
+    How.Breathes(Vent::EKind::Smoke, Seat(26. + 8., 0., -2.) + Z * 91., 8.);
     // Carved beasts cross at the gable.
     for (int S : {-1, 1})
         M.HornCurve(Home.Ridge(1.05) + F.Over * S, Home.Ridge(1.05) + F.Over * (S * 8.) + Z * 7., Home.Ridge(1.05) + F.Over * (S * 5.) + Z * 17. + F.Out * 3., 2.5, How.Grand ? Hue::Gold : Hue::Oak);
@@ -415,6 +422,7 @@ void Hearthstone(Mesh &M, const Side &F, const Look &How)
         Pole(M, Pit + N * 8.4 + Z * 1.6, Pit + N * .6 + Z * 9.5, 1.5, 1.2, Finish(0x4a3024, .95), 7);
     }
     Blaze(M, Pit + Z * 3., 12.5, 11, 2.);
+    How.Breathes(Vent::EKind::Fire, Pit + Z * 12., 9.);
     for (int S : {-1, 1})
     {
         const V At = Pit + F.Over * (S * 17.) + F.Out * (S > 0 ? 2. : -3.);
@@ -463,6 +471,7 @@ void Armory(Mesh &M, const Side &F, const Look &How)
         Sword(M, Arms(S * -13., -7.5, S * .7), Arms(S * 7.6, 13., S * .7), Arms.Out, 2.2, Hue::Steel);
     Shield(M, Arms.At(0., 0., 1.6), 8.2, Hue::Azure, How.Grand ? Hue::Gold : Hue::Copper);
     Chimney(M, Seat(17., 0., -16.), 5., 28., 72., Hue::Bluestone, 14.);
+    How.Breathes(Vent::EKind::Smoke, Seat(17., 0., -16.) + Z * 81., 5.);
     if (How.Fine)
     {
         Turret Keep;
@@ -737,9 +746,13 @@ void AlchemyLab(Mesh &M, const Side &F, const Look &How)
     for (int I = 0; I < 7; ++I)
         Terra::Outcrop(M, Pot + V(cos(I * .9), sin(I * .9), 0.) * 8.6, {2.2, 2.4, 2.4}, Tint(Hue::Bluestone, I, .2), .1);
     Blaze(M, Pot, 5., 7, 6.);
+    How.Breathes(Vent::EKind::Steam, Pot + Z * 17., 5.);
+    How.Breathes(Vent::EKind::Smoke, Bends[4] + Z * 6., 3.4);
     Lathe(M, Pot + Z * 4., Z, {{3., 0., Hue::Iron.Shade(.6)}, {7.4, 2.2, Hue::Iron}, {8.8, 6.4, Hue::Iron.Shade(1.2)}, {7.6, 10.4, Hue::Iron}, {8.8, 11.4, Hue::Iron.Shade(1.7)}, {8.6, 12.4, Hue::Iron.Shade(1.3)}, {7.2, 12., Hue::Iron}, {6.8, 11.2, Green}, {0., 11.8, Finish(0xa8ffc8, .3, 0., 1.5)}}, 16);
+    const int32 Foam = M.FirstVertex();
     for (int I = 0; I < 9; ++I)
         M.Oval(Pot + V(cos(I * 2.4) * (1. + I * .55), sin(I * 2.4) * (1. + I * .55), 15.8 + (I % 3) * 1.8), V(.7 + 1.1 * Chance(I)), Finish(0x8affb8, .3, 0., 1.1), 7, true);
+    M.Stir(Foam, Mesh::EStir::Leaves, [](const V &) { return .9; });
     for (int S : {-1, 1})
         M.Stem(Pot + V(0., S * 9.4, 13.), Pot + V(0., S * 7.8, 15.5), .8, .8, Hue::Iron.Shade(1.4), 6);
     M.Stem(Pot + V(2., 2., 14.), Pot + V(-5., 9., 26.), .7, .6, Hue::Timber, 6);
@@ -863,6 +876,7 @@ void Bedroom(Mesh &M, const Side &F, const Look &How)
     Window(M, Home.Left.At(0., 10., 0.), Light, 65.);
     Rose(M, Home.Face.At(0., 39., 1.8), 6.4, Hue::Oak.Shade(1.2), 66.);
     Chimney(M, Seat(12., 0., -12.), 5., 34., 74., Hue::Stone, 67.);
+    How.Breathes(Vent::EKind::Smoke, Seat(12., 0., -12.) + Z * 83., 5.);
     // The moon over the ridge.
     const V Perch = Home.Ridge(.92);
     Pole(M, Perch, Perch + Z * 9., 1.1, .8, Hue::Oak, 7);
@@ -911,6 +925,7 @@ void Garden(Mesh &M, const Side &F, const Look &How)
         Terra::Limb(M, Root + N * 4. + Z * 10., Root + N * 11. + Z * 3.4, Root + N * (19. + 4. * Chance(I)) - Z * .6, 4.6, 1., Bark);
     }
     const V Crown = Root + V(-1., 2., 52.);
+    const int32 Branches = M.FirstVertex();
     for (int I = 0; I < 11; ++I)
     {
         const double A = I * 2.4, R = I ? 14. + 13. * FMath::Sqrt(I / 11.) : 0., High = 20. - R * .62 + Vary(I, 3.);
@@ -933,15 +948,18 @@ void Garden(Mesh &M, const Side &F, const Look &How)
                 M.Oval(At + V(cos(B) * 11.4, sin(B) * 12.4, -4.6 + K), V(1.9), How.Grand ? Finish(0xffc23a, .35, .3, .5) : Finish(0xd6382f, .5, 0., .12), 8, true);
             }
     }
+    M.Stir(Branches, Mesh::EStir::Leaves, [&](const V &P) { return FMath::Min(1.5, .03 * (P - Crown).Size()); });
     for (int S : {-1, 1})
         Lantern(M, Crown + V(-17., S * 15., 4.), 2.8, Finish(0xffc255, .7, 0., 1.4));
     // A swing on the strong branch.
     if (How.Fine)
     {
         const V Seat = F(-19., 9., -8.);
+        const int32 Swing = M.FirstVertex();
         for (int S : {-1, 1})
             M.Stem(Seat + East * (S * 4.), Seat + V(1., S * 3.4, 42.), .3, .3, Hue::Rope, 5);
         Chunk(M, Side(Seat), 5.6, .6, 2.3, Hue::Timber, 3.);
+        M.Stir(Swing, Mesh::EStir::Hanging, [&](const V &P) { return .09 * (Seat.Z + 42. - P.Z); });
     }
     // Raised beds. Every row grows something else.
     auto Bed = [&](const Side &At, double Wide, int Crop) {
@@ -1263,6 +1281,7 @@ void Workshop(Mesh &M, const Side &F, const Look &How)
     const House Home = Build(M, Seat, Plan);
     Door(M, Home.Face.At(-1., 0., 1.6), 17., 24., Finish(0x9a6034, .85), Hue::Stone, How.Rail, 102., true);
     Chimney(M, Seat(-14., 0., -11.), 5.4, 30., 74., Hue::Stone, 103.);
+    How.Breathes(Vent::EKind::Smoke, Seat(-14., 0., -11.) + Z * 83., 5.4);
     // Brass wheels turn on the front wall.
     const Finish Brass = Hue::Gold.Shade(.9);
     Gear(M, Home.Face.At(-5., 41.5, 2.6), 9.6, 14, Brass);
@@ -1315,10 +1334,12 @@ void Workshop(Mesh &M, const Side &F, const Look &How)
         Line(M, Head, Head - Z * 8. + Boom * 26., -.4, .35, Hue::Rope, 4);
         const V Tip = Head - Z * 9.6 + Boom * 25.;
         Gear(M, Side(Tip + Z * 2. - (Boom ^ Z) * 1.2, Boom ^ Z), 2.6, 8, Hue::Iron.Shade(1.4));
+        const int32 Load = M.FirstVertex();
         M.Stem(Tip, Tip - Z * 19., .35, .35, Hue::Rope, 5);
         Crate(M, Tip - Z * 30., 4.6, 24., 9.);
         for (int I = 0; I < 4; ++I)
             M.Stem(Tip - Z * 18.6, Tip + V(I < 2 ? 4.2 : -4.2, I % 2 ? 4.2 : -4.2, -21.), .28, .28, Hue::Rope, 4);
+        M.Stir(Load, Mesh::EStir::Hanging, [&](const V &P) { return .06 * (Tip.Z - P.Z); });
         for (int I = 0; I < 3; ++I)
             Timber(M, Foot + V(cos(I * 2.1), sin(I * 2.1), 0.) * 9., Foot + Z * 13., Z, 1.1, 1.1, Hue::Oak, I);
     }
@@ -1550,6 +1571,7 @@ void StormForge(Mesh &M, const Side &F, const Look &How)
     }
     // The storm itself hangs between the tusks.
     const V Heart = Seat(0., 96., -8.);
+    const int32 Gems = M.FirstVertex();
     Crystal(M, Heart - Z * 9., Z, 19., 5.4, Finish(0x8f7bff, .15, 0., 1.5));
     Crystal(M, Heart - Z * 7., -Z, 9., 4.6, Finish(0x8f7bff, .15, 0., 1.4));
     for (int I = 0; I < 5; ++I)
@@ -1557,9 +1579,13 @@ void StormForge(Mesh &M, const Side &F, const Look &How)
         const double A = I * Turn / 5.;
         Crystal(M, Heart + V(cos(A) * 9., sin(A) * 9., -3. + 3. * sin(I * 2.)), V(cos(A) * .3, sin(A) * .3, 1.), 6., 1.5, Finish(0xb7a4ff, .15, 0., 1.5));
     }
+    M.Stir(Gems, Mesh::EStir::Pulse, [](const V &) { return 1.2; });
+    const int32 Storm = M.FirstVertex();
     Bolt(M, Heart - Z * 12., Hilt + Z * 21., .55, 6, 3., Arc);
     for (int S : {-1, 1})
         Bolt(M, Heart + East * (S * 4.), Seat(S * 14., 104., -8.), .5, 5, 5. + S, Arc);
+    M.Stir(Storm, Mesh::EStir::Lightning, [](const V &) { return 1.6; });
+    How.Breathes(Vent::EKind::Forge, Basin + Z * 16., 11.);
     // An anvil for a giant, with work on it.
     const Side Work = F.At(-31., 0., 25.).Spin(-22.);
     Chunk(M, Work.At(0., 3., 0.), 5.4, 3., 4.2, Rock, 1.);
@@ -1571,16 +1597,15 @@ void StormForge(Mesh &M, const Side &F, const Look &How)
     Chunk(M, Work.At(6., 15.4, 2.).Spin(20.), 2., 1.9, 3.4, Hue::Steel.Shade(.8), 5.);
     for (int I = 0; I < 5; ++I)
         Crystal(M, F(30. + Vary(I, 6.), 0., 22. + Vary(I + .6, 6.)), Z + V(Vary(I + 1., .5), Vary(I + 2., .5), 0.), 7. + 6. * Chance(I + 4.), 2.1, Finish(0x8f7bff, .15, 0., .95));
-    (void)How;
 }
 } // namespace
 
-void Structure(Mesh &M, const Trials::View &Data)
+void Structure(Mesh &M, const Trials::View &Data, TArray<Vent> *Vents)
 {
     const int Tier = Data->GetIntegerField(TEXT("tier"));
     const FString Room = Data->GetStringField(TEXT("id"));
     const int32 First = M.FirstVertex();
-    const Look How(FMath::Max(1, Tier));
+    const Look How(FMath::Max(1, Tier), Tier > 0 ? Vents : nullptr);
     const Side F(V(0, 0, Deck));
     struct Entry
     {
@@ -1612,5 +1637,6 @@ void Structure(Mesh &M, const Trials::View &Data)
         Dye = FMath::Lerp(FLinearColor(.028f, .034f, .06f), FLinearColor(.2f, .25f, .36f), FMath::Min(1.f, Light * 1.5f));
         Glow = FMath::Min(Glow, .03f);
     });
+    M.Rest(First);
 }
 } // namespace Hearth

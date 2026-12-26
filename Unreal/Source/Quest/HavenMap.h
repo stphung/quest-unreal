@@ -12,7 +12,19 @@ inline const Trials::P Plot[] = {{128, 450}, {291, 322}, {449, 227}, {449, 380},
 inline constexpr int Count = UE_ARRAY_COUNT(Plot);
 // One room at the scale of the map, from its id, tier and index. The front
 // faces -X. At seven and a half times this size, a door fits the hero.
-void Structure(Meadow::Mesh &M, const Trials::View &Data);
+// The air around it has work to do as well: see Exhale.
+struct Vent
+{
+    enum class EKind : uint8 { Smoke, Steam, Fire, Forge };
+    EKind Kind;
+    FVector At;
+    double Size;
+};
+void Structure(Meadow::Mesh &M, const Trials::View &Data, TArray<Vent> *Vents = nullptr);
+// Smoke, steam and sparks that a room gives off at one moment, for a room that
+// stands at Place. Wide and Tall lie in the picture. Much fades it all.
+void Exhale(Meadow::Mesh &Smoke, Meadow::Mesh &Light, const Vent &From, const FTransform &Place, double Clock, FVector Wide, FVector Tall,
+            double Much = 1.);
 #if !UE_BUILD_SHIPPING
 // The playtest tools can walk up to one room, at any tier, without the map's
 // labels in front of it.

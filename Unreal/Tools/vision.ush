@@ -1,7 +1,9 @@
 // A place that is only imagined. It climbs out of the ground behind an edge of
 // gold light and settles into the painted surface. Later it sinks back the way
 // it came. Height is the world height that it has reached. Dream is how much
-// of it is still light.
+// of it is still light. Without any dream it is simply a building, and Lamps
+// says how brightly its lights burn. Parts that move carry a kind, as in
+// stir.ush.
 struct Grain
 {
     float hash(float3 p)
@@ -39,6 +41,26 @@ Base = lerp(Paint.rgb, gold * .16, saturate(Dream * .85));
 float3 heat = gold * (3.1 * rim + 1.35 * light);
 if (spark)
     heat = gold * 5.;
+float code = -LocalZ.y;
+float kind = code < 100. ? 0. : floor(code * .01), reach = (code - kind * 100.) * .25;
+float3 dye = kind > 2.5 && kind < 3.5 ? Dye.rgb : Paint.rgb;
+float alive = 1.;
+if (kind > .5 && kind < 1.5)
+{
+    // The folds of a flag catch the light as they run past.
+    float fold = .66 * reach - 5.4 * Seconds + .09 * LocalZ.x + .21 * LocalXY.x;
+    Base *= 1. + .4 * saturate(reach * .2) * cos(fold);
+}
+else if (kind > 2.5 && kind < 3.5)
+    alive = 1. + .16 * sin(Seconds * 11. + LocalXY.x) + .1 * sin(Seconds * 23. + LocalXY.y);
+else if (kind > 5.5 && kind < 6.5)
+    alive = 1. + .2 * reach * (sin(Seconds * 2.1 + LocalXY.x * .31 + LocalZ.x * .12) + .5 * sin(Seconds * 4.7 + LocalXY.y * .5));
+else if (kind > 6.5)
+{
+    float beat = grain.hash(float3(floor(Seconds * 14.), kind, floor(LocalXY.x * .02) + 5.));
+    Mask *= beat > .56 ? 1. : 0.;
+    alive = .6 + beat;
+}
 // Lamps and fires of the map are far brighter than this evening.
-float3 lamp = Paint.rgb * lerp(1., gold * 1.7, saturate(Glow - .6) * .8);
-return lamp * min(Glow, 1.) * (1. - .7 * Dream) + heat;
+float3 lamp = dye * lerp(lerp(1., gold * 1.7, saturate(Glow - .6) * .8) * min(Glow, 1.), Glow, Lamps);
+return lamp * alive * (1. - .7 * Dream) + heat;
