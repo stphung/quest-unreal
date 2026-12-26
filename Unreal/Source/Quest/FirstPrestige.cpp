@@ -192,7 +192,7 @@ struct Prestige final : Film
         Keeps = Any(After); // The Haven's Vault holds on to what it is given.
         // A bare head shows the face of the one who gave it all away.
         After.HoodDown = !After.Helmet.Worn();
-        Before.HoodDown = !Before.Helmet.Worn() && Before.Body == Meadow::Figure::Aspen;
+        Before.HoodDown = !Before.Helmet.Worn() && Meadow::Build(Before.Body).LongHair;
     }
 
     // Put a finished piece of gear down in the scene, on its lowest point.
@@ -797,7 +797,7 @@ struct Prestige final : Film
     // Everything that the body does, from the first tired step to the last light one.
     void Move(double T, Actor &Hero) const
     {
-        const bool Small = Before.Body == Meadow::Figure::Aspen;
+        const Measure Size(Before.Body);
         const double Breeze = sin(T * 2.1), Stride = Hero.Steps * Tau;
         if (T < Kneel)
         {
@@ -862,7 +862,7 @@ struct Prestige final : Film
             Hero.Reach = 1. - .2 * Home;
             Hero.Palm = FMath::Lerp(Crown + V(-1. - 5. * Wipe - 9. * Off, -2.5 * Wipe, 1.2 * Heel + 7. * Off), Post + V(25., -12., 128.), Home);
             Hero.Wrist = FRotator(FMath::Lerp(46., 20., Home), 0., 16. * Wipe - 26. * Heel * (1. - Home));
-            Hero.Lean = (Small ? 33. : 19.) * (1. - .8 * Ease(S, 1.6, 2.8)) + 5. * Bow;
+            Hero.Lean = (19. + 100. * (1. - Size.Reach)) * (1. - .8 * Ease(S, 1.6, 2.8)) + 5. * Bow;
             Hero.Sway = V(4. + 3. * Bow - 9. * Ease(S, 1.6, 2.7), -3. + 3. * Off, -2. * Bow);
             Hero.Twist = 9. * (1. - Home) + 3. * Wipe;
             Hero.Bank = -3.5 * (1. - Home) - 1.5 * Bow;
@@ -1080,7 +1080,7 @@ struct Prestige final : Film
                 const double Born = Night + .35 + I * 1.7 / 2. * .999, Age = (T - Born) / 1.5;
                 if (I % 2 || Age <= 0. || Age >= 1.)
                     continue;
-                const V Lips = Post + V(30., 1., Before.Body == Meadow::Figure::Aspen ? 145. : 153.);
+                const V Lips = Post + V(30., 1., 153. + Measure(Before.Body).Face);
                 for (int K = 0; K < 5; ++K)
                 {
                     const double Way = Age * (1. - .13 * K);
@@ -1168,11 +1168,11 @@ struct Prestige final : Film
             const double S = (T - Pile) / (Night - Pile);
             Cam.Eye = FMath::Lerp(V(44., 252., 122.), V(-14., 226., 114.), Ease(S, -.1, 1.05)) + V(0., 0., Sway * .2);
             Cam.Target = FMath::Lerp(V(-26., 0., 92.), V(-30., -16., 98.), Ease(S, -.1, 1.05));
-            // Keep the face in the picture. Rowan is broader and taller.
-            const bool Broad = Before.Body == Meadow::Figure::Rowan;
-            Cam.Target.Z += Broad ? 24. : 9.;
-            Cam.Eye.Y += Broad ? 26. : 4.;
-            Cam.View = Broad ? 52. : 50.;
+            // Keep the face in the picture. A broader hero needs more room.
+            const double Broad = Measure(Before.Body).Broad;
+            Cam.Target.Z += 9. + 15. * Broad;
+            Cam.Eye.Y += 4. + 22. * Broad;
+            Cam.View = 50. + 2. * Broad;
             Cam.Stop = 4.;
         }
         else if (T < Break)
@@ -1204,10 +1204,10 @@ struct Prestige final : Film
             const double S = (T - Face) / (Dawn - Face);
             Cam.Eye = V(22. - 16. * S, -64. + 12. * S, 206. + 4. * S);
             Cam.Target = V(-112., 0., 211. + 2. * S);
-            // The same look into the eyes of a shorter hero.
-            const double Lower = Meadow::Build(Before.Body).Skull.Z - Meadow::Build(Meadow::Figure::Rowan).Skull.Z;
-            Cam.Eye.Z += Lower;
-            Cam.Target.Z += Lower;
+            // The same look into the eyes of a shorter or taller hero.
+            const double Taller = Measure(Before.Body).Taller;
+            Cam.Eye.Z += Taller;
+            Cam.Target.Z += Taller;
             Cam.View = 36.;
             Cam.Stop = 3.2;
         }
