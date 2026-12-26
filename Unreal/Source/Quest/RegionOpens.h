@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Depths.h"
-#include "Physique.h"
 
 // A region opens because hired hands have gone deep enough to wake a Power
 // Core. Five regions open this way, and the way there is the same film: the
@@ -26,7 +25,7 @@ class RegionOpens : public Film
     // When each shot begins, and what happens in it.
     static constexpr double Warm = 1.1, Break = 4.7, Gaze = 7.3, Ignite = 9.5, Face = 12.2, Climb = 14.5, Land = 17.5, Split = 18.7, Along = 20.5, Wide = 23.3, Rest = 27.6;
 
-    void Cast(const Role &Who) override final { Build = Meadow::Build(Who.Now.Body); }
+    void Cast(const Role &Who) override final { Fit = Measure(Who.Now.Body); }
     void Draft() override final;
     void Raise(Set &Stage) override final;
     void Play(double T, Shot &Out) override final;
@@ -36,7 +35,7 @@ class RegionOpens : public Film
     TConstArrayView<Caption> Captions() const override final { return Lines; }
 
   protected:
-    Meadow::Physique Build = Meadow::Build(Meadow::Outfit().Body); // The measures of the hero.
+    Measure Fit{Meadow::Outfit().Body}; // Of the hero.
     virtual const Region &About() const = 0;
     // The core itself, about a meter to each side of the middle. Its light is
     // magma that is hot all through, or glass around it.

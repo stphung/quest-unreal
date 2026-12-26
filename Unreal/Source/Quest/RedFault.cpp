@@ -397,10 +397,10 @@ struct Fault final : RegionOpens
         Hero.Nod = 17. * Fear * (1. - Ease(T, Split - .1, Split + .1)) + 9. * Arm + 13. * Down - 6. * Proud;
         Hero.Look = (10. - 26. * sin((T - Land) * 4.6)) * Unsure + 17. * Arm + 15. * Seen * sin(.9 * (T - Along) - .6) * (1. - Again);
         Hero.Spread = .72 * Fear * (1. - Ease(T, Split + .5, Split + 1.3)) + .5 * Blow + .16 * Down;
-        Hero.Squint = .55 * Arm;
+        Hero.Lids = .55 * Arm;
         Hero.Reach = Arm;
         // The back of the hand comes before the eyes, whoever the hero is.
-        Hero.Palm = Hero.Feet + FRotator(0., Hero.Heading, 0.).RotateVector(V(Build.Skull.Y + 39., 20., Build.Skull.Z - 1. - Hero.Crouch));
+        Hero.Palm = Hero.Feet + FRotator(0., Hero.Heading, 0.).RotateVector(V(28. + 22. * Fit.Reach, 20., 200. + Fit.Taller - Hero.Crouch));
         Hero.Wrist = FRotator(0., -90., 90.);
         Hero.Gust = V(-1., -.15, .22) * (45. + 520. * Blow + 170. * Ease(T, Split, Split + .5) + 330. * Again);
         Tremble(Hero, T, 1.35 * Fear * (1. - .75 * Ease(T, Along + .4, Along + 2.)) * (1. - Ease(T, Wide, Wide + 1.6)) + .35 * Again);
@@ -450,16 +450,16 @@ struct Fault final : RegionOpens
             Out.Cut = 11;
             const double S = Ease(T, Land - .5, Split + 1.4);
             Cam.Eye = FMath::Lerp(V(860., 360., 128.), V(770., 318., 150.), S);
-            Cam.Target = V(60., 14., .55 * Build.Skull.Z);
+            Cam.Target = V(60., 14., 110. + .5 * Fit.Taller);
             Cam.View = 41.;
-            Cam.Focus = (Cam.Eye - Hero.Feet - Up * .75 * Build.Skull.Z).Size();
+            Cam.Focus = (Cam.Eye - Hero.Feet - Up * (150. + .75 * Fit.Taller)).Size();
             Cam.Stop = 3.4;
         }
         else if (T < Wide)
         {
             Out.Cut = 12;
             const double S = Ease(T, Split + .7, Wide + .4);
-            Cam.Eye = FMath::Lerp(V(-370., 120., Build.Skull.Z + 31.), V(-440., 190., Build.Skull.Z + 117.), S) + V(0., 0., Sway);
+            Cam.Eye = FMath::Lerp(V(-370., 120., 232. + Fit.Taller), V(-440., 190., 318. + Fit.Taller), S) + V(0., 0., Sway);
             Cam.Target = FMath::Lerp(V(1500., -40., -70.), V(2100., 60., -120.), S);
             Cam.View = 58.;
             Cam.Focus = 900.;
@@ -469,7 +469,7 @@ struct Fault final : RegionOpens
         {
             Out.Cut = 13;
             const double S = 1. - exp(-(T - Wide) * .42);
-            Cam.Eye = FMath::Lerp(V(-560., 140., Build.Skull.Z + 13.), V(-770., 215., Build.Skull.Z + 129.), S) + V(0., 0., Sway);
+            Cam.Eye = FMath::Lerp(V(-560., 140., 214. + Fit.Taller), V(-770., 215., 330. + Fit.Taller), S) + V(0., 0., Sway);
             Cam.Target = FMath::Lerp(V(2600., 420., -190.), V(2600., 480., -230.), S);
             Cam.View = 54.;
             Cam.Focus = 1300.;

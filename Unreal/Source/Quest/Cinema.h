@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Debug.h"
 #include "MeadowMesh.h"
+#include "Physique.h"
 
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
@@ -51,11 +52,23 @@ struct Actor
     double Reach = 0.;             // How far the left palm has gone to this place.
     V Palm = V::ZeroVector;
     FRotator Wrist = FRotator::ZeroRotator;
+    double Kneel = 0.;             // Down on the right knee at one.
+    double Give = 0.;              // How far the weapon has gone from the right hand's side to this place.
+    V Hilt = V::ZeroVector;
+    FQuat Steel = FQuat::Identity; // The turn of the weapon there, in the scene.
+    bool Bare = false;             // The weapon is no longer with the hero. Give still leads the empty hand.
+    // What the body does while it stays in its place. The feet keep theirs.
+    V Sway = V::ZeroVector;        // The weight moved ahead, to the right and up.
     double Crouch = 0.;            // Lower on bent knees, in cm.
-    double Sway = 0., Twist = 0.;  // Hips over the left foot in cm, and shoulders to the right in degrees.
+    double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.
+    double Breath = 0.;            // One with a full chest, and minus one when all of it is out.
+    double Shrug = 0.;             // The shoulders lifted. Below zero they sink.
+    double Tip = 0.;               // The head tipped to the right shoulder, in degrees.
+    double Lids = 0.;              // One with the eyes closed.
+    FVector2D Eyes = FVector2D::ZeroVector; // To the right and up, as far as they go at one.
     double Spread = 0.;            // Both arms out from the body, to keep the balance.
-    double Squint = 0.;            // One closes the eyes.
     V Gust = V::ZeroVector;        // More wind for the cloak and the hair than the open road has.
+    const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
 };
 
 struct Mood
@@ -78,12 +91,34 @@ struct Shot
     Mood Light;
     double Dark = 0.; // One covers the picture.
     int Cut = 0;      // A new number is a new angle, with nothing carried over.
+    int Sky = 0;      // A new number is another sky, which has to light the set anew.
 };
 
-// Who plays in it.
+// Who plays in it. Before is what the hero wore when the moment came.
 struct Role
 {
-    Meadow::Outfit Now; // What the hero wears, and with it the body.
+    Meadow::Outfit Before, Now;
+    int Rank = 0;       // Prestige.
+    bool Again = false; // Watched again. Both outfits are what the hero wears today.
+};
+
+// How the player's hero differs from the body that the poses and shots were
+// first set up with. Players will shape their own heroes, so a scene never asks
+// who somebody is. It asks for these measures and moves its marks along.
+struct Measure
+{
+    double Taller = 0.; // The head, in centimeters.
+    double Face = 0.;   // The middle of the face, in centimeters.
+    double Broad = 1.;  // One at the shoulders of that first body, and zero at slender ones.
+    double Reach = 1.;  // The length of the arm.
+    explicit Measure(Meadow::Figure Body)
+    {
+        const Meadow::Physique &Hero = Meadow::Build(Body);
+        Taller = Hero.Skull.Z - 201.;
+        Face = Hero.Visor.Z - 214.;
+        Broad = FMath::Clamp((Hero.GuardArm.X - Hero.SwordArm.X - 36.8) / 17.2, -.6, 1.6);
+        Reach = Hero.Reach;
+    }
 };
 
 struct Caption
@@ -120,8 +155,8 @@ class Film
 {
   public:
     virtual ~Film() = default;
-    // Comes first of all, for a scene that sets a hand, a look or a camera by
-    // the measures of the hero. See Physique.h.
+    // Comes first of all, for a scene that changes clothes or fits a hand, a
+    // look or a camera to the measures of the hero.
     virtual void Cast(const Role &) {}
     // Runs beside the game on another thread. Touch nothing but own data.
     virtual void Draft() = 0;
@@ -135,6 +170,9 @@ class Film
     virtual TConstArrayView<Caption> Captions() const = 0;
     virtual const TCHAR *Title() const = 0;
     virtual double TitleAt() const = 0;
+    // Only a short transition. It ends by itself, any key ends it sooner, and
+    // it never waits for anybody.
+    virtual bool Passing() const { return false; }
     // Stereo samples, made in Draft.
     TArray<int16> Sound;
 };
@@ -155,6 +193,8 @@ const Billing *Find(const FString &Moment);
 FString CardOn(const TSharedPtr<FJsonObject> &Frame);
 // True once this picture has reached the moment with that number.
 bool Heard(const TSharedPtr<FJsonObject> &Frame, int Number);
+// Is there a moment after that number whose scene has not begun?
+bool Awaited(const TSharedPtr<FJsonObject> &Frame, int Number);
 
 inline constexpr int SampleRate = 48000;
 // Far from the road and from every other set.

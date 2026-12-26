@@ -85,7 +85,8 @@ vision = g.custom("Growing out of light", (tools / "vision.ush").read_text(), 3,
     "Origin": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Origin"),
     "Normal": g.node(ue.MaterialExpressionVertexNormalWS), "Eye": g.node(ue.MaterialExpressionCameraVectorWS),
     "Height": g.scalar("Height", 0.), "Dream": g.scalar("Dream", 1.),
-    "Seconds": seconds, "Dye": dye, "LocalXY": xy, "LocalZ": z, "Lamps": g.scalar("Lamps", 0.)},
+    "Seconds": seconds, "Dye": dye, "LocalXY": xy, "LocalZ": z, "Lamps": g.scalar("Lamps", 0.),
+    "Detail": g.scalar("Detail", 1.)},
     (("Base", 3), ("Mask", 1)))
 stir = g.custom("Flags, fire and leaves", (tools / "stir.ush").read_text(), 3,
                 {"LocalXY": xy, "LocalZ": z, "Seconds": seconds})

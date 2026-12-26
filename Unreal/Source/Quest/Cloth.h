@@ -313,6 +313,7 @@ class Fabric
 
     std::vector<Link> Links;
     std::vector<Vec> Speeds, Before, Normals, Winds, Calm;
+    std::vector<Vec> Beneath;
     std::vector<float> Tether, Cover;
     Wearer Last;
     bool Hung = false, Broken = false;
@@ -371,13 +372,16 @@ class Fabric
     // How far back the cape reaches under each point that lies on it.
     void Lay(const Panel &P, const Frame &Chest)
     {
+        const int Count = Panels[0].Columns * Panels[0].Rows;
+        Beneath.resize(Count);
+        for (int K = 0; K < Count; ++K)
+            Beneath[K] = Chest.In(Points[K]);
         for (int N = P.First + P.Columns; N < P.First + P.Columns * P.Rows; ++N)
         {
             const Vec Here = Chest.In(Points[N]);
             Cover[N] = Relief::Open;
-            for (int K = 0; K < Panels[0].Columns * Panels[0].Rows; ++K)
+            for (const Vec &Under : Beneath)
             {
-                const Vec Under = Chest.In(Points[K]);
                 // Fades with distance, so that no row or fold is felt as a step.
                 const float Aside = std::max(0.f, std::abs(Under.X - Here.X) - 5) + std::max(0.f, std::abs(Under.Z - Here.Z) - 2);
                 Cover[N] = std::min(Cover[N], Under.Y - P.Over + Aside * 1.5f);

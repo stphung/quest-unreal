@@ -372,7 +372,7 @@ void Player::Pose(const Stance &Now)
     const double Weight = (1. - Now.Walk) * sin(Now.Clock * .43 + Now.Feet.X * .02);
     const int Pelvis = Index(TEXT("Pelvis")), Spine = Index(TEXT("Spine")), Chest = Index(TEXT("Chest")), Neck = Index(TEXT("Neck")), Skull = Index(TEXT("Head"));
     // Parents come before their children in every figure.
-    Turn(Pelvis, Yaw(5. * Swing + .25 * Now.Twist) * Side(1.2 * Weight), V(1.7 * Weight + 1.8 * Now.Walk * sin(Cycle) + Now.Sway, 0., -2.6 - Now.Crouch - Now.Walk * (1.6 + 2.3 * cos(2. * Cycle - .47))));
+    Turn(Pelvis, Yaw(5. * Swing + .25 * Now.Twist) * Side(1.2 * Weight), V(1.7 * Weight + 1.8 * Now.Walk * sin(Cycle) - Now.Sway.Y, Now.Sway.X, -2.6 + Now.Sway.Z - Now.Crouch - Now.Walk * (1.6 + 2.3 * cos(2. * Cycle - .47))));
     Follow(Pelvis + 1);
     Turn(Spine, Yaw(-5. * Swing + .35 * Now.Twist) * Tip(.45 * Now.Lean + 1.6 * Now.Walk) * Side(-1.2 * Weight));
     Turn(Chest, Yaw(-4. * Swing + .40 * Now.Twist) * Tip(.55 * Now.Lean + 1.4 * Now.Walk - .9 * Now.Breath * Breath));

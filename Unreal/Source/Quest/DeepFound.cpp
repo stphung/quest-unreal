@@ -2,7 +2,6 @@
 #include "Async/ParallelFor.h"
 #include "Components/PointLightComponent.h"
 #include "Expanse.h"
-#include "Physique.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "QuestTerrainArt.h"
@@ -40,11 +39,11 @@ double Fallen(double Age)
 
 struct Found final : Film
 {
-    Meadow::Physique Build = Meadow::Build(Meadow::Outfit().Body); // The measures of the hero.
-    void Cast(const Role &Who) override { Build = Meadow::Build(Who.Now.Body); }
+    Measure Fit{Meadow::Outfit().Body}; // Of the hero.
+    void Cast(const Role &Who) override { Fit = Measure(Who.Now.Body); }
     // How far the captain looks down to meet the eye of the hero.
     static constexpr double CaptainEyes = 217.;
-    double Level(double Away) const { return Dip(CaptainEyes, Build.Visor.Z, Away); }
+    double Level(double Away) const { return Dip(CaptainEyes, 214. + Fit.Face, Away); }
 
     Mesh Plain{false}, Dome{false}, Far{false}, Gems{false}, Stones{false}, Stair{false}, Rock{false};
     Mesh Ring[4] = {Mesh(false), Mesh(false), Mesh(false), Mesh(false)};
@@ -506,7 +505,7 @@ struct Found final : Film
         const double Work = Who.Walk * Ease(Yet, .1, 1.6), Push = .5 + .5 * cos(2. * Who.Steps * Tau - .6);
         Who.Lean = 12. * Work + 3. * Work * Push;
         Who.Crouch = Work * (3. + 6. * Push);
-        Who.Sway = 4.5 * Work * sin(Who.Steps * Tau);
+        Who.Sway.Y = -4.5 * Work * sin(Who.Steps * Tau);
         Who.Twist = 9. * Work * cos(Who.Steps * Tau);
         Who.Nod = 9. * Work;
         Who.Breath = 1. + 1.8 * Ease(T, Under, Meet) * (1. - Ease(T, Talk + .8, Talk + 3.5));
@@ -589,7 +588,7 @@ struct Found final : Film
             Alive(Hero, T, .3 + .5 * Closer);
             const double S = Ease(T, Give - .3, Under + .3);
             Cam.Eye = FMath::Lerp(V(900., -600., 215.), V(800., -560., 330.), S);
-            Cam.Target = FMath::Lerp(V(290., 0., .49 * Build.Skull.Z), V(300., 0., .42 * Build.Skull.Z), S);
+            Cam.Target = FMath::Lerp(V(290., 0., 98.), V(300., 0., 84.), S);
             Cam.View = 56.;
             Cam.Focus = 640.;
             Cam.Stop = 5.;
@@ -605,14 +604,14 @@ struct Found final : Film
             Hero.Nod = 22.;
             Hero.Lean = 14. + 5. * Peer;
             Hero.Crouch = 9. + 6. * Peer;
-            Hero.Sway = 8. * sin(1.7 * (T - Under));
+            Hero.Sway.Y = -8. * sin(1.7 * (T - Under));
             Hero.Look = -14. * cos(1.6 * (T - Under));
             Hero.Twist = 8. - 14. * Peer;
             Hero.Spread = .28;
             Alive(Hero, T, .8);
             const double S = Ease(T, Under - .4, Meet + .3);
             Cam.Eye = FMath::Lerp(V(1016., 66., -300.), V(985., 58., -282.), S) + V(0., 0., Sway * .5);
-            Cam.Target = V(90., 0., .8 * Build.Skull.Z);
+            Cam.Target = V(90., 0., 160. + Fit.Taller);
             Cam.View = 56.;
             Cam.Focus = 760.;
             Cam.Stop = 5.;
@@ -638,7 +637,7 @@ struct Found final : Film
             Who.Twist += -8. * Swell(T, Meet + 1.6, Meet + 2.2, Meet + 2.5, Talk - .7);
             Alive(Who, T, .8 * (1. - Who.Walk));
             const double S = Ease(T, Meet - .4, Talk + .2);
-            Cam.Eye = FMath::Lerp(V(-270., 167. - Build.SwordArm.X, Build.Skull.Z + 55.), V(-235., 149. - Build.SwordArm.X, Build.Skull.Z + 33.), S) + V(0., 0., Sway * .5);
+            Cam.Eye = FMath::Lerp(V(-270., 186. + 10. * Fit.Broad, 256. + Fit.Taller), V(-235., 168. + 10. * Fit.Broad, 234. + Fit.Taller), S) + V(0., 0., Sway * .5);
             Cam.Target = FMath::Lerp(V(520., 6., -60.), V(300., 12., 118.), S);
             Cam.View = 45.;
             Cam.Focus = FMath::Lerp(560., 390., S);
@@ -668,11 +667,11 @@ struct Found final : Film
             Who.Jaw = Speak * FMath::Max(0., .42 * sin(T * 13.) + .30 * sin(T * 21. + 1.) + .1);
             Who.Eyes = .2;
         }
-        Who.Left.At = Before(Who, 40. + 14. * Ease(T, Talk, Talk + .1), -44. - 16. * (T > Talk), 156. + Sway - .8 * Who.Crouch + .6 * Who.Lean) + V(0., Who.Sway, 0.);
+        Who.Left.At = Before(Who, 40. + 14. * Ease(T, Talk, Talk + .1), -44. - 16. * (T > Talk), 156. + Sway - .8 * Who.Crouch + .6 * Who.Lean) - V(0., Who.Sway.Y, 0.);
         // The free hand with the chart moves along with the words.
         const double Word = Swell(T, 14., 14.4, 14.7, 15.2) - .7 * Swell(T, 15.2, 15.6, 15.9, 16.5);
         Who.Right.On = Ease(T, Talk - .1, Talk + .7);
-        Who.Right.At = Before(Who, 41. + 5. * Word + .7 * Who.Lean, 20. + 4. * Word, 171. + 7. * Word + .6 * Sway + .3 * Who.Lean) + V(0., -Who.Sway, 0.);
+        Who.Right.At = Before(Who, 41. + 5. * Word + .7 * Who.Lean, 20. + 4. * Word, 171. + 7. * Word + .6 * Sway + .3 * Who.Lean) + V(0., Who.Sway.Y, 0.);
         Who.Right.Roll = -75.;
         Who.Right.Elbow = 20.;
         if (Away)
@@ -764,7 +763,7 @@ struct Found final : Film
         }
         Alive(Hero, T, .9);
         Alive(Who, T + 4., .9);
-        Who.Left.At = Before(Who, 40., -44., 156. + Sway - .8 * Who.Crouch) + V(0., Who.Sway, 0.);
+        Who.Left.At = Before(Who, 40., -44., 156. + Sway - .8 * Who.Crouch) - V(0., Who.Sway.Y, 0.);
         Who.Right.On = FMath::Max(Shows, Swell(T, Drop - 1., Drop - .5, Drop + .7, Drop + 1.8));
         Who.Right.At = Shows > 0. ? Before(Who, 66., 46., 104. + 2. * Sway) : Before(Who, 62., 34., 168.);
         Who.Right.Roll = -60.;

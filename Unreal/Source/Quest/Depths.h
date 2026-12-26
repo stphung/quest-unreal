@@ -66,7 +66,8 @@ struct Stance
     double Heading = 0., Walk = 0., Steps = 0.;  // As in Actor.
     double Look = 0., Nod = 0., Tilt = 0.;       // Of the head, in degrees.
     double Lean = 0., Twist = 0., Crouch = 0.;   // Of the body. Crouch is in cm.
-    double Sway = 0., Breath = 1.;               // Hips over the left foot in cm, and how hard the chest works.
+    V Sway = V::ZeroVector;                      // The weight moved ahead, to the right and up.
+    double Breath = 1.;                          // How hard the chest works.
     double Eyes = .22, Jaw = 0.;                 // One closes the eyes, or opens the mouth.
     double Wind = 0., Clock = 0.;                // What moves the coat, and the second.
     struct Hand
@@ -83,7 +84,7 @@ struct Stance
 template <class Figure> void Alive(Figure &Who, double T, double Much = 1.)
 {
     const double Weight = .62 * sin(.83 * T + .4) + .38 * sin(1.37 * T + 2.1);
-    Who.Sway += Much * 5.5 * Weight;
+    Who.Sway.Y -= Much * 5.5 * Weight;
     Who.Crouch += Much * (1.2 + 1.8 * Weight * Weight);
     Who.Twist += Much * (3. * sin(.61 * T + 1.) + 1.6 * Weight);
     Who.Lean += Much * (1.1 * sin(.52 * T + 2.) - 1.3 * sin(1.9 * T));
@@ -94,7 +95,7 @@ template <class Figure> void Alive(Figure &Who, double T, double Much = 1.)
 template <class Figure> void Tremble(Figure &Who, double T, double Power)
 {
     Who.Crouch += Power * (7. + 7. * FMath::PerlinNoise1D(5.3 * T) + .8 * sin(T * 37.));
-    Who.Sway += Power * 17. * FMath::PerlinNoise1D(2.9 * T + 5.5);
+    Who.Sway.Y -= Power * 17. * FMath::PerlinNoise1D(2.9 * T + 5.5);
     Who.Twist += Power * 19. * FMath::PerlinNoise1D(2.3 * T + 9.2);
     Who.Lean += Power * 11. * FMath::PerlinNoise1D(3.1 * T + 14.4);
     Who.Look += Power * 12. * FMath::PerlinNoise1D(1.9 * T + 31.1);
