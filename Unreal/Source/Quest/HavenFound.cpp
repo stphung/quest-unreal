@@ -222,7 +222,7 @@ void Elder(Mesh &M, V P, double R, double Tall, Finish Leaves, FRandomStream &Pi
 }
 
 // A pine for the far side of the clearing, in the shape of those on the map.
-void Pine(Mesh &M, V O, double S, int Seed, double Mist)
+void Pine(Mesh &M, V O, double S, int Seed, double Mist, int Points = 22)
 {
     const V Axis = Up + Side * (.05 * sin(3.81 * Seed));
     M.Stem(O - Up * 20., O + Axis * (S * .6), S * .04, S * .015, Finish(0x4d3a35, .9, 0., .1), 7);
@@ -232,10 +232,10 @@ void Pine(Mesh &M, V O, double S, int Seed, double Mist)
         const double Base = .1 + .135 * J, Radius = S * (.235 - J * .03);
         const V Tip = O + Axis * (S * (Base + .3));
         const Finish Foliage = Blend(Blend(0x1c4138, 0x5f8a50, .13 * J + .13 * cos(1.23 * Seed)), Air, Mist);
-        M.Patch(23, 4, [&](int I, int K) -> Mesh::PatchSample {
+        M.Patch(Points + 1, 4, [&](int I, int K) -> Mesh::PatchSample {
             if (K == 3)
                 return {Tip, Up, Foliage.Shade(1.2)};
-            const double A = (I % 22) * Tau / 22. + J * .71 + Seed * 1.33;
+            const double A = (I % Points) * Tau / Points + J * .71 + Seed * 1.33;
             const V N(cos(A), sin(A), 0.);
             const double Reach = 1. + .12 * sin(3. * A + Seed) + (I % 2 ? -.16 : .09);
             const V P = O + Axis * (S * (Base + K * .075 - (I % 2 || K ? 0. : .03)));
@@ -297,7 +297,7 @@ void Range(Mesh &M, double Radius, double Rise, double Jag, Finish Low, Finish H
 struct Haven final : Film
 {
     // Not lit by a sun that is already painted into them.
-    Mesh Earth{false}, Grass{false}, Wood{false}, Fringe{false}, Rock{false}, Hearth{false}, Vault{false}, Hills{false},
+    Mesh Earth{false}, Grass{false}, Wood{false}, Fringe{false}, Backwood{false}, Rock{false}, Hearth{false}, Vault{false}, Hills{false},
         Rays{false}, Glade{false}, Ring{false}, Paths{false}, Marks{false}, Sweep{false};
     Mesh Hall[Rooms] = {Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false),
                         Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false)};
@@ -454,7 +454,10 @@ struct Haven final : Film
             const double Thin = FMath::SmoothStep(5200., 8800., FMath::Sqrt(FMath::Square(X - 2400.) + Y * Y));
             if (Open > .16 || (X < -900. && FMath::Abs(Y) < 3000.) || Pick.FRand() < .5 * Thin)
                 continue;
-            Pine(Fringe, Floor(X, Y, -10.), Pick.FRandRange(300., 640.) * (1. + .3 * Thin), I, .04 + .34 * Thin);
+            // Only the first rows show their needles and throw a shadow.
+            const bool Front = Open > .015;
+            Pine(Front ? Fringe : Backwood, Floor(X, Y, -10.), Pick.FRandRange(300., 640.) * (1. + .3 * Thin), I, .04 + .34 * Thin,
+                 Front ? 18 : 10);
         }
         for (int I = 0; I < 30; ++I)
         {
@@ -768,6 +771,7 @@ struct Haven final : Film
         Stage.Put(Grass, EPaint::Living, false, Here);
         Wild.Add(Stage.Put(Wood, EPaint::Living, true, Here));
         Stage.Put(Fringe, EPaint::Living, true, Here);
+        Stage.Put(Backwood, EPaint::Living, false, Here);
         Stage.Put(Rock, EPaint::Solid, true, Here);
         Stage.Put(Hearth, EPaint::Solid, true, Here);
         Stage.Put(Vault, EPaint::Solid, false, Here);
@@ -1219,6 +1223,8 @@ struct Haven final : Film
         Lightning(T, Out);
         Birds(T);
         const double Flicker = 1. + .1 * sin(T * 11.) + .07 * sin(T * 17.3) + .05 * sin(T * 29.);
+        // Too small to see from the hill, and dear with fourteen halls in reach.
+        HearthLamp->SetCastShadows(Out.Cut != 5);
         HearthLamp->SetRelativeLocation(District + V(Warm > 0. ? 0. : -30., 0., 128. + 62. * Warm));
         HearthLamp->SetLightColor(FMath::Lerp(FLinearColor(.36f, .82f, 1.f), FLinearColor(1.f, .5f, .16f), float(Warm)));
         HearthLamp->SetIntensity(4200. * Hum * (1. - Warm) * (1. + .1 * sin(T * 4.)) + 26000. * Warm * Flicker);
