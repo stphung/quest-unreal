@@ -121,12 +121,28 @@ class Film
     TArray<int16> Sound;
 };
 
+// A moment of Act I that has a scene. The file of each scene makes one, and
+// nothing else has to know about it.
+struct Billing
+{
+    const TCHAR *Moment; // Its name in moments.rs.
+    const TCHAR *Again;  // In the list of scenes to watch again.
+    const TCHAR *Invite; // Shown when nobody is at the controls.
+    TSharedRef<Film, ESPMode::ThreadSafe> (*Make)();
+    Billing(const TCHAR *Name, const TCHAR *Label, const TCHAR *Line, TSharedRef<Film, ESPMode::ThreadSafe> (*Making)());
+    UE_NONCOPYABLE(Billing);
+};
+const Billing *Find(const FString &Moment);
+// The moment that the open card tells of, or nothing.
+FString CardOn(const TSharedPtr<FJsonObject> &Frame);
+// True once this picture has reached the moment with that number.
+bool Heard(const TSharedPtr<FJsonObject> &Frame, int Number);
+
 inline constexpr int SampleRate = 48000;
 // Far from the road and from every other set.
 inline const V District(0., 61000., 0.);
 
-TSharedRef<Film, ESPMode::ThreadSafe> HavenFound();
-// The moments of that scene that are also heard.
+// The moments of the Haven scene that are also heard.
 struct HavenCues
 {
     TArray<double> Steps, Rooms, Sides;

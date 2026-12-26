@@ -350,6 +350,7 @@ impl Session {
         };
         match done {
             Ok(note) => {
+                self.moments.forget();
                 self.debug.undo.extend(snap);
                 let extra = self.debug.undo.len().saturating_sub(UNDO_STEPS);
                 self.debug.undo.drain(..extra);

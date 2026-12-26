@@ -185,8 +185,11 @@ class AMeadowHUD : public AHUD
     TSharedPtr<Cinema::Film, ESPMode::ThreadSafe> Film;
     TFuture<void> FilmDraft;
     TOptional<Cinema::Actor> Staged; // The hero belongs to a scene.
-    FString FilmName, FilmShown;
-    bool FilmEncore = false;
+    const Cinema::Billing *FilmBill = nullptr;
+    int FilmTold = 0;                           // The last moment that was dealt with.
+    bool FilmEncore = false, FilmCard = false;  // Watched again, or followed by a card.
+    bool ReelsOpen = false;
+    int ReelPick = 0;
     double FilmAt = 0., FilmBeat = 0., FilmPrompt = -1., FilmReveal = -10., FilmDark = 0., LastTouched = FPlatformTime::Seconds();
     int FilmCut = 0, FilmRecapture = 0, FilmFrames = 0;
     double FilmStart = 0., FilmWorst = 0.;
@@ -201,7 +204,10 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UMaterialInterface> TrailSurface;
     UPROPERTY() TObjectPtr<UMaterialInterface> SmokeSurface;
     UPROPERTY() TObjectPtr<UMaterialInterface> FlameSurface;
-    bool CanWatchHaven() const;
+    const Cinema::Billing *FilmDue();
+    TArray<const Cinema::Billing *> PastScenes() const;
+    bool TakeReel(const FString &KeyName);
+    void DrawReels(Trials::Board &B);
     bool FilmCovers() const;
     void OpenFilm(const FString &Name, bool Encore);
     void TickFilm(float Dt);

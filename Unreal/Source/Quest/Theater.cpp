@@ -27,20 +27,6 @@ namespace
 {
 constexpr double DimSeconds = .42, LeaveSeconds = .3, RevealSeconds = .5, PromptSeconds = 2.6, AwaySeconds = 150.;
 
-// The moments of Act I that have a scene, by the page that Quest opens.
-FString SceneFor(const Trials::View &Frame)
-{
-    const Trials::View *Panel = nullptr, *Card = nullptr;
-    if (!Frame || !Frame->TryGetObjectField(TEXT("panel"), Panel) || !(*Panel)->TryGetObjectField(TEXT("decision"), Card))
-        return FString();
-    return (*Card)->GetStringField(TEXT("mode")) == TEXT("HavenDiscovery") ? TEXT("Haven") : TEXT("");
-}
-TSharedPtr<Cinema::Film, ESPMode::ThreadSafe> Named(const FString &Name)
-{
-    if (Name == TEXT("Haven"))
-        return Cinema::HavenFound();
-    return nullptr;
-}
 #if QUEST_DEBUG_MENU
 void SaveSound(const TArray<int16> &Samples, const FString &Path)
 {
@@ -59,30 +45,21 @@ Cinema::Rehearsal &Cinema::Direction()
 }
 #endif
 
-bool AMeadowHUD::CanWatchHaven() const
-{
-    if (!Ready || !Sheet || SheetPage != 2 || HiddenUI || Reviewing || !Run.Frame || Run.Object(TEXT("panel")) || Film)
-        return false;
-    const auto Book = Run.Object(TEXT("journal"));
-    const TArray<TSharedPtr<FJsonValue>> *Path = nullptr;
-    return Book && Book->TryGetArrayField(TEXT("path"), Path) &&
-           Path->ContainsByPredicate([](const TSharedPtr<FJsonValue> &Row) { return Row->AsArray()[0]->AsString() == TEXT("Haven"); });
-}
-
 // True while the scene has the whole picture, without the card.
 bool AMeadowHUD::FilmCovers() const
 {
     return Film && (Screening == EScreening::Waiting || Screening == EScreening::Rolling || Screening == EScreening::Leaving ||
-                    (Screening == EScreening::Held && FilmEncore));
+                    (Screening == EScreening::Held && !FilmCard));
 }
 
 void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
 {
-    Film = Named(Name);
-    if (!Film)
+    FilmBill = Cinema::Find(Name);
+    if (!FilmBill)
         return;
-    FilmName = Name;
+    Film = FilmBill->Make();
     FilmEncore = Encore;
+    FilmCard &= !Encore;
     FilmAt = 0.;
     FilmCut = 0;
     FilmBeat = Clock;
@@ -104,15 +81,12 @@ void AMeadowHUD::TickFilm(float Dt)
     if (Keys && (Keys->Screen.Pointing() ||
                  Keys->Commands.ContainsByPredicate([](const FString &Command) { return !Command.StartsWith(TEXT("Debug:")); })))
         LastTouched = Now;
-    FString Due = SceneFor(Run.Frame);
+    bool Closed = false;
 #if !UE_BUILD_SHIPPING
     // A test of something else goes straight to the card.
-    if (!ProbeMode.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) ||
-        FParse::Param(FCommandLine::Get(), TEXT("QuestPackageCheck")))
-        Due.Reset();
+    Closed = !ProbeMode.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) ||
+             FParse::Param(FCommandLine::Get(), TEXT("QuestPackageCheck"));
 #endif
-    if (Due.IsEmpty())
-        FilmShown.Reset();
 #if QUEST_DEBUG_MENU
     auto &Order = Cinema::Direction();
     if (!Order.Name.IsEmpty() && Film && Order.Hold < 0.)
@@ -125,16 +99,16 @@ void AMeadowHUD::TickFilm(float Dt)
 #endif
     if (!Film)
     {
-        if (Due.IsEmpty() || Due == FilmShown || PreviewDeparture || DeparturePlayer)
+        if (Closed || PreviewDeparture || DeparturePlayer)
             return;
-        FilmShown = Due;
-        OpenFilm(Due, false);
-        if (!Film)
+        const auto *Due = FilmDue();
+        if (!Due)
             return;
+        OpenFilm(Due->Moment, false);
     }
-    // Once the card is up, its own keys count again. A scene that was opened
-    // from the Journey page has no card.
-    const bool Mine = Screening != EScreening::Held || FilmEncore;
+    // Once the card is up, its own keys count again. Without a card, the game
+    // keeps its keys until the picture goes dark.
+    const bool Mine = FilmCard ? Screening != EScreening::Held : FilmEncore || Screening != EScreening::Building;
     bool Skip = false, Touched = false;
     if (Keys && Mine)
     {
@@ -152,7 +126,7 @@ void AMeadowHUD::TickFilm(float Dt)
     {
     case EScreening::Building:
         // The blow that led here lands first, and its last picture stays up.
-        if (FilmDraft.IsReady() && (FilmEncore || SceneFor(ShownFrame) == FilmName))
+        if (FilmDraft.IsReady() && (FilmEncore || Cinema::Heard(ShownFrame, FilmTold)))
         {
             Screening = EScreening::Dimming;
             FilmBeat = Clock;
@@ -167,7 +141,7 @@ void AMeadowHUD::TickFilm(float Dt)
         FilmStart = FPlatformTime::Seconds();
         FilmFrames = 0;
         FilmWorst = 0.;
-        UE_LOG(LogTemp, Display, TEXT("Quest scene %s set up in %.0f ms"), *FilmName, (FilmStart - Start) * 1000.);
+        UE_LOG(LogTemp, Display, TEXT("Quest scene %s set up in %.0f ms"), FilmBill->Moment, (FilmStart - Start) * 1000.);
     }
         FilmBeat = Clock;
         Screening = EScreening::Rolling;
@@ -210,7 +184,7 @@ void AMeadowHUD::TickFilm(float Dt)
             FilmWorst = FMath::Max(FilmWorst, Dt);
         if (Screening == EScreening::Rolling && FilmAt >= Film->Length())
         {
-            UE_LOG(LogTemp, Display, TEXT("Quest scene %s: %.1f fps, %.0f ms longest frame"), *FilmName,
+            UE_LOG(LogTemp, Display, TEXT("Quest scene %s: %.1f fps, %.0f ms longest frame"), FilmBill->Moment,
                    FilmFrames / (FPlatformTime::Seconds() - FilmStart), FilmWorst * 1000.);
             Screening = EScreening::Held;
             FilmBeat = Clock;
@@ -228,16 +202,16 @@ void AMeadowHUD::TickFilm(float Dt)
     }
     if (Skip && Screening == EScreening::Rolling)
     {
-        // Leave the story, not the news. An encore has no news to give.
+        // Leave the story, not the news.
         if (FilmSound)
             FilmSound->FadeOut(.35f, 0.f);
         FilmAt = Film->Length();
         FilmBeat = Clock;
-        Screening = FilmEncore ? EScreening::Leaving : EScreening::Held;
+        Screening = FilmCard ? EScreening::Held : EScreening::Leaving;
     }
     else if (Screening == EScreening::Held)
     {
-        const bool Over = FilmEncore ? Skip || Touched || Clock - FilmBeat > 3.4 : SceneFor(Run.Frame) != FilmName;
+        const bool Over = FilmCard ? Cinema::CardOn(Run.Frame) != FilmBill->Moment : Skip || Touched || Clock - FilmBeat > 3.4;
         if (Over)
         {
             if (FilmSound)
@@ -461,7 +435,7 @@ void AMeadowHUD::DrawFilm()
     static const View Blank = MakeShared<FJsonObject>();
     Memory Still;
     Board B(Canvas, Typeface, Blank, Still, Clock, .1, TEXT("film"));
-    const bool Card = Screening == EScreening::Held && !FilmEncore;
+    const bool Card = Screening == EScreening::Held && FilmCard;
     // Bars that say that this is a film. They leave when the card comes.
     const double In = Screening == EScreening::Waiting ? Smooth((Clock - FilmBeat) / 1.2) : 1.;
     const double Bar = 74. * In * (Card ? 1. - Smooth((Clock - FilmBeat) / .5) : 1.);
@@ -504,7 +478,7 @@ void AMeadowHUD::DrawFilm()
     {
         B.Fade(0, 640, 1600, 186, A(Coal, 0), A(Coal, .8));
         const double Seen = Smooth((Clock - FilmBeat - 1.) / 1.);
-        Spoken(TEXT("There is light beyond the trees."), Seen);
+        Spoken(FilmBill->Invite, Seen);
         B.Text(TEXT("Press any key to follow it"), 800, 790, 23, A(Sun, Seen * (.72 + .28 * sin(Clock * 2.4))), true, true, 900, 40);
     }
     else

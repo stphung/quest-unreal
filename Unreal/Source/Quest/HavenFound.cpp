@@ -1243,8 +1243,6 @@ struct Haven final : Film
 };
 } // namespace
 
-TSharedRef<Film, ESPMode::ThreadSafe> HavenFound()
-{
-    return MakeShared<Haven, ESPMode::ThreadSafe>();
-}
+static const Billing Bill(TEXT("Haven"), TEXT("The Haven is found"), TEXT("There is light beyond the trees."),
+                          []() -> TSharedRef<Film, ESPMode::ThreadSafe> { return MakeShared<Haven, ESPMode::ThreadSafe>(); });
 } // namespace Cinema

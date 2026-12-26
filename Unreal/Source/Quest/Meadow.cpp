@@ -2030,11 +2030,8 @@ void AMeadowHUD::Tick(float Dt)
             Viewport->Discard();
             break;
         }
-        if (KeyName.Equals(TEXT("Text:v"), ESearchCase::IgnoreCase) && CanWatchHaven())
-        {
-            OpenFilm(TEXT("Haven"), true);
-            break;
-        }
+        if (TakeReel(KeyName))
+            continue;
         if (KeyName == TEXT("F2") && !Panel)
         {
             HiddenUI = !HiddenUI;
