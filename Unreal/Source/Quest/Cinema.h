@@ -43,6 +43,7 @@ struct Actor
 {
     static constexpr double StepLength = 124.;
     V Feet = V::ZeroVector;
+    double Airborne = 0.;          // Distance from the feet to their shadows below.
     double Heading = 0.;           // Degrees. Zero faces +X.
     double Walk = 0., Steps = 0.;  // How much of a walk, and how far into it.
     double Stow = 0.;              // One with the weapon on the back or belt.
