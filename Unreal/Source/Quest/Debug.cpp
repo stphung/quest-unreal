@@ -459,8 +459,8 @@ void AMeadowHUD::NoteJoints()
         const FQuat Q = Part.Value->GetComponentQuat();
         Row += FString::Printf(TEXT("\t%.6f\t%.6f\t%.6f\t%.6f"), Q.X, Q.Y, Q.Z, Q.W);
     }
-    Row += FString::Printf(TEXT("\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f"), Paces.Feet[0].Bend, Paces.Feet[1].Bend, Build.Heel, Build.Ball,
-                           Build.Toe, Build.Ankle);
+    Row += FString::Printf(TEXT("\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f"), Paces.Feet[0].Bend, Paces.Feet[1].Bend, WalkBuild.Heel, WalkBuild.Ball,
+                           WalkBuild.Toe, WalkBuild.Ankle);
     FFileHelper::SaveStringToFile(Row + TEXT("\n"), *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
 }
 

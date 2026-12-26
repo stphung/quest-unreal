@@ -169,7 +169,7 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                 }
                 TravelDuration *= Pace.FRandRange(.977f, LongestRoute);
                 WalkPath.Far = 124 * WalkPath.Strides;
-                WalkPath.Fit(TravelDuration, Build.Leg());
+                WalkPath.Fit(TravelDuration, WalkBuild.Leg());
             }
             const float Recover = Retreating ? .64f : Recovery;
             TravelStart =

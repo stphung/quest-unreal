@@ -624,7 +624,7 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
         const FVector U = Hips.UnrotateVector(B.GetLocation() - Origin);
         const FVector V = Hips.UnrotateVector(C.GetLocation() - B.GetLocation());
         // The legs of the bind pose differ, for a fight. Walk on a matched pair.
-        const double LengthA = FMath::Lerp(U.Size(), Build.Thigh, Walk), LengthB = FMath::Lerp(V.Size(), Build.Calf, Walk);
+        const double LengthA = FMath::Lerp(U.Size(), WalkBuild.Thigh, Walk), LengthB = FMath::Lerp(V.Size(), WalkBuild.Calf, Walk);
         const FVector &RestKnee = Hero().Knee(Lead), &RestAnkle = Hero().Ankle(Lead);
 
         // Aim the ankle around the ball of the foot. During the push the
@@ -1068,9 +1068,9 @@ void AMeadowHUD::Pose()
     // Keep authored poses on the roster, in combat and in films. Otherwise
     // the hero changes the supporting leg at irregular, repeatable intervals.
     const double Waiting = AtRoster ? (Poised ? 0. : 1.) : RestPose;
-    const uint32 Seed = FMath::RoundToInt(Build.Leg() * 10.);
+    const uint32 Seed = FMath::RoundToInt(WalkBuild.Leg() * 10.);
     const double Bear = Acting ? FMath::Clamp(Staged->Bear, -1., 1.) : Waiting * Gait::Legs(Clock, Seed);
-    const double Cycle = 2 * UE_DOUBLE_PI * Pace(Acting ? Staged->Steps : InAisle() ? AisleSteps : Progress * WalkPath.Strides, Walk, Bear);
+    const double Cycle = 2 * UE_DOUBLE_PI * PaceHero(Acting ? Staged->Steps : InAisle() ? AisleSteps : Progress * WalkPath.Strides, Walk, Bear);
     // Arms that hang still do not stay out where the last step left them.
     const double Swinging = Acting ? Walk : 1.;
     const double Step = Swinging * cos(Cycle - .16);
@@ -1250,9 +1250,9 @@ void AMeadowHUD::Pose()
     const bool OnBack = Spear || Heavy;
     double LooseSlant, CarrySlant, FreeSlant;
     const double Swung = Swinging * FMath::Min(1., Walk * 1.1 + .1), Turns = Cycle / (2 * UE_DOUBLE_PI);
-    const FVector Loose = Hanging(false, Gait::Arm(Build, Turns, false, Swung), Chest, LooseSlant, OnBack ? 0. : 3.5) - Base;
-    const FVector Carry = Hanging(false, Gait::Arm(Build, Turns, false, Swung, OnBack ? 1. : .5), Chest, CarrySlant) - Base;
-    const FVector Swept = Hanging(true, Gait::Arm(Build, Turns, true, Swung), Chest, FreeSlant) - Base;
+    const FVector Loose = Hanging(false, Gait::Arm(WalkBuild, Turns, false, Swung), Chest, LooseSlant, OnBack ? 0. : 3.5) - Base;
+    const FVector Carry = Hanging(false, Gait::Arm(WalkBuild, Turns, false, Swung, OnBack ? 1. : .5), Chest, CarrySlant) - Base;
+    const FVector Swept = Hanging(true, Gait::Arm(WalkBuild, Turns, true, Swung), Chest, FreeSlant) - Base;
     const FVector Hook = OnBack ? FVector(-30, -39, 131) : FVector(-42, -6, 114);
     const double Unarmed = Motion(Holster, .7, 1);
     const double ArcOut = OnBack ? FMath::Square(sin(Holster * UE_DOUBLE_PI)) : 0.;

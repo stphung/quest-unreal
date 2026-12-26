@@ -38,8 +38,8 @@ double Burden(const Meadow::Outfit &Gear)
 // body that comes later walks at its own size.
 void AMeadowHUD::Measure(const Meadow::Outfit &Gear)
 {
-    Build = Gait::Body();
-    Build.Load = Burden(Gear);
+    WalkBuild = Gait::Body();
+    WalkBuild.Load = Burden(Gear);
     const auto Space = EBoneSpaces::WorldSpace;
     const auto Bone = [&](const TCHAR *Name) { return HeroRig->GetBoneLocationByName(Name, Space); };
     double Thigh = 0, Calf = 0;
@@ -49,17 +49,17 @@ void AMeadowHUD::Measure(const Meadow::Outfit &Gear)
         Thigh += .5 * FVector::Distance(Hip, Knee);
         Calf += .5 * FVector::Distance(Knee, Ankle);
     }
-    Build.Thigh = Thigh;
-    Build.Calf = Calf;
-    Build.Hip = .5 * FMath::Abs(Bone(TEXT("LeadThigh")).X - Bone(TEXT("RearThigh")).X);
-    Build.Shoulder = .5 * FMath::Abs(Bone(TEXT("GuardArm")).X - Bone(TEXT("SwordArm")).X);
-    Build.Stand = Bone(TEXT("LeadThigh")).Z - HeroRig->GetComponentLocation().Z;
+    WalkBuild.Thigh = Thigh;
+    WalkBuild.Calf = Calf;
+    WalkBuild.Hip = .5 * FMath::Abs(Bone(TEXT("LeadThigh")).X - Bone(TEXT("RearThigh")).X);
+    WalkBuild.Shoulder = .5 * FMath::Abs(Bone(TEXT("GuardArm")).X - Bone(TEXT("SwordArm")).X);
+    WalkBuild.Stand = Bone(TEXT("LeadThigh")).Z - HeroRig->GetComponentLocation().Z;
     const FVector Ankle = Hero().Ankle(true);
-    Build.Ankle = Ankle.Z;
+    WalkBuild.Ankle = Ankle.Z;
     const double Size = Hero().Foot;
-    Build.Heel = 12 * Size;
-    Build.Toe = 33 * Size;
-    Build.Half = 13 * Size;
+    WalkBuild.Heel = 12 * Size;
+    WalkBuild.Toe = 33 * Size;
+    WalkBuild.Half = 13 * Size;
     BootShape[0].Reset();
     BootShape[1].Reset();
     if (const auto *Sole = LeadBoot->GetProcMeshSection(0); Sole && Sole->ProcVertexBuffer.Num() > 50)
@@ -74,12 +74,12 @@ void AMeadowHUD::Measure(const Meadow::Outfit &Gear)
             }
         if (Wide > 2. && Fore > 5. && Aft > 2.)
         {
-            Build.Half = Wide;
-            Build.Toe = Fore;
-            Build.Heel = Aft;
+            WalkBuild.Half = Wide;
+            WalkBuild.Toe = Fore;
+            WalkBuild.Heel = Aft;
         }
     }
-    Build.Ball = .48 * Build.Toe;
+    WalkBuild.Ball = .48 * WalkBuild.Toe;
     Walker.Forget();
     Bore.Reset();
 }
@@ -113,7 +113,7 @@ bool AMeadowHUD::Pacing() const
 
 // One moment of the walk, or of standing. The boots, hips and chest follow from
 // the distance and from the leg that carries. Returns the cycles that were used.
-double AMeadowHUD::Pace(double Cycles, double Walk, double Bear)
+double AMeadowHUD::PaceHero(double Cycles, double Walk, double Bear)
 {
     const bool Acting = Staged.IsSet();
     const double Now = Acting ? FilmAt : Clock;
@@ -135,7 +135,7 @@ double AMeadowHUD::Pace(double Cycles, double Walk, double Bear)
     const double HeadTurn = .4 * (Gait::After(Bore, Now, Gait::Part::Head) - Ribs) * (1. - Walk);
     const double Drawn = Acting ? 1. - .62 * Staged->Gather : 1.;
     const Gait::Spot Rest[2] = {{Hero().RearAnkle.X, -3 - 31 * Drawn, 0}, {Hero().LeadAnkle.X, -3 + 31 * Drawn, 0}};
-    const auto Drag = Gait::Stood(Build, Hands, Hands, Rest), Stood = Gait::Stood(Build, Bear, Ribs, Rest);
+    const auto Drag = Gait::Stood(WalkBuild, Hands, Hands, Rest), Stood = Gait::Stood(WalkBuild, Bear, Ribs, Rest);
     HandsLate = FVector(Drag.Sway - Stood.Sway, Drag.Ahead - Stood.Ahead, 0) * (1. - Walk);
     if (!Paced)
     {
@@ -151,7 +151,7 @@ double AMeadowHUD::Pace(double Cycles, double Walk, double Bear)
         Paces.Rise += Stood.Rise;
         return Cycles;
     }
-    Cycles += Walker.Swapped(Cycles, Walk, Acting ? Bear : 0., Rest, Build.Leg());
+    Cycles += Walker.Swapped(Cycles, Walk, Acting ? Bear : 0., Rest, WalkBuild.Leg());
     FVector Travelled;
     FQuat Facing;
     Whereabouts(Travelled, Facing);
@@ -185,7 +185,7 @@ double AMeadowHUD::Pace(double Cycles, double Walk, double Bear)
             };
         }
     }
-    Paces = Walker.Step(Build, M);
+    Paces = Walker.Step(WalkBuild, M);
     Paces.Look += HeadTurn;
     return Cycles;
 }
@@ -243,7 +243,7 @@ void AMeadowHUD::BendBoot(bool Lead, double Bend)
     if (FMath::Abs(Bend - Sewn.Bend) < .4 && (Bend > .4 || Sewn.Bend == 0))
         return;
     Sewn.Bend = Bend < .4 ? 0 : Bend;
-    const double Ball = Hero().Ankle(Lead).Y + Build.Ball, Soft = .16 * Build.Toe;
+    const double Ball = Hero().Ankle(Lead).Y + WalkBuild.Ball, Soft = .16 * WalkBuild.Toe;
     TArray<FVector> At = Sewn.At, Out = Sewn.Out;
     if (Sewn.Bend > 0)
         for (int I = 0; I < At.Num(); ++I)

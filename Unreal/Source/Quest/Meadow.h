@@ -381,7 +381,7 @@ class AMeadowHUD : public AHUD
     double EnemyMark = 162, EnemyFront = 100, GuardZ = 98;
     void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action);
     // The walk itself. See Paces.cpp.
-    Gait::Body Build;
+    Gait::Body WalkBuild;
     Gait::Walker Walker;
     Gait::Pose Paces;
     double PacedAt = 0;
@@ -396,7 +396,7 @@ class AMeadowHUD : public AHUD
     void Measure(const Meadow::Outfit &Gear);
     void Whereabouts(FVector &Travelled, FQuat &Facing) const;
     bool Pacing() const;
-    double Pace(double Cycles, double Walk, double Bear);
+    double PaceHero(double Cycles, double Walk, double Bear);
     Gait::Trail Bore; // Which leg has carried lately, for the parts that follow later.
     FVector HandsLate = FVector::ZeroVector;
     void StandStill(const FVector Ankles[2], const double Yaws[2]);
