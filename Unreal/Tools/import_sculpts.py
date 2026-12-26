@@ -10,8 +10,8 @@ pending=[]
 for source in sorted(folder.glob("*.fbx")):
     if source.stem not in os.environ.get('QUEST_FIGURE',source.stem).split(','):
         continue
-    if source.stem.startswith('Deep'):
-        # Scenery never bends, so it arrives as a static mesh.
+    if source.stem.startswith('Deep') and source.stem!='DeepSiren':
+        # Scenery never bends, so it arrives as a static mesh. The Deep Siren is a monster.
         runpy.run_path(str(Path(__file__).with_name('import_scenery.py')))['bring'](source)
         continue
     # Story creatures are separate from the encounter registry.

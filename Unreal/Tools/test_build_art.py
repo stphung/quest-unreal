@@ -409,6 +409,28 @@ class SourceTests(unittest.TestCase):
         turn = re.search(r"Ease = Right \? (\S+) : (\S+), Share = (\S+);", game)
         self.assertEqual([float(n) for n in ease.groups()], [float(n) for n in turn.groups()])
 
+    def test_only_scenery_arrives_without_a_skeleton(self):
+        # A monster without one is invisible in the game. The Deep Siren only sounds like scenery.
+        scenery = {name for group in art.figures.SCENERY for name in art.figures.names(art.TOOLS, group)}
+        figures = art.figures.names(art.TOOLS) - scenery
+        self.assertEqual([], sorted(name for name in figures if len(art.packages(name)) != 2))
+        self.assertEqual([], sorted(name for name in scenery if len(art.packages(name)) != 1))
+        with TemporaryDirectory() as temp:
+            tools, sculpts = Path(temp) / "Tools", Path(temp) / "Art/Sculpt"
+            tools.mkdir()
+            sculpts.mkdir(parents=True)
+            script = tools / "import_sculpts.py"
+            script.write_bytes((art.TOOLS / script.name).read_bytes())
+            (tools / "import_scenery.py").write_text("def bring(source):\n    raise LookupError(source.stem)\n")
+            for name in sorted(figures) + sorted(scenery):
+                model = sculpts / f"{name}.fbx"
+                model.touch()
+                # Nothing really arrives, so the importer of the figures complains about the first one.
+                refusal = LookupError if name in scenery else RuntimeError
+                with self.subTest(name), patch.dict("sys.modules", unreal=MagicMock()), self.assertRaisesRegex(refusal, name):
+                    runpy.run_path(str(script))
+                model.unlink()
+
     def test_scenery_never_lands_on_an_older_mesh(self):
         # Unreal would keep the old paint where a vertex has not moved and leave everything else white.
         events, engine = [], MagicMock()

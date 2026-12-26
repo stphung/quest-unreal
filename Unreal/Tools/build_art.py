@@ -40,7 +40,8 @@ FORMAT = 1
 
 
 def packages(name):
-    if name.startswith("Deep"):  # Scenery never bends. It has no skeleton.
+    # Scenery never bends, so it has no skeleton. The Deep Siren is a monster.
+    if name.startswith("Deep") and name != "DeepSiren":
         return (Path("Content/Deep") / (name + ".uasset"),)
     folder = Path("Content/Legends" if name == "StormLeviathan" else "Content/Figures")
     return (folder / (name + ".uasset"), folder / (name + "_Skeleton.uasset"))
