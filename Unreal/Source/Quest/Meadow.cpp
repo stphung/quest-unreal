@@ -1045,7 +1045,11 @@ void AMeadowHUD::Pose()
     const double Carrying = Acting ? 1. : WalkPath.Pivot() && !OnLocation
                                 ? Motion(Travel, WalkPath.Start - .22, WalkPath.Start)
                                 : Walk;
-    const double Bear = Acting ? FMath::Clamp(Staged->Bear, -1., 1.) : 0.;
+    // Keep authored poses on the roster, in combat and in films. Otherwise
+    // the hero changes the supporting leg at irregular, repeatable intervals.
+    const double Waiting = AtRoster ? (Poised ? 0. : 1.) : RestPose;
+    const uint32 Seed = FMath::RoundToInt(Build.Leg() * 10.);
+    const double Bear = Acting ? FMath::Clamp(Staged->Bear, -1., 1.) : Waiting * Gait::Legs(Clock, Seed);
     const double Cycle = 2 * UE_DOUBLE_PI * Pace(Acting ? Staged->Steps : InAisle() ? AisleSteps : Progress * WalkPath.Strides, Walk, Bear);
     // Arms that hang still do not stay out where the last step left them.
     const double Swinging = Acting ? Walk : 1.;

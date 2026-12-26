@@ -275,6 +275,26 @@ void Waiting(const std::string &Who, const Body &B)
             Judge(Case, "hips over the leg that carries, cm", S.Sway * Bear, .02 * B.Leg(), .12 * B.Leg());
             Judge(Case, "shoulders tip back over it", S.ChestRoll * S.HipRoll, -1e9, -1);
         }
+    const double Scrub = Legs(103.27, 20);
+    double Since = -1, Short = 1e9, Long = 0, Both = 0, All = 0, Last = Legs(0);
+    for (double T = 0; T < 7200; T += .01)
+    {
+        const double Now = Legs(T);
+        if (Now * Last < 0)
+        {
+            if (Since >= 0)
+                Short = std::min(Short, T - Since), Long = std::max(Long, T - Since);
+            Since = T;
+        }
+        Both += std::abs(Now) < .5;
+        ++All;
+        Last = Now;
+    }
+    Judge(Case, "shortest time on a leg", Short, 8, 9.5);
+    Judge(Case, "longest time on a leg", Long, 13.5, 15);
+    Judge(Case, "share with the weight on both", Both / All, 0, .05);
+    Judge(Case, "repeatable by seed", Legs(103.27, 20) - Scrub, 0, 0);
+    Judge(Case, "other seeds change the stance", std::abs(Legs(4., 20) - Legs(4., 21)), 1, 2);
 }
 
 void Delays()
@@ -366,6 +386,10 @@ int main(int Count, char **Words)
             {"set off and stop", 7, SetOff},
             {"set off from the lead leg", 7, [=](double T, Moment &M) { SetOff(T, M), Drawn(M), M.Bear = 1; }},
             {"set off from the rear leg", 7, [=](double T, Moment &M) { SetOff(T, M), Drawn(M), M.Bear = -1; }},
+            {"waiting", 32, [=](double T, Moment &M) {
+                 Drawn(M);
+                 M.Bear = Legs(T, 7);
+             }},
             {"short road", 2.4, [=](double T, Moment &M) {
                  // Two strides between two fights, with the end known.
                  const double U = Clamp(T / 2.3), Ramp = .15, V = std::min(U, 1 - U);

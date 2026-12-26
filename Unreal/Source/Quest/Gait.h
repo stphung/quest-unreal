@@ -213,6 +213,25 @@ class Trail
     int Count = 0;
 };
 
+// Which leg carries somebody who stands and waits: 1 the lead leg, -1 the rear.
+// Now and then, never on a beat, the weight goes over to the other one.
+inline double Legs(double Time, unsigned Seed = 1)
+{
+    const auto Any = [Seed](long long N) {
+        unsigned long long H = static_cast<unsigned long long>(N) * 0x9E3779B97F4A7C15ull + Seed * 0xD1B54A32D192ED03ull;
+        H = (H ^ (H >> 30)) * 0xBF58476D1CE4E5B9ull;
+        H = (H ^ (H >> 27)) * 0x94D049BB133111EBull;
+        return double((H ^ (H >> 31)) >> 11) / 9007199254740992.;
+    };
+    constexpr double Usual = 11.5, Stray = 3.3, Takes = .9; // Every 8.2 to 14.8 seconds.
+    const auto Start = [&](long long N) { return (N + .5) * Usual + Stray * (Any(N) - .5); };
+    const auto Side = [&](long long N) { return ((N + Seed) & 1 ? 1. : -1.) * (.78 + .22 * Any(N + 7919)); };
+    long long N = static_cast<long long>(std::floor(Time / Usual));
+    if (Time < Start(N))
+        --N;
+    return Mix(Side(N - 1), Side(N), Ease(Time - Start(N), 0, Takes));
+}
+
 // How a body stands on one leg more than on the other. That hip rides up, the
 // shoulders tip back over it, and the free knee stays soft.
 struct Stand

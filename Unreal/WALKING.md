@@ -102,6 +102,8 @@ A scene sets `Actor.Walk` to 1 and moves `Actor.Steps` by the distance over `Act
 
 Leave `Hero.Bear` at zero for the usual stance. Move it smoothly to +1 for weight on the lead leg or −1 for the rear. The loaded hip rises and the chest tilts the other way. With `Hero.Gather` near 1, the free heel can rise and the free leg steps first. From the wide fighting stance the rear leg has to go first to clear the other leg.
 
+To stand at ease in a scene use `Hero.Bear = Gait::Legs(T, Seed)`. The weight changes sides over 0.9 s every 8.2 to 14.8 s, reproducibly even when the film jumps to a later shot. Choose a fixed seed per actor. The road uses this automatically while at rest. A strike, a fishing action or a deliberate roster pose has its own balance.
+
 Use `Gait::After(track, T, Gait::Part::Hands)` to evaluate a track at the time felt by the hands. Hips lead, then chest at 0.06 s, head at 0.10 s and hands at 0.15 s. Pass the part that was touched as a fourth argument for motion imposed from outside. These are animation timings. Clamp the track at its start if negative times are meaningless. For values only known as they happen, record them with `Gait::Trail::Note` and reset the trail at each cut.
 
 ## Check it
