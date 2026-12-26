@@ -18,6 +18,12 @@ constexpr double Tau = UE_DOUBLE_PI * 2., Size = 1.13, Stature = 2.16;
 const V Up(0., 0., 1.);
 constexpr uint32 Hues[] = {0xffab49, 0xc698ff, 0x83dfff, 0xffdd7f, 0xc2daeb, 0xff8b78};
 constexpr uint32 Gold = 0xffca59;
+const V Crown(143., 619., 0.);
+// The mask and its sockets share a cut. The wheel carries the mask rig
+// out of the shot, but the sockets are part of the road's effects mesh.
+constexpr double RiseShot = 30.4;
+constexpr bool ShowMask(double T) { return T > Release && T < RiseShot; }
+static_assert(ShowMask(Mask) && ShowMask(Rim) && !ShowMask(Loose));
 
 // The backdrop is a sphere. Neither a pan to the side nor a look up
 // should take the sky through the exposure change for the distant loom.
@@ -712,7 +718,7 @@ struct LastBoss final : Film
         Offer(Ward, Swell(T, 23.56, 24.13, Blow, 25.52));
         Offer(V(-156., 631. - 69. * End, 303. - 194. * End), Swell(T, 25.29, 25.76, 28.83, 29.25));
         // A surviving mask is the last part to reach the ground.
-        if (T > Release)
+        if (ShowMask(T))
         {
             auto Head = Origin->GetBoneTransformByName(TEXT("Head"), World);
             const double Drop = FMath::Square(Ease(T, 27.13, Mask));
@@ -720,8 +726,8 @@ struct LastBoss final : Film
             const double Bounce = Echo(T, Mask, 22., 7.);
             // Keep the mask on the unburned rig with the wheel. Its crest
             // rests across the road, clear of the hero's last two steps.
-            const FQuat Flat = FRotator(-31., -57., 26.).Quaternion() * RestHead;
-            Head.SetLocation(FMath::Lerp(Head.GetLocation(), District + V(265., 572., 89.), Drop) +
+            const FQuat Flat = FRotator(61., -66., 23.).Quaternion() * RestHead;
+            Head.SetLocation(FMath::Lerp(Head.GetLocation(), District + Crown + Up * 59., Drop) +
                              Up * (17. * FMath::Abs(Bounce)));
             Head.SetRotation(FRotator(0., 0., 14. * Bounce).Quaternion() *
                              FQuat::Slerp(Head.GetRotation(), Flat, TurnMask));
@@ -824,13 +830,13 @@ struct LastBoss final : Film
         Wheel->SetWorldLocation(District + R.Centre);
         const FTransform Frame(R.Turn() * Axle, District + R.Centre, V(R.Scale));
         Wheel->SetBoneTransformByName(TEXT("Halo"), Frame, EBoneSpaces::WorldSpace);
-        FTransform Crown = MaskPose;
-        if (T <= Release)
+        FTransform Face = MaskPose;
+        if (!ShowMask(T))
         {
-            Crown.SetScale3D(V(.0001));
-            Crown.SetLocation(District - Up * 150.);
+            Face.SetScale3D(V(.0001));
+            Face.SetLocation(District - Up * 150.);
         }
-        Wheel->SetBoneTransformByName(TEXT("Head"), Crown, EBoneSpaces::WorldSpace);
+        Wheel->SetBoneTransformByName(TEXT("Head"), Face, EBoneSpaces::WorldSpace);
         Wheel->RefreshBoneTransforms();
     }
     void Camera(double T, Shot &Out) const
@@ -839,7 +845,7 @@ struct LastBoss final : Film
         const auto &Body = Meadow::Build(Clothes.Body);
         const V Face = H.Feet + H.Facing().RotateVector(V(-H.Sway.Y, 24. + H.Sway.X + .86 * H.Lean,
                                        Body.Visor.Z + H.Sway.Z - 50. * H.Kneel - .43 * H.Lean));
-        const V Head = T > Release ? MaskPose.GetLocation() - District : Bone(TEXT("Head"));
+        const V Head = ShowMask(T) ? MaskPose.GetLocation() - District : Bone(TEXT("Head"));
         auto &Cam = Out.Camera;
         const double Breath = 2. * sin(T * 1.6);
         if (T < 0.)
@@ -931,7 +937,7 @@ struct LastBoss final : Film
             Cam = {Aim + V(-666. - 384. * U - .5 * Tip.Size(), -138. + 238. * U, -75. + 154. * U + 9. * Kick),
                    Aim + Up * (-23. + 6. * Kick), 55., 0., 5.8, -2. * Kick};
         }
-        else if (T < 30.4)
+        else if (T < RiseShot)
         {
             Out.Cut = 12;
             const double U = Ease(T, 28.06, 30.72), Kick = Echo(T, Rim, 21., 4.8);
@@ -1230,8 +1236,8 @@ struct LastBoss final : Film
         // with the robe. It is still hot when the mask falls away.
         const double Fold = Ease(T, 26.51, 27.52);
         const V Chest = Bone(TEXT("Mantle"));
-        const V Top = FMath::Lerp(Brow(T), Chest + V(-58., -62., 36.), Fold);
-        const V Bottom = FMath::Lerp(WoundAt(T), Bone(TEXT("Body")) + V(-43., -47., -35.), Fold);
+        const V Top = FMath::Lerp(Brow(T), Chest + V(-123., -64., 36.), Fold);
+        const V Bottom = FMath::Lerp(WoundAt(T), Bone(TEXT("Body")) + V(-75., -47., -35.), Fold);
         for (int I = 0; I < 5; ++I)
         {
             V Prev = Top;
@@ -1339,7 +1345,7 @@ struct LastBoss final : Film
                 S.Line(Lip(Tau * I / 18.), Lip(Tau * (I + 1) / 18.), 1.65, Gold, Hit * 1.21);
             }
         }
-        if (T > Mask + .001)
+        if (ShowMask(T) && T > Mask + .001)
         {
             // Cover the luminous insets of the live mask. The remaining
             // light flickers once in the wounded socket and dies.
@@ -1347,7 +1353,7 @@ struct LastBoss final : Film
             for (V Socket : {Eye, OtherEye})
             {
                 const V P = MaskPose.TransformPosition(Socket) - District;
-                S.Stones.Oval(P, V(23., 22., 15.) * Dark, Finish(0x100f24), 14, true);
+                S.Stones.Oval(P, V(24., 20., 25.) * Dark, Finish(0x100f24), 14, true);
             }
             const double Glimmer = (1. - Ease(T, 28.18, 29.52)) * (1. + .46 * sin(19. * T));
             S.Dot(MaskPose.TransformPosition(Eye) - District + V(-22., -13., 7.), 43., Gold, Glimmer);
@@ -1356,7 +1362,7 @@ struct LastBoss final : Film
         Palm->SetWorldLocation(District + Candle + V(-41., -36., 18.));
         Palm->SetLightColor(FMath::Lerp(FLinearColor(1.f, .48f, .13f), FLinearColor(1.f, .92f, .77f), FMath::Min(1., Hit)));
         Palm->SetIntensity(3200. * Shine + 4900. * Hit + 3700. * Burn);
-        const V Hem(16., 214., -1.), Fallen(0., Resting, -1.), Crown(265., 572., 0.);
+        const V Hem(16., 214., -1.), Fallen(0., Resting, -1.);
         S.Burst(Hem, Stone, 117, 276., 48);
         S.Burst(Brow(Blow), Blow, 113, 397., 119);
         S.Burst(Brow(25.43), 25.43, 76, 424., 432);
@@ -1379,7 +1385,8 @@ struct LastBoss final : Film
         const V Body = Bone(TEXT("Body"));
         S.Shadow.GroundShade(Body.X, Body.Y, 141., 193., (.28 + .53 * S.Flash(Stone)) * (1. - Ease(T, Mask, 28.73)));
         S.Shadow.GroundShade(Fallen.X, Fallen.Y, 164., 169., .51 * Swell(T, 29.29, Rim, 30.62, 31.44));
-        S.Shadow.GroundShade(Crown.X, Crown.Y, 111., 141., .63 * Ease(T, Mask - .19, Mask));
+        if (ShowMask(T))
+            S.Shadow.GroundShade(Crown.X, Crown.Y, 101., 152., .72 * Ease(T, Mask - .19, Mask));
         S.Shadow.Apply(Shade, Shade->GetMaterial(0));
         S.Light.Apply(Light, Light->GetMaterial(0));
         S.Stones.Apply(Chips, Chips->GetMaterial(0));
