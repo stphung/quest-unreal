@@ -40,7 +40,7 @@ struct Study
     Skin K;
     double Still;
 
-    Study(const std::string &Name, const Build &B, Flesh::ECut Cut, double Pad) : Name(Name), S(B, Cut == Flesh::ECut::Mitt ? .4 : Pad > 0. ? 1.5 : 1.), F(S, Cut, Pad, Pad > 0. ? .42 : .10)
+    Study(const std::string &Name, const Build &B, Flesh::ECut Cut, double Pad) : Name(Name), S(B, Cut == Flesh::ECut::Mitt ? .4 : Pad > 0. ? 2. : 1.), F(S, Cut, Pad, Pad > 0. ? .42 : .10)
     {
         K.Cast(F, .016 * B.Long);
         std::vector<Vec> P;

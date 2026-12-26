@@ -271,8 +271,8 @@ struct Skeleton
                                          {.004, .482, -.057}, {-.014, .437, -.157}};
         const double Bones[Digits][3] = {{.235, .160, .130}, {.212, .121, .106}, {.234, .140, .110},
                                          {.217, .134, .110}, {.172, .097, .100}};
-        const double Girth[Digits][4] = {{.070, .061, .058, .051}, {.0560, .0530, .0480, .0425}, {.0570, .0540, .0490, .0435},
-                                         {.0545, .0510, .0465, .0410}, {.0485, .0450, .0410, .0365}};
+        const double Girth[Digits][4] = {{.070, .061, .058, .044}, {.0560, .0530, .0480, .0355}, {.0570, .0540, .0490, .0365},
+                                         {.0545, .0510, .0465, .0345}, {.0485, .0450, .0410, .0305}};
         for (int I = 0; I < Digits; ++I)
         {
             Joint[I][0] = {Roots[I][0] * L, Roots[I][1] * L, Roots[I][2] * L * B.Wide};
@@ -467,7 +467,7 @@ class Flesh
         D = Blend(D, Cone(P, J[2] - A * (.1 * R[2]), J[3], R[2] * .97, R[3]), K);
         // Fuller under each bone, tighter at the joints, with a soft pad.
         const double Under = Cut == ECut::Skin ? 1. : .6;
-        D = Blend(D, Egg(P, Mix(J[2], J[3], .56) - U * (.16 * R[3]), {R[3] * 1.02, R[3] * 1.55, R[3] * 1.05}), K * .7);
+        D = Blend(D, Egg(P, Mix(J[2], J[3], .52) - U * (.10 * R[2]), {R[2] * .88, length(I, 2) * .50, R[2] * .96}), K * .7);
         if (I)
             D = Blend(D, Egg(P, Mix(J[0], J[1], .60) - U * (.20 * R[1] * Under), {R[1] * .98, length(I, 0) * .30, R[1] * 1.0}), K);
         D = Blend(D, Egg(P, Mix(J[1], J[2], .50) - U * (.17 * R[2] * Under), {R[2] * .98, length(I, 1) * .33, R[2] * 1.0}), K);
@@ -505,7 +505,7 @@ class Flesh
         // The wrist is a rounded bar, wider than it is thick, with the section of
         // the forearms in Tools/company. A short sleeve sinks into that skin.
         const double Y = Clamp(P.Y, -Sleeve * L, .05 * L), Up = Smooth(0., -.3 * L, P.Y);
-        const double Size = L * S.Of.Wrist * (1. + .05 * Up - .05 * Smooth(-.035 * L, -.10 * L, P.Y) * Smooth(.4, .1, Sleeve));
+        const double Size = L * S.Of.Wrist * (1. + .05 * Up - .015 * Smooth(-.02 * L, -.10 * L, P.Y) * Smooth(.4, .1, Sleeve));
         const double Round = .098 * Size, X = std::abs(P.X) - .1105 * Size + Round, Z = std::abs(P.Z) - .155 * Size + Round;
         const double Stub = Length({std::max(X, 0.), P.Y - Y, std::max(Z, 0.)}) + std::min(std::max(X, Z), 0.) - Round;
         return Blend(D, Stub, .11 * L);
@@ -527,7 +527,7 @@ class Flesh
         const double L = S.Of.Long;
         double D = Palm(P);
         const double Base = P.Y - S.Joint[Middle][0].Y;
-        const double Web = L * Mix(.052, .004, Smooth(.015 * L, .135 * L, Base));
+        const double Web = L * Mix(.052, .004, Smooth(.015 * L, .115 * L, Base));
         double Four = 1e9;
         if (Cut == ECut::Mitt)
             Four = Room(P);
@@ -627,7 +627,9 @@ inline Weight Bind(const Skeleton &S, const Vec &P, bool Mitt = false, bool Shor
     int A = Middle, B = Middle;
     for (int I = Index; I <= Little; ++I)
     {
-        const double D = Flesh::Cone(P, S.Joint[I][0] - Vec{0, .30 * L, 0}, S.Joint[I][3], 0, 0) / S.Radius[I][1];
+        // Straight back into the palm, and from the knuckle down the finger.
+        const double D = std::min(Flesh::Cone(P, S.Joint[I][0] - Vec{0, .30 * L, 0}, S.Joint[I][0], 0, 0),
+                                  Flesh::Cone(P, S.Joint[I][0], S.Joint[I][3], 0, 0)) / S.Radius[I][1];
         if (D < Near)
         {
             Next = Near;

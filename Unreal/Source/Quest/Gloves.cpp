@@ -70,7 +70,7 @@ struct Handwear::Sculpt
     static double Pad(EKind Kind) { return Kind == EKind::Mitt ? .016 : Kind == EKind::Bare || Kind == EKind::Wrap ? 0. : .009; }
 
     Sculpt(const Outfit &Gear, bool Right)
-        : Kind(KindOf(Gear.Gloves)), S(Palm(Gear.Body), Kind == EKind::Mitt ? .4 : Pad(Kind) > 0. ? 1.5 : 1.),
+        : Kind(KindOf(Gear.Gloves)), S(Palm(Gear.Body), Kind == EKind::Mitt ? .4 : Pad(Kind) > 0. ? 2. : 1.),
           F(S, Cut(Kind), Pad(Kind) * Palm(Gear.Body).Long, Kind == EKind::Bare ? .10 : .42), L(S.Of.Long), H(.0075 * L), Body(Gear.Body)
     {
         // A hand turns every way, so no light is painted on it.
@@ -179,6 +179,13 @@ struct Handwear::Sculpt
             case EKind::Wrap:
                 Dye = Blend(Light, Deep, Smooth(-.04, .12, P.Y / L) * (.10 + .20 * Side + .30 * Knuckle * Side + .26 * Tip + .16 * (1. - Side) * Bell(P.Y / L, .22, .16) + .75 * Fold));
                 Dye.Roughness -= float(.05 * Knuckle);
+                // The forearm is painted from above, with the thumb up. The hand
+                // begins in that paint and leaves it over the wrist.
+                if (Kind == EKind::Bare)
+                {
+                    const double Turn = atan2(P.Z, P.X);
+                    Dye = Dye.Shade(FMath::Lerp(1., .945 + .145 * sin(Turn) + .05 * cos(Turn), Smooth(.16, -.01, P.Y / L)));
+                }
                 break;
             case EKind::Glove:
                 Dye = Blend(Tan.Shade(1.05), Bark, .10 + .42 * (1. - Side) + .7 * Fold);

@@ -420,7 +420,7 @@ class Hand:
         d = smin(smin(d, thumb, .8 * k), ulna, .8 * k)
         # The end of the ulna, and two tendons inside the wrist.
         d = smin(d, egg(a, (h * .55, -w * .60, L - 2.0), (1.25 * g, 1.2 * g, 1.6 * g)), .8 * g)
-        for y in (.12, .42):
+        for y in (.12, .42) if c['sinew'] > .5 else ():  # Under more flesh they do not show.
             d = smin(d, rod(a, (-h * .80, w * y, L - 9), (-h * .90, w * y, L + .3), .28 * g, .34 * g), .45 * g)
         return smin(d, self.elbow(P), (1.6 + 2.5 * self.soft) * g)
 
