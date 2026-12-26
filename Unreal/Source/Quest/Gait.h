@@ -168,6 +168,51 @@ inline double Tall(const Body &B, double Stride, double Slope = 0)
     return High - .6 * B.Load;
 }
 
+// The parts of a body do not move as one. In a movement of its own it starts at
+// the hips and ends at the hands. A body that is moved starts where it was
+// touched. Seconds after the part that is first.
+enum class Part { Hips, Chest, Head, Hands };
+inline double Late(Part P, Part First = Part::Hips)
+{
+    // The hands hang from the chest, .09 behind it. The rest is one spine.
+    const auto Up = [](Part Q) { return Q == Part::Hips ? 0. : Q == Part::Head ? .10 : .06; };
+    const double Arms = .09 * ((P == Part::Hands) != (First == Part::Hands));
+    return std::abs(Up(P) - Up(First)) + Arms;
+}
+// Any track by its time, as this part of the body follows it.
+template <class Track> auto After(const Track &What, double Time, Part P, Part First = Part::Hips) { return What(Time - Late(P, First)); }
+// The same for something that is only known as it happens.
+class Trail
+{
+  public:
+    void Reset() { Count = 0; }
+    void Note(double Time, double Value)
+    {
+        if (Count && (Time < At[(Count - 1) % Size].first || Time > At[(Count - 1) % Size].first + .5))
+            Reset();
+        if (!Count || Time > At[(Count - 1) % Size].first)
+            At[Count++ % Size] = {Time, Value};
+        else
+            At[(Count - 1) % Size].second = Value;
+    }
+    double operator()(double Time) const
+    {
+        const int Oldest = std::max(0, Count - Size);
+        for (int I = Count - 1; I > Oldest; --I)
+        {
+            const auto &New = At[I % Size], &Old = At[(I - 1) % Size];
+            if (Time >= Old.first)
+                return Mix(Old.second, New.second, Clamp((Time - Old.first) / std::max(1e-9, New.first - Old.first)));
+        }
+        return Count ? At[Oldest % Size].second : 0;
+    }
+
+  private:
+    static constexpr int Size = 64; // Enough for the hands at 400 pictures a second.
+    std::pair<double, double> At[Size];
+    int Count = 0;
+};
+
 // Where the walker is or will be: the point on the ground under the body, and
 // which way it faces.
 struct Place

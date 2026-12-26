@@ -245,6 +245,28 @@ void Study(const std::string &Who, const Body &B, const Walk &W, double Rate)
     Judge(Case, "chest turned to one side", std::abs(Usual / Up), 0, 2);
 }
 
+void Delays()
+{
+    const std::string Case = "delayed motion";
+    // Whatever moves itself starts at the hips. Whatever is moved, where it was touched.
+    const double Own[] = {Late(Part::Hips), Late(Part::Chest), Late(Part::Head), Late(Part::Hands)};
+    for (int I = 0; I < 3; ++I)
+        Judge(Case, "a later part comes later", Own[I + 1] - Own[I], .03, .1);
+    for (Part P : {Part::Hips, Part::Chest, Part::Hands})
+        Judge(Case, "a knock on the head starts there", Late(P, Part::Head) - Late(Part::Head, Part::Head), .03, .2);
+    for (Part P : {Part::Hips, Part::Chest, Part::Head, Part::Hands})
+        Judge(Case, "the part touched moves first", Late(P, P), 0, 0);
+    Trail Seen;
+    for (double T = 0; T < 3; T += 1 / 144.)
+        Seen.Note(T, std::sin(T));
+    Judge(Case, "a trail against its track", std::abs(After(Seen, 2.9, Part::Hands) - std::sin(2.75)), 0, .001);
+    Seen.Note(.5, 8);
+    Seen.Note(.5, 9);
+    Judge(Case, "new take discards the old samples", After(Seen, .5, Part::Hands), 9, 9);
+    Seen.Note(2., -4);
+    Judge(Case, "a gap resets the trail", After(Seen, 2., Part::Hands), -4, -4);
+}
+
 void Curves(const Body &B)
 {
     Walk W{"", 6, [&](double T, Moment &M) { M.Cycles = T; M.Walk = 1; M.Now.At = {0, T * B.Stride(), 0}; }, true};
@@ -282,6 +304,7 @@ int main(int Count, char **Words)
         Curves(Slender);
         return 0;
     }
+    Delays();
     int Cases = 0;
     const std::pair<const char *, Body> Builds[] = {{"broad", Broad}, {"slender", Slender}, {"laden", Laden}, {"small", Small}};
     for (const auto &Build : Builds)

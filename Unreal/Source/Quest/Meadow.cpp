@@ -1157,7 +1157,7 @@ void AMeadowHUD::Pose()
     const double FollowFoe = Beast ? Motion(SpawnTime, .13, .82) * (1 - Walk) : 0.;
     const double Nod = 18 * Inspect + 17. * Stooping + 12. * InspectCoffer +
                        FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
-                       WatchRoad * (2.8 + 2.1 * cos(Clock * 1.51)) + (Acting ? Staged->Nod : 0.);
+                       WatchRoad * (2.8 + 2.1 * Gait::After([](double T) { return cos(T * 1.51); }, Clock, Gait::Part::Head)) + (Acting ? Staged->Nod : 0.);
     const double Survey = Acting ? Staged->Look - 7. : AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : 0.;
     const auto Look = FRotator(-.32 * ActionWeight * Action.Bank, Survey + FMath::Lerp(FMath::Lerp(15., 7., Grip), Acting ? 7. : 3., Walk) + .20 * (Twist - 15 * (1 - Walk)) + Paces.Look + 29 * TurnLead + 48 * Glance +
                                    WatchRoad * 5.7 * sin(.97 * Clock),

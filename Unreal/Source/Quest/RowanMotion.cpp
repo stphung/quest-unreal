@@ -1,4 +1,5 @@
 #include "RowanMotion.h"
+#include "Gait.h"
 
 namespace Rowan
 {
@@ -619,7 +620,11 @@ double Watch::Settle(Key &Pose, double Clock, bool Safe, double Swing, double Re
     const double Relax = Rest * Ready;
     if (Relax > 0)
     {
-        const double Breath = sin(Clock * 1.77), Ease = sin(.71 * Clock + .62);
+        // The hips settle first, then the chest, and the hands last.
+        using Gait::Part;
+        const auto Air = [](double T) { return sin(T * 1.77); };
+        const auto Sway = [](double T) { return sin(.71 * T + .62); };
+        const double Breath = Gait::After(Air, Clock, Part::Hands), Ease = Gait::After(Sway, Clock, Part::Hands);
         const FVector Hang = Spear  ? FVector(-32, 29, 113)
                              : Long ? FVector(-28, 48, 124)
                                     : FVector(-46, 30, 110);
@@ -627,10 +632,11 @@ double Watch::Settle(Key &Pose, double Clock, bool Safe, double Swing, double Re
         Pose.Free = FMath::Lerp(Pose.Free, FVector(39, 17 + 3 * Breath - 4 * Ease, 104 + 2 * Ease), Relax);
         Pose.Blade = FMath::Lerp(Pose.Blade, (Spear ? 95. : Long ? 99. : 112.) + 2 * Breath, Relax);
         Pose.Yaw = FMath::Lerp(Pose.Yaw, Spear ? -12. : -4., Relax);
-        Pose.Lean = FMath::Lerp(Pose.Lean, 1.25 * Breath - 1., Relax);
-        Pose.Twist = FMath::Lerp(Pose.Twist, 12. - 2.5 * Breath + 3 * Ease, Relax);
-        Pose.Shift = FMath::Lerp(Pose.Shift, -3. + 3.8 * Ease, Relax);
-        Pose.Sink = FMath::Lerp(Pose.Sink, -1.5 + Breath - 1.2 * Ease, Relax);
+        const double Ribs = Gait::After(Air, Clock, Part::Chest), Turn = Gait::After(Sway, Clock, Part::Chest);
+        Pose.Lean = FMath::Lerp(Pose.Lean, 1.25 * Ribs - 1., Relax);
+        Pose.Twist = FMath::Lerp(Pose.Twist, 12. - 2.5 * Ribs + 3 * Turn, Relax);
+        Pose.Shift = FMath::Lerp(Pose.Shift, -3. + 3.8 * Sway(Clock), Relax);
+        Pose.Sink = FMath::Lerp(Pose.Sink, -1.5 + Air(Clock) - 1.2 * Sway(Clock), Relax);
     }
     return Relax;
 }
