@@ -267,6 +267,7 @@ void AMeadowHUD::RaiseFilm()
     }
     using namespace Cinema;
     Set Stock;
+    Stock.Body = &Hero();
     Stock.Put = [this](Mesh &Made, Set::EPaint Paint, bool Shadow, FTransform Place) {
         auto *Part = MakePart(Shadow);
         UMaterialInterface *Coat = Paint == Set::EPaint::Living  ? LandscapeSurface.Get()

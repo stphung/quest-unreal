@@ -135,6 +135,10 @@ struct Landed final : Film
     TUniquePtr<Sheet> Water;
     TArray<Spout> Spouts;
     TArray<Crown> Crowns;
+    // How the hero differs from the body that the shots were first framed with:
+    // the head and each shoulder in centimeters, and a step toward the creature
+    // that brings a shorter arm to it.
+    double Taller = 0., Broader = 0., Nearer = 0.;
     // The leap by the distance along it.
     static constexpr int Marks = 400;
     double Along[Marks + 1] = {};
@@ -428,6 +432,12 @@ struct Landed final : Film
     void Raise(Set &Stage) override
     {
         const FTransform Here = FTransform::Identity;
+        const Meadow::Physique &Body = *Stage.Body;
+        Taller = Body.Skull.Z - 201.;
+        Broader = -Body.SwordArm.X - 29.;
+        // The hand rests 48 below a shoulder of 175, with the arm stretched out.
+        const double Arm = 93.6 * Body.Reach, Drop = 48. + Body.GuardArm.Z - 175.;
+        Nearer = FMath::Clamp(80. - FMath::Sqrt(FMath::Max(0., Arm * Arm - Drop * Drop)) + 10. - Body.GuardArm.Y, -30., 30.);
         Mesh None(false);
         Boat = Stage.Put(Hull, Set::EPaint::Solid, true, Here);
         Glow = Stage.Put(Lit, Set::EPaint::Solid, false, Here);
@@ -568,8 +578,8 @@ struct Landed final : Film
             Out.Cut = 1;
             Light.Mirror = 0.;
             const double S = (T - Close) / (Below - Close);
-            Cam.Eye = Aboard(418. - 40. * S, 318. - 24. * S, 214. - 8. * S) + V(0., 0., Sway * .5);
-            Cam.Target = Aboard(26., 0., 138.);
+            Cam.Eye = Aboard(418. - 40. * S, 318. - 24. * S, 214. - 8. * S + Taller) + V(0., 0., Sway * .5);
+            Cam.Target = Aboard(26., 0., 138. + Taller);
             Cam.View = 51.;
             Cam.Stop = 3.2;
             Gain = 1.;
@@ -606,7 +616,7 @@ struct Landed final : Film
             Out.Cut = 4;
             const double S = Ease(T, Under, Fall);
             Hero.Slack = 160.;
-            Cam.Eye = Aboard(-256. + 16. * S, -82., 74.) + V(0., 0., Sway * .4);
+            Cam.Eye = Aboard(-256. + 16. * S, -82. - Broader, 74. + Taller) + V(0., 0., Sway * .4);
             Cam.Target = Aboard(60., -8., 262. + 60. * S);
             Cam.View = 76.;
             Cam.Focus = 900.;
@@ -635,7 +645,7 @@ struct Landed final : Film
         {
             Out.Cut = 6;
             const double S = Ease(T, Haul, Yield + .4);
-            Cam.Eye = Aboard(-310. + 40. * S, 150. - 20. * S, 226.) + V(0., 0., Sway);
+            Cam.Eye = Aboard(-310. + 40. * S, 150. - 20. * S + Broader, 226. + Taller) + V(0., 0., Sway);
             Cam.Target = FMath::Lerp(Aboard(420., -20., 170.), Way(T, -110. * Scale).GetLocation(), .55);
             // Both of them stay in the picture when the bow drops.
             Cam.Target.Z = FMath::Lerp(Aboard(420., -20., 190.).Z, Cam.Target.Z, .35);
@@ -651,8 +661,8 @@ struct Landed final : Film
             Out.Cut = 7;
             Light.Mirror = 0.;
             const double S = Ease(T, Yield, Calm);
-            Cam.Eye = Aboard(400. - 34. * S, 325., 262.) + V(0., 0., Sway * .7);
-            Cam.Target = Aboard(98., -10., 156.);
+            Cam.Eye = Aboard(400. - 34. * S, 325., 262. + Taller) + V(0., 0., Sway * .7);
+            Cam.Target = Aboard(98., -10., 156. + Taller);
             Cam.View = 52.;
             Cam.Stop = 7.;
             Jaw = .5 * (1. - Spent(T));
@@ -665,11 +675,12 @@ struct Landed final : Film
             const double Hand = .62 * Ease(T, 21.75, 22.4) + .38 * Ease(T, 22.55, Touch), Rests = Ease(T, Touch, Touch + .9), Tired = 1. - .65 * Ease(T, 21.2, 24.);
             const double Go = Ease(T, 21.05, 21.8), One = Ease(T, 21., 21.42), Two = Ease(T, 21.38, 21.8);
             // The skiff has turned round, so the creature lies to its left.
-            Hero.Feet = Aboard(-4., 6. - 32. * Go, Skiff::Floor);
+            const double Stride = 32. + Nearer;
+            Hero.Feet = Aboard(-4., 6. - Stride * Go, Skiff::Floor);
             Hero.Heading = 82.;
             Hero.Gather = .9;
-            Hero.Rear = V(-3., 32. * (Two - Go), 9. * FMath::Square(sin(UE_DOUBLE_PI * Two)));
-            Hero.Lead = V(3., 32. * (One - Go), 9. * FMath::Square(sin(UE_DOUBLE_PI * One)));
+            Hero.Rear = V(-3., Stride * (Two - Go), 9. * FMath::Square(sin(UE_DOUBLE_PI * Two)));
+            Hero.Lead = V(3., Stride * (One - Go), 9. * FMath::Square(sin(UE_DOUBLE_PI * One)));
             Hero.Reach = Hand;
             // It settles into the wet skin, and strokes it.
             Hero.Palm = Palm + V(-15. * Swell(T, Touch + 1.3, Touch + 2.5, Wide + 1.2, Wide + 2.6) - 2. * sin(T * 1.1) * Rests, 0., 1.6 * sin(T * .9));
@@ -692,7 +703,7 @@ struct Landed final : Film
                 Out.Cut = 8;
                 const double S = Ease(T, Calm, Wide + .5);
                 Cam.Eye = V(445. - 50. * S, -400. + 40. * S, 240. - 14. * S + Sway * .3);
-                Cam.Target = V(132., 110., 146.);
+                Cam.Target = V(132., 110., 146. + Taller);
                 Cam.View = 58.;
                 Cam.Stop = 4.5;
             }
@@ -726,7 +737,7 @@ struct Landed final : Film
         // The head follows it, and the rod and the shoulders turn that way too.
         if (!Away)
         {
-            const V Head = Hero.Feet + Hero.Facing().RotateVector(Hero.Weight + V(0., 0., 165.));
+            const V Head = Hero.Feet + Hero.Facing().RotateVector(Hero.Weight + V(0., 0., 165. + Taller));
             const V It = Dawn ? FMath::Lerp(Way(T, -70. * Scale).GetLocation(), Hero.Palm + V(40., 30., -10.), Ease(T, 21.6, 22.3) * (1. - .8 * Ease(T, Wide + .6, Wide + 1.6))) : Way(T, -130. * Scale).GetLocation();
             const V D = Hero.Facing().UnrotateVector(It - Head);
             const double Turn = FMath::RadiansToDegrees(atan2(-D.X, D.Y)), Dip = FMath::RadiansToDegrees(atan2(-D.Z, D.Size2D()));

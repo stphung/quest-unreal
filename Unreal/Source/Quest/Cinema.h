@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Debug.h"
-#include "MeadowMesh.h"
+#include "Physique.h"
 
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
@@ -118,6 +118,9 @@ struct Set
         Spray,  // Thrown water on cards that face the camera.
         Heaven  // The inside of a dome with clouds.
     };
+    // Whoever the player's hero is. Marks for the head, the shoulders and the
+    // hands come from these measures and never from one certain hero.
+    const Meadow::Physique *Body = nullptr;
     // Places are measured from the middle of the set.
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
     // Only for a part that was painted as a vision, a trail, a flame, water or a sky.
