@@ -27,7 +27,12 @@ with source.open(encoding="utf-8") as rows:
         if name in joints:
             raise ValueError(f"Duplicate bone {name} in {row['mesh']}")
         joints[name] = row["parent"].casefold(), tuple(float(row[k]) for k in "xyz")
-exports = {path.stem for path in sculpts.glob("*.fbx")}
+sys.path.insert(0, str(root / "Tools"))
+import build_figures  # noqa: E402
+
+# Scenery has no skeleton to compare.
+scenery = {name for group in build_figures.SCENERY for name in build_figures.names(root / "Tools", group)}
+exports = {path.stem for path in sculpts.glob("*.fbx")} - scenery
 if set(reference) != exports:
     raise ValueError(f"Missing or stale imports {sorted(exports ^ set(reference))}")
 
