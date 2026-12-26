@@ -338,7 +338,7 @@ Sizes assume that the parts from the row above already exist.
 - **When a film starts.** Go by the level of the hero, not by the honor. The honors belong to the account, so a second hero wouldn't get any film. Tell the moment of the new level each time the level rises, and make sure that I isn't told twice when honor and level arrive together.
 - **A second hero.** Their first Ascension plays film I in full, not the short form.
 - **Full films.** II to X are no longer `Passing`. They wait for the player and can be skipped like I.
-- **Watching again.** Each film brings its own level with it. Today the film reads the level from what the hero wears, so a hero at X would see ten feathers in film I. Set the crest and the marks on the set from the film.
+- **Watching again.** Each film brings its own level with it. Today the film for the later Ascensions reads the level from what the hero wears, so a hero at X who watches III again would see ten feathers. Set the crest and the marks on the set from the film.
 - **Saves.** From reading `moments.rs` and `Playbill.cpp`: the list of films to watch again is worked out from the honors in the save, and which films were already told is kept only while the game runs. So no save has to change. Prove it with tests: an old account at V gets I to V in the list and no film on loading, a second hero gets film I, and the frame has no `NextAscension` left in any tool or test.
 - **One set, many short files.** Put lake, sky, marks, wings and rope in one shared file. Each film is then a file of its own, as the guide asks. Let the shared file take the level and set up everything that stays.
 - **Sound.** One tune for all ten, the horn phrase from I. Each film adds one voice. X has all of them, then ends on the single one.
