@@ -136,15 +136,18 @@ def build_library(target, log):
     cargo = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
     # Rust records source paths for its error messages. Players need not see this computer's.
     flags = [f"--remap-path-prefix={cargo}=cargo", f"--remap-path-prefix={REPO}=quest"]
+    compiler = {}
     if target is MAC:
         flags.append(f"-Clink-arg=-Wl,-install_name,@rpath/{target.library}")
     else:
         # Unreal ships its own copy of the C runtime. Leave this library independent of it.
         flags.append("-Ctarget-feature=+crt-static")
+        # Some of Quest's crates hold C, which records its paths too. Visual Studio's compiler reads CL.
+        compiler["CL"] = f'"/d1trimfile:{cargo}"'
     run("Building the Rust library", [
         "cargo", "build", "--release", "--locked", "--manifest-path", bridge.CRATE / "Cargo.toml",
         "--target-dir", bridge.CRATE / "target/package", "--target", target.triple], log,
-        CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), MACOSX_DEPLOYMENT_TARGET=MACOS)
+        CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), MACOSX_DEPLOYMENT_TARGET=MACOS, **compiler)
     return library_path(target)
 
 
@@ -362,7 +365,7 @@ def check_contents(game, logs, target, app=0):
             raise Problem(f"{path.relative_to(game)} must not ship")
     # Unreal lists what it put in its archive, which can't be searched directly.
     archived = {line.split("\t")[0] for line in
-                (logs / f"Manifest_UFSFiles_{target.name}.txt").read_text(encoding="utf-8-sig").splitlines()}
+                (logs / f"Manifest_UFSFiles_{target.platform}.txt").read_text(encoding="utf-8-sig").splitlines()}
     for name in archived:
         if name.startswith("Quest/") and set(name.lower().split("/")) & set(PRIVATE):
             raise Problem(f"{name} must not ship")

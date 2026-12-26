@@ -103,7 +103,7 @@ class ContentTests(Folder):
 
     def manifest(self, names):
         for machine in (release.MAC, release.WINDOWS):
-            self.write(f"logs/Manifest_UFSFiles_{machine.name}.txt",
+            self.write(f"logs/Manifest_UFSFiles_{machine.platform}.txt",
                        "\n".join(name + "\t2026-12-24T00:00:00Z" for name in names).encode())
 
     def game(self, machine):
@@ -122,6 +122,15 @@ class ContentTests(Folder):
             with self.subTest(machine.name):
                 release.shutil.rmtree(self.root / "game", ignore_errors=True)
                 self.assertIn("all 1 models", release.check_contents(*self.game(machine)))
+
+    def test_the_windows_library_hides_the_paths_of_its_rust_and_c_sources(self):
+        settings = {}
+        self.patch(release, run=lambda *command, **env: settings.update(env))
+        self.patch(release.os, environ={"CARGO_HOME": "C:/Users/Some One/.cargo"})
+        release.build_library(release.WINDOWS, None)
+        cargo = release.Path("C:/Users/Some One/.cargo")
+        self.assertIn(f"--remap-path-prefix={cargo}=cargo", settings["CARGO_ENCODED_RUSTFLAGS"].split("\x1f"))
+        self.assertEqual(settings["CL"], f'"/d1trimfile:{cargo}"')
 
     def test_a_missing_library_or_windows_runtime_fails(self):
         for machine, name in ((release.MAC, "libquest_bridge.dylib"), (release.WINDOWS, "vcruntime140.dll")):

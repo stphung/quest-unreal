@@ -5,7 +5,7 @@ A release is a game that opens by itself, with no Unreal Editor, no source check
 | | Mac | Windows |
 | --- | --- | --- |
 | Game rules and saves | Tested on every push | [Passed on December 24, 2026](https://github.com/stphung/quest-unreal/actions/runs/51694041439). Only the [release workflow](../.github/workflows/release.yml) tests them, so run it again before a release |
-| Packaged game | Built, played and resumed on an Apple silicon Mac | **Never built yet.** It needs a Windows PC with Unreal 5.9 |
+| Packaged game | Built, played and resumed on an Apple silicon Mac | Built, played and resumed on the Windows PC that built it. Not tried on a PC without the developer tools |
 | Signature | Ad hoc. Steam needs a notarized app, which needs an Apple Developer ID | Unsigned |
 
 **Working on Steam?** [Issue #22](https://github.com/stphung/quest-unreal/issues/22) lists what must be proved again before the first upload. [Issue #6](https://github.com/stphung/quest-unreal/issues/6) tracks what is left, including clean computers and the save transfer. [Issue #10](https://github.com/stphung/quest-unreal/issues/10) holds the full checklist before anyone is invited.

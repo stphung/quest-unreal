@@ -40,7 +40,7 @@
 ## Releases
 
 - To make a release, commit, close the editor and run `python3 -B Unreal/Tools/release.py build` on the target platform. Add `--edition release` for Quest instead of Quest Playtest. To test the bridge on Mac and Windows without packaging, run `gh workflow run release.yml`.
-- These builds exist for Steam. When Steam work starts, open [the Steam integration issue](https://github.com/stphung/quest-unreal/issues/22) and prove the builds again on both platforms before adding to them. Earlier passes do not cover a new revision, and the packaged Windows game has never been built.
+- These builds exist for Steam. When Steam work starts, open [the Steam integration issue](https://github.com/stphung/quest-unreal/issues/22) and prove the builds again on both platforms before adding to them. Earlier passes do not cover a new revision, and the packaged Windows game has only run on the PC that built it.
 - Follow [the release guide](Unreal/RELEASING.md). Make a release, start [its workflow](.github/workflows/release.yml) or upload to Steam only when the user asks. Keep releases out of every push, pull request, hook and schedule.
 - Run `python3 -B Unreal/Tools/release.py build` after a change to [Standalone.cpp](Unreal/Source/Quest/Standalone.cpp), `Quest.Build.cs`, `Quest.Target.cs`, `Unreal/Build` or the packaging settings in `Unreal/Config`. `make check-engine` runs only the editor, so it cannot see a broken package.
 - Keep packaging settings in `Unreal/Config/Mac`, `Unreal/Config/Windows` and `DefaultGame.ini`. An edit to `DefaultEngine.ini` or `Quest.uproject` imports every model again.

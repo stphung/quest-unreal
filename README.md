@@ -90,7 +90,7 @@ python3 -B Unreal/Tools/release.py build --edition release   # Quest
 
 The finished game is in a new folder under `Unreal/Saved/Releases`. The command checks it and says whether it passed. To test the rules, saves and players' library on Mac and Windows without packaging, run `gh workflow run release.yml`. Nothing makes a release on its own.
 
-The Mac game works on the Mac that built it. **The packaged Windows game has never been built**, and nothing has been through Steam. [Steam integration](https://github.com/stphung/quest-unreal/issues/22) must prove both platforms again. [The release guide](Unreal/RELEASING.md) covers Windows setup, signing and the Steam upload.
+Each packaged game has only run on the computer that built it, and nothing has been through Steam. [Steam integration](https://github.com/stphung/quest-unreal/issues/22) must prove both platforms again. [The release guide](Unreal/RELEASING.md) covers Windows setup, signing and the Steam upload.
 
 ## Working across the two repositories
 
