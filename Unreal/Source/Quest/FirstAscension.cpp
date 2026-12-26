@@ -20,14 +20,14 @@ V Round(double A) { return V(cos(A), sin(A), 0.); }
 
 // A flight feather. A curved quill, a light vane on the windward side
 // and a darker, broader one behind. The barbs separate near the tip.
-void Feather(Mesh &M, V Root, V End, V Front, double Half, double Bow, int Seed, double Shine, bool Fine)
+void Feather(Mesh &M, V Root, V End, V Front, double Half, double Bow, int Seed, double Shine, bool Fine, bool Sunlit = false)
 {
     const V Way = (End - Root).GetSafeNormal(), Edge = (Front ^ Way).GetSafeNormal();
     const V Out = Way ^ Edge;
     const int Rows = Fine ? 39 : 17;
     const double Tilt = .18 * sin(Seed * 1.73);
-    const Finish Ink(0x10213d, .65, .23, .13), Blue(0x217891, .58, .29, .26),
-        Pearl(0xa0e7df, .48, .28, .46 * Shine), Gilt(0xffca71, .41, .46, .87 * Shine);
+    const Finish Ink(Sunlit ? 0x38224f : 0x10213d, .65, .23, .13), Blue(Sunlit ? 0xb6583b : 0x217891, .58, .29, .26),
+        Pearl(Sunlit ? 0xffbe64 : 0xa0e7df, .48, .28, .46 * Shine), Gilt(Sunlit ? 0xfff4bf : 0xffca71, .41, .46, .87 * Shine);
     auto Spine = [&](double T) {
         return FMath::Lerp(Root, End, T) + (Edge * Bow + Out * (Half * .64)) * sin(Pi * T);
     };
@@ -96,11 +96,28 @@ struct Wing
 
     // Long fingers at the ends, a shorter fan by the body and three
     // overlapping rows of coverts along the leading edge.
-    void Make(int Sign, int Row)
+    void Make(int Sign, int Row, int Rank)
     {
         Side = Sign;
         Bank = Row;
         const V Y = Across * Sign;
+        if (Row >= 4)
+        {
+            // Each purchase adds another gold primary to the high fan.
+            // Only the last ascent has a third, downward-sweeping pair.
+            const bool High = Row == 4;
+            for (int I = 0; I < Rank; ++I)
+            {
+                const double U = I / 9., Bend = sin(Pi * U);
+                const V Root = Y * (27. + 75. * U) - East * (15. + 22. * U) + Up * (20. + 26. * U);
+                const V Tip = Y * (144. + 267. * U + 33. * Bend) - East * (66. + 74. * Bend) +
+                    Up * (12. + 183. * U - 42. * Bend + 9. * sin(I * 2.));
+                Feather(Plumes, Root, Tip, East, 24. - 4. * U, -Sign * (17. + 17. * U), I, 1.46, true, High);
+                Feather(Plumes, Root + East * 9., FMath::Lerp(Root, Tip, .62) + East * 13., East,
+                        17., -Sign * 13., I + 11, 1.14, false, High);
+            }
+            return;
+        }
         const int Count = Row == 0 ? 16 : 12 + Row * 6;
         for (int I = 0; I < Count; ++I)
         {
@@ -125,7 +142,9 @@ struct Ascension final : Film
     int Level = 1;
     FString TitleText;
     Mesh Sky{false}, Shore{false}, Lake{false}, Stars{false}, Reeds{false}, Quill{false};
-    Wing Wings[8];
+    Wing Wings[12];
+    int WingParts() const { return Last() ? 12 : Short ? 10 : 8; }
+    double Doublings = 0.;
     UProceduralMeshComponent *Loose = nullptr, *Drops = nullptr, *Spray = nullptr, *Lines = nullptr;
     UMaterialInstanceDynamic *Light = nullptr;
     UPointLightComponent *Seed = nullptr, *Pinions[2] = {};
@@ -148,6 +167,8 @@ struct Ascension final : Film
     {
         Worn = Part.Now;
         Level = Short ? FMath::Clamp(Worn.Ascension, 1, 10) : 1;
+        // One unit of span per doubling, including fractional doublings.
+        Doublings = Short ? FMath::Log2(FMath::Max(1., Part.AscensionMultiplier)) : 0.;
         Worn.Ascension = Level;
         Before = Worn;
         Before.Ascension = Level - 1;
@@ -278,12 +299,12 @@ struct Ascension final : Film
                 Steps.Add(T);
             Previous = H;
         }
-        ParallelFor(12, [&](int I) {
+        ParallelFor(4 + WingParts(), [&](int I) {
             if (I == 0) Music();
             else if (I == 1) Horizon();
             else if (I == 2) Water();
             else if (I == 3) Feather(Quill, -Up * 21., Up * 22., East, 6.3, 3., 4, 1.9, true);
-            else Wings[I - 4].Make(I < 8 ? -1 : 1, I % 4);
+            else Wings[I - 4].Make(I % 2 ? 1 : -1, (I - 4) / 2, Level);
         }, EParallelForFlags::Unbalanced);
     }
     void Raise(Set &Stage) override
@@ -296,7 +317,7 @@ struct Ascension final : Film
         Stage.Put(Shore, Paint::Living, false, Here);
         Stage.Put(Reeds, Paint::Living, false, Here);
         Loose = Stage.Put(Quill, Paint::Solid, false, Here);
-        for (auto &W : Wings)
+        for (auto &W : MakeArrayView(Wings, WingParts()))
             W.Part = Stage.Put(W.Plumes, Paint::Solid, false, Here);
         Mesh Empty(false);
         Drops = Stage.Put(Empty, Paint::Glow, false, Here);
@@ -365,7 +386,9 @@ struct Ascension final : Film
         const double After = Recoil(T - 2.84) + Recoil(T - 7.89) + Recoil(T - 16.61);
         H.Gear = T >= Leap ? &Worn : &Before;
         H.Stow = 1.;
-        H.Airborne = Alight(T) * (Short && !Last() ? 156. : Last() ? 488. : 365.);
+        H.Airborne = Alight(T) * (Short ? 122. + 15. * Doublings * Doublings : 365.);
+        if (Last())
+            H.Airborne += 8040. * Swell(T, 10.65, 12.67, 14.01, 15.94);
         H.Feet.Z = H.Airborne;
         const double Air = Swell(T, Leap, 10.61, 15.67, Land);
         const double Leg = Air * (Body.LeadKnee.Z - Body.LeadAnkle.Z);
@@ -478,12 +501,18 @@ struct Ascension final : Film
             Out.Cut = 4;
             const double U = Ease(T, 7.7, 12.9);
             const double A = FMath::Lerp(.44, -.1, U) + (Short ? .1 * sin(Level * 4.) : 0.);
-            const double End = Short && !Last() ? Ease(T, 15.3, 20.1) : 0.;
-            const double Distance = (998. + 382. * U) * (Last() ? 1.15 : 1.) - 733. * End;
-            Cam = {Round(A) * Distance + Up * (104. - 78. * U + 119. * End),
+            const double Distance = (998. + 382. * U) * (Short ? .87 + .043 * Doublings : 1.);
+            const double Follow = FMath::Max(0., H.Airborne - 392.);
+            Cam = {Round(A) * Distance + Up * (104. - 78. * U + Follow),
                    H.Feet + Up * (Eye * .64 + 118. * Swell(T, 7.9, 9.65, 10.01, 10.93)
-                       - 45. * Swell(T, 10.1, 10.9, 11.15, 12.25) + 67. * Ease(T, 11.25, 12.5) - 41. * End)
-                       - Across * (87. * End), 57., 0., 8.};
+                       - 45. * Swell(T, 10.1, 10.9, 11.15, 12.25) + 67. * Ease(T, 11.25, 12.5)), 57., 0., 8.};
+        }
+        else if (Last() && T < Fall)
+        {
+            Out.Cut = 8;
+            const double U = Ease(T, 12.01, 14.81);
+            Cam = {Mark + Round(.49 - .93 * U) * (2090. - 296. * U) + Up * (301. - 441. * U),
+                   H.Feet + Up * (.72 * Eye), 57., 0., 9.};
         }
         else if (T < Fall)
         {
@@ -495,7 +524,7 @@ struct Ascension final : Film
         {
             Out.Cut = 6;
             const double U = Ease(T, Fall, Land);
-            Cam = {V(1330. - 201. * U, 355. + 235. * U, 143. - 89. * U),
+            Cam = {V(1330. - 201. * U, 355. + 235. * U, 143. - 89. * U + FMath::Max(0., H.Airborne - 405.)),
                    H.Feet + V(-24., 0., Eye * .83 + 85. - 67. * U), 57., 0., 6.};
         }
         else
@@ -553,20 +582,30 @@ struct Ascension final : Film
         const double Full = Swell(T, Unfurl, 9.33, 16.29, 17.84);
         const V Root = H.Feet + H.Sway + V(Body.Cape.Y - 42. * Body.Reach + 49. * H.Kneel, 0.,
                                             Body.Cape.Z - 34. * Body.Reach - 70. * H.Kneel);
-        for (auto &W : Wings)
+        for (auto &W : MakeArrayView(Wings, WingParts()))
         {
             const double S = W.Side;
-            const double D = T - (3 - W.Bank) * .061 - S * .054 * Full;
+            const double D = T - (3 - FMath::Min(W.Bank, 3)) * .061 - S * .054 * Full;
             const double Open = Swell(D, Unfurl, 9.13, 16.14, 17.75);
             const double Beat = Stroke(D);
             const double Brake = Swell(D, 14.27, 15.74, 16.13, 16.93);
             const double Lift = Swell(D, 9.04, 9.87, 9.88, 10.58);
             const double Roll = 8. * S * Swell(D, 11.13, 12.5, 13.07, 14.99);
-            const double Pitch = 26. * Lift - 42. * Beat + 17. * Brake + 5. * sin(D * 2.3 + S * .36) + Roll;
-            const double Fold = 68. * (1. - Open) + 9. * Beat + 6. * sin(D * 1.45);
+            const double Fan = Swell(D, 10.16, 11.91, 14.37, 16.12);
+            double Pitch = 26. * Lift - 42. * Beat + 17. * Brake + 5. * sin(D * 2.3 + S * .36) + Roll;
+            double Fold = 68. * (1. - Open) + 9. * Beat + 6. * sin(D * 1.45);
+            double Scale = Open * (Short ? .65 + .09 * Doublings : 1.);
+            V Joint = Root + Across * (S * Body.GuardArm.X * .58);
+            if (W.Bank >= 4)
+            {
+                const bool High = W.Bank == 4;
+                Pitch = .46 * Pitch + (High ? 23. + 19. * Fan : -36. - 28. * Fan);
+                Fold += 11. + 6. * sin(3. * T);
+                Joint -= East * 39.;
+                Scale *= High ? .77 + .22 * Fan : .88 * Fan;
+            }
             const FQuat Turn = FQuat(Up, S * FMath::DegreesToRadians(Fold)) * FQuat(East, S * FMath::DegreesToRadians(Pitch));
-            const double Scale = FMath::Max(.0001, Open) * (Last() ? 1.18 : 1.);
-            W.Part->SetWorldTransform(FTransform(Turn, District + Root + Across * (S * Body.GuardArm.X * .58), V(Scale)));
+            W.Part->SetWorldTransform(FTransform(Turn, District + Joint, V(FMath::Max(.0001, Scale))));
             W.Part->SetVisibility(Scale > .001);
             if (W.Bank == 1)
             {
@@ -581,6 +620,31 @@ struct Ascension final : Film
         // Each breaks into a fine trail where the air turns them outwards.
         if (Last())
         {
+            // Beyond the peaks the veils curl into a wreath. The two
+            // rims undulate at different depths as the camera crosses.
+            const double Crown = Swell(T, 11.04, 12.48, 14.08, 15.57);
+            if (Crown > 0.)
+            {
+                const V Center = H.Feet + Up * (Body.Ribs.Z + 3.) - East * 620.;
+                for (int I = 0; I < 340; ++I)
+                {
+                    const double A = Tau * I / 340., Wave = sin(7. * A - 2.2 * T) + .4 * sin(17. * A + 3. * T);
+                    const V N = Across * cos(A) + Up * sin(A), Along = East ^ N;
+                    const V P = Center + Across * (cos(A) * 418.) + N * (535. + 43. * Wave + 420. * (1. - Crown))
+                        + East * (169. * sin(3. * A - T));
+                    const double Ray = .48 + .32 * sin(39. * A + 1.6 * T) + .18 * cos(91. * A + Wave);
+                    const V Brush = N * (214. + 157. * Ray) + Along * (84. + 46. * Wave);
+                    Glow.Glow(P, Along * 88., Brush, Finish(0x45edc9, 1., 0., .14 * Ray * Crown));
+                    Glow.Glow(P + Brush * .65, Along * 106., Brush, Finish(0xb276ff, 1., 0., .11 * Ray * Crown));
+                    Glow.Glow(P - Brush * .31, Along * 68., Brush * .28, Finish(0xbfffee, 1., 0., .14 * Ray * Crown));
+                    if (I % 34 == 0)
+                    {
+                        Point(P, 67., 0xffc16b, .67 * Crown);
+                        Point(P, 17., 0xffebbc, 2.7 * Crown);
+                        Glow.Glow(P, Along * 6., N * 116., Finish(0xffda83, 1., 0., 1.3 * Crown));
+                    }
+                }
+            }
             for (int I = 0; I < 10; ++I)
             {
                 const double Age = T - 9.37 - (I % 5) * .23 - .16 * sin(I * 4.82);

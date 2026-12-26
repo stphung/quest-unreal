@@ -94,9 +94,19 @@ void AscensionScore(TArray<int16> &Out, double Seconds, int Level, double Beat, 
     if (Level == 10)
     {
         constexpr int Stars[] = {71, 78, 82, 85, 90};
+        const double Crest = FMath::Lerp(Beat, Land, .355);
+        S.Wind(Beat + .3, Crest + .46, 160., 3200., [&](double T) {
+            return .16 * Swell(T, Beat + .3, Crest - .17, Crest, Crest + .46);
+        }, 0., .78, 91);
+        S.Drum(Crest, .39, 34.);
+        for (int N : {47, 54, 66, 71})
+            S.Choir(Key + N, {Crest - .24, Land - .92, .071, .57 * sin(N), .32, .69, .98});
         for (int I = 0; I < 5; ++I)
             for (int Side : {-1, 1})
+            {
                 S.Bell(Key + Stars[I], Beat - .28 + .16 * I + Side * .034, .033, Side * .63, 2.5);
+                S.Harp(Key + Stars[I], Crest + .081 * I + Side * .024, .043, Side * .72);
+            }
     }
     S.Bell(Key + 83, Beat + .13, .071, .22, 3.61);
     const double Sweep = FMath::Lerp(Beat, Land, .45);
