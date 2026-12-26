@@ -178,7 +178,7 @@ struct Landed final : Film
             // The sea is pushed up before it breaks.
             const double D = FMath::Square(X - Span) + FMath::Square(Y - 130.);
             R.Lift += 330. * Swell(Now, 9.95, 10.42, 10.45, 11.3) * exp(-D / FMath::Square(520.));
-            Ring(Span, 130., 10.4, 90.);
+            Ring(Span - 150., 130., 10.08, 90.);
             Ring(-Span, 0., 13.45, 190.);
         }
         if (Spine.Num())
@@ -290,8 +290,8 @@ struct Landed final : Film
             Add(V(-300., 50., 26.), V(-90., 210., 370.), At + .05, At + .3, 80., 190., 32., 1.2, 110);
         }
         // The leap out of the sea, and the fall back into it.
-        Add(V(Span + 60., 130., 0.), V(-260., 0., 1500.), 10.38, 11.15, 330., 420., 190., 2.4, 420);
-        Add(V(Span + 60., 130., 0.), V(-160., 0., 760.), 10.38, 11.7, 430., 700., 150., 2., 420);
+        Add(V(Span + 60., 130., 0.), V(-260., 0., 1500.), 10.24, 11.05, 330., 420., 190., 2.4, 420);
+        Add(V(Span + 60., 130., 0.), V(-200., 0., 800.), 10.12, 11.6, 430., 760., 150., 2., 520);
         Add(V(-Span - 40., 20., 0.), V(260., 0., 1750.), 13.42, 14.2, 280., 520., 230., 2.6, 520);
         Add(V(-Span - 40., 20., 0.), V(200., 0., 900.), 13.42, 14.8, 480., 1000., 180., 2.2, 560);
 
@@ -479,7 +479,7 @@ struct Landed final : Film
             Hero.Lean = -15.;
             Hero.Nod = -34.;
             Hero.Slack = 160.;
-            Cam.Eye = Aboard(-255., 74. - 20. * S, 62.) + V(0., 0., Sway * .4);
+            Cam.Eye = Aboard(-262., 46. - 12. * S, 92.) + V(0., 0., Sway * .4);
             Cam.Target = Aboard(60., -8., 262. + 60. * S);
             Cam.View = 76.;
             Cam.Focus = 900.;
@@ -702,7 +702,7 @@ struct Landed final : Film
     void Shed(Mesh &M, double Now, V Eye, FLinearColor Light) const
     {
         FRandomStream Pick(4242);
-        for (int I = 0; I < 2600; ++I)
+        for (int I = 0; I < 6800; ++I)
         {
             const double Born = Pick.FRandRange(10.4f, 15.2f), A = Scale * Pick.FRandRange(-135.f, 205.f), Round = Pick.FRandRange(-1.3f, 1.3f), Late = Pick.FRand();
             const V Wild(Pick.FRandRange(-1.f, 1.f), Pick.FRandRange(-1.f, 1.f), Pick.FRandRange(-1.f, .6f));
@@ -714,14 +714,14 @@ struct Landed final : Film
             const V Start = F.TransformPosition(V(Girth * sin(Round), 0., -Girth * .8 * cos(Round)));
             if (Start.Z < 0.)
                 continue;
-            const V Speed = (Leap(Born + .02, A).GetLocation() - F.GetLocation()) / .02 * .55 + Wild * 110.;
+            const V Speed = (Leap(Born + .02, A).GetLocation() - F.GetLocation()) / .02 * .55 + Wild * 150.;
             const V P = Start + Speed * Age - Up * (490.5 * Age * Age), Going = Speed - Up * (981. * Age);
             if (P.Z < -40.)
                 continue;
             const V Sight = (P - Eye).GetSafeNormal();
             const V Long = V::VectorPlaneProject(Going, Sight).GetSafeNormal();
-            const double U = Age / Life, Size = (7. + 27. * U) * (.5 + 1. * Late * Late), Clear = Slide(90., 420., (P - Eye).Size());
-            M.Puff(P, (Long ^ Sight) * Size, Long * (Size * 1.7), Light * float(.8 + .4 * Late), float((1. - U * U) * .85 * Clear), float(Late * 9.));
+            const double U = Age / Life, Size = (2.6 + 9. * U) * (.6 + .6 * Late * Late), Clear = Slide(90., 420., (P - Eye).Size());
+            M.Puff(P, (Long ^ Sight) * Size, Long * (Size * 3.4), Light * float(.8 + .4 * Late), float((1. - U * U) * .85 * Clear), float(Late * 9.));
         }
     }
 };
