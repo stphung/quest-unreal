@@ -108,6 +108,7 @@ struct Spout
     double Size, Life;       // Of a drop at the end, and how long it is seen.
     int Count, Seed;
     double Fine = .4;        // How much of it is mist.
+    double Thick = 1.;       // Less than one is only drops, with nothing between them.
     double Hollow = 0.;      // From zero for a jet to one for a ring.
 };
 void Throw(Spume &M, const Spout &S, double T, V Eye, FLinearColor Light);

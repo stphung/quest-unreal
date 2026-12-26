@@ -374,7 +374,7 @@ void Throw(Spume &M, const Spout &S, double T, V Eye, FLinearColor Light)
         const double Stretch = Mist ? 1. : 1.1 + .9 * FMath::Min(1., Pace / 1100.);
         // Do not fill the picture when some of it passes the lens.
         const double Clear = FMath::SmoothStep(150., 600., (P - Eye).Size());
-        const float Left = float(FMath::Min(1., Age * (Mist ? 5. : 12.)) * (1. - U * U) * (Mist ? .5 * (1. - .5 * U) : 1.) * Clear);
+        const float Left = float(FMath::Min(1., Age * (Mist ? 5. : 12.)) * (1. - U * U) * (Mist ? .5 * (1. - .5 * U) : 1.) * S.Thick * Clear);
         if (Left > .02f)
             M.Card(Mist ? Spume::EKind::Mist : Spume::EKind::Drops, P, (Long ^ Sight) * Grow, Long * (Grow * Stretch), Light * float(.8 + .3 * Late), Left, Late);
     }

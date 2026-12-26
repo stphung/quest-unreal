@@ -17,7 +17,7 @@ void StormScore(TArray<int16> &Out, double Seconds, const StormCues &Cue)
     S.Wind(0., Cue.Calm + .5, 480., 1500., [&](double T) { return .05 * FMath::Square(.5 + .5 * sin(T * .74 + .4)) * Raging(T); }, .2, .4, 4);
     S.Wind(0., Cue.Calm + .5, 2600., 9000., [&](double T) { return .062 * Raging(T); }, 0., .06, 5);
     // The sea against the planks.
-    for (double At : {.6, 1.5, 2.6, 3.5, 5.15, 6.6, 16.5, 17.7, 19.1})
+    for (double At : {.6, 2.55, 3.5, 5.15, 6.6, 16.5, 17.7, 19.1})
         S.Wind(At - .1, At + 1.6, 220., 2600., [&](double T) { return .17 * Swell(T, At - .1, At + .12, At + .2, At + 1.5); }, .3 * sin(At * 5.), .25, int(At * 10.) + 30);
     // Thunder follows each stroke, later when it is farther away.
     for (int I = 0; I < Cue.Bolts.Num(); ++I)

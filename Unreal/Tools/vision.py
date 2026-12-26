@@ -151,12 +151,12 @@ sea = g.custom("Water", (tools / "sea.ush").read_text(), 3, {
     "Sun": vector(g, "Sun", (0., -1., .3, 0.)), "Light": vector(g, "Light", (.4, .5, .6, 1.)),
     "Deep": vector(g, "Deep", (.004, .017, .024, 1.)), "Glass": vector(g, "Glass", (.05, .42, .40, 1.)),
     "Below": vector(g, "Below", (.18, .75, 1., 1.)), "Rain": g.scalar("Rain", 0.), "Chop": g.scalar("Chop", 1.)},
-    (("Base", 3), ("Rough", 1), ("Normal", 3)))
+    (("Base", 3), ("Rough", 1), ("Normal", 3), ("Gloss", 1)))
 g.out(sea, "EMISSIVE_COLOR", "return")
 g.out(sea, "BASE_COLOR", "Base")
 g.out(sea, "ROUGHNESS", "Rough")
 g.out(sea, "NORMAL", "Normal")
-g.out(g.node(ue.MaterialExpressionConstant, r=.27), "SPECULAR")
+g.out(sea, "SPECULAR", "Gloss")
 assert catalog.save_loaded_asset(mat, False)
 
 mat = material("M_Hide", ue.BlendMode.BLEND_OPAQUE, False)

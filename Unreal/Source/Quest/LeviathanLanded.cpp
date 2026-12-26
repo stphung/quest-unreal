@@ -27,7 +27,7 @@ constexpr double Scale = 7.;
 constexpr double Span = 1950., Peak = 1290., Over = 12.5, Pace = 1222.;
 
 // Where the hand comes to rest on its brow.
-const V Palm(30., 157., 112.);
+const V Palm(30., 161., 112.);
 
 // From zero at A to one at B, whichever of them is larger.
 double Slide(double A, double B, double X)
@@ -40,7 +40,7 @@ struct Flash
     double At, Power, Yaw, Seen; // Seen is one when the stroke itself is in the picture.
 };
 constexpr Flash Flashes[] = {{.75, .55, 118., 1.}, {2.75, 1., 62., 1.}, {6.1, .85, 40., 0.}, {9.55, .35, 200., 0.},
-                             {10.5, 1.05, 70., 1.}, {12.0, .5, 112., 0.}, {12.95, .8, 5., 1.}, {14.75, .8, 205., 1.}, {17.2, 1., 158., 1.}, {18.12, .7, 118., 0.}};
+                             {10.5, 1.05, 70., 1.}, {12.0, .5, 112., 0.}, {12.95, .8, 5., 1.}, {14.75, .8, 205., 1.}, {17.2, 1., 158., 1.}, {18.12, .7, 118., 0.}, {15.42, .85, 212., 0.}};
 
 double Glare(const Flash &F, double T)
 {
@@ -388,18 +388,20 @@ struct Landed final : Film
             Spouts.Add({From, Speed, At, Until, Wide, Wild, Size, Life, Count, 100 + Spouts.Num() * 37});
             // Where the bow is by then.
             Spouts.Last().From = Craft(At).TransformPosition(At < Haul ? From : V(-From.X, -From.Y, From.Z));
-            Spouts.Last().Fine = .22;
+            Spouts.Last().Fine = 0.;
+            Spouts.Last().Thick = .55;
         };
         // The bow hits a sea now and then.
-        for (double At : {1.5, 3.5, 5.15, 6.6, 8.6})
+        for (double At : {2.55, 3.5, 5.15, 6.6, 8.6})
         {
-            Add(V(300., -30., 26.), V(120., -190., 430.), At, At + .3, 70., 190., 30., 1.2, 230);
-            Add(V(280., 60., 26.), V(60., 230., 380.), At + .04, At + .34, 60., 180., 28., 1.2, 190);
+            // A thin sheet to each side, and the drops that it comes apart into.
+            Add(V(300., -40., 14.), V(90., -270., 330.), At, At + .4, 60., 210., 40., 1., 110);
+            Add(V(280., 60., 14.), V(60., 280., 300.), At + .04, At + .42, 50., 210., 38., 1., 90);
         }
         for (double At : {16.5, 17.7})
         {
-            Add(V(-300., -40., 26.), V(-90., -210., 390.), At, At + .3, 70., 190., 30., 1.2, 200);
-            Add(V(-300., 50., 26.), V(-90., 210., 370.), At + .05, At + .3, 70., 190., 30., 1.2, 180);
+            Add(V(-300., -40., 26.), V(-50., -250., At < 17. ? 330. : 210.), At, At + .3, 60., 150., 24., 1., 130);
+            Add(V(-300., 50., 26.), V(-50., 250., At < 17. ? 310. : 190.), At + .05, At + .3, 60., 150., 24., 1., 110);
         }
         // The leap out of the sea, and the fall back into it. The water stands
         // up in walls that tear, and what they are torn into flies on.
@@ -409,7 +411,7 @@ struct Landed final : Film
             Spouts.Add({From, Way * .8 + Up * (Rise * 1.25), At + .06, Until + .3, Width * 1.2, Out * 1.5, 250., 1.9, Veils, 950 + Spouts.Num() * 37, 1., .4});
         };
         const V Rises(Span, Out0, -130.), Sinks(-Span, In0, -130.);
-        Ringed(Rises, V(-420., 0., 0.), Up0 - .04, Up0 + .42, 300., 260., 1350., 460, 80);
+        Ringed(Rises, V(-420., 0., 0.), Up0 - .04, Up0 + .42, 400., 300., 980., 460, 80);
         Ringed(Rises, V(-250., 0., 0.), Up0 + .3, Up1, 390., 430., 860., 460, 90);
         Ringed(Sinks, V(-260., 0., 0.), Down0 - .02, Down0 + .45, 300., 380., 1050., 420, 70);
         Ringed(Sinks, V(-160., 0., 0.), Down0 + .3, Down0 + .9, 420., 560., 1480., 620, 130);
@@ -439,6 +441,8 @@ struct Landed final : Film
         SkySkin = Stage.Skin(Sky);
         MistSkin = Stage.Skin(Mist);
         StrokeSkin = Stage.Skin(Stroke);
+        // All of a stroke is there at once.
+        StrokeSkin->SetScalarParameterValue(TEXT("Reach"), 1000.f);
         for (auto *Part : {Mist, Rain, Halo, Stroke})
             Part->SetVisibleInRayTracing(false);
         Beast = Stage.Beast(TEXT("/Game/Legends/StormLeviathan.StormLeviathan"));
@@ -499,7 +503,7 @@ struct Landed final : Film
         Light.Air = Dawn ? FLinearColor(.62f, .42f, .33f) : FLinearColor(.055f, .08f, .1f) * float(1. + 1.5 * Power);
         Light.Veil = Dawn ? 3000. : 900.;
         Light.Density = Dawn ? .05 : .13;
-        Light.Haze = Dawn ? .5 : .82;
+        Light.Haze = Dawn ? .5 : .97;
         Light.Face = Dawn ? .5 : .35;
         Light.Rim = Dawn ? 2.6 : 2.2 + 4. * Power;
         Light.RimTint = Dawn ? FLinearColor(1.f, .66f, .4f) : FLinearColor(.55f, .78f, 1.f);
@@ -657,14 +661,15 @@ struct Landed final : Film
             // Out of breath, one step to the side, and the hand stops once on its way.
             const double Hand = .62 * Ease(T, 21.75, 22.4) + .38 * Ease(T, 22.55, Touch), Rests = Ease(T, Touch, Touch + .9), Tired = 1. - .65 * Ease(T, 21.2, 24.);
             const double Go = Ease(T, 21.05, 21.8), One = Ease(T, 21., 21.42), Two = Ease(T, 21.38, 21.8);
-            Hero.Feet = Aboard(-4., 6. + 38. * Go, Skiff::Floor);
+            // The skiff has turned round, so the creature lies to its left.
+            Hero.Feet = Aboard(-4., 6. - 32. * Go, Skiff::Floor);
             Hero.Heading = 82.;
             Hero.Gather = .9;
-            Hero.Rear = V(-3., 38. * (Two - Go), 9. * FMath::Square(sin(UE_DOUBLE_PI * Two)));
-            Hero.Lead = V(3., 38. * (One - Go), 9. * FMath::Square(sin(UE_DOUBLE_PI * One)));
+            Hero.Rear = V(-3., 32. * (Two - Go), 9. * FMath::Square(sin(UE_DOUBLE_PI * Two)));
+            Hero.Lead = V(3., 32. * (One - Go), 9. * FMath::Square(sin(UE_DOUBLE_PI * One)));
             Hero.Reach = Hand;
             // It settles into the wet skin, and strokes it.
-            Hero.Palm = Palm + V(-9. * Swell(T, Touch + 1.5, Touch + 2.4, Wide + 1.2, Wide + 2.4) - 2. * sin(T * 1.1) * Rests, 0., 1.6 * sin(T * .9));
+            Hero.Palm = Palm + V(-15. * Swell(T, Touch + 1.3, Touch + 2.5, Wide + 1.2, Wide + 2.6) - 2. * sin(T * 1.1) * Rests, 0., 1.6 * sin(T * .9));
             Hero.Weight = V(4. * sin(T * .8), 13. * Hand + 3. * Rests - 5. * Swell(T, 22.2, 22.45, 22.5, 22.8), 0.);
             Hero.Crouch = 4. + 3. * Tired;
             Hero.Lean = 6. * Tired + 3. + 19. * Hand - 4. * Swell(T, 22.2, 22.45, 22.5, 22.8);
@@ -772,7 +777,7 @@ struct Landed final : Film
         SeaSkin->SetScalarParameterValue(TEXT("BreezeSeconds"), Now);
         SeaSkin->SetVectorParameterValue(TEXT("Sun"), FLinearColor(Toward.X, Toward.Y, Toward.Z));
         SeaSkin->SetVectorParameterValue(TEXT("Light"), Dawn ? Sunlight * .22f : Beam * float(.27 + .8 * Power));
-        SeaSkin->SetVectorParameterValue(TEXT("Glass"), Dawn ? FLinearColor(.016f, .036f, .032f) : FLinearColor(.045f, .19f, .155f));
+        SeaSkin->SetVectorParameterValue(TEXT("Glass"), Dawn ? FLinearColor(.006f, .014f, .014f) : FLinearColor(.045f, .19f, .155f));
         // Seen from straight above, the sea shows its own color.
         SeaSkin->SetVectorParameterValue(TEXT("Deep"), Out.Cut == 2 ? FLinearColor(.07f, .155f, .145f) : FLinearColor(.006f, .016f, .018f));
         SeaSkin->SetScalarParameterValue(TEXT("Rain"), Gain);
@@ -811,7 +816,7 @@ struct Landed final : Film
         Weather(T, Now, Gain, Power, Shown, Which, Out, Look, Bolt, Craft, Away);
         // What passes from the creature into the hand.
         const double Runs = Dawn ? Swell(T, Touch, Touch + .12, Touch + .7, Touch + 2.1) : 0.;
-        Spark->SetWorldLocation(District + Palm + V(16., -15., 9.));
+        Spark->SetWorldLocation(District + Palm + V(5., -24., 15.));
         Spark->SetIntensity(1300. * Runs * (.65 + .35 * sin(T * 47.) * sin(T * 31.)));
     }
 
@@ -852,9 +857,9 @@ struct Landed final : Film
             FRandomStream Pick(int(T * 19.) * 7 + 3);
             for (int I = 0; I < 7; ++I)
             {
-                const double High = Pick.FRandRange(-10.f, 70.f);
-                const V From = Palm + V(Pick.FRandRange(-90.f, 120.f), 5. + .5 * FMath::Max(0., High), High);
-                Fork(Fire, From, Palm + V(Pick.FRandRange(-6.f, 6.f), -4., Pick.FRandRange(-5.f, 7.f)), Eye, .3, Pick.RandRange(1, 9000));
+                const double Way = Pick.FRandRange(-1.f, 1.f), Reach = Pick.FRandRange(16.f, 46.f);
+                const V From = Palm + V(cos(Way * 3.) * Reach, -10., sin(Way * 3.) * Reach * .7 + 8.);
+                Fork(Fire, From, Palm + V(Pick.FRandRange(-5.f, 5.f), -14., Pick.FRandRange(4.f, 12.f)), Eye, .11, Pick.RandRange(1, 9000));
             }
         }
         Fire.Apply(Stroke, Stroke->GetMaterial(0));

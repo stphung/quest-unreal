@@ -107,6 +107,8 @@ float foam = 0., bubbles = .35, thick = 0.;
     foam *= lerp(.36 + .5 * lumps, 1., thick);
     if (away < 3.) bubbles = brine.lace(drift / 5.2, t);
 }
+// Far waves hide each other's shining sides, and the rain hides the rest.
+Gloss = .27 * (1. - .93 * saturate(Rain) * smoothstep(50., 520., away));
 float3 eye = normalize(Eye);
 float grip = saturate(dot(n, eye));
 
