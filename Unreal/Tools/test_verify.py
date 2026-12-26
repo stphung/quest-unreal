@@ -262,6 +262,34 @@ class GitTests(Scratch):
     def push(self, new, old=ZERO, ref="refs/heads/work"):
         return self.call(verify.pre_push, "origin", [f"{ref} {new} {ref} {old}"])
 
+    def test_setup_repairs_files_that_windows_rewrote(self):
+        """A checkout from before .gitattributes keeps old line endings, and Git calls it clean."""
+        self.write(".gitattributes", "* text=auto eol=lf\n*.cmd text eol=crlf\n")
+        for name in ("Unreal/rules.golden", "Unreal/edited.py"):
+            (self.root / name).write_bytes(b"first\nsecond\n")
+        (self.root / "Unreal/play.cmd").write_bytes(b"first\r\nsecond\r\n")
+        (self.core / "rules.rs").write_bytes(b"first\nsecond\n")
+        self.git("commit", "-qam", "lines", cwd=self.core)
+        self.commit()
+        old = b"first\r\nsecond\r\n"
+        for path in ("Unreal/rules.golden", "Unreal/play.cmd", "QuestCore/rules.rs"):
+            (self.root / path).write_bytes(old)
+        (self.root / "Unreal/edited.py").write_bytes(old + b"mine\r\n")
+        stale = verify.stale_endings()
+        self.assertLessEqual({"Unreal/rules.golden", "Unreal/edited.py"}, set(stale[self.root]))
+        self.assertNotIn("Unreal/play.cmd", stale[self.root])
+        self.assertEqual(stale[self.core], ["rules.rs"])
+        verify.keep_line_endings()
+        self.assertEqual(verify.stale_endings(), {})
+        for path in ("Unreal/rules.golden", "QuestCore/rules.rs"):
+            self.assertEqual((self.root / path).read_bytes(), b"first\nsecond\n")
+        self.assertEqual((self.root / "Unreal/play.cmd").read_bytes(), old)
+        self.assertEqual((self.root / "Unreal/edited.py").read_bytes(), b"first\nsecond\nmine\n")
+        # Only the edit is left, and it is not staged.
+        self.assertEqual(self.git("status", "--porcelain"), "M Unreal/edited.py")
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+        self.assertEqual(self.git("status", "--porcelain", cwd=self.core), "")
+
     def test_receipt_follows_every_engine_input(self):
         self.engine("compile", "smoke")
         self.assertEqual(self.call(verify.receipt, "HEAD")[0], 0)
