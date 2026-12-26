@@ -420,12 +420,12 @@ struct Haven final : Film
         Vault.Patch(73, 25, [&](int I, int J) -> Mesh::PatchSample {
             const double A = I * Tau / 72., E = FMath::DegreesToRadians(-9. + 99. * FMath::Pow(J / 24., 1.35));
             const V N(cos(A) * cos(E), sin(A) * cos(E), sin(E));
-            const double Near = .5 + .5 * cos(A - Sun);
+            const double SunAlignment = .5 + .5 * cos(A - Sun);
             const double Low = exp(-FMath::Max(0., sin(E)) * 5.6), Mid = exp(-FMath::Max(0., sin(E)) * 2.6);
             Finish Dye = Blend(Finish(0x124fb4, 1., 0., .62), Finish(0x63b2d2, 1., 0., .7), Mid);
-            Dye = Blend(Dye, Finish(0xf5824e, 1., 0., .72), Low * (.5 + .35 * Near));
-            Dye = Blend(Dye, Finish(0xff9a26, 1., 0., 1.05), Low * Near * Near * .9);
-            Dye = Blend(Dye, Finish(0xffe6a8, 1., 0., 1.2), FMath::Pow(Near, 9.) * Low * .9);
+            Dye = Blend(Dye, Finish(0xf5824e, 1., 0., .72), Low * (.5 + .35 * SunAlignment));
+            Dye = Blend(Dye, Finish(0xff9a26, 1., 0., 1.05), Low * SunAlignment * SunAlignment * .9);
+            Dye = Blend(Dye, Finish(0xffe6a8, 1., 0., 1.2), FMath::Pow(SunAlignment, 9.) * Low * .9);
             return {N * 42000., -N, Dye};
         });
         for (int I = 0; I < 11; ++I)
@@ -811,9 +811,9 @@ struct Haven final : Film
         constexpr double Pace = 132.;
         auto WalkTo = [&](double Stop, double Arrive, double Brake) {
             const double Yet = FMath::Max(0., Arrive - T);
-            const double Gone = Yet >= Brake ? Pace * (Yet - Brake * .5) : Pace * Yet * Yet / Brake * .5;
-            Hero.Feet = V(Stop - Gone, 0., 0.);
-            Hero.Steps = 100. - Gone / Actor::StepLength;
+            const double DistanceLeft = Yet >= Brake ? Pace * (Yet - Brake * .5) : Pace * Yet * Yet / Brake * .5;
+            Hero.Feet = V(Stop - DistanceLeft, 0., 0.);
+            Hero.Steps = 100. - DistanceLeft / Actor::StepLength;
             Hero.Walk = Ease(Yet, 0., Brake * .8);
         };
         if (T < Clear)

@@ -1079,6 +1079,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-25T21:51:42-08:00",
+      "The merged Haven scene compiles on Windows",
+      "Visual Studio reported C4459 for two local names that hid scene timing constants. Renaming them to SunAlignment and DistanceLeft let QuestEditor compile and link on Windows. Reversing the renames in memory exactly reproduced the original C++ source. All 15 core checks passed. The checkout had no generated art manifest for a live smoke test or frame replay.",
+      "source-build",
+      "Build-Field"
+    ],
+    [
       "2026-12-25T21:31:18-08:00",
       "Cache repairs verified with the Haven assets",
       "After merging main, a Windows simulation used the current build recipes and 874 disposable files. A warm build copied and hashed no outputs. One missing bestiary mesh required two copies and three hashes. A fresh restore copied and verified each file once. All 15 local core checks passed, including 145 Python tests and 253 Rust tests. The simulation used stand-in packages and did not launch Unreal or Blender.",
@@ -1933,7 +1940,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T21:31:18-08:00",
+  "updated": "2026-12-25T21:51:42-08:00",
   "videos": [
     [
       "Quest-Departure-07",
