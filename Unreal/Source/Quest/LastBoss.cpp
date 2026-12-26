@@ -19,6 +19,15 @@ constexpr double Radius = 122. * Size;
 constexpr uint32 Hues[] = {0xffab49, 0xc698ff, 0x83dfff, 0xffdd7f, 0xc2daeb, 0xff8b78};
 const V Up(0., 0., 1.), Right(-1., 0., 0.);
 
+// The backdrop is a sphere. Neither a pan to the side nor a look up
+// should take the sky through the exposure change for the distant loom.
+constexpr bool InsideVault(double X, double Y, double Z)
+{
+    return X * X + Y * Y + Z * Z < 4700. * 4700.;
+}
+static_assert(InsideVault(1375., -27., 334.));
+static_assert(!InsideVault(4920., 0., 0.) && !InsideVault(0., 4920., 0.) && !InsideVault(0., 0., 4920.));
+
 double Echo(double T, double At, double Frequency, double Decay)
 {
     const double D = FMath::Max(T - At, 0.);
@@ -66,13 +75,16 @@ struct LastBoss final : Film
             Meadow::Country::Build(Floor, Sky, Dust, Mist, 50, 5);
             // Hold the distant thread below the brightness of the one being cut.
             Sky.Retouch(0, [](V P, FLinearColor &Dye, float &Glow) {
-                // The vault is a sphere. Cutting on X left a bright circular
-                // window behind the combatants, visible from either end.
-                if (P.SizeSquared() < FMath::Square(4700.))
+                if (InsideVault(P.X, P.Y, P.Z))
                 {
                     Dye *= .31f;
                     Glow *= .52f;
                 }
+            });
+            Mist.Retouch(0, [](V P, FLinearColor &, float &Glow) {
+                // Quiet the distant spindle behind the released star.
+                if (P.X > 1200. && P.X < 1400.)
+                    Glow *= .19f;
             });
             FRandomStream Pick(4361);
             for (int K = 0; K < 2400; ++K)
@@ -116,6 +128,7 @@ struct LastBoss final : Film
         H.Feet = V(0., -Guard + Actor::StepLength * (H.Steps - 3. - Slide), -3.);
         H.Heading = 90.;
         H.Walk = Swell(T, 0., .44, 1.81, 2.18) + Swell(T, 8.39, 8.85, 10.65, 10.99) + Swell(T, 20.58, 21.16, 23.1, 23.67);
+        const double SwingArm = H.Walk * sin(Tau * H.Steps);
         H.Kneel = Down + Caught;
         H.Breath = Air;
         H.Shrug = 5. * Block + 4. * Cut + 3. * Wind - 4. * Drive + 5. * Shield - 4. * H.Kneel - 4. * Weight;
@@ -127,7 +140,7 @@ struct LastBoss final : Film
         H.Lean = 9. - 11. * Wind + 17. * Drive - 12. * Watch + 18. * Shield + 16. * Down + 5. * Weight
                + 11. * Block - 20. * Clash - 28. * Buckle + 27. * Caught - 14. * Cut - 10. * Wonder;
         H.Twist = 5. + 28. * Wind - 32. * Drive + 9. * Watch - 19. * Shield - 13. * Down + 2.5 * Air
-                - 28. * Block + 22. * Clash + 18. * Brace + 24. * Caught - 39. * Cut - 12. * Wonder;
+                - 28. * Block + 22. * Clash + 18. * Brace + 24. * Caught - 39. * Cut - 12. * Wonder + 7. * SwingArm;
         H.Bank = 7. * Wind - 11. * Drive + 9. * Shield + 6. * Down + 3. * Weight + 3. * sin(2. * T)
                - 9. * Block + 17. * Buckle + 12. * Caught - 14. * Cut;
         H.Nod = -8. - 6. * Wind + 7. * Drive - 17. * Watch + 31. * Shield + 26. * Down + 4. * Weight - 2. * Air
@@ -147,23 +160,23 @@ struct LastBoss final : Film
         H.Hilt = H.Feet + V(Build.SwordArm.X - 23. * Wind + 18. * High - 19. * Shield - 15. * Lower
                                  + 11. * Block - 13. * Caught + 25. * Cut,
                              Reach * (37. - 51. * Wind + 25. * Drive - 12. * Shield + 12. * Lower
-                                 + 17. * Block - 21. * Clash - 13. * Caught + 22. * Cut - 21. * Rise),
+                                 + 17. * Block - 21. * Clash - 13. * Caught + 22. * Cut - 27. * Rise + 13. * SwingArm),
                              Build.SwordArm.Z - Reach * (41. + 16. * Wind - 65. * High + 19. * Shield
-                                 - 32. * Block - 14. * Brace + 22. * Caught - 55. * Cut + 20. * Lower) - 50. * H.Kneel) +
+                                 - 32. * Block - 14. * Brace + 22. * Caught - 55. * Cut + 20. * Lower + 14. * Rise) - 50. * H.Kneel) +
                  V(-H.Sway.Y, H.Sway.X, H.Sway.Z + 1.7 * Air);
         const double Swing = 59. - 34. * Block + 19. * Clash + 22. * Brace + 50. * Caught - 39. * Cut
-                           + 68. * Wind - 30. * High + 14. * Back + 19. * Shield + 30. * Lower +
+                           + 68. * Wind - 30. * High + 14. * Back + 19. * Shield + 30. * Lower + 23. * Rise + 6. * SwingArm +
                              Swell(T, 10.98, Blow, Blow, 11.8) * (35. - FMath::RadiansToDegrees(asin(FMath::Clamp((206. - H.Hilt.Z) / Tip.Size(), -.8, .8))));
         const double Limit = 90. + FMath::RadiansToDegrees(asin(FMath::Clamp((H.Hilt.Z - 13.) / Tip.Size(), 0., 1.)));
         const double Angle = FMath::Min(Swing, Limit) - 2.5 * FMath::Square(FMath::Max(0., 1. - FMath::Abs(Swing - Limit) * .1));
         const double Across = 10. + 46. * Wind - 46. * Through + 39. * Back + 12. * Lower
-                            - 39. * Block + 31. * Brace + 44. * Caught - 52. * Cut + 22. * Rise;
+                            - 39. * Block + 31. * Brace + 44. * Caught - 52. * Cut + 58. * Rise + 7. * SwingArm;
         H.Steel = FRotator(0., Across, Angle).Quaternion() * FQuat::FindBetweenNormals(Tip.GetSafeNormal(), Up);
 
         const double Heart = Swell(T, 16.85, 17.86, 19.76, 21.05);
         H.Reach = .8 + .2 * Heart;
         H.Palm = H.Feet + V(Build.GuardArm.X + Reach * (21. + 21. * Drive - 36. * Shield - 17. * Block - 12. * Wonder) - H.Sway.Y,
-                              Reach * (45. + 16. * Wind - 78. * Drive + 19. * Shield - 67. * Cut + 24. * Wonder) + H.Sway.X,
+                              Reach * (45. + 16. * Wind - 78. * Drive + 19. * Shield - 67. * Cut + 24. * Wonder - 24. * SwingArm) + H.Sway.X,
                               Build.GuardArm.Z - Reach * (27. + 13. * Wind - 51. * Shield + 42. * Caught - 38. * Wonder) - 50. * H.Kneel + H.Sway.Z);
         H.Palm = FMath::Lerp(H.Palm, H.Feet + V(-9. - 6. * Body.Broad, 27. + H.Sway.X + 10. * Down + 1.5 * Air,
                                                 Build.Ribs.Z + 11. - 50. * Down + H.Sway.Z + Air), Heart);
@@ -198,7 +211,7 @@ struct LastBoss final : Film
         const double Lift = 113. * Crest - (108. + Place.Z) * Plunge + 10. * Echo(T, Stone, 16., 6.)
                             - 39. * Ease(T, Stone, Stone + .57) + 4. * Echo(T, Stone + .57, 19., 8.);
         const V Drift(14. * Crest, 66. * Crest - 12. * Plunge + 59. * Swell(T, BreakFree, 8.53, 8.71, 10.42),
-                      Lift + 59. * Swell(T, 3.93, 4.98, 5.28, 7.23));
+                      Lift + 152. * (1. - Ease(T, 1.63, 3.97)) + 59. * Swell(T, 3.93, 4.98, 5.28, 7.23));
         Origin->AddWorldOffset(District + Place + Drift);
     }
 
@@ -244,7 +257,7 @@ struct LastBoss final : Film
         {
             const double A = Tau * I / 8.;
             const V N(0., cos(A), sin(A));
-            Core.Stem(N * 6., N * (I % 2 ? 23. : 41.), 7., .19, Finish(0xffdd9e, .41, .3, 2.3), 5);
+            Core.Stem(N * 6., N * (I % 2 ? 23. : 41.), 7., .19, Finish(0xffb350, .41, .3, 1.26), 5);
         }
     }
 
@@ -253,9 +266,9 @@ struct LastBoss final : Film
         const double Lift = Ease(T, Blow, Release), Fall = Ease(T, Release, 19.24);
         const double Rise = Ease(T, 22.81, 28.37);
         const V Summit(-97., 13., 371.);
-        const V Near(-38., 1.5 * Actor::StepLength - Guard + 127., 116.);
+        const V Near(-38., 1.5 * Actor::StepLength - Guard + 135., 128.);
         return FMath::Lerp(FMath::Lerp(Contact, Summit, Lift), Near, Fall) +
-               V(35. * sin(1.63 * T) * Fall, 31. * Rise, 171. * Rise + 13. * sin(2.19 * T) * Fall);
+               V(35. * sin(1.63 * T) * Fall, 31. * Rise, 143. * Rise + 13. * sin(2.19 * T) * Fall);
     }
 
     V Roll(double T) const
@@ -265,7 +278,7 @@ struct LastBoss final : Film
         const double Skip = 37. * FMath::Abs(Echo(T, Rim, 9., 2.8));
         V Centre = FMath::Lerp(Axle, WheelStrike + Up * (Radius + 16.), U);
         Centre.Z += (Axle.Z - Radius + 29.) * U * (1. - U) + Skip;
-        Centre.Y += D * (276. - 39. * D);
+        Centre.Y += D * (213. - 34. * D);
         return Centre;
     }
 
@@ -291,7 +304,12 @@ struct LastBoss final : Film
         const V Centre = Roll(T);
         const double Spin = -(Centre.Y - Axle.Y) / (Radius + 16.);
         const double Crack = Ease(T, Rim, Split);
-        const FQuat Level = FQuat::Slerp(WheelFrame, FQuat(V::ForwardVector, WheelAngle), Ease(T, Release, Rim));
+        // Keep the same face towards the camera whichever way the
+        // spindle indices run around the axle.
+        FQuat Upright(V::ForwardVector, WheelAngle);
+        if (WheelFrame.GetAxisX().X < 0.)
+            Upright *= FQuat(V::RightVector, UE_DOUBLE_PI);
+        const FQuat Level = FQuat::Slerp(WheelFrame, Upright, Ease(T, Release, Rim));
         for (int I = 0; I < 6; ++I)
         {
             auto *Piece = Arcs[I];
@@ -303,7 +321,7 @@ struct LastBoss final : Film
             const V Radial = Turn.GetAxisY();
             const V Start = Centre + Radial * (Radius + Crack * (I % 2 ? 13. : 4.));
             const double D = FMath::Clamp((T - Split) / (.64 + .08 * I), 0., 1.);
-            const V End(177. * cos(A), Start.Y + 96. + 79. * sin(A), 21.);
+            const V End(177. * cos(A), Start.Y + 53. + 74. * sin(A), 21.);
             const FQuat Flat = FRotator(90., 57. * I, 0.).Quaternion();
             const V P = FMath::Lerp(Start, End, D) + Up * (D * (1. - D) * (Start.Z + 123.));
             Piece->SetWorldLocationAndRotation(District + P, FQuat::Slerp(Turn, Flat, D));
@@ -372,22 +390,22 @@ struct LastBoss final : Film
             Out.Cut = 8;
             Out.Hero.Feet = V(0., 0., -4000.);
             // Stay with the adversary while waiting for the player.
-            Cam = {Place + V(-364. + 19. * sin(.27 * T), -321., 234. + 6. * Air),
-                   Place + V(-6., -33., 222.), 37., 0., 3.8};
+            Cam = {Place + V(-364. + 19. * sin(.27 * T), -321., 386. + 6. * Air),
+                   Place + V(-6., -33., 374.), 37., 0., 3.8};
         }
         else if (T < 2.22)
         {
             Out.Cut = 1;
             const double U = Ease(T, -.31, 2.53);
-            Cam = {H.Feet + V(-143. - 48. * U, -234. + 94. * U, 47. + 34. * U),
-                   V(0., H.Feet.Y + 269., 185. + 29. * U), 68., 0., 7.4, -4. + 3. * U};
+            Cam = {H.Feet + V(-152. - 94. * U, -284. + 145. * U, 24. + 28. * U),
+                   V(0., H.Feet.Y + 313., 212. + 58. * U), 62., 0., 7.4, -4. + 3. * U};
         }
         else if (T < 4.03)
         {
             Out.Cut = 2;
             const double U = Ease(T, 2., 4.4), Kick = Echo(T, Parry, 25., 5.);
             Cam = {H.Feet + V(-438. + 76. * U, 331. - 194. * U, 179. + 39. * U + 8. * Kick),
-                   Face + V(0., 93., -14. + 6. * Kick), 56., 0., 5., -3. * Kick};
+                   Face + V(0., 75., -8. + .23 * Tip.Size() + 6. * Kick), 58., 0., 5., -3. * Kick};
         }
         else if (T < 5.04)
         {
@@ -400,7 +418,7 @@ struct LastBoss final : Film
             Out.Cut = 4;
             const double U = Ease(T, 5., 6.77), Kick = Echo(T, Bind, 26., 5.) + .65 * Echo(T, Skid, 23., 6.);
             Cam = {V(-891. + 131. * U, 137. - 393. * U, 347. - 237. * U + 16. * Kick),
-                   V(0., .56 * H.Feet.Y, 166. - 51. * U + 7. * Kick), 66., 0., 7., 4. * Kick - 4. * U};
+                   V(0., .43 * H.Feet.Y, 175. - 35. * U + 7. * Kick), 66., 0., 7., 4. * Kick - 4. * U};
         }
         else if (T < 7.81)
         {
@@ -414,43 +432,43 @@ struct LastBoss final : Film
             Out.Cut = 6;
             const double U = Ease(T, 8., 11.), Kick = Echo(T, BreakFree, 22., 5.);
             Cam = {V(-637. + 251. * U, H.Feet.Y - 26. - 273. * U, 85. + 8. * Kick + 45. * U),
-                   V(0., H.Feet.Y + 134., 121. + 46. * U), 62., 0., 6., 3. - 6. * U + 2. * Kick};
+                   V(0., H.Feet.Y + 134., 153. + 14. * U), 64., 0., 6., 3. - 6. * U + 2. * Kick};
         }
         else if (T < 12.21)
         {
             Out.Cut = 7;
             const double U = Ease(T, 10.81, 12.36), Kick = Echo(T, Blow, 27., 5.);
-            Cam = {Contact + V(-407. + 137. * U, -134. + 205. * U, -57. + 88. * U + 13. * Kick),
-                   Contact + V(0., -69. + 78. * U, -36. + 55. * U + 6. * Kick), 51., 0., 5., -5. + 9. * U - 4. * Kick};
+            Cam = {Contact + V(-428. + 124. * U, -134. + 205. * U, -57. + 88. * U + 13. * Kick),
+                   Contact + V(0., -69. + 78. * U, -36. + 56. * U + 6. * Kick + 67. * Ease(T, Blow, 12.23)), 51., 0., 5., -5. + 9. * U - 4. * Kick};
         }
         else if (T < 14.32)
         {
             Out.Cut = 9;
             const double U = Ease(T, 12., 14.62);
-            Cam = {V(-397. - 94. * U, -476. + 213. * U, 78. + 41. * U),
-                   V(0., 117., 251. + 53. * U), 59., 0., 6.1};
+            Cam = {V(-501. - 136. * U, -387. + 254. * U, 93. + 62. * U),
+                   V(0., 88., 276. + 38. * U), 59., 0., 6.1};
         }
         else if (T < 18.12)
         {
             Out.Cut = 10;
             const double U = Ease(T, 14.07, 18.7);
             const double Shock = Echo(T, Stone, 22., 4.6) + .58 * Echo(T, Rim, 27., 5.7) + .33 * Echo(T, Split, 25., 5.);
-            Cam = {V(-1050. - 137. * U, -122. + 621. * U, 226. + 473. * U + 17. * Shock),
-                   V(0., 174. + 107. * U, 196. - 143. * Ease(T, 14.51, 16.51) + 6. * Shock), 62., 0., 7.5, 2. - 5. * U + 2. * Shock};
+            Cam = {V(-1050. - 226. * U, -122. + 621. * U, 226. + 473. * U + 17. * Shock),
+                   V(0., 185. + 201. * U, 196. - 143. * Ease(T, 14.51, 16.51) + 6. * Shock), 62., 0., 7.5, 2. - 5. * U + 2. * Shock};
         }
         else if (T < 20.78)
         {
             Out.Cut = 11;
             const double U = Ease(T, 17.98, 21.);
-            Cam = {Face + V(-223. + 123. * U, 264. - 59. * U, -51. + Air),
-                   Face + V(0., 9., -38. + 26. * U), 46. + 4. * Body.Broad, 0., 4.};
+            Cam = {Face + V(-248. + 76. * U, 237. - 87. * U, -51. + Air),
+                   Face + V(0., 9., -19. + 17. * U), 46. + 4. * Body.Broad, 0., 4.};
         }
         else
         {
             Out.Cut = 12;
             const double U = 1. - exp(-(T - 20.78) * .24);
-            Cam = {V(-573. - 161. * U, 373. - 591. * U, 96. + 88. * U + Air),
-                   V(0., H.Feet.Y + 127., 131. + 54. * U), 56., 0., 5.6};
+            Cam = {V(-573. - 161. * U, 369. - 752. * U, 96. + 96. * U + Air),
+                   V(0., H.Feet.Y + 146., 138. + 39. * U), 56., 0., 5.6};
         }
     }
 
@@ -483,7 +501,24 @@ struct LastBoss final : Film
         Palm->SetLightColor(FMath::Lerp(FLinearColor(1.f, .51f, .16f), FLinearColor(.44f, .83f, 1.f), Free));
         Palm->SetIntensity(3600. * On + 23700. * Hit + Free * (6100. + 1400. * sin(T * 2.19)) + 19700. * Flash(Release));
         Dot(Gem + Right * 19., 78., 0xffbf65, .38 * On);
-        Dot(Gem, 159., 0x92e9ff, Free * (.54 + .13 * sin(T * 2.19)));
+        Dot(Gem, 159., 0x92e9ff, Free * (.34 + .11 * sin(T * 2.19)));
+        // Each severed strand leaves a trace circling the unbound core.
+        for (int I = 0; I < 6 && T > Blow; ++I)
+        {
+            const double Fade = Ease(T, Snap(I), Snap(I) + .53);
+            const double R = 48. + 11. * sin(1.7 * T + I);
+            V Last = Gem;
+            for (int J = 0; J <= 18; ++J)
+            {
+                const double A = T * 1.42 + I * Tau / 6. - J * .041;
+                const V P = Gem + V(.58 * R * cos(A * 2.), R * cos(A), R * sin(A));
+                if (J)
+                    Silk(Last, P, 1.3, Hues[I], Fade * (1. - J / 18.));
+                else
+                    Dot(P, 5., Hues[I], 2.8 * Fade);
+                Last = P;
+            }
+        }
         Dot(Gem, 226., 0xf0fcff, 1.7 * Flash(Release));
         for (int I = 0; I < 63; ++I)
         {
@@ -504,7 +539,7 @@ struct LastBoss final : Film
         const V Catch = FMath::Lerp(Ribs, Blade, Ease(T, 7.55, BreakFree));
         const V Target = T < 4. ? Blade : Catch;
         Dot(Target, 113., 0xffbc64, Flash(Parry) + 1.4 * Flash(Bind) + Flash(BreakFree));
-        if (T < Release + .08)
+        if (T < Release)
             for (int I = 0; I < 6; ++I)
             {
                 const V P = Spindle(I);
@@ -520,11 +555,11 @@ struct LastBoss final : Film
                     const V Bow = Bend * (1.17 - .58 * On) + V(9. * sin(A), 11. * cos(A), 13. * sin(A));
                     const V End = FMath::Lerp(P, Gem, U) + Bow * sin(UE_DOUBLE_PI * U) + Up * (119. * Loose * sin(8. * U + A) * U);
                     const double Knot = FMath::Pow(.5 + .5 * cos(U * 14. - T * 7.), 9.);
-                    Silk(Last, End, 2.2 + .57 * sin(A), Hues[I], Shine * (1.22 + 1.14 * Knot));
+                    Silk(Last, End, 2.2 + .57 * sin(A) + 2.1 * Free, Hues[I], Shine * (1.22 + 1.14 * Knot));
                     Dot(End, 3.6, Hues[I], .39 * Shine * Knot);
                     Last = End;
                 }
-                Dot(Last, 27., Hues[I], 2.2 * Flash(Snap(I)));
+                Dot(Last, 39., Hues[I], 3.1 * Flash(Snap(I)));
                 Last = Gem;
                 for (int J = 1; J <= 55 && Sweep > 0.; ++J)
                 {
@@ -562,6 +597,20 @@ struct LastBoss final : Film
         const double Low = Ease(T, 14.45, Stone);
         ContactShade.GroundShade(Mask.X, Mask.Y, 111., 145., (.29 + Low * .57) * (1. - Ease(T, 17.42, 19.25)));
         ContactShade.GroundShade(Wheel.X, Wheel.Y, 151., 164., .51 * Swell(T, Rim, Stone, 16.61, 17.5));
+        // The joints begin to spit light before the six arcs part.
+        for (int I = 0; I < 6 && T > Rim && T < Split + 1.; ++I)
+        {
+            const V P = Arcs[I]->GetComponentLocation() - District;
+            const V Joint = P + Arcs[I]->GetComponentQuat().RotateVector(V(0., -.134 * Radius, -.5 * Radius));
+            const double Burn = Swell(T, Rim + .17 * I, Rim + .3 + .17 * I, Split, Split + .84);
+            Dot(Joint, 43., Hues[I], Burn * 1.2);
+            for (int J = 0; J < 9; ++J)
+            {
+                const double D = FMath::Frac(3. * T + .39 * J);
+                const V Tail = V(33. * cos(J), 49. * sin(J), 76. - 121. * D);
+                Silk(Joint + Tail * D, Joint + Tail * (D + .09), 1.6, 0xffce75, 1.6 * Burn * (1. - D));
+            }
+        }
         ContactShade.Apply(Shade, Shade->GetMaterial(0));
         Shade->SetWorldLocation(District - Up * 2.32);
         // Ballistic flecks go ahead of the slower dust front.
