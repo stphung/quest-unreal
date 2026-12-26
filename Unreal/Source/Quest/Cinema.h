@@ -76,7 +76,7 @@ struct Actor
     FVector2D Eyes = FVector2D::ZeroVector; // To the right and up, as far as they go at one.
     double Spread = 0.;            // Both arms out from the body, to keep the balance.
     V Gust = V::ZeroVector;        // More wind for the cloak and the hair than the open road has.
-    const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
+    const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they were when it began.
 };
 
 struct Mood

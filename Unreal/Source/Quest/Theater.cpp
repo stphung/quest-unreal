@@ -280,6 +280,7 @@ void AMeadowHUD::TickFilm(float Dt)
 
 void AMeadowHUD::RaiseFilm()
 {
+    FilmClothes = Loadout();
     UWorld *World = GetWorld();
     if (!FilmCamera)
     {

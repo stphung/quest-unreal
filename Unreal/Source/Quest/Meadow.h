@@ -196,6 +196,7 @@ class AMeadowHUD : public AHUD
     int FilmSky = 0;
     // What the hero gave up last. Quest forgets it at once.
     TOptional<Meadow::Outfit> LaidDown;
+    Meadow::Outfit FilmClothes; // What the hero wears as a scene begins. The road may find more meanwhile.
     bool FilmsClosed() const;
     bool KeepsClothes() const;
     FHouseLights House;

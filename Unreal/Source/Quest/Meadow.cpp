@@ -784,7 +784,7 @@ void AMeadowHUD::Pose()
     TGuardValue<double> NoAisle(AisleStart, Acting ? -1. : AisleStart);
     TGuardValue<FIntVector> Here(LastScene, Acting ? FIntVector(1, 1, 0) : LastScene), There(FromScene, Acting ? FIntVector(1, 1, 0) : FromScene);
     if (Acting)
-        Wear(Staged->Gear ? *Staged->Gear : Loadout());
+        Wear(Staged->Gear ? *Staged->Gear : FilmClothes);
     else if ((Packing && OnLocation) || (FishingNow && OnLocation && !Appearance->Helmet.Worn() && !Appearance->HoodDown))
         Dress();
     const auto Fish = OnLocation && !Acting ? FishingNow : nullptr;
