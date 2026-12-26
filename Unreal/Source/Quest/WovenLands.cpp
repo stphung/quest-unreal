@@ -1,5 +1,6 @@
 #include "Cinema.h"
 #include "Async/ParallelFor.h"
+#include "Components/PointLightComponent.h"
 #include "LoomScore.h"
 #include "LoomWorks.h"
 #include "QuestLandscape.h"
@@ -10,7 +11,7 @@ namespace Cinema
 namespace
 {
 const V Ahead(1., 0., 0.), Side(0., 1., 0.), Up(0., 0., 1.);
-const V Horizon(1350., 0., 128.);
+const V Horizon(920., 0., 0.);
 constexpr double Turn = UE_DOUBLE_PI * 2.;
 
 struct Passage
@@ -19,16 +20,16 @@ struct Passage
     int Zone, Sub;
     uint32 Silk, Air;
     const TCHAR *Name;
-    double Arrive, Speed;
+    double Arrive, Speed, Pace, Cycles;
 };
-const Passage Wilds{{4, 5.65, 9.65, 10.85, 13.45, 18.6, 4, {}}, 31, 4, 0xffaa50, 0xb57478, TEXT("Thread Wilds"), 3.47, 151.};
-const Passage Frontier{{8, 4.8, 8.4, 9.12, 11.72, 16.46, 6, {}}, 37, 3, 0x76eed9, 0x448886, TEXT("Woven Frontier"), 2.93, 228.};
-const Passage Tangle{{16, 4.92, 9.27, 11.7, 15., 20.7, 5, {}}, 41, 3, 0xff7195, 0x8c3c6b, TEXT("The Unraveling"), 3., 168.};
-const Passage Design{{22, 6.4, 11.94, 13.1, 16.1, 22.1, 4, {}}, 45, 5, 0x7dcfff, 0x4679c8, TEXT("Grand Design"), 4.23, 103.};
-const Passage Final{{28, 7.4, 14.3, 17.1, 21.48, 28.95, 8, {}}, 50, 1, 0xffc975, 0x697dc3, TEXT("Final Weave"), 4.76, 117.};
+const Passage Wilds{{4, 5.65, 9.65, 10.85, 13.45, 18.6, 4, {}}, 31, 4, 0xffaa50, 0xb57478, TEXT("Thread Wilds"), 3.47, 151., 221., 7.5};
+const Passage Frontier{{8, 4.8, 8.4, 9.12, 11.72, 16.46, 6, {}}, 37, 3, 0x76eed9, 0x448886, TEXT("Woven Frontier"), 2.93, 228., 274., 11.};
+const Passage Tangle{{16, 4.92, 9.27, 11.7, 15., 20.7, 5, {}}, 41, 3, 0xff7195, 0x8c3c6b, TEXT("The Unraveling"), 3., 168., 232., 10.5};
+const Passage Design{{22, 6.4, 11.94, 13.1, 16.1, 22.1, 4, {}}, 45, 5, 0x7dcfff, 0x4679c8, TEXT("Grand Design"), 4.23, 103., 198., 8.};
+const Passage Final{{28, 7.4, 14.3, 17.1, 21.48, 28.95, 8, {}}, 50, 1, 0xffc975, 0x697dc3, TEXT("Final Weave"), 4.76, 117., 144., 9.5};
 
-// The hero stays on this side throughout. Only the camera sees the country
-// within the pattern. Rank and Ascension can still stand in the way.
+// Walk into the pattern the hero has woven. The vision ends at the
+// card. Access to the real road still depends on rank and Ascension.
 struct Weaving final : Film
 {
     explicit Weaving(const Passage &Scene) : P(Scene), C(P.Music) {}
@@ -41,9 +42,16 @@ struct Weaving final : Film
     TArray<UProceduralMeshComponent *> Country;
     UProceduralMeshComponent *Motes{};
 
+    UPointLightComponent *Beacon{};
+
     double Length() const override { return C.End; }
     const TCHAR *Title() const override { return P.Name; }
-    double TitleAt() const override { return C.Land + .76; }
+    double TitleAt() const override
+    {
+        // Keep the title clear of the helmet in the close shots.
+        const double Delay = C.Patterns == 28 ? 5.18 : C.Patterns == 22 || C.Patterns == 16 ? 3.73 : 2.24;
+        return C.Land + Delay;
+    }
     TConstArrayView<Caption> Captions() const override { return {}; }
     void Cast(const Role &Part) override
     {
@@ -58,6 +66,54 @@ struct Weaving final : Film
         const double Brake = .91, Remain = FMath::Max(0., P.Arrive - T);
         return P.Speed * (Remain > Brake ? Remain - Brake * .5 : .5 * Remain * Remain / Brake);
     }
+    // Integrate a short acceleration and its reverse. The stride clock
+    // and the shoe sounds both use this distance, right across the cut.
+    double Travel(double T, double &Walk) const
+    {
+        constexpr double Ramp = .56;
+        const double Duration = P.Cycles * Actor::StepLength / P.Pace + Ramp;
+        const double Time = FMath::Clamp(T - C.Part - (C.Patterns == 28 ? .34 : .04), 0., Duration);
+        const double Leg = FMath::Min(Time, Duration - Time);
+        Walk = FMath::Min(Leg / Ramp, 1.);
+        const double Run = Leg < Ramp ? .5 * Leg * Walk : Leg - .5 * Ramp;
+        return Time < Duration * .5 ? Run * P.Pace : P.Cycles * Actor::StepLength - Run * P.Pace;
+    }
+
+    void Cross(double T, Actor &Hero) const
+    {
+        const double D = Travel(T, Hero.Walk);
+        Hero.Feet.X += D;
+        Hero.Steps += D / Actor::StepLength;
+        const double Step = Hero.Walk * sin(Hero.Steps * Turn);
+        const double Push = Swell(T, C.Part - .28, C.Part + .18, C.Part + .35, C.Part + .98);
+        const double Run = Hero.Walk * P.Pace / 225.;
+        const double Wind = sin(T * 3.7);
+        Hero.Sway += V(8. * Run + 7. * Push, 3.3 * Step, -8. * Push - 3. * Step * Step);
+        Hero.Breath += .64 * Wind * Run - .84 * Push;
+        Hero.Lean += 9. * Run + 12. * Push;
+        Hero.Bank += 5. * Step;
+        Hero.Shrug += 2. * Step + Push * 3.;
+        Hero.Twist += 9. * Step;
+        Hero.Look += Ease(T, C.Part + .6, C.Land) * 12. * sin(1.64 * T);
+        Hero.Nod += 12. * Push + 5. * Step + 6. * Run;
+    }
+
+    // Close on the traveller as the beam retracts. Keep the shoulders
+    // between the two folds until both feet have crossed the threshold.
+    void Opening(double T, Shot &Out) const
+    {
+        const double U = Ease(T, C.Part - .37, C.Land);
+        const V Start = C.Patterns == 28 ? V(-1293., 0., 207.) : C.Patterns == 8 ? V(-942., -379., 117.) :
+                        C.Patterns == 22 ? V(-651., 0., 454.) : V(-764., 264., 246.);
+        const double Arc = C.Patterns == 16 ? -11. : C.Patterns == 22 ? 12. : C.Patterns == 8 ? 6. : 0.;
+        const double View = C.Patterns == 28 || C.Patterns == 8 ? 74. : 63.;
+        const double Sign = C.Patterns == 8 || C.Patterns == 22 ? -1. : 1.;
+        const V Feet = Out.Hero.Feet;
+        Out.Camera = {FMath::Lerp(Start, Feet + V(-361., Sign * 171., 176.), U),
+                      FMath::Lerp(V(470., 0., C.Patterns == 28 ? 385. : 302.), Feet + V(330., 0., 154.), U),
+                      FMath::Lerp(View, 63., U), 0., 9., Arc * (1. - U)};
+    }
+
     void Draft() override
     {
         ParallelFor(3, [&](int I) {
@@ -66,13 +122,30 @@ struct Weaving final : Film
             else if (I == 1)
             {
                 Meadow::Country::Build(Ground, Sky, Dust, Mist, P.Zone, P.Sub);
-                // The travelling camera looks down past the near edge of the
-                // battle path. Continue its paving right up to the hem.
-                Ground.Reshape([](V A) {
-                    A.X -= 2.48 * FMath::Clamp(-A.X - 345., 0., 118.);
-                    A.Z -= 76. * Ease(-A.X, 516., 762.);
+                // Continue the painted sky around the sides of the set
+                // for the reverse angles on the hand and face.
+                Sky.Reshape([](V A) {
+                    if (A.X > 4800. && FMath::Abs(A.Y) > 3050.)
+                    {
+                        const double U = (FMath::Abs(A.Y) - 3050.) / 8383.;
+                        const double Angle = FMath::Lerp(.555, UE_DOUBLE_PI, U);
+                        A.X = 5788. * cos(Angle);
+                        A.Y = FMath::Sign(A.Y) * 5788. * sin(Angle);
+                    }
                     return A;
                 });
+                // A few more stones under the back of the new path for
+                // the low crossing shot, clear of the floor in the hall.
+                for (int Row = 0; Row < 2; ++Row)
+                    for (int J = -6; J <= 6; ++J)
+                        Meadow::Terra::Paver(Ground, V(-524. - Row * 116., J * 108., -9.), 57.8, 53.8, 0x302841);
+                // The hem meets the foot of the battle path. Flatten
+                // just the near bank of the dunes under the roller.
+                if (C.Patterns == 4)
+                    Ground.Reshape([](V A) {
+                        A.Z -= FMath::Max(0., A.Z + 3.) * Ease(-A.X, 112., 349.) * (1. - Ease(FMath::Abs(A.Y), 79., 211.));
+                        return A;
+                    });
             }
             else
             {
@@ -83,6 +156,18 @@ struct Weaving final : Film
                     {
                         const double Mid = (A + B) * .5;
                         if (Left(Mid) > Distance) A = Mid;
+                        else B = Mid;
+                    }
+                    C.Feet.Add(A);
+                }
+                double Walk = 0.;
+                for (double D = Actor::StepLength * .5; D < P.Cycles * Actor::StepLength; D += Actor::StepLength * .5)
+                {
+                    double A = C.Part, B = C.End;
+                    for (int N = 0; N < 18; ++N)
+                    {
+                        const double Mid = (A + B) * .5;
+                        if (Travel(Mid, Walk) < D) A = Mid;
                         else B = Mid;
                     }
                     C.Feet.Add(A);
@@ -102,6 +187,13 @@ struct Weaving final : Film
         Country.Add(Stage.Put(Mist, Paint::Glow, false, Place));
         Mesh Blank(false);
         Motes = Stage.Put(Blank, Paint::Glow, false, FTransform::Identity);
+        if (C.Patterns >= 16)
+        {
+            const V Source = C.Patterns == 16 ? Meadow::Country::FateKnot - Up * 80. :
+                             C.Patterns == 22 ? Meadow::Country::NorthStar : Meadow::Country::OriginHalo;
+            Beacon = Stage.Lamp(Horizon + Source, 3890., Finish(P.Silk).Color, false);
+            Beacon->SetSourceRadius(86.);
+        }
     }
 
     // Swing into the cord with the left shoulder leading. The hand closes
@@ -265,15 +357,6 @@ struct Weaving final : Film
             Cam = {V(205. - U * 33., 111. - U * 64., 183. + 22. * U),
                    V(11., 0., 206. + Body->Face + Hero.Sway.Z), 37., 0., 4.5};
         }
-        else
-        {
-            Out.Cut = 4;
-            const double U = Ease(T, C.Beat, C.Land + 1.5), Through = Ease(T, C.Part - .57, C.Land);
-            Cam = {FMath::Lerp(V(-719. + 550. * U, 239. - 82. * U, 181. + 146. * U),
-                               Horizon + V(-1020., 169., 108.), Through),
-                   FMath::Lerp(V(488., 0., 351.), Horizon + V(1390., 21., 143.), Through),
-                   59. - 15. * Through, 0., 8.};
-        }
     }
     void Running(double T, Shot &Out) const
     {
@@ -281,11 +364,11 @@ struct Weaving final : Film
         const Actor &Hero = Out.Hero;
         if (T < 2.65)
         {
-            // Run level with the boots, then overtake the hero.
+            // Overtake the runner with room for the helmet and both boots.
             Out.Cut = 1;
             const double U = Ease(T, .11, 2.97);
-            Cam = {Hero.Feet + V(-63. + 269. * U, 363. + 159. * U, 41. + 138. * U),
-                   Hero.Feet + V(51., 0., 66. + 56. * U), 62., 0., 8.};
+            Cam = {Hero.Feet + V(-63. + 269. * U, 559. + 74. * U, 41. + 138. * U),
+                   Hero.Feet + V(51., 0., 119. + Body->Taller * .5), 65., 0., 8.};
         }
         else if (T < C.Pull + .46)
         {
@@ -300,14 +383,6 @@ struct Weaving final : Film
             const double U = Ease(T, C.Pull, C.Beat);
             Cam = {V(-254. - 319. * U, 369. - 628. * U, 109. + 104. * U),
                    V(400., 0., 171. + 63. * U), 76., 0., 8., -4. + 7. * U};
-        }
-        else
-        {
-            Out.Cut = 4;
-            const double U = Ease(T, C.Beat, C.Land);
-            Cam = {FMath::Lerp(V(-942., -379., 143.), Horizon + V(-917., 0., 129.), U),
-                   FMath::Lerp(V(446., 17., 307.), Horizon + V(1333., 0., 214.), U),
-                   74. - U * 14., 0., 9., 6. * (1. - U)};
         }
     }
     void LooseEnds(double T, Shot &Out) const
@@ -342,14 +417,6 @@ struct Weaving final : Film
             Cam = {Hero.Feet + V(148. - U * 262., 552. + 39. * U, 143. - 63. * U),
                    Hero.Feet + V(72. - 51. * U, 0., 121. + Hero.Sway.Z), 66., 0., 6., 8. - 14. * U};
         }
-        else
-        {
-            Out.Cut = 4;
-            const double U = Ease(T, C.Part, C.Land);
-            Cam = {FMath::Lerp(V(-743., 271., 316.), Horizon + V(-914., 202., 148.), U),
-                   FMath::Lerp(V(413., -43., 298.), Horizon + V(1419., -26., 306.), U),
-                   69. - 18. * U, 0., 8., -12. + 19. * U};
-        }
     }
     void Compass(double T, Shot &Out) const
     {
@@ -381,14 +448,6 @@ struct Weaving final : Film
             const double U = Ease(T, C.Beat - 3., C.Part);
             Cam = {V(129. - 281. * U, -351. + 104. * U, 128. + 68. * U),
                    V(67. + 129. * U, 0., 187. + 63. * U), 60. + 14. * U, 0., 8.};
-        }
-        else
-        {
-            Out.Cut = 4;
-            const double U = Ease(T, C.Part, C.Land);
-            Cam = {FMath::Lerp(V(-521., 0., 437.), Horizon + V(-903., 0., 186.), U),
-                   FMath::Lerp(V(490., 0., 374.), Horizon + V(2191., -59., 297.), U),
-                   51. - 8. * U, 0., 10., 12. * (1. - U)};
         }
     }
     void LastThread(double T, Shot &Out) const
@@ -436,14 +495,6 @@ struct Weaving final : Film
             Cam = {V(247. + 36. * U, 165. - U * 134., 149. + 51. * U),
                    V(25., 0., 196. + Body->Face + Hero.Sway.Z), 42., 0., 4.7};
         }
-        else
-        {
-            Out.Cut = 4;
-            const double U = Ease(T, C.Part, C.Land);
-            Cam = {FMath::Lerp(V(-1311., 0., 203.), Horizon + V(-898., 0., 172.), U) + Up * (146. * sin(U * UE_DOUBLE_PI)),
-                   FMath::Lerp(V(470., 0., 404.), Horizon + V(1517., 0., 304.), U),
-                   74. - 22. * U, 0., 10.};
-        }
     }
     // The loose end remains with the palm through the gesture. It draws
     // a constellation, snaps into loose fibres, or joins the last socket.
@@ -484,45 +535,287 @@ struct Weaving final : Film
         }
         M.Apply(Motes, Motes->GetMaterial(0));
     }
-    void Beyond(double T, Shot &Out)
+    // A length of fine light. Its visible width stays perpendicular to
+    // the run of thread, even when the camera comes in at a low angle.
+    static void Fibre(Mesh &M, V A, V B, V Eye, double Width, Finish Dye)
     {
-        Out.Cut = 4;
-        const double U = 1. - exp(-.29 * (T - C.Land));
-        Lens &Cam = Out.Camera;
-        Cam = {Horizon + V(-1020. + 450. * U, 169. - 246. * U, 108. + 112. * U),
-               Horizon + V(1390., 21., 143.), 44., 0., 11.};
-        if (C.Patterns == 8)
-            Cam = {Horizon + V(-917. + 1531. * U, 106. * U, 129. - 58. * U),
-                   Horizon + V(1333., 0., 214. + 41. * U), 60. + 8. * U, 0., 9.};
-        if (C.Patterns == 16)
-            Cam = {Horizon + V(-914. + 704. * U, 202. - 534. * U, 148. + 203. * U),
-                   Horizon + V(1419., -26., 306.), 51. - 7. * U, 0., 9., 7. - 11. * U};
-        if (C.Patterns == 22)
-            Cam = {Horizon + V(-903. + 593. * U, 176. * U, 186. + 213. * U),
-                   Horizon + V(2191., -59., 297.), 43. - 9. * U, 0., 9.};
-        if (C.Patterns == 28)
+        const V Across = ((B - A) ^ (Eye - A)).GetSafeNormal();
+        M.Glow((A + B) * .5, (B - A) * 1.08, Across * Width, Dye);
+    }
+
+    void Canyon(double T, Shot &Out, Mesh &Light) const
+    {
+        Actor &Hero = Out.Hero;
+        const double Blast = Swell(T, .88, 1.68, 2.03, 3.21);
+        const double Shield = Ease(T, .93, 1.61) * (1. - .85 * Ease(T, 4.33, 5.86));
+        const double Search = sin(1.83 * T - .72);
+        Hero.Sway += V(-14. * Blast + 4. * Search, -12. * Blast, -17. * Blast);
+        Hero.Bank -= 14. * Blast + 3. * Search;
+        Hero.Lean += 19. * Blast - 4. * Search;
+        Hero.Shrug += 5. * Blast;
+        Hero.Reach = Shield;
+        Hero.Twist += 18. * Shield - 13. * Search;
+        Hero.Look += 16. * Search + 13. * Blast;
+        Hero.Nod += 18. * Blast - 5. * Search;
+        Hero.Lids = .48 * Blast + .44 * Swell(T, 1.4, 1.54, 1.61, 1.87);
+        Hero.Wrist = FRotator(-11., 4., -78.);
+        Hero.Palm = Hero.Feet + V((44. + Blast * 13.) * Body->Reach, -17. + 14. * Search - 2. * Body->Broad,
+                                 229. + Body->Face - 19. * Blast + 4. * Search);
+        const double Sweep = 1. - exp(-.31 * T);
+        if (T < 2.68)
+            Out.Camera = {Hero.Feet + V(-83. + 559. * Sweep, -387. + 142. * Sweep, 102. + 73. * Sweep),
+                          Hero.Feet + V(43., -12., 173. + 19. * Sweep), 54., 0., 8., -3. * Blast};
+        else
         {
-            Cam = {Horizon + V(-898. + 868. * U, -146. * U, 172. + 194. * U),
-                   Horizon + V(1517., 0., 304. + 34. * U), 52. - 9. * U, 0., 9.};
+            Out.Cut = 9;
+            Out.Camera = {Hero.Feet + V(-439. - 224. * Sweep, 389. - 269. * Sweep, 119. + 78. * Sweep),
+                          Hero.Feet + V(581., 77., 142. + 54. * Sweep), 56., 0., 9.};
         }
-        // Stray silk in the wind. As we cross the threshold it resolves
-        // into the loose threads in the canyon.
-        Motes->SetVisibility(true);
-        Mesh M(false);
-        for (int I = 0; I < 19; ++I)
+        // Fine silk tears out of the webs and streams over the rim.
+        FRandomStream R(314);
+        for (int I = 0; I < 172; ++I)
         {
-            const double High = 14. + 16. * I;
-            auto At = [&](double U0) {
-                return Horizon + V(67. + I * 27. + 74. * sin(U0 * 4. + I), U0 * 770.,
-                                   High + U0 * (I * 4. - 51.) + 21. * sin(U0 * 5. - T * 1.4 + I));
-            };
-            for (int J = 0; J < 25; ++J)
+            const double D = R.FRandRange(-338., 918.);
+            const double Across = FMath::Fmod(I * 291.4 + 259. * T + 292. * Ease(T, .96, 2.71), 1550.) - 775.;
+            const double H = R.FRandRange(8., 332.) + 23. * sin(T * 2.8 + I);
+            const V P0 = Horizon + V(D, Across, H);
+            const double Size = R.FRandRange(2., 22.) * (1. + Blast);
+            const Finish Dusty(I % 4 ? 0xffbc79 : 0xffecd2, 1., 0., .47 + Blast * .34);
+            Light.Glow(P0, V(-.32, 1., .17 + .23 * sin(I + T)) * Size, Up * 1.71, Dusty);
+        }
+    }
+
+    void Gauntlet(double T, Shot &Out, Mesh &Light) const
+    {
+        Actor &Hero = Out.Hero;
+        const double Reach = Ease(T, 1.94, 2.81);
+        const double Press = Swell(T, 2.46, 3.19, 3.32, 4.31);
+        const double Lift = Ease(T, 3.17, 4.97);
+        const double Drag = sin(T * 2.9);
+        Hero.Sway += V(14. * Press, -8. * Reach + 5. * Drag, -14. * Press + 2. * Lift);
+        Hero.Lean += 11. * Press - 9. * Lift;
+        Hero.Twist += 19. * Reach - 12. * Lift;
+        Hero.Look -= 26. * Reach + 9. * Drag;
+        Hero.Nod += 17. * Press - 13. * Lift;
+        Hero.Bank -= 14. * Press + 5. * Drag;
+        Hero.Reach = Reach;
+        Hero.Palm = Hero.Feet + V((64. + 21. * Press) * Body->Reach, -37. - 19. * Press - 7. * Body->Broad + 12. * Drag,
+                                  139. + Body->Face + 86. * Lift - 17. * Press + 5. * Drag);
+        Hero.Wrist = FRotator(-20. + 29. * Lift, -12., -67. + 34. * Lift);
+        const double Move = 1. - exp(-.47 * T);
+        if (T < 2.36)
+            Out.Camera = {Hero.Feet + V(-539. + 83. * Move, -41. - 164. * Move, 104. + 23. * Move),
+                          Hero.Feet + V(539., -98., 163.), 71., 0., 8., 6. * (1. - Move)};
+        else
+        {
+            Out.Cut = 9;
+            const double Arc = 1. - exp(-.48 * (T - 2.36));
+            Out.Camera = {Hero.Feet + V(-254. - 312. * Arc, -311. + 142. * Arc, 148. - 22. * Arc),
+                          Hero.Feet + V(61. + 64. * Arc, 69., 161. + 8. * Lift), 64., 0., 7.};
+        }
+        // Draw one of the gate threads out of the curtain. A plucked
+        // wave runs up it as the gloved hand follows its recoil.
+        const V Eye = Out.Camera.Eye;
+        const V Touch = FMath::Lerp(Horizon + V(608., -106., 158.), Hero.Palm, Reach);
+        for (int S : {-1, 1})
+        {
+            V Last = Touch;
+            for (int K = 1; K <= 31; ++K)
             {
-                V A = At(J * .08 - 1.), B = At(J * .08 - .92);
-                M.Glow((A + B) * .5, (B - A) * .93, Up * 1.4, Finish(P.Silk, 1., 0., .21 * Ease(T, C.Land, C.Land + .9)));
+                const double U = K / 31.;
+                const double Wave = (U - 1.2 * (T - 2.86)) * 4.;
+                const double Ring = exp(-Wave * Wave);
+                const V Q = FMath::Lerp(Touch, Horizon + V(808., -71., S > 0 ? 405. : 1.), U) +
+                            sin(U * UE_DOUBLE_PI) * V(-81., (26. + 47. * Ring) * sin(U * 9. - 4. * T), 18.);
+                Fibre(Light, Last, Q, Eye, 4.6 + 4. * Ring, Finish(P.Silk, 1., 0., .71 + Ring));
+                Last = Q;
             }
         }
-        M.Apply(Motes, Motes->GetMaterial(0));
+        Light.Glow(Touch, Side * 29., Up * 29., Finish(0xe1fff5, 1., 0., .68 * Reach + .71 * Press));
+    }
+
+    void Snarl(double T, Shot &Out, Mesh &Light) const
+    {
+        Actor &Hero = Out.Hero;
+        const double Offer = Swell(T, 1.84, 2.66, 4.15, 5.47);
+        const double Lock = Swell(T, 2.59, 3.29, 3.44, 3.92);
+        const double Snap = Swell(T, 3.39, 3.91, 3.97, 4.83);
+        const double Back = Ease(T, 3.57, 4.28);
+        Hero.Feet -= Ahead * (Actor::StepLength * .5 * Back);
+        Hero.Steps -= .5 * Back;
+        Hero.Walk += Swell(T, 3.54, 3.78, 4.06, 4.33);
+        Hero.Sway += V(19. * Lock - 16. * Snap, 15. * Snap - 12. * Lock, -11. * Lock - 24. * Snap);
+        Hero.Lean += 21. * Lock - 18. * Snap + 6. * Back;
+        Hero.Twist += 27. * Lock - 24. * Snap - 8. * Back;
+        Hero.Bank -= 14. * Lock - 17. * Snap;
+        Hero.Nod += 22. * Lock - 12. * Snap;
+        Hero.Lids = Swell(T, 3.47, 3.64, 3.81, 4.09);
+        Hero.Look += 26. * sin(3.6 * T) * Offer;
+        Hero.Reach = Offer;
+        Hero.Palm = Hero.Feet + V((57. + 42. * Lock - 31. * Snap) * Body->Reach,
+                                  -35. - 27. * Lock + 16. * Snap, 172. + Body->Face - 54. * Lock + 14. * Snap);
+        Hero.Wrist = FRotator(-24. + 35. * Snap, 6., -27. + 57. * Lock);
+        const double U = 1. - exp(-.5 * T);
+        if (T < 2.37)
+            Out.Camera = {Hero.Feet + V(-512., 189. + 61. * U, 283. - 106. * U),
+                          Hero.Feet + V(499., 59., 142. + 24. * U), 72., 0., 9., 9. - U * 12.};
+        else if (T < 3.81)
+        {
+            Out.Cut = 10;
+            Out.Camera = {Hero.Feet + V(23. + 98. * Lock, -393., 163.), Hero.Feet + V(54., 12., 162.),
+                          53., 0., 7., 6. * Lock - 7. * Snap};
+        }
+        else
+        {
+            Out.Cut = 9;
+            const double Roll = 1. - exp(-.57 * (T - 3.81));
+            Out.Camera = {Hero.Feet + V(-559. - Roll * 181., 187. + Roll * 119., 151. + 95. * Roll),
+                          Hero.Feet + V(424., 141., 169.), 62. + 8. * Snap, 0., 9., -7. * Snap};
+        }
+        const double Loose = Ease(T, 3.49, 4.97);
+        const double Shine = Swell(T, 1.34, 2.33, 4.22, 5.01);
+        if (Shine < .01) return;
+        const V Knot = Horizon + Meadow::Country::FateKnot - Up * 80.;
+        for (int I = 0; I < 7; ++I)
+        {
+            V Last = Knot;
+            for (int J = 1; J <= 39; ++J)
+            {
+                const double Vary = J / 39.;
+                const double A = Vary * 11. + T * 4.1 + I * Turn / 7.;
+                const double R = (83. - 69. * Lock) * sin(UE_DOUBLE_PI * Vary) + Vary * Loose * 367.;
+                V Q = FMath::Lerp(Knot, Hero.Palm, Vary * (1. - .67 * Loose)) +
+                      V(0., R * cos(A), R * sin(A) - 276. * Loose * Vary);
+                Fibre(Light, Last, Q, Out.Camera.Eye, 3.4, Finish(I % 3 ? P.Silk : 0xffc2a8, 1., 0., .71 * Shine));
+                Last = Q;
+            }
+        }
+    }
+
+    void StarMap(double T, Shot &Out, Mesh &Light) const
+    {
+        Actor &Hero = Out.Hero;
+        const double Down = Swell(T, 2.38, 3.13, 3.56, 4.94);
+        const double Rise = Ease(T, 3.44, 5.27);
+        const double Trace = Swell(T, 2.26, 3.09, 5.1, 6.71);
+        const double Sweep = sin(2.7 * T);
+        Hero.Kneel = Down;
+        Hero.Lean += 31. * Down - 7. * Rise;
+        Hero.Twist += 12. * Down + 14. * Sweep * Trace;
+        Hero.Sway += V(24. * Down, -11. * Down + 6. * Sweep, -5. * Down);
+        Hero.Bank -= 14. * Down;
+        Hero.Look += 17. * Trace * Sweep;
+        Hero.Nod += 39. * Swell(T, 1.43, 2.94, 3.33, 4.59) - 13. * Rise;
+        Hero.Reach = Trace;
+        Hero.Palm = Hero.Feet + V(59. * Body->Reach, -28. + 24. * Sweep,
+                                  163. - 137. * Down + 61. * Rise + Body->Face * (1. - Down));
+        Hero.Wrist = FRotator(-26., 0., -86. + 131. * Rise);
+        if (T < 3.61)
+        {
+            const double Tilt = Ease(T, -.53, 4.21);
+            Out.Camera = {Hero.Feet + V(-341. + 362. * Tilt, -213. + 9. * Tilt, 467. + 159. * Tilt),
+                          Hero.Feet + V(98. - Tilt * 68., 23., 36.), 67., 0., 8., 4. - 34. * Tilt};
+        }
+        else
+        {
+            Out.Cut = 9;
+            const double Lift = 1. - exp(-.63 * (T - 3.61));
+            Out.Camera = {Hero.Feet + V(-394. - 224. * Lift, 159. + 18. * Lift, 92. + 128. * Lift),
+                          Hero.Feet + V(264. + 157. * Lift, 61., 84. + 87. * Rise), 59., 0., 9.};
+        }
+        // The star under the palm lights the compass, point by point.
+        const V Center = Horizon + Meadow::Country::NorthDial;
+        for (int I = 0; I < 8; ++I)
+        {
+            const double A = I * Turn / 8.;
+            const V Ray(cos(A), sin(A), 0.), Tangent(-Ray.Y, Ray.X, 0.);
+            const double Flare = Ease(T, 2.88 + I * .079, 3.23 + I * .079);
+            const V Tip = Center + Ray * (I % 2 ? 83. : 143.);
+            Light.Glow((Tip + Center) * .5 + Up, (Tip - Center) * .81, Tangent * 12., Finish(P.Silk, 1., 0., .83 * Flare));
+            const double Flight = Ease(T, 3.48 + I * .09, 5.38 + I * .113);
+            const V Q = FMath::Lerp(Tip, Horizon + Meadow::Country::NorthStar, Flight) +
+                        sin(Flight * UE_DOUBLE_PI) * (Up * (124. + 91. * cos(I * 3.2)) + Side * 98. * sin(I));
+            Light.Glow(Q + Up * 2., Side * 19., Up * 24., Finish(0xe4f6ff, 1., 0., Flare));
+            Light.Glow(Q + Up * 2., Side * 5., Up * 51., Finish(P.Silk, 1., 0., Flare));
+        }
+    }
+
+    void Beginning(double T, Shot &Out, Mesh &Light) const
+    {
+        Actor &Hero = Out.Hero;
+        const double Cup = Swell(T, 1.16, 3.06, 3.72, 4.92);
+        const double Offer = Ease(T, 3.51, 5.43);
+        const double Exhale = Swell(T, 4.96, 5.64, 5.87, 7.31);
+        const double EaseBack = Ease(T, 5.46, 8.73);
+        Hero.Twist += 19. * Cup + 12. * Offer - 17. * EaseBack;
+        Hero.Lean += 12. * Cup + 7. * Exhale - 6. * EaseBack;
+        Hero.Sway += V(9. * Cup + 14. * Exhale - 4. * EaseBack, -11. * Cup + 7. * Exhale, -11. * Cup - 9. * Exhale);
+        Hero.Shrug += 3.4 * Cup - 7. * Exhale;
+        Hero.Bank -= 13. * Cup - 5. * Exhale;
+        Hero.Nod += 28. * Cup - 17. * Offer + 12. * EaseBack;
+        Hero.Look -= 26. * Cup;
+        Hero.Breath += .8 * Cup - 1.2 * Exhale;
+        Hero.Reach = Swell(T, .76, 2.14, 5.84, 8.39);
+        Hero.Palm = Hero.Feet + V((57. + 7. * Cup + 15. * Offer) * Body->Reach, -32. - 1. * Cup - 17. * Exhale,
+                                  139. + Body->Face + 8. * Cup + 72. * Offer - 49. * EaseBack);
+        Hero.Wrist = FRotator(-26. + 31. * Offer, 10., 44. + 26. * Exhale);
+        const double U = 1. - exp(-.37 * T);
+        const V Halo = Horizon + Meadow::Country::OriginHalo;
+        if (T < 2.04)
+            Out.Camera = {Hero.Feet + V(-619. + 189. * U, -127. - 154. * U, 143. + 71. * U),
+                          Hero.Feet + V(318. - 128. * U, 0., 139.), 62., 0., 8.};
+        else if (T < 4.81)
+        {
+            Out.Cut = 10;
+            const double TurnIn = Ease(T, 1.67, 5.23);
+            Out.Camera = {Hero.Feet + V(318. - 29. * TurnIn, -139. + 86. * TurnIn, 131. + 37. * TurnIn),
+                          Hero.Feet + V(33., -8., 173. + Body->Face + 14. * Offer), 54., 0., 7.};
+        }
+        else
+        {
+            Out.Cut = 9;
+            const double Crane = Ease(T, 4.18, 8.55);
+            Out.Camera = {Hero.Feet + V(-482. - 539. * Crane, 131. + 91. * Crane, 119. + 252. * Crane),
+                          Hero.Feet + V(397. + 518. * Crane, 49., 171. + 84. * Crane), 58. + 11. * Crane, 0., 10.};
+        }
+        const V Across = (Out.Camera.Target - Out.Camera.Eye).Rotation().RotateVector(Side);
+        // All twenty-eight points become a single strand. It lifts from
+        // the open palm, crosses the stairs and joins the first thread.
+        const double Gather = Ease(T, .43, 2.61);
+        const double Launch = Ease(T, 5.08, 7.28);
+        const V Seed = FMath::Lerp(Hero.Palm + Up * 17., Halo, Launch) + Up * (184. * sin(Launch * UE_DOUBLE_PI));
+        for (int I = 0; I < 28; ++I)
+        {
+            const double A = Turn * I / 28. + 2. * T;
+            const double Radius = (1. - Gather) * (213. + 28. * (I % 4)) + 9. + 4. * sin(A * 3.);
+            const V Q = Seed + V(sin(A * 2.) * .64, cos(A), sin(A)) * Radius;
+            Light.Glow(Q, Across * 4.5, Up * 6., Finish(I % 3 ? P.Silk : 0xb6e3ff, 1., 0., .36));
+        }
+        Light.Glow(Seed, Across * 26., Up * 26., Finish(P.Silk, 1., 0., .47 * Gather));
+        for (int I = 0; I < 28; ++I)
+        {
+            const double A = Turn * I / 28.;
+            const V Radial(0., cos(A), sin(A));
+            const double Lit = Ease(T, 4.63 + I * .079, 5.21 + I * .079);
+            const double D = 237. + 6. * sin(A * 5. - T * 2.6);
+            Light.Glow(Halo + Radial * D - Ahead * 8., Radial * (63. + 46. * sin(A * 3. + T)), (Radial ^ Ahead) * 9.,
+                       Finish(P.Silk, 1., 0., .98 * Lit));
+        }
+    }
+
+    void Beyond(double T, Shot &Out)
+    {
+        Out.Cut = 8;
+        Mesh Light(false);
+        const double Age = T - C.Land;
+        if (C.Patterns == 4) Canyon(Age, Out, Light);
+        if (C.Patterns == 8) Gauntlet(Age, Out, Light);
+        if (C.Patterns == 16) Snarl(Age, Out, Light);
+        if (C.Patterns == 22) StarMap(Age, Out, Light);
+        if (C.Patterns == 28) Beginning(Age, Out, Light);
+        Motes->SetVisibility(Light.FirstVertex() > 0);
+        if (Light.FirstVertex() > 0)
+            Light.Apply(Motes, Motes->GetMaterial(0));
     }
 
     void Play(double Now, Shot &Out) override
@@ -530,8 +823,7 @@ struct Weaving final : Film
         const bool Away = Now < 0.;
         const double T = FMath::Max(Now, 0.);
         const bool Land = T >= C.Land;
-        const bool AtLoom = T < C.Land - .62;
-        Machine.Show(AtLoom);
+        Machine.Show(!Land);
         for (auto *Part : Country)
             Part->SetVisibility(T >= C.Part);
         Mood &L = Out.Light;
@@ -544,7 +836,13 @@ struct Weaving final : Film
         if (C.Patterns == 16) L.SunTint = Finish(0xff9583).Color;
         if (C.Patterns == 22) L.SunTint = Finish(0xabc6ff).Color;
         const double Dawn = Ease(T, C.Part, C.Land + 1.);
-        L.Sun = 2.94 + 1.2 * Dawn;
+        if (Beacon)
+        {
+            const double Power = C.Patterns == 22 ? 5.1e5 : C.Patterns == 16 ? 2.4e5 : 2.95e5;
+            Beacon->SetVisibility(T >= C.Part);
+            Beacon->SetIntensity(Power * Dawn * (.92 + .08 * sin(T * 2.5)));
+        }
+        L.Sun = 2.94 + 1.2 * Dawn - (C.Patterns == 28 ? 1.54 * Swell(T - C.Land, 1.58, 2.04, 4.81, 5.19) : 0.);
         L.Sky = .86;
         L.RimTint = Finish(0x9dbaff).Color;
         if (C.Patterns != 4) L.RimTint = Finish(P.Silk).Color;
@@ -559,13 +857,14 @@ struct Weaving final : Film
         L.Bloom = .23;
         L.Vignette = .42;
         Out.Sky = Land ? 1 : 0;
+        auto At = Draw(T, Out.Hero);
+        if (T > C.Part - .28)
+            Cross(T, Out.Hero);
         if (Land)
         {
-            Out.Hero.Feet = V(-9000., 0., 0.);
             Beyond(T, Out);
             return;
         }
-        auto At = Draw(T, Out.Hero);
         if (Away)
         {
             Out.Cut = 6;
@@ -576,14 +875,16 @@ struct Weaving final : Film
         else
         {
             Out.Dark = 1. - Ease(T, 0., .86);
+            Out.Cut = 4; // The opening, after the last shot at the machine.
             if (C.Patterns == 8) Running(T, Out);
             else if (C.Patterns == 16) LooseEnds(T, Out);
             else if (C.Patterns == 22) Compass(T, Out);
             else if (C.Patterns == 28) LastThread(T, Out);
             else FirstThread(T, Out);
+            if (Out.Cut == 4) Opening(T, Out);
         }
         Strand(T, Out);
-        if (AtLoom) Machine.Turn(At, Out.Camera);
+        Machine.Turn(At, Out.Camera);
     }
 };
 } // namespace
