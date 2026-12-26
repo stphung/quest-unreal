@@ -434,10 +434,44 @@ struct Haven final : Film
             Terra::Cloudbank(Vault, V(33000. - 900. * (I % 3), Y, 7200. + 2600. * sin(I * 1.9)), 3600. + 900. * cos(I * 1.3), 1700. + 500. * sin(I * 3.1),
                              I * 1.7, Finish(0xb58f9e, 1., 0., .6), Finish(0xffd9a0, 1., 0., .95));
         }
-        const V Light(-.34, -.84, .42); // Low in the sky, behind the wood.
-        Range(Hills, 31000., 4300., 4600., Finish(0xc99f8e, 1., 0., .5), Finish(0x6f86bd, 1., 0., .5), Light, 3);
-        Range(Hills, 23000., 2500., 3000., Finish(0x86a196, 1., 0., .36), Finish(0x4a6d9c, 1., 0., .34), Light, 8);
-        Range(Hills, 15500., 1500., 1300., Finish(0x5e8068, 1., 0., .28), Finish(0x47695f, 1., 0., .24), Light, 5);
+        // Low in the sky, behind the wood.
+        Highland::Hour Light;
+        Light.Sun = {-15300.f, -37800.f, 18900.f};
+        Light.Glare = {1.7f, 1.15f, .72f};
+        Light.Shade = {.2f, .29f, .6f};
+        Light.High = Daylight(0x124fb4, .62f);
+        Light.Middle = Daylight(0x63b2d2, .7f);
+        Light.Low = Daylight(0xf5b08e, .72f);
+        Light.Near = Daylight(0xffb080, .7f);
+        Light.Core = Daylight(0xffd0a0, .7f);
+        Light.Veil = Daylight(0x8c9cd0, .5f);
+        Light.Clouds = 0.f;
+        Light.Haze = .6f;
+        Highland::Range Far;
+        Far.From = -100.f;
+        Far.To = 100.f;
+        Far.Ground = -900.f;
+        Far.Foot = 15000.f;
+        Far.Crest = 30500.f;
+        Far.Rise = 2200.f;
+        Far.Jag = 5400.f;
+        Far.Peak = 6600.f;
+        Far.Snow = .46f;
+        Far.Wood = .22f;
+        Far.Seed = 5;
+        Far.Columns = 1500;
+        Far.Rows = 110;
+        Mountains(Hills, Far, Light);
+        Highland::Range Close = Far;
+        Close.Foot = 9500.f;
+        Close.Crest = 19500.f;
+        Close.Rise = 900.f;
+        Close.Jag = 2500.f;
+        Close.Peak = 4300.f;
+        Close.Snow = .62f;
+        Close.Wood = .5f;
+        Close.Seed = 9;
+        Mountains(Hills, Close, Light);
     }
 
     void Air(FRandomStream Pick)

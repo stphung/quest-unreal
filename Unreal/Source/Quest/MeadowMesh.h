@@ -199,12 +199,26 @@ class Mesh
     // parts under its lip into the opening. Submerged points stay under the
     // opaque water, clear of the planks and sides even on a long tail.
     int32 FirstVertex() const { return Points.Num(); }
-#if !UE_BUILD_SHIPPING
     TConstArrayView<V> VerticesSince(int32 Start) const
     {
         return TConstArrayView<V>(Points).RightChop(Start);
     }
-#endif
+    // Take over all of another mesh, so that both are drawn at once.
+    void Append(const Mesh &Other)
+    {
+        const int32 Base = Points.Num();
+        Points.Append(Other.Points);
+        Normals.Append(Other.Normals);
+        Surface.Append(Other.Surface);
+        Emission.Append(Other.Emission);
+        LocalXY.Append(Other.LocalXY);
+        LocalZ.Append(Other.LocalZ);
+        Colors.Append(Other.Colors);
+        Tangents.Append(Other.Tangents);
+        Indices.Reserve(Indices.Num() + Other.Indices.Num());
+        for (const int32 Index : Other.Indices)
+            Indices.Add(Base + Index);
+    }
     // Only explicitly weighted vegetation responds to wind. Use the spare
     // negative range of the local paint amount on the landscape material.
     // Overlapping strokes share the strongest bend at their junction.

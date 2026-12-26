@@ -148,6 +148,13 @@ struct Landed final : Film
     UPoseableMeshComponent *Beast = nullptr;
     UPointLightComponent *Lantern = nullptr, *Spark = nullptr;
 
+    void Cast(const Role &Who) override
+    {
+        const Measure Size(Who.Now.Body);
+        Taller = Size.Taller;
+        Broader = 9.8 * (Size.Broad - 1.);
+        Nearer = Size.Nearer;
+    }
     double Length() const override { return Rest; }
     const TCHAR *Title() const override { return TEXT("THE STORM LEVIATHAN"); }
     double TitleAt() const override { return Wide + .9; }
@@ -432,12 +439,6 @@ struct Landed final : Film
     void Raise(Set &Stage) override
     {
         const FTransform Here = FTransform::Identity;
-        const Meadow::Physique &Body = *Stage.Body;
-        Taller = Body.Skull.Z - 201.;
-        Broader = -Body.SwordArm.X - 29.;
-        // The hand rests 48 below a shoulder of 175, with the arm stretched out.
-        const double Arm = 93.6 * Body.Reach, Drop = 48. + Body.GuardArm.Z - 175.;
-        Nearer = FMath::Clamp(80. - FMath::Sqrt(FMath::Max(0., Arm * Arm - Drop * Drop)) + 10. - Body.GuardArm.Y, -30., 30.);
         Mesh None(false);
         Boat = Stage.Put(Hull, Set::EPaint::Solid, true, Here);
         Glow = Stage.Put(Lit, Set::EPaint::Solid, false, Here);
@@ -523,7 +524,7 @@ struct Landed final : Film
         Light.Bloom = .34 + .3 * Power;
         Light.Vignette = .5;
         Light.Shadows = 5200.;
-        Out.Heaven = Dawn ? 1 : 0;
+        Out.Sky = Dawn ? 1 : 0;
 
         // The whole body fights for the line. Legs and hips throw the weight back
         // first and the arms follow. When it pulls, it takes the arms first.
@@ -540,7 +541,7 @@ struct Landed final : Film
         Hero.Lead = Stand(true, T);
         Hero.Rear = Stand(false, T);
         const double Shake = sin(T * 37.) * Back(Arms) * Taut;
-        Hero.Weight = V(-5. * Hips, -34. * Back(Hips) + 27. * Back(-Hips), 0.);
+        Hero.Sway = V(-34. * Back(Hips) + 27. * Back(-Hips), 5. * Hips, 0.);
         Hero.Crouch = 7. + 15. * Back(Hips) + 9. * Back(-Hips);
         Hero.Lean = -25. * Back(Ribs) + 25. * Back(-Ribs) + .5 * Shake;
         Hero.Hands = V(-9. * Back(Arms), -5. * Back(Arms) + 13. * Back(-Arms), 3. * Back(Arms) - 13. * Back(-Arms) + .4 * Shake);
@@ -550,7 +551,7 @@ struct Landed final : Film
         // The left hand turns the reel while the rod goes down.
         const double Winds = (Track(Struggle, T - .08) - Track(Struggle, T + .08)) / .16;
         Hero.Reeling = Ease(Winds, .35, 1.1) * Ease(Track(Struggle, T), -.35, .1);
-        Hero.Heave = 1.1 * sin(T * 3.7);
+        Hero.Breath = 1.1 * sin(T * 3.7);
         if (Away)
         {
             // The fight has not begun. The hero feels something at the line,
@@ -559,7 +560,7 @@ struct Landed final : Film
             Hero.Heading = Track(Faced, 0.);
             Hero.Lead = Stand(true, 0.);
             Hero.Rear = Stand(false, 0.);
-            Hero.Weight = V(3. * sin(T * .7), 9. * Tug, 0.);
+            Hero.Sway = V(9. * Tug, -3. * sin(T * .7), 0.);
             Hero.Crouch = 6. + 5. * Tug;
             Hero.Lean = 3. + 8. * Tug;
             Hero.Hands = V(0., 5. * Tug, -5. * Tug);
@@ -702,15 +703,15 @@ struct Landed final : Film
             Hero.Reach = Hand;
             // It settles into the wet skin, and strokes it.
             Hero.Palm = Palm + V(-15. * Swell(T, Touch + 1.3, Touch + 2.5, Wide + 1.2, Wide + 2.6) - 2. * sin(T * 1.1) * Rests, 0., 1.6 * sin(T * .9));
-            Hero.Weight = V(4. * sin(T * .8), 13. * Hand + 3. * Rests - 5. * Swell(T, 22.2, 22.45, 22.5, 22.8), 0.);
+            Hero.Sway = V(13. * Hand + 3. * Rests - 5. * Swell(T, 22.2, 22.45, 22.5, 22.8), -4. * sin(T * .8), 0.);
             Hero.Crouch = 4. + 3. * Tired;
             Hero.Lean = 6. * Tired + 3. + 19. * Hand - 4. * Swell(T, 22.2, 22.45, 22.5, 22.8);
             Hero.Twist = 13. * Hand;
             Hero.Bank = 1.5 * sin(T * .8 + .6);
             Hero.Hands = V::ZeroVector;
             Hero.Strain = Hero.Haul = Hero.Reeling = 0.;
-            Hero.Heave = (2.6 * Tired - .3) * sin(T * 2.9);
-            Hero.Weight.Z = -3. * Rests + 1.2 * Tired * sin(T * 2.9 + .5);
+            Hero.Breath = (2.6 * Tired - .3) * sin(T * 2.9);
+            Hero.Sway.Z = -3. * Rests + 1.2 * Tired * sin(T * 2.9 + .5);
             Jaw = .03;
             Spread = .1;
             const double Runs = Swell(T, Touch, Touch + .25, Touch + .9, Wide + .4);
@@ -743,7 +744,7 @@ struct Landed final : Film
         Then.Deck = Tilt(Was).Rotator();
         const V Level = Then.Facing().UnrotateVector(Up);
         const double Side = FMath::RadiansToDegrees(asin(Level.X)), Fore = FMath::RadiansToDegrees(asin(Level.Y));
-        Hero.Weight += V(84. * Level.X, 84. * Level.Y, 0.);
+        Hero.Sway += V(84. * Level.Y, -84. * Level.X, 0.);
         Hero.Bank -= .8 * Side;
         Hero.Lean += .8 * Fore;
         if (!Dawn && !Away)
@@ -755,7 +756,7 @@ struct Landed final : Film
         // The head follows it, and the rod and the shoulders turn that way too.
         if (!Away)
         {
-            const V Head = Hero.Feet + Hero.Facing().RotateVector(Hero.Weight + V(0., 0., 165. + Taller));
+            const V Head = Hero.Feet + Hero.Facing().RotateVector(V(-Hero.Sway.Y, Hero.Sway.X, Hero.Sway.Z) + V(0., 0., 165. + Taller));
             const V It = Dawn ? FMath::Lerp(Way(T, -70. * Scale).GetLocation(), Hero.Palm + V(40., 30., -10.), Ease(T, 21.6, 22.3) * (1. - .8 * Ease(T, Wide + .6, Wide + 1.6))) : Way(T, -130. * Scale).GetLocation();
             const V D = Hero.Facing().UnrotateVector(It - Head);
             const double Turn = FMath::RadiansToDegrees(atan2(-D.X, D.Y)), Dip = FMath::RadiansToDegrees(atan2(-D.Z, D.Size2D()));

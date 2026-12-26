@@ -55,6 +55,7 @@ class Cloak
 
   private:
     void Pleat(TArray<Cloth::Vec> &Cape, TArray<float> &Shades) const;
+    void Crease(TArray<Cloth::Vec> &Silk, TArray<float> &Shades, int Which) const;
 
     Cloth::Fabric Fabric;
     float Girth = 1, Waist = 0, Hem = 0; // Half the width of the pattern.

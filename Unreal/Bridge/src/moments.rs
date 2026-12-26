@@ -22,7 +22,7 @@ macro_rules! moments {
 moments! {
     FirstPrestige Haven Leviathan Stormbreaker StormsEnd Deep RedFault MirrorScar BlackMouth
     HollowThrone WailingReach Gateway FirstAscension ThreadWilds WovenFrontier Unraveling
-    GrandDesign FinalWeave LastBoss
+    GrandDesign FinalWeave LastBoss NextPrestige
 }
 
 fn region(r: FractureRegion) -> Moment {
@@ -85,6 +85,8 @@ impl Moment {
             Self::GrandDesign => woven(PatternMilestone::GrandDesign),
             Self::FinalWeave => woven(PatternMilestone::FinalWeave),
             Self::LastBoss => s.state.vessel_signal_discovered,
+            // It comes again and again, so nobody has to look for it.
+            Self::NextPrestige => false,
         }
     }
 
@@ -98,6 +100,7 @@ impl Moment {
                 | Self::StormsEnd
                 | Self::FirstAscension
                 | Self::LastBoss
+                | Self::NextPrestige
         )
     }
 
@@ -105,7 +108,7 @@ impl Moment {
     fn by_hand(self) -> bool {
         matches!(
             self,
-            Self::FirstPrestige | Self::Stormbreaker | Self::FirstAscension
+            Self::FirstPrestige | Self::Stormbreaker | Self::FirstAscension | Self::NextPrestige
         )
     }
 }
@@ -114,6 +117,8 @@ impl Moment {
 pub(crate) struct Watch {
     /// The hero of the last frame, and what the account had reached by then.
     before: Option<(String, Vec<Moment>)>,
+    /// How often that hero had prestiged. Rank alone also grows from a Core.
+    resets: u64,
     told: Vec<(u32, Moment)>,
     count: u32,
 }
@@ -133,6 +138,12 @@ impl Watch {
             self.told.push((self.count, moment));
         }
     }
+
+    /// For a moment that comes more than once. Only the last one counts.
+    fn tell_again(&mut self, moment: Moment) {
+        self.told.retain(|(_, known)| *known != moment);
+        self.tell(moment);
+    }
 }
 
 impl Session {
@@ -146,8 +157,12 @@ impl Session {
                     .copied()
                     .filter(|m| !m.carded() && !known.contains(m))
                     .collect();
+                let first = fresh.contains(&Moment::FirstPrestige);
                 for moment in fresh {
                     self.moments.tell(moment);
+                }
+                if self.state.total_prestige_count > self.moments.resets && !first {
+                    self.moments.tell_again(Moment::NextPrestige);
                 }
             }
             _ => self.moments.told.clear(),
@@ -165,6 +180,7 @@ impl Session {
             "earned": names(&earned),
         });
         self.moments.before = Some((self.state.character_id.clone(), earned));
+        self.moments.resets = self.state.total_prestige_count;
         view
     }
 }
@@ -192,6 +208,34 @@ mod tests {
         assert_eq!(now["told"], json!([[1, "FirstPrestige", false, true]]));
         assert_eq!(now["earned"], json!(["FirstPrestige"]));
         assert_eq!(frame(&mut s)["told"], now["told"]);
+    }
+
+    #[test]
+    fn every_later_prestige_is_told_again() {
+        let mut s = Session::new();
+        frame(&mut s);
+        let prestige = |s: &mut Session| {
+            s.state.character_level = 10_000;
+            quest::character::perform_prestige(&mut s.state);
+            s.achievements.unlock(AchievementId::FirstPrestige, None);
+            frame(s)["told"].clone()
+        };
+        let first = json!([1, "FirstPrestige", false, true]);
+        assert_eq!(prestige(&mut s), json!([first]));
+        assert_eq!(
+            prestige(&mut s),
+            json!([first, [2, "NextPrestige", false, true]])
+        );
+        assert_eq!(
+            prestige(&mut s),
+            json!([first, [3, "NextPrestige", false, true]])
+        );
+        // Rank that a Core or the Loom pays out is no prestige.
+        s.state.prestige_rank += 5;
+        let now = frame(&mut s);
+        assert_eq!(told(&now), ["FirstPrestige", "NextPrestige"]);
+        assert_eq!(now["told"][1][0], 3);
+        assert_eq!(now["earned"], json!(["FirstPrestige"]));
     }
 
     #[test]
