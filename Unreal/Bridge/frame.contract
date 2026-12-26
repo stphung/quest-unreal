@@ -107,6 +107,7 @@ hurt  int
 journal  object
 journal.advice  string
 journal.ascension  int
+journal.ascensionMultiplier  number
 journal.attributeCap  int
 journal.attributeModifiers  [6]
 journal.attributeModifiers[]  int
@@ -220,13 +221,13 @@ life  long
 maxHP  int
 maxLife  long
 moments  object
-moments.card  ""|"BlackMouth"|"Deep"|"FinalWeave"|"FirstAscension"|"FirstPrestige"|"Gateway"|"GrandDesign"|"Haven"|"HollowThrone"|"LastBoss"|"Leviathan"|"MirrorScar"|"NextPrestige"|"RedFault"|"Stormbreaker"|"StormsEnd"|"ThreadWilds"|"Unraveling"|"WailingReach"|"WovenFrontier"
+moments.card  ""|"BlackMouth"|"Deep"|"FinalWeave"|"FirstAscension"|"FirstPrestige"|"Gateway"|"GrandDesign"|"Haven"|"HollowThrone"|"LastBoss"|"Leviathan"|"MirrorScar"|"NextAscension"|"NextPrestige"|"RedFault"|"Stormbreaker"|"StormsEnd"|"ThreadWilds"|"Unraveling"|"WailingReach"|"WovenFrontier"
 moments.earned  list
-moments.earned[]  "BlackMouth"|"Deep"|"FinalWeave"|"FirstAscension"|"FirstPrestige"|"Gateway"|"GrandDesign"|"Haven"|"HollowThrone"|"LastBoss"|"Leviathan"|"MirrorScar"|"NextPrestige"|"RedFault"|"Stormbreaker"|"StormsEnd"|"ThreadWilds"|"Unraveling"|"WailingReach"|"WovenFrontier"
+moments.earned[]  "BlackMouth"|"Deep"|"FinalWeave"|"FirstAscension"|"FirstPrestige"|"Gateway"|"GrandDesign"|"Haven"|"HollowThrone"|"LastBoss"|"Leviathan"|"MirrorScar"|"NextAscension"|"NextPrestige"|"RedFault"|"Stormbreaker"|"StormsEnd"|"ThreadWilds"|"Unraveling"|"WailingReach"|"WovenFrontier"
 moments.told  list
 moments.told[]  [4]
 moments.told[][0]  int
-moments.told[][1]  "BlackMouth"|"Deep"|"FinalWeave"|"FirstAscension"|"FirstPrestige"|"Gateway"|"GrandDesign"|"Haven"|"HollowThrone"|"LastBoss"|"Leviathan"|"MirrorScar"|"NextPrestige"|"RedFault"|"Stormbreaker"|"StormsEnd"|"ThreadWilds"|"Unraveling"|"WailingReach"|"WovenFrontier"
+moments.told[][1]  "BlackMouth"|"Deep"|"FinalWeave"|"FirstAscension"|"FirstPrestige"|"Gateway"|"GrandDesign"|"Haven"|"HollowThrone"|"LastBoss"|"Leviathan"|"MirrorScar"|"NextAscension"|"NextPrestige"|"RedFault"|"Stormbreaker"|"StormsEnd"|"ThreadWilds"|"Unraveling"|"WailingReach"|"WovenFrontier"
 moments.told[][2]  bool
 moments.told[][3]  bool
 next  string

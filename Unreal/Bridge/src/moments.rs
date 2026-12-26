@@ -22,7 +22,7 @@ macro_rules! moments {
 moments! {
     FirstPrestige Haven Leviathan Stormbreaker StormsEnd Deep RedFault MirrorScar BlackMouth
     HollowThrone WailingReach Gateway FirstAscension ThreadWilds WovenFrontier Unraveling
-    GrandDesign FinalWeave LastBoss NextPrestige
+    GrandDesign FinalWeave LastBoss NextPrestige NextAscension
 }
 
 fn region(r: FractureRegion) -> Moment {
@@ -86,7 +86,7 @@ impl Moment {
             Self::FinalWeave => woven(PatternMilestone::FinalWeave),
             Self::LastBoss => s.state.vessel_signal_discovered,
             // It comes again and again, so nobody has to look for it.
-            Self::NextPrestige => false,
+            Self::NextPrestige | Self::NextAscension => false,
         }
     }
 
@@ -101,6 +101,7 @@ impl Moment {
                 | Self::FirstAscension
                 | Self::LastBoss
                 | Self::NextPrestige
+                | Self::NextAscension
         )
     }
 
@@ -108,7 +109,11 @@ impl Moment {
     fn by_hand(self) -> bool {
         matches!(
             self,
-            Self::FirstPrestige | Self::Stormbreaker | Self::FirstAscension | Self::NextPrestige
+            Self::FirstPrestige
+                | Self::Stormbreaker
+                | Self::FirstAscension
+                | Self::NextPrestige
+                | Self::NextAscension
         )
     }
 }
@@ -119,6 +124,8 @@ pub(crate) struct Watch {
     before: Option<(String, Vec<Moment>)>,
     /// How often that hero had prestiged. Rank alone also grows from a Core.
     resets: u64,
+    /// This hero's level. The first Ascension honor belongs to the account.
+    ascension: u32,
     told: Vec<(u32, Moment)>,
     count: u32,
 }
@@ -158,11 +165,15 @@ impl Session {
                     .filter(|m| !m.carded() && !known.contains(m))
                     .collect();
                 let first = fresh.contains(&Moment::FirstPrestige);
+                let first_ascent = fresh.contains(&Moment::FirstAscension);
                 for moment in fresh {
                     self.moments.tell(moment);
                 }
                 if self.state.total_prestige_count > self.moments.resets && !first {
                     self.moments.tell_again(Moment::NextPrestige);
+                }
+                if self.state.ascension_level > self.moments.ascension && !first_ascent {
+                    self.moments.tell_again(Moment::NextAscension);
                 }
             }
             _ => self.moments.told.clear(),
@@ -181,6 +192,7 @@ impl Session {
         });
         self.moments.before = Some((self.state.character_id.clone(), earned));
         self.moments.resets = self.state.total_prestige_count;
+        self.moments.ascension = self.state.ascension_level;
         view
     }
 }
@@ -236,6 +248,44 @@ mod tests {
         assert_eq!(told(&now), ["FirstPrestige", "NextPrestige"]);
         assert_eq!(now["told"][1][0], 3);
         assert_eq!(now["earned"], json!(["FirstPrestige"]));
+    }
+
+    #[test]
+    fn only_the_accounts_first_ascension_gets_the_long_scene() {
+        let mut s = Session::new();
+        s.moments_view();
+        let ascend = |s: &mut Session| {
+            s.state.prestige_rank = 100_000;
+            let level = s.state.ascension_level;
+            quest::ascension::ascend(&mut s.state, 30, 28);
+            assert_eq!(s.state.ascension_level, level + 1);
+            assert_eq!(
+                s.journal()["ascensionMultiplier"],
+                quest::ascension::ascension_combat_multiplier(level + 1)
+            );
+            s.achievements.on_ascended(level + 1, None);
+            s.moments_view()
+        };
+        let first = json!([1, "FirstAscension", false, true]);
+        assert_eq!(ascend(&mut s)["told"], json!([first]));
+        for level in 2..=10 {
+            let now = ascend(&mut s);
+            assert_eq!(
+                now["told"],
+                json!([first, [level, "NextAscension", false, true]])
+            );
+            assert_eq!(now["earned"], json!(["FirstAscension"]));
+            assert_eq!(s.moments_view(), now);
+        }
+
+        // Loading a hero is quiet. Their first purchase still gets the echo.
+        s.state.character_id = "another hero".into();
+        s.state.ascension_level = 0;
+        assert!(told(&s.moments_view()).is_empty());
+        assert_eq!(told(&ascend(&mut s)), ["NextAscension"]);
+        s.state.character_id = "returning hero".into();
+        s.state.ascension_level = 10;
+        assert!(told(&s.moments_view()).is_empty());
     }
 
     #[test]

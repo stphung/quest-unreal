@@ -846,7 +846,8 @@ receiveQuestStatus({
       "name": "Ascension and the Vessel",
       "summary": "Journey distinguishes clearing Zone 50 from meeting every Act I goal. The Vessel stays docked.",
       "evidence": "The same hero reached Ascension X. The final check used Quest’s launch eligibility and stopped at the Act I boundary.",
-      "media": "ascend"
+      "media": "ascend",
+      "issue": 33
     },
     {
       "id": "live",
@@ -1079,6 +1080,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-26T11:06:48-08:00",
+      "The first two feathers stay with the hero",
+      "The first Ascension now runs for 26 seconds before the final hold. A feather settles at each temple. Light from the first runs down the neck, splits across the back and opens the wings. One stroke falters, the next lifts. On landing the wings fold and break into drops. On Mac the purchase played once, Journey replayed it and Escape returned to the list. Checked all 814 frames of the local 1600 × 900 recording and twelve stills with the other build in a closed helm. The lowest one-second sample on the Smooth replay before skipping was 70 fps. All 16 core checks and the live engine smoke test passed. Hair and a stowed spear partly hide the light. The hands and shoulder plates need another look after the shared motion work.",
+      "ascension",
+      "ascend"
+    ],
     [
       "2026-12-25T23:24:33-08:00",
       "Finer anime hair for Rowan and Aspen",
@@ -1955,7 +1963,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T23:24:33-08:00",
+  "updated": "2026-12-26T11:06:48-08:00",
   "videos": [
     [
       "Quest-Departure-07",

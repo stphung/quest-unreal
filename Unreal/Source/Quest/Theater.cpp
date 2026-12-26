@@ -68,6 +68,8 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
     Hero.Now = Loadout();
     Hero.Before = Appearance.Get(Hero.Now);
     Hero.Rank = Run.Number(TEXT("prestige"));
+    if (const auto Journal = Run.Object(TEXT("journal")))
+        Hero.AscensionMultiplier = Journal->GetNumberField(TEXT("ascensionMultiplier"));
     Hero.Again = Encore;
     if (!Encore && !(Hero.Before == Hero.Now))
         LaidDown = Hero.Before;

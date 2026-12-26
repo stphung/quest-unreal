@@ -494,8 +494,13 @@ Meadow::Outfit AMeadowHUD::Loadout() const
         if (Creating)
             (*Roster)->TryGetStringField(TEXT("figure"), Figure);
         else if (Chosen)
+        {
             Heroes[Cursor]->AsObject()->TryGetStringField(TEXT("figure"), Figure);
+            Gear.Ascension = Heroes[Cursor]->AsObject()->GetIntegerField(TEXT("ascension"));
+        }
     }
+    else if (const auto Journal = Run.Object(TEXT("journal")))
+        Gear.Ascension = Journal->GetIntegerField(TEXT("ascension"));
     for (const auto &Value : *Loadout)
     {
         const auto &Row = Value->AsArray();
@@ -553,6 +558,8 @@ void AMeadowHUD::Wear(const Meadow::Outfit &Gear)
     ModelParts.LeadBoot.Apply(LeadBoot, Surface);
     ModelParts.RearBoot.Apply(RearBoot, Surface);
     ModelParts.Legs.Apply(Legs, Surface);
+    if (Gear.Ascension > 0)
+        Cinema::AscensionCrest(ModelParts.Headgear, Gear);
     ModelParts.Headgear.Apply(Headgear, Surface);
     ModelParts.Chest.Apply(Body, Surface);
     ModelParts.OffHand.Apply(OffHand, Surface);
@@ -580,7 +587,8 @@ void AMeadowHUD::WalkRig()
     // The transition back to the road is covered by the roster fade.
     const double Heading = AtRoster ? 26. : WalkPath.Angle(Travel);
     const auto Facing = Acting ? FRotator(0, Staged->Heading - 90., 0).Quaternion() : InAisle() ? FQuat::Identity : FRotator(0, Heading, 0).Quaternion();
-    FootShade->SetWorldLocationAndRotation(Acting ? Staged->Feet + Facing.RotateVector(FVector(0, 0, -2.3) - Pivot) : Travelled + FVector(0, 0, -2.3),
+    const FVector Height = FVector::UpVector * (Acting ? Staged->Airborne : 0.);
+    FootShade->SetWorldLocationAndRotation(Acting ? Staged->Feet - Height + Facing.RotateVector(FVector(0, 0, -2.3) - Pivot) : Travelled + FVector(0, 0, -2.3),
                                            Acting ? Facing : FQuat::Identity);
     if (Travel >= 1 && !AtRoster && !Acting)
         return;
@@ -593,6 +601,11 @@ void AMeadowHUD::WalkRig()
     for (auto Part : {Legs, LeadBoot, RearBoot, LeadShin, RearShin, Body, Headgear, Shoulder, GuardShoulder, Arm, OffHand,
                       Vambrace, LeftGlove, RightGlove, Sword, LeadContact, RearContact})
         Place(Part);
+    if (!Height.IsZero())
+    {
+        LeadContact->AddWorldOffset(-Height);
+        RearContact->AddWorldOffset(-Height);
+    }
 }
 
 // Solve both legs on the stationary road. Use the same transformed knee
@@ -646,6 +659,12 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
             KneeTurn = FRotator(0, Lead ? -14 : 8, 0).Quaternion();
             FootTurn = KneeTurn * FootTurn;
             Local += Lead ? FVector(0, -9, 0) : FVector(3, 17, 0);
+        }
+        if (Staged)
+        {
+            const auto &Foot = Lead ? Staged->Lead : Staged->Rear;
+            Local += FVector(0., Foot.Ahead, Foot.Lift);
+            FootTurn = FRotator(0., 0., Foot.Pitch).Quaternion() * FootTurn;
         }
         if (Staged.IsSet() && Staged->Kneel > 0.)
         {
@@ -1208,6 +1227,13 @@ void AMeadowHUD::Pose()
         Face(TEXT("Jaw"), FVector(0, -.17, -.51) * Exhale);
     }
     Headgear->SetWorldLocationAndRotation(Head.GetLocation() - Look.RotateVector(Limbs.Skull), Look);
+    if (Acting)
+    {
+        const FQuat Facing = FRotator(0, Staged->Heading - 90., 0).Quaternion();
+        const FVector StandingMark(0, -131, -3);
+        const FTransform ToSet(Facing, Staged->Feet - Facing.RotateVector(StandingMark));
+        Film->AtHead(Headgear->GetComponentTransform() * ToSet, Staged.GetValue());
+    }
 
     // Carry steel low and let the free arm swing from the shoulder.
     // A long weapon hangs from the back strap, clear of both hands on
@@ -1303,13 +1329,14 @@ void AMeadowHUD::Pose()
     RightWrist = FQuat::Slerp(RightWrist, RodRotation, Grip);
     RightWrist = FQuat::Slerp(RightWrist, FRotator(0, -90, 90).Quaternion(), Bucket.Weight);
     const double ReachLow = (!Weapon.Worn() && Gesture.Move == Rowan::Stroke::Rise) ? 6. * LowTarget * Bind : 0.;
+    const double Latched = Motion(Holster, .67, .78);
     if (Acting && Staged->Give > 0.)
     {
-        // The weapon goes to its place in the scene, and the hand with it.
+        // A stowed weapon stays in its sling as the free hand turns.
         const FQuat ToScene = FRotator(0, Staged->Heading - 90., 0).Quaternion();
         const FVector LaidAt = FVector(0, -131, -3) + ToScene.UnrotateVector(Staged->Hilt - Staged->Feet) - Base;
         Target = FMath::Lerp(Target, LaidAt, Staged->Give) + FVector(-6, 8, 12) * sin(UE_DOUBLE_PI * Staged->Give);
-        BladeRotation = FQuat::Slerp(BladeRotation, ToScene.Inverse() * Staged->Steel, Staged->Give);
+        BladeRotation = FQuat::Slerp(BladeRotation, ToScene.Inverse() * Staged->Steel, Staged->Give * (1. - Latched));
         RightWrist = FQuat::Slerp(RightWrist, ToScene.Inverse() * Staged->Steel, Staged->Give);
     }
     const double Shrug = Acting ? Staged->Shrug + 1.5 * Staged->Breath : 0.;
@@ -1331,7 +1358,6 @@ void AMeadowHUD::Pose()
     FitPlate(Shoulder, Arm, Hand, -1);
     const FVector HookPoint =
         OnBack ? Origin + Chest.RotateVector(FVector(-7, Limbs.Contrapposto ? -44 : -50, 135)) : Base + Limbs.Hand(Hook, true);
-    const double Latched = Motion(Holster, .67, .78);
     Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
     Sword->SetVisibility(!Acting || !Staged->Bare);
 
