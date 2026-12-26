@@ -11,5 +11,5 @@ bool Build(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subz
 // The same moving parts, centred on their pivots for a scene at the Loom.
 void LoomShuttle(Mesh &Part, uint32 Thread);
 void LoomWheel(Mesh &Part, uint32 Thread);
-void LoomSpindle(Mesh &Part, int Extractor);
+uint32 LoomSpindle(Mesh &Part, int Extractor);
 } // namespace Meadow::Country

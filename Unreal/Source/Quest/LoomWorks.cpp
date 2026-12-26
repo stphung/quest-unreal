@@ -163,12 +163,13 @@ void LoomWorks::Bearings()
     {
         V P(395., 41. * (I - 13.5), 781.);
         Diamond(Frame, P, 19., I < Count ? Gold : Slate);
-        Diamond(Frame, P - X * 8., 13., Ink);
+        if (I >= Count) Diamond(Frame, P - X * 8., 13., Ink);
     }
     for (int I = 0; I < 6; ++I)
     {
         V P = BobbinAt(I);
         Frame.Stem(V(P.X, P.Y, -14.), P - Z * 34., 109., 45., Ink, 24);
+        Frame.Stem(P - Z * 38., P + Z * 4., 42., 63., Brass, 24);
         Round(Frame, P - Z * 69., X, Y, 65., 6., Brass);
     }
     // Carved ends and a wrapped grip on the pull cord.
@@ -187,6 +188,13 @@ void LoomWorks::Bearings()
 void LoomWorks::Brocade()
 {
     const Finish Body(Hue, .83, .05, .13), Light(0xf6be76, .63, .28, .24);
+    TArray<FVector2D> Knot;
+    if (Count == 16)
+        for (int K = 0; K < 256; ++K)
+        {
+            const double A = K * Circle / 256.;
+            Knot.Emplace(.148 * (sin(A) + 2. * sin(2. * A)), .51 - .118 * (cos(A) - 2. * cos(2. * A)));
+        }
     for (int J = 0; J <= Down; ++J)
         for (int I = 0; I <= Across; ++I)
         {
@@ -201,9 +209,31 @@ void LoomWorks::Brocade()
                 Mark = .39 + .33 * cos(93. * R);
             if (FMath::Abs(R - .36) < .009 || FMath::Abs(R - .394) < .007)
                 Mark = .88;
+            if (Count == 8)
+            {
+                // Three nested arches point through the gate.
+                const double Arch = FMath::Max(0., .53 - H) * 1.55;
+                const double D = sqrt(Arch * Arch + U * U);
+                Mark = .08 + .75 * FMath::Pow(.5 + .5 * cos(D * 26.1), 7.);
+                if (D > .85) Mark *= .2;
+            }
+            if (Count == 16)
+            {
+                double Line = 1.;
+                for (const auto &Stitch : Knot)
+                    Line = FMath::Min(Line, (Stitch - FVector2D(U, H)).SizeSquared());
+                Mark = .14 + .77 * (1. - Ease(Line, .00029, .0012));
+                Mark += .08 * sin(U * 36. - H * 13.);
+            }
+            if (Count == 22)
+            {
+                const double Star = .052 + .34 * FMath::Pow(.5 + .5 * cos(4. * A), 8.);
+                if (R < Star) Mark = .92;
+                if (R > .4) Mark = (I * 123 + J * 71) % 87 == 0 ? 1. : .04;
+            }
             if (Count == 28)
             {
-                // The crossed stitches along Reality's Seam. The two sets
+                // The crossed stitches along the seam. The two sets
                 // turn together as the brocade falls away.
                 const double Stitch = FMath::Abs(sin(42. * H + U * 13.));
                 const double Return = FMath::Abs(sin(42. * H - U * 13.));
@@ -230,7 +260,7 @@ void LoomWorks::Draft(int Patterns, uint32 Thread)
         else if (I == 2) Brocade();
         else if (I == 3) Meadow::Country::LoomWheel(Wheels, Hue);
         else if (I == 4) Meadow::Country::LoomShuttle(Boat, Hue);
-        else Meadow::Country::LoomSpindle(Yarn[I - 5], I - 5);
+        else Resource[I - 5] = Meadow::Country::LoomSpindle(Yarn[I - 5], I - 5);
     });
 }
 
@@ -295,6 +325,8 @@ void LoomWorks::Weave(const Motion &At, V Needle)
             const double H = double(J) / Down;
             double Draw = Ease(Open, .22 * (1. - H), 1. - .21 * H);
             double Gap = Draw * (275. + 245. * sin(2.1 * H));
+            if (Count == 16)
+                Gap += 39. * sin(Draw * UE_DOUBLE_PI) * sin(31. * H - T * 5.);
             for (int I = 0; I <= Across; ++I)
             {
                 const double U = double(I) / Across;
@@ -302,6 +334,8 @@ void LoomWorks::Weave(const Motion &At, V Needle)
                 double Fold = sin(Phase) + .28 * sin(2. * Phase + .6) + .32 * sin(17. * U - H * 4. + T);
                 double Bow = sin(H * UE_DOUBLE_PI);
                 double Depth = (3. + 13. * Bow + 28. * Draw) * Fold + 7. * Bow * sin(H * 7. - T * 2. + U * S);
+                if (Count == 16)
+                    Depth += 26. * Bow * sin(24. * U + T * 11.) * Swell(At.Crossings, 3.3, 4.8, 4.93, 5.);
                 Grid.Emplace(482. + Depth, S * (Gap + U * (574. - Gap)), 672. - (672. - Hem) * H +
                              H * (Draw * (71. * (1. - U) + 12. * Fold) - (1. - Draw) * 9. * cos(U * 1.55)));
             }
@@ -335,6 +369,23 @@ void LoomWorks::Weave(const Motion &At, V Needle)
             V Span = Y * (I % 8 ? 1.48 : 2.16);
             for (V P : {Start, Pin})
                 M.Quad(P - Span, P + Span, Middle + Span, Middle - Span, I % 8 ? Strand.Shade(.55) : Pale, -X);
+        }
+    }
+    // Each bobbin pays out its own colour to a guide above the bearing.
+    for (int I = 0; I < 6; ++I)
+    {
+        const double Sign = I % 2 ? 1. : -1.;
+        const V Start = BobbinAt(I) + V(-39., Sign * 37., 152.);
+        const V Fairlead(482., Sign * (669. + 24. * (I / 2)), 863.);
+        V Last = Start;
+        for (int K = 1; K <= 22; ++K)
+        {
+            const double U = K / 22., Moving = sin(UE_DOUBLE_PI * U);
+            V Next = FMath::Lerp(Start, Fairlead, U) + Moving * V(-77., Sign * (78. + I * 7.),
+                     -69. + 18. * sin(7. * U + T * 2.) + 42. * At.Tension);
+            const double Blink = .46 + .43 * cos(14. * U - 5. * At.Crossings + I);
+            M.Stem(Last, Next, 1.56, 1.56, Finish(Resource[I], .55, .24, Blink), 5);
+            Last = Next;
         }
     }
     // The throw leaves a taut pick behind it.

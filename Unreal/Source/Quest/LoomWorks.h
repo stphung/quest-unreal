@@ -32,6 +32,7 @@ struct LoomWorks
     TArray<Finish> Pattern;
     int Count = 0;
     uint32 Hue = 0;
+    uint32 Resource[6]{};
     void Hall();
     void Bearings();
     void Brocade();

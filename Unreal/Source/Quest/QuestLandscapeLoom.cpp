@@ -1350,11 +1350,12 @@ void LoomWheel(Mesh &Part, uint32 Dye)
     Tool.Gear(V::ZeroVector, 211., 36, Dye, true);
 }
 
-void LoomSpindle(Mesh &Part, int Extractor)
+uint32 LoomSpindle(Mesh &Part, int Extractor)
 {
     Mesh Mist(false);
     Loom Tool{{Part, Part, Part, Mist, 0, 0, FRandomStream(17 + Extractor)}};
     Tool.Spool(Part, V::ZeroVector, 72., 177., Extractors[Extractor]);
+    return Extractors[Extractor];
 }
 
 bool Weaving(Scene &Location)
