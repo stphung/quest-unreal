@@ -50,6 +50,13 @@ void Carve(Mesh &M, int Letter, V Middle, V Across, V High, double Width, double
         }
 }
 
+void Etch(Mesh &M, int Letter, V Middle, V Across, V High, double Width, Finish Groove)
+{
+    for (const Stroke &Line : Letters()[Letter % Letters().Num()])
+        for (int I = 0; I + 1 < Line.Num(); ++I)
+            M.Stem(Middle + Across * Line[I].X + High * Line[I].Y, Middle + Across * Line[I + 1].X + High * Line[I + 1].Y, Width, Width, Groove, 6);
+}
+
 Megalith Stand(Mesh &M, V Foot, double Heading, double Tall, double Wide, double Tilt, Finish Stone)
 {
     const double A = FMath::DegreesToRadians(Heading);

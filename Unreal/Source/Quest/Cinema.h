@@ -50,6 +50,12 @@ struct Actor
     double Reach = 0.;             // How far the left palm has gone to this place.
     V Palm = V::ZeroVector;
     FRotator Wrist = FRotator::ZeroRotator;
+    double Kneel = 0.;             // Down on the right knee at one.
+    double Give = 0.;              // How far the weapon has gone from the right hand's side to this place.
+    V Hilt = V::ZeroVector;
+    FQuat Steel = FQuat::Identity; // The turn of the weapon there, in the scene.
+    bool Bare = false;             // The weapon is no longer with the hero.
+    const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
 };
 
 struct Mood
@@ -72,6 +78,15 @@ struct Shot
     Mood Light;
     double Dark = 0.; // One covers the picture.
     int Cut = 0;      // A new number is a new angle, with nothing carried over.
+    int Sky = 0;      // A new number is another sky, which has to light the set anew.
+};
+
+// Who plays in it. Before is what the hero wore when the moment came.
+struct Role
+{
+    Meadow::Outfit Before, Now;
+    int Rank = 0;       // Prestige.
+    bool Again = false; // Watched again. Both outfits are what the hero wears today.
 };
 
 struct Caption
@@ -105,6 +120,8 @@ class Film
 {
   public:
     virtual ~Film() = default;
+    // Comes first of all. Only a scene that changes clothes needs it.
+    virtual void Cast(const Role &) {}
     // Runs beside the game on another thread. Touch nothing but own data.
     virtual void Draft() = 0;
     // The picture is dark while the finished pieces go onto the set.
@@ -117,6 +134,9 @@ class Film
     virtual TConstArrayView<Caption> Captions() const = 0;
     virtual const TCHAR *Title() const = 0;
     virtual double TitleAt() const = 0;
+    // Only a short transition. It ends by itself, any key ends it sooner, and
+    // it never waits for anybody.
+    virtual bool Passing() const { return false; }
     // Stereo samples, made in Draft.
     TArray<int16> Sound;
 };
@@ -137,6 +157,8 @@ const Billing *Find(const FString &Moment);
 FString CardOn(const TSharedPtr<FJsonObject> &Frame);
 // True once this picture has reached the moment with that number.
 bool Heard(const TSharedPtr<FJsonObject> &Frame, int Number);
+// Is there a moment after that number whose scene has not begun?
+bool Awaited(const TSharedPtr<FJsonObject> &Frame, int Number);
 
 inline constexpr int SampleRate = 48000;
 // Far from the road and from every other set.

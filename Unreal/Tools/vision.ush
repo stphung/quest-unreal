@@ -2,7 +2,8 @@
 // gold light and settles into the painted surface. Later it sinks back the way
 // it came. Height is the world height that it has reached. Dream is how much
 // of it is still light. Without any dream it is simply a building, and Lamps
-// says how brightly its lights burn. Parts that move carry a kind, as in
+// says how brightly its lights burn. Grain is one for a building and more for
+// something small, so that its pattern keeps the same share of the thing. Parts that move carry a kind, as in
 // stir.ush.
 struct Grain
 {
@@ -23,9 +24,9 @@ struct Grain
     }
 } grain;
 // Measure from the thing itself, so that the pattern keeps still.
-float3 p = Point - Origin.xyz;
+float3 p = (Point - Origin.xyz) * Grain;
 float broad = grain.soft(p * .011), fine = grain.soft(p * .05 + 7.);
-float cut = Height - Point.z + (broad - .5) * 110. + (fine - .5) * 26.;
+float cut = (Height - Point.z) * Grain + (broad - .5) * 110. + (fine - .5) * 26.;
 float3 gold = float3(1., .43, .075);
 // Round grains of light run ahead of the edge and thin out upward.
 float3 cell = p / 9.;
@@ -35,7 +36,7 @@ bool spark = cut < 0. && ahead > 0. && chance > 1. - .2 * ahead * ahead && lengt
 Mask = cut > 0. || spark ? 1. : 0.;
 float facing = 1. - abs(dot(normalize(Normal), normalize(Eye)));
 float rim = exp(-max(cut, 0.) / 13.) + .16 * exp(-max(cut, 0.) / 90.);
-float line_ = smoothstep(.93, 1., sin(Point.z * .16 - Seconds * 2.4));
+float line_ = smoothstep(.93, 1., sin(Point.z * Grain * .16 - Seconds * 2.4));
 float light = Dream * (.07 + .9 * facing * facing * facing + .11 * line_ + .06 * broad);
 Base = lerp(Paint.rgb, gold * .16, saturate(Dream * .85));
 float3 heat = gold * (3.1 * rim + 1.35 * light);

@@ -34,6 +34,9 @@ Megalith Stand(Mesh &M, V Foot, double Heading, double Tall, double Wide, double
 // Start is where it lies on the way of a trail, so that marks light up in turn.
 void Carve(Mesh &M, int Letter, V Middle, V Across, V High, double Width, double Start, Finish Ink);
 
+// The same mark, only cut in the stone and not alight.
+void Etch(Mesh &M, int Letter, V Middle, V Across, V High, double Width, Finish Groove);
+
 // Low plants that sway in the wind. Put them on the set as Living.
 void Tuft(Mesh &M, V P, double H, Finish Dye, int Seed);
 void Fern(Mesh &M, V P, double R, Finish Dye, int Seed);

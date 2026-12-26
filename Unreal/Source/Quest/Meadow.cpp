@@ -470,7 +470,7 @@ const Meadow::Physique &AMeadowHUD::Hero() const
     return Meadow::Build(Appearance ? Appearance->Body : Meadow::Figure::Rowan);
 }
 
-void AMeadowHUD::Dress()
+Meadow::Outfit AMeadowHUD::Loadout() const
 {
     Meadow::Outfit Gear;
     // CharacterInfo is the same read-only snapshot used by the picker.
@@ -526,6 +526,17 @@ void AMeadowHUD::Dress()
     if (Reviewing && !AnimatedReview && !Gear.Helmet.Worn())
         Run.Frame->TryGetBoolField(TEXT("hoodDown"), Gear.HoodDown);
 #endif
+    return Gear;
+}
+
+void AMeadowHUD::Dress()
+{
+    if (!KeepsClothes())
+        Wear(Loadout());
+}
+
+void AMeadowHUD::Wear(const Meadow::Outfit &Gear)
+{
     if (Appearance.IsSet() && Appearance.GetValue() == Gear)
         return;
     if (!Appearance || Appearance->Body != Gear.Body)
@@ -636,6 +647,14 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
             FootTurn = KneeTurn * FootTurn;
             Local += Lead ? FVector(0, -9, 0) : FVector(3, 17, 0);
         }
+        if (Staged.IsSet() && Staged->Kneel > 0.)
+        {
+            // The right knee comes down behind the left foot, on its toes.
+            const double Down = Staged->Kneel;
+            Local += Lead ? FVector(3, 9, 0) * Down : FVector(-2, -16, 19) * Down;
+            if (!Lead)
+                FootTurn = FRotator(0, 0, 52. * Down).Quaternion() * FootTurn;
+        }
         const bool Reorient = !InAisle() && (OnLocation || !WalkPath.Pivot());
         const double Heading = OnLocation ? WalkPath.In : WalkPath.Out;
         if (Reorient && Travel > 0 && Travel < 1 && FMath::Abs(Heading) > .01)
@@ -741,7 +760,7 @@ void AMeadowHUD::Pose()
     // Change silhouette under the covered cut, never mid-lift.
     const bool Packing = Appearance.IsSet() && !FishingNow &&
                          (LastScene.Z == 1 || (FromScene.Z == 1 && !OnLocation));
-    if (!Packing)
+    if (!Packing && !FilmCovers())
         Dress();
     SetLocation(FishingNow.IsValid(), Dungeon.IsValid());
     FollowRoad();
@@ -754,7 +773,9 @@ void AMeadowHUD::Pose()
     TGuardValue<bool> Arrived(OnLocation, Acting || OnLocation), Awake(AtRoster, !Acting && AtRoster), Calm(Retreat, !Acting && Retreat);
     TGuardValue<double> NoAisle(AisleStart, Acting ? -1. : AisleStart);
     TGuardValue<FIntVector> Here(LastScene, Acting ? FIntVector(1, 1, 0) : LastScene), There(FromScene, Acting ? FIntVector(1, 1, 0) : FromScene);
-    if ((Packing && OnLocation) || (FishingNow && OnLocation && !Appearance->Helmet.Worn() && !Appearance->HoodDown))
+    if (Acting)
+        Wear(Staged->Gear ? *Staged->Gear : Loadout());
+    else if ((Packing && OnLocation) || (FishingNow && OnLocation && !Appearance->Helmet.Worn() && !Appearance->HoodDown))
         Dress();
     const auto Fish = OnLocation && !Acting ? FishingNow : nullptr;
     const bool Boss =
@@ -1111,7 +1132,7 @@ void AMeadowHUD::Pose()
     const FVector Deeper = FVector(-24, 18, -42) * Near * Stooping;
     const FVector Base = Deeper + FVector(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift,
                        -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger - 40 * Stooping +
-                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow));
+                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow) - (Acting ? 50. * Staged->Kneel : 0.));
 
     // Keep the eyes on the target as the chest turns through the cut.
     // The loaded side of the ribcage counter-rotates against the leading leg.
@@ -1280,6 +1301,15 @@ void AMeadowHUD::Pose()
     RightWrist = FQuat::Slerp(RightWrist, RodRotation, Grip);
     RightWrist = FQuat::Slerp(RightWrist, FRotator(0, -90, 90).Quaternion(), Bucket.Weight);
     const double ReachLow = (!Weapon.Worn() && Gesture.Move == Rowan::Stroke::Rise) ? 6. * LowTarget * Bind : 0.;
+    if (Acting && Staged->Give > 0.)
+    {
+        // The weapon goes to its place in the scene, and the hand with it.
+        const FQuat ToScene = FRotator(0, Staged->Heading - 90., 0).Quaternion();
+        const FVector LaidAt = FVector(0, -131, -3) + ToScene.UnrotateVector(Staged->Hilt - Staged->Feet) - Base;
+        Target = FMath::Lerp(Target, LaidAt, Staged->Give) + FVector(-6, 8, 12) * sin(UE_DOUBLE_PI * Staged->Give);
+        BladeRotation = FQuat::Slerp(BladeRotation, ToScene.Inverse() * Staged->Steel, Staged->Give);
+        RightWrist = FQuat::Slerp(RightWrist, ToScene.Inverse() * Staged->Steel, Staged->Give);
+    }
     const FVector ShoulderSlide(0, 4 * Walk * Step + Action.Reach * ActionWeight + ReachLow,
                                 Action.Shoulder * ActionWeight - 1.7 * Walk * Lag);
     const FVector Hand = PlaceArm(HeroRig, true, Base + Target, RightWrist, Arm, Vambrace, RightGlove, Chest,
@@ -1300,7 +1330,7 @@ void AMeadowHUD::Pose()
         OnBack ? Origin + Chest.RotateVector(FVector(-7, Limbs.Contrapposto ? -44 : -50, 135)) : Base + Limbs.Hand(Hook, true);
     const double Latched = Motion(Holster, .67, .78);
     Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
-    Sword->SetVisibility(true);
+    Sword->SetVisibility(!Acting || !Staged->Bare);
 
     FVector Free =
         Base + FMath::Lerp(K.Free + FVector(0, -4 * Flinch, 1.4 * Idle),
