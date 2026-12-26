@@ -164,8 +164,8 @@ void AMeadowHUD::BounceLights()
     // The Haven map has a day of its own, whatever sky hangs over the road.
     FillLight->SetVisibility(!Rays || (HomeLight && HomeLight->IsVisible()));
     BounceLight->SetVisibility(!Rays);
-    Sky->SetIntensity(Rays ? 1.05f : .70f);
-    KeyLight->SetIndirectLightingIntensity(Rays ? 3.6f : 1.f);
+    Sky->SetIntensity(Rays ? 1.45f : .70f);
+    KeyLight->SetIndirectLightingIntensity(Rays ? 6.f : 1.f);
     TInlineComponentArray<UPointLightComponent *> Glows(Stage);
     for (auto *Glow : Glows)
         Glow->SetIndirectLightingIntensity(Rays ? 4.f : 1.f);
