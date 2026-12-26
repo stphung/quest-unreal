@@ -415,6 +415,137 @@ void Brow(Mesh &M, const Piece &Helmet, Finish Edge)
             }, Edge, 7);
 }
 
+// Fit each course to the same padded jack. The close-set links run
+// under the yoke. Scales hang from their top edge, overlapping the row
+// below. The leather version has a reinforced, cross-laced opening.
+void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
+{
+    const bool Mail = Armor.Is(TEXT("Chain Mail")), Scale = Armor.Is(TEXT("Scale Mail"));
+    const int Rank = Grade(Armor);
+    auto At = [](double A, double T, double H) {
+        const double Rise = FMath::SmoothStep(-.14, .73, T), Neck = FMath::SmoothStep(.72, 1.04, T);
+        const double X = 28.7 + 9.2 * Rise - 19.2 * Neck;
+        const double Y = 25.4 + 6.1 * Rise - 16.2 * Neck;
+        return V(-(X + H) * sin(A), 2.3 + 3.6 * Rise + (Y + H) * cos(A),
+                 138.3 + 52.2 * T - (1.7 * cos(A) + 1.8 * cos(2. * A)) * sin(Pi * T));
+    };
+    const Finish Backing = Mail ? Blued.Shade(.51) : Scale ? Field.Shade(.39) : Field;
+    auto QuiltAt = [&](double A, double T) {
+        const double Seam = cos(20. * A) + cos(12. * Pi * T);
+        const double Puff = Mail || Scale ? 0. : .61 * sqrt(.023 + Seam * Seam);
+        return At(A, T, Puff);
+    };
+    const int Columns = Scale || Mail ? 80 : 160, Rows = Scale || Mail ? 16 : 48;
+    M.Patch(Columns + 1, Rows + 1, [&](int I, int J) {
+        const double A = Turn * I / Columns, T = double(J) / Rows;
+        const V X = QuiltAt(A + .001, T) - QuiltAt(A - .001, T);
+        const V Z = QuiltAt(A, T + .001) - QuiltAt(A, T - .001);
+        const double Light = .73 + .27 * T + .17 * (QuiltAt(A, T) - At(A, T, 0.)).Size();
+        return Mesh::PatchSample{QuiltAt(A, T), (X ^ Z).GetSafeNormal(1.e-18), Backing.Shade(Light)};
+    });
+
+    if (Mail)
+    {
+        // Alternate the lean of neighbouring courses. Change the pitch
+        // at the ribs so the holes stay open even over the waist.
+        for (int J = 0; J < 14; ++J)
+        {
+            const double T = .073 + .047 * J;
+            const int Count = FMath::RoundToInt(23. + 5. * FMath::SmoothStep(.1, .63, T));
+            for (int I = 0; I < Count; ++I)
+            {
+                const double A = (I + (J % 2) * .5 - Count * .5) * 3.16 / Count;
+                const V X = (At(A + .003, T, 0.) - At(A - .003, T, 0.)).GetSafeNormal(1.e-18);
+                const V Z = (At(A, T + .003, 0.) - At(A, T - .003, 0.)).GetSafeNormal(1.e-18);
+                const V N = (X ^ Z).GetSafeNormal(1.e-18);
+                const V Y = ((N ^ X) + N * (J % 2 ? .57 : -.57)).GetSafeNormal(1.e-18);
+                const V C = At(A, T, 1.43);
+                const Finish Metal = J < Rank && !(J % 3) ? Edge : J % 2 ? Field : Bright.Shade(.69);
+                Cord(M, [&](double U) { return C + X * (1.77 * cos(Turn * U)) + Y * (2.02 * sin(Turn * U)); },
+                     X ^ Y, 11, .38, Metal, 5);
+            }
+        }
+    }
+    else if (Scale)
+    {
+        for (int J = 0; J < 6; ++J)
+            for (int I = -6; I <= 6; ++I)
+            {
+                const double Center = .244 * (I + .5 * (J % 2));
+                auto Shingle = [&](double U, double T, double H) {
+                    const double Corner = .063 * U * U * (1. - .8 * T);
+                    const double Bow = 1.29 * (1. - U * U) + .48 * cos(2. * Pi * U);
+                    const double Bevel = FMath::SmoothStep(.81, 1.06, FMath::Abs(U)) + 1. - FMath::SmoothStep(-.04, .14, T);
+                    const double Lift = 2.01 - 2.7 * T + Bow + H - .62 * Bevel;
+                    return At(Center + .119 * U, .02 + J * .112 + .175 * T + Corner, Lift);
+                };
+                M.Patch(13, 9, [&](int K, int L) {
+                    const double U = K / 6. - 1., T = L / 8.;
+                    const V D = Shingle(U + .001, T, 0.) - Shingle(U - .001, T, 0.);
+                    const V Z = Shingle(U, T + .001, 0.) - Shingle(U, T - .001, 0.);
+                    const bool Bevel = !K || K == 12 || !L;
+                    const Finish Color = Bevel ? Blued : K == 6 ? Field.Shade(1.49) : Field;
+                    return Mesh::PatchSample{Shingle(U, T, 0.), (D ^ Z).GetSafeNormal(1.e-18),
+                                             Color.Shade(1.08 - .53 * T)};
+                });
+                if (J <= Rank && J % 2 == 0)
+                    Cord(M, [&](double T) { return Shingle(T * 1.81 - .905, .098, .03); },
+                         Up, 12, .19, Edge, 5);
+            }
+    }
+    else
+    {
+        for (int S : {-1, 1})
+        {
+            auto Seam = [&](double U, double T, double H) {
+                return At(.18 * S + .114 * U, T, 1.36 + H);
+            };
+            M.Patch(9, 29, [&](int I, int J) {
+                const double U = I / 4. - 1., T = J / 36.;
+                const V X = Seam(U + .002, T, 0.) - Seam(U - .002, T, 0.);
+                const V Z = Seam(U, T + .002, 0.) - Seam(U, T - .002, 0.);
+                const bool Lip = !I || I == 8;
+                return Mesh::PatchSample{Seam(U, T, Lip ? -1.14 : .41), (X ^ Z).GetSafeNormal(1.e-18),
+                                         Lip ? Hide : Field.Shade(.72)};
+            });
+            for (int I = 0; I < 19; ++I)
+                Cord(M, [&](double T) { return Seam(.56 * S, .058 + .032 * (I + T * .67), .31 + .21 * sin(Pi * T)); },
+                     Ahead, 3, .16, Thread, 5);
+            for (int J = 0; J < 6; ++J)
+            {
+                const double Base = .107 + J * .091;
+                Rivet(M, Seam(-.23 * S, Base, .44), Radial(.15 * S), 1.31, Rank ? Edge : Brass);
+                if (J < 5)
+                    Cord(M, [&](double T) {
+                        return At(S * .155 * (1. - 2. * T), Base + .091 * T, 2.16 + (.86 + S * .48) * sin(T * Pi));
+                    }, Ahead, 8, .4, Hide, 7);
+            }
+        }
+    }
+    // Scalloped leather facing conceals the riveted top course.
+    for (int S : {-1, 1})
+    {
+        auto Yoke = [&](double U, double T, double H) {
+            return At(S * (.012 + 1.62 * T), .68 + .076 * T - .087 * U * S + .043 * sin(T * Turn),
+                      3.12 + .77 * (1. - U * U) + H);
+        };
+        M.Patch(11, 37, [&](int I, int J) {
+            const double U = I / 5. - 1., T = J / 36.;
+            const V X = Yoke(U + .001, T, 0.) - Yoke(U - .001, T, 0.);
+            const V Z = Yoke(U, T + .001, 0.) - Yoke(U, T - .001, 0.);
+            const bool Lip = !I || I == 10 || !J || J == 36;
+            return Mesh::PatchSample{Yoke(U, T, Lip ? -2.96 : 0.), (X ^ Z).GetSafeNormal(1.e-18),
+                                     Lip ? Black : I == 1 || I == 9 ? Edge : Scale || Mail ? Blued : Hide};
+        });
+        for (int I = 0; I < 6; ++I)
+            Rivet(M, Yoke(0., .09 + .16 * I, .02), Radial(S * (.16 + .26 * I)), .92, Edge);
+        for (int I = 0; I < Rank; ++I)
+            Chase(M, [&](double U, double T, double H) {
+                return Yoke(.35 * U + .24 * sin(T * Turn), .112 + .117 * T + I * .16, H);
+            }, Edge, 9);
+    }
+}
+
 // The articulated waist already stands well clear of the underlying
 // doublet. Let the upper breast overlap its top edge, returning under it
 // at the centre rather than closing the shell with a flat lid.

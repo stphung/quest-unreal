@@ -10,6 +10,7 @@ void Cuff(Mesh &M, V Wrist, const Piece &Gloves, Finish Metal, Finish Edge);
 void Belt(Mesh &M, bool Strong, Finish Leather, Finish Trim);
 void Baldric(Mesh &M, Finish Leather);
 void Pauldron(Mesh &M, const Piece &Armor, Finish Field, Finish Edge);
+void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge);
 void Cuirass(Mesh &M, const Piece &Armor, Finish Field, Finish Edge);
 void Brow(Mesh &M, const Piece &Helmet, Finish Edge);
 void Langets(Mesh &M, const Piece &Weapon, Finish Edge);
