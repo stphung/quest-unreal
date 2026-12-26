@@ -1202,7 +1202,7 @@ void AMeadowHUD::Pose()
         const FVector2D Eyes = Acting ? Staged->Eyes : FVector2D::ZeroVector;
         const double Gaze = .35 * sin(Clock * 1.69) * (1. - FollowFoe) * (1. - .8 * FMath::Min(1., Eyes.Size())) - .16 * FollowFoe - .5 * Eyes.X;
         const double Down = FMath::Clamp(-.016 * Nod - .18 * Grip - .06 * Tension + .21 * Eyes.Y, -.21, .21);
-        const double Exhale = FMath::Clamp(.16 + .14 * Breath + .62 * Bind + .77 * Flinch + (Acting ? .4 * FMath::Abs(Staged->Breath) : 0.), 0., 1.);
+        const double Exhale = Acting ? 0. : FMath::Clamp(.16 + .14 * Breath + .62 * Bind + .77 * Flinch, 0., 1.); // Nobody speaks in a film, so nothing may look like it.
         Face(TEXT("Blink"), FVector(0, .16, -Limbs.Lid) * Blink);
         Face(TEXT("Focus"), FVector(Gaze, 0, Down) * (1. - Blink));
         Face(TEXT("Jaw"), FVector(0, -.17, -.51) * Exhale);
