@@ -1,5 +1,6 @@
 #include "QuestLandscape.h"
 #include "QuestLandscapeBrush.h"
+#include "ShardFields.h"
 
 namespace Meadow::Country
 {
@@ -1001,11 +1002,20 @@ struct Realm : Scene
                 double H = Pick(151., 449.);
                 V B = A + V(17., S * Pick(-97., 186.), H);
                 Finish Face = Mix(Body, Veil, Pick(.13, .75));
-                Crystal(Vista, A, B, Pick(45., 95.), Face, Mix(Body, Shimmer, .56), !Cave);
+                const double W = Pick(45., 95.);
+                if (Cave)
+                    Crystal(Vista, A, B, W, Face, Mix(Body, Shimmer, .56), false);
+                else
+                    Terra::Quartz(Vista, A, B, W * .62, Mix(Face, Shimmer, .16), I * 2 + (S > 0));
             }
             for (int J = 0; J < 4; ++J)
             {
                 V B(Pick(-29., 241.), S * Pick(429., 591.), -31.);
+                if (!Cave)
+                {
+                    Terra::Druse(Ground, B + Up * 9., Pick(121., 219.), Mix(Body, Shimmer, J % 2 ? .08 : .26), 15, J * 2 + (S > 0) + Zone);
+                    continue;
+                }
                 Stone(Ground, B, 72., Veil);
                 for (int I = -1; I <= 1; ++I)
                 {
@@ -1026,37 +1036,26 @@ struct Realm : Scene
             Light({202., S * 399., 69.}, 187., 261., Sun ? 0xff9c4f : Cave ? 0x9e6afa : 0x57e8e7, .24);
             if (Zone == 16)
             {
-                // The two halves of the impossible staircase reflect
-                // through one another. A rising spiral, with light grading
-                // from the blue depths to the sunlit upper landing.
-                const V C(1531., -29., -93.);
-                auto Orbit = [&](double T) {
-                    const double A = 7.41 * T + .167;
-                    const double W = 462. - 126. * T;
-                    return C + V(-S * W * sin(A), S * W * cos(A), T * 581.);
-                };
-                for (int I = 0; I < 52; ++I)
-                {
-                    const double T = I / 51.;
-                    const V Center = Orbit(T);
-                    const V Edge = (Orbit(T + .01) - Orbit(T - .01)).GetSafeNormal2D();
-                    const V N = Edge ^ Up;
-                    const double Half = (Orbit(T + .01) - Orbit(T - .01)).Size2D() * .49;
-                    const FRotator Turn = Edge.Rotation();
-                    const Finish Stonework = Mix(Veil, Body, .38 + .31 * T);
-                    Vista.Block(Center, {Half, 57., 8.}, Stonework, Turn);
-                    Vista.Block(Center + Up * 7., {Half + 1., 59., 1.4}, Mix(Body, Shimmer, .26 + .37 * T), Turn);
-                    if (I % 4 == 0)
-                    {
-                        const V Post = Center + N * 52.;
-                        Vista.Stem(Post, Post + Up * 34., 4., 2., Stonework, 7);
-                        Vista.Oval(Post + Up * 37., {5., 5., 7.}, Shimmer, 7, true);
-                    }
-                }
-                auto Vein = [&](double T) { return Orbit(T) - Up * 14.; };
-                Stroke(Vista, Vein, Mix(Body, Veil, .37), 9., 111);
-                Light(C + V(-563., S * 134., 179.), 241., 277., 0x6cb0ec, .17);
+                // The two halves of the impossible staircase wind through one
+                // another, up into the light.
+                Terra::FoldedStair(Vista, Vista, V(1531., -29., -93.), 462., S, Mix(Veil, Body, .4), Mix(Body, Shimmer, .4));
+                Light(V(968., S * 134. - 29., 86.), 241., 277., 0x6cb0ec, .17);
             }
+            if (!Cave)
+                // Slabs of mirror that have broken through the ground.
+                for (int J = 0; J < (Zone == 15 ? 5 : 2); ++J)
+                {
+                    const V At(Pick(521., 779.) + J * 217., S * (Pick(331., 429.) + J * 91.), -41.);
+                    const FRotator Turn(0., S * Pick(13., 39.), S * Pick(-7., 9.));
+                    Mesh One(false);
+                    Terra::Slab(One, Pick(67., 93.), Pick(263., 371.), Mix(Body, Shimmer, .33), J * 2 + (S > 0) + Zone);
+                    One.Reshape([&](V P) { return At + Turn.RotateVector(P); });
+                    Vista.Append(One);
+                }
+            if (Zone != 16 && !Cave)
+                // Land that has come loose, and its image over it.
+                for (int J = 0; J < (Zone == 15 ? 3 : 1); ++J)
+                    Terra::Islet(Vista, Vista, V(1090. + J * 337., S * (471. + J * 179.), 243. + 41. * J), 121. + 17. * J, Veil, Mix(Body, Shimmer, .3), J * 2 + (S > 0) + 3);
             if (Zone == 15)
                 for (int J = 0; J < 15; ++J)
                 {

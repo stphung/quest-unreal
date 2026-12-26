@@ -1,3 +1,4 @@
+#include "HungryDark.h"
 #include "QuestLandscapeBrush.h"
 
 namespace Meadow::Country
@@ -108,11 +109,14 @@ struct Beyond : Scene
                 Scorched(P, Pick(147., 431.), S);
             }
             if (Statues || Sub == 5)
-                for (int I = 0; I < (Statues ? 6 : 2); ++I)
+                for (int I = 0; I < (Statues ? 5 : 2); ++I)
                 {
-                    V P(574. + I * 233., S * (401. - 19. * I), -23.);
-                    Stone(Vista, P, 83., Coal);
-                    Vigil(P + Up * 47., Pick(1.36, 1.84), Coal, Flame);
+                    V P(431. + I * 131. + (S > 0 ? 57. : 0.), S * (283. + 158. * I + (S > 0 ? 41. : 0.)), -23.);
+                    Terra::Outcrop(Vista, P + V(0., 0., -31.), V(127., 113., 57.), Coal);
+                    // They all go the same way, and one of them looks back.
+                    const auto Pose = S < 0 && I == 1 ? Terra::EBurnt::Turns : Terra::EBurnt((I * 3 + (S > 0)) % 4);
+                    Terra::Burnt(Vista, Pose, 4.3, 0x2f2529, Ash, .3, I * 2 + (S > 0), FTransform(FRotator(0., Pick(-17., 17.), 0.), P + Up * 13., V(Pick(1.12, 1.29))));
+                    Light(P + V(-41., 0., 61.), 61., 83., 0xff631e, .16);
                 }
             for (int J = 0; J < 6; ++J)
             {
@@ -191,7 +195,7 @@ struct Beyond : Scene
                 const double H = (28. + 24. * Ring) * Pick(.72, 1.41);
                 V Tip = P + In * H + Side * H * .41 - Front * H * .27;
                 Finish Shade = Mix(Night, Tooth, (Mouth ? .17 : .06) * Ring);
-                Vista.HornCurve(P - In * 29., P + In * H * .681 + Front * H * .38, Tip, H * .227, Shade);
+                Terra::Fang(Vista, P - In * 29., P + In * H * .681 + Front * H * .38, Tip, H * .227, Shade.Shade(.72), Mix(Shade, Tooth, .3), I + 50 * Ring, 14);
                 if (I % 5 == 1)
                     Light(P + Front * 110., 109., 137., Hue, .18);
             }
@@ -225,9 +229,7 @@ struct Beyond : Scene
                 const double Curl = Pick(41., 109.);
                 V Bend = P + V(47., S * Curl, H * .83), Tip = P + V(8., -S * Pick(24., 73.), H);
                 Bluff(P + V(71., 23. * S, 0.), 66., H * .54, -S * 11., Night, Rim, false);
-                Ground.HornCurve(P, Bend, Tip, H * .167, Tooth.Shade(Pick(.67, .92)));
-                Ground.HornCurve(P + Front * 13., P + V(53., S * (Curl + 23.), H * .49), Tip - Up * 11.,
-                                 H * .079, Rim);
+                Terra::Fang(Ground, P - Up * 9., Bend, Tip, H * .167, Mix(Night, Tooth, .37), Tooth.Shade(Pick(.76, .97)), I * 2 + (S > 0), 28);
                 for (int J = 0; J < 5; ++J)
                 {
                     V Shard = P + V(Pick(-59., 12.), Pick(-41., 46.), 0.);
