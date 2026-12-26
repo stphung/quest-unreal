@@ -95,15 +95,18 @@ struct Loom : Scene
             const double A = Y * .0027 + Phase;
             const double Fold = 73. * sin(A * 1.31) + 46. * cos(A * .71) + 17. * sin(A * 3.64);
             const double SkyBand = (Z - 186. - .13 * Y - Fold) / (241. + 71. * sin(A));
-            const double Stream = exp(-SkyBand * SkyBand);
+            // The two far edges meet behind the weaver on the reverse.
+            // Fade the wisps into the same unbroken depth of sky.
+            const double Air = 1. - FMath::SmoothStep(7100., 11433., FMath::Abs(Y));
+            const double Stream = Air * exp(-SkyBand * SkyBand);
             const double Wisps = .57 + .19 * cos(.021 * Z - .0071 * Y + Phase) +
                                  .14 * sin(A * 4. - .015 * Z) + .08 * sin(.024 * Y - .051 * Z);
-            const double Night = FMath::SmoothStep(-177., 751., Z + 52. * sin(A));
+            const double Night = FMath::SmoothStep(-177., 751., Z + Air * 52. * sin(A));
             Finish Silk = Mix(Horizon, Zenith, Night);
             Silk = Mix(Silk, Haze, Stream * (.13 + .21 * Wisps));
             Silk = Mix(Silk, EchoGlass, .098 * Stream * Wisps * Wisps);
             Silk.Glow = .42f;
-            return {V(4920., Y, Z), Front, Silk.Shade(.73 + .31 * Stream + .047 * Wisps)};
+            return {V(4920., Y, Z), Front, Silk.Shade(.73 + .31 * Stream + .047 * Air * Wisps)};
         });
         Stars(EchoGlass, Count);
         Light({2160., -93., 128.}, 1419., 421., Haze, .24, 196.);
@@ -891,8 +894,8 @@ struct Loom : Scene
         // hangs by the threads that used to run through its inlay.
         if (Sub == 3)
         {
-            Ridge(2830., -58., 412., 0x281934, 0x97395f);
-            Ridge(2360., -165., 395., 0x1c1528, 0x653458);
+            Ridge(2830., -58., 412., 0x281934, 0x97395f, 1.e5, 1600.);
+            Ridge(2360., -165., 395., 0x1c1528, 0x653458, 1.e5, 1600.);
             for (int J = -7; J <= 7; ++J)
             {
                 const double Phase = J * 2.38;
@@ -1408,7 +1411,7 @@ struct Loom : Scene
         // colour in the halo, throw their shadows over the procession.
         if (Sub == 1)
         {
-            Ridge(3270., -37., 570., 0x181738, 0x306583);
+            Ridge(3270., -37., 570., 0x181738, 0x306583, 1.e5, 1800.);
             for (int I = 0; I < 28; ++I)
             {
                 const V Step(480. + 32. * I, 0., -6. + 3.9 * I);

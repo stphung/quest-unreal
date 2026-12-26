@@ -400,8 +400,8 @@ struct Weaving final : Film
         {
             Out.Cut = 2;
             const double U = Ease(T, 2.56, C.Pull + .92);
-            Cam = {V(219. + U * 59., 137. - U * 123., 253. - U * 98.),
-                   V(25., -16., 195. + Body->Face + Hero.Sway.Z * 1.66), 49., 0., 5., -6. * U};
+            Cam = {V(219. + U * 59., 117. - U * 147., 253. - U * 98.),
+                   V(25., -5., 195. + Body->Face + Hero.Sway.Z * 1.66), 49., 0., 5., -6. * U};
         }
         else if (T < C.Beat - .56)
         {
@@ -662,7 +662,7 @@ struct Weaving final : Film
         else if (T < 3.81)
         {
             Out.Cut = 10;
-            Out.Camera = {Hero.Feet + V(23. + 98. * Lock, -393., 163.), Hero.Feet + V(54., 12., 162.),
+            Out.Camera = {Hero.Feet + V(202. + 64. * Lock, -367., 163.), Hero.Feet + V(54., 12., 162.),
                           53., 0., 7., 6. * Lock - 7. * Snap};
         }
         else
@@ -747,7 +747,7 @@ struct Weaving final : Film
         const double Offer = Ease(T, 3.51, 5.43);
         const double Exhale = Swell(T, 4.96, 5.64, 5.87, 7.31);
         const double EaseBack = Ease(T, 5.46, 8.73);
-        Hero.Twist += 19. * Cup + 12. * Offer - 17. * EaseBack;
+        Hero.Twist += 5. * Cup + 12. * Offer - 17. * EaseBack;
         Hero.Lean += 12. * Cup + 7. * Exhale - 6. * EaseBack;
         Hero.Sway += V(9. * Cup + 14. * Exhale - 4. * EaseBack, -11. * Cup + 7. * Exhale, -11. * Cup - 9. * Exhale);
         Hero.Shrug += 3.4 * Cup - 7. * Exhale;
@@ -756,8 +756,11 @@ struct Weaving final : Film
         Hero.Look -= 26. * Cup;
         Hero.Breath += .8 * Cup - 1.2 * Exhale;
         Hero.Reach = Swell(T, .76, 2.14, 5.84, 8.39);
-        Hero.Palm = Hero.Feet + V((57. + 7. * Cup + 15. * Offer) * Body->Reach, -32. - 1. * Cup - 17. * Exhale,
-                                  139. + Body->Face + 8. * Cup + 72. * Offer - 49. * EaseBack);
+        // Carry the palm with the advancing shoulder. The gauntlet
+        // must stay in front of even a broad plate on the loaded foot.
+        const double Forward = 74. * Body->Reach + (9. + 19. * Body->Broad) * Cup;
+        Hero.Palm = Hero.Feet + Hero.Sway + V(Forward, -29. + 19. * Cup - 17. * Exhale,
+                                             141. + Body->Face + 21. * Cup + 68. * Offer - 49. * EaseBack);
         Hero.Wrist = FRotator(-26. + 31. * Offer, 10., 44. + 26. * Exhale);
         const double U = 1. - exp(-.37 * T);
         const V Halo = Horizon + Meadow::Country::OriginHalo;
@@ -779,19 +782,41 @@ struct Weaving final : Film
                           Hero.Feet + V(397. + 518. * Crane, 49., 171. + 84. * Crane), 58. + 11. * Crane, 0., 10.};
         }
         const V Across = (Out.Camera.Target - Out.Camera.Eye).Rotation().RotateVector(Side);
+        if (Out.Cut == 10)
+        {
+            // A few loose threads drift on the far side of the road.
+            // Keep the middle quiet behind the hand and the face.
+            for (int I = 0; I < 6; ++I)
+            {
+                auto Drift = [&](double Y) {
+                    return Horizon + V(-886. - 41. * I, Y,
+                        219. + 18. * I + .28 * Y + (67. + I * 3.) * sin(.0047 * Y + T * .68 + I * .17));
+                };
+                V Last = Drift(-1200.);
+                for (int J = 1; J <= 79; ++J)
+                {
+                    V Next = Drift(-1200. + J * 40.);
+                    Fibre(Light, Last, Next, Out.Camera.Eye, I % 3 ? 2.6 : 4.8,
+                          Finish(I % 3 ? 0x82b6ff : P.Silk, 1., 0., I % 3 ? .39 : .51));
+                    Last = Next;
+                }
+            }
+        }
         // All twenty-eight points become a single strand. It lifts from
         // the open palm, crosses the stairs and joins the first thread.
         const double Gather = Ease(T, .43, 2.61);
         const double Launch = Ease(T, 5.08, 7.28);
+        // Resolve the points individually while the hand passes the face.
+        const double Size = .69 + .31 * Ease(T, 4.47, 5.21);
         const V Seed = FMath::Lerp(Hero.Palm + Up * 17., Halo, Launch) + Up * (184. * sin(Launch * UE_DOUBLE_PI));
         for (int I = 0; I < 28; ++I)
         {
             const double A = Turn * I / 28. + 2. * T;
             const double Radius = (1. - Gather) * (213. + 28. * (I % 4)) + 9. + 4. * sin(A * 3.);
             const V Q = Seed + V(sin(A * 2.) * .64, cos(A), sin(A)) * Radius;
-            Light.Glow(Q, Across * 4.5, Up * 6., Finish(I % 3 ? P.Silk : 0xb6e3ff, 1., 0., .36));
+            Light.Glow(Q, Across * (4.5 * Size), Up * (6. * Size), Finish(I % 3 ? P.Silk : 0xb6e3ff, 1., 0., .36));
         }
-        Light.Glow(Seed, Across * 26., Up * 26., Finish(P.Silk, 1., 0., .47 * Gather));
+        Light.Glow(Seed, Across * (26. * Size), Up * (26. * Size), Finish(P.Silk, 1., 0., .47 * Gather * Size));
         for (int I = 0; I < 28; ++I)
         {
             const double A = Turn * I / 28.;
