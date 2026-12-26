@@ -238,7 +238,7 @@ void FQuestDebug::DrawStatus(Board &B, const FJsonObject &Tools, bool Paged)
 void FQuestDebug::Follow(UQuestViewport &Keys, const View &Frame)
 {
     static const bool Driven = FParse::Value(FCommandLine::Get(), TEXT("QuestDrive="), Folder);
-    if (!Driven || !In(Frame) || FPlatformTime::Seconds() < Until)
+    if (!Driven || !In(Frame) || Cinema::Seconds() < Until)
         return;
     FString Fault;
     if (!Busy)
@@ -262,7 +262,7 @@ void FQuestDebug::Follow(UQuestViewport &Keys, const View &Frame)
     }
     if (!Fault.IsEmpty())
         Orders.Reset();
-    if (Orders.IsEmpty() && Waiting.IsEmpty() && FPlatformTime::Seconds() >= Until)
+    if (Orders.IsEmpty() && Waiting.IsEmpty() && Cinema::Seconds() >= Until)
     {
         Busy = false;
         const FString Answer = Folder / FString::Printf(TEXT("%d.out"), Batch++);
@@ -283,7 +283,7 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
     if (Verb == TEXT("send"))
         Keys.Commands.Add(Rest);
     else if (Verb == TEXT("wait"))
-        Until = FPlatformTime::Seconds() + Number(0);
+        Until = Cinema::Seconds() + Number(0);
     else if (Verb == TEXT("key") || Verb == TEXT("pad"))
     {
         const FKey Key(*Rest);
@@ -338,6 +338,18 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
         auto &Scene = Cinema::Direction();
         Scene.Rate = Number(0);
         Scene.Folder = Rest.RightChop(Words[0].Len()).TrimStart();
+    }
+    else if (Verb == TEXT("roll") && Words.Num() > 2)
+    {
+        // Every picture of the road from now on, for so many seconds.
+        auto &Scene = Cinema::Direction();
+        Scene.Began = FPlatformTime::Seconds();
+        Scene.Rate = FMath::Max(1, int(Number(0)));
+        Scene.Left = FMath::Max(1, int(Number(1) * Scene.Rate));
+        Scene.Frame = 0;
+        Scene.Heard.Reset();
+        Scene.Folder = Rest.RightChop(Words[0].Len()).TrimStart().RightChop(Words[1].Len()).TrimStart();
+        GAreScreenMessagesEnabled = false;
     }
     else if (Verb == TEXT("frame"))
     {
@@ -467,7 +479,7 @@ bool AMeadowHUD::TakeDebug(const FString &KeyName)
         Sheet = HiddenUI = false;
     }
     if (Run.Flag(TEXT("resumed")))
-        LastStep = LastRealtime = FPlatformTime::Seconds();
+        LastStep = LastRealtime = Cinema::Seconds();
     if (Run.Object(TEXT("panel")))
         Sheet = HiddenUI = false;
     return true;

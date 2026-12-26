@@ -75,7 +75,7 @@ void AMeadowHUD::DrawHUD()
         else
         {
             // The news waits for its scene, so the road looks as it did.
-            const bool Early = Film && Screening != EScreening::Held;
+            const bool Early = Film ? Screening != EScreening::Held : Shore.Quiet;
             auto Quiet = [Early](const Trials::View &Frame) {
                 if (!Early || !Frame)
                     return Frame;
@@ -87,6 +87,7 @@ void AMeadowHUD::DrawHUD()
             if (Film && Screening == EScreening::Held)
                 DrawFilm();
             DrawInterface();
+            DrawGuardian();
             DrawPassage();
             DrawFilmShade();
         }

@@ -45,6 +45,64 @@ Cinema::Rehearsal &Cinema::Direction()
 }
 #endif
 
+double Cinema::Seconds()
+{
+#if QUEST_DEBUG_MENU
+    const auto &Order = Direction();
+    if (Order.Left > 0)
+        return Order.Began + double(Order.Frame) / Order.Rate;
+#endif
+    return FPlatformTime::Seconds();
+}
+
+// Short sounds of the road. The player's level for effects applies.
+void AMeadowHUD::Sound(const TArray<int16> &Samples, float Gain)
+{
+    if (Samples.IsEmpty())
+        return;
+#if QUEST_DEBUG_MENU
+    if (auto &Order = Cinema::Direction(); Order.Left > 0)
+        Order.Heard.Add({double(Order.Frame) / Order.Rate, Gain, Samples});
+#endif
+    if (!GetWorld()->AllowAudioPlayback())
+        return;
+    auto *Wave = NewObject<USoundWaveProcedural>();
+    Wave->SetSampleRate(Cinema::SampleRate);
+    Wave->NumChannels = 2;
+    Wave->Duration = Samples.Num() / 2. / Cinema::SampleRate;
+    Wave->bLooping = false;
+    Wave->QueueAudio(reinterpret_cast<const uint8 *>(Samples.GetData()), Samples.Num() * sizeof(int16));
+    UGameplayStatics::PlaySound2D(this, Wave, Gain * QuestPreferences::Volume(QuestPreferences::ESound::Effects));
+}
+
+#if QUEST_DEBUG_MENU
+// Keep this picture of the road, and all that was heard once it is over.
+void AMeadowHUD::RollRoad()
+{
+    auto &Order = Cinema::Direction();
+    if (Order.Left <= 0)
+        return;
+    FScreenshotRequest::RequestScreenshot(Order.Folder / FString::Printf(TEXT("frame-%05d.png"), Order.Frame++), true, false);
+    if (--Order.Left > 0)
+        return;
+    TArray<float> Mix;
+    Mix.SetNumZeroed(2 * int(int64(Order.Frame) * Cinema::SampleRate / Order.Rate));
+    for (const auto &Noise : Order.Heard)
+    {
+        const int First = 2 * int(Noise.At * Cinema::SampleRate);
+        for (int I = 0; I < Noise.Samples.Num() && First + I < Mix.Num(); ++I)
+            Mix[First + I] += Noise.Gain * Noise.Samples[I];
+    }
+    TArray<int16> Out;
+    for (const float Value : Mix)
+        Out.Add(int16(32000. * FMath::Tanh(Value / 32000.)));
+    SaveSound(Out, Order.Folder / TEXT("sound.wav"));
+    Order.Heard.Reset();
+    Order.Rate = 0;
+    FFileHelper::SaveStringToFile(TEXT("done"), *(Order.Folder / TEXT("done")));
+}
+#endif
+
 // True while the scene has the whole picture, without the card.
 bool AMeadowHUD::FilmCovers() const
 {
@@ -69,6 +127,7 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
     Hero.Before = Appearance.Get(Hero.Now);
     Hero.Rank = Run.Number(TEXT("prestige"));
     Hero.Again = Encore;
+    Hero.Away = Cinema::Away(Run.Frame);
     if (!Encore && !(Hero.Before == Hero.Now))
         LaidDown = Hero.Before;
     if (Encore && !Hero.Now.Armor.Worn() && !Hero.Now.Weapon.Worn() && LaidDown && LaidDown->Body == Hero.Now.Body)
@@ -153,7 +212,7 @@ void AMeadowHUD::TickFilm(float Dt)
             else
                 (Command == TEXT("Escape") ? Skip : Touched) = true;
         }
-        if (Film->Passing())
+        if (Film->Brisk())
             Skip |= Touched;
         else if (Keys->Screen.Pointing() || Touched)
             FilmPrompt = Now + PromptSeconds;
@@ -197,7 +256,9 @@ void AMeadowHUD::TickFilm(float Dt)
 #if QUEST_DEBUG_MENU
         if (Order.Hold >= 0.)
             FilmAt = Order.Hold;
-        if (Order.Rate > 0)
+        if (Order.Left > 0)
+            Order.Heard.Add({double(Order.Frame) / Order.Rate, 1.f, Film->Sound});
+        else if (Order.Rate > 0)
         {
             SaveSound(Film->Sound, Order.Folder / TEXT("sound.wav"));
             GAreScreenMessagesEnabled = false;
@@ -228,7 +289,7 @@ void AMeadowHUD::TickFilm(float Dt)
         {
             UE_LOG(LogTemp, Display, TEXT("Quest scene %s: %.1f fps, %.0f ms longest frame"), FilmBill->Moment,
                    FilmFrames / (FPlatformTime::Seconds() - FilmStart), FilmWorst * 1000.);
-            Screening = Film->Passing() ? EScreening::Leaving : EScreening::Held;
+            Screening = Film->Passing() && !FilmCard ? EScreening::Leaving : EScreening::Held;
             FilmBeat = Clock;
         }
         break;
@@ -264,7 +325,7 @@ void AMeadowHUD::TickFilm(float Dt)
     }
 #if QUEST_DEBUG_MENU
     const bool Gone = Film->Passing() && Screening == EScreening::Leaving;
-    if (Order.Rate > 0 && (Screening == EScreening::Rolling || Screening == EScreening::Held || Gone))
+    if (Order.Rate > 0 && Order.Left <= 0 && (Screening == EScreening::Rolling || Screening == EScreening::Held || Gone))
     {
         FScreenshotRequest::RequestScreenshot(Order.Folder / FString::Printf(TEXT("frame-%05d.png"), Order.Frame++), true, false);
         if (Gone || FilmAt > Film->Length() + 3.3)
@@ -278,6 +339,7 @@ void AMeadowHUD::TickFilm(float Dt)
 
 void AMeadowHUD::RaiseFilm()
 {
+    FilmClothes = Loadout();
     UWorld *World = GetWorld();
     if (!FilmCamera)
     {
@@ -364,10 +426,13 @@ void AMeadowHUD::ShootFilm()
         return;
     Cinema::Shot Shot;
     Film->Play(Screening == EScreening::Waiting ? -FMath::Max(.001, double(Clock - FilmBeat)) : FilmAt, Shot);
+    const TOptional<Cinema::Actor> Was = Staged;
     Staged = Shot.Hero;
     Staged->Feet += Cinema::District;
     Staged->Palm += Cinema::District;
     Staged->Hilt += Cinema::District;
+    Staged->Left.At += Cinema::District;
+    Staged->Right.At += Cinema::District;
     FilmDark = Shot.Dark;
     const auto &View = Shot.Camera;
     const FVector Eye = Cinema::District + View.Eye, Aim = Cinema::District + View.Target;
@@ -393,7 +458,11 @@ void AMeadowHUD::ShootFilm()
     {
         FilmCut = Shot.Cut;
         PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
-        Cape.Hang();
+        // The cloak of a hero who only goes on goes on too.
+        const auto &Is = *Staged;
+        if (!Was || !Was->Feet.Equals(Is.Feet, 25.) || FMath::Abs(FMath::FindDeltaAngleDegrees(Was->Heading, Is.Heading)) > 20. ||
+            FMath::Abs(Was->Lean - Is.Lean) > 15. || FMath::Abs(Was->Kneel - Is.Kneel) > .3)
+            Cape.Hang();
     }
     KeyLight->SetWorldRotation(FRotator(Mood.SunPitch, Mood.SunYaw, 0));
     KeyLight->SetIntensity(Mood.Sun);
@@ -500,7 +569,8 @@ void AMeadowHUD::DrawFilm()
         const double Lit = Left * Smooth(T / 1.1);
         if (Lit > .003)
         {
-            const double X = 1236, Y = 150;
+            // A long one moves in from the edge.
+            const double X = FMath::Min(1236., 1550. - .57 * B.TextWidth(Film->Title(), 86, true)), Y = 150;
             B.Light({X, Y + 40}, 620, 260, A(Coal, .26 * Lit));
             const double Wide = 250. * Smooth((T - .25) / 1.2);
             for (int S : {-1, 1})

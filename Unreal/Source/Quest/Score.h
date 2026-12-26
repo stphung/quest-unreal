@@ -39,6 +39,15 @@ class Score
     void Bird(double At, double Level, double Pan, int Seed);
     void Step(double At, double Level, double Pan, bool Stone, int Seed);
     void Crackle(double From, double Until, double Level, int Seed);
+    // One cry of a large creature. Body is the size of its throat, where one is a
+    // bull's and small ones shriek. Rasp makes the voice break up, and Air is
+    // how much of it is only breath.
+    struct Throat
+    {
+        double From, Length, Hz, Level;
+        double Body = 1., Rasp = .5, Air = .3, Pan = .3;
+    };
+    void Cry(const Throat &V, int Seed);
 
     // Adds the room, balances the whole and returns stereo samples.
     void Finish(TArray<int16> &Out);

@@ -58,13 +58,22 @@ struct Actor
     bool Bare = false;             // The weapon is no longer with the hero. Give still leads the empty hand.
     // What the body does while it stays in its place. The feet keep theirs.
     V Sway = V::ZeroVector;        // The weight moved ahead, to the right and up.
+    double Crouch = 0.;            // Lower on bent knees, in cm.
+    // A foot that the scene puts down itself, for a leap, a slide or a stagger.
+    // It stays there, whatever the body does, as far as the leg reaches.
+    struct Foot
+    {
+        double On = 0.;            // How far it has gone from the walk to this place.
+        V At = V::ZeroVector;      // The ground under the ankle.
+        double Turn = 0., Heel = 0.; // To the right of Heading, and the heel lifted, in degrees.
+    } Left, Right;
     double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.
     double Breath = 0.;            // One with a full chest, and minus one when all of it is out.
     double Shrug = 0.;             // The shoulders lifted. Below zero they sink.
     double Tip = 0.;               // The head tipped to the right shoulder, in degrees.
     double Lids = 0.;              // One with the eyes closed.
     FVector2D Eyes = FVector2D::ZeroVector; // To the right and up, as far as they go at one.
-    const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
+    const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they were when it began.
 };
 
 struct Mood
@@ -95,6 +104,7 @@ struct Role
 {
     Meadow::Outfit Before, Now;
     int Rank = 0;       // Prestige.
+    double Away = 0.;   // How long the player was gone, in seconds.
     bool Again = false; // Watched again. Both outfits are what the hero wears today.
 };
 
@@ -162,9 +172,11 @@ class Film
     virtual TConstArrayView<Caption> Captions() const = 0;
     virtual const TCHAR *Title() const = 0;
     virtual double TitleAt() const = 0;
-    // Only a short transition. It ends by itself, any key ends it sooner, and
-    // it never waits for anybody.
+    // Only a short transition. It ends by itself or at the card that belongs to
+    // it, any key ends it sooner, and it never waits for anybody.
     virtual bool Passing() const { return false; }
+    // Any key goes on to the card, not only Escape.
+    virtual bool Brisk() const { return Passing(); }
     // Stereo samples, made in Draft.
     TArray<int16> Sound;
 };
@@ -183,6 +195,8 @@ struct Billing
 const Billing *Find(const FString &Moment);
 // The moment that the open card tells of, or nothing.
 FString CardOn(const TSharedPtr<FJsonObject> &Frame);
+// How long the player was gone, while the card says so.
+double Away(const TSharedPtr<FJsonObject> &Frame);
 // True once this picture has reached the moment with that number.
 bool Heard(const TSharedPtr<FJsonObject> &Frame, int Number);
 // Is there a moment after that number whose scene has not begun?
@@ -208,7 +222,20 @@ struct Rehearsal
     FString Name, Folder;
     double Hold = -1., From = 0.;
     int Rate = 0, Frame = 0;
+    // The road itself, filmed for so many pictures more. Quest then takes its
+    // steps from the clock of the film, so that each blow stays in its place.
+    int Left = 0;
+    double Began = 0.;
+    struct Noise
+    {
+        double At;
+        float Gain;
+        TArray<int16> Samples;
+    };
+    TArray<Noise> Heard;
 };
 Rehearsal &Direction();
 #endif
+// The clock that Quest's steps follow. It is the real one, except in such a film.
+double Seconds();
 } // namespace Cinema

@@ -30,7 +30,11 @@ Some scenes need more than that:
 - **Far country.** `Mountains` and `Firmament` paint worn mountains and a sky in the light of one hour, from [Highland.h](Source/Quest/Highland.h). Give each range its own seed and look at several before you choose. Keep the bottom of the nearest one behind a hill or trees.
 - **Something that changes hands.** A thing that has just appeared is dark for one picture. Show it under the ground first, and lay it just below the old one before that goes.
 - **Another time of day.** Give each sky its own `Shot::Sky` number, so that its light reaches the set.
-- **A moment that comes again.** A film that is `Passing` is a short transition. It has no bars, never waits, any key ends it, and it stays away with reduced motion. [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) makes the film of the first prestige and the few seconds of every later one from the same set.
+- **A moment that comes again.** A film that is `Passing` is a short transition. It has no bars, never waits, any key ends it, and it stays away with reduced motion. [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) makes the film of the first prestige and the few seconds of every later one from the same set. [Campfire.cpp](Source/Quest/Campfire.cpp) is one that has a card. The card waits until the film is over, and shows at once when the film stays away.
+- **A small discovery.** A film that is `Brisk` keeps its bars and its card, and any key goes straight to the card.
+- **How long the player was gone.** `Role::Away` has it in seconds, for the scene of a return.
+- **The ordinary view.** Not every moment needs a set. [Arrivals.cpp](Source/Quest/Arrivals.cpp) brings the last boss of a zone and the first steps into a new land with the road's own lens, light and dust. It only ever runs toward the first blow that Quest has set, so nothing waits for it. The card of an achievement appears a few seconds after a new land does, or at the first key. The body of a boss decides how it comes, and a new one needs no entry there.
+- **Another colour.** The `Tint` of a vision and the `Burn` of a creature that forms or falls apart are gold and ember unless a scene sets them.
 
 [Cinema.h](Source/Quest/Cinema.h) describes each part. [Scenery.h](Source/Quest/Scenery.h) has trees, stones, marks and mountains. [QuestTerrainArt.h](Source/Quest/QuestTerrainArt.h) has the rocks and plants of the zones, and [Score.h](Source/Quest/Score.h) the instruments. Move a part there when a second scene wants it, and don't copy it.
 
@@ -40,8 +44,11 @@ Some scenes need more than that:
 python3 -B Unreal/Tools/playtest.py start
 python3 -B Unreal/Tools/scene.py stills Haven 1.5 8 12.4 20
 python3 -B Unreal/Tools/scene.py film Haven /tmp/haven.mp4
+python3 -B Unreal/Tools/scene.py road 8 /tmp/boss.mp4 win
 python3 -B Unreal/Tools/scene.py pace Haven
 ```
+
+`road` films the ordinary view with its sound, from the moment that its orders are given. Quest then follows the clock of the film, so each blow stays in its place.
 
 Then trigger it as a player would, from [the jump](PLAYTEST.md#jump-to-any-point-in-act-i) just before its moment. Skip it, watch it again from Journey, and let it play while nobody is there.
 

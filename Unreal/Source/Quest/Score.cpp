@@ -244,6 +244,51 @@ void Score::Crackle(double From, double Until, double Level, int Seed)
     }
 }
 
+void Score::Cry(const Throat &V, int Seed)
+{
+    FRandomStream Pick(Seed);
+    // The mouth opens and closes again, which moves the three tones of the throat.
+    struct Tone
+    {
+        double Low, Band;
+    } Tones[3] = {};
+    double Phase = 0., Under = 0., Shiver = 0., Breath = 0., Broken = 0.;
+    const double Lift = Pick.FRandRange(.22f, .4f), Fall = Pick.FRandRange(.34f, .5f), Beat = Pick.FRandRange(21.f, 33.f);
+    const int Count = int(V.Length * Rate);
+    for (int I = 0; I < Count; ++I)
+    {
+        const double U = double(I) / Count, T = double(I) / Rate, N = Pick.FRandRange(-1.f, 1.f);
+        const double Open = FMath::SmoothStep(0., .22, U) * (1. - FMath::SmoothStep(.55, 1., U));
+        Shiver += .0011 * (N - Shiver);
+        const double Hz = V.Hz * (.72 + Lift * FMath::SmoothStep(0., .2, U) - Fall * FMath::SmoothStep(.4, 1., U)) * (1. + 1.9 * V.Rasp * Shiver) *
+                          (1. + .02 * sin(Tau * 6.1 * T));
+        Phase += Hz / Rate;
+        Under += Hz * .5 / Rate;
+        // The folds slam shut once in every wave, and at half the pace below it.
+        auto Slam = [](double P) {
+            const double F = P - FMath::FloorToDouble(P);
+            return F < .62 ? FMath::Square(sin(UE_DOUBLE_PI * F / .62)) * (F < .31 ? 1. : .55) - .3 : -.3;
+        };
+        Broken += .0021 * (N - Broken);
+        const double Flap = 1. - V.Rasp * (.5 + .5 * sin(Tau * Beat * T + 40. * Broken));
+        Breath += .34 * (N - Breath);
+        const double Source = (Slam(Phase) + V.Rasp * .9 * Slam(Under)) * Flap * (1. - .55 * V.Air) + Breath * V.Air * (.9 + .5 * Flap);
+        const double Tract[3] = {FMath::Lerp(230., 620., Open) / V.Body, FMath::Lerp(760., 1180., Open) / V.Body, 2350. / V.Body};
+        static constexpr double Ring[3] = {.16, .14, .2}, Loud[3] = {1., .62, .22};
+        double Heard = 0.;
+        for (int K = 0; K < 3; ++K)
+        {
+            const double F = 2. * sin(UE_DOUBLE_PI * FMath::Min(Tract[K], 7000.) / Rate);
+            Tones[K].Low += F * Tones[K].Band;
+            const double High = Source - Tones[K].Low - Ring[K] * Tones[K].Band;
+            Tones[K].Band += F * High;
+            Heard += Loud[K] * Tones[K].Band;
+        }
+        const double Shape = FMath::Pow(FMath::SmoothStep(0., .09, U), .7) * FMath::Pow(1. - FMath::SmoothStep(.5, 1., U), 1.3);
+        Add(int(V.From * Rate) + I, V.Level * Shape * FMath::Tanh(1.5 * Heard), V.Pan, .5);
+    }
+}
+
 void Score::Finish(TArray<int16> &Out)
 {
     TArray<Bus> Mixes;

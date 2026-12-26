@@ -459,7 +459,7 @@ void AMeadowHUD::BeginPlay()
     if (Ready)
     {
         Pose();
-        LastRealtime = LastStep = FPlatformTime::Seconds();
+        LastRealtime = LastStep = Cinema::Seconds();
     }
     else
         UE_LOG(LogTemp, Error, TEXT("Quest did not start. An earlier LogQuest line says why."));
@@ -672,7 +672,17 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
                                           (RestAnkle - PathHeading.RotateVector(RestAnkle)) * Anchor);
             FootTurn = ToLocal * FRotator(0, Heading * (1 - Anchor), 0).Quaternion() * FootRoll;
         }
-        const FVector Target = FVector(0, -131, -3) + Local;
+        FVector Target = FVector(0, -131, -3) + Local;
+        if (const auto *Down = !Staged ? nullptr : Lead ? &Staged->Left : &Staged->Right; Down && Down->On > 0.)
+        {
+            // The scene has put this foot down. It rolls about the ball.
+            const FQuat Aside = FRotator(0, Down->Turn, 0).Quaternion(), Placed = Aside * FRotator(0, 0, Down->Heel).Quaternion();
+            const FVector Ball(0, 24. * Sole, -RestAnkle.Z);
+            const FVector Ground = FRotator(0, Staged->Heading - 90., 0).Quaternion().UnrotateVector(Down->At - Staged->Feet);
+            Target = FMath::Lerp(Target, FVector(0, -131, -3 + RestAnkle.Z) + Ground + Aside.RotateVector(Ball) - Placed.RotateVector(Ball), Down->On);
+            FootTurn = FQuat::Slerp(FootTurn, Placed, Down->On);
+            KneeTurn = FQuat::Slerp(KneeTurn, Aside, Down->On);
+        }
 
         // Solve in three dimensions. The hips change yaw, lean and depth
         // while the leading knee tracks over the toe.
@@ -733,7 +743,7 @@ void AMeadowHUD::Pose()
     TGuardValue<Trials::View> Presentation(Run.Frame, ShownFrame);
     // Track sideways to frame the hero in the open half of a decision or
     // roster. The perspective change happens entirely in presentation time.
-    const auto Page = Run.Object(TEXT("panel"));
+    const auto Page = Shore.Quiet ? nullptr : Run.Object(TEXT("panel"));
     const Trials::View *Story = nullptr;
     const bool Dialogue = Page && Page->TryGetObjectField(TEXT("decision"),Story) && !Film;
     const bool Select = Page && Page->HasField(TEXT("lobby"));
@@ -765,6 +775,7 @@ void AMeadowHUD::Pose()
     SetLocation(FishingNow.IsValid(), Dungeon.IsValid());
     FollowRoad();
     ShootFilm();
+    AwaitGuardian();
     // In a scene the hero stands apart from the road, with no blow, walk or
     // catch of the running game in the pose. All of that goes on afterwards.
     const bool Acting = Staged.IsSet();
@@ -774,13 +785,16 @@ void AMeadowHUD::Pose()
     TGuardValue<double> NoAisle(AisleStart, Acting ? -1. : AisleStart);
     TGuardValue<FIntVector> Here(LastScene, Acting ? FIntVector(1, 1, 0) : LastScene), There(FromScene, Acting ? FIntVector(1, 1, 0) : FromScene);
     if (Acting)
-        Wear(Staged->Gear ? *Staged->Gear : Loadout());
+        Wear(Staged->Gear ? *Staged->Gear : FilmClothes);
     else if ((Packing && OnLocation) || (FishingNow && OnLocation && !Appearance->Helmet.Worn() && !Appearance->HoodDown))
         Dress();
     const auto Fish = OnLocation && !Acting ? FishingNow : nullptr;
     const bool Boss =
         Run.Flag(TEXT("boss")) || (Dungeon && Dungeon->GetStringField(TEXT("room")) == TEXT("Boss"));
-    const FString Name = Fish || !OnLocation || WaitingRoom ? FString() : Run.Text(TEXT("enemy"));
+    FString Name = Fish || !OnLocation || WaitingRoom ? FString() : Run.Text(TEXT("enemy"));
+    // Quest has named the last guardian of the zone. It comes while the hero rests.
+    if (Name.IsEmpty() && Guardian.Coming)
+        Name = Guardian.Name;
     USkeletalMesh *Beast = OpponentMesh;
     int32 Encounter = LastEncounter;
     Run.Frame->TryGetNumberField(TEXT("encounter"), Encounter);
@@ -811,6 +825,7 @@ void AMeadowHUD::Pose()
             {
                 BeastRig->SetSkinnedAssetAndUpdate(Beast);
                 EnemySkin->SetScalarParameterValue(TEXT("Height"), -200.f);
+                EnemySkin->SetVectorParameterValue(TEXT("Burn"), FLinearColor(4.f, 1.27f, .14f));
                 // All the paint is on the vertices. Interchange may retain
                 // an unused first slot when the same FBX is reimported.
                 for (int32 Slot = 0; Slot < BeastRig->GetNumMaterials(); ++Slot)
@@ -885,8 +900,24 @@ void AMeadowHUD::Pose()
     auto K = Rowan::Strike(HitTime, Kit, Gesture);
     const double Guard = 1 - FMath::SmoothStep(.0, .136, double(HitTime)) +
                          FMath::SmoothStep(Short ? .68 : .74, Short ? .846 : 1., double(HitTime));
-    const bool AwayFromCombat = !Studying && (!Reviewing || AnimatedReview) && !AtRoster && !Beast &&
+    const bool AwayFromCombat = !Studying && (!Reviewing || AnimatedReview) && !AtRoster && !Beast && !Guardian.Coming &&
                                 !FishingNow && !(FromScene.Z == 1 && !OnLocation);
+    if (const double Set = Guardian.Brace(); Set > 0.)
+    {
+        // Lower and wider, with the weight back. The free arm comes up
+        // before the face when the breath of the thing arrives.
+        const double Up = Guardian.Shield(), Dip = Guardian.Jolt * exp(-6. * (Clock - Guardian.JoltAt));
+        K.Sink -= 8.5 * Set + 1.1 * Dip + 3. * Up;
+        K.Shift -= 9. * Set + 7. * Up;
+        K.Lean += 5. * Set - 9. * Up;
+        K.Twist += 6. * Set + 7. * Up;
+        K.Hilt += FVector(0, -5, 4) * Set + FVector(0, -9, 5) * Up;
+        K.Free = FMath::Lerp(K.Free, FVector(17, 47, 172), Up);
+    }
+    // Somebody who sees a new land for the first time fills their chest.
+    const double Awe = Acting || AtRoster || Beast ? 0. : Shore.Breath(Clock);
+    K.Sink += 2.6 * Awe;
+    K.Lean -= 4.5 * Awe;
     const double RestPose =
         Attention.Settle(K, Clock, AwayFromCombat, HitTime, HurtTime, Great, Spear);
 
@@ -1132,7 +1163,7 @@ void AMeadowHUD::Pose()
     const FVector Deeper = FVector(-24, 18, -42) * Near * Stooping;
     const FVector Base = Deeper + FVector(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift,
                        -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger - 40 * Stooping +
-                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow) - (Acting ? 50. * Staged->Kneel : 0.)) +
+                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow) - (Acting ? 50. * Staged->Kneel + Staged->Crouch : 0.)) +
                          (Acting ? FVector(-Staged->Sway.Y, Staged->Sway.X, Staged->Sway.Z) : FVector::ZeroVector);
 
     // Keep the eyes on the target as the chest turns through the cut.
@@ -1172,7 +1203,7 @@ void AMeadowHUD::Pose()
     const double Nod = 18 * Inspect + 17. * Stooping + 12. * InspectCoffer +
                        FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
                        WatchRoad * (2.8 + 2.1 * cos(Clock * 1.51)) + (Acting ? Staged->Nod : 0.);
-    const double Survey = Acting ? Staged->Look - 7. : AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : 0.;
+    const double Survey = Acting ? Staged->Look - 7. : AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : OnLocation ? Shore.Look(Clock) : 0.;
     const auto Look = FRotator(-.32 * ActionWeight * Action.Bank + (Acting ? Staged->Tip : 0.), Survey + FMath::Lerp(15., 7., Grip) + .20 * (Twist - 15) + 29 * TurnLead + 48 * Glance +
                                    WatchRoad * 5.7 * sin(.97 * Clock),
                                1 + .35 * Tilt + ActionWeight * (.28 * Action.Hinge + Action.Head) + Grip * (13. + Breath - 4. * Wind - 3. * Tension) + 1.3 * Idle - 5 * Flinch + Nod + 11 * Wound - 10 * Glance)
@@ -1551,6 +1582,8 @@ void AMeadowHUD::Pose()
         if (Until > 0 && Until < ArrivalDuration - SpawnTime)
             Arrive *= FMath::SmoothStep(0., double(ContactTime), Until);
     }
+    if (Guardian.Coming)
+        Arrive = Guardian.Approach();
     const bool BladeInRange = HitTime / SwingRate <= SpawnTime + .0001;
     const bool ClawsInRange = HurtTime <= SpawnTime + .0001;
     if (BladeInRange || ClawsInRange)
@@ -1568,9 +1601,24 @@ void AMeadowHUD::Pose()
     if (Beast)
     {
         LiveCue = {Clock, HurtTime, HitTime, Arrive, ApproachStride, BeastPhase, EnemyMark, Size};
+        if (Guardian.Coming && HurtTime > 1.)
+            LiveCue.HurtTime = Guardian.Rear();
         const auto Tip = Bestiary::Animate(BeastRig, Shape, LiveCue);
         MonsterTrace.Trace(HurtTime, Tip);
+        if (Guardian.Coming)
+        {
+            BeastRig->AddWorldOffset(Guardian.Off());
+            const bool Forms = Guardian.Who.Manner == Arrival::EManner::Gather;
+            if (Forms)
+            {
+                EnemySkin->SetVectorParameterValue(TEXT("Burn"), FLinearColor(.5f, 1.7f, 2.9f));
+                EnemySkin->SetScalarParameterValue(TEXT("Height"), FMath::Lerp(Guardian.Who.Tall + 60., -60., FMath::SmoothStep(1.15, 2.5, Guardian.Beat)));
+            }
+        }
+        else if (Guardian.Present)
+            EnemySkin->SetScalarParameterValue(TEXT("Height"), -200.f);
     }
+    GuardianSteps(Beast != nullptr);
     UpdateEnemyBar();
     Spell->SetVisibility(false);
     if (Beast && BeastRig->GetBoneIndex(TEXT("Gem")) != INDEX_NONE &&
@@ -1912,8 +1960,10 @@ void AMeadowHUD::FinishLiveStep(int OldLevel)
     // Carry ordinary sub-frame jitter. Reset after a long task or system
     // suspension, just as Quest resets its clock after a blocking search.
     // Never run a second simulation step to pay back missing frames.
-    LastStep = Run.Flag(TEXT("resumed")) || Run.CompletedAt >= Due + Interval
-                   ? Run.CompletedAt
+    // A film of the road has a clock that is behind the real one.
+    const double Finished = FMath::Min(Run.CompletedAt, Cinema::Seconds());
+    LastStep = Run.Flag(TEXT("resumed")) || Finished >= Due + Interval
+                   ? Finished
                    : Due;
 #if !UE_BUILD_SHIPPING
     if (ProbeMode == TEXT("Cadence") && ProbeStep)
@@ -1973,8 +2023,9 @@ void AMeadowHUD::Tick(float Dt)
     }
 #if QUEST_DEBUG_MENU
     // Saving a picture takes longer than the time between two of them.
-    if (Film && Cinema::Direction().Rate > 0)
+    if ((Film || Cinema::Direction().Left > 0) && Cinema::Direction().Rate > 0)
         Dt = 1.f / Cinema::Direction().Rate;
+    RollRoad();
 #endif
     Clock += Dt;
     HitTime += Dt * SwingRate;
@@ -2013,6 +2064,7 @@ void AMeadowHUD::Tick(float Dt)
         }
     }
     TickFilm(Dt);
+    HoldNews();
     TArray<FString> Pending;
     // Consume controls during the film, keeping the same simulation clock.
     if (DeparturePlayer)
@@ -2039,12 +2091,15 @@ void AMeadowHUD::Tick(float Dt)
     const bool WasRealtime = Run.Flag(TEXT("realtime"));
     // A key through a scene change always takes effect on the new screen.
     if (!Pending.IsEmpty())
+    {
         PassageAt = -10;
+        GuardianHurry = Clock;
+    }
     bool Resumed = false;
     auto CheckWake = [&]() {
         if (!Run.Flag(TEXT("resumed")))
             return;
-        LastStep = FPlatformTime::Seconds();
+        LastStep = Cinema::Seconds();
         // Only selecting a character starts a new real-time clock. A
         // suspension resets the regular tick, as in the terminal loop.
         if (!WasRealtime)
@@ -2140,7 +2195,7 @@ void AMeadowHUD::Tick(float Dt)
         if (Run.Object(TEXT("panel")))
             Sheet = HiddenUI = false;
     }
-    const double Current = FPlatformTime::Seconds();
+    const double Current = Cinema::Seconds();
     const uint64 Elapsed = static_cast<uint64>(FMath::Max(0., Current - LastRealtime) * 1000.);
     const bool Physics = WasRealtime && Elapsed >= uint64(Run.Number(TEXT("frameMs")));
     if (!Pending.IsEmpty() || Physics)
@@ -2157,7 +2212,7 @@ void AMeadowHUD::Tick(float Dt)
     }
     // Exactly one regular tick per interval, including during challenges.
     // Don't burst through simulated turns after sleeping or AI work.
-    if (!Resumed && (FPlatformTime::Seconds() - LastStep) * 1000. >= Run.Number(TEXT("tickMs")))
+    if (!Resumed && (Cinema::Seconds() - LastStep) * 1000. >= Run.Number(TEXT("tickMs")))
     {
         const int OldLevel = Run.Number(TEXT("level"));
         bool Opponent = false;

@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Arrivals.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -124,6 +125,15 @@ LightStudy ColorKey(FIntVector Locale, const FString &Name)
     return {0xffedce, 0xffcd99, 0xb5b46b, 0x92c3ee, 6.62f, 3.4f, .72f};
 }
 } // namespace
+
+Arrival::Soil Arrival::Ground(FIntVector Place, const FString &Name)
+{
+    const LightStudy Here = ColorKey(Place, Name);
+    const FLinearColor Floor = Trials::Dye(Here.Ground), Air = Trials::Dye(Here.Air);
+    // Trodden earth, with a breath of the colour that the land throws back.
+    const FLinearColor Earth = FMath::Lerp(FLinearColor(.36f, .27f, .19f), FMath::Lerp(Floor, Air, .5f), .42f);
+    return {Earth * .62f, Trials::Dye(Here.Day), Trials::Dye(Here.Edge), Here.Flame, Place.X == 8 || Place.X == 24};
+}
 
 void AMeadowHUD::LightJourney(float Blend, float Door)
 {

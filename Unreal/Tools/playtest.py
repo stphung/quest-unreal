@@ -20,6 +20,7 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
                     degrees. visit alone goes back to the map
   film Haven        play a cinematic scene. film Haven 12.5 holds that second of it
   record 30 FOLDER  save every picture of the next scene, and its sound
+  roll 30 8 FOLDER  save every picture of the road for 8 seconds, and what is heard
   tune r.Name 1     set one of Unreal's console variables for this run
   look 40 150       stand beside the hero's head. Give degrees round from the
                     face, distance, then height, lens angle and aim if needed
@@ -44,7 +45,7 @@ import time
 import host
 
 ROOT = Path(__file__).resolve().parents[1]
-VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record", "visit",
+VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record", "roll", "visit",
          "tune", "look", "pace")
 
 
