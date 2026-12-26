@@ -140,7 +140,7 @@ struct Haven final : Film
             const double U = J - 117.;
             return FMath::Sign(U) * (FMath::Abs(U) * 26. + FMath::Square(FMath::Max(0., FMath::Abs(U) - 30.)) * .72);
         };
-        const Finish Dirt(0x7a5f43, .95, 0., .05), Clay(0x9c8058, .95, 0., .05), Leafy(0x3e3a2c, .95, 0., .06),
+        const Finish Dirt(Meadow::Grain::Soil, 0x7a5f43), Clay(Meadow::Grain::Soil, 0x9c8058), Leafy(0x3e3a2c, .95, 0., .06),
             Mossy(0x3d5238, .95, 0., .07), Deep(0x44683a, .94, 0., .08), Sunny(0x93a24c, .94, 0., .1),
             Straw(0xb5a55c, .94, 0., .1);
         Earth.Patch(Columns, Lines, [&](int I, int J) -> Mesh::PatchSample {
@@ -253,7 +253,7 @@ struct Haven final : Film
 
     void Stones(FRandomStream Pick)
     {
-        const Finish Slab(0x827e78, .92, 0., .06), Dark(0x55585c, .93, 0., .05), Ash(0x2b2930, .97, 0., .03);
+        const Finish Slab(Meadow::Grain::Stone, 0x827e78), Dark(0x55585c, .93, 0., .05), Ash(0x2b2930, .97, 0., .03);
         // The hearth. A bowl of stone on a waist, cracked and grown over.
         constexpr double R[] = {92., 90., 62., 52., 50., 58., 80., 84., 82., 72., 62., 40., 0.};
         constexpr double Z[] = {-10., 12., 19., 34., 54., 66., 76., 88., 96., 97., 86., 79., 77.};

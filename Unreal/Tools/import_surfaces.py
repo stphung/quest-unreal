@@ -11,6 +11,20 @@ def rebuild():
     # Each material script wires and saves expressions inside assertions.
     if not __debug__:
         raise RuntimeError("Run the Unreal import with Python assertions enabled")
+    # The DDS contains every pair of slices. Import it as one array, so
+    # the project never needs editor-only references to separate pictures.
+    task = ue.AssetImportTask()
+    for key, value in dict(filename=str(tools.parent / "Art/Surfaces/Grain.dds"),
+                           destination_path="/Game", destination_name="T_Grain",
+                           automated=True, replace_existing=True, save=False).items():
+        task.set_editor_property(key, value)
+    ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    grain = ue.load_asset("/Game/T_Grain")
+    assert isinstance(grain, ue.Texture2DArray), task.imported_object_paths
+    grain.set_editor_property("srgb", False)
+    grain.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_BC7)
+    grain.set_editor_property("mip_gen_settings", ue.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE)
+    assert ue.EditorAssetLibrary.save_loaded_asset(grain, False)
     flags = ("QUEST_BUILD_DEFEAT", "QUEST_BUILD_SCENERY", "QUEST_IMPORT_PAINT", "QUEST_SURFACES_ONLY")
     saved = {flag: os.environ.get(flag) for flag in flags}
     try:
@@ -33,7 +47,7 @@ def rebuild():
         expected = ue.Texture2D if name.startswith("T_") else ue.Material
         if not isinstance(ue.load_asset("/Game/" + name), expected):
             raise RuntimeError(f"Missing or invalid /Game/{name}")
-    ue.log("Quest surfaces imported 10 materials and 3 textures")
+    ue.log("Quest surfaces imported 10 materials and 4 textures")
 
 
 rebuild()

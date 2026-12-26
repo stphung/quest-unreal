@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -333,6 +334,8 @@ class SourceTests(unittest.TestCase):
             ("rowan.py", {"Meadow", "Import Meadow"}),
             ("finales.py", {"Bestiary", "Import Bestiary"}),
             ("Traveler.cpp", {"Armory", "Materials"}),
+            ("Grain.h", {"Armory", "Paint", "Materials"}),
+            ("grain.cpp", {"Paint", "Materials"}),
             ("sunbreak.cpp", {"Paint", "Materials"}),
             ("breeze.ush", {"Materials"}),
             ("import_sculpts.py", {"Import " + g for g in art.figures.GROUPS}),
@@ -357,6 +360,44 @@ class SourceTests(unittest.TestCase):
         for hero in ("rowan.py", "aspen.py"):
             self.assertFalse(shared & set(names(hero)), hero)
 
+    def test_blender_and_unreal_agree_on_grain(self):
+        from bestiary import FINISH
+        header = (art.ROOT / "Source/Quest/Grain.h").read_text()
+        roles = header.split("enum class Grain")[1].split("{")[1].split("Count,")[0]
+        order = re.findall(r"\w+", roles)
+        profiles = re.findall(r"case Grain::(\w+):\s+return \{(\d+), ([.\d]+)f?, ([.\d]+)f?\};", header)
+        from material_study import PAGES
+        board = (art.ROOT / "Source/Quest/Debug.cpp").read_text().split("const Finish Dyes[] = {")[1].split("};")[0]
+        self.assertEqual(re.findall(r"Grain::(\w+)", board), [name for page in PAGES for name in page])
+        self.assertCountEqual([name for page in PAGES for name in page], order)
+        self.assertEqual(list(FINISH), order)
+        self.assertEqual(FINISH, {name: (order.index(name), int(cm), float(rough), float(metal))
+                                  for name, cm, rough, metal in profiles})
+
+    def check_grain(self, data):
+        header = struct.unpack_from("<37I", data)
+        self.assertEqual(data[:4], b"DDS ")
+        self.assertEqual(data[84:88], b"DX10")
+        self.assertEqual(header[32:35], (28, 3, 0))  # Linear RGBA8, 2D, no cube flag.
+        height, width, layers = header[3], header[4], header[35]
+        self.assertEqual(width, height)
+        self.assertGreaterEqual(width, 512)
+        from bestiary import FINISH
+        self.assertEqual(layers, 2 * len(FINISH))
+        self.assertEqual(layers % 2, 0)
+        stride = width * height * 4
+        self.assertEqual(len(data), 148 + stride * layers)
+        maps = [data[i:i+stride] for i in range(148, len(data), stride)]
+        self.assertEqual(len(set(maps)), layers)
+        # Test both gradient axes and variation in albedo, roughness and
+        # cavity. Pure dielectrics have constant metal coverage.
+        for i, tile in enumerate(maps):
+            for channel in ((0, 1, 3) if i % 2 else (1, 3)):
+                values = tile[channel::4]
+                self.assertGreater(max(values) - min(values), 3, (i, channel))
+                if not i % 2:
+                    self.assertAlmostEqual(sum(values) / len(values), 127.5, delta=2.)
+
     def test_maps_build_twice_from_cpp(self):
         with TemporaryDirectory() as temp:
             for source, image in art.PAINT.items():
@@ -364,11 +405,14 @@ class SourceTests(unittest.TestCase):
                 exe = art.host.compile_cpp(art.TOOLS / source, Path(temp) / Path(source).stem, "-ffp-contract=off")
                 subprocess.run([exe, output], check=True)
                 first = output.read_bytes()
-                width, height, depth, origin = struct.unpack_from("<HHBB", first, 12)
-                self.assertEqual((depth, origin), (32, 40))
-                self.assertEqual(len(first), 18 + 4 * width * height)
-                self.assertGreaterEqual(min(width, height), 512)
-                self.assertGreater(len(set(first[18:])), 64)
+                if image.endswith(".dds"):
+                    self.check_grain(first)
+                else:
+                    width, height, depth, origin = struct.unpack_from("<HHBB", first, 12)
+                    self.assertEqual((depth, origin), (32, 40))
+                    self.assertEqual(len(first), 18 + 4 * width * height)
+                    self.assertGreaterEqual(min(width, height), 512)
+                    self.assertGreater(len(set(first[18:])), 64)
                 output.unlink()
                 subprocess.run([exe, output], check=True)
                 self.assertEqual(first, output.read_bytes())

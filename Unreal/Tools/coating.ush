@@ -16,6 +16,39 @@ if (LocalZ.y < 0.) amount = .56;
 if (LocalZ.y > 2.) amount = .26;
 #undef QUEST_FOLIAGE
 #endif
+// The paired slices store signed slope and warmth, then linear albedo,
+// roughness, metal coverage and cavity. Map the gradient to the deformed
+// surface by the chain rule. No differencing neighbouring texture samples.
+MetalFraction = metal;
+Reflectance = LightUV.y;
+[branch] if (LightUV.y < 0.)
+{
+    float layer = round(Parameters.VertexColor.a * 255.) * 2.;
+    float3 uv = rest / max(.01, -LightUV.y);
+    float3 w = orient*orient;
+    w /= max(1.e-12, w.x+w.y+w.z);
+    float4 x = Texture2DArraySample(GrainMap, GrainMapSampler, float3(uv.yz,layer));
+    float4 y = Texture2DArraySample(GrainMap, GrainMapSampler, float3(uv.xz+.37,layer));
+    float4 z = Texture2DArraySample(GrainMap, GrainMapSampler, float3(uv.xy+.73,layer));
+    float4 masks = w.x*Texture2DArraySample(GrainMap, GrainMapSampler, float3(uv.yz,layer+1.)) +
+                   w.y*Texture2DArraySample(GrainMap, GrainMapSampler, float3(uv.xz+.37,layer+1.)) +
+                   w.z*Texture2DArraySample(GrainMap, GrainMapSampler, float3(uv.xy+.73,layer+1.));
+    float3 slopeRest = float3(0.,x.ag-.5)*w.x + float3(y.a-.5,0.,y.g-.5)*w.y + float3(z.ag-.5,0.)*w.z;
+    float3 dx = ddx(WorldPoint), dy = ddy(WorldPoint);
+    float3 normal = normalize(Parameters.TangentToWorld[2]);
+    float3 across = cross(dy,normal), along = cross(normal,dx);
+    float det = dot(dx,across);
+    float3 gradient = (dot(du,slopeRest)*across + dot(dv,slopeRest)*along) * sign(det) / max(1.e-8,abs(det));
+    ReliefNormal = normalize(float3(-mul(Parameters.TangentToWorld,gradient).xy,1.));
+    Cavity = masks.a;
+    MetalFraction = metal*masks.b;
+    Reflectance = .47;
+    float warmth = dot(w,float3(x.r,y.r,z.r))-.5;
+    float3 base = Dye.rgb * (2.*masks.r) * (1.+float3(.36,.04,-.41)*warmth);
+    return float4(saturate(base),clamp(FinishUV.x + masks.g-.5,.14,.97));
+}
+
+// Preserve original paint on imported hair and older film meshes.
 float cloth = smoothstep(.80, .944, FinishUV.x) * (1. - metal);
 // Orient the small strokes obliquely across the grain. Overlapping projections
 // let a single stroke travel over a rounded cheek or the rim of a pauldron.
