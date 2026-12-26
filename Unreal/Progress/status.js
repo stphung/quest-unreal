@@ -1079,6 +1079,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-25T22:33:27-08:00",
+      "The film renders on a Windows PC as well as a Mac",
+      "One set of scene, camera, caption and shader files now draws the film with Metal on a Mac and Direct3D 11 on Windows. A Windows PC rendered all 2,448 frames in 28 minutes with the usual command, and the film check passed on the result. In 34 frames matched with the original Mac film, the picture above the captions differs by 0.06 of 255 on average. The largest differences are hairline cracks in the bark, which can't be seen at normal size. The captions now use Libre Baskerville, a free font that travels with the film, so their letters look slightly different. The score is identical except for a brief moment near the start, heard again at 0:52, where FFmpeg slows the old recording. The Windows film played to its end in the Unreal editor on that PC. On the Mac, the new renderer matched the original in 41 frames, but the full film and its playback in Unreal have not been repeated there. The 4K edition has not been rendered on Windows.",
+      "departure",
+      "Quest-Departure-07"
+    ],
+    [
       "2026-12-25T21:51:42-08:00",
       "The merged Haven scene compiles on Windows",
       "Visual Studio reported C4459 for two local names that hid scene timing constants. Renaming them to SunAlignment and DistanceLeft let QuestEditor compile and link on Windows. Reversing the renames in memory exactly reproduced the original C++ source. All 15 core checks passed. The checkout had no generated art manifest for a live smoke test or frame replay.",
@@ -1940,7 +1947,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T21:51:42-08:00",
+  "updated": "2026-12-25T22:33:27-08:00",
   "videos": [
     [
       "Quest-Departure-07",
