@@ -16,7 +16,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | Separate volumes | Main, music, effects, films, and mute in the background | [Xbox guideline 105](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/105). Only the film has sound today. Music and effects wait for [issue #13](https://github.com/stphung/quest-unreal/issues/13). |
 | Key remapping | Every shortcut, by swapping two keys | [Xbox guideline 107](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107). A swap can’t leave an action without a key. |
 | Text size | Standard or large for the small text | [Xbox guideline 101](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/101) and the [Steam Deck requirements](https://partner.steamgames.com/doc/steamhardware/compat?l=english). |
-| Reduce motion, combat numbers | Yes | [Xbox guideline 117](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117). |
+| Reduce motion, combat numbers | Yes. Reduce motion also calms the wind in cloaks and long hair | [Xbox guideline 117](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117). |
 | Restore defaults | For each page | A bad choice is always reversible. |
 
 [Diablo IV’s accessibility menu](https://news.blizzard.com/en-us/article/23954932/combatting-demons-with-accessibility-in-diablo-iv) and [Baldur’s Gate 3’s graphics menu](https://www.pcgamesn.com/baldurs-gate-3/best-settings-pc) were useful comparisons.

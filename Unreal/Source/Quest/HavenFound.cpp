@@ -1121,6 +1121,7 @@ struct Haven final : Film
         else if (T < Spread)
         {
             Out.Cut = 3;
+            Light.Shadows = 3400.;
             Hero.Stow = 1.;
             Hero.Gather = Ease(T, 11.5, 12.);
             Hero.Reach = Ease(T, 11.35, Touch);
@@ -1189,7 +1190,7 @@ struct Haven final : Film
                 Light.Face = 1.3;
             }
             Light.SunPitch = -15.;
-            Light.Shadows = 11000.;
+            Light.Shadows = Out.Cut == 4 ? 4200. : 11000.;
             Light.Air = FLinearColor(.52f, .36f, .25f);
             Light.Veil = 3000.;
             Light.Haze = .32;
@@ -1215,7 +1216,7 @@ struct Haven final : Film
         for (auto *Skin : {RingLight, PathLight, MarkLight, SweepLight})
             Skin->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
         Shafts->SetVisibility(Out.Cut < 3 || Away);
-        Wild[0]->SetVisibility(Out.Cut != 5);
+        Wild[0]->SetVisibility(Out.Cut != 4 && Out.Cut != 5);
         Haze->SetVisibility(Out.Cut != 3);
         Vision(T);
         Sparks(Away ? 4. - 4. * cos(.12 * Held) : T, Out);
@@ -1223,11 +1224,12 @@ struct Haven final : Film
         Lightning(T, Out);
         Birds(T);
         const double Flicker = 1. + .1 * sin(T * 11.) + .07 * sin(T * 17.3) + .05 * sin(T * 29.);
-        // Too small to see from the hill, and dear with fourteen halls in reach.
-        HearthLamp->SetCastShadows(Out.Cut != 5);
+        // Its shadows only show by the fire, and are dear with a forest in reach.
+        HearthLamp->SetCastShadows(Out.Cut == 6);
+        HearthLamp->SetAttenuationRadius(700. + 800. * Warm);
         HearthLamp->SetRelativeLocation(District + V(Warm > 0. ? 0. : -30., 0., 128. + 62. * Warm));
         HearthLamp->SetLightColor(FMath::Lerp(FLinearColor(.36f, .82f, 1.f), FLinearColor(1.f, .5f, .16f), float(Warm)));
-        HearthLamp->SetIntensity(4200. * Hum * (1. - Warm) * (1. + .1 * sin(T * 4.)) + 26000. * Warm * Flicker);
+        HearthLamp->SetIntensity(3400. * Hum * (1. - Warm) * (1. + .1 * sin(T * 4.)) + 26000. * Warm * Flicker);
         // By the camera while the bowl is between it and the sun.
         const bool Low = Out.Cut == 4;
         FaceLamp->SetRelativeLocation(District + (Low ? V(-260., 210., 190.) : V(120., -60., 210.)));

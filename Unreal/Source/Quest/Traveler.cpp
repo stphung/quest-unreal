@@ -1,3 +1,4 @@
+#include "Cloak.h"
 #include "MeadowMesh.h"
 #if !UE_BUILD_SHIPPING
 #include "Armory.h"
@@ -1240,16 +1241,40 @@ void Head(Mesh &M, const Piece &Helmet)
 }
 
 
-void Mantle(Mesh &M, const Piece &Armor)
+// The dye of the cape at one point of its pattern, with the trims and the
+// divine embroidery. Fold is the painted shade of a fold that never moves.
+Finish MantleDye(const Piece &Armor, int I, int J, double Fold)
 {
-    const bool Divine = Armor.Is(TEXT("Asprika"));
-    const bool Worn = Armor.Worn();
+    const bool Divine = Armor.Is(TEXT("Asprika")), Worn = Armor.Worn();
     const bool Fine = Ornate(Armor), High = Masterwork(Armor);
-    const double Drop = !Worn ? .46 : Divine ? 1.03 : High ? .97 :
-                        Armor.Is(TEXT("Leather Armor")) ? .63 : Fine ? .9 : .76;
-    const double Fan = .32 + .68 * Drop;
     const Finish Dye = !Worn ? Under.Shade(1.9) : Divine ? Finish(0x9d1728, .92) : Wine;
     const Finish Edge = Fine ? Gilt : Rawhide.Shade(.67);
+    // Weave the trim directly into the train. The upper and lower courses
+    // of the divine embroidery form a broken lozenge between the bindings.
+    if (I == 0 || I == CapePattern::Columns - 1 || J == CapePattern::Rows - 1)
+        return Under.Shade(.86);
+    if (Worn && (J == 40 || (High && J == 32)))
+        return Divine && J == 32 ? Frost : Edge;
+    if (Divine && J > 32 && J < 40 && FMath::Abs(I % 14 - 7) == J - 33)
+        return Gilt;
+    if (High && (I == 2 || I == 54))
+        return Edge.Shade(.88);
+    return Dye.Shade(Fold);
+}
+Finish SilkDye(const Piece &Armor, int K, int I, double Light)
+{
+    const Finish Thread = K ? (Armor.Is(TEXT("Asprika")) ? Frost : Under) : Wine;
+    const Finish Base = I == 7 && Ornate(Armor) ? Gilt : I == 0 || I == 8 ? Thread.Shade(.46) : Thread;
+    return Base.Shade(Light);
+}
+
+#if !UE_BUILD_SHIPPING
+// The still mantle that the departure film was rendered with. The game wears
+// the same pattern as cloth, from FlatMantle.
+void Mantle(Mesh &M, const Piece &Armor)
+{
+    const CapePattern Shape(Armor);
+    const double Drop = Shape.Drop, Fan = Shape.Fan;
     // Hang each section from the same scarf pin. Give the gathers a
     // direction perpendicular to the hanging cloth, so the folds open
     // without cutting across one another as the train flares out.
@@ -1264,26 +1289,14 @@ void Mantle(Mesh &M, const Piece &Armor)
                  Drop * (T * (-145. + 34. * S) + 14. * sin(T * 6.) * S * S - Tail))
                + Out * (Sweep + .45 * Lip);
     };
-    // Weave the trim directly into the train. The upper and lower courses
-    // of the divine embroidery form a broken lozenge between the bindings.
-    M.Patch(57, 45, [&](int I, int J) {
-        const double S = 1. - I / 56., T = J < 26 ? J * .028 : .728 + (J - 26) * (.272 / 18.);
+    M.Patch(CapePattern::Columns, CapePattern::Rows, [&](int I, int J) {
+        const double S = 1. - I / 56., T = CapePattern::Down(J);
         const V Across = Fall(S - .001, T) - Fall(S + .001, T);
         const V Down = Fall(S, T + .001) - Fall(S, T - .001);
         const V N = (Across ^ Down).GetSafeNormal(1.e-15);
-        const double Wash = .71 + .18 * cos(14.16 * S + .77 * sin(5. * T)) + .15 * T;
-        Finish Color = Dye.Shade(Wash);
-        if (I == 0 || I == 56 || J == 44)
-            Color = Under.Shade(.86);
-        else if (Worn && (J == 40 || (High && J == 32)))
-            Color = Divine && J == 32 ? Frost : Edge;
-        else if (Divine && J > 32 && J < 40 && FMath::Abs(I % 14 - 7) == J - 33)
-            Color = Gilt;
-        else if (High && (I == 2 || I == 54))
-            Color = Edge.Shade(.88);
-        return Mesh::PatchSample{Fall(S, T), N, Color};
+        return Mesh::PatchSample{Fall(S, T), N, MantleDye(Armor, I, J, .71 + .18 * cos(14.16 * S + .77 * sin(5. * T)) + .15 * T)};
     });
-    for (int K = 0; K < (Worn ? 2 : 1); ++K)
+    for (int K = 0; K < Shape.Silks; ++K)
     {
         auto Silk = [&](double U, double T) {
             const double Wave = sin(T * 7.6 + .2 * K) * (6.1 + 4.1 * T);
@@ -1293,17 +1306,16 @@ void Mantle(Mesh &M, const Piece &Armor)
                      -11. - T * (115. - 26. * K) * Fan,
                      -7. + Wave + T * (12. - 37. * K) + Width * (1. - U));
         };
-        M.Patch(9, 39, [&](int I, int J) {
+        M.Patch(CapePattern::SilkColumns, CapePattern::SilkRows, [&](int I, int J) {
             const double U = I / 8., T = J / 38.;
             const V A = Silk(U + .01, T) - Silk(U - .01, T);
             const V B = Silk(U, T + .002) - Silk(U, T - .002);
-            const Finish Thread = K ? (Divine ? Frost : Under) : Wine;
-            const Finish Base = I == 7 && Fine ? Gilt : I == 0 || I == 8 ? Thread.Shade(.46) : Thread;
             return Mesh::PatchSample{Silk(U, T), (A ^ B).GetSafeNormal(1.e-15),
-                                      Base.Shade(.86 + .22 * sin(T * 13.) + .12 * sin(U * UE_DOUBLE_PI))};
+                                     SilkDye(Armor, K, I, .86 + .22 * sin(T * 13.) + .12 * sin(U * UE_DOUBLE_PI))};
         });
     }
 }
+#endif
 
 // A single strip of leather spirals around the fixed shaft. Raised seams
 // and ferrules sit outside the palm. Never move the blade or grip sockets.
@@ -2991,6 +3003,33 @@ void Collar(Mesh &Chest, const Outfit &Gear)
 }
 } // namespace
 
+CapePattern::CapePattern(const Piece &Armor)
+{
+    Drop = !Armor.Worn() ? .46 : Armor.Is(TEXT("Asprika")) ? 1.03 : Masterwork(Armor) ? .97 :
+           Armor.Is(TEXT("Leather Armor")) ? .63 : Ornate(Armor) ? .9 : .76;
+    Fan = .32 + .68 * Drop;
+    Silks = Armor.Worn() ? 2 : 1;
+}
+
+// Every point lies at its place on the pattern, so the grain of the wool
+// stays with the threads. The cloth places the points and turns their faces.
+void FlatMantle(Mesh &M, const Piece &Armor)
+{
+    const CapePattern Shape(Armor);
+    const V Lit = V(-.2, .35, .2).GetSafeNormal();
+    M.Patch(CapePattern::Columns, CapePattern::Rows, [&](int I, int J) {
+        const double S = 1. - I / 28., T = CapePattern::Down(J);
+        // Only the wash of age. The light finds the folds.
+        const double Wash = .80 + .15 * T + .035 * sin(S * 9. + 3. * T);
+        return Mesh::PatchSample{V(S * (30. + 34. * T), 0., -145. * Shape.Drop * T), Lit, MantleDye(Armor, I, J, Wash)};
+    });
+    for (int K = 0; K < Shape.Silks; ++K)
+        M.Patch(CapePattern::SilkColumns, CapePattern::SilkRows, [&](int I, int J) {
+            const double U = I / 8., T = J / 38.;
+            return Mesh::PatchSample{V(90. + 10. * U, 0., -115. * T), Lit, SilkDye(Armor, K, I, .92 + .1 * sin(U * UE_DOUBLE_PI))};
+        });
+}
+
 #if !UE_BUILD_SHIPPING
 // Dump local geometry only on the explicit studio path. The equipment
 // view then needs one small, prelit texture and no live scene captures.
@@ -3100,6 +3139,8 @@ bool Armory::ExportDepartureParts()
     Set.Amulet = {TEXT("Amulet"), TEXT("Legendary")};
     Set.Ring = {TEXT("Megingjord"), TEXT("God")};
     const Traveler Study(Set);
+    Mesh Still;
+    Mantle(Still, Set.Armor);
     const auto Save = [&](const TCHAR *Name, const Mesh &Part) {
         Miniature Model;
         Model.Append(Part);
@@ -3113,7 +3154,7 @@ bool Armory::ExportDepartureParts()
            Save(TEXT("RightGlove.bin"), Study.RightGlove) &&
            Save(TEXT("LeftGlove.bin"), Study.LeftGlove) &&
            Save(TEXT("Weapon.bin"), Study.Weapon) &&
-           Save(TEXT("Cape.bin"), Study.Cape) &&
+           Save(TEXT("Cape.bin"), Still) &&
            Save(TEXT("OffHand.bin"), Study.OffHand) &&
            Save(TEXT("Headgear.bin"), Study.Headgear) &&
            Save(TEXT("RearBoot.bin"), Study.RearBoot) &&
@@ -3137,7 +3178,7 @@ Traveler::Traveler(const Outfit &Gear)
     else
         Head(Headgear, Gear.Helmet);
     Collar(Chest, Gear);
-    Mantle(Cape, Gear.Armor);
+    FlatMantle(Cape, Gear.Armor);
     Blade(Weapon, Gear.Weapon);
     Fit(Gear.Body);
 }

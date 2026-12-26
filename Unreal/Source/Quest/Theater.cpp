@@ -370,6 +370,7 @@ void AMeadowHUD::ShootFilm()
     {
         FilmCut = Shot.Cut;
         PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
+        Cape.Hang();
     }
     KeyLight->SetWorldRotation(FRotator(Mood.SunPitch, Mood.SunYaw, 0));
     KeyLight->SetIntensity(Mood.Sun);
