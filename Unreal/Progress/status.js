@@ -672,13 +672,14 @@ receiveQuestStatus({
       "id": "equipment",
       "area": "Combat & equipment",
       "name": "Armor, weapons and jewelry",
-      "summary": "All seven equipment slots change Rowan’s appearance. The starter blade, six weapon families, armor, boots, gloves and jewelry have new geometry. The journal shows miniatures of the actual items.",
+      "summary": "Both heroes wear fitted gear in all seven slots. Look for the hinged shoulders, stitched leather stays, pierced visor and the fuller in the blade. The journal shows miniatures of the actual items.",
       "evidence": "Matched all 30 ordinary base items and Asprika, Sleipnir and Megingjord to the Rust tables. All 33 item exports passed the geometry checks. The armory shows 48 pairs of close-ups across eight test outfits and the matching item portraits. Loot rolls, rarity and bonuses still come from Quest.",
       "media": "gear-hd",
       "extra": [
         "Sheet-Gear",
         "Open the equipment tab"
-      ]
+      ],
+      "issue": 76
     },
     {
       "id": "character-customizer",
@@ -1080,6 +1081,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-26T11:07:08-08:00",
+      "Fit the armor for close shots",
+      "In the first 230 Unreal views the same soft ridges crossed every chest. Both figures now wear shaped plates, quilted leather, overlapping scales or individual mail links. The first 50 comparison views on Mac showed the new rolled edges and lacing. A strike test found the smaller spear tip 8.12 cm off its trace. The new fit scales the grip around the shaft. Use gear_review.py to repeat the five angles across all grades. The archived film predates this pass.",
+      "equipment",
+      "gear-hd"
+    ],
     [
       "2026-12-26T10:55:43-08:00",
       "Twenty-four surfaces for the road",
@@ -1970,7 +1978,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-26T10:55:43-08:00",
+  "updated": "2026-12-26T11:07:08-08:00",
   "videos": [
     [
       "Quest-Departure-07",

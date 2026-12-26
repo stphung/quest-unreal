@@ -407,7 +407,7 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
     // Seat the pivot in the instep so the padded ankle remains visible
     // behind the closing tongue throughout a heel lift.
     Sole.Loft({{Base + Up * 8., 11., 12.}, {Base + Up * 13., 11.42, 12.},
-               {Base + Up * 17., 10.43, 10.36}}, Plated ? Midnight : Hide.Shade(.74), 11);
+               {Base + Up * 17., 10.43, 10.36}}, Plated ? Midnight : Hide.Shade(.74), 32);
     // Heel counter. Tuck its raised back seam into the rolled cuff. An
     // angled tongue carries the same leather and metal as the shin above.
     for (int S : {-1, 1})
@@ -481,8 +481,9 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
             const V Out(-sin(A), cos(A), .57 + K * .74);
             return Last(A, Run) + Out.GetSafeNormal() * (.23 + .47 * sin(T * UE_DOUBLE_PI));
         };
-        Sole.Patch(25, 6, [&](int I, int J) {
-            const double U = I / 12. - 1., T = J * .2;
+        Harness::ShoeClasp(Sole, Strap, Shoe ? Bronze : Edge);
+        Sole.Patch(37, 8, [&](int I, int J) {
+            const double U = I / 18. - 1., T = J / 7.;
             const V X = Strap(U + .001, T) - Strap(U - .001, T);
             const V Y = Strap(U, T + .001) - Strap(U, T - .001);
             const Finish Dye = J == 0 ? Hide.Shade(.47) : J == 1 ? (Shoe ? Flax : Rawhide.Shade(.63))
@@ -530,13 +531,13 @@ void Leg(Mesh &Sole, Mesh &Shin, int S, const Piece &Boots)
     if (Plated || Riding)
         Shin.Loft({{Calf(.01), 10, 10}, {Calf(.17), 12, 12}, {Calf(.47) - Forward, 15.8, 16},
                    {Calf(.64) - Forward, 16.6, 16.6}, {Calf(.8), 15, 15}, {Calf(.86), 11, 11}},
-                  Plated ? BlueSteel : Casing, 14);
+                  Plated ? BlueSteel : Casing, 32);
     if (!Plated)
     {
         if (!Riding)
             Shin.Loft({{Calf(.01), 11.7, 11.7}, {Calf(.19), 13.1, 13.11},
                        {Calf(.316), 14.07, 14.4}, {Calf(.402), 13.88, 13.91},
-                       {Calf(.446), 11.1, 11.7}}, Casing.Shade(.86), 12);
+                       {Calf(.446), 11.1, 11.7}}, Casing.Shade(.86), 32);
         V Clasp = Calf(.15) + V(-15.4, 1, 0);
         if (Riding)
         {
@@ -1042,16 +1043,10 @@ void ArmorVisor(Mesh &M, Finish Edge)
     Surface(56, 4, [&](double U, double T) {
         return Plate((2. * U - 1.) * Half, 1. + .026 * sin(UE_DOUBLE_PI * T), -1.32 * T);
     }, [&](double, double T) { return T < .44 ? Edge : BlueSteel; });
-    Surface(48, 16, [&](double U, double T) {
-        const double A = (2 * U - 1) * Half;
-        const double Bend = FMath::SmoothStep(.73, 1., cos(A));
-        const double Ridge = .67 * cos(10. * A) * Bend * (1 - T) * T;
-        return Plate(A, T, Ridge + .38 * sin(UE_DOUBLE_PI * T));
-    }, [&](double U, double T) {
-        const double A = (2 * U - 1) * Half;
-        const Finish Dye = FMath::Abs(A) > .93 || FMath::Abs(A) < .29 ? BlueSteel : Steel;
-        return Dye.Shade(.59 + .45 * T + .12 * cos(A * 10.));
-    });
+    Surface(56, 10, [&](double U, double T) {
+        return Plate((2. * U - 1.) * Half, T, -1.26);
+    }, [](double, double) { return Midnight.Shade(.13); });
+    Harness::Ventail(M, Plate, Steel, BlueSteel);
     for (int J : {-1, 1})
     {
         Surface(48, 7, [&](double U, double T) {
@@ -1061,20 +1056,6 @@ void ArmorVisor(Mesh &M, Finish Edge)
         }, [&](double U, double T) {
             return (J == 1 ? Edge : BlueSteel).Shade(.79 + .39 * sin(T * UE_DOUBLE_PI) + .16 * (U - .5));
         });
-        // Deep narrow ventilation slots with a raised, burnished rim.
-        for (int K = 0; K < 3; ++K)
-        {
-            auto Slot = [&](double U, double T) {
-                const double A = J * (.448 + .146 * K) + (U - .5) * .129 * (.61 + .39 * sin(T * UE_DOUBLE_PI));
-                const double H = .51 + (T - .5) * (.59 - K * .064) + .066 * (U - .5) * J;
-                const double Lip = sin(U * UE_DOUBLE_PI);
-                return Plate(A + J * .048 * (.5 - T), H, .82 + .43 * sin(Lip * UE_DOUBLE_PI));
-            };
-            Surface(7, 10, Slot, [](double U, double T) {
-                return T < .06 || T > .94 || U < .08 || U > .92 ? Steel :
-                       U < .21 || U > .79 ? BlueSteel : Ink.Shade(.36);
-            });
-        }
     }
     Surface(36, 7, [&](double U, double T) {
         const double A = (2 * U - 1) * Half;
@@ -1164,6 +1145,14 @@ void Head(Mesh &M, const Piece &Helmet)
             return Mesh::PatchSample{Rib(U, T), (Side ^ Rise).GetSafeNormal(1.e-16),
                                      FMath::Abs(U) > .73 ? Lining : Face.Shade(.93 + .31 * U)};
         });
+        if (Cap)
+            for (int Side : {-1, 1})
+                for (int J = 0; J < 13; ++J)
+                {
+                    const double H = .084 + .059 * J;
+                    M.Stem(Rib(.57 * Side, H), Rib(.59 * Side, H + .037),
+                           .134, .129, Flax.Shade(.81), 6);
+                }
     }
     if (!Metal)
         Ferrule(M, V(0, 14, 243.6), V(0, 14, 246.54), 3.64, 2.74, Cap ? Hide : Edge);
@@ -1185,6 +1174,7 @@ void Head(Mesh &M, const Piece &Helmet)
         return RingPoint(A, 18.08, 20.49, 12.5, FMath::Lerp(Z, 224., T));
     }, [&](double, double T) { return Lining.Shade(.61 + .29 * T); });
 
+    Harness::Brow(M, Helmet, Edge);
     if (Cap)
     {
         M.Pair([&]() {
@@ -1235,7 +1225,6 @@ void Head(Mesh &M, const Piece &Helmet)
                                      I == 2 || I == 6 ? Edge : BlueSteel};
         });
     }
-    Harness::Brow(M, Helmet, Edge);
     ArmorVisor(M, Edge);
     M.Pair([&]() {
         ArmorPanel(M, V(-18.67, 10, 214), 4.26, BlueSteel, Edge,
@@ -1980,6 +1969,8 @@ void Mantlet(Mesh &Shoulder, const Piece &Armor)
         }, [](double A, double T) {
             return Wool.Shade(.58 + .54 * T + .18 * sin(5. * A + 2.3 * T));
         });
+        Harness::Stay(Shoulder, [&](double A, double T) { return Sleeve(A, T, 0.); },
+                      false, Leather, Bronze);
         // Carry the patch smoothly from the top of the sleeve to the
         // outside of the bicep. The tapered flap hangs clear of the cuff.
         auto Saddle = [&](double U, double T, double Lift) {
@@ -2060,8 +2051,8 @@ void Mantlet(Mesh &Shoulder, const Piece &Armor)
     }
     // The raised shoulder is one swept cap. It recedes under the collar
     // toward the rear, leaving Rowan a clear sightline above the guard.
-    const double W = HideArmor ? 18. : Chain ? 19. : Scale ? 21. : 24.;
-    const Finish Cap = HideArmor ? Leather : Chain ? Wool : Scale ? Teal : Divine ? Midnight : Steel;
+    const double W = HideArmor ? 18. : Chain ? 19. : 21.;
+    const Finish Cap = HideArmor ? Leather : Chain ? Wool : Teal;
     auto Dome = [&](double A, double T) {
         const double Arc = -1.16 + 2.717 * T;
         const double Lip = sin(Arc), Rim = cos(Arc);
@@ -2074,6 +2065,7 @@ void Mantlet(Mesh &Shoulder, const Piece &Armor)
     Drape(Shoulder, 48, 20, Dome, [&](double A, double T) {
         return Cap.Shade(.56 + .39 * T + .16 * sin(A * 5. - .82 * T));
     });
+    Harness::Stay(Shoulder, Dome, true, Leather, Edge);
     Drape(Shoulder, 40, 11, [&](double A, double T) {
         const double Arc = T * 2. * UE_DOUBLE_PI;
         const double Lip = W - 1.71 - 1.87 * cos(Arc);

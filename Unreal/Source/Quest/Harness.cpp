@@ -273,6 +273,67 @@ void Baldric(Mesh &M, Finish Leather)
         Rivet(M, Strap(.76 * S, .74, 2.95), Ahead, .61, Brass);
 }
 
+// A skived leather stay runs over the gathered sleeve from the front
+// fastening to the shoulder seam. Its edge and stitches follow the dome
+// of each individual garment, even on the plain linen coat.
+void Stay(Mesh &M, TFunctionRef<V(double, double)> Sleeve, bool Padded, Finish Leather, Finish Trim)
+{
+    auto At = [&](double U, double T, double Lift) {
+        const double A = .23 + .218 * U + .18 * sin(Pi * T) + .29 * T;
+        const double End = Padded ? .81 : .84;
+        const double H = FMath::Lerp(.41 + .046 * U * U, End, T);
+        const V X = Sleeve(A + .002, H) - Sleeve(A - .002, H);
+        const V Z = Sleeve(A, H + .002) - Sleeve(A, H - .002);
+        return Sleeve(A, H) + (X ^ Z).GetSafeNormal() * Lift;
+    };
+    M.Patch(15, 21, [&](int I, int J) {
+        const double U = I / 7. - 1., T = J / 20.;
+        const bool Lip = I == 0 || I == 14 || J == 0 || J == 20;
+        const V X = At(U + .001, T, .7) - At(U - .001, T, .7);
+        const V Z = At(U, T + .001, .7) - At(U, T - .001, .7);
+        return Mesh::PatchSample{At(U, T, Lip ? -.19 : .79), (X ^ Z).GetSafeNormal(1.e-18),
+                                 Lip ? Hide : Leather.Shade(.68 + .28 * T)};
+    });
+    for (int S : {-1, 1})
+        for (int I = 0; I < 9; ++I)
+            Cord(M, [&](double T) {
+                return At(.66 * S, .09 + .092 * (I + .67 * T), .69 + .24 * sin(Pi * T));
+            }, Ahead, 3, .139, Thread, 5);
+    for (double T : {.18, .78})
+    {
+        const V Normal = (At(0., T, 1.) - At(0., T, 0.)).GetSafeNormal();
+        Rivet(M, At(0., T, .84), Normal, T < .5 ? 1.63 : 1.16, Trim);
+    }
+    if (Padded)
+    {
+        Cord(M, [&](double T) { return At(1.94 * T - .97, .48, .93); }, Up, 12, .72, Trim, 8);
+        Cord(M, [&](double T) { return At(1.94 * T - .97, .55, .91); }, Up, 12, .48, Hide);
+    }
+}
+
+// Leather straps arch above the instep. Set a small roller and tongue
+// on the outside of each before the boot is carried onto its foot.
+void ShoeClasp(Mesh &M, TFunctionRef<V(double, double)> Strap, Finish Trim)
+{
+    auto At = [&](double U, double T, double Lift) {
+        const double A = .61 + .164 * U;
+        const V X = Strap(A + .002, T) - Strap(A - .002, T);
+        const V Z = Strap(A, T + .002) - Strap(A, T - .002);
+        return Strap(A, T) + (X ^ Z).GetSafeNormal(1.e-16) * Lift;
+    };
+    for (int S : {-1, 1})
+        for (int K = 0; K < 10; ++K)
+            Cord(M, [&](double T) {
+                return At((-1.47 + .091 * (K + .69 * T)) / .164, .51 + S * .273, -.12 + .18 * sin(Pi * T));
+            }, Up, 3, .105, Thread, 5);
+    const V Normal = (At(0., .5, 1.) - At(0., .5, 0.)).GetSafeNormal();
+    auto Corner = [](double X) { return 1.06 * X / pow(.28 + X * X, .24); };
+    Cord(M, [&](double T) {
+        return At(Corner(cos(Turn * T)), .5 + .47 * Corner(sin(Turn * T)), .49);
+    }, Normal, 48, .23, Trim, 7);
+    Cord(M, [&](double T) { return At(2. * T - 1., .49, .56 + .23 * sin(Pi * T)); }, Normal, 8, .19, Trim);
+}
+
 // Saddle stitching on the curved belt, a folded keeper and a pierced
 // tongue caught under a rounded frame. The buckle spans the centre seam.
 void Belt(Mesh &M, bool Strong, Finish Leather, Finish Trim)
@@ -300,7 +361,8 @@ void Belt(Mesh &M, bool Strong, Finish Leather, Finish Trim)
         Rivet(M, At(A, .54, .04), Radial(A), 1.04, Trim);
         Rivet(M, At(A, .54, .53), Radial(A), .47, Black);
     }
-    auto Corner = [](double X) { return 1.02 * X / pow(.06 + X * X, .31); };
+    const V Normal = (At(0., .5, 1.) - At(0., .5, 0.)).GetSafeNormal();
+    auto Corner = [](double X) { return 1.06 * X / pow(.28 + X * X, .24); };
     Cord(M, [&](double T) {
         return At(.35 + .29 * Corner(cos(Turn * T)), .52 + .375 * Corner(sin(Turn * T)), 1.04);
     }, Ahead, 72, 1.04, Trim, 10);
@@ -450,6 +512,67 @@ void Langets(Mesh &M, const Piece &Weapon, Finish Edge)
     }
 }
 
+// Pierce three vents on each side of the ventail. Bridge the cheeks and
+// central keel with pierced steel, turning each rim towards the lining.
+void Ventail(Mesh &M, TFunctionRef<V(double, double, double)> Plate, Finish Steel, Finish Dark)
+{
+    constexpr double Half = 1.52, Start = .36, Pitch = .168, End = Start + 3. * Pitch;
+    auto Face = [&](double A, double T, double Lift) {
+        const double Slant = .044 * (.5 - T) * sin(A * Pi / Half);
+        const double Angle = A + Slant;
+        const double Bend = FMath::SmoothStep(.73, 1., cos(Angle));
+        const double Ridge = .67 * cos(10. * Angle) * Bend * (1. - T) * T;
+        return Plate(Angle, T, Ridge + .38 * sin(Pi * T) + Lift);
+    };
+    auto SteelAt = [&](double A, double T) {
+        const Finish Dye = FMath::Abs(A) > .93 || FMath::Abs(A) < .29 ? Dark : Steel;
+        return Dye.Shade(.59 + .45 * T + .12 * cos(A * 10.));
+    };
+    auto Land = [&](double From, double To) {
+        M.Patch(17, 17, [&](int I, int J) {
+            const double A = FMath::Lerp(From, To, I / 16.), T = J / 16.;
+            const V X = Face(A + .001, T, 0.) - Face(A - .001, T, 0.);
+            const V Z = Face(A, T + .001, 0.) - Face(A, T - .001, 0.);
+            return Mesh::PatchSample{Face(A, T, 0.), (X ^ Z).GetSafeNormal(), SteelAt(A, T)};
+        });
+    };
+    Land(-Half, -End);
+    Land(-Start, Start);
+    Land(End, Half);
+    for (int S : {-1, 1})
+        for (int K = 0; K < 3; ++K)
+        {
+            // Walk the cell boundary counterclockwise. Use the same
+            // stations as the cheek at the two vertical seams.
+            const double Center = S * (Start + (K + .5) * Pitch);
+            auto Coordinates = [&](int I, int J) {
+                const int N = (I + 64) % 64;
+                const double U = (N % 16) / 8. - 1.;
+                const double X = N < 16 ? 1. : N < 32 ? -U : N < 48 ? -1. : U;
+                const double Y = N < 16 ? U : N < 32 ? 1. : N < 48 ? -U : -1.;
+                const double Radius = pow(pow(X, 4.) + pow(Y, 4.), -.25);
+                constexpr double In[] = {0., .29, .57, .83, .91, .96, 1., 1.025, 1.04, 1.06};
+                constexpr double Rise[] = {0., 0., 0., .07, .19, .27, .23, .08, -.3, -1.85};
+                const double Width = .044 * Radius * (1. - Y * Y * .13);
+                const double Depth = (.258 - .028 * K) * Radius;
+                const double A = Center + X * FMath::Lerp(.5 * Pitch, Width, In[J]);
+                const double T = .5 + Y * FMath::Lerp(.5, Depth, In[J]);
+                return V(A, T, Rise[J]);
+            };
+            auto Lip = [&](int I, int J) {
+                const V P = Coordinates(I, J);
+                return Face(P.X, P.Y, P.Z);
+            };
+            M.Patch(65, 10, [&](int I, int J) {
+                const V Across = Lip(I + 1, J) - Lip(I - 1, J);
+                const V Inward = Lip(I, FMath::Min(9, J + 1)) - Lip(I, FMath::Max(0, J - 1));
+                const V P = Coordinates(I, J);
+                const Finish Color = J < 4 ? SteelAt(P.X, P.Y) : J < 7 ? Bright : J < 8 ? Dark : Black;
+                return Mesh::PatchSample{Face(P.X, P.Y, P.Z), (Across ^ Inward).GetSafeNormal(1.e-18), Color};
+            });
+        }
+}
+
 void Brow(Mesh &M, const Piece &Helmet, Finish Edge)
 {
     auto Band = [](double A, double T, double Lift) {
@@ -458,6 +581,21 @@ void Brow(Mesh &M, const Piece &Helmet, Finish Edge)
         return V(-(19.66 + Roll) * sin(A), 13. + (22.61 + Roll + .48 * Peak) * cos(A),
                  220.62 + 6.58 * T + .57 * sin(2. * A) + 1.12 * Peak);
     };
+    if (Helmet.Is(TEXT("Cap")) || Helmet.Is(TEXT("Coif")))
+    {
+        const bool Leather = Helmet.Is(TEXT("Cap"));
+        Cord(M, [&](double T) { return Band(T * Turn, .12, .04); }, Up, 96, .37, Leather ? Hide : Blued);
+        for (int K = 0; K < 66; ++K)
+            Cord(M, [&](double T) {
+                return Band(Turn * (K + .69 * T) / 66., .39 + .038 * T, -.11 + .23 * sin(Pi * T));
+            }, Up, 3, .145, Leather ? Thread : Bright.Shade(.66), 5);
+        for (int I = 0; I < 12; ++I)
+        {
+            const double A = Turn * I / 12.;
+            Rivet(M, Band(A, .74, .04), Radial(A), Leather ? .68 : .91, Leather ? Brass : Edge);
+        }
+        return;
+    }
     for (double Level : {.16, .68})
         Cord(M, [&](double T) { return Band(T * Turn, Level, .09); }, Up, 96, .36, Edge);
     for (int I = 0; I < 24; ++I)
@@ -623,6 +761,7 @@ void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
         return At(.108 * U, .683 + .038 * T, 4.25 - .32 * U * U);
     };
     const Finish Trim = Rank || Mail || Scale ? Edge : Brass;
+    M.Stem(Catch(0., -1.12), Catch(0., 1.12), .83, .83, Trim, 10);
     for (int S : {-1, 1})
     {
         Cord(M, [&](double T) { return Catch(S * T, .0); }, Up, 9, .72, Trim, 8);
@@ -631,7 +770,6 @@ void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
     Cord(M, [&](double T) { return Catch(0., T * 2. - 1.); }, Ahead, 10, 1.14, Blued, 12);
     for (int S : {-1, 1})
         Cord(M, [&](double T) { return Catch(.0, S * (.44 + .45 * T)); }, Ahead, 4, 1.19, Trim, 12);
-
 }
 
 // The articulated waist already stands well clear of the underlying
