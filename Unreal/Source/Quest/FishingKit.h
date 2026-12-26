@@ -37,7 +37,7 @@ struct Hooks
     int Count = 0;
 };
 void DrawLeader(Mesh &M, V Tip, const Hooks &Catch, double Age, double Time);
-void Strand(Mesh &M, V Tip, V To, V Slack);
+void Strand(Mesh &M, V Tip, V To, V Slack, double Girth = 1.);
 void FloatMarker(Mesh &M, V Center);
 } // namespace Meadow::Angling
 

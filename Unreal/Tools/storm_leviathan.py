@@ -303,15 +303,46 @@ def jaws(m):
                 [1.2,3.5,6,.25],BRASS,12,5)
 
 
+def mix(a,b,t):
+    t = min(1.,max(0.,t))
+    return sum(int((a>>k&255)*(1-t)+(b>>k&255)*t)<<k for k in (0,8,16))
+
+
+def gaze(m,bone,s):
+    """The eye itself, a clear dome with an iris around a slit. Its low roughness tells the hide material that it is an eye."""
+    rings,n = 12,48
+    along,rise = V((cos(.32),0,sin(.32))),V((-sin(.32),0,cos(.32)))
+    middle = V((-100,s*49.6,114))
+    for j in range(rings+1):
+        r = max(j/rings,.004)
+        start = len(m.coords)
+        for i in range(n):
+            a = tau*i/n
+            # An almond with a point at each corner.
+            x,z = 13.4*r*cos(a),6.1*r*sin(a)*(1-.32*abs(cos(a))**3)
+            d = (x*x+z*z)**.5
+            slit = abs(x)/(1.15*max(.02,1-(z/5.2)**2)**.7)
+            # Broad colors for the plain surface. The hide material paints
+            # the threads over them.
+            color,glow = (0x35b9cf,.6) if d<5.4 else (0x123c44,.1)
+            if slit<1.:
+                color,glow = 0x010204,0.
+            bulge = 5.2*(1-r*r)**.5 if r<1 else 0.
+            m.vertex(middle+along*x+rise*z+ACROSS*(s*bulge),(color,.12,0.,glow),bone)
+        if j:
+            for i in range(n):
+                k = (i+1)%n
+                a,b,c,d = start-n+i,start-n+k,start+k,start+i
+                m.faces.append((a,b,c,d) if s>0 else (d,c,b,a))
+
+
 def face(m,s,side):
     # Deep eye socket, a wedge of lightning and a black slit under a
-    # stepped brow. The glowing core occupies very little screen space.
+    # stepped brow.
     eye = 'Eye'+side
     m.oval('Head',(-96,s*40,113),(23,10,14),INK,.31,24)
-    m.oval(eye,(-98,s*46,114),(17,7,7.2),SPARK,.32,25)
-    m.oval(eye,(-100,s*51,114),(12,3,5.3),LIGHTNING,.32,20)
-    m.oval(eye,(-104,s*54,113),(2.4,1.4,5.4),INK,-.18,14)
-    m.oval(eye,(-106,s*55,115),(1.6,.9,1.6),LIGHTNING,0,11)
+    m.oval(eye,(-98,s*45,114),(17,7,7.2),INK,.32,25)
+    gaze(m,eye,s)
     m.sweep('Head',[(-117,s*36,114),(-101,s*44,123),(-78,s*43,135),(-43,s*39,150)],
             [4,(10,11),(13,12),1],DEEP,18,6)
     m.sweep('Head',[(-116,s*38,116),(-101,s*50,126),(-77,s*50,140),(-39,s*43,159)],

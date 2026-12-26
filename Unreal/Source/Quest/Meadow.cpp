@@ -568,7 +568,7 @@ void AMeadowHUD::WalkRig()
     // Open the silhouette toward the player while choosing an adventurer.
     // The transition back to the road is covered by the roster fade.
     const double Heading = AtRoster ? 26. : WalkPath.Angle(Travel);
-    const auto Facing = Acting ? FRotator(0, Staged->Heading - 90., 0).Quaternion() : InAisle() ? FQuat::Identity : FRotator(0, Heading, 0).Quaternion();
+    const auto Facing = Acting ? Staged->Facing() : InAisle() ? FQuat::Identity : FRotator(0, Heading, 0).Quaternion();
     FootShade->SetWorldLocationAndRotation(Acting ? Staged->Feet + Facing.RotateVector(FVector(0, 0, -2.3) - Pivot) : Travelled + FVector(0, 0, -2.3),
                                            Acting ? Facing : FQuat::Identity);
     if (Travel >= 1 && !AtRoster && !Acting)
@@ -1053,9 +1053,11 @@ void AMeadowHUD::Pose()
     const double Single = Bucket.Weight * (1. - Bucket.Rest) * (1. - Share);
     const double TurnLead = Leaving ? PivotWeight : -PivotWeight;
     const bool Retrieving = Leaving && Travel < TakePail;
-    const double Grip = Retrieving ? 1 - Motion(Travel, SetRod, TakePail)
+    // In a scene the hero may hold a rod too, without the pail and the dock.
+    const bool Fighting = Acting && Staged->Rod > 0.;
+    const double Grip = Fighting ? Staged->Rod : Retrieving ? 1 - Motion(Travel, SetRod, TakePail)
                                   : Fish ? Motion(Travel, .706, PoleUp) : 0;
-    const double TakeRod = Leaving ? 1 - Motion(Travel, Rack, SetRod) : Motion(Travel, PoleUp, .862);
+    const double TakeRod = Fighting ? 1. : Leaving ? 1 - Motion(Travel, Rack, SetRod) : Motion(Travel, PoleUp, .862);
     const FVector Dock = Meadow::RodSocket;
     const bool LandingNow = ShowRod && !Landings.IsEmpty();
     const double LastCatch = CatchAge();
@@ -1094,12 +1096,12 @@ void AMeadowHUD::Pose()
                                                      Drop + (Retrieving ? .244 : .433))) : 0.;
     const double Inspect = LandingNow ? Motion(LastCatch, .4, Drop + .31) * (1. - Motion(LastCatch, Drop + .36, Drop + .7)) : 0.;
     const double ReadyToReel = Motion(Travel, .963, 1.);
-    const double Tension = LandingNow ? FMath::Max(Pull, Reel ? Motion(LastCatch, Drop + .72, FinishTime) : 0.)
+    const double Tension = Fighting ? Staged->Strain : LandingNow ? FMath::Max(Pull, Reel ? Motion(LastCatch, Drop + .72, FinishTime) : 0.)
                              : Retrieving ? ReturnLine
                              : Reel ? ReadyToReel * Motion(Turn, 0., .23)
                              : Recast ? 1 - Motion(Turn, 0., .22) : 0.;
     const double Tug = Reel ? sin(Since * 9.) : 0.;
-    const double Lift = FMath::Lerp(Retrieving ? 13 + 4 * Motion(Travel, .072, Rack)
+    const double Lift = Fighting ? 2. + 25. * Staged->Haul : FMath::Lerp(Retrieving ? 13 + 4 * Motion(Travel, .072, Rack)
                                                : 19 * Wind - 4.6 * Follow + Tension * (14 + 3 * Tug),
                                     27., Sweep);
     const double Rest = Grip * (1 - Walk);
@@ -1111,7 +1113,7 @@ void AMeadowHUD::Pose()
     const FVector Deeper = FVector(-24, 18, -42) * Near * Stooping;
     const FVector Base = Deeper + FVector(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift,
                        -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger - 40 * Stooping +
-                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow));
+                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow) - (Acting ? Staged->Crouch : 0.));
 
     // Keep the eyes on the target as the chest turns through the cut.
     // The loaded side of the ribcage counter-rotates against the leading leg.
@@ -1354,7 +1356,7 @@ void AMeadowHUD::Pose()
     if (Acting && Staged->Reach > 0.)
     {
         // A palm laid on something in the scene, in the hero's own space.
-        const FQuat Home = FRotator(0, Staged->Heading - 90., 0).Quaternion();
+        const FQuat Home = Staged->Facing();
         const FVector Palm = FVector(0, -131, -3) + Home.UnrotateVector(Staged->Palm - Staged->Feet);
         const FVector Over = FMath::Lerp(Free, Palm, Staged->Reach) + FVector(0, 0, 9. * sin(UE_DOUBLE_PI * Staged->Reach));
         Free = Over;
@@ -1462,7 +1464,7 @@ void AMeadowHUD::Pose()
     }
     const bool Casting = Fish && Travel > PoleUp;
     const bool InHand = (Casting || Retrieving) && TakeRod > 0;
-    RodPart->SetVisibility(ShowRod);
+    RodPart->SetVisibility(ShowRod || Fighting);
     Hooks LandingHooks;
     CatchPart->SetVisibility(LandingNow);
     if (LandingNow)
@@ -1479,7 +1481,18 @@ void AMeadowHUD::Pose()
                           : Recast ? 1 - Motion(Turn, 0, .25) + Motion(Turn, .55, 1.)
                                    : Motion(Travel, .87, .995);
     const double LineReach = FMath::Clamp(Flight, 0., 1.);
-    LinePart->SetVisibility(ShowRod);
+    LinePart->SetVisibility(ShowRod || Fighting);
+    if (Fighting)
+    {
+        // The whole figure has been carried onto the set. Take the rod along.
+        const FQuat Facing = Staged->Facing();
+        RodPart->SetWorldLocationAndRotation(Staged->Feet + Facing.RotateVector(Hand - FVector(0, -131, -3)), Facing * RodRotation);
+        Meadow::Mesh Pole, Line(false);
+        const FVector Tip = Meadow::Rod(Pole, .12 + 1.5 * Staged->Strain, Staged->Crank);
+        Pole.Apply(RodPart, Surface);
+        Meadow::Angling::Strand(Line, RodPart->GetComponentTransform().TransformPosition(Tip), Staged->Line, FVector(0, 0, -Staged->Slack), .42);
+        Line.Apply(LinePart, Surface);
+    }
     if (ShowRod)
     {
         const auto Hold = Motion(TakeRod, 0, .2);

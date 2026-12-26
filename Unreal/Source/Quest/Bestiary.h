@@ -39,4 +39,14 @@ TArray<FVector> Feet(UPoseableMeshComponent *Rig);
 double GuardHeight(UPoseableMeshComponent *Rig, const Form &Shape, double Scale);
 // Return the actual point on the striking limb for the impact light.
 FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Action);
+// Lay a long swimmer along a curve. Path gives a place and a frame for each
+// distance from the middle of the body, in the units of the world: X across, Y
+// toward the tail and Z up through the crest. The head is at the negative end.
+struct Swim
+{
+    double Size = 1., Clock = 0.;
+    double Jaw = 0., Crest = 0., Gills = 0.; // Open, from zero to one.
+    double Spread = 0., Beat = 1.;           // Fins held out or back, and their stroke.
+};
+void Lay(UPoseableMeshComponent *Rig, TFunctionRef<FTransform(double)> Path, const Swim &How);
 } // namespace Bestiary

@@ -1,0 +1,74 @@
+// A sky over the sea. Storm is one under heavy cloud and zero when it has
+// broken. Sun points toward the light, whose color is Light. Bolt is where the
+// lightning is and Power is how bright. The dome only has to be large.
+struct Vapor
+{
+    float hash(float2 p)
+    {
+        float3 q = frac(p.xyx * .1031);
+        q += dot(q, q.yzx + 33.33);
+        return frac((q.x + q.y) * q.z);
+    }
+    float soft(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3. - 2. * f);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+    float bank(float2 p, int count)
+    {
+        float sum = 0., size = .5;
+        for (int k = 0; k < count; ++k)
+        {
+            sum += size * soft(p);
+            p = float2(1.63 * p.x + 1.21 * p.y, 1.63 * p.y - 1.21 * p.x) + 7.3;
+            size *= .52;
+        }
+        return sum;
+    }
+} vapor;
+float3 look = normalize(Point - Origin.xyz);
+float up = max(look.z, 0.);
+float3 sun = normalize(Sun.xyz);
+float toward = saturate(dot(look, sun));
+// The underside of the clouds, as a ceiling that runs away to the horizon.
+float2 plane = look.xy / (up + .13);
+float2 wind = Seconds * float2(.011, .017);
+float2 fold = float2(vapor.bank(plane * .9 + wind, 3), vapor.bank(plane * .9 - wind + 5.2, 3));
+float2 at = plane * 1.15 + fold * 1.5 + wind;
+float thick = vapor.bank(at, 6);
+float2 side = normalize(sun.xy + .0001) * .16;
+float ahead = vapor.bank(at + side, 4);
+float relief = saturate(.5 + (thick - ahead) * 2.6);
+float low = exp(-up * 7.), haze = exp(-up * 22.);
+
+// Under the storm. The light is behind the clouds and leaks through thin places.
+float hollow = smoothstep(.3, .74, thick);
+float3 storm = lerp(float3(.052, .078, .098), float3(.0085, .013, .021), hollow) * (.55 + .8 * relief);
+storm = lerp(storm, float3(.06, .092, .11), low * .75);
+storm += Light.rgb * .05 * pow(toward, 3.) * (1. - hollow);
+// Rain hangs from the clouds far away.
+float curtain = vapor.soft(float2(atan2(look.y, look.x) * 9. + .4 * up, 3.1)) * vapor.soft(float2(atan2(look.y, look.x) * 61. + 14. * up, up * 5.));
+storm *= 1. - .62 * curtain * exp(-up * 5.) * smoothstep(0., .02, up);
+// Lightning inside a cloud shows its shape.
+float close = saturate(dot(look, normalize(Bolt.xyz + .0001)));
+float burst = pow(close, 26.) * 1.5 + pow(close, 5.) * .34 + .05;
+storm += Power * float3(.52, .68, 1.) * burst * (.18 + 1.25 * pow(saturate(1.15 - thick), 2.2)) * (.55 + .7 * relief);
+
+// The sky after it. Clouds have an edge on the side of the sun.
+float3 dawn = lerp(float3(.86, .50, .26), float3(.10, .20, .36), smoothstep(0., .42, up));
+dawn = lerp(dawn, float3(.055, .10, .23), smoothstep(.3, 1., up));
+dawn += Light.rgb * (.35 * pow(toward, 7.) + 1.1 * pow(toward, 90.) + 9. * smoothstep(.99984, .99994, dot(look, sun)) + 1.3 * pow(toward, 900.));
+dawn = lerp(dawn, Light.rgb * float3(.8, .62, .5), haze * (.25 + .5 * pow(toward, 3.)));
+float cover = smoothstep(.40, .66, thick - .10 * pow(toward, 3.) + .16 * up);
+float rim = smoothstep(.40, .5, thick) * (1. - smoothstep(.5, .62, thick));
+float3 cloud = lerp(float3(.13, .12, .19), float3(.98, .55, .33) * Light.rgb * .75, saturate(relief * 1.1 - .22) * (.35 + .65 * pow(saturate(dot(look, sun) * .5 + .5), 2.)));
+cloud += Light.rgb * rim * (.18 + 1.3 * pow(toward, 5.));
+dawn = lerp(dawn, cloud, cover * (1. - .6 * haze));
+// What is left of the storm stands on the other side.
+float back = smoothstep(.25, -.75, dot(look.xy, normalize(sun.xy + .0001)));
+dawn = lerp(dawn, float3(.05, .062, .10) + float3(.25, .13, .10) * relief * low, back * .85 * smoothstep(.02, .2, up + .16));
+dawn += Power * float3(.52, .62, 1.) * burst * back * .5;
+float3 all = lerp(dawn, storm, Storm);
+// Below the horizon there is more sea than the set has.
+return all * lerp(1., lerp(.16, .3, Storm), smoothstep(0., -.012, look.z));

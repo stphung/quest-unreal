@@ -1,0 +1,100 @@
+// Wet hide over the worn paint of coating.ush. Water darkens the skin, runs
+// down it in rivulets and shines. Fine scales show up close. Storm is how much
+// lightning runs in the bright channels, and it travels from head to tail.
+struct Hide
+{
+    float hash(float2 p)
+    {
+        float3 q = frac(p.xyx * .1031);
+        q += dot(q, q.yzx + 33.33);
+        return frac((q.x + q.y) * q.z);
+    }
+    float soft(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3. - 2. * f);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+    // Scales that lie over each other like tiles, with the free edge toward
+    // the tail. Returns height.
+    float scales(float2 p)
+    {
+        for (int k = 1; k >= 0; --k)
+        {
+            float row = floor(p.y) - k, odd = frac(row * .5);
+            float cell = floor(p.x + odd);
+            float2 f = float2(p.x + odd - cell - .5, p.y - row);
+            float2 e = f / float2(.57, 1.24);
+            if (dot(e, e) < 1.)
+                return .3 + .5 * e.y + .25 * (1. - e.x * e.x * 2.) - .3 * smoothstep(.8, 1., dot(e, e)) + .14 * hash(float2(cell, row));
+        }
+        return 0.;
+    }
+} hide;
+float3 rest = float3(LocalXY, LocalZ.x);
+float eye = step(Finish.x, .2);
+float glowing = saturate(Glow * 2.2 - .4) * (1. - eye);
+float3 du = ddx(rest), dv = ddy(rest);
+float3 face = abs(cross(du, dv));
+face /= max(face.x + face.y + face.z, .0001);
+// LocalXY.y runs from the head to the tail.
+float2 along = face.x > face.z && face.x > face.y ? rest.zy : face.z > face.y ? rest.xy : rest.xz;
+float away = max(length(du), length(dv));
+// Horn and plates are smooth, with a grain that runs along them.
+float horn = saturate((Paint.r - Paint.b) * 7.);
+float fine = (1. - smoothstep(.25, 1., away)) * (1. - eye), tiny = (1. - smoothstep(.05, .2, away)) * (1. - eye);
+float3 px = ddx(Point), py = ddy(Point), n = normalize(Parameters.TangentToWorld[2]);
+float2 dx = face.x > face.z && face.x > face.y ? du.zy : face.z > face.y ? du.xy : du.xz;
+float2 dy = face.x > face.z && face.x > face.y ? dv.zy : face.z > face.y ? dv.xy : dv.xz;
+// Look one step along the screen each way. Differences between finished
+// pixels would show as blocks.
+float height[3];
+float film = 0., skin = 0.;
+for (int k = 2; k >= 0; --k)
+{
+    float2 q = along + (k == 1 ? dx : k == 2 ? dy : 0.);
+    float3 w = Point + (k == 1 ? px : k == 2 ? py : 0.);
+    // Scales about a hand wide, and the grain of the skin between them.
+    skin = (lerp(hide.scales(q / float2(3.1, 3.6)), .5 + .3 * hide.soft(q * float2(2.3, .12)), horn) * .55 + .3 * hide.soft(q * 1.3)) * fine + .1 * hide.soft(q * 6.) * tiny;
+    // Water runs down the world, whichever way the body lies.
+    float2 flow = float2((w.x + w.y) * .7, w.z);
+    float bend = hide.soft(flow * .011) * 60.;
+    float runs = hide.soft(float2((flow.x + bend) * .075, flow.y * .012 + Seconds * 1.7));
+    film = Wet * smoothstep(.38, .72, runs);
+    height[k] = skin * .8 + film * .35;
+}
+float3 vx = cross(py, n), vy = cross(n, px);
+float area = dot(px, vx);
+float3 slope = ((height[1] - height[0]) * vx + (height[2] - height[0]) * vy) * sign(area) / max(.0001, abs(area)) * Scale;
+float2 lean = (1. - eye) * clamp(-mul(Parameters.TangentToWorld, slope).xy, -.6, .6) * (1. - glowing);
+Normal = normalize(float3(Relief.xy + lean, 1.));
+float3 dye = Paint.rgb;
+float grey = dot(dye, float3(.3, .59, .11));
+dye = lerp(grey.xxx, dye, 1. - .22 * Wet) * lerp(1., .5, Wet) * (.78 + .34 * skin);
+Base = dye * (1. - .8 * glowing);
+Rough = lerp(lerp(Paint.a, clamp(Paint.a * .44, .16, .4), Wet), .09, film * .85);
+Rough = lerp(lerp(Rough, .3, glowing), .05, eye);
+// Threads of an iris around a slit. See gaze() in storm_leviathan.py.
+float3 iris = 0.;
+[branch] if (eye > .5)
+{
+    float2 e = float2(rest.y + 100., rest.z - 114.);
+    e = float2(dot(e, float2(.949, .315)), dot(e, float2(-.315, .949)));
+    float r = length(e), a = atan2(e.y, e.x);
+    float thread = .55 * hide.soft(float2(a * 17., r * .5)) + .45 * hide.soft(float2(a * 43., r * .9 + 7.));
+    float ring = hide.soft(float2(a * 9., 3.)) * .5;
+    float3 tone = lerp(float3(.004, .16, .24), float3(.08, .78, .90), saturate(thread * 1.5 - .15) * saturate(1.25 - r * .12));
+    tone = lerp(float3(1., .72, .26), tone, smoothstep(1.1, 2.5 + ring, r + thread * .6));
+    tone = lerp(tone, float3(.001, .012, .018), smoothstep(4.4, 5.3, r));
+    float3 white = lerp(float3(.03, .10, .11), float3(.10, .02, .03), smoothstep(6., 12., r)) * (.6 + .6 * hide.soft(float2(a * 21., r)));
+    tone = lerp(tone, white, smoothstep(5.2, 5.5, r));
+    float gape = 1.05 * pow(max(.001, 1. - e.y * e.y / 24.), .8);
+    float open = smoothstep(gape - .08, gape + .1, abs(e.x));
+    Base = tone * .55 * open;
+    iris = tone * open * (1. - smoothstep(4.6, 5.4, r)) * (.35 + .9 * thread) * 1.1;
+}
+// The bright channels are never even. Threads of light crawl along them.
+float pulse = .55 + .45 * sin(rest.y * .062 - Seconds * 5.2) * sin(Seconds * 2.3 + rest.y * .034);
+float thread = 1. - abs(2. * hide.soft(rest.yz * float2(.16, .42) + float2(-Seconds * 1.9, Seconds * .7)) - 1.);
+float arc = pow(thread, 5.) * 1.7 + .16;
+return Dye.rgb * Glow * lerp(lerp(1., Storm * (.3 + pulse) * arc, glowing), 0., eye) + iris * (.35 + .65 * min(Storm, 1.5));

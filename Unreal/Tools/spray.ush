@@ -1,0 +1,34 @@
+// A sheet of water that has been thrown, on a card. It holds together while it
+// is thick and tears into strings and beads as it thins. Coord runs from -1 to
+// 1, along the throw in y. Gain.x is how much is left and Gain.y tells the
+// cards apart. The color is the light that falls on it.
+struct Spume
+{
+    float hash(float2 p)
+    {
+        float3 q = frac(p.xyx * .1031);
+        q += dot(q, q.yzx + 33.33);
+        return frac((q.x + q.y) * q.z);
+    }
+    float soft(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3. - 2. * f);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+} spume;
+float2 at = Coord.xy;
+float2 seed = float2(Gain.y * 31.7, Gain.y * 17.9);
+float broad = spume.soft(at * float2(2.6, 1.5) + seed);
+float2 warp = at + (broad - .5) * .5;
+float strings = spume.soft(warp * float2(11., 6.4) + seed * 1.7);
+float beads = spume.soft(warp * float2(27., 21.) - seed);
+float dust = spume.soft(warp * float2(61., 43.) + seed * 2.3);
+float left = saturate(Gain.x);
+float shape = 1. - dot(at, at);
+float d = shape * 1.05 + (broad - .5) * .9 + (strings - .5) * .85 + (beads - .5) * .75 + (dust - .5) * .4 - (1. - left) * 1.25;
+float sheet = smoothstep(.4, .88, d);
+float mist = saturate(shape) * saturate(shape) * .2 * left * (.5 + broad);
+float bright = .62 + .5 * strings + .35 * smoothstep(.55, .9, beads);
+Shade = Pigment.rgb * bright;
+return saturate(sheet * .85 + mist) * saturate(shape * 4.);

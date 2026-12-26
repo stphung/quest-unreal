@@ -6,6 +6,7 @@
 
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
+class UPoseableMeshComponent;
 class UProceduralMeshComponent;
 
 // The biggest moments of Act I play as short scenes on a set of their own,
@@ -50,6 +51,14 @@ struct Actor
     double Reach = 0.;             // How far the left palm has gone to this place.
     V Palm = V::ZeroVector;
     FRotator Wrist = FRotator::ZeroRotator;
+    FRotator Deck = FRotator::ZeroRotator; // The ground under the feet, on a boat.
+    double Crouch = 0.;                    // Lower on bent knees, in cm.
+    double Gale = 1.;                      // How hard the wind pulls at the cloak.
+    // One with a fishing rod in both hands. Strain bends it, Haul lifts it and
+    // Crank turns the reel, in radians. The line runs to a place on the set.
+    double Rod = 0., Strain = 0., Haul = 0., Crank = 0., Slack = 0.;
+    V Line = V::ZeroVector;
+    FQuat Facing() const { return Deck.Quaternion() * FRotator(0., Heading - 90., 0.).Quaternion(); }
 };
 
 struct Mood
@@ -72,6 +81,7 @@ struct Shot
     Mood Light;
     double Dark = 0.; // One covers the picture.
     int Cut = 0;      // A new number is a new angle, with nothing carried over.
+    int Heaven = 0;   // A new number is a new sky, whose light falls on everything.
 };
 
 struct Caption
@@ -92,13 +102,18 @@ struct Set
         Smoke,  // Puffs of smoke and dust, lit from one side.
         Flame,  // Fire on cards that face the camera.
         Vision, // A thing that is only imagined, with a look of its own.
-        Trail   // A line of light that runs from one end to the other.
+        Trail,  // A line of light that runs from one end to the other.
+        Water,  // The open sea. See OpenSea.h.
+        Spray,  // Thrown water on cards that face the camera.
+        Heaven  // The inside of a dome with clouds.
     };
     // Places are measured from the middle of the set.
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
-    // Only for a part that was painted as a vision, a trail or a flame.
+    // Only for a part that was painted as a vision, a trail, a flame, water or a sky.
     TFunction<UMaterialInstanceDynamic *(UProceduralMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
+    // A creature of the game with wet skin, to pose with the Bestiary.
+    TFunction<UPoseableMeshComponent *(const TCHAR *Asset)> Beast;
 };
 
 class Film
@@ -117,6 +132,8 @@ class Film
     virtual TConstArrayView<Caption> Captions() const = 0;
     virtual const TCHAR *Title() const = 0;
     virtual double TitleAt() const = 0;
+    // The middle of the title in a picture 1600 wide.
+    virtual double TitleX() const { return 1236.; }
     // Stereo samples, made in Draft.
     TArray<int16> Sound;
 };
@@ -141,6 +158,8 @@ bool Heard(const TSharedPtr<FJsonObject> &Frame, int Number);
 inline constexpr int SampleRate = 48000;
 // Far from the road and from every other set.
 inline const V District(0., 61000., 0.);
+// How far away a painted sky stands.
+inline constexpr double SkyRadius = 240000.;
 
 // The moments of the Haven scene that are also heard.
 struct HavenCues
@@ -149,6 +168,14 @@ struct HavenCues
     double Clear, Touch, Spread, Strike, Wane, Kindle;
 };
 void HavenScore(TArray<int16> &Out, double Seconds, const HavenCues &Cue);
+
+// The moments of the Storm Leviathan's last fight that are also heard.
+struct StormCues
+{
+    TArray<double> Bolts;
+    double Close, Below, Breach, Under, Fall, Haul, Yield, Calm, Touch, Wide;
+};
+void StormScore(TArray<int16> &Out, double Seconds, const StormCues &Cue);
 
 #if QUEST_DEBUG_MENU
 // What Tools/playtest.py asks for: a scene by name, one moment of it held
