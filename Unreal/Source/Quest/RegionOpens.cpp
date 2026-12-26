@@ -327,29 +327,9 @@ void RegionOpens::BuildAbyss()
     });
 }
 
-void RegionOpens::BuildCore()
+void CoreCage(Mesh &Cage)
 {
-    const Region &R = About();
-    const V Here = Middle + V(0., 0., CoreAt);
     const Finish Black(0x241f20, .7, .1, 0.), Brass(0xb08a45, .34, .9, 0.), Iron2(0x2c2827, .5, .85, 0.);
-    // Four arms of rock reach in from the walls and hold a socket.
-    Rockface Arm;
-    Arm.Depth = 46.;
-    Arm.Block = 150.;
-    Arm.Pale = R.Pale;
-    Arm.Dark = R.Dark;
-    Arm.Heat = [Here](const V &P, double Crack) { return V2D(Crack * .8, Ignite + .25 + (P - Here).Size() / 1500.); };
-    for (int K = 0; K < 4; ++K)
-    {
-        const double A = (K + .5) * Tau / 4. + .2;
-        const V Out(cos(A), sin(A), 0.), Side(-sin(A), cos(A), 0.);
-        for (int S : {0, 1})
-            Cliff(Socket, 80, 26, [&](double U, double W) {
-                const double T = FMath::Lerp(1.03, .0, U), B = UE_DOUBLE_PI * (W + S);
-                const double Thick = FMath::Lerp(88., 330., T * T);
-                return Here + Out * FMath::Lerp(395., 2150., T) + Up * (-150. - 330. * T * T + Thick * .8 * sin(B)) + Side * (Thick * cos(B));
-            }, Arm, Here + (S ? -Up : Up) * 3000. + Out * 1200.);
-    }
     auto Hoop = [&](Mesh &M, double Radius, double Z, double Thick, double Tall, Finish Dye, int Sides) {
         M.Patch(Sides + 1, 13, [&](int I, int J) -> Mesh::PatchSample {
             const double A = I * Tau / Sides, B = J * Tau / 12.;
@@ -387,6 +367,32 @@ void RegionOpens::BuildCore()
     }
     Hoop(Cage, 116., 402., 13., 10., Brass, 48);
     Hoop(Cage, 344., 176., 7., 13., Iron2, 90);
+}
+
+void RegionOpens::BuildCore()
+{
+    const Region &R = About();
+    const V Here = Middle + V(0., 0., CoreAt);
+    const Finish Iron2(0x2c2827, .5, .85, 0.);
+    // Four arms of rock reach in from the walls and hold a socket.
+    Rockface Arm;
+    Arm.Depth = 46.;
+    Arm.Block = 150.;
+    Arm.Pale = R.Pale;
+    Arm.Dark = R.Dark;
+    Arm.Heat = [Here](const V &P, double Crack) { return V2D(Crack * .8, Ignite + .25 + (P - Here).Size() / 1500.); };
+    for (int K = 0; K < 4; ++K)
+    {
+        const double A = (K + .5) * Tau / 4. + .2;
+        const V Out(cos(A), sin(A), 0.), Side(-sin(A), cos(A), 0.);
+        for (int S : {0, 1})
+            Cliff(Socket, 80, 26, [&](double U, double W) {
+                const double T = FMath::Lerp(1.03, .0, U), B = UE_DOUBLE_PI * (W + S);
+                const double Thick = FMath::Lerp(88., 330., T * T);
+                return Here + Out * FMath::Lerp(395., 2150., T) + Up * (-150. - 330. * T * T + Thick * .8 * sin(B)) + Side * (Thick * cos(B));
+            }, Arm, Here + (S ? -Up : Up) * 3000. + Out * 1200.);
+    }
+    CoreCage(Cage);
     for (int K = 0; K < 3; ++K)
     {
         const double A = K * Tau / 3. + .7;

@@ -29,11 +29,11 @@ def rebuild():
     runpy.run_path(str(tools / "vision.py"))
     runpy.run_path(str(tools / "import_armory.py"))
     for name in ("T_Fieldwork", "T_Sunbreak", "T_Armory", "M_Meadow", "M_Verge",
-                 "M_Defeat", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke", "M_Flame"):
+                 "M_Defeat", "M_Silk", "M_Magma", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke", "M_Flame"):
         expected = ue.Texture2D if name.startswith("T_") else ue.Material
         if not isinstance(ue.load_asset("/Game/" + name), expected):
             raise RuntimeError(f"Missing or invalid /Game/{name}")
-    ue.log("Quest surfaces imported 10 materials and 3 textures")
+    ue.log("Quest surfaces imported 12 materials and 3 textures")
 
 
 rebuild()

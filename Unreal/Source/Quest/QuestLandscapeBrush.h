@@ -52,7 +52,8 @@ struct Scene
 
     // Keep some knife-edge peaks on the horizon, but blend the light over
     // their flanks. A separate snow lip gives the cap a sharp lower edge.
-    void Ridge(double X, double Height, double Range, Finish Low, Finish High, double IceLine = 1.e5)
+    void Ridge(double X, double Height, double Range, Finish Low, Finish High, double IceLine = 1.e5,
+               double Shoulder = 0.)
     {
         constexpr int N = 289;
         struct Spur
@@ -89,7 +90,11 @@ struct Scene
         for (int I = 0; I < N; ++I)
         {
             Spur &S = RangeData[I];
-            const double F = S.Fold, Y = (I - 144.) * Span / 144.;
+            // A wide lens can see beyond the battle view. Continue the
+            // flanks without moving any peak behind the fighters.
+            const double U = (I - 144.) / 144.;
+            const double Extra = FMath::Sign(U) * Shoulder * FMath::SmoothStep(.78, 1., FMath::Abs(U));
+            const double F = S.Fold, Y = (I - 144.) * Span / 144. + Extra;
             const double Top = .42 * S.Summit + .23 * (At(I - 1).Summit + At(I + 1).Summit) +
                                .06 * (At(I - 2).Summit + At(I + 2).Summit);
             const double Ice = .7 * S.Cap + .15 * (At(I - 1).Cap + At(I + 1).Cap);

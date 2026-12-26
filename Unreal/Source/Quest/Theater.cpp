@@ -377,6 +377,7 @@ void AMeadowHUD::StartFilmSound()
 // Called with the hero's pose, after the road has set its own light.
 void AMeadowHUD::ShootFilm()
 {
+    const TOptional<Cinema::Actor> Was = Staged;
     Staged.Reset();
     if (!Film || Screening == EScreening::None || Screening == EScreening::Building || Screening == EScreening::Dimming)
         return;
@@ -413,7 +414,11 @@ void AMeadowHUD::ShootFilm()
     {
         FilmCut = Shot.Cut;
         PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
-        Cape.Hang();
+        // The cloak of a hero who only goes on goes on too.
+        const auto &Is = *Staged;
+        if (!Was || !Was->Feet.Equals(Is.Feet, 25.) || FMath::Abs(FMath::FindDeltaAngleDegrees(Was->Heading, Is.Heading)) > 20. ||
+            FMath::Abs(Was->Lean - Is.Lean) > 15. || FMath::Abs(Was->Kneel - Is.Kneel) > .3)
+            Cape.Hang();
     }
     KeyLight->SetWorldRotation(FRotator(Mood.SunPitch, Mood.SunYaw, 0));
     KeyLight->SetIntensity(Mood.Sun);

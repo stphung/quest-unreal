@@ -48,6 +48,18 @@ VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film"
          "tune", "look", "pace")
 
 
+def written(path):
+    """What the game just wrote. Windows can refuse a new file for a moment, while something else reads it."""
+    end = time.monotonic() + 10
+    while True:
+        try:
+            return path.read_bytes()
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(.05)
+
+
 class Game:
     def __init__(self, account):
         self.account = account
@@ -97,7 +109,7 @@ class Game:
             if time.monotonic() > end:
                 raise SystemExit(f"No answer after {timeout} s. Read {folder}/game.log")
             time.sleep(.05)
-        fault = answer.read_text().strip()
+        fault = written(answer).decode().strip()
         if fault:
             raise SystemExit(fault)
         return folder
@@ -105,7 +117,7 @@ class Game:
     def frame(self):
         path = self.home / "frame.json"
         self.send([f"frame {path}"])
-        return json.loads(path.read_text())
+        return json.loads(written(path))
 
     def do(self, orders):
         for order in orders:
@@ -116,7 +128,7 @@ class Game:
             elif order == "targets":
                 path = self.home / "targets.txt"
                 self.send([f"targets {path}"])
-                print(path.read_text().strip())
+                print(written(path).decode().strip())
                 continue
             elif verb in VERBS:
                 self.send([order, "wait 0.15"], timeout=600)
@@ -133,7 +145,7 @@ class Game:
         self.send([f"shot {path}"])
         # The file appears before all of it is written.
         for _ in range(200):
-            if path.read_bytes()[-8:-4] == b"IEND":
+            if written(path)[-8:-4] == b"IEND":
                 break
             time.sleep(.05)
         print(path)

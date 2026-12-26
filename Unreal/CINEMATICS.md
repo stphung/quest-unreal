@@ -74,8 +74,15 @@ What these films show below the ground is a stand-in until the Deep itself is bu
 | `Deep` | `BuildRing` and `BuildLanding` in [DeepFound.cpp](Source/Quest/DeepFound.cpp) | `RaiseShaft` | `PlayShaft`, from `Drop` on | The shaft, its floors and lanterns, and the landing where the hero and the captain stand |
 | `RedFault` and the four later ones | `BuildHall`, `BuildSeal`, `BuildAbyss` and `BuildCore` in [RegionOpens.cpp](Source/Quest/RegionOpens.cpp) | `Raise`, up to the call of `RaiseLand` | `PlayDeep`, up to `Land` | The hall with its sealed wall, the shaft with its pool, and the cage that holds the core |
 | Each region | `Heart` in the region’s own file | `BuildCore` | `PlayDeep` | The core. Every region has its own, so the later four plug in at the same place |
+| `Gateway`, layer 30 | `LastCore::Draft` in [Gateway.cpp](Source/Quest/Gateway.cpp) | `LastCore::Raise` | `LastCore::Play` | The last core in its shared cage and the two stone doors. Keep the view into Zone 30 and cut to the hall at `Hall`. |
 
 The camera, the people and the times can stay. `Down` is where the place stands, `Middle` and `CoreAt` say where the core hangs, and `WallAt` and `Brink` where the wall and the edge are. `RegionOpens` needs four things from any other scenery: a wall that can break, an edge to look over, a core that can light up, and a way up for the light. The land needs only the second `Land`.
+
+## From the Gateway to the Loom
+
+Use `jump.wound` to bring the expedition home. The Gateway and the discovery of the Loom share one film. Their cards still belong to Quest.
+
+[LoomWorks.h](Source/Quest/LoomWorks.h) supplies the same machine for all six films. Call `Draft(0, Thread)` and `Raise` for the dormant machine. Give `Awaken` the seconds since the first touch, the point on the hanging thread and the lens. Negative time leaves everything still. Only the Ember Spindle starts producing. For a pattern milestone, pass the completed count to `Draft` and use `Turn` as in [WovenLands.cpp](Source/Quest/WovenLands.cpp). Only the camera goes beyond the cloth. Ascension and prestige can still keep the hero on this side.
 
 ## Parts for rock, fire and people
 

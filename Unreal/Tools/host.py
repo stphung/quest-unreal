@@ -126,6 +126,19 @@ def home(folder):
     return {"HOME": str(folder), "USERPROFILE": str(folder)} if WINDOWS else {"HOME": str(folder)}
 
 
+def apart():
+    """Options and settings that keep an editor with another home folder out of the way of the others here."""
+    # The editor leaves its trace server running in that home, which then can't be removed.
+    options, settings = ["-notraceserver"], {}
+    if WINDOWS:
+        # There Unreal can't find its usual cache, so it starts a second cache server. Both take the same port, and
+        # the later one stops the other, whose editor may then stop as well. Plain files need no server.
+        options.append("-DDC=(InstalledEnginePak,Local)")
+        settings["UE-LocalDataCachePath"] = str(CACHES / "QuestUnreal/Unreal")
+    # Unreal reads the first name on Windows and the second on a Mac.
+    return {**settings, "UE-CmdLineArgs": " ".join(options), "UE_CmdLineArgs": " ".join(options)}
+
+
 def free_port():
     """A port that no program holds, for Unreal's tool server. A busy one is an error in the log,
     and with a fixed number two checkouts could not check at the same time."""
