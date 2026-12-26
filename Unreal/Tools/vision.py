@@ -160,6 +160,8 @@ g.out(g.node(ue.MaterialExpressionConstant, r=.27), "SPECULAR")
 assert catalog.save_loaded_asset(mat, False)
 
 mat = material("M_Hide", ue.BlendMode.BLEND_OPAQUE, False)
+# Light comes through the fins. Everywhere else what comes through is black.
+mat.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
 edit.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_SKELETAL_MESH)
 g = Graph(mat)
 finish, light, xy, z = [g.uv(i) for i in range(4)]
@@ -169,15 +171,16 @@ wear = g.custom("Worn albedo and roughness", (tools / "coating.ush").read_text()
                 {"Dye": dye, "FinishUV": finish, "LocalXY": xy, "LocalZ": z, "Paint": tile, "WorldPoint": point},
                 (("ReliefNormal", 3), ("Cavity", 1)))
 wet = g.custom("Water on the hide", (tools / "wet.ush").read_text(), 3, {
-    "Paint": wear, "Relief": (wear, "ReliefNormal"), "Finish": finish, "Dye": dye, "Glow": g.mask(light, "r"), "Point": point,
-    "LocalXY": xy, "LocalZ": z, "Seconds": g.scalar("BreezeSeconds", 0.), "Wet": g.scalar("Wet", 1.), "Storm": g.scalar("Storm", 1.),
-    "Scale": g.scalar("Scale", 1.)}, (("Base", 3), ("Rough", 1), ("Normal", 3)))
+    "Paint": wear, "Relief": (wear, "ReliefNormal"), "Soft": g.mask(finish, "g"), "Side": (dye, "A"), "Glow": g.mask(light, "r"),
+    "Thin": g.mask(light, "g"), "Point": point, "Eye": g.node(ue.MaterialExpressionCameraVectorWS), "LocalXY": xy, "LocalZ": z,
+    "Pupil": g.scalar("Pupil", .9), "Lid": g.scalar("Lid", .5), "Seconds": g.scalar("BreezeSeconds", 0.), "Wet": g.scalar("Wet", 1.), "Storm": g.scalar("Storm", 1.),
+    "Scale": g.scalar("Scale", 1.)}, (("Base", 3), ("Rough", 1), ("Normal", 3), ("Through", 3)))
 g.out(wet, "EMISSIVE_COLOR", "return")
 g.out(wet, "BASE_COLOR", "Base")
 g.out(wet, "ROUGHNESS", "Rough")
 g.out(wet, "NORMAL", "Normal")
+g.out(wet, "SUBSURFACE_COLOR", "Through")
 g.out(wear, "AMBIENT_OCCLUSION", "Cavity")
-g.out(g.mask(finish, "g"), "METALLIC")
 g.out(g.node(ue.MaterialExpressionConstant, r=.42), "SPECULAR")
 assert catalog.save_loaded_asset(mat, False)
 
