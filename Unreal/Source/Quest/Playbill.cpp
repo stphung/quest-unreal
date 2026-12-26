@@ -168,5 +168,5 @@ void AMeadowHUD::DrawReels(Trials::Board &B)
         B.Gem({X + 56, Top + Pitch * .5 - 2}, 6, 8, On ? Sun : Brass);
         B.Text(All[I]->Again, X + 82, Top + Pitch * .5 - 2, 22, On ? Ivory : Mute, false, On, W - 150);
     }
-    QuestEnamel::Prompts(B, TEXT("[↑  ↓]  Choose      [Enter]  Watch      [Esc]  Back"), X + W * .5, Y + H - 32, 18, Mute, true, W - 80);
+    QuestEnamel::Prompts(B, TEXT("[↑ ↓]  Choose      [Enter]  Watch      [Esc]  Back"), X + W * .5, Y + H - 32, 18, Mute, true, W - 80);
 }

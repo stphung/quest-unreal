@@ -30,6 +30,7 @@
 - Read [the build guide](Unreal/BUILD.md) before changing art. Edit the generators and source inputs. Run `./Unreal/play.sh --build` with the editor closed. Make a separate copy before hand-editing any generated file. An intentional hand-authored asset must become a tracked input with a tested build recipe. Do not overwrite or discard unknown work.
 - Keep the painterly, readable Warcraft III reference direction with original Quest art. Review full-body motion, contact, grip, equipment changes and scene transitions at gameplay scale. Use representative clips for reviews.
 - Every 3D scene gets its bounced light from ray-traced Lumen, set up in `RegionLight.cpp` and `DefaultEngine.ini`. Check it in each new scene. Light a scene with its own sun, lamps and glowing things, and don’t add lights that imitate a bounce.
+- Before work on a big moment of Act I, read [how a cinematic is made](Unreal/CINEMATICS.md). Each scene is one file and plays with the player’s own hero.
 - Commit original inputs only. Leave generated Blender, FBX, Unreal packages, clips, review ZIPs and caches local. Treat earlier checkouts and review archives as irreplaceable until verified. Use a shallow checkout and never clear Saved or run a blanket clean.
 
 ## Playtest tools
