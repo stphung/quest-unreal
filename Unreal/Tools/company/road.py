@@ -101,7 +101,7 @@ def normals(v, faces):
     return unit(out)
 
 
-def iron(v, faces, plain, sharp=.5):
+def iron(v, faces, plain, sharp=.5, step=1., require_smooth=False):
     """Take the tiny kinks out of a surface. Light shows each as a cut. Where it is `plain`, such
     as on an arm above the wrist, there is no sharp crease at all."""
     v = v.astype(float)
@@ -110,14 +110,29 @@ def iron(v, faces, plain, sharp=.5):
     for f in faces:
         for i in f:
             near[i].update(f)
-    for _ in range(30):
+    limit = np.where(plain[tri].all(1), .88, sharp)
+    for attempt in range(31):
         way = np.cross(v[tri[:, 1]] - v[tri[:, 0]], v[tri[:, 2]] - v[tri[:, 0]])
         flat = (unit(way) * unit(normals(v, faces)[tri].sum(1))).sum(1)
-        some = np.unique(tri[flat < np.where(plain[tri].all(1), .88, sharp)])
+        some = np.unique(tri[flat < limit])
         if not len(some):
             break
-        v[some] = [v[list(near[i])].mean(0) for i in some]
+        if attempt == 30:
+            if require_smooth:
+                raise ValueError(f"A triangle folds across the bare forearm at {v[some[0]]}")
+            break
+        target = np.array([v[list(near[i])].mean(0) for i in some])
+        v[some] = target if step == 1. else v[some] + step * (target - v[some])
     return v.astype(R)
+
+
+def forearm(v, faces, elbow, wrist):
+    """Stretching the arm to fit the hero can fold a narrow triangle back on
+    itself. Ease only the smooth shaft, clear of the elbow and the cut end."""
+    axis = wrist - elbow
+    along = (v - elbow) @ axis / (axis @ axis)
+    plain = (along > .4) & (along < .95)
+    return iron(v, faces, plain, sharp=-1., step=.15, require_smooth=True)
 
 
 class Shin(Limb):
@@ -565,7 +580,11 @@ class Body:
             mine = np.array([k == name for k in self.names])
             here = np.flatnonzero(mine)
             first = here[0]
-            out = normals(self.guard[here], [tuple(i - first for i in f[::-1]) for f in self.faces if mine[f[0]]])
+            faces = [tuple(i - first for i in f[::-1]) for f in self.faces if mine[f[0]]]
+            if name in bare:
+                side = bare[name]
+                self.guard[here] = forearm(self.guard[here], faces, self.s.to[ARM[side][1]], self.s.to[TWIST[side]])
+            out = normals(self.guard[here], faces)
             self.points[here], self.shade[here] = self.rest(self.guard[here], out, dict(zip(self.bones, self.table[here].T)), bare.get(name))
 
     def close(self, v, *more, rim=4):
