@@ -49,6 +49,7 @@ double DoorHalf(double Z)
 } // namespace
 
 const V RegionOpens::Down(-90000., 0., 0.);
+const V RegionOpens::Hung = Middle + Up * CoreAt;
 
 RegionOpens::Air::Air(const Lens &Camera) : Eye(Camera.Eye), Sight((Camera.Target - Camera.Eye).GetSafeNormal())
 {
@@ -397,14 +398,13 @@ void RegionOpens::BuildCore()
 
 void RegionOpens::Draft()
 {
-    const Region &R = About();
-    Lines = {{.9, 4.3, R.Below}, {Ignite + .4, Climb - .2, R.Wakes}, {Along - .6, Wide + 1.2, R.Above}};
+    Lines = Spoken();
     const TFunction<void()> Work[] = {[this] { DraftLand(); }, [this] { BuildAbyss(); }, [this] { BuildHall(); }, [this] { BuildSeal(); },
                                       [this] {
                                           BuildCore();
                                           Lantern(LampIron, LampGlass);
                                       },
-                                      [this] { RegionScore(Sound, Rest + 3.2, About().Key); }};
+                                      [this] { Compose(Sound); }};
     ParallelFor(UE_ARRAY_COUNT(Work), [&](int I) { Work[I](); }, EParallelForFlags::Unbalanced);
     Shaft = Abyss.Tiles(1800.);
 }
@@ -435,6 +435,9 @@ void RegionOpens::Raise(Set &Whole)
     Rocks.Add(Stage.Skin(Stage.Put(Rungs, EPaint::Magma, false, There)));
     Stage.Put(Opening, EPaint::Solid, false, There);
     Stage.Put(Iron, EPaint::Solid, true, There);
+    // None of this ever moves, so the lamps draw its shadows once.
+    for (auto *Part : Underground)
+        Part->SetMobility(EComponentMobility::Stationary);
     PoolSkin = Stage.Skin(Stage.Put(Pool, EPaint::Magma, false, There));
     PoolSkin->SetVectorParameterValue(TEXT("Flow"), FLinearColor(26.f, 11.f, 0.f));
     const V Here = Down + Middle + V(0., 0., CoreAt);
@@ -475,6 +478,21 @@ void RegionOpens::Raise(Set &Whole)
     Racing = Stage.Lamp(Down + Middle, 3400., About().Light, false);
     Set Land2 = Half(Outdoors);
     RaiseLand(Land2);
+}
+
+void RegionOpens::Leave(UProceduralMeshComponent *Part, TFunctionRef<double(double X, double Y)> Goes, double Lasts)
+{
+    const FBox Box = Part->CalcBounds(FTransform::Identity).GetBox();
+    double Last = 0.;
+    for (const double X : {Box.Min.X, Box.Max.X})
+        for (const double Y : {Box.Min.Y, Box.Max.Y})
+            Last = FMath::Max(Last, Goes(X, Y));
+    Leaving.Add({Part, Last + Lasts});
+}
+void RegionOpens::Clear(double T) const
+{
+    for (const auto &[Part, Gone] : Leaving)
+        Part->SetVisibility(T < Gone);
 }
 
 // How far the core has woken. It catches, falters and then burns.
@@ -650,6 +668,7 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
         Shake(Cam, T, 1. + 3.5 * S);
     }
     Light.Air = FMath::Lerp(Light.Air, About().Light * .20f, float(FMath::Min(1., Awake) * .8));
+    See(T, Out);
 
     Cam.Eye += Down;
     Cam.Target += Down;
@@ -680,6 +699,7 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
     }
     Air Sky(Cam);
     Mesh Fires(false);
+    const double Hungry = Hunger(T);
     for (int I = 0; I < 3; ++I)
     {
         Who[I].Clock = T + I * 1.7;
@@ -697,10 +717,12 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
             Part->SetRelativeTransform(FTransform(Hang, District + Down + Hold));
         const V Burning = Hold + Hang.RotateVector(V(0., 0., -LanternDrop));
         LanternLamp[I]->SetRelativeLocation(District + Down + Burning + V(0., 0., 2.));
-        LanternLamp[I]->SetIntensity((I ? 15000. : 19000.) * Flicker * (T < Climb));
+        const double Lit = this->Lit(I, T);
+        LanternLamp[I]->SetIntensity((I ? 15000. : 19000.) * Flicker * Lit * (T < Climb));
         Finish Dye(0xffffff, 1., 0., 1.);
-        Fires.Puff(Burning + V(0., 0., 2.), Sky.Wide * 5.4, Up * 9.5, Dye.Color, 1., I * .37);
-        Sky.Mote(Burning, 44., FLinearColor(1.f, .5f, .16f), .34 * Flicker);
+        const V Rises = FMath::Lerp(Up, (Middle + Up * CoreAt - Burning).GetSafeNormal() * 2.4, .9 * Hungry);
+        Fires.Puff(Burning + V(0., 0., 2.) + Rises * (4. * Hungry), Sky.Wide * 5.4, Rises * (9.5 * FMath::Min(1., Lit * 2.)), Dye.Color, Lit, I * .37);
+        Sky.Mote(Burning, 44., FLinearColor(1.f, .5f, .16f), .34 * Flicker * Lit);
     }
     Fires.Apply(Flames, Flames->GetMaterial(0));
     FlameSkin->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
@@ -712,8 +734,8 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
         Skin->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
     }
     PoolSkin->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
-    PoolSkin->SetScalarParameterValue(TEXT("Heat"), .50 + .5 * FMath::Min(1., Awake));
-    PoolSkin->SetScalarParameterValue(TEXT("Power"), 1.3 + 2.2 * FMath::Min(1., Awake));
+    PoolSkin->SetScalarParameterValue(TEXT("Heat"), (.50 + .5 * FMath::Min(1., Awake)) * (1. - .7 * Hungry));
+    PoolSkin->SetScalarParameterValue(TEXT("Power"), (1.3 + 2.2 * FMath::Min(1., Awake)) * (1. - .8 * Hungry));
     FireSkin->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
     FireSkin->SetScalarParameterValue(TEXT("Heat"), .12 + 1.38 * FMath::Min(1., Awake));
     FireSkin->SetScalarParameterValue(TEXT("Power"), .3 + 5. * Awake);
@@ -723,9 +745,11 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
     const double Pulse = 1. + .10 * sin(T * 5.1) + .05 * sin(T * 9.7);
     // Close to a face, the same fire asks for a shorter exposure.
     CoreLamp->SetIntensity((T >= Face && T < Climb ? 6.5e5 : 3.8e6) * Awake * Pulse * (1. - .6 * Ease(T, Climb + .2, Climb + 1.2)));
-    PoolLamp->SetIntensity((7.e5 + 1.6e6 * FMath::Min(1., Awake)) * (T >= Face && T < Climb ? .35 : 1.));
+    PoolLamp->SetIntensity((7.e5 + 1.6e6 * FMath::Min(1., Awake)) * (T >= Face && T < Climb ? .35 : 1.) * (1. - .93 * Hungry));
     // Through the cracks first, and through the hole when the wall is gone.
     SealLamp->SetIntensity(2600. * Ease(T, Warm + 1., Break) + 46000. * Burst * (1. - .75 * Ease(T, Break + 1.2, Gaze)) * (T < Gaze) + 5000. * (T >= Gaze));
+    // Once the wall is behind them, a shadow from it would only cost.
+    SealLamp->SetCastShadows(T < Gaze);
     SealLamp->SetRelativeLocation(District + Down + V(T < Break ? WallAt - 95. : WallAt + 250., 0., T < Break ? 180. : 60.));
     const double Front = (T - Climb + .25) * 1950.;
     Racing->SetRelativeLocation(District + Down + Middle + V(0., 0., T > Climb ? FMath::Max(Front, -900.) : -350.));
@@ -790,6 +814,7 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
                      .11, Pick.FRand() * 9., A);
         }
     }
+    Stir(T, Sky);
     Sky.Light.Apply(Motes, Motes->GetMaterial(0));
     Sky.Dust.Apply(Billows, Billows->GetMaterial(0));
 }
@@ -797,7 +822,8 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
 void RegionOpens::Play(double T, Shot &Out)
 {
     const bool Away = T < 0.;
-    if (const int Up2 = Away || T >= Land; Up2 != Shown)
+    const double Then = Away ? -1. : Below(T);
+    if (const int Up2 = Then < 0.; Up2 != Shown)
     {
         Shown = Up2;
         for (auto *Part : Underground)
@@ -807,8 +833,8 @@ void RegionOpens::Play(double T, Shot &Out)
     }
     // Nobody sees what is behind the wall before the wall breaks.
     for (auto *Part : Beyond)
-        Part->SetVisibility(!Shown && T >= Break - .4);
-    if (Away || T >= Land)
+        Part->SetVisibility(!Shown && Then >= Break - .4);
+    if (Shown)
     {
         // The deep is dark while the land is on the screen.
         for (auto *Lamp : {CoreLamp, PoolLamp, SealLamp, Racing, LanternLamp[0], LanternLamp[1], LanternLamp[2]})
@@ -818,7 +844,7 @@ void RegionOpens::Play(double T, Shot &Out)
     }
     // The hero is not down there.
     Out.Hero.Feet = V(0., 0., 0.);
-    PlayDeep(T, Out);
+    PlayDeep(Then, Out);
     Out.Dark = 1. - Ease(T, 0., 1.2);
 }
 } // namespace Cinema

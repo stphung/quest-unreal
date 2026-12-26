@@ -135,21 +135,93 @@ flame = g.custom("Fire on a card", (tools / "flame.ush").read_text(), 1, {
 g.out(flame, "EMISSIVE_COLOR", "Shade")
 g.out(flame, "OPACITY", "return")
 assert catalog.save_loaded_asset(mat, False)
-mat = material("M_Magma", ue.BlendMode.BLEND_OPAQUE, False)
+
+
+def magma(name, passing):
+    """Rock that can glow or run. The passing kind is gone from the second on that its heat would arrive."""
+    mat = material(name, ue.BlendMode.BLEND_MASKED if passing else ue.BlendMode.BLEND_OPAQUE, False)
+    g = Graph(mat)
+    flow = g.mask(g.node(ue.MaterialExpressionVectorParameter, parameter_name="Flow", default_value=ue.LinearColor(0., 0., 0., 0.)), "rgb")
+    tint = g.mask(g.node(ue.MaterialExpressionVectorParameter, parameter_name="Tint", default_value=ue.LinearColor(1., 1., 1., 1.)), "rgb")
+    light = g.uv(1)
+    rock = g.custom("Stone and lava", ("#define QUEST_PASSING 1\n" if passing else "") + (tools / "magma.ush").read_text(), 3, {
+        "Dye": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": light, "Place": g.node(ue.MaterialExpressionLocalPosition),
+        "Reach": g.scalar("Reach", 1000.), "Heat": g.scalar("Heat", 1.), "Power": g.scalar("Power", 1.),
+        "Seconds": g.scalar("BreezeSeconds", 0.), "Flow": flow, "Tint": tint, "Tinted": g.scalar("Tinted", 0.),
+        **({"Worn": g.scalar("Worn", -1.)} if passing else {})},
+        (("ReliefNormal", 3), ("Cavity", 1), ("Rough", 1), ("Emit", 3)) + ((("Mask", 1),) if passing else ()))
+    g.out(rock, "BASE_COLOR", "return")
+    g.out(rock, "EMISSIVE_COLOR", "Emit")
+    g.out(rock, "NORMAL", "ReliefNormal")
+    g.out(rock, "AMBIENT_OCCLUSION", "Cavity")
+    g.out(rock, "ROUGHNESS", "Rough")
+    g.out(g.mask(light, "g"), "SPECULAR")
+    if passing:
+        g.out(rock, "OPACITY_MASK", "Mask")
+    assert catalog.save_loaded_asset(mat, False)
+
+
+magma("M_Magma", False)
+magma("M_Passing", True)
+
+# The hero's image takes its paint from the same worn surface as the hero.
+mat = material("M_Image", ue.BlendMode.BLEND_MASKED, False)
+edit.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_SKELETAL_MESH)
 g = Graph(mat)
-flow = g.mask(g.node(ue.MaterialExpressionVectorParameter, parameter_name="Flow", default_value=ue.LinearColor(0., 0., 0., 0.)), "rgb")
-tint = g.mask(g.node(ue.MaterialExpressionVectorParameter, parameter_name="Tint", default_value=ue.LinearColor(1., 1., 1., 1.)), "rgb")
-light = g.uv(1)
-magma = g.custom("Stone and lava", (tools / "magma.ush").read_text(), 3, {
-    "Dye": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": light, "Place": g.node(ue.MaterialExpressionLocalPosition),
-    "Reach": g.scalar("Reach", 1000.), "Heat": g.scalar("Heat", 1.), "Power": g.scalar("Power", 1.),
-    "Seconds": g.scalar("BreezeSeconds", 0.), "Flow": flow, "Tint": tint, "Tinted": g.scalar("Tinted", 0.)},
-    (("ReliefNormal", 3), ("Cavity", 1), ("Rough", 1), ("Emit", 3)))
-g.out(magma, "BASE_COLOR", "return")
-g.out(magma, "EMISSIVE_COLOR", "Emit")
-g.out(magma, "NORMAL", "ReliefNormal")
-g.out(magma, "AMBIENT_OCCLUSION", "Cavity")
-g.out(magma, "ROUGHNESS", "Rough")
+finish, light, xy, z = [g.uv(i) for i in range(4)]
+dye = g.node(ue.MaterialExpressionVertexColor)
+point = g.node(ue.MaterialExpressionWorldPosition)
+tile = g.node(ue.MaterialExpressionTextureObject, texture=paint, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
+wear = g.custom("Worn albedo and roughness", (tools / "coating.ush").read_text(), 4,
+                {"Dye": dye, "FinishUV": finish, "LocalXY": xy, "LocalZ": z, "Paint": tile, "WorldPoint": point},
+                (("ReliefNormal", 3), ("Cavity", 1)))
+
+
+def pane(g):
+    """Where a slab of glass stands that something is only seen through. Without a width there is none."""
+    none = ue.LinearColor(0., 0., 0., 0.)
+
+    def whole(name):
+        vector = g.node(ue.MaterialExpressionVectorParameter, parameter_name=name, default_value=none)
+        joined = g.node(ue.MaterialExpressionAppendVector)
+        assert edit.connect_material_expressions(vector, "", joined, "A")
+        assert edit.connect_material_expressions(vector, "A", joined, "B")
+        return joined
+    return {"PaneAt": whole("PaneAt"), "PaneSide": whole("PaneSide"), "PaneUp": whole("PaneUp"),
+            "Lens": g.node(ue.MaterialExpressionCameraPositionWS)}
+
+
+image = g.custom("An image of its own", (tools / "image.ush").read_text(), 3, {
+    "Paint": wear, "Dye": dye, "Glow": g.mask(light, "r"), "Point": point, "LocalXY": xy, "LocalZ": z,
+    "Normal": g.node(ue.MaterialExpressionVertexNormalWS), "Eye": g.node(ue.MaterialExpressionCameraVectorWS),
+    "Clip": g.scalar("Clip", 0.), "Glass": g.scalar("Glass", 1.), "Cracked": g.scalar("Cracked", 0.),
+    "Burst": g.scalar("Burst", 0.), **pane(g)}, (("Base", 3), ("Mask", 1)))
+g.out(image, "EMISSIVE_COLOR", "return")
+g.out(image, "BASE_COLOR", "Base")
+g.out(image, "OPACITY_MASK", "Mask")
+g.out(wear, "NORMAL", "ReliefNormal")
+g.out(wear, "AMBIENT_OCCLUSION", "Cavity")
+g.out(g.mask(wear, "a"), "ROUGHNESS")
+g.out(g.mask(finish, "g"), "METALLIC")
 g.out(g.mask(light, "g"), "SPECULAR")
 assert catalog.save_loaded_asset(mat, False)
-ue.log("Quest surfaces M_Vision, M_Trail, M_Smoke, M_Flame and M_Magma")
+
+for name, solid in (("M_Mirror", True), ("M_Glass", False)):
+    mat = material(name, ue.BlendMode.BLEND_MASKED if solid else ue.BlendMode.BLEND_TRANSLUCENT, True)
+    g = Graph(mat)
+    given = {"Dye": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": g.uv(1),
+             "Point": g.node(ue.MaterialExpressionWorldPosition), "Normal": g.node(ue.MaterialExpressionVertexNormalWS),
+             "Eye": g.node(ue.MaterialExpressionCameraVectorWS), "Seconds": g.scalar("BreezeSeconds", 0.),
+             "Broken": g.scalar("Broken", 0.), "Second": g.scalar("Second", 0.), "Depths": g.scalar("Depths", 0.)}
+    if solid:
+        given.update(pane(g))
+    else:
+        given.update({"Reach": g.scalar("Reach", 1000.), "Body": g.scalar("Body", .4),
+                      "Tint": g.mask(g.node(ue.MaterialExpressionVectorParameter, parameter_name="Tint",
+                                            default_value=ue.LinearColor(1., 1., 1., 1.)), "rgb")})
+    mirror = g.custom("What is seen that way", ("#define QUEST_SKY 1\n" if solid else "") + (tools / "mirror.ush").read_text(), 3,
+                      given, (("Mask" if solid else "Thick", 1),))
+    g.out(mirror, "EMISSIVE_COLOR", "return")
+    g.out(mirror, "OPACITY_MASK" if solid else "OPACITY", "Mask" if solid else "Thick")
+    assert catalog.save_loaded_asset(mat, False)
+ue.log("Quest surfaces M_Vision, M_Trail, M_Smoke, M_Flame, M_Magma, M_Passing, M_Image, M_Mirror and M_Glass")
