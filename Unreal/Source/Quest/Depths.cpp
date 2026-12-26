@@ -301,7 +301,7 @@ void Player::Cast(UPoseableMeshComponent *Body)
 {
     Rig = Body;
     Bones.Reset();
-    const auto *Asset = Body ? Cast<USkeletalMesh>(Body->GetSkinnedAsset()) : nullptr;
+    const auto *Asset = Body ? ::Cast<USkeletalMesh>(Body->GetSkinnedAsset()) : nullptr;
     if (!Asset)
         return;
     const auto &Frame = Asset->GetRefSkeleton();
