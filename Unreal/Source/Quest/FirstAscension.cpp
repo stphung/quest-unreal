@@ -110,8 +110,8 @@ struct Wing
             {
                 const double U = I / 9., Bend = sin(Pi * U);
                 const V Root = Y * (27. + 75. * U) - East * (15. + 22. * U) + Up * (20. + 26. * U);
-                const V Tip = Y * (144. + 267. * U + 33. * Bend) - East * (66. + 74. * Bend) +
-                    Up * (12. + 183. * U - 42. * Bend + 9. * sin(I * 2.));
+                const V Tip = Y * (211. + 188. * U + 42. * Bend) - East * (66. + 74. * Bend) +
+                    Up * (-34. + 236. * U - 28. * Bend + 9. * sin(I * 2.));
                 Feather(Plumes, Root, Tip, East, 24. - 4. * U, -Sign * (17. + 17. * U), I, 1.46, true, High);
                 Feather(Plumes, Root + East * 9., FMath::Lerp(Root, Tip, .62) + East * 13., East,
                         17., -Sign * 13., I + 11, 1.14, false, High);
@@ -518,13 +518,15 @@ struct Ascension final : Film
         {
             Out.Cut = 5;
             const double U = Ease(T, 12., 14.87);
-            Cam = {Mark + V(155. + 85. * U, 146. - 92. * U, -14. + 59. * U), Mark + V(0., -13., -7.), 47., 0., 3.8};
+            Cam = {Mark + V(176. + 71. * U, 158. - 101. * U, -14. + 59. * U), Mark + V(0., 8. - 19. * U, -7.), 49., 0., 3.8};
         }
         else if (T < 16.32)
         {
             Out.Cut = 6;
             const double U = Ease(T, Fall, Land);
-            Cam = {V(1330. - 201. * U, 355. + 235. * U, 143. - 89. * U + FMath::Max(0., H.Airborne - 405.)),
+            const double Distance = Last() ? 1.21 : 1.;
+            Cam = {V((1330. - 201. * U) * Distance, (355. + 235. * U) * Distance,
+                     143. - 89. * U + FMath::Max(0., H.Airborne - 405.)),
                    H.Feet + V(-24., 0., Eye * .83 + 85. - 67. * U), 57., 0., 6.};
         }
         else
@@ -533,8 +535,9 @@ struct Ascension final : Film
             // space on the far side for the title and the returning quill.
             Out.Cut = 7;
             const double Rise = Ease(T, 17.06, 18.65), Slide = Ease(T, 16., 20.75);
-            Cam = {V(346. + 54. * Slide, 441. - 353. * Slide, 32. + 142. * Rise),
-                   H.Feet + V(23. - 35. * Rise, -92. * Slide, Eye * (.47 + .36 * Rise)),
+            const double Approach = 1. - Ease(T, 16.49, 16.86);
+            Cam = {V(346. + 54. * Slide, 441. - 353. * Slide + 70. * Approach, 32. + 142. * Rise),
+                   H.Feet + V(23. - 35. * Rise, -92. * Slide, Eye * (.47 + .36 * Rise + .13 * Approach)),
                    57. - 7. * Slide, 0., 6.};
         }
     }
@@ -567,7 +570,7 @@ struct Ascension final : Film
             // until the left hand takes its weight and draws it in.
             const double U = Ease(T, 18.56, 20.68), Close = Ease(T, 21.05, 22.52);
             const double Rock = sin(4. * Pi * U) * (1. - U);
-            const V Free(31. + 18. * U, -112. + 46. * Rock, Body.Visor.Z + 105. - U * 126.);
+            const V Free(31. + 18. * U, -56. - 52. * Ease(U, .54, .85) + 33. * Rock, Body.Visor.Z + 105. - U * 126.);
             P = FMath::Lerp(Free, H.Palm + Across * (7. * Body.Reach) + Up * 22., Ease(T, 19.88, 20.68));
             Spin = FRotator(11. + 27. * Rock, 18. + 360. * U, 6. + 63. * Rock - 17. * Close);
             Alive = Ease(T, 18.5, 18.83);
@@ -598,11 +601,11 @@ struct Ascension final : Film
             V Joint = Root + Across * (S * Body.GuardArm.X * .58);
             if (W.Bank >= 4)
             {
-                const bool High = W.Bank == 4;
-                Pitch = .46 * Pitch + (High ? 23. + 19. * Fan : -36. - 28. * Fan);
+                const bool Upper = W.Bank == 4;
+                Pitch = .46 * Pitch + (Upper ? 23. + 19. * Fan : -36. - 28. * Fan);
                 Fold += 11. + 6. * sin(3. * T);
                 Joint -= East * 39.;
-                Scale *= High ? .77 + .22 * Fan : .88 * Fan;
+                Scale *= Upper ? .77 + .22 * Fan : .88 * Fan;
             }
             const FQuat Turn = FQuat(Up, S * FMath::DegreesToRadians(Fold)) * FQuat(East, S * FMath::DegreesToRadians(Pitch));
             W.Part->SetWorldTransform(FTransform(Turn, District + Joint, V(FMath::Max(.0001, Scale))));
@@ -614,6 +617,22 @@ struct Ascension final : Film
                 Lamp->SetWorldLocation(District + Here);
                 Lamp->SetIntensity(Open * 4700.);
                 Point(Here, 182., 0x63eeff, .13 * Open);
+            }
+        }
+        // A new star joins the arc on each ascent. At ten it closes
+        // into the wreath, with the stars embedded in the aurora.
+        if (Short && !Last() && T > Leap && T < Land)
+        {
+            for (int I = 0; I < Level; ++I)
+            {
+                const double A = (I - .5 * (Level - 1)) * .29;
+                const double U = Swell(T, Leap + .26 * FMath::Abs(A), 11.82, 14.39, 16.28);
+                const V N = Across * sin(A) + Up * cos(A);
+                const V Star = H.Feet - East * 283. + Up * (Body.Ribs.Z - 289. * (1. - U))
+                    + N * ((215. + 23. * Doublings) * U) + Across * (sin(A) * 282.);
+                Point(Star, 51., 0xffa543, .79 * U);
+                Point(Star, 14., 0xfff5cd, 3.1 * U);
+                Glow.Glow(Star, (East ^ N) * 4., N * 68., Finish(0xffdf91, 1., 0., 1.5 * U));
             }
         }
         // At ten the lake sends a flight of ten stars up with the hero.
@@ -630,18 +649,18 @@ struct Ascension final : Film
                 {
                     const double A = Tau * I / 340., Wave = sin(7. * A - 2.2 * T) + .4 * sin(17. * A + 3. * T);
                     const V N = Across * cos(A) + Up * sin(A), Along = East ^ N;
-                    const V P = Center + Across * (cos(A) * 418.) + N * (535. + 43. * Wave + 420. * (1. - Crown))
+                    const V Rim = Center + Across * (cos(A) * 418.) + N * (535. + 43. * Wave + 420. * (1. - Crown))
                         + East * (169. * sin(3. * A - T));
                     const double Ray = .48 + .32 * sin(39. * A + 1.6 * T) + .18 * cos(91. * A + Wave);
                     const V Brush = N * (214. + 157. * Ray) + Along * (84. + 46. * Wave);
-                    Glow.Glow(P, Along * 88., Brush, Finish(0x45edc9, 1., 0., .14 * Ray * Crown));
-                    Glow.Glow(P + Brush * .65, Along * 106., Brush, Finish(0xb276ff, 1., 0., .11 * Ray * Crown));
-                    Glow.Glow(P - Brush * .31, Along * 68., Brush * .28, Finish(0xbfffee, 1., 0., .14 * Ray * Crown));
+                    Glow.Glow(Rim, Along * 88., Brush, Finish(0x45edc9, 1., 0., .14 * Ray * Crown));
+                    Glow.Glow(Rim + Brush * .65, Along * 106., Brush, Finish(0xb276ff, 1., 0., .11 * Ray * Crown));
+                    Glow.Glow(Rim - Brush * .31, Along * 68., Brush * .28, Finish(0xbfffee, 1., 0., .14 * Ray * Crown));
                     if (I % 34 == 0)
                     {
-                        Point(P, 67., 0xffc16b, .67 * Crown);
-                        Point(P, 17., 0xffebbc, 2.7 * Crown);
-                        Glow.Glow(P, Along * 6., N * 116., Finish(0xffda83, 1., 0., 1.3 * Crown));
+                        Point(Rim, 67., 0xffc16b, .67 * Crown);
+                        Point(Rim, 17., 0xffebbc, 2.7 * Crown);
+                        Glow.Glow(Rim, Along * 6., N * 116., Finish(0xffda83, 1., 0., 1.3 * Crown));
                     }
                 }
             }

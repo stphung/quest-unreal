@@ -91,6 +91,16 @@ void AscensionScore(TArray<int16> &Out, double Seconds, int Level, double Beat, 
         S.Strings(Key + Tune[I], {Start, End, .093, .24, .11, .39}, .68);
         if (!Level || Level == 10) S.Choir(Key + Tune[I] + 12, {Start, End, .04, .07, .19, .53, .95});
     }
+    if (Level > 0 && Level < 10)
+    {
+        // A widening spray of overtones as each star reaches the arc.
+        constexpr int Chimes[] = {71, 78, 83, 85, 90};
+        for (int I = 0; I < Level; ++I)
+        {
+            const double Side = I - .5 * (Level - 1);
+            S.Bell(Key + Chimes[int(FMath::Abs(Side))], Beat + .38 + .08 * I, .028, Side * .19, 1.37);
+        }
+    }
     if (Level == 10)
     {
         constexpr int Stars[] = {71, 78, 82, 85, 90};
