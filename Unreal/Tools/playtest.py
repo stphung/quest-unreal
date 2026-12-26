@@ -16,6 +16,10 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   click 800 450     click a place on the 1600 x 900 screen. point only moves
   send Text:h       send a key straight to the game
   wait 1.5          let the game play
+  visit 4 3 20      walk up to room 4 of the open Haven map, at tier 3, turned by 20
+                    degrees. visit alone goes back to the map
+  film Haven        play a cinematic scene. film Haven 12.5 holds that second of it
+  record 30 FOLDER  save every picture of the next scene, and its sound
   tune r.Name 1     set one of Unreal's console variables for this run
   pace LABEL        write the frame rate of the last second or so to the log
   finish            wait for a skip to end
@@ -37,7 +41,8 @@ import time
 import host
 
 ROOT = Path(__file__).resolve().parents[1]
-VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "tune", "pace")
+VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record", "visit",
+         "tune", "pace")
 
 
 class Game:

@@ -1,0 +1,66 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+// A small orchestra that plays into memory. Every scene writes its own music
+// and noises with it, on the thread that builds the set, so there are no sound
+// files to license, import or keep in step with the picture.
+namespace Cinema
+{
+class Score
+{
+  public:
+    UE_NONCOPYABLE(Score);
+    static constexpr int Rate = 48000;
+    explicit Score(double Seconds);
+
+    // The pitch of a note, where 69 is the A of 440 Hz.
+    static double Pitch(double Note) { return 440. * FMath::Pow(2., (Note - 69.) / 12.); }
+
+    struct Voice
+    {
+        double From, Until, Level, Pan = 0.;
+        double Attack = .8, Release = 1.2, Space = .5;
+    };
+    // Sustained sections that swell in and fade away. These and the harp and
+    // bells take the longest, so they wait for Finish and are played at once.
+    void Strings(double Note, Voice V, double Bright = .5);
+    void Choir(double Note, Voice V);
+    void Flute(double Note, Voice V);
+    void Horn(double Note, Voice V);
+    // Sounds that are struck once and ring.
+    void Harp(double Note, double At, double Level, double Pan = 0.);
+    void Bell(double Note, double At, double Level, double Pan = 0., double Ring = 3.);
+    void Drum(double At, double Level, double Hz = 54.);
+    // Air through leaves, light rushing over ground, or a fire. Low and high
+    // are the edges of the band in Hz. The level follows the given curve.
+    void Wind(double From, double Until, double Low, double High, TFunctionRef<double(double)> Level, double Pan = 0.,
+              double Space = .2, int Seed = 1);
+    void Bird(double At, double Level, double Pan, int Seed);
+    void Step(double At, double Level, double Pan, bool Stone, int Seed);
+    void Crackle(double From, double Until, double Level, int Seed);
+
+    // Adds the room, balances the whole and returns stereo samples.
+    void Finish(TArray<int16> &Out);
+
+  private:
+    static constexpr int TableSize = 2048;
+    using Table = TArray<float>;
+    // Every hand that helps mixes into its own bus. The buses are added in
+    // order, so the same scene always gives the same samples.
+    struct Bus
+    {
+        TArray<float> Dry[2], Wet[2];
+    };
+    static constexpr int Hands = 8;
+    static thread_local Bus *Desk;
+    int Length;
+    Bus Main;
+    TArray<TFunction<void()>> Parts;
+    void Clear(Bus &B) const;
+    static Table Wave(TFunctionRef<double(int)> Harmonic, int Count);
+    static float Read(const Table &T, double Phase);
+    void Add(int I, double Value, double Pan, double Space);
+    void Sustain(Table T, double Hz, const Voice &V, int Players, double Spread, double Vibrato, double Breath);
+};
+} // namespace Cinema

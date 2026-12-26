@@ -1,0 +1,310 @@
+#include "Score.h"
+#include "Async/ParallelFor.h"
+
+namespace Cinema
+{
+namespace
+{
+constexpr double Tau = UE_DOUBLE_PI * 2.;
+double Hold(double T, double From, double Until, double Attack, double Release)
+{
+    const double In = FMath::Clamp((T - From) / Attack, 0., 1.), Away = FMath::Clamp((Until + Release - T) / Release, 0., 1.);
+    return FMath::Square(sin(In * UE_DOUBLE_PI * .5)) * Away * Away;
+}
+} // namespace
+
+thread_local Score::Bus *Score::Desk = nullptr;
+
+Score::Score(double Seconds) : Length(int(Seconds * Rate))
+{
+    Clear(Main);
+}
+void Score::Clear(Bus &B) const
+{
+    for (auto *Side : {B.Dry, B.Wet})
+        for (int I : {0, 1})
+            Side[I].SetNumZeroed(Length);
+}
+
+Score::Table Score::Wave(TFunctionRef<double(int)> Harmonic, int Count)
+{
+    Table T;
+    T.SetNumZeroed(TableSize + 1);
+    for (int N = 1; N <= Count; ++N)
+    {
+        const double Size = Harmonic(N);
+        for (int I = 0; I <= TableSize; ++I)
+            T[I] += float(Size * sin(Tau * N * I / TableSize + N * N * .7));
+    }
+    return T;
+}
+
+float Score::Read(const Table &T, double Phase)
+{
+    const double X = (Phase - FMath::FloorToDouble(Phase)) * TableSize;
+    const int I = FMath::Min(int(X), TableSize - 1);
+    return FMath::Lerp(T[I], T[I + 1], float(X - I));
+}
+
+void Score::Add(int I, double Value, double Pan, double Space)
+{
+    if (I < 0 || I >= Length)
+        return;
+    const double L = Value * FMath::Sqrt(.5 * (1. - Pan)), R = Value * FMath::Sqrt(.5 * (1. + Pan));
+    Bus &B = Desk ? *Desk : Main;
+    B.Dry[0][I] += float(L);
+    B.Dry[1][I] += float(R);
+    B.Wet[0][I] += float(L * Space);
+    B.Wet[1][I] += float(R * Space);
+}
+
+// Several players of one part, each a little out of tune and out of step.
+void Score::Sustain(Table T, double Hz, const Voice &V, int Players, double Spread, double Vibrato, double Breath)
+{
+    Parts.Add([=, this, T = MoveTemp(T)] {
+        FRandomStream Pick(int(Hz * 13. + V.From * 997.));
+        for (int P = 0; P < Players; ++P)
+        {
+            const double Off = Players > 1 ? 2. * P / (Players - 1.) - 1. : 0.;
+            const double Tune = Hz * FMath::Pow(2., (Off * Spread + Pick.FRandRange(-1.f, 1.f)) / 1200.);
+            const double Late = Pick.FRandRange(0.f, .06f), Rate2 = Pick.FRandRange(4.6f, 5.7f), Start = Pick.FRand();
+            const double Pan = FMath::Clamp(V.Pan + Off * .45, -1., 1.);
+            double Phase = Start, Air = 0.;
+            const int First = FMath::Max(0, int((V.From + Late) * Rate)), Last = FMath::Min(Length, int((V.Until + V.Release) * Rate));
+            for (int I = First; I < Last; ++I)
+            {
+                const double Time = double(I) / Rate, Age = Time - V.From;
+                const double Wobble = Vibrato * FMath::Min(1., Age / 1.1) * sin(Tau * (Rate2 * Time + Start));
+                Phase += Tune * (1. + Wobble) / Rate;
+                double S = Read(T, Phase);
+                if (Breath > 0.)
+                {
+                    Air += .22 * (Pick.FRandRange(-1.f, 1.f) - Air);
+                    S += Breath * Air;
+                }
+                const double Bow = 1. + .09 * sin(Tau * (.37 * Time + Start)) + .05 * sin(Tau * (1.13 * Time + 2. * Start));
+                Add(I, S * Bow * V.Level / Players * Hold(Time, V.From + Late, V.Until, V.Attack, V.Release), Pan, V.Space);
+            }
+        }
+    });
+}
+
+void Score::Strings(double Note, Voice V, double Bright)
+{
+    const double Hz = Pitch(Note);
+    const Table T = Wave(
+        [&](int N) {
+            const double F = N * Hz;
+            return FMath::Pow(double(N), -1.12) * exp(-F / (900. + 3600. * Bright)) * (1. + .5 * exp(-FMath::Square((F - 480.) / 260.)));
+        },
+        FMath::Clamp(int(9000. / Hz), 3, 48));
+    Sustain(T, Hz, V, 6, 9., .0032, .02);
+}
+void Score::Choir(double Note, Voice V)
+{
+    const double Hz = Pitch(Note);
+    const Table T = Wave(
+        [&](int N) {
+            const double F = N * Hz;
+            auto Throat = [F](double At, double Wide) { return exp(-FMath::Square((F - At) / Wide)); };
+            return (.12 + 1.1 * Throat(640., 190.) + .62 * Throat(1080., 220.) + .2 * Throat(2650., 400.)) / FMath::Pow(double(N), .55);
+        },
+        FMath::Clamp(int(4600. / Hz), 2, 40));
+    Sustain(T, Hz, V, 6, 13., .0058, .05);
+}
+void Score::Flute(double Note, Voice V)
+{
+    static constexpr double Partial[] = {1., .34, .13, .05, .02};
+    Sustain(Wave([](int N) { return Partial[N - 1]; }, 5), Pitch(Note), V, 1, 0., .0052, .12);
+}
+void Score::Horn(double Note, Voice V)
+{
+    const double Hz = Pitch(Note);
+    Sustain(Wave([&](int N) { return exp(-N * Hz / 760.) * (N == 1 ? .8 : 1.); }, 14), Hz, V, 3, 5., .0016, .015);
+}
+
+void Score::Harp(double Note, double At, double Level, double Pan)
+{
+    Parts.Add([=, this] {
+        const double Hz = Pitch(Note);
+        const int First = int(At * Rate), Count = int(FMath::Min(4.2, 900. / Hz + 1.2) * Rate);
+        for (int I = 0; I < Count; ++I)
+        {
+            const double T = double(I) / Rate;
+            double S = 0.;
+            for (int N = 1; N <= 7; ++N)
+                S += sin(Tau * Hz * N * (1. + .00012 * N * N) * T) * exp(-T * (1.1 + .5 * N) * FMath::Sqrt(Hz / 330.) * 1.3) * FMath::Pow(double(N), -1.25) * (N == 5 ? .3 : 1.);
+            Add(First + I, S * Level * FMath::Min(1., T / .0025) * FMath::Min(1., (Count - I) / 2400.), Pan, .62);
+        }
+    });
+}
+void Score::Bell(double Note, double At, double Level, double Pan, double Ring)
+{
+    static constexpr double Ratio[] = {.5, 1., 2.003, 2.76, 4.07, 5.4}, Size[] = {.24, 1., .46, .3, .16, .08}, Fade[] = {.6, 1., 1.5, 2.1, 3.2, 4.6};
+    Parts.Add([=, this] {
+        const double Hz = Pitch(Note);
+        const int First = int(At * Rate), Count = int(Ring * 2.2 * Rate);
+        for (int I = 0; I < Count; ++I)
+        {
+            const double T = double(I) / Rate;
+            double S = 0.;
+            for (int N = 0; N < 6; ++N)
+                if (Hz * Ratio[N] < 15000.)
+                    S += Size[N] * sin(Tau * Hz * Ratio[N] * T) * exp(-T * Fade[N] * 2.1 / Ring) * (1. + .16 * sin(Tau * (.9 + .4 * N) * T));
+            Add(First + I, S * Level * FMath::Min(1., T / .004) * FMath::Min(1., (Count - I) / 4800.), Pan, .85);
+        }
+    });
+}
+void Score::Drum(double At, double Level, double Hz)
+{
+    FRandomStream Pick(int(At * 1000.));
+    double Thud = 0., Phase = 0.;
+    const int First = int(At * Rate), Count = 3 * Rate;
+    for (int I = 0; I < Count; ++I)
+    {
+        const double T = double(I) / Rate;
+        Phase += Hz * (1. + 1.3 * exp(-T * 26.)) / Rate;
+        Thud += .05 * (Pick.FRandRange(-1.f, 1.f) - Thud);
+        Add(First + I, Level * (sin(Tau * Phase) * exp(-T * 2.3) + .5 * sin(Tau * Phase * 1.52) * exp(-T * 5.) + 2.2 * Thud * exp(-T * 24.)) * FMath::Min(1., T / .003), 0., .5);
+    }
+}
+
+void Score::Wind(double From, double Until, double Low, double High, TFunctionRef<double(double)> Level, double Pan, double Space, int Seed)
+{
+    for (int Side : {-1, 1})
+    {
+        FRandomStream Pick(Seed * 71 + Side);
+        double A = 0., B = 0., C = 0., D = 0.;
+        const double Up = 1. - exp(-Tau * High / Rate), Down = 1. - exp(-Tau * Low / Rate);
+        for (int I = FMath::Max(0, int(From * Rate)); I < FMath::Min(Length, int(Until * Rate)); ++I)
+        {
+            A += Up * (Pick.FRandRange(-1.f, 1.f) - A);
+            B += Up * (A - B);
+            C += Down * (B - C);
+            D += Down * (C - D);
+            const double T = double(I) / Rate;
+            const double Edge = FMath::Min(1., FMath::Min((T - From) / .05, (Until - T) / .05));
+            Add(I, (B - D) * Level(T) * Edge * 2.2, FMath::Clamp(Pan + Side * .72, -1., 1.), Space);
+        }
+    }
+}
+void Score::Bird(double At, double Level, double Pan, int Seed)
+{
+    FRandomStream Pick(Seed);
+    double Start = At;
+    const double Home = Pick.FRandRange(2500.f, 4300.f);
+    for (int Note = 0; Note < Pick.RandRange(3, 6); ++Note)
+    {
+        const double Span = Pick.FRandRange(.05f, .16f), From = Home * Pick.FRandRange(.86f, 1.2f), To = From * Pick.FRandRange(.72f, 1.35f);
+        const double Trill = Pick.FRand() < .35 ? 34. : 0.;
+        double Phase = 0.;
+        for (int I = 0; I < int(Span * Rate); ++I)
+        {
+            const double U = I / (Span * Rate);
+            Phase += (FMath::Lerp(From, To, U) * (1. + (Trill > 0. ? .05 * sin(Tau * Trill * U * Span) : 0.))) / Rate;
+            Add(int(Start * Rate) + I, Level * FMath::Square(sin(UE_DOUBLE_PI * U)) * (sin(Tau * Phase) + .12 * sin(2. * Tau * Phase)), Pan, 1.1);
+        }
+        Start += Span + Pick.FRandRange(.03f, .13f);
+    }
+}
+void Score::Step(double At, double Level, double Pan, bool Stone, int Seed)
+{
+    FRandomStream Pick(Seed + 5);
+    double Dull = 0., Crisp = 0., Grit = 0.;
+    const int Count = int(.32 * Rate);
+    for (int I = 0; I < Count; ++I)
+    {
+        const double T = double(I) / Rate, N = Pick.FRandRange(-1.f, 1.f);
+        Dull += .028 * (N - Dull);
+        Crisp += .42 * (N - Crisp);
+        // Leaves break in small bursts under the boot.
+        if (Pick.FRand() < (Stone ? .0004 : .0022))
+            Grit = Pick.FRandRange(.3f, 1.f);
+        Grit *= .994;
+        const double Heel = exp(-T * 42.), Toe = exp(-FMath::Square((T - .105) / .034));
+        Add(int(At * Rate) + I, Level * (4.2 * Dull * (Heel + .55 * Toe) + (N - Crisp) * (Stone ? .1 : .26) * Grit * (Heel * .6 + Toe) + (Stone ? .16 * (N - Crisp) * exp(-T * 160.) : 0.)), Pan, .16);
+    }
+}
+void Score::Crackle(double From, double Until, double Level, int Seed)
+{
+    FRandomStream Pick(Seed);
+    double Snap = 0., Body = 0., Pan = 0.;
+    for (int I = FMath::Max(0, int(From * Rate)); I < FMath::Min(Length, int(Until * Rate)); ++I)
+    {
+        const double T = double(I) / Rate, N = Pick.FRandRange(-1.f, 1.f);
+        const double Edge = FMath::Min(1., FMath::Min((T - From) / .4, (Until - T) / 2.4));
+        if (Pick.FRand() < 13. / Rate)
+        {
+            Snap = FMath::Pow(Pick.FRand(), 2.4f) * 1.2;
+            Pan = Pick.FRandRange(-.5f, .5f);
+        }
+        Snap *= .9972;
+        Body += .0065 * (N - Body);
+        Add(I, Edge * Level * (N * Snap * .5 + Body * 5.5 * (1. + .3 * sin(T * 7.))), Pan, .14);
+    }
+}
+
+void Score::Finish(TArray<int16> &Out)
+{
+    TArray<Bus> Mixes;
+    Mixes.SetNum(Hands);
+    ParallelFor(Hands, [&](int Hand) {
+        Clear(Mixes[Hand]);
+        TGuardValue<Bus *> Own(Desk, &Mixes[Hand]);
+        for (int I = Hand; I < Parts.Num(); I += Hands)
+            Parts[I]();
+    }, EParallelForFlags::Unbalanced);
+    Parts.Reset();
+    auto &[Dry, Wet] = Main;
+    for (const Bus &B : Mixes)
+        for (int S : {0, 1})
+            for (int I = 0; I < Length; ++I)
+            {
+                Dry[S][I] += B.Dry[S][I];
+                Wet[S][I] += B.Wet[S][I];
+            }
+    // Eight long echoes that feed each other, darker each time round.
+    static constexpr int Span[] = {1557, 2053, 2647, 3217, 3863, 4523, 5279, 6011};
+    TArray<float> Line[8];
+    int At[8] = {};
+    double Dull[8] = {};
+    for (int K = 0; K < 8; ++K)
+        Line[K].SetNumZeroed(Span[K]);
+    double Peak = .0001;
+    double Slow[2] = {};
+    for (int I = 0; I < Length; ++I)
+    {
+        double Heard[8], Sum = 0.;
+        for (int K = 0; K < 8; ++K)
+        {
+            Dull[K] += .42 * (Line[K][At[K]] - Dull[K]);
+            Heard[K] = Dull[K];
+            Sum += Heard[K];
+        }
+        for (int K = 0; K < 8; ++K)
+        {
+            Line[K][At[K]] = float((Heard[K] - Sum * .25) * .885 + Wet[K & 1][I] * .34);
+            At[K] = (At[K] + 1) % Span[K];
+        }
+        for (int S : {0, 1})
+        {
+            double Room = 0.;
+            for (int K = 0; K < 8; ++K)
+                Room += Heard[K] * (((K >> 1) + S * K) & 1 ? -1. : 1.);
+            double Value = Dry[S][I] + Room * .72;
+            Slow[S] += .0046 * (Value - Slow[S]);
+            Value -= Slow[S] * .8;
+            Dry[S][I] = float(Value);
+            Peak = FMath::Max(Peak, FMath::Abs(Value));
+        }
+    }
+    Out.SetNumUninitialized(Length * 2);
+    const double Gain = 1.5 / Peak;
+    for (int I = 0; I < Length; ++I)
+    {
+        const double Tail = FMath::Min(1., (Length - I) / (Rate * .9));
+        for (int S : {0, 1})
+            Out[I * 2 + S] = int16(FMath::Clamp(FMath::Tanh(Dry[S][I] * Gain) * .93 * Tail, -1., 1.) * 32000.);
+    }
+}
+} // namespace Cinema

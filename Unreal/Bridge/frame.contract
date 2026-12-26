@@ -219,6 +219,16 @@ level  int
 life  long
 maxHP  int
 maxLife  long
+moments  object
+moments.card  ""|"BlackMouth"|"Deep"|"FinalWeave"|"FirstAscension"|"FirstPrestige"|"Gateway"|"GrandDesign"|"Haven"|"HollowThrone"|"LastBoss"|"Leviathan"|"MirrorScar"|"RedFault"|"Stormbreaker"|"StormsEnd"|"ThreadWilds"|"Unraveling"|"WailingReach"|"WovenFrontier"
+moments.earned  list
+moments.earned[]  "BlackMouth"|"Deep"|"FinalWeave"|"FirstAscension"|"FirstPrestige"|"Gateway"|"GrandDesign"|"Haven"|"HollowThrone"|"LastBoss"|"Leviathan"|"MirrorScar"|"RedFault"|"Stormbreaker"|"StormsEnd"|"ThreadWilds"|"Unraveling"|"WailingReach"|"WovenFrontier"
+moments.told  list
+moments.told[]  [4]
+moments.told[][0]  int
+moments.told[][1]  "BlackMouth"|"Deep"|"FinalWeave"|"FirstAscension"|"FirstPrestige"|"Gateway"|"GrandDesign"|"Haven"|"HollowThrone"|"LastBoss"|"Leviathan"|"MirrorScar"|"RedFault"|"Stormbreaker"|"StormsEnd"|"ThreadWilds"|"Unraveling"|"WailingReach"|"WovenFrontier"
+moments.told[][2]  bool
+moments.told[][3]  bool
 next  string
 notice  string
 opponentThinking  bool

@@ -79,6 +79,8 @@ pub fn of(path: &str) -> Option<Vec<&'static str>> {
         "figure" | "panel.lobby.figure" | "panel.lobby.heroes[].figure" => &[&["female", "male"]],
         "fish.phase" => &[FISHING],
         "journal.era" => &[&["Expanse", "Fracture", "Loom"]],
+        "moments.card" => &[crate::moments::NAMES, NONE],
+        "moments.earned[]" | "moments.told[][1]" => &[crate::moments::NAMES],
         "panel.board.offers[].kind" | "receipt.kind" => &[TRIAL],
         "panel.board.motion" => &[&["Clear", "Fall", "Rise", "Swap"], NONE],
         "panel.board.outcome" => &[&["Draw", "Loss", "Win"], NONE],

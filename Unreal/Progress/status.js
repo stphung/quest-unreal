@@ -796,7 +796,8 @@ receiveQuestStatus({
       "name": "Haven",
       "summary": "Build rooms, decide which upgrades to take and store gear in the equipment Vault.",
       "evidence": "The run built 14 rooms, upgraded the Haven, forged Stormbreaker and opened the equipment Vault to choose which slots to keep through prestige.",
-      "media": "settlement"
+      "media": "settlement",
+      "issue": 33
     },
     {
       "id": "forge",
@@ -1077,6 +1078,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-25T20:59:12-08:00",
+      "The Haven is discovered in a cinematic",
+      "The hero walks out of a dark wood, lays a hand on a cold hearth and sees what could stand there. It plays live with the player’s own hero and gear, with music, can be skipped, and can be watched again from Journey. The fourteen buildings of the Haven were rebuilt for the scene and the map alike. Every 3D scene now also has real bounced light. Seen in live Unreal captures on an M4 Pro at 58 to 73 frames a second, with one dip to 55 on a first play. Not run on Windows.",
+      "haven",
+      "settlement"
+    ],
     [
       "2026-12-25T17:27:13-08:00",
       "Cloaks move like cloth",
@@ -1904,7 +1912,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T17:27:13-08:00",
+  "updated": "2026-12-25T20:59:12-08:00",
   "videos": [
     [
       "Quest-Departure-07",
