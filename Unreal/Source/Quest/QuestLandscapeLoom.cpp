@@ -222,7 +222,20 @@ struct Loom : Scene
                 {At(1.), .021 * Size, .021 * Size}},
                Gilt, 14, true, .041);
         M.Oval(P + Front * Size * .093, V(.061, .713, .133) * Size, Iron, 23, true);
-        M.Oval(P + Front * Size * .145, V(.038, .531, .081) * Size, Thread(Dye, .46), 21, true);
+        M.Oval(P + Front * Size * .145, V(.038, .531, .081) * Size, Thread(Dye, .46), 36, true);
+        // Silk wound around the bobbin. Let the turns catch the light in
+        // different places as the shuttle crosses the frame.
+        for (int I = -32; I <= 32; ++I)
+        {
+            const double T = I * .015, R = sqrt(1. - FMath::Square(T / .531));
+            V A = P + V(-.145, T, 0.) * Size;
+            M.Patch(2, 13, [&](int K, int J) -> Mesh::PatchSample {
+                const double Angle = (J - 6) * .24;
+                V N(-cos(Angle), 0., sin(Angle));
+                return {A + V(.041 * N.X * R, K * .011 + Angle * .004, .083 * N.Z * R) * Size,
+                        N, Thread(Dye, .33 + .21 * cos(I * 1.4))};
+            });
+        }
         for (int K = -6; K <= 6; ++K)
         {
             V A = P + V(-.177, .057 * K, 0.) * Size;
@@ -1322,6 +1335,27 @@ struct Loom : Scene
     }
 };
 } // namespace
+void LoomShuttle(Mesh &Part, uint32 Dye)
+{
+    Mesh Mist(false);
+    Loom Tool{{Part, Part, Part, Mist, 0, 0, FRandomStream(1)}};
+    Tool.Shuttle(Part, V::ZeroVector, 160., Dye);
+}
+
+void LoomWheel(Mesh &Part, uint32 Dye)
+{
+    Mesh Mist(false);
+    Loom Tool{{Part, Part, Part, Mist, 0, 0, FRandomStream(1)}};
+    Tool.Gear(V::ZeroVector, 211., 36, Dye, true);
+}
+
+void LoomSpindle(Mesh &Part, int Extractor)
+{
+    Mesh Mist(false);
+    Loom Tool{{Part, Part, Part, Mist, 0, 0, FRandomStream(17 + Extractor)}};
+    Tool.Spool(Part, V::ZeroVector, 72., 177., Extractors[Extractor]);
+}
+
 bool Weaving(Scene &Location)
 {
     Loom Atlas{Location};
