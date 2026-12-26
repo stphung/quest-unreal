@@ -201,10 +201,7 @@ def child_environment(home):
     for name, folder in (("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")):
         env[name] = env.get(name) or str(Path.home() / folder)
     env.update(**host.home(home), QUEST_DIR=str(home / "Quest"), QUEST_CLI_DIR=str(home / "Terminal"),
-               CARGO_TERM_COLOR="never")
-    # On Windows the editor leaves this program running in the temporary home, which then can't be removed.
-    # Unreal reads the first name on Windows and the second on a Mac.
-    env["UE-CmdLineArgs"] = env["UE_CmdLineArgs"] = "-notraceserver"
+               **host.apart(), CARGO_TERM_COLOR="never")
     return env
 
 
