@@ -662,7 +662,8 @@ struct Landed final : Film
             Light.Mirror = 0.;
             const double S = Ease(T, Yield, Calm);
             Cam.Eye = Aboard(400. - 34. * S, 325., 262. + Taller) + V(0., 0., Sway * .7);
-            Cam.Target = Aboard(98., -10., 156. + Taller);
+            // The deck throws the hero up when the haul begins.
+            Cam.Target = Aboard(98., -10., 156. + 30. * (1. - Ease(T, 18.7, 19.5)) + Taller);
             Cam.View = 52.;
             Cam.Stop = 7.;
             Jaw = .5 * (1. - Spent(T));
