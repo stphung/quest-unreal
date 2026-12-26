@@ -102,7 +102,7 @@ COMPUTED: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("TrialTour.cpp", "Field"): WRAPPER,
 }
 # Text that Unreal itself chooses, on the left of a comparison.
-OWN_WORDS = re.compile(r"ProbeMode|KeyName|Commands|GetFName|EnvironmentVariable|\bMesh$|\bDetail$|\bVerb$")
+OWN_WORDS = re.compile(r"ProbeMode|KeyName|Commands|GetFName|Mesh->GetName|EnvironmentVariable|\bMesh$|\bDetail$|\bVerb$")
 # Commands of the game's own menu. They never reach Rust.
 OWN_COMMAND = "Menu:"
 # The list that a click stands on, in C++ and in the Rust that moves there.

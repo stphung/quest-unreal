@@ -33,6 +33,9 @@ def sources(tools: Path, group=None) -> list[Path]:
     files = [tools / _SCRIPTS[g] for g in groups]
     if "Meadow" in groups:
         files += [tools / f"{part}.py" for part in ("figure", "rowan", "aspen", "meadow_beasts")]
+        # The bodies that the heroes wear, and what shapes them.
+        files += [tools / f"company/{part}.py" for part in ("__init__", "anatomy", "figure", "forge", "road")]
+        files.extend((tools / "company/physique").glob("*.py"))
     library = tools / "bestiary"
     if "Bestiary" in groups:
         files.extend(library.glob("*.py"))

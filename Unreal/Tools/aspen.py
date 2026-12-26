@@ -5,10 +5,11 @@ Her proportions come from a study of adult anime heroines in drawings, open
 fractions of chin to crown, so each row can be checked against the study.
 """
 from functools import lru_cache
-from math import acos, asin, atan2, copysign, cos, exp, pi, sin, sqrt, tau
+from math import acos, asin, atan2, cos, exp, pi, sin, sqrt, tau
 
 from mathutils import Vector as V, noise
 
+from company.road import wear
 from figure import *
 
 # ---------------------------------------------------------------- head
@@ -585,38 +586,22 @@ def pin(m):
 
 
 # ---------------------------------------------------------------- body
-# Shoulder, elbow and grip in the rest pose. True marks the sword arm.
-ARMS = {True: ((-1.6, -19.2, 181.5), (-1.6, -19.2, 142.), (39.9, -19.2, 142.)),
-        False: ((6.6, 17.6, 179.5), (29.9, 15.05, 141.5), (48., 8.1, 170.8))}
+# Shoulder, elbow and grip in the rest pose. True marks the sword arm. Her shoulders are as
+# far apart as those of her body in the company, at the size of a hero.
+ARMS = {True: ((-1.6, -13.6, 181.5), (-1.6, -13.6, 142.), (39.9, -13.6, 142.)),
+        False: ((6.6, 13.9, 179.5), (29.9, 11.35, 141.5), (48., 4.4, 170.8))}
 HIP, KNEE, ANKLE = 11., 12., 14.
 # How far the knee and ankle stand ahead of the hips. True leads.
 STANCE = {True: (32, 25), False: (-12, -30)}
-# The apex of the bust in centimeters. A full C to D cup at her height.
-BUST = 9.8
-TRUNK = ((104, .6, 19.2, 14.8), (110, .3, 20.9, 15.6), (116, .2, 21.3, 15.4), (123, .9, 20.4, 14.2),
-         (130, 1.9, 17.2, 11.9), (136, 2.4, 14.9, 10.7), (142, 2.5, 13.9, 10.6), (147.8, 2.2, 13.4, 10.6),
-         (153, 2.3, 14.0, 11.4), (159, 2.4, 15.4, 12.7), (165, 2.3, 17.0, 13.3), (171, 2.0, 18.0, 13.3),
-         (177, 1.7, 17.9, 12.7), (181.5, 1.5, 16.6, 11.2), (185, 1.7, 13.2, 9.2), (188, 2.4, 9.0, 7.6), (191, 3.6, 6.6, 6.2))
 
 
-def bust_ring(side, z):
-    """Zero at the fullest point of the nearer form and one around its edge."""
-    h, a = z-166.4, abs(side)-9.5
-    return sqrt((a/(8.9 if a > 0 else 9.3))**2+(h/(13.2 if h > 0 else 8.3))**2)
-
-
-def bust(side, z):
-    """A round, full form with a soft edge. Tailor.cpp has the same."""
-    t = 1-bust_ring(side, z)**2.3
-    return BUST*(.5*(t+sqrt(t*t+.02)))**.78
-
-
-def body(m):
-    """The figure under the removable gear, in rings about the rig."""
+def throat(m, shirt):
+    """The neck. Shirt, trousers and bare arms are cast by company/road.py. Inside the collar
+    of that shirt it goes straight down. The armor of a mercenary needs its wide foot."""
     neck = ((180, 1.4, 15.6, 10.9), (184, 2.2, 11.2, 9.0), (187.5, 3.2, 7.6, 7.2), (191, 4.8, 5.9, 6.0),
             (195, 6.6, 5.35, 5.7), (199, 8.2, 5.3, 5.8), (204, 9.8, 5.2, 5.6))
 
-    def throat(u, v):
+    def ring(u, v):
         z = lerp(180., 204., v)
         x, width, depth = through(neck, z)
         a = tau*(u-.5)
@@ -625,79 +610,27 @@ def body(m):
         tint = mix(rgb(FLUSH), rgb(FAIR), .50+.45*max(0., c)+.12*tendon)
         # The jaw casts one soft shadow on the throat.
         tint = mix(tint, rgb(0xd28a74), .80*smooth(191., 197.5, z)*(.55+.45*c))
-        return V((x+(depth+.20*tendon)*c, (width+.20*tendon)*sn, z)), tint
+        ahead, aside = (depth+.20*tendon)*c, (width+.20*tendon)*sn
+        if shirt:
+            ahead, aside = max(ahead, -6.2), max(-6., min(6., aside))
+        return V((x+ahead, aside, z)), tint
 
-    m.patch(46, 24, throat, SKIN, NECK, loop=True)
+    m.patch(46, 24, ring, SKIN, NECK, loop=True)
 
-    def tunic(u, v):
-        z = lerp(104., 191., v)
-        x, width, depth = through(TRUNK, z)
-        a = tau*(u-.5)
-        c, sn = cos(a), sin(a)
-        fold = .24*sin(.42*z+2.4*a+1.7*cos(3*a))+.16*cos(.7*z-3*a+.3*sin(9*a))
-        pleat = bell(z, 146, 7)*sin(7*a+.04*z)
-        seam = exp(-((abs(a)-1.23+.20*sin(.05*z))/.054)**2)
-        y = (width+.42*pleat+.40*fold)*sn
-        px = x+(depth+.42*pleat+.40*fold)*c
-        # A full bust, the same swell that Tailor.cpp gives the armour.
-        w, front = abs(y), smooth(.5, 9., px-x)
-        swell = bust(w, z)*front
-        ring = bust_ring(w, z)
-        form = max(0., c)**.5
-        full = swell/BUST
-        tint = mix(rgb(0x1d2f43), rgb(0x5b8090), .37+.16*c+.18*fold*(1-.6*full)+.09*pleat+.30*full*smooth(-7., 6., z-166.))
-        tint *= 1-.44*seam-.22*bell(z, 187, 5)-.42*bell(ring, 1.06, .20)*smooth(166., 160., z)*form
-        tint *= 1-.26*bell(w, 0, 2.)*bell(z, 166., 7.)*form
-        return V((px+swell, y+copysign(.10*swell*smooth(4., 13., w), y), z)), tint
 
-    m.patch(84, 86, tunic, CLOTH, TORSO, loop=True)
-
-    for s in (-1, 1):
-        right = s < 0
-        shoulder, elbow, grip = ARMS[right]
-        root = V(shoulder)
-        axis = (V(elbow)-root).normalized()
-        sleeve(m, root-axis*5.6, V(elbow)+axis*3.4,
-               ((0., 2.2, 2.4), (.12, 5.9, 6.2), (.24, 6.5, 6.7), (.46, 5.7, 5.8),
-                (.62, 5.2, 5.2), (.84, 4.8, 4.7), (.92, 4.5, 4.4), (1., 2.4, 2.2)),
-               ARM_R if right else ARM_L, CLOTH, 0x1a3145, 0x52778a, crease=.42)
-        sleeve(m, elbow, grip,
-               ((0., 4.4, 4.2), (.27, 4.9, 4.9), (.55, 4.2, 4.1), (.84, 3.0, 3.0), (1., 2.6, 2.6)),
-               ELBOW_R if right else ELBOW_L, HIDE, 0x44251f, 0x895336, 18, crease=.36)
-        sleeve(m, V(grip)-V((3, 0, 0)), V(grip)+V((3, 0, 0)),
-               ((0., 1.1, 1.1), (.29, 2.7, 2.7), (.72, 2.7, 2.7), (1., .8, .8)),
-               HAND_R if right else HAND_L, HIDE, 0x42201b, 0x865436, 9, crease=.36)
-
-        knee, ankle = STANCE[s > 0]
-        widths = ((11, 4.7, 4.5), (21, 5.2, 5.0), (30, 6.6, 6.4), (40, 7.7, 7.4), (47, 7.5, 7.2), (55, 6.9, 6.8),
-                  (62, 7.3, 7.1), (70, 8.4, 8.1), (84, 10.9, 10.4), (98, 12.3, 11.7), (108, 12.4, 11.8), (118, 11.2, 10.6), (127, 7., 7.))
-
-        def trousers(u, v):
-            a = tau*u
-            z = lerp(11., 127., v)
-            calf = clamp((62.-z)/49.)
-            thigh = clamp((116.-z)/54.)
-            x = knee*thigh+(ankle-knee)*calf
-            y = s*(HIP+(KNEE-HIP)*thigh+(ANKLE-KNEE)*calf)
-            w, h = through(widths, z)
-            c, sn = cos(a), sin(a)
-            kneecap = bell(z, 62., 5.6)*max(0., c)**3
-            hollow = bell(z, 64., 8.)*max(0., -c)**3
-            seam = bell(abs(a-pi), 1.61-.19*cos(.061*z), .087)
-            angle = .52*z + .8*s + .34*cos(4*a+.032*z)
-            pull = sin(angle+2.51*c)+.36*sin(1.49*angle+1.79*sn)
-            wrinkle = pull*(bell(z, 70., 8.) + .6*bell(z, 52., 6.) + .16)*(1.-.73*kneecap)
-            diagonal = .57*sin(4*a-.18*z)+.43*sin(8*a-.24*z)
-            contour = .45*kneecap-.45*hollow+.10*wrinkle+.07*diagonal-.10*seam
-            tint = mix(rgb(0x1c304b), rgb(0x526e7d),
-                       .35+.18*c+.13*wrinkle+.086*diagonal+.19*kneecap)
-            tint *= (1-.42*seam-.29*hollow)*(1-.35*smooth(85., 106., z))
-            return V((x+(w+contour)*c, y+(h+contour)*sn, z)), tint
-
-        m.patch(40, 61, trousers, CLOTH, REAR if right else LEAD, loop=True)
-        sleeve(m, (ankle-4.6, s*ANKLE, 8.6), (ankle+15, s*ANKLE, 5.4),
-               ((0., 1.8, 1.6), (.27, 3.6, 4.4), (.56, 2.9, 4.6), (.85, 1.9, 3.9), (1., 1.2, 2.7)),
-               SHOE_R if right else SHOE_L, HIDE, 0x2b1a19, 0x512c22, 13, crease=.4)
+# She is her body in the company at the size of a hero, so there are no tables of her outline
+# here as in rowan.py. Tailor.cpp cuts his armor down to her.
+FIGURE = dict(
+    yaw=6., neck=6., middle=.8, foot=(.95,.82,1.2), palm=1.3, bars={-1: 2.35, 1: 1.9},
+    pelvis=(135.,124.), ribs=(128.,140.), collar=(165.,183.,11.,22.), wrist=(-5.,3.), toe=(7.,14.),
+    guard=dict(SwordArm=(.41,.42,0.), Forearm=(-.15,.01,-.45), Grip=(-.94,.07,-.16),
+               GuardArm=(-.59,-.65,-.36), GuardForearm=(-.45,-.14,-.05), GuardGrip=(.34,-.06,-.55),
+               RearThigh=(.18,.08,0.), RearCalf=(-.28,-.09,.06), RearFoot=(0.,0.,0.),
+               LeadThigh=(.18,-.08,-.02), LeadCalf=(.06,.12,.01), LeadFoot=(0.,0.,0.)),
+    cloth=(((0x4a6b80,0x2f4a62), dict(rough=.92, mottle=.12, scale=.05, deep=0x0f1a2c)),
+           ((0x3c5872,0x28405c), dict(rough=.93, mottle=.12, scale=.05, deep=0x0d1628)),
+           ((0x6e4129,0x4a2a22), dict(rough=.70, mottle=.18, scale=.09, deep=0x1b0f16))),
+    skin=((0xf4b997,0xfac5a6), dict(rough=.58, mottle=.04, scale=.10, deep=0x9a4a3a)))
 
 
 def skeleton():
@@ -735,11 +668,13 @@ def skeleton():
     return bones
 
 
-def build(new_mesh):
+def build(new_mesh, body=True):
+    """The whole hero, or the head, hair and neck that the mercenaries borrow."""
     m = Sculpt('Aspen')
     portrait(m)
     hair(m)
-    body(m)
+    throat(m, shirt=body)
+    figure = wear(m, skeleton(), FIGURE) if body else None
     m.create(new_mesh)
 
     def weights(x, y, z, part, index):
@@ -759,35 +694,6 @@ def build(new_mesh):
             head = smooth(188., 199., z)
             chest = smooth(191., 183., z)
             return {'Chest': chest, 'Neck': 1-chest-head, 'Head': head}
-        if part in (HAND_R, HAND_L):
-            return {'Grip' if part == HAND_R else 'GuardGrip': 1.}
-        if part in (ARM_R, ARM_L):
-            right = part == ARM_R
-            clavicle = .47*smooth(171., 186., z)*smooth(27., 11., abs(y))
-            return {'ClavicleR' if right else 'ClavicleL': clavicle,
-                    'SwordArm' if right else 'GuardArm': 1.-clavicle}
-        if part in (ELBOW_R, ELBOW_L):
-            right = part == ELBOW_R
-            _, a, b = ARMS[right]
-            span = V(b)-V(a)
-            twist = smooth(.24, .91, (V((x, y, z))-V(a)).dot(span)/span.dot(span))
-            return {'Forearm' if right else 'GuardForearm': 1-twist,
-                    'ForearmTwistR' if right else 'ForearmTwistL': twist}
-        if part in (REAR, LEAD, SHOE_R, SHOE_L):
-            key = 'Rear' if part in (REAR, SHOE_R) else 'Lead'
-            if part in (SHOE_R, SHOE_L):
-                toe = smooth(7., 14., x-STANCE[part == SHOE_L][1])
-                return {key+'Toe': toe, key+'Foot': 1-toe}
-            hip = smooth(101., 126., z)
-            shin = smooth(75., 50., z)
-            ankle = smooth(24., 12., z)
-            return {'Pelvis': hip, key+'Thigh': 1-hip-shin, key+'Calf': shin-ankle, key+'Foot': ankle}
-        # The skirt follows the hips and the belt follows the ribs. Bend the
-        # cloth between them, where both cover it.
-        pelvis = smooth(135., 124., z)
-        ribs = smooth(128., 140., z)
-        shoulder = .32*smooth(165., 183., z)*smooth(11., 22., abs(y))
-        return {'Pelvis': pelvis, 'Spine': 1.-pelvis-ribs, 'Chest': ribs-shoulder,
-                'ClavicleR' if y < 0 else 'ClavicleL': shoulder}
+        return figure.bend(index)
 
-    return skeleton(), weights, FINISHES
+    return figure.joints(skeleton()) if body else skeleton(), weights, FINISHES

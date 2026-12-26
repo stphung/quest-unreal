@@ -2,6 +2,8 @@
 #if !UE_BUILD_SHIPPING
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Physique.h"
+#include "Rendering/SkeletalMeshRenderData.h"
 #include "RowanMotion.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -73,6 +75,14 @@ bool Audit(UPoseableMeshComponent *Rig)
     // check_bindings.py compares these joints to the original Blender files.
     FString Rest = TEXT("mesh\tbone\tparent\tx\ty\tz\n");
     auto Reference = [&](const USkeletalMesh *Mesh) {
+        // Dress hides the bare hands of a hero under gloves. They are the only part that is drawn on its own.
+        const bool Hero = Mesh->GetName() == TEXT("Rowan") || Mesh->GetName() == TEXT("Aspen");
+        const int32 Drawn = Mesh->GetResourceForRendering()->LODRenderData[0].RenderSections.Num();
+        if (Drawn != (Hero ? Meadow::BareHands + 1 : 1))
+        {
+            UE_LOG(LogTemp, Error, TEXT("%s is drawn in %d sections"), *Mesh->GetName(), Drawn);
+            ++Errors;
+        }
         const FReferenceSkeleton &Ref = Mesh->GetRefSkeleton();
         TArray<FTransform> Space = Ref.GetRefBonePose();
         for (int32 I = 0; I < Space.Num(); ++I)

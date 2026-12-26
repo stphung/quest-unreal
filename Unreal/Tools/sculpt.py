@@ -175,12 +175,20 @@ def traveler(name):
     collection(name)
     build = runpy.run_path(str(Path(__file__).with_name(name.lower()+'.py')))['build']
     bones, weights, finishes = build(mesh)
+    # Bare forearms and hands are a surface of their own. Meadow.cpp hides it under gloves.
+    body, = group.objects
+    region = body.data.attributes['part_index'].data
+    for title in ('Clothes', 'Hands'):
+        body.data.materials.append(bpy.data.materials.new(title))
+    body.data.polygons.foreach_set('material_index', [
+        int(region[p.vertices[0]].value in (HAND_R, HAND_L)) for p in body.data.polygons])
     rig, _ = bind(name, bones, weights, finishes)
     rig.name = name+' Rig'
     return rig
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from figure import HAND_L, HAND_R
 if not heroes_only:
     collection('Field Boar')
     boar_rig, boar_body = beast_rig('FieldBoar')

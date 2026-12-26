@@ -5,6 +5,7 @@ import ast
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
@@ -331,6 +332,8 @@ class SourceTests(unittest.TestCase):
         # Substitute a digest without changing the real working tree.
         for edited, expected in [
             ("rowan.py", {"Meadow", "Import Meadow"}),
+            ("hands.py", {"Meadow", "Import Meadow"}),
+            ("road.py", {"Meadow", "Import Meadow"}),
             ("finales.py", {"Bestiary", "Import Bestiary"}),
             ("Traveler.cpp", {"Armory", "Materials"}),
             ("sunbreak.cpp", {"Paint", "Materials"}),
@@ -356,6 +359,14 @@ class SourceTests(unittest.TestCase):
         self.assertIn("HEAD", shared)
         for hero in ("rowan.py", "aspen.py"):
             self.assertFalse(shared & set(names(hero)), hero)
+
+    def test_a_forearm_turns_in_the_game_as_it_was_sculpted(self):
+        # road.py makes the skin for a wrist that Tailor.cpp turns. Apart, they wring it.
+        body = (art.TOOLS / "company/road.py").read_text(encoding="utf-8")
+        game = (art.ROOT / "Source/Quest/Tailor.cpp").read_text(encoding="utf-8")
+        ease = re.search(r"^EASE = \{NEAR: (\S+), FAR: (\S+)\}\nSHARE = (\S+)$", body, re.M)
+        turn = re.search(r"Ease = Right \? (\S+) : (\S+), Share = (\S+);", game)
+        self.assertEqual([float(n) for n in ease.groups()], [float(n) for n in turn.groups()])
 
     def test_maps_build_twice_from_cpp(self):
         with TemporaryDirectory() as temp:

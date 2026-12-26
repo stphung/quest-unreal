@@ -75,7 +75,7 @@ The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generator
 
 | What you want to edit | Source | Local result |
 | --- | --- | --- |
-| Both heroes, boar, hare | [sculpt.py](Tools/sculpt.py), [rowan.py](Tools/rowan.py), [aspen.py](Tools/aspen.py), their shared [figure.py](Tools/figure.py), [meadow_beasts.py](Tools/meadow_beasts.py) | Meadow.blend and four FBX files |
+| Both heroes, boar, hare | [sculpt.py](Tools/sculpt.py), [rowan.py](Tools/rowan.py), [aspen.py](Tools/aspen.py), their shared [figure.py](Tools/figure.py), their [two bodies](Tools/company/physique) as [road.py](Tools/company/road.py) fits them to the overworld, [meadow_beasts.py](Tools/meadow_beasts.py) | Meadow.blend and four FBX files |
 | Other encounter models | [bestiary.py](Tools/bestiary.py) and [its sculpting modules](Tools/bestiary) | Bestiary.blend and 280 FBX files |
 | Story creature | [storm_leviathan.py](Tools/storm_leviathan.py) and shared sculpting modules | StormLeviathan.blend and one FBX file |
 | Wearable gear and held weapons | [Traveler.cpp](Source/Quest/Traveler.cpp), its fit on the female hero in [Tailor.cpp](Source/Quest/Tailor.cpp), [Armory.h](Source/Quest/Armory.h), [equipment_atlas.py](Tools/equipment_atlas.py) | Game geometry and 33 inventory portraits on one sheet |
