@@ -186,6 +186,16 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const FVector Direction = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
     const auto OffGrip = Spear ? FVector::CrossProduct(Support - Grip, Direction).Size()
                         : Long ? FVector::Distance(Support, Grip - Direction * 28) : 0.;
+    // The trace and the guide hand both use the nominal shaft axis.
+    // A fit that scales the cant as well as the grip can fool both.
+    if (Spear && Frame == 0)
+    {
+        double Distance = MAX_dbl;
+        if (const auto *Section = Sword->GetProcMeshSection(0))
+            for (const auto &Vertex : Section->ProcVertexBuffer)
+                Distance = FMath::Min(Distance, FVector::Distance(FVector(Vertex.Position), Local));
+        UE_LOG(LogTemp, Display, TEXT("Quest spear point %s %.4f"), *Name, Distance);
+    }
     if (Hammer && Gesture.Move == Rowan::Stroke::Rise && HitTime <= ContactTime)
     {
         // Separate the projected head from the lead sabaton along the

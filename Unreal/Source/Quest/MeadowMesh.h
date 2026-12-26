@@ -700,7 +700,7 @@ struct Traveler
     explicit Traveler(const Outfit &Gear);
 
   private:
-    void Fit(Figure Body);
+    void Fit(const Outfit &Gear);
 };
 void ContactPoints(Mesh &M, const Bestiary::Form &Shape, UPoseableMeshComponent *Rig);
 } // namespace Meadow
