@@ -37,13 +37,22 @@ struct Lens
     double View = 36., Focus = 0., Stop = 2.8, Roll = 0.;
 };
 
-// What the hero does. The distance walked drives the feet, so that a boot
-// never slides. One step here is a full cycle of both legs.
+// How far the fingers have gone to a pose, from zero to one. All at zero grips
+// what the hand holds, and hangs relaxed when it is empty.
+struct Fingers
+{
+    double Open = 0., Spread = 0., Point = 0., Pinch = 0., Cradle = 0., Fist = 0.;
+};
+
 struct Actor
 {
+    // The distance walked drives the feet. A step is one full cycle of both legs.
     static constexpr double StepLength = 124.;
     V Feet = V::ZeroVector;
     double Heading = 0.;           // Degrees. Zero faces +X.
+    double Dive = 0.;              // Tip the entire rig forward in flight.
+    V Lead = V::ZeroVector, Rear = V::ZeroVector; // Extra travel for each ankle in a stunt.
+    FQuat Facing() const { return FRotator(0., Heading - 90., Dive).Quaternion(); }
     double Walk = 0., Steps = 0.;  // How much of a walk, and how far into it.
     double Stow = 0.;              // One with the weapon on the back or belt.
     double Look = 0., Nod = 0.;    // Turn and tip of the head, in degrees.
@@ -54,8 +63,10 @@ struct Actor
     double Kneel = 0.;             // Down on the right knee at one.
     double Give = 0.;              // How far the weapon has gone from the right hand's side to this place.
     V Hilt = V::ZeroVector;
+    double Slide = 0.;            // Centimetres the hands have travelled up the shaft.
     FQuat Steel = FQuat::Identity; // The turn of the weapon there, in the scene.
     bool Bare = false;             // The weapon is no longer with the hero. Give still leads the empty hand.
+    Fingers Left, Right;           // The left hand and the hand that carries the weapon.
     // What the body does while it stays in its place. The feet keep theirs.
     V Sway = V::ZeroVector;        // The weight moved ahead, to the right and up.
     double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.

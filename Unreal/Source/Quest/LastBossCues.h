@@ -4,9 +4,10 @@
 
 namespace Cinema::OriginCues
 {
-constexpr double Parry = 2.9, Bind = 5.18, Skid = 5.97, BreakFree = 8.08;
-constexpr double Blow = 11.4, Release = 13.25, Rim = 15.05, Stone = 15.65, Knee = 16.25, Split = 16.88;
-constexpr double Rest = 26.5;
-constexpr double Snap(int I) { return Blow + .17 + .29 * I; }
+constexpr double Dodge = 5.8, Parry = 6.8, Duck = 7.8, Block = 9.5;
+constexpr double Catch[] = {11.37, 11.75, 12.07, 12.83, 13.22, 13.84};
+constexpr double Knee = 14.17, Pull = 19.38, Haul = 20.4, Stone = 20.7;
+constexpr double Leap = 24.2, Blow = 25.2, Release = 26., Mask = 28.04, Rim = 29.5;
+constexpr double Loose = 33.4, Rest = 36.;
 void ScoreFight(TArray<int16> &Out);
 } // namespace Cinema::OriginCues
