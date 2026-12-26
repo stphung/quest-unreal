@@ -621,4 +621,4 @@ All [G] except the shoulder plate and the direction of the first three rows, whi
 
 ## Limits of this study
 
-Nothing here was seen running in Unreal, because this computer has none. The elbow rule and `Held` were run in small scripts. Most measurements come from people of ordinary size without armor, often athletes, and often from few of them. A number marked [G] has no evidence behind it beyond reasoning, however exact it looks. For being dragged, being bound, kneeling in armor, and leaning into wind I found no measurements that could be used.
+The study was written without Unreal, so nothing here was seen in the running game. The elbow rule and `Held` were run in small scripts. Most measurements come from people of ordinary size without armor, often athletes, and often from few of them. A number marked [G] has no evidence behind it beyond reasoning, however exact it looks. For being dragged, being bound, kneeling in armor, and leaning into wind I found no measurements that could be used.
