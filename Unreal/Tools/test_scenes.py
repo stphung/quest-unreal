@@ -8,6 +8,13 @@ NAMED = re.compile(r"\bRowan\b(?!::)|\bAspen\b|\bFigure::")
 
 
 class SceneTests(unittest.TestCase):
+    def test_ascension_quills_keep_their_size(self):
+        scene = (SOURCE / "FirstAscension.cpp").read_text(encoding="utf-8")
+        # The caught feathers become the crest. Only move and turn them.
+        quill = r"\bLoose(?:\[\w+\])?->Set"
+        self.assertNotRegex(scene, quill + r"(?:World|Relative)(?:Transform|Scale3D)")
+        self.assertRegex(scene, quill + r"WorldLocationAndRotation\(")
+
     def test_no_scene_names_a_hero(self):
         scenes = {path.name: text for path in SOURCE.glob("*.cpp")
                   if re.search(r"#include \"(?:Cinema|Scenery|Score)\.h\"", text := path.read_text(encoding="utf-8"))

@@ -54,24 +54,47 @@ void Feather(Mesh &M, V Root, V End, V Front, double Half, double Bow, int Seed,
         for (int K = 0; K < 10; ++K)
             M.Stem(Spine(.09 * K), Spine(.09 * (K + 1)), Half * (.038 - .003 * K), Half * (.035 - .003 * K), Gilt, 5);
 }
-} // namespace
 
-// A small spray tucked behind each temple. Work on the finished, fitted
-// headpiece so a hood and a helmet can both keep their own silhouette.
-void AscensionCrest(Mesh &Headgear, const Meadow::Outfit &Gear)
+// The first pair are the two real props. Use this same socket and quill
+// for the loose feather, the fitted one and the crest worn on the road.
+V Temple(const Mesh &Headgear, const Meadow::Outfit &Gear)
 {
     const auto &Body = Meadow::Build(Gear.Body);
     const double Scale = Body.Reach;
-    V Base = Body.Skull + Up * (Body.Visor.Z - Body.Skull.Z);
+    const V Base = Body.Skull + Up * (Body.Visor.Z - Body.Skull.Z);
     double Width = FMath::Abs(Body.Iris.X) * 2.5;
     for (const V &P : Headgear.VerticesSince(0))
         if (FMath::Abs(P.Z - Base.Z) < 12. * Scale)
             Width = FMath::Max(Width, FMath::Abs(P.X));
+    return Base + East * (Width * .68) - Across * (5. * Scale);
+}
+
+FQuat QuillAngle(int S)
+{
+    const V Side = East * S;
+    const V Way = Side * (cos(.98) * 32.) + Up * (sin(.98) * 34.) - Across * 14.;
+    return FRotationMatrix::MakeFromZX(Way, Across + Side * .7).ToQuat();
+}
+
+constexpr double QuillLength = 36.2, QuillWidth = 5.1, QuillBow = 2.;
+
+void FirstQuill(Mesh &M, int S, double Scale, V Root, FQuat Angle)
+{
+    Feather(M, Root, Root + Angle.GetUpVector() * (QuillLength * Scale), Angle.GetForwardVector(),
+            QuillWidth * Scale, -S * QuillBow, 4, 1.9, true);
+}
+} // namespace
+
+void AscensionCrest(Mesh &Headgear, const Meadow::Outfit &Gear)
+{
+    const double Scale = Meadow::Build(Gear.Body).Reach;
+    const V Seat = Temple(Headgear, Gear);
     for (int S : {-1, 1})
     {
         const V Side = East * S;
-        const V Root = Base + Side * (Width * .68) - Across * (5. * Scale);
-        for (int I = 0; I < Gear.Ascension; ++I)
+        const V Root = Seat * V(S, 1., 1.);
+        FirstQuill(Headgear, S, Scale, Root, QuillAngle(S));
+        for (int I = 1; I < Gear.Ascension; ++I)
         {
             // Overlapping rows, like the primaries and coverts in flight.
             const double Row = I / 5;
@@ -86,12 +109,23 @@ void AscensionCrest(Mesh &Headgear, const Meadow::Outfit &Gear)
 
 namespace
 {
-constexpr double Touch = 4.6, Heart = 6.55, Unfurl = 7.65, Leap = 10.1, Peak = 12.15, Fall = 14.45, Land = 16.5, Rest = 19.8;
+constexpr double Touch = 4.6, Pin = 6.98, Ignite = 7.69, Heart = 8.59, Unfurl = 9.35;
+constexpr double Leap = 11.8, Peak = 13.85, Fall = 16.15, Land = 18.2, Rest = 26.;
+
+const V LakeFeather(70., -48., 9.), Window(577., -3790., 148.);
+const V Moon = Round(4.82) * 32000. + Up * 7570.;
 
 struct Wing
 {
-    Mesh Plumes{false};
-    UProceduralMeshComponent *Part = nullptr;
+    // Single outer primaries, then small overlapping groups of coverts.
+    struct Fan
+    {
+        Mesh Plumes{false};
+        UProceduralMeshComponent *Part = nullptr;
+        double Break = 0.;
+        TArray<V> Beads;
+    };
+    TArray<Fan> Fans;
     int Side = 0, Bank = 0;
 
     // Long fingers at the ends, a shorter fan by the body and three
@@ -103,6 +137,7 @@ struct Wing
         const V Y = Across * Sign;
         if (Row >= 4)
         {
+            Mesh &Plumes = Fans.AddDefaulted_GetRef().Plumes;
             // Each purchase adds another gold primary to the high fan.
             // Only the last ascent has a third, downward-sweeping pair.
             const bool High = Row == 4;
@@ -119,6 +154,7 @@ struct Wing
             return;
         }
         const int Count = Row == 0 ? 16 : 12 + Row * 6;
+        Fans.SetNum(Rank == 1 ? (Row ? 5 : Count) : 1);
         for (int I = 0; I < Count; ++I)
         {
             const double U = double(I) / (Count - 1), A = U * 2.14 - .79;
@@ -129,7 +165,18 @@ struct Wing
             const double Shorten = Row == 0 ? 1. : Row == 1 ? .7 : Row == 2 ? .47 : .27;
             const V Start = Root + East * (Row * 13. + U * 6.) + Up * (5. * Row);
             const V End = Start + (Last - Root) * Shorten + Up * ((Row ? 5. : 0.) * J);
-            Feather(Plumes, Start, End, East, (Row == 0 ? 25. : Row == 1 ? 17. : Row == 2 ? 12. : 9.) * (1. + .08 * J),
+            Fan &Group = Fans[I * Fans.Num() / Count];
+            if (Rank == 1)
+            {
+                Group.Break = Land + .51 + .17 * Row + .51 * (1. - U) + .036 * Sign;
+                const int Beads = Row ? 4 : 19;
+                for (int K = 0; K < Beads; ++K)
+                {
+                    const double Along = (K + .6) / Beads;
+                    Group.Beads.Add(FMath::Lerp(Start, End, Along) + V(9. * sin(K * 3.7), J * 11., 7. * cos(K * 1.3)));
+                }
+            }
+            Feather(Group.Plumes, Start, End, East, (Row == 0 ? 25. : Row == 1 ? 17. : Row == 2 ? 12. : 9.) * (1. + .08 * J),
                     Sign * ((Row ? -11. : -32.) + 8. * cos(A)), I + 23 * Row, Row ? .93 : 1.3, Row < 2);
         }
     }
@@ -141,11 +188,14 @@ struct Ascension final : Film
     Meadow::Outfit Worn, Before;
     int Level = 1;
     FString TitleText;
-    Mesh Sky{false}, Shore{false}, Lake{false}, Stars{false}, Reeds{false}, Quill{false};
+    Mesh Sky{false}, Shore{false}, Lake{false}, Stars{false}, Reeds{false};
+    Mesh Quills[2] = {Mesh(false), Mesh(false)};
+    V Seat = V::ZeroVector, Root = V::ZeroVector, Sight = V::ForwardVector;
+    double Picture = 0.;
     Wing Wings[12];
     int WingParts() const { return Last() ? 12 : Short ? 10 : 8; }
     double Doublings = 0.;
-    UProceduralMeshComponent *Loose = nullptr, *Drops = nullptr, *Spray = nullptr, *Lines = nullptr;
+    UProceduralMeshComponent *Loose[2] = {}, *FirstPair[2] = {}, *Gleam = nullptr, *Drops = nullptr, *Spray = nullptr, *Lines = nullptr;
     UMaterialInstanceDynamic *Light = nullptr;
     UPointLightComponent *Seed = nullptr, *Pinions[2] = {};
 
@@ -153,13 +203,13 @@ struct Ascension final : Film
     bool Passing() const override { return Short; }
     bool Last() const { return Short && Level == 10; }
     double Length() const override { return !Short ? Rest : Last() ? 9.4 : 4.6; }
-    double TitleAt() const override { return !Short ? Land + .53 : Last() ? 7.15 : 2.95; }
+    double TitleAt() const override { return !Short ? Land + .6 : Last() ? 7.15 : 2.95; }
     const TCHAR *Title() const override { return *TitleText; }
     TConstArrayView<Caption> Captions() const override
     {
         static constexpr Caption LinesOfText[] = {
-            {2.25, 5.65, TEXT("You have walked this road before.")},
-            {11.35, 15.05, TEXT("This time, you rise.")}
+            {2.3, 5.7, TEXT("You have walked this road before.")},
+            {13.1, 16.8, TEXT("This time, you rise.")}
         };
         return Short ? TConstArrayView<Caption>() : TConstArrayView<Caption>(LinesOfText);
     }
@@ -180,7 +230,8 @@ struct Ascension final : Film
     void Horizon()
     {
         Highland::Hour Night;
-        Night.Sun = {27900.f, -24200.f, 15700.f};
+        Night.Sun = Short ? Highland::Point{27900.f, -24200.f, 15700.f}
+                          : Highland::Point{float(Moon.X), float(Moon.Y), float(Moon.Z)};
         Night.Glare = {.62f, .82f, 1.24f};
         Night.Shade = {.07f, .085f, .21f};
         Night.High = Daylight(0x080d32, .6f);
@@ -213,6 +264,34 @@ struct Ascension final : Film
             Mountains(Sky, Ridge, Night, .72);
         }
 
+        if (!Short)
+        {
+            // The edge is bright, the seas on the face of the moon
+            // colder and faintly flecked. Leave room for the title below.
+            const V Face = -Moon.GetSafeNormal(), West = (Face ^ Up).GetSafeNormal(), High = West ^ Face;
+            Sky.Patch(97, 33, [&](int I, int J) -> Mesh::PatchSample {
+                const double R = J / 32., A = Tau * I / 96., X = R * cos(A), Y = R * sin(A);
+                const double Sea = Highland::Broken(2.7 * X, 2.7 * Y, 31, 5);
+                const double White = .84 * Ease(Sea, .32, .7) + .34 * Ease(R, .68, 1.);
+                return {Moon + (West * X + High * Y) * 1290., Face,
+                        Blend(Finish(0x849bb7, 1., 0., .86), Finish(0xe6faff, 1., 0., 1.87), White)};
+            });
+            Stars.Glow(Moon + Face * 10., West * 4900., High * 4900., Finish(0x8bbeff, 1., 0., .28));
+            Stars.Glow(Window, East * 112., Up * 109., Finish(0xff9037, 1., 0., .87));
+            // The storm is still beyond the hills. Only its upper
+            // billows break the skyline, beside the red hairline.
+            for (int I = 0; I < 4; ++I)
+                Meadow::Terra::Cloudbank(Sky, V(-11200. + I * 210., -19400., 2580. + I * 711.),
+                                        3190. - I * 362., 2910., I * 2.17,
+                                        Finish(0x282842, 1., 0., .43), Finish(0xbbaad2, 1., 0., .64));
+            Stars.Glow(Round(5.25) * 22200. + Up * 3610., (Up ^ Round(5.25)) * 8100., Up * 2680., Finish(0xff8c56, 1., 0., .32));
+            for (int I = 0; I < 38; ++I)
+            {
+                const double A = 4.32 + .011 * I;
+                const V Place = Round(A) * 28000. + Up * (6670. + 216. * sin(I * .39) + 53. * I + 47. * sin(4.2 * I));
+                Stars.Glow(Place, (Up ^ Round(A)) * 601., Up * 52., Finish(0xec6347, 1., 0., .37));
+            }
+        }
         FRandomStream R(714);
         for (int I = 0; I < 4800; ++I)
         {
@@ -237,6 +316,50 @@ struct Ascension final : Film
             const Finish Deep(0x142742, .29, .72, .36), Pale(0x6b8ab1, .34, .6, .58);
             return {P, N, Blend(Deep, Pale, .15 * S + .47 * Wind + .3 * Far + (Rill - .5) * .43)};
         });
+        if (!Short)
+        {
+            // Five fingertips, a snow shelf and one window above the mist.
+            for (int I = 0; I < 5; ++I)
+            {
+                const double Height = 124. + 65. * sin(.8 * I);
+                const V Place(-655. + I * 96., -1230. - 80. * sin(I * 1.3), 0.);
+                Meadow::Terra::Outcrop(Shore, Place, V(51., 89., Height), Finish(0x31415a, .72, .21, .18), .38);
+            }
+            // Broken ribs of slate and a projecting cornice, with a few
+            // wind-cut pines for scale between the rock and the lamp.
+            const V Crag(1570., -4700., 0.);
+            const Finish Slate(0x394464, .83, .08, .36), Snow(0xb9d6f4, .86, .01, .66);
+            FRandomStream Ridge(972);
+            for (int I = 0; I < 25; ++I)
+            {
+                const double U = I / 24., H = 301. + 714. * sin(Pi * U) + 110. * sin(13. * U);
+                const V Face = Crag + V(84. * I - 803., Ridge.FRandRange(-230., 70.), 0.);
+                Meadow::Terra::Outcrop(Shore, Face, V(233., 350., H * 1.12), Slate.Shade(.57 + .51 * Ridge.FRand()));
+                Meadow::Terra::Outcrop(Shore, Face + Up * (H * .93) - East * 86.,
+                                       V(229., 309., 98. + 78. * sin(U * Pi)), Snow.Shade(.83 + .24 * Ridge.FRand()));
+                for (int J = 0; J < 3; ++J)
+                {
+                    const double Size = Ridge.FRandRange(61., 156.);
+                    const V Spur = Face + Across * (330. + 83. * J) + Up * (.59 * H * (1. - .44 * J));
+                    Meadow::Terra::Outcrop(Shore, Spur, V(Size, 142., H * .35), Slate.Shade(.81 + .42 * Ridge.FRand()));
+                    if (I % 3) Pine(Shore, Spur + Up * (.23 * H), Size * 1.5, 23 * J + I, .37, 10);
+                }
+            }
+            const Finish Wood(0x492f3a, .81, .05, .25);
+            const V Hut = Window - Across * 92.;
+            Shore.Block(Hut - Up * 47., V(114., 88., 106.), Wood);
+            Shore.Tri(Window + V(-114., -3., 57.), Window + V(114., -3., 57.), Window + Up * 151., Wood, Across);
+            for (int S : {-1, 1})
+            {
+                const V Eave = Hut + V(65. * S, 0., 101.);
+                Shore.Block(Eave, V(93., 125., 12.), Slate, FRotator(-38. * S, 0., 0.));
+                Shore.Block(Eave + Up * 13., V(93., 125., 4.), Snow, FRotator(-38. * S, 0., 0.));
+            }
+            Shore.Block(Hut + V(-52., -27., 131.), V(13., 14., 53.), Wood);
+            Shore.Block(Window, V(21., 4., 25.), Finish(0xffce6c, 1., 0., 3.1));
+            Shore.Block(Window + Across * 5., V(2., 2., 26.), Wood);
+            Shore.Block(Window + Across * 5., V(22., 2., 2.), Wood);
+        }
         FRandomStream Pick(857);
         for (int I = 0; I < 530; ++I)
         {
@@ -287,7 +410,7 @@ struct Ascension final : Film
     TArray<double> Steps;
     void Music()
     {
-        AscensionScore(Sound, Length() + (Short ? .18 : 3.26), Short ? Level : 0, BeatAt(), LandAt(), Steps);
+        AscensionScore(Sound, Length() + (Short ? .18 : 1.16), Short ? Level : 0, BeatAt(), LandAt(), Steps);
     }
     void Draft() override
     {
@@ -303,9 +426,16 @@ struct Ascension final : Film
             if (I == 0) Music();
             else if (I == 1) Horizon();
             else if (I == 2) Water();
-            else if (I == 3) Feather(Quill, -Up * 21., Up * 22., East, 6.3, 3., 4, 1.9, true);
+            else if (I == 3)
+            {
+                if (Short) return;
+                Seat = Temple(Meadow::Traveler(Before).Headgear, Before);
+                for (int J : {0, 1})
+                    FirstQuill(Quills[J], J ? -1 : 1, Meadow::Build(Worn.Body).Reach, V::ZeroVector, FQuat::Identity);
+            }
             else Wings[I - 4].Make(I % 2 ? 1 : -1, (I - 4) / 2, Level);
         }, EParallelForFlags::Unbalanced);
+        if (!Short) Rainfall();
     }
     void Raise(Set &Stage) override
     {
@@ -316,25 +446,41 @@ struct Ascension final : Film
         Stage.Put(Lake, Paint::Solid, false, Here);
         Stage.Put(Shore, Paint::Living, false, Here);
         Stage.Put(Reeds, Paint::Living, false, Here);
-        Loose = Stage.Put(Quill, Paint::Solid, false, Here);
         for (auto &W : MakeArrayView(Wings, WingParts()))
-            W.Part = Stage.Put(W.Plumes, Paint::Solid, false, Here);
+            for (auto &Group : W.Fans)
+                Group.Part = Stage.Put(Group.Plumes, Paint::Solid, false, Here);
         Mesh Empty(false);
+        if (!Short)
+        {
+            for (int I : {0, 1})
+            {
+                Loose[I] = Stage.Put(Quills[I], Paint::Solid, false, Here);
+                FirstPair[I] = Stage.Put(Quills[I], Paint::Solid, false, Here);
+            }
+            Gleam = Stage.Put(Empty, Paint::Glow, false, Here);
+            Seed = Stage.Lamp(V::ZeroVector, 290., FLinearColor(1.f, .59f, .23f), false);
+        }
         Drops = Stage.Put(Empty, Paint::Glow, false, Here);
         Spray = Stage.Put(Empty, Paint::Smoke, false, Here);
         Lines = Stage.Put(Empty, Paint::Trail, false, Here);
         Light = Stage.Skin(Lines);
         Light->SetScalarParameterValue(TEXT("Reach"), 1000.f);
         Light->SetScalarParameterValue(TEXT("Power"), .86f);
-        Seed = Stage.Lamp(V::ZeroVector, 290., FLinearColor(1.f, .59f, .23f), false);
         for (auto &Lamp : Pinions)
             Lamp = Stage.Lamp(V::ZeroVector, 660., FLinearColor(.24f, .83f, 1.f), false);
     }
 
-    static double Alight(double T)
+    double Alight(double T) const
     {
         // A push from the surface, a slow crest and a quickening fall.
         if (T <= Leap || T >= Land) return 0.;
+        if (!Short)
+        {
+            // The first kick only clears the water. The toes drag and
+            // the second stroke catches the weight just before it falls.
+            if (T < 13.04) return .121 * Swell(T, Leap, 12.48, 12.54, 13.04);
+            if (T < Fall) return Ease(T, 13.04, 14.86) - .085 * Ease(T, 14.86, Fall);
+        }
         if (T < Peak)
         {
             const double U = (T - Leap) / (Peak - Leap);
@@ -350,9 +496,10 @@ struct Ascension final : Film
     }
     // Each stroke starts at the shoulder. The outer rows follow it,
     // and the trailing leg finishes its kick after the breast rises.
-    static double Stroke(double T)
+    double Stroke(double T) const
     {
-        return Swell(T, 9.89, 10.79, 10.9, 12.36) + .59 * Swell(T, 12.53, 13.43, 13.57, 14.85);
+        if (!Short) return .67 * Swell(T, 11.59, 12.21, 12.34, 13.) + Swell(T, 13., 13.97, 14.07, 15.67);
+        return Swell(T, 11.59, 12.49, 12.6, 14.06) + .59 * Swell(T, 14.23, 15.13, 15.27, 16.55);
     }
     static V Handprint(const Meadow::Physique &Body)
     {
@@ -367,75 +514,100 @@ struct Ascension final : Film
         const double Gait = H.Walk * sin(Tau * H.Steps), Breath = sin(2.85 * T);
         const double Notice = Swell(T, .48, 1.68, 3.3, 4.94);
         const double Bend = Swell(T, 2.55, 3.95, 4.5, 5.65);
-        const double Take = Swell(T, 3.05, 4.58, 7.26, 8.15);
-        const double Pull = Ease(T, 4.94, 6.42);
-        const double Brace = Swell(T, 6.24, 7.32, 7.61, 8.73);
-        const double Spread = Swell(T, 7.5, 8.66, 9.18, 9.94);
-        const double Coil = Swell(T, 9., 9.9, 9.92, 10.26);
-        const double Open = Swell(T, 9.92, 10.95, 14.72, 16.8);
-        const double Hang = Swell(T, 10.48, 12.1, 13.3, 15.2);
-        const double Check = Swell(T, 14.3, 16.33, 16.49, 17.05);
-        const double Catch = Swell(T, 16.41, 16.82, 17.12, 18.17);
-        const double Plant = Swell(T, 16.12, 16.81, 17.16, 17.92);
+        const double Take = Swell(T, 3.05, 4.58, 8.46, 9.53);
+        const double Pull = Ease(T, 5.12, 6.1);
+        const double Reveal = Swell(T, 5.67, 6.64, 7.27, 8.07);
+        const double Flinch = Recoil(T - 7.98) + .7 * Recoil(T - Heart);
+        const double Brace = Swell(T, 8.01, 9.17, 9.31, 10.43);
+        const double Spread = Swell(T, 9.2, 10.36, 10.73, 11.64);
+        const double Coil = Swell(T, 10.73, 11.6, 11.62, 11.96);
+        const double Open = Swell(T, 11.62, 12.65, 16.42, 18.5);
+        const double Hang = Swell(T, 12.18, 13.8, 15., 16.9);
+        const double Check = Swell(T, 16., 18.03, 18.19, 18.75);
+        const double Catch = Swell(T, 18.11, 18.52, 18.82, 19.87);
+        const double Plant = Swell(T, 17.82, 18.51, 18.86, 19.62);
         const double Drive = Stroke(T), Kick = Stroke(T - .24);
-        const double ReachUp = Swell(T, 11.12, 12.28, 12.54, 13.57);
-        const double Tuck = Swell(T, 13.46, 14.84, 15.06, 16.32);
-        const double Rise = Ease(T, 17., 18.68);
-        const double Study = Swell(T, 3.62, 4.83, 5.36, 6.55);
-        const double Test = Short && !Last() ? 0. : Swell(T, 17.38, 18.64, 18.85, 20.18);
-        const double After = Recoil(T - 2.84) + Recoil(T - 7.89) + Recoil(T - 16.61);
-        H.Gear = T >= Leap ? &Worn : &Before;
+        const double ReachUp = Swell(T, 12.82, 13.98, 14.24, 15.27);
+        const double Tuck = Swell(T, 15.16, 16.54, 16.76, 18.02);
+        const double Rise = Ease(T, 18.7, 20.51);
+        const double Study = Swell(T, 3.62, 4.83, 5.36, 6.28);
+        const double Test = Short && !Last() ? 0. : Swell(T, 19.08, 20.45, 20.75, 22.64);
+        const double After = Recoil(T - 2.84) + Recoil(T - 9.59) + Recoil(T - 18.31);
+        // In the first film the two quills stay with the head themselves.
+        H.Gear = Short && T >= Leap ? &Worn : &Before;
         H.Stow = 1.;
         H.Airborne = Alight(T) * (Short ? 122. + 15. * Doublings * Doublings : 365.);
         if (Last())
-            H.Airborne += 8040. * Swell(T, 10.65, 12.67, 14.01, 15.94);
+            H.Airborne += 8040. * Swell(T, 12.35, 14.37, 15.71, 17.64);
         H.Feet.Z = H.Airborne;
-        const double Air = Swell(T, Leap, 10.61, 15.67, Land);
+        const double Air = Swell(T, Leap, 12.31, 17.37, Land);
         const double Leg = Air * (Body.LeadKnee.Z - Body.LeadAnkle.Z);
         H.Lead = {Leg * (.11 + .32 * Kick - .48 * ReachUp + .23 * Tuck),
                   Leg * (.24 + .75 * Kick + .58 * Tuck), Air * (21. + 23. * ReachUp + 12. * Tuck)};
         H.Rear = {Leg * (-.29 - .36 * Kick + .56 * ReachUp),
                   Leg * (.39 + .47 * ReachUp + .29 * Kick - .22 * Tuck), Air * (48. + 18. * Kick - 25. * Tuck)};
-        H.Kneel = Swell(T, 16.45, 16.8, 17.27, 18.19);
-        H.Gather = .53 * Ease(T, 2.5, 3.3) - .38 * Ease(T, 7.3, 8.5) + .21 * Rise;
-        H.Lean = 2. + 12. * Bend - 6. * Pull + 25. * Brace - 6. * Spread + 31. * Coil -
+        if (!Short)
+        {
+            const double Drag = Swell(T, Leap, 12.21, 13., 13.47);
+            H.Rear.Lift = FMath::Lerp(H.Rear.Lift, 4. - H.Airborne, Drag);
+            H.Rear.Pitch = FMath::Lerp(H.Rear.Pitch, 13., Drag);
+            H.Rear.Ahead -= 28. * Drag;
+            // Carry the weight between the two footfalls. Only subtract
+            // this shift from the ankles, never the opening walk.
+            const double Step = Ease(T, 20.66, 21.41), Settle = Ease(T, 21.4, 22.07);
+            const double Shift = 24. * Body.Reach * Ease(T, 20.76, 21.94);
+            H.Feet.X += Shift;
+            H.Lead.Ahead += 24. * Body.Reach * Step - Shift;
+            H.Lead.Lift += 12. * sin(Pi * Step);
+            H.Rear.Ahead += 24. * Body.Reach * Settle - Shift;
+            H.Rear.Lift += 7. * sin(Pi * Settle);
+        }
+        H.Kneel = Swell(T, 18.15, 18.5, 18.97, 19.89);
+        H.Gather = .53 * Ease(T, 2.5, 3.3) - .38 * Ease(T, 9., 10.2) + .21 * Rise;
+        H.Lean = 2. + 12. * Bend - 6. * Pull - 3. * Reveal - 9. * Flinch + 25. * Brace - 6. * Spread + 31. * Coil -
             8. * Open - 16. * Drive + 21. * ReachUp + 16. * Tuck + 7. * Check + 62. * Catch + 5. * After + 1.2 * Breath;
         H.Sway = V(9. * Bend + 11. * Brace + 12. * Coil + 15. * Drive - 12. * ReachUp + 13. * Catch + 3. * After,
                    2.1 * Gait - 6. * Bend + 4. * Brace - 5. * Coil + 11. * Hang - 8. * Kick + 6. * Catch + 1.7 * sin(T * 1.6),
                    -2. * Gait * Gait - 8. * Bend - 16. * Brace - 27. * Coil - (17. + 45. * (1. - Size.Reach)) * Catch -
                    3. * After + .71 * Breath + 19. * Kick - 14. * ReachUp - 11. * Tuck);
-        H.Twist = 7. * Gait + 14. * Bend - 17. * Take * Pull + 12. * Spread - 9. * Coil +
+        H.Twist = 7. * Gait + 14. * Bend - 9. * Take * Pull + 13. * Reveal + 12. * Spread - 9. * Coil +
             24. * Hang - 18. * Drive - 12. * Check - 17. * Catch - 6. * Rise + 2.8 * sin(1.9 * T);
         H.Bank = 3.2 * Gait - 6. * Bend + 5. * Brace + 11. * Hang - 10. * Kick + 14. * Catch + 1.4 * sin(T * 2.);
         H.Shrug = 2. * Gait + 1.4 * Breath + 4. * Take - 5. * Brace + 6. * Spread + 5. * Coil +
             2. * Open - 5. * Catch - 2. * Rise + 2. * After;
         H.Breath = .45 * Breath + .74 * Take - 1.2 * Brace + .9 * Spread - .84 * Coil + .83 * Open - Catch;
         H.Look = -21. * Notice - 12. * Bend - 6. * Take - 27. * Spread + 38. * Hang - 20. * Check +
-            21. * Test - 29. * Study + 4. * sin(1.4 * T);
-        H.Nod = 4. + 16. * Notice + 10. * Bend + 11. * Take * Pull + 18. * Brace - 14. * Spread +
-            16. * Coil - 23. * Swell(T, 9.67, 10.31, 13.78, 15.02) - 11. * Stroke(T + .26) + 12. * Hang +
+            21. * Test - 29. * Study + 16. * Reveal - 18. * Swell(T, 5.26, 5.92, 6.17, 6.84) + 4. * sin(1.4 * T);
+        H.Nod = 4. + 16. * Notice + 10. * Bend + 11. * Take * Pull - 19. * Reveal - 11. * Flinch + 18. * Brace - 14. * Spread +
+            16. * Coil - 23. * Swell(T, 11.37, 12.01, 15.48, 16.72) - 11. * Stroke(T + .26) + 12. * Hang +
             14. * Check + 23. * Catch - 10. * Rise + 23. * Test + 6. * Study + 2. * Breath;
         H.Tip = -6. * Take + 8. * Spread - 6. * Hang + 3. * sin(1.33 * T);
-        H.Lids = FMath::Max3(Swell(T, 6.15, 6.5, 7.73, 8.16), Swell(T, 9.58, 9.89, 10.26, 10.63),
-                              Swell(T, 16.46, 16.6, 17., 17.42));
+        H.Lids = FMath::Max3(Swell(T, 6.45, 6.84, 9.43, 9.86), Swell(T, 11.28, 11.59, 11.96, 12.33),
+                              Swell(T, 18.16, 18.3, 18.7, 19.12));
         H.Eyes = FVector2D(-.6 * Notice - .7 * Spread + .68 * Hang - .73 * Study + .6 * Test,
-                           -.7 * Notice + .62 * Open - .71 * Check - .49 * Study - .6 * Test);
+                           -.7 * Notice + .36 * Reveal + .62 * Open - .71 * Check - .49 * Study - .6 * Test);
 
         const V Pivot = H.Feet + H.Sway - Up * (50. * H.Kneel);
         const double Arm = Size.Reach;
         const V Left = V(Body.GuardArm.Y, -Body.GuardArm.X, Body.GuardArm.Z);
         const V Right = V(Body.SwordArm.Y, -Body.SwordArm.X, Body.SwordArm.Z);
-        const double Held = Swell(T, 5.68, 6.72, 7.47, 8.32);
+        const double Held = Swell(T, 5.38, 6.13, 6.25, 6.99);
         const double Push = Spread + Open + Check * (1. - Open);
-        H.Reach = FMath::Max(Take, Swell(T, 6.4, 7.6, 17., 18.65));
+        H.Reach = FMath::Max(Take, Swell(T, 6.23, 9.3, 18.7, 20.46));
         const V Offer = Left + V(54., -14., -23. + 17. * Ease(T, 3.4, 4.84)) * Arm;
-        const V Palm = FMath::Lerp(Offer, V(Body.Visor.Y + 8., -7., Body.Ribs.Z + 9.), Pull);
-        const double Float = Swell(T, 10.72, 11.93, 13.01, 14.68);
+        const V CloseIn(Body.Visor.Y + 14., -24., Body.Ribs.Z + 15.);
+        const V Palm = FMath::Lerp(Offer, CloseIn, Pull) + V(2., -20., 21.) * (Arm * Reveal);
+        const double Float = Swell(T, 12.42, 13.63, 14.71, 16.38);
         const V Wide(14. - 32. * Push + 31. * Float - 29. * Drive - 39. * Catch, -17. - 52. * Push - 38. * Catch,
                      -61. + 43. * Push + 24. * Spread + 19. * Check - 23. * Float + 36. * ReachUp - 29. * Kick + 51. * Catch);
-        H.Palm = Pivot + FMath::Lerp(Palm, Left + Wide * Arm, Ease(T, 7.34, 8.48));
-        H.Wrist = FRotator(-66. * Take + 29. * Held + 46. * Push, 17. * Take, 8. + 38. * Push);
-        H.Give = Swell(T, 4.97, 6.32, 20.55, 22.83);
+        H.Palm = Pivot + FMath::Lerp(Palm, Left + Wide * Arm, Ease(T, 8.47, 10.18));
+        H.Wrist = FRotator(-66. * Take + 17. * Held + 46. * Push + 26. * Reveal,
+                           17. * Take - 27. * Reveal, 8. + 38. * Push - 23. * Reveal);
+        H.Left.Cradle = Swell(T, 3.25, 4.34, Touch, 5.01);
+        H.Left.Pinch = Swell(T, Touch, 5.01, Pin, 7.35);
+        H.Left.Open = Swell(T, Pin, 7.35, 10.58, 11.61) + Swell(T, 11.71, 12.73, 17.05, 18.13);
+        H.Right.Open = Swell(T, 6.2, 6.67, 10.58, 11.61) + Swell(T, 11.71, 12.73, 18.86, 19.73);
+        H.Give = Swell(T, 4.97, 6.17, 25.27, 25.83);
         const V Other(15. - 23. * Push + 28. * Catch + 43. * Hang - 28. * Kick + 39. * Tuck,
                       13. + 55. * Push - 21. * Hang - 31. * Tuck,
                       -63. + 52. * Push + 8. * Spread + 47. * Hang - 38. * Kick + 22. * ReachUp - 36. * Tuck);
@@ -445,22 +617,28 @@ struct Ascension final : Film
         H.Hilt = FMath::Lerp(H.Hilt, H.Feet + Handprint(Body), Plant);
         H.Steel = FRotator(0., -90., 0.).Quaternion() *
             FRotator(51. * Held - 44. * Push + 52. * Test, -9. - 17. * Test, 16. * Push + 22. * Test).Quaternion();
-        if (!Short && T > 18.38)
+        if (!Short && T > 20.08)
         {
-            const double Follow = Ease(T, 18.38, 19.49), Reach = Ease(T, 19.22, 20.61);
-            const double Close = Ease(T, 21.05, 22.52), Dip = Swell(T, 20.61, 20.92, 20.95, 21.47);
-            H.Look -= 47. * Follow - 22. * Reach - 12. * Close + 6. * Follow * sin(5. * T);
-            H.Nod += -24. * Follow + 44. * Reach + 8. * Dip + 7. * Close;
-            H.Eyes = FVector2D(-.71 * Follow + .46 * Close, .84 * Follow - 1.48 * Reach);
-            H.Tip += 11. * Follow - 15. * Reach;
-            H.Twist += -19. * Follow + 26. * Reach - 15. * Close;
+            // The second feather finds the other hand. The shoulders
+            // dip under it. A nod as it settles, then the hand falls.
+            const double Follow = Ease(T, 20.08, 21.66), Reach = Ease(T, 21.27, 23.25);
+            const double Close = Ease(T, 23.87, 24.75), Dip = Swell(T, 23.25, 23.69, 23.73, 24.2);
+            const double Release = Ease(T, 25.03, 25.63);
+            H.Look += 36. * Follow - 17. * Reach - 19. * Close + 5. * Follow * sin(5. * T) * (1. - Close);
+            H.Nod += -24. * Follow + 44. * Reach + 8. * Dip - 18. * Close;
+            H.Eyes = FVector2D(.68 * (Follow - Close), .84 * Follow - 1.48 * Reach + .64 * Close);
+            H.Tip += -11. * Follow + 15. * Reach - 4. * Release;
+            H.Twist += 19. * Follow - 26. * Reach + 7. * Close;
             H.Lean += -5. * Follow + 11. * Reach + 3. * Dip - 8. * Close;
-            H.Sway.Y -= 8. * Follow - 9. * Close;
-            H.Lids = Swell(T, 21.94, 22.18, 22.42, 22.84);
-            H.Reach = FMath::Max(H.Reach, Reach);
-            const V Waiting = Left + V(48., -21., -14. - 12. * Dip) * Arm;
-            H.Palm = H.Feet + H.Sway + FMath::Lerp(Waiting, V(Body.Visor.Y + 11., -12., Body.Ribs.Z + 1.), Close);
-            H.Wrist = FRotator(-66. + 25. * Close, 17., 8. + 22. * Dip);
+            H.Sway.Y += 8. * (Follow - Close);
+            H.Lids = Swell(T, 24.45, 24.67, 24.93, 25.27);
+            const V Waiting = Right + V(48., 21., -14. - 12. * Dip) * Arm;
+            const V Raised(Body.Visor.Y + 11., 42., Body.Visor.Z - 12.);
+            H.Hilt = FMath::Lerp(H.Hilt, Pivot + FMath::Lerp(Waiting, Raised, Close), Reach * (1. - Release));
+            H.Steel = FQuat::Slerp(H.Steel, FRotator(48. - 18. * Close, -102., 7. - 22. * Dip).Quaternion(), Reach * (1. - Release));
+            H.Right.Cradle = Reach * (1. - Ease(T, 23.35, 24.));
+            H.Right.Pinch = Swell(T, 23.35, 24., 24.75, 24.98);
+            H.Right.Open = Swell(T, 24.75, 24.98, 25.34, 25.78);
         }
     }
 
@@ -480,47 +658,51 @@ struct Ascension final : Film
         {
             Out.Cut = 1;
             const double U = Ease(T, -.6, 3.7);
-            Cam = {V(40. + 129. * U, 648. - 69. * U, 212. - 131. * U), H.Feet + V(84., -24., Eye * .55),
-                   59., 703. - 120. * U, 4.};
+            Cam = {V(40. + 129. * U, 648. - 69. * U, 168. - 87. * U), H.Feet + V(84., -24., Eye * .74),
+                   74., 703. - 120. * U, 4.};
         }
-        else if (!Short && T < 6.58)
+        else if (!Short && T < 7.6)
         {
             Out.Cut = 2;
-            const double U = Ease(T, 3., 6.94);
-            Cam = {Mark + V(245. - 41. * U + 24. * Size.Broad, 104. - 74. * U, -25. + 35. * U),
-                   Mark + V(35. - 17. * U, -16. + 12. * U, -38. + 22. * U), 47., 0., 4.6};
+            const double U = Ease(T, 3., 6.64), Turn = Ease(T, 5.26, 7.92);
+            Cam = {Mark + V(245. - 32. * U + 32. * Size.Broad, 104. - 74. * U - 178. * Turn, -25. + 35. * U + 26. * Turn),
+                   Mark + V(35. - 11. * U, -16. - 2. * Turn, -38. + 21. * U + 21. * Turn + 9. * Swell(T, 5.81, 6.41, 6.83, 7.42)), 48., 0., 7.};
         }
-        else if (!Short && T < 8.19)
+        else if (!Short && T < 10.14)
         {
             Out.Cut = 3;
-            const double U = Ease(T, 6.23, 8.6);
-            Cam = {V(185. + 170. * U, 304. + 108. * U, 714. - 160. * U), V(9., 0., 84.), 49., 0., 7., -10. + 10. * U};
+            // Follow the light over the near shoulder. Let the lake
+            // enter the picture again as the two roots separate.
+            const double U = Ease(T, 7.71, 9.47), Lift = Ease(T, 8.5, 10.64);
+            const V Aim = H.Sway + FMath::Lerp(V(4., -19., Eye - 5.), V(-29., -15., Eye - 39.), U);
+            Cam = {Aim + Round(-1.79 - 1.27 * U) * (154. + 195. * Lift) + Up * (61. + 350. * Lift),
+                   Aim - Up * (55. * Lift), 50., 0., 8.};
         }
-        else if (T < 12.37 || (Short && !Last() && T < 16.32))
+        else if (T < (Short ? 14.07 : 14.83) || (Short && !Last() && T < 18.02))
         {
             Out.Cut = 4;
-            const double U = Ease(T, 7.7, 12.9);
+            const double U = Ease(T, 9.4, 14.6);
             const double A = FMath::Lerp(.44, -.1, U) + (Short ? .1 * sin(Level * 4.) : 0.);
             const double Distance = (998. + 382. * U) * (Short ? .87 + .043 * Doublings : 1.);
             const double Follow = FMath::Max(0., H.Airborne - 392.);
             Cam = {Round(A) * Distance + Up * (104. - 78. * U + Follow),
-                   H.Feet + Up * (Eye * .64 + 118. * Swell(T, 7.9, 9.65, 10.01, 10.93)
-                       - 45. * Swell(T, 10.1, 10.9, 11.15, 12.25) + 67. * Ease(T, 11.25, 12.5)), 57., 0., 8.};
+                   H.Feet + Up * (Eye * .64 + 118. * Swell(T, 9.6, 10.6, 11.71, 12.63)
+                       - 45. * Swell(T, 11.8, 12.6, 12.85, 13.95) + 67. * Ease(T, 12.95, 14.2)), 57., 0., 8.};
         }
         else if (Last() && T < Fall)
         {
             Out.Cut = 8;
-            const double U = Ease(T, 12.01, 14.81);
+            const double U = Ease(T, 13.71, 16.51);
             Cam = {Mark + Round(.49 - .93 * U) * (2090. - 296. * U) + Up * (301. - 441. * U),
                    H.Feet + Up * (.72 * Eye), 57., 0., 9.};
         }
         else if (T < Fall)
         {
             Out.Cut = 5;
-            const double U = Ease(T, 12., 14.87);
+            const double U = Ease(T, 13.7, 16.57);
             Cam = {Mark + V(176. + 71. * U, 158. - 101. * U, -14. + 59. * U), Mark + V(0., 8. - 19. * U, -7.), 49., 0., 3.8};
         }
-        else if (T < 16.32)
+        else if (T < 18.02)
         {
             Out.Cut = 6;
             const double U = Ease(T, Fall, Land);
@@ -534,12 +716,194 @@ struct Ascension final : Film
             // Meet the hand at water level. Rise with the face, leaving
             // space on the far side for the title and the returning quill.
             Out.Cut = 7;
-            const double Rise = Ease(T, 17.06, 18.65), Slide = Ease(T, 16., 20.75);
-            const double Approach = 1. - Ease(T, 16.49, 16.86);
+            const double Rise = Ease(T, 18.76, 20.46), Slide = Ease(T, 17.7, 23.45);
+            const double Approach = 1. - Ease(T, 18.19, 18.56);
+            const double Drift = Short ? 0. : Ease(T, 20.08, 24.24);
             Cam = {V(346. + 54. * Slide, 441. - 353. * Slide + 70. * Approach, 32. + 142. * Rise),
-                   H.Feet + V(23. - 35. * Rise, -92. * Slide, Eye * (.47 + .36 * Rise + .13 * Approach)),
-                   57. - 7. * Slide, 0., 6.};
+                   H.Feet + V(23. - 35. * Rise, -58. * Slide, Eye * (.47 + .41 * Rise + .13 * Approach) + 12. * Drift),
+                   57. - 7. * Slide - 3. * Drift, 0., 6.};
         }
+    }
+
+    void AtHead(const FTransform &Headgear, Actor &H) override
+    {
+        if (Short) return;
+        const double T = Picture, Size = Meadow::Build(Worn.Body).Reach;
+        const double Catch = Ease(T, 2.22, Touch), Lift = Ease(T, 5.81, Pin);
+        const double Return = Ease(T, 20.34, 23.35), Rock = sin(4. * Pi * Return) * (1. - Return);
+        const double LastLift = Ease(T, 24.06, 24.75);
+        // Reach to the fitted rim. Keep the feather at the rim while
+        // the hand opens and moves away. Never exchange or scale props.
+        auto Tuck = [&](int I, V &Hand, double Carry, double Place, double Leave, V Free, FRotator Spin) {
+            const int S = I ? -1 : 1;
+            const FQuat Pinned = Headgear.GetRotation() * QuillAngle(S);
+            const V Socket = Headgear.TransformPosition(Seat * V(S, 1., 1.));
+            const V FingersAt = Socket + Headgear.TransformVector(V(13. * S, 6., 1.) * Size);
+            const V Arc = V(8., -S * 13., 8.) * (Size * sin(Pi * Place));
+            const V InHand = Hand + V(1., 3. * S, 3.) * Size;
+            const V Where = FMath::Lerp(FMath::Lerp(Free, InHand, Carry), Socket, Place) + Arc;
+            Hand = FMath::Lerp(Hand, FingersAt, Place * (1. - Leave)) + Arc;
+            const FQuat Angle = FQuat::Slerp(Spin.Quaternion(), Pinned, Place);
+            Loose[I]->SetWorldLocationAndRotation(Where, Angle);
+            return Where - District;
+        };
+        const V Start = District + LakeFeather + V(14. * sin(Catch * Tau), -27. * sin(Pi * Catch), 15. * sin(Pi * Catch));
+        const V First = Tuck(0, H.Palm, Catch, Lift, Ease(T, 7.26, 7.97), Start,
+                             FRotator(-77. + 88. * Catch, 29. + 349. * Catch, 9. + 12. * sin(T * 3.) * Catch));
+        const V High = District + V(31. + (18. + 24. * Size) * Return, 61. + 23. * Ease(Return, .54, .85) - 29. * Rock,
+                                    Meadow::Build(Worn.Body).Visor.Z + 117. - Return * 142.);
+        const V Second = Tuck(1, H.Hilt, Ease(T, 22.21, 23.35), LastLift, Ease(T, 24.95, 25.41), High,
+                              FRotator(11. + 27. * Rock, -18. - 360. * Return, -6. - 63. * Rock));
+        Loose[1]->SetVisibility(T > 20.2);
+
+        const V Back = Root + V(9., 0., 16.) * Size;
+        auto Bud = [&](int S) { return Back + Across * (S * 19. * Size); };
+        for (int I : {0, 1})
+        {
+            const int S = I ? 1 : -1;
+            const double Rise = Ease(T, 9.19 + .065 * I, 9.67 + .065 * I);
+            // Slide out of the mantle at full size, root first hidden
+            // under the cloth. Fold back into the wing on the landing.
+            const double Free = Rise * (1. - Ease(T, 18.15, 18.97));
+            const FQuat Fan = FRotator(65. - 37. * Free, 0., S * 52. * Free).Quaternion();
+            FirstPair[I]->SetWorldLocationAndRotation(District + Bud(S) - Fan.GetUpVector() * ((1. - Free) * QuillLength * Size), Fan);
+            FirstPair[I]->SetVisibility(Free > 0.);
+        }
+
+        Mesh Glow(false);
+        const V Wide = (Up ^ Sight).GetSafeNormal(), Tall = Sight ^ Wide;
+        auto LightAt = [&](V P, double R, uint32 Color, double Power) {
+            Glow.Glow(P, Wide * R, Tall * R, Finish(Color, 1., 0., Power));
+        };
+        const FQuat Turn = Loose[0]->GetComponentQuat();
+        auto Quill = [&](double U) {
+            return First + Turn.RotateVector((Up * (QuillLength * U) + V(.64 * QuillWidth, QuillBow, 0.) * sin(Pi * U)) * Size);
+        };
+        const double Gold = Swell(T, Touch, 5.32, Ignite, 8.08);
+        if (Gold > 0.)
+            for (int I = 1; I < 24; ++I)
+                LightAt(Quill(I / 24.) - Sight, 6., 0xffb342, Gold * .165);
+        V Source = Quill(.54);
+        double Power = (.14 + .38 * Catch) * (1. - .74 * Lift);
+        if (T >= Ignite && T < 10.51)
+        {
+            // One travelling pulse follows the actual quill to its
+            // socket, rounds the ear and forks at the base of the neck.
+            const V Ear = First + Headgear.TransformVector(V(18., -23., -10.) * Size);
+            const V Nape = Root + V(16., -14., 35.) * Size;
+            auto Path = [&](double U, int S) {
+                if (U <= 1.) return Quill(1. - U);
+                if (U < 2.)
+                {
+                    const double D = U - 1.;
+                    return FMath::Lerp(FMath::Lerp(First, Ear, D), FMath::Lerp(Ear, Nape, D), D);
+                }
+                const double D = U - 2.;
+                return FMath::Lerp(Nape, Bud(S), D) + V(-5., 7. * S, 4.) * (Size * sin(Pi * D));
+            };
+            const double Front = Ease(T, Ignite, 8.06) + Ease(T, 8.03, Heart) + Ease(T, Heart, 9.44);
+            const double Pulse = Swell(T, Ignite, 7.8, 9.61, 10.51);
+            Source = Path(Front, -1);
+            Power = 1.04 * Pulse + .21 * (1. - Ease(T, Ignite, 7.89));
+            for (int J = 0; J <= 64; ++J)
+            {
+                const double U = Front - .016 * J;
+                if (U < 0.) break;
+                const double Heat = Pulse * FMath::Square(1. - J / 65.);
+                for (int S : {-1, 1})
+                {
+                    if (S > 0 && U <= 2.) continue;
+                    const V P = Path(U, S);
+                    LightAt(P, 3.7, 0xffefaa, Heat * .68);
+                    LightAt(P, 12., 0xffab43, Heat * .041);
+                    if (!J) LightAt(P, 33., 0xffc568, Pulse * .35);
+                }
+            }
+        }
+        else if (T >= 10.51)
+        {
+            Source = Second + Loose[1]->GetUpVector() * (17. * Size);
+            Power = Ease(T, 20.34, 21.16) * (.49 + .41 * Return + .42 * Swell(T, 23.05, 23.35, 23.43, 24.08)
+                                            - .9 * Ease(T, 24.75, 25.44));
+        }
+        Gleam->SetVisibility(Power > .001);
+        if (Power > .001)
+        {
+            LightAt(Source, 19., 0xffcb66, Power * .22);
+            LightAt(Source, 48., 0xffac42, Power * .076);
+            Glow.Apply(Gleam, Gleam->GetMaterial(0));
+        }
+        Seed->SetWorldLocation(District + Source);
+        Seed->SetIntensity(224. * Power);
+    }
+
+    V Shoulder(const Actor &H) const
+    {
+        const auto &Body = Meadow::Build(Worn.Body);
+        return H.Feet + H.Sway + V(Body.Cape.Y - 42. * Body.Reach + 49. * H.Kneel, 0.,
+                                    Body.Cape.Z - 34. * Body.Reach - 70. * H.Kneel);
+    }
+
+    FTransform SpreadWing(double T, const Wing &W, V Back) const
+    {
+        const auto &Body = Meadow::Build(Worn.Body);
+        const double S = W.Side;
+        const double D = T - (3 - FMath::Min(W.Bank, 3)) * .061 - S * .054 * Swell(T, Unfurl, 11.03, 17.99, 19.54);
+        const double Open = Swell(D, Unfurl, 10.83, 17.84, 19.45);
+        const double Beat = Stroke(D);
+        const double Brake = Swell(D, 15.97, 17.44, 17.83, 18.63);
+        const double Lift = Swell(D, 10.74, 11.57, 11.58, 12.28);
+        const double Roll = 8. * S * Swell(D, 12.83, 14.2, 14.77, 16.69);
+        const double Fan = Swell(D, 11.86, 13.61, 16.07, 17.82);
+        double Pitch = 26. * Lift - 42. * Beat + 17. * Brake + 5. * sin(D * 2.3 + S * .36) + Roll;
+        double Fold = 68. * (1. - Open) + 9. * Beat + 6. * sin(D * 1.45);
+        double Scale = Short ? Open * (.65 + .09 * Doublings) : Ease(D, Unfurl, 10.83);
+        V Joint = Back + Across * (S * Body.GuardArm.X * .58);
+        if (!Short)
+        {
+            const double Close = Ease(D, Land, 19.24);
+            Fold = FMath::Lerp(Fold, 79., Close);
+            Pitch = FMath::Lerp(Pitch, -21., Close);
+        }
+        if (W.Bank >= 4)
+        {
+            const bool Upper = W.Bank == 4;
+            Pitch = .46 * Pitch + (Upper ? 23. + 19. * Fan : -36. - 28. * Fan);
+            Fold += 11. + 6. * sin(3. * T);
+            Joint -= East * 39.;
+            Scale *= Upper ? .77 + .22 * Fan : .88 * Fan;
+        }
+        const FQuat Turn = FQuat(Up, S * FMath::DegreesToRadians(Fold)) * FQuat(East, S * FMath::DegreesToRadians(Pitch));
+        return FTransform(Turn, Joint, V(Scale));
+    }
+
+    struct Bead
+    {
+        double Start, Flight;
+        V Origin, Speed;
+    };
+    TArray<Bead> Rain;
+
+    // Bake each release from the actual position of the folding wing.
+    // A held frame or a missed frame then has exactly the same rain.
+    void Rainfall()
+    {
+        FRandomStream R(481);
+        for (const auto &W : MakeArrayView(Wings, WingParts()))
+            for (const auto &Group : W.Fans)
+            {
+                Actor H;
+                Move(Group.Break, H);
+                const FTransform At = SpreadWing(Group.Break, W, Shoulder(H));
+                for (V P : Group.Beads)
+                {
+                    const V From = At.TransformPosition(P);
+                    if (From.Z < 0.) continue;
+                    const V Speed(R.FRandRange(-42., 38.), W.Side * R.FRandRange(21., 103.), R.FRandRange(0., 105.));
+                    const double Flight = (Speed.Z + FMath::Sqrt(Speed.Z * Speed.Z + 1960. * From.Z)) / 980.;
+                    Rain.Add(Bead{Group.Break, Flight, From, Speed});
+                }
+            }
     }
 
     void Effects(double T, const Shot &Out)
@@ -553,70 +917,34 @@ struct Ascension final : Film
             if (Bright > .002 && ((P - Out.Camera.Eye) | View) > 24.)
                 Glow.Glow(P, Wide * R, High * R, Finish(Color, 1., 0., Bright));
         };
-        const double Catch = Ease(T, 2.22, Touch), Draw = Ease(T, Touch, Heart);
-        const V Start(70., -48., 9.);
-        // Seat the quill between the thumb and curled fingers. The wrist
-        // rolls in as the hand travels to the chest.
-        const V Grip = H.Palm + Across * (7. * Body.Reach * (1. - Draw)) + Up * (23. - 16. * Draw);
-        V P = FMath::Lerp(Start, Grip, Catch) +
-            V(14. * sin(Catch * Tau), -27. * sin(Pi * Catch), 15. * sin(Pi * Catch));
-        double Alive = 1. - Ease(T, Heart - .46, Heart + .12);
-        FRotator Spin(-77. + 88. * Catch, 29. + 349. * Catch, 9. + 12. * sin(T * 3.) * Catch);
-        double Lit = (1. - Ease(T, Heart + .08, Unfurl + .14)) * (.17 + .83 * Catch + 1.04 * Draw);
-        V Hold = FMath::Lerp(P, H.Feet + H.Sway + V(Body.Visor.Y + 13., -12., Body.Ribs.Z), Draw);
-        if (!Short && T > 18.5)
-        {
-            // One feather survives the shower. It rocks edge to edge
-            // until the left hand takes its weight and draws it in.
-            const double U = Ease(T, 18.56, 20.68), Close = Ease(T, 21.05, 22.52);
-            const double Rock = sin(4. * Pi * U) * (1. - U);
-            const V Free(31. + 18. * U, -56. - 52. * Ease(U, .54, .85) + 33. * Rock, Body.Visor.Z + 105. - U * 126.);
-            P = FMath::Lerp(Free, H.Palm + Across * (7. * Body.Reach) + Up * 22., Ease(T, 19.88, 20.68));
-            Spin = FRotator(11. + 27. * Rock, 18. + 360. * U, 6. + 63. * Rock - 17. * Close);
-            Alive = Ease(T, 18.5, 18.83);
-            Lit = Alive * (.39 + .54 * U + .42 * Swell(T, 20.47, 20.68, 20.74, 21.24) - .31 * Close);
-            Hold = P;
-        }
-        Loose->SetWorldTransform(FTransform(Spin, District + P, V(FMath::Max(.001, Alive))));
-        Point(Hold, 18., 0xffcb66, Lit * .32);
-        Point(Hold, 49., 0xffac42, Lit * .11);
-        Seed->SetWorldLocation(District + Hold + East * 13.);
-        Seed->SetIntensity(345. * Lit);
-        const double Full = Swell(T, Unfurl, 9.33, 16.29, 17.84);
-        const V Root = H.Feet + H.Sway + V(Body.Cape.Y - 42. * Body.Reach + 49. * H.Kneel, 0.,
-                                            Body.Cape.Z - 34. * Body.Reach - 70. * H.Kneel);
+        Sight = View;
+        const double Full = Swell(T, Unfurl, 11.03, 17.99, 19.54);
+        Root = Shoulder(H);
         for (auto &W : MakeArrayView(Wings, WingParts()))
         {
-            const double S = W.Side;
-            const double D = T - (3 - FMath::Min(W.Bank, 3)) * .061 - S * .054 * Full;
-            const double Open = Swell(D, Unfurl, 9.13, 16.14, 17.75);
-            const double Beat = Stroke(D);
-            const double Brake = Swell(D, 14.27, 15.74, 16.13, 16.93);
-            const double Lift = Swell(D, 9.04, 9.87, 9.88, 10.58);
-            const double Roll = 8. * S * Swell(D, 11.13, 12.5, 13.07, 14.99);
-            const double Fan = Swell(D, 10.16, 11.91, 14.37, 16.12);
-            double Pitch = 26. * Lift - 42. * Beat + 17. * Brake + 5. * sin(D * 2.3 + S * .36) + Roll;
-            double Fold = 68. * (1. - Open) + 9. * Beat + 6. * sin(D * 1.45);
-            double Scale = Open * (Short ? .65 + .09 * Doublings : 1.);
-            V Joint = Root + Across * (S * Body.GuardArm.X * .58);
-            if (W.Bank >= 4)
+            const FTransform Pose = SpreadWing(T, W, Root);
+            for (int I = 0; I < W.Fans.Num(); ++I)
             {
-                const bool Upper = W.Bank == 4;
-                Pitch = .46 * Pitch + (Upper ? 23. + 19. * Fan : -36. - 28. * Fan);
-                Fold += 11. + 6. * sin(3. * T);
-                Joint -= East * 39.;
-                Scale *= Upper ? .77 + .22 * Fan : .88 * Fan;
+                const auto &Group = W.Fans[I];
+                FTransform At = Pose;
+                if (!Short && !W.Bank && T < 11.2)
+                {
+                    const double D = T - .183 - W.Side * .054 * Full;
+                    At.SetScale3D(V(Ease(D, Unfurl + I * .033, 10.83)));
+                }
+                const bool Visible = At.GetScale3D().X > .001 && (Short || T < Group.Break);
+                Group.Part->SetVisibility(Visible);
+                if (!Visible) continue;
+                At.AddToTranslation(District);
+                Group.Part->SetWorldTransform(At);
             }
-            const FQuat Turn = FQuat(Up, S * FMath::DegreesToRadians(Fold)) * FQuat(East, S * FMath::DegreesToRadians(Pitch));
-            W.Part->SetWorldTransform(FTransform(Turn, District + Joint, V(FMath::Max(.0001, Scale))));
-            W.Part->SetVisibility(Scale > .001);
             if (W.Bank == 1)
             {
-                auto *Lamp = Pinions[S > 0. ? 1 : 0];
-                const V Here = Root + Turn.RotateVector(V(0., 134. * S, 91.) * Scale);
+                auto *Lamp = Pinions[W.Side > 0 ? 1 : 0];
+                const V Here = Pose.TransformPosition(V(0., 134. * W.Side, 91.));
                 Lamp->SetWorldLocation(District + Here);
-                Lamp->SetIntensity(Open * 4700.);
-                Point(Here, 182., 0x63eeff, .13 * Open);
+                Lamp->SetIntensity(Full * 4700.);
+                Point(Here, 182., 0x63eeff, .13 * Full);
             }
         }
         // A new star joins the arc on each ascent. At ten it closes
@@ -626,7 +954,7 @@ struct Ascension final : Film
             for (int I = 0; I < Level; ++I)
             {
                 const double A = (I - .5 * (Level - 1)) * .29;
-                const double U = Swell(T, Leap + .26 * FMath::Abs(A), 11.82, 14.39, 16.28);
+                const double U = Swell(T, Leap + .26 * FMath::Abs(A), 13.52, 16.09, 17.98);
                 const V N = Across * sin(A) + Up * cos(A);
                 const V Star = H.Feet - East * 283. + Up * (Body.Ribs.Z - 289. * (1. - U))
                     + N * ((215. + 23. * Doublings) * U) + Across * (sin(A) * 282.);
@@ -641,7 +969,7 @@ struct Ascension final : Film
         {
             // Beyond the peaks the veils curl into a wreath. The two
             // rims undulate at different depths as the camera crosses.
-            const double Crown = Swell(T, 11.04, 12.48, 14.08, 15.57);
+            const double Crown = Swell(T, 12.74, 14.18, 15.78, 17.27);
             if (Crown > 0.)
             {
                 const V Center = H.Feet + Up * (Body.Ribs.Z + 3.) - East * 620.;
@@ -666,7 +994,7 @@ struct Ascension final : Film
             }
             for (int I = 0; I < 10; ++I)
             {
-                const double Age = T - 9.37 - (I % 5) * .23 - .16 * sin(I * 4.82);
+                const double Age = T - 11.07 - (I % 5) * .23 - .16 * sin(I * 4.82);
                 const double Side = I < 5 ? -1. : 1.;
                 const double Angle = .27 + .15 * (I % 5);
                 auto Star = [&](double U) {
@@ -722,10 +1050,11 @@ struct Ascension final : Film
             if (Age < 0. || U >= 1.) return;
             const double R = Size * (.05 + U * (1.7 - .68 * U));
             const double M = Power * (1. - U) * Ease(Age, 0., .11);
-            for (int K = 0; K < 90; ++K)
+            const int Pieces = Size < 85. ? 32 : 90;
+            for (int K = 0; K < Pieces; ++K)
             {
                 auto Wave = [&](int J) {
-                    const double Phase = Tau * J / 90.;
+                    const double Phase = Tau * J / Pieces;
                     return Round(Phase) * (1. + .023 * sin(Phase * 5. + Age) + .012 * cos(Phase * 17. - Age * 4.));
                 };
                 const V A = Wave(K), B = Wave(K + 1);
@@ -734,18 +1063,47 @@ struct Ascension final : Film
                               Finish(0xa3efff, 1., 0., M * (.61 + .28 * sin(K * .8 + Age * 8.) + .1 * cos(K * 1.77 - Age * 4.))));
             }
         };
+        if (T >= Land && T < 22.4)
+            for (int I = 0; I < Rain.Num(); ++I)
+            {
+                const auto &Drop = Rain[I];
+                const double Age = T - Drop.Start;
+                if (Age < 0.) continue;
+                if (Age < Drop.Flight)
+                {
+                    const V P = Drop.Origin + (Drop.Speed - Up * (490. * Age)) * Age;
+                    Point(P, I % 4 ? 3.3 : 5.4, I % 5 ? 0xa6f3ff : 0xffda89, 1.9);
+                    Point(P + Up * (Age * 13.), 2.8, 0xa6f3ff, .73);
+                }
+                else if (I % 29 == 0)
+                {
+                    const V Hit = (Drop.Origin + Drop.Speed * Drop.Flight) * V(1., 1., 0.);
+                    Ripple(Hit, Age - Drop.Flight, 46. + I % 33, .79);
+                }
+            }
         for (double Step : Steps)
         {
             Actor At;
             Walk(Step, At);
             Ripple(At.Feet + East * 22. + Across * ((int(At.Steps * 2.) % 2 ? 1 : -1) * Body.LeadAnkle.X), T - Step, 124., .76);
         }
-        Ripple(Start, T - 2.2, 92., .9);
-        Ripple(Handprint(Body) * V(1., 1., 0.), T - 16.81, 121., 1.4);
+        if (!Short)
+        {
+            Ripple(V(47. * Body.Reach, -Body.LeadAnkle.X, 0.), T - 21.41, 114., .74);
+            Ripple(V(-4., -Body.RearAnkle.X, 0.), T - 22.07, 86., .55);
+            for (int I = 0; I < 7; ++I)
+                Ripple(V(-27. - 6. * I, -Body.RearAnkle.X, 0.), T - 12.18 - .128 * I, 69., .63);
+            // Draw in around both soles before pushing a trough out behind the heel.
+            for (int S : {-1, 1})
+                Ripple(V(26. * S, -S * Body.LeadAnkle.X, 0.), T - 11.27, 102., 1.15);
+        }
+        Ripple(LakeFeather, T - 2.2, 92., .9);
+        Ripple(Handprint(Body) * V(1., 1., 0.), T - 18.51, 121., 1.4);
         for (int I = 0; I < 4; ++I)
         {
             Ripple(V::ZeroVector, T - Heart - I * .25, 400., 1.1 - .18 * I);
-            Ripple(V::ZeroVector, T - Leap - I * .15, 724., 1.26 - .22 * I);
+            if (!Short) Ripple(V::ZeroVector, T - Leap - I * .12, 273., .91 - .16 * I);
+            Ripple(V::ZeroVector, T - (Short ? Leap : 13.04) - I * .15, 724., 1.26 - .22 * I);
             Ripple(V::ZeroVector, T - Land - I * .18, 413., 1. - .19 * I);
         }
         FRandomStream R(729);
@@ -760,15 +1118,17 @@ struct Ascension final : Film
                 const V Drop = Round(A + Lift * .71) * Radius + Up * (Lift * Lift * (560. + 640. * Wild));
                 Point(Drop, 1.5 + Wild * 2., 0x93ddff, 1.05 * sin(Pi * Lift));
             }
-            const double Down = (T - 15.65 - Age) / 3.5;
-            if (Down > 0. && Down < 1.)
+            const double Down = (T - 17.35 - Age) / 3.5;
+            if (Short && Down > 0. && Down < 1.)
             {
                 const V Dust = Dir * (72. + Radius * .83 + 98. * Down) + Up * (42. + 565. * Wild - Down * Down * 495.);
                 Point(Dust, 1.3 + 1.88 * Wild, I % 3 ? 0xffd88e : 0x89ffff, 1.2 * sin(Pi * Down));
             }
             if (I > 470) continue;
-            const double Time = T - (T < 14. ? Leap : Land) - Age * .16;
-            const double Energy = T < 14. ? 1. : .58;
+            const bool FirstKick = !Short && T < 13.04;
+            const double Hit = T > 15.7 ? Land : (FirstKick || Short) ? Leap : 13.04;
+            const double Time = T - Hit - Age * .16;
+            const double Energy = Hit == Land ? .58 : FirstKick ? .47 : 1.;
             if (Time > 0. && Time < 1.7)
             {
                 const V Drop = Dir * ((39. + Time * Radius) * Energy) + Up * (Time * ((115. + Wild * 351.) * Energy - 385. * Time));
@@ -793,12 +1153,14 @@ struct Ascension final : Film
     void Play(double Now, Shot &Out) override
     {
         const double T = Story(FMath::Max(0., Now));
+        Picture = T;
         Move(T, Out.Hero);
         Camera(T, Now, Out);
         if (Now < 0.) Out.Hero.Feet = V(-9100., 0., -410.);
         auto &L = Out.Light;
-        L.SunYaw = 139.;
-        L.SunPitch = -24.;
+        const FRotator Moonlight = (-Moon).Rotation();
+        L.SunYaw = Short ? 139. : Moonlight.Yaw;
+        L.SunPitch = Short ? -24. : Moonlight.Pitch;
         L.Sun = 6.2;
         L.SunTint = FLinearColor(.55f, .74f, 1.f);
         L.Sky = 1.78;

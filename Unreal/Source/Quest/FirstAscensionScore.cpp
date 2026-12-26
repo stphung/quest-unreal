@@ -41,12 +41,27 @@ void AscensionScore(TArray<int16> &Out, double Seconds, int Level, double Beat, 
         S.Choir(66, {3.8, 6.16, .065, .37, .69, 1.12, .83});
         S.Bell(71, 4.57, .067, .09, 2.5);
         S.Strings(40, {4.64, 6.27, .095, .11, .75, .66}, .27);
-        S.Drum(6.51, .41, 46.);
-        S.Drum(6.77, .23, 54.);
+        // A soft catch at the temple. A second glint travels to
+        // the shoulder, then the low pulse that disturbs the lake.
+        S.Wind(5.85, 7.17, 410., 3400., [](double T) {
+            return .046 * Swell(T, 5.85, 6.43, 6.55, 7.17);
+        }, .24, .38, 46);
+        S.Bell(83, 6.98, .046, .25, 1.7);
+        S.Harp(78, 7.69, .058, .31);
+        S.Harp(71, 8.06, .063, .21);
+        S.Wind(7.69, 8.77, 950., 5500., [](double T) {
+            return .089 * Swell(T, 7.69, 8.1, 8.28, 8.77);
+        }, .18, .42, 37);
+        S.Drum(8.55, .41, 46.);
+        S.Drum(8.81, .23, 54.);
+        S.Wind(11.91, 13.24, 450., 3600., [](double T) {
+            return .112 * Swell(T, 11.91, 12.46, 12.88, 13.24);
+        }, -.14, .43, 47);
+        S.Drum(13.04, .56, 37.);
         for (int K = 0; K < 17; ++K)
-            Water(6.56 + .117 * K, .028, .82 * sin(K * 2.2), 70 + K);
+            Water(8.6 + .117 * K, .028, .82 * sin(K * 2.2), 70 + K);
     }
-    const double From = Level ? 0. : 6.63;
+    const double From = Level ? 0. : 8.67;
     for (int I = 0; I < 2; ++I)
     {
         const double At = From + (Beat - From) * .47 * I;
@@ -66,7 +81,7 @@ void AscensionScore(TArray<int16> &Out, double Seconds, int Level, double Beat, 
 
     // The rush of air moves away from the center. The second half of
     // the downstroke is softer and higher, the ends of the feathers.
-    S.Drum(Beat, .63, 39.);
+    S.Drum(Beat, Level ? .63 : .38, 39.);
     S.Drum(Beat + .13, .32, 47.);
     for (int Side : {-1, 1})
     {
@@ -119,7 +134,7 @@ void AscensionScore(TArray<int16> &Out, double Seconds, int Level, double Beat, 
             }
     }
     S.Bell(Key + 83, Beat + .13, .071, .22, 3.61);
-    const double Sweep = FMath::Lerp(Beat, Land, .45);
+    const double Sweep = Level ? FMath::Lerp(Beat, Land, .45) : 13.29;
     S.Wind(Sweep - .29, Sweep + .73, 91., 1750., [&](double T) {
         return .19 * Swell(T, Sweep - .29, Sweep, Sweep + .06, Sweep + .73);
     }, -.21, .57, 59);
@@ -134,15 +149,23 @@ void AscensionScore(TArray<int16> &Out, double Seconds, int Level, double Beat, 
     S.Bell(Key + 71, Land + .32, .071, .15, 3.8);
     if (!Level)
     {
-        S.Flute(66, {17.44, 18.27, .074, .11, .21, .54});
-        S.Flute(63, {18.29, 18.78, .065, .11, .16, .48});
-        S.Flute(71, {18.81, 20.48, .074, .11, .18, 1.21});
-        S.Wind(18.88, 20.74, 1650., 5600., [](double T) {
-            return (.04 + .026 * sin(7. * T)) * Swell(T, 18.88, 19.4, 20.34, 20.74);
+        for (int I = 0; I < 15; ++I)
+            Water(18.97 + I * .083, .053 - .002 * I, .71 * cos(I * 2.37), 105 + I);
+        S.Horn(54, {20.24, 21.2, .076, -.31, .24, .54});
+        S.Horn(50, {21.18, 21.71, .077, -.31, .15, .47});
+        S.Horn(49, {21.7, 23.24, .082, -.31, .22, .98});
+        Water(21.41, .067, .14, 27);
+        Water(22.07, .04, -.12, 30);
+        S.Wind(20.58, 23.43, 1650., 5600., [](double T) {
+            return (.04 + .026 * sin(7. * T)) * Swell(T, 20.58, 21.1, 23.04, 23.43);
         }, .31, .24, 67);
-        S.Harp(78, 19.56, .047, .37);
-        S.Bell(83, 20.68, .058, .12, 2.2);
-        S.Harp(59, 21.28, .046, -.09);
+        S.Harp(78, 22.26, .047, .37);
+        S.Bell(83, 23.35, .058, .12, 2.2);
+        S.Harp(59, 23.99, .046, -.09);
+        S.Bell(83, 24.75, .046, -.25, 2.14);
+        S.Wind(24.95, 26.39, 161., 1560., [](double T) {
+            return .068 * Swell(T, 24.95, 25.17, 25.31, 26.39);
+        }, -.07, .51, 17);
     }
     S.Finish(Out);
     if (Level)

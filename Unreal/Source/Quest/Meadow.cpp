@@ -1227,6 +1227,13 @@ void AMeadowHUD::Pose()
         Face(TEXT("Jaw"), FVector(0, -.17, -.51) * Exhale);
     }
     Headgear->SetWorldLocationAndRotation(Head.GetLocation() - Look.RotateVector(Limbs.Skull), Look);
+    if (Acting)
+    {
+        const FQuat Facing = FRotator(0, Staged->Heading - 90., 0).Quaternion();
+        const FVector StandingMark(0, -131, -3);
+        const FTransform ToSet(Facing, Staged->Feet - Facing.RotateVector(StandingMark));
+        Film->AtHead(Headgear->GetComponentTransform() * ToSet, Staged.GetValue());
+    }
 
     // Carry steel low and let the free arm swing from the shoulder.
     // A long weapon hangs from the back strap, clear of both hands on

@@ -37,6 +37,13 @@ struct Lens
     double View = 36., Focus = 0., Stop = 2.8, Roll = 0.;
 };
 
+// How far the fingers have gone to a pose, from zero to one. All at zero grips
+// what the hand holds, and hangs relaxed when it is empty.
+struct Fingers
+{
+    double Open = 0., Spread = 0., Point = 0., Pinch = 0., Cradle = 0., Fist = 0.;
+};
+
 // What the hero does. The distance walked drives the feet, so that a boot
 // never slides. One step here is a full cycle of both legs.
 struct Actor
@@ -62,6 +69,7 @@ struct Actor
     V Hilt = V::ZeroVector;
     FQuat Steel = FQuat::Identity; // The turn of the weapon there, in the scene.
     bool Bare = false;             // The weapon is no longer with the hero. Give still leads the empty hand.
+    Fingers Left, Right;           // The left hand and the hand that carries the weapon.
     // What the body does while it stays in its place. The feet keep theirs.
     V Sway = V::ZeroVector;        // The weight moved ahead, to the right and up.
     double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.
@@ -167,6 +175,9 @@ class Film
     // Below zero the player is away. Hold on a view without the hero, with the
     // seconds that this has lasted as the size of the number.
     virtual void Play(double T, Shot &Out) = 0;
+    // After the head has turned, before reaching with either hand.
+    // The headgear and both hand targets are now in world space.
+    virtual void AtHead(const FTransform &Headgear, Actor &Hero) {}
     // The last picture holds from here, moving, for as long as it is needed.
     virtual double Length() const = 0;
     virtual TConstArrayView<Caption> Captions() const = 0;
