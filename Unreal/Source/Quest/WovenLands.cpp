@@ -284,8 +284,8 @@ struct Weaving final : Film
             // Run level with the boots, then overtake the hero.
             Out.Cut = 1;
             const double U = Ease(T, .11, 2.97);
-            Cam = {Hero.Feet + V(-63. + 269. * U, 363. + 127. * U, 41. + 138. * U),
-                   Hero.Feet + V(51., 0., 73. + 54. * U), 62., 0., 8.};
+            Cam = {Hero.Feet + V(-63. + 269. * U, 363. + 159. * U, 41. + 138. * U),
+                   Hero.Feet + V(51., 0., 66. + 56. * U), 62., 0., 8.};
         }
         else if (T < C.Pull + .46)
         {
@@ -298,8 +298,8 @@ struct Weaving final : Film
         {
             Out.Cut = 3;
             const double U = Ease(T, C.Pull, C.Beat);
-            Cam = {V(-174. - 393. * U, 369. - 628. * U, 79. + 131. * U),
-                   V(400., 0., 171. + 12. * U), 76., 0., 8., -4. + 7. * U};
+            Cam = {V(-254. - 319. * U, 369. - 628. * U, 109. + 104. * U),
+                   V(400., 0., 171. + 63. * U), 76., 0., 8., -4. + 7. * U};
         }
         else
         {
@@ -339,8 +339,8 @@ struct Weaving final : Film
         {
             Out.Cut = 5;
             const double U = Ease(T, C.Beat, C.Part);
-            Cam = {Hero.Feet + V(217. - U * 299., 508. + 67. * U, 158. - 71. * U),
-                   Hero.Feet + V(12., 0., 116. + Hero.Sway.Z), 65., 0., 6., 8. - 14. * U};
+            Cam = {Hero.Feet + V(148. - U * 262., 552. + 39. * U, 143. - 63. * U),
+                   Hero.Feet + V(72. - 51. * U, 0., 121. + Hero.Sway.Z), 66., 0., 6., 8. - 14. * U};
         }
         else
         {
@@ -359,8 +359,8 @@ struct Weaving final : Film
         {
             Out.Cut = 1;
             const double U = Ease(T, -.63, 4.47);
-            Cam = {V(-371. + U * 144., 173. - U * 249., 993. - 394. * U),
-                   V(-117. + 193. * U, 0., 24.), 69., 0., 11., 22. - 22. * U};
+            Cam = {V(-417. + U * 184., 143. - U * 223., 993. - 394. * U),
+                   V(-218. + 294. * U, 0., 24.), 69., 0., 11., 22. - 22. * U};
         }
         else if (T < C.Pull + .7)
         {
@@ -379,8 +379,8 @@ struct Weaving final : Film
         {
             Out.Cut = 5;
             const double U = Ease(T, C.Beat - 3., C.Part);
-            Cam = {V(162. - 354. * U, -316. + 98. * U, 141. + 58. * U),
-                   V(67. + 164. * U, 0., 187. + 87. * U), 60. + 14. * U, 0., 8.};
+            Cam = {V(129. - 281. * U, -351. + 104. * U, 128. + 68. * U),
+                   V(67. + 129. * U, 0., 187. + 63. * U), 60. + 14. * U, 0., 8.};
         }
         else
         {
@@ -452,7 +452,7 @@ struct Weaving final : Film
         const Actor &Hero = Out.Hero;
         const bool Snap = C.Patterns == 16;
         const double Light = Snap ? Swell(T, C.Beat - .88, C.Beat - .21, C.Beat, C.Beat + .89) :
-            C.Patterns == 22 || C.Patterns == 28 ? Hero.Reach * Ease(T, C.Pull + 1., C.Pull + 2.) : 0.;
+            C.Patterns == 22 || C.Patterns == 28 ? Ease(Hero.Reach, .62, 1.) * Ease(T, C.Pull + 1., C.Pull + 2.) : 0.;
         Motes->SetVisibility(Light > .01);
         if (Light <= .01) return;
         const V End = C.Patterns == 28 ? V(368., 553., 781.) : V(447., 0., 368.);
@@ -473,10 +473,10 @@ struct Weaving final : Film
                 const double A = 8. * U + 1.6 * I - T * 2.9;
                 const V Point = FMath::Lerp(Start, End, U) + Radius * V(-1. + cos(A), sin(A), -.5 + cos(A));
                 const double Glint = .47 + .28 * cos(U * 12. - T * 6. + I);
-                const Finish Dye(P.Silk, 1., 0., Glint * Light);
-                const V Center = (Point + Last) * .5 + Drift - Ahead * Break * (345. + 42. * sin(K));
+                const Finish Dye(P.Silk, 1., 0., Glint * Light * (Snap ? 1.6 : 1.));
+                const V Center = (Point + Last) * .5 + Drift - Ahead * Break * (477. + 42. * sin(K));
                 const V Width = ((Point - Last) ^ (Center - Out.Camera.Eye)).GetSafeNormal() * 1.4;
-                M.Glow(Center, (Point - Last) * .85, Width, Dye);
+                M.Glow(Center, (Point - Last) * .85 - Ahead * (Break * 19.), Width, Dye);
                 if (K % 5 == 0)
                     M.Glow(Center, Across * 4., High * 4., Dye);
                 Last = Point;

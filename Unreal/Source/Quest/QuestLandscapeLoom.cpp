@@ -86,9 +86,12 @@ struct Loom : Scene
         // Its hue follows the material of this part of the Loom. Large
         // washes live in the mesh alongside the existing, finer stars.
         const double Phase = Zone * .61 + Sub * .27;
-        // A high lens at the Loom sees farther up the vault than the road.
-        Vista.Patch(103, 77, [&](int I, int J) -> Mesh::PatchSample {
-            const double Y = (51. - I) * 59., Z = J * 46. - 1346.;
+        // A travelling lens sees beyond both shoulders of the battle path.
+        // Keep the same resolution over the road and spread the last bands.
+        Vista.Patch(119, 77, [&](int I, int J) -> Mesh::PatchSample {
+            const double Across = 59. - I;
+            const double Y = Across * 59. + FMath::Sign(Across) * FMath::Max(0., FMath::Abs(Across) - 51.) * 481.;
+            const double Z = J * 46. - 1346.;
             const double A = Y * .0027 + Phase;
             const double Fold = 73. * sin(A * 1.31) + 46. * cos(A * .71) + 17. * sin(A * 3.64);
             const double SkyBand = (Z - 186. - .13 * Y - Fold) / (241. + 71. * sin(A));
@@ -288,7 +291,9 @@ struct Loom : Scene
             const double Phase = Sub * .36 + K * .113;
             auto Point = [&](double T) {
                 double B = sin(UE_DOUBLE_PI * T);
-                return V(Depth + K * 22., (T - .5) * 2890.,
+                // Carry the loose ends off screen even for an oblique lens.
+                const double Tail = FMath::Max(0., FMath::Abs(T - .5) - .41) / .09;
+                return V(Depth + K * 22., (T - .5) * 2890. + FMath::Sign(T - .5) * Tail * Tail * 1920.,
                          534. + 17. * K - Fall * B + Tilt * (T - .5) + 49. * sin(7. * T + Phase));
             };
             Stroke(Vista, Point, Thread(K % 4 ? Warp : Weft, K % 4 ? .41 : .79), K % 3 ? 1.39 : 2.63, 91);
