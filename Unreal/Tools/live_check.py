@@ -146,7 +146,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
                     str(EDITOR), str(ROOT / "Quest.uproject"), "-game", "-RenderOffscreen",
                     "-unattended", "-NoSplash", "-NoP4", "-windowed",
                     "-ResX=1600", "-ResY=900", "-ForceRes", "-stdout", "-FullStdOutLogOutput",
-                    "-QuestRelease", "-Messaging", f"-port={port}", f"-ModelContextProtocolPort={port+31}",
+                    "-QuestRelease", "-Messaging", f"-port={port}", f"-ModelContextProtocolPort={host.free_port()}",
                     f"-QuestProbe={scenario}", *options,
                 ], env=env, stdout=stream, stderr=subprocess.STDOUT,
                    timeout=1800 if scenario in ("Trials", "Victories") else 240)
