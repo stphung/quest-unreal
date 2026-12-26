@@ -259,6 +259,10 @@ mod tests {
             let level = s.state.ascension_level;
             quest::ascension::ascend(&mut s.state, 30, 28);
             assert_eq!(s.state.ascension_level, level + 1);
+            assert_eq!(
+                s.journal()["ascensionMultiplier"],
+                quest::ascension::ascension_combat_multiplier(level + 1)
+            );
             s.achievements.on_ascended(level + 1, None);
             s.moments_view()
         };

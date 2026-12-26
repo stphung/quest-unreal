@@ -561,6 +561,7 @@ impl Session {
             "unlocked":self.achievements.unlocked.len(),"wins":self.achievements.total_minigame_wins,
             "dungeons":self.achievements.total_dungeons_completed,
             "ascension":s.ascension_level,"sg":s.stormglass_discovered.then_some(s.stormglass),
+            "ascensionMultiplier":ascension::ascension_combat_multiplier(s.ascension_level),
             "enrage":boss.then_some((BOSS_ENRAGE_SECONDS-s.combat_state.boss_fight_timer).max(0.)),
             "weapon":s.zone_progression.boss_weapon_blocked(&self.achievements).unwrap_or_default(),
             "path":path,"log":logs,"ticker":notes,"scroll":s.ticker.scroll_offset,"enhancements":self.enhancement.levels,

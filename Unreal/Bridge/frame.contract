@@ -107,6 +107,7 @@ hurt  int
 journal  object
 journal.advice  string
 journal.ascension  int
+journal.ascensionMultiplier  number
 journal.attributeCap  int
 journal.attributeModifiers  [6]
 journal.attributeModifiers[]  int

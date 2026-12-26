@@ -99,6 +99,7 @@ struct Role
 {
     Meadow::Outfit Before, Now;
     int Rank = 0;       // Prestige.
+    double AscensionMultiplier = 1.;
     bool Again = false; // Watched again. Both outfits are what the hero wears today.
 };
 
