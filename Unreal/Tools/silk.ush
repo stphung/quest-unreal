@@ -1,0 +1,52 @@
+// The loom keeps one fixed grid on the card. XY are signed column and
+// row, Binding is the kind of stitch and the side of its narrow ribbon.
+// Every edge asks the same function where the cloth is at this instant.
+struct Fabric
+{
+    float3 at(float u, float h, float side, float t, float opened, float woven, float snag, float torn)
+    {
+        float draw = smoothstep(.22 * (1. - h), 1. - .21 * h, opened);
+        float gap = draw * (275. + 245. * sin(2.1 * h)) +
+                    torn * 39. * sin(draw * 3.141593) * sin(31. * h - t * 5.);
+        float phase = u * 38. + 2. * h + .63 * sin(8. * u - t * 1.8 + h * 5.);
+        float fold = sin(phase) + .28 * sin(2. * phase + .6) + .32 * sin(17. * u - h * 4. + t);
+        float bow = sin(h * 3.141593);
+        float depth = (3. + 13. * bow + 28. * draw) * fold + 7. * bow * sin(h * 7. - t * 2. + u * side) +
+                      26. * bow * sin(24. * u + t * 11.) * snag;
+        return float3(482. + depth, side * lerp(gap, 574., u),
+                      672. - (356. + 232. * woven) * h +
+                      h * (draw * (71. * (1. - u) + 12. * fold) - (1. - draw) * 9. * cos(u * 1.55)));
+    }
+} silk;
+
+float side = sign(Stitch.x);
+float i = abs(Stitch.x) - 1.;
+float u = i / Columns, h = Stitch.y / Rows;
+#define SILK_AT(U,H) silk.at(U,H,side,Seconds,Opened,Woven,Snag,Torn)
+float3 p = SILK_AT(u,h);
+float3 n = float3(-1.,0.,0.);
+float gain = Light.x;
+if (Binding.x < .5)
+{
+    float3 along = SILK_AT(min(1., u + 1. / Columns), h) - SILK_AT(max(0., u - 1. / Columns), h);
+    float3 fall = SILK_AT(u, min(1., h + 1. / Rows)) - SILK_AT(u, max(0., h - 1. / Rows));
+    n = normalize(cross(along,fall) * side);
+    float d = (Woven * 1.32 - .21 - h) * 8.;
+    gain += .64 * exp(-d * d);
+}
+else if (Binding.x < 1.5)
+    p += float3(-3., side * Binding.y * 4., 0.);
+else if (Binding.x < 2.5)
+    p += float3(-5. * (1. - Binding.y), 0., -5. * Binding.y);
+else
+{
+    float3 pin = float3(478., side * 574. * u, 38.);
+    float shed = (fmod(i,4.) > .5 ? 35. : -35.) * sin(Crossings * 3.141593);
+    float3 middle = .5 * (p + pin) + float3(shed, 2. * sin(7. * Seconds + i * .71) + side * Opened * 47., 0.);
+    p = Binding.x < 3.5 ? p : Binding.x < 4.5 ? middle : pin;
+    p.y += Binding.y * (fmod(i,8.) > .5 ? 1.48 : 2.16);
+}
+#undef SILK_AT
+Facing = float4(n, gain);
+Thread = float4(p, gain > .5 ? 0. : .56 - .18 * FinishUV.y);
+return p - Rest;

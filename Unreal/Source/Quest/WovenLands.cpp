@@ -530,7 +530,8 @@ struct Weaving final : Film
         const bool Away = Now < 0.;
         const double T = FMath::Max(Now, 0.);
         const bool Land = T >= C.Land;
-        Machine.Show(T < C.Land - .62);
+        const bool AtLoom = T < C.Land - .62;
+        Machine.Show(AtLoom);
         for (auto *Part : Country)
             Part->SetVisibility(T >= C.Part);
         Mood &L = Out.Light;
@@ -582,7 +583,7 @@ struct Weaving final : Film
             else FirstThread(T, Out);
         }
         Strand(T, Out);
-        Machine.Turn(At, Out.Camera);
+        if (AtLoom) Machine.Turn(At, Out.Camera);
     }
 };
 } // namespace

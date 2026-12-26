@@ -1,6 +1,7 @@
 #include "LoomWorks.h"
 #include "Async/ParallelFor.h"
 #include "Components/PointLightComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "QuestLandscape.h"
 #include "QuestTerrainArt.h"
 
@@ -14,6 +15,31 @@ constexpr double Circle = UE_DOUBLE_PI * 2.;
 const Finish Slate(0x303552, .55, .21), Ink(0x11192f, .54, .23), Copper(0x985334, .51, .48),
     Brass(0xd7954d, .48, .46), Gold(0xf5c379, .4, .56), Jade(0x24626a, .52, .29);
 constexpr int Across = 116, Down = 72;
+// Frustum of the film camera, including roll. Only for non-shadowing
+// filaments and dust. A segment can extend beyond either end of the view.
+struct FilmView
+{
+    V Eye, Axis, Side, Up;
+    double W, H;
+    explicit FilmView(const Lens &Camera) : Eye(Camera.Eye)
+    {
+        FRotator Angle = (Camera.Target - Eye).Rotation();
+        Angle.Roll = Camera.Roll;
+        Axis = Angle.Vector();
+        Side = Angle.RotateVector(Y);
+        Up = Angle.RotateVector(Z);
+        W = tan(FMath::DegreesToRadians(Camera.View * .5));
+        H = W * 9. / 16.;
+    }
+    bool Sees(V Center, double Radius) const
+    {
+        const V D = Center - Eye;
+        const double Depth = D | Axis;
+        const double Margin = Radius * (1. + W);
+        return Depth > -Radius && FMath::Abs(D | Side) <= W * Depth + Margin &&
+               FMath::Abs(D | Up) <= H * Depth + Margin;
+    }
+};
 
 V BobbinAt(int I)
 {
@@ -84,6 +110,9 @@ void LoomWorks::Hall()
             }
         }
     }
+    const V High(63., -46., 692.);
+    Night.Stem(High, V(472., -46., 710.), 1.65, 1.65, Finish(0xffdaa0, .64, .14, .54), 9);
+    Night.Oval(High, V(13., 9., 13.), Brass, 16, true);
     // A river of stars. Inward-facing so that the sun can reach the floor.
     Night.Patch(161, 61, [&](int I, int J) -> Mesh::PatchSample {
         double A = Circle * I / 160., H = (J - 30.) * Circle / 120.;
@@ -188,6 +217,7 @@ void LoomWorks::Bearings()
 void LoomWorks::Brocade()
 {
     const Finish Body(Hue, .83, .05, .13), Light(0xf6be76, .63, .28, .24);
+    TArray<Finish> Pattern;
     TArray<FVector2D> Knot;
     if (Count == 16)
         for (int K = 0; K < 256; ++K)
@@ -248,6 +278,40 @@ void LoomWorks::Brocade()
             Finish Dye = Blend(0x142446, Body, .032 + .033 * sin(32. * R + Ray) + .31 * Mark);
             Pattern.Add(Blend(Dye, Light, FMath::Square(Mark)).Shade(Course));
         }
+
+    const Finish Strand(Hue, .72, .09, .51), Pale(0xffdaa0, .64, .14, .54);
+    for (int S : {-1, 1})
+    {
+        // Store integer column and row in UV2 so the left and right
+        // selvages are distinct even at the closed seam. UV3 names the
+        // surface (0), selvage (1), hem (2), or pin along the warp (3..5).
+        auto KnotAt = [&](int I, int J, int Kind, int Edge, V Offset, Finish Dye) -> Mesh::PatchSample {
+            Stitches.Emplace(S * (I + 1), J);
+            Binding.Emplace(Kind, Edge);
+            return {V(482., S * (574. * I / Across), 672. - 588. * J / Down) + Offset, -X, Dye};
+        };
+        Cloth.Patch(Across + 1, Down + 1, [&](int Column, int J) {
+            const int I = S > 0 ? Column : Across - Column;
+            Finish Dye = Pattern[J * (Across + 1) + I];
+            if (Count == 28 && S > 0)
+                Dye = Blend(Dye, Finish(0x694fb6, .62, .21, .24), .41);
+            return KnotAt(I, J, 0, 0, V::ZeroVector, Dye);
+        });
+        Cloth.Patch(2, Down + 1, [&](int Column, int J) {
+            int Side = S > 0 ? Column : 1 - Column;
+            return KnotAt(0, J, 1, Side, V(-3., S * Side * 4., 0.), Pale);
+        });
+        Cloth.Patch(Across + 1, 2, [&](int Column, int J) {
+            const int I = S > 0 ? Column : Across - Column;
+            return KnotAt(I, Down, 2, J, J ? -Z * 5. : -X * 5., Strand);
+        });
+        for (int I = 0; I < Across; I += 2)
+            Cloth.Patch(2, 3, [&](int Column, int J) {
+                int Side = Column * 2 - 1;
+                return KnotAt(I, Down, 3 + J, Side, V(-2. * J, Side * (I % 8 ? 1.48 : 2.16), -23. * J),
+                              I % 8 ? Strand.Shade(.55) : Pale);
+            });
+    }
 }
 
 void LoomWorks::Draft(int Patterns, uint32 Thread)
@@ -262,6 +326,8 @@ void LoomWorks::Draft(int Patterns, uint32 Thread)
         else if (I == 4) Meadow::Country::LoomShuttle(Boat, Hue);
         else Resource[I - 5] = Meadow::Country::LoomSpindle(Yarn[I - 5], I - 5);
     });
+    Masonry.Append(Frame);
+    Frame = Mesh(false);
 }
 
 void LoomWorks::Raise(Set &Stage)
@@ -274,7 +340,6 @@ void LoomWorks::Raise(Set &Stage)
     };
     Put(Night, false);
     Put(Masonry);
-    Put(Frame);
     for (auto &Part : Wheel)
         Part = Put(Wheels);
     for (int I = 0; I < 6; ++I)
@@ -282,6 +347,17 @@ void LoomWorks::Raise(Set &Stage)
     Shuttle = Put(Boat);
     Handle = Put(Grip);
     Mesh Empty(false);
+    auto *Panels = Put(Cloth, false);
+    TArray<V> Rest;
+    Rest.Append(Cloth.VerticesSince(0).GetData(), Cloth.FirstVertex());
+    Panels->UpdateMeshSection(0, Rest, {}, {}, {}, Stitches, Binding, {}, {});
+    Panels->SetBoundsScale(1.25f);
+    auto *Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Silk.M_Silk"));
+    Fabric = UMaterialInstanceDynamic::Create(Surface, Panels);
+    Panels->SetMaterial(0, Fabric);
+    Fabric->SetScalarParameterValue(TEXT("Columns"), Across);
+    Fabric->SetScalarParameterValue(TEXT("Rows"), Down);
+    Fabric->SetScalarParameterValue(TEXT("Torn"), Count == 16 ? 1.f : 0.f);
     Silk = Put(Empty, false);
     Air = Put(Empty, false, Paint::Glow);
     Bobbin = Stage.Lamp(V::ZeroVector, 615., Finish(Hue).Color, false);
@@ -297,10 +373,16 @@ void LoomWorks::Show(bool Visible)
     Cord->SetVisibility(Visible);
 }
 
-void LoomWorks::Weave(const Motion &At, V Needle)
+void LoomWorks::Weave(const Motion &At, V Needle, const Lens &Camera)
 {
+    const FilmView Frustum(Camera);
+    Fabric->SetScalarParameterValue(TEXT("Seconds"), At.Time);
+    Fabric->SetScalarParameterValue(TEXT("Opened"), At.Open);
+    Fabric->SetScalarParameterValue(TEXT("Woven"), At.Woven);
+    Fabric->SetScalarParameterValue(TEXT("Crossings"), At.Crossings);
+    Fabric->SetScalarParameterValue(TEXT("Snag"), Count == 16 ? Swell(At.Crossings, 3.3, 4.8, 4.93, 5.) : 0.);
     Mesh M(false);
-    const double T = At.Time, Open = At.Open;
+    const double T = At.Time;
     const Finish Strand(Hue, .72, .09, .51), Pale(0xffdaa0, .64, .14, .54);
     const double Hem = 316. - 232. * At.Woven;
     // Completed sockets hold a little light, even before the shuttle moves.
@@ -312,64 +394,8 @@ void LoomWorks::Weave(const Motion &At, V Needle)
         const double Glint = Lit * (1. - Ease(Front, I + 1., I + 3.));
         const V P(380., 41. * (I - 13.5), 781.);
         const Finish Before = I == Count - 1 ? Ink : Finish(0xa16a49, .53, .33, .26);
-        Diamond(M, P, 13., Blend(Before, Finish(0xffdb83, .45, .21, 1.2 + Glint), Lit));
-    }
-    for (int S : {-1, 1})
-    {
-        // The corners hold while the hem rises first in the middle.
-        // Release travels up the cut and the slack hangs in deeper folds.
-        TArray<V> Grid;
-        Grid.Reserve((Across + 1) * (Down + 1));
-        for (int J = 0; J <= Down; ++J)
-        {
-            const double H = double(J) / Down;
-            double Draw = Ease(Open, .22 * (1. - H), 1. - .21 * H);
-            double Gap = Draw * (275. + 245. * sin(2.1 * H));
-            if (Count == 16)
-                Gap += 39. * sin(Draw * UE_DOUBLE_PI) * sin(31. * H - T * 5.);
-            for (int I = 0; I <= Across; ++I)
-            {
-                const double U = double(I) / Across;
-                double Phase = U * 38. + 2. * H + .63 * sin(8. * U - T * 1.8 + H * 5.);
-                double Fold = sin(Phase) + .28 * sin(2. * Phase + .6) + .32 * sin(17. * U - H * 4. + T);
-                double Bow = sin(H * UE_DOUBLE_PI);
-                double Depth = (3. + 13. * Bow + 28. * Draw) * Fold + 7. * Bow * sin(H * 7. - T * 2. + U * S);
-                if (Count == 16)
-                    Depth += 26. * Bow * sin(24. * U + T * 11.) * Swell(At.Crossings, 3.3, 4.8, 4.93, 5.);
-                Grid.Emplace(482. + Depth, S * (Gap + U * (574. - Gap)), 672. - (672. - Hem) * H +
-                             H * (Draw * (71. * (1. - U) + 12. * Fold) - (1. - Draw) * 9. * cos(U * 1.55)));
-            }
-        }
-        auto Point = [&](int I, int J) { return Grid[J * (Across + 1) + I]; };
-        M.Patch(Across + 1, Down + 1, [&](int Column, int J) -> Mesh::PatchSample {
-            const int I = S > 0 ? Column : Across - Column;
-            V Along = Point(FMath::Min(I + 1, Across), J) - Point(FMath::Max(0, I - 1), J);
-            V Fall = Point(I, FMath::Min(J + 1, Down)) - Point(I, FMath::Max(0, J - 1));
-            Finish Dye = Pattern[J * (Across + 1) + I];
-            if (Count == 28 && S > 0)
-                Dye = Blend(Dye, Finish(0x694fb6, .62, .21, .24), .41);
-            double Blaze = exp(-FMath::Square((At.Woven * 1.32 - .21 - double(J) / Down) * 8.));
-            Dye.Glow += Blaze * .64;
-            return {Point(I, J), ((Along ^ Fall) * S).GetSafeNormal(), Dye};
-        });
-        for (int J = 0; J < Down; ++J)
-        {
-            V P = Point(0, J) - X * 3., Q = Point(0, J + 1) - X * 3.;
-            M.Quad(P, Q, Q + Y * S * 4., P + Y * S * 4., Pale, -X);
-        }
-        for (int I = 0; I < Across; ++I)
-        {
-            V Start = Point(I, Down), End = Point(I + 1, Down);
-            M.Quad(Start - X * 5., End - X * 5., End - Z * 5., Start - Z * 5., Strand, -X);
-            if (I % 2) continue;
-            const V Pin(478., S * (574. * I / Across), 38.);
-            double Shed = (I % 4 ? 1. : -1.) * 35. * sin(At.Crossings * UE_DOUBLE_PI);
-            V Middle = (Start + Pin) * .5 + X * Shed + Y * (sin(7. * T + I * .71) * 2.);
-            Middle.Y += S * Open * 47.;
-            V Span = Y * (I % 8 ? 1.48 : 2.16);
-            for (V P : {Start, Pin})
-                M.Quad(P - Span, P + Span, Middle + Span, Middle - Span, I % 8 ? Strand.Shade(.55) : Pale, -X);
-        }
+        if (Frustum.Sees(P, 24.))
+            Diamond(M, P, 13., Blend(Before, Finish(0xffdb83, .45, .21, 1.2 + Glint), Lit));
     }
     // Each bobbin pays out its own colour to a guide above the bearing.
     for (int I = 0; I < 6; ++I)
@@ -384,7 +410,17 @@ void LoomWorks::Weave(const Motion &At, V Needle)
             V Next = FMath::Lerp(Start, Fairlead, U) + Moving * V(-77., Sign * (78. + I * 7.),
                      -69. + 18. * sin(7. * U + T * 2.) + 42. * At.Tension);
             const double Blink = .46 + .43 * cos(14. * U - 5. * At.Crossings + I);
-            M.Stem(Last, Next, 1.56, 1.56, Finish(Resource[I], .55, .24, Blink), 5);
+            if (Frustum.Sees((Last + Next) * .5, (Last - Next).Size() * .5 + 2.))
+            {
+                // Each length butts against its neighbour. Share the five
+                // corners along the thread instead of capping every cut.
+                V A, B;
+                (Next - Last).GetSafeNormal().FindBestAxisVectors(A, B);
+                M.Patch(6, 2, [&](int Corner, int End) -> Mesh::PatchSample {
+                    const V N = A * cos(Corner * Circle / 5.) + B * sin(Corner * Circle / 5.);
+                    return {(End ? Next : Last) + N * 1.56, N, Finish(Resource[I], .55, .24, Blink)};
+                });
+            }
             Last = Next;
         }
     }
@@ -396,8 +432,7 @@ void LoomWorks::Weave(const Motion &At, V Needle)
     V Pull = At.Handle + Z * 18.;
     V High(63., -46., 692.);
     M.Stem(Pull, High, 1.65, 1.65, Strand, 9);
-    M.Stem(High, V(472., -46., 710.), 1.65, 1.65, Pale, 9);
-    M.Oval(High, V(13., 9., 13.), Brass, 16, true);
+
     M.Apply(Silk, Silk->GetMaterial(0));
 }
 
@@ -418,7 +453,8 @@ void LoomWorks::Turn(const Motion &At, const Lens &Camera)
     Bobbin->SetIntensity(4600. + 7700. * sin(W) * sin(W));
     Cord->SetWorldLocation(District + At.Handle + Z * 20.);
     Cord->SetIntensity(520. + 1030. * At.Tension);
-    Weave(At, Needle);
+    Weave(At, Needle, Camera);
+    const FilmView Frustum(Camera);
     Mesh M(false);
     const FRotator View = (Camera.Target - Camera.Eye).Rotation();
     const V Side = View.RotateVector(Y), Up = View.RotateVector(Z);
@@ -427,6 +463,7 @@ void LoomWorks::Turn(const Motion &At, const Lens &Camera)
     {
         V P = R.VRand() * R.FRandRange(71.f, 1240.f) + V(170., 0., 270.);
         P += V(26. * sin(T * .56 + I), 59. * cos(T * .32 + I), 41. * sin(T * .44 - I));
+        if (!Frustum.Sees(P, 2.)) continue;
         double Size = .48 + .43 * sin(I + T * 1.9);
         M.Glow(P, Side * Size, Up * Size, Finish(I % 3 ? 0xffcd7b : Hue, 1., 0., 1.5));
     }
@@ -439,6 +476,7 @@ void LoomWorks::Turn(const Motion &At, const Lens &Camera)
         const double Age = R.FRand(), Previous = W - Age * 1.06;
         const V P = Needle + V(-43. - 22. * Age, Throw * (cos(W) - cos(Previous)),
                                Age * (R.FRandRange(-36.f, 67.f) + 21. * sin(T * 4. + I)));
+        if (!Frustum.Sees(P, 17.)) continue;
         M.Glow(P, Side * (1. + 14. * FMath::Abs(sin(Previous))), Up * 1.6,
                Finish(I % 4 ? Hue : 0xffdda4, 1., 0., Flight * (1. - Age)));
     }

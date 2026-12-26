@@ -104,6 +104,46 @@ g.out(g.mask(finish, "g"), "METALLIC")
 g.out(g.mask(light, "g"), "SPECULAR")
 assert catalog.save_loaded_asset(mat, False)
 
+# The fabric has a fixed weave. Two vertex interpolators carry the slope,
+# emission and grain of the moving surface into the usual paint shader.
+mat = material("M_Silk", ue.BlendMode.BLEND_OPAQUE, False)
+g = Graph(mat)
+finish, light, stitch, binding = [g.uv(i) for i in range(4)]
+dye = g.node(ue.MaterialExpressionVertexColor)
+pins = {name: g.scalar(name, 1. if name in ("Columns", "Rows") else 0.)
+        for name in ("Seconds", "Opened", "Woven", "Crossings", "Snag", "Torn", "Columns", "Rows")}
+fold = g.custom("The two panels and their warp", (tools / "silk.ush").read_text(), 3, {
+    "Stitch": stitch, "Binding": binding, "Light": light, "FinishUV": finish,
+    "Rest": g.node(ue.MaterialExpressionLocalPosition), **pins}, (("Facing", 4), ("Thread", 4)))
+g.out(fold, "WORLD_POSITION_OFFSET", "return")
+
+
+def interpolated(pin):
+    result = g.node(ue.MaterialExpressionVertexInterpolator)
+    assert edit.connect_material_expressions(fold, pin, result, "")
+    return result
+
+
+facing, thread = interpolated("Facing"), interpolated("Thread")
+tile = g.node(ue.MaterialExpressionTextureObject, texture=paint, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
+wear = g.custom("Silk grain", (tools / "coating.ush").read_text(), 4,
+                {"Dye": dye, "FinishUV": finish, "LocalXY": g.mask(thread, "rg"), "LocalZ": g.mask(thread, "ba"),
+                 "Paint": tile, "WorldPoint": g.node(ue.MaterialExpressionWorldPosition)},
+                (("ReliefNormal", 3), ("Cavity", 1)))
+relief = g.node(ue.MaterialExpressionComponentMask, r=True, g=True)
+assert edit.connect_material_expressions(wear, "ReliefNormal", relief, "")
+normal = g.custom("Slope of the folds", "return normalize(mul(Parameters.TangentToWorld, Facing.xyz) + float3(Relief, 0.));",
+                  3, {"Facing": facing, "Relief": relief})
+emit = g.custom("Light crossing the silk", "return Dye.rgb * Facing.w;", 3, {"Dye": dye, "Facing": facing})
+g.out(emit, "EMISSIVE_COLOR")
+g.out(g.mask(wear, "rgb"), "BASE_COLOR")
+g.out(normal, "NORMAL")
+g.out(wear, "AMBIENT_OCCLUSION", "Cavity")
+g.out(g.mask(wear, "a"), "ROUGHNESS")
+g.out(g.mask(finish, "g"), "METALLIC")
+g.out(g.mask(light, "g"), "SPECULAR")
+assert catalog.save_loaded_asset(mat, False)
+
 mat = material("M_Trail", ue.BlendMode.BLEND_ADDITIVE, True)
 g = Graph(mat)
 trail = g.custom("Light along a line", (tools / "trail.ush").read_text(), 3, {

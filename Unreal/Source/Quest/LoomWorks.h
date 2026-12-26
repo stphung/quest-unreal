@@ -29,13 +29,15 @@ struct LoomWorks
     TArray<UProceduralMeshComponent *> Parts;
     UProceduralMeshComponent *Wheel[2]{}, *Spindle[6]{}, *Shuttle{}, *Handle{}, *Silk{}, *Air{};
     UPointLightComponent *Bobbin{}, *Cord{};
-    TArray<Finish> Pattern;
+    Mesh Cloth{false};
+    TArray<FVector2D> Stitches, Binding;
+    UMaterialInstanceDynamic *Fabric{};
     int Count = 0;
     uint32 Hue = 0;
     uint32 Resource[6]{};
     void Hall();
     void Bearings();
     void Brocade();
-    void Weave(const Motion &At, V Needle);
+    void Weave(const Motion &At, V Needle, const Lens &Camera);
 };
 } // namespace Cinema
