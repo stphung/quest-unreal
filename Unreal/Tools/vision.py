@@ -135,4 +135,21 @@ flame = g.custom("Fire on a card", (tools / "flame.ush").read_text(), 1, {
 g.out(flame, "EMISSIVE_COLOR", "Shade")
 g.out(flame, "OPACITY", "return")
 assert catalog.save_loaded_asset(mat, False)
-ue.log("Quest surfaces M_Vision, M_Trail, M_Smoke and M_Flame")
+mat = material("M_Magma", ue.BlendMode.BLEND_OPAQUE, False)
+g = Graph(mat)
+flow = g.mask(g.node(ue.MaterialExpressionVectorParameter, parameter_name="Flow", default_value=ue.LinearColor(0., 0., 0., 0.)), "rgb")
+tint = g.mask(g.node(ue.MaterialExpressionVectorParameter, parameter_name="Tint", default_value=ue.LinearColor(1., 1., 1., 1.)), "rgb")
+light = g.uv(1)
+magma = g.custom("Stone and lava", (tools / "magma.ush").read_text(), 3, {
+    "Dye": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": light, "Place": g.node(ue.MaterialExpressionLocalPosition),
+    "Reach": g.scalar("Reach", 1000.), "Heat": g.scalar("Heat", 1.), "Power": g.scalar("Power", 1.),
+    "Seconds": g.scalar("BreezeSeconds", 0.), "Flow": flow, "Tint": tint, "Tinted": g.scalar("Tinted", 0.)},
+    (("ReliefNormal", 3), ("Cavity", 1), ("Rough", 1), ("Emit", 3)))
+g.out(magma, "BASE_COLOR", "return")
+g.out(magma, "EMISSIVE_COLOR", "Emit")
+g.out(magma, "NORMAL", "ReliefNormal")
+g.out(magma, "AMBIENT_OCCLUSION", "Cavity")
+g.out(magma, "ROUGHNESS", "Rough")
+g.out(g.mask(light, "g"), "SPECULAR")
+assert catalog.save_loaded_asset(mat, False)
+ue.log("Quest surfaces M_Vision, M_Trail, M_Smoke, M_Flame and M_Magma")

@@ -7,6 +7,7 @@
 
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
+class UPoseableMeshComponent;
 class UProceduralMeshComponent;
 
 // The biggest moments of Act I play as short scenes on a set of their own,
@@ -58,13 +59,24 @@ struct Actor
     bool Bare = false;             // The weapon is no longer with the hero. Give still leads the empty hand.
     // What the body does while it stays in its place. The feet keep theirs.
     V Sway = V::ZeroVector;        // The weight moved ahead, to the right and up.
+    double Crouch = 0.;            // Lower on bent knees, in cm.
+    // A foot that the scene puts down itself, for a leap, a slide or a stagger.
+    // It stays there, whatever the body does, as far as the leg reaches.
+    struct Foot
+    {
+        double On = 0.;            // How far it has gone from the walk to this place.
+        V At = V::ZeroVector;      // The ground under the ankle.
+        double Turn = 0., Heel = 0.; // To the right of Heading, and the heel lifted, in degrees.
+    } Left, Right;
     double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.
     double Breath = 0.;            // One with a full chest, and minus one when all of it is out.
     double Shrug = 0.;             // The shoulders lifted. Below zero they sink.
     double Tip = 0.;               // The head tipped to the right shoulder, in degrees.
     double Lids = 0.;              // One with the eyes closed.
     FVector2D Eyes = FVector2D::ZeroVector; // To the right and up, as far as they go at one.
-    const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
+    double Spread = 0.;            // Both arms out from the body, to keep the balance.
+    V Gust = V::ZeroVector;        // More wind for the cloak and the hair than the open road has.
+    const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they were when it began.
 };
 
 struct Mood
@@ -135,20 +147,24 @@ struct Set
         Smoke,  // Puffs of smoke and dust, lit from one side.
         Flame,  // Fire on cards that face the camera.
         Vision, // A thing that is only imagined, with a look of its own.
-        Trail   // A line of light that runs from one end to the other.
+        Trail,  // A line of light that runs from one end to the other.
+        Magma   // Rock that can glow in its cracks or run as lava. See Heated in Depths.h.
     };
     // Places are measured from the middle of the set.
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
-    // Only for a part that was painted as a vision, a trail or a flame.
+    // Only for a part that was painted as a vision, a trail, a flame or magma.
     TFunction<UMaterialInstanceDynamic *(UProceduralMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
+    // Someone other than the hero, by the name of the model. Player in Depths.h moves them.
+    TFunction<UPoseableMeshComponent *(const TCHAR *Name)> Figure;
 };
 
 class Film
 {
   public:
     virtual ~Film() = default;
-    // Comes first of all. Only a scene that changes clothes needs it.
+    // Comes first of all, for a scene that changes clothes or fits a hand, a
+    // look or a camera to the measures of the hero.
     virtual void Cast(const Role &) {}
     // Runs beside the game on another thread. Touch nothing but own data.
     virtual void Draft() = 0;

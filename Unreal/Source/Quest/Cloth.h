@@ -139,6 +139,7 @@ struct Air
     double Seconds = 0;
     float Shelter = 1; // One in the open. Lower between walls.
     bool Calm = false; // For a player who asked for less motion.
+    Vec Gust{};        // Blows as well, whatever the shelter.
 
     Vec At(const Vec &P) const
     {
@@ -151,7 +152,7 @@ struct Air
         const float Roll = std::sin(P.X * .071f + P.Z * .043f + T * 5.1f);
         return Vec{-54.f + Lively * (46.f * std::cos(T * .53f + P.Y * .004f) + 52.f * Roll),
                    -146.f + Lively * (158.f * Lean + 76.f * Eddy),
-                   Lively * (18.f * Eddy + 12.f * Roll)} * Shelter;
+                   Lively * (18.f * Eddy + 12.f * Roll)} * Shelter + Gust * (1.f + Lively * (.26f * Eddy + .30f * Lean));
     }
 };
 
