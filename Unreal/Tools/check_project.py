@@ -11,6 +11,7 @@ import sys
 import build_art
 import build_figures
 import check_fittings
+import contract
 import progress
 
 ROOT = progress.ROOT
@@ -27,6 +28,30 @@ def require(condition, message):
         raise SystemExit(message)
 
 
+def company(fields):
+    """Descent.h joins a class, a grade and a face, so each pair that Rust can send needs its models."""
+    words = {field.path: sorted(word.strip('"') for word in field.types) for field in fields}
+    people = "panel.deep.world.mercs[]."
+    header = (ROOT / "Source/Quest/Descent.h").read_text()
+    faces = re.findall(r'TEXT\("(\w+)"\)', re.search(r"Faces\[\] = \{(.*?)\};", header).group(1))
+    return {f"Merc{who}{grade}{face}" for who in words[people + "archetype"] for grade in words[people + "quality"]
+            for face in faces}
+
+
+def scenery():
+    """Every model of the Deep that C++ asks for by name, and the names that it puts together."""
+    made = build_figures.names(TOOLS, "Deep")
+    code = "".join((ROOT / "Source/Quest" / name).read_text() for name in ("Descent.cpp", "Halls.cpp"))
+    asked = set(re.findall(r'TEXT\("(?:/Game/Deep/)?(Deep[^"/. ]+)["./]', code))
+    parts = {"%s": "[A-Za-z]+", "%c": "[A-Z]", "%d": r"\d+", "%02d": r"\d\d"}
+    patterns = {name: "".join(parts.get(p, re.escape(p)) for p in re.split(r"(%02d|%[scd])", name)) for name in asked}
+    for name, pattern in patterns.items():
+        require(any(re.fullmatch(pattern, model) for model in made), f"No model answers to {name}")
+    idle = {model for model in made if not any(re.fullmatch(p, model) for p in patterns.values())}
+    require(not idle, f"The game never shows {sorted(idle)}")
+    return made
+
+
 def check_models():
     # Cover both the normal encounter tables and the named bosses.
     cpp = (ROOT / "Source/Quest/Bestiary.cpp").read_text()
@@ -34,6 +59,8 @@ def check_models():
               for name in re.findall(r'TEXT\("([A-Za-z0-9]+)"\)', s)}
     models.update(re.findall(r'\{\d+,\s*TEXT\("[^"]+"\),\s*TEXT\("([A-Za-z0-9]+)"\)\}', cpp))
     models.update(("Rowan", "Aspen", "StormLeviathan"))
+    models |= company(contract.parse(contract.CONTRACT.read_text()))
+    models |= scenery()
     expected = build_figures.names(TOOLS)
     require(models == expected, f"Model registry and encounter tables disagree on {sorted(models ^ expected)}")
     steps = list(build_art.recipes("blender", "editor", "compiler"))
@@ -82,7 +109,7 @@ def check_index(assets, outputs):
 
 def check_generated_names(outputs):
     """A renamed model must not leave a stale asset that still loads on one computer."""
-    for directory, pattern in ((build_art.ART / "Sculpt", "*.fbx"), (Path("Content/Figures"), "*.uasset"),
+    for directory, pattern in ((build_art.ART / "Sculpt", "*.fbx"), (Path("Content/Figures"), "*.uasset"), (Path("Content/Deep"), "*.uasset"),
                                (Path("Content/Legends"), "*.uasset")):
         found = {p.relative_to(REPO).as_posix() for p in (ROOT / directory).rglob(pattern)}
         require(not found - outputs,
@@ -114,7 +141,7 @@ def main():
     assets.update(build_figures.sources(TOOLS))
     assets.update(TOOLS / name for name in (*build_art.MATERIALS, *build_art.PAINT, "equipment_atlas.py",
                   "build_figures.py", "build_art.py", "import_generated.py", "import_sculpts.py",
-                  "check_rigs.py", "check_bindings.py", "check_fittings.py"))
+                  "check_rigs.py", "check_bindings.py", "check_fittings.py", "check_ground.py"))
     assets.update(ROOT / "Source/Quest" / name for name in build_art.ARMORY)
     # Source-only. The full 4K render and editor checks run locally on request.
     departure = REPO / "Cinematics/Departure-07/verify.py"

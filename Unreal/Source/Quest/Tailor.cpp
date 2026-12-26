@@ -58,17 +58,20 @@ class Pattern
     }
 };
 
-// Aspen stands 230 cm to Rowan's 238 with the same leg length, a smaller
-// head and a finer frame. Belt and straps close on her waist and ribs.
+// Aspen stands 230 cm to Rowan's 238 with the same leg length, a smaller head and a finer frame.
+// Her shoulders are narrow, her waist is high and her hips are as wide as her shoulders. Each level
+// clears her shirt by about as much as it clears his.
 const Pattern &AspenTorso()
 {
-    static const Pattern Cut{{84, 92, -2, 1.5, .60, .56},      {104, 110, .3, .5, .58, .455},
-                             {114, 118.5, 1, .5, .57, .445},   {124, 127, 1, 1.7, .585, .475},
-                             {131, 136, 1.4, 2.6, .525, .435},  {140, 145, 1.7, 2.3, .52, .465},
-                             {150, 155, 2.3, 2.3, .525, .495}, {160, 165, 4.3, 2.3, .55, .50},
-                             {172, 175, 6.6, 1.8, .535, .485}, {180, 181.5, 6.2, 1.6, .49, .465},
-                             {186, 185.5, 5.4, 2, .44, .43},   {192, 189.5, 5.6, 3.8, .43, .42},
-                             {200, 193.5, 6.5, 5.6, .43, .41}, {210, 198, 7, 7, .43, .41}};
+    static const Pattern Cut{{84, 90, -2, 2.5, .70, .66},       {94, 100, -1, 2, .73, .61},
+                             {104, 110, .3, 1, .755, .58},     {113, 118, 1, .6, .75, .52},
+                             {121, 126, 1, 1, .71, .47},        {129, 133.5, 1.3, 2.6, .615, .49},
+                             {137, 140.5, 1.6, 3.8, .52, .53},  {145, 147, 2, 4.8, .55, .665},
+                             {153, 154, 2.8, 6.4, .57, .745},   {161, 161, 4.5, 7, .545, .79},
+                             {169, 168, 6.3, 6.6, .49, .755},   {176, 175, 6.5, 4.8, .47, .68},
+                             {181, 181.5, 6.2, 3.6, .51, .60},  {187, 186, 5.4, 2.8, .49, .55},
+                             {192, 189.5, 5.6, 3.8, .44, .43},  {200, 193.5, 6.5, 5.6, .43, .41},
+                             {210, 198, 7, 7, .43, .41}};
     return Cut;
 }
 
@@ -81,21 +84,28 @@ const Pattern &AspenHead()
     return Cut;
 }
 
-// A full bust under the cloth or plate. The sculpt in aspen.py has the same
-// forms. Straps and plates stand slightly proud of them and bridge the
-// valley between, as pulled leather and hammered steel do.
+// The cut above makes room for a full bust. This rounds it. Straps and plates bridge the valley
+// between, as pulled leather and hammered steel do.
 V Bust(V P, double Front)
 {
     // Round forms with a soft edge, fuller below and longer above.
-    const double Height = P.Z - 166.4, Side = FMath::Abs(P.X) - 9.5;
-    const double Ring = sqrt(FMath::Square(Side / (Side > 0 ? 9.1 : 15.)) +
-                             FMath::Square(Height / (Height > 0 ? 13.2 : 8.3)));
+    const double Height = P.Z - 164, Side = FMath::Abs(P.X) - 6.5;
+    const double Ring = sqrt(FMath::Square(Side / (Side > 0 ? 8. : 10.)) +
+                             FMath::Square(Height / (Height > 0 ? 12. : 8.)));
     const double Dome = 1 - FMath::Pow(Ring, 2.3);
-    const double Swell = 10.7 * FMath::Pow(.5 * (Dome + sqrt(Dome * Dome + .02)), .78) *
+    const double Swell = 1.6 * FMath::Pow(.5 * (Dome + sqrt(Dome * Dome + .02)), .78) *
                          FMath::SmoothStep(.5, 9., Front);
     P.X += (P.X < 0 ? -.10 : .10) * Swell * FMath::SmoothStep(4., 13., FMath::Abs(P.X));
     P.Y += Swell;
     return P;
+}
+
+// She stands with the sword arm drawn back, which rounds the shoulder blade behind it.
+V Blade(V P)
+{
+    const double Round = FMath::SmoothStep(140., 150., P.Z) * (1 - FMath::SmoothStep(172., 186., P.Z)) *
+                         FMath::SmoothStep(1., 9., -P.X) * FMath::SmoothStep(-4., 5., -P.Y);
+    return P - V(1.8, 2.2, 0) * Round;
 }
 } // namespace
 
@@ -104,11 +114,11 @@ const Physique &Build(Figure Body)
     static const Physique Rowan{TEXT("Rowan"),  {0, 5, 158},   {0, 11, 201},  {0, -5, 197}, {-29, -3, 178},
                                 {25, 10, 175},  1.,            {-17, -14, 62}, {17, 36, 62}, {-21, -34, 13},
                                 {21, 28, 13},   1.,            1.74,          false,        false,
-                                {-10, 35, 214}, {-6.15, -.06, .28}};
-    static const Physique Aspen{TEXT("Aspen"),  {0, 3.2, 160}, {0, 8.6, 197.5}, {0, -3.5, 189}, {-19.2, -1.6, 181.5},
-                                {17.6, 6.6, 179.5}, .861,      {-12, -12, 62}, {12, 32, 62}, {-14, -30, 13},
+                                {-10, 35, 214}, {-6.15, -.06, .28}, 1.};
+    static const Physique Aspen{TEXT("Aspen"),  {0, 3.2, 160}, {0, 8.6, 197.5}, {0, -3.5, 189}, {-13.6, -1.6, 181.5},
+                                {13.9, 6.6, 179.5}, .861,      {-12, -12, 62}, {12, 32, 62}, {-14, -30, 13},
                                 {14, 25, 13},   .62,           3.3,           true,         true,
-                                {-8.4, 28.7, 206.7}, {-5.55, -2.5, 0}};
+                                {-8.4, 28.7, 206.7}, {-5.55, -2.5, 0}, .66};
     return Body == Figure::Aspen ? Aspen : Rowan;
 }
 
@@ -120,6 +130,62 @@ FVector Physique::Hand(const FVector &Target, bool Right) const
     return Right ? SwordArm + (Target - Author.SwordArm) * Reach : GuardArm + (Target - Author.GuardArm) * Reach;
 }
 
+namespace
+{
+FQuat About(const FVector &Axis, double Degrees) { return FQuat(Axis, FMath::DegreesToRadians(Degrees)); }
+double Between(const FVector &Axis, const FVector &From, const FVector &To)
+{
+    const FVector A = FVector::VectorPlaneProject(From, Axis), B = FVector::VectorPlaneProject(To, Axis);
+    return FMath::RadiansToDegrees(atan2((A ^ B) | Axis, A | B));
+}
+// This agrees with small turns and is zero again half way around, so nothing snaps there.
+double Yield(double Turn) { return FMath::RadiansToDegrees(sin(FMath::DegreesToRadians(Turn))); }
+}
+
+FQuat Rotate(bool Right, const FVector &U, const FVector &V, const FQuat &Swing, const FVector &Way,
+             const FVector &Along, FVector &Crook)
+{
+    // The way the elbow folds in the guard, from the way it folds at rest.
+    const double Guard = Right ? 29. : 14.;
+    const FVector Axis = Way.GetSafeNormal(), Fold = Swing.RotateVector(U ^ V);
+    const FQuat Turn = About(Axis, Yield(Between(Axis, Fold, Way ^ Along) - Guard));
+    const FVector Hinge = FQuat::FindBetweenVectors(Way, Along) * Turn * About(Axis, Guard) * Fold;
+    Crook = Hinge ^ Along;
+    return Turn;
+}
+
+Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &Heel, const FVector &Crook,
+                const FVector &Elbow, const FVector &Fist, FQuat Hand, const FVector &Handle, double Holds)
+{
+    // An elbow is a hinge. The thumb rests at Ease from the way it bends.
+    const double Ease = Right ? -50. : 30., Share = .35;
+    FVector Thumb = Handle.GetSafeNormal();
+    if (Holds >= 0.)
+    {
+        // A strike turns the weapon further than any wrist. Let the fist slide around the handle
+        // until its wrist is on the side of the elbow.
+        const FVector Axis = (Fist - Elbow).GetSafeNormal();
+        Hand = About(Thumb, Between(Thumb, Hand.RotateVector(Heel), Elbow - Fist)) * Hand;
+        // What is left is the bend of the wrist and the turn of the forearm. An empty hand
+        // follows the arm. One that holds on gives way before the skin is wrung.
+        const FVector Back = Hand.RotateVector(Heel).GetSafeNormal();
+        const double Bend = FMath::RadiansToDegrees(acos(FMath::Clamp(-(Back | Axis), -1., 1.)));
+        const double Turn = FMath::UnwindDegrees(Between(Axis, Crook, Thumb) - Ease);
+        const double Kept = Yield(Turn) * FMath::Lerp(.2, 1., Holds);
+        const double Bent = FMath::Lerp(.35 * Bend, FMath::Min(Bend, 45.) + .3 * FMath::Max(0., Bend - 45.), Holds);
+        const FQuat Relief = About(Axis, Kept - Turn) * About((Back ^ -Axis).GetSafeNormal(), Bend - Bent);
+        Hand = Relief * Hand;
+        Thumb = Relief.RotateVector(Thumb);
+    }
+    const FVector Wrist = Fist + Hand.RotateVector(Heel), Axis = (Wrist - Elbow).GetSafeNormal();
+    const FQuat Straight = FQuat::FindBetweenVectors(Wrist - Fist, Elbow - Wrist);
+    const double Turn = Between(Axis, Crook, Straight.RotateVector(Thumb)) - Ease;
+    const FQuat Made = FRotationMatrix::MakeFromXY(V, U ^ V).ToQuat();
+    return {Hand, Straight * Hand,
+            About(Axis, Share * Yield(Turn)) * FRotationMatrix::MakeFromXY(Axis, Axis ^ Crook).ToQuat() * Made.Inverse(),
+            Wrist};
+}
+
 void Traveler::Fit(Figure Body)
 {
     if (Body != Figure::Aspen)
@@ -127,15 +193,15 @@ void Traveler::Fit(Figure Body)
     const Pattern &Torso = AspenTorso(), &Skull = AspenHead();
     auto Trunk = [&](V P) {
         const V Q = Torso.Fit(P);
-        return Bust(Q, Q.Y - 2.2);
+        return Blade(Bust(Q, Q.Y - 2.2));
     };
     Chest.Reshape(Trunk);
     Legs.Reshape(Trunk);
     Headgear.Reshape([&](V P) { return Skull.Fit(P); });
     // Sleeves and plates are local to their joints. Slim the limb and keep
     // its proportion of the shorter reach.
-    Shoulder.Reshape([](V P) { return P * .48; });
-    Arm.Reshape([](V P) { return V(P.X * .42, P.Y * .42, P.Z * .86); });
+    Shoulder.Reshape([](V P) { return P * .42; });
+    Arm.Reshape([](V P) { return V(P.X * .55, P.Y * .55, P.Z * .86); });
     Vambrace.Reshape([](V P) { return V(P.X * .47, P.Y * .865, P.Z * .47); });
     OffHand.Reshape([](V P) {
         const V Axis = V(-8, 21, 34).GetSafeNormal();

@@ -1,7 +1,10 @@
 #include "Bestiary.h"
+#include "Descent.h"
 #if !UE_BUILD_SHIPPING
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Physique.h"
+#include "Rendering/SkeletalMeshRenderData.h"
 #include "RowanMotion.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -65,14 +68,33 @@ bool Audit(UPoseableMeshComponent *Rig)
     FFileHelper::SaveStringToFile(Choices, *(Directory / TEXT("Mapping.tsv")),
                                   FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 
+    // Descent.cpp joins these two words and poses the model with the same
+    // Animate. check_rigs.py fails when a figure on disk is missing here.
+    TArray<FString> Company;
+    for (const TCHAR *Class : {TEXT("Vanguard"), TEXT("Scout"), TEXT("Arcanist"), TEXT("Medic"), TEXT("Saboteur")})
+        for (const TCHAR *Grade : {TEXT("Common"), TEXT("Uncommon"), TEXT("Rare"), TEXT("Elite")})
+            for (const TCHAR *Face : Trials::Faces)
+                Company.Add(FString::Printf(TEXT("Merc%s%s%s"), Class, Grade, Face));
+    for (const FString &Name : Company)
+        Forms.Add(Name, {*Name, 70, 124, 0});
+
     // Pose each resolved asset at both scales, checking the entire bone
     // hierarchy through approach, anticipation, contact, recoil and rest.
     FString Poses = TEXT("mesh\tbones\tscale\timpact_y\timpact_z\tbody_travel\tbody_rotation\tguard_z\n");
+    FString Extent = TEXT("mesh\tscale\treach\tlowest\n");
     // FBX may fall back to the frame-zero pose on import. Capture the actual
     // hierarchy Unreal animates, before applying any pose or display scale.
     // check_bindings.py compares these joints to the original Blender files.
     FString Rest = TEXT("mesh\tbone\tparent\tx\ty\tz\n");
     auto Reference = [&](const USkeletalMesh *Mesh) {
+        // Dress hides the bare hands of a hero under gloves. They are the only part that is drawn on its own.
+        const bool Hero = Mesh->GetName() == TEXT("Rowan") || Mesh->GetName() == TEXT("Aspen");
+        const int32 Drawn = Mesh->GetResourceForRendering()->LODRenderData[0].RenderSections.Num();
+        if (Drawn != (Hero ? Meadow::BareHands + 1 : 1))
+        {
+            UE_LOG(LogTemp, Error, TEXT("%s is drawn in %d sections"), *Mesh->GetName(), Drawn);
+            ++Errors;
+        }
         const FReferenceSkeleton &Ref = Mesh->GetRefSkeleton();
         TArray<FTransform> Space = Ref.GetRefBonePose();
         for (int32 I = 0; I < Space.Num(); ++I)
@@ -145,7 +167,25 @@ bool Audit(UPoseableMeshComponent *Rig)
                 Valid &= Guard > 0. && FMath::IsFinite(Guard);
                 // The same action can begin at any point of the idle cycle.
                 // Exercise the full breathing range at the hero's contact plane.
-                for (int I = 0; I < 16; ++I)
+                // The company of the Deep stands still and strikes at a guardian, everybody in their own time.
+                const bool Hired = Company.Contains(Pair.Key);
+                if (Hired)
+                {
+                    double Reach = 0, Low = 1.e3;
+                    for (int I = 18; I < 60; ++I)
+                    {
+                        const FVector Tip = Pose(I / 60., 0, 100.);
+                        Reach = FMath::Max3(Reach, 158. - Tip.Y, 158. - Joint(Rig, TEXT("HandFar")).GetLocation().Y);
+                        Low = FMath::Min(Low, Tip.Z);
+                    }
+                    if (Reach < 50. * Size || Low < -5.)
+                    {
+                        UE_LOG(LogTemp, Error, TEXT("%s strikes %.0f cm in front at %.2f, and the tool goes down to %.1f"), *Pair.Key, Reach, Size, Low);
+                        Valid = false;
+                    }
+                    Extent += FString::Printf(TEXT("%s\t%.2f\t%.1f\t%.1f\n"), *Pair.Key, Size, Reach, Low);
+                }
+                for (int I = 0; I < 16 && !Hired; ++I)
                 {
                     Phase = I * .25;
                     const FVector Tip = Pose(Rowan::Contact, 0, 100.);
@@ -167,6 +207,39 @@ bool Audit(UPoseableMeshComponent *Rig)
                          T < 1.1 ? 100. : T - 1.1);
                 }
             }
+            // Those who come home hurt stoop, but not so far that the collar hides the face.
+            if (Company.Contains(Pair.Key))
+            {
+                auto Gaze = [&](double Clock, Deed Hands, double Kneel = 0) {
+                    Cue Still{Clock, 100, 100, 0, 158, 0, 0, 1};
+                    Still.Hands = Hands;
+                    Still.Kneel = Kneel;
+                    Animate(Rig, Pair.Value, Still);
+                    return Joint(Rig, TEXT("Head")).GetRotation();
+                };
+                for (double Clock = 0; Clock < 9; Clock += .3)
+                {
+                    // How far the top of the head tips over, whichever way the bone itself lies.
+                    const FQuat Upright = Gaze(Clock, Deed::Strike), Tired = Gaze(Clock, Deed::Weary);
+                    const double Bow = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp((Tired * Upright.Inverse()).RotateVector(FVector::UpVector).Z, -1., 1.)));
+                    if (Bow > 30.)
+                    {
+                        UE_LOG(LogTemp, Error, TEXT("%s hangs the head by %.0f degrees"), *Pair.Key, Bow);
+                        Valid = false;
+                        break;
+                    }
+                }
+                // Whoever is injured rests on one knee: that knee and the other foot touch the ground.
+                Gaze(0, Deed::Strike);
+                const double Sole = Joint(Rig, TEXT("LegNearFoot")).GetLocation().Z, Hip = Joint(Rig, TEXT("LegFar")).GetLocation().Z;
+                Gaze(1, Deed::Weary, 1);
+                const double Knee = Joint(Rig, TEXT("LegFarShin")).GetLocation().Z, Step = Joint(Rig, TEXT("LegNearFoot")).GetLocation().Z, Low = Joint(Rig, TEXT("LegFar")).GetLocation().Z;
+                if (Knee < 3 || Knee > 16 || FMath::Abs(Step - Sole) > 2.5 || Hip - Low < 25)
+                {
+                    UE_LOG(LogTemp, Error, TEXT("%s does not kneel: knee at %.1f, foot moved by %.1f, hip sank by %.1f"), *Pair.Key, Knee, Step - Sole, Hip - Low);
+                    Valid = false;
+                }
+            }
         }
         if (!Valid)
         {
@@ -180,6 +253,8 @@ bool Audit(UPoseableMeshComponent *Rig)
         UE_LOG(LogTemp, Error, TEXT("Could not save the rig reference positions"));
         ++Errors;
     }
+    FFileHelper::SaveStringToFile(Extent, *(Directory / TEXT("Company.tsv")),
+                                  FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     FFileHelper::SaveStringToFile(Poses, *(Directory / TEXT("Bones.tsv")),
                                   FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     UE_LOG(LogTemp, Display,

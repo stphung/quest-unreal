@@ -77,7 +77,7 @@ void Cloak::Tailor(const Outfit &Gear, UProceduralMeshComponent *Cape, const UPr
     Measure(Fabric.Skirt, Legs, 50, 140);
     const Physique &Body = Build(Gear.Body);
     const CapePattern Shape(Gear.Armor);
-    const double Frame = FMath::Abs(Body.SwordArm.X) / 29.;
+    const double Frame = Body.Girth;
     const double Size = Body.LongHair ? .93 : 1., Top = Body.Cape.Z - 5.;
     // Gather the cape along the shoulders and down a little to each side.
     const double Span = 27.5 * Frame, Gather = 2.6 * Frame;
@@ -334,7 +334,7 @@ void AMeadowHUD::DrapeCloak()
 #endif
     const auto Space = EBoneSpaces::WorldSpace;
     const auto Joint = [&](const TCHAR *Bone) { return Meadow::To(HeroRig->GetBoneLocationByName(Bone, Space)); };
-    const double Girth = FMath::Abs(Hero().SwordArm.X) / 29.;
+    const double Girth = Hero().Girth;
     Cloth::Wearer Wearer;
     Wearer.Chest = Meadow::To(Body->GetComponentTransform());
     Wearer.Hips = Meadow::To(Legs->GetComponentTransform());

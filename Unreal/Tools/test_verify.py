@@ -309,7 +309,7 @@ class GitTests(Scratch):
         self.write("Unreal/Bridge/AGENTS.md", "second")
         self.assertEqual(self.call(verify.receipt, None)[0], 0)
         commit = self.commit()
-        (verify.LOGS / "engine.json").unlink()
+        shutil.rmtree(verify.LOGS / "engine")
         status, output = self.push(commit)
         self.assertEqual(status, 0)
         self.assertNotIn("engine inputs", output)
@@ -321,6 +321,14 @@ class GitTests(Scratch):
         self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
         self.commit()
         self.assertEqual(self.call(verify.receipt, "HEAD")[0], 0)
+
+    def test_checking_another_branch_keeps_the_receipt_of_the_first(self):
+        self.engine("compile", "smoke")
+        self.write("Unreal/Source/Game.cpp", "second")
+        self.commit()
+        self.engine("compile")
+        self.assertEqual(self.call(verify.receipt, "HEAD")[0], 1)
+        self.assertEqual(self.call(verify.receipt, self.base)[0], 0)
 
     def test_receipt_follows_the_pin_and_refuses_edited_rules(self):
         self.engine("compile", "smoke")
@@ -338,11 +346,11 @@ class GitTests(Scratch):
         with patch.object(verify, "CHECKS", broken):
             self.engine("compile")
         self.assertEqual(set(verify.covered(verify.disk_inputs())), {"smoke"})
-        (verify.LOGS / "engine.json").unlink()
+        shutil.rmtree(verify.LOGS / "engine")
         busy = script("compile", "open('Unreal/Source/Game.cpp', 'w').write('second')", "engine")
         with patch.object(verify, "CHECKS", (busy,)):
             self.assertIn("No receipt written", self.engine("compile")[1])
-        self.assertFalse((verify.LOGS / "engine.json").exists())
+        self.assertFalse((verify.LOGS / "engine").exists())
 
     def test_push_of_nothing_new_runs_nothing(self):
         self.git("tag", "-a", "old", "-m", "old", self.base)
@@ -399,7 +407,7 @@ class GitTests(Scratch):
         self.assertNotIn("WARNING", self.push(commit)[1])
         # Once the change is on the remote, a notes commit needs nothing more.
         self.git("update-ref", "refs/remotes/origin/work", engine)
-        (verify.LOGS / "engine.json").unlink()
+        shutil.rmtree(verify.LOGS / "engine")
         self.assertEqual(self.push(commit, engine)[0], 0)
 
     def test_push_without_unreal_says_that_nothing_compiled(self):

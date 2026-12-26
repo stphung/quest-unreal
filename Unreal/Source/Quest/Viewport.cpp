@@ -319,8 +319,18 @@ void UQuestViewport::TryPoint(FVector2D Place)
 
 void UQuestViewport::TryClick(FVector2D Place, FKey Button, bool Twice)
 {
+    TryPress(Place, Button, Twice);
+    TryRelease(Button);
+}
+
+void UQuestViewport::TryPress(FVector2D Place, FKey Button, bool Twice)
+{
     TryPoint(Place);
     Emit(Button, Twice ? IE_DoubleClick : IE_Pressed);
+}
+
+void UQuestViewport::TryRelease(FKey Button)
+{
     Emit(Button, IE_Released);
 }
 

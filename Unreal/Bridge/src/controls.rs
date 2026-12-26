@@ -760,7 +760,9 @@ impl Session {
             && self.ui.surge.is_none()
             && self.ui.summary.is_none()
         {
-            if let Some(data) = super::deep_view::view(&self.deep, &self.ui.deep) {
+            if let Some(mut data) = super::deep_view::view(&self.deep, &self.ui.deep) {
+                data["world"]["chronicle"] =
+                    super::deep_view::chronicle(&self.deep, &self.achievements);
                 panel["deep"] = data;
             }
         }

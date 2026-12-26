@@ -126,6 +126,49 @@ For a shorter run, use `--until Deep`, `--until Loom`, `--until Fracture` or `--
 
 If the run stops because a frame breaks `frame.contract`, it met a value that no quick test sends. Give a quick test the same value, then accept the contract. Accepting alone changes nothing, because it only learns from the quick tests.
 
+## Play the Deep from start to finish
+
+Missions in the Deep take 1 to 72 real hours, and layer 30 is weeks away. [deep_play.py](Tools/deep_play.py) plays a copy of a test account in which hours can be skipped. The rules, durations and awards stay Quest’s own. Every skip stops at each mission end, recovery and new offer on its way, so each gets a tick at its own moment, as if you had waited.
+
+The time skip exists only in a private copy of the bridge in `Bridge/target/deep`, built like the one for [Ascent](#play-to-the-end-of-act-i). The normal libraries and packages never contain it. The copy opens nothing but accounts under `Unreal/Saved/Playtests/deep-NAME`. It rebuilds itself when a source changes. Build the Unreal editor target first with `./Unreal/play.sh --build`.
+
+The accounts come from the checkpoints of a full `ascent.py` run, which are only read. A worktree also finds those of the main checkout. Point to any others with `--checkpoints FOLDER`.
+
+To play it yourself, from the discovery of the Deep or from a layer:
+
+```sh
+python3 -B Unreal/Tools/deep_play.py play
+python3 -B Unreal/Tools/deep_play.py play --from L12
+```
+
+Press D to open the Deep. Press `]` to skip to the next report, or to new orders when no squad is out. The line in the corner says what comes next. Closing the game keeps the run, and the same command goes on from there. `--replace` starts over. `--from` takes `gateway`, `fresh` for the discovery, the tick of one checkpoint, or a layer whose seal has just been broken. `L11` therefore begins at the seal of layer 12, which holds a power core, and `L29` at the last seal.
+
+A program can play the whole Deep without Unreal:
+
+```sh
+python3 -B Unreal/Tools/deep_play.py bot
+python3 -B Unreal/Tools/deep_play.py bot --style single --name single --no-frames
+python3 -B Unreal/Tools/deep_play.py bot --window --name window
+```
+
+It presses only keys that a player has, from the discovery until layer 30 is broken, the Gateway is open and all six power cores are claimed. The report lists missions, days, failures, losses, dead ends and keys for each layer, and stays in `report.txt` of the run. The first command also leaves about 190 frames for review stills in `Unreal/Saved/ArtReview/deep-frames`. `--style single` sends one squad at a time. `--window` plays the same way through the real game without showing it, clicks away the scenes and saves screenshots in `Pictures` of the run.
+
+An agent can play the real game like a person, by looking at pictures and clicking on them:
+
+```sh
+python3 -B Unreal/Tools/deep_play.py agent start --from L12
+python3 -B Unreal/Tools/deep_play.py agent key d
+python3 -B Unreal/Tools/deep_play.py agent shot /tmp/deep.png
+python3 -B Unreal/Tools/deep_play.py agent click 1406 370
+python3 -B Unreal/Tools/deep_play.py agent state
+python3 -B Unreal/Tools/deep_play.py agent skip
+python3 -B Unreal/Tools/deep_play.py agent stop
+```
+
+Pictures are 1600 × 900 and include the interface. Clicks take the same path as a real mouse button, and the answer says what the press became. `agent --help` lists the other commands. With more than one game open, add `--name`. Each open game needs about 6 GB of memory. After a C++ build, stop and start the game to see the change.
+
+These runs prove the panel, its pictures and the pacing of a full playthrough. They do not judge whether the waiting is fun, because nobody waits. A sleeping computer is a separate case. Use `agent skip sleep` for it.
+
 ## Check imports and the player controls
 
 Set `run` to the printed folder and `checkpoint` to the last numbered save inside it.
@@ -309,7 +352,15 @@ After an import, follow the Unreal rig audit with a joint-by-joint check in a se
 python3 -B Unreal/Tools/check_bindings.py
 ```
 
-The rig audit writes the positions that Unreal actually loaded to `Saved/ArtReview/Reference.tsv`. Blender checks every imported joint name, parent and position against the editable rigs in Meadow, Bestiary and StormLeviathan. Each position must be within 0.01 cm after converting the Y axis. Interchange may rebuild FBX bind poses from frame zero. These are static exports. Run both checks on the same revision before relying on that fallback. The comparison reads the files without saving. It does not test skin deformation, so inspect the grip and strike in motion as well.
+The rig audit writes the positions that Unreal actually loaded to `Saved/ArtReview/Reference.tsv`. Blender checks every imported joint name, parent and position against the editable rigs in Meadow, Bestiary, StormLeviathan and Warband. Each position must be within 0.01 cm after converting the Y axis. Interchange may rebuild FBX bind poses from frame zero. These are static exports. Run both checks on the same revision before relying on that fallback. The comparison reads the files without saving. It does not test skin deformation, so inspect the grip and strike in motion as well.
+
+After changing a hall of the Deep or a place where people stand in one, look for ground under their feet.
+
+```sh
+python3 -B Unreal/Tools/check_ground.py
+```
+
+It reads the places from `Descent.cpp` and `Taproot.cpp` and looks down at each one in the camp and in all 30 halls. The places of the squad that has just built something are not among them. It fails when somebody would stand over a gap in the paving or inside a rock. Add `FOLDER 6 12` to look only at layers 6 and 12 (the camp is 0) in another folder of exports. It cannot see whether something hides a person from the camera.
 
 The recording commands use the debug library. The additional travel takes come from the regression suite with recording enabled. The checks measure the root, both planted feet, scenery drift, overlap with attacks, visibility of scene changes and the gate. QuickMaze equips Sleipnir in a disposable test and uses the original auto-explorer. MazeWalk includes a reload with the key. Use `--logs` with the travel and strike checks to inspect an existing trace without opening the editor.
 

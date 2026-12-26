@@ -2735,41 +2735,73 @@ void WinterCuff(Mesh &M)
     }
 }
 
+// The same ring on a bare hand, where the sculpted finger begins to curl.
+void BareSignet(Mesh &M, const Piece &Ring, Figure Body)
+{
+    // Aspen's gloves shrink by .6 in Fit, and this with them.
+    const bool Her = Body == Figure::Aspen;
+    const V Finger = Her ? V(-2.45, 5.32, -6.08) : V(-3.67, 4.52, -5.01);
+    const V Back = (Her ? V(-.648, .761, 0.) : V(-.706, .708, 0.)).GetSafeNormal();
+    const V Along(Back.Y, -Back.X, 0.), Across = Along ^ Back;
+    Mesh Loose;
+    Signet(Loose, Ring);
+    // On a glove it is centered 3 cm under its stone, around a finger along Y.
+    Loose.Reshape([&](V P) {
+        const V Q = (P - V(-7., 1., -2.35)) * .68;
+        return Finger - Back * Q.X + Along * Q.Y + Across * Q.Z;
+    });
+    M.Append(Loose);
+}
+
 void Arms(Traveler &Body, const Outfit &Gear)
 {
     const Piece &Gloves = Gear.Gloves;
     const bool Hard = Gloves.Is(TEXT("Gauntlets")), Mitts = Gloves.Is(TEXT("Mitts"));
     const bool Wrap = Gloves.Is(TEXT("Handwraps"));
-    const Finish Glove = Hard ? Steel : Wrap ? Flax : Mitts ? Hide : Gloves.Worn() ? Leather : Finish(0x9d5b34, .83);
+    const Finish Glove = Hard ? Steel : Wrap ? Flax : Mitts ? Hide : Leather;
     const Finish Lining = Hard ? BlueSteel : Wrap ? Rawhide : Hide;
     const Finish Edge = Binding(Gloves);
 
+    // Without gloves the sculpted forearms and hands show, which Meadow.cpp hides otherwise.
+    // Only the straps on the sleeve and the ring are left to wear.
+    const bool Covered = Gloves.Worn();
     // Local to GuardForearm, with its grip placed on the pole when fishing.
     V B = V::ZeroVector, F(-8, 21, 34);
-    Body.OffHand.Oval(B, V(12, 13, 13), Wool);
-    Body.OffHand.Stem(B, F, 13, 8, Lining, 21);
-    WrapBand(Body.OffHand, B, F, .19, 13.2, 5.62, 2.51, -.74, Hard ? BlueSteel : Glove,
-             Hard ? Edge : Hide);
-    WrapBand(Body.OffHand, B, F, .47, 11.84, 5.84, -3.12, 1.02, Glove.Shade(.74), Hard ? Edge : Rawhide);
-    WrapBand(Body.OffHand, B, F, .72, 9.88, 4.37, 1.72, -.86, Lining, Hard ? Silver : Glove);
-    if (Hard || Mitts)
+    if (Covered)
     {
-        const V Axis = F.GetSafeNormal(), N = (Front - Axis * (Front | Axis)).GetSafeNormal();
-        const V Clip = F * .41 + N * 12.64;
-        Repousse(Body.OffHand, Clip, 1.24, Hard ? BlueSteel : Leather, Hard ? Edge : Rawhide,
-                 {{-5.1, -.22}, {-.84,5.9}, {3.66,6.71}, {5.2,1.4}, {1.1,-5.92}, {-3.6,-5.61}});
-        Pin(Body.OffHand, Clip + Front * 1.21, Edge, 1.14);
+        Body.OffHand.Oval(B, V(12, 13, 13), Wool);
+        Body.OffHand.Stem(B, F, 13, 8, Lining, 21);
+        WrapBand(Body.OffHand, B, F, .19, 13.2, 5.62, 2.51, -.74, Hard ? BlueSteel : Glove,
+                 Hard ? Edge : Hide);
+        WrapBand(Body.OffHand, B, F, .47, 11.84, 5.84, -3.12, 1.02, Glove.Shade(.74), Hard ? Edge : Rawhide);
+        WrapBand(Body.OffHand, B, F, .72, 9.88, 4.37, 1.72, -.86, Lining, Hard ? Silver : Glove);
+        if (Hard || Mitts)
+        {
+            const V Axis = F.GetSafeNormal(), N = (Front - Axis * (Front | Axis)).GetSafeNormal();
+            const V Clip = F * .41 + N * 12.64;
+            Repousse(Body.OffHand, Clip, 1.24, Hard ? BlueSteel : Leather, Hard ? Edge : Rawhide,
+                     {{-5.1, -.22}, {-.84,5.9}, {3.66,6.71}, {5.2,1.4}, {1.1,-5.92}, {-3.6,-5.61}});
+            Pin(Body.OffHand, Clip + Front * 1.21, Edge, 1.14);
+        }
+        Fist(Body.LeftGlove, false, Hard, Mitts, Glove, Lining);
     }
-    Fist(Body.LeftGlove, false, Hard, Mitts, Glove, Lining);
 
-    Body.Arm.Oval(-Up * 46, V(13.9, 13.9, 13.9), Gear.Armor.Worn() ? BlueSteel : Wool, 10);
-    WrapBand(Body.Arm, B, -Up * 47, .46, 15.93, 7.98, -3.86, 1.11, Wool.Shade(1.16), Coat);
-    WrapBand(Body.Arm, B, -Up * 47, .57, 16.3, 3.53, 2.73, -1.31, Leather, Rawhide.Shade(.72));
+    if (Covered)
+        Body.Arm.Oval(-Up * 46, V(13.9, 13.9, 13.9), Gear.Armor.Worn() ? BlueSteel : Wool, 10);
+    // Most of an upper arm lies behind its bone.
+    const V Flesh = Forward * -3.2;
+    WrapBand(Body.Arm, B + Flesh, Flesh - Up * 47, .46, 15.13, 7.98, -3.86, 1.11, Wool.Shade(1.16), Coat);
+    WrapBand(Body.Arm, B + Flesh, Flesh - Up * 47, .57, 15.5, 3.53, 2.73, -1.31, Leather, Rawhide.Shade(.72));
     // The strap on the sleeve closes just above the elbow.
-    const V Tab(-16.78, -.76, -25.99);
+    const V Tab = Flesh + V(-15.98, -.76, -25.99);
     Repousse(Body.Arm, Tab, 1.73, Hard ? BlueSteel : Hide, Hard ? Edge : Rawhide.Shade(.65),
              {{-5.6, 3.1}, {1.,4.17}, {6.,2.12}, {5.48,-2.91}, {-1.,-4.2}, {-6.,-2.1}});
-    Pin(Body.Arm, Tab + Front * 1.72, Gloves.Worn() ? Edge : Bronze, 1.98);
+    Pin(Body.Arm, Tab + Front * 1.72, Covered ? Edge : Bronze, 1.98);
+    if (!Covered)
+    {
+        BareSignet(Body.RightGlove, Gear.Ring, Gear.Body);
+        return;
+    }
     const V Hand(0, 48, 0);
     Mesh &Cuff = Body.Vambrace;
     Cuff.Stem(B, Hand, 13, 8, Lining, 20);
@@ -2862,7 +2894,7 @@ void Arms(Traveler &Body, const Outfit &Gear)
             Vane(Cuff, Keeper + V(-1, 0, 3), Keeper + V(-7, -24, 12), 4.2, Gilt, Silver);
     }
     WrapBand(Cuff, B, Hand, .714, 10.26, 4.62, 1.76, .46,
-             Hard ? BlueSteel : Lining, Gloves.Worn() ? Edge : Leather);
+             Hard ? BlueSteel : Lining, Edge);
     Fist(Body.RightGlove, true, Hard, Mitts, Glove, Lining);
     Signet(Body.RightGlove, Gear.Ring);
 }
