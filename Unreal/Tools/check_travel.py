@@ -442,7 +442,7 @@ if __name__ == "__main__":
     parser.add_argument("--fishing", action="store_true", help="round trips, book interruptions and all 25 species")
     parser.add_argument("--book", action="store_true", help="repeat with Character and Journey toggled")
     parser.add_argument("--figure", choices=("male", "female"), default="male", help="which hero walks")
-    parser.add_argument("--port", type=int, default=8057)
+    parser.add_argument("--port", type=int, default=host.free_port())
     parser.add_argument("--logs", action="store_true", help="use existing Unreal route traces")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()

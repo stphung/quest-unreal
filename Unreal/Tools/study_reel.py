@@ -12,6 +12,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 import clip
+import host
 
 # Keep chapter order stable across retakes. The third column selects an
 # existing grip and full suit, never an inventory on a playable character.
@@ -89,7 +90,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--focus", choices=["hero", "enemies", "casters"])
     parser.add_argument("--reply", action="store_true")
-    parser.add_argument("--port", type=int, default=8078)
+    parser.add_argument("--port", type=int, default=host.free_port())
     parser.add_argument("--prepare", action="store_true", help="only assemble the isolated takes")
     args = parser.parse_args()
     if args.reply and args.focus != "hero":

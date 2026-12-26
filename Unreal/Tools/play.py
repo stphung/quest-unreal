@@ -169,9 +169,7 @@ def check(options, env):
     """The Mac editor exits with 0 even when the session fails, so read its log."""
     log = ROOT / "Saved/Checks/play.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    # Other programs often hold the editor's default port, 8000. A busy port
-    # is an error in the log, so it would fail the check.
-    command = [str(host.EDITOR), str(PROJECT), *options, "-ModelContextProtocolPort=8064"]
+    command = [str(host.EDITOR), str(PROJECT), *options, f"-ModelContextProtocolPort={host.free_port()}"]
     with log.open("wb") as kept:
         editor = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         # The editor's trace server holds this pipe until the editor is gone. A Mac
