@@ -24,6 +24,8 @@
 
 Some scenes need more than that:
 
+- **A fight.** `Actor::Fight` draws the weapon. `Move`, `Blow` and `Aim` play one of the game's own blows, `BlowReach` says how far in front of the feet it lands, and `Hurt` is a hit that the hero takes. All of it works for bare hands and for every weapon.
+- **The hero twice.** `Set::Double` gives a second body for the player's own hero, with the same clothes, and `Shot::Image` moves it. `Mirrored` puts it where a mirror would show it. Its surface, [image.ush](Tools/image.ush), can hide it behind a pane, crack it and burst it.
 - **Other clothes.** `Cast` comes before `Draft` and says what the hero wore when the moment came and what they wear now. Point `Actor::Gear` at the outfit for each shot. Until the scene begins, the hero on the road stays in the old one.
 - **Hands and knees.** `Actor::Kneel` puts the right knee down. `Give`, `Hilt` and `Steel` carry the weapon to a place in the scene, and `Bare` leaves it there.
 - **A body that feels it.** `Sway`, `Twist`, `Bank`, `Breath`, `Shrug`, `Tip`, `Lids` and `Eyes` move the weight, the chest, the shoulders and the face while the feet stay. Start with the breath and the weight, and let the head and the hands follow a moment later. `Move` in [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) does a whole scene this way.
@@ -32,7 +34,7 @@ Some scenes need more than that:
 - **Another time of day.** Give each sky its own `Shot::Sky` number, so that its light reaches the set.
 - **A moment that comes again.** A film that is `Passing` is a short transition. It has no bars, never waits, any key ends it, and it stays away with reduced motion. [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) makes the film of the first prestige and the few seconds of every later one from the same set.
 
-[Cinema.h](Source/Quest/Cinema.h) describes each part. [Scenery.h](Source/Quest/Scenery.h) has trees, stones, marks and mountains. [QuestTerrainArt.h](Source/Quest/QuestTerrainArt.h) has the rocks and plants of the zones, and [Score.h](Source/Quest/Score.h) the instruments. [Depths.h](Source/Quest/Depths.h) has broken rock, cut stone, chains, lanterns, and people other than the hero. [Expanse.h](Source/Quest/Expanse.h) has the sky and crystals of Zone 11. Move a part there when a second scene wants it, and don't copy it.
+[Cinema.h](Source/Quest/Cinema.h) describes each part. [Scenery.h](Source/Quest/Scenery.h) has trees, stones, marks and mountains. [QuestTerrainArt.h](Source/Quest/QuestTerrainArt.h) has the rocks and plants of the zones, and [Score.h](Source/Quest/Score.h) the instruments. [Depths.h](Source/Quest/Depths.h) has broken rock, cut stone, chains, lanterns, and people other than the hero. [Expanse.h](Source/Quest/Expanse.h) has the sky and crystals of Zone 11, [ShardFields.h](Source/Quest/ShardFields.h) the mirrors, islands and stairs of Zones 15 to 17, and [HungryDark.h](Source/Quest/HungryDark.h) the burnt walkers and the teeth of Zones 18 to 20. The road builds with the same parts. Move a part there when a second scene wants it, and don't copy it.
 
 ## Look at it
 
@@ -47,10 +49,11 @@ Then trigger it as a player would, from [the jump](PLAYTEST.md#jump-to-any-point
 
 ## Add the opening of another region
 
-Five regions open the same way: hired mercenaries break a layer of the Deep, a Power Core wakes below, its light climbs, and the land opens above. [RegionOpens.cpp](Source/Quest/RegionOpens.cpp) plays all of it up to the land. [RedFault.cpp](Source/Quest/RedFault.cpp) adds what belongs to the Red Fault. These four are still to be made:
+Five regions open the same way: hired mercenaries break a layer of the Deep, a Power Core wakes below, its light climbs, and the land opens above. [RegionOpens.cpp](Source/Quest/RegionOpens.cpp) plays all of it up to the land. [RedFault.cpp](Source/Quest/RedFault.cpp) adds what belongs to the Red Fault and keeps to that order. [MirrorScar.cpp](Source/Quest/MirrorScar.cpp) and [BlackMouth.cpp](Source/Quest/BlackMouth.cpp) each tell it in an order of their own.
 
 | Moment | Deep layer | Zones | Jump |
 | --- | --- | --- | --- |
+| `RedFault` | 3 | 12 to 14 | `jump.fault` |
 | `MirrorScar` | 7 | 15 to 17 | `jump.mirror` |
 | `BlackMouth` | 12 | 18 to 20 | `jump.mouth` |
 | `HollowThrone` | 18 | 21 to 23 | `jump.throne` |
@@ -63,7 +66,18 @@ Five regions open the same way: hired mercenaries break a layer of the Deep, a P
 5. **Show the cause.** The land may only open where the light arrives. In the Red Fault, `Breaks(X)` gives the second for each place, and the ground, the lava, the lamps and the dust all follow it.
 6. **Show only what the player has reached.** The later regions don't appear in an earlier scene, not even far away.
 
-The shots underground are the same in all five. Before the second region ships, vary them a little so that they don't feel like a repeat: other people in the crew, another angle on the core, or a shorter wall.
+No region may feel like the one before it. The parts are the same, so change what the film is about, and with it the order of the shots, the light, the music and what the hero does. These hooks of `RegionOpens` are there for that:
+
+- **`Below(T)`** says which second of the way below is on the screen, or less than zero on the land. A film can open above ground, go below for a few seconds and come back. `Ends`, `Named` and `Spoken` give the length, the second of the title and the captions.
+- **`See`** looks at the way below with another camera, `Lit` dims each lantern, `Hunger` pulls every flame toward the core, and `Stir` adds what else is in the air there.
+- **`Leave`** is for ground that crumbles away: say when each spot goes, and `Clear` puts every piece away once nothing is left of it.
+- **`Compose`** writes the film's own music. Without it, the region gets the score of the Red Fault in its own key.
+
+| Film | What it is about | Below ground | What the hero does |
+| --- | --- | --- | --- |
+| `RedFault` | Fire and force | 0 to 17.5 s of 27.6 | Leaps over the ground as it breaks |
+| `MirrorScar` | An image that no longer copies | 10.1 to 15.3 s of 32.4 | Wipes a mirror clean, and fights what steps out of it |
+| `BlackMouth` | A dark that breathes in | 0 to 7.2 s of 30.2 | Takes a burnt hand, is dragged off, and holds on to the weapon in the ground |
 
 ### Where the scenery of the Deep plugs in
 
@@ -72,15 +86,16 @@ What these films show below the ground is a stand-in until the Deep itself is bu
 | Film | Built in | Put on the set in | Played in | What to replace |
 | --- | --- | --- | --- | --- |
 | `Deep` | `BuildRing` and `BuildLanding` in [DeepFound.cpp](Source/Quest/DeepFound.cpp) | `RaiseShaft` | `PlayShaft`, from `Drop` on | The shaft, its floors and lanterns, and the landing where the hero and the captain stand |
-| `RedFault` and the four later ones | `BuildHall`, `BuildSeal`, `BuildAbyss` and `BuildCore` in [RegionOpens.cpp](Source/Quest/RegionOpens.cpp) | `Raise`, up to the call of `RaiseLand` | `PlayDeep`, up to `Land` | The hall with its sealed wall, the shaft with its pool, and the cage that holds the core |
-| Each region | `Heart` in the region’s own file | `BuildCore` | `PlayDeep` | The core. Every region has its own, so the later four plug in at the same place |
+| `RedFault` and the later regions | `BuildHall`, `BuildSeal`, `BuildAbyss` and `BuildCore` in [RegionOpens.cpp](Source/Quest/RegionOpens.cpp) | `Raise`, up to the call of `RaiseLand` | `PlayDeep`, for the seconds that `Below` gives | The hall with its sealed wall, the shaft with its pool, and the cage that holds the core |
+| Each region | `Heart` in the region’s own file | `BuildCore` | `PlayDeep` | The core. Every region has its own, so they all plug in at the same place |
 
-The camera, the people and the times can stay. `Down` is where the place stands, `Middle` and `CoreAt` say where the core hangs, and `WallAt` and `Brink` where the wall and the edge are. `RegionOpens` needs four things from any other scenery: a wall that can break, an edge to look over, a core that can light up, and a way up for the light. The land needs only the second `Land`.
+The camera, the people and the times can stay. `Down` is where the place stands, `Middle` and `CoreAt` say where the core hangs, and `WallAt` and `Brink` where the wall and the edge are. `RegionOpens` needs four things from any other scenery: a wall that can break, an edge to look over, a core that can light up, and a way up for the light. The land needs only `Below`.
 
 ## Parts for rock, fire and people
 
 - **`Cliff`** turns any smooth surface into broken rock. `Rough` keeps it level under boots, and `Heat` says where it glows and when. `Rubble` is a loose stone, `Ashlar` a cut one, and `Breaks` the broken sides of a slab that comes apart.
-- **`EPaint::Magma`** is the material for all of them, from cold stone to running lava. Mark hot stone with `Heated(Stone, Heat, Second)`. `Set::Skin` gives its settings: `Reach` is the present second, `Power` the brightness, and `Flow` the way that lava runs. The look is in [magma.ush](Tools/magma.ush).
+- **`EPaint::Magma`** is the material for all of them, from cold stone to running lava. Mark hot stone with `Heated(Stone, Heat, Second)`. `Set::Skin` gives its settings: `Reach` is the present second, `Power` the brightness, and `Flow` the way that lava runs. The look is in [magma.ush](Tools/magma.ush). `EPaint::Passing` is the same rock for things that go: at its `Heated` second it crumbles away with a bright edge.
+- **`EPaint::Mirror`** gives back a painted sky, [mirror.ush](Tools/mirror.ush), so that crystals, slabs and the sky itself always agree. `EPaint::Glass` is a clear floor that does the same. Neither costs another view of the scene.
 - **`Alive`, `Tremble` and `HalfStep`** are for the hero and for others. `Alive` shifts the weight, breathes and lets the eyes wander, and belongs on everybody who stands. `Tremble` is for ground that shakes. `HalfStep` moves the body and the feet together. Add them after the pose of the scene.
 - **`Set::Figure`** and `Player` put someone else on the set. `Stance` says where they stand, look and hold their hands. The captain and the hooded mercenary come from [captain.py](Tools/captain.py).
 - **`Mesh::Tiles`** cuts a large piece of ground into squares. The game then draws only those in view, and shadows cost much less. Use it for anything wider than the picture.
@@ -97,5 +112,5 @@ The camera, the people and the times can stay. `Down` is where the place stands,
 - **Nobody just stands there.** The user called an early hero “very still and non-dynamic”. In a quiet scene too, the hero breathes, shifts their weight and looks at what happens, and hard work looks hard. Let the body answer: `Crouch`, `Sway`, `Twist` and `Spread` for the balance, `Lids` and a raised `Palm` against heat or light, and `Gust` for wind that pulls at the cloak and the hair. Judge it on the film, one picture after the other, not on stills.
 - **Effects follow weight.** Something heavy raises dust, throws light on its surroundings and is heard. An effect that lights nothing looks pasted on.
 - **Both heroes, both ends of the gear.** They stand for every body that players will make. Look at Rowan and Aspen, in starting clothes and in the last armor, with a helmet and without, and with a long and a short weapon.
-- **60 frames a second** at the default Smooth, on the first play too. Trees that don't cast shadows, fewer sides far away, a shorter shadow distance and lamps that cast shadows only when they are close paid for most of it. Check for other copies of Unreal before you trust a number.
+- **60 frames a second** at the default Smooth, on the first play too. Trees that don't cast shadows, fewer sides far away, a shorter shadow distance and lamps that cast shadows only when they are close paid for most of it. Something that has crumbled, sunk or burnt away still costs its full price until you hide it. Ground that is flat needs no shadow, and scenery that never moves is cheaper with `SetMobility(EComponentMobility::Stationary)`, because lamps then draw its shadow only once. Check for other copies of Unreal before you trust a number.
 - **The first version that works is a draft.** Go through the whole film picture by picture, write down what looks cheap, and fix the worst three. Do that again until nothing on the list would bother the player.
