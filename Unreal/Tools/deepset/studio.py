@@ -18,13 +18,16 @@ def clean():
     scene.unit_settings.scale_length = .01
     scene.render.engine = 'CYCLES'
     prefs = bpy.context.preferences.addons['cycles'].preferences
-    prefs.compute_device_type = 'METAL'
-    prefs.get_devices()
-    gpu = False
+    # Whatever this computer has. A computer that knows two ways lists the faster one last.
+    for kind in reversed([entry[0] for entry in prefs.get_device_types(bpy.context)]):
+        prefs.compute_device_type = kind
+        prefs.refresh_devices()
+        found = [device for device in prefs.devices if device.type == kind]
+        if found:
+            break
     for device in prefs.devices:
-        device.use = device.type == 'METAL'
-        gpu |= device.use
-    scene.cycles.device = 'GPU' if gpu else 'CPU'
+        device.use = device in found
+    scene.cycles.device = 'GPU' if found else 'CPU'
     scene.world = bpy.data.worlds.new('Deep')
     scene.world.use_nodes = True
     return scene

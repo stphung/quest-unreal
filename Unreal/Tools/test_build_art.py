@@ -380,6 +380,13 @@ class SourceTests(unittest.TestCase):
                                 with self.subTest(group=group, file=file.name, module=name):
                                     self.assertIn(found, files, "Add it to sources in build_figures.py, or don't import it")
 
+    def test_a_generator_renders_on_any_graphics_card(self):
+        # Blender refuses the name of a card that the computer cannot have, and the build stops there.
+        for group in art.figures.GROUPS:
+            for file in sorted(art.figures.sources(art.TOOLS, group)):
+                with self.subTest(group=group, file=file.name):
+                    self.assertNotRegex(file.read_text(encoding="utf-8"), r"compute_device_type\s*=\s*['\"]", "Ask Blender which kinds there are")
+
     def test_a_hero_never_redefines_the_shared_kit(self):
         # Both sculpts import every name from figure.py. A table called HEAD in
         # one of them once replaced the part number and broke its mesh.
