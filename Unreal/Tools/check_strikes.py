@@ -15,11 +15,12 @@ import math
 import os
 import subprocess
 
+import host
+
 ROOT = Path(__file__).resolve().parents[1]
 TAKES = ROOT / "Saved/ArtReview"
 LOGS = ROOT / "Saved/Playtests"
-ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
-EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+EDITOR = host.EDITOR
 TAG = "Quest gesture "
 STROKES = ("FirstCut", "ReturnCut", "Crosscut", "Drive")
 # The original take uses a low Beetle. Exercise the same rig at middle

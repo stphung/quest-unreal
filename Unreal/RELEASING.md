@@ -5,7 +5,7 @@ A release is a game that opens by itself, with no Unreal Editor, no source check
 | | Mac | Windows |
 | --- | --- | --- |
 | Game rules and saves | Tested on every push | [Passed on December 24, 2026](https://github.com/stphung/quest-unreal/actions/runs/51694041439). Only the [release workflow](../.github/workflows/release.yml) tests them, so run it again before a release |
-| Packaged game | Built, played and resumed on an Apple silicon Mac | **Never built yet.** It needs a Windows PC with Unreal 5.9 |
+| Packaged game | Built, played and resumed on an Apple silicon Mac | Built, played and resumed on the Windows PC that built it. Not tried on a PC without the developer tools |
 | Signature | Ad hoc. Steam needs a notarized app, which needs an Apple Developer ID | Unsigned |
 
 **Working on Steam?** [Issue #22](https://github.com/stphung/quest-unreal/issues/22) lists what must be proved again before the first upload. [Issue #6](https://github.com/stphung/quest-unreal/issues/6) tracks what is left, including clean computers and the save transfer. [Issue #10](https://github.com/stphung/quest-unreal/issues/10) holds the full checklist before anyone is invited.
@@ -65,9 +65,9 @@ A new player can press **Tab** to bring heroes from the terminal game. The game 
 
 ## Set up a Windows PC
 
-Install Unreal Engine 5.9 with Windows support, Visual Studio with the C++ game tools, [rustup](https://rustup.rs), Git and Python 3.9 or newer. Use `python` where this guide says `python3`.
+Follow [the setup steps](BUILD.md#set-up-a-windows-pc), then run `Unreal\play.cmd --build` to generate the art and `python3 -B Unreal/Tools/release.py build` to package the game.
 
-The generated art comes from a Mac, because the generators need its Blender build. Save a pack from the revision you are releasing:
+To ship exactly the art that a Mac made, or to package on a PC without Blender, save a pack from the revision you are releasing:
 
 ```sh
 python3 -B Unreal/Tools/release.py save-art ~/Desktop/quest-art.zip
@@ -76,9 +76,9 @@ python3 -B Unreal/Tools/release.py save-art ~/Desktop/quest-art.zip
 Then, on the Windows PC:
 
 ```sh
-git config --global core.autocrlf false
-git clone --recurse-submodules https://github.com/stphung/quest-unreal.git
+git clone https://github.com/stphung/quest-unreal.git
 cd quest-unreal
+python -B Unreal/Tools/verify.py setup
 python -B Unreal/Tools/release.py load-art C:\path\to\quest-art.zip
 python -B Unreal/Tools/release.py build
 ```

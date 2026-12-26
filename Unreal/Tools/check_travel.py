@@ -14,6 +14,8 @@ import os
 from pathlib import Path
 import subprocess
 
+import host
+
 
 ROOT = Path(__file__).resolve().parents[1]
 TAKES = ROOT / "Saved" / "ArtReview"
@@ -94,8 +96,6 @@ def trace(name, figure, read_book=False):
 
 
 def run(name, port, figure, read_book=False):
-    engine = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9")) / "Engine"
-    editor = engine / "Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
     LOGS.mkdir(parents=True, exist_ok=True)
     log = trace(name, figure, read_book)
@@ -103,7 +103,7 @@ def run(name, port, figure, read_book=False):
     take = f"Walk_{name}_{figure}"
     states = json.loads((TAKES / f"{name}.json").read_text())
     (TAKES / f"{take}.json").write_text(json.dumps({k: dict(v, figure=figure) for k, v in states.items()}))
-    cmd = [editor, ROOT / "Quest.uproject", "-game", "-nullrhi", "-unattended",
+    cmd = [host.EDITOR, ROOT / "Quest.uproject", "-game", "-nullrhi", "-unattended",
            "-NoSplash", "-NoSound", "-NoP4", "-QuestReview", "-QuestMotion",
            f"-QuestTake={take}", "-QuestRouteAudit", "-stdout", "-FullStdOutLogOutput",
            "-ExecCmds=t.MaxFPS 0", f"-ModelContextProtocolPort={port}"]

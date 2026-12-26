@@ -1,6 +1,6 @@
 # Building Act I from source
 
-Start in the root of `quest-unreal` with the editor closed. The Mac launcher needs Unreal Engine 5.9, Xcode with Metal, Rust and Cargo, Python 3.9 or newer and Blender 5.3.1. Use [the shallow clone instructions](../README.md#get-the-project) on a new machine. On the first build Cargo may need to download dependencies.
+A Mac and a Windows PC build the game with the same commands. Start in the root of `quest-unreal` with the editor closed. Both need Unreal Engine 5.9, Rust and Cargo, Python 3.9 or newer and Blender 5.3.1. A Mac also needs Xcode with Metal. A PC needs [the tools below](#set-up-a-windows-pc). Use [the shallow clone instructions](../README.md#get-the-project) on a new machine. On the first build Cargo may need to download dependencies.
 
 ```sh
 git submodule update --init --depth 1 QuestCore
@@ -12,9 +12,36 @@ python3 -B Unreal/Tools/check_project.py --built
 
 The first check reads only tracked inputs and the pinned Quest rules. The launcher builds the Rust library and QuestEditor, then prepares all playable art. `--build` finishes before any hero is loaded. `--built` verifies all cached hashes. `--check` runs the editor game offscreen with disposable data. Run `./Unreal/play.sh` to play. To make a game that opens without the editor, follow [the release guide](RELEASING.md).
 
+## Set up a Windows PC
+
+Install Unreal Engine 5.9 from the Epic Games Launcher. Then run these in PowerShell and approve the prompts:
+
+```powershell
+winget install --exact --id Git.Git
+winget install --exact --id Python.Python.3.13
+winget install --exact --id Rustlang.Rustup
+winget install --exact --id OpenJS.NodeJS.LTS
+winget install --exact --id BlenderFoundation.Blender --version 5.3.1
+winget install --exact --id Microsoft.VisualStudio.2022.Community --override "--passive --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --add Microsoft.VisualStudio.Workload.NativeGame --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100 --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.Net.Component.4.8.SDK --add Microsoft.Net.Component.4.8.TargetingPack"
+```
+
+- Use Visual Studio 2022. Unreal 5.9 refuses some of the compilers in later versions.
+- Get Blender from winget or [blender.org](https://www.blender.org/download/). The Microsoft Store's copy hides what it prints, so the art build can't use it.
+- Turn on **Developer Mode** in Windows Settings, under System. The tests make symbolic links to prove that a link can't redirect a save.
+
+Open a new terminal in the project and run `python -B Unreal/Tools/verify.py setup`. It keeps the line endings of the Quest rules, adds the `python3` command that the hooks and guides use, turns on the hooks and lists anything still missing.
+
+In PowerShell, start the game with `Unreal\play.cmd`. It takes the same options as `./Unreal/play.sh`, which works in Git Bash. For `make check`, install `ezwinports.make` with winget or run `python3 -B Unreal/Tools/verify.py core`.
+
+## Where the two computers differ
+
+[host.py](Tools/host.py) holds every folder, program and system call that differs. The other tools ask it, and [its test](Tools/test_host.py) fails if one names a platform itself. [play.py](Tools/play.py) is the only launcher. `play.sh`, `play.cmd` and `Play Quest.command` just start it. [Compiler.h](Source/Quest/Compiler.h) quiets the few Visual Studio warnings that a Mac never shows. `.gitattributes` gives every file the same bytes on both.
+
+Only a Mac can render the Act I finale, because its renderer uses Metal. Sign and notarize the Mac release there too.
+
 ## Build the cinematic separately
 
-For a review or a game build with the Act I finale, install FFmpeg and FFprobe, close the Mac editor and run `bash Cinematics/Departure-07/render.sh` from the repository root. Add `--master` for the 3840 × 1920 edition or `--stage` to copy the game edition into `Unreal/Content/Movies` for a later packaging pass. Neither switch packages an application. An ordinary `play.sh` session and CI can run without a movie or FFmpeg.
+For a review or a game build with the Act I finale, use a Mac. Install FFmpeg and FFprobe, close the editor and run `bash Cinematics/Departure-07/render.sh` from the repository root. Add `--master` for the 3840 × 1920 edition or `--stage` to copy the game edition into `Unreal/Content/Movies` for a later packaging pass. Neither switch packages an application. An ordinary `play.sh` session and CI can run without a movie or FFmpeg.
 
 The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generators, a dedicated editor export of Rowan’s gear to `Unreal/Saved/DepartureParts`, and the original audio inputs. The render streams frames directly into the encoder. Keep all of `Cinematics/Departure-07/cache`, movie files, stages and review captures local. For a new machine, clone the sources and run the render there.
 
@@ -37,7 +64,7 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 - Open `Unreal/Saved/SourceBuild/Art/Sculpt` for the generated Blender scenes and exports. Generated paint and inventory maps are under `Unreal/Saved/SourceBuild/Art/Surfaces`.
 - Meshes and skeletons appear under `Unreal/Content/Figures` and `Unreal/Content/Legends`. The generated materials and textures sit directly under `Unreal/Content`. The font and its license remain tracked.
 - Logs and `manifest.json` are in `Unreal/Saved/SourceBuild`. The manifest records recipe versions, input hashes, tool versions and output hashes. A normal launch checks metadata first. An explicit `--built` check hashes every output.
-- Finished art is also kept in `~/Library/Caches/QuestUnreal/Art`, so another checkout or worktree with the same inputs copies it in seconds. Each file is checked again on the way out. The last four versions of each recipe stay. Set `QUEST_ART_CACHE` to use another folder. You can delete it at any time.
+- Finished art is also kept in `~/Library/Caches/QuestUnreal/Art` on a Mac and `%LOCALAPPDATA%\QuestUnreal\Art` on Windows, so another checkout or worktree with the same inputs copies it in seconds. Each file is checked again on the way out. The last four versions of each recipe stay. Set `QUEST_ART_CACHE` to use another folder. You can delete it at any time.
 - Rebuilds stage and validate outputs before installation. A newly discovered or edited generated file is moved to `Unreal/Art/Preserved/Build-…` before replacement. The older `Unreal/Art/Sculpt` and `Unreal/Art/Surfaces` folders are left alone. Preserve your own edits separately before changing branches.
 - **Never clear the whole Saved folder.** `Unreal/Saved/QuestProfiles` contains real players. Logs, recordings, build caches and local backups stay outside Git.
 

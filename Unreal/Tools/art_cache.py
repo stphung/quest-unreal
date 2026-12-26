@@ -11,11 +11,11 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 
-HOME = Path(os.environ.get("QUEST_ART_CACHE", "~/Library/Caches/QuestUnreal/Art")).expanduser()
-CLONE = ["-c"] if sys.platform == "darwin" else []
+import host
+
+HOME = host.setting("QUEST_ART_CACHE", host.CACHES / "QuestUnreal/Art")
 KEEP = 4  # Versions of each recipe. A branch and main often differ.
 
 
@@ -28,14 +28,12 @@ def digest(file):
 
 
 def clone(pairs):
-    """Copy files as APFS clones where the volume allows it."""
     folders = {}
     for source, target in pairs:
         target.parent.mkdir(parents=True, exist_ok=True)
         folders.setdefault(target.parent, []).append(source)
     for folder, sources in folders.items():
-        for i in range(0, len(sources), 200):
-            subprocess.run(["/bin/cp", *CLONE, *sources[i:i + 200], folder], check=True)
+        host.copy(sources, folder)
 
 
 def store(step, root, files):

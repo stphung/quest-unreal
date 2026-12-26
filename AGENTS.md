@@ -3,7 +3,8 @@
 ## Start here
 
 - Work from the root of `quest-unreal`. Check `git status -sb` and `git submodule status -- QuestCore` before editing. Preserve existing changes. Initialize a missing checkout with `git submodule update --init QuestCore`. Inspect any differing revision or local edits before switching it.
-- Run `make setup` once in each clone. It turns on the git hooks for every worktree and lists missing tools with their fixes.
+- Run `make setup` once in each clone. It turns on the git hooks for every worktree and lists missing tools with their fixes. On Windows, run `python -B Unreal/Tools/verify.py setup` and follow [the PC steps](Unreal/BUILD.md#set-up-a-windows-pc).
+- Develop on a Mac or a Windows PC. Put anything that differs between them in [host.py](Unreal/Tools/host.py), and launch steps in [play.py](Unreal/Tools/play.py). `play.sh` and `play.cmd` only start it. Never name a platform, a program’s folder or a Unix-only call in another tool.
 - Before changing the bridge, a frame field that C++ reads, or the QuestCore pin, read [the seam guide](Unreal/Bridge/AGENTS.md).
 - Read [the player guide](Unreal/README.md), [the playtest guide](Unreal/PLAYTEST.md) and the relevant [GitHub issue](https://github.com/stphung/quest-unreal/issues). The [local report](Unreal/Progress.html) holds the evidence from past milestones.
 
@@ -39,7 +40,7 @@
 ## Releases
 
 - To make a release, commit, close the editor and run `python3 -B Unreal/Tools/release.py build` on the target platform. Add `--edition release` for Quest instead of Quest Playtest. To test the bridge on Mac and Windows without packaging, run `gh workflow run release.yml`.
-- These builds exist for Steam. When Steam work starts, open [the Steam integration issue](https://github.com/stphung/quest-unreal/issues/22) and prove the builds again on both platforms before adding to them. Earlier passes do not cover a new revision, and the packaged Windows game has never been built.
+- These builds exist for Steam. When Steam work starts, open [the Steam integration issue](https://github.com/stphung/quest-unreal/issues/22) and prove the builds again on both platforms before adding to them. Earlier passes do not cover a new revision, and the packaged Windows game has only run on the PC that built it.
 - Follow [the release guide](Unreal/RELEASING.md). Make a release, start [its workflow](.github/workflows/release.yml) or upload to Steam only when the user asks. Keep releases out of every push, pull request, hook and schedule.
 - Run `python3 -B Unreal/Tools/release.py build` after a change to [Standalone.cpp](Unreal/Source/Quest/Standalone.cpp), `Quest.Build.cs`, `Quest.Target.cs`, `Unreal/Build` or the packaging settings in `Unreal/Config`. `make check-engine` runs only the editor, so it cannot see a broken package.
 - Keep packaging settings in `Unreal/Config/Mac`, `Unreal/Config/Windows` and `DefaultGame.ini`. An edit to `DefaultEngine.ini` or `Quest.uproject` imports every model again.
@@ -48,7 +49,7 @@
 
 ## Verify and record each milestone
 
-1. Run `make check` for every change. For C++, bridge, configuration or pin changes, also run `make check-engine` with the editor closed and inspect the screenshots under `Unreal/Saved/Screenshots/MacEditor`. GitHub has no Unreal, so [a green check](README.md#what-a-green-check-means) says nothing about the C++ or how it looks. A skipped check is unverified. Report it as such. Use `python3 -B Unreal/Tools/check_rigs.py` after model or animation changes. Run targeted [viewport or progression tests](Unreal/PLAYTEST.md) for the affected path.
+1. Run `make check` for every change. For C++, bridge, configuration or pin changes, also run `make check-engine` with the editor closed and inspect the screenshots under `Unreal/Saved/Screenshots/MacEditor` or `WindowsEditor`. A pass covers only the platform it ran on, so say which one. GitHub has no Unreal, so [a green check](README.md#what-a-green-check-means) says nothing about the C++ or how it looks. A skipped check is unverified. Report it as such. Use `python3 -B Unreal/Tools/check_rigs.py` after model or animation changes. Run targeted [viewport or progression tests](Unreal/PLAYTEST.md) for the affected path.
 2. When something breaks that these checks missed, add the check with the fix. [verify.py](Unreal/Tools/verify.py) holds the only list, and the hooks and GitHub follow it. Show that the new check fails without the fix.
 3. For a reviewable milestone, add evidence to the local report. See `python3 -B Unreal/Tools/progress.py note --help` and use `--issue NUMBER` to link the GitHub discussion. Include what changed, the tests actually run and their limitations. Keep prior evidence and add screenshots or clips when useful. Distinguish an animatic, a simulated test and a live Unreal capture.
 4. Run `python3 -B Unreal/Tools/progress.py check --media` with a full local archive. Use `check` alone for metadata-only work without media. Verify affected links. Regenerate a portable snapshot with `export` when needed. The generated ZIP stays local.
