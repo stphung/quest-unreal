@@ -21,6 +21,8 @@ winget install --exact --id Git.Git
 winget install --exact --id Python.Python.3.13
 winget install --exact --id Rustlang.Rustup
 winget install --exact --id OpenJS.NodeJS.LTS
+winget install --exact --id ezwinports.make
+winget install --exact --id GitHub.cli
 winget install --exact --id BlenderFoundation.Blender --version 5.3.1
 winget install --exact --id Microsoft.VisualStudio.2022.Community --override "--passive --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --add Microsoft.VisualStudio.Workload.NativeGame --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100 --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.Net.Component.4.8.SDK --add Microsoft.Net.Component.4.8.TargetingPack"
 ```
@@ -31,7 +33,23 @@ winget install --exact --id Microsoft.VisualStudio.2022.Community --override "--
 
 Open a new terminal in the project and run `python -B Unreal/Tools/verify.py setup`. It keeps the line endings of the Quest rules, adds the `python3` command that the hooks and guides use, turns on the hooks and lists anything still missing.
 
-In PowerShell, start the game with `Unreal\play.cmd`. It takes the same options as `./Unreal/play.sh`, which works in Git Bash. For `make check`, install `ezwinports.make` with winget or run `python3 -B Unreal/Tools/verify.py core`.
+These guides write their commands for Git Bash, which comes with Git. In PowerShell, use `Unreal\play.cmd` for `./Unreal/play.sh`, with the same options, and set a variable such as `QUEST_BLESS` on its own line first, with `$env:QUEST_BLESS = "1"`.
+
+### When Windows can't find a tool
+
+An app keeps the PATH it started with and hands it to every terminal inside it. After installing tools, restart the app, whether it is a terminal, an editor or an agent. Until then `make`, `cargo` and `gh` are missing, and `python3` reaches a placeholder that prints “Python was not found”. To carry on without a restart, load the current PATH first. In Git Bash:
+
+```sh
+export PATH="/usr/bin:$(cygpath -pu "$(powershell.exe -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')")")"
+```
+
+In PowerShell:
+
+```powershell
+$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
+```
+
+If only `python3` is still missing, run `python -B Unreal/Tools/verify.py setup`, which adds it.
 
 ## Where the two computers differ
 
@@ -72,7 +90,7 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 
 1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating either hero rebuilds the four Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is imported with its partner from the local FBX. The rest of the bestiary stays in place.
 2. For suspected corruption run `python3 -B Unreal/Tools/build_art.py --verify`. To build all art again without those shared copies after compiling the latest project, use `python3 -B Unreal/Tools/build_art.py --force`. Keep the editor closed while replacing packages.
-3. Check the bindings and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). Use a fresh Blender background process.
+3. Check the bindings and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). Use a fresh Blender background process. On Windows, first run `export BLENDER="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"`.
 
 ```sh
 python3 -B Unreal/Tools/check_rigs.py
