@@ -265,8 +265,9 @@ class GitTests(Scratch):
     def test_setup_repairs_files_that_windows_rewrote(self):
         """A checkout from before .gitattributes keeps old line endings, and Git calls it clean."""
         self.write(".gitattributes", "* text=auto eol=lf\n*.cmd text eol=crlf\n")
-        for name in ("Unreal/rules.golden", "Unreal/play.cmd", "Unreal/edited.py"):
-            self.write(name, "first\nsecond\n")
+        for name in ("Unreal/rules.golden", "Unreal/edited.py"):
+            (self.root / name).write_bytes(b"first\nsecond\n")
+        (self.root / "Unreal/play.cmd").write_bytes(b"first\r\nsecond\r\n")
         (self.core / "rules.rs").write_bytes(b"first\nsecond\n")
         self.git("commit", "-qam", "lines", cwd=self.core)
         self.commit()
