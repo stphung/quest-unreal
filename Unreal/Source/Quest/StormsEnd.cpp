@@ -939,7 +939,7 @@ void Ended::Play(double T, Shot &Out)
         Out.Cut = 9;
         const double S = Ease(T, Quiet, Beyond + .5), Rises = Ease(T, 22.4, 23.4);
         Cam.Eye = V(740. + 350. - 50. * S, -215. + 45. * S, 142. + 30. * Rises + Taller);
-        Cam.Target = V(740. + 2., 4., 138. + 48. * Rises + Taller);
+        Cam.Target = V(740. + 2., 4., 140. + 57. * Rises + Taller);
         Cam.View = 44.;
         Cam.Stop = 3.4;
         Gain = 0.;
