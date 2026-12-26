@@ -24,6 +24,7 @@ winget install --exact --id OpenJS.NodeJS.LTS
 winget install --exact --id ezwinports.make
 winget install --exact --id GitHub.cli
 winget install --exact --id BlenderFoundation.Blender --version 5.3.1
+winget install --exact --id Gyan.FFmpeg
 winget install --exact --id Microsoft.VisualStudio.2022.Community --override "--passive --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --add Microsoft.VisualStudio.Workload.NativeGame --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100 --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.Net.Component.4.8.SDK --add Microsoft.Net.Component.4.8.TargetingPack"
 ```
 
@@ -59,11 +60,14 @@ If only `python3` is still missing, run `python -B Unreal/Tools/verify.py setup`
 
 [host.py](Tools/host.py) holds every folder, program and system call that differs. The other tools ask it, and [its test](Tools/test_host.py) fails if one names a platform itself. [play.py](Tools/play.py) is the only launcher. `play.sh`, `play.cmd` and `Play Quest.command` just start it. [Compiler.h](Source/Quest/Compiler.h) quiets the few Visual Studio warnings that a Mac never shows. `.gitattributes` gives every file the same bytes on both.
 
-Only a Mac can render the Act I finale, because its renderer uses Metal. Sign and notarize the Mac release there too.
+Both render the Act I finale, [a Mac with Metal and a PC with Direct3D](../Cinematics/Departure-07/README.md#how-both-computers-draw-it). Two jobs still need one particular computer:
+
+- **Packaging a game** takes the computer that the game is for. [The release guide](RELEASING.md#what-each-computer-can-make) says why, and how to have the other computer do its half.
+- **Rebuilding cut 06**, the old animatic, takes a Mac. [Its guide](../Cinematics/Departure-06/README.md#rebuild-on-a-mac) says why. The finale uses that cut's music on either computer.
 
 ## Build the cinematic separately
 
-For a review or a game build with the Act I finale, use a Mac. Install FFmpeg and FFprobe, close the editor and run `bash Cinematics/Departure-07/render.sh` from the repository root. Add `--master` for the 3840 × 1920 edition or `--stage` to copy the game edition into `Unreal/Content/Movies` for a later packaging pass. Neither switch packages an application. An ordinary `play.sh` session and CI can run without a movie or FFmpeg.
+For a review or a game build with the Act I finale, install FFmpeg with FFprobe, close the editor and run `bash Cinematics/Departure-07/render.sh` from the repository root. Add `--master` for the 3840 × 1920 edition or `--stage` to copy the game edition into `Unreal/Content/Movies` for a later packaging pass. Neither switch packages an application. An ordinary `play.sh` session and CI can run without a movie or FFmpeg.
 
 The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generators, a dedicated editor export of Rowan’s gear to `Unreal/Saved/DepartureParts`, and the original audio inputs. The render streams frames directly into the encoder. Keep all of `Cinematics/Departure-07/cache`, movie files, stages and review captures local. For a new machine, clone the sources and run the render there.
 
@@ -94,13 +98,11 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 
 1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating either hero rebuilds the four Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is restored with its partner from the shared cache. If that copy is missing or damaged, the editor imports the pair from the local FBX. The rest of the bestiary stays in place.
 2. For suspected corruption run `python3 -B Unreal/Tools/build_art.py --verify`. To build all art again without those shared copies after compiling the latest project, use `python3 -B Unreal/Tools/build_art.py --force`. Keep the editor closed while replacing packages.
-3. Check the bindings and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). Use a fresh Blender background process. On Windows, first run `export BLENDER="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"`.
+3. Check the bindings and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). The second check starts its own Blender.
 
 ```sh
 python3 -B Unreal/Tools/check_rigs.py
-"${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}" \
-  --background --factory-startup --disable-autoexec --python-exit-code 1 \
-  --python Unreal/Tools/check_bindings.py
+python3 -B Unreal/Tools/check_bindings.py
 ```
 
 To inspect just one library in a new folder without touching a build, run `python3 -B Unreal/Tools/build_figures.py /tmp/QuestMeadowStudy --group Meadow`. Choose a new directory if the path already exists.

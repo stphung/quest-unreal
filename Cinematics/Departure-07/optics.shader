@@ -1,22 +1,22 @@
-kernel void shine(texture2d<float,access::read> im [[texture(0)]],texture2d<float,access::write> target [[texture(1)]],uint2 id [[thread_position_in_grid]]){
+void shineAt(PIXELS im,CANVAS target,uint2 id){
  V c=0.;for(uint i=0;i<4;i++)for(uint j=0;j<4;j++){
-  V color=im.read(id*4+uint2(i,j)).rgb;
-  c+=min(V(6.),color*smoothstep(.32,1.52,luma(color)));
+  V color=READ(im,id*4+uint2(i,j)).rgb;
+  c+=min(fill3(6.),color*smoothstep(.32,1.52,luma(color)));
  }
- target.write(Q(c/16.,1.),id);
+ WRITE(target,Q(c/16.,1.),id);
 }
 // Symmetric depth pairs reject planar gradients. Do this before blooming
 // so that a bright filament never picks up a false dark rim.
-float ao(depth2d<float,access::read> z,uint2 id,float w){
- float center=1.-z.read(id);
+float ao(DEPTH z,uint2 id,float w){
+ float center=1.-READ(z,id);
  if(center<.00023)return 1.;
  P offset=P(.573,.819);
  float occlusion=0.;
  for(int j=0;j<10;j++){
   P q=offset*w*(.00125+.000137*float(j*j));
   offset=P(-.73737*offset.x-.67549*offset.y,.67549*offset.x-.73737*offset.y);
-  float a=(1.-z.read(uint2(clamp(P(id)+.5+q,P(0),P(w-1,w*.5-1))))-center)/center;
-  float b=(1.-z.read(uint2(clamp(P(id)+.5-q,P(0),P(w-1,w*.5-1))))-center)/center;
+  float a=(1.-READ(z,uint2(clamp(P(id)+.5+q,fill2(0),P(w-1,w*.5-1))))-center)/center;
+  float b=(1.-READ(z,uint2(clamp(P(id)+.5-q,fill2(0),P(w-1,w*.5-1))))-center)/center;
   P d=P(a,b);
   P horizon=clamp((d-.002)*42.,-1.,1.)*(1.-smoothstep(.06,.16,abs(d)));
   occlusion+=max(0.,horizon.x+horizon.y);
@@ -25,12 +25,12 @@ float ao(depth2d<float,access::read> z,uint2 id,float w){
 }
 // Luminous vapour inside the 28 helical trails. Work in projected nozzle
 // radii. The pressure cells taper and advect only down the exhaust line.
-V plume(P p,constant U &h){
+V plume(P p,FRAME){
   P d=h.flash.zw;
   float z=max(.0001,h.engine.w);
   float a=-dot(d,p),b=dot(P(-d.y,d.x),p);
   float u=a/h.flash.y, k=a/z, r=b/z;
-  if(k<-.66||u>=1.07||abs(r)>3.25)return V(0);
+  if(k<-.66||u>=1.07||abs(r)>3.25)return fill3(0);
   float t=h.lens.x, far=t>=94.?1.:0.;
   P air=P(k*.96-9.7*t,r*4.72);
   float curl=fb(air,4)-.52;
@@ -49,18 +49,18 @@ V plume(P p,constant U &h){
   c+=V(1.65,.69,.14)*sheath*(.18+.69*tooth+.55*curl);
   c+=V(1.04,.33,.079)*light*fall(k*.2)*(.41+.4*curl);
   c+=V(2.27,1.29,.44)*exp(-sq(r*1.42)-sq(k*1.07));
-  return jet*jetStart*taper*max(V(0),c);
+  return jet*jetStart*taper*max(fill3(0),c);
 }
-kernel void finish(texture2d<float> im [[texture(0)]], texture2d<float> bright [[texture(1)]],texture2d<float,access::write> result [[texture(2)]],depth2d<float,access::read> z [[texture(3)]],constant U &h [[buffer(1)]],uint2 id [[thread_position_in_grid]]){
+void finishAt(PICTURE im,PICTURE bright,CANVAS result,DEPTH z,FRAME,uint2 id){
  float t=h.time.x;P uv=(P(id)+.5)*P(1,2)/h.time.z,p=(uv-.5)*P(2,-1);
- Q src=im.read(id);V c=src.rgb;
+ Q src=READ(im,id);V c=src.rgb;
  float radius=src.w*.0068*h.time.z;
  if(radius>.55){
    V soft=src.rgb;P offset=P(.98,.152);float weight=1.;
    for(int j=1;j<=36;j++){
     offset=P(-.73737*offset.x-.67549*offset.y,.67549*offset.x-.73737*offset.y);
     P delta=offset*(radius*sqrt(float(j)/36.))*P(1,2)/h.time.z;
-    Q tap=im.sample(linearS,uv+delta);
+    Q tap=TAP(im,uv+delta);
     float wt=saturate(.19+1.75*tap.w);
     soft+=tap.rgb*wt;weight+=wt;
    }
@@ -71,7 +71,7 @@ kernel void finish(texture2d<float> im [[texture(0)]], texture2d<float> bright [
  V b=0.;P dir=P(.62,.78);
  for(int i=0;i<46;i++){
     float f=(i+.5)/46.;
-    b+=bright.sample(linearS,uv+dir*P(.072,.144)*f*f*f).rgb;
+    b+=TAP(bright,uv+dir*P(.072,.144)*f*f*f).rgb;
     dir=P(-.73737*dir.x-.67549*dir.y,.67549*dir.x-.73737*dir.y);
  }
  c+=b*(.32/46.);
@@ -112,28 +112,28 @@ kernel void finish(texture2d<float> im [[texture(0)]], texture2d<float> bright [
  }
  c+=V(.73,.26,.052)*h.fx.y+V(1.44,.88,.41)*h.flash.x;
  c*=1.-.33*dot(p,p*P(1.,1.6));
- result.write(Q(max(V(0.),c*h.source.x),1.),id);
+ WRITE(result,Q(max(fill3(0.),c*h.source.x),1.),id);
 }
-kernel void accumulate(texture2d<float,access::read> linear [[texture(2)]],texture2d<float,access::read_write> output [[texture(4)]],constant U &h [[buffer(1)]],uint2 id [[thread_position_in_grid]]){
- Q c=linear.read(id);if(h.lens.w<1.)c=mix(output.read(id),c,h.lens.w);
- output.write(c,id);
+void accumulateAt(PIXELS lit,LAYERS output,FRAME,uint2 id){
+ Q c=READ(lit,id);if(h.lens.w<1.)c=mix(READ(output,id),c,h.lens.w);
+ WRITE(output,c,id);
 }
 V display(V c){
  V x=c*.90;
  V film=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14);
- film=pow(clamp(film,0.,1.),V(.475));
+ film=pow(clamp(film,0.,1.),fill3(.475));
  return film*V(.988,.978,.978)+V(.012,.014,.022);
 }
-kernel void grade(texture2d<float,access::read> im [[texture(4)]],texture2d<float,access::write> result [[texture(5)]],texture2d<float> subtitle [[texture(6)]],constant U &h [[buffer(1)]],uint2 id [[thread_position_in_grid]]){
+void gradeAt(PIXELS im,SCREEN result,PICTURE subtitle,FRAME,uint2 id){
  P uv=(P(id)+.5)*P(1,2)/h.time.z;
- V c=display(im.read(id).rgb);
+ V c=display(READ(im,id).rgb);
  c+=.016*(H(P(id)+fract(h.lens.x*3.45)*145.)-.5);
  c*=1.-.81*smoothstep(.717,1.,uv.y)*h.fx.x;
  if(uv.y>.75&&h.fx.x>0.){
     P tx=P(uv.x,(uv.y-.75)*4.);
-    float a=subtitle.sample(linearS,tx).r;
-    float sh=subtitle.sample(linearS,tx-P(.0007,.009)).r;
+    float a=TAP(subtitle,tx).r;
+    float sh=TAP(subtitle,tx-P(.0007,.009)).r;
     c*=1.-.86*sh*h.fx.x;c=mix(c,V(1.,.94,.816),a*h.fx.x);
  }
- c*=h.time.w;result.write(Q(c,1.),id);
+ c*=h.time.w;WRITE(result,Q(c,1.),id);
 }

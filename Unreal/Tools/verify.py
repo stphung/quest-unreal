@@ -111,6 +111,10 @@ CHECKS = (
           "A cloak sways with the grass, streams, settles, recovers from a jump and stays off its wearer.",
           "Run python3 -B Unreal/Tools/check_cloth.py and read the scene and the number that failed.",
           needs=("compiler",), expect=r"recovers in \d+ scenes"),
+    Check("film", "core", tool("check_film.py"),
+          "The departure film compiles, down to the shaders on this computer's graphics card.",
+          "Run python3 -B Unreal/Tools/check_film.py and read the first error.",
+          needs=("compiler",), expect=r"The film's scene.* compiles?\b"),
     Check("tests", "core", cargo("test"),
           "Progression, combat, fishing, challenges, menus and saves follow Quest's rules.",
           "Run cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml NAME for one test.",
@@ -267,6 +271,7 @@ TOOLS: dict[str, tuple[Callable[[], Optional[str]], str]] = {
     "clippy": (lambda: answer("cargo", "clippy", "--version"), "Run rustup component add clippy in this folder."),
     "unreal": (lambda: file(BUILD), "Install Unreal Engine 5.9, or set UE_ROOT to the folder containing Engine."),
     "blender": (lambda: file(BLENDER), "Install Blender 5.3.1, or set BLENDER to its executable."),
+    "ffmpeg": (lambda: answer("ffmpeg", "-version") and answer("ffprobe", "-version"), host.FFMPEG),
     "art": (lambda: file(REPO / "Unreal/Saved/SourceBuild/manifest.json"),
             "Run ./Unreal/play.sh --build to generate the art."),
 }
@@ -292,6 +297,8 @@ def doctor():
     for name in TOOLS:
         if name in engine:
             print(f"ok       {name:<11} {find(name)}" if find(name) else f"MISSING  {name:<11} {TOOLS[name][1]}")
+    print("\nNeeded only for the departure film and for recordings")
+    print(f"ok       {'ffmpeg':<11} {find('ffmpeg')}" if find("ffmpeg") else f"MISSING  {'ffmpeg':<11} {TOOLS['ffmpeg'][1]}")
     print(f"\n{gaps} missing for the core checks" if gaps else "\nReady for the core checks")
     return 1 if gaps else 0
 

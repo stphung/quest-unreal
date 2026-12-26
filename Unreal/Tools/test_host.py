@@ -13,14 +13,23 @@ import host
 import stand_in
 
 TOOLS = Path(__file__).resolve().parent
-PLATFORM = re.compile(r"/Users/Shared|/Applications/|Epic Games|UnrealEditor\b|BatchFiles|sys\.platform|\bos\.name\b|"
+REPO = TOOLS.parents[1]
+FILM = REPO / "Cinematics/Departure-07"
+PLATFORM = re.compile(r"/Users/Shared|/Applications/|Epic Games|UnrealEditor\b|MacEditor|WindowsEditor|BatchFiles|sys\.platform|\bos\.name\b|"
                       r"\bfcntl\b|\bmsvcrt\b|killpg|\bos\.kill\(|start_new_session|creationflags|/bin/bash|sysconf")
 # These run inside Blender or Unreal, which bring their own Python.
 INSIDE = re.compile(r"^\s*(?:import|from) (?:bpy|unreal|mathutils)\b", re.M)
+# A shell that only one computer has, its folders and its compiler.
+SHELL = re.compile(r"\bzsh\b|\bxcrun\b|/private/tmp|/Applications/|\$\{\w+:[aAh]")
+# Headers that come with macOS or with Windows.
+SYSTEM = re.compile(r"#import\b|#include <(?:Metal|Foundation|Core\w+|AppKit|simd|windows|d3d\w*|dxgi\w*|wrl)\b|"
+                    r"\[\[|\btexture2d<|\bregister\(|\bSV_\w+", re.I)
 
 
 def scripts():
-    return {path.stem: path.read_text(encoding="utf-8") for path in TOOLS.glob("*.py")}
+    """Every Python tool. The film has two with the same names as others, so its own begin with film/."""
+    return {prefix + path.stem: path.read_text(encoding="utf-8")
+            for prefix, folder in (("", TOOLS), ("film/", FILM)) for path in folder.glob("*.py")}
 
 
 class HostTests(unittest.TestCase):
@@ -29,6 +38,47 @@ class HostTests(unittest.TestCase):
             if name not in ("host", "stand_in") and not name.startswith("test_"):
                 with self.subTest(name):
                     self.assertEqual([], PLATFORM.findall(text), "Move this into host.py")
+
+    def test_only_the_drawing_code_names_a_graphics_system(self):
+        # Each computer draws the film its own way. The scene, camera, timing and shaders are shared.
+        drawing = {"metal.mm", "metal.shader", "direct3d.cpp", "direct3d.shader"}
+        sources = [path for kind in ("*.hpp", "*.cpp", "*.mm", "*.shader") for path in FILM.glob(kind)]
+        self.assertGreater(len(sources), 20)
+        self.assertLessEqual(drawing, {path.name for path in sources})
+        for path in sources:
+            if path.name not in drawing:
+                with self.subTest(path.name):
+                    self.assertEqual([], SYSTEM.findall(path.read_text(encoding="utf-8")), "Move this into the drawing code")
+
+    def test_no_other_file_needs_the_compiler_of_one_computer(self):
+        # Cut 06 is a preserved study. Its README says why it still needs a Mac.
+        names = subprocess.check_output(["git", "ls-files", "*.m", "*.mm", "*.metal", "*.swift", "*.hlsl", "*.bat", "*.ps1"],
+                                        cwd=REPO, text=True).splitlines()
+        self.assertEqual(["Cinematics/Departure-07/metal.mm"],
+                         [name for name in names if not name.startswith("Cinematics/Departure-06/")])
+
+    def test_both_computers_give_the_shaders_the_same_words(self):
+        # Each computer can compile only its own file, so compare what the two provide.
+        words, programs = {}, {}
+        for name in ("metal.shader", "direct3d.shader"):
+            text = (FILM / name).read_text(encoding="utf-8")
+            words[name] = set(re.findall(r"^(?:#define|P|V) ([A-Z_]{3,}|fill\d)\b", text, re.M))
+            programs[name] = set(re.findall(r"^(?:\w+ |\[\S+\] )?(?:Q|Out|void) ([a-z]+)\(", text, re.M))
+        shared = "".join((FILM / f"{name}.shader").read_text(encoding="utf-8") for name in ("common", "sky", "surface", "optics"))
+        spoken = set(re.findall(r"\b(?:[A-Z_]{3,}|fill\d)\b", shared))
+        for name, given in words.items():
+            self.assertEqual(set(), spoken - given, f"{name} must define these")
+        self.assertEqual(*programs.values())
+        self.assertEqual(9, len(programs["metal.shader"]))
+
+    def test_scripts_and_guides_work_on_both_computers(self):
+        # Cut 06 is a preserved study. Its README says why it still needs a Mac.
+        names = subprocess.check_output(["git", "ls-files", "-z", "*.sh", "*.command", "*.md", ".githooks/*"], cwd=REPO, text=True)
+        for name in filter(None, names.split("\0")):
+            if not name.startswith("Cinematics/Departure-06/") and (REPO / name).is_file():
+                with self.subTest(name):
+                    self.assertEqual([], SHELL.findall((REPO / name).read_text(encoding="utf-8")),
+                                     "Use bash, or a Python tool that asks host.py")
 
     def test_every_command_reads_text_as_utf8(self):
         # host.py sees to it on Windows, so a command has to import it.
@@ -39,10 +89,14 @@ class HostTests(unittest.TestCase):
                    for name, text in texts.items()}
 
         def reaches(name, seen):
-            return name == "host" or any(reaches(part, seen | {part}) for part in imports.get(name, set()) - seen)
+            beside = "film/" if name.startswith("film/") else ""
+            parts = {beside + part if beside + part in texts else part for part in imports.get(name, set())}
+            return name == "host" or any(reaches(part, seen | {part}) for part in parts - seen)
 
         for name, text in texts.items():
-            if 'if __name__ == "__main__"' in text and not name.startswith("test_") and not INSIDE.search(text):
+            # ascent.py takes options without that line.
+            command = 'if __name__ == "__main__"' in text or "argparse" in imports[name]
+            if command and not name.startswith("test_") and not INSIDE.search(text):
                 with self.subTest(name):
                     self.assertTrue(reaches(name, {name}), "Add import host")
 

@@ -1,4 +1,4 @@
-"""Build the Act I finale locally on a Mac with Unreal, Blender, Xcode and FFmpeg."""
+"""Build the Act I finale on this computer with Unreal, Blender, a C++ compiler and FFmpeg."""
 from __future__ import annotations
 
 import argparse
@@ -20,6 +20,7 @@ sys.path.insert(0, str(TOOLS))
 import build_figures
 import build_art
 import host
+import mix
 
 CACHE = HERE / "cache"
 ORIGINAL = HERE.parent / "Departure-06/source"
@@ -81,7 +82,7 @@ def preserve(path, force):
 
 
 def bind_hero(force):
-    blender = build_art.BLENDER
+    blender = host.BLENDER
     if not blender.is_file():
         raise SystemExit("Install Blender or set BLENDER to its executable.")
     version = subprocess.check_output([blender, "--version"], text=True).splitlines()[0]
@@ -94,16 +95,21 @@ def bind_hero(force):
         print("Reusing the verified Rowan costume.", flush=True)
         return recipe
     print("Exporting the remastered outfit from the editor without opening a player profile.", flush=True)
-    run(UE / "play.sh", "--departure-parts")
+    run(sys.executable, "-B", TOOLS / "play.py", "--departure-parts")
     with TemporaryDirectory(dir=CACHE) as temp:
         # An isolated Meadow build needs four sculpts, no bestiary or content import.
         sculpt = Path(temp) / "Sculpt"
         build_figures.build(TOOLS, sculpt, blender, "Meadow", log=CACHE / "meadow.log")
-        run(blender, "--background", "--factory-startup", "--disable-autoexec",
-            "--python-exit-code", "1", "--python", HERE / "rowan.py", "--",
-            sculpt / "Meadow.blend", UE / "Saved/DepartureParts", ROWAN)
+        if host.blender(HERE / "rowan.py", sculpt / "Meadow.blend", UE / "Saved/DepartureParts", ROWAN):
+            raise SystemExit("Blender could not fit Rowan's outfit. Read its message above.")
     remember(ROWAN, recipe)
     return recipe
+
+
+def compiled(source, *drawing, folder=CACHE):
+    """Compile the check or the renderer, with the arithmetic that the film began with."""
+    drawing = [str(HERE / part) if (HERE / part).is_file() else part for part in drawing]
+    return host.compile_cpp(HERE / source, folder / Path(source).stem, "-std=c++20", "-O3", "-fno-math-errno", *drawing)
 
 
 def encode(target, width, samples, source=None):
@@ -128,7 +134,7 @@ def encode(target, width, samples, source=None):
         return
     print(f"Rendering {width} × {width//2}, {samples} samples per frame. Seconds of film completed",
           flush=True)
-    cmd = [CACHE / "film", str(width), "movie", str(FPS), "0", str(FRAMES)]
+    cmd = [host.program(CACHE / "film"), str(width), "movie", str(FPS), "0", str(FRAMES)]
     with subprocess.Popen(cmd, cwd=HERE, env=dict(os.environ, QUEST_SAMPLES=str(samples)),
                           stdout=subprocess.PIPE) as renderer:
         try:
@@ -181,12 +187,12 @@ def stage_movie(force):
 
 def build(args):
     verify.source()
-    for tool in ("ffmpeg", "ffprobe", "xcrun", "zsh"):
+    for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
-            raise SystemExit(f"Missing {tool} on PATH.")
+            raise SystemExit(f"Missing {tool} on PATH. {host.FFMPEG}")
     avatar = bind_hero(args.force)
-    inputs = [*HERE.glob("*.metal"), *HERE.glob("*.hpp"), HERE / "film.mm",
-              HERE / "Ridge.opus", HERE / "mix.sh", HERE / "render.py", HERE / "build.sh",
+    inputs = [*HERE.glob("*.shader"), *HERE.glob("*.hpp"), HERE / "film.cpp", HERE / host.FILM[0],
+              *(HERE / "type").iterdir(), HERE / "Ridge.opus", HERE / "mix.py", HERE / "render.py",
               HERE / "chapters.ffmeta", ORIGINAL / "lift.hpp", ORIGINAL / "mix.sh",
               ORIGINAL / "score.sh", *ORIGINAL.glob("music-*.wav")]
     recipe = key(inputs, avatar, build_art.digest(ROWAN))
@@ -197,10 +203,9 @@ def build(args):
             and current(GAME, game_recipe)):
         print("Movie and sources match. No render needed.")
     else:
-        run("bash", "build.sh", "check")
-        run(CACHE / "check")
-        run("bash", "mix.sh")
-        run("bash", "build.sh")
+        run(compiled("check.cpp"))
+        mix.build(CACHE)
+        compiled("film.cpp", *host.FILM)
         if args.prepare:
             print("Verified the geometry, fitted costume, flight and mix inputs.")
             return

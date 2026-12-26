@@ -41,10 +41,10 @@ V cloudSea(P p,float t){
  V night=space(p+P(.49,.115)+.012*(t-54.7)*along,t);
  V dusk=mix(V(.81,.24,.093),V(.031,.019,.094),smoothstep(-.25,.64,moving.y));
  V c=mix(mix(dusk,night,a),base,smoothstep(.39,.59,field));
- c*=mix(V(.27,.24,.53),V(1.),smoothstep(-.43,.03,p.y-.30*p.x));
+ c*=mix(V(.27,.24,.53),fill3(1.),smoothstep(-.43,.03,p.y-.30*p.x));
  return c+(V(1.7,.59,.099)*fall(edge*17.)+V(.89,.3,.092)*fall(edge*5.))*(1.-a);
 }
-V daylight(P p,V ray,constant U &h){
+V daylight(P p,V ray,FRAME){
  float t=h.time.x;P s=h.sun.xy;
  P a=P(ray.x*1.42-ray.z*.82+.004*t,ray.y);
  float k=fb(a*P(2.57,5.7)+3.2,7);float u=fb(a*P(5.,13.)+k*1.88,6);
@@ -61,7 +61,7 @@ V daylight(P p,V ray,constant U &h){
  c+=starfield(p+P(.002*t,0),t)*smoothstep(.11,.48,ray.y)*.34;
  return c;
 }
-fragment Q sky(Q pos [[position]],constant U &h [[buffer(1)]]){
+Q skyAt(Q pos,FRAME){
  float t=h.time.x;P p=coords(pos.xy,h);
  V ray=normalize(h.f+(p.x*h.r+p.y*h.u)/h.time.y);
  V c;P s=h.sun.xy;

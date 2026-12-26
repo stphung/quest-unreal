@@ -16,6 +16,7 @@ on:
           - linux
           - arm64
           - intel
+          - windows
 
 permissions:
   contents: read
@@ -28,21 +29,28 @@ jobs:
   playtest:
     name: Game logic and project assets
     # None of these checks needs a Mac, and GitHub often has none free. The
-    # pre-push hook runs the same list on the Mac that made the change.
+    # pre-push hook runs the same list on the computer that made the change.
     runs-on: >-
       ${{ inputs.architecture == 'arm64' && 'macos-15' ||
-          inputs.architecture == 'intel' && 'macos-15-intel' || 'ubuntu-24.04' }}
+          inputs.architecture == 'intel' && 'macos-15-intel' ||
+          inputs.architecture == 'windows' && 'windows-2022' || 'ubuntu-24.04' }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     env:
       CARGO_INCREMENTAL: '0'
       # Git can tidy up in the background after a fetch. In QuestCore that
       # collided with the next fetch, which then failed because the "shallow
       # file has changed". No runner lives long enough to need it.
-      GIT_CONFIG_COUNT: '2'
+      GIT_CONFIG_COUNT: '3'
       GIT_CONFIG_KEY_0: gc.auto
       GIT_CONFIG_VALUE_0: '0'
       GIT_CONFIG_KEY_1: maintenance.auto
       GIT_CONFIG_VALUE_1: 'false'
+      # The bridge hashes the rules, so Windows must not rewrite their line endings.
+      GIT_CONFIG_KEY_2: core.autocrlf
+      GIT_CONFIG_VALUE_2: 'false'
     steps:
       - name: Check out the game and the pinned Quest revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,7 +80,7 @@ jobs:
 
       # The same list that pre-push runs. A check that can't run here is a failure.
       - name: Run the core checks
-        run: python3 -B Unreal/Tools/verify.py --strict core
+        run: ${{ inputs.architecture == 'windows' && 'python' || 'python3' }} -B Unreal/Tools/verify.py --strict core
 
       - name: Show the full output of each check
         if: failure()

@@ -167,7 +167,8 @@ void conduit(float t){
   if(u>.85f)continue;
   float a=rnd(0,tau)+t*5;
   V p=strand(u,i%6)+V{0,cosf(a),1+sinf(a)}*(u-head)*2.7f;
-  line(p,p+X*.067f,rnd(.003,.012),flame(rnd(1,3)),5);
+  const float r=rnd(.003,.012),glow=rnd(1,3);
+  line(p,p+X*.067f,r,flame(glow),5);
  }
  h.engine=screen(strand(max(.012f,head),2),.91f);
 }
