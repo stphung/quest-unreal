@@ -77,6 +77,12 @@ void AMeadowHUD::UpdateEnemyBar()
         EnemyBar = {};
         return;
     }
+    // Its health is Quest's to tell, and Quest has not begun the fight.
+    if (Run.Text(TEXT("enemy")).IsEmpty())
+    {
+        EnemyBar = {};
+        return;
+    }
     EnemyBar = {Model, Run.Frame->GetNumberField(TEXT("life")),
                 Run.Frame->GetNumberField(TEXT("maxLife")), Opacity, false};
 }

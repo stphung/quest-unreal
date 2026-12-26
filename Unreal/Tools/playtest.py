@@ -20,6 +20,7 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
                     degrees. visit alone goes back to the map
   film Haven        play a cinematic scene. film Haven 12.5 holds that second of it
   record 30 FOLDER  save every picture of the next scene, and its sound
+  roll 30 8 FOLDER  save every picture of the road for 8 seconds, and what is heard
   tune r.Name 1     set one of Unreal's console variables for this run
   look 40 150       stand beside the hero's head. Give degrees round from the
                     face, distance, then height, lens angle and aim if needed
@@ -44,17 +45,33 @@ import time
 import host
 
 ROOT = Path(__file__).resolve().parents[1]
-VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record", "visit",
+VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record", "roll", "visit",
          "tune", "look", "pace")
+
+
+def written(path):
+    """What the game just wrote. Windows can refuse a new file for a moment, while something else reads it."""
+    end = time.monotonic() + 10
+    while True:
+        try:
+            return path.read_bytes()
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(.05)
 
 
 class Game:
     def __init__(self, account):
         self.account = account
+        self.process = None  # Only if this program started the game
         self.home = ROOT / "Saved/Playtests" / account
         self.note = self.home / "running.json"
 
     def running(self):
+        # On a Mac a game that has quit counts as alive until the program that started it asks.
+        if self.process and self.process.poll() is not None:
+            return None
         try:
             seen = json.loads(self.note.read_text())
             return seen if host.alive(seen["pid"]) else None
@@ -74,8 +91,8 @@ class Game:
         env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
         with (folder / "game.log").open("w") as log:
             # On a Mac the launcher becomes the editor. On Windows it waits for it.
-            game = subprocess.Popen(command, env=dict(env, QUEST_PLAYTEST=self.account), stdin=subprocess.DEVNULL,
-                                    stdout=log, stderr=subprocess.STDOUT, **host.APART)
+            game = self.process = subprocess.Popen(command, env=dict(env, QUEST_PLAYTEST=self.account), stdin=subprocess.DEVNULL,
+                                                   stdout=log, stderr=subprocess.STDOUT, **host.APART)
         self.note.write_text(json.dumps(dict(pid=game.pid, folder=str(folder))))
         self.send(["wait 1"], timeout=1800, game=game)
         print(f"Playing as {self.account}. Log at {folder}/game.log")
@@ -97,7 +114,7 @@ class Game:
             if time.monotonic() > end:
                 raise SystemExit(f"No answer after {timeout} s. Read {folder}/game.log")
             time.sleep(.05)
-        fault = answer.read_text().strip()
+        fault = written(answer).decode().strip()
         if fault:
             raise SystemExit(fault)
         return folder
@@ -105,7 +122,7 @@ class Game:
     def frame(self):
         path = self.home / "frame.json"
         self.send([f"frame {path}"])
-        return json.loads(path.read_text())
+        return json.loads(written(path))
 
     def do(self, orders):
         for order in orders:
@@ -116,7 +133,7 @@ class Game:
             elif order == "targets":
                 path = self.home / "targets.txt"
                 self.send([f"targets {path}"])
-                print(path.read_text().strip())
+                print(written(path).decode().strip())
                 continue
             elif verb in VERBS:
                 self.send([order, "wait 0.15"], timeout=600)
@@ -133,7 +150,7 @@ class Game:
         self.send([f"shot {path}"])
         # The file appears before all of it is written.
         for _ in range(200):
-            if path.read_bytes()[-8:-4] == b"IEND":
+            if written(path)[-8:-4] == b"IEND":
                 break
             time.sleep(.05)
         print(path)

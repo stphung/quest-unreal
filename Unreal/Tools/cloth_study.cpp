@@ -303,6 +303,24 @@ int main(int Count, char **Words)
         Sane(B.Name, After);
         Expect(After.Jerk * S.Rate < 420, B.Name, "it jerked after the start, cm/s", After.Jerk * S.Rate);
     }
+    for (const float Bow : {.3f, .4f, .5f})
+    {
+        // A cut to a hero on one knee. The new cape already lies on the bent
+        // back, and does not take off from it.
+        const std::string Case = "a cut to a bow of " + std::to_string(int(std::lround(Bow * 180 / Pi))) + " degrees";
+        const Stance Down{{0, 0, -48}, 0, Bow, 0};
+        Scene S(true);
+        S.Cloth.Hang();
+        const Watch First = S.Play(1.2f, [&](float) { return Down; });
+        Sane(Case, First);
+        S.Play(3, [&](float) { return Down; });
+        const Watch Later = S.Play(6, [&](float) { return Down; });
+        float Off = 0;
+        for (const Vec &P : First.Hem)
+            Off = std::max(Off, Length(P - Later.Mean()));
+        Expect(Off < 32, Case, "the cape was thrown off the back, cm", Off);
+        std::printf("%-38s hem %5.1f cm off\n", Case.c_str(), Off);
+    }
     {
         // A held picture. Moving the hero by hand takes the cape along.
         Scene S(true);

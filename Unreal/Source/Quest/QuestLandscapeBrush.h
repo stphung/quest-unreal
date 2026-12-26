@@ -40,7 +40,8 @@ struct Scene
     {
         // Continuous sky wash with a warm horizon on the key-light side.
         // Shared samples prevent banding across low-contrast cloud layers.
-        Vista.Patch(19, 29, [&](int I, int J) -> Mesh::PatchSample {
+        // A far sky goes on well above the usual picture, for a lens near the ground.
+        Vista.Patch(19, Depth > 2000. ? 47 : 29, [&](int I, int J) -> Mesh::PatchSample {
             const V P(Depth, (9 - I) * 431., -1350. + J * 86.);
             const double T = FMath::SmoothStep(-398., 672., P.Z + 54. * sin(P.Y * .0037));
             const double Haze = exp(-FMath::Square((P.Y - 931.) / 1517.) - FMath::Square((P.Z - 154.) / 682.));

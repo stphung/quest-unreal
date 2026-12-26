@@ -38,6 +38,13 @@ FString CardOn(const Trials::View &Frame)
         Now->TryGetStringField(TEXT("card"), Name);
     return Name;
 }
+double Away(const Trials::View &Frame)
+{
+    double Seconds = 0.;
+    if (const auto Now = Moments(Frame))
+        Now->TryGetNumberField(TEXT("away"), Seconds);
+    return Seconds;
+}
 bool Heard(const Trials::View &Frame, int Number)
 {
     const auto Now = Moments(Frame);

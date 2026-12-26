@@ -10,6 +10,7 @@
 #include "FishingKit.h"
 #include "HavenMap.h"
 #include "RowanMotion.h"
+#include "Arrivals.h"
 #include "Bestiary.h"
 #include "Challenges.h"
 #include "Chamber.h"
@@ -196,6 +197,7 @@ class AMeadowHUD : public AHUD
     int FilmSky = 0;
     // What the hero gave up last. Quest forgets it at once.
     TOptional<Meadow::Outfit> LaidDown;
+    Meadow::Outfit FilmClothes; // What the hero wears as a scene begins. The road may find more meanwhile.
     bool FilmsClosed() const;
     bool KeepsClothes() const;
     FHouseLights House;
@@ -220,6 +222,10 @@ class AMeadowHUD : public AHUD
     void StartFilmSound();
     void ShootFilm();
     void StrikeFilm();
+    void Sound(const TArray<int16> &Samples, float Gain = 1.f);
+#if QUEST_DEBUG_MENU
+    void RollRoad();
+#endif
     void DrawFilmShade();
     void DrawFilm();
 
@@ -412,6 +418,21 @@ class AMeadowHUD : public AHUD
     Bestiary::Cue PastCue{}, LiveCue{};
     void RetireEnemy(bool Defeated);
     void FadeEnemy();
+    Arrival::Watch Guardian;
+    Arrival::Weather GuardianDust;
+    double GuardianClock = 0., GuardianHurry = -10.;
+    double Breeze = 0.; // How far the wind in the leaves has run ahead.
+    bool GuardianLens = false;
+    UPROPERTY() TObjectPtr<class USkeletalMesh> GuardianMesh;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> GuardianAir;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> GuardianClods;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GuardianSmoke;
+    Arrival::Landfall Shore;
+    bool SetFoot(double Dt, bool Calm);
+    void HoldNews();
+    void AwaitGuardian();
+    void GuardianSteps(bool Shown);
+    void DrawGuardian();
     QuestCombat::HealthBar EnemyBar;
     void UpdateEnemyBar();
     UPROPERTY() TObjectPtr<UMaterialInterface> ContactShade;

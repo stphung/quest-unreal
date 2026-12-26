@@ -139,6 +139,7 @@ struct Air
     double Seconds = 0;
     float Shelter = 1; // One in the open. Lower between walls.
     bool Calm = false; // For a player who asked for less motion.
+    Vec Gust{};        // Blows as well, whatever the shelter.
 
     Vec At(const Vec &P) const
     {
@@ -151,7 +152,7 @@ struct Air
         const float Roll = std::sin(P.X * .071f + P.Z * .043f + T * 5.1f);
         return Vec{-54.f + Lively * (46.f * std::cos(T * .53f + P.Y * .004f) + 52.f * Roll),
                    -146.f + Lively * (158.f * Lean + 76.f * Eddy),
-                   Lively * (18.f * Eddy + 12.f * Roll)} * Shelter;
+                   Lively * (18.f * Eddy + 12.f * Roll)} * Shelter + Gust * (1.f + Lively * (.26f * Eddy + .30f * Lean));
     }
 };
 
@@ -319,11 +320,15 @@ class Fabric
 
     void Restart(const Wearer &Now, const Air &Wind, float Lead)
     {
-        // Hang straight down behind the shoulders, whichever way they lean.
+        // Hang straight down behind an upright back. One that is bent bows
+        // only now, unseen. A cape put on it as it is would start inside the
+        // body and be thrown out.
+        const Vec Waist{0, 0, 110};
         Frame Upright;
-        Upright.P = Now.Chest.P;
         Upright.Y = Unit({Now.Chest.Y.X, Now.Chest.Y.Y, 0});
         Upright.X = Cross(Upright.Y, Upright.Z);
+        Upright.P = Now.Chest.Out(Waist) - Upright.Out(Waist);
+        const float Bow = std::acos(std::min(std::max(Now.Chest.Z.Z, -1.f), 1.f));
         for (size_t I = 0; I < Points.size(); ++I)
         {
             Points[I] = Upright.Out(Calm[I]);
@@ -331,16 +336,20 @@ class Fabric
         }
         for (Panel &P : Panels)
             P.Sewn = P.Seam;
-        Last = Now;
+        Wearer Body = Now;
+        Body.Chest = Upright;
+        Last = Body;
         Hung = true;
         Broken = false;
         ++Restarts;
         // Arrive with the wind already in it.
         Air Lull = Wind;
-        for (float Left = Lead; Left > 0; Left -= .05f)
+        for (float Left = Bow + Lead; Left > 0; Left -= .05f)
         {
+            const float T = Left > Lead ? 1.f - (Left - Lead) / Bow : 1.f;
+            Body.Chest = Mix(Upright, Now.Chest, T * T * (3 - 2 * T));
             Lull.Seconds = Wind.Seconds - Left;
-            Run(.05f, Now, Lull);
+            Run(.05f, Body, Lull);
         }
     }
 

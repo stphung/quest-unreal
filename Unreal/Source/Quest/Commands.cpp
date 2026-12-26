@@ -219,7 +219,9 @@ void AMeadowHUD::UseMenu(UQuestViewport &Keys)
     GameMenu.Place = MenuPlace();
 #if QUEST_DEBUG_MENU
     Keys.Playtesting = GameMenu.Playtesting = FQuestDebug::In(Run.Frame).IsValid();
-    Tester.Follow(Keys, Run.Frame);
+    // A scene that is to hold one moment has to stand first. Making it can take most of a minute.
+    if (!Film || Cinema::Direction().Hold < 0. || (Screening != EScreening::Building && Screening != EScreening::Dimming))
+        Tester.Follow(Keys, Run.Frame);
 #endif
     TArray<FString> Rest;
     bool Pause = false;
