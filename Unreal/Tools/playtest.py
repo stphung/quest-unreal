@@ -68,7 +68,7 @@ class Game:
         folder.mkdir(parents=True)
         command = [sys.executable, "-B", str(ROOT / "Tools/play.py"), "--debug", f"-QuestDrive={folder.as_posix()}", f"-GameUserSettingsINI={folder.as_posix()}/Settings.ini",
                    "-windowed", "-ResX=1600", "-ResY=900", "-stdout", "-FullStdOutLogOutput",
-                   "-ModelContextProtocolPort=8093", *options]
+                   f"-ModelContextProtocolPort={host.free_port()}", *options]
         if not window:
             command += ["-RenderOffscreen", "-unattended", "-nosound", "-ForceRes"]
         env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}

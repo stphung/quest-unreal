@@ -82,7 +82,7 @@ def run(label, shots, port, settings, capture):
     log = RESULTS / f"{tag}-{label}.log"
     with log.open("w") as stream:
         subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
-                       check=True, timeout=480)
+                       check=True, timeout=1000)
     lines = log.read_text(errors="replace")
     if has_presentation_error(lines):
         raise SystemExit(f"Review Unreal errors in {log}")
@@ -110,7 +110,7 @@ def run(label, shots, port, settings, capture):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("label", help="identifier for saved results and optional captures")
-    parser.add_argument("--port", type=int, default=8062)
+    parser.add_argument("--port", type=int, default=host.free_port())
     parser.add_argument("--take", help="use scenes from Saved/ArtReview or Review/Remaster")
     parser.add_argument("--scene", action="append", help="one scene name, e.g. Scene1_1. Repeat to include more")
     parser.add_argument("--capture", action="store_true", help="render matching stills after measuring")

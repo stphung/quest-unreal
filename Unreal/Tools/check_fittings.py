@@ -84,7 +84,7 @@ def capture(label, port, figure):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture", metavar="NAME", help="write stills under a new label")
-    parser.add_argument("--port", type=int, default=8062)
+    parser.add_argument("--port", type=int, default=host.free_port())
     parser.add_argument("--figure", choices=("male", "female"), default="male", help="which hero to fit")
     args = parser.parse_args()
     check_names()
