@@ -763,6 +763,8 @@ void Ended::Play(double T, Shot &Out)
         Bestiary::Loom(Whole, How);
     }
     Whole->SetVisibility(Looms);
+    // Its flying pieces would have the whole shadow map drawn anew each time.
+    Whole->SetCastShadow(T < Burst);
     GiantSkin->SetScalarParameterValue(TEXT("BreezeSeconds"), T * .8);
     GiantSkin->SetScalarParameterValue(TEXT("Scale"), Giant);
     GiantSkin->SetScalarParameterValue(TEXT("Grey"), .72f);
