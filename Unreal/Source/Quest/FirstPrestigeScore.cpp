@@ -24,12 +24,15 @@ void FirstPrestigeScore(TArray<int16> &Out, double Seconds, const PrestigeCues &
     }
 
     // The end of the road.
-    for (const auto &[Note, From, Until, Level] : {TTuple<double, double, double, double>{33, .2, 5.6, .13}, {45, .4, 5.6, .085}, {52, .9, 5.6, .06}, {60, 1.6, 5.6, .04},
-                                                   {29, 5.3, 9.3, .12}, {41, 5.3, 9.3, .08}, {48, 5.4, 9.3, .055}, {57, 5.5, 9.3, .045}, {60, 5.7, 9.3, .035},
-                                                   {26, 9., 12.7, .1}, {38, 9., 12.7, .07}, {53, 9.1, 12.7, .04}, {57, 9.2, 12.7, .035}})
+    for (const auto &[Note, From, Until, Level] : {TTuple<double, double, double, double>{33, .2, Cue.Kneel + .7, .13}, {45, .4, Cue.Kneel + .7, .085}, {52, .9, Cue.Kneel + .7, .06}, {60, 1.6, Cue.Kneel + .7, .04},
+                                                   {29, Cue.Kneel + .4, Cue.Lay + 1.6, .12}, {41, Cue.Kneel + .4, Cue.Lay + 1.6, .08}, {48, Cue.Kneel + .5, Cue.Lay + 1.6, .055},
+                                                   {57, Cue.Kneel + .6, Cue.Lay + 1.6, .045}, {60, Cue.Kneel + .8, Cue.Lay + 1.6, .035},
+                                                   {26, Cue.Lay + 1.3, Cue.Pile + 2.2, .1}, {38, Cue.Lay + 1.3, Cue.Pile + 2.2, .07}, {53, Cue.Lay + 1.4, Cue.Pile + 2.2, .04}, {57, Cue.Lay + 1.5, Cue.Pile + 2.2, .035},
+                                                   {33, Cue.Pile + 1.9, Cue.Night + .1, .1}, {45, Cue.Pile + 1.9, Cue.Night + .1, .065}, {52, Cue.Pile + 2., Cue.Night + .1, .04}})
         S.Strings(Note, {From, Until, Level, .4 * sin(Note * 1.7), 1.1, 1.5}, .2);
-    for (const auto &[Note, From, Until, Level] : {TTuple<double, double, double, double>{64, 1.2, 2.2, .072}, {69, 2.25, 3.0, .08}, {71, 3.05, 3.5, .07}, {72, 3.55, 4.9, .085},
-                                                   {71, 5.2, 5.75, .06}, {69, 5.8, 6.35, .062}, {65, 6.4, 7.7, .066}, {64, 9.9, 10.7, .05}, {62, 10.75, 12.2, .05}})
+    for (const auto &[Note, From, Until, Level] : {TTuple<double, double, double, double>{64, 1.2, 2.2, .072}, {69, 2.25, 3.0, .08}, {71, 3.05, 3.5, .07}, {72, 3.55, 5.3, .085},
+                                                   {71, Cue.Kneel + .4, Cue.Kneel + 1., .06}, {69, Cue.Kneel + 1.05, Cue.Kneel + 1.65, .062}, {65, Cue.Kneel + 1.7, Cue.Lay - .2, .066},
+                                                   {64, Cue.Pile + .3, Cue.Pile + 1.15, .05}, {62, Cue.Pile + 1.2, Cue.Pile + 2.05, .05}, {60, Cue.Pile + 2.1, Cue.Pile + 2.7, .044}, {57, Cue.Pile + 2.75, Cue.Night, .046}})
         S.Flute(Note, {From, Until, Level, -.12, .12, .35, .8});
     // Cloth and leather as the hero goes down on one knee.
     S.Wind(Cue.Kneel, Cue.Kneel + 1.4, 420., 1900., [&](double T) { return .05 * Swell(T, Cue.Kneel, Cue.Kneel + .5, Cue.Kneel + .8, Cue.Kneel + 1.4); }, 0., .1, 9);
@@ -45,7 +48,9 @@ void FirstPrestigeScore(TArray<int16> &Out, double Seconds, const PrestigeCues &
     S.Choir(52, {Cue.Night + .8, Cue.Break + .4, .024, .3, 1.6, 1.2, .95});
     for (int I = 0; I < 9; ++I)
         S.Bell(TArray<double>{88, 93, 95, 100, 92, 97, 88, 95, 100}[I], Cue.Night + .55 + .33 * I + .07 * sin(I * 3.), .0085 + .001 * (I % 3), .9 * sin(I * 2.3), 2.6);
-    // The first sparks.
+    // The first sparks, and the one that lies in the hand.
+    S.Bell(88, Cue.Wake + 1.3, .02, -.2, 3.4);
+    S.Bell(81, Cue.Wake + 1.32, .026, -.1, 3.4);
     for (int I = 0; I < 6; ++I)
         S.Harp(TArray<double>{69, 76, 73, 81, 80, 85}[I], Cue.Wake + .28 * I, .026 + .004 * I, .5 * sin(I * 2.));
     S.Crackle(Cue.Wake, Cue.Break + 2.8, .05, 33);
@@ -60,10 +65,14 @@ void FirstPrestigeScore(TArray<int16> &Out, double Seconds, const PrestigeCues &
     const Chord Song[] = {{Cue.Break - .3, Cue.Break + Span * .36, .5, {30, 42, 54, 57, 61}},
                           {Cue.Break + Span * .33, Cue.Break + Span * .7, .75, {26, 38, 50, 54, 57, 62, 66}},
                           {Cue.Break + Span * .67, Cue.Take + .03, 1., {28, 40, 52, 56, 59, 64, 68, 71}},
-                          {Cue.Take, Cue.Dawn - .3, 1.25, {21, 33, 45, 52, 57, 61, 64, 69, 73, 76}},
-                          {Cue.Dawn - .5, Cue.Dawn + 1.5, .7, {26, 38, 50, 57, 62, 66, 69}},
-                          {Cue.Dawn + 1.4, Cue.Dawn + 2.9, .75, {28, 40, 52, 56, 59, 64, 71}},
-                          {Cue.Dawn + 2.8, Seconds - 1.2, .85, {21, 33, 45, 52, 57, 61, 64, 69, 76}}};
+                          {Cue.Take, Cue.Take + 2.1, 1.25, {21, 33, 45, 52, 57, 61, 64, 69, 73, 76}},
+                          // It settles with the hero, and comes home as the eyes open.
+                          {Cue.Take + 1.7, Cue.Take + 3.1, .55, {26, 38, 50, 57, 62, 66, 69}},
+                          {Cue.Take + 2.9, Cue.Face + .8, .5, {28, 40, 52, 56, 59, 64}},
+                          {Cue.Face + .75, Cue.Dawn - 1.5, .55, {33, 45, 52, 57, 61, 64, 69}},
+                          {Cue.Dawn, Cue.Dawn + 2.2, .7, {26, 38, 50, 57, 62, 66, 69}},
+                          {Cue.Dawn + 2.1, Cue.Dawn + 3.7, .75, {28, 40, 52, 56, 59, 64, 71}},
+                          {Cue.Dawn + 3.6, Seconds - 1.2, .85, {21, 33, 45, 52, 57, 61, 64, 69, 76}}};
     for (const Chord &C : Song)
         for (const double Note : C.Notes)
         {
@@ -83,7 +92,7 @@ void FirstPrestigeScore(TArray<int16> &Out, double Seconds, const PrestigeCues &
     S.Wind(Cue.Break - .2, Cue.Take + .3, 600., 4800., [&](double T) { return .11 * FMath::Square(FMath::Clamp((T - Cue.Break + .2) / (Span + .2), 0., 1.)) * (1. - Ease(T, Cue.Take, Cue.Take + .25)); }, 0., .5, 41);
     // The tune again, higher at every step.
     for (const auto &[Note, From, Until] : {TTuple<double, double, double>{64, Cue.Break + .1, Cue.Break + .8}, {69, Cue.Break + .85, Cue.Break + 1.6}, {71, Cue.Break + 1.65, Cue.Break + 2.3},
-                                            {73, Cue.Break + 2.35, Cue.Break + 2.9}, {76, Cue.Break + 2.95, Cue.Take - .04}, {81, Cue.Take, Cue.Take + 2.1}})
+                                            {73, Cue.Break + 2.35, Cue.Break + 2.9}, {76, Cue.Break + 2.95, Cue.Take - .04}, {81, Cue.Take, Cue.Take + 1.9}})
     {
         S.Strings(Note, {From, Until, .085, .2, .1, .5}, .8);
         S.Strings(Note + 12, {From, Until, .04, -.3, .14, .5}, .8);
@@ -96,14 +105,22 @@ void FirstPrestigeScore(TArray<int16> &Out, double Seconds, const PrestigeCues &
     for (const auto &[Note, At, Level] : {TTuple<double, double, double>{69, .12, .1}, {76, .16, .05}, {81, .2, .045}, {88, .55, .02}, {93, .8, .014}})
         S.Bell(Note, Cue.Take + At, Level, .15, 4.6);
 
+    // The rest of the tune, for one voice. It ends before the night does.
+    for (const auto &[Note, From, Until, Level] : {TTuple<double, double, double, double>{78, Cue.Take + 1.9, Cue.Take + 2.5, .05}, {76, Cue.Take + 2.55, Cue.Take + 3.1, .05}, {71, Cue.Take + 3.15, Cue.Face + .75, .052},
+                                                   {69, Cue.Face + .8, Cue.Face + 2.3, .06}})
+        S.Flute(Note, {From, Until, Level, .05, .12, .6, .9});
+    for (int I = 0; I < 6; ++I)
+        S.Harp(TArray<double>{57, 64, 69, 73, 76, 81}[I], Cue.Face + .85 + .2 * I, .034 - .002 * I, -.4 + .14 * I);
+    S.Bell(81, Cue.Face + 2.1, .024, .2, 3.);
+
     // Morning on the other side.
-    S.Wind(Cue.Dawn - .3, Seconds, 220., 1100., [&](double T) { return .042 * (.6 + .3 * sin(T * .9) + .1 * sin(T * 2.1)) * Ease(T, Cue.Dawn - .3, Cue.Dawn + 1.) * (1. - Ease(T, Seconds - 1.6, Seconds - .1)); }, .1, .25, 45);
-    for (const auto &[At, Level, Pan] : {TTuple<double, double, double>{.5, .026, .6}, {1.3, .032, -.5}, {2.4, .024, .8}, {3.1, .03, .1}, {4.3, .026, -.7}, {5.4, .02, .5}, {6.5, .02, -.2}})
-        S.Bird(Cue.Dawn + At, Level, Pan, int(At * 100.));
+    S.Wind(Cue.Dawn - 1.1, Seconds, 220., 1100., [&](double T) { return .042 * (.6 + .3 * sin(T * .9) + .1 * sin(T * 2.1)) * Ease(T, Cue.Dawn - 1.1, Cue.Dawn + .8) * (1. - Ease(T, Seconds - 1.6, Seconds - .1)); }, .1, .25, 45);
+    for (const auto &[At, Level, Pan] : {TTuple<double, double, double>{-.5, .02, .4}, {.6, .026, .6}, {1.4, .032, -.5}, {2.4, .024, .8}, {3.1, .03, .1}, {4.3, .026, -.7}, {5.4, .02, .5}, {6.5, .02, -.2}})
+        S.Bird(Cue.Dawn + At, Level, Pan, FMath::Abs(int(At * 100.)));
     for (const auto &[Note, From, Until, Level] : {TTuple<double, double, double, double>{64, .3, .95, .07}, {69, 1., 1.6, .078}, {71, 1.65, 2.1, .072}, {73, 2.15, 3., .08}, {76, 3.05, 5.6, .078}})
-        S.Flute(Note, {Cue.Dawn + From, Cue.Dawn + Until, Level, .1, .1, .5, .85});
+        S.Flute(Note, {Cue.Dawn + .75 + From, Cue.Dawn + .75 + Until, Level, .1, .1, .5, .85});
     for (int I = 0; I < 12; ++I)
-        S.Harp(TArray<double>{57, 64, 69, 73, 76, 81, 85, 88, 81, 76, 73, 69}[I], Cue.Dawn + 2.85 + .17 * I, .036 - .0015 * I, -.5 + .09 * I);
+        S.Harp(TArray<double>{57, 64, 69, 73, 76, 81, 85, 88, 81, 76, 73, 69}[I], Cue.Dawn + 3.65 + .17 * I, .036 - .0015 * I, -.5 + .09 * I);
     S.Finish(Out);
 }
 

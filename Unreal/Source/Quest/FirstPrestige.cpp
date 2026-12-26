@@ -27,8 +27,8 @@ constexpr double Tau = UE_DOUBLE_PI * 2.;
 const V Up(0., 0., 1.), Ahead(1., 0., 0.), Side(0., 1., 0.);
 
 // The story, in seconds.
-constexpr double Kneel = 4.9, Lay = 8., Pile = 9.5, Night = 12.6, Wake = 15.6, Break = 17.3, Take = 20.8, Face = 22.1, Dawn = 24.1, Rest = 29.2;
-constexpr double Haste = 1.95, Over = 2.15; // The later prestiges go from the light to the road here.
+constexpr double Kneel = 5.9, Lay = 9.4, Pile = 11.7, Night = 15.6, Wake = 18.9, Break = 21.1, Take = 24.6, Face = 28.4, Dawn = 32.2, Rest = 38.4;
+constexpr double Haste = 1.95, Over = 2.5; // The later prestiges go from the light to the road here.
 constexpr double Top = 62.; // The height of the flat stone.
 const V Post(-124., 0., 0.); // Where the hero kneels.
 
@@ -148,15 +148,15 @@ struct Prestige final : Film
 
     explicit Prestige(bool Short) : Brief(Short) {}
 
-    double Length() const override { return Brief ? 4.1 : Rest; }
+    double Length() const override { return Brief ? 4.8 : Rest; }
     bool Passing() const override { return Brief; }
     const TCHAR *Title() const override { return Brief ? *Name : TEXT("A NEW ROAD"); }
-    double TitleAt() const override { return Brief ? Over + .05 : Dawn + 1.9; }
+    double TitleAt() const override { return Brief ? Over + .05 : Dawn + 2.4; }
     TConstArrayView<Caption> Captions() const override
     {
-        static constexpr Caption First{1., 4.3, TEXT("One road ends here.")}, Last{18.2, 22.3, TEXT("Everything you learned goes with you.")};
-        static constexpr Caption Bare[] = {First, {7.6, 11.9, TEXT("Everything you own stays behind.")}, Last};
-        static constexpr Caption Vault[] = {First, {7.6, 11.9, TEXT("Almost everything you own stays behind.")}, Last};
+        static constexpr Caption First{1., 4.3, TEXT("One road ends here.")}, Last{Break + .9, Take + 1.9, TEXT("Everything you learned goes with you.")};
+        static constexpr Caption Bare[] = {First, {Lay + .1, Pile + 2.4, TEXT("Everything you own stays behind.")}, Last};
+        static constexpr Caption Vault[] = {First, {Lay + .1, Pile + 2.4, TEXT("Almost everything you own stays behind.")}, Last};
         return Brief ? TConstArrayView<Caption>() : TConstArrayView<Caption>(Keeps ? Vault : Bare);
     }
     // The short scene shows two pieces of the same story, a little faster.
@@ -164,7 +164,9 @@ struct Prestige final : Film
     {
         if (!Brief)
             return T;
-        return T < Over ? Break + .3 + T * Haste : Dawn + 2.5 + (T - Over);
+        // It rushes to the hero, and then takes its time to settle.
+        constexpr double There = (Take - Break - .3) / Haste, Calm = .75;
+        return T < There ? Break + .3 + T * Haste : T < Over ? Take + Haste * Calm * (1. - exp((There - T) / Calm)) : Dawn + 2.5 + (T - Over);
     }
 
     void Cast(const Role &Part) override
@@ -799,18 +801,20 @@ struct Prestige final : Film
     {
         const Measure Size(Before.Body);
         const double Breeze = sin(T * 2.1), Stride = Hero.Steps * Tau;
-        if (T < Kneel)
+        if (T < Kneel - .2)
         {
-            // The end of a long day. The eyes stay on the road until the stone is there.
+            // The end of a long day. The eyes stay on the road until the stone is
+            // there. They look up at it, and down at what they still hold.
+            const double Tall = Swell(T, 4.4, 4.9, 5.1, 5.6), Held = Ease(T, 5.2, 5.7);
             const double Seen = Ease(T, 1.5, 2.2), Near = Ease(T, 3.3, 4.4), Stop = T - 4.35;
             Hero.Lean = 6. - 3. * Seen + 4. * Ring(T, 4.15, 6.5, 2.6);
-            Hero.Nod = 13. * (1. - Seen) - 2. * Seen + 12. * Near;
-            Hero.Look = 7. * (1. - Seen) * sin(T * 1.1);
+            Hero.Nod = 13. * (1. - Seen) - 2. * Seen + 12. * Near - 18. * Tall + 12. * Held;
+            Hero.Look = 7. * (1. - Seen) * sin(T * 1.1) - 9. * Tall + 13. * Held;
             Hero.Sway = V(0., 2.6 * sin(Stride) * Hero.Walk + 2.2 * Ring(T, 4.3, 5., 2.4), -1.4 - 1.2 * cos(2. * Stride) * Hero.Walk);
             Hero.Bank = 2.8 * sin(Stride + .5) * Hero.Walk + 1.6 * Ring(T, 4.3, 5., 2.4);
-            Hero.Shrug = -1.6 + 1.1 * cos(2. * Stride - .6) * Hero.Walk;
+            Hero.Shrug = -1.6 + 1.1 * cos(2. * Stride - .6) * Hero.Walk + 1.5 * Tall - 1.4 * Held;
             Hero.Breath = Stop > 0. ? .7 * sin(Stop * 4.4) * Ease(Stop, 0., .3) : .25 * sin(T * 4.);
-            Hero.Eyes = FVector2D(0., -.4 * (1. - Seen) - .3 * Near);
+            Hero.Eyes = FVector2D(.4 * Held, -.4 * (1. - Seen) - .3 * Near + .7 * Tall - .4 * Held);
             return;
         }
         if (T < Pile)
@@ -819,7 +823,7 @@ struct Prestige final : Film
             const double Land = Kneel + 1.18;
             Hero.Kneel = Kneeling(T);
             Hero.Gather = .4 * Ease(T, Kneel, Kneel + 1.);
-            const double Across = Ease(T, Kneel + .75, Kneel + 1.95), Hold = Swell(T, Lay - 1.35, Lay - .95, Lay - .85, Lay - .45);
+            const double Across = Ease(T, Kneel + .75, Kneel + 1.95), Hold = Swell(T, Lay - 1.55, Lay - 1.1, Lay - .85, Lay - .45);
             const double Down = Ease(T, Lay - .85, Lay - .02), Gone = Ease(T, Lay + .35, Lay + .85);
             const double Slip = Ease(T, Lay + .55, Lay + 1.6), Left = Ease(T, Lay + 1., Lay + 1.9);
             Hero.Bare = T >= Lay;
@@ -856,7 +860,7 @@ struct Prestige final : Film
         if (T < Night)
         {
             // The hand wipes the dust from the helmet, stays, and cannot quite leave.
-            const double S = T - Pile, Wipe = Ease(S, .1, .75) - Ease(S, .85, 1.5), Bow = Ease(S, .5, 1.5) * (1. - Ease(S, 1.9, 2.7));
+            const double S = .86 * (T - Pile), Wipe = Ease(S, .1, .75) - Ease(S, .85, 1.5), Bow = Ease(S, .5, 1.5) * (1. - Ease(S, 1.9, 2.7));
             const double Heel = Ease(S, 1.45, 1.8), Off = Ease(S, 1.65, 2.15), Home = Ease(S, 2.3, 3.);
             Hero.Gather = .4;
             Hero.Reach = 1. - .2 * Home;
@@ -887,24 +891,27 @@ struct Prestige final : Film
             const double Load = Ease(T, Break + .75, Break + 1.3) * (1. - Ease(T, Break + 2.35, Break + 2.8)), Heave = Swell(T, Break + 1.2, Break + 1.7, Break + 2.3, Break + 2.6);
             const double Lift = Ease(T, Break + 2.4, Break + 3.05), Hit = Take, Glow = Ease(T, Take + .35, Take + 1.05);
             const double Full = Lift * (1. - Ease(T, Take + .25, Take + .95));
+            // It has gone home. They look up at the stone with one deep breath,
+            // let it out, and close their eyes on what they carry now.
+            const double Rise = Swell(T, Take + 1.2, Take + 2.1, Take + 2.35, Take + 3.3), Calm = Ease(T, Take + 2.5, Take + 3.6);
             const double Quake = Heave * sin(T * 47.) * (.6 + .4 * sin(T * 31.));
             Hero.Gather = .4 * (1. - Risen) + .5 * Risen;
-            Hero.Lean = 13. + 6. * Tired - 13. * Seen - 5. * Gust * (1. - Load) + 25. * Load - 11. * Full + 2. * Glow + 4. * Start;
-            Hero.Nod = 19. + 15. * Tired - 21. * Seen - 5. * Gust * (1. - Load) + 15. * Load - 14. * Full + 12. * Glow - 3. * Start;
-            Hero.Look = -5. * Tired - 9. * Seen * (1. - Risen) + 5. * sin(T * 1.3) * Gust * (1. - Load);
+            Hero.Lean = 13. + 6. * Tired - 13. * Seen - 5. * Gust * (1. - Load) + 25. * Load - 11. * Full + 2. * Glow + 4. * Start - 6. * Rise + 2. * Calm;
+            Hero.Nod = 19. + 15. * Tired - 21. * Seen - 5. * Gust * (1. - Load) + 15. * Load - 14. * Full + 12. * Glow - 3. * Start - 28. * Rise - 1. * Calm;
+            Hero.Look = -5. * Tired - 9. * Seen * (1. - Risen) + 5. * sin(T * 1.3) * Gust * (1. - Load) * (1. - Glow) - 6. * Rise;
             Hero.Tip = 6. * Tired - 5. * Seen * (1. - Risen);
-            Hero.Twist = -6. * Offer + 6. * Load + 3. * Quake * .2 - 5. * Full * sin(T * 2.);
-            Hero.Bank = 2. * Tired + 2.2 * sin(T * 1.7) * Chill - 4. * Load + .8 * Quake;
-            Hero.Sway = V(-2. * Tired - 4. * Seen * (1. - Load) * (1. - Risen) + 13. * Load - 5. * Full - 4. * Ring(T, Hit - .05, 7., 3.2), 2. * sin(T * 1.1) * Chill - 3. * Load,
+            Hero.Twist = -6. * Offer + 6. * Load + 3. * Quake * .2 - 5. * Full * sin(T * 2.) + 4. * Rise;
+            Hero.Bank = 2. * Tired + 2.2 * sin(T * 1.7) * Chill - 4. * Load + .8 * Quake + 1.4 * sin((T - Take) * 1.5) * Glow;
+            Hero.Sway = V(-2. * Tired - 4. * Seen * (1. - Load) * (1. - Risen) + 13. * Load - 5. * Full - 4. * Ring(T, Hit - .05, 7., 3.2), 2. * sin(T * 1.1) * Chill - 3. * Load + 2.2 * sin((T - Take) * 1.5) * Glow,
                           -2. * Tired + 2. * Seen * (1. - Load) + .5 * Quake + 4.5 * Swell(T, Break + 2.8, Break + 3.4, Take + .1, Take + .8));
             const double Asleep = sin((T - Night) * 3.7 - .6);
             Hero.Breath = .65 * Asleep * (1. - Seen) + 1.1 * Swell(T, Wake + .1, Wake + .8, Wake + 1., Wake + 1.7) + 1. * Swell(T, Break + .5, Break + 1.1, Break + 1.3, Break + 1.7) -
-                          .8 * Heave + 1.5 * Full - 1. * Swell(T, Take + .3, Take + .9, Take + 1.1, Face + .3);
+                          .8 * Heave + 1.5 * Full - 1. * Swell(T, Take + .3, Take + .9, Take + 1.1, Take + 1.7) + 1.3 * Rise - .9 * Calm;
             Hero.Shrug = -2.5 * Tired + 2.6 * Chill + .5 * Chill * sin(T * 44.) * Swell(T, Night + .5, Night + .8, Night + 1., Night + 1.4) + 2. * Start + 2. * Seen * (1. - Risen) +
-                         4. * Load + .6 * Quake + 2.5 * Full - 4. * Glow;
+                         4. * Load + .6 * Quake + 2.5 * Full - 4. * Glow + 3.6 * Rise - 1.2 * Calm;
             Hero.Lids = FMath::Max3(.96 * Ease(T, Night + 1.05, Night + 1.6) * (1. - Ease(T, Night + 1.76, Night + 1.88)), .7 * Swell(T, Break - .02, Break + .1, Break + .15, Break + .45),
-                                    FMath::Max(.75 * Heave, .96 * Swell(T, Take - .25, Take - .05, Take + .3, Take + .6)));
-            Hero.Eyes = FVector2D(-.7 * Seen * (1. - Load), .4 * Seen * (1. - Load) - .7 * Glow);
+                                    FMath::Max3(.75 * Heave, .96 * Swell(T, Take - .25, Take - .05, Take + .3, Take + .6), .97 * Ease(T, Take + 2.9, Take + 3.4)));
+            Hero.Eyes = FVector2D(-.7 * Seen * (1. - Load), .4 * Seen * (1. - Load) - .7 * Glow + 1.2 * Rise);
             // The left hand holds the scarf, then the knee, and then nothing at all.
             const double Knee = Ease(T, Break + .7, Break + 1.2) * (1. - Lift), Scarf = Chill;
             const V Leg = Post + V(33. - 12. * Risen, -20., 74. + 26. * Risen), Throat = Post + V(39. + .8 * (Hero.Lean - 13.) + Hero.Sway.X, -13., 119. - .3 * (Hero.Lean - 13.)), Wing = Post + V(-10. - 4. * Full, -66., 98. + 16. * Full);
@@ -916,22 +923,23 @@ struct Prestige final : Film
             const double Sum = FMath::Max(Offer + Stone + .85 * Full + Heart1, 1.e-3);
             Hero.Give = FMath::Min(1., Sum);
             Hero.Hilt = (Spark(T) + V(-3., 2., -13.)) * (Offer / Sum) + V(-67., 40., Top + 7.) * (Stone / Sum) + (Post + V(-10. - 4. * Full, 66., 98. + 16. * Full)) * (.85 * Full / Sum) +
-                        (Heart(T) + V(15., 5., -4.)) * (Heart1 / Sum);
+                        (Heart(T) + V(15. - 7. * Ease(T, Take + 1., Take + 2.4), 5. - 4. * Ease(T, Take + 1., Take + 2.4), -4. + 5. * Rise)) * (Heart1 / Sum);
             Hero.Steel = Hand(Hero, FRotator((70. * Offer - 75. * Stone + 60. * Full + 10. * Heart1) / Sum, 0., 0.));
         }
         else if (T < Dawn)
         {
             // Eyes shut on the last of the breath. Then they open, and find the light.
-            const double S = T - Face, Open = Ease(S, .42, .7), Up1 = Ease(S, .5, 1.5);
+            const double S = T - Face, Open = Ease(S, .75, 1.2), Up1 = Ease(S, .8, 2.2), Out = Ease(S, 2.1, 3.4);
             Hero.Gather = .5;
-            Hero.Lids = FMath::Max(.97 * (1. - Open), .9 * Swell(S, 1.32, 1.39, 1.42, 1.54));
-            Hero.Nod = 9. - 12. * Up1;
-            Hero.Look = -8. + 9. * Ease(S, .55, 1.7);
+            Hero.Lids = FMath::Max(.97 * (1. - Open), .9 * Swell(S, 2.15, 2.22, 2.25, 2.4));
+            Hero.Nod = 9. - 12. * Up1 + 2.5 * Out;
+            Hero.Look = -8. + 9. * Ease(S, .9, 2.3) + 4. * Ease(S, 2.4, 3.7);
             Hero.Tip = 3.5 * (1. - Up1);
-            Hero.Breath = -.6 + 1.7 * Ease(S, .3, 1.35) - .7 * Ease(S, 1.5, 2.);
-            Hero.Shrug = -2. + 3. * Ease(S, .3, 1.35);
-            Hero.Lean = -1.5 * Up1;
-            Hero.Eyes = FVector2D(-.35 + .8 * Ease(S, .95, 1.2), -.5 + 1.1 * Ease(S, .8, 1.1));
+            Hero.Breath = -.6 + 1.7 * Ease(S, .4, 1.8) - 1.4 * Out;
+            Hero.Shrug = -2. + 3. * Ease(S, .4, 1.8) - 2.4 * Out;
+            Hero.Lean = -1.5 * Up1 + 1. * Out;
+            Hero.Sway = V(0., 1.1 * sin(S * 1.4), 0.);
+            Hero.Eyes = FVector2D(-.35 + .8 * Ease(S, 1.35, 1.65), -.5 + 1.1 * Ease(S, 1.1, 1.5));
         }
         else
         {
@@ -1026,6 +1034,19 @@ struct Prestige final : Film
                     M.Glow(P - Flat2 * .5, Dir * FMath::Max(Size, Flat2.Size() * .55), Thin * Size, Finish(Dye, 1., 0., Bright));
                 }
             }
+        // What didn't find its way in sinks around them like warm snow, and goes out.
+        if (T > Take && T < Face + 3.)
+        {
+            FRandomStream Fall(78);
+            for (int I = 0; I < 70; ++I)
+            {
+                const double A = Fall.FRandRange(0., Tau), Far = Fall.FRandRange(34., 190.), Born = Take + .15 + Fall.FRandRange(0., 2.6), Life = Fall.FRandRange(2.2, 3.6);
+                const double High = Fall.FRandRange(120., 290.), Size = Fall.FRandRange(.6, 1.5), U = (T - Born) / Life;
+                if (U > 0. && U < 1.)
+                    Mote(Post + V(cos(A + .3 * U) * Far, sin(A + .3 * U) * Far, High - 26. * Life * U + 5. * sin(T * 1.7 + A)), Size, I % 3 ? 0xffab42 : 0xffe0a0,
+                         1.5 * sin(UE_DOUBLE_PI * FMath::Sqrt(U)) * (.8 + .2 * sin(T * 7. + A)));
+            }
+        }
         // Ribbons of light that carry the most of it.
         for (int I = 0; I < 11 && Perches.Num(); ++I)
         {
@@ -1055,13 +1076,14 @@ struct Prestige final : Film
         }
         // The hero holds it. It burns down to a small steady light, and stays.
         const double Held = Ease(T, Break + 1.6, Take), Flash = Swell(T, Take - .3, Take, Take + .1, Take + 1.5);
-        const V Glint = Home - Sight * 34.;
+        const V Glint = Home - Sight * (34. - 12. * Ease(T, Take + 1., Take + 3.)) + Up * (9. * Ease(T, Take + 1., Take + 3.));
+        const double Beat = 1. + .22 * sin((T - Take) * 2.4) * Ease(T, Take + .9, Take + 1.8);
         if (T < Dawn)
         {
             // Many soft layers. One bright one burns out to a flat disc.
-            Mote(Glint, 5. + 3. * Flash, 0xffeec4, .75 * Held + .35 * Flash);
-            Mote(Glint, 13. + 12. * Flash, 0xffcf86, .28 * Held + .34 * Flash);
-            Mote(Glint, 32. + 44. * Flash, 0xffa040, .16 * Held + .36 * Flash);
+            Mote(Glint, 5. + 3. * Flash, 0xffeec4, .75 * Held * Beat + .35 * Flash);
+            Mote(Glint, 13. + 12. * Flash, 0xffcf86, .28 * Held * Beat + .34 * Flash);
+            Mote(Glint, 32. + 44. * Flash, 0xffa040, .16 * Held * Beat + .36 * Flash);
             Mote(Home, 150., 0xff8a2a, .1 * Held + .32 * Flash);
         }
         // The one that came first, and waits over the open hand.
@@ -1145,7 +1167,8 @@ struct Prestige final : Film
         if (T < Kneel - .2)
         {
             Out.Cut = 1;
-            const double S = T / Kneel;
+            // It comes to rest when they do.
+            const double S = T < 4.4 ? T / 4.9 : .898 + .143 * (1. - exp((4.4 - T) / .7));
             Cam.Eye = V(262. - 34. * S, 196. - 30. * S, 74. + 22. * S + Sway * .5);
             Cam.Target = FMath::Lerp(V(-330., 20., 138.), V(-210., -10., 170.), Ease(S, 0., .95));
             Cam.View = 50.;
@@ -1190,10 +1213,12 @@ struct Prestige final : Film
         {
             Out.Cut = 5;
             Hour = Dark;
-            const double S = (T - Break) / (Face - Break), A = FMath::DegreesToRadians(FMath::Lerp(110., 133., Ease(S, 0., 1.)) + (Brief ? 8. * sin(Rank * 2.4) : 0.));
-            const double Far = FMath::Lerp(420., 520., S);
-            Cam.Eye = V(-50. + cos(A) * Far, sin(A) * Far, 92. + 34. * S + Sway * .4);
-            Cam.Target = V(-22., -26., 128. + 38. * Ease(S, .1, .75));
+            // Around them while it flies. Then it comes to rest, and slowly nearer.
+            const double Going = (T - Break) / 4.8, S = Going < .8 ? Going : 1. - .2 * exp((.8 - Going) / .2), Nearer = Brief ? 0. : Ease(T, Take + .9, Face + .9);
+            const double A = FMath::DegreesToRadians(FMath::Lerp(110., 133., Ease(S, 0., 1.)) - 42. * Nearer + (Brief ? 8. * sin(Rank * 2.4) : 0.));
+            const double Far = FMath::Lerp(420., 520., S) - 190. * Nearer;
+            Cam.Eye = V(-50. - 34. * Nearer + cos(A) * Far, sin(A) * Far, 92. + 34. * S + 22. * Nearer + Sway * .4);
+            Cam.Target = V(-22. - 52. * Nearer, -26. + 8. * Nearer, 128. + 38. * Ease(S, .1, .75) + 8. * Nearer);
             Cam.View = 54.;
             Cam.Stop = 7.;
         }
@@ -1265,6 +1290,10 @@ struct Prestige final : Film
                 Light.Fill = .3;
                 Light.Rim = 3.4;
                 Light.Bloom = .4;
+                // The first grey of the morning, before there is a sun.
+                const double Soon = Ease(T, Dawn - 2., Dawn - .3);
+                Light.Sky += .9 * Soon;
+                Light.Air = FMath::Lerp(Light.Air, FLinearColor(.17f, .12f, .15f), float(Soon));
             }
         }
         else
@@ -1288,8 +1317,8 @@ struct Prestige final : Film
         Out.Sky = 1 + Hour;
         // Hours pass in the dark between two pictures.
         const double Start = Brief ? 0. : .9;
-        Out.Dark = FMath::Max3(Now < 0. ? 0. : 1. - Ease(Now, 0., FMath::Max(.25, Start)), Swell(T, Night - .3, Night - .02, Night + .12, Night + .9),
-                               Brief ? Swell(Now, Over - .2, Over - .02, Over + .02, Over + .3) : Swell(T, Dawn - .25, Dawn - .02, Dawn + .1, Dawn + .8));
+        Out.Dark = FMath::Max3(Now < 0. ? 0. : 1. - Ease(Now, 0., FMath::Max(.25, Start)), Swell(T, Night - .6, Night - .03, Night + .15, Night + 1.),
+                               Brief ? Swell(Now, Over - .2, Over - .02, Over + .02, Over + .3) : Swell(T, Dawn - .8, Dawn - .1, Dawn + .1, Dawn + 1.1));
 
         for (int I = 0; I < Hours; ++I)
             for (auto *Part : {Domes[I], Lands[I], Glows[I]})
@@ -1342,7 +1371,7 @@ struct Prestige final : Film
         HeartLamp->SetIntensity(T > Dawn ? 0. : Near ? 1500. * (1. - .3 * Ease(T, Face, Dawn)) * (1. + .05 * sin(T * 7.)) : 5200. * Ease(T, Break + 1.8, Take) * (1. - .55 * Ease(T, Take, Dawn)) + 42000. * Flash);
         const V Stone(74., -128., 146. + 58. * Fifth);
         MarkLamp->SetWorldLocation(District + Stone);
-        MarkLamp->SetIntensity(3800. * Ease(T, Take + .1, Take + 1.) * (Hour == Sunrise ? .35 : Near ? .12 : 1.));
+        MarkLamp->SetIntensity(3800. * Ease(T, Take + .1, Take + 1.) * (Hour == Sunrise ? .35 : Near ? .12 : 1. - .55 * Ease(T, Take + .9, Take + 2.4)));
         for (int I = 0; I < 2; ++I)
         {
             const double A = T * 3.4 + I * UE_DOUBLE_PI;

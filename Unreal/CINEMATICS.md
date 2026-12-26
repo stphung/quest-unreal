@@ -10,7 +10,7 @@
 - Quest keeps running underneath. Nothing about timing, rewards or saves changes.
 - One moment has one scene. The card with the numbers comes after it, over the last shot.
 - It has sound from its first draft.
-- It takes 10 to 30 seconds. The Gateway and the last boss may take up to a minute.
+- It takes 10 to 30 seconds, and longer where it needs room to breathe. The Gateway and the last boss may take up to a minute.
 - It gives nothing away about Act II.
 
 ## How it fits together
@@ -53,6 +53,8 @@ Then trigger it as a player would, from [the jump](PLAYTEST.md#jump-to-any-point
 - **Light has one source.** Choose where the sun is, then keep it there through every shot. Add lamps only where something glows. The bounced light does the rest. [RegionLight.cpp](Source/Quest/RegionLight.cpp) sets it up.
 - **Nothing stands still.** Grass, smoke, dust, flags, birds, embers and the cloak all move. So does the camera, slowly, with an ease at both ends.
 - **Nobody just stands there.** In a quiet scene too, the hero breathes, shifts their weight and looks at what happens, and hard work looks hard. Judge it on the film, one picture at a time, never on stills.
+- **Let it breathe.** Give a beat after a line of text, before something big, after an effect has landed and before a cut to a new place. The hero lives through it: a breath, a look, the weight on the other foot. The music ends its phrase in the same beat, and the next place is heard before it is seen. Name the beats as constants and hang the poses, the light and the score on them, so that a scene can be timed again in one line.
+- **Nobody speaks.** There are no voices yet, so the lips stay shut in every film, and a caption has no quotation marks.
 - **Contact matters.** Look at the feet, the hand on the stone and the weapon through every cut. `Actor.Walk` and `Steps` drive the feet by distance, so that a boot never slides.
 - **Effects follow weight.** Something heavy raises dust, throws light on its surroundings and is heard. An effect that lights nothing looks pasted on.
 - **Both heroes, both ends of the gear.** They stand for every body that players will make. Look at Rowan and Aspen, in starting clothes and in the last armor, with a helmet and without, and with a long and a short weapon.
