@@ -2274,7 +2274,37 @@ FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Actio
     Perform(M, Anim);
     if (!AimJoint.IsNone())
         M.Turn(AimJoint, Pitch * Beat(Action.HurtTime, .143, Rowan::Contact, .402, .662));
-    if (Action.Fall > 0.)
+    if (Action.Fall > 0. && M.Has(TEXT("Origin")))
+    {
+        // The Origin pitches onto its face. The wheel keeps turning on
+        // its own axle until the rim touches down behind the shoulders.
+        const double F = Action.Fall;
+        const double Arch = Beat(F, 0., .105, .135, .34);
+        const double Fold = Ease(F, .16, .48);
+        const double Spring = Beat(F, .48, .505, .51, .55);
+        const double Weight = Ease(F, .474, .555);
+        const T Wheel = M.Frame(M.Index(TEXT("Halo")));
+        M.Turn(TEXT("Body"), 16 * Arch - 72 * Fold + 4 * Spring + 16 * Weight, 9 * Arch - 12 * Fold, -8 * Fold);
+        M.Turn(TEXT("Mantle"), 8 * Arch - 8 * Ease(F, .27, .47));
+        M.Turn(TEXT("Head"), 10 * Arch - 12 * Ease(F, .25, .4) + 24 * Ease(F, .4, .49) - 14 * Weight);
+        for (int I = 0; I < 10; ++I)
+            M.Turn(*FString::Printf(TEXT("Fold%d"), I), 76 * Ease(F, .34 + .005 * I, .56 + .004 * I));
+        for (int S : {-1, 1})
+        {
+            const double Limp = Ease(F, .19 + .026 * S, .46 + .02 * S);
+            M.Turn(Key(TEXT("Raise"), S), 19 * Arch + 46 * Limp, S * 19 * Arch, S * 24 * Limp);
+            M.Turn(Key(TEXT("Sleeve"), S), -23 * Weight);
+            M.Turn(Key(TEXT("Grasp"), S), -46 * Limp + 12 * Weight);
+        }
+        T Rim = Wheel;
+        const double Tilt = Ease(F, .31, .56) - .064 * Beat(F, .56, .58, .582, .62);
+        const FQuat Level = FRotator(-90., 0., 0.).Quaternion() * M.Frame(M.Index(TEXT("Halo")), true).GetRotation();
+        const FQuat Spin = FRotator(0, 0, -22 * Arch).Quaternion() * Wheel.GetRotation();
+        Rim.SetRotation(FQuat::Slerp(Spin, Level, Tilt));
+        Rim.SetLocation(FMath::Lerp(Wheel.GetLocation(), V(-68., 148., 23.), Tilt));
+        M.Set(M.Index(TEXT("Halo")), Rim);
+    }
+    else if (Action.Fall > 0.)
     {
         // A stagger ripples into the extremities and the spine gives way
         // before the departing material reveals the last embers.
