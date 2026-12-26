@@ -25,6 +25,9 @@ Some scenes need more than that:
 
 - **Other clothes.** `Cast` comes before `Draft` and says what the hero wore when the moment came and what they wear now. Point `Actor::Gear` at the outfit for each shot. Until the scene begins, the hero on the road stays in the old one.
 - **Hands and knees.** `Actor::Kneel` puts the right knee down. `Give`, `Hilt` and `Steel` carry the weapon to a place in the scene, and `Bare` leaves it there.
+- **A body that feels it.** `Sway`, `Twist`, `Bank`, `Breath`, `Shrug`, `Tip`, `Lids` and `Eyes` move the weight, the chest, the shoulders and the face while the feet stay. Start with the breath and the weight, and let the head and the hands follow a moment later. `Move` in [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) does a whole scene this way.
+- **Far country.** `Mountains` and `Firmament` paint worn mountains and a sky in the light of one hour, from [Highland.h](Source/Quest/Highland.h). Give each range its own seed and look at several before you choose. Keep the bottom of the nearest one behind a hill or trees.
+- **Something that changes hands.** A thing that has just appeared is dark for one picture. Show it under the ground first, and lay it just below the old one before that goes.
 - **Another time of day.** Give each sky its own `Shot::Sky` number, so that its light reaches the set.
 - **A moment that comes again.** A film that is `Passing` is a short transition. It has no bars, never waits, any key ends it, and it stays away with reduced motion. [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) makes the film of the first prestige and the few seconds of every later one from the same set.
 
@@ -48,6 +51,7 @@ Then trigger it as a player would, from [the jump](PLAYTEST.md#jump-to-any-point
 - **Depth sells it.** Put something dark and close at the edge of the frame, the hero in the middle, and pale layers far behind. A flat backdrop is the first thing that looks cheap.
 - **Light has one source.** Choose where the sun is, then keep it there through every shot. Add lamps only where something glows. The bounced light does the rest. [RegionLight.cpp](Source/Quest/RegionLight.cpp) sets it up.
 - **Nothing stands still.** Grass, smoke, dust, flags, birds, embers and the cloak all move. So does the camera, slowly, with an ease at both ends.
+- **Nobody just stands there.** In a quiet scene too, the hero breathes, shifts their weight and looks at what happens, and hard work looks hard. Judge it on the film, one picture at a time, never on stills.
 - **Contact matters.** Look at the feet, the hand on the stone and the weapon through every cut. `Actor.Walk` and `Steps` drive the feet by distance, so that a boot never slides.
 - **Effects follow weight.** Something heavy raises dust, throws light on its surroundings and is heard. An effect that lights nothing looks pasted on.
 - **Both heroes, both ends of the gear.** Look at Rowan and Aspen, in starting clothes and in the last armor, with a helmet and without, and with a long and a short weapon.

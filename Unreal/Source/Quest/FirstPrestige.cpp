@@ -42,16 +42,24 @@ double Astray(double X, double Y)
 {
     return FMath::Min(FMath::Abs(Y - RoadAt(X)), X > -420. && X < -60. ? FMath::Abs(Y) : 1e9);
 }
+// It comes in from the left and then keeps the road company. They never cross.
 double RiverAt(double X)
 {
-    return -1500. + .3 * (X - 3000.) + (500. + .06 * X) * sin(X / 1250.);
+    return RoadAt(X) - 520. - .062 * FMath::Min(X, 12000.) - (100. + .042 * FMath::Min(X, 13000.)) * (1. + sin(X / 1050. + .6)) -
+           3000. * (1. - FMath::SmoothStep(1700., 4700., X));
+}
+// Half the width of the river with both its banks.
+double Banks(double X)
+{
+    const double Turned = (RiverAt(X + 20.) - RiverAt(X - 20.)) / 40.;
+    return (330. + .06 * X) * (1. + .16 * sin(X * .0031) + .1 * sin(X * .0083)) * FMath::Sqrt(1. + Turned * Turned);
 }
 // Fields where it is high and dark woods where it is low.
 double Copse(double X, double Y)
 {
     return sin(.0016 * X + .5 * sin(.0008 * Y)) * sin(.0013 * Y + .4 * sin(.0011 * X));
 }
-double Height(double X, double Y)
+double Land(double X, double Y)
 {
     const double Rough = 15. * sin(.0041 * X + 1.2) * cos(.0053 * Y) + 7. * sin(.0117 * X + .0091 * Y) + 3. * cos(.023 * Y - .018 * X);
     const double Near = exp(-FMath::Square(X / 2600.));
@@ -62,6 +70,19 @@ double Height(double X, double Y)
     const double Fields = 60. * sin(.0011 * X + .0007 * Y) * cos(.0009 * Y) * FMath::SmoothStep(5000., 9000., X);
     const double Path = FMath::Min(FMath::Abs(Y - RoadAt(X)), X < -420. ? 1e9 : X < 0. ? FMath::Abs(Y) : FMath::Sqrt(X * X + Y * Y));
     return Rough * FMath::SmoothStep(140., 620., Path) + Shoulder * FMath::SmoothStep(150., 900., Path) + East + West + Walls + Fields;
+}
+double Water(double X)
+{
+    return Land(X, RiverAt(X)) - 34.;
+}
+// The land, with the bed of the river cut into it.
+double Height(double X, double Y)
+{
+    const double Dry = Land(X, Y);
+    if (X < 1500.)
+        return Dry;
+    const double Aside = FMath::Abs(Y - RiverAt(X)) / Banks(X);
+    return Aside > 1. ? Dry : FMath::Lerp(Water(X) - 130., Dry, FMath::SmoothStep(.6, .98, Aside));
 }
 V Floor(double X, double Y, double Lift = 0.)
 {
@@ -93,11 +114,6 @@ V Shaft(const Mesh &M)
 struct Heaven
 {
     Mesh Dome{false}, Country{false}, Lights{false};
-};
-struct Weather
-{
-    uint32 High, Middle, Low, Near, Core, CloudShade, CloudLit;
-    double Power;
 };
 
 struct Prestige final : Film
@@ -247,7 +263,8 @@ struct Prestige final : Film
         Set(MoveTemp(Kit.Weapon), Flat.Rotator(), Hilt, Lay, false)->Kept = After.Weapon.Worn();
         if (Lost(&Outfit::Helmet))
         {
-            Set(MoveTemp(Kit.Headgear), FRotator(0., -90. + 34., 0.), V(0., -14., Top + 2.), Pile);
+            // It looks back at the one who wore it, and its feathers fall away.
+            Set(MoveTemp(Kit.Headgear), FRotator(0., 90. - 28., 0.), V(-4., -14., Top + 2.), Pile);
             // The hand rests on the helmet, not on the feathers above it. They
             // are thin from some side, and a head is not.
             const auto Points = Props.Last()->Shape.VerticesSince(0);
@@ -273,7 +290,7 @@ struct Prestige final : Film
                 }
                 if (Thin > 14. && Round.IsValid)
                 {
-                    Crown = V(Round.GetCenter().X - 5., Round.GetCenter().Y, High);
+                    Crown = V(Round.GetCenter().X - 11., Round.GetCenter().Y - 2., High - 1.);
                     break;
                 }
             }
@@ -324,7 +341,7 @@ struct Prestige final : Film
             return FMath::Sign(U) * (FMath::Abs(U) * 23. + FMath::Square(FMath::Max(0., FMath::Abs(U) - 32.)) * 2.1);
         };
         const Finish Dirt(0x7d6046, .95, 0., .04), Clay(0xa5855f, .95, 0., .04), Deep(0x3f6138, .94, 0., .05), Sunny(0x8c9a4a, .94, 0., .06),
-            Straw(0xb29c58, .94, 0., .06), Bare(0x6b6a68, .92, 0., .05), Wheat(0xc2a355, .94, 0., .07), Wood(0x34543c, .95, 0., .05);
+            Straw(0xb29c58, .94, 0., .06), Bare(0x6b6a68, .92, 0., .05), Wheat(0xa2a24e, .94, 0., .07), Wood(0x34543c, .95, 0., .05);
         Earth.Patch(Columns, Lines, [&](int I, int J) -> Mesh::PatchSample {
             const double X = XAt(I), Y = YAt(J), H = Height(X, Y);
             const double D = FMath::Clamp(FMath::Abs(X) * .012, 14., 160.);
@@ -344,15 +361,6 @@ struct Prestige final : Film
             const double Round = 1. - FMath::SmoothStep(170., 330., FMath::Sqrt(X * X + Y * Y) + 30. * sin(5. * FMath::Atan2(Y, X)));
             Dye = Blend(Dye, Blend(Dirt, Clay, A), .92 * FMath::Max(Track, .8 * Round));
             return {V(X, Y, H), N.GetSafeNormal(), Dye.Shade(.84 + .22 * A)};
-        });
-        // A river that carries the morning sky. Its banks wander.
-        constexpr int Reaches = 260, Wide = 13;
-        Earth.Patch(Reaches, Wide, [&](int I, int J) -> Mesh::PatchSample {
-            const double X = 2500. + 46. * I + .172 * I * I, W = 2. * J / (Wide - 1.) - 1.;
-            const double Half = (190. + .04 * X) * (1. + .22 * sin(X * .0031 + 2. * W) + .1 * sin(X * .0083));
-            const double Y = RiverAt(X) + W * Half, Shore = FMath::SmoothStep(.8, 1., FMath::Abs(W));
-            const Finish Water = Blend(Finish(0xffab70, .3, 0., .3), Finish(0xe29a88, .36, 0., .24), .5 + .5 * sin(X * .004 + 3. * W));
-            return {Floor(X, Y, 95. - 150. * Shore), Up, Blend(Water, Finish(0x6d7a44, .94, 0., .06), Shore)};
         });
         // The new road, all the way down.
         Earth.Patch(330, 9, [&](int I, int J) -> Mesh::PatchSample {
@@ -394,7 +402,7 @@ struct Prestige final : Film
             const double Clump = sin(.0011 * X + 1.) * cos(.0013 * Y) + .4 * sin(.003 * X + .002 * Y);
             if (Clump < .02 || FMath::Abs(Y - RoadAt(X)) < 360. + .04 * X || FMath::Abs(Y - RiverAt(X)) < 260. + .05 * X)
                 continue;
-            Pine(Trees, Floor(X, Y, -10.), Pick.FRandRange(330., 640.), I, .08 + .3 * FMath::SmoothStep(3000., 11000., X), 10);
+            Pine(Trees, Floor(X, Y, -10.), Pick.FRandRange(330., 640.), I, .04 + .3 * FMath::SmoothStep(3000., 11000., X), X < 4500. ? 16 : 9);
         }
         for (int I = 0; I < 9000; ++I)
         {
@@ -422,14 +430,19 @@ struct Prestige final : Film
     void Stones(FRandomStream Pick)
     {
         const Finish Slab(0x857f76, .9, 0., .04), Dark(0x54565a, .92, 0., .04), Moss(0x5f7a42, .95, 0., .06), Lichen(0xb09a62, .94, 0., .06);
-        constexpr double R[] = {0., .82, .95, 1.01, 1., .975, .93, .55, 0.};
-        constexpr double Z[] = {41., 41., 43., 48., 56., 60.6, Top, Top + .4, Top};
-        constexpr int Sides = 84, Rows = UE_ARRAY_COUNT(R);
+        constexpr double R[] = {0., .82, .95, 1.01, 1., .975, .93};
+        constexpr double Z[] = {41., 41., 43., 48., 56., 60.6, Top};
+        constexpr int Sides = 180, Edge1 = UE_ARRAY_COUNT(R), Rows = Edge1 + 26;
         auto Shape = [&](double A, int J) {
-            const double C = cos(A), S = sin(A), P = 3.4;
-            const double Square = FMath::Pow(FMath::Pow(FMath::Abs(C), P) + FMath::Pow(FMath::Abs(S), P), -1. / P);
+            const double C = cos(A), S = sin(A), Boxy = 3.4;
+            const double Square = FMath::Pow(FMath::Pow(FMath::Abs(C), Boxy) + FMath::Pow(FMath::Abs(S), Boxy), -1. / Boxy);
             const double Chip = 1. + .012 * sin(7. * A + J) + .018 * sin(3. * A + .6 * J + 1.) - .035 * exp(-FMath::Square((A - 2.1) * 6.)) - .03 * exp(-FMath::Square((A - 5.) * 8.));
-            return V(62. * C, 146. * S, 0.) * (R[J] * Square * Chip) + Up * (Z[J] + (J > 0 && J < 6 ? 1.2 * sin(5. * A + J) : 0.));
+            const double Far = J < Edge1 ? R[J] : R[Edge1 - 1] * (1. - (J - Edge1 + 1.) / (Rows - Edge1));
+            const V P = V(62. * C, 146. * S, 0.) * (Far * Square * Chip);
+            // Rain has worn the top, and a ring was cut into it long ago.
+            const double Worn = J < Edge1 ? 0. : 1.6 * (Highland::Broken(P.X * .05f + 9.f, P.Y * .05f, 31, 4) - .55);
+            const double Ring = J < Edge1 ? 0. : -1.3 * exp(-FMath::Square((Far - .79) * 34.));
+            return P + Up * ((J < Edge1 ? Z[J] : Top) + Worn + Ring + (J > 0 && J < 6 ? 1.2 * sin(5. * A + J) : 0.));
         };
         Rock.Patch(Sides + 1, Rows, [&](int I, int J) -> Mesh::PatchSample {
             const double A = (I % Sides) * Tau / Sides;
@@ -439,8 +452,20 @@ struct Prestige final : Film
             const double Worn = .5 + .5 * sin(7. * A + J * 1.9);
             Finish Dye = Blend(Slab, Dark, J < 3 ? .75 : J < 6 ? .35 + .2 * Worn : .08);
             Dye = Blend(Dye, Moss, J > 1 && J < 6 ? .5 * FMath::SmoothStep(.35, .95, Worn) : 0.);
-            Dye = Blend(Dye, Lichen, J >= 6 && J < 8 ? .28 * FMath::SmoothStep(.6, 1., .5 + .5 * sin(5. * A + 2.)) : 0.);
-            return {P, N, Dye.Shade(J == 5 || J == 6 ? 1.14 : .94)};
+            double Tone = J == 5 || J == 6 ? 1.14 : .94;
+            if (J >= Edge1)
+            {
+                const double Far = .93 * (1. - (J - Edge1 + 1.) / (Rows - Edge1));
+                const double Grain = Highland::Broken(P.X * .11f, P.Y * .11f, 41, 5, .62f), Patch = Highland::Broken(P.X * .035f, P.Y * .035f, 47, 3);
+                // Two old cracks run across it.
+                const double Crack = FMath::Max(exp(-FMath::Square((P.X - 9. * sin(P.Y * .05) + .32 * P.Y - 14.) * .55)), exp(-FMath::Square((P.X + 7. * sin(P.Y * .07) - .5 * P.Y + 40.) * .7)));
+                const double Cut = exp(-FMath::Square((Far - .79) * 40.));
+                Dye = Blend(Dye, Dark, .8 * FMath::SmoothStep(.44, .72, Grain));
+                Dye = Blend(Dye, Lichen, .75 * FMath::SmoothStep(.55, .66, Patch) * FMath::SmoothStep(.35, .6, Grain));
+                Dye = Blend(Dye, Moss, .85 * FMath::Max(Cut * FMath::SmoothStep(.4, .6, Patch + .15 * Grain), .8 * FMath::SmoothStep(.86, .96, Far) * FMath::SmoothStep(.4, .55, Patch)));
+                Tone = .78 + .5 * Grain - .55 * FMath::Max(Cut, Crack);
+            }
+            return {P, N, Dye.Shade(Tone)};
         });
         for (const double Y : {-88., 82.})
             Terra::Outcrop(Rock, V(0., Y, 12.), V(44., 30., 34.), Blend(Slab, Dark, .5), .7);
@@ -466,63 +491,170 @@ struct Prestige final : Film
         }
     }
 
-    void Overhead(EHour Hour, FRandomStream Pick)
+    static Highland::Hour Weather(EHour Hour)
     {
-        static constexpr Weather Kinds[] = {
-            {0x182a66, 0x5b5f9e, 0xd9653f, 0xff7a24, 0xffc06a, 0x584a78, 0xff9a62, 1.},
-            {0x050a1e, 0x0c1a40, 0x1c3560, 0x26487a, 0x2c5284, 0x10183a, 0x2a3c6c, .55},
-            {0x2456b4, 0x6f8fd0, 0xff8a66, 0xff7a2c, 0xffc870, 0x8a6494, 0xffb074, .62}};
-        const Weather &K = Kinds[Hour];
-        Heaven &Sky = Skies[Hour];
-        // The day ends behind the hero and starts again ahead.
-        const double Sun = FMath::DegreesToRadians(Hour == Sunrise ? 9. : 171.);
-        Sky.Dome.Patch(97, 33, [&](int I, int J) -> Mesh::PatchSample {
-            const double A = I * Tau / 96., E = FMath::DegreesToRadians(-9. + 99. * FMath::Pow(J / 32., 1.35));
-            const V N(cos(A) * cos(E), sin(A) * cos(E), sin(E));
-            const double Near = .5 + .5 * cos(A - Sun);
-            const double Low = exp(-FMath::Max(0., sin(E)) * 6.4), Mid = exp(-FMath::Max(0., sin(E)) * 2.5);
-            Finish Dye = Blend(Finish(K.High, 1., 0., .58), Finish(K.Middle, 1., 0., .66), Mid);
-            Dye = Blend(Dye, Finish(K.Low, 1., 0., .72), Low * (.4 + .5 * Near));
-            Dye = Blend(Dye, Finish(K.Near, 1., 0., 1.05), Low * Near * Near * (Hour == Dark ? .3 : .9));
-            Dye = Blend(Dye, Finish(K.Core, 1., 0., 1.25), FMath::Pow(Near, 11.) * Low * (Hour == Dark ? .2 : .95));
-            Dye.Glow *= K.Power;
-            return {N * 42000., -N, Dye};
-        });
-        const V Toward(cos(Sun), sin(Sun), 0.), Across(-sin(Sun), cos(Sun), 0.);
-        for (int I = 0; I < (Hour == Dark ? 5 : 13); ++I)
+        Highland::Hour Air;
+        const float Sun = FMath::DegreesToRadians(Hour == Sunrise ? 9.f : 171.f);
+        Air.Sun = {38500.f * FMath::Cos(Sun), 38500.f * FMath::Sin(Sun), 9000.f};
+        if (Hour == Sunrise)
         {
-            // Long thin banks near the sun and a few heavier ones to the side.
-            const double Aside = -24000. + 4000. * I + 1400. * sin(I * 2.3);
-            const V P = Toward * (34500. - 700. * (I % 3)) + Across * Aside + Up * (4700. + 3300. * FMath::Abs(sin(I * 1.9)) + .1 * FMath::Abs(Aside));
-            // The bank is painted for a view along X. Turn it to this sun.
-            Mesh Bank(false);
-            Terra::Cloudbank(Bank, V::ZeroVector, 4300. + 1500. * cos(I * 1.3), 820. + 420. * sin(I * 3.1), I * 1.7,
-                             Finish(K.CloudShade, 1., 0., .6 * K.Power), Finish(K.CloudLit, 1., 0., .95 * K.Power));
-            Bank.Reshape([&](V Q) { return P + Toward * Q.X + Across * Q.Y + Up * Q.Z; });
-            Sky.Country.Append(Bank);
+            Air.Glare = {2.3f, 1.62f, 1.05f};
+            Air.Shade = {.24f, .44f, .66f};
+            Air.High = Daylight(0x1f4cb0, .42f);
+            Air.Middle = Daylight(0x7680dc, .48f);
+            Air.Low = Daylight(0xf28690, .56f);
+            Air.Near = Daylight(0xff7850, .74f);
+            Air.Core = Daylight(0xffae66, 1.f);
+            Air.CloudLit = Daylight(0xff8e6c, .98f);
+            Air.CloudDark = Daylight(0x4c4690, .36f);
+            Air.Veil = Daylight(0x6f80c4, .32f);
+            Air.Clouds = 1.f;
+            Air.Haze = .38f;
         }
-        const V Light = Hour == Dark ? V(.3, .8, .6) : V(-.12, Hour == Sunrise ? .5 : -.5, .34);
-        const auto Tone = [&](uint32 Dye, double Glow) { return Finish(Dye, 1., 0., Glow * K.Power); };
-        Mesh Hills(false);
-        if (Hour == Dusk)
+        else if (Hour == Dusk)
         {
-            Range(Hills, 30000., 3700., 4300., Tone(0xc06a58, .55), Tone(0x584a80, .5), Light, 4);
-            Range(Hills, 20500., 1700., 2300., Tone(0x6a4664, .4), Tone(0x3a3058, .34), Light, 9);
-        }
-        else if (Hour == Dark)
-        {
-            Range(Hills, 30000., 3700., 4300., Tone(0x1c335c, .5), Tone(0x101c40, .5), Light, 4);
-            Range(Hills, 20500., 1700., 2300., Tone(0x0e1c3a, .4), Tone(0x081228, .4), Light, 9);
+            Air.Glare = {2.2f, .92f, .42f};
+            Air.Shade = {.2f, .22f, .5f};
+            Air.High = Daylight(0x20347c, .55f);
+            Air.Middle = Daylight(0x6a62a6, .6f);
+            Air.Low = Daylight(0xe06a50, .72f);
+            Air.Near = Daylight(0xff7a30, .95f);
+            Air.Core = Daylight(0xffb050, 1.2f);
+            Air.CloudLit = Daylight(0xff8250, 1.05f);
+            Air.CloudDark = Daylight(0x4a3c70, .5f);
+            Air.Veil = Daylight(0x7a5c90, .42f);
+            Air.Clouds = .66f;
+            Air.Haze = .75f;
         }
         else
         {
-            Range(Hills, 33500., 2500., 4600., Tone(0xe89a80, .62), Tone(0x7480c0, .6), Light, 3);
-            Range(Hills, 26000., 900., 3000., Tone(0xa8808c, .5), Tone(0x46609a, .46), Light, 8);
+            // The moon is up on the left.
+            Air.Sun = {-18000.f, -34000.f, 26000.f};
+            Air.Glare = {.10f, .15f, .27f};
+            Air.Shade = {.012f, .022f, .05f};
+            Air.High = Daylight(0x050a1e, .5f);
+            Air.Middle = Daylight(0x0d1c44, .55f);
+            Air.Low = Daylight(0x1c3560, .5f);
+            Air.Near = Daylight(0x26487a, .42f);
+            Air.Core = Daylight(0x2c5284, .3f);
+            Air.Warmth = .3f;
+            Air.CloudLit = Daylight(0x2a3c6c, .4f);
+            Air.CloudDark = Daylight(0x10183a, .4f);
+            Air.Veil = Daylight(0x1a2c58, .34f);
+            Air.Clouds = 0.f;
+            Air.Haze = .7f;
         }
-        const double Yaw = Hour == Sunrise ? 0. : UE_DOUBLE_PI;
-        Hills.Reshape([&](V P) { return V(P.X * cos(Yaw), P.Y * cos(Yaw), P.Z - 900. * (Hour == Sunrise)); });
-        // Peaks keep their colour, but only the far side of the sky has them.
-        Sky.Country.Append(Hills);
+        return Air;
+    }
+
+    // It carries the morning sky. Far away it lies flat to the eye and mirrors
+    // the mountains, and nearer it mirrors the open sky.
+    static void River(Mesh &M, const Highland::View &Seen)
+    {
+        constexpr int Reaches = 640, Wide = 41;
+        const V Eye(-300., -40., 190.);
+        M.Patch(Reaches, Wide, [&](int I, int J) -> Mesh::PatchSample {
+            const double U = 259. * I / (Reaches - 1.), X = 1700. + 48. * U + .176 * U * U, W = 2. * J / (Wide - 1.) - 1.;
+            const double Y = RiverAt(X) + W * Banks(X), Out = FMath::Abs(W) + .035 * sin(X * .011 + 3. * W) * FMath::SmoothStep(.4, .7, FMath::Abs(W)) * (1. - FMath::SmoothStep(.85, 1., FMath::Abs(W)));
+            // Level water, a strip of wet stones, and grass up to the fields.
+            const double Bank = FMath::SmoothStep(.7, .97, Out), Level = Water(X);
+            const V P(X, Y, FMath::Lerp(Level, Land(X, Y) + 14., Bank) - (J % (Wide - 1) ? 0. : 60.)), Way = P - Eye;
+            const double Flat = Way.Size2D(), Steep = -Way.Z / Flat;
+            // Wind draws long streaks across it, and leaves some reaches still.
+            const double Breeze = FMath::SmoothStep(.42, .7, double(Highland::Broken(X * .0007f, Y * .0021f, 5, 3)));
+            const double Rough = Highland::Broken(X * .009f, Y * .004f, 9, 3) - .5;
+            const double Above = FMath::RadiansToDegrees(FMath::Atan(Steep - 2. * -Way.Z / 27000.)) + Rough * (2.5 + 9. * Breeze);
+            const double Angle = FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)) + 1.2 * Rough;
+            Highland::Tone Mirror = Seen.At(Angle, FMath::Max(.8, 1.5 * Above) + 1.5 + 5. * exp(-FMath::Square((Angle - 9.) / 6.)));
+            Mirror = {Mirror.R * .8f, Mirror.G * .92f, Mirror.B * 1.06f};
+            // The sun runs down it in a broken line of sparks.
+            const double Path = exp(-FMath::Square((Angle - 9.) / 5.)), Fleck = Highland::Noise(X * .013f, Y * .034f, 21);
+            Mirror = Mirror + Highland::Tone{1.5f, .92f, .46f} * float(Path * FMath::SmoothStep(.55, .8, Fleck) * (.35 + .65 * Breeze) * 3.4);
+            // Looking down into it, it is deep and blue.
+            const double Sheen = .16 + .84 * FMath::Pow(1. - FMath::Clamp(Steep / FMath::Sqrt(1. + Steep * Steep), 0., 1.), 3.4);
+            const Highland::Tone Water = Highland::Mix({.012f, .05f, .10f}, Mirror * .8f, float(Sheen * (1. - .35 * Breeze * (.5 + Rough))));
+            Finish Dye = Shining(Water, .06f);
+            Dye = Blend(Dye, Finish(0x4a4a42, .8, 0., .05), FMath::SmoothStep(.68, .71, Out));
+            Dye = Blend(Dye, Blend(Finish(0x3f7a3a, .94, 0., .07), Finish(0x6f9a44, .94, 0., .07), .5 + .5 * sin(.004 * Y + .002 * X)), FMath::SmoothStep(.75, .84, Out));
+            return {P, Up, Dye};
+        });
+    }
+
+    void Overhead(EHour Hour, FRandomStream Pick)
+    {
+        const Highland::Hour Air = Weather(Hour);
+        Heaven &Sky = Skies[Hour];
+        // The day ends behind the hero and starts again ahead.
+        const double Sun = FMath::DegreesToRadians(Hour == Sunrise ? 9. : 171.);
+        const V Toward(cos(Sun), sin(Sun), 0.), Across(-sin(Sun), cos(Sun), 0.);
+        const bool Dim = Hour == Dark;
+        Firmament(Sky.Dome, Air, Hour == Sunrise ? 14. : 190., 1., Dim ? .12f : .3f, Dim ? 360 : 700, Dim ? 80 : 150);
+        Highland::Range Far;
+        Far.Seed = 3;
+        Far.Snow = .36f;
+        Far.Wood = .2f;
+        Far.Jag = 6600.f;
+        Far.Peak = 7600.f;
+        Far.Rise = 1900.f;
+        Highland::Range Close = Far;
+        Close.Rise = 1200.f;
+        Close.Jag = 4600.f;
+        Close.Peak = 5600.f;
+        Close.Seed = 8;
+        Close.Snow = .55f;
+        Close.Wood = .36f;
+        if (Hour == Sunrise)
+        {
+            // The river leaves through a gap in them, and the sun comes in by it.
+            Far.Seed = 13;
+            Close.Seed = 18;
+            for (auto *Shape : {&Far, &Close})
+            {
+                Shape->From = -40.f;
+                Shape->To = 62.f;
+                Shape->Pass = 9.f;
+                Shape->Columns = 1150;
+                Shape->Rows = 100;
+            }
+            Far.Foot = 19000.f;
+            Far.Crest = 33500.f;
+            Far.Open = 9.f;
+            Far.Deep = .72f;
+            Close.Foot = 16500.f;
+            Close.Crest = 26500.f;
+            Close.Open = 23.f;
+            Close.Deep = .93f;
+            Highland::View Seen;
+            Seen.Fill(Air);
+            Mountains(Sky.Country, Far, Air, 1., &Seen);
+            Mountains(Sky.Country, Close, Air, 1., &Seen);
+            River(Sky.Country, Seen);
+        }
+        else
+        {
+            for (auto *Shape : {&Far, &Close})
+            {
+                Shape->From = 134.f;
+                Shape->To = Dim ? 342.f : 284.f;
+                Shape->Ground = -500.f;
+                Shape->Columns = Dim ? 1100 : 1250;
+                Shape->Rows = Dim ? 60 : 90;
+                Shape->Pass = 173.f;
+            }
+            Far.Foot = 15000.f;
+            Far.Crest = 30000.f;
+            Far.Open = 10.f;
+            Far.Deep = .5f;
+            Close.Foot = 7600.f;
+            Close.Crest = 19500.f;
+            Close.Rise = 800.f;
+            Close.Jag = 3000.f;
+            Close.Peak = 4300.f;
+            Close.Open = 14.f;
+            Close.Deep = .85f;
+            Mountains(Sky.Country, Far, Air);
+            Mountains(Sky.Country, Close, Air);
+        }
         if (Hour == Dark)
         {
             for (int I = 0; I < 3000; ++I)
@@ -549,8 +681,8 @@ struct Prestige final : Film
         // The sun itself, on the ridge line.
         const V Eye = Toward * 38500. + Up * (Hour == Sunrise ? 2350. : 3050.);
         const double Warm = Hour == Sunrise ? 1.15 : .9;
-        Sky.Lights.Glow(Eye, Across * 15000., Up * 6400., Finish(K.Near, 1., 0., .34 * Warm));
-        Sky.Lights.Glow(Eye, Across * 5200., Up * 4200., Finish(K.Core, 1., 0., .5 * Warm));
+        Sky.Lights.Glow(Eye, Across * 15000., Up * 6400., Finish(0xff8a44, 1., 0., .3 * Warm));
+        Sky.Lights.Glow(Eye, Across * 5200., Up * 4200., Finish(0xffc070, 1., 0., .42 * Warm));
         Sky.Lights.Glow(Eye, Across * 1500., Up * 1500., Finish(0xfff2cc, 1., 0., 2.6 * Warm));
     }
 
@@ -644,11 +776,183 @@ struct Prestige final : Film
             Wisp = Stage.Lamp(Post, 520., FLinearColor(1.f, .6f, .24f), false);
     }
 
+    // One with the knee on the ground. It goes down with all the weight of the
+    // armour. Up again takes a hard push that nearly fails, and then the light
+    // carries them the rest of the way.
+    static double Kneeling(double T)
+    {
+        const double Up1 = .46 * Ease(T, Break + 1.3, Break + 2.3), Sag = .05 * Swell(T, Break + 2.2, Break + 2.4, Break + 2.4, Break + 2.6);
+        return FMath::Square(Ease(T, Kneel, Kneel + 1.35)) * (1. - Up1 + Sag - .54 * Ease(T, Break + 2.4, Break + 3.2));
+    }
+    // A body that was stopped swings on for a moment.
+    static double Ring(double T, double At, double Beat, double Calm)
+    {
+        return T < At ? 0. : exp(-(T - At) * Calm) * sin((T - At) * Beat);
+    }
+    // The turn of a hand, told in the hero's own space, for a place in the scene.
+    static FQuat Hand(const Actor &Hero, FRotator Turn)
+    {
+        return FRotator(0., Hero.Heading - 90., 0.).Quaternion() * Turn.Quaternion();
+    }
+    // Everything that the body does, from the first tired step to the last light one.
+    void Move(double T, Actor &Hero) const
+    {
+        const bool Small = Before.Body == Meadow::Figure::Aspen;
+        const double Breeze = sin(T * 2.1), Stride = Hero.Steps * Tau;
+        if (T < Kneel)
+        {
+            // The end of a long day. The eyes stay on the road until the stone is there.
+            const double Seen = Ease(T, 1.5, 2.2), Near = Ease(T, 3.3, 4.4), Stop = T - 4.35;
+            Hero.Lean = 6. - 3. * Seen + 4. * Ring(T, 4.15, 6.5, 2.6);
+            Hero.Nod = 13. * (1. - Seen) - 2. * Seen + 12. * Near;
+            Hero.Look = 7. * (1. - Seen) * sin(T * 1.1);
+            Hero.Sway = V(0., 2.6 * sin(Stride) * Hero.Walk + 2.2 * Ring(T, 4.3, 5., 2.4), -1.4 - 1.2 * cos(2. * Stride) * Hero.Walk);
+            Hero.Bank = 2.8 * sin(Stride + .5) * Hero.Walk + 1.6 * Ring(T, 4.3, 5., 2.4);
+            Hero.Shrug = -1.6 + 1.1 * cos(2. * Stride - .6) * Hero.Walk;
+            Hero.Breath = Stop > 0. ? .7 * sin(Stop * 4.4) * Ease(Stop, 0., .3) : .25 * sin(T * 4.);
+            Hero.Eyes = FVector2D(0., -.4 * (1. - Seen) - .3 * Near);
+            return;
+        }
+        if (T < Pile)
+        {
+            // Down on one knee. The armour lands a moment after the body does.
+            const double Land = Kneel + 1.18;
+            Hero.Kneel = Kneeling(T);
+            Hero.Gather = .4 * Ease(T, Kneel, Kneel + 1.);
+            const double Across = Ease(T, Kneel + .75, Kneel + 1.95), Hold = Swell(T, Lay - 1.35, Lay - .95, Lay - .85, Lay - .45);
+            const double Down = Ease(T, Lay - .85, Lay - .02), Gone = Ease(T, Lay + .35, Lay + .85);
+            const double Slip = Ease(T, Lay + .55, Lay + 1.6), Left = Ease(T, Lay + 1., Lay + 1.9);
+            Hero.Bare = T >= Lay;
+            Hero.Stow = Hero.Bare ? 1. : 0.;
+            Hero.Give = Across * (1. - .8 * Slip);
+            Hero.Hilt = Hilt + V(-9. - 3. * Hold, 0., 34. + 3.5 * Hold) * (1. - Down) + V(-13. * Slip, 5. * Slip, 3. * Ease(T, Lay + .55, Lay + .8) + 11. * Slip);
+            // The palm comes off first and the fingers last.
+            Hero.Steel = FQuat::Slerp(FQuat::Identity, FQuat(Side, FMath::DegreesToRadians(-38.)), Ease(T, Lay + .4, Lay + 1.05)) * Flat;
+            Hero.Reach = Ease(T, Kneel + 1.2, Kneel + 2.15) * (1. - .55 * Left);
+            const double Stroke = Ease(T, Lay + .3, Lay + 1.25);
+            Hero.Palm = Hero.Hilt * (1. - Ease(T, Lay, Lay + .1)) + (Hilt)*Ease(T, Lay, Lay + .1) +
+                        V(-2. - 9. * Left, -72. + 23. * Stroke, (Down > .97 ? 9. : FMath::Lerp(-7., 9., Ease(Down, .6, 1.))) + 13. * Left);
+            // One long breath in with the blade held up, and out as it goes down.
+            Hero.Breath = 1.1 * Swell(T, Lay - 1.6, Lay - .95, Lay - .8, Lay + .1) - 1. * Swell(T, Lay - .3, Lay + .5, Lay + .9, Lay + 1.6) - .5 * Swell(T, Kneel + 1., Kneel + 1.4, Kneel + 1.5, Kneel + 2.1);
+            Hero.Shrug = 3. * Hold - 5. * Gone + 2. * Ring(T, Land, 11., 5.);
+            Hero.Lean = 14. * Ease(T, Kneel + .1, Kneel + 1.1) - 3. * Hold + 10. * Down + 3. * Gone + 5. * Ring(T, Land, 9., 4.5);
+            Hero.Sway = V(5. * Ease(T, Kneel, Kneel + .9) - 4. * Hold + 8. * Down - 3. * Slip, 4. * Swell(T, Kneel, Kneel + .6, Kneel + .8, Kneel + 1.6) - 2.5 * Down,
+                          -3.6 * Ring(T, Land, 12., 6.) - 2.5 * Down - 1.6 * Gone);
+            Hero.Bank = 4. * Swell(T, Kneel, Kneel + .55, Kneel + .8, Kneel + 1.5) + 2.5 * Down * (1. - .5 * Slip);
+            Hero.Twist = 11. * Swell(T, Kneel + .5, Kneel + 1., Kneel + 1.1, Kneel + 1.7) - 9. * Ease(T, Kneel + 1.1, Kneel + 2.) + 5. * Slip;
+            // Along the blade, from the hand to the point, and then only down.
+            const double Along = Ease(T, Kneel + 1.6, Lay - .75);
+            Hero.Look = 16. * Swell(T, Kneel + .5, Kneel + .9, Kneel + 1.4, Kneel + 2.) - 15. * Along + 9. * Gone;
+            Hero.Nod = 7. + 9. * Across - 7. * Hold + 6. * Down + 9. * Gone;
+            Hero.Tip = -4. * Along + 5. * Gone;
+            Hero.Eyes = FVector2D(-.7 * Along + .5 * Gone, -.7 * Across);
+            Hero.Lids = .95 * Swell(T, Lay + .72, Lay + .86, Lay + 1.2, Lay + 1.42);
+            return;
+        }
+        Hero.Kneel = T < Dawn ? Kneeling(T) : 0.;
+        Hero.Stow = 1.;
+        Hero.Bare = T < Face || !After.Weapon.Worn();
+        const double Risen = 1. - Kneeling(T);
+        if (T < Night)
+        {
+            // The hand wipes the dust from the helmet, stays, and cannot quite leave.
+            const double S = T - Pile, Wipe = Ease(S, .1, .75) - Ease(S, .85, 1.5), Bow = Ease(S, .5, 1.5) * (1. - Ease(S, 1.9, 2.7));
+            const double Heel = Ease(S, 1.45, 1.8), Off = Ease(S, 1.65, 2.15), Home = Ease(S, 2.3, 3.);
+            Hero.Gather = .4;
+            Hero.Reach = 1. - .2 * Home;
+            Hero.Palm = FMath::Lerp(Crown + V(-1. - 5. * Wipe - 9. * Off, -2.5 * Wipe, 1.2 * Heel + 7. * Off), Post + V(25., -12., 128.), Home);
+            Hero.Wrist = FRotator(FMath::Lerp(46., 20., Home), 0., 16. * Wipe - 26. * Heel * (1. - Home));
+            Hero.Lean = (Small ? 33. : 19.) * (1. - .8 * Ease(S, 1.6, 2.8)) + 5. * Bow;
+            Hero.Sway = V(4. + 3. * Bow - 9. * Ease(S, 1.6, 2.7), -3. + 3. * Off, -2. * Bow);
+            Hero.Twist = 9. * (1. - Home) + 3. * Wipe;
+            Hero.Bank = -3.5 * (1. - Home) - 1.5 * Bow;
+            Hero.Breath = .9 * Swell(S, .1, .8, .95, 1.6) - Swell(S, 1.1, 1.7, 1.9, 2.4) + .7 * Swell(S, 2.1, 2.6, 2.7, 3.1);
+            Hero.Shrug = 1.5 - 5.5 * Ease(S, 1., 1.6) + 3. * Home;
+            Hero.Look = -17. + 4. * Wipe + 12. * Ease(S, 2.1, 2.9);
+            Hero.Nod = 11. + 12. * Bow + 6. * Home;
+            Hero.Tip = -5. * Bow;
+            Hero.Eyes = FVector2D(-.4, -.6);
+            Hero.Lids = .97 * Swell(S, .95, 1.12, 1.5, 1.72);
+        }
+        else if (T < Face)
+        {
+            // Hours go by. They tire, nod off, start, and pull the scarf close. Then
+            // one spark leaves the gear, and they hold out a hand to it.
+            const double Tired = Ease(T, Night + .2, Night + 1.75) - Ease(T, Night + 1.78, Night + 1.98);
+            const double Start = Ring(T, Night + 1.78, 9., 4.);
+            const double Chill = Ease(T, Night + .1, Night + .7) * (1. - Ease(T, Wake - .1, Wake + .5));
+            const double Seen = Ease(T, Wake + .05, Wake + .75), Offer = Ease(T, Wake + .35, Wake + 1.35) * (1. - Ease(T, Break + .5, Break + 1.05));
+            const double Gust = Ease(T, Break + .05, Break + .55);
+            // The push: lean over the front foot, heave, hang there, and then fly.
+            const double Load = Ease(T, Break + .75, Break + 1.3) * (1. - Ease(T, Break + 2.35, Break + 2.8)), Heave = Swell(T, Break + 1.2, Break + 1.7, Break + 2.3, Break + 2.6);
+            const double Lift = Ease(T, Break + 2.4, Break + 3.05), Hit = Take, Glow = Ease(T, Take + .35, Take + 1.05);
+            const double Full = Lift * (1. - Ease(T, Take + .25, Take + .95));
+            const double Quake = Heave * sin(T * 47.) * (.6 + .4 * sin(T * 31.));
+            Hero.Gather = .4 * (1. - Risen) + .5 * Risen;
+            Hero.Lean = 13. + 6. * Tired - 13. * Seen - 5. * Gust * (1. - Load) + 25. * Load - 11. * Full + 2. * Glow + 4. * Start;
+            Hero.Nod = 19. + 15. * Tired - 21. * Seen - 5. * Gust * (1. - Load) + 15. * Load - 14. * Full + 12. * Glow - 3. * Start;
+            Hero.Look = -5. * Tired - 9. * Seen * (1. - Risen) + 5. * sin(T * 1.3) * Gust * (1. - Load);
+            Hero.Tip = 6. * Tired - 5. * Seen * (1. - Risen);
+            Hero.Twist = -6. * Offer + 6. * Load + 3. * Quake * .2 - 5. * Full * sin(T * 2.);
+            Hero.Bank = 2. * Tired + 2.2 * sin(T * 1.7) * Chill - 4. * Load + .8 * Quake;
+            Hero.Sway = V(-2. * Tired - 4. * Seen * (1. - Load) * (1. - Risen) + 13. * Load - 5. * Full - 4. * Ring(T, Hit - .05, 7., 3.2), 2. * sin(T * 1.1) * Chill - 3. * Load,
+                          -2. * Tired + 2. * Seen * (1. - Load) + .5 * Quake + 4.5 * Swell(T, Break + 2.8, Break + 3.4, Take + .1, Take + .8));
+            const double Asleep = sin((T - Night) * 3.7 - .6);
+            Hero.Breath = .65 * Asleep * (1. - Seen) + 1.1 * Swell(T, Wake + .1, Wake + .8, Wake + 1., Wake + 1.7) + 1. * Swell(T, Break + .5, Break + 1.1, Break + 1.3, Break + 1.7) -
+                          .8 * Heave + 1.5 * Full - 1. * Swell(T, Take + .3, Take + .9, Take + 1.1, Face + .3);
+            Hero.Shrug = -2.5 * Tired + 2.6 * Chill + .5 * Chill * sin(T * 44.) * Swell(T, Night + .5, Night + .8, Night + 1., Night + 1.4) + 2. * Start + 2. * Seen * (1. - Risen) +
+                         4. * Load + .6 * Quake + 2.5 * Full - 4. * Glow;
+            Hero.Lids = FMath::Max3(.96 * Ease(T, Night + 1.05, Night + 1.6) * (1. - Ease(T, Night + 1.76, Night + 1.88)), .7 * Swell(T, Break - .02, Break + .1, Break + .15, Break + .45),
+                                    FMath::Max(.75 * Heave, .96 * Swell(T, Take - .25, Take - .05, Take + .3, Take + .6)));
+            Hero.Eyes = FVector2D(-.7 * Seen * (1. - Load), .4 * Seen * (1. - Load) - .7 * Glow);
+            // The left hand holds the scarf, then the knee, and then nothing at all.
+            const double Knee = Ease(T, Break + .7, Break + 1.2) * (1. - Lift), Scarf = Chill;
+            const V Leg = Post + V(33. - 12. * Risen, -20., 74. + 26. * Risen), Throat = Post + V(39. + .8 * (Hero.Lean - 13.) + Hero.Sway.X, -13., 119. - .3 * (Hero.Lean - 13.)), Wing = Post + V(-10. - 4. * Full, -66., 98. + 16. * Full);
+            Hero.Reach = FMath::Max3(Scarf, Knee, .85 * Full);
+            Hero.Palm = (Throat * Scarf + Leg * Knee + Wing * (.85 * Full)) / FMath::Max(Scarf + Knee + .85 * Full, 1.e-3);
+            Hero.Wrist = FRotator(60. * Knee - 60. * Full + 15. * Scarf, 0., 0.);
+            // The right one goes out to the spark, down on the stone, and home to the heart.
+            const double Stone = Ease(T, Break + .6, Break + 1.15) * (1. - Ease(T, Break + 2.3, Break + 2.75)), Heart1 = Ease(T, Take + .3, Take + .95);
+            const double Sum = FMath::Max(Offer + Stone + .85 * Full + Heart1, 1.e-3);
+            Hero.Give = FMath::Min(1., Sum);
+            Hero.Hilt = (Spark(T) + V(-3., 2., -13.)) * (Offer / Sum) + V(-67., 40., Top + 7.) * (Stone / Sum) + (Post + V(-10. - 4. * Full, 66., 98. + 16. * Full)) * (.85 * Full / Sum) +
+                        (Heart(T) + V(15., 5., -4.)) * (Heart1 / Sum);
+            Hero.Steel = Hand(Hero, FRotator((70. * Offer - 75. * Stone + 60. * Full + 10. * Heart1) / Sum, 0., 0.));
+        }
+        else if (T < Dawn)
+        {
+            // Eyes shut on the last of the breath. Then they open, and find the light.
+            const double S = T - Face, Open = Ease(S, .42, .7), Up1 = Ease(S, .5, 1.5);
+            Hero.Gather = .5;
+            Hero.Lids = FMath::Max(.97 * (1. - Open), .9 * Swell(S, 1.32, 1.39, 1.42, 1.54));
+            Hero.Nod = 9. - 12. * Up1;
+            Hero.Look = -8. + 9. * Ease(S, .55, 1.7);
+            Hero.Tip = 3.5 * (1. - Up1);
+            Hero.Breath = -.6 + 1.7 * Ease(S, .3, 1.35) - .7 * Ease(S, 1.5, 2.);
+            Hero.Shrug = -2. + 3. * Ease(S, .3, 1.35);
+            Hero.Lean = -1.5 * Up1;
+            Hero.Eyes = FVector2D(-.35 + .8 * Ease(S, .95, 1.2), -.5 + 1.1 * Ease(S, .8, 1.1));
+        }
+        else
+        {
+            // Nothing to carry. The shoulders roll back and the steps spring.
+            const double S = T - Dawn, Roll = Swell(S, .5, 1.1, 1.2, 1.9), Bounce = FMath::Abs(sin(Stride));
+            Hero.Lean = -1.5 - 2.5 * Roll;
+            Hero.Shrug = 3.6 * Roll - 1.8 * Ease(S, 1.2, 1.9) + .9 * Bounce;
+            Hero.Breath = Swell(S, .3, 1.1, 1.2, 2.2) + .25 * Breeze;
+            Hero.Sway = V(0., 1.8 * sin(Stride), 2.4 * Bounce - .8);
+            Hero.Bank = 2. * sin(Stride + .4);
+            Hero.Twist = 2.5 * cos(Stride);
+            // Over the river, up to the peaks, and then back to the road.
+            Hero.Look = -34. * Swell(S, .9, 1.7, 2.4, 3.3) + 22. * Swell(S, 3.1, 3.9, 6., 8.);
+            Hero.Nod = -4. - 6. * Roll - 5. * Swell(S, 3.1, 3.9, 6., 8.);
+        }
+    }
+
     // The middle of the chest, wherever the hero has risen to.
     static V Heart(double T)
     {
-        const double Standing = Ease(T, Break + 1.3, Break + 2.9);
-        return Post + V(17., 0., FMath::Lerp(112., 164., Standing));
+        return Post + V(17., 0., 164. - 52. * Kneeling(T));
     }
     // One grain of light on its way from the gear into the hero. It leaves its
     // place, circles, and comes home.
@@ -661,6 +965,12 @@ struct Prestige final : Film
         const V Axis = FMath::Lerp(Post, V(Home.X, Home.Y, 0.), Ease(U, .55, 1.));
         const double High = FMath::Lerp(From.Z, Home.Z, Ease(U, 0., 1.)) + (40. + 95. * Wild) * FMath::Pow(sin(UE_DOUBLE_PI * U), 1.4);
         return V(Axis.X + cos(Start + Turn) * Wide, Axis.Y + sin(Start + Turn) * Wide, High);
+    }
+    // The first spark of all. It climbs out of the armour and comes to the hand.
+    static V Spark(double T)
+    {
+        const double S = Ease(T, Wake - .35, Wake + 1.25);
+        return FMath::Lerp(FMath::Lerp(V(-18., -30., 92.), V(-34., 4., 176.), S), FMath::Lerp(V(-34., 4., 176.), V(-86., 40., 141.), S), S) + V(1.5 * sin(T * 3.1), 2. * sin(T * 2.3), 2.2 * sin(T * 4.));
     }
     double Melt(double T) const
     {
@@ -754,6 +1064,29 @@ struct Prestige final : Film
             Mote(Glint, 32. + 44. * Flash, 0xffa040, .16 * Held + .36 * Flash);
             Mote(Home, 150., 0xff8a2a, .1 * Held + .32 * Flash);
         }
+        // The one that came first, and waits over the open hand.
+        const double Came = Swell(T, Wake - .4, Wake, Break + .3, Break + .8);
+        if (Came > 0.)
+        {
+            const V P = Spark(T);
+            Mote(P, 1.5, 0xfff0c8, 3.4 * Came);
+            Mote(P, 5.5, 0xffb658, .75 * Came * (1. + .15 * sin(T * 13.)));
+            Mote(P, 20., 0xff8f2c, .16 * Came);
+        }
+        // Their breath shows in the cold.
+        if (T > Night && T < Break + .6)
+            for (int I = 0; I < 7; ++I)
+            {
+                const double Born = Night + .35 + I * 1.7 / 2. * .999, Age = (T - Born) / 1.5;
+                if (I % 2 || Age <= 0. || Age >= 1.)
+                    continue;
+                const V Lips = Post + V(30., 1., Before.Body == Meadow::Figure::Aspen ? 145. : 153.);
+                for (int K = 0; K < 5; ++K)
+                {
+                    const double Way = Age * (1. - .13 * K);
+                    Mote(Lips + V(26. * Way + 3. * sin(K * 2.1), 5. * Way + 4. * sin(K * 1.7 + I), 12. * Way * Way + 2. * cos(K * 2.9)), 3. + 13. * Way, 0x9db8e8, .055 * sin(UE_DOUBLE_PI * FMath::Sqrt(Age)));
+                }
+            }
         // Dust and seeds in the low sun, and nothing at all at night.
         const double Day = T < Pile ? 1. : T > Dawn ? 1. : 0.;
         for (int I = 0; I < 90 && Day > 0.; ++I)
@@ -804,63 +1137,10 @@ struct Prestige final : Film
         const double Sway = .8 * sin(T * .9) + .5 * sin(T * 1.7);
         Tread(T, Hero);
         Hero.Gear = T < Pile ? &Before : &After;
-        const double Rise = Ease(T, Break + 1.3, Break + 2.9);
+        Move(T, Hero);
         const double Melting = Swell(T, Break - .2, Break + 1.1, Take - .3, Take + 1.2);
         const double Flash = T > Take - .3 ? Ease(T, Take - .3, Take) * exp(-FMath::Max(0., T - Take) * 1.9) : 0.;
         EHour Hour = Dusk;
-
-        if (T >= Kneel && T < Dawn)
-        {
-            Hero.Kneel = Ease(T, Kneel, Kneel + 1.5) * (1. - Rise);
-            Hero.Gather = .4 * Ease(T, Kneel, Kneel + 1.);
-            // Bring the weapon across, hold it over the stone, and let it down.
-            const double Across = Ease(T, Kneel + .7, Kneel + 2.1), Down = Ease(T, Lay - .95, Lay), Let = Ease(T, Lay + .5, Lay + 1.4);
-            if (T < Pile)
-            {
-                Hero.Give = Across * (1. - Let);
-                Hero.Steel = Flat;
-                Hero.Hilt = Hilt + V(-9., 0., 30.) * (1. - Down) + V(-6., 0., 10. * Let);
-                Hero.Reach = Ease(T, Kneel + 1.2, Kneel + 2.3) * (1. - Let);
-                Hero.Palm = Hero.Hilt + V(-2., -72., Down > .97 ? 9. : FMath::Lerp(-7., 9., Ease(Down, .6, 1.)));
-                Hero.Bare = T >= Lay;
-                Hero.Stow = Hero.Bare ? 1. : 0.;
-                Hero.Lean = 15. * Ease(T, Kneel + .4, Kneel + 1.8) + 5. * Down;
-                Hero.Nod = 12. * Across;
-            }
-            else
-            {
-                Hero.Bare = T < Face || !After.Weapon.Worn();
-                Hero.Stow = 1.;
-                const double Away = Ease(T, Pile + 1.5, Pile + 2.5);
-                if (T < Night)
-                {
-                    Hero.Reach = 1. - Away;
-                    Hero.Palm = Crown + V(4. - 22. * Away, 12. * Away, -5. + 13. * Away);
-                    Hero.Lean = (Before.Body == Meadow::Figure::Aspen ? 34. : 21.) * (1. - Away) + 12. * Away;
-                    Hero.Look = -20. * (1. - Away);
-                    Hero.Nod = 15.;
-                }
-                else
-                {
-                    const double Seen = Ease(T, Wake + .1, Wake + 1.2);
-                    Hero.Lean = FMath::Lerp(17., 6., Seen) * (1. - Rise);
-                    Hero.Nod = FMath::Lerp(25., 4., Seen) - 13. * Ease(T, Break + 1.4, Take) + 9. * Ease(T, Take + .3, Take + 1.4);
-                    Hero.Look = -7. * Seen * (1. - Rise);
-                    Hero.Gather = .4 * (1. - Rise) + .55 * Rise;
-                }
-            }
-        }
-        else if (T >= Dawn)
-        {
-            Hero.Bare = !After.Weapon.Worn();
-            Hero.Stow = Hero.Bare ? 1. : 0.;
-            Hero.Nod = -4.;
-            Hero.Look = 6. * sin((T - Dawn) * .5);
-        }
-        else
-        {
-            Hero.Nod = 3.;
-        }
 
         if (T < Kneel - .2)
         {
@@ -967,7 +1247,7 @@ struct Prestige final : Film
             // The moon stands to the left. Then the only light is their own.
             Light.SunYaw = 62.;
             Light.SunPitch = -34.;
-            Light.Sun = 2.1 - 1.1 * Melting;
+            Light.Sun = 2.9 - 1.9 * Melting;
             Light.SunTint = FLinearColor(.42f, .6f, 1.f);
             Light.Sky = 1.5;
             Light.Air = FLinearColor(.03f, .055f, .12f);
@@ -978,24 +1258,32 @@ struct Prestige final : Film
             Light.RimTint = FLinearColor(.5f, .7f, 1.f);
             Light.Fill = .5;
             Light.Bloom = .5 + .35 * Melting + .5 * Flash;
+            if (T >= Face)
+            {
+                // Warm from the heart on one side, and the moon on the other.
+                Light.Face = .16;
+                Light.Fill = .3;
+                Light.Rim = 3.4;
+                Light.Bloom = .4;
+            }
         }
         else
         {
             Light.SunYaw = 189.;
             Light.SunPitch = -9. - 3. * Ease(T, Dawn, Rest);
             Light.Sun = 7.6;
-            Light.SunTint = FLinearColor(1.f, .7f, .4f);
+            Light.SunTint = FLinearColor(1.f, .76f, .5f);
             Light.Sky = 1.1;
-            Light.Air = FLinearColor(.62f, .36f, .24f);
-            Light.Veil = 5200.;
-            Light.Density = .05;
-            Light.Haze = .17;
+            Light.Air = FLinearColor(.4f, .26f, .3f);
+            Light.Veil = 6500.;
+            Light.Density = .035;
+            Light.Haze = .06;
             Light.Face = .9;
             Light.Rim = 4.;
             Light.RimTint = FLinearColor(1.f, .8f, .52f);
             Light.Fill = 1.2;
             Light.Shadows = 5200.;
-            Light.Bloom = .62;
+            Light.Bloom = .45;
         }
         Out.Sky = 1 + Hour;
         // Hours pass in the dark between two pictures.
@@ -1014,7 +1302,17 @@ struct Prestige final : Film
         const double Edge = T < Break ? 1000. : Melt(T);
         for (auto &Item : Props)
         {
-            Item->Part->SetVisibility(T >= Item->From && T < (Item->Kept ? Face : Break + 3.));
+            // A thing that has just appeared is dark for one picture. Let it wait
+            // under the ground first. The sword then lies just below the held one
+            // for a moment, so that the change from one to the other is not seen.
+            const bool Soon = T < Item->From - (Item->From == Lay ? .14 : 0.);
+            Item->Part->SetVisibility(T >= Item->From - .4 && T < (Item->Kept ? Face : Break + 3.));
+            const V Lies = District - Up * (Soon ? 600. : T < Item->From ? .7 : 0.);
+            if (!Item->Part->GetComponentLocation().Equals(Lies))
+            {
+                Item->Part->SetWorldLocation(Lies);
+                Item->Part->ResetSceneVelocity();
+            }
             Item->Skin->SetScalarParameterValue(TEXT("Height"), Item->Kept ? 1000. : Edge);
             Item->Skin->SetScalarParameterValue(TEXT("Dream"), Item->Kept ? 0. : .75 * Ease(T, Break - .7, Break + 1.) + .05 * Ease(T, Wake, Break - .7));
             Item->Skin->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
@@ -1036,17 +1334,21 @@ struct Prestige final : Film
         const double Flicker = 1. + .08 * sin(T * 11.) + .06 * sin(T * 17.3);
         const double Glowing = Ease(T, Break - .8, Break + .9) * (1. - Ease(T, Break + 1.9, Break + 3.1)) + .06 * Swell(T, Wake, Wake + .8, Break - .8, Break);
         PileLamp->SetIntensity(34000. * Glowing * Flicker);
+        const double First1 = Swell(T, Wake - .3, Wake + .3, Break + .1, Break + .6);
         const V Home = Heart(T);
-        HeartLamp->SetWorldLocation(District + Home + V(34., -12., 4.));
-        HeartLamp->SetIntensity(T > Dawn ? 0. : (T > Face ? 3000. : 5200.) * Ease(T, Break + 1.8, Take) * (1. - .55 * Ease(T, Take, Dawn)) + (T > Face ? 9000. : 42000.) * Flash);
+        // Close to the face it stands to one side, so that the other keeps its shape.
+        const bool Near = T >= Face && T < Dawn;
+        HeartLamp->SetWorldLocation(District + Home + (Near ? V(30., 44., 14.) : V(34., -12., 4.)));
+        HeartLamp->SetIntensity(T > Dawn ? 0. : Near ? 1500. * (1. - .3 * Ease(T, Face, Dawn)) * (1. + .05 * sin(T * 7.)) : 5200. * Ease(T, Break + 1.8, Take) * (1. - .55 * Ease(T, Take, Dawn)) + 42000. * Flash);
         const V Stone(74., -128., 146. + 58. * Fifth);
         MarkLamp->SetWorldLocation(District + Stone);
-        MarkLamp->SetIntensity(3800. * Ease(T, Take + .1, Take + 1.) * (Hour == Sunrise ? .35 : 1.));
+        MarkLamp->SetIntensity(3800. * Ease(T, Take + .1, Take + 1.) * (Hour == Sunrise ? .35 : Near ? .12 : 1.));
         for (int I = 0; I < 2; ++I)
         {
             const double A = T * 3.4 + I * UE_DOUBLE_PI;
-            Wisps[I]->SetWorldLocation(District + Post + V(cos(A) * 105., sin(A) * 105., 120. + 60. * sin(T * 1.3 + I)));
-            Wisps[I]->SetIntensity(9000. * Swell(T, Break + .7, Break + 1.6, Take - .4, Take + .1));
+            const bool Alone = !I && First1 > 0.;
+            Wisps[I]->SetWorldLocation(District + (Alone ? Spark(T) + V(4., 0., 3.) : Post + V(cos(A) * 105., sin(A) * 105., 120. + 60. * sin(T * 1.3 + I))));
+            Wisps[I]->SetIntensity(Alone ? 1500. * First1 : 9000. * Swell(T, Break + .7, Break + 1.6, Take - .4, Take + .1));
         }
     }
 };
