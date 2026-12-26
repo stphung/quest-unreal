@@ -1,3 +1,4 @@
+#include "Smithy.h"
 #include "Meadow.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -42,7 +43,20 @@ void Chain(Mesh &M, V O, double W, int Links)
     }
 }
 
-void Hall(Mesh &M)
+V Arch(int I, double &Radius)
+{
+    Radius = I == 1 ? 193 : 153;
+    return V(431, -462. + I * 462, 7);
+}
+void Fire(Mesh &M, int I)
+{
+    double R;
+    const V O = Arch(I, R);
+    M.Block(O + V(23, 0, -96), {18, R, 144}, Flame);
+    M.Stem(O - Face * 30, O + Face * 4, R, R, Flame, 32);
+}
+
+void Hall(Mesh &M, bool Burning)
 {
     // A coal-fired horseshoe arch and two chained chimneys. Everything
     // behind the work surface is lit separately from the cold steel.
@@ -62,10 +76,10 @@ void Hall(Mesh &M)
         }
     for (int I = 0; I < 3; I++)
     {
-        const V O(431, -462. + I * 462, 7);
-        const double R = I == 1 ? 193 : 153;
-        M.Block(O + V(23, 0, -96), {18, R, 144}, Flame);
-        M.Stem(O - Face * 30, O + Face * 4, R, R, Flame, 32);
+        double R;
+        const V O = Arch(I, R);
+        if (Burning)
+            Fire(M, I);
         for (int K = 0; K < 18; ++K)
         {
             double A = Trials::Tau * (K + .5) / 36;
@@ -89,7 +103,7 @@ void Hall(Mesh &M)
         {
             const V P = O + Face * 89 + Right * Dice.FRandRange(-R, R) - Up * 208;
             M.Oval(P, {Dice.FRandRange(15., 40.), Dice.FRandRange(17., 36.), Dice.FRandRange(12., 34.)},
-                   J % 3 ? Iron : Core, 10);
+                   J % 3 || !Burning ? Iron : Core, 10);
         }
     }
     for (int S : {-1, 1})
@@ -123,13 +137,13 @@ void Hall(Mesh &M)
     {
         double A = K * Trials::Tau / 36.;
         V Dir(cos(A), sin(A), 0);
-        M.Block(Dir * 199 - Up * 182, {16, 13, 5}, K % 3 ? Gilt : Core,
+        M.Block(Dir * 199 - Up * 182, {16, 13, 5}, K % 3 || !Burning ? Gilt : Core,
                 FRotator(0, FMath::RadiansToDegrees(A), 0));
         M.Oval(Dir * 279 - Up * 216, {9, 9, 8}, K % 2 ? Steel : Gold, 10);
     }
 }
 
-void Anvil(Mesh &M)
+void Anvil(Mesh &M, bool Hot)
 {
     M.Stem({0, 0, -187}, {0, 0, -147}, 179, 151, Shadow, 32);
     M.Stem({0, 0, -176}, {0, 0, -163}, 171, 169, Gilt, 32);
@@ -173,6 +187,8 @@ void Anvil(Mesh &M)
     Inlay(M, {-85, 0, -52}, 24, Ice);
     M.Stem({-86, 0, -66}, {-86, 0, -38}, 3, 3, White);
     // The incandescent billet symbolizes the permanent slot.
+    if (!Hot)
+        return;
     M.Block({-3, -6, 7}, {34, 99, 6}, Copper);
     M.Block({-3, -6, 12}, {33, 99, 6}, Core);
     M.Block({-37, -6, 13}, {2, 84, 2}, White);
@@ -248,6 +264,11 @@ void Axle(Mesh &M)
         M.Block({86, 216, -202. + I * 66.}, {55, 39, 10}, Copper);
         Inlay(M, {27, 216, -174. + I * 66.}, 12, Gilt);
     }
+}
+FTransform Raised(double Degrees)
+{
+    const FQuat Turn(V(1, 0, 0), -FMath::DegreesToRadians(Degrees));
+    return FTransform(Turn, Pivot - Turn.RotateVector(V(0, 216, 79)));
 }
 } // namespace Temper
 
@@ -375,10 +396,7 @@ void AMeadowHUD::ForgeScene()
         Lift = 11. + 19. * Trials::Smooth((Beat + Fraction) / 4.);
         Glow = Good ? .67 + .32 * sin(Clock * 4.) : .12;
     }
-    const double Angle = FMath::DegreesToRadians(Lift);
-    const V Pivot(0, 216, 97);
-    const FQuat Turn(V(1, 0, 0), -Angle);
-    ForgeParts[2]->SetWorldTransform(FTransform(Turn, Center + Pivot - Turn.RotateVector(V(0, 216, 79))));
+    ForgeParts[2]->SetWorldTransform(Raised(Lift) * FTransform(Center));
     ForgeLights[0]->SetLightColor(Good ? FLinearColor(.24, 1, .73) : FLinearColor(1, .39, .123));
     ForgeLights[0]->SetIntensity(2110 + Glow * 16923);
     ForgeLights[1]->SetIntensity(21104 + 1545 * sin(Clock * 4.6) + 928 * cos(Clock * 6.91));
