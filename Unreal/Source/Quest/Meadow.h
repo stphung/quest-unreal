@@ -293,6 +293,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UPointLightComponent> LaneLight;
     UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> AirVeil;
     void LightJourney(float Blend, float Door);
+    void BounceLights();
     UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lamps;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Gate;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> FootShade;

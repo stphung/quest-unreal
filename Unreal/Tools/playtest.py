@@ -20,6 +20,8 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
                     degrees. visit alone goes back to the map
   film Haven        play a cinematic scene. film Haven 12.5 holds that second of it
   record 30 FOLDER  save every picture of the next scene, and its sound
+  tune r.Name 1     set one of Unreal's console variables for this run
+  pace LABEL        write the frame rate of the last second or so to the log
   finish            wait for a skip to end
   targets           print everything on the screen that can be pressed
 
@@ -38,7 +40,8 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record", "visit")
+VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record", "visit",
+         "tune", "pace")
 
 
 class Game:
