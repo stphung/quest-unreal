@@ -14,9 +14,6 @@ struct Complexion
     Finish Light, Deep, Nail, Tip;
 };
 const Complexion &Tone(Figure Body);
-// How thick a shaft cut for Rowan is on this hero's weapon, that far from its
-// middle.
-double Haft(Figure Body, double Radius, double Along = 0.);
 
 // One hand of a hero with whatever is on it. The skin and every glove are laid
 // on the same bones, so that anything worn bends with the fingers inside.
@@ -29,6 +26,10 @@ class Handwear
   public:
     struct Sculpt;
     Handwear(const Outfit &Gear, bool Right);
+
+    // The radius of a finished weapon where a hand closes on it, that far along
+    // its shaft from the middle of the grip. Zero when nothing is there.
+    static double Girth(const Mesh &Weapon, const V &Shaft, double Along);
 
     // Held is how far the hand has closed around a shaft of this radius. A
     // film says the rest.

@@ -21,7 +21,7 @@ from copy import copy
 import numpy as np
 
 from .anatomy import FAR, NEAR, SIDE, Limb, Stance, Turned
-from .figure import Figure, Stuff
+from .figure import Figure, Stuff, pigment
 from .forge import R, arr, egg, norm, ramp, smax, smin
 from .physique import body as physique
 from .physique.hands import ASPEN, ROWAN, Hand, slab
@@ -31,7 +31,7 @@ LEG = {NEAR: ('RearThigh', 'RearCalf', 'RearFoot'), FAR: ('LeadThigh', 'LeadCalf
 TWIST = {NEAR: 'ForearmTwistR', FAR: 'ForearmTwistL'}
 # How far the thumbs are turned from the bend of the elbow at ease, and how much of any further
 # turn the elbow takes. Pronate in Tailor.cpp turns by the same numbers.
-EASE = {NEAR: -50., FAR: 30.}
+EASE = {NEAR: -50., FAR: 10.}
 SHARE = .35
 OPEN = 72.  # How far the elbow of a bare arm is bent while its skin is made.
 CROOK = 4.  # How much more of it than the outside of the elbow gives way there, to either side.
@@ -241,12 +241,12 @@ class Wrist(Hand):
 
     def skin(self, P):
         a, (h, w), g, L = self.around(P), self.kin['wrist'], self.kin['girth'], self.arm.long
-        # Its last part is the plain bar that Hand.h begins with, so that no seam shows. The end of
-        # the ulna stands out just above.
+        # Its last part is the plain bar that Hand.h begins with. The very end shrinks away under the
+        # hand's skin, so that no seam shows. The end of the ulna stands out just above.
         plain = ramp(L - 7, L - 2, a[:, 2])
-        d = self.fore(P) * (1 - plain) + slab(a, w, h, h * .887) * plain
+        d = self.fore(P) * (1 - plain) + slab(a, w, h, h * .887) * plain + .3 * g * ramp(L - 1.1, L - .3, a[:, 2])
         d = smin(d, egg(a, (h * (.55 - .15 * self.soft), -w * .58, L - 4.), (1.2 * g, 1.2 * g, 1.6 * g)), (.9 + .6 * self.soft) * g)
-        return smax(d, a[:, 2] - L, .4)
+        return smax(d, a[:, 2] - L + .4, .4)
 
     def finger(self, i):
         return [self.o], None
@@ -513,7 +513,25 @@ class Body:
         self.dye = colors([(p[0], self.s.fold(bare[p[0]], p[1], p[4]), *p[2:]) if p[0] in bare else p for p in parts])
         arms = colors([p for p in parts if p[0] in bare])
         self.dye[np.concatenate([np.full(len(p[1]), p[0] in bare) for p in parts])] = arms
-        self.m.parts = parts
+        self.m.parts, at = parts, 0
+        for name, v, faces, *_ in parts:
+            if name in bare:
+                self.dye[at:at + len(v)] = self.wash(self.dye[at:at + len(v)], v, faces, self.hands[bare[name]])
+            at += len(v)
+
+    def wash(self, dye, v, faces, hand):
+        """Take single dark points out of the paint of an arm, and let it end in the plain skin that
+        the hand in Gloves.cpp begins with."""
+        edges = np.array([(f[i], f[i - 1]) for f in faces for i in range(len(f))])
+        count = np.bincount(edges.ravel(), minlength=len(v))[:, None]
+        for _ in range(3):
+            around = np.stack([np.bincount(edges[:, 0], dye[edges[:, 1], k], len(v)) + np.bincount(edges[:, 1], dye[edges[:, 0], k], len(v))
+                               for k in range(3)], -1)
+            dye = np.where(count, around / np.maximum(count, 1), dye)
+        a = hand.around(v)
+        turn, end = np.arctan2(a[:, 1], a[:, 0]), ramp(hand.arm.long - 7, hand.arm.long - 2.5, a[:, 2])[:, None]
+        plain = pigment(self.size['skin'][0][0])[:3] * (.96 + .12 * np.sin(turn) + .04 * np.cos(turn))[:, None]
+        return dye * (1 - end) + np.minimum(plain, 1) * end
 
     def dress(self):
         """Bring every part to the hero."""

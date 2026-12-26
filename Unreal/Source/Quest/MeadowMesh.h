@@ -652,7 +652,7 @@ struct Traveler
     explicit Traveler(const Outfit &Gear, bool Filmed = false);
 
   private:
-    void Fit(Figure Body, bool Filmed);
+    void Fit(const Outfit &Gear, bool Filmed);
 };
 void ContactPoints(Mesh &M, const Bestiary::Form &Shape, UPoseableMeshComponent *Rig);
 } // namespace Meadow

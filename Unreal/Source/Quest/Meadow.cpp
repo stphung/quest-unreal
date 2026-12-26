@@ -580,6 +580,10 @@ void AMeadowHUD::Dress()
     ModelParts.Cape.Apply(Scarf, Surface);
     Cape.Tailor(Gear, Scarf, Body, Legs);
     ModelParts.Weapon.Apply(Sword, Surface);
+    const bool Spear = Gear.Weapon.Is(TEXT("Spear"));
+    const FVector Shaft = Spear ? Meadow::LanceAxis : FVector::UpVector;
+    RightHaft = Meadow::Handwear::Girth(ModelParts.Weapon, Shaft, 0.);
+    LeftHaft = Meadow::Handwear::Girth(ModelParts.Weapon, Shaft, Spear ? 46. : -28.);
     Appearance = Gear;
 }
 
@@ -1328,12 +1332,10 @@ void AMeadowHUD::Pose()
     const FVector ShoulderSlide(0, 4 * Walk * Step + Action.Reach * ActionWeight + ReachLow,
                                 Action.Shoulder * ActionWeight - 1.7 * Walk * Lag);
     // The fingers close on whatever is in the hand. Nothing in it is a hand at
-    // rest. The weapon's grip is slimmer on a smaller hand, and the rod and the
-    // pail are the same for everyone.
+    // rest. Dress has measured the weapon. The rod and the pail never change.
     const Cinema::Fingers None;
-    const auto Haft = [&](double Radius, double Along) { return Meadow::Haft(Appearance->Body, Radius, Along); };
     const double Tool = FMath::Max(Grip, double(Bucket.Weight)), HoldsRight = FMath::Max(1. - Motion(Unarmed, 0., .5), Tool);
-    RightHand->Pose(FMath::Lerp(Haft(4.15, 0.), Bucket.Weight > Grip ? 4.8 : 3.5, Tool), HoldsRight, Acting ? Staged->Right : None);
+    RightHand->Pose(FMath::Lerp(RightHaft, Bucket.Weight > Grip ? 4.8 : 3.5, Tool), HoldsRight, Acting ? Staged->Right : None);
     const FVector Hand = PlaceArm(HeroRig, true, Base + Target, RightWrist, Arm, Vambrace, RightGlove, Chest,
                                   Single + Share, Action.Elbow * ActionWeight, ShoulderSlide,
                                   Action.RollArm * ActionWeight + 8 * Lag * Walk + .39 * FMath::RadiansToDegrees(Pronation),
@@ -1417,7 +1419,7 @@ void AMeadowHUD::Pose()
     LeftWrist = FQuat::Slerp(LeftWrist, RodRotation, Grip);
     LeftWrist = FQuat::Slerp(LeftWrist, FRotator(0, 90, 90).Quaternion(), Share);
     const double HoldsLeft = FMath::Max3(Support, Grip, double(Share));
-    LeftHand->Pose(Share > .01 ? 4.8 : Grip > .01 ? 3.6 : Spear ? Haft(3.96, 46.) : Haft(4.15, 28.), HoldsLeft, Acting ? Staged->Left : None);
+    LeftHand->Pose(Share > .01 ? 4.8 : Grip > .01 ? 3.6 : LeftHaft, HoldsLeft, Acting ? Staged->Left : None);
     // With the fist on the hip, the elbow stands straight out to the side, where the chest cannot hide it.
     const FVector GuardPalm =
         PlaceArm(HeroRig, false, Free, LeftWrist, GuardShoulder, OffHand, LeftGlove, Chest, FMath::Max(Share, Support),

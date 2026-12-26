@@ -139,12 +139,6 @@ const Complexion &Tone(Figure Body)
     return Body == Figure::Aspen ? Aspen : Rowan;
 }
 
-double Haft(Figure Body, double Radius, double Along)
-{
-    // Her palm closes on a finer grip. The blade keeps its length and reach.
-    return Body == Figure::Aspen ? Radius * FMath::Lerp(.60, .84, FMath::SmoothStep(11., 19., FMath::Abs(Along))) : Radius;
-}
-
 // How far each forearm runs beyond the wrist, to the shaft in the old fist.
 // The sleeve and the bracer end where the hand begins.
 namespace
@@ -201,7 +195,7 @@ Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &R
                 double Holds)
 {
     // An elbow is a hinge. The thumb rests at Ease from the way it bends.
-    const double Ease = Right ? -50. : 30., Share = .35;
+    const double Ease = Right ? -50. : 10., Share = .35;
     FVector Thumb = Handle.GetSafeNormal();
     {
         // A strike turns the weapon further than any wrist. Let the fist slide around the handle
@@ -228,11 +222,12 @@ Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &R
             Wrist};
 }
 
-void Traveler::Fit(Figure Body, bool Filmed)
+void Traveler::Fit(const Outfit &Gear, bool Filmed)
 {
+    const Figure Body = Gear.Body;
     if (Filmed)
         return;
-    const V Cross = V(-8, 21, 34).GetSafeNormal();
+    const V Cross = V(-10.8, 32.7, 33.4).GetSafeNormal();
     const double Scale = Body == Figure::Aspen ? .865 : 1.;
     Vambrace.Reshape([&](V P) { return Gather(P, V::RightVector, 48., Sleeve(Body, 48. * Scale) / Scale, .80); });
     OffHand.Reshape([&](V P) { return Gather(P, Cross, 40.76, Sleeve(Body, 40.76 * Scale) / Scale, .80); });
@@ -252,13 +247,20 @@ void Traveler::Fit(Figure Body, bool Filmed)
     Arm.Reshape([](V P) { return V(P.X * .55, P.Y * .55, P.Z * .86); });
     Vambrace.Reshape([](V P) { return V(P.X * .47, P.Y * .865, P.Z * .47); });
     OffHand.Reshape([](V P) {
-        const V Axis = V(-8, 21, 34).GetSafeNormal();
+        const V Axis = V(-10.8, 32.7, 33.4).GetSafeNormal();
         const V Along = Axis * (P | Axis);
-        return Along * .862 + (P - Along) * .47;
+        return Along * .865 + (P - Along) * .47;
     });
-    Weapon.Reshape([Body](V P) {
-        const double Slim = Haft(Body, 1., P.Z);
-        return V(P.X * Slim, P.Y * Slim, P.Z);
+    // Scale the cross section, never the cant or the distance to the
+    // point. Keep the whole sliding support grip inside the smaller hand.
+    static constexpr double Palm = .60;
+    const bool Pike = Gear.Weapon.Is(TEXT("Spear")), Long = Gear.Weapon.Is(TEXT("Greatsword"));
+    const V Axis = Pike ? LanceAxis.GetSafeNormal() : V::UpVector;
+    Weapon.Reshape([=](V P) {
+        const double Z = P | Axis;
+        const double Grip = Pike ? 80. : Long && Z < 0. ? 36. : 11.;
+        const double Slim = FMath::Lerp(Palm, .84, FMath::SmoothStep(Grip, Grip + 8., FMath::Abs(Z)));
+        return Axis * Z + (P - Axis * Z) * Slim;
     });
     // The stance is narrower but the footwork, ankles and soles match.
     for (int S : {-1, 1})

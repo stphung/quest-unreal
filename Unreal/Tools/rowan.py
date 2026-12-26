@@ -580,7 +580,7 @@ FIGURE = dict(
     pelvis=(144.,123.), ribs=(140.,166.), collar=(161.,182.,18.,34.), toe=(13.,23.),
     # How the bones stand to each other most of the time in play, in the space of the gear.
     guard=dict(SwordArm=(.45,.40,0.), Forearm=(-.14,0.,-.44), Grip=(-.94,.06,-.17),
-               GuardArm=(-.62,-.66,-.36), GuardForearm=(-.46,-.14,-.05), GuardGrip=(.36,-.06,-.54),
+               GuardArm=(-.55,-.03,-.01), GuardForearm=(-.25,-.02,-.84), GuardGrip=(.36,-.06,-.54),
                RearThigh=(.26,.10,-.02), RearCalf=(-.29,-.09,.07), RearFoot=(0.,0.,0.),
                LeadThigh=(.17,-.08,-.02), LeadCalf=(.02,.12,.01), LeadFoot=(0.,0.,0.)),
     cloth=(((0x4a6b80,0x2f4a62), dict(rough=.92, mottle=.12, scale=.05, deep=0x0f1a2c)),
@@ -608,9 +608,9 @@ def skeleton():
         ('ForearmTwistR',(21,-29,132),(45,-29,132),'Forearm'),
         ('Grip',(45,-29,132),(58,-29,145),'Forearm'),
         ('ClavicleL',(10,5,174),(10,25,175),'Chest'),
-        ('GuardArm',(10,25,175),(37,22,131),'ClavicleL'),
-        ('GuardForearm',(37,22,131),(58,14,165),'GuardArm'),
-        ('ForearmTwistL',(47.5,18,148),(58,14,165),'GuardForearm'),
+        ('GuardArm',(10,25,175),(25.3,24.8,131.6),'ClavicleL'),
+        ('GuardForearm',(25.3,24.8,131.6),(58,14,165),'GuardArm'),
+        ('ForearmTwistL',(41.7,19.4,148.3),(58,14,165),'GuardForearm'),
         ('GuardGrip',(58,14,165),(69,14,173),'GuardForearm')]
     for key, s, knee, ankle in [('Rear',-1,-14,-34),('Lead',1,36,28)]:
         bones.extend([(key+'Thigh',(0,s*13,116),(knee,s*17,62),'Pelvis'),

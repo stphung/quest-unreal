@@ -503,9 +503,10 @@ class Flesh
         // The skin between thumb and index finger.
         D = Blend(D, Cone(P, Mix(C, M, .62), Mix(Vec{0, .1 * L, .062 * L * W}, S.Joint[Index][0], .62) + Vec{-.012 * L, 0, 0}, .034 * L, .038 * L), .075 * L);
         // The wrist is a rounded bar, wider than it is thick, with the section of
-        // the forearms in Tools/company. A short sleeve sinks into that skin.
-        const double Y = Clamp(P.Y, -Sleeve * L, .05 * L), Up = Smooth(0., -.3 * L, P.Y);
-        const double Size = L * S.Of.Wrist * (1. + .05 * Up - .015 * Smooth(-.02 * L, -.10 * L, P.Y) * Smooth(.4, .1, Sleeve));
+        // the forearms in Tools/company. A short sleeve lies on the end of that
+        // skin like a film and sinks into it behind.
+        const double Y = Clamp(P.Y, -Sleeve * L, .05 * L), Up = Smooth(0., -.3 * L, P.Y), Film = Smooth(.4, .1, Sleeve);
+        const double Size = L * S.Of.Wrist * (1. + .05 * Up + Film * (.012 * Smooth(0., -.03 * L, P.Y) - .045 * Smooth(-.055 * L, -.11 * L, P.Y)));
         const double Round = .098 * Size, X = std::abs(P.X) - .1105 * Size + Round, Z = std::abs(P.Z) - .155 * Size + Round;
         const double Stub = Length({std::max(X, 0.), P.Y - Y, std::max(Z, 0.)}) + std::min(std::max(X, Z), 0.) - Round;
         return Blend(D, Stub, .11 * L);
@@ -601,9 +602,9 @@ class Flesh
             const double Y = P.Y / L, Z = P.Z / (L * S.Of.Wide), In = Smooth(-.02 * L, -.05 * L, P.X);
             const double Life = std::hypot(Y - .16, Z - .15) - .185;
             const double Head = Y - (.355 + .28 * Z), Heart = Y - (.425 - .16 * Z - 1.1 * (Z - .02) * (Z - .02));
-            D += .0055 * L * In *
-                 (Bell(Life, 0, .008) * Smooth(.03, .10, Y) * Smooth(.13, .08, Z) + .7 * Bell(Head, 0, .007) * Smooth(-.10, -.04, Z) * Smooth(.13, .09, Z) +
-                  .8 * Bell(Heart, 0, .007) * Smooth(.09, .04, Z));
+            D += .0045 * L * In *
+                 (Bell(Life, 0, .013) * Smooth(.03, .10, Y) * Smooth(.13, .08, Z) + .7 * Bell(Head, 0, .012) * Smooth(-.10, -.04, Z) * Smooth(.13, .09, Z) +
+                  .8 * Bell(Heart, 0, .012) * Smooth(.09, .04, Z));
         }
         return D;
     }

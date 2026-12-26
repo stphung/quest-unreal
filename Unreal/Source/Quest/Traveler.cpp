@@ -2752,7 +2752,7 @@ void Arms(Traveler &Body, const Outfit &Gear)
     // straps on the sleeve are left to wear.
     const bool Covered = Gloves.Worn();
     // Local to GuardForearm, with its grip placed on the pole when fishing.
-    V B = V::ZeroVector, F(-8, 21, 34);
+    V B = V::ZeroVector, F(-10.8, 32.7, 33.4);
     if (Covered)
     {
         Body.OffHand.Oval(B, V(12, 13, 13), Wool);
@@ -3207,6 +3207,6 @@ Traveler::Traveler(const Outfit &Gear, bool Filmed)
     Collar(Chest, Gear);
     FlatMantle(Cape, Gear.Armor);
     Blade(Weapon, Gear.Weapon);
-    Fit(Gear.Body, Filmed);
+    Fit(Gear, Filmed);
 }
 } // namespace Meadow

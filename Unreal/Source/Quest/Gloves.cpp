@@ -177,14 +177,14 @@ struct Handwear::Sculpt
             {
             case EKind::Bare:
             case EKind::Wrap:
-                Dye = Blend(Light, Deep, Smooth(-.04, .12, P.Y / L) * (.10 + .20 * Side + .30 * Knuckle * Side + .26 * Tip + .16 * (1. - Side) * Bell(P.Y / L, .22, .16) + .75 * Fold));
+                Dye = Blend(Light, Deep, Smooth(-.04, .12, P.Y / L) * (.10 + .20 * Side + .30 * Knuckle * Side + .26 * Tip + .16 * (1. - Side) * Bell(P.Y / L, .22, .16) + .55 * Fold));
                 Dye.Roughness -= float(.05 * Knuckle);
                 // The forearm is painted from above, with the thumb up. The hand
                 // begins in that paint and leaves it over the wrist.
                 if (Kind == EKind::Bare)
                 {
                     const double Turn = atan2(P.Z, P.X);
-                    Dye = Dye.Shade(FMath::Lerp(1., .945 + .145 * sin(Turn) + .05 * cos(Turn), Smooth(.16, -.01, P.Y / L)));
+                    Dye = Dye.Shade(FMath::Lerp(1., .96 + .12 * sin(Turn) + .04 * cos(Turn), Smooth(.16, -.01, P.Y / L)));
                 }
                 break;
             case EKind::Glove:
@@ -199,7 +199,13 @@ struct Handwear::Sculpt
             Dyes[I] = Dye;
         });
         for (int I = 0; I < Dyes.Num(); ++I)
-            Add(Cast.Points[I].P, Cast.Points[I].N, Dyes[I], Cast.Points[I].W);
+        {
+            // Where bare skin sinks into the forearm it takes the same light.
+            Vec N = Cast.Points[I].N;
+            if (Kind == EKind::Bare)
+                N.Y *= 1. - Smooth(.0, -.03, Cast.Points[I].P.Y / L);
+            Add(Cast.Points[I].P, Unit(N), Dyes[I], Cast.Points[I].W);
+        }
         double Facing = 0.;
         for (size_t I = 0; I + 2 < Cast.Index.size(); I += 3)
         {
@@ -217,24 +223,30 @@ struct Handwear::Sculpt
         {
             const double R = S.Radius[D][3], Bone = Hand::Length(S.Joint[D][3] - S.Joint[D][2]);
             const Weight W = Hand::Rigid(D, 2);
-            const double Half = Rad(D ? 56. : 60.), Root = Bone - 1.05 * R, End = Bone + R * (.80 + .10 * S.Of.Nail);
+            const double Half = Rad(D ? 56. : 60.), Root = Bone - 1.05 * R, End = Bone + R * (.62 + .15 * S.Of.Nail);
             constexpr int Nx = 13, Ny = 13;
-            Net(Nx, Ny, false, [&](int I, int J) -> Knot {
-                const double U = FMath::Clamp((I - 1) / double(Nx - 3) * 2. - 1., -1., 1.);
-                const double T = FMath::Clamp((J - 1) / double(Ny - 3), 0., 1.);
-                const bool Rim = I == 0 || J == 0 || I == Nx - 1 || J == Ny - 1;
-                const Vec Way = S.Up[D] * cos(U * Half) + S.Axis[D] * sin(U * Half);
-                // Round at the root and at the free edge.
-                const double From = Root + .55 * R * pow(FMath::Abs(U), 2.6), To = End - .34 * R * U * U;
-                const double Y = FMath::Lerp(From, To, T);
-                const Vec Mid = S.Joint[D][2] + S.Along[D] * (Root + .8 * R);
-                const double Flat = Hand::Length(F.Out(Mid, Way) - Mid);
-                // It grows out of the skin and stays straight past the tip.
-                const double Lift = R * (.075 - .13 * pow(1. - T, 5.) - .10 * T * T - (Rim ? .16 : 0.) - .03 * pow(U, 6.));
-                const Vec P = S.Joint[D][2] + S.Along[D] * Y + Way * (Flat + Lift);
-                const double Moon = 1. - Smooth(.16, .26, T + .10 * U * U);
-                return {P, Way, Rim ? Bed.Shade(.55) : Blend(Bed, Pale, FMath::Max(.55 * Moon, Smooth(.86, .93, T))), W};
-            });
+            // The free edge is seen from below as well.
+            for (const bool Under : {false, true})
+                Net(Nx, Ny, false, [&](int I, int J) -> Knot {
+                    const double U = FMath::Clamp((I - 1) / double(Nx - 3) * 2. - 1., -1., 1.);
+                    const double T = FMath::Clamp((J - 1) / double(Ny - 3), 0., 1.);
+                    const bool Rim = I == 0 || J == 0 || I == Nx - 1 || J == Ny - 1;
+                    const Vec Way = S.Up[D] * cos(U * Half) + S.Axis[D] * sin(U * Half);
+                    // Round at the root and at the free edge.
+                    const double From = Root + .55 * R * pow(FMath::Abs(U), 2.6), To = End - .34 * R * U * U;
+                    const double Y = FMath::Lerp(From, To, T);
+                    const Vec Mid = S.Joint[D][2] + S.Along[D] * (Root + .8 * R);
+                    const double Flat = Hand::Length(F.Out(Mid, Way) - Mid);
+                    // It grows out of the skin and stays straight past the tip.
+                    const double Lift = R * (.075 - .13 * pow(1. - T, 5.) - .10 * T * T - (Rim ? .16 : 0.) - .03 * pow(U, 6.));
+                    const Vec P = S.Joint[D][2] + S.Along[D] * Y + Way * (Flat + Lift);
+                    // Its edges look forward and to the sides.
+                    const Vec Edge = S.Along[D] * (J >= Ny - 1 ? 2. : 0.) + (S.Axis[D] * cos(U * Half) - S.Up[D] * sin(U * Half)) * (I <= 1 ? -2. : I == Nx - 1 ? 2. : 0.);
+                    if (Under)
+                        return {P - Way * (Rim ? 0. : .07 * R), Edge - Way, Pale.Shade(.8), W};
+                    const double Moon = 1. - Smooth(.16, .26, T + .10 * U * U);
+                    return {P, Way + Edge, Rim ? Bed.Shade(.75) : Blend(Bed, Pale, FMath::Max(.55 * Moon, Smooth(.86, .93, T))), W};
+                });
         }
     }
 
@@ -545,6 +557,33 @@ void Handwear::Pose(double Radius, double Held, const Cinema::Fingers &Film)
         Now = Hand::Fit(Shape->F, Now);
     At = Hand::Mix(Empty.Bar.At, Bar.Bar.At, Shut);
     Slant = atan2(Bar.Bar.Axis.Y, Bar.Bar.Axis.Z) * Shut;
+}
+
+double Handwear::Girth(const Mesh &Weapon, const V &Shaft, double Along)
+{
+    // Cut it across under each finger. One thick ring or a gap decides nothing.
+    const V Axis = Shaft.GetSafeNormal();
+    TArray<double> Cuts;
+    for (int J = -2; J <= 2; ++J)
+    {
+        double Far = 0.;
+        for (int I = 0; I + 2 < Weapon.Indices.Num(); I += 3)
+            for (int E = 0; E < 3; ++E)
+            {
+                const V &A = Weapon.Points[Weapon.Indices[I + E]], &B = Weapon.Points[Weapon.Indices[I + (E + 1) % 3]];
+                const double Da = (A | Axis) - Along - 2.2 * J, Db = (B | Axis) - Along - 2.2 * J;
+                if ((Da < 0.) == (Db < 0.))
+                    continue;
+                const V P = FMath::Lerp(A, B, Da / (Da - Db));
+                const double Out = (P - Axis * (P | Axis)).Size();
+                if (Out < 7.)
+                    Far = FMath::Max(Far, Out);
+            }
+        if (Far > 0.)
+            Cuts.Add(Far);
+    }
+    Cuts.Sort();
+    return Cuts.Num() ? Cuts[Cuts.Num() / 2] : 0.;
 }
 
 V Handwear::Wrist() const

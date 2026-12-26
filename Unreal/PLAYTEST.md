@@ -299,7 +299,7 @@ The in-game models live in [Traveler.cpp](Source/Quest/Traveler.cpp). After chan
 python3 -B Unreal/Tools/check_hands.py
 ```
 
-It takes seconds and is part of `make check`. Both heroes go through every pose with bare hands, gloves and mitts, from each pose to each other, and around every shaft they hold. It fails when a finger enters another finger, the palm or the shaft, when a joint bends too far, and when the skin tears, has a hole or loses flesh. Add `--all` to see every measure.
+It takes seconds and is part of `make check`. Both heroes go through every pose with bare hands, gloves and mitts, from each pose to each other, and around every shaft they hold. It fails when a finger enters another finger, the palm or the shaft, when a joint bends too far, and when the skin tears, has a hole or loses flesh. It also fails when a forearm in rowan.py or aspen.py ends somewhere else than the hand begins. Add `--all` to see every measure.
 
 ### Check the cloaks
 
