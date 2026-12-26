@@ -746,6 +746,24 @@ void AMeadowHUD::Pose()
     SetLocation(FishingNow.IsValid(), Dungeon.IsValid());
     FollowRoad();
     ShootFilm();
+#if !UE_BUILD_SHIPPING
+    if (Reviewing && !AnimatedReview && !Studying)
+    {
+        FString Detail;
+        Run.Frame->TryGetStringField(TEXT("fitting"), Detail);
+        // Use the film's actual attachment points and carrying pose for
+        // the rear view. The ordinary grip view keeps both hands engaged.
+        if (Detail == TEXT("back") || Detail == TEXT("crest") || Detail == TEXT("cuirass") ||
+            Detail == TEXT("orbit"))
+        {
+            Staged.Emplace();
+            Staged->Feet = FVector(0, -131, -3);
+            Staged->Heading = 90.;
+            Staged->Stow = Detail == TEXT("back") ? 1. : 0.;
+            Cape.Hang();
+        }
+    }
+#endif
     // In a scene the hero stands apart from the road, with no blow, walk or
     // catch of the running game in the pose. All of that goes on afterwards.
     const bool Acting = Staged.IsSet();
@@ -1201,6 +1219,7 @@ void AMeadowHUD::Pose()
     const FVector Loose(-42 - 4 * Lag, 11 + 34 * ArmPhase, 97 + 8 * ArmPhase * ArmPhase + 5 * ArmPhase);
     const FVector Carry(-43 - 3 * Lag, 31 + (Heavy ? 8 : 15) * ArmPhase, 107 + 3 * ArmPhase + 4 * ArmPhase * ArmPhase);
     const bool OnBack = Spear || Heavy;
+    const Cloth::Sling Strap(float(FMath::Abs(Limbs.SwordArm.X) / 29.));
     const FVector Hook = OnBack ? FVector(-30, -39, 131) : FVector(-42, -6, 114);
     const double Unarmed = Motion(Holster, .7, 1);
     const double ArcOut = OnBack ? FMath::Square(sin(Holster * UE_DOUBLE_PI)) : 0.;
@@ -1236,7 +1255,12 @@ void AMeadowHUD::Pose()
     if (OnBack && Holster > 0)
     {
         const FVector Axis = Spear ? Meadow::LanceAxis.GetSafeNormal() : FVector::UpVector;
-        const FQuat Stowed = Chest * FQuat::FindBetweenNormals(Axis, FVector(.205, -.40, .92).GetSafeNormal());
+        // Set the flat of the blade against the cloak. A crossguard
+        // stowed edge-on would run straight through it.
+        const FVector Diagonal(Strap.Axis.X, Strap.Axis.Y, Strap.Axis.Z);
+        const FQuat Stowed = Chest * FQuat::FindBetweenNormals(FVector::UpVector, Diagonal.GetSafeNormal())
+                           * FQuat(FVector::UpVector, UE_DOUBLE_PI * .5)
+                           * FQuat::FindBetweenNormals(Axis, FVector::UpVector);
         const FQuat Held = BladeRotation;
         // Holster already eases in and out. Sweep in elevation so the
         // shaft keeps its projected length through the shoulder turn. A
@@ -1297,7 +1321,8 @@ void AMeadowHUD::Pose()
     };
     FitPlate(Shoulder, Arm, Hand, -1);
     const FVector HookPoint =
-        OnBack ? Origin + Chest.RotateVector(FVector(-7, Limbs.Contrapposto ? -44 : -50, 135)) : Base + Limbs.Hand(Hook, true);
+        OnBack ? Origin + Chest.RotateVector(FVector(Strap.Hook.X, Strap.Hook.Y, Strap.Hook.Z))
+               : Base + Limbs.Hand(Hook, true);
     const double Latched = Motion(Holster, .67, .78);
     Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
     Sword->SetVisibility(true);
@@ -1395,7 +1420,7 @@ void AMeadowHUD::Pose()
     // pieces together so a fast downswing cannot expose last frame's palm.
     // DrapeCloak does so once the cape and the hair hang on the placed body.
     WalkRig();
-    DrapeCloak();
+    DrapeCloak(OnBack ? Latched : 0.);
     if (FocusAmount > 0)
     {
         // Center the traveller in the open part of the sheet. Track the
@@ -1753,14 +1778,24 @@ void AMeadowHUD::Review()
     }
     if (Take.IsValid())
     {
-        const int Index = ReviewFrame / 48;
+        int Hold = 48;
+#if !UE_BUILD_SHIPPING
+        // A continuous camera move carries temporal history between frames.
+        {
+            FString Detail;
+            Take->GetObjectField(Shots[0])->TryGetStringField(TEXT("fitting"), Detail);
+            if (Detail == TEXT("orbit"))
+                Hold = 2;
+        }
+#endif
+        const int Index = ReviewFrame / Hold;
         if (Index >= Shots.Num())
         {
             FPlatformMisc::RequestExit(false);
             return;
         }
         const FString &Shot = Shots[Index];
-        if (ReviewFrame % 48 == 0)
+        if (ReviewFrame % Hold == 0)
         {
             RoadCamera->SetActorRotation(FRotator(-9., 0., 0.));
             // A still is independent of the preceding shot, which might
@@ -1802,7 +1837,24 @@ void AMeadowHUD::Review()
             {
                 FVector Centre = HeroRig->GetBoneLocation(TEXT("Head")) + FVector(-1, 8, 2);
                 double Range = 311., Raise = 8., FocusOffset = 12.;
-                if (Detail == TEXT("plate"))
+                if (Detail == TEXT("orbit"))
+                {
+                    Centre = Body->GetComponentTransform().TransformPosition({0, 5, 184});
+                    Range = 483.;
+                    Raise = 28.;
+                }
+                else if (Detail == TEXT("crest"))
+                {
+                    Centre += FVector(1, -7, -3);
+                    Range = 220.;
+                }
+                else if (Detail == TEXT("cuirass") || Detail == TEXT("back"))
+                {
+                    Centre = Body->GetComponentTransform().TransformPosition({0, 3, 159});
+                    Range = Detail == TEXT("back") ? 390. : 227.;
+                    FocusOffset = 24.;
+                }
+                else if (Detail == TEXT("plate"))
                 {
                     Centre = Body->GetComponentTransform().TransformPosition({-12, 10, 158});
                     Range = 492.;
@@ -1862,7 +1914,7 @@ void AMeadowHUD::Review()
             }
 #endif
         }
-        if (ReviewFrame % 48 == 44)
+        if (ReviewFrame % Hold == FMath::Max(1, Hold - 4))
             FScreenshotRequest::RequestScreenshot(
                 TEXT("Melee-") + FPaths::MakeValidFileName(Shot) + TEXT(".png"), false, false);
         ReviewFrame++;

@@ -388,7 +388,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sword;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Scarf;
     Meadow::Cloak Cape;
-    void DrapeCloak();
+    void DrapeCloak(double Closed = 0.);
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> HeroRig;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> BeastRig;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> EnemyShade;
@@ -443,6 +443,8 @@ class AMeadowHUD : public AHUD
     void DrawDebug();
     void LookClose();
     TObjectPtr<class ACameraActor> CloseCamera;
+    TObjectPtr<UProceduralMeshComponent> MaterialSwatches;
+    int SamplePage = -1;
     TObjectPtr<AActor> PlaceCamera;
     bool TakeDebug(const FString &KeyName);
 #endif

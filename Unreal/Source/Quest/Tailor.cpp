@@ -120,8 +120,9 @@ FVector Physique::Hand(const FVector &Target, bool Right) const
     return Right ? SwordArm + (Target - Author.SwordArm) * Reach : GuardArm + (Target - Author.GuardArm) * Reach;
 }
 
-void Traveler::Fit(Figure Body)
+void Traveler::Fit(const Outfit &Gear)
 {
+    const Figure Body = Gear.Body;
     if (Body != Figure::Aspen)
         return;
     const Pattern &Torso = AspenTorso(), &Skull = AspenHead();
@@ -146,9 +147,15 @@ void Traveler::Fit(Figure Body)
     static constexpr double Palm = .60;
     for (auto *Glove : {&RightGlove, &LeftGlove})
         Glove->Reshape([](V P) { return P * Palm; });
-    Weapon.Reshape([](V P) {
-        const double Slim = FMath::Lerp(Palm, .84, FMath::SmoothStep(11., 19., FMath::Abs(P.Z)));
-        return V(P.X * Slim, P.Y * Slim, P.Z);
+    // Scale the cross section, never the cant or the distance to the
+    // point. Keep the whole sliding support grip inside the smaller hand.
+    const bool Pike = Gear.Weapon.Is(TEXT("Spear")), Long = Gear.Weapon.Is(TEXT("Greatsword"));
+    const V Axis = Pike ? LanceAxis.GetSafeNormal() : V::UpVector;
+    Weapon.Reshape([=](V P) {
+        const double Z = P | Axis;
+        const double Grip = Pike ? 80. : Long && Z < 0. ? 36. : 11.;
+        const double Slim = FMath::Lerp(Palm, .84, FMath::SmoothStep(Grip, Grip + 8., FMath::Abs(Z)));
+        return Axis * Z + (P - Axis * Z) * Slim;
     });
     // The stance is narrower but the footwork, ankles and soles match.
     for (int S : {-1, 1})

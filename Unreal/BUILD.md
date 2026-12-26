@@ -79,11 +79,12 @@ The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generator
 | Other encounter models | [bestiary.py](Tools/bestiary.py) and [its sculpting modules](Tools/bestiary) | Bestiary.blend and 280 FBX files |
 | Story creature | [storm_leviathan.py](Tools/storm_leviathan.py) and shared sculpting modules | StormLeviathan.blend and one FBX file |
 | Wearable gear and held weapons | [Traveler.cpp](Source/Quest/Traveler.cpp), its fit on the female hero in [Tailor.cpp](Source/Quest/Tailor.cpp), [Armory.h](Source/Quest/Armory.h), [equipment_atlas.py](Tools/equipment_atlas.py) | Game geometry and 33 inventory portraits on one sheet |
+| [Material library](MATERIALS.md) | [grain.cpp](Tools/grain.cpp), [Grain.h](Source/Quest/Grain.h) | Grain.dds and T_Grain |
 | Terrain and sunlight | [paint_tile.cpp](Tools/paint_tile.cpp), [sunbreak.cpp](Tools/sunbreak.cpp) | Fieldwork.tga and Sunbreak.tga |
-| Materials and textures | [surface builder](Tools/import_surfaces.py), material scripts and `.ush` shaders | Six materials and three texture assets |
+| Materials and textures | [surface builder](Tools/import_surfaces.py), material scripts and `.ush` shaders | Ten materials and four texture assets |
 | Level layout, lighting and animation | [Quest runtime](Source/Quest) and [render settings](Config) | Built by the game at runtime |
 
-The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. Blender uses every core, at a low priority, and up to six editors import at once. A complete rebuild took 92 seconds on a 12-core Mac mini with 24 GB of memory. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
+The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. Blender uses every core, at a low priority, and up to six editors import at once. Set `QUEST_IMPORTERS=1` to run a single editor while Blender still uses the available cores. A complete rebuild took 92 seconds on a 12-core Mac mini with 24 GB of memory. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
 
 ### Local files
 

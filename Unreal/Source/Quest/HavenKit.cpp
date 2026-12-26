@@ -23,6 +23,7 @@ void Beam(Mesh &M, Course Path, int Steps, V Across, double A, double B, Finish 
         N = (Along ^ Across).GetSafeNormal();
         S = (N ^ Along).GetSafeNormal();
     };
+    const int32 First = M.FirstVertex();
     M.Patch(9, Steps + 1, [&](int I, int J) -> Mesh::PatchSample {
         const int K = I % 8;
         const double T = J / double(Steps);
@@ -36,6 +37,8 @@ void Beam(Mesh &M, Course Path, int Steps, V Across, double A, double B, Finish 
         const double Sun = .16 * Out.Z + .05 * Out.Y;
         return {P + S * (X[K] * Hewn) + N * (Y[K] * Hewn), Out, Dye.Shade(Grain + Sun)};
     });
+    if (Dye.Kind == Grain::Wood)
+        M.AlongTimber(First, Path(1.) - Path(0.));
     if (!Ends)
         return;
     for (int End : {0, 1})
@@ -130,7 +133,7 @@ void Chunk(Mesh &M, const Side &F, double A, double B, double C, Finish Dye, dou
 }
 void Barrel(Mesh &M, V P, double S, double Key)
 {
-    const Finish Stave = Tint(Finish(0xa06a3c, .84), Key, .14), Hoop = Hue::Iron, Dark = Stave.Shade(.4);
+    const Finish Stave = Tint(Finish(Grain::Wood, 0xa06a3c), Key, .14), Hoop = Hue::Iron, Dark = Stave.Shade(.4);
     Lathe(M, P, Z, {{.76 * S, 0., Dark}, {.86 * S, .24 * S, Stave.Shade(.8)}, {.9 * S, .3 * S, Hoop}, {.95 * S, .46 * S, Hoop.Shade(1.3)}, {.93 * S, .48 * S, Stave},
                     {1. * S, .8 * S, Stave.Shade(1.1)}, {.94 * S, 1.12 * S, Stave}, {.97 * S, 1.14 * S, Hoop}, {.91 * S, 1.3 * S, Hoop.Shade(1.3)}, {.88 * S, 1.32 * S, Stave},
                     {.8 * S, 1.6 * S, Stave.Shade(1.25)}, {.7 * S, 1.6 * S, Stave.Shade(1.3)}, {.68 * S, 1.5 * S, Dark}, {0., 1.52 * S, Stave.Shade(.95)}},
@@ -171,7 +174,7 @@ void Logs(Mesh &M, V P, V Along, double Long, int Wide, double Thick)
             const double Key = I * 3.1 + J * 7.7 + P.X;
             const V At = P + Over * ((I - (Wide - J - 1) * .5) * Thick * 1.96) + Z * (Thick * (1. + J * 1.72)) + Along * Vary(Key, Thick * .5);
             const double R = Thick * (.86 + .16 * Chance(Key));
-            const Finish Bark = Tint(Finish(0x5f4430, .93), Key, .18), Cut = Tint(Finish(0xd2a566, .9), Key, .1);
+            const Finish Bark = Tint(Finish(Grain::Bark, 0x5f4430), Key, .18), Cut = Tint(Finish(Grain::Wood, 0xd2a566), Key, .1);
             for (int S : {-1, 1})
                 Lathe(M, At, Along * S, {{R, 0., Bark}, {R, Long, Bark.Shade(1.1)}, {R * .86, Long + .1, Cut.Shade(.7)}, {R * .5, Long + .15, Cut}, {R * .45, Long + .15, Cut.Shade(.78)}, {0., Long + .2, Cut.Shade(1.1)}}, 8, .2);
         }
@@ -293,7 +296,7 @@ void Sword(Mesh &M, V Hilt, V Point, V Flat, double S, Finish Blade)
         M.Oval(Hilt + Over * (E * S * 2.8), V(S * .62), Hue::Gold, 8, true);
     const V Grip = Hilt - Down * (S * 3.8);
     for (int I = 0; I < 5; ++I)
-        M.Stem(Hilt - Down * (S * (.3 + I * .7)), Hilt - Down * (S * (.95 + I * .7)), S * .46, S * .38, Finish(I % 2 ? 0x7a2f2b : 0x5a2422, .9), 8);
+        M.Stem(Hilt - Down * (S * (.3 + I * .7)), Hilt - Down * (S * (.95 + I * .7)), S * .46, S * .38, Finish(Grain::Leather, I % 2 ? 0x7a2f2b : 0x5a2422, .9), 8);
     M.Oval(Grip, V(S * .75), Hue::Gold, 9, true);
 }
 void Spear(Mesh &M, V Foot, V Tip, double Thick)

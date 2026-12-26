@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "ProceduralMeshComponent.h"
 #include "Bestiary.h"
+#include "Grain.h"
 
 namespace Meadow
 {
@@ -15,11 +16,28 @@ struct Finish
 {
     FLinearColor Color;
     float Roughness, Metal, Glow;
+    Grain Kind = Grain::Painted;
 
     Finish(uint32 RGB, float Rough = .82, float Metallic = 0, float Emission = .035)
         : Color(FLinearColor::FromSRGBColor(FColor(RGB >> 16, RGB >> 8, RGB, 255))), Roughness(Rough),
           Metal(Metallic), Glow(Emission)
     {
+    }
+
+    Finish(Grain Material, uint32 RGB, float Rough = -1, float Metallic = -1, float Emission = 0)
+        : Finish(RGB, Rough < 0 ? Profile(Material).Roughness : Rough,
+                 Metallic < 0 ? Profile(Material).Metal : Metallic, Emission)
+    {
+        Kind = Material;
+    }
+
+    Finish As(Grain Material) const
+    {
+        Finish Copy = *this;
+        Copy.Kind = Material;
+        Copy.Roughness = Profile(Material).Roughness;
+        Copy.Metal = Profile(Material).Metal;
+        return Copy;
     }
 
     Finish Shade(float Factor) const
@@ -49,12 +67,13 @@ class Mesh
         Points.Add(Point);
         Normals.Add(Normal);
         Surface.Emplace(Paint.Roughness, Paint.Metal);
-        // Soft organic surfaces have a subdued, broad highlight. Keep sharp
-        // reflections on bevels and polished metal.
-        Emission.Emplace(Paint.Glow,
+        // UV1.y is a negative tile width for a named material. Positive
+        // values remain the authored specular level on older meshes.
+        const bool Named = Paint.Kind != Grain::Painted;
+        Emission.Emplace(Paint.Glow, Named ? -Profile(Paint.Kind).RepeatCm :
                          FMath::Lerp(.47f, .12f, FMath::Clamp((Paint.Roughness - .38f) * 2.f, 0.f, 1.f)));
         LocalXY.Emplace(Point.X, Point.Y);
-        LocalZ.Emplace(Point.Z, Paint.Glow > .5 ? 0. : (Detailed ? 1. : .56) - .18 * Paint.Metal);
+        LocalZ.Emplace(Point.Z, Named ? 1. : Paint.Glow > .5 ? 0. : (Detailed ? 1. : .56) - .18 * Paint.Metal);
         if (Detailed && Paint.Glow < .5)
         {
             // Paint the cool undersides and the sun-facing edges into the
@@ -66,6 +85,7 @@ class Mesh
             Paint.Color *= 1 + (.26f + .36f * Paint.Metal) * Crest;
         }
         Colors.Add(Paint.Color.ToFColor(false));
+        Colors.Last().A = uint8(Paint.Kind);
         V Tangent, Axis;
         Normal.FindBestAxisVectors(Tangent, Axis);
         Tangents.Emplace(Tangent, false);
@@ -104,8 +124,15 @@ class Mesh
     template <typename ColorAt> void Turf(V A, V B, V C, V D, ColorAt Paint)
     {
         const int Base = Points.Num();
-        for (V P : {A, B, C, D})
-            Vertex(P, V::UpVector, Paint(P));
+        // Keep the dye blend continuous, the array slice constant.
+        const Finish Underfoot = Paint(A);
+        Vertex(A, V::UpVector, Underfoot);
+        for (V P : {B, C, D})
+        {
+            Finish Corner = Paint(P);
+            Corner.Kind = Underfoot.Kind;
+            Vertex(P, V::UpVector, Corner);
+        }
         Indices.Append({Base, Base+1, Base+2, Base, Base+2, Base+3});
     }
 
@@ -189,6 +216,26 @@ class Mesh
         return TConstArrayView<V>(Points).RightChop(Start);
     }
 #endif
+    // Haven buildings are modelled small enough to fit on a table.
+    void ScaleFinish(int32 First, double Scale)
+    {
+        for (int32 I = First; I < Points.Num(); ++I)
+            if (Emission[I].Y < 0.)
+                Emission[I].Y *= Scale;
+    }
+
+    void AlongTimber(int32 First, V Axis)
+    {
+        Axis.Normalize();
+        V U, W;
+        Axis.FindBestAxisVectors(U, W);
+        for (int32 I = First; I < Points.Num(); ++I)
+        {
+            LocalXY[I] = FVector2D(Points[I] | U, Points[I] | W);
+            LocalZ[I].X = Points[I] | Axis;
+        }
+    }
+
     // Only explicitly weighted vegetation responds to wind. Use the spare
     // negative range of the local paint amount on the landscape material.
     // Overlapping strokes share the strongest bend at their junction.
@@ -228,6 +275,7 @@ class Mesh
             FLinearColor Dye = Colors[I].ReinterpretAsLinear();
             float Glow = Emission[I].X;
             Change(Points[I], Dye, Glow);
+            Dye.A = Colors[I].A / 255.f;
             Colors[I] = Dye.ToFColor(false);
             Emission[I].X = Glow;
         }
@@ -257,13 +305,32 @@ class Mesh
         }
     }
 
+    // Forge both temple fittings from the same pattern. Reverse winding
+    // on the far side and keep the grain in the die's local coordinates.
+    template <typename Pattern> void Pair(Pattern Draw)
+    {
+        Draw();
+        const int32 First = Points.Num(), Start = Indices.Num();
+        Draw();
+        for (int32 I = First; I < Points.Num(); ++I)
+        {
+            Points[I].X *= -1;
+            Normals[I].X *= -1;
+            V Tangent, Axis;
+            Normals[I].FindBestAxisVectors(Tangent, Axis);
+            Tangents[I] = FProcMeshTangent(Tangent, false);
+        }
+        for (int32 I = Start; I < Indices.Num(); I += 3)
+            Swap(Indices[I + 1], Indices[I + 2]);
+    }
+
     // Carry finished work onto another figure. The warp moves each point and
     // its local slope turns the normal and tangent with the surface. Paint and
     // rest coordinates stay behind, so the grain keeps its place in the cloth.
-    template <typename Warp> void Reshape(Warp Fit)
+    template <typename Warp> void Reshape(Warp Fit, int32 First = 0)
     {
         constexpr double Step = .04;
-        for (int32 I = 0; I < Points.Num(); ++I)
+        for (int32 I = First; I < Points.Num(); ++I)
         {
             const V P = Points[I], Q = Fit(P), N = Normals[I];
             const V U = Fit(P + V(Step, 0, 0)) - Q, W = Fit(P + V(0, Step, 0)) - Q, H = Fit(P + V(0, 0, Step)) - Q;
@@ -291,11 +358,15 @@ class Mesh
     };
     template <typename SampleAt> void Patch(int Columns, int Rows, SampleAt Sample)
     {
+        const int Start = Indices.Num();
+        const int First = Points.Num();
+        bool Mixed = false;
         for (int J = 0; J < Rows; ++J)
             for (int I = 0; I < Columns; ++I)
             {
                 const PatchSample S = Sample(I, J);
                 Vertex(S.Position, S.Normal, S.Paint);
+                Mixed |= Colors.Last().A != Colors[First].A;
                 if (I && J)
                 {
                     const int D = Points.Num() - 1, C = D - 1, B = D - Columns, A = B - 1;
@@ -306,6 +377,32 @@ class Mesh
                         Indices.Append({C, D, B});
                 }
             }
+        if (!Mixed)
+            return;
+        // A band of gold bordering steel can share normals and colour,
+        // but never interpolate through unrelated texture slices. Split
+        // just the minority corner at a material boundary.
+        for (int I = Start; I < Indices.Num(); I += 3)
+        {
+            const int A = Indices[I], B = Indices[I + 1], C = Indices[I + 2];
+            const int Use = Colors[B].A == Colors[C].A ? B : A;
+            for (int J = I; J < I + 3; ++J)
+            {
+                const int K = Indices[J];
+                if (Colors[K].A == Colors[Use].A)
+                    continue;
+                Indices[J] = Points.Num();
+                Points.Add(V(Points[K]));
+                Normals.Add(V(Normals[K]));
+                Tangents.Add(FProcMeshTangent(Tangents[K]));
+                Colors.Add(FColor(Colors[K]));
+                Colors.Last().A = Colors[Use].A;
+                Surface.Add(FVector2D(Surface[K]));
+                Emission.Add(FVector2D(Emission[K].X, Emission[Use].Y));
+                LocalXY.Add(FVector2D(LocalXY[K]));
+                LocalZ.Add(FVector2D(LocalZ[K]));
+            }
+        }
     }
 
     // A continuous normal field keeps the folds rounded through the hem.
@@ -395,7 +492,7 @@ class Mesh
     // spacing as the hills recede. Adjacent slopes share smooth normals.
     template <typename Height> void Hills(Height Z)
     {
-        const Finish Wheel(0x967148), Road(0xb39868), Clay(0x826139), Grass(0x697f40),
+        const Finish Wheel(Grain::Soil, 0x967148), Road(0xb39868), Clay(0x826139), Grass(0x697f40),
                      Sunward(0x9fa755), Hollow(0x375f49), Heather(0x627d6b);
         // Sample each knoll just once on arrival. Reuse the adjacent
         // elevations for normals, accounting for the change in cell size.
@@ -439,6 +536,7 @@ class Mesh
 
     void Block(V P, V R, Finish Paint, FRotator Rotation = FRotator::ZeroRotator)
     {
+        const int32 First = FirstVertex();
         V Axis[] = {Rotation.RotateVector(V(R.X, 0, 0)), Rotation.RotateVector(V(0, R.Y, 0)),
                     Rotation.RotateVector(V(0, 0, R.Z))};
         for (int I = 0; I < 3; I++)
@@ -450,6 +548,8 @@ class Mesh
                 Quad(A - U - W, A + U - W, A + U + W, A - U + W, Paint, N);
             }
         }
+        if (Paint.Kind == Grain::Wood)
+            AlongTimber(First, Axis[R.X > R.Y && R.X > R.Z ? 0 : R.Y > R.Z ? 1 : 2]);
     }
 
     // Tapered quadratic swept around a constant binormal for horns and claws.
@@ -491,10 +591,13 @@ class Mesh
             return;
         V U, W;
         N.FindBestAxisVectors(U, W);
-        if (Detailed)
+        const bool Turned = Sides >= 8 && FMath::Max(R, Tip) >= 11. &&
+            (Paint.Kind == Grain::Stone || Paint.Kind == Grain::Steel || Paint.Kind == Grain::Iron ||
+             Paint.Kind == Grain::Bronze || Paint.Kind == Grain::Gold || Paint.Kind == Grain::WornSteel);
+        if (Detailed || Turned)
         {
             // Analytic normals follow the taper of the limb.
-            Sides = FMath::Max(Sides * 2, FMath::Clamp(int(FMath::Max(R, Tip) * 2), 10, 36));
+            Sides = Turned ? FMath::Max(Sides, 44) : FMath::Max(Sides * 2, FMath::Clamp(int(FMath::Max(R, Tip) * 2), 10, 36));
             int Base = Points.Num();
             for (int I = 0; I < Sides; I++)
             {
@@ -630,7 +733,7 @@ struct Traveler
     explicit Traveler(const Outfit &Gear);
 
   private:
-    void Fit(Figure Body);
+    void Fit(const Outfit &Gear);
 };
 void ContactPoints(Mesh &M, const Bestiary::Form &Shape, UPoseableMeshComponent *Rig);
 } // namespace Meadow

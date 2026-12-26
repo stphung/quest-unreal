@@ -1,5 +1,6 @@
 #include "Cloak.h"
 #include "MeadowMesh.h"
+#include "Harness.h"
 #if !UE_BUILD_SHIPPING
 #include "Armory.h"
 #include "Serialization/BufferArchive.h"
@@ -11,11 +12,11 @@ namespace
 {
 // Broad surfaces share Rowan's road-worn palette. Rarity is carried by
 // small cabochons and inlays, leaving the silhouette to describe the item.
-const Finish Ink(0x181723, .93), Wool(0x394e65, .96), Leather(0x7f4028, .79), Rawhide(0xbe7f48, .77),
-    Hide(0x4b251d, .84), Flax(0xcdad79, .94), Coat(0x263e59, .96), Wine(0xbf202a, .94), Under(0x541928, .94),
-    Steel(0x7191ac, .56, .46), BlueSteel(0x263c5a, .61, .43), Silver(0xc3dce7, .43, .57, .07),
-    Bronze(0xad7037, .54, .45), Gilt(0xe2a046, .47, .53, .105), Teal(0x35757b, .59, .42),
-    Midnight(0x1b2543, .56, .46), Frost(0xd1e3ec, .51, .37, .12), Storm(0x48deee, .33, .22, 1.28);
+const Finish Ink(Grain::Linen, 0x181723), Wool(Grain::Wool, 0x394e65), Leather(Grain::Leather, 0x7f4028), Rawhide(Grain::Rawhide, 0xbe7f48),
+    Hide(Grain::Rawhide, 0x4b251d), Flax(Grain::Linen, 0xcdad79), Coat(Grain::Wool, 0x263e59), Wine(Grain::Velvet, 0xbf202a), Under(Grain::Velvet, 0x541928),
+    Steel(Grain::Steel, 0x95b5c9), BlueSteel(Grain::WornSteel, 0x385572), Silver(Grain::Steel, 0xc3dce7),
+    Bronze(Grain::Bronze, 0xad7037), Gilt(Grain::Gold, 0xe2a046), Teal(Grain::Steel, 0x35757b, .35f),
+    Midnight(Grain::Iron, 0x1b2543), Frost(Grain::Steel, 0xd1e3ec), Storm(Grain::Rune, 0x48deee, .27, 0, 1.28);
 const V Up(0, 0, 1), Front(-1, 0, 0), Forward(0, 1, 0);
 
 bool Masterwork(const Piece &Part)
@@ -33,19 +34,19 @@ Finish Binding(const Piece &Part)
     if (Part.Rarity == TEXT("Magic"))
         return Silver;
     if (Part.Rarity == TEXT("Epic"))
-        return Finish(0xc29e76, .49, .51);
+        return Finish(Grain::Gold, 0xc29e76, .28f);
     return Part.Worn() ? Gilt : Bronze;
 }
 Finish Stone(const Piece &Part)
 {
     if (Part.Rarity == TEXT("Magic"))
-        return Finish(0x459cc9, .39, .26, .45);
+        return Finish(Grain::Crystal, 0x459cc9, .21f, 0, .45);
     if (Part.Rarity == TEXT("Rare"))
-        return Finish(0xf2b442, .39, .33, .3);
+        return Finish(Grain::Crystal, 0xf2b442, .21f, 0, .3);
     if (Part.Rarity == TEXT("Epic"))
-        return Finish(0xb47cd7, .41, .32, .38);
+        return Finish(Grain::Crystal, 0xb47cd7, .21f, 0, .38);
     if (Part.Rarity == TEXT("Legendary"))
-        return Finish(0xdb4c22, .42, .33, .42);
+        return Finish(Grain::Crystal, 0xdb4c22, .21f, 0, .42);
     return Part.Rarity == TEXT("God") ? Storm : Steel;
 }
 
@@ -121,7 +122,7 @@ void Ashwood(Mesh &M, V A, V B, double R0, double R1, Finish Stain)
         const V N = Forward * cos(Angle) + Side * sin(Angle);
         const double R = FMath::Lerp(R0, R1, T) * (.983 + .011 * Fibre);
         const double Burnish = .8 + .14 * Fibre + .22 * sin(UE_DOUBLE_PI * T);
-        return Mesh::PatchSample{FMath::Lerp(A, B, T) + N * R, N, Stain.Shade(Burnish)};
+        return Mesh::PatchSample{FMath::Lerp(A, B, T) + N * R, N, Stain.As(Grain::Wood).Shade(Burnish)};
     });
 }
 
@@ -406,7 +407,7 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
     // Seat the pivot in the instep so the padded ankle remains visible
     // behind the closing tongue throughout a heel lift.
     Sole.Loft({{Base + Up * 8., 11., 12.}, {Base + Up * 13., 11.42, 12.},
-               {Base + Up * 17., 10.43, 10.36}}, Plated ? Midnight : Hide.Shade(.74), 11);
+               {Base + Up * 17., 10.43, 10.36}}, Plated ? Midnight : Hide.Shade(.74), 32);
     // Heel counter. Tuck its raised back seam into the rolled cuff. An
     // angled tongue carries the same leather and metal as the shin above.
     for (int S : {-1, 1})
@@ -480,8 +481,9 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
             const V Out(-sin(A), cos(A), .57 + K * .74);
             return Last(A, Run) + Out.GetSafeNormal() * (.23 + .47 * sin(T * UE_DOUBLE_PI));
         };
-        Sole.Patch(25, 6, [&](int I, int J) {
-            const double U = I / 12. - 1., T = J * .2;
+        Harness::ShoeClasp(Sole, Strap, Shoe ? Bronze : Edge);
+        Sole.Patch(37, 8, [&](int I, int J) {
+            const double U = I / 18. - 1., T = J / 7.;
             const V X = Strap(U + .001, T) - Strap(U - .001, T);
             const V Y = Strap(U, T + .001) - Strap(U, T - .001);
             const Finish Dye = J == 0 ? Hide.Shade(.47) : J == 1 ? (Shoe ? Flax : Rawhide.Shade(.63))
@@ -529,13 +531,13 @@ void Leg(Mesh &Sole, Mesh &Shin, int S, const Piece &Boots)
     if (Plated || Riding)
         Shin.Loft({{Calf(.01), 10, 10}, {Calf(.17), 12, 12}, {Calf(.47) - Forward, 15.8, 16},
                    {Calf(.64) - Forward, 16.6, 16.6}, {Calf(.8), 15, 15}, {Calf(.86), 11, 11}},
-                  Plated ? BlueSteel : Casing, 14);
+                  Plated ? BlueSteel : Casing, 32);
     if (!Plated)
     {
         if (!Riding)
             Shin.Loft({{Calf(.01), 11.7, 11.7}, {Calf(.19), 13.1, 13.11},
                        {Calf(.316), 14.07, 14.4}, {Calf(.402), 13.88, 13.91},
-                       {Calf(.446), 11.1, 11.7}}, Casing.Shade(.86), 12);
+                       {Calf(.446), 11.1, 11.7}}, Casing.Shade(.86), 32);
         V Clasp = Calf(.15) + V(-15.4, 1, 0);
         if (Riding)
         {
@@ -687,7 +689,7 @@ void MailFall(Mesh &M, V P, int Columns, int Rows, double R, double Drape, Finis
             M.Quad(Surface(U, A), Surface(W, A), Surface(W, B), Surface(U, B), Dye, Front);
         };
         Strip(-Height - 1.8, -Height, Edge.Shade(.66));
-        Strip(-Height, Height, Midnight.Shade(.61));
+        Strip(-Height, Height, Midnight.As(Grain::Mail).Shade(.61));
     }
     for (int J = 0; J < Rows; ++J)
     {
@@ -980,13 +982,13 @@ void Circlet(Mesh &M, const Piece &Helmet)
 {
     const bool High = Masterwork(Helmet);
     const Finish Edge = High ? Frost : Gilt.Shade(1.35);
-    const Finish Fillet(0xc27c32, .5, .49);
+    const Finish Fillet(Grain::Gold, 0xc27c32);
     auto BandPoint = [](double A, double T) {
         const double Wave = 2.44 * cos(2. * A) - 1.52 * cos(4 * A);
         const double D = 1.11 * sin(T * UE_DOUBLE_PI) + .42 * sin(3 * T * UE_DOUBLE_PI);
         return RingPoint(A, 17.67 + D, 19.39 + D, 13.68, 221.44 + 6.91 * T + Wave);
     };
-    Drape(M, 80, 14, BandPoint, [&](double A, double T) {
+    Drape(M, 128, 14, BandPoint, [&](double A, double T) {
         return T < .12 || T > .88 ? Edge : T < .21 || T > .8 ? Bronze.Shade(.36) :
                Fillet.Shade(.84 + .41 * T + .18 * cos(8 * A));
     });
@@ -1033,16 +1035,18 @@ void ArmorVisor(Mesh &M, Finish Edge)
         });
     };
     const double Half = 1.52;
-    Surface(48, 16, [&](double U, double T) {
-        const double A = (2 * U - 1) * Half;
-        const double Bend = FMath::SmoothStep(.73, 1., cos(A));
-        const double Ridge = .67 * cos(10. * A) * Bend * (1 - T) * T;
-        return Plate(A, T, Ridge + .38 * sin(UE_DOUBLE_PI * T));
-    }, [&](double U, double T) {
-        const double A = (2 * U - 1) * Half;
-        const Finish Dye = FMath::Abs(A) > .93 || FMath::Abs(A) < .29 ? BlueSteel : Steel;
-        return Dye.Shade(.59 + .45 * T + .12 * cos(A * 10.));
-    });
+    // Roll the ventail over the lining. Leave a dark metal return
+    // inside the eye slit even when viewed from the far temple.
+    Surface(56, 10, [&](double U, double T) {
+        return Plate((1. - 2. * U) * Half, T, -1.32);
+    }, [](double, double) { return Midnight.Shade(.42); });
+    Surface(56, 4, [&](double U, double T) {
+        return Plate((2. * U - 1.) * Half, 1. + .026 * sin(UE_DOUBLE_PI * T), -1.32 * T);
+    }, [&](double, double T) { return T < .44 ? Edge : BlueSteel; });
+    Surface(56, 10, [&](double U, double T) {
+        return Plate((2. * U - 1.) * Half, T, -1.26);
+    }, [](double, double) { return Midnight.Shade(.13); });
+    Harness::Ventail(M, Plate, Steel, BlueSteel);
     for (int J : {-1, 1})
     {
         Surface(48, 7, [&](double U, double T) {
@@ -1052,20 +1056,6 @@ void ArmorVisor(Mesh &M, Finish Edge)
         }, [&](double U, double T) {
             return (J == 1 ? Edge : BlueSteel).Shade(.79 + .39 * sin(T * UE_DOUBLE_PI) + .16 * (U - .5));
         });
-        // Deep narrow ventilation slots with a raised, burnished rim.
-        for (int K = 0; K < 3; ++K)
-        {
-            auto Slot = [&](double U, double T) {
-                const double A = J * (.448 + .146 * K) + (U - .5) * .129 * (.61 + .39 * sin(T * UE_DOUBLE_PI));
-                const double H = .51 + (T - .5) * (.59 - K * .064) + .066 * (U - .5) * J;
-                const double Lip = sin(U * UE_DOUBLE_PI);
-                return Plate(A + J * .048 * (.5 - T), H, .82 + .43 * sin(Lip * UE_DOUBLE_PI));
-            };
-            Surface(7, 10, Slot, [](double U, double T) {
-                return T < .06 || T > .94 || U < .08 || U > .92 ? Steel :
-                       U < .21 || U > .79 ? BlueSteel : Ink.Shade(.36);
-            });
-        }
     }
     Surface(36, 7, [&](double U, double T) {
         const double A = (2 * U - 1) * Half;
@@ -1116,7 +1106,7 @@ void Head(Mesh &M, const Piece &Helmet)
         return;
     }
     const Finish Edge = Binding(Helmet);
-    const Finish Dye = Cap ? Leather : Mail ? BlueSteel : Steel;
+    const Finish Dye = Cap ? Leather : Mail ? BlueSteel.As(Grain::Mail) : Steel;
     const Finish Lining = Cap ? Hide : Midnight;
     // One rising arch per panel, from the brow to a small gathering
     // beneath the button. Shape and colour share the very same flutes.
@@ -1155,6 +1145,14 @@ void Head(Mesh &M, const Piece &Helmet)
             return Mesh::PatchSample{Rib(U, T), (Side ^ Rise).GetSafeNormal(1.e-16),
                                      FMath::Abs(U) > .73 ? Lining : Face.Shade(.93 + .31 * U)};
         });
+        if (Cap)
+            for (int Side : {-1, 1})
+                for (int J = 0; J < 13; ++J)
+                {
+                    const double H = .084 + .059 * J;
+                    M.Stem(Rib(.57 * Side, H), Rib(.59 * Side, H + .037),
+                           .134, .129, Flax.Shade(.81), 6);
+                }
     }
     if (!Metal)
         Ferrule(M, V(0, 14, 243.6), V(0, 14, 246.54), 3.64, 2.74, Cap ? Hide : Edge);
@@ -1176,32 +1174,37 @@ void Head(Mesh &M, const Piece &Helmet)
         return RingPoint(A, 18.08, 20.49, 12.5, FMath::Lerp(Z, 224., T));
     }, [&](double, double T) { return Lining.Shade(.61 + .29 * T); });
 
+    Harness::Brow(M, Helmet, Edge);
     if (Cap)
     {
-        ArmorPanel(M, V(-17.6, 10, 212), 3.14, Leather, Hide,
-                   {{-13, 11}, {8, 11}, {11, -4}, {6, -11}, {-7, -9}, {-12, -3}}, .021);
-        for (int I = -1; I <= 1; ++I)
-            ArmorStud(M, V(-20.92 + 1.25 * I * I, 13 + 8 * I, 223), 1.59, Hide, Edge);
-        for (int I = -3; I <= 3; ++I)
-        {
-            const double Y = 2.22 * I;
-            V A(-19.86 + .068 * I * I, 9.82 + Y, 205.81 + .26 * I * I);
-            M.Stem(A, A + V(0., 1.2, .28 * I), .24, .22, Rawhide, 5);
-        }
-        if (Ornate(Helmet))
-            Jewel(M, V(-21., 12, 215), 4.4, 5.8, Stone(Helmet), Edge);
-        else
-            ArmorStud(M, V(-20.86, 9, 213.44), 3.17, Hide, Bronze);
+        M.Pair([&]() {
+            ArmorPanel(M, V(-17.6, 10, 212), 3.14, Leather, Hide,
+                       {{-13, 11}, {8, 11}, {11, -4}, {6, -11}, {-7, -9}, {-12, -3}}, .021);
+            for (int I = -1; I <= 1; ++I)
+                ArmorStud(M, V(-20.92 + 1.25 * I * I, 13 + 8 * I, 223), 1.59, Hide, Edge);
+            for (int I = -3; I <= 3; ++I)
+            {
+                const double Y = 2.22 * I;
+                V A(-19.86 + .068 * I * I, 9.82 + Y, 205.81 + .26 * I * I);
+                M.Stem(A, A + V(0., 1.2, .28 * I), .24, .22, Rawhide, 5);
+            }
+            if (Ornate(Helmet))
+                Jewel(M, V(-21., 12, 215), 4.4, 5.8, Stone(Helmet), Edge);
+            else
+                ArmorStud(M, V(-20.86, 9, 213.44), 3.17, Hide, Bronze);
+        });
         return;
     }
     if (Mail)
     {
-        ArmorMail(M, V(-18.75, 9.67, 209.47), 6, 7, 2.28, 1.5, Edge);
-        ArmorPanel(M, V(-19.7, 10, 219), 3.73, Midnight, Steel,
-                   {{-15, 5}, {6, 5}, {13, 1}, {7, -8}, {-5, -6}, {-12, -2}}, .014);
-        ArmorStud(M, V(-23.5, 13, 218), 2.89, Midnight, Edge);
-        if (Ornate(Helmet))
-            Jewel(M, V(-21., 12, 228), 4.26, 6.1, Stone(Helmet), Edge);
+        M.Pair([&]() {
+            ArmorMail(M, V(-18.75, 9.67, 209.47), 8, 9, 1.74, 1.5, Edge);
+            ArmorPanel(M, V(-19.7, 10, 219), 3.73, Midnight, Steel,
+                       {{-15, 5}, {6, 5}, {13, 1}, {7, -8}, {-5, -6}, {-12, -2}}, .014);
+            ArmorStud(M, V(-23.5, 13, 218), 2.89, Midnight, Edge);
+            if (Ornate(Helmet))
+                Jewel(M, V(-21., 12, 228), 4.26, 6.1, Stone(Helmet), Edge);
+        });
         return;
     }
     // The swept temple folds share the fluting of the skull cap.
@@ -1223,20 +1226,22 @@ void Head(Mesh &M, const Piece &Helmet)
         });
     }
     ArmorVisor(M, Edge);
-    ArmorPanel(M, V(-18.67, 10, 214), 4.26, BlueSteel, Edge,
-               {{-15, 2}, {-9, 10}, {6, 9}, {12, 2}, {8, -11}, {-4, -14}, {-11, -8}}, .013);
-    if (Ornate(Helmet))
-    {
-        ArmorQuill(M, V(-19, 10, 217), V(-20.4, -13, 222), V(-19, -21, 236), 5.95, Steel, Edge);
-        if (Masterwork(Helmet))
+    M.Pair([&]() {
+        ArmorPanel(M, V(-18.67, 10, 214), 4.26, BlueSteel, Edge,
+                   {{-15, 2}, {-9, 10}, {6, 9}, {12, 2}, {8, -11}, {-4, -14}, {-11, -8}}, .013);
+        if (Ornate(Helmet))
         {
-            ArmorQuill(M, V(-20.4, 10, 217), V(-19.8, -6, 237), V(-15, -2, 250), 5.4, Gilt, Silver);
-            ArmorQuill(M, V(-21.4, 14, 215), V(-22.65, 17, 232), V(-15, 15, 252), 4.6, Silver, Gilt);
+            ArmorQuill(M, V(-19, 10, 217), V(-20.4, -13, 222), V(-19, -21, 236), 5.95, Steel, Edge);
+            if (Masterwork(Helmet))
+            {
+                ArmorQuill(M, V(-20.4, 10, 217), V(-19.8, -6, 237), V(-15, -2, 250), 5.4, Gilt, Silver);
+                ArmorQuill(M, V(-21.4, 14, 215), V(-22.65, 17, 232), V(-15, 15, 252), 4.6, Silver, Gilt);
+            }
         }
-    }
-    ArmorQuill(M, V(-20.09, .54, 215), V(-24.85, 4.12, 208), V(-21.71, 14, 206.57),
-               1.89, Steel, Edge, Front, .26);
-    ArmorStud(M, V(-23.5, 12, 215), 5.14, Edge, Masterwork(Helmet) ? Stone(Helmet) : Steel);
+        ArmorQuill(M, V(-20.09, .54, 215), V(-24.85, 4.12, 208), V(-21.71, 14, 206.57),
+                   1.89, Steel, Edge, Front, .26);
+        ArmorStud(M, V(-23.5, 12, 215), 5.14, Edge, Masterwork(Helmet) ? Stone(Helmet) : Steel);
+    });
     ArmorPlume(M, Masterwork(Helmet) ? 1.21 : Ornate(Helmet) ? 1.08 : .83);
 }
 
@@ -1247,7 +1252,7 @@ Finish MantleDye(const Piece &Armor, int I, int J, double Fold)
 {
     const bool Divine = Armor.Is(TEXT("Asprika")), Worn = Armor.Worn();
     const bool Fine = Ornate(Armor), High = Masterwork(Armor);
-    const Finish Dye = !Worn ? Under.Shade(1.9) : Divine ? Finish(0x9d1728, .92) : Wine;
+    const Finish Dye = !Worn ? Under.Shade(1.9) : Divine ? Finish(Grain::Linen, 0x9d1728) : Wine;
     const Finish Edge = Fine ? Gilt : Rawhide.Shade(.67);
     // Weave the trim directly into the train. The upper and lower courses
     // of the divine embroidery form a broken lozenge between the bindings.
@@ -1325,7 +1330,7 @@ void BindGrip(Mesh &M, V Axis, double From, double To, double Radius, Finish Dye
     // raised saddle between. Keep the same shaft, pitch and palm radius.
     const V Away = (Forward ^ Axis).GetSafeNormal();
     const double Turns = (To - From) / 4.47;
-    const int Steps = 11 + int(Turns * 13.);
+    const int Steps = 11 + int(Turns * 28.);
     struct Welt { double U, Lift, Tilt, Light; };
     const Welt Wrap[] = {{0., 0., .46, .48}, {.087, .13, .29, .81}, {.17, .22, .03, 1.31},
                          {.31, .26, .04, 1.09}, {.61, .29, -.02, 1.02}, {.81, .26, -.13, .89},
@@ -1345,9 +1350,9 @@ namespace Forge
 {
 // These finishes stay cool in daylight. A dark step beneath the lip lets
 // the cutting edge read against pale sky as well as a crypt wall.
-const Finish Temper(0x435e7b, .58, .51), Flat(0x88aac5, .54, .49),
-    Polish(0xc0d9e3, .48, .52, .054), Oxide(0x182842, .67, .37),
-    Brass(0xba793a, .56, .47), Saddle(0x723421, .81);
+const Finish Temper(Grain::WornSteel, 0x577998), Flat(Grain::Steel, 0x88aac5),
+    Polish(Grain::Steel, 0xc0d9e3), Oxide(Grain::Iron, 0x182842),
+    Brass(Grain::Bronze, 0xba793a), Saddle(Grain::Leather, 0x723421);
 
 struct Course
 {
@@ -1363,7 +1368,7 @@ void Turn(Mesh &M, V Axis, std::initializer_list<Course> Shape, V Root = V::Zero
     const V N = Axis.GetSafeNormal();
     const V U = FMath::Abs(N.Y) < .9 ? Forward : Up;
     const V W = (N ^ U).GetSafeNormal(), Along = W ^ N;
-    const int Rows = int(Shape.size()), Sides = Flute > 0. ? 24 : 16;
+    const int Rows = int(Shape.size()), Sides = Flute > 0. ? 42 : 32;
     auto Sample = [&](int I, double A) {
         const Course &C = Shape.begin()[FMath::Clamp(I, 0, Rows - 1)];
         const double Radius = C.Radius * (1. - Flute * (.5 - .5 * cos(6. * A)));
@@ -1399,7 +1404,7 @@ void Seal(Mesh &M, V P, V Face, double Width, double Height, double Depth,
                            {.12, .837, .51, Oxide}, {.16, .764, .91, Temper}, {.31, .651, .61, BlueSteel},
                            {.35, .61, 1.25, Rim}, {.43, .56, .54, StoneDye}, {.53, .491, .77, StoneDye},
                            {.91, .16, 1.21, StoneDye}, {1., 0., 1.24, StoneDye}};
-    const int Sides = Width > 6. && Face.X < 0. ? 24 : 16;
+    const int Sides = Width > 6. ? 40 : 24;
     auto Radial = [&](double A) {
         const double Ease = 1. - Cutback * (.5 - .5 * cos(4. * A));
         return (Side * (Width * cos(A)) + Rise * (Height * sin(A))) * Ease;
@@ -1464,7 +1469,7 @@ void Quillon(Mesh &M, V Root, V Axis, double Length, double Rise, double Half,
 {
     const V Side = Forward * S, Outside = (Side ^ Axis).GetSafeNormal();
     const V Vertical = Outside ^ Side;
-    const int Steps = Leaf ? 11 : 15;
+    const int Steps = Leaf ? 22 : 30;
     struct Roll { double H, Depth, Value; Finish Dye; };
     const Roll Edge[] = {{1., 0., 1.23, Rim}, {.95, .32, 1.17, Rim}, {.81, .51, .84, Rim},
                          {.7, .57, .56, Oxide}, {.58, .71, .92, Enamel}, {.26, .9, 1.11, Enamel},
@@ -1544,8 +1549,8 @@ void DoubleEdge(Mesh &M, const Piece &Weapon, V Axis, double H, double W, double
     };
     const Finish Inlay = Fine ? Binding(Weapon) : Spear ? Brass : Worn ? Temper : Brass.Shade(.8);
     const Finish Grind = Worn ? Polish : Polish.Shade(.82);
-    const int Belly = Great ? 14 : Spear || Dagger ? 6 : 10;
-    const int Steps = 8 + Belly + 6;
+    const int Belly = Great ? 28 : Spear || Dagger ? 12 : 20;
+    const int Steps = 8 + Belly + 10;
     auto Station = [&](int J) {
         if (J < 4)
             return FMath::Lerp(H, Heel, J / 4.);
@@ -1553,7 +1558,7 @@ void DoubleEdge(Mesh &M, const Piece &Weapon, V Axis, double H, double W, double
             return FMath::Lerp(Heel, Notch, (J - 4) / 4.);
         if (J < 8 + Belly)
             return FMath::Lerp(Notch, Shoulder, (J - 8) / double(Belly));
-        return J == Steps ? End : FMath::Lerp(Shoulder, End, (J - 8 - Belly) / 6.);
+        return J == Steps ? End : FMath::Lerp(Shoulder, End, (J - 8 - Belly) / 10.);
     };
     for (int S : {-1, 1})
     {
@@ -1569,10 +1574,17 @@ void DoubleEdge(Mesh &M, const Piece &Weapon, V Axis, double H, double W, double
             {1., 0., 1.03, Grind}};
         for (int D : {-1, 1})
         {
-            const V Out(D, 0, 0);
+            const V Out = (Forward ^ Axis).GetSafeNormal() * D;
+            // End the fuller in a rounded scoop before the point. Beyond
+            // it, a continuous convex bevel carries the edge to the tip.
+            auto Scoop = [&](const Section &Row, double U) {
+                const double Run = End - H;
+                return FMath::SmoothStep(.66, .84, (Row.Z - H) / Run + .075 * FMath::Square(U / .28));
+            };
             auto Point = [&](const Section &Row, int I) {
                 const Lane &L = Grindstone[FMath::Clamp(I, 0, 15)];
-                return Axis * Row.Z + Side * (Row.Width * L.U) + Out * (Row.Depth * L.Lift);
+                const double Crown = L.U < .28 ? FMath::Lerp(L.Lift, 1.07 - .25 * L.U, Scoop(Row, L.U)) : L.Lift;
+                return Axis * Row.Z + Side * (Row.Width * L.U) + Out * (Row.Depth * Crown);
             };
             const int Dir = S * D;
             M.Patch(16, Steps + 1, [&](int I, int J) {
@@ -1587,7 +1599,8 @@ void DoubleEdge(Mesh &M, const Piece &Weapon, V Axis, double H, double W, double
                                       .057 * sin(23. * T - L.U * 2.1) + .046 * cos(7.3 * L.U + T * 4.);
                 const double Flash = FMath::SmoothStep(.75, .93, T) * .22 +
                                      FMath::SmoothStep(.026, .16, T) * .13;
-                return Mesh::PatchSample{Point(Row, K), Normal, L.Dye.Shade((Streak + Flash) * L.Value)};
+                const Finish Dye = K < 6 && Scoop(Row, L.U) > .48 ? Face : L.Dye;
+                return Mesh::PatchSample{Point(Row, K), Normal, Dye.Shade((Streak + Flash) * L.Value)};
             });
 
             // A forked climbing leaf near the socket. Trace its two
@@ -1624,7 +1637,7 @@ void DoubleEdge(Mesh &M, const Piece &Weapon, V Axis, double H, double W, double
     const double Span = (Shoulder - Notch) * .098;
     for (int D : {-1, 1})
     {
-        const V N(D, 0, 0);
+        const V N = (Forward ^ Axis).GetSafeNormal() * D;
         M.Patch(5, 11, [&](int I, int J) {
             const double T = J / 10., U = D * (I - 2) * .5;
             const Section Row = Profile(Base + Span * (T * 2. - 1.));
@@ -1813,10 +1826,10 @@ void Blade(Mesh &M, const Piece &Weapon)
     const V Axis = Spear ? LanceAxis : Up;
     const double End = Weapon.BladeEnd();
     const double Pommel = Spear ? -62 : Great ? -36 : -22;
-    M.Stem(Axis * Pommel, Axis * 24, 3.8, 3.6, Hide);
+    M.Stem(Axis * Pommel, Axis * 24, 3.8, 3.6, Hide, 28);
     BindGrip(M, Axis, Pommel + 9.83, 15.03, 3.86, Worn ? Leather : Forge::Saddle);
     Ferrule(M, Axis * 14.16, Axis * 17.68, 4.45, 4.81, Edge);
-    M.Stem(Axis * 17.68, Axis * 19.97, 4.81, 5.21, BlueSteel);
+    M.Stem(Axis * 17.68, Axis * 19.97, 4.81, 5.21, BlueSteel, 32);
     Forge::Turn(M, Axis, {{-7., 2.6, .86, Edge}, {-6.59, 3.32, 1.13, Edge}, {-4.25, 5., .91, Edge},
                 {-3.72, 5.31, .52, BlueSteel}, {-3.15, 5.51, .71, BlueSteel},
                 {-1., 5.7, 1.04, Forge::Temper}, {1.9, 5.36, .84, BlueSteel},
@@ -1829,6 +1842,7 @@ void Blade(Mesh &M, const Piece &Weapon)
                 Hub * .63 * cos(.45 * UE_DOUBLE_PI / 12.), Edge, Fine ? Gem : Edge, .064);
     if (Weapon.Is(TEXT("Axe")) || Weapon.Is(TEXT("Mace")))
     {
+        Harness::Langets(M, Weapon, Edge);
         Hafted(M, Weapon);
         return;
     }
@@ -1838,6 +1852,7 @@ void Blade(Mesh &M, const Piece &Weapon)
     const V Socket = Axis * H;
     if (Spear)
     {
+        Harness::Langets(M, Weapon, Edge);
         Ashwood(M, Axis * 17, Axis * H, 3.7, 3.4, Rawhide.Shade(.78));
         BindGrip(M, Axis, 32, 57, 3.67, Hide.Shade(1.29));
         Ferrule(M, Axis * 56, Axis * 61, 3.82, 3.99, Edge);
@@ -1881,7 +1896,7 @@ void Blade(Mesh &M, const Piece &Weapon)
 void Scales(Mesh &M, V P, bool Shoulder, Finish Lip)
 {
     const double H = Shoulder ? 10.1 : 8.85;
-    const Finish Glaze(0x48948b, .59, .34), Turn(0x91c0ac, .55, .41);
+    const Finish Glaze(Grain::Bronze, 0x48948b), Turn(Grain::Bronze, 0x91c0ac);
     for (int J = 0; J < 3; ++J)
     {
         const double W = Shoulder ? H : J == 1 ? 7.32 : 7.56 + J * 1.1;
@@ -1954,6 +1969,8 @@ void Mantlet(Mesh &Shoulder, const Piece &Armor)
         }, [](double A, double T) {
             return Wool.Shade(.58 + .54 * T + .18 * sin(5. * A + 2.3 * T));
         });
+        Harness::Stay(Shoulder, [&](double A, double T) { return Sleeve(A, T, 0.); },
+                      false, Leather, Bronze);
         // Carry the patch smoothly from the top of the sleeve to the
         // outside of the bicep. The tapered flap hangs clear of the cuff.
         auto Saddle = [&](double U, double T, double Lift) {
@@ -2000,10 +2017,42 @@ void Mantlet(Mesh &Shoulder, const Piece &Armor)
         }
         return;
     }
+    if (Armor.Is(TEXT("Plate Mail")) || Divine)
+    {
+        Harness::Pauldron(Shoulder, Armor, Divine ? Midnight : Steel, Edge);
+        const V Seal(-38, -4, 3);
+        if (Divine)
+        {
+            for (int I = 0; I < 3; ++I)
+            {
+                const V Root = Seal + V(-I, 0, 4 + I * 3);
+                const V Tip = Seal + V(7, -58 + I * 11, 19 + I * 14);
+                const V Bend = FMath::Lerp(Root, Tip, .58) + V(-4.1, -7.3, -6.5);
+                ArmorQuill(Shoulder, Root, Bend, Tip, 9.11, I == 1 ? Frost : Gilt, I == 1 ? Gilt : Frost);
+            }
+            ArmorStud(Shoulder, Seal + Front * 2.24, 15.1, Gilt, Midnight);
+            Jewel(Shoulder, Seal + Front * 8., 7.8, 13, Storm, Gilt);
+        }
+        else
+        {
+            ArmorQuill(Shoulder, Seal + V(9, 26, -2), Seal + V(-1, 3, 12),
+                       Seal + V(10, -39, 19), 7.8, BlueSteel, Edge, Front, .17);
+            if (Fine)
+                ArmorQuill(Shoulder, Seal + Up * 3, Seal + V(-4, -28, 9),
+                           Seal + V(3, -38, 26), 6.1, Steel, Edge);
+            if (High)
+                ArmorQuill(Shoulder, Seal + Up * 7, Seal + V(-4, -21, 16),
+                           Seal + V(4, -25, 35), 6.1, Gilt, Silver);
+            ArmorPanel(Shoulder, Seal, 5.11, Under, Edge,
+                       {{-13, 7}, {0, 14}, {13, 7}, {12, -5}, {0, -17}, {-12, -5}}, .008);
+            Jewel(Shoulder, Seal + Front * 5, 5.8, 9, Fine ? Stone(Armor) : Edge, Gilt);
+        }
+        return;
+    }
     // The raised shoulder is one swept cap. It recedes under the collar
     // toward the rear, leaving Rowan a clear sightline above the guard.
-    const double W = HideArmor ? 18. : Chain ? 19. : Scale ? 21. : 24.;
-    const Finish Cap = HideArmor ? Leather : Chain ? Wool : Scale ? Teal : Divine ? Midnight : Steel;
+    const double W = HideArmor ? 18. : Chain ? 19. : 21.;
+    const Finish Cap = HideArmor ? Leather : Chain ? Wool : Teal;
     auto Dome = [&](double A, double T) {
         const double Arc = -1.16 + 2.717 * T;
         const double Lip = sin(Arc), Rim = cos(Arc);
@@ -2016,6 +2065,7 @@ void Mantlet(Mesh &Shoulder, const Piece &Armor)
     Drape(Shoulder, 48, 20, Dome, [&](double A, double T) {
         return Cap.Shade(.56 + .39 * T + .16 * sin(A * 5. - .82 * T));
     });
+    Harness::Stay(Shoulder, Dome, true, Leather, Edge);
     Drape(Shoulder, 40, 11, [&](double A, double T) {
         const double Arc = T * 2. * UE_DOUBLE_PI;
         const double Lip = W - 1.71 - 1.87 * cos(Arc);
@@ -2052,7 +2102,7 @@ void Mantlet(Mesh &Shoulder, const Piece &Armor)
     }
     if (Chain)
     {
-        ArmorMail(Shoulder, Boss + V(-3.7, 0, -13.85), 6, 5, 3.42, 2, Edge);
+        ArmorMail(Shoulder, Boss + V(-3.7, 0, -13.85), 9, 8, 2.24, 2, Edge);
         ArmorPanel(Shoulder, Boss + V(-5, -3, 6), 6.26, BlueSteel, Edge,
                    {{-28, -3}, {-25, 9}, {-12, 16}, {4, 15}, {19, 9}, {27, -1}, {24, -7},
                     {6, -14}, {-14, -10}}, .009);
@@ -2090,51 +2140,6 @@ void Mantlet(Mesh &Shoulder, const Piece &Armor)
                        Boss + V(-9, -25, 38), 7, Steel, Gilt);
         Jewel(Shoulder, Boss + V(-19.7, -5, 14), 5.4, 7.3, Stone(Armor), Edge);
         return;
-    }
-    // Nest the steel rerebrace under a separate upper lame. Only a fine
-    // inner return catches the sun between the overlapping shells.
-    ArmorPanel(Shoulder, Boss + V(.91, 2, -16), 5.7, BlueSteel, Edge,
-               {{-24, -2}, {-23, 10}, {0, 12}, {21, 10}, {25, -3}, {17, -12}, {-7, -15}}, .009, .09);
-    ArmorPanel(Shoulder, Boss + V(-5, -3, 2), 8.3, Divine ? Midnight : BlueSteel, Edge,
-               {{-36, 3}, {-32, 18}, {-22, 21}, {-5, 18}, {13, 14}, {29, 3},
-                {32, -5}, {25, -10}, {2, -17}, {-24, -14}}, .008, .12);
-    ArmorQuill(Shoulder, Boss + V(-1, 28, -1), Boss + V(-19.3, .5, 21),
-               Boss + V(-7, -41, 26), 11.18, Divine ? Frost : Steel, Edge, Front, .17);
-    for (int S : {-1, 1})
-    {
-        ArmorStud(Shoulder, Boss + V(-2.27, 14.5 * S, -21), 1.94, Midnight, Edge);
-        ArmorQuill(Shoulder, Boss + V(-4., 13 * S, -19), Boss + V(-6., S * 5., -26),
-                   Boss + V(-5.58, 0., -20), 1.84, Divine ? Frost : Steel, Edge, Front, .16);
-    }
-    const V Seal = Boss + V(-15, -7, 2);
-    if (Divine)
-    {
-        // The three boughs of Asprika trace one rising sweep. The setting
-        // surrounds the Stormglass, dark down the side that meets the cloak.
-        for (int I = 0; I < 3; ++I)
-        {
-            const V Root = Seal + V(-I, 0, 4 + I * 3);
-            const V Tip = Seal + V(7, -58 + I * 11, 19 + I * 14);
-            const V Bend = FMath::Lerp(Root, Tip, .58) + V(-4.1, -7.3, -6.5);
-            ArmorQuill(Shoulder, Root, Bend, Tip, 9.11, I == 1 ? Frost : Gilt, I == 1 ? Gilt : Frost);
-        }
-        ArmorStud(Shoulder, Seal + Front * 2.24, 18.43, Gilt, Midnight);
-        Jewel(Shoulder, Seal + Front * 9.31, 7.8, 13, Storm, Gilt);
-        for (int S : {-1, 1})
-            ArmorQuill(Shoulder, Seal + V(-9, 5.21 * S, -4), Seal + V(-9.3, 11.3 * S, .5),
-                       Seal + V(-7, 10.1 * S, 8), 2.53, Gilt, Frost);
-    }
-    else
-    {
-        if (Fine)
-            ArmorQuill(Shoulder, Seal + Up * 3, Seal + V(-4, -28, 9),
-                       Seal + V(3, -38, 26), 7.1, Steel, Edge);
-        if (High)
-            ArmorQuill(Shoulder, Seal + Up * 7, Seal + V(-4, -21, 16),
-                       Seal + V(4, -25, 35), 7.1, Gilt, Silver);
-        ArmorPanel(Shoulder, Seal, 5.11, Wine, Edge,
-                   {{-13, 7}, {0, 14}, {13, 7}, {12, -5}, {0, -17}, {-12, -5}}, .008);
-        Jewel(Shoulder, Seal + Front * 5, 5.8, 9, Fine ? Stone(Armor) : Edge, Gilt);
     }
 }
 
@@ -2245,7 +2250,7 @@ void Tassets(Mesh &Legs, const Piece &Armor)
         }
         else
         {
-            ArmorMail(Legs, Hip + V(-2.32, 0, -2), 6, 8, 3.21, 6.2, Edge);
+            ArmorMail(Legs, Hip + V(-2.32, 0, -2), 9, 12, 2.14, 6.2, Edge);
         }
         const V Yoke = Hip + V(Scale ? -9.12 : -5.13, -1, 13);
         ArmorPanel(Legs, Yoke, 3.42, Scale ? Teal : Leather, Scale ? Edge : Hide,
@@ -2306,133 +2311,19 @@ void Jerkin(Mesh &Chest, const Piece &Armor, const Piece &Ring)
 {
     const bool HideArmor = Armor.Is(TEXT("Leather Armor")), Divine = Armor.Is(TEXT("Asprika"));
     const Finish Plate = Divine ? Frost : HideArmor ? Leather : Armor.Is(TEXT("Scale Mail")) ? Teal : Steel;
-    const bool Chain = Armor.Is(TEXT("Chain Mail")), Scale = Armor.Is(TEXT("Scale Mail"));
     const bool Strong = Ring.Is(TEXT("Megingjord"));
     const Finish Edge = Binding(Armor);
-    if (Armor.Worn())
-    {
-        // The centre rises into a gentle keel. The curved channel above
-        // the fauld meets it in a shallow point under the pendant.
-        auto Breast = [&](double A, double T) {
-            const double Seat = FMath::SmoothStep(.24, .7, T);
-            const double Rise = FMath::SmoothStep(.14, .74, T);
-            const double Neck = FMath::SmoothStep(.75, 1.03, T);
-            const double C = cos(A);
-            const double Turn = sin(T * UE_DOUBLE_PI);
-            const double Keel = (HideArmor ? .91 : 1.89) * pow(FMath::Max(0., C), 17.) * Turn;
-            const double Fold = (Scale ? .61 : .36) * cos(A * 6. - .6) * Turn;
-            return RingPoint(A, 24.54 + 11.72 * Rise - 18.4 * Neck + Fold,
-                             21.89 + 6.74 * Rise - 15.8 * Neck + Fold + Keel,
-                             1.31 + 4.72 * Seat, 138.81 + 52.2 * T - Turn * (2.71 * C + 2.2 * cos(2. * A)));
-        };
-        Drape(Chest, 68, 23, Breast, [&](double A, double T) {
-            const double Flute = cos(A * 6. - .6);
-            const double Burnish = .73 + .28 * T + .12 * Flute - .31 * FMath::SmoothStep(.81, .97, T);
-            return (Chain ? BlueSteel.Shade(1.47) : Plate).Shade(Burnish);
-        });
-        // Integral embossed wing. It turns with the breast instead of
-        // standing away from it as the chest rolls across a strike.
-        for (int S : {-1, 1})
-        {
-            auto Wing = [&](double V0, double T) {
-                const double U = S == 1 ? V0 : 1. - V0;
-                const double A = S * (.014 + U * 1.58);
-                const double W = .052 + .163 * sin(2.67 * U);
-                const double H = .491 + .193 * U - .037 * sin(5.47 * U) + W * T;
-                const double Raise = .34 + 1.1 * sin(UE_DOUBLE_PI * T) +
-                                     .71 * pow(sin(2 * UE_DOUBLE_PI * T), 2.) * sin(UE_DOUBLE_PI * U);
-                return Breast(A, H) + RingPoint(A, Raise, Raise, 0., 0.);
-            };
-            Chest.Patch(23, 13, [&](int I, int J) {
-                const double U = I / 22., T = J / 12.;
-                const V A = Wing(U + .001, T) - Wing(U - .001, T);
-                const V B = Wing(U, T + .001) - Wing(U, T - .001);
-                const Finish Field = HideArmor ? Leather.Shade(1.31) : Scale ? Teal : Divine ? Midnight : BlueSteel;
-                const Finish Trim = HideArmor ? Rawhide : Edge;
-                const Finish Dye = J == 2 || J == 11 ? Trim :
-                                   J < 2 || J == 12 || J == 4 ? Ink : Field;
-                return Mesh::PatchSample{Wing(U, T), (A ^ B).GetSafeNormal(1.e-16),
-                                         Dye.Shade(.63 + .52 * T + .16 * sin(U * 4.))};
-            });
-        }
-        // Each plate rises out from behind its neighbour, then bites
-        // inward at the polished return. The lower seams stay in shadow.
-        for (int I = 0; I < 3; ++I)
-        {
-            const Finish Shell = I ? Plate.Shade(.75 + .097 * I) : HideArmor ? Hide : BlueSteel;
-            Drape(Chest, 56, 14, [&](double A, double T) {
-                const double Raise = FMath::SmoothStep(.0, .26, T) * 4.19 -
-                                     FMath::SmoothStep(.27, .46, T) * 1.28 +
-                                     FMath::SmoothStep(.51, .76, T) * .57 -
-                                     FMath::SmoothStep(.78, 1., T) * 3.66;
-                const double Bow = -1.37 + Raise + .24 * sin(A * 4 - .5);
-                const double Drop = -1.86 * cos(2. * A) - 1.51 * cos(A) - .91 * cos(4. * A);
-                return RingPoint(A, 29.37 + I * 2.79 + Bow, 25.67 + I * 2.12 + Bow, 2.19 + I * 1.12,
-                                 141.23 + I * 7.2 + 11.76 * T + Drop);
-            }, [&](double A, double T) {
-                const double Light = .69 + .24 * T + .14 * cos(2. * A) + .14 * sin(3. * A + .91 * I);
-                return T > .19 && T < .32 ? (HideArmor ? Rawhide : Edge).Shade(.84) :
-                       T >= .32 && T < .43 ? Shell.Shade(.43) : Shell.Shade(Light);
-            });
-        }
-    }
+    if (Armor.Is(TEXT("Plate Mail")) || Divine)
+        Harness::Cuirass(Chest, Armor, Plate, Edge);
+    else if (Armor.Worn())
+        Harness::Jack(Chest, Armor, Plate, Edge);
     else
-    {
-        // A baldric goes under the pin and follows the rib cage all the
-        // way down to the opposite hip. Avoid a floating diagonal bar.
-        auto Strap = [](double U, double T, double Depth) {
-            const double Z = 137.2 + 47.4 * T - 1.9 * U;
-            const double X = 16.83 - 39.12 * T - 5.82 * U;
-            const double Open = FMath::SmoothStep(135., 173., Z);
-            const double Width = 24.3 + 10.61 * Open;
-            const double Arc = sqrt(FMath::Max(.21, 1. - X * X / (Width * Width)));
-            const double Y = 2.24 + 5.21 * Open + (21.16 + 5.66 * Open) * Arc;
-            return V(X, Y + Depth + .44 * (1. - U * U), Z);
-        };
-        Chest.Patch(11, 25, [&](int I, int J) {
-            const double U = I * .2 - 1., T = J / 24.;
-            const V A = Strap(U + .001, T, 1.) - Strap(U - .001, T, 1.);
-            const V B = Strap(U, T + .001, 1.) - Strap(U, T - .001, 1.);
-            const bool Binding = I == 0 || I == 10;
-            const Finish Dye = Binding ? Hide : Leather.Shade(.65 + .38 * T + .11 * U);
-            return Mesh::PatchSample{Strap(U, T, Binding ? -.27 : .64), (A ^ B).GetSafeNormal(), Dye};
-        });
-        for (int I = 1; I < 14; ++I)
-            for (int S : {-1, 1})
-                Chest.Stem(Strap(.71 * S, I / 14., .81), Strap(.71 * S, (I + .43) / 14., .81),
-                           .21, .21, Rawhide, 5);
-        for (int S : {-1, 1})
-        {
-            Chest.Stem(Strap(S, .47, 1.14), Strap(S, .7, 1.14), .9, .9, Bronze, 6);
-            const double T = .585 + .115 * S;
-            Chest.Stem(Strap(-1., T, 1.14), Strap(1., T, 1.14), .91, .91, Bronze, 6);
-        }
-        Chest.Stem(Strap(0., .7, 1.37), Strap(.11, .48, 1.52), .86, .61, Rawhide);
-    }
+        Harness::Baldric(Chest, Leather);
     // Round the belt into the skirt. A slight drop at the sword hip
     // follows the line of the baldric underneath the separate ring slot.
     Chest.Loft({{{0, 0, 123.2}, 31.3, 29.9}, {{0, 0, 132.4}, 30.2, 28.7},
-                {{0, 0, 143.3}, 27.3, 26.3}}, Strong ? Midnight : Hide, 14);
-    auto Belt = [Strong](double A, double T) {
-        const double Bulge = (Strong ? 1.14 : 0.) + 1.14 * sin(T * UE_DOUBLE_PI) + .42 * sin(T * UE_DOUBLE_PI * 3.);
-        return RingPoint(A, 32.31 - 3.22 * T + Bulge, 30.57 - 2.81 * T + Bulge, 0.,
-                         (Strong ? 122.4 + 18.1 * T : 126.32 + 13.96 * T) - 1.21 * sin(A + .53));
-    };
-    Drape(Chest, 64, 16, Belt, [&](double A, double T) {
-        if (Strong)
-            return T < .13 || T > .87 ? Gilt : Midnight.Shade(.87 + .23 * sin(8. * A));
-        return T < .13 || T > .91 ? Hide : Leather.Shade(.81 + .27 * T + .11 * sin(6. * A - .3));
-    });
-    for (int I = 0; I < 4; ++I)
-        ArmorStud(Chest, Belt(.92 + .15 * I, .54), 1.09, Strong ? Gilt : Hide, Strong ? Frost : Bronze);
-    const V Buckle = Belt(.35, .56) + Forward * 1.92;
-    const V Tangent(9.11, 3.33, -.18);
-    for (int S : {-1, 1})
-    {
-        Chest.Stem(Buckle + Tangent * S - Up * 5., Buckle + Tangent * S + Up * 5., 1.46, 1.45, Bronze);
-        Chest.Stem(Buckle + Up * (5. * S) - Tangent, Buckle + Up * (5. * S) + Tangent, 1.17, 1.24, Bronze);
-    }
-    Chest.Stem(Buckle - Tangent, Buckle + Forward * 2.1, 1.34, 1.17, Bronze);
+                {{0, 0, 143.3}, 27.3, 26.3}}, Strong ? Midnight : Hide, 48);
+    Harness::Belt(Chest, Strong, Strong ? Midnight : Leather, Strong ? Gilt : Bronze);
     if (Strong)
     {
         // Quest equips Megingjord as a ring. Echo its giant's-knot
@@ -2683,32 +2574,6 @@ void WrapBand(Mesh &M, V A, V B, double Location, double Radius, double Height, 
     });
 }
 
-// Each shell is drawn over the previous one, darker at the rolled
-// return. The flute spacing repeats on the next plate of the gauntlet.
-void BracerShell(Mesh &M, V Start, double Radius, Finish Plate, Finish Edge)
-{
-    struct Course { double Run, Inset, Light; };
-    constexpr Course Courses[] = {{-.31,1.8,.39}, {-.25,.14,.57}, {.19,-.61,.98},
-                                  {.61,-.86,1.23}, {1.58,-.87,1.05}, {2.21,-.62,.8},
-                                  {2.48,-.11,.49}, {2.74,.31,.34}, {3.42,.07,1.08},
-                                  {5.8,.68,.97}, {8.,1.44,.89}, {10.6,2.92,.76},
-                                  {11.56,3.52,.54}, {12.,4.12,.37}, {12.,5.31,.31}};
-    constexpr int Rows = sizeof(Courses) / sizeof(Courses[0]);
-    M.Patch(49, Rows, [&](int I, int J) {
-        const Course K = Courses[J];
-        const Course A = Courses[FMath::Max(J - 1, 0)], B = Courses[FMath::Min(J + 1, Rows - 1)];
-        const double Angle = I * UE_DOUBLE_PI / 24.;
-        const V N(-cos(Angle), 0., sin(Angle));
-        const V Across(sin(Angle), 0., cos(Angle));
-        const double Channel = J > 7 ? .17 * (1. - cos(8. * Angle)) : 0.;
-        const V P = Start + Forward * K.Run + N * (Radius - K.Inset - Channel);
-        const V Normal = (N * (B.Run - A.Run) + Forward * (B.Inset - A.Inset) +
-                          Across * Channel * sin(8. * Angle)).GetSafeNormal();
-        const Finish Metal = J >= 2 && J <= 5 ? Edge : Plate;
-        return Mesh::PatchSample{P, Normal, Metal.Shade(K.Light * (1. - Channel + .056 * cos(5. * Angle)))};
-    });
-}
-
 // Locks overlap in the direction the hair lies. Broad curved roots cast
 // onto the leather and the pointed tips fall toward the elbow.
 void WinterCuff(Mesh &M)
@@ -2748,10 +2613,14 @@ void Arms(Traveler &Body, const Outfit &Gear)
     V B = V::ZeroVector, F(-8, 21, 34);
     Body.OffHand.Oval(B, V(12, 13, 13), Wool);
     Body.OffHand.Stem(B, F, 13, 8, Lining, 21);
-    WrapBand(Body.OffHand, B, F, .19, 13.2, 5.62, 2.51, -.74, Hard ? BlueSteel : Glove,
-             Hard ? Edge : Hide);
-    WrapBand(Body.OffHand, B, F, .47, 11.84, 5.84, -3.12, 1.02, Glove.Shade(.74), Hard ? Edge : Rawhide);
-    WrapBand(Body.OffHand, B, F, .72, 9.88, 4.37, 1.72, -.86, Lining, Hard ? Silver : Glove);
+    if (!Hard)
+    {
+        WrapBand(Body.OffHand, B, F, .19, 13.2, 5.62, 2.51, -.74, Glove,
+                 Hide);
+        WrapBand(Body.OffHand, B, F, .47, 11.84, 5.84, -3.12, 1.02, Glove.Shade(.74), Rawhide);
+        WrapBand(Body.OffHand, B, F, .72, 9.88, 4.37, 1.72, -.86, Lining, Glove);
+    }
+    Harness::Cuff(Body.OffHand, F, Gloves, Glove, Edge);
     if (Hard || Mitts)
     {
         const V Axis = F.GetSafeNormal(), N = (Front - Axis * (Front | Axis)).GetSafeNormal();
@@ -2763,24 +2632,23 @@ void Arms(Traveler &Body, const Outfit &Gear)
     Fist(Body.LeftGlove, false, Hard, Mitts, Glove, Lining);
 
     Body.Arm.Oval(-Up * 46, V(13.9, 13.9, 13.9), Gear.Armor.Worn() ? BlueSteel : Wool, 10);
-    WrapBand(Body.Arm, B, -Up * 47, .46, 15.93, 7.98, -3.86, 1.11, Wool.Shade(1.16), Coat);
-    WrapBand(Body.Arm, B, -Up * 47, .57, 16.3, 3.53, 2.73, -1.31, Leather, Rawhide.Shade(.72));
-    // The strap on the sleeve closes just above the elbow.
-    const V Tab(-16.78, -.76, -25.99);
-    Repousse(Body.Arm, Tab, 1.73, Hard ? BlueSteel : Hide, Hard ? Edge : Rawhide.Shade(.65),
-             {{-5.6, 3.1}, {1.,4.17}, {6.,2.12}, {5.48,-2.91}, {-1.,-4.2}, {-6.,-2.1}});
-    Pin(Body.Arm, Tab + Front * 1.72, Gloves.Worn() ? Edge : Bronze, 1.98);
+    // The full rerebrace already binds the sleeve. A second strap at
+    // this height would emerge through the moving lower lames.
+    if (!Gear.Armor.Is(TEXT("Plate Mail")) && !Gear.Armor.Is(TEXT("Asprika")))
+    {
+        WrapBand(Body.Arm, B, -Up * 47, .46, 15.93, 7.98, -3.86, 1.11, Wool.Shade(1.16), Coat);
+        WrapBand(Body.Arm, B, -Up * 47, .57, 16.3, 3.53, 2.73, -1.31, Leather, Rawhide.Shade(.72));
+        // The strap on the sleeve closes just above the elbow.
+        const V Tab(-16.78, -.76, -25.99);
+        Repousse(Body.Arm, Tab, 1.73, Hard ? BlueSteel : Hide, Hard ? Edge : Rawhide.Shade(.65),
+                 {{-5.6, 3.1}, {1.,4.17}, {6.,2.12}, {5.48,-2.91}, {-1.,-4.2}, {-6.,-2.1}});
+        Pin(Body.Arm, Tab + Front * 1.72, Gloves.Worn() ? Edge : Bronze, 1.98);
+    }
     const V Hand(0, 48, 0);
     Mesh &Cuff = Body.Vambrace;
     Cuff.Stem(B, Hand, 13, 8, Lining, 20);
     if (Hard)
     {
-        // Overlapping shell plates flare away from the wrist.
-        for (int I = 0; I < 3; ++I)
-        {
-            const double R = 19. - 2.5 * I;
-            BracerShell(Cuff, Forward * (9. * I), R, I ? Steel : BlueSteel, Edge);
-        }
         Repousse(Cuff, V(-16, 9, 0), 5, BlueSteel, Edge,
                  {{-17, 5}, {-10, 12}, {5, 9}, {17, 0}, {4, -9}, {-13, -11}});
         for (int S : {-1,1})
@@ -2861,8 +2729,7 @@ void Arms(Traveler &Body, const Outfit &Gear)
         if (Masterwork(Gloves))
             Vane(Cuff, Keeper + V(-1, 0, 3), Keeper + V(-7, -24, 12), 4.2, Gilt, Silver);
     }
-    WrapBand(Cuff, B, Hand, .714, 10.26, 4.62, 1.76, .46,
-             Hard ? BlueSteel : Lining, Gloves.Worn() ? Edge : Leather);
+    Harness::Cuff(Cuff, Hand, Gloves, Glove, Edge);
     Fist(Body.RightGlove, true, Hard, Mitts, Glove, Lining);
     Signet(Body.RightGlove, Gear.Ring);
 }
@@ -2915,11 +2782,12 @@ void Pendant(Mesh &Chest, const Piece &Amulet)
 {
     const Finish Edge = Binding(Amulet);
     const V Clip(-24.58, 29.23, 184.36);
-    const V P(-25.4, 31.65, 170), Bail = P + Up * 6;
+    const V P(-24.1, 34.2, 170), Bail = P + Up * 6;
     NecklaceChain(Chest, Clip + Front - Up * 3., Bail, 2, Edge);
-    const V Knot(-14, 35.61, 178.44);
+    const V Knot(-14, 36.68, 178.44);
     NecklaceChain(Chest, V(0, 34, 183), Knot, 5, Edge);
     NecklaceChain(Chest, Knot, Bail, 4, Edge);
+    const int32 First = Chest.FirstVertex();
     Ferrule(Chest, Bail, P + Up * 9., 2.1, 1.9, Edge);
     if (Amulet.Is(TEXT("Necklace")))
     {
@@ -2958,6 +2826,9 @@ void Pendant(Mesh &Chest, const Piece &Amulet)
         }
         Jewel(Chest, P + Front * 4, 4.6, 6.4, Stone(Amulet), Edge);
     }
+    // Let the setting lie along the chest instead of standing on edge.
+    const FQuat Lay(Up, -.87);
+    Chest.Reshape([&](V Point) { return P + Lay.RotateVector(Point - P); }, First);
 }
 
 void Collar(Mesh &Chest, const Outfit &Gear)
@@ -2968,29 +2839,7 @@ void Collar(Mesh &Chest, const Outfit &Gear)
                 {{0, 6, 189.5}, 25.1, 19.1},
                 {{0, 6, 193.8}, 16.4, 13.2},
                 {{0, 6, 194.9}, 14.2, 11.8}}, Under.Shade(.81), 17);
-    // Rolled bias wraps. Follow the scarf all the way round its cross-
-    // section so the return is dark and the cloth has no cut-paper edge.
-    // Stagger the bunching across the upper folds and clear the chin.
-    for (int I = 0; I < 3; ++I)
-    {
-        const auto Wrap = [I](double A, double T) {
-            const double R = 2. * UE_DOUBLE_PI * T - UE_DOUBLE_PI;
-            const double Arch = -3.61 * cos(A) + (I == 1 ? -2.02 : 2.37) * sin(2. * A - .44 * I);
-            const double Gather = .82 * sin(4. * A + R + I * 3.4) + .42 * cos(7. * A - .4 * R);
-            const double Fold = .34 * exp(-87. * (R + .57) * (R + .57));
-            const double Roll = 4.24 * cos(R) - 2.85 * sin(R) + Gather - Fold;
-            const double Width = 32.94 - 5.72 * I + Roll;
-            return RingPoint(A, Width, 26.99 - 4.63 * I + Roll, 5.6,
-                             185.98 + 4.88 * I + 5.42 * sin(R) + Arch);
-        };
-        Drape(Chest, 64, 34, Wrap, [&](double A, double T) {
-            const double R = 2. * UE_DOUBLE_PI * T - UE_DOUBLE_PI;
-            const Finish Base = I == 1 ? Under.Shade(2.61) : Wine;
-            const double Seam = T > .4 && T < .43 ? .61 : T > .43 && T < .45 ? 1.21 : 1.;
-            const double Folds = .094 * sin(4. * A + R + I * 3.4) + .054 * sin(A * 9. - R);
-            return Base.Shade((.59 + .31 * cos(R - .31) + Folds) * Seam);
-        });
-    }
+    Harness::Scarf(Chest, Wine.As(Grain::Linen), Under.As(Grain::Linen), Gear.Armor.Worn());
     const Piece &Amulet = Gear.Amulet;
     const V Clip(-24.58, 29.23, 184.36);
     const Finish Edge = Amulet.Worn() ? Binding(Amulet) : Bronze;
@@ -3021,12 +2870,12 @@ void FlatMantle(Mesh &M, const Piece &Armor)
         const double S = 1. - I / 28., T = CapePattern::Down(J);
         // Only the wash of age. The light finds the folds.
         const double Wash = .80 + .15 * T + .035 * sin(S * 9. + 3. * T);
-        return Mesh::PatchSample{V(S * (30. + 34. * T), 0., -145. * Shape.Drop * T), Lit, MantleDye(Armor, I, J, Wash)};
+        return Mesh::PatchSample{V(S * (30. + 34. * T), 0., -145. * Shape.Drop * T), Lit, MantleDye(Armor, I, J, Wash).As(Grain::Linen)};
     });
     for (int K = 0; K < Shape.Silks; ++K)
         M.Patch(CapePattern::SilkColumns, CapePattern::SilkRows, [&](int I, int J) {
             const double U = I / 8., T = J / 38.;
-            return Mesh::PatchSample{V(90. + 10. * U, 0., -115. * T), Lit, SilkDye(Armor, K, I, .92 + .1 * sin(U * UE_DOUBLE_PI))};
+            return Mesh::PatchSample{V(90. + 10. * U, 0., -115. * T), Lit, SilkDye(Armor, K, I, .92 + .1 * sin(U * UE_DOUBLE_PI)).As(Grain::Linen)};
         });
 }
 
@@ -3180,6 +3029,6 @@ Traveler::Traveler(const Outfit &Gear)
     Collar(Chest, Gear);
     FlatMantle(Cape, Gear.Armor);
     Blade(Weapon, Gear.Weapon);
-    Fit(Gear.Body);
+    Fit(Gear);
 }
 } // namespace Meadow
