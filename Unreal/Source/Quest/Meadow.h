@@ -12,6 +12,7 @@
 #include "Bestiary.h"
 #include "Challenges.h"
 #include "Chamber.h"
+#include "Cloak.h"
 #include "Controls.h"
 #include "Menu.h"
 #include "Waypoints.h"
@@ -323,6 +324,8 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Body;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sword;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Scarf;
+    Meadow::Cloak Cape;
+    void DrapeCloak();
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> HeroRig;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> BeastRig;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> EnemyShade;

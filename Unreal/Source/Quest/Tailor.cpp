@@ -132,8 +132,6 @@ void Traveler::Fit(Figure Body)
     Chest.Reshape(Trunk);
     Legs.Reshape(Trunk);
     Headgear.Reshape([&](V P) { return Skull.Fit(P); });
-    // The cape hangs from the far shoulder and leaves her hair free.
-    Cape.Reshape([](V P) { return V(12. + P.X * .42, P.Y * .56 - 2., P.Z * .95); });
     // Sleeves and plates are local to their joints. Slim the limb and keep
     // its proportion of the shorter reach.
     Shoulder.Reshape([](V P) { return P * .48; });

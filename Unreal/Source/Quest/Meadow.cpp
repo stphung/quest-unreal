@@ -552,6 +552,7 @@ void AMeadowHUD::Dress()
     ModelParts.Shoulder.Apply(GuardShoulder, Surface);
     ModelParts.Vambrace.Apply(Vambrace, Surface);
     ModelParts.Cape.Apply(Scarf, Surface);
+    Cape.Tailor(Gear, Scarf, Body, Legs);
     ModelParts.Weapon.Apply(Sword, Surface);
     Appearance = Gear;
 }
@@ -577,7 +578,7 @@ void AMeadowHUD::WalkRig()
     };
     Place(HeroRig);
     for (auto Part : {Legs, LeadBoot, RearBoot, LeadShin, RearShin, Body, Headgear, Shoulder, GuardShoulder, Arm, OffHand,
-                      Vambrace, LeftGlove, RightGlove, Scarf, Sword, LeadContact, RearContact})
+                      Vambrace, LeftGlove, RightGlove, Sword, LeadContact, RearContact})
         Place(Part);
 }
 
@@ -1368,15 +1369,9 @@ void AMeadowHUD::Pose()
     }
     // The HUD can tick after the component tick. Commit skin and rigid
     // pieces together so a fast downswing cannot expose last frame's palm.
-    HeroRig->RefreshBoneTransforms();
-    // Cloth trails the shoulder instead of snapping around with the sword.
-    Scarf->SetWorldLocationAndRotation(Origin + Chest.RotateVector(Limbs.Cape),
-                                       FRotator(0, Twist * .35 + Delayed.Twist * .36 * (1 - Walk),
-                                                2 * sin(Clock * 2.3) + (Delayed.Lean - Tilt) * .24 +
-                                                    (14 * Action.Drive + 15 * Action.Sweep) * ActionWeight +
-                                                    Walk * (12 + 3 * cos(Cycle * 2 - .76))));
-
+    // DrapeCloak does so once the cape and the hair hang on the placed body.
     WalkRig();
+    DrapeCloak();
     if (FocusAmount > 0)
     {
         // Center the traveller in the open part of the sheet. Track the
@@ -1912,6 +1907,9 @@ void AMeadowHUD::Tick(float Dt)
         {
             UE_LOG(LogTemp, Display, TEXT("Quest live session reached %s at level %d"),
                    *Run.Text(TEXT("place")), Run.Number(TEXT("level")));
+#if !UE_BUILD_SHIPPING
+            Cape.Report();
+#endif
             FPlatformMisc::RequestExit(false);
             return;
         }
@@ -2118,6 +2116,10 @@ void AMeadowHUD::Tick(float Dt)
 
 void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
+#if !UE_BUILD_SHIPPING
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCloak")))
+        Cape.Report();
+#endif
     PreviewDeparture = false;
     CloseDeparture();
     Run.Close();
