@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Debug.h"
 #include "Physique.h"
+#include "RowanMotion.h"
 
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
@@ -51,21 +52,37 @@ struct Actor
     double Reach = 0.;             // How far the left palm has gone to this place.
     V Palm = V::ZeroVector;
     FRotator Wrist = FRotator::ZeroRotator;
+    double Kneel = 0.;             // Down on the right knee at one.
+    double Give = 0.;              // How far the weapon has gone from the right hand's side to this place.
+    V Hilt = V::ZeroVector;
+    FQuat Steel = FQuat::Identity; // The turn of the weapon there, in the scene.
+    bool Bare = false;             // The weapon is no longer with the hero. Give still leads the empty hand.
+    // What the body does while it stays in its place. The feet keep theirs.
+    V Sway = V::ZeroVector;        // The weight moved ahead, to the right and up.
+    double Crouch = 0.;            // Lower on bent knees, in centimeters.
+    double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.
+    double Breath = 0.;            // One with a full chest, and minus one when all of it is out.
+    double Shrug = 0.;             // The shoulders lifted. Below zero they sink.
+    double Tip = 0.;               // The head tipped to the right shoulder, in degrees.
+    double Lids = 0.;              // One with the eyes closed.
+    FVector2D Eyes = FVector2D::ZeroVector; // To the right and up, as far as they go at one.
+    // Each boot away from its usual mark: to the left, ahead and up.
+    V Lead = V::ZeroVector, Rear = V::ZeroVector;
     FRotator Deck = FRotator::ZeroRotator; // The ground under the feet, on a boat.
-    double Crouch = 0.;                    // Lower on bent knees, in cm.
     double Gale = 1.;                      // How hard the wind pulls at the cloak.
     // One with a fishing rod in both hands. Strain bends it, Haul lifts it and
     // Crank turns the reel, in radians. The line runs to a place on the set.
     double Rod = 0., Strain = 0., Haul = 0., Crank = 0., Slack = 0.;
     V Line = V::ZeroVector;
     double Swing = 0., Reeling = 0.; // The rod to the right in degrees, and the left hand on the reel.
-    // How the body gives, fights and keeps its balance. Centimeters and degrees
-    // as the hero sees them: X toward the left hand, Y ahead and Z up.
-    V Weight = V::ZeroVector;                        // The hips, away from their usual place.
-    V Lead = V::ZeroVector, Rear = V::ZeroVector;    // Each boot, away from its usual mark.
-    V Hands = V::ZeroVector;                         // Both hands with the rod.
-    double Twist = 0., Bank = 0.;                    // The shoulders to the right, and over to the right.
-    double Heave = 0.;                               // Hard breath, on top of the usual.
+    V Hands = V::ZeroVector;         // Both hands with the rod: to the left, ahead and up.
+    bool Aloft = false; // In the air, or on something else than the ground.
+    // One with the weapon held ready or in a blow, as in a fight, and this is the
+    // pose. Take it from a row of them with Rowan::Flow. The body follows it.
+    double Guard = 0.;
+    Rowan::Key Stance{};
+    FVector2D Toes = FVector2D::ZeroVector; // The point of the lead and the rear boot down, in degrees.
+    const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
     FQuat Facing() const { return Deck.Quaternion() * FRotator(0., Heading - 90., 0.).Quaternion(); }
 };
 
@@ -92,7 +109,37 @@ struct Shot
     Mood Light;
     double Dark = 0.; // One covers the picture.
     int Cut = 0;      // A new number is a new angle, with nothing carried over.
-    int Heaven = 0;   // A new number is a new sky, whose light falls on everything.
+    int Sky = 0;      // A new number is another sky, which has to light the set anew.
+};
+
+// Who plays in it. Before is what the hero wore when the moment came.
+struct Role
+{
+    Meadow::Outfit Before, Now;
+    int Rank = 0;       // Prestige.
+    bool Again = false; // Watched again. Both outfits are what the hero wears today.
+};
+
+// How the player's hero differs from the body that the poses and shots were
+// first set up with. Players will shape their own heroes, so a scene never asks
+// who somebody is. It asks for these measures and moves its marks along.
+struct Measure
+{
+    double Taller = 0.; // The head, in centimeters.
+    double Face = 0.;   // The middle of the face, in centimeters.
+    double Broad = 1.;  // One at the shoulders of that first body, and zero at slender ones.
+    double Reach = 1.;  // The length of the arm.
+    double Nearer = 0.; // How much closer to stand to lay a hand on the same thing, waist high.
+    explicit Measure(Meadow::Figure Body)
+    {
+        const Meadow::Physique &Hero = Meadow::Build(Body);
+        Taller = Hero.Skull.Z - 201.;
+        Face = Hero.Visor.Z - 214.;
+        Broad = FMath::Clamp((Hero.GuardArm.X - Hero.SwordArm.X - 36.8) / 17.2, -.6, 1.6);
+        Reach = Hero.Reach;
+        const double Arm = 93.6 * Reach, Drop = Hero.GuardArm.Z - 127.;
+        Nearer = FMath::Clamp(90. - FMath::Sqrt(FMath::Max(0., Arm * Arm - Drop * Drop)) - Hero.GuardArm.Y, -30., 30.);
+    }
 };
 
 struct Caption
@@ -118,28 +165,27 @@ struct Set
         Spray,  // Thrown water on cards that face the camera.
         Heaven  // The inside of a dome with clouds.
     };
-    // Whoever the player's hero is. Marks for the head, the shoulders and the
-    // hands come from these measures and never from one certain hero.
-    const Meadow::Physique *Body = nullptr;
     // Places are measured from the middle of the set.
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
     // Only for a part that was painted as a vision, a trail, a flame, water or a sky.
     TFunction<UMaterialInstanceDynamic *(UProceduralMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
-    // A creature of the game with wet skin, to pose with the Bestiary.
-    TFunction<UPoseableMeshComponent *(const TCHAR *Asset)> Beast;
+    // A creature of the game to pose with the Bestiary, and the surface for it.
+    TFunction<UPoseableMeshComponent *(const TCHAR *Asset, const TCHAR *Skin)> Beast;
 };
 
 class Film
 {
   public:
     virtual ~Film() = default;
+    // Comes first of all. Only a scene that changes clothes needs it.
+    virtual void Cast(const Role &) {}
     // Runs beside the game on another thread. Touch nothing but own data.
     virtual void Draft() = 0;
     // The picture is dark while the finished pieces go onto the set.
     virtual void Raise(Set &Stage) = 0;
-    // Below zero the player is away. Hold on a view without the hero, with the
-    // seconds that this has lasted as the size of the number.
+    // Below zero the player is away. Hold on a view that gives nothing away, with
+    // the seconds that this has lasted as the size of the number.
     virtual void Play(double T, Shot &Out) = 0;
     // The last picture holds from here, moving, for as long as it is needed.
     virtual double Length() const = 0;
@@ -148,6 +194,9 @@ class Film
     virtual double TitleAt() const = 0;
     // The middle of the title in a picture 1600 wide.
     virtual double TitleX() const { return 1236.; }
+    // Only a short transition. It ends by itself, any key ends it sooner, and
+    // it never waits for anybody.
+    virtual bool Passing() const { return false; }
     // Stereo samples, made in Draft.
     TArray<int16> Sound;
 };
@@ -168,6 +217,8 @@ const Billing *Find(const FString &Moment);
 FString CardOn(const TSharedPtr<FJsonObject> &Frame);
 // True once this picture has reached the moment with that number.
 bool Heard(const TSharedPtr<FJsonObject> &Frame, int Number);
+// Is there a moment after that number whose scene has not begun?
+bool Awaited(const TSharedPtr<FJsonObject> &Frame, int Number);
 
 inline constexpr int SampleRate = 48000;
 // Far from the road and from every other set.

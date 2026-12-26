@@ -11,10 +11,15 @@ double Tangent(double A, double B)
     return A * B <= 0 ? 0 : 2 * A * B / (A + B);
 }
 
-template <int N> Key Sample(const Key (&Keys)[N], double T)
+} // namespace
+
+Key Flow(TConstArrayView<Key> Keys, double T)
 {
-    if (T <= Keys[0].Time || T >= Keys[N - 1].Time)
+    const int N = Keys.Num();
+    if (T <= Keys[0].Time)
         return Keys[0];
+    if (T >= Keys[N - 1].Time)
+        return Keys[N - 1];
     int I = 0;
     while (T > Keys[I + 1].Time)
         ++I;
@@ -37,7 +42,15 @@ template <int N> Key Sample(const Key (&Keys)[N], double T)
         Out.*Field = Value(Prev.*Field, A.*Field, B.*Field, Next.*Field);
     return Out;
 }
+
+namespace
+{
+template <int N> Key Sample(const Key (&Keys)[N], double T)
+{
+    // A blow ends in the guard that it began from.
+    return T >= Keys[N - 1].Time ? Keys[0] : Flow(Keys, T);
 }
+} // namespace
 
 Guard Phrase::Finish() const
 {

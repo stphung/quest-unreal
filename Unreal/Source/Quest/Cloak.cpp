@@ -8,7 +8,7 @@ namespace Meadow
 namespace
 {
 using Cloth::Vec;
-constexpr int Wide = 25, Long = 19, Tail = 13, Strand = 7;
+constexpr int Wide = 25, Long = 19, Tail = 13, Band = 3, Strand = 7;
 
 Vec To(const FVector &P)
 {
@@ -104,11 +104,25 @@ void Cloak::Tailor(const Outfit &Gear, UProceduralMeshComponent *Cape, const UPr
     });
     for (int K = 0; K < Shape.Silks; ++K)
     {
-        // Two scarf ends, knotted at the nape and lighter than the cape.
-        const double Z = Top + 4. - 5. * K, Reach = (115. - 26. * K) * Shape.Fan * Size;
-        const double X = (K ? 5. : -7.) * Frame;
-        const std::vector<Vec> Knot{To(FVector(X, Seam[Wide / 2].Y - 2.2 - Gather - .8 * K, Z))};
-        Fabric.Weave(1, Tail, Knot, K ? 3.6f : 4.4f, [&](int, int J) { return Vec{0, 0, float(-Reach * J / (Tail - 1.))}; });
+        // Two scarf ends, gathered under the collar where the cape is sewn on.
+        // They lie on the cape and move with it, and open on their way down.
+        const double Reach = (74. - 15. * K) * Shape.Fan * Size, X = (K ? 5. : -7.) * Frame;
+        std::vector<Vec> Knot;
+        for (int I = 0; I < Band; ++I)
+        {
+            const double Across = X + 2.6 * (1 - I);
+            Vec Sewn = Seam[FMath::Clamp(FMath::RoundToInt((1. - Across / Span) * .5 * (Wide - 1)), 0, Wide - 1)];
+            Sewn.X = float(Across);
+            Sewn.Y -= .7f + .5f * K;
+            Sewn.Z -= .6f;
+            Knot.push_back(Sewn);
+        }
+        Fabric.Weave(Band, Tail, Knot, 1.1f, [&](int I, int J) {
+            const double T = J / (Tail - 1.);
+            return To(FVector((1 - I) * FMath::Lerp(2.6, 5.6 - .7 * K, FMath::SmoothStep(0., .7, T)), 0., -Reach * T));
+        });
+        Fabric.Panels.back().Over = 1.8f + 1.2f * K;
+        Fabric.Panels.back().Grip = 6;
     }
     Hair = -1;
     if (Body.LongHair)
@@ -214,6 +228,32 @@ void Cloak::Pleat(TArray<Vec> &Cape, TArray<float> &Shades) const
     }
 }
 
+// A scarf end keeps the folds of its knot nearly to the bottom, where it is cut
+// off straight and has begun to fray.
+void Cloak::Crease(TArray<Vec> &Silk, TArray<float> &Shades, int Which) const
+{
+    constexpr int Columns = CapePattern::SilkColumns, Rows = CapePattern::SilkRows;
+    const TArray<Vec> Before = Silk;
+    const Vec *Smooth = Before.GetData();
+    Shades.SetNumUninitialized(Silk.Num());
+    const float Time = float(FMath::Fmod(Seen, 2. * UE_DOUBLE_TWO_PI * 10.));
+    for (int J = 0; J < Rows; ++J)
+        for (int I = 0; I < Columns; ++I)
+        {
+            const int N = J * Columns + I;
+            const float T = J / (Rows - 1.f), U = 2.f * I / (Columns - 1.f) - 1.f;
+            const Vec Across = Smooth[J * Columns + FMath::Min(I + 1, Columns - 1)] - Smooth[J * Columns + FMath::Max(I - 1, 0)];
+            const Vec Down = Smooth[FMath::Min(J + 1, Rows - 1) * Columns + I] - Smooth[FMath::Max(J - 1, 0) * Columns + I];
+            const float Wander = .7f * FMath::Sin(4.1f * T - 1.7f * Time + Which);
+            const float Wave = FMath::Cos(6.6f * U + 1.3f * Which + Wander), Deep = (1.25f - .55f * T) * Girth;
+            // The edges turn under. Nothing is pressed into the cape below.
+            Silk[N] += Unit(Cross(Across, Down)) * (Deep * (.6f + .5f * Wave) + .7f * (1.f - U * U));
+            if (J == Rows - 1)
+                Silk[N] += Unit(Down) * (I % 2 ? 1.5f : -.5f);
+            Shades[N] = (.7f + .24f * Wave) * (1.f - .25f * T) * (.5f + .5f * FMath::SmoothStep(0.f, .2f, T));
+        }
+}
+
 void Cloak::Draw(UProceduralMeshComponent *Part) const
 {
     if (Fabric.Panels.empty() || !Dye.Num())
@@ -270,23 +310,6 @@ void Cloak::Draw(UProceduralMeshComponent *Part) const
             }
         }
         Fine.SetNumUninitialized(Columns * Rows);
-        if (P.Columns == 1)
-        {
-            // A ribbon turns slowly about its thread, and tapers to a point.
-            const Vec Edge = Home.X * .18f - Home.Y * .7f + Home.Z * .7f;
-            for (int J = 0; J < Rows; ++J)
-            {
-                const float T = J / (Rows - 1.f), Width = .4f + (1.f - T * T) * 9.f;
-                const Vec Along = Unit(Bands[FMath::Min(J + 1, Rows - 1)] - Bands[FMath::Max(J - 1, 0)]);
-                const Vec Flat = Unit(Edge - Along * Dot(Edge, Along));
-                const float Turn = .75f * T * FMath::Sin(4.6f * T - float(FMath::Fmod(Seen * 1.9, UE_DOUBLE_TWO_PI)) + 2.f * N);
-                const Vec Side = Flat * FMath::Cos(Turn) + Cross(Along, Flat) * FMath::Sin(Turn);
-                for (int I = 0; I < Columns; ++I)
-                    Fine[J * Columns + I] = Bands[J] + Side * (Width * (I / (Columns - 1.f) - .5f)) +
-                                            Cross(Along, Side) * (Width * .16f * FMath::Square(I / (Columns - 1.f) * 2.f - 1.f));
-            }
-        }
-        else
             for (int I = 0; I < Columns; ++I)
             {
                 const Curve C(double(I) * (P.Columns - 1) / (Columns - 1), P.Columns);
@@ -298,7 +321,9 @@ void Cloak::Draw(UProceduralMeshComponent *Part) const
                     Fine[J * Columns + I] = Sum;
                 }
             }
-        if (!N)
+        if (N)
+            Crease(Fine, Shades, N);
+        else
             Pleat(Fine, Shades);
         const Vec *Row = Fine.GetData();
         for (int J = 0; J < Rows; ++J, Row += Columns)
@@ -310,13 +335,10 @@ void Cloak::Draw(UProceduralMeshComponent *Part) const
                 Normals.Add(Turned(Unit(Cross(Across, Down))));
                 Tangents.Emplace(Turned(Unit(Across)), false);
                 FColor Color = Dye[Points.Num() - 1];
-                if (!N)
-                {
-                    const float Light = Shades[J * Columns + I];
-                    Color.R = uint8(FMath::Min(255.f, Color.R * Light));
-                    Color.G = uint8(FMath::Min(255.f, Color.G * Light));
-                    Color.B = uint8(FMath::Min(255.f, Color.B * Light));
-                }
+                const float Light = Shades[J * Columns + I];
+                Color.R = uint8(FMath::Min(255.f, Color.R * Light));
+                Color.G = uint8(FMath::Min(255.f, Color.G * Light));
+                Color.B = uint8(FMath::Min(255.f, Color.B * Light));
                 Colors.Add(Color);
             }
     }

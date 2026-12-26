@@ -139,6 +139,19 @@ def visor(m,head,neck,kind):
             p=at(-20,s*12,13)
             lock(m,head,[p,at(-28,s*15,-5),at(-18,s*13,-19),at(-6,6*s,-24)],
                  [6.,6.2,3.7,.22],helm,edge,n=11,flame=embers)
+    if kind=='storm':
+        # From in front it glares from under the brow, over a torn mouth. In
+        # profile the same light runs on into the eye.
+        for s,_ in SIDES:
+            lock(m,head,[at(-39,5*s,15),at(-41,11*s,20),at(-37,19*s,26),at(-30,25*s,31)],
+                 [.5,4.3,3.6,.4],NIGHT,NIGHT,n=12)
+            m.sweep(head,[at(-41.5,7*s,16),at(-44.5,12*s,20.5),at(-40,19*s,26),at(-33,24*s,30)],
+                    [.3,2.5,1.9,.2],glow(light,1.25),10,3)
+            lock(m,head,[at(-40,4*s,24),at(-45,12*s,28),at(-39,22*s,34),at(-26,31*s,42)],
+                 [1.6,3.6,3.1,.3],helm,silver,n=11)
+            maw=[at(-37,1*s,2),at(-38,5*s,5),at(-37,8*s,-1),at(-35,11*s,4),at(-32,14*s,0),at(-27,18*s,7)]
+            lock(m,head,maw,[3.6,4.1,3.7,3.4,2.6,.4],NIGHT,NIGHT,n=9,steps=1)
+            m.sweep(head,[q+V((-3.6,0,0)) for q in maw],[.5,1.,.7,.9,.5,.1],glow(light,1.1),8,1)
     for s,_ in SIDES:
         out=ACROSS*s
         eye=at(-25,s*22,24)

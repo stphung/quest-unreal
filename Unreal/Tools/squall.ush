@@ -1,0 +1,104 @@
+// The body of a storm. Whatever is not metal, gem or eye is cloud that boils
+// over the modeled shape, tears at the edges and has lightning inside. Power is
+// how charged it is and Fray how ragged. Height burns it away from below, Fade
+// all at once, and Bare leaves only its lights. Grey takes the color out of it,
+// for one as large as the sky. Drawn is how far down a cut has come and Cleft
+// how bright it is.
+struct Squall
+{
+    float3 hash3(float3 p)
+    {
+        p = frac(p * float3(.1031, .1030, .0973));
+        p += dot(p, p.yxz + 33.33);
+        return frac((p.xxy + p.yxx) * p.zyx);
+    }
+    // Smooth noise in space, with its slope in yzw.
+    float4 cloud(float3 p)
+    {
+        float3 i = floor(p), f = frac(p);
+        float3 u = f * f * (3. - 2. * f), d = 6. * f * (1. - f);
+        float a = hash3(i).x, b = hash3(i + float3(1, 0, 0)).x, c = hash3(i + float3(0, 1, 0)).x, e = hash3(i + float3(1, 1, 0)).x;
+        float g = hash3(i + float3(0, 0, 1)).x, h = hash3(i + float3(1, 0, 1)).x, k = hash3(i + float3(0, 1, 1)).x, l = hash3(i + 1.).x;
+        float4 low = float4(a, b, c, e), high = float4(g, h, k, l);
+        float4 m = lerp(low, high, u.z), s = high - low;
+        float2 x = lerp(m.xz, m.yw, u.x);
+        float2 sx = lerp(s.xz, s.yw, u.x);
+        return float4(lerp(x.x, x.y, u.y), d.x * lerp(m.y - m.x, m.w - m.z, u.y), d.y * (x.y - x.x), d.z * lerp(sx.x, sx.y, u.y));
+    }
+} squall;
+float3 rest = float3(LocalXY.y, LocalXY.x, LocalZ.x);
+float vast = saturate((Scale - 1.) / 8.);
+float solid = smoothstep(.09, .26, FinishUV.y), lamp = smoothstep(lerp(.45, .44, vast), lerp(.8, .48, vast), Glow);
+float vapor = (1. - solid) * (1. - lamp);
+float3 du = ddx(rest), dv = ddy(rest);
+float away = max(length(du), length(dv));
+
+// Four sizes of billow. The smallest only where they can be seen. A larger
+// body has more of them, and finer lightning.
+float3 at = rest * .047 * (1. + 1.1 * vast) + float3(0., 0., -Seconds * .42);
+float4 one = squall.cloud(at), two = squall.cloud(at * 2.3 + one.x * 1.1 + float3(0., 0., -Seconds * .35));
+float close = 1. - smoothstep(.25, .9, away), touch_ = 1. - smoothstep(.06, .22, away);
+float4 three = squall.cloud(at * 5.6 + two.x * .8 + 3.1), four = squall.cloud(at * 14. + three.x + 9.7);
+float n = .46 * one.x + .29 * two.x + .16 * lerp(.5, three.x, close) + .09 * lerp(.5, four.x, touch_);
+float3 grade = (one.yzw * .47 + two.yzw * 2.3 * .28 + three.yzw * 5.6 * .13 * close + four.yzw * 14. * .045 * touch_) * .047 * 16.;
+float billow = smoothstep(.3, .7, n);
+
+// The relief of the billows, turned into the space of the surface.
+float3 px = ddx(Point), py = ddy(Point), m = normalize(Parameters.TangentToWorld[2]);
+float3 vx = cross(py, m), vy = cross(m, px);
+float area = dot(px, vx);
+float3 slope = (dot(grade, du) * vx + dot(grade, dv) * vy) * sign(area) / max(.0001, abs(area)) * length(px) / max(length(du), .00001);
+Normal = normalize(float3(Relief.xy + max(vapor, .55 * vast * solid) * clamp(-mul(Parameters.TangentToWorld, slope).xy, -.75, .75), 1.));
+
+float facing = abs(dot(m, normalize(Eye)));
+float3 tone = lerp(Paint.rgb, dot(Paint.rgb, float3(.3, .5, .2)) * float3(.93, .92, 1.1), Grey);
+float3 dark = tone * lerp(float3(.27, .28, .40), float3(.10, .10, .13), Grey), crest = tone * float3(.98, 1.02, 1.12) + float3(.05, .055, .105) * (1. - .55 * Grey);
+// The small billows shade each other too.
+billow *= lerp(1., .35 + 1.1 * smoothstep(.25, .75, .6 * three.x + .4 * four.x), vast * close);
+// Metal as large as a house is worn by its own weather.
+float wear = lerp(1., .34 + 1.05 * smoothstep(.2, .85, .45 * one.x + .35 * three.x + .2 * four.x), vast);
+Base = lerp(lerp(Paint.rgb, tone, .8 * vast) * wear, lerp(dark, crest, billow), vapor);
+Rough = lerp(saturate(Paint.a + .3 * vast * (1. - three.x)), .93, vapor);
+
+// Threads that jump from place to place, brightest where the cloud is thin.
+float beat = floor(Seconds * 12.), kick = squall.hash3(float3(beat, 3.7, 1.9)).x;
+float3 where_ = rest * .021 + squall.hash3(float3(beat * .5, 1.3, 7.1)) * 19.;
+float patch_ = smoothstep(.52, .74, squall.cloud(where_).x);
+float slim = lerp(1., .3, vast), jag = 1. + .9 * vast;
+float a = abs(squall.cloud(rest * float3(.055, .055, .031) * jag + vast * (three.x - .5) * .22 + squall.hash3(float3(beat, 5.1, .7)) * 23. + (two.yzw - .1) * .5).x - .5) * 2.;
+float b = abs(squall.cloud(rest * .13 * jag + squall.hash3(float3(beat, 9.1, 2.7)) * 31. + three.x * .7).x - .5) * 2.;
+float thread = smoothstep(.052 * slim, .008 * slim, a) + .5 * smoothstep(.06 * slim, .012 * slim, b) * smoothstep(.3, .05, a) * (1. - .8 * vast);
+float glow = exp(-a * 9.) * patch_;
+float3 light = Dye.rgb * Glow * lerp(.75 + .5 * Power, .5, vapor);
+if (vast > 0. && lamp > 0.)
+{
+    // A light of that size is a storm of its own, dark where nothing burns.
+    float3 turn = rest * .23 + float3(0., Seconds * .7, -Seconds * .5) + two.yzw * .6;
+    float c = abs(squall.cloud(turn).x - .5) * 2., e = abs(squall.cloud(turn * 2.4 + 5.).x - .5) * 2.;
+    float burn = .16 + .5 * pow(1. - facing, 2.) + 2.6 * exp(-c * 11.) + 1.1 * exp(-e * 12.);
+    // The eyes and the mouth only flicker.
+    float face_ = step(150., rest.z) * step(abs(rest.x), 45.);
+    burn = lerp(burn * 2.2, 1.1 + 1.2 * exp(-c * 6.), face_);
+    light *= lerp(1., burn, vast * lamp);
+    Base *= lerp(1., .16, vast * lamp);
+}
+light += vapor * Power * (float3(.55, .85, 1.35) * 4.5 * thread * patch_ * (.4 + kick) + float3(.10, .17, .52) * glow * (.5 + kick));
+light += vapor * float3(.055, .06, .15) * pow(1. - facing, 3.) * (.4 + Power);
+
+// Torn at the edges, with wisps where the shape turns away.
+float keep = lerp(1., facing * 1.9 + (n - .5) * 3.1 * Fray - .2 * Fray, vapor);
+// Only what burns in it is left where the cloud itself is drawn around it.
+keep = lerp(keep, lamp * (facing * 1.7 + (n - .5) * 2.4 + (three.x - .5) * 1.2) - .42, Bare);
+keep = min(keep, n * 1.4 - .2 + .22 * solid - Fade * 1.45 + .4 * step(Fade, .0001));
+float burnt = Point.z + (n - .5) * 60. * Scale - Height;
+keep = min(keep, burnt);
+light += float3(.5, 1.3, 3.2) * saturate(1. - burnt / (9. * Scale)) * step(-9000., Height);
+
+// A cut from the crown down through the middle.
+float off = rest.x + 5. * (squall.cloud(float3(rest.z * .06, 1.7, 0.)).x - .5) + 1.6 * (squall.cloud(float3(rest.z * .31, 4.7, 0.)).x - .5);
+float passed = smoothstep(Drawn - 5., Drawn + 5., rest.z);
+light += Cleft * passed * (float3(1.2, 1.9, 3.) * 7. * exp(-abs(off) / 1.1) + float3(.3, .55, 1.5) * exp(-abs(off) / 9.) + float3(.7, 1., 1.6) * 3. * thread * exp(-abs(off) / 26.));
+light += Cleft * float3(.8, 1.2, 2.) * 6. * exp(-abs(rest.z - Drawn) / 7.) * exp(-abs(off) / 6.) * step(-40., Drawn);
+keep = min(keep, abs(off) - Gap * passed);
+Mask = keep;
+return light;

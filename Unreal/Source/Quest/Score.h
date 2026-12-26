@@ -42,6 +42,8 @@ class Score
     // The voice of something very large. Its pitch slides between two in Hz.
     void Growl(double From, double Until, double Low, double High, double Level, int Seed);
 
+    // Holds the breath: all of it, and the room too, falls to this share.
+    void Hush(double From, double Until, double Share) { Quiet = {From, Until, Share}; }
     // Adds the room, balances the whole and returns stereo samples.
     void Finish(TArray<int16> &Out);
 
@@ -57,6 +59,7 @@ class Score
     static constexpr int Hands = 8;
     static thread_local Bus *Desk;
     int Length;
+    TTuple<double, double, double> Quiet{0., 0., 1.};
     Bus Main;
     TArray<TFunction<void()>> Parts;
     void Clear(Bus &B) const;

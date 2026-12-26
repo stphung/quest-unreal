@@ -64,6 +64,9 @@ struct Weapon
     bool TwoHands() const { return Great || Spear; }
 };
 Key Strike(double Time, const Weapon &Kit, const Phrase &Action);
+// One pose out of a row of them, moving on through each. The first and the last
+// hold for as long as it takes.
+Key Flow(TConstArrayView<Key> Keys, double Time);
 // Lower the weapon between encounters. Reverse the blend from its actual
 // value if a new foe appears before the recover pose has settled.
 struct Watch

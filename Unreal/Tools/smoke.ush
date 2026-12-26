@@ -1,6 +1,7 @@
 // One puff of smoke, steam or dust. Coord runs from -1 to 1 across it. Gain.x
 // is how thick it is and Gain.y tells it from the others. Sun is where the
-// light comes from in the picture. Lit is the color on that side.
+// light comes from in the picture. Lit is the color on that side. Detail adds
+// the small billows that a cloud needs once it is as large as a house.
 struct Billow
 {
     float hash(float2 p)
@@ -20,8 +21,19 @@ float2 at = Coord.xy;
 float2 seed = float2(Gain.y * 17.3, Gain.y * 9.1);
 float broad = billow.soft(at * 1.9 + seed + Seconds * .13), fine = billow.soft(at * 4.7 - seed + Seconds * .21);
 float edge = 1. - length(at) + (broad - .5) * .62 + (fine - .5) * .26;
-float body = smoothstep(.06, .72, edge);
+float2 curl = 0.;
+if (Detail > 0.)
+{
+    // Rounded heads that pile up, each with a side toward the light.
+    float2 q = at * 7.3 + seed.yx + fine * 1.3 + Seconds * .17;
+    float small = billow.soft(q), tiny = billow.soft(q * 2.6 + 3.7);
+    float2 e = Sun.xy * .4;
+    curl.x = Detail * (.5 * (small - billow.soft(q + e)) + .3 * (tiny - billow.soft((q + e) * 2.6 + 3.7)));
+    edge += Detail * ((small - .5) * .30 + (tiny - .5) * .16);
+}
+// However ragged it is, it never reaches the straight border of its card.
+float body = smoothstep(.06, .72, edge) * (1. - smoothstep(.8, .98, max(abs(at.x), abs(at.y))));
 float2 lean = at + (float2(broad, fine) - .5) * .9;
-float day = saturate(.5 + .62 * dot(lean, Sun.xy));
+float day = saturate(.5 + .62 * dot(lean, Sun.xy) + .9 * curl.x);
 Shade = Pigment.rgb * lerp(float3(.5, .52, .66), Lit.rgb, day);
 return saturate(body * Gain.x);

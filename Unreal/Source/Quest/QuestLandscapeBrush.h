@@ -729,6 +729,63 @@ struct Scene
         }
     }
 
+    void Watchtower(V P, double H, double W)
+    {
+        V Top = P + Up * H;
+        const Finish Stone(0x353957), Edge(0x738298);
+        Vista.Loft({{P, W * 1.13, W * 1.19},
+                    {P + Up * H * .39, W * .96, W * .98},
+                    {Top - Up * W * .43, W * .77, W * .81},
+                    {Top, W * 1.12, W * 1.16}},
+                   Stone, 10, false, .09);
+        Vista.Loft({{Top, W * 1.24, W * 1.24},
+                    {Top + Up * W * .21, W * .92, W * .97},
+                    {Top + Up * W * 1.17, W * .63, W * .62},
+                    {Top + Up * W * 2.74, 1, 1}},
+                   0x222943, 13, false, .081);
+        for (int I : {-1, 1})
+        {
+            V EdgePost = Top + V(-.48, I * 1., 0.) * W;
+            Vista.Stem(EdgePost - Up * H, EdgePost, W * .23, W * .155, Edge, 10);
+            Vista.Stem(EdgePost, EdgePost + Up * W * .89, W * .23, 1., Brass, 10);
+            for (int J = 0; J < 3; ++J)
+            {
+                V Q = Top + V(-.99, I * .34, -1. - J * .91) * W;
+                Vista.Block(Q, V(.092, .098, .32) * W, 0x26223a);
+                Vista.Block(Q + Front * (.057 * W), V(.052, .052, .22) * W,
+                            Finish(0xffbe66, .91, 0., J == 0 ? .81 : .42));
+                Vista.Stem(Q - Up * (W * .31) - Right * (.11 * W), Q - Up * (W * .31) + Right * (.11 * W),
+                           .041 * W, .041 * W, Edge);
+            }
+        }
+        for (int I : {-1, 0, 1})
+            Vista.Stem(Top + Up * W * .15 * I, Top + Up * W * (.15 * I + .06), W * 1.17, W * 1.19, Brass, 18);
+        for (int K = 1; K <= 3; ++K)
+        {
+            const double T = K * .517, R = W * (1.06 - .34 * T);
+            const V A = Top + Up * (W * T);
+            Vista.Stem(A, A + Up * (.06 * W), R * 1.07, R, K == 1 ? Edge : Stone, 17);
+        }
+        Vista.Stem(Top + Up * 2.53 * W, Top + Up * 3.11 * W, 4, 2, Brass);
+        Vista.Oval(Top + Up * 3.11 * W, V(.11, .11, .18) * W, ArcLight, 12, true);
+    }
+
+    // An iron coil that carries the storm. Returns the middle of its light.
+    V Conductor(V Coils)
+    {
+        for (int I = 0; I < 6; ++I)
+        {
+            const V Q = Coils + Up * I * 44;
+            Ground.Stem(Q, Q + Up * 43, 57. - I * 5, 51. - I * 5, Steel, 18);
+            Ground.Stem(Q + Up * 31, Q + Up * 39, 61. - I * 5, 61. - I * 5, I % 2 ? Brass : ArcLight, 18);
+        }
+        for (int K : {-1, 1})
+            Ground.HornCurve(Coils + Up * 261., Coils + V(0, K * 61, 327), Coils + V(0, K * 13, 377), 19., Brass);
+        const V Ball = Coils + Up * 321;
+        Ground.Oval(Ball, {23, 23, 28}, ArcLight, 18, true);
+        return Ball;
+    }
+
     // Follow the same Bézier spine for the bark, knots and glowing fissure,
     // so the light clings to the wood right out to the taper.
     void Tendril(Mesh &M, V Base, V Bend, V Tip, double Width, Finish Wood, Finish Sap)

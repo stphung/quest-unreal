@@ -1263,7 +1263,8 @@ Finish MantleDye(const Piece &Armor, int I, int J, double Fold)
 }
 Finish SilkDye(const Piece &Armor, int K, int I, double Light)
 {
-    const Finish Thread = K ? (Armor.Is(TEXT("Asprika")) ? Frost : Under) : Wine;
+    // A cape without armour is old and dull, and so are the ends of its scarf.
+    const Finish Thread = K ? (Armor.Is(TEXT("Asprika")) ? Frost : Under) : Armor.Worn() ? Wine : Under.Shade(2.3);
     const Finish Base = I == 7 && Ornate(Armor) ? Gilt : I == 0 || I == 8 ? Thread.Shade(.46) : Thread;
     return Base.Shade(Light);
 }
@@ -3026,7 +3027,7 @@ void FlatMantle(Mesh &M, const Piece &Armor)
     for (int K = 0; K < Shape.Silks; ++K)
         M.Patch(CapePattern::SilkColumns, CapePattern::SilkRows, [&](int I, int J) {
             const double U = I / 8., T = J / 38.;
-            return Mesh::PatchSample{V(90. + 10. * U, 0., -115. * T), Lit, SilkDye(Armor, K, I, .92 + .1 * sin(U * UE_DOUBLE_PI))};
+            return Mesh::PatchSample{V(90. + 10. * U, 0., -70. * T), Lit, SilkDye(Armor, K, I, .92 + .1 * sin(U * UE_DOUBLE_PI))};
         });
 }
 
