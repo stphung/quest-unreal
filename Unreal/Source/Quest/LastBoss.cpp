@@ -59,7 +59,9 @@ struct LastBoss final : Film
             Meadow::Country::Build(Floor, Sky, Dust, Mist, 50, 5);
             // Hold the distant thread below the brightness of the one being cut.
             Sky.Retouch(0, [](V P, FLinearColor &Dye, float &Glow) {
-                if (P.X < 4600.)
+                // The vault is a sphere. Cutting on X left a bright circular
+                // window behind the combatants, visible from either end.
+                if (P.SizeSquared() < FMath::Square(4700.))
                 {
                     Dye *= .31f;
                     Glow *= .52f;
