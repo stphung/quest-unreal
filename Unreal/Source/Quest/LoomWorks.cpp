@@ -13,7 +13,7 @@ const V X(1., 0., 0.), Y(0., 1., 0.), Z(0., 0., 1.);
 constexpr double Circle = UE_DOUBLE_PI * 2.;
 const Finish Slate(0x303552, .55, .21), Ink(0x11192f, .54, .23), Copper(0x985334, .51, .48),
     Brass(0xd7954d, .48, .46), Gold(0xf5c379, .4, .56), Jade(0x24626a, .52, .29);
-constexpr int Across = 86, Down = 54;
+constexpr int Across = 116, Down = 72;
 
 V BobbinAt(int I)
 {
@@ -67,7 +67,7 @@ void LoomWorks::Hall()
     {
         for (double W : {406., 416., 442.})
             Masonry.Block({-450., S * W, -3.}, {908., 1.7, .68}, W == 416. ? Jade : Brass);
-        for (int I = -4; I < 7; ++I)
+        for (int I = -4; I < 2; ++I)
         {
             const V Foot(I * 514., S * (1240. + 83. * sin(I)), -750.);
             Night.Stem(Foot, Foot + Z * 3100., 109., 63., Ink, 14);
@@ -168,7 +168,7 @@ void LoomWorks::Bearings()
     for (int I = 0; I < 6; ++I)
     {
         V P = BobbinAt(I);
-        Frame.Stem(P - Z * 238., P - Z * 34., 109., 45., Ink, 24);
+        Frame.Stem(V(P.X, P.Y, -14.), P - Z * 34., 109., 45., Ink, 24);
         Round(Frame, P - Z * 69., X, Y, 65., 6., Brass);
     }
     // Carved ends and a wrapped grip on the pull cord.
@@ -186,17 +186,17 @@ void LoomWorks::Bearings()
 // stitches. The warp takes the colour with it as the cloth gathers.
 void LoomWorks::Brocade()
 {
-    const Finish Body(Hue, .78, .06, .27), Light(0xffd68c, .47, .38, .47);
+    const Finish Body(Hue, .83, .05, .13), Light(0xf6be76, .63, .28, .24);
     for (int J = 0; J <= Down; ++J)
         for (int I = 0; I <= Across; ++I)
         {
             const double U = double(I) / Across, H = double(J) / Down;
             const double A = atan2(H - .5, U), R = sqrt(U * U + FMath::Square(H - .5));
             const double Ray = cos((Count < 8 ? 16. : Count) * A);
-            double Mark = R < .122 + .013 * Ray ? 1. : R < .16 ? .12 : .0;
-            const double Dune = .53 + .064 * sin(U * 9.4) + .031 * sin(18. * U);
+            double Mark = 1. - Ease(R, .112, .123);
+            const double Dune = .55 + .074 * sin(U * 9.4) + .046 * sin(18. * U);
             if (Count == 4 && H > Dune)
-                Mark = .2 + .47 * FMath::Pow(.5 + .5 * cos((H - Dune) * 66.), 4.);
+                Mark = .16 + .44 * FMath::Pow(.5 + .5 * cos((H - Dune) * 66.), 4.);
             else if (R > .16 && R < .34 && Ray > (R - .23) * 8.)
                 Mark = .39 + .33 * cos(93. * R);
             if (FMath::Abs(R - .36) < .009 || FMath::Abs(R - .394) < .007)
@@ -205,7 +205,7 @@ void LoomWorks::Brocade()
             if (Edge < .086)
                 Mark = Edge < .02 || Edge > .073 || FMath::Abs(cos((I + J) * .63)) > .85 ? .89 : .11;
             const double Course = .88 + .073 * cos(3.14 * J) + .084 * sin(I * 2.71 + J * .18);
-            Finish Dye = Blend(Ink, Body, .14 + .095 * sin(32. * R + Ray) + .41 * Mark);
+            Finish Dye = Blend(0x142446, Body, .032 + .033 * sin(32. * R + Ray) + .31 * Mark);
             Pattern.Add(Blend(Dye, Light, FMath::Square(Mark)).Shade(Course));
         }
 }
@@ -261,7 +261,7 @@ void LoomWorks::Weave(const Motion &At, V Needle)
 {
     Mesh M(false);
     const double T = At.Time, Open = At.Open;
-    const Finish Strand(Hue, .6, 0., 1.07), Pale(0xffdaa0, .64, .14, .74);
+    const Finish Strand(Hue, .72, .09, .51), Pale(0xffdaa0, .64, .14, .54);
     const double Hem = 316. - 232. * At.Woven;
     for (int S : {-1, 1})
     {
@@ -292,7 +292,7 @@ void LoomWorks::Weave(const Motion &At, V Needle)
             V Fall = Point(I, FMath::Min(J + 1, Down)) - Point(I, FMath::Max(0, J - 1));
             Finish Dye = Pattern[J * (Across + 1) + I];
             double Blaze = exp(-FMath::Square((At.Woven * 1.32 - .21 - double(J) / Down) * 8.));
-            Dye.Glow += Blaze * .86;
+            Dye.Glow += Blaze * .64;
             return {Point(I, J), ((Along ^ Fall) * S).GetSafeNormal(), Dye};
         });
         for (int J = 0; J < Down; ++J)
@@ -304,13 +304,14 @@ void LoomWorks::Weave(const Motion &At, V Needle)
         {
             V Start = Point(I, Down), End = Point(I + 1, Down);
             M.Quad(Start - X * 5., End - X * 5., End - Z * 5., Start - Z * 5., Strand, -X);
-            const V Pin(478., S * (I * 6.69), 38.);
-            double Shed = (I % 2 ? 1. : -1.) * 41. * cos(At.Crossings * UE_DOUBLE_PI);
+            if (I % 2) continue;
+            const V Pin(478., S * (574. * I / Across), 38.);
+            double Shed = (I % 4 ? 1. : -1.) * 35. * sin(At.Crossings * UE_DOUBLE_PI);
             V Middle = (Start + Pin) * .5 + X * Shed + Y * (sin(7. * T + I * .71) * 2.);
             Middle.Y += S * Open * 47.;
-            V Span = Y * (I % 4 ? .65 : 1.34);
+            V Span = Y * (I % 8 ? 1.48 : 2.16);
             for (V P : {Start, Pin})
-                M.Quad(P - Span, P + Span, Middle + Span, Middle - Span, I % 4 ? Strand : Pale, -X);
+                M.Quad(P - Span, P + Span, Middle + Span, Middle - Span, I % 8 ? Strand.Shade(.55) : Pale, -X);
         }
     }
     // The throw leaves a taut pick behind it.
@@ -330,7 +331,8 @@ void LoomWorks::Turn(const Motion &At, const Lens &Camera)
 {
     double T = At.Time;
     const double W = At.Crossings * UE_DOUBLE_PI;
-    const V Needle(400., -481. * cos(W), 273. - 232. * At.Woven + 7. * sin(W * 2.));
+    constexpr double Throw = 364.;
+    const V Needle(400., -Throw * cos(W), 273. - 232. * At.Woven + 7. * sin(W * 2.));
     for (int I = 0; I < 2; ++I)
         Wheel[I]->SetWorldLocationAndRotation(District + V(341., (2 * I - 1) * 648., 360.),
                                              FQuat(X, (2 * I - 1) * (.023 * T + W * .24)));
@@ -339,9 +341,9 @@ void LoomWorks::Turn(const Motion &At, const Lens &Camera)
     Shuttle->SetWorldLocationAndRotation(District + Needle, FQuat(X, -.084 * sin(W)));
     Handle->SetWorldLocation(District + At.Handle);
     Bobbin->SetWorldLocation(District + Needle - X * 35.);
-    Bobbin->SetIntensity(6800. + 14600. * sin(W) * sin(W));
+    Bobbin->SetIntensity(4600. + 7700. * sin(W) * sin(W));
     Cord->SetWorldLocation(District + At.Handle + Z * 20.);
-    Cord->SetIntensity(940. + 2050. * At.Tension);
+    Cord->SetIntensity(520. + 1030. * At.Tension);
     Weave(At, Needle);
     Mesh M(false);
     const FRotator View = (Camera.Target - Camera.Eye).Rotation();
@@ -356,6 +358,16 @@ void LoomWorks::Turn(const Motion &At, const Lens &Camera)
     }
     M.Glow(At.Handle + Z * 19., Side * 24., Up * 34., Finish(Hue, 1., 0., .26));
     M.Glow(Needle - X * 47., Side * 163., Up * 61., Finish(Hue, 1., 0., .33));
+    // Individual fibres catch on the eye, then fan out in its wake.
+    const double Flight = Ease(At.Crossings, 0., .19) * (1. - Ease(At.Open, 0., .21));
+    for (int I = 0; I < 187 && Flight > .001; ++I)
+    {
+        const double Age = R.FRand(), Previous = W - Age * 1.06;
+        const V P = Needle + V(-43. - 22. * Age, Throw * (cos(W) - cos(Previous)),
+                               Age * (R.FRandRange(-36.f, 67.f) + 21. * sin(T * 4. + I)));
+        M.Glow(P, Side * (1. + 14. * FMath::Abs(sin(Previous))), Up * 1.6,
+               Finish(I % 4 ? Hue : 0xffdda4, 1., 0., Flight * (1. - Age)));
+    }
     M.Apply(Air, Air->GetMaterial(0));
 }
 } // namespace Cinema

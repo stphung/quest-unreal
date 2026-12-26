@@ -86,7 +86,8 @@ struct Loom : Scene
         // Its hue follows the material of this part of the Loom. Large
         // washes live in the mesh alongside the existing, finer stars.
         const double Phase = Zone * .61 + Sub * .27;
-        Vista.Patch(103, 47, [&](int I, int J) -> Mesh::PatchSample {
+        // A high lens at the Loom sees farther up the vault than the road.
+        Vista.Patch(103, 77, [&](int I, int J) -> Mesh::PatchSample {
             const double Y = (51. - I) * 59., Z = J * 46. - 1346.;
             const double A = Y * .0027 + Phase;
             const double Fold = 73. * sin(A * 1.31) + 46. * cos(A * .71) + 17. * sin(A * 3.64);

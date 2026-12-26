@@ -10,7 +10,7 @@ namespace Cinema
 namespace
 {
 const V Ahead(1., 0., 0.), Side(0., 1., 0.), Up(0., 0., 1.);
-const V Horizon(1660., 0., 128.);
+const V Horizon(1350., 0., 128.);
 constexpr double Turn = UE_DOUBLE_PI * 2.;
 
 struct Passage
@@ -53,7 +53,15 @@ struct Weaving final : Film
             if (I == 0)
                 Machine.Draft(C.Patterns, P.Silk);
             else if (I == 1)
+            {
                 Meadow::Country::Build(Ground, Sky, Dust, Mist, P.Zone, P.Sub);
+                // The travelling camera looks down past the near edge of the
+                // battle path. Continue its paving right up to the hem.
+                Ground.Reshape([](V A) {
+                    A.X -= 3. * FMath::Max(0., -A.X - 345.);
+                    return A;
+                });
+            }
             else
             {
                 for (double Distance = 22.; Distance < Left(0.); Distance += Actor::StepLength * .5)
@@ -126,7 +134,7 @@ struct Weaving final : Film
                                Swell(T, C.Pull - .22, C.Pull, C.Pull + .09, C.Pull + .32));
         // The grip snaps back up only after the palm lets go.
         const double Drop = Heave * (1. - Ease(T, C.Pull + .69, C.Pull + 1.64));
-        V GripAt(57. * Body->Reach - 27. * Drop, -24. - 7. * Body->Broad - 4. * Load,
+        V GripAt(57. * Body->Reach - 25. * Drop, -32. - 7. * Body->Broad - 4. * Load,
                  211. + Body->Taller - 91. * Drop - 8. * Load - 4. * Shock + Shiver);
         GripAt.Z += 267. * Ease(T, C.Pull + 1.31, C.Pull + 2.86);
         Hero.Reach = Drawn;
@@ -151,34 +159,44 @@ struct Weaving final : Film
             // Keep the shoulder, fist and cord in the same plane.
             Out.Cut = 2;
             const double U = Ease(T, 3.28, C.Pull + .9);
-            Cam = {V(221. - 125. * U, -267. + 28. * U, 189. - 58. * U),
-                   V(14., -4., 171. + Body->Face + Hero.Sway.Z), 43., 0., 5.};
+            Cam = {V(312. - 22. * U, 93. + 126. * U, 231. - 83. * U),
+                   V(21., -13., 192. + Body->Face + Hero.Sway.Z * 1.5), 47., 0., 6.};
         }
         else if (T < C.Beat - 1.05)
         {
             Out.Cut = 3;
             const double U = Ease(T, C.Pull + .4, C.Beat - .64);
-            Cam = {V(84. - U * 206., 579. - U * 451., 129. + U * 67.), V(440., 0., 211. - U * 71.), 66., 0., 8.};
+            const double Follow = -cos(UE_DOUBLE_PI * (T - C.Pull) / (C.Beat - C.Pull) * C.Passes);
+            Cam = {V(-128. - U * 97., 468. - U * 315., 155. + U * 86.), V(400., 174. * Follow, 211. - U * 91.), 65., 0., 8.};
+        }
+        else if (T < C.Beat + .78)
+        {
+            Out.Cut = 7;
+            const double U = Ease(T, C.Beat - 1.1, C.Beat + 1.1);
+            Cam = {V(205. - U * 33., 111. - U * 64., 183. + 22. * U),
+                   V(11., 0., 206. + Body->Face + Hero.Sway.Z), 37., 0., 4.5};
         }
         else
         {
             Out.Cut = 4;
-            const double U = Ease(T, C.Beat - 1.4, C.Part + 1.35), Through = Ease(T, C.Part, C.Land + 1.9);
-            Cam = {V(-568. + 284. * U + 1090. * Through, 194. - 105. * U - 71. * Through, 152. + 117. * U + 49. * Through),
-                   V(528. + 1450. * Through, 0., 327.), 62. - 21. * Through, 0., 8.};
+            const double U = Ease(T, C.Beat, C.Land + 1.5), Through = Ease(T, C.Part - .57, C.Land);
+            Cam = {FMath::Lerp(V(-719. + 550. * U, 239. - 82. * U, 181. + 146. * U),
+                               Horizon + V(-1020., 169., 108.), Through),
+                   FMath::Lerp(V(488., 0., 351.), Horizon + V(1390., 21., 143.), Through),
+                   59. - 15. * Through, 0., 8.};
         }
     }
     void Beyond(double T, Shot &Out)
     {
-        Out.Cut = 5;
+        Out.Cut = 4;
         const double U = 1. - exp(-.29 * (T - C.Land));
         Lens &Cam = Out.Camera;
-        Cam = {Horizon + V(-1020. + 450. * U, -119. + 201. * U, 156. + 66. * U),
+        Cam = {Horizon + V(-1020. + 450. * U, 169. - 246. * U, 108. + 112. * U),
                Horizon + V(1390., 21., 143.), 44., 0., 11.};
         // Stray silk in the wind. As we cross the threshold it resolves
         // into the loose threads in the canyon.
         Mesh M(false);
-        for (int I = 0; I < 26; ++I)
+        for (int I = 0; I < 19; ++I)
         {
             const double High = 14. + 16. * I;
             auto At = [&](double U0) {
@@ -188,7 +206,7 @@ struct Weaving final : Film
             for (int J = 0; J < 25; ++J)
             {
                 V A = At(J * .08 - 1.), B = At(J * .08 - .92);
-                M.Glow((A + B) * .5, (B - A) * .68, Up * 1.7, Finish(P.Silk, 1., 0., .44));
+                M.Glow((A + B) * .5, (B - A) * .93, Up * 1.4, Finish(P.Silk, 1., 0., .21 * Ease(T, C.Land, C.Land + .9)));
             }
         }
         M.Apply(Motes, Motes->GetMaterial(0));
@@ -199,22 +217,23 @@ struct Weaving final : Film
         const bool Away = Now < 0.;
         const double T = FMath::Max(Now, 0.);
         const bool Land = T >= C.Land;
-        Machine.Show(!Land);
+        Machine.Show(T < C.Land - .62);
         for (auto *Part : Country)
             Part->SetVisibility(T >= C.Part);
         Mood &L = Out.Light;
         L.SunYaw = 51.;
         L.SunPitch = -32.;
         L.SunTint = Finish(0xffd6a6).Color;
-        L.Sun = Land ? 4.1 : 3.6;
+        const double Dawn = Ease(T, C.Part, C.Land + 1.);
+        L.Sun = 2.94 + 1.2 * Dawn;
         L.Sky = .86;
         L.RimTint = Finish(0x9dbaff).Color;
         L.Rim = 3.25;
         L.Face = 1.55;
         L.Bounce = L.Fill = 0.;
-        L.Air = Finish(Land ? P.Air : 0x454673).Color;
+        L.Air = FMath::Lerp(Finish(0x454673).Color, Finish(P.Air).Color, float(Dawn));
         L.Veil = 690.;
-        L.Density = Land ? .11 : .083;
+        L.Density = .083 + .027 * Dawn;
         L.Haze = .39;
         L.Bloom = .23;
         L.Vignette = .42;

@@ -27,7 +27,7 @@ void Workshop(Score &S, const LoomCues &C)
     {
         const double At = C.Cross(I), Start = C.Cross(I - 1), Pan = I % 2 ? .61 : -.61;
         S.Wind(Start, At, 680., 5800., [&](double T) {
-            return .061 * sin(UE_DOUBLE_PI * (T - Start) / (At - Start));
+            return .032 * sin(UE_DOUBLE_PI * (T - Start) / (At - Start));
         }, Pan, .27, 40 + I);
         S.Wind(At - .02, At + .26, 270., 3700., [&](double T) {
             return .24 * exp(-35. * FMath::Max(0., T - At));
@@ -50,7 +50,7 @@ void Wilds(Score &S, const LoomCues &C)
     {
         const double N[] = {59., 66., 62., 64.};
         S.Harp(N[I], .72 + .56 * I, .079, .4 * sin(3.7 * I));
-        S.Harp(N[I] + 12., C.Cross(I) + .06, .105, I % 2 ? .45 : -.45);
+        S.Harp(N[I] + 12., C.Cross(I) + .06, .076, I % 2 ? .45 : -.45);
         S.Strings(N[I] - 12., {C.Cross(I), C.Beat + .22, .086, .32 * sin(I * 4.), .3, .51}, .48);
     }
     S.Flute(69., {3.06, 3.86, .09, .2, .12, .18, .7});
@@ -80,7 +80,7 @@ void Wilds(Score &S, const LoomCues &C)
 
 void LoomScore(TArray<int16> &Out, const LoomCues &C)
 {
-    Score S(C.End + 1.2);
+    Score S(C.End + 3.4);
     Workshop(S, C);
     Wilds(S, C);
     S.Finish(Out);
