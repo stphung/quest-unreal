@@ -7,6 +7,8 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
+import stand_in
+
 UNREAL = Path(__file__).resolve().parents[1]
 
 
@@ -21,11 +23,9 @@ class AscentTest(unittest.TestCase):
             (root / "QuestCore/src").mkdir(parents=True)
             (root / "QuestCore/build.rs").touch()
             cargo = root / "bin/cargo"
-            cargo.parent.mkdir()
-            cargo.write_text('#!/bin/bash\necho "$CARGO_TARGET_DIR" > "$SEEN"\n')
-            cargo.chmod(0o755)
+            stand_in.program(cargo, 'import os; open(os.environ["SEEN"], "w").write(os.environ["CARGO_TARGET_DIR"])')
             real = root / "Unreal/Bridge/target"
-            env = {**os.environ, "PATH": f"{cargo.parent}:{os.environ['PATH']}", "SEEN": str(root / "seen"),
+            env = {**os.environ, "PATH": f"{cargo.parent}{os.pathsep}{os.environ['PATH']}", "SEEN": str(root / "seen"),
                    "CARGO_TARGET_DIR": str(real)}
             subprocess.run([sys.executable, "-B", str(root / "Unreal/Tools/ascent.py"), "--build"], env=env,
                            check=True, stdout=subprocess.DEVNULL)

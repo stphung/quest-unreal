@@ -8,8 +8,8 @@ namespace
 // Place the connected gallery well away from the chamber and menu sets.
 // Fixed in world space. Only recycle a bay far outside the camera frustum.
 const FVector Origin(0, -50000, -3);
-constexpr int Count = 8;
-constexpr double Length = 560;
+constexpr int BayCount = 8;
+constexpr double BayLength = 560;
 } // namespace
 
 FVector AMeadowHUD::AislePosition() const
@@ -32,10 +32,10 @@ void AMeadowHUD::AisleView(bool Active)
     }
     const FVector Feet = AislePosition();
     const double Distance = Feet.Y - Origin.Y;
-    const int Nearest = FMath::RoundToInt(Distance / Length);
+    const int Nearest = FMath::RoundToInt(Distance / BayLength);
     if (AisleStone.IsEmpty())
     {
-        for (int I = 0; I < Count; ++I)
+        for (int I = 0; I < BayCount; ++I)
         {
             Meadow::Mesh Wall(false), Fog(false);
             Meadow::Cloister(Wall, Fog, I);
@@ -52,10 +52,10 @@ void AMeadowHUD::AisleView(bool Active)
             AisleLights.Add(Lamp);
         }
     }
-    for (int I = Nearest - 2; I < Nearest + Count - 2; ++I)
+    for (int I = Nearest - 2; I < Nearest + BayCount - 2; ++I)
     {
-        const int Index = (I + Count) % Count;
-        const FVector Base(Origin.X, Origin.Y + Length * I, 0);
+        const int Index = (I + BayCount) % BayCount;
+        const FVector Base(Origin.X, Origin.Y + BayLength * I, 0);
         for (auto *Piece : {AisleStone[Index].Get(), AisleMist[Index].Get()})
         {
             Piece->SetWorldLocation(Base);

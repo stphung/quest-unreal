@@ -270,8 +270,9 @@ class ArtTests(Folder):
 
     def test_another_computer_gets_the_same_art(self):
         self.clear()
-        self.patch(release, machine=lambda: release.WINDOWS)
-        self.refuses("no art here", release.check_art)
+        # Nothing made art here, and this computer need not have the tools to.
+        self.patch(build_art, tools=lambda: ("other", "tools", "here"))
+        self.refuses("does not match this source.*play.sh --build", release.check_art)
         self.load()
         self.assertEqual((self.root / self.steps[0].outputs[0]).read_bytes(), self.PACKAGE)
         release.check_art()

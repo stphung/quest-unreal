@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 from zipfile import BadZipFile, ZipFile
 
+import host  # Text is UTF-8 on Windows too.
 import review_archive
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -23,7 +23,7 @@ A 2.5D incremental RPG built in Unreal Engine 5.9. Your hero, a man or a woman, 
 
 ## Get the project
 
-Use a Mac with Unreal Engine 5.9, Xcode and Metal, Rust through [rustup](https://rustup.rs), Python 3.9 or newer, and Blender 5.3.1. The Python that comes with Xcode is enough, and rustup installs the compiler version pinned in [rust-toolchain.toml](rust-toolchain.toml). The first run compiles the game, runs Blender in the background and imports the results into Unreal. Allow time for shader compilation. Open the project through the launcher so that the assets exist before the game starts.
+Use a Mac or a Windows PC with Unreal Engine 5.9, Rust through [rustup](https://rustup.rs), Python 3.9 or newer, and Blender 5.3.1. A Mac also needs Xcode with Metal, and the Python that comes with it is enough. A PC needs a few more tools. [Set up a Windows PC](Unreal/BUILD.md#set-up-a-windows-pc) installs them all. rustup installs the compiler version pinned in [rust-toolchain.toml](rust-toolchain.toml). The first run compiles the game, runs Blender in the background and imports the results into Unreal. Allow time for shader compilation. Open the project through the launcher so that the assets exist before the game starts.
 
 ```sh
 git clone --depth 1 https://github.com/stphung/quest-unreal.git
@@ -33,7 +33,9 @@ git submodule update --init --depth 1 QuestCore
 ./Unreal/play.sh
 ```
 
-`--build` stops before opening the game. You can skip that line to build and launch together. For custom installations, set `UE_ROOT` to the folder containing `Engine` and `BLENDER` to the Blender executable. The defaults are `/Users/Shared/Epic Games/UE_5.9` and `/Applications/Blender.app/Contents/MacOS/Blender`.
+On Windows, run `python -B Unreal/Tools/verify.py setup` in place of the submodule command, and `Unreal\play.cmd` in place of `./Unreal/play.sh`.
+
+`--build` stops before opening the game. You can skip that line to build and launch together. For custom installations, set `UE_ROOT` to the folder containing `Engine` and `BLENDER` to the Blender executable. [host.py](Unreal/Tools/host.py) lists the defaults for each platform.
 
 Keep the checkout shallow to skip the old binary history. The current source tree needs no Git LFS downloads. For updates run `git pull --ff-only`, then `git submodule update --init --depth 1 QuestCore`. The optional wiki is unnecessary. When moving from the older binary checkout, **keep a separate copy of any hand edits, films, stills and profiles before switching**. A new clone in a different folder keeps existing files safe.
 
@@ -41,7 +43,7 @@ Keep the checkout shallow to skip the old binary history. The current source tre
 
 | Input kept in Git | Created locally |
 | --- | --- |
-| QuestCore pin, Rust bridge, lockfile and Unreal C++ | Mac library and QuestEditor module |
+| QuestCore pin, Rust bridge, lockfile and Unreal C++ | Rust library and QuestEditor module |
 | [Blender model generators](Unreal/Tools/build_figures.py) | Three editable Blender scenes and 285 FBX files, then 285 Unreal meshes with skeletons |
 | [Armor and weapon geometry](Unreal/Source/Quest/Traveler.cpp) and [portrait renderer](Unreal/Tools/equipment_atlas.py) | Inventory illustrations for 33 items |
 | Paint generators, material scripts and shaders | Terrain, sunlight and armory maps plus six Unreal materials |
@@ -67,15 +69,15 @@ make check
 | --- | --- | --- |
 | `make check-fast` | Before every commit, in seconds | Scripts parse. Equipment, models, film inputs and the report agree with Quest. Every frame field that C++ reads is one that Rust sends. The Quest code that the bridge compiles or copies is the code that was reviewed. The cloaks move like cloth and stay off the hero. The launcher, cache recovery and the checker itself work. |
 | `make check` | Before every push and on GitHub | All of the above, plus Rust formatting, clippy, the bridge tests, the debug library, proof that [the playtest tools](Unreal/PLAYTEST.md#jump-to-any-point-in-act-i) cannot ship and an isolated session that plays, saves, resumes and imports a terminal roster. |
-| `make check-engine` | On a Mac with Unreal, editor closed | The C++ compiles, the release library passes the same session, the Act I playtest still builds, the editor plays a disposable hero offscreen, and Unreal draws a real frame of every shape and state the bridge tests render, without a presentation error. |
+| `make check-engine` | On a Mac or PC with Unreal, editor closed | The C++ compiles, the release library passes the same session, the Act I playtest still builds, the editor plays a disposable hero offscreen, and Unreal draws a real frame of every shape and state the bridge tests render, without a presentation error. |
 
 `python3 -B Unreal/Tools/verify.py --list` describes each check. Add `--only NAME` to repeat one, `--json` for a machine-readable result or `--strict` to fail when a check is skipped. A skipped check is reported as not verified, never as a pass. Full output is under `Unreal/Saved/Checks`. Every check runs with a temporary home folder, so none can open a personal save.
 
-[Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml) runs `make check` in strict mode on Linux for every pull request and every push to main. The checks don’t need a Mac, and GitHub often has none free. The pre-push hook runs the same list on your Mac. To repeat it on one of GitHub’s, add `-f architecture=arm64` or `intel` when you start the workflow by hand. To check a branch that has no pull request, start the workflow by hand with `gh workflow run act-i.yml --ref BRANCH`. GitHub has no Unreal, so **a green check does not mean the C++ compiles**. `make check-engine` records what passed for the exact files it tested. When a push changes the C++, configuration, bridge or Quest pin, the pre-push hook requires that record for the compile and warns if the rest is missing. `python3 -B Unreal/Tools/verify.py receipt HEAD` shows what is covered. The hook tests the files on disk, so commit your work and push from a checkout of the same commit.
+[Act I checks](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml) runs `make check` in strict mode on Linux for every pull request and every push to main. The checks don’t need a Mac, and GitHub often has none free. The pre-push hook runs the same list on your computer. To repeat it on one of GitHub’s, add `-f architecture=arm64` or `intel` when you start the workflow by hand. To check a branch that has no pull request, start the workflow by hand with `gh workflow run act-i.yml --ref BRANCH`. GitHub has no Unreal, so **a green check does not mean the C++ compiles**. `make check-engine` records what passed for the exact files it tested. When a push changes the C++, configuration, bridge or Quest pin, the pre-push hook requires that record for the compile and warns if the rest is missing. `python3 -B Unreal/Tools/verify.py receipt HEAD` shows what is covered. The hook tests the files on disk, so commit your work and push from a checkout of the same commit.
 
 **A green check does not make a release either.** [Make one](#make-a-release-build) when you need it.
 
-Blender, the film render and longer playtests stay local. Run `python3 -B Unreal/Tools/check_rigs.py` on an Unreal-equipped Mac to check the imported rigs. Run `python3 -B Unreal/Tools/progress.py check --media` with FFmpeg installed to verify playback metadata. Full progression runs and longer randomized matches have [separate commands](Unreal/PLAYTEST.md).
+Blender, the film render and longer playtests stay local. Run `python3 -B Unreal/Tools/check_rigs.py` on a computer with Unreal to check the imported rigs. Run `python3 -B Unreal/Tools/progress.py check --media` with FFmpeg installed to verify playback metadata. Full progression runs and longer randomized matches have [separate commands](Unreal/PLAYTEST.md).
 
 ## Make a release build
 

@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 *.blend[0-9]*
+# Blender writes this wherever it starts.
+.cache/
 /Unreal/Bridge/Presentation/Cargo.lock
 /Quest-Act-I-*.zip
 

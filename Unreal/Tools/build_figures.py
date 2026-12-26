@@ -12,6 +12,8 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 
+import host
+
 _SCRIPTS = {"Meadow": "sculpt.py", "Bestiary": "bestiary.py",
             "StormLeviathan": "storm_leviathan.py"}
 GROUPS = tuple(_SCRIPTS)
@@ -108,7 +110,7 @@ def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> 
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
         # Never inherit an artist's incremental selection or open a source .blend.
-        env = dict(os.environ, HOME=str(root))
+        env = dict(os.environ, **host.home(root))
         env.pop("QUEST_FIGURE", None)
         env.pop("QUEST_SCULPT_MODE", None)
         env.pop("QUEST_SHARE", None)
@@ -116,11 +118,12 @@ def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> 
         def run(library, share=""):
             home = root / f"Home-{library}-{share}"
             home.mkdir()
-            command = ["nice", "-n", "5", blender, "--background", "--factory-startup", "--disable-autoexec",
-                       "--python-exit-code", "1", "--python", scripts / _SCRIPTS[library]]
+            command, options = host.politely([
+                blender, "--background", "--factory-startup", "--disable-autoexec",
+                "--python-exit-code", "1", "--python", scripts / _SCRIPTS[library]])
             start = time.monotonic()
-            made = subprocess.run(command, env=dict(env, HOME=str(home), QUEST_SHARE=share), text=True,
-                                  errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            made = subprocess.run(command, env=dict(env, **host.home(home), QUEST_SHARE=share), text=True,
+                                  errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
             took = time.monotonic() - start
             return made, f"Building {library} {share} took {took:.1f} s\n{made.stdout}"
 
@@ -156,7 +159,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New directory for Blender projects and FBX files")
     parser.add_argument("--group", choices=GROUPS)
-    parser.add_argument("--blender", type=Path, default=os.environ.get(
-        "BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender"))
+    parser.add_argument("--blender", type=Path, default=host.BLENDER)
     args = parser.parse_args()
     build(Path(__file__).resolve().parent, args.output, args.blender, args.group)

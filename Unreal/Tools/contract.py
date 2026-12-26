@@ -407,8 +407,8 @@ def accept():
         print("-", line)
     for line in sorted(set(after) - set(before)):
         print("+", line)
-    CONTRACT.write_text(learned)
-    HEADER.write_text(header())
+    CONTRACT.write_bytes(learned.encode())
+    HEADER.write_bytes(header().encode())
     print("The contract is up to date" if before == after else "Review the changes above, then rebuild Unreal")
     check()
 

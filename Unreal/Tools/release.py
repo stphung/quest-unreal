@@ -33,6 +33,7 @@ import zipfile
 import bridge
 import build_art
 from build_art import digest
+import host
 from verify import REPO, child_environment, clean_environment, git
 
 ROOT = REPO / "Unreal"
@@ -54,12 +55,10 @@ class Machine(NamedTuple):
     platform: str   # Unreal's name for the target
     triple: str     # Rust's
     library: str
-    scripts: str
-    suffix: str
 
 
-MAC = Machine("Mac", "Mac", "aarch64-apple-darwin", "libquest_bridge.dylib", "Build/BatchFiles/Mac/Build", ".sh")
-WINDOWS = Machine("Windows", "Win64", "x86_64-pc-windows-msvc", "quest_bridge.dll", "Build/BatchFiles/Build", ".bat")
+MAC = Machine("Mac", "Mac", "aarch64-apple-darwin", "libquest_bridge.dylib")
+WINDOWS = Machine("Windows", "Win64", "x86_64-pc-windows-msvc", "quest_bridge.dll")
 
 
 class Edition(NamedTuple):
@@ -85,11 +84,9 @@ def machine():
 
 
 def engine():
-    usual = "/Users/Shared/Epic Games/UE_5.9" if machine() is MAC else r"C:\Program Files\Epic Games\UE_5.9"
-    found = Path(os.environ.get("UE_ROOT", usual)).expanduser() / "Engine"
-    if not found.is_dir():
+    if not host.ENGINE.is_dir():
         raise Problem("Install Unreal Engine 5.9, or set UE_ROOT to the folder containing Engine")
-    return found
+    return host.ENGINE
 
 
 def run(title, command, log, **env):
@@ -119,10 +116,10 @@ def source():
     # Git on Windows rewrites line endings by default. The bridge hashes and copies these files.
     for path in (bridge.CRATE / "frame.contract", REPO / "QuestCore/src/lib.rs"):
         if not path.is_file():
-            raise Problem("QuestCore is missing. Run git submodule update --init QuestCore")
+            raise Problem("QuestCore is missing. Run python3 -B Unreal/Tools/verify.py setup")
         if b"\r\n" in path.read_bytes():
-            raise Problem(f"{path} has Windows line endings. Run git config --global core.autocrlf false, "
-                          "then clone the repository again")
+            raise Problem(f"{path} has Windows line endings. "
+                          "Run python3 -B Unreal/Tools/verify.py setup")
     pin, rules = git("rev-parse", "HEAD:QuestCore"), git("-C", "QuestCore", "rev-parse", "HEAD")
     return dict(version=version(), revision=git("rev-parse", "HEAD"), questcore=rules,
                 edited=bool(git("status", "--porcelain")) or rules != pin)
@@ -153,7 +150,7 @@ def build_library(target, log):
 
 def check_library(path):
     with TemporaryDirectory(prefix="quest-session-") as home:
-        env = {**child_environment(Path(home)), "USERPROFILE": home}  # Windows has no HOME.
+        env = child_environment(Path(home))
         result = subprocess.run([sys.executable, "-B", str(ROOT / "Tools/check_session.py"), "--library", str(path)],
                                 env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if result.returncode:
@@ -161,7 +158,7 @@ def check_library(path):
     return "saves, resumes and imports through its C interface"
 
 
-# The art. Only a Mac with Blender can generate it, and any computer can cook it.
+# The art. A computer without Blender can load a pack from one that generated it.
 
 def art_steps(tools):
     """The recipes whose results go into the game. The others only feed these."""
@@ -169,11 +166,9 @@ def art_steps(tools):
 
 
 def art_tools():
-    """What made the art here: the tools installed on a Mac, or those named in a loaded pack."""
+    """What made the art here: the tools installed, or those named in a loaded pack."""
     if ART_PACK.is_file():
         return json.loads(ART_PACK.read_text())["tools"]
-    if machine() is WINDOWS:
-        raise Problem("There is no art here. Run release.py save-art on the Mac, then release.py load-art")
     return build_art.tools()
 
 
@@ -244,11 +239,9 @@ def package(target, edition, app, folder):
     """Run Unreal's own packager. Return the folder that holds what it made."""
     logs = folder / "logs"
     unreal, project = engine(), ROOT / "Quest.uproject"
-    run("Compiling the editor", [
-        unreal / (target.scripts + target.suffix), "QuestEditor", target.platform, "Development",
-        f"-Project={project}", "-NoHotReloadFromIDE", "-WaitMutex"], logs / "editor.log")
+    run("Compiling the editor", host.compile_editor(project), logs / "editor.log")
     check_art()
-    command = [unreal / ("Build/BatchFiles/RunUAT" + target.suffix), "BuildCookRun", f"-project={project}",
+    command = [host.PACKAGER, "BuildCookRun", f"-project={project}",
                "-target=Quest", f"-platform={target.platform}", "-clientconfig=Shipping",
                f"-ubtargs=-QuestEdition={edition.capitalize()} -QuestSteamApp={app}", "-build", "-skipbuildeditor", "-cook", "-stage",
                "-pak", "-package", "-archive", f"-archivedirectory={folder / 'made'}", "-nodebuginfo",

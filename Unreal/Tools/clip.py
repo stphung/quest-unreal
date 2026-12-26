@@ -10,12 +10,12 @@ import subprocess
 import tempfile
 
 from editor_log import has_presentation_error
+import host
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIPS = ROOT / "Progress/Clips"
 TAKES = ROOT / "Saved/ArtReview"
-ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
-EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+EDITOR = host.EDITOR
 
 
 def check_length(movie, width, height, length):
