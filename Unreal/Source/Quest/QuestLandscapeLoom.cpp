@@ -91,7 +91,7 @@ struct Loom : Scene
         Vista.Patch(119, 77, [&](int I, int J) -> Mesh::PatchSample {
             const double Across = 59. - I;
             const double Y = Across * 59. + FMath::Sign(Across) * FMath::Max(0., FMath::Abs(Across) - 51.) * 481.;
-            const double Z = J * 46. - 1346.;
+            const double Z = J * 46. - 1346. + FMath::Max(0, J - 67) * 237.;
             const double A = Y * .0027 + Phase;
             const double Fold = 73. * sin(A * 1.31) + 46. * cos(A * .71) + 17. * sin(A * 3.64);
             const double SkyBand = (Z - 186. - .13 * Y - Fold) / (241. + 71. * sin(A));

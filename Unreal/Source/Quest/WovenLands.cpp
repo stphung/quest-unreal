@@ -534,7 +534,9 @@ struct Weaving final : Film
         for (auto *Part : Country)
             Part->SetVisibility(T >= C.Part);
         Mood &L = Out.Light;
-        L.SunYaw = 51.;
+        // On the low run to the gate, cross-light the race. Otherwise the
+        // shadow of a bearing falls all the way down the far causeway.
+        L.SunYaw = C.Patterns == 8 ? 97. : 51.;
         L.SunPitch = -32.;
         L.SunTint = Finish(0xffd6a6).Color;
         if (C.Patterns == 8) L.SunTint = Finish(0xffe5ae).Color;
