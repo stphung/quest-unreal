@@ -1,5 +1,6 @@
 #include "Meadow.h"
 #include "MeadowMesh.h"
+#include "Gloves.h"
 #include "Physique.h"
 #include "Armory.h"
 #include "Preferences.h"
@@ -43,7 +44,7 @@ void ResetPose(UPoseableMeshComponent *Rig, FVector Location, double SkullHeight
 FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat Wrist,
                  UProceduralMeshComponent *Pad, UProceduralMeshComponent *Cuff,
                  UProceduralMeshComponent *Glove, const FQuat &Chest, double Burden,
-                 double ElbowOut, FVector ShoulderSlide, double ForearmRoll, double Holds)
+                 double ElbowOut, FVector ShoulderSlide, double ForearmRoll, double Holds, Meadow::Handwear &Fingers)
 {
     const FName Upper = Right ? TEXT("SwordArm") : TEXT("GuardArm");
     const FName Lower = Right ? TEXT("Forearm") : TEXT("GuardForearm");
@@ -110,9 +111,9 @@ FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat 
         FVector Crook;
         A.SetRotation(Meadow::Rotate(Right, U, V, UpperTurn, Joint - A.GetLocation(), Hand - Joint, Crook) *
                       A.GetRotation());
-        const bool Bare = Rig->IsMaterialSectionShown(Meadow::BareHands, 0);
-        Skin = Meadow::Pronate(Right, U, V, Radius.GetLocation() - C.GetLocation(), Crook, Joint, Hand,
-                               Skin.Hand, Wrist.GetUpVector(), Bare ? Holds : -1.);
+        // Fingers that open bring the palm to where the shaft was, and the wrist with it.
+        Skin = Meadow::Pronate(Right, U, V, Radius.GetLocation() - C.GetLocation(), Chest.RotateVector(Fingers.Wrist()),
+                               Crook, Joint, Hand, Skin.Hand, Wrist.GetUpVector(), Holds);
         Wrist = Skin.Hand * Chest;
     }
     B.SetRotation(Skin.Ulna * B.GetRotation());
@@ -126,11 +127,15 @@ FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat 
     if (Wristed)
         Rig->SetBoneTransformByName(TwistBone, Radius, Space);
     Rig->SetBoneTransformByName(Palm, C, Space);
-    const FQuat Roll((Hand - Joint).GetSafeNormal(), FMath::DegreesToRadians(ForearmRoll));
+    // The bracer ends at the wrist, which lies beside the line to the handle.
+    const FVector Bone = Skin.Wrist - Joint;
+    const FQuat Roll(Bone.GetSafeNormal(), FMath::DegreesToRadians(ForearmRoll));
     if (Pad)
         Pad->SetWorldLocationAndRotation(A.GetLocation(), UpperTurn * Chest);
-    Cuff->SetWorldLocationAndRotation(Joint, Roll * LowerTurn * Chest);
+    Cuff->SetWorldLocationAndRotation(Joint, Roll * FQuat::FindBetweenVectors(V, Bone) * Chest);
     Glove->SetWorldLocationAndRotation(Hand, Wrist);
+    Fingers.Bend(Wrist.UnrotateVector(Bone));
+    Fingers.Update(Glove);
     return Hand;
 }
 
@@ -564,8 +569,10 @@ void AMeadowHUD::Dress()
     ModelParts.Headgear.Apply(Headgear, Surface);
     ModelParts.Chest.Apply(Body, Surface);
     ModelParts.OffHand.Apply(OffHand, Surface);
-    ModelParts.RightGlove.Apply(RightGlove, Surface);
-    ModelParts.LeftGlove.Apply(LeftGlove, Surface);
+    RightHand = MakeShared<Meadow::Handwear>(Gear, true);
+    LeftHand = MakeShared<Meadow::Handwear>(Gear, false);
+    RightHand->Show(RightGlove, Surface);
+    LeftHand->Show(LeftGlove, Surface);
     ModelParts.Arm.Apply(Arm, Surface);
     ModelParts.Shoulder.Apply(Shoulder, Surface);
     ModelParts.Shoulder.Apply(GuardShoulder, Surface);
@@ -1320,10 +1327,17 @@ void AMeadowHUD::Pose()
     const double ReachLow = (!Weapon.Worn() && Gesture.Move == Rowan::Stroke::Rise) ? 6. * LowTarget * Bind : 0.;
     const FVector ShoulderSlide(0, 4 * Walk * Step + Action.Reach * ActionWeight + ReachLow,
                                 Action.Shoulder * ActionWeight - 1.7 * Walk * Lag);
+    // The fingers close on whatever is in the hand. Nothing in it is a hand at
+    // rest. The weapon's grip is slimmer on a smaller hand, and the rod and the
+    // pail are the same for everyone.
+    const Cinema::Fingers None;
+    const auto Haft = [&](double Radius, double Along) { return Meadow::Haft(Appearance->Body, Radius, Along); };
+    const double Tool = FMath::Max(Grip, double(Bucket.Weight)), HoldsRight = FMath::Max(1. - Motion(Unarmed, 0., .5), Tool);
+    RightHand->Pose(FMath::Lerp(Haft(4.15, 0.), Bucket.Weight > Grip ? 4.8 : 3.5, Tool), HoldsRight, Acting ? Staged->Right : None);
     const FVector Hand = PlaceArm(HeroRig, true, Base + Target, RightWrist, Arm, Vambrace, RightGlove, Chest,
                                   Single + Share, Action.Elbow * ActionWeight, ShoulderSlide,
                                   Action.RollArm * ActionWeight + 8 * Lag * Walk + .39 * FMath::RadiansToDegrees(Pronation),
-                                  FMath::Max3(1. - Unarmed, Grip, Bucket.Weight));
+                                  HoldsRight, *RightHand);
     // Let each sleeve rotate freely under its own straps. The opposite
     // shoulder stays visible when the hero turns back down the pier.
     auto FitPlate = [&](UProceduralMeshComponent *Pauldron, const USceneComponent *Sleeve,
@@ -1402,13 +1416,15 @@ void AMeadowHUD::Pose()
     LeftWrist = FQuat::Slerp(LeftWrist, SupportWrist, Support);
     LeftWrist = FQuat::Slerp(LeftWrist, RodRotation, Grip);
     LeftWrist = FQuat::Slerp(LeftWrist, FRotator(0, 90, 90).Quaternion(), Share);
+    const double HoldsLeft = FMath::Max3(Support, Grip, double(Share));
+    LeftHand->Pose(Share > .01 ? 4.8 : Grip > .01 ? 3.6 : Spear ? Haft(3.96, 46.) : Haft(4.15, 28.), HoldsLeft, Acting ? Staged->Left : None);
     // With the fist on the hip, the elbow stands straight out to the side, where the chest cannot hide it.
     const FVector GuardPalm =
         PlaceArm(HeroRig, false, Free, LeftWrist, GuardShoulder, OffHand, LeftGlove, Chest, FMath::Max(Share, Support),
                  Leaving ? PivotWeight * (1. - Share) : Poised && !TwoHands ? 15. : .45 * Action.Coil,
                  FVector(0, -4 * Walk * Step + (Support > 0 ? .5 : -.6) * Action.Reach * ActionWeight,
                          1.7 * Walk * Lag - 2 * Action.Drive * ActionWeight),
-                 -.5 * Action.RollArm * ActionWeight - 10 * Lag * Walk, FMath::Max(FMath::Max3(Support, Grip, Share), Acting ? Staged->Reach : 0.));
+                 -.5 * Action.RollArm * ActionWeight - 10 * Lag * Walk, FMath::Max(HoldsLeft, Acting ? Staged->Reach : 0.), *LeftHand);
     FitPlate(GuardShoulder, GuardShoulder, GuardPalm, 1);
     const auto Delayed = Rowan::Strike(HitTime - .09, Kit, Gesture);
     if (Limbs.LongHair)

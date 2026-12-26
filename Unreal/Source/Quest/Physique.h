@@ -42,8 +42,9 @@ struct Forearm
 // is the forearm then. Crook becomes the side to which the skin folds.
 FQuat Rotate(bool Right, const FVector &U, const FVector &V, const FQuat &Swing, const FVector &Way,
              const FVector &Along, FVector &Crook);
-// U and V are the upper arm and the forearm at rest, and Heel leads from the fist to its wrist.
-// Holds is how firmly a bare hand has hold of something. It is below zero in a glove.
-Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &Heel, const FVector &Crook,
-                const FVector &Elbow, const FVector &Fist, FQuat Hand, const FVector &Handle, double Holds);
+// U and V are the upper arm and the forearm at rest. Heel leads from the middle of the grip to the
+// wrist, and Rest did when the skin was made. Holds is how firmly the hand has hold of something.
+Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &Rest, const FVector &Heel,
+                const FVector &Crook, const FVector &Elbow, const FVector &Fist, FQuat Hand, const FVector &Handle,
+                double Holds);
 }

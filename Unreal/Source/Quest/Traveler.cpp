@@ -1,4 +1,5 @@
 #include "Cloak.h"
+#include "Gloves.h"
 #include "MeadowMesh.h"
 #if !UE_BUILD_SHIPPING
 #include "Armory.h"
@@ -2513,6 +2514,8 @@ void Signet(Mesh &M, const Piece &Ring)
     }
 }
 
+#if !UE_BUILD_SHIPPING
+// The closed fists of the departure film. Heroes have the hands in Gloves.cpp.
 // Turn a continuous, softly squared glove section through the knuckle,
 // first curl and fingertip. The stitched sides darken at the folds. Each
 // finger follows its own guide around the grip axis with a shorter pinkie.
@@ -2658,6 +2661,7 @@ void Fist(Mesh &M, bool Right, bool Hard, bool Mitts, Finish Glove, Finish Linin
         }
     }
 }
+#endif
 
 // Form a bias wrap on the actual bone axis. The rolled return sits under
 // the neighbouring wrap, keeping the wrist covered during pronation.
@@ -2735,24 +2739,6 @@ void WinterCuff(Mesh &M)
     }
 }
 
-// The same ring on a bare hand, where the sculpted finger begins to curl.
-void BareSignet(Mesh &M, const Piece &Ring, Figure Body)
-{
-    // Aspen's gloves shrink by .6 in Fit, and this with them.
-    const bool Her = Body == Figure::Aspen;
-    const V Finger = Her ? V(-2.45, 5.32, -6.08) : V(-3.67, 4.52, -5.01);
-    const V Back = (Her ? V(-.648, .761, 0.) : V(-.706, .708, 0.)).GetSafeNormal();
-    const V Along(Back.Y, -Back.X, 0.), Across = Along ^ Back;
-    Mesh Loose;
-    Signet(Loose, Ring);
-    // On a glove it is centered 3 cm under its stone, around a finger along Y.
-    Loose.Reshape([&](V P) {
-        const V Q = (P - V(-7., 1., -2.35)) * .68;
-        return Finger - Back * Q.X + Along * Q.Y + Across * Q.Z;
-    });
-    M.Append(Loose);
-}
-
 void Arms(Traveler &Body, const Outfit &Gear)
 {
     const Piece &Gloves = Gear.Gloves;
@@ -2762,8 +2748,8 @@ void Arms(Traveler &Body, const Outfit &Gear)
     const Finish Lining = Hard ? BlueSteel : Wrap ? Rawhide : Hide;
     const Finish Edge = Binding(Gloves);
 
-    // Without gloves the sculpted forearms and hands show, which Meadow.cpp hides otherwise.
-    // Only the straps on the sleeve and the ring are left to wear.
+    // Without gloves the sculpted forearms show, which Meadow.cpp hides otherwise. Only the
+    // straps on the sleeve are left to wear.
     const bool Covered = Gloves.Worn();
     // Local to GuardForearm, with its grip placed on the pole when fishing.
     V B = V::ZeroVector, F(-8, 21, 34);
@@ -2783,7 +2769,6 @@ void Arms(Traveler &Body, const Outfit &Gear)
                      {{-5.1, -.22}, {-.84,5.9}, {3.66,6.71}, {5.2,1.4}, {1.1,-5.92}, {-3.6,-5.61}});
             Pin(Body.OffHand, Clip + Front * 1.21, Edge, 1.14);
         }
-        Fist(Body.LeftGlove, false, Hard, Mitts, Glove, Lining);
     }
 
     if (Covered)
@@ -2798,10 +2783,7 @@ void Arms(Traveler &Body, const Outfit &Gear)
              {{-5.6, 3.1}, {1.,4.17}, {6.,2.12}, {5.48,-2.91}, {-1.,-4.2}, {-6.,-2.1}});
     Pin(Body.Arm, Tab + Front * 1.72, Covered ? Edge : Bronze, 1.98);
     if (!Covered)
-    {
-        BareSignet(Body.RightGlove, Gear.Ring, Gear.Body);
         return;
-    }
     const V Hand(0, 48, 0);
     Mesh &Cuff = Body.Vambrace;
     Cuff.Stem(B, Hand, 13, 8, Lining, 20);
@@ -2895,8 +2877,6 @@ void Arms(Traveler &Body, const Outfit &Gear)
     }
     WrapBand(Cuff, B, Hand, .714, 10.26, 4.62, 1.76, .46,
              Hard ? BlueSteel : Lining, Edge);
-    Fist(Body.RightGlove, true, Hard, Mitts, Glove, Lining);
-    Signet(Body.RightGlove, Gear.Ring);
 }
 
 // Tiny alternating rings lie on the same suspension points as the old
@@ -3132,7 +3112,10 @@ bool Armory::Export()
             {
                 const Traveler Clothes(Set);
                 Model.Append(Clothes.Vambrace);
-                Model.Append(Clothes.RightGlove, V(0, 48, 0));
+                Handwear Hand(Set, true);
+                Hand.Pose(4.15, 1., {});
+                Hand.Bend(V::RightVector);
+                Model.Append(Hand.Still(), V(0, 48, 0));
                 break;
             }
             case 4:
@@ -3170,9 +3153,14 @@ bool Armory::ExportDepartureParts()
     Set.Boots = {TEXT("Sleipnir"), TEXT("God")};
     Set.Amulet = {TEXT("Amulet"), TEXT("Legendary")};
     Set.Ring = {TEXT("Megingjord"), TEXT("God")};
-    const Traveler Study(Set);
+    const Traveler Study(Set, true);
     Mesh Still;
     Mantle(Still, Set.Armor);
+    // The film was cut with these closed fists and builds on their points.
+    Mesh Fists[2];
+    for (bool Right : {false, true})
+        Fist(Fists[Right], Right, true, false, Steel, BlueSteel);
+    Signet(Fists[1], Set.Ring);
     const auto Save = [&](const TCHAR *Name, const Mesh &Part) {
         Miniature Model;
         Model.Append(Part);
@@ -3183,8 +3171,8 @@ bool Armory::ExportDepartureParts()
            Save(TEXT("Arm.bin"), Study.Arm) &&
            Save(TEXT("Shoulder.bin"), Study.Shoulder) &&
            Save(TEXT("Vambrace.bin"), Study.Vambrace) &&
-           Save(TEXT("RightGlove.bin"), Study.RightGlove) &&
-           Save(TEXT("LeftGlove.bin"), Study.LeftGlove) &&
+           Save(TEXT("RightGlove.bin"), Fists[1]) &&
+           Save(TEXT("LeftGlove.bin"), Fists[0]) &&
            Save(TEXT("Weapon.bin"), Study.Weapon) &&
            Save(TEXT("Cape.bin"), Still) &&
            Save(TEXT("OffHand.bin"), Study.OffHand) &&
@@ -3196,8 +3184,15 @@ bool Armory::ExportDepartureParts()
 }
 #endif
 
+namespace Bench
+{
+void Signet(Mesh &M, const Piece &Ring) { Meadow::Signet(M, Ring); }
+Finish Binding(const Piece &Part) { return Meadow::Binding(Part); }
+Finish Stone(const Piece &Part) { return Meadow::Stone(Part); }
+void Jewel(Mesh &M, V P, double W, double H, Finish Gem, Finish Rim) { Meadow::Jewel(M, P, W, H, Gem, Rim); }
+} // namespace Bench
 
-Traveler::Traveler(const Outfit &Gear)
+Traveler::Traveler(const Outfit &Gear, bool Filmed)
 {
     Leg(RearBoot, RearShin, -1, Gear.Boots);
     Leg(LeadBoot, LeadShin, 1, Gear.Boots);
@@ -3212,6 +3207,6 @@ Traveler::Traveler(const Outfit &Gear)
     Collar(Chest, Gear);
     FlatMantle(Cape, Gear.Armor);
     Blade(Weapon, Gear.Weapon);
-    Fit(Gear.Body);
+    Fit(Gear.Body, Filmed);
 }
 } // namespace Meadow

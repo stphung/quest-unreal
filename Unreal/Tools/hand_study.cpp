@@ -40,7 +40,7 @@ struct Study
     Skin K;
     double Still;
 
-    Study(const std::string &Name, const Build &B, Flesh::ECut Cut, double Pad) : Name(Name), S(B, Cut == Flesh::ECut::Mitt ? .4 : Pad > 0. ? 1.5 : 1.), F(S, Cut, Pad)
+    Study(const std::string &Name, const Build &B, Flesh::ECut Cut, double Pad) : Name(Name), S(B, Cut == Flesh::ECut::Mitt ? .4 : Pad > 0. ? 1.5 : 1.), F(S, Cut, Pad, Pad > 0. ? .42 : .10)
     {
         K.Cast(F, .016 * B.Long);
         std::vector<Vec> P;
@@ -63,7 +63,11 @@ struct Study
     {
         ++Hands;
         const std::string Where = Name + ", " + Label;
-        const Bones B(S, P);
+        Bones B(S, P);
+        // The wrist bends as well: straight, back, to the palm and to either side.
+        const std::pair<Vec, double> Bends[] = {{{0, 0, 1}, 0}, {{0, 0, 1}, -45}, {{0, 0, 1}, 45}, {{1, 0, 0}, -25}, {{1, 0, 0}, 25}};
+        const auto &[Axis, Angle] = Bends[Hands % 5];
+        B.Arm = Turn::About(Axis, Rad(Angle));
         // Joints.
         for (int I = 0; I < Digits; ++I)
         {
@@ -73,7 +77,7 @@ struct Study
             Hold(J.Tip >= -8 && J.Tip <= TipLimit, Where, "a tip bends too far", J.Tip);
         }
         // Fingers against each other and against the palm. Flesh gives a little.
-        const double Give = -.011 * S.Of.Long;
+        const double Wool = F.Cut == Flesh::ECut::Mitt ? F.Pad : 0., Give = -.011 * S.Of.Long - .6 * Wool;
         std::array<std::array<Vec, 4>, Digits> C;
         for (int I = 0; I < Digits; ++I)
             C[I] = Chain(S, B, I);
@@ -124,7 +128,7 @@ struct Study
         const Vec Cut = K.Points[Spot].P * (1. / S.Of.Long);
         std::snprintf(Place, sizeof Place, " at %.2f %.2f %.2f", Cut.X, Cut.Y, Cut.Z);
         // Leather and wool are pressed flat.
-        Hold(In > -.030 * S.Of.Long - F.Pad, Where + Place, "the shaft cuts into the hand", In);
+        Hold(In > -.030 * S.Of.Long - F.Pad - Wool, Where + Place, "the shaft cuts into the hand", In);
         double Gap = 9;
         Hold(In < .02 * S.Of.Long, Where, "the hand misses the shaft", In);
         for (int I = 0; I < (F.Cut == Flesh::ECut::Mitt ? 1 : Digits); ++I)
@@ -136,7 +140,7 @@ struct Study
             for (int J = Index; J <= Ring && I == Thumb; ++J)
                 for (int A = 1; A < 9; ++A)
                     Gap = std::min(Gap, std::max(0., Apart(S, C[I], I, 1 + A % 2, C[J], J, A / 3, F.Pad * .5)));
-            Hold(Gap > -.012 * S.Of.Long && Gap < .02 * S.Of.Long, Where + " " + std::to_string(I), "a finger misses what the hand holds", Gap);
+            Hold(Gap > -.012 * S.Of.Long - .6 * Wool && Gap < .02 * S.Of.Long, Where + " " + std::to_string(I), "a finger misses what the hand holds", Gap);
         }
     }
 
@@ -168,18 +172,33 @@ struct Study
 
 int main(int Count, char **Words)
 {
-    Loud = Count > 1 && !std::strcmp(Words[1], "--all");
-    Build Rowan, Aspen;
-    Rowan.Long = 33.6;
-    Aspen.Long = 27.4;
-    Aspen.Wide = .93;
-    Aspen.Thick = .92;
-    // Weapon, spear, rod, bucket and the lever of the ship.
-    for (const auto &Cut : {std::make_tuple("bare", Flesh::ECut::Skin, 0.), std::make_tuple("gloved", Flesh::ECut::Glove, .009), std::make_tuple("in mitts", Flesh::ECut::Mitt, .016)})
+    Loud = !std::strcmp(Words[Count - 1], "--all");
+    // check_hands.py brings a name, the measures of the hand and the way from
+    // the grip to the right and to the left wrist for each body.
+    constexpr int Row = 14;
+    for (int At = 1; At + Row <= Count; At += Row)
     {
-        Study(std::string("Rowan ") + std::get<0>(Cut), Rowan, std::get<1>(Cut), std::get<2>(Cut) * Rowan.Long).Run({4.15, 3.5, 4.8, 2.4});
-        Study(std::string("Aspen ") + std::get<0>(Cut), Aspen, std::get<1>(Cut), std::get<2>(Cut) * Aspen.Long).Run({2.5, 3.5, 4.8, 2.4});
+        const std::string Name = Words[At];
+        const auto Number = [&](int I) { return std::atof(Words[At + 1 + I]); };
+        const Build Body{Number(0), Number(1), Number(2), Number(3), Number(4), Number(5), Number(6)};
+        // Weapon, spear or rod, bucket and the lever of the ship.
+        const double Weapon = Name == "Aspen" ? 2.5 : 4.15;
+        for (const auto &Cut : {std::make_tuple(" bare", Flesh::ECut::Skin, 0.), std::make_tuple(" gloved", Flesh::ECut::Glove, .009), std::make_tuple(" in mitts", Flesh::ECut::Mitt, .016)})
+        {
+            Study One(Name + std::get<0>(Cut), Body, std::get<1>(Cut), std::get<2>(Cut) * Body.Long);
+            One.Run({Weapon, 3.5, 4.8, 2.4});
+            for (int Left = 0; Left < 2 && !std::get<2>(Cut); ++Left)
+            {
+                const Shaft Bar = Held(One.F, Left ? 2.4 : Weapon);
+                const Vec Heel = Turn::Between(Bar.Axis, {0, 0, 1}) * -Bar.At;
+                Hold(Length(Heel - Vec{Number(7 + Left * 3), Number(8 + Left * 3), Number(9 + Left * 3)}) < .1, Name + (Left ? ", left" : ", right"),
+                     "the forearm ends somewhere else than the hand begins", Length(Heel));
+                if (Loud)
+                    std::printf("%s wrist %.2f %.2f %.2f\n", Name.c_str(), Heel.X, Heel.Y, Heel.Z);
+            }
+        }
     }
+    Hold(Hands > 0, "bodies", "none to study", 0);
     std::printf("%d problems\n", Failures);
     if (!Failures)
         std::printf("Hands stay whole and hold on in %d poses.\n", Hands);

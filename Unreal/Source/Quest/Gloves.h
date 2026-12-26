@@ -1,0 +1,68 @@
+#pragma once
+
+#include "Cinema.h"
+#include "Hand.h"
+
+namespace Meadow
+{
+// The measures of each hero's hand. A new body changes them here, and the
+// forearms, gloves and grips all follow.
+const Hand::Build &Palm(Figure Body);
+// The skin of the arm, where it folds or blood shows, and a nail and its edge.
+struct Complexion
+{
+    Finish Light, Deep, Nail, Tip;
+};
+const Complexion &Tone(Figure Body);
+// How thick a shaft cut for Rowan is on this hero's weapon, that far from its
+// middle.
+double Haft(Figure Body, double Radius, double Along = 0.);
+
+// One hand of a hero with whatever is on it. The skin and every glove are laid
+// on the same bones, so that anything worn bends with the fingers inside.
+//
+// The hand is placed by the middle of the shaft that it closes around, with
+// the shaft along Z, the thumb up and the fingers starting along Y. An empty
+// hand is placed by the skin of its palm.
+class Handwear
+{
+  public:
+    struct Sculpt;
+    Handwear(const Outfit &Gear, bool Right);
+
+    // Held is how far the hand has closed around a shaft of this radius. A
+    // film says the rest.
+    void Pose(double Radius, double Held, const Cinema::Fingers &Film);
+
+    // Where the wrist is, from the place of the hand.
+    V Wrist() const;
+    // Bend the end of the sleeve to the forearm. In the space of the hand.
+    void Bend(const V &Forearm);
+
+    void Show(UProceduralMeshComponent *Part, UMaterialInterface *Material);
+    void Update(UProceduralMeshComponent *Part);
+    Mesh Still();
+
+  private:
+    void Move();
+    TSharedPtr<const Sculpt> Shape;
+    bool Right = false, Stale = true;
+    Hand::Pose Now;
+    Hand::Vec At;                 // The place of the hand, from its wrist.
+    double Slant = 0., Shut = 0.; // How the shaft crosses the palm, and how much it is one.
+    Hand::Vec Arm{0, 1, 0};
+    double AskedRadius = -1., AskedHeld = -1.;
+    Cinema::Fingers Asked;
+    TArray<V> Points, Normals;
+    TArray<FProcMeshTangent> Tangents;
+};
+
+// What Traveler.cpp lends to the hand.
+namespace Bench
+{
+void Signet(Mesh &M, const Piece &Ring);
+Finish Binding(const Piece &Part);
+Finish Stone(const Piece &Part);
+void Jewel(Mesh &M, V P, double W, double H, Finish Gem, Finish Rim);
+} // namespace Bench
+} // namespace Meadow

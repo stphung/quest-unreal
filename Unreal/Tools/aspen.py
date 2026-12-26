@@ -621,8 +621,9 @@ def throat(m, shirt):
 # She is her body in the company at the size of a hero, so there are no tables of her outline
 # here as in rowan.py. Tailor.cpp cuts his armor down to her.
 FIGURE = dict(
-    yaw=6., neck=6., middle=.8, foot=(.95,.82,1.2), palm=1.3, bars={-1: 2.35, 1: 1.9},
-    pelvis=(135.,124.), ribs=(128.,140.), collar=(165.,183.,11.,22.), wrist=(-5.,3.), toe=(7.,14.),
+    yaw=6., neck=6., middle=.8, foot=(.95,.82,1.2), palm=1.52, fore=((0.,1.3), (.6,1.3), (1.,1.52)),
+    heels={-1: (4.34,-8.88,-2.21), 1: (4.24,-8.88,-2.21)},
+    pelvis=(135.,124.), ribs=(128.,140.), collar=(165.,183.,11.,22.), toe=(7.,14.),
     guard=dict(SwordArm=(.41,.42,0.), Forearm=(-.15,.01,-.45), Grip=(-.94,.07,-.16),
                GuardArm=(-.59,-.65,-.36), GuardForearm=(-.45,-.14,-.05), GuardGrip=(.34,-.06,-.55),
                RearThigh=(.18,.08,0.), RearCalf=(-.28,-.09,.06), RearFoot=(0.,0.,0.),

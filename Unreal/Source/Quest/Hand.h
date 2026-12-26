@@ -112,16 +112,17 @@ enum Digit : int { Thumb, Index, Middle, Ring, Little, Digits };
 // another build needs one more line in Tailor.cpp and nothing here.
 struct Build
 {
-    double Long = 33.;  // Crease of the wrist to the tip of the middle finger.
+    double Long = 30.;  // Crease of the wrist to the tip of the middle finger.
     double Wide = 1.;   // Of the palm, beside the usual hand.
     double Thick = 1.;  // Of the fingers, beside the usual hand.
     double Nail = 1.;   // Length of the nails.
-    double Seat = .39;  // Where a shaft lies in the palm, from the wrist.
+    double Seat = .375;  // Where a shaft lies in the palm, from the wrist.
+    double Wrist = 1.;  // Its girth, beside the usual hand.
     double Slant = 14.; // It crosses the palm from the index finger to the heel. Degrees.
     bool operator==(const Build &B) const
     {
         return Long == B.Long && Wide == B.Wide && Thick == B.Thick && Nail == B.Nail && Seat == B.Seat &&
-               Slant == B.Slant;
+               Wrist == B.Wrist && Slant == B.Slant;
     }
 };
 
@@ -136,8 +137,7 @@ struct Pose
     Bend Finger[Digits];
     // The first bone of the thumb points along Reach, with its nail to Face.
     Vec Reach{-.42, .80, .42}, Face{.35, -.1, .93};
-    double Cup = 0;  // How far the little finger's side of the palm folds in.
-    double Back = 0; // How far the hand bends back at the wrist.
+    double Cup = 0; // How far the little finger's side of the palm folds in.
 };
 
 // The usual limits, for the check and for whatever solves a pose.
@@ -156,7 +156,6 @@ inline Pose Mix(const Pose &A, const Pose &B, double T)
     P.Reach = Unit(Mix(Unit(A.Reach), Unit(B.Reach), T));
     P.Face = Unit(Mix(Unit(A.Face), Unit(B.Face), T));
     P.Cup = Mix(A.Cup, B.Cup, T);
-    P.Back = Mix(A.Back, B.Back, T);
     return P;
 }
 
@@ -173,7 +172,6 @@ inline Pose Relaxed()
     P.Reach = {-.42, .82, .39};
     P.Face = {.30, -.16, .94};
     P.Cup = 5;
-    P.Back = 12;
     return P;
 }
 inline Pose Open()
@@ -187,7 +185,6 @@ inline Pose Open()
     P.Reach = {-.22, .72, .66};
     P.Face = {.62, -.28, .73};
     P.Cup = 3;
-    P.Back = 20;
     return P;
 }
 inline Pose Spread()
@@ -200,7 +197,6 @@ inline Pose Spread()
     P.Finger[Little] = {0, 8, 3, -18};
     P.Reach = {-.06, .66, .75};
     P.Face = {.78, -.30, .54};
-    P.Back = 20;
     return P;
 }
 inline Pose Pointing()
@@ -214,7 +210,6 @@ inline Pose Pointing()
     P.Reach = {-.79, .59, .18};
     P.Face = {-.37, -.48, .80};
     P.Cup = 6;
-    P.Back = 5;
     return P;
 }
 inline Pose Cradle()
@@ -228,7 +223,6 @@ inline Pose Cradle()
     P.Reach = {-.40, .72, .56};
     P.Face = {.46, -.22, .86};
     P.Cup = 9;
-    P.Back = 20;
     return P;
 }
 inline Pose Fist()
@@ -242,7 +236,6 @@ inline Pose Fist()
     P.Reach = {-.78, .59, .20};
     P.Face = {-.38, -.52, .77};
     P.Cup = 7;
-    P.Back = 15;
     return P;
 }
 inline Pose Pinch()
@@ -256,7 +249,6 @@ inline Pose Pinch()
     P.Reach = {-.55, .81, .19};
     P.Face = {-.10, -.12, .99};
     P.Cup = 4;
-    P.Back = 20;
     return P;
 }
 
@@ -312,6 +304,7 @@ struct Bones
     Turn Root[Digits];              // From rest, about the first joint.
     double Mid[Digits], Tip[Digits]; // Closing, about the finger's own axis.
     Turn Fold;                      // The palm behind the little finger.
+    Turn Arm;                       // The forearm, about the crease of the wrist.
 
     Bones(const Skeleton &S, const Pose &P)
     {
@@ -336,6 +329,8 @@ struct Bones
         Fold = Turn::About(Unit({0, 1, .25}), Rad(-P.Cup));
     }
 };
+
+inline double FoldShare(int I) { return I == Little ? 1. : I == Ring ? .5 : 0.; }
 
 // How much of each joint a point of the skin takes.
 struct Weight
@@ -375,11 +370,24 @@ inline Vec Move(const Skeleton &S, const Bones &B, const Weight &W, const Vec &P
         At = Mix(At, Follow(S, B, W.Second, W.OtherRoot, 0., 0., W.OtherFold, P, M), W.Other);
         N = Unit(Mix(N, M, W.Other));
     }
+    At = Swing(At, {}, B.Arm, W.Stub, N);
     Out = N;
     return At;
 }
 
-inline double FoldShare(int I) { return I == Little ? 1. : I == Ring ? .5 : 0.; }
+// What is hard moves with one bone. Zero to two are the bones of a digit, and
+// anything less belongs to the back of the hand. Half of a joint is a plate
+// that lies between two others.
+inline Weight Rigid(int I, double Bone)
+{
+    Weight W;
+    W.Digit = W.Second = int8_t(I);
+    W.Root = float(Clamp(Bone + 1.));
+    W.Mid = float(Clamp(Bone));
+    W.Tip = float(Clamp(Bone - 1.));
+    W.Fold = float(FoldShare(I));
+    return W;
+}
 
 // Where a joint is in a pose. Four of them make a finger.
 inline std::array<Vec, 4> Chain(const Skeleton &S, const Bones &B, int I)
@@ -425,7 +433,9 @@ class Flesh
   public:
     enum class ECut { Skin, Glove, Mitt };
 
-    Flesh(const Skeleton &Of, ECut Kind, double Padding) : S(Of), Cut(Kind), Pad(Padding) {}
+    // Sleeve is how far the skin runs up the forearm, as a share of the hand.
+    // A short one goes into the skin of a bare arm.
+    Flesh(const Skeleton &Of, ECut Kind, double Padding, double Sleeve = .42) : S(Of), Cut(Kind), Pad(Padding), Sleeve(Sleeve) {}
 
     static double Blend(double A, double B, double K)
     {
@@ -492,11 +502,12 @@ class Flesh
                           .040 * L, .034 * L), .060 * L);
         // The skin between thumb and index finger.
         D = Blend(D, Cone(P, Mix(C, M, .62), Mix(Vec{0, .1 * L, .062 * L * W}, S.Joint[Index][0], .62) + Vec{-.012 * L, 0, 0}, .034 * L, .038 * L), .075 * L);
-        // The wrist is flatter than it is wide and narrower than the palm.
-        const double Flat = 1.42, Y = Clamp(P.Y, -.42 * L, .06 * L);
-        const double Half = L * Mix(.112, .118, Smooth(0., -.3 * L, P.Y));
-        const Vec Q{P.X * 1.06, P.Y, P.Z / (Flat * W)};
-        const double Stub = (Length({Q.X, P.Y - Y, Q.Z}) - Half) * .82;
+        // The wrist is a rounded bar, wider than it is thick, with the section of
+        // the forearms in Tools/company. A short sleeve sinks into that skin.
+        const double Y = Clamp(P.Y, -Sleeve * L, .05 * L), Up = Smooth(0., -.3 * L, P.Y);
+        const double Size = L * S.Of.Wrist * (1. + .05 * Up - .05 * Smooth(-.035 * L, -.10 * L, P.Y) * Smooth(.4, .1, Sleeve));
+        const double Round = .098 * Size, X = std::abs(P.X) - .1105 * Size + Round, Z = std::abs(P.Z) - .155 * Size + Round;
+        const double Stub = Length({std::max(X, 0.), P.Y - Y, std::max(Z, 0.)}) + std::min(std::max(X, Z), 0.) - Round;
         return Blend(D, Stub, .11 * L);
     }
 
@@ -529,7 +540,7 @@ class Flesh
         const double Far = Dot(P - C, S.Along[Thumb]) - Length(M - C);
         D = Blend(D, Finger(P, Thumb), L * Mix(.05, .006, Smooth(-.02 * L, .07 * L, Far)));
         D -= Pad;
-        if (Cut == ECut::Skin)
+        if (Cut != ECut::Mitt)
             D += Detail(P);
         return D;
     }
@@ -557,6 +568,7 @@ class Flesh
     double Detail(const Vec &P) const
     {
         const double L = S.Of.Long;
+        const bool Worn = Cut != ECut::Skin;
         double D = 0;
         for (int I = Index; I <= Little; ++I)
         {
@@ -571,11 +583,18 @@ class Flesh
                 D += .0050 * L * Smooth(0., .5 * R, -U) *
                      (Bell(Y, 0., .13 * R) + .7 * Bell(Y, Bone, .12 * R) + .8 * Bell(Y, -.60 * length(I, 0), .13 * R));
             const double Back = Dot(P - S.Joint[I][0], {0, 1, 0});
-            if (P.X > 0 && Back < .02 * L && Back > -.36 * L)
+            if (!Worn && P.X > 0 && Back < .02 * L && Back > -.36 * L)
             {
                 const double Line = P.Z - Mix(S.Joint[I][0].Z, S.Joint[I][0].Z * .42, Clamp(-Back / (.36 * L)));
                 D -= .0052 * L * Bell(Line, 0, .016 * L) * Smooth(.02 * L, -.05 * L, Back) * Smooth(-.36 * L, -.18 * L, Back);
             }
+        }
+        // Leather gathers above the wrist and across the ball of the thumb.
+        if (Worn)
+        {
+            const double Q = P.Y / L, Z = P.Z / L;
+            return D * 1.25 + .0030 * L * (Bell(Q, .035, .055) * std::sin(Q * 150. + 1.7 * std::sin(Z * 19.) + (P.X > 0 ? 0. : 2.)) +
+                                           .8 * Bell(Q, .27, .11) * Bell(Z, .13, .09) * std::sin(Q * 62. - Z * 78.));
         }
         if (P.X < 0 && P.Y > .05 * L && P.Y < .52 * L)
         {
@@ -595,11 +614,11 @@ class Flesh
 
     const Skeleton &S;
     const ECut Cut;
-    const double Pad;
+    const double Pad, Sleeve;
 };
 
 // Say which joints a point on the skin follows.
-inline Weight Bind(const Skeleton &S, const Vec &P, bool Mitt = false)
+inline Weight Bind(const Skeleton &S, const Vec &P, bool Mitt = false, bool Short = false)
 {
     const double L = S.Of.Long;
     Weight W;
@@ -652,7 +671,7 @@ inline Weight Bind(const Skeleton &S, const Vec &P, bool Mitt = false)
                                  Flesh::Cone(P, {0, .02 * L, .02 * L}, S.Joint[Index][0], .062 * L, .062 * L),
                                  Flesh::Cone(P, {0, .02 * L, 0}, S.Joint[Middle][0], .062 * L, .062 * L)});
     const double Ahead = Dot(Q, S.Along[Thumb]);
-    double T = Smooth(-.075 * L, .075 * L, Palm - Own) * Smooth(-.06 * L, .12 * L, Ahead);
+    double T = Smooth(-.09 * L, .09 * L, Palm - Own) * Smooth(-.09 * L, .15 * L, Ahead);
     const double Clear = Dot(P - M, S.Along[Thumb]);
     if (Own < .06 * L)
         T = std::max(T, Smooth(-.12 * L, .03 * L, Clear) * Smooth(.06 * L, .0, Own));
@@ -675,7 +694,8 @@ inline Weight Bind(const Skeleton &S, const Vec &P, bool Mitt = false)
             W.Mid = float(Past(Thumb, 1, .75, .75) * T);
         }
     }
-    W.Stub = float(Smooth(.05 * L, -.09 * L, P.Y));
+    // Bare skin has turned with the arm by the time it meets it.
+    W.Stub = float(Short ? Smooth(.15 * L, -.025 * L, P.Y) : Smooth(.03 * L, -.10 * L, P.Y));
     return W;
 }
 
@@ -767,7 +787,7 @@ inline Pose Close(const Flesh &F, double Radius)
     P.Cup = 4;
     const bool Mitt = F.Cut == Flesh::ECut::Mitt;
     const auto Touch = [&](int I, double Pose::Bend::*Joint, double Limit, int Bone) {
-        double Low = Bone ? 4. : 18., High = Limit;
+        double Low = Bone ? 4. : 6., High = Limit;
         for (int K = 0; K < 18; ++K)
         {
             const double Angle = (Low + High) * .5;
@@ -830,9 +850,6 @@ inline Pose Close(const Flesh &F, double Radius)
     Reach R{62, 62, -30, 30, 34};
     Settle(R, ThumbLow, ThumbHigh, 16., Cost);
     Aim(P, R);
-    // The wrist gives way until the palm lies on the shaft.
-    const double Rise = -Bar.At.X;
-    P.Back = std::asin(Clamp(Rise / std::hypot(Rise, S.Of.Seat * S.Of.Long), 0., .95)) * 180. / Pi;
     return P;
 }
 
@@ -923,6 +940,14 @@ struct Skin
 
     void Cast(const Flesh &F, double Cell)
     {
+        Cast(F, Cell, [](int Count, const auto &Job) {
+            for (int I = 0; I < Count; ++I)
+                Job(I);
+        });
+    }
+    // Each runs a job for every number below Count, on as many threads as it likes.
+    template <typename Each> void Cast(const Flesh &F, double Cell, Each Spread)
+    {
         const double L = F.S.Of.Long, Room = .02 * L + F.Pad + Cell * 2;
         // Around every bone, and a piece of the forearm.
         Vec Low{-.14 * L, -.30 * L, -.22 * L}, High{.13 * L, .1 * L, .22 * L};
@@ -941,7 +966,8 @@ struct Skin
         const auto At = [&](int I, int J, int K) { return (size_t(K) * Ny + J) * Nx + I; };
         const auto Place = [&](double I, double J, double K) { return Low + Vec{I, J, K} * Cell; };
         constexpr int B = 6;
-        for (int K0 = 0; K0 < Nz; K0 += B)
+        Spread((Nz + B - 1) / B, [&](int Slab) {
+            const int K0 = Slab * B;
             for (int J0 = 0; J0 < Ny; J0 += B)
                 for (int I0 = 0; I0 < Nx; I0 += B)
                 {
@@ -952,6 +978,7 @@ struct Skin
                             for (int I = I0; I < std::min(I0 + B, Nx); ++I)
                                 D[At(I, J, K)] = float(Skip ? Middle : F.At(Place(I, J, K)));
                 }
+        });
         std::vector<int> Cells(D.size(), -1);
         for (int K = 0; K + 1 < Nz; ++K)
             for (int J = 0; J + 1 < Ny; ++J)
@@ -975,13 +1002,16 @@ struct Skin
                             }
                     Vertex X;
                     X.P = Place(I, J, K) + Sum * (Cell / Count);
-                    X.N = F.Normal(X.P);
-                    // Settle on the true surface.
-                    X.P = X.P - X.N * Clamp(F.At(X.P), -.5 * Cell, .5 * Cell);
-                    X.W = Bind(F.S, X.P, F.Cut == Flesh::ECut::Mitt);
                     Cells[At(I, J, K)] = int(Points.size());
                     Points.push_back(X);
                 }
+        Spread(int(Points.size()), [&](int I) {
+            Vertex &X = Points[I];
+            X.N = F.Normal(X.P);
+            // Settle on the true surface.
+            X.P = X.P - X.N * Clamp(F.At(X.P), -.5 * Cell, .5 * Cell);
+            X.W = Bind(F.S, X.P, F.Cut == Flesh::ECut::Mitt, F.Sleeve < .2);
+        });
         for (int K = 1; K + 1 < Nz; ++K)
             for (int J = 1; J + 1 < Ny; ++J)
                 for (int I = 1; I + 1 < Nx; ++I)

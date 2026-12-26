@@ -1,7 +1,7 @@
 """The heroes of the overworld in the same two bodies as the mercenaries.
 
 rowan.py and aspen.py own the head, the hair, the neck, the skeleton and the measures of a
-hero. Shirt, trousers, shoes, forearms and hands are the sculptors' (physique). Three steps
+hero. Shirt, trousers, shoes and forearms are the sculptors' (physique). Three steps
 bring them here:
 
 1. They are cast in the guard a hero holds in play and not in the pose the skeleton rests
@@ -22,9 +22,9 @@ import numpy as np
 
 from .anatomy import FAR, NEAR, SIDE, Limb, Stance, Turned
 from .figure import Figure, Stuff
-from .forge import R, arr, norm, ramp
+from .forge import R, arr, egg, norm, ramp, smax, smin
 from .physique import body as physique
-from .physique.hands import Hand
+from .physique.hands import ASPEN, ROWAN, Hand, slab
 
 ARM = {NEAR: ('SwordArm', 'Forearm', 'Grip'), FAR: ('GuardArm', 'GuardForearm', 'GuardGrip')}
 LEG = {NEAR: ('RearThigh', 'RearCalf', 'RearFoot'), FAR: ('LeadThigh', 'LeadCalf', 'LeadFoot')}
@@ -134,7 +134,7 @@ class Shin(Limb):
 class Guard(Stance):
     """The guard of a hero with the limbs of the company. `to` keeps where the joints of the
     hero are in the same pose."""
-    def __init__(self, woman, joints, guard, yaw, palm, bars):
+    def __init__(self, woman, joints, guard, yaw, palm, heels):
         super().__init__(woman)
         base = {k: dict(getattr(self, k)) for k in ('shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle')}
         up = {'shoulder': self.chest, 'hip': self.hips}
@@ -158,7 +158,7 @@ class Guard(Stance):
             p = level['shoulder'][s]
             self.shoulder[s] = self.chest.at(s * abs(p[0]), p[1], p[2])
             self.elbow[s] = arr(*(self.shoulder[s] + norm(self.to[fore] - self.to[upper]) * far(base['shoulder'][s], base['elbow'][s])))
-            self.hold(s, bars[s], far(base['elbow'][s], base['wrist'][s]))
+            self.hold(s, heels[s], far(base['elbow'][s], base['wrist'][s]))
             thigh, calf, foot = LEG[s]
             p = level['hip'][s]
             a, b = norm(self.to[calf] - self.to[thigh]), norm(self.to[foot] - self.to[calf])
@@ -184,24 +184,19 @@ class Guard(Stance):
         a = norm(self.shoulder[s] - self.elbow[s])
         return a + arr(0, .15, .35)
 
-    def hold(self, s, bar, long):
-        """Find the wrist for a hand that is closed around the hero's grip, so that the forearm
-        points along the same line in both sizes."""
+    def hold(self, s, heel, long):
+        """Find the wrist of a hand that is closed around the hero's grip. `heel` leads there from
+        the grip: out of the back of the hand, along the fingers and to the thumb."""
         fore, grip = ARM[s][1:]
-        way = norm(self.to[grip] - self.to[fore])
-        off = -way * 9.
-        for _ in range(12):
-            wrist = self.to[grip] + off * self.palm
-            self.wrist[s] = arr(*(self.elbow[s] + norm(wrist - self.to[fore]) * long))
-            self.grip[s] = arr(*(self.wrist[s] - off))
-            self.fore[s] = Limb(self.elbow[s], self.wrist[s], self.thumb(s), s, self.girth)
-            self.upper[s] = Limb(self.shoulder[s], self.elbow[s], (0, 1, 0), s, self.girth)
-            hand = self.fist(None, s, bar)
-            off = off * .4 + (hand.o - self.grip[s]) * .6
-        # A strike turns the grip further than any wrist bends. PlaceArm in Meadow.cpp lets a bare
-        # fist slide around the handle, and turns the end of the forearm about the wrist of that
-        # fist. So this bone lies in the wrist. In the guard it follows the hand, as it does there.
-        self.to[TWIST[s]] = self.to[grip] + (self.wrist[s] - self.grip[s]) * self.palm
+        heel = np.array(heel, float) * (s, 1, 1)
+        # A strike turns the grip further than any wrist bends. PlaceArm in Meadow.cpp lets a fist
+        # slide around the handle until its wrist is on the side of the elbow, and so does this. It
+        # turns the end of the forearm about that wrist, so this bone lies in it.
+        bar = self.turn[grip][:, 2]
+        a, b = (v - (v @ bar) * bar for v in (self.turn[grip] @ heel, self.to[fore] - self.to[grip]))
+        self.turn[grip] = spin(bar * np.arctan2(np.cross(a, b) @ bar, a @ b)) @ self.turn[grip]
+        self.to[TWIST[s]] = self.to[grip] + self.turn[grip] @ heel
+        self.wrist[s] = arr(*(self.elbow[s] + norm(self.to[TWIST[s]] - self.to[fore]) * long))
         heel = self.to[TWIST[s]] - self.to[grip]
         self.at[TWIST[s]] = self.at[grip] + self.turn[grip].T @ heel
         self.turn[TWIST[s]] = between(heel, self.to[fore] - self.to[TWIST[s]]) @ self.turn[grip]
@@ -216,33 +211,52 @@ class Guard(Stance):
         u, f = norm(self.to[fore] - self.to[upper]).astype(float), e
         axis, bent = np.cross(f, u), np.arccos(np.clip(u @ f, -1, 1))
         self.swing = getattr(self, 'swing', {}) | {s: spin(axis / np.linalg.norm(axis) * min(0, np.radians(OPEN) - bent))}
-        self.fists = getattr(self, 'fists', {}) | {s: bar}
 
     def fold(self, s, v, bind):
         """Points of a bare arm in the guard."""
         E = self.elbow[s]
         return v + bind['Bicep' + SIDE[s]][:, None] * ((v - E) @ self.swing[s] + E - v)
 
-    def fist(self, m, s, bar=None, fine=1.):
-        """A hand around the bar that runs along the local Z of the grip."""
-        view = copy(self)
-        if bar is None:
-            bar, turn, E = self.fists[s], self.swing[s], self.elbow[s]
-            view.shoulder = self.shoulder | {s: arr(*(E + turn @ (self.shoulder[s] - E)))}
-            view.upper = self.upper | {s: Limb(view.shoulder[s], E, turn @ self.upper[s].y, s, self.girth)}
-        hand = Hand(m, view, s, 'grip', bar=self.turn[ARM[s][2]][:, 2], thick=bar / self.palm, fine=fine)
-        # Forearms were drawn hanging or held out. This one may point anywhere.
-        hand.arm = Limb(self.elbow[s], hand.o, self.thumb(s), s)
-        d = hand.frame[:, 0] @ hand.arm.frame
-        hand.roll = float(np.arctan2(d[1], d[0]))
-        return hand
+    def reach(self, m, s, fine=1.):
+        """The bare arm, with the elbow opened."""
+        view, turn, E = copy(self), self.swing[s], self.elbow[s]
+        view.shoulder = self.shoulder | {s: arr(*(E + turn @ (self.shoulder[s] - E)))}
+        view.upper = self.upper | {s: Limb(view.shoulder[s], E, turn @ self.upper[s].y, s, self.girth)}
+        # The frame of the hand: its back, the thumb and the fingers.
+        return Wrist(m, view, s, (self.turn[ARM[s][2]] * (s, 1, 1))[:, (0, 2, 1)], self.thumb(s), fine)
+
+
+class Wrist(Hand):
+    """A bare arm from inside the rolled sleeve to the wrist. Gloves.cpp puts the hand on it, whose
+    fingers move."""
+    def __init__(self, m, s, side, frame, thumb, fine):
+        self.m, self.s, self.side, self.pose, self.fine = m, s, side, 'arm', fine
+        self.kin, self.tag, self.digits = ASPEN if s.woman else ROWAN, SIDE[side], []
+        self.soft = 1 - self.kin['sinew']
+        self.o, self.frame = s.wrist[side], frame.astype(R)
+        # Forearms were drawn hanging or held out. This one may point anywhere, and it turns with the hand.
+        self.arm = Limb(s.elbow[side], self.o, thumb, side)
+        d = self.frame[:, 0] @ self.arm.frame
+        self.roll = float(np.arctan2(d[1], d[0]))
+
+    def skin(self, P):
+        a, (h, w), g, L = self.around(P), self.kin['wrist'], self.kin['girth'], self.arm.long
+        # Its last part is the plain bar that Hand.h begins with, so that no seam shows. The end of
+        # the ulna stands out just above.
+        plain = ramp(L - 7, L - 2, a[:, 2])
+        d = self.fore(P) * (1 - plain) + slab(a, w, h, h * .887) * plain
+        d = smin(d, egg(a, (h * (.55 - .15 * self.soft), -w * .58, L - 4.), (1.2 * g, 1.2 * g, 1.6 * g)), (.9 + .6 * self.soft) * g)
+        return smax(d, a[:, 2] - L, .4)
+
+    def finger(self, i):
+        return [self.o], None
 
 
 class Body:
-    """What a hero wears under the gear, and the bare forearms and hands."""
+    """What a hero wears under the gear, and the bare forearms."""
     def __init__(self, name, joints, measure, fine=1., budget=40000):
         self.name, self.size, self.woman = name, measure, name == 'Aspen'
-        self.s = s = Guard(self.woman, joints, measure['guard'], measure['yaw'], measure['palm'], measure['bars'])
+        self.s = s = Guard(self.woman, joints, measure['guard'], measure['yaw'], measure['palm'], measure['heels'])
         self.m = m = Figure(name)
         s.bones(m)
         b = physique(name, m, s, fine)
@@ -255,7 +269,7 @@ class Body:
             b.sleeve(side, shirt)
             b.trousers(side, trousers)
             b.shoe(side, leather)
-            self.hands[side] = s.fist(m, side, fine=fine)
+            self.hands[side] = s.reach(m, side, fine)
             self.hands[side].cast(skin)
         m.rich = {'hand': 1.3, 'sleeve': 1.8, 'shoe': .35, 'trousers': 1.1, 'laces': .8, 'shirt lace': .8, 'breast': .5}
         self.cast = sum(len(p[1]) for p in m.parts)
@@ -399,11 +413,11 @@ class Body:
             trunk = trunk + bind.get('LegNear', none) + bind.get('LegFar', none)
         share(trunk, self.trunk(v))
         for side, tag in SIDE.items():
-            (_, b, g), (h, k, f) = ARM[side], LEG[side]
+            b, (h, k, f) = ARM[side][1], LEG[side]
             wrist = s.to[TWIST[side]]
             rows = [('Bicep' + tag, lambda: self.bicep(v, side)),
                     ('Elbow' + tag, lambda: self.limb(v, s.fore[side], s.to[b], wrist, self.girths['Elbow', side])),
-                    ('Hand' + tag, lambda: s.to[g] + (v - s.grip[side]) * s.palm),
+                    ('Hand' + tag, lambda: wrist + (v - s.wrist[side]) * s.palm),
                     ('Leg' + tag + 'Shin', lambda: self.limb(v, s.shin[side], s.to[k], s.to[f], self.girths['Shin', side])),
                     ('Leg' + tag + 'Foot', lambda: self.tread(v, side))]
             if not self.loose:
@@ -448,15 +462,14 @@ class Body:
         put('Pelvis', trunk * pelvis), put('Spine', trunk * (1 - pelvis - ribs)), put('Chest', trunk * (ribs - blade))
         put('ClavicleR', trunk * blade * (x < 0)), put('ClavicleL', trunk * blade * (x >= 0))
         for side, tag in SIDE.items():
-            (upper, fore, grip), (thigh, calf, foot) = ARM[side], LEG[side]
+            (upper, fore, _), (thigh, calf, foot) = ARM[side], LEG[side]
             w = bind.get('Bicep' + tag, none)
             pull = .30 * ramp(lo, hi, z) * ramp(outer + 6, inner, np.abs(x))
             put('ClavicleR' if side == NEAR else 'ClavicleL', w * pull), put(upper, w * (1 - pull))
             w = bind.get('Elbow' + tag, none) + bind.get('Hand' + tag, none)
-            palm = ramp(*size['wrist'], self.hands[side].local(v)[:, 2]) if name.startswith('hand') else none
             t = np.clip((v - s.fore[side].a) @ s.fore[side].z / s.fore[side].long, 0, 1)
             twist = ramp(.15, .85, t)
-            put(grip, w * palm), put(TWIST[side], w * (1 - palm) * twist), put(fore, w * (1 - palm) * (1 - twist))
+            put(TWIST[side], w * twist), put(fore, w * (1 - twist))
             put(thigh, bind.get('Leg' + tag, none)), put(calf, bind.get('Leg' + tag + 'Shin', none))
             w = bind.get('Leg' + tag + 'Foot', none)
             toe = ramp(*size['toe'], p[:, 1] - s.to[foot][1])

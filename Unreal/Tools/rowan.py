@@ -571,12 +571,13 @@ FIGURE = dict(
     arm=((0.,12.), (.15,13.2), (.3,13.6), (.45,13.6), (.6,13.4), (.8,12.6), (.93,11.8)), middle=.8,
     thigh=((0.,15.6), (.09,17.3), (.26,17.5), (.556,15.9), (.815,13.9), (1.,12.8)),
     calf=((0.,12.6), (.12,12.2), (.33,13.9), (.55,12.6), (.84,9.8), (1.,8.6)),
-    fore=((0.,2.), (.3,2.), (.7,1.9), (1.,1.75)),
-    foot=(1.35,1.15,1.1), palm=1.7,
-    # The radius of the bar in the sword hand and in the other, which is closed on itself.
-    bars={-1: 3.9, 1: 2.6},
+    fore=((0.,1.82), (.35,1.72), (.75,1.55), (1.,1.487)),
+    foot=(1.35,1.15,1.1), palm=1.487,
+    # From the grip to the wrist: out of the back of the hand, along the fingers and to the thumb.
+    # Hand.h makes the hand around a shaft of 4.15, and of 2.4 on the left.
+    heels={-1: (6.73,-10.92,-2.72), 1: (4.60,-10.92,-2.72)},
     # Where the skin goes over from one bone to the next.
-    pelvis=(144.,123.), ribs=(140.,166.), collar=(161.,182.,18.,34.), wrist=(-5.,3.), toe=(13.,23.),
+    pelvis=(144.,123.), ribs=(140.,166.), collar=(161.,182.,18.,34.), toe=(13.,23.),
     # How the bones stand to each other most of the time in play, in the space of the gear.
     guard=dict(SwordArm=(.45,.40,0.), Forearm=(-.14,0.,-.44), Grip=(-.94,.06,-.17),
                GuardArm=(-.62,-.66,-.36), GuardForearm=(-.46,-.14,-.05), GuardGrip=(.36,-.06,-.54),
