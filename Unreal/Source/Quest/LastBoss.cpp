@@ -216,7 +216,9 @@ struct LastBoss final : Film
         {
             Out.Cut = 8;
             Out.Hero.Feet = V(0., 0., -4000.);
-            Cam = {V(-290., -138., 212. + 6. * Air), V(1375., -27., 334.), 21.};
+            // Stay with the adversary while waiting for the player.
+            Cam = {Place + V(-364. + 19. * sin(.27 * T), -321., 234. + 6. * Air),
+                   Place + V(-6., -33., 222.), 37., 0., 3.8};
         }
         else if (T < 2.6)
         {
@@ -443,7 +445,7 @@ struct LastBoss final : Film
         Out.Dark = T < 0. ? 0. : 1. - Ease(T, 0., .73);
         if (Origin)
         {
-            Pose(FMath::Max(0., T));
+            Pose(T);
             Threads(T, Out.Camera);
         }
     }
