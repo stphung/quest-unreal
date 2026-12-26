@@ -265,7 +265,7 @@ struct Ended final : Film
         return Rowan::Flow(T < Drive ? MakeConstArrayView(Fight) : T < Knee ? MakeConstArrayView(Brace) : T < Run ? MakeConstArrayView(Low) : T < Cut ? MakeConstArrayView(Charge) : T < Break ? MakeConstArrayView(Fall) : MakeConstArrayView(Last), T);
     }
     // The sword stands in the stone here, and holds up whoever holds it.
-    static constexpr double Planted = 122.;
+    double Planted() const { return 103. + 1.5 * Taller; }
     static FQuat Stuck() { return FRotator(-158., 0., 0.).Quaternion(); }
 
     // The whole body at this moment, without the head.
@@ -303,7 +303,7 @@ struct Ended final : Film
             const double Rises = Ease(T, 10.42, 11.02);
             Hero.Kneel = 1. - Rises;
             Hero.Give = 1. - Ease(T, 10.62, 10.95);
-            Hero.Hilt = V(-640. + 47. + 2. * sin(T * 2.7), 5., Planted);
+            Hero.Hilt = V(-640. + 47. + 2. * sin(T * 2.7), 5., Planted());
             Hero.Steel = Stuck();
             Hero.Breath = 3.4 * sin(T * 6.1) * (1. - Rises);
             // It sinks onto the sword, and then the head comes up.
@@ -336,7 +336,7 @@ struct Ended final : Film
             const double Rises = Ease(T, 22.35, 23.3);
             Hero.Kneel = 1. - Rises;
             Hero.Give = 1. - Ease(T, 22.7, 23.25);
-            Hero.Hilt = V(740. + 51., 5., Planted);
+            Hero.Hilt = V(740. + 51., 5., Planted());
             Hero.Steel = Stuck();
             // Out of breath, then one deep one, and the shoulders come down.
             const double Tired = 1. - .8 * Ease(T, Quiet, 23.8);
@@ -557,10 +557,10 @@ void Ended::Draft()
             const float High = float(FMath::Max(N.Z, 0.)), Low = float(exp(-High * 4.4)), Near = float(FMath::Max(0., N | Heart));
             const float U = float(A * 2.1), W = float(N.Z * 5.2);
             const float Warp = Broken(U * 1.3f + 3.f, W * 1.1f, 31, 4), Gas = Broken(U * 1.6f + 1.9f * Warp, W * 2.1f - 1.4f * Warp, 71, 6), Fine = Broken(U * 5.f + Warp * 3.f, W * 6.f, 91, 5);
-            Tone Sky = Highland::Mix(Daylight(0x120a30, .62f), Daylight(0x4a1f63, .9f), FMath::Clamp(Low * 1.5f, 0.f, 1.f));
-            Sky = Highland::Mix(Sky, Daylight(0xa5426f, .9f), Low * Low * (.45f + .55f * Near * Near));
+            Tone Sky = Highland::Mix(Daylight(0x120a30, .62f), Highland::Mix(Daylight(0x33306b, .8f), Daylight(0x4a1f63, .9f), Near), FMath::Clamp(Low * 1.5f, 0.f, 1.f));
+            Sky = Highland::Mix(Sky, Daylight(0xa5426f, .9f), Low * Low * (.12f + .88f * Near * Near));
             const float Lit = Highland::Smooth(.44f, .74f, Gas) * (.35f + .65f * Fine);
-            Sky = Sky + Daylight(0x74409a, .55f) * (Lit * (.35f + .8f * Low)) + Daylight(0xd9607f, .75f) * (Lit * Lit * Near * Near * 1.2f);
+            Sky = Sky + Highland::Mix(Daylight(0x4d5296, .5f), Daylight(0x74409a, .55f), Near) * (Lit * (.35f + .8f * Low)) + Daylight(0xd9607f, .75f) * (Lit * Lit * Near * Near * 1.2f);
             Sky = Sky * (1.f - .45f * Highland::Smooth(.52f, .3f, Gas) * (1.f - .6f * Low));
             Sky = Sky + Daylight(0xffb07a, 1.f) * (.55f * FMath::Pow(Near, 26.f) + .16f * FMath::Pow(Near, 5.f));
             Sky = Sky * float(.74 - .34 * FMath::SmoothStep(.1, .7, N.Z));
@@ -936,7 +936,7 @@ void Ended::Play(double T, Shot &Out)
     {
         Out.Cut = 9;
         const double S = Ease(T, Quiet, Beyond + .5), Rises = Ease(T, 22.4, 23.4);
-        Cam.Eye = V(740. + 360. - 50. * S, -185. + 30. * S, 118. + 50. * Rises + Taller);
+        Cam.Eye = V(740. + 350. - 50. * S, -215. + 45. * S, 142. + 30. * Rises + Taller);
         Cam.Target = V(740. + 2., 4., 138. + 48. * Rises + Taller);
         Cam.View = 44.;
         Cam.Stop = 3.4;
@@ -1132,7 +1132,21 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
             const V P = From + V(cos(A) * S * Age, sin(A) * S * Age, S * Steep * Age - 490. * Age * Age);
             if ((P.Z < -30. && P.Size2D() < Radius) || (P - Eye).Size() < 420.)
                 continue;
-            Rubble.Block(P, V(W, W * .8, W * .6), Finish(0x5a5365).Shade(One.FRandRange(.6f, 1.1f)), FRotator(Spin * Age, Spin * .7 * Age, 0.));
+            // A splinter: five uneven corners between two points.
+            const FQuat Tumbles = FRotator(Spin * Age, Spin * .7 * Age, 40. * I).Quaternion();
+            const Finish Grey = Finish(0x5a5365).Shade(One.FRandRange(.6f, 1.1f));
+            V Corner[5];
+            for (int K = 0; K < 5; ++K)
+            {
+                const double R = W * One.FRandRange(.6f, 1.15f);
+                Corner[K] = P + Tumbles.RotateVector(V(R * cos(Tau * K / 5.), R * sin(Tau * K / 5.), W * One.FRandRange(-.3f, .3f)));
+            }
+            const V Top = P + Tumbles.RotateVector(V(.2 * W, -.1 * W, .75 * W)), Low = P - Tumbles.RotateVector(V(.1 * W, .2 * W, .6 * W));
+            for (int K = 0; K < 5; ++K)
+            {
+                const V Here = Corner[K], To = Corner[(K + 1) % 5];
+                Rubble.Tri(Here, To, Top, Grey, Here + To + Top - 3. * P), Rubble.Tri(Here, To, Low, Grey, Here + To + Low - 3. * P);
+            }
         }
     };
     const FLinearColor Grit(.17f, .15f, .2f);
@@ -1142,7 +1156,7 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
         for (int S : {-1, 1})
             Dust(V(840., S * 270., 10.), 5.36, 420., 260., 26, 1.5, Grit), Throw(V(850., S * 270., 10.), 5.36, 26, 760., 17.);
         Dust(V(830., 230., 10.), 13.46, 460., 300., 34, 1.4, Grit), Throw(V(830., 220., 10.), 13.46, 40, 820., 17.);
-        Dust(V(860., 0., 4.), Stab, 330., 130., 26, 1.2, Grit), Throw(V(890., 0., 4.), Stab, 20, 520., 14.);
+        Dust(V(860., 0., 4.), Stab, 330., 130., 26, 1.2, Grit), Throw(V(890., 0., 4.), Stab, 34, 560., 10.);
         // The small storm comes apart.
         if (T < Rise + .3)
             for (int I = 0; I < 60; ++I)
