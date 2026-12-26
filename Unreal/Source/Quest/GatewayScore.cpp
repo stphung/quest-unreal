@@ -80,13 +80,24 @@ void GatewayScore(TArray<int16> &Samples, double End, double Touch, const TArray
     Chord(20., 25.11, {26., 38., 45., 52., 57.}, .74);
     Chord(23.7, 28.71, {35., 42., 50., 54., 61., 66.}, 1.);
     Chord(27.3, 32.5, {31., 43., 50., 59., 64., 69.}, 1.16);
-    Chord(31.21, End - .05, {26., 38., 45., 52., 57., 62., 66., 73.}, 1.28);
+    Chord(31.21, 37.26, {26., 38., 45., 52., 57., 62., 66., 73.}, 1.28);
     for (auto [At, Until, Note] : {TTuple<double, double, double>{24.28, 26.37, 50.}, {26.25, 27.6, 57.},
                                    {27.57, 30.25, 59.}, {30.12, 31.5, 55.}, {31.4, 35.79, 54.}})
         S.Horn(Note, {At, Until, .15, .19, .37, .75, .63});
     S.Bell(78., 32.36, .091, -.2, 4.);
     S.Harp(81., 34.1, .096, .26);
     S.Harp(86., 34.93, .074, -.28);
+    // Let the brass and the last tooth of the ratchet fall silent.
+    // One course of the harp answers the first touch, an octave lower.
+    // The last two seconds belong to the stone hall.
+    S.Strings(38., {35.7, 39.16, .095, -.18, .91, 2.1}, .26);
+    S.Strings(57., {35.86, 39.24, .061, .26, .75, 2.26}, .38);
+    S.Harp(62., 36.41, .095, -.26);
+    S.Harp(74., 36.49, .054, -.18);
+    S.Bell(74., 36.49, .028, .24, 2.1);
+    S.Wind(34.3, End, 136., 542., [End](double T) {
+        return .027 * Swell(T, 34.3, 36.61, 38.9, End);
+    }, .06, .69, 231);
     S.Finish(Samples);
 }
 } // namespace Cinema

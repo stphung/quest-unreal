@@ -11,7 +11,7 @@ void GatewayScore(TArray<int16> &Samples, double End, double Touch, const TArray
 
 namespace
 {
-constexpr double Gate = 3.15, Hall = 6.6, TouchAt = 17.1, End = 37.;
+constexpr double Gate = 3.15, Hall = 6.6, TouchAt = 17.1, End = 41.2;
 constexpr double Cycle = UE_DOUBLE_PI * 2.;
 const V East(1., 0., 0.), AcrossHall(0., 1., 0.), High(0., 0., 1.);
 using Paint = Set::EPaint;
@@ -39,7 +39,7 @@ struct LastCore
             const V Radial(cos(A), sin(A), 0.);
             Chain(Chains, Radial * 110. + High * 403., Radial * 2170. + High * 1800., 152., 41., Iron);
         }
-        // A broken shell, the pulse showing through the long cracks.
+        // A broken shell of basalt, the pulse showing through the long cracks.
         Coal.Patch(99, 51, [&](int I, int J) -> Mesh::PatchSample {
             double A = Cycle * I / 98., B = .5 * Cycle * (J / 50. - .5);
             V N(cos(A) * cos(B), sin(A) * cos(B), sin(B));
@@ -157,7 +157,7 @@ struct Discovery final : Film
     UProceduralMeshComponent *Vault{}, *Links{}, *Dust{};
     double Length() const override { return End; }
     const TCHAR *Title() const override { return TEXT("The Loom of Worlds"); }
-    double TitleAt() const override { return 33.8; }
+    double TitleAt() const override { return 34.62; }
     TConstArrayView<Caption> Captions() const override { return {}; }
     void Cast(const Role &Who) override { Fit = Measure(Who.Now.Body); }
 
@@ -262,9 +262,17 @@ struct Discovery final : Film
                            {21.58, 44.}, {23., 14.}, {25., -39.}, {27.53, -42.}, {29.7, 25.}, {31., -12.}, {32.9, 29.}, {36., 4.}});
         A.Nod = Track(T, {{6.6, -8.}, {9.8, -25.}, {11.7, 9.}, {14.5, -4.}, {17., 11.}, {18.1, -9.}, {18.7, 13.},
                           {20.68, -26.}, {22.2, -18.}, {25.2, -23.}, {28.1, -10.}, {31.26, -26.}, {32.7, -13.}, {36., -26.}});
+        // The eye returns from the far wheel to the first spindle. Let
+        // the breath out as the camera comes to rest over the aisle.
+        const double Rest = Swell(T, 35.2, 37.28, 37.48, 40.16);
+        A.Look -= 19. * Rest;
+        A.Nod += 12. * Rest;
+        A.Shrug -= 2.8 * Ease(T, 36.34, 39.1);
+        A.Sway.Y += 5. * Ease(T, 35.57, 38.98);
+        A.Breath += .79 * Rest;
         A.Tip = 4. * sin(T * 1.7) + 9. * Shy - 6. * Blow;
         A.Eyes = FVector2D(A.Look * .021, -.029 * A.Nod);
-        for (double Blink : {10.5, 14.16, 17.75, 18.63, 24.14, 31.58, 35.07})
+        for (double Blink : {10.5, 14.16, 17.75, 18.63, 24.14, 31.58, 35.07, 38.46})
             A.Lids += Swell(T, Blink, Blink + .084, Blink + .121, Blink + .23);
         A.Reach = Reach;
         A.Palm = Contact() + V(-2. - 14. * Shy - 33. * Blow, 4. + 7. * Shy, 1. - 10. * Shy + 12. * Blow);
@@ -331,7 +339,7 @@ struct Discovery final : Film
         else
         {
             Out.Cut = 11;
-            double A = Ease(T, 32.21, 38.);
+            double A = Ease(T, 32.04, 39.28);
             Out.Camera = {V(-998. - 791. * A, -234. + 534. * A, 72. + 323. * A + 9. * sin(T * .31)),
                           V(451., 141., 363.), 67., 0., 8.};
         }
