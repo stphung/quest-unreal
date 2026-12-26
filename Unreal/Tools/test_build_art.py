@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -361,6 +362,20 @@ class SourceTests(unittest.TestCase):
         for hero in ("rowan.py", "aspen.py"):
             self.assertFalse(shared & set(names(hero)), hero)
 
+    def test_blender_and_unreal_agree_on_grain(self):
+        from bestiary import FINISH
+        header = (art.ROOT / "Source/Quest/Grain.h").read_text()
+        roles = header.split("enum class Grain")[1].split("{")[1].split("Count,")[0]
+        order = re.findall(r"\w+", roles)
+        profiles = re.findall(r"case Grain::(\w+):\s+return \{(\d+), ([.\d]+)f?, ([.\d]+)f?\};", header)
+        from material_study import PAGES
+        board = (art.ROOT / "Source/Quest/Debug.cpp").read_text().split("const Finish Dyes[] = {")[1].split("};")[0]
+        self.assertEqual(re.findall(r"Grain::(\w+)", board), [name for page in PAGES for name in page])
+        self.assertCountEqual([name for page in PAGES for name in page], order)
+        self.assertEqual(list(FINISH), order)
+        self.assertEqual(FINISH, {name: (order.index(name), int(cm), float(rough), float(metal))
+                                  for name, cm, rough, metal in profiles})
+
     def check_grain(self, data):
         header = struct.unpack_from("<37I", data)
         self.assertEqual(data[:4], b"DDS ")
@@ -369,7 +384,8 @@ class SourceTests(unittest.TestCase):
         height, width, layers = header[3], header[4], header[35]
         self.assertEqual(width, height)
         self.assertGreaterEqual(width, 512)
-        self.assertGreaterEqual(layers, 18)
+        from bestiary import FINISH
+        self.assertEqual(layers, 2 * len(FINISH))
         self.assertEqual(layers % 2, 0)
         stride = width * height * 4
         self.assertEqual(len(data), 148 + stride * layers)

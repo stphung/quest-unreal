@@ -12,11 +12,11 @@ namespace
 {
 // Broad surfaces share Rowan's road-worn palette. Rarity is carried by
 // small cabochons and inlays, leaving the silhouette to describe the item.
-const Finish Ink(Grain::Linen, 0x181723), Wool(Grain::Linen, 0x394e65), Leather(Grain::Leather, 0x7f4028), Rawhide(Grain::Leather, 0xbe7f48),
-    Hide(Grain::Leather, 0x4b251d), Flax(Grain::Linen, 0xcdad79), Coat(Grain::Linen, 0x263e59), Wine(Grain::Linen, 0xbf202a), Under(Grain::Linen, 0x541928),
-    Steel(Grain::Steel, 0x7191ac), BlueSteel(Grain::Steel, 0x263c5a, .35f), Silver(Grain::Steel, 0xc3dce7),
-    Bronze(Grain::Gold, 0xad7037, .34f), Gilt(Grain::Gold, 0xe2a046), Teal(Grain::Steel, 0x35757b, .35f),
-    Midnight(Grain::Steel, 0x1b2543, .35f), Frost(Grain::Steel, 0xd1e3ec), Storm(0x48deee, .33, .22, 1.28);
+const Finish Ink(Grain::Linen, 0x181723), Wool(Grain::Wool, 0x394e65), Leather(Grain::Leather, 0x7f4028), Rawhide(Grain::Rawhide, 0xbe7f48),
+    Hide(Grain::Rawhide, 0x4b251d), Flax(Grain::Linen, 0xcdad79), Coat(Grain::Wool, 0x263e59), Wine(Grain::Velvet, 0xbf202a), Under(Grain::Velvet, 0x541928),
+    Steel(Grain::Steel, 0x95b5c9), BlueSteel(Grain::WornSteel, 0x385572), Silver(Grain::Steel, 0xc3dce7),
+    Bronze(Grain::Bronze, 0xad7037), Gilt(Grain::Gold, 0xe2a046), Teal(Grain::Steel, 0x35757b, .35f),
+    Midnight(Grain::Iron, 0x1b2543), Frost(Grain::Steel, 0xd1e3ec), Storm(Grain::Rune, 0x48deee, .27, 0, 1.28);
 const V Up(0, 0, 1), Front(-1, 0, 0), Forward(0, 1, 0);
 
 bool Masterwork(const Piece &Part)
@@ -40,13 +40,13 @@ Finish Binding(const Piece &Part)
 Finish Stone(const Piece &Part)
 {
     if (Part.Rarity == TEXT("Magic"))
-        return Finish(0x459cc9, .39, .26, .45);
+        return Finish(Grain::Crystal, 0x459cc9, .21f, 0, .45);
     if (Part.Rarity == TEXT("Rare"))
-        return Finish(0xf2b442, .39, .33, .3);
+        return Finish(Grain::Crystal, 0xf2b442, .21f, 0, .3);
     if (Part.Rarity == TEXT("Epic"))
-        return Finish(0xb47cd7, .41, .32, .38);
+        return Finish(Grain::Crystal, 0xb47cd7, .21f, 0, .38);
     if (Part.Rarity == TEXT("Legendary"))
-        return Finish(0xdb4c22, .42, .33, .42);
+        return Finish(Grain::Crystal, 0xdb4c22, .21f, 0, .42);
     return Part.Rarity == TEXT("God") ? Storm : Steel;
 }
 
@@ -688,7 +688,7 @@ void MailFall(Mesh &M, V P, int Columns, int Rows, double R, double Drape, Finis
             M.Quad(Surface(U, A), Surface(W, A), Surface(W, B), Surface(U, B), Dye, Front);
         };
         Strip(-Height - 1.8, -Height, Edge.Shade(.66));
-        Strip(-Height, Height, Midnight.Shade(.61));
+        Strip(-Height, Height, Midnight.As(Grain::Mail).Shade(.61));
     }
     for (int J = 0; J < Rows; ++J)
     {
@@ -987,7 +987,7 @@ void Circlet(Mesh &M, const Piece &Helmet)
         const double D = 1.11 * sin(T * UE_DOUBLE_PI) + .42 * sin(3 * T * UE_DOUBLE_PI);
         return RingPoint(A, 17.67 + D, 19.39 + D, 13.68, 221.44 + 6.91 * T + Wave);
     };
-    Drape(M, 80, 14, BandPoint, [&](double A, double T) {
+    Drape(M, 128, 14, BandPoint, [&](double A, double T) {
         return T < .12 || T > .88 ? Edge : T < .21 || T > .8 ? Bronze.Shade(.36) :
                Fillet.Shade(.84 + .41 * T + .18 * cos(8 * A));
     });
@@ -1125,7 +1125,7 @@ void Head(Mesh &M, const Piece &Helmet)
         return;
     }
     const Finish Edge = Binding(Helmet);
-    const Finish Dye = Cap ? Leather : Mail ? BlueSteel : Steel;
+    const Finish Dye = Cap ? Leather : Mail ? BlueSteel.As(Grain::Mail) : Steel;
     const Finish Lining = Cap ? Hide : Midnight;
     // One rising arch per panel, from the brow to a small gathering
     // beneath the button. Shape and colour share the very same flutes.
@@ -1361,9 +1361,9 @@ namespace Forge
 {
 // These finishes stay cool in daylight. A dark step beneath the lip lets
 // the cutting edge read against pale sky as well as a crypt wall.
-const Finish Temper(Grain::Steel, 0x435e7b, .35f), Flat(Grain::Steel, 0x88aac5),
-    Polish(Grain::Steel, 0xc0d9e3), Oxide(Grain::Steel, 0x182842, .35f),
-    Brass(Grain::Gold, 0xba793a, .34f), Saddle(Grain::Leather, 0x723421);
+const Finish Temper(Grain::WornSteel, 0x577998), Flat(Grain::Steel, 0x88aac5),
+    Polish(Grain::Steel, 0xc0d9e3), Oxide(Grain::Iron, 0x182842),
+    Brass(Grain::Bronze, 0xba793a), Saddle(Grain::Leather, 0x723421);
 
 struct Course
 {
@@ -1907,7 +1907,7 @@ void Blade(Mesh &M, const Piece &Weapon)
 void Scales(Mesh &M, V P, bool Shoulder, Finish Lip)
 {
     const double H = Shoulder ? 10.1 : 8.85;
-    const Finish Glaze(Grain::Steel, 0x48948b, .34f), Turn(Grain::Steel, 0x91c0ac, .31f);
+    const Finish Glaze(Grain::Bronze, 0x48948b), Turn(Grain::Bronze, 0x91c0ac);
     for (int J = 0; J < 3; ++J)
     {
         const double W = Shoulder ? H : J == 1 ? 7.32 : 7.56 + J * 1.1;
@@ -2847,7 +2847,7 @@ void Collar(Mesh &Chest, const Outfit &Gear)
                 {{0, 6, 189.5}, 25.1, 19.1},
                 {{0, 6, 193.8}, 16.4, 13.2},
                 {{0, 6, 194.9}, 14.2, 11.8}}, Under.Shade(.81), 17);
-    Harness::Scarf(Chest, Wine, Under, Gear.Armor.Worn());
+    Harness::Scarf(Chest, Wine.As(Grain::Linen), Under.As(Grain::Linen), Gear.Armor.Worn());
     const Piece &Amulet = Gear.Amulet;
     const V Clip(-24.58, 29.23, 184.36);
     const Finish Edge = Amulet.Worn() ? Binding(Amulet) : Bronze;

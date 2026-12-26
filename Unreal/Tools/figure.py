@@ -10,6 +10,8 @@ from random import Random
 
 from mathutils import Vector as V, noise
 
+from bestiary import FINISH
+
 
 def clamp(x):
     return min(max(x, 0.), 1.)
@@ -75,6 +77,17 @@ FINISHES = [(.89, 0, .05, .13, .65), (.62, 0, .075, .20, .06),
             (.94, 0, .03, .12, .64), (.64, 0, .07, .18, .10),
             (.52, 0, .13, .16, .01), (.40, .45, .10, .40, .12),
             (.62, 0, .05, .22, .03)]
+# A sampled patch has one finish. Keep the authored specular level
+# and alpha on locks, lashes and wet eyes.
+DYE_ALPHA = [1.] * len(FINISHES)
+for _part, _role in ((CLOTH, "Wool"), (SKIN, "Skin"), (LIP, "Skin"), (SCAR, "Skin"),
+                     (HIDE, "Leather"), (SEAM, "Linen"), (GILT, "Gold")):
+    _layer, _width, _rough, _metal = FINISH[_role]
+    _old = FINISHES[_part]
+    DYE_ALPHA[_part] = _layer / 255.
+    FINISHES[_part] = (_rough if _part in (HIDE, GILT) else _old[0], _metal,
+                       0. if _part == GILT else _old[2], -_width, _old[4])
+
 TORSO, ARM_R, ARM_L, HAND_R, HAND_L, HEAD, NECK = range(7)
 ELBOW_R, ELBOW_L, REAR, LEAD, SHOE_R, SHOE_L, TAIL = range(7, 14)
 # Hair down the back follows its own bones. A lock on the chest rides both.
@@ -101,7 +114,7 @@ class Sculpt:
                 if lean:
                     self.leans[len(self.vertices)] = lean[0]
                 self.vertices.append(point)
-                self.dyes.extend((*tint, 1.))
+                self.dyes.extend((*tint, DYE_ALPHA[finish]))
                 self.regions.append(region)
                 self.finishes.append(finish)
                 self.locks.append(int(hair))

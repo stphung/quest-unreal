@@ -6,9 +6,9 @@ namespace
 {
 const V Up(0, 0, 1), Out(-1, 0, 0), Ahead(0, 1, 0);
 constexpr double Pi = UE_DOUBLE_PI, Turn = 2. * Pi;
-const Finish Black(Grain::Steel, 0x172236, .43f), Blued(Grain::Steel, 0x304766, .32f),
-    Bright(Grain::Steel, 0xb7d0dc), Brass(Grain::Gold, 0xc48b49, .31f),
-    Hide(Grain::Leather, 0x522b20), Thread(Grain::Linen, 0xd4ab74), Quilt(Grain::Linen, 0x323a4b);
+const Finish Black(Grain::Iron, 0x172236), Blued(Grain::WornSteel, 0x385572),
+    Bright(Grain::Steel, 0xb7d0dc), Brass(Grain::Bronze, 0xc48b49),
+    Hide(Grain::Rawhide, 0x522b20), Thread(Grain::Linen, 0xd4ab74), Quilt(Grain::Wool, 0x323a4b);
 
 int Grade(const Piece &Part)
 {
@@ -487,7 +487,7 @@ void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
         return V(-(X + H) * sin(A), 2.3 + 3.6 * Rise + (Y + H) * cos(A),
                  138.3 + 52.2 * T - (1.7 * cos(A) + 1.8 * cos(2. * A)) * sin(Pi * T));
     };
-    const Finish Backing = Mail ? Blued.Shade(.51) : Scale ? Field.Shade(.39) : Field;
+    const Finish Backing = Mail ? Blued.As(Grain::Mail).Shade(.48) : Scale ? Field.Shade(.39) : Field;
     auto QuiltAt = [&](double A, double T) {
         if (Mail || Scale)
             return At(A, T, 0.);

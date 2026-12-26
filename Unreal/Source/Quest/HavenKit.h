@@ -19,9 +19,9 @@ namespace Hue
 {
 inline const Finish Plaster(Grain::Stone, 0xe0c69a), Stone(Grain::Stone, 0x978c80), Bluestone(Grain::Stone, 0x747a88), Basalt(Grain::Stone, 0x3d3c52),
     Grout(Grain::Stone, 0x3c3638), Oak(Grain::Wood, 0x6a4128), Timber(Grain::Wood, 0x8c5a34), Pale(Grain::Wood, 0xb98a54), Straw(0xd9ac56, .95),
-    Gold(Grain::Gold, 0xd99a3c), Copper(Grain::Gold, 0x9a5636), Iron(Grain::Steel, 0x343646), Steel(Grain::Steel, 0x8496a6),
+    Gold(Grain::Gold, 0xd99a3c), Copper(Grain::Bronze, 0x9a5636), Iron(Grain::Iron, 0x343646), Steel(Grain::Steel, 0x8496a6),
     Crimson(Grain::Linen, 0xa8382f), Azure(Grain::Linen, 0x3f6d8e), Teal(Grain::Linen, 0x3b8172), Violet(Grain::Linen, 0x62488c), Cream(Grain::Linen, 0xf0deb4),
-    Leafage(0x5d8a3a, .92, 0, .06), Pinewood(0x1d5044, .92), Soil(0x4a3427, .96), Rope(Grain::Linen, 0xb79660);
+    Leafage(0x5d8a3a, .92, 0, .06), Pinewood(0x1d5044, .92), Soil(Grain::Soil, 0x4a3427, .96), Rope(Grain::Linen, 0xb79660);
 } // namespace Hue
 
 // Repeatable chance from 0 to 1, and an even spread around zero.
@@ -215,6 +215,7 @@ void Block(Mesh &M, const Map &At, double West, double Right, double Low, double
     const V N = (T ^ R).GetSafeNormal(), X = R.GetSafeNormal(), Y = T.GetSafeNormal();
     const double RealA = A * R.Size(), RealB = B * T.Size(), Least = FMath::Min(RealA, RealB);
     // The corners in turn: along the top, down the right, back and up.
+    const int32 FirstBoard = M.FirstVertex();
     constexpr double SX[] = {-1, 1, 1, 1, 1, -1, -1, -1}, SY[] = {1, 1, 1, -1, -1, -1, -1, 1};
     constexpr bool Along[] = {true, true, false, false, true, true, false, false};
     M.Patch(9, 3, [&](int I, int J) -> Mesh::PatchSample {
@@ -230,6 +231,8 @@ void Block(Mesh &M, const Map &At, double West, double Right, double Low, double
         const double Sun = .72 * Edge.Z + .2 * Edge.Y;
         return {P, (N * (J ? 1. : .42) + Edge * (J ? .42 : 1.)).GetSafeNormal(), Dye.Shade(J ? 1.03 + .24 * Sun : .4 + .1 * Sun)};
     });
+    if (Dye.Kind == Grain::Wood)
+        M.AlongTimber(FirstBoard, RealA > RealB ? X : Y);
 }
 
 // Rough courses of stone between two heights. Nothing is laid in the gaps.
@@ -283,7 +286,7 @@ void Boards(Mesh &M, const Map &At, double West, double Right, double Low, doubl
     for (int I = 0; I < Total; ++I)
     {
         const double A = I / double(Total), B = (I + 1.) / Total, Mark = Key + I * 2.17, Slack = .16;
-        const Finish Wood = Tint(Dye, Mark, .2);
+        const Finish Wood = Tint(Dye.As(Grain::Wood), Mark, .2);
         if (Standing)
             Block(M, At, FMath::Lerp(West, Right, A) + Slack, FMath::Lerp(West, Right, B) - Slack, Low + FMath::Max(0., Vary(Mark, .5)),
                   High + Vary(Mark + 1., .4), Thick * (.8 + .4 * Chance(Mark)), Wood, Mark, .16, Lift);
@@ -318,7 +321,7 @@ void Tiles(Mesh &M, const Map &At, Ends Reach, Size Wide, Tiling How, Finish Dye
                 continue;
             const double Slip = Vary(Mark, .14 * Step), High = FMath::Min(1., Low + Step * 1.32);
             const double Tilt = Vary(Mark + .4, How.Loose), Raise = How.Thick * (.85 + .5 * Chance(Mark + .2));
-            Finish Slate = Tint(Dye, Mark, .24).Shade(.88 + .2 * Low);
+            Finish Slate = Tint(Dye.As(Grain::Stone), Mark, .24).Shade(.88 + .2 * Low);
             if (Chance(Mark + 7.) < How.Moss * (1.2 - Low))
                 Slate = Terra::Blend(Slate, Hue::Leafage, .55);
             const V N = (At(B, Low + Step * .5, 0.) - At(A, Low + Step * .5, 0.)).GetSafeNormal();

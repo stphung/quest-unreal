@@ -135,7 +135,7 @@ void Dummy(Mesh &M, V P)
 void Crystal(Mesh &M, V P, V Axis, double Tall, double Wide, Finish Dye);
 void Skull(Mesh &M, const Side &F, double S)
 {
-    const Finish Bone(0xe8dcc0, .8), Dark(0x2a1f28, .95);
+    const Finish Bone(Meadow::Grain::Bone, 0xe8dcc0), Dark(0x2a1f28, .95);
     M.Oval(F(0., .34 * S, 0.), V(.62, .6, .52) * S, Bone, 12, true);
     Lathe(M, F(0., .16 * S, .28 * S), F.Out - F.Rise * .95, {{.46 * S, 0., Bone}, {.36 * S, .5 * S, Bone.Shade(1.05)}, {.25 * S, 1. * S, Bone.Shade(1.1)}, {.27 * S, 1.3 * S, Bone.Shade(1.15)}, {.14 * S, 1.52 * S, Bone}, {0., 1.54 * S, Bone.Shade(.8)}}, 11);
     Crystal(M, F(0., .62 * S, .46 * S), F.Out + F.Rise * .4, .3 * S, .13 * S, Finish(0x6fe0ff, .3, 0., 1.2));
@@ -202,7 +202,7 @@ void Brazier(Mesh &M, V P, double Tall, double Size)
 }
 void Book(Mesh &M, const Side &F, double S, Finish Cover)
 {
-    const Finish Page(0xf6e6bd, .9, 0., .22), Ink(0x5b3b2c, .95);
+    const Finish Page(Meadow::Grain::Linen, 0xf6e6bd), Ink(0x5b3b2c, .95);
     for (int H : {-1, 1})
     {
         auto Leaf = [&](double U, double T, double D) { return F(H * U * S, (T - .5) * 1.35 * S, (.34 * sin(FMath::Pow(U, .6) * UE_DOUBLE_PI * .92) * .62 + D) * S); };
@@ -736,7 +736,7 @@ void AlchemyLab(Mesh &M, const Side &F, const Look &How)
     for (int S : {-1, 1})
         for (int E : {-1, 1})
             Timber(M, Bench(S * 14., 0., E * 4.4), Bench(S * 14., 9., E * 4.4), Bench.Over, 1.2, 1.2, Hue::Oak, S + E * 2.);
-    const Finish Green(0x2fe08a, .3, 0., 1.05), Amber(0xff8a2a, .3, 0., 1.1), Purple(0xa050f0, .3, 0., 1.15);
+    const Finish Green(0x2fe08a, .3, 0., 1.05), Amber(Meadow::Grain::Crystal, 0xff8a2a, -1, -1, 1.1), Purple(0xa050f0, .3, 0., 1.15);
     Flask(M, Bench(-10.5, 10.6, 0.), 5.1, Green);
     Flask(M, Bench(1.5, 10.6, .5), 5.8, Purple);
     Flask(M, Bench(12.2, 10.6, 0.), 4.3, Amber);
@@ -916,7 +916,7 @@ void Garden(Mesh &M, const Side &F, const Look &How)
 {
     // The old tree holds the whole garden.
     const V Root = F(4., 0., -13.);
-    const Finish Bark(0x6d4c36, .92);
+    const Finish Bark(Meadow::Grain::Bark, 0x6d4c36);
     Terra::Limb(M, Root - Z * 2., Root + V(3., -6., 26.), Root + V(-1., 2., 52.), 9.5, 5.4, Bark);
     for (int I = 0; I < 7; ++I)
     {
@@ -1234,7 +1234,7 @@ void FishingDock(Mesh &M, const Side &F, const Look &How)
     for (double U : {-7., 6.})
         Timber(M, Boat(U, 4.4, -6.), Boat(U, 4.4, 6.), Z, .5, 1.6, Hue::Pale, U);
     Pole(M, Boat(1., 0., 0.), Boat(1., 45., 0.), 1.2, .8, Hue::Oak, 8);
-    const Finish Canvas(0xf2e2bc, .95, 0., .08);
+    const Finish Canvas(Meadow::Grain::Linen, 0xf2e2bc);
     auto Sail = [&](double U, double T) { return Boat(2.2 + (1. - T) * U * 17., 9. + 33. * T + 2. * U * (1. - T), 3.8 * sin(U * UE_DOUBLE_PI * .8) * (1. - T)); };
     for (int H : {-1, 1})
         M.Patch(8, 10, [&](int I, int J) -> Mesh::PatchSample {
@@ -1354,7 +1354,7 @@ void Workshop(Mesh &M, const Side &F, const Look &How)
 
 void Vault(Mesh &M, const Side &F, const Look &How)
 {
-    const Finish Rock(0x7d8494, .82);
+    const Finish Rock(Meadow::Grain::Rock, 0x7d8494);
     const Side Seat = F.At(0., 0., -14.);
     const double Half = 27., Deep_ = 21., Tall = 47.;
     for (int I = 0; I < 4; ++I)
@@ -1421,7 +1421,7 @@ void Vault(Mesh &M, const Side &F, const Look &How)
     const Bow Arc{Gate, 15.4};
     for (int I = 0; I < 16; ++I)
         Block(M, Arc, Turn * 15.4 * I / 16. + .15, Turn * 15.4 * (I + 1.) / 16. - .15, 0., I % 2 ? 4.6 : 5.6, 5.4, Tint(Hue::Bluestone.Shade(1.2), I * 1.7, .14), I);
-    const Finish Steel(0x8794a6, .34, .7, .05), Dark(0x454e5e, .4, .66, .04);
+    const Finish Steel(Meadow::Grain::Steel, 0x8794a6), Dark(0x454e5e, .4, .66, .04);
     Lathe(M, Gate(0., 0., .4), Gate.Out, {{15.6, 0., Dark}, {15.6, 3., Dark}, {14.4, 5., Hue::Gold}, {13., 5.2, Hue::Gold.Shade(1.15)}, {12.8, 3.6, Dark}, {12., 3.6, Dark}, {11.8, 5.4, Steel}, {9.4, 6.2, Steel.Shade(1.1)}, {9.2, 5.4, Dark}, {5.4, 5.6, Steel.Shade(.8)}, {5.2, 6.8, Hue::Gold}, {3.6, 7.6, Hue::Gold.Shade(1.2)}, {3.4, 7., Dark}, {0., 7.2, Finish(0x4fe6d0, .2, 0., 1.1)}}, 30);
     for (int I = 0; I < 12; ++I)
     {
@@ -1514,7 +1514,7 @@ void StormForge(Mesh &M, const Side &F, const Look &How)
         }
     // The sword stands in the fire.
     const V Point = Basin + Z * 12., Hilt = Basin + V(0., 0., 62.);
-    const Finish Blade(0x93abbd, .26, .8, .06);
+    const Finish Blade(Meadow::Grain::Steel, 0x93abbd);
     Sword(M, Hilt, Point, South, 5.6, Blade);
     for (int I = 0; I < 5; ++I)
         Rune(M, Side(FMath::Lerp(Hilt, Point, .12 + I * .15) + South * 1.9), 2.7, I * 2 + 1, Arc);
@@ -1628,6 +1628,7 @@ void Structure(Mesh &M, const Trials::View &Data, TArray<Vent> *Vents)
                 Stairs(M, Side(V(-54., 0., 0.)), 24., 2, 3.6, 4.4, Each.Kind == Floor::Basalt ? Hue::Basalt.Shade(1.3) : Hue::Stone, 9.);
             Each.Raise(M, F, How);
         }
+    M.ScaleFinish(First, 1. / 7.5);
     if (Tier > 0)
         return;
     // A room that nobody has built yet is a grey plan of itself. No light is

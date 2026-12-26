@@ -363,7 +363,7 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
     else if (Verb == TEXT("look"))
     {
         Look.Reset();
-        Materials = Words.Num() && Words[0].Equals(TEXT("materials")) ? FMath::Max(0, int(Number(1))) : -1;
+        Materials = Words.Num() && Words[0].Equals(TEXT("materials")) ? FMath::Clamp(int(Number(1)), 0, 5) : -1;
         if (Rest != TEXT("away"))
             for (int I = 0; I < Words.Num(); ++I)
                 Look.Add(Number(I));
@@ -437,13 +437,17 @@ void AMeadowHUD::LookClose()
             MaterialSwatches = MakePart();
             const Finish Dyes[] = {
                 {Grain::Steel, 0xa0b4c5}, {Grain::Mail, 0x94a0ac}, {Grain::Leather, 0x924d2d}, {Grain::Linen, 0xc45146},
-                {Grain::Fur, 0xb38962}, {Grain::Skin, 0xe2a580}, {Grain::Wood, 0xb27440}, {Grain::Stone, 0x9b958b}
+                {Grain::Fur, 0xb38962}, {Grain::Skin, 0xe2a580}, {Grain::Wood, 0xb27440}, {Grain::Stone, 0x9b958b},
+                {Grain::Gold, 0xf3ae45}, {Grain::WornSteel, 0x8199a8}, {Grain::Iron, 0x514d55}, {Grain::Bronze, 0xb67641},
+                {Grain::Rawhide, 0xb8754a}, {Grain::Wool, 0x4071a7}, {Grain::Velvet, 0x9a183e}, {Grain::Bark, 0x794926},
+                {Grain::Brick, 0xb2593a}, {Grain::Rock, 0x88837d}, {Grain::Ice, 0x8dd6eb}, {Grain::Crystal, 0x728ce0},
+                {Grain::Bone, 0xfdd8a1}, {Grain::Horn, 0x7c4f30}, {Grain::Rune, 0x3ceee7}, {Grain::Soil, 0x96623d}
             };
             Mesh Study(false);
             Study.Block({6,0,0}, {1,52,31}, Finish(0x171922));
             for (int I = 0; I < 8; ++I)
             {
-                Finish Coating = Dyes[I];
+                Finish Coating = Dyes[SamplePage / 2 * 8 + I];
                 if (SamplePage % 2)
                     Coating.Color = FLinearColor(.31, .31, .31);
                 Study.Patch(49, 49, [&](int X, int Y) -> Mesh::PatchSample {
