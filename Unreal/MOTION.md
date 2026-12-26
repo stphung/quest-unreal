@@ -485,7 +485,34 @@ The speed rises in steps and not smoothly. Pulls come like heaves. At each start
 
 **Bound:** arms can't help, so everything else must. Knees and hips take over the balance: crouch 10° more, feet wider. The struggle starts in the *chest and shoulders*, and the ropes stop it, 3 frames hold with a tremor. Work in bursts: three efforts of .6, .5 and .8 s, each larger than the last, 1 to 1.5 s of breathing between them with the head low, and the last begins with a *smaller* body, drawn in and still for .4 s. When the bond breaks, the arms fly .12 s after the chest and overshoot, the head goes back, and one step catches the fall. Rub the wrists or roll the shoulders afterwards [all G. No useful measurements were found for people who are dragged or bound].
 
-### C9. Trail, shake and light
+### C9. Thrown, falling, bracing
+
+**Thrown:** the place that was struck leaves first, and head, arms and legs stay behind for 4 to 8 frames, so the body folds *around* the blow. In the air it follows a parabola and nothing can be changed. Thrown at 5 m/s and 30° upward, a body flies 50 frames and 1.5 `H` far, then slides for 44 frames and .7 `H` on stone [C, friction .6]. At 7 m/s it is 59 frames and 2.5 `H`, then 62 frames and 1.3 `H`. It lands in an order: hip or shoulder, back, head last and held up, then one bounce of .03 `H`, and the arms slap down 3 frames later [G]. Getting up: 6 to 20 frames of nothing, then breath, head, one elbow, one knee [G].
+
+**Toppling** starts slowly and ends fast: from 10° to 60° takes 1.0 s for a stiff body of this size [C]. The arms go out first and a foot tries to catch it. A fall that begins at full speed looks like a push.
+
+**A long fall:** the body lies on the air, chest first, arms and legs drawn *up* and back, cloth and hair above. It turns slowly and never at an even pace. **Being stopped in a fall** starts at whatever holds (wings, hand, rope): that point is still, the chest comes to it in 6 to 10 frames, and the hips, legs and head go on downward and swing under it, one overshoot of 15 to 20° and one of 5° [G].
+
+**Braced against something that pushes:** feet .3 to .4 `H` apart along the push, front knee bent 40 to 60°, rear leg nearly straight, the shoulder or the back against it, head down behind the shoulder. The lean follows the table in C7. The force arrives in steps, and each step costs the feet .01 to .03 `H`. Something gives way in the order elbows, waist, knees, feet [G].
+
+**A load held overhead:** the hands stand over the feet, whatever else happens. The body sinks in jerks: knees 20°, stop, 45°, stop, then one knee goes down, and only then do the elbows fold. The way back up is legs, back, and elbows last [G].
+
+**Standing in something that accelerates** (a ship, a cart, a giant that stands up): sideways, lean *into* it by `atan(a / g)`, which is 6° at .1 g, 17° at .3 g and 27° at .5 g [C]. The feet move with the floor at once, the hips .1 s later, the head .2 s later and too far [G]. Upward, the weight grows: at .5 g the knees sink .04 `H`, arms and chin get heavy [G]. When the push ends, everything floats up a little and the lean falls the other way for one step.
+
+### C10. Which film needs what
+
+| Film | Lines that matter most |
+| --- | --- |
+| The Origin | threads catch, the hero is dragged, pulls back (C7, C8); the leap *through* the wheel (C4) ends in a **thrust** and not in a cut (C3); a hold of 9 frames (C2) |
+| Ascension II, III | the lift with its slack (C7), shoulder and back under a load (C9) |
+| Ascension IV, V, IX | bracing, the fall and its stop, the load overhead (C9) |
+| Ascension VI, VIII, X | pull and heave (C7). In X a lean of 45° means a pull of .9 of the body's weight |
+| Ascension I | leap and landing (C4) |
+| Storm's End | haul, heave, the rope (C7); sway of a floor (C9) |
+| The departure | the slack before a lever moves (C7), standing in something that accelerates (C9), the turn that starts with the eyes (B2) |
+| Any cut into a great body | C5 and C6 |
+
+### C11. Trail, shake and light
 
 - The trail follows the *edge*, from the last 4 to 6 frames of the real blade path including the hold, so it bunches up at contact. It is there only while the blade is fast, over a third of its top speed [G]. In the drag it lies on the hide, as the wound.
 - Shake along the blow and not in circles. Largest on the first frame, halved every 4 frames [G]. God of War (2018) turned the camera's shake well down [T, PlayStation Blog]. Shake the victim and leave the picture readable.
