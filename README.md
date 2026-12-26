@@ -65,7 +65,7 @@ make check
 
 | Command | Runs | What it proves |
 | --- | --- | --- |
-| `make check-fast` | Before every commit, in seconds | Scripts parse. Equipment, models, film inputs and the report agree with Quest. Every frame field that C++ reads is one that Rust sends. The Quest code that the bridge compiles or copies is the code that was reviewed. The launcher, cache recovery and the checker itself work. |
+| `make check-fast` | Before every commit, in seconds | Scripts parse. Equipment, models, film inputs and the report agree with Quest. Every frame field that C++ reads is one that Rust sends. The Quest code that the bridge compiles or copies is the code that was reviewed. The cloaks move like cloth and stay off the hero. The launcher, cache recovery and the checker itself work. |
 | `make check` | Before every push and on GitHub | All of the above, plus Rust formatting, clippy, the bridge tests, the debug library, proof that [the playtest tools](Unreal/PLAYTEST.md#jump-to-any-point-in-act-i) cannot ship and an isolated session that plays, saves, resumes and imports a terminal roster. |
 | `make check-engine` | On a Mac with Unreal, editor closed | The C++ compiles, the release library passes the same session, the Act I playtest still builds, the editor plays a disposable hero offscreen, and Unreal draws a real frame of every shape and state the bridge tests render, without a presentation error. |
 

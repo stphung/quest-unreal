@@ -664,7 +664,8 @@ receiveQuestStatus({
       "extra": [
         "HD-StarterDungeonFace",
         "Inspect the hood under torchlight"
-      ]
+      ],
+      "issue": 34
     },
     {
       "id": "equipment",
@@ -1076,6 +1077,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-25T17:27:13-08:00",
+      "Cloaks move like cloth",
+      "Every cape a hero wears is now simulated cloth. It hangs from the shoulders, folds, billows in the same breeze that bends the grass, streams behind on a walk, swings with a strike and settles. The scarf ends and Aspen’s long hair move the same way, and Reduce motion calms them. Checked with the new cloth check, fixed-rate clips of both heroes and a live playtest of the roster, character sheet, fishing, a dungeon and the Vessel. The cape stayed off the body in every measured run and cost 0.56 ms at 30 pictures a second. Foes’ capes, the small hero in the Sealed hall and the Departure film keep their earlier motion.",
+      "hero",
+      "head-study"
+    ],
     [
       "2026-12-25T12:12:47-08:00",
       "Jump to any point in Act I",
@@ -1896,7 +1904,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T12:12:47-08:00",
+  "updated": "2026-12-25T17:27:13-08:00",
   "videos": [
     [
       "Quest-Departure-07",
