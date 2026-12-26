@@ -148,6 +148,18 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
     if (Still)
     {
         // The reverse side of the sea has no living shoals or current.
+        // A flat, unbroken surface among the salt and dead coral. The
+        // reflection stops against the dark lip of the paved shelf.
+        const Finish Brine(0x354562, .094, .49, .018);
+        Vista.Quad({477., -2021., -6.}, {2136., -2021., -6.}, {2136., 2021., -6.}, {477., 2021., -6.}, Brine, Up);
+        FRandomStream Salt(741 + Sub);
+        for (int I = 0; I < 148; ++I)
+        {
+            const V P(Salt.FRandRange(478., 811.), Salt.FRandRange(-913., 935.), -9.);
+            const double R = Salt.FRandRange(2., 16.);
+            if (FMath::Abs(P.Y) > 187. || P.X < 528.)
+                Vista.Stem(P, P + Up * (.59 * R), R, R * .52, Finish(0xb5b8c9, .31, .12), 6);
+        }
         // Salt and dead coral follow the lip of a silent abyss.
         for (int I = -29; I <= 29; ++I)
         {

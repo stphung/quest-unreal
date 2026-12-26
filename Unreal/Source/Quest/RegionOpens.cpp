@@ -395,16 +395,21 @@ void RegionOpens::BuildCore()
     Heart(Gem, Fire);
 }
 
-void RegionOpens::Draft()
+void RegionOpens::Compose(TArray<Caption> &Text)
 {
     const Region &R = About();
-    Lines = {{.9, 4.3, R.Below}, {Ignite + .4, Climb - .2, R.Wakes}, {Along - .6, Wide + 1.2, R.Above}};
+    Text = {{.9, 4.3, R.Below}, {Ignite + .4, Climb - .2, R.Wakes}, {Along - .6, Wide + 1.2, R.Above}};
+    RegionScore(Sound, Rest + 3.2, R.Key);
+}
+
+void RegionOpens::Draft()
+{
     const TFunction<void()> Work[] = {[this] { DraftLand(); }, [this] { BuildAbyss(); }, [this] { BuildHall(); }, [this] { BuildSeal(); },
                                       [this] {
                                           BuildCore();
                                           Lantern(LampIron, LampGlass);
                                       },
-                                      [this] { RegionScore(Sound, Rest + 3.2, About().Key); }};
+                                      [this] { Compose(Lines); }};
     ParallelFor(UE_ARRAY_COUNT(Work), [&](int I) { Work[I](); }, EParallelForFlags::Unbalanced);
     Shaft = Abyss.Tiles(1800.);
 }
@@ -651,6 +656,7 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
     }
     Light.Air = FMath::Lerp(Light.Air, About().Light * .20f, float(FMath::Min(1., Awake) * .8));
 
+    CoreView(T, Middle + V(0., 0., CoreAt), Out);
     Cam.Eye += Down;
     Cam.Target += Down;
 
@@ -797,7 +803,8 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
 void RegionOpens::Play(double T, Shot &Out)
 {
     const bool Away = T < 0.;
-    if (const int Up2 = Away || T >= Land; Up2 != Shown)
+    const double Below = Away ? Land : UndergroundAt(T);
+    if (const int Up2 = Below >= Land; Up2 != Shown)
     {
         Shown = Up2;
         for (auto *Part : Underground)
@@ -807,8 +814,8 @@ void RegionOpens::Play(double T, Shot &Out)
     }
     // Nobody sees what is behind the wall before the wall breaks.
     for (auto *Part : Beyond)
-        Part->SetVisibility(!Shown && T >= Break - .4);
-    if (Away || T >= Land)
+        Part->SetVisibility(!Shown && Below >= Break - .4);
+    if (Below >= Land)
     {
         // The deep is dark while the land is on the screen.
         for (auto *Lamp : {CoreLamp, PoolLamp, SealLamp, Racing, LanternLamp[0], LanternLamp[1], LanternLamp[2]})
@@ -818,7 +825,7 @@ void RegionOpens::Play(double T, Shot &Out)
     }
     // The hero is not down there.
     Out.Hero.Feet = V(0., 0., 0.);
-    PlayDeep(T, Out);
+    PlayDeep(Below, Out);
     Out.Dark = 1. - Ease(T, 0., 1.2);
 }
 } // namespace Cinema
