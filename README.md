@@ -59,7 +59,7 @@ See [the build guide](Unreal/BUILD.md) for cache locations, repairs and adding h
 
 ## What a green check means
 
-One command holds the list of checks. You, the git hooks and GitHub all run it, so a pass means the same thing everywhere. Run `make setup` once per clone. It loads the pinned Quest rules, turns on the hooks and lists any missing tool with its fix.
+One command holds the list of checks. You, the git hooks and GitHub all run it, so a pass means the same thing everywhere. Run `make setup` in each new clone or worktree. It loads the pinned Quest rules, turns on the hooks and lists any missing tool with its fix.
 
 ```sh
 make check
