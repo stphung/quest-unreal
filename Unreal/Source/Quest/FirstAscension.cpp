@@ -327,6 +327,16 @@ struct Ascension final : Film
     {
         return Age < 0. ? 0. : sin(Age * 8.) * exp(-Age * 3.3);
     }
+    // Each stroke starts at the shoulder. The outer rows follow it,
+    // and the trailing leg finishes its kick after the breast rises.
+    static double Stroke(double T)
+    {
+        return Swell(T, 9.89, 10.79, 10.9, 12.36) + .59 * Swell(T, 12.53, 13.43, 13.57, 14.85);
+    }
+    static V Handprint(const Meadow::Physique &Body)
+    {
+        return V(63. * Body.Reach, -Body.SwordArm.X + 11. * Body.Reach, 7. * Body.Reach);
+    }
 
     void Move(double T, Actor &H) const
     {
@@ -344,7 +354,11 @@ struct Ascension final : Film
         const double Open = Swell(T, 9.92, 10.95, 14.72, 16.8);
         const double Hang = Swell(T, 10.48, 12.1, 13.3, 15.2);
         const double Check = Swell(T, 14.3, 16.33, 16.49, 17.05);
-        const double Catch = Swell(T, 16.41, 16.83, 16.87, 18.21);
+        const double Catch = Swell(T, 16.41, 16.82, 17.12, 18.17);
+        const double Plant = Swell(T, 16.12, 16.81, 17.16, 17.92);
+        const double Drive = Stroke(T), Kick = Stroke(T - .24);
+        const double ReachUp = Swell(T, 11.12, 12.28, 12.54, 13.57);
+        const double Tuck = Swell(T, 13.46, 14.84, 15.06, 16.32);
         const double Rise = Ease(T, 17., 18.68);
         const double Study = Swell(T, 3.62, 4.83, 5.36, 6.55);
         const double Test = Short && !Last() ? 0. : Swell(T, 17.38, 18.79, 19.47, 21.87);
@@ -353,29 +367,38 @@ struct Ascension final : Film
         H.Stow = 1.;
         H.Airborne = Alight(T) * (Short && !Last() ? 156. : Last() ? 488. : 365.);
         H.Feet.Z = H.Airborne;
+        const double Air = Swell(T, Leap, 10.61, 15.67, Land);
+        const double Leg = Air * (Body.LeadKnee.Z - Body.LeadAnkle.Z);
+        H.Lead = {Leg * (.11 + .32 * Kick - .48 * ReachUp + .23 * Tuck),
+                  Leg * (.24 + .75 * Kick + .58 * Tuck), Air * (21. + 23. * ReachUp + 12. * Tuck)};
+        H.Rear = {Leg * (-.29 - .36 * Kick + .56 * ReachUp),
+                  Leg * (.39 + .47 * ReachUp + .29 * Kick - .22 * Tuck), Air * (48. + 18. * Kick - 25. * Tuck)};
+        H.Kneel = Swell(T, 16.45, 16.8, 17.27, 18.19);
         H.Gather = .53 * Ease(T, 2.5, 3.3) - .38 * Ease(T, 7.3, 8.5) + .21 * Rise;
         H.Lean = 2. + 12. * Bend - 6. * Pull + 25. * Brace - 6. * Spread + 31. * Coil -
-            8. * Open + 7. * Hang + 7. * Check + 29. * Catch + 5. * After + 1.2 * Breath;
-        H.Sway = V(9. * Bend + 11. * Brace + 12. * Coil - 4. * Open + 15. * Catch + 3. * After,
-                   2.1 * Gait - 6. * Bend + 4. * Brace - 5. * Coil + 6. * Hang - 4. * Catch + 1.7 * sin(T * 1.6),
-                   -2. * Gait * Gait - 8. * Bend - 16. * Brace - 27. * Coil - 26. * Catch - 3. * After + .71 * Breath);
+            8. * Open - 16. * Drive + 21. * ReachUp + 16. * Tuck + 7. * Check + 62. * Catch + 5. * After + 1.2 * Breath;
+        H.Sway = V(9. * Bend + 11. * Brace + 12. * Coil + 15. * Drive - 12. * ReachUp + 13. * Catch + 3. * After,
+                   2.1 * Gait - 6. * Bend + 4. * Brace - 5. * Coil + 11. * Hang - 8. * Kick + 6. * Catch + 1.7 * sin(T * 1.6),
+                   -2. * Gait * Gait - 8. * Bend - 16. * Brace - 27. * Coil - (17. + 45. * (1. - Size.Reach)) * Catch -
+                   3. * After + .71 * Breath + 19. * Kick - 14. * ReachUp - 11. * Tuck);
         H.Twist = 7. * Gait + 14. * Bend - 17. * Take * Pull + 12. * Spread - 9. * Coil +
-            19. * Hang - 12. * Check + 8. * Catch - 6. * Rise + 2.8 * sin(1.9 * T);
-        H.Bank = 3.2 * Gait - 6. * Bend + 5. * Brace + 5. * Hang - 6. * Catch + 1.4 * sin(T * 2.);
+            24. * Hang - 18. * Drive - 12. * Check - 17. * Catch - 6. * Rise + 2.8 * sin(1.9 * T);
+        H.Bank = 3.2 * Gait - 6. * Bend + 5. * Brace + 11. * Hang - 10. * Kick + 14. * Catch + 1.4 * sin(T * 2.);
         H.Shrug = 2. * Gait + 1.4 * Breath + 4. * Take - 5. * Brace + 6. * Spread + 5. * Coil +
             2. * Open - 5. * Catch - 2. * Rise + 2. * After;
         H.Breath = .45 * Breath + .74 * Take - 1.2 * Brace + .9 * Spread - .84 * Coil + .83 * Open - Catch;
         H.Look = -21. * Notice - 12. * Bend - 6. * Take - 27. * Spread + 38. * Hang - 20. * Check +
             21. * Test - 29. * Study + 4. * sin(1.4 * T);
         H.Nod = 4. + 16. * Notice + 10. * Bend + 11. * Take * Pull + 18. * Brace - 14. * Spread +
-            16. * Coil - 24. * Open + 12. * Hang + 14. * Check + 23. * Catch - 10. * Rise + 23. * Test + 6. * Study + 2. * Breath;
+            16. * Coil - 23. * Swell(T, 9.67, 10.31, 13.78, 15.02) - 11. * Stroke(T + .26) + 12. * Hang +
+            14. * Check + 23. * Catch - 10. * Rise + 23. * Test + 6. * Study + 2. * Breath;
         H.Tip = -6. * Take + 8. * Spread - 6. * Hang + 3. * sin(1.33 * T);
         H.Lids = FMath::Max3(Swell(T, 6.15, 6.5, 7.73, 8.16), Swell(T, 9.58, 9.89, 10.26, 10.63),
                               Swell(T, 16.46, 16.6, 17., 17.42));
         H.Eyes = FVector2D(-.6 * Notice - .7 * Spread + .68 * Hang - .73 * Study + .6 * Test,
                            -.7 * Notice + .62 * Open - .71 * Check - .49 * Study - .6 * Test);
 
-        const V Pivot = H.Feet + H.Sway;
+        const V Pivot = H.Feet + H.Sway - Up * (50. * H.Kneel);
         const double Arm = Size.Reach;
         const V Left = V(Body.GuardArm.Y, -Body.GuardArm.X, Body.GuardArm.Z);
         const V Right = V(Body.SwordArm.Y, -Body.SwordArm.X, Body.SwordArm.Z);
@@ -385,16 +408,18 @@ struct Ascension final : Film
         const V Offer = Left + V(54., -14., -23. + 17. * Ease(T, 3.4, 4.84)) * Arm;
         const V Palm = FMath::Lerp(Offer, V(Body.Visor.Y + 8., -7., Body.Ribs.Z + 9.), Pull);
         const double Float = Swell(T, 10.72, 11.93, 13.01, 14.68);
-        const V Wide(14. - 32. * Push + 29. * Catch + 31. * Float, -17. - 52. * Push,
-                     -61. + 43. * Push + 24. * Spread + 19. * Check - 23. * Float);
+        const V Wide(14. - 32. * Push + 31. * Float - 29. * Drive - 39. * Catch, -17. - 52. * Push - 38. * Catch,
+                     -61. + 43. * Push + 24. * Spread + 19. * Check - 23. * Float + 36. * ReachUp - 29. * Kick + 51. * Catch);
         H.Palm = Pivot + FMath::Lerp(Palm, Left + Wide * Arm, Ease(T, 7.34, 8.48));
         H.Wrist = FRotator(-66. * Take + 29. * Held + 46. * Push, 17. * Take, 8. + 38. * Push);
         H.Give = Swell(T, 4.97, 6.32, 20.55, 22.83);
-        const V Other(15. - 23. * Push + 28. * Catch + 43. * Hang, 13. + 55. * Push - 21. * Hang,
-                      -63. + 52. * Push + 8. * Spread + 47. * Hang);
+        const V Other(15. - 23. * Push + 28. * Catch + 43. * Hang - 28. * Kick + 39. * Tuck,
+                      13. + 55. * Push - 21. * Hang - 31. * Tuck,
+                      -63. + 52. * Push + 8. * Spread + 47. * Hang - 38. * Kick + 22. * ReachUp - 36. * Tuck);
         const V Fist = Right + V(56., -4., 1. + 5. * Breath) * Arm;
         const V Clasp(Body.Visor.Y + 8., 12., Body.Ribs.Z - 10.);
         H.Hilt = Pivot + FMath::Lerp(FMath::Lerp(Right + Other * Arm, Clasp, Held), Fist, Test);
+        H.Hilt = FMath::Lerp(H.Hilt, H.Feet + Handprint(Body), Plant);
         H.Steel = FRotator(0., -90., 0.).Quaternion() *
             FRotator(51. * Held - 44. * Push + 52. * Test, -9. - 17. * Test, 16. * Push + 22. * Test).Quaternion();
     }
@@ -431,7 +456,7 @@ struct Ascension final : Film
             const double U = Ease(T, 6.23, 8.6);
             Cam = {V(185. + 170. * U, 304. + 108. * U, 714. - 160. * U), V(9., 0., 84.), 49., 0., 7., -10. + 10. * U};
         }
-        else if (T < 12.37 || (Short && !Last()))
+        else if (T < 12.37 || (Short && !Last() && T < 16.32))
         {
             Out.Cut = 4;
             const double U = Ease(T, 7.7, 12.9);
@@ -449,12 +474,22 @@ struct Ascension final : Film
             const double U = Ease(T, 12., 14.87);
             Cam = {Mark + V(155. + 85. * U, 146. - 92. * U, -14. + 59. * U), Mark + V(0., -13., -7.), 47., 0., 3.8};
         }
-        else
+        else if (T < 16.32)
         {
             Out.Cut = 6;
-            const double U = Ease(T, 15.91, Rest + .57);
-            Cam = {V(1330. - 955. * U, 355. - 250. * U, 143. + 28. * U),
-                   H.Feet + V(-24., -91. * U, Eye * .83 + 85. * (1. - U)), 57. - 7. * U, 0., 6.};
+            const double U = Ease(T, Fall, Land);
+            Cam = {V(1330. - 201. * U, 355. + 235. * U, 143. - 89. * U),
+                   H.Feet + V(-24., 0., Eye * .83 + 85. - 67. * U), 57., 0., 6.};
+        }
+        else
+        {
+            // Meet the hand at water level. Rise with the face, leaving
+            // space on the far side for the title and the returning quill.
+            Out.Cut = 7;
+            const double Rise = Ease(T, 17.06, 18.65), Slide = Ease(T, 16., 20.75);
+            Cam = {V(346. + 54. * Slide, 441. - 353. * Slide, 32. + 142. * Rise),
+                   H.Feet + V(23. - 35. * Rise, -92. * Slide, Eye * (.47 + .36 * Rise)),
+                   57. - 7. * Slide, 0., 6.};
         }
     }
 
@@ -486,13 +521,14 @@ struct Ascension final : Film
         Seed->SetWorldLocation(District + Hold + East * 13.);
         Seed->SetIntensity(345. * Lit);
         const double Full = Swell(T, Unfurl, 9.33, 16.29, 17.84);
-        const V Root = H.Feet + H.Sway + V(Body.Cape.Y - 42. * Body.Reach, 0., Body.Cape.Z - 34. * Body.Reach);
+        const V Root = H.Feet + H.Sway + V(Body.Cape.Y - 42. * Body.Reach + 49. * H.Kneel, 0.,
+                                            Body.Cape.Z - 34. * Body.Reach - 70. * H.Kneel);
         for (auto &W : Wings)
         {
             const double S = W.Side;
             const double D = T - (3 - W.Bank) * .061 - S * .054 * Full;
             const double Open = Swell(D, Unfurl, 9.13, 16.14, 17.75);
-            const double Beat = Swell(D, 9.89, 10.79, 10.9, 12.36);
+            const double Beat = Stroke(D);
             const double Brake = Swell(D, 14.27, 15.74, 16.13, 16.93);
             const double Lift = Swell(D, 9.04, 9.87, 9.88, 10.58);
             const double Roll = 8. * S * Swell(D, 11.13, 12.5, 13.07, 14.99);
@@ -592,6 +628,7 @@ struct Ascension final : Film
             Ripple(At.Feet + East * 22. + Across * ((int(At.Steps * 2.) % 2 ? 1 : -1) * Body.LeadAnkle.X), T - Step, 124., .76);
         }
         Ripple(Start, T - 2.2, 92., .9);
+        Ripple(Handprint(Body) * V(1., 1., 0.), T - 16.81, 121., 1.4);
         for (int I = 0; I < 4; ++I)
         {
             Ripple(V::ZeroVector, T - Heart - I * .25, 400., 1.1 - .18 * I);

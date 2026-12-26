@@ -99,7 +99,14 @@ void AscensionScore(TArray<int16> &Out, double Seconds, int Level, double Beat, 
                 S.Bell(Key + Stars[I], Beat - .28 + .16 * I + Side * .034, .033, Side * .63, 2.5);
     }
     S.Bell(Key + 83, Beat + .13, .071, .22, 3.61);
+    const double Sweep = FMath::Lerp(Beat, Land, .45);
+    S.Wind(Sweep - .29, Sweep + .73, 91., 1750., [&](double T) {
+        return .19 * Swell(T, Sweep - .29, Sweep, Sweep + .06, Sweep + .73);
+    }, -.21, .57, 59);
     S.Drum(Land, .38, 55.);
+    const double Hand = Land + .31 / (!Level ? 1. : Level == 10 ? 1.6 : 2.4);
+    S.Step(Hand, .24, -.18, false, 63);
+    Water(Hand, .19, -.18, 63);
     for (int I = 0; I < 11; ++I)
         Water(Land + .084 * I, .086 - .006 * I, .68 * sin(I * 1.88), 84 + I);
     for (int N : {35, 47, 54, 63, 66, 71})

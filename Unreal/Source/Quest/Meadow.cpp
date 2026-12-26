@@ -660,12 +660,11 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
             FootTurn = KneeTurn * FootTurn;
             Local += Lead ? FVector(0, -9, 0) : FVector(3, 17, 0);
         }
-        if (Staged && Staged->Airborne > 0.)
+        if (Staged)
         {
-            // The trailing boot leaves last. Let the toes hang until the landing.
-            const double Lift = FMath::SmoothStep(0., 62., Staged->Airborne);
-            Local += Lift * (Lead ? FVector(0, 10, 21) : FVector(0, -12, 9));
-            FootTurn = FRotator(0, 0, Lift * (Lead ? 22. : 46.)).Quaternion() * FootTurn;
+            const auto &Foot = Lead ? Staged->Lead : Staged->Rear;
+            Local += FVector(0., Foot.Ahead, Foot.Lift);
+            FootTurn = FRotator(0., 0., Foot.Pitch).Quaternion() * FootTurn;
         }
         if (Staged.IsSet() && Staged->Kneel > 0.)
         {
