@@ -30,7 +30,7 @@ Heroes made here live in `Unreal/Saved/Playtests/Debug`, apart from your own. `Q
 
 **Players never get these tools.** They are compiled only for `--debug`, into a library that nothing else loads. An ordinary `./Unreal/play.sh` cannot open them either. `make check` proves that a release containing them would be refused.
 
-To see how Act I ends, choose **Jump > The Vessel is ready**. The live scene offers the departure film, or ends the act by itself when the build has no film. It comes once per account, and playtests forget that when the game closes.
+To see how Act I ends, choose **Jump > The Vessel is ready**. The live scene offers the departure film, or ends the act by itself when the build has no film. It comes once per account, and playtests forget that when the game closes. To see a Power Core pay, choose **Deep & Loom > Fill the power cores**: a ring of light runs through the ground at the next quiet moment.
 
 ### Drive the game from a terminal
 

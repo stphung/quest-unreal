@@ -248,8 +248,16 @@ class AMeadowHUD : public AHUD
     void ShootFilm();
     void StrikeFilm();
     void DrawFilmShade();
-
     void DrawFilm();
+
+    // The pulse of a Power Core that has paid. See CorePulse.cpp.
+    void TickCores();
+    int CoresSeen = -1;
+    double CoreDue = -1., CoreAt = -10.;
+    FLinearColor CoreTint = FLinearColor::White;
+    UPROPERTY() TObjectPtr<class UProceduralMeshComponent> CorePart;
+    UPROPERTY() TObjectPtr<class UPointLightComponent> CoreLamp;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CoreCoat;
 
     TSharedPtr<FJsonObject> Take;
     TArray<FString> Shots;

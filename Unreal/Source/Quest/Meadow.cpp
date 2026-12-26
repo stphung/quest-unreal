@@ -854,6 +854,7 @@ void AMeadowHUD::Pose()
     if (Image)
         PoseImage();
     Stand(false);
+    TickCores();
 }
 
 // Pose the hero, and what they meet on the road. The image of the hero in a
