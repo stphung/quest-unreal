@@ -10,6 +10,9 @@
 ## Work on a Mac or a Windows PC
 
 - Every guide writes its commands for a Mac terminal and for Git Bash on Windows. Use Git Bash there. [The PC steps](Unreal/BUILD.md#set-up-a-windows-pc) cover a new PC and PowerShell.
+- On a new Mac, check for Metal’s compiler yourself, because `doctor` doesn’t. Recent Xcode versions download it separately, and Unreal needs it to compile shaders. Run `xcodebuild -showComponent MetalToolchain`. If it isn’t installed, run `xcodebuild -downloadComponent MetalToolchain`.
+- The first build on a Mac can look stuck at “Importing 285 models” while the editors sit near 0% CPU. macOS is loading Unreal’s libraries for the first time. Let it finish while the logs in `Unreal/Saved/SourceBuild` still grow. One M4 Pro took 18 minutes for the first build, and later editor starts loaded the same libraries about 12 times faster.
+- Never run `make check` beside a build or the engine checks. Some tests allow only two seconds of real time and fail on a busy computer. Rerun a failure on a quiet one before you investigate it.
 - On Windows, suspect a stale PATH when `make`, `cargo` or `gh` is missing or `python3` prints “Python was not found”. An app keeps the PATH it started with, so it can't see tools installed since. [Load the current PATH](Unreal/BUILD.md#when-windows-cant-find-a-tool) at the start of each command, including `git commit` and `git push`, whose hooks need Python. Ask the user to restart the app.
 - Run `python3 -B Unreal/Tools/verify.py doctor` to see which tools are ready. `make` only starts the same file. Without it, run `verify.py` with `setup`, `fast`, `core` or `engine`.
 - Put anything that differs between the two in [host.py](Unreal/Tools/host.py), and launch steps in [play.py](Unreal/Tools/play.py). `play.sh` and `play.cmd` only start it. Never name a platform, a program’s folder or a Unix-only call in another tool.
