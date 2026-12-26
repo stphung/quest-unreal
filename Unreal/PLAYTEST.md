@@ -42,7 +42,7 @@ python3 -B Unreal/Tools/playtest.py state
 python3 -B Unreal/Tools/playtest.py stop
 ```
 
-`--help` lists every order, including clicks, keys and controller buttons. Stop the game before `make check-engine`.
+`--help` lists every order, including clicks, keys and controller buttons. `tune r.Name 1` sets one of Unreal’s console variables, and `pace LABEL` writes the frame rate to the game’s log. Stop the game before `make check-engine`.
 
 ## Verify the Act I finale
 
