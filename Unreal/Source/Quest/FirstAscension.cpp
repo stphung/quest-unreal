@@ -361,7 +361,7 @@ struct Ascension final : Film
         const double Tuck = Swell(T, 13.46, 14.84, 15.06, 16.32);
         const double Rise = Ease(T, 17., 18.68);
         const double Study = Swell(T, 3.62, 4.83, 5.36, 6.55);
-        const double Test = Short && !Last() ? 0. : Swell(T, 17.38, 18.79, 19.47, 21.87);
+        const double Test = Short && !Last() ? 0. : Swell(T, 17.38, 18.64, 18.85, 20.18);
         const double After = Recoil(T - 2.84) + Recoil(T - 7.89) + Recoil(T - 16.61);
         H.Gear = T >= Leap ? &Worn : &Before;
         H.Stow = 1.;
@@ -422,6 +422,23 @@ struct Ascension final : Film
         H.Hilt = FMath::Lerp(H.Hilt, H.Feet + Handprint(Body), Plant);
         H.Steel = FRotator(0., -90., 0.).Quaternion() *
             FRotator(51. * Held - 44. * Push + 52. * Test, -9. - 17. * Test, 16. * Push + 22. * Test).Quaternion();
+        if (!Short && T > 18.38)
+        {
+            const double Follow = Ease(T, 18.38, 19.49), Reach = Ease(T, 19.22, 20.61);
+            const double Close = Ease(T, 21.05, 22.52), Dip = Swell(T, 20.61, 20.92, 20.95, 21.47);
+            H.Look -= 47. * Follow - 22. * Reach - 12. * Close + 6. * Follow * sin(5. * T);
+            H.Nod += -24. * Follow + 44. * Reach + 8. * Dip + 7. * Close;
+            H.Eyes = FVector2D(-.71 * Follow + .46 * Close, .84 * Follow - 1.48 * Reach);
+            H.Tip += 11. * Follow - 15. * Reach;
+            H.Twist += -19. * Follow + 26. * Reach - 15. * Close;
+            H.Lean += -5. * Follow + 11. * Reach + 3. * Dip - 8. * Close;
+            H.Sway.Y -= 8. * Follow - 9. * Close;
+            H.Lids = Swell(T, 21.94, 22.18, 22.42, 22.84);
+            H.Reach = FMath::Max(H.Reach, Reach);
+            const V Waiting = Left + V(48., -21., -14. - 12. * Dip) * Arm;
+            H.Palm = H.Feet + H.Sway + FMath::Lerp(Waiting, V(Body.Visor.Y + 11., -12., Body.Ribs.Z + 1.), Close);
+            H.Wrist = FRotator(-66. + 25. * Close, 17., 8. + 22. * Dip);
+        }
     }
 
     void Camera(double T, double Now, Shot &Out) const
@@ -509,13 +526,26 @@ struct Ascension final : Film
         // Seat the quill between the thumb and curled fingers. The wrist
         // rolls in as the hand travels to the chest.
         const V Grip = H.Palm + Across * (7. * Body.Reach * (1. - Draw)) + Up * (23. - 16. * Draw);
-        const V P = FMath::Lerp(Start, Grip, Catch) +
+        V P = FMath::Lerp(Start, Grip, Catch) +
             V(14. * sin(Catch * Tau), -27. * sin(Pi * Catch), 15. * sin(Pi * Catch));
-        const double Alive = 1. - Ease(T, Heart - .46, Heart + .12);
-        Loose->SetWorldTransform(FTransform(FRotator(-77. + 88. * Catch, 29. + 349. * Catch, 9. + 12. * sin(T * 3.) * Catch),
-                                              District + P, V(FMath::Max(.001, Alive))));
-        const double Lit = (1. - Ease(T, Heart + .08, Unfurl + .14)) * (.17 + .83 * Catch + 1.04 * Draw);
-        const V Hold = FMath::Lerp(P, H.Feet + H.Sway + V(Body.Visor.Y + 13., -12., Body.Ribs.Z), Draw);
+        double Alive = 1. - Ease(T, Heart - .46, Heart + .12);
+        FRotator Spin(-77. + 88. * Catch, 29. + 349. * Catch, 9. + 12. * sin(T * 3.) * Catch);
+        double Lit = (1. - Ease(T, Heart + .08, Unfurl + .14)) * (.17 + .83 * Catch + 1.04 * Draw);
+        V Hold = FMath::Lerp(P, H.Feet + H.Sway + V(Body.Visor.Y + 13., -12., Body.Ribs.Z), Draw);
+        if (!Short && T > 18.5)
+        {
+            // One feather survives the shower. It rocks edge to edge
+            // until the left hand takes its weight and draws it in.
+            const double U = Ease(T, 18.56, 20.68), Close = Ease(T, 21.05, 22.52);
+            const double Rock = sin(4. * Pi * U) * (1. - U);
+            const V Free(31. + 18. * U, -112. + 46. * Rock, Body.Visor.Z + 105. - U * 126.);
+            P = FMath::Lerp(Free, H.Palm + Across * (7. * Body.Reach) + Up * 22., Ease(T, 19.88, 20.68));
+            Spin = FRotator(11. + 27. * Rock, 18. + 360. * U, 6. + 63. * Rock - 17. * Close);
+            Alive = Ease(T, 18.5, 18.83);
+            Lit = Alive * (.39 + .54 * U + .42 * Swell(T, 20.47, 20.68, 20.74, 21.24) - .31 * Close);
+            Hold = P;
+        }
+        Loose->SetWorldTransform(FTransform(Spin, District + P, V(FMath::Max(.001, Alive))));
         Point(Hold, 18., 0xffcb66, Lit * .32);
         Point(Hold, 49., 0xffac42, Lit * .11);
         Seed->SetWorldLocation(District + Hold + East * 13.);

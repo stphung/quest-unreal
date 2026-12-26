@@ -117,6 +117,12 @@ void AscensionScore(TArray<int16> &Out, double Seconds, int Level, double Beat, 
         S.Flute(66, {17.44, 18.27, .074, .11, .21, .54});
         S.Flute(63, {18.29, 18.78, .065, .11, .16, .48});
         S.Flute(71, {18.81, 20.48, .074, .11, .18, 1.21});
+        S.Wind(18.88, 20.74, 1650., 5600., [](double T) {
+            return (.04 + .026 * sin(7. * T)) * Swell(T, 18.88, 19.4, 20.34, 20.74);
+        }, .31, .24, 67);
+        S.Harp(78, 19.56, .047, .37);
+        S.Bell(83, 20.68, .058, .12, 2.2);
+        S.Harp(59, 21.28, .046, -.09);
     }
     S.Finish(Out);
     if (Level)
