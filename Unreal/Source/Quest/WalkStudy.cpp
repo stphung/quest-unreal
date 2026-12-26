@@ -33,10 +33,10 @@ struct View
 };
 // Each angle of the level walk lasts as long as five or six steps.
 constexpr double Span = 4.;
-constexpr View Views[] = {{0., -900., 0., 120., 112., 31.},     // Side
-                          {0., 0., 960., 130., 112., 30.},      // Front
-                          {0., 0., -960., 130., 112., 30.},     // Back
-                          {0., -640., 690., 150., 112., 30.},   // Three quarters
+constexpr View Views[] = {{0., -900., 0., 120., 119., 38.},     // Side
+                          {0., 0., 960., 130., 119., 37.},      // Front
+                          {0., 0., -960., 130., 119., 37.},     // Back
+                          {0., -640., 690., 150., 119., 37.},   // Three quarters
                           {0., -360., 40., 40., 38., 32.}};     // Feet
 constexpr double Uphill = 5 * Span, Standing = Uphill + 9.6, Turning = Standing + 8., Behind = Turning + 5.,
                  Climbing = Behind + 5., End = Climbing + 5.6;
@@ -78,7 +78,7 @@ class WalkStudy final : public Film
 
     void Play(double T, Shot &Out) override
     {
-        T = FMath::Max(T, 0.);
+        T = FMath::Clamp(T, 0., End);
         constexpr double Pace = 132.;
         Actor &Hero = Out.Hero;
         Lens &Cam = Out.Camera;
@@ -98,7 +98,7 @@ class WalkStudy final : public Film
             Lane = Hill;
             Far = Pace * (T - Uphill);
             Start = -160.;
-            Now = {0., -900., 0., 135., 112., 31.};
+            Now = {0., -900., 0., 135., 119., 38.};
         }
         else if (T < Turning)
         {
@@ -131,7 +131,7 @@ class WalkStudy final : public Film
             Far = Pace * (T - Behind);
             Start = -500.;
             Hero.Stow = 1.;
-            Now = {0., 250., -640., 175., 128., 28.};
+            Now = {0., 250., -640., 175., 157., 36.};
         }
         else
         {
@@ -184,7 +184,7 @@ class WalkStudy final : public Film
         {
             Cam.Eye = V(60., Stair - 1150., 190.);
             Cam.Target = V(60., Stair, 140.);
-            Cam.View = 38.;
+            Cam.View = 43.;
         }
         Cam.Stop = 22.;
         Mood &Light = Out.Light;
