@@ -10,6 +10,7 @@ import re
 
 from check_strikes import WARDROBE, pairs, wardrobe
 import frame_check
+import host
 
 CORE = Path(__file__).resolve().parents[2] / "QuestCore/src"
 SLOTS = ("Weapon", "Armor", "Helmet", "Gloves", "Boots", "Amulet", "Ring")
@@ -73,7 +74,7 @@ def capture(label, port, figure):
         if int(invalid) or not 0 < int(weapon) < int(total):
             raise ValueError(f"Invalid mesh in {name}")
         print(f"{name}   {total} triangles including {weapon} on the weapon")
-    pictures = frame_check.ROOT / "Saved/Screenshots/MacEditor"
+    pictures = frame_check.ROOT / "Saved/Screenshots" / host.EDITOR_FOLDER
     missing = [shot for shot in shots if not (pictures / f"Melee-{shot}.png").is_file()]
     if missing:
         raise ValueError(f"Missing fitting images {missing}")

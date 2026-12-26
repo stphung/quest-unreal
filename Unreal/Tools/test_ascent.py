@@ -16,7 +16,8 @@ class AscentTest(unittest.TestCase):
     def test_the_private_clock_never_reaches_the_library_that_people_play(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            for name in ("Unreal/Tools/ascent.py", "Unreal/Bridge/Cargo.toml", "Unreal/Bridge/build.rs"):
+            for name in ("Unreal/Tools/ascent.py", "Unreal/Tools/host.py", "Unreal/Bridge/Cargo.toml",
+                         "Unreal/Bridge/build.rs"):
                 target = root / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(UNREAL.parent / name, target)
