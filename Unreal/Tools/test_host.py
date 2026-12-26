@@ -50,6 +50,13 @@ class HostTests(unittest.TestCase):
                 with self.subTest(path.name):
                     self.assertEqual([], SYSTEM.findall(path.read_text(encoding="utf-8")), "Move this into the drawing code")
 
+    @unittest.skipUnless(host.WINDOWS, "Only Windows loses its cache with another home folder")
+    def test_a_check_never_starts_a_second_cache_server(self):
+        # It would stop the one that a game in another checkout is using, or be stopped by it.
+        settings = host.apart()
+        self.assertIn("-DDC=(InstalledEnginePak,Local)", settings["UE-CmdLineArgs"])
+        self.assertTrue(Path(settings["UE-LocalDataCachePath"]).is_relative_to(host.CACHES))
+
     def test_no_other_file_needs_the_compiler_of_one_computer(self):
         # Cut 06 is a preserved study. Its README says why it still needs a Mac.
         names = subprocess.check_output(["git", "ls-files", "*.m", "*.mm", "*.metal", "*.swift", "*.hlsl", "*.bat", "*.ps1"],

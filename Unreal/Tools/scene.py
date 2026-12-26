@@ -30,8 +30,7 @@ def stills(game, name, seconds):
     folder.mkdir(exist_ok=True)
     pictures = []
     for second in seconds:
-        # The set is made before the first picture.
-        game.send([f"film {name} {second}", "wait 2" if pictures else "wait 7"])
+        game.send([f"film {name} {second}", "wait 2"])
         path = folder / f"{name}-{second}.png"
         path.unlink(missing_ok=True)
         game.send([f"shot {path}", "wait 0.3"])
