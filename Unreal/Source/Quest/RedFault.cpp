@@ -391,7 +391,7 @@ struct Fault final : RegionOpens
         Hero.Walk = 0.;
         Hero.Steps = 0.;
         Hero.Feet = Spot(-74. * (Age > 0. ? 1. - exp(-Age * 5.2) : 0.) + Track(Age, {{.82, 0.}, {1.45, 30.}}), 0.);
-        Actor::Foot &L = Hero.Left, &R = Hero.Right;
+        Actor::Foot &L = Hero.LeftFoot, &R = Hero.RightFoot;
         L.On = R.On = 1.;
         L.At = Spot(27., -Broad - 5.);
         R.At = Spot(-33. - 88. * (Age > .04 ? 1. - exp(-(Age - .04) * 5.6) : 0.), Broad + 8.);
@@ -596,7 +596,7 @@ struct Fault final : RegionOpens
                     continue;
                 Actor Then;
                 Act(Start, Then);
-                const V P = Then.Right.At + V(-28. * Age, 0., 3.) + V(cos(A), sin(A), .3 + .4 * Key) * (52. * (1. - exp(-Age * 4.)));
+                const V P = Then.RightFoot.At + V(-28. * Age, 0., 3.) + V(cos(A), sin(A), .3 + .4 * Key) * (52. * (1. - exp(-Age * 4.)));
                 Sky.Puff(P, 9. + 34. * FMath::Sqrt(U), FLinearColor(.95f, .46f, .28f), .26 * FMath::SmoothStep(0., .06, U) * FMath::Square(1. - U), Key * 9., A + U);
             }
         // Embers over the open fault, and the light in its air.

@@ -39,6 +39,7 @@ struct FStore
     TMap<FName, int> Before;
     double TrialEnd = 0.;
     bool Saves = false, Front = true;
+    TSet<FString> Notes;
 };
 FStore &Store()
 {
@@ -551,6 +552,24 @@ void RestoreWindow()
     S.Before.Reset();
     ApplyWindow();
     Save();
+}
+
+bool Noted(const FString &Name)
+{
+    const FStore &S = Store();
+    int Kept = 0;
+    return S.Notes.Contains(Name) || (S.Saves && GConfig->GetInt(Section, *Name, Kept, GGameUserSettingsIni) && Kept);
+}
+
+void Note(const FString &Name)
+{
+    FStore &S = Store();
+    S.Notes.Add(Name);
+    if (S.Saves)
+    {
+        GConfig->SetInt(Section, *Name, 1, GGameUserSettingsIni);
+        GConfig->Flush(false, GGameUserSettingsIni);
+    }
 }
 
 void Tick()

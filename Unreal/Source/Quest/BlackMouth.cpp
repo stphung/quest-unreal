@@ -344,15 +344,29 @@ struct Maw final : RegionOpens
         Stage.Put(Dome, EPaint::Solid, false, Here);
         for (Mesh &M : Earth.Tiles(1700.))
         {
-            // The light in the mouth comes from below, and must not shine through.
-            auto *Part2 = Stage.Put(M, EPaint::Passing, true, Here);
-            Part2->bCastShadowAsTwoSided = true;
+            auto *Part2 = Stage.Put(M, EPaint::Passing, false, Here);
             Grounds.Add(Stage.Skin(Part2));
-            // Only the ground by the mouth has light behind it to hold back.
-            const FBox Box = Part2->CalcBounds(FTransform::Identity).GetBox();
-            Part2->SetCastShadow(FMath::Sqrt(Box.ComputeSquaredDistanceToPoint(V(Mouth.X, Mouth.Y, 0.))) < 1.25 * MouthWide);
             Leave(Part2, Falls, .8);
         }
+        // The light in the mouth comes from below, and must not shine through the
+        // ground. A plain ring around the hole holds it back for a fraction of
+        // what the shadows of the cracked and burning ground would cost.
+        Mesh Collar(false);
+        constexpr int Around = 160;
+        for (int I = 0; I < Around; ++I)
+            for (int J = 0; J < 4; ++J)
+            {
+                auto At = [](int K, int L) {
+                    const double A = K * Tau / Around, R = RimAt(A) * (1. + .1 * L * L * .5);
+                    const double X = Mouth.X + cos(A) * R, Y = Mouth.Y + sin(A) * R;
+                    return V(X, Y, Plain(X, Y) - 5.);
+                };
+                Collar.Quad(At(I, J), At(I + 1, J), At(I + 1, J + 1), At(I, J + 1), Finish(0x231a30, .9, 0., 0.));
+            }
+        auto *Holds = Stage.Put(Collar, EPaint::Solid, true, Here);
+        Holds->bCastShadowAsTwoSided = true;
+        Holds->SetCastHiddenShadow(true);
+        Holds->SetHiddenInGame(true);
         CrowdPart = Stage.Put(Crowd, EPaint::Passing, true, Here);
         Grounds.Add(Stage.Skin(CrowdPart));
         Leave(CrowdPart, [this](double, double) { return CrowdGone; }, .8);
@@ -459,15 +473,15 @@ struct Maw final : RegionOpens
         const double Down = Ease(T, Plant + .08, Plant + .75), Up3 = Ease(T, Wide2 + .9, Wide2 + 2.3), Knee = Down * (1. - Up3), Fight2 = 1. - Down;
         const double Broad = 15. + 6. * Fit.Broad;
         const V Slide = Hero.Feet;
-        Hero.Left.On = Hero.Right.On = Fight2 * Ease(T, Drag, Drag + .2);
+        Hero.LeftFoot.On = Hero.RightFoot.On = Fight2 * Ease(T, Drag, Drag + .2);
         const double Catch = 9. * sin((T - Drag) * 13.) * (T < Plant);
         // A boot comes up and finds no hold, then the other one.
         const double Lost1 = Swell(T, Drag + .50, Drag + .66, Drag + .70, Drag + .88), Lost2 = Swell(T, Drag + .98, Drag + 1.12, Drag + 1.16, Drag + 1.32);
-        Hero.Left.At = Slide + V(42. + Catch - 34. * Lost1, -Broad, 17. * Lost1);
-        Hero.Right.At = Slide + V(-30. - .5 * Catch + 26. * Lost2, Broad + 5., 14. * Lost2);
-        Hero.Left.Turn = -10.;
-        Hero.Right.Turn = 34.;
-        Hero.Left.Heel = 0.;
+        Hero.LeftFoot.At = Slide + V(42. + Catch - 34. * Lost1, -Broad, 17. * Lost1);
+        Hero.RightFoot.At = Slide + V(-30. - .5 * Catch + 26. * Lost2, Broad + 5., 14. * Lost2);
+        Hero.LeftFoot.Turn = -10.;
+        Hero.RightFoot.Turn = 34.;
+        Hero.LeftFoot.Heel = 0.;
         Hero.Crouch = 26. * Fight2 + 13. * Swell(T, Drag, Drag + .15, Drag + .3, Drag + .6);
         Hero.Lean = (-21. + 15. * Lost1 - 9. * Lost2) * Fight2 + 13. * Down * (1. - Up3) - 5. * Down * Ease(T, Inside, Stops) * (1. - Up3);
         Hero.Sway.X = -17. * Fight2;
@@ -505,7 +519,7 @@ struct Maw final : RegionOpens
             Hero.Palm = Hero.Feet + V(33., 3., 183. + .9 * Fit.Taller);
             Hero.Wrist = FRotator(0., 0., 60.);
         }
-        Hero.Right.On = FMath::Max(Hero.Right.On, 0.);
+        Hero.RightFoot.On = FMath::Max(Hero.RightFoot.On, 0.);
         Hero.Look = 13. * Swell(T, Sighs + 2.6, Sighs + 3.1, End - 1.5, End - .6);
         Hero.Gust += V(-1., .1, .35) * (620. * FMath::Max(0., -Pull(T) - 0.) * (T > Sighs));
         Alive(Hero, T, .7 * Ease(T, Wide2 + 1.8, Wide2 + 3.));

@@ -67,7 +67,7 @@ struct Actor
         double On = 0.;            // How far it has gone from the walk to this place.
         V At = V::ZeroVector;      // The ground under the ankle.
         double Turn = 0., Heel = 0.; // To the right of Heading, and the heel lifted, in degrees.
-    } Left, Right;
+    } LeftFoot, RightFoot;
     double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.
     double Breath = 0.;            // One with a full chest, and minus one when all of it is out.
     double Shrug = 0.;             // The shoulders lifted. Below zero they sink.
@@ -95,7 +95,7 @@ inline Actor Mirrored(Actor Who, const V &At, const V &Face)
     const V N = Face.GetSafeNormal();
     auto Over = [&](V &P) { P -= N * (2. * ((P - At) | N)); };
     auto Way = [&](V &P) { P -= N * (2. * (P | N)); };
-    for (V *P : {&Who.Feet, &Who.Palm, &Who.Hilt, &Who.Left.At, &Who.Right.At})
+    for (V *P : {&Who.Feet, &Who.Palm, &Who.Hilt, &Who.LeftFoot.At, &Who.RightFoot.At})
         Over(*P);
     V Ahead = FRotator(0., Who.Heading, 0.).Vector();
     Way(Ahead);
@@ -136,6 +136,8 @@ struct Role
     Meadow::Outfit Before, Now;
     int Rank = 0;       // Prestige.
     bool Again = false; // Watched again. Both outfits are what the hero wears today.
+    bool Sequel = false; // This build has a departure to follow this one.
+    TSharedPtr<FJsonObject> Book; // The journal of the hero, for a scene that looks back.
 };
 
 // How the player's hero differs from the body that the poses and shots were
@@ -164,6 +166,12 @@ struct Caption
 {
     double From, To;
     const TCHAR *Text;
+};
+
+// What a film leaves to the player at its end.
+struct Question
+{
+    const TCHAR *Say, *Yes, *No;
 };
 
 // What a scene may put on its set. Everything it makes is gone afterwards.
@@ -218,6 +226,15 @@ class Film
     // Only a short transition. It ends by itself, any key ends it sooner, and
     // it never waits for anybody.
     virtual bool Passing() const { return false; }
+    // With a question, the last picture stays until the player has answered it. On
+    // Yes the departure follows. To skip the film leads to the question.
+    virtual const Question *Ask() const { return nullptr; }
+    // Up to four numbers of the player's own, for under the title.
+    struct Count
+    {
+        FString Number, Of;
+    };
+    virtual TConstArrayView<Count> Tally() const { return {}; }
     // Stereo samples, made in Draft.
     TArray<int16> Sound;
 };
@@ -234,6 +251,14 @@ struct Billing
     UE_NONCOPYABLE(Billing);
 };
 const Billing *Find(const FString &Moment);
+// The moment that ends Act I. It may come while the game is closed, so this
+// computer remembers which accounts have seen its scene.
+inline const TCHAR *const Finale = TEXT("ActOneEnds");
+// The departure that Finale offers, once the game can play it by itself. Until a
+// scene goes by this name, the rendered film is what follows.
+inline const TCHAR *const Voyage = TEXT("Departure");
+bool Shown(const TSharedPtr<FJsonObject> &Frame);
+void SetShown(const TSharedPtr<FJsonObject> &Frame);
 // The moment that the open card tells of, or nothing.
 FString CardOn(const TSharedPtr<FJsonObject> &Frame);
 // True once this picture has reached the moment with that number.

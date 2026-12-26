@@ -1,6 +1,8 @@
 #include "Meadow.h"
 #include "Cinema.h"
 #include "Enamel.h"
+#include "Misc/SecureHash.h"
+#include "Preferences.h"
 
 // Which moment of Act I gets its scene now, and the list on the Journey page
 // of those that can be watched again. Quest names the moments in moments.rs.
@@ -17,6 +19,12 @@ Trials::View Moments(const Trials::View &Frame)
     const Trials::View *Now = nullptr;
     return Frame && Frame->TryGetObjectField(TEXT("moments"), Now) ? *Now : nullptr;
 }
+// An account may have the name of a person, so the note does not spell it out.
+FString FinaleNote(const Trials::View &Frame)
+{
+    const auto Now = Moments(Frame);
+    return Now ? Cinema::Finale + FString(TEXT("-")) + FMD5::HashAnsiString(*Now->GetStringField(TEXT("account"))).Left(12) : FString();
+}
 } // namespace
 
 namespace Cinema
@@ -30,6 +38,14 @@ const Billing *Find(const FString &Moment)
 {
     const auto *Found = Bills().FindByPredicate([&](const Billing *Bill) { return Moment == Bill->Moment; });
     return Found ? *Found : nullptr;
+}
+bool Shown(const Trials::View &Frame)
+{
+    return QuestPreferences::Noted(FinaleNote(Frame));
+}
+void SetShown(const Trials::View &Frame)
+{
+    QuestPreferences::Note(FinaleNote(Frame));
 }
 FString CardOn(const Trials::View &Frame)
 {
@@ -70,7 +86,7 @@ const Cinema::Billing *AMeadowHUD::FilmDue()
         const int Number = int(Row[0]->AsNumber());
         const FString Name = Row[1]->AsString();
         const bool Card = Row[2]->AsBool(), ByHand = Row[3]->AsBool();
-        if (Number <= FilmTold)
+        if (Number <= FilmTold || (Name == Cinema::Finale && Cinema::Shown(Run.Frame)))
             continue;
         const auto *Bill = Cinema::Find(Name);
         if (Bill && !Card && !ByHand)
@@ -104,6 +120,9 @@ TArray<const Cinema::Billing *> AMeadowHUD::PastScenes() const
         for (const auto &Name : Now->GetArrayField(TEXT("earned")))
             if (const auto *Bill = Cinema::Find(Name->AsString()))
                 Earned.Add(Bill);
+    // Rank that was spent since then takes nothing back.
+    if (const auto *Last = Cinema::Find(Cinema::Finale); Last && Cinema::Shown(Run.Frame))
+        Earned.AddUnique(Last);
     return Earned;
 }
 

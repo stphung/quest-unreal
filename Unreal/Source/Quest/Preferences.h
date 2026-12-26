@@ -71,6 +71,10 @@ double TrialLeft();
 void KeepWindow();
 void RestoreWindow();
 
+// Something that this computer showed once, so that it doesn't come again.
+bool Noted(const FString &Name);
+void Note(const FString &Name);
+
 // Once per frame: the limit for a window in the background, and the trial.
 void Tick();
 

@@ -441,12 +441,12 @@ struct Scar final : RegionOpens
         const V Ahead = FRotator(0., Hero.Heading, 0.).Vector(), Aside(-Ahead.Y, Ahead.X, 0.);
         if (Slid > 0.)
         {
-            Hero.Left.On = Hero.Right.On = Slid;
-            Hero.Left.At = Hero.Feet + Ahead * 34. - Aside * Broad;
-            Hero.Right.At = Hero.Feet - Ahead * 46. + Aside * (Broad + 5.);
-            Hero.Left.Turn = -6.;
-            Hero.Right.Turn = 30.;
-            Hero.Right.Heel = 24. * Slid;
+            Hero.LeftFoot.On = Hero.RightFoot.On = Slid;
+            Hero.LeftFoot.At = Hero.Feet + Ahead * 34. - Aside * Broad;
+            Hero.RightFoot.At = Hero.Feet - Ahead * 46. + Aside * (Broad + 5.);
+            Hero.LeftFoot.Turn = -6.;
+            Hero.RightFoot.Turn = 30.;
+            Hero.RightFoot.Heel = 24. * Slid;
         }
         Hero.Crouch += 22. * Swell(T, Clash, Clash + .16, Clash + .45, Clash + .75);
         Hero.Lean += -13. * Swell(T, Clash, Clash + .08, Clash + .2, Clash + .5) + 15. * Swell(T, Clash + .2, Clash + .5, Miss - .3, Miss);

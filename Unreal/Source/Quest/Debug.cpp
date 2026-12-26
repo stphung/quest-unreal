@@ -10,6 +10,8 @@
 #include "HavenMap.h"
 #include "Meadow.h"
 #include "Misc/FileHelper.h"
+#include "RHI.h"
+#include "RenderTimer.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "UnrealClient.h"
@@ -369,7 +371,11 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
     }
     else if (Verb == TEXT("pace"))
     {
-        UE_LOG(LogTemp, Display, TEXT("Quest pace %s: %.1f fps"), *Rest, GAverageFPS);
+        // Which of the three keeps the others waiting: the game, the drawing thread or the card.
+        UE_LOG(LogTemp, Display, TEXT("Quest pace %s: %.1f fps, game %.1f, drawing %.1f, card %.1f ms"), *Rest,
+               GAverageFPS, FPlatformTime::ToMilliseconds(GGameThreadTime),
+               FPlatformTime::ToMilliseconds(GRenderThreadTime),
+               FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
     }
     else if (Verb == TEXT("quit"))
         FPlatformMisc::RequestExit(false);

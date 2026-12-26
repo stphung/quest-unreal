@@ -574,7 +574,7 @@ void AMeadowHUD::PoseImage()
         const FVector Ahead = FRotator(0, Now.Heading, 0).Vector(), Side(-Ahead.Y, Ahead.X, 0);
         auto Over = [&](FVector &P, const FVector &From) { P -= Side * (2. * ((P - From) | Side)); };
         // Pose it as if it were right-handed. What it touches is turned over first.
-        for (FVector *P : {&Staged->Palm, &Staged->Hilt, &Staged->Left.At, &Staged->Right.At})
+        for (FVector *P : {&Staged->Palm, &Staged->Hilt, &Staged->LeftFoot.At, &Staged->RightFoot.At})
             Over(*P, Now.Feet);
         Over(Staged->Gust, FVector::ZeroVector);
         for (auto *Part : Suit())
@@ -749,7 +749,7 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
             FootTurn = ToLocal * FRotator(0, Heading * (1 - Anchor), 0).Quaternion() * FootRoll;
         }
         FVector Target = FVector(0, -131, -3) + Local;
-        if (const auto *Down = !Staged ? nullptr : Lead ? &Staged->Left : &Staged->Right; Down && Down->On > 0.)
+        if (const auto *Down = !Staged ? nullptr : Lead ? &Staged->LeftFoot : &Staged->RightFoot; Down && Down->On > 0.)
         {
             // The scene has put this foot down. It rolls about the ball.
             const FQuat Aside = FRotator(0, Down->Turn, 0).Quaternion(), Placed = Aside * FRotator(0, 0, Down->Heel).Quaternion();
@@ -854,6 +854,7 @@ void AMeadowHUD::Pose()
     if (Image)
         PoseImage();
     Stand(false);
+    TickCores();
 }
 
 // Pose the hero, and what they meet on the road. The image of the hero in a
@@ -2178,7 +2179,7 @@ void AMeadowHUD::Tick(float Dt)
         const bool Panel = Run.Object(TEXT("panel")).IsValid();
         if (KeyName.Equals(TEXT("Text:f"), ESearchCase::IgnoreCase) && CanWatchDeparture())
         {
-            OpenDeparture();
+            WatchDeparture();
             // Never forward a key queued beside the film shortcut to a menu.
             Viewport->Discard();
             break;

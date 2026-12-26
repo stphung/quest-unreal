@@ -30,6 +30,8 @@ Heroes made here live in `Unreal/Saved/Playtests/Debug`, apart from your own. `Q
 
 **Players never get these tools.** They are compiled only for `--debug`, into a library that nothing else loads. An ordinary `./Unreal/play.sh` cannot open them either. `make check` proves that a release containing them would be refused.
 
+To see how Act I ends, choose **Jump > The Vessel is ready**. The live scene offers the departure film, or ends the act by itself when the build has no film. It comes once per account, and playtests forget that when the game closes. To see a Power Core pay, choose **Deep & Loom > Fill the power cores**: a ring of light runs through the ground at the next quiet moment.
+
 ### Drive the game from a terminal
 
 [playtest.py](Tools/playtest.py) starts the same game without a window, runs any of those actions by name and takes pictures. It suits an agent or a script. Its heroes live in `Unreal/Saved/Playtests/Robot`.
@@ -57,7 +59,7 @@ python3 -B Unreal/Tools/live_check.py Departure
 python3 -B Unreal/Tools/live_check.py Departure --film
 ```
 
-The movie check decodes 2,448 frames and both audio channels. The build tests the hand, planted boots, lift pivot, flight path, fixed home scale and plume. The screening checks use the real media decoder. The preview path opens no profile. Locked checks that the original rules gate the shortcut. Missing confirms the game can continue without the movie. Departure exercises Journey, skip, replay, sound, the final signal and return, and compares the original checkpoint with the saved game. Inspect the Journey, Forge, window and return captures in `Unreal/Saved/Screenshots/MacEditor`.
+The movie check decodes 2,448 frames and both audio channels. The build tests the hand, planted boots, lift pivot, flight path, fixed home scale and plume. The screening checks use the real media decoder. The preview path opens no profile. Locked checks that the original rules gate the shortcut. Missing confirms that a build without the movie plays the ending of its own from Journey. Departure exercises Journey, skip, replay, sound, the final signal and return, and compares the original checkpoint with the saved game. Inspect the Journey, Forge, window and return captures in `Unreal/Saved/Screenshots/MacEditor`.
 
 `--film` preserves a short silent viewport proof under `Unreal/Progress/Clips` and removes its temporary images. The game plays the full second screening while the proof omits its middle. Pass the actual recording to `launch_report.py --game-capture` alongside `--production`, an evidence summary, `--before Quest-Departure-06` and the matched frames. The report keeps this recording distinct from the 24 fps movie with sound. Keep the original animatic and earlier evidence.
 

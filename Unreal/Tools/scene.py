@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -79,9 +80,14 @@ def pace(game, name):
             game.send(["wait 1", f"pace {play}"])
         text = log.read_text(errors="replace")[seen:]
         speeds = [float(line.split(":")[-1].split()[0]) for line in text.splitlines() if f"Quest pace {play}" in line]
+        times = [re.findall(r"[a-z]+ ([\d.]+)", line.split("fps")[-1]) for line in text.splitlines() if f"Quest pace {play}" in line]
         ending = [line.split("Quest scene ")[-1] for line in text.splitlines() if "longest frame" in line]
         print(f"{play}: lowest {min(speeds):.0f}   {' '.join(f'{s:.0f}' for s in speeds)}")
+        for what, column in zip(("game", "drawing", "card"), zip(*times)):
+            print(f"       {what} ms: {' '.join(f'{float(t):.0f}' for t in column)}")
         print(f"       {ending[-1] if ending else 'The scene did not end in 90 s'}")
+        if slow := [line.split("slow frame, ")[-1] for line in text.splitlines() if "slow frame" in line]:
+            print(f"       slow frames: {', '.join(slow)}")
         seen = log.stat().st_size
         game.send(["wait 6"])
     game.send(["tune t.MaxFPS 60"])

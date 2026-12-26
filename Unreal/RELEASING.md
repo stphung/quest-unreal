@@ -195,4 +195,4 @@ A passing release still needs a person to check these. Record the results in the
 - [ ] Play on two computers with [Steam Cloud](#set-up-steam-cloud), one Mac and one Windows PC.
 - [ ] Install privately through Steam, and try the overlay.
 - [ ] Replace Unreal's icon with Quest's.
-- [ ] Decide whether to include [the departure film](../Cinematics/Departure-07/README.md). `release.json` says whether a build has it.
+- [ ] Decide whether to include [the departure film](../Cinematics/Departure-07/README.md). `release.json` says whether a build has it. Without it, Act I ends with a scene that the game plays live.

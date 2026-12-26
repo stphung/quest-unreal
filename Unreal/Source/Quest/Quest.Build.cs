@@ -9,7 +9,7 @@ public class Quest : ModuleRules
         // Keep the private geometry and palette helpers local to each scene.
         // An editor build must compile the same units after a Git commit.
         bUseUnity = false;
-        PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "AudioMixer", "ImageCore", "MediaAssets", "MediaUtils", "Slate" });
+        PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "AudioMixer", "ImageCore", "MediaAssets", "MediaUtils", "RHI", "Slate" });
         if (Target.bBuildEditor)
             PrivateDependencyModuleNames.Add("DesktopPlatform");
         else

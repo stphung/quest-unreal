@@ -5,7 +5,8 @@
 //! Nothing here changes the game. Cinema.h lists the scenes by these names.
 use crate::Session;
 use quest::{
-    achievements::AchievementId, input::GameOverlay, loom::PatternMilestone, zones::FractureRegion,
+    achievements::AchievementId, input::GameOverlay, loom::PatternMilestone, vessel,
+    zones::FractureRegion, TickEvent,
 };
 use serde_json::{json, Value};
 
@@ -22,7 +23,7 @@ macro_rules! moments {
 moments! {
     FirstPrestige Haven Leviathan Stormbreaker StormsEnd Deep RedFault MirrorScar BlackMouth
     HollowThrone WailingReach Gateway FirstAscension ThreadWilds WovenFrontier Unraveling
-    GrandDesign FinalWeave LastBoss NextPrestige
+    GrandDesign FinalWeave LastBoss ActOneEnds NextPrestige
 }
 
 fn region(r: FractureRegion) -> Moment {
@@ -85,6 +86,9 @@ impl Moment {
             Self::GrandDesign => woven(PatternMilestone::GrandDesign),
             Self::FinalWeave => woven(PatternMilestone::FinalWeave),
             Self::LastBoss => s.state.vessel_signal_discovered,
+            Self::ActOneEnds => {
+                vessel::can_launch(&s.state, s.loom.persistent.completed_pattern_count())
+            }
             // It comes again and again, so nobody has to look for it.
             Self::NextPrestige => false,
         }
@@ -100,6 +104,7 @@ impl Moment {
                 | Self::StormsEnd
                 | Self::FirstAscension
                 | Self::LastBoss
+                | Self::ActOneEnds
                 | Self::NextPrestige
         )
     }
@@ -121,6 +126,8 @@ pub(crate) struct Watch {
     resets: u64,
     told: Vec<(u32, Moment)>,
     count: u32,
+    /// How often a Power Core paid while somebody could see it, and the last one.
+    paid: (u32, &'static str),
 }
 
 impl Watch {
@@ -130,6 +137,17 @@ impl Watch {
     pub fn forget(&mut self) {
         self.before = None;
         self.told.clear();
+    }
+
+    /// Several Cores that pay at once, as after a long sleep, count as one.
+    pub fn pay(&mut self, events: &[TickEvent]) {
+        let core = events.iter().rev().find_map(|event| match event {
+            TickEvent::PowerCoreGranted { core_name } => Some(*core_name),
+            _ => None,
+        });
+        if let Some(name) = core {
+            self.paid = (self.paid.0.wrapping_add(1), name);
+        }
     }
 
     fn tell(&mut self, moment: Moment) {
@@ -167,6 +185,11 @@ impl Session {
             }
             _ => self.moments.told.clear(),
         }
+        // The last goal of Act I may be reached while the game is closed. Its
+        // scene waits until somebody has seen it, which only Unreal knows.
+        if earned.contains(&Moment::ActOneEnds) {
+            self.moments.tell(Moment::ActOneEnds);
+        }
         let card = Moment::on(&self.ui.overlay);
         if let Some(moment) = card {
             self.moments.tell(moment);
@@ -178,6 +201,8 @@ impl Session {
                 .map(|(n, m)| json!([n, format!("{m:?}"), m.carded(), m.by_hand()]))
                 .collect::<Vec<_>>(),
             "earned": names(&earned),
+            "account": self.library.as_ref().map(|l| l.current()).unwrap_or_default(),
+            "core": self.moments.paid,
         });
         self.moments.before = Some((self.state.character_id.clone(), earned));
         self.moments.resets = self.state.total_prestige_count;
@@ -263,6 +288,48 @@ mod tests {
         let now = frame(&mut s);
         assert!(told(&now).is_empty());
         assert_eq!(now["earned"], json!(["Leviathan"]));
+    }
+
+    #[test]
+    fn the_end_of_act_one_waits_for_whoever_comes_back_to_it() {
+        let mut s = Session::new();
+        quest::loom::complete_discovery(&mut s.loom);
+        for pattern in s.loom.persistent.patterns.iter_mut() {
+            pattern.completed = true;
+        }
+        s.state.ascension_level = vessel::LAUNCH_REQUIRED_ASCENSION;
+        s.state.prestige_rank = vessel::LAUNCH_PR_COST - 1;
+        s.state.vessel_signal_discovered = true;
+        // The last boss is down, but one goal is still open.
+        assert_eq!(told(&frame(&mut s)), Vec::<&str>::new());
+        s.state.prestige_rank += 1;
+        let now = frame(&mut s);
+        assert_eq!(now["told"], json!([[1, "ActOneEnds", false, false]]));
+        // Rank that is spent and won back does not make it news again.
+        s.state.prestige_rank -= 5;
+        let spent = frame(&mut s)["earned"].to_string();
+        assert!(!spent.contains("ActOneEnds"), "{spent}");
+        s.state.prestige_rank += 5;
+        assert_eq!(frame(&mut s)["told"], now["told"]);
+        // Unlike other moments, a hero who arrives with it is told as well.
+        s.state.character_id = "somebody else".into();
+        assert_eq!(told(&frame(&mut s)), ["ActOneEnds"]);
+    }
+
+    #[test]
+    fn cores_that_pay_together_give_one_pulse() {
+        let mut s = Session::new();
+        let pay = |core_name| TickEvent::PowerCoreGranted { core_name };
+        assert_eq!(frame(&mut s)["core"], json!([0, ""]));
+        let mut render = |events| {
+            s.render(events);
+            let all: Value = serde_json::from_str(s.frame.to_str().unwrap()).unwrap();
+            all["moments"]["core"].clone()
+        };
+        assert_eq!(render(vec![pay("Red Fault")]), json!([1, "Red Fault"]));
+        assert_eq!(render(vec![]), json!([1, "Red Fault"]));
+        let many = vec![pay("Red Fault"), pay("Red Fault"), pay("Mirror Scar")];
+        assert_eq!(render(many), json!([2, "Mirror Scar"]));
     }
 
     #[test]

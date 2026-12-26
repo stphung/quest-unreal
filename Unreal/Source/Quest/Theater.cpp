@@ -78,6 +78,8 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
     Hero.Before = Appearance.Get(Hero.Now);
     Hero.Rank = Run.Number(TEXT("prestige"));
     Hero.Again = Encore;
+    Hero.Sequel = DepartureInstalled();
+    Hero.Book = Run.Object(TEXT("journal"));
     if (!Encore && !(Hero.Before == Hero.Now))
         LaidDown = Hero.Before;
     if (Encore && !Hero.Now.Armor.Worn() && !Hero.Now.Weapon.Worn() && LaidDown && LaidDown->Body == Hero.Now.Body)
@@ -130,7 +132,7 @@ void AMeadowHUD::TickFilm(float Dt)
         LastTouched = Now;
 #if QUEST_DEBUG_MENU
     auto &Order = Cinema::Direction();
-    if (!Order.Name.IsEmpty() && Film && Order.Hold < 0.)
+    if (!Order.Name.IsEmpty() && Film && (Order.Hold < 0. || Order.Name != FilmBill->Moment))
         StrikeFilm();
     if (!Order.Name.IsEmpty() && !Film)
         OpenFilm(Order.Name, true);
@@ -152,7 +154,7 @@ void AMeadowHUD::TickFilm(float Dt)
     // Once the card is up, its own keys count again. Without a card, the game
     // keeps its keys until the picture goes dark.
     const bool Mine = FilmCard ? Screening != EScreening::Held : FilmEncore || Screening != EScreening::Building;
-    bool Skip = false, Touched = false;
+    bool Skip = false, Touched = false, Yes = false;
     if (Keys && Mine)
     {
         for (const FString &Command : TArray<FString>(MoveTemp(Keys->Commands)))
@@ -161,6 +163,7 @@ void AMeadowHUD::TickFilm(float Dt)
                 Keys->Commands.Add(Command);
             else
                 (Command == TEXT("Escape") ? Skip : Touched) = true;
+            Yes |= Command == TEXT("Enter") || Command == TEXT("SpaceBar") || Command == TEXT("Text: ");
         }
         if (Film->Passing())
             Skip |= Touched;
@@ -196,6 +199,7 @@ void AMeadowHUD::TickFilm(float Dt)
     }
         FilmBeat = Clock;
         Screening = EScreening::Rolling;
+        FilmFollowed = false;
         // Somebody should be there to see it.
         if (!FilmEncore && !FApp::IsBenchmarking() && !Film->Passing() && Now - LastTouched > AwaySeconds)
             Screening = EScreening::Waiting;
@@ -230,9 +234,15 @@ void AMeadowHUD::TickFilm(float Dt)
         if (Order.Hold < 0.)
 #endif
             FilmAt += Dt;
+        if (!FilmFrames && FString(FilmBill->Moment) == Cinema::Finale)
+            Cinema::SetShown(Run.Frame);
         // The first pictures of a new place are slow behind the dark.
         if (++FilmFrames > 12)
+        {
             FilmWorst = FMath::Max(FilmWorst, Dt);
+            if (Dt > .05)
+                UE_LOG(LogTemp, Display, TEXT("Quest scene %s: slow frame, %.0f ms at %.1f s"), FilmBill->Moment, Dt * 1000., FilmAt);
+        }
         if (Screening == EScreening::Rolling && FilmAt >= Film->Length())
         {
             UE_LOG(LogTemp, Display, TEXT("Quest scene %s: %.1f fps, %.0f ms longest frame"), FilmBill->Moment,
@@ -244,7 +254,10 @@ void AMeadowHUD::TickFilm(float Dt)
     case EScreening::Leaving:
         if (Clock - FilmBeat >= LeaveSeconds)
         {
+            const bool Next = FilmFollowed;
             StrikeFilm();
+            if (Next)
+                OpenDeparture(true);
             return;
         }
         break;
@@ -258,13 +271,19 @@ void AMeadowHUD::TickFilm(float Dt)
             FilmSound->FadeOut(.35f, 0.f);
         FilmAt = Film->Length();
         FilmBeat = Clock;
-        Screening = FilmCard ? EScreening::Held : EScreening::Leaving;
+        const bool Still = QuestPreferences::ReducedMotion() && !Film->Tally().IsEmpty();
+        Screening = FilmCard || Film->Ask() || Still ? EScreening::Held : EScreening::Leaving;
     }
     else if (Screening == EScreening::Held)
     {
-        const bool Over = FilmCard ? Cinema::CardOn(Run.Frame) != FilmBill->Moment : Skip || Touched || Clock - FilmBeat > 3.4;
+        // A key that was meant for the film must not answer its question.
+        const bool Asked = Film->Ask() && Clock - FilmBeat > .6;
+        const bool Over = FilmCard      ? Cinema::CardOn(Run.Frame) != FilmBill->Moment
+                          : Film->Ask() ? Asked && (Skip || Yes)
+                                        : Skip || Touched || Clock - FilmBeat > (Film->Tally().IsEmpty() ? 3.4 : 9.);
         if (Over)
         {
+            FilmFollowed = Film->Ask() && !Skip;
             if (FilmSound)
                 FilmSound->FadeOut(LeaveSeconds, 0.f);
             Screening = EScreening::Leaving;
@@ -419,15 +438,22 @@ void AMeadowHUD::ShootFilm()
         return;
     Cinema::Shot Shot;
     Film->Play(Screening == EScreening::Waiting ? -FMath::Max(.001, double(Clock - FilmBeat)) : FilmAt, Shot);
+    // A lamp that is out still draws its shadows, so take it off the set.
+    for (auto &Lamp : FilmLamps)
+        if (const bool Lit = Lamp->Intensity > 0.f; Lit != bool(Lamp->bAffectsWorld))
+        {
+            Lamp->bAffectsWorld = Lit;
+            Lamp->MarkRenderStateDirty();
+        }
     Staged = Shot.Hero;
     Staged->Feet += Cinema::District;
     Staged->Palm += Cinema::District;
     Staged->Hilt += Cinema::District;
-    Staged->Left.At += Cinema::District;
-    Staged->Right.At += Cinema::District;
+    Staged->LeftFoot.At += Cinema::District;
+    Staged->RightFoot.At += Cinema::District;
     Imaged = Shot.Image;
     if (Imaged)
-        for (FVector *P : {&Imaged->Feet, &Imaged->Palm, &Imaged->Hilt, &Imaged->Left.At, &Imaged->Right.At})
+        for (FVector *P : {&Imaged->Feet, &Imaged->Palm, &Imaged->Hilt, &Imaged->LeftFoot.At, &Imaged->RightFoot.At})
             *P += Cinema::District;
     FilmDark = Shot.Dark;
     const auto &View = Shot.Camera;
@@ -578,6 +604,16 @@ void AMeadowHUD::DrawFilm()
             }
             B.Gem({X, Y + 68}, 9, 13, A(Trials::Sun, Lit));
             B.Text(Film->Title(), X, Y, 86, A(Dye(0xffe3a6), Lit), true, true, 680, 150 - int(60 * Lit));
+            // One after the other, as if somebody counted.
+            const auto Tally = Film->Tally();
+            for (int I = 0; I < Tally.Num(); ++I)
+            {
+                const double On = Left * Smooth((T - 1.3 - .45 * I) / .7), Pitch = 158., At = X + (I - (Tally.Num() - 1) * .5) * Pitch;
+                if (On < .003)
+                    continue;
+                B.Text(Tally[I].Number, At, Y + 116, 38, A(Ivory, On), true, true, Pitch - 12);
+                B.Text(Tally[I].Of, At, Y + 150, 19, A(Dye(0xffe3a6), .85 * On), true, true, Pitch - 12);
+            }
         }
     };
     if (Card)
@@ -603,6 +639,16 @@ void AMeadowHUD::DrawFilm()
         for (const auto &Line : Film->Captions())
             Spoken(Line.Text, Cinema::Swell(FilmAt, Line.From, Line.From + .7, Line.To - .6, Line.To));
         Name(1.);
+    }
+    if (const auto *Asks = Screening == EScreening::Held ? Film->Ask() : nullptr)
+    {
+        const double On = Smooth((Clock - FilmBeat) / .5);
+        B.Fade(0, 660, 1600, 166, A(Coal, 0), A(Coal, .72 * On));
+        Spoken(Asks->Say, On);
+        if (On > .8)
+            QuestEnamel::Buttons(B, {{TEXT("Enter"), Asks->Yes, true, true}, {TEXT("Esc"), Asks->No}}, 800, 776, 25, Ivory, true);
+        B.Flush();
+        return;
     }
     B.Flush();
     auto *Screen = QuestControls::FScreen::Painting();
