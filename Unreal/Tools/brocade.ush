@@ -1,0 +1,76 @@
+// Follow each yarn in the unrolled cloth. A yarn passes over one
+// neighbour, then under the next. Fade its twist before the yarn itself.
+float2 uv = (abs(Stitch) - float2(1., 0.)) / float2(Columns, Rows);
+float2 grid = uv * float2(178., 192.);
+float2 span = fwidth(grid);
+float footprint = max(span.x, span.y);
+float detail = 1. - smoothstep(.18, .59, footprint);
+float2 arc = frac(grid) * 2. - 1.;
+float2 crown = 1. - arc * arc;
+float over = frac(dot(floor(grid), float2(.5, .5)));
+float warp = saturate(.5 + 3.5 * (crown.x - crown.y) + (over - .25) * 9.);
+float roundness = lerp(crown.y, crown.x, warp);
+float strand = lerp(arc.y, arc.x, warp);
+float spin = 6.283185 * (lerp(grid.x, grid.y, warp) * 2.5 + .94 * strand);
+float twist = (1. - smoothstep(.065, .2, footprint)) * sin(spin);
+float2 gradient = float2(warp * sign(Stitch.x), warp - 1.) * (.53 * strand + .077 * twist);
+float3 slope = Facing.xyz + (1. - saturate(Binding.x)) * detail * float3(0., gradient);
+StitchNormal = normalize(mul(Parameters.TangentToWorld, slope) + float3(Relief, 0.));
+StitchLight = Dye.rgb * Facing.w;
+if (Binding.x > .5 || Patterns < .5) return Base;
+
+// Resolve the outlines in the pixel shader. Interpolating a gold stitch
+// across a whole triangle would leave a staircase on a curve.
+float u = uv.x, h = uv.y;
+float radius = length(float2(u, h - .5));
+float angle = atan2(h - .5, max(.00001, u));
+float spoke = cos(max(16., Patterns) * angle);
+float mark = 1. - smoothstep(.116, .123, radius);
+float band = smoothstep(.151, .159, radius) * (1. - smoothstep(.334, .342, radius));
+mark += band * smoothstep(-.15, .15, spoke - (radius - .23) * 8.) * (.49 + .34 * cos(93. * radius));
+float piping = min(abs(radius - .36), abs(radius - .394));
+mark = lerp(mark, .91, 1. - smoothstep(.005, .009, piping));
+if (Patterns == 4.)
+{
+    float dune = .55 + .074 * sin(u * 9.4) + .046 * sin(18. * u);
+    float trace = .5 + .5 * cos((h - dune) * 66.);
+    mark = lerp(mark, .13 + .55 * pow(saturate(trace), 4.), smoothstep(-.002, .003, h - dune));
+}
+if (Patterns == 8.)
+{
+    float d = length(float2(max(0., .53 - h) * 1.55, u));
+    mark = .06 + .81 * pow(saturate(.5 + .5 * cos(d * 26.1)), 7.) * (1. - smoothstep(.84, .85, d));
+}
+if (Patterns == 16.)
+{
+    // Distance to the three looping strands, measured once on the loom.
+    float d = Binding.y;
+    mark = .13 + .75 * (1. - smoothstep(.015, .023, d)) + .53 * (1. - smoothstep(.001, .004, abs(d - .03)));
+}
+if (Patterns == 22.)
+{
+    float starRadius = .052 + .34 * pow(saturate(.5 + .5 * cos(4. * angle)), 8.);
+    mark = lerp(mark, .94, 1. - smoothstep(-.004, .004, radius - starRadius));
+    if (radius > .4)
+    {
+        float2 sky = uv * 27.;
+        float star = frac(dot(floor(sky), float2(.913, .317)));
+        mark = .04 + step(.76, star) * (1. - smoothstep(.039, .117, length(frac(sky) - .5)));
+    }
+}
+if (Patterns == 28.)
+{
+    float crosses = min(abs(sin(42. * h + u * 13.)), abs(sin(42. * h - u * 13.)));
+    if (u < .13) mark = .1 + .79 * (1. - smoothstep(.24, .36, crosses));
+    if (u > .46) mark = .1 + .48 * pow(saturate(.5 + .5 * cos(52. * h + 3. * cos(u * 12.))), 4.);
+}
+float edge = min(min(h, 1. - h), 1. - u);
+if (edge < .086)
+    mark = edge < .02 || edge > .073 ? .89 : .1 + .78 * smoothstep(.76, .87, abs(cos((u + h) * 81.)));
+
+float sheen = .36 + .72 * roundness + .14 * warp + .12 * twist;
+float3 ground = lerp(float3(.007,.018,.061), Base.rgb, .038 + .033 * sin(32. * radius + spoke) + .31 * mark);
+float3 color = lerp(ground, float3(.92,.52,.18), saturate(mark * mark));
+color *= lerp(1., sheen, detail);
+StitchLight = color * (Facing.w + mark * .1);
+return float4(color, Base.a - detail * (.16 * roundness + .03 * twist) - .17 * mark);

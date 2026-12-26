@@ -132,14 +132,15 @@ wear = g.custom("Silk grain", (tools / "coating.ush").read_text(), 4,
                 (("ReliefNormal", 3), ("Cavity", 1)))
 relief = g.node(ue.MaterialExpressionComponentMask, r=True, g=True)
 assert edit.connect_material_expressions(wear, "ReliefNormal", relief, "")
-normal = g.custom("Slope of the folds", "return normalize(mul(Parameters.TangentToWorld, Facing.xyz) + float3(Relief, 0.));",
-                  3, {"Facing": facing, "Relief": relief})
-emit = g.custom("Light crossing the silk", "return Dye.rgb * Facing.w;", 3, {"Dye": dye, "Facing": facing})
-g.out(emit, "EMISSIVE_COLOR")
-g.out(g.mask(wear, "rgb"), "BASE_COLOR")
-g.out(normal, "NORMAL")
+brocade = g.custom("Interlaced yarn", (tools / "brocade.ush").read_text(), 4, {
+    "Stitch": stitch, "Binding": binding, "Base": wear, "Facing": facing, "Relief": relief,
+    "Dye": dye, "Patterns": g.scalar("Patterns", 0.), "Columns": pins["Columns"], "Rows": pins["Rows"]},
+    (("StitchNormal", 3), ("StitchLight", 3)))
+g.out(brocade, "EMISSIVE_COLOR", "StitchLight")
+g.out(g.mask(brocade, "rgb"), "BASE_COLOR")
+g.out(brocade, "NORMAL", "StitchNormal")
 g.out(wear, "AMBIENT_OCCLUSION", "Cavity")
-g.out(g.mask(wear, "a"), "ROUGHNESS")
+g.out(g.mask(brocade, "a"), "ROUGHNESS")
 g.out(g.mask(finish, "g"), "METALLIC")
 g.out(g.mask(light, "g"), "SPECULAR")
 assert catalog.save_loaded_asset(mat, False)
