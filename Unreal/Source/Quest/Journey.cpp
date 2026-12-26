@@ -168,6 +168,8 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                     TravelDuration = 2.37f;
                 }
                 TravelDuration *= Pace.FRandRange(.977f, LongestRoute);
+                WalkPath.Far = 124 * WalkPath.Strides;
+                WalkPath.Fit(TravelDuration, Build.Leg());
             }
             const float Recover = Retreating ? .64f : Recovery;
             TravelStart =
@@ -209,7 +211,7 @@ void AMeadowHUD::TravelPose()
     // when this ends; never plan a route or advance a game tick here.
     if (InAisle())
     {
-        const double Period = TravelDuration * .85 / WalkPath.Strides;
+        const double Period = TravelDuration * .425;
         if (!Across && AisleEnd < 0)
         {
             const double Laps = FMath::Max(2.0, FMath::CeilToDouble((Clock - AisleStart + .3) / Period));
@@ -218,7 +220,7 @@ void AMeadowHUD::TravelPose()
             // the fade, while the gallery is still the visible scene.
             TravelStart = AisleEnd - WalkPath.Cut * TravelDuration;
         }
-        AisleSteps = WalkPath.Strides * .5 + (Clock - AisleStart) / Period;
+        AisleSteps = WalkPath.Strides * .5 + (Clock - AisleStart) * WalkPath.Strides / (TravelDuration * .85);
         Travel = WalkPath.Cut;
         if (AisleEnd >= 0 && Clock >= AisleEnd)
         {

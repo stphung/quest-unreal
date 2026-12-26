@@ -14,7 +14,7 @@ constexpr double BayLength = 560;
 
 FVector AMeadowHUD::AislePosition() const
 {
-    return Origin + FVector(0, 124 * (AisleSteps - WalkPath.Strides * .5), 0);
+    return Origin + FVector(0, WalkPath.Far / WalkPath.Strides * (AisleSteps - WalkPath.Strides * .5), 0);
 }
 
 void AMeadowHUD::AisleView(bool Active)

@@ -57,6 +57,7 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
     FilmBill = Cinema::Find(Name);
     if (!FilmBill)
         return;
+    Cinema::Actor::StepLength = Build.Stride();
     Film = FilmBill->Make();
     FilmEncore = Encore;
     FilmCard &= !Encore;

@@ -389,5 +389,6 @@ void AMeadowHUD::DrapeCloak()
 #endif
 #if QUEST_DEBUG_MENU
     LookClose();
+    NoteJoints();
 #endif
 }

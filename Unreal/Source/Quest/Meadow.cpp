@@ -555,6 +555,8 @@ void AMeadowHUD::Dress()
     Cape.Tailor(Gear, Scarf, Body, Legs);
     ModelParts.Weapon.Apply(Sword, Surface);
     Appearance = Gear;
+    ResetPose(HeroRig, FVector::ZeroVector, Hero().Skull.Z);
+    Measure(Gear);
 }
 
 // Rigging, grip constraints and cloth are solved about the same standing
@@ -564,11 +566,9 @@ void AMeadowHUD::WalkRig()
 {
     const bool Acting = Staged.IsSet();
     const FVector Pivot(0, -131, -3);
-    const FVector Travelled = Acting ? Staged->Feet - Pivot : InAisle() ? AislePosition() - Pivot : WalkPath.Offset(Travel);
-    // Open the silhouette toward the player while choosing an adventurer.
-    // The transition back to the road is covered by the roster fade.
-    const double Heading = AtRoster ? 26. : WalkPath.Angle(Travel);
-    const auto Facing = Acting ? FRotator(0, Staged->Heading - 90., 0).Quaternion() : InAisle() ? FQuat::Identity : FRotator(0, Heading, 0).Quaternion();
+    FVector Travelled;
+    FQuat Facing;
+    Whereabouts(Travelled, Facing);
     FootShade->SetWorldLocationAndRotation(Acting ? Staged->Feet + Facing.RotateVector(FVector(0, 0, -2.3) - Pivot) : Travelled + FVector(0, 0, -2.3),
                                            Acting ? Facing : FQuat::Identity);
     if (Travel >= 1 && !AtRoster && !Acting)
@@ -589,6 +589,9 @@ void AMeadowHUD::WalkRig()
 void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action)
 {
     const auto Space = EBoneSpaces::WorldSpace;
+    const bool Paced = Pacing();
+    FVector Stood[2];
+    double Faced[2];
     for (int S : {-1, 1})
     {
         const bool Lead = S == 1;
@@ -601,7 +604,8 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
         const FVector Origin = A.GetLocation();
         const FVector U = Hips.UnrotateVector(B.GetLocation() - Origin);
         const FVector V = Hips.UnrotateVector(C.GetLocation() - B.GetLocation());
-        const double LengthA = U.Size(), LengthB = V.Size();
+        // The legs of the bind pose differ, for a fight. Walk on a matched pair.
+        const double LengthA = FMath::Lerp(U.Size(), Build.Thigh, Walk), LengthB = FMath::Lerp(V.Size(), Build.Calf, Walk);
         const FVector &RestKnee = Hero().Knee(Lead), &RestAnkle = Hero().Ankle(Lead);
 
         // Aim the ankle around the ball of the foot. During the push the
@@ -636,24 +640,10 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
             FootTurn = KneeTurn * FootTurn;
             Local += Lead ? FVector(0, -9, 0) : FVector(3, 17, 0);
         }
-        const bool Reorient = !InAisle() && (OnLocation || !WalkPath.Pivot());
-        const double Heading = OnLocation ? WalkPath.In : WalkPath.Out;
-        if (Reorient && Travel > 0 && Travel < 1 && FMath::Abs(Heading) > .01)
-        {
-            // The hips turn as the first boot is still bearing weight.
-            // Keep that ankle on its original stone until it lifts. Land
-            // the last step in the combat stance, facing down the lane.
-            const double Laps = Phase / (2 * UE_DOUBLE_PI);
-            const double Release = OnLocation ? WalkPath.Strides - (Lead ? .5 : 1.) : (Lead ? .5 : 0.);
-            const double Swing = FMath::SmoothStep(Release, Release + .5, Laps);
-            const double Anchor = OnLocation ? Swing : 1 - Swing;
-            const FQuat ToLocal = FRotator(0, -WalkPath.Angle(Travel), 0).Quaternion();
-            const FQuat PathHeading = FRotator(0, Heading, 0).Quaternion();
-            Local = ToLocal.RotateVector(PathHeading.RotateVector(Local) +
-                                          (RestAnkle - PathHeading.RotateVector(RestAnkle)) * Anchor);
-            FootTurn = ToLocal * FRotator(0, Heading * (1 - Anchor), 0).Quaternion() * FootRoll;
-        }
-        const FVector Target = FVector(0, -131, -3) + Local;
+        FVector Target = FVector(0, -131, -3) + Local;
+        if (Paced)
+            PlantedBoot(Lead, Target, FootTurn);
+        BendBoot(Lead, Paced ? Paces.Feet[Lead].Bend : 0.);
 
         // Solve in three dimensions. The hips change yaw, lean and depth
         // while the leading knee tracks over the toe.
@@ -661,24 +651,39 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
         const double D =
             FMath::Clamp(Delta.Size(), FMath::Abs(LengthA - LengthB) + .01, LengthA + LengthB - .01);
         const double Along = (LengthA * LengthA + D * D - LengthB * LengthB) / (2 * D);
-        const FVector Pole = FVector::VectorPlaneProject(KneeTurn.RotateVector({.23 * S, 1, 0}), Axis).GetSafeNormal();
+        const FVector Pole = FVector::VectorPlaneProject(KneeTurn.RotateVector({FMath::Lerp(.23, .08, Walk) * S, 1, 0}), Axis).GetSafeNormal();
         const FVector Joint =
             Origin + Axis * Along + Pole * sqrt(FMath::Max(0., LengthA * LengthA - Along * Along));
         // Keep the loaded boot on its pivot through the entire drive. At
         // the limit of a straight leg, preserve ankle placement rather
         // than pulling a planted sole toward the bending knee.
-        const bool Plant = Walk == 0 && (Action.Drive > 0 || Action.Coil > 0 || Action.Step > 0);
+        const bool Plant = !Paced && Walk == 0 && (Action.Drive > 0 || Action.Coil > 0 || Action.Step > 0);
         const FVector Ankle = Plant ? Target : Origin + Axis * D;
         const FQuat Upper = FQuat::FindBetweenVectors(U, Joint - Origin);
         const FQuat Lower = FQuat::FindBetweenVectors(V, Ankle - Joint);
         A.SetRotation(Upper * Hips.Inverse() * A.GetRotation());
         B.SetRotation(Lower * Hips.Inverse() * B.GetRotation());
         C.SetRotation(FootTurn * Hips.Inverse() * C.GetRotation());
-        B.SetLocation(Joint);
+        // Trousers are cut for the bent knee of a fight. As a walk straightens
+        // it, let the shin glide into the boot rather than pinch the cloth.
+        const auto Bend = [](const FVector &Upper, const FVector &Lower) {
+            return acos(FMath::Clamp(Upper.GetSafeNormal() | Lower.GetSafeNormal(), -1., 1.));
+        };
+        const double Glide = Walk * FMath::Clamp(6. * (Bend(U, V) - Bend(Joint - Origin, Ankle - Joint)), 0., 4.);
+        B.SetLocation(Joint + (Ankle - Joint).GetSafeNormal() * Glide);
         C.SetLocation(Ankle);
         HeroRig->SetBoneTransformByName(Thigh, A, Space);
         HeroRig->SetBoneTransformByName(Shin, B, Space);
         HeroRig->SetBoneTransformByName(Boot, C, Space);
+        if (const FName Toes(*(Side + TEXT("Toe"))); Paced && HeroRig->GetBoneIndex(Toes) != INDEX_NONE)
+        {
+            auto Tip = HeroRig->GetBoneTransformByName(Toes, Space);
+            const FQuat Crease = FootTurn * FRotator(0, 0, -Paces.Feet[Lead].Bend).Quaternion() * FootTurn.Inverse();
+            Tip.SetRotation(Crease * Tip.GetRotation());
+            HeroRig->SetBoneTransformByName(Toes, Tip, Space);
+        }
+        Stood[Lead] = Target;
+        Faced[Lead] = FootTurn.Rotator().Yaw;
         (Lead ? LeadShin : RearShin)
             ->SetWorldLocationAndRotation(Joint - Lower.RotateVector(RestKnee), Lower);
         (Lead ? LeadBoot : RearBoot)
@@ -705,6 +710,8 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
         Shadow->SetWorldLocationAndRotation({Center.X, Center.Y, -2.25}, FRotator(0, FootTurn.Rotator().Yaw, 0));
         Shadow->SetWorldScale3D({1 + .17 * Fade, 1 - .8 * FMath::Abs(Roll), 1});
     }
+    if (!Paced)
+        StandStill(Stood, Faced);
 }
 
 void AMeadowHUD::Pose()
@@ -1042,7 +1049,8 @@ void AMeadowHUD::Pose()
     // Arms that hang still do not stay out where the last step left them.
     const double Swinging = Acting ? Walk : 1.;
     const double Step = Swinging * cos(Cycle - .16);
-    const double BounceZ = 2.6 * cos(2 * Cycle - .47);
+    Pace(Cycle / (2 * UE_DOUBLE_PI), Walk);
+    const auto &Gaited = Paces.Body;
     const bool AtPier = LastScene.Z == 1 && OnLocation;
     const bool Leaving = FromScene.Z == 1 && !OnLocation;
     using namespace Meadow::Angling;
@@ -1109,22 +1117,22 @@ void AMeadowHUD::Pose()
                          Rest * (-3.8 + 1.2 * Breath - .31 * Lift + 6 * Follow);
     // A shorter arm bends lower to set the bucket down and to lift it.
     const FVector Deeper = FVector(-24, 18, -42) * Near * Stooping;
-    const FVector Base = Deeper + FVector(2.6 * Walk * sin(Cycle) + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift,
-                       -3 + (K.Sink + Action.Sink) * (1 - Walk) - Walk * (1.8 + BounceZ) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger - 40 * Stooping +
+    const FVector Base = Deeper + FVector(Gaited.Sway + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift + Paces.Ahead,
+                       -3 + Paces.Rise + (K.Sink + Action.Sink) * (1 - Walk) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger - 40 * Stooping +
                            Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow));
 
     // Keep the eyes on the target as the chest turns through the cut.
     // The loaded side of the ribcage counter-rotates against the leading leg.
-    const double Tilt = 16 * Share + 6 * Single + 20 * Stooping + FMath::Lerp(FMath::Lerp(K.Lean + Action.Lean, 3.2, Walk), 2.8 - Lift * .54 + Follow * 4, Grip) +
-                        .65 * Idle - 7 * Flinch + 12. * Wound + 4. * Stagger + (Acting ? Staged->Lean : 0.);
+    const double Tilt = 16 * Share + 6 * Single + 20 * Stooping + FMath::Lerp(FMath::Lerp(K.Lean + Action.Lean, Gaited.Lean, Walk), 2.8 - Lift * .54 + Follow * 4, Grip) +
+                        .65 * Idle - 7 * Flinch + 12. * Wound + 4. * Stagger + Paces.Nod + (Acting ? Staged->Lean : 0.);
     const double Twist = -16 * Stooping + 19 * TurnLead * (1 - Share) - 9 * Single + 9 * Glance + FMath::Lerp(
-        FMath::Lerp(K.Twist + 6 * Action.Coil - 10 * Action.Drive, 7. - 10 * Step, Walk), 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip);
+        (K.Twist + 6 * Action.Coil - 10 * Action.Drive) * (1 - Walk) + Gaited.ChestYaw, 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip);
     const double ActionWeight = (1 - Walk) * (1 - Grip);
     const FQuat Fold = FRotator(0, 0, Action.Hinge * ActionWeight).Quaternion();
     const FQuat Chest = Fold *
-        FRotator(-14 * Stooping - 8 * Single - Action.Bank * (Poised ? .76 : 1.4) * ActionWeight + 3 * Walk * sin(Cycle) + Rest * (3 + .7 * Breath - 4 * Wind), Twist + Action.Ribs * ActionWeight, Tilt).Quaternion();
-    const FQuat Hips = FRotator(ActionWeight * Action.Bank + 2 * Walk * sin(Cycle),
-                                -9 * Stooping + ActionWeight * Action.Yaw + 6 * Walk * Step + 6 * Flinch + Rest * (5. - 9. * Wind + 4. * Follow),
+        FRotator(-14 * Stooping - 8 * Single - Action.Bank * (Poised ? .76 : 1.4) * ActionWeight + Gaited.ChestRoll + Rest * (3 + .7 * Breath - 4 * Wind), Twist + Action.Ribs * ActionWeight, Tilt).Quaternion();
+    const FQuat Hips = FRotator(ActionWeight * Action.Bank + Gaited.HipRoll,
+                                -9 * Stooping + ActionWeight * Action.Yaw + Gaited.HipYaw + 6 * Flinch + Rest * (5. - 9. * Wind + 4. * Follow),
                                 .56 * ActionWeight * Action.Lean - 3 * Flinch)
                            .Quaternion();
     const auto Space = EBoneSpaces::WorldSpace;
@@ -1151,7 +1159,7 @@ void AMeadowHUD::Pose()
                        FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
                        WatchRoad * (2.8 + 2.1 * cos(Clock * 1.51)) + (Acting ? Staged->Nod : 0.);
     const double Survey = Acting ? Staged->Look - 7. : AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : 0.;
-    const auto Look = FRotator(-.32 * ActionWeight * Action.Bank, Survey + FMath::Lerp(15., 7., Grip) + .20 * (Twist - 15) + 29 * TurnLead + 48 * Glance +
+    const auto Look = FRotator(-.32 * ActionWeight * Action.Bank, Survey + FMath::Lerp(FMath::Lerp(15., 7., Grip), Acting ? 7. : 3., Walk) + .20 * (Twist - 15 * (1 - Walk)) + Paces.Look + 29 * TurnLead + 48 * Glance +
                                    WatchRoad * 5.7 * sin(.97 * Clock),
                                1 + .35 * Tilt + ActionWeight * (.28 * Action.Hinge + Action.Head) + Grip * (13. + Breath - 4. * Wind - 3. * Tension) + 1.3 * Idle - 5 * Flinch + Nod + 11 * Wound - 10 * Glance)
                           .Quaternion();
@@ -1198,17 +1206,20 @@ void AMeadowHUD::Pose()
     const double Pendulum = Swinging * cos(Cycle - .28);
     const double ArmPhase = Swinging * cos(Cycle - .44);
     const double Lag = Swinging * sin(Cycle - .31);
-    const FVector Loose(-42 - 4 * Lag, 11 + 34 * ArmPhase, 97 + 8 * ArmPhase * ArmPhase + 5 * ArmPhase);
-    const FVector Carry(-43 - 3 * Lag, 31 + (Heavy ? 8 : 15) * ArmPhase, 107 + 3 * ArmPhase + 4 * ArmPhase * ArmPhase);
     const bool OnBack = Spear || Heavy;
+    double LooseSlant, CarrySlant, FreeSlant;
+    const double Swung = Swinging * FMath::Min(1., Walk * 1.1 + .1), Turns = Cycle / (2 * UE_DOUBLE_PI);
+    const FVector Loose = Hanging(false, Gait::Arm(Build, Turns, false, Swung), Chest, LooseSlant, OnBack ? 0. : 3.5) - Base;
+    const FVector Carry = Hanging(false, Gait::Arm(Build, Turns, false, Swung, OnBack ? 1. : .5), Chest, CarrySlant) - Base;
+    const FVector Swept = Hanging(true, Gait::Arm(Build, Turns, true, Swung), Chest, FreeSlant) - Base;
     const FVector Hook = OnBack ? FVector(-30, -39, 131) : FVector(-42, -6, 114);
     const double Unarmed = Motion(Holster, .7, 1);
     const double ArcOut = OnBack ? FMath::Square(sin(Holster * UE_DOUBLE_PI)) : 0.;
-    const FVector TravelHand = FMath::Lerp(FMath::Lerp(Carry, Hook, Motion(Holster, 0, OnBack ? .54 : .7)), Loose, Unarmed)
-                              + FVector(-27, Spear ? -15. : -7., Spear ? -17. : 4.) * ArcOut;
+    const FVector TravelHand = FMath::Lerp(FMath::Lerp(Carry, Limbs.Hand(Hook, true), Motion(Holster, 0, OnBack ? .54 : .7)), Loose, Unarmed)
+                              + FVector(-27, Spear ? -15. : -7., Spear ? -17. : 4.) * (ArcOut * Limbs.Reach);
     // Everything held out from the body follows the length of the arm. A
     // landed blow, the rod in its socket and the pail stay where they are.
-    FVector Target = FMath::Lerp(K.Hilt + FVector(0, -6 * Flinch, 1.7 * Idle * (1 - Bind) + 4 * Flinch), Limbs.Hand(TravelHand, true), FMath::Max(Carrying, Unarmed));
+    FVector Target = FMath::Lerp(K.Hilt + FVector(0, -6 * Flinch, 1.7 * Idle * (1 - Bind) + 4 * Flinch), TravelHand, FMath::Max(Carrying, Unarmed));
     Target = FMath::Lerp(Target, Limbs.Hand(FVector(-42, 38 + 8 * Pendulum, 98 + 3 * Step), true), Wound);
     const FVector RodHand(-24 - 5 * Wind - 12 * Sweep, 54 - .87 * Lift + 6 * Follow, 128 + .94 * Lift + 1.7 * Breath);
     Target = FMath::Lerp(Target, FMath::Lerp(Dock - Base, Limbs.Hand(RodHand, true), TakeRod), Grip);
@@ -1227,7 +1238,7 @@ void AMeadowHUD::Pose()
                          Height + 6 * LoadTurn - Deeper.Z);
     const FVector PailGrip = FMath::Lerp(AtSide, Foot + Bucket.Handle() - Base, Bucket.Rest);
     Target = FMath::Lerp(Target, PailGrip, Bucket.Weight);
-    const double Blade = FMath::Lerp(FMath::Lerp(K.Blade + 1.2 * Idle * (1 - Bind), 105 + 4 * ArmPhase, Carrying),
+    const double Blade = FMath::Lerp(FMath::Lerp(K.Blade + 1.2 * Idle * (1 - Bind), (OnBack ? 104. : 116.) + .25 * (CarrySlant - 30), Carrying),
                                      (Spear ? 109. : Great ? 115. : 122.) + 3 * Step, Wound);
     const double CarryAngle = FMath::Lerp(Blade, 118., Motion(Holster, 0, .7));
     const double Yaw = FMath::Lerp(K.Yaw, 6., Carrying) + (OnBack ? 0 : 174) * Holster;
@@ -1276,15 +1287,17 @@ void AMeadowHUD::Pose()
     const double RodAngle =
         65 - Lift * 1.83 + .75 * Breath - (Retrieving ? 0 : 17 * (1 - Motion(Travel, .82, .95)));
     const auto RodRotation = FQuat::Slerp(Meadow::DockAngle, FRotator(0, -6 + 21 * Sweep, RodAngle).Quaternion(), TakeRod);
-    FQuat RightWrist = FQuat::Slerp(BladeRotation, FRotator(0, 0, 78 - 22 * Step).Quaternion(), Unarmed);
+    FQuat RightWrist = FQuat::Slerp(BladeRotation, FRotator(0, 0, 84 - .8 * LooseSlant).Quaternion(), Unarmed);
     RightWrist = FQuat::Slerp(RightWrist, RodRotation, Grip);
     RightWrist = FQuat::Slerp(RightWrist, FRotator(0, -90, 90).Quaternion(), Bucket.Weight);
     const double ReachLow = (!Weapon.Worn() && Gesture.Move == Rowan::Stroke::Rise) ? 6. * LowTarget * Bind : 0.;
-    const FVector ShoulderSlide(0, 4 * Walk * Step + Action.Reach * ActionWeight + ReachLow,
-                                Action.Shoulder * ActionWeight - 1.7 * Walk * Lag);
+    const FVector ShoulderSlide(0, 1.1 * Walk * Step + Action.Reach * ActionWeight + ReachLow,
+                                Action.Shoulder * ActionWeight - .5 * Walk * Lag);
+    // A hanging elbow points back. Only a loaded or fighting arm holds it out.
+    const double Hangs = Walk * (1 - Bucket.Weight) * (1 - Grip) * (1 - Wound);
     const FVector Hand = PlaceArm(HeroRig, true, Base + Target, RightWrist, Arm, Vambrace, RightGlove, Chest,
-                                  Single + Share, Action.Elbow * ActionWeight, ShoulderSlide,
-                                  Action.RollArm * ActionWeight + 8 * Lag * Walk + .39 * FMath::RadiansToDegrees(Pronation));
+                                  Single + Share, Action.Elbow * ActionWeight - .55 * Hangs, ShoulderSlide,
+                                  Action.RollArm * ActionWeight + 4 * Lag * Walk + .39 * FMath::RadiansToDegrees(Pronation));
     // Let each sleeve rotate freely under its own straps. The opposite
     // shoulder stays visible when the hero turns back down the pier.
     auto FitPlate = [&](UProceduralMeshComponent *Pauldron, const USceneComponent *Sleeve,
@@ -1304,7 +1317,7 @@ void AMeadowHUD::Pose()
 
     FVector Free =
         Base + FMath::Lerp(K.Free + FVector(0, -4 * Flinch, 1.4 * Idle),
-                           Limbs.Hand(FVector(39 + 4 * Lag, 13 - 34 * ArmPhase, 98 + 11 * ArmPhase * ArmPhase - 8 * ArmPhase), false),
+                           Swept,
                            Carrying);
     const double Support = (Spear || Great) ? 1 - Motion(FMath::Max(Carrying, Unarmed), 0, .78) : 0;
     FVector Guide = Hand - BladeRotation.GetUpVector() * 28;
@@ -1347,7 +1360,7 @@ void AMeadowHUD::Pose()
         Free = FMath::Lerp(Free, Path, Motion(Travel, LiftPail, WalkPath.Start - WalkPath.PivotSpan));
     }
     auto LeftWrist = FRotator(0, -9 * (1 - Carrying),
-                                FMath::Lerp(AtRoster ? 57. : -17. * Guard, 68 + 15 * Step, Carrying))
+                                FMath::Lerp(AtRoster ? 57. : -17. * Guard, 84 - .8 * FreeSlant, Carrying))
                          .Quaternion();
     if (Poised)
         LeftWrist = FRotator(-30, 70, -80).Quaternion();
@@ -1365,10 +1378,10 @@ void AMeadowHUD::Pose()
     LeftWrist = FQuat::Slerp(LeftWrist, FRotator(0, 90, 90).Quaternion(), Share);
     const FVector GuardPalm =
         PlaceArm(HeroRig, false, Free, LeftWrist, GuardShoulder, OffHand, LeftGlove, Chest, FMath::Max(Share, Support),
-                 Leaving ? PivotWeight * (1. - Share) : Poised && !TwoHands ? .9 : .45 * Action.Coil,
-                 FVector(0, -4 * Walk * Step + (Support > 0 ? .5 : -.6) * Action.Reach * ActionWeight,
-                         1.7 * Walk * Lag - 2 * Action.Drive * ActionWeight),
-                 -.5 * Action.RollArm * ActionWeight - 10 * Lag * Walk);
+                 Leaving ? PivotWeight * (1. - Share) : Poised && !TwoHands ? .9 : .45 * Action.Coil - .55 * Hangs * (1 - FMath::Max(Share, Support)),
+                 FVector(0, -1.1 * Walk * Step + (Support > 0 ? .5 : -.6) * Action.Reach * ActionWeight,
+                         .5 * Walk * Lag - 2 * Action.Drive * ActionWeight),
+                 -.5 * Action.RollArm * ActionWeight - 5 * Lag * Walk);
     FitPlate(GuardShoulder, GuardShoulder, GuardPalm, 1);
     const auto Delayed = Rowan::Strike(HitTime - .09, Kit, Gesture);
     if (Limbs.LongHair)

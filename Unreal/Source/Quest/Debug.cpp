@@ -425,6 +425,45 @@ void AMeadowHUD::LookClose()
     HiddenUI = true;
 }
 
+void AMeadowHUD::NoteJoints()
+{
+    const auto &Order = Cinema::Direction();
+    if (!Staged || Order.Rate <= 0 || Order.Folder.IsEmpty() || !Film || FilmAt <= 0.)
+        return;
+    static const TCHAR *Joints[] = {TEXT("Pelvis"), TEXT("Chest"), TEXT("Neck"), TEXT("Head"), TEXT("LeadThigh"), TEXT("LeadCalf"),
+                                    TEXT("LeadFoot"), TEXT("RearThigh"), TEXT("RearCalf"), TEXT("RearFoot"), TEXT("SwordArm"),
+                                    TEXT("Forearm"), TEXT("Grip"), TEXT("GuardArm"), TEXT("GuardForearm"), TEXT("GuardGrip")};
+    const TPair<const TCHAR *, const USceneComponent *> Parts[] = {{TEXT("Hips"), Legs}, {TEXT("Ribs"), Body}, {TEXT("Look"), Headgear},
+                                                                  {TEXT("LeadSole"), LeadBoot}, {TEXT("RearSole"), RearBoot}};
+    const FString Path = Order.Folder / TEXT("joints.tsv");
+    FString Row;
+    if (!IFileManager::Get().FileExists(*Path))
+    {
+        Row = TEXT("time\tcut\twalk\tsteps\theading\tFeet.x\tFeet.y\tFeet.z");
+        for (const TCHAR *Name : Joints)
+            Row += FString::Printf(TEXT("\t%s.x\t%s.y\t%s.z"), Name, Name, Name);
+        for (const auto &Part : Parts)
+            Row += FString::Printf(TEXT("\t%s.qx\t%s.qy\t%s.qz\t%s.qw"), Part.Key, Part.Key, Part.Key, Part.Key);
+        Row += TEXT("\tRearBend\tLeadBend\tHeel\tBall\tToe\tSole\n");
+    }
+    const auto &S = *Staged;
+    Row += FString::Printf(TEXT("%.4f\t%d\t%.4f\t%.5f\t%.3f\t%.3f\t%.3f\t%.3f"), FilmAt, FilmCut, S.Walk, S.Steps, S.Heading, S.Feet.X,
+                           S.Feet.Y, S.Feet.Z);
+    for (const TCHAR *Name : Joints)
+    {
+        const FVector P = HeroRig->GetBoneLocationByName(Name, EBoneSpaces::WorldSpace);
+        Row += FString::Printf(TEXT("\t%.3f\t%.3f\t%.3f"), P.X, P.Y, P.Z);
+    }
+    for (const auto &Part : Parts)
+    {
+        const FQuat Q = Part.Value->GetComponentQuat();
+        Row += FString::Printf(TEXT("\t%.6f\t%.6f\t%.6f\t%.6f"), Q.X, Q.Y, Q.Z, Q.W);
+    }
+    Row += FString::Printf(TEXT("\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f"), Paces.Feet[0].Bend, Paces.Feet[1].Bend, Build.Heel, Build.Ball,
+                           Build.Toe, Build.Ankle);
+    FFileHelper::SaveStringToFile(Row + TEXT("\n"), *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
+}
+
 void AMeadowHUD::DrawDebug()
 {
     const auto Tools = Ready && Canvas ? FQuestDebug::In(Run.Frame) : nullptr;

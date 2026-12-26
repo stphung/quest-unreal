@@ -834,10 +834,36 @@ float Crossing::FootYaw(float T, bool Lead, double &Lift) const
     return Out * (Step - FMath::SmoothStep(0.f, 1.f, P));
 }
 
+void Crossing::Fit(double Seconds, double Leg)
+{
+    // The time on the way, less what goes into setting off and stopping.
+    const double Walking = FMath::Max(.1, Seconds * (Stop - Start) * .87);
+    const double Pace = Far / Walking;
+    // People lengthen a stride about as much as they quicken it. WALKING.md.
+    const double Natural = Leg * 1.28 * FMath::Pow(Pace / (1.06 * Leg), .42);
+    Strides = FMath::Max(1, FMath::RoundToInt(Far / Natural));
+    Far = FMath::Min(Far, float(Strides * Natural * 1.1));
+}
+
+FVector Crossing::Where(double Strode, bool Arriving, double &Yaw) const
+{
+    // The road is as steady as the steps, so only the turn needs the time.
+    const double Along = FMath::Clamp(Strode / Strides, 0., 1.);
+    double Low = 0, High = 1;
+    for (int I = 0; I < 16; ++I)
+    {
+        const double Mid = .5 * (Low + High);
+        (Road(Mid) < Along ? Low : High) = Mid;
+    }
+    const float T = Start + (Stop - Start) * High;
+    Yaw = Arriving ? Angle(FMath::Max(T, Cut)) : Pivot() ? Out : Out * FMath::SmoothStep(.0f, .27f, Progress(T));
+    return FRotator(0, Arriving ? In : Out, 0).RotateVector({0, Far * (Strode / Strides - (Arriving ? 1. : 0.)), 0});
+}
+
 FVector Crossing::Offset(float T) const
 {
     const bool Arriving = T >= Cut;
-    const double Distance = Strides * 124. * (Road(Progress(T)) - (Arriving ? 1. : 0.));
+    const double Distance = Far * (Road(Progress(T)) - (Arriving ? 1. : 0.));
     return FRotator(0, Arriving ? In : Out, 0).RotateVector({0, Distance, 0});
 }
 }
