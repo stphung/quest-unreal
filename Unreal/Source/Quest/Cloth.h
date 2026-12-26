@@ -101,6 +101,15 @@ struct Relief
         const float S = U - I, T = V - J, *A = &Back[J * Wide + I], *B = A + Wide;
         return (A[0] + (A[1] - A[0]) * S) * (1 - T) + (B[0] + (B[1] - B[0]) * S) * T;
     }
+    // Fasten the silk under the rolled collar. The cape seam includes
+    // the depth of the pleats and can be several fingers behind it.
+    Vec Knot(Vec Nape) const
+    {
+        const float Collar = At(Nape.X, Nape.Z);
+        if (Collar < Open)
+            Nape.Y = Collar + 3.f;
+        return Nape;
+    }
 };
 
 struct Bone

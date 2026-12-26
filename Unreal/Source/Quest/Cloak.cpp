@@ -107,7 +107,7 @@ void Cloak::Tailor(const Outfit &Gear, UProceduralMeshComponent *Cape, const UPr
         // Two scarf ends, knotted at the nape and lighter than the cape.
         const double Z = Top + 4. - 5. * K, Reach = (115. - 26. * K) * Shape.Fan * Size;
         const double X = (K ? 5. : -7.) * Frame;
-        const std::vector<Vec> Knot{To(FVector(X, Seam[Wide / 2].Y - 2.2 - Gather - .8 * K, Z))};
+        const std::vector<Vec> Knot{Fabric.Torso.Knot(To(FVector(X, Body.Cape.Y, Z)))};
         Fabric.Weave(1, Tail, Knot, K ? 3.6f : 4.4f, [&](int, int J) { return Vec{0, 0, float(-Reach * J / (Tail - 1.))}; });
     }
     Hair = -1;

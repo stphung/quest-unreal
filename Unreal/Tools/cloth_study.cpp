@@ -84,7 +84,7 @@ Fabric Cut(bool Mane)
         const float S = 1.f - 2.f * I / (Wide - 1.f), T = J / (Long - 1.f);
         return Vec{S * (38.f + 44.f * T), 0, -145.f * T};
     });
-    F.Weave(1, 13, {Vec{-7, -22, 184}}, 4.4f, [](int, int J) { return Vec{0, 0, -115.f * J / 12.f}; });
+    F.Weave(1, 13, {F.Torso.Knot({-7, -5, 184})}, 4.4f, [](int, int J) { return Vec{0, 0, -115.f * J / 12.f}; });
     if (Mane)
     {
         F.Weave(1, 7, {Vec{0, -20, 184}}, .4f, [](int, int J) { return Vec{0, 0, -8.f * J}; });
@@ -191,6 +191,15 @@ int main(int Count, char **Words)
     }
     const auto Still = [](float) { return Stance{}; };
     const auto Walk = [](float T) { return Stance{{0, 118.f * T, 0}, 0, .05f, 5.8f * T}; };
+
+    // The scarf must emerge from the collar, even when the cape
+    // billows well clear of the back.
+    {
+        const Fabric Cape = Cut(false);
+        const Vec Knot = Cape.Panels[1].Seam[0];
+        const float Gap = Cape.Torso.At(Knot.X, Knot.Z) - Knot.Y;
+        Expect(Gap <= 0 && Gap >= -4, "scarf", "distance from collar to ribbon, cm", Gap);
+    }
 
     // Catch a loose hem and both scarf ends between the hero and a
     // slung weapon. Measure in chest space through a complete stride.
