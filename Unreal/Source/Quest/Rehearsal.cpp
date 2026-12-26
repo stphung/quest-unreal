@@ -1010,10 +1010,14 @@ void AMeadowHUD::Probe()
         case 3:
             if (Locked || Missing)
             {
-                if (!Check(!DeparturePlayer && !Panel && Sheet && SheetPage == 2 &&
-                           (DepartureErrorUntil > Time) == Missing, TEXT("watching is unavailable")))
+                // Without the rendered film, the game plays an ending of its own.
+                if (!Check(!DeparturePlayer && !Panel && Sheet && SheetPage == 2 && Film.IsValid() == Missing, TEXT("the ending that this build has")))
                     return;
-                Shot(TEXT("Unavailable"));
+                if (Missing && (Screening != EScreening::Rolling || FilmAt < 1.5))
+                    return;
+                Shot(Missing ? TEXT("Ending") : TEXT("Unavailable"));
+                if (Missing)
+                    Back();
                 break;
             }
             if (!Check(bool(DeparturePlayer), TEXT("opened the film")))
@@ -1033,6 +1037,8 @@ void AMeadowHUD::Probe()
             Key(EKeys::P, 'p'); // Must not reach the underlying prestige command.
             break;
         case 4:
+            if (Film)
+                return;
             if (!Check(!DeparturePlayer && !Panel && Sheet && SheetPage == 2, TEXT("returned to Journey")))
                 return;
             if (Locked || Missing)

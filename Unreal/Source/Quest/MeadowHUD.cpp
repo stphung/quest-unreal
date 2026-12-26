@@ -562,7 +562,10 @@ void AMeadowHUD::DrawInterface()
             const auto Journal = Run.Object(TEXT("journal"));
             if (Journal && !Sheet)
             {
-                const FString Hint = Journal->GetStringField(TEXT("hint"));
+                FString Hint = Journal->GetStringField(TEXT("hint"));
+                // Where to find its last scene, for a player who left that for later.
+                if (Journal->GetBoolField(TEXT("ready")))
+                    Hint += TEXT("   /   see Journey");
                 if (!Hint.IsEmpty())
                 {
                     TGuardValue<float> HintLayer(Atlas.Coverage, CardAlpha);

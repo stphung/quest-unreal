@@ -2178,7 +2178,7 @@ void AMeadowHUD::Tick(float Dt)
         const bool Panel = Run.Object(TEXT("panel")).IsValid();
         if (KeyName.Equals(TEXT("Text:f"), ESearchCase::IgnoreCase) && CanWatchDeparture())
         {
-            OpenDeparture();
+            WatchDeparture();
             // Never forward a key queued beside the film shortcut to a menu.
             Viewport->Discard();
             break;

@@ -155,15 +155,16 @@ class AMeadowHUD : public AHUD
     bool PreviewDeparture = false, DepartureOver = false, DepartureVisible = false;
     double DepartureFadeAt = -1., DepartureExitAt = 0., DepartureExitSeconds = 0.;
     FTimespan DeparturePosition = FTimespan::Zero();
-    double DepartureProgress = 0., DepartureErrorUntil = 0., DepartureCheckAt = 0.;
-    bool HasDepartureFile = false, DepartureHeld = false;
+    double DepartureProgress = 0., DepartureCheckAt = 0.;
+    bool HasDepartureFile = false, DepartureHeld = false, DepartureBroken = false;
     double DepartureShown = 0.;
     // Skip, pause and volume, for a moment after any input.
     void DrawDepartureControls();
     bool CanWatchDeparture() const;
     bool DepartureInstalled();
     void DrawDepartureFade();
-    void OpenDeparture();
+    void OpenDeparture(bool Dark = false);
+    void WatchDeparture();
     void TickDeparture();
     void DrawDeparture();
     void CloseDeparture(bool Failed = false);
@@ -206,6 +207,7 @@ class AMeadowHUD : public AHUD
     const Cinema::Billing *FilmBill = nullptr;
     int FilmTold = 0;                           // The last moment that was dealt with.
     bool FilmEncore = false, FilmCard = false;  // Watched again, or followed by a card.
+    bool FilmFollowed = false;                  // The player asked for the departure.
     bool ReelsOpen = false;
     int ReelPick = 0;
     double FilmAt = 0., FilmBeat = 0., FilmPrompt = -1., FilmReveal = -10., FilmDark = 0., LastTouched = FPlatformTime::Seconds();
@@ -246,6 +248,7 @@ class AMeadowHUD : public AHUD
     void ShootFilm();
     void StrikeFilm();
     void DrawFilmShade();
+
     void DrawFilm();
 
     TSharedPtr<FJsonObject> Take;

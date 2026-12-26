@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Cinema.h"
 #include "Enamel.h"
 #include "Preferences.h"
 #include "Engine/Canvas.h"
@@ -47,10 +48,21 @@ bool AMeadowHUD::DepartureInstalled()
         HasDepartureFile = FPaths::FileExists(DepartureFile());
         DepartureCheckAt = Now + 1.;
     }
-    return HasDepartureFile;
+    return HasDepartureFile && !DepartureBroken;
 }
 
-void AMeadowHUD::OpenDeparture()
+// The end of Act I, whatever this build has of it: the rendered film, or the
+// scene that the game plays by itself.
+void AMeadowHUD::WatchDeparture()
+{
+    if (DepartureInstalled())
+        OpenDeparture();
+    else if (!Film)
+        OpenFilm(Cinema::Finale, true);
+}
+
+// Dark if the picture before it has already gone.
+void AMeadowHUD::OpenDeparture(bool Dark)
 {
     const FString File = DepartureFile();
     if (!FPaths::FileExists(File))
@@ -62,9 +74,9 @@ void AMeadowHUD::OpenDeparture()
 
     DepartureOver = DepartureHeld = false;
     DepartureShown = 0.;
-    DepartureErrorUntil = 0;
     DeparturePosition = FTimespan::Zero();
-    DepartureFadeAt = DepartureProgress = FPlatformTime::Seconds();
+    DepartureProgress = FPlatformTime::Seconds();
+    DepartureFadeAt = DepartureProgress - (Dark ? DimSeconds : 0.);
     DeparturePlayer = NewObject<UMediaPlayer>(this);
     DeparturePlayer->PlayOnOpen = false;
 #if PLATFORM_MAC || PLATFORM_WINDOWS
@@ -192,7 +204,8 @@ void AMeadowHUD::CloseDeparture(bool Failed)
 {
     if (Failed)
     {
-        DepartureErrorUntil = FPlatformTime::Seconds() + 4.;
+        // It would fail again. The game has an end of its own to show instead.
+        DepartureBroken = true;
         UE_LOG(LogTemp, Warning, TEXT("Quest Departure playback unavailable"));
     }
     if (DepartureSound)
@@ -216,6 +229,8 @@ void AMeadowHUD::CloseDeparture(bool Failed)
         DepartureExitAt = 0.;
         DepartureFadeAt = FPlatformTime::Seconds();
     }
+    if (Failed && !PreviewDeparture)
+        WatchDeparture();
     if (PreviewDeparture)
     {
 #if !UE_BUILD_SHIPPING

@@ -136,6 +136,8 @@ struct Role
     Meadow::Outfit Before, Now;
     int Rank = 0;       // Prestige.
     bool Again = false; // Watched again. Both outfits are what the hero wears today.
+    bool Sequel = false; // The rendered film of the departure is there to follow this one.
+    TSharedPtr<FJsonObject> Book; // The journal of the hero, for a scene that looks back.
 };
 
 // How the player's hero differs from the body that the poses and shots were
@@ -164,6 +166,12 @@ struct Caption
 {
     double From, To;
     const TCHAR *Text;
+};
+
+// What a film leaves to the player at its end.
+struct Question
+{
+    const TCHAR *Say, *Yes, *No;
 };
 
 // What a scene may put on its set. Everything it makes is gone afterwards.
@@ -218,6 +226,15 @@ class Film
     // Only a short transition. It ends by itself, any key ends it sooner, and
     // it never waits for anybody.
     virtual bool Passing() const { return false; }
+    // With a question, the last picture stays until the player has answered it. On
+    // Yes the rendered departure follows. To skip the film leads to the question.
+    virtual const Question *Ask() const { return nullptr; }
+    // Up to four numbers of the player's own, for under the title.
+    struct Count
+    {
+        FString Number, Of;
+    };
+    virtual TConstArrayView<Count> Tally() const { return {}; }
     // Stereo samples, made in Draft.
     TArray<int16> Sound;
 };
@@ -234,6 +251,11 @@ struct Billing
     UE_NONCOPYABLE(Billing);
 };
 const Billing *Find(const FString &Moment);
+// The moment that ends Act I. It may come while the game is closed, so this
+// computer remembers which accounts have seen its scene.
+inline const TCHAR *const Finale = TEXT("ActOneEnds");
+bool Shown(const TSharedPtr<FJsonObject> &Frame);
+void SetShown(const TSharedPtr<FJsonObject> &Frame);
 // The moment that the open card tells of, or nothing.
 FString CardOn(const TSharedPtr<FJsonObject> &Frame);
 // True once this picture has reached the moment with that number.

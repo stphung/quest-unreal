@@ -13,7 +13,7 @@ bash Cinematics/Departure-07/render.sh --master
 ./Unreal/play.sh --departure
 ```
 
-The second command opens the film in Unreal without loading a character. During play, open **Journey** with **J**. When the Rust session reports that the Vessel is ready, press **F** to watch. **Esc** and natural completion return to Journey. The simulation and autosaves continue. Playing the film leaves the Vessel docked and spends no prestige. A playable Act II handoff is a separate decision.
+The second command opens the film in Unreal without loading a character. During play, open **Journey** with **J**. When the Rust session reports that the Vessel is ready, a short live scene leads to the film and offers it once. Afterwards, press **F** in Journey to watch it whenever you like. A build without the film plays an ending of its own there. **Esc** and natural completion return to Journey. The simulation and autosaves continue. Playing the film leaves the Vessel docked and spends no prestige. A playable Act II handoff is a separate decision.
 
 The movie uses a fixed performance of Rowan in the remastered Asprika set. An offline 3D render keeps the camera, effects, typography and music in sync across viewings. Unreal plays the MP4 through its media player. Changes to a save’s appearance do not change the actor. There is no editable Sequencer track in the game.
 
