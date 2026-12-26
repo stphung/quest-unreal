@@ -63,10 +63,14 @@ def written(path):
 class Game:
     def __init__(self, account):
         self.account = account
+        self.process = None  # Only if this program started the game
         self.home = ROOT / "Saved/Playtests" / account
         self.note = self.home / "running.json"
 
     def running(self):
+        # On a Mac a game that has quit counts as alive until the program that started it asks.
+        if self.process and self.process.poll() is not None:
+            return None
         try:
             seen = json.loads(self.note.read_text())
             return seen if host.alive(seen["pid"]) else None
@@ -86,8 +90,8 @@ class Game:
         env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
         with (folder / "game.log").open("w") as log:
             # On a Mac the launcher becomes the editor. On Windows it waits for it.
-            game = subprocess.Popen(command, env=dict(env, QUEST_PLAYTEST=self.account), stdin=subprocess.DEVNULL,
-                                    stdout=log, stderr=subprocess.STDOUT, **host.APART)
+            game = self.process = subprocess.Popen(command, env=dict(env, QUEST_PLAYTEST=self.account), stdin=subprocess.DEVNULL,
+                                                   stdout=log, stderr=subprocess.STDOUT, **host.APART)
         self.note.write_text(json.dumps(dict(pid=game.pid, folder=str(folder))))
         self.send(["wait 1"], timeout=1800, game=game)
         print(f"Playing as {self.account}. Log at {folder}/game.log")

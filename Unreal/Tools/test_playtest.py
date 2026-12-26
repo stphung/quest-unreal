@@ -1,6 +1,10 @@
 """Keep a terminal in step with the game that it plays."""
+import json
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
+import time
 import unittest
 from unittest import mock
 
@@ -27,6 +31,19 @@ class AnswerTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "Nothing on the screen does this"):
                     game.send(["press Menu:Open"])
         self.assertEqual(2, len(refused))
+
+
+class StopTests(unittest.TestCase):
+    def test_a_game_that_quit_is_not_running_for_the_program_that_started_it(self):
+        with TemporaryDirectory() as folder:
+            game = playtest.Game("Robot")
+            game.note = Path(folder) / "running.json"
+            game.process = subprocess.Popen([sys.executable, "-c", ""], **playtest.host.APART)
+            game.note.write_text(json.dumps(dict(pid=game.process.pid, folder=folder)))
+            end = time.monotonic() + 30
+            while game.running() and time.monotonic() < end:
+                time.sleep(.05)
+            self.assertIsNone(game.running())
 
 
 if __name__ == "__main__":
