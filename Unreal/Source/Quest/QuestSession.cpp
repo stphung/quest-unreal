@@ -64,6 +64,11 @@ class FQuestSession::FOwner final : public FRunnable
         FString Mode;
         if (FParse::Value(FCommandLine::Get(), TEXT("QuestProbe="), Mode) && Mode == TEXT("Victories"))
             Profile = TEXT("viewport/release");
+#if WITH_EDITOR
+        // Hours can be skipped in this one. Only Tools/deep_play.py builds it.
+        if (Mode == TEXT("Deep"))
+            Profile = TEXT("deep/release");
+#endif
 #endif
 #if !WITH_EDITOR
         Failure = QuestStandalone::ChooseSaves();

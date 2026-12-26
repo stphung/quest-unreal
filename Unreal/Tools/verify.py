@@ -150,6 +150,10 @@ CHECKS = (
           "The full Act I playtest still builds in its private copy of the bridge.",
           "Fix the first compiler error, or the way Unreal/Tools/ascent.py redirects the clock.",
           needs=("rust", "questcore"), expect=r"builds with a private clock", heavy=True),
+    Check("deep-library", "engine", tool("deep_library.py"),
+          "The Deep playtest still builds in its private copy of the bridge.",
+          "Fix the first compiler error, or CHANGES in Unreal/Tools/deep_library.py.",
+          needs=("rust", "questcore"), expect=r"builds with a clock that can be skipped", heavy=True),
     # The same call as play.py. It needs no generated art.
     Check("compile", "engine",
           tuple(host.compile_editor(REPO / "Unreal/Quest.uproject")),
