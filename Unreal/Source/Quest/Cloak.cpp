@@ -376,6 +376,8 @@ void AMeadowHUD::DrapeCloak()
     Wind.Calm = QuestPreferences::ReducedMotion();
     if (!Wind.Calm && !Staged)
         Wind.Gust = Cloth::Vec{0.f, -1.f, .2f} * (760.f * float(Guardian.Shield()) + 240.f * float(Shore.Breath(Clock)));
+    if (Staged)
+        Wind.Shelter = float(Staged->Open);
     // A gate and four walls keep out most of the wind, not all of it.
     if (!Staged && (OnLocation ? LastScene : FromScene).Z == 2)
         Wind.Shelter = .62f;

@@ -288,6 +288,7 @@ struct Soulforge final : Film
         Tread(T, Hero);
         Hero.Stow = 1.;
         Hero.Gather = .3 * (1. - Hero.Walk);
+        Hero.Open = .6;
         // The first fires make them start. The great one makes them shield their eyes.
         const double Start = Ring(T, Lit[0] + .06, 8., 3.) + .7 * Ring(T, Lit[2] + .06, 8., 3.2), Glare = Swell(T, Lit[1] - .02, Lit[1] + .3, Awe + .35, Awe + 1.35);
         const double Look = Ease(T, Awe + .5, Awe + 1.4), Shock = Ring(T, Blow + .03, 9., 2.6), Bolt = T > Blow ? exp(-(T - Blow) * 2.4) : 0.;

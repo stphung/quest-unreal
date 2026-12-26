@@ -79,7 +79,9 @@ void Grown(Mesh &M, const Shard &S, double Much, double Lit)
         M.Quad(Low1, Low2, Half2, Half1, Root, A + B);
         M.Quad(Half1, Half2, Mid2, Mid1, Face, A + B);
         M.Tri(Mid1, Mid2, Tip, Point, A + B + Way * Thick);
-        // An edge of glass always holds a line of light.
+        // An edge of glass always holds a line of light. On a small piece nobody sees it.
+        if (S.Long < 14.)
+            continue;
         const Finish Line(0xd6f7ff, .1, .1, .1 + .32 * Lit);
         M.Stem(Half1, Mid1, Thick * .02, Thick * .045, Line, 4);
         M.Stem(Mid1, Tip, Thick * .045, Thick * .02, Line, 4);
@@ -88,12 +90,14 @@ void Grown(Mesh &M, const Shard &S, double Much, double Lit)
 
 struct Stormglass final : Film
 {
-    enum { Pieces = 5 };
+    enum { Pieces = 5, Banks = 8 };
+    static constexpr double Settle = 1.3;
     Meadow::Figure Body{};
     Mesh Earth{false}, Grass{false}, Rock{false}, Trees{false}, Dome{false}, Country{false}, Glow{false}, Gear[Pieces] = {Mesh(true), Mesh(true), Mesh(true), Mesh(true), Mesh(true)};
     TArray<Shard> Glass;
-    UProceduralMeshComponent *Old[Pieces] = {}, *Crystal = nullptr, *Motes = nullptr, *Sparks = nullptr, *Mist = nullptr;
+    UProceduralMeshComponent *Old[Pieces] = {}, *Crystal[Banks] = {}, *Mine = nullptr, *Motes = nullptr, *Sparks = nullptr, *Mist = nullptr;
     UMaterialInstanceDynamic *OldSkin[Pieces] = {}, *SparkLight = nullptr;
+    int Rest[Banks] = {};
     UPointLightComponent *Heart = nullptr, *Hand = nullptr;
 
     double Length() const override { return End; }
@@ -233,6 +237,7 @@ struct Stormglass final : Film
             S.Seed = I;
             Glass.Add(S);
         }
+        Glass.Sort([](const Shard &A, const Shard &B) { return A.Born < B.Born; });
     }
 
     void Overhead()
@@ -331,7 +336,12 @@ struct Stormglass final : Film
             OldSkin[I]->SetVectorParameterValue(TEXT("Tint"), FLinearColor(.045f, .24f, .42f));
         }
         Mesh Blank(false);
-        Crystal = Stage.Put(Blank, EPaint::Solid, true, Here);
+        for (int I = 0; I < Banks; ++I)
+        {
+            Crystal[I] = Stage.Put(Blank, EPaint::Solid, true, Here);
+            Rest[I] = 0;
+        }
+        Mine = Stage.Put(Blank, EPaint::Solid, true, Here);
         Motes = Stage.Put(Blank, EPaint::Glow, false, Here);
         Mist = Stage.Put(Blank, EPaint::Smoke, false, Here);
         Sparks = Stage.Put(Blank, EPaint::Trail, false, Here);
@@ -362,6 +372,7 @@ struct Stormglass final : Film
         Hero.Stow = 1.;
         Hero.Kneel = Knee;
         Hero.Gather = .4;
+        Hero.Open = .45;
         Hero.Lean = 6. + 4. * Knee + 3. * Land - 9. * FMath::Max(0., Start) + 6. * Lean + 9. * Pick - 5. * Seen;
         Hero.Nod = 15. + 6. * Knee + 5. * Pick - 6. * Seen + 1.5 * sin(T * .8) * Seen - 5. * FMath::Max(0., Start);
         Hero.Look = -7. * Swell(T, .1, .7, 1., 1.7) - 4. * Seen;
@@ -392,22 +403,33 @@ struct Stormglass final : Film
                 Light.Glow(P, Side * Size, High * Size, Finish(Dye, 1., 0., Power));
         };
         const double Fresh = Swell(T, Grow, Grow + .8, Grow + 2.4, Take + 1.4);
-        for (const Shard &S : Glass)
+        // The pieces are sorted by age. Each group is built anew only while one of its pieces moves.
+        const int Each = FMath::DivideAndRoundUp(Glass.Num(), int(Banks));
+        for (int Bank = 0; Bank < Banks; ++Bank)
         {
-            const double Age = T - S.Born, U = FMath::Clamp(Age / .75, 0., 1.);
-            // It shoots up, and stops with a snap.
-            const double Much = Age <= 0. ? 0. : 1. - FMath::Pow(1. - U, 3.) + .05 * sin(FMath::Min(Age, 1.6) * 22.) * exp(-Age * 7.);
-            const double Lit = .55 + 1.3 * (Age > 0. ? exp(-Age * 1.8) : 0.) + .15 * sin(T * 1.6 + S.Seed);
-            Grown(Solid, S, Much, Lit);
-            if (Age > 0. && Age < .6)
-                Mote(S.Foot + S.Way.GetSafeNormal() * S.Long * Much, 1.8 * (1. - Age / .6), 0xc8f6ff, .8 * (1. - Age / .6));
+            const auto Group = TConstArrayView<Shard>(Glass).Mid(Bank * Each, Each);
+            const int Now = Group.IsEmpty() || T < Group[0].Born ? 0 : T > Group.Last().Born + Settle ? 2 : 1;
+            if (Now != 1 && Now == Rest[Bank])
+                continue;
+            Rest[Bank] = Now;
+            Mesh Solid(false);
+            for (const Shard &S : Group)
+            {
+                const double Age = FMath::Min(T - S.Born, Settle), U = FMath::Clamp(Age / .75, 0., 1.);
+                // It shoots up, and stops with a snap.
+                const double Much = Age <= 0. ? 0. : 1. - FMath::Pow(1. - U, 3.) + .05 * sin(Age * 22.) * exp(-Age * 7.);
+                Grown(Solid, S, Much, .55 + 1.3 * (Age > 0. ? exp(-Age * 3.) : 0.) + .15 * sin(S.Seed));
+                if (Age > 0. && Age < .6)
+                    Mote(S.Foot + S.Way.GetSafeNormal() * S.Long * Much, 1.8 * (1. - Age / .6), 0xc8f6ff, .8 * (1. - Age / .6));
+            }
+            Solid.Apply(Crystal[Bank], Crystal[Bank]->GetMaterial(0));
         }
         if (T > Take - .1)
         {
             // The piece in the hand turns, and throws the light about.
-            Shard Mine{Held(T) - V(0., 0., 6.), V(.2, .15 * sin(T * .9), 1.), 21., 4.1, .5 * T, 0., 3};
+            const Shard Kept{Held(T) - V(0., 0., 6.), V(.2, .15 * sin(T * .9), 1.), 21., 4.1, .5 * T, 0., 3};
             const double Bright = Ease(T, Hold - .2, Hold + .5);
-            Grown(Solid, Mine, 1., .35 + .3 * Bright + .1 * sin(T * 2.2));
+            Grown(Solid, Kept, 1., .35 + .3 * Bright + .1 * sin(T * 2.2));
             const V At = Held(T) + Up * 5.;
             Mote(At, 26., 0x58c8f0, .06 * Bright);
             Mote(At + V(1., -1., 7.), 2.6 + 1.2 * sin(T * 3.1), 0xe8fcff, .6 * Bright * (.6 + .4 * sin(T * 2.3)));
@@ -445,7 +467,7 @@ struct Stormglass final : Film
             const double Life = Pick.FRandRange(5., 9.), U = FMath::Frac(T / Life + Pick.FRand()), Y = Pick.FRandRange(60., 900.), Mark = Pick.FRand(), R = 80. + 130. * Mark;
             Fog.Puff(V(500. - 1300. * U, Y, 14. + 60. * Mark), Side * R * 1.7, High * R * .5, FLinearColor(.42f, .5f, .58f), .09 * sin(UE_DOUBLE_PI * U), Mark * 9.);
         }
-        Solid.Apply(Crystal, Crystal->GetMaterial(0));
+        Solid.Apply(Mine, Mine->GetMaterial(0));
         Light.Apply(Motes, Motes->GetMaterial(0));
         Lines.Apply(Sparks, Sparks->GetMaterial(0));
         Fog.Apply(Mist, Mist->GetMaterial(0));

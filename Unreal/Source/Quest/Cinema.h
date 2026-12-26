@@ -73,6 +73,7 @@ struct Actor
     double Tip = 0.;               // The head tipped to the right shoulder, in degrees.
     double Lids = 0.;              // One with the eyes closed.
     FVector2D Eyes = FVector2D::ZeroVector; // To the right and up, as far as they go at one.
+    double Open = 1.;              // How much of the wind reaches the cloak and the hair. Less for a hero who kneels, or it fills like a sail.
     const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they were when it began.
 };
 

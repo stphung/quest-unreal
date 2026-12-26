@@ -82,6 +82,11 @@ def develop(game, folder, output):
     print(output)
 
 
+def since(log, seen):
+    """What the log gained after its first `seen` bytes. Its lines end in two of them on Windows."""
+    return log.read_bytes()[seen:].decode(errors="replace")
+
+
 def pace(game, name):
     if others := host.editors() - 1:
         print(f"{others} more copies of Unreal are running, so these numbers are too low")
@@ -91,9 +96,9 @@ def pace(game, name):
     for play in ("first", "second"):
         game.send([f"film {name}"])
         start = time.monotonic()
-        while time.monotonic() < start + 90 and "longest frame" not in log.read_text(errors="replace")[seen:]:
+        while time.monotonic() < start + 90 and "longest frame" not in since(log, seen):
             game.send(["wait 1", f"pace {play}"])
-        text = log.read_text(errors="replace")[seen:]
+        text = since(log, seen)
         speeds = [float(line.split(":")[-1].split()[0]) for line in text.splitlines() if f"Quest pace {play}" in line]
         ending = [line.split("Quest scene ")[-1] for line in text.splitlines() if "longest frame" in line]
         print(f"{play}: lowest {min(speeds):.0f}   {' '.join(f'{s:.0f}' for s in speeds)}")

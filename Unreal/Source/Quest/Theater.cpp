@@ -421,12 +421,12 @@ void AMeadowHUD::StartFilmSound()
 // Called with the hero's pose, after the road has set its own light.
 void AMeadowHUD::ShootFilm()
 {
+    const TOptional<Cinema::Actor> Was = Staged;
     Staged.Reset();
     if (!Film || Screening == EScreening::None || Screening == EScreening::Building || Screening == EScreening::Dimming)
         return;
     Cinema::Shot Shot;
     Film->Play(Screening == EScreening::Waiting ? -FMath::Max(.001, double(Clock - FilmBeat)) : FilmAt, Shot);
-    const TOptional<Cinema::Actor> Was = Staged;
     Staged = Shot.Hero;
     Staged->Feet += Cinema::District;
     Staged->Palm += Cinema::District;
