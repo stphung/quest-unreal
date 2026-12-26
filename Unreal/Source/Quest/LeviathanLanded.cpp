@@ -479,7 +479,7 @@ struct Landed final : Film
         Actor &Hero = Out.Hero;
         const double Boatways = T >= Haul ? 180. : 0.;
         const auto Aboard = [&](double X, double Y, double Z) { return Craft.TransformPosition(V(X, Y, Z)); };
-        Hero.Feet = Away ? V(0., 0., -9000.) : Aboard(6., 0., Skiff::Floor);
+        Hero.Feet = Aboard(6., 0., Skiff::Floor);
         // The boots stay on the boards, however the skiff lies.
         const auto Tilt = [&](const FTransform &At) { return At.GetRotation() * FRotator(0., Boatways, 0.).Quaternion().Inverse(); };
         Hero.Deck = Tilt(Craft).Rotator();
@@ -551,12 +551,29 @@ struct Landed final : Film
         const double Winds = (Track(Struggle, T - .08) - Track(Struggle, T + .08)) / .16;
         Hero.Reeling = Ease(Winds, .35, 1.1) * Ease(Track(Struggle, T), -.35, .1);
         Hero.Heave = 1.1 * sin(T * 3.7);
+        if (Away)
+        {
+            // The fight has not begun. The hero feels something at the line,
+            // however long nobody is there to watch.
+            const double Tug = FMath::Square(FMath::Square(sin(T * .8))) * (.6 + .4 * sin(T * 5.3));
+            Hero.Heading = Track(Faced, 0.);
+            Hero.Lead = Stand(true, 0.);
+            Hero.Rear = Stand(false, 0.);
+            Hero.Weight = V(3. * sin(T * .7), 9. * Tug, 0.);
+            Hero.Crouch = 6. + 5. * Tug;
+            Hero.Lean = 3. + 8. * Tug;
+            Hero.Hands = V(0., 5. * Tug, -5. * Tug);
+            Hero.Haul = .36 - .14 * Tug;
+            Hero.Strain = .3 + .5 * Tug;
+            Hero.Crank = Hero.Reeling = 0.;
+        }
         double Jaw = .1, Spread = .4, Stormy = .8 + .9 * Power;
         double Gain = 0.; // Rain.
         V Look(1., 0., 0.);
         if (Away)
         {
-            Cam.Eye = V(-2600., -3900., 420. + 20. * sin(T * .3));
+            // High enough to see the skiff over most of the waves.
+            Cam.Eye = V(-2600., -3900., 640. + 20. * sin(T * .3));
             Cam.Target = V(900. + 120. * sin(T * .06), 2600., 520.);
             Cam.View = 46.;
             Cam.Stop = 11.;
@@ -778,6 +795,12 @@ struct Landed final : Film
                 return P;
             }, How);
             Hero.Line = Beast->GetBoneLocationByName(TEXT("Hook"), EBoneSpaces::WorldSpace) - District;
+        }
+        else
+        {
+            // The line goes down into the sea where it will come up.
+            const V Deep = Way(0., -130. * Scale).GetLocation();
+            Hero.Line = V(Deep.X, Deep.Y, Storm.Level(Deep.X, Deep.Y, T) - 60.);
         }
         Beast->SetVisibility(!Away && !(T >= Below && T < Breach));
         Hide->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
