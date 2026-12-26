@@ -13,4 +13,14 @@ inline constexpr int Count = UE_ARRAY_COUNT(Plot);
 // One room at the scale of the map, from its id, tier and index. The front
 // faces -X. At seven and a half times this size, a door fits the hero.
 void Structure(Meadow::Mesh &M, const Trials::View &Data);
+#if !UE_BUILD_SHIPPING
+// The playtest tools can walk up to one room, at any tier, without the map's
+// labels in front of it.
+struct Doorstep
+{
+    int Room = -1, Tier = -1;
+    double Heading = 0., Pitch = 12., Reach = 185.;
+};
+Doorstep &Caller();
+#endif
 } // namespace Hearth

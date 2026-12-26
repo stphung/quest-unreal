@@ -179,6 +179,19 @@ class Mesh
         }
     }
 
+    // Change the colour and the light of finished work, by place.
+    template <typename Tone> void Retouch(int32 First, Tone Change)
+    {
+        for (int32 I = First; I < Points.Num(); ++I)
+        {
+            FLinearColor Dye = Colors[I].ReinterpretAsLinear();
+            float Glow = Emission[I].X;
+            Change(Points[I], Dye, Glow);
+            Colors[I] = Dye.ToFColor(false);
+            Emission[I].X = Glow;
+        }
+    }
+
     // Reserved values above the painted range select gentle airborne
     // drift or stronger underwater current in the scenery vertex shader.
     void Drift(bool Deep)

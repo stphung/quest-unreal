@@ -657,7 +657,7 @@ struct Haven final : Film
         {
             const auto Room = MakeShared<FJsonObject>();
             Room->SetStringField(TEXT("id"), Sites[I].Room);
-            Room->SetNumberField(TEXT("tier"), 2);
+            Room->SetNumberField(TEXT("tier"), 3);
             Room->SetNumberField(TEXT("index"), I);
             ::Hearth::Structure(Hall[I], Room);
             // Places on the roofs where the light breaks away later.
@@ -752,7 +752,7 @@ struct Haven final : Film
     {
         for (int I = 0; I < Rooms; ++I)
         {
-            const double Age = T - Grown[I], Tall = Sites[I].Scale * 128.;
+            const double Age = T - Grown[I], Tall = Sites[I].Scale * 152.;
             const double Base = Floor(Sites[I].X, Sites[I].Y).Z;
             const double Climb = Ease(Age, -.05, I == 13 ? 2.3 : 1.7) * (1. - Ease(T, Left[I] - .1, Left[I] + .75));
             Dreams[I]->SetVisibility(Age > -.1 && Climb > 0.);
