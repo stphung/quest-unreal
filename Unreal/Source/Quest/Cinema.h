@@ -136,7 +136,7 @@ struct Role
     Meadow::Outfit Before, Now;
     int Rank = 0;       // Prestige.
     bool Again = false; // Watched again. Both outfits are what the hero wears today.
-    bool Sequel = false; // The rendered film of the departure is there to follow this one.
+    bool Sequel = false; // This build has a departure to follow this one.
     TSharedPtr<FJsonObject> Book; // The journal of the hero, for a scene that looks back.
 };
 
@@ -227,7 +227,7 @@ class Film
     // it never waits for anybody.
     virtual bool Passing() const { return false; }
     // With a question, the last picture stays until the player has answered it. On
-    // Yes the rendered departure follows. To skip the film leads to the question.
+    // Yes the departure follows. To skip the film leads to the question.
     virtual const Question *Ask() const { return nullptr; }
     // Up to four numbers of the player's own, for under the title.
     struct Count
@@ -254,6 +254,9 @@ const Billing *Find(const FString &Moment);
 // The moment that ends Act I. It may come while the game is closed, so this
 // computer remembers which accounts have seen its scene.
 inline const TCHAR *const Finale = TEXT("ActOneEnds");
+// The departure that Finale offers, once the game can play it by itself. Until a
+// scene goes by this name, the rendered film is what follows.
+inline const TCHAR *const Voyage = TEXT("Departure");
 bool Shown(const TSharedPtr<FJsonObject> &Frame);
 void SetShown(const TSharedPtr<FJsonObject> &Frame);
 // The moment that the open card tells of, or nothing.

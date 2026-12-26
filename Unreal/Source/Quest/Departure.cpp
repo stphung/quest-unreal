@@ -39,8 +39,12 @@ bool AMeadowHUD::CanWatchDeparture() const
     return Book && Book->TryGetBoolField(TEXT("ready"), Eligible) && Eligible;
 }
 
+// A departure that the game plays by itself takes the place of the rendered film
+// everywhere, as soon as a scene with this name is there.
 bool AMeadowHUD::DepartureInstalled()
 {
+    if (Cinema::Find(Cinema::Voyage))
+        return true;
     // Discover a newly rendered film without querying the disk every frame.
     const double Now = FPlatformTime::Seconds();
     if (Now >= DepartureCheckAt)
@@ -64,6 +68,12 @@ void AMeadowHUD::WatchDeparture()
 // Dark if the picture before it has already gone.
 void AMeadowHUD::OpenDeparture(bool Dark)
 {
+    if (Cinema::Find(Cinema::Voyage))
+    {
+        if (!Film)
+            OpenFilm(Cinema::Voyage, true);
+        return;
+    }
     const FString File = DepartureFile();
     if (!FPaths::FileExists(File))
     {
