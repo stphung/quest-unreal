@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import tempfile
 
+import host  # Makes Windows read these files as UTF-8.
+
 root = Path(__file__).resolve().parents[2]
 base = root / "Unreal/Saved/Ascent"
 base.mkdir(parents=True, exist_ok=True)

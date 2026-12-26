@@ -12,9 +12,13 @@ from pathlib import Path
 import re
 from statistics import mean
 from subprocess import PIPE, Popen, check_output
+import sys
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
+sys.path.insert(0, str(REPO / "Unreal/Tools"))
+import host  # Makes Windows read these files as UTF-8.
+
 FPS, SECONDS = 24, 102
 GAME = HERE / "Quest-Departure-07.mp4"
 MASTER = HERE / "Quest-Departure-07-4K.mp4"
@@ -51,11 +55,12 @@ def source():
         previous = int(end)
     expect(previous == SECONDS*1000, "Chapters must cover the entire movie")
     original = HERE.parent / "Departure-06/source"
-    required = ["film.mm", "check.mm", "stage.hpp", "hero_check.hpp", "rowan.py", "render.sh",
-                "render.py", "mix.sh", "build.sh", "surface.metal", "sky.metal", "common.metal",
-                "optics.metal", "Ridge.opus", "../Departure-06/source/mix.sh",
-                "../Departure-06/source/score.sh"]
-    for file in [*HERE.glob("*.hpp"), *HERE.glob("*.mm")]:
+    # Both computers' drawing files are required on either one.
+    required = ["film.cpp", "metal.mm", "metal.shader", "direct3d.cpp", "direct3d.shader", "check.cpp",
+                "stage.hpp", "hero_check.hpp", "rowan.py", "render.sh", "render.py", "mix.py",
+                "type/LibreBaskerville.ttf", "type/OFL.txt", "Ridge.opus",
+                "../Departure-06/source/mix.sh", "../Departure-06/source/score.sh"]
+    for file in [path for kind in ("hpp", "mm", "cpp", "shader") for path in HERE.glob("*." + kind)]:
         required.extend(re.findall(r'^#include "([^"]+)"', file.read_text(), re.M))
     for name in set(required):
         expect((HERE / name).is_file() and (HERE / name).stat().st_size, f"Missing {name}")

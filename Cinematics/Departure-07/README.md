@@ -6,7 +6,7 @@ Act I ends with a 102-second film. Rowan watches the Loom turn into a hull, unlo
 
 ## Watch
 
-From the repository root on a Mac, [prepare the game](../../Unreal/BUILD.md), initialize the pinned QuestCore submodule and install FFmpeg with FFprobe, libx264 and Opus support. The film uses the same Unreal 5.9, Blender 5.3.1, Python 3.10+ and Xcode with Metal as the game. Close the editor before the first build.
+A Mac and a Windows PC build the film from the same sources with the same commands. [Prepare the game](../../Unreal/BUILD.md) and install FFmpeg with FFprobe, libx264 and Opus support. `python3 -B Unreal/Tools/verify.py doctor` shows whether it is ready. The film needs nothing else that the game doesn’t. Close the editor before the first build, then run these from the repository root.
 
 ```sh
 bash Cinematics/Departure-07/render.sh --master
@@ -39,13 +39,23 @@ Outputs sit beside this file as **Quest-Departure-07-4K.mp4** and **Quest-Depart
 | 0:50–1:00 | The distant jade signal catches Rowan’s eye. He looks back at home before pulling the lever. | `hero.hpp`, `controls.hpp`, `launch.hpp` |
 | 1:00–1:14 | Withdraw the locks, send power down the keel and turn the two rings against each other. Let the iris open, then return to Rowan. | `launch.hpp`, `forge.hpp`, `effects.hpp` |
 | 1:14–1:34 | The roots lift the hull from level. Pivot about the rear support and release along the engine axis. Track parallel through the clouds. | `launch.hpp`, `cut.hpp`, `../Departure-06/source/lift.hpp` |
-| 1:34–1:42 | Cut behind the ship. Keep home in view as the signal answers. | `cut.hpp`, `sky.metal` |
+| 1:34–1:42 | Cut behind the ship. Keep home in view as the signal answers. | `cut.hpp`, `sky.shader` |
 
 The [original film](../Departure-06/README.md) remains available for comparison. In the full local report, compare Rowan at 0:56.75, the Forge at 1:09 and home at 1:32. Step frame by frame to inspect the release.
+
+## How both computers draw it
+
+Only four files belong to one computer. [metal.mm](metal.mm) and [metal.shader](metal.shader) draw on a Mac. [direct3d.cpp](direct3d.cpp) and [direct3d.shader](direct3d.shader) draw on Windows with Direct3D 11, which comes with Windows. Each one answers the same few calls in [draw.hpp](draw.hpp).
+
+Everything that decides how the film looks is shared: the scene, cameras, shot clock, frame loop, captions and the four shaders `common`, `sky`, `surface` and `optics`. Change those files and both computers follow. The shared shaders use words such as `READ` and `TAP` that the two platform files define, so give a new word to both.
+
+The captions use [Libre Baskerville](type/LibreBaskerville.ttf), a free font with [its license](type/OFL.txt), drawn by [stb_truetype](type/stb_truetype.h). No font has to be installed.
+
+`python3 -B Unreal/Tools/check_film.py` compiles all of this for the computer it runs on, down to its graphics card, in under a minute. `make check` includes it.
 
 ## Source and checks
 
 - The editor exports fifteen fitted pieces with `./Unreal/play.sh --departure-parts`. Blender builds the Meadow sculpt in isolation. [The binding script](rowan.py) combines them and retains Rowan’s blink, focus and jaw controls. Edit the shared sculpt and equipment generators for permanent changes. Treat `Unreal/Saved/DepartureParts` and `cache/` as local build products.
-- [The renderer](film.mm) streams frames directly into FFmpeg. The Metal shaders handle shadows, material response, atmospheric depth, contact shading and light from the engine. [The shot clock](timeline.hpp) preserves the twelve lines from [Quest](../../QuestCore/src/vessel/transition.rs) and the original launch cue. Keep chapter boundaries and the keyframe list in `render.py` aligned with camera edits.
-- [The mix](mix.sh) keeps cut 06’s score and control and engine recordings intact. `Ridge.opus` is a separate original effects recording for wind, clothing, fibres and timber. Both movie encodes start from the same uncompressed mix. Keep this input in Git along with the original audio sources. Keep the generated mix, films, stills and review archives local.
+- [The renderer](film.cpp) streams frames directly into FFmpeg. The shaders handle shadows, material response, atmospheric depth, contact shading and light from the engine. [The shot clock](timeline.hpp) preserves the twelve lines from [Quest](../../QuestCore/src/vessel/transition.rs) and the original launch cue. Keep chapter boundaries and the keyframe list in `render.py` aligned with camera edits.
+- [The mix](mix.py) runs the FFmpeg commands inside cut 06’s own scripts, so it keeps that cut’s score and control and engine recordings intact. `Ridge.opus` is a separate original effects recording for wind, clothing, fibres and timber. Both movie encodes start from the same uncompressed mix. Keep this input in Git along with the original audio sources. Keep the generated mix, films, stills and review archives local.
 - `python3 -B Cinematics/Departure-07/verify.py --source` checks dialogue, chapter coverage and required inputs without building the movie. Omit `--source` to decode the game film or use `--master` to check the large edition. These checks inspect frame count, picture, audio and the direction of travel against the wake. Run the [Unreal tests](../../Unreal/PLAYTEST.md) against disposable checkpoints before publishing a new cut.

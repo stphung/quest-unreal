@@ -1,13 +1,18 @@
 """Compare Unreal's loaded reference skeletons directly with the Blender files.
 
-Run check_rigs.py first, then run this script in a fresh background Blender
-process with --disable-autoexec --python-exit-code 1. The files stay read only.
+Run check_rigs.py first, then python3 -B Unreal/Tools/check_bindings.py, which
+starts Blender by itself. The files stay read only.
 """
 import csv
 import math
 from pathlib import Path
+import sys
 
-import bpy
+try:
+    import bpy
+except ModuleNotFoundError:
+    import host
+    sys.exit(host.blender(__file__))
 
 if not bpy.app.background:
     raise RuntimeError("Use a dedicated background Blender process.")

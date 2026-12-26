@@ -46,7 +46,9 @@ The launch text and state contract are in `QuestCore/src/vessel/transition.rs`. 
 
 ## Rebuild on a Mac
 
-This standalone study requires Metal, Apple command line tools, Baskerville and FFmpeg with libx264. Run these commands from this directory.
+This standalone study requires Metal, Apple command line tools, Baskerville and FFmpeg with libx264. It stays exactly as it was reviewed, so it was not moved to Windows. Nothing else needs it rebuilt. [Cut 07](../Departure-07/README.md) replaces it, renders on both computers and builds its soundtrack from the scripts and recordings here. From a Windows PC, watch the saved cut in the full local report, or run these commands on a Mac that you can reach.
+
+Run them from this directory.
 
 ```
 zsh source/render.sh

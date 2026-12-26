@@ -46,7 +46,7 @@ python3 -B Unreal/Tools/playtest.py stop
 
 ## Verify the Act I finale
 
-Run `python3 -B Cinematics/Departure-07/verify.py --source` for the dialogue and timing check. The following local checks use an installed Mac editor and FFmpeg. The final three lines need disposable [Ascent checkpoints](#play-to-the-end-of-act-i) from before and after meeting the launch requirements. The test finds eligible and locked checkpoints by asking the current Rust bridge to open disposable copies. Never use a personal save.
+Run `python3 -B Cinematics/Departure-07/verify.py --source` for the dialogue and timing check. The following local checks use the editor and FFmpeg on a Mac or a Windows PC. The final three lines need disposable [Ascent checkpoints](#play-to-the-end-of-act-i) from before and after meeting the launch requirements. The test finds eligible and locked checkpoints by asking the current Rust bridge to open disposable copies. Never use a personal save.
 
 ```sh
 bash Cinematics/Departure-07/render.sh
@@ -101,7 +101,7 @@ python3 Unreal/Tools/check_session.py
 python3 Unreal/Tools/live_check.py New Cadence
 ```
 
-The first command builds the debug library used by the Python session checks. The launcher builds the release library and the Mac editor target. The viewport tests run the release library in an offscreen game window.
+The first command builds the debug library used by the Python session checks. The launcher builds the release library and the editor. The viewport tests run the release library in an offscreen game window.
 
 For independent compatibility checks, generate saves with the terminal game's own executable. After building with the launcher, pass `--release` to `check_session.py` and `replay_ascent.py` to test the exact Rust library used for normal play. Both default to the debug library.
 
@@ -306,8 +306,7 @@ Add `--figure female` to any travel or strike check to repeat it with the female
 After an import, follow the Unreal rig audit with a joint-by-joint check in a separate Blender process.
 
 ```sh
-/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
-  --python Unreal/Tools/check_bindings.py
+python3 -B Unreal/Tools/check_bindings.py
 ```
 
 The rig audit writes the positions that Unreal actually loaded to `Saved/ArtReview/Reference.tsv`. Blender checks every imported joint name, parent and position against the editable rigs in Meadow, Bestiary and StormLeviathan. Each position must be within 0.01 cm after converting the Y axis. Interchange may rebuild FBX bind poses from frame zero. These are static exports. Run both checks on the same revision before relying on that fallback. The comparison reads the files without saving. It does not test skin deformation, so inspect the grip and strike in motion as well.

@@ -6,4 +6,6 @@
 #if defined(_MSC_VER) && !defined(__clang__)
 #pragma warning(disable : 4305) // .72 passed as a float
 #pragma warning(disable : 4800) // I % 2 used as a bool
+// Unreal turns this one off for the Clang that comes with Xcode.
+#pragma warning(disable : 4456 4458 4459) // a name used again inside another scope
 #endif

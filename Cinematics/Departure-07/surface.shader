@@ -1,7 +1,6 @@
 // Physical shadow in the world, broad painted highlights and reflected sky.
 // A stable penumbra matters more than tiny changes in specular response.
-float sunShadow(depth2d<float> shadow,V p,V n,constant U &h){
- constexpr sampler cmp(coord::normalized,address::clamp_to_edge,filter::linear,compare_func::less_equal);
+float sunShadow(SHADOW_MAP shadow,V p,V n,FRAME){
  V q=sunProjection(p+.00058*h.shadow.x*n,h);
  float m=max(max(abs(q.x),abs(q.y)),abs(q.z-.5)*2.);
  if(m>=1.)return 1.;
@@ -10,7 +9,7 @@ float sunShadow(depth2d<float> shadow,V p,V n,constant U &h){
  float f=0.,depth=q.z-.00020;
  for(int j=1;j<=12;j++){
   offset=P(-.73737*offset.x-.67549*offset.y,.67549*offset.x-.73737*offset.y);
-  f+=shadow.sample_compare(cmp,uv+offset*.00033*sqrt(float(j)),depth);
+  f+=SHADED(shadow,uv+offset*.00033*sqrt(float(j)),depth);
  }
  return mix(f/12.,1.,smoothstep(.75,1.,m));
 }
@@ -39,7 +38,7 @@ float pattern(V p,int type,float size){
  float m=type==Skin||type==Eye?.125:1.;
  return m*(.37*brush+mask*(.15*g+.115*(noise(uv*P(78.,240.))-.5)));
 }
-V lacquer(V surf,V base,int type,V n,V view,V L,float shade,V p,constant U &h){
+V lacquer(V surf,V base,int type,V n,V view,V L,float shade,V p,FRAME){
  float t=h.lens.x;
  float isMetal=type==Gold||type==Steel?1.:0.;
  bool warm=type==Gold;
@@ -65,7 +64,7 @@ V lacquer(V surf,V base,int type,V n,V view,V L,float shade,V p,constant U &h){
  V col=base*(mix(bounce,sky,up)+key*direct);
  // Warm light through the scarf, skin and edges of leaves
  if(face||cloth||leaf)col+=base*V(.92,.312,.136)*saturate(.38-ndl)*(.16+.64*edge);
- V shineColor=mix(V(1.),base*1.1+.13,isMetal);
+ V shineColor=mix(fill3(1.),base*1.1+.13,isMetal);
  float reflectance=gloss*.069+isMetal*.39+edge*(.09+.21*gloss);
  float soft=pow(spec,16.+gloss*48.);
  float hot=pow(spec,92.+gloss*181.);
@@ -105,7 +104,7 @@ V lacquer(V surf,V base,int type,V n,V view,V L,float shade,V p,constant U &h){
  }
  return col;
 }
-fragment Q paint(Out v [[stage_in]],depth2d<float> shadow [[texture(0)]],constant U &h [[buffer(1)]]){
+Q paintAt(Out v,SHADOW_MAP shadow,FRAME){
  V p=v.p;float t=h.time.x;
  V d=h.eye-p;float dist=length(d);V view=d/max(.001,dist);
  V n=v.n*rsqrt(max(1e-14,dot(v.n,v.n)));if(dot(view,n)<0.)n=-n;
@@ -153,5 +152,5 @@ fragment Q paint(Out v [[stage_in]],depth2d<float> shadow [[texture(0)]],constan
  }
  if((t>49.34&&t<52.&&length(v.n)>1.7)||(t>=54.7&&t<55.74&&distant))
     c=mix(c,cloudSea(q,t),cloudBlend(t));
- return Q(max(V(0.),c),blur);
+ return Q(max(fill3(0.),c),blur);
 }
