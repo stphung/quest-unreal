@@ -285,6 +285,7 @@ def doctor():
     rows.append(("pin", pinned(), "Inspect QuestCore, then run git submodule update --init QuestCore. "
                                   "If you meant to move the pin, stage QuestCore."))
     rows.append(("hooks", hooks(), "Run make setup."))
+    rows.append(("endings", not stale_endings() and "the same bytes as Git", "Run make setup."))
     for name, found, fix in rows:
         gaps += not found
         print(f"ok       {name:<11} {found}" if found else f"MISSING  {name:<11} {fix}")
@@ -296,13 +297,32 @@ def doctor():
     return 1 if gaps else 0
 
 
+def stale_endings():
+    """Files that a Windows checkout gave its own line endings, by repository. Git still calls them unchanged."""
+    found = {}
+    for folder in (REPO, REPO / "QuestCore"):
+        for line in git("-C", str(folder), "ls-files", "--eol", "-z").split("\0"):
+            facts, _, name = line.partition("\t")
+            if facts.split()[:2] == ["i/lf", "w/crlf"] and "eol=crlf" not in facts:
+                found.setdefault(folder, []).append(name)
+    return found
+
+
 def keep_line_endings():
-    """The bridge hashes the rules, and Git for Windows rewrites line endings unless told not to."""
-    core = REPO / "QuestCore"
-    git("-C", str(core), "config", "core.autocrlf", "false")
-    if b"\r\n" in (core / "src/lib.rs").read_bytes() and not git("-C", str(core), "status", "--porcelain"):
-        git("-C", str(core), "rm", "-rq", "--cached", ".")
-        git("-C", str(core), "reset", "-q", "--hard")
+    """The checks compare exact bytes, and Git for Windows rewrites line endings unless told not to.
+
+    Git leaves a file alone when only its settings change, so an older checkout keeps the old endings.
+    """
+    git("-C", str(REPO / "QuestCore"), "config", "core.autocrlf", "false")
+    for folder, names in stale_endings().items():
+        edited = git("-C", str(folder), "diff", "--name-only", "-z").split("\0")
+        for name in names:
+            path = folder / name
+            path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+        # Git takes a new size for an edit until it reads the file again. Never stage a real one.
+        same = [name for name in names if name not in edited]
+        for i in range(0, len(same), 200):
+            git("-C", str(folder), "add", "--", *same[i:i + 200])
 
 
 def add_python3():
