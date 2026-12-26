@@ -351,13 +351,18 @@ struct ActOneEnds final : Film, HavenLand
     {
         using EPaint = Set::EPaint;
         const auto Here = FTransform::Identity;
-        Stage.Put(Earth, EPaint::Living, true, Here);
+        // Nothing that was built here moves, so the fire draws its shadows once.
+        auto Still = [](UProceduralMeshComponent *Part) {
+            Part->SetMobility(EComponentMobility::Stationary);
+            return Part;
+        };
+        Still(Stage.Put(Earth, EPaint::Living, true, Here));
         Stage.Put(Grass, EPaint::Living, false, Here);
         Trees = Stage.Put(Wood, EPaint::Living, true, Here);
         Stage.Put(Fringe, EPaint::Living, false, Here);
         Stage.Put(Backwood, EPaint::Living, false, Here);
-        Stage.Put(Rock, EPaint::Solid, true, Here);
-        Stage.Put(Hearth, EPaint::Solid, true, Here);
+        Still(Stage.Put(Rock, EPaint::Solid, true, Here));
+        Still(Stage.Put(Hearth, EPaint::Solid, true, Here));
         Stage.Put(Dome, EPaint::Solid, false, Here);
         Stage.Put(Country, EPaint::Solid, false, Here);
         Stage.Put(Lights, EPaint::Glow, false, Here);
@@ -366,7 +371,7 @@ struct ActOneEnds final : Film, HavenLand
         MarkLight = Stage.Skin(Stage.Put(Marks, EPaint::Trail, false, Here));
         for (int I = 0; I < Rooms; ++I)
         {
-            RoomSkin.Add(Stage.Skin(Stage.Put(Hall[I], EPaint::Vision, true, Places[I])));
+            RoomSkin.Add(Stage.Skin(Still(Stage.Put(Hall[I], EPaint::Vision, true, Places[I]))));
             RoomSkin.Last()->SetScalarParameterValue(TEXT("Height"), 1.e6f);
             RoomSkin.Last()->SetScalarParameterValue(TEXT("Dream"), 0.f);
         }
@@ -694,9 +699,11 @@ struct ActOneEnds final : Film, HavenLand
         V Where = Near > .001 ? Sum1 / Near : Up * 150.;
         Where = Where.GetSafeNormal(1.e-6, Up) * FMath::Max(150., Where.Size());
         Passing1->SetRelativeLocation(District + Hero + Where);
-        Passing1->SetIntensity(T < Wide1 + 1. ? 15000. * FMath::Min(3., Near) : 0.);
+        // Close to a face, the same light asks for a shorter exposure.
+        const double Dim = Out.Cut == 2 ? .42 : 1.;
+        Passing1->SetIntensity(T < Wide1 + 1. ? 15000. * Dim * FMath::Min(3., Near) : 0.);
         Glow1->SetRelativeLocation(District + Hero + V(500., 0., 160.));
-        Glow1->SetIntensity(T < Wide1 + 1. ? 14000. * FMath::Min(3., Near) : 0.);
+        Glow1->SetIntensity(T < Wide1 + 1. ? 14000. * Dim * FMath::Min(3., Near) : 0.);
         for (int I = 0; I < 3; ++I)
         {
             const double U = .2 + .3 * I;

@@ -132,7 +132,7 @@ void AMeadowHUD::TickFilm(float Dt)
         LastTouched = Now;
 #if QUEST_DEBUG_MENU
     auto &Order = Cinema::Direction();
-    if (!Order.Name.IsEmpty() && Film && Order.Hold < 0.)
+    if (!Order.Name.IsEmpty() && Film && (Order.Hold < 0. || Order.Name != FilmBill->Moment))
         StrikeFilm();
     if (!Order.Name.IsEmpty() && !Film)
         OpenFilm(Order.Name, true);
@@ -238,7 +238,11 @@ void AMeadowHUD::TickFilm(float Dt)
             Cinema::SetShown(Run.Frame);
         // The first pictures of a new place are slow behind the dark.
         if (++FilmFrames > 12)
+        {
             FilmWorst = FMath::Max(FilmWorst, Dt);
+            if (Dt > .05)
+                UE_LOG(LogTemp, Display, TEXT("Quest scene %s: slow frame, %.0f ms at %.1f s"), FilmBill->Moment, Dt * 1000., FilmAt);
+        }
         if (Screening == EScreening::Rolling && FilmAt >= Film->Length())
         {
             UE_LOG(LogTemp, Display, TEXT("Quest scene %s: %.1f fps, %.0f ms longest frame"), FilmBill->Moment,
@@ -434,6 +438,13 @@ void AMeadowHUD::ShootFilm()
         return;
     Cinema::Shot Shot;
     Film->Play(Screening == EScreening::Waiting ? -FMath::Max(.001, double(Clock - FilmBeat)) : FilmAt, Shot);
+    // A lamp that is out still draws its shadows, so take it off the set.
+    for (auto &Lamp : FilmLamps)
+        if (const bool Lit = Lamp->Intensity > 0.f; Lit != bool(Lamp->bAffectsWorld))
+        {
+            Lamp->bAffectsWorld = Lit;
+            Lamp->MarkRenderStateDirty();
+        }
     Staged = Shot.Hero;
     Staged->Feet += Cinema::District;
     Staged->Palm += Cinema::District;

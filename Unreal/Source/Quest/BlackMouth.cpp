@@ -344,15 +344,29 @@ struct Maw final : RegionOpens
         Stage.Put(Dome, EPaint::Solid, false, Here);
         for (Mesh &M : Earth.Tiles(1700.))
         {
-            // The light in the mouth comes from below, and must not shine through.
-            auto *Part2 = Stage.Put(M, EPaint::Passing, true, Here);
-            Part2->bCastShadowAsTwoSided = true;
+            auto *Part2 = Stage.Put(M, EPaint::Passing, false, Here);
             Grounds.Add(Stage.Skin(Part2));
-            // Only the ground by the mouth has light behind it to hold back.
-            const FBox Box = Part2->CalcBounds(FTransform::Identity).GetBox();
-            Part2->SetCastShadow(FMath::Sqrt(Box.ComputeSquaredDistanceToPoint(V(Mouth.X, Mouth.Y, 0.))) < 1.25 * MouthWide);
             Leave(Part2, Falls, .8);
         }
+        // The light in the mouth comes from below, and must not shine through the
+        // ground. A plain ring around the hole holds it back for a fraction of
+        // what the shadows of the cracked and burning ground would cost.
+        Mesh Collar(false);
+        constexpr int Around = 160;
+        for (int I = 0; I < Around; ++I)
+            for (int J = 0; J < 4; ++J)
+            {
+                auto At = [](int K, int L) {
+                    const double A = K * Tau / Around, R = RimAt(A) * (1. + .1 * L * L * .5);
+                    const double X = Mouth.X + cos(A) * R, Y = Mouth.Y + sin(A) * R;
+                    return V(X, Y, Plain(X, Y) - 5.);
+                };
+                Collar.Quad(At(I, J), At(I + 1, J), At(I + 1, J + 1), At(I, J + 1), Finish(0x231a30, .9, 0., 0.));
+            }
+        auto *Holds = Stage.Put(Collar, EPaint::Solid, true, Here);
+        Holds->bCastShadowAsTwoSided = true;
+        Holds->SetCastHiddenShadow(true);
+        Holds->SetHiddenInGame(true);
         CrowdPart = Stage.Put(Crowd, EPaint::Passing, true, Here);
         Grounds.Add(Stage.Skin(CrowdPart));
         Leave(CrowdPart, [this](double, double) { return CrowdGone; }, .8);

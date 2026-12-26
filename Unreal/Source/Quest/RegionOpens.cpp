@@ -465,6 +465,8 @@ void RegionOpens::Raise(Set &Whole)
         Lamps[I][0] = Stage.Put(A, EPaint::Solid, false, There);
         Lamps[I][1] = Stage.Put(B, EPaint::Solid, false, There);
         LanternLamp[I] = Stage.Lamp(Down, 1500., FLinearColor(1.f, .56f, .22f), I == 0);
+        // It is close to what it lights, and soft.
+        LanternLamp[I]->ShadowResolutionScale = .5f;
     }
     Mesh Blank(false);
     Flames = Stage.Put(Blank, EPaint::Flame, false, There);
@@ -745,9 +747,12 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
     const double Pulse = 1. + .10 * sin(T * 5.1) + .05 * sin(T * 9.7);
     // Close to a face, the same fire asks for a shorter exposure.
     CoreLamp->SetIntensity((T >= Face && T < Climb ? 6.5e5 : 3.8e6) * Awake * Pulse * (1. - .6 * Ease(T, Climb + .2, Climb + 1.2)));
-    PoolLamp->SetIntensity((7.e5 + 1.6e6 * FMath::Min(1., Awake)) * (T >= Face && T < Climb ? .35 : 1.) * (1. - .93 * Hungry));
+    // It has nothing to shine on until the wall breaks.
+    PoolLamp->SetIntensity((T >= Break - .4) * (7.e5 + 1.6e6 * FMath::Min(1., Awake)) * (T >= Face && T < Climb ? .35 : 1.) * (1. - .93 * Hungry));
     // Through the cracks first, and through the hole when the wall is gone.
     SealLamp->SetIntensity(2600. * Ease(T, Warm + 1., Break) + 46000. * Burst * (1. - .75 * Ease(T, Break + 1.2, Gaze)) * (T < Gaze) + 5000. * (T >= Gaze));
+    // Before that it only has to reach the cracks. Whatever it reaches costs.
+    SealLamp->SetAttenuationRadius(T < Break ? 800. : 1900.);
     // Once the wall is behind them, a shadow from it would only cost.
     SealLamp->SetCastShadows(T < Gaze);
     SealLamp->SetRelativeLocation(District + Down + V(T < Break ? WallAt - 95. : WallAt + 250., 0., T < Break ? 180. : 60.));
