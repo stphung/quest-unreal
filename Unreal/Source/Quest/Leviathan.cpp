@@ -5,6 +5,8 @@
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "OpenSea.h"
 
 namespace Gale
 {
@@ -26,7 +28,6 @@ enum Layer
     Spray,
     Clouds,
     Halo,
-    Shadow,
     Thread,
     Count
 };
@@ -152,53 +153,6 @@ void Horizon(Mesh &M, Mesh &Fog, int Stage)
     }
 }
 
-void Gunwale(Mesh &M, Mesh &Glow)
-{
-    // The warm deck fittings frame the near side of the storm.
-    for (int I = 0; I < 10; ++I)
-    {
-        const double A = -1.2 + I * .22;
-        const V P(157 * cos(A), 129 * sin(A), -28 - I * 2.);
-        M.Block({P.X, P.Y, -14}, {90., 15., 75.}, I % 2 ? Wood : Beam, FRotator(0, 15, 0));
-    }
-    for (int J = 0; J < 7; ++J)
-        M.Block({-125. + J * 43, -34, 53}, {20.5, 178, 6}, J % 2 ? Wood : Beam);
-    for (int I : {-1, 1})
-        for (int J = 0; J < 8; ++J)
-        {
-            const V P(-196 + J * 54, I * 133., 5);
-            M.Block(P, {27.4, 11, 40}, Wood);
-            M.Block(P + Up * 48, {28, 15, 9}, Beam);
-            M.Block(P + Up * 57, {28, 11, 2.6}, Brass);
-        }
-    for (int I : {-1, 1})
-    {
-        V P(52, I * 113., 0);
-        M.Stem(P, P + Up * 121, 18, 16, Wood, 13);
-        for (int J : {62, 81, 100})
-            M.Stem(P + Up * J, P + Up * (J + 9), 20, 20, Brass, 13);
-        M.Stem(P + Up * 121, P + Up * 136, 18, 0, Copper);
-    }
-    const V Post(71, 47, 37);
-    M.Stem(Post, Post + Up * 214, 16, 10, Beam, 13);
-    for (double H : {58., 107., 152., 191.})
-        M.Stem(Post + Up * H, Post + Up * (H + 9), 16, 16, Brass, 14);
-    M.Stem(Post + Up * 184, Post + Up * 198 + East * 107, 9., 6., Copper, 10);
-    M.Stem(Post + Up * 211, Post + Up * 231, 16, 1, Gold, 12);
-    V Lamp = Post + Up * 161 + East * 77;
-    M.Stem(Lamp, Lamp + Up * 38, 2, 3, Brass);
-    M.Stem(Lamp - Up * 21, Lamp, 16, 17, Amber, 10);
-    M.Stem(Lamp, Lamp + Up * 22, 23, 3, Oxide, 9);
-    M.Stem(Lamp - Up * 29, Lamp - Up * 21, 17, 21, Brass, 9);
-    for (int I = 0; I < 5; I++)
-    {
-        const V U(17 * cos(I * TAU / 5.), 17 * sin(I * TAU / 5.), 0);
-        M.Stem(Lamp + U, Lamp + U - Up * 22, 1.7, 1.7, Copper);
-    }
-    Glow.Glow(Lamp + Near * 27 - Up * 10, East * 77, Up * 79, Finish(0xff8f22, .81, 0, .9));
-    Glow.Glow(Lamp + Near * 27 - Up * 10, East * 172, Up * 170, Finish(0xff5322, .81, 0, .35));
-}
-
 struct Water
 {
     double T;
@@ -206,6 +160,7 @@ struct Water
     double Center;
     double Leap;
     int Chapter;
+    double Aside = 0., Torn = 0.; // Where the body is, and how much it tears the water up.
     // Two crossing swells with shorter ripples. Particles, the skiff
     // and the bow wave all sample this same moving waterline.
     double Tide(double X, double Y) const
@@ -225,18 +180,15 @@ struct Water
         TArray<V> Vert, Normals;
         TArray<int32> Tris;
         TArray<FColor> Colors;
-        TArray<FVector2D> Surface, Emissive;
+        TArray<FVector2D> Drift;
         TArray<FProcMeshTangent> Tangents;
         Vert.Reserve(N);
         Normals.Reserve(N);
         Colors.Reserve(N);
-        Surface.Reserve(N);
-        Emissive.Reserve(N);
+        Drift.SetNumZeroed(N);
         Tangents.Reserve(N);
         if (First)
             Tris.Reserve(6 * N);
-        const FLinearColor Base = Finish(0x08223f).Color, Shallow = Finish(0x116681).Color,
-                           Crest = Finish(0x61b6b3).Color, GoldPath = Finish(0xeb9c69).Color;
         for (int I = 0; I < Rows; I++)
         {
             for (int J = 0; J < Cols; J++)
@@ -260,98 +212,67 @@ struct Water
                 const V Normal = (DX ^ DY).GetSafeNormal();
                 Normals.Add(Normal);
                 Tangents.Emplace(DX.GetSafeNormal(), false);
-                const bool Dawn = Chapter >= 9;
-                const double Mood = Ease(P.X, -730, 800);
-                const double Track =
-                    Ease(1. - FMath::Abs((P.Y + 259) / 284 + Normal.Y), 0, 1) * Ease(Normal.X, -.11, .38);
-                const double D = FMath::Sqrt(FMath::Square(P.X) + FMath::Square((P.Y - Center) * .59));
-                const double Undertow = (1. - Ease(D, 52, 232)) * (Chapter == 1 ? .95 : .76);
-                const double Foam = Ease(P.Z, Size * .49, Size * 1.99);
-                auto Color = Mix(Base, Shallow, .06 + .37 * Mood + .32 * Foam);
-                Color = Mix(Color, Crest, .15 * Foam);
-                Color = Mix(Color, Dawn ? GoldPath : Crest, Track * (Dawn ? .56 : .183));
-                Color *= 1 - Undertow;
+                // See sea.ush for what the four channels say.
+                const double High = Ease(P.Z, Size * .2, Size * 2.1);
+                double Foam = (Chapter == 1 ? .2 : .5) * Ease(P.Z, Size * 1.15, Size * 2.1), Light = 0., Shade = 0.;
+                const double Across = P.X - Aside, Behind = P.Y - Center - 50.;
+                const double Round = FMath::Sqrt(FMath::Square(Across / 118.) + FMath::Square(Behind / 350.));
+                Foam += Torn * (.85 * exp(-FMath::Square((Round - 1.) / .3)) + .34 * exp(-FMath::Square((Round - 1.75) / .5)));
+                if (Chapter == 1)
+                {
+                    // Broad at the shoulders, two fins and a tail that beats.
+                    const double Along = (P.Y - Center + 190.) / 620.;
+                    if (Along > -.1 && Along < 1.15)
+                    {
+                        const double Bend = Across - 26. * sin(T * 2. - Along * 5.8) * (.3 + Along);
+                        const double Wide = 104. * FMath::Sqrt(FMath::Clamp(Along * 5., 0., 1.)) * (1. - .86 * Ease(Along, .3, .9)) +
+                                            96. * Beat(Along, .93, 1.04, 1.05, 1.1);
+                        const double Out = FMath::Clamp((FMath::Abs(Bend) - 60.) / 170., 0., 1.);
+                        const double Fin = Ease(.07 * (1. - Out) - FMath::Abs(Along - .3 - .2 * Out), -.02, .03) * (1. - Ease(Out, .85, 1.));
+                        Shade = FMath::Max(Ease(Wide - FMath::Abs(Bend), -34., 30.), Fin);
+                        Light = .8 * Shade * (1. - .6 * Shade) * (.6 + .4 * sin(Along * 19. - T * 3.));
+                    }
+                }
                 if (Chapter == 5 || Chapter == 7)
                 {
                     // A thin, dispersing stain follows the wounded flank.
                     const double Wake = (P.Y - Center + 259) / 720.;
                     const double Ribbon = FMath::Abs(P.X + 143. - 25 * sin(Wake * 21 - T * 2.8) -
                                                      13 * sin(Wake * 36 - T * 5.27));
-                    Color = Mix(Color, Finish(0x7b1b44).Color,
-                                .71 * Beat(Wake, .0, .19, .52, .93) * (1 - Ease(Ribbon, 1., 54.)));
+                    Light = .8 * Beat(Wake, .0, .19, .52, .93) * (1 - Ease(Ribbon, 1., 74.));
+                    Shade = .8 * Light;
                 }
-                Colors.Add(Color.ToFColor(false));
-                Surface.Emplace(.66 - .13 * Foam, .06);
-                Emissive.Emplace(.081 + .083 * Foam, .28);
+                Colors.Add(FLinearColor(Foam, Light, Shade, High).GetClamped().ToFColor(false));
             }
         if (First)
         {
-            Part->CreateMeshSection(0, Vert, Tris, Normals, Surface, Emissive, {}, {}, Colors, Tangents,
+            Part->CreateMeshSection(0, Vert, Tris, Normals, Drift, {}, {}, {}, Colors, Tangents,
                                     false);
             Part->SetMaterial(0, Material);
         }
         else
-            Part->UpdateMeshSection(0, Vert, Normals, Surface, Emissive, {}, {}, Colors, Tangents);
+            Part->UpdateMeshSection(0, Vert, Normals, Drift, {}, {}, {}, Colors, Tangents);
     }
 
-    // Curved curls and short, wind-sheared dashes of foam break up
-    // the silhouette at the waterline. Nearer caps occlude the body.
-    void Whitecaps(Mesh &M) const
+    // What it throws up along its sides, and most of all when it breaches.
+    void Whitecaps(Mesh &M, V Sight, FLinearColor Light) const
     {
-        FRandomStream R(467);
-        for (int I = 0; I < 219; I++)
-        {
-            const double U = Loop(T * .33 + R.FRand()), X = R.FRandRange(-1420, 986) + 68 * U,
-                         Y = R.FRandRange(-862, 860) + 59 * U;
-            const double Length = R.FRandRange(15, 143) * sin(U * TAU * .5);
-            const double Bright = R.FRand();
-            const double Z = Tide(X, Y);
-            if (Z < 2)
-                continue;
-            const V Start(X, Y, Z + 2);
-            V Last = Start;
-            for (int K = 1; K <= 5; K++)
-            {
-                double J = X + sin(K * .64) * 6, L = Y + Length * K * .2;
-                const V To(J, L, Tide(J, L) + 3.);
-                M.Stem(Last, To, 1.63 - .22 * K, 1.4 - .22 * K, Bright > .83 ? Surf : Glass, 4);
-                Last = To;
-            }
-        }
-        for (int I = 0; I < 63; I++)
-        {
-            double U = Loop(R.FRand() + T * .677);
-            double R0 = R.FRandRange(82, 231) + 68 * U;
-            double A = R.FRandRange(0, TAU) + T * .203;
-            double L = .22 * R.FRandRange(.44, 1.8);
-            double W = sin(U * TAU * .5) * R.FRandRange(.9, 3.8);
-            auto Crest = [&](double A0) {
-                const double X = R0 * cos(A0), Y = Center + R0 * 1.74 * sin(A0);
-                return V(X, Y, Tide(X, Y) + 3);
-            };
-            V Last = Crest(A);
-            for (int J = 1; J <= 5; ++J)
-            {
-                const V Next = Crest(A + L * J / 5.);
-                M.Stem(Last, Next, W * (1.1 - .18 * J), W * (1. - .18 * J), I % 3 ? Surf : Glass, 4);
-                Last = Next;
-            }
-        }
         if (Chapter == 1)
             return;
-        for (int I = 0; I < 141; ++I)
+        FRandomStream R(467);
+        for (int I = 0; I < 460; ++I)
         {
-            const double U = Loop(R.FRand() + T * R.FRandRange(.85, 1.52)), D = R.FRandRange(-236, 206);
-            const double Height = (17. + Leap * 161) * R.FRandRange(.127, 1.33);
-            const double Carry = R.FRandRange(-84, 84), Z0 = R.FRandRange(-203, -60);
-            const double R0 = R.FRandRange(.6, 3.5);
-            auto Point = [&](double V0) {
-                double X = Z0 - 82 * V0, Y = Center + D * 1.32 + Carry * V0;
-                return V(X, Y, Tide(X, Y) + 4 * V0 * (1 - V0) * Height);
+            const double U = Loop(R.FRand() + T * R.FRandRange(.62, 1.1)), D = R.FRandRange(-300, 290);
+            const double Height = (14. + Leap * 215) * R.FRandRange(.1, 1.2), Late = R.FRand();
+            const double Carry = R.FRandRange(-110, 110), Side = R.FRandRange(-120, 60), Out = R.FRandRange(-90, 40);
+            const auto Point = [&](double At) {
+                const double X = Aside + Side + Out * At, Y = Center + 50. + D + Carry * At;
+                return V(X, Y, Tide(X, Y) + 4 * At * (1 - At) * Height);
             };
-            if (U < .066 || U > .93)
-                continue;
-            M.Stem(Point(U), Point(U + .054), R0 * (1 - U * .8), .14, I % 6 == 0 ? Moon : Surf, 4);
+            const V P = Point(U), Going = Point(U + .02) - P;
+            const V Long = V::VectorPlaneProject(Going, Sight).GetSafeNormal();
+            const double Drop = (6. + 27. * U) * (.5 + .9 * Late) * (.55 + .45 * FMath::Min(1., Leap + Torn * .4));
+            M.Puff(P, (Long ^ Sight) * Drop, Long * (Drop * 1.5), Light * float(.6 + .5 * Late), float(FMath::Min(1., U * 12.) * (1. - U * U) * FMath::Min(1., .25 + Torn)), float(Late * 9.));
         }
     }
 };
@@ -422,7 +343,7 @@ void AMeadowHUD::StormScene()
     // A missed catch has its own animation and no numbered encounter.
     int Chapter = 0;
     (*Decision)->TryGetNumberField(TEXT("level"), Chapter);
-    const FRotator Pitch(-14, 0, 0);
+    const FRotator Pitch(-14, 0, 0), Heading(0, 62, 0);
     const V Eye = Reef + Up * 143 - Pitch.Vector() * 1760.;
     if (!GaleCamera)
     {
@@ -441,8 +362,12 @@ void AMeadowHUD::StormScene()
         Lens->PostProcessSettings.VignetteIntensity = .46;
         for (int I = 0; I < Count; ++I)
             GaleParts.Add(MakePart(I == Hull));
+        RaiseStorm();
         Mesh Boat(false), Light(false);
-        Gunwale(Boat, Light);
+        Cinema::Skiff::Build(Boat, Boat);
+        const V Facing = Heading.UnrotateVector(-Pitch.Vector()), Beside = (Up ^ Facing).GetSafeNormal(), Over = (Facing ^ Beside).GetSafeNormal();
+        for (const auto &[Size, Bright] : {TPair<double, float>(48., .6f), TPair<double, float>(150., .2f)})
+            Light.Glow(Cinema::Skiff::Lantern + Facing * 14., Beside * Size, Over * Size, Finish(0xff8a2c, .81, 0, Bright));
         Boat.Apply(GaleParts[Hull], Surface);
         Light.Apply(GaleParts[Lantern], Haze);
         for (auto &Part : GaleParts)
@@ -457,15 +382,22 @@ void AMeadowHUD::StormScene()
         if (Fish)
         {
             LeviathanRig->SetSkinnedAssetAndUpdate(Fish);
+            GaleHide = UMaterialInstanceDynamic::Create(HideSurface, this);
             for (int32 Slot = 0; Slot < LeviathanRig->GetNumMaterials(); ++Slot)
-                LeviathanRig->SetMaterial(Slot, Surface);
+                LeviathanRig->SetMaterial(Slot, GaleHide);
         }
+        GaleSea = UMaterialInstanceDynamic::Create(SeaSurface, this);
+        GaleSea->SetVectorParameterValue(TEXT("Origin"), FLinearColor(Reef.X, Reef.Y, Reef.Z));
+        for (int Part : {Waves, Spray, Clouds, Halo, Lantern})
+            GaleParts[Part]->SetVisibleInRayTracing(false);
         for (int I = 0; I < 3; I++)
         {
             auto *Lamp = NewObject<UPointLightComponent>(Stage);
             Lamp->SetMobility(EComponentMobility::Movable);
             Lamp->SetCastShadows(false);
-            Lamp->SetSourceRadius(I ? 141 : 37);
+            Lamp->SetSourceRadius(I ? 141 : 9);
+            // The wide ones only fill. Water would mirror them as bright patches.
+            Lamp->SetSpecularScale(I ? .06f : 1.f);
             Lamp->SetAttenuationRadius(I ? 1090 : 336);
             Lamp->SetLightColor(I == 0   ? FLinearColor(1, .26, .04)
                                 : I == 1 ? FLinearColor(.13, .59, 1)
@@ -509,7 +441,7 @@ void AMeadowHUD::StormScene()
     const double Shiver = Roll * sin(T * 19.);
     const double Sweep = Chapter == 4 ? 119 * cos(T * 1.47) : Chapter == 7 ? 71 * sin(1.88 * T) : 0;
     const double Orbit = Chapter == 4 ? 98 * sin(T * 1.47) : Chapter == 6 ? -132 * Roll : 0;
-    const double Center = -374 + 23 * sin(T * 1.56) - 21 * Leap + (Miss ? Fade * 360 : 0) + Sweep +
+    const double Center = (Hidden ? -470 + 210 * sin(Age * .93 - .6) : -374.) + 23 * sin(T * 1.56) - 21 * Leap + (Miss ? Fade * 360 : 0) + Sweep +
                           (Chapter == 6 ? -41 * Roll : 0.);
     // A second spray follows the flank as it rolls back onto the water.
     const double Slap = Finale ? .64 * Beat(T, 2.04, 2.23, 2.34, 2.84) : 0.;
@@ -525,9 +457,9 @@ void AMeadowHUD::StormScene()
         Eye + Up * (2.1 * sin(Age * 1.7) + 8 * Shiver + 15 * Leap) +
             East * (410 * (Lens - 1.) + 23 + Sweep * .45 + 3.1 * sin(T * 1.8)),
         FRotator(-14, 0, .53 * Shiver));
-    const double Rise = Waterline.Tide(-672, -801);
-    const auto Bob = FTransform(FRotator(1.7 * sin(Age * 2.4), -17, 2.9 * cos(Age * 2.1) + 6 * Shiver),
-                                Reef + V(-663, -812, 7 + Rise + 18 * Roll));
+    const double Rise = Waterline.Tide(-660, -800);
+    const auto Bob = FTransform(FRotator(2.9 * cos(Age * 2.1) + 6 * Shiver, Heading.Yaw, 1.7 * sin(Age * 2.4)),
+                                Reef + V(-742, -948, 7 + Rise + 18 * Roll));
     for (int Index : {Hull, Lantern})
         GaleParts[Index]->SetWorldTransform(Bob);
     const int Cycle = FMath::FloorToInt(T / 3.93);
@@ -535,39 +467,48 @@ void AMeadowHUD::StormScene()
                              ? 0.
                              : Beat(Swing, .16, .23, .26, .45) + .67 * Beat(Swing, .4, .43, .472, .552) +
                                    Beat(Swing, .989, 1.035, 1.083, 1.28);
-    GaleLights[0]->SetWorldLocation(Bob.TransformPosition({36, 124, 191}));
+    GaleLights[0]->SetWorldLocation(Bob.TransformPosition(Cinema::Skiff::Lantern));
     GaleLights[0]->SetIntensity(6590 + 155 * cos(Age * 5.4));
     GaleLights[1]->SetWorldLocation(Reef + V(-174, -415, 393));
     GaleLights[1]->SetIntensity(18470 + 7740 * Leap);
     GaleLights[2]->SetWorldLocation(Reef + V(284, -324, 542));
     GaleLights[2]->SetIntensity(65012 + 363510 * Flash);
-    Waterline.Draw(GaleParts[Waves], Surface);
-    Mesh WhiteFoam(false), SkyMesh(false), Lights(false), Occlusion(false), Line(false);
-    Waterline.Whitecaps(WhiteFoam);
+    // How much of the body is at the surface.
+    Waterline.Aside = Orbit;
+    Waterline.Torn = Hidden ? 0. : (Chapter == 2 ? .85 * Beat(Swing, .4, .85, 1.6, 2.3) : .5 + .5 * Leap) * Ease(T, .2, .9) * (1. - .9 * Fade) + Slap;
+    const bool Daybreak = Chapter >= 9;
+    const FLinearColor Gleam = Daybreak ? FLinearColor(1.f, .56f, .34f) * .9f : FLinearColor(.42f, .66f, .9f) * float(.5 + 1.1 * Flash);
+    const V Toward = V(.82, -.35, Daybreak ? .2 : .42).GetSafeNormal();
+    GaleSea->SetScalarParameterValue(TEXT("BreezeSeconds"), Age);
+    GaleSea->SetVectorParameterValue(TEXT("Sun"), FLinearColor(Toward.X, Toward.Y, Toward.Z));
+    GaleSea->SetVectorParameterValue(TEXT("Light"), Gleam);
+    GaleSea->SetVectorParameterValue(TEXT("Glass"), Daybreak ? FLinearColor(.05f, .16f, .17f) : FLinearColor(.04f, .34f, .42f));
+    GaleSea->SetVectorParameterValue(TEXT("Deep"), Daybreak ? FLinearColor(.012f, .028f, .05f) : FLinearColor(.005f, .026f, .05f));
+    GaleSea->SetVectorParameterValue(TEXT("Below"), Hidden ? FLinearColor(.3f, 2.4f, 3.4f) : FLinearColor(.34f, .012f, .05f));
+    GaleSea->SetScalarParameterValue(TEXT("Rain"), Chapter < 8 ? .8 : 0.);
+    GaleSea->SetScalarParameterValue(TEXT("Chop"), Tired ? .45 : .8);
+    if (GaleHide)
+    {
+        GaleHide->SetScalarParameterValue(TEXT("BreezeSeconds"), Age);
+        GaleHide->SetScalarParameterValue(TEXT("Storm"), (Tired ? .3 : .75) + .5 * Flash + .4 * Leap);
+        GaleHide->SetScalarParameterValue(TEXT("Scale"), 2.16);
+    }
+    Waterline.Draw(GaleParts[Waves], GaleSea);
+    Mesh WhiteFoam(false), SkyMesh(false), Lights(false), Line(false);
+    Waterline.Whitecaps(WhiteFoam, Pitch.Vector(), Daybreak ? FLinearColor(.5f, .42f, .42f) : Gleam * .42f + FLinearColor(.06f, .08f, .1f));
     Squall(SkyMesh, Lights, Age, Flash, Cycle, Chapter);
 
     // Start with the shadow of a swimming animal. The next encounter
     // reveals the eye, then the breach, the hook and the final slow roll.
     const bool Exists = LeviathanRig->GetSkinnedAsset() != nullptr;
     LeviathanRig->SetVisibility(!Hidden && Exists);
-    if (Hidden)
-    {
-        const double Dark = -420 + 287 * sin(Age * .93);
-        const double Pass = 27 * sin(Age * 1.26);
-        for (int I = 0; I < 10; ++I)
-            Occlusion.GroundShade(Pass + 21 * sin(Age * 2 - I * .64), Dark - 168 + I * 51., 141 - I * 6, 111,
-                                  .67);
-        for (int S : {-1, 1})
-            Occlusion.GroundShade(Pass + 142 * S, Dark - 51, 88, 57, .71);
-        Occlusion.GroundShade(Pass + 47 * sin(Age * 2.19), Dark + 342, 128, 57, .71);
-    }
     if (!Hidden && Exists)
     {
         const double Scale = Chapter == 6 ? 2.28 : Chapter == 4 ? 2. : 2.16;
-        const double Glimpse = Beat(Swing, .28, .79, 1.15, 1.89);
+        const double Glimpse = Beat(Swing, .28, .85, 1.6, 2.4);
         const double Rest = Chapter == 8 ? -175. : Chapter == 9 ? -201. : -92.;
         const double SurfaceHeight =
-            Chapter == 2   ? -473 + 267 * Glimpse
+            Chapter == 2   ? -473 + 296 * Glimpse
             : Chapter == 4 ? -191 + 18 * sin(2.2 * T)
             : Chapter == 5 ? -119 + 63 * Leap - 123 * Beat(Swing, 1.14, 1.5, 1.88, 2.45)
             : Chapter == 7 ? -174 + 42 * Leap - 97 * Beat(Swing, 1.57, 2.2, 2.29, 3.7)
@@ -607,8 +548,9 @@ void AMeadowHUD::StormScene()
         const V Anim = Form.GetLocation();
         Form.SetLocation(Reef + V(Orbit, Center + Anim.Y - 193., Lift + Anim.Z) + Pivot -
                          Cant.RotateVector(Pivot));
+        // The pose is already set for this picture. Setting it again would tell
+        // the renderer that nothing moved, and edges would be ragged.
         LeviathanRig->SetWorldTransform(Form);
-        LeviathanRig->RefreshBoneTransforms();
         const auto Socket = [&](const TCHAR *Name) {
             return LeviathanRig->GetBoneLocationByName(Name, EBoneSpaces::WorldSpace) - Reef;
         };
@@ -617,7 +559,7 @@ void AMeadowHUD::StormScene()
         if (Chapter >= 5 || Miss)
         {
             const V Hook = Socket(TEXT("Hook"));
-            const V Rod = Bob.TransformPosition({-28, 89, 116}) - Reef;
+            const V Rod = Bob.TransformPosition({172, 44, 74}) - Reef;
             const V End = Rod + V(57, 59, 198 - 22 * Roll);
             Line.Stem(Rod, End, 5, 2, Beam);
             Line.Stem(Rod, Rod + (End - Rod) * .39, 6, 4, Brass);
@@ -636,10 +578,8 @@ void AMeadowHUD::StormScene()
                 Line.Oval(Hook, {4, 6, 5}, Amber);
         }
     }
-    WhiteFoam.Apply(GaleParts[Spray], Surface);
+    WhiteFoam.Apply(GaleParts[Spray], SpraySurface);
     SkyMesh.Apply(GaleParts[Clouds], Surface);
     Lights.Apply(GaleParts[Halo], Haze);
-    Occlusion.Apply(GaleParts[Shadow], ContactShade);
-    GaleParts[Shadow]->SetWorldLocation(Reef + Up * 53);
     Line.Apply(GaleParts[Thread], Surface);
 }

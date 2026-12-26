@@ -104,7 +104,7 @@ float foam = 0., bubbles = .35, thick = 0.;
     // Where it lies thick it stands up white. Thin foam is a gray film.
     float lumps = brine.swell(drift / 19. + t * .1).x * .6 + brine.swell(drift / 7.3 - t * .07).x * .4;
     thick = saturate(body * 1.5 - .55 + (lumps - .5) * 1.1);
-    foam *= lerp(.62 + .38 * lumps, 1., thick);
+    foam *= lerp(.36 + .5 * lumps, 1., thick);
     if (away < 3.) bubbles = brine.lace(drift / 5.2, t);
 }
 float3 eye = normalize(Eye);

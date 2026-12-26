@@ -240,6 +240,14 @@ void AMeadowHUD::TickFilm(float Dt)
 #endif
 }
 
+// The encounters in Leviathan.cpp share these with the film.
+void AMeadowHUD::RaiseStorm()
+{
+    SeaSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Sea.M_Sea"));
+    HideSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Hide.M_Hide"));
+    SpraySurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Spray.M_Spray"));
+}
+
 void AMeadowHUD::RaiseFilm()
 {
     UWorld *World = GetWorld();
@@ -254,9 +262,7 @@ void AMeadowHUD::RaiseFilm()
         TrailSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Trail.M_Trail"));
         FlameSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Flame.M_Flame"));
         SmokeSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
-        SeaSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Sea.M_Sea"));
-        HideSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Hide.M_Hide"));
-        SpraySurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Spray.M_Spray"));
+        RaiseStorm();
         HeavenSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Tempest.M_Tempest"));
     }
     using namespace Cinema;

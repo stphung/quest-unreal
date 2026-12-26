@@ -216,6 +216,7 @@ class AMeadowHUD : public AHUD
     bool FilmCovers() const;
     void OpenFilm(const FString &Name, bool Encore);
     void TickFilm(float Dt);
+    void RaiseStorm();
     void RaiseFilm();
     void StartFilmSound();
     void ShootFilm();
@@ -261,6 +262,8 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> LeviathanRig;
     UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> GaleParts;
     UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> GaleLights;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GaleSea;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GaleHide;
     int HuntStage = -1;
     double HuntStart = 0;
     void StormScene();
