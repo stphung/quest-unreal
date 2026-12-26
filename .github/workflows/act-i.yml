@@ -35,6 +35,14 @@ jobs:
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: '0'
+      # Git can tidy up in the background after a fetch. In QuestCore that
+      # collided with the next fetch, which then failed because the "shallow
+      # file has changed". No runner lives long enough to need it.
+      GIT_CONFIG_COUNT: '2'
+      GIT_CONFIG_KEY_0: gc.auto
+      GIT_CONFIG_VALUE_0: '0'
+      GIT_CONFIG_KEY_1: maintenance.auto
+      GIT_CONFIG_VALUE_1: 'false'
     steps:
       - name: Check out the game and the pinned Quest revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -170,6 +170,13 @@ def end(pid, now=True):
         pass
 
 
+def editors():
+    """How many copies of Unreal run on this computer. Each one slows down the others."""
+    command = ["tasklist"] if WINDOWS else ["ps", "-axo", "comm"]
+    names = subprocess.run(command, text=True, stdout=subprocess.PIPE).stdout.splitlines()
+    return sum("UnrealEditor" in name for name in names)
+
+
 def alive(pid):
     if not WINDOWS:
         try:

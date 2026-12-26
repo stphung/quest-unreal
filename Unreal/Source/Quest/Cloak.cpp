@@ -353,7 +353,7 @@ void AMeadowHUD::DrapeCloak()
     Wind.Seconds = Clock;
     Wind.Calm = QuestPreferences::ReducedMotion();
     // A gate and four walls keep out most of the wind, not all of it.
-    if ((OnLocation ? LastScene : FromScene).Z == 2)
+    if (!Staged && (OnLocation ? LastScene : FromScene).Z == 2)
         Wind.Shelter = .62f;
     const bool Mane = Hero().LongHair;
     Cape.Follow(Clock, Wearer, Wind, Mane ? Joint(TEXT("Hair2")) : Cloth::Vec());

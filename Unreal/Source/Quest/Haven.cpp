@@ -161,6 +161,10 @@ void Board::Haven()
         Retained(*this, *VaultData);
         return;
     }
+#if !UE_BUILD_SHIPPING
+    if (Hearth::Caller().Room >= 0)
+        return;
+#endif
     const auto &Rooms = L(TEXT("rooms"));
     const int Cursor = N(TEXT("cursor"));
     if (!Rooms.IsValidIndex(Cursor))

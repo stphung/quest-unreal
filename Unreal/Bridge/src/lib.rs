@@ -27,6 +27,7 @@ mod golden;
 mod haven_view;
 mod journal;
 mod loom_view;
+mod moments;
 #[cfg(test)]
 mod playtests;
 mod pointer;
@@ -103,6 +104,7 @@ pub struct Session {
     frame: CString,
     prestige_xp: journal::PrestigeXp,
     ui: controls::Screens,
+    moments: moments::Watch,
     library: Option<accounts::Library>,
     /// Set by a panic. The state may be half changed, so never save it.
     broken: bool,
@@ -132,6 +134,7 @@ impl Session {
             frame: CString::default(),
             prestige_xp: journal::PrestigeXp::default(),
             ui: controls::Screens::new(),
+            moments: moments::Watch::default(),
             library: None,
             broken: false,
             #[cfg(any(test, feature = "playtest"))]
@@ -196,6 +199,7 @@ impl Session {
     }
     fn render(&mut self, events: Vec<TickEvent>) {
         let panel = self.panel();
+        let moments = self.moments_view();
         #[cfg(feature = "viewport-tests")]
         if let Some(probe) = &mut self.probe {
             probe.observe(
@@ -406,6 +410,7 @@ impl Session {
         let frame = json!({
             "debug":debug,
             "receipt":receipt,
+            "moments":moments,
             "lastSaved":last_saved, "justSaved":just_saved, "opponentThinking":boards::thinking(s),
             "tickMs": quest::TICK_INTERVAL_MS, "zoneId": zone.id, "subId": sub.id, "subCount": zone.subzones.len(),
             "figure": self.ui.profiles.figures.of(&s.character_id).name(),

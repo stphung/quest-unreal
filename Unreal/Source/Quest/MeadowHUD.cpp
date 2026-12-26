@@ -63,11 +63,33 @@ void AMeadowHUD::DrawHUD()
     else
     {
         // Let the physical exit and arrival dissolve through shadow. Keep
-        // the HUD and any interactive menu readable throughout the fade.
-        if (WorldFade > 0 && Ready && Doorway.IsNone())
+        // the HUD and any interactive menu readable throughout the fade. A
+        // scene has a place of its own, whatever happens on the road.
+        if (WorldFade > 0 && Ready && Doorway.IsNone() && Screening < EScreening::Waiting)
             DrawRect({.0024f,.0045f,.009f,WorldFade}, 0,0, Canvas->SizeX,Canvas->SizeY);
-        DrawInterface();
-        DrawPassage();
+        if (FilmCovers())
+        {
+            DrawFilmShade();
+            DrawFilm();
+        }
+        else
+        {
+            // The news waits for its scene, so the road looks as it did.
+            const bool Early = Film && Screening != EScreening::Held;
+            auto Quiet = [Early](const Trials::View &Frame) {
+                if (!Early || !Frame)
+                    return Frame;
+                const Trials::View Copy = MakeShared<FJsonObject>(*Frame);
+                Copy->RemoveField(TEXT("panel"));
+                return Copy;
+            };
+            TGuardValue<Trials::View> Live(Run.Frame, Quiet(Run.Frame)), Shown(ShownFrame, Quiet(ShownFrame));
+            if (Film && Screening == EScreening::Held)
+                DrawFilm();
+            DrawInterface();
+            DrawPassage();
+            DrawFilmShade();
+        }
         DrawMenu();
         DrawDepartureFade();
     }
@@ -125,7 +147,7 @@ void AMeadowHUD::DrawInterface()
         Screen->Offer(TEXT("Escape"));
         Screen->Offer(TEXT("Enter"));
     }
-    if (!Canvas || HiddenUI)
+    if (!Canvas || (HiddenUI && !FilmCovers()))
         return;
     const double Scale = FMath::Min(Canvas->SizeX / 1600., Canvas->SizeY / 900.);
     const double X0 = (Canvas->SizeX - 1600 * Scale) * .5;

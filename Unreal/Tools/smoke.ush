@@ -1,0 +1,27 @@
+// One puff of smoke, steam or dust. Coord runs from -1 to 1 across it. Gain.x
+// is how thick it is and Gain.y tells it from the others. Sun is where the
+// light comes from in the picture. Lit is the color on that side.
+struct Billow
+{
+    float hash(float2 p)
+    {
+        float3 q = frac(p.xyx * .1031);
+        q += dot(q, q.yzx + 33.33);
+        return frac((q.x + q.y) * q.z);
+    }
+    float soft(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3. - 2. * f);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+} billow;
+float2 at = Coord.xy;
+float2 seed = float2(Gain.y * 17.3, Gain.y * 9.1);
+float broad = billow.soft(at * 1.9 + seed + Seconds * .13), fine = billow.soft(at * 4.7 - seed + Seconds * .21);
+float edge = 1. - length(at) + (broad - .5) * .62 + (fine - .5) * .26;
+float body = smoothstep(.06, .72, edge);
+float2 lean = at + (float2(broad, fine) - .5) * .9;
+float day = saturate(.5 + .62 * dot(lean, Sun.xy));
+Shade = Pigment.rgb * lerp(float3(.5, .52, .66), Lit.rgb, day);
+return saturate(body * Gain.x);
