@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Debug.h"
 #include "MeadowMesh.h"
+#include "Physique.h"
 
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
@@ -95,6 +96,25 @@ struct Role
     Meadow::Outfit Before, Now;
     int Rank = 0;       // Prestige.
     bool Again = false; // Watched again. Both outfits are what the hero wears today.
+};
+
+// How the player's hero differs from the body that the poses and shots were
+// first set up with. Players will shape their own heroes, so a scene never asks
+// who somebody is. It asks for these measures and moves its marks along.
+struct Measure
+{
+    double Taller = 0.; // The head, in centimeters.
+    double Face = 0.;   // The middle of the face, in centimeters.
+    double Broad = 1.;  // One at the shoulders of that first body, and zero at slender ones.
+    double Reach = 1.;  // The length of the arm.
+    explicit Measure(Meadow::Figure Body)
+    {
+        const Meadow::Physique &Hero = Meadow::Build(Body);
+        Taller = Hero.Skull.Z - 201.;
+        Face = Hero.Visor.Z - 214.;
+        Broad = FMath::Clamp((Hero.GuardArm.X - Hero.SwordArm.X - 36.8) / 17.2, -.6, 1.6);
+        Reach = Hero.Reach;
+    }
 };
 
 struct Caption
