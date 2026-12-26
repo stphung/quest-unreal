@@ -741,7 +741,8 @@ receiveQuestStatus({
       "extra": [
         "Guard-Early-Region06",
         "See the previous hammer guard"
-      ]
+      ],
+      "issue": 33
     },
     {
       "id": "visuals",
@@ -1079,6 +1080,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-26T08:19:14-08:00",
+      "The Origin fights back in Zone 50",
+      "In the live scene the hero parries the first cast, is driven to one knee, cuts free and strikes the star. Six threads part, the wheel rolls away and breaks, and the hero gets up to follow the light. On Mac at 4e773f1, both 29.83-second captures were reviewed at five frames per second with a dagger and starting clothes on one hero and a spear, helm and plate on the other. The live fight triggered the scene, Escape returned to the road and Journey replayed it. With one editor and the same greatsword loadout, the second play averaged 79.4 fps against 51.5 for the Haven. The longest frame was 104 ms. The flare briefly hides the blade. Windows and other equipment combinations still need review.",
+      "boss",
+      "Guard-Final-Region06"
+    ],
     [
       "2026-12-25T23:24:33-08:00",
       "Finer anime hair for Rowan and Aspen",
@@ -1955,7 +1963,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T23:24:33-08:00",
+  "updated": "2026-12-26T08:19:14-08:00",
   "videos": [
     [
       "Quest-Departure-07",
