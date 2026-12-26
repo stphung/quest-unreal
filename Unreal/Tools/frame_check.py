@@ -12,10 +12,10 @@ import re
 import subprocess
 
 from editor_log import has_presentation_error
+import host
 
 ROOT = Path(__file__).resolve().parents[1]
-ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
-EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+EDITOR = host.EDITOR
 DATA = ROOT / "Saved" / "ArtReview"
 RESULTS = ROOT / "Saved" / "Playtests"
 SCENES = {

@@ -46,9 +46,9 @@ def check_models():
     wanted.update(Path("Content") / (name + ".uasset") for name in build_art.SURFACES)
     require(wanted == packages, f"Incorrect Unreal package targets {sorted(wanted ^ packages)}")
     names = ["Unreal/" + p.as_posix() for p in paths]
-    ignored = subprocess.check_output(["git", "check-ignore", "--no-index", "--stdin"],
-                                      cwd=REPO, input="\n".join(names) + "\n", text=True)
-    require(set(names) == set(ignored.splitlines()), "The build would leave unignored files")
+    ignored = subprocess.check_output(["git", "check-ignore", "--no-index", "-z", "--stdin"],
+                                      cwd=REPO, input="\0".join(names) + "\0", text=True)
+    require(set(names) == set(ignored.rstrip("\0").split("\0")), "The build would leave unignored files")
     print(f"{len(models)} model definitions, {len(packages)} Unreal package targets, "
           f"{len(paths)} local outputs")
     return set(names)
@@ -80,7 +80,7 @@ def check_index(assets, outputs):
 
 
 def check_generated_names(outputs):
-    """A renamed model must not leave a stale asset that still loads on one Mac."""
+    """A renamed model must not leave a stale asset that still loads on one computer."""
     for directory, pattern in ((build_art.ART / "Sculpt", "*.fbx"), (Path("Content/Figures"), "*.uasset"),
                                (Path("Content/Legends"), "*.uasset")):
         found = {p.relative_to(REPO).as_posix() for p in (ROOT / directory).rglob(pattern)}
@@ -108,7 +108,7 @@ def main():
     require(needed <= light, f"Scenes would lose their bounced light without {sorted(needed - light)}")
     outputs = check_models()
     family = ROOT / "Content/Slate/Fonts/Spectral"
-    assets = {family / "Spectral-Bold.ttf", family / "OFL.txt", ROOT / "play.sh",
+    assets = {family / "Spectral-Bold.ttf", family / "OFL.txt", ROOT / "play.sh", ROOT / "play.cmd", TOOLS / "play.py", TOOLS / "host.py",
               ROOT / "Quest.uproject", ROOT / "Bridge/Cargo.lock"}
     assets.update(build_figures.sources(TOOLS))
     assets.update(TOOLS / name for name in (*build_art.MATERIALS, *build_art.PAINT, "equipment_atlas.py",

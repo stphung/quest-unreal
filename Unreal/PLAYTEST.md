@@ -2,6 +2,8 @@
 
 Run these commands from the separate Unreal checkout. See [the player guide](README.md) for the controls and [importing terminal saves](IMPORTING.md) for migration. Back up `Unreal/Saved/QuestProfiles` before clearing Unreal’s generated files. Tests use disposable folders. No test needs a personal save.
 
+In PowerShell, use `Unreal\play.cmd` wherever this guide says `./Unreal/play.sh`. On any Windows PC, screenshots go to `WindowsEditor` instead of `MacEditor`.
+
 ## Jump to any point in Act I
 
 ```sh

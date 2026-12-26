@@ -1,4 +1,5 @@
 """Watch the checker fail. Uses scratch repositories, no build, network access or player data."""
+import _thread
 import contextlib
 from dataclasses import replace
 import importlib.util
@@ -6,16 +7,19 @@ import io
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
 import check_strikes
 import check_syntax
+import host
+from test_host import gone
 
 # The film has a verify.py too, which test_departure.py has already imported.
 spec = importlib.util.spec_from_file_location("quest_verify", Path(__file__).with_name("verify.py"))
@@ -118,17 +122,22 @@ class ResultTests(Scratch):
 
     def test_hung_check_ends_with_its_children(self):
         code = ("import subprocess, sys, time\n"
-                "print(subprocess.Popen(['sleep', '60']).pid, flush=True)\ntime.sleep(60)")
+                "print(subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']).pid, flush=True)\n"
+                "time.sleep(60)")
         self.assertEqual(self.results(script("slow", code, timeout=1))[0], 1)
-        child = int((verify.LOGS / "slow.log").read_text())
-        state = subprocess.run(["ps", "-o", "stat=", "-p", str(child)], text=True, stdout=subprocess.PIPE)
-        self.assertIn(state.stdout.strip()[:1], ("", "Z"))
+        self.assertTrue(gone(int((verify.LOGS / "slow.log").read_text())))
 
     def test_interrupt_starts_nothing_else(self):
         self.addCleanup(verify.interrupted.clear)
-        stop = "import os, signal, time; os.kill(os.getppid(), signal.SIGINT); time.sleep(60)"
+
+        def press():
+            while not verify.running:
+                time.sleep(.01)
+            _thread.interrupt_main()
+
         # Either one can take the only turn first. The other must never start.
-        checks = tuple(script(name, stop, heavy=True) for name in ("one", "other"))
+        checks = tuple(script(name, "import time; time.sleep(60)", heavy=True) for name in ("one", "other"))
+        threading.Thread(target=press).start()
         with self.assertRaises(KeyboardInterrupt):
             self.call(verify.verify, "test", checks)
         self.assertEqual(len(list(verify.LOGS.glob("*.log"))), 1)
@@ -138,13 +147,13 @@ class ResultTests(Scratch):
         personal = {name: "/personal" for name in (
             "QUEST_DIR", "QUEST_CLI_DIR", "QUEST_TERMINAL_ROOT", "QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER",
             "QUEST_IMPORT_SOURCE", "QUEST_IMPORT_REVIEW", "QUEST_ACT2", "GIT_DIR", "GIT_INDEX_FILE", "SDKROOT")}
-        with patch.dict(os.environ, dict(personal, HOME="/personal", CARGO_HOME="", RUSTUP_HOME="/rust")):
+        with patch.dict(os.environ, dict(personal, **host.home("/personal"), CARGO_HOME="", RUSTUP_HOME="/rust")):
             self.results(script("env", "import json, os; print(json.dumps(dict(os.environ)))"))
         env = json.loads((verify.LOGS / "env.log").read_text())
         self.assertEqual({k for k in env if k.startswith(("QUEST_", "GIT_"))}, {"QUEST_DIR", "QUEST_CLI_DIR"})
         self.assertFalse([k for k in ("HOME", "QUEST_DIR", "QUEST_CLI_DIR") if env[k].startswith("/personal")])
         self.assertNotIn("SDKROOT", env)
-        self.assertEqual((env["CARGO_HOME"], env["RUSTUP_HOME"]), ("/personal/.cargo", "/rust"))
+        self.assertEqual((env["CARGO_HOME"], env["RUSTUP_HOME"]), (str(Path("/personal/.cargo")), "/rust"))
 
     def test_writing_to_the_terminal_save_fails(self):
         status, _, results = self.results(script("leak", "import pathlib; (pathlib.Path.home() / '.quest').mkdir()"))
@@ -165,13 +174,6 @@ class RegistryTests(unittest.TestCase):
     def test_core_includes_fast_and_a_selection_includes_what_it_reads(self):
         self.assertLess({c.name for c in verify.tier("fast")}, {c.name for c in verify.tier("core")})
         self.assertEqual([c.name for c in verify.only(["session"])], ["library", "session"])
-
-    def test_compile_is_the_launcher_build(self):
-        launcher = (verify.REPO / "Unreal/play.sh").read_text().replace("\\\n", " ")
-        line = re.search(r'Mac/Build\.sh" (QuestEditor .*)', launcher).group(1)
-        compile_args = verify.by_name("compile").command[1:]
-        self.assertEqual([a for a in line.split() if "-Project" not in a],
-                         [a for a in compile_args if "-Project" not in a])
 
 
 class SyntaxTests(unittest.TestCase):

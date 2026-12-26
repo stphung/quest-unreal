@@ -1664,7 +1664,7 @@ receipt.payout.stormglass  int
 receipt.payout.xp  int
 receipt.remaining  number
 receipt.reward  string
-reflected  int
+reflected  long
 required  int
 resumed  bool
 reward  long

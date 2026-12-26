@@ -164,6 +164,42 @@ fn chapters_lead_to_the_moment_they_promise() {
     });
 }
 
+/// Unreal shows a scene for each of these, by this name.
+#[test]
+fn the_big_moments_are_told_to_unreal() {
+    fn told(s: &Session, name: &str) -> bool {
+        let frame: Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
+        let told = frame["moments"]["told"].as_array().unwrap();
+        told.iter().any(|row| row[1] == name)
+    }
+    fn playing(chapter: &str) -> Session {
+        let mut s = tester();
+        act(&mut s, &format!("jump.{chapter}"));
+        s.debug.cheats.one_hit = true;
+        s.debug.cheats.immortal = true;
+        s
+    }
+    let mut s = playing("prestige");
+    send(&mut s, &["Text:p"]);
+    assert!(!told(&s, "FirstPrestige"));
+    send(&mut s, &["Text:y"]);
+    assert!(told(&s, "FirstPrestige"));
+    let mut s = playing("ascend");
+    send(&mut s, &["Text:u"]);
+    assert!(!told(&s, "FirstAscension"));
+    send(&mut s, &["Text:y"]);
+    assert!(told(&s, "FirstAscension"));
+    for (chapter, name) in [("citadel", "StormsEnd"), ("last", "LastBoss")] {
+        let mut s = playing(chapter);
+        let found = (0..20_000).any(|_| {
+            s.step();
+            s.ui.overlay = GameOverlay::None;
+            told(&s, name)
+        });
+        assert!(found, "{chapter} never told of {name}");
+    }
+}
+
 #[test]
 fn a_squad_that_fails_is_sent_again() {
     for chapter in ["mouth", "wound"] {

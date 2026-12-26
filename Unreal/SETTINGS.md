@@ -42,4 +42,4 @@ The code already has controller buttons, prompts and settings. They are untested
 
 ## Where settings are kept
 
-An ordinary game writes `[Quest.Preferences]` to `Unreal/Saved/Config/MacEditor/GameUserSettings.ini`. The file belongs to this computer. It holds nothing about a hero, and Quest’s accounts and imports never see it. Checks, captures and live tests ignore it and use the defaults. `--smooth` and `--native` replace the quality for one launch.
+An ordinary game writes `[Quest.Preferences]` to `Unreal/Saved/Config/MacEditor/GameUserSettings.ini`, or `WindowsEditor` on a PC. The file belongs to this computer. It holds nothing about a hero, and Quest’s accounts and imports never see it. Checks, captures and live tests ignore it and use the defaults. `--smooth` and `--native` replace the quality for one launch.

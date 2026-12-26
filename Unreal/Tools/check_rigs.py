@@ -6,10 +6,10 @@ import re
 import subprocess
 import sys
 
+import host
+
 root = Path(__file__).resolve().parents[1]
 frames = root / "Saved" / "ArtReview"
-engine = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9")) / "Engine"
-editor = engine / "Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 env = dict(os.environ, QUEST_CAPTURE_FIXTURES="1")
 for key in ("QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER", "QUEST_ACT2"):
     env.pop(key, None)
@@ -36,13 +36,11 @@ if __name__ == "__main__":
     else:
         subprocess.run(["cargo", "test", "--locked", "--manifest-path", "Bridge/Cargo.toml",
                         "gallery::bestiary", "--", "--exact"], cwd=root, env=env, check=True)
-        project = f"-Project={root / 'Quest.uproject'}"
-        subprocess.run([engine / "Build/BatchFiles/Mac/Build.sh", "QuestEditor", "Mac", "Development",
-                        project, "-NoHotReloadFromIDE", "-WaitMutex"], cwd=root, env=env, check=True)
+        subprocess.run(host.compile_editor(root / "Quest.uproject"), cwd=root, env=env, check=True)
         subprocess.run([sys.executable, "-B", root / "Tools/build_art.py"], cwd=root, env=env, check=True)
         output = frames / "RigReview.log"
         with output.open("w") as log:
-            subprocess.run([editor, root / "Quest.uproject", "-game", "-nullrhi", "-unattended",
+            subprocess.run([host.EDITOR, root / "Quest.uproject", "-game", "-nullrhi", "-unattended",
                             "-NoSplash", "-NoSound", "-NoP4", "-QuestRigAudit", "-stdout",
                             "-FullStdOutLogOutput"], cwd=root, env=env, check=True, stdout=log,
                            stderr=subprocess.STDOUT)

@@ -350,7 +350,12 @@ impl Session {
         };
         match done {
             Ok(note) => {
-                self.moments.forget();
+                // Another hero, or a card to look at. Anything else, such as
+                // landing a fish, leads to moments of the game itself.
+                let kind = row.id.split('.').next().unwrap_or_default();
+                if ["jump", "undo", "point", "popup"].contains(&kind) {
+                    self.moments.forget();
+                }
                 self.debug.undo.extend(snap);
                 let extra = self.debug.undo.len().saturating_sub(UNDO_STEPS);
                 self.debug.undo.drain(..extra);

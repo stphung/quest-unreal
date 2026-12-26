@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import stand_in
 import upstream
 
 PANEL = "fn header() {}\nfn cost(rank: u32) -> u32 {\n    rank * 2\n}\n"
@@ -45,7 +46,8 @@ class SeamTest(unittest.TestCase):
     def setUpClass(cls):
         # Neither a hook's repository nor the player's Git settings may leak in.
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="Test",
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_COUNT="1",
+                   GIT_CONFIG_KEY_0="core.autocrlf", GIT_CONFIG_VALUE_0="input", GIT_AUTHOR_NAME="Test",
                    GIT_AUTHOR_EMAIL="test@example.com", GIT_COMMITTER_NAME="Test",
                    GIT_COMMITTER_EMAIL="test@example.com")
         for patch in (mock.patch.dict(os.environ, env, clear=True),
@@ -263,8 +265,8 @@ class TrialTests(SeamTest):
         tools.mkdir()
         calls = tools / "calls"
         cargo = tools / "cargo"
-        cargo.write_text(f'#!/bin/sh\necho "$*" >> "{calls}"\ncase "$*" in {failing}) exit 1;; esac\n')
-        cargo.chmod(0o755)
+        stand_in.program(cargo, "import fnmatch, sys\ncall = ' '.join(sys.argv[1:])\n"
+                         f"print(call, file=open({str(calls)!r}, 'a'))\nsys.exit(fnmatch.fnmatch(call, {failing!r}))")
         (self.root / upstream.BRIDGE / "src").mkdir()
         for name in ("build.rs", "src/lib.rs", "rules.golden", "saves.golden"):
             (self.root / upstream.BRIDGE / name).write_text("same\n")

@@ -5,6 +5,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
+import host
+
 REPO = Path(__file__).resolve().parents[2]
 # macOS ships this parser, so the check doesn't depend on a Node.js install.
 JSC = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
@@ -59,7 +61,7 @@ def main():
         faults = [fault for name in names for fault in python_faults((REPO / name).read_bytes(), name)]
     else:
         names = tracked("*.js") if language == "javascript" else tracked("*.sh", "*.command", ".githooks/*")
-        command = javascript() if language == "javascript" else ["/bin/bash", "-n"]
+        command = javascript() if language == "javascript" else [host.BASH, "-n"]
         if not command:
             raise SystemExit("Install Node.js, or run this on macOS")
         # One file per process. Both bash and node ignore a second name.

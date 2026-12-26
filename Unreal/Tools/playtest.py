@@ -34,10 +34,11 @@ import json
 import os
 from pathlib import Path
 import re
-import signal
 import subprocess
 import sys
 import time
+
+import host
 
 ROOT = Path(__file__).resolve().parents[1]
 VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record", "visit",
@@ -53,26 +54,25 @@ class Game:
     def running(self):
         try:
             seen = json.loads(self.note.read_text())
-            os.kill(seen["pid"], 0)
+            return seen if host.alive(seen["pid"]) else None
         except (OSError, ValueError, KeyError):
             return None
-        return seen
 
     def start(self, window, options):
         if self.running():
             raise SystemExit("The game is already running. Use stop first")
         folder = self.home / "Drive" / time.strftime("%Y%m%d-%H%M%S")
         folder.mkdir(parents=True)
-        command = [str(ROOT / "play.sh"), "--debug", f"-QuestDrive={folder}", f"-GameUserSettingsINI={folder}/Settings.ini",
+        command = [sys.executable, "-B", str(ROOT / "Tools/play.py"), "--debug", f"-QuestDrive={folder.as_posix()}", f"-GameUserSettingsINI={folder.as_posix()}/Settings.ini",
                    "-windowed", "-ResX=1600", "-ResY=900", "-stdout", "-FullStdOutLogOutput",
                    "-ModelContextProtocolPort=8093", *options]
         if not window:
             command += ["-RenderOffscreen", "-unattended", "-nosound", "-ForceRes"]
         env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
         with (folder / "game.log").open("w") as log:
-            # play.sh becomes the editor, so this is also the game's own number.
+            # On a Mac the launcher becomes the editor. On Windows it waits for it.
             game = subprocess.Popen(command, env=dict(env, QUEST_PLAYTEST=self.account), stdin=subprocess.DEVNULL,
-                                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                                    stdout=log, stderr=subprocess.STDOUT, **host.APART)
         self.note.write_text(json.dumps(dict(pid=game.pid, folder=str(folder))))
         self.send(["wait 1"], timeout=1800, game=game)
         print(f"Playing as {self.account}. Log at {folder}/game.log")
@@ -170,7 +170,7 @@ class Game:
                 break
             time.sleep(.1)
         else:
-            os.killpg(seen["pid"], signal.SIGTERM)
+            host.end(seen["pid"], now=False)
         self.note.unlink()
         print("Stopped")
 
