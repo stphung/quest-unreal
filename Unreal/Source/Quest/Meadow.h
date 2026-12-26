@@ -185,6 +185,24 @@ class AMeadowHUD : public AHUD
     TSharedPtr<Cinema::Film, ESPMode::ThreadSafe> Film;
     TFuture<void> FilmDraft;
     TOptional<Cinema::Actor> Staged; // The hero belongs to a scene.
+    // The hero's image in a scene. It has a body, a cape and clothes of its own,
+    // which change places with those of the hero while it is posed.
+    TOptional<Cinema::Actor> Imaged;
+    struct FImage
+    {
+        UPoseableMeshComponent *Rig = nullptr;
+        TArray<UProceduralMeshComponent *> Parts;
+        UMaterialInterface *Coat = nullptr;
+        TOptional<Meadow::Outfit> Clothes;
+        Meadow::Cloak Cape;
+        int32 Soles[2] = {-1, -1};
+    };
+    TUniquePtr<FImage> Image;
+    TArray<TObjectPtr<UProceduralMeshComponent> *> Suit();
+    UPoseableMeshComponent *MakeRig();
+    void ChangePlaces();
+    void PoseImage();
+    void Stand(bool Double);
     const Cinema::Billing *FilmBill = nullptr;
     int FilmTold = 0;                           // The last moment that was dealt with.
     bool FilmEncore = false, FilmCard = false;  // Watched again, or followed by a card.
@@ -212,6 +230,10 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UMaterialInterface> SmokeSurface;
     UPROPERTY() TObjectPtr<UMaterialInterface> FlameSurface;
     UPROPERTY() TObjectPtr<UMaterialInterface> MagmaSurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> PassingSurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> ImageSurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> MirrorSurface;
+    UPROPERTY() TObjectPtr<UMaterialInterface> GlassSurface;
     const Cinema::Billing *FilmDue();
     TArray<const Cinema::Billing *> PastScenes() const;
     bool TakeReel(const FString &KeyName);

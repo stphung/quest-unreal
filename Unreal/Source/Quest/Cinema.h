@@ -76,8 +76,33 @@ struct Actor
     FVector2D Eyes = FVector2D::ZeroVector; // To the right and up, as far as they go at one.
     double Spread = 0.;            // Both arms out from the body, to keep the balance.
     V Gust = V::ZeroVector;        // More wind for the cloak and the hair than the open road has.
+    // The weapon drawn and held ready at one, and a blow with it. The blow is one
+    // of the game's own, this many seconds old, and it lands at BlowLands.
+    double Fight = 0., Blow = 100.;
+    enum class Stroke : uint8 { Cleave, Rise, Cross, Drive } Move = Stroke::Cross;
+    double Aim = 104.;             // How high it lands, in cm.
+    double Hurt = 100.;            // Seconds since something hit the hero, with BlowLands for the hit itself.
+    static constexpr double BlowLands = .38;
+    bool Below = false;            // Upside down under the feet, for an image in still water or glass.
+    bool Shaded = true;            // With the soft shadow that boots throw on the ground.
     const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they were when it began.
 };
+
+// Where a figure is seen in a mirror that stands at this place and faces this
+// way. The pose stays as it is, because an image is always turned over.
+inline Actor Mirrored(Actor Who, const V &At, const V &Face)
+{
+    const V N = Face.GetSafeNormal();
+    auto Over = [&](V &P) { P -= N * (2. * ((P - At) | N)); };
+    auto Way = [&](V &P) { P -= N * (2. * (P | N)); };
+    for (V *P : {&Who.Feet, &Who.Palm, &Who.Hilt, &Who.Left.At, &Who.Right.At})
+        Over(*P);
+    V Ahead = FRotator(0., Who.Heading, 0.).Vector();
+    Way(Ahead);
+    Way(Who.Gust);
+    Who.Heading = Ahead.Rotation().Yaw;
+    return Who;
+}
 
 struct Mood
 {
@@ -96,6 +121,9 @@ struct Shot
 {
     Lens Camera;
     Actor Hero;
+    // The image of the hero, for a film that asked its Set for one. It has a will
+    // of its own, and holds in its left hand what the hero holds in the right.
+    TOptional<Actor> Image;
     Mood Light;
     double Dark = 0.; // One covers the picture.
     int Cut = 0;      // A new number is a new angle, with nothing carried over.
@@ -129,6 +157,9 @@ struct Measure
     }
 };
 
+// How far in front of the feet a blow of this weapon lands, in cm.
+double BlowReach(const Meadow::Piece &Weapon);
+
 struct Caption
 {
     double From, To;
@@ -148,13 +179,19 @@ struct Set
         Flame,  // Fire on cards that face the camera.
         Vision, // A thing that is only imagined, with a look of its own.
         Trail,  // A line of light that runs from one end to the other.
-        Magma   // Rock that can glow in its cracks or run as lava. See Heated in Depths.h.
+        Magma,  // Rock that can glow in its cracks or run as lava. See Heated in Depths.h.
+        Passing, // The same rock, which is gone from the second on that Heated gives.
+        Mirror, // The sky of the Mirror Scar, and what gives it back. See Tools/mirror.ush.
+        Glass   // A sheet of clear glass that does the same and lets the rest through.
     };
     // Places are measured from the middle of the set.
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
     // Only for a part that was painted as a vision, a trail, a flame or magma.
     TFunction<UMaterialInstanceDynamic *(UProceduralMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
+    // A second body for the player's own hero, whatever they look like and wear.
+    // Shot.Image moves it. See Tools/image.ush for what its surface can do.
+    TFunction<UMaterialInstanceDynamic *()> Double;
     // Someone other than the hero, by the name of the model. Player in Depths.h moves them.
     TFunction<UPoseableMeshComponent *(const TCHAR *Name)> Figure;
 };

@@ -63,6 +63,15 @@ float since = Reach - Coord.y;
 float came = smoothstep(0., 1., since);
 float edge = came * exp(-max(since, 0.) * .55);
 float heat = saturate(Gain.x) * came * Heat;
+#ifdef QUEST_PASSING
+// It breaks off in small plates, and the last of it is bright.
+float4 plate = stone.facet(Place * .016);
+float left = Coord.y - Reach + .16 * plate.x;
+// Where Gain.x is below zero it stays, and where Coord.x is below Worn there was
+// never any of it.
+Mask = (left > 0. || Gain.x < 0.) && Coord.x > Worn ? 1. : 0.;
+heat = saturate(Gain.x) * Heat;
+#endif
 
 // Cold stone first: grain, pits and beds that lie almost level.
 float3 slope = 0.;
@@ -98,6 +107,16 @@ float chip = 0.;
 }
 // Only here and there does a face stand open.
 chip *= smoothstep(-.10, .65, stone.soft(rest * .011 + 31.)) * .85;
+#ifdef QUEST_PASSING
+// What has burnt through splits into small blocks.
+[branch] if (Gain.x > .01 && Worn < 0.)
+{
+    float4 block = stone.facet(warped * float3(.17, .17, .11) + 9.);
+    float split = exp(-block.w * 11.) * saturate(1.6 - size * .35);
+    slope += block.xyz * .75 * saturate(1.6 - size * .35);
+    chip = max(chip, split * 1.5);
+}
+#endif
 float bed = stone.soft(float3(rest.xy * .0016, rest.z * .031) + 40.);
 float broad = stone.soft(rest * .0034 + 9.);
 float pits = smoothstep(.25, .75, stone.soft(rest * .13 + 2.7)) * saturate(1.4 - size * .5);
@@ -111,7 +130,11 @@ float3 glow = 0.;
 if (heat > .012)
 {
     float seam, crust, wave;
+#ifdef QUEST_PASSING
+    float3 at = rest * .042; // People are smaller than cliffs.
+#else
     float3 at = rest * .0125;
+#endif
     [branch] if (heat > .56)
     {
         // Two looks of the same stream take turns, so that it never stretches.
@@ -154,5 +177,9 @@ float3 turned = normalize(n - lean * bump);
 ReliefNormal = normalize(mul(Parameters.TangentToWorld, turned));
 Cavity = saturate(.84 + .28 * rise + .1 * bed - .4 * saturate(chip));
 Rough = clamp(rough, .22, .98);
+#ifdef QUEST_PASSING
+#undef QUEST_PASSING
+glow += Tint * Power * exp(-max(left, 0.) * 120.);
+#endif
 Emit = glow;
 return saturate(albedo);

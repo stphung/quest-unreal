@@ -150,6 +150,17 @@ UProceduralMeshComponent *AMeadowHUD::MakePart(bool Shadow)
     return Part;
 }
 
+UPoseableMeshComponent *AMeadowHUD::MakeRig()
+{
+    auto *Rig = NewObject<UPoseableMeshComponent>(Stage);
+    Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Rig->SetLightingChannels(true, true, false);
+    Rig->SetCastShadow(true);
+    Rig->SetCastContactShadow(true);
+    Rig->RegisterComponent();
+    return Rig;
+}
+
 void AMeadowHUD::BeginPlay()
 {
     Super::BeginPlay();
@@ -358,16 +369,7 @@ void AMeadowHUD::BeginPlay()
     Headgear = MakePart();
     Sword = MakePart();
     Scarf = MakePart();
-    auto CreateRig = [&]() {
-        auto *Rig = NewObject<UPoseableMeshComponent>(Stage);
-        Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Rig->SetLightingChannels(true, true, false);
-        Rig->SetCastShadow(true);
-        Rig->SetCastContactShadow(true);
-        Rig->RegisterComponent();
-        return Rig;
-    };
-    FallenRig = CreateRig();
+    FallenRig = MakeRig();
     FallenShade = MakePart(false);
     Embers = MakePart(false);
     auto *Burn = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Defeat.M_Defeat"));
@@ -384,8 +386,8 @@ void AMeadowHUD::BeginPlay()
                      Meadow::Finish(I % 3 ? 0xff9817 : 0xffea72, .93, 0, 3.4), 6);
     }
     Cinders.Apply(Embers, Surface);
-    HeroRig = CreateRig();
-    BeastRig = CreateRig();
+    HeroRig = MakeRig();
+    BeastRig = MakeRig();
 #if !UE_BUILD_SHIPPING
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestRigAudit")))
     {
@@ -527,6 +529,80 @@ Meadow::Outfit AMeadowHUD::Loadout() const
         Run.Frame->TryGetBoolField(TEXT("hoodDown"), Gear.HoodDown);
 #endif
     return Gear;
+}
+
+// Every part of the hero that is not the skin.
+TArray<TObjectPtr<UProceduralMeshComponent> *> AMeadowHUD::Suit()
+{
+    return {&Legs, &LeadBoot, &RearBoot, &LeadShin, &RearShin, &Body, &Headgear, &Shoulder, &GuardShoulder, &Arm, &OffHand,
+            &Vambrace, &LeftGlove, &RightGlove, &Sword, &Scarf, &LeadContact, &RearContact, &FootShade};
+}
+
+void AMeadowHUD::ChangePlaces()
+{
+    const auto Mine = Suit();
+    for (int I = 0; I < Mine.Num(); ++I)
+    {
+        UProceduralMeshComponent *Other = Image->Parts[I];
+        Image->Parts[I] = *Mine[I];
+        *Mine[I] = Other;
+    }
+    UPoseableMeshComponent *Other = Image->Rig;
+    Image->Rig = HeroRig;
+    HeroRig = Other;
+    UMaterialInterface *Coat = Image->Coat;
+    Image->Coat = Surface;
+    Surface = Coat;
+    Swap(Image->Clothes, Appearance);
+    Swap(Image->Cape, Cape);
+    Swap(Image->Soles, SoleOpacity);
+}
+
+// The image goes first, so that all of the hero is in its place afterwards.
+void AMeadowHUD::PoseImage()
+{
+    const bool Seen = Imaged.IsSet();
+    ChangePlaces();
+    HeroRig->SetVisibility(Seen);
+    for (auto *Part : Suit())
+        (*Part)->SetVisibility(Seen);
+    if (Seen)
+    {
+        const TOptional<Cinema::Actor> Hero = Staged;
+        const Cinema::Actor Now = *Imaged;
+        Staged = Now;
+        const FVector Ahead = FRotator(0, Now.Heading, 0).Vector(), Side(-Ahead.Y, Ahead.X, 0);
+        auto Over = [&](FVector &P, const FVector &From) { P -= Side * (2. * ((P - From) | Side)); };
+        // Pose it as if it were right-handed. What it touches is turned over first.
+        for (FVector *P : {&Staged->Palm, &Staged->Hilt, &Staged->Left.At, &Staged->Right.At})
+            Over(*P, Now.Feet);
+        Over(Staged->Gust, FVector::ZeroVector);
+        for (auto *Part : Suit())
+            (*Part)->SetWorldScale3D(FVector::OneVector);
+        Stand(true);
+        auto TurnOver = [&](USceneComponent *Part) {
+            FTransform At = Part->GetComponentTransform();
+            FVector Place = At.GetLocation(), X = At.GetUnitAxis(EAxis::X), Y = At.GetUnitAxis(EAxis::Y), Z = At.GetUnitAxis(EAxis::Z);
+            Over(Place, Now.Feet);
+            for (FVector *Axis : {&X, &Y, &Z})
+            {
+                Over(*Axis, FVector::ZeroVector);
+                if (Now.Below)
+                    *Axis = Axis->RotateAngleAxis(180., Ahead);
+            }
+            if (Now.Below)
+                Place = Now.Feet + (Place - Now.Feet).RotateAngleAxis(180., Ahead);
+            const FVector Size = At.GetScale3D();
+            Part->SetWorldTransform(FTransform(FMatrix(X, Y, -Z, FVector::ZeroVector).ToQuat(), Place, FVector(Size.X, Size.Y, -FMath::Abs(Size.Z))));
+        };
+        TurnOver(HeroRig);
+        for (auto *Part : Suit())
+            TurnOver(*Part);
+        for (auto &Part : {LeadContact, RearContact, FootShade})
+            Part->SetVisibility(Now.Shaded && !Now.Below);
+        Staged = Hero;
+    }
+    ChangePlaces();
 }
 
 void AMeadowHUD::Dress()
@@ -775,11 +851,23 @@ void AMeadowHUD::Pose()
     SetLocation(FishingNow.IsValid(), Dungeon.IsValid());
     FollowRoad();
     ShootFilm();
+    if (Image)
+        PoseImage();
+    Stand(false);
+}
+
+// Pose the hero, and what they meet on the road. The image of the hero in a
+// scene goes through the same, up to the point where the road begins.
+void AMeadowHUD::Stand(bool Double)
+{
+    const auto FishingNow = Run.Object(TEXT("fish"));
+    const auto Dungeon = Run.Object(TEXT("dungeon"));
+    const bool Packing = Appearance.IsSet() && !FishingNow && (LastScene.Z == 1 || (FromScene.Z == 1 && !OnLocation));
     // In a scene the hero stands apart from the road, with no blow, walk or
     // catch of the running game in the pose. All of that goes on afterwards.
     const bool Acting = Staged.IsSet();
-    TGuardValue<float> NoTravel(Travel, Acting ? 1.f : Travel), NoBlow(HitTime, Acting ? 100.f : HitTime),
-        NoWound(HurtTime, Acting ? 100.f : HurtTime), NoCoffer(InspectCoffer, Acting ? 0.f : InspectCoffer);
+    TGuardValue<float> NoTravel(Travel, Acting ? 1.f : Travel), NoBlow(HitTime, Acting ? float(Staged->Blow) : HitTime),
+        NoWound(HurtTime, Acting ? float(Staged->Hurt) : HurtTime), NoCoffer(InspectCoffer, Acting ? 0.f : InspectCoffer);
     TGuardValue<bool> Arrived(OnLocation, Acting || OnLocation), Awake(AtRoster, !Acting && AtRoster), Calm(Retreat, !Acting && Retreat);
     TGuardValue<double> NoAisle(AisleStart, Acting ? -1. : AisleStart);
     TGuardValue<FIntVector> Here(LastScene, Acting ? FIntVector(1, 1, 0) : LastScene), There(FromScene, Acting ? FIntVector(1, 1, 0) : FromScene);
@@ -879,7 +967,12 @@ void AMeadowHUD::Pose()
         const double Limit = Shape.Span > 198 ? 212. : Drake ? 195. : Maul ? 184. : 174.;
         EnemyMark = FMath::Clamp(Edge + EnemyFront * (Boss ? 1.13 : 1.), 39., Limit);
     }
-    FadeEnemy();
+    if (!Double)
+        FadeEnemy();
+    TGuardValue<double> Level(GuardZ, Acting ? Staged->Aim : GuardZ);
+    TGuardValue<Rowan::Phrase> Move(Gesture, Acting ? Rowan::Phrase{Rowan::Stroke(Staged->Move), Rowan::Guard::Ready} : Gesture);
+    // The blow of a scene leaves the state of the road alone.
+    Rowan::Watch Calmly;
     auto Pulse = [](float Time, float Duration) {
         return FMath::Square(FMath::Max(0.f, 1 - Time / Duration));
     };
@@ -898,7 +991,7 @@ void AMeadowHUD::Pose()
     const bool AwayFromCombat = !Studying && (!Reviewing || AnimatedReview) && !AtRoster && !Beast &&
                                 !FishingNow && !(FromScene.Z == 1 && !OnLocation);
     const double RestPose =
-        Attention.Settle(K, Clock, AwayFromCombat, HitTime, HurtTime, Great, Spear);
+        Acting ? 0. : Attention.Settle(K, Clock, AwayFromCombat, HitTime, HurtTime, Great, Spear);
 
     if (InspectCoffer > 0 && !Beast && !AtRoster)
     {
@@ -911,8 +1004,10 @@ void AMeadowHUD::Pose()
         K.Free.Y += 14. * InspectCoffer;
     }
 
+    const double Fight = Acting ? Staged->Fight : 0.;
     if (AtRoster || Acting)
     {
+        const Rowan::Key Raised = K;
         // A relaxed grip and a slow transfer of weight on the planted feet.
         // Keep the back hand on a two-handed weapon. The same arm solver
         // used in the field keeps the fingers closed over the actual haft.
@@ -929,6 +1024,13 @@ void AMeadowHUD::Pose()
         K.Twist = 14. - 2.4 * Settle;
         K.Shift = -4. + 2.4 * Settle;
         K.Sink = .93 * Breath;
+        if (Fight > 0.)
+        {
+            K.Hilt = FMath::Lerp(K.Hilt, Raised.Hilt, Fight);
+            K.Free = FMath::Lerp(K.Free, Raised.Free, Fight);
+            for (auto Part : {&Rowan::Key::Blade, &Rowan::Key::Yaw, &Rowan::Key::Lean, &Rowan::Key::Twist, &Rowan::Key::Shift, &Rowan::Key::Sink})
+                K.*Part = FMath::Lerp(K.*Part, Raised.*Part, Fight);
+        }
     }
 
     const auto &Limbs = Hero();
@@ -1066,7 +1168,7 @@ void AMeadowHUD::Pose()
                                 : 0.;
     // Keep both arms in travelling posture from the pivot until the
     // last heel strike. Never re-grip the sword between those beats.
-    const double Carrying = Acting ? 1. : WalkPath.Pivot() && !OnLocation
+    const double Carrying = Acting ? 1. - Fight : WalkPath.Pivot() && !OnLocation
                                 ? Motion(Travel, WalkPath.Start - .22, WalkPath.Start)
                                 : Walk;
     const double Cycle = (Acting ? Staged->Steps : InAisle() ? AisleSteps : Progress * WalkPath.Strides) * 2 * UE_DOUBLE_PI;
@@ -1178,7 +1280,7 @@ void AMeadowHUD::Pose()
     // Look down the road as the grip loosens. Let the head tip toward
     // shorter creatures only after they have entered the hero's eyeline.
     const double WatchRoad = RestPose * (1 - Walk) * (1 - Grip);
-    const double FollowFoe = Beast ? Motion(SpawnTime, .13, .82) * (1 - Walk) : 0.;
+    const double FollowFoe = Acting ? Fight : Beast ? Motion(SpawnTime, .13, .82) * (1 - Walk) : 0.;
     const double Nod = 18 * Inspect + 17. * Stooping + 12. * InspectCoffer +
                        FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
                        WatchRoad * (2.8 + 2.1 * cos(Clock * 1.51)) + (Acting ? Staged->Nod : 0.);
@@ -1443,6 +1545,10 @@ void AMeadowHUD::Pose()
     // DrapeCloak does so once the cape and the hair hang on the placed body.
     WalkRig();
     DrapeCloak();
+    if (Double)
+        return;
+    if (Acting)
+        HitTime = HurtTime = 100.f; // No sparks on the road for it.
     if (FocusAmount > 0)
     {
         // Center the traveller in the open part of the sheet. Track the

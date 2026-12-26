@@ -39,6 +39,13 @@ void SaveSound(const TArray<int16> &Samples, const FString &Path)
 #endif
 } // namespace
 
+// The marks that Stand in Meadow.cpp brings every edge to.
+double Cinema::BlowReach(const Meadow::Piece &Weapon)
+{
+    constexpr double Rig = 131.;
+    return Rig + (Weapon.Is(TEXT("Spear")) || Weapon.Is(TEXT("Greatsword")) ? 95. : Weapon.Is(TEXT("Axe")) || Weapon.Is(TEXT("Mace")) || !Weapon.Worn() ? 68. : Weapon.Is(TEXT("Dagger")) ? 51. : 79.);
+}
+
 #if QUEST_DEBUG_MENU
 Cinema::Rehearsal &Cinema::Direction()
 {
@@ -294,6 +301,10 @@ void AMeadowHUD::RaiseFilm()
         FlameSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Flame.M_Flame"));
         SmokeSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
         MagmaSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Magma.M_Magma"));
+        PassingSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Passing.M_Passing"));
+        ImageSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Image.M_Image"));
+        MirrorSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Mirror.M_Mirror"));
+        GlassSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Glass.M_Glass"));
     }
     using namespace Cinema;
     Set Stock;
@@ -304,9 +315,17 @@ void AMeadowHUD::RaiseFilm()
                                    : Paint == Set::EPaint::Shade ? ContactShade.Get()
                                    : Paint == Set::EPaint::Smoke ? SmokeSurface.Get()
                                                                  : Surface.Get();
-        if (Paint == Set::EPaint::Vision || Paint == Set::EPaint::Trail || Paint == Set::EPaint::Flame || Paint == Set::EPaint::Magma)
+        // These have a look of their own on every part.
+        if (UMaterialInterface *Kind = Paint == Set::EPaint::Vision    ? VisionSurface
+                                       : Paint == Set::EPaint::Trail   ? TrailSurface
+                                       : Paint == Set::EPaint::Flame   ? FlameSurface
+                                       : Paint == Set::EPaint::Magma   ? MagmaSurface
+                                       : Paint == Set::EPaint::Passing ? PassingSurface
+                                       : Paint == Set::EPaint::Mirror  ? MirrorSurface
+                                       : Paint == Set::EPaint::Glass   ? GlassSurface
+                                                                       : nullptr)
         {
-            auto *Own = UMaterialInstanceDynamic::Create(Paint == Set::EPaint::Vision ? VisionSurface : Paint == Set::EPaint::Trail ? TrailSurface : Paint == Set::EPaint::Flame ? FlameSurface : MagmaSurface, this);
+            auto *Own = UMaterialInstanceDynamic::Create(Kind, this);
             const V Home = Cinema::District + Place.GetLocation();
             Own->SetVectorParameterValue(TEXT("Origin"), FLinearColor(Home.X, Home.Y, Home.Z));
             Coat = Own;
@@ -331,6 +350,24 @@ void AMeadowHUD::RaiseFilm()
         Lamp->RegisterComponent();
         FilmLamps.Add(Lamp);
         return Lamp;
+    };
+    Stock.Double = [this]() {
+        auto *Own = UMaterialInstanceDynamic::Create(ImageSurface, this);
+        FilmCoats.Add(Own);
+        Image = MakeUnique<FImage>();
+        Image->Coat = Own;
+        Image->Rig = MakeRig();
+        FilmCast.Add(Image->Rig);
+        for (auto *Part : Suit())
+        {
+            const bool Soft = Part == &LeadContact || Part == &RearContact || Part == &FootShade;
+            auto *Own2 = MakePart(!Soft);
+            if (!Soft)
+                Own2->SetLightingChannels(true, true, false);
+            FilmParts.Add(Own2);
+            Image->Parts.Add(Own2);
+        }
+        return Own;
     };
     Stock.Figure = [this](const TCHAR *Name) {
         auto *Rig = NewObject<UPoseableMeshComponent>(Stage);
@@ -388,6 +425,10 @@ void AMeadowHUD::ShootFilm()
     Staged->Hilt += Cinema::District;
     Staged->Left.At += Cinema::District;
     Staged->Right.At += Cinema::District;
+    Imaged = Shot.Image;
+    if (Imaged)
+        for (FVector *P : {&Imaged->Feet, &Imaged->Palm, &Imaged->Hilt, &Imaged->Left.At, &Imaged->Right.At})
+            *P += Cinema::District;
     FilmDark = Shot.Dark;
     const auto &View = Shot.Camera;
     const FVector Eye = Cinema::District + View.Eye, Aim = Cinema::District + View.Target;
@@ -414,6 +455,8 @@ void AMeadowHUD::ShootFilm()
         FilmCut = Shot.Cut;
         PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
         Cape.Hang();
+        if (Image)
+            Image->Cape.Hang();
     }
     KeyLight->SetWorldRotation(FRotator(Mood.SunPitch, Mood.SunYaw, 0));
     KeyLight->SetIntensity(Mood.Sun);
@@ -458,6 +501,8 @@ void AMeadowHUD::StrikeFilm()
     FilmParts.Reset();
     FilmLamps.Reset();
     FilmCast.Reset();
+    Image.Reset();
+    Imaged.Reset();
     FilmCoats.Reset();
     Film.Reset();
     Staged.Reset();

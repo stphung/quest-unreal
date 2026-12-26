@@ -1,0 +1,60 @@
+// The hero's image, or whatever else is only there in a mirror. Paint is the
+// ordinary surface. Clip at one shows it through a pane and in front of it, and
+// nowhere else. The pane is a pointed slab of glass: PaneAt is the middle of its
+// foot, PaneSide points along it with half its width, and PaneUp with its height.
+// Glass is how cold and thin it looks, Cracked how far the cracks have run, and
+// Burst how much of it has flown apart.
+struct Splinter
+{
+    float3 three(float3 p)
+    {
+        p = frac(p * float3(.1031, .1030, .0973));
+        p += dot(p, p.yxz + 33.33);
+        return frac((p.xxy + p.yxx) * p.zyx);
+    }
+    // The nearest splinter, and in w how close its edge is.
+    float4 near(float3 x)
+    {
+        float3 base = floor(x - .5), who = 0.;
+        float best = 9., next = 9.;
+        [unroll] for (int k = 0; k < 8; ++k)
+        {
+            float3 cell = base + float3(k & 1, (k >> 1) & 1, k >> 2), off = abs(cell + .1 + .8 * three(cell) - x);
+            float far = .5 * max(off.x, max(off.y, off.z)) + .5 * length(off);
+            if (far < best) { next = best; best = far; who = cell; }
+            else next = min(next, far);
+        }
+        return float4(three(who + 17.), next - best);
+    }
+} splinter;
+Mask = 1.;
+float edge = 0.;
+[branch] if (PaneSide.a > 0.)
+{
+    float3 face = normalize(cross(PaneSide.rgb, PaneUp.rgb));
+    float3 from = Lens - PaneAt.rgb, to = Point - PaneAt.rgb;
+#if defined(SHADOW_DEPTH_SHADER) && SHADOW_DEPTH_SHADER
+    from = to + face * (dot(to, face) > 0. ? 1. : -1.) * 9000.; // Straight through the glass.
+#endif
+    float mine = dot(from, face), its = dot(to, face);
+    bool ahead = mine * its > 0.;
+    if (!ahead)
+    {
+        float3 hit = lerp(from, to, mine / (mine - its));
+        float u = abs(dot(hit, PaneSide.rgb)) / PaneSide.a, v = dot(hit, PaneUp.rgb) / PaneUp.a;
+        ahead = v > 0. && u < min(1., (1. - v) * 3.4) - .03;
+    }
+    if (Clip > .5 && !ahead)
+        Mask = 0.;
+    edge = Clip * exp(-abs(its) / 5.);
+}
+float3 rest = float3(LocalXY, LocalZ.x);
+float4 piece = splinter.near(rest * .085);
+float line_ = Cracked * smoothstep(.10, .0, piece.w) * step(piece.x, Cracked * 1.3);
+if (piece.y < Burst * 1.02)
+    Mask = 0.;
+float facing = 1. - abs(dot(normalize(Normal), normalize(Eye)));
+float3 ice = float3(.50, .86, 1.);
+float grey = dot(Paint.rgb, float3(.3, .55, .15));
+Base = lerp(Paint.rgb, grey * float3(.72, .95, 1.18), .42 * Glass);
+return Dye.rgb * Glow + ice * (Glass * (.55 * facing * facing * facing + .035 * grey) + 2.6 * line_ + 2.2 * edge + 3. * smoothstep(.0, .3, Burst) * smoothstep(.22, 0., piece.w));
