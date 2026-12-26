@@ -50,7 +50,7 @@ def room(middle):
 
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import host  # Makes Windows read these files as UTF-8.
+    import bpy  # noqa: F401  This runs inside Blender, and the build copies nothing else into its folder.
     from deepset import sdf, studio
     sdf.COARSE = float(os.environ.get("QUEST_COARSE", "1"))
     samples = int(os.environ.get("QUEST_SAMPLES", "32"))

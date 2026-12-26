@@ -356,6 +356,30 @@ class SourceTests(unittest.TestCase):
                 current = self.keys()
                 self.assertEqual({key for key, value in current.items() if value != baseline[key]}, expected)
 
+    def test_a_generator_brings_every_module_it_imports(self):
+        # The build runs each one in a folder that holds its sources and nothing else.
+        for group in art.figures.GROUPS:
+            files = set(art.figures.sources(art.TOOLS, group))
+            for file in sorted(files):
+                package = file.parent.relative_to(art.TOOLS).parts
+                for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+                    if isinstance(node, ast.Import):
+                        names = [name.name for name in node.names]
+                    elif isinstance(node, ast.ImportFrom):
+                        # A name after "import" can be a module of its own.
+                        start = ".".join(package[:len(package) - node.level + 1]) if node.level else ""
+                        start = ".".join(filter(None, (start, node.module)))
+                        names = [start, *(f"{start}.{name.name}" for name in node.names)]
+                    else:
+                        continue
+                    for name in names:
+                        # Without a package around it, a script finds only what lies beside it in Tools.
+                        module = art.TOOLS.joinpath(*name.split("."))
+                        for found in (module.with_suffix(".py"), module / "__init__.py"):
+                            if found.is_file():
+                                with self.subTest(group=group, file=file.name, module=name):
+                                    self.assertIn(found, files, "Add it to sources in build_figures.py, or don't import it")
+
     def test_a_hero_never_redefines_the_shared_kit(self):
         # Both sculpts import every name from figure.py. A table called HEAD in
         # one of them once replaced the part number and broke its mesh.
