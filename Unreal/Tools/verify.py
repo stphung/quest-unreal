@@ -168,6 +168,11 @@ CHECKS = (
           "Read the log it names. A LogJson warning names a field that C++ expected.",
           needs=("rust", "unreal", "art", "links"), after=("compile", "release"),
           expect=r"Unreal drew \d+ frames", heavy=True, timeout=1200),
+    Check("scenes", "engine", tool("check_scenes.py"),
+          "The playtest tools can hold any second of every cinematic, however long its set takes to make.",
+          "Run python3 -B Unreal/Tools/check_scenes.py and read the end of the game.log it names.",
+          needs=("rust", "unreal", "questcore", "blender", "art"), after=("compile", "smoke", "replay"),
+          expect=r"Held a moment of [1-9]\d* scenes", heavy=True, timeout=1800),
 )
 
 
@@ -196,10 +201,7 @@ def child_environment(home):
     for name, folder in (("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")):
         env[name] = env.get(name) or str(Path.home() / folder)
     env.update(**host.home(home), QUEST_DIR=str(home / "Quest"), QUEST_CLI_DIR=str(home / "Terminal"),
-               CARGO_TERM_COLOR="never")
-    # On Windows the editor leaves this program running in the temporary home, which then can't be removed.
-    # Unreal reads the first name on Windows and the second on a Mac.
-    env["UE-CmdLineArgs"] = env["UE_CmdLineArgs"] = "-notraceserver"
+               **host.apart(), CARGO_TERM_COLOR="never")
     return env
 
 
@@ -525,10 +527,15 @@ def disk_inputs():
         return commit_inputs(git("write-tree", GIT_INDEX_FILE=index))
 
 
+def receipt_file(inputs):
+    """One file for each set of inputs, so that checking another branch here never loses this one's."""
+    return LOGS / "engine" / f"{inputs}.json"
+
+
 def covered(inputs):
     """When each engine check passed for these inputs. Empty for any other inputs."""
     try:
-        receipt = json.loads((LOGS / "engine.json").read_text())
+        receipt = json.loads(receipt_file(inputs).read_text())
         return receipt["passed"] if inputs and receipt["inputs"] == inputs else {}
     except (OSError, ValueError, KeyError, TypeError):
         return {}
@@ -544,7 +551,9 @@ def record(results, inputs, quiet=False):
         return
     passed = {**covered(inputs), **{name: time.strftime("%Y-%m-%d %H:%M") for name in engine}}
     passed = {name: when for name, when in passed.items() if engine.get(name) != FAIL}
-    (LOGS / "engine.json").write_text(json.dumps(dict(inputs=inputs, passed=passed), indent=1) + "\n")
+    path = receipt_file(inputs)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(dict(inputs=inputs, passed=passed), indent=1) + "\n")
 
 
 def receipt(rev):
