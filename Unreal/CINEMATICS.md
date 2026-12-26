@@ -21,7 +21,7 @@
 5. **`Play(T, Shot)`** says where the hero, the camera and the light are at second `T`. It must give the same picture for the same `T`, whatever came before, because a review holds single moments. A new `Cut` number is a new camera angle.
 6. **`Set::Skin`** gives the material of a vision, trail or flame, so that `Play` can drive it.
 
-[Cinema.h](Source/Quest/Cinema.h) describes each part. [Scenery.h](Source/Quest/Scenery.h) has trees, stones, marks and mountains. [QuestTerrainArt.h](Source/Quest/QuestTerrainArt.h) has the rocks and plants of the zones, and [Score.h](Source/Quest/Score.h) the instruments. Move a part there when a second scene wants it, and don't copy it.
+[Cinema.h](Source/Quest/Cinema.h) describes each part. [Scenery.h](Source/Quest/Scenery.h) has trees, stones, marks and mountains. [QuestTerrainArt.h](Source/Quest/QuestTerrainArt.h) has the rocks and plants of the zones, and [Score.h](Source/Quest/Score.h) the instruments. [Depths.h](Source/Quest/Depths.h) has broken rock, cut stone, chains, lanterns, and people other than the hero. [Expanse.h](Source/Quest/Expanse.h) has the sky and crystals of Zone 11. Move a part there when a second scene wants it, and don't copy it.
 
 ## Look at it
 
@@ -34,6 +34,47 @@ python3 -B Unreal/Tools/scene.py pace Haven
 
 Then trigger it as a player would, from [the jump](PLAYTEST.md#jump-to-any-point-in-act-i) just before its moment. Skip it, watch it again from Journey, and let it play while nobody is there.
 
+## Add the opening of another region
+
+Five regions open the same way: hired mercenaries break a layer of the Deep, a Power Core wakes below, its light climbs, and the land opens above. [RegionOpens.cpp](Source/Quest/RegionOpens.cpp) plays all of it up to the land. [RedFault.cpp](Source/Quest/RedFault.cpp) adds what belongs to the Red Fault. These four are still to be made:
+
+| Moment | Deep layer | Zones | Jump |
+| --- | --- | --- | --- |
+| `MirrorScar` | 7 | 15 to 17 | `jump.mirror` |
+| `BlackMouth` | 12 | 18 to 20 | `jump.mouth` |
+| `HollowThrone` | 18 | 21 to 23 | `jump.throne` |
+| `WailingReach` | 25 | 24 to 26 | `jump.reach` |
+
+1. **Make one file**, such as `MirrorScar.cpp`, with a class made from `RegionOpens` and a `Billing` with the name of the moment. Nothing else needs to change.
+2. **`About`** gives the title, three captions, the colour of the core and of its fire, the rock around it, the stone of the wall and the lowest note of the music. Take the words from the region's own card. Leave the alpha of `Heat` at zero for the colours of real heat, or set it to one for a fire of another colour, such as a cold blue.
+3. **`Heart`** builds the core, about a meter to each side of its middle. The cage, the chains and the light are there already. Give each region a core of its own shape.
+4. **`DraftLand`, `RaiseLand` and `PlayLand`** are the second half, from second `Land` on. The hero stands on 0, 0 and faces +X. The ground gives way at `Split`, the camera moves along it from `Along`, and the last wide shot starts at `Wide`. Keep the hero in its left third, because the card covers the right half. `PlayLand` also has the view for a player who is away. Use the scenery of the region's zones.
+5. **Show the cause.** The land may only open where the light arrives. In the Red Fault, `Breaks(X)` gives the second for each place, and the ground, the lava, the lamps and the dust all follow it.
+6. **Show only what the player has reached.** The later regions don't appear in an earlier scene, not even far away.
+
+The shots underground are the same in all five. Before the second region ships, vary them a little so that they don't feel like a repeat: other people in the crew, another angle on the core, or a shorter wall.
+
+### Where the scenery of the Deep plugs in
+
+What these films show below the ground is a stand-in until the Deep itself is built. It is kept apart from the plain and the land, far away from them, and nothing above ground reads it. Only one of the two is on the set at a time.
+
+| Film | Built in | Put on the set in | Played in | What to replace |
+| --- | --- | --- | --- | --- |
+| `Deep` | `BuildRing` and `BuildLanding` in [DeepFound.cpp](Source/Quest/DeepFound.cpp) | `RaiseShaft` | `PlayShaft`, from `Drop` on | The shaft, its floors and lanterns, and the landing where the hero and the captain stand |
+| `RedFault` and the four later ones | `BuildHall`, `BuildSeal`, `BuildAbyss` and `BuildCore` in [RegionOpens.cpp](Source/Quest/RegionOpens.cpp) | `Raise`, up to the call of `RaiseLand` | `PlayDeep`, up to `Land` | The hall with its sealed wall, the shaft with its pool, and the cage that holds the core |
+| Each region | `Heart` in the region’s own file | `BuildCore` | `PlayDeep` | The core. Every region has its own, so the later four plug in at the same place |
+
+The camera, the people and the times can stay. `Down` is where the place stands, `Middle` and `CoreAt` say where the core hangs, and `WallAt` and `Brink` where the wall and the edge are. `RegionOpens` needs four things from any other scenery: a wall that can break, an edge to look over, a core that can light up, and a way up for the light. The land needs only the second `Land`.
+
+## Parts for rock, fire and people
+
+- **`Cliff`** turns any smooth surface into broken rock. `Rough` keeps it level under boots, and `Heat` says where it glows and when. `Rubble` is a loose stone, `Ashlar` a cut one, and `Breaks` the broken sides of a slab that comes apart.
+- **`EPaint::Magma`** is the material for all of them, from cold stone to running lava. Mark hot stone with `Heated(Stone, Heat, Second)`. `Set::Skin` gives its settings: `Reach` is the present second, `Power` the brightness, and `Flow` the way that lava runs. The look is in [magma.ush](Tools/magma.ush).
+- **`Alive`, `Tremble` and `HalfStep`** are for the hero and for others. `Alive` shifts the weight, breathes and lets the eyes wander, and belongs on everybody who stands. `Tremble` is for ground that shakes. `HalfStep` moves the body and the feet together. Add them after the pose of the scene.
+- **`Set::Figure`** and `Player` put someone else on the set. `Stance` says where they stand, look and hold their hands. The captain and the hooded mercenary come from [captain.py](Tools/captain.py).
+- **`Mesh::Tiles`** cuts a large piece of ground into squares. The game then draws only those in view, and shadows cost much less. Use it for anything wider than the picture.
+- **Lamps** get weaker with the square of the distance in centimeters. An intensity of 10,000 is bright at one meter and gone at five. Give shadows only to lamps close to the camera.
+
 ## What the Haven taught
 
 - **Tell it with pictures.** Give the scene a beginning, a turn and an end. Let every shot show one thing that the shot before didn't. A caption may name what is felt, never explain what is seen.
@@ -42,7 +83,9 @@ Then trigger it as a player would, from [the jump](PLAYTEST.md#jump-to-any-point
 - **Light has one source.** Choose where the sun is, then keep it there through every shot. Add lamps only where something glows. The bounced light does the rest. [RegionLight.cpp](Source/Quest/RegionLight.cpp) sets it up.
 - **Nothing stands still.** Grass, smoke, dust, flags, birds, embers and the cloak all move. So does the camera, slowly, with an ease at both ends.
 - **Contact matters.** Look at the feet, the hand on the stone and the weapon through every cut. `Actor.Walk` and `Steps` drive the feet by distance, so that a boot never slides.
+- **Nobody just stands there.** The user called an early hero “very still and non-dynamic”. Let the body answer what happens: `Crouch`, `Sway`, `Twist` and `Spread` for the balance, `Squint` and a raised `Palm` against heat or light, and `Gust` for wind that pulls at the cloak and the hair. Judge it on the film, one picture after the other, not on stills.
 - **Effects follow weight.** Something heavy raises dust, throws light on its surroundings and is heard. An effect that lights nothing looks pasted on.
+- **Any hero.** Players will shape their own heroes, so no scene may count on one body or ask who somebody is. `Film::Cast` brings the hero before `Draft`. Take the height of the eyes, the shoulders and the arms from `Meadow::Build(Who.Now.Body)`, and set hands, looks and near cameras by them.
 - **Both heroes, both ends of the gear.** Look at Rowan and Aspen, in starting clothes and in the last armor, with a helmet and without, and with a long and a short weapon.
 - **60 frames a second** at the default Smooth, on the first play too. Trees that don't cast shadows, fewer sides far away, a shorter shadow distance and lamps that cast shadows only when they are close paid for most of it. Check for other copies of Unreal before you trust a number.
 - **The first version that works is a draft.** Go through the whole film picture by picture, write down what looks cheap, and fix the worst three. Do that again until nothing on the list would bother the player.
