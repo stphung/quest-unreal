@@ -564,7 +564,7 @@ struct Prestige final : Film
                       Finish(I % 3 ? 0xffcfa4 : 0xe9c0c6, 1., 0., Pick.FRandRange(.025, .06)));
         }
         // A ring of light over the grass when the hero has taken it in.
-        const Finish Gold(0xffb45a, 1., 0., .7);
+        const Finish Gold(0xffb45a, 1., 0., .3);
         constexpr int Around = 96, Out = 40;
         auto At = [](int I, int J) {
             const double A = I * Tau / Around, D = 40. + 34. * J;
@@ -572,7 +572,7 @@ struct Prestige final : Film
         };
         for (int J = 0; J < Out; ++J)
             for (int I = 0; I < Around; ++I)
-                Wave.Shell(At(I, J), At(I + 1, J), At(I, J + 1), At(I + 1, J + 1), .4 + .34 * J, .74 + .34 * J, Gold);
+                Wave.Shell(At(I, J), At(I + 1, J), At(I, J + 1), At(I + 1, J + 1), .4 + .34 * J, .74 + .34 * J, Gold.Shade(1. - .8 * J / Out));
     }
 
     void Music()
@@ -748,9 +748,11 @@ struct Prestige final : Film
         const V Glint = Home - Sight * 34.;
         if (T < Dawn)
         {
-            Mote(Glint, 26. + 40. * Flash, 0xffb04a, .5 * Held + 1.1 * Flash);
-            Mote(Glint, 8. + 10. * Flash, 0xffeec4, 1.1 * Held + 1.6 * Flash);
-            Mote(Home, 150., 0xff8a2a, .13 * Held + .4 * Flash);
+            // Many soft layers. One bright one burns out to a flat disc.
+            Mote(Glint, 5. + 3. * Flash, 0xffeec4, .75 * Held + .35 * Flash);
+            Mote(Glint, 13. + 12. * Flash, 0xffcf86, .28 * Held + .34 * Flash);
+            Mote(Glint, 32. + 44. * Flash, 0xffa040, .16 * Held + .36 * Flash);
+            Mote(Home, 150., 0xff8a2a, .1 * Held + .32 * Flash);
         }
         // Dust and seeds in the low sun, and nothing at all at night.
         const double Day = T < Pile ? 1. : T > Dawn ? 1. : 0.;
@@ -1028,7 +1030,7 @@ struct Prestige final : Film
             MarkLight[I]->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
         }
         WaveLight->SetScalarParameterValue(TEXT("Reach"), T < Take ? 0. : 11.5 * (1. - exp(-(T - Take) * 1.5)));
-        WaveLight->SetScalarParameterValue(TEXT("Power"), T < Take || T > Dawn ? 0. : 1.5 * exp(-(T - Take) * 1.5));
+        WaveLight->SetScalarParameterValue(TEXT("Power"), T < Take || T > Dawn ? 0. : .24 * exp(-(T - Take) * 1.1)); // A ring, with little behind it.
         WaveLight->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
 
         const double Flicker = 1. + .08 * sin(T * 11.) + .06 * sin(T * 17.3);
@@ -1036,7 +1038,7 @@ struct Prestige final : Film
         PileLamp->SetIntensity(34000. * Glowing * Flicker);
         const V Home = Heart(T);
         HeartLamp->SetWorldLocation(District + Home + V(34., -12., 4.));
-        HeartLamp->SetIntensity(T > Dawn ? 0. : (T > Face ? 3000. : 5200.) * Ease(T, Break + 1.8, Take) * (1. - .55 * Ease(T, Take, Dawn)) + (T > Face ? 9000. : 60000.) * Flash);
+        HeartLamp->SetIntensity(T > Dawn ? 0. : (T > Face ? 3000. : 5200.) * Ease(T, Break + 1.8, Take) * (1. - .55 * Ease(T, Take, Dawn)) + (T > Face ? 9000. : 42000.) * Flash);
         const V Stone(74., -128., 146. + 58. * Fifth);
         MarkLamp->SetWorldLocation(District + Stone);
         MarkLamp->SetIntensity(3800. * Ease(T, Take + .1, Take + 1.) * (Hour == Sunrise ? .35 : 1.));

@@ -214,7 +214,7 @@ mod tests {
     fn every_later_prestige_is_told_again() {
         let mut s = Session::new();
         frame(&mut s);
-        let mut prestige = |s: &mut Session| {
+        let prestige = |s: &mut Session| {
             s.state.character_level = 10_000;
             quest::character::perform_prestige(&mut s.state);
             s.achievements.unlock(AchievementId::FirstPrestige, None);
