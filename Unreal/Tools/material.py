@@ -6,9 +6,11 @@ lib = ue.MaterialEditingLibrary
 import os
 defeat = os.environ.get("QUEST_BUILD_DEFEAT") == "1"
 scenery = os.environ.get("QUEST_BUILD_SCENERY") == "1"
-if scenery and defeat:
-    raise ValueError("Build either the landscape or the dissolving material per invocation")
-name = "M_Defeat" if defeat else "M_Verge" if scenery else "M_Meadow"
+# The people of the Deep share their models. Hair and cloth are gray there, and each of them brings their own.
+company = os.environ.get("QUEST_BUILD_COMPANY") == "1"
+if scenery + defeat + company > 1:
+    raise ValueError("Build one of the landscape, dissolving and company materials per invocation")
+name = "M_Defeat" if defeat else "M_Verge" if scenery else "M_Company" if company else "M_Meadow"
 tools = Path(__file__).resolve().parent
 tile = "/Game/T_Fieldwork"
 # Import once per material rebuild. Updating this map in-place keeps both
@@ -61,6 +63,32 @@ def mask(src, channels, x, y):
 
 
 color = node(ue.MaterialExpressionVertexColor, -900, -220)
+if company:
+    # Alpha names the zone: 1 is left alone, .66 is hair and .33 is cloth. Hair fades into
+    # skin along a brow, so its weight is a slope. Descent.h sends both colors.
+    dyed = node(ue.MaterialExpressionCustom, -760, -420)
+    dyed.set_editor_property("description", "The hair and the cloth of one person")
+    dyed.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
+    sources = {"Dye": (color, ""), "Zone": (color, "A")}
+    for index, own in enumerate(("Hair", "Cloth")):
+        shade = node(ue.MaterialExpressionVectorParameter, -1120, -560 + 180 * index)
+        shade.set_editor_property("parameter_name", own)
+        shade.set_editor_property("use_custom_primitive_data", True)
+        shade.set_editor_property("primitive_data_index", 4 * index)
+        sources[own] = (shade, "")
+    pins = []
+    for own in sources:
+        pin = ue.CustomInput()
+        pin.set_editor_property("input_name", own)
+        pins.append(pin)
+    dyed.set_editor_property("inputs", pins)
+    dyed.set_editor_property("code", """
+        float cloth = Zone < .45, hair = cloth ? 0. : saturate((1. - Zone) / .34);
+        return Dye.rgb * lerp(1., 2. * Hair.rgb, hair) * lerp(1., 2. * Cloth.rgb, cloth);
+    """)
+    for own, (source, output) in sources.items():
+        assert lib.connect_material_expressions(source, output, dyed, own)
+    color = dyed
 surface, light, xy, z = [uv(i) for i in range(4)]
 wear = node(ue.MaterialExpressionCustom, -590, -240)
 wear.set_editor_property("description", "Worn albedo and roughness")
@@ -153,7 +181,7 @@ if defeat:
 assert ue.EditorAssetLibrary.save_loaded_asset(mat, False)
 
 ue.log(f"Quest surfaces {mat.get_name()} from {paint.get_name()}")
-if not (defeat or scenery) and os.environ.get("QUEST_SURFACES_ONLY") != "1":
+if not (defeat or scenery or company) and os.environ.get("QUEST_SURFACES_ONLY") != "1":
     # Soft discs in world space, depth-tested against the landscape.
     mat = (ue.load_asset("/Game/M_Haze") if ue.EditorAssetLibrary.does_asset_exist("/Game/M_Haze")
            else ue.AssetToolsHelpers.get_asset_tools().create_asset(

@@ -6,11 +6,12 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import art_cache
 import build_art as art
@@ -331,14 +332,23 @@ class SourceTests(unittest.TestCase):
         original = art.digest
         # Substitute a digest without changing the real working tree.
         for edited, expected in [
-            ("rowan.py", {"Meadow", "Import Meadow"}),
-            ("hands.py", {"Meadow", "Import Meadow"}),
-            ("road.py", {"Meadow", "Import Meadow"}),
+            # The mercenaries are the two heroes in other gear.
+            ("rowan.py", {"Meadow", "Import Meadow", "Warband", "Import Warband"}),
+            ("bestiary.py", {"Bestiary", "Import Bestiary"}),
             ("finales.py", {"Bestiary", "Import Bestiary"}),
+            ("warband.py", {"Warband", "Import Warband"}),
+            ("saboteur.py", {"Warband", "Import Warband"}),
+            # Both wear the same bodies.
+            ("hands.py", {"Meadow", "Import Meadow", "Warband", "Import Warband"}),
+            ("road.py", {"Meadow", "Import Meadow", "Warband", "Import Warband"}),
             ("Traveler.cpp", {"Armory", "Materials"}),
             ("sunbreak.cpp", {"Paint", "Materials"}),
             ("breeze.ush", {"Materials"}),
-            ("import_sculpts.py", {"Import " + g for g in art.figures.GROUPS}),
+            ("shallows.py", {"Deep", "Import Deep"}),
+            ("deep_surface.py", {"Materials"}),
+            # Scenery has an importer of its own.
+            ("import_scenery.py", {"Import Deep"}),
+            ("import_sculpts.py", {"Import " + g for g in art.figures.GROUPS if g not in art.figures.SCENERY}),
             ("import_generated.py", {"Materials", *("Import " + g for g in art.figures.GROUPS)}),
         ]:
             with self.subTest(edited=edited), patch.object(
@@ -367,6 +377,22 @@ class SourceTests(unittest.TestCase):
         ease = re.search(r"^EASE = \{NEAR: (\S+), FAR: (\S+)\}\nSHARE = (\S+)$", body, re.M)
         turn = re.search(r"Ease = Right \? (\S+) : (\S+), Share = (\S+);", game)
         self.assertEqual([float(n) for n in ease.groups()], [float(n) for n in turn.groups()])
+
+    def test_scenery_never_lands_on_an_older_mesh(self):
+        # Unreal would keep the old paint where a vertex has not moved and leave everything else white.
+        events, engine = [], MagicMock()
+        engine.EditorAssetLibrary.does_asset_exist.return_value = True
+        engine.EditorAssetLibrary.delete_asset.side_effect = lambda path: events.append("delete " + path) or True
+        engine.AssetToolsHelpers.get_asset_tools().import_asset_tasks.side_effect = lambda tasks: events.append("import")
+        engine.StaticMesh = MagicMock
+        engine.load_asset().get_num_vertices.return_value = 3
+        with patch.dict("sys.modules", unreal=engine):
+            bring = runpy.run_path(str(art.TOOLS / "import_scenery.py"))["bring"]
+            bring(Path("DeepRoot.fbx"))
+            self.assertEqual(events, ["delete /Game/Deep/DeepRoot", "import"])
+            engine.EditorAssetLibrary.delete_asset.side_effect = lambda path: False
+            with self.assertRaises(RuntimeError):
+                bring(Path("DeepRoot.fbx"))
 
     def test_maps_build_twice_from_cpp(self):
         with TemporaryDirectory() as temp:

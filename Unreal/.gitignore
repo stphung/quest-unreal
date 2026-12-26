@@ -15,15 +15,18 @@ __pycache__/
 /Content/Movies/Quest-Departure-07.mp4
 
 # Local exports include full-size playtest videos.
+/Progress/Deep/
 /Quest-Act-I-Report*.zip
 
 # The local build owns these packages. Any new hand-authored game
 # content outside these exact locations remains visible to Git.
+/Content/Deep/
 /Content/Figures/
 /Content/Legends/
 /Content/M_Meadow.uasset
 /Content/M_Verge.uasset
 /Content/M_Defeat.uasset
+/Content/M_Company.uasset
 /Content/M_Contact.uasset
 /Content/M_Haze.uasset
 /Content/M_Flame.uasset
@@ -31,6 +34,9 @@ __pycache__/
 /Content/M_Trail.uasset
 /Content/M_Vision.uasset
 /Content/M_Boughs.uasset
+/Content/M_Deep.uasset
+/Content/M_DeepWorks.uasset
+/Content/M_DeepCard.uasset
 /Content/T_Fieldwork.uasset
 /Content/T_Sunbreak.uasset
 /Content/T_Armory.uasset

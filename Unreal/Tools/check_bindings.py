@@ -36,7 +36,7 @@ if set(reference) != exports:
 # the gallery offsets in the .blend. Unreal and Blender have opposite Y axes
 # under this project's FBX settings. Neither scale nor origin is inferred.
 measured = {}
-for library in ("Meadow", "Bestiary", "StormLeviathan"):
+for library in ("Meadow", "Bestiary", "StormLeviathan", "Warband"):
     bpy.ops.wm.open_mainfile(filepath=str(sculpts / (library + ".blend")),
                              load_ui=False, use_scripts=False)
     for obj in bpy.data.objects:

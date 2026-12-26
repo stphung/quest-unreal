@@ -28,17 +28,20 @@ ROOT = TOOLS.parent
 CACHE = ROOT / "Saved/SourceBuild"
 ART = Path("Saved/SourceBuild/Art")
 MANIFEST = CACHE / "manifest.json"
-SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke", "M_Flame",
-            "T_Fieldwork", "T_Sunbreak", "T_Armory")
+SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke",
+            "M_Flame", "M_Deep", "M_DeepWorks", "M_DeepCard", "T_Fieldwork", "T_Sunbreak", "T_Armory")
 PAINT = {"paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
-MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py",
+MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py", "deep_surface.py",
              "coating.ush", "breeze.ush", "light.ush", "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
+IMPORTERS = ("import_sculpts.py", "import_scenery.py", "import_generated.py")
 ARMORY = ("Traveler.cpp", "Tailor.cpp", "MeadowMesh.h", "Physique.h", "Armory.h", "Bestiary.h", "Meadow.cpp")
 BLENDER, ENGINE, EDITOR, COMPILER = host.BLENDER, host.ENGINE, host.EDITOR, host.COMPILER
 FORMAT = 1
 
 
 def packages(name):
+    if name.startswith("Deep"):  # Scenery never bends. It has no skeleton.
+        return (Path("Content/Deep") / (name + ".uasset"),)
     folder = Path("Content/Legends" if name == "StormLeviathan" else "Content/Figures")
     return (folder / (name + ".uasset"), folder / (name + "_Skeleton.uasset"))
 
@@ -69,9 +72,11 @@ def recipes(blender, engine, compiler):
         source = [*common, TOOLS / "build_figures.py", *figures.sources(TOOLS, group)]
         key = fingerprint(source, blender)
         models = sorted(figures.names(TOOLS, group))
-        files = (group + ".blend", *(name + ".fbx" for name in models))
+        files = (*(() if group in figures.SCENERY else (group + ".blend",)), *(name + ".fbx" for name in models))
         yield Recipe(group, key, tuple(ART / "Sculpt" / p for p in files))
-        import_key = fingerprint([TOOLS / "import_sculpts.py", TOOLS / "import_generated.py",
+        # Scenery and figures arrive by different scripts, and one must not import the other again.
+        script = "import_scenery.py" if group in figures.SCENERY else "import_sculpts.py"
+        import_key = fingerprint([TOOLS / script, TOOLS / "import_generated.py",
                                   ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"], key, engine)
         yield Recipe("Import " + group, import_key,
                      tuple(path for model in models for path in packages(model)))
@@ -180,7 +185,7 @@ def staging_project(stage):
     shutil.copytree(ROOT / "Config", stage / "Config")
     shutil.copytree(ROOT / "Content/Slate", stage / "Content/Slate")
     (stage / "Tools").mkdir()
-    for name in (*MATERIALS, "import_sculpts.py", "import_generated.py"):
+    for name in (*MATERIALS, *IMPORTERS):
         shutil.copy2(TOOLS / name, stage / "Tools")
 
 
