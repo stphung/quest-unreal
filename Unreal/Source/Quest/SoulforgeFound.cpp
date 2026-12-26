@@ -133,24 +133,25 @@ struct Soulforge final : Film
         Anvil.Block({-3, -6, 7}, {31, 97, 5}, Finish(0x3a3540, .6, .5, .02));
         Billet.Block({-3, -6, 7}, {31.4, 97.4, 5.3}, Finish(0xff7a1e, .73, .1, 1.35));
         Billet.Block({-3, -6, 7.2}, {22., 62., 5.5}, Finish(0xffb44a, .73, .1, 1.7));
-        // The morning beyond the door: snow, two lines of hills and a pale sky.
-        const auto Beyond = [&](double Back, double From, double To, double Rough, int Seed, uint32 Low, uint32 High, double Power) {
-            constexpr int Steps = 64;
-            const auto Ridge = [&](int I) { return To + Rough * (Highland::Broken(I * .16f + Seed, .5f, Seed, 4) - .5); };
-            for (int I = 0; I < Steps; ++I)
-            {
-                const double X = Gate - 620. + Back, A = -1400. + 2800. * I / Steps, B = -1400. + 2800. * (I + 1) / Steps;
-                constexpr int Bands = 6;
-                for (int K = 0; K < Bands; ++K)
-                {
-                    const auto At = [&](double Y, int J, int R) { return V(X, Y, FMath::Lerp(From, Ridge(J), double(R) / Bands)); };
-                    Day.Quad(At(A, I, K), At(B, I + 1, K), At(B, I + 1, K + 1), At(A, I, K + 1), Blend(Finish(Low, 1., 0., Power), Finish(High, 1., 0., Power), (K + .5) / Bands), V(1., 0., 0.));
-                }
-            }
+        // The morning beyond the door: a sky with thin clouds and two lines of
+        // hills. They shine by themselves and take no light from the set, or
+        // the low sun would wash them out.
+        using Highland::Mix;
+        const Highland::Tone Warm = Daylight(0xf0a878, .3f), Blue = Daylight(0x3a68bc, .24f), Pale = Daylight(0xffcfa4, .36f);
+        // Only a low strip of the sky shows in the door, so it turns blue early.
+        Day.Patch(141, 81, [&](int I, int J) -> Mesh::PatchSample {
+            const V P(Gate - 620., -1400. + 20. * I, 100. + 12.5 * J);
+            const double Cloud = FMath::SmoothStep(.48, .76, double(Highland::Broken(P.Y * .0045f, P.Z * .013f, 23, 5)));
+            return {P, V(1., 0., 0.), Shining(Mix(Mix(Warm, Blue, Highland::Smooth(260.f, 560.f, float(P.Z))), Pale, float(.62 * Cloud)))};
+        });
+        const auto Hills = [&](double Back, double Top, double Rough, int Seed, Highland::Tone Low, Highland::Tone High) {
+            Day.Patch(141, 15, [&](int I, int J) -> Mesh::PatchSample {
+                const double Ridge = Top + Rough * (Highland::Broken(I * .073f + Seed, .5f, Seed, 4) - .5);
+                return {V(Gate - 620. + Back, -1400. + 20. * I, FMath::Lerp(-300., Ridge, J / 14.)), V(1., 0., 0.), Shining(Mix(Low, High, J / 14.f))};
+            });
         };
-        Beyond(0., -300., 1500., 0., 3, 0xf2dcc4, 0x7f9fcb, .62);
-        Beyond(6., -300., 330., 260., 5, 0xd8d6dc, 0x8a9dbd, .5);
-        Beyond(12., -300., 150., 150., 9, 0xc3cfe0, 0x5f7596, .42);
+        Hills(6., 330., 260., 5, Daylight(0xb09aa6, .27f), Daylight(0x5a70a6, .23f));
+        Hills(12., 150., 150., 9, Daylight(0x8a9cb8, .22f), Daylight(0x384f7c, .2f));
         for (const V &P : {V(-430., -330., 470.), V(-520., -210., 390.), V(-560., 60., 430.), V(-470., 260., 520.), V(-330., -440., 560.)})
             Pine(Day, V(Gate + P.X, P.Y, -60.), P.Z, int(P.Z), .12, 16);
         // The blow runs over the floor as one ring of light.

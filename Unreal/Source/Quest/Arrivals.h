@@ -116,6 +116,8 @@ struct Landfall
     // In degrees, and one with a full chest.
     double Look(double Clock) const;
     double Breath(double Clock) const;
+    // Its name stands above the horizon at this moment.
+    bool Named(double Clock) const { return Clock > At + .3 && Clock < At + 3.3; }
 };
 // The zone that was just reached for the first time, or zero.
 int NewLand(const TSharedPtr<FJsonObject> &Frame);

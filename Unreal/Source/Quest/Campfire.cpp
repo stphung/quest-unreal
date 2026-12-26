@@ -412,6 +412,7 @@ struct Campfire final : Film
         Hero.Feet = V::ZeroVector;
         Hero.Heading = 0.;
         Hero.Stow = 1.;
+        Hero.LeftHip = true;
         Hero.Gather = .45;
         Hero.Open = .5;
         const V Warm = Pit + V(-39., -9., 66.), Leg(33., -20. + 3. * (1. - Size.Broad), 74. - 8. * (1. - Size.Broad));

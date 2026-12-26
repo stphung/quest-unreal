@@ -778,7 +778,10 @@ void AMeadowHUD::DrawInterface()
             Dye.A = (1 - FMath::SmoothStep(.63,1.,P)) * (1 - WorldFade);
             const double Traveller = Left ? 1.46 * WalkPath.Offset(Travel).Y : 0.;
             const double X = Win ? 944 - 54 * P : (Left ? 517 + Traveller : 1010) + (Left ? -1 : 1) * (P * 92 + 117 * Mark.Stack);
-            const double Y = Win ? 233 - 58 * P : (Heal ? 312 : Taken ? 249 : 308) - 95 * P - Mark.Stack * 36;
+            // The name of a new land keeps its place in the sky. Numbers that
+            // appear with it rise below it, and what was won stays below those.
+            const bool Below = Shore.Zone == LastScene.X && LastScene.Z == 0 && Shore.Named(Clock - Age);
+            const double Y = Win ? (Below ? 512 : 233) - 58 * P : (Below ? 440 : Heal ? 312 : Taken ? 249 : 308) - 95 * P - Mark.Stack * 36;
             const double Size = Win || Guard || Deflect ? 26 : Big ? 43 : 34;
             Label(Caption, X, Y, Fit(Caption, Size * (1 + .157 * Jump),Win ? 290 : 168),Dye,true,true,0,true);
         }

@@ -1255,7 +1255,8 @@ void AMeadowHUD::Pose()
     const FVector Loose(-42 - 4 * Lag, 11 + 34 * ArmPhase, 97 + 8 * ArmPhase * ArmPhase + 5 * ArmPhase);
     const FVector Carry(-43 - 3 * Lag, 31 + (Heavy ? 8 : 15) * ArmPhase, 107 + 3 * ArmPhase + 4 * ArmPhase * ArmPhase);
     const bool OnBack = Spear || Heavy;
-    const FVector Hook = OnBack ? FVector(-30, -39, 131) : FVector(-42, -6, 114);
+    const bool LeftHip = Acting && Staged->LeftHip && !OnBack;
+    const FVector Hook = OnBack ? FVector(-30, -39, 131) : FVector(LeftHip ? 42 : -42, -6, 114);
     const double Unarmed = Motion(Holster, .7, 1);
     const double ArcOut = OnBack ? FMath::Square(sin(Holster * UE_DOUBLE_PI)) : 0.;
     const FVector TravelHand = FMath::Lerp(FMath::Lerp(Carry, Hook, Motion(Holster, 0, OnBack ? .54 : .7)), Loose, Unarmed)
@@ -1361,7 +1362,7 @@ void AMeadowHUD::Pose()
     };
     FitPlate(Shoulder, Arm, Hand, -1);
     const FVector HookPoint =
-        OnBack ? Origin + Chest.RotateVector(FVector(-7, Limbs.Contrapposto ? -44 : -50, 135)) : Base + Limbs.Hand(Hook, true);
+        OnBack ? Origin + Chest.RotateVector(FVector(-7, Limbs.Contrapposto ? -44 : -50, 135)) : Base + Limbs.Hand(Hook, !LeftHip);
     const double Latched = Motion(Holster, .67, .78);
     Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
     Sword->SetVisibility(!Acting || !Staged->Bare);

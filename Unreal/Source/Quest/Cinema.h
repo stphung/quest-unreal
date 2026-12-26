@@ -46,6 +46,7 @@ struct Actor
     double Heading = 0.;           // Degrees. Zero faces +X.
     double Walk = 0., Steps = 0.;  // How much of a walk, and how far into it.
     double Stow = 0.;              // One with the weapon on the back or belt.
+    bool LeftHip = false;          // A weapon for the belt hangs on this side, for a camera that never sees the right one.
     double Look = 0., Nod = 0.;    // Turn and tip of the head, in degrees.
     double Lean = 0., Gather = 0.; // Bend from the hips, and feet drawn together.
     double Reach = 0.;             // How far the left palm has gone to this place.
