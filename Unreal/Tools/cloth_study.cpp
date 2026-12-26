@@ -84,7 +84,12 @@ Fabric Cut(bool Mane)
         const float S = 1.f - 2.f * I / (Wide - 1.f), T = J / (Long - 1.f);
         return Vec{S * (38.f + 44.f * T), 0, -145.f * T};
     });
-    F.Weave(1, 13, {Vec{-7, -22, 184}}, 4.4f, [](int, int J) { return Vec{0, 0, -115.f * J / 12.f}; });
+    F.Weave(3, 13, {Vec{-4.4f, -21, 179}, Vec{-7, -21, 179}, Vec{-9.6f, -21, 179}}, 1.1f, [](int I, int J) {
+        const float T = J / 12.f, Open = std::min(T / .7f, 1.f);
+        return Vec{(1 - I) * (2.6f + 3.f * Open * Open * (3 - 2 * Open)), 0, -74.f * T};
+    });
+    F.Panels.back().Over = 1.8f;
+    F.Panels.back().Grip = 6;
     if (Mane)
     {
         F.Weave(1, 7, {Vec{0, -20, 184}}, .4f, [](int, int J) { return Vec{0, 0, -8.f * J}; });

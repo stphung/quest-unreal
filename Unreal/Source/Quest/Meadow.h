@@ -193,6 +193,11 @@ class AMeadowHUD : public AHUD
     double FilmAt = 0., FilmBeat = 0., FilmPrompt = -1., FilmReveal = -10., FilmDark = 0., LastTouched = FPlatformTime::Seconds();
     int FilmCut = 0, FilmRecapture = 0, FilmFrames = 0;
     double FilmStart = 0., FilmWorst = 0.;
+    int FilmSky = 0;
+    // What the hero gave up last. Quest forgets it at once.
+    TOptional<Meadow::Outfit> LaidDown;
+    bool FilmsClosed() const;
+    bool KeepsClothes() const;
     FHouseLights House;
     UPROPERTY() TObjectPtr<class ACameraActor> FilmCamera;
     UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FilmParts;
@@ -383,6 +388,8 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> HeroMeshes;
     const Meadow::Physique &Hero() const;
     void Dress();
+    Meadow::Outfit Loadout() const;
+    void Wear(const Meadow::Outfit &Gear);
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Headgear;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Body;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sword;

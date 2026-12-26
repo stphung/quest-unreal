@@ -45,6 +45,14 @@ bool Heard(const Trials::View &Frame, int Number)
         return int(Row->AsArray()[0]->AsNumber()) >= Number;
     });
 }
+bool Awaited(const Trials::View &Frame, int Number)
+{
+    const auto Now = Moments(Frame);
+    return Now && Now->GetArrayField(TEXT("told")).ContainsByPredicate([Number](const TSharedPtr<FJsonValue> &Row) {
+        const auto &Entry = Row->AsArray();
+        return int(Entry[0]->AsNumber()) > Number && Entry[3]->AsBool() && Find(Entry[1]->AsString());
+    });
+}
 } // namespace Cinema
 
 // The next moment that nobody has seen, or nothing while the player is busy.
