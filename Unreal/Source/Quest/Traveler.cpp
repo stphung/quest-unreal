@@ -3050,25 +3050,46 @@ struct Miniature
     FBufferArchive Points, Indices;
     uint32 Count = 0;
 
-    void Append(const Mesh &Part, V Offset = V::ZeroVector)
+    void Append(const Mesh &Part, V Offset = V::ZeroVector, bool Folded = false)
     {
-        for (int I = 0; I < Part.Points.Num(); ++I)
-        {
+        const auto Write = [&](int I, const V &N) {
             const V P = Part.Points[I] + Offset;
-            const V &N = Part.Normals[I];
             const FColor &C = Part.Colors[I];
             const FVector2D &Finish = Part.Surface[I];
             float Values[] = {float(P.X), float(P.Y), float(P.Z), float(N.X), float(N.Y), float(N.Z),
                               C.R / 255.f, C.G / 255.f, C.B / 255.f, float(Finish.X), float(Finish.Y),
                               float(Part.Emission[I].X)};
             Points.Serialize(Values, sizeof(Values));
-        }
-        for (const int32 Index : Part.Indices)
-        {
-            uint32 Ref = Count + Index;
-            Indices << Ref;
-        }
+        };
+        const uint32 Base = Count;
+        for (int I = 0; I < Part.Points.Num(); ++I)
+            Write(I, Part.Normals[I]);
         Count += Part.Points.Num();
+        for (int I = 0; I < Part.Indices.Num(); I += 3)
+        {
+            const int32 A = Part.Indices[I], B = Part.Indices[I + 1], C = Part.Indices[I + 2];
+            // A knuckle or rolled hem can turn through more than a right angle.
+            // Split the shading at those creases in the frozen inventory pose.
+            if (Folded)
+            {
+                const V Face = ((Part.Points[C] - Part.Points[A]) ^ (Part.Points[B] - Part.Points[A])).GetSafeNormal(1.e-20);
+                if ((Face | (Part.Normals[A] + Part.Normals[B] + Part.Normals[C])) < .15)
+                {
+                    for (int32 Corner : {A, B, C})
+                    {
+                        Write(Corner, Face);
+                        Indices << Count;
+                        ++Count;
+                    }
+                    continue;
+                }
+            }
+            for (int32 Corner : {A, B, C})
+            {
+                uint32 Ref = Base + Corner;
+                Indices << Ref;
+            }
+        }
     }
 
     bool Save(const FString &File)
@@ -3115,7 +3136,7 @@ bool Armory::Export()
                 Handwear Hand(Set, true);
                 Hand.Pose(4.15, 1., {});
                 Hand.Bend(V::RightVector);
-                Model.Append(Hand.Still(), V(0, 48, 0));
+                Model.Append(Hand.Still(), V(0, 48, 0), true);
                 break;
             }
             case 4:

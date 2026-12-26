@@ -235,8 +235,10 @@ struct Handwear::Sculpt
             // The free edge is seen from below as well.
             for (const bool Under : {false, true})
                 Net(Nx, Ny, false, [&](int I, int J) -> Knot {
-                    const double U = FMath::Clamp((I - 1) / double(Nx - 3) * 2. - 1., -1., 1.);
-                    const double T = FMath::Clamp((J - 1) / double(Ny - 3), 0., 1.);
+                    // The rim extends a little beyond the bed in both directions.
+                    // Clamping it to the bed would collapse all four corner quads.
+                    const double U = FMath::Clamp((I - 1) / double(Nx - 3) * 2. - 1., -1.035, 1.035);
+                    const double T = FMath::Clamp((J - 1) / double(Ny - 3), -.02, 1.02);
                     const bool Rim = I == 0 || J == 0 || I == Nx - 1 || J == Ny - 1;
                     const Vec Way = S.Up[D] * cos(U * Half) + S.Axis[D] * sin(U * Half);
                     // Round at the root and at the free edge.
@@ -276,10 +278,12 @@ struct Handwear::Sculpt
         Net(Nx, Ny, false, [&](int I, int J) -> Knot {
             const Row &R = Rows[J];
             const bool Hem = I == 0 || I == Nx - 1;
-            const double U = FMath::Clamp((I - 1) / double(Nx - 3) * 2. - 1., -1., 1.), A = U * Rad(K.Half);
+            // Leave space for the rolled side to meet the two end folds.
+            const double U = FMath::Clamp((I - 1) / double(Nx - 3) * 2. - 1., -1.025, 1.025), A = U * Rad(K.Half);
             Vec From, Way;
             double Most = 1e9;
-            Core(R.T, A, From, Way, Most);
+            const double T = Hem && J == 0 ? .012 : Hem && J == Ny - 1 ? .984 : R.T;
+            Core(T, A, From, Way, Most);
             const double Crest = K.Ridge * Bell(A, 0., .20) + .55 * Bell(FMath::Abs(U), 1., .06);
             const double Lift = H * ((Hem ? -1.6 : R.Lift + (J > 3 && J < 12 ? Crest : .4 * Crest)) + K.Lift) +
                                 K.Dome * sin(R.T * UE_DOUBLE_PI) * FMath::Square(cos(A * 80. / K.Half));
