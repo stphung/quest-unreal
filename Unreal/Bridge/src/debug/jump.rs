@@ -138,6 +138,7 @@ enum Before {
     Deep,
     Region,
     Loom,
+    Ascension,
     Milestone,
     LastBoss,
     Launch,
@@ -191,6 +192,7 @@ pub(super) const CHAPTERS: &[Chapter] = &[
     group("The Expanse and the Deep",
     at("expanse", 11, Before::Deep, "The Expanse, before the Deep", "Beat the last boss here once to find the Deep.")),
     at("fault", 12, Before::Region, "Red Fault opens", "Layer 3 is waiting to be broken. The mission is on its way back."),
+    at("ascend", 12, Before::Ascension, "Ready for a first Ascension", "Enough prestige to press U in Zone 12."),
     at("mirror", 15, Before::Region, "Mirror Scar opens", "The mission that breaks layer 7 is on its way back."),
     at("mouth", 18, Before::Region, "Black Mouth opens", "The mission that breaks layer 12 is on its way back."),
     at("throne", 21, Before::Region, "Hollow Throne opens", "The mission that breaks layer 18 is on its way back."),
@@ -593,7 +595,14 @@ impl Session {
             mark.prestige = goal.prestige;
         }
         match chapter.before {
-            Before::Prestige => mark.zone = 1,
+            Before::Prestige => {
+                mark.zone = 1;
+                mark.prestige = 0;
+            }
+            Before::Ascension => {
+                mark.ascension = 0;
+                mark.prestige += quest::ascension::ascension_cost(1);
+            }
             Before::Haven => mark.rooms = 0,
             Before::Soulforge => mark.glass = 0,
             Before::StormCitadel | Before::LastBoss => mark.part = last_part,
@@ -609,8 +618,6 @@ impl Session {
         let name = self.state.character_name.clone();
         match chapter.before {
             Before::Prestige => {
-                self.state.prestige_rank = 0;
-                self.state.total_prestige_count = 0;
                 self.state.character_level = get_next_prestige_tier(0).required_level;
             }
             Before::Leviathan => {
@@ -648,7 +655,11 @@ impl Session {
                 self.state.zone_progression.defeat_boss(50, last_part);
                 self.state.vessel_signal_discovered = true;
             }
-            Before::Nothing | Before::Haven | Before::Soulforge | Before::Deep => (),
+            Before::Nothing
+            | Before::Haven
+            | Before::Soulforge
+            | Before::Deep
+            | Before::Ascension => (),
         }
         self.credit();
         self.settle();

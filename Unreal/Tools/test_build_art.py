@@ -60,7 +60,7 @@ class CacheTests(unittest.TestCase):
 
         def commandlet(root, log, *args):
             self.assertEqual(root, stage)
-            self.assertEqual(args, ("-run=pythonscript", "-script=" + str(stage / "Tools/import_generated.py")))
+            self.assertEqual(args, ("-run=pythonscript", "-script=" + (stage / "Tools/import_generated.py").as_posix()))
             (stage / "Tools/complete").write_text("ok")
 
         with patch.object(art, "editor", commandlet):
@@ -360,10 +360,8 @@ class SourceTests(unittest.TestCase):
     def test_maps_build_twice_from_cpp(self):
         with TemporaryDirectory() as temp:
             for source, image in art.PAINT.items():
-                exe = Path(temp) / Path(source).stem
                 output = Path(temp) / image
-                subprocess.run([art.COMPILER, "-std=c++17", "-O2", "-ffp-contract=off",
-                                art.TOOLS / source, "-o", exe], check=True)
+                exe = art.host.compile_cpp(art.TOOLS / source, Path(temp) / Path(source).stem, "-ffp-contract=off")
                 subprocess.run([exe, output], check=True)
                 first = output.read_bytes()
                 width, height, depth, origin = struct.unpack_from("<HHBB", first, 12)

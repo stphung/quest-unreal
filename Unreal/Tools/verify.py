@@ -30,15 +30,13 @@ import threading
 import time
 from typing import Callable, Optional
 
-import bridge
 import check_syntax
 from editor_log import has_presentation_error
+import host
 
 REPO = Path(__file__).resolve().parents[2]
 LOGS = REPO / "Unreal/Saved/Checks"
-ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9")).expanduser() / "Engine"
-BUILD = ENGINE / "Build/BatchFiles/Mac/Build.sh"
-BLENDER = Path(os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")).expanduser()
+BUILD, BLENDER = host.BUILD, host.BLENDER
 # Everything Git tracks that the editor compiles or loads as rules, except guides.
 ENGINE_INPUTS = ("Unreal/Source", "Unreal/Config", "Unreal/Quest.uproject", "Unreal/Bridge", "QuestCore")
 PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
@@ -63,17 +61,20 @@ def tool(script, *args):
     return (sys.executable, "-B", "Unreal/Tools/" + script, *args)
 
 
+BRIDGE_TARGET = "Unreal/Bridge/target"
+
+
 def cargo(verb, *args):
     # check_session.py and Unreal load the library from this exact folder,
     # even if Cargo has a global target directory.
     return ("cargo", verb, "--locked", "--manifest-path", "Unreal/Bridge/Cargo.toml",
-            "--target-dir", "Unreal/Bridge/target", *args)
+            "--target-dir", BRIDGE_TARGET, *args)
 
 
 def session(profile):
     # The prerequisite just built this library. A second Cargo call would wait
     # behind unrelated clippy and test builds holding the target directory lock.
-    return tool("check_session.py", "--library", str(bridge.CRATE / "target" / profile / bridge.LIBRARY))
+    return tool("check_session.py", "--library", str(REPO / BRIDGE_TARGET / profile / host.LIBRARY))
 
 
 # The only list of checks. To add one, add an entry here.
@@ -105,7 +106,7 @@ CHECKS = (
           (sys.executable, "-B", "-m", "unittest", "discover", "-s", "Unreal/Tools", "-p", "test_*.py"),
           "Art cache recovery, film staging and this checker behave as their tests describe.",
           "Run the failing test alone with python3 -B -m unittest from Unreal/Tools.",
-          needs=("compiler",), expect=r"Ran [1-9]\d* tests"),
+          needs=("compiler", "links"), expect=r"Ran [1-9]\d* tests"),
     Check("cloth", "fast", tool("check_cloth.py"),
           "A cloak sways with the grass, streams, settles, recovers from a jump and stays off its wearer.",
           "Run python3 -B Unreal/Tools/check_cloth.py and read the scene and the number that failed.",
@@ -113,7 +114,7 @@ CHECKS = (
     Check("tests", "core", cargo("test"),
           "Progression, combat, fishing, challenges, menus and saves follow Quest's rules.",
           "Run cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml NAME for one test.",
-          needs=("rust", "questcore"), expect=r"[1-9]\d* passed", heavy=True),
+          needs=("rust", "questcore", "links"), expect=r"[1-9]\d* passed", heavy=True),
     Check("format", "core", ("cargo", "fmt", "--check", "--manifest-path", "Unreal/Bridge/Cargo.toml"),
           "The bridge matches rustfmt.", "Run make fmt.", needs=("rust", "rustfmt")),
     Check("clippy", "core", cargo("clippy", "--all-targets", "--", "-D", "warnings"),
@@ -145,24 +146,23 @@ CHECKS = (
           "The full Act I playtest still builds in its private copy of the bridge.",
           "Fix the first compiler error, or the way Unreal/Tools/ascent.py redirects the clock.",
           needs=("rust", "questcore"), expect=r"builds with a private clock", heavy=True),
-    # The same call as play.sh. It needs no generated art.
+    # The same call as play.py. It needs no generated art.
     Check("compile", "engine",
-          (str(BUILD), "QuestEditor", "Mac", "Development", f"-Project={REPO / 'Unreal/Quest.uproject'}",
-           "-NoHotReloadFromIDE", "-WaitMutex"),
+          tuple(host.compile_editor(REPO / "Unreal/Quest.uproject")),
           "The C++ compiles and links as QuestEditor.",
           "Fix the first compiler error. Close the editor if the library is in use.",
           needs=("unreal", "questcore"), heavy=True, timeout=5400),
     # The Mac editor exits with 0 even when the session fails. Only its own
     # completion line, in the output of this run, counts.
-    Check("smoke", "engine", ("./Unreal/play.sh", "--check"),
+    Check("smoke", "engine", tool("play.py", "--check"),
           "The editor plays a disposable hero offscreen without a presentation error.",
-          "Read the reported log lines, then the screenshots in Unreal/Saved/Screenshots/MacEditor.",
+          f"Read the reported log lines, then the screenshots in Unreal/Saved/Screenshots/{host.EDITOR_FOLDER}.",
           needs=("unreal", "blender", "art"), after=("compile", "release"),
           expect=r"Quest live session reached .*", editor=True, heavy=True, timeout=1800),
     Check("replay", "engine", tool("contract.py", "replay"),
           "Unreal draws a real frame of every shape and state that the bridge tests render.",
           "Read the log it names. A LogJson warning names a field that C++ expected.",
-          needs=("rust", "unreal", "art"), after=("compile", "release"),
+          needs=("rust", "unreal", "art", "links"), after=("compile", "release"),
           expect=r"Unreal drew \d+ frames", heavy=True, timeout=1200),
 )
 
@@ -191,10 +191,11 @@ def child_environment(home):
     env = clean_environment()
     for name, folder in (("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")):
         env[name] = env.get(name) or str(Path.home() / folder)
-    env.update(HOME=str(home), QUEST_DIR=str(home / "Quest"), QUEST_CLI_DIR=str(home / "Terminal"),
+    env.update(**host.home(home), QUEST_DIR=str(home / "Quest"), QUEST_CLI_DIR=str(home / "Terminal"),
                CARGO_TERM_COLOR="never")
-    if os.name == "nt":
-        env["USERPROFILE"] = str(home)  # Path.home() on Windows ignores HOME.
+    # On Windows the editor leaves this program running in the temporary home, which then can't be removed.
+    # Unreal reads the first name on Windows and the second on a Mac.
+    env["UE-CmdLineArgs"] = env["UE_CmdLineArgs"] = "-notraceserver"
     return env
 
 
@@ -204,29 +205,6 @@ def git(*args, **env):
 
 
 # Tools
-
-def windows_tools():
-    """Set defaults for this run only. Git and Visual Studio keep these tools off PATH."""
-    os.environ["PYTHONUTF8"] = "1"
-    git_exe = shutil.which("git")
-    if git_exe:
-        # Prefer Git Bash to the Windows launcher for WSL.
-        folder = Path(git_exe).parent.parent / "bin"
-        if (folder / "bash.exe").is_file():
-            os.environ["PATH"] = str(folder) + os.pathsep + os.environ["PATH"]
-    if "CXX" in os.environ or shutil.which("c++"):
-        return
-    clang = shutil.which("clang++")
-    if not clang:
-        programs = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
-        locate = programs / "Microsoft Visual Studio/Installer/vswhere.exe"
-        if locate.is_file():
-            result = subprocess.run([locate, "-products", "*", "-find", r"VC\Tools\Llvm\x64\bin\clang++.exe",
-                                     "-utf8"], stdout=subprocess.PIPE, encoding="utf-8")
-            clang = next((p for p in result.stdout.splitlines() if Path(p).is_file()), None)
-    if clang:
-        os.environ["CXX"] = clang
-
 
 def answer(*command):
     """The first line a tool prints about itself, or None if it is missing or broken."""
@@ -240,6 +218,16 @@ def answer(*command):
 
 def file(path):
     return str(path) if path.is_file() else None
+
+
+def links():
+    """Windows lets only an administrator make symlinks, unless this is on. The tests aim them at saves."""
+    with TemporaryDirectory() as folder:
+        try:
+            (Path(folder) / "link").symlink_to(folder, target_is_directory=True)
+        except OSError:
+            return None
+    return "allowed"
 
 
 def rust():
@@ -264,14 +252,15 @@ def pinned():
 # What to look for, and what to do when it isn't there. Rust tools answer for
 # themselves because rustup leaves a launcher behind for every missing one.
 TOOLS: dict[str, tuple[Callable[[], Optional[str]], str]] = {
-    "git": (lambda: answer("git", "--version"), "Run xcode-select --install."),
+    "git": (lambda: answer("git", "--version"), host.install("Run xcode-select --install.", host.winget("Git.Git"))),
     "python": (lambda: sys.version.split()[0] if sys.version_info >= check_syntax.OLDEST else None,
                "Install Python 3.9 or newer."),
-    "compiler": (lambda: answer(os.environ.get("CXX", "c++"), "--version"),
-                 "Install Visual Studio's C++ Clang tools or set CXX to clang++." if os.name == "nt"
-                 else "Run xcode-select --install."),
-    "javascript": (lambda: (check_syntax.javascript() or [None])[0], "Use macOS, or install Node.js."),
+    "python3": (lambda: answer("python3", "--version"), "Run python -B Unreal/Tools/verify.py setup."),
+    "compiler": (lambda: answer(host.COMPILER, "--version"),
+                 host.install("Run xcode-select --install.", "Install Visual Studio 2022 as Unreal/BUILD.md describes.")),
+    "javascript": (lambda: (check_syntax.javascript() or [None])[0], host.install("Use macOS, or install Node.js.", host.winget("OpenJS.NodeJS.LTS"))),
     "questcore": (lambda: file(REPO / "QuestCore/src/lib.rs"), "Run make setup."),
+    "links": (links, "Turn on Developer Mode in Windows Settings, under System."),
     "rust": (rust, "Install rustup from https://rustup.rs, then run rustup toolchain install in this "
                    "folder. It reads rust-toolchain.toml."),
     "rustfmt": (lambda: answer("cargo", "fmt", "--version"), "Run rustup component add rustfmt in this folder."),
@@ -289,7 +278,7 @@ def find(name):
 
 
 def doctor():
-    core = {"git", "python"}.union(*(c.needs for c in CHECKS if c.tier != "engine"))
+    core = {"git", "python", "python3"}.union(*(c.needs for c in CHECKS if c.tier != "engine"))
     engine = set().union(*(c.needs for c in CHECKS if c.tier == "engine")) - core
     gaps = 0
     rows = [(name, find(name), TOOLS[name][1]) for name in TOOLS if name in core]
@@ -307,13 +296,31 @@ def doctor():
     return 1 if gaps else 0
 
 
+def keep_line_endings():
+    """The bridge hashes the rules, and Git for Windows rewrites line endings unless told not to."""
+    core = REPO / "QuestCore"
+    git("-C", str(core), "config", "core.autocrlf", "false")
+    if b"\r\n" in (core / "src/lib.rs").read_bytes() and not git("-C", str(core), "status", "--porcelain"):
+        git("-C", str(core), "rm", "-rq", "--cached", ".")
+        git("-C", str(core), "reset", "-q", "--hard")
+
+
+def add_python3():
+    """The hooks and guides say python3, a name that Python for Windows leaves out."""
+    python = Path(sys.base_prefix) / "python.exe"
+    if not answer("python3", "--version") and python.is_file() and not python.with_name("python3.exe").exists():
+        shutil.copyfile(python, python.with_name("python3.exe"))
+
+
 def setup():
     # Only fill an empty folder. A checkout that differs may hold unpublished work.
     if not (REPO / "QuestCore/.git").exists():
-        subprocess.run(["git", "submodule", "update", "--init", "QuestCore"], cwd=REPO,
-                       env=clean_environment(), check=True)
+        git("-c", "core.autocrlf=false", "submodule", "update", "--init", "QuestCore")
     elif not pinned():
         print("Left QuestCore alone because it is not at its pin.")
+    if host.WINDOWS:
+        keep_line_endings()
+        add_python3()
     previous = answer("git", "config", "core.hooksPath")
     if previous not in (None, ".githooks"):
         print(f"Replaced the hooks in {previous}. To restore them, run git config core.hooksPath {previous}")
@@ -330,18 +337,7 @@ slots = threading.Semaphore(4)
 
 
 def stop(process):
-    if os.name == "nt":
-        if process.poll() is None:
-            # Popen.kill() alone would leave Cargo, rustc or a test child running.
-            result = subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            if result.returncode and process.poll() is None:
-                process.kill()
-        return
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+    host.end(process.pid)
 
 
 def execute(check, log):
@@ -351,10 +347,9 @@ def execute(check, log):
         home = Path(folder)
         with log.open("w") as stream:
             # Its own group, so that a timeout also ends what the command started.
-            group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
-                     else {"start_new_session": True})
             process = subprocess.Popen(check.command, cwd=REPO, env=child_environment(home), stdout=stream,
-                                       stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **group)
+                                       stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                       **host.APART)
             running.add(process)
             if interrupted.is_set():
                 stop(process)
@@ -412,6 +407,13 @@ def run(check, earlier):
     return Result(check.name, PASS, detail, seconds)
 
 
+def finished(future):
+    """Its result. Windows hears Ctrl-C only between waits, so never wait for long."""
+    while not future.done():
+        wait([future], timeout=.5)
+    return future.result()
+
+
 def verify(label, checks, strict=False, as_json=False):
     """Run independent checks together, report them all in list order, and return the exit status."""
     start = time.monotonic()
@@ -423,11 +425,7 @@ def verify(label, checks, strict=False, as_json=False):
             for check in checks:
                 futures[check.name] = pool.submit(run, check, [futures[n] for n in check.after])
             for check in checks:
-                future = futures[check.name]
-                # Older Windows Python cannot interrupt an indefinite lock wait.
-                while os.name == "nt" and not future.done():
-                    wait([future], timeout=0.2)
-                result = future.result()
+                result = finished(futures[check.name])
                 results.append(result)
                 if not as_json:
                     show(check, result)
@@ -628,8 +626,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    if os.name == "nt":
-        windows_tools()
     # An agent's time limit sends this instead of Ctrl-C. End the children too.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:

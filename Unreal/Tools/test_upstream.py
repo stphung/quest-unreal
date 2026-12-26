@@ -1,6 +1,5 @@
 """Break a small copy of the seam in every way that upstream.py has to notice."""
 from contextlib import redirect_stdout
-from fnmatch import fnmatchcase
 import io
 import os
 from pathlib import Path
@@ -10,6 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import stand_in
 import upstream
 
 PANEL = "fn header() {}\nfn cost(rank: u32) -> u32 {\n    rank * 2\n}\n"
@@ -46,7 +46,8 @@ class SeamTest(unittest.TestCase):
     def setUpClass(cls):
         # Neither a hook's repository nor the player's Git settings may leak in.
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="Test",
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_COUNT="1",
+                   GIT_CONFIG_KEY_0="core.autocrlf", GIT_CONFIG_VALUE_0="input", GIT_AUTHOR_NAME="Test",
                    GIT_AUTHOR_EMAIL="test@example.com", GIT_COMMITTER_NAME="Test",
                    GIT_COMMITTER_EMAIL="test@example.com")
         for patch in (mock.patch.dict(os.environ, env, clear=True),
@@ -180,7 +181,7 @@ class CheckTests(SeamTest):
     def test_shallow_history_is_disclosed_and_not_a_failure(self):
         new = self.commit(self.core)
         shutil.move(self.core, self.root / "full")
-        full = (self.root / "full").as_uri()
+        full = f"file://{self.root / 'full'}"
         git(self.root, "clone", "--quiet", "--depth", "1", full, str(self.core))
         git(self.core, "fetch", "--quiet", "--depth", "1", full, self.pin)
         git(self.core, "checkout", "--quiet", self.pin)
@@ -202,7 +203,9 @@ class TrialTests(SeamTest):
     def test_a_revision_and_its_checkout_use_the_same_line_endings(self):
         path = "src/panel.rs"
         (self.core / path).write_bytes(PANEL.replace("\n", "\r\n").encode())
-        rev = self.commit(self.core)
+        # Override the input conversion in setUpClass to commit actual CRLF bytes.
+        with mock.patch.dict(os.environ, GIT_CONFIG_VALUE_0="false"):
+            rev = self.commit(self.core)
         self.assertEqual(upstream.revision(self.core, rev)(path), upstream.files(self.core)(path))
 
     def trial(self, adapt=(), rules=(), saves=(), unchecked=()):
@@ -266,20 +269,18 @@ class TrialTests(SeamTest):
 
     def run_build(self, failing):
         """Run the real build() with a cargo that only records how it was called."""
-        calls = []
-        run = subprocess.run
-
-        def record(command, **kwargs):
-            if command[0] != "cargo":
-                return run(command, **kwargs)
-            calls.append(" ".join(command[1:]))
-            return subprocess.CompletedProcess(command, int(fnmatchcase(calls[-1], failing)))
-
+        tools = self.root / "tools"
+        tools.mkdir()
+        calls = tools / "calls"
+        cargo = tools / "cargo"
+        stand_in.program(cargo, "import fnmatch, sys\ncall = ' '.join(sys.argv[1:])\n"
+                         f"print(call, file=open({str(calls)!r}, 'a'))\nsys.exit(fnmatch.fnmatch(call, {failing!r}))")
         (self.root / upstream.BRIDGE / "src").mkdir()
         for name in ("build.rs", "src/lib.rs", "rules.golden", "saves.golden"):
             (self.root / upstream.BRIDGE / name).write_text("same\n")
-        with mock.patch.object(subprocess, "run", record), redirect_stdout(io.StringIO()):
-            return (*upstream.build(self.root, self.core, "HEAD"), "\n".join(calls))
+        with mock.patch.dict(os.environ, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}"), \
+                redirect_stdout(io.StringIO()):
+            return (*upstream.build(self.root, self.core, "HEAD"), calls.read_text())
 
     def test_what_a_failed_build_leaves_open_is_said(self):
         adapt, decide, unchecked, calls = self.run_build("build*")

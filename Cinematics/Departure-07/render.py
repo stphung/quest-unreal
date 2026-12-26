@@ -19,6 +19,7 @@ TOOLS = UE / "Tools"
 sys.path.insert(0, str(TOOLS))
 import build_figures
 import build_art
+import host
 
 CACHE = HERE / "cache"
 ORIGINAL = HERE.parent / "Departure-06/source"
@@ -221,16 +222,11 @@ def main():
     args = parser.parse_args()
     if args.prepare and args.stage:
         parser.error("--stage requires a movie build")
-    # Only the Mac renderer takes a lock. The cache and staging checks run on Windows too.
-    if sys.platform == "win32":
-        parser.error("Rendering requires macOS with Unreal, Blender, Xcode and FFmpeg.")
-    import fcntl
-
     CACHE.mkdir(exist_ok=True)
     with (CACHE / "render.lock").open("a") as lock:
         try:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            host.lock(lock, wait=False)
+        except OSError:
             parser.error("A render is running in this folder.")
         build(args)
 

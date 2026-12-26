@@ -19,6 +19,9 @@ import signal
 import subprocess
 import sys
 import tempfile
+from zipfile import ZipFile
+
+import host  # Text is UTF-8 on Windows too.
 
 REPO = Path(__file__).resolve().parents[2]
 BRIDGE = "Unreal/Bridge"
@@ -376,9 +379,10 @@ def build(root, core, rev):
                 (work / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(root / name, work / name)
         (work / "QuestCore").mkdir()
-        archive = work / "quest.tar"
-        git(core, "archive", "--output", str(archive), rev)
-        subprocess.run(["tar", "-xf", str(archive), "-C", str(work / "QuestCore")], check=True)
+        archive = work / "quest.zip"
+        git(core, "-c", "core.autocrlf=false", "archive", "--output", str(archive), rev)
+        with ZipFile(archive) as rules:
+            rules.extractall(work / "QuestCore")
         bridge = work / BRIDGE
         # As in ascent.py, a setting of the player must not lead to a real save.
         env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}

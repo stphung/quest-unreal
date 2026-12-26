@@ -1,0 +1,232 @@
+//! The big moments of Act I, which Unreal shows as scenes.
+//!
+//! A moment is announced once, on the frame where Quest made it happen. Unreal
+//! remembers how far it has shown, so a scene may wait for a better time.
+//! Nothing here changes the game. Cinema.h lists the scenes by these names.
+use crate::Session;
+use quest::{
+    achievements::AchievementId, input::GameOverlay, loom::PatternMilestone, zones::FractureRegion,
+};
+use serde_json::{json, Value};
+
+macro_rules! moments {
+    ($($name:ident)*) => {
+        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        pub(crate) enum Moment { $($name),* }
+        /// In the order that a player meets them.
+        const ALL: &[Moment] = &[$(Moment::$name),*];
+        #[cfg(test)]
+        pub(crate) const NAMES: &[&str] = &[$(stringify!($name)),*];
+    };
+}
+moments! {
+    FirstPrestige Haven Leviathan Stormbreaker StormsEnd Deep RedFault MirrorScar BlackMouth
+    HollowThrone WailingReach Gateway FirstAscension ThreadWilds WovenFrontier Unraveling
+    GrandDesign FinalWeave LastBoss
+}
+
+fn region(r: FractureRegion) -> Moment {
+    match r {
+        FractureRegion::RedFault => Moment::RedFault,
+        FractureRegion::MirrorScar => Moment::MirrorScar,
+        FractureRegion::BlackMouth => Moment::BlackMouth,
+        FractureRegion::HollowThrone => Moment::HollowThrone,
+        FractureRegion::WailingReach => Moment::WailingReach,
+        FractureRegion::OriginWound => Moment::Gateway,
+    }
+}
+
+fn milestone(p: PatternMilestone) -> Moment {
+    match p {
+        PatternMilestone::ThreadWilds => Moment::ThreadWilds,
+        PatternMilestone::WovenFrontier => Moment::WovenFrontier,
+        PatternMilestone::TheUnraveling => Moment::Unraveling,
+        PatternMilestone::GrandDesign => Moment::GrandDesign,
+        PatternMilestone::FinalWeave => Moment::FinalWeave,
+    }
+}
+
+impl Moment {
+    /// The moment that a card of Quest tells of. Layer 30 has two cards.
+    fn on(card: &GameOverlay) -> Option<Self> {
+        Some(match card {
+            GameOverlay::HavenDiscovery => Self::Haven,
+            GameOverlay::DeepDiscovery => Self::Deep,
+            GameOverlay::LoomDiscovery => Self::Gateway,
+            GameOverlay::FractureRegionUnlock { region: r } => region(*r),
+            GameOverlay::PatternMilestoneUnlock { milestone: p } => milestone(*p),
+            _ => return None,
+        })
+    }
+
+    /// Has this account been through it? Then it can be watched again.
+    fn earned(self, s: &Session) -> bool {
+        let honor = |id| s.achievements.is_unlocked(id);
+        let layer = |r: FractureRegion| s.deep.persistent.deepest_layer_reached >= r.unlock_layer();
+        let woven =
+            |p: PatternMilestone| s.loom.persistent.completed_pattern_count() >= p.pattern_count();
+        match self {
+            Self::FirstPrestige => honor(AchievementId::FirstPrestige),
+            Self::Haven => s.haven.discovered,
+            Self::Leviathan => honor(AchievementId::StormLeviathan),
+            Self::Stormbreaker => honor(AchievementId::TheStormbreaker),
+            Self::StormsEnd => honor(AchievementId::StormsEnd),
+            Self::Deep => s.deep.persistent.discovered,
+            Self::RedFault => layer(FractureRegion::RedFault),
+            Self::MirrorScar => layer(FractureRegion::MirrorScar),
+            Self::BlackMouth => layer(FractureRegion::BlackMouth),
+            Self::HollowThrone => layer(FractureRegion::HollowThrone),
+            Self::WailingReach => layer(FractureRegion::WailingReach),
+            Self::Gateway => s.loom.persistent.discovered,
+            Self::FirstAscension => honor(AchievementId::AscensionI),
+            Self::ThreadWilds => woven(PatternMilestone::ThreadWilds),
+            Self::WovenFrontier => woven(PatternMilestone::WovenFrontier),
+            Self::Unraveling => woven(PatternMilestone::TheUnraveling),
+            Self::GrandDesign => woven(PatternMilestone::GrandDesign),
+            Self::FinalWeave => woven(PatternMilestone::FinalWeave),
+            Self::LastBoss => s.state.vessel_signal_discovered,
+        }
+    }
+
+    /// Without a card, the moment is known only by what it changed.
+    fn carded(self) -> bool {
+        !matches!(
+            self,
+            Self::FirstPrestige
+                | Self::Leviathan
+                | Self::Stormbreaker
+                | Self::StormsEnd
+                | Self::FirstAscension
+                | Self::LastBoss
+        )
+    }
+
+    /// The player pressed a key for it, perhaps in a menu, and is watching.
+    fn by_hand(self) -> bool {
+        matches!(
+            self,
+            Self::FirstPrestige | Self::Stormbreaker | Self::FirstAscension
+        )
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Watch {
+    /// The hero of the last frame, and what the account had reached by then.
+    before: Option<(String, Vec<Moment>)>,
+    told: Vec<(u32, Moment)>,
+    count: u32,
+}
+
+impl Watch {
+    /// The playtest tools changed the hero. That was no moment of the game,
+    /// and whatever comes next may be seen again.
+    #[cfg(any(test, feature = "playtest"))]
+    pub fn forget(&mut self) {
+        self.before = None;
+        self.told.clear();
+    }
+
+    fn tell(&mut self, moment: Moment) {
+        if !self.told.iter().any(|(_, known)| *known == moment) {
+            self.count += 1;
+            self.told.push((self.count, moment));
+        }
+    }
+}
+
+impl Session {
+    pub(crate) fn moments_view(&mut self) -> Value {
+        let earned: Vec<_> = ALL.iter().copied().filter(|m| m.earned(self)).collect();
+        let hero = &self.state.character_id;
+        match &self.moments.before {
+            Some((before, known)) if before == hero => {
+                let fresh: Vec<_> = earned
+                    .iter()
+                    .copied()
+                    .filter(|m| !m.carded() && !known.contains(m))
+                    .collect();
+                for moment in fresh {
+                    self.moments.tell(moment);
+                }
+            }
+            _ => self.moments.told.clear(),
+        }
+        let card = Moment::on(&self.ui.overlay);
+        if let Some(moment) = card {
+            self.moments.tell(moment);
+        }
+        let names = |all: &[Moment]| all.iter().map(|m| format!("{m:?}")).collect::<Vec<_>>();
+        let view = json!({
+            "card": card.map(|m| format!("{m:?}")).unwrap_or_default(),
+            "told": self.moments.told.iter()
+                .map(|(n, m)| json!([n, format!("{m:?}"), m.carded(), m.by_hand()]))
+                .collect::<Vec<_>>(),
+            "earned": names(&earned),
+        });
+        self.moments.before = Some((self.state.character_id.clone(), earned));
+        view
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(s: &mut Session) -> Value {
+        s.render(Vec::new());
+        let all: Value = serde_json::from_str(s.frame.to_str().unwrap()).unwrap();
+        all["moments"].clone()
+    }
+    fn told(view: &Value) -> Vec<&str> {
+        let rows = view["told"].as_array().unwrap();
+        rows.iter().map(|row| row[1].as_str().unwrap()).collect()
+    }
+
+    #[test]
+    fn a_moment_is_told_once_and_stays_earned() {
+        let mut s = Session::new();
+        assert_eq!(frame(&mut s)["earned"], json!([]));
+        s.achievements.unlock(AchievementId::FirstPrestige, None);
+        let now = frame(&mut s);
+        assert_eq!(now["told"], json!([[1, "FirstPrestige", false, true]]));
+        assert_eq!(now["earned"], json!(["FirstPrestige"]));
+        assert_eq!(frame(&mut s)["told"], now["told"]);
+    }
+
+    #[test]
+    fn layer_thirty_has_two_cards_and_one_moment() {
+        let mut s = Session::new();
+        frame(&mut s);
+        s.ui.overlay = GameOverlay::LoomDiscovery;
+        assert_eq!(frame(&mut s)["card"], "Gateway");
+        s.ui.overlay = GameOverlay::None;
+        assert_eq!(frame(&mut s)["card"], "");
+        s.ui.overlay = GameOverlay::FractureRegionUnlock {
+            region: FractureRegion::OriginWound,
+        };
+        let now = frame(&mut s);
+        assert_eq!(now["card"], "Gateway");
+        assert_eq!(told(&now), ["Gateway"]);
+    }
+
+    #[test]
+    fn an_account_that_arrives_with_its_past_is_told_nothing() {
+        let mut s = Session::new();
+        frame(&mut s);
+        s.state.character_id = "somebody else".into();
+        s.achievements.unlock(AchievementId::StormLeviathan, None);
+        let now = frame(&mut s);
+        assert!(told(&now).is_empty());
+        assert_eq!(now["earned"], json!(["Leviathan"]));
+    }
+
+    #[test]
+    fn a_change_by_the_playtest_tools_is_no_moment() {
+        let mut s = Session::new();
+        frame(&mut s);
+        s.achievements.unlock(AchievementId::AscensionI, None);
+        s.moments.forget();
+        assert!(told(&frame(&mut s)).is_empty());
+    }
+}

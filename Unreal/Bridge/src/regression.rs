@@ -64,6 +64,16 @@ fn combat_reports_ordered_strikes_reflection_healing_and_block_once() {
     assert_eq!(preview(&mut run)["blocked"], "");
 }
 
+/// Gear can reflect more than it takes, so late blows pass 32 bits. Without this
+/// the contract calls them small, and a random fight fails about 1 run in 75.
+#[test]
+fn late_reflected_damage_needs_more_than_32_bits() {
+    let mut run = Session::new();
+    let damage = i32::MAX as u64 + 1;
+    run.render(vec![TickEvent::DamageReflected { damage }]);
+    assert_eq!(frame(&run)["reflected"], damage);
+}
+
 #[test]
 fn map_preserves_backtracking_and_hides_unexplored_contents() {
     let mut run = Session::new();

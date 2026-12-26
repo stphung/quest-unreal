@@ -10,12 +10,12 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 from typing import NamedTuple
+
+import host
 
 ROOT = Path(__file__).resolve().parents[1]
 CRATE = ROOT / "Bridge"
-LIBRARY = {"darwin": "libquest_bridge.dylib", "win32": "quest_bridge.dll"}.get(sys.platform, "libquest_bridge.so")
 # Exported by Bridge/src/debug.rs, so it is in every library that has the playtest tools.
 PLAYTEST_MARK = "quest_playtest_tools"
 EXPORT = re.compile(r'pub (?:unsafe )?extern "C" fn (quest_\w+)\((.*?)\)(?: -> ([^{]+?))? \{', re.S)
@@ -71,7 +71,7 @@ def build(release=False, viewport=False, playtest=False):
     command += ["--release"] if release else []
     command += ["--features", "viewport-tests"] if viewport else ["--features", "playtest"] if playtest else []
     subprocess.run(command, env=cargo_environment(), check=True)
-    return target / ("release" if release else "debug") / LIBRARY
+    return target / ("release" if release else "debug") / host.LIBRARY
 
 
 def load(release=False, path=None):

@@ -211,6 +211,9 @@ void AMeadowHUD::BeginPlay()
     Settings.AmbientOcclusionRadius = 68.f;
     Settings.bOverride_BloomIntensity = true;
     Settings.BloomIntensity = .161;
+    // How much of its own colour a surface passes on.
+    Settings.bOverride_LumenDiffuseColorBoost = true;
+    Settings.LumenDiffuseColorBoost = 2;
     PlayerOwner->bAutoManageActiveCameraTarget = false;
     PlayerOwner->SetViewTarget(Camera);
 
@@ -559,14 +562,16 @@ void AMeadowHUD::Dress()
 // The pole stays on its fork. It may be picked up only after planting.
 void AMeadowHUD::WalkRig()
 {
+    const bool Acting = Staged.IsSet();
     const FVector Pivot(0, -131, -3);
-    const FVector Travelled = InAisle() ? AislePosition() - Pivot : WalkPath.Offset(Travel);
+    const FVector Travelled = Acting ? Staged->Feet - Pivot : InAisle() ? AislePosition() - Pivot : WalkPath.Offset(Travel);
     // Open the silhouette toward the player while choosing an adventurer.
     // The transition back to the road is covered by the roster fade.
     const double Heading = AtRoster ? 26. : WalkPath.Angle(Travel);
-    const auto Facing = InAisle() ? FQuat::Identity : FRotator(0, Heading, 0).Quaternion();
-    FootShade->SetWorldLocation(Travelled + FVector(0, 0, -2.3));
-    if (Travel >= 1 && !AtRoster)
+    const auto Facing = Acting ? FRotator(0, Staged->Heading - 90., 0).Quaternion() : InAisle() ? FQuat::Identity : FRotator(0, Heading, 0).Quaternion();
+    FootShade->SetWorldLocationAndRotation(Acting ? Staged->Feet + Facing.RotateVector(FVector(0, 0, -2.3) - Pivot) : Travelled + FVector(0, 0, -2.3),
+                                           Acting ? Facing : FQuat::Identity);
+    if (Travel >= 1 && !AtRoster && !Acting)
         return;
     auto Place = [&](USceneComponent *Part) {
         const auto Local = Part->GetComponentTransform();
@@ -604,7 +609,8 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
         const double T = FMath::Fmod(Phase / (2 * UE_DOUBLE_PI) + (Lead ? 0. : .5), 1.);
         const double SwingT = FMath::Max(0., 2 * T - 1);
         const double Arc = sin(UE_DOUBLE_PI * SwingT);
-        const double FootPhase = T < .5 ? 1 - 4 * T : -1 + 2 * FMath::SmoothStep(0., 1., SwingT);
+        const double Drawn = Staged.IsSet() ? 1. - .62 * Staged->Gather : 1.;
+        const double FootPhase = Drawn * (T < .5 ? 1 - 4 * T : -1 + 2 * FMath::SmoothStep(0., 1., SwingT));
         double TurningLift;
         const FQuat PivotTurn = FRotator(0, WalkPath.FootYaw(Travel, Lead, TurningLift), 0).Quaternion();
         const double StepPhase = Action.Step / (Lead ? 6. : 12.);
@@ -710,7 +716,7 @@ void AMeadowHUD::Pose()
     // roster. The perspective change happens entirely in presentation time.
     const auto Page = Run.Object(TEXT("panel"));
     const Trials::View *Story = nullptr;
-    const bool Dialogue = Page && Page->TryGetObjectField(TEXT("decision"),Story);
+    const bool Dialogue = Page && Page->TryGetObjectField(TEXT("decision"),Story) && !Film;
     const bool Select = Page && Page->HasField(TEXT("lobby"));
     const float Goal = (Dialogue || Select || (Sheet && !Page)) ? 1.f : 0.f;
     if (Goal != FocusGoal)
@@ -739,9 +745,18 @@ void AMeadowHUD::Pose()
         Dress();
     SetLocation(FishingNow.IsValid(), Dungeon.IsValid());
     FollowRoad();
+    ShootFilm();
+    // In a scene the hero stands apart from the road, with no blow, walk or
+    // catch of the running game in the pose. All of that goes on afterwards.
+    const bool Acting = Staged.IsSet();
+    TGuardValue<float> NoTravel(Travel, Acting ? 1.f : Travel), NoBlow(HitTime, Acting ? 100.f : HitTime),
+        NoWound(HurtTime, Acting ? 100.f : HurtTime), NoCoffer(InspectCoffer, Acting ? 0.f : InspectCoffer);
+    TGuardValue<bool> Arrived(OnLocation, Acting || OnLocation), Awake(AtRoster, !Acting && AtRoster), Calm(Retreat, !Acting && Retreat);
+    TGuardValue<double> NoAisle(AisleStart, Acting ? -1. : AisleStart);
+    TGuardValue<FIntVector> Here(LastScene, Acting ? FIntVector(1, 1, 0) : LastScene), There(FromScene, Acting ? FIntVector(1, 1, 0) : FromScene);
     if ((Packing && OnLocation) || (FishingNow && OnLocation && !Appearance->Helmet.Worn() && !Appearance->HoodDown))
         Dress();
-    const auto Fish = OnLocation ? FishingNow : nullptr;
+    const auto Fish = OnLocation && !Acting ? FishingNow : nullptr;
     const bool Boss =
         Run.Flag(TEXT("boss")) || (Dungeon && Dungeon->GetStringField(TEXT("room")) == TEXT("Boss"));
     const FString Name = Fish || !OnLocation || WaitingRoom ? FString() : Run.Text(TEXT("enemy"));
@@ -865,7 +880,7 @@ void AMeadowHUD::Pose()
         K.Free.Y += 14. * InspectCoffer;
     }
 
-    if (AtRoster)
+    if (AtRoster || Acting)
     {
         // A relaxed grip and a slow transfer of weight on the planted feet.
         // Keep the back hand on a two-handed weapon. The same arm solver
@@ -1003,7 +1018,7 @@ void AMeadowHUD::Pose()
                          (1 - Bind);
     const float Idle = sin(Clock * 2.6);
     const double Progress = Rowan::Road(WalkPath.Progress(Travel));
-    const double Walk = WalkPath.Weight(Travel);
+    const double Walk = Acting ? Staged->Walk : WalkPath.Weight(Travel);
     const double TurnPhase = WalkPath.Turn(Travel);
     const double PivotWeight = FMath::Sin(UE_DOUBLE_PI * TurnPhase);
     // The losing blow folds the shoulders over the ribs before the feet
@@ -1020,11 +1035,13 @@ void AMeadowHUD::Pose()
                                 : 0.;
     // Keep both arms in travelling posture from the pivot until the
     // last heel strike. Never re-grip the sword between those beats.
-    const double Carrying = WalkPath.Pivot() && !OnLocation
+    const double Carrying = Acting ? 1. : WalkPath.Pivot() && !OnLocation
                                 ? Motion(Travel, WalkPath.Start - .22, WalkPath.Start)
                                 : Walk;
-    const double Cycle = (InAisle() ? AisleSteps : Progress * WalkPath.Strides) * 2 * UE_DOUBLE_PI;
-    const double Step = cos(Cycle - .16);
+    const double Cycle = (Acting ? Staged->Steps : InAisle() ? AisleSteps : Progress * WalkPath.Strides) * 2 * UE_DOUBLE_PI;
+    // Arms that hang still do not stay out where the last step left them.
+    const double Swinging = Acting ? Walk : 1.;
+    const double Step = Swinging * cos(Cycle - .16);
     const double BounceZ = 2.6 * cos(2 * Cycle - .47);
     const bool AtPier = LastScene.Z == 1 && OnLocation;
     const bool Leaving = FromScene.Z == 1 && !OnLocation;
@@ -1046,7 +1063,7 @@ void AMeadowHUD::Pose()
     const double ReturnLine = LandingNow ? 0. : 1. - Motion(Travel, 0., .10);
     const FString Phase = Fish ? Fish->GetStringField(TEXT("phase")) : FString();
     const bool Reel = Phase == TEXT("Reeling"), Cast = Phase == TEXT("Casting");
-    if (Phase != PolePhase)
+    if (Phase != PolePhase && !Acting)
     {
         // The countdown is read once, on each real change of phase. One cast
         // per Rust cast, even when the garden or gear shortens the action.
@@ -1099,7 +1116,7 @@ void AMeadowHUD::Pose()
     // Keep the eyes on the target as the chest turns through the cut.
     // The loaded side of the ribcage counter-rotates against the leading leg.
     const double Tilt = 16 * Share + 6 * Single + 20 * Stooping + FMath::Lerp(FMath::Lerp(K.Lean + Action.Lean, 3.2, Walk), 2.8 - Lift * .54 + Follow * 4, Grip) +
-                        .65 * Idle - 7 * Flinch + 12. * Wound + 4. * Stagger;
+                        .65 * Idle - 7 * Flinch + 12. * Wound + 4. * Stagger + (Acting ? Staged->Lean : 0.);
     const double Twist = -16 * Stooping + 19 * TurnLead * (1 - Share) - 9 * Single + 9 * Glance + FMath::Lerp(
         FMath::Lerp(K.Twist + 6 * Action.Coil - 10 * Action.Drive, 7. - 10 * Step, Walk), 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip);
     const double ActionWeight = (1 - Walk) * (1 - Grip);
@@ -1132,8 +1149,8 @@ void AMeadowHUD::Pose()
     const double FollowFoe = Beast ? Motion(SpawnTime, .13, .82) * (1 - Walk) : 0.;
     const double Nod = 18 * Inspect + 17. * Stooping + 12. * InspectCoffer +
                        FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
-                       WatchRoad * (2.8 + 2.1 * cos(Clock * 1.51));
-    const double Survey = AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : 0.;
+                       WatchRoad * (2.8 + 2.1 * cos(Clock * 1.51)) + (Acting ? Staged->Nod : 0.);
+    const double Survey = Acting ? Staged->Look - 7. : AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : 0.;
     const auto Look = FRotator(-.32 * ActionWeight * Action.Bank, Survey + FMath::Lerp(15., 7., Grip) + .20 * (Twist - 15) + 29 * TurnLead + 48 * Glance +
                                    WatchRoad * 5.7 * sin(.97 * Clock),
                                1 + .35 * Tilt + ActionWeight * (.28 * Action.Hinge + Action.Head) + Grip * (13. + Breath - 4. * Wind - 3. * Tension) + 1.3 * Idle - 5 * Flinch + Nod + 11 * Wound - 10 * Glance)
@@ -1172,14 +1189,15 @@ void AMeadowHUD::Pose()
     // Carry steel low and let the free arm swing from the shoulder.
     // A long weapon hangs from the back strap, clear of both hands on
     // the rod. Short weapons can stay on the belt.
-    const double Holster = LastScene.Z == 1   ? Motion(Travel, .046, WalkPath.Cut)
+    const double Holster = Acting             ? Staged->Stow
+                           : LastScene.Z == 1 ? Motion(Travel, .046, WalkPath.Cut)
                            : FromScene.Z == 1 ? 1 - Motion(Travel, WalkPath.Cut, .988)
                                               : 0;
     // The upper arm travels opposite the lead leg. Let the forearm trail
     // through the bottom of the arc, folding a little on the return.
-    const double Pendulum = cos(Cycle - .28);
-    const double ArmPhase = cos(Cycle - .44);
-    const double Lag = sin(Cycle - .31);
+    const double Pendulum = Swinging * cos(Cycle - .28);
+    const double ArmPhase = Swinging * cos(Cycle - .44);
+    const double Lag = Swinging * sin(Cycle - .31);
     const FVector Loose(-42 - 4 * Lag, 11 + 34 * ArmPhase, 97 + 8 * ArmPhase * ArmPhase + 5 * ArmPhase);
     const FVector Carry(-43 - 3 * Lag, 31 + (Heavy ? 8 : 15) * ArmPhase, 107 + 3 * ArmPhase + 4 * ArmPhase * ArmPhase);
     const bool OnBack = Spear || Heavy;
@@ -1333,6 +1351,15 @@ void AMeadowHUD::Pose()
                          .Quaternion();
     if (Poised)
         LeftWrist = FRotator(-30, 70, -80).Quaternion();
+    if (Acting && Staged->Reach > 0.)
+    {
+        // A palm laid on something in the scene, in the hero's own space.
+        const FQuat Home = FRotator(0, Staged->Heading - 90., 0).Quaternion();
+        const FVector Palm = FVector(0, -131, -3) + Home.UnrotateVector(Staged->Palm - Staged->Feet);
+        const FVector Over = FMath::Lerp(Free, Palm, Staged->Reach) + FVector(0, 0, 9. * sin(UE_DOUBLE_PI * Staged->Reach));
+        Free = Over;
+        LeftWrist = FQuat::Slerp(LeftWrist, Staged->Wrist.Quaternion(), Staged->Reach);
+    }
     LeftWrist = FQuat::Slerp(LeftWrist, SupportWrist, Support);
     LeftWrist = FQuat::Slerp(LeftWrist, RodRotation, Grip);
     LeftWrist = FQuat::Slerp(LeftWrist, FRotator(0, 90, 90).Quaternion(), Share);
@@ -1911,6 +1938,11 @@ void AMeadowHUD::Tick(float Dt)
             return;
         }
     }
+#if QUEST_DEBUG_MENU
+    // Saving a picture takes longer than the time between two of them.
+    if (Film && Cinema::Direction().Rate > 0)
+        Dt = 1.f / Cinema::Direction().Rate;
+#endif
     Clock += Dt;
     HitTime += Dt * SwingRate;
     HurtTime += Dt;
@@ -1947,6 +1979,7 @@ void AMeadowHUD::Tick(float Dt)
             return;
         }
     }
+    TickFilm(Dt);
     TArray<FString> Pending;
     // Consume controls during the film, keeping the same simulation clock.
     if (DeparturePlayer)
@@ -1997,6 +2030,8 @@ void AMeadowHUD::Tick(float Dt)
             Viewport->Discard();
             break;
         }
+        if (TakeReel(KeyName))
+            continue;
         if (KeyName == TEXT("F2") && !Panel)
         {
             HiddenUI = !HiddenUI;
@@ -2119,6 +2154,10 @@ void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
 #endif
     PreviewDeparture = false;
     CloseDeparture();
+    if (Film)
+        StrikeFilm();
+    if (FilmCamera)
+        FilmCamera->Destroy();
     Run.Close();
     if (FlightCamera)
         FlightCamera->Destroy();

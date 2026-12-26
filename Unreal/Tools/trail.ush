@@ -1,0 +1,8 @@
+// A line that light runs along. Coord.x is the distance in meters from where
+// the whole line begins and Coord.y runs from edge to edge. Reach is how far
+// the light has come and Power is how brightly it stays lit behind that.
+float side = saturate(1. - Coord.y * Coord.y);
+float passed = smoothstep(0., .55, Reach - Coord.x);
+float head = exp(-abs(Reach - .3 - Coord.x) * 1.7) * passed;
+float pulse = .8 + .2 * sin(Seconds * 2.3 - Coord.x * 1.9);
+return Pigment.rgb * Gain.x * side * side * (Power * pulse * passed + 2.7 * head * saturate(Power * 4.));

@@ -1,0 +1,37 @@
+// The parts of a building that never keep still. A part names its kind and how
+// far each point may go, in the cm of its own mesh. See Mesh::Stir. The answer
+// is in the same directions, so a part moves alike at every size and heading.
+float code = -LocalZ.y;
+if (code < 100.) return float3(0., 0., 0.);
+float kind = floor(code * .01);
+float reach = (code - kind * 100.) * .25;
+float3 p = float3(LocalXY, LocalZ.x);
+float t = Seconds;
+if (kind < 1.5)
+{
+    // A flag streams from its pole, with a new gust now and then.
+    float phase = .66 * reach - 5.4 * t + .09 * p.z + .21 * p.x;
+    float gust = .72 + .28 * sin(.61 * t + .13 * p.x);
+    return reach * gust * float3(.3 * sin(phase) + .1 * sin(1.8 * phase + .9 * t), .05 * sin(phase * .5), .09 * sin(phase * .6 - 1.1 * t));
+}
+if (kind < 2.5)
+    // A hanging cloth lifts off the wall and falls back.
+    return reach * float3(-.42 - .42 * sin(1.7 * t + .16 * p.z + .3 * p.y), .12 * sin(1.2 * t + .1 * p.z), 0.);
+if (kind < 3.5)
+{
+    // Tongues of fire. The bends run upward.
+    float up = .5 * p.z - 8.6 * t;
+    return reach * float3(.5 * sin(up + .3 * p.y) + .2 * sin(1.9 * up + p.x), .6 * sin(up * 1.13 + .3 * p.x + 2.) + .2 * sin(2.1 * up + p.y),
+                          .75 * sin(9.3 * t + .9 * p.x + .7 * p.y) + .45 * sin(16.1 * t + 1.3 * p.y));
+}
+if (kind < 4.5)
+    // Leaves, a branch at a time.
+    return reach * float3(sin(1.3 * t + .07 * p.y + .05 * p.z), .8 * sin(1.7 * t + .08 * p.x + 1.), .5 * sin(2.3 * t + .19 * p.x + .16 * p.y));
+if (kind < 5.5)
+    // Whatever hangs from a rope or a hook.
+    return reach * float3(.8 * sin(1.45 * t), sin(1.13 * t + 1.), 0.);
+if (kind < 6.5)
+    return float3(0., 0., 0.);
+// Lightning finds another way every moment.
+float3 cell = floor(p * .21) + floor(t * 14.);
+return reach * (frac(sin(float3(dot(cell, float3(12.9, 78.2, 37.7)), dot(cell, float3(39.3, 11.1, 83.1)), dot(cell, float3(73.1, 52.2, 9.1)))) * 43758.5) - .5) * 2.;

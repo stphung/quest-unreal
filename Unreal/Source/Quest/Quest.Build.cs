@@ -18,6 +18,7 @@ public class Quest : ModuleRules
             Steam();
         }
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+        ForceIncludeFiles.Add(Path.Combine(ModuleDirectory, "Compiler.h"));
         PublicDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "InputCore", "Json", "RenderCore", "SlateCore", "ProceduralMeshComponent"
         });

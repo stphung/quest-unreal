@@ -12,6 +12,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | VSync, brightness, frame counter | Yes | Standard on PC. |
 | Quality presets | Performance, Smooth, Native and Custom | Smooth was already the tested default. Changing a detail selects Custom. |
 | Resolution scale, anti-aliasing, lighting, shadows, reflections, depth of field, sharpening | Yes | These have a visible effect or cost here. See Unreal’s [scalability reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference-for-unreal-engine) and [TSR guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine). |
+| Bounced light | Real in every 3D scene, except on Performance | Rays carry light and color off everything around the hero, on screen or not. A computer without ray tracing keeps lights placed by hand. Measured at 70 to 90 fps on an M4 Pro at the default Smooth. |
 | Separate volumes | Main, music, effects, films, and mute in the background | [Xbox guideline 105](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/105). Only the film has sound today. Music and effects wait for [issue #13](https://github.com/stphung/quest-unreal/issues/13). |
 | Key remapping | Every shortcut, by swapping two keys | [Xbox guideline 107](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107). A swap can’t leave an action without a key. |
 | Text size | Standard or large for the small text | [Xbox guideline 101](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/101) and the [Steam Deck requirements](https://partner.steamgames.com/doc/steamhardware/compat?l=english). |
@@ -23,7 +24,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 ## Left out on purpose
 
 - **Field of view, camera shake and mouse sensitivity.** The camera is fixed and the pointer is the system’s own.
-- **Textures, foliage, view distance, ray tracing and frame generation.** The scenes are small, or the choice would do nothing on this Mac.
+- **Textures, foliage, view distance and frame generation.** The scenes are small, or the choice would do nothing on this Mac.
 - **Color filters.** No screen should rely on color alone. A filter would hide that problem.
 - **Subtitles and languages.** The film has no speech, and Quest has only English text.
 - **Difficulty and game speed.** Those are Quest’s rules.
@@ -41,4 +42,4 @@ The code already has controller buttons, prompts and settings. They are untested
 
 ## Where settings are kept
 
-An ordinary game writes `[Quest.Preferences]` to `Unreal/Saved/Config/MacEditor/GameUserSettings.ini`. The file belongs to this computer. It holds nothing about a hero, and Quest’s accounts and imports never see it. Checks, captures and live tests ignore it and use the defaults. `--smooth` and `--native` replace the quality for one launch.
+An ordinary game writes `[Quest.Preferences]` to `Unreal/Saved/Config/MacEditor/GameUserSettings.ini`, or `WindowsEditor` on a PC. The file belongs to this computer. It holds nothing about a hero, and Quest’s accounts and imports never see it. Checks, captures and live tests ignore it and use the defaults. `--smooth` and `--native` replace the quality for one launch.

@@ -12,12 +12,12 @@ from unittest.mock import patch
 
 import bridge
 from editor_log import has_presentation_error
+import host
 import viewport_movie
 
 ROOT = Path(__file__).resolve().parents[1]
 SAVED = ROOT / "Saved"
-ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
-EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+EDITOR = host.EDITOR
 DECK = SAVED / "Playtests"
 
 
@@ -75,7 +75,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
         raise ValueError("Use --departure-file with a Departure test")
     # The import picker displays the folder path. In a public recording
     # keep the real user name and checkout path out of the picture.
-    source = (TemporaryDirectory(prefix="quest-import-", dir="/private/tmp")
+    source = (TemporaryDirectory(prefix="quest-import-", dir=host.PLAIN)
               if importing and (film or publish) else nullcontext())
     with TemporaryDirectory(prefix="probe-", dir=DECK) as folder, source as sample:
         skipped = {"Faded.json", "Split.json", "Torn.json"} if mode == "MixedImport" else set()
@@ -130,11 +130,11 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
             options = ["-ExecCmds=" + ",".join(commands)] if commands else []
             if mode == "Mouse":
                 # A settings file of its own, so that the restart can read it.
-                options = [f"-GameUserSettingsINI={folder}/Settings.ini"]
+                options = [f"-GameUserSettingsINI={Path(folder).as_posix()}/Settings.ini"]
             if scenario == "DepartureMissing":
-                options.append(f"-QuestDepartureFile={folder}/missing.mp4")
+                options.append(f"-QuestDepartureFile={Path(folder).as_posix()}/missing.mp4")
             elif departure_file:
-                options.append(f"-QuestDepartureFile={departure_file.resolve()}")
+                options.append(f"-QuestDepartureFile={departure_file.resolve().as_posix()}")
             if preview:
                 options.append("-QuestDeparture")
             elif scenario not in ("Departure", "DepartureMouse"):

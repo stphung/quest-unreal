@@ -6,13 +6,13 @@ walking, turning, strikes, pauses and jumps. Also holds its wind against the
 breeze that bends the grass, so that both feel the same gust.
 """
 import math
-import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+
+import host
 
 HERE = Path(__file__).resolve().parent
 
@@ -29,11 +29,8 @@ def grass(source, x, y, z, seconds):
 
 
 def main():
-    compiler = shutil.which(os.environ.get("CXX", "c++")) or sys.exit("No C++ compiler. Set CXX or install c++.")
     with TemporaryDirectory(prefix="quest-cloth-") as folder:
-        study = Path(folder) / "cloth_study"
-        subprocess.run([compiler, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
-                        str(HERE / "cloth_study.cpp"), "-o", str(study)], check=True)
+        study = host.compile_cpp(HERE / "cloth_study.cpp", Path(folder) / "cloth_study", "-Wall", "-Wextra", "-Werror")
         source = (HERE / "breeze.ush").read_text()
         for place in ((0, 0, 100, 0), (35, -131, 90, 12.5), (-240, 410, 20, 87.25), (900, -60, 150, 301.75)):
             cloak = float(subprocess.run([str(study), *map(str, place)], check=True, capture_output=True, text=True).stdout)

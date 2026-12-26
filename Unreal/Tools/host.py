@@ -1,0 +1,208 @@
+"""Everything that differs between a Mac and a Windows PC. Every other tool asks here.
+
+Import this instead of naming a platform, a program's folder or a Unix-only call.
+test_host.py fails when another tool does either.
+"""
+from __future__ import annotations
+
+import ctypes
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+WINDOWS = os.name == "nt"
+MAC = sys.platform == "darwin"
+
+if WINDOWS and not sys.flags.utf8_mode:
+    # Windows reads and prints text in a regional encoding, which these files are not in.
+    # Python can change that only as it starts, so start it again.
+    os.environ["PYTHONUTF8"] = "1"
+    if Path(sys.argv[0]).suffix == ".py" or "unittest" in sys.orig_argv:
+        sys.exit(subprocess.run([sys.executable, *sys.orig_argv[1:]]).returncode)
+
+
+def setting(name, usual):
+    return Path(os.environ.get(name) or usual).expanduser()
+
+
+def visual_studio():
+    """The newest Visual Studio 2022. Unreal 5.9 rejects some compilers in later ones."""
+    where = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    if where.is_file():
+        found = subprocess.run([where, "-products", "*", "-version", "[17,18)", "-latest", "-property", "installationPath"],
+                               text=True, stdout=subprocess.PIPE).stdout.strip()
+        if found:
+            return Path(found)
+    return Path(os.environ["ProgramFiles"]) / "Microsoft Visual Studio/2022/Community"
+
+
+if WINDOWS:
+    PLATFORM, STAGED = "Win64", "Windows"
+    PROGRAMS = Path(os.environ["ProgramFiles"])
+    UNREAL = setting("UE_ROOT", PROGRAMS / "Epic Games/UE_5.9")
+    ENGINE = UNREAL / "Engine"
+    # The same editor as UnrealEditor.exe, but it prints its log and returns its result.
+    EDITOR = ENGINE / "Binaries/Win64/UnrealEditor-Cmd.exe"
+    BUILD = ENGINE / "Build/BatchFiles/Build.bat"
+    PACKAGER = ENGINE / "Build/BatchFiles/RunUAT.bat"
+    BLENDER = setting("BLENDER", PROGRAMS / "Blender Foundation/Blender 5.3/blender.exe")
+    # Clang takes the same options here as on a Mac. It comes with Visual Studio.
+    COMPILER = os.environ.get("CXX") or str(visual_studio() / "VC/Tools/Llvm/x64/bin/clang++.exe")
+    LIBRARY = "quest_bridge.dll"
+    # A folder for recordings that show their path, without the user's name in it.
+    PLAIN = os.environ.get("PUBLIC") or "C:/Users/Public"
+    CACHES = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
+    # Windows has its own bash.exe, which opens Linux.
+    BASH = str(next((folder / "bin/bash.exe" for folder in Path(shutil.which("git") or "git").parents
+                     if (folder / "bin/bash.exe").is_file()), PROGRAMS / "Git/bin/bash.exe"))
+else:
+    PLATFORM, STAGED = "Mac", "Mac"
+    UNREAL = setting("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9")
+    ENGINE = UNREAL / "Engine"
+    EDITOR = ENGINE / "Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+    BUILD = ENGINE / "Build/BatchFiles/Mac/Build.sh"
+    PACKAGER = ENGINE / "Build/BatchFiles/RunUAT.sh"
+    BLENDER = setting("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
+    COMPILER = os.environ.get("CXX") or "c++"
+    LIBRARY = "libquest_bridge.dylib" if MAC else "libquest_bridge.so"
+    PLAIN = "/private/tmp" if MAC else "/tmp"
+    CACHES = Path("~/Library/Caches").expanduser()
+    BASH = "/bin/bash"
+
+# Unreal keeps the editor's screenshots and settings in a folder with this name.
+EDITOR_FOLDER = STAGED + "Editor"
+
+
+def install(mac, windows):
+    """The way to install something here, for messages."""
+    return windows if WINDOWS else mac
+
+
+def winget(package):
+    return f"Run winget install --exact --id {package}, then open a new terminal."
+
+
+def compile_editor(project):
+    """The command that compiles the game for the editor."""
+    return [str(BUILD), "QuestEditor", PLATFORM, "Development", f"-Project={project}", "-NoHotReloadFromIDE", "-WaitMutex"]
+
+
+def program(path):
+    """The name that a compiled program needs."""
+    return Path(path).with_suffix(".exe") if WINDOWS else Path(path)
+
+
+def compile_cpp(source, output, *options):
+    """Compile one C++ file into a program and return where it is."""
+    output = program(output)
+    # Windows would have fopen replaced with a function of its own.
+    options = [*options, "-D_CRT_SECURE_NO_WARNINGS"] if WINDOWS else options
+    subprocess.run([COMPILER, "-std=c++17", "-O2", *options, str(source), "-o", str(output)], check=True)
+    return output
+
+
+def home(folder):
+    """The settings that move a program's home folder."""
+    return {"HOME": str(folder), "USERPROFILE": str(folder)} if WINDOWS else {"HOME": str(folder)}
+
+
+def memory():
+    """This computer's memory in GB."""
+    if not WINDOWS:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
+    kilobytes = ctypes.c_ulonglong()
+    ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kilobytes))
+    return kilobytes.value / 2 ** 20
+
+
+def lock(stream, wait=True):
+    """Hold this open file, once no other process does. Closing it lets go. Without wait, raise OSError instead."""
+    if not WINDOWS:
+        import fcntl
+        fcntl.flock(stream, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        return
+    import msvcrt
+    stream.seek(0)
+    while True:
+        try:
+            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK if wait else msvcrt.LK_NBLCK, 1)
+            return
+        except OSError:
+            if not wait:
+                raise
+            # It gave up after ten tries, one a second.
+
+
+def copy(sources, folder):
+    """Copy files into a folder. On a Mac they take no extra space until one changes."""
+    if MAC:
+        for i in range(0, len(sources), 200):
+            subprocess.run(["/bin/cp", "-c", *sources[i:i + 200], folder], check=True)
+    else:
+        for source in sources:
+            shutil.copyfile(source, Path(folder) / Path(source).name)
+
+
+# Processes
+
+def politely(command):
+    """A command, and its options for subprocess, that gives way to other work."""
+    if WINDOWS:
+        return command, dict(creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+    return ["nice", "-n", "5", *command], {}
+
+
+# Options for subprocess that let end() stop a command and everything it started.
+APART = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if WINDOWS else dict(start_new_session=True)
+
+
+def end(pid, now=True):
+    """Stop a command that was started with APART, and everything it started."""
+    if WINDOWS:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
+    import signal
+    try:
+        os.killpg(pid, signal.SIGKILL if now else signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+
+
+def editors():
+    """How many copies of Unreal run on this computer. Each one slows down the others."""
+    command = ["tasklist"] if WINDOWS else ["ps", "-axo", "comm"]
+    names = subprocess.run(command, text=True, stdout=subprocess.PIPE).stdout.splitlines()
+    return sum("UnrealEditor" in name for name in names)
+
+
+def alive(pid):
+    if not WINDOWS:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+    # os.kill(pid, 0) would send Ctrl-C here.
+    kernel = ctypes.windll.kernel32
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    process = kernel.OpenProcess(0x1000, False, pid)  # Only to ask about it.
+    if not process:
+        return False
+    status = ctypes.c_ulong()
+    kernel.GetExitCodeProcess(ctypes.c_void_p(process), ctypes.byref(status))
+    kernel.CloseHandle(ctypes.c_void_p(process))
+    return status.value == 259  # Still running.
+
+
+def become(command, env):
+    """Hand this process over to a command. Windows can only wait for it."""
+    command = [str(part) for part in command]
+    if not WINDOWS:
+        sys.stdout.flush()
+        os.execve(command[0], command, env)
+    try:
+        sys.exit(subprocess.run(command, env=env).returncode)
+    except KeyboardInterrupt:
+        sys.exit(130)

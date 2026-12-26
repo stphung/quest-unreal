@@ -21,22 +21,20 @@ import time
 import art_cache
 from art_cache import digest
 import build_figures as figures
+import host
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 CACHE = ROOT / "Saved/SourceBuild"
 ART = Path("Saved/SourceBuild/Art")
 MANIFEST = CACHE / "manifest.json"
-SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Contact", "M_Haze", "M_Boughs",
+SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke", "M_Flame",
             "T_Fieldwork", "T_Sunbreak", "T_Armory")
 PAINT = {"paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
-MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "import_armory.py",
-             "coating.ush", "breeze.ush", "light.ush")
+MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py",
+             "coating.ush", "breeze.ush", "light.ush", "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
 ARMORY = ("Traveler.cpp", "Tailor.cpp", "MeadowMesh.h", "Physique.h", "Armory.h", "Bestiary.h", "Meadow.cpp")
-BLENDER = Path(os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")).expanduser()
-ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9")).expanduser() / "Engine"
-EDITOR = ENGINE / "Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
-COMPILER = os.environ.get("CXX", "c++")
+BLENDER, ENGINE, EDITOR, COMPILER = host.BLENDER, host.ENGINE, host.EDITOR, host.COMPILER
 FORMAT = 1
 
 
@@ -172,14 +170,13 @@ def importers(models):
     batches = models // 30
     if batches < 2:
         return 1
-    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
-    return max(1, min(6, int(memory // 4), figures.jobs(), batches))
+    return max(1, min(6, int(host.memory() // 4), figures.jobs(), batches))
 
 
 def staging_project(stage):
     # Only the freshly compiled module and config are needed to run the editor tools.
     shutil.copy2(ROOT / "Quest.uproject", stage)
-    shutil.copytree(ROOT / "Binaries/Mac", stage / "Binaries/Mac")
+    shutil.copytree(ROOT / "Binaries" / host.PLATFORM, stage / "Binaries" / host.PLATFORM)
     shutil.copytree(ROOT / "Config", stage / "Config")
     shutil.copytree(ROOT / "Content/Slate", stage / "Content/Slate")
     (stage / "Tools").mkdir()
@@ -204,9 +201,7 @@ def generate(stage, dirty):
     def paint():
         print("Painting the terrain and sunlight maps…", flush=True)
         for cpp, image in PAINT.items():
-            exe = stage / Path(cpp).stem
-            subprocess.run([COMPILER, "-std=c++17", "-O2", "-ffp-contract=off",
-                            TOOLS / cpp, "-o", exe], check=True)
+            exe = host.compile_cpp(TOOLS / cpp, stage / Path(cpp).stem, "-ffp-contract=off")
             subprocess.run([exe, surfaces / image], check=True)
 
     def armory():
@@ -269,8 +264,9 @@ def import_assets(stage, dirty):
             {"models": chosen, "surfaces": surfaces and not part}))
         log = CACHE / (f"import-{part}.log" if part else "import.log")
         # The Mac launcher quotes arguments containing spaces. Passing literal
-        # quote characters too makes Unreal parse an empty -script value.
-        editor(project, log, "-run=pythonscript", "-script=" + str(project / "Tools/import_generated.py"))
+        # quote characters too makes Unreal parse an empty -script value. It
+        # would also read \t in a Windows path as a tab.
+        editor(project, log, "-run=pythonscript", "-script=" + (project / "Tools/import_generated.py").as_posix())
         if not (project / "Tools/complete").is_file():
             raise RuntimeError(f"Unreal did not finish the import. See {log}")
         if part:
@@ -425,7 +421,6 @@ def build(*, verify=False, force=False):
 
 
 def main():
-    import fcntl  # The developer launcher currently targets macOS.
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--verify", action="store_true", help="recheck all hashes without rebuilding")
@@ -435,7 +430,7 @@ def main():
         raise SystemExit(f"Refusing a redirected build cache at {CACHE}")
     CACHE.mkdir(parents=True, exist_ok=True)
     with (CACHE / "build.lock").open("a") as guard:
-        fcntl.flock(guard, fcntl.LOCK_EX)
+        host.lock(guard)
         try:
             build(verify=args.verify, force=args.force)
         except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:

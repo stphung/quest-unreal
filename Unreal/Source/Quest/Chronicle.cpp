@@ -545,6 +545,9 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
     else if (Page == 2)
     {
         RoutePage(B, Run);
+        // The scenes of past moments can be seen again from here.
+        if (!PastScenes().IsEmpty())
+            QuestEnamel::Prompts(B, TEXT("[V]   Watch again"), CanWatchDeparture() ? 1144 : 1438, 181, 19, Sun, true, 230);
         if (CanWatchDeparture())
         {
             if (!DepartureInstalled())
@@ -564,4 +567,5 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
            false, 604);
     B.Disc({1374, 856}, 4, Green);
     B.Text(TEXT("Play continues"), 1390, 855, 17, Green);
+    DrawReels(B);
 }

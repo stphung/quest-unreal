@@ -1,13 +1,17 @@
 #include "Debug.h"
+#include "HAL/IConsoleManager.h"
 
 #if QUEST_DEBUG_MENU
 #include "Enamel.h"
 #include "HAL/FileManager.h"
+#include "HavenMap.h"
 #include "Meadow.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "UnrealClient.h"
+
+extern ENGINE_API float GAverageFPS;
 
 using namespace Trials;
 using QuestControls::FScreen;
@@ -307,6 +311,31 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
         FScreenshotRequest::RequestScreenshot(Rest, false, false);
         Waiting = Rest;
     }
+    else if (Verb == TEXT("film") && Words.Num())
+    {
+        // A cinematic scene by name, or one moment of it held still.
+        auto &Scene = Cinema::Direction();
+        Scene.Name = Words[0];
+        Scene.Hold = Words.Num() > 1 ? Number(1) : -1.;
+    }
+    else if (Verb == TEXT("visit"))
+    {
+        // One building of the open Haven map from close by.
+        const Hearth::Doorstep Usual;
+        auto &Now = Hearth::Caller();
+        Now.Room = Words.Num() > 0 ? int(Number(0)) : -1;
+        Now.Tier = Words.Num() > 1 ? int(Number(1)) : -1;
+        Now.Heading = Words.Num() > 2 ? Number(2) : Usual.Heading;
+        Now.Pitch = Words.Num() > 3 ? Number(3) : Usual.Pitch;
+        Now.Reach = Words.Num() > 4 ? Number(4) : Usual.Reach;
+    }
+    else if (Verb == TEXT("record") && Words.Num() > 1)
+    {
+        // Every picture of the next scene, at an even pace, into a folder.
+        auto &Scene = Cinema::Direction();
+        Scene.Rate = Number(0);
+        Scene.Folder = Rest.RightChop(Words[0].Len()).TrimStart();
+    }
     else if (Verb == TEXT("frame"))
     {
         FString Text;
@@ -320,6 +349,18 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
             Lines.Add(FString::Printf(TEXT("%.0f %.0f %s"), T.Area.GetCenter().X, T.Area.GetCenter().Y, *T.Press));
         FFileHelper::SaveStringArrayToFile(Lines, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
+    else if (Verb == TEXT("tune") && Words.Num() > 1)
+    {
+        // One of Unreal's console variables, until the game ends.
+        auto *Found = IConsoleManager::Get().FindConsoleVariable(*Words[0]);
+        if (!Found)
+            return TEXT("Unreal has no such console variable");
+        Found->Set(*Words[1], ECVF_SetByConsole);
+    }
+    else if (Verb == TEXT("pace"))
+    {
+        UE_LOG(LogTemp, Display, TEXT("Quest pace %s: %.1f fps"), *Rest, GAverageFPS);
+    }
     else if (Verb == TEXT("quit"))
         FPlatformMisc::RequestExit(false);
     else
@@ -330,7 +371,7 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
 void AMeadowHUD::DrawDebug()
 {
     const auto Tools = Ready && Canvas ? FQuestDebug::In(Run.Frame) : nullptr;
-    if (!Tools || (HiddenUI && !FQuestDebug::IsOpen(Run.Frame)))
+    if (!Tools || ((HiddenUI || FilmCovers()) && !FQuestDebug::IsOpen(Run.Frame)))
         return;
     Memory Still;
     Board B(Canvas, Typeface, Tools, Still, Clock, .1, TEXT("menu"));

@@ -1,14 +1,24 @@
-"""Run the real play.sh with a stand-in for the engine, Cargo and the art build."""
+"""Run the real launcher with a stand-in for the engine, Cargo and the art build."""
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
 import unittest
 
+import host
+import stand_in
+
 UNREAL = Path(__file__).resolve().parents[1]
-TELL = 'echo "$0 $*" >> "$CALLS"; env | grep ^QUEST_ >> "$CALLS"\n'
+TELL = """import os, sys
+with open(os.environ["CALLS"], "a", encoding="utf-8") as calls:
+    print({name!r}, *sys.argv[1:], file=calls)
+    for name, value in os.environ.items():
+        if name.startswith("QUEST_"):
+            print(f"{{name}}={{value}}", file=calls)
+"""
 FINISHED = "Quest live session reached Zone 1 at level 3"
 
 
@@ -16,10 +26,10 @@ class PlayTest(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name).resolve()
-        # Compare the paths play.sh sees, including Git Bash's /c/... spelling.
-        self.shell_root = subprocess.check_output(["bash", "-c", "pwd"], cwd=self.root, text=True).strip()
-        for part in ("play.sh", "Config/Smooth.txt", "Tools/editor_log.py"):
+        # A folder name with a space is ordinary on Windows.
+        self.root = Path(folder.name).resolve() / "Quest here"
+        for part in ("play.sh", "play.cmd", "Config/Smooth.txt", "Tools/editor_log.py", "Tools/play.py", "Tools/host.py",
+                     "Tools/bridge.py"):
             target = self.root / "Unreal" / part
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(UNREAL / part, target)
@@ -27,51 +37,57 @@ class PlayTest(unittest.TestCase):
         rules.parent.mkdir(parents=True)
         rules.touch()
         engine = self.root / "UE/Engine"
-        self.editor = engine / "Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
-        self.program(self.editor, TELL + 'echo "$EDITOR_SAYS"')
-        self.program(engine / "Build/BatchFiles/Mac/Build.sh", TELL)
-        self.program(self.root / "bin/cargo", TELL)
-        self.program(self.root / "bin/python3",
-                     TELL + f'case "$*" in *editor_log.py*) exec "{sys.executable}" "$@" ;; esac')
+        self.editor = engine / host.EDITOR.relative_to(host.ENGINE)
+        self.compiler = engine / host.BUILD.relative_to(host.ENGINE)
+        self.cargo = self.root / "bin/cargo"
+        self.program(self.editor, 'print(os.environ["EDITOR_SAYS"])')
+        self.program(self.compiler)
+        self.program(self.cargo)
+        for part in ("build_art.py", "record.py"):
+            (self.root / "Unreal/Tools" / part).write_text(TELL.format(name=part))
         self.calls = self.root / "calls"
 
-    def program(self, path, body):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(("#!/bin/bash\n" + body + "\n").encode())
-        path.chmod(0o755)
+    def program(self, path, code=""):
+        stand_in.program(path, TELL.format(name=str(path)) + code)
 
-    def play(self, *options, says=FINISHED, **more):
+    def play(self, *options, says=FINISHED, start=None, **more):
         self.calls.write_text("")
         env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
-        env.update(PATH=f"{self.root / 'bin'}{os.pathsep}{env['PATH']}", UE_ROOT=self.shell_root + "/UE",
-                   CALLS=self.shell_root + "/calls",
-                   HOME=str(self.root), EDITOR_SAYS=says, **more)
-        result = subprocess.run(["bash", str(self.root / "Unreal/play.sh"), *options], env=env, text=True,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        calls = self.calls.read_text()
-        editor = self.shell_root + "/" + self.editor.relative_to(self.root).as_posix()
-        return result, calls.partition(editor)[2], calls
+        env.update(PATH=f"{self.root / 'bin'}{os.pathsep}{env['PATH']}", UE_ROOT=str(self.root / "UE"),
+                   CALLS=str(self.calls), **host.home(self.root), EDITOR_SAYS=says, **more)
+        start = start or [sys.executable, "-B", str(self.root / "Unreal/Tools/play.py")]
+        result = subprocess.run([*start, *options], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        calls = self.calls.read_text(encoding="utf-8")
+        return result, calls.partition(str(self.editor))[2], calls
+
+    def test_both_launchers_pass_everything_on(self):
+        launchers = [[host.BASH, str(self.root / "Unreal/play.sh")]]
+        launchers += [[str(self.root / "Unreal/play.cmd")]] if host.WINDOWS else []
+        for start in launchers:
+            result = self.play("--chekc", "two words", start=start)[0]
+            self.assertEqual(2, result.returncode, result.stdout)
+            self.assertIn("Unknown option --chekc", result.stdout)
 
     def test_an_ordinary_game_opens_the_personal_heroes(self):
         for options in ((), ("--native",), ("-nosound",), ("--import-cli", "/tmp/Hero.json")):
             result, editor, _ = self.play(*options)
             self.assertEqual(0, result.returncode, result.stdout)
             for setting in ("QUEST_UNREAL_SAVE=1", "QUEST_UNREAL_ROSTER=1", "QUEST_PERSONAL_SAVE=1",
-                            f"QUEST_DIR={self.shell_root}/Unreal/Saved/QuestProfiles"):
+                            f"QUEST_DIR={self.root / 'Unreal/Saved/QuestProfiles'}"):
                 self.assertIn(setting, editor, options)
 
     def test_a_failed_compile_never_opens_the_game(self):
-        builds = (self.root / "bin/cargo", self.root / "UE/Engine/Build/BatchFiles/Mac/Build.sh")
+        builds = (self.cargo, self.compiler)
         for broken in builds:
             for program in builds:
-                self.program(program, TELL + ("exit 7" if program == broken else ""))
+                self.program(program, "sys.exit(7)" if program == broken else "")
             result, editor, calls = self.play()
             self.assertEqual(7, result.returncode, broken)
             self.assertEqual("", editor)
             self.assertNotIn("build_art.py", calls)
 
     def test_an_ordinary_game_keeps_the_players_settings(self):
-        kept = self.root / "Unreal/Saved/Config/MacEditor/GameUserSettings.ini"
+        kept = self.root / "Unreal/Saved/Config" / host.EDITOR_FOLDER / "GameUserSettings.ini"
         kept.parent.mkdir(parents=True)
         first = self.play()[1]
         self.assertIn("-windowed -ResX=1600 -ResY=900", first)
@@ -87,7 +103,7 @@ class PlayTest(unittest.TestCase):
             self.assertIn(f"-QuestQuality={quality}" if quality else "-game", editor)
 
     def test_checks_and_reviews_ignore_them(self):
-        kept = self.root / "Unreal/Saved/Config/MacEditor/GameUserSettings.ini"
+        kept = self.root / "Unreal/Saved/Config" / host.EDITOR_FOLDER / "GameUserSettings.ini"
         kept.parent.mkdir(parents=True)
         kept.write_text("[Quest.Preferences]\nVersion=1\n")
         for options in (("--check",), ("--smooth", "--screenshots")):
@@ -111,11 +127,11 @@ class PlayTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout)
         self.assertIn("QUEST_DEBUG=1", editor)
         self.assertNotIn("QUEST_PERSONAL_SAVE", editor)
-        self.assertIn(f"QUEST_DIR={self.shell_root}/Unreal/Saved/Playtests/Debug/Saved/QuestProfiles", editor)
-        self.assertIn(f"QUEST_CLI_DIR={self.shell_root}/Unreal/Saved/Playtests/Debug/Terminal", editor)
+        self.assertIn(f"QUEST_DIR={self.root / 'Unreal/Saved/Playtests/Debug/Saved/QuestProfiles'}", editor)
+        self.assertIn(f"QUEST_CLI_DIR={self.root / 'Unreal/Saved/Playtests/Debug/Terminal'}", editor)
         # The library with the tools never lands where another game would load it.
-        self.assertIn(f"--features playtest --target-dir {self.shell_root}/Unreal/Bridge/target/playtest\n", calls)
-        self.assertIn("/Playtests/Robot/", self.play("--debug", QUEST_PLAYTEST="Robot")[1])
+        self.assertIn(f"--features playtest --target-dir {self.root / 'Unreal/Bridge/target/playtest'}\n", calls)
+        self.assertIn(str(Path("/Playtests/Robot/Saved")), self.play("--debug", QUEST_PLAYTEST="Robot")[1])
         self.assertEqual("", self.play("--debug", QUEST_PLAYTEST="../../QuestProfiles")[1])
 
     def test_nothing_else_has_the_playtest_tools(self):
@@ -141,6 +157,16 @@ class PlayTest(unittest.TestCase):
             result = self.play("--check", says=says)[0]
             self.assertEqual(1, result.returncode, says)
             self.assertIn(reason, result.stdout.splitlines()[-2])
+
+    def test_a_check_ends_when_a_helper_waits_for_the_editor(self):
+        # As the trace server does, which holds the editor's output until the editor is gone.
+        helper = (f"import sys, time; sys.path.insert(0, {str(Path(host.__file__).parent)!r}); import host\n"
+                  "for _ in range(200):\n    if not host.alive(int(sys.argv[1])): break\n    time.sleep(.1)")
+        self.program(self.editor, f"import os, subprocess\nprint({FINISHED!r}, flush=True)\n"
+                                  f"subprocess.Popen([sys.executable, '-X', 'utf8', '-c', {helper!r}, str(os.getpid())])")
+        start = time.monotonic()
+        self.assertEqual(0, self.play("--check")[0].returncode)
+        self.assertLess(time.monotonic() - start, 15)
 
 
 if __name__ == "__main__":

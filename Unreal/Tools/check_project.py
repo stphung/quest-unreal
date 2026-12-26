@@ -81,7 +81,7 @@ def check_index(assets, outputs):
 
 
 def check_generated_names(outputs):
-    """A renamed model must not leave a stale asset that still loads on one Mac."""
+    """A renamed model must not leave a stale asset that still loads on one computer."""
     for directory, pattern in ((build_art.ART / "Sculpt", "*.fbx"), (Path("Content/Figures"), "*.uasset"),
                                (Path("Content/Legends"), "*.uasset")):
         found = {p.relative_to(REPO).as_posix() for p in (ROOT / directory).rglob(pattern)}
@@ -103,9 +103,13 @@ def main():
     project = json.loads((ROOT / "Quest.uproject").read_text())
     require(any(m["Name"] == "Quest" and m["Type"] == "Runtime" for m in project["Modules"]),
             "Missing Quest runtime module")
+    light = set((ROOT / "Config/DefaultEngine.ini").read_text().splitlines())
+    needed = {"r.DynamicGlobalIlluminationMethod=1", "r.RayTracing=True", "r.SkinCache.CompileShaders=True",
+              "r.Lumen.HardwareRayTracing=True", "r.Lumen.HardwareRayTracing.LightingMode=1"}
+    require(needed <= light, f"Scenes would lose their bounced light without {sorted(needed - light)}")
     outputs = check_models()
     family = ROOT / "Content/Slate/Fonts/Spectral"
-    assets = {family / "Spectral-Bold.ttf", family / "OFL.txt", ROOT / "play.sh",
+    assets = {family / "Spectral-Bold.ttf", family / "OFL.txt", ROOT / "play.sh", ROOT / "play.cmd", TOOLS / "play.py", TOOLS / "host.py",
               ROOT / "Quest.uproject", ROOT / "Bridge/Cargo.lock"}
     assets.update(build_figures.sources(TOOLS))
     assets.update(TOOLS / name for name in (*build_art.MATERIALS, *build_art.PAINT, "equipment_atlas.py",

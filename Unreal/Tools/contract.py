@@ -409,7 +409,7 @@ def accept():
         print("+", line)
     # Rust embeds these exact bytes and the editor checks their fingerprint.
     CONTRACT.write_bytes(learned.encode("utf-8"))
-    HEADER.write_text(header(), encoding="utf-8")
+    HEADER.write_bytes(header().encode("utf-8"))
     print("The contract is up to date" if before == after else "Review the changes above, then rebuild Unreal")
     check()
 

@@ -1,13 +1,13 @@
 """Run the real ascent.py with a stand-in for Cargo."""
 import os
 from pathlib import Path
-import runpy
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+
+import stand_in
 
 UNREAL = Path(__file__).resolve().parents[1]
 
@@ -22,17 +22,16 @@ class AscentTest(unittest.TestCase):
                 shutil.copy(UNREAL.parent / name, target)
             (root / "QuestCore/src").mkdir(parents=True)
             (root / "QuestCore/build.rs").touch()
+            cargo = root / "bin/cargo"
+            stand_in.program(cargo, 'import os, sys\n'
+                                    'assert sys.argv[1] == "test" and "--no-run" in sys.argv\n'
+                                    'open(os.environ["SEEN"], "w").write(os.environ["CARGO_TARGET_DIR"])')
             real = root / "Unreal/Bridge/target"
-            script = str(root / "Unreal/Tools/ascent.py")
-            # A shell script named cargo on PATH cannot intercept cargo.exe on Windows.
-            with patch.dict(os.environ, CARGO_TARGET_DIR=str(real)), patch.object(sys, "argv", [script, "--build"]), \
-                    patch.object(subprocess, "run") as cargo, self.assertRaises(SystemExit) as done:
-                runpy.run_path(script, run_name="__main__")
-            self.assertIsNone(done.exception.code)
-            cargo.assert_called_once()
-            self.assertEqual(cargo.call_args.args[0][:2], ["cargo", "test"])
-            self.assertIn("--no-run", cargo.call_args.args[0])
-            used = Path(cargo.call_args.kwargs["env"]["CARGO_TARGET_DIR"])
+            env = {**os.environ, "PATH": f"{cargo.parent}{os.pathsep}{os.environ['PATH']}", "SEEN": str(root / "seen"),
+                   "CARGO_TARGET_DIR": str(real)}
+            subprocess.run([sys.executable, "-B", str(root / "Unreal/Tools/ascent.py"), "--build"], env=env,
+                           check=True, stdout=subprocess.DEVNULL)
+            used = Path((root / "seen").read_text().strip())
             self.assertIn(root / "Unreal/Saved/Ascent", used.parents)
             self.assertNotEqual(real, used)
 
