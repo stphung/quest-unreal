@@ -156,14 +156,14 @@ void LoomWorks::Bearings()
         }
     }
     // A row of twenty-eight sockets, set in the order of the pattern trail.
-    Frame.Block({508., 0., 781.}, {31., 642., 43.}, Ink);
+    Frame.Block({433., 0., 781.}, {31., 642., 43.}, Ink);
     for (int S : {-1, 1})
-        Frame.Stem({474., -635., 781. + S * 42.}, {474., 635., 781. + S * 42.}, 5., 5., Brass, 12);
+        Frame.Stem({399., -635., 781. + S * 42.}, {399., 635., 781. + S * 42.}, 5., 5., Brass, 12);
     for (int I = 0; I < 28; ++I)
     {
-        V P(470., 41. * (I - 13.5), 781.);
+        V P(395., 41. * (I - 13.5), 781.);
         Diamond(Frame, P, 19., I < Count ? Gold : Slate);
-        Diamond(Frame, P - X * 8., 13., I < Count ? Finish(0xffdc96, .45, .21, 1.6) : Ink);
+        Diamond(Frame, P - X * 8., 13., Ink);
     }
     for (int I = 0; I < 6; ++I)
     {
@@ -182,7 +182,7 @@ void LoomWorks::Bearings()
     }
 }
 
-// Draw the cartoon for the weaver once. Steps in the outline are individual
+// Lay out the design for the weaver once. Steps in the outline are individual
 // stitches. The warp takes the colour with it as the cloth gathers.
 void LoomWorks::Brocade()
 {
@@ -201,6 +201,16 @@ void LoomWorks::Brocade()
                 Mark = .39 + .33 * cos(93. * R);
             if (FMath::Abs(R - .36) < .009 || FMath::Abs(R - .394) < .007)
                 Mark = .88;
+            if (Count == 28)
+            {
+                // The crossed stitches along Reality's Seam. The two sets
+                // turn together as the brocade falls away.
+                const double Stitch = FMath::Abs(sin(42. * H + U * 13.));
+                const double Return = FMath::Abs(sin(42. * H - U * 13.));
+                if (U < .13) Mark = FMath::Min(Stitch, Return) < .33 ? .91 : .09;
+                if (U > .46) Mark = .1 + .48 * FMath::Pow(.5 + .5 * cos(52. * H + 3. * cos(U * 12.)), 4.);
+            }
+            if (Count == 0) Mark = .04;
             const double Edge = FMath::Min3(H, 1. - H, 1. - U);
             if (Edge < .086)
                 Mark = Edge < .02 || Edge > .073 || FMath::Abs(cos((I + J) * .63)) > .85 ? .89 : .11;
@@ -263,6 +273,17 @@ void LoomWorks::Weave(const Motion &At, V Needle)
     const double T = At.Time, Open = At.Open;
     const Finish Strand(Hue, .72, .09, .51), Pale(0xffdaa0, .64, .14, .54);
     const double Hem = 316. - 232. * At.Woven;
+    // Completed sockets hold a little light, even before the shuttle moves.
+    // At the end of the trail the charge passes through all twenty-eight.
+    for (int I = 0; I < Count; ++I)
+    {
+        const double Front = Count == 28 ? 28. + (At.Woven - 1.) * 72. : Count + (At.Woven - 1.) * 13.;
+        const double Lit = Ease(Front, I, I + 1.);
+        const double Glint = Lit * (1. - Ease(Front, I + 1., I + 3.));
+        const V P(380., 41. * (I - 13.5), 781.);
+        const Finish Before = I == Count - 1 ? Ink : Finish(0xa16a49, .53, .33, .26);
+        Diamond(M, P, 13., Blend(Before, Finish(0xffdb83, .45, .21, 1.2 + Glint), Lit));
+    }
     for (int S : {-1, 1})
     {
         // The corners hold while the hem rises first in the middle.
@@ -291,6 +312,8 @@ void LoomWorks::Weave(const Motion &At, V Needle)
             V Along = Point(FMath::Min(I + 1, Across), J) - Point(FMath::Max(0, I - 1), J);
             V Fall = Point(I, FMath::Min(J + 1, Down)) - Point(I, FMath::Max(0, J - 1));
             Finish Dye = Pattern[J * (Across + 1) + I];
+            if (Count == 28 && S > 0)
+                Dye = Blend(Dye, Finish(0x694fb6, .62, .21, .24), .41);
             double Blaze = exp(-FMath::Square((At.Woven * 1.32 - .21 - double(J) / Down) * 8.));
             Dye.Glow += Blaze * .64;
             return {Point(I, J), ((Along ^ Fall) * S).GetSafeNormal(), Dye};

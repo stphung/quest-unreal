@@ -76,13 +76,65 @@ void Wilds(Score &S, const LoomCues &C)
         return .038 * (.7 + .3 * sin(T * 2.)) * Ease(T, C.Land - .2, C.Land + .86);
     }, .36, .3, 71);
 }
+// The four pitches from the Wilds return at half speed. The machine takes
+// them over, then falls silent for the first time when the last socket fills.
+void Completion(Score &S, const LoomCues &C)
+{
+    const double Memory[] = {59., 66., 62., 64.};
+    for (int I = 0; I < 4; ++I)
+    {
+        const double T = .01 + I * 1.12;
+        S.Harp(Memory[I] - 12., T, .145, .47 * cos(I * 2.));
+        S.Choir(Memory[I], {T + .11, C.Pull - .18, .061, .32 * sin(I * 4.), 1.25, 1.4});
+    }
+    S.Strings(28., {.01, C.Pull - .05, .164, .03, 1.07, 1.49}, .23);
+    S.Strings(35., {2.7, C.Pull, .124, .14, .71, .82}, .31);
+    S.Wind(C.Pull + .32, C.Pull + 1.3, 56., 760., [&](double T) {
+        return .13 * Swell(T, C.Pull + .32, C.Pull + .68, C.Pull + .77, C.Pull + 1.3);
+    }, .11, .3, 26);
+    S.Step(C.Pull + .72, .45, .17, true, 4);
+    for (int I = 0; I < C.Passes; ++I)
+    {
+        const double T = C.Cross(I), Pan = I % 2 ? .36 : -.36;
+        S.Horn(Memory[I % 4] - (I < 4 ? 24. : 12.), {T, T + 1.41, .11, Pan, .31, .74});
+        S.Strings(Memory[I % 4] - 12., {T, C.Beat + .12, .068, -Pan, .35, .55}, .6);
+        S.Harp(Memory[(I + 1) % 4], T + .42, .083, -Pan);
+    }
+    for (int I = 0; I < 28; ++I)
+    {
+        const double N[] = {52., 59., 64., 66., 67., 71., 76.};
+        S.Harp(N[I % 7] + 4. * (I / 7), C.Beat - 2.7 + .1 * I, .042, -.7 + .05 * I);
+    }
+    S.Bell(83., C.Beat, .086, .58, 3.46);
+    for (double N : {31., 38., 43., 47., 54., 59., 62.})
+        S.Choir(N, {C.Part - .34, C.Land + .76, .094, .4 * sin(N), 1.9, 1.22});
+    S.Flute(69., {C.Part + .55, C.Land - .1, .09, -.2, .59, .91});
+    const double Start = C.Land - .47;
+    S.Drum(Start, .48, 48.);
+    for (double N : {24., 36., 43., 48., 52., 59., 64., 67., 74.})
+    {
+        const double Pan = .52 * sin(N * .77);
+        S.Strings(N, {Start, C.End - .79, .094, Pan, .57, 2.36}, .67);
+        if (N > 40.)
+            S.Choir(N, {Start, C.End - .4, .072, -Pan, 1.35, 2.8});
+    }
+    for (int I = 0; I < 4; ++I)
+    {
+        const double T = Start + I * .94;
+        S.Horn(Memory[I] - 12., {T, T + 1.53, .116, .14, .22, .52});
+        S.Flute(Memory[I] + 12., {T + .12, T + 1.33, .087, -.2, .13, .44});
+    }
+    S.Harp(64., C.End - 2.7, .091, -.11);
+    S.Harp(71., C.End - 2.4, .068, .24);
+}
 } // namespace
 
 void LoomScore(TArray<int16> &Out, const LoomCues &C)
 {
     Score S(C.End + 3.4);
     Workshop(S, C);
-    Wilds(S, C);
+    if (C.Patterns == 28) Completion(S, C);
+    else Wilds(S, C);
     S.Finish(Out);
 }
 } // namespace Cinema

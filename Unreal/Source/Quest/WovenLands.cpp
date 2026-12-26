@@ -22,6 +22,7 @@ struct Passage
     double Arrive, Speed;
 };
 const Passage Wilds{{4, 5.65, 9.65, 10.85, 13.45, 18.6, 4, {}}, 31, 4, 0xffaa50, 0xb57478, TEXT("Thread Wilds"), 3.47, 151.};
+const Passage Final{{28, 7.4, 14.3, 17.1, 21.48, 28.95, 8, {}}, 50, 1, 0xffc975, 0x697dc3, TEXT("Final Weave"), 4.76, 117.};
 
 // The hero stays on this side throughout. Only the camera sees the country
 // within the pattern. Rank and Ascension can still stand in the way.
@@ -31,6 +32,7 @@ struct Weaving final : Film
     const Passage &P;
     LoomCues C;
     TOptional<Measure> Body;
+    Meadow::Outfit Costume;
     LoomWorks Machine;
     Mesh Ground{false}, Sky{false}, Dust{false}, Mist{false};
     TArray<UProceduralMeshComponent *> Country;
@@ -40,7 +42,13 @@ struct Weaving final : Film
     const TCHAR *Title() const override { return P.Name; }
     double TitleAt() const override { return C.Land + .76; }
     TConstArrayView<Caption> Captions() const override { return {}; }
-    void Cast(const Role &Part) override { Body.Emplace(Part.Now.Body); }
+    void Cast(const Role &Part) override
+    {
+        // Quest can equip loot during the shot. Keep the outfit with
+        // which this hero walked in until we return control.
+        Costume = Part.Now;
+        Body.Emplace(Costume.Body);
+    }
 
     double Left(double T) const
     {
@@ -98,6 +106,7 @@ struct Weaving final : Film
     LoomWorks::Motion Draw(double T, Actor &Hero) const
     {
         const double Stride = Left(T) / Actor::StepLength;
+        Hero.Gear = &Costume;
         Hero.Feet = -Ahead * Left(T);
         Hero.Steps = 100. - Stride;
         Hero.Walk = Ease(P.Arrive - T, 0., .76);
@@ -136,10 +145,35 @@ struct Weaving final : Film
         const double Drop = Heave * (1. - Ease(T, C.Pull + .69, C.Pull + 1.64));
         V GripAt(57. * Body->Reach - 25. * Drop, -32. - 7. * Body->Broad - 4. * Load,
                  211. + Body->Taller - 91. * Drop - 8. * Load - 4. * Shock + Shiver);
-        GripAt.Z += 267. * Ease(T, C.Pull + 1.31, C.Pull + 2.86);
+        GripAt.Z += 412. * Ease(T, C.Pull + 1.31, C.Pull + 3.31);
         Hero.Reach = Drawn;
         Hero.Palm = GripAt + V(-11., 2., -13.) * Release;
         Hero.Wrist = FRotator(4., -12., 15. + 14. * Hold);
+        if (C.Patterns == 28)
+        {
+            // It takes the hero's whole weight to set the last pattern.
+            // Hang on the line until it moves, then come up in two attempts.
+            const double Down = Ease(T, C.Pull - .17, C.Pull + .72);
+            const double Falter = Swell(T, C.Pull + 1.96, C.Pull + 2.51, C.Pull + 2.6, C.Pull + 3.12);
+            const double Stand = Ease(T, C.Pull + 3.16, C.Pull + 4.58);
+            const double Bow = Swell(T, C.Pull + .1, C.Pull + .96, C.Pull + 1.38, C.Pull + 3.53);
+            const double Lift = Swell(T, C.Beat - .42, C.Beat + .68, C.Part - .32, C.Part + 1.47);
+            Hero.Kneel = Down - Stand - .24 * Falter;
+            Hero.Gather = .35 * Hero.Kneel;
+            Hero.Sway += V(14. * Bow + 7. * Falter, 9. * Hero.Kneel, 8. * Hold - 3. * Bow);
+            Hero.Nod += 32. * Bow - 8. * Lift + 12. * Hero.Walk;
+            Hero.Lean += 15. * Bow + 9. * Falter + 4. * Hero.Walk;
+            Hero.Bank -= 8. * Hero.Kneel;
+            Hero.Shrug -= 5. * Bow;
+            Hero.Breath += Hero.Kneel * sin(5.2 * T);
+            Hero.Lids = FMath::Max(Hero.Lids, Swell(T, C.Pull + .44, C.Pull + .77, C.Pull + 1.44, C.Pull + 2.));
+            Hero.Look = Hero.Look * (1. - Bow) + 17. * Lift;
+            const double Bless = Swell(T, C.Beat - .83, C.Beat + .93, C.Beat + 1.18, C.Part + .56);
+            Hero.Reach += Bless;
+            const V Palm(76. * Body->Reach, -24. + 13. * Lift, 163. + Body->Taller + 43. * Lift);
+            Hero.Palm = FMath::Lerp(Hero.Palm, Palm, Ease(T, C.Pull + 1., C.Pull + 2.));
+            Hero.Wrist.Roll += 58. * Bless;
+        }
         return {T, Pass, Pass / C.Passes, Rise, Load + .41 * Hold, GripAt};
     }
 
@@ -186,6 +220,60 @@ struct Weaving final : Film
                    59. - 15. * Through, 0., 8.};
         }
     }
+    void LastThread(double T, Shot &Out) const
+    {
+        Lens &Cam = Out.Camera;
+        const Actor &Hero = Out.Hero;
+        if (T < 3.97)
+        {
+            Out.Cut = 1;
+            const double U = Ease(T, -.53, 4.86);
+            Cam = {V(-1150. - 138. * U, -331. + U * 429., 882. - 661. * U), V(147., 0., 271. + 139. * U), 75., 0., 11.};
+        }
+        else if (T < C.Pull - .45)
+        {
+            Out.Cut = 2;
+            const double U = Ease(T, 3.44, C.Pull);
+            Cam = {V(214. - U * 63., 173. - U * 154., 141. + U * 63.),
+                   V(22., -16., 187. + Body->Face + Hero.Sway.Z + U * 16.), 46., 0., 5.6};
+        }
+        else if (T < C.Pull + 2.1)
+        {
+            Out.Cut = 3;
+            const double U = Ease(T, C.Pull - .64, C.Pull + 2.3);
+            Cam = {V(227. - U * 238., 519. + 27. * U, 167. - 119. * U),
+                   V(36., 0., 124. - Hero.Kneel * 33.), 58., 0., 5.6};
+        }
+        else if (T < C.Beat - 2.72)
+        {
+            Out.Cut = 5;
+            const double U = Ease(T, C.Pull + 1.6, C.Beat - 2.2);
+            Cam = {V(-151. - 338. * U, -332. + 154. * U, 52. + 94. * U),
+                   V(347., 43., 146. + 181. * U), 71., 0., 9.};
+        }
+        else if (T < C.Beat + .56)
+        {
+            Out.Cut = 6;
+            const double U = FMath::Clamp((T - C.Beat + 2.7) / 2.7, 0., 1.);
+            Cam = {V(80. + 48. * U, -309. + 591. * U, 841. + 33. * U),
+                   V(407., -398. + 820. * U, 760. + 14. * U), 67., 0., 7.};
+        }
+        else if (T < C.Part - .17)
+        {
+            Out.Cut = 7;
+            const double U = Ease(T, C.Beat + .17, C.Part + .23);
+            Cam = {V(247. + 36. * U, 165. - U * 134., 149. + 51. * U),
+                   V(25., 0., 196. + Body->Face + Hero.Sway.Z), 42., 0., 4.7};
+        }
+        else
+        {
+            Out.Cut = 4;
+            const double U = Ease(T, C.Part, C.Land);
+            Cam = {FMath::Lerp(V(-1311., 0., 203.), Horizon + V(-898., 0., 172.), U) + Up * (146. * sin(U * UE_DOUBLE_PI)),
+                   FMath::Lerp(V(470., 0., 404.), Horizon + V(1517., 0., 304.), U),
+                   74. - 22. * U, 0., 10.};
+        }
+    }
     void Beyond(double T, Shot &Out)
     {
         Out.Cut = 4;
@@ -193,6 +281,11 @@ struct Weaving final : Film
         Lens &Cam = Out.Camera;
         Cam = {Horizon + V(-1020. + 450. * U, 169. - 246. * U, 108. + 112. * U),
                Horizon + V(1390., 21., 143.), 44., 0., 11.};
+        if (C.Patterns == 28)
+        {
+            Cam = {Horizon + V(-898. + 868. * U, -146. * U, 172. + 194. * U),
+                   Horizon + V(1517., 0., 304. + 34. * U), 52. - 9. * U, 0., 9.};
+        }
         // Stray silk in the wind. As we cross the threshold it resolves
         // into the loose threads in the canyon.
         Mesh M(false);
@@ -255,7 +348,8 @@ struct Weaving final : Film
         else
         {
             Out.Dark = 1. - Ease(T, 0., .86);
-            FirstThread(T, Out);
+            if (C.Patterns == 28) LastThread(T, Out);
+            else FirstThread(T, Out);
         }
         Machine.Turn(At, Out.Camera);
     }
@@ -264,4 +358,6 @@ struct Weaving final : Film
 
 static const Billing WildsBilling(TEXT("ThreadWilds"), TEXT("The Thread Wilds"), TEXT("A thread stirs in the Loom."),
                                   []() -> TSharedRef<Film, ESPMode::ThreadSafe> { return MakeShared<Weaving, ESPMode::ThreadSafe>(Wilds); });
+static const Billing FinalBilling(TEXT("FinalWeave"), TEXT("The Final Weave"), TEXT("One thread remains."),
+                                  []() -> TSharedRef<Film, ESPMode::ThreadSafe> { return MakeShared<Weaving, ESPMode::ThreadSafe>(Final); });
 } // namespace Cinema
