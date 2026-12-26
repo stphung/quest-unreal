@@ -136,7 +136,7 @@ if __name__ == "__main__":
                         help="stand beside the hero's head, as look does in playtest.py")
     parser.add_argument("--height", type=int, default=900, choices=(900, 1080, 1440, 1800, 2160),
                         help="16:9 output height in pixels (default 900)")
-    parser.add_argument("--port", type=int, default=8068)
+    parser.add_argument("--port", type=int, default=host.free_port())
     args = parser.parse_args()
     if args.study and (args.clean or args.frames):
         parser.error("Rig studies have fixed timing and captions")

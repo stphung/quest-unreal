@@ -249,7 +249,7 @@ def check(takes, verbose):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--logs", action="store_true", help="inspect previous captures")
-    parser.add_argument("--port", type=int, default=8054)
+    parser.add_argument("--port", type=int, default=host.free_port())
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--figure", choices=("male", "female"), default="male", help="which hero to fit")
     args = parser.parse_args()

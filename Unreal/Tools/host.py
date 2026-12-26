@@ -9,6 +9,7 @@ import ctypes
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 
@@ -123,6 +124,13 @@ def blender(script, *options, scene=None):
 def home(folder):
     """The settings that move a program's home folder."""
     return {"HOME": str(folder), "USERPROFILE": str(folder)} if WINDOWS else {"HOME": str(folder)}
+
+
+def free_port():
+    """A port that no program holds, for Unreal's tool server. A busy one is an error in the log,
+    and with a fixed number two checkouts could not check at the same time."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        return server.getsockname()[1]
 
 
 def memory():

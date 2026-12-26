@@ -110,6 +110,12 @@ class HostTests(unittest.TestCase):
         self.assertTrue(gone(child))
         self.assertFalse(host.alive(parent.pid))
 
+    def test_no_tool_gives_unreal_a_fixed_port(self):
+        for name, text in scripts().items():
+            with self.subTest(name):
+                self.assertNotRegex(text, r"ModelContextProtocolPort=\d", "Ask host.free_port()")
+        self.assertNotEqual(host.free_port(), 0)
+
     def test_only_one_process_holds_a_lock(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "lock"

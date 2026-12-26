@@ -21,6 +21,7 @@ from typing import NamedTuple
 
 import bridge
 import frame_check
+import host
 import targets
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -428,7 +429,7 @@ def replay():
     # A still reports its targets once the next one starts.
     shots["Last"] = road
     shots = {name: dict(frame, reviewName=name) for name, frame in shots.items()}
-    log = frame_check.run("Contract", shots, 8064, [], capture=True)
+    log = frame_check.run("Contract", shots, host.free_port(), [], capture=True)
     print(f"Unreal drew {len(shots)} frames without a presentation error")
     targets.check(log, [name for name in shots if name != "Last"])
 
