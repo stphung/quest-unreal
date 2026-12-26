@@ -54,7 +54,15 @@ struct Actor
     double Give = 0.;              // How far the weapon has gone from the right hand's side to this place.
     V Hilt = V::ZeroVector;
     FQuat Steel = FQuat::Identity; // The turn of the weapon there, in the scene.
-    bool Bare = false;             // The weapon is no longer with the hero.
+    bool Bare = false;             // The weapon is no longer with the hero. Give still leads the empty hand.
+    // What the body does while it stays in its place. The feet keep theirs.
+    V Sway = V::ZeroVector;        // The weight moved ahead, to the right and up.
+    double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.
+    double Breath = 0.;            // One with a full chest, and minus one when all of it is out.
+    double Shrug = 0.;             // The shoulders lifted. Below zero they sink.
+    double Tip = 0.;               // The head tipped to the right shoulder, in degrees.
+    double Lids = 0.;              // One with the eyes closed.
+    FVector2D Eyes = FVector2D::ZeroVector; // To the right and up, as far as they go at one.
     const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
 };
 
