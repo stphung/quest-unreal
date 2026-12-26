@@ -333,6 +333,8 @@ class SourceTests(unittest.TestCase):
             ("rowan.py", {"Meadow", "Import Meadow"}),
             ("finales.py", {"Bestiary", "Import Bestiary"}),
             ("Traveler.cpp", {"Armory", "Materials"}),
+            ("Harness.cpp", {"Armory", "Materials"}),
+            ("Harness.h", {"Armory", "Materials"}),
             ("sunbreak.cpp", {"Paint", "Materials"}),
             ("breeze.ush", {"Materials"}),
             ("import_sculpts.py", {"Import " + g for g in art.figures.GROUPS}),
