@@ -80,6 +80,9 @@ struct Mood
     double Face = 2., Rim = 4., Bounce = 1., Fill = 1.4;
     FLinearColor RimTint{1.f, .8f, .5f}, BounceTint{1.f, .7f, .4f};
     double Bloom = .3, Vignette = .42, Shadows = 4900.;
+    // Whether what is in the picture shows in wet things. It lags, so something
+    // bright that moves fast before water leaves a trail.
+    double Mirror = 1.;
 };
 
 struct Shot

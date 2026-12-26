@@ -40,16 +40,17 @@ struct Flash
     double At, Power, Yaw, Seen; // Seen is one when the stroke itself is in the picture.
 };
 constexpr Flash Flashes[] = {{.75, .55, 118., 1.}, {2.75, 1., 62., 1.}, {6.1, .85, 40., 0.}, {9.55, .35, 200., 0.},
-                             {10.5, 1.05, 70., 1.}, {12.0, .5, 112., 0.}, {12.95, .8, 5., 1.}, {14.75, .8, 205., 1.}, {17.2, 1., 158., 1.}, {18.12, .7, 118., 0.}, {15.42, .85, 212., 0.}};
+                             {10.5, 1.05, 70., 1.}, {12.0, .5, 112., 0.}, {12.95, .8, 5., 1.}, {14.9, .8, 205., 1.}, {17.2, 1., 158., 1.}, {18.12, .7, 118., 0.}, {15.6, .75, 212., 0.}};
 
 double Glare(const Flash &F, double T)
 {
     const double Age = T - F.At;
-    if (Age < 0. || Age > 1.1)
+    if (Age < 0. || Age > 1.5)
         return 0.;
-    // Several strokes run down the same way, one after another.
-    const double Flicker = FMath::Max3(exp(-Age * 15.), .85 * exp(-FMath::Square((Age - .17) / .045)), .6 * exp(-FMath::Max(0., Age - .3) * 6.) * (Age > .3 ? 1. : 0.));
-    return F.Power * Flicker;
+    // Several strokes run down the same way, one after another. The sky never
+    // goes dark between them, so that it flares and does not blink.
+    const double Strokes = FMath::Max3(exp(-Age * 15.), .85 * exp(-FMath::Square((Age - .17) / .05)), .6 * exp(-FMath::Max(0., Age - .3) * 6.) * (Age > .3 ? 1. : 0.));
+    return F.Power * (.42 * Strokes + .58 * exp(-Age * 2.7)) * (1. - FMath::SmoothStep(1., 1.5, Age));
 }
 
 // One number over time, that eases from each mark to the next.
@@ -565,6 +566,7 @@ struct Landed final : Film
         else if (T < Below)
         {
             Out.Cut = 1;
+            Light.Mirror = 0.;
             const double S = (T - Close) / (Below - Close);
             Cam.Eye = Aboard(418. - 40. * S, 318. - 24. * S, 214. - 8. * S) + V(0., 0., Sway * .5);
             Cam.Target = Aboard(26., 0., 138.);
@@ -647,6 +649,7 @@ struct Landed final : Film
         else if (T < Calm)
         {
             Out.Cut = 7;
+            Light.Mirror = 0.;
             const double S = Ease(T, Yield, Calm);
             Cam.Eye = Aboard(400. - 34. * S, 325., 262.) + V(0., 0., Sway * .7);
             Cam.Target = Aboard(98., -10., 156.);

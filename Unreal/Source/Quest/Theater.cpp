@@ -391,6 +391,8 @@ void AMeadowHUD::ShootFilm()
     const auto &Mood = Shot.Light;
     Look.BloomIntensity = Mood.Bloom;
     Look.VignetteIntensity = Mood.Vignette;
+    Look.bOverride_ScreenSpaceReflectionIntensity = true;
+    Look.ScreenSpaceReflectionIntensity = 100. * Mood.Mirror;
     if (Shot.Cut != FilmCut)
     {
         FilmCut = Shot.Cut;
