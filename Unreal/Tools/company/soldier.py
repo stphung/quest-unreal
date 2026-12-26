@@ -941,22 +941,20 @@ class Soldier:
         z = np.array([r[0] for r in rings])
         self.cast(wool, lean.at(0, 0, z.mean()), (17, 17, (z.max() - z.min()) / 2 + 5), .34, stuff, {'Chest': .75, 'Head': .25}, weave, name=name)
 
-    def mantle(self, stuff, low=((0, 131), (9, 139), (17, 143), (24, 139)), lift=3.0, name='mantle', back=136., band=1.5, fold=.8, flare=.09):
+    def mantle(self, stuff, low=((0, 131), (9, 139), (17, 143), (24, 139)), lift=3.0, name='mantle', back=136., band=1.5, fold=.8):
         """A cape for the shoulders alone, cut to a point in front. `low` is its hem at each distance from the middle."""
         lean = self.s.chest
 
         def form(P):
             q = lean(P)
             a = np.arctan2(q[:, 0], q[:, 1])
-            # It lies flat on the shoulder and hangs from there like a bell, in a few deep folds that open
-            # toward the hem. If it followed the arm inward it would look like a stuffed sleeve.
+            # It lies flat on the shoulder and falls straight from its edge, in a few folds that open
+            # toward the hem. It does not close under the arm, or it would look like a ball.
             d = self.yoke(P)
-            for h in (4., 8., 12., 16., 20.):
-                d = smin(d, self.yoke(P + lean.frame[:, 2] * h) - flare * h, 1.5)
-            drop = ramp(157, 134, q[:, 2])
-            wave = np.sin(a * 13 + 1.3 * np.sin(a * 3))
-            # Folds only stand out. Inward they would show the sleeve below them.
-            return q, d - ((.5 + .5 * wave) ** 1.5 * 2.6 * fold + .2 * np.sin(a * 27 + 2)) * drop
+            for h in (4., 8., 12., 16.):
+                d = smin(d, self.yoke(P + lean.frame[:, 2] * h) + .06 * h, 1.5)
+            drop = ramp(152, 134, q[:, 2])
+            return q, d - .5 * drop - (np.sin(a * 9 + 1.3 * np.sin(a * 3)) * fold + .3 * np.sin(a * 21 + 2)) * drop
 
         def hem(q):
             x = np.abs(q[:, 0])
