@@ -199,6 +199,7 @@ impl Session {
     }
     fn render(&mut self, events: Vec<TickEvent>) {
         let panel = self.panel();
+        self.moments.pay(&events);
         let moments = self.moments_view();
         #[cfg(feature = "viewport-tests")]
         if let Some(probe) = &mut self.probe {
