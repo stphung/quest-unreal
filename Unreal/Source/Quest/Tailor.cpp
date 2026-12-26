@@ -124,7 +124,10 @@ void Traveler::Fit(const Outfit &Gear)
 {
     const Figure Body = Gear.Body;
     if (Body != Figure::Aspen)
+    {
+        FitWeapon(Gear.Weapon, 1.);
         return;
+    }
     const Pattern &Torso = AspenTorso(), &Skull = AspenHead();
     auto Trunk = [&](V P) {
         const V Q = Torso.Fit(P);
@@ -151,6 +154,7 @@ void Traveler::Fit(const Outfit &Gear)
     // point. Keep the whole sliding support grip inside the smaller hand.
     const bool Pike = Gear.Weapon.Is(TEXT("Spear")), Long = Gear.Weapon.Is(TEXT("Greatsword"));
     const V Axis = Pike ? LanceAxis.GetSafeNormal() : V::UpVector;
+    FitWeapon(Gear.Weapon, Palm);
     Weapon.Reshape([=](V P) {
         const double Z = P | Axis;
         const double Grip = Pike ? 80. : Long && Z < 0. ? 36. : 11.;

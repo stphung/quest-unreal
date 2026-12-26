@@ -1816,7 +1816,7 @@ void Hafted(Mesh &M, const Piece &Weapon)
         Forge::Flanges(M, Weapon, Edge);
 }
 
-void Blade(Mesh &M, const Piece &Weapon)
+void Blade(Mesh &M, const Piece &Weapon, double Palm = 1.)
 {
     const bool Great = Weapon.Is(TEXT("Greatsword")), Spear = Weapon.Is(TEXT("Spear"));
     const bool Dagger = Weapon.Is(TEXT("Dagger")), Worn = Weapon.Worn();
@@ -1826,8 +1826,12 @@ void Blade(Mesh &M, const Piece &Weapon)
     const V Axis = Spear ? LanceAxis : Up;
     const double End = Weapon.BladeEnd();
     const double Pommel = Spear ? -62 : Great ? -36 : -22;
-    M.Stem(Axis * Pommel, Axis * 24, 3.8, 3.6, Hide, 28);
-    BindGrip(M, Axis, Pommel + 9.83, 15.03, 3.86, Worn ? Leather : Forge::Saddle);
+    // Leave room for the thumb to meet the fingertips across the welt.
+    // Smaller hands already scale the whole shaft in Fit. Cut the core
+    // and the binding together, before adding any of the metal fittings.
+    const double Trim = FMath::Max(0., 3.86 + .29 - 3.5 / Palm);
+    M.Stem(Axis * Pommel, Axis * 24, 3.8 - Trim, 3.6 - Trim, Hide, 28);
+    BindGrip(M, Axis, Pommel + 9.83, 15.03, 3.86 - Trim, Worn ? Leather : Forge::Saddle);
     Ferrule(M, Axis * 14.16, Axis * 17.68, 4.45, 4.81, Edge);
     M.Stem(Axis * 17.68, Axis * 19.97, 4.81, 5.21, BlueSteel, 32);
     Forge::Turn(M, Axis, {{-7., 2.6, .86, Edge}, {-6.59, 3.32, 1.13, Edge}, {-4.25, 5., .91, Edge},
@@ -1853,9 +1857,19 @@ void Blade(Mesh &M, const Piece &Weapon)
     if (Spear)
     {
         Harness::Langets(M, Weapon, Edge);
+        const int32 Slide = M.FirstVertex();
         Ashwood(M, Axis * 17, Axis * H, 3.7, 3.4, Rawhide.Shade(.78));
         BindGrip(M, Axis, 32, 57, 3.67, Hide.Shade(1.29));
         Ferrule(M, Axis * 56, Axis * 61, 3.82, 3.99, Edge);
+        // The guide hand slides over the binding and the upper band.
+        // Open back out under the langets, without turning the pole.
+        const double Scale = FMath::Min(1., 3.5 / (3.99 * Palm));
+        if (Scale < 1.)
+            M.Reshape([=](V P) {
+                const double T = (P | Axis) / (Axis | Axis);
+                const double SlideFit = FMath::SmoothStep(17., 27., T) * (1. - FMath::SmoothStep(61., 87., T));
+                return P + (P - Axis * T) * ((Scale - 1.) * SlideFit);
+            }, Slide);
         Forge::Turn(M, Axis, {{Pommel + 3., 5., .84, BlueSteel}, {Pommel + 8., 4.67, .73, BlueSteel},
                     {Pommel + 9., 4.78, 1.09, Edge}, {Pommel + 12., 4., .94, Edge}});
         Forge::Turn(M, Axis, {{-28., 4.2, .76, Edge}, {-27.4, 4.4, 1.21, Edge}, {-25., 4.24, .91, Edge}});
@@ -3014,6 +3028,11 @@ bool Armory::ExportDepartureParts()
 #endif
 
 
+void Traveler::FitWeapon(const Piece &Item, double Palm)
+{
+    Blade(Weapon, Item, Palm);
+}
+
 Traveler::Traveler(const Outfit &Gear)
 {
     Leg(RearBoot, RearShin, -1, Gear.Boots);
@@ -3028,7 +3047,6 @@ Traveler::Traveler(const Outfit &Gear)
         Head(Headgear, Gear.Helmet);
     Collar(Chest, Gear);
     FlatMantle(Cape, Gear.Armor);
-    Blade(Weapon, Gear.Weapon);
     Fit(Gear);
 }
 } // namespace Meadow

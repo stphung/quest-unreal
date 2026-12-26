@@ -188,13 +188,27 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
                         : Long ? FVector::Distance(Support, Grip - Direction * 28) : 0.;
     // The trace and the guide hand both use the nominal shaft axis.
     // A fit that scales the cant as well as the grip can fool both.
-    if (Spear && Frame == 0)
+    if (Frame == 0)
     {
-        double Distance = MAX_dbl;
+        const FVector Axis = Shaft.GetSafeNormal();
+        double Distance = MAX_dbl, Radius = 0., Slide = 0.;
         if (const auto *Section = Sword->GetProcMeshSection(0))
             for (const auto &Vertex : Section->ProcVertexBuffer)
-                Distance = FMath::Min(Distance, FVector::Distance(FVector(Vertex.Position), Local));
-        UE_LOG(LogTemp, Display, TEXT("Quest spear point %s %.4f"), *Name, Distance);
+            {
+                const FVector P(Vertex.Position);
+                const double T = P | Axis;
+                if (FMath::Abs(T) < 6.)
+                    Radius = FMath::Max(Radius, (P - Axis * T).Size());
+                if (Spear)
+                {
+                    if (T > 31. && T < 65.)
+                        Slide = FMath::Max(Slide, (P - Axis * T).Size());
+                    Distance = FMath::Min(Distance, FVector::Distance(P, Local));
+                }
+            }
+        UE_LOG(LogTemp, Display, TEXT("Quest handle %s %.4f %.4f"), *Name, Radius * 2., Slide * 2.);
+        if (Spear)
+            UE_LOG(LogTemp, Display, TEXT("Quest spear point %s %.4f"), *Name, Distance);
     }
     if (Hammer && Gesture.Move == Rowan::Stroke::Rise && HitTime <= ContactTime)
     {

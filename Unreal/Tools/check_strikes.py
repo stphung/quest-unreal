@@ -111,8 +111,11 @@ def record(move, port, reuse, figure):
             subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
                            check=True, timeout=200)
     rows, gaps, joints, edges = {}, {}, {}, {}
-    tips = {}
+    tips, grips = {}, {}
     for line in path.read_text(errors="replace").splitlines():
+        if "Quest handle " in line:
+            label, main, slide = line.split("Quest handle ")[-1].split()
+            grips[label[3:]] = float(main), float(slide)
         if "Quest spear point " in line:
             label, distance = line.split("Quest spear point ")[-1].split()
             tips[label[3:]] = float(distance)
@@ -148,6 +151,10 @@ def record(move, port, reuse, figure):
               for suffix in HEIGHTS}
     assert set(tips) == spears and all(0 <= d < .01 for d in tips.values()), (
         "Fitted spear misses its traced tip (cm)", tips)
+    assert set(grips) == expected, (path, grips)
+    for name, (main, slide) in grips.items():
+        assert 4.9 <= main <= 7.01 and (name not in spears or 4.7 <= slide <= 7.01), (
+            "Grip diameter outside the closed hand (cm)", name, main, slide)
     return rows, gaps
 
 
