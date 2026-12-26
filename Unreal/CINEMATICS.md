@@ -7,7 +7,7 @@
 - It plays live with the player's own hero and gear. It never looks like stock footage of somebody else.
 - It plays once per account, can be skipped at any time and can be watched again from Journey. [Theater.cpp](Source/Quest/Theater.cpp) and [Playbill.cpp](Source/Quest/Playbill.cpp) do all of that.
 - Quest keeps running underneath. Nothing about timing, rewards or saves changes.
-- One moment has one scene. The card with the numbers comes after it, over the last shot.
+- One moment has one scene. The card with the numbers comes after it, over the last shot. The five fracture regions and the Gateway already have theirs below ground, where a core wakes or the ring opens. [Descent.cpp](Source/Quest/Descent.cpp) plays them, so don't add a film for the same moment.
 - It has sound from its first draft.
 - It takes 10 to 30 seconds. The Gateway and the last boss may take up to a minute.
 - It gives nothing away about Act II.

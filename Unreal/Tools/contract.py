@@ -11,6 +11,7 @@ The bridge tests check the other half, that Rust sends nothing outside the contr
 from __future__ import annotations
 
 import argparse
+import copy
 from collections import defaultdict
 import json
 from pathlib import Path
@@ -47,6 +48,7 @@ SCOPES: dict[str, tuple[str, ...]] = {
     "Debug.cpp": ("debug",),
     "Decisions.cpp": ("panel.decision",),
     "Departure.cpp": ("journal",),
+    "Descent.cpp": ("panel.deep",),
     "Exchange.cpp": ("panel.exchange",),
     "Foundry.cpp": (BOARD % "ShardFusion",),
     "Haven.cpp": ("panel.haven",),
@@ -66,7 +68,7 @@ SCOPES: dict[str, tuple[str, ...]] = {
 
 # Fields that review and capture tools add to a frame. Rust never sends them.
 STAGED = {"studyHeight", "portraitDegrees", "fitting", "hoodDown",
-          "reviewName", "reviewMenu", "reviewPoint", "reviewPad"}
+          "reviewName", "reviewMenu", "reviewPoint", "reviewPad", "deepScene"}
 
 # Reads of JSON that is not a frame.
 ELSEWHERE = {
@@ -102,7 +104,7 @@ COMPUTED: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("TrialTour.cpp", "Field"): WRAPPER,
 }
 # Text that Unreal itself chooses, on the left of a comparison.
-OWN_WORDS = re.compile(r"ProbeMode|KeyName|Commands|GetFName|EnvironmentVariable|\bMesh$|\bDetail$|\bVerb$")
+OWN_WORDS = re.compile(r"ProbeMode|KeyName|Commands|GetFName|Mesh->GetName|EnvironmentVariable|\bMesh$|\bDetail$|\bVerb$")
 # Commands of the game's own menu. They never reach Rust.
 OWN_COMMAND = "Menu:"
 # The list that a click stands on, in C++ and in the Rust that moves there.
@@ -131,6 +133,8 @@ PAIRED = {("Warband.cpp", "Pair"): (NUMBER, 2)}
 ACCEPTS = {STRING: {"string"}, BOOL: {"bool"}, NUMBER: {"int", "long", "number"}, INT: {"int"}, OBJECT: {"object"}}
 # Names that only ever hold a whole frame, so the field is at the top.
 FRAMES_HELD = re.compile(r"(?:\bRun\.|\b(?:Run\.)?\w*Frame->)$")
+# Names that only ever hold an object from STAGED, so Rust sends nothing in it.
+STAGED_HELD = re.compile(r"\b(?:Staged|Posed)\)?->$")
 
 
 class Field(NamedTuple):
@@ -202,6 +206,8 @@ def reads(file, text):
     found, computed = [], []
     for match in re.finditer(r"([\w>.\])-]*?)\b(%s)(?:<[^<>()]*>)?\(" % "|".join(READERS), text):
         owner, accessor = match[1], match[2]
+        if STAGED_HELD.search(owner):
+            continue
         kind, position = READERS[accessor]
         count = 1
         if (file, accessor) in PAIRED:
@@ -415,6 +421,24 @@ def accept():
     check()
 
 
+def seal(frames):
+    """One floor before and after its seal breaks. Unreal logs a hall that stays rock."""
+    for frame in frames:
+        deep = (frame["panel"] or {}).get("deep")
+        # Unreal has thirty layers, and a report or a question takes its camera away.
+        if (deep and deep["mode"] == "Layers" and not deep["modal"] and 0 < len(deep["world"]["layers"]) < 30
+                and deep["selected"] == len(deep["world"]["layers"]) - 1):
+            break
+    else:
+        raise SystemExit("The bridge tests never looked at the lowest layer of the Deep")
+    shots = {"SealShut": copy.deepcopy(frame), "SealBroken": copy.deepcopy(frame)}
+    for name, shot in shots.items():
+        layers = shot["panel"]["deep"]["world"]["layers"]
+        for layer in layers:
+            layer["cleared"] = layer is not layers[-1] or name == "SealBroken"
+    return shots
+
+
 def replay():
     """The check above reads the C++. This runs it, so that a read it can't see is logged by Unreal."""
     with TemporaryDirectory() as folder:
@@ -426,6 +450,7 @@ def replay():
     # Every page of the game's own menu, over the road.
     road = next(frame for frame in shots.values() if not frame["panel"] and not frame.get("dungeon"))
     shots.update({f"Menu{page}": dict(road, reviewMenu=page) for page in MENUS})
+    shots.update(seal(shots.values()))
     # A still reports its targets once the next one starts.
     shots["Last"] = road
     shots = {name: dict(frame, reviewName=name) for name, frame in shots.items()}

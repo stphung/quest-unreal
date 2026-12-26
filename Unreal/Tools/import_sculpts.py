@@ -1,6 +1,7 @@
 """Uncooked Unreal commandlet. Import the Blender armatures and vertex paint."""
 from pathlib import Path
 import os
+import runpy
 import unreal as ue
 
 folder=Path(__file__).resolve().parents[1]/'Art'/'Sculpt'
@@ -8,6 +9,10 @@ meshes=ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
 pending=[]
 for source in sorted(folder.glob("*.fbx")):
     if source.stem not in os.environ.get('QUEST_FIGURE',source.stem).split(','):
+        continue
+    if source.stem.startswith('Deep') and source.stem!='DeepSiren':
+        # Scenery never bends, so it arrives as a static mesh. The Deep Siren is a monster.
+        runpy.run_path(str(Path(__file__).with_name('import_scenery.py')))['bring'](source)
         continue
     # Story creatures are separate from the encounter registry.
     destination='/Game/Legends' if source.stem=='StormLeviathan' else '/Game/Figures'

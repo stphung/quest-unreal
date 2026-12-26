@@ -276,6 +276,23 @@ class Mesh
         }
     }
 
+    // Add finished work to this mesh, so that both take one draw.
+    void Append(const Mesh &Other)
+    {
+        const int32 Base = Points.Num();
+        Points.Append(Other.Points);
+        Normals.Append(Other.Normals);
+        Surface.Append(Other.Surface);
+        Emission.Append(Other.Emission);
+        LocalXY.Append(Other.LocalXY);
+        LocalZ.Append(Other.LocalZ);
+        Colors.Append(Other.Colors);
+        Tangents.Append(Other.Tangents);
+        Indices.Reserve(Indices.Num() + Other.Indices.Num());
+        for (int32 Index : Other.Indices)
+            Indices.Add(Base + Index);
+    }
+
     void GroundShade(double X, double Y, double Width, double Depth, float Opacity)
     {
         Glow(V(X, Y, 0), V(Width, 0, 0), V(0, Depth, 0), Finish(0x100d1d, 1, 0, Opacity));

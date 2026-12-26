@@ -6,6 +6,7 @@ from contextlib import nullcontext
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -15,8 +16,10 @@ import time
 import host
 
 _SCRIPTS = {"Meadow": "sculpt.py", "Bestiary": "bestiary.py",
-            "StormLeviathan": "storm_leviathan.py"}
+            "StormLeviathan": "storm_leviathan.py", "Warband": "warband.py", "Deep": "deep_set.py"}
 GROUPS = tuple(_SCRIPTS)
+# Scenery for static meshes. It has no Blender project to open, only its code.
+SCENERY = {"Deep"}
 
 
 def _groups(group):
@@ -33,15 +36,24 @@ def sources(tools: Path, group=None) -> list[Path]:
     files = [tools / _SCRIPTS[g] for g in groups]
     if "Meadow" in groups:
         files += [tools / f"{part}.py" for part in ("figure", "rowan", "aspen", "meadow_beasts")]
+        # The heroes wear the bodies of the mercenaries.
+        files += [tools / f"company/{part}.py" for part in ("__init__", "anatomy", "figure", "forge", "road")]
+        files.extend((tools / "company/physique").glob("*.py"))
+    if "Warband" in groups:
+        # The mercenaries are the two heroes in other gear.
+        files += [tools / f"{part}.py" for part in ("figure", "rowan", "aspen")]
+        files.extend((tools / "company").rglob("*.py"))
+    if "Deep" in groups:
+        files.extend((tools / "deepset").glob("*.py"))
     library = tools / "bestiary"
     if "Bestiary" in groups:
         files.extend(library.glob("*.py"))
-    else:
+    elif set(groups) - SCENERY - {"Warband"}:
         shared = ["__init__", "skin", "varnish", "bloom", "gouache"]
         if "StormLeviathan" in groups:
             shared.append("astral")
         files.extend(library / (module + ".py") for module in shared)
-    return sorted(files)
+    return sorted(set(files))
 
 
 def _registry(path, variable):
@@ -70,6 +82,11 @@ def names(tools: Path, group=None) -> set[str]:
         result.update(("Rowan", "Aspen", "FieldBoar", "GrassHare"))
     if "StormLeviathan" in groups:
         result.add("StormLeviathan")
+    if "Warband" in groups:
+        mercs, grades, faces = (_registry(tools / "warband.py", table) for table in ("WARBAND", "GRADES", "FACES"))
+        result.update(f"Merc{who}{grade}{face}" for who in mercs for grade in grades for face in faces)
+    if "Deep" in groups:
+        result.update(runpy.run_path(str(tools / "deep_set.py"))["names"]())
     if "Bestiary" in groups:
         base = _registry(tools / "bestiary.py", "models")
         special = _registry(tools / "bestiary/finales.py", "FIGURES")
@@ -100,7 +117,7 @@ def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> 
     if output.exists() or output.is_symlink():
         raise FileExistsError(f"Preserving existing artwork in {output}. Choose a new directory.")
     groups = _groups(group)
-    expected = {name + ".fbx" for name in names(tools, group)} | {g + ".blend" for g in groups}
+    expected = {name + ".fbx" for name in names(tools, group)} | {g + ".blend" for g in groups if g not in SCENERY}
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".figures-", dir=output.parent) as scratch:
         root = Path(scratch)
@@ -127,15 +144,18 @@ def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> 
             took = time.monotonic() - start
             return made, f"Building {library} {share} took {took:.1f} s\n{made.stdout}"
 
-        # Blender shapes a model on one core. Share the monsters between cores.
+        # Blender shapes a model on one core. Share the monsters between cores. A hall of the
+        # Deep or a mercenary needs more memory than a monster, so fewer of them run at once.
         with (log.open("w") if log else nullcontext(sys.stdout)) as out:
             for library in groups:
                 shares = [""]
                 if library == "Bestiary" and jobs() > 1:
                     shares = [str(i) for i in range(jobs())]
+                if library in ("Deep", "Warband"):
+                    shares = [str(i) for i in range(max(1, min(jobs(), int(host.memory() // 4))))]
                 with ThreadPoolExecutor(len(shares)) as pool:
                     results = list(pool.map(lambda share: run(library, share), shares))
-                if len(shares) > 1 and not any(made.returncode for made, _ in results):
+                if len(shares) > 1 and library not in SCENERY and not any(made.returncode for made, _ in results):
                     results.append(run(library, "join"))
                 for _, text in results:
                     print(text, file=out, flush=True)

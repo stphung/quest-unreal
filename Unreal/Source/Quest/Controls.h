@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/EngineBaseTypes.h"
 #include "GenericPlatform/ICursor.h"
 #include "InputCoreTypes.h"
 
@@ -49,10 +50,12 @@ struct FTarget
     FVector2D Hub = FVector2D::ZeroVector;
     // One of the places that a focus moves between, for keys and controllers.
     bool Ring = false;
+    // Somebody or something in the picture. It moves with its owner and with the camera.
+    bool Roams = false;
 
     bool Is(const FTarget &T) const
     {
-        return Press == T.Press && Area.Min.Equals(T.Area.Min, 1.) && Area.Max.Equals(T.Area.Max, 1.);
+        return Press == T.Press && ((Roams && T.Roams) || (Area.Min.Equals(T.Area.Min, 1.) && Area.Max.Equals(T.Area.Max, 1.)));
     }
 };
 
@@ -207,6 +210,8 @@ class FScreen
     bool HoldsVertical = false, HoldsHorizontal = false, CanHoldVertical = false, CanHoldHorizontal = false;
     bool CanScroll = false, UsesController = false, RingMoved = false, HeldTwice = false, HeldOther = false;
     bool SonyPad = false, Rests = false, CanRest = false, HasPointed = false;
+    // The last press was a key, and the mouse has not moved since.
+    bool Resting = false;
     int DigitFirst = 0, DigitLast = -1, Chosen = 1, Slid = -1;
 
     FVector2D Pointer() const

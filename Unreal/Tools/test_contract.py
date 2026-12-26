@@ -79,6 +79,12 @@ class ReadsTest(unittest.TestCase):
             FParse::Value(FCommandLine::Get(), TEXT("QuestTake="), Name);
         '''))
 
+    def test_leaves_alone_only_what_a_review_adds(self):
+        staged = 'Run.Frame->TryGetObjectField(TEXT("deepScene"), Staged); (*Staged)->GetNumberField(TEXT("at"));'
+        self.assertEqual("", found("Meadow.cpp", staged))
+        self.assertEqual("", found("Meadow.cpp", staged.replace("Staged", "Posed")))
+        self.assertIn('"at": Rust sends no such field', found("Meadow.cpp", staged.replace("(*Staged)", "(*Scene)")))
+
     def test_refuses_a_shape_that_no_test_renders(self):
         self.assertIn("no test ever renders panel.rows[]",
                       found("Meadow.cpp", "", contract.parse("panel.rows[]  unseen\n")))
@@ -132,6 +138,27 @@ class LearnTest(unittest.TestCase):
         with mock.patch.object(contract.subprocess, "run", return_value=done) as run:
             contract.learn("folder")
         self.assertLessEqual({"--skip=golden::", "--skip=lock_matches_the_sources"}, set(run.call_args[0][0]))
+
+
+class ReplayTest(unittest.TestCase):
+    def page(self, count, **changes):
+        layers = [{"layer": i + 1, "cleared": True} for i in range(count)]
+        deep = dict(mode="Layers", modal=None, selected=count - 1, world={"layers": layers}) | changes
+        return {"panel": {"deep": deep}}
+
+    def test_breaks_the_lowest_seal_between_two_frames(self):
+        frames = [{"panel": None}, {"panel": {}}, self.page(3, mode="Roster"), self.page(4, modal={"kind": "Report"}),
+                  self.page(0), self.page(30), self.page(5, selected=0), self.page(7)]
+        shots = contract.seal(frames)
+        self.assertEqual(["SealShut", "SealBroken"], list(shots))
+        shut, broken = ([layer["cleared"] for layer in shot["panel"]["deep"]["world"]["layers"]]
+                        for shot in shots.values())
+        self.assertEqual([True] * 6 + [False], shut)
+        self.assertEqual([True] * 7, broken)
+
+    def test_says_when_there_is_nothing_to_break(self):
+        with self.assertRaisesRegex(SystemExit, "lowest layer"):
+            contract.seal([{"panel": None}, self.page(30)])
 
 
 class BridgeTest(unittest.TestCase):

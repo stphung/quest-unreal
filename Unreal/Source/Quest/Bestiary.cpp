@@ -702,6 +702,13 @@ struct Skeleton
     {
         Move(Name, V::ZeroVector, Roll, Yaw, Bank);
     }
+    // Something put away or not there yet. Everything that hangs on the bone goes with it.
+    void Grow(FName Name, double Size)
+    {
+        const int I = Index(Name);
+        if (I != INDEX_NONE)
+            Local[I].SetScale3D(V(FMath::Max(Size, .001)));
+    }
     // Bend in the original knee plane while preserving both segment lengths.
     // Keep the toe orientation independent of the shin.
     void Limb(const FString &Name, V Shift, double Toe)
@@ -746,6 +753,13 @@ struct Skeleton
     }
 };
 
+} // namespace
+double Thrown(double Struck, double Force)
+{
+    return Struck < 0 ? 0. : 27 * Force * (1 - FMath::Cube(1 - FMath::Clamp(Struck / .42, 0., 1.)));
+}
+namespace
+{
 struct Motion
 {
     const Cue &Q;
@@ -754,6 +768,7 @@ struct Motion
     double Offset = 0;
     double Landing = 0;
     bool Grounded = true;
+    bool Rooted = false; // Somebody who works where they stand.
     Casting Art = Casting::Beam;
     Motion(const Cue &In)
         : Q(In), Time(In.Clock + In.Phase), Wind(Beat(Q.HurtTime, 0, .225, .242, Rowan::Contact)),
@@ -799,6 +814,8 @@ struct Motion
     // moving elbow/weapon after the blow. A fixed mark prevents foot skating.
     double GroundY() const
     {
+        if (Rooted)
+            return Q.Mark;
         const double Weight = Beat(Q.HurtTime, .205, Rowan::Contact, .474, .791);
         return FMath::Lerp(Q.Mark + Offset + 20 * Flinch + 19 * Wind, Landing, Weight);
     }
@@ -1232,6 +1249,184 @@ struct Motion
                 M.Turn(*(Tag + TEXT("Chin")), 5 + 6 * sin(Phase) - 39 * Wind + 7 * Hit - 29 * Recover);
             }
         }
+    }
+
+    // A mercenary of the Deep. Their model rests the way they stand, with the tool on the
+    // ground, so the hands stay put while the body breathes. Everything here is a departure
+    // from that pose. In stage space the near hand is at -X and they look toward -Y.
+    void Soldier(Skeleton &M)
+    {
+        Rooted = true;
+        const double T0 = Q.HurtTime;
+        const bool Bow = M.Has(TEXT("Bow")), Staff = M.Has(TEXT("Staff")), Orb = M.Has(TEXT("FloatFar")), Bomb = M.Has(TEXT("Spark"));
+        const bool Strike = Q.Hands == Deed::Strike, Toil = Q.Hands == Deed::Toil, Cheer = Q.Hands == Deed::Cheer, Haul = Q.Hands == Deed::Haul;
+        // Those with a heavy head on their tool swing it, at a guardian and at a beam. To build, everybody has one.
+        const bool Hammers = !Cheer && !Haul && (Toil || (!Bow && !Staff && !Bomb));
+        // A blast ends every blow. First it throws them back, then they lean into it behind an arm or a shield.
+        const auto &Feel = Q.Feels;
+        const double Since = Feel.Struck, Hurl = Since < 0 ? 0. : Feel.Force, Bent = FMath::Min(1.15, Hurl);
+        const bool Guard = M.Has(TEXT("Guard")), Other = Feel.Kin % 2;
+        // Whoever wears plate does not fold, and no two of a kind are thrown back in the same moment.
+        const double Late = Other ? .13 : 0.;
+        const double Reel = (Guard ? .55 : 1.) * Bent * Beat(Since, Late, .09 + Late, .16 + Late, .50 + Late), Crouch = Bent * Beat(Since, .14 + Late, .42 + Late, .85 + 2 * Late, 1.75);
+        const double Hold = 1 - FMath::Min(1., Hurl) * Beat(Since, 0, .20, .9, 1.3);
+        const double Heavy = Hammers ? Hold : 0.;
+        const double Air = sin(Time * 1.7), Shift = sin(Time * .41), Swing = cos(Circle * Step) * Run;
+        // The hammer goes up behind the shoulder and comes down in front of the feet.
+        const double High = Heavy * Beat(T0, .01, .25, .275, .39), Coil = Heavy * Beat(T0, .0, .16, .22, .34);
+        const double Down = Heavy * Beat(T0, .285, .385, .56, 1.02), Jolt = Heavy * Beat(T0, .37, .40, .41, .53);
+        // An archer lifts the bow, draws, and lets go. A thrower reaches back and follows through.
+        const double Aim = Bow && Strike ? Hold * Beat(T0, .02, .30, .86, 1.24) : 0., Draw = Bow && Strike ? Beat(T0, .30, .62, .70, .725) : 0.;
+        const double Loose2 = Bow && Strike ? Beat(T0, .70, .74, .90, 1.2) : 0.;
+        const double Back = Bomb && Strike ? Hold * Beat(T0, .06, .34, .40, .52) : 0., Lob = Bomb && Strike ? Hold * Beat(T0, .42, .54, .70, 1.12) : 0.;
+        // A caster gathers with the staff up and then thrusts it at the thing.
+        const double Lift = Staff && Strike ? Hold * Beat(T0, .02, .34, .44, .58) : 0.;
+        const double Push = Staff && Strike ? Hold * Beat(T0, .46, .58, .80, 1.22) : 0.;
+        const double Up = Cheer ? Hold * Beat(T0, .0, .26, 1.05, 1.5) : 0., Shake = Up * sin(T0 * 15);
+        // Whoever came home hurt leans on what they carry, breathes hard and holds their side.
+        const double Worn = Q.Hands == Deed::Weary ? Q.Worn : 0., Gasp = Worn * sin(Time * 2.3);
+        // Whoever cannot stand is down on one knee. The hip sinks until that knee is on the ground.
+        const double Knee = Worn * Q.Kneel;
+        const double Thigh = (M.At(TEXT("LegFarShin"), true) - M.At(TEXT("LegFar"), true)).Size(), Shank = (M.At(TEXT("LegFarFoot"), true) - M.At(TEXT("LegFarShin"), true)).Size();
+        const double Sunk = Knee * FMath::Max(0., M.At(TEXT("LegFar"), true).Z - Thigh - 7);
+        const double Twist = 24 * Aim - 20 * Back + 26 * Lob + 9 * Lift - 17 * Push + (Other ? -10 : 15) * Crouch;
+        const double Shade = FMath::Min(1., Feel.Shade + Crouch);
+        // Nobody only stands there. Every few seconds they do some small thing, each at another moment.
+        double Muse = 0, Arch = 0, Sag = 0, Heaven = 0, Chat = 0;
+        if (Q.Idle > 0)
+        {
+            constexpr double Round = 7.4;
+            const double Lap = floor(Time / Round), Dice = FMath::Frac(FMath::Abs(sin(Lap * 12.9898 + Q.Phase * 78.233)) * 43758.5453);
+            (Dice < .24 ? Muse : Dice < .42 ? Arch : Dice < .64 ? Sag : Dice < .80 ? Heaven : Chat) = Beat(Time - Lap * Round, .5, 1.5, 4.6, 6.2) * (1 - Shade) * Q.Idle;
+        }
+        const double Gaze = FMath::Clamp(Feel.Gaze + .62 * Heaven, -1., 1.), Side = FMath::Fmod(FMath::Abs(Q.Phase), 2.) < 1 ? 1. : -1.;
+        // A case or a bomb in the far hand. It stays below the shoulder: any higher, the arm would go up through the cape.
+        const bool Burden = !Guard && !Orb && !Bow && M.Has(TEXT("Carry"));
+        // On guard the knees are bent, the weapon is off the ground and the other hand is up. A blow begins and ends in it.
+        const double Set = Feel.Ready * Hold * (1 - FMath::Min(1., High + Coil + Down + Aim + Back + Lob + Lift + Push + Shade)), Bounce = Set * sin(Time * 3.7);
+        M.Move(TEXT("Body"),
+               V(1.3 * Shift + 5 * Side * Sag, 10 * Reel - 3 * Crouch - 2 * Arch + .5 * Air + 5 * Coil - 11 * Down + 4 * Back - 8 * Lob - 7 * Push,
+                 .45 * Air - 2.5 * Coil - 9 * Down + 1.6 * Run * sin(2 * Circle * Step) - 1.5 * Run - 3 * Back - 4 * Lob + 1.5 * Lift - 5 * Push + 2.5 * FMath::Abs(Shake) - 2 * Aim - Worn * 4 * (1 - Knee) + .7 * Gasp - Sunk - 5 * Reel - 13 * Crouch - 3 * Feel.Shade - Feel.Jar - 1.5 * Sag + 1.2 * Arch - (Other ? 2 : 5) * Set + 1.3 * Bounce),
+               13 * Reel - 9 * Crouch + 2 * Gaze - .4 * Feel.Jar + 3 * Arch + 6 * Coil - 13 * Down - 4 * Run + 5 * Back - 9 * Lob + 3 * Lift - 8 * Push + 3 * Up + (Haul ? 3. : 0.) - 6 * Worn - 7 * Knee + (Other ? 2 : -4) * Set,
+               1.6 * Shift + (Other ? -11 : 7) * Set + 13 * Coil - 15 * Down - 5 * Swing + Twist + 9 * Side * Sag + 5 * Side * Chat, .5 * Shift - 2.6 * Side * Sag);
+        const double Upright = 9 * Reel - 7 * Crouch + 6 * Gaze - .3 * Feel.Jar + 9 * Arch - 2 * Muse + .9 * Air + 5 * Coil - 12 * Down + 2 * Jolt + 4 * Back - 8 * Lob + 5 * Lift - 7 * Push + 6 * Up - 9 * Worn - 5 * Knee + 2.2 * Gasp;
+        M.Turn(TEXT("Chest"), Upright,
+               9 * Coil - 12 * Down + 9 * Swing + .8 * Twist, -.4 * Shift + 2 * Shake - 3 * Worn + 3.4 * Side * Sag);
+        // Eyes and head look about, and settle on the work when there is some.
+        const double Busy = FMath::Max3(FMath::Max3(Coil, Down, Run), FMath::Max3(Aim, Back, Lob), FMath::Max3(Lift, Push, Up));
+        const double Calm = (1 - FMath::Min(1., Busy)) * (1 - FMath::Min(1., FMath::Max3(Shade + Reel, FMath::Abs(Feel.Aside) / 20, .7 * FMath::Abs(Gaze) + Muse)));
+        const double Look = FMath::Clamp(1.9 * sin(Time * .37) + 1.1 * sin(Time * .83 + 1.2), -1., 1.) * Calm;
+        M.Turn(TEXT("Head"), 12 * Reel - 11 * Crouch - 5 * Feel.Shade + 21 * Gaze - .6 * Feel.Jar + 6 * Arch - 6 * Muse + 3 * Chat * sin(Time * 3.1) - .6 * Air - 7 * Coil + 14 * Down + 3 * Run + 1.5 * sin(Time * .61) * Calm + 10 * Lob - 5 * Lift + 11 * Push - 4 * Up - 5 * Worn - 1.5 * Gasp,
+               11 * (1 - .6 * Worn) * Look - 18 * Coil + 22 * Down - 4 * Swing - 1.75 * Twist + Feel.Aside * (1 - .7 * Shade) + 30 * Side * Chat + 8 * Side * Muse);
+        const double Lid = FMath::Fmod(Time, 4.7), Shut = FMath::Max3(Beat(Lid, 0., .055, .08, .19), FMath::Max(.8 * Jolt, .75 * Shade), .38 * Worn);
+        M.Move(TEXT("Blink"), V(0, -.11, -1.18) * Shut);
+        M.Move(TEXT("Focus"), V(.17 * Look * (1 - Shut), 0, 0));
+        auto Rest = [&](int S) { return M.At(Key(TEXT("Hand"), S), true); };
+        const V Face = M.At(TEXT("Head"));
+        for (int S : {-1, 1})
+        {
+            const FName Hand = Key(TEXT("Hand"), S);
+            const int Arm = M.Index(Key(TEXT("Bicep"), S)), Elbow = M.Index(Key(TEXT("Elbow"), S)), Fist = M.Index(Hand);
+            const double Loose = 1.6 * sin(Time * 1.3 + S) + 7 * Run * sin(2 * Circle * Step + S);
+            const double Flap = Feel.Gust * (1 + .22 * sin(Time * 9.3 + S) + .10 * sin(Time * 15.7));
+            const double Hem = -17 * Flap - 12 * Reel + Loose + 7 * Coil - 9 * Down - 7 * Run + 8 * Swing * S - 6 * Lob - 6 * Push;
+            M.Turn(Key(TEXT("Coat"), S), Hem);
+            // The cape hangs behind the coat, also when the coat swings back or the shoulders lean back.
+            M.Turn(Key(TEXT("Cape"), S), FMath::Min(-36 * Flap - 26 * Reel - .8 * Loose - 7 * Run + 8 * Coil - 13 * Down - 3 - 8 * Lob - 9 * Push, .6 * Hem - 3) - FMath::Max(0., Upright) - 3 * Set, 1.2 * Shift);
+            // From the place where the hand rests, by a weight, to a place in front of the body.
+            const V From = Rest(S);
+            auto To = [&](double X, double Y, double Z, double Weight) { return (V(X, Y, Z) - From) * Weight; };
+            V Go;
+            double Toe, Turn;
+            if (S < 0)
+            {
+                Go = V(3 * High + 14 * Down, 3 * Run + 9 * Swing + 11 * High - 32 * Down, 11 * Run + 58 * High - 16 * Down) +
+                     To(-16, -55, 145, Aim) + V(6 * Lift + 14 * Push, -10 * Lift - 26 * Push, 23 * Lift + 6 * Push) + V(-5 * Lob, 13 * Lob, -4 * Lob) +
+                     V(-3 * Up, -7 * Up, (Staff ? 27 : 52) * Up + 5 * Shake) + V(-9, 7, 10) * Reel;
+                Go += Bow ? To(-16, -55, 145, .42 * Set) : Staff ? V(3, -13, 9 + 1.5 * Bounce) * Set
+                      // The first holds the hammer low and ready. The second has it over the shoulder.
+                      : Other ? V(1, 5, 41 + 1.5 * Bounce) * Set
+                              : V(2, -9, 25 + 2 * Bounce) * Set;
+                Toe = (Bow ? 0. : Staff ? 9. : Other ? 158. : 66.) * Set - 27 * Run + 194 * High + 37 * Down - 7 * Lift + 44 * Push + (Cheer && !Staff && !Bow ? 150 * Up : 0.);
+                Turn = 14 * High - 9 * Down + 33 * Aim + (Bow ? 14 : 0) * Set;
+            }
+            else
+            {
+                Go = V(-9 * Coil - 6 * Down, -4 * Run - 5 * Swing - 7 * Coil + 6 * Down, 10 * Run + 13 * Coil + 7 * Down) +
+                     To(-11 + 9 * Draw, -37 + 31 * Draw, 141 + 3 * Draw, Aim * (1 - Loose2)) + To(27, 9, 152, Loose2) +
+                     To(33, 23, 158, Back) + To(4, -52, 146, Lob) + To(12, -47, (Burden ? 118 : 140) + 6 * sin(4 * T0), Lift * .5) + To(6, -53, Burden ? 126 : 146, Push) +
+                     (Burden ? V(-6, -15, 17 + 2 * Shake) * Up : To(27, -16, 187 + 5 * Shake, Up)) +
+                     To(7, -21, 106 + Gasp - Sunk, M.Has(TEXT("Guard")) || Orb ? 0. : Worn) + V(0, 0, M.Has(TEXT("Guard")) || Orb ? -.6 * Sunk : 0.);
+                // Before the eyes goes the shield, or a flat hand.
+                const V Cover = Burden ? From + V(-13, -25, 23) : Face + (Guard ? V(2, -34, -20) : Orb ? V(7, -37, -4) : V(-5, -27, 13));
+                Go += Guard ? ((Cover - From) * (Other ? .20 : .46) + V(Other ? 11 : 0, 0, 0)) * Set : Bow ? To(-11, -37, 141, .42 * Set) : Bomb ? To(30, 2, 142, .5 * Set) : Burden ? V(6, -13, 9 + 1.5 * Bounce) * Set : To(9, -46, 134 + 2 * Bounce, .62 * Set);
+                Go += (Cover - From) * (Guard && Other ? .74 : 1.) * Shade + V(17, -6, 26) * Reel * (1 - Shade);
+                if (!Guard && !Orb && !Bow && !Burden)
+                    Go += (Face + V(-1, -19, -13) - From) * Muse;
+                else
+                    Go += V(-3, -8, 11) * Muse;
+                Toe = 34 * Set * (Guard || Bomb || Burden ? 0. : 1.) + 60 * Shade * (Guard || Burden ? 0. : 1.) + 70 * Muse * (Guard || Orb || Bow || Burden ? 0. : 1.) + 5 * Run + 73 * Aim * (1 - Loose2) - 35 * Back + 55 * Lob + (Burden ? 0 : 60) * (Lift * .5 + Push) - 160 * Up * (Burden || Orb ? 0. : .2);
+                Turn = -9 * Coil;
+            }
+            if (Haul)
+            {
+                // Both arms under a crate, and lower in wide sleeves, which would come through the cape.
+                Go = To(S * 21, Orb ? -33 : -37, (Orb ? 100 : 108) + 1.2 * sin(2 * Circle * Step), 1);
+                Toe = 60, Turn = -S * 24.;
+            }
+            M.Reach(Arm, Elbow, Fist, Go, Toe, Turn);
+            const FString Leg = Key(TEXT("Leg"), S).ToString();
+            if (Knee > 0)
+            {
+                // The near foot stands flat in front. The far shin lies behind, on its toes.
+                const V Hip = M.At(*Leg, true), Foot = M.At(*(Leg + TEXT("Foot")), true);
+                const V Goal = S < 0 ? V(Foot.X, Hip.Y - .94 * Thigh, Foot.Z) : V(Foot.X, Hip.Y + .95 * Shank, 14);
+                M.Limb(Leg, (Goal - Foot) * Knee, S < 0 ? 0 : -62 * Knee);
+            }
+            else if (Hurl > .5 && Since < 1.8)
+            {
+                // The far foot catches them and stays behind them as a prop. The near one follows.
+                const double Way = Thrown(100, Hurl), Went = S < 0 ? Ease(Since, .20, .44) : Ease(Since, .02, .22), Prop = S < 0 ? 0. : Ease(Since, .02, .22) - Ease(Since, 1.35, 1.7);
+                const double Air2 = 10 * sin(UE_DOUBLE_PI * Went) + (S < 0 ? 0. : 6 * Beat(Since, 1.35, 1.52, 1.53, 1.7));
+                M.Limb(Leg, V(0, (Way * Went - Thrown(Since, Hurl)) / Q.Size + 15 * Prop, Air2), -9 * sin(UE_DOUBLE_PI * Went));
+            }
+            else
+                StepLeg(M, Leg, S < 0 ? 0 : .5, 17, 21, 0, 7 * Feel.Shuffle * FMath::Max(0., sin(Time * 11 + (S < 0 ? 0. : UE_DOUBLE_PI))));
+        }
+        if (Haul || Toil)
+        {
+            // Their own things wait somewhere else meanwhile. Only a hammer is good for both.
+            for (const TCHAR *Thing : {TEXT("Guard"), TEXT("Carry")})
+                M.Grow(Thing, 0);
+            for (const TCHAR *Thing : {TEXT("Tool"), TEXT("Maul")})
+                if (Haul || Bow || Staff)
+                    M.Grow(Thing, 0);
+        }
+        else if (Bow && Strike)
+        {
+            // The nock comes to the string, the string goes back with it, and then the arrow is gone.
+            const double Nocked = Aim * (1 - Loose2), Away = T0 < 1.1 ? Ease(T0, .70, .86) : 0., Gone = T0 < 1.1 ? Loose2 : 0.;
+            M.Move(TEXT("Carry"), (V(-1.4, -36, 149.4) - M.At(TEXT("Carry"))) * Gone + V(0, -22 * Nocked - 760 * Away, 0), 73 * Aim * Gone);
+            M.Grow(TEXT("Carry"), T0 > .86 ? Ease(T0, 1.16, 1.3) : 1.);
+            const double Taut = Draw * Aim;
+            M.Move(TEXT("String"), (M.At(TEXT("HandFar")) + V(0, -7, 4) - M.At(TEXT("String"))) * Taut + V(0, 1.6 * sin(T0 * 90) * Beat(T0, .70, .73, .74, 1.), 0));
+        }
+        else if (Bomb && Strike)
+        {
+            const double Fly = T0 < 1.1 ? FMath::Clamp((T0 - .50) / .42, 0., 1.) : 0.;
+            M.Move(TEXT("Carry"), V(0, -330 * Fly, 46 * Fly * (1 - Fly) * 4 - 90 * Fly * Fly), 640 * Fly);
+            M.Grow(TEXT("Carry"), T0 > .92 ? Ease(T0, 1.2, 1.36) : 1.);
+        }
+        // What floats, hangs or burns never holds still.
+        const double Heart = 1 + .30 * Lift + .45 * Push;
+        M.Move(TEXT("FloatNear"), V(0, 0, 1.1 * sin(Time * 1.9)), 0, Time * 24);
+        M.Grow(TEXT("FloatNear"), Heart);
+        const double Shot = Orb && Strike && T0 < 1.0 ? FMath::Clamp((T0 - .55) / .30, 0., 1.) : 0.;
+        M.Move(TEXT("FloatFar"), V(0, -420 * Shot, 1.8 * sin(Time * 1.5 + 1) + 5 * Lift - 24 * Shot), 0, Time * 47 + 300 * Lift);
+        M.Grow(TEXT("FloatFar"), Orb && Strike && T0 >= .85 ? Ease(T0, 1.05, 1.5) : 1 + .35 * Lift);
+        M.Turn(TEXT("Sway"), 5 * sin(Time * 2.3) + 9 * Run * sin(2 * Circle * Step) - 16 * Lift + 25 * Push, 6 * sin(Time * .7), 4 * sin(Time * 1.7));
+        M.Turn(TEXT("Spark"), 0, Time * 510);
+        M.Grow(TEXT("Spark"), 1 + .30 * sin(Time * 31) + .22 * sin(Time * 47 + 2));
     }
 
     void Fighter(Skeleton &M)
@@ -2177,6 +2372,27 @@ double GuardHeight(UPoseableMeshComponent *Rig, const Form &Shape, double Scale)
     return FMath::Clamp(M.At(Anchor, true).Z * Scale + Shape.Lift - 3., 71., 139.);
 }
 
+FTransform Joint(UPoseableMeshComponent *Rig, FName Name)
+{
+    const auto &Ref = Rig->GetSkinnedAsset()->GetRefSkeleton();
+    FTransform Place = FTransform::Identity;
+    for (int Index = Ref.FindBoneIndex(Name); Index != INDEX_NONE; Index = Ref.GetParentIndex(Index))
+        Place = Place * Rig->BoneSpaceTransforms[Index];
+    return Place * Rig->GetComponentTransform();
+}
+
+FTransform Held(UPoseableMeshComponent *Rig, FName Hand, FName Grip)
+{
+    const auto &Ref = Rig->GetSkinnedAsset()->GetRefSkeleton();
+    auto Rest = [&](FName Name) {
+        FTransform Place = FTransform::Identity;
+        for (int Index = Ref.FindBoneIndex(Name); Index != INDEX_NONE; Index = Ref.GetParentIndex(Index))
+            Place = Place * Ref.GetRefBonePose()[Index];
+        return Place;
+    };
+    return FTransform(Rest(Grip).GetLocation()).GetRelativeTransform(Rest(Hand)) * Joint(Rig, Hand);
+}
+
 FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Action)
 {
     auto Perform = [&](Skeleton &M, Motion &Anim) {
@@ -2192,6 +2408,8 @@ FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Actio
             Anim.Plant(M);
         else if (M.Has(TEXT("Spine")) && M.Has(TEXT("FrontNearFoot")))
             Anim.Beast(M);
+        else if (M.Has(TEXT("Company")))
+            Anim.Soldier(M);
         else if (M.Has(TEXT("Chest")))
             Anim.Fighter(M);
         else if (M.Has(TEXT("Gullet")))
@@ -2235,7 +2453,7 @@ FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Actio
         Motion AtStrike(KeyFrame);
         AtStrike.Landing = Action.Mark;
         Perform(Sample, AtStrike);
-        if (!Sample.Has(TEXT("Channel")))
+        if (!Sample.Has(TEXT("Channel")) && !AtStrike.Rooted)
         {
             // Breathing and wingbeats advance throughout the swing. Aim the
             // nearest long link of the striking chain without moving the feet.
