@@ -13,7 +13,7 @@ void StormsEndScore(TArray<int16> &Out, double Seconds, const StormsEndCues &Cue
     Score S(Seconds);
     using Line = TTuple<double, double, double>;
     // Held breath while it is on one knee, and again at the top of the leap.
-    const auto Hush = [&](double T) { return (1. - .6 * Swell(T, Cue.Knee, Cue.Knee + .4, Cue.Run - .4, Cue.Run)) * (1. - .5 * Swell(T, Cue.Leap + .3, Cue.Leap + .8, Cue.Cut - .15, Cue.Cut)); };
+    const auto Hush = [&](double T) { return (1. - .6 * Swell(T, Cue.Knee, Cue.Knee + .4, Cue.Run - .4, Cue.Run)) * (1. - .5 * Swell(T, Cue.Leap + .3, Cue.Leap + .8, Cue.Cut - .15, Cue.Cut)) * (1. - .75 * Swell(T, Cue.Hold - .1, Cue.Hold + .05, Cue.Cut - .1, Cue.Cut)); };
     const auto Raging = [&](double T) { return Ease(T, 0., .5) * (T < Cue.Break ? 1. : exp(-(T - Cue.Break) * 5.)) * Hush(T); };
     const double Gone = Cue.Break + 1.2;
     S.Wind(0., Gone, 70., 520., [&](double T) { return .2 * (.62 + .24 * sin(T * .9) + .14 * sin(T * 2.3 + 1.)) * Raging(T); }, 0., .25, 3);
@@ -26,7 +26,7 @@ void StormsEndScore(TArray<int16> &Out, double Seconds, const StormsEndCues &Cue
         S.Drum(At, .5 * Size, 37.);
         S.Wind(At, At + 2.6, 32., 240., [&](double T) {
             const double Age = T - At;
-            return .5 * Size * exp(-Age * 1.7) * (.6 + .4 * sin(Age * 13. + I) * sin(Age * 5.)) * Ease(Age, 0., .06) * (T < Cue.Break ? 1. : exp(-(T - Cue.Break) * 3.));
+            return .5 * Size * exp(-Age * 1.7) * (.6 + .4 * sin(Age * 13. + I) * sin(Age * 5.)) * Ease(Age, 0., .06) * (1. - .85 * Swell(T, Cue.Hold - .1, Cue.Hold + .1, Cue.Cut - .05, Cue.Cut)) * (T < Cue.Break ? 1. : exp(-(T - Cue.Break) * 3.));
         }, .4 * sin(I * 2.), .5, 171 + I);
     }
     for (int I = 0; I < Cue.Steps.Num(); ++I)
@@ -120,17 +120,22 @@ void StormsEndScore(TArray<int16> &Out, double Seconds, const StormsEndCues &Cue
     S.Growl(Cue.Fist - .5, Cue.Fist, 80., 55., .5, 5);
     Blow(Cue.Fist, 1.15, 72);
     S.Growl(Cue.Heave - .1, Cue.Leap + .6, 70., 135., .75, 6);
-    S.Wind(Cue.Heave, Cue.Cut, 300., 2400., [&](double T) { return .26 * Swell(T, Cue.Heave, Cue.Heave + .4, Cue.Leap, Cue.Leap + .9); }, .3, .4, 74);
+    S.Wind(Cue.Heave, Cue.Hold, 300., 2400., [&](double T) { return .26 * Swell(T, Cue.Heave, Cue.Heave + .4, Cue.Leap, Cue.Leap + .9); }, .3, .4, 74);
 
     // Above it. Everything leans on one chord that wants to fall.
     for (double Note : {31., 43., 50., 53., 55., 59., 62., 65., 67., 71.})
     {
-        S.Strings(Note, {Cue.Leap - .2, Cue.Cut, Note < 46 ? .13 : .085, .5 * sin(Note * 1.7), .5, .05, .8}, .7);
-        S.Choir(Note + 12., {Cue.Leap, Cue.Cut, .075, .5 * sin(Note * 2.3), .9, .05, 1.1});
+        S.Strings(Note, {Cue.Leap - .2, Cue.Hold, Note < 46 ? .13 : .085, .5 * sin(Note * 1.7), .5, .05, .8}, .7);
+        S.Choir(Note + 12., {Cue.Leap, Cue.Hold, .075, .5 * sin(Note * 2.3), .9, .05, 1.1});
     }
-    for (double At = Cue.Leap + .4, Gap = .16; At < Cue.Cut - .1; At += Gap, Gap = FMath::Max(.05, Gap * .9))
-        S.Drum(At, .15 + .3 * Ease(At, Cue.Leap, Cue.Cut), 60.);
-    S.Crackle(Cue.Leap, Cue.Stab, .7, 11);
+    for (double At = Cue.Leap + .4, Gap = .16; At < Cue.Hold - .02; At += Gap, Gap = FMath::Max(.05, Gap * .9))
+        S.Drum(At, .15 + .3 * Ease(At, Cue.Leap, Cue.Hold), 60.);
+    S.Crackle(Cue.Leap, Cue.Hold, .7, 11);
+    // Then almost nothing: one high string, and a breath that is drawn in.
+    S.Hush(Cue.Hold, Cue.Cut - .06, .16);
+    S.Strings(91, {Cue.Hold - .1, Cue.Cut - .06, .12, .1, .1, .04}, .3);
+    S.Wind(Cue.Hold + .08, Cue.Cut - .1, 500., 1900., [&](double T) { return .2 * Swell(T, Cue.Hold + .08, Cue.Cut - .2, Cue.Cut - .18, Cue.Cut - .1); }, 0., .1, 75);
+    S.Crackle(Cue.Cut, Cue.Stab, .8, 12);
     // The cut.
     Swing(Cue.Cut - .15, Cue.Cut + .35, 1.8, 76);
     Ring(Cue.Cut, 1.);

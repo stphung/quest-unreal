@@ -199,7 +199,7 @@ storm = g.custom("A body of cloud", (tools / "squall.ush").read_text(), 3, {
     "Paint": wear, "Relief": (wear, "ReliefNormal"), "Dye": dye, "FinishUV": finish, "Glow": g.mask(light, "r"), "Point": point,
     "Eye": g.node(ue.MaterialExpressionCameraVectorWS), "LocalXY": xy, "LocalZ": z, "Seconds": g.scalar("BreezeSeconds", 0.),
     "Power": g.scalar("Power", 1.), "Fray": g.scalar("Fray", 1.), "Scale": g.scalar("Scale", 1.), "Height": g.scalar("Height", -100000.),
-    "Fade": g.scalar("Fade", 0.), "Grey": g.scalar("Grey", 0.), "Drawn": g.scalar("Drawn", 1000.), "Cleft": g.scalar("Cleft", 0.), "Gap": g.scalar("Gap", -100.)},
+    "Fade": g.scalar("Fade", 0.), "Bare": g.scalar("Bare", 0.), "Grey": g.scalar("Grey", 0.), "Drawn": g.scalar("Drawn", 1000.), "Cleft": g.scalar("Cleft", 0.), "Gap": g.scalar("Gap", -100.)},
     (("Base", 3), ("Rough", 1), ("Normal", 3), ("Mask", 1)))
 g.out(storm, "EMISSIVE_COLOR", "return")
 g.out(storm, "BASE_COLOR", "Base")

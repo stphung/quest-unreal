@@ -1,8 +1,9 @@
 // The body of a storm. Whatever is not metal, gem or eye is cloud that boils
 // over the modeled shape, tears at the edges and has lightning inside. Power is
 // how charged it is and Fray how ragged. Height burns it away from below, Fade
-// all at once. Grey takes the color out of it, for one as large as the sky.
-// Drawn is how far down a cut has come and Cleft how bright it is.
+// all at once, and Bare leaves only its lights. Grey takes the color out of it,
+// for one as large as the sky. Drawn is how far down a cut has come and Cleft
+// how bright it is.
 struct Squall
 {
     float3 hash3(float3 p)
@@ -86,6 +87,8 @@ light += vapor * float3(.055, .06, .15) * pow(1. - facing, 3.) * (.4 + Power);
 
 // Torn at the edges, with wisps where the shape turns away.
 float keep = lerp(1., facing * 1.9 + (n - .5) * 3.1 * Fray - .2 * Fray, vapor);
+// Only what burns in it is left where the cloud itself is drawn around it.
+keep = lerp(keep, lamp * (facing * 1.7 + (n - .5) * 2.4 + (three.x - .5) * 1.2) - .42, Bare);
 keep = min(keep, n * 1.4 - .2 + .22 * solid - Fade * 1.45 + .4 * step(Fade, .0001));
 float burnt = Point.z + (n - .5) * 60. * Scale - Height;
 keep = min(keep, burnt);

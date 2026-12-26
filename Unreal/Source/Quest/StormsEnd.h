@@ -8,7 +8,7 @@ namespace Cinema
 struct StormsEndCues
 {
     TArray<double> Bolts, Steps;
-    double Rise, Slam, Beam, Thrown, Knee, Run, Parry, Fist, Heave, Leap, Cut, Stab, Break, Quiet, Beyond;
+    double Rise, Slam, Beam, Thrown, Knee, Run, Parry, Fist, Heave, Leap, Hold, Cut, Stab, Break, Quiet, Beyond;
 };
 void StormsEndScore(TArray<int16> &Out, double Seconds, const StormsEndCues &Cue);
 } // namespace Cinema

@@ -29,6 +29,8 @@ constexpr double Radius = 900.;
 // The whole storm beside the one in the ordinary fight, and where its wind ends.
 constexpr double Giant = 13., Sunk = -1270.;
 constexpr double Stab = 18.14; // The point goes into the stone.
+constexpr double Closes = 13.2;                 // From here to the break it is seen from close by.
+constexpr double Hold = 16.6, Strike = 17.34;   // Still for a beat above it, and the view that follows the blow.
 
 double Slide(double A, double B, double X)
 {
@@ -77,7 +79,7 @@ struct Bolt
 const Bolt Bolts[] = {{.54, .7, 60., false, {}}, {1.62, .6, -50., false, {}}, {3.2, 1., 12., true, {5200., -1500., -400.}}, {4.35, .8, -24., true, {4600., 2100., -400.}}, {5.42, 1., 5., false, {}},
                       {6.72, 1., 0., false, {}}, {8.74, 1.1, 10., false, {}}, {10.1, .6, 200., true, {-5200., 1500., -600.}},
                       {11.62, .9, 270., true, {-330., -330., 0.}}, {12.02, 1., 268., true, {350., 235., 0.}}, {12.52, 1.15, 285., false, {}}, {12.98, .9, 262., true, {470., -360., 0.}},
-                      {13.5, 1., 0., false, {}}, {14.5, .8, 24., true, {4300., 1900., -300.}}, {15.62, .9, 0., false, {}}, {16.16, 1., 20., false, {}}, {16.5, 1.1, -20., false, {}}, {16.84, 1.2, 0., false, {}}};
+                      {13.5, 1., 0., false, {}}, {14.5, .8, 24., true, {4300., 1900., -300.}}, {15.62, .9, 0., false, {}}, {16.16, 1., 20., false, {}}, {16.44, 1.2, -20., false, {}}};
 double Glare(const Bolt &B, double T)
 {
     const double Age = T - B.At;
@@ -114,6 +116,8 @@ struct Ended final : Film
     UMaterialInstanceDynamic *StormSkin = nullptr, *StrokeSkin = nullptr, *BladeSkin = nullptr, *GiantSkin = nullptr, *SmallSkin = nullptr;
     UMaterialInstanceDynamic *CloudSkin = nullptr;
     UPoseableMeshComponent *Whole = nullptr, *Part = nullptr;
+    V Spark = V::ZeroVector; // A light that runs through the body of the storm, and how bright it is.
+    double Sparks = 0.;
     UPointLightComponent *Edge = nullptr, *Core = nullptr, *Hit = nullptr;
 
     double Length() const override { return Rest; }
@@ -142,9 +146,9 @@ struct Ended final : Film
     {
         static constexpr Beat<3> Fight[] = {{0., {-150., 0., 0.}}, {.32, {-146., 0., 0.}}, {.66, {-84., 0., 0.}}, {1.35, {-88., 0., 0.}}, {1.85, {-132., 0., 0.}}, {3.3, {-132., 0., 0.}}, {4.3, {-150., 0., 0.}}, {5.36, {-152., 0., 0.}}, {5.75, {-198., 0., 0.}}, {6.3, {-200., 0., 0.}}};
         static constexpr Beat<3> Down[] = {{Knee, {-606., 0., 0.}}, {9.13, {-634., 0., 0.}}, {9.3, {-640., 0., 0.}}, {10.6, {-640., 0., 0.}}, {Run, {-618., 0., 0.}}};
-        static constexpr Beat<3> Charge[] = {{Run, {-618., 0., 0.}}, {11.5, {-520., 0., 0.}}, {12., {-270., 0., 0.}}, {12.55, {35., 0., 0.}}, {13.1, {345., 10., 0.}}, {13.55, {600., 40., 0.}}, {13.68, {680., 58., 22.}}, {13.9, {830., 110., 150.}}, {14.08, {955., 158., 168.}},
-                                             {14.4, {1110., 196., 174.}}, {14.75, {1250., 214., 182.}}, {15.04, {1360., 210., 192.}}, {15.25, {1350., 60., 400.}}, {15.55, {1300., -50., 830.}}, {16., {1350., 0., 1340.}}, {16.45, {1400., 0., 1640.}}, {16.85, {1445., 0., 1745.}}, {17., {1458., 0., 1748.}}};
-        static constexpr Beat<3> Fall[] = {{17., {1458., 0., 1748.}}, {17.2, {1425., 0., 1650.}}, {17.45, {1370., 0., 1330.}}, {17.7, {1262., 0., 850.}}, {17.92, {1065., 0., 390.}}, {Stab, {846., 0., 0.}}, {Break, {840., 0., 0.}}};
+        static constexpr Beat<3> Charge[] = {{Run, {-618., 0., 0.}}, {11.5, {-520., 0., 0.}}, {12., {-270., 0., 0.}}, {12.55, {35., 0., 0.}}, {13.1, {345., 40., 0.}}, {13.5, {575., 78., 0.}}, {13.68, {680., 44., 44.}}, {13.9, {830., -74., 166.}}, {14.08, {955., -158., 168.}},
+                                             {14.4, {1110., -196., 174.}}, {14.75, {1250., -214., 182.}}, {15.06, {1345., -210., 186.}}, {15.2, {1375., -190., 330.}}, {15.5, {1400., -120., 820.}}, {15.95, {1420., -40., 1370.}}, {16.35, {1436., -8., 1650.}}, {Hold, {1444., 0., 1712.}}, {17., {1458., 0., 1748.}}};
+        static constexpr Beat<3> Fall[] = {{17., {1458., 0., 1748.}}, {17.1, {1466., 0., 1738.}}, {17.2, {1470., 0., 1690.}}, {17.29, {1468., 0., 1676.}}, {17.42, {1396., 0., 1500.}}, {17.66, {1212., 0., 960.}}, {17.9, {1010., 0., 400.}}, {Stab, {846., 0., 0.}}, {Break, {840., 0., 0.}}};
         static constexpr Beat<3> Last[] = {{Break, {740., 0., 0.}}, {23.9, {740., 0., 0.}}, {24.7, {764., 0., 0.}}, {25.5, {792., 0., 0.}}, {26.3, {812., 0., 0.}}};
         const auto At = [T](TConstArrayView<Beat<3>> Row) { const auto P = Flow<3>(Row, T); return V(P[0], P[1], P[2]); };
         return T < Drive ? At(Fight) : T < Knee ? V(-200., 0., 0.) + Slid(T) : T < Run ? At(Down) : T < Cut ? At(Charge) : T < Break ? At(Fall) : At(Last);
@@ -157,7 +161,7 @@ struct Ended final : Film
     }
     static double Faced(double T)
     {
-        static constexpr Beat<1> Turned[] = {{13.2, {0.}}, {13.8, {17.}}, {14.6, {5.}}, {15.3, {-4.}}, {16.2, {0.}}};
+        static constexpr Beat<1> Turned[] = {{13.2, {0.}}, {13.8, {-17.}}, {14.6, {-5.}}, {15.3, {6.}}, {16.2, {0.}}};
         return T < 13.2 || T >= Cut ? 0. : Flow<1>(Turned, T)[0];
     }
 
@@ -198,12 +202,14 @@ struct Ended final : Film
             Prints[Foot].Add({FMath::Min(Free[Foot], Lands[I] - .1), Lands[I], V(Home.X + Ahead, Home.Y - Side[Foot] * .7, I < 9 ? 0. : Home.Z), I == 0 ? 14. : 30.});
             Free[Foot] = Lands[I] + (I < 2 ? .2 : .16);
         }
-        // Thrown up, legs drawn in, then stretched for the cut.
-        Hang(0, 15.2, 15.5, V(2., 46., 34.), 24.), Hang(1, 15.14, 15.44, V(-2., -44., 26.), 62.);
-        Hang(0, 15.55, 15.95, V(3., -30., 40.), 66.), Hang(1, 15.55, 15.95, V(-3., 42., 58.), 20.);
-        Hang(0, 16.1, 16.7, V(4., 40., 62.), 30.), Hang(1, 16.1, 16.7, V(-4., -56., 48.), 80.);
-        Hang(0, 17., 17.01, V(4., 40., 62.), 30.), Hang(1, 17., 17.01, V(-4., -56., 48.), 80.);
-        Hang(0, 17.05, 17.35, V(4., 58., 46.), 26.), Hang(1, 17.05, 17.4, V(-5., -58., 44.), 78.);
+        // Off the rear boot with the other knee driven up, a tuck, and both heels
+        // far behind. The legs come through before the blade does.
+        Hang(0, 14.97, 15.22, V(-2., 26., 78.), 34.), Hang(1, 15.14, 15.4, V(2., -44., 14.), 74.);
+        Hang(0, 15.4, 15.8, V(2., -2., 58.), 58.), Hang(1, 15.5, 15.9, V(-2., 58., 74.), 30.);
+        Hang(0, 15.95, 16.5, V(4., -62., 50.), 78.), Hang(1, 16., 16.56, V(-5., -34., 74.), 84.);
+        Hang(0, 16.6, 16.98, V(5., -70., 58.), 84.), Hang(1, 16.6, 17., V(-6., -42., 82.), 88.);
+        Hang(0, 17., 17.2, V(4., 40., 54.), 24.), Hang(1, 17.02, 17.24, V(-5., 74., 38.), 16.);
+        Hang(0, 17.3, 17.62, V(4., -14., 40.), 60.), Hang(1, 17.32, 17.66, V(-5., -30., 56.), 78.);
         Prints[0].Add({17.86, Stab - .03, V(846. + 42., -Side[0] * 1.3, 0.), 0.});
         Prints[1].Add({17.86, Stab, V(846. - 44., -Side[1] * 1.2, 0.), 0.});
         // At rest, and a step to the edge.
@@ -257,9 +263,10 @@ struct Ended final : Film
         static const K Low[] = {{Knee, {-8, 48, 124}, 160, 0, 24, 6, 0, 0, {}}, {10.5, {-8, 48, 124}, 160, 0, 18, 6, 0, 0, {}}, {10.95, {-20, 44, 120}, 128, -8, 20, 14, 4, -6, {}}, {Run, {-38, 10, 112}, 206, -14, 25, 26, 6, -10, {}}};
         static const K Charge[] = {{Run, {-38, 10, 112}, 206, -14, 25, 26, 6, -10, {}}, {11.45, {-42, -6, 104}, 234, -20, 34, 33, 4, -9, {}}, {12.2, {-42, -8, 104}, 236, -19, 33, 34, 2, -9, {}}, {12.38, {-40, 0, 100}, 214, -20, 34, 38, 0, -13, {}},
                                    {12.53, {-8, 74, 126}, 92, -14, 13, 2, 8, -8, {}}, {12.66, {12, 66, 172}, 24, -34, -3, -26, 8, -2, {}}, {12.85, {10, 42, 196}, -28, -28, -4, -22, 4, -4, {}}, {13.2, {-16, 28, 182}, -58, -10, 18, 14, 2, -9, {}},
-                                   {13.52, {-24, 24, 168}, -64, -8, 27, 22, 0, -18, {}}, {13.75, {-22, 34, 184}, -56, -6, 8, 14, 0, -2, {}}, {14.12, {-26, 26, 164}, -66, -8, 27, 22, 0, -16, {}}, {14.6, {-26, 26, 168}, -66, -8, 23, 21, 0, -9, {}},
-                                   {15.02, {-26, 24, 160}, -66, -8, 30, 22, 0, -24, {}}, {15.3, {-20, 40, 190}, -42, -6, 4, 12, 0, 0, {}}, {15.9, {-12, 26, 222}, -72, -2, -14, 6, 0, 0, {}}, {16.7, {-7, 6, 238}, -112, 0, -29, 3, 0, 0, {}}, {17., {-6, 0, 240}, -124, 0, -33, 2, 0, 0, {}}};
-        static const K Fall[] = {{17., {-6, 0, 240}, -124, 0, -33, 2, 0, 0, {}}, {17.1, {-6, 6, 242}, -112, 0, -26, 2, 0, 0, {}}, {17.25, {-6, 66, 212}, 12, 0, 8, 0, 0, 0, {}}, {17.4, {-6, 92, 158}, 82, 0, 25, 0, 0, 0, {}},
+                                   {13.46, {-30, 10, 140}, -20, -14, 24, 24, 2, -12, {}}, {13.75, {-40, -4, 112}, 196, -18, 20, 26, 2, -4, {}}, {14.1, {-42, -8, 106}, 232, -20, 31, 32, 2, -12, {}}, {14.55, {-42, -9, 105}, 238, -20, 29, 34, 2, -9, {}},
+                                   {14.96, {-42, -12, 98}, 240, -22, 38, 36, 0, -26, {}}, {15.14, {-34, 40, 118}, 128, -14, 14, 10, 2, 2, {}}, {15.32, {-18, 56, 190}, 40, -8, -6, -8, 4, 4, {}}, {15.65, {-14, 34, 218}, -36, -4, -4, 10, 0, 0, {}},
+                                   {16.1, {-14, 8, 232}, -92, -4, -20, 26, -4, 0, {}}, {Hold, {-14, -8, 236}, -124, -4, -33, 33, -8, 0, {}}, {17., {-14, -13, 236}, -136, -4, -39, 36, -10, 0, {}}};
+        static const K Fall[] = {{17., {-14, -13, 236}, -136, -4, -39, 36, -10, 0, {}}, {17.06, {-12, 2, 242}, -112, -4, -24, 24, -4, 0, {}}, {17.14, {-8, 60, 220}, 6, 0, 12, -4, 6, 0, {}}, {17.2, {-6, 88, 176}, 62, 0, 28, -16, 10, 0, {}}, {17.29, {-6, 90, 170}, 66, 0, 30, -17, 10, 0, {}}, {17.45, {-6, 92, 152}, 86, 0, 32, -10, 6, 0, {}},
                                  {17.75, {-6, 92, 146}, 92, 0, 29, 0, 0, 0, {}}, {18., {-6, 88, 128}, 104, 0, 34, 0, 0, 0, {}}, {Stab, {-6, 74, 104}, 128, 0, 42, 0, 0, -12, {}}, {Break, {-6, 66, 112}, 140, 0, 36, 0, 0, -2, {}}};
         static const K Last[] = {{Break, {-8, 52, 122}, 158, 0, 24, 2, 0, 0, {}}, {22.6, {-8, 52, 122}, 158, 0, 16, 3, 0, 0, {}}, {23.3, {-20, 46, 112}, 142, -4, 8, 12, 0, -4, {}}, {24.1, {-34, 34, 106}, 128, -8, 1, 14, -1, -1, {}}, {27.1, {-38, 32, 106}, 126, -8, -1, 13, -1, -1, {}}, {27.55, {-32, 44, 118}, 88, -8, 3, 8, 1, -4, {}}, {28.15, {-26, 26, 158}, -46, 6, -3, 15, -4, 0, {}}, {28.5, {-27, 24, 154}, -58, 7, -2, 14, -4, -1, {}}};
         return Rowan::Flow(T < Drive ? MakeConstArrayView(Fight) : T < Knee ? MakeConstArrayView(Brace) : T < Run ? MakeConstArrayView(Low) : T < Cut ? MakeConstArrayView(Charge) : T < Break ? MakeConstArrayView(Fall) : MakeConstArrayView(Last), T);
@@ -267,6 +274,17 @@ struct Ended final : Film
     // The sword stands in the stone here, and holds up whoever holds it.
     double Planted() const { return 103. + 1.5 * Taller; }
     static FQuat Stuck() { return FRotator(-158., 0., 0.).Quaternion(); }
+
+    // In the air the whole body goes with the blow: into the jump, bent back like
+    // a bow, and over. It turns about its middle.
+    static void Pitch(Actor &Hero, double T)
+    {
+        static constexpr Beat<2> Over[] = {{14.9, {0., 0.}}, {15.14, {-15., -4.}}, {15.42, {-9., 5.}}, {15.85, {8., 9.}}, {16.3, {19., 6.}}, {Hold, {25., 4.}}, {17., {29., 3.}}, {17.1, {12., 0.}}, {17.2, {-19., -3.}}, {17.3, {-21., -3.}}, {17.6, {-31., 2.}}, {17.85, {-24., 1.}}, {18.1, {0., 0.}}};
+        const auto To = Flow<2>(Over, T);
+        const V Middle = Up * 96.;
+        Hero.Deck = FRotator(To[0], 0., To[1]);
+        Hero.Feet += Middle - Hero.Deck.RotateVector(Middle);
+    }
 
     // The whole body at this moment, without the head.
     Actor Act(double T) const
@@ -319,17 +337,19 @@ struct Ended final : Film
             const double Going = Ease(T, Run, 11.7) * (1. - Ease(T, 13.52, 13.62)) + Swell(T, 14.1, 14.2, 14.95, 15.06);
             const double Pace = FMath::Fmod(T, 100.);
             Hero.Sway.Z = Going * 8. * sin((Pace - 11.3) * Tau / .285 - 1.2);
-            Hero.Crouch = 11. * Going + 13. * Swell(T, 13.4, 13.52, 13.54, 13.7) + 16. * Swell(T, 14.03, 14.14, 14.16, 14.34) + 14. * Swell(T, 14.88, 15.02, 15.05, 15.2);
+            Hero.Crouch = 11. * Going + 13. * Swell(T, 13.4, 13.52, 13.54, 13.7) + 16. * Swell(T, 14.03, 14.14, 14.16, 14.34) + 26. * Swell(T, 14.86, 15.02, 15.05, 15.18);
             Hero.Lean = 20. * Going;
             Hero.Twist = Going * 13. * sin((Pace - 11.3) * Tau / .57);
             Hero.Bank = Going * 5. * sin((Pace - 11.3) * Tau / .57 + .8);
             Hero.Breath = sin(T * 7.);
+            Pitch(Hero, T);
         }
         else if (T < Break)
         {
             const double Lands = Slide(Stab - .03, Stab + .13, T);
             Hero.Kneel = .9 * Lands;
             Hero.Crouch = 14. * Lands * (1. - .6 * Slide(Stab + .1, Break, T));
+            Pitch(Hero, T);
         }
         else
         {
@@ -378,14 +398,14 @@ struct Ended final : Film
             {8.75, {30, 20, 2, 4, 0, 0, 1., -4, 116, 138, 84, 40, 160, 30, 20, -1., .8, 2260, -1270}},
             {Knee, {14, 0, 0, 14, 0, 0, .5, -44, 66, 140, 70, 60, 130, 10, 10, .2, .3, 2300, -1270}},
             {10.5, {6, -8, 0, 10, 4, 3, .7, -60, 52, 170, 84, 52, 160, 30, 30, -.4, -.4, 2300, -1270}},
-            {12.6, {2, -22, -6, 14, 10, 6, 1., -74, 10, 226, 74, 60, 140, 20, 10, .9, .2, 2320, -1270}},
-            {13.2, {-4, -28, -8, 16, 12, 8, 1., -66, -4, 240, 70, 60, 130, 10, 10, .6, .2, 2320, -1270}},
-            {13.46, {30, 14, 4, 0, 0, 0, .7, -18, 99, 95, 74, 34, 126, -4, 10, .05, .3, 2300, -1270}},
-            {13.8, {25, 10, 3, 10, 4, 0, .5, -18, 99, 94, 78, 30, 132, -4, 10, -.1, .2, 2300, -1270}},
-            {14.95, {22, 8, 2, 16, 8, 0, .6, -18, 99, 94, 70, 60, 170, -4, 10, .3, -.5, 2300, -1270}},
-            {15.2, {12, -6, -4, 6, 6, 3, .8, -22, 88, 130, 74, 58, 168, 20, 10, .0, -.6, 2290, -1270}},
-            {15.55, {-6, -20, -8, -24, 6, 8, 1., -44, 40, 226, 78, 50, 160, 60, 10, -.8, -.6, 2260, -1270}},
-            {16.3, {-2, -4, 0, -34, 0, 8, 1., -74, 38, 200, 78, 46, 190, 40, 30, -1., -1., 2160, -1270}},
+            {12.6, {2, 22, 6, 14, -10, 6, 1., -74, 60, 140, 74, 10, 226, 10, 20, .2, .9, 2320, -1270}},
+            {13.2, {-4, 28, 8, 16, -12, 8, 1., -70, 60, 130, 66, -4, 240, 10, 10, .2, .6, 2320, -1270}},
+            {13.46, {30, -14, -4, 0, 0, 0, .7, -74, 34, 126, 18, 99, 95, 10, -4, .3, .05, 2300, -1270}},
+            {13.8, {25, -10, -3, 10, -4, 0, .5, -78, 30, 132, 18, 99, 94, 10, -4, .2, -.1, 2300, -1270}},
+            {14.95, {22, -8, -2, 16, -8, 0, .6, -70, 60, 170, 18, 99, 94, 10, -4, -.5, .3, 2300, -1270}},
+            {15.2, {12, 6, 4, 6, -6, 3, .8, -74, 58, 168, 42, 84, 132, 10, 20, -.6, .0, 2290, -1270}},
+            {15.55, {-6, 20, 8, -24, -6, 8, 1., -78, 50, 160, 104, 16, 206, 10, 60, -.6, -.8, 2260, -1270}},
+            {16.3, {-2, 4, 0, -34, 0, 8, 1., -78, 46, 190, 74, 38, 200, 30, 40, -1., -1., 2160, -1270}},
             {17., {0, 0, 0, -30, 0, 6, 1., -60, 50, 214, 60, 50, 214, 40, 40, -.6, -.6, 2040, -1270}},
             {17.3, {-4, 0, 0, -26, 0, 4, .8, -84, 26, 206, 84, 26, 206, 40, 40, -.9, -.9, 2030, -1270}},
             {17.9, {-7, 0, 0, -14, 0, 0, .8, -98, 4, 182, 98, 4, 182, 30, 30, -1., -1., 2030, -1270}},
@@ -425,16 +445,21 @@ struct Billows
         FLinearColor Dye;
         float Body, Key;
         double Turn, Far;
+        V Pull;
     };
     TArray<Puff> All;
-    V Eye;
-    void Add(V P, double R, FLinearColor Dye, double Body, double Key, double Turn = 0.)
+    V Eye, Lamp = V::ZeroVector;
+    double Lit = 0., Reach = 330.;
+    // Pull draws it out along the wind.
+    void Add(V P, double R, FLinearColor Dye, double Body, double Key, double Turn = 0., V Pull = V::ZeroVector)
     {
+        if (Lit > 0.)
+            Dye += FLinearColor(.34f, .52f, 1.1f) * float(Lit * exp(-(P - Lamp).SizeSquared() / FMath::Square(Reach + .6 * R)));
         const double Far = (P - Eye).Size();
         // Never the lens inside a card.
         Body *= FMath::SmoothStep(.5 * R, 1.6 * R, Far);
         if (Body > .012)
-            All.Add({P, R, Dye, float(Body), float(Key), Turn, Far});
+            All.Add({P, R, Dye, float(Body), float(Key), Turn, Far, Pull});
     }
     void Fill(Mesh &M)
     {
@@ -442,6 +467,12 @@ struct Billows
         for (const Puff &One : All)
         {
             const V Sight = (One.P - Eye).GetSafeNormal(), Wide = (Up ^ Sight).GetSafeNormal(), Tall = Sight ^ Wide;
+            const V Drawn = One.Pull - Sight * (One.Pull | Sight);
+            if (Drawn.SizeSquared() > .01)
+            {
+                M.Puff(One.P, Drawn.GetSafeNormal() * One.R * (1. + Drawn.Size()), (Drawn ^ Sight).GetSafeNormal() * One.R, One.Dye, One.Body, One.Key);
+                continue;
+            }
             const double C = cos(One.Turn), S = sin(One.Turn);
             M.Puff(One.P, (Wide * C + Tall * S) * One.R, (Tall * C - Wide * S) * One.R, One.Dye, One.Body, One.Key);
         }
@@ -641,7 +672,7 @@ void Ended::Draft()
         for (const Print &P : Row)
             if (!P.Air && P.Land > 0. && P.Land != Knee && P.Land != Break)
                 Cue.Steps.Add(P.Land);
-    Cue.Rise = Rise, Cue.Slam = 5.36, Cue.Beam = 6.72, Cue.Thrown = 8.74, Cue.Knee = Knee, Cue.Run = Run, Cue.Parry = 12.53, Cue.Fist = 13.46, Cue.Heave = 15.1, Cue.Leap = Leap, Cue.Cut = 17.18, Cue.Stab = Stab, Cue.Break = Break + .75, Cue.Quiet = Quiet, Cue.Beyond = Beyond;
+    Cue.Rise = Rise, Cue.Slam = 5.36, Cue.Beam = 6.72, Cue.Thrown = 8.74, Cue.Knee = Knee, Cue.Run = Run, Cue.Parry = 12.53, Cue.Fist = 13.46, Cue.Heave = 15.1, Cue.Leap = Leap, Cue.Hold = Hold + .06, Cue.Cut = 17.18, Cue.Stab = Stab, Cue.Break = Break + .75, Cue.Quiet = Quiet, Cue.Beyond = Beyond;
     StormsEndScore(Sound, Rest + 4.2, Cue);
 }
 
@@ -699,7 +730,7 @@ void Ended::Play(double T, Shot &Out)
     Mood &Light = Out.Light;
     Hero = Act(T);
     Hero.Gear = &Armed;
-    Hero.Aloft = !Away && Hero.Feet.Z > 3.;
+    Hero.Aloft = !Away && (Hero.Feet.Z > 3. || (T > 13.7 && T < Stab));
     if (Away)
     {
         // Waiting on the spire with the guard up.
@@ -729,7 +760,8 @@ void Ended::Play(double T, Shot &Out)
     // The light of the storm comes from behind it. That of the Expanse is low
     // and warm, from the pale sun.
     const V Bolted = FRotator(0., Yaw, 0.).RotateVector(V(1., 0., .5)).GetSafeNormal();
-    const V Toward = Clear ? V(1., .24, .2).GetSafeNormal() : Power > .06 ? V(Bolted.X, Bolted.Y, .62).GetSafeNormal() : V(.55, .62, .6).GetSafeNormal();
+    const double Climbs = !Away && T >= Climb && T < Break ? 1. : 0.;
+    const V Toward = Clear ? V(1., .24, .2).GetSafeNormal() : Climbs > .5 ? V(.45, -.62, .5).GetSafeNormal() : Power > .06 ? V(Bolted.X, Bolted.Y, .62).GetSafeNormal() : V(.55, .62, .6).GetSafeNormal();
     const FLinearColor Shine = Clear ? FLinearColor(1.f, .66f, .46f) : FMath::Lerp(FLinearColor(.62f, .56f, .92f), FLinearColor(.72f, .83f, 1.f), float(FMath::Min(1., Power * 4.)));
     const FRotator Sunward = (-Toward).Rotation();
     Light.SunYaw = Sunward.Yaw;
@@ -741,7 +773,7 @@ void Ended::Play(double T, Shot &Out)
     Light.Veil = Clear ? 2600. : 1100.;
     Light.Density = Clear ? .035 : .085;
     Light.Haze = Clear ? .55 : .9;
-    Light.Face = .5;
+    Light.Face = .5 + .9 * Climbs;
     Light.Rim = Clear ? 2.4 : 2.4 + 3.5 * Power;
     Light.RimTint = Clear ? FLinearColor(1.f, .68f, .56f) : FLinearColor(.6f, .72f, 1.f);
     Light.Bounce = 0.;
@@ -759,12 +791,13 @@ void Ended::Play(double T, Shot &Out)
     if (Looms)
     {
         Bestiary::Whirl How = Whirling;
-        How.Foot += District + V(0., Shivers * sin(T * 71.), Shivers * sin(T * 83.));
+        How.Foot += District + V(60. * Swell(T, 17.18, 17.24, 17.26, 17.9), Shivers * sin(T * 71.), Shivers * sin(T * 83.));
         Bestiary::Loom(Whole, How);
     }
     Whole->SetVisibility(Looms);
-    // Its flying pieces would have the whole shadow map drawn anew each time.
-    Whole->SetCastShadow(T < Burst);
+    // Its flying pieces would have the whole shadow map drawn anew each time,
+    // and from close by it is cloud, which casts none.
+    Whole->SetCastShadow(T < Closes || (T >= Break && T < Burst));
     GiantSkin->SetScalarParameterValue(TEXT("BreezeSeconds"), T * .8);
     GiantSkin->SetScalarParameterValue(TEXT("Scale"), Giant);
     GiantSkin->SetScalarParameterValue(TEXT("Grey"), .72f);
@@ -807,6 +840,23 @@ void Ended::Play(double T, Shot &Out)
     Part->SetVisibility(Small);
     const auto Bone = [&](const TCHAR *Name) { return Looms ? Whole->GetBoneLocationByName(Name, EBoneSpaces::WorldSpace) - District : V(2300., 0., 600.); };
     const V Face = Bone(TEXT("Head")) + V(-180., 0., 200.), Chest = Bone(TEXT("Vortex")), Gem = Bone(TEXT("Impact"));
+
+    // Light that comes down the arm from inside, one after another, and then up
+    // through the chest into the head.
+    Sparks = 0.;
+    if (Looms)
+    {
+        const V Shoulder = Bone(TEXT("GustFar")), Elbow = Bone(TEXT("BraceFar")), Palm = Bone(TEXT("PalmFar"));
+        for (double At : {13.55, 13.95, 14.3, 14.62, 14.95, 15.5, 16.05, 16.4})
+        {
+            const double U = (T - At) / .42, On = U <= 0. || U >= 1. ? 0. : sin(UE_DOUBLE_PI * FMath::Pow(U, .6));
+            if (On <= Sparks)
+                continue;
+            Sparks = On;
+            Spark = At > 15.2 ? FMath::Lerp(Chest, Face + V(260., 0., -60.), U) : U < .5 ? FMath::Lerp(Shoulder, Elbow, U * 2.) : FMath::Lerp(Elbow, Palm, U * 2. - 1.);
+        }
+    }
+    GiantSkin->SetScalarParameterValue(TEXT("Bare"), !Away && T >= Closes && T < Break ? 1. : 0.);
 
     const double Hand = 1.4 * sin(T * 1.9) + .8 * sin(T * 3.1 + 1.);
     double Gain = .85, Jolt = 0.;
@@ -881,45 +931,40 @@ void Ended::Play(double T, Shot &Out)
         for (double At : {11.62, 12.02, 12.53, 12.98})
             Jolt = FMath::Max(Jolt, 8. * Swell(T, At, At + .03, At + .06, At + .4));
     }
-    else if (T < Leap)
+    else if (T < Strike)
     {
-        // Behind, up the arm, with the face above.
+        // One view from the arm to the blow, from the side of the run. The hero
+        // goes on to the right and up, before the light behind the clouds.
         Out.Cut = 5;
-        const V Then = Way(FMath::Max(Climb, T - .16));
-        const double S = Ease(T, Climb, Leap), Thrown = Ease(T, 15.05, Leap + .2);
-        Cam.Eye = V(Then.X - 640. - 60. * S, -250. + 60. * S, 210. + 170. * S + .35 * Then.Z);
-        Cam.Target = V(Then.X + 330., 110. + 60. * S, 330. + 150. * S + 380. * Thrown);
-        Cam.View = 66.;
-        Cam.Focus = 700.;
-        Cam.Stop = 11.;
-        Jolt = 16. * Swell(T, 13.45, 13.49, 13.54, 14.1) + 6. * Swell(T, 15.05, 15.15, 15.2, 15.6);
-    }
-    else if (T < Cut)
-    {
-        // Up in the air, with the lightning running into the blade.
-        Out.Cut = 6;
-        const double S = (T - Leap) / (Cut - Leap);
-        const double Near = Ease(S, 0., 1.);
-        Cam.Eye = V(Body.X - 640. - 60. * Near, -640. + 400. * Near, Body.Z * (.7 + .1 * Near) + 70.);
-        Cam.Target = V(Body.X + 190., 70. - 70. * Near, Body.Z + 130. + 40. * Near);
-        Cam.View = 64.;
-        Cam.Focus = 760.;
+        // From the hero: the eye, what it looks at, the width and the tilt.
+        static constexpr Beat<8> Along[] = {{Climb, {40., 570., 30., 150., 0., 150., 62., -4.}}, {13.9, {-150., 600., 90., 130., 0., 140., 52., -7.}}, {14.6, {-250., 600., 60., 150., 0., 128., 50., -9.}}, {15.06, {-230., 610., 10., 160., 0., 150., 52., -8.}},
+                                            {15.5, {-190., 740., -70., 150., 0., 160., 56., -5.}}, {16., {-160., 800., -90., 160., 0., 160., 55., -2.}}, {Hold, {-120., 760., -10., 150., 0., 158., 53., 1.}}, {17.05, {-100., 690., 10., 140., 0., 150., 51., 2.}}, {Strike, {-110., 700., 20., 170., 0., 110., 53., 2.}}};
+        const auto To = Flow<8>(Along, T);
+        // It comes after a jump late, and has caught up at the top.
+        const V Then = Way(FMath::Max(Climb, T - .05 * (1. - Slide(15., 15.3, T))));
+        Cam.Eye = Then + V(To[0], To[1], To[2] + Taller * .5);
+        Cam.Target = Then + V(To[3], To[4], To[5] + Taller * .5);
+        Cam.View = To[6];
+        Cam.Roll = To[7];
+        Cam.Focus = 640.;
         Cam.Stop = 7.;
-        Cam.Roll = 7. - 10. * S;
-        Jolt = 3. * S;
+        Jolt = 16. * Swell(T, 13.45, 13.49, 13.54, 14.1) + 7. * Swell(T, 15.05, 15.12, 15.2, 15.6) + 16. * Swell(T, 17.17, 17.2, 17.24, 17.5);
+        for (const Print &P : Prints[0])
+            Jolt += P.Air || P.Land < 13.7 || P.Land > 15.1 ? 0. : 2.5 * Swell(T, P.Land, P.Land + .03, P.Land + .04, P.Land + .2);
     }
     else if (T < Break)
     {
-        // Down with the cut.
+        // Down with the cut, close beside it.
         Out.Cut = 7;
-        const double S = (T - Cut) / (Break - Cut);
-        const double Falls = Ease(T, Cut + .1, Stab + .05);
-        Cam.Eye = V(60. + 60. * S + 330. * Falls, 1240. - 400. * Falls, FMath::Lerp(1060., 120., Falls));
-        Cam.Target = FMath::Lerp(V(1560., 0., 1500.), V(1010., 0., 250.), Falls);
-        Cam.View = 64. - 6. * Falls;
-        Cam.Focus = 1500.;
+        const double Falls = Ease(T, Strike - .1, Stab);
+        const V Then = Way(FMath::Max(Cut, T - .045));
+        Cam.Eye = V(Then.X - 640. + 250. * Falls, 640. - 100. * Falls, FMath::Max(96., Then.Z + 190. - 130. * Falls));
+        Cam.Target = V(Then.X + 130., 0., FMath::Max(150., Then.Z + 60. + 60. * Falls));
+        Cam.View = 58.;
+        Cam.Focus = 800.;
         Cam.Stop = 9.;
-        Jolt = 5. * Slide(17.2, 17.5, T) + 15. * Swell(T, Stab, Stab + .03, Stab + .06, Break);
+        Cam.Roll = 5. * (1. - Falls);
+        Jolt = 6. * Slide(17.34, 17.5, T) + 18. * Swell(T, Stab, Stab + .03, Stab + .06, Break);
     }
     else if (T < Quiet)
     {
@@ -1027,6 +1072,14 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
 
     Billows Clouds;
     Clouds.Eye = Eye;
+    Clouds.Lamp = Spark, Clouds.Lit = Away ? 0. : Sparks;
+    if (!Away && T >= 17.18 && T < Break)
+    {
+        // The blade burns in the cloud that it goes through.
+        Clouds.Lamp = Steel(Out.Hero).TransformPosition(Up * Armed.Weapon.BladeEnd()) + V(120., 0., 0.);
+        Clouds.Lit = (.62 + 1.5 * exp(-(T - 17.18) * 8.) + .16 * sin(T * 71.)) * (1. - Slide(Stab, Break, T));
+        Clouds.Reach = 250.;
+    }
     FRandomStream Pick(505);
     const V Toward = Clear ? V(1., .24, .2) : V(.55, .62, .6);
     const V Right = (Up ^ Look).GetSafeNormal();
@@ -1053,9 +1106,18 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
                 Clouds.Add(P, 2300. + 1500. * Pick.FRand(), Dusk * float(1.05 + .8 * Late), Clear ? .6 : .95, Key, .5 * sin(Key));
         }
     }
-    if (!Away && Whole->IsVisible())
+    // None of the cloud in the climb comes between the lens and the hero.
+    const V Middle = Out.Hero.Feet + Up * 100., Sees = (Middle - Eye).GetSafeNormal();
+    const double Far = (Middle - Eye).Size();
+    const auto Open = [&](V P, double R) {
+        const V At = P - Eye;
+        const double Along = At | Sees, Beside = (At - Sees * Along).Size();
+        return FMath::Max(FMath::SmoothStep(.55 * R + 60., R + 190., Beside), FMath::SmoothStep(Far + 90., Far + 170., Along));
+    };
+    if (!Away && Whole->IsVisible() && (T < Closes || T >= Break))
     {
         // Its body is only the thick of the cloud. More hangs from every limb.
+        // From close by all of it is cloud, further down.
         const auto Bone = [&](const TCHAR *Name) { return Whole->GetBoneLocationByName(Name, EBoneSpaces::WorldSpace) - District; };
         const double There = 1. - Slide(Burst - .1, Burst + .9, T);
         const V Hero = Out.Hero.Feet + Up * 100.;
@@ -1090,12 +1152,13 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
         // The storm gathers round its body, and is thrown off by the cut.
         const Bestiary::Whirl How = Stance(FMath::Max(T, Rise));
         const double There = Slide(Rise - .2, Rise + 1.2, T) * (1. - Slide(Burst + .1, Burst + 1.5, T));
+        FRandomStream Own(515);
         for (int I = 0; I < 90; ++I)
         {
-            const double U = Pick.FRand(), Key = Pick.FRand() * 9., Late = Pick.FRand(), A = Tau * Late + T * (1.5 - .7 * U) + 5. * U;
+            const double U = Own.FRand(), Key = Own.FRand() * 9., Late = Own.FRand(), A = Tau * Late + T * (1.5 - .7 * U) + 5. * U;
             const double High = FMath::Lerp(-500., 1500., U), Wide = (520. + 620. * FMath::Square(1. - U) + 260. * U) * (1. + .3 * sin(Key)) + 2600. * Blown;
             const V P = V(How.Foot.X + 260. * U, 0., How.Foot.Z + 1270. - 380. + High) + V(cos(A) * Wide, sin(A) * Wide, 700. * Blown * (U - .3));
-            Clouds.Add(P, (230. + 220. * Late) * (1. + 2.2 * Blown), FMath::Lerp(FLinearColor(.058f, .046f, .105f), FLinearColor(.145f, .125f, .26f), float(Late)) * float(1. + 2.2 * Power + 1. * (1. - Blown) * Slide(17.3, Burst, T)), .62 * There, Key, A);
+            Clouds.Add(P, (230. + 220. * Late) * (1. + 2.2 * Blown), FMath::Lerp(FLinearColor(.058f, .046f, .105f), FLinearColor(.145f, .125f, .26f), float(Late)) * float(1. + 2.2 * Power + 1. * (1. - Blown) * Slide(17.3, Burst, T)), .62 * There * (T >= Closes && T < Break ? Open(P, 230. + 220. * Late) : 1.), Key, A);
         }
     }
     if (!Away && T >= Burst && T < Burst + 5.)
@@ -1157,7 +1220,7 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
     {
         for (int S : {-1, 1})
             Dust(V(840., S * 270., 10.), 5.36, 420., 260., 26, 1.5, Grit), Throw(V(850., S * 270., 10.), 5.36, 26, 760., 17.);
-        Dust(V(830., 230., 10.), 13.46, 460., 300., 34, 1.4, Grit), Throw(V(830., 220., 10.), 13.46, 40, 820., 17.);
+        Dust(V(860., -330., 10.), 13.46, 460., 300., 18, .85, Grit), Throw(V(830., -240., 10.), 13.46, 40, 820., 12.);
         Dust(V(860., 0., 4.), Stab, 330., 130., 26, 1.2, Grit), Throw(V(890., 0., 4.), Stab, 34, 560., 10.);
         // The small storm comes apart.
         if (T < Rise + .3)
@@ -1181,6 +1244,138 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
                 const V Foot(-200. + Slid(Born).X + (Side ? 30. : -44.), Side ? -20. : 22., 6.);
                 Clouds.Add(Foot + V(150. * Age * Late, (Late - .5) * 90. * Age, 40. * Age), 16. + 52. * Age, Grit * 1.4f, .5 * FMath::Square(1. - Age / .9), Key, Key);
             }
+
+        if (T >= Closes && T < Break)
+        {
+            const V Gust(-1., .12, .1);
+            const FLinearColor Mist(.15f, .14f, .235f);
+            const auto Bone = [&](const TCHAR *Name) { return Whole->GetBoneLocationByName(Name, EBoneSpaces::WorldSpace) - District; };
+            const V Shoulder = Bone(TEXT("GustFar")), Elbow = Bone(TEXT("BraceFar")), Palm = Bone(TEXT("PalmFar")), Head = Bone(TEXT("Head")), Breast = Bone(TEXT("Vortex"));
+            const float Shone = float(1. + 1.4 * Power);
+            // Cloud over all of it. Each puff is as light as the side it is on.
+            const V Sunny = (T < Strike ? V(.35, -.55, .75) : V(-.45, .25, .8)).GetSafeNormal();
+            // Each part draws its own lots, so that none changes with what is left out.
+            int Part_ = 0;
+            const double Thick = 1. - Slide(Stab, Break, T) * .5;
+            const auto Coat = [&](V A, V B, int Count, double Round, double R) {
+                FRandomStream Own(700 + ++Part_);
+                const V Along = (B - A).GetSafeNormal(), S = (Along ^ V(.3, .2, 1.)).GetSafeNormal(), O = Along ^ S;
+                // Dark inside, so that nothing shows through it.
+                for (int I = 0; I < Count / 5; ++I)
+                {
+                    const double Key = Own.FRand() * 9.;
+                    const V P = FMath::Lerp(A, B, (I + .5) / (Count / 5));
+                    Clouds.Add(P, 1.25 * R + .5 * Round, FLinearColor(.03f, .026f, .05f) * Shone, .97 * Open(P, R + .5 * Round) * Thick, Key, Key + .15 * T);
+                }
+                for (int I = 0; I < Count; ++I)
+                {
+                    const double U = (I + Own.FRand()) / Count, Key = Own.FRand() * 9., Late = Own.FRand(), Odd = Own.FRand(), A2 = Tau * Own.FRand() + .5 * T * (.6 + Late);
+                    const V Side = S * cos(A2) + O * sin(A2);
+                    if ((Side | (Eye - A).GetSafeNormal()) < -.45)
+                        continue;
+                    const double Big = R * (.6 + .7 * Late), Rolls = 1. + .1 * sin(2.3 * T + Key);
+                    const V P = FMath::Lerp(A, B, U) + Side * Round * Rolls;
+                    const float Day = float(FMath::Square(FMath::Clamp(.5 + .5 * (Side | Sunny) + .7 * (Odd - .5), 0., 1.)));
+                    Clouds.Add(P, Big, FMath::Lerp(FLinearColor(.03f, .026f, .05f), FLinearColor(.25f, .235f, .37f), Day) * Shone, .93 * Open(P, Big) * Thick, Key, Key + (Late - .5) * T, Gust * .3);
+                }
+            };
+            // Its chest and head, in the measures of the model: ahead, aside, up.
+            const auto Ball = [&](const TCHAR *Name, V Middle, V Radii, int Count, double R, bool Burns = false) {
+                FRandomStream Own(700 + ++Part_);
+                const FTransform At = Whole->GetBoneTransformByName(Name, EBoneSpaces::WorldSpace);
+                const double Size = At.GetScale3D().X;
+                const V Ahead = -At.GetUnitAxis(EAxis::X), High = -At.GetUnitAxis(EAxis::Y), Aside = At.GetUnitAxis(EAxis::Z);
+                const auto Place = [&](V Q) { return At.GetLocation() - District + (Ahead * Q.X + Aside * Q.Y + High * Q.Z) * Size; };
+                Clouds.Add(Place(Middle - V(.35 * Radii.X, 0., 0.)), Size * (R + .75 * Radii.GetMax()), FLinearColor(.03f, .026f, .05f) * Shone, .97 * Thick, 3., .15 * T);
+                for (int I = 0; I < Count; ++I)
+                {
+                    const double Key = Own.FRand() * 9., Late = Own.FRand(), Odd = Own.FRand(), Z = 1. - 2. * (I + Own.FRand()) / Count, A = 2.4 * I + .35 * T * (.5 + Late), W = FMath::Sqrt(1. - Z * Z);
+                    const V Out_ = Ahead * (W * cos(A)) + Aside * (W * sin(A)) + High * Z;
+                    if ((Out_ | (Eye - Place(Middle)).GetSafeNormal()) < -.4)
+                        continue;
+                    const double Big = Size * R * (.6 + .7 * Late), Rolls = 1. + .08 * sin(2.3 * T + Key);
+                    const V Q = Middle + V(W * cos(A), W * sin(A), Z) * Radii * Rolls, P = Place(Q);
+                    // The eyes and the mouth light what is round them.
+                    const double Near = Burns ? exp(-(V(Q.X, FMath::Abs(Q.Y), Q.Z) - V(27., 20., 25.)).SizeSquared() / 260.) + .8 * exp(-(V(Q.X, .5 * Q.Y, Q.Z) - V(34., 0., 2.)).SizeSquared() / 260.) : 0.;
+                    const float Day = float(FMath::Square(FMath::Clamp(.5 + .5 * (Out_ | Sunny) + .7 * (Odd - .5), 0., 1.)));
+                    Clouds.Add(P, Big, FMath::Lerp(FLinearColor(.03f, .026f, .05f), FLinearColor(.25f, .235f, .37f), Day) * Shone + FLinearColor(.06f, .20f, .26f) * float(Near * (.5 + Late)), .93 * Open(P, Big) * Thick, Key, Key + (Late - .5) * T, Gust * .3);
+                }
+            };
+            Ball(TEXT("Vortex"), V(6., 0., 4.), V(24., 34., 26.), 46, 21.5);
+            Ball(TEXT("Body"), V(2., 0., 8.), V(20., 24., 24.), 18, 21.);
+            Ball(TEXT("Head"), V(10., 0., 26.), V(22., 16., 25.), 80, 13., true);
+            for (int S : {-1, 1})
+                Ball(TEXT("Head"), V(10., 22. * S, 62.), V(5., 5., 18.), 12, 9.), Ball(TEXT("Head"), V(-20., 22. * S, 62.), V(5., 5., 20.), 12, 9.);
+            if (T < 16.4)
+                Coat(Elbow, Palm + (Palm - Elbow) * .4, 33, 120., 138.), Coat(Shoulder, Elbow, 21, 170., 200.);
+            // The way up is over cloud, that boils and is blown away behind.
+            FRandomStream Bed(606);
+            if (T < 16.2)
+                for (int I = 0; I < 56; ++I)
+                {
+                    const double Key = Bed.FRand() * 9., Late = Bed.FRand(), Side = Bed.FRandRange(-1.f, 1.f), U = FMath::Frac(Bed.FRand() - .22 * T);
+                    const V P = Way(FMath::Lerp(13.72, 15.06, U)) + V(Late * 60. - 30., 150. * Side, -46. - 34. * Late + 10. * sin(5. * T + Key) - 36. * FMath::Abs(Side));
+                    Clouds.Add(P, 62. + 58. * Late, Mist * Shone * float(.7 + .7 * Late), .8 * FMath::Min(1., 6. * U * (1. - U)) * (1. - Slide(15.4, 16.2, T)) * Slide(Climb, 13.7, T), Key, Key + .8 * T, Gust * (.5 + .5 * Late));
+                }
+            // Each boot goes in, and throws it up.
+            for (const auto &Row : Prints)
+                for (const Print &P : Row)
+                {
+                    const double Age = T - P.Land;
+                    if (P.Air || P.Land < 13.7 || P.Land > 15.12 || Age <= 0. || Age > .75)
+                        continue;
+                    FRandomStream One(int(P.Land * 100.));
+                    for (int I = 0; I < 14; ++I)
+                    {
+                        const double A = Tau * One.FRand(), Late = One.FRand(), Go = 1. - exp(-5. * Age), Key = One.FRand() * 9.;
+                        const V At = P.Place + V(cos(A) * 95. * Go * (.4 + Late) - 330. * Age * Age - 40. * Age, sin(A) * 95. * Go * (.4 + Late), -6. + 78. * Go * Late - 30. * Age);
+                        Clouds.Add(At, 15. + 62. * Go * (.5 + Late), (Mist * 1.5f + FLinearColor(.28f, .45f, 1.f) * float(1.3 * exp(-Age * 9.))) * Shone, .72 * Slide(0., .05, Age) * FMath::Square(1. - Age / .75), Key, A, Gust * (1.4 * Age));
+                    }
+                }
+            // The point cuts a furrow that rolls open.
+            for (int I = 0; I < 46; ++I)
+            {
+                const double Born = 13.86 + 1.25 * (I + Pick.FRand()) / 46., Age = T - Born, Late = Pick.FRand(), Key = Pick.FRand() * 9.;
+                if (Age <= 0. || Age > .7)
+                    continue;
+                const V At = Steel(Act(Born)).TransformPosition(Up * (Armed.Weapon.BladeEnd() - 26. * Late));
+                const double S = I % 2 ? 1. : -1., Go = 1. - exp(-4. * Age);
+                Clouds.Add(At + V(-150. * Age, S * 60. * Go, 62. * Go * (.4 + Late) - 14.), 12. + 48. * Go, Mist * 1.4f * Shone + FLinearColor(.4f, .62f, 1.3f) * float(1.2 * exp(-Age * 7.)), .75 * Slide(0., .04, Age) * FMath::Square(1. - Age / .7), Key, Key + S * 5. * Age, Gust * .7);
+            }
+            // The strokes that run down its arm with that light.
+            if (Sparks > .1 && T < 15.4)
+            {
+                FRandomStream Skip(int(T * 22.) * 17 + 3);
+                V Last = Spark + V(0., 70., 40.);
+                for (int I = 0; I < 3; ++I)
+                {
+                    const V Next = Spark + ((Palm - Elbow).GetSafeNormal() * (-330. * (I - 1.4))) + V(Skip.FRandRange(-60.f, 60.f), 120. + Skip.FRandRange(-40.f, 40.f), Skip.FRandRange(-20.f, 120.f));
+                    Fork(Fire, Last, Next, Eye, 3.6 * Sparks, Skip.RandRange(1, 9000));
+                    Last = Next;
+                }
+                Bright = FMath::Max(Bright, .8 * Sparks);
+            }
+            // What the wind tears from its arms, chest and head.
+            for (int I = 0; I < 84; ++I)
+            {
+                const double Late = Pick.FRand(), Key = Pick.FRand() * 9., U = FMath::Frac(Pick.FRand() + T * (.55 + .35 * Late)), Side = Pick.FRandRange(-1.f, 1.f), Lift = Pick.FRand();
+                const V From = I % 3 == 0 ? FMath::Lerp(Palm, Elbow, Late) : I % 3 == 1 ? FMath::Lerp(Elbow, Shoulder, Late) : FMath::Lerp(Breast, Head + Up * 260., Late);
+                const V P = From + V(-160. - 1150. * U, 190. * Side + 120. * U, 150. * Lift + 130. * sin(3. * U + Key));
+                // It passes behind the hero, and never before.
+                const double Before = (P - Out.Hero.Feet).Y;
+                Clouds.Add(P, (60. + 130. * U) * (.6 + .7 * Late), FMath::Lerp(Mist, FLinearColor(.085f, .075f, .14f), float(U)) * Shone, .36 * sin(UE_DOUBLE_PI * FMath::Sqrt(U)) * (1. - Slide(-160., 30., Before)), Key, Key, Gust * (1.6 + 1.8 * U));
+            }
+            // Where the blow goes in, it is thrown out to both sides.
+            for (int I = 0; I < 70; ++I)
+            {
+                const double Born = 17.2 + .92 * I / 70., Age = T - Born, Late = Pick.FRand(), Key = Pick.FRand() * 9., Side = Pick.FRand();
+                if (Age <= 0. || Age > .6)
+                    continue;
+                const V At = Steel(Act(Born)).TransformPosition(Up * (Armed.Weapon.BladeEnd() * (.7 + .5 * Late)));
+                const double Go = 1. - exp(-5. * Age), S = I % 2 ? 1. : -1.;
+                Clouds.Add(At + V(-190. * Go * Side + 60., S * 330. * Go * (.3 + Late), 260. * Age), 24. + 130. * Go * (.5 + .5 * Late), Mist * .9f * Shone + FLinearColor(.3f, .55f, 1.5f) * float(1.2 * exp(-Age * 8.)), .75 * Slide(0., .03, Age) * FMath::Square(1. - Age / .6), Key, Key, V(-.4, S, 1.4) * (.9 * Go));
+            }
+        }
 
         const FTransform Sword = Steel(Out.Hero);
         const auto Seed = [&](double Rate) { return int(T * Rate) * 13 + 5; };
@@ -1222,8 +1417,8 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
                 Arc.Ribbon(P - Long, P + Long, Thin, Thin, 0., 0., Finish(Scrape || Drags ? 0xffb35a : 0xbfe0ff, 1., 0., float(6. * (1. - Age / Life))));
         }
         // The edge leaves light where it went, brighter the more it carries.
-        const double Charge = FMath::Max3(.25, 1.1 * Swell(T, 12.4, 12.5, 12.75, 13.1), Slide(15.6, 16.5, T) * (T < Break ? 1.5 : 0.));
-        const double From = T < Rise ? 0. : T < Drive ? Rise : T < Knee ? Drive : T < Run ? Knee : T < Climb ? Run : T < Leap ? Climb : T < Cut ? Leap : T < Break ? Cut : T;
+        const double Charge = FMath::Max3(T < Strike ? .25 : 0., 1.1 * Swell(T, 12.4, 12.5, 12.75, 13.1), Slide(15.6, 16.5, T) * (T < Strike ? 1.5 : 0.));
+        const double From = T < Rise ? 0. : T < Drive ? Rise : T < Knee ? Drive : T < Run ? Knee : T < Climb ? Run : T < Strike ? Climb : T < Break ? Strike : T;
         const double Tail = FMath::Min(T - From, T < Break && T > Cut ? .15 : .1);
         const double Long = Armed.Weapon.BladeEnd();
         if (Tail > .004)
@@ -1239,9 +1434,9 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
                 {
                     const double Fast = FMath::Clamp((Tip - LastOut).Size() * Steps / Tail / 2600., 0., 1.);
                     // Faint near the hilt and strongest at the point.
-                    for (int K = 0; K < 6; ++K)
+                    for (int K = 0; K < 14; ++K)
                     {
-                        const double A = K / 6., B = (K + 1) / 6.;
+                        const double A = K / 14., B = (K + 1) / 14.;
                         Arc.Shell(FMath::Lerp(LastIn, LastOut, A), FMath::Lerp(LastIn, LastOut, B), FMath::Lerp(In, Tip, A), FMath::Lerp(In, Tip, B), 0., 0., Finish(0x5f95ff, 1., 0., float(1.5 * Charge * U * U * B * B * B * Fast)));
                     }
                     const V Lip = (Tip - In).GetSafeNormal() * 5.;
@@ -1249,6 +1444,23 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
                 }
                 LastIn = In, LastOut = Tip;
             }
+        }
+        // The cut stays open behind the point, and burns.
+        if (T > 17.2 && T < Break)
+        {
+            constexpr int Steps = 9;
+            FRandomStream Torn(77);
+            const auto Where = [&](double At) { return Steel(Act(At)).TransformPosition(Up * Long); };
+            V Last = Where(17.2) + V(150., 0., 0.);
+            for (int I = 0; I < Steps && T > FMath::Lerp(17.2, Stab, I / double(Steps)); ++I)
+            {
+                const double Ends = FMath::Lerp(17.2, Stab, (I + 1.) / Steps), Age = T - FMath::Min(T, Ends), Aside = Torn.FRandRange(-46.f, 46.f);
+                const V P = Where(FMath::Min(T, Ends)) + V(150., Aside, 0.) * FMath::Min(1., Age * 9.);
+                Fork(Fire, Last, P, Eye, 4.6 * exp(-1.3 * Age), 60 + I * 7 + (Age < .12 ? Seed(20.) : 0));
+                Glows.Glow((Last + P) * .5, ((Up ^ (P - Eye)).GetSafeNormal()) * 190., (P - Last) * .8, Finish(0x5d86ff, 1., 0., float(.5 * exp(-1.4 * Age))));
+                Last = P;
+            }
+            Bright = FMath::Max(Bright, .9);
         }
         // Charge that crawls over the steel.
         const double Crawls = FMath::Max3(Beam, .9 * Swell(T, 12.5, 12.55, 12.8, 13.3), Slide(15.65, 16.1, T) * (T < Break ? 1. : 0.));
@@ -1277,9 +1489,9 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
             Bright = FMath::Max(Bright, Met);
         }
         // The whole sky runs into the blade.
-        for (double At : {15.62, 16.16, 16.5, 16.84})
+        for (double At : {15.62, 16.16, 16.44})
         {
-            const double Now = T >= At && T < Cut ? exp(-(T - At) * 5.) : 0.;
+            const double Now = T >= At && T < Hold + .1 ? exp(-(T - At) * 5.) : 0.;
             if (Now < .06)
                 continue;
             const V Point = Sword.TransformPosition(Up * (Long - 4.));
@@ -1292,6 +1504,21 @@ void Ended::Weather(double T, const Shot &Out, double Gain, double Power, int Wh
                 Fork(Fire, Near + V(Skip.FRandRange(200.f, 900.f), Skip.FRandRange(-700.f, 700.f), 2400.), Near, Eye, 1.6 - .3 * I, Skip.RandRange(1, 9000));
             }
             Bright = FMath::Max(Bright, Now);
+        }
+        // The blade goes in. For the length of two pictures nothing else moves.
+        const double Bites = Swell(T, 17.17, 17.2, 17.25, 17.5);
+        if (Bites > .02)
+        {
+            const V At = Steel(Act(FMath::Min(T, 17.24))).TransformPosition(Up * (Long * .86)), Sight = (At - Eye).GetSafeNormal(), Wide = (Up ^ Sight).GetSafeNormal(), Tall = Sight ^ Wide;
+            FRandomStream Skip(Seed(20.));
+            for (int I = 0; I < 8; ++I)
+            {
+                const double A = Tau * (I + Skip.FRand()) / 8.;
+                Fork(Fire, At, At + (Wide * cos(A) + Tall * sin(A)) * Skip.FRandRange(150.f, 380.f) + Sight * 60., Eye, 1.1, Skip.RandRange(1, 9000));
+            }
+            Glows.Glow(At, Wide * 300. + Tall * 60., Tall * 22. - Wide * 4., Finish(0xdcecff, 1., 0., float(1.2 * Bites)));
+            Glows.Glow(At, Wide * 330., Tall * 330., Finish(0x86abff, 1., 0., float(1.1 * Bites)));
+            Bright = FMath::Max(Bright, Bites);
         }
         const double Flash = Swell(T, Burst - .1, Burst, Burst + .06, Burst + .6);
         if (Flash > .01)
