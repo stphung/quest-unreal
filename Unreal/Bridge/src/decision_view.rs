@@ -334,16 +334,24 @@ fn pattern(p: PatternMilestone, level: u32, total: usize) -> Value {
     let mut d = card(
         "PatternMilestoneUnlock",
         p.unlock_headline(),
-        "New zones unlocked",
+        "Woven Patterns",
         ICE,
     );
     d["id"] = json!(p);
     let count = p.pattern_count();
     d["badge"] = json!(format!("{count}/{total} Woven Patterns"));
+    // The cloth shows the land before the hero can necessarily enter it.
+    let first = p.start_zone_id();
+    let zone = get_zone(first).expect("each Loom milestone names a zone");
+    let tier = quest::zones::access::required_ascension(first);
+    let mut gate = format!("P{}", zone.prestige_requirement);
+    if tier > 0 {
+        gate.push_str(&format!(" and Ascension {}", to_roman(tier)));
+    }
     d["body"] = json!(format!(
-        "{} {}",
+        "{} Zones {first}–{} require {gate}.",
         p.unlock_atmospheric(),
-        p.unlock_mechanical()
+        p.end_zone_id()
     ));
     d["rows"] = zones(p.start_zone_id(), p.end_zone_id(), ICE);
     if let Some(next) = p.ascension_level_unlocked().filter(|next| *next > level) {
@@ -755,6 +763,26 @@ mod tests {
             )["lines"],
             json!([])
         );
+    }
+
+    #[test]
+    fn weaving_a_land_does_not_promise_entry() {
+        let total = PatternMilestone::FinalWeave.pattern_count();
+        for milestone in (1..=total).filter_map(PatternMilestone::from_count) {
+            let zone = milestone.start_zone_id();
+            let rank = get_zone(zone).unwrap().prestige_requirement;
+            let tier = quest::zones::access::required_ascension(zone);
+            for level in [0, MAX_ASCENSION_LEVEL] {
+                let d = pattern(milestone, level, total);
+                let body = d["body"].as_str().unwrap();
+                assert!(body.contains(&format!("P{rank}")), "{body}");
+                if tier > 0 {
+                    assert!(body.contains(&format!("Ascension {}", to_roman(tier))));
+                }
+                assert!(!body.contains("now reachable"));
+                assert_ne!(d["sub"], "New zones unlocked");
+            }
+        }
     }
 
     fn achievements(frames: &mut Frames) {
