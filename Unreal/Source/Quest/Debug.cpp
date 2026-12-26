@@ -1,4 +1,5 @@
 #include "Debug.h"
+#include "HAL/IConsoleManager.h"
 
 #if QUEST_DEBUG_MENU
 #include "Enamel.h"
@@ -8,6 +9,8 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "UnrealClient.h"
+
+extern ENGINE_API float GAverageFPS;
 
 using namespace Trials;
 using QuestControls::FScreen;
@@ -319,6 +322,18 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
         for (const FTarget &T : Keys.Screen.Targets())
             Lines.Add(FString::Printf(TEXT("%.0f %.0f %s"), T.Area.GetCenter().X, T.Area.GetCenter().Y, *T.Press));
         FFileHelper::SaveStringArrayToFile(Lines, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    }
+    else if (Verb == TEXT("tune") && Words.Num() > 1)
+    {
+        // One of Unreal's console variables, until the game ends.
+        auto *Found = IConsoleManager::Get().FindConsoleVariable(*Words[0]);
+        if (!Found)
+            return TEXT("Unreal has no such console variable");
+        Found->Set(*Words[1], ECVF_SetByConsole);
+    }
+    else if (Verb == TEXT("pace"))
+    {
+        UE_LOG(LogTemp, Display, TEXT("Quest pace %s: %.1f fps"), *Rest, GAverageFPS);
     }
     else if (Verb == TEXT("quit"))
         FPlatformMisc::RequestExit(false);
