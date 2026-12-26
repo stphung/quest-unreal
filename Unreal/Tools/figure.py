@@ -6,6 +6,7 @@ set of measurements rather than a separate modelling program.
 """
 from functools import lru_cache
 from math import cos, exp, pi, sin, sqrt, tau
+from random import Random
 
 from mathutils import Vector as V, noise
 
@@ -67,12 +68,13 @@ def through(rows, x):
 
 
 # Packed finish: roughness, metal, ambient lift, specular, surface wear.
-CLOTH, SKIN, HAIR, EYE, LIP, HIDE, SEAM, SCAR, IRIS_WET, GILT = range(10)
+CLOTH, SKIN, HAIR, EYE, LIP, HIDE, SEAM, SCAR, IRIS_WET, GILT, LOCK = range(11)
 FINISHES = [(.89, 0, .05, .13, .65), (.62, 0, .075, .20, .06),
             (.74, 0, .05, .19, .28), (.26, 0, .09, .44, .01),
             (.49, 0, .06, .26, .08), (.68, 0, .04, .21, .55),
             (.94, 0, .03, .12, .64), (.64, 0, .07, .18, .10),
-            (.52, 0, .13, .16, .01), (.40, .45, .10, .40, .12)]
+            (.52, 0, .13, .16, .01), (.40, .45, .10, .40, .12),
+            (.62, 0, .05, .22, .03)]
 TORSO, ARM_R, ARM_L, HAND_R, HAND_L, HEAD, NECK = range(7)
 ELBOW_R, ELBOW_L, REAR, LEAD, SHOE_R, SHOE_L, TAIL = range(7, 14)
 # Hair down the back follows its own bones. A lock on the chest rides both.
@@ -151,3 +153,219 @@ def sleeve(m, start, end, bulges, zone, finish, low, high, rows=26, crease=1.):
         tint = mix(rgb(low), rgb(high), .41+.27*fold+.15*ridge+.09*cos(a))
         return p+front*((w+r)*cos(a))+out*((h+r)*sin(a)), tint
     m.patch(29, rows, fabric, finish, zone, loop=True)
+
+
+# ---------------------------------------------------------------- hair
+# Locks of hair the way anime draws them, shared by both heroes.
+#
+# A lock is a flat ribbon with a sharp tip. Most of it is plain colour. A crisp
+# shadow runs down one edge, a few thin lines start and stop along it, and the
+# shine is a row of slim slivers instead of a stripe. Narrower riders lie on a
+# lock and leave it near the end, so one lock closes in several tips.
+#
+# Lines sit on columns of the mesh. They stay sharp along any curve and need no
+# texture, so ray-traced light sees the same hair as the camera.
+
+class Dye:
+    """Five tones from the deepest overlap to the shine."""
+    STOPS = (0., .32, .62, .84, 1.)
+
+    def __init__(self, *tones):
+        self.tones = [rgb(tone) for tone in tones]
+
+    def at(self, level):
+        level = clamp(level)
+        i = next(i for i in range(4) if level <= self.STOPS[i+1])
+        return mix(self.tones[i], self.tones[i+1], (level-self.STOPS[i])/(self.STOPS[i+1]-self.STOPS[i]))
+
+
+def taper(v, start):
+    """Full width, then a curve that closes in a sharp point."""
+    t = clamp((v-start)/(1-start))
+    return max(0., 1-t**1.65)
+
+
+def tress(m, spot, thick, seed, dye, *, outer=40, steps=64, region=HEAD, lines=5, riders=0, point=.55,
+          tone=0., hook=0., shine=None, inner=0., lean=.55, root=.10, neck=.62):
+    """Build one lock on a guide.
+
+    The spot function gives a point and its outward direction, across from -1
+    to 1 and along from 0 to 1. Leave the guide at full width at its end,
+    because the tip is cut here. Shine is the height of the ring of light, or
+    how far along the lock it sits when below one. Inner hair lies in shadow
+    behind the rest. The neck is how much of its width a lock has at the root.
+    """
+    rng = Random(round(seed*1000)+17)
+    side = rng.choice((-1, 1))
+    under = 4
+    count = outer+under
+
+    across = [0.]*count
+    for i in range(outer+1):
+        x = 2*i/outer-1
+        across[i] = lerp(x, sin(pi/2*x), .5)
+    for i in range(1, under):
+        across[outer+i] = 1-2*i/under
+
+    @lru_cache(maxsize=None)
+    def open_spot(c, v):
+        return spot(c, clamp(v))
+
+    # Where the hair passes through the ring of light, and how far each row
+    # of the mesh stands from it.
+    walk = [open_spot(0., k/96)[0] for k in range(97)]
+    far = [0.]
+    for a, b in zip(walk, walk[1:]):
+        far.append(far[-1]+(b-a).length)
+    ring = None
+    if shine is not None and shine < 1:
+        ring = shine*far[-1]
+    elif shine is not None:
+        high = max(range(97), key=lambda k: walk[k].z)
+        if walk[high].z >= shine-.2:
+            ring = next((far[k] for k in range(high, 97) if walk[k].z <= shine), None)
+
+    def distance(v):
+        x = clamp(v)*96
+        k = min(95, int(x))
+        return lerp(far[k], far[k+1], x-k)
+
+    # Spend more rows on the shine and the tip.
+    load, total = [0.], 0.
+    for k in range(192):
+        v = (k+.5)/192
+        total += 1.+(2.2*exp(-((distance(v)-ring)/2.4)**2) if ring is not None else 0.)+1.2*smooth(.80, .97, v)+.8*smooth(.10, .0, v)
+        load.append(total)
+    levels, k = [], 0
+    for j in range(steps+1):
+        want = total*j/steps
+        while k < 191 and load[k+1] < want:
+            k += 1
+        levels.append(clamp((k+(want-load[k])/(load[k+1]-load[k]))/192))
+
+    # Dark lines gather at the root and tip. Some have a light stroke beside.
+    marks = []
+    for n in range(lines):
+        lane = round(lerp(3, outer-3, (n+.5+rng.uniform(-.34, .34))/lines))
+        kind = rng.random()
+        if kind < .42:
+            a, b = -.1, rng.uniform(.22, .58)
+        elif kind < .80:
+            a, b = rng.uniform(.38, .72), 1.1
+        else:
+            a = rng.uniform(.18, .5)
+            b = a+rng.uniform(.16, .36)
+        marks.append((lane, a, b, rng.uniform(.55, 1.), rng.uniform(.9, 1.9)*outer/40))
+    crease = rng.uniform(.18, .42)*-side
+    phase = rng.uniform(0, 6.28)
+    fine = [rng.uniform(-1, 1) for _ in range(outer+1)]
+    whole = rng.uniform(-.05, .05)
+
+    # The shine is a row of slivers, each at its own height. Some are missing.
+    slivers, i = [], 2
+    while ring is not None and i < outer-2:
+        broad = rng.choice((1.1, 1.5, 2.1, 2.9))*outer/40
+        if rng.random() < .68:
+            slivers.append((i+broad, broad, ring+rng.uniform(-1., 1.1), rng.uniform(.9, 2.3)))
+        i += round(2*broad+rng.choice((0, 0, 1, 2))*outer/40)
+
+    def shape(v):
+        return taper(v, point)*lerp(max(.004, neck), 1., smooth(0., root, v)**.8)
+
+    def body(c):
+        """The section of the outer face: flat, with one soft ridge."""
+        return max(0., 1-abs(c)**2.6)**.62*(1.+.22*c*side)
+
+    (pa, na), (pb, _), (pc, _) = open_spot(0., .42), open_spot(.3, .42), open_spot(0., .46)
+    reverse = (pb-pa).cross(pc-pa).dot(na) < 0
+
+    def bend(v):
+        return hook*smooth(.55, 1., v)**1.5
+
+    def surface(u, v):
+        i = round(u*count) % count
+        v = levels[round(v*steps)]
+        c = across[i]
+        full = shape(v)
+        p, n = open_spot(c*full+bend(v), v)
+        depth = thick(v)*(.25+.75*full**.7)
+        if i > outer:
+            return p-n*(depth*.30*(1-c*c)), dye.at(.20+.15*inner), (n*-1, 0.)
+        dark = light = 0.
+        for lane, a, b, weight, wide in marks:
+            reach = wide*(.35+.65*smooth(a, a+.10, v)*smooth(b, b-.16, v))
+            near = clamp(1.25-abs(i-lane)/max(.6, reach))
+            here = weight*near*smooth(a, a+.05, v)*smooth(b, b-.10, v)
+            dark = max(dark, min(1., here))
+            light = max(light, weight*clamp(1.2-abs(i-lane-2.2*wide*side)/max(.7, reach))*smooth(a+.03, a+.12, v)*smooth(b-.02, b-.16, v))
+        groove = exp(-((c-crease)/.09)**2)*smooth(.02, .16, v)*smooth(1., .8, v)
+        rise = body(c)*(1-.22*groove-.12*dark)-.22*abs(c)**4
+        edge = .52+.24*sin(2.7*v*pi*.6+phase)+.07*sin(9.*v+2*phase)
+        shadow = smooth(edge-.07, edge+.07, c*side)
+        level = .63+whole+tone+.035*fine[i]
+        level -= .20*shadow+.44*dark+.12*groove
+        level += .15*light+.07*smooth(.2, -.7, c*side)
+        level -= .26*smooth(.86, 1., abs(c))
+        level -= .30*smooth(.09, 0., v)+.13*smooth(.72, 1., v)
+        level = lerp(level, .26+.25*(level-.5), inner)
+        tint = dye.at(level)
+        if slivers:
+            s = distance(v)
+            glint = 0.
+            for lane, broad, at, tall in slivers:
+                q = 1-abs(i-lane)/broad-abs(s-at)/tall
+                glint = max(glint, smooth(0., .30, q))
+            glint *= .8*(1-.8*dark)*(1-inner)*smooth(1., .86, abs(c))
+            tint = mix(tint, dye.tones[4], glint)
+        weight = lean*(1-abs(c)**3)
+        return p+n*(depth*rise), tint, (n, weight)
+
+    m.patch(count, steps, surface, LOCK, region, loop=True, reverse=reverse, hair=True)
+
+    # Riders share the guide. They leave the lock where it narrows.
+    for r in range(riders):
+        lane = lerp(-1, 1, (r+.5)/riders)*.55+rng.uniform(-.12, .12)
+        half = rng.uniform(.17, .31) if rng.random() < .68 else rng.uniform(.05, .09)
+        begin = rng.uniform(.06, .34)
+        close = rng.uniform(.84, 1.)
+        stray = rng.uniform(.04, .22)*(1 if lane > 0 else -1)
+        lift = rng.uniform(.75, 1.05)
+
+        def ride(c, v, lane=lane, half=half, begin=begin, close=close, stray=stray, lift=lift):
+            along = lerp(begin, close, v)
+            # Follow the lock while it is whole, then swing clear of it.
+            x = lane+stray*smooth(.45, 1., v)+c*half
+            p, n = open_spot(x+bend(along)*.8, along)
+            ends = smooth(0., .16, v)*smooth(1.04, .72, v)
+            over = thick(along)*(.25+.75*shape(along)**.7)*body(clamp(abs(lane))*.9)
+            # The root starts as a point under the surface of its lock.
+            return p+n*(over*lift*lerp(.45, 1., ends)-.10-.45*smooth(.14, 0., v)), n
+
+        glow = shine
+        if shine is not None and shine < 1:
+            glow = (shine-begin)/(close-begin)
+            glow = glow if .05 < glow < .9 else None
+        tress(m, ride, lambda v, begin=begin, close=close: thick(lerp(begin, close, v))*.46, seed*1.7+3.1*r+.37, dye,
+              outer=max(8, round(outer*(.42 if half > .1 else .2))), steps=max(18, round(steps*.72)), region=region,
+              lines=2 if half > .1 else 0, point=.42, tone=tone+rng.uniform(-.03, .07), hook=hook*.5+stray*.6,
+              shine=glow, inner=inner, lean=lean, root=.34, neck=0.)
+
+
+def ribbon(path, widths, facing, *, bow=.16):
+    """Guide a free lock along a curve. Its flat side follows the facing."""
+    guide = [V(p) for p in path]
+    # The last width used to close the tip. The lock now does that itself.
+    sizes = [V((w, 0., 0.)) for w in (*widths[:-1], max(widths[-1], .72*widths[-2]))]
+    faces = [V(f).normalized() for f in facing]
+
+    @lru_cache(maxsize=None)
+    def frame(v):
+        along = (cubic(guide, min(1., v+.004))-cubic(guide, max(0., v-.004))).normalized()
+        out = cubic(faces, v)
+        side = along.cross(out).normalized()
+        return cubic(guide, v), side, side.cross(along).normalized(), max(.03, cubic(sizes, v).x)
+
+    def spot(c, v):
+        p, side, n, w = frame(v)
+        return p+side*(c*w)-n*(bow*w*c*c), (n+side*(.35*c)).normalized()
+    return spot, lambda v: frame(v)[3]
