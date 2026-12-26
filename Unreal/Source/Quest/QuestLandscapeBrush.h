@@ -19,6 +19,7 @@ struct Scene
     Mesh &Ground, &Vista, &Dust, &Mist;
     const int Zone, Sub;
     FRandomStream Rng;
+    MovingParts *Moving = nullptr;
     double Pick(double Low, double High) const
     {
         return FMath::Lerp(Low, High, double(Rng.FRand()));
@@ -352,9 +353,13 @@ struct Scene
         }
     }
 
-    void Disc(V Center, double R, uint32 Color)
+    void Disc(V Center, double R, uint32 Color, MovingParts *Spark = nullptr)
     {
-        Vista.Oval(Center, V(.13, 1, 1) * R, Finish(Color, 1, 0, 2.8), 40, true);
+        if (Spark)
+            Spark->Source = Center;
+        (Spark ? Spark->Glow : Vista).Oval(Spark ? V::ZeroVector : Center, V(.13, 1, 1) * R, Finish(Color, 1, 0, 2.8), 40, true);
+        if (Spark) // Its pool of light travels with the moving source.
+            return;
         Light(Center + Front * R, R * 5., R * 5., Color, .36);
         Light(Center + Front * R, R * 2., R * 2., Color, .75);
     }
@@ -562,7 +567,7 @@ struct Scene
         Tongue(Base + V(-.71, .23, .0) * Width, Height * .67, Width * .46, .87, Hot, Tint);
     }
 
-    void Vigil(V P, double Scale, Finish Stone, Finish LightSource)
+    void Vigil(V P, double Scale, Finish Stone, Finish LightSource, Watcher *Guard = nullptr)
     {
         V Neck = P + Up * Scale * 114.;
         auto Vary = [&](V L) { return P + L * Scale; };
@@ -572,8 +577,25 @@ struct Scene
                     {Vary({-3, 0, 106}), 23. * Scale, 39. * Scale},
                     {Neck, 18. * Scale, 19. * Scale}},
                    Stone, 10, false, .16);
-        Vista.Oval(Neck + V(-7., 0., 13.) * Scale, V(19., 19., 25.) * Scale, Stone, 14, true);
-        Vista.Oval(Neck + V(-21., 0., 11.) * Scale, V(7., 14., 17.) * Scale, Stone.Shade(.27), 12, true);
+        Mesh &Head = Guard ? Guard->Hood : Vista;
+        auto Face = [&](double X, double Y, double Z) { return (Guard ? V::ZeroVector : Neck) + V(X, Y, Z) * Scale; };
+        Head.Oval(Face(-7., 0., 13.), V(19., 19., 25.) * Scale, Stone, 18, true);
+        Head.Oval(Face(-21., 0., 11.), V(7., 14., 17.) * Scale, Stone.Shade(.27), 16, true);
+        if (Zone == 21 || Zone == 23)
+        {
+            // The funerary mask sits just inside the hood. The light is
+            // visible in the slits and along the hammered edges of the gold.
+            const Finish Gold(0xd8a469, .42, .63), Hollow(0x211420);
+            Head.Stem(Face(-27., 0., 17.), Face(-32., 0., 7.), 2.3 * Scale, 1.6 * Scale, Gold, 7);
+            for (int S : {-1, 1})
+            {
+                Head.Stem(Face(-28., 0., 16.), Face(-25., S * 12., 20.), 2.1 * Scale, 1.4 * Scale, Gold, 9);
+                Head.Oval(Face(-27., S * 6., 12.), V(2.2, 5.8, 3.) * Scale, Hollow, 10, true);
+                Head.Oval(Face(-29., S * 6., 12.), V(.7, 3.2, .66) * Scale, LightSource, 10, true);
+                Head.HornCurve(Face(-23., S * 13., 18.), Face(-29., S * 14., 8.), Face(-24., S * 3., -6.), 3.7 * Scale, Gold);
+                Head.HornCurve(Face(-24., 0., 20.), Face(-27., S * 12., 28.), Face(-14., S * 14., 41.), 3.3 * Scale, Gold);
+            }
+        }
         for (int S : {-1, 1})
         {
             V A = Vary({-1., 28. * S, 102}), B = Vary({-14., 33. * S, 73}), C = Vary({-32., S * 9., 83.});
@@ -596,7 +618,7 @@ struct Scene
                 const Finish Pigment = I == 0 || I == 3 ? Trim : Stone;
                 return {Q + Front * (2. * Scale * sin(UE_DOUBLE_PI * U)), Front, Pigment.Shade(.54 + .64 * T)};
             });
-            Vista.Stem(Vary({-15., 13. * S, 110.}), Vary({-18., 21. * S, 134.}),
+            Head.Stem(Face(-15., 13. * S, -4.), Face(-18., 21. * S, 20.),
                        4.9 * Scale, 3.1 * Scale, Trim, 6);
         }
         Vista.Stem(Vary({.0, .0, 6.}), Vary({.0, .0, 10.}), 34. * Scale, 33. * Scale, Trim, 16);
@@ -604,6 +626,12 @@ struct Scene
         Vista.Stem(Cup, Cup + Up * 14. * Scale, 8 * Scale, 19 * Scale, Brass, 13);
         Vista.Stem(Cup + Up * 12. * Scale, Cup + Up * 15. * Scale, 21. * Scale, 19. * Scale, Brass, 13);
         V Wick = Cup + Up * 21. * Scale;
+        if (Guard)
+        {
+            Guard->Neck = Neck;
+            Guard->Wick = Wick;
+            Guard->Scale = Scale;
+        }
         Light(Wick + Front * (11. * Scale), 71. * Scale, 109. * Scale,
               Zone == 4 ? 0xc5a2ff : Zone == 23 ? 0xe95271 : 0xff722b, Zone == 18 ? .33 : .11);
         const V Hearth = Cup + Up * (15. * Scale);

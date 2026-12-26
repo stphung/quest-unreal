@@ -306,7 +306,35 @@ struct Beyond : Scene
             }
         }
         if (Sub == 3)
-            Span({637., -671., 183.}, {637., 671., 184.}, 71., true);
+        {
+            // The Oscillation Bridge. Split the stone into sounding bars,
+            // with two fine veins of quartz and a hollow reed under each.
+            using Bridge = Oscillation;
+            for (int K = 0; K < Bridge::Count; ++K)
+            {
+                Mesh &Key = Moving ? Moving->Stones.Emplace_GetRef(false) : Vista;
+                const double Y = (K - Bridge::Count / 2) * Bridge::Step;
+                const V At(Bridge::Across, Y, Bridge::Height(Y));
+                const double Slope = (Bridge::Height(Y + 1.) - Bridge::Height(Y - 1.)) * .5;
+                const FRotator Angle(0., 0., -FMath::RadiansToDegrees(atan(Slope)));
+                const double W = 66. + 6. * cos(Y * .042);
+                const Finish Bar = Mix(Basalt, Quartz, .43 + .21 * sin(K * 2.));
+                auto Inlay = [&](V P, V Size, Finish Dye) { Key.Block(At + Angle.RotateVector(P), Size, Dye, Angle); };
+                Inlay({0., 0., -8.}, {W, 14.9, 8.}, Bar);
+                Inlay({0., 0., -15.}, {W + 1., 13.8, 1.6}, Echo);
+                Inlay({0., 0., -21.}, {W - 6., 13.1, 5.}, Basalt);
+                for (int S : {-1, 1})
+                {
+                    Inlay({S * 53., 0., .1}, {2., 14.1, .7}, Echo);
+                    Inlay({S * 48., 0., .1}, {.7, 14.1, .7}, Steel);
+                    V Lip = At + V(S * (W - 12.), 0., -24.);
+                    const double Drop = 36. + 74. * FMath::Square(cos(Y * .025));
+                    Key.Stem(Lip, Lip - Up * Drop, 11., 7., Steel, 12);
+                    Key.Stem(Lip - Up * (Drop - 7.), Lip - Up * Drop, 8., 8., Echo, 12);
+                    Key.Stem(Lip - Up * Drop, Lip - Up * (Drop + 3.), 6., 5., Basalt, 12);
+                }
+            }
+        }
         if (Sub == 4 || Sub == 5)
         {
             V Base(1021., 0., -116.);
@@ -367,7 +395,7 @@ struct Beyond : Scene
                 Dust.Block(A, {2., Pick(2., 24.), Pick(.6, 2.1)}, I % 3 ? MistStone : Seam);
             }
         }
-        Disc(Center, Last ? 17. : 31., 0xcbdfff);
+        Disc(Center, Last ? 17. : 31., 0xcbdfff, Last ? Moving : nullptr);
         if (!Last)
             Star(Center + Front * 21., 82., Seam);
         if (Sub == 3 || Sub == 5)

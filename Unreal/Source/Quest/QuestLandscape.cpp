@@ -1140,7 +1140,7 @@ struct Realm : Scene
         }
     }
 
-    void Tombs()
+    void Tombs(TArray<Watcher> *Row)
     {
         const bool Ruin = Zone == 4, Hall = Zone == 21, Books = Zone == 22, Throne = Zone == 23;
         const uint32 Hue = Ruin ? 0xbb93e7 : Hall ? 0xffaa36 : Books ? 0xe3f2df : 0xe3597f;
@@ -1217,7 +1217,7 @@ struct Realm : Scene
                 if (J < 4 && (Hall || Throne || (Ruin && Sub <= 2)))
                 {
                     V A = P + V(-93., -112. * S, 0.);
-                    Vigil(A, 1.07 + .16 * J, Stone.Shade(.71), Beacon);
+                    Vigil(A, 1.07 + .16 * J, Stone.Shade(.71), Beacon, Row ? &Row->AddDefaulted_GetRef() : nullptr);
                     Light(A + V(-68., 0., 121. + 13. * J), 93., 142., Hue, .31);
                 }
             }
@@ -1225,10 +1225,10 @@ struct Realm : Scene
             {
                 // Retaining galleries frame the processional instead of
                 // letting the flagstones meet the distant sky.
-                for (int J = 0; J < 7; ++J)
+                for (int J = Hall || Throne ? -5 : 0; J < 7; ++J)
                 {
-                    V A(628. + J * 229., S * (671. + J * 37.), -13.);
-                    Finish Wall = Stone.Shade(Pick(.51, .81));
+                    V A(628. + J * 229., S * (671. + FMath::Abs(J) * 37.), -13.);
+                    Finish Wall = Stone.Shade(J < 0 ? .58 + .073 * sin(J * 3.1) : Pick(.51, .81));
                     Vista.Block(A + Up * 314., {118., 47., 324.}, Wall);
                     V Edge = A - Right * S * 47.;
                     Vista.Stem(Edge, Edge + Up * 529., 39., 29., Wall.Shade(1.18), 13);
@@ -1387,7 +1387,21 @@ struct Realm : Scene
                 Vista.Block(B, {24., 276. - I * 8., 9.}, Stone);
                 Vista.Block(B + V(-25., 0., 3.), {1., 276. - I * 8., 2.}, Metal);
                 if (Throne)
+                {
                     Vista.Block(B + Up * 6., {27., 84., 4.}, 0x7f2438);
+                    for (int S : {-1, 1})
+                    {
+                        // A runner with two borders. Each step bears a name.
+                        for (double Y : {73., 79.})
+                            Vista.Block(B + V(0., S * Y, 10.), {25., .85, .4}, Metal);
+                        V Seal = B + V(-28., S * 53., 4.);
+                        for (int K = -3; K <= 3; ++K)
+                            Vista.Block(Seal + Right * (K * 3.7), {.7, .65, 2. + sin(I + K * 2.)}, Metal, FRotator(0., 0., K % 2 ? 21. : -7.));
+                        if (I == 10)
+                            for (int K = -1; K <= 1; ++K)
+                                Vista.Stem(Seal + V(-1., -16., K - 2.), Seal + V(-1., 16., 3. - K), 1., .6, 0x301725, 6);
+                    }
+                }
             }
         }
         if (Throne && Sub == 2)
@@ -1425,10 +1439,42 @@ struct Realm : Scene
             for (int S : {-1, 1})
             {
                 V A = Seat + V(0., S * 83., 33.);
-                Vista.Block(A, {68., 17., 31.}, Metal);
-                Vista.Oval(A + Front * 68., {23., 21., 27.}, Brass, 14, true);
+                Vista.Block(A, {68., 17., 31.}, 0x431e34);
+                for (double Z : {-24., 22., 29.})
+                    Vista.Block(A + Up * Z, {69., 18., 1.4}, Metal);
+                for (int J = -3; J <= 3; ++J)
+                {
+                    V Rib = A + V(J * 16., S * 17., 0.);
+                    Vista.Stem(Rib - Up * 24., Rib + Up * 22., 2.6, 3.1, Metal, 9);
+                    Vista.Oval(A + V(J * 16., 0., 31.), {2.6, 2.6, 1.7}, Brass, 8, true);
+                }
+                Vista.Oval(A + Front * 68., {23., 21., 27.}, Brass, 18, true);
+                Vista.Stem(A + Front * 63., A - Front * 57., 14., 18., 0x461b34, 17);
+                V Boss = A + Front * 90.;
+                Halo(Vista, Boss, 12., 2., Metal);
+                Vista.Oval(Boss, {3., 8., 8.}, Finish(0xbf3c45, .27, .34, .83), 18, true);
+                V Crest = Seat + V(0., S * 78., 120.);
+                Vista.HornCurve(Crest - Up * 58., Crest + V(-5., S * 20., 62.), Crest + V(0., -S * 76., 92.), 9., Metal);
+                for (int K = 0; K < 7; ++K)
+                {
+                    V Leaf = Seat + V(1., S * (5. + 9. * K), 147. - 9. * K);
+                    Vista.HornCurve(Leaf - Up * 45., Leaf + Right * S * 21., Leaf + Up * 37., 4., Brass);
+                }
             }
-            Light(Seat + V(-74., 0., 143.), 139., 234., 0xff641e, .36);
+            // A buttoned cushion, worn to a hollow under each brass stud.
+            const Finish Velvet(0x932a44, .94);
+            Vista.Patch(61, 61, [&](int I, int J) -> Mesh::PatchSample {
+                const double X = I * 2. - 60., Y = J * 2. - 60.;
+                const double Fold = cos(X * UE_DOUBLE_PI / 30.) * cos(Y * UE_DOUBLE_PI / 30.);
+                const double Loft = (1. - FMath::Pow(X / 60., 6.)) * (1. - FMath::Pow(Y / 60., 6.));
+                V N(-.18 * sin(X * .105) * Fold + X * .003, -.18 * sin(Y * .105) * Fold + Y * .003, 1.);
+                return {Seat + V(X - 11., Y, 13.3 + Loft * (9. - 4. * Fold)), N.GetSafeNormal(), Velvet.Shade(.85 - .13 * Fold)};
+            });
+            for (int K = -1; K <= 1; ++K)
+            {
+                Vista.Oval(Seat + V(-11. + 30. * K, 30. * K, 18.), {2.4, 2.4, 1.3}, Brass, 10, true);
+            }
+            Light(Seat + V(-74., 0., 143.), 89., 174., 0xff641e, .14);
         }
         if (Books)
         {
@@ -1460,7 +1506,14 @@ struct Realm : Scene
                 Dust.Quad(Seal - Along * 4., Seal + Across * 3., Seal + Along * 4., Seal - Across * 3.,
                           0x8b3948, Front);
             }
-            Disc(C, 31., Hue);
+            Disc(C, 17., Hue);
+            for (int K = 0; K < 3; ++K)
+                Halo(Vista, C, 25. + K * 4., K == 0 ? 1.5 : .7, Metal);
+            for (int K = 0; K < 16; ++K)
+            {
+                V N(0., cos(Circle * K / 16.), sin(Circle * K / 16.));
+                Vista.Stem(C + N * 33., C + N * (K % 4 == 0 ? 47. : 38.), 1.7, .6, Metal, 8);
+            }
         }
         if (Hall || Ruin)
             for (int S : {-1, 1})
@@ -1489,9 +1542,9 @@ struct Realm : Scene
 };
 } // namespace
 
-bool Build(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subzone)
+bool Build(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subzone, MovingParts *Moving)
 {
-    Realm Paint{{Ground, Vista, Dust, Mist, Zone, Subzone, FRandomStream(7919 * Zone + 47 * Subzone)}};
+    Realm Paint{{Ground, Vista, Dust, Mist, Zone, Subzone, FRandomStream(7919 * Zone + 47 * Subzone), Moving}};
     switch (Zone)
     {
     case 3:
@@ -1518,7 +1571,7 @@ bool Build(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subz
     case 21:
     case 22:
     case 23:
-        Paint.Tombs();
+        Paint.Tombs(Moving ? &Moving->Row : nullptr);
         break;
     default:
         return Zone >= 31 ? Weaving(Paint) : Fracture(Paint);
