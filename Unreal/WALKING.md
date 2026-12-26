@@ -98,6 +98,12 @@ On level ground, the largest frame-to-frame displacement of a bearing sole point
 
 A scene sets `Actor.Walk` to 1 and moves `Actor.Steps` by the distance over `Actor::StepLength`. Give a start and a stop about .9 s each, and end `Steps` on a whole number.
 
+### Weight and timing in scenes
+
+Leave `Hero.Bear` at zero for the usual stance. Move it smoothly to +1 for weight on the lead leg or −1 for the rear. The loaded hip rises and the chest tilts the other way. With `Hero.Gather` near 1, the free heel can rise and the free leg steps first. From the wide fighting stance the rear leg has to go first to clear the other leg.
+
+Use `Gait::After(track, T, Gait::Part::Hands)` to evaluate a track at the time felt by the hands. Hips lead, then chest at 0.06 s, head at 0.10 s and hands at 0.15 s. Pass the part that was touched as a fourth argument for motion imposed from outside. These are animation timings. Clamp the track at its start if negative times are meaningless. For values only known as they happen, record them with `Gait::Trail::Note` and reset the trail at each cut.
+
 ## Check it
 
 `check_gait.py` proves the walk without Unreal and is part of `make check`. The old walk is still in its study and has to fail. `walk.py` films and measures a hero in the running game. [The playtest guide](PLAYTEST.md#check-the-walk) has the commands.

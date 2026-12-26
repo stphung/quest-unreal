@@ -213,6 +213,43 @@ class Trail
     int Count = 0;
 };
 
+// How a body stands on one leg more than on the other. That hip rides up, the
+// shoulders tip back over it, and the free knee stays soft.
+struct Stand
+{
+    double Sway = 0, Ahead = 0, Rise = 0, HipRoll = 0, HipYaw = 0, ChestRoll = 0, ChestYaw = 0;
+    double Heel = 0; // How far the free heel comes up, in degrees, when it is near enough.
+};
+inline double Straight(const Body &B, double Knee) // From hip to ankle.
+{
+    return std::sqrt(B.Thigh * B.Thigh + B.Calf * B.Calf + 2 * B.Thigh * B.Calf * std::cos(Rad(Knee)));
+}
+inline Stand Stood(const Body &B, double Hips, double Chest, const Spot Rest[2])
+{
+    Stand Out;
+    if (Hips == 0 && Chest == 0)
+        return Out;
+    const double Much = std::min(1., std::abs(Hips));
+    Out.Sway = Hips * std::min(.05 * B.Leg(), .45 * std::abs(Rest[Hips > 0].X));
+    Out.Ahead = Much * .26 * (Rest[Hips > 0].Y - .5 * (Rest[0].Y + Rest[1].Y));
+    Out.HipRoll = 4 * Hips;
+    Out.HipYaw = -2.5 * Hips;
+    Out.ChestRoll = -3 * Chest;
+    Out.ChestYaw = 2 * Chest;
+    Out.Heel = 15 * Ease(Much, .2, 1) * (1 - Ease((Rest[1].Y - Rest[0].Y) / B.Leg(), .24, .46));
+    double High = 1e9;
+    for (int S = 0; S < 2; ++S)
+    {
+        const bool Free = (S == 1) != (Hips > 0);
+        const double Side = S ? 1 : -1, Leg = Straight(B, Free ? 24 : 10);
+        const Spot Off = Free ? Roll(B, -Out.Heel, Bent(-Out.Heel)) : Spot();
+        const double X = Out.Sway + Side * B.Hip - Rest[S].X, Y = Out.Ahead - Rest[S].Y - Off.Y;
+        High = std::min(High, B.Ankle + Off.Z + std::sqrt(std::max(1., Leg * Leg - X * X - Y * Y)) - Side * B.Hip * std::sin(Rad(Out.HipRoll)));
+    }
+    Out.Rise = Ease(Much) * (High - B.Stand);
+    return Out;
+}
+
 // Where the walker is or will be: the point on the ground under the body, and
 // which way it faces.
 struct Place
@@ -227,12 +264,14 @@ struct Moment
     Spot Rest[2];         // Each ankle on guard, from the point under the body.
     double Stride = 0;    // Zero for the body's own.
     double End = -1;      // The cycle at which the walk ends, if anyone knows.
+    double Bear = 0, Ribs = 0; // Which leg carries while they stand, and what the chest has felt of it.
     std::function<Place(double)> Route;                  // The way ahead by cycles, if anyone knows.
     std::function<double(double, double, double)> Ground; // Its height near a point, if it isn't even.
 };
 struct Pose
 {
     Boot Feet[2]; // Rear, then lead. In the world.
+    double Bear = 0; // -1 over the rear leg, +1 over the lead, 0 evenly planted.
     Trunk Body;   // Already as much as the walk is.
     double Rise = 0, Ahead = 0; // Of the hips, from where they are on guard.
     double Nod = 0;             // Leans ahead to set off and back to stop, in degrees.
@@ -300,19 +339,31 @@ class Walker
             Support = Side_[1].Count > Side_[0].Count ? 1 : -1;
         if (!Fading)
             Out.Body.Sway += Support * .34 * std::abs(M.Rest[1].X) * Ease(W, 0, .55) * (1 - Ease(W, .65, 1));
+        Out.Bear = Clamp(M.Bear, -1., 1.) * (1 - W);
+        const Gait::Stand On = Stood(B, Out.Bear, M.Ribs * (1 - W), M.Rest);
+        Out.Body.Sway += On.Sway;
+        Out.Body.HipRoll += On.HipRoll;
+        Out.Body.HipYaw += On.HipYaw;
+        Out.Body.ChestRoll += On.ChestRoll;
+        Out.Body.ChestYaw += On.ChestYaw;
         Out.Body.HipRoll += .4 * Bank.At;
         Out.Body.ChestRoll += Bank.At;
         Out.Nod = Nod.At;
         Out.Look = Look.At;
-        Out.Ahead = W * (Lead(B, M, Whole) + Out.Body.Surge) + Run.At;
+        Out.Ahead = W * (Lead(B, M, Whole) + Out.Body.Surge) + Run.At + On.Ahead;
         for (int S = 0; S < 2; ++S)
             Advance(B, M, S, Long, Slope);
         for (int S = 0; S < 2; ++S)
-            Out.Feet[S] = Shape(B, M, S, Long);
+        {
+            // The free heel comes up and goes down in its own time.
+            const double Wish = First && (S == 1) != (M.Bear > 0) ? On.Heel : 0;
+            Heels[S] = Jump ? Wish : Heels[S] + Clamp(Wish - Heels[S], -70 * M.Dt, 70 * M.Dt);
+            Out.Feet[S] = Shape(B, M, S, Long, Heels[S]);
+        }
 
         // Hold the hips where both planted boots can be reached, and let the
         // heel behind come up for the rest.
-        const double Wish = Mix(B.Stand, Tall(B, Long, Slope) + Out.Body.Rise / std::max(W, 1e-6), W);
+        const double Wish = Mix(B.Stand, Tall(B, Long, Slope) + Out.Body.Rise / std::max(W, 1e-6), W) + On.Rise;
         double Room = 0;
         Spot Hip[2];
         for (int S = 0; S < 2; ++S)
@@ -343,6 +394,7 @@ class Walker
         Cycles = M.Cycles;
         Walk = M.Walk;
         Settled = M.Walk <= 0 && !Side_[0].Up && !Side_[1].Up;
+        First = First || Settled;
         if (Settled)
             Moving = Off(M, 0) || Off(M, 1);
         return Out;
@@ -359,7 +411,29 @@ class Walker
         Speed = -1;
         return Out;
     }
-    void Forget() { Known = false; }
+    void Forget() { Known = false; Swap = 0; First = true; }
+    // The leg that carries stays, and the free one takes the first step. Adds to
+    // the cycles of a walk what that needs. The first strides are a little short
+    // and quick until it has caught up, so that a walk ends where it always did.
+    double Swapped(double Raw, double Much, double Bear, const Spot Rest[2], double Leg)
+    {
+        if (Much <= 0 && (Settled || !Known))
+        {
+            // On guard the rear foot is so far behind that it always goes first.
+            const bool Near = Rest[1].Y - Rest[0].Y < .36 * Leg, Rear = Bear > 0;
+            const double Share = Raw - std::floor(Raw);
+            Swap = 0;
+            if (Near && std::abs(Bear) > .4 && (Share < .5) != Rear)
+            {
+                const double Start = Rear ? 1. : .72;
+                Swap = Start - Share;
+                if (Swap < 0)
+                    Swap += 1;
+            }
+            Set = Raw;
+        }
+        return Swap <= 0 ? 0 : Mix(Swap, std::ceil(Swap - 1e-9), Ease(Raw - Set, .3, 1.9));
+    }
     // Somebody else has placed the boots, as in a fight. Walk on from there.
     void Hold(const Place &Now, const Spot Ankles[2], const double Yaws[2])
     {
@@ -372,9 +446,9 @@ class Walker
             Side_[S].Seen.Yaw = Yaws[S];
         }
         Last = Now;
-        Known = Settled = true;
+        Known = Settled = First = true;
         Moving = Fading = false;
-        Walk = Dip = 0;
+        Walk = Dip = Swap = 0;
     }
 
   private:
@@ -395,6 +469,8 @@ class Walker
     Spot Pace;
     double Turning = 0, Cycles = 0, Walk = 0, Dip = 0;
     Heavy Nod, Bank, Look, Run;
+    double Swap = 0, Set = 0, Heels[2] = {0, 0};
+    bool First = true; // Nobody has stepped yet.
     double Support = 0;
     double Speed = -1; // In centimeters a second, or below zero before anyone knows.
     bool Known = false, Moving = false, Fading = false, Settled = false;
@@ -506,6 +582,7 @@ class Walker
     void Begin(const Body &B, const Moment &M, double Long)
     {
         Moving = false;
+        First = M.Walk <= 0;
         Dip = 0;
         const double Slope = Flat(Pace) > 1 ? Pace.Z / Flat(Pace) : 0;
         for (int S = 0; S < 2; ++S)
@@ -582,8 +659,9 @@ class Walker
             const double Limit = (B.Stance() - Landing + .035) * Long;
             const bool Late = Share > .3 && Lead(B, M, M.Stride > 0 ? M.Stride : B.Stride()) * M.Walk - Back.Y > Limit;
             const bool Ends = M.End >= 0 && F.Count > M.End - .75;
-            if (M.Walk > 0 && !Ends && !Other.Up && (Share >= B.Stance() || Late))
+            if (M.Walk > (First ? .3 : 0) && !Ends && !Other.Up && (Share >= B.Stance() || Late))
             {
+                First = false;
                 F.Up = true;
                 F.Settling = false;
                 F.Lift = M.Cycles;
@@ -637,7 +715,7 @@ class Walker
         const double Heel = -B.Heel * S - B.Ankle * C, Ball = B.Ball * S - B.Ankle * C;
         return -std::min({Heel, Ball, Ball + (B.Toe - B.Ball) * std::sin(Rad(Pitch + Bend))});
     }
-    Boot Shape(const Body &B, const Moment &M, int S, double Long) const
+    Boot Shape(const Body &B, const Moment &M, int S, double Long, double Heel) const
     {
         const Foot &F = Side_[S];
         if (!F.Up)
@@ -647,6 +725,8 @@ class Walker
             const double Early = Share < .13 ? 1 - Ease(F.Since, 0, .16) : 1;
             const double Pitch = Share < .13 ? std::min(StancePitch(B, Share, F.Strike), F.Strike * Early)
                                              : StancePitch(B, Share, 0) * Clamp(M.Walk) * Clamp(Long / B.Stride());
+            if (Heel > 0)
+                return Flatten(B, F, std::min(Pitch, 0.) - Heel, Bent(std::min(Pitch, 0.) - Heel));
             return Flatten(B, F, Pitch, Bent(Pitch));
         }
         const double U = F.Way, Small = F.Settling ? 1 : Clamp(1 - Long / B.Stride());

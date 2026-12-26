@@ -63,7 +63,7 @@ Pose Before(const Body &B, const Moment &M)
 
 std::vector<Sample> Go(const Body &B, const Walk &W, double Rate)
 {
-    Walker Legs;
+    Walker Steps;
     std::vector<Sample> All;
     for (int I = 0; I <= W.Seconds * Rate; ++I)
     {
@@ -72,12 +72,15 @@ std::vector<Sample> Go(const Body &B, const Walk &W, double Rate)
         M.Rest[0] = {-1.6 * B.Hip, -.26 * B.Leg(), 0};
         M.Rest[1] = {1.6 * B.Hip, .21 * B.Leg(), 0};
         W.Lead(I / Rate, M);
+        if (!Old)
+            M.Cycles += Steps.Swapped(M.Cycles, M.Walk, M.Bear, M.Rest, B.Leg());
+        M.Ribs = M.Bear;
         Sample S;
         S.Time = I / Rate;
         S.Cycles = M.Cycles;
         S.Walk = M.Walk;
         S.Now = M.Now;
-        S.P = Old ? Before(B, M) : Legs.Step(B, M);
+        S.P = Old ? Before(B, M) : Steps.Step(B, M);
         for (int F = 0; F < 2; ++F)
         {
             const double Side = F ? 1 : -1;
@@ -176,7 +179,7 @@ void Study(const std::string &Who, const Body &B, const Walk &W, double Rate)
     Judge(Case, "pictures with both boots in the air", Air, 0, 0);
     Judge(Case, "fastest boot, cm a second", Jerk, 0, 900);
     Judge(Case, "fastest rise or fall of the hips", Drop, 0, W.Name == "stairs" ? 190 : W.Name == "hill" ? 142 : 125); // The hill itself climbs 17 a second.
-    if (W.Name == "set off and stop")
+    if (W.Name.find("set off") == 0)
     {
         // The body goes over the leg that stays, and only then can the other lift.
         double SideSpeed = 0;
@@ -192,11 +195,15 @@ void Study(const std::string &Who, const Body &B, const Walk &W, double Rate)
             {
                 Over = S.P.Body.Sway * (S.P.Feet[0].Down ? -1 : 1);
                 Lifts = S.Time;
+                // The leg that carried is the one that stays.
+                if (W.Name != "set off and stop")
+                    Judge(Case, "the free leg steps first", S.P.Feet[1].Down == (W.Name.find("lead") != std::string::npos), 1, 1);
                 break;
             }
         }
         Judge(Case, "weight over the leg that stays, cm", Over, .02 * B.Leg(), .09 * B.Leg());
-        Judge(Case, "seconds of it before the first step", Lifts - Since, .3, .7);
+        if (W.Name == "set off and stop")
+            Judge(Case, "seconds of it before the first step", Lifts - Since, .3, .7);
     }
     if (!W.Even)
         return;
@@ -243,6 +250,31 @@ void Study(const std::string &Who, const Body &B, const Walk &W, double Rate)
     Judge(Case, "chest tilts with the hips", Tilt / Up, -1e9, 0);
     Judge(Case, "tilt of the chest to a side", Lean, 0, 2);
     Judge(Case, "chest turned to one side", std::abs(Usual / Up), 0, 2);
+}
+
+// Standing: one leg carries, never both alike, and the other one now and then.
+void Waiting(const std::string &Who, const Body &B)
+{
+    const std::string Case = Who + ", standing";
+    for (double Drawn : {1., .38})
+        for (double Bear : {-1., 1.})
+        {
+            const Spot Rest[2] = {{-1.6 * B.Hip, -.25 * B.Leg() * Drawn, B.Ankle}, {1.6 * B.Hip, .25 * B.Leg() * Drawn, B.Ankle}};
+            const Stand S = Stood(B, Bear, Bear, Rest);
+            double Bent[2];
+            for (int F = 0; F < 2; ++F)
+            {
+                const double Side = F ? 1 : -1;
+                Bent[F] = Knee(B, {S.Sway + Side * B.Hip, S.Ahead, B.Stand + S.Rise + Side * B.Hip * std::sin(Rad(S.HipRoll))},
+                               Rest[F] + ((F == 1) != (Bear > 0) ? Roll(B, -S.Heel, Gait::Bent(-S.Heel)) : Spot()));
+                Judge(Case, "bend of a knee", Bent[F], 9, 62);
+            }
+            Judge(Case, "one knee against the other", std::abs(Bent[0] - Bent[1]), 6, 45);
+            if (Drawn < 1)
+                Judge(Case, "free knee softer than the bearing one", Bent[Bear < 0] - Bent[Bear > 0], 6, 45);
+            Judge(Case, "hips over the leg that carries, cm", S.Sway * Bear, .02 * B.Leg(), .12 * B.Leg());
+            Judge(Case, "shoulders tip back over it", S.ChestRoll * S.HipRoll, -1e9, -1);
+        }
 }
 
 void Delays()
@@ -311,22 +343,29 @@ int main(int Count, char **Words)
     {
         const char *Who = Build.first;
         const Body B = Build.second;
+        if (!Old)
+            Waiting(Who, B);
         const double Long = Old ? 124 : B.Stride(), Speed = 1.06 * B.Leg();
+        const auto SetOff = [=](double T, Moment &M) {
+            // As the scenes do it, with nothing said about the end.
+            const double Ramp = .9, Whole = 3 * Long, Hold = Whole / Speed - Ramp, S = T - 1;
+            const double Far = S <= 0 ? 0 : S < Ramp ? Speed * S * S / (2 * Ramp) : S < Ramp + Hold ? Speed * (S - .5 * Ramp)
+                             : Whole - Speed * std::pow(std::max(0., 2 * Ramp + Hold - S), 2) / (2 * Ramp);
+            M.Walk = Ease(S, 0, .8 * Ramp) * (1 - Ease(S, 1.2 * Ramp + Hold, 2 * Ramp + Hold));
+            M.Now.At = {0, Far, 0};
+            M.Cycles = Far / Long;
+        };
+        // At ease the feet are closer than on guard.
+        const auto Drawn = [](Moment &M) { M.Rest[0].Y *= .38, M.Rest[1].Y *= .38; };
         const std::vector<Walk> Walks = {
             {"steady", 6, [=](double T, Moment &M) {
                  M.Walk = 1;
                  M.Now.At = {0, Speed * T, 0};
                  M.Cycles = Speed * T / Long;
              }, true},
-            {"set off and stop", 7, [=](double T, Moment &M) {
-                 // As the scenes do it, with nothing said about the end.
-                 const double Ramp = .9, Whole = 3 * Long, Hold = Whole / Speed - Ramp, S = T - 1;
-                 const double Far = S <= 0 ? 0 : S < Ramp ? Speed * S * S / (2 * Ramp) : S < Ramp + Hold ? Speed * (S - .5 * Ramp)
-                                  : Whole - Speed * std::pow(std::max(0., 2 * Ramp + Hold - S), 2) / (2 * Ramp);
-                 M.Walk = Ease(S, 0, .8 * Ramp) * (1 - Ease(S, 1.2 * Ramp + Hold, 2 * Ramp + Hold));
-                 M.Now.At = {0, Far, 0};
-                 M.Cycles = Far / Long;
-             }},
+            {"set off and stop", 7, SetOff},
+            {"set off from the lead leg", 7, [=](double T, Moment &M) { SetOff(T, M), Drawn(M), M.Bear = 1; }},
+            {"set off from the rear leg", 7, [=](double T, Moment &M) { SetOff(T, M), Drawn(M), M.Bear = -1; }},
             {"short road", 2.4, [=](double T, Moment &M) {
                  // Two strides between two fights, with the end known.
                  const double U = Clamp(T / 2.3), Ramp = .15, V = std::min(U, 1 - U);

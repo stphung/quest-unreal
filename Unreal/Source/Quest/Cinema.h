@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Debug.h"
+#include "Gait.h"
 #include "MeadowMesh.h"
 
 class UMaterialInstanceDynamic;
@@ -46,6 +47,10 @@ struct Actor
     double Heading = 0.;           // Degrees. Zero faces +X.
     double Walk = 0., Steps = 0.;  // How much of a walk, and how far into it.
     double Stow = 0.;              // One with the weapon on the back or belt.
+    // Which leg carries while the hero stands: 1 the lead leg, -1 the rear, and
+    // 0 both, as on guard. Draw the feet together with Gather so the free
+    // leg can take the first step.
+    double Bear = 0.;
     double Look = 0., Nod = 0.;    // Turn and tip of the head, in degrees.
     double Lean = 0., Gather = 0.; // Bend from the hips, and feet drawn together.
     double Reach = 0.;             // How far the left palm has gone to this place.

@@ -81,6 +81,7 @@ void AMeadowHUD::Measure(const Meadow::Outfit &Gear)
     }
     Build.Ball = .48 * Build.Toe;
     Walker.Forget();
+    Bore.Reset();
 }
 
 // Where the hero has got to, and which way the whole rig faces.
@@ -110,34 +111,59 @@ bool AMeadowHUD::Pacing() const
     return !AtRoster && (Staged.IsSet() || InAisle() || (WalkPath.Strides > 0 && WalkPath.Progress(Travel) > 0 && Travel < 1));
 }
 
-// One moment of the walk. The boots, hips and chest follow from the distance.
-void AMeadowHUD::Pace(double Cycles, double Walk)
+// One moment of the walk, or of standing. The boots, hips and chest follow from
+// the distance and from the leg that carries. Returns the cycles that were used.
+double AMeadowHUD::Pace(double Cycles, double Walk, double Bear)
 {
     const bool Acting = Staged.IsSet();
     const double Now = Acting ? FilmAt : Clock;
     const double Dt = FMath::Clamp(Now - PacedAt, 0., .1);
     PacedAt = Now;
-    if (!Pacing())
+    // A cut in a scene, or the fade halfway along a road, is another place.
+    const int Cut = Acting ? FilmCut : InAisle() ? -3 : Travel >= WalkPath.Cut ? -2 : -1;
+    const bool Paced = Pacing();
+    if (Paced && Cut != PacedCut && (Acting || PacedCut != Held))
+    {
+        Walker.Forget();
+        Bore.Reset();
+    }
+    if (Paced)
+        PacedCut = Cut;
+    // The chest and the hands hear of it later than the hips.
+    Bore.Note(Now, Bear);
+    const double Ribs = Gait::After(Bore, Now, Gait::Part::Chest), Hands = Gait::After(Bore, Now, Gait::Part::Hands);
+    const double HeadTurn = .4 * (Gait::After(Bore, Now, Gait::Part::Head) - Ribs) * (1. - Walk);
+    const double Drawn = Acting ? 1. - .62 * Staged->Gather : 1.;
+    const Gait::Spot Rest[2] = {{Hero().RearAnkle.X, -3 - 31 * Drawn, 0}, {Hero().LeadAnkle.X, -3 + 31 * Drawn, 0}};
+    const auto Drag = Gait::Stood(Build, Hands, Hands, Rest), Stood = Gait::Stood(Build, Bear, Ribs, Rest);
+    HandsLate = FVector(Drag.Sway - Stood.Sway, Drag.Ahead - Stood.Ahead, 0) * (1. - Walk);
+    if (!Paced)
     {
         Paces = Walker.Rest(Dt);
-        return;
+        Paces.Bear = Bear;
+        Paces.Look += HeadTurn;
+        Paces.Body.Sway += Stood.Sway;
+        Paces.Body.HipRoll += Stood.HipRoll;
+        Paces.Body.HipYaw += Stood.HipYaw;
+        Paces.Body.ChestRoll += Stood.ChestRoll;
+        Paces.Body.ChestYaw += Stood.ChestYaw;
+        Paces.Ahead += Stood.Ahead;
+        Paces.Rise += Stood.Rise;
+        return Cycles;
     }
+    Cycles += Walker.Swapped(Cycles, Walk, Acting ? Bear : 0., Rest, Build.Leg());
     FVector Travelled;
     FQuat Facing;
     Whereabouts(Travelled, Facing);
-    // A cut in a scene, or the fade halfway along a road, is another place.
-    const int Cut = Acting ? FilmCut : InAisle() ? -3 : Travel >= WalkPath.Cut ? -2 : -1;
-    if (Cut != PacedCut && (Acting || PacedCut != Held))
-        Walker.Forget();
-    PacedCut = Cut;
     Gait::Moment M;
     M.Dt = Dt;
     M.Cycles = Cycles;
     M.Walk = Walk;
     M.Now = {From(RigMark + Travelled), Facing.Rotator().Yaw};
-    const double Drawn = Acting ? 1. - .62 * Staged->Gather : 1.;
-    M.Rest[0] = {Hero().RearAnkle.X, -3 - 31 * Drawn, 0};
-    M.Rest[1] = {Hero().LeadAnkle.X, -3 + 31 * Drawn, 0};
+    M.Rest[0] = Rest[0];
+    M.Rest[1] = Rest[1];
+    M.Bear = Bear;
+    M.Ribs = Ribs;
     if (Acting)
     {
         M.Stride = Cinema::Actor::StepLength;
@@ -160,6 +186,8 @@ void AMeadowHUD::Pace(double Cycles, double Walk)
         }
     }
     Paces = Walker.Step(Build, M);
+    Paces.Look += HeadTurn;
+    return Cycles;
 }
 
 // Between walks the feet belong to the fight. Remember where it left them.

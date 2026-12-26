@@ -370,7 +370,9 @@ class AMeadowHUD : public AHUD
     void Measure(const Meadow::Outfit &Gear);
     void Whereabouts(FVector &Travelled, FQuat &Facing) const;
     bool Pacing() const;
-    void Pace(double Cycles, double Walk);
+    double Pace(double Cycles, double Walk, double Bear);
+    Gait::Trail Bore; // Which leg has carried lately, for the parts that follow later.
+    FVector HandsLate = FVector::ZeroVector;
     void StandStill(const FVector Ankles[2], const double Yaws[2]);
     void PlantedBoot(bool Lead, FVector &Ankle, FQuat &Turn) const;
     void BendBoot(bool Lead, double Bend);

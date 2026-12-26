@@ -1045,11 +1045,11 @@ void AMeadowHUD::Pose()
     const double Carrying = Acting ? 1. : WalkPath.Pivot() && !OnLocation
                                 ? Motion(Travel, WalkPath.Start - .22, WalkPath.Start)
                                 : Walk;
-    const double Cycle = (Acting ? Staged->Steps : InAisle() ? AisleSteps : Progress * WalkPath.Strides) * 2 * UE_DOUBLE_PI;
+    const double Bear = Acting ? FMath::Clamp(Staged->Bear, -1., 1.) : 0.;
+    const double Cycle = 2 * UE_DOUBLE_PI * Pace(Acting ? Staged->Steps : InAisle() ? AisleSteps : Progress * WalkPath.Strides, Walk, Bear);
     // Arms that hang still do not stay out where the last step left them.
     const double Swinging = Acting ? Walk : 1.;
     const double Step = Swinging * cos(Cycle - .16);
-    Pace(Cycle / (2 * UE_DOUBLE_PI), Walk);
     const auto &Gaited = Paces.Body;
     const bool AtPier = LastScene.Z == 1 && OnLocation;
     const bool Leaving = FromScene.Z == 1 && !OnLocation;
@@ -1217,9 +1217,12 @@ void AMeadowHUD::Pose()
     const double ArcOut = OnBack ? FMath::Square(sin(Holster * UE_DOUBLE_PI)) : 0.;
     const FVector TravelHand = FMath::Lerp(FMath::Lerp(Carry, Limbs.Hand(Hook, true), Motion(Holster, 0, OnBack ? .54 : .7)), Loose, Unarmed)
                               + FVector(-27, Spear ? -15. : -7., Spear ? -17. : 4.) * (ArcOut * Limbs.Reach);
+    // The hands feel a shift of the weight last.
+    K.Hilt += HandsLate;
+    K.Free += HandsLate;
     // Everything held out from the body follows the length of the arm. A
     // landed blow, the rod in its socket and the pail stay where they are.
-    FVector Target = FMath::Lerp(K.Hilt + FVector(0, -6 * Flinch, 1.7 * Idle * (1 - Bind) + 4 * Flinch), TravelHand, FMath::Max(Carrying, Unarmed));
+    FVector Target = FMath::Lerp(K.Hilt + FVector(0, -6 * Flinch, 1.7 * Idle * (1 - Bind) + 4 * Flinch), TravelHand + HandsLate, FMath::Max(Carrying, Unarmed));
     Target = FMath::Lerp(Target, Limbs.Hand(FVector(-42, 38 + 8 * Pendulum, 98 + 3 * Step), true), Wound);
     const FVector RodHand(-24 - 5 * Wind - 12 * Sweep, 54 - .87 * Lift + 6 * Follow, 128 + .94 * Lift + 1.7 * Breath);
     Target = FMath::Lerp(Target, FMath::Lerp(Dock - Base, Limbs.Hand(RodHand, true), TakeRod), Grip);
@@ -1317,7 +1320,7 @@ void AMeadowHUD::Pose()
 
     FVector Free =
         Base + FMath::Lerp(K.Free + FVector(0, -4 * Flinch, 1.4 * Idle),
-                           Swept,
+                           Swept + HandsLate,
                            Carrying);
     const double Support = (Spear || Great) ? 1 - Motion(FMath::Max(Carrying, Unarmed), 0, .78) : 0;
     FVector Guide = Hand - BladeRotation.GetUpVector() * 28;

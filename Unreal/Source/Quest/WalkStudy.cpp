@@ -39,7 +39,7 @@ constexpr View Views[] = {{0., -900., 0., 120., 119., 38.},     // Side
                           {0., -640., 690., 150., 119., 37.},   // Three quarters
                           {0., -360., 40., 40., 38., 32.}};     // Feet
 constexpr double Uphill = 5 * Span, Standing = Uphill + 9.6, Turning = Standing + 8., Behind = Turning + 5.,
-                 Climbing = Behind + 5., End = Climbing + 5.6;
+                 Climbing = Behind + 5., Waiting = Climbing + 5.6, End = Waiting + 11.;
 
 class WalkStudy final : public Film
 {
@@ -133,6 +133,19 @@ class WalkStudy final : public Film
             Hero.Stow = 1.;
             Now = {0., 250., -640., 175., 157., 36.};
         }
+        else if (T >= Waiting)
+        {
+            // Wait on the lead leg, then on the rear one, and set off with the free foot.
+            Out.Cut = 10;
+            constexpr double Ramp = .9, Leave = 5.6;
+            const double S = T - Waiting, U = S - Leave, Whole = 2. * Actor::StepLength, Hold = Whole / Pace - Ramp;
+            Far = U <= 0. ? 0. : U < Ramp ? Pace * U * U / (2. * Ramp) : U < Ramp + Hold ? Pace * (U - .5 * Ramp)
+                              : Whole - Pace * FMath::Square(FMath::Max(0., 2. * Ramp + Hold - U)) / (2. * Ramp);
+            Hero.Walk = Ease(U, 0., .8 * Ramp) * (1. - Ease(U, 1.2 * Ramp + Hold, 2. * Ramp + Hold));
+            Hero.Gather = .9;
+            Hero.Bear = 1. - 2. * Ease(S, 2.6, 3.5);
+            Hero.Stow = 1.;
+        }
         else
         {
             Out.Cut = 9;
@@ -140,7 +153,7 @@ class WalkStudy final : public Film
             Far = .8 * Pace * (T - Climbing);
             Start = -260.;
         }
-        Hero.Steps = Far / Actor::StepLength + (Out.Cut == 6 ? 0. : 20.);
+        Hero.Steps = Far / Actor::StepLength + (Out.Cut == 6 || Out.Cut == 10 ? 0. : 20.);
         double X = Start + Far, Y = Lane;
         if (Lane == Hill)
         {
@@ -173,6 +186,12 @@ class WalkStudy final : public Film
             Cam.Eye = V(-30., -1150., 130.);
             Cam.Target = V(-30., 0., 105.);
             Cam.View = 34.;
+        }
+        if (Out.Cut == 10)
+        {
+            Cam.Eye = V(420., -760., 140.);
+            Cam.Target = V(-170., 0., 108.);
+            Cam.View = 40.;
         }
         if (Lane == Bend)
         {
