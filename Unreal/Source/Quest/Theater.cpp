@@ -438,11 +438,11 @@ void AMeadowHUD::ShootFilm()
     Staged->Feet += Cinema::District;
     Staged->Palm += Cinema::District;
     Staged->Hilt += Cinema::District;
-    Staged->Left.At += Cinema::District;
-    Staged->Right.At += Cinema::District;
+    Staged->LeftFoot.At += Cinema::District;
+    Staged->RightFoot.At += Cinema::District;
     Imaged = Shot.Image;
     if (Imaged)
-        for (FVector *P : {&Imaged->Feet, &Imaged->Palm, &Imaged->Hilt, &Imaged->Left.At, &Imaged->Right.At})
+        for (FVector *P : {&Imaged->Feet, &Imaged->Palm, &Imaged->Hilt, &Imaged->LeftFoot.At, &Imaged->RightFoot.At})
             *P += Cinema::District;
     FilmDark = Shot.Dark;
     const auto &View = Shot.Camera;

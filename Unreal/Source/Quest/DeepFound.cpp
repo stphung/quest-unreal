@@ -508,7 +508,7 @@ struct Found final : Film
         // In the air nothing slows it down.
         Hero.Feet.X -= 134. * FMath::Clamp((Age - .19) / .43, 0., 1.) + 48. * (1. - exp(-FMath::Max(0., Age - .62) * 3.4));
         Hero.Feet.X += Track(Age, {{1.75, 0.}, {2.45, 38.}, {2.8, 46.}});
-        Actor::Foot &L = Hero.Left, &R = Hero.Right;
+        Actor::Foot &L = Hero.LeftFoot, &R = Hero.RightFoot;
         L.On = R.On = 1.;
         L.At = V(Tread0 + 25., -Broad, 0.);
         R.At = V(Tread0 - 31., Broad, 0.);

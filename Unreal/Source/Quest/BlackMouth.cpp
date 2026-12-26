@@ -459,15 +459,15 @@ struct Maw final : RegionOpens
         const double Down = Ease(T, Plant + .08, Plant + .75), Up3 = Ease(T, Wide2 + .9, Wide2 + 2.3), Knee = Down * (1. - Up3), Fight2 = 1. - Down;
         const double Broad = 15. + 6. * Fit.Broad;
         const V Slide = Hero.Feet;
-        Hero.Left.On = Hero.Right.On = Fight2 * Ease(T, Drag, Drag + .2);
+        Hero.LeftFoot.On = Hero.RightFoot.On = Fight2 * Ease(T, Drag, Drag + .2);
         const double Catch = 9. * sin((T - Drag) * 13.) * (T < Plant);
         // A boot comes up and finds no hold, then the other one.
         const double Lost1 = Swell(T, Drag + .50, Drag + .66, Drag + .70, Drag + .88), Lost2 = Swell(T, Drag + .98, Drag + 1.12, Drag + 1.16, Drag + 1.32);
-        Hero.Left.At = Slide + V(42. + Catch - 34. * Lost1, -Broad, 17. * Lost1);
-        Hero.Right.At = Slide + V(-30. - .5 * Catch + 26. * Lost2, Broad + 5., 14. * Lost2);
-        Hero.Left.Turn = -10.;
-        Hero.Right.Turn = 34.;
-        Hero.Left.Heel = 0.;
+        Hero.LeftFoot.At = Slide + V(42. + Catch - 34. * Lost1, -Broad, 17. * Lost1);
+        Hero.RightFoot.At = Slide + V(-30. - .5 * Catch + 26. * Lost2, Broad + 5., 14. * Lost2);
+        Hero.LeftFoot.Turn = -10.;
+        Hero.RightFoot.Turn = 34.;
+        Hero.LeftFoot.Heel = 0.;
         Hero.Crouch = 26. * Fight2 + 13. * Swell(T, Drag, Drag + .15, Drag + .3, Drag + .6);
         Hero.Lean = (-21. + 15. * Lost1 - 9. * Lost2) * Fight2 + 13. * Down * (1. - Up3) - 5. * Down * Ease(T, Inside, Stops) * (1. - Up3);
         Hero.Sway.X = -17. * Fight2;
@@ -505,7 +505,7 @@ struct Maw final : RegionOpens
             Hero.Palm = Hero.Feet + V(33., 3., 183. + .9 * Fit.Taller);
             Hero.Wrist = FRotator(0., 0., 60.);
         }
-        Hero.Right.On = FMath::Max(Hero.Right.On, 0.);
+        Hero.RightFoot.On = FMath::Max(Hero.RightFoot.On, 0.);
         Hero.Look = 13. * Swell(T, Sighs + 2.6, Sighs + 3.1, End - 1.5, End - .6);
         Hero.Gust += V(-1., .1, .35) * (620. * FMath::Max(0., -Pull(T) - 0.) * (T > Sighs));
         Alive(Hero, T, .7 * Ease(T, Wide2 + 1.8, Wide2 + 3.));

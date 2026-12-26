@@ -67,7 +67,7 @@ struct Actor
         double On = 0.;            // How far it has gone from the walk to this place.
         V At = V::ZeroVector;      // The ground under the ankle.
         double Turn = 0., Heel = 0.; // To the right of Heading, and the heel lifted, in degrees.
-    } Left, Right;
+    } LeftFoot, RightFoot;
     double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.
     double Breath = 0.;            // One with a full chest, and minus one when all of it is out.
     double Shrug = 0.;             // The shoulders lifted. Below zero they sink.
@@ -95,7 +95,7 @@ inline Actor Mirrored(Actor Who, const V &At, const V &Face)
     const V N = Face.GetSafeNormal();
     auto Over = [&](V &P) { P -= N * (2. * ((P - At) | N)); };
     auto Way = [&](V &P) { P -= N * (2. * (P | N)); };
-    for (V *P : {&Who.Feet, &Who.Palm, &Who.Hilt, &Who.Left.At, &Who.Right.At})
+    for (V *P : {&Who.Feet, &Who.Palm, &Who.Hilt, &Who.LeftFoot.At, &Who.RightFoot.At})
         Over(*P);
     V Ahead = FRotator(0., Who.Heading, 0.).Vector();
     Way(Ahead);
