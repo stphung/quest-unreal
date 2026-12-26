@@ -385,4 +385,7 @@ void AMeadowHUD::DrapeCloak()
     if (Examined)
         Cape.Examine(Wearer, (FPlatformTime::Seconds() - Began) * 1000.);
 #endif
+#if QUEST_DEBUG_MENU
+    LookClose();
+#endif
 }
