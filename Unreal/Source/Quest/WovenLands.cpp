@@ -1,0 +1,248 @@
+#include "Cinema.h"
+#include "Async/ParallelFor.h"
+#include "LoomScore.h"
+#include "LoomWorks.h"
+#include "QuestLandscape.h"
+#include "QuestTerrainArt.h"
+
+namespace Cinema
+{
+namespace
+{
+const V Ahead(1., 0., 0.), Side(0., 1., 0.), Up(0., 0., 1.);
+const V Horizon(1660., 0., 128.);
+constexpr double Turn = UE_DOUBLE_PI * 2.;
+
+struct Passage
+{
+    LoomCues Music;
+    int Zone, Sub;
+    uint32 Silk, Air;
+    const TCHAR *Name;
+    double Arrive, Speed;
+};
+const Passage Wilds{{4, 5.65, 9.65, 10.85, 13.45, 18.6, 4, {}}, 31, 4, 0xffaa50, 0xb57478, TEXT("Thread Wilds"), 3.47, 151.};
+
+// The hero stays on this side throughout. Only the camera sees the country
+// within the pattern. Rank and Ascension can still stand in the way.
+struct Weaving final : Film
+{
+    explicit Weaving(const Passage &Scene) : P(Scene), C(P.Music) {}
+    const Passage &P;
+    LoomCues C;
+    TOptional<Measure> Body;
+    LoomWorks Machine;
+    Mesh Ground{false}, Sky{false}, Dust{false}, Mist{false};
+    TArray<UProceduralMeshComponent *> Country;
+    UProceduralMeshComponent *Motes{};
+
+    double Length() const override { return C.End; }
+    const TCHAR *Title() const override { return P.Name; }
+    double TitleAt() const override { return C.Land + .76; }
+    TConstArrayView<Caption> Captions() const override { return {}; }
+    void Cast(const Role &Part) override { Body.Emplace(Part.Now.Body); }
+
+    double Left(double T) const
+    {
+        const double Brake = .91, Remain = FMath::Max(0., P.Arrive - T);
+        return P.Speed * (Remain > Brake ? Remain - Brake * .5 : .5 * Remain * Remain / Brake);
+    }
+    void Draft() override
+    {
+        ParallelFor(3, [&](int I) {
+            if (I == 0)
+                Machine.Draft(C.Patterns, P.Silk);
+            else if (I == 1)
+                Meadow::Country::Build(Ground, Sky, Dust, Mist, P.Zone, P.Sub);
+            else
+            {
+                for (double Distance = 22.; Distance < Left(0.); Distance += Actor::StepLength * .5)
+                {
+                    double A = 0., B = P.Arrive;
+                    for (int N = 0; N < 18; ++N)
+                    {
+                        const double Mid = (A + B) * .5;
+                        if (Left(Mid) > Distance) A = Mid;
+                        else B = Mid;
+                    }
+                    C.Feet.Add(A);
+                }
+                LoomScore(Sound, C);
+            }
+        });
+    }
+    void Raise(Set &Stage) override
+    {
+        using Paint = Set::EPaint;
+        Machine.Raise(Stage);
+        FTransform Place(Horizon);
+        Country.Add(Stage.Put(Ground, Paint::Living, true, Place));
+        Country.Add(Stage.Put(Sky, Paint::Solid, false, Place));
+        Country.Add(Stage.Put(Dust, Paint::Living, false, Place));
+        Country.Add(Stage.Put(Mist, Paint::Glow, false, Place));
+        Mesh Blank(false);
+        Motes = Stage.Put(Blank, Paint::Glow, false, FTransform::Identity);
+        Country.Add(Motes);
+    }
+
+    // Swing into the cord with the left shoulder leading. The hand closes
+    // above the eyes. The weight comes down before the arm finishes the pull.
+    LoomWorks::Motion Draw(double T, Actor &Hero) const
+    {
+        const double Stride = Left(T) / Actor::StepLength;
+        Hero.Feet = -Ahead * Left(T);
+        Hero.Steps = 100. - Stride;
+        Hero.Walk = Ease(P.Arrive - T, 0., .76);
+        Hero.Stow = 1.;
+        const double Beat = sin(Hero.Steps * Turn) * Hero.Walk;
+        const double Grip = C.Pull - 1.28;
+        const double Take = Ease(T, Grip - 1., Grip), Load = Swell(T, Grip - .32, Grip + .34, Grip + .46, C.Pull);
+        const double Heave = Ease(T, Grip + .45, C.Pull);
+        const double Hold = Heave * (1. - Ease(T, C.Pull + .25, C.Pull + 1.56));
+        const double Release = Ease(T, C.Pull + .23, C.Pull + .87);
+        const double Drawn = Take * (1. - Release);
+        const double After = FMath::Max(0., T - C.Pull);
+        const double Shock = sin(After * 10.) * exp(-After * 3.8);
+        const double Catch = Swell(T, C.Beat - .1, C.Beat + .42, C.Beat + .53, C.Part + .6);
+        const double Awed = Ease(T, C.Pull + .28, C.Pull + 1.72);
+        const double Rise = Ease(T, C.Part, C.Land);
+        const double Shiver = Load * sin(T * 31.) * sin(T * 17.);
+        const double Breath = sin(T * 2.65);
+        Hero.Lean = 5. * Hero.Walk + 9. * Drawn - 13. * Load + 16. * Hold + 8. * Shock - 7. * Catch;
+        Hero.Breath = .58 * Breath + .8 * Load - Hold - Catch;
+        Hero.Sway = V(9. * Drawn - 13. * Hold - 7. * Catch + 1.4 * Breath,
+                      3. * Beat - 7. * Drawn + 10. * Hold + 2. * sin(T * 1.71),
+                      -2. * Beat * Beat - 19. * Hold - 6. * Shock - 8. * Catch + Shiver);
+        Hero.Twist = 13. * Drawn - 29. * Hold + 8. * sin(1.46 * T) * Awed;
+        Hero.Bank = 3. * Beat - 6. * Drawn + 14. * Hold + 4. * Catch;
+        Hero.Shrug = 4. * Drawn + 3. * Load - 7. * Hold + 2. * Shiver;
+        Hero.Nod = -8. - 11. * Load + 27. * Hold - 8. * Awed + 7. * Rise + 2. * Breath;
+        Hero.Tip = -5. * Load + 7. * Hold + 3. * sin(T * 1.3);
+        const double Pass = FMath::Clamp((T - C.Pull) / (C.Beat - C.Pull), 0., 1.) * C.Passes;
+        double Track = -cos(UE_DOUBLE_PI * Pass) * Awed * (1. - Ease(T, C.Beat, C.Part));
+        Hero.Look = -14. * Take * (1. - Awed) + 23. * Track;
+        Hero.Eyes = FVector2D(.6 * Track - .41 * Drawn, .29 + .37 * Load - .78 * Hold);
+        Hero.Lids = FMath::Max(Swell(T, Grip - .6, Grip - .49, Grip - .46, Grip - .34),
+                               Swell(T, C.Pull - .22, C.Pull, C.Pull + .09, C.Pull + .32));
+        // The grip snaps back up only after the palm lets go.
+        const double Drop = Heave * (1. - Ease(T, C.Pull + .69, C.Pull + 1.64));
+        V GripAt(57. * Body->Reach - 27. * Drop, -24. - 7. * Body->Broad - 4. * Load,
+                 211. + Body->Taller - 91. * Drop - 8. * Load - 4. * Shock + Shiver);
+        GripAt.Z += 267. * Ease(T, C.Pull + 1.31, C.Pull + 2.86);
+        Hero.Reach = Drawn;
+        Hero.Palm = GripAt + V(-11., 2., -13.) * Release;
+        Hero.Wrist = FRotator(4., -12., 15. + 14. * Hold);
+        return {T, Pass, Pass / C.Passes, Rise, Load + .41 * Hold, GripAt};
+    }
+
+    void FirstThread(double T, Shot &Out) const
+    {
+        Lens &Cam = Out.Camera;
+        const Actor &Hero = Out.Hero;
+        if (T < 3.28)
+        {
+            // Follow the boots out from under the spindles.
+            Out.Cut = 1;
+            double U = Ease(T, -.8, 4.2);
+            Cam = {V(-1050. - 166. * U, -453. + 587. * U, 64. + 144. * U), V(340., 0., 264. + 130. * U), 68., 0., 8.};
+        }
+        else if (T < C.Pull + .73)
+        {
+            // Keep the shoulder, fist and cord in the same plane.
+            Out.Cut = 2;
+            const double U = Ease(T, 3.28, C.Pull + .9);
+            Cam = {V(221. - 125. * U, -267. + 28. * U, 189. - 58. * U),
+                   V(14., -4., 171. + Body->Face + Hero.Sway.Z), 43., 0., 5.};
+        }
+        else if (T < C.Beat - 1.05)
+        {
+            Out.Cut = 3;
+            const double U = Ease(T, C.Pull + .4, C.Beat - .64);
+            Cam = {V(84. - U * 206., 579. - U * 451., 129. + U * 67.), V(440., 0., 211. - U * 71.), 66., 0., 8.};
+        }
+        else
+        {
+            Out.Cut = 4;
+            const double U = Ease(T, C.Beat - 1.4, C.Part + 1.35), Through = Ease(T, C.Part, C.Land + 1.9);
+            Cam = {V(-568. + 284. * U + 1090. * Through, 194. - 105. * U - 71. * Through, 152. + 117. * U + 49. * Through),
+                   V(528. + 1450. * Through, 0., 327.), 62. - 21. * Through, 0., 8.};
+        }
+    }
+    void Beyond(double T, Shot &Out)
+    {
+        Out.Cut = 5;
+        const double U = 1. - exp(-.29 * (T - C.Land));
+        Lens &Cam = Out.Camera;
+        Cam = {Horizon + V(-1020. + 450. * U, -119. + 201. * U, 156. + 66. * U),
+               Horizon + V(1390., 21., 143.), 44., 0., 11.};
+        // Stray silk in the wind. As we cross the threshold it resolves
+        // into the loose threads in the canyon.
+        Mesh M(false);
+        for (int I = 0; I < 26; ++I)
+        {
+            const double High = 14. + 16. * I;
+            auto At = [&](double U0) {
+                return Horizon + V(67. + I * 27. + 74. * sin(U0 * 4. + I), U0 * 770.,
+                                   High + U0 * (I * 4. - 51.) + 21. * sin(U0 * 5. - T * 1.4 + I));
+            };
+            for (int J = 0; J < 25; ++J)
+            {
+                V A = At(J * .08 - 1.), B = At(J * .08 - .92);
+                M.Glow((A + B) * .5, (B - A) * .68, Up * 1.7, Finish(P.Silk, 1., 0., .44));
+            }
+        }
+        M.Apply(Motes, Motes->GetMaterial(0));
+    }
+
+    void Play(double Now, Shot &Out) override
+    {
+        const bool Away = Now < 0.;
+        const double T = FMath::Max(Now, 0.);
+        const bool Land = T >= C.Land;
+        Machine.Show(!Land);
+        for (auto *Part : Country)
+            Part->SetVisibility(T >= C.Part);
+        Mood &L = Out.Light;
+        L.SunYaw = 51.;
+        L.SunPitch = -32.;
+        L.SunTint = Finish(0xffd6a6).Color;
+        L.Sun = Land ? 4.1 : 3.6;
+        L.Sky = .86;
+        L.RimTint = Finish(0x9dbaff).Color;
+        L.Rim = 3.25;
+        L.Face = 1.55;
+        L.Bounce = L.Fill = 0.;
+        L.Air = Finish(Land ? P.Air : 0x454673).Color;
+        L.Veil = 690.;
+        L.Density = Land ? .11 : .083;
+        L.Haze = .39;
+        L.Bloom = .23;
+        L.Vignette = .42;
+        Out.Sky = Land ? 1 : 0;
+        if (Land)
+        {
+            Out.Hero.Feet = V(-9000., 0., 0.);
+            Beyond(T, Out);
+            return;
+        }
+        auto At = Draw(T, Out.Hero);
+        if (Away)
+        {
+            Out.Cut = 6;
+            Out.Hero.Feet = V(-9000., 0., 0.);
+            Out.Camera = {V(-1052., 260. * sin(.09 * Now), 221.), V(518., 0., 341.), 67., 0., 9.};
+            At.Time = -Now;
+        }
+        else
+        {
+            Out.Dark = 1. - Ease(T, 0., .86);
+            FirstThread(T, Out);
+        }
+        Machine.Turn(At, Out.Camera);
+    }
+};
+} // namespace
+
+static const Billing WildsBilling(TEXT("ThreadWilds"), TEXT("The Thread Wilds"), TEXT("A thread stirs in the Loom."),
+                                  []() -> TSharedRef<Film, ESPMode::ThreadSafe> { return MakeShared<Weaving, ESPMode::ThreadSafe>(Wilds); });
+} // namespace Cinema
