@@ -170,6 +170,8 @@ class Film
     // Below zero the player is away. Hold on a view without the hero, with the
     // seconds that this has lasted as the size of the number.
     virtual void Play(double T, Shot &Out) = 0;
+    // Called after the hero and the weapon are in their final world poses.
+    virtual void Posed(const UPoseableMeshComponent &Rig, const FTransform &Weapon) {}
     // The last picture holds from here, moving, for as long as it is needed.
     virtual double Length() const = 0;
     virtual TConstArrayView<Caption> Captions() const = 0;

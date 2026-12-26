@@ -515,7 +515,8 @@ void AMeadowHUD::DrawFilm()
         const double Lit = Left * Smooth(T / 1.1);
         if (Lit > .003)
         {
-            const double X = 1236, Y = 150;
+            constexpr double X = 1236, Y = 150, Width = 2. * (1600. - X - 52.);
+            static_assert(X + Width * .5 <= 1600. && X - Width * .5 > 800.);
             B.Light({X, Y + 40}, 620, 260, A(Coal, .26 * Lit));
             const double Wide = 250. * Smooth((T - .25) / 1.2);
             for (int S : {-1, 1})
@@ -524,7 +525,7 @@ void AMeadowHUD::DrawFilm()
                 B.Gem({X + S * (32 + Wide), Y + 68}, 4, 6, A(Trials::Sun, Lit));
             }
             B.Gem({X, Y + 68}, 9, 13, A(Trials::Sun, Lit));
-            B.Text(Film->Title(), X, Y, 86, A(Dye(0xffe3a6), Lit), true, true, 900, 150 - int(60 * Lit));
+            B.Text(Film->Title(), X, Y, 86, A(Dye(0xffe3a6), Lit), true, true, Width, 150 - int(60 * Lit));
         }
     };
     if (Card)

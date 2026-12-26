@@ -603,7 +603,7 @@ void AMeadowHUD::WalkRig()
     for (auto Part : {Legs, LeadBoot, RearBoot, LeadShin, RearShin, Body, Headgear, Shoulder, GuardShoulder, Arm, OffHand,
                       Vambrace, LeftGlove, RightGlove, Sword, LeadContact, RearContact})
         Place(Part);
-    if (Acting && Staged->Dive > 0.)
+    if (Acting && (Staged->Dive != 0. || Staged->Feet.Z > 5.))
     {
         // Painted contact patches belong on the road. In flight the rig
         // still casts its own shadow.
@@ -1444,6 +1444,8 @@ void AMeadowHUD::Pose()
     // DrapeCloak does so once the cape and the hair hang on the placed body.
     WalkRig();
     DrapeCloak();
+    if (Acting && Film)
+        Film->Posed(*HeroRig, Sword->GetComponentTransform());
     if (FocusAmount > 0)
     {
         // Center the traveller in the open part of the sheet. Track the
