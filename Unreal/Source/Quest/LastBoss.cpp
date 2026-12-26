@@ -167,10 +167,10 @@ struct LastBoss final : Film
         const double Swing = 59. - 34. * Block + 19. * Clash + 22. * Brace + 50. * Caught - 39. * Cut
                            + 68. * Wind - 30. * High + 14. * Back + 19. * Shield + 30. * Lower + 23. * Rise + 6. * SwingArm +
                              Swell(T, 10.98, Blow, Blow, 11.8) * (35. - FMath::RadiansToDegrees(asin(FMath::Clamp((206. - H.Hilt.Z) / Tip.Size(), -.8, .8))));
-        const double Limit = 90. + FMath::RadiansToDegrees(asin(FMath::Clamp((H.Hilt.Z - 13.) / Tip.Size(), 0., 1.)));
+        const double Limit = 90. + FMath::RadiansToDegrees(asin(FMath::Clamp((H.Hilt.Z - 13. - 31. * Rise) / Tip.Size(), 0., 1.)));
         const double Angle = FMath::Min(Swing, Limit) - 2.5 * FMath::Square(FMath::Max(0., 1. - FMath::Abs(Swing - Limit) * .1));
         const double Across = 10. + 46. * Wind - 46. * Through + 39. * Back + 12. * Lower
-                            - 39. * Block + 31. * Brace + 44. * Caught - 52. * Cut + 58. * Rise + 7. * SwingArm;
+                            - 39. * Block + 31. * Brace + 44. * Caught - 52. * Cut + 39. * Rise + 7. * SwingArm;
         H.Steel = FRotator(0., Across, Angle).Quaternion() * FQuat::FindBetweenNormals(Tip.GetSafeNormal(), Up);
 
         const double Heart = Swell(T, 16.85, 17.86, 19.76, 21.05);
@@ -248,8 +248,11 @@ struct LastBoss final : Film
             }
             const V P = Ray(0.) * Radius - Axis;
             M.Oval(P, V(17., 18., 18.), Dark, 12);
-            M.Oval(P + Right * 9., V(12., 16., 16.), Gold, 12);
-            M.Oval(P + Right * 16., V(9., 11., 11.), Inlay, 12);
+            for (int S : {-1, 1})
+            {
+                M.Oval(P + Right * (9. * S), V(12., 16., 16.), Gold, 12);
+                M.Oval(P + Right * (16. * S), V(9., 11., 11.), Inlay, 12);
+            }
         }
         // The light inside the gold setting, exposed when it breaks.
         Core.Oval(V::ZeroVector, V(13.), Finish(0xffffe4, .24, .2, 5.), 14, true);
@@ -467,7 +470,10 @@ struct LastBoss final : Film
         {
             Out.Cut = 12;
             const double U = 1. - exp(-(T - 20.78) * .24);
-            Cam = {V(-573. - 161. * U, 369. - 752. * U, 96. + 96. * U + Air),
+            // Follow the final step. A fixed world mark lines the released
+            // star up with the nearest lamp when the hero has a short blade.
+            const double Track = FMath::Lerp(369., H.Feet.Y - 115., U);
+            Cam = {V(-573. - 161. * U, Track, 96. + 96. * U + Air),
                    V(0., H.Feet.Y + 146., 138. + 39. * U), 56., 0., 5.6};
         }
     }
@@ -593,7 +599,9 @@ struct LastBoss final : Film
         FRandomStream Pick(122);
         const V Mask = Bone(TEXT("Head")), Wheel = T < Release ? Bone(TEXT("Halo")) : Roll(T);
         Coal->SetWorldLocation(District + (T < Blow ? Target + Right * 27. : V(Mask.X - 18., Mask.Y, FMath::Max(38., Edge + 12.))));
-        Coal->SetIntensity(5400. * Hot * (1. - Ease(T, 17.6, 19.6)) + 2200. * Sweep + 9700. * (Flash(Parry) + Flash(Bind) + Flash(BreakFree)));
+        const double CoilLight = 2200. - 1760. * Swell(T, 5.65, 6.52, 7.66, 8.04);
+        Coal->SetIntensity(5400. * Hot * (1. - Ease(T, 17.6, 19.6)) + CoilLight * Sweep +
+                           9700. * (Flash(Parry) + Flash(Bind) + Flash(BreakFree)));
         const double Low = Ease(T, 14.45, Stone);
         ContactShade.GroundShade(Mask.X, Mask.Y, 111., 145., (.29 + Low * .57) * (1. - Ease(T, 17.42, 19.25)));
         ContactShade.GroundShade(Wheel.X, Wheel.Y, 151., 164., .51 * Swell(T, Rim, Stone, 16.61, 17.5));
