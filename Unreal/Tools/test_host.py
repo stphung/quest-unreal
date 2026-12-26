@@ -60,7 +60,7 @@ class HostTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "lock"
             code = (f"import sys, time; sys.path.insert(0, {str(TOOLS)!r}); import host; f = open({str(path)!r}, 'a')\n"
-                    "host.lock(f); print('held', time.monotonic(), flush=True); time.sleep(.5); print(time.monotonic())")
+                    "host.lock(f); print('held', time.time(), flush=True); time.sleep(.5); print(time.time())")
             both = [subprocess.Popen([sys.executable, "-X", "utf8", "-c", code], stdout=subprocess.PIPE, text=True)
                     for _ in range(2)]
             turns = sorted(tuple(float(line.split()[-1]) for line in one.communicate(timeout=60)[0].splitlines())

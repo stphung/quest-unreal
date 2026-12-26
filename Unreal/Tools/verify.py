@@ -185,7 +185,8 @@ def child_environment(home):
     env.update(**host.home(home), QUEST_DIR=str(home / "Quest"), QUEST_CLI_DIR=str(home / "Terminal"),
                CARGO_TERM_COLOR="never")
     # On Windows the editor leaves this program running in the temporary home, which then can't be removed.
-    env["UE-CmdLineArgs"] = "-notraceserver"
+    # Unreal reads the first name on Windows and the second on a Mac.
+    env["UE-CmdLineArgs"] = env["UE_CmdLineArgs"] = "-notraceserver"
     return env
 
 

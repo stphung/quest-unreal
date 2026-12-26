@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
 import unittest
 
 import host
@@ -156,6 +157,16 @@ class PlayTest(unittest.TestCase):
             result = self.play("--check", says=says)[0]
             self.assertEqual(1, result.returncode, says)
             self.assertIn(reason, result.stdout.splitlines()[-2])
+
+    def test_a_check_ends_when_a_helper_waits_for_the_editor(self):
+        # As the trace server does, which holds the editor's output until the editor is gone.
+        helper = (f"import sys, time; sys.path.insert(0, {str(Path(host.__file__).parent)!r}); import host\n"
+                  "for _ in range(200):\n    if not host.alive(int(sys.argv[1])): break\n    time.sleep(.1)")
+        self.program(self.editor, f"import os, subprocess\nprint({FINISHED!r}, flush=True)\n"
+                                  f"subprocess.Popen([sys.executable, '-X', 'utf8', '-c', {helper!r}, str(os.getpid())])")
+        start = time.monotonic()
+        self.assertEqual(0, self.play("--check")[0].returncode)
+        self.assertLess(time.monotonic() - start, 15)
 
 
 if __name__ == "__main__":

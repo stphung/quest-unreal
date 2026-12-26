@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
 
 from bridge import cargo_environment
 import host
@@ -173,10 +174,17 @@ def check(options, env):
     command = [str(host.EDITOR), str(PROJECT), *options, "-ModelContextProtocolPort=8064"]
     with log.open("wb") as kept:
         editor = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        for line in editor.stdout:
-            kept.write(line)
-            sys.stdout.buffer.write(line)
-            sys.stdout.buffer.flush()
+        # The editor's trace server holds this pipe until the editor is gone. A Mac
+        # still lists a process that nobody waited for, so wait from the start.
+        threading.Thread(target=editor.wait, daemon=True).start()
+        try:
+            for line in editor.stdout:
+                kept.write(line)
+                sys.stdout.buffer.write(line)
+                sys.stdout.buffer.flush()
+        except KeyboardInterrupt:
+            editor.wait()  # Ctrl-C reached it too. Let it finish closing.
+            raise
     status = editor.wait()
     script("editor_log.py", str(log), "Quest live session reached")
     if status:
