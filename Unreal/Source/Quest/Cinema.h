@@ -68,6 +68,9 @@ struct Actor
     const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
 };
 
+// The feathers that remain after the wings have gone.
+void AscensionCrest(Mesh &Headgear, const Meadow::Outfit &Gear);
+
 struct Mood
 {
     double SunYaw = 108., SunPitch = -22., Sun = 5.6;

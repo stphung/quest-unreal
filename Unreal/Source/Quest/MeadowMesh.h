@@ -635,6 +635,7 @@ struct Outfit
     Piece Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring;
     bool HoodDown = false; // A resting cloth pose with the head uncovered.
     Figure Body = Figure::Rowan;
+    int Ascension = 0;
     bool operator==(const Outfit &) const = default;
 };
 struct Traveler

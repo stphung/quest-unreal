@@ -494,8 +494,13 @@ Meadow::Outfit AMeadowHUD::Loadout() const
         if (Creating)
             (*Roster)->TryGetStringField(TEXT("figure"), Figure);
         else if (Chosen)
+        {
             Heroes[Cursor]->AsObject()->TryGetStringField(TEXT("figure"), Figure);
+            Gear.Ascension = Heroes[Cursor]->AsObject()->GetIntegerField(TEXT("ascension"));
+        }
     }
+    else if (const auto Journal = Run.Object(TEXT("journal")))
+        Gear.Ascension = Journal->GetIntegerField(TEXT("ascension"));
     for (const auto &Value : *Loadout)
     {
         const auto &Row = Value->AsArray();
@@ -553,6 +558,8 @@ void AMeadowHUD::Wear(const Meadow::Outfit &Gear)
     ModelParts.LeadBoot.Apply(LeadBoot, Surface);
     ModelParts.RearBoot.Apply(RearBoot, Surface);
     ModelParts.Legs.Apply(Legs, Surface);
+    if (Gear.Ascension > 0)
+        Cinema::AscensionCrest(ModelParts.Headgear, Gear);
     ModelParts.Headgear.Apply(Headgear, Surface);
     ModelParts.Chest.Apply(Body, Surface);
     ModelParts.OffHand.Apply(OffHand, Surface);
