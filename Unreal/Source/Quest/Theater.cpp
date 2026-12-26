@@ -385,6 +385,8 @@ void AMeadowHUD::ShootFilm()
     Staged->Feet += Cinema::District;
     Staged->Palm += Cinema::District;
     Staged->Hilt += Cinema::District;
+    Staged->Left.At += Cinema::District;
+    Staged->Right.At += Cinema::District;
     FilmDark = Shot.Dark;
     const auto &View = Shot.Camera;
     const FVector Eye = Cinema::District + View.Eye, Aim = Cinema::District + View.Target;

@@ -109,6 +109,29 @@ inline void HalfStep(Actor &Who, double T, double From, double To, double Way = 
     Who.Steps += Way * .5 * On;
     Who.Walk = FMath::Max(Who.Walk, .92 * sin(UE_DOUBLE_PI * FMath::Clamp((T - From) / (To - From), 0., 1.)));
 }
+// A number that goes from one mark to the next. Each mark is a second and what
+// it has reached by then, and it slows down at each.
+inline double Track(double T, std::initializer_list<FVector2D> Marks)
+{
+    const FVector2D *Last = Marks.begin();
+    for (const FVector2D &Mark : Marks)
+    {
+        if (T < Mark.X)
+            return FMath::Lerp(Last->Y, Mark.Y, Mark.X > Last->X ? Ease(T, Last->X, Mark.X) : 1.);
+        Last = &Mark;
+    }
+    return Last->Y;
+}
+// One foot goes to a new place between two seconds, and bears weight again
+// from then on. Call it for each step in turn. Lift is in cm, and Heel is how
+// much later the heel comes than the toes, in degrees.
+inline void Stride(Actor::Foot &Foot, double T, double From, double To, const V &Place, double Lift, double Heel)
+{
+    const double U = FMath::Clamp((T - From) / (To - From), 0., 1.), Air = sin(UE_DOUBLE_PI * U);
+    Foot.At = FMath::Lerp(Foot.At, Place, FMath::SmoothStep(0., 1., U)) + V(0., 0., Lift * Air);
+    // Off the toes, and down on heel or toes. A landing on the toes settles.
+    Foot.Heel += 26. * Swell(U, 0., .22, .3, .6) + Heel * Ease(U, .5, .95) * (1. - Ease(T, To, To + .10));
+}
 // Degrees that a look goes down from one height to another, this far away.
 inline double Dip(double From, double To, double Away) { return FMath::RadiansToDegrees(FMath::Atan2(From - To, FMath::Max(1., Away))); }
 

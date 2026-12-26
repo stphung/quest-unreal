@@ -34,6 +34,7 @@ double Half(double X)
     return FMath::Max(0., Open * (300. + 210. * FMath::SmoothStep(1500., 5200., X) + Torn));
 }
 double RiverAt(double X) { return FMath::Lerp(-330., -560., FMath::SmoothStep(400., 3600., X)); }
+constexpr double Turn2 = Split + 1.45; // Until then the hero is seen from the front.
 double Plain(double X, double Y)
 {
     const double Near = FMath::SmoothStep(160., 620., FMath::Sqrt(X * X + Y * Y)), Off = FMath::Abs(Y - Course(FMath::Max(0., X)));
@@ -145,6 +146,9 @@ struct Fault final : RegionOpens
             if (FMath::Sqrt(X * X + Y * Y) < 95.)
                 continue;
             const double Size = FMath::Pow(Pick.FRand(), 3.) * 44. + 3.;
+            // Nothing in front of the foot that slides when the blast comes.
+            if (Size > 7. && FMath::PointDistToSegment(V(X, Y, 0.), V(-140., 10., 0.), V(640., 292., 0.)) < 130.)
+                continue;
             Rubble(Loose, V(X, Y, Plain(X, Y) + Size * .2), V(1., 1.2, .8) * Size, Blend(Rock.Pale, Rock.Dark, Pick.FRand()), 300 + I, 0., Size > 16. ? 9 : 5);
         }
     }
@@ -376,6 +380,44 @@ struct Fault final : RegionOpens
         Near = Stage.Lamp(V(330., Course(330.), -70.), 1100., FLinearColor(1.f, .36f, .09f), true);
     }
 
+    // The blast drives the hero back over the ground with one foot sliding, and
+    // nearly down on a knee. Then they push back against the heat.
+    void Blast(double Age, Actor &Hero) const
+    {
+        const double Broad = 14. + 7. * Fit.Broad;
+        const V Ahead = FRotator(0., Hero.Heading, 0.).Vector(), Aside(-Ahead.Y, Ahead.X, 0.), Home(-10., -14., 0.);
+        auto Spot = [&](double X, double Y) { return Home + Ahead * X + Aside * Y; };
+        const double Hit = Ease(Age, -.02, .10);
+        Hero.Walk = 0.;
+        Hero.Steps = 0.;
+        Hero.Feet = Spot(-74. * (Age > 0. ? 1. - exp(-Age * 5.2) : 0.) + Track(Age, {{.82, 0.}, {1.45, 30.}}), 0.);
+        Actor::Foot &L = Hero.Left, &R = Hero.Right;
+        L.On = R.On = 1.;
+        L.At = Spot(27., -Broad - 5.);
+        R.At = Spot(-33. - 88. * (Age > .04 ? 1. - exp(-(Age - .04) * 5.6) : 0.), Broad + 8.);
+        L.Turn = -8.;
+        R.Turn = 22.;
+        // Back on the heel in front, and then down on the toes behind.
+        L.Heel = -21. * Swell(Age, .02, .12, .2, .32);
+        R.Heel = 50. * Swell(Age, .38, .62, .95, 1.3);
+        Stride(L, Age, .22, .50, Spot(-34., -Broad - 7.), 6., 12.);
+        Stride(L, Age, 1.0, 1.32, Spot(2., -Broad - 7.), 9., -9.);
+        const double Was = 1. - Hit;
+        Hero.Sway = V(0., Track(Age, {{0., 0.}, {.3, 8.}, {.65, -6.}, {1.3, 2.}}), 0.);
+        Hero.Crouch = Hero.Crouch * Was + Track(Age, {{0., 0.}, {.14, 14.}, {.34, 24.}, {.66, 53.}, {.86, 47.}, {1.45, 20.}});
+        Hero.Lean = Hero.Lean * Was + Track(Age, {{0., 0.}, {.13, -27.}, {.34, -19.}, {.66, 24.}, {.9, 31.}, {1.45, 23.}});
+        Hero.Bank = Track(Age, {{0., 0.}, {.2, 9.}, {.62, -8.}, {1.3, 0.}});
+        Hero.Twist = Hero.Twist * Was + Track(Age, {{0., 0.}, {.14, -21.}, {.5, 14.}, {1.0, 24.}, {1.45, 19.}});
+        Hero.Nod = Hero.Nod * Was + Track(Age, {{0., 0.}, {.12, -17.}, {.4, 4.}, {.7, 19.}, {1.45, 8.}});
+        Hero.Look = Hero.Look * Was + Track(Age, {{0., 0.}, {.15, 14.}, {.6, 5.}, {1.2, 13.}});
+        Hero.Shrug = Track(Age, {{0., 0.}, {.15, 7.}, {1.1, 5.}, {1.45, 2.}});
+        Hero.Spread = Hero.Spread * Was + Track(Age, {{0., 0.}, {.14, 1.}, {.5, .8}, {.9, .45}, {1.45, .3}});
+        Hero.Reach = Track(Age, {{.10, 0.}, {.40, 1.}});
+        Hero.Lids = .75 * Hero.Reach;
+        Hero.Palm = Hero.Feet + FRotator(0., Hero.Heading, 0.).RotateVector(V(28. + 22. * Fit.Reach + .55 * Hero.Lean, 20., 200. + Fit.Taller - Hero.Crouch - .22 * FMath::Abs(Hero.Lean)));
+        Hero.Gust = V(-1., -.15, .28) * (45. + 980. * Swell(Age, -.02, .08, .45, 1.1) + 380. * Ease(Age, .2, .9));
+    }
+
     // The hero feels it in the feet first. The blow throws them back with an arm
     // before the face, and then the heat has to be pushed aside to see.
     void Act(double T, Actor &Hero) const
@@ -384,7 +426,7 @@ struct Fault final : RegionOpens
         const double Again = Swell(T, Wide + 1.8, Wide + 2.15, Wide + 2.9, Wide + 3.9), Arm = FMath::Max(Guard, .92 * Again), Seen = Ease(T, Along + 1.2, Along + 2.4);
         const double Down = Swell(T, Wide + .5, Wide + 1.2, Wide + 1.8, Wide + 2.1), Proud = Ease(T, Wide + 3.3, Wide + 4.4);
         Hero.Feet = V(-10., -14., 0.);
-        Hero.Heading = T < Split + 1.1 ? -24. : -6.; // Never square to whoever watches.
+        Hero.Heading = T < Turn2 ? -24. : -6.; // Never square to whoever watches.
         Hero.Stow = 1.;
         Hero.Gather = .1;
         HalfStep(Hero, T, Split + .04, Split + .44, -1.);
@@ -403,6 +445,17 @@ struct Fault final : RegionOpens
         Hero.Palm = Hero.Feet + FRotator(0., Hero.Heading, 0.).RotateVector(V(28. + 22. * Fit.Reach, 20., 200. + Fit.Taller - Hero.Crouch));
         Hero.Wrist = FRotator(0., -90., 90.);
         Hero.Gust = V(-1., -.15, .22) * (45. + 520. * Blow + 170. * Ease(T, Split, Split + .5) + 330. * Again);
+        if (T < Turn2)
+        {
+            Blast(T - Split, Hero);
+            Tremble(Hero, T, 1.35 * Fear * (1. - Ease(T, Split - .1, Split)));
+            return;
+        }
+        // Still leaning into the heat that they have just stood up against.
+        const double Against = 1. - Ease(T, Along + .5, Along + 1.6);
+        Hero.Lean += 11. * Against;
+        Hero.Crouch += 9. * Against;
+        Hero.Gust += V(-1., -.15, .22) * (260. * Against);
         Tremble(Hero, T, 1.35 * Fear * (1. - .75 * Ease(T, Along + .4, Along + 2.)) * (1. - Ease(T, Wide, Wide + 1.6)) + .35 * Again);
         Alive(Hero, T, .35 + .65 * Ease(T, Wide, Wide + 3.));
     }
@@ -445,20 +498,20 @@ struct Fault final : RegionOpens
             Cam.View = 48.;
             Cam.Stop = 8.;
         }
-        else if (T < Split + 1.1)
+        else if (T < Turn2)
         {
             Out.Cut = 11;
             const double S = Ease(T, Land - .5, Split + 1.4);
-            Cam.Eye = FMath::Lerp(V(860., 360., 128.), V(770., 318., 150.), S);
-            Cam.Target = V(60., 14., 110. + .5 * Fit.Taller);
-            Cam.View = 41.;
+            Cam.Eye = FMath::Lerp(V(640., 292., 96.), V(560., 262., 112.), S);
+            Cam.Target = FMath::Lerp(V(-6., -8., 110. + .5 * Fit.Taller), V(-62., 6., 88. + .5 * Fit.Taller), Ease(T, Split, Split + .8));
+            Cam.View = 46.;
             Cam.Focus = (Cam.Eye - Hero.Feet - Up * (150. + .75 * Fit.Taller)).Size();
             Cam.Stop = 3.4;
         }
         else if (T < Wide)
         {
             Out.Cut = 12;
-            const double S = Ease(T, Split + .7, Wide + .4);
+            const double S = Ease(T, Split + 1., Wide + .4);
             Cam.Eye = FMath::Lerp(V(-370., 120., 232. + Fit.Taller), V(-440., 190., 318. + Fit.Taller), S) + V(0., 0., Sway);
             Cam.Target = FMath::Lerp(V(1500., -40., -70.), V(2100., 60., -120.), S);
             Cam.View = 58.;
@@ -476,7 +529,6 @@ struct Fault final : RegionOpens
             Cam.Stop = 7.;
         }
         Shake(Cam, T, 3.2 * Quake + 6. * exp(-FMath::Abs(T - Split - .3) * 3.));
-        Out.Dark = Away ? 0. : 1. - Ease(T, Land, Land + .22);
 
         for (auto *Skin : Skins)
         {
@@ -532,6 +584,21 @@ struct Fault final : RegionOpens
                              (Out.Cut == 11 ? .10 : .19) * FMath::SmoothStep(0., .08, U) * FMath::Square(1. - U), Key * 9., Key * 6. + U);
                 }
         }
+        // Out of the shaft into the open. The eye needs a moment.
+        if (!Away && T < Land + .4)
+            Sky.Mote(Cam.Eye + Sky.Sight * 160., 420., Daylight2, 1.5 * FMath::Square(1. - Ease(T, Land - .1, Land + .4)));
+        if (Out.Cut == 11)
+            for (int I = 0; I < 80; ++I)
+            {
+                // Dust along the way of the foot that slides.
+                const double Start = Split + Pick.FRandRange(.06, .5), Life = Pick.FRandRange(.5, 1.2), Age = T - Start, U = Age / Life, A = Pick.FRand() * Tau, Key = Pick.FRand();
+                if (U <= 0. || U >= 1.)
+                    continue;
+                Actor Then;
+                Act(Start, Then);
+                const V P = Then.Right.At + V(-28. * Age, 0., 3.) + V(cos(A), sin(A), .3 + .4 * Key) * (52. * (1. - exp(-Age * 4.)));
+                Sky.Puff(P, 9. + 34. * FMath::Sqrt(U), FLinearColor(.95f, .46f, .28f), .26 * FMath::SmoothStep(0., .06, U) * FMath::Square(1. - U), Key * 9., A + U);
+            }
         // Embers over the open fault, and the light in its air.
         for (int I = 0; I < 520; ++I)
         {

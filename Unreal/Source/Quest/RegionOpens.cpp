@@ -278,6 +278,48 @@ void RegionOpens::BuildAbyss()
         return V(WallAt + 60. + (Brink - WallAt - 74.) * Out * cos(A), 300. * sin(A) * (.35 + .65 * Out), -30. - 420. * W);
     }, Lip, V(3000., 0., 200.));
 
+    // What rushes past on the way up, at different distances: broken ledges,
+    // beams and chains. At the top is a round hole with the evening in it.
+    FRandomStream Pick(41);
+    int Seed = 700;
+    const Finish Cut = Blend(R.Pale, R.Dark, .35), Wood(0x3a2a22, .9, 0., 0.), Iron2(0x2c2827, .5, .85, 0.);
+    for (int K = 0; K < 13; ++K)
+    {
+        const double Z = -820. + 480. * K, A = 2.4 * K + .4, Out2 = 1560. - 210. * Pick.FRand();
+        for (int I = 0; I < 9; ++I)
+            if (const double B = A + (I - 4) * .105; I % 8 || K % 2)
+                Ashlar(Rungs, Middle + V(cos(B) * Out2, sin(B) * Out2, Z + Pick.FRandRange(-9., 9.)), V(cos(B), sin(B), 0.) * Pick.FRandRange(190., 260.), V(-sin(B), cos(B), 0.) * 80., Up * 52., Blend(Cut, R.Dark, .5 * Pick.FRand()), ++Seed, 4);
+        if (K % 2)
+        {
+            // Beams cross the far side, away from the camera.
+            const double B = .35 + .75 * Pick.FRand() + .5 * (K % 4), Off = Pick.FRandRange(520., 980.);
+            const V N2(cos(B), sin(B), 0.);
+            Ashlar(Rungs, Middle + N2 * Off + Up * (Z + 220.), V(-N2.Y, N2.X, .05) * 1700., N2 * 34., Up * 42., Wood, ++Seed, 5);
+        }
+    }
+    for (const auto &[Angle, Off] : {TPair<double, double>{-1.25, 700.}, {-2.75, 760.}, {.5, 380.}, {1.6, 1150.}, {3.0, 1250.}})
+        Chain(Rungs, Middle + V(cos(Angle) * Off, sin(Angle) * Off, ShaftTop), Middle + V(cos(Angle) * Off, sin(Angle) * Off, 1250. - Off), 1., 62., Iron2);
+    Rockface Rim = Rock;
+    Rim.Depth = 22.;
+    Rim.Rough = nullptr;
+    auto Hole = [](double A) { return 800. + 58. * sin(A * 2. + 1.) + 34. * sin(A * 3. + 2.3) + 20. * sin(A * 5. + .6) + 9. * sin(A * 11. + 4.); };
+    Cliff(Rungs, 150, 26, [Hole](double U, double W) {
+        const double A = Tau * U, In = Hole(A);
+        return Middle + V(cos(A), sin(A), 0.) * FMath::Lerp(2900., In, W) + Up * (ShaftTop - 620. + 790. * FMath::Sqrt(W));
+    }, Rim, Middle + Up * 2500.);
+    // A worn lip, so that the edge against the sky is stone and not splinters.
+    Rungs.Patch(181, 13, [&](int I, int J) -> Mesh::PatchSample {
+        const double A = I * Tau / 180., B = J * Tau / 12.;
+        const V Out(cos(A), sin(A), 0.), N = Out * cos(B) + Up * sin(B);
+        const V Along(cos(A) * 6., sin(A) * 6., 2. * sin(B));
+        const double Thick = 120. + 34. * Fractal(Along, 3);
+        return {Middle + Out * (Hole(A) + 50.) + Up * (ShaftTop + 150.) + N * Thick, N, Blend(R.Pale, R.Dark, .75 + .2 * FMath::PerlinNoise3D(Along * 2.))};
+    });
+    Opening.Patch(49, 7, [&](int I, int J) -> Mesh::PatchSample {
+        const double A = I * Tau / 48., Off = 5200. * J / 6.;
+        return {Middle + V(cos(A) * Off, sin(A) * Off, ShaftTop + 900.), -Up, Finish(0xdf8184, 1., 0., .8)};
+    });
+
     Pool.Patch(120, 120, [&](int I, int J) -> Mesh::PatchSample {
         const double X = (I / 119. - .5) * 4900., Y = (J / 119. - .5) * 4900.;
         const V P = Middle + V(X, Y, PoolAt + 14. * Fractal(V(X, Y, 0.) * .004, 2));
@@ -390,6 +432,8 @@ void RegionOpens::Raise(Set &Whole)
     // anybody could see.
     for (Mesh &M : Shaft)
         Rocks.Add(Stage.Skin(Stage.Put(M, EPaint::Magma, false, There)));
+    Rocks.Add(Stage.Skin(Stage.Put(Rungs, EPaint::Magma, false, There)));
+    Stage.Put(Opening, EPaint::Solid, false, There);
     Stage.Put(Iron, EPaint::Solid, true, There);
     PoolSkin = Stage.Skin(Stage.Put(Pool, EPaint::Magma, false, There));
     PoolSkin->SetVectorParameterValue(TEXT("Flow"), FLinearColor(26.f, 11.f, 0.f));
@@ -591,11 +635,14 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
         Out.Cut = 5;
         const double S = (T - Climb) / (Land - Climb), Rise = S * S * (1.7 - .7 * S);
         const double A = -2.5 + .95 * S;
-        const V Axis = Middle + V(0., 0., FMath::Lerp(CoreAt + 330., 4350., Rise));
-        Cam.Eye = Axis + V(cos(A), sin(A), 0.) * FMath::Lerp(1180., 520., Ease(S, 0., .7));
-        const V Core = Middle + V(0., 0., CoreAt + 60.), Above = Axis - V(cos(A), sin(A), 0.) * 900. + V(0., 0., 820.);
-        Cam.Target = FMath::Lerp(Core, Above, Ease(S, .04, .5));
-        Cam.View = 68.;
+        const V Axis = Middle + V(0., 0., FMath::Lerp(CoreAt + 330., ShaftTop + 420., Rise));
+        Cam.Eye = Axis + V(cos(A), sin(A), 0.) * FMath::Lerp(1180., 430., Ease(S, 0., .6));
+        const V Core = Middle + V(0., 0., CoreAt + 60.), Hole = Middle + Up * (ShaftTop + 900.);
+        // From the core up to the light at the end, and out through it.
+        V Way = Hole - Cam.Eye;
+        Way.Z = FMath::Max(Way.Z, 2.6 * Way.Size2D());
+        Cam.Target = Cam.Eye + FMath::Lerp((Core - Cam.Eye).GetSafeNormal(), Way.GetSafeNormal(), Ease(S, .02, .36)) * 1000.;
+        Cam.View = 74.;
         Cam.Focus = 1500.;
         Cam.Stop = 9.;
         Cam.Roll = 9. * sin(S * 2.6);
@@ -715,6 +762,21 @@ void RegionOpens::PlayDeep(double T, Shot &Out)
         const double Age = FMath::Fmod(T + Pick.FRandRange(0., 20.), Life), U = Age / Life, Base = Pick.FRandRange(PoolAt + 100., T > Climb ? 4000. : 300.);
         const V P = Middle + V(cos(A + .2 * Age) * D, sin(A + .2 * Age) * D, Base + Fast * Age);
         Sky.Mote(Down + P, Pick.FRandRange(2., 7.), FMath::Lerp(Hot, Core, .4f), 2.6 * (.12 + .88 * Heat) * sin(UE_DOUBLE_PI * U));
+    }
+    if (T >= Climb)
+    {
+        // The last light of the day falls in, and then it is everywhere.
+        const V Hole = Middle + Up * (ShaftTop + 300.);
+        Sky.Mote(Down + Hole, 1900., Daylight2, .5);
+        Sky.Mote(Cam.Eye + Sky.Sight * 160., 420., Daylight2, 1.3 * FMath::Square(Ease(T, Land - .22, Land)));
+        for (int K = 0; K < 13; ++K)
+        {
+            // Somebody has hung a lantern at every ledge.
+            const double A = 2.4 * K + .4 + (K % 2 ? .2 : -.2);
+            const V P = Down + Middle + V(cos(A) * 1230., sin(A) * 1230., -640. + 480. * K);
+            Sky.Mote(P, 46., FLinearColor(1.f, .72f, .34f), 3.);
+            Sky.Mote(P, 330., FLinearColor(1.f, .5f, .16f), .34 * Flicker);
+        }
     }
     if (T >= Gaze)
     {

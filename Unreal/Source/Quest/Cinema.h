@@ -60,6 +60,14 @@ struct Actor
     // What the body does while it stays in its place. The feet keep theirs.
     V Sway = V::ZeroVector;        // The weight moved ahead, to the right and up.
     double Crouch = 0.;            // Lower on bent knees, in cm.
+    // A foot that the scene puts down itself, for a leap, a slide or a stagger.
+    // It stays there, whatever the body does, as far as the leg reaches.
+    struct Foot
+    {
+        double On = 0.;            // How far it has gone from the walk to this place.
+        V At = V::ZeroVector;      // The ground under the ankle.
+        double Turn = 0., Heel = 0.; // To the right of Heading, and the heel lifted, in degrees.
+    } Left, Right;
     double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.
     double Breath = 0.;            // One with a full chest, and minus one when all of it is out.
     double Shrug = 0.;             // The shoulders lifted. Below zero they sink.

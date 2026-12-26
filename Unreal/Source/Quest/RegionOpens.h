@@ -57,13 +57,14 @@ class RegionOpens : public Film
         void Mote(V P, double Size, FLinearColor Tint, double Glow);
         void Puff(V P, double Size, FLinearColor Tint, double Body, double Key, double Turn);
     };
+    static constexpr FLinearColor Daylight2{1.f, .62f, .56f}; // What shows at the top of the shaft.
     static void Shake(Lens &Camera, double T, double Power);
     UProceduralMeshComponent *Motes = nullptr, *Billows = nullptr;
 
   private:
     // The deep lies far away from the land, outside of its sky.
     static const V Down;
-    Mesh Hall{false}, Iron{false}, Portal{false}, Abyss{false}, Pool{false}, Socket{false}, Cage{false}, Gem{false}, Fire{false}, LampIron{false}, LampGlass{false};
+    Mesh Hall{false}, Iron{false}, Portal{false}, Abyss{false}, Rungs{false}, Opening{false}, Pool{false}, Socket{false}, Cage{false}, Gem{false}, Fire{false}, LampIron{false}, LampGlass{false};
     TArray<Mesh> Shaft;
     // Only one of the two places is there at a time.
     TArray<UProceduralMeshComponent *> Underground, Outdoors, Beyond; // Beyond is behind the sealed wall.

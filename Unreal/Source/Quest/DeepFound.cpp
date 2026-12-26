@@ -86,7 +86,8 @@ struct Found final : Film
         auto Shape = [&](double X, double Y) {
             const double D = FMath::Sqrt(X * X + Y * Y);
             const Shard S = Split(V(X, Y, 0.) / 210. + V(1., 2., .5));
-            const double Near = FMath::SmoothStep(60., 420., D);
+            // Quite flat wherever the hero puts a foot down.
+            const double Near = FMath::SmoothStep(75., 420., V2D(X - FMath::Clamp(X, -90., 270.), Y).Size());
             return (1.8 * S.Step + 1.3 * S.Slant) * Near - 2.4 * exp(-S.Edge * 24.) * (.35 + .65 * Near) + 26. * FMath::SmoothStep(1200., 7000., D) * Fractal(V(X, Y, 0.) / 1500., 3);
         };
         // Four sheets around the opening.
@@ -107,7 +108,8 @@ struct Found final : Film
                 const V Nn = V(Shape(X - E, Y) - Shape(X + E, Y), Shape(X, Y - E) - Shape(X, Y + E), 2. * E).GetSafeNormal();
                 const Shard S = Split(V(X, Y, 0.) / 210. + V(1., 2., .5));
                 const double Worn = FMath::Clamp(.30 + .55 * Fractal(V(X, Y, 0.) / 380., 4) + .8 * exp(-S.Edge * 16.), 0., 1.);
-                Finish Dye = Blend(Glass, Dust, Worn * .75);
+                const double Trodden = 1. - FMath::SmoothStep(40., 330., V2D(X - FMath::Clamp(X, -90., 270.), Y).Size());
+                Finish Dye = Blend(Glass, Dust, FMath::Min(1., Worn * .75 + .5 * Trodden));
                 // Feet and falling stone took the shine off the ground around here.
                 Dye.Roughness = FMath::Lerp(.86f, Dye.Roughness, float(FMath::SmoothStep(300., 900., FMath::Sqrt(X * X + Y * Y))));
                 return {V(X, Y, Z), Nn, Dye.Shade(.85 + .3 * S.Step * .5)};
@@ -150,6 +152,8 @@ struct Found final : Film
                         return {P - Up * (L ? 0. : 2.2), V(P.X, P.Y, 0.).GetSafeNormal(), Dust.Shade(.8 - .1 * L)};
                     });
                 Piece->Start = Give + .10 * FMath::Abs(I - 2.) + .16 * FMath::Abs(J - 1.5) * .7 + Pick.FRandRange(0., .16);
+                if (!I && J == 1)
+                    Piece->Start = Give; // The one that the hero has a foot on.
                 Piece->Spin = V(Pick.FRandRange(-60., 60.), Pick.FRandRange(-90., 30.), Pick.FRandRange(-24., 24.));
                 Lids.Add(MoveTemp(Piece));
             }
@@ -473,21 +477,69 @@ struct Found final : Film
         Billows = Stage.Put(Blank, EPaint::Smoke, false, Here);
         Lamp = Stage.Lamp(V::ZeroVector, 1700., FLinearColor(1.f, .58f, .24f), true);
         Rising = Stage.Lamp(V::ZeroVector, 1500., FLinearColor(1.f, .56f, .22f), false);
+        Lamp->SetSourceRadius(15.f);
         TorchLamp = Stage.Lamp(V::ZeroVector, 2600., FLinearColor(1.f, .50f, .17f), true);
         TorchLamp->SetSourceRadius(26.f);
     }
 
+    static constexpr double Tread0 = 228.; // One foot is on the slabs over the stair.
     static void Tread(double T, Actor &Hero)
     {
-        constexpr double Pace = 118., Stop = 96., Arrive = 2.7, Brake = 1.;
+        constexpr double Pace = 118., Stop = Tread0, Arrive = 2.7, Brake = 1.;
         const double Yet = FMath::Max(0., Arrive - T), Gone = Yet >= Brake ? Pace * (Yet - Brake * .5) : Pace * Yet * Yet / Brake * .5;
         Hero.Feet = V(Stop - Gone, 0., 0.);
         Hero.Steps = 60. - Gone / Actor::StepLength;
         Hero.Walk = Ease(Yet, 0., Brake * .8);
-        // Back in two quick steps when the ground goes, and then one closer.
-        HalfStep(Hero, T, Give + .02, Give + .40, -1.);
-        HalfStep(Hero, T, Give + .48, Give + .98, -1.);
-        HalfStep(Hero, T, Give + 1.75, Give + 2.55);
+        if (T >= Under)
+            Hero.Feet.X = 62.; // After the leap.
+    }
+    // The moments at which a foot comes down in it.
+    static constexpr double Lands[] = {.58, .64, 1.04, 1.30, 2.12, 2.72};
+    // The ground goes from under the front foot. A push off the one behind, a
+    // low leap back, a landing on bent knees and one more step to catch the
+    // fall. Then closer again, testing the ground before any weight goes on it.
+    void Leap(double Age, Actor &Hero) const
+    {
+        const double Broad = 14. + 7. * Fit.Broad;
+        Hero.Walk = 0.;
+        Hero.Steps = 60.;
+        Hero.Gather = 0.;
+        Hero.Feet = V(Track(Age, {{0., Tread0}, {.13, Tread0 + 9.}, {.22, Tread0 - 4.}}), 0., 0.);
+        // In the air nothing slows it down.
+        Hero.Feet.X -= 134. * FMath::Clamp((Age - .19) / .43, 0., 1.) + 48. * (1. - exp(-FMath::Max(0., Age - .62) * 3.4));
+        Hero.Feet.X += Track(Age, {{1.75, 0.}, {2.45, 38.}, {2.8, 46.}});
+        Actor::Foot &L = Hero.Left, &R = Hero.Right;
+        L.On = R.On = 1.;
+        L.At = V(Tread0 + 25., -Broad, 0.);
+        R.At = V(Tread0 - 31., Broad, 0.);
+        // It sinks with the slab until it finds nothing to stand on.
+        L.At.Z -= 490. * FMath::Square(FMath::Clamp(Age, 0., .17)) * (1. - Ease(Age, .17, .4));
+        L.Turn = -8.;
+        R.Turn = 16.;
+        R.Heel = 34. * Swell(Age, .08, .22, .28, .5);
+        Stride(L, Age, .17, Lands[1], V(116., -Broad - 7., 0.), 27., 16.);
+        Stride(R, Age, .23, Lands[0], V(38., Broad + 9., 0.), 20., 24.);
+        Stride(R, Age, .78, Lands[2], V(-22., Broad + 15., 0.), 9., 20.);
+        Stride(L, Age, 1.0, Lands[3], V(78., -Broad - 5., 0.), 5., 10.);
+        Stride(L, Age, 1.68, Lands[4], V(120., -Broad - 2., 0.), 8., -9.);
+        Stride(R, Age, 2.26, Lands[5], V(50., Broad + 6., 0.), 7., 8.);
+        const double Air = Age > .19 && Age < .62 ? sin(UE_DOUBLE_PI * (Age - .19) / .43) : 0.;
+        Hero.Sway = V(0., Track(Age, {{.6, 0.}, {.85, 9.}, {1.2, -7.}, {1.7, 3.}, {2.2, -8.}, {2.7, -3.}}), 15. * Air);
+        Hero.Crouch = Track(Age, {{-.1, 7.}, {.1, 20.}, {.22, 4.}, {.42, 13.}, {.60, 17.}, {.77, 50.}, {1.02, 24.}, {1.24, 30.}, {1.65, 13.}, {2.2, 21.}, {2.8, 15.}});
+        Hero.Lean = Track(Age, {{-.1, 7.}, {.13, 15.}, {.34, -27.}, {.56, -14.}, {.76, 34.}, {1.04, -13.}, {1.38, 12.}, {1.7, 3.}, {2.4, 20.}, {2.8, 24.}});
+        Hero.Twist = Track(Age, {{0., 0.}, {.3, 17.}, {.7, -8.}, {1.0, 19.}, {1.5, 4.}, {2.1, -10.}, {2.6, 6.}});
+        Hero.Bank = Track(Age, {{.5, 0.}, {.95, -11.}, {1.35, 5.}, {1.8, 0.}});
+        Hero.Nod = Track(Age, {{-.1, 14.}, {.1, 24.}, {.32, 2.}, {.76, 4.}, {1.1, 15.}, {1.7, 9.}, {2.5, 22.}});
+        Hero.Look = Track(Age, {{1.2, 0.}, {1.6, 9.}, {2.1, -10.}, {2.6, -4.}});
+        Hero.Shrug = Track(Age, {{0., 0.}, {.25, 6.}, {.8, 4.}, {1.7, 1.}});
+        Hero.Spread = Track(Age, {{-.1, .25}, {.12, .5}, {.30, 1.}, {.62, .9}, {.80, .55}, {1.02, 1.}, {1.35, .7}, {1.9, .35}, {2.8, .28}});
+        // One arm is flung up in the air, comes down behind to catch the fall,
+        // and swings to the front again for balance.
+        Hero.Reach = Track(Age, {{.06, 0.}, {.26, 1.}, {1.12, 1.}, {1.6, 0.}});
+        Hero.Palm = V(Hero.Feet.X + Fit.Reach * Track(Age, {{.06, 30.}, {.34, 58.}, {.56, 26.}, {.78, -42.}, {1.12, 46.}}),
+                      -Broad - Fit.Reach * Track(Age, {{.06, 22.}, {.34, 34.}, {.78, 46.}, {1.12, 58.}}),
+                      Track(Age, {{.06, 108.}, {.34, 186. + Fit.Taller}, {.56, 150.}, {.78, 88.}, {1.12, 134.}}));
+        Hero.Wrist = FRotator(20., 0., 0.);
     }
     static void Climb(double T, Stance &Who)
     {
@@ -568,8 +620,8 @@ struct Found final : Film
             Tremble(Hero, T, .8 * Quake);
             Alive(Hero, T, .8 * (1. - Hero.Walk));
             const double S = Ease(T, -.5, Give + .6);
-            Cam.Eye = FMath::Lerp(V(-560., -330., 58.), V(-450., -300., 66.), S) + V(0., 0., Sway * .5);
-            Cam.Target = FMath::Lerp(V(420., 330., 236.), V(520., 330., 222.), S);
+            Cam.Eye = FMath::Lerp(V(-428., -330., 58.), V(-318., -300., 66.), S) + V(0., 0., Sway * .5);
+            Cam.Target = FMath::Lerp(V(552., 330., 236.), V(652., 330., 222.), S);
             Cam.View = 62.;
             Cam.Focus = 560.;
             Cam.Stop = 7.;
@@ -577,20 +629,15 @@ struct Found final : Film
         else if (T < Under)
         {
             Out.Cut = 2;
-            const double Closer = Ease(T, Give + 1.5, Give + 2.6);
-            Hero.Nod = 18. * Ease(T, Give - .1, Give + .2) + 6. * Closer;
-            Hero.Lean = -17. * Shock + 12. * Closer;
-            Hero.Crouch = 15. * Shock + 8. * Closer;
-            Hero.Spread = .95 * Shock + .4 * Quake * (1. - Shock) + .15 * Closer;
-            Hero.Look = -8. * Closer;
-            Hero.Twist = -9. * Shock + 7. * Closer;
-            Tremble(Hero, T, .9 * Quake);
-            Alive(Hero, T, .3 + .5 * Closer);
-            const double S = Ease(T, Give - .3, Under + .3);
-            Cam.Eye = FMath::Lerp(V(900., -600., 215.), V(800., -560., 330.), S);
-            Cam.Target = FMath::Lerp(V(290., 0., 98.), V(300., 0., 84.), S);
-            Cam.View = 56.;
-            Cam.Focus = 640.;
+            Leap(T - Give, Hero);
+            Alive(Hero, T, .5 * Ease(T, Give + 1.4, Give + 2.));
+            // From the side, so that the leap crosses the picture, and then up,
+            // to look down the stair with the hero.
+            const double S = Ease(T, Give + .1, Give + .9), Rise2 = Ease(T, Give + 1.2, Under + .2);
+            Cam.Eye = FMath::Lerp(FMath::Lerp(V(322., -640., 74.), V(262., -610., 80.), S), V(520., -560., 236.), Rise2);
+            Cam.Target = FMath::Lerp(FMath::Lerp(V(224., 0., 112. + .5 * Fit.Taller), V(184., 0., 104. + .5 * Fit.Taller), S), V(212., 0., 80.), Rise2);
+            Cam.View = 55.;
+            Cam.Focus = (Cam.Eye - Hero.Feet - Up * 100.).Size();
             Cam.Stop = 5.;
             const double Jolt = 6. * exp(-FMath::Max(0., T - Give) * 1.7) * Ease(T, Give - .1, Give + .1);
             Cam.Eye += V(.5 * sin(T * 53.), sin(T * 61.), sin(T * 73.)) * Jolt;
@@ -637,9 +684,9 @@ struct Found final : Film
             Who.Twist += -8. * Swell(T, Meet + 1.6, Meet + 2.2, Meet + 2.5, Talk - .7);
             Alive(Who, T, .8 * (1. - Who.Walk));
             const double S = Ease(T, Meet - .4, Talk + .2);
-            Cam.Eye = FMath::Lerp(V(-270., 186. + 10. * Fit.Broad, 256. + Fit.Taller), V(-235., 168. + 10. * Fit.Broad, 234. + Fit.Taller), S) + V(0., 0., Sway * .5);
-            Cam.Target = FMath::Lerp(V(520., 6., -60.), V(300., 12., 118.), S);
-            Cam.View = 45.;
+            Cam.Eye = FMath::Lerp(V(-262., 190. + 10. * Fit.Broad, 262. + Fit.Taller), V(-240., 176. + 10. * Fit.Broad, 246. + Fit.Taller), S) + V(0., 0., Sway * .5);
+            Cam.Target = FMath::Lerp(V(520., 6., -22.), V(300., 12., 140.), S);
+            Cam.View = 52.;
             Cam.Focus = FMath::Lerp(560., 390., S);
             Cam.Stop = 4.;
         }
@@ -791,7 +838,8 @@ struct Found final : Film
         for (auto *Part : Lantern2)
             Part->SetRelativeTransform(FTransform(Hang, District + Hold));
         const V Burning = Hold + Hang.RotateVector(V(0., 0., -LanternDrop));
-        Lamp->SetRelativeLocation(District + Burning + Up * 2.);
+        // Out of the shadow of the hand and the bars that hold it.
+        Lamp->SetRelativeLocation(District + Burning + Up * 2. + FRotator(0., Who.Heading, 0.).Vector() * 15.);
         Lamp->SetIntensity((Below ? 22000. : FMath::Lerp(17000., 7500., Ease(T, Talk - .3, Talk + .1))) * Flicker * (T > Under - .5 && !Away));
         // Light runs ahead of whoever is coming.
         Rising->SetRelativeLocation(District + Burning + V(-60., 0., 40.));
@@ -893,8 +941,21 @@ struct Found final : Film
             if (U <= 0. || U >= 1.)
                 continue;
             const V P = Home + V(cos(A) * 90. * Age, sin(A) * 90. * Age, 170. * (1. - exp(-Age * 1.4)) * (.4 + Key));
-            Puff(P, 30. + 110. * FMath::Sqrt(U), Dust * 1.5f, .20 * FMath::SmoothStep(0., .1, U) * FMath::Square(1. - U), Key * 9., A + U * (Key - .5));
+            // It must not hide the leap.
+            Puff(P, 30. + 110. * FMath::Sqrt(U), Dust * 1.5f, (Out.Cut == 2 ? .20 * FMath::SmoothStep(300., 620., P.X) : .20) * FMath::SmoothStep(0., .1, U) * FMath::Square(1. - U), Key * 9., A + U * (Key - .5));
         }
+        if (Out.Cut == 2)
+            for (int I = 0; I < 78; ++I)
+            {
+                // Feet that land throw up dust, low over the ground.
+                const int Which = I % 6;
+                const double Age = T - Give - Lands[Which], Hard = Which < 2 ? 1. : Which < 4 ? .6 : .22, Life = Pick.FRandRange(.5, 1.3), U = Age / Life, A = Pick.FRand() * Tau, Fast = Pick.FRandRange(40., 210.) * Hard, Key = Pick.FRand();
+                static constexpr double Spots[][2] = {{58., 24.}, {136., -26.}, {-2., 30.}, {98., -24.}, {140., -20.}, {70., 22.}};
+                if (U <= 0. || U >= 1.)
+                    continue;
+                const V P = V(Spots[Which][0], Spots[Which][1], 3.) + V(cos(A), sin(A), .18 + .25 * Key) * (Fast * .4 * (1. - exp(-Age * 5.)));
+                Puff(P, 9. + 30. * Hard * FMath::Sqrt(U), Dust * 1.2f, .26 * Hard * FMath::SmoothStep(0., .06, U) * FMath::Square(1. - U), Key * 9., A + U);
+            }
         for (int I = 0; I < 120; ++I)
         {
             // Dust in the light of the lantern.
@@ -951,6 +1012,8 @@ void Found::Draft()
                                               Was = Now;
                                               Before = Then;
                                           }
+                                          for (const double At : Lands)
+                                              Cue.Steps.Add(Give + At);
                                           DeepScore(Sound, Rest + 3.2, Cue);
                                       }};
     ParallelFor(UE_ARRAY_COUNT(Work), [&](int I) { Work[I](); }, EParallelForFlags::Unbalanced);

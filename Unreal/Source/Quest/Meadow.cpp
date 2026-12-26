@@ -672,7 +672,17 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
                                           (RestAnkle - PathHeading.RotateVector(RestAnkle)) * Anchor);
             FootTurn = ToLocal * FRotator(0, Heading * (1 - Anchor), 0).Quaternion() * FootRoll;
         }
-        const FVector Target = FVector(0, -131, -3) + Local;
+        FVector Target = FVector(0, -131, -3) + Local;
+        if (const auto *Down = !Staged ? nullptr : Lead ? &Staged->Left : &Staged->Right; Down && Down->On > 0.)
+        {
+            // The scene has put this foot down. It rolls about the ball.
+            const FQuat Aside = FRotator(0, Down->Turn, 0).Quaternion(), Placed = Aside * FRotator(0, 0, Down->Heel).Quaternion();
+            const FVector Ball(0, 24. * Sole, -RestAnkle.Z);
+            const FVector Ground = FRotator(0, Staged->Heading - 90., 0).Quaternion().UnrotateVector(Down->At - Staged->Feet);
+            Target = FMath::Lerp(Target, FVector(0, -131, -3 + RestAnkle.Z) + Ground + Aside.RotateVector(Ball) - Placed.RotateVector(Ball), Down->On);
+            FootTurn = FQuat::Slerp(FootTurn, Placed, Down->On);
+            KneeTurn = FQuat::Slerp(KneeTurn, Aside, Down->On);
+        }
 
         // Solve in three dimensions. The hips change yaw, lean and depth
         // while the leading knee tracks over the toe.
