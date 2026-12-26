@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 from hashlib import sha256
 import json
 import os
@@ -20,6 +19,7 @@ TOOLS = UE / "Tools"
 sys.path.insert(0, str(TOOLS))
 import build_figures
 import build_art
+import host
 
 CACHE = HERE / "cache"
 ORIGINAL = HERE.parent / "Departure-06/source"
@@ -225,8 +225,8 @@ def main():
     CACHE.mkdir(exist_ok=True)
     with (CACHE / "render.lock").open("a") as lock:
         try:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            host.lock(lock, wait=False)
+        except OSError:
             parser.error("A render is running in this folder.")
         build(args)
 

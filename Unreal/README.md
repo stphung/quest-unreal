@@ -1,6 +1,6 @@
 # Quest in Unreal · Act I playtest
 
-This macOS editor playtest focuses on Act I. Act II and Time Vault are outside its scope. [The release guide](RELEASING.md) makes a game that opens without the editor.
+This editor playtest for Mac and Windows focuses on Act I. Act II and Time Vault are outside its scope. [The release guide](RELEASING.md) makes a game that opens without the editor.
 
 Visit [GitHub Issues](https://github.com/stphung/quest-unreal/issues) for current work and decisions. Open [Act I progress](Progress.html) locally for the milestone archive. With the optional full archive, select Videos for recordings, or expand a feature for its evidence. Playtests separates recorded victories from wins played through the Unreal viewport. The report rereads published updates every 30 seconds while visible. Open movies stay put until closed. A chapter menu jumps to specific enemies, weapons and catches. Full challenge recordings include shortcuts to the last moves and reward after the payout has been checked. For an [offline copy with the videos](PLAYTEST.md#keep-the-progress-report-current), use the report export command.
 
@@ -14,13 +14,13 @@ In a regular game, open **Journey** with **J**. Once Quest confirms that every l
 
 ## Start playing
 
-Use Unreal Engine 5.9, Blender 5.3.1, Python 3.9 or newer, Xcode with Metal and Rust with Cargo. If Unreal lives outside `/Users/Shared/Epic Games/UE_5.9`, set `UE_ROOT` to the folder containing `Engine`. Run all commands from the repository root. After cloning or pulling changes to the Quest pin, run `git submodule update --init QuestCore`. See the [repository guide](../README.md) for the two-project workflow.
+Use Unreal Engine 5.9, Blender 5.3.1, Python 3.9 or newer and Rust with Cargo. A Mac also needs Xcode with Metal. On Windows, follow [the setup steps](BUILD.md#set-up-a-windows-pc) first. If Unreal lives outside `/Users/Shared/Epic Games/UE_5.9` or `C:\Program Files\Epic Games\UE_5.9`, set `UE_ROOT` to the folder containing `Engine`. Run all commands from the repository root. After cloning or pulling changes to the Quest pin, run `git submodule update --init QuestCore`. See the [repository guide](../README.md) for the two-project workflow.
 
 ```sh
 ./Unreal/play.sh
 ```
 
-You can also double-click **Play Quest.command** in Finder. The launcher builds the Rust library, QuestEditor and the local art. Use `./Unreal/play.sh --build` to prepare the project without starting a session. The first launch also compiles shaders. Type a hero name, click **Male** or **Female**, click **Create hero**, then click **Play**. You can change the look later with the **←** and **→** buttons on the hero list. The choice is only about looks. It never changes stats, timing or rewards.
+In PowerShell, run `Unreal\play.cmd` with the same options. You can also double-click **Play Quest.command** in Finder or **play.cmd** in File Explorer. The launcher builds the Rust library, QuestEditor and the local art. Use `./Unreal/play.sh --build` to prepare the project without starting a session. The first launch also compiles shaders. Type a hero name, click **Male** or **Female**, click **Create hero**, then click **Play**. You can change the look later with the **←** and **→** buttons on the hero list. The choice is only about looks. It never changes stats, timing or rewards.
 
 The game starts in a 1600 × 900 window with **Smooth** quality. It renders the 3D scene at 83% resolution, uses Unreal’s temporal upsampling and keeps the HUD at full resolution. Change this under **Menu > Settings**, where every change takes effect at once and is kept for next time. `./Unreal/play.sh --native` or `--smooth` sets the quality for one launch. All settings take the same inputs and use the same Quest clock. Stills and recorded motion default to native quality. Put `--smooth` first to review the local play settings instead.
 
@@ -103,7 +103,7 @@ python3 Unreal/Tools/check_challenges.py
 
 ## Review the visuals
 
-Use `./Unreal/play.sh --screenshots` for stills, `--motion` for combat or `--journey Pond` for travel. Other journey names are `Return`, `Entrance`, `Escape`, `Trail`, `Room` and `Handoff`. These commands regenerate recordings in `Unreal/Saved/ArtReview` and render PNGs in `Unreal/Saved/Screenshots/MacEditor`. Motion uses 30 frames per second.
+Use `./Unreal/play.sh --screenshots` for stills, `--motion` for combat or `--journey Pond` for travel. Other journey names are `Return`, `Entrance`, `Escape`, `Trail`, `Room` and `Handoff`. These commands regenerate recordings in `Unreal/Saved/ArtReview` and render PNGs in `Unreal/Saved/Screenshots/MacEditor`, or `WindowsEditor` on a PC. Motion uses 30 frames per second.
 
 To watch a whole fishing trip, [record a fresh journey and export the movie](PLAYTEST.md#record-a-trip). The exporter keeps a small MP4 and removes its temporary frames. Regular screenshot and motion runs keep every PNG, which can use several gigabytes per sequence.
 

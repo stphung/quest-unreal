@@ -11,6 +11,8 @@ import argparse
 import json
 from pathlib import Path
 
+import host  # Text is UTF-8 on Windows too.
+
 ART = Path(__file__).resolve().parents[1] / "Saved" / "ArtReview"
 GAMES = {
     "Chess": "Chess", "Go": "Go", "Gomoku": "Gomoku", "Morris": "Morris",

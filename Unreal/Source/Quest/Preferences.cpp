@@ -404,7 +404,7 @@ void Start()
     // Nobody chose those, so they do not count as the player's settings.
     const bool Chosen = GConfig->GetInt(Section, TEXT("Version"), Kept, GGameUserSettingsIni);
     for (const FOption &O : Options())
-        if (int To; O.Kind != EKind::Action &&
+        if (int To = 0; O.Kind != EKind::Action &&
                     GConfig->GetInt(Section, *O.Name.ToString(), To, GGameUserSettingsIni) && Allowed(O, To))
             S.Values[O.Name] = To;
     FString Moved;

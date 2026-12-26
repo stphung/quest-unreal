@@ -164,7 +164,7 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                 }
                 else
                 {
-                    WalkPath = {0, 1, .50f, Bend, Pace.FRandRange(-6.f, 8.f), 3};
+                    WalkPath = {0, 1, .50f, Bend, float(Pace.FRandRange(-6.f, 8.f)), 3};
                     TravelDuration = 2.37f;
                 }
                 TravelDuration *= Pace.FRandRange(.977f, LongestRoute);

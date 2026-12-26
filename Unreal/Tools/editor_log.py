@@ -4,6 +4,8 @@ Run with a log and the line that a finished run prints to check one capture.
 """
 import sys
 
+import host  # Text is UTF-8 on Windows too.
+
 _FAULTS = (
     "Error:",
     "Fatal error",
