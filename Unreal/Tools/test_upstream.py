@@ -41,6 +41,14 @@ def git(repo, *args):
     return upstream.git(repo, *args)
 
 
+class SaveScanTest(unittest.TestCase):
+    def test_line_comment_ends_at_newline_even_with_repeated_slashes(self):
+        prefix = "#[derive(Serialize)]\n//////// "
+        self.assertEqual(upstream.saved(prefix + "struct Hidden;"), {})
+        code = prefix + "notes\n#[serde(default)]\npub struct Hero;"
+        self.assertIn("Hero", upstream.saved(code))
+
+
 class SeamTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -88,6 +88,11 @@ struct Crossing
     float Start = 0, Stop = 1, Cut = .5, Out = 0, In = 0, Strides = 0;
     bool Room = false, Backtrack = false;
     float PivotSpan = .19f;
+    float Far = 0; // The whole way in centimeters.
+    // Keep the time, and cover the way in strides of a natural length for it.
+    void Fit(double Seconds, double Leg);
+    // The way from the lane by this stride, and where the hips will face.
+    FVector Where(double Strode, bool Arriving, double &Yaw) const;
     bool Pivot() const { return FMath::Abs(Out) == 180.f; }
     float Progress(float T) const { return FMath::Clamp((T - Start) / (Stop - Start), 0.f, 1.f); }
     float Weight(float T) const;

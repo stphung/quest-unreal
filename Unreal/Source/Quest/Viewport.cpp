@@ -17,8 +17,8 @@ QuestControls::FSource Sender(const FInputKeyEventArgs &Args)
 }
 bool IsModifier(FKey K)
 {
-    for (const FKey Held : {EKeys::LeftAlt, EKeys::RightAlt, EKeys::LeftControl, EKeys::RightControl,
-                            EKeys::LeftCommand, EKeys::RightCommand})
+    for (const FKey &Held : {EKeys::LeftAlt, EKeys::RightAlt, EKeys::LeftControl, EKeys::RightControl,
+                             EKeys::LeftCommand, EKeys::RightCommand})
         if (K == Held)
             return true;
     return false;

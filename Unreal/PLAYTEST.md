@@ -331,6 +331,20 @@ Add `-QuestCloak` to any run of the game to get one line in its log, with how fa
 
 A scene that poses the hero by hand gets the cloth for free, because `Pose` drapes it on the body wherever the body is. The cloth moves by the change in `Clock`. Call `Cape.StepBy(Seconds)` before `Pose` to give an exact step instead, and `Cape.Hang()` to start again from a calm pose. A jump of more than 55 cm in one picture, a pause of more than a quarter second or a clock that goes back starts again by itself.
 
+### Check the walk
+
+[Gait.h](Source/Quest/Gait.h) walks every hero, on the road and in scenes. [How heroes walk](WALKING.md) says what a good walk is and what each number means.
+
+```sh
+python3 -B Unreal/Tools/check_gait.py
+python3 -B Unreal/Tools/playtest.py start
+python3 -B Unreal/Tools/walk.py film Unreal/Saved/Walk.mp4
+python3 -B Unreal/Tools/walk.py measure Unreal/Saved/Walk.tsv
+python3 -B Unreal/Tools/walk.py check Unreal/Saved/Walk.tsv
+```
+
+The first check takes seconds and is part of `make check`. It walks four builds over flat ground, a hill, stairs and a bend. It fails when a planted boot slides or sinks, a leg can’t reach, or a hero waddles. The rest films the hero in the running game from the side, front, back and three-quarter, then on a hill, starting, stopping, in a bend and on stairs. `measure` puts the joints beside those of a person. Then step through the film. Look at the bearing knee, the heel as it lands, the shoulders against the hips and the hands at the coat.
+
 ### Compare attacks in the video player
 
 For a solo view of Rowan, run the weapon fittings, then record the paired strikes at 30 frames per second. Each outfit gets three seconds. The first stroke starts on frame 8 and the return starts on frame 49. This review hides the opponent, the opponent’s shadow and the impact burst. The hand, weapon, hips and feet all use the gameplay rig.

@@ -6,6 +6,9 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Rendering/SkeletalMeshRenderData.h"
+#include "Rendering/SkinWeightVertexBuffer.h"
 #include "UnrealClient.h"
 #include "QuestFilm.h"
 #include "MediaPlayer.h"
@@ -125,21 +128,59 @@ void AMeadowHUD::TraceJourney(int Frame)
         if (!OnLocation && WalkPath.Turn(Travel) > 0)
         {
             // Jerkin's widest belt (Megingjord) spans 122..143 in
-            // chest space. Measure the actual glove and cuff vertices
+            // chest space. Measure the actual hand and forearm vertices
             // after the pivot so a palm outside cannot hide a buried wrist.
-            auto BeltGap = [&](UProceduralMeshComponent *Part) {
-                double Nearest = 1000.;
-                const auto &Jacket = Body->GetComponentTransform();
-                const auto &World = Part->GetComponentTransform();
-                if (const auto *Section = Part->GetProcMeshSection(0))
-                    for (const auto &Vertex : Section->ProcVertexBuffer)
-                    {
-                        const auto V = Jacket.InverseTransformPosition(World.TransformPosition(Vertex.Position));
-                        Nearest = FMath::Min(Nearest, FMath::Max3(V.Size2D() - 33., 122. - V.Z, V.Z - 143.));
-                    }
-                return Nearest;
+            const auto &Jacket = Body->GetComponentTransform();
+            auto BeltGap = [&](FVector Point) {
+                const auto V = Jacket.InverseTransformPosition(Point);
+                return FMath::Max3(V.Size2D() - 33., 122. - V.Z, V.Z - 143.);
             };
-            UE_LOG(LogTemp, Display, TEXT("Quest belt %d %.3f %.3f"), Frame, BeltGap(LeftGlove), BeltGap(OffHand));
+            double Palm = 1000., Cuff = 1000.;
+            if (HeroRig->IsMaterialSectionShown(Meadow::BareHands, 0))
+            {
+                // The sculpt replaces both procedural pieces when bare. The
+                // two hands share a material, so select the guard arm by bone.
+                const auto &LOD = HeroRig->GetSkinnedAsset()->GetResourceForRendering()->LODRenderData[0];
+                auto &Weights = *HeroRig->GetSkinWeightBuffer(0);
+                const int32 GripBone = HeroRig->GetBoneIndex(TEXT("GuardGrip"));
+                const int32 Elbow = HeroRig->GetBoneIndex(TEXT("GuardForearm"));
+                const int32 Twist = HeroRig->GetBoneIndex(TEXT("ForearmTwistL"));
+                for (const auto &Section : LOD.RenderSections)
+                {
+                    if (Section.MaterialIndex != Meadow::BareHands)
+                        continue;
+                    for (uint32 I = Section.BaseVertexIndex; I < Section.BaseVertexIndex + Section.NumVertices; ++I)
+                    {
+                        bool Hand = false, ArmVertex = false;
+                        for (uint32 J = 0; J < Weights.GetMaxBoneInfluences() && Weights.GetBoneWeight(I, J); ++J)
+                        {
+                            const int32 Bone = Section.BoneMap[Weights.GetBoneIndex(I, J)];
+                            Hand |= Bone == GripBone;
+                            ArmVertex |= Bone == Elbow || Bone == Twist;
+                        }
+                        if (!Hand && !ArmVertex)
+                            continue;
+                        const FVector Local(USkinnedMeshComponent::GetSkinnedVertexPosition(HeroRig, I, LOD, Weights));
+                        const double Clearance = BeltGap(HeroRig->GetComponentTransform().TransformPosition(Local));
+                        if (Hand)
+                            Palm = FMath::Min(Palm, Clearance);
+                        if (ArmVertex)
+                            Cuff = FMath::Min(Cuff, Clearance);
+                    }
+                }
+            }
+            else
+            {
+                auto MeasurePart = [&](UProceduralMeshComponent *Part, double &Nearest) {
+                    const auto &World = Part->GetComponentTransform();
+                    if (const auto *Section = Part->GetProcMeshSection(0))
+                        for (const auto &Vertex : Section->ProcVertexBuffer)
+                            Nearest = FMath::Min(Nearest, BeltGap(World.TransformPosition(Vertex.Position)));
+                };
+                MeasurePart(LeftGlove, Palm);
+                MeasurePart(OffHand, Cuff);
+            }
+            UE_LOG(LogTemp, Display, TEXT("Quest belt %d %.3f %.3f"), Frame, Palm, Cuff);
         }
         const FVector Rod = RodPart->GetComponentLocation();
         const double Age = Landings.IsEmpty() ? -1. : CatchAge();

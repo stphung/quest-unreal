@@ -948,7 +948,7 @@ receiveQuestStatus({
       "id": "source-build",
       "name": "Build Act I from source",
       "area": "Build & controls",
-      "issue": 37,
+      "issue": 96,
       "summary": "The launcher generates artwork locally from the checked-in model, material and equipment sources.",
       "evidence": "The first clean art build made 867 local files from source in 17 min 36 s on the test Mac. The next run skipped art generation. Removing Rowan’s mesh triggered only a two-file repair. All 151,760 encounter records resolved. The 284 imported rigs matched Blender across 8,326 joints, with a maximum position difference of 0.001228 cm. Three texture maps matched exactly. Five replay frames matched the previous build at 0.9993 or higher structural similarity with the same scene order. The field screenshot is from a live disposable session. The close-up is a staged fitting. Blender and Unreal files can differ in timestamps and internal identifiers. The portable archive is separate from the game build.",
       "media": "Build-Field",
@@ -1080,11 +1080,25 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-26T17:05:01-08:00",
+      "Set up Quest development on Ubuntu",
+      "The shared bootstrap skill covers standalone Rust Quest and the pinned Unreal worktree. On Ubuntu, the core checks passed and Unreal Engine 5.9.0 compiled and linked QuestEditor. An offscreen Vulkan run on an RTX 3070 exported 33 equipment studies with ray tracing enabled. Blender 5.3.1 exported both heroes and the two Meadow creatures. The release library, isolated session and both private playtest builds passed. The full art import, gameplay smoke test, frame replay and scene checks were still pending. The existing field image is from the earlier Mac build.",
+      "source-build",
+      "Build-Field"
+    ],
+    [
       "2026-12-26T17:00:03-08:00",
       "Hands that close around the handle",
       "Rowan and Aspen now have jointed fingers, opposing thumbs, nails and a continuous wrist. Wraps, leather gloves, mitts and plate follow the fingers. The same body under each outfit has a reshaped shoulder, elbow, neck, waist and knees. At 50386b6 the Mac editor showed both heroes in 138 fitting views. A disposable live game showed a strike and travel in the forest. The linked hair study predates these changes.",
       "hero",
       "head-study"
+    ],
+    [
+      "2026-12-26T13:15:08-08:00",
+      "Protect main and scan pull requests",
+      "GitHub requires the Linux core check before a squash merge. Manual Mac and Windows checks get distinct names. Dependabot groups routine action updates monthly. CodeQL prompted a fix to the save scanner so a line comment cannot end in the middle of a line. The regression test failed before the fix and passed after it on Mac. Windows passed 15 of 16 checks on 929328e, missing the Steam Cloud warning. See GitHub issue #91.",
+      "quality",
+      null
     ],
     [
       "2026-12-25T23:24:33-08:00",
@@ -1962,7 +1976,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-26T17:00:03-08:00",
+  "updated": "2026-12-26T17:05:01-08:00",
   "videos": [
     [
       "Quest-Departure-07",

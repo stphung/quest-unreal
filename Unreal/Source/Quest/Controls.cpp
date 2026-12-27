@@ -296,7 +296,7 @@ void FScreen::Assign()
     else
         Spare.Append({EKeys::Gamepad_RightShoulder, EKeys::Gamepad_LeftShoulder});
     auto First = [&](const FString &Press, const TArray<FKey> &Likes) {
-        for (const FKey Button : Likes)
+        for (const FKey &Button : Likes)
             if (!ByButton.Contains(Button))
             {
                 Give(Press, Button);
@@ -554,9 +554,9 @@ bool FScreen::Pad(FKey Key, EInputEvent Event, const FSource &From, TArray<FStri
         return false;
     // The engine turns the stick into buttons at a quarter of its travel.
     // Stick() reads the real position instead.
-    for (const FKey Virtual : {EKeys::Gamepad_LeftStick_Up, EKeys::Gamepad_LeftStick_Down, EKeys::Gamepad_LeftStick_Left,
-                               EKeys::Gamepad_LeftStick_Right, EKeys::Gamepad_RightStick_Up, EKeys::Gamepad_RightStick_Down,
-                               EKeys::Gamepad_RightStick_Left, EKeys::Gamepad_RightStick_Right})
+    for (const FKey &Virtual : {EKeys::Gamepad_LeftStick_Up, EKeys::Gamepad_LeftStick_Down, EKeys::Gamepad_LeftStick_Left,
+                                EKeys::Gamepad_LeftStick_Right, EKeys::Gamepad_RightStick_Up, EKeys::Gamepad_RightStick_Down,
+                                EKeys::Gamepad_RightStick_Left, EKeys::Gamepad_RightStick_Right})
         if (Key == Virtual)
             return true;
     if (Event != IE_Pressed && Event != IE_Repeat)

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Debug.h"
+#include "Gait.h"
 #include "MeadowMesh.h"
 
 class UMaterialInstanceDynamic;
@@ -48,17 +49,25 @@ struct Fingers
 // never slides. One step here is a full cycle of both legs.
 struct Actor
 {
-    static constexpr double StepLength = 124.;
+    // The stride of the hero in play. Theater.cpp sets it before a scene is drafted.
+    static inline double StepLength = 160.;
     V Feet = V::ZeroVector;
     double Heading = 0.;           // Degrees. Zero faces +X.
     double Walk = 0., Steps = 0.;  // How much of a walk, and how far into it.
     double Stow = 0.;              // One with the weapon on the back or belt.
+    // Which leg carries while the hero stands: 1 the lead leg, -1 the rear, and
+    // 0 both, as on guard. Draw the feet together with Gather so the free
+    // leg can take the first step.
+    double Bear = 0.;
     double Look = 0., Nod = 0.;    // Turn and tip of the head, in degrees.
     double Lean = 0., Gather = 0.; // Bend from the hips, and feet drawn together.
     double Reach = 0.;             // How far the left palm has gone to this place.
     V Palm = V::ZeroVector;
     FRotator Wrist = FRotator::ZeroRotator;
     Fingers Left, Right;           // The left hand and the hand that carries the weapon.
+    // How high the ground is near a place, for stairs and rough ground. Without
+    // it the boots land on the line that the feet follow.
+    TFunction<double(const V &)> Ground;
 };
 
 struct Mood

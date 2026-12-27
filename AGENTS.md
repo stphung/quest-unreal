@@ -2,20 +2,23 @@
 
 ## Start here
 
+- For a new machine or worktree, use [quest-bootstrap](.agents/skills/quest-bootstrap/SKILL.md). Invoke it as `$quest-bootstrap` in Codex or `/quest-bootstrap` in Claude Code. It covers standalone Quest development and the pinned Unreal checkout.
+
 - Work from the root of `quest-unreal`. Check `git status -sb` and `git submodule status -- QuestCore` before editing. Preserve existing changes. Inspect any differing QuestCore revision or local edits before switching it.
 - Run `make setup` in every new clone and worktree, even when QuestCore is already there. It loads a missing QuestCore, turns on the git hooks and lists missing tools with their fixes. On Windows it also corrects QuestCore's line endings. A plain `git submodule update --init` gets them wrong there, and `release.py` then refuses to build.
 - Before changing the bridge, a frame field that C++ reads, or the QuestCore pin, read [the seam guide](Unreal/Bridge/AGENTS.md).
 - Read [the player guide](Unreal/README.md), [the playtest guide](Unreal/PLAYTEST.md) and the relevant [GitHub issue](https://github.com/stphung/quest-unreal/issues). The [local report](Unreal/Progress.html) holds the evidence from past milestones.
 
-## Work on a Mac or a Windows PC
+## Work on a Mac, a Windows PC or Ubuntu
 
 - Every guide writes its commands for a Mac terminal and for Git Bash on Windows. Use Git Bash there. [The PC steps](Unreal/BUILD.md#set-up-a-windows-pc) cover a new PC and PowerShell.
+- On Ubuntu, follow [the terminal setup](Unreal/BUILD.md#set-up-ubuntu) for the experimental editor build. Reuse the machine's installed engine and Blender across worktrees. Run `make setup` before requesting a download. Keep Epic's signed links out of logs and Git. Use `./Unreal/play.sh --check` for an offscreen session with disposable saves. Screenshots go to `Unreal/Saved/Screenshots/LinuxEditor`.
 - On a new Mac, check for Metal’s compiler yourself, because `doctor` doesn’t. Recent Xcode versions download it separately, and Unreal needs it to compile shaders. Run `xcodebuild -showComponent MetalToolchain`. If it isn’t installed, run `xcodebuild -downloadComponent MetalToolchain`.
 - The first build on a Mac can look stuck at “Importing 285 models” while the editors sit near 0% CPU. macOS is loading Unreal’s libraries for the first time. Let it finish while the logs in `Unreal/Saved/SourceBuild` still grow. One M4 Pro took 18 minutes for the first build, and later editor starts loaded the same libraries about 12 times faster.
 - Never run `make check` beside a build or the engine checks. Some tests allow only two seconds of real time and fail on a busy computer. Rerun a failure on a quiet one before you investigate it.
 - On Windows, suspect a stale PATH when `make`, `cargo` or `gh` is missing or `python3` prints “Python was not found”. An app keeps the PATH it started with, so it can't see tools installed since. [Load the current PATH](Unreal/BUILD.md#when-windows-cant-find-a-tool) at the start of each command, including `git commit` and `git push`, whose hooks need Python. Ask the user to restart the app.
 - Run `python3 -B Unreal/Tools/verify.py doctor` to see which tools are ready. `make` only starts the same file. Without it, run `verify.py` with `setup`, `fast`, `core` or `engine`.
-- Put anything that differs between the two in [host.py](Unreal/Tools/host.py), and launch steps in [play.py](Unreal/Tools/play.py). `play.sh` and `play.cmd` only start it. Never name a platform, a program’s folder or a Unix-only call in another tool.
+- Put host differences in [host.py](Unreal/Tools/host.py), and launch steps in [play.py](Unreal/Tools/play.py). `play.sh` and `play.cmd` only start it. Never name a platform, a program’s folder or a Unix-only call in another tool.
 
 ## Track work in GitHub Issues
 
@@ -40,6 +43,7 @@
 - Keep the painterly, readable Warcraft III reference direction with original Quest art. Review full-body motion, contact, grip, equipment changes and scene transitions at gameplay scale. Use representative clips for reviews.
 - Every 3D scene gets its bounced light from ray-traced Lumen, set up in `RegionLight.cpp` and `DefaultEngine.ini`. Check it in each new scene. Light a scene with its own sun, lamps and glowing things, and don’t add lights that imitate a bounce.
 - Before work on a big moment of Act I, read [how a cinematic is made](Unreal/CINEMATICS.md). Each scene is one file and plays with the player’s own hero.
+- One walk serves the road, the rooms and every scene. Read [how heroes walk](Unreal/WALKING.md) before you change how anybody walks, and never fix a walk inside one scene.
 - Commit original inputs only. Leave generated Blender, FBX, Unreal packages, clips, review ZIPs and caches local. Treat earlier checkouts and review archives as irreplaceable until verified. Use a shallow checkout and never clear Saved or run a blanket clean.
 
 ## Playtest tools
@@ -68,6 +72,7 @@
 
 ## Monitor every push
 
+- `main` takes only squash-merged pull requests with a green “Game logic and project assets”. No review is required, so auto-merge works. Rename that job only together with [the rule](https://github.com/stphung/quest-unreal/rules), or nothing can merge. Pin each action to a full commit, because GitHub refuses any other.
 - Assign a separate CI subagent before every GitHub push, including documentation and follow-up fixes. Give it the repository, branch, and exact commit. Keep working on the main task while the subagent tracks the checks. Reserve a slot for this when scheduling other work.
 - After pushing, confirm that GitHub Actions started for that commit. A branch without a pull request starts no checks, so open one, or start the workflow by hand. Have the CI subagent monitor each required job to completion, inspect failing logs and annotations, and report the run link, cause and verification. A missing, queued, cancelled or skipped check is not a pass. Investigate missing runs and unexpected cancellations. For a superseded run, verify the replacement covers the changes.
 - Fix failures at the source and run the affected checks locally. Retry transient runner problems when safe. If the fix needs another push, repeat this process on the new commit. Keep all checks enabled. Report success only after verifying it on GitHub. If external access or service availability blocks verification, record the precise blocker and the outstanding check.

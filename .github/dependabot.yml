@@ -1,0 +1,16 @@
+# Keeps the pinned actions in .github/workflows current, in one pull request a
+# month. Two things are left out on purpose. QuestCore moves only by hand,
+# because a person must agree to balance and save changes. The Rust libraries
+# must match Quest's, so they move with it. A library with a known security
+# hole still gets its own pull request, which a repository setting turns on.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

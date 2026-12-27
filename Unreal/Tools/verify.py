@@ -115,6 +115,10 @@ CHECKS = (
           "Fingers never enter each other, the palm or what they hold, and the skin stays whole in every pose.",
           "Run python3 -B Unreal/Tools/check_hands.py and read the hand, the pose and the number that failed.",
           needs=("compiler",), expect=r"hold on in \d+ poses"),
+    Check("gait", "fast", tool("check_gait.py"),
+          "Heroes of any build keep planted boots still and walk with a person's steps, on hills and stairs too.",
+          "Run python3 -B Unreal/Tools/check_gait.py and read the walk and the number that failed.",
+          needs=("compiler",), expect=r"hips stay over them in \d+ walks"),
     Check("film", "core", tool("check_film.py"),
           "The departure film compiles, down to the shaders on this computer's graphics card.",
           "Run python3 -B Unreal/Tools/check_film.py and read the first error.",
@@ -266,13 +270,16 @@ def pinned():
 # What to look for, and what to do when it isn't there. Rust tools answer for
 # themselves because rustup leaves a launcher behind for every missing one.
 TOOLS: dict[str, tuple[Callable[[], Optional[str]], str]] = {
-    "git": (lambda: answer("git", "--version"), host.install("Run xcode-select --install.", host.winget("Git.Git"))),
+    "git": (lambda: answer("git", "--version"),
+            host.install("Run xcode-select --install.", host.winget("Git.Git"), "Install Git.")),
     "python": (lambda: sys.version.split()[0] if sys.version_info >= check_syntax.OLDEST else None,
                "Install Python 3.9 or newer."),
     "python3": (lambda: answer("python3", "--version"), "Run python -B Unreal/Tools/verify.py setup."),
     "compiler": (lambda: answer(host.COMPILER, "--version"),
-                 host.install("Run xcode-select --install.", "Install Visual Studio 2022 as Unreal/BUILD.md describes.")),
-    "javascript": (lambda: (check_syntax.javascript() or [None])[0], host.install("Use macOS, or install Node.js.", host.winget("OpenJS.NodeJS.LTS"))),
+                 host.install("Run xcode-select --install.", "Install Visual Studio 2022 as Unreal/BUILD.md describes.",
+                              "Install Clang with clang++.")),
+    "javascript": (lambda: (check_syntax.javascript() or [None])[0],
+                   host.install("Use macOS, or install Node.js.", host.winget("OpenJS.NodeJS.LTS"), "Install Node.js.")),
     "questcore": (lambda: file(REPO / "QuestCore/src/lib.rs"), "Run make setup."),
     "links": (links, "Turn on Developer Mode in Windows Settings, under System."),
     "rust": (rust, "Install rustup from https://rustup.rs, then run rustup toolchain install in this "

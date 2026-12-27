@@ -68,6 +68,25 @@ class PlayTest(unittest.TestCase):
             self.assertEqual(2, result.returncode, result.stdout)
             self.assertIn("Unknown option --chekc", result.stdout)
 
+    def test_build_and_offscreen_editor_use_the_same_platform(self):
+        engine = self.root / "UE/Engine"
+        if host.WINDOWS:
+            build, target, folder = "Build.bat", "Win64", "WindowsEditor"
+            executable, library = "Win64/UnrealEditor-Cmd.exe", "quest_bridge.dll"
+        elif host.MAC:
+            build, target, folder = "Mac/Build.sh", "Mac", "MacEditor"
+            executable, library = "Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor", "libquest_bridge.dylib"
+        else:
+            build, target, folder = "Linux/Build.sh", "Linux", "LinuxEditor"
+            executable, library = "Linux/UnrealEditor", "libquest_bridge.so"
+        result, editor, calls = self.play("--check")
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn(f"{engine / 'Build/BatchFiles' / build} QuestEditor {target} Development ", calls)
+        self.assertIn(f"{engine / 'Binaries' / executable} {self.root / 'Unreal/Quest.uproject'} -game", calls)
+        self.assertIn("-RenderOffscreen", editor)
+        self.assertEqual(folder, host.EDITOR_FOLDER)
+        self.assertEqual(library, host.LIBRARY)
+
     def test_an_ordinary_game_opens_the_personal_heroes(self):
         for options in ((), ("--native",), ("-nosound",), ("--import-cli", "/tmp/Hero.json")):
             result, editor, _ = self.play(*options)
