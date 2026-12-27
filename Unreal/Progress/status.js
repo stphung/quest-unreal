@@ -1080,6 +1080,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-26T13:15:08-08:00",
+      "Protect main and scan pull requests",
+      "GitHub requires the Linux core check before a squash merge. Manual Mac and Windows checks get distinct names. Dependabot groups routine action updates monthly. CodeQL prompted a fix to the save scanner so a line comment cannot end in the middle of a line. The regression test failed before the fix and passed after it on Mac. Windows passed 15 of 16 checks on 929328e, missing the Steam Cloud warning. See GitHub issue #91.",
+      "quality",
+      null
+    ],
+    [
       "2026-12-25T23:24:33-08:00",
       "Finer anime hair for Rowan and Aspen",
       "Each hero keeps the same hairstyle. Large locks now carry thinner ones with sharp tips, dark lines and small broken highlights. Aspen's hair streams out level when she drops. Before, its ends stood up. Old and new hair ran at similar speeds under the same load, but other games were open on the Mac, so 60 fps at Smooth still needs a reading on a quiet Mac. Windows has not been tested.",
@@ -1955,7 +1962,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T23:24:33-08:00",
+  "updated": "2026-12-26T13:15:08-08:00",
   "videos": [
     [
       "Quest-Departure-07",

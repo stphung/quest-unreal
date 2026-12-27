@@ -299,7 +299,7 @@ def check(root=REPO):
     return found, skipped
 
 
-SERDE = re.compile(r"#\[derive\([^)]*(?:Serialize|Deserialize)[^)]*\)\]\s*(?:(?:#\[[^\]]*\]|//[^\n]*)\s*)*"
+SERDE = re.compile(r"#\[derive\([^)]*(?:Serialize|Deserialize)[^)]*\)\]\s*(?:(?:#\[[^\]]*\]|//[^\n]*\n)\s*)*"
                    r"(?:pub(?:\([^)]*\))? )?(?:struct|enum) (\w+)(?:[^\n]*;|.*?^\})", re.S | re.M)
 SAVES = re.compile(r"^.*(?:\w*SAVE\w*VERSION\w*: |\.join\(\"[^\"]*\.json\"\)).*$", re.M)
 
