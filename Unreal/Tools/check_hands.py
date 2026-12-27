@@ -4,7 +4,8 @@
 Builds the game's own Hand.h into hand_study.cpp and puts the skin under each
 kind of glove through every pose, between poses, and around every shaft
 that a hero holds. The forearms from Blender have to end where these hands
-begin. Add --all to see every measure.
+begin. Add --all to see every measure, or --dense to check every percentage
+point between poses.
 """
 import ast
 from pathlib import Path

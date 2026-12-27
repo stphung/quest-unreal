@@ -137,6 +137,7 @@ struct Pose
     Bend Finger[Digits];
     // The first bone of the thumb points along Reach, with its nail to Face.
     Vec Reach{-.42, .80, .42}, Face{.35, -.1, .93};
+    double ThumbLift = 0; // In a mitt the thumb must clear all four fingers together.
     double Cup = 0; // How far the little finger's side of the palm folds in.
 };
 
@@ -155,6 +156,8 @@ inline Pose Mix(const Pose &A, const Pose &B, double T)
     }
     P.Reach = Unit(Mix(Unit(A.Reach), Unit(B.Reach), T));
     P.Face = Unit(Mix(Unit(A.Face), Unit(B.Face), T));
+    const double Swing = std::abs(A.Finger[Middle].Mid - B.Finger[Middle].Mid);
+    P.ThumbLift = Mix(A.ThumbLift, B.ThumbLift, T) + 1.6 * Swing * T * (1. - T);
     P.Cup = Mix(A.Cup, B.Cup, T);
     return P;
 }
@@ -197,6 +200,15 @@ inline Pose Spread()
     P.Finger[Little] = {0, 8, 3, -18};
     P.Reach = {-.06, .66, .75};
     P.Face = {.78, -.30, .54};
+    return P;
+}
+inline Pose Reaching()
+{
+    // Lead with the index, keeping the outer fingers a little curled.
+    Pose P = Open();
+    P.Finger[Index] = {0, 4, 2, 6};
+    P.Finger[Middle] = {7, 9, 4, 1};
+    P.Reach = {-.12, .69, .72};
     return P;
 }
 inline Pose Pointing()
@@ -433,9 +445,11 @@ class Flesh
   public:
     enum class ECut { Skin, Glove, Mitt };
 
+    // A glove slips just inside the cuff. A longer lining folds into the
+    // pommel on a crosscut. Bare skin overlaps the forearm a little more.
+    static constexpr double Cuff = .075, Bare = .10;
     // Sleeve is how far the skin runs up the forearm, as a share of the hand.
-    // A short one goes into the skin of a bare arm.
-    Flesh(const Skeleton &Of, ECut Kind, double Padding, double Sleeve = .42) : S(Of), Cut(Kind), Pad(Padding), Sleeve(Sleeve) {}
+    Flesh(const Skeleton &Of, ECut Kind, double Padding, double Sleeve) : S(Of), Cut(Kind), Pad(Padding), Sleeve(Sleeve) {}
 
     static double Blend(double A, double B, double K)
     {
@@ -859,6 +873,10 @@ inline Pose Close(const Flesh &F, double Radius)
 // A mitt has one room for four fingers. They go where the straightest goes.
 inline Pose Mitten(Pose P)
 {
+    // Give the thumb room to pass over the wool as the fingers uncurl.
+    const Turn Lift = Turn::About({0, 0, 1}, Rad(P.ThumbLift));
+    P.Reach = Lift * P.Reach;
+    P.Face = Lift * P.Face;
     Pose::Bend All = P.Finger[Middle];
     if (P.Finger[Index].Mid + 25 < All.Mid)
         All = P.Finger[Index];

@@ -41,6 +41,7 @@ struct Lens
 struct Fingers
 {
     double Open = 0., Spread = 0., Point = 0., Pinch = 0., Cradle = 0., Fist = 0., Grip = 0.;
+    double Relax = 0., Reach = 0.;
 };
 
 // What the hero does. The distance walked drives the feet, so that a boot

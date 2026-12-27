@@ -14,7 +14,7 @@ using namespace Hand;
 namespace
 {
 int Failures = 0, Hands = 0;
-bool Loud = false;
+bool Loud = false, Dense = false;
 
 void Hold(bool Good, const std::string &Where, const char *What, double Value)
 {
@@ -147,8 +147,9 @@ struct Study
 
     void Run(std::initializer_list<double> Shafts)
     {
-        const std::pair<const char *, Pose> Table[] = {{"relaxed", Relaxed()}, {"open", Open()},     {"spread", Spread()}, {"point", Pointing()},
-                                                       {"pinch", Pinch()},     {"cradle", Cradle()}, {"fist", Fist()}};
+        const std::pair<const char *, Pose> Table[] = {
+            {"relaxed", Relaxed()}, {"open", Open()}, {"reach", Reaching()}, {"spread", Spread()},
+            {"point", Pointing()}, {"pinch", Pinch()}, {"cradle", Cradle()}, {"fist", Fist()}};
         std::vector<std::pair<std::string, Pose>> All(std::begin(Table), std::end(Table));
         for (double Radius : Shafts)
         {
@@ -160,9 +161,13 @@ struct Study
         }
         for (size_t I = 0; I < All.size(); ++I)
             for (size_t J = I; J < All.size(); ++J)
-                for (double T : {.25, .5, .75})
+                for (int Step = 1; Step < 100; ++Step)
                 {
-                    const std::string Label = I == J ? All[I].first : All[I].first + " to " + All[J].first + " " + std::to_string(int(T * 100));
+                    // A thumb can catch the edge of a mitt before the first quarter.
+                    if (!Dense && Step != 20 && Step != 25 && Step != 50 && Step != 75 && Step != 80)
+                        continue;
+                    const double T = Step / 100.;
+                    const std::string Label = I == J ? All[I].first : All[I].first + " to " + All[J].first + " " + std::to_string(Step);
                     Try(Label, Fit(F, Blend(All[I].second, {{T, All[J].second}})), nullptr);
                     if (I == J)
                         break;
@@ -173,7 +178,11 @@ struct Study
 
 int main(int Count, char **Words)
 {
-    Loud = !std::strcmp(Words[Count - 1], "--all");
+    for (int I = 1; I < Count; ++I)
+    {
+        Loud |= !std::strcmp(Words[I], "--all");
+        Dense |= !std::strcmp(Words[I], "--dense");
+    }
     // check_hands.py brings a name, the measures of the hand and the way from
     // the grip to each wrist, then the two radii in the guard.
     constexpr int Row = 16;
@@ -191,8 +200,8 @@ int main(int Count, char **Words)
             Flesh::ECut Cut;
             double Pad, Sleeve;
         };
-        const Layer Layers[] = {{" bare", Flesh::ECut::Skin, 0., .10}, {" wrapped", Flesh::ECut::Skin, 0., .42},
-                                {" gloved", Flesh::ECut::Glove, .009, .42}, {" in mitts", Flesh::ECut::Mitt, .016, .42}};
+        const Layer Layers[] = {{" bare", Flesh::ECut::Skin, 0., Flesh::Bare}, {" wrapped", Flesh::ECut::Skin, 0., Flesh::Cuff},
+                                {" gloved", Flesh::ECut::Glove, .009, Flesh::Cuff}, {" in mitts", Flesh::ECut::Mitt, .016, Flesh::Cuff}};
         for (const Layer &L : Layers)
         {
             Study One(Name + L.Label, Body, L.Cut, L.Pad * Body.Long, L.Sleeve);

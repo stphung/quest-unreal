@@ -71,7 +71,7 @@ struct Handwear::Sculpt
 
     Sculpt(const Outfit &Gear, bool Right)
         : Kind(KindOf(Gear.Gloves)), S(Palm(Gear.Body), Kind == EKind::Mitt ? .4 : Pad(Kind) > 0. ? 2. : 1.),
-          F(S, Cut(Kind), Pad(Kind) * Palm(Gear.Body).Long, Kind == EKind::Bare ? .10 : .42), L(S.Of.Long), H(.0075 * L), Body(Gear.Body)
+          F(S, Cut(Kind), Pad(Kind) * Palm(Gear.Body).Long, Kind == EKind::Bare ? Hand::Flesh::Bare : Hand::Flesh::Cuff), L(S.Of.Long), H(.0075 * L), Body(Gear.Body)
     {
         // A hand turns every way, so no light is painted on it.
         Rest.Sunlit = false;
@@ -79,8 +79,26 @@ struct Handwear::Sculpt
         const Finish Edge = Bench::Binding(Gear.Gloves);
         switch (Kind)
         {
-        case EKind::Bare: Nails(); break;
-        case EKind::Wrap: Nails(); Wraps(); break;
+        case EKind::Bare:
+        case EKind::Wrap:
+        {
+            // Match the skin channels in figure.py before adding cloth or rings.
+            // The gear's full brush relief would make a hard seam at the wrist.
+            const int Bed = Rest.Points.Num();
+            Nails();
+            for (int I = 0; I < Rest.Points.Num(); ++I)
+            {
+                Rest.LocalZ[I].Y = .06;
+                if (I < Bed)
+                {
+                    Rest.Surface[I].X = .62;
+                    Rest.Emission[I] = FVector2D(.075, .20);
+                }
+            }
+            if (Kind == EKind::Wrap)
+                Wraps();
+            break;
+        }
         case EKind::Glove: Leather(Gear.Gloves, Edge); break;
         case EKind::Gauntlet: Armor(Gear.Gloves, Edge); break;
         case EKind::Mitt: Wool(Edge); break;
@@ -321,9 +339,9 @@ struct Handwear::Sculpt
                 Most = 1e9;
             };
         };
-        Shell(Across(.33, .475, -84., 84.), Weight(), {90., .7, 0., 0.}, Plate, Bright);
-        Shell(Across(.185, .355, -86., 74.), Weight(), {90., 1.3, 0., 0.}, Plate.Shade(.94), Bright);
-        Shell(Across(.03, .21, -88., 66.), Weight(), {90., 2.4, 0., 0.}, Blued, Edge);
+        Shell(Across(.33, .475, -84., 84.), Weight(), {90., 1.1, 0., 0.}, Plate, Bright);
+        Shell(Across(.185, .355, -86., 74.), Weight(), {90., 2., 0., 0.}, Plate.Shade(.94), Bright);
+        Shell(Across(.03, .21, -88., 66.), Weight(), {90., 2.9, 0., 0.}, Blued, Edge);
         for (int D = 0; D < Hand::Digits; ++D)
         {
             const auto &R = S.Radius[D];
@@ -377,7 +395,7 @@ struct Handwear::Sculpt
         Small.Sunlit = false;
         Bench::Jewel(Small, V::ZeroVector, 3.2, 4.2, Bench::Stone(Gloves), Edge);
         const Vec Up{1, 0, 0};
-        Mount(Small, V::ZeroVector, .0155 * L, F.Out({0, .265 * L, .025 * L}, Up, H * 2.6), Up, {0, 0, 1}, Weight());
+        Mount(Small, V::ZeroVector, .0155 * L, F.Out({0, .265 * L, .025 * L}, Up, H * 3.3), Up, {0, 0, 1}, Weight());
     }
 
     void Ring(const Piece &Item)
@@ -551,11 +569,13 @@ void Handwear::Pose(double Radius, double Held, const Cinema::Fingers &Film)
     const Sculpt::Hold Empty = Shape->Grip(0.), Bar = Shape->Grip(Held > 0. && Radius > 0. ? Radius : 2.4);
     const Hand::Pose Base = Held <= 0. ? Hand::Relaxed() : Held >= 1. ? Bar.Of : Hand::Mix(Hand::Relaxed(), Bar.Of, Held);
     const double Others = FMath::Max(0., Film.Open) + FMath::Max(0., Film.Spread) + FMath::Max(0., Film.Point) + FMath::Max(0., Film.Pinch) +
-                          FMath::Max(0., Film.Cradle) + FMath::Max(0., Film.Fist), All = Others + FMath::Max(0., Film.Grip);
+                          FMath::Max(0., Film.Cradle) + FMath::Max(0., Film.Fist) + FMath::Max(0., Film.Relax) + FMath::Max(0., Film.Reach);
+    const double All = Others + FMath::Max(0., Film.Grip);
     Shut = Held * (1. - FMath::Min(1., All)) + FMath::Max(0., Film.Grip) / FMath::Max(1., All);
     Now = All <= 0. ? Base
                     : Hand::Blend(Base, {{Film.Open, Hand::Open()}, {Film.Spread, Hand::Spread()}, {Film.Point, Hand::Pointing()}, {Film.Pinch, Hand::Pinch()},
-                                         {Film.Cradle, Hand::Cradle()}, {Film.Fist, Hand::Fist()}, {Film.Grip, Bar.Of}});
+                                         {Film.Cradle, Hand::Cradle()}, {Film.Fist, Hand::Fist()}, {Film.Grip, Bar.Of},
+                                         {Film.Relax, Hand::Relaxed()}, {Film.Reach, Hand::Reaching()}});
     if (Shut < .999)
         Now = Hand::Fit(Shape->F, Now);
     At = Hand::Mix(Empty.Bar.At, Bar.Bar.At, Shut);
