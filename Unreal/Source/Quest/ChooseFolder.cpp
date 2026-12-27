@@ -57,4 +57,13 @@ bool QuestStandalone::ChooseFolder(const FString &Title, const FString &Start, F
     ::CoTaskMemFree(Path);
     return !Picked.IsEmpty();
 }
+#elif PLATFORM_LINUX && WITH_EDITOR
+#include "DesktopPlatformModule.h"
+#include "IDesktopPlatform.h"
+
+bool QuestStandalone::ChooseFolder(const FString &Title, const FString &Start, FString &Picked)
+{
+    IDesktopPlatform *Browser = FDesktopPlatformModule::Get();
+    return Browser && Browser->OpenDirectoryDialog(nullptr, Title, Start, Picked);
+}
 #endif

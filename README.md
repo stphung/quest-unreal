@@ -4,6 +4,8 @@ Quest in Unreal brings [Quest](https://github.com/stphung/quest), a terminal-bas
 
 **Act I is playable from source on macOS and Windows.** It ends with the Vessel docked. You can also [build and watch the optional finale](Cinematics/Departure-07).
 
+For development on Ubuntu, see [terminal setup and experimental editor checks](Unreal/BUILD.md#set-up-ubuntu). To set up Quest and Quest Unreal together, use the [bootstrap skill](.agents/skills/quest-bootstrap/SKILL.md) with `$quest-bootstrap` in Codex or `/quest-bootstrap` in Claude Code.
+
 | Sunny Fields | Fishing | Dungeon |
 | --- | --- | --- |
 | ![An early battle](https://raw.githubusercontent.com/stphung/quest-unreal/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Progress/Images/Baseline-Scene1_1.jpg) | ![Fishing at the pond](https://raw.githubusercontent.com/stphung/quest-unreal/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Progress/Images/Baseline-Fishing.jpg) | ![Exploring a dungeon](https://raw.githubusercontent.com/stphung/quest-unreal/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Progress/Images/Baseline-Dungeon.jpg) |

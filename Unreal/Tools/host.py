@@ -1,4 +1,4 @@
-"""Everything that differs between a Mac and a Windows PC. Every other tool asks here.
+"""Host-specific tools and paths for building and running the editor.
 
 Import this instead of naming a platform, a program's folder or a Unix-only call.
 test_host.py fails when another tool does either.
@@ -15,6 +15,7 @@ import sys
 
 WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"
+LINUX = sys.platform == "linux"
 
 if WINDOWS and not sys.flags.utf8_mode:
     # Windows reads and prints text in a regional encoding, which these files are not in.
@@ -61,6 +62,22 @@ if WINDOWS:
     # Windows has its own bash.exe, which opens Linux.
     BASH = str(next((folder / "bin/bash.exe" for folder in Path(shutil.which("git") or "git").parents
                      if (folder / "bin/bash.exe").is_file()), PROGRAMS / "Git/bin/bash.exe"))
+elif LINUX:
+    PLATFORM, STAGED = "Linux", "Linux"
+    UNREAL = setting("UE_ROOT", "~/UE_5.9")
+    ENGINE = UNREAL / "Engine"
+    EDITOR = ENGINE / "Binaries/Linux/UnrealEditor"
+    BUILD = ENGINE / "Build/BatchFiles/Linux/Build.sh"
+    PACKAGER = ENGINE / "Build/BatchFiles/RunUAT.sh"
+    BLENDER = setting("BLENDER", shutil.which("blender") or "/usr/bin/blender")
+    # The film scene uses Clang's vector types even when no renderer is available.
+    COMPILER = os.environ.get("CXX") or "clang++"
+    LIBRARY = "libquest_bridge.so"
+    PLAIN = "/tmp"
+    CACHES = setting("XDG_CACHE_HOME", "~/.cache")
+    FFMPEG = "Install FFmpeg with ffprobe."
+    FILM = ()
+    BASH = "/bin/bash"
 else:
     PLATFORM, STAGED = "Mac", "Mac"
     UNREAL = setting("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9")
@@ -70,22 +87,21 @@ else:
     PACKAGER = ENGINE / "Build/BatchFiles/RunUAT.sh"
     BLENDER = setting("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
     # The film needs Clang, which is what c++ is on a Mac.
-    COMPILER = os.environ.get("CXX") or ("c++" if MAC else shutil.which("clang++") or "c++")
-    LIBRARY = "libquest_bridge.dylib" if MAC else "libquest_bridge.so"
-    PLAIN = "/private/tmp" if MAC else "/tmp"
+    COMPILER = os.environ.get("CXX") or "c++"
+    LIBRARY = "libquest_bridge.dylib"
+    PLAIN = "/private/tmp"
     CACHES = Path("~/Library/Caches").expanduser()
     FFMPEG = "Run brew install ffmpeg."
-    # The part of the film that draws with Metal, and the libraries it needs. Linux has none.
-    FILM = ("metal.mm", "-fobjc-arc", "-framework", "Foundation", "-framework", "Metal") if MAC else ()
+    FILM = ("metal.mm", "-fobjc-arc", "-framework", "Foundation", "-framework", "Metal")
     BASH = "/bin/bash"
 
 # Unreal keeps the editor's screenshots and settings in a folder with this name.
 EDITOR_FOLDER = STAGED + "Editor"
 
 
-def install(mac, windows):
+def install(mac, windows, linux):
     """The way to install something here, for messages."""
-    return windows if WINDOWS else mac
+    return windows if WINDOWS else linux if LINUX else mac
 
 
 def winget(package):
@@ -130,6 +146,9 @@ def apart():
     """Options and settings that keep an editor with another home folder out of the way of the others here."""
     # The editor leaves its trace server running in that home, which then can't be removed.
     options, settings = ["-notraceserver"], {}
+    if LINUX:
+        # Resolve a user installation before a check switches to a temporary home.
+        settings["UE_ROOT"] = str(UNREAL)
     if WINDOWS:
         # There Unreal can't find its usual cache, so it starts a second cache server. Both take the same port, and
         # the later one stops the other, whose editor may then stop as well. Plain files need no server.
