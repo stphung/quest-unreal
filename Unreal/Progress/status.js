@@ -1081,6 +1081,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-26T13:15:08-08:00",
+      "Protect main and scan pull requests",
+      "GitHub requires the Linux core check before a squash merge. Manual Mac and Windows checks get distinct names. Dependabot groups routine action updates monthly. CodeQL prompted a fix to the save scanner so a line comment cannot end in the middle of a line. The regression test failed before the fix and passed after it on Mac. Windows passed 15 of 16 checks on 929328e, missing the Steam Cloud warning. See GitHub issue #91.",
+      "quality",
+      null
+    ],
+    [
       "2026-12-26T10:55:43-08:00",
       "Twenty-four surfaces for the road",
       "Issue 76. The first offscreen Mac comparison showed a sharp reflected stripe on the breastplate, distinct gold edging and a visible linen weave. The same-light study exposed closed cracks on leather and large dark pits on cut stone. This revision replaces the cracks with folds, reduces blade scratches, brightens the steel dye, tags both hero sculpts and sizes wood and masonry for the Haven model. The added source test checks the Blender layer table against the C++ profiles and the review board. World coverage, in-motion comparisons and cost still need a separate review.",
@@ -1970,7 +1977,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-26T10:55:43-08:00",
+  "updated": "2026-12-26T13:15:08-08:00",
   "videos": [
     [
       "Quest-Departure-07",
