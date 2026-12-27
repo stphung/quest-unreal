@@ -27,16 +27,28 @@ with source.open(encoding="utf-8") as rows:
         if name in joints:
             raise ValueError(f"Duplicate bone {name} in {row['mesh']}")
         joints[name] = row["parent"].casefold(), tuple(float(row[k]) for k in "xyz")
-exports = {path.stem for path in sculpts.glob("*.fbx")}
+sys.path.insert(0, str(root / "Tools"))
+import build_figures  # noqa: E402
+
+# Scenery has no skeleton to compare.
+scenery = {name for group in build_figures.SCENERY for name in build_figures.names(root / "Tools", group)}
+exports = {path.stem for path in sculpts.glob("*.fbx")} - scenery
 if set(reference) != exports:
     raise ValueError(f"Missing or stale imports {sorted(exports ^ set(reference))}")
+
+
+# A rig can be absent from all three inputs. Check the source roster too.
+libraries = [group for group in build_figures.GROUPS if group not in build_figures.SCENERY]
+registered = {name for group in libraries for name in build_figures.names(root / "Tools", group)}
+if missing := registered - exports:
+    raise ValueError(f"Missing rig exports {sorted(missing)}")
 
 
 # Each exported mesh has one armature. Compare in armature space to exclude
 # the gallery offsets in the .blend. Unreal and Blender have opposite Y axes
 # under this project's FBX settings. Neither scale nor origin is inferred.
 measured = {}
-for library in ("Meadow", "Bestiary", "StormLeviathan", "Warband"):
+for library in libraries:
     bpy.ops.wm.open_mainfile(filepath=str(sculpts / (library + ".blend")),
                              load_ui=False, use_scripts=False)
     for obj in bpy.data.objects:
