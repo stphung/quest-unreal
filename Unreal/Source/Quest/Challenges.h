@@ -118,6 +118,7 @@ class Board
     void Stroke(P U, P V, C Ink, double Width = 2.);
     void Ellipse(P Center, double Rx, double Ry, C Ink, int Steps = 26);
     void Light(P Center, double Rx, double Ry, C Ink, int Steps = 24);
+    void PaintFlame(P Foot, double Width, double Height, C Hot, C Rim, double Seed);
     void Disc(P Center, double R, C Ink, int Steps = 26)
     {
         Ellipse(Center, R, R, Ink, Steps);

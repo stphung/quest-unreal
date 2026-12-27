@@ -15,24 +15,57 @@ struct Lick
         return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
     }
 } lick;
-float up = Coord.y * .5 + .5, seed = Gain.y * 13.7;
-// The whole fire leans and recovers. Curls run upward and grow on their way.
-float2 at = float2(Coord.x, up);
-at.x += up * up * (.3 * sin(Seconds * 1.9 + seed) + .16 * sin(Seconds * 4.3 + seed * 2.));
-float rise = Seconds * 1.75;
-float broad = lick.soft(float2(at.x * 1.7 + seed, up * 1.9 - rise)), mid = lick.soft(float2(at.x * 3.6 - seed, up * 3.4 - rise * 1.6)),
-      fine = lick.soft(float2(at.x * 7.5 + seed * 3., up * 6.5 - rise * 2.3));
-at.x += ((broad - .5) * 1.15 + (mid - .5) * .6) * smoothstep(.05, .85, up);
-// A round belly, then points that break away.
-float belly = .62 * sqrt(saturate(up * 9.)) * pow(saturate(1. - up), .72) + .03;
-float body = 1. - abs(at.x) / belly;
-body += (broad - .5) * .9 * up + (mid - .5) * .85 * up + (fine - .5) * .4 * up - .55 * up * up;
-body *= smoothstep(1., .82, up) * smoothstep(1., .85, abs(Coord.x));
-// Flat washes of color with soft borders, as with a brush.
-float3 red = float3(.95, .1, .012), orange = float3(1., .3, .03), gold = float3(1., .62, .12), white = float3(1., .9, .55);
-float heat = body * (1.25 - .55 * up) + .1 * (fine - .5);
-float3 paint = lerp(red, orange, smoothstep(.12, .3, heat));
-paint = lerp(paint, gold, smoothstep(.42, .56, heat));
-paint = lerp(paint, white, smoothstep(.84, 1.08, heat));
-Shade = paint * lerp(1.4, 2.9, smoothstep(.1, .8, heat)) * Pigment.rgb;
-return saturate(smoothstep(.03, .15, body) * Gain.x);
+// Fuel.x matches Mesh::Fuel. The second coordinate mixes in a local
+// spirit colour without staining the brightest part of the flame.
+bool wick = Fuel.x > .5 && Fuel.x < 1.5;
+bool wood = Fuel.x > 1.5 && Fuel.x < 2.5;
+float seed = frac(Gain.y * .137) * 103.;
+float x = Coord.x * 1.76, y = Coord.y * .59 + .54;
+float t = Seconds * (wick ? .82 : 1.1);
+float rise = t * 1.74;
+float u = x - y * (lick.soft(float2(seed, t * 1.43 - y * 1.5)) - .45) * .64;
+
+// Bend the next, finer layer of rising gas with the previous one. At
+// gameplay distances let the broad shapes survive without sparkling.
+float a = lick.soft(float2(u * 1.35 + seed, y * 3.1 - rise * 1.5));
+float b = lick.soft(float2(u * 2.3 + seed + 1.68 * a, y * 5.7 - rise * 2.08 + a * 1.15));
+float bend = (a - .5) * 1.25 + (b - .5) * .58;
+u += bend * (.14 + max(0., y)) * (wick ? .46 : 1.);
+float pixel = max(fwidth(x), fwidth(y));
+float c = lick.soft(float2(u * 5.1 + seed + 1.4 * b, y * 8.3 - rise * 3.9 - .7 * a));
+float d = lick.soft(float2(u * 10. + seed + 1.5 * c, y * 17. - rise * 7.6));
+float billow = (a - .5) * .52 + (b - .5) * .44
+             + (c - .5) * .39 * (1. - smoothstep(.06, .2, pixel))
+             + (d - .5) * .16 * (1. - smoothstep(.025, .09, pixel));
+
+float heat;
+if (wick)
+{
+    float foot = (y - .04) / .14;
+    heat = .95 - abs(u) * .82 - .9 * y + .24 * billow - .46 * exp(-foot * foot);
+}
+else
+{
+    float drift = lick.soft(float2(u * 2.6 + seed - 14., y * 2.25 - rise * 1.27)) - .5;
+    float body = .82 - .99 * y - .91 * abs(u) + billow * (.52 + .7 * y) + .1 * drift;
+    float side = abs(u - .45 * (a - .5));
+    float edge = .47 - .87 * abs(side - .51) - .67 * y + .91 * billow + .25 * drift;
+    heat = max(body, edge);
+    if (wood)
+    {
+        // Two shoulders and a torn opening over the gap between logs.
+        float fork = .38 - abs(abs(u + .08) - .81) - .69 * y + billow + .13 * (c - .5);
+        float slit = (u + .09 - .17 * bend) / .14;
+        heat = max(heat, fork) - .13 * smoothstep(.1, .55, y) + .09 * drift
+             - .27 * exp(-slit * slit) * smoothstep(.04, .4, y);
+    }
+}
+heat -= .67 * smoothstep(1.01 - .64 * y, 1.68 - .48 * y, abs(x)) + .22 * smoothstep(.73, 1.06, y);
+float veil = smoothstep(-.04, .038, y) * (1. - smoothstep(.92, 1.09, y)) * (1. - smoothstep(1.45, 1.75, abs(x)));
+float energy = heat + .085 * c;
+float3 fire = lerp(float3(1.1, .045, .004), float3(2., .47, .018), smoothstep(.025, .35, energy));
+fire = lerp(fire, float3(3.6, 2.45, .48), smoothstep(.21, .66, energy));
+float3 spirit = Pigment.rgb * lerp(.74, 3.4, smoothstep(0., .53, energy));
+Shade = lerp(lerp(fire, spirit, Fuel.y), float3(4., 3.85, 2.9), smoothstep(.54, .88, energy));
+float feather = min(.13, .42 * pixel);
+return saturate(Gain.x * veil * smoothstep(-.095 - feather, .165 + feather, heat));

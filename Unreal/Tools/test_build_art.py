@@ -445,6 +445,24 @@ class SourceTests(unittest.TestCase):
                 self.assertIn("/Game/T_Grain", graph)
         self.assertIn(art.TOOLS / "bestiary/__init__.py", art.figures.sources(art.TOOLS, "Warband"))
 
+    def test_fire_reads_the_card_and_keeps_its_opacity(self):
+        # The importer can save a disconnected custom output. In the game
+        # that turns the transparent space above the flame into a solid card.
+        engine = MagicMock()
+        engine.Texture2D = MagicMock
+        library = engine.MaterialEditingLibrary
+        library.create_material_expression.side_effect = lambda *_: MagicMock()
+        with patch.dict(sys.modules, unreal=engine):
+            graph = runpy.run_path(str(art.TOOLS / "vision.py"))
+        fire = graph["flame"]
+        inputs = {pin: source for (source, _, node, pin), _ in library.connect_material_expressions.call_args_list
+                  if node is fire}
+        for pin, channel in (("Coord", 0), ("Gain", 1), ("Fuel", 2)):
+            inputs[pin].set_editor_property.assert_any_call("coordinate_index", channel)
+        inputs["Seconds"].set_editor_property.assert_any_call("parameter_name", "BreezeSeconds")
+        library.connect_material_property.assert_any_call(fire, "return", engine.MaterialProperty.MP_OPACITY)
+        library.connect_material_property.assert_any_call(fire, "Shade", engine.MaterialProperty.MP_EMISSIVE_COLOR)
+
     def test_deep_stone_relief_is_per_piece_and_off_by_default(self):
         # Build both graphs. The buildings share the coating code, but their
         # normals must stay in tangent space and ignore the component switch.

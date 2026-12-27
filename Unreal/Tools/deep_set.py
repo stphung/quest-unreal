@@ -28,10 +28,10 @@ for _index, _tier in enumerate(TIERS):
 for _layer in (3, 7, 12, 18, 25, 30):
     PIECES |= {f"DeepCore{_layer:02d}": ("relics", "core", _layer), f"DeepGem{_layer:02d}": ("relics", "gem", _layer)}
 PIECES |= {f"Deep{_name.title()}": ("relics", _name) for _name in ("crate", "lamp", "mallet", "plank", "wake")}
-PIECES |= {"DeepGate": ("gateway", "ring"), "DeepGateWay": ("gateway", "way"), "DeepFlame": ("camp", "flame")}
+PIECES |= {"DeepGate": ("gateway", "ring"), "DeepGateWay": ("gateway", "way")}
 PIECES |= {f"DeepCamp{_name.title()}": ("camp", "piece", _name) for _name in ("far", "tree", "ground", "winch", "hearth", "booth")}
 # These have no corners that light could miss.
-OPEN = {"DeepCard", "DeepCampFar", "DeepGateWay", "DeepFlame"}
+OPEN = {"DeepCard", "DeepCampFar", "DeepGateWay"}
 # Every hall comes in ten rooms: the floor and the walls of five bays.
 BAYS = (-744, -248, 248, 744)
 ROOMS = tuple(part + bay for part in ("Floor", "Wall") for bay in "ABCDE")

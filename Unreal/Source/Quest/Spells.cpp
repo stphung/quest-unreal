@@ -1,8 +1,39 @@
 #include "Meadow.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+void AMeadowHUD::SpellEffects()
+{
+    using namespace Meadow;
+    const bool Casting = HurtTime > .13 && HurtTime < .57 && BeastRig->GetBoneIndex(TEXT("Gem")) != INDEX_NONE &&
+                         BeastRig->GetBoneIndex(TEXT("Channel")) != INDEX_NONE;
+    // Inferno Heart and Last Pyre cast from a swirling body. The back
+    // plumes move on their own bones, well away from the casting hand.
+    const bool Plumes = Shape.Cast == Bestiary::Casting::Cinder && BeastRig->GetBoneIndex(TEXT("Smoke3Near")) != INDEX_NONE;
+    if (!Casting && !Plumes)
+        return;
+    Mesh Ray(false);
+    if (Plumes)
+    {
+        const V Vortex = Bestiary::Joint(BeastRig, TEXT("Vortex")).GetLocation();
+        const double Scale = LiveCue.Size;
+        for (int S : {-1, 1})
+        {
+            const V Root = Bestiary::Joint(BeastRig, S < 0 ? TEXT("Smoke3Near") : TEXT("Smoke3Far")).GetLocation();
+            const V Back = (Root - Vortex).GetSafeNormal2D();
+            Ray.Burn(Root + Back * (8. * Scale), V(0, 19, 0) * Scale, (Back * 27. + V(0, 0, 51)) * Scale,
+                     Mesh::Fuel::Torch, S * 3.7, .83);
+        }
+    }
+    if (Casting)
+        CastSpell(Ray, BeastRig->GetBoneLocation(TEXT("Gem")));
+    Ray.Apply(Spell, Surface, WorldFire);
+    Spell->SetVisibility(true);
+}
 
 // Each effect starts from this frame's hand or focus. All heads reach the
 // guard on the same contact frame. The simulation has already resolved it.
-void AMeadowHUD::CastSpell(FVector Mouth)
+void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
 {
     using namespace Meadow;
     using Kind = Bestiary::Casting;
@@ -33,7 +64,6 @@ void AMeadowHUD::CastSpell(FVector Mouth)
         return FMath::Lerp(Mouth, End, U) - Up * (Sever ? 66. * sin(UE_DOUBLE_PI * U) : 0.);
     };
     const V Tip = FlightPath(Flyer);
-    Mesh Ray(false);
 
     // Rings form perpendicular to the cast, while the tip stays in the
     // camera plane to keep the trajectory clear of the hand and the face.
@@ -81,20 +111,20 @@ void AMeadowHUD::CastSpell(FVector Mouth)
             auto Arc = [&](double U) {return FMath::Lerp(Mouth,End,U) + Up*(31*sin(UE_DOUBLE_PI*U));};
             const V FlameTip = Arc(Flyer);
             const double Size = FMath::Max(.14,Hot);
-            for (int J=0;J<5;++J)
+            // The head still follows the exact combat arc. Sweep two
+            // tongues back along its chord, never beyond the released tail.
+            for (int J = 0; J < 2; ++J)
             {
-                double A = T*33+1.257*J;
-                const V D = V(cos(A),0,sin(A));
-                V B=FlameTip+D*13*Size;
-                for(int I=1;I<=9;++I)
-                {
-                    const double U = I/9.;
-                    V C = Arc(FMath::Lerp(Flyer,Tail,U)) +
-                          D*(Size*(13+11*sin(U*9+J)*U))+Up*U*14;
-                    Ray.Stem(B,C,(1-U)*8+1,(1-U)*8, J%2?Glow:Trace,6);
-                    B=C;
-                }
-                Ray.Oval(B+D*11,V(2.7),Core,7);
+                const V Wake = Arc(FMath::Lerp(Flyer, Tail, J ? .63 : 1.)) - FlameTip;
+                const V AcrossWake = (Depth ^ Wake).GetSafeNormal();
+                Ray.Burn(FlameTip + AcrossWake * (J ? 8. : -4.) * Size, AcrossWake * ((J ? 25. : 37.) * Size),
+                         Wake + Up * (J ? -4. : 9.) * Flight, Mesh::Fuel::Torch, J + .94, J ? .72 : .96);
+            }
+            for (int J = 0; J < 5; ++J)
+            {
+                const double U = FMath::Frac(J * .618 + T * 3.);
+                const V At = Arc(FMath::Lerp(Flyer, Tail, U)) + Up * (U * (24. + 18. * cos(J * 4.2)));
+                Ray.Oval(At, V((2.8 - 1.7 * U) * Size), Core, 7);
             }
             Ray.Oval(FlameTip,V(17,22,18)*Size,Glow,14,true);
             Ray.Oval(FlameTip-Depth*(13*Size),V(8,13,12)*Size,Core,12,true);
@@ -173,8 +203,6 @@ void AMeadowHUD::CastSpell(FVector Mouth)
             }
         }
     }
-    Ray.Apply(Spell, Surface);
-    Spell->SetVisibility(true);
 }
 
 // A brief glint stays on the weapon edge. Chips leave it in the direction

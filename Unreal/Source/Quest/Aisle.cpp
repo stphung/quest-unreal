@@ -1,4 +1,6 @@
 #include "Meadow.h"
+#include "Preferences.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -40,7 +42,7 @@ void AMeadowHUD::AisleView(bool Active)
             Meadow::Mesh Wall(false), Fog(false);
             Meadow::Cloister(Wall, Fog, I);
             Wall.Apply(AisleStone.Add_GetRef(MakePart()), Surface);
-            Fog.Apply(AisleMist.Add_GetRef(MakePart(false)), Haze);
+            Fog.Apply(AisleMist.Add_GetRef(MakePart(false)), Haze, WorldFire);
             auto *Lamp = NewObject<UPointLightComponent>(Stage);
             Lamp->SetMobility(EComponentMobility::Movable);
             Lamp->SetLightColor({1.f, .37f, .089f});
@@ -63,7 +65,7 @@ void AMeadowHUD::AisleView(bool Active)
         }
         auto &Light = AisleLights[Index];
         Light->SetWorldLocation(Base + FVector(211, -156, 224));
-        Light->SetIntensity(10700 + 680 * sin(5.7 * Clock + Index * .7));
+        Light->SetIntensity(10700 + (QuestPreferences::ReducedMotion() ? 0. : 680 * sin(5.7 * Clock + Index * .7)));
         Light->SetVisibility(true);
     }
     // Let the traveller cross the first stretch of floor in frame

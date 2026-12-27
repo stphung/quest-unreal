@@ -85,12 +85,7 @@ void Board::Serpent()
         Quad(Base - P(41, 59), Base + P(41, -59), Base + P(24, -17), Base + P(-24, -17), Brass);
         Box(Base.X - 43, Base.Y - 60, 86, 7, Sun);
         Light(Base + P(0, -82), 99, 136, A(Green, .22 + .2 * Shine));
-        for (int I = -2; I <= 2; ++I)
-        {
-            const P Ember = Base + P(I * 11, -61);
-            const P Tip = Ember + P(8 * sin(7 * Idle + I), -75 + I * I * 9 + 9 * sin(I + Idle * 9));
-            Tri(Ember - P(11, 0), Ember + P(11, 0), Tip, Ivory, Green, A(Sea, .22));
-        }
+        PaintFlame(Base - P(0, 60), 34, 88, Green, Sea, Sign * 1.14);
     }
     Box(X, Y, 590, 590, Coal);
     for (int J = 0; J < Rows; ++J)

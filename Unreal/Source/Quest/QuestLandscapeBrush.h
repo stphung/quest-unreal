@@ -537,29 +537,11 @@ struct Scene
         }
     }
 
-    // A pale core under two separate tongues. The hot edge borrows
-    // the local hue so the same sculpture can carry an archive candle,
-    // a violet spirit light or an ember in the scorched valley.
-    void WickFire(Mesh &M, V Base, double Height, double Width, Finish Tint, double Draft)
+    void WickFire(V Base, double Height, double Width, Finish Tint, double Draft, bool Candle = false)
     {
-        const Finish Hot = Mix(Tint, Finish(0xffeed1, .89, .0, 1.76), .73);
-        const Finish Mantle = Tint.Shade(.93);
-        const Finish Edge = Mix(Tint, Zone == 18 ? 0xe63921 : 0x7b4766, .39);
-        auto Tongue = [&](V P, double Tall, double Radius, double Shift, Finish Glow, Finish Tip) {
-            M.Patch(9, 10, [&](int I, int J) -> Mesh::PatchSample {
-                const double A = (I % 8) * UE_DOUBLE_PI * .25;
-                const double T = J / 9.;
-                const double Curl = Shift * T + .56 * sin(5.7 * T + Draft) + .26 * cos(4. * T + Shift);
-                const V Wick = P + V(.17 * Radius * T, Curl * T * Radius, Tall * T);
-                const double R = (1. - T) * Radius * (1.01 + .51 * sin(5.1 * T) + .14 * sin(A * 3.1 - 4. * T));
-                const V N(cos(A), sin(A), .13 + .36 * T);
-                const double Burn = FMath::SmoothStep(.21, .89, T + .17 * sin(A * 2. + T * 7.));
-                return {Wick + V(N.X, N.Y, .0) * R, N.GetSafeNormal(), Mix(Glow, Tip, Burn)};
-            });
-        };
-        Tongue(Base, Height, Width, .97 * cos(Draft), Mantle, Edge);
-        Tongue(Base + V(-.42, -.59, .0) * Width, Height * .63, Width * .57, -1.33, Mantle, Edge);
-        Tongue(Base + V(-.71, .23, .0) * Width, Height * .67, Width * .46, .87, Hot, Tint);
+        const bool Spirit = Zone == 4 || Zone == 21 || Zone == 23;
+        Mist.Burn(Base, Right * (Width * 1.92), Up * (Height * 1.26) + Right * (Width * .31 * cos(Draft)),
+                  Candle ? Mesh::Fuel::Wick : Mesh::Fuel::Torch, Draft + Base.X * .017, 1., Spirit ? Tint.Color : FLinearColor::White);
     }
 
     void Vigil(V P, double Scale, Finish Stone, Finish LightSource)
@@ -608,7 +590,7 @@ struct Scene
               Zone == 4 ? 0xc5a2ff : Zone == 23 ? 0xe95271 : 0xff722b, Zone == 18 ? .33 : .11);
         const V Hearth = Cup + Up * (15. * Scale);
         Vista.Oval(Hearth, V(17., 16., 2.8) * Scale, LightSource.Shade(.78), 11, true);
-        WickFire(Vista, Hearth, (33. + 6. * cos(P.Y)) * Scale, 8.7 * Scale, LightSource, .034 * P.Y);
+        WickFire(Hearth, (33. + 6. * cos(P.Y)) * Scale, 8.7 * Scale, LightSource, .034 * P.Y);
         for (int S : {-1, 1})
         {
             const V A = Cup + V(-5., S * 14., 9.) * Scale;

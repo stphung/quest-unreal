@@ -254,7 +254,7 @@ void AMeadowHUD::TravelPose()
                 Meadow::Country::TrailLanding(Ground, Mist, Departed);
             Ground.Apply(GroundPart, LandscapeSurface);
             Vista.Apply(VistaPart, LandscapeSurface);
-            Mist.Apply(MistPart, Haze);
+            Mist.Apply(MistPart, Haze, WorldFire);
             Dust.Drift(LastScene.Z == 0 && (LastScene.X == 8 || LastScene.X == 24));
             Dust.Apply(Motes, LandscapeSurface);
             PolePhase.Reset();

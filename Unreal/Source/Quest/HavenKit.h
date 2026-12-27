@@ -365,7 +365,6 @@ void Tuft(Mesh &M, V P, double Size, Finish Dye, double Key);
 void Bush(Mesh &M, V P, V Size, Finish Dye, Finish Bloom, int Flowers, double Key);
 void Lantern(Mesh &M, V Hook, double Size, Finish Glass);
 void LampPost(Mesh &M, V Foot, V Arm, double Tall);
-void Blaze(Mesh &M, V P, double Size, int Tongues, double Key = 0.);
 void Shield(Mesh &M, const Side &F, double Size, Finish Dye, Finish Sign);
 void Sword(Mesh &M, V Hilt, V Point, V Flat, double Size, Finish Blade);
 void Spear(Mesh &M, V Foot, V Tip, double Thick);

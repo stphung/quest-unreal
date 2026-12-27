@@ -189,7 +189,7 @@ void Pedestal(Mesh &M, V P, double Half, double Tall, Finish Stone, double Key)
     Chunk(M, Side(P + Z * (Tall * .5)), Half, Tall * .5, Half, Stone, Key + 2., .1);
     Chunk(M, Side(P + Z * (Tall - .8)), Half * 1.22, 1.2, Half * 1.22, Stone.Shade(1.12), Key + 4.);
 }
-void Brazier(Mesh &M, V P, double Tall, double Size)
+void Brazier(Mesh &M, const Look &How, V P, double Tall, double Size)
 {
     for (int I = 0; I < 3; ++I)
     {
@@ -198,7 +198,7 @@ void Brazier(Mesh &M, V P, double Tall, double Size)
         M.Stem(P + N * (Size * 1.1), P + N * (Size * .5) + Z * Tall, .7, .6, Hue::Iron, 5);
     }
     Lathe(M, P + Z * (Tall - Size * .5), Z, {{.3 * Size, 0., Hue::Iron.Shade(.7)}, {.9 * Size, .45 * Size, Hue::Iron}, {1.15 * Size, 1. * Size, Hue::Iron.Shade(1.3)}, {1.2 * Size, 1.15 * Size, Hue::Gold}, {1. * Size, 1.15 * Size, Hue::Iron}, {0., .9 * Size, Finish(0xff6a1a, .8, 0., 1.4)}}, 12);
-    Blaze(M, P + Z * (Tall + Size * .3), Size * 1.25, 6, P.Y);
+    How.Breathes(Vent::EKind::Bowl, P + Z * (Tall + Size * .45), Size * 1.25);
 }
 void Book(Mesh &M, const Side &F, double S, Finish Cover)
 {
@@ -421,7 +421,7 @@ void Hearthstone(Mesh &M, const Side &F, const Look &How)
         const V N(cos(A), sin(A), 0.);
         Pole(M, Pit + N * 8.4 + Z * 1.6, Pit + N * .6 + Z * 9.5, 1.5, 1.2, Finish(0x4a3024, .95), 7);
     }
-    Blaze(M, Pit + Z * 3., 12.5, 11, 2.);
+    How.Breathes(Vent::EKind::Logs, Pit + Z * 1.5, 12.5);
     How.Breathes(Vent::EKind::Fire, Pit + Z * 12., 9.);
     for (int S : {-1, 1})
     {
@@ -745,7 +745,7 @@ void AlchemyLab(Mesh &M, const Side &F, const Look &How)
     const V Pot = F(22., 0., 27.);
     for (int I = 0; I < 7; ++I)
         Terra::Outcrop(M, Pot + V(cos(I * .9), sin(I * .9), 0.) * 8.6, {2.2, 2.4, 2.4}, Tint(Hue::Bluestone, I, .2), .1);
-    Blaze(M, Pot, 5., 7, 6.);
+    How.Breathes(Vent::EKind::Bowl, Pot, 5.);
     How.Breathes(Vent::EKind::Steam, Pot + Z * 17., 5.);
     How.Breathes(Vent::EKind::Smoke, Bends[4] + Z * 6., 3.4);
     Lathe(M, Pot + Z * 4., Z, {{3., 0., Hue::Iron.Shade(.6)}, {7.4, 2.2, Hue::Iron}, {8.8, 6.4, Hue::Iron.Shade(1.2)}, {7.6, 10.4, Hue::Iron}, {8.8, 11.4, Hue::Iron.Shade(1.7)}, {8.6, 12.4, Hue::Iron.Shade(1.3)}, {7.2, 12., Hue::Iron}, {6.8, 11.2, Green}, {0., 11.8, Finish(0xa8ffc8, .3, 0., 1.5)}}, 16);
@@ -810,7 +810,7 @@ void WarRoom(Mesh &M, const Side &F, const Look &How)
     for (int I = 0; I < 5; ++I)
         Lathe(M, Top(-7. + I * 3.4, Vary(I * 2.3, 4.), 2.), Z, {{1.1, 0., Finish(Pieces[I])}, {.9, .5, Finish(Pieces[I])}, {.45, 1.4, Finish(Pieces[I]).Shade(1.1)}, {.75, 2.3, Finish(Pieces[I]).Shade(1.3)}, {0., 3., Finish(Pieces[I])}}, 8);
     M.Stem(Top(8.4, 4.6, 1.8), Top(8.4, 4.6, 5.), .7, .6, Hue::Cream, 7);
-    Blaze(M, Top(8.4, 4.6, 5.), 1.2, 2, 3.);
+    How.Breathes(Vent::EKind::Wick, Top(8.4, 4.6, 5.), 1.2);
     for (int S : {-1, 1})
     {
         // Standards with shields and spears at both sides of the entrance.
@@ -823,7 +823,7 @@ void WarRoom(Mesh &M, const Side &F, const Look &How)
             Spear(M, Pile(I * 5., 0., 2.), Pile(I * -1.6, 34. + I, -.4 * I), .7);
         Shield(M, Pile.At(0., 8.4, 3.2).Lean(12.), 6.6, S > 0 ? Navy : Hue::Crimson, How.Grand ? Hue::Gold : Hue::Steel);
         if (How.Fine)
-            Brazier(M, F(S * 15.5, 0., 36.), 13., 3.4);
+            Brazier(M, How, F(S * 15.5, 0., 36.), 13., 3.4);
     }
     if (How.Grand)
     {
@@ -1567,7 +1567,7 @@ void StormForge(Mesh &M, const Side &F, const Look &How)
             const V P = FMath::Lerp(Link, Hold, A) - Z * (9. * 4. * A * (1. - A)), Q = FMath::Lerp(Link, Hold, B) - Z * (9. * 4. * B * (1. - B));
             Timber(M, P, Q, I % 2 ? South : Z, I % 2 ? 1.2 : .5, I % 2 ? .5 : 1.2, Hue::Iron.Shade(1.5), I);
         }
-        Brazier(M, F(S * 24., 0., 37.), 11., 3.6);
+        Brazier(M, How, F(S * 24., 0., 37.), 11., 3.6);
     }
     // The storm itself hangs between the tusks.
     const V Heart = Seat(0., 96., -8.);

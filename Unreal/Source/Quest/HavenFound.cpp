@@ -6,6 +6,7 @@
 #include "HavenMap.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
+#include "Preferences.h"
 #include "QuestTerrainArt.h"
 #include "Scenery.h"
 
@@ -670,7 +671,7 @@ struct Haven final : Film
         const double Hum = Ease(T, Touch, Touch + 1.2) * (1. - Burning);
         Mote(V(0., 0., 92.), 190., 0x5fcdf2, .2 * Hum * (1. + .12 * sin(T * 4.)));
         Clouds(T, Out, M);
-        M.Apply(Embers, Embers->GetMaterial(0));
+        M.Apply(Embers, Embers->GetMaterial(0), FireSkin);
     }
 
     void Flames(double T, const Shot &Out)
@@ -681,16 +682,20 @@ struct Haven final : Film
         if (On > .02)
         {
             const V Sight = (Out.Camera.Target - Out.Camera.Eye).GetSafeNormal2D(), Wide = (Up ^ Sight).GetSafeNormal();
-            // Low tongues around the bowl, behind and before the great one.
-            for (const auto &[Aside, Fore, Tall, Half] : {TTuple<double, double, double, double>{4., 26., 52., 40.}, {-26., 14., 42., 30.}, {28., 9., 38., 28.}, {0., 0., 80., 56.},
-                                                          {-15., -14., 36., 28.}, {17., -17., 42., 30.}})
+            const double Footprint = FMath::Sqrt(On);
+            const V Bed(0., 0., 74.);
+            // Let the rim and fuel occlude the feet, even in the low shot.
+            M.Puff(Bed + Sight * 9 + Up * (89. * On), Wide * (92. * Footprint), Up * (97. * On),
+                   FLinearColor::White, FMath::Min(1., On * 1.4), 3.1, Mesh::Fuel::Wood);
+            for (int S : {-1, 1})
             {
-                Finish Dye(0xffffff, 1., 0., FMath::Min(1., On * 1.4));
-                M.Puff(V(0., 0., 74. + Tall * On) + Wide * Aside + Sight * Fore, Wide * (Half * FMath::Sqrt(On)), Up * (Tall * On), Dye.Color, Dye.Glow, Aside * .37 + Fore * .11);
+                const double Height = (50. + S * 9.) * On;
+                M.Puff(Bed + Wide * (S * 31.) - Sight * 16. + Up * (.92 * Height), Wide * (33. * Footprint),
+                       Up * Height + Wide * (7. * S * On), FLinearColor::White, .82 * FMath::Min(1., On), S * 2.7);
             }
         }
         M.Apply(Fire, Fire->GetMaterial(0));
-        FireSkin->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
+        FireSkin->SetScalarParameterValue(TEXT("BreezeSeconds"), QuestPreferences::ReducedMotion() ? 0. : T);
     }
 
     // What rises with the rooms: earth at their feet, and later their smoke.
@@ -1006,11 +1011,11 @@ struct Haven final : Film
         Flames(T, Out);
         Lightning(T, Out);
         Birds(T);
-        const double Flicker = 1. + .1 * sin(T * 11.) + .07 * sin(T * 17.3) + .05 * sin(T * 29.);
+        const double Flicker = QuestPreferences::ReducedMotion() ? 1. : 1. + .07 * sin(T * 6.7) + .045 * sin(T * 11.9 + 1.3);
         // Its shadows only show by the fire, and are dear with a forest in reach.
         HearthLamp->SetCastShadows(Out.Cut == 6);
         HearthLamp->SetAttenuationRadius(700. + 800. * Warm);
-        HearthLamp->SetRelativeLocation(District + V(Warm > 0. ? 0. : -30., 0., 128. + 62. * Warm));
+        HearthLamp->SetRelativeLocation(District + V(Warm > 0. ? 0. : -30., 0., 128. + 16. * Warm));
         HearthLamp->SetLightColor(FMath::Lerp(FLinearColor(.36f, .82f, 1.f), FLinearColor(1.f, .5f, .16f), float(Warm)));
         HearthLamp->SetIntensity(3400. * Hum * (1. - Warm) * (1. + .1 * sin(T * 4.)) + 26000. * Warm * Flicker);
         // By the camera while the bowl is between it and the sun.

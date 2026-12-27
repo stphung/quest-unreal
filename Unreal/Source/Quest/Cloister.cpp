@@ -543,7 +543,8 @@ struct Gallery
         const V Tip = P + Up * H;
         M.Stem(P, Tip, 5, 4.4, Bone, 7);
         M.Stem(Tip - Up * 6, Tip, 5.1, 5.5, Bone.Shade(1.3), 7);
-        M.Stem(Tip, Tip + Up * 12 + Right, 3.5, 0, Finish(0xffb134, .87, 0, 3.2), 6);
+        M.Stem(Tip, Tip + Up * 2.5, .72, .54, Finish(0x442018), 6);
+        Air.Burn(Tip + Up * 1.6, Right * 5.7, Up * 17., Mesh::Fuel::Wick, H + P.Y * .071);
         const bool Near = P.X < 0;
         Air.Glow(Tip + Face * 4 + Up * 4, Right * (Near ? 21 : 30), Up * (Near ? 24 : 34),
                  Finish(0xff9138, 1, 0, Near ? .39 : .71));
