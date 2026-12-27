@@ -35,11 +35,23 @@ inline V BendPoint(V Root, V Joint, V Tip, double T)
 // faces open, with a continuous bark grain over the bend.
 void Limb(Mesh &M, V Root, V Joint, V Tip, double Thick, double Thin, Finish Wood);
 
+// Detail is chosen once for the closest view in a shot. Skyline is for
+// distant, front-facing ridges only. Both other forms work from any angle.
+enum class FirDetail { Skyline, Stand, Specimen };
+void FirTree(Mesh &M, V Foot, V Rise, Finish Needles, double Seed, FirDetail Detail,
+             double Spread = .255, bool Snow = false, bool Wind = true);
+
 void Conifer(Mesh &M, V P, V Rise, Finish Needles, bool Snow, FRandomStream &Seed, int Tips);
+
+// A rising trunk with a flared foot. Use BendPoint with these same
+// three anchors for grafts, so they stay seated even on a leaning tree.
+void Bole(Mesh &M, V Foot, V Elbow, V Crown, double Radius, Finish Bark, bool Close);
+void Buttress(Mesh &M, V Foot, V Chest, V End, double Radius, Finish Bark);
 
 void Broadleaf(Mesh &M, V Root, V Axis, double Width, double Fold, Finish Dye);
 
-void Canopy(Mesh &M, V P, V Size, Finish Paint, double Tilt = 0.);
+// Close crowns grow folded sprays on their lit shoulders and silhouette.
+void Canopy(Mesh &M, V P, V Size, Finish Paint, double Tilt = 0., bool Close = false);
 
 void Cloudbank(Mesh &M, V P, double Width, double H, double Key, Finish Shade, Finish Crown);
 

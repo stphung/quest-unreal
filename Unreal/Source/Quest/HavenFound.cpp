@@ -195,16 +195,17 @@ struct Haven final : Film
     void Forest(FRandomStream Pick)
     {
         const Finish Leaves(0x2f5b46, .94, 0., .12), Warm(0x67803f, .94, 0., .16);
-        // Trunks that pass between the camera and the hero, and those behind.
-        const V Close[] = {{-2790, 290, 13}, {-2330, 262, 12}, {-1890, 320, 17}, {-3330, 246, 16},
+        // The side track travels from -3060 to -2360. Hold the near
+        // trees at either end of it, with two low forks behind the hero.
+        const V Close[] = {{-2760, -530, 37}, {-2240, -414, 46}, {-1890, 320, 17}, {-3330, 246, 16},
                            {-1490, 372, 44}, {-1330, -330, 41}, {-3560, 330, 40}};
         for (const V &T : Close)
             Elder(Wood, Floor(T.X, T.Y), T.Z, 900., Leaves, Pick, true);
         for (int I = 0; I < 112; ++I)
         {
             const double X = Pick.FRandRange(-4300., -1050.), Y = -Pick.FRandRange(230., 3000.);
-            if (Clearing(X, Y) < .3)
-                Elder(Wood, Floor(X, Y), Pick.FRandRange(19., 46.), Pick.FRandRange(760., 1100.),
+            if (Clearing(X, Y) < .3 && (Y < -830. || FMath::Abs(X + 2510.) > 413.))
+                Elder(Wood, Floor(X, Y), Pick.FRandRange(19., 46.), Pick.FRandRange(645., 1090.),
                       Blend(Leaves, Warm, Pick.FRand() * .7), Pick, false);
         }
         for (int I = 0; I < 40; ++I)
@@ -221,8 +222,11 @@ struct Haven final : Film
             const double W = Pick.FRand();
             if (W < .3)
                 Terra::Outcrop(Wood, Floor(X, Y, -4.), V(1., 1.3, .7) * Pick.FRandRange(6., 30.), Finish(0x5a6058, .93, 0., .1), .7);
-            else if (W < .84 || FMath::Abs(Y) < 190.)
-                Fern(Wood, Floor(X, Y, -2.), Pick.FRandRange(26., 58.), Blend(Leaves, Warm, Pick.FRand()).Shade(1.2), I);
+            else if (W < .84 || FMath::Abs(Y) < 190. || (Y > 0. && Y < 600. && X < -1990.))
+            {
+                const double Scale = Y > 0. && Y < 600. ? .52 : 1.;
+                Fern(Wood, Floor(X, Y, -2.), Scale * Pick.FRandRange(26., 58.), Blend(Leaves, Warm, Pick.FRand()).Shade(1.2), I);
+            }
             else
             {
                 const auto First = Wood.FirstVertex();
@@ -230,7 +234,7 @@ struct Haven final : Film
                 Wood.Breeze(First, 0., 90., 4.);
             }
         }
-        // Around the clearing. Rows behind rows, higher and paler.
+        // Stands follow the folds of the hill. Leave channels of sky between them.
         for (int I = 0; I < 1500; ++I)
         {
             const double X = Pick.FRandRange(-1700., 9200.), Y = Pick.FRandRange(-6800., 6800.);
@@ -240,8 +244,10 @@ struct Haven final : Film
                 continue;
             // Only the first rows show their needles and throw a shadow.
             const bool Front = Open > .015;
-            Pine(Front ? Fringe : Backwood, Floor(X, Y, -10.), Pick.FRandRange(300., 640.) * (1. + .3 * Thin), I, .04 + .34 * Thin,
-                 Front ? 18 : 10);
+            const double Stand = sin(.0043 * X + .0029 * Y) + .64 * cos(.005 * Y - .002 * X);
+            const double Height = Pick.FRandRange(300., 640.) * (1. + .3 * Thin + .16 * Stand);
+            if (Front || Stand > -.97)
+                Pine(Front ? Fringe : Backwood, Floor(X, Y, -10.), Height, I, .04 + .34 * Thin, Front ? 18 : 10);
         }
         for (int I = 0; I < 30; ++I)
         {

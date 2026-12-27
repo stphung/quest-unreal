@@ -3,6 +3,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "RenderUtils.h"
 
 namespace
 {
@@ -64,6 +65,22 @@ void AMeadowHUD::BreakLight(float Blend)
         CanopyShadow->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
         CanopyShadow->SetVectorParameterValue(TEXT("BranchCloudWater"), Weights);
     }
+}
+
+void AMeadowHUD::SwitchSetCamera(ACameraActor *NextCamera)
+{
+    // UE 5.9 procedural sections can report IsValid() after their ray tracing
+    // geometry was evicted. Refresh live proxies at the cut. Even a direct
+    // cut between sets (Deep to flight) can bring road meshes back into range.
+    if (IsRayTracingEnabled() && PlayerOwner->GetViewTarget() != NextCamera)
+    {
+        TInlineComponentArray<UProceduralMeshComponent *> Parts(Stage);
+        for (auto *Part : Parts)
+            if (Part->IsRenderStateCreated() && Part->IsVisible() && !Part->bHiddenInGame &&
+                Part->bVisibleInRayTracing && Part->GetNumSections() > 0)
+                Part->MarkRenderStateDirty();
+    }
+    PlayerOwner->SetViewTarget(NextCamera);
 }
 
 void AMeadowHUD::FollowRoad()

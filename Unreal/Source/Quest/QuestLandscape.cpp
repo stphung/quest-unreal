@@ -77,6 +77,15 @@ struct Realm : Scene
         Finish Earth(Snow ? 0xc1d1d6 : 0x867969), Rock(Snow ? 0x688399 : 0x4f4c56);
         const bool Lake = Tundra && Sub == 3;
         Path(Lake ? Finish(0x5d9eaa, .48, .08, .19) : Earth, Rock);
+        // Carry the entire treeline on a shared sill above the gorge.
+        // Bury the bases so gaps in the row never reveal floating trees.
+        auto Sill = [](double Y) { return -62. + .069 * FMath::Abs(Y) + 14. * sin(.014 * Y); };
+        Vista.Patch(101, 3, [&](int I, int J) -> Mesh::PatchSample {
+            const double Y = (50 - I) * 22.;
+            const V P(796. + 39. * J, Y, Sill(Y) - (J == 0 ? 269. : J == 1 ? 13. : 0.));
+            return {P, (Front + Up * (.09 + .36 * J)).GetSafeNormal(),
+                    Terra::Blend(0x1e324a, Snow ? 0x90aec0 : 0x395768, .21 * J)};
+        });
         for (int S : {-1, 1})
         {
             for (int I = 0; I < 13; ++I)
@@ -84,7 +93,13 @@ struct Realm : Scene
                 V P(Pick(560., 1300.), S * Pick(338., 973.), Pick(-57., 12.));
                 double H = Pick(63., 214.) * (Tundra ? .62 : 1.);
                 if (!Tundra || Sub == 1 || Sub == 3)
+                {
+                    // Every isolated tree needs a shelf. The original
+                    // boulders cover only the first seven planting sites.
+                    const double Shelf = 31. + H * .19;
+                    Terra::Outcrop(Vista, P - Up * 83., V(Shelf, Shelf * 1.43, 104.), Rock.Shade(.73));
                     Pine(P, H, Snow);
+                }
                 if (I < 7)
                     Stone(Vista, P - Up * 47, Pick(73., 137.), Rock.Shade(Pick(.61, .92)), Pick(1., 2.1));
             }
@@ -125,28 +140,13 @@ struct Realm : Scene
             for (int I = 0; I < 135; ++I)
             {
                 double Y = S * Pick(61., 934.);
-                V B(Pick(850., 1480.), Y, -82. + .069 * FMath::Abs(Y));
+                V B(Pick(890., 1370.), Y, Sill(Y) - 29.);
                 double H = Pick(60., 139.);
-                const auto First = Vista.FirstVertex();
                 const Finish Foliage = Finish(0x345568, .91, 0., .17).Shade(Pick(.76, 1.25));
-                for (int Layer = 0; Layer < 4; ++Layer)
-                {
-                    const double T = Layer / 4.;
-                    const V Root = B + Up * (.79 * T * H);
-                    const V Point = Root + V(-.017, .047 * sin(Y), .44 - .036 * T) * H;
-                    const V Edge = Root + Front * (H * .09);
-                    const V Branch = Right * (H * (.23 - .14 * T));
-                    for (int Side : {-1, 1})
-                    {
-                        const V End = Root + Branch * (Side * (1. + .21 * cos(Layer + Y)));
-                        const V Bend = FMath::Lerp(End, Point, .36) - Branch * (.136 * Side);
-                        const V Drop = FMath::Lerp(Edge, End, .68) - Up * H * .054;
-                        const Finish Tint = Foliage.Shade(.98 + .16 * Side + .14 * T);
-                        Vista.Quad(Edge, Drop, End, Bend, Tint.Shade(.87), Front);
-                        Vista.Tri(Edge, Bend, Point, Tint, Front);
-                    }
-                }
-                Vista.Breeze(First, B.Z, H, 3.3);
+                const double Pocket = .8 + .23 * sin(.019 * Y) + .21 * sin(.011 * Y + 1.7);
+                if (Pocket > .57)
+                    Terra::FirTree(Vista, B, V(-.017, .081 * sin(Y), 1.) * H * Pocket, Foliage, Y,
+                                   Terra::FirDetail::Skyline, .33);
             }
         }
         if (Tundra)

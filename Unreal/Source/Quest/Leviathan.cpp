@@ -424,7 +424,7 @@ void AMeadowHUD::StormScene()
             for (auto &Lamp : GaleLights)
                 Lamp->SetVisibility(false);
             if (!InFlight && !ShrineMotion.Open && !AtHome && !AtForge)
-                PlayerOwner->SetViewTarget(RoadCamera);
+                SwitchSetCamera(RoadCamera);
             HuntStage = -1;
         }
         return;
@@ -496,7 +496,7 @@ void AMeadowHUD::StormScene()
         Horizon(Skyline, Fog, Chapter);
         Skyline.Apply(GaleParts[Coast], Surface);
         Fog.Apply(GaleParts[Mist], Haze);
-        PlayerOwner->SetViewTarget(GaleCamera);
+        SwitchSetCamera(GaleCamera);
     }
     const bool Miss = Chapter == 0, Hidden = Chapter == 1, Tired = Chapter >= 8, Finale = Chapter == 10;
     const bool Still = Reviewing && !AnimatedReview;

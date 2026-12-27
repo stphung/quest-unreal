@@ -917,30 +917,29 @@ void Garden(Mesh &M, const Side &F, const Look &How)
     // The old tree holds the whole garden.
     const V Root = F(4., 0., -13.);
     const Finish Bark(Meadow::Grain::Bark, 0x6d4c36);
-    Terra::Limb(M, Root - Z * 2., Root + V(3., -6., 26.), Root + V(-1., 2., 52.), 9.5, 5.4, Bark);
+    const V Foot = Root - Z * 2., Elbow = Root + V(3., -6., 26.), Crown = Root + V(-1., 2., 52.);
+    Terra::Bole(M, Foot, Elbow, Crown, 8.9, Bark, true);
     for (int I = 0; I < 7; ++I)
     {
         const double A = I * Turn / 7. + .3;
         const V N(cos(A), sin(A), 0.);
-        Terra::Limb(M, Root + N * 4. + Z * 10., Root + N * 11. + Z * 3.4, Root + N * (19. + 4. * Chance(I)) - Z * .6, 4.6, 1., Bark);
+        Terra::Buttress(M, Root, Terra::BendPoint(Foot, Elbow, Crown, .31),
+                        Root + N * (17. + 7. * Chance(I)) - Z * 1.2, 5., Bark);
     }
-    const V Crown = Root + V(-1., 2., 52.);
     const int32 Branches = M.FirstVertex();
     for (int I = 0; I < 11; ++I)
     {
-        const double A = I * 2.4, R = I ? 14. + 13. * FMath::Sqrt(I / 11.) : 0., High = 20. - R * .62 + Vary(I, 3.);
+        const double A = I * 2.4, R = I ? 11. + 18. * FMath::Sqrt(I / 11.) : 0.;
+        const double High = 23. - R * .86 + Vary(I, 7.);
         const V At = Crown + V(cos(A) * R * .92, sin(A) * R, High);
-        Terra::Limb(M, Crown - Z * (14. - I * .6), Crown + V(cos(A) * R * .5, sin(A) * R * .5, High * .1), At - Z * 4., 3.4, 1.2, Bark);
-        const Finish Green = Terra::Blend(Finish(0x3f7a3a, .94, 0., .07), Finish(0x9cba4a, .94, 0., .09), .25 + .5 * Chance(I + .5));
-        Terra::Canopy(M, At, V(12.5, 13.5, 9.6) * (1. + Vary(I + .2, .14)), Green, Vary(I, .25));
-        for (int J = 0; J < 34; ++J)
-        {
-            // Leaves break up the rounded crowns.
-            const double B = J * 2.4 + I, E = -.35 + 1.5 * (J / 34.);
-            const V N(cos(B) * cos(E), sin(B) * cos(E), sin(E));
-            const V Tip = At + N * V(12.6, 13.6, 9.8);
-            Terra::Broadleaf(M, Tip - N * 1.4, (N + Z * .1 + V(0., 0., Vary(J + I * 3., .5))) * 4.6, 1.7, Vary(J, .5), Green.Shade(.86 + .5 * Chance(J * 1.3 + I)));
-        }
+        const V Bud = Terra::BendPoint(Foot, Elbow, Crown, .53 + .027 * I);
+        const V Bend = Crown + V(cos(A) * R * .53, sin(A) * R * .53, High * .1 - 6.);
+        Terra::Limb(M, Bud, Bend, At, 3.4, 1.2, Bark);
+        const Finish Green = Terra::Blend(Finish(0x164734, .78, 0., .065), Finish(0x98b64b, .71, 0., .09),
+                                          .09 + .28 * Chance(I + .5) + .26 * High / 24.);
+        Terra::Canopy(M, At, V(12.1, 13.8, 7.4) * (1. + Vary(I + .2, .13)), Green, Vary(I, .29), true);
+        const V Lip = At + V(cos(A) * 8., sin(A) * 9., -3.);
+        Terra::Canopy(M, Lip, V(7.7, 10.3, 4.8), Green.Shade(.62), -.19 * sin(A), true);
         if (I % 2 == 0)
             for (int K = 0; K < 3; ++K)
             {

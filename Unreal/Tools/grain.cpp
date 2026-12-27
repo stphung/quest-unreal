@@ -248,13 +248,19 @@ Sample finish(Grain kind, double u, double v, double line)
     }
     case Grain::Bark:
     {
-        double bend = u+.027*cloud+.012*drift+.002*fine;
-        auto ridge = cells(bend,v,36,9);
-        double split = ease(1.-ridge.seam*4.);
-        double splinter = noise(bend,v,135,13);
-        return {1.43*ridge.value-.91*split+.24*splinter+.11*dust,
-                .37*ridge.value-.52*split+.29*splinter+.12*cloud, .11*splinter+.1*split,
-                .63*split+.28*sat(-ridge.value)};
+        // Follow the rising fibres. Long flutes fork into shorter open
+        // fissures, with a narrow warm lip on the weathered side.
+        double bend = u+.031*noise(u,v,6,2)+.012*noise(u,v,14,3)+.003*noise(u,v,27,9);
+        double fold = noise(bend,v,19,3);
+        double ribbon = noise(bend+.006*fold,v,47,6);
+        double fibre = noise(bend,v,121,12);
+        double cut = ease((-ribbon-.24+.17*drift-.19*fold)*2.6);
+        double lip = ease((noise(bend+.009,v,47,6)*-.9-.23)*2.4)*(1.-cut);
+        double nick = ease((-fibre-.52)*3.1)*ease(.5+.71*drift);
+        return {.61*fold+.30*ribbon-.46*cut+.13*lip-.19*nick+.052*fibre,
+                .19*fold+.11*ribbon-.24*cut+.13*lip-.11*nick+.055*fibre+.044*brush,
+                .044*fold+.065*cut-.035*lip, .30*cut+.13*nick+.065*sat(-fold),
+                0., .25*lip+.23*fold-.22*cut};
     }
     case Grain::Brick:
     {

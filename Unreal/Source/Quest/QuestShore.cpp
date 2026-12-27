@@ -528,10 +528,15 @@ struct Landing : Scene
             const V P(X, Y, Pick(-29.8, -28.6));
             const double Bright = Silver ? Pick(.21, Moon ? .99 : .66) : Pick(.018, Rapids ? .35 : .15);
             const double Screen = FMath::Abs(Y / Reach - .076);
-            const double KeepClear = .43 + .57 * FMath::SmoothStep(.02, .136, Screen);
+            // Group strokes along the current. Let quiet stretches carry
+            // the reflected silhouettes, especially under the fishing line.
+            const double Run = sin(.032 * X + .009 * Y) + .51 * cos(.016 * Y - .022 * X);
+            if (!Silver && Run < -.36)
+                continue;
+            const double KeepClear = .28 + .72 * FMath::SmoothStep(.02, .136, Screen);
             const Finish Tint = I % 7 ? Mix(Paint(P), Foam, Bright * KeepClear) : Mix(Paint(P), Deep, .64);
             Ground.Quad(P - Long, P + Across, P + Long, P - Across * .66 + Up * .19, Tint, Up);
-            if (Silver && I % 3 == 0)
+            if (Silver && I % 3 == 0 && Screen > .095 && Run > .12)
                 Ground.Tri(P + Long * .38, P - Across * 1.7, P - Long * 1.1, Foam.Shade(.74), Up);
         }
     }
@@ -785,18 +790,20 @@ struct Landing : Scene
         const V Crown = Base + V(0, Lean, H);
         const Finish Wood(0x413541), Shade(0x173d45), Mint(0x82a950);
         const V Fork = Base + V(.0, Lean * .32, H * .62);
-        Terra::Limb(Vista, Base - Up * 51., Fork, Crown, 51., 21., Wood);
+        const V Heel = Base - Up * 34.;
+        Terra::Bole(Vista, Heel, Fork, Crown, 46., Wood, true);
         for (int I = 0; I < 6; ++I)
         {
-            const V N(cos(I * 1.047), sin(I * 1.047), 0.);
-            Terra::Limb(Vista, Base + V(0., Lean * .04, H * .21), Base + N * 48., Base + N * 105. - Up * 27.,
-                        26., 9., Wood);
+            const double A = I * 1.047 + .17 * sin(I * 4.);
+            const V N(cos(A), sin(A), 0.);
+            Terra::Buttress(Vista, Base, Terra::BendPoint(Heel, Fork, Crown, .28),
+                            Base + N * (123. + 27. * cos(I * 4.1)) - Up * 27., 31., Wood);
         }
         for (int I = 0; I < 7; ++I)
         {
             const double Out = (I - 3) * 59.;
             const V End = Crown + V(Pick(-54, 76), Out, Pick(-33, 51) - FMath::Abs(Out) * .36);
-            V Start = Base + V(0, Lean * .35, H * .54);
+            const V Start = Terra::BendPoint(Heel, Fork, Crown, .44 + .04 * I);
             Terra::Limb(Vista, Start, End + V(7, -.34 * Out, 17), End, 23., 7., Wood);
             for (int J = 0; J < 4; ++J)
             {
@@ -848,7 +855,7 @@ struct Landing : Scene
             const Finish Ash(0x285453, .9, 0, .11);
             const double R = Pick(19, 51);
             const V Fork = FMath::Lerp(P, B, .57) + V(21., 41. * cos(I * 2.13), 0.);
-            Terra::Limb(Vista, P, Fork, B, R, 24., Ash);
+            Terra::Bole(Vista, P, Fork, B, R, Ash, false);
             const V Joint = Terra::BendPoint(P, Fork, B, .57);
             const V Neck = Terra::BendPoint(P, Fork, B, .84);
             Terra::Limb(Vista, Joint, Joint + V(21., 37., 109.), B + V(64., 171., 89.), 16., 2., Ash);

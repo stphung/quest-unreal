@@ -196,6 +196,8 @@ python3 Unreal/Tools/live_check.py DepartureMouse --checkpoint "$checkpoint" --d
 
 `python3 -B Unreal/Tools/contract.py replay` measures the targets of every recorded screen. It runs with `make check-engine`.
 
+On a machine with ray tracing, run `python3 -B Unreal/Tools/contract.py residency` to check two returns from the Deep to the same road and a direct cut from the Deep to flight. The test limits the ray-tracing geometry pool to 32 MB for that process so Unreal can evict offscreen geometry during a short visit. It checks that ray tracing ran, the limit applied and all eight stills rendered without errors. See `Unreal/Saved/Playtests/Preview-Residency.log`.
+
 To reproduce the two-copy case, use the synthetic import test from the project root. It checks name and level hints after restart, **Esc** and **Enter** on both paths, the explicit **C** choice, and the contents of each earlier save. The recorded frames use test heroes only.
 
 ```sh

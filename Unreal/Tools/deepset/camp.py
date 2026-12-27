@@ -61,10 +61,32 @@ def tree(name):
     moss = linear(0x7f9440)
 
     def shade(p, n, dye, part, edge, cavity):
+        # Carry broad bark planes around the bend. Use the nearest point
+        # on the arm as the centre of a growth ring, even under the arch.
+        for k, line in enumerate(arms):
+            on_arm = (part == 40 + k) | ((part >= 50 + 3 * k) & (part < 53 + 3 * k))
+            q = p[on_arm]
+            distance = np.full(len(q), np.inf)
+            across = np.zeros(len(q))
+            for a, b in zip(line, line[1:]):
+                axis = np.subtract(b, a)
+                t = np.clip((q - a) @ axis / (axis @ axis), 0, 1)
+                delta = q - a - np.outer(t, axis)
+                d = np.sum(delta * delta, axis=1)
+                side = np.cross(axis, (1., 0., 0.))
+                angle = np.arctan2(delta @ side / np.linalg.norm(side), -delta[:, 0])
+                across = np.where(d < distance, angle, across)
+                distance = np.minimum(d, distance)
+            grain = 6 * across + .42 * np.sin(q[:, 2] * .017 + k)
+            ridge = np.cos(grain) + .28 * np.sin(2 * grain + q[:, 1] * .021)
+            plane = .48 + .21 * ridge + .17 * n[on_arm, 2] - .23 * cavity[on_arm]
+            bark = ramp((0x251b29, 0x663932, 0xb57241), plane)
+            dye[on_arm] = mix(dye[on_arm], bark, .72)
         # Moss on whatever looks up.
         lie = smooth(.35, .8, n[:, 2]) * smooth(-.15, .35, noise.fbm(p * .018, 3, 8)) * smooth(30, 90, p[:, 2])
         return mix(dye, moss * (.75 + .5 * noise.fbm(p * .07, 2, 4))[:, None], .85 * lie)
     p = made.clay(clay, root.PAINTS, shade=shade, keep=lambda p: (p[:, 2] < 776) & (p[:, 2] > -34))
+    made.parts['wear'][0] *= .44
     a, b, _ = noise.cells(np.stack([p[:, 0] * .016, p[:, 1] * .016, p[:, 2] * .0062], 1) + .25 * noise.fbm(p * .02, 2, 3)[:, None], 12)
     vein = np.clip(1 - (b - a) / .055, 0, 1) ** 1.2 * smooth(.12, .42, noise.fbm(p * .006, 2, 44) + .05) * (np.hypot(p[:, 0] - cx, p[:, 1] - cy) < 235)
     made.parts['ember'] = [(.75 * vein).astype(np.float32)]
@@ -552,15 +574,8 @@ def far(name):
     layer(1440, -2500, 2500, 260, 12, -160, peaks(3, .00105, 330, 210), slope(0x4a4076, 0x9a7096, .55), .34)
     layer(1360, -2400, 2400, 260, 12, -160, peaks(8, .0016, 210, 130), slope(0x33336a, 0x6a5688, .45), .26)
     layer(1270, -2300, 2300, 200, 9, -160, lambda y: 118 + 60 * np.sin(y * .0021 + 2) + 30 * fbm(y, .006, 3, 6), slope(0x26325a, 0x465a72, .25), .20)
-    # Firs along the last hill, and the lights of a village that the company left this morning.
-    for k in range(120):
-        y = -1900 + k * 32 + rng.uniform(-12, 12)
-        z = 96 + 60 * np.sin(y * .0021 + 2) + 30 * float(fbm(np.array([y]), .006, 3, 6)[0])
-        h = rng.uniform(34, 74)
-        for j in range(3):
-            w, b = h * (.30 - .07 * j), z + h * .26 * j
-            made.join([(0, 1, 2)], np.zeros((0, 4), int), point=np.array([(1262, y - w, b), (1262, y + w, b), (1262, y, b + h * .52)]), normal=(-1, 0, 0),
-                      dye=np.array([linear(0x1c2848), linear(0x1c2848), linear(0x3a4a66)]), rough=1., spec=0., wear=0., glow=.18)
+    # Both lines of trees grow just behind these banks in Descent.cpp.
+    # The village occupies a gap between two stands.
     for y, z in ((-560, 84), (-538, 92), (-520, 80), (-498, 88), (-586, 76), (-470, 82)):
         for w, h, c, g, x in ((13, 16, 0x1c2040, .2, 1258), (3.2, 4, 0xffc060, 2.4, 1255)):
             made.join([(0, 1, 2), (0, 2, 3)], np.zeros((0, 4), int), point=np.array([(x, y - w, z - h), (x, y + w, z - h), (x, y + w * .8, z + h * .4), (x, y - w * .8, z + h * .4)]), normal=(-1, 0, 0), dye=linear(c), rough=1., spec=0.,
@@ -584,13 +599,6 @@ def far(name):
     # The near shore, with its own trees.
     shore = lambda y: 4 + 26 * fbm(y, .0036, 3, 51) + 14 * np.cos(np.asarray(y) * .0029 + .6)
     layer(1120, -2200, 2200, 260, 5, -170, shore, slope(0x141c30, 0x2c3c4c, .06), .10)
-    for y, h in ((-905, 150), (-868, 118), (-830, 168), (-300, 96), (-262, 128), (212, 112), (742, 134), (786, 176), (828, 122), (990, 150), (-1100, 140)):
-        z = float(shore(np.array([float(y)]))[0]) - 6
-        for j in range(5):
-            w, b = h * (.25 - .042 * j) * rng.uniform(.9, 1.1), z + h * (.10 + .165 * j)
-            made.join([(0, 1, 2), (0, 2, 3)], np.zeros((0, 4), int), point=np.array([(1112 - j, y - w, b - h * .03), (1112 - j, y, b + h * .02), (1112 - j, y + w, b - h * .03), (1112 - j, y, b + h * .30)])[[0, 1, 2, 3]], normal=(-1, 0, 0),
-                      dye=np.array([linear(0x141f34), linear(0x101a2c), linear(0x223248), linear(0x2c4256)]), rough=1., spec=0., wear=0., glow=.12)
-        made.join([(0, 1, 2), (0, 2, 3)], np.zeros((0, 4), int), point=np.array([(1114, y - 3, z - 8), (1114, y + 3, z - 8), (1114, y + 2, z + h * .3), (1114, y - 2, z + h * .3)]), normal=(-1, 0, 0), dye=linear(0x241c2c), rough=1., spec=0., wear=0., glow=.1)
     return made
 
 

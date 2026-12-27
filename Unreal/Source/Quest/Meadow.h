@@ -298,6 +298,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CanopyShadow;
     bool bProjectedSun = false;
     void BreakLight(float Blend);
+    void SwitchSetCamera(ACameraActor *NextCamera);
     void FollowRoad();
     UPROPERTY() TObjectPtr<class UProceduralMeshComponent> Motes;
     UProceduralMeshComponent *MakePart(bool Shadow = true);

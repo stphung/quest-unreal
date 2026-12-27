@@ -11,7 +11,7 @@
 namespace Hearth
 {
 const V District(0, -45300, 0);
-const Finish Trunk(0x633223), Brass(0xe39134, .51, .49), Shale(0x41465a), Slate(0x62788c), Iron(0x222436, .66, .36), Stone(0x928b82);
+const Finish Brass(0xe39134, .51, .49), Shale(0x41465a), Slate(0x62788c), Iron(0x222436, .66, .36), Stone(0x928b82);
 V Land(Trials::P Pin)
 {
     return V((450 - Pin.Y) / sin(FMath::DegreesToRadians(Angle)), Pin.X - 800, 0);
@@ -22,26 +22,8 @@ void Pine(Mesh &M, V O, double S, int Seed)
 {
     const double Lean = .084 * sin(3.81 * Seed);
     const V Axis = Z + East * Lean;
-    M.Stem(O - Z * 5., O + Axis * (S * .69), S * .061, S * .023, Trunk, 7);
-    for (int J = 0; J < 4; ++J)
-    {
-        const double Base = .12 + .178 * J;
-        const double Radius = S * (.357 - J * .052);
-        const V Tip = O + Axis * (S * (Base + .453));
-        const Finish Foliage = Terra::Blend(0x143633, 0x528359, .16 * J + .11 * cos(1.23 * Seed));
-        M.Patch(17, 4, [&](int I, int K) -> Mesh::PatchSample {
-            if (K == 3)
-                return {Tip, Z, Foliage.Shade(1.24)};
-            const double A = (I % 16) * Trials::Tau / 16. + J * .71 + Seed * 1.33;
-            const V N(cos(A), sin(A), 0.);
-            const double Reach = 1. + .086 * sin(3. * A + Seed) + (I % 2 ? -.114 : .069);
-            const double Bow = .039 * sin(5. * A - Seed) - (I % 2 ? 0. : .046);
-            const V P = O + Axis * (S * (Base + K * .104 + Bow * (1. - K * .33)));
-            const double R = Radius * (K == 0 ? Reach : K == 1 ? .74 : .44);
-            const double T = .79 + .17 * K + .093 * cos(7.6 * A);
-            return {P + N * R, (N + Z * (.27 + K * .39)).GetSafeNormal(), Foliage.Shade(T)};
-        });
-    }
+    const Finish Dye = Terra::Blend(0x143633, 0x528359, .44 + .16 * cos(1.23 * Seed));
+    Terra::FirTree(M, O, Axis * S, Dye, Seed, Terra::FirDetail::Stand, .347, false, false);
 }
 
 // Stone flags are beveled along the direction of each path. The chipped
@@ -257,7 +239,7 @@ void AMeadowHUD::HavenScene()
         if (AtHome)
         {
             if (!InFlight && !ShrineMotion.Open && !AtDeep)
-                PlayerOwner->SetViewTarget(RoadCamera);
+                SwitchSetCamera(RoadCamera);
             for (auto &Part : HomeParts)
                 Part->SetVisibility(false);
             HomeSmoke->SetVisibility(false);
@@ -319,7 +301,7 @@ void AMeadowHUD::HavenScene()
         HomeSmoke->SetVisibility(true);
         HomeSparks->SetVisibility(true);
         HomeLight->SetVisibility(true);
-        PlayerOwner->SetViewTarget(HomeCamera);
+        SwitchSetCamera(HomeCamera);
     }
     Mesh Fumes(false), Fires(false);
     const bool Calm = QuestPreferences::ReducedMotion();

@@ -295,7 +295,7 @@ void AMeadowHUD::RaiseFilm()
     bProjectedSun = false;
     Sky->SetWorldLocation(Cinema::District + V(0., 0., 420.));
     FilmRecapture = 3;
-    PlayerOwner->SetViewTarget(FilmCamera);
+    SwitchSetCamera(FilmCamera);
 }
 
 void AMeadowHUD::StartFilmSound()
@@ -403,7 +403,7 @@ void AMeadowHUD::StrikeFilm()
         Sky->SetIntensity(House.SkyPower);
         Sky->SetWorldLocation(House.SkyPlace);
         Sky->RecaptureSky();
-        PlayerOwner->SetViewTarget(RoadCamera);
+        SwitchSetCamera(RoadCamera);
         PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
         FilmReveal = Clock;
     }
