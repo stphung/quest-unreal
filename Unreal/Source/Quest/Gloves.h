@@ -33,7 +33,8 @@ class Handwear
 
     // Held is how far the hand has closed around a shaft of this radius. A
     // film says the rest.
-    void Pose(double Radius, double Held, const Cinema::Fingers &Film);
+    // Uncurl opens the fingers independently of the shaft seat during release.
+    void Pose(double Radius, double Held, const Cinema::Fingers &Film, double Uncurl = 0.);
 
     // Where the wrist is, from the place of the hand.
     V Wrist() const;
@@ -52,7 +53,7 @@ class Handwear
     Hand::Vec At;                 // The place of the hand, from its wrist.
     double Slant = 0., Shut = 0.; // How the shaft crosses the palm, and how much it is one.
     Hand::Vec Arm{0, 1, 0};
-    double AskedRadius = -1., AskedHeld = -1.;
+    double AskedRadius = -1., AskedHeld = -1., AskedUncurl = 0.;
     Cinema::Fingers Asked;
     TArray<V> Points, Normals;
     TArray<FProcMeshTangent> Tangents;

@@ -29,8 +29,10 @@ from .physique.hands import ASPEN, ROWAN, Hand, slab
 ARM = {NEAR: ('SwordArm', 'Forearm', 'Grip'), FAR: ('GuardArm', 'GuardForearm', 'GuardGrip')}
 LEG = {NEAR: ('RearThigh', 'RearCalf', 'RearFoot'), FAR: ('LeadThigh', 'LeadCalf', 'LeadFoot')}
 TWIST = {NEAR: 'ForearmTwistR', FAR: 'ForearmTwistL'}
+BICEP = {NEAR: 'ArmTwistR', FAR: 'ArmTwistL'}
+ROLL = .12, .92  # Where down an upper arm its skin begins to roll about the bone, and where all of it has.
 # How far the thumbs are turned from the bend of the elbow at ease, and how much of any further
-# turn the elbow takes. Pronate in Tailor.cpp turns by the same numbers.
+# turn the elbow takes. Flesh in Anatomy.h turns by the same numbers.
 EASE = {NEAR: -50., FAR: 10.}
 SHARE = .35
 OPEN = 72.  # How far the elbow of a bare arm is bent while its skin is made.
@@ -158,6 +160,10 @@ class Guard(Stance):
         self.palm = palm
         # Turn the hero into the guard first. Every bone rotates about its own joint.
         self.turn, self.at, self.to = {}, {k: swap(np.array(v, float)) for k, v in joints.items()}, {}
+        for side, bones in ARM.items():
+            # The lower half of an upper arm has a bone of its own, which here is where the whole one is.
+            self.turn[BICEP[side]] = spin(guard[bones[0]])
+            self.to[BICEP[side]] = self.at[bones[0]] + self.turn[BICEP[side]] @ (self.at[BICEP[side]] - self.at[bones[0]])
         for bones in (*ARM.values(), *LEG.values()):
             self.to[bones[0]] = self.at[bones[0]]
             for i, bone in enumerate(bones):
@@ -204,7 +210,7 @@ class Guard(Stance):
         the grip: out of the back of the hand, along the fingers and to the thumb."""
         fore, grip = ARM[s][1:]
         heel = np.array(heel, float) * (s, 1, 1)
-        # A strike turns the grip further than any wrist bends. PlaceArm in Meadow.cpp lets a fist
+        # A strike turns the grip further than any wrist bends. ArmHarness.cpp lets a fist
         # slide around the handle until its wrist is on the side of the elbow, and so does this. It
         # turns the end of the forearm about that wrist, so this bone lies in it.
         bar = self.turn[grip][:, 2]
@@ -492,7 +498,9 @@ class Body:
             (upper, fore, _), (thigh, calf, foot) = ARM[side], LEG[side]
             w = bind.get('Bicep' + tag, none)
             pull = .30 * ramp(lo, hi, z) * ramp(outer + 6, inner, np.abs(x))
-            put('ClavicleR' if side == NEAR else 'ClavicleL', w * pull), put(upper, w * (1 - pull))
+            roll = ramp(*ROLL, (p - s.to[upper]) @ (s.to[fore] - s.to[upper]) / np.sum((s.to[fore] - s.to[upper]) ** 2))
+            put('ClavicleR' if side == NEAR else 'ClavicleL', w * pull)
+            put(upper, w * (1 - pull) * (1 - roll)), put(BICEP[side], w * (1 - pull) * roll)
             w = bind.get('Elbow' + tag, none) + bind.get('Hand' + tag, none)
             t = np.clip((v - s.fore[side].a) @ s.fore[side].z / s.fore[side].long, 0, 1)
             twist = ramp(.15, .85, t)
@@ -514,7 +522,7 @@ class Body:
             key = bone.replace('Toe', 'Foot')
             turn = s.turn.get(key, np.eye(3))
             at, to = (s.at[key], s.to[key]) if key in s.turn else (np.zeros(3), np.zeros(3))
-            if side and bone == ARM[side][0]:
+            if side and bone in (ARM[side][0], BICEP[side]):
                 fore = ARM[side][1]
                 turn, at, to = s.swing[side] @ turn, s.at[fore], s.to[fore]
             A += w[:, None, None] * turn
@@ -606,7 +614,7 @@ class Body:
         names, table = np.array(self.names), self.table
         lid = np.zeros(len(v), bool)
         for side in SIDE:
-            held = table[:, np.isin(self.bones, (*ARM[side], TWIST[side]))].sum(-1)
+            held = table[:, np.isin(self.bones, (*ARM[side], TWIST[side], BICEP[side]))].sum(-1)
             lid |= (names == 'shirt') & (held > .06) & (self.s.upper[side](v)[:, 2] > 6)
         ways = np.array([(a, b) for f in self.faces if names[f[0]] == 'shirt' for a, b in zip(f, f[1:] + f[:1])])
         ways = np.unique(np.sort(ways, -1), axis=0)
@@ -666,7 +674,7 @@ class Body:
         p[cloth] = mean(self.guard, wide) + (v[cloth] - mean(v, wide)) * keep
         chest = np.eye(len(self.bones))[self.bones.index('Chest')]
         for side, most in zip(SIDE, root):
-            arm = np.isin(self.bones, (*ARM[side], TWIST[side]))
+            arm = np.isin(self.bones, (*ARM[side], TWIST[side], BICEP[side]))
             held = table[cloth][:, arm].sum(-1, keepdims=True)
             stays = np.where(held > .98, chest, table[cloth] * ~arm / np.maximum(.02, 1 - held))
             follows = table[cloth] * arm / np.maximum(.02, held)
@@ -679,8 +687,13 @@ class Body:
         for side, tag in SIDE.items():
             limb = self.s.upper[side]
             hem = (names == 'sleeve' + tag) & (limb(v)[:, 2] > limb.long - 5)
-            if table[hem][:, np.isin(self.bones, (*ARM[side], TWIST[side]))].sum(-1).min() < .9:
+            if table[hem][:, np.isin(self.bones, (*ARM[side], TWIST[side], BICEP[side]))].sum(-1).min() < .9:
                 raise ValueError(f"{self.name} would lift an arm out of its sleeve ({tag})")
+            # A cuff cut off by the armhole can pass the whole-arm test above:
+            # the forearm alone carries it, leaving the upper arm bare on a raise.
+            upper = np.isin(self.bones, (ARM[side][0], BICEP[side]))
+            if table[hem][:, upper].sum(-1).mean() < .5:
+                raise ValueError(f"{self.name} would leave its sleeve on the forearm ({tag})")
         self.guard, self.table = self.seat(p, names), table
         # The cloth should run back down the shin just below the kneecap. Scaling a
         # bent leg radially leaves a bulge there, especially on the leading knee.

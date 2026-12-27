@@ -1,0 +1,263 @@
+#include "ArmStudy.h"
+#include "ElbowStudy.h"
+#include "Meadow.h"
+#include "Physique.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "UnrealClient.h"
+
+#if !UE_BUILD_SHIPPING
+// Both arms through everything that the game and the films ask of them, on the
+// player's own figure and gear. Tools/check_arms.py films it from close by, and
+// measures how the armor stays on the body.
+namespace Meadow::ArmStudy
+{
+namespace
+{
+// A hand about its own shoulder, in centimeters on Rowan. X is away from the
+// body, Y ahead and Z up. Along is where the fingers point and Thumb the way
+// that the thumb does.
+struct Hold
+{
+    FVector At, Along, Thumb;
+};
+const Hold Hang{{9, 9, -84}, {-.06, .3, -1}, {-.15, 1, .3}}, Ahead{{4, 86, 2}, {0, 1, 0}, {0, .1, 1}},
+    Above{{12, 10, 88}, {-.05, .1, 1}, {-.25, -1, 0}}, Aside{{86, 8, 4}, {1, .05, 0}, {0, .35, 1}},
+    Brow{{-12, 38, 34}, {-.72, -.05, .62}, {.2, -.9, .35}}, Across{{-46, 36, -10}, {-1, .12, .1}, {.1, .2, 1}},
+    Ready{{-13, 45, -52}, {-.15, 1, .1}, {0, -.2, 1}}, Wound{{8, -6, 42}, {-.2, .1, 1}, {.25, -1, -.35}},
+    Through{{-52, 42, -48}, {-.7, .65, -.5}, {-.55, .1, .8}}, Behind{{14, -40, -72}, {0, -.45, -1}, {-.1, 1, -.35}};
+
+struct Beat
+{
+    double At;
+    const Hold &Right, &Left;
+    double Armed = 0.;
+};
+const Beat Exercise[] = {
+    {0., Hang, Hang},           {.4, Hang, Hang},          {1.2, Ahead, Ahead},       {2., Above, Above},
+    {2.3, Above, Above},        {3.1, Aside, Aside},       {3.9, Hang, Hang},         {4.7, Brow, Hang},
+    {5., Brow, Hang},           {5.8, Hang, Brow},         {6.1, Hang, Brow},         {6.8, Across, Hang},
+    {7.6, Hang, Across},        {8.4, Ready, Ready, 1.},   {8.7, Ready, Ready, 1.},   {9.3, Wound, Wound, 1.},
+    {9.6, Through, Through, 1.}, {9.8, Through, Through, 1.}, {10.4, Ready, Ready, 1.}, {11., Behind, Behind},
+    {11.5, Hang, Hang}};
+
+// The hand swings about the shoulder. It never cuts through the chest.
+FVector Swing(const FVector &A, const FVector &B, double T)
+{
+    const FQuat Turn = FQuat::FindBetweenVectors(A, B);
+    return FQuat::Slerp(FQuat::Identity, Turn, T).RotateVector(A.GetSafeNormal()) * FMath::Lerp(A.Size(), B.Size(), T);
+}
+FQuat Palm(const Hold &At, double Side)
+{
+    const FVector Mirror(Side, 1., 1.);
+    return FRotationMatrix::MakeFromYZ(At.Along * Mirror, At.Thumb * Mirror).ToQuat();
+}
+} // namespace
+
+Reaching At(double Seconds, const Physique &Body)
+{
+    int I = 0;
+    while (I < int(UE_ARRAY_COUNT(Exercise)) - 2 && Seconds > Exercise[I + 1].At)
+        ++I;
+    const Beat &A = Exercise[I], &B = Exercise[I + 1];
+    const double T = FMath::SmoothStep(A.At, B.At, Seconds);
+    Reaching Out;
+    Out.Armed = FMath::Lerp(A.Armed, B.Armed, T);
+    Out.Right = Body.SwordArm + Swing(A.Right.At, B.Right.At, T) * FVector(-1, 1, 1) * Body.Reach;
+    Out.Left = Body.GuardArm + Swing(A.Left.At, B.Left.At, T) * Body.Reach;
+    Out.RightWrist = FQuat::Slerp(Palm(A.Right, -1.), Palm(B.Right, -1.), T);
+    Out.LeftWrist = FQuat::Slerp(Palm(A.Left, 1.), Palm(B.Left, 1.), T);
+    // The second hand holds the same handle, a hand's breadth further down.
+    Out.Left = FMath::Lerp(Out.Left, Out.Right - Out.RightWrist.GetUpVector() * Meadow::GreatswordSpacing, Out.Armed);
+    Out.LeftWrist = FQuat::Slerp(Out.LeftWrist, Out.RightWrist, Out.Armed);
+    return Out;
+}
+} // namespace Meadow::ArmStudy
+
+namespace
+{
+constexpr auto World = EBoneSpaces::WorldSpace;
+
+// The worst of one measure over the whole exercise, and when it was.
+struct Worst
+{
+    double Value = 0.;
+    int Frame = 0;
+    void Take(double Now, int At)
+    {
+        if (!(Now <= Value))
+        {
+            Value = Now;
+            Frame = At;
+        }
+    }
+};
+
+// One arm and what is strapped to it, measured on the vertices that are drawn
+// and the bones that carry the skin. Nothing here knows how they were placed.
+struct Watched
+{
+    FString Name;
+    TArray<const UProceduralMeshComponent *> Parts; // The shoulder plate comes first.
+    FName Upper, UpperTwist, Lower, Twist, Palm;
+    double Fold;                                    // From the skin above the elbow to its bend, as it was made.
+    FVector Hinge = FVector::ZeroVector;            // The axis of the elbow in the rest pose.
+    TArray<TArray<int32>> Marks;
+    TArray<FVector> Last, First;
+    TArray<int32> Crown, Hem;                       // The top and the bottom of the plate.
+    FVector LastHand, LastElbow, FirstCrown, FirstMiddle;
+    double FirstInside = 0.;
+    TMap<FString, Worst> Found;
+};
+TArray<Watched> Arms;
+
+FVector Middle(const TArray<FVector> &Points, const TArray<int32> &Chosen)
+{
+    FVector Sum = FVector::ZeroVector;
+    for (int32 I : Chosen)
+        Sum += Points[I];
+    return Sum / FMath::Max(1, Chosen.Num());
+}
+double Degrees(const FVector &A, const FVector &B)
+{
+    return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(A.GetSafeNormal() | B.GetSafeNormal(), -1., 1.)));
+}
+} // namespace
+
+// Every picture of the exercise from where the shot asks, or only the numbers.
+void AMeadowHUD::StudyArms(const FString &Shot, int Frame)
+{
+    using namespace Meadow;
+    LedHands = ArmStudy::At(FMath::Max(0, Frame) / double(ArmStudy::Rate), Hero());
+    Clock = 5.f;
+    SpawnTime = 4;
+    HitTime = HurtTime = 100;
+    Pose();
+    Sword->SetVisibility(LedHands->Armed > .5);
+    for (USceneComponent *Part : {static_cast<USceneComponent *>(BeastRig), static_cast<USceneComponent *>(EnemyShade),
+                                  static_cast<USceneComponent *>(Sparks), static_cast<USceneComponent *>(Sheen)})
+        Part->SetVisibility(false);
+    // Show the far sleeve in profile. Keep the rear view clear of the tree.
+    const FVector Sides[] = {{-.30, 1, .05}, {1, .12, .05}, {-.38, -1, .16}, {-.42, .30, 1}};
+    int32 View = 1;
+    Run.Frame->TryGetNumberField(TEXT("armView"), View);
+    const FVector Way = Sides[FMath::Clamp(View, 0, 3)];
+    const FVector Aim = HeroRig->GetComponentLocation() + FVector(0, 6, Hero().Skull.Z - 28.);
+    const FVector Eye = Aim + Way.GetSafeNormal() * 430.;
+    RoadCamera->SetActorLocationAndRotation(Eye, (Aim - Eye).Rotation());
+    auto *Lens = RoadCamera->GetCameraComponent();
+    Lens->SetFieldOfView(42.f);
+    Lens->PostProcessSettings.bOverride_DepthOfFieldFstop = true;
+    Lens->PostProcessSettings.DepthOfFieldFstop = 32.f;
+    Lens->PostProcessSettings.DepthOfFieldFocalDistance = 430.f;
+    HiddenUI = true;
+}
+
+void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
+{
+    using namespace Meadow;
+    const auto &Limbs = Hero();
+    const double Size = FMath::Abs(Limbs.SwordArm.X) / 29.;
+    const FTransform Chest = Body->GetComponentTransform();
+    if (Frame == 0)
+    {
+        Arms.Reset();
+        Arms.Add({TEXT("right"), {Shoulder, Arm, Vambrace, RightGlove}, TEXT("SwordArm"), TEXT("ArmTwistR"), TEXT("Forearm"), TEXT("ForearmTwistR"), TEXT("Grip"), 29.});
+        Arms.Add({TEXT("left"), {GuardShoulder, OffHand, LeftGlove}, TEXT("GuardArm"), TEXT("ArmTwistL"), TEXT("GuardForearm"), TEXT("ForearmTwistL"), TEXT("GuardGrip"), 53.5});
+    }
+    const auto Bone = [&](FName Name) { return HeroRig->GetBoneTransformByName(Name, World); };
+    // How far a bone has turned since the rest pose, in the scene.
+    const auto &Skeleton = HeroRig->GetSkinnedAsset()->GetRefSkeleton();
+    const auto Turned = [&](FName Name) {
+        FTransform Rest = FTransform::Identity;
+        for (int32 I = Skeleton.FindBoneIndex(Name); I != INDEX_NONE; I = Skeleton.GetParentIndex(I))
+            Rest = Rest * Skeleton.GetRefBonePose()[I];
+        return Bone(Name).GetRotation() * (HeroRig->GetComponentQuat() * Rest.GetRotation()).Inverse();
+    };
+    for (Watched &A : Arms)
+    {
+        TArray<FVector> Now;
+        for (int32 P = 0; P < A.Parts.Num(); ++P)
+        {
+            // Bare hands have no gloves, bracers or fists.
+            const auto *Section = const_cast<UProceduralMeshComponent *>(A.Parts[P])->GetProcMeshSection(0);
+            const TArray<FProcMeshVertex> None;
+            const auto &Points = Section ? Section->ProcVertexBuffer : None;
+            if (Frame == 0)
+            {
+                auto &Marks = A.Marks.AddDefaulted_GetRef();
+                for (int32 K = 0, Count = Points.IsEmpty() ? 0 : P ? 160 : 500; K < Count; ++K)
+                    Marks.Add(int32(int64(Points.Num() - 1) * K / (Count - 1)));
+            }
+            for (int32 K : A.Marks[P])
+                Now.Add(Chest.InverseTransformPosition(A.Parts[P]->GetComponentTransform().TransformPosition(Points[K].Position)));
+        }
+        const FVector Joint = Chest.InverseTransformPosition(Bone(A.Upper).GetLocation());
+        const FVector Elbow = Chest.InverseTransformPosition(Bone(A.Lower).GetLocation());
+        const FVector Hand = Chest.InverseTransformPosition(Bone(A.Palm).GetLocation());
+        const int32 Plate = A.Marks[0].Num();
+        TArray<int32> All;
+        for (int32 I = 0; I < Plate; ++I)
+            All.Add(I);
+        // Points of the plate inside the ribs, the neck or the head.
+        const FVector HeadAt = Chest.InverseTransformPosition(Headgear->GetComponentTransform().TransformPosition(FVector(0, 14, 218)));
+        const auto Inside = [&](const FVector &P) {
+            const bool Ribs = P.Z > 125. && P.Z < 186. && FMath::Square(P.X / (25. * Size)) + FMath::Square((P.Y - 3.) / (22. * Size)) < 1.;
+            return Ribs || (P - HeadAt).Size() < 15. * FMath::Max(Size, .8);
+        };
+        double Within = 0.;
+        for (int32 I = 0; I < Plate; ++I)
+            Within += Inside(Now[I]) ? 1. / Plate : 0.;
+        if (Frame == 0)
+        {
+            TArray<int32> Order = All;
+            Order.Sort([&](int32 L, int32 R) { return Now[L].Z < Now[R].Z; });
+            A.Hem = TArray<int32>(Order.GetData(), Plate / 6);
+            A.Crown = TArray<int32>(Order.GetData() + Plate - Plate / 6, Plate / 6);
+            A.First = A.Last = Now;
+            A.LastHand = Hand;
+            A.LastElbow = Elbow;
+            A.FirstCrown = Middle(Now, A.Crown) - Joint;
+            A.FirstMiddle = Middle(Now, All) - Joint;
+            A.FirstInside = Within;
+            // The elbow in the pose that the skin was made in.
+            const auto Rest = [&](FName Name) {
+                FTransform T = FTransform::Identity;
+                for (int32 I = Skeleton.FindBoneIndex(Name); I != INDEX_NONE; I = Skeleton.GetParentIndex(I))
+                    T = T * Skeleton.GetRefBonePose()[I];
+                return HeroRig->GetComponentQuat().RotateVector(T.GetLocation());
+            };
+            const FVector S = Rest(A.Upper), E = Rest(A.Lower), G = Rest(A.Palm);
+            A.Hinge = ((E - S) ^ (G - E)).GetSafeNormal();
+        }
+        double Jump = 0.;
+        for (int32 I = 0; I < Now.Num(); ++I)
+            Jump = FMath::Max(Jump, (Now[I] - A.Last[I]).Size());
+        const double Moved = FMath::Max((Hand - A.LastHand).Size(), (Elbow - A.LastElbow).Size());
+        A.Found.FindOrAdd(TEXT("snap")).Take(Jump - 1.6 * Moved, Frame);
+        A.Found.FindOrAdd(TEXT("flip")).Take(Plate ? Degrees(Middle(Now, A.Crown) - Joint, A.FirstCrown) : 0., Frame);
+        A.Found.FindOrAdd(TEXT("strap")).Take(Plate ? Degrees(Middle(Now, A.Hem) - Joint, Elbow - Joint) : 0., Frame);
+        A.Found.FindOrAdd(TEXT("loose")).Take(Plate ? FMath::Abs((Middle(Now, All) - Joint).Size() - A.FirstMiddle.Size()) / Size : 0., Frame);
+        A.Found.FindOrAdd(TEXT("sunk")).Take(100. * (Within - A.FirstInside), Frame);
+        const FVector Side(FMath::Clamp(Elbow.X, -1., 1.) * 26. * Size, 0, 0);
+        const double Ribs = Elbow.Z < 178. ? 1. - FMath::Sqrt(FMath::Square(Elbow.X / Side.X) + FMath::Square((Elbow.Y - 3.) / (20. * Size))) : 0.;
+        A.Found.FindOrAdd(TEXT("ribs")).Take(26. * Size * Ribs, Frame);
+        // Compare the skin's hinge, corrected for the sculpted guard, with the posed elbow.
+        const FName Above = HeroRig->GetBoneIndex(A.UpperTwist) != INDEX_NONE ? A.UpperTwist : A.Upper;
+        const auto Vector = [](const FVector &V) { return Anatomy::Vec{V.X, V.Y, V.Z}; };
+        const auto At = [&](FName Name) { return Vector(Bone(Name).GetLocation()); };
+        const auto Skin = Vector(Turned(Above).RotateVector(A.Hinge));
+        const double Error = HeroRig->GetBoneIndex(A.Twist) == INDEX_NONE ? 180. : ArmStudy::Wrung(A, At, Skin);
+        A.Found.FindOrAdd(TEXT("wrung")).Take(Error, Frame);
+        A.Last = Now;
+        A.LastHand = Hand;
+        A.LastElbow = Elbow;
+        if (Frame == ArmStudy::Frames - 1)
+            for (const auto &[Measure, Bad] : A.Found)
+                UE_LOG(LogTemp, Display, TEXT("Quest arms %s %s %s %.2f %d"), *Shot, *A.Name, *Measure, Bad.Value, Bad.Frame);
+    }
+}
+#endif

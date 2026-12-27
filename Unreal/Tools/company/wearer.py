@@ -100,7 +100,7 @@ class Reposed:
             r0, r1 = frame(g - b, a - b), frame(W - B, A - B)
             long = float(np.linalg.norm(W - B) / np.linalg.norm(g - b))
             set_(fore, b, B, r1, (arms, arms, long), r0)
-            move[twist] = move[fore]
+            move[twist], move['ArmTwist' + key] = move[fore], move[upper]
             set_(hand, g, W, r1, (arms,) * 3, r0)
         for side, key in ((-1, 'Rear'), (1, 'Lead')):
             a, b, g = J[key + 'Thigh'], J[key + 'Calf'], J[key + 'Foot']

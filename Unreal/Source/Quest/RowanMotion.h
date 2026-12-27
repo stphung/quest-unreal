@@ -49,6 +49,52 @@ struct Phrase
     bool Played = false;
     Guard Finish() const;
 };
+// The next enemy can appear on the contact frame. Finish the old strike at
+// its original height, and enter the next one from the guard it left behind.
+struct GreatswordAim
+{
+    Phrase Last;
+    double Height = 0.;
+    double Opening = 0.;
+    double Prepared = 0.;
+    double PrepareAt = -1.;
+    struct Offset
+    {
+        FVector Hilt = FVector::ZeroVector;
+        double Blade = 0., Yaw = 0.;
+    };
+    Offset Residual, Entry;
+
+    static bool Fits(double Z) { return Z >= 102.5 && Z < 106.5; }
+    bool Middle() const { return Fits(Height); }
+
+    void Follow(const Phrase &Action, double GuardZ, double Time)
+    {
+        if (!Action.Played)
+        {
+            *this = {};
+            return;
+        }
+        // Sequence never repeats the same move back to back.
+        if (!Last.Played || Last.Move != Action.Move || Last.From != Action.From || Last.Blocked != Action.Blocked)
+        {
+            Opening = Last.Played && Last.Finish() == Action.From ? Prepared : double(Fits(GuardZ));
+            Entry = Action.From == Guard::Close && Fits(GuardZ) ? Residual : Offset{};
+            Residual = {};
+            Height = GuardZ;
+            Last = Action;
+            Prepared = double(Middle());
+            PrepareAt = -1.;
+        }
+        // A killing blow may already show the new opponent as its point
+        // withdraws. Prepare the close guard before the next quick attack.
+        if (!Middle() && PrepareAt < 0. && Fits(GuardZ))
+            PrepareAt = FMath::Max(.53, Time);
+        if (PrepareAt >= 0.)
+            Prepared = FMath::SmoothStep(PrepareAt, PrepareAt + .307, Time);
+    }
+};
+
 struct Sequence
 {
     // Local to this view. No combat state or random draws are shared.
@@ -63,7 +109,8 @@ struct Weapon
     bool Blunt() const { return Heavy && !Great && !Axe; }
     bool TwoHands() const { return Great || Spear; }
 };
-Key Strike(double Time, const Weapon &Kit, const Phrase &Action);
+Key Strike(double Time, const Weapon &Kit, const Phrase &Action, bool MidCut = false);
+Key MidCross(double Phase);
 // Lower the weapon between encounters. Reverse the blend from its actual
 // value if a new foe appears before the recover pose has settled.
 struct Watch

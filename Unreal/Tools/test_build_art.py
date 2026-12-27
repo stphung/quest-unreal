@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -490,12 +491,36 @@ class SourceTests(unittest.TestCase):
                     self.assertAlmostEqual(sum(values) / len(values), 127.5, delta=2.)
 
     def test_a_forearm_turns_in_the_game_as_it_was_sculpted(self):
-        # road.py makes the skin for a wrist that Tailor.cpp turns. Apart, they wring it.
+        # road.py makes the skin for a wrist that Anatomy.h turns. Apart, they wring it.
         body = (art.TOOLS / "company/road.py").read_text(encoding="utf-8")
-        game = (art.ROOT / "Source/Quest/Tailor.cpp").read_text(encoding="utf-8")
+        game = (art.ROOT / "Source/Quest/Anatomy.h").read_text(encoding="utf-8")
         ease = re.search(r"^EASE = \{NEAR: (\S+), FAR: (\S+)\}\nSHARE = (\S+)$", body, re.M)
-        turn = re.search(r"Ease = Right \? (\S+) : (\S+), Share = (\S+);", game)
-        self.assertEqual([float(n) for n in ease.groups()], [float(n) for n in turn.groups()])
+        turn = re.search(r"Rests = \(Left \? (\S+) : (\S+)\) \* Pi / 180\., Share = (\S+);", game)
+        self.assertEqual([float(n) for n in ease.groups()], [float(turn[n]) for n in (2, 1, 3)])
+
+    def test_arm_study_uses_the_sculpted_guards(self):
+        study = (art.TOOLS / "anatomy_study.cpp").read_text(encoding="utf-8")
+        casts = re.findall(r"Cast\{\{(.+?)\}\}", study)
+        for index, hero in enumerate(("aspen", "rowan")):
+            body = (art.TOOLS / f"{hero}.py").read_text(encoding="utf-8")
+            for side, bones in enumerate((("SwordArm", "Forearm", "Grip"), ("GuardArm", "GuardForearm", "GuardGrip"))):
+                expected = [float(n) for name in bones for n in re.search(rf"\b{name}=\(([^)]+)\)", body)[1].split(",")]
+                actual = [float(n) for n in re.findall(r"-?[\d.]+", casts[2 * index + side])]
+                self.assertEqual(expected, actual, (hero, bones))
+
+    def test_both_arms_of_a_hero_are_equally_long(self):
+        # An elbow that sits too far ahead leaves one forearm stubby, and that hand short of the chest.
+        point = r"\((-?[\d.]+), ?(-?[\d.]+), ?(-?[\d.]+)\)"
+        rowan = (art.TOOLS / "rowan.py").read_text(encoding="utf-8")
+        aspen = (art.TOOLS / "aspen.py").read_text(encoding="utf-8")
+        joints = lambda text: [tuple(map(float, p)) for p in re.findall(point, text)]
+        bone = lambda name: joints(re.search(rf"^ +\('{name}',(.*)$", rowan, re.M)[1])[:2]
+        arms = re.search(r"^ARMS = \{True: (.*)\n +False: (.*)\}$", aspen, re.M)
+        heroes = {"rowan": [bone(upper) + bone(lower)[1:] for upper, lower in (("SwordArm", "Forearm"), ("GuardArm", "GuardForearm"))],
+                  "aspen": [joints(arms[1]), joints(arms[2])]}
+        for hero, (sword, guard) in heroes.items():
+            for part in (0, 1):
+                self.assertAlmostEqual(math.dist(*sword[part:part + 2]), math.dist(*guard[part:part + 2]), delta=1.5, msg=hero)
 
     def test_only_scenery_arrives_without_a_skeleton(self):
         # A monster without one is invisible in the game. The Deep Siren only sounds like scenery.

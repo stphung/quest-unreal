@@ -11,6 +11,8 @@
 #include "HavenMap.h"
 #include "RowanMotion.h"
 #include "Gait.h"
+#include "ArmStudy.h"
+#include "ArmHarness.h"
 #include "Bestiary.h"
 #include "Challenges.h"
 #include "Chamber.h"
@@ -411,6 +413,8 @@ class AMeadowHUD : public AHUD
     Rowan::StrikePoint BladeTrace, MonsterTrace;
     Rowan::Sequence FootworkSequence;
     Rowan::Phrase Gesture;
+    Rowan::GreatswordAim GreatAim;
+    TOptional<Meadow::Reaching> LedHands; // Hands that a study leads. Nothing in the game does.
     bool Poised = false; // A hero shown at rest, with the weight on one leg.
     Rowan::Watch Attention;
     FString Sequence;
@@ -421,6 +425,7 @@ class AMeadowHUD : public AHUD
     TArray<QuestCombat::Reel> Reels;
     Trials::View InterruptedPier;
     bool KeepHandle = false;
+    bool KeptPail = false; // This return began at the lift. Neither hand took the rod.
     TArray<QuestCombat::Catch> Landings;
     double PoleReady = 0., LandingRate = 1.;
     bool SwiftAngler = false;
@@ -442,6 +447,8 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sword;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Scarf;
     Meadow::Cloak Cape;
+    Meadow::ArmHarness SwordSide, GuardSide; // Both arms, and the armor strapped to them.
+    Meadow::ArmHarness::Hands Palms; // Where the wrists are. Sculpted hands set it as their fingers move.
     void DrapeCloak(const Cloth::Sling &Strap = Cloth::Sling());
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> HeroRig;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> BeastRig;
@@ -535,6 +542,8 @@ class AMeadowHUD : public AHUD
     void ReviewControls();
     void TraceJourney(int Frame);
     void TraceStrike(const FString &Name, int Frame);
+    void StudyArms(const FString &Shot, int Frame);
+    void TraceArms(const FString &Shot, int Frame);
     FString ProbeMode;
     double ProbeTime = 0, ProbeMax = 0, ProbeBegin = 0, ProbeLast = 0;
     int ProbeStep = 0, ProbeCount = 0, ProbeCursor = 0, ProbeAttempts = 0, ProbeFrames = 0;

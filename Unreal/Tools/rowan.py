@@ -607,11 +607,13 @@ def skeleton():
         ('Jaw',(15,0,209),(29,0,201),'Head'),
         ('ClavicleR',(8,-5,174),(-3,-29,178),'Chest'),
         ('SwordArm',(-3,-29,178),(-3,-29,132),'ClavicleR'),
+        ('ArmTwistR',(-3,-29,155),(-3,-29,132),'SwordArm'),
         ('Forearm',(-3,-29,132),(45,-29,132),'SwordArm'),
         ('ForearmTwistR',(21,-29,132),(45,-29,132),'Forearm'),
         ('Grip',(45,-29,132),(58,-29,145),'Forearm'),
         ('ClavicleL',(10,5,174),(10,25,175),'Chest'),
         ('GuardArm',(10,25,175),(25.3,24.8,131.6),'ClavicleL'),
+        ('ArmTwistL',(17.7,24.9,153.3),(25.3,24.8,131.6),'GuardArm'),
         ('GuardForearm',(25.3,24.8,131.6),(58,14,165),'GuardArm'),
         ('ForearmTwistL',(41.7,19.4,148.3),(58,14,165),'GuardForearm'),
         ('GuardGrip',(58,14,165),(69,14,173),'GuardForearm')]

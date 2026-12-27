@@ -561,13 +561,15 @@ Handwear::Handwear(const Outfit &Gear, bool Right) : Right(Right)
     Pose(0., 0., {});
 }
 
-void Handwear::Pose(double Radius, double Held, const Cinema::Fingers &Film)
+void Handwear::Pose(double Radius, double Held, const Cinema::Fingers &Film, double Uncurl)
 {
     Held = FMath::Clamp(Held, 0., 1.);
-    if (FMath::Abs(Radius - AskedRadius) < .02 && FMath::Abs(Held - AskedHeld) < .002 && !FMemory::Memcmp(&Film, &Asked, sizeof Film))
+    if (FMath::Abs(Radius - AskedRadius) < .02 && FMath::Abs(Held - AskedHeld) < .002 &&
+        Uncurl == AskedUncurl && !FMemory::Memcmp(&Film, &Asked, sizeof Film))
         return;
     AskedRadius = Radius;
     AskedHeld = Held;
+    AskedUncurl = Uncurl;
     Asked = Film;
     Stale = true;
     // Something that a film puts in an empty hand is as thin as a lever.
@@ -581,8 +583,29 @@ void Handwear::Pose(double Radius, double Held, const Cinema::Fingers &Film)
                     : Hand::Blend(Base, {{Film.Open, Hand::Open()}, {Film.Spread, Hand::Spread()}, {Film.Point, Hand::Pointing()}, {Film.Pinch, Hand::Pinch()},
                                          {Film.Cradle, Hand::Cradle()}, {Film.Fist, Hand::Fist()}, {Film.Grip, Bar.Of},
                                          {Film.Relax, Hand::Relaxed()}, {Film.Reach, Hand::Reaching()}});
-    if (Shut < .999)
+    if (Uncurl > 0.)
+    {
+        // The thumb must straighten on its own side of the shaft. Moving
+        // directly to its relaxed direction takes its tip through the wood.
+        Hand::Pose Loose = Hand::Open();
+        const auto Aside = Hand::Turn::About({0, 1, 0}, Rad(18.)) * Hand::Turn::About({0, 0, 1}, Rad(12.));
+        Loose.Reach = Aside * Bar.Of.Reach;
+        Loose.Face = Aside * Bar.Of.Face;
+        const auto ThumbFirst = Hand::Mix(Now, Loose, Smooth(0., .55, Uncurl));
+        Now = Hand::Mix(Now, Loose, Uncurl);
+        Now.Reach = ThumbFirst.Reach;
+        Now.Face = ThumbFirst.Face;
+    }
+    if (Uncurl > 0.)
         Now = Hand::Fit(Shape->F, Now);
+    // Fit keeps the thumb clear as the fingers pass. Ease out that
+    // correction as the fingers settle onto the shaft, so the last
+    // fraction of closure cannot drop it all at once.
+    else if (Shut < 1.)
+    {
+        const Hand::Pose Clear = Hand::Fit(Shape->F, Now);
+        Now = Shut <= .8 ? Clear : Hand::Mix(Clear, Now, Smooth(.8, 1., Shut));
+    }
     At = Hand::Mix(Empty.Bar.At, Bar.Bar.At, Shut);
     Slant = atan2(Bar.Bar.Axis.Y, Bar.Bar.Axis.Z) * Shut;
 }

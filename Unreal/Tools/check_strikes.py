@@ -97,21 +97,43 @@ class Pose:
     side: tuple
     guard_grip: tuple
     grip: tuple
+    missed: float
+    guide_missed: float
 
 
-def record(move, port, reuse, figure):
+def contacts(move, fits):
+    """Report surface intersections separately from the projections along the blade."""
+    expected = {(key + suffix, f) for key, parts in WARDROBE.items() if parts and parts[0] == "Greatsword"
+                for suffix in HEIGHTS for f in range(10, 47)}
+    assert set(fits) == expected, (move, "missing or extra grip measurements", len(fits), len(expected))
+    for row in fits.values():
+        assert len(row) == 11 and row[0] == 1 and all(math.isfinite(x) for x in row), ("incomplete grip", row)
+    gloves, pommel = (min(row[i] for row in fits.values()) for i in (1, 2))
+    print(f"{move} in {len(fits)} frames. Minimum axial gaps in cm, gloves {gloves:.2f}, rear glove to pommel {pommel:.2f}")
+    labels = ("between gloves", "rear glove to pommel", "rear cuff to pommel", "front cuff to pommel",
+              "front glove to rear cuff", "rear glove to front cuff", "front glove off cuff", "rear glove off cuff")
+    for i, label in enumerate(labels, 3):
+        # Each hand should join its own cuff. Other pairs should stay clear.
+        found = [key for key, row in fits.items() if bool(row[i]) != (i >= 9)]
+        if found:
+            print(f"  {label} in {len(found)} frames, first at {found[0][0]} frame {found[0][1]}")
+
+
+def record(move, port, reuse, figure, contact=False):
     path = LOGS / f"{STROKES[move]}-{figure}.log"
     if not reuse:
         cmd = [EDITOR, ROOT / "Quest.uproject", "-game", "-nullrhi", "-unattended",
                "-NoSplash", "-NoSound", "-NoP4", "-stdout", "-FullStdOutLogOutput",
                "-QuestReview", "-QuestStudy", "-QuestForms", f"-QuestTake=ArmoryAudit_{figure}",
                "-QuestStrikeAudit", f"-QuestStroke={move}", f"-ModelContextProtocolPort={port}", "-ExecCmds=t.MaxFPS 0"]
+        if contact:
+            cmd.append("-QuestGripContact")
         with path.open("w") as stream:
             env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
             subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
                            check=True, timeout=200)
-    rows, gaps, joints, edges = {}, {}, {}, {}
-    tips, grips, hands = {}, {}, {}
+    rows, gaps, joints, edges, hands, short, fits = {}, {}, {}, {}, {}, {}, {}
+    tips, grips = {}, {}
     for line in path.read_text(errors="replace").splitlines():
         if "Quest handle " in line:
             label, main, second = line.split("Quest handle ")[-1].split()
@@ -125,6 +147,11 @@ def record(move, port, reuse, figure):
             assert all(math.isfinite(v) for v in (spacing, between, pommel)), line
             assert spacing >= 18 and between > 0 and pommel > 0, (path, "check the two gloves and pommel", line)
             hands[label[3:], int(index)] = (spacing, between, pommel)
+        if contact and "Quest grip fit " in line:
+            label, index, *data = line.split("Quest grip fit ")[-1].split()
+            key = label[3:], int(index)
+            assert key not in fits, line
+            fits[key] = tuple(map(float, data))
         if "Quest mace gap " in line:
             label, index, pixels = line.split("Quest mace gap ")[-1].split()
             gaps.setdefault(label[3:], {})[int(index)] = float(pixels)
@@ -138,6 +165,11 @@ def record(move, port, reuse, figure):
             values = tuple(map(float, data))
             assert len(values) == 7 and all(math.isfinite(v) for v in values), line
             joints[label, int(index)] = values
+        if "Quest missed " in line:
+            label, index, *data = line.split("Quest missed ")[-1].split()
+            values = tuple(map(float, data))
+            assert len(values) == 2 and all(math.isfinite(v) for v in values), line
+            short[label, int(index)] = values
         if TAG not in line:
             continue
         label, index, *values = line.split(TAG)[-1].split()
@@ -149,8 +181,8 @@ def record(move, port, reuse, figure):
         edge = edges.pop((label, int(index)))
         samples.append(Pose(int(index), *n[:11], tuple(n[11:14]), tuple(n[14:17]), *map(int, n[17:]),
                             support[0], support[1:4], support[4:7],
-                            edge[:3], edge[3:6], edge[6:9], edge[9:12]))
-    assert not joints and not edges, ("missing gesture", path, len(joints), len(edges))
+                            edge[:3], edge[3:6], edge[6:9], edge[9:12], *short.pop((label, int(index)))))
+    assert not joints and not edges and not short, ("missing gesture", path, len(joints), len(edges), len(short))
     expected = {key + suffix for key in WARDROBE for suffix in HEIGHTS}
     assert set(rows) == expected, (path, rows.keys())
     spears = {name + suffix for name, parts in WARDROBE.items() if parts and parts[0] == "Spear"
@@ -170,7 +202,17 @@ def record(move, port, reuse, figure):
     assert set(hands) == expected_hands, (path, "missing greatsword samples")
     print(f"{STROKES[move]} minimum spacing, glove gap and pommel gap (cm)",
           *(f"{min(values):.2f}" for values in zip(*hands.values())))
+    if contact:
+        contacts(STROKES[move], fits)
     return rows, gaps
+
+
+def spacing(p):
+    """Project the distance between the fitted grips onto the blade axis."""
+    x, y, z = p.bevel
+    a, b, c = p.side
+    axis = (y*c - z*b, z*a - x*c, x*b - y*a)
+    return sum(d * (g - h) for d, g, h in zip(axis, p.grip, p.guard_grip)) / math.hypot(*axis)
 
 
 def angle_error(poses, frame, single_edge):
@@ -226,8 +268,15 @@ def check(takes, verbose):
                              step=span([p.step for p in swing]), wrist=max(p.wrist for p in swing),
                              support=max(p.support for p in swing), clearance=min(p.tip[2] for p in swing) + 3,
                              metal=min(p.metal for p in swing) + 3, heel=contact.heel + 3,
-                             drift=drift, pivot=pivot)
+                             drift=drift, pivot=pivot, missed=max(p.missed for p in planted),
+                             guide_missed=max(p.guide_missed for p in swing))
                 stats["reach"] = math.dist(contact.shoulder, contact.grip)
+                if label == "Greatsword":
+                    separation = [spacing(p) for p in swing]
+                    stats.update(min_spacing=min(separation), max_spacing=max(separation))
+                    # The axes and bone locations in the log are rounded to four places.
+                    if min(separation) < 17.99 or max(separation) > 21.01:
+                        problems.append((name, move, "rear hand outside winding", min(separation), max(separation)))
                 # A mace has radial flanges and a thrust presents the point.
                 # The axe hooks even in the fourth slot. The spear sweeps once.
                 cutting = (label == "Axe" or label == "Spear" and move == "Crosscut" or
@@ -252,6 +301,9 @@ def check(takes, verbose):
                         or not 0 <= stats["metal"] < 1000 or abs(stats["heel"]) > 1.5 or
                         max(drift, pivot) > 1.):
                     problems.append((name, move, "lost physical contact", stats))
+                # The weapon is drawn wherever the hand got to, so the marks above can't show this.
+                if stats["missed"] > 1. or stats["guide_missed"] > 1.5:
+                    problems.append((name, move, "hand short of its place", stats["missed"], stats["guide_missed"]))
                 if any(p.glint for p in poses if p.time > .6):
                     problems.append((name, move, "lingering trail"))
 
@@ -281,9 +333,10 @@ if __name__ == "__main__":
     parser.add_argument("--logs", action="store_true", help="inspect previous captures")
     parser.add_argument("--port", type=int, default=host.free_port())
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--contact", action="store_true", help="report triangle intersections on greatsword grips")
     parser.add_argument("--figure", choices=("male", "female"), default="male", help="which hero to fit")
     args = parser.parse_args()
     if not args.logs:
         LOGS.mkdir(parents=True, exist_ok=True)
         prepare(args.figure)
-    check({name: record(i, args.port, args.logs, args.figure) for i, name in enumerate(STROKES)}, args.verbose)
+    check({name: record(i, args.port, args.logs, args.figure, args.contact) for i, name in enumerate(STROKES)}, args.verbose)

@@ -97,7 +97,7 @@ Phrase Sequence::Next(bool Blocked, bool TwoHands, bool Short, double GuardZ, do
 
 namespace
 {
-Key MainArc(double Time, const Weapon &Kit, bool Rising)
+template<bool MidCut> Key MainArc(double Time, const Weapon &Kit, bool Rising)
 {
     const bool Great = Kit.Great, Heavy = Kit.Heavy, Spear = Kit.Spear, Short = Kit.Short, Axe = Kit.Axe;
     // The shorter blade rises from the scabbard side. Its descending path
@@ -209,7 +209,7 @@ Key MainArc(double Time, const Weapon &Kit, bool Rising)
         {.19, {-24, 77, 228}, -39, 21, -8, 28, -12, -4, {21, 57, 158}},
         {.243, {-18, 83, 236}, -61, 18, -6, 22, -7, -2, {26, 52, 151}},
         {.304, {-20, 94, 211}, 3, 9, 1, 7, 1, -2, {33, 38, 143}},
-        {Contact, {-17, 91, 148}, 104, -6, 12, -19, 11, -10, {34, -5, 119}},
+        {Contact, {-17, 91, 148}, MidCut ? 75.4 : 104., MidCut ? 0. : -6., 12, -19, 11, -10, {34, -5, 119}},
         {.458, {-25, 74, 123}, 127, -14, 10, -21, 13, -10, {36, -8, 121}},
         {.56, {-39, 63, 121}, 128, -21, 8, -18, 10, -8, {32, 2, 120}},
         {.742, {-45, 45, 124}, 95, -8, 3, 1, 4, -4, {24, 40, 136}},
@@ -494,7 +494,36 @@ Key Blend(const Key &A, const Key &B, double U)
 }
 } // namespace
 
-Key Strike(double Time, const Weapon &Kit, const Phrase &Action)
+// Additive controls after body scaling. Free.Y/Z carry the two shoulder
+// offsets, since the second hand is constrained to the winding throughout.
+Key MidCross(double Phase)
+{
+    static const Key Deltas[] = {
+        {0.17, {0.858,3.005,-21.136}, -44.424, -56.082, 0,0,0,0, {0,0,0}},
+        {0.2, {-4.42,5.17,-36.744}, -43.872, -54.72, 0,0,0,0, {0,0,0}},
+        {0.245, {-2.425,7.51,-50.225}, -47.05, -54.1, 0,0,0,0, {0,0,0}},
+        {0.267, {-2.519,3.49,-40.023}, -55.715, -48.44, 0,0,0,0, {0,0,0}},
+        {0.28, {-0.67,1.63,-38.48}, -57.08, -44.8, 0,0,0,0, {0,0,0}},
+        {0.31, {4.845,0.87,-42.47}, -46.56, -31.6, 0,0,0,0, {0,0,0}},
+        {0.322, {7.454,0.598,-43.272}, -44.559, -25, 0,0,0,0, {0,0,0}},
+        {0.34, {13,1,-40}, -40, -21, 0,0,0,0, {0,0,0}},
+        {0.38, {17.8,2,-47}, -23.1, 8.8, 0,0,0,0, {0,0,0}},
+        {0.42, {5.075,-0.45,-50}, -26, 17, 0,0,0,0, {0,0.27,0.21}},
+        {0.449, {-19.4,-4,-49.3}, -29.3, 27.7, 0,0,0,0, {0,4.2,1.48}},
+        {0.48, {-22.629,-5.25,-34.95}, -48.25, 36.5, 0,0,0,0, {0,0.27,0.09}},
+        {0.51, {-34.254,-0.636,-32.842}, -52.069, 38.525, 0,0,0,0, {0,3.13,2.36}},
+        {0.56, {-34.1,8.85,-28.125}, -52, 40, 0,0,0,0, {0,4.63,3.71}},
+        {0.6, {-23.746,4.304,-19.259}, -47.41, 31.447, 0,0,0,0, {0,3.04,2.54}},
+        {0.625, {-16.1,4.032,-12.623}, -49, 15.3, 0,0,0,0, {0,2.65,3.27}},
+        {0.705, {-13.05,9.8,-1.968}, -27.5, 3.3, 0,0,0,0, {0,0,0}},
+        {0.8, {0,0,-0.825}, -10.375, 1.5, 0,0,0,0, {0,0,0}},
+        {0.87, {0,0,0}, -3.25, 0, 0,0,0,0, {0,0,0}},
+        {1.016, {0,0,0}, 0, 0, 0,0,0,0, {0,0,0}},
+    };
+    return Phase >= 1.016 ? Deltas[sizeof(Deltas) / sizeof(*Deltas) - 1] : Sample(Deltas, Phase);
+}
+
+Key Strike(double Time, const Weapon &Kit, const Phrase &Action, bool MidCut)
 {
     // A blade caught on a shield checks and rebounds while the planted
     // body continues to absorb the load. The incoming swing is unchanged.
@@ -507,7 +536,7 @@ Key Strike(double Time, const Weapon &Kit, const Phrase &Action)
     {
     case Stroke::Cross: K = Crosscut(T, Kit); break;
     case Stroke::Drive: K = Direct(T, Kit); break;
-    default: K = MainArc(Phase, Kit, Action.Move == Stroke::Rise); break;
+    default: K = MidCut ? MainArc<true>(Phase, Kit, false) : MainArc<false>(Phase, Kit, Action.Move == Stroke::Rise); break;
     }
     // Stretch each preparation away from the ribs. The arm on the far
     // side reaches forward before the cut, then pulls back past the belt.
