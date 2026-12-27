@@ -316,30 +316,9 @@ void Torch(Mesh &M, Mesh &Haze, V B, double Height)
     M.Stem(Top + Up * 11, Top + Up * 16, 24., 23., Rim, 16);
     M.Oval(Top + Up * 16, V(19, 20, 6), Finish(0xf36520, .78, 0., .77), 12, true);
 
-    // Taper the flame around a bent spine. Copper tongues, the pale core
-    // and black iron fingers stay separate even with bloom turned down.
-    auto Tongue = [&](V Root, double W, double H, double Phase, Finish Core, Finish Tip) {
-        M.Patch(10, 10, [&](int I, int J) -> Mesh::PatchSample {
-            const double A = I * 2. * UE_DOUBLE_PI / 9., T = J / 9.;
-            const double Curl = T * T * H * Lean + .62 * W * sin(T * 6. + Phase) * T;
-            const V Center = Root + V(.26 * W * sin(T * 8.), Curl, H * T);
-            const double TongueWidth = .69 + .66 * sin(T * 5.) + .16 * sin(A * 3. + Phase);
-            const double Radius = W * (1. - T) * FMath::Max(.11, TongueWidth);
-            const V N(cos(A), sin(A), .33);
-            const V Ring = V(N.X, N.Y, 0.) * Radius;
-            return {Center + Ring, N.GetSafeNormal(), Terra::Blend(Core, Tip, T)};
-        });
-    };
     const double Gain = NearTorch ? 1. : .61;
-    const Finish Fire(0xff872a, .89, 0., 1.41 * Gain), Orange(0xf64415, .88, 0., .76 * Gain);
-    const Finish White(0xffedab, .94, 0., 2.09 * Gain);
-    for (int I : {-1, 1})
-    {
-        V A = Top + V(1., I * 11., 15.);
-        Tongue(A, 8.3 * Size, (42. + I * 6.) * Size, I * 1.31, Fire, Orange);
-    }
-    Tongue(Top + Up * 15., 15.3 * Size, 61. * Size, .18, White, Orange);
-    Tongue(Top + V(-9., -3., 15.), 7.8 * Size, 38. * Size, 1.87, White, Fire);
+    Haze.Burn(Top + Up * 17., Right * (33. * Size), (Up + Right * Lean) * (85. * Size),
+              Mesh::Fuel::Torch, B.Y * .013 + B.X * .041, NearTorch ? 1. : .86);
     for (int I : {-1, 1})
     {
         V A = Top + V(-11., I * 14., 4.);
@@ -347,9 +326,9 @@ void Torch(Mesh &M, Mesh &Haze, V B, double Height)
         M.Stem(A + V(-3., I * 7., 17.), A + V(-3., I * 5., 28.), 3., .21, Rim, 7);
     }
     Haze.Glow(Top + Up * 39. + Front * 24., Right * (100. * Size), Up * (152. * Size),
-              Finish(0xff6b1e, 1., 0., .29 * Gain));
+              Finish(0xff6b1e, 1., 0., .15 * Gain));
     Haze.Glow(Top + Up * 30. + Front * 17., Right * (46. * Size), Up * (55. * Size),
-              Finish(0xffb645, 1., 0., .41 * Gain));
+              Finish(0xffb645, 1., 0., .22 * Gain));
 }
 
 void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, bool Underworld)

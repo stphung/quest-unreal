@@ -143,9 +143,9 @@ struct FDeepStage
     using FHand = Descent::FHand;
     using FHall = Descent::FHall;
     TArray<FHall> Halls;
-    UProceduralMeshComponent *Rope, *Air, *Marks;
+    UProceduralMeshComponent *Rope, *Air, *Smoke, *Marks;
     Carved::FProp Deck, Gate, Way; // The hoist, the ring at the bottom, and what lies behind it.
-    TArray<Carved::FProp> Camp, Flames, Gems, Lamps, Pale, Wakes, Vigils, Crates, Planks, Mallets, Seal, Flues, Roots;
+    TArray<Carved::FProp> Camp, Gems, Lamps, Pale, Wakes, Vigils, Crates, Planks, Mallets, Seal, Flues, Roots;
     TArray<UPointLightComponent *> Lights;
     UDirectionalLightComponent *Face, *Rim; // For people only.
     UDirectionalLightComponent *Beyond;     // For the rooms behind a hall.
@@ -669,8 +669,9 @@ void AMeadowHUD::DeepScene()
             Hall.Core.Make(Stage, DeepParts);
         }
         S.Rope = Part();
-        for (auto **Slot : {&S.Air, &S.Marks})
+        for (auto **Slot : {&S.Air, &S.Smoke, &S.Marks})
             *Slot = Part(false);
+        S.Smoke->SetMaterial(0, UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke")), this));
         S.Deck.Make(Stage, DeepParts, TEXT("DeepDeck"));
         S.Gate.Make(Stage, DeepParts);
         S.Way.Make(Stage, DeepParts, nullptr, true);
@@ -685,9 +686,6 @@ void AMeadowHUD::DeepScene()
             for (int I = 0; I < Count; ++I)
                 Row2.AddDefaulted_GetRef().Make(Stage, DeepParts, Name);
         };
-        Several(S.Flames, 3, TEXT("DeepFlame"));
-        for (auto &Flame : S.Flames)
-            Flame.Body->SetCastShadow(false);
         Several(S.Lamps, 15, TEXT("DeepLamp"));
         Several(S.Pale, 14, TEXT("DeepLamp"));
         Several(S.Wakes, 5, TEXT("DeepWake"));
@@ -771,6 +769,7 @@ void AMeadowHUD::DeepScene()
     auto &S = *DeepStage;
     ++S.Turn;
     const bool Still = Reviewing && !AnimatedReview, Calm = QuestPreferences::ReducedMotion();
+    const double Draft = (Still || Calm) ? 0. : Clock;
     const bool Opening = !AtDeep;
     if (Opening)
     {
@@ -1438,6 +1437,7 @@ void AMeadowHUD::DeepScene()
         auto Edge = [&](double Side) { return Post.Z - Shaft.Z + Reach * tan(FMath::DegreesToRadians(Eye.Pitch + Side)); };
         return Ground < Edge(Half) && Ground + Clear > Edge(-Half);
     };
+    Mesh Air(false);
     for (auto &Hall : S.Halls)
     {
         const bool Seen = InView(Hall);
@@ -1478,7 +1478,7 @@ void AMeadowHUD::DeepScene()
             Hall.Veil = FMath::Max(0, Hall.Veil - 1);
             const auto Here2 = Row(Hall.Layer);
             Carved::FMood Mood;
-            Mood.Clock = Still ? 0 : Clock;
+            Mood.Clock = Draft;
             Mood.Known = !Here2 ? .3 : Hot ? .6 + .4 * Here2->GetNumberField(TEXT("familiarity")) / 100 : .4;
             Mood.Core = (.12 + .88 * Core) * Beating;
             Mood.Heat = Hot ? 2.3 : .85;
@@ -1497,6 +1497,12 @@ void AMeadowHUD::DeepScene()
                 Mood.Wash = S.Wash;
             }
             Hall.Set.Light(Mood);
+            // Only the Shallows hang iron baskets under their flame sockets.
+            if (Hall.Layer >= 1 && Hall.Layer <= 3)
+                for (const auto &Lamp : Hall.Set.Sources())
+                    if (Lamp.Role == 'F')
+                        Air.Burn(Lamp.At + V(8, 0, Floor(Hall.Layer) - 12), East * 31, Up * 80,
+                                 Mesh::Fuel::Torch, Lamp.At.Y * .13 + Hall.Layer);
         }
         const auto Data = Hall.Dug ? Row(Hall.Layer) : View();
         if (Data)
@@ -1601,7 +1607,7 @@ void AMeadowHUD::DeepScene()
             Part.Body->SetWorldLocation(Shaft);
     }
     TArray<TPair<FString, V>> Hanging;
-    for (auto *Row2 : {&S.Gems, &S.Lamps, &S.Pale, &S.Flames, &S.Wakes, &S.Vigils})
+    for (auto *Row2 : {&S.Gems, &S.Lamps, &S.Pale, &S.Wakes, &S.Vigils})
         for (auto &One : *Row2)
             One.Body->SetVisibility(false);
     const bool Asleep = (Scene.Kind == EScene::Core && T < 8.4) || (Scene.Kind == EScene::Origin && T < Beats::Top(true) - .2);
@@ -1658,7 +1664,9 @@ void AMeadowHUD::DeepScene()
             const double Swing = Calm || Still ? 0 : 3.4 * sin(Clock * 1.3 + I * 1.1);
             const FRotator Lean(0, 0, Swing);
             S.Lamps[I].Put(Shaft + Hook - Lean.RotateVector(Up * 27), Lean);
-            S.Lamps[I].Glow(State.IsEmpty() ? .01 : 1.5, Tint(State == TEXT("Ready") ? 0xffa040 : State == TEXT("Deployed") ? 0x38d8c4 : 0xe03a2c));
+            // Keep the state hue and the dark, unassigned lamps distinct.
+            const double Wick = 1.5 + .065 * sin(Draft * 5.3 + I * 1.7) + .04 * sin(Draft * 8.9 + I);
+            S.Lamps[I].Glow(State.IsEmpty() ? .01 : Wick, Tint(State == TEXT("Ready") ? 0xffa040 : State == TEXT("Deployed") ? 0x38d8c4 : 0xe03a2c));
         }
         // Between them hang the lamps of those who were lost. They burn pale, and for good.
         const auto &Lost = S.Sight.Lost;
@@ -1684,14 +1692,6 @@ void AMeadowHUD::DeepScene()
                 S.Vigils[Watch].Put(Shaft + Vigil(Watch));
                 ++Watch;
             }
-        // Three tongues of fire, each with a will of its own.
-        const double Strength = Setback ? .62 : Evening ? 1.2 : 1 + .25 * (Scene.Kind == EScene::Rank ? Pulse(T, .8, 1.6, 5., 6.2) : 0);
-        for (int I = 0; I < S.Flames.Num(); ++I)
-        {
-            const double Q = Still ? 1.3 * I : Clock, Lick = 1 + .13 * sin(Q * (9.7 + 2.3 * I) + I * 2) + .09 * sin(Q * 17.3 + I * 4), Size = (I ? .78 : 1.24) * Strength;
-            const V Foot = V(-50, -372, 24) + (I ? V(I == 1 ? -13 : 9, I == 1 ? -20 : 21, -4) : V::ZeroVector);
-            S.Flames[I].Put(Shaft + Foot, FRotator(3 * sin(Q * 3.1 + I), 140 * I + 14 * sin(Q * 1.7 + I), 5 * sin(Q * 4.3 + 2 * I)), V(Size, Size, Size * Lick));
-        }
         // Whoever does not come home leaves a lamp where they would have stood.
         if (Report && Told && !Scene.Blocks())
         {
@@ -2464,6 +2464,13 @@ void AMeadowHUD::DeepScene()
         }
         else if (Pair.Value.Rig && FMath::Abs((-Pair.Value.At.Z / Step) - Level) >= 1.35)
             Pair.Value.Rig->SetVisibility(false);
+        else if (Pair.Value.Rig && Pair.Value.Rig->IsVisible() && Pair.Value.Rig->GetBoneIndex(TEXT("Spark")) != INDEX_NONE)
+        {
+            // The saboteur already carries an animated spark on the fuse.
+            // A tiny halo follows that exact joint, including during a swing.
+            const V Fuse = Bestiary::Joint(Pair.Value.Rig, TEXT("Spark")).GetLocation() - Shaft;
+            Air.Glow(Fuse, East * 9, Up * 11, Meadow::Finish(0xff802a, 1., 0., .53 + .13 * sin(Draft * 16. + Pair.Key)));
+        }
     // Whoever keeps the seal, and whatever an expedition ran into.
     V Dying = V::ZeroVector; // The heart of the guardian, in the scene that beats it.
     // Its strength goes out of it, and there is a breath of silence before the seal bursts.
@@ -2546,14 +2553,17 @@ void AMeadowHUD::DeepScene()
     // What a scene asks for is as bright in every color: 1 is the key of a hall, a man's length away.
     auto Even = [](FLinearColor Color, double Strength) { return 11.25 * Strength / FMath::Max(.06f, Color.GetLuminance()); };
     const auto Hall = Row(Near);
-    const double Lap = sin(Clock * 6.3) * .5 + sin(Clock * 9.1 + 1) * .5;
+    const double FirePulse = 1. + .065 * sin(Draft * 6.7) + .04 * sin(Draft * 11.9 + 1.3) + .025 * sin(Draft * 3.4 + 4.);
+    const double Rally = Scene.Kind == EScene::Rank ? Pulse(T, .8, 1.6, 5., 6.2) : 0.;
+    const double Struck = Waking ? Pulse(T, Beats::Top(Last) - .1, Beats::Top(Last) + .2, Beats::Top(Last) + .6, Beats::Top(Last) + 2.4) : 0.;
+    const V Coals(-50, -372, 12);
+    const double Lap = sin(Draft * 6.3) * .5 + sin(Draft * 9.1 + 1) * .5;
     if (Near == 0)
     {
         // Nobody celebrates a squad that had to turn back. A core that wakes makes the fire leap.
-        const double Mood = Setback ? .42 : 1 + .5 * (Scene.Kind == EScene::Rank ? Pulse(T, .8, 1.6, 5., 6.2) : 0);
-        const double Struck = Waking ? Pulse(T, Beats::Top(Last) - .1, Beats::Top(Last) + .2, Beats::Top(Last) + .6, Beats::Top(Last) + 2.4) : 0;
-        const double Flicker = 1 + .05 * sin(Clock * 11.9) + .04 * sin(Clock * 4.4 + 1.3) + .02 * sin(Clock * 19.5 + 4);
-        Throw(0, V(-190 + 4 * sin(Clock * 7.1), -372 + 4 * sin(Clock * 5.3), 70 + 6 * sin(Clock * 9.7)), FMath::Lerp(Tint(0xff9a4a), Tint(Hue), float(.5 * Struck)), Candela * 25 * Flicker * Mood * (1 + .6 * Struck));
+        const double Mood = Setback ? .42 : 1 + .5 * Rally;
+        Throw(0, Coals + V(-38., 4. * sin(Draft * 5.3), 53. * FirePulse), FMath::Lerp(Tint(0xff923e), Tint(Hue), float(.5 * Struck)),
+              Candela * 9.5 * FirePulse * Mood * (1 + .6 * Struck));
         Shine(1, V::ZeroVector, 0, 0);
         Shine(2, V::ZeroVector, 0, 0);
         Shine(3, V(120, 452, 210), 0xffb866, Candela * 8 * Mood);
@@ -2680,7 +2690,7 @@ void AMeadowHUD::DeepScene()
     }
 
     // ── Air: dust, embers and the light that climbs ────────────────────────
-    Mesh Air(false);
+    Mesh Smoke(false);
     {
         const V Middle(0, 0, Eye.Target.Z);
         const FLinearColor Mote = Tint(Near == 0 ? 0xffb266 : Look.Accent);
@@ -2696,12 +2706,26 @@ void AMeadowHUD::DeepScene()
         }
         if (Home)
         {
-            const V Fire2(-60, -372, 74);
-            Air.Glow(Fire2, East * 170, Up * 150, Meadow::Finish(0xff7f33, 1, 0, .10 + .01 * Lap));
-            for (int I = 0; I < 22 && !Calm; ++I)
+            const double Strength = (Setback ? .64 : Evening ? 1.13 : 1. + .18 * Rally) * (1. + .23 * Struck);
+            // Thread the wood fire between the spokes. A low flame curls
+            // in front of the logs and the tall one rises behind them.
+            const V AcrossFire = (Up ^ Aim.Vector()).GetSafeNormal();
+            Air.Burn(Coals + V(8, 1, 7), AcrossFire * 59., Up * (131. * Strength * FirePulse), Mesh::Fuel::Wood, 8.7);
+            Air.Burn(Coals + V(-9, -21, 2), AcrossFire * 24., Up * (74. * Strength) - AcrossFire * 10., Mesh::Fuel::Torch, 4.2, .84);
+            Air.Burn(Coals + V(-19, 16, 1), AcrossFire * 22., Up * (63. * Strength) + AcrossFire * 6., Mesh::Fuel::Torch, 1.2, .78);
+            Air.Glow(Coals + V(-31, 0, 26), AcrossFire * 92, Up * 71, Meadow::Finish(0xff7022, 1, 0, .14 * FirePulse * Strength));
+            for (int I = 0; I < 11 && !Calm; ++I)
             {
-                const double Life = FMath::Frac(.8191725134 * I + Clock * (.21 + .02 * (I % 4)));
-                Air.Glow(Fire2 + V(20 * sin(I * 1.3), 9 * sin(I * 2.2) + 44 * Life * sin(I * 2.2 + Life * 5), Life * 300), East * (2.6 - 1.4 * Life), Up * (3 - 1.4 * Life), Meadow::Finish(0xffa04a, 1, 0, 2.6 * (1 - Life)));
+                const double Life = FMath::Frac(.8191725134 * I + Draft * (.47 + .054 * (I % 4)));
+                const double Drift = (17 + Life * 31) * sin(I * 2.2 + Life * 1.7) + 22 * Life * Life;
+                const V At = Coals + V(-22 + 19 * sin(I * 1.3), Drift, 32 + (106 + 15 * (I % 5)) * Life);
+                Air.Glow(At, AcrossFire * (1.8 - Life), Up * (3.3 - Life * 2), Meadow::Finish(I % 3 ? 0xff8926 : 0xffce72, 1, 0, 2.4 * (1 - Life) * Strength));
+            }
+            for (int I = 0; I < 5 && !Calm; ++I)
+            {
+                const double U = FMath::Frac(I * .2 + Draft * .27), Radius = 19. + 49. * U;
+                const V At = Coals + V(18, 14 * sin(7 * U + I) + 84 * U * U, 72 + 206 * U);
+                Smoke.Puff(At, AcrossFire * Radius, Up * Radius * 1.37, FLinearColor(.28, .24, .23), .13 * sin(U * UE_DOUBLE_PI), I);
             }
         }
         if (Plugged && !Breaking && Strain > 0)
@@ -2917,7 +2941,14 @@ void AMeadowHUD::DeepScene()
                 Air.Glow(Foot + V(0, (I - 6.5) * (24 + 34 * Age), 14 * sin(I * 1.9) + 30 * Age), East * (40 + 60 * Age), Up * (26 + 40 * Age), Meadow::Finish(0xcdbda6, 1, 0, .2 * Puff));
         }
     }
-    Air.Apply(S.Air, Haze);
+    S.Smoke->SetVisibility(Home && !Calm);
+    if (Home && !Calm)
+    {
+        auto *Billow = CastChecked<UMaterialInstanceDynamic>(S.Smoke->GetMaterial(0));
+        Billow->SetScalarParameterValue(TEXT("BreezeSeconds"), Draft);
+        Smoke.Apply(S.Smoke, Billow);
+    }
+    Air.Apply(S.Air, Haze, WorldFire);
     S.Air->SetVisibility(true);
 
     // ── Rings on the ground: who is chosen, and what the pointer means ─────

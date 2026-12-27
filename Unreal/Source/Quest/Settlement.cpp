@@ -1,4 +1,6 @@
 #include "Meadow.h"
+#include "Preferences.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "HavenKit.h"
 #include "HavenMap.h"
 #include "Camera/CameraActor.h"
@@ -320,6 +322,7 @@ void AMeadowHUD::HavenScene()
         PlayerOwner->SetViewTarget(HomeCamera);
     }
     Mesh Fumes(false), Fires(false);
+    const bool Calm = QuestPreferences::ReducedMotion();
     const FRotationMatrix Frame(HomeCamera->GetActorRotation());
     for (int I = 0; I < Count; ++I)
     {
@@ -343,12 +346,16 @@ void AMeadowHUD::HavenScene()
         const double T = Trials::Smooth((Clock - HomeTimes[I]) / .48);
         const double Size = Tier > 0 ? 1. : Room->GetBoolField(TEXT("unlocked")) ? .88 : .77;
         const V O = District + Land(Plot[I]);
-        Part->SetWorldTransform(FTransform(
-            FQuat::Identity, O, V(Size, Size, Size * (.56 + .44 * T + .24 * sin(T * UE_DOUBLE_PI)))));
+        // The vents sit on the building even while a new tier springs up.
+        const V RoomScale(Size, Size, Size * (.56 + .44 * T + .24 * sin(T * UE_DOUBLE_PI)));
+        Part->SetWorldTransform(FTransform(FQuat::Identity, O, RoomScale));
         HomeCoats[I]->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
-        const FTransform Here(FQuat::Identity, Land(Plot[I]), V(Size));
+        const FTransform Here(FQuat::Identity, Land(Plot[I]), RoomScale);
         for (const Vent &From : HomeVents[I])
-            Exhale(Fumes, Fires, From, Here, Clock, Frame.GetUnitAxis(EAxis::Y), Frame.GetUnitAxis(EAxis::Z), T);
+        {
+            const bool IsFire = From.Kind == Vent::EKind::Fire || From.Kind == Vent::EKind::Forge;
+            Exhale(Fumes, Fires, From, Here, Calm && IsFire ? 0. : Clock, Frame.GetUnitAxis(EAxis::Y), Frame.GetUnitAxis(EAxis::Z), T);
+        }
         if (Room->GetBoolField(TEXT("selected")))
         {
             HomeLight->SetWorldLocation(O + V(-72, -27, 115));
@@ -358,7 +365,7 @@ void AMeadowHUD::HavenScene()
         }
     }
     Fumes.Apply(HomeSmoke, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke")));
-    Fires.Apply(HomeSparks, Haze);
+    Fires.Apply(HomeSparks, Haze, WorldFire);
     AtHome = true;
 #if !UE_BUILD_SHIPPING
     auto *Lens = HomeCamera->GetCameraComponent();

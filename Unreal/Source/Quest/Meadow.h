@@ -324,6 +324,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RodPart;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> LinePart;
     UPROPERTY() TObjectPtr<UMaterialInterface> Haze;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WorldFire;
     UPROPERTY() TObjectPtr<class USkyLightComponent> Sky;
     UPROPERTY() TObjectPtr<class UDirectionalLightComponent> KeyLight;
     UPROPERTY() TObjectPtr<UDirectionalLightComponent> RimLight;
@@ -525,7 +526,8 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sheen;
     TArray<QuestCombat::EdgeFrame> EdgeHistory;
     void EdgeLight(bool Visible);
-    void CastSpell(FVector Mouth);
+    void SpellEffects();
+    void CastSpell(Meadow::Mesh &Ray, FVector Mouth);
     void StrikeSparks(double Age, bool Player);
     void ReceiveStep(int OldLevel);
     void ForgetExchange();

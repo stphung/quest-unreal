@@ -250,6 +250,8 @@ void AMeadowHUD::BeginPlay()
     CatchPart = MakePart(false);
     CatchPart->SetVisibility(false);
     RodPart = MakePart();
+    FlameSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Flame.M_Flame"));
+    WorldFire = UMaterialInstanceDynamic::Create(FlameSurface, this);
     Haze = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Haze.M_Haze"));
     Meadow::Mesh Pole;
     Meadow::Rod(Pole);
@@ -671,6 +673,8 @@ void AMeadowHUD::Footfalls(double Phase, double Walk, const FQuat &Hips, const R
 
 void AMeadowHUD::Pose()
 {
+    const bool StillFire = QuestPreferences::ReducedMotion() || (Reviewing && !AnimatedReview && !Studying);
+    WorldFire->SetScalarParameterValue(TEXT("BreezeSeconds"), StillFire ? 0.f : Clock);
     CombatPose();
     PassagePose();
     TGuardValue<Trials::View> Presentation(Run.Frame, ShownFrame);
@@ -1755,11 +1759,8 @@ void AMeadowHUD::Pose()
     }
     UpdateEnemyBar();
     Spell->SetVisibility(false);
-    if (Beast && BeastRig->GetBoneIndex(TEXT("Gem")) != INDEX_NONE &&
-        BeastRig->GetBoneIndex(TEXT("Channel")) != INDEX_NONE && HurtTime > .13 && HurtTime < .57)
-    {
-        CastSpell(BeastRig->GetBoneLocation(TEXT("Gem")));
-    }
+    if (Beast)
+        SpellEffects();
     EnemyShade->SetVisibility(Beast != nullptr);
     EnemyShade->SetWorldLocation(FVector(0, BeastRig->GetComponentLocation().Y, -2.1));
     EnemyShade->SetWorldScale3D(FVector(Size, Size, 1));

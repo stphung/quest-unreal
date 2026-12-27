@@ -48,6 +48,7 @@ class FHallSet
     bool Show(int Layer, FVector At, bool Now, bool Vista = true, bool Lit = true);
     void Hide();
     void Light(const FMood &Mood);
+    TConstArrayView<FLamp> Sources() const { return Lamps; }
     int Layer() const
     {
         return Shown;

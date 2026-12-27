@@ -234,30 +234,6 @@ void LampPost(Mesh &M, V Foot, V Arm, double Tall)
     M.Stem(Foot - Z, Foot + Z * 2.4, 3.2, 2.2, Hue::Stone, 7);
     Lantern(M, Head - Z * 4. + Arm * 7.4, 2.7, Finish(0xffb545, .7, 0., 1.35));
 }
-void Blaze(Mesh &M, V P, double Size, int Tongues, double Key)
-{
-    const Finish Core(0xfff3b0, .8, 0., 3.4), Heart(0xffc23c, .8, 0., 2.9), Edge(0xff7a1c, .8, 0., 2.1), Tip(0xc72f12, .8, 0., 1.05);
-    const int32 First = M.FirstVertex();
-    for (int K = 0; K < Tongues; ++K)
-    {
-        const double Mark = Key + K * 1.77, A = K * 2.4 + Key, Inner = K / double(Tongues);
-        const double Tall = Size * (1.45 - .85 * Inner) * (.8 + .45 * Chance(Mark)), Fat = Size * (.34 - .12 * Inner);
-        const V Root = P + V(cos(A), sin(A), 0.) * (Size * .52 * Inner);
-        const V Sway = V(sin(A * 1.7), cos(A * 1.3), 0.) * (Size * .2) + V(cos(A), sin(A), 0.) * (Size * .12 * Inner);
-        M.Patch(9, 9, [&](int I, int J) -> Mesh::PatchSample {
-            const double T = J / 8., B = (I % 8) * Turn / 8.;
-            // Round at the foot, a long hooked point above.
-            const double R = Fat * FMath::Pow(1. - T, .8) * (.55 + 1.5 * sin(UE_DOUBLE_PI * FMath::Pow(T, .55)) * .75);
-            const V N(cos(B), sin(B), 0.);
-            const V Spine = Root + Z * (Tall * T) + Sway * (T * T * 1.6 - .5 * sin(T * 5. + Mark) * T);
-            const V Flat = V(.62 * cos(A * 2.), .62 * sin(A * 2.), 0.);
-            const V Q = Spine + (N - Flat * (N | Flat)) * R;
-            const Finish Fire = T < .3 ? Terra::Blend(Core, Heart, T / .3) : T < .68 ? Terra::Blend(Heart, Edge, (T - .3) / .38) : Terra::Blend(Edge, Tip, (T - .68) / .32);
-            return {Q, (N + Z * .5).GetSafeNormal(), Fire};
-        });
-    }
-    M.Stir(First, Mesh::EStir::Fire, [&](const V &Q) { return Size * .24 * FMath::Pow(FMath::Max(0., Q.Z - P.Z) / Size, 1.4); });
-}
 void Shield(Mesh &M, const Side &F, double S, Finish Dye, Finish Sign)
 {
     auto Edge = [&](double A, double R) {
@@ -861,6 +837,14 @@ void Exhale(Mesh &Smoke, Mesh &Light, const Vent &From, const FTransform &Place,
     using EKind = Vent::EKind;
     const V Mouth = Place.TransformPosition(From.At);
     const double S = From.Size * Place.GetScale3D().X, Key = From.At.X * .37 + From.At.Y * .71;
+    if (From.Kind == EKind::Wick || From.Kind == EKind::Bowl || From.Kind == EKind::Logs)
+    {
+        const bool Wick = From.Kind == EKind::Wick;
+        const auto Fuel = Wick ? Mesh::Fuel::Wick : From.Kind == EKind::Logs ? Mesh::Fuel::Wood : Mesh::Fuel::Torch;
+        // Keep the foot planted as the map tilts and a room comes into view.
+        Light.Burn(Mouth, Wide * (S * (Wick ? .74 : 1.28)), (Z + Tall * .22) * (S * 2.02), Fuel, Key, Much);
+        return;
+    }
     // Each breath is told by its number, so that it keeps its shape from one
     // picture to the next.
     auto Breaths = [&](double Rate, double Life, auto Draw) {

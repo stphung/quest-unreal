@@ -59,6 +59,19 @@ class Mesh
     friend struct Miniature;
 #endif
     friend class Handwear;
+  public:
+    // Keep these in step with flame.ush. Torch is also the default for Puff.
+    enum class Fuel : uint8 { Torch, Wick, Wood };
+
+  private:
+    struct Flame
+    {
+        V Root, HalfWidth, Rise;
+        Fuel Kind;
+        float Seed, Strength;
+        FLinearColor Dye;
+    };
+    TArray<Flame> Flames;
     bool Detailed;
     TArray<V> Points, Normals;
     TArray<int32> Indices;
@@ -157,14 +170,25 @@ class Mesh
     }
 
     // One puff of smoke or dust, as thick as Body.
-    void Puff(V P, V U, V W, FLinearColor Dye, float Body, float Key)
+    void Puff(V P, V U, V W, FLinearColor Dye, float Body, float Key, Fuel Kind = Fuel::Torch, bool Tinted = false)
     {
         Finish Paint(0xffffff, 1.f, 0.f, Body);
         Paint.Color = Dye;
         const int Base = Points.Num();
         Glow(P, U, W, Paint);
         for (int32 I = Base; I < Points.Num(); ++I)
+        {
             Emission[I].Y = Key;
+            LocalXY[I] = FVector2D(static_cast<uint8>(Kind), Tinted ? 1. : 0.);
+        }
+    }
+
+    // Collect the translucent cards separately from the coals, metal or
+    // haze they travel with. Root is the fuel surface, Rise includes tip
+    // clearance, and HalfWidth includes the space for the flame to lean.
+    void Burn(V Root, V HalfWidth, V Rise, Fuel Kind, float Seed, float Strength = 1.f, FLinearColor Dye = FLinearColor::White)
+    {
+        Flames.Add({Root, HalfWidth, Rise, Kind, Seed, Strength, Dye});
     }
 
     // A strip that a shader can light from one end to the other. The first
@@ -354,6 +378,7 @@ class Mesh
     void Append(const Mesh &Other)
     {
         const int32 Base = Points.Num();
+        Flames.Append(Other.Flames);
         Points.Append(Other.Points);
         Normals.Append(Other.Normals);
         Surface.Append(Other.Surface);
@@ -707,11 +732,26 @@ class Mesh
             }
     }
 
-    void Apply(UProceduralMeshComponent *Component, UMaterialInterface *Material)
+    void Apply(UProceduralMeshComponent *Component, UMaterialInterface *Material, UMaterialInterface *Fire = nullptr)
     {
-        Component->CreateMeshSection(0, Points, Indices, Normals, Surface, Emission, LocalXY, LocalZ, Colors,
+        ApplySection(Component, Material, 0);
+        if (!Flames.IsEmpty() && Fire)
+        {
+            Mesh Cards(false);
+            for (const Flame &F : Flames)
+                Cards.Puff(F.Root + F.Rise * .46, F.HalfWidth, F.Rise * .5, F.Dye, F.Strength, F.Seed, F.Kind, F.Dye != FLinearColor::White);
+            Cards.ApplySection(Component, Fire, 1);
+        }
+        else if (Component->GetNumSections() > 1 && !Component->GetProcMeshSection(1)->ProcVertexBuffer.IsEmpty())
+            Component->ClearMeshSection(1);
+    }
+
+  private:
+    void ApplySection(UProceduralMeshComponent *Component, UMaterialInterface *Material, int32 Section)
+    {
+        Component->CreateMeshSection(Section, Points, Indices, Normals, Surface, Emission, LocalXY, LocalZ, Colors,
                                      Tangents, false);
-        Component->SetMaterial(0, Material);
+        Component->SetMaterial(Section, Material);
     }
 };
 

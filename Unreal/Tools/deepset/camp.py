@@ -338,13 +338,19 @@ def hearth(name):
         mason.rock(made, (fx + np.cos(a) * 52, fy + np.sin(a) * 52, 5), (rng.uniform(13, 18), rng.uniform(13, 18), rng.uniform(11, 16)), STONE, rng, cuts=11, bevel=2)
     ash = Stuff(0x2a2426, rough=.98, line=0)
     mason.lathe(made, (fx, fy, 0), [(48, 1, 0), (32, 5, 0), (0, 9, 0)], ash, rng, sides=14)
-    coal, hot = Stuff(0x2c1c18, line=.3), Stuff(0xff7a26, glow=1.9, rough=1, line=0, top=0, wear=0, vary=(8, .04, .05))
+    coal, hot = Stuff(0x2c1c18, line=.3), Stuff(0xff5316, glow=1.35, rough=1, line=0, top=0, wear=0, vary=(8, .04, .05))
     for i in range(6):
         a = 2 * np.pi * i / 6 + .3
-        works.beam(made, (fx + np.cos(a) * 42, fy + np.sin(a) * 42, 6), (fx + np.cos(a) * 3, fy + np.sin(a) * 3, 40), 11, 11, coal if i % 2 else YARD.beam, rng)
+        works.beam(made, (fx + np.cos(a) * 42, fy + np.sin(a) * 42, 6), (fx + np.cos(a) * 3, fy + np.sin(a) * 3, 40), 11, 11, coal if i % 2 else Stuff(0x482316, line=.25), rng)
     for i in range(13):
         a, q = rng.uniform(0, 2 * np.pi), rng.uniform(0, 28)
         mason.rock(made, (fx + np.cos(a) * q, fy + np.sin(a) * q, 9), rng.uniform(4, 8), hot, rng, cuts=8, bevel=.8)
+    # Bright fissures across the bed, under the charred spokes. Keep the
+    # campsite random stream unchanged when adding coal detail.
+    embers = np.random.default_rng(593)
+    for i in range(9):
+        a = 2 * np.pi * (i + .55) / 9
+        mason.rock(made, (fx + np.cos(a) * 32, fy + np.sin(a) * 32, 8), (5, 6, 3), hot if i % 3 else coal, embers, cuts=7, bevel=.6)
     # A tripod with the pot that never gets empty.
     top = np.array([fx + 4, fy, 232.])
     for a in (.5, 2.6, 4.6):
@@ -585,31 +591,6 @@ def far(name):
             made.join([(0, 1, 2), (0, 2, 3)], np.zeros((0, 4), int), point=np.array([(1112 - j, y - w, b - h * .03), (1112 - j, y, b + h * .02), (1112 - j, y + w, b - h * .03), (1112 - j, y, b + h * .30)])[[0, 1, 2, 3]], normal=(-1, 0, 0),
                       dye=np.array([linear(0x141f34), linear(0x101a2c), linear(0x223248), linear(0x2c4256)]), rough=1., spec=0., wear=0., glow=.12)
         made.join([(0, 1, 2), (0, 2, 3)], np.zeros((0, 4), int), point=np.array([(1114, y - 3, z - 8), (1114, y + 3, z - 8), (1114, y + 2, z + h * .3), (1114, y - 2, z + h * .3)]), normal=(-1, 0, 0), dye=linear(0x241c2c), rough=1., spec=0., wear=0., glow=.1)
-    return made
-
-
-def flame(name):
-    """The camp fire: five tongues, each with its own bend. The game turns and stretches three of these."""
-    made = Model(name)
-    clay = Clay((-34, -46, -12), (34, 46, 116), 2.1)
-    for i, (x, y, tall, r, lean) in enumerate(((0, 1, 108, 17, .10), (-5, -18, 62, 12, -.26), (4, 19, 74, 12.5, .24), (-12, 7, 44, 10, .06), (7, -9, 86, 12, -.12))):
-        def tongue(p, x=x, y=y, tall=tall, r=r, lean=lean, i=i):
-            z = p[..., 2] / tall
-            t = np.clip(z, 0, 1)
-            bend = lean * tall * t ** 1.6 + 6.5 * np.sin(t * 6.2 + i * 1.9) * t
-            w = r * 1.75 * np.sqrt(t + .05) * (1 - t) ** .82
-            return np.maximum(np.hypot(p[..., 0] - x * (1 - .6 * t), p[..., 1] - y - bend) - w, np.maximum(-z, z - 1) * tall * .5) * .62
-        clay.add(tongue, clay.low, clay.low + clay.dims * clay.voxel, 0, 3 if i else 0)
-
-    def shade(p, n, dye, *_):
-        # Pale and hot where it is thick and low, deep orange at the rim and the tips.
-        t = np.clip(smooth(4, 88, p[:, 2]) * .95 + .75 * (1 - np.abs(n[:, 0])) ** 1.4 - .06, 0, 1) * 2.999
-        c = np.stack([linear(q) for q in (0xffdf8a, 0xffa22c, 0xff5a10, 0xc82a08)])
-        i = t.astype(int)
-        return c[i] + (c[np.minimum(i + 1, 3)] - c[i]) * (t - i)[:, None]
-    from .props import FLAME
-    made.clay(clay, {0: FLAME}, shade=shade)
-    made.parts['glow'] = [q * .5 for q in made.parts['glow']]
     return made
 
 

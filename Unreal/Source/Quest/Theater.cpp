@@ -246,7 +246,6 @@ void AMeadowHUD::RaiseFilm()
         Lens->PostProcessSettings = RoadCamera->GetCameraComponent()->PostProcessSettings;
         VisionSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Vision.M_Vision"));
         TrailSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Trail.M_Trail"));
-        FlameSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Flame.M_Flame"));
         SmokeSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
     }
     using namespace Cinema;
@@ -266,7 +265,7 @@ void AMeadowHUD::RaiseFilm()
             Coat = Own;
             FilmCoats.Add(Own);
         }
-        Made.Apply(Part, Coat);
+        Made.Apply(Part, Coat, WorldFire);
         Place.AddToTranslation(Cinema::District);
         Part->SetWorldTransform(Place);
         FilmParts.Add(Part);

@@ -1,4 +1,6 @@
 #include "Meadow.h"
+#include "Preferences.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -46,6 +48,7 @@ void Hall(Mesh &M)
 {
     // A coal-fired horseshoe arch and two chained chimneys. Everything
     // behind the work surface is lit separately from the cold steel.
+    const Finish Throat(0x6c2019, .87, 0, .42);
     FRandomStream Dice(9547);
     M.Block({0, 0, -275}, {1240, 1260, 40}, Shadow);
     for (int J = -9; J < 8; J++)
@@ -64,14 +67,21 @@ void Hall(Mesh &M)
     {
         const V O(431, -462. + I * 462, 7);
         const double R = I == 1 ? 193 : 153;
-        M.Block(O + V(23, 0, -96), {18, R, 144}, Flame);
-        M.Stem(O - Face * 30, O + Face * 4, R, R, Flame, 32);
+        M.Block(O + V(23, 0, -96), {18, R, 144}, Throat);
+        M.Stem(O - Face * 30, O + Face * 4, R, R, Throat, 32);
         for (int K = 0; K < 18; ++K)
         {
             double A = Trials::Tau * (K + .5) / 36;
             V Q = Right * cos(A) + Up * sin(A);
             M.Block(O + Q * (R + 21), {64, 30, (R + 12) * .083}, (K % 2 ? Granite : Ash).Shade(.74),
                     FRotator(0, 0, -FMath::RadiansToDegrees(A)));
+        }
+        // Inside the recess, between the brick throat and the iron bars.
+        for (int K = -2; K <= 2; ++K)
+        {
+            const double H = 356. - 35. * FMath::Abs(K) + 28. * sin(I * 2.6 + K * 4.1);
+            M.Burn(O + Face * 7 + Right * (R * .34 * K) - Up * 119, Right * (R * .54), Up * H,
+                   Mesh::Fuel::Wood, I * 4.7 + K * 2.3, .89);
         }
         for (int B = -5; B <= 5; ++B)
         {
@@ -300,7 +310,7 @@ void AMeadowHUD::ForgeScene()
                 Hammer(Craft);
             auto *Piece = MakePart();
             Piece->SetLightingChannels(true, I > 0, false);
-            Craft.Apply(Piece, Surface);
+            Craft.Apply(Piece, Surface, WorldFire);
             Piece->SetWorldLocation(Center);
             ForgeParts.Add(Piece);
         }
@@ -381,5 +391,5 @@ void AMeadowHUD::ForgeScene()
     ForgeParts[2]->SetWorldTransform(FTransform(Turn, Center + Pivot - Turn.RotateVector(V(0, 216, 79))));
     ForgeLights[0]->SetLightColor(Good ? FLinearColor(.24, 1, .73) : FLinearColor(1, .39, .123));
     ForgeLights[0]->SetIntensity(2110 + Glow * 16923);
-    ForgeLights[1]->SetIntensity(21104 + 1545 * sin(Clock * 4.6) + 928 * cos(Clock * 6.91));
+    ForgeLights[1]->SetIntensity(21104 + (QuestPreferences::ReducedMotion() ? 0. : 1545 * sin(Clock * 4.6) + 928 * cos(Clock * 6.91)));
 }

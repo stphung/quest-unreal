@@ -131,6 +131,7 @@ assert catalog.save_loaded_asset(mat, False)
 mat = material("M_Flame", ue.BlendMode.BLEND_TRANSLUCENT, True)
 g = Graph(mat)
 flame = g.custom("Fire on a card", (tools / "flame.ush").read_text(), 1, {
+    "Fuel": g.uv(2),
     "Pigment": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": g.uv(1),
     "Seconds": g.scalar("BreezeSeconds", 0.)}, (("Shade", 3),))
 g.out(flame, "EMISSIVE_COLOR", "Shade")

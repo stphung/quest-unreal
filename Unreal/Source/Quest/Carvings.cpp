@@ -42,7 +42,7 @@ void Cursor(Board &Art, P Q, int Id, double Step)
 // The scout's oil lamps sit beside the corridor, clear of even the widest map.
 void Lantern(Board &Art, P Q, double Size, int Sign)
 {
-    const double T = Art.Now + Sign * 1.27;
+    const double T = Art.Idle + Sign * 1.27;
     const double Flame = .55 + .18 * sin(9 * T) + .12 * sin(17 * T);
     const C Iron = Dye(0x38252a), Bronze = Dye(0x895029), Fire = Dye(0xff972b);
     auto At = [&](double X, double Y) { return Q + P(X * Size, Y); };
@@ -74,12 +74,7 @@ void Lantern(Board &Art, P Q, double Size, int Sign)
     Art.Light(Q, 139 * Size, 188, A(Fire, .15 + Flame * .14));
     Art.Quad(At(-39, -52), At(39, -52), At(31, 56), At(-31, 56), Iron);
     Art.Fade(Q.X - 31 * Size, Q.Y - 50, 62 * Size, 103, Dye(0x8c351e), Dye(0xe27e29));
-    for (int I = -2; I <= 2; ++I)
-    {
-        const P Base = At(I * 9, 41);
-        const P Tip = At(I * 10 + 8 * sin(8 * T + 2 * I), -33 + 11 * I * I + 10 * cos(T * 11 + I));
-        Art.Tri(Base - P(14 * Size, 0), Base + P(14 * Size, 0), Tip, Ivory, Sun, Fire);
-    }
+    Art.PaintFlame(At(0, 41), 28 * Size, 78, Sun, Fire, Sign * 1.27);
     Art.Light(At(0, 17), 54 * Size, 70, A(Sun, .36 + .5 * Flame));
     for (int J : {-1, 1})
     {

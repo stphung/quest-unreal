@@ -1243,7 +1243,7 @@ struct Realm : Scene
                     Vista.Stem(Edge + Up * 129., Lantern - Up * 14., 9., 13., Metal, 9);
                     Vista.Stem(Edge + Up * 184., Lantern, 7., 9., Metal, 9);
                     Vista.Stem(Lantern - Up * 14., Lantern + Up * 12., 18., 38., Metal, 11);
-                    WickFire(Vista, Lantern + Up * 11., 66., 15., Beacon, S * .92 + J);
+                    WickFire(Lantern + Up * 11., 66., 15., Beacon, S * .92 + J);
                     Light(Lantern + Front * 18., 97., 127., Hue, .39);
                 }
             }
@@ -1481,7 +1481,7 @@ struct Realm : Scene
                     }
                     Ground.Stem(Wick - Up * 4., Wick + Up * 2., 1.5, .8, Steel, 6);
                     const double Tall = 17. + 4. * cos(I * 3.46);
-                    WickFire(Ground, Wick - Up * 1.6, Tall, 4.1, Beacon, I * 2.73);
+                    WickFire(Wick - Up * 1.6, Tall, 4.1, Beacon, I * 2.73, true);
                     Light(Wick + Front * 11. + Up * 6., 39., 57., Hue, .31);
                 }
         Flurry(Hue, 86, 1.34);

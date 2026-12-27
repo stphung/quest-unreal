@@ -15,7 +15,7 @@ inline constexpr int Count = UE_ARRAY_COUNT(Plot);
 // The air around it has work to do as well: see Exhale.
 struct Vent
 {
-    enum class EKind : uint8 { Smoke, Steam, Fire, Forge };
+    enum class EKind : uint8 { Smoke, Steam, Fire, Forge, Wick, Bowl, Logs };
     EKind Kind;
     FVector At;
     double Size;

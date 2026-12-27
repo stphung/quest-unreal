@@ -1,14 +1,12 @@
 """Things that people made: cloth, iron, timber, lamps, and the hoist."""
 import numpy as np
 
-from .kit import Clay, Paint, box, capsule, linear, mix, noise
-from .kit import step as smooth
+from .kit import Clay, Paint, box, capsule, linear, noise
 
 IRON = Paint(0x0f1020, 0x3b3e55, 0x9aa0b4, rough=.55, metal=.45, spec=.4, jitter=.05, edge=.6)
 BRONZE = Paint(0x2b1512, 0xa3632d, 0xf2c071, rough=.46, metal=.5, spec=.45, jitter=.04, edge=.6)
 WOOD = Paint(0x1e1016, 0x744a33, 0xc9945c, rough=.86, jitter=.16, edge=.5)
 ROPE = Paint(0x2a1c1a, 0x94704a, 0xdcbf8a, rough=.95, jitter=.05, edge=.4)
-FLAME = Paint(0xff5a14, 0xffa433, 0xfff0b0, rough=1, jitter=0, edge=0, glow=2.6, wear=0)
 
 
 def sheet(model, at, *, dye, rough=.93, wear=1., glow=0., metal=0., order=0., thick=2.2):
@@ -61,23 +59,8 @@ def banner(model, at, wide, long, *, cloth=(0x14162e, 0x2c3563, 0x5b6ba0), trim=
     model.clay(rod, {0: IRON, 1: BRONZE}, order=order)
 
 
-def flame(clay, at, size, part):
-    """A tongue of fire, drawn as painters do: fat below, two licks above."""
-    at = np.asarray(at, np.float32)
-
-    def shape(p):
-        q = (p - at) / size
-        z = q[..., 2]
-        lean = .16 * np.sin(z * 2.2 + at[1])
-        w = .56 * np.sqrt(np.clip(z + .5, 0, 2)) * np.clip(1.62 - z, 0, 2) ** 1.05 * .72
-        d = np.hypot(q[..., 0] * 1.05, q[..., 1] - lean * z) - w
-        lick = np.hypot(q[..., 0], q[..., 1] + .34 + .12 * z) - .24 * np.clip(1.05 - z, 0, 1) * (z > -.4)
-        return np.minimum(d, lick) * size * .72
-    clay.add(shape, at - size * 1.1, at + size * np.array([1, 1, 1.75]), part)
-
-
 def torch(model, at, *, size=1., order=0., wall=26.):
-    """An iron basket on a wall bracket. The fire itself is a part of it."""
+    """An iron basket on a wall bracket. The game puts a moving flame inside the rim."""
     x, y, z = at
     c = Clay((x - 24 * size, y - 26 * size, z - 62 * size), (x + wall + 4, y + 26 * size, z + 58 * size), 1.7 * size ** .5)
     lo, hi = c.low, c.low + c.dims * c.voxel
@@ -95,12 +78,6 @@ def torch(model, at, *, size=1., order=0., wall=26.):
         return np.maximum(d, -np.maximum(slot * -1 + 2.2 * size * 0, np.abs(q[..., 2]) - 6.5 * size)) if False else d
     c.add(basket, (x - 22 * size, y - 22 * size, z - 14 * size), (x + 22 * size, y + 22 * size, z + 14 * size), 1000)
     model.clay(c, {0: IRON, 1: BRONZE}, order=order)
-    f = Clay((x - 18 * size, y - 20 * size, z - 14 * size), (x + 18 * size, y + 20 * size, z + 52 * size), 1.9 * size ** .5)
-    flame(f, (x, y, z + 6 * size), 25 * size, 0)
-    first = model.count
-    model.clay(f, {0: FLAME}, order=order, shade=lambda p, n, dye, *_: mix(np.broadcast_to(linear(0xfff3c4), dye.shape), np.broadcast_to(linear(0xff6a17), dye.shape),
-               smooth(-6 * size, 44 * size, p[:, 2] - z) * .75 + .5 * (1 - np.abs(n[:, 0]))))
-    return first
 
 
 def chain(clay, a, b, link=13., thick=1.9, part=0, slack=0.):

@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Preferences.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -132,7 +133,7 @@ void AMeadowHUD::LightJourney(float Blend, float Door)
         return FMath::Lerp(Trials::Dye(First), Trials::Dye(Last), Blend);
     };
     const float Flame = FMath::Lerp(A.Flame, B.Flame, Blend);
-    const float Flicker = Flame * (.076f * FMath::Sin(Clock * 6.4f) + .04f * FMath::Sin(Clock * 12.53f) +
+    const float Flicker = QuestPreferences::ReducedMotion() ? 0.f : Flame * (.076f * FMath::Sin(Clock * 6.4f) + .04f * FMath::Sin(Clock * 12.53f) +
                                    .031f * FMath::Cos(Clock * 3.61f));
     KeyLight->SetIntensity(FMath::Lerp(A.Sun, B.Sun, Blend) + Door * .77f);
     KeyLight->SetLightColor(LocalDye(A.Day, B.Day));

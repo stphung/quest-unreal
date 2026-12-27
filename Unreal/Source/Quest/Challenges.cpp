@@ -202,6 +202,39 @@ void Board::Light(P Center, double Rx, double Ry, C Ink, int Steps)
 {
     Fan(*this, Center, {Rx, Ry}, Ink, A(Ink, 0), Steps);
 }
+// Canvas has no world material. Draw three tapered ribbons, each with a
+// translucent edge and a bright spine. The bend reaches the tip last.
+void Board::PaintFlame(P Foot, double Width, double Height, C Hot, C Rim, double Seed)
+{
+    for (int I : {-1, 1, 0})
+    {
+        const double T = Idle + Seed + I * 1.71;
+        const double H = Height * ((I ? .54 : .9) + .09 * sin(T * 5.) + .065 * sin(T * 8.7));
+        P Last, Left, Right;
+        C Center, Edge;
+        for (int J = 0; J <= 8; ++J)
+        {
+            const double U = J / 8., Phase = T * 6.2 - U * 5.4;
+            const double X = I * .47 + U * (.22 * sin(Phase) + .13 * sin(1.75 * Phase + I));
+            const P Mid = Foot + P(Width * X, -H * U);
+            const P HalfSpan(Width * (I ? .41 : .6) * (1. - U) * (.91 + .26 * sin(Phase * 1.4)), 0.);
+            const C Spine = A(Mix(Ivory, Hot, Smooth(U * 1.7)), 1. - Smooth((U - .62) / .38));
+            const C Border = A(Rim, .54 * (1. - U));
+            if (J)
+            {
+                Tri(Left, Last, Mid, Edge, Center, Spine);
+                Tri(Last, Right, Mid, Center, Edge, Spine);
+                Tri(Left, Mid, Mid - HalfSpan, Edge, Spine, Border);
+                Tri(Right, Mid + HalfSpan, Mid, Edge, Border, Spine);
+            }
+            Last = Mid;
+            Left = Mid - HalfSpan;
+            Right = Mid + HalfSpan;
+            Center = Spine;
+            Edge = Border;
+        }
+    }
+}
 void Board::Gem(P Center, double Width, double Height, C Ink)
 {
     const P Dx(Width, 0), Dy(0, Height);
