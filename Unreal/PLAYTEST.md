@@ -314,6 +314,8 @@ python3 -B Unreal/Tools/check_strikes.py --figure female
 
 Inspect the wrist on both sides, the space under the thumb, the knuckles and the sleeve when the elbow bends. The strike audit measures how much space remains between the two gloves and above the pommel along the greatsword shaft. This is a conservative check of the hand meshes. Bracers are separate parts.
 
+Keep the left cuff back from the turning wrist. In [Tailor.cpp](Source/Quest/Tailor.cpp), `Gather` uses 40.76 cm as the left sleeve’s fitting reference. The stem in [Traveler.cpp](Source/Quest/Traveler.cpp) extends to 47.974 cm. The gather starts 36% of the way along the reference and continues past it, leaving the cuff about 3.01 cm farther back on Rowan and 2.45 cm on Aspen than fitting to the full stem would. If you change that reference, check the cuff against the glove and sword in the two-handed poses and run `python3 -B Unreal/Tools/check_travel.py DryLand` with each `--figure` to check the turn beside the belt. A bare arm measures the skinned forearm there. Only a covered arm measures the cuff.
+
 Each hand on `Cinema::Actor` accepts `Relax`, `Open`, `Reach`, `Spread`, `Point`, `Pinch`, `Cradle`, `Grip` and `Fist` from zero to one. Zero on every control lets an empty hand relax and a loaded hand follow the shaft. For example, `Actor.Left.Pinch = .6` takes the thumb and index finger partway towards holding a thin object.
 
 ### Check the cloaks
