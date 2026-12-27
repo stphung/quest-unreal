@@ -537,7 +537,7 @@ def throat(m):
     """The neck. Shirt, trousers and bare arms are cast by company/road.py."""
     # Narrow neck under the jaw with two tendon planes and a hollow between
     # the clavicles. Head yaw fades through the neck instead of shearing skin.
-    neck = ((176, 7, 24, 16), (185, 7, 19, 14), (192, 7, 13, 11),
+    neck = ((176, 7, 24, 16), (185, 7, 21.5, 14.5), (192, 7, 14.3, 11),
             (197, 8.6, 10.5, 10.6), (204, 11.1, 10.6, 11.7),
             (210, 12.6, 10., 10.9), (214, 13, 6.3, 7.8))
 
@@ -548,6 +548,8 @@ def throat(m):
         c, sn = cos(a), sin(a)
         tendon = bell(abs(a), lerp(.19,1.31,clamp((z-186)/19)), .23)*bell(z,196,9)
         prominence = .46*bell(z,197.,1.96)*bell(a,0,.31)
+        # The back of the neck disappears under the collar before the shoulder widens.
+        depth -= 2.8*smooth(195.,186.,z)*smooth(-.05,-.82,c)
         r = .91*tendon + prominence
         tint = mix(rgb(0xa4573d),rgb(0xe09a68), .53+.25*c+.15*tendon)
         tint *= 1.-.30*smooth(194., 204., z)*(.78+.22*c)
@@ -561,17 +563,17 @@ def throat(m):
 # company/physique to them. Traveler.cpp fits its armor around the same numbers.
 FIGURE = dict(
     # Height, middle, half the breadth and half the depth of the trunk.
-    trunk=((104,0,23.,16.), (111,0,27.2,19.5), (123,-.3,26.4,21.2),
-           (136,1.5,23.9,20.3), (148,2.,26.4,22.1), (158,4.,30.7,23.3),
-           (172,6.7,34.1,25.5), (180,6.2,34.6,24.6)),
+    trunk=((104,0,22.,15.), (111,0,25.4,18.4), (123,-.3,24.2,18.6),
+           (136,1.5,22.,17.6), (148,2.,25.4,20.), (158,4.,30.7,22.8),
+           (172,6.7,35.4,25.), (180,6.2,36.,24.6)),
     rise=(), yaw=6., neck=9.6,
     # The scale where arms and legs leave the trunk, and how far down the bone it is felt.
-    root=(1.45,1.40,.34),
+    root=(1.46,1.30,.34),
     # Down each bone from 0 to 1, the radius around it. A forearm has its scale instead.
-    arm=((0.,12.), (.15,13.2), (.3,13.6), (.45,13.6), (.6,13.4), (.8,12.6), (.93,11.8)), middle=.8,
-    thigh=((0.,15.6), (.09,17.3), (.26,17.5), (.556,15.9), (.815,13.9), (1.,12.8)),
-    calf=((0.,12.6), (.12,12.2), (.33,13.9), (.55,12.6), (.84,9.8), (1.,8.6)),
-    fore=((0.,1.82), (.35,1.72), (.75,1.55), (1.,1.487)),
+    arm=((0.,12.), (.15,13.4), (.3,12.8), (.45,12.), (.6,11.8), (.8,10.7), (.93,10.2)), middle=.8,
+    thigh=((0.,14.9), (.09,16.), (.26,16.), (.556,14.3), (.815,12.1), (1.,10.8)),
+    calf=((0.,10.5), (.12,10.5), (.33,11.9), (.55,11.1), (.84,9.5), (1.,8.6)),
+    fore=((0.,1.75), (.35,1.68), (.75,1.55), (1.,1.487)),
     foot=(1.35,1.15,1.1), palm=1.487,
     # From the grip to the wrist: out of the back of the hand, along the fingers and to the thumb.
     # Shaft radii in the guard, right then left. The game measures the equipped weapon.
@@ -581,7 +583,7 @@ FIGURE = dict(
     pelvis=(144.,123.), ribs=(140.,166.), collar=(161.,182.,18.,34.), toe=(13.,23.),
     # How the bones stand to each other most of the time in play, in the space of the gear.
     guard=dict(SwordArm=(.45,.40,0.), Forearm=(-.14,0.,-.44), Grip=(-.94,.06,-.17),
-               GuardArm=(-.55,-.03,-.01), GuardForearm=(-.25,-.02,-.84), GuardGrip=(.36,-.06,-.54),
+               GuardArm=(-.55,-.42,-.01), GuardForearm=(-.25,-.02,-.84), GuardGrip=(.36,-.06,-.54),
                RearThigh=(.26,.10,-.02), RearCalf=(-.29,-.09,.07), RearFoot=(0.,0.,0.),
                LeadThigh=(.17,-.08,-.02), LeadCalf=(.02,.12,.01), LeadFoot=(0.,0.,0.)),
     cloth=(((0x4a6b80,0x2f4a62), dict(rough=.92, mottle=.12, scale=.05, deep=0x0f1a2c)),

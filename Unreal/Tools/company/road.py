@@ -247,6 +247,8 @@ class Wrist(Hand):
     def __init__(self, m, s, side, frame, thumb, fine):
         self.m, self.s, self.side, self.pose, self.fine = m, s, side, 'arm', fine
         self.kin, self.tag, self.digits = ASPEN if s.woman else ROWAN, SIDE[side], []
+        # The muscle bellies share a layer of flesh across the elbow.
+        self.kin = dict(self.kin, sinew=.62 * self.kin['sinew'])
         self.soft = 1 - self.kin['sinew']
         self.o, self.frame = s.wrist[side], frame.astype(R)
         # Forearms were drawn hanging or held out. This one may point anywhere, and it turns with the hand.
@@ -339,10 +341,12 @@ class Body:
             sx, sy, middle, chest = wide / hi, 2 * deep / (front - back), (front + back) / 2, neck - 1.5
         else:
             # As it was sculpted, standing where the hips and the shoulders of the hero are.
-            sx = sy = np.full(len(z), even)
+            # Carry the waist into the pelvis without flaring out at the hem.
+            sx = even * (1 - .11 * ramp(114, 91, z))
+            sy = even * (1 - .09 * ramp(116, 96, z))
             chest = np.mean([s.at[ARM[k][0]][1] - s.shoulder[k][1] * even for k in SIDE])
             middle, at = np.zeros(len(z)), np.interp(z, (98, mid), (s.at['RearThigh'][1], chest))
-            rows = self.lift(z), at + (front + back) / 2 * even, hi * even, (front - back) / 2 * even
+            rows = self.lift(z), at + (front + back) / 2 * sy, hi * sx, (front - back) / 2 * sy
         self.outline = rows
         self.span = np.concatenate([z, top]), np.concatenate([sx, [across, (across + NECK) / 2, NECK, NECK]])
         self.depth = self.span[0], np.concatenate([sy, [(sy[-1] + NECK) / 2, NECK * .97, NECK, NECK]])
@@ -372,6 +376,14 @@ class Body:
                     # It begins at the scale of the trunk, so that a sleeve or a hip grows out of it.
                     root, by = size['root'][key != 'arm'], ramp(0, size['root'][2], t)
                     rows = [root + (k - root) * by for k in rows]
+                elif bone == 'Leg' and key not in size:
+                    rows = [r * (.9 + .1 * ramp(.08, .52, t)) for r in rows]
+                if bone == 'Bicep':
+                    # The bare arm inherits the sleeve's scale. If the ribs cut
+                    # off one side of the sleeve, its flat end pokes out when bent.
+                    sx, sy = (scale[t > .75] for scale in rows)
+                    if np.any(np.maximum(sx, sy) > 1.5 * np.minimum(sx, sy)):
+                        raise ValueError(f"{self.name} would stretch the elbow across its sleeve ({tag})")
                 # Muscles lie around a bone unevenly. Armor turns about its middle.
                 mid = ramp(0, .3, t) * (ramp(1.05, .75, t) if bone != 'Shin' else 1) * size['middle']
                 self.girths[bone, side] = t, *rows, (x0 + x1) / 2 * mid, (y0 + y1) / 2 * mid
@@ -670,15 +682,29 @@ class Body:
             if table[hem][:, np.isin(self.bones, (*ARM[side], TWIST[side]))].sum(-1).min() < .9:
                 raise ValueError(f"{self.name} would lift an arm out of its sleeve ({tag})")
         self.guard, self.table = self.seat(p, names), table
+        # The cloth should run back down the shin just below the kneecap. Scaling a
+        # bent leg radially leaves a bulge there, especially on the leading knee.
+        for side, tag in SIDE.items():
+            hip, knee, ankle = (self.s.to[k] for k in LEG[side])
+            down = norm(norm(knee - hip) + norm(ankle - knee))
+            front = norm(norm(knee - hip) - norm(ankle - knee))
+            leg = names == 'trousers' + tag
+            off = self.guard[leg] - knee
+            radius = self.girths['Shin', side][1][0] * 6
+            low = np.exp(-((off @ down - radius * .6) / radius) ** 2)
+            self.guard[leg] -= np.outer(low * ramp(0, radius, off @ front) * (.22 * radius), front)
         self.cover(v, out, names)
 
-    def seat(self, p, names, deep=6., span=11.):
+    def seat(self, p, names, span=11.):
         """Root the sleeves inside the armhole of a cuirass. On its edge they would slide along
         the leather when an arm swings, and the shirt would come out through the side."""
         p, sewn = p.copy(), np.isin(names, ('shirt', 'sleeveNear', 'sleeveFar'))
         for side in SIDE:
             some = np.flatnonzero(sewn & (p[:, 0] * side > 0))
-            q, top = p[some], self.s.to[ARM[side][0]][2]
+            shoulder = self.s.to[ARM[side][0]]
+            q, top = p[some], shoulder[2]
+            # A fixed inset can swallow the entire inside of a narrow sleeve.
+            deep = .105 * abs(shoulder[0])
             z, at, *half = self.outline
             off = q[:, :2] - np.outer(np.interp(q[:, 2], z, at), (0, 1))
             half = np.stack([np.interp(q[:, 2], z, k) for k in half], -1)
