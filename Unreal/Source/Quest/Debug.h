@@ -28,6 +28,7 @@ class FQuestDebug
     TArray<double> Look;
     // The bone to stand beside instead of the head, for a close view of a hand.
     FName Beside;
+    int Materials = -1;
 
   private:
     double Top = 0., NoteAt = -100.;

@@ -753,7 +753,8 @@ receiveQuestStatus({
       "extra": [
         "HD-Region05",
         "See the volcanic lighting"
-      ]
+      ],
+      "issue": 76
     },
     {
       "id": "combat",
@@ -1099,6 +1100,20 @@ receiveQuestStatus({
       "GitHub requires the Linux core check before a squash merge. Manual Mac and Windows checks get distinct names. Dependabot groups routine action updates monthly. CodeQL prompted a fix to the save scanner so a line comment cannot end in the middle of a line. The regression test failed before the fix and passed after it on Mac. Windows passed 15 of 16 checks on 929328e, missing the Steam Cloud warning. See GitHub issue #91.",
       "quality",
       null
+    ],
+    [
+      "2026-12-26T10:55:43-08:00",
+      "Twenty-four surfaces for the road",
+      "Issue 76. The first offscreen Mac comparison showed a sharp reflected stripe on the breastplate, distinct gold edging and a visible linen weave. The same-light study exposed closed cracks on leather and large dark pits on cut stone. This revision replaces the cracks with folds, reduces blade scratches, brightens the steel dye, tags both hero sculpts and sizes wood and masonry for the Haven model. The added source test checks the Blender layer table against the C++ profiles and the review board. World coverage, in-motion comparisons and cost still need a separate review.",
+      "visuals",
+      "HD-Dungeon"
+    ],
+    [
+      "2026-12-26T10:38:38-08:00",
+      "Plate, gold and cloth under the same light",
+      "The first nine procedural surfaces share a filtered texture array. In the Mac viewport the plate and crown reflect the sky, the cloak shows a weave, and the Haven has separate stone and wood. Eight equal-grey curved samples test whether the surface reads without its dye. Skin and steel still need a stronger lighting angle in that test. Starting point 7f656e2. The array generator and cache tests passed. The first editor build took 241 seconds with 285 models reimported. No final speed or Windows results yet.",
+      "visuals",
+      "HD-Dungeon"
     ],
     [
       "2026-12-25T23:24:33-08:00",

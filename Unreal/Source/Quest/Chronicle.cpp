@@ -450,14 +450,15 @@ void LogPage(Board &B)
     {
         const auto &Row = Rows[I]->AsArray();
         FString Message = Row[0]->AsString();
-        // The terminal prefixes entries with an emoji. Preserve names in
-        // non-Latin scripts following that mark.
-        if (!Message.IsEmpty() && Message[0] >= 0x2300)
-        {
-            int32 Space;
-            if (Message.FindChar(TEXT(' '), Space) && Space <= 4)
-                Message.RightChopInline(Space + 1);
-        }
+        // The terminal prefixes entries with an emoji, and catches with two.
+        // Preserve names in non-Latin scripts following those marks.
+        auto Marked = [&Message] {
+            const TCHAR First = Message.IsEmpty() ? 0 : Message[0];
+            return (First >= 0x2300 && First < 0x2e80) || (First >= 0xd83c && First <= 0xd83e);
+        };
+        int32 Space;
+        while (Marked() && Message.FindChar(TEXT(' '), Space) && Space <= 4)
+            Message.RightChopInline(Space + 1);
         Message.TrimStartAndEndInline();
         // Quest may clear the defeated actor before formatting its log.
         if (Message.StartsWith(TEXT("defeated!")))

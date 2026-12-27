@@ -68,9 +68,12 @@ def build(name, works):
                  {"C": color, "Sleep": sleep}, F4, -1250, -260)
     height = custom("return float2(P.z, W.y);", {"P": local, "W": uv[2]}, F2, -1250, 760)
     texture = node(ue.MaterialExpressionTextureObject, -1250, 900, texture=paint, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    grain = node(ue.MaterialExpressionTextureObject, -1250, 1030, texture=ue.load_asset("/Game/T_Grain"),
+                 sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     coat = custom((tools / "coating.ush").read_text(),
-                  {"Dye": dye, "FinishUV": uv[0], "LocalXY": mask(local, "rg", -1250, 680), "LocalZ": height, "Paint": texture, "WorldPoint": world},
-                  F4, -800, -200, (("ReliefNormal", F3), ("Cavity", F1)))
+                  {"GrainMap": grain, "LightUV": uv[1],
+                   "Dye": dye, "FinishUV": uv[0], "LocalXY": mask(local, "rg", -1250, 680), "LocalZ": height, "Paint": texture, "WorldPoint": world},
+                  F4, -800, -200, (("ReliefNormal", F3), ("MetalFraction", F1), ("Reflectance", F1), ("Cavity", F1)))
 
     def scalar(key, value, y):
         return node(ue.MaterialExpressionScalarParameter, -1250, y, parameter_name=key, default_value=value)
@@ -88,8 +91,8 @@ def build(name, works):
         # The Gateway burns along the edge that is just opening.
         shine = custom("return Shine + Ember * Rim * saturate(1. - (Stage - Turn.x) / .07);",
                        {"Shine": shine, "Turn": uv[3], "Stage": stage, "Ember": ember, "Rim": scalar("Rim", 0., 1500)}, F3, -200, 300)
-    for src, prop, out in ((mask(coat, "rgb", -400, -230), "BASE_COLOR", ""), (mask(coat, "a", -400, 60), "ROUGHNESS", ""), (mask(uv[0], "g", -400, -80), "METALLIC", ""),
-                           (mask(uv[1], "g", -400, 180), "SPECULAR", ""), (shine, "EMISSIVE_COLOR", ""), (coat, "NORMAL", "ReliefNormal"), (coat, "AMBIENT_OCCLUSION", "Cavity")):
+    for src, prop, out in ((mask(coat, "rgb", -400, -230), "BASE_COLOR", ""), (mask(coat, "a", -400, 60), "ROUGHNESS", ""), (coat, "METALLIC", "MetalFraction"),
+                           (coat, "SPECULAR", "Reflectance"), (shine, "EMISSIVE_COLOR", ""), (coat, "NORMAL", "ReliefNormal"), (coat, "AMBIENT_OCCLUSION", "Cavity")):
         assert lib.connect_material_property(src, out, getattr(ue.MaterialProperty, "MP_" + prop)), (name, prop)
     if works:
         # A building shows its parts one after another. Each falls into place.

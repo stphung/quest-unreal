@@ -43,6 +43,7 @@ def sources(tools: Path, group=None) -> list[Path]:
         # The mercenaries are the two heroes in other gear.
         files += [tools / f"{part}.py" for part in ("figure", "rowan", "aspen")]
         files.extend((tools / "company").rglob("*.py"))
+        files.append(tools / "bestiary/__init__.py")  # figure.py reads the material table.
     if "Deep" in groups:
         files.extend((tools / "deepset").glob("*.py"))
     library = tools / "bestiary"

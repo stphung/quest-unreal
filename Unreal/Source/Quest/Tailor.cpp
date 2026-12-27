@@ -233,7 +233,10 @@ void Traveler::Fit(const Outfit &Gear, bool Filmed)
     const V Cross = V(-10.8, 32.7, 33.4).GetSafeNormal();
     const double Scale = Body == Figure::Aspen ? .865 : 1.;
     Vambrace.Reshape([&](V P) { return Gather(P, V::RightVector, 48., Sleeve(Body, 48. * Scale) / Scale, .80); });
-    OffHand.Reshape([&](V P) { return Gather(P, Cross, 40.76, Sleeve(Body, 40.76 * Scale) / Scale, .80); });
+    // Gather past this fitting reference to leave the turning wrist clear.
+    // Fitting to the full 47.97 cm stem would extend the cuff by 3.01 cm or 2.45 cm.
+    constexpr double CuffReference = 40.76;
+    OffHand.Reshape([&](V P) { return Gather(P, Cross, CuffReference, Sleeve(Body, CuffReference * Scale) / Scale, .80); });
     if (Body != Figure::Aspen)
         return;
     const Pattern &Torso = AspenTorso(), &Skull = AspenHead();

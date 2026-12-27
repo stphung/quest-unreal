@@ -31,8 +31,9 @@ EKind KindOf(const Piece &Gloves)
            : Gloves.Is(TEXT("Handwraps")) ? EKind::Wrap : Gloves.Worn() ? EKind::Glove : EKind::Bare;
 }
 
-const Finish Tan(0x7f4028, .79), Thong(0xbe7f48, .77), Bark(0x4b251d, .84), Linen(0xcdad79, .94), Fell(0x8a5a37, .92),
-    Plate(0x7191ac, .50, .52), Blued(0x31496a, .56, .48), Bright(0xc3dce7, .43, .57, .07), Seam(0x2a1712, .9);
+const Finish Tan(Grain::Leather, 0x7f4028), Thong(Grain::Rawhide, 0xbe7f48), Bark(Grain::Rawhide, 0x4b251d),
+    Linen(Grain::Linen, 0xcdad79), Fell(Grain::Wool, 0x8a5a37), Plate(Grain::Steel, 0x95b5c9),
+    Blued(Grain::WornSteel, 0x385572), Bright(Grain::Steel, 0xc3dce7), Seam(Grain::Linen, 0x2a1712);
 
 Finish Blend(const Finish &A, const Finish &B, double T)
 {
@@ -92,7 +93,7 @@ struct Handwear::Sculpt
                 if (I < Bed)
                 {
                     Rest.Surface[I].X = .62;
-                    Rest.Emission[I] = FVector2D(.075, .20);
+                    Rest.Emission[I].X = .075;
                 }
             }
             if (Kind == EKind::Wrap)
@@ -203,7 +204,7 @@ struct Handwear::Sculpt
             case EKind::Bare:
             case EKind::Wrap:
                 Dye = Blend(Light, Deep, Smooth(-.04, .12, P.Y / L) * (.10 + .20 * Side + .30 * Knuckle * Side + .26 * Tip + .16 * (1. - Side) * Bell(P.Y / L, .22, .16) + .55 * Fold));
-                Dye.Roughness -= float(.05 * Knuckle);
+                Dye.Kind = Grain::Skin;
                 // The forearm is painted from above, with the thumb up. The hand
                 // begins in that paint and leaves it over the wrist.
                 if (Kind == EKind::Bare)
@@ -306,7 +307,11 @@ struct Handwear::Sculpt
             const double Lift = H * ((Hem ? -1.6 : R.Lift + (J > 3 && J < 12 ? Crest : .4 * Crest)) + K.Lift) +
                                 K.Dome * sin(R.T * UE_DOUBLE_PI) * FMath::Square(cos(A * 80. / K.Half));
             const double Light = Hem ? .35 : R.Light * (.93 + .10 * cos(A) + .22 * Bell(A, 0., .10) * (R.Edge ? 0. : 1.));
-            return {Lay(From, Way, Lift, Most), Way, (R.Edge ? Rim : Metal).Shade(Light), W};
+            // The rim is burnished into this plate. Keep one grain across the
+            // fold so the shader never interpolates between texture slices.
+            Finish Dye = (R.Edge ? Rim : Metal).Shade(Light);
+            Dye.Kind = Metal.Kind;
+            return {Lay(From, Way, Lift, Most), Way, Dye, W};
         });
     }
     // Along the bone of a digit, from and to a distance past the joint.

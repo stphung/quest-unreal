@@ -499,6 +499,8 @@ class AMeadowHUD : public AHUD
     // Where every joint of the hero is, beside the pictures of a recorded scene.
     void NoteJoints();
     TObjectPtr<class ACameraActor> CloseCamera;
+    TObjectPtr<UProceduralMeshComponent> MaterialSwatches;
+    int SamplePage = -1;
     TObjectPtr<AActor> PlaceCamera;
     bool TakeDebug(const FString &KeyName);
 #endif
