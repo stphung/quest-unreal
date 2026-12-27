@@ -174,6 +174,7 @@ def sail(m,bones,rays,size=1.):
     def bend(t):
         return blend(*bones, min(1.,max(0.,3*t-1))) if isinstance(bones,tuple) else bones
 
+    first = len(m.coords)
     points = [tuple(map(V,ray)) for ray in rays]
     for a,b in zip(points,points[1:]):
         # Tighten the web between the long tips and paint a pale worn edge.
@@ -195,6 +196,7 @@ def sail(m,bones,rays,size=1.):
                     if i and j:
                         quad = (k-8,k-1,k,k-7)
                         m.faces.append(quad if face>0 else quad[::-1])
+    m.coat_since(first, 'Skin')
     for i,ray in enumerate(points):
         p = [along(ray,j/3) for j in range(4)]
         w = size*(1.25 if i==0 else .86)
@@ -372,6 +374,9 @@ def face(m,s,side):
 
 def sculpt():
     m = Skin("StormLeviathan")
+    m.substrate = "Scales"
+    m.materials.update({IVORY:"Bone", MOUTH:"Skin", GUM:"Skin", BELLY:"Skin", BRONZE:"Bronze",
+                        BRASS:"Bronze", GOLD:"Gold", SPARK:"Rune", LIGHTNING:"Rune"})
     rig(m)
     body(m)
     fins(m)

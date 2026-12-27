@@ -299,6 +299,8 @@ def horror(m,kind):
     wide=style in ('mouth','cinder','abyss','wingjaw')
     wing=style in ('wing','wingjaw')
     hook=style in ('hooks','glass')
+    m.substrate = 'Chitin' if hook else 'Skin'
+    m.materials.update({ivory:'Bone', light:'Rune', veil:'Velvet' if style == 'masks' else m.substrate})
     whip=style in ('iris','filament','tear','whip','masks','petals')
     body=V((29,0,70 if hook else 91))
     ribs=V((-12,0,123 if wing or whip else 96 if wide else 82))

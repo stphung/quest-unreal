@@ -324,6 +324,88 @@ Sample finish(Grain kind, double u, double v, double line)
         return {.64*earth+1.49*grit+.21*dust, .7*earth+.58*grit+.13*dust,
                 .095*dust-.19*grit, .38*sat(-earth)+.16*sat(-fine),0.,.64*brush};
     }
+    case Grain::Grass:
+    {
+        // Long bent blades interspersed with shorter, fresh growth.
+        double bed = noise(u+.024*cloud,v,137,22);
+        double tips = line*(.81+.25*drift);
+        return {.36*brush+.26*bed+.85*tips, .31*brush+.26*bed+.66*tips-.21,
+                .07*bed-.13*tips, .24*sat(-bed-.6*tips),0.,.63*brush};
+    }
+    case Grain::Leaf:
+    {
+        double stem = center(u+.014*cloud);
+        double lobe = abs(stem);
+        double veins = abs(center(v*12.-lobe*6.+.31*drift));
+        double midrib = ease(1.-lobe*37.);
+        double side = ease(1.-veins*9.)*sat(1.5-2.9*lobe);
+        double wax = noise(u+.007*drift,v,82,65);
+        return {.44*midrib+.31*side+.11*wax+.19*cloud, .26*midrib+.23*side+.13*wax+.17*brush,
+                .08*wax+.07*side-.16*midrib, .1*sat(-wax)+.07*side,0.,.31*cloud};
+    }
+    case Grain::Needles:
+    {
+        double needles = noise(u+.008*cloud,v,176,14);
+        double fan = cos(Tau*(u*51+v*8+.37*drift));
+        return {.19*fan+.23*needles+.62*line, .17*fan+.23*needles+.39*line+.31*brush-.11,
+                .1*needles-.14*line,.26*sat(-needles-.5*fan),0.,.35*drift};
+    }
+    case Grain::Snow:
+    {
+        double ripple = noise(u, v+.033*cloud+.006*drift, 6, 29);
+        double powder = .61*dust+.39*fine;
+        double grain = sat((-powder-.42)*3.);
+        return {.52*ripple+.17*powder-.16*grain, .11*brush+.08*ripple+.08*powder,
+                .11*powder+.06*ripple, .13*grain+.06*sat(-ripple),0.,-.23*ripple};
+    }
+    case Grain::Water:
+    {
+        // The shoreline meshes already supply the advancing wave fronts.
+        double wave = noise(u,v+.05*cloud,14,43);
+        double wind = noise(u+.08*drift,v,42,16);
+        double ripple = noise(u,v+.012*wind,27,94);
+        double crest = ease((wave-.39)*1.9);
+        return {.82*wave+.36*wind+.13*ripple, .11*wave+.09*wind+.18*crest,
+                .045*ripple+.1*crest, .06*sat(-wind-wave),0.,-.27*wave};
+    }
+    case Grain::Scales:
+    {
+        // Staggered, overlapping arcs rather than a cell border.
+        double x = 13*u+.071*cloud, y = 18*v+.093*drift;
+        double d = 4.;
+        for (int row=int(floor(y))-1; row<=int(floor(y)); ++row)
+        {
+            double offset = center(x+.5*(row&1));
+            double arc = y-row-1.22+.91*sq(offset*2.);
+            if (arc<0.) { d=-arc; break; }
+        }
+        double rim = ease(1.-d*7.);
+        double pearl = cos(Tau*d)*sat(1.-d);
+        return {.55*pearl-.47*rim+.07*fine, .17*pearl-.37*rim+.15*brush+.1*fine,
+                .17*rim-.085*pearl+.035*dust, .54*rim+.09*sat(-pearl),0.,-.49*pearl};
+    }
+    case Grain::Chitin:
+    {
+        // Keep the waxy highlight on raised ribs. A broader scuffed
+        // surface between them still breaks up the light at road distance.
+        auto pores = cells(u+.006*drift,v,57);
+        double puncture = ease(1.-pores.radius*3.6);
+        double ridge = noise(u+.011*cloud,v,117,9);
+        double rib = noise(u+.024*cloud,v,14,4);
+        double scuff = ease(.54-.42*rib+.21*drift);
+        return {.09*ridge-.27*puncture+.13*drift+.33*rib, .13*ridge+.09*fine-.32*puncture+.17*cloud+.12*rib,
+                .20*scuff-.015-.043*ridge+.16*puncture,.29*puncture+.08*sat(-ridge),0.,-.56*brush};
+    }
+    case Grain::Feather:
+    {
+        double plume = center(u*4.+.09*cloud);
+        double quill = ease(1.-abs(plume)*21.);
+        double split = ease((abs(plume)-.37)*8.);
+        double barb = noise(u,v-.15*abs(plume)+.009*drift,11,176);
+        return {.28*barb+.51*quill-.43*split+.07*dust,
+                .22*barb+.37*quill-.31*split+.23*brush, .1*barb-.13*quill,
+                .24*split+.17*sat(-barb),0.,.38*brush};
+    }
     default: abort();
     }
 }
@@ -342,6 +424,8 @@ bool bake(FILE *file, Grain kind)
     if (kind==Grain::WornSteel) { strokes(361,54,1.3,1.3,.52,3.); strokes(223,21,1.,.35,2.5,5.); }
     if (kind==Grain::Bronze) strokes(256,19,1.,0.,1.,5.);
     if (kind==Grain::Wool) strokes(6200,6,1.,0.,Tau,4.);
+    if (kind==Grain::Grass) { strokes(2970,27,1.7,1.31,.91,5.); strokes(1650,12,1.2,1.72,2.,4.); }
+    if (kind==Grain::Needles) { strokes(1900,28,1.2,.9,.63,3.); strokes(1900,22,1.3,2.04,.67,3.); }
     if (kind==Grain::Fur) strokes(6400,26,1.8,1.55,.58,5.);
     for (int y=0; y<N; ++y)
         for (int x=0; x<N; ++x)

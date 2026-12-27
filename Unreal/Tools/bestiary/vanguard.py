@@ -106,6 +106,9 @@ def whet(rows, spacing=6):
 
 def blade(m, bone, p, cuts, steel, fuller, edge=STEEL_EDGE, wire=None):
     """A hollow fuller with two bright lips and a crisp double grind."""
+    steel = Coat('Steel', paint_metal(steel))
+    fuller = Coat('WornSteel', paint_metal(fuller))
+    edge = Coat('Steel', paint_metal(edge))
     # Interpolate the two edges independently so even the recurved sabre
     # passes exactly through its authored stations and keeps its silhouette.
     rows = list(whet([(z,x-w,x+w,d) for z,x,w,d in cuts]))
@@ -1099,7 +1102,21 @@ def tails(m, bone, origin, s, cloth, rim, long, cape, torn):
 
 def fighter(m,kind):
     skin,cloth,plate,rim,eye,style,weapon,build=RANKS[kind]
+    plain_plate, plain_rim = plate, rim
     plate,rim=paint_metal(plate),paint_metal(rim)
+    fabric = {'fur':'Fur', 'wraps':'Linen', 'veil':'Velvet', 'crown':'Velvet', 'hood':'Velvet'}
+    m.materials.update({skin:'Skin', cloth:fabric.get(style, 'Wool'),
+                        plate:'Leather' if style in ('kerchief','raider','tusk','rot') else 'WornSteel',
+                        rim:'Gold' if rim == GOLD else 'Bronze', eye:'Rune', HIDE:'Leather',
+                        SOLE:'Rawhide', BONE:'Bone', art.BONE:'Bone', IRON:'Iron',
+                        BRONZE:'Bronze', BRASS:'Bronze', STEEL_EDGE:'Steel', LACE:'Linen'})
+    m.materials[plain_plate] = m.materials[plate]
+    if plain_rim == BONE:
+        m.materials[rim] = 'Bone'
+    elif kind == 'ice':
+        m.materials[rim] = 'Ice'
+    m.materials[plain_rim] = m.materials[rim]
+    plate, rim = Coat(m.materials[plate], plate), Coat(m.materials[rim], rim)
     brute=build in ('broad','giant')
     big=build=='giant'
     thin=build=='bones'

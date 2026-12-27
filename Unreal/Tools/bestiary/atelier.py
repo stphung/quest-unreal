@@ -109,10 +109,14 @@ def sovereign(m,colors,style):
     unmaker=style in ('shadow','shorn')
     if source:
         dye,dark,rim,light=0x363668,0x100f29,GOLD,HALO
+        m.substrate = 'Iron'
+        m.materials.update({dye:'Steel', dark:'Iron', rim:'Gold', light:'Rune'})
     if style=='great':
         dye,dark,rim,light=0x166980,0x112137,(0xe5bc76,.56,.48,0.),AZURE
     if style=='shorn':
         dye,dark,rim,light=0x99304f,0x270f2e,(0xd39960,.57,.39,0.),(0xff5d61,.7,0,1.37)
+    if not source:
+        m.materials.update({dye:'Steel', dark:'Iron', rim:m.material(rim, 'Bronze'), light:'Rune'})
     foot=V((17,0,81))
     p=V((-5,0,135))
     h=p+V((-26,0,18))
@@ -196,7 +200,7 @@ def sovereign(m,colors,style):
                 start=a+(.27 if unmaker else .034)
                 sign=DYES[j][3] if source else light
                 meridian(m,ring,origin,r,start,a+.989,10 if source else 8,
-                         7.7 if source else 5.2,rim,dark,sign,34)
+                         7.7 if source else 5.2,rim,dark,sign,48 if source else 34)
                 arc(m,ring,origin,FRONT*(r-11),UP*(r-11),start,a+.964,2,1.,gleam(sign,.52),21)
                 t=FRONT*cos(a)+UP*sin(a)
                 q=origin+t*r
@@ -299,6 +303,9 @@ def sovereign(m,colors,style):
 
 
 def builder(m,kind):
+    m.substrate = 'Bronze'
+    for enamel, ink, trim, stone in DYES:
+        m.materials.update({enamel:'Steel', ink:'Iron', trim:m.material(trim, 'Crystal'), stone:'Rune'})
     index,style=ARCH[kind]
     if style in ('clock','heart','torn','oculus','star','north'):
         orrery(m,DYES[index],style)

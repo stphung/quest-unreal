@@ -38,6 +38,8 @@ OMENS={
 
 def omen(m,kind):
     dark,hull,glow,trim,style,s=OMENS[kind]
+    m.substrate = {'cogs':'Iron', 'rings':'Bronze', 'feathers':'Feather', 'scroll':'Linen'}.get(style, 'Crystal')
+    m.materials.update({glow:'Rune', trim:'Bronze', GOLD:'Gold', STEEL:'Steel'})
     center=V((0,0,97))
     p=lambda x,y,z:center+V((x,y,z))*s
     def oval(b,at,size,color,tilt=0,n=18):

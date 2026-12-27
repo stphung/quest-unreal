@@ -215,6 +215,8 @@ def animal(m,kind):
     heavy=kind in ('bear','mammoth','ravager','beast','tooth','herd','darkloom','heart','entropy')
     hoof=kind in ('goat','ram','moose','pegasus')
     squat=kind=='salamander'
+    m.substrate = 'Skin' if squat else 'Fur'
+    m.materials.update({skin:'Skin', light:'Rune'})
     giant=kind=='mammoth'
     long=kind in ('moose','pegasus')
     scale=1.28 if giant else 1.22 if long else .56 if squat else .94 if kind=='lynx' else 1.

@@ -1,7 +1,7 @@
 """Loom vestments. Raised seams, articulated sun-brass and inset enamel.
 The crown includes the same six lights as the arms of the Loom.
 """
-from .skin import ACROSS, UP, FRONT, V, pi, sin, cos, tau
+from .skin import Coat, ACROSS, UP, FRONT, V, pi, sin, cos, tau
 from .astral import bezel, meridian, metal, gleam
 from .gouache import hue, stroke, fluted, scale
 from .bloom import tint, satin, quilt, quill
@@ -25,7 +25,7 @@ def mantle(m,bone,q,b,c,d,radial,dye,dark,rim,light,accent):
         elif abs(h-.375)<.05:
             paint=gleam(light,.22) if accent else metal(rim,.72)
         else:
-            paint=satin(tint(dark,dye,.45+.43*fold+.1*sin(26*u+h*9)))
+            paint=Coat('Velvet', satin(tint(dark,dye,.45+.43*fold+.1*sin(26*u+h*9))))
         return pt,paint,bone,(.65+.42*u+.16*fold)*(1.-.25*abs(lateral))
     quilt(m,17,16,strip)
     m.sweep(bone,path,[(9,14),(10,14),(7,9),.6],dark,14,4,radial)
@@ -36,6 +36,8 @@ def face(m,head,h,s,dye,dark,rim,light,source,unmaker):
     side=ACROSS*s
     edge=tint(hue(rim),0xffedb7,.6)
     bronze=tint(hue(rim),0x431631,.56)
+    if source:
+        m.materials.update({edge:'Gold', bronze:'Bronze'})
     glow=gleam(light,.9)
     # A dark orbital socket separates a white-hot eye from the visor.
     m.oval(head,at(-26,20,21),(14,8,11),satin(0x110f25,.72),.37,20)

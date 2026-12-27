@@ -9,6 +9,7 @@ enum class Grain : unsigned char
     Steel, Gold, Leather, Linen, Wood, Stone, Fur, Mail, Skin,
     WornSteel, Iron, Bronze, Rawhide, Wool, Velvet, Bark,
     Brick, Rock, Ice, Crystal, Bone, Horn, Rune, Soil,
+    Grass, Leaf, Needles, Snow, Water, Scales, Chitin, Feather,
     Count, Painted = 255
 };
 
@@ -44,6 +45,14 @@ constexpr SurfaceProfile Profile(Grain Kind)
     case Grain::Horn:       return {32, .33f, 0};
     case Grain::Rune:       return {42, .31f, 0};
     case Grain::Soil:       return {130, .87f, 0};
+    case Grain::Grass:      return {68, .83f, 0};
+    case Grain::Leaf:       return {13, .47f, 0};
+    case Grain::Needles:    return {25, .62f, 0};
+    case Grain::Snow:       return {75, .71f, 0};
+    case Grain::Water:      return {129, .17f, 0};
+    case Grain::Scales:     return {31, .31f, 0};
+    case Grain::Chitin:     return {22, .29f, 0};
+    case Grain::Feather:    return {24, .63f, 0};
     default:                return {0, .82f, 0};
     }
 }

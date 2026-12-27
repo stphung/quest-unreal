@@ -38,6 +38,13 @@ SPINDLES={
 }
 
 
+def loom_finishes(m):
+    for thread, backing, spool_rim, light in DYES:
+        m.materials.update({thread:m.substrate, backing:m.substrate, light:'Rune'})
+        if spool_rim in (OPAL, PEARL):
+            m.materials[spool_rim] = 'Crystal'
+
+
 def spool(m,key,base,axis,r,h,palette):
     hue,shade,rim,light=palette
     u=lambda dist:base+axis*h*dist
@@ -198,6 +205,8 @@ def flagship(m,root,reel,center,kind,colors):
 
 
 def spinner(m,kind):
+    m.substrate = 'Linen'
+    loom_finishes(m)
     index,style=SPINDLES[kind]
     hue,dark,rim,light=colors=DYES[index]
     ship=style=='barge'

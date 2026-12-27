@@ -59,6 +59,7 @@ def carve(m, parts, centre, size, dye=None, shift=(0, 0, 0)):
             m.colors[i * 4:i * 4 + 3] = rgb.lerp(tint * tint_value, .85 * w)
             if w > .5:
                 m.finish[i] = finish
+                m.roles[i] = m.materials.get(dye, m.roles[i])
 
 
 def relief(m, bone, centre, profile, depth, plate, edge, side=-1):
@@ -187,6 +188,7 @@ def prism(m):
                 if m.finish[i] == pigment(FIRE)[1]:
                     m.colors[i*4:i*4+3] = rgb
                     m.finish[i] = glass
+                    m.roles[i] = 'Crystal'
     for s, side in SIDES:
         for i, (dx, dz) in enumerate(((-46, 80), (-11, 119), (35, 120), (75, 91), (100, 45))):
             a = V((24+i*14, s*26, 125-5*i))
@@ -1746,6 +1748,10 @@ FIGURES = {
 
 def make(m, base, dress):
     base(m)
+    # The remade faces keep their base animal or armour under the regalia.
+    m.materials.update({SHALE:'Rock', SILVER:'Steel', COBALT:'WornSteel', IRON:'Iron', EMBER:'Rock',
+                        SCAR:'Rune', BLOOD:'Skin', BONE:'Bone', LAPIS:'Crystal', TURQUOISE:'Crystal',
+                        PALE:'Rune', SUNSET:'Rune'})
     dress(m)
 
 

@@ -1,7 +1,7 @@
 """Tied, braided and partially severed beings beyond the Frontier."""
 from .skin import *
 from . import shuttlework as craft
-from .silk import DYES
+from .silk import DYES, loom_finishes
 
 RAVEL={
     'dune':(0,'scarf'), 'cliff':(2,'scarf'), 'bare':(1,'rag'),
@@ -186,6 +186,8 @@ def sundered(m,key,head,s,colors):
 
 
 def unweave(m,kind):
+    m.substrate = 'Wool'
+    loom_finishes(m)
     index,style=RAVEL[kind]
     colors=DYES[index]
     root=V((37,0,91))

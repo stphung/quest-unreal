@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "QuestTerrainArt.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -11,10 +12,11 @@ namespace Gale
 using namespace Meadow;
 const V Reef(0, -65100, 0), Up(0, 0, 1), East(0, 1, 0), Near(-1, 0, 0);
 constexpr double TAU = 2 * UE_DOUBLE_PI;
-const Finish Storm(0x161d39, .93), Rock(0x282443), Rim(0x48455c), Brass(0xc37a3b, .6, .38),
-    Gold(0xffbb59, .51, .34), Oxide(0x164346), Beam(0x75362d), Wood(0x361b26), Copper(0x8d422c),
-    Amber(0xff8d27, .89, 0, 3.4), Moon(0xb1e5fc, .86, 0, 1.16), White(0xe2ffff, .75, 0, 3.48),
-    Glass(0x44cdd6, .67, .13, .47), Surf(0x9aeadf, .73, .16, .56);
+const Finish Storm(Grain::Rock, 0x161d39, .93), Rock(Grain::Rock, 0x282443), Rim(Grain::Stone, 0x48455c),
+    Brass(Grain::Bronze, 0xc37a3b), Gold(Grain::Gold, 0xffbb59), Oxide(Grain::Bronze, 0x164346),
+    Beam(Grain::Wood, 0x75362d), Wood(Grain::Wood, 0x361b26), Copper(Grain::Bronze, 0x8d422c),
+    Amber(Grain::Crystal, 0xff8d27, -1, -1, 3.4), Moon(0xb1e5fc, .86, 0, 1.16), White(0xe2ffff, .75, 0, 3.48),
+    SprayBlue(Grain::Water, 0x44cdd6, .32, 0., .47), Surf(Grain::Water, 0x9aeadf, .46, 0., .56);
 
 enum Layer
 {
@@ -83,7 +85,7 @@ void Horizon(Mesh &M, Mesh &Fog, int Stage)
     const V Orb(1185, Dawn ? -269. : -267., Stars ? 194. : Dawn ? 102. : 185.);
     if (Stars || Dawn)
     {
-        M.Oval(Orb, {10, 59, 61}, Dawn ? Amber : Moon, 54, true);
+        M.Oval(Orb, {10, 59, 61}, Dawn ? Finish(0xff8d27, .86, 0, 3.4) : Moon, 54, true);
         Fog.Glow(Orb + Near * 30, East * 235, Up * 188, Finish(Dawn ? 0xff632f : 0x6b75ff, .9, 0, .51));
     }
     if (Stars)
@@ -104,32 +106,33 @@ void Horizon(Mesh &M, Mesh &Fog, int Stage)
                 (81 + 88 * sin(.0071 * Y + J) + R.FRandRange(24, 143)) * (Dawn ? .57 : .85) * (1. - .175 * J);
             if (J > 0 && Y < 55 && Y > -560)
                 continue;
-            V Root(X, Y, -65);
+            // Outcrop leaves its tilted base open. Its highest rim can
+            // rise by .35 * Rise. Bury it below even a 75 cm trough.
+            const V Root(X, Y, -180);
             const double W = R.FRandRange(58, 149);
             const V Top(X + 29, Y + R.FRandRange(-94, 60), H);
             const double Width = W * R.FRandRange(.39, .72);
-            const V Shelf = FMath::Lerp(Root, Top, .86);
             const auto Stone = (J == 2 ? Storm : Rock).Shade((1.46 - .24 * J) * R.FRandRange(.78, 1.21));
-            M.Stem(Root, Shelf, W, Width, Stone, 8);
-            M.Stem(Shelf - Up * 4, Top, Width, Width * .55, Stone.Shade(1.14), 8);
-            M.Stem(Root + East * 44, Top - Up * H * .27 + East * 37, W * .72, W * .31,
-                   Rock.Shade(.96 - .21 * J), 7);
+            // The coastal shelf has a tilted, chipped lip. Keep its lower
+            // edge under the waves and its peak at the original height.
+            const double Rise = (Top.Z - Root.Z) / 1.71;
+            Terra::Outcrop(M, FMath::Lerp(Root, Top, .79 / 1.71), {W, .5 * (W + Width), Rise}, Stone);
         }
     V Spire(685, -756, 154);
-    M.Stem(Spire - Up * 203, Spire, 168, 71, Rock, 11);
+    M.Stem(Spire - Up * 203, Spire, 168, 71, Rock.As(Grain::Stone), 11);
     M.Stem(Spire, Spire + Up * 151, 41, 22, Rim, 13);
     for (int I = 0; I <= 3; I++)
     {
         V Q = Spire + Up * (I * 48.);
-        M.Stem(Q, Q + Up * 8, 44. - 5 * I, 46. - 5 * I, Storm, 14);
+        M.Stem(Q, Q + Up * 8, 44. - 5 * I, 46. - 5 * I, Storm.As(Grain::Stone), 14);
         if (I < 3)
             M.Stem(Q + V(-40. + I * 6, 0, 19), Q + V(-38. + I * 6, 0, 34), 4, 5, Amber);
     }
     V Crown = Spire + Up * 154.;
-    M.Stem(Crown, Crown + Up * 30, 22, 22, Amber, 12);
+    M.Stem(Crown, Crown + Up * 30, 22, 22, Amber, 32);
     M.Stem(Crown + Up * 30, Crown + Up * 80, 42, 2, Oxide, 12);
     for (int S = -1; S <= 1; ++S)
-        M.Stem(Crown + East * S * 19 + Near * 18, Crown + East * S * 19 + Near * 18 + Up * 32, 2, 2, Storm);
+        M.Stem(Crown + East * S * 19 + Near * 18, Crown + East * S * 19 + Near * 18 + Up * 32, 2, 2, Storm.As(Grain::Iron));
     M.Stem(Crown + Up * 74, Crown + Up * 103, 3, 1, Brass);
     M.Tri(Crown + Up * 103, Crown + Up * 77, Crown + Up * 101 + East * 60, Copper, Near);
     Fog.Glow(Crown + Up * 14 + Near * 45, East * 86, Up * 90, Finish(0xff9221, .9, 0, .93));
@@ -146,8 +149,8 @@ void Horizon(Mesh &M, Mesh &Fog, int Stage)
         {
             const double L = R.FRandRange(7, 18);
             const V Elbow = P + East * S * L * .64 + Up * L * .37;
-            M.Tri(P - Up * 2, Elbow, P + Up * 3, Storm, Near);
-            M.Tri(Elbow, Elbow - Up * 1.8, P + East * S * L + Up * L * .06, Storm, Near);
+            M.Tri(P - Up * 2, Elbow, P + Up * 3, Storm.As(Grain::Feather), Near);
+            M.Tri(Elbow, Elbow - Up * 1.8, P + East * S * L + Up * L * .06, Storm.As(Grain::Feather), Near);
         }
     }
 }
@@ -187,7 +190,7 @@ void Gunwale(Mesh &M, Mesh &Glow)
     M.Stem(Post + Up * 211, Post + Up * 231, 16, 1, Gold, 12);
     V Lamp = Post + Up * 161 + East * 77;
     M.Stem(Lamp, Lamp + Up * 38, 2, 3, Brass);
-    M.Stem(Lamp - Up * 21, Lamp, 16, 17, Amber, 10);
+    M.Stem(Lamp - Up * 21, Lamp, 16, 17, Amber, 32);
     M.Stem(Lamp, Lamp + Up * 22, 23, 3, Oxide, 9);
     M.Stem(Lamp - Up * 29, Lamp - Up * 21, 17, 21, Brass, 9);
     for (int I = 0; I < 5; I++)
@@ -225,13 +228,15 @@ struct Water
         TArray<V> Vert, Normals;
         TArray<int32> Tris;
         TArray<FColor> Colors;
-        TArray<FVector2D> Surface, Emissive;
+        TArray<FVector2D> Surface, Emissive, Rest;
+        constexpr auto SeaFinish = Profile(Grain::Water);
         TArray<FProcMeshTangent> Tangents;
         Vert.Reserve(N);
         Normals.Reserve(N);
         Colors.Reserve(N);
         Surface.Reserve(N);
         Emissive.Reserve(N);
+        Rest.Reserve(N);
         Tangents.Reserve(N);
         if (First)
             Tris.Reserve(6 * N);
@@ -280,18 +285,23 @@ struct Water
                     Color = Mix(Color, Finish(0x7b1b44).Color,
                                 .71 * Beat(Wake, .0, .19, .52, .93) * (1 - Ease(Ribbon, 1., 54.)));
                 }
-                Colors.Add(Color.ToFColor(false));
-                Surface.Emplace(.66 - .13 * Foam, .06);
-                Emissive.Emplace(.081 + .083 * Foam, .28);
+                FColor Dye = Color.ToFColor(false);
+                Dye.A = uint8(Grain::Water);
+                Colors.Add(Dye);
+                Surface.Emplace(SeaFinish.Roughness + .34 * Foam, SeaFinish.Metal);
+                Emissive.Emplace(0., -SeaFinish.RepeatCm);
+                // The grid only rises and falls. Its flat rest plane keeps
+                // the ripples stationary under the travelling wave fronts.
+                Rest.Emplace(P.X, P.Y);
             }
         if (First)
         {
-            Part->CreateMeshSection(0, Vert, Tris, Normals, Surface, Emissive, {}, {}, Colors, Tangents,
+            Part->CreateMeshSection(0, Vert, Tris, Normals, Surface, Emissive, Rest, {}, Colors, Tangents,
                                     false);
             Part->SetMaterial(0, Material);
         }
         else
-            Part->UpdateMeshSection(0, Vert, Normals, Surface, Emissive, {}, {}, Colors, Tangents);
+            Part->UpdateMeshSection(0, Vert, Normals, Surface, Emissive, Rest, {}, Colors, Tangents);
     }
 
     // Curved curls and short, wind-sheared dashes of foam break up
@@ -314,7 +324,7 @@ struct Water
             {
                 double J = X + sin(K * .64) * 6, L = Y + Length * K * .2;
                 const V To(J, L, Tide(J, L) + 3.);
-                M.Stem(Last, To, 1.63 - .22 * K, 1.4 - .22 * K, Bright > .83 ? Surf : Glass, 4);
+                M.Stem(Last, To, 1.63 - .22 * K, 1.4 - .22 * K, Bright > .83 ? Surf : SprayBlue, 4);
                 Last = To;
             }
         }
@@ -333,7 +343,7 @@ struct Water
             for (int J = 1; J <= 5; ++J)
             {
                 const V Next = Crest(A + L * J / 5.);
-                M.Stem(Last, Next, W * (1.1 - .18 * J), W * (1. - .18 * J), I % 3 ? Surf : Glass, 4);
+                M.Stem(Last, Next, W * (1.1 - .18 * J), W * (1. - .18 * J), I % 3 ? Surf : SprayBlue, 4);
                 Last = Next;
             }
         }

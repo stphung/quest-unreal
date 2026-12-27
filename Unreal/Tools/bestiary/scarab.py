@@ -50,12 +50,15 @@ def joints(m, shell, rim, royal):
 
 
 def beetle(m,royal=False):
+    m.substrate = 'Chitin'
     shadow,low,high,accent,trim=(
         (0x132622,0x135047,0x3a9072,0xb47229,0xf7c765) if royal else
         (0x151d43,0x213966,0x42679c,0x357b93,0x86dac9))
     shell=satin(low,.61)
     metal=(trim,.56,.39,.015) if royal else satin(trim,.64)
     bronze=(accent,.6,.33,.008) if royal else satin(accent,.63)
+    if royal:
+        m.materials.update({metal:'Gold', bronze:'Bronze'})
     thorax=m.bone('Body',(10,0,51),(-14,0,83),'Root')
     head=m.bone('Head',(-39,0,74),(-104,0,84))
     joints(m,shell,bronze,royal)

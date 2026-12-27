@@ -56,6 +56,7 @@ def quill(m,anchor,start,bend,tip,width,base,edge,axis=ACROSS):
 
 
 def viper(m,kind='grass'):
+    m.substrate = 'Scales'
     magma=kind=='magma'
     # The scales hold the dark silhouette. The pale underside opens toward Rowan.
     night,body,mid,tip,belly,lip,petal,vein,iris=(
@@ -211,10 +212,12 @@ def viper(m,kind='grass'):
             m.oval(head,p(-51+5*i,1,20*s+s*1.65*i),(1.3,1.13,1.73),night,.22,12)
         m.sweep(head,[p(-49,6,20*s),p(-32,3,27*s),p(-14,3,33*s),p(5,13,30*s),p(14,19,24*s)],
                 [1.4,(3.2,3.8),(3.6,5.5),3,1.3],satin(night),16,4)
+        first = len(m.coords)
         m.oval(head,p(-29,10,s*28),(12.7,4.5,8.6),night,.26,28)
         m.oval(head,p(-30,10,s*31),(7.9,3,6.52),(iris,.32,.03,.48),.25,26)
         m.oval(head,p(-32,10,s*33.6),(1.7,1,6.15),0x130f20,.08,18)
         m.oval(head,p(-34,11.6,s*34.2),(1.3,.66,1.15),(0xfff5bd,.26,0.,1.55),.07,14)
+        m.coat_since(first, 'Crystal')
         m.sweep(head,[p(-47,8,21*s),p(-36,14,29*s),p(-24,17,32*s),p(-7,24,30*s),p(14,40,26*s)],
                 [1.7,(5,4.8),(6,5),(7,7),.26],satin(body),17,5)
         m.sweep(head,[p(-42,13,29*s),p(-31,16,35.1*s),p(-16,20,37.7*s),p(-2,26,35*s),p(13.8,39.7,26.1*s)],
