@@ -164,8 +164,9 @@ void AMeadowHUD::BounceLights()
     const bool Rays = GI && GI->GetInt() == EDynamicGlobalIlluminationMethod::Lumen &&
                       Wanted && Wanted->GetBool() && IsRayTracingEnabled();
     // The Haven map has a day of its own, whatever sky hangs over the road.
-    FillLight->SetVisibility(!Rays || (HomeLight && HomeLight->IsVisible()));
-    BounceLight->SetVisibility(!Rays);
+    // This runs after DeepScene hides the road lights, even underground.
+    FillLight->SetVisibility(!AtDeep && (!Rays || (HomeLight && HomeLight->IsVisible())));
+    BounceLight->SetVisibility(!AtDeep && !Rays);
     Sky->SetIntensity(Rays ? 1.45f : .70f);
     KeyLight->SetIndirectLightingIntensity(Rays ? 6.f : 1.f);
     TInlineComponentArray<UPointLightComponent *> Glows(Stage);
