@@ -17,6 +17,7 @@ def build(name, works):
         ue.AssetToolsHelpers.get_asset_tools().create_asset(name, "/Game", ue.Material, ue.MaterialFactoryNew()))
     lib.delete_all_material_expressions(mat)
     mat.set_editor_property("two_sided", True)
+    mat.set_editor_property("tangent_space_normal", works)
 
     def node(kind, x, y, **props):
         made = lib.create_material_expression(mat, kind, x, y)
@@ -70,9 +71,16 @@ def build(name, works):
     texture = node(ue.MaterialExpressionTextureObject, -1250, 900, texture=paint, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
     grain = node(ue.MaterialExpressionTextureObject, -1250, 1030, texture=ue.load_asset("/Game/T_Grain"),
                  sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
-    coat = custom((tools / "coating.ush").read_text(),
-                  {"GrainMap": grain, "LightUV": uv[1],
-                   "Dye": dye, "FinishUV": uv[0], "LocalXY": mask(local, "rg", -1250, 680), "LocalZ": height, "Paint": texture, "WorldPoint": world},
+    program = (tools / "coating.ush").read_text()
+    inputs = {"GrainMap": grain, "LightUV": uv[1], "Dye": dye, "FinishUV": uv[0],
+              "LocalXY": mask(local, "rg", -1250, 680), "LocalZ": height, "Paint": texture, "WorldPoint": world}
+    if not works:
+        # Halls.cpp opts in per component. Props and the tree share this material.
+        inputs["Hot"] = uv[2]
+        inputs["StoneRelief"] = node(ue.MaterialExpressionScalarParameter, -1250, 1780, parameter_name="StoneRelief",
+                                     default_value=0., use_custom_primitive_data=True, primitive_data_index=0)
+        program = "#define QUEST_DEEP_STONE 1\n" + program
+    coat = custom(program, inputs,
                   F4, -800, -200, (("ReliefNormal", F3), ("MetalFraction", F1), ("Reflectance", F1), ("Cavity", F1)))
 
     def scalar(key, value, y):

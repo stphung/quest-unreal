@@ -1083,6 +1083,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-27T02:37:26-08:00",
+      "Restore worn stone relief on the second hall’s distant vaults",
+      "On Linux, the patched material restored surface detail where both tangent axes collapsed on DeepFar02. Across matched 1600 × 900 Unreal captures the median change in the worn faces’ normals was 2.45° at gameplay scale and 5.82° close up. All 72,039 nearby healthy samples and 392,217 zero-wear samples kept their normals. With the switch off, all eight views of the four measured meshes matched the original. The isolated Beyond light changed only 37 pixels by one color level. The captures drove the component switch directly. Visibility during play and hall changes in the running game remain unverified. Three mixed or non-stone meshes stay excluded.",
+      "source-build",
+      "Build-Field"
+    ],
+    [
       "2026-12-27T01:34:09-08:00",
       "Shell, scales and the storm coast",
       "Eight new finishes bring the library to 32. On the Mac at Smooth, the Sunny Mantis has a softer shell highlight than the Meadow Serpent’s wet scales. Tilted rock shelves replace the repeated columns behind the Storm Leviathan. The brightest reflections in the wake still look grainy. In one shuffled greyscale study the author named 28 of 32 samples, missing bronze, steel, smooth leather and snow. The rig audit mapped all 151,760 encounters. Blender checked 10,724 joints on 365 rigs with a maximum error of 0.001228 cm. These are local stills and binding checks. The featured video predates this change.",
@@ -2021,7 +2028,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-27T01:34:09-08:00",
+  "updated": "2026-12-27T02:37:26-08:00",
   "videos": [
     [
       "Quest-Departure-07",
