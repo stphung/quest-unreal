@@ -209,7 +209,10 @@ Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &R
         const double Turn = FMath::UnwindDegrees(Between(Axis, Crook, Thumb) - Ease);
         const double Kept = Yield(Turn) * FMath::Lerp(.2, 1., Holds);
         const double Bent = FMath::Lerp(.35 * Bend, FMath::Min(Bend, 45.) + .3 * FMath::Max(0., Bend - 45.), Holds);
-        const FQuat Relief = About(Axis, Kept - Turn) * About((Back ^ -Axis).GetSafeNormal(), Bend - Bent);
+        // A closed grip can turn around its shaft, but tilting across it
+        // drives the little finger into the pommel and opens the thumb.
+        const FQuat Loose = About(Axis, Kept - Turn) * About((Back ^ -Axis).GetSafeNormal(), Bend - Bent);
+        const FQuat Relief = FQuat::Slerp(Loose, FQuat::Identity, Holds);
         Hand = Relief * Hand;
         Thumb = Relief.RotateVector(Thumb);
     }
