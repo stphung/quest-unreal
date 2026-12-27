@@ -160,7 +160,9 @@ void AMeadowHUD::LightJourney(float Blend, float Door)
 void AMeadowHUD::BounceLights()
 {
     static const auto *Wanted = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing"));
-    const bool Rays = Wanted && Wanted->GetBool() && IsRayTracingEnabled();
+    static const auto *GI = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicGlobalIlluminationMethod"));
+    const bool Rays = GI && GI->GetInt() == EDynamicGlobalIlluminationMethod::Lumen &&
+                      Wanted && Wanted->GetBool() && IsRayTracingEnabled();
     // The Haven map has a day of its own, whatever sky hangs over the road.
     FillLight->SetVisibility(!Rays || (HomeLight && HomeLight->IsVisible()));
     BounceLight->SetVisibility(!Rays);

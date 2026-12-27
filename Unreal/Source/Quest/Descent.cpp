@@ -602,31 +602,7 @@ void AMeadowHUD::DeepScene()
         for (USceneComponent *Part : {(USceneComponent *)KeyLight, (USceneComponent *)FillLight, (USceneComponent *)FaceLight,
                                       (USceneComponent *)RimLight, (USceneComponent *)BounceLight, (USceneComponent *)Sky, (USceneComponent *)AirVeil})
             Part->SetVisibility(On);
-        // Down here light travels as rays, where the machine can. The road keeps its own look.
-        // Small props count too, and a lamp that flares up is answered within a few frames.
-        // The rest saves time that nobody sees: two rays for each lamp's shadow, a slower memory
-        // of far walls, and no lit haze, because the haze down here gives its own light.
-        constexpr TPair<const TCHAR *, float> Rays[] = {
-            {TEXT("r.Lumen.HardwareRayTracing"), 1.f},
-            {TEXT("r.RayTracing.Culling.Angle"), .2f},
-            {TEXT("r.LumenScene.SurfaceCache.CardCaptureRefreshFraction"), .02f},
-            {TEXT("r.LumenScene.DirectLighting.UpdateFactor"), 128.f},
-            {TEXT("r.LumenScene.Radiosity.UpdateFactor"), 256.f},
-            {TEXT("r.Lumen.ScreenProbeGather.Temporal.MaxFramesAccumulated"), 4.f},
-            {TEXT("r.MegaLights.NumSamplesPerPixel"), 2.f},
-            {TEXT("r.MegaLights.Volume"), 0.f},
-            {TEXT("r.MegaLights.TranslucencyVolume"), 0.f},
-            {TEXT("r.TranslucencyLightingVolume.Dim"), 32.f}};
-        for (const auto &[Name, Value] : Rays)
-            if (auto *Setting = IConsoleManager::Get().FindConsoleVariable(Name))
-            {
-                if (On)
-                    Setting->Unset(ECVF_SetByCode);
-                else
-                    Setting->Set(Value, ECVF_SetByCode);
-            }
     };
-    QuestPreferences::Descend(Active);
     if (!Active)
     {
         if (DeepStage && ChoosesHero())
@@ -670,8 +646,6 @@ void AMeadowHUD::DeepScene()
         Eye->bConstrainAspectRatio = true;
         Eye->SetAspectRatio(16.f / 9);
         Eye->PostProcessSettings = RoadCamera->GetCameraComponent()->PostProcessSettings;
-        Eye->PostProcessSettings.DepthOfFieldEnabled = false;
-        Eye->PostProcessSettings.DepthOfFieldFocalDistance = 0;
         auto &Optics = Eye->PostProcessSettings;
         Optics.BloomIntensity = .22;
         Optics.VignetteIntensity = .20;
@@ -680,10 +654,6 @@ void AMeadowHUD::DeepScene()
         Optics.bOverride_LocalExposureHighlightContrastScale = Optics.bOverride_LocalExposureShadowContrastScale = true;
         Optics.LocalExposureHighlightContrastScale = .8;
         Optics.LocalExposureShadowContrastScale = .9;
-        // Every lamp of a hall casts a shadow. Rays draw them all for the price of one or two shadow maps.
-        Optics.bOverride_bMegaLights = Optics.bMegaLights = true;
-        Optics.bOverride_ReflectionMethod = true;
-        Optics.ReflectionMethod = EReflectionMethod::Lumen;
         auto Part = [&](bool Solid = true) {
             auto *Made = MakePart(Solid);
             DeepParts.Add(Made);
@@ -1326,6 +1296,7 @@ void AMeadowHUD::DeepScene()
     const FRotator Aim(Eye.Pitch, Eye.Yaw, 0);
     const V Post = Shaft + Eye.Target - Aim.Vector() * Eye.Distance + Jolt;
     DeepCamera->SetActorLocationAndRotation(Post, Aim);
+    DeepCamera->GetCameraComponent()->PostProcessSettings.DepthOfFieldFocalDistance = Eye.Distance;
     const double Level = FMath::Clamp((268 - Eye.Target.Z) / Step, 0., double(Deepest));
     const int Near = FMath::RoundToInt(Level);
 
@@ -2699,15 +2670,13 @@ void AMeadowHUD::DeepScene()
         Beam(S.Bounce, V(-500, 0, 350 + (Flying ? Climb - Nest.Z : Floor(Scene.Layer))), FRotator::ZeroRotator, Back, Returned2 > .1 ? 2.8 * Even(Back, Returned2) : 0);
 
         auto &Optics = DeepCamera->GetCameraComponent()->PostProcessSettings;
-        Optics.bOverride_AutoExposureBias = Optics.bOverride_LumenSceneLightingUpdateSpeed = Optics.bOverride_LumenFinalGatherLightingUpdateSpeed = true;
+        Optics.bOverride_AutoExposureBias = true;
         // Eyes get used to the dark. The camp has a fire and a sky and needs less of that.
         const double Dark = FMath::Clamp(Level, 0., 1.);
         Optics.AutoExposureBias = RoadCamera->GetCameraComponent()->PostProcessSettings.AutoExposureBias + Beat.Exposure + .06 + .16 * Dark;
         Optics.bOverride_ColorGamma = true;
         Optics.ColorGamma = FVector4(1, 1, 1, 1.08 + .24 * Dark);
         Optics.BloomIntensity = Beat.Bloom;
-        Optics.LumenSceneLightingUpdateSpeed = Beat.Quick ? 4 : 1;
-        Optics.LumenFinalGatherLightingUpdateSpeed = 4;
     }
 
     // ── Air: dust, embers and the light that climbs ────────────────────────

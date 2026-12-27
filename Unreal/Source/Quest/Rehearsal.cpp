@@ -3,6 +3,7 @@
 #include "Preferences.h"
 #if !UE_BUILD_SHIPPING
 #include "GripStudy.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -817,9 +818,21 @@ void AMeadowHUD::Probe()
     if (ProbeMode == TEXT("Mouse") || ProbeMode == TEXT("MouseAgain"))
     {
         using namespace QuestPreferences;
+        auto Setting = [](const TCHAR *Name) {
+            const auto *Variable = IConsoleManager::Get().FindConsoleVariable(Name);
+            return Variable ? Variable->GetInt() : -1;
+        };
+        auto CustomGraphics = [&]() {
+            return Value(Option::Quality) == 3 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
+                   Setting(TEXT("r.AntiAliasingMethod")) == 4 && Setting(TEXT("r.DynamicGlobalIlluminationMethod")) == 1 &&
+                   Setting(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 16 &&
+                   Setting(TEXT("r.Lumen.HardwareRayTracing")) == 0 && Setting(TEXT("r.MegaLights.HardwareRayTracing")) == 0 &&
+                   Setting(TEXT("r.MegaLights.EnableForProject")) == 0 && Setting(TEXT("r.Shadow.Virtual.Enable")) == 0 &&
+                   Setting(TEXT("r.ReflectionMethod")) == 2;
+        };
         if (ProbeMode == TEXT("MouseAgain"))
         {
-            if (Check(Value(Option::Music) == 25 && Value(Option::Frames) == 30 && Value(Option::Still) == 1,
+            if (Check(CustomGraphics() && Value(Option::Music) == 25 && Value(Option::Frames) == 30 && Value(Option::Still) == 1,
                       TEXT("settings survive a restart")))
                 Passed();
             return;
@@ -916,11 +929,82 @@ void AMeadowHUD::Probe()
         case 15:
             if (Time - ProbeBegin < 4.)
                 return;
+            UE_LOG(LogTemp, Display, TEXT("Quest menu clock %d s in %.3f s"), Played - ProbeCursor, Time - ProbeBegin);
             if (!Check(FMath::Abs(Played - ProbeCursor - (Time - ProbeBegin)) <= 1.5, TEXT("clock runs behind the menu")) ||
-                !Click(TEXT("Menu:Row:2")))
+                !Click(TEXT("Menu:Row:1")))
                 return;
             break;
+        // Keep the original menu clock interval separate from switching
+        // rendering methods, which can rebuild the scene and compile shaders.
         case 16:
+            if (!Click(TEXT("Menu:Tab:1")))
+                return;
+            break;
+        case 17:
+            if (!Check(Value(Option::Quality) == 2 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
+                           Setting(TEXT("r.AntiAliasingMethod")) == 4 && Setting(TEXT("r.Lumen.HardwareRayTracing")) == 1 &&
+                           Setting(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 8 &&
+                           Setting(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")) == 16 &&
+                           Setting(TEXT("r.MegaLights.EnableForProject")) == 1 && Setting(TEXT("r.Shadow.Virtual.Enable")) == 1 &&
+                           Setting(TEXT("r.ReflectionMethod")) == 1, TEXT("Native graphics on first launch")))
+                return;
+            Shot(TEXT("Graphics"));
+            break;
+        case 18:
+            ProbeCursor = Played;
+            ProbeBegin = Time;
+            if (!Click(TEXT("Menu:Nudge:Quality:-1")))
+                return;
+            break;
+        case 19:
+            if (!Check(Setting(TEXT("r.ScreenPercentage")) == 83 && Setting(TEXT("r.Shadow.Virtual.Enable")) == 0,
+                       TEXT("Smooth uses fewer pixels and standard shadows")) || !Click(TEXT("Menu:Nudge:Quality:-1")))
+                return;
+            break;
+        case 20:
+            if (!Check(Setting(TEXT("r.ScreenPercentage")) == 67 && Setting(TEXT("r.ReflectionMethod")) == 0,
+                       TEXT("Performance switches off reflections")) || !Click(TEXT("Menu:Nudge:Quality:1")))
+                return;
+            break;
+        case 21:
+            if (!Click(TEXT("Menu:Nudge:Quality:1")))
+                return;
+            break;
+        case 22:
+            if (!Click(TEXT("Menu:Nudge:Lighting:-1")))
+                return;
+            break;
+        case 23:
+            if (!Click(TEXT("Menu:Nudge:HardwareLumen:-1")))
+                return;
+            break;
+        case 24:
+            if (!Click(TEXT("Menu:Nudge:MegaLights:-1")))
+                return;
+            break;
+        case 25:
+            if (!Click(TEXT("Menu:Nudge:Shadows:-1")))
+                return;
+            break;
+        case 26:
+            if (!Click(TEXT("Menu:Nudge:Reflections:-1")))
+                return;
+            break;
+        case 27:
+            UE_LOG(LogTemp, Display, TEXT("Quest graphics switches %d s in %.3f s"), Played - ProbeCursor, Time - ProbeBegin);
+            if (!Check(CustomGraphics(), TEXT("graphics controls update the renderer")))
+                return;
+            Shot(TEXT("Custom"));
+            break;
+        case 28:
+            if (!Click(TEXT("Escape")))
+                return;
+            break;
+        case 29:
+            if (!Click(TEXT("Menu:Row:2")))
+                return;
+            break;
+        case 30:
             if (!Check(Lobby && Lobby->GetStringField(TEXT("page")) == TEXT("heroes") && !GameMenu.IsOpen(),
                        TEXT("change hero")) || !Click(TEXT("Enter")))
                 return;

@@ -39,7 +39,8 @@ inline const FName Window(TEXT("Window")), Size(TEXT("WindowSize")), Sync(TEXT("
     Frames(TEXT("FrameLimit")), Away(TEXT("BackgroundFrameLimit")), Brightness(TEXT("Brightness")),
     Counter(TEXT("ShowFrameRate"));
 inline const FName Quality(TEXT("Quality")), Resolution(TEXT("ResolutionScale")), Smoothing(TEXT("AntiAliasing")),
-    Lighting(TEXT("Lighting")), Shadows(TEXT("Shadows")), Reflections(TEXT("Reflections")),
+    Lighting(TEXT("Lighting")), Hardware(TEXT("HardwareLumen")), Lamps(TEXT("MegaLights")),
+    Shadows(TEXT("Shadows")), Reflections(TEXT("Reflections")),
     Focus(TEXT("DepthOfField")), Sharpness(TEXT("Sharpening"));
 inline const FName Master(TEXT("MasterVolume")), Music(TEXT("MusicVolume")), Effects(TEXT("EffectsVolume")),
     Film(TEXT("FilmVolume")), Hush(TEXT("MuteInBackground")), Chime(TEXT("TestSound"));
@@ -70,11 +71,6 @@ bool Offered(FName Name);
 TArray<FString> Remembered(const FString &Subject);
 void Remember(const FString &Subject, const FString &Line);
 void Rewrite(const FString &Subject, const TArray<FString> &Lines);
-
-// The Deep lights every lamp with rays. There the presets that rebuild a scaled
-// picture do so from fewer pixels, and in the way that keeps moving figures
-// clean. The player's own details and a full picture stay as they are.
-void Descend(bool Down);
 
 // A new window can turn out unusable, so it goes back unless it is kept.
 constexpr double WindowTrial = 15.;
