@@ -76,9 +76,11 @@ dye = g.node(ue.MaterialExpressionVertexColor)
 point = g.node(ue.MaterialExpressionWorldPosition)
 tile = g.node(ue.MaterialExpressionTextureObject, texture=paint,
               sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
+grain = g.node(ue.MaterialExpressionTextureObject, texture=ue.load_asset("/Game/T_Grain"),
+               sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
 wear = g.custom("Worn albedo and roughness", "#define QUEST_FOLIAGE 1\n" + (tools / "coating.ush").read_text(), 4,
-                {"Dye": dye, "FinishUV": finish, "LocalXY": xy, "LocalZ": z, "Paint": tile, "WorldPoint": point},
-                (("ReliefNormal", 3), ("Cavity", 1)))
+                {"GrainMap": grain, "LightUV": light, "Dye": dye, "FinishUV": finish, "LocalXY": xy, "LocalZ": z, "Paint": tile, "WorldPoint": point},
+                (("ReliefNormal", 3), ("MetalFraction", 1), ("Reflectance", 1), ("Cavity", 1)))
 seconds = g.scalar("BreezeSeconds", 0.)
 vision = g.custom("Growing out of light", (tools / "vision.ush").read_text(), 3, {
     "Paint": wear, "Glow": g.mask(light, "r"), "Point": point,
@@ -99,8 +101,8 @@ g.out(vision, "OPACITY_MASK", "Mask")
 g.out(wear, "NORMAL", "ReliefNormal")
 g.out(wear, "AMBIENT_OCCLUSION", "Cavity")
 g.out(g.mask(wear, "a"), "ROUGHNESS")
-g.out(g.mask(finish, "g"), "METALLIC")
-g.out(g.mask(light, "g"), "SPECULAR")
+g.out(wear, "METALLIC", "MetalFraction")
+g.out(wear, "SPECULAR", "Reflectance")
 assert catalog.save_loaded_asset(mat, False)
 
 mat = material("M_Trail", ue.BlendMode.BLEND_ADDITIVE, True)

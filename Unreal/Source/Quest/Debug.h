@@ -26,6 +26,7 @@ class FQuestDebug
     // Where a close camera stands around the hero's head: degrees from the
     // face, distance, height above the eyes and field of view.
     TArray<double> Look;
+    int Materials = -1;
 
   private:
     double Top = 0., NoteAt = -100.;
