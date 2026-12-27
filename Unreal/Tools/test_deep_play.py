@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import deep_bot
 import deep_library
 import deep_play
 import deep_run
@@ -269,6 +270,59 @@ class RequestTest(unittest.TestCase):
             self.assertIn("-QuestDeepRun=deep-one", line)
             self.assertEqual(person, "-RenderOffscreen" not in line)
             self.assertEqual(person, "-NoSound" not in line)
+
+
+class SquadTest(unittest.TestCase):
+    def play(self, path, mouse, interrupt=None):
+        """Use the window's actual button lookup with two available people."""
+        crew = [{"id": 12}, {"id": 7}]
+        deep = dict(mode="Deploy", rows=[{"kind": "BRK"}], selected=0, modal=None,
+                    active=0, capacity=2, ready=2, world={"orders": [{}]})
+        places = [(100, 200, "QuestPick:crew:0,0:SpaceBar"), (100, 300, "QuestPick:crew:1,0:SpaceBar")]
+        sent = []
+
+        def ask(_, words, patience):
+            if words[0] != "state":
+                sent.append(words)
+                if words == ["key", "Enter"]:
+                    if deep["mode"] == "Deploy":
+                        deep.update(mode="Squad", rows=crew)
+                    else:
+                        deep.update(mode="Active", active=1)
+                elif words == ["key", "Down"]:
+                    deep["selected"] = 1
+                if words == interrupt:
+                    deep["modal"] = {"kind": "Report"}
+            return places, "ok"
+
+        with (patch.object(deep_window, "ask", ask), patch.object(deep_window, "describe", return_value="Squad"),
+              patch.object(deep_window, "frame", return_value={"panel": {"deep": deep}})):
+            player = deep_bot.Player(deep_window.Quest(None), mouse=mouse)
+            bot = deep_bot.Bot(player, deep_bot.Camera())
+            player.tab = lambda index: deep
+            bot.choose = lambda page: (0, crew)
+            action = bot.deploy if path == "deploy" else lambda: bot.tour(1)
+            if interrupt:
+                with self.assertRaises(deep_bot.Interrupted):
+                    action()
+            else:
+                action()
+        return sent
+
+    def test_tour_and_deployment_toggle_each_person_once(self):
+        for path, last in (("tour", "Escape"), ("deploy", "Enter")):
+            with self.subTest(path=path):
+                self.assertEqual([["key", "Enter"], ["click", "100", "200"], ["click", "100", "300"], ["key", last]],
+                                 self.play(path, mouse=True))
+                self.assertEqual([["key", "Enter"], ["key", "SpaceBar"], ["key", "Down"], ["key", "SpaceBar"], ["key", last]],
+                                 self.play(path, mouse=False))
+
+    def test_a_report_stops_selection_before_another_press(self):
+        for path in ("tour", "deploy"):
+            for mouse, key in ((True, ["key", "Enter"]), (True, ["click", "100", "200"]), (True, ["click", "100", "300"]),
+                               (False, ["key", "Down"]), (False, ["key", "SpaceBar"])):
+                with self.subTest(path=path, mouse=mouse, key=key):
+                    self.assertEqual(key, self.play(path, mouse, interrupt=key)[-1])
 
 
 class QuestionTest(unittest.TestCase):
