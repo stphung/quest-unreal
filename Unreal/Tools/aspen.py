@@ -587,7 +587,7 @@ def pin(m):
 
 # ---------------------------------------------------------------- body
 # Shoulder, elbow and grip in the rest pose. True marks the sword arm. Her shoulders are as
-# far apart as those of her body in the company, at the size of a hero.
+# far apart as those of her body in the company, at the size of a hero. Both arms are equally long.
 ARMS = {True: ((-1.6, -13.6, 181.5), (-1.6, -13.6, 142.), (39.9, -13.6, 142.)),
         False: ((6.6, 13.9, 179.5), (19.5, 13.9, 142.2), (48., 4.4, 170.8))}
 HIP, KNEE, ANKLE = 11., 12., 14.
@@ -627,6 +627,7 @@ FIGURE = dict(
     heels={-1: (4.34,-8.88,-2.21), 1: (4.24,-8.88,-2.21)},
     pelvis=(135.,124.), ribs=(128.,140.), collar=(165.,183.,11.,22.), toe=(7.,14.),
     guard=dict(SwordArm=(.41,.42,0.), Forearm=(-.15,.01,-.45), Grip=(-.94,.07,-.16),
+               # Cast the support sleeve clear of the ribs, or the armhole cuts it in two.
                GuardArm=(-.53,-.42,-.01), GuardForearm=(-.25,-.01,-.82), GuardGrip=(.34,-.06,-.55),
                RearThigh=(.18,.08,0.), RearCalf=(-.28,-.09,.06), RearFoot=(0.,0.,0.),
                LeadThigh=(.18,-.08,-.02), LeadCalf=(.06,.12,.01), LeadFoot=(0.,0.,0.)),
@@ -639,6 +640,7 @@ FIGURE = dict(
 def skeleton():
     r, l = ARMS[True], ARMS[False]
     twist = V(l[1]).lerp(V(l[2]), .5)
+    biceps = [tuple(V(a[0]).lerp(V(a[1]), .5)) for a in (r, l)]
     eye = IRIS[1]
     bones = [
         ('Root', (0,0,0), (0,0,28), None),
@@ -652,11 +654,13 @@ def skeleton():
         ('Jaw', (12,0,MOUTH+2), (23,0,CHIN+.5), 'Head'),
         ('ClavicleR', (5,-3.6,179.), r[0], 'Chest'),
         ('SwordArm', r[0], r[1], 'ClavicleR'),
+        ('ArmTwistR', biceps[0], r[1], 'SwordArm'),
         ('Forearm', r[1], r[2], 'SwordArm'),
         ('ForearmTwistR', (r[1][0]+20.7,r[1][1],r[1][2]), r[2], 'Forearm'),
         ('Grip', r[2], (r[2][0]+10,r[2][1],r[2][2]+10), 'Forearm'),
         ('ClavicleL', (6.6,3.6,179.), l[0], 'Chest'),
         ('GuardArm', l[0], l[1], 'ClavicleL'),
+        ('ArmTwistL', biceps[1], l[1], 'GuardArm'),
         ('GuardForearm', l[1], l[2], 'GuardArm'),
         ('ForearmTwistL', tuple(twist), l[2], 'GuardForearm'),
         ('GuardGrip', l[2], (l[2][0]+9,l[2][1],l[2][2]+7), 'GuardForearm'),

@@ -29,22 +29,4 @@ const Physique &Build(Figure Body);
 
 // The surface of a hero with the bare forearms and hands. sculpt.py puts them there.
 inline constexpr int32 BareHands = 1;
-
-// The skin between an elbow and the fist it holds out. Points are in the world. The turns lead
-// there from the rest pose. EASE and SHARE in company/road.py sculpt it in the same way.
-struct Forearm
-{
-    FQuat Hand, Radius, Ulna;
-    FVector Wrist;
-};
-// How far the skin of an upper arm turns about the bone, so that the elbow folds where it was made
-// to. U and V are the upper arm and the forearm before Swing takes the upper arm to Way, and Along
-// is the forearm then. Crook becomes the side to which the skin folds.
-FQuat Rotate(bool Right, const FVector &U, const FVector &V, const FQuat &Swing, const FVector &Way,
-             const FVector &Along, FVector &Crook);
-// U and V are the upper arm and the forearm at rest. Heel leads from the middle of the grip to the
-// wrist, and Rest did when the skin was made. Holds is how firmly the hand has hold of something.
-Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &Rest, const FVector &Heel,
-                const FVector &Crook, const FVector &Elbow, const FVector &Fist, FQuat Hand, const FVector &Handle,
-                double Holds);
 }

@@ -67,7 +67,7 @@ SCOPES: dict[str, tuple[str, ...]] = {
 }
 
 # Fields that review and capture tools add to a frame. Rust never sends them.
-STAGED = {"studyHeight", "portraitDegrees", "fitting", "hoodDown",
+STAGED = {"studyHeight", "armView", "portraitDegrees", "fitting", "hoodDown",
           "reviewName", "reviewMenu", "reviewPoint", "reviewPad", "deepScene"}
 
 # Reads of JSON that is not a frame.

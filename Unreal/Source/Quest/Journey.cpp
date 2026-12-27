@@ -182,9 +182,10 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                 const float Dry = Clock + (FinishTime - CatchAge()) / LandingRate + .05;
                 TravelStart = FMath::Max(TravelStart, Dry - float(LiftPail) * TravelDuration);
             }
+            KeptPail = InterruptedPier && !Fishing && KeepHandle && Live && FromScene.Z == 1;
             if (InterruptedPier && !Fishing)
             {
-                if (KeepHandle && Live && FromScene.Z == 1)
+                if (KeptPail)
                     TravelStart -= Meadow::Angling::LiftPail * TravelDuration;
                 InterruptedPier.Reset();
             }

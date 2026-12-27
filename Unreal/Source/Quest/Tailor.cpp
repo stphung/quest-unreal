@@ -166,65 +166,6 @@ FVector Physique::Hand(const FVector &Target, bool Right) const
     return Right ? SwordArm + (Target - Author.SwordArm) * Reach : GuardArm + (Target - Author.GuardArm) * Reach;
 }
 
-namespace
-{
-FQuat About(const FVector &Axis, double Degrees) { return FQuat(Axis, FMath::DegreesToRadians(Degrees)); }
-double Between(const FVector &Axis, const FVector &From, const FVector &To)
-{
-    const FVector A = FVector::VectorPlaneProject(From, Axis), B = FVector::VectorPlaneProject(To, Axis);
-    return FMath::RadiansToDegrees(atan2((A ^ B) | Axis, A | B));
-}
-// This agrees with small turns and is zero again half way around, so nothing snaps there.
-double Yield(double Turn) { return FMath::RadiansToDegrees(sin(FMath::DegreesToRadians(Turn))); }
-}
-
-FQuat Rotate(bool Right, const FVector &U, const FVector &V, const FQuat &Swing, const FVector &Way,
-             const FVector &Along, FVector &Crook)
-{
-    // The way the elbow folds in the guard, from the way it folds at rest.
-    const double Guard = Right ? 29. : 14.;
-    const FVector Axis = Way.GetSafeNormal(), Fold = Swing.RotateVector(U ^ V);
-    const FQuat Turn = About(Axis, Yield(Between(Axis, Fold, Way ^ Along) - Guard));
-    const FVector Hinge = FQuat::FindBetweenVectors(Way, Along) * Turn * About(Axis, Guard) * Fold;
-    Crook = Hinge ^ Along;
-    return Turn;
-}
-
-Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &Rest, const FVector &Heel,
-                const FVector &Crook, const FVector &Elbow, const FVector &Fist, FQuat Hand, const FVector &Handle,
-                double Holds)
-{
-    // An elbow is a hinge. The thumb rests at Ease from the way it bends.
-    const double Ease = Right ? -50. : 10., Share = .35;
-    FVector Thumb = Handle.GetSafeNormal();
-    {
-        // A strike turns the weapon further than any wrist. Let the fist slide around the handle
-        // until its wrist is on the side of the elbow.
-        const FVector Axis = (Fist - Elbow).GetSafeNormal();
-        Hand = About(Thumb, Between(Thumb, Hand.RotateVector(Heel), Elbow - Fist)) * Hand;
-        // What is left is the bend of the wrist and the turn of the forearm. An empty hand
-        // follows the arm. One that holds on gives way before the skin is wrung.
-        const FVector Back = Hand.RotateVector(Heel).GetSafeNormal();
-        const double Bend = FMath::RadiansToDegrees(acos(FMath::Clamp(-(Back | Axis), -1., 1.)));
-        const double Turn = FMath::UnwindDegrees(Between(Axis, Crook, Thumb) - Ease);
-        const double Kept = Yield(Turn) * FMath::Lerp(.2, 1., Holds);
-        const double Bent = FMath::Lerp(.35 * Bend, FMath::Min(Bend, 45.) + .3 * FMath::Max(0., Bend - 45.), Holds);
-        // A closed grip can turn around its shaft, but tilting across it
-        // drives the little finger into the pommel and opens the thumb.
-        const FQuat Loose = About(Axis, Kept - Turn) * About((Back ^ -Axis).GetSafeNormal(), Bend - Bent);
-        const FQuat Relief = FQuat::Slerp(Loose, FQuat::Identity, Holds);
-        Hand = Relief * Hand;
-        Thumb = Relief.RotateVector(Thumb);
-    }
-    const FVector Wrist = Fist + Hand.RotateVector(Heel), Axis = (Wrist - Elbow).GetSafeNormal();
-    const FQuat Straight = FQuat::FindBetweenVectors(Hand.RotateVector(Rest), Elbow - Wrist);
-    const double Turn = Between(Axis, Crook, Straight.RotateVector(Thumb)) - Ease;
-    const FQuat Made = FRotationMatrix::MakeFromXY(V, U ^ V).ToQuat();
-    return {Hand, Straight * Hand,
-            About(Axis, Share * Yield(Turn)) * FRotationMatrix::MakeFromXY(Axis, Axis ^ Crook).ToQuat() * Made.Inverse(),
-            Wrist};
-}
-
 void Traveler::Fit(const Outfit &Gear, bool Filmed)
 {
     const Figure Body = Gear.Body;

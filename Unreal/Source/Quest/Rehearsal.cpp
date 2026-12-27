@@ -2,6 +2,7 @@
 #include "Meadow.h"
 #include "Preferences.h"
 #if !UE_BUILD_SHIPPING
+#include "GripStudy.h"
 #include "Engine/World.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -246,8 +247,12 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const FVector Grip = Pose.GetLocation();
     const FVector Support = HeroRig->GetBoneLocation(TEXT("GuardGrip"));
     const FVector Direction = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
+    const double Spacing = FMath::Clamp((Grip - Support) | Direction, Meadow::MinGreatswordSpacing, Meadow::GreatswordSpacing);
     const auto OffGrip = Spear ? FVector::CrossProduct(Support - Grip, Direction).Size()
-                        : Long ? FVector::Distance(Support, Grip - Direction * Meadow::GreatswordSpacing) : 0.;
+                        : Long ? FVector::Distance(Support, Grip - Direction * Spacing) : 0.;
+    static const bool CheckGrip = FParse::Param(FCommandLine::Get(), TEXT("QuestGripContact"));
+    if (CheckGrip && Long && Frame >= 10 && Frame < 47)
+        Meadow::GripStudy::Trace(Name, Frame, Sword, RightGlove, LeftGlove, Vambrace, OffHand);
     // The trace and the guide hand both use the nominal shaft axis.
     // A fit that scales the cant as well as the grip can fool both.
     if (Frame == 0)
@@ -358,6 +363,8 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
            RearPalm.X, RearPalm.Y, RearPalm.Z, Grip.X, Grip.Y, Grip.Z);
     UE_LOG(LogTemp, Display, TEXT("Quest support %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f"),
            *Name, Frame, Metal, Toe.X, Toe.Y, Toe.Z, ShoulderAt.X, ShoulderAt.Y, ShoulderAt.Z);
+    // The weapon goes wherever the hand got to, so only the arms know what they missed.
+    UE_LOG(LogTemp, Display, TEXT("Quest missed %s %d %.4f %.4f"), *Name, Frame, SwordSide.Missed, Long || Spear ? GuardSide.Missed : 0.);
     UE_LOG(LogTemp, Display,
            TEXT("Quest gesture %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %d %d"),
            *Name, Frame, HitTime, Center.Y, Center.Z, Body->GetComponentRotation().Yaw,

@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Swing both arms of both heroes through their whole range, in every wardrobe, inside Unreal.
+
+  check_arms.py                     measure every fitting and compare it with the limits
+  check_arms.py --logs              read the last measurements again
+  check_arms.py --still 174         inspect the left elbow with the hand at the brow
+  check_arms.py --film FOLDER       film light and heavy armor from four sides, one movie each
+
+The hands hang, reach ahead, overhead and aside, go to the brow and across the chest,
+hold a weapon together and swing it. The game's own frame dresses the hero. No save,
+inventory or game clock is used. Build QuestEditor first.
+"""
+import argparse
+from collections import defaultdict
+from copy import deepcopy
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+import bridge
+from check_strikes import WARDROBE, wardrobe
+from editor_log import has_presentation_error
+import host
+
+ROOT = Path(__file__).resolve().parents[1]
+TAKES, LOGS = ROOT / "Saved/ArtReview", ROOT / "Saved/Playtests"
+FIGURES = ("male", "female")
+VIEWS = ("front", "side", "back", "above")
+FRAMES = 345  # ArmStudy::Frames
+TAG = "Quest arms "
+# What each measure means, and the most that a body and its straps allow.
+LIMITS = {
+    "flip": (75., "degrees that the top of the shoulder plate turned away from the chest"),
+    "strap": (60., "degrees between the lower edge of the plate and the arm it is strapped to"),
+    "snap": (1.5, "cm that a part jumped in one frame beyond what the hand and elbow did"),
+    "loose": (6., "cm between the plate and where it sat on the shoulder"),
+    "sunk": (14., "percent of the plate that went into the chest, neck or head"),
+    "ribs": (5., "cm that the elbow went into the ribs"),
+    "wrung": (25., "degrees between the skin above the elbow and the way the elbow bends"),
+}
+
+
+def outfits():
+    """One ordinary frame of the bridge. Only the clothes and the body are changed."""
+    for key in ("QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER", "QUEST_IMPORT_SOURCE", "QUEST_IMPORT_REVIEW", "QUEST_ACT2"):
+        os.environ.pop(key, None)
+    quest = bridge.load(release=True)
+    hero = quest.quest_start()
+    frame = json.loads(quest.quest_step(hero))
+    quest.quest_stop(hero)
+    return {figure: {name[3:]: shot for name, shot in wardrobe(frame, figure).items()} for figure in FIGURES}
+
+
+def unreal(take, log, *options, size=(640, 360), timeout=1200):
+    command = [host.EDITOR, ROOT / "Quest.uproject", "-game", "-unattended", "-NoSplash", "-NoSound", "-NoP4", "-stdout",
+               "-FullStdOutLogOutput", "-QuestReview", "-QuestStudy", "-QuestForms", "-QuestArms", f"-QuestTake={take}",
+               f"-ModelContextProtocolPort={host.free_port()}", "-windowed", f"-ResX={size[0]}", f"-ResY={size[1]}", *options]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
+    with log.open("w") as stream:
+        subprocess.run([str(part) for part in command], cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=timeout)
+    text = log.read_text(errors="replace")
+    if has_presentation_error(text):
+        raise SystemExit(f"Review Unreal's errors in {log}")
+    return text
+
+
+def measure(figure, suits, reuse):
+    log = LOGS / f"Arms-{figure}.log"
+    if not reuse:
+        (TAKES / f"Arms_{figure}.json").write_text(json.dumps(suits))
+        unreal(f"Arms_{figure}", log, "-nullrhi", "-QuestArmAudit", "-ExecCmds=t.MaxFPS 0")
+    found = defaultdict(dict)
+    for line in log.read_text(errors="replace").splitlines():
+        if TAG in line:
+            try:
+                suit, side, name, value, frame = line.partition(TAG)[2].split()
+                value, frame = float(value), int(frame)
+            except ValueError:
+                raise SystemExit(f"Malformed arm measurement in {log}: {line}") from None
+            if name in found[suit, side]:
+                raise SystemExit(f"Duplicate arm measurement in {log}: {line}")
+            if not math.isfinite(value) or not 0 <= frame < FRAMES:
+                raise SystemExit(f"Invalid arm measurement in {log}: {line}")
+            found[suit, side][name] = value, frame
+    wanted = {(suit, side) for suit in WARDROBE for side in ("right", "left")}
+    if set(found) != wanted or any(set(row) != set(LIMITS) for row in found.values()):
+        raise SystemExit(f"Some fittings were not measured. Read {log}")
+    return found
+
+
+def judge(figure, found):
+    faults = []
+    print(f"\n{figure:<18}" + "".join(f"{name:>14}" for name in LIMITS))
+    for (suit, side), row in found.items():
+        cells = []
+        for name, (most, meaning) in LIMITS.items():
+            value, frame = row[name]
+            bad = not math.isfinite(value) or value > most or not 0 <= frame < FRAMES
+            cells.append(f"{value:>8.1f}{'*' if bad else ' '}{frame / 30:>5.1f}")
+            if bad:
+                faults.append(f"{figure} {suit} {side}, frame {frame}: {value} {meaning}. At most {most:g}")
+        print(f"{suit + ' ' + side:<18}" + "".join(cells))
+    return faults
+
+
+def inspect_armor(folder, suits, height, still):
+    """One still or one movie for each hero, armor and side."""
+    folder.mkdir(parents=True, exist_ok=True)
+    scratch = ROOT / "Saved/Clips"
+    scratch.mkdir(parents=True, exist_ok=True)
+    looks = {"Light": deepcopy(suits["Common"]), "Heavy": deepcopy(suits["Legendary"])}
+    # A sword shows both hands on one handle better than a dagger.
+    looks["Light"]["equipment"][0] = suits["Legendary"]["equipment"][0]
+    shots = {f"{armor}_{view}": dict(shot, armView=side)
+             for armor, shot in looks.items() for side, view in enumerate(VIEWS)}
+    figure = suits["Common"]["figure"]
+    with tempfile.TemporaryDirectory(prefix="Render_", dir=scratch) as temporary:
+        work = Path(temporary)
+        (work / "take.json").write_text(json.dumps(shots))
+        settings = (ROOT / "Config/Smooth.txt").read_text().strip()
+        options = [] if still is None else [f"-QuestArmPose={still}"]
+        unreal(work.name, scratch / f"Arms-{figure}.log", "-RenderOffscreen", "-ForceRes", "-QuestClip", *options,
+               f"-ExecCmds={settings},r.VSync 0,t.MaxFPS 0", size=(height * 16 // 9, height), timeout=3600)
+        for index, name in enumerate(shots):
+            if still is not None:
+                picture = folder / f"{figure}-{name}-{still:03}.png"
+                shutil.copyfile(work / f"frame-{index:04}.png", picture)
+                print(picture, flush=True)
+                continue
+            if any(not (work / f"frame-{index * FRAMES + f:04}.png").is_file() for f in range(FRAMES)):
+                raise SystemExit(f"Some pictures of {name} are missing")
+            movie = folder / f"{figure}-{name}.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", "30", "-start_number", str(index * FRAMES),
+                            "-i", work / "frame-%04d.png", "-frames:v", str(FRAMES), "-c:v", "libx264", "-crf", "14",
+                            "-pix_fmt", "yuv420p", "-preset", "fast", "-movflags", "+faststart", movie], check=True)
+            print(movie, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--logs", action="store_true", help="read the last measurements again")
+    mode.add_argument("--film", metavar="FOLDER", type=Path)
+    mode.add_argument("--still", type=int, metavar="FRAME", help="hold one pose at 30 fps and save stills in Saved/ArtReview/Arms")
+    parser.add_argument("--height", type=int, default=720, choices=(720, 900, 1080))
+    parser.add_argument("--figure", choices=FIGURES, action="append", help="one hero only")
+    args = parser.parse_args()
+    if args.still is not None and not 0 <= args.still < FRAMES:
+        parser.error(f"Choose a frame from 0 to {FRAMES - 1}")
+    figures = args.figure or FIGURES
+    TAKES.mkdir(parents=True, exist_ok=True)
+    LOGS.mkdir(parents=True, exist_ok=True)
+    suits = None if args.logs else outfits()
+    if args.film or args.still is not None:
+        if args.film and not shutil.which("ffmpeg"):
+            parser.error("Install FFmpeg to make movies")
+        for figure in figures:
+            inspect_armor(args.film.resolve() if args.film else TAKES / "Arms", suits[figure], args.height, args.still)
+        return
+    faults = [fault for figure in figures
+              for fault in judge(figure, measure(figure, suits and suits[figure], args.logs))]
+    if faults:
+        raise SystemExit("\n".join(["", *faults, f"{len(faults)} faults"]))
+    print(f"\nThe armor stayed on both arms in {len(figures) * len(WARDROBE)} fittings")
+
+
+if __name__ == "__main__":
+    main()

@@ -215,6 +215,55 @@ class SyntaxTests(unittest.TestCase):
                 check_strikes.pairs(left, right)
 
 
+class GripTests(unittest.TestCase):
+    def test_one_measurement_per_log_line(self):
+        line = "LogTemp: Display: Quest missed FitLegendary 22 0 0"
+        self.assertEqual(list(check_strikes.measurements([line])),
+                         [("missed", ["FitLegendary", "22", "0", "0"], line)])
+        readings = {
+            "handle": "FitBare 7 0", "spear point": "FitLancer 0",
+            "hand gap": "FitLegendary 22 21 3.7 .54", "grip fit": "FitLegendary 22 1 3.7 .54 0 0 0 0 0 0 1 1",
+            "mace gap": "FitEpic 11 165", "missed": "FitLegendary 22 0 0",
+            "edge": "FitBare 0" + " 0" * 12, "support": "FitBare 0" + " 0" * 7,
+            "gesture": "FitBare 0" + " 0" * 19,
+        }
+        with TemporaryDirectory() as folder, patch.object(check_strikes, "LOGS", Path(folder)):
+            for kind, fields in readings.items():
+                good = f"Quest {kind} {fields}"
+                for value in ("14.32", "nan"):
+                    bad = good.rsplit(" ", 1)[0] + " " + value
+                    for pair in (good + " " + bad, bad + " " + good):
+                        (Path(folder) / "FirstCut-male.log").write_text(pair)
+                        with self.subTest(pair=pair), self.assertRaisesRegex(AssertionError, "multiple strike"):
+                            check_strikes.record(0, 0, True, "male", contact=True)
+
+    def test_unused_handle_and_mace_gap_must_be_finite(self):
+        with TemporaryDirectory() as folder, patch.object(check_strikes, "LOGS", Path(folder)):
+            for line in ("Quest handle FitBare 7 nan", "Quest handle FitCommon inf 0",
+                         "Quest mace gap FitEpic 22 nan"):
+                (Path(folder) / "FirstCut-male.log").write_text(line)
+                with self.subTest(line=line), self.assertRaisesRegex(AssertionError, "nonfinite"):
+                    check_strikes.record(0, 0, True, "male")
+
+    def test_duplicate_cannot_replace_a_missed_grip(self):
+        with TemporaryDirectory() as folder, patch.object(check_strikes, "LOGS", Path(folder)):
+            log = Path(folder) / "FirstCut-male.log"
+            log.write_text("Quest missed FitLegendary 22 0 14.32\nQuest missed FitLegendary 22 0 0\n")
+            with self.assertRaisesRegex(AssertionError, "duplicate strike measurement"):
+                check_strikes.record(0, 0, True, "male")
+
+    def test_each_surface_pair_matters_even_when_projected_gaps_are_positive(self):
+        good = (1, 3.7, .54, 0, 0, 0, 0, 0, 0, 1, 1)
+        fits = {(name + suffix, frame): good for name in ("Legendary", "God")
+                for suffix in check_strikes.HEIGHTS for frame in range(10, 47)}
+        with contextlib.redirect_stdout(io.StringIO()):
+            check_strikes.contacts("FirstCut", fits)
+            for i in range(3, len(good)):
+                with self.subTest(pair=i), self.assertRaisesRegex(AssertionError, "Legendary frame 22"):
+                    fits["Legendary", 22] = good[:i] + (1 - good[i],) + good[i + 1:]
+                    check_strikes.contacts("FirstCut", fits)
+
+
 class GitTests(Scratch):
     checks = (script("unit", "", "core"), script("compile", "", "engine"), script("smoke", "", "engine"))
 

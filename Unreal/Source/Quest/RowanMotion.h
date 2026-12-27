@@ -49,6 +49,21 @@ struct Phrase
     bool Played = false;
     Guard Finish() const;
 };
+// The next enemy can appear on the contact frame. Finish the old strike at
+// its original height, and enter the next one from the guard it left behind.
+struct GreatswordAim
+{
+    Phrase Last;
+    double Height = 0.;
+
+    void Follow(const Phrase &Action, double GuardZ)
+    {
+        if (!Last.Played || Last.Move != Action.Move || Last.From != Action.From || Last.Blocked != Action.Blocked)
+            Height = GuardZ;
+        Last = Action;
+    }
+};
+
 struct Sequence
 {
     // Local to this view. No combat state or random draws are shared.
@@ -63,7 +78,8 @@ struct Weapon
     bool Blunt() const { return Heavy && !Great && !Axe; }
     bool TwoHands() const { return Great || Spear; }
 };
-Key Strike(double Time, const Weapon &Kit, const Phrase &Action);
+Key Strike(double Time, const Weapon &Kit, const Phrase &Action, bool MidCut = false);
+Key MidCross(double Phase);
 // Lower the weapon between encounters. Reverse the blend from its actual
 // value if a new foe appears before the recover pose has settled.
 struct Watch
