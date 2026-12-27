@@ -154,8 +154,10 @@ def record(move, port, reuse, figure):
     assert set(grips) == expected, (path, grips)
     two_handed = spears | {name + suffix for name, parts in WARDROBE.items()
                            if parts and parts[0] == "Greatsword" for suffix in HEIGHTS}
+    target = 4.98 if figure == "female" else 7.
     for name, (main, second) in grips.items():
-        assert 4.9 <= main <= 7.01 and (name not in two_handed or 4.7 <= second <= main + .01), (
+        support = 4.788 if figure == "female" and name in spears else target
+        assert abs(main - target) <= .01 and (name not in two_handed or abs(second - support) <= .01), (
             "Grip diameter outside the closed hand (cm)", name, main, second)
     return rows, gaps
 

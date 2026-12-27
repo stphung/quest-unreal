@@ -1830,7 +1830,18 @@ void Blade(Mesh &M, const Piece &Weapon, double Palm = 1.)
     // Smaller hands already scale the whole shaft in Fit. Cut the core
     // and the binding together, before adding any of the metal fittings.
     const double Trim = FMath::Max(0., 3.86 + .29 - 3.5 / Palm);
-    M.Stem(Axis * Pommel, Axis * 24, 3.8 - Trim, 3.6 - Trim, Hide, 28);
+    if (Palm < 1. && !Spear)
+    {
+        // Fit scales vertices, so a single long face would bridge the
+        // two flares and poke through the winding inside the palm.
+        auto Core = [&](double Z) {
+            const double R = FMath::Lerp(3.8, 3.6, (Z - Pommel) / (24. - Pommel));
+            return Forge::Course{Z, R - Trim, 1., Hide};
+        };
+        Forge::Turn(M, Axis, {Core(Pommel), Core(-11.), Core(11.), Core(19.), Core(24.)});
+    }
+    else
+        M.Stem(Axis * Pommel, Axis * 24, 3.8 - Trim, 3.6 - Trim, Hide, 28);
     BindGrip(M, Axis, Pommel + 9.83, 15.03, 3.86 - Trim, Worn ? Leather : Forge::Saddle);
     Ferrule(M, Axis * 14.16, Axis * 17.68, 4.45, 4.81, Edge);
     M.Stem(Axis * 17.68, Axis * 19.97, 4.81, 5.21, BlueSteel, 32);
