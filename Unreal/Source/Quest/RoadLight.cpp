@@ -3,6 +3,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "RenderUtils.h"
 
 namespace
 {
@@ -64,6 +65,22 @@ void AMeadowHUD::BreakLight(float Blend)
         CanopyShadow->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
         CanopyShadow->SetVectorParameterValue(TEXT("BranchCloudWater"), Weights);
     }
+}
+
+void AMeadowHUD::ReturnToRoad()
+{
+    // The road stays live while another set fills the ray tracing pool.
+    // In UE 5.9 a procedural section can still report IsValid() after
+    // eviction. Recreate its proxy at the cut, before the first road frame.
+    if (IsRayTracingEnabled() && PlayerOwner->GetViewTarget() != RoadCamera)
+    {
+        TInlineComponentArray<UProceduralMeshComponent *> Parts(Stage);
+        for (auto *Part : Parts)
+            if (Part->IsRenderStateCreated() && Part->IsVisible() && !Part->bHiddenInGame &&
+                Part->bVisibleInRayTracing && Part->GetNumSections() > 0)
+                Part->MarkRenderStateDirty();
+    }
+    PlayerOwner->SetViewTarget(RoadCamera);
 }
 
 void AMeadowHUD::FollowRoad()

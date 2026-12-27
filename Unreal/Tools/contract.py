@@ -4,6 +4,7 @@ check    Fast. Each field C++ reads exists where it looks, with a type its acces
          Each word C++ compares is one that Rust can send.
 accept   Relearn the contract from the bridge tests after an intended change to a frame.
 replay   Draw a real frame of each shape and state in Unreal. Needs a built game.
+residency   Stress the return from the Deep on a ray-tracing GPU.
 unread   List the fields that no C++ names.
 
 The bridge tests check the other half, that Rust sends nothing outside the contract.
@@ -439,11 +440,29 @@ def seal(frames):
     return shots
 
 
-def replay():
-    """The check above reads the C++. This runs it, so that a read it can't see is logged by Unreal."""
+def recorded_frames():
     with TemporaryDirectory() as folder:
         lines = learn(folder).with_suffix(".jsonl").read_text(encoding="utf-8").splitlines()
-    shots = {f"Shape{i:03}": json.loads(line) for i, line in enumerate(lines)}
+    return [json.loads(line) for line in lines]
+
+
+def residency():
+    """Keep the same road meshes alive across two visits, including one to a cached set."""
+    frames = recorded_frames()
+    deep = next(f for f in frames if ((f["panel"] or {}).get("deep") or {}).get("world"))
+    road = next(f for f in frames if f["place"] == deep["place"] and not f["panel"]
+                and not f.get("dungeon") and not f.get("fish"))
+    shots = {"RoadStart": road, "DeepOpen": deep, "RoadReturn": road, "DeepAgain": deep, "RoadAgain": road}
+    pool = "r.RayTracing.ResidentGeometryMemoryPoolSizeInMB"
+    log = frame_check.run("Residency", shots, host.free_port(), [f"{pool} 32"], capture=True)
+    if "Ray tracing is enabled." not in log or f'{pool} = "32"' not in log:
+        raise SystemExit("The residency check needs ray tracing enabled and a 32 MB test pool")
+    print("Both returns to the road passed with ray tracing enabled")
+
+
+def replay():
+    """The check above reads the C++. This runs it, so that a read it can't see is logged by Unreal."""
+    shots = {f"Shape{i:03}": frame for i, frame in enumerate(recorded_frames())}
     # Meadow.cpp opens a page of the journal for these names.
     fullest = max(shots.values(), key=lambda frame: len(json.dumps(frame["journal"])))
     shots.update({f"Sheet{page}": fullest for page in ("", "Gear", "Path", "Log", "Deep")})
@@ -470,6 +489,6 @@ def unread():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    commands = {f.__name__: f for f in (check, accept, replay, unread)}
+    commands = {f.__name__: f for f in (check, accept, replay, residency, unread)}
     parser.add_argument("command", choices=commands)
     commands[parser.parse_args().command]()

@@ -403,7 +403,7 @@ void AMeadowHUD::StrikeFilm()
         Sky->SetIntensity(House.SkyPower);
         Sky->SetWorldLocation(House.SkyPlace);
         Sky->RecaptureSky();
-        PlayerOwner->SetViewTarget(RoadCamera);
+        ReturnToRoad();
         PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
         FilmReveal = Clock;
     }

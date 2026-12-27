@@ -179,7 +179,8 @@ struct Scene
             // Thin, broken strokes in the direction of traffic.
             const V L(0., S * Pick(1.3, 3.6), 0.);
             const Finish Mark = Mix(Earth, Rock, .43).Shade(Pick(.51, 1.19));
-            if (Paved && I % 3)
+            const double Group = sin(.037 * X + .012 * Y) + .46 * cos(.027 * Y);
+            if ((Paved && I % 3) || (FMath::Abs(X) < 105. && Group < .26))
                 continue;
             if (FMath::Abs(X) < 144.)
                 Ground.Quad(A - L, A + V(-S, 0, .11 * S), A + L, A + V(.8 * S, .3 * S, .09 * S), Mark, Up);
@@ -274,7 +275,12 @@ struct Scene
                 Coat += Vein[I] * (J == 8 ? .19 : .11);
             if (Ice && J >= 8)
                 Coat = J == 8 ? .61 : .87;
-            const double Wash = (Vein[I] - .5) * .26 * (1. - T * T);
+            // A long cut crosses several strata. Keep a single broad
+            // shadow down the flank, softening it into the distant air.
+            const double Cut = sin(.59 * I + Seed + .18 * J) + .47 * cos(.98 * I - Seed);
+            const double Facet = FMath::SmoothStep(-.18, .24, Cut) - .5;
+            const double Nearby = 1. - FMath::SmoothStep(610., 1830., P.X);
+            const double Wash = ((Vein[I] - .5) * .18 + .28 * Facet * Nearby) * (1. - T * T);
             Finish Rock = Mix(Base, Rim, Coat).Shade(1. + Wash);
             // The highlands keep a matte stone face under a point light.
             // Save sharp reflections for the material in the seams.

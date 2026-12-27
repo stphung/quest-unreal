@@ -532,6 +532,12 @@ class SourceTests(unittest.TestCase):
             return rough + sum(values) / (255 * len(values)) - .5
 
         self.assertGreater(mean_roughness("Chitin"), mean_roughness("Scales") + .05)
+        # Bark should read as long, interrupted grooves. A closed cell
+        # pattern produces strong slopes along the trunk as well as across it.
+        bark = maps[2 * FINISH["Bark"][0]]
+        across = sum(abs(value - 127.5) for value in bark[3::4])
+        along = sum(abs(value - 127.5) for value in bark[1::4])
+        self.assertGreater(across, 4 * along)
         # Test both gradient axes and variation in albedo, roughness and
         # cavity. Pure dielectrics have constant metal coverage.
         for i, tile in enumerate(maps):

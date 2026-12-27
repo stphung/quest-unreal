@@ -105,56 +105,57 @@ void Elder(Mesh &M, V P, double R, double Tall, Finish Leaves, FRandomStream &Pi
 {
     const Finish Bark = Fine ? Finish(0x4b3a3a, .9, 0., .1) : Finish(0x44474b, .92, 0., .13);
     const V Lean(Pick.FRandRange(-60., 60.), Pick.FRandRange(-40., 40.), 0.);
-    const V Top = P + Lean + Up * Tall;
-    Terra::Limb(M, P - Up * 30., P + Lean * .3 + Up * (Tall * .5), Top, R * 1.3, R * .7, Bark);
+    const double Key = P.X * .014 + P.Y * .031;
+    const V Foot = P - Up * 27.;
+    const V Sweep(cos(Key), sin(Key), 0.);
+    const V Top = P + Lean * 1.63 - Sweep * R + Up * Tall;
+    const V Elbow = P + Lean * .31 + Sweep * (R * 3.1) + Up * (.41 * Tall);
+    Terra::Bole(M, Foot, Elbow, Top, R * 1.12, Bark, Fine);
     const int Roots = Fine ? 8 : 5;
     for (int I = 0; I < Roots; ++I)
     {
         const double A = I * Tau / Roots + Pick.FRandRange(-.3, .3), L = R * Pick.FRandRange(2.1, 3.7);
         const V Out(cos(A), sin(A), 0.);
-        Terra::Limb(M, P + Up * (R * 1.7), P + Out * (R * 1.35) + Up * (R * .35), P + Out * L - Up * 14., R * .62, 4.,
-                    Bark.Shade(I % 2 ? .82 : 1.05));
+        const V Chest = Terra::BendPoint(Foot, Elbow, Top, (30. + R * (2.4 + .74 * sin(A))) / Tall);
+        Terra::Buttress(M, P, Chest, P + Out * L - Up * 15., R * .71, Bark.Shade(I % 2 ? .82 : 1.05));
     }
     for (int I = 0; I < (Fine ? 6 : 4); ++I)
     {
-        const double A = I * 2.4 + Pick.FRandRange(-.5, .5), H = Tall * Pick.FRandRange(.62, .98);
-        const V Out(cos(A), sin(A), 0.);
-        const V From = Terra::BendPoint(P, P + Lean * .3 + Up * (Tall * .5), Top, H / Tall);
-        const V Tip = From + Out * Pick.FRandRange(150., 290.) + Up * Pick.FRandRange(20., 130.);
+        const double A = I * 2.4 + Pick.FRandRange(-.5, .5);
+        const double T = .21 + .66 * I / (Fine ? 5. : 3.) + Pick.FRandRange(-.06, .06);
+        // Start the first split within the walk camera's view. The
+        // heavier arm leans against the sweep of the main stem.
+        const V Out = I ? V(cos(A), sin(A), 0.) : -Sweep;
+        const V From = Terra::BendPoint(Foot, Elbow, Top, T);
+        const V Tip = From + Out * Pick.FRandRange(139., 275.) + Up * Pick.FRandRange(148., 252.);
+        const V Shoulder = From + Out * (R * 3.13) + Up * (34. + 123. * T);
+        Terra::Limb(M, From, Shoulder, Tip, R * (.84 - .39 * T), R * .12, Bark.As(Meadow::Grain::Bark));
+        if (I < 2)
+        {
+            const V Spur = Terra::BendPoint(From, Shoulder, Tip, .52);
+            const V Stub = Spur + V(-47. * Out.Y, 47. * Out.X, 80.) - Out * 13.;
+            Terra::Limb(M, Spur, Spur + Up * 42., Stub, R * .36, 2., Bark);
+        }
         const auto First = M.FirstVertex();
-        Terra::Limb(M, From, From + Out * 90. + Up * 60., Tip, R * .42, 5., Bark);
         for (int K = 0; K < 3; ++K)
         {
-            const V Clump = Tip + V(Pick.FRandRange(-90., 90.), Pick.FRandRange(-90., 90.), Pick.FRandRange(-40., 70.));
-            Terra::Canopy(M, Clump, V(120., 130., 74.) * Pick.FRandRange(.75, 1.25), Leaves.Shade(Pick.FRandRange(.6, 1.1)),
-                          Pick.FRandRange(-.3, .3));
+            const V Bud = Terra::BendPoint(From, Shoulder, Tip, .53 + K * .23);
+            const V Clump = Bud + V(Pick.FRandRange(-58., 58.), Pick.FRandRange(-58., 58.), Pick.FRandRange(25., 109.));
+            Terra::Limb(M, Bud, Bud + Up * 37. + Out * 12., Clump, .21 * R, 1.4, Bark);
+            Terra::Canopy(M, Clump, V(96., 129., 48.) * Pick.FRandRange(.74, 1.21), Leaves.Shade(Pick.FRandRange(.65, 1.08)),
+                          Pick.FRandRange(-.31, .31), Fine);
         }
-        M.Breeze(First, From.Z, 220., 6.);
+        M.Breeze(First, Tip.Z - 26., 187., 6.);
     }
 }
 
 void Pine(Mesh &M, V O, double S, int Seed, double Mist, int Points)
 {
     const V Axis = Up + Side * (.05 * sin(3.81 * Seed));
-    M.Stem(O - Up * 20., O + Axis * (S * .6), S * .04, S * .015, Finish(0x4d3a35, .9, 0., .1), 7);
     const Finish Air(0x8f9c8e, .95, 0., .3);
-    for (int J = 0; J < 6; ++J)
-    {
-        const double Base = .1 + .135 * J, Radius = S * (.235 - J * .03);
-        const V Tip = O + Axis * (S * (Base + .3));
-        const Finish Foliage = Blend(Blend(0x1c4138, 0x5f8a50, .13 * J + .13 * cos(1.23 * Seed)), Air, Mist);
-        M.Patch(Points + 1, 4, [&](int I, int K) -> Mesh::PatchSample {
-            if (K == 3)
-                return {Tip, Up, Foliage.Shade(1.2)};
-            const double A = (I % Points) * Tau / Points + J * .71 + Seed * 1.33;
-            const V N(cos(A), sin(A), 0.);
-            const double Reach = 1. + .12 * sin(3. * A + Seed) + (I % 2 ? -.16 : .09);
-            const V P = O + Axis * (S * (Base + K * .075 - (I % 2 || K ? 0. : .03)));
-            const double R = Radius * (K == 0 ? Reach : K == 1 ? .72 : .4);
-            return {P + N * R, (N + Up * (.27 + K * .39)).GetSafeNormal(),
-                    Foliage.Shade(.74 + .19 * K + .12 * cos(7.6 * A))};
-        });
-    }
+    const Finish Fir = Blend(Finish(0x1c4138, .93, 0., .12), 0x5f8a50, .35 + .16 * cos(1.23 * Seed));
+    Terra::FirTree(M, O, Axis * S, Blend(Fir, Air, Mist), Seed,
+                   Points > 10 ? Terra::FirDetail::Specimen : Terra::FirDetail::Stand, .239);
 }
 
 void Range(Mesh &M, double Radius, double Rise, double Jag, Finish Low, Finish High, V Sun, int Seed)

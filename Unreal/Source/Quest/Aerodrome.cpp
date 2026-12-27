@@ -353,7 +353,7 @@ void AMeadowHUD::FlightScene()
     {
         if (InFlight)
         {
-            PlayerOwner->SetViewTarget(RoadCamera);
+            ReturnToRoad();
             for (auto &Part : FlightParts)
                 Part->SetVisibility(false);
         }

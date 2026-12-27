@@ -100,7 +100,7 @@ void AMeadowHUD::VaultScene()
         if (ShrineMotion.Open)
         {
             if (!InFlight)
-                PlayerOwner->SetViewTarget(RoadCamera);
+                ReturnToRoad();
             for (auto &Part : ShrineParts)
                 Part->SetVisibility(false);
             for (auto &Lamp : ShrineLights)

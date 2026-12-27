@@ -424,7 +424,7 @@ void AMeadowHUD::StormScene()
             for (auto &Lamp : GaleLights)
                 Lamp->SetVisibility(false);
             if (!InFlight && !ShrineMotion.Open && !AtHome && !AtForge)
-                PlayerOwner->SetViewTarget(RoadCamera);
+                ReturnToRoad();
             HuntStage = -1;
         }
         return;

@@ -30,10 +30,14 @@ void Outcrop(Mesh &M, V P, V Size, Finish Stone, double Moss)
         const double R = Width[Layer] * (1. + Cut);
         const double Z = Height[Layer] + (Pitch * S + Skew * C) * R + Cut * .41;
         const V Offset = V(C * R + Skew * Z, S * R + Pitch * Z, Z);
-        const V N = V(C, S, Layer == 0 ? -.23 : Layer == 1 ? .13 : Layer == 2 ? .61 : 2.7);
-        const double Wet = Layer == 0 ? .33 : Layer == 1 ? .71 : Layer == 2 ? .93 : 1.13;
+        // Chisel the side into groups of facets. Keep a narrow lit bevel and
+        // allow the same bedding plane to continue through the moss.
+        const double Face = Pebble ? A : Seed + .79 * FMath::RoundToDouble((A - Seed) / .79);
+        const V N = V(cos(Face), sin(Face), Layer == 0 ? -.23 : Layer == 1 ? .13 : Layer == 2 ? .61 : 2.7);
+        const double Wet = Layer == 0 ? .32 : Layer == 1 ? .63 : Layer == 2 ? .84 : 1.19;
+        const double Panel = Layer < 3 ? .12 * sin(Face * 3. + Seed) : .0;
         const double Coat = Layer <= 1 ? 0. : FMath::SmoothStep(-.15, .09, Cut + .05 * sin(A * 2.));
-        return {P + Size * Offset, (N / Size).GetSafeNormal(), Blend(Stone, Lichen, Coat).Shade(Wet + Cut * .54)};
+        return {P + Size * Offset, (N / Size).GetSafeNormal(), Blend(Stone, Lichen, Coat).Shade(Wet + Cut * .42 + Panel)};
     });
 }
 
@@ -138,6 +142,7 @@ void Limb(Mesh &M, V Root, V Joint, V Tip, double Thick, double Thin, Finish Woo
         V Second;
         (Tip - Root).GetSafeNormal().FindBestAxisVectors(Side, Second);
     }
+    const int First = M.FirstVertex();
     const int Sides = Thick > 30. ? 24 : Thick > 13. ? 15 : 8;
     const int Rings = Thick > 13. ? 12 : 7;
     const Finish Crease = Blend(Wood, Finish(0x203439, .89, 0., .16), .39);
@@ -156,71 +161,8 @@ void Limb(Mesh &M, V Root, V Joint, V Tip, double Thick, double Thin, Finish Woo
         return {FMath::Lerp(A, B, T) + Out * Radius, N.GetSafeNormal(),
                 Blend(Crease, Crest, Warm).Shade(.78 + .26 * T + .17 * Grain + Knot)};
     });
-}
-
-// Scalloped boughs turn up towards the crown. Every skirt includes
-// darker undersides and a few outer sprays which catch reflected light.
-void Conifer(Mesh &M, V P, V Rise, Finish Needles, bool Snow, FRandomStream &Seed, int Tips)
-{
-    const double H = Rise.Z, Phase = .217 * P.Y + .19 * P.X;
-    const int Layers = Tips < 18 ? 4 : Tips < 31 ? 5 : 7;
-    const int Arms = H < 102. ? 5 : H < 171. ? 6 : 8;
-    const auto First = M.FirstVertex();
-    M.Stem(P - Up * 7., P + Rise * .89, H * .037, H * .012, Finish(0x57443c, .88, .0, .13), 8);
-    const Finish Depth = Blend(Needles, Finish(0x213954, .89, .0, .18), .31);
-    const Finish Sun = Blend(Needles, Finish(Snow ? 0xb0c3c5 : 0x9ba562, .91, .0, .21), Snow ? .23 : .136);
-    check(Tips > 0 && Tips <= 64);
-    double Spread[64];
-    for (int K = 0; K < Tips; ++K)
-        Spread[K] = Seed.FRandRange(.81f, 1.16f);
-    for (int J = 0; J < Layers; ++J)
-    {
-        const double U = J / double(Layers);
-        const double Radius = H * (.29 - .204 * U);
-        const V Root = P + Rise * (.19 + U * .809);
-        const double Lift = .137 + 1.21 / Layers - U * .114;
-        const V Peak = Root + Rise * Lift;
-        const int Spokes = Arms * 3;
-        M.Patch(Spokes + 1, 5, [&](int I, int K) -> Mesh::PatchSample {
-            if (K == 4)
-                return {Peak, Up, Sun.Shade(1.12)};
-            const int Slot = I % Spokes, Index = (J * Arms + Slot / 3) % Tips;
-            const double A = Phase + J * 2.399 + (Slot + .08 * K) * 2. * UE_DOUBLE_PI / Spokes;
-            const V Out(cos(A), sin(A), 0.);
-            const bool Twig = Slot % 3 == 1;
-            const double T = K == 0 ? -.12 : K == 1 ? .0 : K == 2 ? .28 : .58;
-            const double Reach = FMath::Lerp(Twig ? 1.08 : .74, .76, FMath::Max(T, .0));
-            const double R = Radius * Spread[Index] * (K == 0 ? .43 : FMath::Square(1. - T)) * Reach;
-            const double Fall = (.36 + .17 * cos(A * 3. + J)) * (Twig ? 1.24 : .72) * R;
-            const V Point = FMath::Lerp(Root, Peak, T) + Out * R - Up * Fall;
-            const double Key = .197 * sin(A * 7. + Phase) + .076 * sin(A * 3. - J);
-            const double Light = .39 * U + .27 * Out.Y + .28 * T + Key + (Twig ? .16 : .0);
-            Finish Color = Blend(Depth, Sun, Light + .24).Shade(K == 0 ? .51 : .89 + .23 * Light);
-            Color.Glow = .129 + .112 * FMath::Clamp(Light, .0, 1.);
-            if (Snow)
-                Color = Blend(Color, Finish(0xc7def1, .93, 0., .14), K == 2 ? .48 : K == 1 && Twig ? .61 : .07);
-            const V N = Out * (K == 1 && Twig ? .59 : .84) + Up * (K == 0 ? -.47 : .28 + .39 * T);
-            return {Point, N.GetSafeNormal(), Color};
-        });
-        if (H > 132.)
-            for (int K = 0; K < Arms; ++K)
-            {
-                const double A = Phase + J * 2.399 + (K + .36) * 2. * UE_DOUBLE_PI / Arms;
-                const V Out(cos(A), sin(A), 0.), Side = Out ^ Up;
-                const double R = Radius * Spread[(J * Arms + K) % Tips];
-                const V A0 = Root + (Out * .32 + Up * .21) * R;
-                const V End = Root + (Out * 1.1 - Up * (.39 + .18 * cos(A * 3. + J))) * R;
-                for (int Sign : {-1, 1})
-                {
-                    const V Tip = End - Up * (.14 * R) + Side * (Sign * .17 * R);
-                    const V Bend = FMath::Lerp(A0, Tip, .63) + Side * (.31 * Sign * R);
-                    const Finish Twig = Blend(Depth, Sun, .53 + .24 * Out.Y + .071 * Sign);
-                    M.Tri(A0, Bend, Tip, Twig, Out + Up * .67);
-                    M.Tri(A0, End, Tip, Twig.Shade(.86), Out + Up * .56);
-                }
-            }
-    }
-    M.Breeze(First, P.Z, H, FMath::Min(Snow ? 4.6 : 7.3, H * .047));
+    if (Wood.Kind == Grain::Bark)
+        M.AlongTimber(First, Tip - Root);
 }
 
 // A folded leaf with a broad shoulder and a pinched, curved tip. Use
@@ -243,30 +185,117 @@ void Broadleaf(Mesh &M, V Root, V Axis, double Width, double Fold, Finish Dye)
 // A group of overlapping branches forms the crown of a broad-leaf tree.
 // The uneven fringe is darker under the bough and catches flecks of
 // warm and cool light along each lobed shoulder.
-void Canopy(Mesh &M, V P, V Size, Finish Paint, double Tilt)
+void Canopy(Mesh &M, V P, V Size, Finish Paint, double Tilt, bool Close)
 {
-    constexpr int Sides = 16, Rows = 7;
-    constexpr double Reach[] = {.08, .62, .91, 1., .87, .54, 0.};
-    constexpr double Level[] = {-.89, -.71, -.41, -.03, .43, .73, .93};
+    // A leaf bed has a softer, broader reflection than the waxy individual
+    // leaves above it. Keep the same material slice on all corners.
+    Paint = Paint.As(Grain::Leaf);
+    Paint.Roughness = .77f;
+    const int Sides = Size.Y < 10. ? 9 : 16;
+    constexpr double Reach[] = {0., .71, 1., .87, .59, 0.};
+    constexpr double Level[] = {-.78, -.58, -.19, .28, .58, .84};
     const FQuat Rotation(V::ForwardVector, Tilt);
     const double Key = P.X * .321 + P.Y * .127 + P.Z * .071;
-    const Finish Shade = Blend(Paint, Finish(0x1d3944, .94, .0, .16), .27);
-    const Finish Crest = Blend(Paint, Finish(0x9aac71, .96, .0, .25), .15);
-    M.Patch(Sides + 1, Rows, [&](int I, int J) -> Mesh::PatchSample {
-        if (J == Rows - 1)
-            return {P + Rotation.RotateVector(Up * (Size.Z * .95)), Rotation.RotateVector(Up), Crest.Shade(1.23)};
-        const double A = ((I % Sides) + .16 * (J % 2)) * UE_DOUBLE_PI * 2. / Sides;
-        const double Lobes = sin(A * 4. + Key) + .47 * cos(A * 7. - Key + .23 * J);
-        const double R = Reach[J] * (1. + .133 * Lobes);
-        const double T = Level[J] + R * (.19 * cos(A * 3. + Key) + .13 * sin(5. * A - Key - .73 * J));
-        const V Local(R * cos(A), R * sin(A), T);
-        const V N = Rotation.RotateVector((Local / Size).GetSafeNormal());
-        const double Dapple = .94 + .21 * T + .18 * Lobes + .12 * sin(A * 11. + Key);
-        const double Glance = FMath::SmoothStep(-.41, .81, T + .31 * R * sin(A) + .17 * Lobes);
-        Finish LeafShade = Blend(Shade, Crest, Glance).Shade(Dapple);
-        LeafShade.Glow = .123 + .092 * Glance;
-        return {P + Rotation.RotateVector(Local * Size), N, LeafShade};
+    const Finish Shade = Blend(Paint, Finish(0x112f36, .94, 0., .13), .43).Shade(.69);
+    // Let a violet or glacial canopy keep its local hue.
+    const double Green = FMath::SmoothStep(-.021, .047, double(Paint.Color.G - Paint.Color.B));
+    const Finish Crest = Blend(Paint, Finish(0xb2bc50, .95, 0., .23), .24 * Green).Shade(1.24);
+    auto Point = [&](int I, int J) {
+        const double A = ((I % Sides) + .19 * (J % 2)) * UE_DOUBLE_TWO_PI / Sides;
+        const double Lobes = sin(A * 3. + Key) + .53 * cos(A * 7. - Key + .34 * J);
+        const double R = Reach[J] * (1. + .16 * Lobes);
+        const double T = Level[J] + R * (.28 * cos(3. * A + Key) + .19 * sin(5. * A - Key - .73 * J));
+        return V(R * cos(A) + .14 * T, R * sin(A) + .29 * T * sin(Key), T);
+    };
+    M.Patch(Sides + 1, 6, [&](int I, int J) -> Mesh::PatchSample {
+        const V Local = Point(I, J);
+        const double TiltLight = .37 * Local.Y - .18 * Local.X;
+        const double Light = FMath::SmoothStep(.04, .49, Local.Z + TiltLight);
+        Finish Tone = Blend(Shade, Paint, FMath::SmoothStep(-.56, .19, Local.Z + TiltLight));
+        Tone = Blend(Tone, Crest, Light).Shade(.91 + .13 * sin(Key + (I % Sides) * 2.32));
+        Tone.Glow = .12 + .082 * Light;
+        const V N = V(Local.X, Local.Y, J < 2 ? -.76 : J == 2 ? -.11 : J == 3 ? .61 : 1.72);
+        return {P + Rotation.RotateVector(Local * Size), Rotation.RotateVector(N.GetSafeNormal()), Tone};
     });
+    if (Size.Y < 10.)
+        return;
+    if (Close)
+    {
+        // Three related leaves meet on the actual shoulder of each lobe.
+        // Stagger them between the rim and the top so a high camera sees
+        // overlapping coloured planes as well as a broken outline.
+        for (int K = 0; K < 30; ++K)
+        {
+            const bool Top = K >= 24;
+            const int Ring = K < 12 ? 3 : K < 20 || Top ? 4 : 2;
+            const int Index = (K * 7 + int(6. + 5. * sin(Key))) % Sides;
+            const V Seat = Point(Index, Ring);
+            const V Radial = Seat.GetSafeNormal2D(), Across = Up ^ Radial;
+            const double A = Key + K * 2.4;
+            const V Start = Top ? FMath::Lerp(Seat, Point(Index, 5), .68) : Seat * .93;
+            const double Light = FMath::Clamp(.24 + .33 * (Ring - 2) + .24 * sin(A) + .12 * Seat.Y, .0, 1.);
+            const Finish Cluster = Blend(Shade, Crest, Light);
+            for (int J : {-1, 0, 1})
+            {
+                const double Turn = .73 * J + .34 * cos(A);
+                const V Run = Radial * cos(Turn) + Across * sin(Turn);
+                const V Side = Up ^ Run;
+                const double Droop = (Ring == 4 ? .16 : Ring == 3 ? -.36 : -.81) + .31 * sin(A + 2. * J);
+                const double Length = (J ? .32 : .43) + .074 * cos(A + J);
+                const V Axis = (Run + Up * Droop) * Length;
+                const V Face = (Up - Run * Droop + Side * (.31 * cos(A + J))).GetSafeNormal();
+                Finish LeafPaint = Cluster.Shade(.98 + .22 * cos(4. * A + J));
+                LeafPaint.Roughness = .57f + .07f * sin(A + J);
+                M.Patch(3, 4, [&](int I, int Row) -> Mesh::PatchSample {
+                    constexpr double Span[] = {.04, .97, .82, .02};
+                    // The column tangent crossed with the growth direction
+                    // must point out of the upper surface on a two-sided leaf.
+                    const double T = Row / 3., S = 1. - I;
+                    const V Vein = Start + Axis * T + Face * (.16 * T + .086 * Span[Row]);
+                    const V Q = Vein + (Side * (S * .30) - Face * (.16 * S * S)) * (Length * Span[Row]);
+                    const V N = (Face + Side * (S * .48) + Run * (.62 * T - .19)).GetSafeNormal();
+                    return {P + Rotation.RotateVector(Q * Size), Rotation.RotateVector(N),
+                            LeafPaint.Shade(.68 + .54 * T + .17 * S + .16 * Span[Row])};
+                });
+            }
+        }
+    }
+    // Place three smaller planes across the outline, each with a
+    // folded spray. They share a shoulder with the parent mass instead of
+    // making a halo of loose leaves, even when seen from below.
+    for (int K : {1, 7, 12})
+    {
+        const int Index = (K + int(7. + 6. * sin(Key))) % Sides;
+        const V Edge = Point(Index, K == 7 ? 2 : 3);
+        const V Out = Edge.GetSafeNormal2D(), Side = Up ^ Out;
+        const V Bud = Edge * .8 + Up * (K == 7 ? -.17 : .19);
+        const Finish Dye = K == 7 ? Paint : Blend(Paint, Crest, .53 + .41 * sin(Key + K));
+        auto World = [&](V Q) { return P + Rotation.RotateVector(Q * Size); };
+        M.Patch(8, 4, [&](int I, int J) -> Mesh::PatchSample {
+            const double A = (I % 7) * UE_DOUBLE_TWO_PI / 7.;
+            const double Radius = J == 1 ? .39 : J == 2 ? .32 : 0.;
+            const double Cut = Radius * (1. + .22 * cos(A * 3. + Key));
+            const V Fan = Out * cos(A) + Side * sin(A);
+            const double LevelOff = -.41 + J * .29 + Cut * .42 * sin(A * 3. + Key + J);
+            const V Q = Bud + Fan * Cut + Up * LevelOff;
+            const V N = Rotation.RotateVector(Fan * (Radius * 1.7) + Up * LevelOff * 2.);
+            const Finish Coat = J <= 1 ? Blend(Shade, Dye, .28 * J) : Dye.Shade(1. + .26 * cos(A + Key));
+            return {World(Q), N.GetSafeNormal(), Coat};
+        });
+        for (int J : {-1, 0, 1})
+        {
+            const V Axis = Out * (.46 + .1 * cos(Key + J)) + Side * (.32 * J)
+                         + Up * (K == 7 ? -.49 : .31 * sin(J + Key) - .13);
+            const V Start = Bud + Out * .12;
+            const V Rim = Side * .088 + Up * (.12 + .048 * J);
+            M.Patch(3, 3, [&](int I, int Row) -> Mesh::PatchSample {
+                const double S = 1. - I;
+                const V Q = Start + Axis * (.5 * Row) + (Row == 1 ? Rim * S + Up * (.07 * (1. - S * S)) : V::ZeroVector);
+                const V N = Rotation.RotateVector(Out + Up * (.67 + .46 * S) - Side * S);
+                return {World(Q), N.GetSafeNormal(), Dye.Shade(.69 + .31 * Row + .26 * S)};
+            });
+        }
+    }
 }
 
 void Leaf(Mesh &M, V Root, V Axis, double Width, double Bend, Finish Dye)

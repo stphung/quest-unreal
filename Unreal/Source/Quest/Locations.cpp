@@ -528,7 +528,7 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
         if (P.X > 1090. && FMath::Abs(P.Y) < 143.)
             P.Y += P.Y < 0. ? -114. : 114.;
         double R = Rng.FRandRange(18., 58.);
-        V B = P + V(0, Rng.RandRange(-80, 80), 260);
+        V B = P + V(0., Rng.RandRange(-80, 80), 263. + 64. * sin(1.43 * I));
         const Finish Wood = Terra::Blend(Ash, Fungi ? 0x463c69 : 0x375460,
                                          FMath::SmoothStep(447., 1470., P.X));
         const V Foot = P - Up * 121.;
@@ -537,14 +537,14 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
         const V Bend = Elbow + Right * (Elbow.Y - P.Y);
         const V Fork = Terra::BendPoint(Foot, Bend, B, .63);
         const V Neck = Terra::BendPoint(Foot, Bend, B, .84);
-        Terra::Limb(Vista, Foot, Bend, B, R * 1.45, R, Wood);
+        Terra::Bole(Vista, Foot, Bend, B, R * 1.16, Wood, false);
         if (Twist)
             Terra::Limb(Vista, Fork, Fork + V(-36., 110., -31.), Fork + V(0., 192., 111.), R * .63, 1., Wood);
         else
             Terra::Limb(Vista, Fork, Fork + V(0., -17., 76.), B - Right * (1.86 * R), R * .54, 1., Wood);
         for (int S : {-1, 1})
         {
-            const V Tip = B + V(Rng.RandRange(-60, 60), S * R * 2, 208);
+            const V Tip = B + V(Rng.RandRange(-60, 60), S * R * (2.3 + .86 * sin(I + S)), 187. + 59. * cos(I * 1.69 + S));
             const V Arch = B + V(-14., R * S, 101.);
             const auto First = Vista.FirstVertex();
             Terra::Limb(Vista, Neck, Arch, Tip, R * .93, R * .42, Wood);
@@ -569,13 +569,17 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
     {
         V P(197, 437 * S, -4);
         const Finish Bark = Fungi ? Finish(0x352947, .89, 0., .127) : Finish(0x473740, .89, 0., .134);
-        Terra::Limb(M, P - Up * 25., P + V(31., 61. * S, 211.), P + V(-11., -53. * S, 468.), 69., 44., Bark);
+        const V Foot = P - Up * 25.;
+        const V Elbow = P + V(31., 62. * S + 17., 192.);
+        const V Leader = P + V(-11., -53. * S, 448. + S * 39.);
+        Terra::Bole(M, Foot, Elbow, Leader, S < 0 ? 73. : 64., Bark, true);
         for (int I = -4; I <= 4; ++I)
         {
-            V Out(-cos(I * .51), sin(I * .51), 0.);
-            V Top = P + Up * Rng.FRandRange(86., 131.) + Right * (S * 16.);
-            Terra::Limb(M, Top, P + Out * 86., P + Out * Rng.FRandRange(117., 211.) - Up * 11., 32., 5.,
-                        Bark.Shade(I % 2 ? .76 : 1.07));
+            const double A = I * .56 + .21 * sin(1.76 * I + S);
+            const V Out(-cos(A), sin(A), 0.);
+            const V Chest = Terra::BendPoint(Foot, Elbow, Leader, Rng.FRandRange(.25, .49));
+            const V End = P + Out * Rng.FRandRange(127., 208.) - Up * 14.;
+            Terra::Buttress(M, P, Chest, End, 36. + 11. * sin(A * 4.), Bark);
         }
         // Fern rosettes in the hollows between the roots. Let the bare
         // earth run under the swords and the full length of the stride.
@@ -610,47 +614,42 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
                 V Tip = Top + V(1., Rng.FRandRange(-23., 21.), -Rng.FRandRange(116., 234.));
                 Vista.HornCurve(Top, Top + V(-28., 3., -129.), Tip, 58., 0x34224c);
             }
-        for (int J = 0; J < 15; J++)
+        // Long, short and rear arms. The inside edges never meet above
+        // the duel. A lower branch on one side offsets a high fork opposite.
+        for (int J = 0; J < 4; ++J)
         {
-            const double Rise = 72. * FMath::SmoothStep(4., 14., double(J)) + 21. * sin(J * .64 + S);
-            V B = P + V(0, -S * J * 25, 349. + 36. * sin(J * .4 + .63 * S) + Rise);
-            M.Stem(B, B + V(0, -S * 28, 15 * cos(J * .4)), 36, 33, Ash);
-            for (int I = 0; I < 6; I++)
+            constexpr double Span[] = {147., 282., 81., 195.};
+            const V Joint = Terra::BendPoint(Foot, Elbow, Leader, .42 + .135 * J);
+            const V Bend = Joint + V(-24., -S * Span[J] * .41, 106. + 19. * J);
+            const V Tip = P + V(J % 2 ? 28. : -61., -S * Span[J], 318. + 38. * J + S * (J == 1 ? 37. : -19.));
+            Terra::Limb(M, Joint, Bend, Tip, 32. - J * 3., 7., Bark.As(Grain::Bark));
+            for (int K = 0; K < 4; ++K)
             {
-                V A = B + V(Rng.RandRange(-50, 50), Rng.RandRange(-30, 35), Rng.RandRange(-35, 65));
-                const Finish NewLeaf = Terra::Blend(Leaves, Fungi ? 0x7970a4 : 0x71966c, .076 + .057 * cos(J + I));
+                const V Bud = Terra::BendPoint(Joint, Bend, Tip, .48 + .17 * K);
+                const V End = Bud + V(Rng.FRandRange(-56., 46.), -S * Rng.FRandRange(8., 57.), Rng.FRandRange(19., 86.));
+                Terra::Limb(M, Bud, Bud + Up * 39., End, 11., 2., Bark);
+                const Finish NewLeaf = Terra::Blend(Leaves, Fungi ? 0x7970a4 : 0x71966c, .11 + .08 * cos(K + J));
                 const auto First = M.FirstVertex();
-                Terra::Canopy(M, A, V(55., 58., 34.), NewLeaf.Shade(Rng.FRandRange(.56, 1.09)), .22 * sin(J * I));
-                const double Length = FMath::Abs(A.Y) > 277. ? 1. : .61;
-                if (I == 0)
-                    M.HornCurve(A, A + V(0, -22, -49), A + V(0, 17, Length * Rng.RandRange(-143, -89)), 7, Leaves);
-                for (int K = 0; K < 7; ++K)
+                Terra::Canopy(M, End, V(71., 94., 54.) * Rng.FRandRange(.74, 1.17), NewLeaf, .27 * sin(J + K), true);
+                if (K == 1 || K == 3)
                 {
-                    const double T = I * 3.71 + K * 1.99;
-                    const V Root = A + V(-29., 37. * sin(T), 18. * cos(T) - 9.);
-                    const V Twig = V(-24., 32. * sin(T + .21), -34. + 18. * sin(T * .53)) * Length;
-                    const Finish Crest = Terra::Blend(NewLeaf, Finish(Fungi ? 0x886aaf : 0x6c9e72, .91, .0, .21),
-                                                       .19 + .14 * cos(2.63 * T));
-                    Terra::Broadleaf(M, Root, Twig, 8.3, 3.2 * S, Crest.Shade(1.29 + .29 * sin(T)));
+                    const V Lip = End + V(-38., -39. * S, -31.);
+                    Terra::Canopy(M, Lip, V(49., 59., 31.), NewLeaf.Shade(.79), -.34 * S);
+                    for (int I = 0; I < 7; ++I)
+                    {
+                        const double A = I * 2.4 + J;
+                        const V Root = Lip + V(-29., 31. * sin(A), -7.);
+                        Terra::Broadleaf(M, Root, V(-22., 28. * sin(A), -33. + 17. * cos(A)), 8., 3. * S, NewLeaf);
+                    }
                 }
-                M.Breeze(First, A.Z, -81., 6.4);
+                M.Breeze(First, End.Z, -89., 5.);
+                M.Breeze(First, End.Z, 76., 3.);
             }
         }
-        for (int K = 0; K < 10; K++)
-        {
-            V A = P + V(0, -K * 13 * S, 0);
-            if (Fungi)
-                Fungus(M, Haze, A + Front * Rng.RandRange(51, 121), Rng.FRandRange(18, 72),
+        if (Fungi)
+            for (int K = 0; K < 10; ++K)
+                Fungus(M, Haze, P + V(-Rng.RandRange(51, 121), -K * 13 * S, 0), Rng.FRandRange(18, 72),
                        K % 3 ? 0xa23777 : 0x3e4fb7);
-            else
-            {
-                V Mid = A + V(-18, S * 49, 110 + K * 16);
-                const V Tip = A + V(0, -119 * S, 279 + K * 7);
-                const V Joint = Terra::BendPoint(A, Mid, Tip, .59);
-                Terra::Limb(M, A, Mid, Tip, 19., 1., Leaves.Shade(.6));
-                Terra::Limb(M, Joint, Joint + V(0, -17 * S, 35), Joint + V(0, -47 * S, 52), 8., 1., 0x7d7150);
-            }
-        }
     }
     if (Thick || Fungi)
     {

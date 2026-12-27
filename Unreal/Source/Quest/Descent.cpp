@@ -3,6 +3,7 @@
 #include "Halls.h"
 #include "Meadow.h"
 #include "Preferences.h"
+#include "QuestTerrainArt.h"
 #include "Taproot.h"
 #include "Wardrobe.h"
 #include "Camera/CameraActor.h"
@@ -30,6 +31,34 @@ using Trials::List;
 using Trials::View;
 const V Shaft(0, 120000, 0), Up(0, 0, 1), East(0, 1, 0);
 constexpr double Lens = 34, Rides = 5;
+
+// The two banks in deepset/camp.py occlude the feet of the trees.
+// Keep the village and the moon road open between the groves.
+void Lakeside(Meadow::Mesh &M)
+{
+    using Meadow::Terra::FirDetail;
+    using Meadow::Terra::FirTree;
+    FRandomStream Trees(7321);
+    for (int I = 0; I < 106; ++I)
+    {
+        const double Y = Trees.FRandRange(-1940., 1940.);
+        if ((Y > -655. && Y < -415.) || sin(.012 * Y) + .38 * sin(.031 * Y) < -.62)
+            continue;
+        const double H = Trees.FRandRange(61., 122.);
+        const V Foot(1290., Y, 89. + 60. * sin(.0021 * Y + 2.));
+        FirTree(M, Foot, V(0., H * .06 * sin(Y), H), Meadow::Finish(0x2d405c, .96, 0., .2), I,
+                FirDetail::Skyline, .26, false, false);
+    }
+    constexpr double Stands[][2] = {{-1100, 140}, {-905, 150}, {-868, 118}, {-830, 168}, {-300, 96}, {-262, 128},
+                                    {212, 112}, {742, 134}, {786, 176}, {828, 122}, {990, 150}};
+    for (const auto &Tree : Stands)
+    {
+        const double Y = Tree[0], H = Tree[1];
+        const V Foot(1157., Y, -21. + 14. * cos(.0029 * Y + .6));
+        FirTree(M, Foot, V(0., H * .09 * sin(Y), H), Meadow::Finish(0x192e40, .94, 0., .14), Y,
+                FirDetail::Specimen, .216, false, false);
+    }
+}
 
 // Quest has no last layer. Below the Origin Wound the Void repeats, so every
 // deeper layer borrows one of its halls and keeps its own number and buildings.
@@ -143,7 +172,7 @@ struct FDeepStage
     using FHand = Descent::FHand;
     using FHall = Descent::FHall;
     TArray<FHall> Halls;
-    UProceduralMeshComponent *Rope, *Air, *Smoke, *Marks;
+    UProceduralMeshComponent *Rope, *Air, *Smoke, *Marks, *Pines;
     Carved::FProp Deck, Gate, Way; // The hoist, the ring at the bottom, and what lies behind it.
     TArray<Carved::FProp> Camp, Gems, Lamps, Pale, Wakes, Vigils, Crates, Planks, Mallets, Seal, Flues, Roots;
     TArray<UPointLightComponent *> Lights;
@@ -617,7 +646,7 @@ void AMeadowHUD::DeepScene()
                 Cast<USceneComponent>(Part)->SetVisibility(false);
             Daylight(true);
             if (!InFlight && !ShrineMotion.Open && !AtHome && !AtForge && HuntStage < 0)
-                PlayerOwner->SetViewTarget(RoadCamera);
+                ReturnToRoad();
             // A scene that was cut short, because the computer slept, is told again.
             if (const auto &Cut = DeepStage->Scene; Cut.Blocks())
             {
@@ -682,6 +711,11 @@ void AMeadowHUD::DeepScene()
         // The sky has a light of its own, and never stands in the way of another.
         S.Camp[0].Body->SetLightingChannels(false, false, true);
         S.Camp[0].Body->SetCastShadow(false);
+        S.Pines = Part(false);
+        S.Pines->SetLightingChannels(false, false, true);
+        Meadow::Mesh Forest(false);
+        Lakeside(Forest);
+        Forest.Apply(S.Pines, Surface);
         auto Several = [&](TArray<Carved::FProp> &Row2, int Count, const TCHAR *Name) {
             for (int I = 0; I < Count; ++I)
                 Row2.AddDefaulted_GetRef().Make(Stage, DeepParts, Name);
@@ -1600,6 +1634,7 @@ void AMeadowHUD::DeepScene()
 
     // ── The camp ───────────────────────────────────────────────────────────
     const bool Home = !S.Chimney && Level < 1.4;
+    S.Pines->SetVisibility(Home);
     for (auto &Part : S.Camp)
     {
         Part.Body->SetVisibility(Home);
