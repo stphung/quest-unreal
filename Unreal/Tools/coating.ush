@@ -40,6 +40,9 @@ Reflectance = LightUV.y;
     float det = dot(dx,across);
     float3 gradient = (dot(du,slopeRest)*across + dot(dv,slopeRest)*along) * sign(det) / max(1.e-8,abs(det));
     ReliefNormal = normalize(float3(-mul(Parameters.TangentToWorld,gradient).xy,1.));
+#ifdef QUEST_DEEP_STONE
+    ReliefNormal = mul(normalize(ReliefNormal), Parameters.TangentToWorld) * Parameters.TwoSidedSign;
+#endif
     Cavity = masks.a;
     MetalFraction = metal*masks.b;
     Reflectance = .47;
@@ -83,5 +86,18 @@ float attenuation = amount * (1. - smoothstep(1.6, 5.5, sizeInCm));
 slope *= attenuation * sign(determinant) / max(.0001,abs(determinant));
 float2 tangentSlope = mul(Parameters.TangentToWorld, slope).xy;
 ReliefNormal = normalize(float3(clamp(-tangentSlope, -.29, .29), 1.));
+#ifdef QUEST_DEEP_STONE
+// Match Unreal's normalization before the tangent transform and its back-face
+// flip. The world-space normal input normalizes again after the transform.
+// On the vaults' flat +/-X faces the finish UVs can leave both tangent
+// axes zero. The surface gradient is already in world space on that YZ plane.
+float3 tangent = Parameters.TangentToWorld[0];
+ReliefNormal = mul(normalize(ReliefNormal), Parameters.TangentToWorld);
+if (StoneRelief > .5 && attenuation > 0. && metal == 0. && LightUV.x == 0. && Hot.x == 0. &&
+    dot(tangent, tangent) < 1.e-10 && abs(n.x) > .99999)
+    ReliefNormal = n + float3(0., clamp(-slope.yz, -.29, .29));
+ReliefNormal *= Parameters.TwoSidedSign;
+#undef QUEST_DEEP_STONE
+#endif
 Cavity = saturate(1. + amount * (.22*grain.r + .19*brush + .34*chips));
 return float4(saturate(albedo),rough);

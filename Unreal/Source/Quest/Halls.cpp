@@ -308,6 +308,10 @@ bool FHallSet::Show(int Layer, FVector At, bool Now, bool Vista, bool Lit)
             if (!Mesh)
                 UE_LOG(LogTemp, Error, TEXT("The Deep misses %s"), *Named(Layer, I));
             Pieces[I]->SetStaticMesh(Mesh);
+            // DeepFar02 has masonry and a wear-free sky. Reset M_Deep's
+            // StoneRelief on reuse, including when the next mesh is missing.
+            const bool StoneRelief = Mesh && I == Far && Layer == 2;
+            Pieces[I]->SetCustomPrimitiveDataFloat(0, StoneRelief ? 1.f : 0.f);
         }
         Shown = Layer;
         Hang();

@@ -373,6 +373,7 @@ class SourceTests(unittest.TestCase):
             ("grain.cpp", {"Paint", "Materials"}),
             ("sunbreak.cpp", {"Paint", "Materials"}),
             ("breeze.ush", {"Materials"}),
+            ("coating.ush", {"Materials"}),
             ("shallows.py", {"Deep", "Import Deep"}),
             ("deep_surface.py", {"Materials"}),
             # Scenery has an importer of its own.
@@ -443,6 +444,38 @@ class SourceTests(unittest.TestCase):
                     self.assertIn(f'"{pin}"', graph, f"{script} needs {pin}")
                 self.assertIn("/Game/T_Grain", graph)
         self.assertIn(art.TOOLS / "bestiary/__init__.py", art.figures.sources(art.TOOLS, "Warband"))
+
+    def test_deep_stone_relief_is_per_piece_and_off_by_default(self):
+        # Build both graphs. The buildings share the coating code, but their
+        # normals must stay in tangent space and ignore the component switch.
+        engine = MagicMock()
+        engine.Texture2D = MagicMock
+        materials = {}
+        engine.load_asset.side_effect = lambda path: materials.setdefault(path, MagicMock())
+        nodes = {}
+
+        def create(material, kind, *args):
+            properties = {}
+            node = SimpleNamespace(set_editor_property=properties.__setitem__, props=properties)
+            nodes.setdefault(material, []).append(node)
+            return node
+
+        library = engine.MaterialEditingLibrary
+        library.create_material_expression.side_effect = create
+        with patch.dict(sys.modules, unreal=engine):
+            runpy.run_path(str(art.TOOLS / "deep_surface.py"))
+        for name, enabled in (("M_Deep", True), ("M_DeepWorks", False)):
+            mat = materials["/Game/" + name]
+            coat, = [n for n in nodes[mat] if "ReliefNormal" in n.props.get("code", "")]
+            flags = [n for n in nodes[mat] if n.props.get("use_custom_primitive_data")]
+            self.assertEqual(len(flags), int(enabled))
+            if enabled:
+                flag, = flags
+                self.assertEqual(flag.props["primitive_data_index"], 0)
+                self.assertEqual(flag.props["default_value"], 0.)
+                library.connect_material_expressions.assert_any_call(flag, "", coat, "StoneRelief")
+            self.assertEqual("#define QUEST_DEEP_STONE" in coat.props["code"], enabled)
+            mat.set_editor_property.assert_any_call("tangent_space_normal", not enabled)
 
     def test_blender_and_unreal_agree_on_grain(self):
         from bestiary import FINISH
