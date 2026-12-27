@@ -1082,6 +1082,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-27T01:24:56-08:00",
+      "Preserve Deep scenery normals when Blender writes the FBX",
+      "Blender 5.3.1 on Ubuntu reproduced five damaged faces. Four lost their directions during custom normal encoding and one chip had collapsed under the bevel. The exporter now replaces only invalid corners. Four isolated exports went from 299 invalid corners to zero, with unchanged positions, winding, all four material channels and normals on 11 control faces. An in-memory check covered the 3,146 invalid corners in 283 scenery models. The three-stone regression reads the exported files. Unreal import and appearance remain unverified.",
+      "source-build",
+      "Build-Field"
+    ],
+    [
       "2026-12-27T01:09:48-08:00",
       "Check squad clicks and the paths of both board carriers",
       "The Deep bot now selects each squad member with one click in the tour and when deploying. Simulated window tests cover mouse, keyboard and interruptions by reports. The ground check skips the standing places of the two carriers and follows their paths, including the bridge detour. An offline calculation on all 30 cached halls from 4e72707 found no faults in 8,615 probes with either triangulation. No editor, asset import or live playtest was involved.",
@@ -1992,7 +1999,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-27T01:09:48-08:00",
+  "updated": "2026-12-27T01:24:56-08:00",
   "videos": [
     [
       "Quest-Departure-07",

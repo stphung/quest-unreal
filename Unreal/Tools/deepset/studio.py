@@ -288,6 +288,46 @@ def picture(models, path, *, target=(60, 122, 262), distance=2700., pitch=-9.5, 
         bpy.data.objects.remove(thing, do_unlink=True)
 
 
+def _repair_normals(data, model, index):
+    """Keep the sculpted direction where Blender cannot encode a corner normal."""
+    def valid(vectors):
+        return np.isfinite(vectors).all(axis=1) & (np.linalg.norm(vectors, axis=1) >= 1e-4)
+
+    corners = np.empty((len(index), 3), np.float32)
+    data.corner_normals.foreach_get('vector', corners.ravel())
+    bad = ~valid(corners)
+    if not bad.any():
+        return
+    # A short edge almost parallel to the face normal leaves no usable
+    # reference for Blender's two angles. Store vectors on the same corners,
+    # keeping every direction that survived the conversion.
+    source = model.field('normal') * MIRROR
+    lost = index[bad]
+    directions = source[lost]
+    # A chip flattened by the bevel can lack even a source normal. The
+    # bevel's copy of the same point still has a direction. Allow for rounding.
+    missing = ~valid(directions)
+    if missing.any():
+        points = model.field('point')
+        unusable = ~valid(source)
+        for i in np.flatnonzero(missing):
+            delta = points - points[lost[i]]
+            squared = np.einsum('ij,ij->i', delta, delta)
+            squared[unusable] = np.inf
+            nearest = squared.argmin()
+            if squared[nearest] > .001 ** 2:
+                raise ValueError(f'{model.name} has no normal at vertex {lost[i]}')
+            directions[i] = source[nearest]
+    corners[bad] = directions / np.linalg.norm(directions, axis=1, keepdims=True)
+    data.attributes.remove(data.attributes['custom_normal'])
+    layer = data.attributes.new('custom_normal', 'FLOAT_VECTOR', 'CORNER')
+    layer.data.foreach_set('vector', corners.ravel())
+    data.update()
+    data.corner_normals.foreach_get('vector', corners.ravel())
+    if not valid(corners).all():
+        raise ValueError(f'{model.name} lost corner normals before export')
+
+
 def export(model, folder, lamps=()):
     """An FBX with the channels that M_Deep reads, and the places of its lamps."""
     if not model.count:
@@ -300,6 +340,7 @@ def export(model, folder, lamps=()):
     rows = [(f('rough'), f('metal')), (f('glow'), f('spec')), (f('ember'), f('wear')), (f('order'), 0 * f('order'))]
     index = np.empty(len(data.loops), np.int32)
     data.loops.foreach_get('vertex_index', index)
+    _repair_normals(data, model, index)
     for title, (a, b) in zip(('Finish', 'Glow', 'Ember', 'Order'), rows):
         layer = data.uv_layers.new(name=title, do_init=False)
         layer.data.foreach_set('uv', np.column_stack([a[index], 1 - b[index]]).astype(np.float32).ravel())
