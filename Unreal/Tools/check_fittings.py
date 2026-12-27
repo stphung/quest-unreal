@@ -57,18 +57,30 @@ def check_names():
     print(f"{len(normal)} base items and {len(named)} god items covered in {len(WARDROBE)} outfits")
 
 
-def capture(label, port, figure):
+def capture(label, port, figure, hands=False):
     source = json.loads((frame_check.DATA / "Act.json").read_text())["Scene1_1"]
     if tuple(row[0] for row in source["equipment"]) != SLOTS:
         raise ValueError("The recording uses a different equipment order")
     outfits = wardrobe(source, figure)
     shots = {f"{label}_{view.title()}{name[3:]}": dict(shot, portraitDegrees=angle, fitting=view)
              for view, angle in ANGLES.items() for name, shot in outfits.items()}
+    if hands:
+        for name, shot in outfits.items():
+            # The inside of the rear grip is visible from the sword side. For
+            # the empty hand, look across the chest, clear of the pauldron.
+            weapon = shot["equipment"][0][2]
+            angle = 47. if weapon == "Greatsword" else 72. if weapon == "Spear" else 112.
+            shots[f"{label}_Left{name[3:]}"] = dict(shot, portraitDegrees=angle, fitting="left")
+            shots[f"{label}_Right{name[3:]}"] = dict(shot, portraitDegrees=20., fitting="right")
+        for view, angle in (("Front", 86.), ("Quarter", 42.), ("Side", 10.), ("Elbow", 162.), ("Back", -68.)):
+            shots[f"{label}_Body{view}"] = dict(outfits["FitBare"], portraitDegrees=angle,
+                                               fitting="body", hoodDown=True)
     settings = (frame_check.ROOT / "Config/Smooth.txt").read_text().strip().split(",")
     frame_check.run(label, shots, port, settings, True)
     report = (frame_check.RESULTS / f"Preview-{label}.log").read_text(errors="replace")
     rows = re.findall(r"Quest fitting (\w+) (\d+) triangles (\d+) weapon (\d+) invalid", report)
-    if [row[0] for row in rows] != [f"{label}_Suit{tier}" for tier in WARDROBE]:
+    counted = [name for name, shot in shots.items() if shot["fitting"] in ("suit", "body")]
+    if [row[0] for row in rows] != counted:
         raise ValueError("Missing or repeated equipment counts")
     for name, total, weapon, invalid in rows:
         if int(invalid) or not 0 < int(weapon) < int(total):
@@ -84,11 +96,14 @@ def capture(label, port, figure):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture", metavar="NAME", help="write stills under a new label")
+    parser.add_argument("--hands", action="store_true", help="include both hands and five views without starter gear")
     parser.add_argument("--port", type=int, default=host.free_port())
     parser.add_argument("--figure", choices=("male", "female"), default="male", help="which hero to fit")
     args = parser.parse_args()
+    if args.hands and not args.capture:
+        parser.error("--hands needs --capture NAME")
     check_names()
     if args.capture:
         if not args.capture.isidentifier():
             parser.error("Use a short identifier for the capture name")
-        capture(args.capture, args.port, args.figure)
+        capture(args.capture, args.port, args.figure, args.hands)

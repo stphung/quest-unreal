@@ -10,6 +10,7 @@ using V = FVector;
 // The guide hand, binding, and contact tracer all use this local spear axis.
 inline const V LanceAxis(.29,0,1);
 inline constexpr double LanceTip = 175;
+inline constexpr double GreatswordSpacing = 21.;
 
 struct Finish
 {

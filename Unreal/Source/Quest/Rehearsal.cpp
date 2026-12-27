@@ -186,7 +186,34 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const FVector Support = HeroRig->GetBoneLocation(TEXT("GuardGrip"));
     const FVector Direction = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
     const auto OffGrip = Spear ? FVector::CrossProduct(Support - Grip, Direction).Size()
-                        : Long ? FVector::Distance(Support, Grip - Direction * 28) : 0.;
+                        : Long ? FVector::Distance(Support, Grip - Direction * Meadow::GreatswordSpacing) : 0.;
+    if (Long)
+    {
+        // Project the actual turned gloves onto the shaft. Disjoint intervals
+        // guarantee clearance at any rotation of either fist around the grip.
+        double Upper = DBL_MAX, Lower = -DBL_MAX, End = DBL_MAX;
+        for (auto Glove : {RightGlove, LeftGlove})
+        {
+            const auto ToSword = Glove->GetComponentTransform().GetRelativeTransform(Pose);
+            if (const auto *Section = Glove->GetProcMeshSection(0))
+                for (const auto &Vertex : Section->ProcVertexBuffer)
+                {
+                    const double Z = ToSword.TransformPosition(FVector(Vertex.Position)).Z;
+                    if (Glove == RightGlove)
+                        Upper = FMath::Min(Upper, Z);
+                    else
+                    {
+                        Lower = FMath::Max(Lower, Z);
+                        End = FMath::Min(End, Z);
+                    }
+                }
+        }
+        // The pommel extends six centimetres above its centre at -36.
+        // The audit requires a sample for every frame, so a missing glove fails it.
+        if (Upper < DBL_MAX && Lower > -DBL_MAX)
+            UE_LOG(LogTemp, Display, TEXT("Quest hand gap %s %d %.4f %.4f %.4f"),
+                   *Name, Frame, (Grip - Support) | Direction, Upper - Lower, End + 30.);
+    }
     if (Hammer && Gesture.Move == Rowan::Stroke::Rise && HitTime <= ContactTime)
     {
         // Separate the projected head from the lead sabaton along the

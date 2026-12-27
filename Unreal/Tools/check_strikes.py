@@ -110,8 +110,14 @@ def record(move, port, reuse, figure):
             env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
             subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
                            check=True, timeout=200)
-    rows, gaps, joints, edges = {}, {}, {}, {}
+    rows, gaps, joints, edges, hands = {}, {}, {}, {}, {}
     for line in path.read_text(errors="replace").splitlines():
+        if "Quest hand gap " in line:
+            label, index, *data = line.split("Quest hand gap ")[-1].split()
+            spacing, between, pommel = map(float, data)
+            assert all(math.isfinite(v) for v in (spacing, between, pommel)), line
+            assert spacing >= 18 and between > 0 and pommel > 0, (path, "check the two gloves and pommel", line)
+            hands[label[3:], int(index)] = (spacing, between, pommel)
         if "Quest mace gap " in line:
             label, index, pixels = line.split("Quest mace gap ")[-1].split()
             gaps.setdefault(label[3:], {})[int(index)] = float(pixels)
@@ -140,6 +146,11 @@ def record(move, port, reuse, figure):
     assert not joints and not edges, ("missing gesture", path, len(joints), len(edges))
     expected = {key + suffix for key in WARDROBE for suffix in HEIGHTS}
     assert set(rows) == expected, (path, rows.keys())
+    expected_hands = {(key + suffix, i) for key, gear in WARDROBE.items() if gear and gear[0] == "Greatsword"
+                      for suffix in HEIGHTS for i in range(90)}
+    assert set(hands) == expected_hands, (path, "missing greatsword samples")
+    print(f"{STROKES[move]} minimum spacing, glove gap and pommel gap (cm)",
+          *(f"{min(values):.2f}" for values in zip(*hands.values())))
     return rows, gaps
 
 

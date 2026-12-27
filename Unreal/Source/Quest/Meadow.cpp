@@ -604,7 +604,7 @@ void AMeadowHUD::Dress()
     const bool Spear = Gear.Weapon.Is(TEXT("Spear"));
     const FVector Shaft = Spear ? Meadow::LanceAxis : FVector::UpVector;
     RightHaft = Meadow::Handwear::Girth(ModelParts.Weapon, Shaft, 0.);
-    LeftHaft = Meadow::Handwear::Girth(ModelParts.Weapon, Shaft, Spear ? 46. : -28.);
+    LeftHaft = Meadow::Handwear::Girth(ModelParts.Weapon, Shaft, Spear ? 46. : -Meadow::GreatswordSpacing);
     Appearance = Gear;
 }
 
@@ -1383,7 +1383,7 @@ void AMeadowHUD::Pose()
                            Limbs.Hand(FVector(39 + 4 * Lag, 13 - 34 * ArmPhase, 98 + 11 * ArmPhase * ArmPhase - 8 * ArmPhase), false),
                            Carrying);
     const double Support = (Spear || Great) ? 1 - Motion(FMath::Max(Carrying, Unarmed), 0, .78) : 0;
-    FVector Guide = Hand - BladeRotation.GetUpVector() * 28;
+    FVector Guide = Hand - BladeRotation.GetUpVector() * Meadow::GreatswordSpacing;
     FQuat SupportWrist = BladeRotation;
     if (Spear)
     {
@@ -1877,6 +1877,9 @@ void AMeadowHUD::Review()
             FString Detail;
             Run.Frame->TryGetStringField(TEXT("fitting"), Detail);
             HiddenUI = Clean || Portrait || !Detail.IsEmpty();
+            // Inspect the sculpt without the starter's straps, hood and boots.
+            for (auto Part : {LeadBoot, RearBoot, LeadShin, RearShin, Legs, Headgear, Body, Arm, Shoulder, GuardShoulder, Scarf})
+                Part->SetVisibility(Detail != TEXT("body"));
             if (Portrait || !Detail.IsEmpty())
             {
                 FVector Centre = HeroRig->GetBoneLocation(TEXT("Head")) + FVector(-1, 8, 2);
@@ -1894,6 +1897,13 @@ void AMeadowHUD::Review()
                     Range = 356.;
                     Raise = 33.;
                 }
+                else if (Detail == TEXT("left") || Detail == TEXT("right"))
+                {
+                    Centre = (Detail == TEXT("left") ? LeftGlove : RightGlove)->GetComponentLocation();
+                    Range = 132.;
+                    Raise = 11.;
+                    FocusOffset = 3.;
+                }
                 else if (Detail == TEXT("grip"))
                 {
                     Centre = RightGlove->GetComponentLocation() + FVector(0, 0, 4);
@@ -1906,7 +1916,7 @@ void AMeadowHUD::Review()
                     Range = FMath::Clamp(6.12 * Sword->Bounds.SphereRadius, 306., 755.);
                     FocusOffset = 0.;
                 }
-                else if (Detail == TEXT("suit"))
+                else if (Detail == TEXT("suit") || Detail == TEXT("body"))
                 {
                     Centre = FVector(0, -114, 128);
                     Range = 784.;
