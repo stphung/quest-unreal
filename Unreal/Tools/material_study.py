@@ -1,4 +1,4 @@
-"""Make a blind greyscale study from three neutral 1600 x 900 game captures."""
+"""Make a blind greyscale study from four neutral 1600 x 900 game captures."""
 import argparse
 from pathlib import Path
 import random
@@ -13,6 +13,7 @@ PAGES = (
     ("Steel", "Mail", "Leather", "Linen", "Fur", "Skin", "Wood", "Stone"),
     ("Gold", "WornSteel", "Iron", "Bronze", "Rawhide", "Wool", "Velvet", "Bark"),
     ("Brick", "Rock", "Ice", "Crystal", "Bone", "Horn", "Rune", "Soil"),
+    ("Grass", "Leaf", "Needles", "Snow", "Water", "Scales", "Chitin", "Feather"),
 )
 
 
@@ -49,7 +50,7 @@ def study(pages, output, seed=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("pages", nargs=3, type=Path, help="Screenshots of look materials 1, 3 and 5, in that order")
+    parser.add_argument("pages", nargs=len(PAGES), type=Path, help="Screenshots of look materials 1, 3, 5 and 7, in that order")
     parser.add_argument("output", type=Path, help="New directory for the study and answer key")
     parser.add_argument("--seed", type=int, help="Repeat a particular shuffle")
     args = parser.parse_args()

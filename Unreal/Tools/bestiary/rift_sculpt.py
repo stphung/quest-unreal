@@ -24,6 +24,7 @@ def tooth(m,bone,root,bow,tip,width,dye,shade=1.,n=12):
     steps = 8 if width>8 else 6 if width>5 else 4
     fluted(m,bone,[root,bow,tip],[width,.63*width,.22],dye[-2],dye[-1],
            n=n,steps=steps,rings=3,rough=.64)
+    m.coat_since(first, 'Bone')
     if width>5.:
         # A short pale growth crescent at the base, then a darker groove.
         for i,(expand,c) in enumerate(((.86,.5),(.98,.64),(1.11,1.39),(.92,.58))):
@@ -166,6 +167,7 @@ def seer(m,top,p,r,colors):
     across = UP.cross(out).normalized()
     up = out.cross(across)
     m.oval(top,center-out*9.*r,V((26,27,27))*r,satin(under),.14,29)
+    first = len(m.coords)
     m.oval(top,center,V((22,22,22))*r,(hue(light),.42,0.,.28),.06,29)
     def point(x,y,z=0.):
         h = max(.5,22.8**2-x*x-y*y)**.5
@@ -196,6 +198,7 @@ def seer(m,top,p,r,colors):
     quilt(m,14,6,pupil)
     for x,y,radius in ((-4.,9.,3.),(-8.,6.,1.25),(5.,-9.,1.27)):
         m.oval(top,point(x,y,1.),V((radius,)*3)*r,(0xffefcd,.33,.01,.67),n=13)
+    m.coat_since(first, 'Crystal')
     for a in (-1,1):
         curve = [center+r*(across*(22.*cos(t*pi/12))+up*a*22.*sin(t*pi/12)
                            +out*5.) for t in range(13)]

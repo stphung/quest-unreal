@@ -10,6 +10,7 @@ from time import perf_counter
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 import numpy as np
+from . import FINISH
 
 
 def recesses(mesh, count=22):
@@ -44,7 +45,7 @@ def vectors(data, field, d, dtype=np.float32):
     return values.reshape(-1,d)
 
 
-def temper(mesh, paint, finish):
+def temper(mesh, paint, finish, roles):
     """Cool the recesses, expose a warm rim and keep cast shadows dynamic."""
     start=perf_counter()
     if not mesh.vertices:
@@ -70,7 +71,11 @@ def temper(mesh, paint, finish):
     # side of the palette in hollows and a warmer hue along exposed edges.
     rgb = np.asarray(paint, dtype=np.float32).reshape(-1,4)
     surf = np.asarray(finish, dtype=np.float32)
-    rough, metal, glow, _ = surf.T
+    # The artist's palette still carries the original radiance of eyes,
+    # embers and spell effects. Ordinary pigments need no ambient glow.
+    profile = np.asarray([FINISH[role] for role in roles], dtype=np.float32)
+    layer, width, rough, metal = profile.T
+    glow = surf[:,2]
     keep = 1.-.82*np.clip(glow,0.,1.)
     strength = (shade*(2.-shade))*keep
     rim = edge*(1.-strength)*(.47+metal*.72)
@@ -80,7 +85,34 @@ def temper(mesh, paint, finish):
     factor = 1.06 + (strokes+rim)*keep
     rgb[:,:3] *= (factor[:,None] * (1.-strength[:,None]*np.asarray((.715,.66,.535))))
     rgb[:,:3] = np.maximum(0.,rgb[:,:3])
-    rough[:] = np.clip(rough + keep*(.11*shade - .093*edge - .22*strokes), .28,.98)
+    wear = keep*(.11*shade - .093*edge - .22*strokes)
+    rgb[:,3] = layer / 255.
+    surf[:,0] = np.clip(rough + wear, .14, .97)
+    surf[:,1] = metal
+    surf[:,3] = -width
     print('Pigment',mesh.name, len(mesh.vertices), round(float(np.mean(shade)),3),
           round(float(np.quantile(shade,.82)),3),round(perf_counter()-start,3),flush=True)
-    return rgb.ravel().tolist(), surf.tolist()
+    return rgb, surf, rough, wear
+
+
+def coat_mesh(mesh, color, paint, finish, roles):
+    """Emit one material per face while retaining smooth colour and edge wear."""
+    rgb, surf, rough, wear = temper(mesh, paint, finish, roles)
+    vertex = vectors(mesh.loops, 'vertex_index', 1, np.int32).ravel()
+    start = vectors(mesh.polygons, 'loop_start', 1, np.int32).ravel()
+    # A section starts at the first corner in Skin.band. The next section
+    # may be another metal or a gemstone. Never interpolate slice indices.
+    count = np.diff(start, append=len(vertex))
+    first = np.repeat(vertex[start], count)
+    dye = rgb[vertex]
+    dye[:,3] = rgb[first,3]
+    color.data.foreach_set('color', dye.ravel())
+    x, y, z = vectors(mesh.vertices, 'co', 3)[vertex].T
+    # FBX flips V, so a negative repeat width is written as 1 + width.
+    def uv(label, a, b):
+        values = np.column_stack((a,b)).astype(np.float32, copy=False)
+        mesh.uv_layers.new(name=label).data.foreach_set('uv', values.ravel())
+    uv('Finish', np.clip(rough[first]+wear[vertex], .14, .97), 1-surf[first,1])
+    uv('Light', surf[vertex,2], 1-surf[first,3])
+    uv('LocalXY', y, 1-x)
+    uv('LocalZ', z, np.full_like(z, .31))

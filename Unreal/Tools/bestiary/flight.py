@@ -48,6 +48,7 @@ def _pair(m,parent,h,web,coat,trim,edge,scale,kind):
                 m.sweep(roots[i],[p,center,q],[8,5.6,.65],edge,12,5)
                 m.horn(roots[i],q.lerp(center,.24),q,q+(q-center).normalized()*10,3,trim)
                 if i:
+                    first = len(m.coords)
                     for j in range(9):
                         u=j/8
                         start=fanbase[i-1].lerp(p,u)
@@ -58,7 +59,9 @@ def _pair(m,parent,h,web,coat,trim,edge,scale,kind):
                             pos=start.lerp(end,.08+.92*t)+UP*(13*sin(t*pi)-10*sin(u*pi)) + ACROSS*s*3*sin(u*pi)
                             ix=m.vertex(pos,trim if k==8 else coat,bind,.7+.44*t-.12*cos(2*pi*u))
                             if j and k:m.faces.append((ix-10,ix-9,ix,ix-1))
+                    m.coat_since(first, 'Skin')
         else:
+            first = len(m.coords)
             # Distinct primaries, secondaries and the brighter covert band.
             n=V((-.14,s*.78,-.63)).normalized()
             for i in range(12):
@@ -75,6 +78,7 @@ def _pair(m,parent,h,web,coat,trim,edge,scale,kind):
                 p=c.lerp(d,.17*i)
                 m.blade(fan,p,p+V((18,21*s,28)),v(86+13*i,172+6*i,148-3*i*i),
                         11*scale,edge if i<3 else coat,trim,n)
+            m.coat_since(first, 'Feather')
 
 # Body, primaries, trim, ventral scales, iris.
 LIVERY={
@@ -167,6 +171,8 @@ def raptor(m,kind):
     p,flight,t,belly,eye=LIVERY[kind]
     bat=kind=='bat'
     wyrm=kind in ('drake','frost','storm','wyrm','wyvern','gargoyle')
+    m.substrate = 'Rock' if kind == 'gargoyle' else 'Scales' if wyrm else 'Skin' if bat else 'Feather'
+    m.materials[eye] = 'Rune'
     origin=V((42,0,73))
     chest=V((-19,0,101))
     neck=V((-36,0,116))

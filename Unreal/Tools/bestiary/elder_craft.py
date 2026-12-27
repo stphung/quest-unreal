@@ -4,7 +4,7 @@ All dimensions are centimetres in the existing skeleton's rest space.
 Keep bright pigment down in the cuts and leave the raised planes matte.
 """
 from math import pi, tau, cos, sin
-from .skin import V, FRONT, UP, ACROSS, INK, IVORY, pigment
+from .skin import Coat, V, FRONT, UP, ACROSS, INK, IVORY, pigment
 from .bloom import tint, satin
 from .gouache import hue
 
@@ -17,7 +17,7 @@ def dye(a,b,t):
 
 
 def glow(col,power=.44):
-    return hue(col),.74,.01,round(power*64)/64
+    return Coat('Rune', (hue(col),.74,.01,round(power*64)/64))
 
 
 def plate(m,bone,center,profile,depth,body,edge,s,*,nick=.0,face=.88):
@@ -102,6 +102,7 @@ def inset(m,bone,center,s,r,mount,jewel,*,sides=18):
             m.vertex(loc,colour,bone,value)
         if j:m.band(first+(j-1)*sides,sides)
     last=first+sides*(len(rings)-1)
+    m.coat_since(first+6*sides, 'Crystal')
     m.faces.append(tuple(range(last,last+sides)))
     m.faces.append(tuple(reversed(range(first,first+sides))))
 
@@ -137,6 +138,7 @@ def jewel(m,bone,base,tip,width,base_color,tip_color):
                 m.vertex(a.lerp(b,t+split)+(out+side*k*.084)*w,colour,bone,light)
         if j:m.band(first+2*steps*(j-1),steps*2)
     last=first+2*steps*(len(rings)-1)
+    m.coat_since(first, 'Ice' if m.substrate == 'Ice' else 'Crystal')
     m.faces.append(tuple(range(last,last+2*steps)))
     m.faces.append(tuple(reversed(range(first,first+2*steps))))
 
@@ -145,6 +147,8 @@ def lock(m,bone,points,radii,shadow,edge,*,axis=ACROSS,steps=4,n=12,bark=False,f
     """A swept lock of wood, braided metal or flame with a turning highlight."""
     start=len(m.coords)
     m.sweep(bone,points,radii,shadow,n,steps,axis)
+    if bark or flame:
+        m.coat_since(start, 'Rune' if flame else 'Bark')
     rows=(len(points)-1)*steps
     for i in range(rows+1):
         t=i/rows

@@ -2,23 +2,24 @@
 The moving hands, hinges and crystals keep independent skin weights.
 Local -Y faces the camera, and a dial begins at -X.
 """
-from .skin import FRONT, UP, ACROSS, V, sin, cos, tau, pi
+from .skin import Coat, FRONT, UP, ACROSS, V, sin, cos, tau, pi
 from .bloom import tint, satin
 from .gouache import hue
 
 
-def metal(col, value=1.):
-    return (tint(0x140d2a,hue(col),value),.57,.43,.006)
+def metal(col, value=1., *, role='Gold'):
+    return Coat(role, (tint(0x140d2a,hue(col),value),.57,.43,.006))
 
 
 def gleam(col, emission=.42):
-    return (hue(col),.41,.05,emission)
+    return Coat('Rune', (hue(col),.41,.05,emission))
 
 
 def bezel(m,key,o,r,d,metal_color,ink,stone,side=-1,*,n=12,aspect=1.,hollow=False):
     """A two-step cast bezel, then a table-cut jewel with clear lower facets.
     The rim is warmest where it faces the light and dark below the girdle."""
     eye,edge,base=hue(stone),hue(metal_color),hue(ink)
+    n = max(n, 24 if r >= 10 else 14)
     gold=tint(edge,0xffe3b4,.57)
     dark=tint(base,0x120f2a,.48)
     normal=ACROSS*side
@@ -27,6 +28,9 @@ def bezel(m,key,o,r,d,metal_color,ink,stone,side=-1,*,n=12,aspect=1.,hollow=Fals
         (.99,.23,metal(gold)),(.91,.31,metal(edge)),(.8,.26,metal(edge,.57)),
         (.78,.19,satin(dark)),(.67,.26,satin(base)),(.65,.41,gleam(tint(base,eye,.56),.15)),
         (.54,.71,gleam(eye,.47)),(.34,.85,gleam(tint(eye,0xfff5cf,.39),.62))]
+    rim = m.material(metal_color, 'Bronze')
+    rings = [(w,z,Coat(rim if i<5 else 'Iron' if i<7 else 'Crystal', paint))
+             for i,(w,z,paint) in enumerate(rings)]
     if hollow:
         rings=rings[:6]+[(.77,-.08,metal(base))]
     start=len(m.coords)
@@ -60,6 +64,10 @@ def meridian(m,key,o,r,a,b,wide,narrow,band,ink,stone,steps):
         (-.12,.76,satin(dark,.54)),(-.56,.77,satin(tint(dark,base,.37),.61)),
         (-.67,.9,metal(lip)),(-.91,.86,metal(base)),(-1.,.61,metal(base,.67))]
     start=len(m.coords)
+    # A stepped metal shoulder surrounds black enamel and a luminous trace.
+    rim = m.material(band, 'Bronze')
+    section = [(h,z,Coat(rim if i < 8 or i >= 13 else 'Rune' if i in (9,10) else 'Iron', paint))
+               for i,(h,z,paint) in enumerate(section)]
     count=len(section)
     for i in range(steps+1):
         u=i/steps

@@ -672,13 +672,14 @@ receiveQuestStatus({
       "id": "equipment",
       "area": "Combat & equipment",
       "name": "Armor, weapons and jewelry",
-      "summary": "All seven equipment slots change Rowan’s appearance. The starter blade, six weapon families, armor, boots, gloves and jewelry have new geometry. The journal shows miniatures of the actual items.",
+      "summary": "Both heroes wear fitted gear in all seven slots. Look for the hinged shoulders, stitched leather stays, pierced visor and the fuller in the blade. The journal shows miniatures of the actual items.",
       "evidence": "Matched all 30 ordinary base items and Asprika, Sleipnir and Megingjord to the Rust tables. All 33 item exports passed the geometry checks. The armory shows 48 pairs of close-ups across eight test outfits and the matching item portraits. Loot rolls, rarity and bonuses still come from Quest.",
       "media": "gear-hd",
       "extra": [
         "Sheet-Gear",
         "Open the equipment tab"
-      ]
+      ],
+      "issue": 76
     },
     {
       "id": "character-customizer",
@@ -827,7 +828,8 @@ receiveQuestStatus({
       "extra": [
         "core",
         "View Power Cores"
-      ]
+      ],
+      "issue": 90
     },
     {
       "id": "loom",
@@ -1081,6 +1083,34 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-27T01:34:09-08:00",
+      "Shell, scales and the storm coast",
+      "Eight new finishes bring the library to 32. On the Mac at Smooth, the Sunny Mantis has a softer shell highlight than the Meadow Serpent’s wet scales. Tilted rock shelves replace the repeated columns behind the Storm Leviathan. The brightest reflections in the wake still look grainy. In one shuffled greyscale study the author named 28 of 32 samples, missing bronze, steel, smooth leather and snow. The rig audit mapped all 151,760 encounters. Blender checked 10,724 joints on 365 rigs with a maximum error of 0.001228 cm. These are local stills and binding checks. The featured video predates this change.",
+      "visuals",
+      "HD-Dungeon"
+    ],
+    [
+      "2026-12-27T01:24:56-08:00",
+      "Preserve Deep scenery normals when Blender writes the FBX",
+      "Blender 5.3.1 on Ubuntu reproduced five damaged faces. Four lost their directions during custom normal encoding and one chip had collapsed under the bevel. The exporter now replaces only invalid corners. Four isolated exports went from 299 invalid corners to zero, with unchanged positions, winding, all four material channels and normals on 11 control faces. An in-memory check covered the 3,146 invalid corners in 283 scenery models. The three-stone regression reads the exported files. Unreal import and appearance remain unverified.",
+      "source-build",
+      "Build-Field"
+    ],
+    [
+      "2026-12-27T01:09:48-08:00",
+      "Check squad clicks and the paths of both board carriers",
+      "The Deep bot now selects each squad member with one click in the tour and when deploying. Simulated window tests cover mouse, keyboard and interruptions by reports. The ground check skips the standing places of the two carriers and follows their paths, including the bridge detour. An offline calculation on all 30 cached halls from 4e72707 found no faults in 8,615 probes with either triangulation. No editor, asset import or live playtest was involved.",
+      "deep",
+      "deep"
+    ],
+    [
+      "2026-12-27T00:45:14-08:00",
+      "Fit each hand and share the back hook",
+      "The solid core showed through the smaller grip. Splitting the taper at the palm reduced the starter handle from 6.27 to 4.98 cm across. Both heroes passed 96 strike checks each on Mac at 530ca67, including the spear tip and handle sizes. Review then found the smaller hero’s cape and stowed weapon using hooks 6 cm apart. They now share one hook. The earlier 230 paired views predate that correction and do not prove clearance throughout motion.",
+      "equipment",
+      "gear-hd"
+    ],
+    [
       "2026-12-26T17:05:01-08:00",
       "Set up Quest development on Ubuntu",
       "The shared bootstrap skill covers standalone Rust Quest and the pinned Unreal worktree. On Ubuntu, the core checks passed and Unreal Engine 5.9.0 compiled and linked QuestEditor. An offscreen Vulkan run on an RTX 3070 exported 33 equipment studies with ray tracing enabled. Blender 5.3.1 exported both heroes and the two Meadow creatures. The release library, isolated session and both private playtest builds passed. The full art import, gameplay smoke test, frame replay and scene checks were still pending. The existing field image is from the earlier Mac build.",
@@ -1100,6 +1130,13 @@ receiveQuestStatus({
       "GitHub requires the Linux core check before a squash merge. Manual Mac and Windows checks get distinct names. Dependabot groups routine action updates monthly. CodeQL prompted a fix to the save scanner so a line comment cannot end in the middle of a line. The regression test failed before the fix and passed after it on Mac. Windows passed 15 of 16 checks on 929328e, missing the Steam Cloud warning. See GitHub issue #91.",
       "quality",
       null
+    ],
+    [
+      "2026-12-26T11:07:08-08:00",
+      "Fit the armor for close shots",
+      "In the first 230 Unreal views the same soft ridges crossed every chest. Both figures now wear shaped plates, quilted leather, overlapping scales or individual mail links. The first 50 comparison views on Mac showed the new rolled edges and lacing. A strike test found the smaller spear tip 8.12 cm off its trace. The new fit scales the grip around the shaft. Use gear_review.py to repeat the five angles across all grades. The archived film predates this pass.",
+      "equipment",
+      "gear-hd"
     ],
     [
       "2026-12-26T10:55:43-08:00",
@@ -1991,7 +2028,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-26T17:05:01-08:00",
+  "updated": "2026-12-27T01:34:09-08:00",
   "videos": [
     [
       "Quest-Departure-07",

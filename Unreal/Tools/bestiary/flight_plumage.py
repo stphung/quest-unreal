@@ -42,7 +42,9 @@ def vane(m, bone, root, bend, tip, width, base, lip, normal, *, bar=0., curl=.0,
         radiance=(.04+.38*t**2+.13*ridge**17) if flame else .008
         shade=(.53+.73*t+.13*sheaf)*(.87+.34*ridge+.14*x+.13*ridge**26)
         return p,(colour,.76,0.,radiance),bone,shade
+    first = len(m.coords)
     quilt(m,rows,8,sample)
+    m.coat_since(first, 'Feather')
 
 
 def plumes(m,v,joints,bones,s,kind,coat,trim,edge,size):
@@ -158,7 +160,9 @@ def membrane(m,v,joints,bones,s,kind,coat,trim,edge,size):
             light=.71+.43*t-.13*vein+.078*cos(8*t+3*u)+.095*bright
             bind=first if first==last else blend(first,last,u)
             return pos,(field,.84,.0,glow),bind,light
+        start = len(m.coords)
         quilt(m,16,14,panel,reverse=s<0)
+        m.coat_since(start, 'Rock' if kind == 'gargoyle' else 'Skin')
     def knuckle(joint,bone,thickness):
         for i in range(3):
             root=joint+V((-4,4*s,-8+6*i))*size

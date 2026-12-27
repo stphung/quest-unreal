@@ -395,6 +395,8 @@ python3 -B Unreal/Tools/check_bindings.py
 
 The rig audit writes the positions that Unreal actually loaded to `Saved/ArtReview/Reference.tsv`. Blender checks every imported joint name, parent and position against the editable rigs in Meadow, Bestiary, StormLeviathan and Warband. Each position must be within 0.01 cm after converting the Y axis. Interchange may rebuild FBX bind poses from frame zero. These are static exports. Run both checks on the same revision before relying on that fallback. The comparison reads the files without saving. It does not test skin deformation, so inspect the grip and strike in motion as well.
 
+After changing how the Deep cuts or exports stone, run `python3 -B Unreal/Tools/check_deep_normals.py`. It exports three small stones to a temporary folder in Blender and reads the FBX files back to check corner normals, winding and all four material channels. It needs no art cache.
+
 After changing a hall of the Deep or a place where people stand in one, look for ground under their feet.
 
 ```sh

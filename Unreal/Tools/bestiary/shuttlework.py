@@ -5,21 +5,21 @@ can see the articulated reed, mask and selvedges against one another.
 """
 from math import cos, sin, pi, tau
 
-from .skin import V, UP, FRONT, ACROSS, SIDES, INK, blend
+from .skin import Coat, V, UP, FRONT, ACROSS, SIDES, INK, blend
 from .bloom import curve, tint
 from .gouache import hue
 
 
 def metal(color):
-    return (hue(color),.53,.48,.036)
+    return Coat('Bronze', (hue(color),.53,.48,.036))
 
 
 def edge(color):
-    return (tint(hue(color),0xfff1d1,.46),.44,.57,.08)
+    return Coat('Gold', (tint(hue(color),0xfff1d1,.46),.44,.57,.08))
 
 
 def enamel(color):
-    return (hue(color),.68,.19,.015)
+    return Coat('Crystal', (hue(color),.68,.19,.015))
 
 
 def shade(color, ink, t):
@@ -27,7 +27,7 @@ def shade(color, ink, t):
 
 
 def lamp(color, strength=.38):
-    return (hue(color),.43,.05,strength)
+    return Coat('Rune', (hue(color),.43,.05,strength))
 
 
 def close(m, start, count):

@@ -75,6 +75,7 @@ def mask(m,h,coat,edge):
 
 
 def mantis(m):
+    m.substrate = 'Chitin'
     leaf,pine,lime=0x55932e,0x10493c,0xd6db58
     m.bone('Body',(10,0,55),(0,0,83),'Root')
     m.bone('Neck',(5,0,68),(-27,0,152))
@@ -125,6 +126,7 @@ def mantis(m):
 
 
 def wasp(m,moth=False):
+    m.substrate = 'Chitin'
     if moth: m.pivot("Silk",(10,0,87),"Root")
     coat,edge=(0x684997,0xffa08d) if moth else (0xdd8527,0xffdb66)
     m.bone('Body',(13,0,64),(-20,0,78),'Root')
@@ -159,6 +161,7 @@ def wasp(m,moth=False):
 
 
 def widow(m,royal=False):
+    m.substrate = 'Chitin'
     shell=0x4c2959 if not royal else 0x373056
     edge=0xb454a7 if not royal else 0xea3b49
     m.bone('Body',(7,0,68),(-26,0,80),'Root')
@@ -193,10 +196,12 @@ def widow(m,royal=False):
             r=(9.2,8.3,7.5,5.3)[i]
             f=(out+FRONT*(.84-.19*i)+UP*.23).normalized()
             m.oval('Head',p,(r+2.1,r+2,r+2.1),0x160f28,n=16)
+            first = len(m.coords)
             m.oval('Head',p+f*3,(r,r,r),satin(0xd62e32,.44),n=16)
             m.oval('Head',p+f*5,(r*.83,r*.76,r*.83),FIRE,n=15)
             m.oval('Head',p+f*(r+2.2)+V((-r*.27,0,r*.45)),(r*.32,r*.29,r*.3),
                    (0xffebb8,.39,.02,1.47),n=11)
+            m.coat_since(first, 'Crystal')
         for j in range(3):
             stroke(m,'Head',(-91+j*7,(12+j*8)*s,98),(-76+j*6,(24+9*j)*s,110-j*3),
                    (-59+j*9,(30+6*j)*s,109+j*5),6.8,shell,edge,out,bend=.69,leaf=True)
@@ -246,7 +251,9 @@ def stained_glass(m,bone,root,tip,s,hind,moth):
             col=tint(col,trim,max(0,1-abs(v+.37)*1.73)*.49)
         fade=(.74+.42*t+.15*cos(v*8+t*6)+.065*cos(v*22+3*t))
         return point(t,v),satin(col,.54),bone,fade
+    first = len(m.coords)
     quilt(m,33 if moth else 21,21 if moth else 15,pane,reverse=s<0)
+    m.coat_since(first, 'Velvet' if moth else 'Crystal')
     # Use the same surface for every rib, preventing straight veins
     # cutting across a concave wing as it catches the key light.
     def vein(t0,v0,t1,v1,arc,r,base,n):

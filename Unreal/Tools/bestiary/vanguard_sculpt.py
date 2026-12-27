@@ -3,10 +3,9 @@
 The sculpt lives in local frames so all of the original joints can keep their
 positions. Section changes and painted edge lights carry the forms in profile.
 """
-from functools import lru_cache
 from math import cos, copysign, exp, pi, sin, tau
 from .gouache import fluted, stroke
-from .skin import ACROSS, FRONT, UP, SIDES, V, blend, INK, IVORY
+from .skin import Coat, ACROSS, FRONT, UP, SIDES, V, blend, INK, IVORY
 
 SHADOW = (0x181725, .89, 0., 0.)
 STEEL_EDGE = (0xc7d7d9, .53, .43, .01)
@@ -15,13 +14,14 @@ HIDE, SOLE, LACE = 0x63382d, 0x271923, 0xd7a05a
 BONE = 0xead9ad
 
 
-@lru_cache(None)
 def mix(a, b, t):
     """Keep the first dye's finish and vary only its pigment."""
     c = a[0] if isinstance(a, tuple) else a
     d = b[0] if isinstance(b, tuple) else b
     rgb = sum(round(((c >> i) & 255) * (1-t) + ((d >> i) & 255) * t) << i
               for i in (0, 8, 16))
+    if isinstance(a, Coat):
+        return Coat(a.role, (rgb, *a[1:]))
     return (rgb, *a[1:]) if isinstance(a, tuple) else rgb
 
 
@@ -134,11 +134,12 @@ def lock(m, bone, points, widths, dye, broad=ACROSS, depth=.64, n=10):
 
 def gem(m, bone, p, width, height, dye, rim, depth=3):
     panel(m, bone, p, [(-width,0), (0,-height), (width,0), (0,height)],
-          dye, rim, depth=depth, bevel=.23, ridge=depth)
+          Coat('Crystal', dye), rim, depth=depth, bevel=.23, ridge=depth)
 
 
 def cut_eye(m, bone, at, width, lid, color, s, irised, skull=False):
     """Carve a tapered, swept-back eye, with a dark upper lid and inset iris."""
+    first = len(m.coords)
     # Each ray traces an ellipse onto the local cheek or the visor.
     n = 20
     for i,(rx,ry,d,dye,value) in enumerate((
@@ -161,6 +162,7 @@ def cut_eye(m, bone, at, width, lid, color, s, irised, skull=False):
         iris = at(-.24*width, .13*lid, 1.62)
         m.oval(bone, iris, (1.62, 2.1, lid*.8), 0x332029, -.05, 12)
         m.oval(bone, iris+V((-1.29, .55*s, .8)), (.68,.54,.59), IVORY, n=8)
+    m.coat_since(first+3*n, 'Crystal')
 
 
 def face(m, origin, skin, glow, style):
@@ -631,12 +633,12 @@ def horns(m, p, style, rim, ice=False):
         if style=='stag':
             path = [p(-1,s*12,36),p(6,s*27,52),p(23,s*43,76),
                     p(39,s*51,90),p(56,s*52,103)]
-            fluted(m,'Head',path,[10,8,6.1,3.6,.19],0x4a3432,IVORY,n=14,steps=3)
+            fluted(m,'Head',path,[10,8,6.1,3.6,.19],Coat('Horn', 0x4a3432),IVORY,n=14,steps=3)
             for i in (1,2,3):
                 v = path[i]
                 fluted(m,'Head',[v,v+V((-12,9*s,7)),v+V((-21,11*s,17)),
                                   v+V((-25+i*3,9*s,33))],[5.3,4.7,2.9,.19],
-                       0x754532,IVORY,n=11,steps=2)
+                       Coat('Horn', 0x754532),IVORY,n=11,steps=2)
             continue
         if style=='devil':
             path = [p(-6,s*13,35),p(-1,s*23,46),p(17,s*26,57),p(26,s*28,74),p(22,s*25,86)]
@@ -647,7 +649,7 @@ def horns(m, p, style, rim, ice=False):
         else:
             path = [p(-2,s*21,31),p(-1,s*35,42),p(-5,s*42,57),p(-19,s*45,73),p(-36,s*41,82)]
             base,tip = (0x294c6c,0xd7ffff) if ice else (0x4a332d,0xf5d58b)
-        fluted(m,'Head',path,[11,10,8,5,.21],base,tip,n=16,steps=3,rings=6)
+        fluted(m,'Head',path,[11,10,8,5,.21],Coat('Ice' if ice else 'Horn', base),tip,n=16,steps=3,rings=6)
         segment(m,'Head',path[0],path[1],[
             (.02,12,.53),(.24,13,1.13),(.29,12.4,.76),
             (.6,11.9,.91),(.68,12.4,1.21),(.77,11.9,.75)],
@@ -662,7 +664,7 @@ def coronet(m, origin, plate, rim, glow, style):
         return x,y,z+2.5*sin(3*a)**2+.05*x,c,v
     loft(m,head,p,[(34,-3,27,26,.46),(35,-3,28,27,1.1),(38,-3,29,28,.87),
                    (40,-2,29,28,.65,plate),(43,-2,29,28,1.13),
-                   (45,-1,29,27,1.),(46,-1,28,26,.72)],rim,28,.92,slope)
+                   (45,-1,29,27,1.),(46,-1,28,26,.72)],rim,56,.92,slope)
     for j in range(8):
         a = tau*j/8
         radial = V((-cos(a),-sin(a),0))
@@ -695,7 +697,7 @@ def helm(m, h, plate, rim, glow, style, kind):
         (33,-5,31.2,27.1,.68,under),(34,-4,30.2,27,.82),
         (41,-1,28.2,26,1.06),(48,1,25,23,1.16),
         (54,4,20,18,1.17),(58,7,15,13,1.01),
-        (60,9,8,7,.88),(61,9,4,4,.76)],plate,36,.83,brow)
+        (60,9,8,7,.88),(61,9,4,4,.76)],plate,48,.83,brow)
     def visor(i,a,x,y,z,c,v):
         z += (i/8)*(-3.2*cos(a)+3.4*sin(a)**2)-1.2*abs(cos(a))
         x -= max(0,cos(a))**9 * (4.7 if i>4 else 2)

@@ -3,7 +3,7 @@
 Shapes are authored on the same bone or skin weights as their base.
 The tinted facets are local value planes, lit again by the stage lights.
 """
-from .skin import V, UP, FRONT, ACROSS, INK, IVORY, pi, cos, sin, tau
+from .skin import Coat, V, UP, FRONT, ACROSS, INK, IVORY, pi, cos, sin, tau
 from .bloom import quilt, satin, tint
 
 
@@ -15,6 +15,7 @@ def stroke(m,bone,a,b,c,width,base,edge,normal,*,bend=.45,leaf=False,n=8):
     """A tapered, undercut lock with a curved ridge and a turned lip."""
     a,b,c=map(V,(a,b,c))
     normal=V(normal).normalized()
+    role = m.material(base)
     base,edge=hue(base),hue(edge)
     # Closed perimeter. An outward-facing ridge and a soft shadow return.
     profile=((-1,.0),(-.86,.24),(-.36,.62),(-.08,.94),(.13,.79),
@@ -32,7 +33,7 @@ def stroke(m,bone,a,b,c,width,base,edge,normal,*,bend=.45,leaf=False,n=8):
             lip=(.72 if leaf else .34) if j in (0,1) else 0.
             dye=tint(base,edge,min(1.,.12+.36*t*t+.24*(j==3)+lip))
             light=(.62+.49*t)*(.86+.31*y+.072*cos(j*3.7+t*4))
-            m.vertex(pt,satin(dye,.73 if leaf else .87),bone,light)
+            m.vertex(pt,Coat(role, satin(dye,.73 if leaf else .87)),bone,light)
         if i:
             m.band(first+(i-1)*len(profile),len(profile))
     m.faces.append(tuple(reversed(range(first,first+len(profile)))))
@@ -42,6 +43,7 @@ def stroke(m,bone,a,b,c,width,base,edge,normal,*,bend=.45,leaf=False,n=8):
 
 def scale(m,bone,root,tip,normal,width,base,lip,*,ridge=3.8,rows=6,arc=.34,rough=.63):
     """Broad bevel, slim inset, soft point. A shell shingle or brow plate."""
+    role = m.material(base)
     a,b=V(root),V(tip)
     normal=V(normal).normalized()
     across=(b-a).normalized().cross(normal).normalized()
@@ -53,7 +55,7 @@ def scale(m,bone,root,tip,normal,width,base,lip,*,ridge=3.8,rows=6,arc=.34,rough
         pt=a.lerp(b,t)+across*x*w+normal*(ridge*(.28+.72*y)*sin(t*pi)**.71-arc*x*x*w)
         fleck=.29*max(0,1.-abs(x)*5)+.22*t+.55*(v in (0,1) or t>.91)
         mat=tint(hue(base),hue(lip),fleck)
-        return pt,satin(mat,rough),bone,.6+.52*t+.23*(1.-abs(x))
+        return pt,Coat(role, satin(mat,rough)),bone,.6+.52*t+.23*(1.-abs(x))
     quilt(m,rows,8,surface)
 
 
@@ -86,6 +88,7 @@ def glass_eye(m,bone,origin,s,iris,size=1.,*,angle=.22,slit=True):
         m.oval(bone,p+size*V((dx,dy*s,dz)),size*V((wx,wy,wz)),col,tilt,n)
     col=hue(iris)
     spot(0,0,0,13.9,5.8,9.5,satin(0x181626,.81),22)
+    first = len(m.coords)
     spot(-1,3.1,.14,11.8,4.2,6.6,satin(tint(col,0x30132b,.52),.47),20)
     spot(-1.7,4.36,0,9.8,4.5,5.8,(col,.43,.01,.31),22)
     spot(-3.1,6.92,-.36,6.8,2.15,4.53,(tint(col,0xfff6cc,.38),.32,.01,.48),20)
@@ -93,6 +96,7 @@ def glass_eye(m,bone,origin,s,iris,size=1.,*,angle=.22,slit=True):
          (0x1a1523,.31,0.,.01),n=16,tilt=.11)
     spot(-6.06,9.18,2.09,1.63,.62,1.42,(0xfff3de,.29,.02,.91),n=12)
     spot(-1.87,9.19,-2.1,.62,.43,.53,(0xffd89e,.3,0.,.6),n=9)
+    m.coat_since(first, 'Crystal')
     # One ridge and one short lower lash, shaped to cover the orbit.
     def at(x,y,z):
         return p+V((x,y*s,z))*size

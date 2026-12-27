@@ -238,7 +238,10 @@ void Traveler::Fit(const Outfit &Gear, bool Filmed)
     constexpr double CuffReference = 40.76;
     OffHand.Reshape([&](V P) { return Gather(P, Cross, CuffReference, Sleeve(Body, CuffReference * Scale) / Scale, .80); });
     if (Body != Figure::Aspen)
+    {
+        FitWeapon(Gear.Weapon, 1.);
         return;
+    }
     const Pattern &Torso = AspenTorso(), &Skull = AspenHead();
     auto Trunk = [&](V P) {
         const V Q = Torso.Fit(P);
@@ -262,9 +265,12 @@ void Traveler::Fit(const Outfit &Gear, bool Filmed)
     static constexpr double Palm = .60;
     const bool Pike = Gear.Weapon.Is(TEXT("Spear")), Long = Gear.Weapon.Is(TEXT("Greatsword"));
     const V Axis = Pike ? LanceAxis.GetSafeNormal() : V::UpVector;
+    FitWeapon(Gear.Weapon, Palm);
     Weapon.Reshape([=](V P) {
         const double Z = P | Axis;
-        const double Grip = Pike ? 80. : Long && Z < 0. ? 36. : 11.;
+        // The spear hand can slide to 84 cm. Allow the fingers ahead
+        // of the palm to close before flaring out under the langets.
+        const double Grip = Pike ? 90. : Long && Z < 0. ? 36. : 11.;
         const double Slim = FMath::Lerp(Palm, .84, FMath::SmoothStep(Grip, Grip + 8., FMath::Abs(Z)));
         return Axis * Z + (P - Axis * Z) * Slim;
     });

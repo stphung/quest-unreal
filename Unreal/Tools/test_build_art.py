@@ -472,6 +472,14 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(data), 148 + stride * layers)
         maps = [data[i:i+stride] for i in range(148, len(data), stride)]
         self.assertEqual(len(set(maps)), layers)
+        # At a distance the small ridges filter away. The dry, scuffed
+        # shell should still have a broader highlight than wet scales.
+        def mean_roughness(name):
+            layer, _, rough, _ = FINISH[name]
+            values = maps[2*layer+1][1::4]
+            return rough + sum(values) / (255 * len(values)) - .5
+
+        self.assertGreater(mean_roughness("Chitin"), mean_roughness("Scales") + .05)
         # Test both gradient axes and variation in albedo, roughness and
         # cavity. Pure dielectrics have constant metal coverage.
         for i, tile in enumerate(maps):
