@@ -152,6 +152,14 @@ class Player:
                 raise SystemExit(f"Row {index} of {deep['mode']} cannot be reached from {before}")
         return self.undisturbed(deep)
 
+    def toggle_member(self, index):
+        """A squad click both moves the cursor and toggles the person, even on the current row."""
+        if self.mouse:
+            self.undisturbed(self.press(f"QuestPick:crew:{index},0:SpaceBar"))
+        else:
+            self.row(index)
+            self.undisturbed(self.press("SpaceBar"))
+
 
 class Log:
     """What happened while each layer was the frontier."""
@@ -369,11 +377,12 @@ class Bot:
         rows = [i for i, r in enumerate(deep["rows"]) if r["kind"] in SEALS] or [0]
         player.row(rows[0])
         self.shoot(f"{name}-deploy-seal")
-        deep = player.press("Enter")
+        deep = player.undisturbed(player.press("Enter"))
+        if deep["mode"] != "Squad":
+            return
         self.shoot(f"{name}-squad-empty")
         for i in range(min(SQUAD, len(deep["rows"]))):
-            player.row(i)
-            player.press("SpaceBar")
+            player.toggle_member(i)
             if i == 1:
                 self.shoot(f"{name}-squad-two")
         self.shoot(f"{name}-squad-full")
@@ -534,15 +543,13 @@ class Bot:
         job = deep["world"]["orders"][row]
         player.row(row)
         self.shoot(f"deploy-{NAMES[order['kind']]}")
-        deep = player.press("Enter")
+        deep = player.undisturbed(player.press("Enter"))
         if deep["mode"] != "Squad":
             return True
         self.shoot("squad-empty")
         places = {r["id"]: i for i, r in enumerate(deep["rows"])}
         for i in sorted(places[m["id"]] for m in squad):
-            player.row(i)
-            # The next key would collect a report that opened meanwhile.
-            player.undisturbed(player.press("SpaceBar"))
+            player.toggle_member(i)
         self.shoot(f"squad-for-{NAMES[order['kind']]}")
         deep = player.undisturbed(player.press("Enter"))
         if deep["mode"] == "Squad":

@@ -8,14 +8,6 @@ from pathlib import Path
 import re
 import sys
 
-try:
-    import bpy
-except ModuleNotFoundError:
-    import host
-    sys.exit(host.blender(__file__, *sys.argv[1:]))
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
-
 ROOT = Path(__file__).resolve().parents[1]
 SINK, RISE, REACH = 14, 16, 14  # How far, in cm, the ground may be off, and how far around the middle of a person it counts.
 # The hoist needs the shaft for itself. It is open to the front.
@@ -34,9 +26,10 @@ def lanes(points, step=40):
     """A lane is two places where people stop, and everything between them."""
     out = []
     for a, b in zip(points[::2], points[1::2]):
-        a, b = Vector(a), Vector(b)
-        n = max(1, round((b - a).length / step))
-        out += [(*a.lerp(b, k / n), k in (0, n)) for k in range(n + 1)]
+        n = max(1, round(math.dist(a, b) / step))
+        for k in range(n + 1):
+            point = tuple(x + (y - x) * k / n for x, y in zip(a, b))
+            out.append((*point, k in (0, n)))
     return out
 
 
@@ -46,7 +39,15 @@ def places():
     walks = {'Hauling': 'FLane Hauling(', 'Searching': 'FLane Searching(', 'Elsewhere': 'FLane Elsewhere(', 'Fetching': 'FLane Fetching('}
     out = {name: lanes(table(code, head)) for name, head in walks.items()}
     out |= {name: table(code, head) for name, head in {'Fighting': 'V Fighting(', 'Reserve': 'V Reserve(', 'Hunting': 'const FHunt &Hunting('}.items()}
-    out['Work'] = table(yard, 'V Work(')
+    # In each group of five the second and fifth carry boards instead of standing at Work.
+    work = table(yard, 'V Work(')
+    out['Work'] = [spot for i, spot in enumerate(work) if i % 5 not in (1, 4)]
+    # With a tower going up, the second takes a separate lane. The fifth uses Fetching(3, 0).
+    across = re.search(r'Across\s*&&\s*I\s*<\s*3\s*\?\s*FLane(.*?)\s*:', code, re.S)
+    ends = SPOT.findall(across[1]) if across else []
+    if len(ends) != 2:
+        raise ValueError('Cannot find the bridge carrier lane in Descent.cpp')
+    out['Fetching'] += lanes([tuple(map(float, m)) for m in ends])
     # On the platform everybody stands 12 above the floor. It is not part of a hall.
     return {name: [(x, y, all(stops)) for x, y, z, *stops in spots if z == 0] for name, spots in out.items()}
 
@@ -126,4 +127,13 @@ def main():
         raise SystemExit(1)
 
 
-main()
+if __name__ == '__main__':
+    try:
+        import bpy
+    except ModuleNotFoundError:
+        import host
+        sys.exit(host.blender(__file__, *sys.argv[1:]))
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    main()
