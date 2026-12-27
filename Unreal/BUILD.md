@@ -12,6 +12,47 @@ python3 -B Unreal/Tools/check_project.py --built
 
 The first check reads only tracked inputs and the pinned Quest rules. The launcher builds the Rust library and QuestEditor, then prepares all playable art. `--build` finishes before any hero is loaded. `--built` verifies all cached hashes. `--check` runs the editor game offscreen with disposable data. Run `./Unreal/play.sh` to play. To make a game that opens without the editor, follow [the release guide](RELEASING.md).
 
+## Set up Ubuntu
+
+The Linux editor path is experimental. The core checks run without Unreal or Blender. Packaging and rendering the standalone finale still require a Mac or Windows PC.
+
+### Reuse an existing installation
+
+Start in the repository root in Bash. Run `make setup` in each new worktree and check what it finds. The launcher looks for Unreal Engine 5.9 in `~/UE_5.9` and Blender 5.3.1 on `PATH`, including Snap. If either lives elsewhere, set `UE_ROOT` to the directory containing `Engine` or `BLENDER` to the full executable path. Keep both programs outside the worktree.
+
+### Prepare a new machine
+
+Install the missing dependencies. Clang compiles the scene checks. FFmpeg and FFprobe are optional for recordings.
+
+```bash
+sudo apt-get update
+sudo apt-get install build-essential clang git gh python3 nodejs curl wget unzip pkg-config vulkan-tools
+```
+
+Install [rustup](https://rustup.rs/) if needed. Run `rustup toolchain install` from the repository root to get the compiler, rustfmt and Clippy in `rust-toolchain.toml`. Run `make setup` and then `make check`. Resolve any failures before starting the editor build.
+
+For the editor, check `vulkaninfo --summary` for the physical GPU. Install [Blender 5.3.1](https://www.blender.org/download/previous-versions/) and check `blender --background --version`. Ask the user to sign in to [Epic's Linux downloads](https://www.unrealengine.com/en-US/linux) and save the precompiled 5.9 Linux ZIP to `~/Downloads`. The 5.9.0 ZIP and extracted engine together need about 123 GiB, plus space for builds and caches. A terminal with a fresh signed URL can download it without putting the URL in shell history. Resume only the same archive.
+
+```bash
+mkdir -p ~/Downloads
+archive=~/Downloads/Linux_Unreal_Engine_5.9.0.zip
+read -rsp 'Epic download URL: ' url && echo
+printf '%s\n' "$url" | wget -q --show-progress -c -O "$archive" -i -
+unset url
+```
+
+After the download completes, extract it once into a new directory as your normal user. If the directory already exists, inspect it before proceeding.
+
+```bash
+mkdir ~/UE_5.9 && unzip -q ~/Downloads/Linux_Unreal_Engine_5.9.0.zip -d ~/UE_5.9
+make doctor
+./Unreal/play.sh --build
+python3 -B Unreal/Tools/check_project.py --built
+make check-engine
+```
+
+The 5.9.0 archive includes Unreal's own C++ toolchain. The first build generates the missing art. The editor checks run offscreen with disposable heroes. Inspect `Unreal/Saved/Checks` and `Unreal/Saved/Screenshots/LinuxEditor`. A skipped check still needs verification. The shared art cache defaults to `~/.cache/QuestUnreal/Art` and respects `XDG_CACHE_HOME`.
+
 ## Set up a Windows PC
 
 Install Unreal Engine 5.9 from the Epic Games Launcher. Then run these in PowerShell and approve the prompts:

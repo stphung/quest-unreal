@@ -184,7 +184,7 @@ void Buttons(Board &B, const TArray<FPrompt> &Items, double X, double Y, double 
         if (Pad)
         {
             double At = Left + 16 * Fit;
-            for (const FKey Symbol : Part.Symbols)
+            for (const FKey &Symbol : Part.Symbols)
             {
                 Glyph(B, Symbol, {At, Y}, 15 * FMath::Max(.8, Fit));
                 At += 38 * Fit;

@@ -19,6 +19,8 @@ FString QuestStandalone::Library(const FString &Profile)
     // Cargo's names. Unreal's module prefix is empty on a Mac, so it cannot supply them.
 #if PLATFORM_WINDOWS
     const TCHAR *File = TEXT("quest_bridge.dll");
+#elif PLATFORM_LINUX
+    const TCHAR *File = TEXT("libquest_bridge.so");
 #else
     const TCHAR *File = TEXT("libquest_bridge.dylib");
 #endif

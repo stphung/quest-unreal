@@ -163,6 +163,12 @@ class ResultTests(Scratch):
         status, _, results = self.results(script("leak", "import pathlib; (pathlib.Path.home() / '.quest').mkdir()"))
         self.assertEqual((status, results["leak"][1]), (1, "it wrote to ~/.quest"))
 
+    def test_an_isolated_check_still_finds_the_installed_editor(self):
+        env = verify.child_environment(self.root)
+        found = subprocess.check_output([sys.executable, "-B", "-c", "import host; print(host.EDITOR)"],
+                                        cwd=Path(host.__file__).parent, env=env, text=True)
+        self.assertEqual(Path(found.strip()), host.EDITOR)
+
 
 class RegistryTests(unittest.TestCase):
     def test_entries_are_complete(self):
