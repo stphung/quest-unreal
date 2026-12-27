@@ -13,6 +13,7 @@ import argparse
 import json
 import math
 import os
+import re
 import subprocess
 
 import host
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TAKES = ROOT / "Saved/ArtReview"
 LOGS = ROOT / "Saved/Playtests"
 EDITOR = host.EDITOR
-TAG = "Quest gesture "
+MEASUREMENT = re.compile(r"Quest (handle|spear point|hand gap|grip fit|mace gap|edge|support|missed|gesture) ")
 STROKES = ("FirstCut", "ReturnCut", "Crosscut", "Drive")
 # The original take uses a low Beetle. Exercise the same rig at middle
 # height and at the upper end of Bestiary::GuardHeight's clamped range.
@@ -121,6 +122,15 @@ def contacts(move, fits):
     assert not problems, (move, problems)
 
 
+def measurements(lines):
+    """Each Unreal log line may carry at most one strike measurement."""
+    for line in lines:
+        match = MEASUREMENT.search(line)
+        if match:
+            assert not MEASUREMENT.search(line, match.end()), ("multiple strike measurements", line)
+            yield match[1], line[match.end():].split(), line
+
+
 def record(move, port, reuse, figure, contact=False):
     path = LOGS / f"{STROKES[move]}-{figure}.log"
     if not reuse:
@@ -141,43 +151,47 @@ def record(move, port, reuse, figure, contact=False):
 
     rows, gaps, joints, edges, hands, short, fits = {}, {}, {}, {}, {}, {}, {}
     tips, grips = {}, {}
-    for line in path.read_text(errors="replace").splitlines():
-        if "Quest handle " in line:
-            label, main, second = line.split("Quest handle ")[-1].split()
-            add(grips, label[3:], (float(main), float(second)))
-        if "Quest spear point " in line:
-            label, distance = line.split("Quest spear point ")[-1].split()
+    for kind, fields, line in measurements(path.read_text(errors="replace").splitlines()):
+        if kind == "handle":
+            label, main, second = fields
+            diameters = float(main), float(second)
+            assert all(math.isfinite(d) for d in diameters), ("nonfinite handle", line)
+            add(grips, label[3:], diameters)
+        if kind == "spear point":
+            label, distance = fields
             add(tips, label[3:], float(distance))
-        if "Quest hand gap " in line:
-            label, index, *data = line.split("Quest hand gap ")[-1].split()
+        if kind == "hand gap":
+            label, index, *data = fields
             spacing, between, pommel = map(float, data)
             assert all(math.isfinite(v) for v in (spacing, between, pommel)), line
             assert spacing >= 18 and between > 0 and pommel > 0, (path, "check the two gloves and pommel", line)
             add(hands, (label[3:], int(index)), (spacing, between, pommel))
-        if contact and "Quest grip fit " in line:
-            label, index, *data = line.split("Quest grip fit ")[-1].split()
+        if contact and kind == "grip fit":
+            label, index, *data = fields
             add(fits, (label[3:], int(index)), tuple(map(float, data)))
-        if "Quest mace gap " in line:
-            label, index, pixels = line.split("Quest mace gap ")[-1].split()
-            add(gaps.setdefault(label[3:], {}), int(index), float(pixels))
-        if "Quest edge " in line:
-            label, index, *data = line.split("Quest edge ")[-1].split()
+        if kind == "mace gap":
+            label, index, pixels = fields
+            width = float(pixels)
+            assert math.isfinite(width), ("nonfinite mace gap", line)
+            add(gaps.setdefault(label[3:], {}), int(index), width)
+        if kind == "edge":
+            label, index, *data = fields
             values = tuple(map(float, data))
             assert len(values) == 12 and all(math.isfinite(v) for v in values), line
             add(edges, (label, int(index)), values)
-        if "Quest support " in line:
-            label, index, *data = line.split("Quest support ")[-1].split()
+        if kind == "support":
+            label, index, *data = fields
             values = tuple(map(float, data))
             assert len(values) == 7 and all(math.isfinite(v) for v in values), line
             add(joints, (label, int(index)), values)
-        if "Quest missed " in line:
-            label, index, *data = line.split("Quest missed ")[-1].split()
+        if kind == "missed":
+            label, index, *data = fields
             values = tuple(map(float, data))
             assert len(values) == 2 and all(math.isfinite(v) for v in values), line
             add(short, (label, int(index)), values)
-        if TAG not in line:
+        if kind != "gesture":
             continue
-        label, index, *values = line.split(TAG)[-1].split()
+        label, index, *values = fields
         n = list(map(float, values))
         assert len(n) == 19 and all(math.isfinite(v) for v in n), line
         samples = rows.setdefault(label[3:], [])

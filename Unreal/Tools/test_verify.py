@@ -216,6 +216,35 @@ class SyntaxTests(unittest.TestCase):
 
 
 class GripTests(unittest.TestCase):
+    def test_one_measurement_per_log_line(self):
+        line = "LogTemp: Display: Quest missed FitLegendary 22 0 0"
+        self.assertEqual(list(check_strikes.measurements([line])),
+                         [("missed", ["FitLegendary", "22", "0", "0"], line)])
+        readings = {
+            "handle": "FitBare 7 0", "spear point": "FitLancer 0",
+            "hand gap": "FitLegendary 22 21 3.7 .54", "grip fit": "FitLegendary 22 1 3.7 .54 0 0 0 0 0 0 1 1",
+            "mace gap": "FitEpic 11 165", "missed": "FitLegendary 22 0 0",
+            "edge": "FitBare 0" + " 0" * 12, "support": "FitBare 0" + " 0" * 7,
+            "gesture": "FitBare 0" + " 0" * 19,
+        }
+        with TemporaryDirectory() as folder, patch.object(check_strikes, "LOGS", Path(folder)):
+            for kind, fields in readings.items():
+                good = f"Quest {kind} {fields}"
+                for value in ("14.32", "nan"):
+                    bad = good.rsplit(" ", 1)[0] + " " + value
+                    for pair in (good + " " + bad, bad + " " + good):
+                        (Path(folder) / "FirstCut-male.log").write_text(pair)
+                        with self.subTest(pair=pair), self.assertRaisesRegex(AssertionError, "multiple strike"):
+                            check_strikes.record(0, 0, True, "male", contact=True)
+
+    def test_unused_handle_and_mace_gap_must_be_finite(self):
+        with TemporaryDirectory() as folder, patch.object(check_strikes, "LOGS", Path(folder)):
+            for line in ("Quest handle FitBare 7 nan", "Quest handle FitCommon inf 0",
+                         "Quest mace gap FitEpic 22 nan"):
+                (Path(folder) / "FirstCut-male.log").write_text(line)
+                with self.subTest(line=line), self.assertRaisesRegex(AssertionError, "nonfinite"):
+                    check_strikes.record(0, 0, True, "male")
+
     def test_duplicate_cannot_replace_a_missed_grip(self):
         with TemporaryDirectory() as folder, patch.object(check_strikes, "LOGS", Path(folder)):
             log = Path(folder) / "FirstCut-male.log"
