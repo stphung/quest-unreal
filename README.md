@@ -8,9 +8,7 @@ For development on Ubuntu, see [terminal setup and experimental editor checks](U
 
 | Sunny Fields | Fishing | Dungeon |
 | --- | --- | --- |
-| ![An early battle](https://raw.githubusercontent.com/stphung/quest-unreal/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Progress/Images/Baseline-Scene1_1.jpg) | ![Fishing at the pond](https://raw.githubusercontent.com/stphung/quest-unreal/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Progress/Images/Baseline-Fishing.jpg) | ![Exploring a dungeon](https://raw.githubusercontent.com/stphung/quest-unreal/6183a83cbe5f25bd6319a76516f551cd69cb5987/Unreal/Progress/Images/Baseline-Dungeon.jpg) |
-
-*Screenshots from before the art remaster.*
+| ![Rowan faces a Sunny Beetle in Sunny Fields](docs/screenshots/sunny-fields.jpg) | ![Rowan fishes from a dock at Misty Pond](docs/screenshots/fishing.jpg) | ![Rowan faces a Bloodage Crusher in a torchlit dungeon](docs/screenshots/dungeon.jpg) |
 
 ## Get the project
 
