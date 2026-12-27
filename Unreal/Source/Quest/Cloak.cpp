@@ -327,7 +327,7 @@ void Cloak::Draw(UProceduralMeshComponent *Part) const
 
 // The solved body of this picture, wherever the stage has put it. Everything
 // here is read from the placed parts, so a scene only has to pose the hero.
-void AMeadowHUD::DrapeCloak(double Closed)
+void AMeadowHUD::DrapeCloak(const Cloth::Sling &Strap)
 {
 #if !UE_BUILD_SHIPPING
     const double Began = FPlatformTime::Seconds();
@@ -336,8 +336,19 @@ void AMeadowHUD::DrapeCloak(double Closed)
     const auto Joint = [&](const TCHAR *Bone) { return Meadow::To(HeroRig->GetBoneLocationByName(Bone, Space)); };
     const double Girth = Hero().Girth;
     Cloth::Wearer Wearer;
-    Wearer.Strap = Cloth::Sling(float(Girth), float(Closed));
+    Wearer.Strap = Strap;
     Wearer.Chest = Meadow::To(Body->GetComponentTransform());
+#if !UE_BUILD_SHIPPING
+    // In a rear fitting the weapon has latched. Check the actual component
+    // against the cloth constraint, in the same frame the solver uses.
+    if (Reviewing && Wearer.Strap.Weight == 1.f)
+    {
+        const auto Grip = Wearer.Chest.In(Meadow::To(Sword->GetComponentLocation()));
+        const float Miss = Cloth::Length(Grip - Wearer.Strap.Hook);
+        if (Miss > .01f)
+            UE_LOG(LogTemp, Error, TEXT("Stowed weapon missed the cloak hook by %.3f cm"), Miss);
+    }
+#endif
     Wearer.Hips = Meadow::To(Legs->GetComponentTransform());
     for (const TCHAR *Side : {TEXT("Lead"), TEXT("Rear")})
     {

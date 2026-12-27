@@ -1266,7 +1266,8 @@ void AMeadowHUD::Pose()
     const double ArmPhase = Swinging * cos(Cycle - .44);
     const double Lag = Swinging * sin(Cycle - .31);
     const bool OnBack = Spear || Heavy;
-    const Cloth::Sling Strap(float(FMath::Abs(Limbs.SwordArm.X) / 29.));
+    const double Latched = Motion(Holster, .67, .78);
+    const Cloth::Sling Strap(float(FMath::Abs(Limbs.SwordArm.X) / 29.), OnBack ? float(Latched) : 0.f);
     double LooseSlant, CarrySlant, FreeSlant;
     const double Swung = Swinging * FMath::Min(1., Walk * 1.1 + .1), Turns = Cycle / (2 * UE_DOUBLE_PI);
     const FVector Loose = Hanging(false, Gait::Arm(WalkBuild, Turns, false, Swung), Chest, LooseSlant, OnBack ? 0. : 3.5) - Base;
@@ -1382,7 +1383,6 @@ void AMeadowHUD::Pose()
     const FVector HookPoint =
         OnBack ? Origin + Chest.RotateVector(FVector(Strap.Hook.X, Strap.Hook.Y, Strap.Hook.Z))
                : Base + Limbs.Hand(Hook, true);
-    const double Latched = Motion(Holster, .67, .78);
     Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
     Sword->SetVisibility(true);
 
@@ -1480,7 +1480,7 @@ void AMeadowHUD::Pose()
     // pieces together so a fast downswing cannot expose last frame's palm.
     // DrapeCloak does so once the cape and the hair hang on the placed body.
     WalkRig();
-    DrapeCloak(OnBack ? Latched : 0.);
+    DrapeCloak(Strap);
     if (FocusAmount > 0)
     {
         // Center the traveller in the open part of the sheet. Track the

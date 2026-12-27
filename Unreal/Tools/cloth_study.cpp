@@ -201,8 +201,9 @@ int main(int Count, char **Words)
         Expect(Gap <= 0 && Gap >= -4, "scarf", "distance from collar to ribbon, cm", Gap);
     }
 
-    // Catch a loose hem and both scarf ends between the hero and a
-    // slung weapon. Measure in chest space through a complete stride.
+    // Catch a loose hem, scarf and hair between the hero and a slung
+    // weapon. Try both shoulder widths through a complete stride.
+    for (float Shoulder : {29.f, 13.6f})
     {
         Fabric Cape = Cut(true);
         float Worst = 0;
@@ -210,7 +211,7 @@ int main(int Count, char **Words)
         {
             const float T = I / 60.f;
             Wearer W = Stand(Walk(T));
-            W.Strap = Sling(1, 1);
+            W.Strap = Sling(Shoulder / 29.f, 1);
             Air Wind;
             Wind.Seconds = T;
             if (!I)

@@ -1082,6 +1082,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-27T00:45:14-08:00",
+      "Fit each hand and share the back hook",
+      "The solid core showed through the smaller grip. Splitting the taper at the palm reduced the starter handle from 6.27 to 4.98 cm across. Both heroes passed 96 strike checks each on Mac at 530ca67, including the spear tip and handle sizes. Review then found the smaller hero’s cape and stowed weapon using hooks 6 cm apart. They now share one hook. The earlier 230 paired views predate that correction and do not prove clearance throughout motion.",
+      "equipment",
+      "gear-hd"
+    ],
+    [
       "2026-12-26T17:05:01-08:00",
       "Set up Quest development on Ubuntu",
       "The shared bootstrap skill covers standalone Rust Quest and the pinned Unreal worktree. On Ubuntu, the core checks passed and Unreal Engine 5.9.0 compiled and linked QuestEditor. An offscreen Vulkan run on an RTX 3070 exported 33 equipment studies with ray tracing enabled. Blender 5.3.1 exported both heroes and the two Meadow creatures. The release library, isolated session and both private playtest builds passed. The full art import, gameplay smoke test, frame replay and scene checks were still pending. The existing field image is from the earlier Mac build.",
@@ -1992,7 +1999,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-26T17:05:01-08:00",
+  "updated": "2026-12-27T00:45:14-08:00",
   "videos": [
     [
       "Quest-Departure-07",
