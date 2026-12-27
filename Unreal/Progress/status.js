@@ -658,15 +658,15 @@ receiveQuestStatus({
       "id": "hero",
       "area": "Combat & equipment",
       "name": "Rowan’s face and body",
-      "summary": "Both heroes have finer hair in an anime style.",
-      "evidence": "Same recordings rendered before and after on a Mac, 96 equipment views, live playtests on the road, at the pond, in a dungeon, in the Haven film and with ray tracing off.",
+      "summary": "Both heroes have jointed hands under their gloves. The grip follows the thickness of the handle.",
+      "evidence": "On Mac the hand study passed 83,336 sampled poses. Unreal checked 192 fitted strikes and 362 rigged meshes. At a fixed 21 cm between grips, Rowan had at least 3.42 cm between greatsword gloves and 0.25 cm above the pommel. Aspen had 7.64 cm and 2.30 cm. These measurements exclude bracers. The earlier hair and face study for #42 used matched recordings, 96 equipment views and live tests.",
       "media": "head-study",
       "extra": [
         "HD-StarterDungeonFace",
         "Inspect the hood under torchlight"
       ],
-      "issue": 42,
-      "next": "Watch Aspen's hair when she fights and Rowan's beard close up."
+      "issue": 63,
+      "next": "Recheck the wrist bend, inner elbow crease and bracer clearance with the shared arm motion and revised handles. Use the hand views in the playtest guide."
     },
     {
       "id": "equipment",
@@ -1079,6 +1079,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-26T17:00:03-08:00",
+      "Hands that close around the handle",
+      "Rowan and Aspen now have jointed fingers, opposing thumbs, nails and a continuous wrist. Wraps, leather gloves, mitts and plate follow the fingers. The same body under each outfit has a reshaped shoulder, elbow, neck, waist and knees. At 50386b6 the Mac editor showed both heroes in 138 fitting views. A disposable live game showed a strike and travel in the forest. The linked hair study predates these changes.",
+      "hero",
+      "head-study"
+    ],
     [
       "2026-12-25T23:24:33-08:00",
       "Finer anime hair for Rowan and Aspen",
@@ -1955,7 +1962,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-25T23:24:33-08:00",
+  "updated": "2026-12-26T17:00:03-08:00",
   "videos": [
     [
       "Quest-Departure-07",
