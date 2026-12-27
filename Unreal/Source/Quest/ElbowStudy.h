@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Anatomy.h"
+#include <limits>
 
 namespace Meadow::ArmStudy
 {
@@ -11,7 +12,10 @@ double Wrung(const Arm &A, const Position &At, const Anatomy::Vec &Skin)
 {
     using namespace Anatomy;
     const Vec Elbow = At(A.Lower), Upper = Elbow - At(A.Upper), Forearm = At(A.Twist) - Elbow;
-    if (Length(Upper) < .01 || Length(Forearm) < .01 || Length(Skin) < .01)
+    const double ArmLength = Length(Upper), ForeLength = Length(Forearm), SkinLength = Length(Skin);
+    if (!std::isfinite(ArmLength) || !std::isfinite(ForeLength) || !std::isfinite(SkinLength) || !std::isfinite(A.Fold))
+        return std::numeric_limits<double>::quiet_NaN();
+    if (ArmLength < .01 || ForeLength < .01 || SkinLength < .01)
         return 180.;
     const Vec Way = Unit(Upper), Bend = Cross(Way, Unit(Forearm));
     // A nearly straight arm has no reliable plane to compare.

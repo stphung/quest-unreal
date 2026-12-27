@@ -2,6 +2,7 @@
 // Built and judged by check_anatomy.py. Exits with 1 when an elbow goes where
 // no elbow goes, or when a strapped plate flips, jumps or lets go of the arm.
 #include "../Source/Quest/Anatomy.h"
+#include "../Source/Quest/ArmAudit.h"
 #include "../Source/Quest/ElbowStudy.h"
 #include <cstdio>
 #include <cstdlib>
@@ -23,7 +24,7 @@ struct Worst
     std::string Where{};
     void Take(double Now, const std::string &At)
     {
-        if (!(Now <= Value))
+        if (Meadow::ArmStudy::Worse(Now, Value))
         {
             Value = Now;
             Where = At;
@@ -31,7 +32,7 @@ struct Worst
     }
     void Judge()
     {
-        const bool Good = Value <= Limit;
+        const bool Good = std::isfinite(Value) && Value <= Limit;
         Failures += !Good;
         std::printf("%s %-58s %7.2f of %6.2f  %s\n", Good ? "ok    " : "FAILED", What, Value, Limit, Where.c_str());
     }
@@ -117,6 +118,46 @@ Cast Guarded(double Side, bool Slim)
                     : Cast{{-.55, -.42, -.01}, {-.25, -.02, -.84}, {.36, -.06, -.54}};
 }
 
+void CheckAudit()
+{
+    using Meadow::ArmStudy::RibDepth;
+    using Meadow::ArmStudy::Wrung;
+    using Peak = Meadow::ArmStudy::Worst;
+    Peak Finite;
+    Finite.Take(1.504, 17);
+    Finite.Take(1.504, 18);
+    Finite.Take(1., 19);
+    bool Good = Finite.Value == 1.504 && Finite.Frame == 17;
+    for (double X : {-.5, 0., .5, 26.})
+        Good &= std::abs(RibDepth(X, 3., 150., 1.) - (26. - std::abs(X))) < 1e-10;
+    struct Straight
+    {
+        Vec Upper{}, Lower{1, 0, 0}, Twist{2, 0, 0};
+        double Fold = 0.;
+    };
+    const auto At = [](Vec V) { return V; };
+    const Vec Skin{0, 1, 0};
+    Good &= Wrung(Straight{}, At, Skin) == 0.;
+    const double Inf = std::numeric_limits<double>::infinity();
+    for (double Bad : {std::numeric_limits<double>::quiet_NaN(), Inf, -Inf})
+    {
+        for (int AtFrame : {16, 18, 20})
+        {
+            Peak Snap;
+            for (int Frame = 16; Frame <= 20; ++Frame)
+                Snap.Take(Frame == AtFrame ? Bad : Frame == 17 ? 2. : 1., Frame);
+            Snap.Take(Inf, 21);
+            Good &= !std::isfinite(Snap.Value) && Snap.Frame == AtFrame;
+        }
+        Straight Arm;
+        Arm.Twist.X = Bad;
+        Good &= !std::isfinite(Wrung(Arm, At, Skin)) && !std::isfinite(Wrung(Straight{}, At, Vec{Bad, 0, 0}));
+        Good &= !std::isfinite(RibDepth(Bad, 3., 180., 1.)) && !std::isfinite(RibDepth(0., 3., Bad, 1.));
+    }
+    std::printf("%s arm audit: first invalid frame, straight elbow and chest centerline\n", Good ? "ok    " : "FAILED");
+    Failures += !Good;
+}
+
 // Bare support hand at frame 82 of the arm study. Measuring toward the
 // grip hid 15.85 degrees of a 30 degree twist behind the wrist bend.
 void CheckElbow()
@@ -140,6 +181,7 @@ void CheckElbow()
 
 int main(int Count, char **Given)
 {
+    CheckAudit();
     CheckElbow();
     const bool Table = Count > 1 && std::string(Given[1]) == "--poses";
     // The hand as one piece with the forearm, and one that bends at a wrist so far behind the grip.

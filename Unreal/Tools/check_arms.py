@@ -14,6 +14,7 @@ import argparse
 from collections import defaultdict
 from copy import deepcopy
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -75,8 +76,16 @@ def measure(figure, suits, reuse):
     found = defaultdict(dict)
     for line in log.read_text(errors="replace").splitlines():
         if TAG in line:
-            suit, side, name, value, frame = line.split(TAG)[-1].split()
-            found[suit, side][name] = float(value), int(frame)
+            try:
+                suit, side, name, value, frame = line.partition(TAG)[2].split()
+                value, frame = float(value), int(frame)
+            except ValueError:
+                raise SystemExit(f"Malformed arm measurement in {log}: {line}") from None
+            if name in found[suit, side]:
+                raise SystemExit(f"Duplicate arm measurement in {log}: {line}")
+            if not math.isfinite(value) or not 0 <= frame < FRAMES:
+                raise SystemExit(f"Invalid arm measurement in {log}: {line}")
+            found[suit, side][name] = value, frame
     wanted = {(suit, side) for suit in WARDROBE for side in ("right", "left")}
     if set(found) != wanted or any(set(row) != set(LIMITS) for row in found.values()):
         raise SystemExit(f"Some fittings were not measured. Read {log}")
@@ -90,10 +99,10 @@ def judge(figure, found):
         cells = []
         for name, (most, meaning) in LIMITS.items():
             value, frame = row[name]
-            bad = not value <= most
+            bad = not math.isfinite(value) or value > most or not 0 <= frame < FRAMES
             cells.append(f"{value:>8.1f}{'*' if bad else ' '}{frame / 30:>5.1f}")
             if bad:
-                faults.append(f"{figure} {suit} {side}, second {frame / 30:.1f}: {value:.1f} {meaning}. At most {most:.0f}")
+                faults.append(f"{figure} {suit} {side}, frame {frame}: {value} {meaning}. At most {most:g}")
         print(f"{suit + ' ' + side:<18}" + "".join(cells))
     return faults
 

@@ -3,6 +3,7 @@
 // with RowanMotion.cpp and with the lines of Meadow.cpp that aim a blow, so it
 // runs what the game runs. Only the few Unreal types that they use are made here.
 #include "../Source/Quest/Anatomy.h"
+#include "../Source/Quest/ArmAudit.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -301,7 +302,7 @@ struct Worst
     std::string Where{};
     void Take(double Now, const std::string &At)
     {
-        if (!(Now <= Value))
+        if (::Meadow::ArmStudy::Worse(Now, Value))
         {
             Value = Now;
             Where = At;
@@ -309,7 +310,7 @@ struct Worst
     }
     bool Judge(const char *What) const
     {
-        const bool Good = Value <= Limit;
+        const bool Good = std::isfinite(Value) && Value <= Limit;
         std::printf("%s %-62s %6.2f of %5.2f  %s\n", Good ? "ok    " : "FAILED", What, Value, Limit, Where.c_str());
         return Good;
     }

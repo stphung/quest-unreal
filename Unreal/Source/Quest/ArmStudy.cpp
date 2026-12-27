@@ -1,4 +1,5 @@
 #include "ArmStudy.h"
+#include "ArmAudit.h"
 #include "ElbowStudy.h"
 #include "Meadow.h"
 #include "Physique.h"
@@ -81,21 +82,6 @@ namespace
 {
 constexpr auto World = EBoneSpaces::WorldSpace;
 
-// The worst of one measure over the whole exercise, and when it was.
-struct Worst
-{
-    double Value = 0.;
-    int Frame = 0;
-    void Take(double Now, int At)
-    {
-        if (!(Now <= Value))
-        {
-            Value = Now;
-            Frame = At;
-        }
-    }
-};
-
 // One arm and what is strapped to it, measured on the vertices that are drawn
 // and the bones that carry the skin. Nothing here knows how they were placed.
 struct Watched
@@ -110,7 +96,8 @@ struct Watched
     TArray<int32> Crown, Hem;                       // The top and the bottom of the plate.
     FVector LastHand, LastElbow, FirstCrown, FirstMiddle;
     double FirstInside = 0.;
-    TMap<FString, Worst> Found;
+    TMap<FString, Meadow::ArmStudy::Worst> Found;
+    bool Invalid = false;
 };
 TArray<Watched> Arms;
 
@@ -123,7 +110,12 @@ FVector Middle(const TArray<FVector> &Points, const TArray<int32> &Chosen)
 }
 double Degrees(const FVector &A, const FVector &B)
 {
-    return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(A.GetSafeNormal() | B.GetSafeNormal(), -1., 1.)));
+    if (A.ContainsNaN() || B.ContainsNaN())
+        return std::numeric_limits<double>::quiet_NaN();
+    const double Dot = A.GetSafeNormal() | B.GetSafeNormal();
+    if (!FMath::IsFinite(Dot))
+        return std::numeric_limits<double>::quiet_NaN();
+    return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Dot, -1., 1.)));
 }
 } // namespace
 
@@ -179,6 +171,8 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
     };
     for (Watched &A : Arms)
     {
+        if (A.Invalid)
+            continue;
         TArray<FVector> Now;
         for (int32 P = 0; P < A.Parts.Num(); ++P)
         {
@@ -204,6 +198,14 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
             All.Add(I);
         // Points of the plate inside the ribs, the neck or the head.
         const FVector HeadAt = Chest.InverseTransformPosition(Headgear->GetComponentTransform().TransformPosition(FVector(0, 14, 218)));
+        // Reject the first bad pose before sorting vertices or taking maxima.
+        if (!FMath::IsFinite(Size) || Size <= 0. || HeadAt.ContainsNaN() || Joint.ContainsNaN() ||
+            Elbow.ContainsNaN() || Hand.ContainsNaN() || Now.ContainsByPredicate([](const FVector &P) { return P.ContainsNaN(); }))
+        {
+            UE_LOG(LogTemp, Display, TEXT("Quest arms %s %s geometry nan %d"), *Shot, *A.Name, Frame);
+            A.Invalid = true;
+            continue;
+        }
         const auto Inside = [&](const FVector &P) {
             const bool Ribs = P.Z > 125. && P.Z < 186. && FMath::Square(P.X / (25. * Size)) + FMath::Square((P.Y - 3.) / (22. * Size)) < 1.;
             return Ribs || (P - HeadAt).Size() < 15. * FMath::Max(Size, .8);
@@ -233,18 +235,17 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
             const FVector S = Rest(A.Upper), E = Rest(A.Lower), G = Rest(A.Palm);
             A.Hinge = ((E - S) ^ (G - E)).GetSafeNormal();
         }
-        double Jump = 0.;
+        ArmStudy::Worst Jump, Moved;
         for (int32 I = 0; I < Now.Num(); ++I)
-            Jump = FMath::Max(Jump, (Now[I] - A.Last[I]).Size());
-        const double Moved = FMath::Max((Hand - A.LastHand).Size(), (Elbow - A.LastElbow).Size());
-        A.Found.FindOrAdd(TEXT("snap")).Take(Jump - 1.6 * Moved, Frame);
+            Jump.Take((Now[I] - A.Last[I]).Size(), Frame);
+        Moved.Take((Hand - A.LastHand).Size(), Frame);
+        Moved.Take((Elbow - A.LastElbow).Size(), Frame);
+        A.Found.FindOrAdd(TEXT("snap")).Take(Jump.Value - 1.6 * Moved.Value, Frame);
         A.Found.FindOrAdd(TEXT("flip")).Take(Plate ? Degrees(Middle(Now, A.Crown) - Joint, A.FirstCrown) : 0., Frame);
         A.Found.FindOrAdd(TEXT("strap")).Take(Plate ? Degrees(Middle(Now, A.Hem) - Joint, Elbow - Joint) : 0., Frame);
         A.Found.FindOrAdd(TEXT("loose")).Take(Plate ? FMath::Abs((Middle(Now, All) - Joint).Size() - A.FirstMiddle.Size()) / Size : 0., Frame);
         A.Found.FindOrAdd(TEXT("sunk")).Take(100. * (Within - A.FirstInside), Frame);
-        const FVector Side(FMath::Clamp(Elbow.X, -1., 1.) * 26. * Size, 0, 0);
-        const double Ribs = Elbow.Z < 178. ? 1. - FMath::Sqrt(FMath::Square(Elbow.X / Side.X) + FMath::Square((Elbow.Y - 3.) / (20. * Size))) : 0.;
-        A.Found.FindOrAdd(TEXT("ribs")).Take(26. * Size * Ribs, Frame);
+        A.Found.FindOrAdd(TEXT("ribs")).Take(ArmStudy::RibDepth(Elbow.X, Elbow.Y, Elbow.Z, Size), Frame);
         // Compare the skin's hinge, corrected for the sculpted guard, with the posed elbow.
         const FName Above = HeroRig->GetBoneIndex(A.UpperTwist) != INDEX_NONE ? A.UpperTwist : A.Upper;
         const auto Vector = [](const FVector &V) { return Anatomy::Vec{V.X, V.Y, V.Z}; };
@@ -257,7 +258,7 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
         A.LastElbow = Elbow;
         if (Frame == ArmStudy::Frames - 1)
             for (const auto &[Measure, Bad] : A.Found)
-                UE_LOG(LogTemp, Display, TEXT("Quest arms %s %s %s %.2f %d"), *Shot, *A.Name, *Measure, Bad.Value, Bad.Frame);
+                UE_LOG(LogTemp, Display, TEXT("Quest arms %s %s %s %.17g %d"), *Shot, *A.Name, *Measure, Bad.Value, Bad.Frame);
     }
 }
 #endif
