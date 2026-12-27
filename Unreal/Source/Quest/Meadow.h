@@ -10,6 +10,7 @@
 #include "FishingKit.h"
 #include "HavenMap.h"
 #include "RowanMotion.h"
+#include "Gait.h"
 #include "Bestiary.h"
 #include "Challenges.h"
 #include "Chamber.h"
@@ -105,6 +106,9 @@ class UQuestViewport : public UGameViewportClient
     void TryKey(FKey Key, TCHAR Character, bool WithRepeat = false);
     void TryPoint(FVector2D Place);
     void TryClick(FVector2D Place, FKey Button = EKeys::LeftMouseButton, bool Twice = false);
+    // A finger lets go some pictures after it came down. Meanwhile the world moves.
+    void TryPress(FVector2D Place, FKey Button = EKeys::LeftMouseButton, bool Twice = false);
+    void TryRelease(FKey Button);
     void TryPad(FKey Button);
 
   private:
@@ -259,6 +263,29 @@ class AMeadowHUD : public AHUD
     int HuntStage = -1;
     double HuntStart = 0;
     void StormScene();
+    UPROPERTY() TObjectPtr<ACameraActor> DeepCamera;
+    UPROPERTY() TArray<TObjectPtr<UActorComponent>> DeepParts;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DeepAsh; // A guardian that burns away.
+    TSharedPtr<struct FDeepStage> DeepStage;
+    bool AtDeep = false;
+    void DeepScene();
+    TSharedPtr<struct FDeepErrands> DeepErrands;
+    bool ChoosesHero() const; // One of the pages where the account can change is open.
+    bool DeepWoke = false; // One of their presses ended a suspension.
+    bool TakeDeepKey(FString &KeyName);
+    void RunErrands();
+    void ReadErrands(struct FDeepSight &Sight) const;
+    // The picture that the Deep's interface points into, or null elsewhere.
+    const struct FDeepSight *DeepSight() const;
+    // True while a scene plays. Any key ends it instead of reaching Quest.
+    bool SkipDeepScene();
+    // The way back to the camp is over at once. True if there was any left.
+    bool RushDeep(const FString &Key);
+    // Show again how a core woke, or how the Gateway opened.
+    bool RecallDeepScene(bool Gateway);
+    TSharedPtr<struct FDeepCall> DeepCall;
+    void Herald();
+    bool TakeHerald(const FString &KeyName);
     UPROPERTY() TObjectPtr<class UFont> Typeface;
     UPROPERTY() TObjectPtr<UFont> Mono;
     UPROPERTY() TObjectPtr<class UTexture2D> EquipmentIcons;
@@ -353,6 +380,29 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<class USkeletalMesh> OpponentMesh;
     double EnemyMark = 162, EnemyFront = 100, GuardZ = 98;
     void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action);
+    // The walk itself. See Paces.cpp.
+    Gait::Body WalkBuild;
+    Gait::Walker Walker;
+    Gait::Pose Paces;
+    double PacedAt = 0;
+    int PacedCut = -1;
+    struct FBootShape
+    {
+        TArray<FVector> At, Out;
+        double Bend = 0;
+        void Reset() { At.Reset(); Out.Reset(); Bend = 0; }
+    };
+    FBootShape BootShape[2];
+    void Measure(const Meadow::Outfit &Gear);
+    void Whereabouts(FVector &Travelled, FQuat &Facing) const;
+    bool Pacing() const;
+    double PaceHero(double Cycles, double Walk, double Bear);
+    Gait::Trail Bore; // Which leg has carried lately, for the parts that follow later.
+    FVector HandsLate = FVector::ZeroVector;
+    void StandStill(const FVector Ankles[2], const double Yaws[2]);
+    void PlantedBoot(bool Lead, FVector &Ankle, FQuat &Turn) const;
+    void BendBoot(bool Lead, double Bend);
+    FVector Hanging(bool Lead, const Gait::Limb &Arm, const FQuat &Chest, double &Slant, double Clear = 0) const;
     bool AnimatedReview = false, Studying = false, Forms = false;
     Rowan::StrikePoint BladeTrace, MonsterTrace;
     Rowan::Sequence FootworkSequence;
@@ -442,6 +492,8 @@ class AMeadowHUD : public AHUD
     FQuestDebug Tester;
     void DrawDebug();
     void LookClose();
+    // Where every joint of the hero is, beside the pictures of a recorded scene.
+    void NoteJoints();
     TObjectPtr<class ACameraActor> CloseCamera;
     TObjectPtr<UProceduralMeshComponent> MaterialSwatches;
     int SamplePage = -1;

@@ -111,6 +111,10 @@ CHECKS = (
           "A cloak sways with the grass, streams, settles, recovers from a jump and stays off its wearer.",
           "Run python3 -B Unreal/Tools/check_cloth.py and read the scene and the number that failed.",
           needs=("compiler",), expect=r"recovers in \d+ scenes"),
+    Check("gait", "fast", tool("check_gait.py"),
+          "Heroes of any build keep planted boots still and walk with a person's steps, on hills and stairs too.",
+          "Run python3 -B Unreal/Tools/check_gait.py and read the walk and the number that failed.",
+          needs=("compiler",), expect=r"hips stay over them in \d+ walks"),
     Check("film", "core", tool("check_film.py"),
           "The departure film compiles, down to the shaders on this computer's graphics card.",
           "Run python3 -B Unreal/Tools/check_film.py and read the first error.",
@@ -150,6 +154,10 @@ CHECKS = (
           "The full Act I playtest still builds in its private copy of the bridge.",
           "Fix the first compiler error, or the way Unreal/Tools/ascent.py redirects the clock.",
           needs=("rust", "questcore"), expect=r"builds with a private clock", heavy=True),
+    Check("deep-library", "engine", tool("deep_library.py"),
+          "The Deep playtest still builds in its private copy of the bridge.",
+          "Fix the first compiler error, or CHANGES in Unreal/Tools/deep_library.py.",
+          needs=("rust", "questcore"), expect=r"builds with a clock that can be skipped", heavy=True),
     # The same call as play.py. It needs no generated art.
     Check("compile", "engine",
           tuple(host.compile_editor(REPO / "Unreal/Quest.uproject")),
@@ -527,10 +535,15 @@ def disk_inputs():
         return commit_inputs(git("write-tree", GIT_INDEX_FILE=index))
 
 
+def receipt_file(inputs):
+    """One file for each set of inputs, so that checking another branch here never loses this one's."""
+    return LOGS / "engine" / f"{inputs}.json"
+
+
 def covered(inputs):
     """When each engine check passed for these inputs. Empty for any other inputs."""
     try:
-        receipt = json.loads((LOGS / "engine.json").read_text())
+        receipt = json.loads(receipt_file(inputs).read_text())
         return receipt["passed"] if inputs and receipt["inputs"] == inputs else {}
     except (OSError, ValueError, KeyError, TypeError):
         return {}
@@ -546,7 +559,9 @@ def record(results, inputs, quiet=False):
         return
     passed = {**covered(inputs), **{name: time.strftime("%Y-%m-%d %H:%M") for name in engine}}
     passed = {name: when for name, when in passed.items() if engine.get(name) != FAIL}
-    (LOGS / "engine.json").write_text(json.dumps(dict(inputs=inputs, passed=passed), indent=1) + "\n")
+    path = receipt_file(inputs)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(dict(inputs=inputs, passed=passed), indent=1) + "\n")
 
 
 def receipt(rev):

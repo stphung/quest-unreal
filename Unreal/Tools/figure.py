@@ -114,7 +114,7 @@ class Sculpt:
                 if lean:
                     self.leans[len(self.vertices)] = lean[0]
                 self.vertices.append(point)
-                self.dyes.extend((*tint, DYE_ALPHA[finish]))
+                self.dyes.extend((*tint, 1.))
                 self.regions.append(region)
                 self.finishes.append(finish)
                 self.locks.append(int(hair))
@@ -135,6 +135,9 @@ class Sculpt:
         m = obj.data
         colors = m.color_attributes.new(name='Dye', type='FLOAT_COLOR', domain='POINT')
         m.color_attributes.active_color = colors
+        # Parts from the company tailor join after the head is sculpted.
+        # Pack every finish here, once both kinds of mesh are present.
+        self.dyes[3::4] = [DYE_ALPHA[part] for part in self.finishes]
         colors.data.foreach_set('color', self.dyes)
         for name, values in (('part_index', self.regions), ('finish_index', self.finishes),
                              ('hair_region', self.locks)):

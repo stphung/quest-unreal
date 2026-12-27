@@ -1,5 +1,8 @@
 //! Stage the frames that ordinary play in the tests rarely or never reaches.
-use crate::Session;
+use crate::{
+    deep_view::world_tests::{self as deep, company},
+    Session,
+};
 use quest::{
     achievements::{data::ALL_ACHIEVEMENTS, get_title_text},
     challenges::{
@@ -7,8 +10,13 @@ use quest::{
         vault_warden::{logic::is_crate_deadlocked, types::Cell},
         ActiveMinigame as Game, *,
     },
+    chrono::Utc,
     core::{constants::MAX_FISHING_RANK, tick::TickResult},
-    deep::types::{Infrastructure, MissionType},
+    deep::{
+        injure_merc,
+        types::{Infrastructure, MissionType},
+        InjurySeverity,
+    },
     fixtures, loom,
 };
 use rand::{rngs::StdRng, SeedableRng};
@@ -136,12 +144,40 @@ fn positions_that_take_many_moves() {
 #[test]
 fn a_company_that_is_building() {
     let mut s = Session::new();
-    s.deep = fixtures::deep_state_active(quest::chrono::Utc::now());
+    s.deep = fixtures::deep_state_active(Utc::now());
     let mission = &mut s.deep.session.active_missions[0];
     mission.mission_type = MissionType::Construction(Infrastructure::Outpost);
     let shown = press(&mut s, &["Text:d", "Right"]);
     let rows = shown["panel"]["deep"]["rows"].as_array().unwrap();
     assert!(rows.iter().any(|row| row["kind"] == "BLD"), "{rows:?}");
+}
+
+/// Everything that the shaft of The Deep can show at once. The two companies
+/// have every class, grade and building, and between them every kind of job.
+#[test]
+fn a_company_at_work_in_the_deep() {
+    for (front, jobs) in [
+        (12, ["BRK", "EXP", "RCN", "SUP"]),
+        (30, ["GAT", "BLD", "BLD", "BLD"]),
+    ] {
+        let mut s = company(front);
+        deep::press(&mut s, "Text:d");
+        let hurt = s.deep.session.roster.values_mut().next().unwrap();
+        let mut rng = StdRng::seed_from_u64(front.into());
+        injure_merc(hurt, InjurySeverity::Severe, Utc::now(), &mut rng);
+        for job in jobs {
+            let world = deep::press(&mut s, "Other")["world"].take();
+            let orders = world["orders"].as_array().unwrap();
+            let order = orders.iter().rfind(|order| order["kind"] == job);
+            deep::launch(&mut s, &order.unwrap()["row"], 2);
+        }
+        let world = deep::press(&mut s, "Other")["world"].take();
+        for list in ["layers", "mercs", "recruits", "missions", "orders"] {
+            assert!(filled(&world[list]), "{list}");
+        }
+        assert_eq!(world["missions"].as_array().unwrap().len(), jobs.len());
+        assert_eq!(world["goal"]["underWay"], true);
+    }
 }
 
 #[test]

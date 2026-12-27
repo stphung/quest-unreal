@@ -1082,6 +1082,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-26T13:15:08-08:00",
+      "Protect main and scan pull requests",
+      "GitHub requires the Linux core check before a squash merge. Manual Mac and Windows checks get distinct names. Dependabot groups routine action updates monthly. CodeQL prompted a fix to the save scanner so a line comment cannot end in the middle of a line. The regression test failed before the fix and passed after it on Mac. Windows passed 15 of 16 checks on 929328e, missing the Steam Cloud warning. See GitHub issue #91.",
+      "quality",
+      null
+    ],
+    [
       "2026-12-26T11:07:08-08:00",
       "Fit the armor for close shots",
       "In the first 230 Unreal views the same soft ridges crossed every chest. Both figures now wear shaped plates, quilted leather, overlapping scales or individual mail links. The first 50 comparison views on Mac showed the new rolled edges and lacing. A strike test found the smaller spear tip 8.12 cm off its trace. The new fit scales the grip around the shaft. Use gear_review.py to repeat the five angles across all grades. The archived film predates this pass.",
@@ -1978,7 +1985,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-26T11:07:08-08:00",
+  "updated": "2026-12-26T13:15:08-08:00",
   "videos": [
     [
       "Quest-Departure-07",

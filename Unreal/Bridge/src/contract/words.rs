@@ -5,7 +5,10 @@
 //! build here, and a word outside its list fails the test that renders it.
 use quest::{
     challenges::{menu::ChallengeType, morris::types::MorrisPhase},
-    deep::types::{Infrastructure, MercArchetype, MissionType},
+    deep::{
+        types::{Infrastructure, MercArchetype, MissionType},
+        MercQuality,
+    },
     dungeon::types::{RoomState, RoomType},
     enemy_sprites::SpriteArchetype,
     enhancement::types::SoulforgePhase,
@@ -45,6 +48,7 @@ variants! {
         Hearthstone Armory TrainingYard TrophyHall Watchtower AlchemyLab WarRoom Bedroom Garden
         Library FishingDock Workshop Vault StormForge
     }
+    GRADE: MercQuality { Common Uncommon Rare Elite }
     MERC: MercArchetype { Vanguard Scout Arcanist Medic Saboteur }
     MORRIS: MorrisPhase { Placing Moving Flying }
     ROOM: RoomType { Entrance Combat Treasure Elite Boss }
@@ -69,6 +73,10 @@ pub fn of(path: &str) -> Option<Vec<&'static str>> {
         MissionType::Construction(Infrastructure::ALL[0]),
     ]
     .map(crate::deep_view::MISSION_CODE);
+    let buildings: Vec<_> = Infrastructure::ALL
+        .iter()
+        .map(|i| i.display_name())
+        .collect();
     let lists: &[&[&'static str]] = match path {
         "activity" => &[&["Exploring", "Fishing", "Recovering"]],
         "archetype" => &[CREATURE, NONE],
@@ -127,6 +135,17 @@ pub fn of(path: &str) -> Option<Vec<&'static str>> {
         "panel.loom.nodes[].highlight" => &[&["A", "B", "dimA", "dimB"], NONE],
         "panel.loom.nodes[].kind" => &[&["extractor", "pattern", "shuttle"]],
         "receipt.outcome" => &[&["Draw", "Loss", "Win"]],
+        // The people and jobs of The Deep that Unreal builds. A class and a
+        // grade name a model. The lost are never sent, so they have no status.
+        "panel.deep.world.goal.kind" => &[&["BRK", "GAT"]],
+        "panel.deep.world.missions[].kind" | "panel.deep.world.orders[].kind" => &[&missions],
+        "panel.deep.world.missions[].build" | "panel.deep.world.orders[].build" => {
+            &[&buildings, NONE]
+        }
+        "panel.deep.world.mercs[].archetype" | "panel.deep.world.recruits[].archetype" => &[MERC],
+        "panel.deep.world.mercs[].quality" | "panel.deep.world.recruits[].quality" => &[GRADE],
+        "panel.deep.world.mercs[].status" => &[&["Deployed", "Injured", "Ready"]],
+        "panel.deep.world.recruits[].status" => &[&["Ready"]],
         // Rows, details and dialogs of The Deep share one card.
         deep if deep.starts_with("panel.deep.") && deep.ends_with(".archetype") => &[MERC, NONE],
         deep if deep.starts_with("panel.deep.") && deep.ends_with(".kind") => &[

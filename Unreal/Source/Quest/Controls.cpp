@@ -187,7 +187,7 @@ void FScreen::End()
     if (!CanScroll)
         WheelStored = 0.;
     Hovered.Reset();
-    if (const FTarget *Under = Top(); Under && !UsesController)
+    if (const FTarget *Under = Top(); Under && !UsesController && !Resting)
         Hovered = *Under;
     const auto Places = Ring();
     if (Places.IsEmpty())
@@ -370,6 +370,8 @@ bool FScreen::Wake(bool ByPad)
 
 void FScreen::Keyboard()
 {
+    // A pointer that only lies there must not mark a second row.
+    Resting = true;
     // The names of the keys are printed on them, so the first press counts.
     Wake(false);
 }
@@ -377,7 +379,7 @@ void FScreen::Keyboard()
 void FScreen::Point(FVector2D To, bool Real)
 {
     // Trackpads and desks tremble. That is not somebody reaching for the mouse.
-    if (Real && UsesController && FVector2D::Distance(To, Pixel) < 3.)
+    if (Real && (UsesController || Resting) && FVector2D::Distance(To, Pixel) < 3.)
         return;
     const bool Moved = !To.Equals(Pixel, .5), Entered = Pixel.X < 0.;
     Pixel = To;
@@ -386,11 +388,13 @@ void FScreen::Point(FVector2D To, bool Real)
         return;
     PointedAt = FPlatformTime::Seconds();
     HasPointed = true;
+    Resting = false;
     Wake(false);
 }
 
 bool FScreen::Mouse(FKey Key, EInputEvent Event, TArray<FString> &Out)
 {
+    Resting = false;
     if (Key == EKeys::ThumbMouseButton)
     {
         // The back button of a mouse, wherever the screen offers a way back.
@@ -437,7 +441,8 @@ bool FScreen::Mouse(FKey Key, EInputEvent Event, TArray<FString> &Out)
             Fire(Way(Swipe.Size() > 24. ? Swipe : HeldAt - Was.Hub), Out);
         }
         // Leaving the button, or finding another screen under it, cancels.
-        else if (Under && Under->Is(Was))
+        // Somebody in the picture may walk on while the pointer stays.
+        else if ((Under && Under->Is(Was)) || (Was.Roams && FVector2D::Distance(Pointer(), HeldAt) < 6. && Live.ContainsByPredicate([&Was](const FTarget &T) { return T.Is(Was); })))
         {
             Clicked = Was.Press;
             Fire(Other ? Was.Other : HeldTwice && !Was.Twice.IsEmpty() ? Was.Twice : Was.Press, Out);
@@ -448,6 +453,8 @@ bool FScreen::Mouse(FKey Key, EInputEvent Event, TArray<FString> &Out)
 
 bool FScreen::Wheel(double Amount)
 {
+    // The list moves under a pointer that lies still. It must not mark a second row.
+    Resting = true;
     if (Wake(false) || !CanScroll)
         return true;
     // A wheel clicks in whole steps and a trackpad glides in small ones.

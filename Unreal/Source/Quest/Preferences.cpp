@@ -12,12 +12,13 @@
 #include "Misc/Paths.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "UnrealClient.h"
+#include "UnrealEngine.h"
 
 namespace QuestPreferences
 {
 namespace
 {
-const TCHAR *Section = TEXT("Quest.Preferences");
+const TCHAR *Section = TEXT("Quest.Preferences"), *Memory = TEXT("Quest.Memory");
 constexpr int Version = 1;
 const FName Owner(TEXT("QuestGraphics"));
 enum EQuality
@@ -39,6 +40,10 @@ struct FStore
     TMap<FName, int> Before;
     double TrialEnd = 0.;
     bool Saves = false, Front = true;
+    // Whether the Deep is on the screen, and what a capture showed before it.
+    bool Below = false;
+    TMap<FString, FString> Above;
+    TMap<FString, TArray<FString>> Memories;
 };
 FStore &Store()
 {
@@ -133,16 +138,21 @@ void Put(const FString &Variable, const FString &To)
 }
 
 // What the renderer is using. A preset has no second list of these to keep
-// in step with its file.
+// in step with its file. What the Deep trades for its light is no choice of the
+// player's, so it doesn't count.
 int Measure(FName Name)
 {
+    auto Kept = [](const TCHAR *Variable) {
+        const FString *Was = Store().Above.Find(Variable);
+        return Was ? FCString::Atod(**Was) : Read(Variable);
+    };
     if (Name == Option::Resolution)
     {
-        const double Percent = Read(Cvar::Resolution);
+        const double Percent = Kept(Cvar::Resolution);
         return Percent > 0. ? FMath::RoundToInt(Percent) : 100;
     }
     if (Name == Option::Smoothing)
-        return FMath::RoundToInt(Read(Cvar::Smoothing));
+        return FMath::RoundToInt(Kept(Cvar::Smoothing));
     if (Name == Option::Lighting)
         return Read(Cvar::Probes) < 32.;
     if (Name == Option::Shadows)
@@ -152,6 +162,28 @@ int Measure(FName Name)
     if (Name == Option::Focus)
         return Read(Cvar::Lens) > 0.;
     return FMath::RoundToInt(Read(Cvar::Edges) * 100.);
+}
+
+// Trade pixels for a better way to rebuild them. The new value takes the place
+// of the old one, whoever set that: a preset, or the command line of a capture.
+void Sink()
+{
+    FStore &S = Store();
+    const double Percent = Read(Cvar::Resolution);
+    if (Value(Option::Quality) == Custom || Percent <= 0. || Percent >= 100.)
+        return;
+    const TPair<const TCHAR *, const TCHAR *> Below[] = {{Cvar::Resolution, Percent > 75. ? TEXT("75") : TEXT("60")},
+                                                         {Cvar::Smoothing, TEXT("4")},
+                                                         {TEXT("r.TSR.History.ScreenPercentage"), TEXT("100")},
+                                                         {TEXT("r.TSR.History.UpdateQuality"), TEXT("2")},
+                                                         {TEXT("r.TSR.RejectionAntiAliasingQuality"), TEXT("1")}};
+    for (const auto &[Name, To] : Below)
+        if (auto *Found = IConsoleManager::Get().FindConsoleVariable(Name))
+        {
+            const uint32 By = Found->GetFlags() & ECVF_SetByMask;
+            S.Above.Add(Name, Found->GetString());
+            Found->Set(To, EConsoleVariableFlags(FMath::Max(By, uint32(ECVF_SetByGameOverride))), Owner);
+        }
 }
 
 void ApplyGraphics()
@@ -168,6 +200,9 @@ void ApplyGraphics()
         Follow(TEXT("Smooth.txt"));
     if (Quality == Performance)
         Follow(TEXT("Performance.txt"));
+    S.Above.Reset(); // These values are gone.
+    if (S.Below)
+        Sink();
     if (Quality != Custom)
         return;
     // The edge filter is tuned for a scaled picture along with its resolution.
@@ -428,6 +463,53 @@ void Start()
         ApplyWindow();
         Save();
     }
+}
+
+TArray<FString> Remembered(const FString &Subject)
+{
+    FStore &S = Store();
+    if (const auto *Known = S.Memories.Find(Subject))
+        return *Known;
+    TArray<FString> Lines;
+    FString Kept;
+    if (S.Saves && GConfig->GetString(Memory, *Subject, Kept, GGameUserSettingsIni))
+        Kept.ParseIntoArray(Lines, TEXT("|"));
+    return S.Memories.Add(Subject, Lines);
+}
+void Remember(const FString &Subject, const FString &Line)
+{
+    auto Lines = Remembered(Subject);
+    Lines.Add(Line.Replace(TEXT("|"), TEXT(" ")));
+    Rewrite(Subject, Lines);
+}
+void Rewrite(const FString &Subject, const TArray<FString> &Lines)
+{
+    FStore &S = Store();
+    S.Memories.Add(Subject, Lines);
+    if (!S.Saves)
+        return;
+    GConfig->SetString(Memory, *Subject, *FString::Join(Lines, TEXT("|")), GGameUserSettingsIni);
+    GConfig->Flush(false, GGameUserSettingsIni);
+}
+
+void Descend(bool Down)
+{
+    FStore &S = Store();
+    // The command line of a capture speaks only after the first frame.
+    const bool Late = Down && !S.Saves && S.Above.IsEmpty();
+    if (S.Below == Down && !Late)
+        return;
+    S.Below = Down;
+    if (S.Saves)
+        ApplyGraphics();
+    else if (Down)
+        Sink();
+    else
+        for (const auto &[Name, Was] : S.Above)
+            if (auto *Found = IConsoleManager::Get().FindConsoleVariable(*Name))
+                Found->Set(*Was, EConsoleVariableFlags(Found->GetFlags() & ECVF_SetByMask), Owner);
+    if (!Down)
+        S.Above.Reset();
 }
 
 int Value(FName Name)

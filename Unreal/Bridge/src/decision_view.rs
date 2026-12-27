@@ -45,6 +45,28 @@ fn card(mode: &str, title: &str, sub: &str, color: u32) -> Value {
     })
 }
 
+/// A card of our own in front of Quest's, for a squad that waits with news.
+pub(super) fn word_from_below(id: &str, place: &str, layer: u32) -> Value {
+    let mut d = card(
+        "DeepDiscovery",
+        "The hoist is coming up",
+        "Word from the Deep",
+        VIOLET,
+    );
+    d["id"] = json!(id);
+    d["badge"] = json!(format!("Deep layer {layer}"));
+    d["body"] = json!(format!(
+        "Your squad is back from {place}. The lamps along the root burn brighter than they did this morning, and nobody at the camp will say why."
+    ));
+    d["tip"] = json!("Go down and see it for yourself.");
+    d["hints"] = json!([hint("Enter", "Go down", true), hint("Esc", "Later", true)]);
+    // Unreal adds these empty again. An empty list has no shape to agree on.
+    for list in ["stats", "lines", "rows"] {
+        d.as_object_mut().unwrap().remove(list);
+    }
+    d
+}
+
 fn discovery(
     mode: &str,
     title: &str,

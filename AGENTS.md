@@ -40,6 +40,7 @@
 - Keep the painterly, readable Warcraft III reference direction with original Quest art. Review full-body motion, contact, grip, equipment changes and scene transitions at gameplay scale. Use representative clips for reviews.
 - Every 3D scene gets its bounced light from ray-traced Lumen, set up in `RegionLight.cpp` and `DefaultEngine.ini`. Check it in each new scene. Light a scene with its own sun, lamps and glowing things, and don’t add lights that imitate a bounce.
 - Before work on a big moment of Act I, read [how a cinematic is made](Unreal/CINEMATICS.md). Each scene is one file and plays with the player’s own hero.
+- One walk serves the road, the rooms and every scene. Read [how heroes walk](Unreal/WALKING.md) before you change how anybody walks, and never fix a walk inside one scene.
 - Commit original inputs only. Leave generated Blender, FBX, Unreal packages, clips, review ZIPs and caches local. Treat earlier checkouts and review archives as irreplaceable until verified. Use a shallow checkout and never clear Saved or run a blanket clean.
 
 ## Playtest tools
@@ -68,6 +69,7 @@
 
 ## Monitor every push
 
+- `main` takes only squash-merged pull requests with a green “Game logic and project assets”. No review is required, so auto-merge works. Rename that job only together with [the rule](https://github.com/stphung/quest-unreal/rules), or nothing can merge. Pin each action to a full commit, because GitHub refuses any other.
 - Assign a separate CI subagent before every GitHub push, including documentation and follow-up fixes. Give it the repository, branch, and exact commit. Keep working on the main task while the subagent tracks the checks. Reserve a slot for this when scheduling other work.
 - After pushing, confirm that GitHub Actions started for that commit. A branch without a pull request starts no checks, so open one, or start the workflow by hand. Have the CI subagent monitor each required job to completion, inspect failing logs and annotations, and report the run link, cause and verification. A missing, queued, cancelled or skipped check is not a pass. Investigate missing runs and unexpected cancellations. For a superseded run, verify the replacement covers the changes.
 - Fix failures at the source and run the affected checks locally. Retry transient runner problems when safe. If the fix needs another push, repeat this process on the new commit. Keep all checks enabled. Report success only after verifying it on GitHub. If external access or service availability blocks verification, record the precise blocker and the outstanding check.

@@ -109,6 +109,15 @@ void AMeadowHUD::DrawCommands(Board &B, const View &Book)
     Row.Add({TEXT("Menu"), TEXT("Esc"), TEXT("Menu:Open")});
     for (FCommand &Command : Row)
     {
+        if (Command.Key == TEXT("D"))
+        {
+            // Quest renames this place after what waits there. Here a place
+            // keeps its name, and the badge says that somebody is back.
+            const View *Below = nullptr;
+            if (Book && Book->TryGetObjectField(TEXT("deep"), Below))
+                Command.Waiting = (*Below)->GetIntegerField(TEXT("reports")) + (*Below)->GetIntegerField(TEXT("events"));
+            Command.Label = TEXT("The Deep");
+        }
         const auto Caps = QuestControls::Caps(Command.Key);
         if (Command.Press.IsEmpty() && Caps.Num())
             Command.Press = Caps[0].Press;
@@ -283,6 +292,13 @@ bool AMeadowHUD::TakeKey(FString &KeyName)
     }
     if (KeyName.StartsWith(TEXT("Menu:")))
         return true;
+    if (TakeHerald(KeyName))
+        return true;
+    // Any press ends a scene in the Deep. Quest has already settled the mission.
+    if (SkipDeepScene())
+        return true;
+    if (TakeDeepKey(KeyName))
+        return true;
     if (KeyName.StartsWith(TEXT("Sheet:")))
     {
         if (Sheet)
@@ -364,7 +380,7 @@ void AMeadowHUD::ReviewControls()
     if (!Shown.IsEmpty())
         for (const auto &Target : Keys->Screen.Targets())
             UE_LOG(LogTemp, Display, TEXT("QuestTarget %s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\t%s"), *Shown, Target.Area.Min.X,
-                   Target.Area.Min.Y, Target.Area.Max.X, Target.Area.Max.Y, *Target.Press, *Target.Other);
+                   Target.Area.Min.Y, Target.Area.Max.X, Target.Area.Max.Y, *Target.Press.Replace(TEXT("\n"), TEXT(" + ")), *Target.Other);
     Shown.Reset();
     Run.Frame->TryGetStringField(TEXT("reviewName"), Shown);
     bool Pad = false;
