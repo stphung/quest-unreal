@@ -438,7 +438,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sword;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Scarf;
     Meadow::Cloak Cape;
-    void DrapeCloak();
+    void DrapeCloak(const Cloth::Sling &Strap = Cloth::Sling());
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> HeroRig;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> BeastRig;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> EnemyShade;

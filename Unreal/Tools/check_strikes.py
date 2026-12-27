@@ -111,7 +111,14 @@ def record(move, port, reuse, figure):
             subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
                            check=True, timeout=200)
     rows, gaps, joints, edges = {}, {}, {}, {}
+    tips, grips = {}, {}
     for line in path.read_text(errors="replace").splitlines():
+        if "Quest handle " in line:
+            label, main, second = line.split("Quest handle ")[-1].split()
+            grips[label[3:]] = float(main), float(second)
+        if "Quest spear point " in line:
+            label, distance = line.split("Quest spear point ")[-1].split()
+            tips[label[3:]] = float(distance)
         if "Quest mace gap " in line:
             label, index, pixels = line.split("Quest mace gap ")[-1].split()
             gaps.setdefault(label[3:], {})[int(index)] = float(pixels)
@@ -140,6 +147,18 @@ def record(move, port, reuse, figure):
     assert not joints and not edges, ("missing gesture", path, len(joints), len(edges))
     expected = {key + suffix for key in WARDROBE for suffix in HEIGHTS}
     assert set(rows) == expected, (path, rows.keys())
+    spears = {name + suffix for name, parts in WARDROBE.items() if parts and parts[0] == "Spear"
+              for suffix in HEIGHTS}
+    assert set(tips) == spears and all(0 <= d < .01 for d in tips.values()), (
+        "Fitted spear misses its traced tip (cm)", tips)
+    assert set(grips) == expected, (path, grips)
+    two_handed = spears | {name + suffix for name, parts in WARDROBE.items()
+                           if parts and parts[0] == "Greatsword" for suffix in HEIGHTS}
+    target = 4.98 if figure == "female" else 7.
+    for name, (main, second) in grips.items():
+        support = 4.788 if figure == "female" and name in spears else target
+        assert abs(main - target) <= .01 and (name not in two_handed or abs(second - support) <= .01), (
+            "Grip diameter outside the closed hand (cm)", name, main, second)
     return rows, gaps
 
 

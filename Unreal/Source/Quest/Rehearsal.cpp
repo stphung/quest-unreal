@@ -210,6 +210,31 @@ void AMeadowHUD::TraceJourney(int Frame)
            int(FallenRig->IsVisible()), int(RodPart->IsVisible()), Leaf);
 }
 
+// A finger can fall between two widely spaced rings of the shaft.
+// Clip each triangle edge to the hand span. Its greatest radius must
+// be at one of the clipped endpoints, even on a sloping ferrule.
+static double HandleDiameter(const FProcMeshSection &Section, FVector Axis, double From, double To)
+{
+    const auto &Points = Section.ProcVertexBuffer;
+    const auto &Index = Section.ProcIndexBuffer;
+    double Largest = 0.;
+    for (int32 I = 0; I < Index.Num(); ++I)
+    {
+        const FVector A(Points[Index[I]].Position);
+        const FVector B(Points[Index[I % 3 == 2 ? I - 2 : I + 1]].Position);
+        const double S = A | Axis, T = B | Axis;
+        if (S >= From && S <= To)
+            Largest = FMath::Max(Largest, (A - Axis * S).SizeSquared());
+        for (double End : {From, To})
+            if ((S < End && T > End) || (T < End && S > End))
+            {
+                const FVector P = FMath::Lerp(A, B, (End - S) / (T - S));
+                Largest = FMath::Max(Largest, (P - Axis * End).SizeSquared());
+            }
+    }
+    return 2. * FMath::Sqrt(Largest);
+}
+
 // These measurements come from the final components after the wrist
 // constraints, body turn, armor attachments and both leg solves.
 void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
@@ -227,7 +252,33 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const FVector Support = HeroRig->GetBoneLocation(TEXT("GuardGrip"));
     const FVector Direction = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
     const auto OffGrip = Spear ? FVector::CrossProduct(Support - Grip, Direction).Size()
-                        : Long ? FVector::Distance(Support, Grip - Direction * 28) : 0.;
+                        : Long ? FVector::Distance(Support, Grip - Direction * Meadow::GreatswordSpacing) : 0.;
+    // The trace and the guide hand both use the nominal shaft axis.
+    // A fit that scales the cant as well as the grip can fool both.
+    if (Frame == 0)
+    {
+        const FVector Axis = Shaft.GetSafeNormal();
+        double Distance = MAX_dbl, Diameter = 0., RearDiameter = 0.;
+        if (const auto *Section = Sword->GetProcMeshSection(0))
+        {
+            Diameter = HandleDiameter(*Section, Axis, -6.5, 6.5);
+            if (Spear)
+            {
+                RearDiameter = HandleDiameter(*Section, Axis, 32., 90.);
+                for (const auto &Vertex : Section->ProcVertexBuffer)
+                    Distance = FMath::Min(Distance, FVector::Distance(FVector(Vertex.Position), Local));
+            }
+            else if (Long)
+            {
+                // Include the gauntlet's axial overhang beyond the fingers.
+                const double Center = -Meadow::GreatswordSpacing;
+                RearDiameter = HandleDiameter(*Section, Axis, Center - 8.3, Center + 6.5);
+            }
+        }
+        UE_LOG(LogTemp, Display, TEXT("Quest handle %s %.4f %.4f"), *Name, Diameter, RearDiameter);
+        if (Spear)
+            UE_LOG(LogTemp, Display, TEXT("Quest spear point %s %.4f"), *Name, Distance);
+    }
     if (Hammer && Gesture.Move == Rowan::Stroke::Rise && HitTime <= ContactTime)
     {
         // Separate the projected head from the lead sabaton along the

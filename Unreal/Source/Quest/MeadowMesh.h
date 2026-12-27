@@ -11,6 +11,8 @@ using V = FVector;
 // The guide hand, binding, and contact tracer all use this local spear axis.
 inline const V LanceAxis(.29,0,1);
 inline constexpr double LanceTip = 175;
+// Palm centres in cm. Keep the support gauntlet ahead of the pommel lip at -30.
+inline constexpr double GreatswordSpacing = 21.;
 
 struct Finish
 {
@@ -305,13 +307,32 @@ class Mesh
         }
     }
 
+    // Forge both temple fittings from the same pattern. Reverse winding
+    // on the far side and keep the grain in the die's local coordinates.
+    template <typename Pattern> void Pair(Pattern Draw)
+    {
+        Draw();
+        const int32 First = Points.Num(), Start = Indices.Num();
+        Draw();
+        for (int32 I = First; I < Points.Num(); ++I)
+        {
+            Points[I].X *= -1;
+            Normals[I].X *= -1;
+            V Tangent, Axis;
+            Normals[I].FindBestAxisVectors(Tangent, Axis);
+            Tangents[I] = FProcMeshTangent(Tangent, false);
+        }
+        for (int32 I = Start; I < Indices.Num(); I += 3)
+            Swap(Indices[I + 1], Indices[I + 2]);
+    }
+
     // Carry finished work onto another figure. The warp moves each point and
     // its local slope turns the normal and tangent with the surface. Paint and
     // rest coordinates stay behind, so the grain keeps its place in the cloth.
-    template <typename Warp> void Reshape(Warp Fit)
+    template <typename Warp> void Reshape(Warp Fit, int32 First = 0)
     {
         constexpr double Step = .04;
-        for (int32 I = 0; I < Points.Num(); ++I)
+        for (int32 I = First; I < Points.Num(); ++I)
         {
             const V P = Points[I], Q = Fit(P), N = Normals[I];
             const V U = Fit(P + V(Step, 0, 0)) - Q, W = Fit(P + V(0, Step, 0)) - Q, H = Fit(P + V(0, 0, Step)) - Q;
@@ -731,7 +752,8 @@ struct Traveler
     explicit Traveler(const Outfit &Gear);
 
   private:
-    void Fit(Figure Body);
+    void Fit(const Outfit &Gear);
+    void FitWeapon(const Piece &Item, double Palm);
 };
 void ContactPoints(Mesh &M, const Bestiary::Form &Shape, UPoseableMeshComponent *Rig);
 } // namespace Meadow

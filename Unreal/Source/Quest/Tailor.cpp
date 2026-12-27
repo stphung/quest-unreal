@@ -186,10 +186,14 @@ Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &H
             Wrist};
 }
 
-void Traveler::Fit(Figure Body)
+void Traveler::Fit(const Outfit &Gear)
 {
+    const Figure Body = Gear.Body;
     if (Body != Figure::Aspen)
+    {
+        FitWeapon(Gear.Weapon, 1.);
         return;
+    }
     const Pattern &Torso = AspenTorso(), &Skull = AspenHead();
     auto Trunk = [&](V P) {
         const V Q = Torso.Fit(P);
@@ -212,9 +216,18 @@ void Traveler::Fit(Figure Body)
     static constexpr double Palm = .60;
     for (auto *Glove : {&RightGlove, &LeftGlove})
         Glove->Reshape([](V P) { return P * Palm; });
-    Weapon.Reshape([](V P) {
-        const double Slim = FMath::Lerp(Palm, .84, FMath::SmoothStep(11., 19., FMath::Abs(P.Z)));
-        return V(P.X * Slim, P.Y * Slim, P.Z);
+    // Scale the cross section, never the cant or the distance to the
+    // point. Keep the whole sliding support grip inside the smaller hand.
+    const bool Pike = Gear.Weapon.Is(TEXT("Spear")), Long = Gear.Weapon.Is(TEXT("Greatsword"));
+    const V Axis = Pike ? LanceAxis.GetSafeNormal() : V::UpVector;
+    FitWeapon(Gear.Weapon, Palm);
+    Weapon.Reshape([=](V P) {
+        const double Z = P | Axis;
+        // The spear hand can slide to 84 cm. Allow the fingers ahead
+        // of the palm to close before flaring out under the langets.
+        const double Grip = Pike ? 90. : Long && Z < 0. ? 36. : 11.;
+        const double Slim = FMath::Lerp(Palm, .84, FMath::SmoothStep(Grip, Grip + 8., FMath::Abs(Z)));
+        return Axis * Z + (P - Axis * Z) * Slim;
     });
     // The stance is narrower but the footwork, ankles and soles match.
     for (int S : {-1, 1})
