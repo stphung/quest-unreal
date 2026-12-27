@@ -827,7 +827,8 @@ receiveQuestStatus({
       "extra": [
         "core",
         "View Power Cores"
-      ]
+      ],
+      "issue": 90
     },
     {
       "id": "loom",
@@ -1080,6 +1081,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-27T01:09:48-08:00",
+      "Check squad clicks and the paths of both board carriers",
+      "The Deep bot now selects each squad member with one click in the tour and when deploying. Simulated window tests cover mouse, keyboard and interruptions by reports. The ground check skips the standing places of the two carriers and follows their paths, including the bridge detour. An offline calculation on all 30 cached halls from 4e72707 found no faults in 8,615 probes with either triangulation. No editor, asset import or live playtest was involved.",
+      "deep",
+      "deep"
+    ],
     [
       "2026-12-26T17:05:01-08:00",
       "Set up Quest development on Ubuntu",
@@ -1984,7 +1992,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-26T17:05:01-08:00",
+  "updated": "2026-12-27T01:09:48-08:00",
   "videos": [
     [
       "Quest-Departure-07",
