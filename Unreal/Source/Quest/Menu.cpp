@@ -330,16 +330,18 @@ void FQuestMenu::DrawSettings(Board &B)
     }
     const auto List = Rows();
     Row = FMath::Clamp(Row, 0, List.Num() - 1);
+    const double Spacing = FMath::Min(62., 510. / List.Num());
+    const double Height = Spacing - 6.;
     for (int I = 0; I < List.Num(); ++I)
     {
         const FOption &O = *List[I];
-        const double Y = 195. + I * 62., Mid = Y + 27;
+        const double Y = 195. + I * Spacing, Mid = Y + Height * .5;
         const bool Here = Row == I, On = Offered(O.Name);
         const C Hue = Here ? Sun : Mute;
-        QuestEnamel::Ribbon(B, Left, Y, Width, 54, Hue, Here);
+        QuestEnamel::Ribbon(B, Left, Y, Width, Height, Hue, Here);
         const C Ink = !On ? A(Mute, .5) : Here ? Ivory : Mute;
         B.Text(O.Label, 921, Mid, 21, Ink, false, true, 275);
-        if (B.Touch(Zone(Left, Y, Width, 54, FString::Printf(TEXT("Menu:Row:%d"), I))).Over && Screen->Pointing())
+        if (B.Touch(Zone(Left, Y, Width, Height, FString::Printf(TEXT("Menu:Row:%d"), I))).Over && Screen->Pointing())
             Row = I;
         const FString Name = O.Name.ToString();
         if (Here && O.Kind == EKind::Level && Screen)
@@ -358,7 +360,7 @@ void FQuestMenu::DrawSettings(Board &B)
             B.Gem(Knob, 11, 14, Coal);
             B.Gem(Knob, 9, 12, Here ? Sun : QuestEnamel::Edge);
             if (Screen)
-                Screen->Add(Zone(Start - 12, Y + 4, Track + 24, 46, TEXT("Menu:Set:") + Name + TEXT(":%"), FTarget::EKind::Slide));
+                Screen->Add(Zone(Start - 12, Y + 2, Track + 24, Height - 4, TEXT("Menu:Set:") + Name + TEXT(":%"), FTarget::EKind::Slide));
             B.Text(Shown(O), 1486, Mid, 20, Ink, true, true, 74);
             continue;
         }
@@ -368,7 +370,7 @@ void FQuestMenu::DrawSettings(Board &B)
             {
                 const double X = 1364 + Side * 138;
                 const FString Press = FString::Printf(TEXT("Menu:Nudge:%s:%d"), *Name, Side);
-                const auto Touch = Screen ? Screen->Add(Zone(X - 24, Y + 3, 48, 48, Press)) : QuestControls::FTouch();
+                const auto Touch = Screen ? Screen->Add(Zone(X - 24, Y, 48, Height, Press)) : QuestControls::FTouch();
                 if (Touch.Over)
                     B.Light({X, Mid}, 30, 30, A(Sun, .3));
                 Chevron(B, {X, Mid + (Touch.Down ? 1.5 : 0.)}, Side, Touch.Over ? Ivory : Hue);

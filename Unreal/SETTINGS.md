@@ -10,9 +10,13 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | Frame rate limit | 30, 60, 120 or unlimited. 60 at first | [Minecraft’s energy study](https://learn.microsoft.com/en-us/gaming/sustainability/case-studies/case-studies-minecraft) found that limits save real power. Quest often runs for hours beside other work. |
 | Limit in the background | 30 fps at first | The clock and the rewards keep full speed. |
 | VSync, brightness, frame counter | Yes | Standard on PC. |
-| Quality presets | Performance, Smooth, Native and Custom | Smooth was already the tested default. Changing a detail selects Custom. In the Deep, Smooth and Performance rebuild the picture with TSR from fewer pixels, because its ray-traced lamps cost more and TAA frays the edges of moving figures. Native and Custom stay as chosen. |
-| Resolution scale, anti-aliasing, lighting, shadows, reflections, depth of field, sharpening | Yes | These have a visible effect or cost here. See Unreal’s [scalability reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference-for-unreal-engine) and [TSR guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine). |
-| Bounced light | Real in every 3D scene, except on Performance | Rays carry light and color off everything around the hero, on screen or not. A computer without ray tracing keeps lights placed by hand. Measured at 70 to 90 fps on an M4 Pro at the default Smooth. |
+| Quality presets | Native by default, Smooth, Performance or Custom | One choice covers every area and live scene. Changing a detail starts Custom from the current picture. Press **R** on Graphics to restore Native. |
+| Resolution scale, anti-aliasing, depth of field, sharpening | Yes | These have a visible effect or cost here. See Unreal’s [scalability reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference-for-unreal-engine) and [TSR guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine). |
+| Global illumination | Off, Low, High or Cinematic | Cinematic uses the densest Lumen sampling. Lower it to save time on each frame. |
+| Hardware ray tracing | Auto or Off | Auto lets Lumen and MegaLights use hardware rays when available. Off allows software tracing. Hardware support varies by computer. |
+| MegaLights | On or Off | Controls how groups of lamps cast shadows in the world. |
+| Shadows | Low, High or Virtual | Virtual shadow maps preserve fine detail on supported hardware. Low and High use conventional shadow maps. |
+| Reflections | Off, Screen space or Lumen | Screen space uses the current view. Lumen can also reflect objects outside the picture. |
 | Separate volumes | Main, music, effects, films, and mute in the background | [Xbox guideline 105](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/105). Only the film has sound today. Music and effects wait for [issue #13](https://github.com/stphung/quest-unreal/issues/13). |
 | Key remapping | Every shortcut, by swapping two keys | [Xbox guideline 107](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107). A swap can’t leave an action without a key. |
 | Text size | Standard or large for the small text | [Xbox guideline 101](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/101) and the [Steam Deck requirements](https://partner.steamgames.com/doc/steamhardware/compat?l=english). |
@@ -24,7 +28,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 ## Left out on purpose
 
 - **Field of view, camera shake and mouse sensitivity.** The camera is fixed and the pointer is the system’s own.
-- **Textures, foliage, view distance and frame generation.** The scenes are small, or the choice would do nothing on this Mac. The Deep always traces its lamps with rays, because its light is what shows the way down. The quality presets lower the number of pixels instead.
+- **Textures, foliage, view distance and frame generation.** The scenes are small, or the choice would do nothing on this Mac.
 - **Color filters.** No screen should rely on color alone. A filter would hide that problem.
 - **Subtitles and languages.** The film has no speech, and Quest has only English text.
 - **Difficulty and game speed.** Those are Quest’s rules.

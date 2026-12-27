@@ -1014,9 +1014,10 @@ receiveQuestStatus({
       "id": "settings",
       "area": "Build & controls",
       "name": "In-game settings",
-      "summary": "The launcher has quality choices. There is no in-game settings screen yet.",
-      "evidence": "make check and make check-engine passed. A live test changed three settings with clicks, restarted Unreal and read them back. At 1600 × 900, Smooth ran at about 120 fps and Native at about 83 fps in the meadow, on the pier and in a dungeon. Windows and full screen were not tested by hand.",
-      "issue": 15
+      "summary": "Open Menu > Settings > Graphics to use Native, Smooth, Performance or Custom everywhere. Press R on Graphics to restore Native.",
+      "evidence": "On Windows, the live menu test exercised all presets and checked the renderer after changing individual settings. Custom survived a restart. The Graphics panel matched before entering the Deep, inside layer 3 and after leaving. The menu clock advanced four seconds in 4.031 seconds. Preset changes took 3.783 seconds for three whole seconds on the game clock. No frame rate target was tested.",
+      "issue": 15,
+      "next": "Compare frame times and image quality at Native and Smooth on the same hardware before tuning costs."
     },
     {
       "id": "steam",
@@ -1082,6 +1083,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-27T09:05:33-08:00",
+      "One graphics preset for every area and live scene",
+      "Native starts at 100% resolution with TSR, Cinematic global illumination, automatic hardware tracing, MegaLights, virtual shadows and Lumen reflections. The Deep no longer switches quality on entry. Existing profiles keep their saved preset.",
+      "settings",
+      null
+    ],
     [
       "2026-12-27T02:37:26-08:00",
       "Restore worn stone relief on the second hall’s distant vaults",
@@ -2035,7 +2043,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-27T02:37:26-08:00",
+  "updated": "2026-12-27T09:05:33-08:00",
   "videos": [
     [
       "Quest-Departure-07",

@@ -33,16 +33,13 @@ struct FStore
 {
     TMap<FName, int> Values;
     TMap<FKey, FKey> Keys; // Only the keys that moved, from the one pressed to its meaning.
-    TMap<FString, FString> Project;
+    TMap<FString, FString> Applied;
     // A launch can ask for a quality without changing the player's choice.
     TOptional<int> ThisLaunch;
     // The window before the trial, and when the trial runs out.
     TMap<FName, int> Before;
     double TrialEnd = 0.;
     bool Saves = false, Front = true;
-    // Whether the Deep is on the screen, and what a capture showed before it.
-    bool Below = false;
-    TMap<FString, FString> Above;
     TMap<FString, TArray<FString>> Memories;
 };
 FStore &Store()
@@ -113,17 +110,15 @@ namespace Cvar
 const TCHAR *Resolution = TEXT("r.ScreenPercentage"), *Smoothing = TEXT("r.AntiAliasingMethod"),
             *Probes = TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor"),
             *Rays = TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution"),
-            *Shadows = TEXT("r.Shadow.MaxCSMResolution"), *Mirrors = TEXT("r.SSR.Quality"),
+            *GI = TEXT("r.DynamicGlobalIlluminationMethod"), *Hardware = TEXT("r.Lumen.HardwareRayTracing"),
+            *Lamps = TEXT("r.MegaLights.EnableForProject"), *Virtual = TEXT("r.Shadow.Virtual.Enable"),
+            *Shadows = TEXT("r.Shadow.MaxCSMResolution"), *Mirrors = TEXT("r.ReflectionMethod"),
             *Lens = TEXT("r.DepthOfFieldQuality"), *Edges = TEXT("r.Tonemapper.Sharpen");
 }
 
 bool IsDetail(FName Name)
 {
-    using namespace Option;
-    for (const FName Detail : {Resolution, Smoothing, Lighting, Shadows, Reflections, Focus, Sharpness})
-        if (Name == Detail)
-            return true;
-    return false;
+    return Find(Name).Page == EPage::Graphics && Name != Option::Quality;
 }
 
 double Read(const TCHAR *Variable)
@@ -131,95 +126,86 @@ double Read(const TCHAR *Variable)
     const auto *Found = IConsoleManager::Get().FindConsoleVariable(Variable);
     return Found ? Found->GetFloat() : 0.;
 }
-void Put(const FString &Variable, const FString &To)
-{
-    if (auto *Found = IConsoleManager::Get().FindConsoleVariable(*Variable))
-        Found->Set(*To, ECVF_SetByGameOverride, Owner);
-}
+// Keep the original saved values of Low/High and Off/Screen. Unreal numbers
+// the two reflection methods in the opposite order to the menu.
+enum { LowGI = 0, HighGI = 1, CinematicGI = 2, NoGI = 3 };
+enum { NoMirrors = 0, ScreenMirrors = 1, LumenMirrors = 2 };
 
-// What the renderer is using. A preset has no second list of these to keep
-// in step with its file. What the Deep trades for its light is no choice of the
-// player's, so it doesn't count.
 int Measure(FName Name)
 {
-    auto Kept = [](const TCHAR *Variable) {
-        const FString *Was = Store().Above.Find(Variable);
-        return Was ? FCString::Atod(**Was) : Read(Variable);
-    };
     if (Name == Option::Resolution)
-    {
-        const double Percent = Kept(Cvar::Resolution);
-        return Percent > 0. ? FMath::RoundToInt(Percent) : 100;
-    }
+        return Read(Cvar::Resolution) > 0. ? FMath::RoundToInt(Read(Cvar::Resolution)) : 100;
     if (Name == Option::Smoothing)
-        return FMath::RoundToInt(Kept(Cvar::Smoothing));
+        return FMath::RoundToInt(Read(Cvar::Smoothing));
     if (Name == Option::Lighting)
-        return Read(Cvar::Probes) < 32.;
+        return !Read(Cvar::GI) ? NoGI : Read(Cvar::Probes) <= 8 ? CinematicGI : Read(Cvar::Probes) < 32 ? HighGI : LowGI;
+    if (Name == Option::Hardware)
+        return Read(Cvar::Hardware) != 0.;
+    if (Name == Option::Lamps)
+        return Read(Cvar::Lamps) != 0.;
     if (Name == Option::Shadows)
-        return Read(Cvar::Shadows) > 1024.;
+        return Read(Cvar::Virtual) ? 2 : Read(Cvar::Shadows) > 1024.;
     if (Name == Option::Reflections)
-        return Read(Cvar::Mirrors) > 0.;
+    {
+        const int Method = FMath::RoundToInt(Read(Cvar::Mirrors));
+        return Method == EReflectionMethod::Lumen ? LumenMirrors :
+               Method == EReflectionMethod::ScreenSpace ? ScreenMirrors : NoMirrors;
+    }
     if (Name == Option::Focus)
         return Read(Cvar::Lens) > 0.;
     return FMath::RoundToInt(Read(Cvar::Edges) * 100.);
 }
 
-// Trade pixels for a better way to rebuild them. The new value takes the place
-// of the old one, whoever set that: a preset, or the command line of a capture.
-void Sink()
-{
-    FStore &S = Store();
-    const double Percent = Read(Cvar::Resolution);
-    if (Value(Option::Quality) == Custom || Percent <= 0. || Percent >= 100.)
-        return;
-    const TPair<const TCHAR *, const TCHAR *> Below[] = {{Cvar::Resolution, Percent > 75. ? TEXT("75") : TEXT("60")},
-                                                         {Cvar::Smoothing, TEXT("4")},
-                                                         {TEXT("r.TSR.History.ScreenPercentage"), TEXT("100")},
-                                                         {TEXT("r.TSR.History.UpdateQuality"), TEXT("2")},
-                                                         {TEXT("r.TSR.RejectionAntiAliasingQuality"), TEXT("1")}};
-    for (const auto &[Name, To] : Below)
-        if (auto *Found = IConsoleManager::Get().FindConsoleVariable(Name))
-        {
-            const uint32 By = Found->GetFlags() & ECVF_SetByMask;
-            S.Above.Add(Name, Found->GetString());
-            Found->Set(To, EConsoleVariableFlags(FMath::Max(By, uint32(ECVF_SetByGameOverride))), Owner);
-        }
-}
-
 void ApplyGraphics()
 {
     FStore &S = Store();
-    // Leave the project's own values, then lay one recipe over them.
-    IConsoleManager::Get().UnsetAllConsoleVariablesWithTag(Owner, ECVF_SetByGameOverride);
     const int Quality = Value(Option::Quality);
-    auto Follow = [](const TCHAR *File) {
+    TMap<FString, FString> Next;
+    auto Follow = [&](const TCHAR *File) {
         for (const auto &Line : Recipe(File))
-            Put(Line.Key, Line.Value);
+            Next.Add(Line.Key, Line.Value);
     };
-    if (Quality == Smooth)
-        Follow(TEXT("Smooth.txt"));
-    if (Quality == Performance)
-        Follow(TEXT("Performance.txt"));
-    S.Above.Reset(); // These values are gone.
-    if (S.Below)
-        Sink();
-    if (Quality != Custom)
-        return;
-    // The edge filter is tuned for a scaled picture along with its resolution.
-    const int Percent = S.Values[Option::Resolution];
-    if (Percent < 100)
-        Follow(TEXT("Smooth.txt"));
-    auto Choose = [&S](const TCHAR *Variable, FName Name, const TCHAR *Low) {
-        Put(Variable, S.Values[Name] ? S.Project[Variable] : FString(Low));
-    };
-    Put(Cvar::Resolution, FString::FromInt(Percent));
-    Put(Cvar::Smoothing, FString::FromInt(S.Values[Option::Smoothing]));
-    Choose(Cvar::Probes, Option::Lighting, TEXT("32"));
-    Choose(Cvar::Rays, Option::Lighting, TEXT("4"));
-    Choose(Cvar::Shadows, Option::Shadows, TEXT("1024"));
-    Choose(Cvar::Mirrors, Option::Reflections, TEXT("0"));
-    Choose(Cvar::Lens, Option::Focus, TEXT("0"));
-    Put(Cvar::Edges, FString::SanitizeFloat(S.Values[Option::Sharpness] * .01));
+    if (Quality == Smooth || Quality == Performance)
+        Follow(Quality == Smooth ? TEXT("Smooth.txt") : TEXT("Performance.txt"));
+    else
+    {
+        // Native and Custom use the same controls. Native gets the menu defaults.
+        auto Get = [&](FName Name) { return Quality == Custom ? S.Values[Name] : Find(Name).Default; };
+        auto Put = [&](const TCHAR *Name, int To) { Next.Add(Name, FString::FromInt(To)); };
+        const int Percent = Get(Option::Resolution);
+        if (Percent < 100)
+            Follow(TEXT("Smooth.txt"));
+        Put(Cvar::Resolution, Percent);
+        Put(Cvar::Smoothing, Get(Option::Smoothing));
+        const int Light = Get(Option::Lighting);
+        Put(Cvar::GI, Light == NoGI ? EDynamicGlobalIlluminationMethod::None : EDynamicGlobalIlluminationMethod::Lumen);
+        Put(TEXT("r.Lumen.DiffuseIndirect.Allow"), Light != NoGI);
+        Put(Cvar::Probes, Light == CinematicGI ? 8 : Light == HighGI ? 16 : 32);
+        Put(Cvar::Rays, Light == CinematicGI ? 16 : Light == HighGI ? 8 : 4);
+        Put(Cvar::Hardware, Get(Option::Hardware));
+        Put(TEXT("r.MegaLights.HardwareRayTracing"), Get(Option::Hardware));
+        Put(Cvar::Lamps, Get(Option::Lamps));
+        Put(Cvar::Virtual, Get(Option::Shadows) == 2);
+        Put(Cvar::Shadows, Get(Option::Shadows) ? 2048 : 1024);
+        const int Mirrors = Get(Option::Reflections);
+        Put(TEXT("r.Lumen.Reflections.Allow"), Mirrors == LumenMirrors);
+        Put(Cvar::Mirrors, Mirrors == LumenMirrors ? EReflectionMethod::Lumen :
+                           Mirrors == ScreenMirrors ? EReflectionMethod::ScreenSpace : EReflectionMethod::None);
+        Put(Cvar::Lens, Get(Option::Focus) ? 2 : 0);
+        Next.Add(Cvar::Edges, FString::SanitizeFloat(Get(Option::Sharpness) * .01));
+    }
+    // Changing a ray or shadow method rebuilds render state. Leave unchanged
+    // variables alone when dragging a slider or switching into Custom.
+    auto &Manager = IConsoleManager::Get();
+    for (const auto &[Name, Was] : S.Applied)
+        if (!Next.Contains(Name))
+            if (auto *Found = Manager.FindConsoleVariable(*Name))
+                Found->Unset(ECVF_SetByGameOverride, Owner);
+    for (const auto &[Name, To] : Next)
+        if (S.Applied.FindRef(Name) != To)
+            if (auto *Found = Manager.FindConsoleVariable(*Name))
+                Found->Set(*To, ECVF_SetByGameOverride, Owner);
+    S.Applied = MoveTemp(Next);
 }
 
 void ApplyFrames()
@@ -325,7 +311,6 @@ const TArray<FOption> &Options()
     static const TArray<FOption> List = [] {
         using namespace Option;
         const TArray<TPair<int, FString>> Switch = {{0, TEXT("Off")}, {1, TEXT("On")}};
-        const TArray<TPair<int, FString>> Grade = {{0, TEXT("Low")}, {1, TEXT("High")}};
         TArray<FOption> L;
         auto Page = EPage::Display;
         L.Add(Pick(Window, Page, TEXT("Window"), 0, {{0, TEXT("Windowed")}, {1, TEXT("Full screen")}},
@@ -346,27 +331,35 @@ const TArray<FOption> &Options()
                    TEXT("Shows frames per second in the corner, so you can see what a setting costs.")));
 
         Page = EPage::Graphics;
-        L.Add(Pick(Quality, Page, TEXT("Quality"), Smooth,
+        L.Add(Pick(Quality, Page, TEXT("Quality"), Native,
                    {{Performance, TEXT("Performance")}, {Smooth, TEXT("Smooth")}, {Native, TEXT("Native")},
                     {Custom, TEXT("Custom")}},
-                   TEXT("Smooth is recommended. It draws the scene at 83% and restores the detail, which is much "
-                        "lighter to run. Native draws every pixel. Performance suits a laptop on battery.")));
-        L.Add(Slide(Resolution, Page, TEXT("Resolution scale"), 83, 50, 100,
-                    TEXT("The detail of the 3D scene. This has the largest effect on the frame rate. "
-                         "Menus and text stay sharp at every setting.")));
-        L.Add(Pick(Smoothing, Page, TEXT("Anti-aliasing"), 2,
+                   TEXT("Native gives the most detail in play and live scenes. Try Smooth for more frames or "
+                        "Performance to save power. Changing a detail selects Custom.")));
+        L.Add(Slide(Resolution, Page, TEXT("Resolution scale"), 100, 50, 100,
+                    TEXT("Changes the resolution of the world. Menus and text stay sharp.")));
+        L.Add(Pick(Smoothing, Page, TEXT("Anti-aliasing"), 4,
                    {{0, TEXT("Off")}, {1, TEXT("FXAA")}, {2, TEXT("TAA")}, {4, TEXT("TSR")}},
-                   TEXT("Smooths jagged edges. TAA is the standard. TSR holds up best at a low resolution scale "
-                        "and costs the most. FXAA costs the least.")));
-        L.Add(Pick(Lighting, Page, TEXT("Lighting detail"), 0, Grade,
-                   TEXT("The precision of light that bounces between surfaces.")));
-        L.Add(Pick(Shadows, Page, TEXT("Shadow detail"), 1, Grade,
-                   TEXT("How crisp the shadows of heroes, foes and trees are.")));
-        L.Add(Pick(Reflections, Page, TEXT("Reflections"), 1, Switch,
-                   TEXT("Reflections on water, metal and polished stone.")));
+                   TEXT("TSR keeps fine edges steady in motion. TAA and FXAA cost less.")));
+        L.Add(Pick(Lighting, Page, TEXT("Global illumination"), CinematicGI,
+                   {{NoGI, TEXT("Off")}, {LowGI, TEXT("Low")}, {HighGI, TEXT("High")}, {CinematicGI, TEXT("Cinematic")}},
+                   TEXT("Lumen bounces light and color between surfaces. Cinematic traces the most detail. "
+                        "Lower this first if the game runs slowly.")));
+        L.Add(Pick(Hardware, Page, TEXT("Hardware ray tracing"), 1, {{0, TEXT("Off")}, {1, TEXT("Auto")}},
+                   TEXT("Auto uses hardware rays for Lumen and MegaLights where supported. "
+                        "Off lets Unreal use software tracing instead.")));
+        L.Add(Pick(Lamps, Page, TEXT("MegaLights"), 1, Switch,
+                   TEXT("Traces shadows from many lamps together on supported hardware. "
+                        "Turn off to use conventional lighting.")));
+        L.Add(Pick(Shadows, Page, TEXT("Shadows"), 2,
+                   {{0, TEXT("Low")}, {1, TEXT("High")}, {2, TEXT("Virtual")}},
+                   TEXT("Virtual shadow maps preserve fine detail where supported. High and Low use standard shadow maps.")));
+        L.Add(Pick(Reflections, Page, TEXT("Reflections"), LumenMirrors,
+                   {{NoMirrors, TEXT("Off")}, {ScreenMirrors, TEXT("Screen space")}, {LumenMirrors, TEXT("Lumen")}},
+                   TEXT("Lumen can reflect objects outside the view. Screen space only reflects what is on screen.")));
         L.Add(Pick(Focus, Page, TEXT("Depth of field"), 1, Switch,
                    TEXT("Softens the distance, like a camera lens. Turn this off for a clear view into the background.")));
-        L.Add(Slide(Sharpness, Page, TEXT("Sharpening"), 65, 0, 100,
+        L.Add(Slide(Sharpness, Page, TEXT("Sharpening"), 55, 0, 100,
                     TEXT("Brings back detail that a low resolution scale softens.")));
 
         Page = EPage::Audio;
@@ -415,24 +408,28 @@ const FOption &Find(FName Name)
 void Start()
 {
     FStore &S = Store();
+    IConsoleManager::Get().UnsetAllConsoleVariablesWithTag(Owner, ECVF_SetByGameOverride);
     S = FStore();
     for (const FOption &O : Options())
         if (O.Kind != EKind::Action)
             S.Values.Add(O.Name, O.Default);
-    for (const TCHAR *Variable : {Cvar::Probes, Cvar::Rays, Cvar::Shadows, Cvar::Mirrors, Cvar::Lens})
-        if (const auto *Found = IConsoleManager::Get().FindConsoleVariable(Variable))
-            S.Project.Add(Variable, Found->GetString());
-        else
-            S.Project.Add(Variable, FString());
-
     // The launcher marks an ordinary game this way. A packaged game is always
     // one. A test that names a settings file of its own is free to use it.
     FString Named;
     const bool Ordinary = !WITH_EDITOR ||
                           FPlatformMisc::GetEnvironmentVariable(TEXT("QUEST_PERSONAL_SAVE")) == FString(TEXT("1"));
     S.Saves = Ordinary || FParse::Value(FCommandLine::Get(), TEXT("GameUserSettingsINI="), Named);
+    FString Preset;
+    if (FParse::Value(FCommandLine::Get(), TEXT("QuestQuality="), Preset))
+        for (const auto &Choice : Find(Option::Quality).Choices)
+            if (Choice.Value.Equals(Preset, ESearchCase::IgnoreCase))
+                S.ThisLaunch = Choice.Key;
+
     if (!S.Saves)
+    {
+        ApplyGraphics();
         return;
+    }
 
     int Kept = 0;
     // Earlier versions let the engine write its own defaults to this file.
@@ -445,12 +442,6 @@ void Start()
     FString Moved;
     if (GConfig->GetString(Section, *Option::Keys.ToString(), Moved, GGameUserSettingsIni))
         ReadKeys(Moved);
-
-    FString Preset;
-    if (FParse::Value(FCommandLine::Get(), TEXT("QuestQuality="), Preset))
-        for (const auto &Choice : Find(Option::Quality).Choices)
-            if (Choice.Value.Equals(Preset, ESearchCase::IgnoreCase))
-                S.ThisLaunch = Choice.Key;
 
     for (const FName Name : {Option::Quality, Option::Frames, Option::Sync, Option::Brightness, Option::Hush})
         Apply(Name);
@@ -490,26 +481,6 @@ void Rewrite(const FString &Subject, const TArray<FString> &Lines)
         return;
     GConfig->SetString(Memory, *Subject, *FString::Join(Lines, TEXT("|")), GGameUserSettingsIni);
     GConfig->Flush(false, GGameUserSettingsIni);
-}
-
-void Descend(bool Down)
-{
-    FStore &S = Store();
-    // The command line of a capture speaks only after the first frame.
-    const bool Late = Down && !S.Saves && S.Above.IsEmpty();
-    if (S.Below == Down && !Late)
-        return;
-    S.Below = Down;
-    if (S.Saves)
-        ApplyGraphics();
-    else if (Down)
-        Sink();
-    else
-        for (const auto &[Name, Was] : S.Above)
-            if (auto *Found = IConsoleManager::Get().FindConsoleVariable(*Name))
-                Found->Set(*Was, EConsoleVariableFlags(Found->GetFlags() & ECVF_SetByMask), Owner);
-    if (!Down)
-        S.Above.Reset();
 }
 
 int Value(FName Name)
