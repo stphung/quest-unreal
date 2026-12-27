@@ -21,6 +21,8 @@
 #include "Waypoints.h"
 #include "Meadow.generated.h"
 
+namespace Meadow { class Handwear; }
+
 namespace QuestCombat
 {
 enum class EKind {Strike,Critical,Blocked,Hurt,Return,Heal,Award};
@@ -304,6 +306,8 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> OffHand;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RightGlove;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeftGlove;
+    TSharedPtr<Meadow::Handwear> LeftHand, RightHand; // What the two gloves above draw.
+    double RightHaft = 4., LeftHaft = 4.;             // How thick the weapon is where each hand closes on it.
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Vambrace;
     UPROPERTY() TObjectPtr<class UPointLightComponent> Impact;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> GroundPart;

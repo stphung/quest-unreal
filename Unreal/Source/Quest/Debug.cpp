@@ -363,10 +363,18 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
     else if (Verb == TEXT("look"))
     {
         Look.Reset();
+        Beside = Rest.StartsWith(TEXT("left")) ? FName(TEXT("GuardGrip"))
+               : Rest.StartsWith(TEXT("right")) ? FName(TEXT("Grip")) : NAME_None;
         Materials = Words.Num() && Words[0].Equals(TEXT("materials")) ? FMath::Clamp(int(Number(1)), 0, 7) : -1;
         if (Rest != TEXT("away"))
-            for (int I = 0; I < Words.Num(); ++I)
+            for (int I = Beside.IsNone() ? 0 : 1; I < Words.Num(); ++I)
                 Look.Add(Number(I));
+        // A hand is smaller than a head, so stand nearer unless told otherwise.
+        if (!Beside.IsNone() && Look.IsEmpty())
+            Look = {0., 90., 12., 24.};
+        // Cut away whatever stands before a hand, such as the hero's own hip.
+        const double Near = Look.IsValidIndex(5) ? Look[5] : 10.;
+        GEngine->Exec(nullptr, *FString::Printf(TEXT("r.SetNearClipPlane %.1f"), Near));
     }
     else if (Verb == TEXT("pace"))
     {
@@ -468,10 +476,12 @@ void AMeadowHUD::LookClose()
         return;
     }
     Lens->SetFieldOfView(Pick(3, 20.));
-    const FVector Head = HeroRig->GetBoneLocationByName(TEXT("Head"), EBoneSpaces::WorldSpace) + FVector(0, 0, Pick(4, 13.));
+    const bool Hand = !Tester.Beside.IsNone();
+    const FVector Aim = HeroRig->GetBoneLocationByName(Hand ? Tester.Beside : FName(TEXT("Head")), EBoneSpaces::WorldSpace) +
+                        FVector(0, 0, Pick(4, Hand ? 0. : 13.));
     const FVector Ahead = FVector::VectorPlaneProject(Headgear->GetRightVector(), FVector::UpVector).GetSafeNormal();
-    const FVector Eye = Head + Ahead.RotateAngleAxis(Pick(0, 0.), FVector::UpVector) * Pick(1, 170.) + FVector(0, 0, Pick(2, 6.));
-    CloseCamera->SetActorLocationAndRotation(Eye, (Head - Eye).Rotation());
+    const FVector Eye = Aim + Ahead.RotateAngleAxis(Pick(0, 0.), FVector::UpVector) * Pick(1, 170.) + FVector(0, 0, Pick(2, 6.));
+    CloseCamera->SetActorLocationAndRotation(Eye, (Aim - Eye).Rotation());
     PlayerOwner->SetViewTarget(CloseCamera);
     HiddenUI = true;
 }

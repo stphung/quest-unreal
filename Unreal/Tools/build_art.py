@@ -34,7 +34,8 @@ PAINT = {"grain.cpp": "Grain.dds", "paint_tile.cpp": "Fieldwork.tga", "sunbreak.
 MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py", "deep_surface.py",
              "coating.ush", "breeze.ush", "light.ush", "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
 IMPORTERS = ("import_sculpts.py", "import_scenery.py", "import_generated.py")
-ARMORY = ("Grain.h", "Traveler.cpp", "Tailor.cpp", "MeadowMesh.h", "Physique.h", "Armory.h", "Bestiary.h", "Meadow.cpp")
+ARMORY = ("Grain.h", "Traveler.cpp", "Gloves.cpp", "Gloves.h", "Hand.h", "Tailor.cpp", "MeadowMesh.h", "Physique.h",
+          "Armory.h", "Bestiary.h", "Meadow.cpp")
 BLENDER, ENGINE, EDITOR, COMPILER = host.BLENDER, host.ENGINE, host.EDITOR, host.COMPILER
 FORMAT = 1
 

@@ -136,13 +136,21 @@ void AMeadowHUD::TraceJourney(int Frame)
                 return FMath::Max3(V.Size2D() - 33., 122. - V.Z, V.Z - 143.);
             };
             double Palm = 1000., Cuff = 1000.;
+            // Both bare and equipped hands are posed in the procedural palm mesh.
+            auto MeasurePart = [&](UProceduralMeshComponent *Part, double &Nearest) {
+                if (!Part)
+                    return;
+                const auto &World = Part->GetComponentTransform();
+                if (const auto *Section = Part->GetProcMeshSection(0))
+                    for (const auto &Vertex : Section->ProcVertexBuffer)
+                        Nearest = FMath::Min(Nearest, BeltGap(World.TransformPosition(Vertex.Position)));
+            };
+            MeasurePart(LeftGlove, Palm);
             if (HeroRig->IsMaterialSectionShown(Meadow::BareHands, 0))
             {
-                // The sculpt replaces both procedural pieces when bare. The
-                // two hands share a material, so select the guard arm by bone.
+                // Only the bare forearms share the skinned material.
                 const auto &LOD = HeroRig->GetSkinnedAsset()->GetResourceForRendering()->LODRenderData[0];
                 auto &Weights = *HeroRig->GetSkinWeightBuffer(0);
-                const int32 GripBone = HeroRig->GetBoneIndex(TEXT("GuardGrip"));
                 const int32 Elbow = HeroRig->GetBoneIndex(TEXT("GuardForearm"));
                 const int32 Twist = HeroRig->GetBoneIndex(TEXT("ForearmTwistL"));
                 for (const auto &Section : LOD.RenderSections)
@@ -151,35 +159,22 @@ void AMeadowHUD::TraceJourney(int Frame)
                         continue;
                     for (uint32 I = Section.BaseVertexIndex; I < Section.BaseVertexIndex + Section.NumVertices; ++I)
                     {
-                        bool Hand = false, ArmVertex = false;
+                        bool ArmVertex = false;
                         for (uint32 J = 0; J < Weights.GetMaxBoneInfluences() && Weights.GetBoneWeight(I, J); ++J)
                         {
                             const int32 Bone = Section.BoneMap[Weights.GetBoneIndex(I, J)];
-                            Hand |= Bone == GripBone;
                             ArmVertex |= Bone == Elbow || Bone == Twist;
                         }
-                        if (!Hand && !ArmVertex)
+                        if (!ArmVertex)
                             continue;
                         const FVector Local(USkinnedMeshComponent::GetSkinnedVertexPosition(HeroRig, I, LOD, Weights));
                         const double Clearance = BeltGap(HeroRig->GetComponentTransform().TransformPosition(Local));
-                        if (Hand)
-                            Palm = FMath::Min(Palm, Clearance);
-                        if (ArmVertex)
-                            Cuff = FMath::Min(Cuff, Clearance);
+                        Cuff = FMath::Min(Cuff, Clearance);
                     }
                 }
             }
             else
-            {
-                auto MeasurePart = [&](UProceduralMeshComponent *Part, double &Nearest) {
-                    const auto &World = Part->GetComponentTransform();
-                    if (const auto *Section = Part->GetProcMeshSection(0))
-                        for (const auto &Vertex : Section->ProcVertexBuffer)
-                            Nearest = FMath::Min(Nearest, BeltGap(World.TransformPosition(Vertex.Position)));
-                };
-                MeasurePart(LeftGlove, Palm);
                 MeasurePart(OffHand, Cuff);
-            }
             UE_LOG(LogTemp, Display, TEXT("Quest belt %d %.3f %.3f"), Frame, Palm, Cuff);
         }
         const FVector Rod = RodPart->GetComponentLocation();
@@ -278,6 +273,33 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
         UE_LOG(LogTemp, Display, TEXT("Quest handle %s %.4f %.4f"), *Name, Diameter, RearDiameter);
         if (Spear)
             UE_LOG(LogTemp, Display, TEXT("Quest spear point %s %.4f"), *Name, Distance);
+    }
+    if (Long)
+    {
+        // Project the actual turned gloves onto the shaft. Disjoint intervals
+        // guarantee clearance at any rotation of either fist around the grip.
+        double Upper = DBL_MAX, Lower = -DBL_MAX, End = DBL_MAX;
+        for (auto Glove : {RightGlove, LeftGlove})
+        {
+            const auto ToSword = Glove->GetComponentTransform().GetRelativeTransform(Pose);
+            if (const auto *Section = Glove->GetProcMeshSection(0))
+                for (const auto &Vertex : Section->ProcVertexBuffer)
+                {
+                    const double Z = ToSword.TransformPosition(FVector(Vertex.Position)).Z;
+                    if (Glove == RightGlove)
+                        Upper = FMath::Min(Upper, Z);
+                    else
+                    {
+                        Lower = FMath::Max(Lower, Z);
+                        End = FMath::Min(End, Z);
+                    }
+                }
+        }
+        // The pommel extends six centimetres above its centre at -36.
+        // The audit requires a sample for every frame, so a missing glove fails it.
+        if (Upper < DBL_MAX && Lower > -DBL_MAX)
+            UE_LOG(LogTemp, Display, TEXT("Quest hand gap %s %d %.4f %.4f %.4f"),
+                   *Name, Frame, (Grip - Support) | Direction, Upper - Lower, End + 30.);
     }
     if (Hammer && Gesture.Move == Rowan::Stroke::Rise && HitTime <= ContactTime)
     {

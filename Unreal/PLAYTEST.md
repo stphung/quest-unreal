@@ -42,7 +42,7 @@ python3 -B Unreal/Tools/playtest.py state
 python3 -B Unreal/Tools/playtest.py stop
 ```
 
-`--help` lists every order, including clicks, keys and controller buttons. `tune r.Name 1` sets one of Unreal’s console variables, and `pace LABEL` writes the frame rate to the game’s log. `look 40 150` stands beside the hero’s head to judge a face or hair, and `look away` goes back. Stop the game before `make check-engine`.
+`--help` lists every order, including clicks, keys and controller buttons. `tune r.Name 1` sets one of Unreal’s console variables, and `pace LABEL` writes the frame rate to the game’s log. `look 40 150` stands beside the hero’s head to judge a face or hair, and `look away` goes back. Use `look left 90 80` or `look right 20 110` to orbit a hand. Stop the game before `make check-engine`.
 
 ## Verify the Act I finale
 
@@ -287,9 +287,36 @@ python3 -B Unreal/Tools/check_fittings.py
 python3 -B Unreal/Tools/check_fittings.py --capture Wardrobe
 ```
 
-The source check matches the seven slots, ordinary items and god items against the names and rarity labels in Rust and the icon layout. The spear fitting uses a Legendary weapon with Rare gear. The three God items have gold wings around their turquoise rims. The renderer writes 48 views under `Unreal/Saved/Screenshots/MacEditor` and checks the fitted parts for invalid positions and normals. Look at each silhouette, the gap above the brow and the hand around the grip. Fitting triangle counts include both pauldrons and the cape. They exclude the separate head mesh.
+The source check matches the seven slots, ordinary items and god items against the names and rarity labels in Rust and the icon layout. The spear fitting uses a Legendary weapon with Rare gear. The three God items have gold wings around their turquoise rims. The renderer writes 48 views under `Unreal/Saved/Screenshots/MacEditor` and checks the fitted parts for invalid positions and normals. On each hand it also checks that neighbouring triangles run in opposite directions along shared edges. A reversed edge can leave a black mark on a nail, seam or plate. Look at each silhouette, the gap above the brow and the hand around the grip. Fitting triangle counts include both pauldrons and the cape. They exclude the separate head mesh.
 
 The in-game models live in [Traveler.cpp](Source/Quest/Traveler.cpp). After changing them or the [slot layout](Source/Quest/Armory.h), close the editor and run `./Unreal/play.sh --build`. The build exports 33 models, renders the 8 × 8 sheet in Blender and imports the texture in a staging project. The [build guide](BUILD.md) covers the cached artwork. Open **C** and move to Equipment. Verify each occupied socket matches its item, the rim indicates rarity, and empty slots retain their original symbols.
+
+### Check the hands
+
+[Hand.h](Source/Quest/Hand.h) holds the bones, the poses and the skin of a hand. It needs no Unreal, so the check bends the game's own hands on any computer.
+
+```sh
+python3 -B Unreal/Tools/check_hands.py
+```
+
+It takes seconds and is part of `make check`. The check uses the same mesh spacing as the game. It bends both heroes’ bare hands and the skin under wraps, gloves, gauntlets and mitts through every pose, between poses and around the shafts they hold. Use the fitting captures above to inspect the outer layers. It fails when a finger enters another finger, the palm or the shaft, when a joint bends too far, and when the skin tears, has a hole or loses flesh. It also fails when a forearm in rowan.py or aspen.py ends somewhere else than the hand begins. Add `--all` to see every measure.
+
+For a slower check of the thumb as the fingers curl, run `python3 -B Unreal/Tools/check_hands.py --dense`. This samples every percentage point between poses.
+
+With the same isolated encounter as the armory check, add `--hands` for a close view of each hand in every outfit and five views of the body without the starter accessories.
+
+```sh
+python3 -B Unreal/Tools/check_fittings.py --capture HandsRowan --hands --figure male
+python3 -B Unreal/Tools/check_fittings.py --capture HandsAspen --hands --figure female
+python3 -B Unreal/Tools/check_strikes.py --figure male
+python3 -B Unreal/Tools/check_strikes.py --figure female
+```
+
+Inspect the wrist on both sides, the space under the thumb, the knuckles and the sleeve when the elbow bends. The strike audit measures how much space remains between the two gloves and above the pommel along the greatsword shaft. This is a conservative check of the hand meshes. Bracers are separate parts.
+
+Keep the left cuff back from the turning wrist. In [Tailor.cpp](Source/Quest/Tailor.cpp), `Gather` uses 40.76 cm as the left sleeve’s fitting reference. The stem in [Traveler.cpp](Source/Quest/Traveler.cpp) extends to 47.974 cm. The gather starts 36% of the way along the reference and continues past it, leaving the cuff about 3.01 cm farther back on Rowan and 2.45 cm on Aspen than fitting to the full stem would. If you change that reference, check the cuff against the glove and sword in the two-handed poses and run `python3 -B Unreal/Tools/check_travel.py DryLand` with each `--figure` to check the turn beside the belt. A bare arm measures the skinned forearm there. Only a covered arm measures the cuff.
+
+Each hand on `Cinema::Actor` accepts `Relax`, `Open`, `Reach`, `Spread`, `Point`, `Pinch`, `Cradle`, `Grip` and `Fist` from zero to one. Zero on every control lets an empty hand relax and a loaded hand follow the shaft. For example, `Actor.Left.Pinch = .6` takes the thumb and index finger partway towards holding a thin object.
 
 ### Check the cloaks
 

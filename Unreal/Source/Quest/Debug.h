@@ -26,6 +26,8 @@ class FQuestDebug
     // Where a close camera stands around the hero's head: degrees from the
     // face, distance, height above the eyes and field of view.
     TArray<double> Look;
+    // The bone to stand beside instead of the head, for a close view of a hand.
+    FName Beside;
     int Materials = -1;
 
   private:

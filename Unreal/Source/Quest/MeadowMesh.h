@@ -57,6 +57,7 @@ class Mesh
 #if !UE_BUILD_SHIPPING
     friend struct Miniature;
 #endif
+    friend class Handwear;
     bool Detailed;
     TArray<V> Points, Normals;
     TArray<int32> Indices;
@@ -76,7 +77,7 @@ class Mesh
                          FMath::Lerp(.47f, .12f, FMath::Clamp((Paint.Roughness - .38f) * 2.f, 0.f, 1.f)));
         LocalXY.Emplace(Point.X, Point.Y);
         LocalZ.Emplace(Point.Z, Named ? 1. : Paint.Glow > .5 ? 0. : (Detailed ? 1. : .56) - .18 * Paint.Metal);
-        if (Detailed && Paint.Glow < .5)
+        if (Detailed && Sunlit && Paint.Glow < .5)
         {
             // Paint the cool undersides and the sun-facing edges into the
             // local albedo. The response to the stage lights stays dynamic.
@@ -94,6 +95,9 @@ class Mesh
     }
 
   public:
+    // What turns every way, such as a hand, takes no painted light.
+    bool Sunlit = true;
+
     explicit Mesh(bool HighDetail = true) : Detailed(HighDetail)
     {
     }
@@ -750,12 +754,13 @@ struct Outfit
 };
 struct Traveler
 {
-    Mesh Legs, Chest, Arm, Shoulder, Vambrace, RightGlove, LeftGlove, Weapon, Cape, OffHand, Headgear,
+    Mesh Legs, Chest, Arm, Shoulder, Vambrace, Weapon, Cape, OffHand, Headgear,
         RearBoot, LeadBoot, RearShin, LeadShin;
-    explicit Traveler(const Outfit &Gear);
+    // The departure film keeps the long sleeves that its own fists close.
+    explicit Traveler(const Outfit &Gear, bool Filmed = false);
 
   private:
-    void Fit(const Outfit &Gear);
+    void Fit(const Outfit &Gear, bool Filmed);
     void FitWeapon(const Piece &Item, double Palm);
 };
 void ContactPoints(Mesh &M, const Bestiary::Form &Shape, UPoseableMeshComponent *Rig);

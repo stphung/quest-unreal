@@ -57,6 +57,14 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(art.plan(self.steps, previous), ({}, set()))
         return previous
 
+    def test_staging_project_includes_all_importers(self):
+        self.write(self.root, Path("Quest.uproject"))
+        for folder in ("Binaries/" + art.host.PLATFORM, "Config", "Content/Slate"):
+            (self.root / folder).mkdir(parents=True)
+        art.staging_project(self.stage)
+        for name in ("import_generated.py", "import_sculpts.py", "import_scenery.py"):
+            self.assertEqual((self.stage / "Tools" / name).read_bytes(), (art.TOOLS / name).read_bytes())
+
     def test_script_path_with_spaces_is_one_unquoted_argument(self):
         stage = self.stage / "Quest on a new Mac"
         (stage / "Tools").mkdir(parents=True)
@@ -358,6 +366,8 @@ class SourceTests(unittest.TestCase):
             ("hands.py", {"Meadow", "Import Meadow", "Warband", "Import Warband"}),
             ("road.py", {"Meadow", "Import Meadow", "Warband", "Import Warband"}),
             ("Traveler.cpp", {"Armory", "Materials"}),
+            ("Gloves.cpp", {"Armory", "Materials"}),
+            ("Hand.h", {"Armory", "Materials"}),
             ("Grain.h", {"Armory", "Paint", "Materials"}),
             ("grain.cpp", {"Paint", "Materials"}),
             ("sunbreak.cpp", {"Paint", "Materials"}),

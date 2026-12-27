@@ -589,7 +589,7 @@ def pin(m):
 # Shoulder, elbow and grip in the rest pose. True marks the sword arm. Her shoulders are as
 # far apart as those of her body in the company, at the size of a hero.
 ARMS = {True: ((-1.6, -13.6, 181.5), (-1.6, -13.6, 142.), (39.9, -13.6, 142.)),
-        False: ((6.6, 13.9, 179.5), (29.9, 11.35, 141.5), (48., 4.4, 170.8))}
+        False: ((6.6, 13.9, 179.5), (19.5, 13.9, 142.2), (48., 4.4, 170.8))}
 HIP, KNEE, ANKLE = 11., 12., 14.
 # How far the knee and ankle stand ahead of the hips. True leads.
 STANCE = {True: (32, 25), False: (-12, -30)}
@@ -598,7 +598,7 @@ STANCE = {True: (32, 25), False: (-12, -30)}
 def throat(m, shirt):
     """The neck. Shirt, trousers and bare arms are cast by company/road.py. Inside the collar
     of that shirt it goes straight down. The armor of a mercenary needs its wide foot."""
-    neck = ((180, 1.4, 15.6, 10.9), (184, 2.2, 11.2, 9.0), (187.5, 3.2, 7.6, 7.2), (191, 4.8, 5.9, 6.0),
+    neck = ((180, 1.4, 15.6, 10.9), (184, 2.2, 11.9, 9.0), (187.5, 3.2, 8.2, 7.2), (191, 4.8, 5.9, 6.0),
             (195, 6.6, 5.35, 5.7), (199, 8.2, 5.3, 5.8), (204, 9.8, 5.2, 5.6))
 
     def ring(u, v):
@@ -621,10 +621,13 @@ def throat(m, shirt):
 # She is her body in the company at the size of a hero, so there are no tables of her outline
 # here as in rowan.py. Tailor.cpp cuts his armor down to her.
 FIGURE = dict(
-    yaw=6., neck=6., middle=.8, foot=(.95,.82,1.2), palm=1.3, bars={-1: 2.35, 1: 1.9},
-    pelvis=(135.,124.), ribs=(128.,140.), collar=(165.,183.,11.,22.), wrist=(-5.,3.), toe=(7.,14.),
+    yaw=6., neck=6., middle=.8, foot=(.95,.82,1.2), palm=1.52,
+    fore=((0.,1.4), (.32,1.5), (.65,1.41), (1.,1.52)),
+    guard_radii=(2.5, 2.4),
+    heels={-1: (4.34,-8.88,-2.21), 1: (4.24,-8.88,-2.21)},
+    pelvis=(135.,124.), ribs=(128.,140.), collar=(165.,183.,11.,22.), toe=(7.,14.),
     guard=dict(SwordArm=(.41,.42,0.), Forearm=(-.15,.01,-.45), Grip=(-.94,.07,-.16),
-               GuardArm=(-.59,-.65,-.36), GuardForearm=(-.45,-.14,-.05), GuardGrip=(.34,-.06,-.55),
+               GuardArm=(-.53,-.42,-.01), GuardForearm=(-.25,-.01,-.82), GuardGrip=(.34,-.06,-.55),
                RearThigh=(.18,.08,0.), RearCalf=(-.28,-.09,.06), RearFoot=(0.,0.,0.),
                LeadThigh=(.18,-.08,-.02), LeadCalf=(.06,.12,.01), LeadFoot=(0.,0.,0.)),
     cloth=(((0x4a6b80,0x2f4a62), dict(rough=.92, mottle=.12, scale=.05, deep=0x0f1a2c)),

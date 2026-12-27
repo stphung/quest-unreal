@@ -658,15 +658,15 @@ receiveQuestStatus({
       "id": "hero",
       "area": "Combat & equipment",
       "name": "Rowan’s face and body",
-      "summary": "Both heroes have finer hair in an anime style.",
-      "evidence": "Same recordings rendered before and after on a Mac, 96 equipment views, live playtests on the road, at the pond, in a dungeon, in the Haven film and with ray tracing off.",
+      "summary": "Both heroes have jointed hands under their gloves. The grip follows the thickness of the handle.",
+      "evidence": "On Mac the hand study passed 83,336 sampled poses. Unreal checked 192 fitted strikes and 362 rigged meshes. At a fixed 21 cm between grips, Rowan had at least 3.42 cm between greatsword gloves and 0.25 cm above the pommel. Aspen had 7.64 cm and 2.30 cm. These measurements exclude bracers. The earlier hair and face study for #42 used matched recordings, 96 equipment views and live tests.",
       "media": "head-study",
       "extra": [
         "HD-StarterDungeonFace",
         "Inspect the hood under torchlight"
       ],
-      "issue": 42,
-      "next": "Watch Aspen's hair when she fights and Rowan's beard close up."
+      "issue": 63,
+      "next": "Recheck the wrist bend, inner elbow crease and bracer clearance with the shared arm motion and revised handles. Use the hand views in the playtest guide."
     },
     {
       "id": "equipment",
@@ -1116,6 +1116,13 @@ receiveQuestStatus({
       "The shared bootstrap skill covers standalone Rust Quest and the pinned Unreal worktree. On Ubuntu, the core checks passed and Unreal Engine 5.9.0 compiled and linked QuestEditor. An offscreen Vulkan run on an RTX 3070 exported 33 equipment studies with ray tracing enabled. Blender 5.3.1 exported both heroes and the two Meadow creatures. The release library, isolated session and both private playtest builds passed. The full art import, gameplay smoke test, frame replay and scene checks were still pending. The existing field image is from the earlier Mac build.",
       "source-build",
       "Build-Field"
+    ],
+    [
+      "2026-12-26T17:00:03-08:00",
+      "Hands that close around the handle",
+      "Rowan and Aspen now have jointed fingers, opposing thumbs, nails and a continuous wrist. Wraps, leather gloves, mitts and plate follow the fingers. The same body under each outfit has a reshaped shoulder, elbow, neck, waist and knees. At 50386b6 the Mac editor showed both heroes in 138 fitting views. A disposable live game showed a strike and travel in the forest. The linked hair study predates these changes.",
+      "hero",
+      "head-study"
     ],
     [
       "2026-12-26T13:15:08-08:00",

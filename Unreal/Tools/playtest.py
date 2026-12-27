@@ -23,6 +23,8 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   tune r.Name 1     set one of Unreal's console variables for this run
   look 40 150       stand beside the hero's head. Give degrees round from the
                     face, distance, then height, lens angle and aim if needed
+  look left 90 80   the same beside a hand, left or right. A sixth number cuts
+                    away everything nearer to the camera than that
   look materials 1  compare materials in road light (even pages dyed, odd grey, 0 to 7)
   look away         go back to the usual camera
   pace LABEL        write the frame rate of the last second or so to the log

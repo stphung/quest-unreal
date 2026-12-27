@@ -1,4 +1,5 @@
 #include "Physique.h"
+#include "Gloves.h"
 
 // The equipment is cut once, on Rowan. A pattern carries each finished part
 // onto another figure, so seams, straps and layers keep their order and all
@@ -122,6 +123,41 @@ const Physique &Build(Figure Body)
     return Body == Figure::Aspen ? Aspen : Rowan;
 }
 
+// A fifth larger than life beside each body, with the proportions of a
+// real hand, so that fingers still read across the road.
+const Hand::Build &Palm(Figure Body)
+{
+    static const Hand::Build Rowan{30., 1., 1., 1., .375, 1., 14.}, Aspen{24.4, .93, .92, 2.2, .375, .87, 14.};
+    return Body == Figure::Aspen ? Aspen : Rowan;
+}
+
+// The first two are the skin of rowan.py and aspen.py, so that hand and arm are one.
+const Complexion &Tone(Figure Body)
+{
+    static const Complexion Rowan{{0xcd865a, .62}, {0x96452f, .66}, {0xcf8b70, .36}, {0xe6bfa2, .36}},
+        Aspen{{0xf4b997, .58}, {0xd98a72, .62}, {0xf3b3a0, .34}, {0xfbe3d6, .34}};
+    return Body == Figure::Aspen ? Aspen : Rowan;
+}
+
+// How far each forearm runs beyond the wrist, to the shaft in the old fist.
+// The sleeve and the bracer end where the hand begins.
+namespace
+{
+double Sleeve(Figure Body, double Length)
+{
+    // The crease of the wrist, with room for it to turn.
+    return Length - Palm(Body).Seat * Palm(Body).Long * 1.06 + .035 * Palm(Body).Long;
+}
+// Leave the cuff as it is and gather the last part toward the wrist.
+V Gather(V P, const V &Axis, double Length, double End, double Slim)
+{
+    const double Along = P | Axis, From = Length * .36;
+    const V Off = P - Axis * Along;
+    const double T = FMath::Max(0., (Along - From) / (Length - From));
+    return Axis * (Along <= From ? Along : From + (End - From) * T) + Off * FMath::Lerp(1., Slim, FMath::SmoothStep(.1, 1., T));
+}
+} // namespace
+
 FVector Physique::Hand(const FVector &Target, bool Right) const
 {
     const Physique &Author = Build(Figure::Rowan);
@@ -154,13 +190,13 @@ FQuat Rotate(bool Right, const FVector &U, const FVector &V, const FQuat &Swing,
     return Turn;
 }
 
-Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &Heel, const FVector &Crook,
-                const FVector &Elbow, const FVector &Fist, FQuat Hand, const FVector &Handle, double Holds)
+Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &Rest, const FVector &Heel,
+                const FVector &Crook, const FVector &Elbow, const FVector &Fist, FQuat Hand, const FVector &Handle,
+                double Holds)
 {
     // An elbow is a hinge. The thumb rests at Ease from the way it bends.
-    const double Ease = Right ? -50. : 30., Share = .35;
+    const double Ease = Right ? -50. : 10., Share = .35;
     FVector Thumb = Handle.GetSafeNormal();
-    if (Holds >= 0.)
     {
         // A strike turns the weapon further than any wrist. Let the fist slide around the handle
         // until its wrist is on the side of the elbow.
@@ -173,12 +209,15 @@ Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &H
         const double Turn = FMath::UnwindDegrees(Between(Axis, Crook, Thumb) - Ease);
         const double Kept = Yield(Turn) * FMath::Lerp(.2, 1., Holds);
         const double Bent = FMath::Lerp(.35 * Bend, FMath::Min(Bend, 45.) + .3 * FMath::Max(0., Bend - 45.), Holds);
-        const FQuat Relief = About(Axis, Kept - Turn) * About((Back ^ -Axis).GetSafeNormal(), Bend - Bent);
+        // A closed grip can turn around its shaft, but tilting across it
+        // drives the little finger into the pommel and opens the thumb.
+        const FQuat Loose = About(Axis, Kept - Turn) * About((Back ^ -Axis).GetSafeNormal(), Bend - Bent);
+        const FQuat Relief = FQuat::Slerp(Loose, FQuat::Identity, Holds);
         Hand = Relief * Hand;
         Thumb = Relief.RotateVector(Thumb);
     }
     const FVector Wrist = Fist + Hand.RotateVector(Heel), Axis = (Wrist - Elbow).GetSafeNormal();
-    const FQuat Straight = FQuat::FindBetweenVectors(Wrist - Fist, Elbow - Wrist);
+    const FQuat Straight = FQuat::FindBetweenVectors(Hand.RotateVector(Rest), Elbow - Wrist);
     const double Turn = Between(Axis, Crook, Straight.RotateVector(Thumb)) - Ease;
     const FQuat Made = FRotationMatrix::MakeFromXY(V, U ^ V).ToQuat();
     return {Hand, Straight * Hand,
@@ -186,9 +225,18 @@ Forearm Pronate(bool Right, const FVector &U, const FVector &V, const FVector &H
             Wrist};
 }
 
-void Traveler::Fit(const Outfit &Gear)
+void Traveler::Fit(const Outfit &Gear, bool Filmed)
 {
     const Figure Body = Gear.Body;
+    if (Filmed)
+        return;
+    const V Cross = V(-10.8, 32.7, 33.4).GetSafeNormal();
+    const double Scale = Body == Figure::Aspen ? .865 : 1.;
+    Vambrace.Reshape([&](V P) { return Gather(P, V::RightVector, 48., Sleeve(Body, 48. * Scale) / Scale, .80); });
+    // Gather past this fitting reference to leave the turning wrist clear.
+    // Fitting to the full 47.97 cm stem would extend the cuff by 3.01 cm or 2.45 cm.
+    constexpr double CuffReference = 40.76;
+    OffHand.Reshape([&](V P) { return Gather(P, Cross, CuffReference, Sleeve(Body, CuffReference * Scale) / Scale, .80); });
     if (Body != Figure::Aspen)
     {
         FitWeapon(Gear.Weapon, 1.);
@@ -208,16 +256,13 @@ void Traveler::Fit(const Outfit &Gear)
     Arm.Reshape([](V P) { return V(P.X * .55, P.Y * .55, P.Z * .86); });
     Vambrace.Reshape([](V P) { return V(P.X * .47, P.Y * .865, P.Z * .47); });
     OffHand.Reshape([](V P) {
-        const V Axis = V(-8, 21, 34).GetSafeNormal();
+        const V Axis = V(-10.8, 32.7, 33.4).GetSafeNormal();
         const V Along = Axis * (P | Axis);
-        return Along * .862 + (P - Along) * .47;
+        return Along * .865 + (P - Along) * .47;
     });
-    // Her palm closes on a finer grip. The blade keeps its length and reach.
-    static constexpr double Palm = .60;
-    for (auto *Glove : {&RightGlove, &LeftGlove})
-        Glove->Reshape([](V P) { return P * Palm; });
     // Scale the cross section, never the cant or the distance to the
     // point. Keep the whole sliding support grip inside the smaller hand.
+    static constexpr double Palm = .60;
     const bool Pike = Gear.Weapon.Is(TEXT("Spear")), Long = Gear.Weapon.Is(TEXT("Greatsword"));
     const V Axis = Pike ? LanceAxis.GetSafeNormal() : V::UpVector;
     FitWeapon(Gear.Weapon, Palm);

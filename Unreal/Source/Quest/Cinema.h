@@ -37,6 +37,14 @@ struct Lens
     double View = 36., Focus = 0., Stop = 2.8, Roll = 0.;
 };
 
+// How far the fingers have gone to a pose, from zero to one. All at zero grips
+// what the hand holds, and hangs relaxed when it is empty.
+struct Fingers
+{
+    double Open = 0., Spread = 0., Point = 0., Pinch = 0., Cradle = 0., Fist = 0., Grip = 0.;
+    double Relax = 0., Reach = 0.;
+};
+
 // What the hero does. The distance walked drives the feet, so that a boot
 // never slides. One step here is a full cycle of both legs.
 struct Actor
@@ -56,6 +64,7 @@ struct Actor
     double Reach = 0.;             // How far the left palm has gone to this place.
     V Palm = V::ZeroVector;
     FRotator Wrist = FRotator::ZeroRotator;
+    Fingers Left, Right;           // The left hand and the hand that carries the weapon.
     // How high the ground is near a place, for stairs and rough ground. Without
     // it the boots land on the line that the feet follow.
     TFunction<double(const V &)> Ground;

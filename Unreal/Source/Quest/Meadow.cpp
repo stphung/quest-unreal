@@ -1,5 +1,6 @@
 #include "Meadow.h"
 #include "MeadowMesh.h"
+#include "Gloves.h"
 #include "Physique.h"
 #include "Armory.h"
 #include "Preferences.h"
@@ -26,6 +27,29 @@
 
 namespace
 {
+#if !UE_BUILD_SHIPPING
+// Neighbours must cross a shared edge in opposite directions. A rolled
+// plate with alternating winding shows up as a row of black squares.
+int32 InvalidHandEdges(const FProcMeshSection &Section)
+{
+    const auto &Indices = Section.ProcIndexBuffer;
+    int32 Invalid = 0;
+    TMap<uint64, int32> Balance;
+    for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+        for (int32 J = 0; J < 3; ++J)
+        {
+            const uint32 A = Indices[I + J], B = Indices[I + (J + 1) % 3];
+            // Vertex alpha selects a material slice. It must be constant across a triangle.
+            Invalid += Section.ProcVertexBuffer[A].Color.A != Section.ProcVertexBuffer[B].Color.A;
+            const uint64 Key = (uint64(FMath::Min(A, B)) << 32) | FMath::Max(A, B);
+            Balance.FindOrAdd(Key) += A < B ? 1 : -1;
+        }
+    for (const auto &Edge : Balance)
+        Invalid += FMath::Abs(Edge.Value) > 1;
+    return Invalid;
+}
+#endif
+
 void ResetPose(UPoseableMeshComponent *Rig, FVector Location, double SkullHeight)
 {
     Rig->BoneSpaceTransforms = Rig->GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
@@ -43,7 +67,7 @@ void ResetPose(UPoseableMeshComponent *Rig, FVector Location, double SkullHeight
 FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat Wrist,
                  UProceduralMeshComponent *Pad, UProceduralMeshComponent *Cuff,
                  UProceduralMeshComponent *Glove, const FQuat &Chest, double Burden,
-                 double ElbowOut, FVector ShoulderSlide, double ForearmRoll, double Holds)
+                 double ElbowOut, FVector ShoulderSlide, double ForearmRoll, double Holds, Meadow::Handwear &Fingers)
 {
     const FName Upper = Right ? TEXT("SwordArm") : TEXT("GuardArm");
     const FName Lower = Right ? TEXT("Forearm") : TEXT("GuardForearm");
@@ -110,9 +134,9 @@ FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat 
         FVector Crook;
         A.SetRotation(Meadow::Rotate(Right, U, V, UpperTurn, Joint - A.GetLocation(), Hand - Joint, Crook) *
                       A.GetRotation());
-        const bool Bare = Rig->IsMaterialSectionShown(Meadow::BareHands, 0);
-        Skin = Meadow::Pronate(Right, U, V, Radius.GetLocation() - C.GetLocation(), Crook, Joint, Hand,
-                               Skin.Hand, Wrist.GetUpVector(), Bare ? Holds : -1.);
+        // Fingers that open bring the palm to where the shaft was, and the wrist with it.
+        Skin = Meadow::Pronate(Right, U, V, Radius.GetLocation() - C.GetLocation(), Chest.RotateVector(Fingers.Wrist()),
+                               Crook, Joint, Hand, Skin.Hand, Wrist.GetUpVector(), Holds);
         Wrist = Skin.Hand * Chest;
     }
     B.SetRotation(Skin.Ulna * B.GetRotation());
@@ -126,11 +150,15 @@ FVector PlaceArm(UPoseableMeshComponent *Rig, bool Right, FVector Target, FQuat 
     if (Wristed)
         Rig->SetBoneTransformByName(TwistBone, Radius, Space);
     Rig->SetBoneTransformByName(Palm, C, Space);
-    const FQuat Roll((Hand - Joint).GetSafeNormal(), FMath::DegreesToRadians(ForearmRoll));
+    // The bracer ends at the wrist, which lies beside the line to the handle.
+    const FVector Bone = Skin.Wrist - Joint;
+    const FQuat Roll(Bone.GetSafeNormal(), FMath::DegreesToRadians(ForearmRoll));
     if (Pad)
         Pad->SetWorldLocationAndRotation(A.GetLocation(), UpperTurn * Chest);
-    Cuff->SetWorldLocationAndRotation(Joint, Roll * LowerTurn * Chest);
+    Cuff->SetWorldLocationAndRotation(Joint, Roll * FQuat::FindBetweenVectors(V, Bone) * Chest);
     Glove->SetWorldLocationAndRotation(Hand, Wrist);
+    Fingers.Bend(Wrist.UnrotateVector(Bone));
+    Fingers.Update(Glove);
     return Hand;
 }
 
@@ -564,8 +592,10 @@ void AMeadowHUD::Dress()
     ModelParts.Headgear.Apply(Headgear, Surface);
     ModelParts.Chest.Apply(Body, Surface);
     ModelParts.OffHand.Apply(OffHand, Surface);
-    ModelParts.RightGlove.Apply(RightGlove, Surface);
-    ModelParts.LeftGlove.Apply(LeftGlove, Surface);
+    RightHand = MakeShared<Meadow::Handwear>(Gear, true);
+    LeftHand = MakeShared<Meadow::Handwear>(Gear, false);
+    RightHand->Show(RightGlove, Surface);
+    LeftHand->Show(LeftGlove, Surface);
     ModelParts.Arm.Apply(Arm, Surface);
     ModelParts.Shoulder.Apply(Shoulder, Surface);
     ModelParts.Shoulder.Apply(GuardShoulder, Surface);
@@ -573,6 +603,10 @@ void AMeadowHUD::Dress()
     ModelParts.Cape.Apply(Scarf, Surface);
     Cape.Tailor(Gear, Scarf, Body, Legs);
     ModelParts.Weapon.Apply(Sword, Surface);
+    const bool Spear = Gear.Weapon.Is(TEXT("Spear"));
+    const FVector Shaft = Spear ? Meadow::LanceAxis : FVector::UpVector;
+    RightHaft = Meadow::Handwear::Girth(ModelParts.Weapon, Shaft, 0.);
+    LeftHaft = Meadow::Handwear::Girth(ModelParts.Weapon, Shaft, Spear ? 46. : -Meadow::GreatswordSpacing);
     Appearance = Gear;
     ResetPose(HeroRig, FVector::ZeroVector, Hero().Skull.Z);
     Measure(Gear);
@@ -1365,10 +1399,15 @@ void AMeadowHUD::Pose()
                                 Action.Shoulder * ActionWeight - .5 * Walk * Lag);
     // A hanging elbow points back. Only a loaded or fighting arm holds it out.
     const double Hangs = Walk * (1 - Bucket.Weight) * (1 - Grip) * (1 - Wound);
+    // The fingers close on whatever is in the hand. Nothing in it is a hand at
+    // rest. Dress has measured the weapon. The rod and the pail never change.
+    const Cinema::Fingers None;
+    const double Tool = FMath::Max(Grip, double(Bucket.Weight)), HoldsRight = FMath::Max(1. - Motion(Unarmed, 0., .5), Tool);
+    RightHand->Pose(FMath::Lerp(RightHaft, Bucket.Weight > Grip ? 4.8 : 3.5, Tool), HoldsRight, Acting ? Staged->Right : None);
     const FVector Hand = PlaceArm(HeroRig, true, Base + Target, RightWrist, Arm, Vambrace, RightGlove, Chest,
                                   Single + Share, Action.Elbow * ActionWeight - .55 * Hangs, ShoulderSlide,
                                   Action.RollArm * ActionWeight + 4 * Lag * Walk + .39 * FMath::RadiansToDegrees(Pronation),
-                                  FMath::Max3(1. - Unarmed, Grip, Bucket.Weight));
+                                  HoldsRight, *RightHand);
     // Let each sleeve rotate freely under its own straps. The opposite
     // shoulder stays visible when the hero turns back down the pier.
     auto FitPlate = [&](UProceduralMeshComponent *Pauldron, const USceneComponent *Sleeve,
@@ -1447,13 +1486,15 @@ void AMeadowHUD::Pose()
     LeftWrist = FQuat::Slerp(LeftWrist, SupportWrist, Support);
     LeftWrist = FQuat::Slerp(LeftWrist, RodRotation, Grip);
     LeftWrist = FQuat::Slerp(LeftWrist, FRotator(0, 90, 90).Quaternion(), Share);
+    const double HoldsLeft = FMath::Max3(Support, Grip, double(Share));
+    LeftHand->Pose(Share > .01 ? 4.8 : Grip > .01 ? 3.6 : LeftHaft, HoldsLeft, Acting ? Staged->Left : None);
     // With the fist on the hip, the elbow stands straight out to the side, where the chest cannot hide it.
     const FVector GuardPalm =
         PlaceArm(HeroRig, false, Free, LeftWrist, GuardShoulder, OffHand, LeftGlove, Chest, FMath::Max(Share, Support),
                  Leaving ? PivotWeight * (1. - Share) : Poised && !TwoHands ? 15. : .45 * Action.Coil - .55 * Hangs * (1 - FMath::Max(Share, Support)),
                  FVector(0, -1.1 * Walk * Step + (Support > 0 ? .5 : -.6) * Action.Reach * ActionWeight,
                          .5 * Walk * Lag - 2 * Action.Drive * ActionWeight),
-                 -.5 * Action.RollArm * ActionWeight - 5 * Lag * Walk, FMath::Max(FMath::Max3(Support, Grip, Share), Acting ? Staged->Reach : 0.));
+                 -.5 * Action.RollArm * ActionWeight - 5 * Lag * Walk, FMath::Max(HoldsLeft, Acting ? Staged->Reach : 0.), *LeftHand);
     FitPlate(GuardShoulder, GuardShoulder, GuardPalm, 1);
     const auto Delayed = Rowan::Strike(HitTime - .09, Kit, Gesture);
     if (Limbs.LongHair)
@@ -1893,6 +1934,9 @@ void AMeadowHUD::Review()
             FString Detail;
             Run.Frame->TryGetStringField(TEXT("fitting"), Detail);
             HiddenUI = Clean || Portrait || !Detail.IsEmpty();
+            // Inspect the sculpt without the starter's straps, hood and boots.
+            for (auto Part : {LeadBoot, RearBoot, LeadShin, RearShin, Legs, Headgear, Body, Arm, Shoulder, GuardShoulder, Scarf})
+                Part->SetVisibility(Detail != TEXT("body"));
             if (Portrait || !Detail.IsEmpty())
             {
                 FVector Centre = HeroRig->GetBoneLocation(TEXT("Head")) + FVector(-1, 8, 2);
@@ -1927,6 +1971,13 @@ void AMeadowHUD::Review()
                     Range = 356.;
                     Raise = 33.;
                 }
+                else if (Detail == TEXT("left") || Detail == TEXT("right"))
+                {
+                    Centre = (Detail == TEXT("left") ? LeftGlove : RightGlove)->GetComponentLocation();
+                    Range = 132.;
+                    Raise = 11.;
+                    FocusOffset = 3.;
+                }
                 else if (Detail == TEXT("grip"))
                 {
                     Centre = RightGlove->GetComponentLocation() + FVector(0, 0, 4);
@@ -1939,7 +1990,7 @@ void AMeadowHUD::Review()
                     Range = FMath::Clamp(6.12 * Sword->Bounds.SphereRadius, 306., 755.);
                     FocusOffset = 0.;
                 }
-                else if (Detail == TEXT("suit"))
+                else if (Detail == TEXT("suit") || Detail == TEXT("body"))
                 {
                     Centre = FVector(0, -114, 128);
                     Range = 784.;
@@ -1954,6 +2005,8 @@ void AMeadowHUD::Review()
                             Tris += Count;
                             if (Part == Sword)
                                 WeaponTris = Count;
+                            if (Part == RightGlove || Part == LeftGlove)
+                                Invalid += InvalidHandEdges(*Section);
                             for (const auto &Vertex : Section->ProcVertexBuffer)
                                 if (Vertex.Position.ContainsNaN() || Vertex.Normal.ContainsNaN())
                                     ++Invalid;
