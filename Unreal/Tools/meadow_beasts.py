@@ -202,6 +202,7 @@ def leg(m, s, suffix, k, hare):
                 [(5,4),(7.4,3.82),(7.11,2.9)],SAND,n=13,steps=3)
     else:
         # A cloven hoof with a flat bearing surface and a raised coronet.
+        first = len(m.coords)
         for j in (-1,1):
             def clove(t,a):
                 z,dx,r,w = curve(tuple(V(v) for v in (
@@ -217,6 +218,7 @@ def leg(m, s, suffix, k, hare):
                 [8.,9.6,8.67,6.2],SHADE,n=16,steps=2)
         fluted(m,foot,[p+V((10,5*s,17)),p+V((14,5*s,14)),p+V((16,5*s,8))],
                [3.9,3.34,.34],0x261727,0x99664e,n=9,steps=2,rings=1)
+        m.coat_since(first, 'Horn')
     # The shoulder fur overlaps the bicep. Let the larger muscle of the
     # hind leg read through a few strokes on the outside of the hock.
     marks=(
@@ -321,9 +323,11 @@ def eye(m,s,hare):
         depth=5.32-1.22*r*r-1.74*smooth(.74,1.19,r)
         glow=inner*(1-pupil)*(1-smooth(.82,.98,r))*(.22 if hare else .51)
         return plane(dx,dz,depth),(dye,.32 if r<.9 else .7,0.,glow),'Head',.86-.28*z
+    first = len(m.coords)
     rings(m,17,28,socket)
     m.oval('Head',plane(-4.3,1.14,5.36),(1.36,.67,1.39),(0xfff6dc,.29,0.,.89),.06,10)
     m.oval('Head',plane(.77,-1.94,5.3),(.57,.37,.57),(0xffdb8f,.31,0.,.56),0,8)
+    m.coat_since(first, 'Crystal')
     m.sweep('Head',[plane(-w-.5,-1,.5),plane(-5,3.7,3.91),plane(1,4.79,4.8),
                     plane(7,3.58,4),plane(11,2,2)],
             [.36,1.27,1.53,1.81,.26],0x211422,n=10,steps=3)
@@ -376,6 +380,7 @@ def tusks(m,s):
             [.75,1.71,2.5,2.7,.61],SOOT,n=10,steps=3)
     m.sweep('Head',[q(-127,9,58),q(-117,13,60),q(-109,16,61),q(-96,22,64),q(-86,21,66)],
             [3.81,(4.5,6.8),6.05,(6.8,8.7),6],RUST,n=15,steps=3)
+    first = len(m.coords)
     # Attachment to the jowl stays broad. The worn lower hook passes
     # through the original contact mark at (-134, -37, 76) on the near side.
     path=[q(-86,19,55),q(-95,28,42),q(-106,33,39),q(-119,36,44),q(-129,37,57),q(-134,37,76)]
@@ -394,6 +399,7 @@ def tusks(m,s):
             m.colors[k*4:k*4+3]=[light*(((hue>>d)&255)/255.)**2.2 for d in (16,8,0)]
     fluted(m,'Head',[q(-85,22,57),q(-92,32,51),q(-100,36,54),q(-104,36,64)],
            [6.24,5.77,3.51,.21],0xa05131,0xffe2a1,n=15,steps=4,rings=3)
+    m.coat_since(first, 'Bone')
     tuft(m,'Head',q(-107,13,64),q(-91,39,63),q(-75,36,58),6.41,
          RUST,COPPER,out,.73,9)
     for j in range(3):
@@ -534,18 +540,21 @@ def coat(m,hare):
 
 def build(mesh, name, hare):
     m=Skin(name)
+    m.substrate = "Fur"
     trunk(m,hare)
     for s,suffix in SIDES:
         for k in (-1,1):
             leg(m,s,suffix,k,hare)
+    first = len(m.coords)
     nose(m,hare)
+    m.coat_since(first, 'Skin')
     coat(m,hare)
     obj=mesh(name,m.coords,m.faces)
     data=obj.data
     dye=data.color_attributes.new(name='Dye', type='FLOAT_COLOR', domain='POINT')
     data.color_attributes.active_color=dye
-    paint,surfaces=temper(data,m.colors,m.finish)
-    dye.data.foreach_set('color',paint)
+    paint,surfaces,_,_=temper(data,m.colors,m.finish,m.roles)
+    dye.data.foreach_set('color',paint.ravel())
     groups=[{} for _ in m.coords]
     for (key,w),indices in m.influences.items():
         for index in indices:
@@ -555,7 +564,7 @@ def build(mesh, name, hare):
     primary=[regions[max(row, key=row.get)] for row in groups]
     data.attributes.new('part_index','INT','POINT').data.foreach_set('value',primary)
     data.attributes.new('finish_index','INT','POINT').data.foreach_set('value',range(len(m.coords)))
-    finishes=[(*f,.61 if f[0]>.73 else .16) for f in surfaces]
+    finishes=[(*f, 1.) for f in surfaces.tolist()]
     def weights(x,y,z,part,index):
         return groups[index]
     return weights, finishes

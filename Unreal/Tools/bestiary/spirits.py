@@ -401,6 +401,8 @@ def trails(m,brush,q,s,j,kind):
 
 def storm(m,kind):
     dark,body,edge,light,trim=TORNADOES[kind]
+    m.substrate = 'Crystal' if kind == 'prism' else 'Rune'
+    m.materials.update({light:'Rune', trim:'Bronze', GOLD:'Gold', STEEL:'Steel', PEARL:'Crystal'})
     p=V((4,0,99))
     chest=V((-10,0,136))
     root=m.bone('Body',p,chest,'Root')

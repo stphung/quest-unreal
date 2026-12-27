@@ -1083,6 +1083,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-27T01:34:09-08:00",
+      "Shell, scales and the storm coast",
+      "Eight new finishes bring the library to 32. On the Mac at Smooth, the Sunny Mantis has a softer shell highlight than the Meadow Serpent’s wet scales. Tilted rock shelves replace the repeated columns behind the Storm Leviathan. The brightest reflections in the wake still look grainy. In one shuffled greyscale study the author named 28 of 32 samples, missing bronze, steel, smooth leather and snow. The rig audit mapped all 151,760 encounters. Blender checked 10,724 joints on 365 rigs with a maximum error of 0.001228 cm. These are local stills and binding checks. The featured video predates this change.",
+      "visuals",
+      "HD-Dungeon"
+    ],
+    [
       "2026-12-27T01:24:56-08:00",
       "Preserve Deep scenery normals when Blender writes the FBX",
       "Blender 5.3.1 on Ubuntu reproduced five damaged faces. Four lost their directions during custom normal encoding and one chip had collapsed under the bevel. The exporter now replaces only invalid corners. Four isolated exports went from 299 invalid corners to zero, with unchanged positions, winding, all four material channels and normals on 11 control faces. An in-memory check covered the 3,146 invalid corners in 283 scenery models. The three-stone regression reads the exported files. Unreal import and appearance remain unverified.",
@@ -2014,7 +2021,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-27T01:24:56-08:00",
+  "updated": "2026-12-27T01:34:09-08:00",
   "videos": [
     [
       "Quest-Departure-07",

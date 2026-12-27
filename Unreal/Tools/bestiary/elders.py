@@ -35,11 +35,13 @@ ELDERS={
 
 
 def crystal(m,bone,a,b,width,paint,shine):
+    first = len(m.coords)
     d=b-a
     k=a+d*.71
     m.sweep(bone,[a,a+d*.17,k,b],[width*.81,width,width*.74,.3],paint,6,1)
     m.sweep(bone,[k-d*.035,k+d*.016],[width*.794,width*.755],shine,6,1)
     m.horn(bone,k,k+d*.132,b+UP*2,width*.73,shine,6)
+    m.coat_since(first, 'Ice' if m.substrate == 'Ice' else 'Crystal')
 
 
 def foliage(m,bone,a,s,kind,color,light):
@@ -382,6 +384,14 @@ def giant(m,kind):
     dark,skin,edge,light,style,trim=ELDERS[kind]
     wood=style in ('leaf','thorn','root','bone')
     mach=style in ('bronze','tomb','forge','coil')
+    m.substrate = 'Bark' if wood else 'Iron' if mach else 'Rock'
+    if style in ('quartz', 'crown'):
+        m.substrate = 'Ice' if kind == 'frost' else 'Crystal'
+    if style == 'mirror':
+        m.substrate = 'Steel'
+    m.materials.update({light:'Rune', trim:'Bronze' if mach else m.substrate, GOLD:'Gold'})
+    if style == 'leaf':
+        m.materials[trim] = 'Leaf'
     hollow=m.name=='HollowGiant'
     if hollow:
         # The furnace has gone cold except in the damaged rim and hand.

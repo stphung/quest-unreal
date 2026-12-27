@@ -32,6 +32,7 @@ def jaw(m,parent,h,paint,trim,light,impact=True,snout=1,tag=''):
 
 
 def brine_eel(m):
+    m.substrate = 'Scales'
     """A continuous S through the shoulder. All crests and scales share
     weights with the spine so they can follow the undulation of the bite."""
     midnight,reef,aqua,lip,belly=0x171e45,0x235193,0x1887a0,0x59e2d1,0xa2ded5
@@ -134,6 +135,7 @@ def brine_eel(m):
 
 
 def grub(m):
+    m.substrate = 'Chitin'
     """Six burnished amber saddles. Each skirt moves with its own joint."""
     m.bone('Body',(23,0,37),(-10,0,39),'Root')
     black=0x2c1b30
@@ -256,12 +258,14 @@ def chanterelle(m,head,v,petal,edge):
 
 
 def thicket(m,kind='sprout'):
+    m.substrate = 'Bark'
     queen=kind=='queen'
     thorn=kind=='thorn'
     bark,wood,leaf,edge,petal,light={
         'sprout':(0x633735,0xc67937,0x1e5f38,0xc2d846,0xdc501e,SUN),
         'queen':(0x5c2542,0xd78a63,0x672a64,0xffbd69,0xd33848,ICE),
         'thorn':(0x362139,0x962e49,0x125355,0x7bdd8f,0xa8284e,FIRE)}[kind]
+    m.materials.update({wood:'Wood', leaf:'Leaf', edge:'Leaf', petal:'Leaf', light:'Rune'})
     m.bone('Body',(20,0,39),(-22,0,46),'Root')
     m.oval('Body',(20,0,49),(48,39,42),bark,0,24)
     for i in range(9):

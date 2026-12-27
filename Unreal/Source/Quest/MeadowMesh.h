@@ -542,6 +542,9 @@ class Mesh
             Fade(Road, Track * (.56 + Light * .39));
             Fade(Clay, FMath::SmoothStep(62., 133., FMath::Abs(Bend + 22.)));
             Fade(Grass, Verge);
+            // Keep wheel ruts and the exposed shoulder on the earth layer.
+            if (Verge > .62)
+                Dye = Dye.As(Grain::Grass);
             Fade(Hollow, Verge * (1. - Light) * .84);
             Fade(Sunward, Verge * Light * FMath::SmoothStep(168., 584., X) * .81);
             Fade(Heather, .76 * FMath::SmoothStep(1150., 2520., X));

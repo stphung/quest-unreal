@@ -22,6 +22,7 @@ TIDE = {
 
 
 def shoal(m, kind):
+    m.substrate = 'Skin' if kind in ('kraken', 'lake', 'mother', 'ray') else 'Scales'
     if kind in ('kraken', 'lake', 'mother'):
         return cephalopod(m, kind)
     if kind == 'hydra':

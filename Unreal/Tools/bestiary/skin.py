@@ -14,7 +14,7 @@ SUN, ICE, FIRE = (0xffb420,.64,0.,1.6), (0x7cf5e7,.68,0.,1.14), (0xff5428,.67,0.
 
 @lru_cache(None)
 def pigment(paint):
-    code, rough, metal, glow = paint if isinstance(paint, tuple) else (paint,.87,0.,.013)
+    code, rough, metal, glow = paint if isinstance(paint, tuple) else (paint,.87,0.,0.)
     rgb = V([((code >> shift & 255)/255.)**2.2 for shift in (16,8,0)])
     return rgb, (rough,metal,glow,.12+.23*metal)
 
@@ -23,9 +23,21 @@ def blend(a,b,t):
     return {a:1-t,b:t}
 
 
+class Coat(tuple):
+    """An authored finish that survives tinting, still a four-component paint."""
+    def __new__(cls, role, paint):
+        value = super().__new__(cls, paint if isinstance(paint, tuple) else (paint,.87,0.,0.))
+        value.role = role
+        return value
+
+
 class Skin:
     def __init__(self,name):
         self.name = name
+        self.substrate = 'Skin'
+        self.materials = {IVORY:'Bone', HORN:'Horn', GUM:'Skin', GOLD:'Gold', STEEL:'Steel',
+                          SUN:'Rune', ICE:'Rune', FIRE:'Rune'}
+        self.roles = []
         self.coords, self.faces, self.colors, self.finish = [], [], [], []
         self.influences = defaultdict(list)
         self.bones = {}
@@ -42,6 +54,11 @@ class Skin:
     def pivot(self,name,start,parent='Body'):
         return self.bone(name,start,V(start)+UP*9,parent)
 
+    def material(self, paint, fallback=None):
+        if isinstance(paint, Coat):
+            return paint.role
+        return self.materials.get(paint, fallback or self.substrate)
+
     def vertex(self,pos,paint,binding,light=1.):
         idx=len(self.coords)
         self.coords.append(pos)
@@ -49,6 +66,7 @@ class Skin:
         tint=rgb*light
         self.colors.extend((*tint,1.))
         self.finish.append(finish)
+        self.roles.append(self.material(paint))
         if isinstance(binding,str):
             self.influences[(binding,1.)].append(idx)
         else:
@@ -57,6 +75,9 @@ class Skin:
                 if w>0:
                     self.influences[(key,round(w,4))].append(idx)
         return idx
+
+    def coat_since(self, start, role):
+        self.roles[start:] = [role] * (len(self.roles)-start)
 
     def band(self,start,count):
         for i in range(count):
@@ -124,9 +145,12 @@ class Skin:
         self.faces.append(tuple(range(start,start+n)))
 
     def horn(self,bone,root,bow,tip,width,paint=IVORY,n=10):
+        first = len(self.roles)
         self.sweep(bone,[root,bow,tip],[width,.63*width,.22],paint,n=n,steps=4)
+        self.coat_since(first, self.material(paint, 'Horn'))
 
     def eye(self,bone,center,s,paint=SUN,size=1.,pupil=True):
+        first = len(self.roles)
         o=V(center)
         def mass(delta,r,col):
             self.oval(bone,o+V(delta)*size,V(r)*size,col,.23,16)
@@ -135,6 +159,8 @@ class Skin:
         if pupil:
             mass((-4,8*s,.1),(2.3,1.4,4.8),INK)
             mass((-6,9*s,2.3),(1.45,1,1.3),IVORY)
+
+        self.coat_since(first, 'Crystal')
 
     def blade(self,bone,root,mid,tip,width,paint,edge,normal=ACROSS):
         # Curved tapered membrane with a raised painted midrib.
@@ -165,22 +191,10 @@ class Skin:
         data.polygons.foreach_set('use_smooth',[True]*len(data.polygons))
         mesh=bpy.data.objects.new(self.name,data)
         collection.objects.link(mesh)
-        color=data.color_attributes.new(name='Dye',type='FLOAT_COLOR',domain='POINT')
+        color=data.color_attributes.new(name='Dye',type='FLOAT_COLOR',domain='CORNER')
         data.color_attributes.active_color=color
-        from .varnish import temper
-        painted, coatings=temper(data,self.colors,self.finish)
-        color.data.foreach_set('color',painted)
-        channel=[[],[],[],[]]
-        for loop in data.loops:
-            j=loop.vertex_index
-            x,y,z=self.coords[j]
-            rough,metal,light,spec=coatings[j]
-            channel[0].extend((rough,1-metal))
-            channel[1].extend((light,1-spec))
-            channel[2].extend((y,1-x))
-            channel[3].extend((z,.31))
-        for label,values in zip(('Finish','Light','LocalXY','LocalZ'),channel):
-            data.uv_layers.new(name=label).data.foreach_set('uv',values)
+        from .varnish import coat_mesh
+        coat_mesh(data, color, self.colors, self.finish, self.roles)
         skeleton=bpy.data.armatures.new(self.name+' bones')
         rig=bpy.data.objects.new('Armature',skeleton)
         collection.objects.link(rig)
