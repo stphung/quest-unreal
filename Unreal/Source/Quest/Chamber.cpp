@@ -100,7 +100,7 @@ void AMeadowHUD::VaultScene()
         if (ShrineMotion.Open)
         {
             if (!InFlight)
-                ReturnToRoad();
+                SwitchSetCamera(RoadCamera);
             for (auto &Part : ShrineParts)
                 Part->SetVisibility(false);
             for (auto &Lamp : ShrineLights)
@@ -196,7 +196,7 @@ void AMeadowHUD::VaultScene()
         }
         for (auto &Lamp : ShrineLights)
             Lamp->SetVisibility(true);
-        PlayerOwner->SetViewTarget(ShrineCamera);
+        SwitchSetCamera(ShrineCamera);
     }
     const bool Reset = Attempts != Rig.Attempts || Steps < Rig.Steps;
     const P Hero = ReadTile(Field.GetArrayField(TEXT("hero")));

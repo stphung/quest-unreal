@@ -4,7 +4,7 @@ check    Fast. Each field C++ reads exists where it looks, with a type its acces
          Each word C++ compares is one that Rust can send.
 accept   Relearn the contract from the bridge tests after an intended change to a frame.
 replay   Draw a real frame of each shape and state in Unreal. Needs a built game.
-residency   Stress the return from the Deep on a ray-tracing GPU.
+residency   Stress camera changes from the Deep on a ray-tracing GPU.
 unread   List the fields that no C++ names.
 
 The bridge tests check the other half, that Rust sends nothing outside the contract.
@@ -452,12 +452,14 @@ def residency():
     deep = next(f for f in frames if ((f["panel"] or {}).get("deep") or {}).get("world"))
     road = next(f for f in frames if f["place"] == deep["place"] and not f["panel"]
                 and not f.get("dungeon") and not f.get("fish"))
-    shots = {"RoadStart": road, "DeepOpen": deep, "RoadReturn": road, "DeepAgain": deep, "RoadAgain": road}
+    flight = next(f for f in frames if ((f["panel"] or {}).get("board") or {}).get("kind") == "FlappyBird")
+    shots = {"RoadStart": road, "DeepOpen": deep, "RoadReturn": road, "DeepAgain": deep, "RoadAgain": road,
+             "DeepBeforeFlight": deep, "DirectFlight": flight, "RoadAfterFlight": road}
     pool = "r.RayTracing.ResidentGeometryMemoryPoolSizeInMB"
     log = frame_check.run("Residency", shots, host.free_port(), [f"{pool} 32"], capture=True)
     if "Ray tracing is enabled." not in log or f'{pool} = "32"' not in log:
         raise SystemExit("The residency check needs ray tracing enabled and a 32 MB test pool")
-    print("Both returns to the road passed with ray tracing enabled")
+    print("Deep to road and Deep to flight passed with ray tracing enabled")
 
 
 def replay():

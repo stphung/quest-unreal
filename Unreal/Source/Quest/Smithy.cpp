@@ -275,7 +275,7 @@ void AMeadowHUD::ForgeScene()
             for (auto &Lamp : ForgeLights)
                 Lamp->SetVisibility(false);
             if (!InFlight && !ShrineMotion.Open && !AtHome && !AtDeep)
-                ReturnToRoad();
+                SwitchSetCamera(RoadCamera);
             AtForge = false;
             ForgeBeat = -1;
         }
@@ -336,7 +336,7 @@ void AMeadowHUD::ForgeScene()
             Part->SetVisibility(true);
         for (auto &Lamp : ForgeLights)
             Lamp->SetVisibility(true);
-        PlayerOwner->SetViewTarget(ForgeCamera);
+        SwitchSetCamera(ForgeCamera);
         AtForge = true;
     }
     const FString Phase = (*Data)->GetStringField(TEXT("phase"));

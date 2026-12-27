@@ -353,7 +353,7 @@ void AMeadowHUD::FlightScene()
     {
         if (InFlight)
         {
-            ReturnToRoad();
+            SwitchSetCamera(RoadCamera);
             for (auto &Part : FlightParts)
                 Part->SetVisibility(false);
         }
@@ -394,7 +394,7 @@ void AMeadowHUD::FlightScene()
     {
         for (auto &Part : FlightParts)
             Part->SetVisibility(true);
-        PlayerOwner->SetViewTarget(FlightCamera);
+        SwitchSetCamera(FlightCamera);
         InFlight = true;
     }
     const double Travelled = Field.GetNumberField(TEXT("scroll"));

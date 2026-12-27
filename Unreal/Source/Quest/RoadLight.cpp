@@ -67,12 +67,12 @@ void AMeadowHUD::BreakLight(float Blend)
     }
 }
 
-void AMeadowHUD::ReturnToRoad()
+void AMeadowHUD::SwitchSetCamera(ACameraActor *NextCamera)
 {
-    // The road stays live while another set fills the ray tracing pool.
-    // In UE 5.9 a procedural section can still report IsValid() after
-    // eviction. Recreate its proxy at the cut, before the first road frame.
-    if (IsRayTracingEnabled() && PlayerOwner->GetViewTarget() != RoadCamera)
+    // UE 5.9 procedural sections can report IsValid() after their ray tracing
+    // geometry was evicted. Refresh live proxies at the cut. Even a direct
+    // cut between sets (Deep to flight) can bring road meshes back into range.
+    if (IsRayTracingEnabled() && PlayerOwner->GetViewTarget() != NextCamera)
     {
         TInlineComponentArray<UProceduralMeshComponent *> Parts(Stage);
         for (auto *Part : Parts)
@@ -80,7 +80,7 @@ void AMeadowHUD::ReturnToRoad()
                 Part->bVisibleInRayTracing && Part->GetNumSections() > 0)
                 Part->MarkRenderStateDirty();
     }
-    PlayerOwner->SetViewTarget(RoadCamera);
+    PlayerOwner->SetViewTarget(NextCamera);
 }
 
 void AMeadowHUD::FollowRoad()

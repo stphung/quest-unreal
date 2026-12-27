@@ -239,7 +239,7 @@ void AMeadowHUD::HavenScene()
         if (AtHome)
         {
             if (!InFlight && !ShrineMotion.Open && !AtDeep)
-                ReturnToRoad();
+                SwitchSetCamera(RoadCamera);
             for (auto &Part : HomeParts)
                 Part->SetVisibility(false);
             HomeSmoke->SetVisibility(false);
@@ -301,7 +301,7 @@ void AMeadowHUD::HavenScene()
         HomeSmoke->SetVisibility(true);
         HomeSparks->SetVisibility(true);
         HomeLight->SetVisibility(true);
-        PlayerOwner->SetViewTarget(HomeCamera);
+        SwitchSetCamera(HomeCamera);
     }
     Mesh Fumes(false), Fires(false);
     const bool Calm = QuestPreferences::ReducedMotion();

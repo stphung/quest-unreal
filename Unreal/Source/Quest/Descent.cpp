@@ -646,7 +646,7 @@ void AMeadowHUD::DeepScene()
                 Cast<USceneComponent>(Part)->SetVisibility(false);
             Daylight(true);
             if (!InFlight && !ShrineMotion.Open && !AtHome && !AtForge && HuntStage < 0)
-                ReturnToRoad();
+                SwitchSetCamera(RoadCamera);
             // A scene that was cut short, because the computer slept, is told again.
             if (const auto &Cut = DeepStage->Scene; Cut.Blocks())
             {
@@ -809,7 +809,7 @@ void AMeadowHUD::DeepScene()
     {
         AtDeep = true;
         Daylight(false);
-        PlayerOwner->SetViewTarget(DeepCamera);
+        SwitchSetCamera(DeepCamera);
         S.LastClock = Clock;
         S.Known.Reset();
         S.Frames = 0;
