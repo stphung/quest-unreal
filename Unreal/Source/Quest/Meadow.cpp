@@ -905,11 +905,9 @@ void AMeadowHUD::Pose()
     }
     // Aim through the opponent's guard, independent of its gameplay stats.
     if (!Acting)
-        GreatAim.Follow(Great && !AtRoster ? Gesture : Rowan::Phrase{}, GuardZ, HitTime);
-    const bool Mid = !Acting && GreatAim.Middle();
-    const double StrikeHeight = Great && !Acting && GreatAim.Last.Played ? GreatAim.Height : GuardZ;
-    const bool Fitted = Mid && Rowan::GreatMid::Retained(Gesture);
-    const bool PointMove = Gesture.Move == Rowan::Stroke::Drive;
+        GreatAim.Follow(Great && !AtRoster ? Gesture : Rowan::Phrase{}, GuardZ);
+    const bool Fitted = Great && !Acting && GreatAim.Last.Played;
+    const double StrikeHeight = Fitted ? GreatAim.Height : GuardZ;
     const bool Cut = Fitted && Gesture.Move == Rowan::Stroke::Cleave;
     if (Cut)
     {
@@ -917,24 +915,16 @@ void AMeadowHUD::Pose()
         K.Blade = FMath::Lerp(Adjusted.Blade, K.Blade, RestPose);
         K.Yaw = FMath::Lerp(Adjusted.Yaw, K.Yaw, RestPose);
     }
-    if (!Acting && Great)
+    if (Fitted)
     {
-        // A late arrival can leave the preparation unfinished. Start where
-        // the old guard stopped and meet Cross's first authored tangent.
-        const double Enter = Mid ? FMath::Lerp(GreatAim.Opening, 1., double(Motion(HitTime, 0., .046))) : GreatAim.Opening;
-        Rowan::GreatMid::GuardOffset(K, Gesture.From, Enter * (1. - RestPose) * (1. - Motion(HitTime, 0., .136)));
-    }
-    if (Mid)
-    {
+        Rowan::GreatMid::GuardOffset(K, Gesture.From, (1. - RestPose) * (1. - Motion(HitTime, 0., .136)));
         Rowan::GreatMid::GuardOffset(K, Gesture.Finish(), (1. - RestPose) * Motion(HitTime, Gesture.Blocked ? .445 : .64, 1.016));
     }
-    else if (!Acting && GreatAim.Prepared > 0.)
-        Rowan::GreatMid::GuardOffset(K, Gesture.Finish(), (1. - RestPose) * GreatAim.Prepared);
     // Use the actual bind height, holding the target stable during recoil.
     const double HeightDelta = (Fitted ? 105. : StrikeHeight) - (Short ? 87 : Spear ? 99 : Axe ? 80 : 93);
     const double Elevation = Short ? .35 : Spear || Great ? .20 : .28;
     const double Aim = HeightDelta * Motion(HitTime, .223, .37) *
-                       (1 - (Great && StrikeHeight < 93 ? Motion(HitTime, ContactTime, .465)
+                       (1 - (Great && !Fitted && StrikeHeight < 93 ? Motion(HitTime, ContactTime, .465)
                                                   : Motion(HitTime, .437, .68)));
     K.Hilt.Z += .5 * Aim;
     K.Blade -= Aim * Elevation;
@@ -945,7 +935,11 @@ void AMeadowHUD::Pose()
     if (Short && Gesture.Move == Rowan::Stroke::Rise)
         K.Lean += 9. * LowTarget * Motion(HitTime, .24, .365) * (1. - Motion(HitTime, .419, .55));
     Rowan::Weight Action = Rowan::Footwork(HitTime, Kit, Gesture);
-    if (Fitted && Gesture.Blocked && (Cut || PointMove) && HitTime < .493)
+    // Keep the front foot under the turning hip on the sweep. The
+    // descending cut steps farther forward to carry the weight over it.
+    if ((Fitted || Short) && Gesture.Move == Rowan::Stroke::Cross)
+        Action.Step *= .9;
+    if (Fitted && Gesture.Blocked && (Cut || Gesture.Move == Rowan::Stroke::Drive) && HitTime < .493)
     {
         Rowan::Phrase Incoming = Gesture;
         Incoming.Blocked = false;
@@ -1162,13 +1156,13 @@ void AMeadowHUD::Pose()
         (K.Twist + 6 * Action.Coil - 10 * Action.Drive) * (1 - Walk) + Gaited.ChestYaw, 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip);
     const double ActionWeight = (1 - Walk) * (1 - Grip);
     const FQuat Fold = FRotator(0, 0, Action.Hinge * ActionWeight).Quaternion();
-    const FQuat Chest = Fold *
+    FQuat Chest = Fold *
         FRotator(-14 * Stooping - 8 * Single - Action.Bank * (Poised ? .76 : 1.4) * ActionWeight + Gaited.ChestRoll + Rest * (3 + .7 * Breath - 4 * Wind), Twist + Action.Ribs * ActionWeight, Tilt).Quaternion();
     const FQuat Hips = FRotator(ActionWeight * Action.Bank + Gaited.HipRoll,
                                 -9 * Stooping + ActionWeight * Action.Yaw + Gaited.HipYaw + 6 * Flinch + Rest * (5. - 9. * Wind + 4. * Follow),
                                 .56 * ActionWeight * Action.Lean - 3 * Flinch)
                            .Quaternion();
-    const FQuat LowerBack = FQuat::Slerp(Hips, Chest, .47);
+    FQuat LowerBack = FQuat::Slerp(Hips, Chest, .47);
     // Where an arm is too short for the blow, even with the glide of the shoulder blade in ArmHarness,
     // the body goes down into it. The feet stay, so the knees bend for it. Work out what the arm
     // will miss at the hit, and sink into that from the start of the blow.
@@ -1205,12 +1199,9 @@ void AMeadowHUD::Pose()
             TargetKey = Path.Drive(TargetKey, Limbs, FVector(FreeStep.Cross, -152 + FreeStep.Shift, -13 + FreeStep.Sink));
             break;
         }
-        case Rowan::Stroke::Cross: TargetKey = Path.Cross(TargetKey, Action); break;
+        case Rowan::Stroke::Cross: TargetKey = Path.Cross(TargetKey, Action, Gesture, Kit); break;
         case Rowan::Stroke::Cleave: TargetKey = Path.Cleave(TargetKey, Limbs); break;
         }
-        // Follow a small change in the opponent's height with the torso.
-        // The wrists keep the same distance from the shoulders.
-        Base.Z += (StrikeHeight - 105.) * Bind;
         Base += Path.Sink * Sunk;
         // Keep the ordinary transition to rest when the opponent leaves.
         K.Hilt = FMath::Lerp(TargetKey.H - Stance - Path.Sink * Sunk, K.Hilt, RestPose);
@@ -1231,36 +1222,6 @@ void AMeadowHUD::Pose()
         // The fist keeps its place in the world while the edge is on its mark.
         K.Hilt -= Sink * Bind;
     }
-    // When the next enemy is already visible, let the withdrawn point
-    // reach the same world-space guard as the fitted thrust. Footwork and
-    // contact stay on the ordinary clock, including the last half step.
-    if (!Acting && !Mid && PointMove && GreatAim.Prepared > 0. && HitTime > .64)
-    {
-        const double Return = GreatAim.Prepared * Motion(HitTime, .64, .837) * (1. - RestPose) * ActionWeight;
-        const auto Close = Rowan::GreatMid::CloseGuard(Limbs, GreatAim.Prepared);
-        const FVector Stance(Action.Cross, -131 + K.Shift + Action.Shift, -3 + K.Sink + Action.Sink);
-        K.Hilt = FMath::Lerp(K.Hilt, Close.H - Stance, Return);
-        K.Blade = FMath::Lerp(K.Blade, Close.Blade, Return);
-        K.Yaw = FMath::Lerp(K.Yaw, Close.Yaw, Return);
-    }
-    // If the new enemy came into view late, the old point can still
-    // be moving when the queue changes strokes. Carry only the unfinished
-    // part of the guard, before idle or incidental displacement is added.
-    if (!Acting && Great && !Mid && PointMove && HitTime >= .74 && GreatAim.Last.Played)
-    {
-        const auto Close = Rowan::GreatMid::CloseGuard(Limbs, GreatAim.Prepared);
-        const FVector Stance(Action.Cross, -131 + K.Shift + Action.Shift, -3 + K.Sink + Action.Sink);
-        GreatAim.Residual = {K.Hilt + Stance - Close.H, K.Blade - Close.Blade, K.Yaw - Close.Yaw};
-        if (GreatAim.Prepared >= 1. || RestPose > 0. || ActionWeight < 1.)
-            GreatAim.Residual = {};
-    }
-    if (Mid && HitTime < .046)
-    {
-        const double CarryOver = (1. - Motion(HitTime, 0., .046)) * ActionWeight * (1. - RestPose);
-        K.Hilt += GreatAim.Entry.Hilt * CarryOver;
-        K.Blade += GreatAim.Entry.Blade * CarryOver;
-        K.Yaw += GreatAim.Entry.Yaw * CarryOver;
-    }
     if (Sunk > 0.)
     {
         // Around the hit the same blow can reach a little further still.
@@ -1277,6 +1238,20 @@ void AMeadowHUD::Pose()
             Base += Draw;
             K.Hilt -= Draw;
         }
+    }
+    // Aim the two hands together from the lower spine. Turn the blade, wrists
+    // and elbows through the same angle and take up the small change of
+    // forward reach in the stance. The feet stay planted on the road.
+    FQuat Incline = FQuat::Identity;
+    const FVector Waist = FVector(0, 0, 116) + Hips.RotateVector({0, 0, 18});
+    if (Fitted && Sunk > 0.)
+    {
+        const FVector Mark = FVector(7, 95, 113) - Base - Waist;
+        const double LiftToGuard = (StrikeHeight - 105.) * Motion(HitTime, .06, .28) * (1. - Motion(HitTime, .43, .74)) * ActionWeight * (1. - RestPose);
+        Incline = FQuat(FVector(1, 0, 0), FMath::Atan2(LiftToGuard, Mark.Y));
+        Base += Mark + FVector(0, 0, LiftToGuard) - Incline.RotateVector(Mark);
+        LowerBack = Incline * LowerBack;
+        Chest = Incline * Chest;
     }
     const auto Space = EBoneSpaces::WorldSpace;
     ResetPose(HeroRig, Base, Limbs.Skull.Z);
@@ -1385,6 +1360,11 @@ void AMeadowHUD::Pose()
     const double Yaw = FMath::Lerp(K.Yaw, 6., Carrying) + (OnBack ? 0 : 174) * Holster;
     const double Pronation = EdgeAngle * EdgeSet * ActionWeight * (1. - Holster);
     FQuat BladeRotation = FRotator(0, Yaw, CarryAngle).Quaternion() * FQuat(SteelAxis, Pronation);
+    if (Fitted && Sunk > 0.)
+    {
+        Target = Waist + Incline.RotateVector(Target - Waist);
+        BladeRotation = Incline * BladeRotation;
+    }
     if (OnBack && Holster > 0)
     {
         const FVector Axis = Spear ? Meadow::LanceAxis.GetSafeNormal() : FVector::UpVector;
@@ -1448,7 +1428,7 @@ void AMeadowHUD::Pose()
         BladeRotation = RightWrist = LedHands->RightWrist;
     }
     const FVector Hand = SwordSide.Place(HeroRig, Base + Target, RightWrist, Chest,
-                                         Single + Share, Action.Elbow * ActionWeight - .55 * Hangs, ShoulderSlide,
+                                         Single + Share, Action.Elbow * ActionWeight - .55 * Hangs, Incline.RotateVector(ShoulderSlide),
                                          HoldsRight);
     RightHand->Bend(SwordSide.ForearmInHand);
     RightHand->Update(RightGlove);
@@ -1476,8 +1456,8 @@ void AMeadowHUD::Pose()
     Palms.Left = LeftHand->Wrist();
     // With the fist on the hip, the elbow stands straight out to the side, where the chest cannot hide it.
     double GuardOut = Leaving ? PivotWeight * (1. - Share) : Poised && !TwoHands ? 15. : .45 * Action.Coil - .55 * Hangs * (1 - FMath::Max(Share, Support));
-    const FVector GuardSlide(0, -1.1 * Walk * Step + (Support > 0 ? .5 : -.6) * Action.Reach * ActionWeight,
-                             .5 * Walk * Lag - 2 * Action.Drive * ActionWeight);
+    const FVector GuardSlide = Incline.RotateVector(FVector(0, -1.1 * Walk * Step + (Support > 0 ? .5 : -.6) * Action.Reach * ActionWeight,
+                             .5 * Walk * Lag - 2 * Action.Drive * ActionWeight));
     double Below = Meadow::GreatswordSpacing;
     FQuat SupportWrist = BladeRotation;
     if (Great)

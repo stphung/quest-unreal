@@ -112,11 +112,13 @@ def contacts(move, fits):
     print(f"{move} in {len(fits)} frames. Minimum axial gaps in cm, gloves {gloves:.2f}, rear glove to pommel {pommel:.2f}")
     labels = ("between gloves", "rear glove to pommel", "rear cuff to pommel", "front cuff to pommel",
               "front glove to rear cuff", "rear glove to front cuff", "front glove off cuff", "rear glove off cuff")
+    problems = []
     for i, label in enumerate(labels, 3):
         # Each hand should join its own cuff. Other pairs should stay clear.
-        found = [key for key, row in fits.items() if bool(row[i]) != (i >= 9)]
+        found = [key for key, row in fits.items() if row[i] != int(i >= 9)]
         if found:
-            print(f"  {label} in {len(found)} frames, first at {found[0][0]} frame {found[0][1]}")
+            problems.append(f"{label} in {len(found)} frames, first at {found[0][0]} frame {found[0][1]}")
+    assert not problems, (move, problems)
 
 
 def record(move, port, reuse, figure, contact=False):
@@ -132,44 +134,47 @@ def record(move, port, reuse, figure, contact=False):
             env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
             subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
                            check=True, timeout=200)
+
+    def add(samples, key, value):
+        assert key not in samples, ("duplicate strike measurement", line)
+        samples[key] = value
+
     rows, gaps, joints, edges, hands, short, fits = {}, {}, {}, {}, {}, {}, {}
     tips, grips = {}, {}
     for line in path.read_text(errors="replace").splitlines():
         if "Quest handle " in line:
             label, main, second = line.split("Quest handle ")[-1].split()
-            grips[label[3:]] = float(main), float(second)
+            add(grips, label[3:], (float(main), float(second)))
         if "Quest spear point " in line:
             label, distance = line.split("Quest spear point ")[-1].split()
-            tips[label[3:]] = float(distance)
+            add(tips, label[3:], float(distance))
         if "Quest hand gap " in line:
             label, index, *data = line.split("Quest hand gap ")[-1].split()
             spacing, between, pommel = map(float, data)
             assert all(math.isfinite(v) for v in (spacing, between, pommel)), line
             assert spacing >= 18 and between > 0 and pommel > 0, (path, "check the two gloves and pommel", line)
-            hands[label[3:], int(index)] = (spacing, between, pommel)
+            add(hands, (label[3:], int(index)), (spacing, between, pommel))
         if contact and "Quest grip fit " in line:
             label, index, *data = line.split("Quest grip fit ")[-1].split()
-            key = label[3:], int(index)
-            assert key not in fits, line
-            fits[key] = tuple(map(float, data))
+            add(fits, (label[3:], int(index)), tuple(map(float, data)))
         if "Quest mace gap " in line:
             label, index, pixels = line.split("Quest mace gap ")[-1].split()
-            gaps.setdefault(label[3:], {})[int(index)] = float(pixels)
+            add(gaps.setdefault(label[3:], {}), int(index), float(pixels))
         if "Quest edge " in line:
             label, index, *data = line.split("Quest edge ")[-1].split()
             values = tuple(map(float, data))
             assert len(values) == 12 and all(math.isfinite(v) for v in values), line
-            edges[label, int(index)] = values
+            add(edges, (label, int(index)), values)
         if "Quest support " in line:
             label, index, *data = line.split("Quest support ")[-1].split()
             values = tuple(map(float, data))
             assert len(values) == 7 and all(math.isfinite(v) for v in values), line
-            joints[label, int(index)] = values
+            add(joints, (label, int(index)), values)
         if "Quest missed " in line:
             label, index, *data = line.split("Quest missed ")[-1].split()
             values = tuple(map(float, data))
             assert len(values) == 2 and all(math.isfinite(v) for v in values), line
-            short[label, int(index)] = values
+            add(short, (label, int(index)), values)
         if TAG not in line:
             continue
         label, index, *values = line.split(TAG)[-1].split()
@@ -333,7 +338,7 @@ if __name__ == "__main__":
     parser.add_argument("--logs", action="store_true", help="inspect previous captures")
     parser.add_argument("--port", type=int, default=host.free_port())
     parser.add_argument("--verbose", action="store_true")
-    parser.add_argument("--contact", action="store_true", help="report triangle intersections on greatsword grips")
+    parser.add_argument("--contact", action="store_true", help="check glove, cuff and pommel intersections on greatsword grips")
     parser.add_argument("--figure", choices=("male", "female"), default="male", help="which hero to fit")
     args = parser.parse_args()
     if not args.logs:

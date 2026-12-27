@@ -215,6 +215,26 @@ class SyntaxTests(unittest.TestCase):
                 check_strikes.pairs(left, right)
 
 
+class GripTests(unittest.TestCase):
+    def test_duplicate_cannot_replace_a_missed_grip(self):
+        with TemporaryDirectory() as folder, patch.object(check_strikes, "LOGS", Path(folder)):
+            log = Path(folder) / "FirstCut-male.log"
+            log.write_text("Quest missed FitLegendary 22 0 14.32\nQuest missed FitLegendary 22 0 0\n")
+            with self.assertRaisesRegex(AssertionError, "duplicate strike measurement"):
+                check_strikes.record(0, 0, True, "male")
+
+    def test_each_surface_pair_matters_even_when_projected_gaps_are_positive(self):
+        good = (1, 3.7, .54, 0, 0, 0, 0, 0, 0, 1, 1)
+        fits = {(name + suffix, frame): good for name in ("Legendary", "God")
+                for suffix in check_strikes.HEIGHTS for frame in range(10, 47)}
+        with contextlib.redirect_stdout(io.StringIO()):
+            check_strikes.contacts("FirstCut", fits)
+            for i in range(3, len(good)):
+                with self.subTest(pair=i), self.assertRaisesRegex(AssertionError, "Legendary frame 22"):
+                    fits["Legendary", 22] = good[:i] + (1 - good[i],) + good[i + 1:]
+                    check_strikes.contacts("FirstCut", fits)
+
+
 class GitTests(Scratch):
     checks = (script("unit", "", "core"), script("compile", "", "engine"), script("smoke", "", "engine"))
 

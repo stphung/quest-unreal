@@ -219,6 +219,12 @@ constexpr double GreatswordSpacing = 21.;
 constexpr double MinGreatswordSpacing = 18.;
 }
 
+// std::max can discard a NaN in the second hand before Worst sees it.
+double Peak(double A, double B)
+{
+    return ::Meadow::ArmStudy::Worse(B, A) ? B : A;
+}
+
 struct Seen
 {
     double Sword = 0, Guide = 0, Shoulder = 0, Other = 0;
@@ -281,8 +287,8 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
         const auto Rear = GuardSide.Place(HeroRig, Guide, SupportWrist, Chest, Support, GuardOut, GuardSlide, Support, Great);
         Now.Spacing = (Hand - Rear) | BladeRotation.GetUpVector();
         Now.LeadStrain = SwordSide.Strain;
-        Now.Roll = std::max(GuardSide.RawRoll, SwordSide.RawRoll);
-        Now.Tilt = std::max(GuardSide.Tilt, SwordSide.Tilt);
+        Now.Roll = Peak(GuardSide.RawRoll, SwordSide.RawRoll);
+        Now.Tilt = Peak(GuardSide.Tilt, SwordSide.Tilt);
         Now.Hilt = Hand;
         Now.Tip = Hand + BladeRotation.GetUpVector() * Weapon.End;
         Now.Mark = Hand + BladeRotation.RotateVector(Edge);
@@ -327,7 +333,7 @@ void Fit(Side &Arm, double Upper, double Fore, Vec Wrist)
     R.Wrist = Wrist;
 }
 
-bool Middle()
+bool Greatsword()
 {
     using namespace Rowan;
     Physique Long = Rowans, Short = Aspens;
@@ -338,6 +344,14 @@ bool Middle()
     const auto &Sword = Weapons[4];
     Worst Miss{.02}, Strain{1.}, Roll{Anatomy::Rolled}, Tilt{1.e-7}, Gap{0.}, ContactError{.02}, Join{.001};
     Worst Splice{.05}, QuickHilt{11.}, QuickPoint{35.};
+    const auto CheckGrip = [&](const Seen &S, const std::string &Where)
+    {
+        Miss.Take(Peak(S.Sword, S.Guide), Where);
+        Strain.Take(Peak(S.LeadStrain, S.Strain), Where);
+        Roll.Take(S.Roll, Where);
+        Tilt.Take(S.Tilt, Where);
+        Gap.Take(Peak(17.99 - S.Spacing, S.Spacing - 21.01), Where);
+    };
     const Guard Start[] = {Guard::Ready, Guard::Close, Guard::Close, Guard::Low};
     for (const auto *Body : {&Long, &Short})
         for (int M = 0; M < 4; ++M)
@@ -355,11 +369,7 @@ bool Middle()
                         {
                             const auto S = Blow(*Body, Sword, F, H, T, Idle, &Aim);
                             const auto Where = At + " at " + std::to_string(H) + " cm, " + std::to_string(T) + " s";
-                            Miss.Take(std::max(S.Sword, S.Guide), Where);
-                            Strain.Take(std::max(S.LeadStrain, S.Strain), Where);
-                            Roll.Take(S.Roll, Where);
-                            Tilt.Take(S.Tilt, Where);
-                            Gap.Take(std::max(17.99 - S.Spacing, S.Spacing - 21.01), Where);
+                            CheckGrip(S, Where);
                             if (T == .38)
                                 ContactError.Take((S.Mark - FVector(7, 95, H + 8)).Size(), Where);
                         }
@@ -383,6 +393,87 @@ bool Middle()
                         Join.Take((End.Tip - First.Tip).Size(), At + ", next guard");
                     }
                 }
+    // Match the editor's four single attacks from Ready. Include each side
+    // of contact and the return, where a hand can tip off an otherwise
+    // correctly placed hilt. The low Beetle has a guard height of 71 cm.
+    for (const auto *Body : {&Long, &Short})
+        for (int M = 0; M < 4; ++M)
+            for (double H : {71., 105., 107., 139.})
+            {
+                const Phrase F{Stroke(M), Guard::Ready, false, true};
+                GreatswordAim Aim;
+                for (int Frame = 11; Frame <= 46; ++Frame)
+                {
+                    const double T = Frame == 11 ? 0. : Contact + (Frame - 23) / 30.;
+                    const auto S = Blow(*Body, Sword, F, H, T, std::sin(2.6 * (5. + Frame / 30.)), &Aim);
+                    const auto At = std::string(Body->Name) + ", move " + std::to_string(M) + " from Ready at "
+                                  + std::to_string(int(H)) + " cm, frame " + std::to_string(Frame);
+                    CheckGrip(S, At);
+                    if (Frame == 23)
+                        ContactError.Take((S.Mark - FVector(7, 95, H + 8)).Size(), At);
+                }
+            }
+    // Start with a fresh sequence, then carry the guard through two
+    // four-strike phrases. The next foe can appear on the fourth hit.
+    for (const auto *Body : {&Long, &Short})
+        for (double FirstHeight : {101., 103.})
+        {
+            Sequence Queue;
+            GreatswordAim Aim;
+            const Stroke Expected[] = {Stroke::Cleave, Stroke::Rise, Stroke::Cross, Stroke::Drive,
+                                       Stroke::Cross, Stroke::Cleave, Stroke::Drive, Stroke::Rise};
+            Seen Last;
+            for (int I = 0; I < 8; ++I)
+            {
+                const double H = I < 4 ? FirstHeight : 103.;
+                const auto F = Queue.Next(false, true, false, H, 1.);
+                if (F.Move != Expected[I])
+                    return false;
+                const auto At = std::string(Body->Name) + ", sequence strike " + std::to_string(I + 1);
+                const auto First = Blow(*Body, Sword, F, H, 0., 0., &Aim);
+                if (I)
+                    Join.Take((Last.Tip - First.Tip).Size(), At + " start");
+                // At the top of the idle breath, Low to Rise used to
+                // bend the wrist off the shaft between the editor frames.
+                for (int Tick = 0; Tick <= 33; ++Tick)
+                {
+                    const double Time = Tick / 240.;
+                    CheckGrip(Blow(*Body, Sword, F, H, Time, 1.), At + " opening at " + std::to_string(Time));
+                }
+                for (double T : {.046, .136, .203})
+                {
+                    const auto Before = Blow(*Body, Sword, F, H, T - 1.e-8, 0., &Aim);
+                    const auto After = Blow(*Body, Sword, F, H, T + 1.e-8, 0., &Aim);
+                    Join.Take((After.Tip - Before.Tip).Size(), At + " at " + std::to_string(T));
+                }
+                for (int Frame = 22; Frame <= 24; ++Frame)
+                {
+                    const double Visible = I == 3 && Frame >= 23 ? 103. : H;
+                    const auto S = Blow(*Body, Sword, F, Visible, Contact + (Frame - 23) / 30., 0., &Aim);
+                    const auto Where = At + ", frame " + std::to_string(Frame);
+                    CheckGrip(S, Where);
+                    if (Frame == 23)
+                        ContactError.Take((S.Mark - FVector(7, 95, H + 8)).Size(), Where);
+                }
+                Last = Blow(*Body, Sword, F, I == 3 ? 103. : H, 1.016, 0., &Aim);
+            }
+        }
+    // Replacement at contact or during recovery must not retarget Drive.
+    for (const auto *Body : {&Long, &Short})
+        for (double Arrival : {.38, .58})
+        {
+            const Phrase Drive{Stroke::Drive, Guard::Low, false, true};
+            GreatswordAim Aim;
+            for (double T : {.366, .38, .58, .64})
+            {
+                const auto Kept = Blow(*Body, Sword, Drive, 101., T);
+                const auto Changed = Blow(*Body, Sword, Drive, T < Arrival ? 101. : 103., T, 0., &Aim);
+                const auto At = std::string(Body->Name) + " Drive replacement at " + std::to_string(Arrival)
+                              + ", recovery at " + std::to_string(T);
+                Join.Take((Kept.Tip - Changed.Tip).Size(), At + " tip");
+                Join.Take((Kept.Hilt - Changed.Hilt).Size(), At + " hilt");
+            }
+        }
     // At the queue tolerance, compare the last withdrawal to the next
     // attack with idle held fixed. Exercise both directions across each cut.
     for (const auto *Body : {&Long, &Short})
@@ -390,8 +481,6 @@ bool Middle()
             for (double Next : {71., 102.5, 105., 106.5, 139.})
                 for (auto Move : {Stroke::Cross, Stroke::Rise})
                 {
-                    if (!GreatswordAim::Fits(H) && !GreatswordAim::Fits(Next))
-                        continue;
                     const Phrase Out{Stroke::Drive, Guard::Low, false, true};
                     const Phrase In{Move, Guard::Close, false, true};
                     const auto Where = std::string(Body->Name) + " Drive to " + (Move == Stroke::Cross ? "Cross" : "Rise")
@@ -458,19 +547,47 @@ bool Middle()
                         QuickPoint.Take((SeenNow.Tip - Outgoing.Tip).Size(), Where);
                     }
                     Join.Take((SeenNow.Tip - Fresh.Tip).Size(), Where);
-                    Strain.Take(std::max(SeenNow.LeadStrain, SeenNow.Strain), Where);
-                    Tilt.Take(SeenNow.Tilt, Where);
-                    Miss.Take(std::max(SeenNow.Sword, SeenNow.Guide), Where);
-                    Roll.Take(SeenNow.Roll, Where);
-                    Gap.Take(std::max(17.99 - SeenNow.Spacing, SeenNow.Spacing - 21.01), Where);
+                    CheckGrip(SeenNow, Where);
                 }
             }
-    bool Good = Miss.Judge("middle guard, both hands on the grip (cm)");
-    Good &= Strain.Judge("middle guard, maximum wrist strain");
-    Good &= Roll.Judge("middle guard, raw forearm roll (radians)");
-    Good &= Tilt.Judge("middle guard, hand off shaft axis (radians)");
-    Good &= Gap.Judge("middle guard, separation outside winding (cm)");
-    Good &= ContactError.Judge("middle guard, blade off impact mark (cm)");
+    bool Good = Miss.Judge("greatsword, both hands on the grip (cm)");
+    // Compare the delayed 30 Hz handoffs at 101 cm with a6c79f6d.
+    // Allow .001 cm for rounding the reference and the float phase.
+    const auto High = [&](const Physique &Body, bool Quick, double Published)
+    {
+        const int RiseNumber = Quick ? 4 : 2;
+        const double Pace = std::max(1., 1.067 / (Quick ? .7 : 1.2));
+        Sequence Queue;
+        GreatswordAim Aim;
+        Phrase Out;
+        for (int I = 1; I <= RiseNumber; ++I)
+        {
+            Out = Queue.Next(false, true, false, 101., Pace);
+            Blow(Body, Sword, Out, 101., Contact, 0., &Aim);
+        }
+        const auto In = Queue.Next(false, true, false, 101., Pace);
+        const double When = 2.718201 + .28 + (RiseNumber - 1) * .92 / Pace, Next = When + .92 / Pace;
+        const int F = int(std::ceil(30. * (Next - .3801 / Pace)));
+        const float Last = float(.38 + (F - 1 - std::ceil(30. * When)) * Pace / 30.);
+        const float First = float(.38 + (F / 30. - Next) * Pace);
+        const auto A = Blow(Body, Sword, Out, 101., Last, std::sin((F - 1) * 2.6 / 30.), &Aim);
+        const auto B = Blow(Body, Sword, In, 101., First, std::sin(F * 2.6 / 30.), &Aim);
+        const double Travel = (B.Hilt - A.Hilt).Size();
+        const bool Pass = Out.Move == Stroke::Rise && In.From == Guard::High &&
+                          In.Move == (Quick ? Stroke::Cleave : Stroke::Cross) && Travel <= Published + .001;
+        std::printf("%s %s High to %s frame %d hilt %.4f cm (limit %.4f)\n", Pass ? "ok" : "FAILED",
+                    Body.Name, Quick ? "Cleave" : "Cross", F, Travel, Published + .001);
+        return Pass;
+    };
+    Good &= High(Long, false, 8.4964);
+    Good &= High(Short, false, 7.6235);
+    Good &= High(Long, true, 14.3878);
+    Good &= High(Short, true, 13.2065);
+    Good &= Strain.Judge("greatsword, maximum wrist strain");
+    Good &= Roll.Judge("greatsword, raw forearm roll (radians)");
+    Good &= Tilt.Judge("greatsword, hand off shaft axis (radians)");
+    Good &= Gap.Judge("greatsword, separation outside winding (cm)");
+    Good &= ContactError.Judge("greatsword, blade off impact mark (cm)");
     Good &= Splice.Judge("greatsword, queued guard displacement at equal idle (cm)");
     Good &= QuickHilt.Judge("greatsword, hilt travel across the queued frame (cm)");
     Good &= QuickPoint.Judge("greatsword, tip travel across the queued frame (cm)");
@@ -482,6 +599,12 @@ bool Middle()
 
 int main(int Count, char **Given)
 {
+    for (double Bad : {std::numeric_limits<double>::quiet_NaN(), -std::numeric_limits<double>::infinity()})
+        if (std::isfinite(Peak(0., Bad)) || std::isfinite(Peak(Bad, 0.)))
+        {
+            std::puts("FAILED invalid measurement hidden by the other hand");
+            return 1;
+        }
     const bool Table = Count > 1 && !std::strcmp(Given[1], "--table");
     const char *Moves[] = {"overhead", "rising", "crosscut", "drive"};
     Worst Hit{1.}, Guide{1.5}, Bent{1.5}, Rush{11.5}, Loose{18.}, High{20.}, Shrug{27.}, Pull{30.};
@@ -509,7 +632,7 @@ int main(int Count, char **Given)
                             if (std::abs(Time - Rowan::Contact) < .025)
                             {
                                 Hit.Take(Now.Sword, When);
-                                Near = std::max(Near, Now.Sword);
+                                Near = Peak(Near, Now.Sword);
                             }
                             (&Wrist != Hands ? Bent : Guide).Take(Now.Guide, When);
                             (Wrist.Rowan.X ? High : Loose).Take(Now.Sword, When);
@@ -519,12 +642,12 @@ int main(int Count, char **Given)
                             Previous = Now.Support;
                             Shrug.Take(Now.Shoulder, When);
                             Pull.Take(Now.Other, When);
-                            Any = std::max(Any, Now.Sword);
-                            Second = std::max(Second, Now.Guide);
+                            Any = Peak(Any, Now.Sword);
+                            Second = Peak(Second, Now.Guide);
                             if (Frame)
                             {
                                 Rush.Take((Now.Base - Last).Size(), When);
-                                Quick = std::max(Quick, (Now.Base - Last).Size());
+                                Quick = Peak(Quick, (Now.Base - Last).Size());
                             }
                             Last = Now.Base;
                         }
@@ -541,7 +664,7 @@ int main(int Count, char **Given)
     Good &= High.Judge("the same with a sculpted hand, whose wrist lies further back");
     Good &= Shrug.Judge("travel of the shoulder of the sword arm, on Rowan's size");
     Good &= Pull.Judge("the same of the arm that comes to a shaft");
-    Good &= Middle();
+    Good &= Greatsword();
     if (Good)
         std::printf("Both hands get where they strike in %d blows\n", Blows);
     return Good ? 0 : 1;

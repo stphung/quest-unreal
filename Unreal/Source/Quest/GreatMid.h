@@ -48,16 +48,6 @@ inline Control CloseGuard(const Body &Limbs, double Amount = 1.)
     return {K.Hilt, K.Blade, -6.};
 }
 
-inline bool Retained(const Phrase &F)
-{
-    switch (F.Move)
-    {
-    case Stroke::Cleave: return F.From == Guard::Ready;
-    case Stroke::Drive: return F.From == Guard::Low;
-    default: return F.From == Guard::Close;
-    }
-}
-
 inline double CutBind(double T)
 {
     const double U = Unit((T - .38) / .078), R = 1. - U;
@@ -80,7 +70,7 @@ struct Path
     double Fit(double Long, double Short) const { return FMath::Lerp(Long, Short, Size); }
     double Phase() const { return Checked ? .38 - .044 * S(.38, .493, T) : T; }
 
-    Control Cross(Control K, Weight &Act)
+    Control Cross(Control K, Weight &Act, const Phrase &Gesture, const Weapon &Kit)
     {
         const double U = S(.136, .2, T);
         Sink = FMath::Lerp(Fit({-.00055617,-.01523377,.00340855}, {.00194675,.00562004,-.01431153}),
@@ -92,8 +82,13 @@ struct Path
             {
                 const Control Angles = Join(T, .046, .136, {FVector::ZeroVector,41.015513,-4.479940}, {FVector::ZeroVector,333.508991,170.395126},
                                             {FVector::ZeroVector,33,11}, {FVector::ZeroVector,0,210});
-                K.Blade = Angles.Blade;
-                K.Yaw = Angles.Yaw;
+                // These tangents start from Close. Keep the difference from
+                // the actual opening guard until Strike has blended it out.
+                Key Start = Strike(0., Kit, Gesture);
+                GuardOffset(Start, Gesture.From, 1.);
+                const double From = 1. - S(0., .136, T);
+                K.Blade = Angles.Blade + (Start.Blade - 34.) * From;
+                K.Yaw = Angles.Yaw + (Start.Yaw + 6.) * From;
             }
             K.H += Sink * Sunk;
             return K;
@@ -145,14 +140,17 @@ struct Path
     {
         const FVector Old = Fit({.00017097,-.00721016,-.01015319}, {-.00304151,-.00251380,-.00200571});
         const FVector Press = Fit({-.00300853,.00013236,.00046955}, {.07172768,7.31033967,-9.50904266});
-        Sink = FMath::Lerp(Old, Press, S(.203, .35, T));
+        Sink = FMath::Lerp(Old, Press, S(.203, .38, T));
         Edge = Fit(28.98806722,28.89848745);
         if (T < .203)
         {
             const double D = FMath::Max(0., T - .136);
             const double Q = (D < .006 ? D * D / .012 : D - .003) / .064;
             K.H += Sink * Sunk;
-            return K + Control{{-8,-14,-18},-10,-8} * S(.046, .136, T)
+            // Start lifting the point as the weight leaves the low guard.
+            // Waiting for the hilt to move overextends the wrist.
+            K.Blade -= 10. * S(0., .11, T);
+            return K + Control{{-8,-14,-18},0,-8} * S(.046, .136, T)
                      + Control{{0,-10,0},-5,-4} * (Q * (2. - Q));
         }
         const Control Hit{{-2.03871762,-19.84779666,87.46012556},77.5,-4.5};
@@ -180,8 +178,11 @@ struct Path
             const Control V = Fit({ {-16.80637255, -275.33333333, 174.16421569}, -58.12377451, -11.49630367 },
                                       { {-16.80637255, -275.33333333, 174.16421569}, -58.12377451, -11.24130603 });
             const Control High{Limbs.Hand({-12,64,158}, true) + FVector(0,-134,-4),11.5,-11};
-            K = Join(T, .431, 1.016, P, V, High, {})
-              + Control{{0,4,-14},-9,0} * (S(.556,.756,T) * (1. - S(.774,1.016,T)));
+            // A queued stroke can already take over at .92 s. Recover
+            // the high guard earlier without changing the impact tangent.
+            const double Return = T + .06 * S(.60, .88, T);
+            K = Join(Return, .431, 1.016, P, V, High, {})
+              + Control{{0,4,-14},-9,0} * (S(.556,.756,Return) * (1. - S(.774,1.016,Return)));
         }
         else
         {
