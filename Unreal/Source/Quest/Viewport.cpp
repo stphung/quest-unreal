@@ -1,5 +1,7 @@
 #include "Meadow.h"
 #include "Preferences.h"
+#include "QuestPointer.h"
+#include "Widgets/SWindow.h"
 #include "Engine/Console.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
@@ -10,6 +12,35 @@
 
 namespace
 {
+// Use a hardware cursor so even a slow scene cannot hold the pointer back.
+// ICursor has no destroy operation. Keep one pair per display scale for the
+// process, like Unreal's hardware cursor cache, without replacing Default.
+void *Sword(ICursor &Cursor, int Step, bool Over)
+{
+    static TOptional<void *> Handles[3][2];
+    auto &Handle = Handles[Step][Over];
+    if (!Handle.IsSet())
+    {
+        const int Size = 36 + Step * 18;
+        TArray<FColor> Pixels;
+        Pixels.Reserve(Size * Size);
+        for (int Y = 0; Y < Size; ++Y)
+            for (int X = 0; X < Size; ++X)
+            {
+                const unsigned RGB = QuestPointer::Paint((X + .5) * 36 / Size, (Y + .5) * 36 / Size, Over);
+                // Mac reads FColor fields. The other backends take packed RGBA
+                // bytes, while FColor stores blue first on these desktops.
+#if PLATFORM_MAC
+                Pixels.Emplace(uint8(RGB >> 16), uint8(RGB >> 8), uint8(RGB), RGB ? 255 : 0);
+#else
+                Pixels.Emplace(uint8(RGB), uint8(RGB >> 8), uint8(RGB >> 16), RGB ? 255 : 0);
+#endif
+            }
+        Handle = Cursor.CreateCursorFromRGBABuffer(Pixels.GetData(), Size, Size, FVector2D::ZeroVector);
+    }
+    return Handle.GetValue();
+}
+
 QuestControls::FSource Sender(const FInputKeyEventArgs &Args)
 {
     const auto Hardware = FInputDeviceRegistry::FindDescriptor(Args.InputDevice);
@@ -24,6 +55,25 @@ bool IsModifier(FKey K)
     return false;
 }
 } // namespace
+
+#if !UE_BUILD_SHIPPING
+bool QuestPointer::CheckShapes()
+{
+    const auto Cursor = FSlateApplication::Get().GetPlatformCursor();
+    const bool Native = Cursor && Cursor->IsCreateCursorFromRGBABufferSupported();
+    for (int Step = 0; Step < 3; ++Step)
+    {
+        const double Tip = .5 * 36 / (36 + Step * 18);
+        if (!Paint(Tip, Tip, false) || Paint(Tip, Tip, true) != Paint(Tip, Tip, false) ||
+            Paint(28, 10, false) || !Paint(28, 10, true))
+            return false;
+        if (Native && (!Sword(*Cursor, Step, false) || !Sword(*Cursor, Step, true)))
+            return false;
+    }
+    UE_LOG(LogTemp, Display, TEXT("Quest pointer checked three scales, native handles: %s"), Native ? TEXT("yes") : TEXT("unavailable"));
+    return true;
+}
+#endif
 
 void UQuestViewport::Init(FWorldContext &Context, UGameInstance *Game, bool NewAudio)
 {
@@ -48,6 +98,13 @@ void UQuestViewport::Draw(FViewport *Target, FCanvas *SceneCanvas)
                     bDisableWorldRendering = true;
     Super::Draw(Target, SceneCanvas);
     bDisableWorldRendering = WasDisabled;
+    // Hover, controller use and film idle time can change without a mouse event.
+    const auto Shape = Screen.Cursor();
+    if (LastCursor != Shape && !FApp::IsUnattended())
+    {
+        LastCursor = Shape;
+        FSlateApplication::Get().QueryCursor();
+    }
 }
 
 // The character that follows a key belongs to that key alone. Once something
@@ -237,10 +294,29 @@ bool UQuestViewport::InputAxis(const FInputKeyEventArgs &Args)
 
 EMouseCursor::Type UQuestViewport::GetCursor(FViewport *Target, int32 X, int32 Y)
 {
-    if (!FSlateApplication::Get().IsActive() || (!Target->HasMouseCapture() && !Target->HasFocus()) ||
+    const auto Size = Target->GetSizeXY();
+    if (X < 0 || Y < 0 || X >= Size.X || Y >= Size.Y || !FSlateApplication::Get().IsActive() ||
+        (!Target->HasMouseCapture() && !Target->HasFocus()) ||
         (ViewportConsole && ViewportConsole->ConsoleActive()))
         return EMouseCursor::Default;
-    return Screen.Cursor();
+    const auto Shape = Screen.Cursor();
+    if (Shape == EMouseCursor::None)
+        return Shape;
+    const auto Cursor = FSlateApplication::Get().GetPlatformCursor();
+    if (!Cursor || !Cursor->IsCreateCursorFromRGBABufferSupported())
+        return Shape;
+    const auto Window = GetWindow();
+    const float Scale = Window ? Window->GetDPIScaleFactor() : 1.f;
+    const int Step = FMath::Clamp(FMath::RoundToInt(Scale * 2) - 2, 0, 2);
+    void *Handle = Sword(*Cursor, Step, Shape == EMouseCursor::Hand);
+    if (!Handle)
+        return Shape;
+    if (Handle != ActiveSword)
+    {
+        Cursor->SetTypeShape(EMouseCursor::Custom, Handle);
+        ActiveSword = Handle;
+    }
+    return EMouseCursor::Custom;
 }
 
 void UQuestViewport::LostFocus(FViewport *Target)

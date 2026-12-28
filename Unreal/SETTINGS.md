@@ -27,7 +27,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 
 ## Left out on purpose
 
-- **Field of view, camera shake and mouse sensitivity.** The camera is fixed and the pointer is the system’s own.
+- **Field of view, camera shake and mouse sensitivity.** The camera is fixed. Quest uses the system’s pointer speed and draws its own sword at the display scale.
 - **Textures, foliage, view distance and frame generation.** The scenes are small, or the choice would do nothing on this Mac.
 - **Color filters.** No screen should rely on color alone. A filter would hide that problem.
 - **Subtitles and languages.** The film has no speech, and Quest has only English text.
