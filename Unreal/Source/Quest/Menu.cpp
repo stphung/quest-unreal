@@ -413,7 +413,8 @@ void FQuestMenu::DrawKeyboard(Board &B)
                          : Listening        ? TEXT("Press the new key, or Esc to keep the present one.")
                                             : TEXT("If the new key is in use, the two actions trade places. Typing a name always uses the keys as printed.");
     B.Wrap(Note, 899, 738, 19, Refused.IsEmpty() ? Ivory : Ruby, 632, 26);
-    QuestEnamel::Prompts(B, TEXT("[Enter]  Change      [R]  Standard keys      [Esc]  Back"), Left, 842, 20, Ivory, false, Width);
+    const TCHAR *Prompts = Listening ? TEXT("[Esc]  Cancel") : TEXT("[Enter]  Change      [R]  Standard keys      [Esc]  Back");
+    QuestEnamel::Prompts(B, Prompts, Left, 842, 20, Ivory, false, Width);
 }
 
 bool FQuestMenu::ConsumeQuit()
