@@ -159,7 +159,17 @@ with TemporaryDirectory() as tmp:
         awards = shots['Achievements']['panel']['achievements']
         assert awards['entries'] and awards['lobby'] and not awards['titlesOpen']
         titles = shots['Titles']['panel']['achievements']
-        assert titles['titlesOpen'] and isinstance(titles['titles'], list)
+        assert titles['titlesOpen'] and titles['titles'] == []
+
+        def saved_files():
+            return {p.name: (p.stat().st_mtime_ns, p.read_bytes()) for p in save.glob('*.json')}
+
+        before = saved_files()
+        for command in ('Enter', 'QuestPick:titles:0,0:Enter', 'BackSpace'):
+            assert press(command)['panel']['achievements'] == titles, command
+            assert saved_files() == before, command
+        disabled = {hint['key'] for hint in titles['hints'] if not hint.get('enabled', True)}
+        assert disabled == {'Enter', 'Backspace'}
         assert len(names(press('Escape','Escape'))) == 2
         # The startup browser remembers its category independently of gameplay.
         assert press('A', 'Right')['panel']['achievements']['category'] == 1

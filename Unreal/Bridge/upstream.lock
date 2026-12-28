@@ -92,6 +92,7 @@ compile 0558854bd366447e src/ui/stormglass_scene.rs "match exchange_ui.selected_
 mirror cea6db2004f977b8 build.rs "fn main() {" .. "\n}" => Presentation/build.rs main
 mirror 1384fa4ce605b875 src/achievements/persistence.rs "pub fn achievements_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror 8a946042bf78471b src/challenges/flappy/logic.rs "let half_gap = game.pipe_gap" .. "handle_collision(game);" => src/boards.rs view
+mirror be9f18f923e96593 src/challenges/minesweeper/logic.rs "pub fn handle_first_click<" .. "\n}" => ../Source/Quest/Carvings.cpp Traps
 mirror e5013b44ef6f0527 src/challenges/mod.rs "pub fn apply_challenge_rewards(" .. "\n}" => src/boards.rs prize, src/receipt.rs Pending::settled
 mirror a9cfc0ae11d11e2d src/character/manager.rs "pub(super) struct CharacterSaveData {" .. "\n}" => src/cli_save/validation.rs hero
 mirror e299fc30146406de src/character/persistence.rs "pub(super) fn load_character_header(" .. "\n    }" => src/cli_save/validation.rs hero
@@ -107,13 +108,15 @@ mirror 0468e09123aa5b3f src/haven/logic.rs "pub fn haven_save_path(" .. "\n}" =>
 mirror 0c028438a18572b6 src/input/deep_input.rs "// Cap squad size at 5." .. "}" => src/deep_view/world.rs SQUAD
 mirror 3ab23f0555b710d4 src/input/deep_input.rs "// ── Promotion confirmation mode ──" .. "deep_ui.promotion_pending = false;" => src/deep_view.rs roster, src/deep_view.rs promotion_panel
 mirror 0331c843a3232580 src/input/deep_input.rs "fn map_hub_selection(" .. "\n}" => src/deep_view.rs active, src/deep_view/world.rs world
+mirror 87f1ab7b3ac0d44e src/input/loom_input.rs "fn handle_build_input(" .. "\n}" => src/loom_view.rs can_advance
 mirror 8e43093560bb8d6d src/input/minigame_input.rs "match state.game_over_shown_at {" .. "if let Some(ref mut minigame)" => src/receipt.rs Pending::before
 mirror 1cf27e305284c99e src/input/mod.rs "// 2. Haven screen (blocks other input when open)" .. "handle_base_game(" => src/pointer.rs Session::cursors
 mirror 84fe1f961e5ffe2d src/input/mod.rs "KeyCode::Char('w') | KeyCode::Char('W') => {" .. "_ => InputResult::Continue," => src/profiles.rs Session::profile_input, src/profiles.rs Session::show_report
 mirror 4e80c8a8fee2cace src/input/mod.rs "fn handle_bug_report_overlay(" .. "\n}" => src/profiles.rs Session::profile_input
 mirror b5dbc1928a966efc src/input/stormglass_input.rs "fn handle_invoke_trial_confirm(" .. "\n}" => src/exchange_view.rs trial_offer
 mirror 38fa78d5e429d0c5 src/input/stormglass_input.rs "fn handle_storm_lure_confirm(" .. "\n}" => src/exchange_view.rs exchange_page
-mirror f509e4ab317521c1 src/loom/logic.rs "fn deduct_from_resource_buffer(" .. "\n}" => src/loom_view.rs payment
+mirror f509e4ab317521c1 src/loom/logic.rs "fn deduct_from_resource_buffer(" .. "\n}" => src/loom_view.rs largest_buffer
+mirror c24e30b574e9c219 src/loom/logic.rs "pub fn try_upgrade_node(" .. "\n}" => src/loom_view.rs extractor
 mirror 572ef3830725c07e src/loom/persistence.rs "pub fn load_loom_from_path(" .. "\n}" => src/cli_save/validation.rs loom
 mirror 31a6d384c8c81151 src/loom/persistence.rs "pub fn loom_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror 0f824bb9a467be9c src/main.rs "// Auto-save every 30 seconds" .. "// Periodic update check" => src/controls.rs Session::autosave_if_due

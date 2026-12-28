@@ -337,6 +337,7 @@ panel.achievements.entries[].unlocked  bool
 panel.achievements.hero  string
 panel.achievements.hints  list
 panel.achievements.hints[]  object
+panel.achievements.hints[].enabled?  bool
 panel.achievements.hints[].key  string
 panel.achievements.hints[].label  string
 panel.achievements.lobby  bool
@@ -1440,6 +1441,7 @@ panel.exchange.cursor  int|null
 panel.exchange.enabled  bool
 panel.exchange.hints  list
 panel.exchange.hints[]  object
+panel.exchange.hints[].enabled?  bool
 panel.exchange.hints[].key  string
 panel.exchange.hints[].label  string
 panel.exchange.items  list
@@ -1745,6 +1747,7 @@ panel.loom.frame  int
 panel.loom.highlighted  bool
 panel.loom.hints  list
 panel.loom.hints[]  object
+panel.loom.hints[].enabled?  bool
 panel.loom.hints[].key  string
 panel.loom.hints[].label  string
 panel.loom.mode  "blocked"|"confirm"|"demolish"|"eternal"|"extractor"|"idle"|"pattern"|"recipe"|"shuttle"|"sourceA"|"sourceB"
