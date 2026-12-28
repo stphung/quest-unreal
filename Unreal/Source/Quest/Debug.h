@@ -11,6 +11,7 @@
 
 #if QUEST_DEBUG_MENU
 class UQuestViewport;
+class AMeadowHUD;
 
 class FQuestDebug
 {
@@ -22,7 +23,7 @@ class FQuestDebug
     // A small reminder that this is a test, with what the tools last did.
     void DrawStatus(Trials::Board &B, const FJsonObject &Tools, bool Paged);
     // Follow Tools/playtest.py, through the same events as a person.
-    void Follow(UQuestViewport &Keys, const Trials::View &Frame);
+    void Follow(UQuestViewport &Keys, const AMeadowHUD &HUD);
     // Where a close camera stands around the hero's head: degrees from the
     // face, distance, height above the eyes and field of view.
     TArray<double> Look;
@@ -40,6 +41,6 @@ class FQuestDebug
     bool Busy = false;
     double Until = 0.;
     // Returns what was wrong with the order, or nothing.
-    FString Obey(const FString &Order, UQuestViewport &Keys, const Trials::View &Frame);
+    FString Obey(const FString &Order, UQuestViewport &Keys, const AMeadowHUD &HUD);
 };
 #endif

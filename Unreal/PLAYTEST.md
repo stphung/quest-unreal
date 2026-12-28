@@ -125,11 +125,14 @@ python3 Unreal/Tools/check_session.py
 ./Unreal/play.sh --check
 python3 Unreal/Tools/live_check.py New Cadence
 python3 -B Unreal/Tools/check_quit.py
+python3 -B Unreal/Tools/check_roster.py
 ```
 
 The first command builds the debug library used by the Python session checks. The launcher builds the release library and the editor. The viewport tests run the release library in an offscreen game window.
 
 The Quit check uses the editor playtest tools and a disposable hero. Two boss awards arrive over the menu and its confirmation. The check cancels, simulates another writer, retries the save, reopens the same hero and quits by keyboard. Inspect the `Quit-*.png` screenshots for the selected row and the challenge and save warnings.
+
+The roster check creates two disposable heroes and pauses the playtest clock after a normal encounter. It reads the visible scene, hero mesh, enemy visibility and title from Unreal. Inspect the `Roster-*.png` screenshots for an empty meadow behind the preview, the same hero before, during and after Wiki and Report, and the correct Small or Legendary Dungeon title after switching in both directions. It dismisses each link with Escape.
 
 For independent compatibility checks, generate saves with the terminal game's own executable. After building with the launcher, pass `--release` to `check_session.py` and `replay_ascent.py` to test the exact Rust library used for normal play. Both default to the debug library.
 

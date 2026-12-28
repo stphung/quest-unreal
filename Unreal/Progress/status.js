@@ -912,7 +912,7 @@ receiveQuestStatus({
         "Run-Probe-MixedImport-StayLocal",
         "See Nia still selected after import"
       ],
-      "issue": 50
+      "issue": 131
     },
     {
       "id": "import",
@@ -1089,6 +1089,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-28T08:49:41-08:00",
+      "Keep the selected hero on the roster",
+      "On Mac at 4c65970, Change hero left the enemy and dungeon behind the list. Wiki and Report replaced Orin with Nia, and her Small Dungeon kept his Legendary Dungeon title. The offscreen Unreal roster check failed on those cases before the fix. It now sees the opening meadow after combat and fishing, the same selected mesh through both link prompts, and the correct title in both directions. The check uses two disposable saves in one subzone. Windows remains unverified.",
+      "roster",
+      "guide-New"
+    ],
     [
       "2026-12-28T07:19:40-08:00",
       "Controller navigation and safe exits",
@@ -2098,7 +2105,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T07:19:40-08:00",
+  "updated": "2026-12-28T08:49:41-08:00",
   "videos": [
     [
       "Quest-Departure-07",
