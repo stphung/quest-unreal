@@ -689,6 +689,66 @@ fn extractor_stores_follow_upgrades_and_downgrades() {
 }
 
 #[test]
+fn vessel_loadout_beats_the_last_road_without_relying_on_reflection() {
+    use quest::core::constants::{
+        ENEMY_STAT_VARIANCE_MAX, ENEMY_STAT_VARIANCE_MIN, ZONE_ENEMY_STATS,
+    };
+
+    let mut s = tester();
+    act(&mut s, "jump.vessel");
+    let gear = s.state.equipment.clone();
+    let zone = quest::zones::get_zone(LAST_ZONE).unwrap();
+    let part = zone.subzones.last().unwrap();
+    let depth = u64::from(part.depth - 1);
+    let (hp, hp_step, damage, damage_step, ..) = ZONE_ENEMY_STATS[LAST_ZONE as usize - 1];
+    let max_hp = ((hp + hp_step * depth) as f64 * ENEMY_STAT_VARIANCE_MAX) as u64;
+
+    // Low damage is the adverse roll for a hero relying on reflection.
+    // Test both ends against the upper HP bound with the real combat tick.
+    for variance in [ENEMY_STAT_VARIANCE_MIN, ENEMY_STAT_VARIANCE_MAX] {
+        act(&mut s, "jump.vessel");
+        assert!(
+            s.state.equipment == gear,
+            "Vessel gear changed on a fresh jump"
+        );
+        assert!(quest::vessel::can_launch(
+            &s.state,
+            s.loom.persistent.completed_pattern_count()
+        ));
+        assert_eq!(s.state.current_zone_id(), LAST_ZONE);
+        assert_eq!(s.state.current_subzone_id(), part.id);
+        assert!(s
+            .state
+            .zone_progression
+            .is_boss_defeated(LAST_ZONE, part.id));
+        assert!(!s.state.is_fighting_subzone_boss());
+        quest::core::enemy_spawning::spawn_enemy_if_needed(&mut s.state);
+        let enemy = s.state.combat_state.current_enemy.as_mut().unwrap();
+        enemy.max_hp = max_hp;
+        enemy.current_hp = max_hp;
+        enemy.damage = ((damage + damage_step * depth) as f64 * variance) as u64;
+        let mut won = false;
+        for _ in 0..600 {
+            for event in s.tick_game() {
+                match event {
+                    TickEvent::EnemyDefeated { .. } => won = true,
+                    TickEvent::EnemyAttack { .. }
+                    | TickEvent::PlayerDied
+                    | TickEvent::CombatRetreat { .. } => {
+                        panic!("Vessel hero failed to win before the enemy struck at {variance}")
+                    }
+                    _ => (),
+                }
+            }
+            if won {
+                break;
+            }
+        }
+        assert!(won);
+    }
+}
+
+#[test]
 fn vessel_gear_can_win_a_real_fight() {
     for _ in 0..64 {
         let mut s = tester();

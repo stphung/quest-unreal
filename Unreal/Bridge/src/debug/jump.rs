@@ -17,6 +17,7 @@ use quest::{
     zones::{self, FractureRegion},
     EnhancementProgress, GameState, Haven, Rarity,
 };
+use rand::{rngs::StdRng, Rng, SeedableRng};
 
 /// A hero and an account as they stood on first reaching a zone.
 #[derive(Clone, Copy)]
@@ -237,11 +238,10 @@ pub(super) fn fracture_cap(layer: u32) -> u32 {
 
 /// Quest wears whatever is better than the last find, so a player arrives in
 /// the best of several drops. One roll a slot would sometimes be hopeless.
-pub(super) fn dress(hero: &mut GameState, mark: &Mark) {
+pub(super) fn dress(hero: &mut GameState, mark: &Mark, rng: &mut impl Rng) {
     if mark.item_level == 0 {
         return;
     }
-    let rng = &mut rand::rng();
     for slot in crate::GEAR_SLOTS {
         let rarity = if slot == quest::EquipmentSlot::Weapon {
             mark.weapon
@@ -473,7 +473,7 @@ pub(super) fn soulforge_at(level: u8) -> EnhancementProgress {
 impl Session {
     /// Put this hero at the start of a zone with everything a player would
     /// have by then. Keeps only the name and the figure.
-    pub(super) fn arrive(&mut self, mark: Mark) {
+    pub(super) fn arrive(&mut self, mark: Mark, gear_rng: &mut impl Rng) {
         let now = quest::chrono::Utc::now().timestamp();
         let mut hero = GameState::new(self.state.character_name.clone(), now);
         hero.character_id = self.state.character_id.clone();
@@ -485,7 +485,7 @@ impl Session {
         let share = attributes_at(mark.level, hero.get_attribute_cap());
         fixtures::set_attributes(&mut hero, share);
         fixtures::advance_to_zone(&mut hero, mark.zone, mark.part);
-        dress(&mut hero, &mark);
+        dress(&mut hero, &mark, gear_rng);
         hero.fishing.rank = mark.fishing;
         hero.stormglass = mark.glass;
         hero.stormglass_discovered = mark.glass > 0;
@@ -593,7 +593,7 @@ impl Session {
         list.refresh_progress();
     }
 
-    pub(super) fn chapter(&mut self, chapter: &Chapter) -> Result<(), String> {
+    pub(super) fn chapter(&mut self, chapter: &Chapter) {
         let goal = mark(chapter.zone);
         let waits = matches!(
             chapter.before,
@@ -627,7 +627,15 @@ impl Session {
             }
             _ => (),
         }
-        self.arrive(mark);
+        if chapter.before == Before::Launch {
+            // Reflection can win several trial fights and still fail against
+            // a lower damage roll. This set of normal drops beats even the
+            // highest HP roll before the enemy strikes. Only gear is seeded.
+            const VESSEL_GEAR_SEED: u64 = 50;
+            self.arrive(mark, &mut StdRng::seed_from_u64(VESSEL_GEAR_SEED));
+        } else {
+            self.arrive(mark, &mut rand::rng());
+        }
         let name = self.state.character_name.clone();
         match chapter.before {
             Before::Prestige => {
@@ -678,38 +686,7 @@ impl Session {
         self.settle();
         if matches!(chapter.before, Before::StormCitadel | Before::LastBoss) {
             self.dress_to_win(&mark);
-        } else if chapter.before == Before::Launch {
-            // A single lucky critical hit can disguise a poor loadout.
-            for _ in 0..32 {
-                if (0..3).all(|_| self.wins_on_the_road()) {
-                    return Ok(());
-                }
-                dress(&mut self.state, &mark);
-                self.settle();
-            }
-            return Err("No winning Vessel loadout found. Try the jump again.".into());
         }
-        Ok(())
-    }
-
-    /// The Vessel boss is already beaten. Try the opening road encounter
-    /// on an unsaved copy. Require a win within half the timeout.
-    fn wins_on_the_road(&self) -> bool {
-        use quest::TickEvent::*;
-        let mut trial = Session::new();
-        trial.put_back(self.snap(""));
-        let ticks = quest::core::constants::MOB_FIGHT_TIMEOUT_SECONDS * 500.
-            / quest::TICK_INTERVAL_MS as f64;
-        for _ in 0..ticks as u32 {
-            for event in trial.tick_game() {
-                match event {
-                    EnemyDefeated { .. } => return true,
-                    PlayerDied | CombatRetreat { .. } => return false,
-                    _ => (),
-                }
-            }
-        }
-        false
     }
 
     /// The same gear roll can make a boss impossible, since every hit below
@@ -728,7 +705,7 @@ impl Session {
             if best.0 >= WORTH_WATCHING {
                 break;
             }
-            dress(&mut self.state, mark);
+            dress(&mut self.state, mark, &mut rand::rng());
             self.settle();
         }
         self.state.equipment = best.1;

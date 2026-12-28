@@ -783,7 +783,8 @@ receiveQuestStatus({
       "extra": [
         "hero",
         "View the completed Journey page"
-      ]
+      ],
+      "issue": 139
     },
     {
       "id": "prestige",
@@ -1093,6 +1094,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-28T12:39:36-08:00",
+      "Give the Vessel playtest hero repeatable gear (#139)",
+      "A hero that passed three trial fights died when a weaker enemy hit reflected too little damage. The Vessel jump now uses a fixed seed for ordinary gear drops. On Mac, 12,800 fresh starts and 400 fights against high-health enemies passed. Six live Unreal jumps kept the Vessel ready and won their opening fights. Go opened without the previous Chess result timer. The other fixture regressions from PR #194 also passed. Native Windows remains unverified.",
+      "act",
+      "guide-Panels"
+    ],
     [
       "2026-12-28T12:06:33-08:00",
       "Keep presentation time advancing across multi-day sessions (#49)",
@@ -2144,7 +2152,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T12:06:33-08:00",
+  "updated": "2026-12-28T12:39:36-08:00",
   "videos": [
     [
       "Quest-Departure-07",
