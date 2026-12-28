@@ -99,6 +99,7 @@ struct Watch
 {
     std::vector<Vec> Hem;
     float Deep = -1e4f, Taut = 0, Fast = 0, High = -1e4f, Jerk = 0;
+    float HighestHem = -1e4f;
     bool Sound = true;
 
     Vec Mean() const
@@ -139,6 +140,11 @@ struct Scene
         if (!W.Hem.empty())
             W.Jerk = std::max(W.Jerk, Length(Hem - W.Hem.back()));
         W.Hem.push_back(Hem);
+        for (int I = 0; I < P.Columns; ++I)
+        {
+            const float Rise = Cloth.Points[P.At(I, P.Rows - 1)].Z - Cloth.Points[P.At(I, 0)].Z;
+            W.HighestHem = std::max(W.HighestHem, Rise);
+        }
         W.Deep = std::max(W.Deep, Cloth.Depth(Body));
         W.Taut = std::max(W.Taut, Cloth.Stretch());
         W.Fast = std::max(W.Fast, Cloth.Fastest());
@@ -278,6 +284,7 @@ int main(int Count, char **Words)
         Scene S(true);
         const Watch W = S.Play(1.2f, [](float T) { return Stance{{}, Pi * Ease(T / .8f), 0, 0}; });
         Sane("turning", W, true);
+        Expect(S.Cloth.Restarts == 0, "turning", "the cape reset during the pivot", S.Cloth.Restarts);
         float Side = 0;
         for (const Vec &P : W.Hem)
             Side = std::max(Side, std::abs(P.X - Rest.X));
@@ -333,6 +340,25 @@ int main(int Count, char **Words)
         Sane(B.Name, After);
         Expect(After.Jerk * S.Rate < 420, B.Name, "it jerked after the start, cm/s", After.Jerk * S.Rate);
     }
+    for (float Rate : {30.f, 60.f})
+    {
+        // On retreat the hero is still bent forward and walking when the
+        // dungeon gives way to the road, almost in place but facing back.
+        Scene S(true);
+        S.Rate = Rate;
+        S.Play(1, Walk);
+        const Stance Exit{{0, 126, 0}, Pi - .07f, .25f, 5.8f};
+        const Watch W = S.Play(1, [&](float T) {
+            Stance Road = Exit;
+            Road.At.Y -= 118.f * T;
+            Road.Stride += 5.8f * T;
+            return Road;
+        });
+        const std::string Case = "dungeon exit at " + std::to_string(int(Rate)) + " fps";
+        Sane(Case, W, true);
+        Expect(W.HighestHem < 0, Case, "hem above its shoulder seam, cm", W.HighestHem);
+        Expect(S.Cloth.Restarts == 0, Case, "the cape lost its drape at the cut", S.Cloth.Restarts);
+    }
     {
         // A held picture. Moving the hero by hand takes the cape along.
         Scene S(true);
@@ -368,6 +394,6 @@ int main(int Count, char **Words)
     }
     if (Failures)
         return 1;
-    std::printf("The cape hangs, sways, streams, lags, settles and recovers in 17 scenes\n");
+    std::printf("The cape hangs, sways, streams, lags, settles and recovers in 19 scenes\n");
     return 0;
 }

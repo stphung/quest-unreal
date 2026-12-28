@@ -271,19 +271,29 @@ class Fabric
         if (Points.empty())
             return;
         const float Jump = Length(Now.Chest.P - Last.Chest.P);
+        // A dungeon retreat cuts to almost the same spot facing the other
+        // way. Follow the hips so a twist of the shoulders stays in motion.
+        const bool Reversed = Dot(Last.Hips.Y, Now.Hips.Y) < -.9f;
         const bool Lost = !(Seconds >= 0 && Seconds <= Hitch) || !(Jump <= Leap || Jump <= Speed * Seconds) || Broken;
         if (!Hung || Lost)
         {
             Restart(Now, Wind, .4f);
             return;
         }
-        if (Seconds > 0)
+        if (Seconds > 0 && !Reversed)
             Run(float(Seconds), Now, Wind);
         else
         {
-            // Time stands still, so carry the cloth along with the body.
+            // At a cut or a held picture the drape travels with the wearer.
             for (Vec &P : Points)
                 P = Now.Chest.Out(Last.Chest.In(P));
+            if (Reversed)
+            {
+                Frame From = Last.Chest, To = Now.Chest;
+                From.P = To.P = {};
+                for (Vec &V : Speeds)
+                    V = To.Out(From.In(V));
+            }
             Last = Now;
         }
     }

@@ -366,7 +366,9 @@ The first check takes seconds and is part of `make check`. It fails when a cape 
 
 Add `-QuestCloak` to any run of the game to get one line in its log, with how far the cape swayed, its distance from the body and its cost. `playtest.py start -- -QuestCloak` does so for a live game.
 
-A scene that poses the hero by hand gets the cloth for free, because `Pose` drapes it on the body wherever the body is. The cloth moves by the change in `Clock`. Call `Cape.StepBy(Seconds)` before `Pose` to give an exact step instead, and `Cape.Hang()` to start again from a calm pose. A jump of more than 55 cm in one picture, a pause of more than a quarter second or a clock that goes back starts again by itself.
+To check a dungeon retreat, start a fresh playtest hero and run `dungeon:0`, wait for the walk to finish, then run `dungeon.leave`. Watch the whole pivot in the room and the first half second on the road. The cape should swing through the pivot and hang below the shoulders when the road appears. Repeat with `gear.all` and with the other hero. For the scarf, try `look 112 190 7 32 -15` before equipping armor and after a first prestige. Use `look away` to return to play size.
+
+A scene that poses the hero by hand gets the cloth for free, because `Pose` drapes it on the body wherever the body is. The cloth moves by the change in `Clock`. Call `Cape.StepBy(Seconds)` before `Pose` to give an exact step instead, and `Cape.Hang()` to start again from a calm pose. A jump beyond both 55 cm and the cloth speed limit, a pause of more than a quarter second or a clock that goes back starts again by itself. When the hips reverse by more than 154° in one picture within those limits, the cape carries its folds and motion through the cut.
 
 ### Check the walk
 

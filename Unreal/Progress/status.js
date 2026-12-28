@@ -629,7 +629,8 @@ receiveQuestStatus({
       "name": "Travel between scenes",
       "summary": "The hero walks out and the location changes under a short fade.",
       "evidence": "48 recordings covered 18,927 frames, 134 changes of scene and all 25 fish species. Maximum measured heel slip was 0.36 cm. The pail cleared the armor and legs by at least 1.59 cm. The review includes entrances, returns, retreats and enemy handoffs.",
-      "media": "pond-hd"
+      "media": "pond-hd",
+      "issue": 132
     },
     {
       "id": "dungeon",
@@ -1089,6 +1090,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-28T10:04:04-08:00",
+      "Keep the cape down on the road out of a dungeon",
+      "On the Mac at 34a5622, the hero reversed direction in one frame at the cut. The hem rose up to 59.4 cm above its shoulder seam on Rowan and 30.2 cm on Aspen. The cloth now carries its folds and velocity through a near reversal within the normal step limits. In 12 instrumented Unreal exits at 30 fps, with and without armor, the hem stayed at least 23.0 cm below the seam on Rowan and 12.4 cm below on Aspen. The separate cloth study failed on the old solver at 30 and 60 fps and passed on the change. Both starter scarves stayed attached before and after prestige with the collar fix from #87. Hair fit and Windows remain outside this Mac check.",
+      "travel",
+      "pond-hd"
+    ],
     [
       "2026-12-28T08:49:41-08:00",
       "Keep the selected hero on the roster",
@@ -2105,7 +2113,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T08:49:41-08:00",
+  "updated": "2026-12-28T10:04:04-08:00",
   "videos": [
     [
       "Quest-Departure-07",
