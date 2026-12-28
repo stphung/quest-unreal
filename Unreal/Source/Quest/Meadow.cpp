@@ -734,7 +734,7 @@ void AMeadowHUD::Pose()
     }
     FocusAmount = Reviewing && !AnimatedReview
                       ? Goal
-                      : FMath::Lerp(FocusFrom,FocusGoal,FMath::SmoothStep(0.f,.43f,Clock-FocusAt));
+                      : FMath::Lerp(FocusFrom,FocusGoal,FMath::SmoothStep(0., .43, Clock - FocusAt));
     RoadCamera->SetActorLocation(FVector(-1550,0,365) + FocusAmount*FVector(183,0,-30));
     RoadCamera->GetCameraComponent()->PostProcessSettings.DepthOfFieldFocalDistance=1576-185*FocusAmount;
     FlightScene();
@@ -2082,6 +2082,14 @@ void AMeadowHUD::Review()
     {
         // Frames are consecutive, unmodified Rust snapshots. Motion is sampled
         // at a fixed rate independent of the speed of offscreen rendering.
+#if !UE_BUILD_SHIPPING
+        // Replay the same snapshots late in a session without advancing Quest.
+        if (ReviewFrame == 0 && FParse::Param(FCommandLine::Get(), TEXT("QuestLateReview")))
+        {
+            Clock = 14. * 86400.;
+            UE_LOG(LogTemp, Display, TEXT("Quest review clock %.0f"), Clock);
+        }
+#endif
         const int Frame = ReviewFrame++ - 42;
         if (Frame < 0)
         {

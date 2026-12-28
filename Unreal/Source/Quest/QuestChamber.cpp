@@ -733,7 +733,7 @@ void AMeadowHUD::ChamberPose(bool Inside, float Door)
         return;
     // The gate is the exit. Raise it while the traveller approaches and
     // settle the bars behind him as he steps away in the next room.
-    const float Phase = FMath::SmoothStep(0.f, .72f, Clock - RoomChanged);
+    const float Phase = FMath::SmoothStep(0., .72, Clock - RoomChanged);
     const float Lift = FMath::Lerp(PreviousHeight, GateHeight, Phase);
     // A sealed passage leads to the boss or holds the key. The hero
     // must use a side corridor until Quest releases the chains.

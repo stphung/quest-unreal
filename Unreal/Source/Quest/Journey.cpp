@@ -198,7 +198,7 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
                 // Even the shortest procedural route needs a settled frame
                 // after the splash before the bucket leaves the boards.
                 using namespace Meadow::Angling;
-                const float Dry = Clock + (FinishTime - CatchAge()) / LandingRate + .05;
+                const double Dry = Clock + (FinishTime - CatchAge()) / LandingRate + .05;
                 TravelStart = FMath::Max(TravelStart, Dry - float(LiftPail) * TravelDuration);
             }
             KeptPail = InterruptedPier && !Fishing && KeepHandle && Live && FromScene.Z == 1;
@@ -218,7 +218,7 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
 
 void AMeadowHUD::TravelPose()
 {
-    Travel = FMath::Clamp((Clock - TravelStart) / TravelDuration, 0.f, 1.f);
+    Travel = FMath::Clamp((Clock - TravelStart) / TravelDuration, 0., 1.);
     const bool Across = WalkPath.Backtrack && LastScene.Z == 2;
     const double Midpoint = TravelStart + WalkPath.Cut * TravelDuration;
     if (!InAisle() && !OnLocation && Across && Travel >= WalkPath.Cut)
@@ -247,7 +247,7 @@ void AMeadowHUD::TravelPose()
         {
             AisleStart = -1;
             AisleView(false);
-            Travel = FMath::Clamp((Clock - TravelStart) / TravelDuration, WalkPath.Cut, 1.f);
+            Travel = FMath::Clamp((Clock - TravelStart) / TravelDuration, double(WalkPath.Cut), 1.);
         }
         else
             AisleView(true);
