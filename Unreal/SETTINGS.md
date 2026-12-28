@@ -35,14 +35,14 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 
 ## How the controls work
 
-- Each prompt on the screen is also a button. Rows, tabs, squares and boards take clicks. A key is optional, except for typing a name.
+- Each prompt on the screen is also a button. Rows, tabs, squares and boards take clicks. The controller has an on-screen grid for typing a name.
 - A click moves Quest’s own cursor and then presses the key that the screen shows. The rules can’t tell a mouse from a keyboard.
 - One press counts per picture, so a pile of clicks after a stall can’t confirm something unseen. Timed boards are exempt.
 - A button acts when it is released on the place where it was pressed. Moving away first cancels it.
 - Timed boards pause through Quest’s own forfeit prompt when the menu opens or the window loses focus.
 - A mouse can be faster than keys on the boards that ask for a direction or a column. The rules, timing and rewards are the same.
 
-The code already has controller buttons, prompts and settings. They are untested. [Issue #23](https://github.com/stphung/quest-unreal/issues/23) tracks that work, including typing a name with a controller.
+The [controller guide](README.md#controls) lists the defaults. Automatic uses the model reported by Unreal. If a driver reports only a generic gamepad, choose Xbox or PlayStation here. Confirm defaults to the bottom button. Swapping it also moves Back. Back resumes at the forfeit question. To give up, highlight Forfeit and confirm, or press the top button at the question. [Issue #23](https://github.com/stphung/quest-unreal/issues/23) tracks hardware testing.
 
 ## Where settings are kept
 

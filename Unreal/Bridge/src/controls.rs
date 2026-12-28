@@ -348,7 +348,28 @@ impl Session {
             loom_ui: &mut s.loom,
         }
     }
+    pub(super) fn save_for_exit(&mut self) {
+        // A paid Surge has unsimulated ticks. Finish them with Quest's skip.
+        // Both the skip and the wake paths already save their own changes.
+        let surge = self.state.chrono_surge_active;
+        if surge {
+            self.skip_surge();
+        }
+        // Check for sleep before an ordinary final save stamps away time.
+        if !self.resume_from_sleep() && !surge {
+            self.save();
+        }
+    }
+
     pub fn input(&mut self, key: &str) {
+        // Only the game's explicit Quit confirmation sends this. It must
+        // save even if a new award is waiting for a key underneath the menu.
+        if key == "Quit" {
+            self.save_for_exit();
+            self.ui.quit =
+                self.ui.profiles.lobby.is_some() || self.ui.profiles.save_warning.is_empty();
+            return;
+        }
         #[cfg(any(test, feature = "playtest"))]
         if self.debug_input(key) {
             return;

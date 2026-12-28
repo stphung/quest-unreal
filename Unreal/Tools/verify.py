@@ -193,11 +193,21 @@ CHECKS = (
           "Read the measure and the second it names. Inspect that pose with check_arms.py --still FRAME at 30 fps.",
           needs=("rust", "unreal", "questcore", "art"), after=("compile", "release", "smoke"),
           expect=r"stayed on both arms in [1-9]\d* fittings", heavy=True, timeout=1800),
+    Check("controller", "engine", tool("check_controller.py"),
+          "Viewport controller events can name a hero, play every board and navigate Act I.",
+          "Run python3 -B Unreal/Tools/check_controller.py and inspect the playtest log it names.",
+          needs=("rust", "unreal", "questcore", "blender", "art"), after=("compile", "smoke", "replay"),
+          expect=r"Controller replay passed on 14 boards", heavy=True, timeout=1800),
     Check("scenes", "engine", tool("check_scenes.py"),
           "The playtest tools can hold any second of every cinematic, however long its set takes to make.",
           "Run python3 -B Unreal/Tools/check_scenes.py and read the end of the game.log it names.",
           needs=("rust", "unreal", "questcore", "blender", "art"), after=("compile", "smoke", "replay"),
           expect=r"Held a moment of [1-9]\d* scenes", heavy=True, timeout=1800),
+    Check("quit", "engine", tool("check_quit.py"),
+          "Awards leave the menu in place and Quit waits for confirmation and a successful save.",
+          "Run python3 -B Unreal/Tools/check_quit.py with the editor closed.",
+          needs=("rust", "unreal", "questcore", "blender", "art"), after=("compile", "smoke"),
+          expect=r"Quit kept the menu stable, cancelled, saved and reopened the hero", heavy=True, timeout=1800),
 )
 
 

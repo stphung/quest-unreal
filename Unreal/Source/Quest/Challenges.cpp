@@ -362,13 +362,25 @@ void Board::Keys(const TArray<TPair<FString, FString>> &Items, const TArray<FStr
     if (B(TEXT("forfeit")) || !S(TEXT("outcome")).IsEmpty() || D.HasField(TEXT("alert")))
         return;
     TArray<TPair<FString, FString>> All = Items;
+    if (auto *Screen = QuestControls::FScreen::Painting(); Screen && Screen->Controller() && Playable())
+    {
+        // These cursors do not use Squares. Keep puzzle moves such as a
+        // push or a slide on separate presses.
+        if (Kind == TEXT("Morris") || Kind == TEXT("Rune"))
+            Screen->Repeat(true, true);
+    }
     if (D.HasField(TEXT("outcome")) && Kind != TEXT("Menu") &&
         !Items.ContainsByPredicate([](const auto &Item) { return Item.Key == TEXT("Esc"); }))
     {
         // Only the four timed boards expose a launch state. Once
         // launched, the first Esc freezes play until the player chooses.
         const bool Running = D.HasField(TEXT("waiting")) && !B(TEXT("waiting"));
-        All.Add({TEXT("Esc"), Running ? TEXT("Pause / forfeit") : TEXT("Forfeit")});
+        auto *Screen = QuestControls::FScreen::Painting();
+        if (Screen && D.HasField(TEXT("waiting")))
+            Screen->DirectPlay();
+        const bool Pad = Screen && Screen->Controller();
+        All.Add({TEXT("Esc"), Running ? (Pad ? TEXT("Pause") : TEXT("Pause / forfeit"))
+                                     : (Pad ? TEXT("Ask to forfeit") : TEXT("Forfeit"))});
     }
     // The red button is the one that goes ahead.
     auto Named = [&All](const TCHAR *Key) {
@@ -591,8 +603,10 @@ void Board::Finish()
                  : NoTurn ? TEXT("The match will end without a reward.")
                           : TEXT("Forfeiting gives no reward."),
                  192, 860, 19, Mute, false, false, 647);
-            QuestEnamel::Buttons(*this, {{TEXT("Space"), TEXT("Resume"), true, true}, {TEXT("Esc"), TEXT("Forfeit")}},
-                                 1190, 842, 22, Ivory, true, 600);
+            TArray<QuestEnamel::FPrompt> Answer = {{TEXT("Space"), TEXT("Resume"), true, true}, {TEXT("Esc"), TEXT("Forfeit")}};
+            if (const auto *Screen = QuestControls::FScreen::Painting(); Screen && Screen->Controller())
+                Answer.Insert(QuestEnamel::FPrompt{TEXT("Arrows"), TEXT("Choose")}, 0);
+            QuestEnamel::Buttons(*this, Answer, 1190, 842, 22, Ivory, true, 600);
             return;
         }
         Box(0, 0, 1600, 900, A(Coal, .63));

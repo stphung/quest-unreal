@@ -130,6 +130,8 @@ void AMeadowHUD::DrawCommands(Board &B, const View &Book)
     }
     auto *Screen = FScreen::Painting();
     const bool Pad = Screen && Screen->Controller();
+    if (Pad)
+        Screen->Repeat(false, true);
     if (Screen)
     {
         Screen->Offer(TEXT("Text:c"), EKeys::Gamepad_FaceButton_Left);
@@ -167,7 +169,9 @@ void AMeadowHUD::DrawCommands(Board &B, const View &Book)
         B.Text(Label, X, 889, 15, Lit ? Ivory : Dye(0xcbd8dc), true, true, Pitch - 6);
         const FKey Button = Pad ? Command.Press == TEXT("Menu:Open") ? EKeys::Gamepad_Special_Right : Screen->Button(Command.Press)
                                 : EKeys::Invalid;
-        if (Button.IsValid())
+        if (Pad && Lit)
+            QuestEnamel::Glyph(B, Screen->Confirm(), Q + P(29, -6), 13);
+        else if (Button.IsValid())
             QuestEnamel::Glyph(B, Button, Q + P(29, -6), 10);
         else if (!Pad)
         {
@@ -206,28 +210,31 @@ FQuestMenu::EPlace AMeadowHUD::MenuPlace() const
 
 // Freeze a timed board with Quest's own first Escape, when the player has
 // gone away from it. A second Escape would give the challenge up.
-void AMeadowHUD::PauseBoard(UQuestViewport &Keys)
+bool AMeadowHUD::PauseBoard(TArray<FString> &Pending)
 {
     const auto Panel = Run.Frame ? Run.Object(TEXT("panel")) : nullptr;
     const View *Game = nullptr;
-    if (!Panel || !Panel->TryGetObjectField(TEXT("board"), Game) || Keys.Commands.Contains(TEXT("Escape")))
-        return;
+    if (!Panel || !Panel->TryGetObjectField(TEXT("board"), Game))
+        return false;
     bool Waiting = true, Forfeit = false;
     FString Outcome;
     (*Game)->TryGetBoolField(TEXT("waiting"), Waiting);
     (*Game)->TryGetBoolField(TEXT("forfeit"), Forfeit);
     (*Game)->TryGetStringField(TEXT("outcome"), Outcome);
-    if (!Waiting && !Forfeit && Outcome.IsEmpty() && !(*Game)->HasField(TEXT("alert")))
-        Keys.Commands.Add(TEXT("Escape"));
+    if (Waiting || Forfeit || !Outcome.IsEmpty() || (*Game)->HasField(TEXT("alert")))
+        return false;
+    Pending.AddUnique(TEXT("Escape"));
+    return true;
 }
 
 void AMeadowHUD::UseMenu(UQuestViewport &Keys)
 {
     QuestPreferences::Tick();
     Keys.Poll(FPlatformTime::Seconds());
-    GameMenu.Place = MenuPlace();
 #if QUEST_DEBUG_MENU
-    Keys.Playtesting = GameMenu.Playtesting = FQuestDebug::In(Run.Frame).IsValid();
+    Keys.Playtesting = FQuestDebug::In(Run.Frame).IsValid();
+    if (!GameMenu.IsOpen())
+        GameMenu.Playtesting = Keys.Playtesting;
     // A scene that is to hold one moment has to stand first. Making it can take most of a minute.
     if (!Film || Cinema::Direction().Hold < 0. || (Screening != EScreening::Building && Screening != EScreening::Dimming))
         Tester.Follow(Keys, Run.Frame);
@@ -254,30 +261,35 @@ void AMeadowHUD::UseMenu(UQuestViewport &Keys)
         else if (Command.StartsWith(TEXT("Menu:")) && FQuestDebug::IsOpen(Run.Frame))
             Rest.Add(TEXT("Debug:Close"));
 #endif
-        else if (GameMenu.IsOpen())
+        else if (GameMenu.IsOpen() && Command != TEXT("Quit"))
             GameMenu.Take(Command, GetWorld(), Rest);
-        else if (Command == TEXT("Quit"))
-        {
-            PlayerOwner->ConsoleCommand(TEXT("quit"));
-            return;
-        }
         else if (DeparturePlayer || !Command.StartsWith(TEXT("Menu:")))
             Rest.Add(Command);
         else if (Command == TEXT("Menu:Start") || Command == TEXT("Menu:Open"))
         {
+            // On a running board Menu means pause. Opening the menu as well
+            // would let TakeKey consume Quest's Escape as a menu dismissal.
+            if (Command == TEXT("Menu:Start") && PauseBoard(Rest))
+                continue;
             Pause = true;
+            // Keep the rows under the pointer even if an award opens behind them.
+            GameMenu.Place = MenuPlace();
             GameMenu.Open();
         }
     }
     Keys.Commands = MoveTemp(Rest);
     if (Pause)
-        PauseBoard(Keys);
+        PauseBoard(Keys.Commands);
     Keys.Listening = GameMenu.IsListening();
 }
 
 // True when the key opened or used a menu instead of reaching Quest.
 bool AMeadowHUD::TakeKey(FString &KeyName)
 {
+    // Send a confirmed request through the ordered session queue. Only
+    // the resulting quit flag may close the game after the final save.
+    if (KeyName == TEXT("Quit"))
+        return !GameMenu.ConsumeQuit();
 #if QUEST_DEBUG_MENU
     if (TakeDebug(KeyName))
         return true;
@@ -349,6 +361,9 @@ void AMeadowHUD::DrawMenu()
         const View *Game = nullptr;
         FString Outcome;
         const auto Panel = Run.Frame ? Run.Object(TEXT("panel")) : nullptr;
+        const auto Journal = Run.Frame ? Run.Object(TEXT("journal")) : nullptr;
+        const bool Roster = Panel && (Panel->HasField(TEXT("lobby")) || Panel->HasField(TEXT("accounts")));
+        GameMenu.PendingChallenges = Journal && !Roster ? Journal->GetIntegerField(TEXT("challenges")) : 0;
         GameMenu.Contest = Panel && Panel->TryGetObjectField(TEXT("board"), Game) &&
                        (*Game)->TryGetStringField(TEXT("outcome"), Outcome) && Outcome.IsEmpty();
         GameMenu.Draw(B);

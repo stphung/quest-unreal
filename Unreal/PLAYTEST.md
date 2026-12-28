@@ -44,6 +44,31 @@ python3 -B Unreal/Tools/playtest.py stop
 
 `--help` lists every order, including clicks, keys and controller buttons. `tune r.Name 1` sets one of Unreal’s console variables, and `pace LABEL` writes the frame rate to the game’s log. `look 40 150` stands beside the hero’s head to judge a face or hair, and `look away` goes back. Use `look left 90 80` or `look right 20 110` to orbit a hand. Stop the game before `make check-engine`.
 
+### Replay controller input
+
+Run `python3 -B Unreal/Tools/check_controller.py` with the editor closed. It starts the offscreen game at 1280 × 800 with a unique account, creates a hero with the controller, and replays pad events. The playtest tools set up encounters and late unlocks. It uses the Smooth preset. Only the late-game menu walk pauses the playtest clock to keep random encounters from replacing the selected page. The test checks moves on all 14 boards, including a frozen position during pause and a separate press to forfeit. It walks the unlocked bar, the roster, settings, Sudoku digits and the Deep tabs with the D-pad and Confirm. Check that the highlighted row stays visible when scrolling past the tenth action, that the roster updates when selecting New, and that Back cancels even with Forfeit highlighted. It also sends synthetic device descriptors, stick values, button repeats and disconnects. This is part of `make check-engine`.
+
+For physical coverage, repeat the [controller guide](README.md#controls) separately with Xbox and PlayStation hardware on Mac and Windows. Start with a fresh `QUEST_PLAYTEST` name and `./Unreal/play.sh --debug`. Check automatic symbols before and after switching pads, hold a direction during a disconnect, reconnect with a face button down, then return to neutral. Confirm the board stays paused until you resume. Check the name grid, the smallest prompts and the active focus at 1280 × 800 against [Valve’s compatibility checklist](https://partner.steamgames.com/doc/steamhardware/compat?l=english). Record the driver and any manual overrides. On a ready Vessel with the movie installed, play, pause, adjust the volume, skip and replay to the end.
+
+The replay uses the board names in the frame. On each turn-based board a held Back opens the forfeit question once. Moving to Forfeit and pressing Back must leave the board unchanged. On each timed board Menu freezes the board, Back resumes even with Forfeit selected, and a later forfeit needs a separate choice.
+
+| Board | Move checked | Additional check |
+| --- | --- | --- |
+| Chess | Select and move a piece | Selection matches cursor |
+| Go | Place a stone | Choose through Actions |
+| Gomoku | Move up and place | Move count advances |
+| Morris | Move right and place | One piece placed |
+| Minesweeper | Flag, unflag, reveal | First reveal starts play |
+| Sudoku | Place and clear all nine digits | Wrap both edges, hold D-pad and stick, change devices |
+| Rune | Enter a rune | Clear the selected slot |
+| RunicLights | Toggle a light | Exactly one move |
+| VaultWarden | Walk into an open cell | Hero reaches the chosen cell |
+| ShardFusion | Slide into a gap | Grid changes |
+| Snake | Turn up | Cancel Quit over the paused board, disconnect and reconnect |
+| Jezzball | Turn the wall | No wall placed |
+| RunicShift | Move right | Cursor advances one column |
+| FlappyBird | Flap | Play advances, Back cannot dismiss the result early |
+
 ## Verify the Act I finale
 
 Run `python3 -B Cinematics/Departure-07/verify.py --source` for the dialogue and timing check. The following local checks use the editor and FFmpeg on a Mac or a Windows PC. The final three lines need disposable [Ascent checkpoints](#play-to-the-end-of-act-i) from before and after meeting the launch requirements. The test finds eligible and locked checkpoints by asking the current Rust bridge to open disposable copies. Never use a personal save.
@@ -99,9 +124,12 @@ cargo build --locked --manifest-path Unreal/Bridge/Cargo.toml
 python3 Unreal/Tools/check_session.py
 ./Unreal/play.sh --check
 python3 Unreal/Tools/live_check.py New Cadence
+python3 -B Unreal/Tools/check_quit.py
 ```
 
 The first command builds the debug library used by the Python session checks. The launcher builds the release library and the editor. The viewport tests run the release library in an offscreen game window.
+
+The Quit check uses the editor playtest tools and a disposable hero. Two boss awards arrive over the menu and its confirmation. The check cancels, simulates another writer, retries the save, reopens the same hero and quits by keyboard. Inspect the `Quit-*.png` screenshots for the selected row and the challenge and save warnings.
 
 For independent compatibility checks, generate saves with the terminal game's own executable. After building with the launcher, pass `--release` to `check_session.py` and `replay_ascent.py` to test the exact Rust library used for normal play. Both default to the debug library.
 

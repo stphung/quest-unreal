@@ -109,6 +109,8 @@ void Glyph(Board &B, FKey Button, P Q, double R)
     B.Fade(Q.X - W, Q.Y - H, 2 * W, 2 * H, Dye(0x35485c), Night);
     if (!Name.IsEmpty())
         B.Text(Name, Q.X, Q.Y, FMath::Max(15., R), Ivory, true, true, 2 * W - 4);
+    else if (Sony && Button == EKeys::Gamepad_Special_Left)
+        B.Box(Q.X - W * .75, Q.Y - H * .54, W * 1.5, H * 1.08, Dye(0xc9d6de));
     else if (Button == EKeys::Gamepad_Special_Right)
         for (int I = -1; I <= 1; ++I)
             B.Line(Q.X - R * .5, Q.Y + I * R * .34, Q.X + R * .5, Q.Y + I * R * .34, Ivory, 2);
@@ -133,18 +135,39 @@ void Buttons(Board &B, const TArray<FPrompt> &Items, double X, double Y, double 
         double Badge = 0., Label = 0., W = 0.;
     };
     TArray<FPart> Parts;
+    const FPrompt Actions{TEXT("Pad:Actions"), TEXT("Actions")};
     const double H = FMath::Clamp(Size * 2.3, 34., 48.), Fine = FMath::Max(15., Size * .8);
     const double Gap = Pad ? 30. : 14.;
     double Total = 0.;
+    TArray<const FPrompt *> Row;
     for (const FPrompt &Item : Items)
     {
+        if (Pad && !Screen->HintShown && Screen->Button(Actions.Key).IsValid() &&
+            (Item.Key == TEXT("Esc") || Item.Key == TEXT("Enter")))
+        {
+            Row.Add(&Actions);
+            Screen->HintShown = true;
+        }
+        Row.Add(&Item);
+    }
+    for (const FPrompt *Prompt : Row)
+    {
+        const FPrompt &Item = *Prompt;
         FPart Part;
         Part.From = &Item;
-        Part.Caps = QuestControls::Caps(Item.Key);
+        if (Prompt == &Actions)
+            Part.Caps.Add({Item.Label, Item.Key});
+        else
+            Part.Caps = QuestControls::Caps(Item.Key);
         Part.Small = Part.Caps.Num() > 1 || (Part.Caps.Num() && Part.Caps[0].Arrow());
-        if (Screen && Item.Enabled)
+        if (Screen && Item.Enabled && Prompt != &Actions)
             for (const FCap &Cap : Part.Caps)
-                Screen->Offer(Cap.Press);
+            {
+                FString Label = Item.Label.IsEmpty() ? Cap.Text : Item.Label;
+                if (Cap.Digit() && Part.Caps.Num() > 1)
+                    Label += TEXT(" ") + Cap.Text;
+                Screen->Offer(Cap.Press, EKeys::Invalid, Label);
+            }
         Part.Label = Item.Label.IsEmpty() ? 0. : B.TextWidth(Item.Label, Size, true);
         if (Pad)
         {
@@ -183,6 +206,12 @@ void Buttons(Board &B, const TArray<FPrompt> &Items, double X, double Y, double 
         const double W = Part.W * Fit;
         if (Pad)
         {
+            if (Screen->AtForfeit() && !Part.Caps.IsEmpty() && !Part.Caps[0].Arrow() &&
+                (Part.Caps[0].Press == TEXT("Escape")) == Screen->ForfeitSelected())
+            {
+                B.Box(Left - 7, Y - 22, W + 14, 44, Dye(0x63462c));
+                B.Box(Left - 7, Y + 20, W + 14, 2, Sun);
+            }
             double At = Left + 16 * Fit;
             for (const FKey &Symbol : Part.Symbols)
             {

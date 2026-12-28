@@ -7,6 +7,7 @@
 #if QUEST_DEBUG_MENU
 #include "Enamel.h"
 #include "HAL/FileManager.h"
+#include "GenericPlatform/InputDeviceRegistry.h"
 #include "HavenMap.h"
 #include "Meadow.h"
 #include "Misc/FileHelper.h"
@@ -293,6 +294,50 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
             Keys.TryPad(Key);
         else
             Keys.TryKey(Key, Rest.Len() == 1 ? FChar::ToLower(Rest[0]) : 0);
+    }
+    else if (Verb == TEXT("disconnect"))
+        Keys.DeviceChanged(EInputDeviceConnectionState::Disconnected, PLATFORMUSERID_NONE,
+                           FInputDeviceId::CreateFromInternalId(int(Number(0))));
+    else if (Verb == TEXT("input") && Words.Num() == 4)
+    {
+        // Give the viewport the same generic hardware ID and specific
+        // interface name that Apple's controller driver reports.
+        const FKey Key(*Words[2]);
+        if (!Key.IsGamepadKey())
+            return TEXT("Expected a controller key");
+        FInputDeviceDescriptor Source;
+        Source.HardwareDeviceHandle = FInputDeviceId::CreateFromInternalId(int(Number(0)));
+        Source.InputDeviceName = FName(*Words[1]);
+        Source.HardwareDeviceIdentifier = TEXT("Gamepad");
+        const auto Device = Source.HardwareDeviceHandle;
+        static const TMap<FString, EInputEvent> Events = {
+            {TEXT("press"), IE_Pressed}, {TEXT("repeat"), IE_Repeat}, {TEXT("release"), IE_Released}};
+        const auto *Event = Events.Find(Words[3]);
+        if (!Event && !Words[3].IsNumeric())
+            return TEXT("Expected press, release, repeat or an axis value");
+        FInputDeviceRegistry::SetSimulatedDescriptor(Device, Source);
+        if (!Event)
+            Keys.InputAxis(FInputKeyEventArgs(Keys.Viewport, Device, Key, float(Number(3)), 0.f, 1, FPlatformTime::Cycles64()));
+        else
+            Keys.InputKey(FInputKeyEventArgs(Keys.Viewport, Device, Key, *Event, FPlatformTime::Cycles64()));
+        FInputDeviceRegistry::ClearSimulatedDescriptor(Device);
+    }
+    else if (Verb == TEXT("buttons"))
+    {
+        TArray<FString> Lines;
+        Lines.Add(!Keys.Screen.Controller() ? TEXT("style Keyboard")
+                  : Keys.Screen.PlayStation() ? TEXT("style PlayStation") : TEXT("style Xbox"));
+        for (const auto &[Button, Press] : Keys.Screen.Presses())
+            Lines.Add(Button.ToString() + TEXT(" ") + Press.Replace(TEXT("\n"), TEXT(" + ")));
+        int Index = 0;
+        for (const auto &Action : Keys.Screen.Actions())
+        {
+            const FString Press = Action.Press.Replace(TEXT("\n"), TEXT(" + "));
+            if (Index == Keys.Screen.Selection())
+                Lines.Add(TEXT("focus ") + Press);
+            Lines.Add(FString::Printf(TEXT("action%d %s"), Index++, *Press));
+        }
+        FFileHelper::SaveStringArrayToFile(Lines, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
     else if (Verb == TEXT("type"))
         for (const TCHAR Letter : Rest)

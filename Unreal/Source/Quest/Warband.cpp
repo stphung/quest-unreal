@@ -334,10 +334,8 @@ void Action(Board &B, double X, double Y, double W, const FString &Label, const 
     if (Screen && Enabled)
     {
         Touch = Screen->Add({FBox2D(P(X - 3, Y - Half - 4), P(X + W + 3, Y + Half + 4)), Press});
-        if (!Key.IsEmpty() && !Press.Contains(TEXT(":")))
-            Screen->Offer(Press);
-        else if (Press.StartsWith(TEXT("Text:")))
-            Screen->Offer(Press);
+        if (!Key.IsEmpty() || Press.StartsWith(TEXT("QuestPick:")))
+            Screen->Offer(Press, EKeys::Invalid, Label);
     }
     if (Touch.Over)
         B.Light({X + W * .5, Y}, W * .6, 46, A(Main ? Ruby : Sun, .22));
@@ -626,7 +624,8 @@ void FDeepPage::Header()
                 B.Gem({X + W * .5, 54}, 9, 6, Sun);
             const int Count = Tab->GetIntegerField(TEXT("count"));
             const bool Calls = I == Active && B.N(TEXT("events")) > 0, Grows = I == Roster && (Rises(B.D) || Promotable(B.D) != INDEX_NONE);
-            B.Text(FString::FromInt(I + 1), X + 13, 24, 15, A(Mute, Here ? .8 : .55), true, false);
+            if (const auto *Screen = FScreen::Painting(); !Screen || !Screen->Controller())
+                B.Text(FString::FromInt(I + 1), X + 13, 24, 15, A(Mute, Here ? .8 : .55), true, false);
             B.Text(Tab->GetStringField(TEXT("name")), X + (Count ? 66 : W * .5), 33, 18, Here ? Ivory : Mute, true, true, 88);
             if (Calls)
                 B.Star({X + W - 22, 33}, 9, Torch);
@@ -723,14 +722,20 @@ void FDeepPage::Goalpost()
     {
         const FTouch Touch = Dialog.IsEmpty() ? B.Touch(X + W - 116, Y - 16, 112, 34, TEXT("Text:n")) : FTouch();
         if (auto *Screen = FScreen::Painting(); Screen && Dialog.IsEmpty())
-            Screen->Offer(TEXT("Text:n"));
+            Screen->Offer(TEXT("Text:n"), EKeys::Invalid, TEXT("Next objective"));
         B.Fade(X + W - 116, Y - 16, 112, 34, Dye(0x76533a, Touch.Over ? 1. : Dialog.IsEmpty() ? .8 : .3), Dye(0x3c2725, Touch.Over ? 1. : Dialog.IsEmpty() ? .8 : .3));
         // It waits below the open guide, like every other button.
         const bool Off = !Dialog.IsEmpty();
         static const TCHAR *Words[] = {TEXT("Go"), TEXT("Earn"), TEXT("Train"), TEXT("Build"), TEXT("Look"), TEXT("Rank up"), TEXT("Promote"), TEXT("Look")};
         B.Text(Words[int(Next.Why)], X + W - 76, Y + 1, 17, Off ? A(Mute, .6) : Touch.Over ? Ivory : Sun, true, true, 72);
         B.Box(X + W - 36, Y - 11, 24, 24, A(Coal, .55));
-        B.Text(TEXT("N"), X + W - 24, Y + 1, 15, Off ? A(Mute, .5) : Dye(0xe9c98d), true);
+        if (const auto *Screen = FScreen::Painting(); Screen && Screen->Controller())
+        {
+            if (const auto Key = Screen->Button(TEXT("Text:n")); Key.IsValid() && !Off)
+                QuestEnamel::Glyph(B, Key, {X + W - 24, Y + 1}, 12);
+        }
+        else
+            B.Text(TEXT("N"), X + W - 24, Y + 1, 15, Off ? A(Mute, .5) : Dye(0xe9c98d), true);
     }
 }
 
@@ -1737,12 +1742,18 @@ void FDeepPage::LayerCard(double &Y)
     auto Recall = [&](const TCHAR *Say, const TCHAR *Key, const TCHAR *Press) {
         const FTouch Touch = Dialog.IsEmpty() ? B.Touch(X, Y - 5, W, 24, Press) : FTouch();
         if (auto *Screen = FScreen::Painting(); Screen && Dialog.IsEmpty())
-            Screen->Offer(Press);
+            Screen->Offer(Press, EKeys::Invalid, Say);
         const C Ink = Touch.Over ? Ivory : Sun;
         B.Tri({X + 14, Y + 1}, {X + 24, Y + 7}, {X + 14, Y + 13}, Ink);
         B.Text(Say, X + 34, Y + 7, 15, Ink, false, true, W - 70);
         B.Box(X + W - 30, Y - 4, 22, 22, A(Coal, .7));
-        B.Text(Key, X + W - 19, Y + 7, 15, Dye(0xe9c98d), true);
+        if (const auto *Screen = FScreen::Painting(); Screen && Screen->Controller())
+        {
+            if (const auto Button = Screen->Button(Press); Button.IsValid() && Dialog.IsEmpty())
+                QuestEnamel::Glyph(B, Button, {X + W - 19, Y + 7}, 12);
+        }
+        else
+            B.Text(Key, X + W - 19, Y + 7, 15, Dye(0xe9c98d), true);
         Y += 26;
     };
     if (Cleared)
@@ -1779,6 +1790,8 @@ void FDeepPage::LayerCard(double &Y)
         else if (Row != INDEX_NONE)
         {
             const FTouch Touch = Dialog.IsEmpty() ? B.Touch(X, Y, W, 47, Visit(Deploy, Row)) : FTouch();
+            if (auto *Screen = FScreen::Painting(); Screen && Screen->Controller() && Dialog.IsEmpty())
+                Screen->Offer(Visit(Deploy, Row), EKeys::Invalid, TEXT("View order   ·   Build ") + Label);
             const int Price = World->GetArrayField(TEXT("orders"))[Row]->AsObject()->GetIntegerField(TEXT("cost"));
             Ends(FString::Printf(TEXT("Build  ·  %d marks"), Price), X + W - 8, Y + 14, 15, Touch.Over ? Ivory : Price > Marks() ? Ruby : Sun, true, 156);
         }
@@ -1802,6 +1815,8 @@ void FDeepPage::LayerCard(double &Y)
         {
             B.Tri({X - 10, Line + 8}, {X - 4, Line + 12.5}, {X - 10, Line + 17}, Sun);
             B.Touch(X - 12, Line, W + 16, 24, Visit(Deploy, Row));
+            if (auto *Screen = FScreen::Painting(); Screen && Screen->Controller())
+                Screen->Offer(Visit(Deploy, Row), EKeys::Invalid, TEXT("View order   ·   ") + Label);
         }
     }
     int Least = MAX_int32, Most = 0;
@@ -2357,11 +2372,17 @@ void FDeepPage::Report()
             const double Left = X + W - 20 - 104;
             const FTouch Touch = B.Touch(Left, Under, 104, 25, TEXT("Text:c"));
             if (auto *Screen = FScreen::Painting())
-                Screen->Offer(TEXT("Text:c"));
+                Screen->Offer(TEXT("Text:c"), EKeys::Invalid, TEXT("Call off"));
             B.Fade(Left, Under, 104, 25, Dye(0x76533a, Touch.Over ? 1. : .8), Dye(0x3c2725, Touch.Over ? 1. : .8));
             B.Text(TEXT("Call off"), Left + 39, Under + 13, 15, Touch.Over ? Ivory : Sun, true, true, 68);
             B.Box(Left + 78, Under + 2, 21, 21, A(Coal, .55));
-            B.Text(TEXT("C"), Left + 88.5, Under + 13, 15, Dye(0xe9c98d), true);
+            if (const auto *Screen = FScreen::Painting(); Screen && Screen->Controller())
+            {
+                if (const auto Key = Screen->Button(TEXT("Text:c")); Key.IsValid())
+                    QuestEnamel::Glyph(B, Key, {Left + 88.5, Under + 13}, 12);
+            }
+            else
+                B.Text(TEXT("C"), Left + 88.5, Under + 13, 15, Dye(0xe9c98d), true);
         }
         Under += Takes(One);
     }

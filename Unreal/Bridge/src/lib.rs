@@ -568,21 +568,10 @@ pub unsafe extern "C" fn quest_poll(
 pub unsafe extern "C" fn quest_stop(session: *mut Session) {
     let mut session = unsafe { Box::from_raw(session) };
     guarded(&mut session, |session| {
-        session.with_files(|s| {
-            // The unplayed portion of a paid Surge lives only in the current
-            // screen. Closing the window is the same as using Quest's skip,
-            // which finishes the remaining ticks and saves the summary once.
-            let surge = s.state.chrono_surge_active;
-            if surge {
-                s.input("Escape");
-            }
-            // Closing the window can be the first callback after sleep. Check
-            // Quest's wall clock before an ordinary final save stamps away time.
-            // Both the skip and the wake paths already save their own changes.
-            if !s.resume_from_sleep() && !surge {
-                s.save();
-            }
-        });
+        // A confirmed menu exit already completed this save on the session thread.
+        if !session.ui.quit {
+            session.with_files(Session::save_for_exit);
+        }
     });
 }
 

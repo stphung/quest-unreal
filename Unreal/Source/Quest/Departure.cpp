@@ -61,7 +61,8 @@ void AMeadowHUD::OpenDeparture()
     }
 
     DepartureOver = DepartureHeld = false;
-    DepartureShown = 0.;
+    const auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
+    DepartureShown = Keys && Keys->Screen.Controller() ? FPlatformTime::Seconds() + 2.6 : 0.;
     DepartureErrorUntil = 0;
     DeparturePosition = FTimespan::Zero();
     DepartureFadeAt = DepartureProgress = FPlatformTime::Seconds();
@@ -117,6 +118,8 @@ void AMeadowHUD::TickDeparture()
             Keys->Poll(Now);
         if (Keys->Screen.Pointing() || !Keys->Commands.IsEmpty())
             DepartureShown = Now + 2.6;
+        else if (Keys->Screen.Controller())
+            DepartureShown = FMath::Max(DepartureShown, Keys->Screen.SwitchedAt + 2.6);
         for (const FString &Command : Keys->Commands)
         {
             using namespace QuestPreferences;
@@ -271,7 +274,9 @@ void AMeadowHUD::DrawDepartureControls()
         if (Left <= 0.)
             Screen->Rest();
         Screen->Offer(TEXT("Escape"));
-        Screen->Offer(TEXT("SpaceBar"), EKeys::Gamepad_FaceButton_Bottom);
+        Screen->Offer(TEXT("SpaceBar"));
+        if (Screen->Controller())
+            Screen->Repeat(false, true);
     }
     if (Left <= 0.)
         return;
@@ -283,6 +288,8 @@ void AMeadowHUD::DrawDepartureControls()
                              {TEXT("Esc"), TEXT("Skip")}}, 72, 846, 21, Ivory);
     const int Level = QuestPreferences::Value(QuestPreferences::Option::Film);
     constexpr double X = 1180, W = 280, Y = 846;
+    if (Screen && Screen->Controller())
+        QuestEnamel::Glyph(B, EKeys::Gamepad_DPad_Up, {1036, Y}, 15);
     B.Text(TEXT("Volume"), 1070, Y, 20, Mute);
     B.Gauge(X, Y - 5, W, 10, Level * .01, Sun);
     B.Gem({X + W * Level * .01, Y}, 9, 13, Ivory);

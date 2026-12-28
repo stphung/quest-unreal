@@ -874,7 +874,8 @@ receiveQuestStatus({
       "extra": [
         "Challenge-LiveMorris",
         "Open the current Morris board"
-      ]
+      ],
+      "issue": 23
     },
     {
       "id": "timed",
@@ -947,7 +948,8 @@ receiveQuestStatus({
       "extra": [
         "HD-HonorTitles",
         "View titles"
-      ]
+      ],
+      "issue": 51
     },
     {
       "id": "source-build",
@@ -995,7 +997,8 @@ receiveQuestStatus({
       "name": "Keyboard controls",
       "summary": "Play from the keyboard, inspect menus and hide the HUD with F2.",
       "evidence": "Live checks cover paired key events, a held key, the opponent’s turn, invitation lists, roster actions and achievement screens.",
-      "media": "lights"
+      "media": "lights",
+      "issue": 45
     },
     {
       "id": "audio",
@@ -1087,6 +1090,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-28T07:19:40-08:00",
+      "Controller navigation and safe exits",
+      "Synthetic controller events in the Ubuntu editor at 1280 × 800 created a hero, navigated the unlocked action bar and moved on all 14 boards. Menu froze each timed board. Back kept all 14 offers on Change hero. Quit stayed open on a local write conflict. The hero reopened after a successful retry. A silent test clip exercised the Journey controls. Physical devices, the production movie, Mac and Windows remain unverified.",
+      "boards",
+      "all"
+    ],
+    [
       "2026-12-28T07:00:09-08:00",
       "A sword pointer for Quest",
       "Aim with the tip. The blade turns turquoise and the guard widens over a target. The Mac Mouse test created native handles at three sizes and checked simulated clicks and controller handoff. MouseBoards hit the intended squares in Chess, Minesweeper, Gomoku and Go. Physical mouse checks on Mac and Windows remain open.",
@@ -1113,6 +1123,20 @@ receiveQuestStatus({
       "New players start at 83% resolution scale. Restoring Graphics selects Smooth. Saved choices still win, and screenshot and motion reviews retain Native detail.",
       "quality",
       "HD-Beetle"
+    ],
+    [
+      "2026-12-27T23:33:08-08:00",
+      "Quit waits for a successful save",
+      "In the Ubuntu editor, a disposable hero had 14 pending challenges and an award behind the confirmation. The page warned about losing the challenges. A simulated file conflict kept the game open. After a retry by click the hero reopened with the saved playtime, and Enter closed the game. Packaged builds were not tested.",
+      "roster",
+      "guide-New"
+    ],
+    [
+      "2026-12-27T23:33:08-08:00",
+      "An award leaves the menu in place",
+      "In the Ubuntu editor, a boss award used to move Quit game under the pointer. With the fix, all six rows kept their positions and Report an issue stayed selected. Backing out revealed the waiting award. Windows and Mac still need a live check.",
+      "achievements",
+      "HD-Achieve"
     ],
     [
       "2026-12-27T09:05:33-08:00",
@@ -2074,7 +2098,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T07:00:09-08:00",
+  "updated": "2026-12-28T07:19:40-08:00",
   "videos": [
     [
       "Quest-Departure-07",

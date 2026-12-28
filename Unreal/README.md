@@ -40,7 +40,28 @@ Combat, fishing and dungeon exploration run automatically. Open **Journey** to c
 
 **Play with the mouse.** Aim with the tip of the sword. Its blade turns turquoise and the guard widens over a button. Each prompt on the screen is also a button. Click a row, tab or square to select it, then click the main button. Double-click a hero or an invitation to open it. The wheel moves through lists. Right-click marks a mine, turns a wall or clears a digit. On a timed board, click where you want to go. The bar along the bottom of the road opens each place that you have discovered.
 
-**Open the menu** with **Esc** on the road or the roster, or with its button. It has settings, **Change hero** and **Quit**. The game clock keeps running behind it. [Settings and controls](SETTINGS.md) lists each option and the research behind it. A controller isn’t supported yet. [Issue #23](https://github.com/stphung/quest-unreal/issues/23) tracks it.
+**Open the menu** with **Esc** on the road or the roster, or with its button. It has settings, **Change hero** and **Quit**. The game clock keeps running behind it. [Settings and controls](SETTINGS.md) lists each option and the research behind it.
+
+**Play with a controller.** Move with the D-pad or left stick. When switching to a controller, press once to show its prompts, then release and press again to act. If you wake it with the stick, let the stick return to center first. The first keyboard press after using a controller also switches prompts. Use Confirm on a highlighted item. Where the prompt says **Actions**, press Confirm to open the list, move the highlight and press Confirm again to choose. Back closes the list without acting. When available actions change, the list closes so a different action cannot take the place of the one you chose. On timed boards the buttons act immediately.
+
+On the name grid, move down past the numbers to erase, change the hero’s look, import when available or submit a valid name. On the road, move along the bottom bar to open any destination, including the menu. Additional shortcuts appear where there is room.
+
+| Where | Xbox | PlayStation | Action |
+| --- | --- | --- | --- |
+| Lists and menus | A / B | Cross / Circle | Confirm / back |
+| Name entry | A, X, Y | Cross, Square, Triangle | Type the highlighted character, erase, submit a valid name |
+| Creating a hero | LB / RB | L1 / R1 | Change the hero’s look. On the roster use left or right |
+| Road, fishing or dungeon | X, View, Y | Square, touchpad button, Triangle | Character, Journey, available challenges |
+| Road | Left / right, then A | Left / right, then Cross | Open a place on the bottom bar |
+| Equipment and Journey | Left / right | Left / right | Turn the page |
+| The Deep and settings | LB / RB | L1 / R1 | Change tabs |
+| Sudoku on an editable square | A, directions, A | Cross, directions, Cross | Select a digit or Clear. The shoulders preselect a digit |
+| Running timed board | Menu or B | Options or Circle | Pause. While paused, Menu or Options opens the game menu |
+| Forfeit question | B, Y | Circle, Triangle | Back always resumes. Select Forfeit and confirm, or use the top button to forfeit |
+| Journey with the film ready | X | Square | Play Departure |
+| Departure | A or Menu, left / right, B | Cross or Options, left / right, Circle | Pause or resume, adjust film volume, skip |
+
+These are the defaults. **Settings > Controls** lets you choose the button symbols, swap confirm and back, and adjust the stick dead zone. The name grid covers English letters in both cases, digits, space, hyphen and underscore. Use a keyboard for other alphabets. [Issue #23](https://github.com/stphung/quest-unreal/issues/23) tracks physical controller testing.
 
 The keyboard still does everything. You can move each shortcut under **Menu > Settings > Controls**.
 
@@ -82,7 +103,9 @@ At the water, the hero carries a bucket onto the pier, puts it down and takes th
 
 **Prestige warning.** If a Power Core raises your rank while you’re confirming prestige or choosing equipment to keep, press **Esc** to back out and check the new requirement. Confirming while ineligible can record an extra generation in The Deep without granting a rank. This behavior comes from the original game.
 
-Confirming a return to the roster forfeits pending challenges. In Challenges, use **Enter** to inspect an invitation, **↑ ↓** to choose difficulty and **Enter** to accept. Acknowledge results with **Enter**, then press it again after the countdown.
+**Quit game** asks before closing. Press **Enter** or click **Quit game** to confirm, or press **Esc** to return to the menu. If the final local save fails, Quest stays open. Resolve the warning and confirm again.
+
+Quitting or returning to the roster forfeits pending challenges. In Challenges, use **Enter** to inspect an invitation, **↑ ↓** to choose difficulty and **Enter** to accept. Acknowledge results with **Enter**, then press it again after the countdown.
 
 During Skyward Gauntlet, Serpent’s Path, Containment Breach or Sigil Surge, press **Esc** once to pause. **Space** resumes without making a move. A second **Esc** forfeits the match. These controls become available after you start the round.
 

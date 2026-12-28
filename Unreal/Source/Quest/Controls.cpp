@@ -114,6 +114,8 @@ TArray<FCap> Caps(const FString &Label)
         return {{TEXT("Space"), Space}};
     if (Is({TEXT("Backspace"), TEXT("Backspace / Del")}))
         return {{TEXT("Backspace"), Erase}};
+    if (Is({TEXT("Digits")}))
+        return {{TEXT("Previous"), TEXT("Digit:-1")}, {TEXT("Next"), TEXT("Digit:1")}};
     if (Is({TEXT("Tab"), TEXT("F2")}))
         return {{Key, Key}};
     // A range of digits, written with a hyphen or a dash.
@@ -167,6 +169,8 @@ void FScreen::Cover()
 {
     Pending.Reset();
     Offers.Reset();
+    Labels.Reset();
+    HintShown = Direct = false;
     Fixed.Reset();
     PageBack.Reset();
     PageNext.Reset();
@@ -192,10 +196,13 @@ void FScreen::End()
     const auto Places = Ring();
     if (Places.IsEmpty())
         RingMoved = false;
-    else if (!Places.ContainsByPredicate([this](const FTarget *T) { return T->Press == RingAt; }))
+    else if (!Places.ContainsByPredicate([this](const FTarget *T) { return T->Press.Equals(RingAt, ESearchCase::CaseSensitive); }))
         RingAt = Places[0]->Press;
+    ListActions();
     Assign();
-    Spent = false;
+    Spent = Waking = PadBlocked = false;
+    if (!RepeatWay.IsEmpty() && !Holds(RepeatWay))
+        RepeatWay.Reset();
 }
 
 FTouch FScreen::Add(const FTarget &Target)
@@ -207,11 +214,13 @@ FTouch FScreen::Add(const FTarget &Target)
     return {Over, Over && Held && Held->Is(Target)};
 }
 
-void FScreen::Offer(const FString &Press, FKey Always)
+void FScreen::Offer(const FString &Press, FKey Always, const FString &Label)
 {
     if (Muted)
         return;
     Offers.AddUnique(Press);
+    if (!Label.IsEmpty() && (!Labels.Contains(Press) || Labels[Press].Len() == 1))
+        Labels.Add(Press, Label);
     if (Always.IsValid())
         Fixed.Add(Press, Always);
 }
@@ -244,14 +253,67 @@ TArray<const FTarget *> FScreen::Ring() const
     return Places;
 }
 
+void FScreen::ListActions()
+{
+    // The road and name grid already have their own spatial focus. Timed
+    // boards must receive the original input without an intervening list.
+    TArray<FAction> Next;
+    if (!Peril)
+        GiveUp = false;
+    if (UsesController && !Direct && !Peril && !Typing && Ring().IsEmpty())
+    {
+        auto Add = [&](const FString &Press, const FString &Label) {
+            if (!Next.ContainsByPredicate([&](const FAction &A) { return A.Press == Press; }))
+                Next.Add({Press, Label});
+        };
+        // Default to the old primary action. Never default to a destructive
+        // shortcut just because it was the first one drawn.
+        for (const FString &Press : {Enter, FString(TEXT("Text:y")), Space})
+            if (Offers.Contains(Press))
+                Add(Press, Labels.Contains(Press) ? Labels[Press] : TEXT("Choose"));
+        if (DigitLast >= DigitFirst)
+            for (int I = DigitFirst; I <= DigitLast; ++I)
+                Add(FString::Printf(TEXT("Text:%d"), I), FString::Printf(TEXT("Place %d"), I));
+        if (!PageBack.IsEmpty())
+        {
+            Add(PageBack, TEXT("Previous tab"));
+            Add(PageNext, TEXT("Next tab"));
+        }
+        for (const FString &Press : Offers)
+            if (!IsArrow(Press) && Press != Escape && !Press.StartsWith(TEXT("Digit:")) && Labels.Contains(Press))
+                Add(Press, Labels[Press]);
+        if (Next.Num() == 1 && (Next[0].Press == Enter || Next[0].Press == Space || Next[0].Press == TEXT("Text:y")))
+            Next.Reset();
+    }
+    // If the underlying view changes, a queued confirmation must never
+    // select the action that happened to replace the highlighted row.
+    if (Choices != Next)
+    {
+        if (Selected != INDEX_NONE)
+            RepeatWay.Reset();
+        Selected = INDEX_NONE;
+        Choices = MoveTemp(Next);
+    }
+}
+
+FKey FScreen::Confirm() const
+{
+    return QuestPreferences::Value(QuestPreferences::Option::Confirm) ? EKeys::Gamepad_FaceButton_Right
+                                                                    : EKeys::Gamepad_FaceButton_Bottom;
+}
+
+FKey FScreen::Back() const
+{
+    return QuestPreferences::Value(QuestPreferences::Option::Confirm) ? EKeys::Gamepad_FaceButton_Bottom
+                                                                    : EKeys::Gamepad_FaceButton_Right;
+}
+
 void FScreen::Assign()
 {
     Known = Offers;
     ByPress.Reset();
     ByButton.Reset();
-    const bool Swapped = QuestPreferences::Value(QuestPreferences::Option::Confirm) != 0;
-    const FKey Yes = Swapped ? EKeys::Gamepad_FaceButton_Right : EKeys::Gamepad_FaceButton_Bottom;
-    const FKey No = Swapped ? EKeys::Gamepad_FaceButton_Bottom : EKeys::Gamepad_FaceButton_Right;
+    const FKey Yes = Confirm(), No = Back();
     auto Give = [this](const FString &Press, FKey Button) {
         ByPress.Add(Press, Button);
         ByButton.Add(Button, Press);
@@ -259,14 +321,19 @@ void FScreen::Assign()
     if (Peril)
     {
         // Both habits of the thumb go on playing. Giving up takes a third.
-        Give(Space, Yes);
+        Give(Space, GiveUp ? No : Yes);
         ByButton.Add(No, Space);
         if (Offers.Contains(Escape))
-            Give(Escape, EKeys::Gamepad_FaceButton_Top);
+            Give(Escape, GiveUp ? Yes : EKeys::Gamepad_FaceButton_Top);
+        if (GiveUp)
+            ByButton.Add(EKeys::Gamepad_FaceButton_Top, Escape);
         return;
     }
     for (const auto &[Press, Button] : Fixed)
         Give(Press, Button);
+    // Keep the submit button vacant while a name is invalid.
+    if (Typing && Offers.Contains(TEXT("Tab")))
+        Give(TEXT("Tab"), EKeys::Gamepad_Special_Left);
     const bool Moves = !Ring().IsEmpty();
     if (Moves)
         ByButton.Add(Yes, RingAt);
@@ -283,10 +350,10 @@ void FScreen::Assign()
                           EKeys::Gamepad_LeftTrigger};
     if (DigitLast >= DigitFirst)
     {
-        ByButton.Add(EKeys::Gamepad_LeftShoulder, TEXT("Digit:-1"));
-        ByButton.Add(EKeys::Gamepad_RightShoulder, TEXT("Digit:1"));
+        Give(TEXT("Digit:-1"), EKeys::Gamepad_LeftShoulder);
+        Give(TEXT("Digit:1"), EKeys::Gamepad_RightShoulder);
         if (!ByButton.Contains(Yes))
-            ByButton.Add(Yes, FString::Printf(TEXT("Text:%d"), Chosen));
+            Give(FString::Printf(TEXT("Text:%d"), Chosen), Yes);
     }
     else if (!PageBack.IsEmpty())
     {
@@ -304,7 +371,7 @@ void FScreen::Assign()
             }
     };
     auto Waits = [&](const FString &Press) {
-        return Offers.Contains(Press) && !ByPress.Contains(Press) && !IsArrow(Press);
+        return Offers.Contains(Press) && !ByPress.Contains(Press) && !IsArrow(Press) && !Press.StartsWith(TEXT("QuestPick:"));
     };
     for (const FHabit &Habit : Habits())
         if (Waits(Habit.Press))
@@ -312,9 +379,14 @@ void FScreen::Assign()
     for (const FString &Press : Offers)
         if (Waits(Press))
             First(Press, Spare);
-    // Going back also closes a page that has nothing else to do.
-    if (Offers.Num() == 1 && !ByButton.Contains(No) && ByButton.Contains(Yes))
-        ByButton.Add(No, FString(ByButton[Yes]));
+    if (!Choices.IsEmpty())
+    {
+        if (const auto *Primary = ByButton.Find(Yes))
+            ByPress.Remove(*Primary);
+        Give(TEXT("Pad:Actions"), Yes);
+        if (Selected != INDEX_NONE)
+            ByButton.Add(No, TEXT("Pad:Cancel"));
+    }
 }
 
 FKey FScreen::Button(const FString &Press) const
@@ -361,19 +433,19 @@ bool FScreen::Wake(bool ByPad)
     if (Changed || SwitchedAt < 0.)
         SwitchedAt = FPlatformTime::Seconds();
     if (!Changed)
-        return false;
+        return Waking;
+    Release();
     UsesController = ByPad;
-    Held.Reset();
+    Waking = true;
     Hovered.Reset();
     return true;
 }
 
-void FScreen::Keyboard()
+bool FScreen::Keyboard()
 {
     // A pointer that only lies there must not mark a second row.
     Resting = true;
-    // The names of the keys are printed on them, so the first press counts.
-    Wake(false);
+    return Wake(false);
 }
 
 void FScreen::Point(FVector2D To, bool Real)
@@ -466,13 +538,28 @@ bool FScreen::Wheel(double Amount)
 
 bool FScreen::Holds(const FString &Heading) const
 {
+    if (Selected != INDEX_NONE)
+        return true;
     return Heading == Up || Heading == Down ? CanHoldVertical : CanHoldHorizontal;
 }
 
 void FScreen::Move(const FString &Heading, TArray<FString> &Out)
 {
+    if (Selected != INDEX_NONE)
+    {
+        const int Step = Heading == Up || Heading == Left ? -1 : 1;
+        Selected = (Selected + Step + Choices.Num()) % Choices.Num();
+        return;
+    }
+    if (Peril && UsesController)
+    {
+        GiveUp = Heading == Right || Heading == Down;
+        Assign();
+        PadBlocked = true;
+        return;
+    }
     const auto Places = Ring();
-    const auto *At = Places.FindByPredicate([this](const FTarget *T) { return T->Press == RingAt; });
+    const auto *At = Places.FindByPredicate([this](const FTarget *T) { return T->Press.Equals(RingAt, ESearchCase::CaseSensitive); });
     if (!At)
     {
         Out.Add(Heading);
@@ -488,12 +575,17 @@ void FScreen::Move(const FString &Heading, TArray<FString> &Out)
     const FVector2D Ahead = Heading == Up ? FVector2D(0, -1) : Heading == Down ? FVector2D(0, 1)
                             : Heading == Left ? FVector2D(-1, 0) : FVector2D(1, 0);
     const FVector2D Aside(Ahead.Y, Ahead.X);
+    const bool Level = Heading == Left || Heading == Right;
     const FTarget *Best = nullptr, *Around = nullptr;
     double Nearest = 0., Farthest = 0.;
     for (const FTarget *T : Places)
     {
         const FVector2D Gap = T->Area.GetCenter() - From;
         const double Along = Gap | Ahead, Off = FMath::Abs(Gap | Aside);
+        // Wider controls below the name grid must stay on their row even
+        // when a letter in the row above is closer to the current center.
+        if (Level && Off > (*At)->Area.GetSize().Y * .5)
+            continue;
         if (Along > 1. && (!Best || Along + Off * 3. < Nearest))
         {
             Best = T;
@@ -506,10 +598,6 @@ void FScreen::Move(const FString &Heading, TArray<FString> &Out)
             Farthest = Along;
         }
     }
-    const bool Level = Heading == Left || Heading == Right;
-    // Keep to the row while something is left in it.
-    if (Level && Best && FMath::Abs((Best->Area.GetCenter() - From).Y) > (*At)->Area.GetSize().Y * .5)
-        Best = nullptr;
     if (!Best && Level)
         Best = Around;
     if (!Best)
@@ -540,12 +628,27 @@ bool FScreen::Travel(const FString &KeyName, TArray<FString> &Out)
     return false;
 }
 
-void FScreen::Know(const FSource &From)
+bool FScreen::WakePad(const FSource &From)
 {
+    const bool Changed = PadDevice != From.Device;
+    if (Changed && UsesController)
+    {
+        Release();
+        Waking = true;
+    }
     PadDevice = From.Device;
-    if (!From.Model.IsEmpty())
+    if (Changed || !From.Model.IsEmpty())
         SonyPad = From.Model.Contains(TEXT("PS4")) || From.Model.Contains(TEXT("PS5")) ||
-                  From.Model.Contains(TEXT("DualS"));
+                  From.Model.Contains(TEXT("DualS")) || From.Model.Contains(TEXT("PlayStation"));
+    return Wake(true);
+}
+
+void FScreen::Direction(const FString &Heading, FKey Button, TArray<FString> &Out)
+{
+    Move(Heading, Out);
+    RepeatButton = Button;
+    RepeatWay = Holds(Heading) ? Heading : FString();
+    RepeatAt = FPlatformTime::Seconds() + .36;
 }
 
 bool FScreen::Pad(FKey Key, EInputEvent Event, const FSource &From, TArray<FString> &Out)
@@ -559,10 +662,21 @@ bool FScreen::Pad(FKey Key, EInputEvent Event, const FSource &From, TArray<FStri
                                 EKeys::Gamepad_RightStick_Left, EKeys::Gamepad_RightStick_Right})
         if (Key == Virtual)
             return true;
-    if (Event != IE_Pressed && Event != IE_Repeat)
+    if (Event == IE_Released && From.Device == PadDevice)
+    {
+        Pressed.Remove(Key);
+        if (Key == RepeatButton)
+            RepeatWay.Reset();
+    }
+    // The D-pad and stick share one repeat clock. Native repeats can
+    // arrive after a disconnect or after another device took over.
+    if (Event != IE_Pressed)
         return true;
-    Know(From);
-    if (Event == IE_Pressed && Wake(true))
+    const bool Woke = WakePad(From);
+    if (Pressed.Contains(Key))
+        return true;
+    Pressed.Add(Key);
+    if (Woke || PadBlocked)
         return true;
     const FString Heading = Key == EKeys::Gamepad_DPad_Up      ? Up
                             : Key == EKeys::Gamepad_DPad_Down  ? Down
@@ -571,12 +685,31 @@ bool FScreen::Pad(FKey Key, EInputEvent Event, const FSource &From, TArray<FStri
                                                                : FString();
     if (!Heading.IsEmpty())
     {
-        if (Event == IE_Pressed || Holds(Heading))
-            Move(Heading, Out);
+        Direction(Heading, Key, Out);
         return true;
     }
-    if (Event != IE_Pressed || TooSoon())
+    RepeatWay.Reset();
+    if (TooSoon())
         return true;
+    if (Selected != INDEX_NONE || (!Choices.IsEmpty() && Key == Confirm()))
+    {
+        PadBlocked = true;
+        if (Key == Confirm())
+        {
+            if (Selected == INDEX_NONE)
+            {
+                Selected = DigitLast >= DigitFirst ? Chosen - DigitFirst : 0;
+                Assign();
+                return true;
+            }
+            Fire(Choices[Selected].Press, Out);
+        }
+        else if (Key != Back())
+            return true;
+        Selected = INDEX_NONE;
+        Assign();
+        return true;
+    }
     if (const FString *Press = ByButton.Find(Key))
     {
         FString Step;
@@ -587,45 +720,60 @@ bool FScreen::Pad(FKey Key, EInputEvent Event, const FSource &From, TArray<FStri
             Assign();
         }
         else
+        {
+            PadBlocked = *Press == Escape || Peril;
             Fire(FString(*Press), Out);
+        }
     }
     else if (Key == EKeys::Gamepad_Special_Right)
-        Out.Add(TEXT("Menu:Start"));
+    {
+        PadBlocked = true;
+        Fire(TEXT("Menu:Start"), Out);
+    }
     return true;
 }
 
 bool FScreen::Stick(FKey Axis, double Amount, const FSource &From, TArray<FString> &Out)
 {
-    if (Axis == EKeys::Gamepad_LeftX)
-        StickX = Amount;
-    else if (Axis == EKeys::Gamepad_LeftY)
-        StickY = Amount;
-    else
+    if (Axis != EKeys::Gamepad_LeftX && Axis != EKeys::Gamepad_LeftY)
         return Axis.IsGamepadKey();
+    FStick &Stick = Sticks.FindOrAdd(From.Device);
+    FVector2D &Pos = Stick.Position;
+    (Axis == EKeys::Gamepad_LeftX ? Pos.X : Pos.Y) = Amount;
     const double Rest = QuestPreferences::Value(QuestPreferences::Option::Stick) * .01, Reach = FMath::Min(Rest + .2, .9);
-    const double Strong = FMath::Max(FMath::Abs(StickX), FMath::Abs(StickY));
-    const double Weak = FMath::Min(FMath::Abs(StickX), FMath::Abs(StickY));
+    const double Strong = FMath::Max(FMath::Abs(Pos.X), FMath::Abs(Pos.Y));
+    const double Weak = FMath::Min(FMath::Abs(Pos.X), FMath::Abs(Pos.Y));
     if (Strong < Rest)
-        StickWay.Reset();
-    // A diagonal keeps the direction it had, so it cannot flicker between two.
-    else if (const FString Heading = Way({StickX, -StickY}); Strong >= Reach && Heading != StickWay && Strong > Weak * 1.25)
     {
-        Know(From);
-        StickWay = Heading;
-        StickAt = FPlatformTime::Seconds() + .36;
-        if (!Wake(true))
-            Move(Heading, Out);
+        Stick.UntilNeutral = false;
+        if (From.Device == PadDevice)
+        {
+            StickWay.Reset();
+            if (!RepeatButton.IsValid())
+                RepeatWay.Reset();
+        }
+    }
+    // A diagonal keeps the direction it had, so it cannot flicker between two.
+    else if (!Stick.UntilNeutral && Strong >= Reach && Strong > Weak * 1.25)
+    {
+        const FString Heading = Way({Pos.X, -Pos.Y});
+        if (WakePad(From) || PadBlocked)
+            Stick.UntilNeutral = true;
+        else if (Heading != StickWay)
+        {
+            StickWay = Heading;
+            Direction(Heading, EKeys::Invalid, Out);
+        }
     }
     return true;
 }
 
 void FScreen::Tick(double Now, TArray<FString> &Out)
 {
-    if (!StickWay.IsEmpty() && Now >= StickAt && UsesController)
+    if (!RepeatWay.IsEmpty() && Now >= RepeatAt && UsesController && Out.IsEmpty())
     {
-        StickAt = Now + .1;
-        if (Holds(StickWay))
-            Move(StickWay, Out);
+        RepeatAt = Now + .1;
+        Move(RepeatWay, Out);
     }
     if (FMath::Abs(WheelStored) >= 1. && Now - WheelAt >= .035)
     {
@@ -640,15 +788,26 @@ void FScreen::Tick(double Now, TArray<FString> &Out)
 void FScreen::Release()
 {
     Held.Reset();
+    WheelStored = 0.;
+    Selected = INDEX_NONE;
+    GiveUp = false;
+    Assign();
+    Pressed.Reset();
+    RepeatWay.Reset();
     StickWay.Reset();
-    StickX = StickY = WheelStored = 0.;
+    if (auto *Stick = Sticks.Find(PadDevice))
+        Stick->UntilNeutral |= Stick->Position.GetAbsMax() >= QuestPreferences::Value(QuestPreferences::Option::Stick) * .01;
 }
 
 bool FScreen::Lost(FInputDeviceId Device)
 {
-    if (!UsesController || Device != PadDevice)
+    Sticks.Remove(Device);
+    if (Device != PadDevice)
         return false;
-    Release();
+    PadDevice = INPUTDEVICEID_NONE;
+    SonyPad = false;
+    if (!UsesController)
+        return false;
     Wake(false);
     return true;
 }

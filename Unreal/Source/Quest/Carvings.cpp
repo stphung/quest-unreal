@@ -619,6 +619,14 @@ void Board::Matrix()
         Inactive.Add(TEXT("1 - 9"));
     if (Locked || Blank)
         Inactive.Add(TEXT("Backspace / Del"));
+    if (auto *Screen = QuestControls::FScreen::Painting(); Screen && Screen->Controller() && Playable() &&
+        !Locked && Screen->OfferDigits(1, 9))
+    {
+        Keys({{TEXT("Arrows"), TEXT("Move")}, {TEXT("Digits"), FString::Printf(TEXT("Digit   %d"), Screen->Digit())},
+              {FString::FromInt(Screen->Digit()), FString::Printf(TEXT("Place %d"), Screen->Digit())},
+              {TEXT("Backspace / Del"), TEXT("Clear")}}, Inactive);
+        return;
+    }
     Keys({{TEXT("Arrows"), TEXT("Move")},
           {TEXT("1 - 9"), TEXT("Place")},
           {TEXT("Backspace / Del"), TEXT("Clear")}}, Inactive);

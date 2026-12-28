@@ -44,7 +44,9 @@ void *Sword(ICursor &Cursor, int Step, bool Over)
 QuestControls::FSource Sender(const FInputKeyEventArgs &Args)
 {
     const auto Hardware = FInputDeviceRegistry::FindDescriptor(Args.InputDevice);
-    return {Args.InputDevice, Hardware ? Hardware->HardwareDeviceIdentifier.ToString() : FString()};
+    // Apple identifies the model in the interface name, with a generic "Gamepad" identifier.
+    return {Args.InputDevice, Hardware ? Hardware->InputDeviceName.ToString() + TEXT(" ") +
+                                           Hardware->HardwareDeviceIdentifier.ToString() : FString()};
 }
 bool IsModifier(FKey K)
 {
@@ -170,6 +172,8 @@ bool UQuestViewport::KeyboardKey(const FInputKeyEventArgs &Args)
         Released ? Modifiers.Remove(Args.Key) : Modifiers.AddUnique(Args.Key);
     if (Released)
     {
+        if (Args.Key == WakeKey)
+            WakeKey = EKeys::Invalid;
         SuppressCharacter = false;
         return Super::InputKey(Args);
     }
@@ -204,13 +208,19 @@ bool UQuestViewport::KeyboardKey(const FInputKeyEventArgs &Args)
         SuppressCharacter = true;
         // Holding a direction walks along a list. One step per picture, so
         // that a slow moment never turns into a pile of them.
-        if (Arrow && Commands.IsEmpty() && Screen.Holds(Name) && !Screen.Travel(Name, Commands))
+        if (Args.Key != WakeKey && !Screen.Controller() && Arrow && Commands.IsEmpty() && Screen.Holds(Name) &&
+            !Screen.Travel(Name, Commands))
             Commands.Add(Name);
         return true;
     }
     SuppressCharacter = K != Args.Key;
     Printable = false;
-    Screen.Keyboard();
+    if (Screen.Keyboard())
+    {
+        WakeKey = Args.Key;
+        SuppressCharacter = true;
+        return true;
+    }
     if (Arrow || K == EKeys::Enter)
     {
         if (!Screen.Travel(Name, Commands))
@@ -324,6 +334,7 @@ void UQuestViewport::LostFocus(FViewport *Target)
     Super::LostFocus(Target);
     // The releases of these keys go to another window.
     Modifiers.Reset();
+    WakeKey = EKeys::Invalid;
     Shift = Printable = false;
     Screen.Release();
     if (!FApp::IsUnattended())

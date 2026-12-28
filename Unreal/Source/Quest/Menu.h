@@ -27,6 +27,7 @@ class FQuestMenu
     };
     EPlace Place = EPlace::Field;
     FString Warning;      // Why the last save failed.
+    int PendingChallenges = 0;
     bool Contest = false; // A challenge would be lost.
 #if QUEST_DEBUG_MENU
     bool Playtesting = false;
@@ -49,6 +50,7 @@ class FQuestMenu
     void ShowSettings(QuestPreferences::EPage Section, int At = 0);
     // Adds what the rest of the game has to do, such as "Leave" or "Quit".
     void Take(const FString &Command, UWorld *World, TArray<FString> &Out);
+    bool ConsumeQuit();
     void Draw(Trials::Board &B);
     static void DrawTrial(Trials::Board &B);
 
@@ -63,7 +65,14 @@ class FQuestMenu
         Report,
         Quit
     };
+    enum class EQuit : uint8
+    {
+        Hidden,
+        Shown,
+        Confirmed
+    };
     EPage Page = EPage::Closed;
+    EQuit Quit = EQuit::Hidden;
     QuestPreferences::EPage Section = QuestPreferences::EPage::Display;
     int Item = 0, Row = 0, Key = 0;
     bool Listening = false;
