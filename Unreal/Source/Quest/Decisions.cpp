@@ -132,6 +132,29 @@ void Seal(Board &B, const FString &Mode, P Q, double R, C Color)
     }
 }
 
+struct Invitations
+{
+    int Total;
+    int Columns = Total > 5 ? 2 : 1;
+    int Slots = Total > 14 ? 14 : Total;
+    int Shown = Total > Slots ? Slots - 1 : Slots;
+    double Step = Columns == 2 ? 55. : 77.;
+    double Height = 286. + Step * ((Slots + Columns - 1) / Columns);
+};
+
+// The frame extends ten pixels beyond the card. Keep it above the button divider,
+// including at the column break, a full set of challenges and one extra offer.
+constexpr double CardCenter = 428., ButtonRule = 792.;
+static_assert([] {
+    for (int N = 1; N <= 15; ++N)
+    {
+        const Invitations Offers{N};
+        if (CardCenter + Offers.Height * .5 + 10 >= ButtonRule || Offers.Shown != (N == 15 ? 13 : N))
+            return false;
+    }
+    return true;
+}(), "Change hero must show all 14 challenges without covering the controls");
+
 C DecisionColor(const View &V)
 {
     return Dye(V->GetIntegerField(TEXT("color")));
@@ -148,14 +171,15 @@ void Board::Decision()
                Report = Mode == TEXT("BugReport"), Discovery = Mode.EndsWith(TEXT("Discovery")),
                Achievement = Mode == TEXT("AchievementUnlocked");
     const List &Rows = L(TEXT("rows")), &Stats = L(TEXT("stats")), &Lines = L(TEXT("lines"));
-    const bool Many = Achievement && !Rows.IsEmpty();
+    const Invitations Offers{Rows.Num()};
+    const bool Many = Achievement && !Rows.IsEmpty(), Wide = Many || (Quit && Offers.Columns == 2);
     Accent = Dye(N(TEXT("color")));
-    const double W = Many     ? 1196.
+    const double W = Wide     ? 1196.
                      : Report ? 930.
                      : Region ? 882.
                      : Hunt   ? 652.
                               : 772.,
-                 X = Many || Report ? 800 - W * .5 : 1522 - W;
+                 X = Wide || Report ? 800 - W * .5 : 1522 - W;
     const double H =
         Many          ? 674.
         : Report      ? 655.
@@ -164,11 +188,11 @@ void Board::Decision()
         : Ascend      ? (Lines.IsEmpty() ? 416. : 532.)
         : Prestige    ? (Tip.IsEmpty() ? 418. : 472.)
         : Return      ? 385. + 48. * Lines.Num()
-        : Quit        ? 286. + Rows.Num() * 77
+        : Quit        ? Offers.Height
         : Discovery   ? (Body.Len() > 200 ? 495. : 408.)
         : Achievement ? 322. + Lines.Num() * 67
                       : 336.;
-    const double Y = 428 - H * .5, Start = X + 44, End = X + W - 44, Span = End - Start;
+    const double Y = CardCenter - H * .5, Start = X + 44, End = X + W - 44, Span = End - Start;
     Fade(0, 0, 1600, 720, A(Coal, Hunt ? .06 : .25), A(Coal, Hunt ? .02 : .1));
     Fade(0, 720, 1600, 180, A(Coal, Hunt ? .02 : .1), A(Coal, .96));
     for (int I = 0; I < 5; I++)
@@ -344,13 +368,22 @@ void Board::Decision()
     else if (Quit)
     {
         Text(Body, Start, Y + 216, 25, Ruby);
-        for (int I = 0; I < Rows.Num(); I++)
+        const double Width = (Span - (Wide ? 16. : 0.)) / Offers.Columns;
+        const double Half = Wide ? 24. : 33.;
+        for (int I = 0; I < Offers.Slots; ++I)
         {
+            const double Left = Start + (I % Offers.Columns) * (Width + 16.);
+            const double CY = Y + 253 + Half + (I / Offers.Columns) * Offers.Step;
+            Fade(Left, CY - Half, Width, Half * 2, A(Sun, .075), A(Sun, .018));
+            if (I == Offers.Shown)
+            {
+                Text(FString::Printf(TEXT("+%d more"), Offers.Total - Offers.Shown), Left + Width * .5, CY,
+                     23, Ivory, true, true, Width);
+                break;
+            }
             const auto V = Rows[I]->AsObject();
-            const double CY = Y + 286 + I * 77;
-            Fade(Start, CY - 33, Span, 66, A(Sun, .075), A(Sun, .018));
-            TrialCrest(V->GetStringField(TEXT("id")), {Start + 43, CY}, 29, true);
-            Text(V->GetStringField(TEXT("name")), Start + 99, CY, 23, Ivory, false, true, Span - 120);
+            TrialCrest(V->GetStringField(TEXT("id")), {Left + 43, CY}, Half - 4, true);
+            Text(V->GetStringField(TEXT("name")), Left + 99, CY, 23, Ivory, false, true, Width - 120);
         }
     }
     else if (Ascend || Prestige || Return)
@@ -410,7 +443,7 @@ void Board::Decision()
         if (!V->GetBoolField(TEXT("enabled")))
             Dim.Add(Key);
     }
-    Rule(333, 792, 934);
+    Rule(333, ButtonRule, 934);
     Keys(Prompts, Dim);
 }
 } // namespace Trials
