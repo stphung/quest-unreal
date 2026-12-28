@@ -901,7 +901,7 @@ void AMeadowHUD::DrawInterface()
         {
             const double Age = PresentTime - Mark.At;
             const bool Win = Mark.Kind == EKind::Award;
-            const double Life = Win ? 1.1 : .69;
+            const double Life = Mark.Lifetime();
             if (Age < 0 || Age >= Life)
                 continue;
             const bool Taken = Mark.Kind == EKind::Hurt;
@@ -919,13 +919,13 @@ void AMeadowHUD::DrawInterface()
             Tint Dye = Win || Big ? Gold : Guard || Deflect ? Blue : Heal ? Jade : Taken ? Tint(1,.35,.19) : Paper;
             Dye.A = (1 - FMath::SmoothStep(.63,1.,P)) * (1 - WorldFade);
             const double Traveller = Left ? 1.46 * WalkPath.Offset(Travel).Y : 0.;
-            const double X = Win ? 944 - 54 * P : (Left ? 517 + Traveller : 1010) + (Left ? -1 : 1) * (P * 92 + 117 * Mark.Stack);
-            double Y = Win ? 233 - 58 * P : (Heal ? 312 : Taken ? 249 : 308) - 95 * P - Mark.Stack * 36;
+            auto Point = Mark.Position(P, Traveller);
             // Keep the floating numbers below the objective, even on stacked hits.
-            if (RibbonRight && X - (Win ? 145 : 84) < RibbonRight)
-                Y = FMath::Max(Y, 226.);
+            if (RibbonRight && Point.X - (Win ? 145 : 84) < RibbonRight)
+                Point.Y = FMath::Max(Point.Y, 226.);
             const double Size = Win || Guard || Deflect ? 26 : Big ? 43 : 34;
-            Label(Caption, X, Y, Fit(Caption, Size * (1 + .157 * Jump),Win ? 290 : 168),Dye,true,true,0,true);
+            Label(Caption, Point.X, Point.Y, Fit(Caption, Size * (1 + .157 * Jump), Win ? 290 : 168),
+                  Dye, true, true, 0, true);
         }
     }
     if (ShowCatch)
