@@ -702,7 +702,8 @@ receiveQuestStatus({
       "extra": [
         "HD-Motion",
         "See both angles"
-      ]
+      ],
+      "issue": 111
     },
     {
       "id": "attack-review",
@@ -1094,6 +1095,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-28T13:19:31-08:00",
+      "Check the joints and stowed weapons as the bodies change",
+      "On Mac, the checks caught a 1 cm shoulder shift and a stale belt hook, reporting the expected and observed positions. For the models listed in the 26814bf build manifest, Unreal matched Blender on all 10,733 joints across 365 rigs, including both heroes and a Common Vanguard from each base. The largest error was 0.001228 cm. The hand study passed 4,376 poses. Each hero passed 96 fitted strikes and seven travel recordings. The belt check preserves Aspen’s separate bare and armored offsets. These measurements stay provisional until both anatomy reviews and the full gear recheck.",
+      "strike",
+      "angles-hd"
+    ],
     [
       "2026-12-28T12:39:36-08:00",
       "Give the Vessel playtest hero repeatable gear (#139)",
@@ -2152,7 +2160,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T12:39:36-08:00",
+  "updated": "2026-12-28T13:19:31-08:00",
   "videos": [
     [
       "Quest-Departure-07",

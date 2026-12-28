@@ -432,6 +432,30 @@ python3 -B Unreal/Tools/check_bindings.py
 
 The rig audit writes the positions that Unreal actually loaded to `Saved/ArtReview/Reference.tsv`. Blender checks every imported joint name, parent and position against the editable rigs in Meadow, Bestiary, StormLeviathan and Warband. Each position must be within 0.01 cm after converting the Y axis. Interchange may rebuild FBX bind poses from frame zero. These are static exports. Run both checks on the same revision before relying on that fallback. The comparison reads the files without saving. It does not test skin deformation, so inspect the grip and strike in motion as well.
 
+### Check body landmarks and weapon anchors
+
+The provisional measurements in [landmarks.py](Tools/landmarks.py) come from `26814bf`. They catch drift during sculpting. Keep the existing 0.01 cm import allowance until anatomy review. After acceptance record the new reference revision, remeasure both poses and attachments, review the tolerance and check the full gear inventory on each body. Clothing ease, the shape of the cuff, the length of the sole and the moving hand's path are separate fit decisions.
+
+Use `python3 -B Unreal/Tools/check_hands.py` for wrist seats, both sets of Tailor pivots and the stowed weapon positions. The check compiles the game's measurements and hook calculation with the wearer at the origin and no chest rotation.
+
+A short weapon rests relative to Base at the fitted hip target. A long weapon uses the cloak sling relative to Origin. `STOWED` records the shared targets after scaling for reach and shoulder width. `HIP_EASE` keeps Aspen’s bare and armored clearances separate. Rowan uses the same belt point in both cases. The legs start at the imported thigh sockets, so the import check covers both hips. Tailor supplies both shoulders, knees and ankles. The hand study compares each wrist seat to the hand closed on its own grip radius within 0.1 cm.
+
+Use `python3 -B Unreal/Tools/test_landmarks.py` to exercise failures without editing assets. Run the rig audit and import comparison above to check the generators and the loaded skeletons as well.
+
+All marks use centimeters in lateral, forward, up order. Sword side is negative lateral. The two hierarchies keep their own stances.
+
+| Landmark | Rowan and Aspen | Common Vanguard One (Aspen) and Three (Rowan) |
+| --- | --- | --- |
+| Shoulders | SwordArm and GuardArm under the clavicles | BicepNear and BicepFar under Chest |
+| Wrists | ForearmTwistR and ForearmTwistL after Guard.hold seats the hands | HandNear and HandFar under the elbows |
+| Grips | Grip and GuardGrip under the forearms | Maul and Guard at the hand tips |
+| Hips | RearThigh and LeadThigh under Pelvis | LegNear and LegFar under Body |
+| Knees and feet | Rear and Lead Calf, then Foot | LegNear and LegFar Shin, then Foot |
+
+Hero generators start with forward, lateral, up. The company starts in measurement order and writes Blender coordinates as `(-forward, lateral, up)`. FBX reverses Blender Y. From Unreal reference positions `(x, y, z)`, use `(-y, x, z)` for heroes and `(-y, -x, z)` for recruits. ArmHarness uses Head to orient the hero. Bestiary uses the recruit's Forward bone and faces it down the negative Y axis. The comparisons use the rest pose before world placement.
+
+### Check the Deep
+
 After changing how the Deep cuts or exports stone, run `python3 -B Unreal/Tools/check_deep_normals.py`. It exports three small stones to a temporary folder in Blender and reads the FBX files back to check corner normals, winding and all four material channels. It needs no art cache.
 
 After changing a hall of the Deep or a place where people stand in one, look for ground under their feet.

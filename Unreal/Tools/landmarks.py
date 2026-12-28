@@ -1,0 +1,129 @@
+"""Provisional rest marks at 26814bf, in cm (lateral, forward, up).
+
+These are drift checks while sculpting, not approved anatomy. See PLAYTEST.md.
+"""
+import math
+
+TOLERANCE = .01  # Existing FBX comparison allowance, one tenth of a millimeter.
+HEROES = {
+    "Rowan": dict(SwordArm=(-29, -3, 178), GuardArm=(25, 10, 175),
+                  ForearmTwistR=(-35.73, 34.08, 129.28), ForearmTwistL=(18.6, 47.08, 162.28),
+                  Grip=(-29, 45, 132), GuardGrip=(14, 58, 165),
+                  RearThigh=(-13, 0, 116), LeadThigh=(13, 0, 116),
+                  RearCalf=(-17, -14, 62), LeadCalf=(17, 36, 62),
+                  RearFoot=(-21, -34, 13), LeadFoot=(21, 28, 13)),
+    "Aspen": dict(SwordArm=(-13.6, -1.6, 181.5), GuardArm=(13.9, 6.6, 179.5),
+                  ForearmTwistR=(-17.65, 31.52, 139.91), ForearmTwistL=(8.35, 39.62, 168.71),
+                  Grip=(-13.6, 39.9, 142), GuardGrip=(4.4, 48, 170.8),
+                  RearThigh=(-11, 0, 116), LeadThigh=(11, 0, 116),
+                  RearCalf=(-12, -12, 66), LeadCalf=(12, 32, 66),
+                  RearFoot=(-14, -30, 13), LeadFoot=(14, 25, 13)),
+}
+# Stowed weapons are deliberately off the body. Hip is relative to Base,
+# back to Origin before chest rotation. The moving hand is not a back hook.
+STOWED = {
+    "Rowan": dict(HipTarget=(-42, -6, 114), BackHook=(-16, -56, 135)),
+    "Aspen": dict(HipTarget=(-24.793, -4.183, 126.396), BackHook=(-7.5034, -41.6621, 135)),
+}
+# The belt adds clearance after Physique::Hand scales the shared hip target.
+HIP_EASE = {
+    "Rowan": dict(HipHook=(0, 0, 0), ArmoredHipHook=(0, 0, 0)),
+    "Aspen": dict(HipHook=(-2, 5, 1), ArmoredHipHook=(-3.8, .1, 4)),
+}
+RECRUITS = {
+    "MercVanguardCommonOne": dict(BicepNear=(-11.1879, -2.4845, 151.2359), BicepFar=(15.526, -.1474, 149.6427),
+                                  HandNear=(-26.5, 9.5, 106.5), HandFar=(27, 8, 104),
+                                  Maul=(-28, 17, 101), Guard=(27.6, 15.5, 98),
+                                  LegNear=(-8.9832, .9314, 97.188), LegFar=(10.0517, -.5268, 98.8577),
+                                  LegNearShin=(-10.8, 11, 53.5), LegFarShin=(9.4, 2.5, 53),
+                                  LegNearFoot=(-14, 9, 9.5), LegFarFoot=(8.4, -5, 9.5)),
+    "MercVanguardCommonThree": dict(BicepNear=(-20.1402, -3.2678, 151.0818), BicepFar=(22.321, .4471, 149.8913),
+                                    HandNear=(-37.5, 9.5, 106.5), HandFar=(38, 8, 104),
+                                    Maul=(-39, 17, 101), Guard=(38.6, 15.5, 98),
+                                    LegNear=(-9.3457, .9905, 97.6686), LegFar=(9.7901, -.5131, 98.3387),
+                                    LegNearShin=(-15.5, 10.5, 53.5), LegFarShin=(12.5, 2.5, 53),
+                                    LegNearFoot=(-20.5, 8, 9.5), LegFarFoot=(15, -6, 9.5)),
+}
+
+
+# The two skeletons can put a joint in the same place with a different
+# parent. Pin these links even when the source and export change together.
+HERO_PARENTS = dict(SwordArm="ClavicleR", GuardArm="ClavicleL",
+                    ForearmTwistR="Forearm", ForearmTwistL="GuardForearm",
+                    Grip="Forearm", GuardGrip="GuardForearm",
+                    RearThigh="Pelvis", LeadThigh="Pelvis",
+                    RearCalf="RearThigh", LeadCalf="LeadThigh",
+                    RearFoot="RearCalf", LeadFoot="LeadCalf")
+RECRUIT_PARENTS = dict(BicepNear="Chest", BicepFar="Chest",
+                       HandNear="ElbowNear", HandFar="ElbowFar",
+                       Maul="HandNear", Guard="HandFar",
+                       LegNear="Body", LegFar="Body",
+                       LegNearShin="LegNear", LegFarShin="LegFar",
+                       LegNearFoot="LegNearShin", LegFarFoot="LegFarShin")
+
+
+def compare(body, stage, expected, observed):
+    for key, target in expected.items():
+        actual = observed.get(key)
+        if actual is None or not math.dist(target, actual) <= TOLERANCE:
+            raise ValueError(f"{body}/{key} ({stage}) expected {target} cm, observed {actual} cm")
+
+
+def wrists(body, heels):
+    marks = HEROES[body]
+    for side, grip, wrist in [(-1, "Grip", "ForearmTwistR"), (1, "GuardGrip", "ForearmTwistL")]:
+        x, y, z = heels[side]
+        seat = tuple(a + b for a, b in zip(marks[grip], (side * x, y, z)))
+        compare(body, "grip to wrist", {wrist: marks[wrist]}, {wrist: seat})
+
+
+def runtime(body, observed):
+    pivots = ("SwordArm", "GuardArm", "RearCalf", "LeadCalf", "RearFoot", "LeadFoot")
+    expected = {key: HEROES[body][key] for key in pivots}
+    expected["BackHook"] = STOWED[body]["BackHook"]
+    for key, offset in HIP_EASE[body].items():
+        expected[key] = tuple(a + b for a, b in zip(STOWED[body]["HipTarget"], offset))
+    compare(body, "runtime", expected, observed)
+
+
+def imported(reference):
+    for body, marks in {**HEROES, **RECRUITS}.items():
+        parents = HERO_PARENTS if body in HEROES else RECRUIT_PARENTS
+        observed = {}
+        for key in marks:
+            entry = reference.get(body, {}).get(key.casefold())
+            if entry:
+                parent, (x, y, z) = entry
+                if parent != parents[key].casefold():
+                    raise ValueError(f"{body}/{key} (Unreal) expected parent {parents[key]}, observed {parent}")
+                # Invert FBX's Y flip and the two distinct generator conventions.
+                observed[key] = (-y, x, z) if body in HEROES else (-y, -x, z)
+        compare(body, "Unreal", marks, observed)
+
+
+def source():
+    """Evaluate the generators in Blender without creating a mesh or loading a save."""
+    import aspen
+    import rowan
+    import warband
+    from company.anatomy import Stance
+    from company.figure import Figure
+    from company.road import Guard
+
+    for name, module, face in (("Rowan", rowan, "Three"), ("Aspen", aspen, "One")):
+        joints = {key: at for key, at, _, _ in module.skeleton()}
+        size = module.FIGURE
+        # Guard.hold replaces the temporary twist pivots with the wrist seats.
+        pose = Guard(name == "Aspen", joints, size["guard"], size["yaw"], size["palm"], size["heels"])
+        compare(name, "generator", HEROES[name], {k: tuple(map(float, v)) for k, v in pose.at.items()})
+
+        recruit = f"MercVanguardCommon{face}"
+        if face not in warband.CASTS[name]:
+            raise ValueError(f"{recruit} expected {name} base, observed {warband.CASTS}")
+        rig = Figure(recruit)
+        Stance(name == "Aspen", **warband.WARBAND["Vanguard"].MOVES).bones(rig)
+        points = {k: tuple(map(float, v)) for k, (v, _, _) in rig.bones.items()}
+        # The weapon and shield are children at the tips of the two hands.
+        points["Maul"] = tuple(map(float, rig.bones["HandNear"][1]))
+        points["Guard"] = tuple(map(float, rig.bones["HandFar"][1]))
+        compare(recruit, "generator", RECRUITS[recruit], points)
