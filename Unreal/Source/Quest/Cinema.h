@@ -87,6 +87,7 @@ struct Shot
 {
     Lens Camera;
     Actor Hero;
+    Meadow::Figure Body = Meadow::Figure::Rowan; // A prop can meet either hero's hand.
     Mood Light;
     double Dark = 0.; // One covers the picture.
     int Cut = 0;      // A new number is a new angle, with nothing carried over.

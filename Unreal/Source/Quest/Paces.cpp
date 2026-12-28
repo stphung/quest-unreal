@@ -133,8 +133,14 @@ double AMeadowHUD::PaceHero(double Cycles, double Walk, double Bear)
     Bore.Note(Now, Bear);
     const double Ribs = Gait::After(Bore, Now, Gait::Part::Chest), Hands = Gait::After(Bore, Now, Gait::Part::Hands);
     const double HeadTurn = .4 * (Gait::After(Bore, Now, Gait::Part::Head) - Ribs) * (1. - Walk);
-    const double Drawn = Acting ? 1. - .62 * Staged->Gather : 1.;
-    const Gait::Spot Rest[2] = {{Hero().RearAnkle.X, -3 - 31 * Drawn, 0}, {Hero().LeadAnkle.X, -3 + 31 * Drawn, 0}};
+    const bool Close = Acting && Appearance && Appearance->Body == Meadow::Figure::Aspen;
+    const double Drawn = Acting ? 1. - (Close ? .71 : .62) * Staged->Gather : 1.;
+    // When the feet come level, leave the off leg a little farther out.
+    // Feed those marks to the walker before planting either boot so the
+    // weight can change sides without sliding a sole.
+    const double Open = Close ? Staged->Gather : 0.;
+    const Gait::Spot Rest[2] = {{Hero().RearAnkle.X - 6.1 * Open, -3 - 31 * Drawn, 0},
+                                {Hero().LeadAnkle.X + 1.3 * Open, -3 + 31 * Drawn, 0}};
     const auto Drag = Gait::Stood(WalkBuild, Hands, Hands, Rest), Stood = Gait::Stood(WalkBuild, Bear, Ribs, Rest);
     HandsLate = FVector(Drag.Sway - Stood.Sway, Drag.Ahead - Stood.Ahead, 0) * (1. - Walk);
     if (!Paced)

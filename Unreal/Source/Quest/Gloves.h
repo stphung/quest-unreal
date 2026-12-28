@@ -38,6 +38,7 @@ class Handwear
 
     // Where the wrist is, from the place of the hand.
     V Wrist() const;
+    double GripSlant() const { return Slant; }
     // Bend the end of the sleeve to the forearm. In the space of the hand.
     void Bend(const V &Forearm);
 

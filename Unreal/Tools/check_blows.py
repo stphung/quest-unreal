@@ -22,7 +22,7 @@ PARTS = {
     "body": ("    const double Shift = 6 * Share", "    const auto Space = "),
     "blade": ("    const double Blade = FMath::Lerp(", "    if (OnBack && Holster > 0)"),
     "ground": ("    if (HitTime < 1.08 && Holster == 0", "    const double RodAngle ="),
-    "sword": ("    const double ReachLow = ", "    if (LedHands)", "    const FVector Hand = SwordSide.Place(", "    RightHand->Bend("),
+    "sword": ("    const double ReachLow = ", "    if (LedHands)", "    const double FollowArm = ", "    RightHand->Bend("),
     "guide": ("    // With the fist on the hip, the elbow", "    Free = FMath::Lerp(Free, Origin +"),
 }
 

@@ -220,6 +220,8 @@ SHIN_PULLS = [
 
 
 class Aspen(Physique):
+    hanging = staticmethod(HANG)
+
     def __init__(self, m, s, fine=1.):
         super().__init__(m, s, fine)
         self.thigh = {k: Limb(s.hip[k], s.knee[k], (k * .30, .95, 0), k) for k in (NEAR, FAR)}
@@ -420,13 +422,13 @@ class Aspen(Physique):
         """The cloth under the belt, and how far up or down from its middle."""
         q = self.spine(P)
         z = q[:, 2] - GIRD + .05 * q[:, 0]
-        d = HANG(np.column_stack([q[:, :2], GIRD + z * .25]))
+        d = self.hanging(np.column_stack([q[:, :2], GIRD + z * .25]))
         return smin(d, among(P, np.abs(z) < 8, self.torso) - .3, .3), z
 
     def drape(self, P):
         """The shirt without a fold: what lies on the body, and what hangs free of it."""
         q, body = self.spine(P), self.whole(P)
-        d = smin(HANG(q), body - .45 - .25 * ramp(122, 138, P[:, 2]), 1.2)
+        d = smin(self.hanging(q), body - .45 - .25 * ramp(122, 138, P[:, 2]), 1.2)
         for side in (NEAR, FAR):
             d = smin(d, self.tube(side, P), 1 + 3 * ramp(23, 17, np.abs(q[:, 0])))
         # On top of the shoulders cloth has nothing to hang from, so it lies on the body.
@@ -452,7 +454,7 @@ class Aspen(Physique):
         """Where the sleeve is set in. Positive on the arm. Under the arm it follows the crease."""
         q = self.ribs(P)
         plane = (q[:, 0] * side - 13.7) * .98 + (q[:, 2] - 148) * .20
-        crease = among(P, plane > -4, lambda p: (HANG(self.spine(p)) - np.minimum(self.tube(side, p), 8)) * .5 + 5 * ramp(145, 150, p[:, 2]), -4)
+        crease = among(P, plane > -4, lambda p: (self.hanging(self.spine(p)) - np.minimum(self.tube(side, p), 8)) * .5 + 5 * ramp(145, 150, p[:, 2]), -4)
         return smin(plane, crease, 1.5)
 
     def follow(self, v):
@@ -718,3 +720,178 @@ class Aspen(Physique):
             ball = cmax(cmax(foot_print, 5.0 - q[:, 1], .5), np.abs(q[:, 2] - .7) - .7, .15)
             return np.minimum(sole, np.minimum(heel, ball))
         self.cast(tread, *around([at - toe * 4, at + toe * 17], 6, 6, 2.2), .28, HIDE, 'Leg' + tag + 'Foot', name='shoe sole' + tag)
+
+
+class LegSection(Limb):
+    """Put the knee and ankle landmarks of a loft at the joints of the posed leg."""
+    def __init__(self, limb, long):
+        super().__init__(limb.a, limb.b, limb.y, 1 if limb.x[0] > 0 else -1)
+        self.girth[2] = self.long / long
+        self.long = long
+
+    def at(self, out, front, down):
+        return super().at(out, front, down * self.girth[2])
+
+
+class Traveler(Aspen):
+    """Aspen in the hero rig. The company has its own stances and fitted armor."""
+    def __init__(self, m, s, fine=1.):
+        super().__init__(m, s, fine)
+        self.thigh = {k: LegSection(limb, 45.) for k, limb in self.thigh.items()}
+        self.shin = {k: LegSection(limb, 44.) for k, limb in self.shin.items()}
+
+    @staticmethod
+    def profile(points, cloth=False):
+        """Shape the skin and shirt in the same open guard, before posing.
+        The shirt already bridges the sternum and tucks inside the belt."""
+        x, y, z = points.T
+        side = abs(x)
+        out = points.copy()
+        # Lift the front over the ribs without raising the underarm seam.
+        front = ramp(23., 13., side) * ramp(6., 16., y) * ramp(139., 155., z) * ramp(186., 169., z)
+        arch = bell(z, 162., 13.5)
+        out[:, 2] += 4.25 * front * (.88 + .12 * arch)
+        out[:, 1] += 2.12 * front * arch
+        out[:, 1] += 1.82 * bell(z, 146., 13.) * ramp(.4, 11., y) * ramp(21., 12., side)
+        # The back of the hip starts to round above the pelvis. Blend it
+        # into the thigh below and ease the small of the back into the ribs.
+        back = ramp(2.6, -10.1, y) * ramp(27., 16., side)
+        seat = bell(z, 125.8, 17.8) + .22 * bell(z, 104., 14.) + .065 * bell(z, 139., 16.)
+        out[:, 1] -= 8.75 * back * seat
+        out[:, 1] += 1.28 * ramp(-2., 11., y) * ramp(26., 15., side) * bell(z, 118., 12.3)
+        out[:, 1] -= 1.95 * bell(z, 128., 25.) * ramp(32., 26., side)
+        out[:, 1] -= 1.92 * bell(z, 158., 22.) * ramp(1., -7., y) * ramp(22., 13., side)
+        if cloth:
+            # Leave ease for the upper chest. Take up slack below it while
+            # keeping the waist free to turn underneath the strap.
+            loose = .064 * bell(z, 167.5, 10.) + .068 * bell(z, 132., 9.)
+            out[:, 0] *= 1. + loose * ramp(3., 12., side)
+            out[:, 1] += .85 * ramp(7., 16., y) * bell(z, 165., 10.)
+            out[:, 1] -= 1.48 * ramp(138., 148., z) * ramp(161., 149., z) * ramp(3., 15., y)
+            # Gather the back of the shirt under the belt. The band turns
+            # with the chest while the coat below it follows the pelvis.
+            flank = ramp(2., 10., abs(out[:, 0]))
+            band = .115 * ramp(128., 138., z) * ramp(153., 144., z)
+            hem = .15 * ramp(114., 125., z) * ramp(138., 127., z)
+            tuck = band * (.42 + .58 * flank) + hem * (.20 + .80 * flank)
+            out[:, :2] *= (1. - tuck * ramp(8., -3., out[:, 1]))[:, None]
+            # Gather the lining behind the travel belt and stop it above
+            # the hem of the shorter riding coat as the leg comes forward.
+            level = out[:, 2]
+            gather = ramp(122., 135., level) * ramp(154., 140., level)
+            flank = ramp(4.8, 12., abs(out[:, 0]))
+            out[:, 0] *= 1. - .24 * gather * (.10 + .90 * flank)
+            out[:, 1] *= 1. - .16 * gather * (.02 + .98 * flank)
+            out[:, 2] += .65 * np.maximum(125. - level, 0.)
+        return out
+
+    def before(self, a):
+        # The chest wall stays continuous across the sternum. The collar sweeps
+        # out and back toward the shoulder, above a shallow pectoral plane.
+        pec = cord(a, [(.8, 5.6, 144.6), (5.1, 5.55, 145.5), (10.3, 2.4, 146.9)], [2.69, 3.28, 2.91], 0, 5)
+        collar = cord(a, [(1.05, 7.12, 149.3), (5.3, 6.77, 150.), (8.7, 4.3, 150.7), (12.2, .42, 150.45)], [1.5, 1.38, 1.36, 1.35], 0, 5)
+        root = egg(a, (7.6, 4.31, 140.), (5.45, 5.42, 8.86), turned(roll=12, yaw=-21))
+        return smin(smin(pec, collar, 3.3), root, 3.14)
+
+    @staticmethod
+    def breast(q):
+        # Two roots on the curved ribs. The upper part spreads toward the
+        # armpit. The lower part rounds back into the ribs over a shorter arc.
+        x, y, z = q.T
+        upper = ramp(131.5, 146.5, z)
+        dx = np.sqrt(x * x + .29) - 6.61 - .85 * upper
+        up = z - 133.56
+        width = np.where(dx < 0, 6.18, 6.80) * (1 - .09 * upper)
+        high = np.where(up < 0, 6.53, 11.65)
+        depth = y - 8.52 + 3.44 * upper + .134 * dx
+        r = np.sqrt((dx / width) ** 2 + (depth / 7.46) ** 2 + (up / high) ** 2)
+        return (r - 1) * 6.6
+
+    def torso(self, P):
+        # Join the paired forms last, so the broad blends at the shoulders
+        # and the back cannot fill the plane between them.
+        q = self.spine(P)
+        z = q[:, 2]
+        breast = among(q, (z > 121) & (z < 153) & (q[:, 1] > -4), self.breast)
+        return smin(super().torso(P), breast, 1.66 + 2.27 * ramp(126.5, 141, z))
+
+    def behind(self, a):
+        blade = egg(a, (7., -4.12, 140.7), (5.15, 4.21, 9.23), turned(yaw=-18, roll=-14))
+        back = egg(a, (3.95, -5.9, 136.7), (4.6, 3.12, 12.9), turned(roll=-9))
+        ridge = cord(a, [(3.85, -5.58, 146.2), (8., -5.67, 147.6), (12.4, -2.55, 149.4)], [1.99, 1.75, 1.58], 0, 5)
+        return smin(blade, smin(ridge, back, 3.4), 3.)
+
+    NAVEL = 118.24
+
+    @staticmethod
+    def navel(q):
+        """Shape and colour the folds together in the frame of the ribs."""
+        x, y, z = q.T
+        h = (z - Traveler.NAVEL) / 1.223
+        u = x / .846 + .083 * h
+        # The upper edge is rounder and wider than the lower end. Keep the
+        # crest short so it cannot turn into a raised ring in a side light.
+        cap = h + .112 * u + .245 * np.minimum((u / .81) ** 2, 3.)
+        taper = .72 + .29 * ramp(-.82, .215, h)
+        r = np.hypot((u + .039 * bell(h, -.26, .38)) / taper, (h - .023) / 1.05)
+        base = bell(u, 0., 1.5) * bell(h, -.02, 1.45)
+        heart = bell(u, .012 - .074 * h, .497) * bell(h, .112, .665)
+        ridge = bell(u, -.008, .734) * bell(cap, .603, .241)
+        hood = bell(u, 0., .653) * bell(cap, .274, .131)
+        # A short crease passes over the small inner fold. The lower wall
+        # returns to the surrounding skin over a much longer arc.
+        wave = h + .065 + .414 * u
+        lift = bell(u, -.154 + .09 * h, .259) * bell(wave, -.16, .284)
+        line = bell(u, .023, .397) * bell(wave, .028, .106)
+        lip = bell(u, -.233, .49) * bell(h - .264 * u, -.71, .236)
+        end = bell(u, .035 - .083 * h, .198) * bell(h, -.489, .307)
+        depth = .861 * (.112 * base + .249 * bell(r, 0., 1.) + .137 * heart + .046 * end)
+        depth += .066 * hood + .062 * line - .063 * ridge - .121 * lift - .069 * lip
+        front = ramp(3., 7., y)
+        warmth = .16 * bell(r, 0., 1.39) + .071 * base
+        shade = .841 * (.45 * bell(r, 0., .81) + .152 * heart + .261 * hood
+                          + .177 * line - .212 * lift + .105 * end)
+        light = 1.09 * (.58 * lip + .296 * lift + .246 * ridge)
+        return depth * front, warmth * front, shade * front, light * front
+
+    def furrows(self, a):
+        x, y, z = a.T
+        rib = .34 * bell(x, 7.5, 2.85) * bell(z, 126.4 - .18 * (x - 5.) ** 2, 3.5)
+        belly = .47 * bell(x, 1.4, 5.96) * bell(z, 110.8, 6.2)
+        # The crest rounds the side of the hip. Fade it into the back
+        # before the lumbar plane rolls over the pelvis.
+        flank = ramp(5.5, 12.5, x) * ramp(94., 110., z) * (.62 + .38 * ramp(-8., 3., y))
+        front = ramp(2., 7., y)
+        contour = .97 * bell(z, 106.2, 6.25) + .53 * bell(z, 113., 5.6) - .39 * bell(z, 121.3, 3.4)
+        abdomen = .83 * bell(x, 1.25, 5.75) * bell(z, 111.5, 6.) - .29 * bell(x, 0., 5.) * bell(z, 120.5, 3.)
+        pelvis = .31 * bell(x, 10., 2.9) * bell(z, 109. + .50 * (x - 9.), 2.5)
+        return .74 * super().furrows(a) - ramp(2., 6.2, y) * (rib + belly) - contour * flank - front * (abdomen + pelvis)
+
+    def seat(self, a):
+        seat = egg(both(a, 1.75), (7.64, -4.92, 94.55), (9., 8.48, 10.7), turned(roll=5))
+        lateral = egg(a, (12., -.8, 93.8), (6.16, 7.71, 13.91))
+        oblique = egg(a, (7.4, .25, 107.2), (4.7, 6.46, 6.57))
+        return smin(smin(seat, lateral, 4.1), oblique, 3.)
+
+    def bare_foot(self, q):
+        x, y, z = q.T
+        heel = egg(q, (.12, -2.7, 3.85), (2.86, 3.66, 3.8))
+        ankle = rod(q, (0., .08, 12.7), (.08, -.6, 5.5), 2.59, 2.66)
+        # The lower leg supplies both ankle bones at different heights.
+        instep = cord(q, [(-.24, .88, 7.6), (-.6, 5.43, 5.7), (-.8, 9.54, 3.39), (-.67, 13.1, 2.36)], [2.94, 2.38, 1.94, 1.34], .77, 5)
+        side = cord(q, [(1.2, -1.4, 3.55), (1.69, 4.8, 2.97), (2.22, 9.55, 2.17), (1.92, 13., 1.64)], [2.1, 1.85, 1.6, 1.19], .77, 4)
+        foot = smin(smin(heel, ankle, 1.9), smin(instep, side, 2.1), 1.83)
+        foot = smin(foot, egg(q, (-.07, 10.85, 2.14), (4.20, 3.64, 1.94)), 1.74)
+        for root, end, radius in [(-2.67, 16.75, 1.08), (-.68, 16.45, .85), (.86, 15.79, .73), (2.14, 14.94, .67), (3.25, 14.04, .58)]:
+            toe = rod(q, (root * .95, 11.6, 1.98), (root * 1.055, end, radius + .33), radius * 1.15, radius)
+            toe = smax(toe, z - 1.09 * radius - 1.11 - .34 * ramp(end, end - 1.55, y), .46)
+            foot = smin(foot, toe, .145 + 1.17 * ramp(end - .7, 12., y))
+        return smax(foot, .21 - z + .93 * bell(y, 5.3, 3.5) * ramp(2., -2., x), .61)
+
+    @staticmethod
+    def hanging(q):
+        # Across the sternum the shirt spans the gap. At the sides and along
+        # the lower curve, drape() lets the actual body carry the cloth.
+        x, y, z = q.T
+        taut = ramp(117., 135., z) * ramp(150., 137., z) * ramp(1., 8., y)
+        return HANG(np.column_stack([x, y * (1 + .225 * taut), z]))

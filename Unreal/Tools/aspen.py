@@ -591,6 +591,7 @@ def pin(m):
 ARMS = {True: ((-1.6, -13.6, 181.5), (-1.6, -13.6, 142.), (39.9, -13.6, 142.)),
         False: ((6.6, 13.9, 179.5), (19.5, 13.9, 142.2), (48., 4.4, 170.8))}
 HIP, KNEE, ANKLE = 11., 12., 14.
+KNEE_HEIGHT = 66.  # Match the greave fitting in Tailor.cpp.
 # How far the knee and ankle stand ahead of the hips. True leads.
 STANCE = {True: (32, 25), False: (-12, -30)}
 
@@ -621,10 +622,10 @@ def throat(m, shirt):
 # She is her body in the company at the size of a hero, so there are no tables of her outline
 # here as in rowan.py. Tailor.cpp cuts his armor down to her.
 FIGURE = dict(
-    yaw=6., neck=6., middle=.8, foot=(.95,.82,1.2), palm=1.52,
-    fore=((0.,1.4), (.32,1.5), (.65,1.41), (1.,1.52)),
-    guard_radii=(2.5, 2.4),
-    heels={-1: (4.34,-8.88,-2.21), 1: (4.24,-8.88,-2.21)},
+    yaw=6., neck=6., middle=.8, foot=(.95,.82,1.2), palm=1.445,
+    fore=((0.,1.4), (.32,1.45), (.65,1.34), (1.,1.445)),
+    guard_radii=(2.5, 2.4), wrist=20.8*.97,  # Palm length times wrist scale in Tailor.cpp.
+    heels={-1: (4.05,-8.38,-2.09), 1: (3.95,-8.38,-2.09)},
     pelvis=(135.,124.), ribs=(128.,140.), collar=(165.,183.,11.,22.), toe=(7.,14.),
     guard=dict(SwordArm=(.41,.42,0.), Forearm=(-.15,.01,-.45), Grip=(-.94,.07,-.16),
                # Cast the support sleeve clear of the ribs, or the armhole cuts it in two.
@@ -647,6 +648,7 @@ def skeleton():
         ('Pelvis', (0,0,116), (0,0,134), 'Root'),
         ('Spine', (0,0,134), (3.2,0,160), 'Pelvis'),
         ('Chest', (3.2,0,160), (4.6,0,185.5), 'Spine'),
+        ('Bodice', (15,0,161), (15,0,171), 'Chest'),
         ('Neck', (4.6,0,185.5), (8.6,0,197.5), 'Chest'),
         ('Head', (8.6,0,197.5), (10.6,0,227), 'Neck'),
         ('Blink', (22,0,eye), (22,0,eye+2), 'Head'),
@@ -668,10 +670,12 @@ def skeleton():
         ('Hair2', (-16.4,0,184), (-23,0,163), 'Hair1'),
         ('Hair3', (-23,0,163), (-32,0,139), 'Hair2')]
     for key, s, knee, ankle in [('Rear',-1,*STANCE[False]), ('Lead',1,*STANCE[True])]:
-        bones.extend([(key+'Thigh', (0,s*HIP,116), (knee,s*KNEE,62), 'Pelvis'),
-                      (key+'Calf', (knee,s*KNEE,62), (ankle,s*ANKLE,13), key+'Thigh'),
+        bones.extend([(key+'Thigh', (0,s*HIP,116), (knee,s*KNEE,KNEE_HEIGHT), 'Pelvis'),
+                      (key+'Calf', (knee,s*KNEE,KNEE_HEIGHT), (ankle,s*ANKLE,13), key+'Thigh'),
                       (key+'Foot', (ankle,s*ANKLE,13), (ankle+16,s*ANKLE,6), key+'Calf'),
-                      (key+'Toe', (ankle+9,s*ANKLE,25/3), (ankle+19,s*ANKLE,5), key+'Foot')])
+                      (key+'Toe', (ankle+9,s*ANKLE,25/3), (ankle+19,s*ANKLE,5), key+'Foot'),
+                      (key+'ThighFold', (knee,s*KNEE,KNEE_HEIGHT), (knee-5,s*KNEE,KNEE_HEIGHT+7), key+'Thigh'),
+                      (key+'CalfFold', (knee,s*KNEE,KNEE_HEIGHT), (knee-5,s*KNEE,KNEE_HEIGHT-7), key+'Calf')])
     return bones
 
 

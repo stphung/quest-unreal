@@ -256,6 +256,48 @@ void Study(const std::string &Who, const Body &B, const Walk &W, double Rate)
 void Waiting(const std::string &Who, const Body &B)
 {
     const std::string Case = Who + ", standing";
+    // A lighter belt still carries the same guard. Keep room at the
+    // outside of the sleeve, without mistaking width for extra weight.
+    Body Mail = B;
+    Mail.Load = .45;
+    const auto Ordinary = Arm(B, .17, false);
+    const auto Belt = Arm(B, .17, false, 1., 0., Mail.Load);
+    const double Out = std::max(Ordinary.Out, Arm(Mail, .17, false).Out);
+    Judge(Case, "forearm beside a stowed sword", Belt.Out - Out, -.001, .001);
+    Judge(Case, "belt changed the swing", Belt.Swing - Ordinary.Swing, -.001, .001);
+    Judge(Case, "belt changed the bend", Belt.Elbow - Ordinary.Elbow, -.001, .001);
+    // Check the approach to the rear foot as well as the endpoints.
+    // On Aspen the forearm caught the crossguard late in the transfer,
+    // even though it was clear at both ends of the move.
+    for (int I = 0; I <= 100; ++I)
+    {
+        const double Bear = 1. - 2. * Ease(I / 100.);
+        const auto Arms = BesideBelt(Bear);
+        if (Bear < -.85)
+            Judge(Case, "angle past the crossguard", Arms.Out, .48, 1.55);
+        if (Bear > .95)
+            Judge(Case, "resting angle on the free hip", Arms.Out, -1.9, -1.24);
+        Judge(Case, "shoulder rise at rest", Arms.Lift, 0., 1.65);
+        if (I > 0)
+        {
+            const auto Prev = BesideBelt(1. - 2. * Ease((I - 1) / 100.));
+            Judge(Case, "abrupt swing past the belt", std::abs(Prev.Out - Arms.Out), 0., .22);
+        }
+    }
+    // With the feet gathered a transfer must pass through a soft stand,
+    // without dropping to guard or lifting the hips past either ankle.
+    for (double Bear : {-1., 0., 1.})
+    {
+        const double Rise = GatheredRise(B, Bear);
+        if (Bear != 0.)
+        {
+            Judge(Case, "double lift over one leg", Rise, 0., 0.);
+            continue;
+        }
+        const Spot Hip{B.Hip, 0., B.Stand + .85 * Rise};
+        const Spot Foot{1.45 * B.Hip, .1 * B.Leg(), B.Ankle};
+        Judge(Case, "knee passing between feet", Knee(B, Hip, Foot), 12., 32.);
+    }
     for (double Drawn : {1., .38})
         for (double Bear : {-1., 1.})
         {

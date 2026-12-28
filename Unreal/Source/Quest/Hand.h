@@ -119,10 +119,11 @@ struct Build
     double Seat = .375;  // Where a shaft lies in the palm, from the wrist.
     double Wrist = 1.;  // Its girth, beside the usual hand.
     double Slant = 14.; // It crosses the palm from the index finger to the heel. Degrees.
+    double Relief = 1.; // Definition of the bones and tendons on the back of the hand.
     bool operator==(const Build &B) const
     {
         return Long == B.Long && Wide == B.Wide && Thick == B.Thick && Nail == B.Nail && Seat == B.Seat &&
-               Wrist == B.Wrist && Slant == B.Slant;
+               Wrist == B.Wrist && Slant == B.Slant && Relief == B.Relief;
     }
 };
 
@@ -164,9 +165,23 @@ inline Pose Mix(const Pose &A, const Pose &B, double T)
 
 // The table of poses. Angles from the study of motion (Unreal/MOTION.md, A8).
 // The first row of each is the thumb: its middle and its tip joint.
-inline Pose Relaxed()
+inline Pose Relaxed(bool Aspen = false)
 {
     Pose P;
+    if (Aspen)
+    {
+        // The index leads, with the other fingertips settling inside
+        // it. The thumb stays beside the palm, clear of the index.
+        P.Finger[Thumb] = {0, 26, 12, 0};
+        P.Finger[Index] = {11, 18, 7, 1};
+        P.Finger[Middle] = {24, 27, 10, .5};
+        P.Finger[Ring] = {29, 27, 9, .5};
+        P.Finger[Little] = {32, 26, 10, -1};
+        P.Reach = {-.35, .82, .50};
+        P.Face = {-.08, -.20, .96};
+        P.Cup = 4.;
+        return P;
+    }
     P.Finger[Thumb] = {0, 22, 14, 0};
     P.Finger[Index] = {24, 27, 12, 1};
     P.Finger[Middle] = {31, 32, 15, 0};
@@ -486,10 +501,11 @@ class Flesh
             D = Blend(D, Egg(P, Mix(J[0], J[1], .60) - U * (.20 * R[1] * Under), {R[1] * .98, length(I, 0) * .30, R[1] * 1.0}), K);
         D = Blend(D, Egg(P, Mix(J[1], J[2], .50) - U * (.17 * R[2] * Under), {R[2] * .98, length(I, 1) * .33, R[2] * 1.0}), K);
         // Knuckles.
+        const double Rise = Cut == ECut::Skin ? Mix(.68, 1., S.Of.Relief) : 1.;
         if (I)
-            D = Blend(D, Egg(P, J[0] + U * (.37 * R[0]) + A * (.10 * R[0]), {R[0] * .78, R[0] * .95, R[0] * .80}), K * .9);
-        D = Blend(D, Egg(P, J[1] + U * (.24 * R[1]), {R[1] * .86, R[1] * .92, R[1] * .90}), K * .6);
-        D = Blend(D, Egg(P, J[2] + U * (.15 * R[2]), {R[2] * .88, R[2] * .80, R[2] * .92}), K * .6);
+            D = Blend(D, Egg(P, J[0] + U * (.37 * Rise * R[0]) + A * (.10 * R[0]), {R[0] * .78, R[0] * .95, R[0] * .80}), K * .9);
+        D = Blend(D, Egg(P, J[1] + U * (.24 * Rise * R[1]), {R[1] * .86, R[1] * .92, R[1] * .90}), K * .6);
+        D = Blend(D, Egg(P, J[2] + U * (.15 * Rise * R[2]), {R[2] * .88, R[2] * .80, R[2] * .92}), K * .6);
         return D;
     }
 
@@ -554,6 +570,16 @@ class Flesh
         const Vec &C = S.Joint[Thumb][0], &M = S.Joint[Thumb][1];
         const double Far = Dot(P - C, S.Along[Thumb]) - Length(M - C);
         D = Blend(D, Finger(P, Thumb), L * Mix(.05, .006, Smooth(-.02 * L, .07 * L, Far)));
+        // A continuous pad softens the four ridges behind the knuckles.
+        // Keep the palm and finger webs clear so the grip is unchanged.
+        if (Cut == ECut::Skin && S.Of.Relief < 1. && P.X > 0. && P.Y > 0. && P.Y < .50 * L)
+        {
+            const double Back = Egg(P, {-.022 * L, .025 * L, .012 * L}, {.113 * L, .60 * L, .225 * L * S.Of.Wide});
+            const double Cover = (1. - S.Of.Relief) * Smooth(.006 * L, .045 * L, P.X) *
+                                 Smooth(0., .16 * L, P.Y) * Smooth(.50 * L, .425 * L, P.Y) *
+                                 Smooth(.181 * L, .111 * L, std::abs(P.Z));
+            D = Mix(D, Blend(D, Back, .044 * L), Cover);
+        }
         D -= Pad;
         if (Cut != ECut::Mitt)
             D += Detail(P);
@@ -561,7 +587,12 @@ class Flesh
     }
     Vec Normal(const Vec &P) const
     {
-        const double E = .0022 * S.Of.Long;
+        // A softer back picks up the light across the knuckles as a group.
+        // Keep the true surface and the fine normals at the nails and web.
+        const double L = S.Of.Long;
+        const double Soft = Cut == ECut::Skin ? (1. - S.Of.Relief) * Smooth(.009, .044, P.X / L) *
+                            Smooth(.21, .39, P.Y / L) * Smooth(.58, .48, P.Y / L) : 0.;
+        const double E = Mix(.0022, .035, Soft) * L;
         return Unit({At(P + Vec{E, 0, 0}) - At(P - Vec{E, 0, 0}), At(P + Vec{0, E, 0}) - At(P - Vec{0, E, 0}),
                      At(P + Vec{0, 0, E}) - At(P - Vec{0, 0, E})});
     }
@@ -601,7 +632,7 @@ class Flesh
             if (!Worn && P.X > 0 && Back < .02 * L && Back > -.36 * L)
             {
                 const double Line = P.Z - Mix(S.Joint[I][0].Z, S.Joint[I][0].Z * .42, Clamp(-Back / (.36 * L)));
-                D -= .0052 * L * Bell(Line, 0, .016 * L) * Smooth(.02 * L, -.05 * L, Back) * Smooth(-.36 * L, -.18 * L, Back);
+                D -= S.Of.Relief * .0052 * L * Bell(Line, 0, .016 * L) * Smooth(.02 * L, -.05 * L, Back) * Smooth(-.36 * L, -.18 * L, Back);
             }
         }
         // Leather gathers above the wrist and across the ball of the thumb.

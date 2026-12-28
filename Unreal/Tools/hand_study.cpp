@@ -145,10 +145,38 @@ struct Study
         }
     }
 
-    void Run(std::initializer_list<double> Shafts)
+    void Run(std::initializer_list<double> Shafts, bool Aspen)
     {
+        if (Aspen && F.Sleeve == Flesh::Bare)
+        {
+            // Sample the skin between the wrist and the knuckles. A concave
+            // channel between two adjacent bones shows up as a dark stripe.
+            const double L = S.Of.Long;
+            double Valley = 0.;
+            for (double Y : {.26, .32, .38, .40})
+                for (int J = -9; J <= 9; ++J)
+                {
+                    const auto Back = [&](double Z) { return F.Out({0, Y * L, Z * L}, {1, 0, 0}).X; };
+                    const double Z = J * .01;
+                    Valley = std::max(Valley, .5 * (Back(Z - .04) + Back(Z + .04)) - Back(Z));
+                }
+            Hold(Valley < .0025 * L, Name, "deep channel on the back of the hand (mm)", Valley * 10.);
+            // Her empty hand trails the forearm. A hooked little finger
+            // can pass every joint limit while pointing back into the palm.
+            const Bones Free(S, Fit(F, Relaxed(Aspen)));
+            const Vec Fore = Chain(S, Free, Index)[3], Next = Chain(S, Free, Middle)[3];
+            Hold(Fore.X - Next.X > .08 * L, Name, "index and middle fingers stack in profile", Fore.X - Next.X);
+            double Last = 1.;
+            for (int I = Index; I <= Little; ++I)
+            {
+                const auto Finger = Chain(S, Free, I);
+                const double Along = Unit(Finger[3] - Finger[2]).Y;
+                Hold(Along > .35 && Along < Last, Name, "resting fingertips should curl progressively and still point down the hand", Along);
+                Last = Along;
+            }
+        }
         const std::pair<const char *, Pose> Table[] = {
-            {"relaxed", Relaxed()}, {"open", Open()}, {"reach", Reaching()}, {"spread", Spread()},
+            {"relaxed", Relaxed(Aspen)}, {"open", Open()}, {"reach", Reaching()}, {"spread", Spread()},
             {"point", Pointing()}, {"pinch", Pinch()}, {"cradle", Cradle()}, {"fist", Fist()}};
         std::vector<std::pair<std::string, Pose>> All(std::begin(Table), std::end(Table));
         for (double Radius : Shafts)
@@ -185,15 +213,15 @@ int main(int Count, char **Words)
     }
     // check_hands.py brings a name, the measures of the hand and the way from
     // the grip to each wrist, then the two radii in the guard.
-    constexpr int Row = 16;
+    constexpr int Row = 17;
     for (int At = 1; At + Row <= Count; At += Row)
     {
         const std::string Name = Words[At];
         const auto Number = [&](int I) { return std::atof(Words[At + 1 + I]); };
-        const Build Body{Number(0), Number(1), Number(2), Number(3), Number(4), Number(5), Number(6)};
+        const Build Body{Number(0), Number(1), Number(2), Number(3), Number(4), Number(5), Number(6), Number(7)};
         // The rest pose uses the original weapon. Also try the narrower
         // handles, both parts of the rod, the bucket and the ship's lever.
-        const double Weapon = Number(13), Support = Number(14);
+        const double Weapon = Number(14), Support = Number(15);
         struct Layer
         {
             const char *Label;
@@ -205,12 +233,12 @@ int main(int Count, char **Words)
         for (const Layer &L : Layers)
         {
             Study One(Name + L.Label, Body, L.Cut, L.Pad * Body.Long, L.Sleeve);
-            One.Run({Weapon, 2.49, 2.394, 3.5, 3.6, 4.8, Support});
+            One.Run({Weapon, 2.49, 2.394, 3.5, 3.6, 4.8, Support}, Name == "Aspen");
             for (int Left = 0; Left < 2 && !L.Pad; ++Left)
             {
                 const Shaft Bar = Held(One.F, Left ? Support : Weapon);
                 const Vec Heel = Turn::Between(Bar.Axis, {0, 0, 1}) * -Bar.At;
-                Hold(Length(Heel - Vec{Number(7 + Left * 3), Number(8 + Left * 3), Number(9 + Left * 3)}) < .1, Name + (Left ? ", left" : ", right"),
+                Hold(Length(Heel - Vec{Number(8 + Left * 3), Number(9 + Left * 3), Number(10 + Left * 3)}) < .1, Name + (Left ? ", left" : ", right"),
                      "the forearm ends somewhere else than the hand begins", Length(Heel));
                 if (Loud)
                     std::printf("%s wrist %.2f %.2f %.2f\n", Name.c_str(), Heel.X, Heel.Y, Heel.Z);

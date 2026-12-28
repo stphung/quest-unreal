@@ -6,6 +6,8 @@ same muscle carries skin, a shirt or a breastplate, in any pose that Stance desc
 """
 
 
-def body(name, m, s, fine=1.):
+def body(name, m, s, fine=1., *, hero=False):
     from . import aspen, rowan
+    if hero and name == 'Aspen':
+        return aspen.Traveler(m, s, fine)
     return {'Rowan': rowan.Rowan, 'Aspen': aspen.Aspen}[name](m, s, fine)

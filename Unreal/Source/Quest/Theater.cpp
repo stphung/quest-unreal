@@ -320,6 +320,8 @@ void AMeadowHUD::ShootFilm()
     if (!Film || Screening == EScreening::None || Screening == EScreening::Building || Screening == EScreening::Dimming)
         return;
     Cinema::Shot Shot;
+    if (Appearance)
+        Shot.Body = Appearance->Body;
     Film->Play(Screening == EScreening::Waiting ? -FMath::Max(.001, double(Clock - FilmBeat)) : FilmAt, Shot);
     Staged = Shot.Hero;
     Staged->Feet += Cinema::District;

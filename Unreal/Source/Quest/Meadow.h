@@ -444,6 +444,7 @@ class AMeadowHUD : public AHUD
     double LastStep = 0, LastRealtime = 0;
     void SetLocation(bool Roster, const Trials::View &Fish, const Trials::View &Maze);
     TOptional<Meadow::Outfit> Appearance;
+    Anatomy::Bodice Bodice;
     // The meshes of both heroes stay loaded, so a preview changes at once.
     UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> HeroMeshes;
     const Meadow::Physique &Hero() const;

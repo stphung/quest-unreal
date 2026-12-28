@@ -991,6 +991,14 @@ struct Haven final : Film
             Light.Bloom = .36 + .2 * Glory;
             Light.Rim = 5.;
         }
+        if (Out.Body == Meadow::Figure::Aspen && Hero.Reach > 0.)
+        {
+            // Aspen's shorter hand reaches across the edge. Let the fingers
+            // open on the way in and settle onto the stone, then ease away.
+            Hero.Palm = V(-80., -26., 104.04);
+            Hero.Wrist = FRotator(15., 0., 4.);
+            Hero.Left.Reach = .98 * Hero.Reach;
+        }
         // The whole valley sees the strike and feels it.
         const double Blow = Flash(T), Shock = T > Strike ? 13. * exp(-(T - Strike) * 3.4) : 0.;
         Light.Sky += .9 * Blow;

@@ -40,6 +40,7 @@ LIMITS = {
     "loose": (6., "cm between the plate and where it sat on the shoulder"),
     "sunk": (14., "percent of the plate that went into the chest, neck or head"),
     "ribs": (5., "cm that the elbow went into the ribs"),
+    "bow": (.1, "degrees between the forearm skin at the wrist and the line to the elbow"),
     "wrung": (25., "degrees between the skin above the elbow and the way the elbow bends"),
 }
 
@@ -74,7 +75,23 @@ def measure(figure, suits, reuse):
         (TAKES / f"Arms_{figure}.json").write_text(json.dumps(suits))
         unreal(f"Arms_{figure}", log, "-nullrhi", "-QuestArmAudit", "-ExecCmds=t.MaxFPS 0")
     found = defaultdict(dict)
+    coats = {name for name, pieces in WARDROBE.items() if pieces} if figure == "female" else set()
     for line in log.read_text(errors="replace").splitlines():
+        if "Quest coat " in line:
+            parts = line.partition("Quest coat ")[2].split()
+            if len(parts) != 6:
+                raise SystemExit(f"Incomplete coat measurement in {log}: {line}")
+            suit, hip, edge, plate, hem, split = parts
+            if suit not in coats:
+                raise SystemExit(f"Unexpected coat measurement in {log}: {line}")
+            coats.remove(suit)
+            # At the hip the trousers need the full width. The front
+            # edge must still pass inside the hanging hand.
+            if not (25.5 < float(hip) < 27. and 23. < float(edge) < 25.9):
+                raise SystemExit(f"Aspen's {suit} coat misses the hip or crowds the hand in {log}: {line}")
+            # An upper-hip check alone misses the trousers breaking through the hanging mail.
+            if not (28.5 < float(plate) < 34. and 30. < float(hem) < 33.5 and 7. < float(split) < 8.5):
+                raise SystemExit(f"Aspen's {suit} lower panels miss the thigh or the finger opening in {log}: {line}")
         if TAG in line:
             try:
                 suit, side, name, value, frame = line.partition(TAG)[2].split()
@@ -86,6 +103,8 @@ def measure(figure, suits, reuse):
             if not math.isfinite(value) or not 0 <= frame < FRAMES:
                 raise SystemExit(f"Invalid arm measurement in {log}: {line}")
             found[suit, side][name] = value, frame
+    if coats:
+        raise SystemExit(f"Missing coat measurements for {sorted(coats)} in {log}")
     wanted = {(suit, side) for suit in WARDROBE for side in ("right", "left")}
     if set(found) != wanted or any(set(row) != set(LIMITS) for row in found.values()):
         raise SystemExit(f"Some fittings were not measured. Read {log}")

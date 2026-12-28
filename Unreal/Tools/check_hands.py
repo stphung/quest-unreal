@@ -31,7 +31,7 @@ def bodies():
         heels = ast.literal_eval(re.search(r"\bheels=(\{.*?\})", body)[1])
         radii = ast.literal_eval(re.search(r"\bguard_radii=(\(.*?\))", body)[1])
         values = [*numbers.split(","), *heels[-1], *heels[1], *radii]
-        if len(values) != 15:
+        if len(values) != 16:
             raise ValueError(f"Check the palm, wrists and guard radii for {name}")
         yield name
         yield from (str(float(x)) for x in values)

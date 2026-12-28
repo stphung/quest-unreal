@@ -28,6 +28,7 @@ from .physique.hands import ASPEN, ROWAN, Hand, slab
 
 ARM = {NEAR: ('SwordArm', 'Forearm', 'Grip'), FAR: ('GuardArm', 'GuardForearm', 'GuardGrip')}
 LEG = {NEAR: ('RearThigh', 'RearCalf', 'RearFoot'), FAR: ('LeadThigh', 'LeadCalf', 'LeadFoot')}
+FOLD = {NEAR: ('RearThighFold', 'RearCalfFold'), FAR: ('LeadThighFold', 'LeadCalfFold')}
 TWIST = {NEAR: 'ForearmTwistR', FAR: 'ForearmTwistL'}
 BICEP = {NEAR: 'ArmTwistR', FAR: 'ArmTwistL'}
 ROLL = .12, .92  # Where down an upper arm its skin begins to roll about the bone, and where all of it has.
@@ -80,6 +81,42 @@ def between(a, b):
     return spin(c / max(1e-9, np.linalg.norm(c)) * np.arctan2(np.linalg.norm(c), a @ b))
 
 
+def knee_section(s, side, points, lower):
+    """Distances down and behind the knee with the leg straight. A point
+    on either side of the fold uses the same frame in skin and cloth."""
+    hip, knee, ankle = (s.at[key] for key in LEG[side])
+    down = norm(knee - hip)
+    delta = between(ankle - knee, down) - np.eye(3)
+    off = points - knee
+    straight = off + lower[:, None] * (off @ delta.T)
+    return straight @ down, straight @ norm(np.cross(down, [1., 0., 0.])), delta
+
+
+def knee_span(side, along, behind, cloth=False):
+    """Curve around the kneecap and ease out along the shin. The lead
+    thigh is longer in the guard so its calf shares more of the turn."""
+    above = 16. + (9. if cloth else 8.) * behind
+    # Take up the cloth a little earlier so it stays inside the boot.
+    front = 24.5 + (15.5 if cloth else 19.5) * ramp(11., 38., along)
+    back = 31. if side == FAR else 28.
+    below = front + (back - front) * behind
+    return above + (below - above) * ramp(0., 12., along)
+
+
+def knee_support(s, side, points, lower):
+    """Move the two sides of the hollow together when the knee flexes.
+    Split the weight of each parent so straight legs keep their cut."""
+    from .physique.aspen import bell
+
+    along, back, _ = knee_section(s, side, points, lower)
+    # Keep a shallow crease between the hamstrings and the upper calf.
+    fold = bell(along, 0., 18.) * (1. - .29 * bell(along, .5, 4.5))
+    fold *= 1. + .27 * bell(along, -12., 5.5) + .07 * bell(along, 10., 6.)
+    # Let the support fade as the belly of the calf takes over.
+    fold *= 1. + .18 * bell(along, -21., 6.) + .08 * bell(along, 16., 4.5) - .22 * bell(along, 21., 6.)
+    return fold * ramp(-6., 7., back) * ramp(39., 27., abs(along))
+
+
 def hinge(a, b, c):
     """A forearm b-c as the hinge of its elbow turns it."""
     y, n = norm(np.subtract(c, b)), np.cross(np.subtract(b, a), np.subtract(c, b))
@@ -126,6 +163,22 @@ def iron(v, faces, plain, sharp=.5, step=1., require_smooth=False):
         target = np.array([v[list(near[i])].mean(0) for i in some])
         v[some] = target if step == 1. else v[some] + step * (target - v[some])
     return v.astype(R)
+
+
+def taper(v, elbow, wrist):
+    """Aspen's exposed forearm, in cm in the open guard. Keep a single
+    soft swell below the elbow and carry it into the oval of the wrist."""
+    axis = wrist - elbow
+    along = (v - elbow) @ axis / (axis @ axis)
+    radial = v - elbow - np.outer(along, axis)
+    radius = np.linalg.norm(radial, axis=1)
+    # Retain the muscle relief and the point of the elbow. Leave the
+    # inside of the joint and the hand's overlapping wrist seam alone.
+    belly = 3.92 + .34 * ramp(.02, .25, along)
+    outline = belly - 1.54 * ramp(.24, .99, along)
+    shaft = ramp(.015, .17, along) * ramp(.97, .79, along)
+    amount = .76 * shaft * ramp(6.2, 5., radius)
+    return v + radial * (amount * (outline / np.maximum(radius, .1) - 1.))[:, None]
 
 
 def forearm(v, faces, elbow, wrist):
@@ -227,6 +280,13 @@ class Guard(Stance):
         turned = np.arctan2(thumb @ root, thumb @ np.cross(root, e)) - np.radians(EASE[s])
         self.turn[fore] = (spin(e * np.sin(turned) * SHARE) @ hinge(self.to[upper], self.to[fore], self.to[TWIST[s]])
                            @ hinge(self.at[upper], self.at[fore], self.at[grip]).T)
+        if self.woman:
+            # Match Anatomy::Flesh. Let the elbow and wrist share the line
+            # through the forearm even when the grip lies off to one side.
+            shaft = self.at[TWIST[s]] - self.at[fore]
+            self.turn[fore] = self.turn[fore] @ between(shaft, self.at[grip] - self.at[fore])
+            ahead = np.array([0., 1., 0.])
+            self.turn[TWIST[s]] = between(self.turn[grip][:, 1], e) @ self.turn[grip] @ between(shaft, ahead)
         # A folded arm touches itself, and skin that is made there tears when the elbow opens. So
         # the upper arm swings back from the forearm for that long.
         u, f = norm(self.to[fore] - self.to[upper]).astype(float), e
@@ -244,7 +304,10 @@ class Guard(Stance):
         view.shoulder = self.shoulder | {s: arr(*(E + turn @ (self.shoulder[s] - E)))}
         view.upper = self.upper | {s: Limb(view.shoulder[s], E, turn @ self.upper[s].y, s, self.girth)}
         # The frame of the hand: its back, the thumb and the fingers.
-        return Wrist(m, view, s, (self.turn[ARM[s][2]] * (s, 1, 1))[:, (0, 2, 1)], self.thumb(s), fine)
+        palm = self.turn[ARM[s][2]]
+        if self.woman:
+            palm = between(palm[:, 1], self.wrist[s] - E) @ palm
+        return Wrist(m, view, s, (palm * (s, 1, 1))[:, (0, 2, 1)], self.thumb(s), fine)
 
 
 class Wrist(Hand):
@@ -282,7 +345,7 @@ class Body:
         self.s = s = Guard(self.woman, joints, measure['guard'], measure['yaw'], measure['palm'], measure['heels'])
         self.m = m = Figure(name)
         s.bones(m)
-        b = physique(name, m, s, fine)
+        b = physique(name, m, s, fine, hero=True)
         shirt, trousers, leather, skin = (Stuff(*c, **k) for c, k in (*measure['cloth'], measure['skin']))
         if not measure.get('belt'):
             b.belt = lambda *a: None  # Traveler.cpp straps its own around every coat.
@@ -384,6 +447,17 @@ class Body:
                     rows = [root + (k - root) * by for k in rows]
                 elif bone == 'Leg' and key not in size:
                     rows = [r * (.9 + .1 * ramp(.08, .52, t)) for r in rows]
+                if self.woman and bone in ('Leg', 'Shin'):
+                    # Carry the hip into the upper thigh, then taper into a
+                    # common knee radius. Keep the ankle at the boot fitting.
+                    if bone == 'Leg':
+                        full = ramp(0., .20, t) * ramp(.81, .31, t)
+                        knee = ramp(.56, .95, t)
+                        rows[0] *= 1 + .165 * full - .13 * knee
+                        rows[1] *= 1 + .070 * full - .11 * knee
+                    else:
+                        calf = ramp(.08, .33, t) * ramp(.71, .36, t)
+                        rows = [r * (1 - .135 * ramp(.86, .54, t) + .077 * calf) for r in rows]
                 if bone == 'Bicep':
                     # The bare arm inherits the sleeve's scale. If the ribs cut
                     # off one side of the sleeve, its flat end pokes out when bent.
@@ -413,7 +487,7 @@ class Body:
         z = np.interp(p[:, 2], self.rise[1], self.rise[0])
         sx, sy, c, at = (np.interp(z, *k) for k in (self.span, self.depth, self.centre, self.lead))
         v = np.stack([p[:, 0] / sx, c + (p[:, 1] - at) / sy, z], -1).astype(R)
-        by = physique(self.name, self.m, self.s).tuck(v) - v
+        by = physique(self.name, self.m, self.s, hero=True).tuck(v) - v
         return p + by * np.stack([sx, sy, np.interp(z, self.rise[0][1:], np.diff(self.rise[1]) / np.diff(self.rise[0]))], -1)
 
     def limb(self, v, limb, a, b, girth):
@@ -564,9 +638,53 @@ class Body:
                                for k in range(3)], -1)
             dye = np.where(count, around / np.maximum(count, 1), dye)
         a = hand.around(v)
-        turn, end = np.arctan2(a[:, 1], a[:, 0]), ramp(hand.arm.long - 7, hand.arm.long - 2.5, a[:, 2])[:, None]
+        plain, end = self.wrist_paint(hand, a)
+        if self.woman:
+            # A little warmth over the elbow, fading into the wrist paint.
+            # Follow the skin so the colour stays put as the arm turns.
+            elbow = ramp(10., 0., a[:, 2])
+            dye *= 1. - elbow[:, None] * arr(.045, .16, .13)
+        return dye * (1 - end[:, None]) + plain * end[:, None]
+
+    def wrist_band(self, side, points, normals):
+        """Fit the last forearm rings to the rounded section in Hand::Flesh.
+        The short moving cuff takes over before the cap turns in. Both sides
+        of the overlap must take their light from the same radial normal."""
+        s = self.s
+        pivot = s.to[TWIST[side]]
+        around = np.flatnonzero(np.linalg.norm(points - pivot, axis=1) < 8.)
+        if not len(around):
+            return
+        grip = s.turn[ARM[side][2]]
+        axis = pivot - s.to[ARM[side][1]]
+        frame = between(grip[:, 1], axis) @ grip
+        local = (points[around] - pivot) @ frame
+        size = self.size['wrist']
+        box = np.array([.1105 - .098, .155 - .098]) * size
+        radial = local[:, (0, 2)]
+        edge = radial - np.clip(radial, -box, box)
+        length = np.linalg.norm(edge, axis=1)
+        along = local[:, 1]
+        ring = ramp(-5.2, -2.45, along) * ramp(.5, -.5, along) * ramp(.45, 1.25, length)
+        direction = unit(edge) @ frame[:, (0, 2)].T
+        radius = size * .098 - .39 * ramp(-1.55, -.48, along)
+        points[around] += direction * (ring * (radius - length))[:, None]
+        normals[around] = unit(normals[around] + (direction - normals[around]) * ring[:, None])
+
+    def wrist_paint(self, hand, a):
+        """Use the same angular colour band as the base of the moving hand in Gloves.cpp."""
+        turn = np.arctan2(a[:, 1], a[:, 0])
+        end = ramp(hand.arm.long - 7, hand.arm.long - 2.5, a[:, 2])
         plain = pigment(self.size['skin'][0][0])[:3] * (.96 + .12 * np.sin(turn) + .04 * np.cos(turn))[:, None]
-        return dye * (1 - end) + np.minimum(plain, 1) * end
+        return np.minimum(plain, 1), end
+
+    def support(self, v):
+        """Share the motion of the front panel across its seams. The back,
+        clavicles, armholes and belt stay on the primary skeleton."""
+        chest = self.s.chest
+        x, y, z = ((v - chest.pivot) @ chest.frame + chest.pivot).T
+        area = ramp(124., 131., z) * ramp(145., 135., z)
+        return area * ramp(13., 8., np.abs(x)) * ramp(7., 14., y)
 
     def dress(self):
         """Bring every part to the hero."""
@@ -594,6 +712,18 @@ class Body:
         self.table = np.stack([self.weights[k] for k in self.bones], -1)
         cast, self.guard, self.dye = self.close(cast, self.guard, self.dye)
         self.ease(cast, out)
+        if self.woman:
+            from .physique.aspen import Traveler
+            shirt = np.isin(self.names, ('shirt', 'shirt collar', 'shirt lace'))
+            self.guard[shirt] = Traveler.profile(self.guard[shirt], cloth=True)
+            # Split only chest weight, after the sleeve seams have been
+            # blended. The child follows the chest until the shirt moves.
+            chest = self.table[:, self.bones.index('Chest')]
+            panel = np.isin(self.names, ('shirt', 'laces', 'shirt lace', 'breast'))
+            move = chest * self.support(cast) * panel
+            chest -= move
+            self.bones.append('Bodice')
+            self.table = np.column_stack((self.table, move))
         self.points, self.shade = np.zeros((n, 3)), np.zeros((n, 3))
         bare = {'hand' + tag: s for s, tag in SIDE.items()}
         for name in set(self.names):
@@ -603,9 +733,301 @@ class Body:
             faces = [tuple(i - first for i in f[::-1]) for f in self.faces if mine[f[0]]]
             if name in bare:
                 side = bare[name]
-                self.guard[here] = forearm(self.guard[here], faces, self.s.to[ARM[side][1]], self.s.to[TWIST[side]])
+                elbow, wrist = self.s.to[ARM[side][1]], self.s.to[TWIST[side]]
+                if self.woman:
+                    self.guard[here] = taper(self.guard[here], elbow, wrist)
+                self.guard[here] = forearm(self.guard[here], faces, elbow, wrist)
             out = normals(self.guard[here], faces)
+            if self.woman and name in bare:
+                points = self.guard[here]
+                self.wrist_band(bare[name], points, out)
+                self.guard[here] = points
             self.points[here], self.shade[here] = self.rest(self.guard[here], out, dict(zip(self.bones, self.table[here].T)), bare.get(name))
+            if self.woman and (name.startswith('sleeve') or name in bare):
+                # Roll the cuff back above the hinge. Tuck the hidden cap
+                # of bare skin inside it without shrinking the bent elbow.
+                side = NEAR if name.endswith('Near') else FAR
+                upper, fore, _ = ARM[side]
+                down = norm(self.s.at[fore] - self.s.at[upper])
+                off = self.points[here] - self.s.at[fore]
+                along = off @ down
+                if name in bare:
+                    covered = sum(self.table[here, self.bones.index(k)] for k in (upper, BICEP[side]))
+                    fit = ramp(.5, -5., along) * covered
+                    self.points[here] -= .22 * fit[:, None] * (off - np.outer(along, down))
+                else:
+                    fit = ramp(-13., -3., along)
+                    self.points[here] -= 2.4 * fit[:, None] * down
+                self.shade[here[fit > 0]] = normals(self.points[here], faces)[fit > 0]
+                if name in bare:
+                    self.open_elbow(here, faces, side, covered)
+            if self.woman and name.startswith('trousers'):
+                side = NEAR if name.endswith('Near') else FAR
+                self.seat_fold(here, faces, side)
+                self.knee_fold(here, faces, side)
+                self.thigh_drape(here, faces, side)
+                self.trouser_bend(here, faces, side)
+                self.hip_turn(here, faces, side)
+
+    def hip_turn(self, here, faces, side):
+        """Carry the back panel with the pelvis as the thigh swings past.
+        The legs are cut at different angles in the fighting stance."""
+        from .physique.aspen import bell
+        from .physique.surface import smooth
+
+        thigh, calf, _ = LEG[side]
+        hip = self.s.at[thigh]
+        down = norm(self.s.at[calf] - hip)
+        back = norm(np.cross(down, arr(1, 0, 0)))
+        p = self.points[here]
+        depth = (p - hip) @ back
+        outside, z = side * p[:, 0], p[:, 2]
+        pelvis, leg = (self.bones.index(key) for key in ('Pelvis', thigh))
+        fixed, moving = self.table[here, pelvis], self.table[here, leg]
+        band = ramp(0., 12., outside) * ramp(27., 18., outside) * ramp(1., 10., depth)
+        band *= ramp(75., 88., z) * ramp(123., 113., z)
+        if side == NEAR:
+            share = .73 * ramp(81., 120., z)
+            p[:, 1] -= band * .65 * bell(z, 106., 10.)
+        else:
+            share = .73 * ramp(74., 125., z)
+            p[:, 1] -= band * 5.2 * bell(z, 108., 9.)
+            # The leading leg swings out from under the hem.
+            lift = bell((p - hip) @ down, 24., 9.) * ramp(2., 11., depth) * ramp(0., 9., outside)
+            p += np.outer(1.75 * lift, back)
+        change = band * ((fixed + moving) * share - fixed)
+
+        # Ease the outline and the weights together. Smoothing the
+        # surface alone leaves a sharp corner in a long stride.
+        tri = np.asarray(faces)
+        edges = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+        outer = ramp(.25, 9., outside) * ramp(-3., 7., depth)
+        fade = outer * ramp(75., 91., z) * ramp(121., 112., z)
+        panel = np.column_stack([p, fixed + change])
+        delta = smooth(panel, edges, 35) - panel
+        delta -= .28 * smooth(delta, edges, 35)
+        p += fade[:, None] * delta[:, :3]
+        change = np.clip(change + fade * delta[:, 3], -fixed, moving)
+        self.table[here, pelvis] += change
+        self.table[here, leg] -= change
+        self.points[here] = p
+        self.shade[here] = normals(p, faces)
+
+    def trouser_bend(self, here, faces, side):
+        """Keep the cloth on the shin as the heel lifts on a high step."""
+        thigh, calf = (self.bones.index(k) for k in LEG[side][:2])
+        points = self.points[here]
+        knee = self.s.at[LEG[side][1]]
+        total = self.table[here, thigh] + self.table[here, calf]
+        along, back, delta = knee_section(self.s, side, points, self.table[here, calf])
+        span = knee_span(side, along, ramp(-5., 5., back), cloth=True)
+        blend = ramp(-20., -6., along) * ramp(46., 35., along)
+        change = blend * (total * ramp(-span, span, along) - self.table[here, calf])
+        self.table[here, calf] += change
+        self.table[here, thigh] -= change
+
+        # Undo the change in the straight pose so the fighting stance
+        # can use different angles without introducing a kink in a walk.
+        active = abs(change) > 1.e-6
+        turned = self.table[here[active], calf, None, None] * delta
+        offset = -change[active, None] * ((points[active] - knee) @ delta.T)
+        blend = total[active, None, None] * np.eye(3) + turned
+        points[active] += np.linalg.solve(blend, offset[..., None])[..., 0]
+        self.points[here] = points
+        self.shade[here] = normals(points, faces)
+
+        share = knee_support(self.s, side, points, self.table[here, calf])
+        for parent, child in zip((thigh, calf), FOLD[side]):
+            move = np.zeros(len(self.points))
+            move[here] = self.table[here, parent] * share
+            self.table[:, parent] -= move
+            self.bones.append(child)
+            self.table = np.column_stack((self.table, move))
+
+    def open_elbow(self, here, faces, side, covered):
+        """Fit the exposed arm in a relaxed bend. A round elbow made in
+        the guard can leave a ledge below the cuff when it opens."""
+        s = self.s
+        upper, fore, _ = ARM[side]
+        pivot = s.to[fore]
+        wrist = norm(s.to[TWIST[side]] - pivot)
+        arm = norm(pivot - s.to[upper])
+        # Both bones turn around the elbow. Retain their roll while
+        # opening the hinge to a position between rest and the walk.
+        hinge = norm(np.cross(wrist, arm))
+        # The supporting elbow folds more tightly in the guard. Open it
+        # farther for the fit so the inner crease fills when the arm hangs.
+        bend = 17. if side == FAR else 25.
+        opened = spin(hinge * np.radians(bend)) @ wrist
+        shoulder = between(arm, opened) @ s.turn[upper]
+        turn = s.turn[fore] + covered[:, None, None] * (shoulder - s.turn[fore])
+        v = np.einsum('nij,nj->ni', turn, self.points[here] - s.at[fore])
+        down = norm(opened + wrist)
+        front = norm(wrist - opened)
+        along = v @ down
+        centre = (np.hypot(along, 3.5) - 2.4) * (wrist @ front)
+        radial = v - np.outer(along, down) - np.outer(centre, front)
+        distance = np.linalg.norm(radial, axis=1)
+        radius = 3.9 + .44 * ramp(0., 8., along) + .5 * ramp(0., -10., along)
+        # Leave the closed end under the sleeve alone. On the supporting
+        # arm the inner surface sits closer to the hinge than on the sword arm.
+        core = 1.2 if side == FAR else 2.
+        ease = .85 * ramp(-6., -1., along) * ramp(14., 5., along) * ramp(core, core + 1.6, distance)
+        change = radial * (ease * (radius / np.maximum(.1, distance) - 1.))[:, None]
+        # The supporting arm starts in the tighter guard. As it opens,
+        # adjacent rings at the point of the elbow can cross over each
+        # other. Give the two sides of the crease room along the arm.
+        if side == FAR:
+            share = covered - .5
+            fold = ramp(.36, .14, abs(share)) * ramp(0., 1.25, -(v @ front))
+            change -= np.outer(1.8 * share * fold, down)
+            ease = np.maximum(ease, fold)
+        # Solve the shape and the shading back to the bind pose. Keep
+        # the wrist and its shared ring of hand normals unchanged.
+        self.points[here] += np.linalg.solve(turn, change[:, :, None])[:, :, 0]
+        shade = normals(v + change, faces)
+        out = unit(np.linalg.solve(turn, shade[:, :, None])[:, :, 0])
+        blend = ramp(0., .24, ease)[:, None]
+        self.shade[here] = unit(self.shade[here] * (1. - blend) + out * blend)
+
+        # At the closed end under the sleeve, ease thin triangles that
+        # can turn over when the forearm rolls away from the upper arm.
+        from .physique.surface import smooth
+        points = self.points[here]
+        back = (points - s.at[fore]) @ norm(s.at[fore] - s.at[upper])
+        cap = .18 * ramp(-6., -8.5, back) * covered
+        tri = np.asarray(faces)
+        edges = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+        points += cap[:, None] * (smooth(points, edges, 1) - points)
+        self.points[here] = points
+        self.shade[here[cap > 0]] = normals(points, faces)[cap > 0]
+
+    def thigh_drape(self, here, faces, side):
+        """Fit the panel between the seat and knee after both folds are in.
+        Each leg has a different angle in the exported fighting stance."""
+        from .physique.aspen import bell
+        thigh, calf, _ = LEG[side]
+        hip = self.s.at[thigh]
+        down = norm(self.s.at[calf] - hip)
+        back = norm(np.cross(down, arr(1, 0, 0)))
+        outer = np.cross(back, down) * side
+        p = self.points[here]
+        along, depth, width = ((p - hip) @ axis for axis in (down, back, outer))
+        seam = ramp(.1, 10., side * p[:, 0]) * ramp(118.3, 107., p[:, 2])
+        # Roll the side seam over the hip and take in the extra cloth
+        # where the rear thigh already bows out toward the viewer.
+        near = side == NEAR
+        out = (3.45 if near else 2.88) * bell(along, 3., 10.) * ramp(-2., 10., width)
+        out -= (1.68 if near else .38) * bell(along, 18., 7.5) * ramp(0., 10., width)
+        out += .5 * bell(along, 36., 12.) * ramp(1., 9., width)
+        lift = (6.53 if near else 4.68) * bell(along, 11., 19.) * ramp(-6., 9., depth)
+        lift += .72 * bell(along, 30., 9.) * ramp(-1., 9., depth)
+        front = 1.69 * ramp(115., 106., p[:, 2]) if near else -.86 * ramp(118., 107., p[:, 2])
+        lift -= front * ramp(0., 9., -depth) * bell(along, 11., 10.)
+        # Take in the diagonal where the back meets the side. The near
+        # thigh is set farther back, so its fold lies lower on the leg.
+        dart = ramp(0., 9., width) * ramp(0., 8. if near else 12., depth)
+        dart *= (.48 if near else 1.) * bell(along, 13. if near else 8.2, 8.)
+        out -= 1.45 * dart
+        lift -= 1.23 * dart
+        z = p[:, 2]
+        rear = ramp(.3, 10., side * p[:, 0]) * ramp(-3., 8., depth)
+        rise = 1.85 * rear * ramp(86., 105., z) * ramp(117., 105., z)
+        hem = 1.6 * rear * ramp(101., 113., z) * ramp(122., 113., z)
+        # Bring the fullness up under the hem. Follow the pelvis here,
+        # fading into the leg frame where the legs can move apart.
+        span = abs(p[:, 0])
+        panel = ramp(.3, 11., span) * ramp(3., -10., p[:, 1]) * (.45 if near else 1.)
+        flank = ramp(6., 19., span)
+        seat = bell(z, 117., 6.) * panel
+        fold = 1.65 * bell(z, 106.2, 5.8) * panel * flank
+        rise += bell(z, 109., 10.) * panel * flank
+        p += np.outer(seam * out, outer) + np.outer(seam * lift + hem, back)
+        p[:, 0] += side * (3. * seat * flank - fold)
+        p[:, 1] -= 5. * seat * (1. - .23 * flank) - .65 * fold
+        p[:, 2] += rise
+        self.points[here] = p
+        changed = seam * (abs(out) + abs(lift)) + hem + rise + seat + fold > 1.e-6
+        self.shade[here[changed]] = normals(p, faces)[changed]
+
+    def knee_fold(self, here, faces, side):
+        """Fit the trouser leg around one kneecap. The two bones turn
+        through different angles when the guard straightens into a step."""
+        from .physique.aspen import bell
+
+        thigh, calf, foot = LEG[side]
+        hip, knee, ankle = (self.s.at[k] for k in (thigh, calf, foot))
+        lower = self.table[here, self.bones.index(calf), None]
+        down = unit((1 - lower) * norm(knee - hip) + lower * norm(ankle - knee))
+        back = unit(np.cross(down, arr(1, 0, 0)))
+        off = self.points[here] - knee
+        along = (off * down).sum(1)
+        # Ease the folds into the knee, then let the calf swell behind
+        # the shin. Retain some of the original cloth relief throughout.
+        swell = ramp(0., 14., along) * ramp(30., 16., along)
+        centre = .9 * swell - .45 * np.exp(-(along / 5.) ** 2)
+        radius = 6.1 + .85 * swell + 2.2 * ramp(-4., -19., along)
+        # Tuck the trousers inside the travelling boot. Its rolled edge
+        # climbs higher behind the calf and sits on the ankle, not the knee.
+        height = np.linalg.norm(ankle - knee) - along
+        tuck = ramp(39., 25., height)
+        radius -= 1.05 * tuck
+        radial = off - along[:, None] * down - centre[:, None] * back
+        fit = (.72 + .21 * tuck) * ramp(-21., -9., along) * ramp(13., 21., height)
+        p = self.points[here] + fit[:, None] * (radius[:, None] * unit(radial) - radial)
+        # Ease the cloth over the moving knee. The hem stays tucked
+        # inside the rolled boot, even on a raised heel.
+        along = ((p - knee) * down).sum(1)
+        height = np.linalg.norm(ankle - knee) - along
+        room = 1.45 * np.exp(-((along + 4.) / 12.5) ** 2) + .52 * np.exp(-((along - 11.) / 9.) ** 2)
+        room += .56 * np.exp(-((along + 19.) / 8.) ** 2)
+        room *= ramp(-35., -21., along) * ramp(33., 43., height)
+        p += room[:, None] * unit(p - knee - along[:, None] * down)
+
+        # Let the cloth follow the hollow behind the knee and the fuller
+        # calf just above the boot. The folded edge still covers the tuck.
+        depth = ((p - knee) * back).sum(1)
+        curve = 1.55 * bell(along, 17., 6.8) + .41 * bell(along, 24., 5.8) - .49 * bell(along, 2., 5.)
+        fold = curve * ramp(-1., 5., depth) + .54 * bell(along, 11., 7.5) * ramp(-.5, -6., depth)
+        fold *= ramp(-8., 0., along) * ramp(33., 26., along)
+        fold += .11 * bell(along, 8., 6.) * ramp(-2., 5., depth)
+        p += back * fold[:, None]
+        self.points[here] = p
+        changed = (fit > 0.) | (room > 0.) | (abs(fold) > 1.e-6)
+        self.shade[here[changed]] = normals(p, faces)[changed]
+
+    def seat_fold(self, here, faces, side):
+        """Blend the seat into each thigh in the exported stance. The leading
+        leg swings forward out of the sculpt, leaving a low shelf behind it."""
+        thigh, calf, _ = LEG[side]
+        hip = self.s.at[thigh]
+        down = norm(self.s.at[calf] - hip)
+        back = norm(np.cross(down, arr(1, 0, 0)))
+        p = self.points[here]
+        outer = np.cross(back, down) * np.sign(hip[0])
+        along, depth, width = ((p - hip) @ axis for axis in (down, back, outer))
+        # Ease the back and outer quadrant together. A depth limit alone
+        # leaves two corners in three-quarter view. Keep the inner seam,
+        # the front of the thigh and the round above the fold in place.
+        radius = np.hypot(depth, np.maximum(width, 0.))
+        limit = 14. - 4. * ramp(0., 18., along)
+        blend = ramp(1., 8., depth) * ramp(31., 21., along)
+        tuck = .96 * smax(radius - limit, 0., 1.8) * blend / np.maximum(radius, 1.)
+        p -= tuck[:, None] * (depth[:, None] * back + np.maximum(width, 0.)[:, None] * outer)
+        # Carry the fullness around the outside of the hip, leaving the
+        # waist seam and inner seam alone. The lead leg is cut farther
+        # forward in the bind pose and needs more cloth behind the thigh.
+        along, depth, width = ((p - hip) @ axis for axis in (down, back, outer))
+        band = ramp(-13., -2., along) * ramp(30., 7., along)
+        seam = ramp(117., 108., p[:, 2]) * ramp(1., 10., side * p[:, 0])
+        out = 2.37 * band * ramp(0., 9., width)
+        lift = 1.96 * band * ramp(-3., 12., depth)
+        if side == FAR:
+            lift += 3.15 * np.exp(-((along - 16.) / 14.) ** 2) * ramp(-4., 7., along) * ramp(-14., -5., width)
+        p += seam[:, None] * (np.outer(out, outer) + np.outer(lift, back))
+        self.points[here] = p
+        fold = (tuck > 0.) | (seam * (lift + out) > 0.)
+        self.shade[here[fold]] = normals(p, faces)[fold]
 
     def close(self, v, *more, rim=4):
         """An arm that hangs along the ribs cuts a long hole into the shirt, whose lid reaches far
@@ -706,7 +1128,29 @@ class Body:
             radius = self.girths['Shin', side][1][0] * 6
             low = np.exp(-((off @ down - radius * .6) / radius) ** 2)
             self.guard[leg] -= np.outer(low * ramp(0, radius, off @ front) * (.22 * radius), front)
-        self.cover(v, out, names)
+        if self.woman:
+            # Aspen wears a short, vented coat over this shirt. Tuck the
+            # lining into the trousers instead of lifting it over the leg.
+            shirt = names == 'shirt'
+            z = self.guard[shirt, 2]
+            hip = self.s.to['RearThigh'][2]
+            # Leave room for the lower ribs as the waist bends above the belt.
+            # At the outer chest the shirt turns into the sleeve opening.
+            x, y = self.guard[shirt, :2].T
+            ribs = ramp(149, 161, z) * ramp(178, 165, z)
+            side = ramp(5., 12., abs(x)) * ramp(150., 163., z) * ramp(182., 176., z) * ramp(0., 7., y)
+            waist = ramp(125., 136., z) * ramp(157., 145., z)
+            self.guard[shirt, 0] *= 1 + .115 * ribs + .015 * side
+            self.guard[shirt, 1] += .87 * ramp(1., 7., y) * waist * (.41 + .59 * ramp(1., 10., abs(x))) + .75 * side
+            # Keep the sides clear when the spine twists under the belt.
+            waistline = np.exp(-((z - 139.5) / 8.7) ** 2)
+            flank = ramp(2., 10., abs(x))
+            self.guard[shirt, 0] *= 1. + .135 * waistline * (.36 + .64 * flank)
+            self.guard[shirt, 1] += waistline * (.19 * ramp(.5, 7., y) * (.4 + .6 * flank) - .34 * ramp(-2., -7., y))
+            self.guard[shirt, :2] *= (1 - .33 * ramp(hip + 10, hip - 4, z))[:, None]
+            self.guard[shirt, 2] += .65 * np.maximum(hip - z, 0)
+        else:
+            self.cover(v, out, names)
 
     def seat(self, p, names, span=11.):
         """Root the sleeves inside the armhole of a cuirass. On its edge they would slide along
