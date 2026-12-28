@@ -105,8 +105,16 @@ def puzzles(game):
             assert move(game, "A")["played"][0] == 1
         elif kind == "Minesweeper":
             choose(game, "Text:f")
-            assert board(game)["flags"] == 1
+            flagged = board(game)
+            assert flagged["flags"] == 1 and not flagged["started"]
+            assert "Enter" not in bindings(game).values()
+            row, col = flagged["cursor"]
+            reveal = f"QuestPick:square:{row},{col}:Enter"
+            assert reveal not in targets(game)
+            game.send(["send Enter", f"send {reveal}"])
+            assert board(game) == flagged
             choose(game, "Text:f")
+            assert reveal in targets(game)
             game.send(pad("Right"))
             choose(game, "Enter")
             assert board(game)["started"]

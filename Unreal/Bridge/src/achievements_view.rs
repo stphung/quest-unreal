@@ -71,29 +71,6 @@ fn act(a: &Achievements, act: Act) -> Value {
            "dark":act==Act::ActII&&!quest::vessel::act2_enabled()})
 }
 
-fn hints(titles: bool, lobby: bool, stats: bool) -> Vec<Value> {
-    let commands: &[(&str, &str)] = if titles {
-        &[
-            ("Up/Down", "Select"),
-            ("Enter", "Equip"),
-            ("Backspace", "Clear"),
-            ("Esc", "Back"),
-        ]
-    } else {
-        &[
-            ("Tab", "Act"),
-            (if lobby { "< / >" } else { "Left/Right" }, "Section"),
-            ("Up/Down", if stats { "Scroll" } else { "Select" }),
-            ("T", "Titles"),
-            ("Esc", "Close"),
-        ]
-    };
-    commands
-        .iter()
-        .map(|(key, label)| json!({"key":key,"label":label}))
-        .collect()
-}
-
 pub(super) fn view(s: &mut Session) -> Option<Value> {
     let GameOverlay::Achievements {
         browser,
@@ -123,6 +100,22 @@ pub(super) fn view(s: &mut Session) -> Option<Value> {
         .filter(|&id| a.is_unlocked(id))
         .and_then(get_title_text)
         .unwrap_or_default();
+    let hints = if title_browser.showing {
+        vec![
+            json!({"key":"Up/Down","label":"Select"}),
+            json!({"key":"Enter","label":"Equip","enabled":title_browser.selected_index < titles.len()}),
+            json!({"key":"Backspace","label":"Clear","enabled":a.selected_title.is_some()}),
+            json!({"key":"Esc","label":"Back"}),
+        ]
+    } else {
+        super::haven_view::hints(&[
+            ("Tab", "Act"),
+            (if lobby { "< / >" } else { "Left/Right" }, "Section"),
+            ("Up/Down", if stats { "Scroll" } else { "Select" }),
+            ("T", "Titles"),
+            ("Esc", "Close"),
+        ])
+    };
     if stats && !title_browser.showing {
         browser.selected_index = browser.selected_index.min(stats_max_scroll());
     }
@@ -134,7 +127,7 @@ pub(super) fn view(s: &mut Session) -> Option<Value> {
         "entries":entries,"detail":info,"hero":if lobby{""}else{&s.state.character_name},
         "activeTitle":active_title,"titlesOpen":title_browser.showing,"titleSelected":title_browser.selected_index,
         "titles":titles,"lobby":lobby,"stats":stats.then(||statistics(a,&s.enhancement)),
-        "hints":hints(title_browser.showing,lobby,stats),
+        "hints":hints,
     }))
 }
 

@@ -214,7 +214,11 @@ mod tests {
         ("src/ui/deep_results.rs", "// Progress bar toward next level", "let bar_width", "src/deep_view.rs report"),
         ("src/ui/loom_scene.rs", "let build_active = ui.build.is_some();", "// Refresh graph data before rendering.",
             "src/loom_view.rs recipe_bounds"),
-        ("src/loom/logic.rs", "fn deduct_from_resource_buffer(", "\n}", "src/loom_view.rs payment"),
+        ("src/loom/logic.rs", "fn deduct_from_resource_buffer(", "\n}", "src/loom_view.rs largest_buffer"),
+        ("src/loom/logic.rs", "pub fn try_upgrade_node(", "\n}", "src/loom_view.rs extractor"),
+        ("src/input/loom_input.rs", "fn handle_build_input(", "\n}", "src/loom_view.rs can_advance"),
+        ("src/challenges/minesweeper/logic.rs", "pub fn handle_first_click<", "\n}",
+            "../Source/Quest/Carvings.cpp Traps"),
     ];
 
     fn revision() -> String {
@@ -243,6 +247,7 @@ mod tests {
                 "const {}:",
                 "macro_rules! {} ",
                 " *{}[] = {",
+                "void Board::{}(",
             ]
             .iter()
             .any(|form| code.contains(&form.replace("{}", name)))

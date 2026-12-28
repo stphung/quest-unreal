@@ -348,6 +348,9 @@ void Board::Traps()
     const bool Playing = S(TEXT("outcome")).IsEmpty();
     const bool Trace = Playing && Chosen > 0;
     const bool Hit = S(TEXT("outcome")) == TEXT("Loss") && !B(TEXT("forfeit")) && Chosen == Triggered;
+    const bool CanPick = Playable();
+    if (auto *Screen = QuestControls::FScreen::Painting(); CanPick && Screen)
+        Screen->Repeat(true, true);
     int NearbyFlags = 0, NearbyHidden = 0;
     for (int J = 0; J < Rows; ++J)
     {
@@ -401,6 +404,12 @@ void Board::Traps()
             }
             if (Value != Triggered)
                 Carvings::Flare(*this, Q, Step, Age, Value == Flagged ? Ruby : Sun);
+            // Keep every plate selectable for tracing. Only a hidden,
+            // unflagged plate accepts Reveal, including the opening move.
+            if (CanPick)
+                Pick(TEXT("square"), J, I, Start.X + I * Step, Start.Y + J * Step, Step, Step,
+                     Value == Hidden ? TEXT("Enter") : TEXT(""),
+                     Value == Hidden || Value == Flagged ? TEXT("Text:f") : TEXT(""));
         }
     }
     Frame(Start.X, Start.Y, 2 * Extent.X, 2 * Extent.Y);
@@ -426,7 +435,6 @@ void Board::Traps()
         Text(FString::FromInt(Digit.Value), Digit.Position.X, Digit.Position.Y, Digit.Height, Digit.Ink,
              true);
 
-    Squares(Rows, Cols, Start, Step, TEXT("Enter"), TEXT("Text:f"));
     const int Remaining = int(N(TEXT("remaining")));
     Mark(1074, 416, 413, TEXT("Flags placed"), FString::FromInt(int(N(TEXT("flags")))));
     Mark(1074, 466, 413, TEXT("Unmarked estimate"), FString::FromInt(Remaining), Remaining < 0 ? Ruby : Sun);
@@ -453,9 +461,7 @@ void Board::Traps()
                              NearbyFlags == 1 ? TEXT("") : TEXT("s"), NearbyHidden),
              1280, 737, 20, Sea, true, false, 407);
     TArray<FString> Inactive;
-    // On the opening click Quest places the traps even on a flagged
-    // plate. From then on flags protect the plate against revealing it.
-    if (B(TEXT("started")) && Chosen != Hidden)
+    if (Chosen != Hidden)
         Inactive.Add(TEXT("Enter"));
     if (Chosen != Hidden && Chosen != Flagged)
         Inactive.Add(TEXT("F"));
