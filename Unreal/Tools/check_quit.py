@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise Quit in the live viewport with a fresh, disposable hero."""
+"""Exercise keyboard shortcuts and Quit in the live viewport with a disposable hero."""
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -40,8 +40,46 @@ def confirm(game, order):
     assert game.process.wait(timeout=30) == 0, "Quest did not exit cleanly"
 
 
+def check_shortcuts(game):
+    def prompts(*orders, listening=False):
+        game.send(list(orders))
+        buttons = [t.split()[-1] for t in targets(game) if "Menu:Row:" not in t]
+        assert buttons == (["Escape"] if listening else ["Enter", "Text:r", "Escape"]), (orders, buttons)
+
+    prompts("send Menu:Open", "press Menu:Row:1", "press Menu:Tab:3", "press Menu:Row:3")
+    prompts("key Enter", listening=True)
+    shot(game, "Listening")
+    prompts("key Escape")
+    shot(game, "Shortcuts")
+
+    # Refusing F1 must leave Confirm on Enter and allow another change.
+    prompts("press Menu:Row:12", "key F1")
+    shot(game, "Refused")
+    prompts("key Enter", listening=True)
+    prompts("key Escape")
+
+    # Give Hero the Enter key. Its old key must now start a change.
+    prompts("press Menu:Row:0", "key Enter")
+    prompts("key C", listening=True)
+    prompts("press Escape")
+    prompts("key R")  # Restore the standard keys.
+    prompts("key Enter", listening=True)
+    prompts("key Escape")
+
+    # R can itself become Confirm. The reset button still restores Enter.
+    prompts("press Menu:Row:12", "key R")
+    prompts("key R", listening=True)
+    prompts("key Escape", "press Text:r")
+    prompts("key Enter", listening=True)
+    prompts("key Escape")
+    game.send(["key Escape"])
+    assert any(t.endswith("Menu:Tab:0") for t in targets(game))
+    game.send(["key Escape", "key Escape"])
+
+
 def check(game):
     game.start(False, [])
+    check_shortcuts(game)
     game.send(["type Nia", "key Enter", "key Enter", "send Debug:Do:immortal",
                "send Debug:Do:onehit", "send Debug:Do:boss", "key Escape",
                "key Up", "key Up", "point 1100 603"])
