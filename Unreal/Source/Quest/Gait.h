@@ -142,12 +142,14 @@ struct Limb
 };
 // Busy is one for a hand that carries something it must not swing.
 // Much is how much of a walk it is, from none to one.
-inline Limb Arm(const Body &B, double Cycles, bool Lead, double Much = 1, double Busy = 0)
+// A light coat can have the same width at the belt as a heavy one.
+// Bulk limits the sideways angle without changing the pendulum.
+inline Limb Arm(const Body &B, double Cycles, bool Lead, double Much = 1, double Busy = 0, double Bulk = 0)
 {
     // Against the leg on the same side. The forearm follows like a pendulum.
     const double At = Cycles - (Lead ? .5 : 0.);
     const double Free = (1 - .62 * Busy) * (1 - .22 * B.Load) * Much;
-    return {-1. + 17. * Free * Wave(At - .02), 24. + 14. * Busy + 9.5 * Free * Wave(At - .09), 7. + .22 * B.Shoulder + 4. * B.Load};
+    return {-1. + 17. * Free * Wave(At - .02), 24. + 14. * Busy + 9.5 * Free * Wave(At - .09), 7. + .22 * B.Shoulder + 4. * std::max(B.Load, Bulk)};
 }
 
 // The height of the hips over the ground, that keeps the bearing leg nearly
@@ -242,6 +244,27 @@ struct Stand
 inline double Straight(const Body &B, double Knee) // From hip to ankle.
 {
     return std::sqrt(B.Thigh * B.Thigh + B.Calf * B.Calf + 2 * B.Thigh * B.Calf * std::cos(Rad(Knee)));
+}
+// The ordinary stand returns to the low fighting stance between legs.
+// When both feet stay close together, keep enough height over them for
+// soft knees. Fade that height out as Stood raises the supporting hip.
+inline double GatheredRise(const Body &B, double Bear)
+{
+    const double Tall = B.Ankle + Straight(B, 22.);
+    return std::max(0., Tall - B.Stand) * (1. - Ease(std::abs(Bear)));
+}
+// With both feet close and a short sword put away, the elbow trails
+// the belt. Allow room for the guard until the sword hip has settled.
+struct RestingArms
+{
+    double Trail, Out; // Swing back and open by this many degrees.
+    double Lift;       // Rise of the free shoulder in cm.
+};
+inline RestingArms BesideBelt(double Bear)
+{
+    const double Free = Ease(Bear, .08, .94);
+    const double Across = 1. - Ease(std::abs(Bear), .6, 1.);
+    return {3.1 + .9 * Free, 1.85 * Across + .75 * Ease(-Bear, .25, .95) - 1.65 * Free, 1.6 * Free};
 }
 inline Stand Stood(const Body &B, double Hips, double Chest, const Spot Rest[2])
 {

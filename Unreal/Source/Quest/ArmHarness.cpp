@@ -258,7 +258,7 @@ FQuat ArmHarness::Swing(const FQuat &Old, const FQuat &New, double Share, const 
 }
 
 FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQuat Wrist, const FQuat &Chest, double Burden,
-                       double ElbowOut, const FVector &ShoulderSlide, double Holds, double Loose, double Guide, bool FinishGrip)
+                       double ElbowOut, const FVector &ShoulderSlide, double Holds, double Loose, double Guide, bool FinishGrip, double Relax)
 {
     const FName Upper = Right ? TEXT("SwordArm") : TEXT("GuardArm");
     const FName Lower = Right ? TEXT("Forearm") : TEXT("GuardForearm");
@@ -275,7 +275,8 @@ FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQ
     const double Full = (B.GetLocation() - Socket).Size() + (C.GetLocation() - B.GetLocation()).Size();
     // The rest pose is as large as the rig is drawn.
     const double Size = Full / FMath::Max(1., Rest.Upper() + Rest.Lower());
-    const Anatomy::Rest Limb = Drawn(Size);
+    Anatomy::Rest Limb = Drawn(Size);
+    Limb.Reserve -= 1.24 * FMath::Clamp(Relax, 0., 1.) * (1. - Holds);
     const auto Inward = [&](const FVector &P) { return To(Chest.UnrotateVector(P)); };
     const FQuat Asked = Chest.Inverse() * Wrist;
     const Vec Ahead = Fingers();
@@ -304,7 +305,8 @@ FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQ
     const auto Outward = [&](const Turn &T) { return Chest * From(T); };
 
     // The skin. Every bone still turns with the chest here.
-    const Anatomy::Skin Skin = Anatomy::Flesh(Limb, Arm, Hold);
+    const double Slant = Right ? Shape->RightSlant : Shape->LeftSlant;
+    const Anatomy::Skin Skin = Anatomy::Flesh(Limb, Arm, Hold, Shape->CommonAxis, Slant);
     const auto Move = [&](FName Name, FTransform Bone, const Turn &By, const FVector &Spot) {
         Bone.SetRotation(Outward(By) * Chest.Inverse() * Bone.GetRotation());
         Bone.SetLocation(Spot);

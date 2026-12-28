@@ -130,6 +130,9 @@ struct Rest
     double Side = 1; // One on the left and minus one on the right.
     Vec Heel;        // From the fist to its wrist. Both rest with the thumb up.
     Vec Wrist;       // The same for a hand that bends there. Zero bends in the fist.
+    // The margin keeps the elbow bent as an arm reaches its full span.
+    // A resting arm with no load can hang closer to straight.
+    double Reserve = 1.6;
     double Upper() const { return Length(Elbow - Shoulder); }
     double Lower() const { return Length(Hand - Elbow); }
     // The bone that is left when the hand takes its own part of that length.
@@ -151,7 +154,7 @@ inline Pose Solve(const Rest &Of, const Vec &Shoulder, const Vec &Target, double
     const double L1 = Of.Upper(), L2 = Of.Fore();
     Pose P;
     const Vec Way = Unit(Target - Shoulder);
-    const double D = std::clamp(Length(Target - Shoulder), std::abs(L1 - L2) + 1., L1 + L2 - 1.6);
+    const double D = std::clamp(Length(Target - Shoulder), std::abs(L1 - L2) + 1., L1 + L2 - Of.Reserve);
     const double Along = (L1 * L1 - L2 * L2 + D * D) / (2 * D);
     const Vec Aside = ElbowSide(Way, Of.Side, Out);
     P.Elbow = Shoulder + Way * Along + Aside * std::sqrt(std::max(0., L1 * L1 - Along * Along));
@@ -249,7 +252,7 @@ inline Reached Reach(const Rest &Of, const Vec &Shoulder, const Vec &Target, con
             // Preserve the settled hand angle and leave either reach limit alone.
             if (FinishGrip && Guide == 1. && Long > 0.)
             {
-                const double Near = std::abs(Of.Upper() - Of.Fore()) + 1., Far = Of.Upper() + Of.Fore() - 1.6;
+                const double Near = std::abs(Of.Upper() - Of.Fore()) + 1., Far = Of.Upper() + Of.Fore() - Of.Reserve;
                 const Vec Wanted = Target + (R.Eased * Asked)(Of.Wrist);
                 const double Now = Length(Wrist - Shoulder), Next = Length(Wanted - Shoulder);
                 if (Near < Now && Now < Far && Near < Next && Next < Far)
@@ -306,7 +309,7 @@ inline Settled Settle(const Rest &Of, const Vec &Root, const Vec &Socket, const 
     // A little glide at full extension keeps the fist on the shaft without
     // hyperextending the elbow.
     const Vec Still = Way(Shoulder);
-    Shoulder = Shoulder + Unit(Still) * std::clamp(Length(Still) - (Span - 2.), 0., 10.);
+    Shoulder = Shoulder + Unit(Still) * std::clamp(Length(Still) - (Span - 1.25 * Of.Reserve), 0., 10.);
     return {Shoulder, Reach(Of, Shoulder, Do.Target, Do.Hand, Do.Fingers, Do.Out, Do.Holds, Do.Loose, Do.Guide, FinishGrip)};
 }
 
@@ -347,7 +350,7 @@ struct Skin
     Vec Wrist;
     double Wrung = 0; // Between both ends of the upper arm.
 };
-inline Skin Flesh(const Rest &Of, const Pose &P, const Turn &Hand)
+inline Skin Flesh(const Rest &Of, const Pose &P, const Turn &Hand, bool CommonAxis = false, double Slant = 0.)
 {
     const bool Left = Of.Side > 0;
     // Shared skin rotation and elbow fold, checked against both sculpted guards.
@@ -371,8 +374,9 @@ inline Skin Flesh(const Rest &Of, const Pose &P, const Turn &Hand)
     S.Wrung = Beyond * 2. / 3.;
     // The far end of the forearm turns with the hand, about the wrist of that hand.
     const bool Bends = Length(Of.Wrist) > 0.;
-    // A wrist may lie behind the shaft, but the forearm still runs on against the fingers.
-    const Vec Heel = Hand(Bends ? Vec{0, -1, 0} : Of.Heel);
+    // Guard.hold casts the twist bone along the sculpted grip-to-wrist offset.
+    // Opening the hand moves the wrist, but does not change that axis in the skin.
+    const Vec Heel = Hand(Of.Heel);
     S.Wrist = Bends ? P.Wrist : P.Hand + Heel;
     const Vec Axis = Unit(S.Wrist - P.Elbow), Crook = Cross(P.Hinge, P.Lower);
     const Turn Straight = Toward(Heel, P.Elbow - S.Wrist);
@@ -380,6 +384,66 @@ inline Skin Flesh(const Rest &Of, const Pose &P, const Turn &Hand)
     // The sine agrees with small turns and is zero again half way around, so nothing snaps there.
     const double Turned = Round(Axis, Crook, Straight(Hand({0, 0, 1}))) - Rests;
     S.Ulna = About(Axis, Share * std::sin(Turned)) * Carry(V, Unit(Cross(U, V)), Axis, Unit(Cross(Axis, Crook)));
+    if (CommonAxis)
+    {
+        // Both ends turn about the line through the skin in the bind pose.
+        // A grip is off that line. Using its heel as the second axis would
+        // swing the middle of the forearm sideways as the wrist rolls.
+        const Vec Shaft = Unit(Of.Hand + Of.Heel - Of.Elbow);
+        S.Ulna = S.Ulna * Toward(Shaft, V);
+        // Match Handwear::Move. Its short sleeve rolls about the line
+        // of the fingers, even when a shaft sits obliquely in the fist.
+        const Vec Fingers{0., 1., 0.};
+        const Turn Palm = Hand * About({1., 0., 0.}, Slant);
+        S.Radius = Toward(Palm(Fingers), Axis) * Palm * Toward(Shaft, Fingers);
+    }
     return S;
 }
+
+// One supported layer across the front of the rib cage. Motion is relative
+// to the chest in hero space. Sample before the road or camera moves it.
+class Bodice
+{
+    Vec At, Speed, Offset, Rate;
+    double Time = 0., Interval = 0., Give = 0.;
+    int Cut = 0;
+
+  public:
+    // Seconds and centimeters. A cut, a wardrobe change or a large jump
+    // discards all inertia. A held picture never advances the filter.
+    Vec Follow(Vec Anchor, double Now, int Scene, double Freedom)
+    {
+        const double Dt = Now - Time;
+        if (Freedom == 0. || Give != Freedom || Scene != Cut || Dt < 0. || Dt > .25 ||
+            Length(Anchor - At) > 2. + 650. * Dt)
+        {
+            At = Anchor;
+            Time = Now;
+            Cut = Scene;
+            Interval = 0.;
+            Give = Freedom;
+            Rate = Offset = Speed = {};
+            return {};
+        }
+        if (Dt < .002)
+            return Offset;
+        const Vec Velocity = (Anchor - At) * (1. / Dt);
+        const Vec Inertia = (Speed - Velocity) * (Interval > 0. ? 2. / (Interval + Dt) : 0.);
+        At = Anchor;
+        Speed = Velocity;
+        Time = Now;
+        Interval = Dt;
+
+        // A smooth limit keeps sharp reversals within the allowance of the
+        // shirt. The analytic critically damped step settles without ringing.
+        const Vec Force{.00019 * Inertia.X, .00014 * Inertia.Y, .00055 * Inertia.Z};
+        constexpr double Limit = .68, Omega = 28.;
+        const Vec Goal = Force * (Give / std::sqrt(1. + Dot(Force, Force) / (Limit * Limit)));
+        const double Decay = std::exp(-Omega * Dt);
+        const Vec Error = Offset - Goal, Slope = Rate + Error * Omega;
+        Offset = Goal + (Error + Slope * Dt) * Decay;
+        Rate = (Rate - Slope * (Omega * Dt)) * Decay;
+        return Offset;
+    }
+};
 } // namespace Anatomy

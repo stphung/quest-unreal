@@ -91,6 +91,7 @@ struct Watched
     FName Upper, UpperTwist, Lower, Twist, Palm;
     double Fold;                                    // From the skin above the elbow to its bend, as it was made.
     FVector Hinge = FVector::ZeroVector;            // The axis of the elbow in the rest pose.
+    FVector Back = FVector::ZeroVector;             // Back along the sculpted wrist in the rest pose.
     TArray<TArray<int32>> Marks;
     TArray<FVector> Last, First;
     TArray<int32> Crown, Hem;                       // The top and the bottom of the plate.
@@ -157,6 +158,30 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
     if (Frame == 0)
     {
         Arms.Reset();
+        if (Appearance && Appearance->Body == Meadow::Figure::Aspen && Appearance->Armor.Worn())
+        {
+            // Check both sides of the curve where the open hand passes the
+            // left hip. Letting out the entire panel would catch the fingers.
+            double Hip = 0., Edge = 0., Plate = 0., Hem = 0., Split = 0.;
+            if (const auto *Panel = Legs->GetProcMeshSection(0))
+                for (const auto &Vertex : Panel->ProcVertexBuffer)
+                {
+                    const FVector &P = Vertex.Position;
+                    if (P.Z > 107. && P.Z < 113. && P.Y > -8. && P.Y < 0.)
+                        Hip = FMath::Max(Hip, P.X);
+                    if (P.Z > 101. && P.Z < 114. && P.Y > 9. && P.Y < 14.)
+                        Edge = FMath::Max(Edge, P.X);
+                    // The sword-side plate and its lower trim both need
+                    // to cover the thigh. The other split must miss the fingers.
+                    if (P.Z > 103. && P.Z < 109. && P.Y > -4. && P.Y < 2.)
+                        Plate = FMath::Max(Plate, -P.X);
+                    if (P.Z > 85. && P.Z < 91. && P.Y > -5. && P.Y < 0.)
+                        Hem = FMath::Max(Hem, -P.X);
+                    if (P.Z > 90. && P.Z < 96. && P.X > 22.)
+                        Split = FMath::Max(Split, P.Y);
+                }
+            UE_LOG(LogTemp, Display, TEXT("Quest coat %s %.3f %.3f %.3f %.3f %.3f"), *Shot, Hip, Edge, Plate, Hem, Split);
+        }
         Arms.Add({TEXT("right"), {Shoulder, Arm, Vambrace, RightGlove}, TEXT("SwordArm"), TEXT("ArmTwistR"), TEXT("Forearm"), TEXT("ForearmTwistR"), TEXT("Grip"), 29.});
         Arms.Add({TEXT("left"), {GuardShoulder, OffHand, LeftGlove}, TEXT("GuardArm"), TEXT("ArmTwistL"), TEXT("GuardForearm"), TEXT("ForearmTwistL"), TEXT("GuardGrip"), 53.5});
     }
@@ -234,6 +259,7 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
             };
             const FVector S = Rest(A.Upper), E = Rest(A.Lower), G = Rest(A.Palm);
             A.Hinge = ((E - S) ^ (G - E)).GetSafeNormal();
+            A.Back = Palms.CommonAxis ? E - Rest(A.Twist) : Rest(A.Twist) - G;
         }
         ArmStudy::Worst Jump, Moved;
         for (int32 I = 0; I < Now.Num(); ++I)
@@ -251,8 +277,15 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
         const auto Vector = [](const FVector &V) { return Anatomy::Vec{V.X, V.Y, V.Z}; };
         const auto At = [&](FName Name) { return Vector(Bone(Name).GetLocation()); };
         const auto Skin = Vector(Turned(Above).RotateVector(A.Hinge));
-        const double Error = HeroRig->GetBoneIndex(A.Twist) == INDEX_NONE ? 180. : ArmStudy::Wrung(A, At, Skin);
-        A.Found.FindOrAdd(TEXT("wrung")).Take(Error, Frame);
+        const bool Wristed = HeroRig->GetBoneIndex(A.Twist) != INDEX_NONE;
+        A.Found.FindOrAdd(TEXT("wrung")).Take(Wristed ? ArmStudy::Wrung(A, At, Skin) : 180., Frame);
+        // The wrist end of the sculpted forearm must point back to the elbow, even with an open hand.
+        const auto Bow = [&]() {
+            const FVector Back = Bone(A.Lower).GetLocation() - Bone(A.Twist).GetLocation();
+            const double WristAngle = Degrees(Turned(A.Twist).RotateVector(A.Back), Back);
+            return Palms.CommonAxis ? FMath::Max(WristAngle, Degrees(Turned(A.Lower).RotateVector(A.Back), Back)) : WristAngle;
+        };
+        A.Found.FindOrAdd(TEXT("bow")).Take(Wristed ? Bow() : 180., Frame);
         A.Last = Now;
         A.LastHand = Hand;
         A.LastElbow = Elbow;

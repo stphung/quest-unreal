@@ -97,10 +97,10 @@ const Grasp Grips[] = {{"guard", {-13, 45, -40}, {0, 1, -.3}, {0, .3, 1}},
                        {"across cut", {-40, 60, -10}, {0, .2, -1}, {-1, .3, .05}}};
 
 // The rest poses in rowan.py and aspen.py. Every other body lies near these.
-const Arm Bodies[] = {{"right", {{-29, -3, 178}, {-29, -3, 132}, {-29, 45, 132}, -1, {}, {}}, {-5, 8, 174}},
-                      {"left", {{25, 10, 175}, {24.8, 25.3, 131.6}, {14, 58, 165}, 1, {}, {}}, {5, 10, 174}},
-                      {"slim right", {{-13.6, -1.6, 181.5}, {-13.6, -1.6, 142}, {-13.6, 39.9, 142}, -1, {}, {}}, {-3.6, 5, 179}},
-                      {"slim left", {{13.9, 6.6, 179.5}, {13.9, 19.5, 142.2}, {4.4, 48, 170.8}, 1, {}, {}}, {3.6, 6.6, 179}}};
+const Arm Bodies[] = {{"right", {{-29, -3, 178}, {-29, -3, 132}, {-29, 45, 132}, -1, {-6.73, -10.92, -2.72}, {}}, {-5, 8, 174}},
+                      {"left", {{25, 10, 175}, {24.8, 25.3, 131.6}, {14, 58, 165}, 1, {4.60, -10.92, -2.72}, {}}, {5, 10, 174}},
+                      {"slim right", {{-13.6, -1.6, 181.5}, {-13.6, -1.6, 142}, {-13.6, 39.9, 142}, -1, {-4.05, -8.38, -2.09}, {}}, {-3.6, 5, 179}},
+                      {"slim left", {{13.9, 6.6, 179.5}, {13.9, 19.5, 142.2}, {4.4, 48, 170.8}, 1, {3.95, -8.38, -2.09}, {}}, {3.6, 6.6, 179}}};
 
 // The guard that every body is sculpted in, from the same files: what the upper
 // arm, the forearm and the hand turn by since the rest pose.
@@ -177,11 +177,70 @@ void CheckElbow()
     std::printf("%s elbow audit: %.3f degrees clean, %.3f with 30 injected (limit 25)\n", Rejected ? "ok    " : "FAILED", Clean, Twisted);
     Failures += !Rejected;
 }
+
+void CheckSupport()
+{
+    // Same movement at different tick rates. A closeup should show the
+    // weight settle. A cut, a held frame or a rigid plate cannot pump it.
+    bool Good = true;
+    double Low = 1., High = 0., Quiet = 0., Error = 0.;
+    for (const int Hz : {24, 30, 60, 120, 240})
+    {
+        Bodice Shirt, Leather, Plate;
+        double Peak = 0.;
+        for (int I = 0; I <= 4 * Hz; ++I)
+        {
+            const double T = double(I) / Hz, Step = 2. * Pi * std::min(T, 3.);
+            const Vec P{3. * std::sin(Step), 1.4 * std::sin(Step * 2.), 161. + 2.7 * std::cos(Step * 2.)};
+            const Vec D = Shirt.Follow(P, T, 1, 1.);
+            Peak = std::max(Peak, Length(D));
+            Error = std::max(Error, Length(Leather.Follow(P, T, 1, .3) - D * .3));
+            Good &= std::isfinite(Length(D)) && Length(D - Shirt.Follow(P, T, 1, 1.)) == 0. && Length(Plate.Follow(P, T, 1, 0.)) == 0.;
+            if (T >= 3.4)
+                Quiet = std::max(Quiet, Length(D));
+        }
+        Low = std::min(Low, Peak);
+        High = std::max(High, Peak);
+    }
+    Bodice Fast;
+    Vec P{};
+    for (int I = 0; I < 180; ++I)
+    {
+        P.Z = I % 2 ? 4. : -4.;
+        Good &= Length(Fast.Follow(P, I / 60., 1, 1.)) <= .68;
+    }
+    Good &= Length(Fast.Follow(P, 3., 1, 0.)) == 0.;
+    for (int Reason = 0; Reason < 4; ++Reason)
+    {
+        Bodice Cut;
+        Cut.Follow({}, 0., 1, 1.);
+        Cut.Follow({}, .02, 1, 1.);
+        Good &= Length(Cut.Follow({0., 0., 2.}, .04, 1, 1.)) > .01;
+        const double T = Reason == 0 ? .4 : Reason == 1 ? 0. : .06;
+        Good &= Length(Cut.Follow({0., 0., Reason == 2 ? 400. : 2.}, T, Reason == 3 ? 2 : 1, 1.)) == 0.;
+    }
+    // At 8 fps a walk still has a rhythm. Dropping a single 100 ms
+    // frame must not clear the response and start it from rest.
+    Bodice Slow;
+    double Previous = 0.;
+    for (int I = 0; I < 32; ++I)
+    {
+        const double T = I / 8.;
+        const double Now = Length(Slow.Follow({0., 0., 2.7 * std::cos(4. * Pi * T)}, T, 1, 1.));
+        if (I > 3)
+            Good &= Now + Previous > .02 && Now < .4;
+        Previous = Now;
+    }
+    Good &= Low > .1 && High < .35 && High - Low < .02 && Quiet < .001 && Error < 1e-8;
+    std::printf("%s supported fabric, 24-240 Hz: %.3f to %.3f cm, settled %.5f cm\n", Good ? "ok    " : "FAILED", Low, High, Quiet);
+    Failures += !Good;
+}
 } // namespace
 
 int main(int Count, char **Given)
 {
     CheckAudit();
+    CheckSupport();
     CheckElbow();
     const bool Table = Count > 1 && std::string(Given[1]) == "--poses";
     // The hand as one piece with the forearm, and one that bends at a wrist so far behind the grip.
@@ -203,19 +262,19 @@ int main(int Count, char **Given)
         Level{"the same with a blade held level, still to be solved", 2.05},
         Slant{"slant of a handle in the fist", 36}, Slip{"turn of a fist for each degree of its handle", 12};
     Worst Miss{"hand short of a place in its reach, centimeters", 1}, Straight{"bend of a hand that hangs loose", .5};
+    Worst Edge{"wrist roll against the back of the hand, degrees", .01};
+    Worst Bow{"forearm skin axis 10 cm back from the wrist, cm off line", .01};
     for (const double Palm : Palms)
     for (Arm Body : Bodies)
     {
         const std::string Title = std::string(Body.Name) + (Palm > 0 ? ", wrist at " + std::to_string(int(Palm)) : Palm < 0 ? ", sculpted hand" : "");
         Body.Name = Title.c_str();
-        // The wrist lies behind the fist on the line of the sculpted forearm.
         const bool Slim = Body.Of.Upper() + Body.Of.Lower() < .95 * 94.;
         const Cast Made = Guarded(Body.Of.Side, Slim);
         const Vec U0 = Body.Of.Elbow - Body.Of.Shoulder, V0 = Body.Of.Hand - Body.Of.Elbow;
-        Body.Of.Heel = Spun(Made.Hand).Back()(Unit(Spun(Made.Lower)(V0))) * -9.;
         const Rest &R = Body.Of;
         const double Full = R.Upper() + R.Lower(), Size = Full / 94.;
-        Body.Of.Wrist = Palm >= 0 ? Vec{0, -Palm, 0} * Size : Slim ? Vec{4.3 * R.Side, -8.9, -2.2} : Vec{6.7 * R.Side, -10.9, -2.7};
+        Body.Of.Wrist = Palm >= 0 ? Vec{0, -Palm, 0} * Size : R.Heel;
         const Vec Ahead{0, 1, 0}, Above{0, 0, 1};
         const auto Settle = [&](const Vec &Target, const Vec &Fingers, const Vec &Thumb, double Holds, double Loose, Vec &Shoulder) {
             const Turn Asked = Carry(Ahead, Above, Fingers, Thumb);
@@ -224,6 +283,31 @@ int main(int Count, char **Given)
                 Shoulder = Body.Root + Collar(R.Shoulder - Body.Root, Target - R.Shoulder, Full,
                                               Reach(R, Shoulder, Target, Asked, Ahead, 0, Holds, Loose).Arm.Upper, R.Side);
             return Reach(R, Shoulder, Target, Asked, Ahead, 0, Holds, Loose);
+        };
+        // The offset of the hand and the line through the skin are different.
+        // Probe both sides of the stretch of skin shared by the two bones.
+        const auto CheckForearm = [&](const Pose &P, const Turn &Hand, const std::string &At) {
+            if (Length(R.Wrist) > 0.)
+            {
+                const Skin S = Flesh(R, P, Hand, Slim);
+                const Vec Back = Slim ? Unit(R.Elbow - R.Hand - R.Heel) : Unit(R.Heel);
+                const Vec Inside = S.Wrist + S.Radius(Back * 10.);
+                Bow.Take(Length(Inside - (P.Wrist - P.Lower * 10.)), At);
+                if (Slim)
+                {
+                    Bow.Take(Length(S.Ulna(Back * -10.) - P.Lower * 10.), At + ", elbow end");
+                    // The same axis can still leave a seam if the two ovals
+                    // disagree about which way the thumb points.
+                    const Vec Mark = Toward(Ahead, Back * -1.)(Above);
+                    for (const double Tilt : {0., .26, -.26})
+                    {
+                        const Turn PalmTurn = Hand * About({1, 0, 0}, Tilt);
+                        const Vec Thumb = Toward(PalmTurn(Ahead), P.Lower)(PalmTurn(Above));
+                        const Skin Held = Flesh(R, P, Hand, Slim, Tilt);
+                        Edge.Take(Between(Held.Radius(Mark), Thumb) * Degree, At);
+                    }
+                }
+            }
         };
         // A straight arm stops just short of its full length. Nothing else may keep a hand from its place.
         const auto Missed = [&](const Pose &P, const Vec &Target, const Vec &Shoulder) {
@@ -251,6 +335,7 @@ int main(int Count, char **Given)
                 V->X *= R.Side;
             const auto [P, Eased] = Settle(R.Shoulder + Offset, Fingers, Thumb, 1., 0., Shoulder);
             Miss.Take(Missed(P, R.Shoulder + Offset, Shoulder), At);
+            CheckForearm(P, Eased * Carry(Ahead, Above, Fingers, Thumb), At);
             (std::string(G.Name) == "contact, blade level" ? Level : Hard).Take(Strain(P, Eased(Fingers), Eased(Thumb), R.Side), At);
             Slant.Take(Between(Thumb, Eased(Thumb)) * Degree, At);
             if (Table)
@@ -367,6 +452,7 @@ int main(int Count, char **Given)
                     const auto [P, Eased] = Settle(R.Shoulder + Offset, Fingers, Thumb, 0., 0., Shoulder);
                     const std::string At = std::string(Body.Name) + ", " + From.Name + " to " + To.Name + " at " + std::to_string(I * 100 / 15) + "%";
                     Miss.Take(Missed(P, R.Shoulder + Offset, Shoulder), At);
+                    CheckForearm(P, Eased * Carry(Ahead, Above, Fingers, Thumb), At);
                     const double Before = Strain(P, Fingers, Thumb, R.Side);
                     const Vec Fingers0 = Fingers, Thumb0 = Thumb;
                     Fingers = Eased(Fingers);
@@ -406,7 +492,7 @@ int main(int Count, char **Given)
                             P.Twist * Degree, Moved.X * R.Side, Moved.Y, Moved.Z, Lame(P.Upper, R.Side, 0).Angle() * Degree);
             }
     }
-    for (Worst *W : {&Odd, &Jump, &Tip, &Flip, &Snap, &Wring, &Crease, &Long, &Glide, &Shrug, &Break, &Jerk, &Wrap, &Seam, &Wrung, &Hard, &Level, &Slant, &Slip, &Miss, &Straight})
+    for (Worst *W : {&Odd, &Jump, &Tip, &Flip, &Snap, &Wring, &Crease, &Long, &Glide, &Shrug, &Break, &Jerk, &Wrap, &Seam, &Wrung, &Hard, &Level, &Slant, &Slip, &Miss, &Straight, &Bow, &Edge})
         W->Judge();
     if (!Failures)
         std::printf("The arm bends and stays strapped in %d reaches\n", Reaches);

@@ -133,20 +133,23 @@ struct Side
         return R;
     }
     Anatomy::Settled Settle(const FVector &Way, const FQuat &Wrist, const FQuat &Chest, double Burden, double Out, const FVector &Slide,
-                            double Holds, double Scale = 1., bool Finish = false) const
+                            double Holds, double Scale, double Loose, double Guide, bool Finish, double Relax) const
     {
         Rest R = Drawn();
         R.Hand = Of.Shoulder + (R.Hand - Of.Shoulder) * Scale;
         R.Elbow = Of.Shoulder + (R.Elbow - Of.Shoulder) * Scale;
         R.Wrist = R.Wrist * Scale;
+        R.Reserve -= 1.24 * FMath::Clamp(Relax, 0., 1.) * (1. - Holds);
         const Vec Target = FVector(Of.Shoulder) + Chest.UnrotateVector(Way);
         return Anatomy::Settle(R, Of.Shoulder + (Root - Of.Shoulder) * Scale, Of.Shoulder,
-                               {Target, Chest.Inverse() * Wrist, {0, 1, 0}, Out, Holds, 0., Burden, Chest.UnrotateVector(Slide), Of.Side > 0. ? Burden : 0.}, Finish);
+                               {Target, Chest.Inverse() * Wrist, {0, 1, 0}, Out, FMath::Clamp(Holds, 0., 1.),
+                                FMath::Clamp(Loose, 0., 1.), Burden, Chest.UnrotateVector(Slide), Guide}, Finish);
     }
     FVector Short(const FVector &Way, const FQuat &Wrist, const FQuat &Chest, double Burden, double Out, const FVector &Slide, double Full) const
     {
         const double Scale = Full / (Of.Upper() + Of.Lower());
-        const FVector Hand = FVector(Settle(Way, Wrist, Chest, Burden, Out, Slide, 1., Scale).Got.Arm.Hand) - Of.Shoulder;
+        const auto Now = Settle(Way, Wrist, Chest, Burden, Out, Slide, 1., Scale, 0., Of.Side > 0. ? Burden : 0., false, 0.);
+        const FVector Hand = FVector(Now.Got.Arm.Hand) - Of.Shoulder;
         return Way - Chest.RotateVector(Hand);
     }
     FVector Socket;
@@ -154,9 +157,9 @@ struct Side
     FQuat Held{};
     double RawRoll = 0., Tilt = 0.;
     template <class Rig> FVector Place(Rig, const FVector &Target, const FQuat &Wrist, const FQuat &Chest, double Burden, double Out, const FVector &Slide,
-                  double Holds, bool Finish = false)
+                  double Holds, double Loose, double Guide, bool Finish, double Relax)
     {
-        const auto Now = Settle(Target - Socket, Wrist, Chest, Burden, Out, Slide, Holds, 1., Finish);
+        const auto Now = Settle(Target - Socket, Wrist, Chest, Burden, Out, Slide, Holds, 1., Loose, Guide, Finish, Relax);
         const FVector Hand = Socket + Chest.RotateVector(FVector(Now.Got.Arm.Hand) - Of.Shoulder);
         const Anatomy::Turn Local = Now.Got.Eased * (Chest.Inverse() * Wrist);
         Strain = Anatomy::Strain(Now.Got.Arm, Local({0, 1, 0}), Local({0, 0, 1}), Of.Side);
@@ -250,7 +253,9 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
                  Grip = 0, TurnLead = 0, Glance = 0, Step = 0, ArmPhase = 0, Lag = 0, Carrying = 0, Unarmed = 0, Holster = 0,
                  Travel = 1;
     const struct { double Lean = 0; } Nobody, *Staged = &Nobody;
-    const bool Acting = false, AtRoster = false;
+    const bool Acting = false, AtRoster = false, LedHands = false, IsAspen = std::string(Limbs.Name) == "Aspen";
+    // An armed strike has no staged weight transfer or relaxed hand lift.
+    constexpr double Bear = 0., Relax = 0., Planted = 0., EaseUp = 0.;
     constexpr double RestPose = 0.;
     Rowan::GreatswordAim SingleBlow;
     auto &GreatAim = Sequence ? *Sequence : SingleBlow;
@@ -284,7 +289,8 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
     Now.Sword = SwordSide.Missed;
     if (TwoHands)
     {
-        const auto Rear = GuardSide.Place(HeroRig, Guide, SupportWrist, Chest, Support, GuardOut, GuardSlide, Support, Great);
+        const auto Rear = GuardSide.Place(HeroRig, Guide, SupportWrist, Chest, Support, GuardOut, GuardSlide,
+                                          Support, FollowArm, Support, Great, .9 * Relax);
         Now.Spacing = (Hand - Rear) | BladeRotation.GetUpVector();
         Now.LeadStrain = SwordSide.Strain;
         Now.Roll = Peak(GuardSide.RawRoll, SwordSide.RawRoll);

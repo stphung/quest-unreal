@@ -115,7 +115,7 @@ struct Handwear::Sculpt
             return *Old;
         Hold New;
         New.Bar = Hand::Held(F, Radius);
-        New.Of = Radius > 0. ? Hand::Close(F, Radius) : Hand::Relaxed();
+        New.Of = Radius > 0. ? Hand::Close(F, Radius) : Hand::Relaxed(Body == Figure::Aspen);
         return Known.Add(Key, New);
     }
 
@@ -197,6 +197,7 @@ struct Handwear::Sculpt
                     Knuckle = std::max(Knuckle, Bell(Hand::Length(P - S.Joint[D][K] - S.Up[D] * S.Radius[D][K]), 0., S.Radius[D][K] * (K ? .75 : .95)));
                 Tip = std::max(Tip, Bell(Hand::Length(P - S.Joint[D][3]), 0., S.Radius[D][3] * 1.5));
             }
+            Knuckle *= Hand::Mix(.40, 1., S.Of.Relief);
             const double Side = Smooth(-.2, .5, X.N.X); // The back of the hand has seen more sun.
             Finish Dye = Light;
             switch (Kind)
@@ -265,8 +266,9 @@ struct Handwear::Sculpt
                     const double Y = FMath::Lerp(From, To, T);
                     const Vec Mid = S.Joint[D][2] + S.Along[D] * (Root + .8 * R);
                     const double Flat = Hand::Length(F.Out(Mid, Way) - Mid);
-                    // It grows out of the skin and stays straight past the tip.
-                    const double Lift = R * (.075 - .13 * pow(1. - T, 5.) - .10 * T * T - (Rim ? .16 : 0.) - .03 * pow(U, 6.));
+                    // Aspen's short nails turn down slightly with the fingertip.
+                    const double Curve = Body == Figure::Aspen ? .12 * Smooth(.53, 1., T) : 0.;
+                    const double Lift = R * (.075 - .13 * pow(1. - T, 5.) - .10 * T * T - Curve - (Rim ? .16 : 0.) - .03 * pow(U, 6.));
                     const Vec P = S.Joint[D][2] + S.Along[D] * Y + Way * (Flat + Lift);
                     if (Under)
                         return {P - Way * (Rim ? 0. : .07 * R), -Way, Pale.Shade(.8), W};
@@ -574,7 +576,7 @@ void Handwear::Pose(double Radius, double Held, const Cinema::Fingers &Film, dou
     Stale = true;
     // Something that a film puts in an empty hand is as thin as a lever.
     const Sculpt::Hold Empty = Shape->Grip(0.), Bar = Shape->Grip(Held > 0. && Radius > 0. ? Radius : 2.4);
-    const Hand::Pose Base = Held <= 0. ? Hand::Relaxed() : Held >= 1. ? Bar.Of : Hand::Mix(Hand::Relaxed(), Bar.Of, Held);
+    const Hand::Pose Base = Held <= 0. ? Empty.Of : Held >= 1. ? Bar.Of : Hand::Mix(Empty.Of, Bar.Of, Held);
     const double Others = FMath::Max(0., Film.Open) + FMath::Max(0., Film.Spread) + FMath::Max(0., Film.Point) + FMath::Max(0., Film.Pinch) +
                           FMath::Max(0., Film.Cradle) + FMath::Max(0., Film.Fist) + FMath::Max(0., Film.Relax) + FMath::Max(0., Film.Reach);
     const double All = Others + FMath::Max(0., Film.Grip);
@@ -582,7 +584,7 @@ void Handwear::Pose(double Radius, double Held, const Cinema::Fingers &Film, dou
     Now = All <= 0. ? Base
                     : Hand::Blend(Base, {{Film.Open, Hand::Open()}, {Film.Spread, Hand::Spread()}, {Film.Point, Hand::Pointing()}, {Film.Pinch, Hand::Pinch()},
                                          {Film.Cradle, Hand::Cradle()}, {Film.Fist, Hand::Fist()}, {Film.Grip, Bar.Of},
-                                         {Film.Relax, Hand::Relaxed()}, {Film.Reach, Hand::Reaching()}});
+                                         {Film.Relax, Empty.Of}, {Film.Reach, Hand::Reaching()}});
     if (Uncurl > 0.)
     {
         // The thumb must straighten on its own side of the shaft. Moving

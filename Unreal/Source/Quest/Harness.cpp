@@ -231,15 +231,28 @@ void Cuff(Mesh &M, V Wrist, const Piece &Gloves, Finish Metal, Finish Edge)
 
 // An oval roller buckle over a skived, doubled strap. The free end
 // emerges under the frame and is tucked through a keeper above it.
-void Baldric(Mesh &M, Finish Leather)
+void Baldric(Mesh &M, Finish Leather, bool Fitted)
 {
-    auto Strap = [](double U, double T, double Lift) {
+    auto Strap = [Fitted](double U, double T, double Lift) {
         const double Z = 136.1 + 48.7 * T - 1.9 * U;
         const double X = 16.83 - 39.12 * T - 5.82 * U;
         const double Open = FMath::SmoothStep(135., 173., Z);
         const double Width = 24.3 + 10.61 * Open;
         const double Arc = sqrt(FMath::Max(.21, 1. - X * X / (Width * Width)));
-        const double Y = 2.24 + 5.21 * Open + (21.16 + 5.66 * Open) * Arc;
+        double Y = 2.24 + 5.21 * Open + (21.16 + 5.66 * Open) * Arc;
+        if (Fitted)
+        {
+            // Follow the fitted shirt up from the belt, then ease over the
+            // opposite shoulder. The lower edge turns over the side of the
+            // ribs. Both plies, the stitches and the buckle use this cut.
+            Y -= 4.6 * FMath::SmoothStep(139., 145., Z) + 6. * FMath::SmoothStep(144., 161., Z) -
+                 4.14 * FMath::SmoothStep(165., 179., Z) + 3.05 * FMath::SmoothStep(178., 186., Z);
+            // Ride over the fold above the belt, then return to the chest.
+            Y += (1.05 + .65 * U) * (1. - FMath::SmoothStep(141., 150., Z));
+            Y += .84 * FMath::SmoothStep(.1, .9, U) * FMath::SmoothStep(165., 174., Z) * (1. - FMath::SmoothStep(175., 181., Z));
+            const double Side = FMath::SmoothStep(-.14, .82, -U);
+            Y += 3.6 * Side * FMath::SmoothStep(149., 152., Z) * (1. - FMath::SmoothStep(156.5, 161.5, Z));
+        }
         return V(X, Y + Lift + .56 * (1. - U * U), Z);
     };
     auto Ply = [&](double Start, double End, double Lift, double Width) {

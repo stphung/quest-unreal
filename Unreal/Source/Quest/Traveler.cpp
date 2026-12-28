@@ -2169,7 +2169,35 @@ void Mantlet(Mesh &Shoulder, const Piece &Armor)
     }
 }
 
-void Tassets(Mesh &Legs, const Piece &Armor)
+// Aspen's travelling coat, in the same pattern coordinates as the other
+// outfits. Tailor carries it onto her waist and hips with the rest of the gear.
+V RidingTunic(double A, double T)
+{
+    const double X = cos(A), Y = sin(A);
+    // The long centre tab gives way to two short panels. A shallow notch
+    // separates the tails at the back. Let the sides clear the swinging leg.
+    const double FrontTab = FMath::SmoothStep(.74, .995, Y);
+    const double BackVent = FMath::SmoothStep(.94, 1., -Y);
+    // Ease the forward panel over the leading thigh in guard. On the
+    // sword side leave space for the thumb when the arm hangs at rest.
+    const double Ease = FMath::SmoothStep(.22, .56, Y) * (1. - FMath::SmoothStep(.70, .96, Y));
+    const double Lead = Ease * FMath::SmoothStep(.1, .55, X);
+    const double Sword = FMath::SmoothStep(.52, .93, -X);
+    const double Drop = 27. + 7. * Y * Y + 4. * FrontTab - 4. * BackVent + .8 * sin(3. * A)
+                        - 3. * Lead - 2. * Sword;
+    const double Down = Drop * T;
+    const double Hip = FMath::SmoothStep(2., 24., Down);
+    const double Fold = 1. + T * (.026 * sin(7. * A + .6 + .31 * T) + .013 * sin(13. * A - .39 * T));
+    // The sides round out above the leg. Bring them back in before
+    // the hands reach the lower edge of the coat.
+    const double Side = FMath::SmoothStep(5., 18., Down) * (1. - FMath::SmoothStep(18., 29., Down));
+    const double Width = 24. + 8. * Hip + 2.2 * Side - 2. * FMath::SmoothStep(26., 39., Down)
+                         + (4. * Lead - 2. * Sword) * T * T;
+    const double Depth = 25. + 10. * Hip + 4. * FMath::Max(0., Y) * T + 6. * Lead * T * T;
+    return V(X * Width * Fold, Y * Depth * Fold - 2. * Hip, 143. - Down - 2. * T);
+}
+
+void Tassets(Mesh &Legs, const Piece &Armor, bool Fitted)
 {
     const bool Chain = Armor.Is(TEXT("Chain Mail")), Scale = Armor.Is(TEXT("Scale Mail"));
     const bool Plate = Armor.Is(TEXT("Plate Mail")), Divine = Armor.Is(TEXT("Asprika"));
@@ -2178,8 +2206,10 @@ void Tassets(Mesh &Legs, const Piece &Armor)
     // stance, leaving the knees free through the longest forward step.
     constexpr int Panels = 36;
     const bool Bare = !Armor.Worn();
-    auto Skirt = [Bare](double I, double T) {
+    auto Skirt = [Bare, Fitted](double I, double T) {
         const double A = I * 2 * UE_DOUBLE_PI / Panels, X = cos(A), Y = sin(A);
+        if (Fitted)
+            return RidingTunic(A, T);
         // Paired riding vents clear the lifted thighs while retaining
         // the long side hems and the split at centre front.
         const double Vent = 1. - FMath::SmoothStep(.11, 2.4, FMath::Abs(FMath::Abs(I - 9.) - 5.5));
@@ -2209,7 +2239,7 @@ void Tassets(Mesh &Legs, const Piece &Armor)
         const V U = Skirt(I - .001, T) - Skirt(I + .001, T);
         const V W = Skirt(I, T + .001) - Skirt(I, T - .001);
         const V N = (U ^ W).GetSafeNormal();
-        const double Distance = FMath::Abs(I - 9.);
+        const double Distance = FMath::Abs(I - 9.) * (Fitted ? 1.22 + .45 * T : 1.);
         Finish Base = Distance < 2.58 ? Under.Shade(1.33) : Coat;
         if (Distance >= 2.58 && Distance < 2.97)
             Base = Coat.Shade(.54);
@@ -2225,19 +2255,19 @@ void Tassets(Mesh &Legs, const Piece &Armor)
     // Carry the contrast binding around the riding vents. This close
     // welt follows the lower edge without drawing a second skirt.
     Legs.Patch(145, 7, [&](int K, int J) {
-        const double I = Panels - K * .25, T = .868 + .012 * J;
+        const double I = Panels - K * .25, T = Fitted ? .917 + .006 * J : .868 + .012 * J;
         const V U = Skirt(I - .002, T) - Skirt(I + .002, T);
         const V W = Skirt(I, T + .002) - Skirt(I, T - .002);
         const V N = (U ^ W).GetSafeNormal(1.e-15);
         const double Lift = .29 + .37 * sin(UE_DOUBLE_PI * J / 6.);
-        const Finish Thread = Bare ? Wool : Ornate(Armor) ? Edge : Rawhide;
+        const Finish Thread = Fitted ? Rawhide : Bare ? Wool : Ornate(Armor) ? Edge : Rawhide;
         return Mesh::PatchSample{Skirt(I, T) + N * Lift, N,
                                  J == 0 || J == 6 ? Coat : Thread.Shade(.59 + .039 * J)};
     });
     // A smaller underflap connects the riding vents when the stride opens.
     // Keep its lower point high enough to leave the knee visible.
     auto Tab = [&](double U, double T) {
-        const double I = 9. - 1.83 * U;
+        const double I = 9. - (Fitted ? 1.55 - .37 * T : 1.83) * U;
         return Skirt(I, (.82 + .12 * (1. - U * U)) * T) +
                Forward * (1.14 + 1.14 * sin(T * UE_DOUBLE_PI) + .36 * sin(4.63 * U) - 4.5 * (1. - FMath::SmoothStep(.13, .39, T)));
     };
@@ -2333,7 +2363,7 @@ void Tassets(Mesh &Legs, const Piece &Armor)
     }
 }
 
-void Jerkin(Mesh &Chest, const Piece &Armor, const Piece &Ring)
+void Jerkin(Mesh &Chest, const Piece &Armor, const Piece &Ring, bool Fitted, bool Aspen)
 {
     const bool HideArmor = Armor.Is(TEXT("Leather Armor")), Divine = Armor.Is(TEXT("Asprika"));
     const Finish Plate = Divine ? Frost : HideArmor ? Leather : Armor.Is(TEXT("Scale Mail")) ? Teal : Steel;
@@ -2344,12 +2374,31 @@ void Jerkin(Mesh &Chest, const Piece &Armor, const Piece &Ring)
     else if (Armor.Worn())
         Harness::Jack(Chest, Armor, Plate, Edge);
     else
-        Harness::Baldric(Chest, Leather);
+    {
+        const int32 Strap = Chest.FirstVertex();
+        Harness::Baldric(Chest, Leather, Fitted);
+        if (Fitted && !Strong)
+            Chest.Reshape([](V P) {
+                P.Y -= 4. * (1. - FMath::SmoothStep(136., 144., P.Z));
+                return P;
+            }, Strap);
+    }
     // Round the belt into the skirt. A slight drop at the sword hip
     // follows the line of the baldric underneath the separate ring slot.
+    const int32 Band = Chest.FirstVertex();
     Chest.Loft({{{0, 0, 123.2}, 31.3, 29.9}, {{0, 0, 132.4}, 30.2, 28.7},
                 {{0, 0, 143.3}, 27.3, 26.3}}, Strong ? Midnight : Hide, 48);
     Harness::Belt(Chest, Strong, Strong ? Midnight : Leather, Strong ? Gilt : Bronze);
+    // Shorten the band and lining together about the buckle. Raise its
+    // pouch with it. Leave Megingjord on its own seat.
+    if (Fitted && !Strong)
+        Chest.Reshape([](V P) {
+            P.Z = 143.3 + .50 * (P.Z - 133.3);
+            P.X *= .86;
+            P.Y *= .96;
+            return P;
+        }, Band);
+    const int32 SideBag = Chest.FirstVertex();
     if (Strong)
     {
         // Quest equips Megingjord as a ring. Echo its giant's-knot
@@ -2365,7 +2414,7 @@ void Jerkin(Mesh &Chest, const Piece &Armor, const Piece &Ring)
     {
         // Pleated deerskin belt pouch. Flap, rolled lip and brass press
         // stud all follow the same rounded pattern as the bag underneath.
-        const V P(-33., -13.77, 124.42);
+        const V P(-33., -13.77, Fitted ? 134.42 : 124.42);
         Chest.Loft({{P + V(.1, .7, -11.63), 3.54, 5.71},
                     {P + V(-.6, .3, -9.42), 6.17, 10.42},
                     {P + V(.3, 0, -2.42), 7.59, 11.72},
@@ -2395,6 +2444,10 @@ void Jerkin(Mesh &Chest, const Piece &Armor, const Piece &Ring)
         const V Clasp = Flap(.02, .7) + Front * .31;
         ArmorStud(Chest, Clasp + Front * .32, 3.1, Hide, Bronze);
     }
+    // Hang the pouch behind Aspen's swinging elbow. Move the clasp,
+    // stitching and flap on the same arc as the leather.
+    if (Aspen)
+        Chest.Reshape([Strong](V P) { return P.RotateAngleAxis(Strong ? 33. : 40., V::UpVector); }, SideBag);
 }
 
 void Signet(Mesh &M, const Piece &Ring)
@@ -3095,8 +3148,9 @@ Traveler::Traveler(const Outfit &Gear, bool Filmed)
 {
     Leg(RearBoot, RearShin, -1, Gear.Boots);
     Leg(LeadBoot, LeadShin, 1, Gear.Boots);
-    Tassets(Legs, Gear.Armor);
-    Jerkin(Chest, Gear.Armor, Gear.Ring);
+    const bool Fitted = !Filmed && Gear.Body == Figure::Aspen && !Gear.Armor.Worn();
+    Tassets(Legs, Gear.Armor, Fitted);
+    Jerkin(Chest, Gear.Armor, Gear.Ring, Fitted, !Filmed && Gear.Body == Figure::Aspen);
     Mantlet(Shoulder, Gear.Armor);
     Arms(*this, Gear);
     if (!Gear.Helmet.Worn() && Gear.HoodDown)

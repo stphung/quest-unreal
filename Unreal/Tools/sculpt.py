@@ -122,11 +122,15 @@ def bind(name,bones,weights,finishes):
     body.parent=rig
     m=body.data
     # Supply the same finish channels as the procedural gear in Unreal.
+    if name == 'Aspen':
+        from company.physique.surface import SKIN_REPEAT, skin_height
     finish_data = m.attributes.get('finish_index')
     rows = []
     for v in m.vertices:
         x,y,z = v.co
         rough,metal,glow,spec,wear = finishes[finish_data.data[v.index].value]
+        if name == 'Aspen' and spec == -SKIN_REPEAT:
+            z = skin_height(z)
         rows.append(((rough,metal),(glow,spec),(y,x),(z,wear)))
     for idx,title in enumerate(['Finish','Light','LocalXY','LocalZ']):
         uv=m.uv_layers.new(name=title)

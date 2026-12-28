@@ -33,6 +33,8 @@ class ArmHarness
     struct Hands
     {
         FVector Right = FVector::ZeroVector, Left = FVector::ZeroVector;
+        double RightSlant = 0., LeftSlant = 0.;
+        bool CommonAxis = false; // Both forearm bones share the elbow-to-wrist axis in the sculpt.
     };
 
     // After new gear is on. The plate and the sleeve may be missing. Build has to
@@ -44,7 +46,8 @@ class ArmHarness
     // hand that is empty or only laid on something. Loose is one for an empty hand
     // that hangs in line with its forearm. Guide lets a second fist roll around the shaft.
     FVector Place(UPoseableMeshComponent *Rig, const FVector &Target, FQuat Wrist, const FQuat &Chest, double Burden,
-                  double ElbowOut, const FVector &ShoulderSlide, double Holds, double Loose = 0., double Guide = 0., bool FinishGrip = false);
+                  double ElbowOut, const FVector &ShoulderSlide, double Holds, double Loose = 0., double Guide = 0., bool FinishGrip = false,
+                  double Relax = 0.);
     // How far a fist would still be from its place, before anything is posed. Way
     // goes from the socket of the shoulder to that place, and Full is the length of
     // the arm. Zero is a hand that gets there.

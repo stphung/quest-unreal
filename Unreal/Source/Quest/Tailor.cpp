@@ -117,17 +117,19 @@ const Physique &Build(Figure Body)
                                 {21, 28, 13},   1.,            1.74,          false,        false,
                                 {-10, 35, 214}, {-6.15, -.06, .28}, 1.};
     static const Physique Aspen{TEXT("Aspen"),  {0, 3.2, 160}, {0, 8.6, 197.5}, {0, -3.5, 189}, {-13.6, -1.6, 181.5},
-                                {13.9, 6.6, 179.5}, .861,      {-12, -12, 62}, {12, 32, 62}, {-14, -30, 13},
-                                {14, 25, 13},   .62,           3.3,           true,         true,
+                                {13.9, 6.6, 179.5}, .861,      {-12, -12, 66}, {12, 32, 66}, {-14, -30, 13},
+                                {14, 25, 13},   .575,          3.3,           true,         true,
                                 {-8.4, 28.7, 206.7}, {-5.55, -2.5, 0}, .66};
     return Body == Figure::Aspen ? Aspen : Rowan;
 }
 
-// A fifth larger than life beside each body, with the proportions of a
-// real hand, so that fingers still read across the road.
+// Keep the fingers legible across the road. The grip-to-wrist offsets
+// in the sculpt come from these hands closing on the two guard radii.
 const Hand::Build &Palm(Figure Body)
 {
-    static const Hand::Build Rowan{30., 1., 1., 1., .375, 1., 14.}, Aspen{24.4, .93, .92, 2.2, .375, .87, 14.};
+    // Aspen's shorter palm still meets the same forearm. Seat a handle
+    // nearer the knuckles so the little finger can wrap the pail bar.
+    static const Hand::Build Rowan{30., 1., 1., 1., .375, 1., 14., 1.}, Aspen{20.8, .93, .92, 1.28, .415, .97, 14., .08};
     return Body == Figure::Aspen ? Aspen : Rowan;
 }
 
@@ -135,7 +137,7 @@ const Hand::Build &Palm(Figure Body)
 const Complexion &Tone(Figure Body)
 {
     static const Complexion Rowan{{0xcd865a, .62}, {0x96452f, .66}, {0xcf8b70, .36}, {0xe6bfa2, .36}},
-        Aspen{{0xf4b997, .58}, {0xd98a72, .62}, {0xf3b3a0, .34}, {0xfbe3d6, .34}};
+        Aspen{{0xf4b997, .58}, {0xd98a72, .62}, {0xe59e8e, .49}, {0xf1bbab, .47}};
     return Body == Figure::Aspen ? Aspen : Rowan;
 }
 
@@ -188,8 +190,85 @@ void Traveler::Fit(const Outfit &Gear, bool Filmed)
         const V Q = Torso.Fit(P);
         return Blade(Bust(Q, Q.Y - 2.2));
     };
-    Chest.Reshape(Trunk);
-    Legs.Reshape(Trunk);
+    // Follow the shirt from the small of the back into the seat. Stop
+    // at the side seam so the sword can hang against the outside plate.
+    const bool Armored = Gear.Armor.Worn();
+    const bool Travel = !Armored && !Gear.Ring.Is(TEXT("Megingjord"));
+    auto Back = [](V P) {
+        const double Rear = FMath::SmoothStep(0., 12., -P.Y) * (1. - FMath::SmoothStep(16., 24., FMath::Abs(P.X)));
+        return Rear * FMath::SmoothStep(95., 123., P.Z) * (1. - FMath::SmoothStep(139., 165., P.Z));
+    };
+    const bool Rigid = Gear.Armor.Is(TEXT("Plate Mail")) || Gear.Armor.Is(TEXT("Asprika"));
+    Chest.Reshape([&](V P) {
+        V Q = Trunk(P);
+        Q.Y -= (Armored ? 4.1 : 5.6) * Back(Q);
+        if (Rigid)
+        {
+            // Keep the rolled rim outside the cloth as the steel follows
+            // the lower ribs. Compress all the front layers together.
+            const double Rise = FMath::SmoothStep(139., 151., Q.Z) * (1. - FMath::SmoothStep(168., 183., Q.Z));
+            Q.Y -= .22 * FMath::Max(0., Q.Y - 10.) * Rise;
+        }
+        else if (!Armored)
+        {
+            // Strap, stitching and buckle follow one arc over the cloth.
+            const double Arch = FMath::SmoothStep(155., 164., Q.Z) * (1. - FMath::SmoothStep(173., 186., Q.Z));
+            Q.Y += 5.24 * Arch * FMath::SmoothStep(8., 15., Q.Y) * (1. - .22 * FMath::SmoothStep(-7., 1., Q.X));
+            if (Travel)
+            {
+                // Overlap the shorter riding coat as the chest turns.
+                // Keep the pouch clear of the swinging hand.
+                const double Band = FMath::SmoothStep(126., 138., Q.Z) * (1. - FMath::SmoothStep(142., 151., Q.Z))
+                                    * (1. - FMath::SmoothStep(20., 28., Q.Size2D()));
+                Q.X *= 1. + .08 * Band;
+                Q.Y *= 1. + .08 * Band;
+                Q.Z -= 2.4 * Band;
+            }
+        }
+        return Q;
+    });
+    // Turn the wide hip plates in toward the narrower stance. Compress
+    // only their outside and leave the centre vent and buckle alone.
+    Legs.Reshape([&](V P) {
+        V Q = Trunk(P);
+        if (Armored)
+        {
+            const double Side = FMath::Abs(Q.X) - 21.;
+            const double Inset = .62 * (Side > 2. ? Side : FMath::Square(FMath::Max(0., Side + 2.)) / 8.);
+            Q.X += Q.X < 0. ? Inset : -Inset;
+        }
+        Q.Y -= (Armored ? 7.8 : 7.) * Back(Q);
+        if (Armored)
+        {
+            // Ease the left panel over the leading thigh. Turn in the
+            // front edge under the fingertips as the hand swings past.
+            const double Hip = FMath::SmoothStep(13., 22., Q.X) * (1. - FMath::SmoothStep(108., 130., Q.Z));
+            const double Forward = Q.Y - 2. * (1. - FMath::SmoothStep(95., 111., Q.Z));
+            Q.X += 2.4 * Hip * (1. - FMath::SmoothStep(5., 13., Forward));
+
+            // The lower split clears the advancing thigh by turning back
+            // under the fingers. Move its piping and lining together.
+            const double Hem = FMath::SmoothStep(13., 22., Q.X) * (1. - FMath::SmoothStep(91., 111., Q.Z));
+            Q.X += 3. * Hem * FMath::SmoothStep(-5., 6., Q.Y);
+            Q.Y -= 2.5 * Hem * FMath::SmoothStep(1., 10., Q.Y);
+
+            // Tilt the sword-side tasset from the belt. Leave its high
+            // rear corner close to the body for the sheathed blade.
+            const double Corner = FMath::SmoothStep(98., 107., Q.Z) * (1. - FMath::SmoothStep(-12., -5., Q.Y));
+            const double Swing = .19 * (120. - Q.Z) * (1. - FMath::SmoothStep(105., 120., Q.Z));
+            Q.X -= Swing * FMath::SmoothStep(12., 21., -Q.X) * (1. - .8 * Corner);
+        }
+        else if (Travel)
+        {
+            // Ease the back seams only. A wider skirt at the sides would
+            // swing into the sword and the hanging hand.
+            const double Panel = FMath::SmoothStep(125., 135., Q.Z) * (1. - FMath::SmoothStep(138., 144., Q.Z))
+                                 * FMath::SmoothStep(2., 8., FMath::Abs(Q.X)) * FMath::SmoothStep(5., 10., -Q.Y);
+            Q.X *= 1. + .16 * Panel;
+            Q.Y *= 1. + .16 * Panel;
+        }
+        return Q;
+    });
     Headgear.Reshape([&](V P) { return Skull.Fit(P); });
     // Sleeves and plates are local to their joints. Slim the limb and keep
     // its proportion of the shorter reach.
@@ -220,14 +299,24 @@ void Traveler::Fit(const Outfit &Gear, bool Filmed)
     {
         const V Ankle = Build(Figure::Rowan).Ankle(S > 0), Knee = Build(Figure::Rowan).Knee(S > 0);
         const V Heel = Build(Body).Ankle(S > 0), Bend = Build(Body).Knee(S > 0);
-        const auto Last = [](double Along) { return FMath::Lerp(.57, .46, FMath::SmoothStep(4., 34., Along)); };
+        const bool Shod = Gear.Boots.Worn();
+        const auto Last = [Shod](double Along) {
+            return FMath::Lerp(Shod ? .57 : .48, Shod ? .46 : .37, FMath::SmoothStep(4., 34., Along));
+        };
         (S > 0 ? LeadBoot : RearBoot).Reshape([=](V P) {
-            return V(Heel.X + (P.X - Ankle.X) * Last(P.Y - Ankle.Y), Heel.Y + (P.Y - Ankle.Y) * .62, P.Z * (P.Z > 0 ? .76 : 1.));
+            return V(Heel.X + (P.X - Ankle.X) * Last(P.Y - Ankle.Y), Heel.Y + (P.Y - Ankle.Y) * Build(Body).Foot,
+                     P.Z * (P.Z > 0 ? .76 : 1.));
         });
         (S > 0 ? LeadShin : RearShin).Reshape([=](V P) {
-            const double T = (P.Z - 13) / 49, Slim = FMath::Lerp(.53, .57, FMath::SmoothStep(16., 42., P.Z));
+            const double T = (P.Z - Ankle.Z) / (Knee.Z - Ankle.Z);
             const V From = FMath::Lerp(Ankle, Knee, T), To = FMath::Lerp(Heel, Bend, T);
-            return V(To.X + (P.X - From.X) * Slim, To.Y + (P.Y - From.Y) * Slim, P.Z);
+            // Keep the boot narrow across the ankle but give the high back
+            // of the rolled cuff room to clear the calf during toe-off.
+            const double Slim = Shod ? FMath::Lerp(.53, .57, FMath::SmoothStep(16., 42., P.Z)) : .47;
+            const double Back = FMath::SmoothStep(0., 12., From.Y - P.Y);
+            const double Cuff = Back * FMath::SmoothStep(.24, .56, T);
+            const double Depth = (Shod ? Slim : .48 + .08 * Back) + (Shod ? .06 : .08) * Cuff;
+            return V(To.X + (P.X - From.X) * Slim, To.Y + (P.Y - From.Y) * Depth, To.Z);
         });
     }
 }
