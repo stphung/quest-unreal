@@ -770,7 +770,8 @@ receiveQuestStatus({
       "extra": [
         "HD-Beetle",
         "Inspect the opening HUD"
-      ]
+      ],
+      "issue": 49
     },
     {
       "id": "act",
@@ -1092,6 +1093,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-28T12:06:33-08:00",
+      "Keep presentation time advancing across multi-day sessions (#49)",
+      "The old clock stalled after 24,986,956 frames and a Mac Unreal replay at day 14 never finished the boss retreat. With double precision the compiled clock matched every supplied frame delta for six simulated days at 60 and 240 fps. Day-14 Unreal replays passed boss losses and victory, dungeon retreat and clear, fishing return and connected rooms. Quest timing and saves are unchanged. Continuous multi-day play and native Windows remain unverified.",
+      "combat",
+      "field-hd"
+    ],
     [
       "2026-12-28T11:44:24-08:00",
       "Turn away from surviving bosses and reserve victory for kills",
@@ -2136,7 +2144,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T11:44:24-08:00",
+  "updated": "2026-12-28T12:06:33-08:00",
   "videos": [
     [
       "Quest-Departure-07",

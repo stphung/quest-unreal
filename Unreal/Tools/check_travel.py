@@ -108,6 +108,8 @@ def run(name, port, figure, read_book=False):
            "-NoSplash", "-NoSound", "-NoP4", "-QuestReview", "-QuestMotion",
            f"-QuestTake={take}", "-QuestRouteAudit", "-stdout", "-FullStdOutLogOutput",
            "-ExecCmds=t.MaxFPS 0", f"-ModelContextProtocolPort={port}"]
+    if name == "BossEnrage":
+        cmd.append("-QuestLateReview")
     if read_book:
         cmd.append("-QuestReadBook")
     with log.open("w") as stream:
@@ -310,6 +312,8 @@ def check(name, log, verbose=False):
     take = json.loads((TAKES / f"{name}.json").read_text())
     tick = next(iter(take.values()))["tickMs"]
     lines = log.read_text(errors="replace").splitlines()
+    if name == "BossEnrage":
+        assert any("Quest review clock 1209600" in line for line in lines), "missing late-session replay"
     samples = [Sample.read(line) for line in lines if TAG in line]
     assert len(samples) == math.ceil(len(take) * tick * .03), (name, len(samples), len(take), log)
     assert all(s.frame == i for i, s in enumerate(samples)), f"{name} skipped frames"

@@ -646,7 +646,7 @@ void AMeadowHUD::DrawInterface()
     const bool Here = Arrived || WalkPath.Room;
     if (Here)
         PlaceCard = Run.Frame;
-    const float CardAlpha = Visibility * (Here ? 1.f : 1 - FMath::SmoothStep(0.f, .32f, Clock - TravelStart));
+    const float CardAlpha = Visibility * (Here ? 1.f : 1 - FMath::SmoothStep(0., .32, Clock - TravelStart));
     if (PlaceCard && CardAlpha > .002f)
     {
         TGuardValue<Trials::View> DisplayPlace(Run.Frame, PlaceCard);

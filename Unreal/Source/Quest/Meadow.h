@@ -235,7 +235,8 @@ class AMeadowHUD : public AHUD
     int32 ReviewFrame = 0;
     UPROPERTY() TObjectPtr<AActor> Stage;
     UPROPERTY() TObjectPtr<class ACameraActor> RoadCamera;
-    float FocusGoal = 0, FocusFrom = 0, FocusAmount = 0, FocusAt = 0;
+    float FocusGoal = 0, FocusFrom = 0, FocusAmount = 0;
+    double FocusAt = 0;
     UPROPERTY() TObjectPtr<ACameraActor> FlightCamera;
     UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FlightParts;
     bool InFlight = false;
@@ -253,14 +254,14 @@ class AMeadowHUD : public AHUD
     TArray<TArray<Hearth::Vent>> HomeVents;
     UPROPERTY() TObjectPtr<UPointLightComponent> HomeLight;
     TArray<int> HomeTiers;
-    TArray<float> HomeTimes;
+    TArray<double> HomeTimes;
     bool AtHome = false;
     void HavenScene();
     UPROPERTY() TObjectPtr<ACameraActor> ForgeCamera;
     UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> ForgeParts;
     UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> ForgeLights;
     int ForgeBeat = -1;
-    float ForgeTime = 0;
+    double ForgeTime = 0;
     FString ForgePhase;
     bool AtForge = false;
     void ForgeScene();
@@ -357,14 +358,16 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Coffer;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> CofferLid;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> CofferGlints;
-    float CofferAt = -10, InspectCoffer = 0;
+    double CofferAt = -10;
+    float InspectCoffer = 0;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> DoorLeft;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> DoorRight;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Skull;
     double DungeonsOnEntry = 0;
     UPROPERTY() TObjectPtr<UPointLightComponent> RoomLamp;
     int32 RoomStyle = INDEX_NONE;
-    float RoomChanged = -10, GateHeight = 0, PreviousHeight = 0;
+    double RoomChanged = -10;
+    float GateHeight = 0, PreviousHeight = 0;
     void DressChamber(FIntPoint Here, bool Entering, bool Animate);
     void ChamberPose(bool Inside, float Door);
     bool IsGateChained() const;
@@ -383,7 +386,8 @@ class AMeadowHUD : public AHUD
     void AisleView(bool Active);
     float WorldFade = 0;
     void WalkRig();
-    float TravelStart = -10, TravelDuration = 1, Travel = 1, RoomStart = -10;
+    double TravelStart = -10, RoomStart = -10;
+    float TravelDuration = 1, Travel = 1;
     int Visit = 0;
     FString Destination, Departed, RegionLabel, DepartedLabel;
     void TravelPose();
@@ -425,7 +429,8 @@ class AMeadowHUD : public AHUD
     Rowan::Watch Attention;
     FString Sequence;
     FString PolePhase;
-    float PoleStart = -1, PhaseDuration = 1;
+    double PoleStart = -1;
+    float PhaseDuration = 1;
     // A quick bite can arrive while the player's hands are still full.
     // Hold only the picture of that reel until the pole is in hand.
     TArray<QuestCombat::Reel> Reels;
@@ -467,7 +472,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Ashes;
     FTransform FallBase;
     FVector FallShade;
-    float FallTime = -10;
+    double FallTime = -10;
     int32 LastEncounter = 0;
     bool Dispersing = false, Retreat = false;
     bool FacingBoss = false, LeftBoss = false;
@@ -527,7 +532,10 @@ class AMeadowHUD : public AHUD
     Trials::Memory Challenge;
     Expedition::Scroll FeedMotion;
     bool Ready = false, Sheet = false, HiddenUI = false, Reviewing = false;
-    float Clock = 0, HitTime = 100, HurtTime = 100, NoticeTime = 100;
+    // A session can last days. Keep absolute presentation times in double
+    // until subtraction, even when the frame delta and short effects are floats.
+    double Clock = 0;
+    float HitTime = 100, HurtTime = 100, NoticeTime = 100;
     float SpawnTime = 0;
     double Strike = 0, Hurt = 0;
     int32 SheetPage = 0;
