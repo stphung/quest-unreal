@@ -39,7 +39,7 @@ impl Session {
             ("jump", "zone") => {
                 let mark = jump::mark(self.debug.picks.zone as u32);
                 self.close_screens();
-                self.arrive(mark);
+                self.arrive(mark, &mut rand::rng());
                 self.stop_skip();
                 return self.arrived();
             }
@@ -48,13 +48,13 @@ impl Session {
                 let chapter = chapter.ok_or("There is no such chapter")?;
                 self.close_screens();
                 self.stop_skip();
-                self.chapter(chapter)?;
+                self.chapter(chapter);
                 return Ok(chapter.note.into());
             }
             ("match", _) => {
                 let mark = jump::mark(self.state.current_zone_id());
                 self.grow(mark.level, mark.prestige, mark.ascension);
-                jump::dress(&mut self.state, &mark);
+                jump::dress(&mut self.state, &mark, &mut rand::rng());
             }
             ("levelup", _) => {
                 let goal = quest::core::xp_for_next_level(self.state.character_level);
