@@ -25,6 +25,7 @@
 #include "DesktopPlatformModule.h"
 #include "GameFramework/PlayerInput.h"
 #include "IDesktopPlatform.h"
+#include "QuestShore.h"
 #endif
 
 namespace
@@ -2286,6 +2287,21 @@ void AMeadowHUD::Tick(float Dt)
                        Presses, int(HiddenUI), Viewport->ViewModeIndex, int(Lit));
             if (Presses < 4)
                 Viewport->TryKey(EKeys::F2, 0, true);
+        }
+        if (Smoke && ReviewFrame == 49)
+        {
+            // With the HUD hidden, the near edge must clear both bottom corners.
+            using Grid = Meadow::Country::FishingGrid;
+            int32 Width, Height;
+            PlayerOwner->GetViewportSize(Width, Height);
+            for (int J : {0, Grid::Rows / 2, Grid::Rows - 1})
+            {
+                FVector2D Pixel = FVector2D::ZeroVector;
+                if (!PlayerOwner->ProjectWorldLocationToScreen(Grid::Point(0, J), Pixel) ||
+                    Pixel.Y < Height || (J == 0 && Pixel.X > 0) || (J == Grid::Rows - 1 && Pixel.X < Width))
+                    UE_LOG(LogTemp, Error, TEXT("Quest water edge at %.1f, %.1f leaves a gap in %d x %d"),
+                           Pixel.X, Pixel.Y, Width, Height);
+            }
         }
         if (Smoke && ReviewFrame == 52)
         {
