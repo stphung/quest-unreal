@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Compare the rendered roster and destination with the live session across hero switches."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import host
+from playtest import Game, ROOT, written
+
+
+def check(game):
+    pictures = ROOT / "Saved/Screenshots" / host.EDITOR_FOLDER
+    pictures.mkdir(parents=True, exist_ok=True)
+    errors = []
+
+    def picture(label, *expected):
+        path = game.home / f"{label}.txt"
+        game.send(["wait 0.7", f"scene {path}", f"shot {pictures / f'Roster-{label}.png'}"])
+        actual = written(path).decode().splitlines()
+        if actual[:len(expected)] != list(expected):
+            errors.append(f"{label} expected {expected}, saw {actual}")
+
+    def roster():
+        lobby = game.frame()["panel"]["lobby"]
+        assert lobby["page"] == "heroes", lobby
+        return lobby
+
+    def select(name):
+        # Saves can reorder the two rows even though the cursor stays put.
+        lobby = roster()
+        row = [h["name"] for h in lobby["heroes"]].index(name)
+        if row != lobby["cursor"]:
+            game.send(["key Up" if row < lobby["cursor"] else "key Down"])
+        assert roster()["cursor"] == row
+
+    def change():
+        game.send(["press Menu:Open", "press Menu:Row:3"])
+        roster()
+
+    def play(name):
+        select(name)
+        game.send(["key Enter"])
+        frame = game.frame()
+        assert frame["hero"] == name and not frame["panel"], frame["panel"]
+
+    def dungeon(size, title, mesh):
+        assert not game.frame()["panel"]
+        game.send([f"send Debug:Do:dungeon:{size}", "wait 2"])
+        assert game.frame()["dungeon"]["name"] == title
+        picture(title.split()[0], "1 1 2", mesh, "clear", title)
+
+    game.send(["type Nia", "key Right", "key Enter"])
+    play("Nia")
+    # Let the ordinary clock bring an opponent, then hold both saves steady.
+    game.send(["wait 1"])
+    assert not game.frame()["panel"] and game.frame()["enemy"]
+    game.send(["send Debug:Do:speed:0"])
+    assert game.frame()["debug"]["speed"] == "Paused"
+    picture("Field", "1 1 0", "Aspen", "enemy")
+    change()
+    picture("AfterFight", "1 1 0", "Aspen", "clear")
+    play("Nia")
+    dungeon(0, "Small Dungeon", "Aspen")
+    change()
+    game.send(["key N", "type Orin", "key Enter"])
+    select("Orin")
+    preview = ("1 1 0", "Rowan", "clear")
+    picture("Selected", *preview)
+    for key, name in (("key W", "Wiki"), ("send Text:!", "Report")):
+        game.send([key])
+        assert game.frame()["panel"]["decision"]["mode"] == "BrowserLink"
+        picture(name, *preview)
+        game.send(["key Escape"])
+        lobby = roster()
+        assert lobby["heroes"][lobby["cursor"]]["name"] == "Orin"
+        picture("After" + name, *preview)
+
+    game.send(["key A"])
+    assert game.frame()["panel"]["achievements"]["lobby"]
+    picture("Achievements", *preview)
+    game.send(["key Escape"])
+    play("Orin")
+    dungeon(4, "Legendary Dungeon", "Rowan")
+    # Both saves are in the same subzone. Only the dungeon sizes differ.
+    for hero, mesh, title in (("Nia", "Aspen", "Small Dungeon"), ("Orin", "Rowan", "Legendary Dungeon")):
+        change()
+        play(hero)
+        assert game.frame()["dungeon"]["name"] == title
+        picture(hero, "1 1 2", mesh, "clear", title)
+    game.send(["key W"])
+    assert game.frame()["panel"]["decision"]["mode"] == "BrowserLink"
+    picture("FieldWiki", "1 1 2", "Rowan", "clear", "Legendary Dungeon")
+    game.send(["key Escape"])
+    # Leaving the pier through the menu must also skip the journey home.
+    assert not game.frame()["panel"]
+    game.send(["send Debug:Do:fish", "wait 5"])
+    assert game.frame()["fish"]
+    picture("Fishing", "1 1 1", "Rowan", "clear")
+    change()
+    select("Nia")
+    picture("AfterFishing", "1 1 0", "Aspen", "clear")
+    assert not errors, "\n".join(errors)
+
+
+deck = ROOT / "Saved/Playtests"
+deck.mkdir(parents=True, exist_ok=True)
+with TemporaryDirectory(prefix="Roster-", dir=deck) as account:
+    game = Game(Path(account).name)
+    try:
+        game.start(False, [])
+        check(game)
+    finally:
+        game.stop()
+print("Roster, overlays and both dungeon titles passed")

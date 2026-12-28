@@ -442,11 +442,12 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> CatchPart;
     int64 ShoreFrame = -1;
     double LastStep = 0, LastRealtime = 0;
-    void SetLocation(bool Fishing, bool Dungeon);
+    void SetLocation(bool Roster, const Trials::View &Fish, const Trials::View &Maze);
     TOptional<Meadow::Outfit> Appearance;
     // The meshes of both heroes stay loaded, so a preview changes at once.
     UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> HeroMeshes;
     const Meadow::Physique &Hero() const;
+    Trials::View RosterPreview;
     void Dress();
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Headgear;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Body;
@@ -506,6 +507,7 @@ class AMeadowHUD : public AHUD
     bool PauseBoard(TArray<FString> &Pending);
     void DrawMenu();
 #if QUEST_DEBUG_MENU
+    friend class FQuestDebug;
     FQuestDebug Tester;
     void DrawDebug();
     void LookClose();

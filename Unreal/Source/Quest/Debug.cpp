@@ -236,10 +236,10 @@ void FQuestDebug::DrawStatus(Board &B, const FJsonObject &Tools, bool Paged)
 
 // Tools/playtest.py writes numbered lists of orders into a folder. The answer
 // to each list says that all of it was done.
-void FQuestDebug::Follow(UQuestViewport &Keys, const View &Frame)
+void FQuestDebug::Follow(UQuestViewport &Keys, const AMeadowHUD &HUD)
 {
     static const bool Driven = FParse::Value(FCommandLine::Get(), TEXT("QuestDrive="), Folder);
-    if (!Driven || !In(Frame) || FPlatformTime::Seconds() < Until)
+    if (!Driven || !In(HUD.Run.Frame) || FPlatformTime::Seconds() < Until)
         return;
     FString Fault;
     if (!Busy)
@@ -256,7 +256,7 @@ void FQuestDebug::Follow(UQuestViewport &Keys, const View &Frame)
     // One order to a frame, so that each acts on what the last one showed.
     if (Orders.Num())
     {
-        Fault = Obey(Orders[0], Keys, Frame);
+        Fault = Obey(Orders[0], Keys, HUD);
         if (!Fault.IsEmpty())
             Fault = Orders[0] + TEXT(": ") + Fault;
         Orders.RemoveAt(0);
@@ -272,7 +272,7 @@ void FQuestDebug::Follow(UQuestViewport &Keys, const View &Frame)
     }
 }
 
-FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View &Frame)
+FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMeadowHUD &HUD)
 {
     FString Verb, Rest;
     if (!Order.Split(TEXT(" "), &Verb, &Rest))
@@ -387,8 +387,19 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
     else if (Verb == TEXT("frame"))
     {
         FString Text;
-        FJsonSerializer::Serialize(Frame.ToSharedRef(), TJsonWriterFactory<>::Create(&Text));
+        FJsonSerializer::Serialize(HUD.Run.Frame.ToSharedRef(), TJsonWriterFactory<>::Create(&Text));
         FFileHelper::SaveStringToFile(Text, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    }
+    else if (Verb == TEXT("scene"))
+    {
+        // The previous picture can differ from the live Quest frame during a transition.
+        const auto Here = HUD.OnLocation ? HUD.LastScene : HUD.FromScene;
+        TArray<FString> Lines = {
+            FString::Printf(TEXT("%d %d %d"), Here.X, Here.Y, Here.Z),
+            GetNameSafe(HUD.HeroRig->GetSkinnedAsset()),
+            HUD.BeastRig->IsVisible() || HUD.FallenRig->IsVisible() ? TEXT("enemy") : TEXT("clear"),
+            HUD.OnLocation ? HUD.Destination : HUD.Departed};
+        FFileHelper::SaveStringArrayToFile(Lines, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
     else if (Verb == TEXT("targets"))
     {

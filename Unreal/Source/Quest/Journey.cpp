@@ -34,21 +34,20 @@ bool Revisited(const Trials::View &Maze, FIntPoint Here)
 }
 } // namespace
 
-void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
+void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials::View &Maze)
 {
-    const FIntVector Scene(Run.Number(TEXT("zoneId")), Run.Number(TEXT("subId")),
-                           Fishing   ? 1
-                           : Dungeon ? 2
-                                     : 0);
-    const auto Maze = Run.Object(TEXT("dungeon"));
+    const bool Fishing = Fish.IsValid(), Dungeon = Maze.IsValid();
+    // Return to the opening meadow, even if Quest still holds a dungeon or pond.
+    const FIntVector Scene = Roster ? FIntVector(1, 1, 0)
+                                    : FIntVector(Run.Number(TEXT("zoneId")), Run.Number(TEXT("subId")),
+                                                 Fishing ? 1 : Dungeon ? 2 : 0);
     const FIntPoint Room = Expedition::Position(Maze);
-    const FString FishingSpot = Fishing ? Run.Object(TEXT("fish"))->GetStringField(TEXT("spot")) : FString();
-    const bool Different = Scene != LastScene || (Fishing && FishingSpot != Destination);
-    const bool NextRoom = !Different && Dungeon && Room != LastRoom;
-    const auto Page = Run.Object(TEXT("panel"));
-    const bool Roster = Page && (Page->HasField(TEXT("lobby")) || Page->HasField(TEXT("accounts")));
+    const FString FishingSpot = Fishing ? Fish->GetStringField(TEXT("spot")) : FString();
     const bool Live = (!Reviewing || AnimatedReview) && !Studying && LastScene.X > 0 && !Roster && !AtRoster;
     const bool Switching = AtRoster != Roster;
+    const bool Different = Switching || Scene != LastScene || (Fishing && FishingSpot != Destination) ||
+                           (Dungeon && Maze->GetStringField(TEXT("name")) != Destination);
+    const bool NextRoom = !Different && Dungeon && Room != LastRoom;
     AtRoster = Roster;
     if (Switching)
         PlaceCard.Reset();
@@ -67,7 +66,7 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
         TravelPose();
         return;
     }
-    if (Different || NextRoom || Switching)
+    if (Different || NextRoom)
     {
         // Choose a route once. Its variations never consult the gameplay RNG.
         FRandomStream Pace(++Visit * 157 + Scene.X * 991 + Scene.Y * 337 + LastScene.X * 7 + LastScene.Z);
@@ -94,7 +93,12 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
         }
         LastScene = Scene;
         LastRoom = Room;
-        if (Different)
+        if (Roster)
+        {
+            RegionLabel.Reset();
+            Destination.Reset();
+        }
+        else if (Different)
         {
             RegionLabel =
                 FString::Printf(TEXT("ZONE  %02d     /     %s     /     %d OF %d"), Scene.X,
@@ -104,7 +108,6 @@ void AMeadowHUD::SetLocation(bool Fishing, bool Dungeon)
                                     : Run.Text(TEXT("place"));
             if (Fishing)
             {
-                const auto Fish = Run.Object(TEXT("fish"));
                 if (!Fish->TryGetBoolField(TEXT("swift"), SwiftAngler))
                     SwiftAngler = Appearance && Appearance->Boots.Is(TEXT("Sleipnir"));
             }

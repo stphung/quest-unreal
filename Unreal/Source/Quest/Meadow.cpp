@@ -426,22 +426,21 @@ void AMeadowHUD::Dress()
     // Changing rows never loads a session or consumes offline progress.
     const Trials::List Empty;
     const Trials::List *Loadout = &Run.Frame->GetArrayField(TEXT("equipment"));
-    const Trials::View *Roster = nullptr;
-    const auto Overlay = Run.Object(TEXT("panel"));
+    const auto &Roster = RosterPreview;
     FString Figure;
     Run.Frame->TryGetStringField(TEXT("figure"), Figure);
-    if (Overlay && Overlay->TryGetObjectField(TEXT("lobby"), Roster))
+    if (Roster)
     {
-        const auto &Heroes = (*Roster)->GetArrayField(TEXT("heroes"));
-        const int Cursor = (*Roster)->GetIntegerField(TEXT("cursor"));
+        const auto &Heroes = Roster->GetArrayField(TEXT("heroes"));
+        const int Cursor = Roster->GetIntegerField(TEXT("cursor"));
         const Trials::List *Preview = nullptr;
-        const bool Creating = (*Roster)->GetStringField(TEXT("page")) == TEXT("create");
+        const bool Creating = Roster->GetStringField(TEXT("page")) == TEXT("create");
         const bool Chosen = !Creating && Heroes.IsValidIndex(Cursor) &&
                             Heroes[Cursor]->AsObject()->TryGetArrayField(TEXT("equipment"), Preview);
         Loadout = Chosen ? Preview : &Empty;
         // The name page shows the figure as it is being chosen.
         if (Creating)
-            (*Roster)->TryGetStringField(TEXT("figure"), Figure);
+            Roster->TryGetStringField(TEXT("figure"), Figure);
         else if (Chosen)
             Heroes[Cursor]->AsObject()->TryGetStringField(TEXT("figure"), Figure);
     }
@@ -685,7 +684,16 @@ void AMeadowHUD::Pose()
     const auto Page = Run.Object(TEXT("panel"));
     const Trials::View *Story = nullptr;
     const bool Dialogue = Page && Page->TryGetObjectField(TEXT("decision"),Story) && !Film;
-    const bool Select = Page && Page->HasField(TEXT("lobby"));
+    // A roster link replaces the panel, but the world behind it still belongs
+    // to the selected row. The top-level hero is the last one who played.
+    const Trials::View *Lobby = nullptr, *Book = nullptr;
+    if (Page && Page->TryGetObjectField(TEXT("lobby"), Lobby))
+        RosterPreview = *Lobby;
+    else if (!(Dialogue && (*Story)->GetStringField(TEXT("mode")) == TEXT("BrowserLink")) &&
+             !(Page && Page->TryGetObjectField(TEXT("achievements"), Book) && (*Book)->GetBoolField(TEXT("lobby"))))
+        RosterPreview.Reset();
+    const bool Select = RosterPreview.IsValid();
+    const bool Roster = Select || (Page && Page->HasField(TEXT("accounts")));
     const float Goal = (Dialogue || Select || (Sheet && !Page)) ? 1.f : 0.f;
     if (Goal != FocusGoal)
     {
@@ -704,15 +712,15 @@ void AMeadowHUD::Pose()
     ForgeScene();
     StormScene();
     DeepScene();
-    const auto FishingNow = Run.Object(TEXT("fish"));
-    const auto Dungeon = Run.Object(TEXT("dungeon"));
+    const auto FishingNow = Roster ? nullptr : Run.Object(TEXT("fish"));
+    const auto Dungeon = Roster ? nullptr : Run.Object(TEXT("dungeon"));
     // A prestige can remove every item while the hero is on the dock.
     // Change silhouette under the covered cut, never mid-lift.
     const bool Packing = Appearance.IsSet() && !FishingNow &&
                          (LastScene.Z == 1 || (FromScene.Z == 1 && !OnLocation));
     if (!Packing)
         Dress();
-    SetLocation(FishingNow.IsValid(), Dungeon.IsValid());
+    SetLocation(Roster, FishingNow, Dungeon);
     FollowRoad();
     ShootFilm();
 #if !UE_BUILD_SHIPPING
@@ -746,13 +754,13 @@ void AMeadowHUD::Pose()
     const auto Fish = OnLocation && !Acting ? FishingNow : nullptr;
     const bool Boss =
         Run.Flag(TEXT("boss")) || (Dungeon && Dungeon->GetStringField(TEXT("room")) == TEXT("Boss"));
-    const FString Name = Fish || !OnLocation || WaitingRoom ? FString() : Run.Text(TEXT("enemy"));
+    const FString Name = Roster || Fish || !OnLocation || WaitingRoom ? FString() : Run.Text(TEXT("enemy"));
     USkeletalMesh *Beast = OpponentMesh;
     int32 Encounter = LastEncounter;
     Run.Frame->TryGetNumberField(TEXT("encounter"), Encounter);
     if (Name != Model || LastEncounter != Encounter)
     {
-        if (!Model.IsEmpty() && (!Reviewing || AnimatedReview))
+        if (!Roster && !Model.IsEmpty() && (!Reviewing || AnimatedReview))
         {
             const bool Down = Encounter != LastEncounter || Run.Frame->GetNumberField(TEXT("reward")) > 0;
             Retreat = !Down && FromScene.Z == 2 && LastScene.Z != 2 && Travel < 1;
@@ -835,6 +843,8 @@ void AMeadowHUD::Pose()
         const double Limit = Shape.Span > 198 ? 212. : Drake ? 195. : Maul ? 184. : 174.;
         EnemyMark = FMath::Clamp(Edge + EnemyFront * (Boss ? 1.13 : 1.), 39., Limit);
     }
+    if (Roster)
+        PastShape = {};
     FadeEnemy();
     auto Pulse = [](float Time, float Duration) {
         return FMath::Square(FMath::Max(0.f, 1 - Time / Duration));
