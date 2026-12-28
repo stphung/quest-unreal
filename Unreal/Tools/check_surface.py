@@ -81,6 +81,12 @@ def extension(hip, upper, side, tag, skin, cloth, bones, table, faces):
 
     body = curve(skin.points, skin.faces, skin.weights, 'thigh')
     panel = curve(cloth, faces, table, 'trousers')
+    # A panel can follow the thigh at both ends yet pinch in between.
+    # Check both the short crease and the wider hollow on the back edge.
+    for span, limit in ((6, .55), (12, 1.25)):
+        half = span // 2
+        hollow = np.max(.5 * (panel[:-span] + panel[span:]) - panel[half:-half])
+        require(hollow < limit, f'{tag} trousers pinch inward by {hollow:.2f} cm over {span} cm in extension')
     gap = np.max(abs(panel[:-3] - body[:-3]))
     require(gap < 2.7, f'{tag} trousers depart from the extended thigh by {gap:.1f} cm')
 
@@ -290,6 +296,14 @@ def profile(hero, skin):
     narrow, high, broad = (width(h) for h in (148., 133., 111.))
     require(broad > high > narrow and .45 < (high - narrow) / (broad - narrow) < .65,
             'Waist widens too early or too late on the way to the hip')
+    # At a fifth of the hip width below the peak, each thigh should still
+    # carry the curve. A combined outline lets one leg hide the other.
+    for side in (-1, 1):
+        leg = skin.guard[side * x > 0.]
+        peak = section(leg, 118.)[0]
+        drop = section(leg, 118. - .2 * broad)[0] - peak
+        require(.032 < drop / broad < .052,
+                f'Hip profile retreats by {drop / broad:.1%} of its width above the thigh on side {side}')
     # At a rear three-quarter angle the flank can make a corner even
     # if the front and side measurements agree. Compare adjacent slopes.
     outward = .5 * abs(x) - np.sqrt(.75) * y

@@ -75,14 +75,24 @@ def measure(figure, suits, reuse):
         (TAKES / f"Arms_{figure}.json").write_text(json.dumps(suits))
         unreal(f"Arms_{figure}", log, "-nullrhi", "-QuestArmAudit", "-ExecCmds=t.MaxFPS 0")
     found = defaultdict(dict)
-    coats = {name for name, pieces in WARDROBE.items() if pieces} if figure == "female" else set()
+    coats = set(WARDROBE) if figure == "female" else set()
     for line in log.read_text(errors="replace").splitlines():
+        if "Quest riding coat " in line:
+            parts = line.partition("Quest riding coat ")[2].split()
+            if len(parts) != 3 or parts[0] not in coats or WARDROBE[parts[0]]:
+                raise SystemExit(f"Unexpected riding coat measurement in {log}: {line}")
+            suit, lip, side = parts
+            coats.remove(suit)
+            # The turned edge clears the trousers at full stride. Above
+            # the hem the open arm needs more room as the foot pushes off.
+            if not (24.4 < float(lip) < 25.5 and 22.5 < float(side) < 23.4):
+                raise SystemExit(f"Aspen's riding coat catches the thigh or forearm in {log}: {line}")
         if "Quest coat " in line:
             parts = line.partition("Quest coat ")[2].split()
             if len(parts) != 6:
                 raise SystemExit(f"Incomplete coat measurement in {log}: {line}")
             suit, hip, edge, plate, hem, split = parts
-            if suit not in coats:
+            if suit not in coats or not WARDROBE[suit]:
                 raise SystemExit(f"Unexpected coat measurement in {log}: {line}")
             coats.remove(suit)
             # At the hip the trousers need the full width. The front
