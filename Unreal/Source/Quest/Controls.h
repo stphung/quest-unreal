@@ -86,7 +86,19 @@ class FScreen
     void Cover();
     FTouch Add(const FTarget &Target);
     // A key that the screen names, so that a controller finds a button for it.
-    void Offer(const FString &Press, FKey Always = EKeys::Invalid);
+    void Offer(const FString &Press, FKey Always = EKeys::Invalid, const FString &Label = {});
+    // Keep all choices, including the ones with no free shortcut.
+    struct FAction
+    {
+        FString Press, Label;
+        bool operator==(const FAction &Other) const { return Press == Other.Press && Label == Other.Label; }
+    };
+    const TArray<FAction> &Actions() const { return Choices; }
+    int Selection() const { return Selected; }
+    void DirectPlay() { Direct = true; }
+    bool ForfeitSelected() const { return GiveUp; }
+    bool AtForfeit() const { return Peril; }
+    bool HintShown = false;
     // Digits that a controller chooses with the shoulders and writes with A.
     bool OfferDigits(int First, int Last);
     int Digit() const
@@ -135,6 +147,8 @@ class FScreen
         return HasPointed && !UsesController;
     }
     FKey Button(const FString &Press) const;
+    FKey Confirm() const;
+    FKey Back() const;
     bool Controller() const
     {
         return UsesController;
@@ -158,7 +172,7 @@ class FScreen
     }
     bool Focused(const FString &Press) const
     {
-        return RingShown() && RingAt == Press;
+        return RingShown() && RingAt.Equals(Press, ESearchCase::CaseSensitive);
     }
     bool PlayStation() const;
     const TArray<FTarget> &Targets() const
@@ -183,7 +197,7 @@ class FScreen
     // A key that moves the focus instead of reaching Quest.
     bool Travel(const FString &KeyName, TArray<FString> &Out);
     bool Holds(const FString &Heading) const;
-    void Keyboard();
+    bool Keyboard();
     void Tick(double Now, TArray<FString> &Out);
     void Release();
     bool Lost(FInputDeviceId Device);
@@ -198,13 +212,26 @@ class FScreen
   private:
     TArray<FTarget> Pending, Live;
     TArray<FString> Offers, Known;
+    TMap<FString, FString> Labels;
+    TArray<FAction> Choices;
+    int Selected = INDEX_NONE;
+    bool Direct = false, GiveUp = false;
     TMap<FString, FKey> Fixed, ByPress;
     TMap<FKey, FString> ByButton;
     TOptional<FTarget> Hovered, Held;
     FVector2D Origin = FVector2D::ZeroVector, Pixel = {-1, -1}, HeldAt = FVector2D::ZeroVector;
     double Scale = 1., WheelStored = 0., WheelAt = -1., PointedAt = -100.;
-    double StickX = 0., StickY = 0., StickAt = 0.;
-    FString Clicked, StickWay, RingAt, PageBack, PageNext;
+    struct FStick
+    {
+        FVector2D Position = FVector2D::ZeroVector;
+        bool UntilNeutral = false;
+    };
+    TMap<FInputDeviceId, FStick> Sticks;
+    TSet<FKey> Pressed;
+    FKey RepeatButton;
+    double RepeatAt = 0.;
+    FString Clicked, StickWay, RepeatWay, RingAt, PageBack, PageNext;
+    bool Waking = false, PadBlocked = false;
     FInputDeviceId PadDevice = INPUTDEVICEID_NONE;
     bool Muted = false, Peril = false, Scrolls = false, Typing = false, WasTyping = false, Spent = false;
     bool HoldsVertical = false, HoldsHorizontal = false, CanHoldVertical = false, CanHoldHorizontal = false;
@@ -221,10 +248,12 @@ class FScreen
     const FTarget *Top() const;
     TArray<const FTarget *> Ring() const;
     void Assign();
+    void ListActions();
     void Fire(const FString &Press, TArray<FString> &Out);
     void FireSlide(TArray<FString> &Out);
     bool Wake(bool ByPad);
-    void Know(const FSource &From);
+    bool WakePad(const FSource &From);
+    void Direction(const FString &Heading, FKey Button, TArray<FString> &Out);
     // One press per picture. A pile of presses after a stall would otherwise
     // land on buttons that nobody has seen. A game of moments is exempt.
     bool TooSoon() const;

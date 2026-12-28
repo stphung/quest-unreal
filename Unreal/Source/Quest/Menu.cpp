@@ -55,6 +55,7 @@ void Chevron(Board &B, P Q, double Way, C Ink)
 void FQuestMenu::Open(EPage First)
 {
     Page = First;
+    Quit = EQuit::Hidden;
     Item = Row = Key = 0;
     Listening = false;
     Refused.Reset();
@@ -115,6 +116,7 @@ void FQuestMenu::Perform(EItem Chosen, TArray<FString> &Out)
     if (Chosen == EItem::Quit)
     {
         Page = EPage::Quit;
+        Quit = EQuit::Hidden;
         return;
     }
     Close();
@@ -179,17 +181,21 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
             Close();
         if (Down)
             Item = (Item + Down + List.Num()) % List.Num();
-        if (Own && Verb == TEXT("Row"))
+        const bool Pick = Own && Verb == TEXT("Row") && List.IsValidIndex(Number);
+        if (Pick)
             Item = Number;
-        if ((Go || (Own && Verb == TEXT("Row"))) && List.IsValidIndex(Item))
+        if ((Go || Pick) && List.IsValidIndex(Item))
             Perform(List[Item], Out);
     }
     else if (Page == EPage::Quit)
     {
         if (Back)
             Page = EPage::Game;
-        else if (Verb == TEXT("Enter"))
+        else if (Verb == TEXT("Enter") && Quit == EQuit::Shown)
+        {
+            Quit = EQuit::Confirmed;
             Out.Add(TEXT("Quit"));
+        }
     }
     else if (Page == EPage::Keyboard)
     {
@@ -268,7 +274,8 @@ void FQuestMenu::DrawGame(Board &B)
     Heading(B, TEXT("QUEST     /     ACT I"), TEXT("Menu"));
     auto *Screen = FScreen::Painting();
     const auto List = Items();
-    Item = FMath::Clamp(Item, 0, List.Num() - 1);
+    if (!List.IsValidIndex(Item))
+        Item = 0; // A stale selection must never fall through to Quit.
     for (int I = 0; I < List.Num(); ++I)
     {
         const TCHAR *Name = TEXT("Resume"), *Note = Place == EPlace::Field ? TEXT("Return to the road") : TEXT("Go back");
@@ -409,16 +416,33 @@ void FQuestMenu::DrawKeyboard(Board &B)
     QuestEnamel::Prompts(B, TEXT("[Enter]  Change      [R]  Standard keys      [Esc]  Back"), Left, 842, 20, Ivory, false, Width);
 }
 
+bool FQuestMenu::ConsumeQuit()
+{
+    if (Page != EPage::Quit || Quit != EQuit::Confirmed)
+        return false;
+    Quit = EQuit::Hidden;
+    return true;
+}
+
 void FQuestMenu::DrawQuit(Board &B)
 {
+    // Two presses in one poll cannot accept a question we haven't shown yet.
+    if (Quit == EQuit::Hidden)
+        Quit = EQuit::Shown;
     Heading(B, TEXT("QUEST     /     ACT I"), TEXT("Quit Quest?"));
     double Y = 262;
     if (Warning.IsEmpty())
         Y = B.Wrap(TEXT("Your progress is saved before the game closes."), 899, Y, 23, Ivory, 625, 32);
     else
     {
-        Y = B.Wrap(TEXT("Saving isn’t working. Progress since the last save will be lost."), 899, Y, 23, Ruby, 625, 32);
+        Y = B.Wrap(TEXT("Quest stays open if the local save fails."), 899, Y, 23, Ruby, 625, 32);
         Y = B.Wrap(Warning, 899, Y + 16, 19, Mute, 625, 27);
+    }
+    if (PendingChallenges > 0)
+    {
+        const TCHAR *Noun = PendingChallenges == 1 ? TEXT("challenge") : TEXT("challenges");
+        Y = B.Wrap(FString::Printf(TEXT("%d pending %s will be lost."), PendingChallenges, Noun),
+                   899, Y + 16, 21, Sun, 625, 30);
     }
     if (Contest)
         B.Wrap(TEXT("The challenge you are playing ends without a reward."), 899, Y + 16, 21, Sun, 625, 30);

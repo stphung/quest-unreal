@@ -209,6 +209,7 @@ fn quitting_a_paid_trial_does_not_create_a_win_or_duplicate_invitation() {
 enum Exit {
     Normal,
     Skip,
+    Menu,
     Shutdown,
 }
 
@@ -235,6 +236,10 @@ fn surge(exit: Exit) {
             }
         }
         Exit::Skip => keys(&mut s, "Escape"),
+        Exit::Menu => {
+            keys(&mut s, "Quit");
+            assert!(s.ui.quit);
+        }
         Exit::Shutdown => {}
     }
     if !matches!(exit, Exit::Shutdown) {
@@ -268,6 +273,7 @@ fn completed_and_skipped_surges_save_all_ticks_once() {
 #[test]
 fn shutdown_during_a_paid_surge_preserves_the_remaining_time() {
     surge(Exit::Shutdown);
+    surge(Exit::Menu);
 }
 
 fn maze_start() -> Session {

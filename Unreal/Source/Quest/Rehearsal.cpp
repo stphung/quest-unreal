@@ -1182,9 +1182,26 @@ void AMeadowHUD::Probe()
         case 15:
             Enter();
             break;
+        case 16:
+            if (!Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Nia") && Run.Text(TEXT("figure")) == TEXT("male"),
+                       TEXT("reload")))
+                return;
+            if (ProbeFilm)
+            {
+                Passed();
+                return;
+            }
+            Back();
+            break;
+        case 17:
+            // A held key and a second press in the same poll must only open the question.
+            Key(EKeys::Up);
+            Key(EKeys::Enter, 0, true);
+            Enter();
+            break;
         default:
-            if (Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Nia") && Run.Text(TEXT("figure")) == TEXT("male"),
-                      TEXT("reload")))
+            if (Check(GameMenu.IsOpen() && Keys->Screen.Targets().Num() == 2 && !Run.Flag(TEXT("quit")),
+                      TEXT("wait for a separate Quit confirmation")))
                 Passed();
             return;
         }

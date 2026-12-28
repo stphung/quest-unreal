@@ -12,6 +12,9 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   key Escape        press a key by Unreal's name for it
   type Nia          type text
   pad Gamepad_FaceButton_Bottom
+  input 4 DualSense Gamepad_DPad_Right press   device, model, key and press/repeat/release
+  input 4 DualSense Gamepad_LeftX 0.8          or an axis value
+  disconnect 4      simulate losing that device
   press Menu:Open   click whatever on the screen sends this. See targets
   click 800 450     click a place on the 1600 x 900 screen. point only moves
   send Text:h       send a key straight to the game
@@ -47,7 +50,7 @@ import time
 import host
 
 ROOT = Path(__file__).resolve().parents[1]
-VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record", "visit",
+VERBS = ("key", "type", "pad", "input", "disconnect", "press", "click", "point", "send", "wait", "film", "record", "visit",
          "tune", "look", "pace")
 
 

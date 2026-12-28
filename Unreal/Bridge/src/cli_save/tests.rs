@@ -1874,6 +1874,27 @@ fn level(path: &Path) -> u64 {
 }
 
 #[test]
+fn menu_quit_keeps_the_hero_until_the_final_save_succeeds() {
+    let homes = Homes::new();
+    let hero = homes.root.join("oak.json");
+    fs::copy(homes.save("Oak"), &hero).unwrap();
+    let mut game = roster(&homes);
+    press(&mut game, "Enter");
+    game.state.character_level = 11;
+    allow_writes(&homes.root, false);
+    let blocked = press(&mut game, "Quit");
+    allow_writes(&homes.root, true);
+    assert_eq!(blocked["quit"], false);
+    assert!(!blocked["saveWarning"].as_str().unwrap().is_empty());
+    assert_eq!(level(&hero), 1);
+    assert_eq!(blocked["level"], 11);
+    assert_eq!(press(&mut game, "Quit")["quit"], true);
+    assert_eq!(level(&hero), 11);
+    assert_eq!(press(&mut roster(&homes), "Quit")["quit"], true);
+    assert_eq!(level(&hero), 11);
+}
+
+#[test]
 fn a_failed_save_warns_and_retries_until_it_reaches_the_disk() {
     let homes = Homes::new();
     let hero = homes.root.join("oak.json");
@@ -2132,7 +2153,8 @@ fn shutdown_before_the_first_wake_frame_awards_original_offline_xp_once() {
         // SAFETY: hand the actual UE shutdown callback sole ownership.
         unsafe { crate::quest_stop(Box::into_raw(Box::new(game))) }
     };
-    for away in [0, 8 * 24 * 3600] {
+    let week_away = 8 * 24 * 3600;
+    for (away, menu) in [(0, false), (week_away, false), (week_away, true)] {
         let homes = Homes::new();
         homes.save("Ash");
         let original = contents(&homes.cli);
@@ -2143,7 +2165,10 @@ fn shutdown_before_the_first_wake_frame_awards_original_offline_xp_once() {
         let prior = manager.load_character("ash.json").unwrap();
         let now = Utc::now().timestamp();
         game.state.last_save_time = now - away;
-        shutdown(game); // no intervening input, realtime frame or ordinary tick
+        if menu {
+            assert_eq!(press(&mut game, "Quit")["quit"], true);
+        }
+        shutdown(game); // no intervening realtime frame or ordinary tick
         let saved = manager.load_character("ash.json").unwrap();
         let spent: u64 = (prior.character_level..saved.character_level)
             .map(xp_for_next_level)

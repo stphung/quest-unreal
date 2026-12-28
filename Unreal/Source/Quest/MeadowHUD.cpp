@@ -11,6 +11,101 @@ namespace
 using Tint = FLinearColor;
 const Tint Paper(1, .96, .81), Gold(1, .68, .22), Mist(.71, .81, .85), Ink(.006, .012, .022, .94);
 const Tint Jade(.12, .86, .58), Coral(1, .20, .12), Blue(.18, .65, 1);
+
+// Send the same single characters as a physical keyboard. Quest still owns
+// validation, case-sensitive deletion and the decision to enable submission.
+void NameKeys(Trials::Board &B, QuestControls::FScreen &Screen, bool Creating, bool Import, bool Enabled, const TCHAR *Submit)
+{
+    static constexpr TCHAR Letters[] = TEXT("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_ ");
+    Screen.Repeat(true, true);
+    if (Creating)
+        Screen.Turn();
+    if (Enabled)
+        Screen.Offer(TEXT("Enter"), EKeys::Gamepad_FaceButton_Top);
+    B.Fade(42, 345, 750, 324, Trials::A(Trials::Night, .91), Trials::Night);
+    for (int I = 0; Letters[I]; ++I)
+    {
+        const double X = 66 + 54 * (I % 13), Y = 365 + 48 * (I / 13);
+        const FString Letter = FString::Chr(Letters[I]);
+        QuestControls::FTarget Key;
+        Key.Area = FBox2D({X, Y}, {X + 49, Y + 43});
+        Key.Press = TEXT("Text:") + Letter;
+        Key.Ring = true;
+        const bool Here = Screen.Focused(Key.Press);
+        B.Box(X, Y, 49, 43, Here ? Trials::Dye(0x674429) : Trials::Dye(0x243449));
+        B.Touch(Key);
+        B.Text(Letters[I] == ' ' ? FString(TEXT("Space")) : Letter, X + 24.5, Y + 21,
+               Letters[I] == ' ' ? 16 : 26, Here ? Gold : Paper, true, true, 45);
+    }
+    double X = 66;
+    auto Add = [&](const TCHAR *Label, const TCHAR *Press, double W, FKey Button, bool On = true) {
+        QuestControls::FTarget Key;
+        Key.Area = FBox2D({X, 610}, {X + W, 654});
+        Key.Press = Press;
+        Key.Ring = true;
+        const bool Here = On && Screen.Focused(Press);
+        B.Box(X, 610, W, 44, Here ? Trials::Dye(0x674429) : Trials::Dye(0x243449));
+        if (On)
+        {
+            B.Touch(Key);
+            QuestEnamel::Glyph(B, Here ? Screen.Confirm() : Button, {X + 23, 632}, 13);
+        }
+        B.Text(Label, X + 46, 632, 19, On ? Paper : Trials::A(Mist, .5), false, true, W - 50);
+        X += W + 6;
+    };
+    Add(TEXT("Erase"), TEXT("BackSpace"), 142, EKeys::Gamepad_FaceButton_Left);
+    Screen.Offer(TEXT("BackSpace"), EKeys::Gamepad_FaceButton_Left);
+    if (Creating)
+        Add(TEXT("Change hero"), TEXT("Right"), 185, EKeys::Gamepad_RightShoulder);
+    if (Import)
+        Add(TEXT("Import"), TEXT("Tab"), 144, EKeys::Gamepad_Special_Left);
+    Add(Submit, TEXT("Enter"), 762 - X, EKeys::Gamepad_FaceButton_Top, Enabled);
+    QuestEnamel::Glyph(B, Screen.Confirm(), {91, 699}, 15);
+    B.Text(TEXT("Type or choose"), 118, 699, 21, Paper);
+}
+
+void DrawActions(Trials::Board &B, const QuestControls::FScreen &Screen)
+{
+    const auto &Actions = Screen.Actions();
+    const int At = Screen.Selection();
+    if (!Actions.IsValidIndex(At))
+    {
+        if (!Screen.HintShown)
+        {
+            B.Box(12, 849, 155, 45, Ink);
+            QuestEnamel::Glyph(B, Screen.Confirm(), {36, 871}, 15);
+            B.Text(TEXT("Actions"), 63, 871, 21, Gold);
+        }
+        return;
+    }
+    const int Count = FMath::Min(10, Actions.Num());
+    const int First = FMath::Clamp(At - Count / 2, 0, Actions.Num() - Count);
+    const double H = 152 + 55 * Count, Top = 450 - H * .5;
+    B.Box(0, 0, 1600, 900, Trials::A(Trials::Coal, .67));
+    B.Fade(492, Top, 616, H, Trials::Dye(0x253348), Trials::Night);
+    B.Frame(492, Top, 616, H, Trials::Brass);
+    B.Text(TEXT("Actions"), 530, Top + 41, 32, Paper);
+    B.Text(FString::Printf(TEXT("%d / %d"), At + 1, Actions.Num()), 1025, Top + 41, 20, Gold, true);
+    for (int I = First; I < First + Count; ++I)
+    {
+        const double Y = Top + 101 + 55 * (I - First);
+        const bool Here = At == I;
+        const auto &Action = Actions[I];
+        QuestEnamel::Ribbon(B, 522, Y - 24, 556, 48, Here ? Gold : Mist, Here);
+        if (Here)
+            B.Gem({544, Y}, 7, 10, Gold);
+        B.Text(Action.Label, 568, Y, 22, Here ? Paper : Mist, false, true, 445);
+        if (Here)
+            QuestEnamel::Glyph(B, Screen.Confirm(), {1045, Y}, 16);
+    }
+    QuestEnamel::Glyph(B, EKeys::Gamepad_DPad_Up, {555, Top + H - 39}, 15);
+    B.Text(TEXT("Move"), 580, Top + H - 39, 20, Mist);
+    QuestEnamel::Glyph(B, Screen.Confirm(), {747, Top + H - 39}, 15);
+    B.Text(TEXT("Choose"), 772, Top + H - 39, 20, Paper);
+    QuestEnamel::Glyph(B, Screen.Back(), {946, Top + H - 39}, 15);
+    B.Text(TEXT("Back"), 971, Top + H - 39, 20, Mist);
+}
+
 FString Count(double N)
 {
     if (N < 100000)
@@ -91,6 +186,13 @@ void AMeadowHUD::DrawHUD()
             DrawFilmShade();
         }
         DrawMenu();
+        if (Keys && Keys->Screen.Controller() && !Keys->Screen.Actions().IsEmpty())
+        {
+            Trials::Memory Still;
+            Trials::Board Panel(Canvas, Typeface, Run.Frame, Still, Clock, .1, TEXT("actions"));
+            DrawActions(Panel, Keys->Screen);
+            Panel.Flush();
+        }
         DrawDepartureFade();
     }
     FString Warning;
@@ -413,8 +515,14 @@ void AMeadowHUD::DrawInterface()
             else
             {
                 const FString Name = Folio.S(TEXT("name"));
+                const bool Enabled = !Lobby.HasField(TEXT("canSubmit")) || Folio.B(TEXT("canSubmit"));
                 if (Screen)
+                {
                     Screen->Type();
+                    if (Screen->Controller())
+                        NameKeys(Folio, *Screen, Creating, Creating && Switch && Folio.B(TEXT("firstLaunch")),
+                                 Enabled, Creating ? TEXT("Create") : Deleting ? TEXT("Delete") : TEXT("Rename"));
+                }
                 if (Creating && Folio.B(TEXT("firstLaunch")))
                     Folio.Wrap(Folio.S(TEXT("notice")), 898, 267, 21, Jade, 635, 28);
                 if (!Creating && Heroes.IsValidIndex(Cursor))
@@ -472,7 +580,6 @@ void AMeadowHUD::DrawInterface()
                     Folio.Text(TEXT("Already played Quest in a terminal?"), 898, 820, 21, Mist, false, false, 635);
                     QuestEnamel::Prompts(Folio, TEXT("[Tab]   Bring your heroes"), 898, 859, 22, Gold);
                 }
-                const bool Enabled = !Lobby.HasField(TEXT("canSubmit")) || Folio.B(TEXT("canSubmit"));
                 QuestEnamel::Prompts(Folio, Deleting ? TEXT("[Enter]  Delete hero") : Creating ? TEXT("[Enter]  Create hero")
                                      : TEXT("[Enter]  Rename hero"),
                            898, 747, 22, Enabled ? Accent : Trials::A(Mist, .62));

@@ -97,6 +97,7 @@ class UQuestViewport : public UGameViewportClient
     TArray<FString> Commands;
     QuestControls::FScreen Screen;
 #if QUEST_DEBUG_MENU
+    friend class FQuestDebug;
     // The key above Tab opens the playtest tools instead of the console.
     bool Playtesting = false;
 #endif
@@ -121,6 +122,7 @@ class UQuestViewport : public UGameViewportClient
     bool Printable = false, Rehearsed = false;
     bool Shift = false, SuppressCharacter = false;
     TArray<FKey> Modifiers;
+    FKey WakeKey;
     double FocusAt = -1.;
     bool KeyboardKey(const FInputKeyEventArgs &Args);
     void DeviceChanged(EInputDeviceConnectionState State, FPlatformUserId User, FInputDeviceId Device);
@@ -501,7 +503,7 @@ class AMeadowHUD : public AHUD
     FQuestMenu::EPlace MenuPlace() const;
     void UseMenu(UQuestViewport &Keys);
     bool TakeKey(FString &KeyName);
-    void PauseBoard(UQuestViewport &Keys);
+    bool PauseBoard(TArray<FString> &Pending);
     void DrawMenu();
 #if QUEST_DEBUG_MENU
     FQuestDebug Tester;
