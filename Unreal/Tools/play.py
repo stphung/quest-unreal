@@ -129,10 +129,10 @@ def play(options):
     # An ordinary game keeps the settings that the player chose in its menu.
     if not playing or not kept_settings():
         run += WINDOW
-    if playing:
+    if playing or quality == "--native":
         # An explicit choice holds for this launch only.
         run += [f"-QuestQuality={quality[2:].capitalize()}"] if quality else []
-    elif (quality or ("--smooth" if command == "--check" else "--native")) == "--smooth":
+    elif quality == "--smooth" or command == "--check":
         # Keep full detail for stills and recorded motion unless explicitly overridden.
         run.append("-ExecCmds=" + (ROOT / "Config/Smooth.txt").read_text(encoding="utf-8").strip())
     for name in ("QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER", "QUEST_PERSONAL_SAVE", "QUEST_ACT2", "QUEST_DEBUG"):

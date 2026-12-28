@@ -475,7 +475,9 @@ def replay():
     # A still reports its targets once the next one starts.
     shots["Last"] = road
     shots = {name: dict(frame, reviewName=name) for name, frame in shots.items()}
-    log = frame_check.run("Contract", shots, host.free_port(), [], capture=True)
+    # These captures check menu targets and frame data at the gameplay preset.
+    smooth = (ROOT / "Config/Smooth.txt").read_text().strip().split(",")
+    log = frame_check.run("Contract", shots, host.free_port(), smooth, capture=True)
     print(f"Unreal drew {len(shots)} frames without a presentation error")
     targets.check(log, [name for name in shots if name != "Last"])
 
