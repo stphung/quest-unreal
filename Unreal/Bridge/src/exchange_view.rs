@@ -565,6 +565,9 @@ pub(super) fn view(
             row["enabled"] = json!(false);
         } else if selected {
             enabled = row["enabled"] == true;
+            if let Some(enter) = page.hints.iter_mut().find(|h| h["key"] == "Enter") {
+                enter["enabled"] = json!(enabled);
+            }
             page.cost = row["cost"].as_u64();
             if !enabled {
                 page.warning = row["reason"].as_str().unwrap_or_default().into();
@@ -635,12 +638,20 @@ mod tests {
         assert_eq!(x["cost"], INVOKE_TRIAL_COST);
         assert_eq!(x["after"], Value::Null);
         assert_eq!(x["items"][1]["enabled"], true);
+        assert_eq!(x["hints"][1]["enabled"], false);
+        s.input("QuestPick:services:0,0:Enter");
+        assert_eq!(s.ui.market.phase, ExchangePhase::Menu);
         s.input("Down");
+        assert_eq!(
+            snapshot(&mut s)["panel"]["exchange"]["hints"][1]["enabled"],
+            true
+        );
         s.input("Enter");
         s.input("Enter");
         let f = snapshot(&mut s);
         assert_eq!(f["panel"]["exchange"]["phase"], "ChronoSurge");
         assert_eq!(f["panel"]["exchange"]["enabled"], false);
+        assert_eq!(f["panel"]["exchange"]["hints"][1]["enabled"], false);
         assert!(!s.state.chrono_surge_active);
         s.input("Escape");
         s.input("Down");
@@ -652,6 +663,7 @@ mod tests {
         assert_eq!(x["items"][0]["selectable"], true);
         assert_eq!(x["items"][0]["enabled"], false);
         assert_eq!(x["items"][1]["selectable"], false);
+        assert_eq!(x["hints"][1]["enabled"], false);
         assert_eq!(s.state.stormglass, 0);
         s.ui.overlay = GameOverlay::StormglassDiscovery;
         let panel = &snapshot(&mut s)["panel"];

@@ -502,9 +502,24 @@ mod tests {
         let shown = open(&mut s, &["Text:t"]);
         let titles = shown["panel"]["achievements"]["titles"].as_array().unwrap();
         let (count, last) = (titles.len(), titles.last().unwrap()["name"].clone());
+        let hints = &shown["panel"]["achievements"]["hints"];
+        assert_eq!(hints[1]["enabled"], true);
+        assert_eq!(hints[2]["enabled"], false);
+        assert_eq!(
+            press(&mut s, "BackSpace")["panel"]["achievements"]["titlesOpen"],
+            true
+        );
         visit(&mut s, "titles", count, "/panel/achievements/titleSelected");
         let worn = press(&mut s, &format!("QuestPick:titles:{},0:Enter", count - 1));
         assert_eq!(worn["panel"]["achievements"]["activeTitle"], last);
+        assert_eq!(
+            press(&mut s, "T")["panel"]["achievements"]["hints"][2]["enabled"],
+            true
+        );
+        assert_eq!(
+            press(&mut s, "BackSpace")["panel"]["achievements"]["activeTitle"],
+            ""
+        );
     }
 
     #[test]

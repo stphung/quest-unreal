@@ -208,6 +208,7 @@ struct Detail {
     progress: Option<f64>,
     progress_label: String,
     build: Option<Value>,
+    can_upgrade: bool,
 }
 
 impl Detail {
@@ -289,6 +290,7 @@ fn extractor(loom: &LoomState, id: loom::NodeId) -> Detail {
         // Use the actual preview and drain. Quest's similarly named
         // node_upgrade_cost helper is not the price of this operation.
         let (drain, affordable, time, rate, next, cap) = upgrade_preview(loom, node);
+        panel.can_upgrade = node.unlocked && affordable;
         panel.row(
             format!("Upgrade to level {}", node.level + 1),
             format!(
@@ -457,7 +459,7 @@ fn recipe_bounds(height: u16, build: &BuildState, cursor: usize) -> std::ops::Ra
 
 // build_shuttle charges one matching buffer. Summing all producers
 // can overstate what can be spent, and construction sites cannot pay.
-fn payment(detail: &mut Detail, loom: &LoomState, resource: Resource, cost: f64) {
+fn largest_buffer(loom: &LoomState, resource: Resource) -> f64 {
     let p = &loom.persistent;
     let nodes = p
         .nodes
@@ -469,7 +471,27 @@ fn payment(detail: &mut Detail, loom: &LoomState, resource: Resource, cost: f64)
         .iter()
         .filter(|s| !s.under_construction && s.output == resource)
         .map(|s| s.buffer);
-    let largest = nodes.chain(shuttles).fold(0.0_f64, f64::max);
+    nodes.chain(shuttles).fold(0.0_f64, f64::max)
+}
+
+// Recheck on Enter as well as on draw. A single buffer must cover
+// the cost, even when several suppliers together have enough.
+pub(super) fn can_advance(loom: &LoomState, ui: &LoomUiState) -> bool {
+    let Some(build) = &ui.build else { return true };
+    match &build.step {
+        BuildStep::SelectSourcesA { toggle, .. } | BuildStep::SelectSourcesB { toggle, .. } => {
+            toggle.iter().any(|&checked| checked)
+        }
+        BuildStep::Confirm => all_recipes().get(build.recipe_index).is_some_and(|recipe| {
+            largest_buffer(loom, recipe.input_a) >= loom::shuttle_build_cost(recipe.tier)
+        }),
+        // Next can open Quest's explanation of a locked recipe or full Loom.
+        BuildStep::SelectRecipe { .. } | BuildStep::Blocked { .. } => true,
+    }
+}
+
+fn payment(detail: &mut Detail, loom: &LoomState, resource: Resource, cost: f64) {
+    let largest = largest_buffer(loom, resource);
     let enough = largest >= cost;
     detail.row(
         "Cost",
@@ -632,7 +654,7 @@ fn build_detail(
     Some(panel)
 }
 
-fn hints(ui: &LoomUiState) -> Vec<Value> {
+fn hints(loom: &LoomState, ui: &LoomUiState, can_upgrade: bool) -> Vec<Value> {
     let text = navigation(ui);
     if !text.contains('[') {
         return vec![json!({"key":"Any","label":"Dismiss"})];
@@ -652,7 +674,12 @@ fn hints(ui: &LoomUiState) -> Vec<Value> {
                 ("Esc", "Back") => "Cancel",
                 (_, s) => s,
             };
-            json!({"key":key,"label":label})
+            let enabled = match key {
+                "U" => can_upgrade,
+                "Enter" => can_advance(loom, ui),
+                _ => true,
+            };
+            json!({"key":key,"label":label,"enabled":enabled})
         })
         .collect()
 }
@@ -746,7 +773,7 @@ pub(super) fn view(
         "mode":detail.mode,"title":detail.title,"subtitle":detail.subtitle,"rows":detail.rows,
         "progress":detail.progress,"progressLabel":detail.progress_label,"flavor":detail.flavor,
         "highlighted":!highlights.is_empty(), "frame":ui.throbber_frame,
-        "activePattern":p.active_pattern,"trail":trail,"hints":hints(ui),"build":detail.build,
+        "activePattern":p.active_pattern,"trail":trail,"hints":hints(loom,ui,detail.can_upgrade),"build":detail.build,
     }))
 }
 
@@ -845,7 +872,10 @@ mod tests {
         let mut shots = Map::new();
         let mut s = Session::new();
         loom::complete_discovery(&mut s.loom);
-        record(&mut shots, &mut s, "Opening", &["L"], "extractor");
+        let opening = record(&mut shots, &mut s, "Opening", &["L"], "extractor");
+        assert_eq!(opening["hints"][1]["enabled"], false);
+        s.input("U");
+        assert!(!s.loom.persistent.nodes[0].upgrading);
         let locked = record(&mut shots, &mut s, "Locked", &["B"], "blocked");
         assert_eq!(locked["capacity"], 0);
         s.input("Enter");
@@ -884,11 +914,18 @@ mod tests {
         );
         assert_eq!(a["build"]["chosenA"], json!([]));
         assert_eq!(a["build"]["idsA"], recipes["build"]["idsA"]);
+        assert_eq!(a["hints"][2]["enabled"], false);
         let check = record(&mut shots, &mut s, "Checked", &["SpaceBar"], "sourceA");
+        assert_eq!(check["hints"][2]["enabled"], true);
         assert_eq!(check["build"]["items"][0]["checked"], true);
         assert_eq!(check["build"]["chosenA"], a["build"]["idsA"]);
         let b = record(&mut shots, &mut s, "SourceB", &["Enter"], "sourceB");
         assert_eq!(b["build"]["idsB"], recipes["build"]["idsB"]);
+        assert_eq!(b["hints"][2]["enabled"], false);
+        assert_eq!(
+            screen(&mut s, &["Enter"])["panel"]["loom"]["build"],
+            b["build"]
+        );
         let confirm = record(
             &mut shots,
             &mut s,
@@ -897,6 +934,7 @@ mod tests {
             "confirm",
         );
         assert_eq!(confirm["build"]["chosenB"], b["build"]["idsB"]);
+        assert_eq!(confirm["hints"][0]["enabled"], true);
         let building = record(
             &mut shots,
             &mut s,
@@ -933,6 +971,8 @@ mod tests {
         charge(&mut next.loom);
         let before = record(&mut shots, &mut next, "UpgradeOffer", &["L"], "extractor");
         let after = record(&mut shots, &mut next, "Upgrading", &["U"], "extractor");
+        assert_eq!(before["hints"][1]["enabled"], true);
+        assert_eq!(after["hints"][1]["enabled"], false);
         assert_eq!(after["nodes"][0]["busy"], true);
         let drain = before["nodes"][0]["buffer"].as_f64().unwrap()
             - after["nodes"][0]["buffer"].as_f64().unwrap();
@@ -1182,16 +1222,17 @@ mod tests {
             .find(|r| r["label"] == "Need one buffer")
             .unwrap();
         assert_eq!(need["value"], reading(cost / 2., cost));
-        let confirmation = s.ui.loom.build.clone();
-        let back = screen(&mut s, &["Enter"]);
-        assert!(back["panel"]["loom"]["build"].is_null());
-        assert_eq!(s.loom.persistent.shuttles.len(), 2);
+        let before = json!(s.loom.persistent);
+        let retry = screen(&mut s, &["Enter"]);
+        assert_eq!(retry["panel"]["loom"]["build"], short["build"]);
+        assert_eq!(json!(s.loom.persistent), before);
+        assert_eq!(short["hints"][0]["enabled"], false);
 
         // The single buffer can now pay. The warning clears immediately
         // and cancelling the same confirmation spends nothing.
-        s.ui.loom.build = confirmation;
         s.loom.persistent.shuttles[1].buffer = cost;
         let funded = screen(&mut s, &[]);
+        assert_eq!(funded["panel"]["loom"]["hints"][0]["enabled"], true);
         let rows = funded["panel"]["loom"]["rows"].as_array().unwrap();
         assert!(rows.iter().any(|row| row["label"] == "Cost"));
         assert!(rows.iter().all(|row| row["label"] != "Need one buffer"));

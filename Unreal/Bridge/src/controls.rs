@@ -423,6 +423,25 @@ impl Session {
         if self.profile_input(event) {
             return;
         }
+        // Quest saves even an empty Clear and closes the build review on
+        // failure. A direct key or queued click must respect the live panel.
+        match &self.ui.overlay {
+            GameOverlay::Achievements { title_browser, .. }
+                if title_browser.showing
+                    && code == KeyCode::Backspace
+                    && self.achievements.selected_title.is_none() =>
+            {
+                return
+            }
+            GameOverlay::None
+                if self.ui.loom.open
+                    && code == KeyCode::Enter
+                    && !super::loom_view::can_advance(&self.loom, &self.ui.loom) =>
+            {
+                return
+            }
+            _ => (),
+        }
         let prestige = self.state.prestige_rank;
         let fishing = self.state.fishing.rank;
         let pending = super::receipt::Pending::before(&self.state);
