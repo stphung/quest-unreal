@@ -182,6 +182,22 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
                 }
             UE_LOG(LogTemp, Display, TEXT("Quest coat %s %.3f %.3f %.3f %.3f %.3f"), *Shot, Hip, Edge, Plate, Hem, Split);
         }
+        else if (Appearance && Appearance->Body == Meadow::Figure::Aspen)
+        {
+            // The short coat turns under at the back of the leading thigh.
+            // Check its inside lip and the path of the forearm just above it.
+            double Lip = TNumericLimits<double>::Max(), Side = 0.;
+            if (const auto *Panel = Legs->GetProcMeshSection(0))
+                for (const auto &Vertex : Panel->ProcVertexBuffer)
+                {
+                    const FVector &P = Vertex.Position;
+                    if (P.Z > 117. && P.Z < 119.5 && P.Y > -15. && P.Y < -9. && P.X > 14.)
+                        Lip = FMath::Min(Lip, P.Size2D());
+                    if (P.Z > 124. && P.Z < 129. && FMath::Abs(P.Y) < 3.)
+                        Side = FMath::Max(Side, P.X);
+                }
+            UE_LOG(LogTemp, Display, TEXT("Quest riding coat %s %.3f %.3f"), *Shot, Lip, Side);
+        }
         Arms.Add({TEXT("right"), {Shoulder, Arm, Vambrace, RightGlove}, TEXT("SwordArm"), TEXT("ArmTwistR"), TEXT("Forearm"), TEXT("ForearmTwistR"), TEXT("Grip"), 29.});
         Arms.Add({TEXT("left"), {GuardShoulder, OffHand, LeftGlove}, TEXT("GuardArm"), TEXT("ArmTwistL"), TEXT("GuardForearm"), TEXT("ForearmTwistL"), TEXT("GuardGrip"), 53.5});
     }

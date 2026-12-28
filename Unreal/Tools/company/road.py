@@ -808,6 +808,27 @@ class Body:
         delta -= .28 * smooth(delta, edges, 35)
         p += fade[:, None] * delta[:, :3]
         change = np.clip(change + fade * delta[:, 3], -fixed, moving)
+
+        # The cloth already bridges the fold. Ease just the back panel
+        # below the hem, leaving both seams and the waistband in place.
+        outside = side * p[:, 0]
+        rear = ramp(2., 10., outside) * ramp(21., 16., outside) * ramp(6., 17., (p - hip) @ back)
+        end, peak, ease = (100., 109., .15) if side == NEAR else (90., 103., .3)
+        p[:, 1] -= ease * rear * ramp(114., peak, z) * ramp(end, peak, z)
+        if side == FAR:
+            # In extension the leading panel used to catch on the pelvis,
+            # then kick out below it. Spread that turn over the thigh.
+            change += rear * (.05 * bell(z, 85., 4.) - .08 * bell(z, 92.5, 4.))
+            change = np.clip(change, -fixed, moving)
+
+            # Even out the short crease at the handoff without flattening
+            # the fold. Adjust row heights and their pelvis weights together.
+            rows = np.column_stack([z, fixed + change])
+            crease = smooth(rows, edges, 30) - rows
+            crease -= smooth(crease, edges, 30)
+            blend = rear * ramp(83., 87., z) * ramp(97., 95., z)
+            p[:, 2] += blend * crease[:, 0]
+            change = np.clip(change + .35 * blend * crease[:, 1], -fixed, moving)
         self.table[here, pelvis] += change
         self.table[here, leg] -= change
         self.points[here] = p

@@ -267,6 +267,17 @@ void Traveler::Fit(const Outfit &Gear, bool Filmed)
             Q.X *= 1. + .16 * Panel;
             Q.Y *= 1. + .16 * Panel;
         }
+        if (!Armored)
+        {
+            // Let out the rolled hem behind the leading thigh. Just above
+            // it, tuck the side seam under the forearm as the foot lifts.
+            const double Left = FMath::SmoothStep(11., 20., Q.X);
+            const double Lip = Left * FMath::SmoothStep(0., 7., -Q.Y) * (1. - FMath::SmoothStep(119., 128., Q.Z));
+            const double Tuck = Left * (1. - FMath::SmoothStep(1., 14., FMath::Abs(Q.Y)))
+                                * FMath::SmoothStep(120., 124., Q.Z) * (1. - FMath::SmoothStep(129., 138., Q.Z));
+            Q.X += 1.3 * Lip - 1.5 * Tuck;
+            Q.Y -= Lip;
+        }
         return Q;
     });
     Headgear.Reshape([&](V P) { return Skull.Fit(P); });

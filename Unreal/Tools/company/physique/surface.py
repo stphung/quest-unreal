@@ -559,6 +559,17 @@ def stride(guard, weights):
         thigh += move
 
 
+def upper_thigh(guard):
+    """Round the underside of the hip after assigning the stride weights."""
+    x, y, z = guard.T
+    below = 118.25 - z
+    # Keep the inner fold short. Over the outer thigh carry the same
+    # depth farther down before easing back into the leg.
+    outer = ramp(4., 11., abs(x))
+    taper = ramp(0., 11., below) * ramp(22. + 6. * outer, 11. + 8. * outer, below)
+    y -= .7 * taper * ramp(22., 14., abs(x)) * ramp(7., 17., -y)
+
+
 def paint(body, form, v, guard, normals, detail):
     """Glaze in the cast coordinates. The colour follows the surface through a turn."""
     x, y, z = form.spine(v).T
@@ -646,6 +657,7 @@ def aspen(hero, step=.36):
     guard = profile(body, guard)
     soften_back(guard, faces, step)
     stride(guard, weights)
+    upper_thigh(guard)
     calves(body, guard)
     normals = road.normals(guard, faces.tolist())
     for side in SIDE:
