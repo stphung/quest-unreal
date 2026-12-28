@@ -565,3 +565,156 @@ fn time_away_pays_out_like_a_real_absence() {
     });
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn orders_never_confirm_deletion() {
+    protected_edit("delete", &["D"]);
+}
+
+#[test]
+fn orders_never_confirm_rename() {
+    protected_edit("rename", &["R"]);
+}
+
+#[test]
+fn orders_leave_unfinished_names_alone() {
+    protected_edit("create", &["N", "Text:I"]);
+}
+
+fn protected_edit(page: &str, keys: &[&str]) {
+    let (mut s, root) = stored(page);
+    s.with_files(|s| {
+        act(s, "jump.start");
+        s.to_select();
+        let before = send(s, keys);
+        assert_eq!(before["panel"]["lobby"]["page"], page);
+        let after = act(s, "level:100");
+        assert_eq!(before["panel"]["lobby"], after["panel"]["lobby"]);
+        let heroes =
+            s.ui.profiles
+                .manager
+                .as_ref()
+                .unwrap()
+                .list_characters()
+                .unwrap();
+        assert_eq!(heroes.len(), 1);
+        assert_eq!(heroes[0].character_name, "Tester");
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn requested_boss_is_the_next_opponent() {
+    for action in ["boss", "boss.last"] {
+        let mut s = tester();
+        s.step();
+        s.state.combat_state.boss_fight_timer = 25.;
+        act(&mut s, action);
+        s.step();
+        assert!(s.state.is_fighting_subzone_boss());
+        assert!(s.state.combat_state.boss_fight_timer < 1.);
+        let part = if action == "boss" {
+            1
+        } else {
+            quest::zones::get_zone(1).unwrap().subzones.len() as u32
+        };
+        assert_eq!(s.state.current_subzone_id(), part);
+        let boss = quest::combat::enemy_generation::generate_boss_for_current_zone(1, part);
+        assert_eq!(s.state.combat_state.current_enemy.unwrap().name, boss.name);
+    }
+}
+
+#[test]
+fn lose_gives_the_enemy_the_next_blow() {
+    let mut s = tester();
+    s.step();
+    act(&mut s, "immortal");
+    act(&mut s, "heal");
+    s.state.combat_state.player_attack_timer = 4.;
+    act(&mut s, "lose");
+    assert!(s.play().iter().any(|e| matches!(e, TickEvent::PlayerDied)));
+}
+
+#[test]
+fn restarting_after_a_jump_keeps_earlier_progress() {
+    let (mut s, root) = stored("restart");
+    s.with_files(|s| {
+        act(s, "jump.vessel");
+        act(s, "jump.start");
+        assert!(s.save_warning().is_empty());
+    });
+    drop(s);
+    let mut s = tester();
+    s.start_synced_roster(
+        &root.join("Saved/QuestProfiles"),
+        root.join("nowhere"),
+        false,
+        None,
+    )
+    .unwrap();
+    s.with_files(|s| {
+        send(s, &["Enter"]);
+        assert!(s.ui.profiles.lobby.is_none());
+        assert!(!s.haven.discovered && !s.enhancement.discovered);
+        assert!(!s.deep.persistent.discovered && !s.loom.persistent.discovered);
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn fresh_board_has_its_own_cooldown() {
+    let mut s = tester();
+    act(&mut s, "play.0");
+    act(&mut s, "game.lose");
+    s.state.game_over_shown_at = Some(std::time::Instant::now());
+    act(&mut s, "play.1");
+    assert!(s.state.active_minigame.is_some());
+    assert!(s.state.game_over_shown_at.is_none());
+}
+
+#[test]
+fn extractor_stores_follow_upgrades_and_downgrades() {
+    let mut s = tester();
+    for action in ["jump.vessel", "loom.level:20", "loom.level:1"] {
+        act(&mut s, action);
+        for node in &s.loom.persistent.nodes {
+            assert_eq!(
+                node.buffer_capacity,
+                node.base_rate * quest::loom::logic::node_level_multiplier(node.level) * 10.
+            );
+            assert!(node.buffer <= node.buffer_capacity);
+        }
+        act(&mut s, "loom.fill");
+    }
+}
+
+#[test]
+fn vessel_gear_can_win_a_real_fight() {
+    for _ in 0..64 {
+        let mut s = tester();
+        act(&mut s, "jump.vessel");
+        assert!(s.state.vessel_signal_discovered);
+        assert!((0..600).any(|_| s
+            .tick_game()
+            .iter()
+            .any(|e| matches!(e, TickEvent::EnemyDefeated { .. }))));
+    }
+}
+
+#[test]
+fn switching_accounts_keeps_playtest_tools() {
+    let (mut s, root) = stored("switch");
+    let source = root.join("nowhere");
+    std::fs::create_dir_all(&source).unwrap();
+    let manager = quest::character::manager::CharacterManager::with_dir(source).unwrap();
+    manager
+        .save_character(&quest::fixtures::fresh("Iris", 0))
+        .unwrap();
+    for key in ["Tab", "Text:i", "Enter", "Enter", "Enter"] {
+        s.with_files(|s| s.input(key));
+    }
+    let frame = send(&mut s, &["Debug:Open"]);
+    assert_eq!(frame["panel"]["lobby"]["local"], false);
+    assert_eq!(frame["debug"]["open"], true);
+    std::fs::remove_dir_all(root).unwrap();
+}

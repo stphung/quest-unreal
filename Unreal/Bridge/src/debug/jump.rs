@@ -339,6 +339,20 @@ fn almost_through(deep: &mut DeepState, layer: u32) {
     });
 }
 
+/// Let Quest finish the last upgrade so it sets the store size too.
+pub(super) fn extractors(state: &mut LoomState, level: u32) {
+    for node in &mut state.persistent.nodes {
+        node.unlocked = true;
+        node.level = level - 1;
+        node.upgrading = true;
+        node.upgrade_remaining_secs = 0.;
+    }
+    loom::logic::tick_node_upgrades(state, 0.);
+    for node in &mut state.persistent.nodes {
+        node.buffer = node.buffer.min(node.buffer_capacity);
+    }
+}
+
 /// The first `count` patterns woven, with shuttles working on the next.
 pub(super) fn loom_at(count: usize) -> LoomState {
     let mut state = LoomState::new();
@@ -346,9 +360,8 @@ pub(super) fn loom_at(count: usize) -> LoomState {
     weave(&mut state, count);
     // The recorded extractors kept pace with the patterns, then stopped at 11.
     let level = [1, 1, 1, 1, 2, 2, 3, 6, 7, 9, 11][count.min(10)];
+    extractors(&mut state, level);
     for node in &mut state.persistent.nodes {
-        node.level = level;
-        node.unlocked = true;
         node.buffer = node.buffer_capacity * 0.6;
     }
     build_shuttles(&mut state);
@@ -580,7 +593,7 @@ impl Session {
         list.refresh_progress();
     }
 
-    pub(super) fn chapter(&mut self, chapter: &Chapter) {
+    pub(super) fn chapter(&mut self, chapter: &Chapter) -> Result<(), String> {
         let goal = mark(chapter.zone);
         let waits = matches!(
             chapter.before,
@@ -665,7 +678,38 @@ impl Session {
         self.settle();
         if matches!(chapter.before, Before::StormCitadel | Before::LastBoss) {
             self.dress_to_win(&mark);
+        } else if chapter.before == Before::Launch {
+            // A single lucky critical hit can disguise a poor loadout.
+            for _ in 0..32 {
+                if (0..3).all(|_| self.wins_on_the_road()) {
+                    return Ok(());
+                }
+                dress(&mut self.state, &mark);
+                self.settle();
+            }
+            return Err("No winning Vessel loadout found. Try the jump again.".into());
         }
+        Ok(())
+    }
+
+    /// The Vessel boss is already beaten. Try the opening road encounter
+    /// on an unsaved copy. Require a win within half the timeout.
+    fn wins_on_the_road(&self) -> bool {
+        use quest::TickEvent::*;
+        let mut trial = Session::new();
+        trial.put_back(self.snap(""));
+        let ticks = quest::core::constants::MOB_FIGHT_TIMEOUT_SECONDS * 500.
+            / quest::TICK_INTERVAL_MS as f64;
+        for _ in 0..ticks as u32 {
+            for event in trial.tick_game() {
+                match event {
+                    EnemyDefeated { .. } => return true,
+                    PlayerDied | CombatRetreat { .. } => return false,
+                    _ => (),
+                }
+            }
+        }
+        false
     }
 
     /// The same gear roll can make a boss impossible, since every hit below

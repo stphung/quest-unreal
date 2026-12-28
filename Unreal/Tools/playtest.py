@@ -16,7 +16,8 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   input 4 DualSense Gamepad_LeftX 0.8          or an axis value
   disconnect 4      simulate losing that device
   press Menu:Open   click whatever on the screen sends this. See targets
-  click 800 450     click a place on the 1600 x 900 screen. point only moves
+  click 800 450     click a place on the 1600 x 900 screen. point X Y only moves
+  point             save this moment
   send Text:h       send a key straight to the game
   wait 1.5          let the game play
   visit 4 3 20      walk up to room 4 of the open Haven map, at tier 3, turned by 20
@@ -78,7 +79,7 @@ class Game:
         if self.process and self.process.poll() is not None:
             return None
         try:
-            seen = json.loads(self.note.read_text())
+            seen = json.loads(self.note.read_text(encoding="utf-8"))
             return seen if host.alive(seen["pid"]) else None
         except (OSError, ValueError, KeyError):
             return None
@@ -98,7 +99,7 @@ class Game:
             # On a Mac the launcher becomes the editor. On Windows it waits for it.
             game = self.process = subprocess.Popen(command, env=dict(env, QUEST_PLAYTEST=self.account), stdin=subprocess.DEVNULL,
                                                    stdout=log, stderr=subprocess.STDOUT, **host.APART)
-        self.note.write_text(json.dumps(dict(pid=game.pid, folder=str(folder))))
+        self.note.write_text(json.dumps(dict(pid=game.pid, folder=str(folder))), encoding="utf-8")
         self.send(["wait 1"], timeout=1800, game=game)
         print(f"Playing as {self.account}. Log at {folder}/game.log")
 
@@ -110,7 +111,7 @@ class Game:
         folder = Path(seen["folder"])
         index = len(list(folder.glob("*.in")))
         part = folder / f"{index}.part"
-        part.write_text("\n".join(orders) + "\n")
+        part.write_text("\n".join(orders) + "\n", encoding="utf-8")
         part.rename(folder / f"{index}.in")
         answer, end = folder / f"{index}.out", time.monotonic() + timeout
         while not answer.exists():
@@ -140,8 +141,12 @@ class Game:
                 self.send([f"targets {path}"])
                 print(written(path).decode().strip())
                 continue
-            elif verb in VERBS:
+            elif verb in VERBS and order != "point":
                 self.send([order, "wait 0.15"], timeout=600)
+                if verb == "point":
+                    # Moving the pointer leaves the last debug note unchanged.
+                    print(order)
+                    continue
             elif re.fullmatch(r"[\w.]+(:-?\d+)?", order):
                 self.send([f"send Debug:Do:{order}", "wait 0.15"])
             else:

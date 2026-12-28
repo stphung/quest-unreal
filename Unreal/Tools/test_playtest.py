@@ -32,6 +32,42 @@ class AnswerTests(unittest.TestCase):
                     game.send(["press Menu:Open"])
         self.assertEqual(2, len(refused))
 
+    def test_point_with_and_without_coordinates(self):
+        game = playtest.Game("Orders")
+        game.send = mock.Mock()
+        game.frame = mock.Mock(return_value={"debug": {"note": "Saved this moment"}})
+        with mock.patch("builtins.print") as output:
+            game.do(["point", "point 800 450"])
+        self.assertEqual(output.call_args_list, [mock.call("point: Saved this moment"), mock.call("point 800 450")])
+        self.assertEqual([call.args[0][0] for call in game.send.call_args_list],
+                         ["send Debug:Do:point", "point 800 450"])
+
+    def test_answer_and_frame_survive_temporary_locks_and_non_ascii_text(self):
+        # Exercise the command path even on hosts where UTF-8 is the default.
+        write = Path.write_text
+
+        def regional_default(path, text, encoding=None):
+            return write(path, text, encoding=encoding or "cp1252")
+
+        with TemporaryDirectory() as folder, mock.patch.object(playtest, "ROOT", Path(folder)), \
+                mock.patch.object(Path, "write_text", regional_default):
+            game = playtest.Game("Étoile")
+            game.home.mkdir(parents=True)
+            game.running = mock.Mock(return_value={"folder": str(game.home)})
+            (game.home / "0.out").touch()
+            with mock.patch.object(Path, "read_bytes", side_effect=[
+                    PermissionError(), b"", PermissionError(), '{"hero":"光 — Étoile"}'.encode("utf-8")
+            ]), mock.patch.object(playtest.time, "sleep"):
+                self.assertEqual(game.frame()["hero"], "光 — Étoile")
+            command = (game.home / "0.in").read_bytes()
+            self.assertIn(str(game.home).encode("utf-8"), command)
+
+    def test_permanent_lock_times_out(self):
+        path = mock.Mock()
+        path.read_bytes.side_effect = PermissionError()
+        with mock.patch.object(playtest.time, "monotonic", side_effect=[0, 11]):
+            self.assertRaises(PermissionError, playtest.written, path)
+
 
 class StopTests(unittest.TestCase):
     def test_a_game_that_quit_is_not_running_for_the_program_that_started_it(self):

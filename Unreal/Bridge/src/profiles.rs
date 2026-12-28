@@ -102,6 +102,11 @@ impl Lobby {
         })
     }
 
+    #[cfg(any(test, feature = "playtest"))]
+    pub(crate) fn blank_creation(&self) -> bool {
+        matches!(&self.page, Page::Create(page) if page.name_input.is_empty())
+    }
+
     pub(crate) fn selecting(&self) -> bool {
         matches!(self.page, Page::Heroes)
     }

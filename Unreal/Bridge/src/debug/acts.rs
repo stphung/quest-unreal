@@ -48,7 +48,7 @@ impl Session {
                 let chapter = chapter.ok_or("There is no such chapter")?;
                 self.close_screens();
                 self.stop_skip();
-                self.chapter(chapter);
+                self.chapter(chapter)?;
                 return Ok(chapter.note.into());
             }
             ("match", _) => {
@@ -108,21 +108,29 @@ impl Session {
                     let zone = zones::get_zone(place.current_zone_id);
                     place.current_subzone_id = zone.map_or(1, |z| z.subzones.len() as u32);
                 }
-                place.kills_in_subzone = KILLS_FOR_BOSS;
                 self.next_foe();
+                self.state.zone_progression.kills_in_subzone = KILLS_FOR_BOSS;
+                self.state.zone_progression.fighting_boss = true;
+                self.state.combat_state.boss_fight_timer = 0.;
+                quest::core::enemy_spawning::spawn_enemy_if_needed(&mut self.state);
             }
             ("win", _) => {
                 let foe = self.state.combat_state.current_enemy.as_mut();
                 foe.ok_or("There is no fight right now")?.current_hp = 1;
             }
             ("lose", _) => {
+                let interval = quest::combat::logic::effective_enemy_attack_interval(&self.state);
                 let fight = &mut self.state.combat_state;
                 fight
                     .current_enemy
                     .as_ref()
                     .ok_or("There is no fight right now")?;
                 fight.player_current_hp = 1;
+                fight.player_attack_timer = 0.;
+                fight.enemy_attack_timer = interval;
                 self.debug.cheats.immortal = false;
+                self.debug.clock.heal = false;
+                return done();
             }
             ("dungeon", "") => return self.enter_dungeon(),
             ("dungeon", "boss") => return self.reach_dungeon_boss(),
@@ -352,11 +360,7 @@ impl Session {
             }
             ("loom", _) => {
                 self.open_loom();
-                for node in &mut self.loom.persistent.nodes {
-                    node.level = count;
-                    node.unlocked = true;
-                }
-                self.loom.graph_dirty = true;
+                jump::extractors(&mut self.loom, count);
             }
             _ => return Err(format!("{id} takes no value")),
         }
