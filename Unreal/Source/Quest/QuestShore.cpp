@@ -3,6 +3,16 @@
 
 namespace Meadow::Country
 {
+V FishingGrid::Point(int I, int J)
+{
+    // The bottom ray hits the water at X = -462.5 cm. Continue the grid
+    // towards the camera to -484.6 without moving any painted reflections.
+    const double T = (I - Foreground) / 108.;
+    const double X = -398. + 1928. * T + 1261. * T * T;
+    const double Y = (J - Rows / 2) * (.0068 * (X + 1550.));
+    return V(X, Y, -30.);
+}
+
 namespace
 {
 // Generated spot names are independent of the current combat zone. The
@@ -486,14 +496,10 @@ struct Landing : Scene
             Water = Mix(Water, Finish(Site.Stone, .79, 0., .14), Rim * (.26 + .083 * Ripple));
             return ReflectedShore(P, Water.Shade(1. - .22 * Timber), Ripple);
         };
-        Ground.Patch(109, 117, [&](int I, int J) -> Mesh::PatchSample {
-            // Denser samples nearest the pier. Normal detail follows the
-            // same streams as the painted wavelets on top.
-            const double T = I / 108.;
-            const double X = -398. + 1928. * T + 1261. * T * T;
-            const double Y = (J - 58) * (.0068 * (X + 1550.));
-            const V P(X, Y, -30.);
-            const double A = .041 * X - .013 * Y, B = .079 * X + .008 * Y;
+        Ground.Patch(FishingGrid::Columns, FishingGrid::Rows, [&](int I, int J) -> Mesh::PatchSample {
+            // Normal detail follows the same streams as the painted wavelets on top.
+            const V P = FishingGrid::Point(I, J);
+            const double A = .041 * P.X - .013 * P.Y, B = .079 * P.X + .008 * P.Y;
             const V N(.042 * sin(A) + .022 * cos(B), .027 * cos(A), 1.);
             return {P, N.GetSafeNormal(), Paint(P)};
         });

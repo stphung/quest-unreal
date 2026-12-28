@@ -4,6 +4,12 @@
 
 namespace Meadow::Country
 {
+struct FishingGrid
+{
+    static constexpr int Foreground = 5, Columns = 109 + Foreground, Rows = 117;
+    static V Point(int I, int J);
+};
+
 void FishingShore(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Sub,
                   const FString &Destination);
 void TrailLanding(Mesh &Ground, Mesh &Mist, const FString &Spot);

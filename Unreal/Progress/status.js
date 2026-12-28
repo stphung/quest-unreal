@@ -620,7 +620,8 @@ receiveQuestStatus({
       "extra": [
         "HD-Shore05",
         "View another fishing location"
-      ]
+      ],
+      "issue": 141
     },
     {
       "id": "travel",
@@ -1084,6 +1085,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-28T05:50:56-08:00",
+      "Water reaches the bottom of the fishing view",
+      "On Mac at 5b45c55, hiding the HUD at Serpent Cove exposed a 43-pixel strip at 1600 × 900. With the water extended toward the camera, a live F2 cycle kept the view lit and the water reached the bottom. The new camera check failed on the old grid and passed on the extended grid. Matched Unreal replays covered all eight shores at 1600 × 900 and Serpent Cove at 1280 × 720, 1920 × 1080 and 1440 × 900. The last kept its letterbox bars. Captures stayed local. Windows was not retested.",
+      "pond",
+      "pond-hd"
+    ],
     [
       "2026-12-28T01:22:11-08:00",
       "Smooth on first play",
@@ -2051,7 +2059,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T01:22:11-08:00",
+  "updated": "2026-12-28T05:50:56-08:00",
   "videos": [
     [
       "Quest-Departure-07",
