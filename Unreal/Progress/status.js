@@ -1009,9 +1009,9 @@ receiveQuestStatus({
       "id": "input",
       "area": "Build & controls",
       "name": "Controller and mouse gameplay",
-      "summary": "The playtest currently uses keyboard input.",
+      "summary": "Play with keys, a controller or a mouse. The sword pointer marks clickable targets.",
       "evidence": "Live tests created and played a hero with clicks, played on four boards bought in the Stormglass, and paused, resumed and skipped a stand-in film. 2,616 targets across 243 recorded screens are large enough, on screen and uncovered. A physical mouse has not been used yet.",
-      "issue": 14
+      "issue": 182
     },
     {
       "id": "settings",
@@ -1086,6 +1086,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-28T07:00:09-08:00",
+      "A sword pointer for Quest",
+      "Aim with the tip. The blade turns turquoise and the guard widens over a target. The Mac Mouse test created native handles at three sizes and checked simulated clicks and controller handoff. MouseBoards hit the intended squares in Chess, Minesweeper, Gomoku and Go. Physical mouse checks on Mac and Windows remain open.",
+      "input",
+      null
+    ],
     [
       "2026-12-28T06:26:54-08:00",
       "Change hero keeps all 14 challenges in view",
@@ -2067,7 +2074,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T06:26:54-08:00",
+  "updated": "2026-12-28T07:00:09-08:00",
   "videos": [
     [
       "Quest-Departure-07",

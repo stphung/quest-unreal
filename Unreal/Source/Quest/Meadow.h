@@ -116,6 +116,8 @@ class UQuestViewport : public UGameViewportClient
     void TryPad(FKey Button);
 
   private:
+    EMouseCursor::Type LastCursor = EMouseCursor::Default;
+    void *ActiveSword = nullptr;
     bool Printable = false, Rehearsed = false;
     bool Shift = false, SuppressCharacter = false;
     TArray<FKey> Modifiers;

@@ -3,6 +3,7 @@
 #include "Preferences.h"
 #if !UE_BUILD_SHIPPING
 #include "GripStudy.h"
+#include "QuestPointer.h"
 #include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
 #include "Camera/CameraActor.h"
@@ -468,6 +469,61 @@ void AMeadowHUD::ProbeDeparture()
     }
 }
 
+// Hardware cursors are outside Unreal's screenshots. Check their painted
+// hotspot and the actual input path independently of the desktop mouse.
+static bool CheckPointer()
+{
+    using namespace QuestControls;
+    if (!QuestPointer::CheckShapes())
+        return false;
+    for (const FVector2D Size : {FVector2D(1280, 720), FVector2D(1920, 1200), FVector2D(3440, 1440)})
+    {
+        FScreen Test;
+        Test.Begin(Size);
+        Test.Rest();
+        Test.End();
+        if (Test.Cursor() != EMouseCursor::None)
+            return false;
+        Test.Point({10, 10}, false);
+        if (Test.Cursor() != EMouseCursor::Default)
+            return false;
+        TArray<FString> Presses;
+        auto Click = [&](FVector2D At, const TCHAR *Expected) {
+            Test.Begin(Size);
+            const FVector2D Pixel = Test.ToPixel(At);
+            Test.Point({FMath::RoundToDouble(Pixel.X), FMath::RoundToDouble(Pixel.Y)}, false);
+            FTarget Target;
+            Target.Area = FBox2D({400, 300}, {412, 312});
+            Target.Press = TEXT("First");
+            Test.Add(Target);
+            Target.Area = FBox2D({412, 300}, {424, 312});
+            Target.Press = TEXT("Second");
+            Test.Add(Target);
+            Target.Area = FBox2D({400, 340}, {500, 352});
+            Target.Kind = FTarget::EKind::Slide;
+            Target.Press = TEXT("Level:%");
+            Test.Add(Target);
+            Test.End();
+            if (Test.Cursor() != EMouseCursor::Hand)
+                return false;
+            Presses.Reset();
+            Test.Mouse(EKeys::LeftMouseButton, IE_Pressed, Presses);
+            Test.Mouse(EKeys::LeftMouseButton, IE_Released, Presses);
+            return Presses.Num() == 1 && Presses[0] == Expected;
+        };
+        if (!Click({410, 306}, TEXT("First")) || !Click({414, 306}, TEXT("Second")) ||
+            !Click({425, 346}, TEXT("Level:25")))
+            return false;
+        Test.Pad(EKeys::Gamepad_FaceButton_Bottom, IE_Pressed, {}, Presses);
+        if (Test.Cursor() != EMouseCursor::None)
+            return false;
+        Test.Point({20, 20});
+        if (Test.Cursor() != EMouseCursor::Default)
+            return false;
+    }
+    return true;
+}
+
 void AMeadowHUD::Probe()
 {
     auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
@@ -846,6 +902,8 @@ void AMeadowHUD::Probe()
         switch (ProbeStep)
         {
         case 0:
+            if (!Check(CheckPointer(), TEXT("pointer tip, hover, clicks and device changes")))
+                return;
             Key(EKeys::N, 'N');
             Key(EKeys::I, 'i');
             Key(EKeys::A, 'a');

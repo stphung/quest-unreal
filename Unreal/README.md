@@ -38,7 +38,7 @@ To test a later part of the game without playing up to it, use [the playtest too
 
 Combat, fishing and dungeon exploration run automatically. Open **Journey** to check the requirements for your next destination.
 
-**Play with the mouse.** Each prompt on the screen is also a button. Click a row, tab or square to select it, then click the main button. Double-click a hero or an invitation to open it. The wheel moves through lists. Right-click marks a mine, turns a wall or clears a digit. On a timed board, click where you want to go. The bar along the bottom of the road opens each place that you have discovered.
+**Play with the mouse.** Aim with the tip of the sword. Its blade turns turquoise and the guard widens over a button. Each prompt on the screen is also a button. Click a row, tab or square to select it, then click the main button. Double-click a hero or an invitation to open it. The wheel moves through lists. Right-click marks a mine, turns a wall or clears a digit. On a timed board, click where you want to go. The bar along the bottom of the road opens each place that you have discovered.
 
 **Open the menu** with **Esc** on the road or the roster, or with its button. It has settings, **Change hero** and **Quit**. The game clock keeps running behind it. [Settings and controls](SETTINGS.md) lists each option and the research behind it. A controller isn’t supported yet. [Issue #23](https://github.com/stphung/quest-unreal/issues/23) tracks it.
 
