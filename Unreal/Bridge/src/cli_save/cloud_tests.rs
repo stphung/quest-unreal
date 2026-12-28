@@ -2,7 +2,7 @@
 //! a game starts and after it closes, and asks when both sides have changed.
 use super::*;
 use crate::{
-    disk::{allow_writes, private_dir},
+    disk::{block_replacement, private_dir},
     Session,
 };
 use quest::{character::manager::CharacterManager, core::paths::with_save_dir, fixtures};
@@ -601,24 +601,25 @@ fn a_failed_copy_warns_retries_and_never_blocks_the_save() {
     let mut game = home.open();
     enter(&mut game, "Rowan");
     play(&mut game, 1);
-    let folder = home.pack().parent().unwrap().to_owned();
-    allow_writes(&folder, false);
+    let before = home.local().unwrap();
+    let release = block_replacement(&home.pack());
     game.state.stormglass = 2;
     game.with_files(Session::save);
     assert_eq!(press(&mut game, "")["saveWarning"], UNSENT);
-    assert_eq!(
-        (evenings(&home.files()), evenings(&home.sent())),
-        (vec![2], vec![1])
-    );
-    allow_writes(&folder, true);
+    let local = CharacterManager::with_dir(home.live()).unwrap();
+    assert_eq!(local.load_character("rowan.json").unwrap().stormglass, 2);
+    assert_eq!(home.local().unwrap(), before);
+    release();
     let retry = |game: &mut Session| {
         game.with_files(|_| ());
     };
     retry(&mut game);
     assert_eq!(evenings(&home.sent()), [1], "not on every frame");
+    assert_eq!(game.save_warning(), UNSENT);
     game.library.as_mut().unwrap().wait_for_steam(RETRY);
     retry(&mut game);
     assert_eq!(evenings(&home.sent()), [2]);
+    assert_eq!(home.sent(), home.files());
     assert_eq!(press(&mut game, "")["saveWarning"], "");
 }
 

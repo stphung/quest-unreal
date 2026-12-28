@@ -41,7 +41,30 @@ pub fn unlink_dir(link: &Path) {
     fs::remove_dir(link).unwrap();
 }
 
-/// Make every save in this folder fail, or let them work again.
+/// Block an existing file's replacement until the caller releases it.
+pub fn block_replacement(path: &Path) -> impl FnOnce() {
+    #[cfg(unix)]
+    {
+        let folder = path.parent().unwrap().to_owned();
+        allow_writes(&folder, false);
+        move || allow_writes(&folder, true)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+        // Readers can still inspect the old copy, but a rename needs delete sharing.
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(path)
+            .unwrap();
+        move || drop(held)
+    }
+}
+
+/// Prevent or permit creating new files and folders here.
 pub fn allow_writes(root: &Path, allowed: bool) {
     #[cfg(unix)]
     {
@@ -51,7 +74,7 @@ pub fn allow_writes(root: &Path, allowed: bool) {
     }
     #[cfg(windows)]
     {
-        // Everyone, denied new files and folders. That also binds an administrator.
+        // Deny creation for Everyone. A replacement can still be a rename from elsewhere.
         let rule: &[&str] = if allowed {
             &["/remove:d", "*S-1-1-0"]
         } else {
