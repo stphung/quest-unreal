@@ -23,6 +23,7 @@
 #include "Standalone.h"
 #if WITH_EDITOR
 #include "DesktopPlatformModule.h"
+#include "GameFramework/PlayerInput.h"
 #include "IDesktopPlatform.h"
 #endif
 
@@ -2273,6 +2274,26 @@ void AMeadowHUD::Tick(float Dt)
         TickDeparture();
     else if (Viewport)
     {
+#if WITH_EDITOR
+        // Check the rendered state after each press, including a held key.
+        // A correct HUD command can still run an engine exec binding.
+        if (Smoke && ReviewFrame >= 48 && ReviewFrame <= 52)
+        {
+            const int Presses = ReviewFrame - 48;
+            const bool Lit = Viewport->GetEngineShowFlags()->Lighting;
+            if (HiddenUI != (Presses % 2 != 0) || Viewport->ViewModeIndex != VMI_Lit || !Lit)
+                UE_LOG(LogTemp, Error, TEXT("Quest after %d F2 presses: hidden=%d view=%d lighting=%d"),
+                       Presses, int(HiddenUI), Viewport->ViewModeIndex, int(Lit));
+            if (Presses < 4)
+                Viewport->TryKey(EKeys::F2, 0, true);
+        }
+        if (Smoke && ReviewFrame == 52)
+        {
+            for (FKey Key : {EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4, EKeys::F5, EKeys::F9, EKeys::Semicolon})
+                if (!PlayerOwner->PlayerInput || !PlayerOwner->PlayerInput->GetBind(Key).IsEmpty())
+                    UE_LOG(LogTemp, Error, TEXT("Quest %s still runs an engine command"), *Key.ToString());
+        }
+#endif
         if (Smoke && ReviewFrame == 60)
         {
             // Drive the viewport, including the paired OS character event.
