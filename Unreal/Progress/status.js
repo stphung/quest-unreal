@@ -1092,6 +1092,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-28T11:17:09-08:00",
+      "Protect playtest heroes and make setups repeatable (#55)",
+      "On Mac, disposable roster tests kept Delete, Rename and unfinished names intact, switched accounts and restarted after a rewind. In Unreal, point saved once, pointer motion moved the cursor, and the Field Guardian and Sporeling Queen appeared before a loss. The bridge also checked extractor storage and challenge timers. All 640 sampled Vessel starts won. Temporary locks and regional encoding were simulated. Native Windows confirmation remains open.",
+      "roster",
+      "guide-New"
+    ],
+    [
       "2026-12-28T10:45:41-08:00",
       "Keep unavailable actions dim and leave the Loom review open",
       "On Mac at b7086d5, Backspace rewrote the account with no title equipped and an unfunded Build lost both source choices. In the corrected offscreen Unreal session, keys and clicks on unavailable actions left the disposable saves unchanged. Both source lists required a selection. Filling the buffers in the open review enabled Build. One click saved one shuttle. Upgrade stayed dim with an empty buffer and while busy. Exchange allowed a 3,000 Stormglass purchase at 3,000 and refused it at 2,999. Unflagging the first plate enabled Reveal. The debug and optimized bridges reopened copies with the chosen title, shuttle, upgrade and spent balance intact. These checks used simulated input and a paused playtest clock. Windows and physical devices remain unverified.",
@@ -2121,7 +2128,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T10:45:41-08:00",
+  "updated": "2026-12-28T11:17:09-08:00",
   "videos": [
     [
       "Quest-Departure-07",

@@ -650,6 +650,10 @@ impl Session {
         }
         library.close_picker();
         next.library = self.library.take();
+        #[cfg(any(test, feature = "playtest"))]
+        {
+            next.debug = self.debug.next_account();
+        }
         *self = next;
         true
     }

@@ -105,6 +105,20 @@ impl Default for Tools {
 }
 
 impl Tools {
+    pub(crate) fn enabled(&self) -> bool {
+        self.on
+    }
+
+    // The driver and its shelf belong to the test run. Undo, cheats and
+    // pending skips belong to the old account.
+    pub(crate) fn next_account(&mut self) -> Self {
+        Self {
+            on: self.on,
+            points: std::mem::take(&mut self.points),
+            ..Self::default()
+        }
+    }
+
     /// Only for an account made for testing.
     pub(crate) fn started() -> Self {
         let given = |name| std::env::var(name).as_deref() == Ok("1");
@@ -384,20 +398,29 @@ impl Session {
 
     /// From the roster, open the highlighted hero, or make one.
     fn debug_hero(&mut self) -> bool {
-        self.debug.open = false;
+        if self.ui.profiles.lobby.is_none() {
+            return true;
+        }
+        if self.has_game_panel() || self.library.as_ref().is_some_and(|l| l.cursor().is_some()) {
+            return false;
+        }
+        let open = std::mem::take(&mut self.debug.open);
         for _ in 0..3 {
             let Some(lobby) = &self.ui.profiles.lobby else {
                 break;
             };
-            if lobby.cursor().is_none() {
-                self.input("Text:T");
-                for c in "ester".chars() {
+            // Enter can confirm rename or deletion. Only type into a blank
+            // creation form and only open a hero from the selector.
+            if lobby.blank_creation() {
+                for c in "Tester".chars() {
                     self.input(&format!("Text:{c}"));
                 }
+            } else if !lobby.selecting() {
+                break;
             }
             self.input("Enter");
         }
-        self.debug.open = true;
+        self.debug.open = open;
         self.ui.profiles.lobby.is_none()
     }
 
@@ -453,6 +476,7 @@ impl Session {
         self.state.last_save_time = Utc::now().timestamp();
         self.state.challenge_menu.close();
         self.state.active_minigame = None;
+        self.state.game_over_shown_at = None;
         self.state.chrono_surge_active = false;
         self.debug.clock.promise = None;
         self.encounter = self.encounter.wrapping_add(1);

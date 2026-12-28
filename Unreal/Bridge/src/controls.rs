@@ -289,7 +289,12 @@ impl Session {
         let Some(files) = self.ui.profiles.files.as_mut() else {
             return;
         };
-        // Keep the native save_files timing and exact set of discovered systems.
+        // A backwards playtest jump can undo discovery. Stage the earlier
+        // state in the same transaction so a restart cannot revive old files.
+        #[cfg(any(test, feature = "playtest"))]
+        let rewind = self.debug.enabled();
+        #[cfg(not(any(test, feature = "playtest")))]
+        let rewind = false;
         let stem = quest::character::manager::sanitize_name(&self.state.character_name);
         let mut outputs = vec![format!("{stem}.json"), "achievements.json".into()];
         for (discovered, file) in [
@@ -298,7 +303,7 @@ impl Session {
             (self.deep.persistent.discovered, "deep.json"),
             (self.loom.persistent.discovered, "loom.json"),
         ] {
-            if discovered {
+            if discovered || rewind {
                 outputs.push(file.into());
             }
         }
@@ -312,6 +317,23 @@ impl Session {
                 &self.deep,
                 &self.loom,
             );
+            #[cfg(any(test, feature = "playtest"))]
+            if rewind {
+                // The stock writer skips undiscovered systems. As above,
+                // change() checks that every expected output was written.
+                if !self.haven.discovered {
+                    quest::haven::save_haven(&self.haven).ok();
+                }
+                if !self.enhancement.discovered {
+                    quest::enhancement::save_enhancement(&self.enhancement).ok();
+                }
+                if !self.deep.persistent.discovered {
+                    quest::deep::save_deep(&self.deep).ok();
+                }
+                if !self.loom.persistent.discovered {
+                    quest::loom::save_loom(&self.loom).ok();
+                }
+            }
             true
         }) {
             Ok(true) => {
