@@ -192,7 +192,7 @@ python3 Unreal/Tools/live_check.py Mouse MouseBoards --checkpoint "$checkpoint"
 python3 Unreal/Tools/live_check.py DepartureMouse --checkpoint "$checkpoint" --departure-file clip.mp4
 ```
 
-`Mouse` types a name and then only clicks. It chooses a female hero, creates and opens them, checks the Native defaults, switches to Smooth and back, changes the individual graphics controls, checks that the clock runs behind the menu and returns to the roster. It then restarts the game and confirms that the settings came back and never reached a hero. `MouseBoards` buys trials in the Stormglass until four boards with squares have taken a click exactly under the pointer. `DepartureMouse` pauses, resumes and skips the film, and changes its volume. Any film of ten seconds or more with sound will do. These tests press virtual mouse buttons inside Unreal. They can’t show how a physical mouse feels.
+`Mouse` types a name and then only clicks. It chooses a female hero, creates and opens them, checks the Smooth defaults, switches to Performance, restores Smooth and selects Native, changes the individual graphics controls, checks that the clock runs behind the menu and returns to the roster. It then restarts the game and confirms that the settings came back and never reached a hero. `MouseBoards` buys trials in the Stormglass until four boards with squares have taken a click exactly under the pointer. `DepartureMouse` pauses, resumes and skips the film, and changes its volume. Any film of ten seconds or more with sound will do. These tests press virtual mouse buttons inside Unreal. They can’t show how a physical mouse feels.
 
 `python3 -B Unreal/Tools/contract.py replay` measures the targets of every recorded screen. It runs with `make check-engine`.
 

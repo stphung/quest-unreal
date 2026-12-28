@@ -331,7 +331,7 @@ const TArray<FOption> &Options()
                    TEXT("Shows frames per second in the corner, so you can see what a setting costs.")));
 
         Page = EPage::Graphics;
-        L.Add(Pick(Quality, Page, TEXT("Quality"), Native,
+        L.Add(Pick(Quality, Page, TEXT("Quality"), Smooth,
                    {{Performance, TEXT("Performance")}, {Smooth, TEXT("Smooth")}, {Native, TEXT("Native")},
                     {Custom, TEXT("Custom")}},
                    TEXT("Native gives the most detail in play and live scenes. Try Smooth for more frames or "
@@ -427,6 +427,9 @@ void Start()
 
     if (!S.Saves)
     {
+        // Review tools capture at full resolution unless they request a preset.
+        if (!S.ThisLaunch && FParse::Param(FCommandLine::Get(), TEXT("QuestReview")))
+            S.ThisLaunch = Native;
         ApplyGraphics();
         return;
     }

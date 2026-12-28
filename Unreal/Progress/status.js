@@ -979,12 +979,13 @@ receiveQuestStatus({
       "area": "Build & controls",
       "name": "Rendering options",
       "summary": "Local play uses a lighter rendering preset. Native resolution is also available.",
-      "evidence": "On this Mac, all three scenes had lower median frame times on both presets. Sunny Fields went from 34.3 to 27.4 ms on Smooth and from 49.7 to 33.7 ms on Native. Slower frames still dropped below 30 fps in the meadow. The review lists frame times for the field, pier and dungeon at 1600 × 900 on an Apple M4. Both presets keep a full-resolution interface. The rendered review films use a fixed 30 fps.",
+      "evidence": "On Mac, the isolated Mouse viewport test checked Smooth, Performance, reset, Native and Custom. MouseAgain confirmed the saved Custom settings survived a restart. Windows remains unverified. On this Mac, all three scenes had lower median frame times on both presets. Sunny Fields went from 34.3 to 27.4 ms on Smooth and from 49.7 to 33.7 ms on Native. Slower frames still dropped below 30 fps in the meadow. The review lists frame times for the field, pier and dungeon at 1600 × 900 on an Apple M4. Both presets keep a full-resolution interface. The rendered review films use a fixed 30 fps.",
       "media": "HD-Beetle",
       "extra": [
         "HD-Pier",
         "Compare with the shoreline"
-      ]
+      ],
+      "issue": 181
     },
     {
       "id": "controls",
@@ -1083,6 +1084,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-28T01:22:11-08:00",
+      "Smooth on first play",
+      "New players start at 83% resolution scale. Restoring Graphics selects Smooth. Saved choices still win, and screenshot and motion reviews retain Native detail.",
+      "quality",
+      "HD-Beetle"
+    ],
     [
       "2026-12-27T09:05:33-08:00",
       "One graphics preset for every area and live scene",
@@ -2043,7 +2051,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-27T09:05:33-08:00",
+  "updated": "2026-12-28T01:22:11-08:00",
   "videos": [
     [
       "Quest-Departure-07",

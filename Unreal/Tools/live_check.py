@@ -128,6 +128,8 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
             if scenario == "Go" and opponent_fps:
                 commands.append(f"t.MaxFPS {opponent_fps}")
             options = ["-ExecCmds=" + ",".join(commands)] if commands else []
+            if native:
+                options.append("-QuestQuality=Native")
             if mode == "Mouse":
                 # A settings file of its own, so that the restart can read it.
                 options = [f"-GameUserSettingsINI={Path(folder).as_posix()}/Settings.ini"]

@@ -822,6 +822,11 @@ void AMeadowHUD::Probe()
             const auto *Variable = IConsoleManager::Get().FindConsoleVariable(Name);
             return Variable ? Variable->GetInt() : -1;
         };
+        auto SmoothGraphics = [&]() {
+            return Value(Option::Quality) == 1 && Setting(TEXT("r.ScreenPercentage")) == 83 &&
+                   Setting(TEXT("r.AntiAliasingMethod")) == 2 && Setting(TEXT("r.Shadow.Virtual.Enable")) == 0 &&
+                   Setting(TEXT("r.ReflectionMethod")) == 2;
+        };
         auto CustomGraphics = [&]() {
             return Value(Option::Quality) == 3 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
                    Setting(TEXT("r.AntiAliasingMethod")) == 4 && Setting(TEXT("r.DynamicGlobalIlluminationMethod")) == 1 &&
@@ -941,12 +946,7 @@ void AMeadowHUD::Probe()
                 return;
             break;
         case 17:
-            if (!Check(Value(Option::Quality) == 2 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
-                           Setting(TEXT("r.AntiAliasingMethod")) == 4 && Setting(TEXT("r.Lumen.HardwareRayTracing")) == 1 &&
-                           Setting(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 8 &&
-                           Setting(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")) == 16 &&
-                           Setting(TEXT("r.MegaLights.EnableForProject")) == 1 && Setting(TEXT("r.Shadow.Virtual.Enable")) == 1 &&
-                           Setting(TEXT("r.ReflectionMethod")) == 1, TEXT("Native graphics on first launch")))
+            if (!Check(SmoothGraphics(), TEXT("Smooth graphics on first launch")))
                 return;
             Shot(TEXT("Graphics"));
             break;
@@ -957,17 +957,21 @@ void AMeadowHUD::Probe()
                 return;
             break;
         case 19:
-            if (!Check(Setting(TEXT("r.ScreenPercentage")) == 83 && Setting(TEXT("r.Shadow.Virtual.Enable")) == 0,
-                       TEXT("Smooth uses fewer pixels and standard shadows")) || !Click(TEXT("Menu:Nudge:Quality:-1")))
+            if (!Check(Setting(TEXT("r.ScreenPercentage")) == 67 && Setting(TEXT("r.ReflectionMethod")) == 0,
+                       TEXT("Performance switches off reflections")) || !Click(TEXT("Text:r")))
                 return;
             break;
         case 20:
-            if (!Check(Setting(TEXT("r.ScreenPercentage")) == 67 && Setting(TEXT("r.ReflectionMethod")) == 0,
-                       TEXT("Performance switches off reflections")) || !Click(TEXT("Menu:Nudge:Quality:1")))
+            if (!Check(SmoothGraphics(), TEXT("Restore defaults selects Smooth")) || !Click(TEXT("Menu:Nudge:Quality:1")))
                 return;
             break;
         case 21:
-            if (!Click(TEXT("Menu:Nudge:Quality:1")))
+            if (!Check(Value(Option::Quality) == 2 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
+                           Setting(TEXT("r.AntiAliasingMethod")) == 4 && Setting(TEXT("r.Lumen.HardwareRayTracing")) == 1 &&
+                           Setting(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 8 &&
+                           Setting(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")) == 16 &&
+                           Setting(TEXT("r.MegaLights.EnableForProject")) == 1 && Setting(TEXT("r.Shadow.Virtual.Enable")) == 1 &&
+                           Setting(TEXT("r.ReflectionMethod")) == 1, TEXT("Native graphics when selected")))
                 return;
             break;
         case 22:
