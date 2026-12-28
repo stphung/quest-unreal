@@ -910,7 +910,8 @@ receiveQuestStatus({
       "extra": [
         "Run-Probe-MixedImport-StayLocal",
         "See Nia still selected after import"
-      ]
+      ],
+      "issue": 50
     },
     {
       "id": "import",
@@ -1085,6 +1086,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-28T06:26:54-08:00",
+      "Change hero keeps all 14 challenges in view",
+      "On Mac at a147d41, seven invitations put the buttons over the frame and 14 hid the warning. Change hero now uses two columns from six invitations onward. A compile-time check failed with the old height and passed with the new one. Live Unreal tests covered 1, 3, 5, 6, 7 and 14 invitations. Stay kept the hero and offers. Leave returned to the roster and the saved hero reopened without the offers. Both text sizes fit at 1280 × 720, 1280 × 800, 1440 × 810 and 1600 × 900. Unreal replays covered 1080p, 1440p and 4K, including a simulated 15th offer with 13 names and “+2 more”. Captures stayed local. Windows was not retested.",
+      "roster",
+      "guide-New"
+    ],
     [
       "2026-12-28T05:50:56-08:00",
       "Water reaches the bottom of the fishing view",
@@ -2059,7 +2067,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T05:50:56-08:00",
+  "updated": "2026-12-28T06:26:54-08:00",
   "videos": [
     [
       "Quest-Departure-07",
