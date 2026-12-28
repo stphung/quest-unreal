@@ -692,8 +692,8 @@ void AMeadowHUD::DrawInterface()
             const int Goal = Num(TEXT("target")), Defeated = Encounter ? Goal : Num(TEXT("kills"));
             // The outgoing place card is a frozen snapshot. Once the
             // guardian falls, retire its clock on the impact frame.
-            const bool Won = Encounter && !Arrived && !Retreat;
-            Label(Won ? TEXT("BOSS DEFEATED") : Encounter ? TEXT("BOSS ENCOUNTER") : TEXT("BOSS PROGRESS"),
+            const bool Lost = Encounter && !Arrived && Retreat;
+            Label(Encounter ? BossCard() : TEXT("BOSS PROGRESS"),
                   1158, 47, 16, Gold, false, true, 135);
             const FString Guardian = Run.Text(TEXT("guardian"));
             TGuardValue<float> GuardianLayer(Atlas.Coverage, CardAlpha);
@@ -704,9 +704,10 @@ void AMeadowHUD::DrawInterface()
                 Label(FString::Printf(TEXT("%.1fs"), Remaining), 1501, 78, 20, Remaining < 10 ? Coral : Gold, true);
                 Label(TEXT("ENRAGE"), 1501, 46, 13, Mist, true, true, 95);
             }
-            else
+            else if (!Lost)
                 Label(Ratio(Defeated, Goal), 1501, 78, 20, Paper, true);
-            QuestEnamel::Progress(Atlas, Goal, Defeated, Encounter);
+            if (!Lost)
+                QuestEnamel::Progress(Atlas, Goal, Defeated, Encounter);
         }
     }
 
@@ -800,6 +801,7 @@ void AMeadowHUD::DrawInterface()
                                                     : Travel < Meadow::Angling::SetRod ? TEXT("Stowing the rod")
                                                     : Travel < .475 ? TEXT("Picking up the bucket") : TEXT("Leaving the pier"))
                              : FromScene.Z == 2 ? (Retreat ? TEXT("Dungeon retreat") : TEXT("Leaving the dungeon"))
+                             : Retreat          ? TEXT("Retreating")
                                                 : TEXT("On the trail"))
         : Fish && !Landings.IsEmpty() && CatchAge() <
              (Landings.Last().Count > 1 ? 1.18 : 1.03) ? TEXT("Landing the catch")

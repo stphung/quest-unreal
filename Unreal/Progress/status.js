@@ -744,7 +744,8 @@ receiveQuestStatus({
       "extra": [
         "Guard-Early-Region06",
         "See the previous hammer guard"
-      ]
+      ],
+      "issue": 47
     },
     {
       "id": "visuals",
@@ -1091,6 +1092,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-28T11:44:24-08:00",
+      "Turn away from surviving bosses and reserve victory for kills",
+      "On a disposable Mac hero, a loss to the Sporeling Queen showed BOSS DEFEATED and sent the hero through her. After the fix the card reads RETREAT and the hero turns away. In Unreal replays of Rust fights, enrage also showed retreat and a kill still showed victory. Route checks cover a loss in the starting meadow, dungeon retreat, dungeon victory, connected rooms and returning from fishing. Native Windows remains unverified.",
+      "boss",
+      "Guard-Final-Region06"
+    ],
     [
       "2026-12-28T11:17:09-08:00",
       "Protect playtest heroes and make setups repeatable (#55)",
@@ -2128,7 +2136,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T11:17:09-08:00",
+  "updated": "2026-12-28T11:44:24-08:00",
   "videos": [
     [
       "Quest-Departure-07",

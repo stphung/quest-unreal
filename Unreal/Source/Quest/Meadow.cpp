@@ -794,7 +794,6 @@ void AMeadowHUD::Pose()
         if (!Roster && !Model.IsEmpty() && (!Reviewing || AnimatedReview))
         {
             const bool Down = Encounter != LastEncounter || Run.Frame->GetNumberField(TEXT("reward")) > 0;
-            Retreat = !Down && FromScene.Z == 2 && LastScene.Z != 2 && Travel < 1;
             RetireEnemy(Down);
         }
         LastEncounter = Encounter;

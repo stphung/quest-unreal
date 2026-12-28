@@ -1146,3 +1146,80 @@ fn action_poll_uses_the_original_capped_step_before_the_welcome_report() {
     assert_eq!(motion(&run), motion(&direct));
     assert_eq!(frame(&run)["resumed"], false);
 }
+
+/// A retreat and a kill both replace the opponent. Only the kill advances
+/// encounter. Keep the actual sequence so Unreal can test its outgoing card,
+/// the direction of the first stride and the surviving enemy together.
+#[test]
+fn boss_and_dungeon_departures() {
+    for name in [
+        "BossDeath",
+        "BossEnrage",
+        "BossVictory",
+        "DungeonDeath",
+        "MeadowDeath",
+    ] {
+        let mut run = Session::new();
+        if name == "DungeonDeath" {
+            run.state.active_dungeon = Some(fixtures::dungeon_in_progress(1));
+        } else {
+            let part = if name == "MeadowDeath" { 1 } else { 2 };
+            fixtures::advance_to_zone(&mut run.state, 1, part);
+            run.state.zone_progression.kills_in_subzone = KILLS_FOR_BOSS;
+            run.state.zone_progression.fighting_boss = true;
+        }
+        quest::core::enemy_spawning::spawn_enemy_if_needed(&mut run.state);
+        let fight = &mut run.state.combat_state;
+        match name {
+            "BossVictory" => fight.current_enemy.as_mut().unwrap().current_hp = 1,
+            "BossEnrage" => fight.boss_fight_timer = BOSS_ENRAGE_SECONDS - 1.,
+            _ => {
+                fight.player_current_hp = 1;
+                fight.enemy_attack_timer = 1.;
+            }
+        }
+        let mut shots = std::collections::BTreeMap::new();
+        shots.insert("T000".to_string(), preview(&mut run));
+        let first = run.encounter;
+        let mut outcome = false;
+        for i in 1..=52 {
+            let events = run.tick_game();
+            let resolved = !outcome
+                && events.iter().any(|event| {
+                    matches!(
+                        (name, event),
+                        ("BossVictory", TickEvent::SubzoneBossDefeated { .. })
+                            | ("BossEnrage", TickEvent::BossEnrage { .. })
+                            | ("BossDeath" | "MeadowDeath", TickEvent::CombatRetreat { .. })
+                            | ("DungeonDeath", TickEvent::PlayerDiedInDungeon)
+                    )
+                });
+            run.render(events);
+            if resolved {
+                outcome = true;
+                assert_eq!(
+                    run.state.current_subzone_id(),
+                    if name == "BossVictory" { 3 } else { 1 },
+                    "{name}"
+                );
+                assert!(run.state.active_dungeon.is_none());
+                assert!(!run.state.is_fighting_subzone_boss());
+                assert_eq!(
+                    run.encounter,
+                    first + u32::from(name == "BossVictory"),
+                    "{name}"
+                );
+            }
+            shots.insert(format!("T{i:03}"), frame(&run));
+        }
+        assert!(outcome, "{name}");
+        if std::env::var_os("QUEST_CAPTURE_FIXTURES").is_some() {
+            std::fs::create_dir_all("../Saved/ArtReview").unwrap();
+            std::fs::write(
+                format!("../Saved/ArtReview/{name}.json"),
+                serde_json::to_vec(&shots).unwrap(),
+            )
+            .unwrap();
+        }
+    }
+}

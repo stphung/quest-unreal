@@ -34,6 +34,13 @@ bool Revisited(const Trials::View &Maze, FIntPoint Here)
 }
 } // namespace
 
+const TCHAR *AMeadowHUD::BossCard() const
+{
+    if (LeftBoss && !OnLocation)
+        return Retreat ? TEXT("RETREAT") : TEXT("BOSS DEFEATED");
+    return TEXT("BOSS ENCOUNTER");
+}
+
 void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials::View &Maze)
 {
     const bool Fishing = Fish.IsValid(), Dungeon = Maze.IsValid();
@@ -44,8 +51,17 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
     const FIntPoint Room = Expedition::Position(Maze);
     const FString FishingSpot = Fishing ? Fish->GetStringField(TEXT("spot")) : FString();
     const bool Live = (!Reviewing || AnimatedReview) && !Studying && LastScene.X > 0 && !Roster && !AtRoster;
+    // Use the same snapshot as the impact and the outgoing creature.
+    // Death and enrage leave the encounter number alone, even when
+    // the safe place is the same first subzone the hero is standing in.
+    const bool Boss = Run.Flag(TEXT("boss"));
+    const bool LeavingBoss = Live && OnLocation && FacingBoss && !Boss;
+    int32 Encounter = LastEncounter;
+    Run.Frame->TryGetNumberField(TEXT("encounter"), Encounter);
+    const bool Lost = LeavingBoss && Encounter == LastEncounter && !Fishing && !Dungeon;
+    FacingBoss = Boss && !Roster;
     const bool Switching = AtRoster != Roster;
-    const bool Different = Switching || Scene != LastScene || (Fishing && FishingSpot != Destination) ||
+    const bool Different = Switching || Lost || Scene != LastScene || (Fishing && FishingSpot != Destination) ||
                            (Dungeon && Maze->GetStringField(TEXT("name")) != Destination);
     const bool NextRoom = !Different && Dungeon && Room != LastRoom;
     AtRoster = Roster;
@@ -76,7 +92,7 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
         double Completed = 0;
         if (const auto Journal = Run.Object(TEXT("journal")))
             Journal->TryGetNumberField(TEXT("dungeons"), Completed);
-        const bool Retreating = Different && LastScene.Z == 2 && Completed <= DungeonsOnEntry;
+        const bool Retreating = Lost || (Different && LastScene.Z == 2 && Completed <= DungeonsOnEntry);
         if (Different && Dungeon)
             DungeonsOnEntry = Completed;
         // Follow the bonus the current Rust session actually uses. Older
@@ -152,7 +168,7 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
                     WalkPath = {0, .54f, .267f, -8.f + Bend, 0, SwiftAngler ? 2.f : 3.f};
                     TravelDuration = Meadow::Angling::ApproachSeconds / (SwiftAngler ? Meadow::Angling::SwiftTempo : 1.f);
                 }
-                else if (FromScene.Z == 2)
+                else if (Retreating || FromScene.Z == 2)
                 {
                     // A survivor blocks the right side. Escape to the left.
                     // On a clear, turn upstage towards the raised portcullis.
@@ -194,6 +210,7 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
             }
             OnLocation = false;
             Retreat = Retreating;
+            LeftBoss = LeavingBoss && (Lost || Encounter != LastEncounter);
         }
     }
     TravelPose();

@@ -24,6 +24,7 @@ DEFAULT = ("Entrance", "Escape", "Pond", "Return", "Trail", "Room", "Handoff")
 RESETS = ("PrestigePier", "PrestigeSetup")
 MENUS = ("AnglerBook", *RESETS)
 TRIPS = ("FishingTrip", "SwiftPond", "SwiftReels", "TwoPonds", *MENUS)
+DEPARTURES = ("BossDeath", "BossEnrage", "MeadowDeath", "BossVictory", "DungeonDeath")
 TAG = "Quest route "
 
 
@@ -421,6 +422,21 @@ def check(name, log, verbose=False):
     if name == "DryLand":
         assert seams and any(s.rod and abs(s.angle) > 175 for s in samples)
         assert all(not s.rod for s in samples[seams[0]:])
+    if name in DEPARTURES:
+        leaving = [s for s in samples if not s.arrived and s.cover < .5]
+        won = name == "BossVictory"
+        assert leaving and seams, (name, "missing departure")
+        assert all(bool(s.retreat) != won for s in leaving), (name, "wrong outcome")
+        if won:
+            assert max(s.root[1] for s in leaving) > leaving[0].root[1] + 60, name
+        else:
+            assert any(s.survivor and abs(s.angle) > 165 for s in leaving), (name, "no turn away")
+            # Allow the impact recoil, but never a forward stride through the survivor.
+            advance = [s.root[1] - leaving[0].root[1] for s in leaving]
+            assert max(advance) < 30 and min(advance) < -45, (name, min(advance), max(advance))
+        if name != "DungeonDeath":
+            cards = {line.split("Quest boss card ")[1] for line in lines if "Quest boss card " in line}
+            assert cards == ({"BOSS DEFEATED"} if won else {"RETREAT"}), (name, cards)
     if name == "VictoryRoad":
         assert any(abs(s.door) > 65 and not s.retreat for s in samples)
     if name in ('MazeWalk', 'SixReturns'):
@@ -439,6 +455,7 @@ def check(name, log, verbose=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("takes", nargs="*")
+    parser.add_argument("--departures", action="store_true", help="record and replay boss and dungeon exits")
     parser.add_argument("--fishing", action="store_true", help="round trips, book interruptions and all 25 species")
     parser.add_argument("--book", action="store_true", help="repeat with Character and Journey toggled")
     parser.add_argument("--figure", choices=("male", "female"), default="male", help="which hero walks")
@@ -446,6 +463,15 @@ if __name__ == "__main__":
     parser.add_argument("--logs", action="store_true", help="use existing Unreal route traces")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
+    if args.departures:
+        if args.takes or args.fishing:
+            parser.error("use --departures by itself")
+        if not args.logs:
+            env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
+            subprocess.run(["cargo", "test", "--locked", "--manifest-path", "Bridge/Cargo.toml",
+                            "regression::boss_and_dungeon_departures", "--", "--exact"],
+                           cwd=ROOT, env=dict(env, QUEST_CAPTURE_FIXTURES="1"), check=True)
+        args.takes = DEPARTURES
     if args.takes and args.fishing:
         parser.error("use --fishing without individual takes")
     for key in (fishing_runs() if args.fishing else args.takes or DEFAULT):

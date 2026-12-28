@@ -470,6 +470,8 @@ class AMeadowHUD : public AHUD
     float FallTime = -10;
     int32 LastEncounter = 0;
     bool Dispersing = false, Retreat = false;
+    bool FacingBoss = false, LeftBoss = false;
+    const TCHAR *BossCard() const;
     Bestiary::Form PastShape;
     Bestiary::Cue PastCue{}, LiveCue{};
     void RetireEnemy(bool Defeated);

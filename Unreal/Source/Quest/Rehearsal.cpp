@@ -198,6 +198,8 @@ void AMeadowHUD::TraceJourney(int Frame)
                Frame, LastEncounter, int(EnemyBar.Defeated), EnemyBar.Current, EnemyBar.Maximum,
                Value, Cap, EnemyBar.Opacity, *EnemyBar.Name, *Model);
     }
+    if (!OnLocation && LeftBoss)
+        UE_LOG(LogTemp, Display, TEXT("Quest boss card %s"), BossCard());
     const bool ContactFlash = Sparks->IsVisible() || CounterSparks->IsVisible();
     UE_LOG(LogTemp, Display,
            TEXT("Quest route %d %.4f %d %d %d %d %d %.4f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f "
