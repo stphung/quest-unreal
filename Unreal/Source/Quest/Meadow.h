@@ -114,6 +114,7 @@ class UQuestViewport : public UGameViewportClient
     void *ActiveSword = nullptr;
     bool Printable = false, Rehearsed = false;
     bool Shift = false, SuppressCharacter = false;
+    bool Erasing = false;
     TArray<FKey> Modifiers;
     FKey WakeKey;
     double FocusAt = -1.;
