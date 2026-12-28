@@ -29,6 +29,7 @@ with source.open(encoding="utf-8") as rows:
         joints[name] = row["parent"].casefold(), tuple(float(row[k]) for k in "xyz")
 sys.path.insert(0, str(root / "Tools"))
 import build_figures  # noqa: E402
+import landmarks  # noqa: E402
 
 # Scenery has no skeleton to compare.
 scenery = {name for group in build_figures.SCENERY for name in build_figures.names(root / "Tools", group)}
@@ -43,6 +44,9 @@ registered = {name for group in libraries for name in build_figures.names(root /
 if missing := registered - exports:
     raise ValueError(f"Missing rig exports {sorted(missing)}")
 
+landmarks.source()
+landmarks.imported(reference)
+print("Checked provisional landmarks on Rowan, Aspen and both Common Vanguard bases.")
 
 # Each exported mesh has one armature. Compare in armature space to exclude
 # the gallery offsets in the .blend. Unreal and Blender have opposite Y axes
@@ -64,12 +68,13 @@ for library in libraries:
         errors = []
         for bone in bones:
             parent, position = expected[bone.name.casefold()]
-            if parent != (bone.parent.name.casefold() if bone.parent else ""):
-                raise ValueError(f"Changed parent at {obj.name}/{bone.name}")
+            wanted = bone.parent.name if bone.parent else ""
+            if parent != wanted.casefold():
+                raise ValueError(f"{obj.name}/{bone.name} expected parent {wanted}, observed {parent}")
             x, y, z = bone.head_local
             distance = math.dist((x, -y, z), position)
             if not math.isfinite(distance) or distance > .01:  # one tenth of a millimeter
-                raise ValueError(f"Check {obj.name}/{bone.name} ({distance:.6f} cm)")
+                raise ValueError(f"{obj.name}/{bone.name} expected {(x, -y, z)} cm, observed {position} cm")
             errors.append(distance)
         measured[obj.name] = max(errors)
 if set(measured) != exports:
