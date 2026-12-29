@@ -154,6 +154,7 @@ def play(options):
         if "QUEST_IMPORT_REVIEW" not in env:
             env["QUEST_CLI_DIR"] = str(home / "Terminal")
         Path(env["QUEST_DIR"]).mkdir(parents=True, exist_ok=True)
+        print("Starting Quest playtest session", flush=True)
     elif command == "--journey":
         script("record.py", "--journey", env=env)
         run += [f"-QuestTake={scene}", "-QuestMotion", "-QuestReview", *QUIET]
