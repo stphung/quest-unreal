@@ -556,7 +556,8 @@ static bool CheckPointer()
     }
     if (!QuestPointer::CheckShapes())
         return false;
-    for (const FVector2D Size : {FVector2D(1280, 720), FVector2D(1920, 1200), FVector2D(3440, 1440)})
+    for (const FVector2D Size : {FVector2D(1280, 720), FVector2D(1920, 1080), FVector2D(1920, 1200),
+                                 FVector2D(2560, 1440), FVector2D(3440, 1440)})
     {
         FScreen Test;
         Test.Begin(Size);
@@ -568,7 +569,7 @@ static bool CheckPointer()
         if (Test.Cursor() != EMouseCursor::Default)
             return false;
         TArray<FString> Presses;
-        auto Click = [&](FVector2D At, const TCHAR *Expected) {
+        auto Aim = [&](FVector2D At) {
             Test.Begin(Size);
             const FVector2D Pixel = Test.ToPixel(At);
             Test.Point({FMath::RoundToDouble(Pixel.X), FMath::RoundToDouble(Pixel.Y)}, false);
@@ -592,6 +593,9 @@ static bool CheckPointer()
             Target.Heading = {1, 0};
             Test.Add(Target);
             Test.End();
+        };
+        auto Click = [&](FVector2D At, const TCHAR *Expected) {
+            Aim(At);
             if (Test.Cursor() != EMouseCursor::Hand)
                 return false;
             Presses.Reset();
@@ -604,7 +608,24 @@ static bool CheckPointer()
             !Click({500, 346}, TEXT("Level:100")) || !Click({410, 480}, TEXT("Up")) ||
             !Click({410, 520}, TEXT("Down")))
             return false;
+        // Capture follows a drag off the track until focus is lost.
+        Presses.Reset();
+        Aim({450, 346});
+        Test.Mouse(EKeys::LeftMouseButton, IE_Pressed, Presses);
+        Test.Point({Size.X + 10, 0});
+        Test.Tick(FPlatformTime::Seconds(), Presses);
+        Test.Point({-10, 0});
+        Test.Tick(FPlatformTime::Seconds(), Presses);
+        Test.Release();
+        Test.Point(Test.ToPixel({450, 346}), false);
+        Test.Tick(FPlatformTime::Seconds(), Presses);
+        const TArray<FString> Drag = {TEXT("Level:50"), TEXT("Level:100"), TEXT("Level:0")};
+        if (Presses != Drag)
+            return false;
         Test.Pad(EKeys::Gamepad_FaceButton_Bottom, IE_Pressed, {}, Presses);
+        if (Test.Cursor() != EMouseCursor::None)
+            return false;
+        Test.Point(Test.ToPixel({450, 346}) + FVector2D(1, 1));
         if (Test.Cursor() != EMouseCursor::None)
             return false;
         Test.Point({20, 20});
@@ -1329,23 +1350,37 @@ void AMeadowHUD::Probe()
                     return;
                 break;
             case 2:
-                if (!DepartureVisible || At < 1.)
+                if (!DepartureVisible || At < 3.)
+                    return;
+                if (!Check(Keys->Screen.Cursor() == EMouseCursor::None, TEXT("idle film hides cursor")))
                     return;
                 // A moving pointer brings the controls back.
                 Keys->TryPoint({800, 400});
                 break;
             case 3:
-                if (!Click(TEXT("SpaceBar")))
+                if (!Check(Keys->Screen.Cursor() != EMouseCursor::None, TEXT("movement wakes film cursor")) ||
+                    !Click(TEXT("SpaceBar")))
                     return;
                 break;
             case 4:
-                if (!Check(DepartureHeld, TEXT("pause the film")) || !Click(TEXT("Film"), .5))
+                if (!Check(DepartureHeld, TEXT("pause the film")))
+                    return;
+                Keys->TryClick({1180, 846});
+                break;
+            case 5:
+                if (!Check(QuestPreferences::Value(QuestPreferences::Option::Film) == 0, TEXT("film volume left endpoint")))
+                    return;
+                Keys->TryClick({1460, 846});
+                break;
+            case 6:
+                if (!Check(QuestPreferences::Value(QuestPreferences::Option::Film) == 100, TEXT("film volume right endpoint")) ||
+                    !Click(TEXT("Film"), .5))
                     return;
                 ProbeBegin = At;
                 ProbeCursor = Played;
                 ProbeLast = Time;
                 break;
-            case 5:
+            case 7:
                 if (Time - ProbeLast < 2.5)
                     return;
                 if (!Check(FMath::Abs(At - ProbeBegin) < .1 && Played - ProbeCursor >= 2,
@@ -1355,12 +1390,12 @@ void AMeadowHUD::Probe()
                 Shot(TEXT("Paused"));
                 Next(.3);
                 return;
-            case 6:
+            case 8:
                 if (!Click(TEXT("SpaceBar")))
                     return;
                 Next(1.);
                 return;
-            case 7:
+            case 9:
                 if (!Check(!DepartureHeld && At > ProbeBegin + .4, TEXT("resume the film")) || !Click(TEXT("Escape")))
                     return;
                 Next(1.);

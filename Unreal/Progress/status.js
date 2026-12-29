@@ -1021,7 +1021,7 @@ receiveQuestStatus({
       "name": "Controller and mouse gameplay",
       "summary": "Play with keys, a controller or a mouse. The sword pointer marks clickable targets.",
       "evidence": "Live tests created and played a hero with clicks, played on four boards bought in the Stormglass, and paused, resumed and skipped a stand-in film. 2,616 targets across 243 recorded screens are large enough, on screen and uncovered. A physical mouse has not been used yet.",
-      "issue": 129
+      "issue": 182
     },
     {
       "id": "settings",
@@ -1096,6 +1096,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-29T13:13:50-08:00",
+      "Film slider endpoints accept clicks",
+      "Mac Unreal virtual mouse tests passed for film idle and wake, volume at 0, 50 and 100 percent, settings restart and board picks. Five simulated viewport sizes covered drag cancellation and controller handoff. Both native shapes were created at three sizes. Physical review remains open.",
+      "input",
+      null
+    ],
     [
       "2026-12-29T11:32:47-08:00",
       "Keep Act I controls aligned with the picture",
@@ -2195,7 +2202,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-29T11:32:47-08:00",
+  "updated": "2026-12-29T13:13:50-08:00",
   "videos": [
     [
       "Quest-Departure-07",
