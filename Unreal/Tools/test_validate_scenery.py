@@ -273,7 +273,17 @@ class EffectTest(RuleTest):
             mat = Material(path.split('.')[0], usages=usages)
             self.check_asset(mat)
             mat.usages = usages[1:]
-            self.check_asset(mat, usages[0], 'material.py')
+            self.check_asset(mat, usages[0], 'vision.py' if path == '/Game/M_Flame.M_Flame' else 'material.py')
+
+    def test_only_the_two_cinder_cards_use_fire(self):
+        fire = Material('/Game/M_Flame')
+        paint = Material('/Game/M_Meadow')
+        for i in (1, 2):
+            path = f'/Game/Impacts/SM_Cinder{i}'
+            self.check_asset(StaticMesh(path, 'Dye', paint=fire))
+            self.check_asset(StaticMesh(path, 'Dye', paint=paint), 'must use only M_Flame')
+        self.check_asset(StaticMesh('/Game/Impacts/SM_Cinder0', 'Dye', paint=fire), 'must use only M_Meadow')
+        self.check_asset(Material('/Game/M_Flame', usages=()), 'MATUSAGE_NIAGARA_MESH_PARTICLES', 'vision.py')
 
     def test_particles_use_the_painted_material(self):
         paint = Material('/Game/M_Meadow')
@@ -500,6 +510,7 @@ class ReportTest(unittest.TestCase):
     def test_every_built_asset_has_a_rule_or_only_the_reference_check(self):
         wanted = check_assets.expected()
         self.assertIn('QuestFigureValidator', wanted['/Game/Legends/StormLeviathan'])
+        self.assertIn('QuestEffectValidator', wanted['/Game/M_Flame'])
         for name, rules in wanted.items():
             self.assertIn(check_assets.REFERENCES, rules, name)
             covered = name.startswith(('/Game/Deep/', '/Game/Impacts/', '/Game/Figures/', '/Game/Legends/', '/Game/Motion/'))

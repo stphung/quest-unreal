@@ -15,7 +15,7 @@ REFERENCES = "AssetValidator_AssetReferenceRestrictions"
 RULES = {"Deep": "QuestSceneryValidator", "Impacts": "QuestEffectValidator", "Figures": "QuestFigureValidator",
          "Legends": "QuestFigureValidator", "Motion": "QuestMotionValidator"}
 SURFACES = {"T_": "QuestSceneryValidator", "M_Deep": "QuestSceneryValidator", "M_Defeat": "QuestEffectValidator",
-            "M_Company": "QuestEffectValidator", "M_Meadow": "QuestEffectValidator"}
+            "M_Company": "QuestEffectValidator", "M_Meadow": "QuestEffectValidator", "M_Flame": "QuestEffectValidator"}
 
 
 def expected():

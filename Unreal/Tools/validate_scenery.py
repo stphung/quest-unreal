@@ -25,6 +25,7 @@ TEXTURES = {
 # A cooked game draws the engine's default material where one of these is off.
 USAGES = {
     '/Game/M_Meadow.M_Meadow': ('MATUSAGE_SKELETAL_MESH', 'MATUSAGE_NIAGARA_MESH_PARTICLES'),
+    '/Game/M_Flame.M_Flame': ('MATUSAGE_NIAGARA_MESH_PARTICLES',),
     '/Game/M_Defeat.M_Defeat': ('MATUSAGE_SKELETAL_MESH',),
     '/Game/M_Company.M_Company': ('MATUSAGE_SKELETAL_MESH',),
 }
@@ -101,15 +102,18 @@ def usage_errors(material):
     missing = [name for name in USAGES[material.get_path_name()]
                if not ue.MaterialEditingLibrary.has_material_usage(material, getattr(ue.MaterialUsage, name))]
     if missing:
-        yield f"needs {' and '.join(missing)}. Restore it in material.py and rebuild Materials"
+        script = 'vision.py' if material.get_path_name() == '/Game/M_Flame.M_Flame' else 'material.py'
+        yield f"needs {' and '.join(missing)}. Restore it in {script} and rebuild Materials"
 
 
 def particle_errors(mesh):
-    # Niagara draws the slot as it is. Scenery in /Game/Deep is painted at runtime instead.
+    # The two flame cards use the live instance of M_Flame. SM_Cinder0 is a painted spark.
+    name = mesh.get_path_name().rsplit('.', 1)[-1]
+    paint = 'M_Flame' if name in ('SM_Cinder1', 'SM_Cinder2') else 'M_Meadow'
     slots = [slot.material_interface for slot in mesh.get_editor_property('static_materials')]
     names = [slot.get_path_name() if slot else 'nothing' for slot in slots]
-    if names != ['/Game/M_Meadow.M_Meadow']:
-        yield f'must use only M_Meadow, found {names}. Restore it in BuildImpacts.cpp and rebuild Materials'
+    if names != [f'/Game/{paint}.{paint}']:
+        yield f'must use only {paint}, found {names}. Restore it in BuildImpacts.cpp and rebuild Materials'
 
 
 def system_errors(system):
