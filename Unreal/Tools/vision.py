@@ -129,6 +129,7 @@ g.out(soft, "OPACITY")
 assert catalog.save_loaded_asset(mat, False)
 
 mat = material("M_Flame", ue.BlendMode.BLEND_TRANSLUCENT, True)
+edit.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_NIAGARA_MESH_PARTICLES)
 g = Graph(mat)
 flame = g.custom("Fire on a card", (tools / "flame.ush").read_text(), 1, {
     "Fuel": g.uv(2),
