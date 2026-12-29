@@ -204,11 +204,16 @@ CHECKS = (
     Check("fabric-pattern", "engine",
           (str(host.EDITOR), str(REPO / "Unreal/Quest.uproject"), "-unattended", "-nullrhi", "-nosplash",
            "-nosound", "-nop4", "-nopause", "-stdout", "-FullStdOutLogOutput", "-NoAutoSave",
+           # Restoring Editor Preferences focuses its search box without a native window under NullRHI.
+           # Slate also keys its shared JSON layout by the ini basename.
+           f"-EditorLayoutIni={LOGS / 'QuestFabricLayout.ini'}",
            "-NoLoadStartupPackages", "-ExecCmds=Automation RunTests Quest.Environment.Fabrics",
            "-TestExit=Automation Test Queue Empty"),
           "Cloth, wraps, borders and cape panels keep the correct material and rest pattern on the runtime mesh.",
           "Inspect Quest.Environment.Fabrics in fabric-pattern.log for the failing mesh or channel.",
-          needs=("unreal",), after=("compile",), expect=r"Result=\{Success\} .*Path=\{Quest\.Environment\.Fabrics\}",
+          needs=("unreal",), after=("compile",),
+          expect=(r"Test Started\. Name=\{Fabrics\} Path=\{Quest\.Environment\.Fabrics\}"
+                  r"(?=(?s:.*?)Test Completed\. Result=\{Success\} Name=\{Fabrics\} Path=\{Quest\.Environment\.Fabrics\})"),
           editor=True, heavy=True),
     Check("deep-normals", "engine", tool("check_deep_normals.py"),
           "Deep stone corners retain their normals and material channels, and workers release temporary meshes.",
