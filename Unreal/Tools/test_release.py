@@ -123,12 +123,13 @@ class ContentTests(Folder):
                 release.shutil.rmtree(self.root / "game", ignore_errors=True)
                 self.assertIn("all 1 models", release.check_contents(*self.game(machine)))
 
-    def test_the_impact_system_and_every_paint_must_be_cooked(self):
+    def test_the_combat_systems_and_every_paint_must_be_cooked(self):
         for machine in (release.MAC, release.WINDOWS):
             game = self.game(machine)
             manifest = self.root / f"logs/Manifest_UFSFiles_{machine.platform}.txt"
             complete = manifest.read_text()
-            for asset in ["NS_Impact", *(f"SM_Chip{i}" for i in range(6))]:
+            for asset in ["NS_Impact", *(f"SM_Chip{i}" for i in range(6)),
+                          "NS_Embers", "SM_Ember0", "SM_Ember1"]:
                 with self.subTest(machine=machine.name, asset=asset):
                     path = f"Quest/Content/Impacts/{asset}.uasset"
                     manifest.write_text(complete.replace(path, "absent"))

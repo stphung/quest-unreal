@@ -517,6 +517,7 @@ class SourceTests(unittest.TestCase):
             ("sunbreak.cpp", {"Paint", "Materials"}),
             ("breeze.ush", {"Materials"}),
             ("impact.ush", {"Materials"}),
+            ("embers.ush", {"Materials"}),
             ("BuildImpacts.cpp", {"Materials"}),
             ("coating.ush", {"Materials"}),
             ("shallows.py", {"Deep", "Import Deep"}),

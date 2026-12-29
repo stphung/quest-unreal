@@ -320,21 +320,11 @@ void AMeadowHUD::BeginPlay()
     };
     FallenRig = CreateRig();
     FallenShade = MakePart(false);
-    Embers = MakePart(false);
     auto *Burn = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Defeat.M_Defeat"));
     // A live beast wears the same material as its final frame. The cut
     // plane starts below its feet and rises only once the impact lands.
     Ashes = UMaterialInstanceDynamic::Create(Burn, this);
     EnemySkin = UMaterialInstanceDynamic::Create(Burn, this);
-    Meadow::Mesh Cinders(false);
-    FRandomStream Scatter(762);
-    for (int I = 0; I < 74; I++)
-    {
-        FVector P(Scatter.FRandRange(-41, 41), Scatter.FRandRange(-92, 92), Scatter.FRandRange(-47, 38));
-        Cinders.Oval(P, FVector(1, 1, 1.64) * Scatter.FRandRange(.5, 2.15),
-                     Meadow::Finish(I % 3 ? 0xff9817 : 0xffea72, .93, 0, 3.4), 6);
-    }
-    Cinders.Apply(Embers, Surface);
     HeroRig = CreateRig();
     BeastRig = CreateRig();
 #if !UE_BUILD_SHIPPING

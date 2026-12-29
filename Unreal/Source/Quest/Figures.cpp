@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "NiagaraComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -85,12 +86,12 @@ void AMeadowHUD::FadeEnemy()
 {
     const float Elapsed = Clock - FallTime;
     const bool Leaving = !Dispersing && Travel < 1;
-    const bool Showing = PastShape.Mesh && (Dispersing ? Elapsed < .65f
+    const bool Showing = PastShape.Mesh && (Dispersing ? Elapsed < Dispersal
                                             : Leaving  ? !OnLocation
                                                        : Elapsed < .59f);
     FallenRig->SetVisibility(Showing);
     FallenShade->SetVisibility(Showing);
-    Embers->SetVisibility(Dispersing && Showing && Elapsed > 0);
+    SampleEmbers(Dispersing && Showing, Elapsed);
     if (!Showing)
     {
         PastShape = {};
@@ -114,7 +115,7 @@ void AMeadowHUD::FadeEnemy()
         FallenShade->SetWorldScale3D(FallShade * (1 - T));
         return;
     }
-    const float T = FMath::SmoothStep(0.f, .65f, Elapsed);
+    const float T = FMath::SmoothStep(0.f, Dispersal, Elapsed);
     const float Recoil = FMath::SmoothStep(0.f, .22f, Elapsed);
     const float Height = -65 + 405 * T;
     Ashes->SetScalarParameterValue(TEXT("Height"), Height);
@@ -126,6 +127,5 @@ void AMeadowHUD::FadeEnemy()
     FallenRig->SetWorldLocationAndRotation(Position, Roll);
     FallenShade->SetWorldLocation({0, Position.Y, -2.1});
     FallenShade->SetWorldScale3D(FallShade * FVector(1 - T, 1 - T, 1));
-    Embers->SetWorldLocation({-39, Position.Y + 45 * T, Height * .7 + 27});
-    Embers->SetWorldScale3D(FVector((1 - T) * Recoil));
+    Embers->SetWorldLocation({-39, Position.Y, 0});
 }
