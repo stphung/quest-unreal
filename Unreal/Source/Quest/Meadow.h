@@ -468,7 +468,9 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> BeastRig;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> EnemyShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> FallenShade;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Embers;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> Embers;
+    void SampleEmbers(bool Disperse, float Age);
+    static constexpr float Dispersal = .65f;
     UPROPERTY() TObjectPtr<UPoseableMeshComponent> FallenRig;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Ashes;
     FTransform FallBase;
@@ -553,6 +555,9 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<class UNiagaraComponent> Chips;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> CounterChips;
     bool PrepareImpacts();
+#if WITH_EDITOR
+    bool CheckEmbers();
+#endif
     void StrikeSparks(double Age, bool Player);
     void ReceiveStep(int OldLevel);
     void ForgetExchange();

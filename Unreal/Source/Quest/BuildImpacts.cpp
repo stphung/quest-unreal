@@ -39,11 +39,16 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-UStaticMesh *Chip(FString Name, Meadow::Finish Dye, UMaterial *Paint)
+UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, bool Ember)
 {
     Meadow::Mesh Shape(false);
-    Shape.Stem(FVector::ZeroVector, FVector(10, 0, 0), .08, 1, Dye, 4);
-    Shape.Stem(FVector(10, 0, 0), FVector(13.1, 0, 0), 1, .01, Dye, 4);
+    if (Ember)
+        Shape.Oval(FVector::ZeroVector, FVector(1, 1, 1.64), Dye, 6);
+    else
+    {
+        Shape.Stem(FVector::ZeroVector, FVector(10, 0, 0), .08, 1, Dye, 4);
+        Shape.Stem(FVector(10, 0, 0), FVector(13.1, 0, 0), 1, .01, Dye, 4);
+    }
     auto *Proc = NewObject<UProceduralMeshComponent>();
     Shape.Apply(Proc, Paint);
     auto *S = Proc->GetProcMeshSection(0);
@@ -126,12 +131,12 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code)
     return Map->LinkedTo.Num() == 1;
 }
 
-void Build()
+void BuildBurst(bool Embers)
 {
-    if (!IsRunningCommandlet())
-        return;
+    const FString Name = Embers ? TEXT("NS_Embers") : TEXT("NS_Impact");
+    const TCHAR *Source = Embers ? TEXT("Tools/embers.ush") : TEXT("Tools/impact.ush");
     FString Code;
-    if (!FFileHelper::LoadFileToString(Code, *(FPaths::ProjectDir() / TEXT("Tools/impact.ush"))))
+    if (!FFileHelper::LoadFileToString(Code, *(FPaths::ProjectDir() / Source)))
         return;
     auto *Paint = LoadObject<UMaterial>(nullptr, TEXT("/Game/M_Meadow.M_Meadow"));
     if (!Paint)
@@ -140,7 +145,7 @@ void Build()
         LoadObject<UNiagaraEmitter>(nullptr, TEXT("/Niagara/DefaultAssets/Templates/Emitters/Minimal.Minimal"));
     if (!Template)
         return;
-    auto *Sys = NewObject<UNiagaraSystem>(Package(TEXT("NS_Impact")), TEXT("NS_Impact"), Flags);
+    auto *Sys = NewObject<UNiagaraSystem>(Package(Name), *Name, Flags);
     UNiagaraSystemFactoryNew::InitializeSystem(Sys, true);
     FNiagaraEditorUtilities::AddEmitterToSystem(*Sys, *Template, Template->GetExposedVersion().VersionGuid);
     if (Sys->GetEmitterHandles().Num() != 1)
@@ -156,12 +161,14 @@ void Build()
         E.Emitter->RemoveRenderer(V, E.Version);
     auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
     Renderer->Meshes.Reset();
-    const Meadow::Finish Colors[] = {{0xfff4cc, .74, 0, 7.2}, {0xff9d33, .65, 0, 3.9},  {0xffc13a, .65, 0, 3.9},
+    const Meadow::Finish Chips[] = {{0xfff4cc, .74, 0, 7.2}, {0xff9d33, .65, 0, 3.9},  {0xffc13a, .65, 0, 3.9},
                                      {0xff6c29, .65, 0, 3.9}, {0xe97423, .78, 0, 1.49}, {0xd13420, .78, 0, 1.49}};
-    int K = 0;
-    for (auto Dye : Colors)
+    const Meadow::Finish Cinders[] = {{0xffea72, .93, 0, 3.4}, {0xff9817, .93, 0, 3.4}};
+    const TConstArrayView<Meadow::Finish> Colors = Embers ? MakeArrayView(Cinders) : MakeArrayView(Chips);
+    for (int K = 0; K < Colors.Num(); ++K)
     {
-        auto *M = Chip(FString::Printf(TEXT("SM_Chip%d"), K++), Dye, Paint);
+        const FString MeshName = (Embers ? TEXT("SM_Ember") : TEXT("SM_Chip")) + FString::FromInt(K);
+        auto *M = PaintedMesh(MeshName, Colors[K], Paint, Embers);
         if (!M)
             return;
         Renderer->Meshes.AddDefaulted_GetRef().Mesh = M;
@@ -174,21 +181,38 @@ void Build()
         return;
     auto *Module =
         G::AddScriptModuleToStack(Spawn, *Graph->FindEquivalentOutputNode(ENiagaraScriptUsage::EmitterUpdateScript));
-    Input(Module, TEXT("Spawn Count"), Ty::GetIntDef()).DefaultValue = TEXT("22");
+    Input(Module, TEXT("Spawn Count"), Ty::GetIntDef()).DefaultValue = Embers ? TEXT("74") : TEXT("22");
     auto &Params = Sys->GetExposedParameters();
-    Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.ImpactAge")));
-    Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.ImpactAngle")));
-    Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.ImpactPaint")));
-    Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.ImpactSeed")));
+    if (Embers)
+    {
+        Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.EmberAge")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.EmberSeed")));
+    }
+    else
+    {
+        Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.ImpactAge")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.ImpactAngle")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.ImpactPaint")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.ImpactSeed")));
+    }
     for (auto Usage : {ENiagaraScriptUsage::ParticleSpawnScript, ENiagaraScriptUsage::ParticleUpdateScript})
         if (!Flight(*Graph->FindEquivalentOutputNode(Usage), Code))
             return;
     Sys->RequestCompile(true);
     Sys->WaitForCompilationComplete();
     if (!Sys->IsValid() || !Save(Sys))
-        UE_LOG(LogTemp, Error, TEXT("Unable to build the impact system"));
+        UE_LOG(LogTemp, Error, TEXT("Unable to build %s"), *Name);
 }
-static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate the painted Niagara impact burst"),
+
+void Build()
+{
+    if (IsRunningCommandlet())
+    {
+        BuildBurst(false);
+        BuildBurst(true);
+    }
+}
+static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted impact and defeat bursts"),
                                   FConsoleCommandDelegate::CreateStatic(&Build));
 } // namespace Impacts
 #endif

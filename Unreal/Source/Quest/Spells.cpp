@@ -212,6 +212,23 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
 
 // Evaluate one Niagara sample at the authoritative presentation time. The
 // solo component never advances with the world tick, even on a replay seek.
+static void AdvanceBurst(UNiagaraComponent *FX, bool Rewind)
+{
+    // Reactivating a live emitter on rewind can append a second burst.
+    // Clear its slots first, just as when leaving the contact window.
+    if (Rewind)
+        FX->DeactivateImmediate();
+    if (!FX->IsActive())
+    {
+        FX->Activate(true);
+        FX->SetComponentTickEnabled(false);
+    }
+    // One positive step runs the graph even at contact time zero.
+    // Each module reads its own cue age directly, without integrating.
+    FX->AdvanceSimulation(1, 1.f / 120);
+    FX->MarkRenderDynamicDataDirty();
+}
+
 static void SampleImpact(UNiagaraComponent *FX, float Age, float Angle, int Paint, int Seed)
 {
     bool Valid = false;
@@ -230,42 +247,53 @@ static void SampleImpact(UNiagaraComponent *FX, float Age, float Angle, int Pain
     FX->SetVariableFloat(TEXT("User.ImpactAngle"), Angle);
     FX->SetVariableInt(TEXT("User.ImpactPaint"), Paint);
     FX->SetVariableInt(TEXT("User.ImpactSeed"), Seed);
-    // Reactivating a live emitter on rewind can append a second burst.
-    // Clear its slots first, just as when leaving the contact window.
-    if (Age < Previous)
-        FX->DeactivateImmediate();
-    if (!FX->IsActive())
+    AdvanceBurst(FX, Age < Previous);
+}
+
+void AMeadowHUD::SampleEmbers(bool Disperse, float Age)
+{
+    if (!Disperse || Age <= 0 || Age >= Dispersal)
     {
-        FX->Activate(true);
-        FX->SetComponentTickEnabled(false);
+        if (Embers->IsActive())
+            Embers->DeactivateImmediate();
+        return;
     }
-    // One positive step runs the graph even at contact time zero.
-    // The flight module samples ImpactAge directly, without integrating.
-    FX->AdvanceSimulation(1, 1.f / 120);
-    FX->MarkRenderDynamicDataDirty();
+    bool Valid = false;
+    const float Previous = Embers->IsActive() ? Embers->GetVariableFloat(TEXT("User.EmberAge"), Valid) : 0.f;
+    if (Valid && Previous == Age)
+        return;
+    Embers->SetVariableFloat(TEXT("User.EmberAge"), Age);
+    AdvanceBurst(Embers, Age < Previous);
 }
 
 #if WITH_EDITOR
 // Exercise the generated bindings in the editor smoke test. A valid package
 // can still have an unbound input, a bad dye index or a second spawn.
+static bool ReadBurst(UNiagaraComponent *FX, TArray<FVector> &Positions, TArray<FVector> &Scale, TArray<int32> &Dye)
+{
+    auto *Cache = NewObject<UNiagaraSimCache>();
+    FNiagaraSimCacheCreateParameters Args;
+    Args.bAllowDataInterfaceCaching = false;
+    if (!Cache->BeginWrite(Args, FX) || !Cache->WriteFrame(FX) || !Cache->EndWrite() ||
+        Cache->GetEmitterNames().Num() != 1)
+        return false;
+    const FName Emitter = Cache->GetEmitterNames()[0];
+    Positions.Reset();
+    Cache->ReadPositionAttribute(Positions, TEXT("Position"), Emitter, false);
+    Cache->ReadVectorAttribute(Scale, TEXT("Scale"), Emitter);
+    Cache->ReadIntAttribute(Dye, TEXT("MeshIndex"), Emitter);
+    return true;
+}
+
 static bool CheckImpacts(UNiagaraComponent *Hero, UNiagaraComponent *Foe)
 {
     auto Check = [](UNiagaraComponent *FX, int Paint, float Age, int Count, TArray<FVector> &Positions)
     {
         SampleImpact(FX, Age, -.9f, Paint, 965);
-        auto *Cache = NewObject<UNiagaraSimCache>();
-        FNiagaraSimCacheCreateParameters Args;
-        Args.bAllowDataInterfaceCaching = false;
-        if (!Cache->BeginWrite(Args, FX) || !Cache->WriteFrame(FX) || !Cache->EndWrite() ||
-            Cache->GetEmitterNames().Num() != 1)
-            return false;
-        const FName Emitter = Cache->GetEmitterNames()[0];
         TArray<FVector> Scale;
         TArray<int32> Dye;
-        Positions.Reset();
-        Cache->ReadPositionAttribute(Positions, TEXT("Position"), Emitter, false);
-        Cache->ReadVectorAttribute(Scale, TEXT("Scale"), Emitter);
-        Cache->ReadIntAttribute(Dye, TEXT("MeshIndex"), Emitter);
+        if (!ReadBurst(FX, Positions, Scale, Dye))
+            return false;
         if (Scale.Num() != 22 || Dye.Num() != 22 || Positions.Num() != 22)
         {
             UE_LOG(LogTemp, Error, TEXT("Impact paint %d at %.3f s expected 22 slots, got %d scales, %d dyes, %d positions"),
@@ -290,41 +318,82 @@ static bool CheckImpacts(UNiagaraComponent *Hero, UNiagaraComponent *Foe)
     Foe->DeactivateImmediate();
     return Ok;
 }
+
+bool AMeadowHUD::CheckEmbers()
+{
+    auto Check = [&](float Age, FVector First, double LastSize)
+    {
+        SampleEmbers(true, Age);
+        TArray<FVector> Positions, Scale;
+        TArray<int32> Dye;
+        if (!ReadBurst(Embers, Positions, Scale, Dye) || Positions.Num() != 74 || Scale.Num() != 74 || Dye.Num() != 74)
+        {
+            UE_LOG(LogTemp, Error, TEXT("Embers at %.3f s expected 74 slots, got %d positions, %d scales, %d dyes"),
+                   Age, Positions.Num(), Scale.Num(), Dye.Num());
+            return false;
+        }
+        for (int I = 0; I < 74; ++I)
+            if (Positions[I].ContainsNaN() || Scale[I].ContainsNaN() || Scale[I].X <= 0 || Dye[I] != (I % 3 ? 1 : 0))
+                return false;
+        // Reference points from the seeded cloud in the outgoing rig's frame.
+        return Positions[0].Equals(First, .01) && FMath::IsNearlyEqual(Scale.Last().X, LastSize, .001);
+    };
+    auto Start = [&]() { return Check(1.f / 30, {-2.314, 1.101, -19.208}, .12362); };
+    auto Clear = [&](bool Disperse, float Age)
+    {
+        SampleEmbers(Disperse, Age);
+        return !Embers->IsActive();
+    };
+    // Hold, rewind a live burst, interrupt with a guardian exit, then repeat.
+    return Clear(true, 0) && Start() && Start() && Check(.325f, {-18.828, 28.671, 99.910}, 1.00602) &&
+           Start() && Clear(false, .12f) && Clear(false, .24f) && Start() &&
+           Check(.59f, {-.903, 44.217, 257.079}, .04827) && Clear(true, Dispersal) && Start() && Clear(true, 0);
+}
 #endif
 
 bool AMeadowHUD::PrepareImpacts()
 {
     auto *System = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Impact.NS_Impact"));
-    if (!System)
+    auto *Defeat = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Embers.NS_Embers"));
+    if (!System || !Defeat)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing impact particles. Rebuild Quest art."));
         return false;
     }
 #if WITH_EDITOR
     System->WaitForCompilationComplete();
+    Defeat->WaitForCompilationComplete();
 #endif
-    auto Prepare = [&](UProceduralMeshComponent *Contact)
+    auto Prepare = [&](UNiagaraSystem *Asset, USceneComponent *Contact, double Extent)
     {
         auto *FX = NewObject<UNiagaraComponent>(Stage);
-        FX->SetupAttachment(Contact);
+        if (Contact)
+            FX->SetupAttachment(Contact);
         FX->SetAutoActivate(false);
         FX->SetAutoDestroy(false);
         FX->SetForceSolo(true);
         FX->SetCastShadow(false);
-        // Keep transient, unshadowed sparks out of the ray tracing scene.
+        // Keep the transient, unshadowed bursts out of the ray tracing scene.
         FX->SetVisibleInRayTracing(false);
-        FX->SetAsset(System);
-        FX->SetSystemFixedBounds(FBox(FVector(-220), FVector(220)));
+        FX->SetAsset(Asset);
+        FX->SetSystemFixedBounds(FBox(FVector(-Extent), FVector(Extent)));
         FX->RegisterComponent();
         FX->PrecachePSOs();
         return FX;
     };
-    Chips = Prepare(Sparks);
-    CounterChips = Prepare(CounterSparks);
+    Chips = Prepare(System, Sparks, 220);
+    CounterChips = Prepare(System, CounterSparks, 220);
+    Embers = Prepare(Defeat, nullptr, 300);
+    Embers->SetVariableInt(TEXT("User.EmberSeed"), 762);
 #if WITH_EDITOR
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckImpacts(Chips, CounterChips))
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara impact smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckEmbers())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara defeat ember smoke test failed"));
         return false;
     }
 #endif
