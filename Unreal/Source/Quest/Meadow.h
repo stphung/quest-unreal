@@ -5,6 +5,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "QuestSession.h"
+#include "CombatNumbers.h"
 #include "MeadowMesh.h"
 #include "Physique.h"
 #include "FishingKit.h"
@@ -27,20 +28,12 @@ namespace Meadow { class Handwear; }
 
 namespace QuestCombat
 {
-enum class EKind {Strike,Critical,Blocked,Hurt,Return,Heal,Award};
 struct Impact
 {
     Trials::View Before;
     double When, Tempo;
     bool Player, Enemy, Critical;
     Rowan::Phrase Action;
-};
-struct Number
-{
-    double At;
-    EKind Kind;
-    double Amount;
-    int Stack;
 };
 // Health belongs to the opponent on screen, including its final reaction.
 struct HealthBar
@@ -121,6 +114,7 @@ class UQuestViewport : public UGameViewportClient
     void *ActiveSword = nullptr;
     bool Printable = false, Rehearsed = false;
     bool Shift = false, SuppressCharacter = false;
+    bool Erasing = false;
     TArray<FKey> Modifiers;
     FKey WakeKey;
     double FocusAt = -1.;

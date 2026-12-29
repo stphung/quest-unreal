@@ -133,7 +133,7 @@ TArray<FCap> Caps(const FString &Label)
 
 FString Caption(const FCap &Cap)
 {
-    if (QuestPreferences::StandardKeys())
+    if ((Drawing && Drawing->PrintedKeys()) || QuestPreferences::StandardKeys())
         return Cap.Text;
     const FKey Usual = KeyNamed(Cap.Press);
     const FKey Moved = QuestPreferences::KeyFor(Usual);
@@ -417,7 +417,8 @@ void FScreen::Fire(const FString &Press, TArray<FString> &Out)
 void FScreen::FireSlide(TArray<FString> &Out)
 {
     const FBox2D &Track = Held->Area;
-    const double Part = (Pointer().X - Track.Min.X) / FMath::Max(1., Track.GetSize().X);
+    const double Part = (Pointer().X - Track.Min.X - Held->SlidePadding) /
+                        FMath::Max(1., Track.GetSize().X - 2 * Held->SlidePadding);
     const int Percent = FMath::RoundToInt(FMath::Clamp(Part, 0., 1.) * 100.);
     if (Percent == Slid)
         return;
@@ -496,7 +497,16 @@ bool FScreen::Mouse(FKey Key, EInputEvent Event, TArray<FString> &Out)
             FireSlide(Out);
         else if (Under->Kind == FTarget::EKind::Quick || Under->Kind == FTarget::EKind::Steer)
         {
-            Fire(Under->Kind == FTarget::EKind::Quick ? Under->Press : Way(HeldAt - Under->Hub), Out);
+            FVector2D Delta = HeldAt - Under->Hub;
+            // A serpent cannot reverse. Turn toward the side of the click,
+            // choosing the left turn for an exact tie directly behind it.
+            if (Under->Kind == FTarget::EKind::Steer && !Under->Heading.IsNearlyZero() &&
+                Way(Delta) == Way(-Under->Heading))
+            {
+                const FVector2D Side(Under->Heading.Y, -Under->Heading.X);
+                Delta = FVector2D::DotProduct(Delta, Side) < 0 ? -Side : Side;
+            }
+            Fire(Under->Kind == FTarget::EKind::Quick ? Under->Press : Way(Delta), Out);
             Held.Reset();
         }
     }

@@ -341,7 +341,7 @@ impl Session {
                 self.ui.profiles.save_warning.clear();
                 self.ui.last_written = Some((
                     Instant::now(),
-                    chrono::Local::now().format("%-I:%M %p").to_string(),
+                    chrono::Local::now().format("%H:%M").to_string(),
                 ));
             }
             Ok(false) => (),
@@ -440,6 +440,18 @@ impl Session {
             }
             s if s.len() == 1 => KeyCode::Char(s.chars().next().unwrap().to_ascii_lowercase()),
             _ => return,
+        };
+        // Escape backs out one level. Quest cancels a demolition on any
+        // non-D key, but its Escape also closes the graph.
+        let code = if code == KeyCode::Esc
+            && matches!(self.ui.overlay, GameOverlay::None)
+            && self.ui.loom.open
+            && self.ui.loom.demolish_pending
+            && self.ui.loom.build.is_none()
+        {
+            KeyCode::Char(' ')
+        } else {
+            code
         };
         let event = KeyEvent::new(code, KeyModifiers::NONE);
         if self.profile_input(event) {

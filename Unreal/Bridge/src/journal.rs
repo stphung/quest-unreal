@@ -1,5 +1,23 @@
 //! Read-only view of the active character. No routing, RNG or game mutation.
 use super::*;
+use quest::ui::game_common::format_number;
+
+fn counted(n: u64, noun: &str) -> String {
+    format!(
+        "{} {noun}{}",
+        format_number(n),
+        if n == 1 { "" } else { "s" }
+    )
+}
+
+#[test]
+fn journal_counts() {
+    for noun in ["reset", "room", "sigil", "report"] {
+        assert_eq!(counted(1, noun), format!("1 {noun}"));
+        assert_eq!(counted(0, noun), format!("0 {noun}s"));
+        assert_eq!(counted(12345, noun), format!("12,345 {noun}s"));
+    }
+}
 use quest::{
     achievements::{get_title_text, AchievementId},
     ascension,
@@ -301,8 +319,9 @@ impl Session {
         add(
             "Prestige",
             format!(
-                "P{}   /   {} resets",
-                s.prestige_rank, s.total_prestige_count
+                "P{}   /   {}",
+                format_number(s.prestige_rank.into()),
+                counted(s.total_prestige_count, "reset")
             ),
         );
         add(
@@ -310,7 +329,7 @@ impl Session {
             format!(
                 "{}   /   {} fish",
                 s.fishing.rank_name(),
-                s.fishing.total_fish_caught
+                format_number(s.fishing.total_fish_caught.into())
             ),
         );
         let leviathan = self.achievements.is_unlocked(AchievementId::StormLeviathan);
@@ -320,7 +339,7 @@ impl Session {
                 if leviathan {
                     "Caught".into()
                 } else {
-                    format!("{} encounters", s.fishing.leviathan_encounters)
+                    counted(s.fishing.leviathan_encounters.into(), "encounter")
                 },
             );
         }
@@ -329,7 +348,7 @@ impl Session {
                 .iter()
                 .filter(|&&r| self.haven.room_tier(r) > 0)
                 .count();
-            add("Haven", format!("{rooms} rooms"));
+            add("Haven", counted(rooms as u64, "room"));
         }
         if self
             .achievements
@@ -341,9 +360,12 @@ impl Session {
             add(
                 "Stormglass",
                 format!(
-                    "{} SG   /   {} sigils",
-                    s.stormglass,
-                    s.storm_sigils.sigils.iter().flatten().count()
+                    "{} SG   /   {}",
+                    format_number(s.stormglass),
+                    counted(
+                        s.storm_sigils.sigils.iter().flatten().count() as u64,
+                        "sigil"
+                    )
                 ),
             )
         }
@@ -351,16 +373,18 @@ impl Session {
             add(
                 "The Deep",
                 format!(
-                    "Layer {}   /   Guild {}   /   {} marks",
-                    p.deepest_layer_reached, p.guild_rank.0, party.warband_marks
+                    "Layer {}   /   Guild {}   /   {}",
+                    p.deepest_layer_reached,
+                    p.guild_rank.0,
+                    counted(party.warband_marks.into(), "mark")
                 ),
             );
             add(
                 "Warband",
                 format!(
-                    "{} in field   /   {} reports",
+                    "{} in field   /   {}",
                     party.active_mission_count(),
-                    party.pending_results.len()
+                    counted(party.pending_results.len() as u64, "report")
                 ),
             );
             if !cores.is_empty() {
@@ -588,13 +612,13 @@ impl Session {
             "path":path,"log":logs,"ticker":notes,"scroll":s.ticker.scroll_offset,"enhancements":self.enhancement.levels,
             "attributeCap":s.get_attribute_cap(),
             "attributeModifiers":AttributeType::all().map(|k|s.attributes.modifier(k)),
-            "attributes":AttributeType::all().map(|k|[k.abbrev().to_string(),s.attributes.get(k).to_string()]),
-            "derived":[["Physical",d.physical_damage.to_string()],["Magic",d.magic_damage.to_string()],
-                ["Defense",d.defense.to_string()],["Crit chance",format!("{}%",d.crit_chance_percent)],
+            "attributes":AttributeType::all().map(|k|[k.abbrev().to_string(),format_number(s.attributes.get(k).into())]),
+            "derived":[["Physical",format_number(d.physical_damage)],["Magic",format_number(d.magic_damage)],
+                ["Defense",format_number(d.defense)],["Crit chance",format!("{}%",d.crit_chance_percent)],
                 ["Crit power",format!("{:.2}x",d.crit_multiplier)],["Attack speed",format!("{:.2}x",d.attack_speed_multiplier)],
                 ["HP recovery",format!("{:.2}x",d.hp_regen_multiplier)],["XP",format!("{:.2}x",d.xp_multiplier)]],
             "prestigeBonus":format!("+{} HP   +{} damage   +{} defense   +{:.1}% crit",
-                bonuses.flat_hp,bonuses.flat_damage,bonuses.flat_defense,bonuses.crit_chance),
+                format_number(bonuses.flat_hp),format_number(bonuses.flat_damage),format_number(bonuses.flat_defense),bonuses.crit_chance),
             "sigils":s.storm_sigils.sigils.iter().flatten().map(|v|format!("{}   {}",v.effect.short_name(),v.effect.format_value(v.value))).collect::<Vec<_>>()
         })
     }

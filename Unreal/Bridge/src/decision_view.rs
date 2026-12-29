@@ -92,7 +92,9 @@ pub(super) fn prestige_warning(state: &quest::GameState) -> Option<String> {
         let next = get_next_prestige_tier(state.prestige_rank);
         format!(
             "You are now P{}. Reach level {} to prestige to P{}.",
-            state.prestige_rank, next.required_level, next.rank
+            format_number(state.prestige_rank.into()),
+            format_number(next.required_level.into()),
+            format_number(next.rank.into())
         )
     })
 }
@@ -111,7 +113,11 @@ fn prestige(s: &Session) -> Value {
         GOLD,
     );
     d["id"] = json!(next.rank.to_string());
-    d["badge"] = json!(format!("P{} → P{}", current.rank, next.rank));
+    d["badge"] = json!(format!(
+        "P{} → P{}",
+        format_number(current.rank.into()),
+        format_number(next.rank.into())
+    ));
     d["available"] = json!(eligible);
     d["stats"] = json!([
         line(
@@ -126,7 +132,11 @@ fn prestige(s: &Session) -> Value {
         ),
         line(
             "Attribute cap",
-            format!("{} → {}", cap, cap + ATTRIBUTE_CAP_PER_PRESTIGE),
+            format!(
+                "{} → {}",
+                format_number(cap.into()),
+                format_number((cap + ATTRIBUTE_CAP_PER_PRESTIGE).into())
+            ),
             TEAL
         )
     ]);
@@ -146,7 +156,7 @@ fn prestige(s: &Session) -> Value {
     };
     if let Some(warning) = warning {
         d["title"] = json!("Prestige rank increased");
-        d["badge"] = json!(format!("Now P{}", current.rank));
+        d["badge"] = json!(format!("Now P{}", format_number(current.rank.into())));
         d["body"] = json!(warning);
         d["color"] = json!(ROSE);
         // Quest still accepts a stale confirmation. Keep the identical
@@ -565,6 +575,7 @@ pub(super) fn view(s: &Session) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use quest::ui::game_common::format_number;
     use quest::{
         achievements::data::ALL_ACHIEVEMENTS,
         challenges::{create_challenge, ChallengeType},

@@ -7,6 +7,25 @@ use super::{
     Session,
 };
 use quest::utils::bug_report;
+
+#[test]
+fn roster_and_achievements_use_local_time() {
+    let instant = quest::chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+    let here = instant.with_timezone(&quest::chrono::Local);
+    assert_eq!(
+        local_stamp(instant.timestamp()).unwrap(),
+        here.format("%b %-d, %Y  %H:%M").to_string()
+    );
+    assert_eq!(local_stamp(i64::MAX), None);
+}
+
+pub(super) fn local_stamp(seconds: i64) -> Option<String> {
+    quest::chrono::DateTime::from_timestamp(seconds, 0).map(|dt| {
+        dt.with_timezone(&quest::chrono::Local)
+            .format("%b %-d, %Y  %H:%M")
+            .to_string()
+    })
+}
 use quest::{
     achievements,
     character::{
@@ -72,9 +91,8 @@ impl Lobby {
             // Quest's list carries only the header. The preview also needs the gear.
             let kit = (!h.is_corrupted).then(|| manager.load_character(&h.filename).ok()).flatten();
             let (gear, sigils) = kit.map(|s| (s.equipment, s.storm_sigils)).unwrap_or_default();
-            let saved = quest::chrono::DateTime::from_timestamp(h.last_save_time, 0)
+            let saved = local_stamp(h.last_save_time)
                 .filter(|_| h.last_save_time > 0 && !h.is_corrupted)
-                .map(|stamp| stamp.with_timezone(&quest::chrono::Local).format("%b %-d, %Y  %H:%M").to_string())
                 .unwrap_or_default();
             json!({
                 "name":h.character_name,"file":h.filename, "level":h.character_level,"rank":h.prestige_rank,

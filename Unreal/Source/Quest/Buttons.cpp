@@ -358,6 +358,8 @@ void Board::Field(double X, double Y, double W, double H, QuestControls::FTarget
     Target.Press = TEXT("SpaceBar");
     Target.Kind = How;
     Target.Hub = Hub;
+    if (How == QuestControls::FTarget::EKind::Steer && D.HasField(TEXT("direction")))
+        Target.Heading = Pair(TEXT("direction"));
     if (auto *Screen = QuestControls::FScreen::Painting())
         Screen->Add(Target);
 }

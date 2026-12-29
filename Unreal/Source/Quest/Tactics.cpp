@@ -969,7 +969,7 @@ struct Table
         const bool Check = Chess && Art.B(TEXT("inCheck")) && !Forfeited;
         const bool Passed = Go && Art.N(TEXT("passes")) > 0;
         const FString Action = Finished ? (Forfeited ? TEXT("Forfeited") :
-            Match == TEXT("Draw") ? (Chess ? TEXT("Stalemate") : TEXT("Draw")) :
+            Match == TEXT("Draw") ? TEXT("Draw") :
             Check ? TEXT("Checkmate") : Match == TEXT("Win") ? TEXT("Victory") : TEXT("Defeat")) :
             NoTurn ? TEXT("No playable turn") :
             Thinking ? (Check ? TEXT("Check") : Taking ? TEXT("Mill formed") :
