@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import check_strikes
 import check_syntax
@@ -158,6 +158,55 @@ class ResultTests(Scratch):
             self.assertEqual(env["USERPROFILE"], env["HOME"])
         self.assertNotIn("SDKROOT", env)
         self.assertEqual((env["CARGO_HOME"], env["RUSTUP_HOME"]), (str(home / ".cargo"), "/rust"))
+
+    @unittest.skipUnless(host.LINUX, "Linux editor scratch")
+    @patch.object(verify, "find", return_value=True)
+    @patch.object(host.shutil, "disk_usage")
+    def test_editor_scratch_avoids_a_small_system_temp(self, usage, find):
+        check = script("probe", """import json, os, pathlib, tempfile
+home = pathlib.Path.home()
+zen = pathlib.Path(os.getenv('UE_ZenDataPath', home / '.config/Epic/UnrealEngine/Common/Zen/Data'))
+print(json.dumps([str(home), tempfile.gettempdir(), str(zen), os.environ['UE_CmdLineArgs']]))
+""", needs=("unreal",))
+        with patch.dict(os.environ):
+            for key in ("TMPDIR", "TEMP", "TMP", "UE_ZenDataPath", "UE_ZenSubprocessDataPath", "UE_LocalDataCachePath"):
+                os.environ.pop(key, None)
+            usage.return_value.free = 10 * 2**30
+            homes = set()
+            for _ in range(2):
+                self.assertEqual(verify.run(check, []).status, verify.PASS)
+                home, temporary, zen, args = json.loads((verify.LOGS / "probe.log").read_text())
+                self.assertEqual(Path(home).parent, verify.LOGS)
+                self.assertEqual(temporary, home)
+                self.assertFalse(Path(home).exists())
+                homes.add(home)
+                self.assertEqual(Path(zen), verify.LOGS.parent / "Zen")
+                self.assertIn("-ini:Engine:[Zen.AutoLaunch]:bDesiredPortFromDataPath=True", args)
+                self.assertNotIn("bAllowAsynchronousShaderCompiling", args)
+            self.assertEqual(len(homes), 2)
+            usage.side_effect = [usage.return_value, Mock(free=4 * 2**30 - 1)]
+            result = verify.run(check, [])
+            self.assertEqual(result.status, verify.FAIL)
+            self.assertIn("UE_ZenDataPath", result.detail)
+            usage.side_effect = None
+            usage.return_value.free -= 1
+            result = verify.run(check, [])
+            self.assertEqual(result.status, verify.FAIL)
+            self.assertIn("TMPDIR", result.detail)
+            self.assertFalse((verify.LOGS / "probe.log").exists())
+
+    @unittest.skipUnless(host.LINUX, "Linux editor scratch")
+    def test_explicit_editor_paths_win(self):
+        with patch.dict(os.environ, TMPDIR=str(self.root), UE_ZenDataPath="/custom/zen"):
+            with patch.object(host.shutil, "disk_usage") as usage:
+                usage.return_value.free = 10 * 2**30
+                self.assertEqual(host.check_scratch(verify.LOGS), self.root)
+            env = verify.child_environment(self.root, verify.LOGS.parent / "Zen")
+            self.assertEqual(env["UE_ZenDataPath"], "/custom/zen")
+            self.assertEqual(env["TMPDIR"], str(self.root))
+            del os.environ["UE_ZenDataPath"]
+            os.environ["UE_LocalDataCachePath"] = "/custom/ddc"
+            self.assertNotIn("UE_ZenDataPath", verify.child_environment(self.root, verify.LOGS.parent / "Zen"))
 
     def test_writing_to_the_terminal_save_fails(self):
         status, _, results = self.results(script("leak", "import pathlib; (pathlib.Path.home() / '.quest').mkdir()"))
