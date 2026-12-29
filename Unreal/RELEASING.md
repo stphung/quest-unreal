@@ -48,10 +48,11 @@ Each run makes a new folder in `Unreal/Saved/Releases`, about 1 GB. Delete old o
 
 The build then checks the finished files. Run `release.py check FOLDER` to repeat this.
 
-- **contents**: every model, font, setting and library is there, and no saves, editable art, debug files or credentials are.
+- **contents**: every model, font, setting, library and [license notice](#give-credit-in-the-package) is there, and no saves, editable art, debug files or credentials are.
+- **icon**: Quest's sunrise crest is inside both Windows programs. On a Mac, open `logs/icon.png` and look, because Xcode compresses the picture again.
 - **privacy**: no file names your home folder or this checkout, or holds [the playtest tools](PLAYTEST.md#jump-to-any-point-in-act-i).
 - **library**: the library inside the package saves, resumes and imports a terminal roster.
-- **signature**: on a Mac, the app is sealed, has no sandbox and lets the Steam overlay load.
+- **signature**: on a Mac, the app is sealed, has no sandbox and lets the Steam overlay load. A notarized app must also pass the test that a player's Mac runs before it first opens.
 - **play**: the game opens three times in throwaway folders. The first run creates a hero and plays. The second must find that hero with its progress. The third plays another computer that gets only the Steam Cloud file, and must find the hero too. A window appears for a minute or two.
 
 A release built from uncommitted work can be tested but not uploaded.
@@ -110,7 +111,9 @@ export QUEST_SIGN_IDENTITY="Developer ID Application: NAME (TEAM)"
 export QUEST_NOTARY_PROFILE="PROFILE"
 ```
 
-This path is written but not yet tested, because it needs that account. Every build already uses the hardened runtime and permissions that notarization expects.
+The build looks for the certificate and tries the profile first, so a missing one does not cost you an hour of packaging. If Apple refuses the app, the build stops and keeps Apple's reasons in `logs/notarization.json`.
+
+This path is written but not yet tested with Apple, because it needs that account. Every build already uses the hardened runtime and permissions that notarization expects.
 
 ## Set up Steam Cloud
 
@@ -173,6 +176,46 @@ This writes the [SteamPipe scripts](https://partner.steamgames.com/doc/sdk/uploa
 
 In Steamworks, set the launch options to `Quest Playtest.app` or `Quest.app` on macOS and `Quest.exe` on Windows. Mark the Mac build as 64-bit and notarized. The game needs Apple silicon and macOS 14, so say so in the system requirements.
 
+### Check what Steam installed
+
+On the computer that made the release, install it through Steam. Choose **Manage › Browse local files** to find the folder, then compare the two. Do it again after the first update.
+
+```sh
+python3 -B Unreal/Tools/release.py installed RELEASE_FOLDER INSTALLED_FOLDER
+```
+
+Every file must be the one that passed the checks, with none left over from an older build. On a Mac it checks the seal and notarization again, which lost links or permissions would break. A clean computer without developer tools still needs a person to install and play there.
+
+## Prepare the review materials
+
+A Playtest's store review covers only its library images and icons, [says Valve](https://partner.steamgames.com/doc/features/playtest). A public store page needs more. Make the artwork before you ask for a review, in a folder outside Git:
+
+```sh
+python3 -B Unreal/Tools/icon.py steam FOLDER       # the two icon files
+python3 -B Unreal/Tools/steam_art.py FOLDER        # what the Playtest still needs
+python3 -B Unreal/Tools/steam_art.py FOLDER --store
+```
+
+The second tool knows the sizes on Valve's [library](https://partner.steamgames.com/doc/store/assets/libraryassets), [icon](https://partner.steamgames.com/doc/store/assets/community) and [store](https://partner.steamgames.com/doc/store/assets/standard) pages. It can't judge the picture. Capsules may show only the game's art, its name and an official subtitle. The library hero may have no words at all. Screenshots must show the game being played. Valve's [rules](https://partner.steamgames.com/doc/store/assets/rules) have the rest.
+
+[Issue #172](https://github.com/stphung/quest-unreal/issues/172) holds the content survey's facts and the open decisions.
+
+### The icon
+
+Quest's icon is the sunrise crest from the Sunny Fields screen. `python3 -B Unreal/Tools/icon.py` draws it for Windows and the Mac, and Unreal packages both by itself. Edit the drawing in that file, never the pictures.
+
+### Give credit in the package
+
+Each build writes `Third-party notices.txt` beside the game. It names every Rust package in the library, with its license, and holds the license of the Spectral typeface. The list comes from the locked dependencies, so it needs no upkeep.
+
+It does not list what Unreal itself contains. Unreal can name those parts, with their license files under `Engine/Source/ThirdParty/Licenses`. Run this from Unreal's `Engine/Build/BatchFiles` folder, with `RunUAT.bat` and `Win64` on Windows:
+
+```sh
+./RunUAT.sh ListThirdPartySoftware "-Target=Quest|Mac|Shipping" -Project=PATH/TO/Quest.uproject
+```
+
+The list includes parts that only the editor uses. Someone must decide what to credit before a public release.
+
 ## Run it on GitHub
 
 Open **Actions › Release build › Run workflow**, or:
@@ -193,6 +236,6 @@ A passing release still needs a person to check these. Record the results in the
 - [ ] Update from an older build and go back, with an existing hero.
 - [ ] Move a playtest hero into the release game. Nothing does this automatically. **Tab**, then **O**, can import the playtest's `QuestProfiles` folder.
 - [ ] Play on two computers with [Steam Cloud](#set-up-steam-cloud), one Mac and one Windows PC.
-- [ ] Install privately through Steam, and try the overlay.
-- [ ] Replace Unreal's icon with Quest's.
+- [ ] Install privately through Steam, [compare the files](#check-what-steam-installed) and try the overlay.
+- [ ] Look at Quest's icon in the Dock, the taskbar and Steam.
 - [ ] Decide whether to include [the departure film](../Cinematics/Departure-07/README.md). `release.json` says whether a build has it.

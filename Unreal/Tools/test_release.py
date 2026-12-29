@@ -112,6 +112,7 @@ class ContentTests(Folder):
         for kind in ("pak", "ucas", "utoc"):
             self.write(f"{inside}Quest/Content/Paks/Quest-{machine.name}.{kind}")
         self.write(f"{inside}Quest/Binaries/{machine.platform}/{machine.library}")
+        self.write("game/" + release.notices.NAME)
         if machine is release.WINDOWS:
             self.write("game/Quest.exe")
             for name in ("Quest-Win64-Shipping.exe", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
@@ -153,6 +154,32 @@ class ContentTests(Folder):
                 game = self.game(machine)
                 next(game[0].rglob(name)).unlink()
                 self.refuses("missing .*" + name, release.check_contents, *game)
+
+    def test_a_game_without_its_notices_fails(self):
+        game = self.game(release.WINDOWS)
+        (self.root / "game" / release.notices.NAME).unlink()
+        self.refuses("missing " + release.notices.NAME, release.check_contents, *game)
+
+    def test_both_windows_programs_must_have_quests_icon(self):
+        game = self.game(release.WINDOWS)
+        picture = release.icon.unpack_ico(release.icon.WINDOWS.read_bytes())[256]
+        inside = "game/Quest/Binaries/Win64/Quest-Win64-Shipping.exe"
+        self.write("game/Quest.exe", b"MZ" + picture + b"more")
+        self.write(inside, b"MZ Unreal's icon")
+        self.refuses("Shipping.exe does not have Quest's icon", release.check_icon, *game)
+        self.write(inside, b"MZ" + picture)
+        self.assertIn("both programs", release.check_icon(*game))
+
+    def test_a_mac_app_without_an_icon_fails_and_one_with_it_is_shown_to_a_person(self):
+        game, asked = self.game(release.MAC), []
+        self.patch(release, tool=lambda *command: asked.append(command))
+        plist = self.write("game/Quest.app/Contents/Info.plist", release.plistlib.dumps({}))
+        self.refuses("no icon", release.check_icon, *game)
+        plist.write_bytes(release.plistlib.dumps(dict(CFBundleIconFile="AppIcon")))
+        self.refuses("no icon", release.check_icon, *game)
+        self.write("game/Quest.app/Contents/Resources/AppIcon.icns")
+        self.assertIn("sunrise crest", release.check_icon(*game))
+        self.assertEqual(asked[0][0], "sips")
 
     def test_the_steam_library_ships_only_with_a_steam_app(self):
         game = self.game(release.MAC)
@@ -223,6 +250,83 @@ class PlayTests(unittest.TestCase):
                 change(*runs)
                 with self.assertRaises(release.Problem):
                     release.judge(*runs)
+
+
+class SigningTests(Folder):
+    """Apple's tools are stand-ins here. The real ones need a Mac and a paid account."""
+
+    def setUp(self):
+        super().setUp()
+        self.asked = []
+        self.patch(release, tool=self.tool)
+        self.patch(release.os, environ={"QUEST_SIGN_IDENTITY": "Developer ID Application: Q", "QUEST_NOTARY_PROFILE": "quest"})
+
+    def tool(self, *command):
+        self.asked.append(" ".join(map(str, command)))
+        if "log" in command:
+            Path(command[-1]).write_text("{}")
+        return '1) ABC "Developer ID Application: Q"' if command[0] == "security" else ""
+
+    def test_a_missing_certificate_or_login_is_found_before_the_build(self):
+        release.signing(release.MAC)
+        self.assertIn("xcrun notarytool history --keychain-profile quest", self.asked)
+        release.os.environ["QUEST_SIGN_IDENTITY"] = "Developer ID Application: Someone else"
+        self.refuses("no valid certificate", release.signing, release.MAC)
+        del release.os.environ["QUEST_SIGN_IDENTITY"]
+        self.refuses("needs QUEST_SIGN_IDENTITY", release.signing, release.MAC)
+        self.asked.clear()
+        release.signing(release.WINDOWS)
+        release.os.environ.clear()
+        release.signing(release.MAC)
+        self.assertEqual(self.asked, [])
+
+    def answer(self, text, error=""):
+        self.patch(release.subprocess, run=lambda *command, **options: mock.Mock(stdout=text, stderr=error, returncode=0))
+        release.notarize(self.root / "Quest.app", "quest", self.root)
+
+    def test_apples_refusal_stops_the_build_and_keeps_its_reasons(self):
+        # notarytool itself reports success here.
+        self.refuses("Invalid. Read .*notarization.json", self.answer, '{"id": "1", "status": "Invalid"}')
+        self.assertFalse(any("staple" in line for line in self.asked))
+        self.refuses("failed: no network", self.answer, "", "no network")
+        self.answer('{"id": "2", "status": "Accepted"}')
+        self.assertIn("staple", self.asked[-1])
+
+
+class InstalledTests(Folder):
+    def setUp(self):
+        super().setUp()
+        self.patch(release, check_signature=lambda *game: self.sealed.append(game))
+        self.sealed = []
+        names = ("Quest.exe", "Quest/Content/Paks/Quest-Windows.pak")
+        info = {name: dict(size=4, sha256=release.digest(self.write("steam/" + name, b"game"))) for name in names}
+        self.record = lambda **changes: self.write("made/release.json", json.dumps(facts(files=info, **changes)).encode())
+        self.record(platform="Windows")
+
+    def compare(self):
+        with redirect_stdout(io.StringIO()) as output:
+            release.installed(self.root / "made", self.root / "steam")
+        return output.getvalue()
+
+    def test_what_steam_installed_must_be_the_release(self):
+        self.assertIn("2 files match", self.compare())
+        self.assertEqual(self.sealed, [])
+        self.record(platform="Mac")
+        self.compare()
+        self.assertEqual(self.sealed, [(self.root / "steam", "notarized")])
+
+    def test_an_old_changed_or_missing_file_fails(self):
+        old = self.write("steam/Quest/Content/Paks/Old.pak")
+        self.refuses("not in the release  Quest/Content/Paks/Old.pak", self.compare)
+        old.unlink()
+        self.write("steam/Quest.exe", b"lame")
+        self.refuses("missing or changed  Quest.exe", self.compare)
+        (self.root / "steam/Quest.exe").unlink()
+        self.refuses("1 missing or changed, 0 extra", self.compare)
+
+    def test_a_wrong_folder_is_explained(self):
+        self.write("made/release.json", json.dumps(facts()).encode())
+        self.refuses("no list of files", self.compare)
 
 
 class SteamTests(Folder):

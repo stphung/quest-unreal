@@ -15,7 +15,7 @@ import stand_in
 TOOLS = Path(__file__).resolve().parent
 REPO = TOOLS.parents[1]
 FILM = REPO / "Cinematics/Departure-07"
-PLATFORM = re.compile(r"/Users/Shared|/Applications/|Epic Games|UnrealEditor\b|MacEditor|WindowsEditor|BatchFiles|sys\.platform|\bos\.name\b|"
+PLATFORM = re.compile(r"/Users/Shared|/Applications/|Epic Games(?!, Inc\.)|UnrealEditor\b|MacEditor|WindowsEditor|BatchFiles|sys\.platform|\bos\.name\b|"
                       r"\bfcntl\b|\bmsvcrt\b|killpg|\bos\.kill\(|start_new_session|creationflags|/bin/bash|sysconf")
 # These run inside Blender or Unreal, which bring their own Python.
 INSIDE = re.compile(r"^\s*(?:import|from) (?:bpy|unreal|mathutils)\b", re.M)
