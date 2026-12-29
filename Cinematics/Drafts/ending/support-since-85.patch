@@ -1,0 +1,515 @@
+diff --git a/Unreal/CINEMATICS.md b/Unreal/CINEMATICS.md
+index 045039f..5ebc25c 100644
+--- a/Unreal/CINEMATICS.md
++++ b/Unreal/CINEMATICS.md
+@@ -34,9 +34,10 @@ Some scenes need more than that:
+ - **Another time of day.** Give each sky its own `Shot::Sky` number, so that its light reaches the set.
+ - **A moment that comes again.** A film that is `Passing` is a short transition. It has no bars, never waits, any key ends it, and it stays away with reduced motion. [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) makes the film of the first prestige and the few seconds of every later one from the same set.
+ 
+-- **A question at the end.** `Ask` returns what the scene offers and the words for yes and no. The picture stays until the player answers, and skipping the film leads to the question, too. A second look from Journey asks nothing.
++- **A question at the end.** `Ask` returns what the scene offers and the words for yes and no. The picture stays until the player answers, and skipping the film leads to the question, too. Journey’s F shortcut goes straight to the departure. Watch again can replay the offer.
+ - **Numbers under the title.** `Tally` counts what the player has done. It belongs to the end of an act; every other moment has its card.
+ - **A moment that waits.** [ActOneEnds.cpp](Source/Quest/ActOneEnds.cpp) comes whenever the Vessel is ready and the player is there, also hours after it became ready. `Preferences::Note` remembers that this computer has shown it. It leads to the departure: a scene by the name `Cinema::Voyage` if there is one, or else the rendered film. In a build with neither, it ends Act I by itself (`Role::Sequel`). Its words name neither the Vessel nor what comes after.
++- **A live departure.** When the question appears, the Theater casts the hero and begins the next scene’s `Draft`. Watch now uses that same scene and stays dark until it can play. Later releases it on a worker thread. Esc can also cancel during the dark. Reduce motion skips the lead-in to the question, and the player can still choose to watch the departure.
+ 
+ [Cinema.h](Source/Quest/Cinema.h) describes each part. [Scenery.h](Source/Quest/Scenery.h) has trees, stones, marks and mountains. [QuestTerrainArt.h](Source/Quest/QuestTerrainArt.h) has the rocks and plants of the zones, and [Score.h](Source/Quest/Score.h) the instruments. [Depths.h](Source/Quest/Depths.h) has broken rock, cut stone, chains, lanterns, and people other than the hero. [HavenLand.h](Source/Quest/HavenLand.h) has the valley of the Haven with a place for every room. [Expanse.h](Source/Quest/Expanse.h) has the sky and crystals of Zone 11, [ShardFields.h](Source/Quest/ShardFields.h) the mirrors, islands and stairs of Zones 15 to 17, and [HungryDark.h](Source/Quest/HungryDark.h) the burnt walkers and the teeth of Zones 18 to 20. The road builds with the same parts. Move a part there when a second scene wants it, and don't copy it.
+ 
+@@ -112,7 +113,7 @@ The camera, the people and the times can stay. `Down` is where the place stands,
+ - **Depth sells it.** Put something dark and close at the edge of the frame, the hero in the middle, and pale layers far behind. A flat backdrop is the first thing that looks cheap.
+ - **Light has one source.** Choose where the sun is, then keep it there through every shot. Add lamps only where something glows. The bounced light does the rest. [RegionLight.cpp](Source/Quest/RegionLight.cpp) sets it up.
+ - **Nothing stands still.** Grass, smoke, dust, flags, birds, embers and the cloak all move. So does the camera, slowly, with an ease at both ends.
+-- **Contact matters.** Look at the feet, the hand on the stone and the weapon through every cut. `Actor.Walk` and `Steps` drive the feet by distance, so that a boot never slides. For a leap, a stagger or a foot that is driven back, put each foot down yourself with `Actor::Left` and `Right`: `Stride` takes one step, and `Track` leads the body through its marks. `Walk` alone would leave the body floating there.
++- **Contact matters.** Look at the feet, the hand on the stone and the weapon through every cut. `Actor.Walk` and `Steps` drive the feet by distance, so that a boot never slides. For a leap, a stagger or a foot that is driven back, put each foot down yourself with `Actor::LeftFoot` and `RightFoot`: `Stride` takes one step, and `Track` leads the body through its marks. `Walk` alone would leave the body floating there.
+ - **Nobody just stands there.** The user called an early hero “very still and non-dynamic”. In a quiet scene too, the hero breathes, shifts their weight and looks at what happens, and hard work looks hard. Let the body answer: `Crouch`, `Sway`, `Twist` and `Spread` for the balance, `Lids` and a raised `Palm` against heat or light, and `Gust` for wind that pulls at the cloak and the hair. Judge it on the film, one picture after the other, not on stills.
+ - **Effects follow weight.** Something heavy raises dust, throws light on its surroundings and is heard. An effect that lights nothing looks pasted on.
+ - **Both heroes, both ends of the gear.** They stand for every body that players will make. Look at Rowan and Aspen, in starting clothes and in the last armor, with a helmet and without, and with a long and a short weapon.
+diff --git a/Unreal/Config/DefaultEngine.ini b/Unreal/Config/DefaultEngine.ini
+index c086b00..fde293b 100644
+--- a/Unreal/Config/DefaultEngine.ini
++++ b/Unreal/Config/DefaultEngine.ini
+@@ -26,5 +26,8 @@ r.AllowStaticLighting=False
+ r.ScreenPercentage=100
+ r.Tonemapper.Sharpen=0.55
+ r.ContactShadows=1
++; Only figures have these pictures of their surface, and theirs never change.
++; Taking them again for each frame cost up to 4 ms.
++r.LumenScene.SurfaceCache.CardCaptureRefreshFraction=0
+ r.Shadow.MaxCSMResolution=2048
+ t.MaxFPS=60
+diff --git a/Unreal/Source/Quest/Cinema.h b/Unreal/Source/Quest/Cinema.h
+index fd42418..4d5cc5a 100644
+--- a/Unreal/Source/Quest/Cinema.h
++++ b/Unreal/Source/Quest/Cinema.h
+@@ -288,5 +288,6 @@ struct Rehearsal
+     int Rate = 0, Frame = 0;
+ };
+ Rehearsal &Direction();
++inline int RollLeft = 0, RollFrame = 0; inline FString RollFolder; // TEMPORARY
+ #endif
+ } // namespace Cinema
+diff --git a/Unreal/Source/Quest/Debug.cpp b/Unreal/Source/Quest/Debug.cpp
+index 579795b..fc2339e 100644
+--- a/Unreal/Source/Quest/Debug.cpp
++++ b/Unreal/Source/Quest/Debug.cpp
+@@ -14,6 +14,9 @@
+ #include "RenderTimer.h"
+ #include "Serialization/JsonSerializer.h"
+ #include "Serialization/JsonWriter.h"
++#include "Engine/Engine.h"
++#include "ProceduralMeshComponent.h"
++#include "UObject/UObjectIterator.h"
+ #include "UnrealClient.h"
+ 
+ extern ENGINE_API float GAverageFPS;
+@@ -341,6 +344,13 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
+         Scene.Rate = Number(0);
+         Scene.Folder = Rest.RightChop(Words[0].Len()).TrimStart();
+     }
++    else if (Verb == TEXT("roll") && Words.Num() > 1) // TEMPORARY
++    {
++        Cinema::RollLeft = Number(0);
++        Cinema::RollFrame = 0;
++        Cinema::RollFolder = Rest.RightChop(Words[0].Len()).TrimStart();
++        GAreScreenMessagesEnabled = false;
++    }
+     else if (Verb == TEXT("frame"))
+     {
+         FString Text;
+@@ -369,6 +379,20 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const View
+             for (int I = 0; I < Words.Num(); ++I)
+                 Look.Add(Number(I));
+     }
++    else if (Verb == TEXT("console")) // TEMPORARY
++    {
++        if (Rest == TEXT("parts"))
++            for (TObjectIterator<UProceduralMeshComponent> It; It; ++It)
++            {
++                int N = 0;
++                for (int I = 0; I < It->GetNumSections(); ++I)
++                    N += It->GetProcMeshSection(I)->ProcIndexBuffer.Num() / 3;
++                if (N && It->IsVisible() && It->IsRegistered())
++                    UE_LOG(LogTemp, Display, TEXT("PART %d %s at %s size %s shadow %d paint %s"), N, *It->GetName(), *It->GetComponentLocation().ToCompactString(), *It->Bounds.BoxExtent.ToCompactString(), It->CastShadow, *GetNameSafe(It->GetMaterial(0)));
++            }
++        else
++            GEngine->Exec(Keys.GetWorld(), *Rest);
++    }
+     else if (Verb == TEXT("pace"))
+     {
+         // Which of the three keeps the others waiting: the game, the drawing thread or the card.
+diff --git a/Unreal/Source/Quest/Departure.cpp b/Unreal/Source/Quest/Departure.cpp
+index ecc06ce..467fa3d 100644
+--- a/Unreal/Source/Quest/Departure.cpp
++++ b/Unreal/Source/Quest/Departure.cpp
+@@ -71,7 +71,7 @@ void AMeadowHUD::OpenDeparture(bool Dark)
+     if (Cinema::Find(Cinema::Voyage))
+     {
+         if (!Film)
+-            OpenFilm(Cinema::Voyage, true);
++            OpenFilm(Cinema::Voyage, true, Dark);
+         return;
+     }
+     const FString File = DepartureFile();
+diff --git a/Unreal/Source/Quest/Meadow.cpp b/Unreal/Source/Quest/Meadow.cpp
+index 35fee12..2597446 100644
+--- a/Unreal/Source/Quest/Meadow.cpp
++++ b/Unreal/Source/Quest/Meadow.cpp
+@@ -2096,6 +2096,13 @@ void AMeadowHUD::Tick(float Dt)
+     // Saving a picture takes longer than the time between two of them.
+     if (Film && Cinema::Direction().Rate > 0)
+         Dt = 1.f / Cinema::Direction().Rate;
++    if (Cinema::RollLeft > 0) // TEMPORARY
++    {
++        Dt = 1.f / 30.f;
++        FScreenshotRequest::RequestScreenshot(Cinema::RollFolder / FString::Printf(TEXT("frame-%05d.png"), Cinema::RollFrame++), true, false);
++        if (--Cinema::RollLeft == 0)
++            FFileHelper::SaveStringToFile(TEXT("done"), *(Cinema::RollFolder / TEXT("done")));
++    }
+ #endif
+     Clock += Dt;
+     HitTime += Dt * SwingRate;
+@@ -2278,7 +2285,7 @@ void AMeadowHUD::Tick(float Dt)
+     }
+     // Exactly one regular tick per interval, including during challenges.
+     // Don't burst through simulated turns after sleeping or AI work.
+-    if (!Resumed && (FPlatformTime::Seconds() - LastStep) * 1000. >= Run.Number(TEXT("tickMs")))
++    if (!Resumed && (Cinema::RollLeft > 0 ? Cinema::RollFrame % 3 == 0 : (FPlatformTime::Seconds() - LastStep) * 1000. >= Run.Number(TEXT("tickMs")))) // TEMPORARY
+     {
+         const int OldLevel = Run.Number(TEXT("level"));
+         bool Opponent = false;
+@@ -2310,6 +2317,9 @@ void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
+     CloseDeparture();
+     if (Film)
+         StrikeFilm();
++    DropReel(MoveTemp(NextReel));
++    if (ReelsGone.IsValid())
++        ReelsGone.Wait();
+     if (FilmCamera)
+         FilmCamera->Destroy();
+     Run.Close();
+diff --git a/Unreal/Source/Quest/Meadow.h b/Unreal/Source/Quest/Meadow.h
+index e09d512..5273559 100644
+--- a/Unreal/Source/Quest/Meadow.h
++++ b/Unreal/Source/Quest/Meadow.h
+@@ -183,6 +183,17 @@ class AMeadowHUD : public AHUD
+         Leaving
+     };
+     EScreening Screening = EScreening::None;
++    // A scene, and the work on another thread that makes what it shows.
++    struct FReel
++    {
++        const Cinema::Billing *Bill = nullptr;
++        TSharedPtr<Cinema::Film, ESPMode::ThreadSafe> Film;
++        TFuture<void> Draft;
++    };
++    FReel MakeReel(const Cinema::Billing *Bill, bool Encore);
++    void DropReel(FReel &&Old);
++    FReel NextReel; // Made while the scene before it still asks whether to go on.
++    TFuture<void> ReelsGone;
+     TSharedPtr<Cinema::Film, ESPMode::ThreadSafe> Film;
+     TFuture<void> FilmDraft;
+     TOptional<Cinema::Actor> Staged; // The hero belongs to a scene.
+@@ -208,6 +219,8 @@ class AMeadowHUD : public AHUD
+     int FilmTold = 0;                           // The last moment that was dealt with.
+     bool FilmEncore = false, FilmCard = false;  // Watched again, or followed by a card.
+     bool FilmFollowed = false;                  // The player asked for the departure.
++    bool FilmFromDark = false;                  // The picture was dark already when it opened.
++    bool FilmRequested = false;                 // Watch now or the departure from Journey.
+     bool ReelsOpen = false;
+     int ReelPick = 0;
+     double FilmAt = 0., FilmBeat = 0., FilmPrompt = -1., FilmReveal = -10., FilmDark = 0., LastTouched = FPlatformTime::Seconds();
+@@ -241,7 +254,7 @@ class AMeadowHUD : public AHUD
+     bool TakeReel(const FString &KeyName);
+     void DrawReels(Trials::Board &B);
+     bool FilmCovers() const;
+-    void OpenFilm(const FString &Name, bool Encore);
++    void OpenFilm(const FString &Name, bool Encore, bool Dark = false);
+     void TickFilm(float Dt);
+     void RaiseFilm();
+     void StartFilmSound();
+diff --git a/Unreal/Source/Quest/MeadowMesh.h b/Unreal/Source/Quest/MeadowMesh.h
+index e9f492d..11fbd8b 100644
+--- a/Unreal/Source/Quest/MeadowMesh.h
++++ b/Unreal/Source/Quest/MeadowMesh.h
+@@ -591,6 +591,46 @@ class Mesh
+             }
+     }
+ 
++  private:
++    int32 CopyVertex(const Mesh &From, int32 I)
++    {
++        Normals.Add(From.Normals[I]);
++        Surface.Add(From.Surface[I]);
++        Emission.Add(From.Emission[I]);
++        LocalXY.Add(From.LocalXY[I]);
++        LocalZ.Add(From.LocalZ[I]);
++        Colors.Add(From.Colors[I]);
++        Tangents.Add(From.Tangents[I]);
++        return Points.Add(From.Points[I]);
++    }
++
++  public:
++    // Once a room is built, only the moving parts and lamps still need
++    // the Haven material. Keep whole triangles, including any fixed corners.
++    Mesh TakeAnimated()
++    {
++        Mesh Still(Detailed), Moving(Detailed);
++        TArray<int32> Fixed, Live;
++        Fixed.Init(INDEX_NONE, Points.Num());
++        Live.Init(INDEX_NONE, Points.Num());
++        auto Animated = [&](int32 I) { return LocalZ[I].Y <= -100. || Emission[I].X > .5; };
++        for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
++        {
++            const bool Moves = Animated(Indices[I]) || Animated(Indices[I + 1]) || Animated(Indices[I + 2]);
++            Mesh &Part = Moves ? Moving : Still;
++            for (int32 K = I; K < I + 3; ++K)
++            {
++                const int32 Old = Indices[K];
++                int32 &New = (Moves ? Live : Fixed)[Old];
++                if (New == INDEX_NONE)
++                    New = Part.CopyVertex(*this, Old);
++                Part.Indices.Add(New);
++            }
++        }
++        *this = MoveTemp(Still);
++        return Moving;
++    }
++
+     // The same faces, sorted into squares of the ground. Large scenery in one
+     // piece is drawn whole for every light, even where nobody looks.
+     TArray<Mesh> Tiles(double Side) const
+@@ -615,14 +655,7 @@ class Mesh
+                 int32 *New = Known[*Square].Find(Old);
+                 if (!New)
+                 {
+-                    New = &Known[*Square].Add(Old, Part.Points.Add(Points[Old]));
+-                    Part.Normals.Add(Normals[Old]);
+-                    Part.Surface.Add(Surface[Old]);
+-                    Part.Emission.Add(Emission[Old]);
+-                    Part.LocalXY.Add(LocalXY[Old]);
+-                    Part.LocalZ.Add(LocalZ[Old]);
+-                    Part.Colors.Add(Colors[Old]);
+-                    Part.Tangents.Add(Tangents[Old]);
++                    New = &Known[*Square].Add(Old, Part.CopyVertex(*this, Old));
+                 }
+                 Part.Indices.Add(*New);
+             }
+diff --git a/Unreal/Source/Quest/Playbill.cpp b/Unreal/Source/Quest/Playbill.cpp
+index 8156fee..d47e2bb 100644
+--- a/Unreal/Source/Quest/Playbill.cpp
++++ b/Unreal/Source/Quest/Playbill.cpp
+@@ -36,6 +36,8 @@ Billing::Billing(const TCHAR *Name, const TCHAR *Label, const TCHAR *Line, TShar
+ }
+ const Billing *Find(const FString &Moment)
+ {
++    if (Moment == Voyage && FParse::Param(FCommandLine::Get(), TEXT("QuestStandIn"))) // TEMPORARY
++        return Find(TEXT("Haven"));
+     const auto *Found = Bills().FindByPredicate([&](const Billing *Bill) { return Moment == Bill->Moment; });
+     return Found ? *Found : nullptr;
+ }
+diff --git a/Unreal/Source/Quest/Theater.cpp b/Unreal/Source/Quest/Theater.cpp
+index f4b3f38..081f798 100644
+--- a/Unreal/Source/Quest/Theater.cpp
++++ b/Unreal/Source/Quest/Theater.cpp
+@@ -61,18 +61,11 @@ bool AMeadowHUD::FilmCovers() const
+                     (Screening == EScreening::Held && !FilmCard));
+ }
+ 
+-void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
++AMeadowHUD::FReel AMeadowHUD::MakeReel(const Cinema::Billing *Bill, bool Encore)
+ {
+-    FilmBill = Cinema::Find(Name);
+-    if (!FilmBill)
+-        return;
+-    Film = FilmBill->Make();
+-    if (Film->Passing() && !Encore && QuestPreferences::ReducedMotion())
+-    {
+-        // Without its movement there is nothing left of it.
+-        Film.Reset();
+-        return;
+-    }
++    FReel Made{Bill, Bill->Make(), {}};
++    if (Made.Film->Passing() && !Encore && QuestPreferences::ReducedMotion())
++        return {}; // Without its movement there is nothing left of it.
+     Cinema::Role Hero;
+     Hero.Now = Loadout();
+     Hero.Before = Appearance.Get(Hero.Now);
+@@ -84,19 +77,53 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
+         LaidDown = Hero.Before;
+     if (Encore && !Hero.Now.Armor.Worn() && !Hero.Now.Weapon.Worn() && LaidDown && LaidDown->Body == Hero.Now.Body)
+         Hero.Before = *LaidDown;
+-    Film->Cast(Hero);
++    Made.Film->Cast(Hero);
++    Made.Draft = Async(EAsyncExecution::ThreadPool, [Work = Made.Film, Name = Bill->Moment]() {
++        const double Start = FPlatformTime::Seconds();
++        if (FParse::Param(FCommandLine::Get(), TEXT("QuestSlowStandIn")) && FString(Name) == TEXT("Haven")) // TEMPORARY
++            FPlatformProcess::Sleep(5.f);
++        Work->Draft();
++        UE_LOG(LogTemp, Display, TEXT("Quest scene %s made in %.2f s"), Name, FPlatformTime::Seconds() - Start);
++    });
++    return Made;
++}
++
++// A scene can go before it is finished. Another thread waits for that, not the game.
++void AMeadowHUD::DropReel(FReel &&Old)
++{
++    if (Old.Film)
++        ReelsGone = Async(EAsyncExecution::Thread, [Gone = MoveTemp(Old), Before = MoveTemp(ReelsGone)]() mutable {
++            if (Before.IsValid())
++                Before.Wait();
++            if (Gone.Draft.IsValid())
++                Gone.Draft.Wait();
++            Gone.Film.Reset();
++        });
++    Old = {};
++}
++
++void AMeadowHUD::OpenFilm(const FString &Name, bool Encore, bool Dark)
++{
++    FilmBill = Cinema::Find(Name);
++    if (!FilmBill)
++        return;
++    if (NextReel.Bill && NextReel.Bill != FilmBill)
++        DropReel(MoveTemp(NextReel));
++    FReel Reel = NextReel.Bill ? MoveTemp(NextReel) : MakeReel(FilmBill, Encore);
++    NextReel.Bill = nullptr;
++    if (!Reel.Film)
++        return;
++    Film = MoveTemp(Reel.Film);
++    FilmDraft = MoveTemp(Reel.Draft);
+     FilmEncore = Encore;
+     FilmCard &= !Encore;
++    FilmFromDark = Dark;
++    FilmRequested = Encore && Name == Cinema::Voyage;
+     FilmAt = 0.;
+     FilmCut = FilmSky = 0;
+     FilmBeat = Clock;
+     FilmPrompt = -1.;
+     Screening = EScreening::Building;
+-    FilmDraft = Async(EAsyncExecution::ThreadPool, [Work = Film, Name]() {
+-        const double Start = FPlatformTime::Seconds();
+-        Work->Draft();
+-        UE_LOG(LogTemp, Display, TEXT("Quest scene %s made in %.2f s"), *Name, FPlatformTime::Seconds() - Start);
+-    });
+ }
+ 
+ // A test of something else goes straight to the card.
+@@ -133,7 +160,11 @@ void AMeadowHUD::TickFilm(float Dt)
+ #if QUEST_DEBUG_MENU
+     auto &Order = Cinema::Direction();
+     if (!Order.Name.IsEmpty() && Film && (Order.Hold < 0. || Order.Name != FilmBill->Moment))
++    {
++        const double Hold = Order.Hold;
+         StrikeFilm();
++        Order.Hold = Hold;
++    }
+     if (!Order.Name.IsEmpty() && !Film)
+         OpenFilm(Order.Name, true);
+     else if (!Order.Name.IsEmpty() && Order.Hold >= 0. && Screening != EScreening::Building && Screening != EScreening::Dimming)
+@@ -173,15 +204,21 @@ void AMeadowHUD::TickFilm(float Dt)
+     switch (Screening)
+     {
+     case EScreening::Building:
++        if (Skip && FilmFromDark)
++        {
++            StrikeFilm();
++            FilmReveal = Clock;
++            return;
++        }
+         // The blow that led here lands first, and its last picture stays up.
+         if (FilmDraft.IsReady() && (FilmEncore || Cinema::Heard(ShownFrame, FilmTold)))
+         {
+             Screening = EScreening::Dimming;
+-            FilmBeat = Clock;
++            FilmBeat = FilmFromDark ? Clock - DimSeconds : Clock;
+         }
+         break;
+     case EScreening::Dimming:
+-        if (Skip && Film->Passing())
++        if (Skip && (Film->Passing() || FilmFromDark))
+         {
+             StrikeFilm();
+             FilmReveal = Clock;
+@@ -203,7 +240,9 @@ void AMeadowHUD::TickFilm(float Dt)
+         // Somebody should be there to see it.
+         if (!FilmEncore && !FApp::IsBenchmarking() && !Film->Passing() && Now - LastTouched > AwaySeconds)
+             Screening = EScreening::Waiting;
+-        else if (QuestPreferences::ReducedMotion())
++        // Reduce motion takes an automatic scene straight to its question.
++        // A departure only ever plays by explicit request, including from Journey.
++        else if (QuestPreferences::ReducedMotion() && !FilmRequested)
+             Skip = true;
+         else
+             StartFilmSound();
+@@ -221,11 +260,12 @@ void AMeadowHUD::TickFilm(float Dt)
+     case EScreening::Waiting:
+         if (Touched || Skip)
+         {
+-            Skip = false;
++            Skip = QuestPreferences::ReducedMotion();
+             Screening = EScreening::Rolling;
+             FilmPrompt = -1.;
+             FilmBeat = Clock;
+-            StartFilmSound();
++            if (!Skip)
++                StartFilmSound();
+         }
+         break;
+     case EScreening::Rolling:
+@@ -256,6 +296,8 @@ void AMeadowHUD::TickFilm(float Dt)
+         {
+             const bool Next = FilmFollowed;
+             StrikeFilm();
++            if (!Next)
++                DropReel(MoveTemp(NextReel));
+             if (Next)
+                 OpenDeparture(true);
+             return;
+@@ -276,6 +318,10 @@ void AMeadowHUD::TickFilm(float Dt)
+     }
+     else if (Screening == EScreening::Held)
+     {
++        // What it asks about gets ready while the player thinks.
++        if (Film->Ask() && !NextReel.Bill)
++            if (const auto *Sequel = Cinema::Find(Cinema::Voyage))
++                NextReel = MakeReel(Sequel, true);
+         // A key that was meant for the film must not answer its question.
+         const bool Asked = Film->Ask() && Clock - FilmBeat > .6;
+         const bool Over = FilmCard      ? Cinema::CardOn(Run.Frame) != FilmBill->Moment
+@@ -417,6 +463,8 @@ void AMeadowHUD::RaiseFilm()
+ 
+ void AMeadowHUD::StartFilmSound()
+ {
++    if (Cinema::RollLeft > 0) // TEMPORARY
++        SaveSound(Film->Sound, Cinema::RollFolder / FString::Printf(TEXT("sound-%05d.wav"), Cinema::RollFrame));
+     if (!GetWorld()->AllowAudioPlayback() || Film->Sound.IsEmpty())
+         return;
+     auto *Wave = NewObject<USoundWaveProcedural>();
+@@ -512,9 +560,6 @@ void AMeadowHUD::ShootFilm()
+ void AMeadowHUD::StrikeFilm()
+ {
+     const bool Raised = Screening != EScreening::Building && Screening != EScreening::Dimming;
+-    if (FilmDraft.IsValid())
+-        FilmDraft.Wait();
+-    FilmDraft = {};
+     if (FilmSound)
+         FilmSound->Stop();
+     FilmSound = nullptr;
+@@ -530,7 +575,7 @@ void AMeadowHUD::StrikeFilm()
+     Image.Reset();
+     Imaged.Reset();
+     FilmCoats.Reset();
+-    Film.Reset();
++    DropReel({FilmBill, MoveTemp(Film), MoveTemp(FilmDraft)});
+     Staged.Reset();
+     if (Raised && Screening != EScreening::None)
+     {
+@@ -568,6 +613,8 @@ void AMeadowHUD::DrawFilmShade()
+         Shade = 1. - Trials::Smooth((Clock - FilmBeat) / 1.2);
+     else if (Film && Screening != EScreening::Building)
+         Shade = FilmDark;
++    else if (Film && FilmFromDark)
++        Shade = 1.;
+     if (Shade > .001)
+         DrawRect({.0012f, .002f, .004f, float(Shade)}, 0, 0, Canvas->SizeX, Canvas->SizeY);
+ }
+diff --git a/Unreal/Tools/check_scenes.py b/Unreal/Tools/check_scenes.py
+index 85b4821..5811334 100644
+--- a/Unreal/Tools/check_scenes.py
++++ b/Unreal/Tools/check_scenes.py
+@@ -18,13 +18,20 @@ if game.running():
+ game.start(False, [])
+ try:
+     log = Path(game.running()["folder"]) / "game.log"
+-    for name in names:
+-        # Two moments with nothing between them, so that the second finds the first still being made.
++    for index, name in enumerate(names):
+         game.send([f"film {name} 1"])
++        # During a change of set, check the very first order. A second request
++        # for the same scene would hide a lost hold time.
++        if index == 1:
++            game.send(["wait 0.5"], timeout=300)
++            assert f"Quest scene {name} set up" in log.read_text(errors="replace"), f"Lost the hold on switching to {name}"
+         game.send([f"film {name} 2"], timeout=300)
+         game.send(["wait 0.5"], timeout=300)
+         assert f"Quest scene {name} set up" in log.read_text(errors="replace"), f"{name} was not up when its moment was"
+-        game.send(["key Escape", "wait 2"])
++        # Switch directly between the first two sets. Taking down the old set
++        # must not clear the requested second or let the next order run early.
++        if index:
++            game.send(["key Escape", "wait 2"])
+ finally:
+     game.stop()
+ print(f"Held a moment of {len(names)} scenes: {', '.join(names)}")
+diff --git a/Unreal/Tools/playtest.py b/Unreal/Tools/playtest.py
+index 35d3f4f..f64bc1c 100644
+--- a/Unreal/Tools/playtest.py
++++ b/Unreal/Tools/playtest.py
+@@ -45,7 +45,7 @@ import host
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+ VERBS = ("key", "type", "pad", "press", "click", "point", "send", "wait", "film", "record", "visit",
+-         "tune", "look", "pace")
++         "tune", "look", "pace", "console", "roll")
+ 
+ 
+ def written(path):

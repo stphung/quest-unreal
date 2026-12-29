@@ -1,0 +1,547 @@
+diff --git a/Unreal/Source/Quest/Cinema.h b/Unreal/Source/Quest/Cinema.h
+index 018dfca..cfb986c 100644
+--- a/Unreal/Source/Quest/Cinema.h
++++ b/Unreal/Source/Quest/Cinema.h
+@@ -52,6 +52,9 @@ struct Actor
+     double Reach = 0.;             // How far the left palm has gone to this place.
+     V Palm = V::ZeroVector;
+     FRotator Wrist = FRotator::ZeroRotator;
++    double Grasp = 0.;             // The same for the right palm, with the weapon left on the back or belt.
++    V Hold = V::ZeroVector;
++    FRotator HoldWrist = FRotator::ZeroRotator;
+     double Kneel = 0.;             // Down on the right knee at one.
+     double Give = 0.;              // How far the weapon has gone from the right hand's side to this place.
+     V Hilt = V::ZeroVector;
+@@ -75,6 +78,7 @@ struct Actor
+     double Lids = 0.;              // One with the eyes closed.
+     FVector2D Eyes = FVector2D::ZeroVector; // To the right and up, as far as they go at one.
+     double Open = 1.;              // How much of the wind reaches the cloak and the hair. Less for a hero who kneels, or it fills like a sail.
++    V Gust = V::ZeroVector;        // Wind on top of that, in cm a second, as when the hero rides on something fast.
+     const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they were when it began.
+ };
+ 
+@@ -181,6 +185,13 @@ class Film
+     virtual bool Brisk() const { return Passing(); }
+     // Stereo samples, made in Draft.
+     TArray<int16> Sound;
++    // A long scene only drafts its beginning, and makes the rest while that
++    // plays. The clock and the sound wait at a time that is not ready yet.
++    virtual bool Ready(double) const { return true; }
++    // The next samples after Sound, once there are some.
++    virtual bool More(TArray<int16> &) { return false; }
++    // Come back when nothing is left to make.
++    virtual void Settle() {}
+ };
+ 
+ // A moment of Act I that has a scene. The file of each scene makes one, and
+diff --git a/Unreal/Source/Quest/Cloak.cpp b/Unreal/Source/Quest/Cloak.cpp
+index 19f5a7f..d635085 100644
+--- a/Unreal/Source/Quest/Cloak.cpp
++++ b/Unreal/Source/Quest/Cloak.cpp
+@@ -377,7 +377,10 @@ void AMeadowHUD::DrapeCloak()
+     if (!Wind.Calm && !Staged)
+         Wind.Gust = Cloth::Vec{0.f, -1.f, .2f} * (760.f * float(Guardian.Shield()) + 240.f * float(Shore.Breath(Clock)));
+     if (Staged)
++    {
+         Wind.Shelter = float(Staged->Open);
++        Wind.Gust = Meadow::To(Staged->Gust);
++    }
+     // A gate and four walls keep out most of the wind, not all of it.
+     if (!Staged && (OnLocation ? LastScene : FromScene).Z == 2)
+         Wind.Shelter = .62f;
+diff --git a/Unreal/Source/Quest/Meadow.cpp b/Unreal/Source/Quest/Meadow.cpp
+index 9ddbaff..064ecbe 100644
+--- a/Unreal/Source/Quest/Meadow.cpp
++++ b/Unreal/Source/Quest/Meadow.cpp
+@@ -173,6 +173,9 @@ void AMeadowHUD::BeginPlay()
+         FPlatformMisc::RequestExitWithStatus(false, Saved ? 0 : 1);
+         return;
+     }
++#endif
++#if WITH_EDITOR
++    FParse::Value(FCommandLine::Get(), TEXT("QuestScene="), ShowName);
+ #endif
+     UWorld *World = GetWorld();
+     Stage = World->SpawnActor<AActor>();
+@@ -1233,7 +1236,7 @@ void AMeadowHUD::Pose()
+         const FVector2D Eyes = Acting ? Staged->Eyes : FVector2D::ZeroVector;
+         const double Gaze = .35 * sin(Clock * 1.69) * (1. - FollowFoe) * (1. - .8 * FMath::Min(1., Eyes.Size())) - .16 * FollowFoe - .5 * Eyes.X;
+         const double Down = FMath::Clamp(-.016 * Nod - .18 * Grip - .06 * Tension + .21 * Eyes.Y, -.21, .21);
+-        const double Exhale = FMath::Clamp(.16 + .14 * Breath + .62 * Bind + .77 * Flinch + (Acting ? .4 * FMath::Abs(Staged->Breath) : 0.), 0., 1.);
++        const double Exhale = Acting ? 0. : FMath::Clamp(.16 + .14 * Breath + .62 * Bind + .77 * Flinch, 0., 1.); // Nobody speaks in a film, so nothing may look like it.
+         Face(TEXT("Blink"), FVector(0, .16, -Limbs.Lid) * Blink);
+         Face(TEXT("Focus"), FVector(Gaze, 0, Down) * (1. - Blink));
+         Face(TEXT("Jaw"), FVector(0, -.17, -.51) * Exhale);
+@@ -1344,6 +1347,14 @@ void AMeadowHUD::Pose()
+         BladeRotation = FQuat::Slerp(BladeRotation, ToScene.Inverse() * Staged->Steel, Staged->Give);
+         RightWrist = FQuat::Slerp(RightWrist, ToScene.Inverse() * Staged->Steel, Staged->Give);
+     }
++    if (Acting && Staged->Grasp > 0.)
++    {
++        // An empty right palm goes to something in the scene, as the left does.
++        const FQuat Home = FRotator(0, Staged->Heading - 90., 0).Quaternion();
++        const FVector Palm = FVector(0, -131, -3) + Home.UnrotateVector(Staged->Hold - Staged->Feet) - Base;
++        Target = FMath::Lerp(Target, Palm, Staged->Grasp) + FVector(0, 0, 9. * sin(UE_DOUBLE_PI * Staged->Grasp));
++        RightWrist = FQuat::Slerp(RightWrist, Staged->HoldWrist.Quaternion(), Staged->Grasp);
++    }
+     const double Shrug = Acting ? Staged->Shrug + 1.5 * Staged->Breath : 0.;
+     const FVector ShoulderSlide(0, 4 * Walk * Step + Action.Reach * ActionWeight + ReachLow,
+                                 Action.Shoulder * ActionWeight - 1.7 * Walk * Lag + Shrug);
+diff --git a/Unreal/Source/Quest/Meadow.h b/Unreal/Source/Quest/Meadow.h
+index 2eec665..224ce98 100644
+--- a/Unreal/Source/Quest/Meadow.h
++++ b/Unreal/Source/Quest/Meadow.h
+@@ -198,6 +198,11 @@ class AMeadowHUD : public AHUD
+     // What the hero gave up last. Quest forgets it at once.
+     TOptional<Meadow::Outfit> LaidDown;
+     Meadow::Outfit FilmClothes; // What the hero wears as a scene begins. The road may find more meanwhile.
++    // One scene with the last hero, and nothing else. See play.sh --departure.
++    FString ShowName;
++    bool ShowStarted = false;
++    double ShowKey = 0., ShowBegan = 0.;
++    void TickShowing();
+     bool FilmsClosed() const;
+     bool KeepsClothes() const;
+     FHouseLights House;
+@@ -220,6 +225,7 @@ class AMeadowHUD : public AHUD
+     void TickFilm(float Dt);
+     void RaiseFilm();
+     void StartFilmSound();
++    void FeedFilm();
+     void ShootFilm();
+     void StrikeFilm();
+     void Sound(const TArray<int16> &Samples, float Gain = 1.f);
+diff --git a/Unreal/Source/Quest/MeadowHUD.cpp b/Unreal/Source/Quest/MeadowHUD.cpp
+index 2850906..b418ddc 100644
+--- a/Unreal/Source/Quest/MeadowHUD.cpp
++++ b/Unreal/Source/Quest/MeadowHUD.cpp
+@@ -67,6 +67,11 @@ void AMeadowHUD::DrawHUD()
+         // scene has a place of its own, whatever happens on the road.
+         if (WorldFade > 0 && Ready && Doorway.IsNone() && Screening < EScreening::Waiting)
+             DrawRect({.0024f,.0045f,.009f,WorldFade}, 0,0, Canvas->SizeX,Canvas->SizeY);
++        if (!ShowName.IsEmpty() && !FilmCovers() && Ready)
++        {
++            DrawRect({.0012f, .002f, .004f, 1.f}, 0, 0, Canvas->SizeX, Canvas->SizeY);
++            return;
++        }
+         if (FilmCovers())
+         {
+             DrawFilmShade();
+diff --git a/Unreal/Source/Quest/Score.cpp b/Unreal/Source/Quest/Score.cpp
+index ff2ba9e..e971c3d 100644
+--- a/Unreal/Source/Quest/Score.cpp
++++ b/Unreal/Source/Quest/Score.cpp
+@@ -17,13 +17,14 @@ thread_local Score::Bus *Score::Desk = nullptr;
+ 
+ Score::Score(double Seconds) : Length(int(Seconds * Rate))
+ {
+-    Clear(Main);
++    Clear(Main, 0, Length);
+ }
+-void Score::Clear(Bus &B) const
++void Score::Clear(Bus &B, int Start, int Count)
+ {
++    B.Start = Start;
+     for (auto *Side : {B.Dry, B.Wet})
+         for (int I : {0, 1})
+-            Side[I].SetNumZeroed(Length);
++            Side[I].SetNumZeroed(Count);
+ }
+ 
+ Score::Table Score::Wave(TFunctionRef<double(int)> Harmonic, int Count)
+@@ -52,6 +53,9 @@ void Score::Add(int I, double Value, double Pan, double Space)
+         return;
+     const double L = Value * FMath::Sqrt(.5 * (1. - Pan)), R = Value * FMath::Sqrt(.5 * (1. + Pan));
+     Bus &B = Desk ? *Desk : Main;
++    I -= B.Start;
++    if (!B.Dry[0].IsValidIndex(I))
++        return;
+     B.Dry[0][I] += float(L);
+     B.Dry[1][I] += float(R);
+     B.Wet[0][I] += float(L * Space);
+@@ -61,7 +65,7 @@ void Score::Add(int I, double Value, double Pan, double Space)
+ // Several players of one part, each a little out of tune and out of step.
+ void Score::Sustain(Table T, double Hz, const Voice &V, int Players, double Spread, double Vibrato, double Breath)
+ {
+-    Parts.Add([=, this, T = MoveTemp(T)] {
++    Parts.Add({V.From, V.Until + V.Release, [=, this, T = MoveTemp(T)] {
+         FRandomStream Pick(int(Hz * 13. + V.From * 997.));
+         for (int P = 0; P < Players; ++P)
+         {
+@@ -86,7 +90,7 @@ void Score::Sustain(Table T, double Hz, const Voice &V, int Players, double Spre
+                 Add(I, S * Bow * V.Level / Players * Hold(Time, V.From + Late, V.Until, V.Attack, V.Release), Pan, V.Space);
+             }
+         }
+-    });
++    }});
+ }
+ 
+ void Score::Strings(double Note, Voice V, double Bright)
+@@ -125,7 +129,7 @@ void Score::Horn(double Note, Voice V)
+ 
+ void Score::Harp(double Note, double At, double Level, double Pan)
+ {
+-    Parts.Add([=, this] {
++    Parts.Add({At, At + 4.3, [=, this] {
+         const double Hz = Pitch(Note);
+         const int First = int(At * Rate), Count = int(FMath::Min(4.2, 900. / Hz + 1.2) * Rate);
+         for (int I = 0; I < Count; ++I)
+@@ -136,12 +140,12 @@ void Score::Harp(double Note, double At, double Level, double Pan)
+                 S += sin(Tau * Hz * N * (1. + .00012 * N * N) * T) * exp(-T * (1.1 + .5 * N) * FMath::Sqrt(Hz / 330.) * 1.3) * FMath::Pow(double(N), -1.25) * (N == 5 ? .3 : 1.);
+             Add(First + I, S * Level * FMath::Min(1., T / .0025) * FMath::Min(1., (Count - I) / 2400.), Pan, .62);
+         }
+-    });
++    }});
+ }
+ void Score::Bell(double Note, double At, double Level, double Pan, double Ring)
+ {
+     static constexpr double Ratio[] = {.5, 1., 2.003, 2.76, 4.07, 5.4}, Size[] = {.24, 1., .46, .3, .16, .08}, Fade[] = {.6, 1., 1.5, 2.1, 3.2, 4.6};
+-    Parts.Add([=, this] {
++    Parts.Add({At, At + Ring * 2.2 + .1, [=, this] {
+         const double Hz = Pitch(Note);
+         const int First = int(At * Rate), Count = int(Ring * 2.2 * Rate);
+         for (int I = 0; I < Count; ++I)
+@@ -153,7 +157,7 @@ void Score::Bell(double Note, double At, double Level, double Pan, double Ring)
+                     S += Size[N] * sin(Tau * Hz * Ratio[N] * T) * exp(-T * Fade[N] * 2.1 / Ring) * (1. + .16 * sin(Tau * (.9 + .4 * N) * T));
+             Add(First + I, S * Level * FMath::Min(1., T / .004) * FMath::Min(1., (Count - I) / 4800.), Pan, .85);
+         }
+-    });
++    }});
+ }
+ void Score::Drum(double At, double Level, double Hz)
+ {
+@@ -289,35 +293,47 @@ void Score::Cry(const Throat &V, int Seed)
+     }
+ }
+ 
+-void Score::Finish(TArray<int16> &Out)
++void Score::Air(double From, double Until, double Low, double High, TFunction<double(double)> Level, double Pan, double Space, int Seed)
++{
++    Parts.Add({From, Until, [=, this] { Wind(From, Until, Low, High, Level, Pan, Space, Seed); }});
++}
++
++void Score::Perform(TConstArrayView<Part> Some, bool Quietly)
++{
++    for (int Next = 0; Next < Some.Num(); Next += Hands)
++    {
++        const int Now = FMath::Min(Hands, Some.Num() - Next);
++        Bus Mixes[Hands];
++        ParallelFor(Now, [&](int Hand) {
++            const Part &Mine = Some[Next + Hand];
++            const int First = FMath::Clamp(int(Mine.From * Rate) - 1, 0, Length), Last = FMath::Clamp(int(Mine.Until * Rate) + 2, First, Length);
++            Clear(Mixes[Hand], First, Last - First);
++            TGuardValue<Bus *> Own(Desk, &Mixes[Hand]);
++            Mine.Play();
++        }, Quietly ? EParallelForFlags::Unbalanced | EParallelForFlags::BackgroundPriority : EParallelForFlags::Unbalanced);
++        for (int Hand = 0; Hand < Now; ++Hand)
++        {
++            const Bus &B = Mixes[Hand];
++            for (int S : {0, 1})
++                for (int I = 0; I < B.Dry[S].Num(); ++I)
++                {
++                    Main.Dry[S][B.Start + I] += B.Dry[S][I];
++                    Main.Wet[S][B.Start + I] += B.Wet[S][I];
++                }
++        }
++    }
++}
++
++// Eight long echoes that feed each other, darker each time round.
++Score::Hall::Hall()
+ {
+-    TArray<Bus> Mixes;
+-    Mixes.SetNum(Hands);
+-    ParallelFor(Hands, [&](int Hand) {
+-        Clear(Mixes[Hand]);
+-        TGuardValue<Bus *> Own(Desk, &Mixes[Hand]);
+-        for (int I = Hand; I < Parts.Num(); I += Hands)
+-            Parts[I]();
+-    }, EParallelForFlags::Unbalanced);
+-    Parts.Reset();
+-    auto &[Dry, Wet] = Main;
+-    for (const Bus &B : Mixes)
+-        for (int S : {0, 1})
+-            for (int I = 0; I < Length; ++I)
+-            {
+-                Dry[S][I] += B.Dry[S][I];
+-                Wet[S][I] += B.Wet[S][I];
+-            }
+-    // Eight long echoes that feed each other, darker each time round.
+     static constexpr int Span[] = {1557, 2053, 2647, 3217, 3863, 4523, 5279, 6011};
+-    TArray<float> Line[8];
+-    int At[8] = {};
+-    double Dull[8] = {};
+     for (int K = 0; K < 8; ++K)
+         Line[K].SetNumZeroed(Span[K]);
+-    double Peak = .0001;
+-    double Slow[2] = {};
+-    for (int I = 0; I < Length; ++I)
++}
++void Score::Hall::Ring(Bus &B, int From, int Until)
++{
++    for (int I = From; I < Until; ++I)
+     {
+         double Heard[8], Sum = 0.;
+         for (int K = 0; K < 8; ++K)
+@@ -328,28 +344,63 @@ void Score::Finish(TArray<int16> &Out)
+         }
+         for (int K = 0; K < 8; ++K)
+         {
+-            Line[K][At[K]] = float((Heard[K] - Sum * .25) * .885 + Wet[K & 1][I] * .34);
+-            At[K] = (At[K] + 1) % Span[K];
++            Line[K][At[K]] = float((Heard[K] - Sum * .25) * .885 + B.Wet[K & 1][I] * .34);
++            At[K] = (At[K] + 1) % Line[K].Num();
+         }
+         for (int S : {0, 1})
+         {
+             double Room = 0.;
+             for (int K = 0; K < 8; ++K)
+                 Room += Heard[K] * (((K >> 1) + S * K) & 1 ? -1. : 1.);
+-            double Value = Dry[S][I] + Room * .72;
++            double Value = B.Dry[S][I] + Room * .72;
+             Slow[S] += .0046 * (Value - Slow[S]);
+             Value -= Slow[S] * .8;
+-            Dry[S][I] = float(Value);
++            B.Dry[S][I] = float(Value);
+             Peak = FMath::Max(Peak, FMath::Abs(Value));
+         }
+     }
+-    Out.SetNumUninitialized(Length * 2);
+-    const double Gain = 1.5 / Peak;
+-    for (int I = 0; I < Length; ++I)
++}
++void Score::Press(TArray<int16> &Out, int From, int Until, double Gain) const
++{
++    Out.SetNumUninitialized((Until - From) * 2);
++    for (int I = From; I < Until; ++I)
+     {
+         const double Tail = FMath::Min(1., (Length - I) / (Rate * .9));
+         for (int S : {0, 1})
+-            Out[I * 2 + S] = int16(FMath::Clamp(FMath::Tanh(Dry[S][I] * Gain) * .93 * Tail, -1., 1.) * 32000.);
++            Out[(I - From) * 2 + S] = int16(FMath::Clamp(FMath::Tanh(Main.Dry[S][I] * Gain) * .93 * Tail, -1., 1.) * 32000.);
++    }
++}
++
++void Score::Finish(TArray<int16> &Out)
++{
++    Perform(Parts, false);
++    Parts.Reset();
++    Hall Room;
++    Room.Ring(Main, 0, Length);
++    Press(Out, 0, Length, 1.5 / Room.Peak);
++}
++double Score::Stream(double Gain, double Seconds, TFunctionRef<bool(TArray<int16> &&)> Take)
++{
++    Parts.StableSort([](const Part &A, const Part &B) { return A.From < B.From; });
++    Hall Room;
++    int Played = 0;
++    for (int From = 0; From < Length;)
++    {
++        const int Until = FMath::Min(Length, From + int(Seconds * Rate));
++        // Notes that begin in this piece may ring on into the later ones.
++        int Next = Played;
++        while (Next < Parts.Num() && Parts[Next].From * Rate - 1. < Until)
++            ++Next;
++        Perform(MakeArrayView(Parts).Slice(Played, Next - Played), From > 0);
++        Played = Next;
++        Room.Ring(Main, From, Until);
++        TArray<int16> Out;
++        Press(Out, From, Until, Gain);
++        if (!Take(MoveTemp(Out)))
++            break;
++        From = Until;
+     }
++    Parts.Reset();
++    return 1.5 / Room.Peak;
+ }
+ } // namespace Cinema
+diff --git a/Unreal/Source/Quest/Score.h b/Unreal/Source/Quest/Score.h
+index e547d99..18d5454 100644
+--- a/Unreal/Source/Quest/Score.h
++++ b/Unreal/Source/Quest/Score.h
+@@ -36,6 +36,9 @@ class Score
+     // are the edges of the band in Hz. The level follows the given curve.
+     void Wind(double From, double Until, double Low, double High, TFunctionRef<double(double)> Level, double Pan = 0.,
+               double Space = .2, int Seed = 1);
++    // The same, but played with the sustained notes. It keeps a copy of the curve.
++    void Air(double From, double Until, double Low, double High, TFunction<double(double)> Level, double Pan = 0., double Space = .2,
++             int Seed = 1);
+     void Bird(double At, double Level, double Pan, int Seed);
+     void Step(double At, double Level, double Pan, bool Stone, int Seed);
+     void Crackle(double From, double Until, double Level, int Seed);
+@@ -51,6 +54,11 @@ class Score
+ 
+     // Adds the room, balances the whole and returns stereo samples.
+     void Finish(TArray<int16> &Out);
++    // The same for a long scene, a few seconds at a time and in order, so that
++    // the first of them can be heard while the others are still being played.
++    // Nobody knows the loudest moment yet, so the scene gives the gain. Returns
++    // the one that Finish would have used. It ends early once Take says no.
++    double Stream(double Gain, double Seconds, TFunctionRef<bool(TArray<int16> &&)> Take);
+ 
+   private:
+     static constexpr int TableSize = 2048;
+@@ -60,13 +68,32 @@ class Score
+     struct Bus
+     {
+         TArray<float> Dry[2], Wet[2];
++        int Start = 0; // Its first sample, counted from the start of the scene.
+     };
+     static constexpr int Hands = 8;
+     static thread_local Bus *Desk;
+     int Length;
+     Bus Main;
+-    TArray<TFunction<void()>> Parts;
+-    void Clear(Bus &B) const;
++    // A bus only covers the time in which its part is heard. A scene of two
++    // minutes would fill a gigabyte otherwise.
++    struct Part
++    {
++        double From, Until;
++        TFunction<void()> Play;
++    };
++    TArray<Part> Parts;
++    static void Clear(Bus &B, int Start, int Count);
++    // The room around the orchestra. It remembers what it heard last.
++    struct Hall
++    {
++        TArray<float> Line[8];
++        int At[8] = {};
++        double Dull[8] = {}, Slow[2] = {}, Peak = .0001;
++        Hall();
++        void Ring(Bus &B, int From, int Until);
++    };
++    void Perform(TConstArrayView<Part> Some, bool Quietly);
++    void Press(TArray<int16> &Out, int From, int Until, double Gain) const;
+     static Table Wave(TFunctionRef<double(int)> Harmonic, int Count);
+     static float Read(const Table &T, double Phase);
+     void Add(int I, double Value, double Pan, double Space);
+diff --git a/Unreal/Source/Quest/Theater.cpp b/Unreal/Source/Quest/Theater.cpp
+index 91d2776..c4c3a57 100644
+--- a/Unreal/Source/Quest/Theater.cpp
++++ b/Unreal/Source/Quest/Theater.cpp
+@@ -147,6 +147,39 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
+     });
+ }
+ 
++// Open the hero that was played last, show them the scene and close the game.
++// The launcher gives it a copy of the heroes, so nothing here is kept.
++void AMeadowHUD::TickShowing()
++{
++    const double Now = FPlatformTime::Seconds();
++    auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
++    if (!Keys || !Run.Frame)
++        return;
++    const bool Leave = Keys->Commands.Contains(TEXT("Escape"));
++    Keys->Discard();
++    if (ShowBegan <= 0.)
++        ShowBegan = Now;
++    const auto Panel = Run.Object(TEXT("panel"));
++    const bool Lobby = Panel && Panel->HasField(TEXT("lobby"));
++    if (ShowStarted || Leave || (Lobby && Now - ShowBegan > 20.))
++    {
++        if (!ShowStarted && !Leave)
++            UE_LOG(LogTemp, Error, TEXT("Quest could not open a hero for the scene %s"), *ShowName);
++        FPlatformMisc::RequestExitWithStatus(false, ShowStarted || Leave ? 0 : 1);
++    }
++    else if (!Lobby)
++    {
++        OpenFilm(ShowName, true);
++        ShowStarted = true;
++    }
++    else if (Now > ShowKey)
++    {
++        // The list of heroes begins with the last one.
++        Keys->Commands.Add(TEXT("Enter"));
++        ShowKey = Now + .5;
++    }
++}
++
+ // A test of something else goes straight to the card.
+ bool AMeadowHUD::FilmsClosed() const
+ {
+@@ -188,9 +221,11 @@ void AMeadowHUD::TickFilm(float Dt)
+         FilmAt = Order.Hold, Screening = EScreening::Rolling;
+     Order.Name.Reset();
+ #endif
++    if (!Film && !ShowName.IsEmpty())
++        TickShowing();
+     if (!Film)
+     {
+-        if (FilmsClosed())
++        if (FilmsClosed() || !ShowName.IsEmpty())
+             return;
+         const auto *Due = FilmDue();
+         if (!Due)
+@@ -256,6 +291,13 @@ void AMeadowHUD::TickFilm(float Dt)
+ #if QUEST_DEBUG_MENU
+         if (Order.Hold >= 0.)
+             FilmAt = Order.Hold;
++        if (Order.Rate > 0)
++        {
++            Film->Settle();
++            TArray<int16> Next;
++            while (Film->More(Next))
++                Film->Sound.Append(Next);
++        }
+         if (Order.Left > 0)
+             Order.Heard.Add({double(Order.Frame) / Order.Rate, 1.f, Film->Sound});
+         else if (Order.Rate > 0)
+@@ -281,7 +323,14 @@ void AMeadowHUD::TickFilm(float Dt)
+ #if QUEST_DEBUG_MENU
+         if (Order.Hold < 0.)
+ #endif
+-            FilmAt += Dt;
++        {
++            const bool CanAdvance = Film->Ready(FilmAt + Dt);
++            if (CanAdvance)
++                FilmAt += Dt;
++            if (FilmSound && FilmSound->bIsPaused == CanAdvance)
++                FilmSound->SetPaused(!CanAdvance);
++            FeedFilm();
++        }
+         // The first pictures of a new place are slow behind the dark.
+         if (++FilmFrames > 12)
+             FilmWorst = FMath::Max(FilmWorst, Dt);
+@@ -403,6 +452,15 @@ void AMeadowHUD::RaiseFilm()
+     PlayerOwner->SetViewTarget(FilmCamera);
+ }
+ 
++// A long scene goes on writing its music while it plays.
++void AMeadowHUD::FeedFilm()
++{
++    auto *Wave = FilmSound ? Cast<USoundWaveProcedural>(FilmSound->Sound) : nullptr;
++    TArray<int16> Next;
++    while (Wave && Film->More(Next))
++        Wave->QueueAudio(reinterpret_cast<const uint8 *>(Next.GetData()), Next.Num() * sizeof(int16));
++}
++
+ void AMeadowHUD::StartFilmSound()
+ {
+     if (!GetWorld()->AllowAudioPlayback() || Film->Sound.IsEmpty())
+@@ -410,7 +468,7 @@ void AMeadowHUD::StartFilmSound()
+     auto *Wave = NewObject<USoundWaveProcedural>();
+     Wave->SetSampleRate(Cinema::SampleRate);
+     Wave->NumChannels = 2;
+-    Wave->Duration = Film->Sound.Num() / 2. / Cinema::SampleRate;
++    Wave->Duration = FMath::Max(Film->Sound.Num() / 2. / Cinema::SampleRate, Film->Length() + 3.3);
+     Wave->bLooping = false;
+     Wave->QueueAudio(reinterpret_cast<const uint8 *>(Film->Sound.GetData()), Film->Sound.Num() * sizeof(int16));
+     FilmSound = UGameplayStatics::CreateSound2D(this, Wave, QuestPreferences::Volume(QuestPreferences::ESound::Film));
+@@ -431,6 +489,7 @@ void AMeadowHUD::ShootFilm()
+     Staged->Feet += Cinema::District;
+     Staged->Palm += Cinema::District;
+     Staged->Hilt += Cinema::District;
++    Staged->Hold += Cinema::District;
+     Staged->Left.At += Cinema::District;
+     Staged->Right.At += Cinema::District;
+     FilmDark = Shot.Dark;
+@@ -505,6 +564,8 @@ void AMeadowHUD::StrikeFilm()
+     FilmParts.Reset();
+     FilmLamps.Reset();
+     FilmCoats.Reset();
++    // One that is still making its later sets finishes them out of the way.
++    Async(EAsyncExecution::ThreadPool, [Gone = MoveTemp(Film)]() {});
+     Film.Reset();
+     Staged.Reset();
+     if (Raised && Screening != EScreening::None)

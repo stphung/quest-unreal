@@ -1,0 +1,2058 @@
+diff --git a/Unreal/Source/Quest/Bestiary.cpp b/Unreal/Source/Quest/Bestiary.cpp
+index 5d31f13..5b876d3 100644
+--- a/Unreal/Source/Quest/Bestiary.cpp
++++ b/Unreal/Source/Quest/Bestiary.cpp
+@@ -1495,6 +1495,8 @@ struct Motion
+         M.Move(TEXT("Body"), V(0, 5 * Breath - 11 * Hit, 3 * Breath - 5 * Flinch), Lean * .4, Turn * .49);
+         M.Turn(TEXT("Vortex"), Lean * .56, Turn * .61, Bank);
+         M.Turn(TEXT("Head"), -Lean * .62 - 8 * Pulse + 14 * Flinch, -Turn - 9 * Breath + 7 * Flinch, -.51 * Bank);
++        // It roars with the blow, and when it is hurt.
++        M.Turn(TEXT("Jaw"), 3 - 3 * Breath - 24 * Pulse - 18 * Flinch);
+         for (int J = 0; J < 4; ++J)
+         {
+             const double Wave = sin(4.83 * Time - 1.17 * J);
+@@ -2315,6 +2317,7 @@ void Loom(UPoseableMeshComponent *Rig, const Whirl &How)
+     M.Move(TEXT("Body"), V(3. * sin(Time * .8), -.25 * How.Bow, How.Heave + 2.5 * sin(Time * 1.3)), -.35 * How.Bow, .4 * How.Turn, .4 * How.Bank);
+     M.Turn(TEXT("Vortex"), -.65 * How.Bow + 1.6 * sin(Time * 1.3 - .5), .6 * How.Turn, .6 * How.Bank);
+     M.Turn(TEXT("Head"), .8 * How.Bow - How.Nod + 2. * sin(Time * 1.1 - 1.), How.Look, -.7 * How.Bank);
++    M.Turn(TEXT("Jaw"), 4. - 34. * How.Jaw);
+     for (int J = 0; J < 4; ++J)
+     {
+         const double Wave = sin(Time * 1.7 - 1.17 * J);
+diff --git a/Unreal/Source/Quest/Bestiary.h b/Unreal/Source/Quest/Bestiary.h
+index b87a1de..2f6ab1a 100644
+--- a/Unreal/Source/Quest/Bestiary.h
++++ b/Unreal/Source/Quest/Bestiary.h
+@@ -60,6 +60,7 @@ struct Whirl
+     double Heading = 0.;                // Degrees. Zero faces +X.
+     double Bow = 0., Turn = 0., Bank = 0.; // The chest forward, to the left and over, in degrees.
+     double Nod = 0., Look = 0.;         // The head down and to the left.
++    double Jaw = 0.;                    // Closed, and wide open at one.
+     double Heave = 0.;                  // The chest lifted, in centimeters.
+     double Spin = 1., Wide = 0.;        // How fast the wind turns, and how far the plumes stand out.
+     FVector Hands[2] = {FVector::ZeroVector, FVector::ZeroVector}; // From where they rest: to its left, ahead and up.
+diff --git a/Unreal/Source/Quest/Cinema.h b/Unreal/Source/Quest/Cinema.h
+index 727e2aa..420e8dc 100644
+--- a/Unreal/Source/Quest/Cinema.h
++++ b/Unreal/Source/Quest/Cinema.h
+@@ -238,6 +238,7 @@ void HavenScore(TArray<int16> &Out, double Seconds, const HavenCues &Cue);
+ struct StormCues
+ {
+     TArray<double> Bolts;
++    TArray<FVector2D> Ratchet; // Time and strength of each click.
+     double Close, Below, Breach, Under, Fall, Haul, Yield, Calm, Touch, Wide;
+ };
+ void StormScore(TArray<int16> &Out, double Seconds, const StormCues &Cue);
+diff --git a/Unreal/Source/Quest/Leviathan.cpp b/Unreal/Source/Quest/Leviathan.cpp
+index 7aa8841..0cf9c3f 100644
+--- a/Unreal/Source/Quest/Leviathan.cpp
++++ b/Unreal/Source/Quest/Leviathan.cpp
+@@ -173,7 +173,7 @@ struct Water
+         return Size * Sea + Wake * 21;
+     }
+ 
+-    void Draw(UProceduralMeshComponent *Part, UMaterialInterface *Material) const
++    void Draw(UProceduralMeshComponent *Part, UMaterialInterface *Material, const FTransform &Bob) const
+     {
+         const bool First = Part->GetNumSections() == 0;
+         constexpr int Rows = 178, Cols = 136, N = Rows * Cols;
+@@ -194,7 +194,15 @@ struct Water
+             for (int J = 0; J < Cols; J++)
+             {
+                 const double X = -1640. + 15 * I, Y = -1054. + 17 * J;
+-                Vert.Add({X, Y, Tide(X, Y)});
++                V P(X, Y, Tide(X, Y));
++                // The bilge is inside the hull. Part the sea at the planks.
++                if (X < -220. && Y < -430.)
++                {
++                    const V Local = Bob.InverseTransformPosition(Reef + P);
++                    const double Inside = Cinema::Skiff::Inside(Local);
++                    P.Z -= Ease(Inside, -4., 20.) * FMath::Max(0., Local.Z + 15.);
++                }
++                Vert.Add(P);
+                 if (First && I && J)
+                 {
+                     const int D = Vert.Num() - 1, B = D - Cols;
+@@ -365,6 +373,7 @@ void AMeadowHUD::StormScene()
+         RaiseStorm();
+         Mesh Boat(false), Light(false);
+         Cinema::Skiff::Build(Boat, Boat);
++        Cinema::Skiff::Bilge(Boat, -1.4, -.6, 1.3, 0.);
+         const V Facing = Heading.UnrotateVector(-Pitch.Vector()), Beside = (Up ^ Facing).GetSafeNormal(), Over = (Facing ^ Beside).GetSafeNormal();
+         for (const auto &[Size, Bright] : {TPair<double, float>(48., .6f), TPair<double, float>(150., .2f)})
+             Light.Glow(Cinema::Skiff::Lantern + Facing * 14., Beside * Size, Over * Size, Finish(0xff8a2c, .81, 0, Bright));
+@@ -493,7 +502,7 @@ void AMeadowHUD::StormScene()
+         GaleHide->SetScalarParameterValue(TEXT("Storm"), (Tired ? .3 : .75) + .5 * Flash + .4 * Leap);
+         GaleHide->SetScalarParameterValue(TEXT("Scale"), 2.16);
+     }
+-    Waterline.Draw(GaleParts[Waves], GaleSea);
++    Waterline.Draw(GaleParts[Waves], GaleSea, Bob);
+     Mesh WhiteFoam(false), SkyMesh(false), Lights(false), Line(false);
+     Waterline.Whitecaps(WhiteFoam, Pitch.Vector(), Daybreak ? FLinearColor(.5f, .42f, .42f) : Gleam * .42f + FLinearColor(.06f, .08f, .1f));
+     Squall(SkyMesh, Lights, Age, Flash, Cycle, Chapter);
+@@ -559,7 +568,7 @@ void AMeadowHUD::StormScene()
+         if (Chapter >= 5 || Miss)
+         {
+             const V Hook = Socket(TEXT("Hook"));
+-            const V Rod = Bob.TransformPosition({172, 44, 74}) - Reef;
++            const V Rod = Bob.TransformPosition(Cinema::Skiff::RodRest) - Reef;
+             const V End = Rod + V(57, 59, 198 - 22 * Roll);
+             Line.Stem(Rod, End, 5, 2, Beam);
+             Line.Stem(Rod, Rod + (End - Rod) * .39, 6, 4, Brass);
+diff --git a/Unreal/Source/Quest/Meadow.cpp b/Unreal/Source/Quest/Meadow.cpp
+index e27bd91..9efbfee 100644
+--- a/Unreal/Source/Quest/Meadow.cpp
++++ b/Unreal/Source/Quest/Meadow.cpp
+@@ -1336,7 +1336,9 @@ void AMeadowHUD::Pose()
+         const FQuat ToScene = Staged->Facing();
+         const FVector LaidAt = FVector(0, -131, -3) + ToScene.UnrotateVector(Staged->Hilt - Staged->Feet) - Base;
+         Target = FMath::Lerp(Target, LaidAt, Staged->Give) + FVector(-6, 8, 12) * sin(UE_DOUBLE_PI * Staged->Give);
+-        BladeRotation = FQuat::Slerp(BladeRotation, ToScene.Inverse() * Staged->Steel, Staged->Give);
++        // A hand can work a prop while the weapon remains on the back.
++        if (Staged->Stow < 1.)
++            BladeRotation = FQuat::Slerp(BladeRotation, ToScene.Inverse() * Staged->Steel, Staged->Give);
+         RightWrist = FQuat::Slerp(RightWrist, ToScene.Inverse() * Staged->Steel, Staged->Give);
+     }
+     const double Shrug = Acting ? Staged->Shrug + 1.5 * Staged->Breath : 0.;
+diff --git a/Unreal/Source/Quest/OpenSea.h b/Unreal/Source/Quest/OpenSea.h
+index d455925..0248621 100644
+--- a/Unreal/Source/Quest/OpenSea.h
++++ b/Unreal/Source/Quest/OpenSea.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "Cinema.h"
++#include "Skiff.h"
+ 
+ // The open sea with its weather, for the Storm Leviathan and whoever fishes for
+ // it. Everything on the water asks the same swell for its height, so a hull, a
+@@ -56,19 +57,6 @@ class Sheet
+     TArray<FProcMeshTangent> Tangents;
+ };
+ 
+-// A clinker-built skiff. It points to +X, floats with its waterline at zero
+-// and has a floor to stand on.
+-namespace Skiff
+-{
+-inline constexpr double Long = 330., Floor = 9.;
+-double Beam(double X);
+-double Rail(double X);
+-// How far inside the hull a place is, in cm. Below zero is outside.
+-double Inside(V Local);
+-inline const V Lantern(236., -46., 176.);
+-void Build(Mesh &Wood, Mesh &Glow);
+-} // namespace Skiff
+-
+ // Thrown water is seen through other thrown water. All of it is gathered here,
+ // and then drawn from the farthest to the nearest.
+ class Spume
+diff --git a/Unreal/Source/Quest/Shipwright.h b/Unreal/Source/Quest/Shipwright.h
+new file mode 100644
+index 0000000..5eefe32
+--- /dev/null
++++ b/Unreal/Source/Quest/Shipwright.h
+@@ -0,0 +1,153 @@
++#pragma once
++
++#include "MeadowMesh.h"
++
++// What the boats and the heavy gear in them are made of, and the few shapes
++// that all of it is built from: hewn wood, forged iron and laid rope.
++namespace Cinema::Shipwright
++{
++using Meadow::Finish;
++using Meadow::Mesh;
++using Meadow::V;
++inline constexpr double Tau = UE_DOUBLE_PI * 2.;
++inline const V Up(0., 0., 1.), Ahead(1., 0., 0.), Across(0., 1., 0.);
++
++// What each part is made of. A new surface for wood, iron or rope goes on here.
++namespace Made
++{
++inline const Finish Oak(0x6a4a30, .76), Tarred(0x43352b, .62), Worn(0xa37f58, .82), Painted(0x842f22, .58), Weed(0x34431f, .5);
++inline const Finish Iron(0x3a3d41, .44, .78), Rust(0x6d3d25, .86, .2), Bronze(0xb0803c, .34, .9), Steel(0x858c92, .3, .9);
++inline const Finish Hemp(0xa58c68, .94), Canvas(0x3c4a4c, .95), Leather(0x55301d, .58), Cork(0xb58d5a, .9), Tallow(0xe6d6a8, .6);
++} // namespace Made
++
++inline double Lot(double A, double B)
++{
++    const double S = sin(A * 127.1 + B * 311.7) * 43758.5453;
++    return S - floor(S);
++}
++inline double Noise(double X, double Y)
++{
++    const double I = floor(X), J = floor(Y), U = FMath::SmoothStep(0., 1., X - I), W = FMath::SmoothStep(0., 1., Y - J);
++    return FMath::Lerp(FMath::Lerp(Lot(I, J), Lot(I + 1., J), U), FMath::Lerp(Lot(I, J + 1.), Lot(I + 1., J + 1.), U), W);
++}
++inline Finish Mixed(Finish A, const Finish &B, double T)
++{
++    const float U = float(FMath::Clamp(T, 0., 1.));
++    A.Color = FMath::Lerp(A.Color, B.Color, U);
++    A.Roughness = FMath::Lerp(A.Roughness, B.Roughness, U);
++    A.Metal = FMath::Lerp(A.Metal, B.Metal, U);
++    return A;
++}
++// Long streaks of the grain, finer ones over them, and a knot here and there.
++inline double Grain(double Along, double Over, double Key)
++{
++    const double Bent = Over + .5 * Noise(Along * .013, Key);
++    const double Knot = FMath::SmoothStep(.8, .93, Noise(Along * .045 + Key * 3., Over * .16 + Key));
++    const double Streak = Noise(Along * .016, Bent * 2.6 + Key * 7.);
++    return .52 + .5 * Streak + .34 * Noise(Along * .06, Bent * 1.3 + Key) + .16 * (Lot(floor(Over * 3.), Key) - .5) - .34 * Knot;
++}
++// Water makes wood dark and lets it shine.
++inline Finish Soaked(Finish Dye, double Wet)
++{
++    Dye.Color *= float(FMath::Lerp(1., .5, Wet));
++    Dye.Roughness = FMath::Lerp(Dye.Roughness, .2f, float(Wet));
++    return Dye;
++}
++
++// The head of a nail, a bolt or a rivet.
++inline void Stud(Mesh &M, V P, V Out, double R, Finish Dye, int Sides = 6)
++{
++    V A, B;
++    Out.FindBestAxisVectors(A, B);
++    for (int I = 0; I < Sides; ++I)
++    {
++        const double U = I * Tau / Sides, W = (I + 1) * Tau / Sides;
++        const V C = P + (A * cos(U) + B * sin(U)) * R, D = P + (A * cos(W) + B * sin(W)) * R;
++        M.Tri(P + Out * (R * .55), C, D, Dye, Out);
++    }
++}
++// Laid rope along a way, with its strands.
++template <typename Path> void Cord(Mesh &M, Path At, int Steps, double R, Finish Dye, double Key = 0.)
++{
++    constexpr int Sides = 8;
++    double Far = 0.;
++    M.Patch(Sides + 1, Steps + 1, [&](int I, int J) -> Mesh::PatchSample {
++        const double T = double(J) / Steps, E = .5 / Steps;
++        const V P = At(T), Along = (At(FMath::Min(1., T + E)) - At(FMath::Max(0., T - E))).GetSafeNormal();
++        if (I == 0 && J)
++            Far += (P - At(double(J - 1) / Steps)).Size();
++        V A, B;
++        Along.FindBestAxisVectors(A, B);
++        const double U = -I * Tau / Sides, Strand = .5 + .5 * sin(3. * U + Far / R * 1.1 + Key);
++        const V Out = A * cos(U) + B * sin(U);
++        return {P + Out * (R * (.88 + .16 * Strand)), Out, Dye.Shade(float(.55 + .55 * Strand + .12 * Lot(J, Key)))};
++    });
++}
++// A plain ring or part of one, about an axis.
++inline void Hoop(Mesh &M, V Center, V Axis, V Start, double Radius, double Thick, double Turn, Finish Dye, int Steps = 16, int Sides = 6)
++{
++    Start = Start.GetSafeNormal();
++    const V Side = (Axis ^ Start).GetSafeNormal();
++    V Last = Center + Start * Radius;
++    for (int I = 1; I <= Steps; ++I)
++    {
++        const double A = Turn * I / Steps;
++        const V Next = Center + (Start * cos(A) + Side * sin(A)) * Radius;
++        M.Stem(Last, Next, Thick, Thick, Dye, Sides);
++        Last = Next;
++    }
++}
++
++// A hewn piece of wood along a way: A to either side, B up and down. The edges
++// are cut off and worn pale, and the grain runs from end to end.
++template <typename Path> void Spar(Mesh &M, Path At, V Over, double A, double B, Finish Dye, double Key, double Wet = 0.)
++{
++    double Tall = 0.;
++    for (int I = 1; I <= 12; ++I)
++        Tall += (At(I / 12.) - At((I - 1) / 12.)).Size();
++    const int Steps = FMath::Clamp(int(Tall / 9.), 2, 110);
++    const double C = FMath::Min(.9, .3 * FMath::Min(A, B)), H = A > 1.6 * B ? .36 : 0., W = B > 1.6 * A ? .36 : 0.;
++    // Once around: right side, top, left side, bottom, with the bevels between.
++    const FVector2D Ring[] = {{A, -B + C}, {A, W * -B}, {A, W * B}, {A, B - C}, {A - C, B}, {H * A, B}, {H * -A, B}, {-A + C, B},
++                              {-A, B - C}, {-A, W * B}, {-A, W * -B}, {-A, -B + C}, {-A + C, -B}, {H * -A, -B}, {H * A, -B}, {A - C, -B}};
++    const FVector2D Face[] = {{1., 0.}, {0., 1.}, {-1., 0.}, {0., -1.}};
++    const auto Frame = [&](double T, V &P, V &S, V &N) {
++        P = At(T);
++        const V Along = (At(FMath::Min(1., T + .02)) - At(FMath::Max(0., T - .02))).GetSafeNormal();
++        N = (Along ^ Over).GetSafeNormal();
++        S = (N ^ Along).GetSafeNormal();
++        return Along;
++    };
++    M.Patch(17, Steps + 1, [&](int I, int J) -> Mesh::PatchSample {
++        const int K = I % 16, F = K / 4;
++        const double T = double(J) / Steps, X = T * Tall, Hewn = 1. + .05 * (Noise(X * .03, Key) - .5);
++        V P, S, N;
++        Frame(T, P, S, N);
++        const bool Edge = K % 4 == 0 || K % 4 == 3;
++        FVector2D Out = Face[F];
++        if (Edge)
++            Out = Out + Face[(F + (K % 4 ? 1 : 3)) % 4] * .42;
++        const double Round = K < 4 || (K > 7 && K < 12) ? Ring[K].Y : Ring[K].X;
++        double Tone = Grain(X, Round * .28 + F * 5., Key + F);
++        // Hands and ropes wear the edges, and the ends drink water.
++        Finish Own = Edge ? Mixed(Dye, Made::Worn, .3 * Noise(X * .06, Key + K)) : Dye;
++        Own = Soaked(Own.Shade(float(Tone)), FMath::Clamp(Wet + .5 * FMath::SmoothStep(.62, .84, Noise(X * .026, Key * 3. + F)), 0., 1.));
++        return {P + S * (Ring[K].X * Hewn) + N * (Ring[K].Y * Hewn), (S * Out.X + N * Out.Y).GetSafeNormal(), Own};
++    });
++    for (int End : {0, 1})
++    {
++        V P, S, N;
++        const V Out = Frame(End, P, S, N) * (End ? 1. : -1.);
++        M.Patch(17, 3, [&](int I, int J) -> Mesh::PatchSample {
++            const int K = End ? I % 16 : (16 - I) % 16;
++            const double R = J == 0 ? 1. : J == 1 ? .55 : 0.;
++            return {P + (S * Ring[K].X + N * Ring[K].Y) * R + Out * (J ? .1 : 0.), Out, Mixed(Dye, Made::Worn, .4).Shade(J == 0 ? .6f : J == 1 ? .95f : .6f)};
++        });
++    }
++}
++inline void Board(Mesh &M, V From, V To, V Over, double A, double B, Finish Dye, double Key, double Wet = 0.)
++{
++    Spar(M, [&](double T) { return FMath::Lerp(From, To, T); }, Over, A, B, Dye, Key + From.X * .31 + From.Y * .17, Wet);
++}
++
++} // namespace Cinema::Shipwright
+diff --git a/Unreal/Source/Quest/Skiff.h b/Unreal/Source/Quest/Skiff.h
+new file mode 100644
+index 0000000..9ac1020
+--- /dev/null
++++ b/Unreal/Source/Quest/Skiff.h
+@@ -0,0 +1,33 @@
++#pragma once
++
++#include "MeadowMesh.h"
++
++// The clinker-built boat that everyone fishes from at sea. It points to +X,
++// floats with its waterline at zero and has a floor to stand on.
++namespace Cinema
++{
++namespace Skiff
++{
++using Meadow::Finish;
++using Meadow::Mesh;
++using Meadow::V;
++
++// How much larger than a rowing boat for two it is.
++inline constexpr double Big = 1.26;
++// Half its length, and where the soles stand.
++inline constexpr double Long = 330. * Big, Floor = 9.;
++double Beam(double X);
++double Rail(double X);
++// Half the room between the planks at a height.
++double Breadth(double X, double Z);
++// How far inside the hull a place is, in cm. Below zero is outside.
++double Inside(V Local);
++inline constexpr double ForeSeat = 172. * Big;
++inline const V RodRest(ForeSeat, 44., 52.);
++inline const V Lantern(296., -62., 192.);
++void Build(Mesh &Wood, Mesh &Glow);
++// The water that has come in. Level is its height over the floor in the middle,
++// and Ahead and Over how much higher it stands per meter to the bow and to the left.
++void Bilge(Mesh &M, double Level, double Ahead, double Over, double Clock);
++} // namespace Skiff
++} // namespace Cinema
+diff --git a/Unreal/Source/Quest/Spells.cpp b/Unreal/Source/Quest/Spells.cpp
+index 056b041..98f5fe9 100644
+--- a/Unreal/Source/Quest/Spells.cpp
++++ b/Unreal/Source/Quest/Spells.cpp
+@@ -49,7 +49,25 @@ void AMeadowHUD::CastSpell(FVector Mouth)
+     };
+     if (Charge>.001)
+     {
+-        Ray.Oval(Mouth,V(17,17,21)*Charge,Glow,14,true);
++        if (Static)
++        {
++            // Lightning gathers as sparks that jump about a small white heart.
++            FRandomStream Lot(int32(T * 30.) * 71 + 5);
++            Ray.Oval(Mouth,V(7,7,8)*Charge,Core,12,true);
++            for (int J=0;J<11;++J)
++            {
++                const V Out = Lot.GetUnitVector();
++                V Prev = Mouth + Out*4.*Charge;
++                for (int I=1;I<=4;++I)
++                {
++                    const V B = Mouth + (Out*(4.+I*Lot.FRandRange(4.,8.5)) + Lot.GetUnitVector()*4.5)*Charge;
++                    Ray.Stem(Prev,B,(1.5-.33*I)*Charge,(1.17-.33*I)*Charge+.02,J%3?Glow:Core,5);
++                    Prev = B;
++                }
++            }
++        }
++        else
++            Ray.Oval(Mouth,V(17,17,21)*Charge,Glow,14,true);
+         if (AirWave || Dark || Static || Strand)
+             for (int S : {-1,1})
+                 Ring(Mouth, Across*Charge*34, Up*Charge*31, Clock*18+(S<0?0:UE_DOUBLE_PI),
+diff --git a/Unreal/Source/Quest/StormsEnd.h b/Unreal/Source/Quest/StormsEnd.h
+index bd573c6..4f06675 100644
+--- a/Unreal/Source/Quest/StormsEnd.h
++++ b/Unreal/Source/Quest/StormsEnd.h
+@@ -2,13 +2,13 @@
+ 
+ #include "CoreMinimal.h"
+ 
+-// What is heard at the end of the storm, in seconds of the scene.
++// What is heard at the end of the storm, in seconds of the film.
+ namespace Cinema
+ {
+ struct StormsEndCues
+ {
+     TArray<double> Bolts, Steps;
+-    double Rise, Slam, Beam, Thrown, Knee, Run, Parry, Fist, Heave, Leap, Hold, Cut, Stab, Break, Quiet, Beyond;
++    double Blow, Rise, Slam, Beam, Thrown, Knee, Run, Parry, Fist, Heave, Leap, Hold, Cut, Catch, Loose, Stab, Break, Quiet, Beyond;
+ };
+ void StormsEndScore(TArray<int16> &Out, double Seconds, const StormsEndCues &Cue);
+ } // namespace Cinema
+diff --git a/Unreal/Tools/bestiary.py b/Unreal/Tools/bestiary.py
+index e6deb3e..0cb0d1c 100644
+--- a/Unreal/Tools/bestiary.py
++++ b/Unreal/Tools/bestiary.py
+@@ -16,6 +16,7 @@ from bestiary import tide
+ from bestiary import vanguard
+ from bestiary import elders
+ from bestiary import spirits
++from bestiary import undying
+ from bestiary import rift
+ from bestiary import omens
+ from bestiary import court
+@@ -158,7 +159,7 @@ models = {
+     'AuroraLord': partial(spirits.storm,kind='wind'),
+     'PrismaticOne': partial(spirits.storm,kind='prism'),
+     'BlueDjinn': partial(spirits.storm,kind='djinn'),
+-    'UndyingStorm': partial(spirits.storm,kind='storm'),
++    'UndyingStorm': undying.storm,
+     'TempestHeart': partial(spirits.storm,kind='tempest'),
+     'LastPyre': partial(spirits.storm,kind='pyre'),
+     'MidnightJudge': partial(spirits.storm,kind='night'),
+diff --git a/Unreal/Tools/bestiary/field.py b/Unreal/Tools/bestiary/field.py
+new file mode 100644
+index 0000000..2983e92
+--- /dev/null
++++ b/Unreal/Tools/bestiary/field.py
+@@ -0,0 +1,256 @@
++"""Sculpt with distance fields. A shape is a function that is below zero inside.
++
++Shapes flow into each other with join and bite into each other with cut. nets()
++turns one into quads, and Cast puts those on a rig many at a time. Everything is
++in centimeters and comes out the same on every run.
++"""
++from math import cos, sin, tau
++
++import numpy as np
++
++from .skin import Skin, V, pigment
++
++# The light channel also tells the hide material what a part is made of.
++HORN = -2.
++
++
++def ramp(a, b, x):
++    t = np.clip((x-a)/(b-a), 0., 1.)
++    return t*t*(3-2*t)
++
++
++def lerp(a, b, t):
++    return a+(b-a)*t
++
++
++class Noise:
++    """Smooth value noise in space, the same on every run."""
++    def __init__(self, seed):
++        self.table = np.random.default_rng(seed).random((32,32,32))
++
++    def __call__(self, p, size):
++        q = np.asarray(p)/size
++        i = np.floor(q).astype(int)
++        f = q-i
++        f = f*f*(3-2*f)
++        total = 0.
++        for c in range(8):
++            o = [(c>>k)&1 for k in range(3)]
++            w = 1.
++            for k in range(3):
++                w = w*(f[...,k] if o[k] else 1-f[...,k])
++            total = total+w*self.table[tuple((i[...,k]+o[k])&31 for k in range(3))]
++        return total
++
++    def rich(self, p, size):
++        return (self(p,size)+.5*self(np.asarray(p)+7.7,size*.47)+.25*self(np.asarray(p)-3.1,size*.23))/1.75
++
++
++def ellipsoid(p, center, size, turn=0.):
++    d = p-np.array(center, float)
++    c,s = cos(turn),sin(turn)
++    q = np.stack((d[...,0]*c+d[...,2]*s, d[...,1], d[...,2]*c-d[...,0]*s),-1)
++    size = np.array(size, float)
++    k = np.maximum(np.linalg.norm(q/size,axis=-1),1e-4)
++    return k*(k-1)/np.maximum(np.linalg.norm(q/size**2,axis=-1),1e-6)
++
++
++def chain(p, points, radii):
++    """A tube through points, with a half width across and a half height."""
++    a = np.array(points, float)
++    r = np.array([v if isinstance(v,tuple) else (v,v) for v in radii], float)
++    # Catmull-Rom, so that a cheek has no corners.
++    path,wide = [],[]
++    for i in range(len(a)-1):
++        for t in (0.,.25,.5,.75):
++            for source,out in ((a,path),(r,wide)):
++                w,x,y,z = source[max(0,i-1)],source[i],source[i+1],source[min(i+2,len(a)-1)]
++                out.append(x+.5*t*((y-w)+t*((2*w-5*x+4*y-z)+t*(-w+3*x-3*y+z))))
++    path.append(a[-1])
++    wide.append(r[-1])
++    best = None
++    for i in range(len(path)-1):
++        d = path[i+1]-path[i]
++        size = np.linalg.norm(d)
++        d = d/size
++        t = np.clip((p-path[i])@d/size,0,1)
++        off = p-path[i]-t[...,None]*(d*size)
++        side = np.array((0.,1.,0.))
++        if abs(d[1])>.9:
++            side = np.array((0.,0.,1.))
++        side = side-d*(side@d)
++        side /= np.linalg.norm(side)
++        up = np.cross(d,side)
++        w = lerp(wide[i][0],wide[i+1][0],t)
++        h = lerp(wide[i][1],wide[i+1][1],t)
++        e = np.minimum(w,h)
++        q = np.stack(((off@side)/w,(off@up)/h,(off@d)/e),-1)
++        k = np.maximum(np.linalg.norm(q,axis=-1),1e-4)
++        g = np.sqrt((q[...,0]/w)**2+(q[...,1]/h)**2+(q[...,2]/e)**2)
++        v = k*(k-1)/np.maximum(g,1e-6)
++        best = v if best is None else np.minimum(best,v)
++    return best
++
++
++def join(a, b, k):
++    h = np.maximum(k-np.abs(a-b),0)/k
++    return np.minimum(a,b)-h*h*h*k/6
++
++
++def cut(a, b, k):
++    return -join(-a,b,k)
++
++
++def nets(d, xs, ys, zs):
++    """Surface nets on an uneven grid. Quads that face out."""
++    inside = d<0
++    n = [s-1 for s in d.shape]
++    count = np.zeros(n,np.int8)
++    for c in range(8):
++        i,j,k = (c&1),(c>>1&1),(c>>2&1)
++        count += inside[i:n[0]+i,j:n[1]+j,k:n[2]+k]
++    cells = np.argwhere((count>0)&(count<8))
++    index = np.full(n,-1,np.int64)
++    index[tuple(cells.T)] = np.arange(len(cells))
++    axes = (xs,ys,zs)
++    total,hits = np.zeros((len(cells),3)),np.zeros(len(cells))
++    for axis in range(3):
++        others = [k for k in range(3) if k!=axis]
++        for c in range(4):
++            a = cells.copy()
++            a[:,others[0]] += c&1
++            a[:,others[1]] += c>>1
++            b = a.copy()
++            b[:,axis] += 1
++            u,v = d[tuple(a.T)],d[tuple(b.T)]
++            on = (u<0)!=(v<0)
++            t = np.where(on,u/np.where(on,u-v,1),0)
++            point = np.stack([axes[k][a[:,k]] for k in range(3)],-1).astype(float)
++            point[:,axis] = lerp(axes[axis][a[:,axis]],axes[axis][b[:,axis]],t)
++            total += point*on[:,None]
++            hits += on
++    coords = total/hits[:,None]
++    faces = []
++    for axis in range(3):
++        j,k = [q for q in range(3) if q!=axis]
++        low = [slice(None)]*3
++        high = [slice(None)]*3
++        low[axis],high[axis] = slice(0,-1),slice(1,None)
++        a,b = inside[tuple(low)],inside[tuple(high)]
++        edges = np.argwhere(a!=b)
++        edges = edges[(edges[:,j]>0)&(edges[:,k]>0)&(edges[:,j]<n[j])&(edges[:,k]<n[k])]
++        ring = []
++        for dj,dk in ((1,1),(0,1),(0,0),(1,0)):
++            q = edges.copy()
++            q[:,j] -= dj
++            q[:,k] -= dk
++            ring.append(index[tuple(q.T)])
++        quad = np.stack(ring,-1)
++        flip = a[tuple(edges.T)]^(axis==1)
++        faces.append(np.where(flip[:,None],quad,quad[:,::-1]))
++    return coords,np.concatenate(faces)
++
++
++def normals(p, faces):
++    n = np.cross(p[faces[:,2]]-p[faces[:,0]],p[faces[:,3]]-p[faces[:,1]])
++    out = np.zeros_like(p)
++    for k in range(4):
++        np.add.at(out,faces[:,k],n)
++    return out/np.maximum(np.linalg.norm(out,axis=1),1e-9)[:,None]
++
++
++def neighbors(faces, count):
++    a = np.concatenate([faces[:,k] for k in range(4)]+[faces[:,(k+1)%4] for k in range(4)])
++    b = np.concatenate([faces[:,(k+1)%4] for k in range(4)]+[faces[:,k] for k in range(4)])
++    degree = np.maximum(1,np.bincount(a,minlength=count))
++
++    def mean(v):
++        if v.ndim==1:
++            return np.bincount(a,weights=v[b],minlength=count)/degree
++        return np.stack([np.bincount(a,weights=v[b,k],minlength=count)/degree for k in range(v.shape[1])],-1)
++    return mean
++
++
++def smooth(p, mean, times):
++    for _ in range(times):
++        p = p+.55*(mean(p)-p)
++        p = p-.57*(mean(p)-p)
++    return p
++
++
++def dye(code):
++    return np.array(pigment(code)[0])
++
++
++def toward(color, code, amount):
++    return color+(dye(code)-color)*np.asarray(amount)[...,None]
++
++
++def near_line(p, points):
++    """Distance to a line through points, and how far along it is."""
++    points = [np.array(q,float) for q in points]
++    best,along = np.full(len(p),1e9),np.zeros(len(p))
++    for i,(a,b) in enumerate(zip(points,points[1:])):
++        t = np.clip((p-a)@(b-a)/((b-a)@(b-a)),0,1)
++        d = np.linalg.norm(p-a-t[:,None]*(b-a),axis=1)
++        along = np.where(d<best,(i+t)/(len(points)-1),along)
++        best = np.minimum(best,d)
++    return best,along
++
++
++class Cast(Skin):
++    """A figure whose surface arrives in whole arrays."""
++    def pour(self, p, color, finish, share, faces, alpha=None):
++        """Add many vertices at once. Finish is rough, soft, light and thin."""
++        first = len(self.coords)
++        self.coords.extend(V(q) for q in p.tolist())
++        alpha = np.ones(len(p)) if alpha is None else alpha
++        self.colors.extend(np.concatenate((np.maximum(color,0),alpha[:,None]),1).ravel().tolist())
++        self.finish.extend(map(tuple,finish.tolist()))
++        # Whole hundredths, which is as fine as the game keeps them.
++        for bone,w in share.items():
++            w = np.round(np.broadcast_to(w,len(p)),2)
++            order = np.argsort(w,kind='stable')
++            cuts = np.flatnonzero(np.diff(w[order]))+1
++            for group in np.split(order,cuts):
++                if len(group) and w[group[0]]>0:
++                    self.influences[(bone,round(float(w[group[0]]),4))].extend((group+first).tolist())
++        self.faces.extend(tuple(int(i)+first for i in f) for f in faces)
++        return first
++
++
++def finish_of(count, rough=.6, soft=0., light=0., thin=0.):
++    return np.stack([np.broadcast_to(np.asarray(v,float),count) for v in (rough,soft,light,thin)],-1)
++
++
++def tube(m, rows, color, light, share_of, n=12, soft=0., ridges=0.):
++    """A tapered tube through rows of (place, radius, along)."""
++    points = [np.array(r[0],float) for r in rows]
++    side = None
++    p,c,f,along = [],[],[],[]
++    for i,(at,radius,u) in enumerate(rows):
++        d = points[min(i+1,len(points)-1)]-points[max(i-1,0)]
++        d /= np.linalg.norm(d)
++        if side is None:
++            side = np.cross(d,(0.,0.,1.) if abs(d[2])<.9 else (0.,1.,0.))
++        side = side-d*(side@d)
++        side /= np.linalg.norm(side)
++        up = np.cross(d,side)
++        for k in range(n):
++            a = tau*k/n
++            r = radius*(1+ridges*.5*cos(a*5+.6))
++            p.append(points[i]+side*(r*cos(a))+up*(r*sin(a)))
++            c.append(color(u,a))
++            along.append(u)
++        if i:
++            for k in range(n):
++                q = (i-1)*n
++                f.append((q+k,q+(k+1)%n,q+n+(k+1)%n,q+n+k))
++    f.append(tuple(range((len(rows)-1)*n,len(rows)*n)))
++    p,along = np.array(p),np.array(along)
++    m.pour(p,np.array(c),finish_of(len(p),.42 if light==HORN else .5,soft,light),share_of(p,along),f)
++
++
++def curve(root, bow, tip, u):
++    a,b,c = [np.array(v,float) for v in (root,bow,tip)]
++    return a*(1-u)**2+b*(2*u*(1-u))+c*u*u
+diff --git a/Unreal/Tools/bestiary/spirits.py b/Unreal/Tools/bestiary/spirits.py
+index 2162551..d9e9b7e 100644
+--- a/Unreal/Tools/bestiary/spirits.py
++++ b/Unreal/Tools/bestiary/spirits.py
+@@ -21,7 +21,6 @@ TORNADOES={
+     'wind':(0x20677d,0x5ec0b6,0xa8f9d9,JADE,PEARL),
+     'prism':(0x372761,0x8156bb,0xeb8bff,LILAC,STEEL),
+     'djinn':(0x183060,0x365daa,0x62ccff,AMBER,GOLD),
+-    'storm':(0x272046,0x4f4a9e,0x866eea,AZURE,STEEL),
+     'tempest':(0x182b52,0x3165ae,0x43c4e6,ICE,GOLD),
+     'pyre':(0x291830,0x5a2947,0xd85333,FIRE,BRONZE),
+     'night':(0x191129,0x382253,0x62417c,LILAC,VIOLET),
+@@ -96,17 +95,6 @@ def mantle(m,spindle,center,i,kind):
+         path.append(center+V((cos(u)*width,sin(u)*width,12-28*t+4*sin(2*u))))
+     lock(m,spindle,path,[.2+sin(pi*j/15)**.67*(2.1 if not night else 1.4) for j in range(16)],
+          edge,light,axis=UP,n=8,steps=1,flame=True)
+-    if kind=='storm':
+-        for j in range(2):
+-            u=tau*(.21*i+.5*j)
+-            front=V((cos(u),sin(u),0))
+-            side=V((-sin(u),cos(u),0))
+-            a=center+front*(wide+4)
+-            bolt=[a+side*18+UP*18,a+UP*3+front*7,
+-                  a+side*9+front*6-UP*4,a-side*17-UP*31]
+-            lock(m,spindle,bolt,[.7,3.1,2.4,.27],edge,light,n=8,steps=1,flame=True)
+-
+-
+ def visor(m,head,neck,kind):
+     """A recessed face under a lifted metal rim. The hood has an
+     open front so it cannot cover the glowing eyes in profile."""
+@@ -139,19 +127,6 @@ def visor(m,head,neck,kind):
+             p=at(-20,s*12,13)
+             lock(m,head,[p,at(-28,s*15,-5),at(-18,s*13,-19),at(-6,6*s,-24)],
+                  [6.,6.2,3.7,.22],helm,edge,n=11,flame=embers)
+-    if kind=='storm':
+-        # From in front it glares from under the brow, over a torn mouth. In
+-        # profile the same light runs on into the eye.
+-        for s,_ in SIDES:
+-            lock(m,head,[at(-39,5*s,15),at(-41,11*s,20),at(-37,19*s,26),at(-30,25*s,31)],
+-                 [.5,4.3,3.6,.4],NIGHT,NIGHT,n=12)
+-            m.sweep(head,[at(-41.5,7*s,16),at(-44.5,12*s,20.5),at(-40,19*s,26),at(-33,24*s,30)],
+-                    [.3,2.5,1.9,.2],glow(light,1.25),10,3)
+-            lock(m,head,[at(-40,4*s,24),at(-45,12*s,28),at(-39,22*s,34),at(-26,31*s,42)],
+-                 [1.6,3.6,3.1,.3],helm,silver,n=11)
+-            maw=[at(-37,1*s,2),at(-38,5*s,5),at(-37,8*s,-1),at(-35,11*s,4),at(-32,14*s,0),at(-27,18*s,7)]
+-            lock(m,head,maw,[3.6,4.1,3.7,3.4,2.6,.4],NIGHT,NIGHT,n=9,steps=1)
+-            m.sweep(head,[q+V((-3.6,0,0)) for q in maw],[.5,1.,.7,.9,.5,.1],glow(light,1.1),8,1)
+     for s,_ in SIDES:
+         out=ACROSS*s
+         eye=at(-25,s*22,24)
+@@ -197,22 +172,6 @@ def visor(m,head,neck,kind):
+                      silver if not j else edge,n=17,steps=6)
+                 lock(m,head,[a+ACROSS*s*7,b+ACROSS*s*9,c+ACROSS*s*6,d],
+                      [.39,2.4,1.5,.24],edge,light,n=9,steps=6,flame=True)
+-        elif kind=='storm':
+-            # A strike can leap the small gap between the ferrule and
+-            # the fork. Keep the two forks distinct in the side view.
+-            for j in range(2):
+-                a=at(30*j-15,16*s,42-8*j)
+-                b=a+V((21*j-7,13*s,24))
+-                c=b+V((34*j-11,s*13,58-j*9))
+-                fluted(m,head,[a,b-UP*8,b],[10,11,8],dark,silver,n=14)
+-                collar(m,head,b-UP*7,b+UP*2,9.7,trim,dark,n=14)
+-                zig=b+V((13,7*s,23))
+-                end=zig+V((-11,s*2,4))
+-                lock(m,head,[b+UP*5,zig,end,c],[4.4,5.8,4.6,.26],edge,light,n=10,steps=1,flame=True)
+-                m.sweep(head,[b+UP*6,zig+ACROSS*s*5,end+ACROSS*s*4,c],
+-                        [1.8,2.2,1.4,.13],glow(light,.78),8,1)
+-                lock(m,head,[end,end+V((19,6*s,8)),c+V((27,s*4,-12))],
+-                     [2,2.1,.24],body,light,n=8,steps=1,flame=True)
+         elif kind=='prism':
+             for j in range(3):
+                 a=at(12*j-17,17*s,41-j*6)
+@@ -319,7 +278,7 @@ def sleeve(m,arm,elbow,hand,a,b,c,s,kind):
+           7.,dark,dye(trim,edge,.42),s,nick=.02)
+     if m.name!='EternalEcho':
+         inset(m,arm,p+out*15+UP*4,s,11.2,trim,light,sides=18)
+-    for j in range(2 if airy or kind=='storm' else 3):
++    for j in range(2 if airy else 3):
+         q=a+V((-12+13*j,(8+j*2)*s,16-3*j))
+         r=q+V((19+5*j,11*s,20-j*4))
+         tip=r+V((25+7*j,3*s,7-9*j))
+@@ -375,21 +334,6 @@ def trails(m,brush,q,s,j,kind):
+         jewel(m,brush,q,tip,19-j,body if j%2 else dark,light if j==1 else edge)
+         jewel(m,brush,q+out*10,q.lerp(tip,.71)+out*24,10,body,edge)
+         return
+-    if kind=='storm':
+-        # A painted storm cloud, then a forked lightning thread across
+-        # the outer plane. Avoid solid crossed spears at the tips.
+-        b=q+V((37,17*s,-12+8*j))
+-        c=q+V((75,35*s,-34+22*j))
+-        d=q+V((122-j*5,41*s,-56+j*46))
+-        lock(m,brush,[q,b,c,d],[17,18,11,.36],dark,body if j%2 else edge,n=14)
+-        path=[b+out*14,c+out*8,c+V((-9,12*s,9)),d]
+-        lock(m,brush,path,[2.1,4.6,3.3,.15],edge,light,n=9,steps=1,flame=True)
+-        m.sweep(brush,[path[0]+out,path[1]+out*4,path[2]+out*4,d],
+-                [.31,1.35,1.2,.15],glow(light,.82),8,1)
+-        if j%2:
+-            lock(m,brush,[c,c+V((19,13*s,4+5*j)),d+V((-13,6*s,-17))],
+-                 [4,3.,.2],body,light,n=9,steps=2,flame=True)
+-        return
+     b=q+V((34,19*s,j*7))
+     c=q+V((91+j*7,37*s,-19+j*17))
+     if airy:
+diff --git a/Unreal/Tools/bestiary/undying.py b/Unreal/Tools/bestiary/undying.py
+new file mode 100644
+index 0000000..42f1540
+--- /dev/null
++++ b/Unreal/Tools/bestiary/undying.py
+@@ -0,0 +1,696 @@
++"""The Undying Storm, sculpted for a lens that comes within arm's length.
++
++It is made of three things. Rock is what the storm has torn up and wears: the
++skull, the jaw, ribs, shoulders, gauntlets and claws. Cloud is what holds that
++together. The rest is lightning: the eyes, the throat, the heart, the ball in
++its hand and whatever shows through the cracks. The finish says which is which.
++Metal above .3 is rock, a light above .45 burns, and everything else is cloud.
++
++The joints are those of the other whirlwinds, and a jaw.
++"""
++from math import cos, pi, sin, tau
++from random import Random
++
++import numpy as np
++from mathutils.kdtree import KDTree
++
++from .field import Noise, chain, curve, cut, dye, ellipsoid, finish_of, join, lerp, near_line, neighbors, nets, normals, ramp, smooth
++from .skin import FRONT, SIDES, UP, V
++
++DEEP, STONE, WORN, GRIT = 0x0c0d17, 0x2a2c40, 0x6b7192, 0x3b3350
++NIGHT, VIOLET, LILAC, PALE = 0x1d1838, 0x453d86, 0x7468c4, 0xa9a6ea
++SPARK, WHITE = 0x58ccff, 0xd9f4ff
++
++noise = Noise(10)
++TABLE = np.random.default_rng(1010).random((32, 32, 32, 3))
++CHEST, NECK = np.array((-10., 0., 136.)), np.array((-25., 0., 160.))
++
++
++def cells(p, size):
++    """The nearest and second nearest of scattered points, and the lot and place of the nearest."""
++    q = np.asarray(p, float)/size
++    base = np.floor(q).astype(int)
++    first, second = np.full(len(q), 9.), np.full(len(q), 9.)
++    lot, place = np.zeros((len(q), 3)), np.zeros((len(q), 3))
++    for a in (-1, 0, 1):
++        for b in (-1, 0, 1):
++            for c in (-1, 0, 1):
++                i = base+(a, b, c)
++                w = TABLE[tuple((i & 31).T)]
++                at = i+w
++                d = np.linalg.norm(at-q, axis=1)
++                near = d < first
++                second = np.where(near, first, np.minimum(second, d))
++                first = np.where(near, d, first)
++                lot[near], place[near] = w[near], at[near]
++    return first, second, lot, place*size
++
++
++def chiseled(p, n, size, seed, *, tilt=.2, step=.05):
++    """Split a surface into flat faces, each through a place on it. Heights along the normals,
++    how deep in a split each place is, and the lot of its face."""
++    pick = np.random.default_rng(seed)
++    grid, chosen = {}, []
++    reach = size*(.7+.6*noise(p+seed, size*3.1))
++    for i in pick.permutation(len(p)):
++        c = tuple(int(v//size) for v in p[i])
++        if all(np.sum((p[i]-p[j])**2) > reach[i]**2*.8 for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1)
++               for j in grid.get((c[0]+x, c[1]+y, c[2]+z), ())):
++            grid.setdefault(c, []).append(i)
++            chosen.append(i)
++    tree = KDTree(len(chosen))
++    for k, i in enumerate(chosen):
++        tree.insert(p[i], k)
++    tree.balance()
++    lots = pick.random((len(chosen), 5))
++    face = n[chosen]+(lots[:, :3]-.5)*2*tilt
++    face /= np.linalg.norm(face, axis=1)[:, None]
++    # The borders wander a little, or they would be ruled lines.
++    wander = p+size*.07*np.stack([noise(p+k*7.7+seed, size*.5)-.5 for k in range(3)], -1)
++    own, gap = np.zeros(len(p), int), np.ones(len(p))
++    for i, q in enumerate(wander):
++        found = tree.find_n(q, 2)
++        own[i] = found[0][1]
++        gap[i] = (found[1][2]-found[0][2])/size if len(found) > 1 else 1.
++    at = p[chosen][own]
++    lift = ((at-p)*face[own]).sum(1)/np.maximum(.45, (n*face[own]).sum(1))
++    lift = np.clip(lift, -.3*size, .3*size)+size*step*(lots[own, 3]-.5)*2
++    # Not every border has opened.
++    open_ = ramp(.42, .6, noise(p+seed*3.3, size*1.6))
++    return lift, ramp(.13, .0, gap)*open_, lots[own, 4]
++
++
++def broken(p, size, depth):
++    """Grain that is finer than the faces."""
++    first, second, lot, _ = cells(p, size)
++    return depth*(lot[:, 0]-.5)*ramp(0, .3, second-first), ramp(.12, .02, second-first), lot[:, 1]
++
++
++def split(p, n, faces, size, seed, *, fine=.46, give=1.):
++    """Break a cast surface into rock. The new places and normals, its splits, faces and edges."""
++    keep = np.broadcast_to(np.asarray(give, float), len(p))
++    lift, crack, lot = chiseled(p, n, size, seed)
++    p = p+n*(keep*(lift-.055*size*crack))[:, None]
++    m = normals(p, faces)
++    lift, small, _ = chiseled(p, m, size*fine, seed+1, tilt=.16, step=.03)
++    p = p+m*(keep*(.6*lift-.035*size*fine*small))[:, None]
++    m = normals(p, faces)
++    edge = np.clip(1-(m*n).sum(1), 0, 1)
++    return p, m, crack, small, lot, edge
++
++
++def heaped(p, size):
++    """Heads of cloud, round where they face out and creased between."""
++    q = p+(np.stack([noise(p+k*9.1, size*1.7)-.5 for k in range(3)], -1))*size*.9
++    big, _, lot, _ = cells(q, size)
++    small, _, _, _ = cells(q+5., size*.46)
++    tiny, _, _, _ = cells(q-3., size*.22)
++    dome = lambda f: 1.-np.clip(f/.95, 0, 1)**2
++    return size*(.52*dome(big)*(.55+.9*lot[:, 0])+.21*dome(small)+.075*dome(tiny)), .55*dome(big)+.3*dome(small)+.15*dome(tiny)
++
++
++def mixed(a, b, t):
++    return a+(b-a)*np.clip(np.asarray(t, float), 0, 1)[..., None]
++
++
++def poured(shape, box, step, softly=3):
++    """A mirrored shape as quads. It is only worked out on one side."""
++    (x0, x1), wide, (z0, z1) = box
++    xs, zs = np.arange(x0, x1+step, step), np.arange(z0, z1+step, step)
++    half = np.arange(step*.5, wide+step, step)
++    d = np.empty((len(xs), len(half), len(zs)), np.float32)
++    mesh = np.stack(np.meshgrid(half, zs, indexing='ij'), -1)
++    for i in range(0, len(xs), 16):
++        part = xs[i:i+16]
++        p = np.empty((len(part), *mesh.shape[:2], 3))
++        p[..., 0], p[..., 1:] = part[:, None, None], mesh
++        d[i:i+16] = shape(p)
++    p, faces = nets(np.concatenate((d[:, ::-1], d), 1), xs, np.concatenate((-half[::-1], half)), zs)
++    mean = neighbors(faces, len(p))
++    return smooth(p, mean, softly), faces, mean
++
++
++def rock_paint(p, n, crack, small, lot, charge, size=1.):
++    """Dark in the splits, scoured on the faces that look up, and lit from inside where it is charged.
++    A light below .45 burns nowhere by itself. It says how charged the rock is, for the
++    cracks that the material draws, which are finer than any net."""
++    c = mixed(np.broadcast_to(dye(STONE), p.shape), dye(GRIT), ramp(.45, .7, noise(p+31., 14.*size)))
++    c = mixed(c, dye(DEEP), .7*ramp(.62, .3, noise.rich(p, 9.*size)))
++    c = c*(.55+.8*lot)[:, None]
++    c = mixed(c, dye(WORN), .34*ramp(.1, .9, n[:, 2])*(.4+.9*noise(p, 5.*size)))
++    c = mixed(c, dye(DEEP), .9*crack*(1-charge)+.45*small)
++    lit = np.clip(crack**1.5*charge, 0, 1)
++    c = mixed(c, mixed(np.broadcast_to(dye(SPARK), p.shape), dye(WHITE), ramp(.6, 1., lit)), ramp(.12, .5, lit))
++    rough = np.clip(.66+.18*crack-.2*lot+.14*(noise(p, 3.1)-.5), .34, .95)
++    return c, finish_of(len(p), rough, .55*(1-ramp(.2, .7, lit)), np.maximum(1.15*lit**1.4, .4*np.clip(charge, 0, 1)), .3)
++
++
++def cloud_paint(p, n, crest, dark=0.):
++    c = mixed(np.broadcast_to(dye(NIGHT), p.shape), dye(VIOLET), ramp(.12, .5, crest))
++    c = mixed(c, dye(LILAC), .8*ramp(.42, .8, crest)*ramp(-.7, .8, n[:, 2]+.5*n[:, 1]*-1))
++    c = mixed(c, dye(PALE), .4*ramp(.66, .95, crest)*ramp(0, .9, n[:, 2]))
++    return c*(1-.5*np.asarray(dark))[..., None] if np.ndim(dark) else c*(1-.5*dark), finish_of(len(p), .9, 0., .013, .12)
++
++
++def boulder(m, shape, box, step, share, *, grain=9., charge=None, inside=None, origin=(0, 0, 0), seed=1, cloth=None):
++    """Cast a shape in broken rock."""
++    p, faces, mean = cloth or poured(shape, box, step, 2)
++    n = normals(p, faces)
++    hollow = np.zeros(len(p)) if inside is None else inside(p)
++    p, n, crack, small, lot, _ = split(p, n, faces, grain, seed, give=1-.75*hollow)
++    charged = np.zeros(len(p)) if charge is None else np.clip(charge(p), 0, 1)
++    c, f = rock_paint(p, n, crack, small, lot, charged)
++    if inside is not None:
++        c, f = throat(p, c, f, hollow)
++    at = p+np.asarray(origin, float)
++    m.pour(at, c, f, share(at) if callable(share) else {share: np.ones(len(p))}, faces.tolist())
++    return at, n
++
++
++def throat(p, c, f, hollow):
++    """It burns behind the teeth, brightest far down."""
++    deep = ramp(-34., 2., p[:, 0])
++    veins = np.abs(noise.rich(p*(1, 1, 1.6), 7.)-.5)*2
++    burn = hollow*(.10+.9*deep*ramp(.55, .0, veins)+.75*deep**2)
++    c = mixed(c, dye(DEEP), hollow)
++    c = mixed(c, mixed(np.broadcast_to(dye(SPARK), p.shape), dye(WHITE), ramp(.7, 1.2, burn)), ramp(.05, .4, burn))
++    f = f.copy()
++    f[:, 1] *= 1-ramp(.1, .4, burn)
++    f[:, 2] = np.maximum(f[:, 2], 1.2*burn)
++    return c, f
++
++
++def limb(m, path, radii, share, kind, *, n=20, per=7, seed=0, size=7., flute=0., charge=0., tip=None):
++    """A tapered body along a curve: a horn, a talon, or a plume of cloud."""
++    a, r = np.array(path, float), np.array(radii, float)
++    at, wide, along = [], [], []
++    count = (len(a)-1)*per
++    for k in range(count+1):
++        i = min(k//per, len(a)-2)
++        t = k/per-i
++        out = []
++        for q in (a, r):
++            w, x, y, z = q[max(0, i-1)], q[i], q[i+1], q[min(i+2, len(q)-1)]
++            out.append(x+.5*t*((y-w)+t*((2*w-5*x+4*y-z)+t*(-w+3*x-3*y+z))))
++        at.append(out[0])
++        wide.append(max(.12, out[1]))
++        along.append(k/count)
++    at, side = np.array(at), None
++    p, out, u, angle = [], [], [], []
++    for i, q in enumerate(at):
++        d = at[min(i+1, count)]-at[max(i-1, 0)]
++        d /= np.linalg.norm(d)
++        side = np.cross(d, (0., 0., 1.) if abs(d[2]) < .9 else (0., 1., 0.)) if side is None else side-d*(side@d)
++        side /= np.linalg.norm(side)
++        up = np.cross(d, side)
++        for k in range(n):
++            b = tau*k/n
++            ray = side*cos(b)+up*sin(b)
++            p.append(q+ray*wide[i])
++            out.append(ray)
++            u.append(along[i])
++            angle.append(b)
++    p, out, u, angle = np.array(p), np.array(out), np.array(u), np.array(angle)
++    thick = np.repeat(wide, n)
++    if kind == 'cloud':
++        lift, crest = heaped(p+seed*7.3, size)
++        lift = (lift-.3*size)*np.minimum(1, thick/size)
++    else:
++        # It grew in rings, and has split along its length.
++        turns = u*(5+1.8*len(path))+.35*np.sin(u*31+seed)+.09*np.sin(angle*3+seed)
++        rings = turns % 1.
++        lift = thick*(.22*(rings-.5)*(1-.7*u)+flute*np.abs(np.cos(angle*2.5+u*4+seed))*(1-.5*u))
++        a_, crack, lot = broken((p+seed*5.1)*(1, 1, .55), max(2.6, .75*max(radii)), .2)
++        lift = lift+a_*thick*.3-.07*thick*crack
++    p = p+out*lift[:, None]
++    faces = [((i-1)*n+k, (i-1)*n+(k+1)%n, i*n+(k+1)%n, i*n+k) for i in range(1, count+1) for k in range(n)]
++    faces += [tuple(range(count*n, (count+1)*n)), tuple(reversed(range(n)))]
++    if kind == 'cloud':
++        c, f = cloud_paint(p, out, crest, .6*u)
++    else:
++        seam = ramp(.16, .0, rings)+ramp(.93, 1., rings)
++        c, f = rock_paint(p, out, .6*crack, np.clip(seam, 0, 1), lot, np.zeros(len(p)), .5)
++        f[:, 2] = .4*np.clip(charge*ramp(.05, .7, u), 0, 1)
++        if tip is not None:
++            c = mixed(c, dye(tip), .75*ramp(.4, 1., u)*(1-np.clip(crack+seam, 0, 1)))
++            f[:, 0] = lerp(f[:, 0], .34, ramp(.4, 1., u))
++    m.pour(p, c, f, share(p, u) if callable(share) else {share: np.ones(len(p))}, faces)
++
++
++def ember(m, bone, center, size, *, turn=0., lean=0., power=1.2, n=40, wild=.12, s=1.):
++    """Something that burns. White in the middle and ragged at the rim."""
++    rows = n//2
++    p, f = [], []
++    c, d = cos(turn), sin(turn)
++    for i in range(rows+1):
++        a = pi*min(max(i/rows, .002), .998)
++        for k in range(n):
++            b = tau*k/n
++            p.append((-cos(a), sin(a)*cos(b), sin(a)*sin(b)))
++        if i:
++            f += [((i-1)*n+k, (i-1)*n+(k+1)%n, i*n+(k+1)%n, i*n+k) for k in range(n)]
++    ray = np.array(p)
++    q = ray*size*(1+wild*(noise.rich(ray*10+s*3, 5.)-.5)[:, None]*4)
++    y, z = q[:, 1]*c-q[:, 2]*d, q[:, 1]*d+q[:, 2]*c
++    q = np.stack((q[:, 0]+lean*np.abs(y), y*s, z), -1)+np.asarray(center, float)
++    hot = ramp(.45, .95, -ray[:, 0]*.6+.55*(1-np.abs(ray[:, 1])))
++    color = mixed(np.broadcast_to(dye(SPARK), q.shape), dye(WHITE), hot)
++    m.pour(q, color, finish_of(len(q), .5, 0., power*(.72+.5*hot), .12), {bone: np.ones(len(q))}, [e if s > 0 else e[::-1] for e in f])
++
++
++def arcs(m, bone, path, radius, power=1.1, n=7):
++    """A thread of lightning that stands still in the model."""
++    p, f = [], []
++    path = [np.asarray(q, float) for q in path]
++    side = np.array((0., .3, 1.))
++    for i, q in enumerate(path):
++        d = path[min(i+1, len(path)-1)]-path[max(i-1, 0)]
++        d /= max(1e-6, np.linalg.norm(d))
++        side = side-d*(side@d)
++        side /= np.linalg.norm(side)
++        up, w = np.cross(d, side), radius*(1-.93*i/(len(path)-1))
++        p += [q+(side*cos(tau*k/n)+up*sin(tau*k/n))*w for k in range(n)]
++        if i:
++            f += [((i-1)*n+k, (i-1)*n+(k+1)%n, i*n+(k+1)%n, i*n+k) for k in range(n)]
++    f += [tuple(range((len(path)-1)*n, len(path)*n)), tuple(reversed(range(n)))]
++    p = np.array(p)
++    m.pour(p, np.broadcast_to(dye(WHITE)*.6+dye(SPARK)*.4, p.shape), finish_of(len(p), .5, 0., power, .12), {bone: np.ones(len(p))}, f)
++
++
++def jagged(pick, a, b, steps, wild):
++    a, b = np.asarray(a, float), np.asarray(b, float)
++    return [lerp(a, b, i/steps)+np.array([pick.uniform(-1, 1) for _ in range(3)])*wild*sin(pi*i/steps)**.5 for i in range(steps+1)]
++
++
++# ---- The head, from the root of the neck. Shapes are mirrored, so Y is positive.
++SOCKET, SOCKET_SIZE = (-32., 14.5, 21.5), (12., 9.4, 6.6)
++
++
++def folded(p):
++    q = np.array(p, float)
++    q[..., 1] = np.abs(q[..., 1])
++    return q
++
++
++def tilted(p, center, size, turn):
++    """An ellipsoid that rises to the outside."""
++    d = p-np.array(center, float)
++    c, s = cos(turn), sin(turn)
++    q = np.stack((d[..., 0], d[..., 1]*c+d[..., 2]*s, d[..., 2]*c-d[..., 1]*s), -1)
++    return ellipsoid(q, (0, 0, 0), size)
++
++
++def maw(p):
++    """The room behind the teeth, down into the neck."""
++    return chain(p, [(-52, 0, -10), (-34, 0, -8), (-16, 0, -6), (4, 0, -6), (16, 0, -14)], [(21, 11.5), (19.5, 11.5), (17, 11), (13, 11), (8, 8)])
++
++
++def skull(p):
++    p = folded(p)
++    d = ellipsoid(p, (4, 0, 30), (27, 25, 25))
++    # The face, narrow at the mouth and wide at the cheek.
++    d = join(d, chain(p, [(-4, 0, 26), (-20, 0, 17), (-31, 0, 8), (-37, 0, 3)], [(23, 20), (19, 15), (15, 9), (11, 6)]), 7)
++    d = join(d, chain(p, [(4, 24, 4), (-12, 21, 1), (-27, 14, -.5), (-36, 6, -1), (-38, 0, -1)], [(5, 7), (5, 6), (4.6, 5.4), (4.4, 5), (4.4, 5)]), 4)
++    # Cheekbones that stand off the face, and the bridge of a nose long broken.
++    d = join(d, chain(p, [(-36, 8, 9), (-34, 17, 11.5), (-24, 26, 15), (-8, 31, 20), (8, 31, 26)], [3, 4.6, 5.6, 5.4, 4]), 3.2)
++    d = join(d, chain(p, [(-36, 0, 29), (-43, 0, 20), (-45, 0, 12), (-40, 0, 6)], [(5, 5), (4.2, 5), (5, 4), (4, 3)]), 4)
++    # A brow like a shelf of rock.
++    d = join(d, chain(p, [(-40, 0, 27), (-43, 8, 29), (-40, 17, 34), (-30, 26, 40), (-14, 32, 45), (4, 33, 46)], [5, 6, 6.8, 6.6, 5.6, 3.6]), 3)
++    d = join(d, chain(p, [(-34, 0, 36), (-24, 0, 50), (-6, 0, 58), (14, 0, 55), (30, 0, 44)], [4.2, 5, 5.6, 5, 3.6]), 5)
++    d = join(d, chain(p, [(-34, 11, 40), (-18, 15, 51), (4, 16, 54), (24, 14, 46)], [3.2, 4.4, 4.6, 3]), 4)
++    # The roots of the horns, and the hinge.
++    d = join(d, ellipsoid(p, (-6, 22, 46), (12, 9.5, 10)), 5)
++    d = join(d, ellipsoid(p, (16, 22, 42), (10, 8, 9)), 5)
++    d = join(d, ellipsoid(p, (0, 25, 4), (9, 6, 9)), 4)
++    d = cut(d, tilted(p, SOCKET, SOCKET_SIZE, .42), 2.2)
++    d = cut(d, ellipsoid(p, (-24, 12.5, 21), (10, 7, 5.5)), 2)
++    d = cut(d, tilted(p, (-42, 3.6, 9), (6, 1.9, 4.4), -.3), 1.2)
++    # Sunken under the cheekbone and at the temple.
++    d = cut(d, ellipsoid(p, (-20, 27, 5), (10, 5, 4.6), .15), 3)
++    d = cut(d, ellipsoid(p, (-8, 34, 33), (11, 4.5, 5)), 3)
++    return cut(d, maw(p), 2.4)
++
++
++def mandible(p):
++    p = folded(p)
++    d = chain(p, [(2, 25, 3), (-3, 26, -10), (-14, 21, -21), (-27, 12, -26), (-36, 5, -27), (-39, 0, -27)], [(4.6, 7), (5, 8), (5, 6.6), (5, 6), (5, 6.4), (5.4, 7)])
++    d = join(d, chain(p, [(-6, 0, -21), (-20, 0, -24), (-32, 0, -26)], [(20, 4), (17, 4), (10, 4)]), 5)
++    # A keel down the chin, and a ridge along the side.
++    d = join(d, chain(p, [(-36, 0, -24), (-43, 0, -31), (-42, 0, -39)], [6, 5, 2]), 5)
++    d = join(d, chain(p, [(4, 29, -3), (-8, 29, -16), (-22, 22, -26), (-34, 11, -32)], [3, 4, 4, 2.6]), 3)
++    return cut(d, chain(p, [(-52, 0, -11), (-30, 0, -13), (-8, 0, -12), (14, 0, -8)], [(10, 7), (13, 7), (17, 8), (19, 9)]), 2)
++
++
++def head(m):
++    from_neck = lambda q: tuple(np.asarray(q, float)+NECK)
++
++    def charge(p):
++        w = np.abs(p[:, 1])
++        eye = np.linalg.norm((np.stack((p[:, 0], w, p[:, 2]), -1)-SOCKET)/(1.3, 1.3, 1.), axis=1)
++        lips = near_line(np.stack((p[:, 0], w, p[:, 2]), -1), [(-38, 0, -2), (-27, 14, -2), (0, 25, 0)])[0]
++        crown = np.exp(-(w/7.)**2)*ramp(38, 52, p[:, 2])
++        return .95*ramp(15, 9, eye)+.7*ramp(7, 2, lips)+.6*crown+.8*ramp(.62, .74, noise(p, 19.))
++
++    def inside(p):
++        q = folded(p)
++        room = np.maximum(ramp(1.6, -.6, maw(q)-1.2), 0)
++        for _ in range(1):
++            room = room*ramp(-40, -34, p[:, 0])
++        return room
++    boulder(m, skull, ((-56, 40), 42, (-18, 70)), .72, 'Head', grain=8.5, seed=11, charge=charge, inside=inside, origin=NECK)
++    boulder(m, mandible, ((-54, 14), 40, (-46, 16)), .78, 'Jaw', grain=7.5, seed=21,
++            charge=lambda p: .9*ramp(-17, -11, p[:, 2])*ramp(-2, -8, p[:, 0])+.7*ramp(.62, .74, noise(p, 15.)),
++            inside=lambda p: ramp(1.4, -.4, chain(folded(p), [(-52, 0, -11), (-30, 0, -13), (-8, 0, -12), (14, 0, -8)], [(10, 7), (13, 7), (17, 8), (19, 9)])-1.)*ramp(-34, -26, p[:, 0]), origin=NECK)
++    pick = Random(66)
++    # Teeth are splinters of the same rock, worn to a glassy edge.
++    row = [(-37.5, 2.6, 8), (-36.5, 7.2, 12.5), (-32.5, 11.4, 6.5), (-28, 14.6, 10), (-22.5, 17.2, 6), (-17, 19.4, 8), (-11, 21, 5)]
++    for s, side in SIDES:
++        for i, (x, y, long) in enumerate(row):
++            for top in (True, False):
++                size = long*pick.uniform(.85, 1.12)*(1. if top else .82)
++                if not top:
++                    x_, y_, z, up = x+3.1, y*.96+.4, -19.6 if i < 4 else -17.5+.9*(i-3), 1.
++                else:
++                    x_, y_, z, up = x, y, -3.2, -1.
++                out = np.array((-.5, .5*y/22, 0))*size*.2
++                root = np.array((x_, y_, z-up*1.6))
++                path = [root, root+out+np.array((0, 0, up*size*.55)), root+out*.2+np.array((.6, 0, up*(size+1.6)))]
++                path = [(q*(1, s, 1)+NECK) for q in path]
++                limb(m, path, [.24*size+.8, .15*size+.5, .1], 'Head' if top else 'Jaw', 'rock', n=8, per=4, seed=i+7*top+13*s, flute=.12, tip=WORN)
++        # Behind the brow the eye is only fire, and it runs out over the temple.
++        ember(m, 'Head', from_neck((-27.5, s*14., 20.6)), (4.2, 8.3, 4.1), turn=.42, lean=.34, power=1.3, s=s)
++        for j in range(4):
++            a = np.array((-28.5+3*j, s*(20+2.1*j), 25+1.4*j))
++            b = a+np.array((13+7*j, s*(12+2.*j), 7+5.*j))
++            arcs(m, 'Head', [q+NECK for q in jagged(pick, a, b, 7, 1.4)], .85-.1*j, .85)
++        # Strokes between the jaws, far back.
++        for j in range(3):
++            a, b = (-6-8*j, s*(5+3.5*j), 2.5), (-8-7*j, s*(4+4*j), -16.5)
++            arcs(m, 'Head', [q+NECK for q in jagged(pick, a, b, 6, 2.2)], .55, 1.)
++    ember(m, 'Head', from_neck((5, 0, -7)), (7, 9, 7.5), power=1.05, wild=.25)
++    horns(m)
++
++
++def horns(m):
++    grow = []
++    for s, side in SIDES:
++        flip = lambda pts: [np.array(q, float)*(1, s, 1)+NECK for q in pts]
++        # The great pair goes out, up and forward. The lesser pair sweeps back.
++        great = [(-6, 20, 42), (-3, 32, 54), (3, 44, 74), (-1, 49, 98), (-14, 45, 119), (-30, 37, 131)]
++        lesser = [(15, 20, 40), (25, 30, 50), (40, 38, 66), (50, 39, 88), (49, 34, 108)]
++        grow += [(flip(great), [10.5, 9.6, 8, 6.2, 3.8, .3], 26, .9), (flip(lesser), [8.5, 7.6, 6, 3.8, .3], 22, .8)]
++        # Where lightning struck, a branch grew.
++        grow += [(flip([(1, 41, 68), (12, 52, 80), (17, 57, 99), (11, 58, 114)]), [5, 4.2, 2.8, .2], 16, 1.),
++                 (flip([(0, 49, 94), (-13, 56, 103), (-23, 56, 119)]), [4, 2.9, .2], 14, 1.),
++                 (flip([(36, 37, 62), (52, 45, 66), (64, 45, 80)]), [4, 2.8, .2], 14, 1.)]
++        # Small spurs on the brow, the cheek and the jaw.
++        grow += [(flip([(-36, 21, 38), (-40, 27, 47), (-37, 30, 58)]), [4, 2.6, .2], 12, .4), (flip([(-25, 28, 42), (-27, 36, 51), (-20, 41, 62)]), [4.2, 2.8, .2], 12, .4),
++                 (flip([(-14, 30, 18), (-10, 41, 17), (2, 48, 24)]), [4.4, 2.8, .2], 12, .3), (flip([(2, 32, 25), (12, 42, 25), (24, 47, 34)]), [4, 2.6, .2], 12, .3)]
++        for path, wide in (([(-10, 28, -15), (-6, 38, -19), (4, 45, -16)], 4), ([(-24, 21, -26), (-25, 29, -34), (-18, 34, -41)], 3.6), ([(-36, 9, -30), (-41, 12, -40), (-37, 13, -50)], 3.2)):
++            limb(m, flip(path), [wide, wide*.65, .2], 'Jaw', 'rock', n=12, per=6, seed=wide, flute=.1, tip=WORN)
++    grow.append(([np.array(q, float)+NECK for q in ((-42, 0, -36), (-49, 0, -46), (-47, 0, -58))], [3.6, 2.4, .2], 12, .3))
++    for i, (path, radii, n, lit) in enumerate(grow):
++        limb(m, path, radii, 'Jaw' if i == len(grow)-1 else 'Head', 'rock', n=n, per=16 if n > 21 else 10 if n > 13 else 7, seed=i*1.7, flute=.085, charge=lit, tip=WORN)
++
++
++# ---- The trunk.
++def trunk(m):
++    def shape(p):
++        p = folded(p)
++        d = ellipsoid(p, (-4, 0, 139), (30, 41, 26))
++        d = join(d, ellipsoid(p, (3, 0, 108), (23, 27, 30)), 12)
++        d = join(d, ellipsoid(p, (-7, 41, 145), (20, 19, 18)), 12)
++        d = join(d, chain(p, [(-6, 0, 150), (-14, 0, 166), (-14, 0, 182)], [(27, 25), (24, 22), (18, 16)]), 9)
++        # A mane behind the skull.
++        d = join(d, ellipsoid(p, (14, 0, 186), (20, 27, 25)), 9)
++        return cut(d, ellipsoid(p, (-40, 0, 128), (24, 13, 15)), 4)
++    p, faces, mean = poured(shape, ((-46, 48), 74, (70, 222)), 1.32)
++    n = normals(p, faces)
++    lift, crest = heaped(p, 15.)
++    den = ramp(3., -2., ellipsoid(folded(p), (-40, 0, 128), (24, 13, 15))-1.5)
++    p = p+n*((lift-3.4)*(1-.85*den))[:, None]
++    n = normals(p, faces)
++    c, f = cloud_paint(p, n, crest, den)
++    x, w, z = p[:, 0], np.abs(p[:, 1]), p[:, 2]
++    up, top = ramp(106, 130, z), .85*ramp(166, 190, z)
++    arm = .5*ramp(36, 56, w)*ramp(120, 134, z)*ramp(170, 160, z)
++    share = {'Body': 1-up, 'Vortex': up*(1-top)*(1-arm), 'Head': up*top*(1-arm)}
++    for s, side in SIDES:
++        share['Gust'+side] = up*arm*(np.sign(p[:, 1]) == s)
++    # Bright only where it looks out between the ribs.
++    m.pour(p, c, f, share, faces.tolist())
++    ember(m, 'Vortex', (-25, 0, 128), (9.5, 10.5, 11.5), power=1.15, wild=.3, n=44)
++    pick = Random(19)
++    for i in range(12):
++        a = tau*i/12+pick.uniform(-.2, .2)
++        q = np.array((-28., 9*cos(a), 128+10*sin(a)))
++        arcs(m, 'Vortex', jagged(pick, q, q+np.array((-9-5*pick.random(), 13*cos(a), 14*sin(a))), 6, 1.8), .62, 1.)
++
++
++RIBS = [(149, 47, 5.2), (138, 45, 4.8), (127, 41, 4.4), (116, 35, 3.8), (106, 28, 3.)]
++
++
++def ribs(m):
++    def shape(p):
++        p = folded(p)
++        d = None
++        for z, wide, r in RIBS:
++            bar = chain(p, [(-43, 10, z-5), (-36, .62*wide, z-3), (-14, wide, z+3), (10, .92*wide, z+9), (24, .6*wide, z+13)], [(r*.8, r), (r*.9, r*1.25), (r*.8, r*1.1), (r*.6, r*.8), (1, 1)])
++            d = bar if d is None else join(d, bar, 1.2)
++        # The breastbone is split. The heart is behind it.
++        d = join(d, chain(p, [(-41, 6, 158), (-45, 8, 146), (-46, 13, 130), (-44, 9, 114), (-38, 3, 102)], [(4.6, 5), (4.4, 5), (3.6, 5), (3.6, 4), (3, 3)]), 3)
++        d = join(d, chain(p, [(-38, 3, 160), (-32, 20, 164), (-18, 36, 166), (0, 47, 162)], [(6, 6), (6, 7), (6, 7), (4, 5)]), 3)
++        d = join(d, tilted(p, (-37, 24, 151), (6.5, 17, 9.5), .2), 3)
++        return d
++
++    def charge(p):
++        return 1.1*ramp(24, 11, np.hypot(p[:, 1], p[:, 2]-129))*ramp(-20, -36, p[:, 0])+.7*ramp(.62, .74, noise(p, 18.))
++    boulder(m, shape, ((-56, 30), 56, (94, 178)), .98, 'Vortex', grain=7.5, seed=31, charge=charge)
++    # The spine stands out of the cloud behind.
++    for i in range(6):
++        z = 104+13*i
++        q = np.array((27+3*sin(i*.7), 0, z), float)
++        limb(m, [q, q+(13, 0, 7), q+(25-2*i, 0, 22)], [7.5-.4*i, 5, .3], 'Body' if i < 2 else 'Vortex', 'rock', n=16, per=7, seed=i*2.3, flute=.1, charge=.5, tip=WORN)
++
++
++# ---- The arms.
++def arms(m, s, side, a, b, c):
++    flip = lambda pts: [np.array(q, float)*(1, s, 1) for q in pts]
++    a, b, c = [np.array((q[0], abs(q[1]), q[2])) for q in (a, b, c)]
++
++    def cast(shape, box, step, bone, **more):
++        (x0, x1), (y0, y1), (z0, z1) = box
++        xs, zs = np.arange(x0, x1, step), np.arange(z0, z1, step)
++        ys = np.arange(y0, y1, step)
++        q = np.stack(np.meshgrid(xs, ys, zs, indexing='ij'), -1)
++        d = shape(q).astype(np.float32)
++        if s < 0:
++            d, ys = d[:, ::-1], -ys[::-1]
++        p, faces = nets(d, xs, ys, zs)
++        cloth = smooth(p, neighbors(faces, len(p)), 2), faces, None
++        lit = more.get('charge', lambda p: np.zeros(len(p)))
++        boulder(m, None, None, None, bone, grain=more['grain'], seed=more['seed']+(s > 0), cloth=cloth,
++                charge=lambda p: np.maximum(lit(folded(p)), .8*ramp(.6, .74, noise(p, 16.))))
++
++    # Crags heaped on the shoulder, one over the other.
++    def shoulder(p):
++        d = tilted(p, a+(2, 7, 12), (25, 20, 13), -.35)
++        d = join(d, tilted(p, a+(-4, 18, 2), (23, 11, 13), -.9), 1.4)
++        d = join(d, tilted(p, a+(4, 24, -12), (17, 8, 11), -1.15), 1.2)
++        d = join(d, chain(p, [a+(-26, 6, 15), a+(-6, 10, 25), a+(18, 9, 20), a+(32, 6, 8)], [6, 8, 7.5, 4]), 3)
++        return d
++    lo, hi = a+(-34, -18, -28), a+(44, 42, 42)
++    cast(shoulder, list(zip(lo, hi)), 1.04, 'Gust'+side, grain=10., seed=41)
++    for i, (root, bow, tip, r) in enumerate((((-20, 8, 20), (-30, 16, 34), (-27, 20, 52), 7.5), ((-2, 12, 26), (0, 23, 46), (12, 29, 70), 9.5), ((18, 11, 20), (32, 21, 33), (49, 25, 54), 8),
++                                           ((-12, 26, 4), (-16, 40, 9), (-10, 50, 22), 5.5), ((10, 28, -2), (20, 42, 2), (36, 50, 14), 6))):
++        limb(m, flip([a+root, a+bow, a+tip]), [r, r*.66, .3], 'Gust'+side, 'rock', n=18, per=9, seed=i*3.1+s, flute=.11, charge=.7, tip=WORN)
++
++    def bent(p, u):
++        t = ramp(.62, 1., u)
++        return {'Gust'+side: 1-t, 'Brace'+side: t}
++    limb(m, flip([a+(0, 2, 4), lerp(a, b, .45)+(4, 3, 0), b+(3, 0, 2), b+(-6, 0, 0)]), [19, 17.5, 15.5, 12], bent, 'cloud', n=44, per=16, seed=3+s, size=11.)
++
++    # A forearm in three sheaths, each half out of the one before, with light between.
++    way = (c-b)/np.linalg.norm(c-b)
++
++    def sheath(p):
++        d = chain(p, [b+(9, 0, 0), lerp(b, c, .5), c-way*3], [10.5, 12.5, 10])
++        for t0, t1, r0, r1 in ((-.12, .24, 14, 18.5), (.2, .56, 13.4, 18), (.52, .86, 12, 15.6)):
++            d = np.minimum(d, flared(p, lerp(b, c, t0), lerp(b, c, t1), r1, r0))
++        d = join(d, chain(p, [b+(8, 7, 10), lerp(b, c, .4)+(0, 10, 15), c+(6, 7, 11)], [3.4, 4.4, 3]), 2.4)
++        return d
++    lo, hi = np.minimum(b, c)+(-10, -25, -25), np.maximum(b, c)+(26, 26, 26)
++    cast(sheath, list(zip(lo, hi)), 1.0, 'Brace'+side, grain=7.5, seed=51,
++         charge=lambda p: 1.1*ramp(3.2, .8, chain(p, [b+(9, 0, 0), lerp(b, c, .5), c-way*3], [10.5, 12.5, 10])))
++    for i, (root, bow, tip, r) in enumerate(((b+(8, 3, -2), b+(26, 6, 0), b+(44, 8, 14), 8.5), (b+(2, 8, 10), b+(13, 16, 24), b+(28, 19, 38), 6.5),
++                                           (lerp(b, c, .42)+(0, 9, 14), lerp(b, c, .36)+(4, 15, 27), lerp(b, c, .22)+(6, 18, 38), 5.5), (lerp(b, c, .75)+(0, 8, 12), lerp(b, c, .7)+(3, 13, 22), lerp(b, c, .58)+(4, 15, 31), 4.4))):
++        limb(m, flip([root, bow, tip]), [r, r*.66, .25], 'Brace'+side, 'rock', n=16, per=8, seed=i*2.7+s, flute=.11, charge=.6, tip=WORN)
++    c = c*(1, s, 1)
++    hand(m, s, side, c)
++
++
++def flared(p, a, b, wide, narrow):
++    """A cuff of rock, thick at its open end."""
++    d = (b-a)/np.linalg.norm(b-a)
++    long = np.linalg.norm(b-a)
++    t = (p-a)@d
++    off = np.linalg.norm(p-a-t[..., None]*d, axis=-1)
++    r = lerp(wide, narrow, np.clip(t/long, 0, 1)**.8)
++    side = np.maximum(np.maximum(off-r, r-5.5-off), np.maximum(-t, t-long))
++    return side
++
++
++def hand(m, s, side, c):
++    digits = [(j, c+np.array((-11, (j-.5)*9, 7 if j < 1 else -4), float)) for j in range(-1, 3)]
++
++    def palm(p):
++        d = ellipsoid(p, c+(-4, 0, 1), (16, 18, 10))
++        d = join(d, ellipsoid(p, c+(6, 0, 0), (12, 13, 11)), 4)
++        for j, q in digits:
++            d = join(d, chain(p, [c+(4, (j-.5)*5, 3 if j < 1 else -2), q+(1, 0, 0)], [6, 7]), 2.4)
++        return cut(d, ellipsoid(p, c+(-16, 0, 14), (15, 12, 8)), 3)
++
++    def grid(shape, lo, hi, step, bone, grain, seed, charge):
++        axes = [np.arange(x, y, step) for x, y in zip(lo, hi)]
++        d = shape(np.stack(np.meshgrid(*axes, indexing='ij'), -1)).astype(np.float32)
++        p, faces = nets(d, *axes)
++        cloth = smooth(p, neighbors(faces, len(p)), 2), faces, None
++        boulder(m, None, None, None, bone, grain=grain, seed=seed+(s > 0), charge=charge, cloth=cloth)
++    grid(palm, c+(-32, -28, -18), c+(24, 28, 22), .95, 'Palm'+side, 6.5, 61, lambda p: ramp(16, 5, np.linalg.norm(p-c-(-16, 0, 10), axis=1))+.8*ramp(.56, .7, noise(p, 12.)))
++    for j, q in digits:
++        k, r = q+(-14, j*3, -5), q+(-25, j*5, -1)
++
++        def finger(p):
++            # Bone, joint, bone, joint. Each bone is narrow in the middle.
++            d = chain(p, [q+(2, 0, 0), lerp(q, k, .55), k], [6.2, 4.7, 5.4])
++            d = join(d, ellipsoid(p, k+(0, 0, 1.2), (6.6, 6.8, 6.4)), 1.2)
++            d = join(d, chain(p, [k, lerp(k, r, .55), r], [5., 4.1, 4.7]), 1.4)
++            d = join(d, ellipsoid(p, r+(0, 0, .6), (5.6, 5.8, 5.6)), 1.)
++            for at, w in ((lerp(q, k, .5)+(0, 0, 4.4), 4.2), (lerp(k, r, .55)+(0, 0, 4.), 3.6)):
++                d = join(d, tilted(p, at, (4.6, w, 2.2), 0.), .8)
++            return d
++        lo, hi = np.minimum(q, r)+(-9, -10, -10), np.maximum(q, r)+(10, 10, 12)
++        grid(finger, lo, hi, .8, f'Claw{j+1}{side}', 4.4, 71+3*j, lambda p: ramp(7.5, 5, np.linalg.norm(p-k, axis=1))+ramp(6.5, 4.5, np.linalg.norm(p-r, axis=1)))
++        limb(m, [r+(2, 0, 0), r+(-9, j*1.2, 3), r+(-15, j*2.2, 13), r+(-13, j*2.8, 27-2*j)], [5.2, 4.8, 3.1, .15], f'Claw{j+1}{side}', 'rock', n=16, per=8, seed=j*1.9+s, flute=.09, charge=.5, tip=PALE)
++
++
++def ball(m, c):
++    """A ball of lightning. What it has caught goes round it."""
++    q = np.array((c[0]-24., c[1], c[2]+25.))
++    pick = Random(404)
++    ember(m, 'Gem', q, (5.2, 5.2, 5.2), power=1.45, wild=.3, n=32)
++    for i in range(26):
++        z = 1-2*(i+.5)/26
++        a = 2.399963*i
++        ray = np.array((sqrt1(z)*cos(a), sqrt1(z)*sin(a), z))
++        over = np.cross(ray, (0.3, .2, 1.))
++        over /= np.linalg.norm(over)
++        far = pick.uniform(9.5, 14.5)
++        end = q+ray*far+over*pick.uniform(2, 7)
++        arcs(m, 'Gem', jagged(pick, q+ray*4, end, 7, 1.5), pick.uniform(.45, .85), pick.uniform(.8, 1.3), 6)
++    for i in range(9):
++        # A broken hoop of splinters, tipped against the arm.
++        a = tau*i/9+pick.uniform(-.16, .16)
++        ray = np.array((cos(a), .42*sin(a), .9*sin(a)))
++        way = np.array((-sin(a), .42*cos(a), .9*cos(a)))
++        far, long = pick.uniform(15., 17.5), pick.uniform(3.2, 7.5)
++        limb(m, [q+ray*far-way*long, q+ray*(far+1.2), q+ray*far+way*long], [.3, pick.uniform(1.5, 3.), .3], 'Gem', 'rock', n=8, per=4, seed=i*4.3, flute=.12, charge=.8, tip=WORN)
++
++
++def sqrt1(z):
++    return max(0., 1-z*z)**.5
++
++
++# ---- The wind that it stands on.
++def whirl(m, i, a):
++    """A ring of heaped cloud that is wound round itself, and what it carries."""
++    bone, wide = 'Whirl'+str(i), 50-8.5*i
++    profile = np.array([(.30, 17), (.62, 21), (.90, 17), (1.05, 7), (1.0, -5), (.84, -15), (.62, -23), (.30, -27)], float)
++    n, rows = 132-14*i, 30
++    t = np.linspace(0, len(profile)-1, rows)
++    r, z = np.interp(t, range(len(profile)), profile[:, 0])*wide, np.interp(t, range(len(profile)), profile[:, 1])
++    u = np.arange(n)*tau/n
++    # Three waves run round it, so that the turning shows.
++    wave = 1+.10*np.sin(3*u[None, :]+.07*z[:, None])
++    p = np.stack((r[:, None]*wave*np.cos(u), r[:, None]*wave*np.sin(u), np.broadcast_to(z[:, None], (rows, n))), -1).reshape(-1, 3)
++    faces = [((k-1)*n+j, k*n+j, k*n+(j+1)%n, (k-1)*n+(j+1)%n) for k in range(1, rows) for j in range(n)]
++    out = normals(p, np.array(faces))
++    turn = p[:, 2]*.045
++    wound = np.stack((p[:, 0]*np.cos(turn)-p[:, 1]*np.sin(turn), p[:, 0]*np.sin(turn)+p[:, 1]*np.cos(turn), p[:, 2]*1.8+9*np.sin(3*np.arctan2(p[:, 1], p[:, 0]))), -1)
++    lift, crest = heaped(wound+i*23., 12.-1.2*i)
++    p = p+out*(lift-2.4)[:, None]
++    n_ = normals(p, np.array(faces))
++    c, f = cloud_paint(p, n_, crest, .25+.1*i)
++    m.pour(p+a, c, f, {bone: np.ones(len(p))}, faces)
++    pick = Random(70+i)
++    for j in range(4):
++        # Rags of it that trail behind.
++        start, far = tau*j/4+.4*i, 1.0+.06*(j % 2)
++        path = []
++        for k in range(6):
++            v = k/5
++            b = start-1.75*v
++            path.append(a+np.array((cos(b), sin(b), 0))*wide*(far+.36*v**1.4)+np.array((0, 0, (9-7*j % 13)-15*v*(j % 2)+5*sin(3*v+j))))
++        limb(m, path, [5.5-.6*i, 8-.9*i, 7-.9*i, 5-.6*i, 2.6, .2], bone, 'cloud', n=20, per=8, seed=i*5+j, size=6.5)
++    for j in range(6-i):
++        b = tau*(j+pick.random()*.6)/(6-i)
++        far = wide*pick.uniform(1.14, 1.42)
++        q = a+np.array((cos(b)*far, sin(b)*far, pick.uniform(-16, 14)))
++        way = np.array([pick.uniform(-1, 1) for _ in range(3)])
++        way /= np.linalg.norm(way)
++        size = pick.uniform(3., 7.5)-.5*i
++        limb(m, [q-way*size, q-way*size*.3, q+way*size*.5, q+way*size*1.2], [.4*size, .62*size, .5*size, .1], bone, 'rock', n=7, per=3, seed=j*3.7+i, flute=.2, charge=.3)
++    for j in range(2):
++        b = tau*(.21*i+.5*j)
++        ray, over = np.array((cos(b), sin(b), 0)), np.array((-sin(b), cos(b), 0))
++        q = a+ray*(wide*1.12)
++        arcs(m, bone, jagged(pick, q+over*22+(0, 0, 16), q-over*20-(0, 0, 24)-ray*8, 9, 4.5), 1.1-.12*i, 1.)
++
++
++def plume(m, q, s, side, j):
++    """Cloud that the wind pulls off its back, with a thread of light in it."""
++    bone = 'Smoke'+str(j)+side
++    b, c = q+np.array((34, 19*s, -10+9*j)), q+np.array((72, 37*s, -30+24*j))
++    d, e = q+np.array((106-j*4, 47*s, -44+40*j)), q+np.array((138-j*8, 45*s, -50+54*j))
++    limb(m, [q, b, c, d, e], [13, 18, 18, 14, 6], bone, 'cloud', n=36, per=14, seed=j*2.9+s, size=17.)
++    pick = Random(j*7+s)
++    arcs(m, bone, jagged(pick, b+(0, 13*s, 8), d+(0, 6*s, 4), 9, 5.), 1.15, .95)
++    # A rag that comes loose from it.
++    limb(m, [c, c+np.array((20, -6*s, 15)), c+np.array((44, -14*s, 22+9*j)), c+np.array((66, -12*s, 34+12*j))], [8, 10, 9, 4], bone, 'cloud', n=24, per=9, seed=j+s*3.3, size=10.)
++
++
++def storm(m):
++    from .field import Cast
++    p, chest, neck = V((4, 0, 99)), V((-10, 0, 136)), V((-25, 0, 160))
++    root = m.bone('Body', p, chest, 'Root')
++    bow = m.bone('Vortex', chest, (-17, 0, 165), root)
++    skull_ = m.bone('Head', neck, neck+V((-4, 0, 36)), bow)
++    m.bone('Jaw', neck+V((0, 0, 2)), neck+V((-34, 0, -24)), skull_)
++    # The figure is made by the registry. It takes on the ways of a casting.
++    m.pour = Cast.pour.__get__(m)
++    for i in range(4):
++        a = p+V((i*7, 0, -23*i))
++        m.pivot('Whirl'+str(i), a, root)
++        whirl(m, i, np.array(a))
++    trunk(m)
++    ribs(m)
++    head(m)
++    for s, side in SIDES:
++        a = chest+V((0, s*44, 7))
++        b = a+V((11, s*19, -41))
++        c = b+V((-63, s*5, 6))
++        arm = m.bone('Gust'+side, a, b, bow)
++        elbow = m.bone('Brace'+side, b, c, arm)
++        palm = m.bone('Palm'+side, c, c+FRONT*32, elbow)
++        for j in range(-1, 3):
++            m.pivot('Claw'+str(j+1)+side, c+V((-11, (j-.5)*9, 7 if j < 1 else -4)), palm)
++        if s < 0:
++            m.pivot('Channel', c, palm)
++            gem = m.pivot('Gem', c+V((-24, 0, 25)), palm)
++            m.pivot('Impact', c+V((-24, 0, 25)), gem)
++            ball(m, np.array(c))
++        arms(m, s, side, np.array(a), np.array(b), np.array(c))
++        for j in range(4):
++            q = chest+V((7-j*4, s*24, j*3))
++            m.pivot('Smoke'+str(j)+side, q, bow)
++            plume(m, np.array(q), s, side, j)
+diff --git a/Unreal/Tools/build_figures.py b/Unreal/Tools/build_figures.py
+index d1c3a2e..bca1b6d 100644
+--- a/Unreal/Tools/build_figures.py
++++ b/Unreal/Tools/build_figures.py
+@@ -39,7 +39,7 @@ def sources(tools: Path, group=None) -> list[Path]:
+     else:
+         shared = ["__init__", "skin", "varnish", "bloom", "gouache"]
+         if "StormLeviathan" in groups:
+-            shared.append("astral")
++            shared += ["astral", "field"]
+         files.extend(library / (module + ".py") for module in shared)
+     return sorted(files)
+ 
+diff --git a/Unreal/Tools/import_sculpts.py b/Unreal/Tools/import_sculpts.py
+index 3e3287d..7e98d7b 100644
+--- a/Unreal/Tools/import_sculpts.py
++++ b/Unreal/Tools/import_sculpts.py
+@@ -38,6 +38,13 @@ for source in sorted(folder.glob("*.fbx")):
+     if vertices <= 0:
+         raise RuntimeError(f'Empty base mesh for {source.name}')
+     ue.log(f'Quest import {task.imported_object_paths} ({vertices} vertices)')
++    # One that is also filmed from a hand's breadth away has more detail than a
++    # fight shows. Smaller sizes and the rays of bounced light use less of it.
++    if vertices > 300000:
++        mesh.set_editor_property('ray_tracing_min_lod',2)
++        if not meshes.regenerate_lod(mesh,3,False,False) or meshes.get_lod_count(mesh)!=3:
++            raise RuntimeError(f'Unable to make the coarser models of {source.name}')
++        ue.log(f'Quest import coarser {[meshes.get_num_verts(mesh,I) for I in (1,2)]}')
+     skeleton=mesh.get_editor_property('skeleton')
+     if not (ue.EditorAssetLibrary.save_loaded_asset(mesh,False)
+             and ue.EditorAssetLibrary.save_loaded_asset(skeleton,False)):
+diff --git a/Unreal/Tools/squall.ush b/Unreal/Tools/squall.ush
+index 80d5904..2a4805d 100644
+--- a/Unreal/Tools/squall.ush
++++ b/Unreal/Tools/squall.ush
+@@ -1,9 +1,12 @@
+-// The body of a storm. Whatever is not metal, gem or eye is cloud that boils
+-// over the modeled shape, tears at the edges and has lightning inside. Power is
+-// how charged it is and Fray how ragged. Height burns it away from below, Fade
+-// all at once, and Bare leaves only its lights. Grey takes the color out of it,
++// The body of a storm, made of three things. Metal is rock, broken into faces
++// with cracks between them. A light above .45 burns, and one below it on rock is
++// how much of that light its cracks let through. Everything else is cloud that
++// boils over the modeled shape, tears at the edges and has lightning inside.
++// Power is how charged it is and Fray how ragged. Height burns it away from
++// below, Fade all at once, and Bare takes the cloud and leaves rock and light. Grey takes the color out of it,
+ // for one as large as the sky. Drawn is how far down a cut has come and Cleft
+-// how bright it is.
++// how bright it is. It parts the left from the right, or with Aslant the front
++// from the back.
+ struct Squall
+ {
+     float3 hash3(float3 p)
+@@ -25,20 +28,55 @@ struct Squall
+         float2 sx = lerp(s.xz, s.yw, u.x);
+         return float4(lerp(x.x, x.y, u.y), d.x * lerp(m.y - m.x, m.w - m.z, u.y), d.y * (x.y - x.x), d.z * lerp(sx.x, sx.y, u.y));
+     }
++    // The face of broken rock at a place, as three numbers of its own, and how
++    // far off its nearest edge is.
++    float4 chip(float3 p)
++    {
++        float3 i = floor(p - .5), lot = 0.;
++        float first = 9., second = 9.;
++        for (int k = 0; k < 8; ++k)
++        {
++            float3 c = i + float3(k & 1, (k >> 1) & 1, k >> 2), h = hash3(c);
++            float d = length(c + .5 + (h - .5) * .8 - p);
++            if (d < first)
++            {
++                second = first;
++                first = d;
++                lot = h;
++            }
++            else
++                second = min(second, d);
++        }
++        return float4(lot, second - first);
++    }
+ } squall;
++// Its shadow and what a ray of light finds of it need the shape, not the grain.
++#if (defined(SHADOW_DEPTH_SHADER) && SHADOW_DEPTH_SHADER) || (defined(RAYHITGROUPSHADER) && RAYHITGROUPSHADER)
++#define SQUALL_ROUGHLY 1
++#else
++#define SQUALL_ROUGHLY 0
++#endif
++// Ahead is -X here, and its left and right are Y.
+ float3 rest = float3(LocalXY.y, LocalXY.x, LocalZ.x);
+ float vast = saturate((Scale - 1.) / 8.);
+-float solid = smoothstep(.09, .26, FinishUV.y), lamp = smoothstep(lerp(.45, .44, vast), lerp(.8, .48, vast), Glow);
++float solid = smoothstep(.09, .26, FinishUV.y), lamp = smoothstep(.45, .62, Glow);
+ float vapor = (1. - solid) * (1. - lamp);
+ float3 du = ddx(rest), dv = ddy(rest);
+ float away = max(length(du), length(dv));
++#if SQUALL_ROUGHLY
++away = 2.;
++#endif
+ 
+ // Four sizes of billow. The smallest only where they can be seen. A larger
+ // body has more of them, and finer lightning.
+ float3 at = rest * .047 * (1. + 1.1 * vast) + float3(0., 0., -Seconds * .42);
+ float4 one = squall.cloud(at), two = squall.cloud(at * 2.3 + one.x * 1.1 + float3(0., 0., -Seconds * .35));
+ float close = 1. - smoothstep(.25, .9, away), touch_ = 1. - smoothstep(.06, .22, away);
+-float4 three = squall.cloud(at * 5.6 + two.x * .8 + 3.1), four = squall.cloud(at * 14. + three.x + 9.7);
++float4 three = float4(.5, 0., 0., 0.), four = three;
++if (close > 0.)
++    three = squall.cloud(at * 5.6 + two.x * .8 + 3.1);
++if (touch_ * vapor > 0.)
++    four = squall.cloud(at * 14. + three.x + 9.7);
+ float n = .46 * one.x + .29 * two.x + .16 * lerp(.5, three.x, close) + .09 * lerp(.5, four.x, touch_);
+ float3 grade = (one.yzw * .47 + two.yzw * 2.3 * .28 + three.yzw * 5.6 * .13 * close + four.yzw * 14. * .045 * touch_) * .047 * 16.;
+ float billow = smoothstep(.3, .7, n);
+@@ -47,58 +85,106 @@ float billow = smoothstep(.3, .7, n);
+ float3 px = ddx(Point), py = ddy(Point), m = normalize(Parameters.TangentToWorld[2]);
+ float3 vx = cross(py, m), vy = cross(m, px);
+ float area = dot(px, vx);
++// Rock has faces of three sizes. The largest are modeled.
++float4 face = float4(.5, .5, .5, 1.), flake = face;
++float near_ = 1. - smoothstep(.5, 1.6, away), closer = 1. - smoothstep(.12, .4, away);
++if (solid > 0. && near_ > 0.)
++{
++    float3 bent = rest + (two.yzw - .1) * 1.6;
++    face = lerp(face, squall.chip(bent * float3(.19, .19, .11)), near_);
++    if (closer > 0.)
++        flake = lerp(flake, squall.chip(bent * .62 + 7.3), closer);
++}
++float split = exp(-face.w * 17.) * near_, nick = exp(-flake.w * 13.) * closer;
+ float3 slope = (dot(grade, du) * vx + dot(grade, dv) * vy) * sign(area) / max(.0001, abs(area)) * length(px) / max(length(du), .00001);
+-Normal = normalize(float3(Relief.xy + max(vapor, .55 * vast * solid) * clamp(-mul(Parameters.TangentToWorld, slope).xy, -.75, .75), 1.));
++float2 cut_ = (face.xy - .5) * .75 * near_ + (flake.xy - .5) * .5 * closer;
++Normal = normalize(float3(Relief.xy + vapor * clamp(-mul(Parameters.TangentToWorld, slope).xy, -.75, .75) + solid * (1. - lamp) * cut_, 1.));
+ 
+ float facing = abs(dot(m, normalize(Eye)));
+ float3 tone = lerp(Paint.rgb, dot(Paint.rgb, float3(.3, .5, .2)) * float3(.93, .92, 1.1), Grey);
+ float3 dark = tone * lerp(float3(.27, .28, .40), float3(.10, .10, .13), Grey), crest = tone * float3(.98, 1.02, 1.12) + float3(.05, .055, .105) * (1. - .55 * Grey);
+ // The small billows shade each other too.
+ billow *= lerp(1., .35 + 1.1 * smoothstep(.25, .75, .6 * three.x + .4 * four.x), vast * close);
+-// Metal as large as a house is worn by its own weather.
+-float wear = lerp(1., .34 + 1.05 * smoothstep(.2, .85, .45 * one.x + .35 * three.x + .2 * four.x), vast);
+-Base = lerp(lerp(Paint.rgb, tone, .8 * vast) * wear, lerp(dark, crest, billow), vapor);
+-Rough = lerp(saturate(Paint.a + .3 * vast * (1. - three.x)), .93, vapor);
++// Each face of the rock took the weather in its own way, and its edges are worn
++// bright where they are not split.
++float wear = (.62 + .55 * face.z) * (.8 + .4 * flake.z) * (1. - .8 * split) * (1. - .45 * nick);
++wear += .5 * exp(-pow((face.w - .13) * 22., 2.)) * near_ * smoothstep(.45, .7, two.x);
++Base = lerp(lerp(Paint.rgb, tone, .8 * vast) * wear * lerp(3.6, 1.9, vast), lerp(dark, crest, billow), vapor);
++Rough = lerp(saturate(Paint.a - .22 * near_ * face.x + .25 * split), .93, vapor);
+ 
+ // Threads that jump from place to place, brightest where the cloud is thin.
+ float beat = floor(Seconds * 12.), kick = squall.hash3(float3(beat, 3.7, 1.9)).x;
+ float3 where_ = rest * .021 + squall.hash3(float3(beat * .5, 1.3, 7.1)) * 19.;
+-float patch_ = smoothstep(.52, .74, squall.cloud(where_).x);
+-float slim = lerp(1., .3, vast), jag = 1. + .9 * vast;
+-float a = abs(squall.cloud(rest * float3(.055, .055, .031) * jag + vast * (three.x - .5) * .22 + squall.hash3(float3(beat, 5.1, .7)) * 23. + (two.yzw - .1) * .5).x - .5) * 2.;
+-float b = abs(squall.cloud(rest * .13 * jag + squall.hash3(float3(beat, 9.1, 2.7)) * 31. + three.x * .7).x - .5) * 2.;
+-float thread = smoothstep(.052 * slim, .008 * slim, a) + .5 * smoothstep(.06 * slim, .012 * slim, b) * smoothstep(.3, .05, a) * (1. - .8 * vast);
+-float glow = exp(-a * 9.) * patch_;
+-float3 light = Dye.rgb * Glow * lerp(.75 + .5 * Power, .5, vapor);
++float patch_ = 0., thread = 0., glow = 0., a = 1.;
++if (vapor > 0.)
++{
++    patch_ = smoothstep(.52, .74, squall.cloud(where_).x);
++    float slim = lerp(1., .3, vast), jag = 1. + .9 * vast;
++    a = abs(squall.cloud(rest * float3(.055, .055, .031) * jag + vast * (three.x - .5) * .22 + squall.hash3(float3(beat, 5.1, .7)) * 23. + (two.yzw - .1) * .5).x - .5) * 2.;
++    float b = abs(squall.cloud(rest * .13 * jag + squall.hash3(float3(beat, 9.1, 2.7)) * 31. + three.x * .7).x - .5) * 2.;
++    thread = smoothstep(.052 * slim, .008 * slim, a) + .5 * smoothstep(.06 * slim, .012 * slim, b) * smoothstep(.3, .05, a) * (1. - .8 * vast);
++    glow = exp(-a * 9.) * patch_;
++}
++float3 light = Dye.rgb * Glow * lamp * (.75 + .5 * Power);
++// What burns inside runs through a few of the cracks, in waves. Most of them are
++// only dark. A crack is wide where it began and thins out to nothing.
++float charge = solid * (1. - lamp) * saturate(Glow * 2.5);
++float wave = .5;
++if (charge > 0.)
++{
++    wave = squall.cloud(rest * .034 + float3(0., 0., -Seconds * .9)).x;
++    float open_ = smoothstep(lerp(.48, .56, vast), lerp(.7, .74, vast), squall.cloud(rest * float3(.075, .075, .05) + 31.).x + .16 * (charge - .6)) * charge;
++    float flow = open_ * (.3 + .9 * smoothstep(.4, .7, wave)) * (.45 + .55 * min(Power, lerp(1., 9., vast)));
++    float wide_ = face.w / (.012 + .05 * open_ * open_ + .06 * (1. - vast) * away);
++    light += near_ * flow * (float3(1.3, 2.2, 3.4) * 2.2 * exp(-wide_ * wide_) + float3(.12, .34, .95) * .8 * exp(-face.w * 11.));
++    light += closer * flow * float3(.4, .9, 1.7) * .7 * exp(-flake.w * 42.) * smoothstep(.62, .8, wave);
++    light += open_ * (1. - near_) * float3(.05, .12, .28) * smoothstep(.36, .66, wave);
++}
+ if (vast > 0. && lamp > 0.)
+ {
+     // A light of that size is a storm of its own, dark where nothing burns.
+     float3 turn = rest * .23 + float3(0., Seconds * .7, -Seconds * .5) + two.yzw * .6;
+     float c = abs(squall.cloud(turn).x - .5) * 2., e = abs(squall.cloud(turn * 2.4 + 5.).x - .5) * 2.;
+     float burn = .16 + .5 * pow(1. - facing, 2.) + 2.6 * exp(-c * 11.) + 1.1 * exp(-e * 12.);
+-    // The eyes and the mouth only flicker.
+-    float face_ = step(150., rest.z) * step(abs(rest.x), 45.);
+-    burn = lerp(burn * 2.2, 1.1 + 1.2 * exp(-c * 6.), face_);
++    // The eyes and the mouth are fire that streams up and back: white in the
++    // depth of it, blue where it thins out.
++    float face_ = step(150., rest.z) * step(abs(rest.y), 45.);
++    float3 up_ = rest * float3(.34, .34, .15) + float3(two.y * 2., 0., -Seconds * 2.6);
++    float lick = .6 * squall.cloud(up_ + two.yzw * 1.2).x + .4 * squall.cloud(up_ * 2.7 + 3.).x;
++    float heat = smoothstep(.3, .68, lick) * (.35 + .65 * pow(facing, .7));
++    light = lerp(light, Dye.rgb * Glow * lerp(float3(.10, .34, .95), float3(1.15, 1.25, 1.3), heat * heat) * (.35 + 1.9 * heat), vast * lamp * face_);
++    burn = lerp(burn * 2.2, 1., face_);
+     light *= lerp(1., burn, vast * lamp);
+     Base *= lerp(1., .16, vast * lamp);
+ }
+ light += vapor * Power * (float3(.55, .85, 1.35) * 4.5 * thread * patch_ * (.4 + kick) + float3(.10, .17, .52) * glow * (.5 + kick));
+ light += vapor * float3(.055, .06, .15) * pow(1. - facing, 3.) * (.4 + Power);
++// Seen from across a street its own light has to draw the shape of the rock.
++light += (1. - vast) * solid * (1. - lamp) * float3(.10, .15, .34) * pow(1. - facing, 2.5) * (.5 + .5 * wave);
+ 
+ // Torn at the edges, with wisps where the shape turns away.
+ float keep = lerp(1., facing * 1.9 + (n - .5) * 3.1 * Fray - .2 * Fray, vapor);
+-// Only what burns in it is left where the cloud itself is drawn around it.
+-keep = lerp(keep, lamp * (facing * 1.7 + (n - .5) * 2.4 + (three.x - .5) * 1.2) - .42, Bare);
++// What burns has no edge like a stone. It licks and breaks off.
++if (lamp * vast > 0.)
++    keep = lerp(keep, facing * 1.5 + (squall.cloud(rest * float3(.4, .4, .22) + float3(0., 0., -Seconds * 2.6)).x - .5) * 2.6 - .1, lamp * vast);
++// Only rock and what burns in it are left where the cloud itself is drawn
++// around them. The threads of the wind below go with their cloud.
++keep = lerp(keep, min(keep, .5 - vapor - lamp * step(rest.z, 114.)), Bare);
+ keep = min(keep, n * 1.4 - .2 + .22 * solid - Fade * 1.45 + .4 * step(Fade, .0001));
+ float burnt = Point.z + (n - .5) * 60. * Scale - Height;
+ keep = min(keep, burnt);
+ light += float3(.5, 1.3, 3.2) * saturate(1. - burnt / (9. * Scale)) * step(-9000., Height);
+ 
+ // A cut from the crown down through the middle.
+-float off = rest.x + 5. * (squall.cloud(float3(rest.z * .06, 1.7, 0.)).x - .5) + 1.6 * (squall.cloud(float3(rest.z * .31, 4.7, 0.)).x - .5);
+-float passed = smoothstep(Drawn - 5., Drawn + 5., rest.z);
+-light += Cleft * passed * (float3(1.2, 1.9, 3.) * 7. * exp(-abs(off) / 1.1) + float3(.3, .55, 1.5) * exp(-abs(off) / 9.) + float3(.7, 1., 1.6) * 3. * thread * exp(-abs(off) / 26.));
+-light += Cleft * float3(.8, 1.2, 2.) * 6. * exp(-abs(rest.z - Drawn) / 7.) * exp(-abs(off) / 6.) * step(-40., Drawn);
+-keep = min(keep, abs(off) - Gap * passed);
++if (Gap > 0. || Cleft > 0.)
++{
++    float off = lerp(rest.y, rest.x, Aslant) + 5. * (squall.cloud(float3(rest.z * .06, 1.7, 0.)).x - .5) + 1.6 * (squall.cloud(float3(rest.z * .31, 4.7, 0.)).x - .5) + 1.1 * solid * (face.z - .5);
++    float passed = smoothstep(Drawn - 5., Drawn + 5., rest.z);
++    // Hot on the lips, and along the cracks of the rock beside it.
++    light += Cleft * passed * (float3(1.2, 1.9, 3.) * 7. * exp(-abs(off) / lerp(1.1, .75, vast)) + float3(.3, .55, 1.5) * lerp(1., .5, vast) * exp(-abs(off) / lerp(9., 3.4, vast)) + float3(.7, 1., 1.6) * 3. * (vapor * thread + solid * near_ * exp(-face.w * 34.) * smoothstep(.42, .62, two.x)) * exp(-abs(off) / lerp(26., 5.5, vast)));
++    light += Cleft * float3(.8, 1.2, 2.) * 6. * exp(-abs(rest.z - Drawn) / lerp(7., 4., vast)) * exp(-abs(off) / lerp(6., 2.5, vast)) * step(-40., Drawn);
++    // It gapes wider the longer ago the blade went by.
++    keep = min(keep, abs(off) - Gap * passed * (.35 + .65 * smoothstep(Drawn, Drawn + 26., rest.z)));
++}
+ Mask = keep;
+ return light;
+diff --git a/Unreal/Tools/storm_leviathan.py b/Unreal/Tools/storm_leviathan.py
+index 81eeb8f..dc73979 100644
+--- a/Unreal/Tools/storm_leviathan.py
++++ b/Unreal/Tools/storm_leviathan.py
+@@ -18,7 +18,9 @@ from mathutils.kdtree import KDTree
+ 
+ sys.dont_write_bytecode = True
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from bestiary.skin import ACROSS, SIDES, UP, Skin, V, blend, pigment
++from bestiary.field import (HORN, Cast, Noise, chain, curve, cut, dye, ellipsoid, finish_of, join, lerp, near_line,
++                            neighbors, nets, normals, ramp, smooth, toward, tube)
++from bestiary.skin import SIDES
+ 
+ 
+ # Wet slate over deep green, with a belly like old bone.
+@@ -39,7 +41,7 @@ STAIN = 0x6d5232
+ KERATIN = 0x5c5346
+ SHELL = 0xb3ab98
+ # The light channel also tells the hide material what a part is made of.
+-EYE, HORN = -1., -2.
++EYE = -1.
+ 
+ 
+ def rig(m):
+@@ -85,97 +87,10 @@ def section(x):
+     return [r[...,k] for k in range(1,6)]
+ 
+ 
+-def ramp(a, b, x):
+-    t = np.clip((x-a)/(b-a), 0., 1.)
+-    return t*t*(3-2*t)
+-
+-
+-def lerp(a, b, t):
+-    return a+(b-a)*t
+-
+-
+-class Noise:
+-    """Smooth value noise in space, the same on every run."""
+-    def __init__(self, seed):
+-        self.table = np.random.default_rng(seed).random((32,32,32))
+-
+-    def __call__(self, p, size):
+-        q = np.asarray(p)/size
+-        i = np.floor(q).astype(int)
+-        f = q-i
+-        f = f*f*(3-2*f)
+-        total = 0.
+-        for c in range(8):
+-            o = [(c>>k)&1 for k in range(3)]
+-            w = 1.
+-            for k in range(3):
+-                w = w*(f[...,k] if o[k] else 1-f[...,k])
+-            total = total+w*self.table[tuple((i[...,k]+o[k])&31 for k in range(3))]
+-        return total
+-
+-    def rich(self, p, size):
+-        return (self(p,size)+.5*self(np.asarray(p)+7.7,size*.47)+.25*self(np.asarray(p)-3.1,size*.23))/1.75
+-
+-
+ noise = Noise(8)
+ 
+ 
+ # ---- The distance field. Every shape is mirrored, so Y is taken as positive.
+-def ellipsoid(p, center, size, turn=0.):
+-    d = p-np.array(center, float)
+-    c,s = cos(turn),sin(turn)
+-    q = np.stack((d[...,0]*c+d[...,2]*s, d[...,1], d[...,2]*c-d[...,0]*s),-1)
+-    size = np.array(size, float)
+-    k = np.maximum(np.linalg.norm(q/size,axis=-1),1e-4)
+-    return k*(k-1)/np.maximum(np.linalg.norm(q/size**2,axis=-1),1e-6)
+-
+-
+-def chain(p, points, radii):
+-    """A tube through points, with a half width across and a half height."""
+-    a = np.array(points, float)
+-    r = np.array([v if isinstance(v,tuple) else (v,v) for v in radii], float)
+-    # Catmull-Rom, so that a cheek has no corners.
+-    path,wide = [],[]
+-    for i in range(len(a)-1):
+-        for t in (0.,.25,.5,.75):
+-            for source,out in ((a,path),(r,wide)):
+-                w,x,y,z = source[max(0,i-1)],source[i],source[i+1],source[min(i+2,len(a)-1)]
+-                out.append(x+.5*t*((y-w)+t*((2*w-5*x+4*y-z)+t*(-w+3*x-3*y+z))))
+-    path.append(a[-1])
+-    wide.append(r[-1])
+-    best = None
+-    for i in range(len(path)-1):
+-        d = path[i+1]-path[i]
+-        size = np.linalg.norm(d)
+-        d = d/size
+-        t = np.clip((p-path[i])@d/size,0,1)
+-        off = p-path[i]-t[...,None]*(d*size)
+-        side = np.array((0.,1.,0.))
+-        if abs(d[1])>.9:
+-            side = np.array((0.,0.,1.))
+-        side = side-d*(side@d)
+-        side /= np.linalg.norm(side)
+-        up = np.cross(d,side)
+-        w = lerp(wide[i][0],wide[i+1][0],t)
+-        h = lerp(wide[i][1],wide[i+1][1],t)
+-        e = np.minimum(w,h)
+-        q = np.stack(((off@side)/w,(off@up)/h,(off@d)/e),-1)
+-        k = np.maximum(np.linalg.norm(q,axis=-1),1e-4)
+-        g = np.sqrt((q[...,0]/w)**2+(q[...,1]/h)**2+(q[...,2]/e)**2)
+-        v = k*(k-1)/np.maximum(g,1e-6)
+-        best = v if best is None else np.minimum(best,v)
+-    return best
+-
+-
+-def join(a, b, k):
+-    h = np.maximum(k-np.abs(a-b),0)/k
+-    return np.minimum(a,b)-h*h*h*k/6
+-
+-
+-def cut(a, b, k):
+-    return -join(-a,b,k)
+-
+-
+ def trunk(p):
+     y,z,w,h,d = section(p[...,0])
+     v = p[...,2]-z
+@@ -318,103 +233,6 @@ TEETH = teeth()
+ SOCKETS = [(at[0],at[1],at[2]+(1. if top else -1.)*(.4+.35*w),w) for top,at,a,long,w,_ in TEETH]
+ 
+ 
+-def nets(d, xs, ys, zs):
+-    """Surface nets on an uneven grid. Quads that face out."""
+-    inside = d<0
+-    n = [s-1 for s in d.shape]
+-    count = np.zeros(n,np.int8)
+-    for c in range(8):
+-        i,j,k = (c&1),(c>>1&1),(c>>2&1)
+-        count += inside[i:n[0]+i,j:n[1]+j,k:n[2]+k]
+-    cells = np.argwhere((count>0)&(count<8))
+-    index = np.full(n,-1,np.int64)
+-    index[tuple(cells.T)] = np.arange(len(cells))
+-    axes = (xs,ys,zs)
+-    total,hits = np.zeros((len(cells),3)),np.zeros(len(cells))
+-    for axis in range(3):
+-        others = [k for k in range(3) if k!=axis]
+-        for c in range(4):
+-            a = cells.copy()
+-            a[:,others[0]] += c&1
+-            a[:,others[1]] += c>>1
+-            b = a.copy()
+-            b[:,axis] += 1
+-            u,v = d[tuple(a.T)],d[tuple(b.T)]
+-            on = (u<0)!=(v<0)
+-            t = np.where(on,u/np.where(on,u-v,1),0)
+-            point = np.stack([axes[k][a[:,k]] for k in range(3)],-1).astype(float)
+-            point[:,axis] = lerp(axes[axis][a[:,axis]],axes[axis][b[:,axis]],t)
+-            total += point*on[:,None]
+-            hits += on
+-    coords = total/hits[:,None]
+-    faces = []
+-    for axis in range(3):
+-        j,k = [q for q in range(3) if q!=axis]
+-        low = [slice(None)]*3
+-        high = [slice(None)]*3
+-        low[axis],high[axis] = slice(0,-1),slice(1,None)
+-        a,b = inside[tuple(low)],inside[tuple(high)]
+-        edges = np.argwhere(a!=b)
+-        edges = edges[(edges[:,j]>0)&(edges[:,k]>0)&(edges[:,j]<n[j])&(edges[:,k]<n[k])]
+-        ring = []
+-        for dj,dk in ((1,1),(0,1),(0,0),(1,0)):
+-            q = edges.copy()
+-            q[:,j] -= dj
+-            q[:,k] -= dk
+-            ring.append(index[tuple(q.T)])
+-        quad = np.stack(ring,-1)
+-        flip = a[tuple(edges.T)]^(axis==1)
+-        faces.append(np.where(flip[:,None],quad,quad[:,::-1]))
+-    return coords,np.concatenate(faces)
+-
+-
+-def normals(p, faces):
+-    n = np.cross(p[faces[:,2]]-p[faces[:,0]],p[faces[:,3]]-p[faces[:,1]])
+-    out = np.zeros_like(p)
+-    for k in range(4):
+-        np.add.at(out,faces[:,k],n)
+-    return out/np.maximum(np.linalg.norm(out,axis=1),1e-9)[:,None]
+-
+-
+-def neighbors(faces, count):
+-    a = np.concatenate([faces[:,k] for k in range(4)]+[faces[:,(k+1)%4] for k in range(4)])
+-    b = np.concatenate([faces[:,(k+1)%4] for k in range(4)]+[faces[:,k] for k in range(4)])
+-    degree = np.maximum(1,np.bincount(a,minlength=count))
+-
+-    def mean(v):
+-        if v.ndim==1:
+-            return np.bincount(a,weights=v[b],minlength=count)/degree
+-        return np.stack([np.bincount(a,weights=v[b,k],minlength=count)/degree for k in range(v.shape[1])],-1)
+-    return mean
+-
+-
+-def smooth(p, mean, times):
+-    for _ in range(times):
+-        p = p+.55*(mean(p)-p)
+-        p = p-.57*(mean(p)-p)
+-    return p
+-
+-
+-def dye(code):
+-    return np.array(pigment(code)[0])
+-
+-
+-def toward(color, code, amount):
+-    return color+(dye(code)-color)*np.asarray(amount)[...,None]
+-
+-
+-def near_line(p, points):
+-    """Distance to a line through points, and how far along it is."""
+-    points = [np.array(q,float) for q in points]
+-    best,along = np.full(len(p),1e9),np.zeros(len(p))
+-    for i,(a,b) in enumerate(zip(points,points[1:])):
+-        t = np.clip((p-a)@(b-a)/((b-a)@(b-a)),0,1)
+-        d = np.linalg.norm(p-a-t[:,None]*(b-a),axis=1)
+-        along = np.where(d<best,(i+t)/(len(points)-1),along)
+-        best = np.minimum(best,d)
+-    return best,along
+-
+-
+ def bind(p):
+     """Which bones carry each place, as shares."""
+     x,y,z = p.T
+@@ -446,30 +264,6 @@ def bind(p):
+     return {k:v/total for k,v in share.items()}
+ 
+ 
+-class Beast(Skin):
+-    def pour(self, p, color, finish, share, faces, alpha=None):
+-        """Add many vertices at once. Finish is rough, soft, light and thin."""
+-        first = len(self.coords)
+-        self.coords.extend(V(q) for q in p.tolist())
+-        alpha = np.ones(len(p)) if alpha is None else alpha
+-        self.colors.extend(np.concatenate((np.maximum(color,0),alpha[:,None]),1).ravel().tolist())
+-        self.finish.extend(map(tuple,finish.tolist()))
+-        # Whole hundredths, which is as fine as the game keeps them.
+-        for bone,w in share.items():
+-            w = np.round(np.broadcast_to(w,len(p)),2)
+-            order = np.argsort(w,kind='stable')
+-            cuts = np.flatnonzero(np.diff(w[order]))+1
+-            for group in np.split(order,cuts):
+-                if len(group) and w[group[0]]>0:
+-                    self.influences[(bone,round(float(w[group[0]]),4))].extend((group+first).tolist())
+-        self.faces.extend(tuple(int(i)+first for i in f) for f in faces)
+-        return first
+-
+-
+-def finish_of(count, rough=.6, soft=0., light=0., thin=0.):
+-    return np.stack([np.broadcast_to(np.asarray(v,float),count) for v in (rough,soft,light,thin)],-1)
+-
+-
+ def plates(p, n, bare):
+     """Scales of many sizes. Each is a point on the hide with its own reach."""
+     x,y,z = p.T
+@@ -675,39 +469,6 @@ LIGHTS = [([(-12,54,108),(16,54,104),(46,48,101),(78,37,96),(110,24,94),(138,15,
+           ([(-104,46,99),(-88,49,101),(-72,49,106)],2.,.34), ([(-122,24,69),(-104,32,66),(-84,39,71),(-68,41,80)],2.3,.34)]
+ 
+ 
+-def tube(m, rows, color, light, share_of, n=12, soft=0., ridges=0.):
+-    """A tapered tube through rows of (place, radius, along)."""
+-    points = [np.array(r[0],float) for r in rows]
+-    side = None
+-    p,c,f,along = [],[],[],[]
+-    for i,(at,radius,u) in enumerate(rows):
+-        d = points[min(i+1,len(points)-1)]-points[max(i-1,0)]
+-        d /= np.linalg.norm(d)
+-        if side is None:
+-            side = np.cross(d,(0.,0.,1.) if abs(d[2])<.9 else (0.,1.,0.))
+-        side = side-d*(side@d)
+-        side /= np.linalg.norm(side)
+-        up = np.cross(d,side)
+-        for k in range(n):
+-            a = tau*k/n
+-            r = radius*(1+ridges*.5*cos(a*5+.6))
+-            p.append(points[i]+side*(r*cos(a))+up*(r*sin(a)))
+-            c.append(color(u,a))
+-            along.append(u)
+-        if i:
+-            for k in range(n):
+-                q = (i-1)*n
+-                f.append((q+k,q+(k+1)%n,q+n+(k+1)%n,q+n+k))
+-    f.append(tuple(range((len(rows)-1)*n,len(rows)*n)))
+-    p,along = np.array(p),np.array(along)
+-    m.pour(p,np.array(c),finish_of(len(p),.42 if light==HORN else .5,soft,light),share_of(p,along),f)
+-
+-
+-def curve(root, bow, tip, u):
+-    a,b,c = [np.array(v,float) for v in (root,bow,tip)]
+-    return a*(1-u)**2+b*(2*u*(1-u))+c*u*u
+-
+-
+ def carried(share, tree, count):
+     """Move with the hide at the root."""
+     def of(p, along):
+@@ -976,7 +737,7 @@ def barnacles(m, p, n, share, bare):
+ 
+ 
+ def sculpt():
+-    m = Beast("StormLeviathan")
++    m = Cast("StormLeviathan")
+     rig(m)
+     p,n,share,bare = hide(m)
+     tree = KDTree(len(p))
+diff --git a/Unreal/Tools/swell.ush b/Unreal/Tools/swell.ush
+index 82447ef..3ac8b48 100644
+--- a/Unreal/Tools/swell.ush
++++ b/Unreal/Tools/swell.ush
+@@ -20,7 +20,7 @@ struct Heave
+     }
+ } heave;
+ float3 at = float3(LocalXY, LocalZ.x);
+-float3 move = Apart.xyz * (LocalXY.y < 0. ? -1. : 1.) * (.25 + saturate(LocalZ.x / 210.));
++float3 move = Apart.xyz * (LocalXY.x < 0. ? -1. : 1.) * (.25 + saturate(LocalZ.x / 210.));
+ if (Swell > 0.)
+ {
+     float vapor = (1. - smoothstep(.09, .26, FinishUV.y)) * (1. - smoothstep(.45, .8, Glow));
+diff --git a/Unreal/Tools/vision.py b/Unreal/Tools/vision.py
+index 4af0b7e..d3fdd2e 100644
+--- a/Unreal/Tools/vision.py
++++ b/Unreal/Tools/vision.py
+@@ -199,7 +199,7 @@ storm = g.custom("A body of cloud", (tools / "squall.ush").read_text(), 3, {
+     "Paint": wear, "Relief": (wear, "ReliefNormal"), "Dye": dye, "FinishUV": finish, "Glow": g.mask(light, "r"), "Point": point,
+     "Eye": g.node(ue.MaterialExpressionCameraVectorWS), "LocalXY": xy, "LocalZ": z, "Seconds": g.scalar("BreezeSeconds", 0.),
+     "Power": g.scalar("Power", 1.), "Fray": g.scalar("Fray", 1.), "Scale": g.scalar("Scale", 1.), "Height": g.scalar("Height", -100000.),
+-    "Fade": g.scalar("Fade", 0.), "Bare": g.scalar("Bare", 0.), "Grey": g.scalar("Grey", 0.), "Drawn": g.scalar("Drawn", 1000.), "Cleft": g.scalar("Cleft", 0.), "Gap": g.scalar("Gap", -100.)},
++    "Fade": g.scalar("Fade", 0.), "Bare": g.scalar("Bare", 0.), "Grey": g.scalar("Grey", 0.), "Drawn": g.scalar("Drawn", 1000.), "Cleft": g.scalar("Cleft", 0.), "Gap": g.scalar("Gap", -100.), "Aslant": g.scalar("Aslant", 0.)},
+     (("Base", 3), ("Rough", 1), ("Normal", 3), ("Mask", 1)))
+ g.out(storm, "EMISSIVE_COLOR", "return")
+ g.out(storm, "BASE_COLOR", "Base")

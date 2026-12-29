@@ -1,0 +1,42 @@
+diff --git a/Unreal/Tools/vision.py b/Unreal/Tools/vision.py
+index 29ed2ef..cf21e68 100644
+--- a/Unreal/Tools/vision.py
++++ b/Unreal/Tools/vision.py
+@@ -84,6 +84,7 @@ vision = g.custom("Growing out of light", (tools / "vision.ush").read_text(), 3,
+     "Paint": wear, "Glow": g.mask(light, "r"), "Point": point,
+     "Origin": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Origin"),
+     "Normal": g.node(ue.MaterialExpressionVertexNormalWS), "Eye": g.node(ue.MaterialExpressionCameraVectorWS),
++    "Along": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Along", default_value=ue.LinearColor(0., 0., 1., 0.)),
+     "Height": g.scalar("Height", 0.), "Dream": g.scalar("Dream", 1.),
+     "Seconds": seconds, "Dye": dye, "LocalXY": xy, "LocalZ": z, "Lamps": g.scalar("Lamps", 0.),
+     "Detail": g.scalar("Detail", 1.),
+diff --git a/Unreal/Tools/vision.ush b/Unreal/Tools/vision.ush
+index c52c8ac..a11d877 100644
+--- a/Unreal/Tools/vision.ush
++++ b/Unreal/Tools/vision.ush
+@@ -1,10 +1,11 @@
+ // A place that is only imagined. It climbs out of the ground behind an edge of
+ // gold light and settles into the painted surface. Later it sinks back the way
+-// it came. Height is the world height that it has reached. Dream is how much
+-// of it is still light. Without any dream it is simply a building, and Lamps
+-// says how brightly its lights burn. Detail is one for a building and more for
+-// something small, so that the pattern stays finer than the thing itself.
+-// Parts that move carry a kind, as in stir.ush.
++// it came. Along is the way that it grows, usually up, and Height is how far
++// it has come that way in the world. Dream is how much of it is still light.
++// Without any dream it is simply a building, and Lamps says how brightly its
++// lights burn. Detail is one for a building and more for something small, so
++// that the pattern stays finer than the thing itself. Parts that move carry a
++// kind, as in stir.ush.
+ struct Grain
+ {
+     float hash(float3 p)
+@@ -26,7 +27,7 @@ struct Grain
+ // Measure from the thing itself, so that the pattern keeps still.
+ float3 p = (Point - Origin.xyz) * Detail;
+ float broad = grain.soft(p * .011), fine = grain.soft(p * .05 + 7.);
+-float cut = (Height - Point.z) * Detail + (broad - .5) * 110. + (fine - .5) * 26.;
++float cut = (Height - dot(Point, Along.xyz)) * Detail + (broad - .5) * 110. + (fine - .5) * 26.;
+ float3 gold = Tint.rgb; // Gold, unless a scene gives it another light.
+ // Round grains of light run ahead of the edge and thin out upward.
+ float3 cell = p / 9.;
