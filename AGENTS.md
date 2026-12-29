@@ -39,12 +39,19 @@
 
 ## Prefer Unreal for presentation
 
-Before building or extending a custom presentation system, check what the project's Unreal version already provides. Look at engine code or documentation and how Quest would call it. Prefer a built-in feature when it meets the requirements. If the fit is unclear, compare the smallest representative case against the current path using the same inputs.
+Before building or extending a custom system, check what the project's Unreal version already provides. Trace the current path and check the engine source or documentation. Prefer the built-in feature when it meets the requirements. The [capability audit](https://github.com/stphung/quest-unreal/issues/252) identifies candidates for comparison. It establishes no visual or performance gains.
 
-- Keep gameplay rules in Rust. Quest's presentation code chooses the look, timing and targets. For example, Quest chooses when and where a boot plants. Try Unreal's two-bone solver for the knee. A native solver can work alongside procedural motion.
-- Before authoring a new action by hand, evaluate reusable clips and Unreal playback, blending and retargeting. Check usage rights, weapon contact and hit timing.
-- Keep custom Blender characters viable. For rig or equipment changes, document the required bones, rest pose, weights and attachment points. Verify a re-export and test one shared action on Aspen and Rowan. Keep corrections specific to each rig separate from the action.
-- In the issue or pull request, name the Unreal feature considered and explain the choice. For custom code, show the specific gap and keep the workaround narrow. Review visible results in motion and support performance claims with comparable measurements. Scope any wider migration separately.
+| Area | Reuse first | Preserve and verify |
+| --- | --- | --- |
+| Characters | Try skeletal skinning for a sleeve, a socket for a helmet and AnimationCore's two-bone solver for a knee. Evaluate licensed clips, Unreal playback, blending and IK Retargeting before hand-authoring an action. | Quest sets foot plants, grip targets and hit timing. Use one action for Aspen and Rowan. Document bones, rest pose, scale, weights and attachment points for custom Blender characters. Re-export a changed model and check fit and contacts on both rigs. See [shared motion](https://github.com/stphung/quest-unreal/issues/109). |
+| Interface and input | Reuse Slate fonts and the configured Enhanced Input defaults. Compare Slate wrapping and accessible widgets on one panel before replacing custom layout or controls. | Keep the painted appearance, focus order, spoiler boundaries and one command per action. Test a long unbroken label at the largest text size and check keyboard and controller navigation. Verify spoken output separately. |
+| World and effects | Keep Lumen and async loading. Try instancing only for identical props and Niagara for a single cosmetic effect. | Preserve authored geometry, lighting, deterministic cues and skip behavior. A renderer setting alone cannot prove the result in a scene. |
+| Cameras and audio | Reuse Media Framework and Audio Mixer. Evaluate Sequencer on one in-game camera track when authorized. | Keep Quest's event order, live hero and gear, playback controls and standalone film pipeline. Check cuts, skips and replays. Respect cinematic holds. |
+| Data, builds and checks | Keep Rust rules and saves behind the [bridge](Unreal/Bridge/AGENTS.md). Reuse Unreal import tasks and packaging. Try engine validation where it catches an additional defect. | Keep the reviewed pin, source generators, deterministic rebuilds, portable tests and contract checks. Compare a clean import and a reimport. Never change save ownership to simplify presentation. |
+
+For an unreviewed capability, test the smallest representative case first. Record the native option, evidence, remaining custom work and reason in the issue or PR. Update this guidance when a decision changes. Keep any workaround narrow.
+
+For each [migration](https://github.com/stphung/quest-unreal/issues/254), capture the current game before editing. Compare the same state, action, camera, lighting, preset and timestamps in motion and at gameplay scale. Include close-ups and transitions where relevant. Keep captures private. Restore regressions and get user approval before changing the look or feel intentionally. Verify Mac and Windows parity before retiring the old path. Use a reversible PR, document rollback and claim savings only from comparable measurements.
 
 ## Save and asset safety
 
