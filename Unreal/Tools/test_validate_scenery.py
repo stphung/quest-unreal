@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import runpy
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -388,6 +389,87 @@ class SceneTest(RuleTest):
         self.check_asset(World('/Game/Maps/Bad', actors=[self.light('Lamp', 'STATIC'), self.volume('Fog', 'SCREEN_SPACE')]),
                          'Lamp', 'turns Lumen off in Fog')
         self.ignored(World('/Engine/Maps/Entry', actors=[]))
+
+
+class GateTest(RuleTest):
+    """The import gate starts from the files, so nothing that Unreal skips can pass."""
+
+    def run_gate(self, files, outcomes, root='/Game', twice=None, **scope):
+        unreal, asked = self.unreal, []
+        unreal.ValidateAssetsSettings = lambda: SimpleNamespace(set_editor_property=Mock())
+        unreal.DataValidationUsecase = constants('SCRIPT')
+        registry = SimpleNamespace(search_all_assets=Mock(), scan_paths_synchronous=Mock(), get_assets_by_path=lambda *a, **k: [
+            SimpleNamespace(package_name=name, first=first) for name in outcomes for first in ((True, False) if twice else (False,))])
+        unreal.AssetRegistryHelpers = SimpleNamespace(get_asset_registry=lambda: registry)
+
+        def validate(assets, settings):
+            data, = assets
+            asked.append(data.package_name)
+            outcome = twice if data.first else outcomes[data.package_name]
+            if isinstance(outcome, Exception):
+                raise outcome
+            detail = dict(result=outcome[0], validation_errors=outcome[1], validation_warnings=[])
+            values = dict(assets_details={0: SimpleNamespace(get_editor_property=detail.get)}, validator_statistics={
+                Rule(name): SimpleNamespace(get_editor_property=lambda key, count=count: count)
+                for name, count in outcome[2].items()})
+            return None, SimpleNamespace(get_editor_property=values.get)
+        self.subsystem.validate_assets_with_settings = validate
+        with tempfile.TemporaryDirectory() as content:
+            for name in files:
+                path = Path(content) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            unreal.Paths = SimpleNamespace(project_content_dir=lambda: content, convert_relative_path_to_full=str)
+            self.rules.require(root, **scope)
+        # A forced scan drops authored levels unless it ignores Unreal's filters.
+        registry.scan_paths_synchronous.assert_called_once_with([root], force_rescan=True, ignore_deny_list_scan_filters=True)
+        return asked
+
+    valid = ('VALID', [], {'QuestFigureValidator': 1, 'Declined': 0})
+
+    def test_a_clean_import_passes_once_per_asset(self):
+        self.assertEqual(self.run_gate(['Figures/Aspen.uasset'], {'/Game/Figures/Aspen': self.valid}),
+                         ['/Game/Figures/Aspen'])
+        report = self.unreal.log.call_args.args[0]
+        self.assertIn('validated 1 imported assets', report)
+
+    def test_failures_stop_the_build(self):
+        broken = ('INVALID', ['Aspen lost a bone'], {})
+        for files, outcomes, message in (
+                (['Figures/Aspen.uasset'], {'/Game/Figures/Aspen': broken}, 'Aspen lost a bone'),
+                (['Figures/Aspen.uasset', 'M_New.uasset'], {'/Game/Figures/Aspen': self.valid}, '/Game/M_New returned no result'),
+                (['M_New.uasset'], {'/Game/M_New': ('NOT_VALIDATED', [], {})}, 'returned no result'),
+                (['M_New.uasset'], {'/Game/M_New': RuntimeError('cannot load')}, 'cannot load'),
+                ([], {}, 'Nothing to validate')):
+            with self.subTest(message), self.assertRaisesRegex(RuntimeError, message):
+                self.run_gate(files, outcomes)
+
+    def test_one_unreadable_asset_keeps_the_other_results(self):
+        with self.assertRaisesRegex(RuntimeError, '1 of 2 imported assets'):
+            self.run_gate(['M_A.uasset', 'M_B.uasset'], {'/Game/M_A': RuntimeError('cannot load'), '/Game/M_B': self.valid})
+
+    def test_models_from_another_editor_are_left_to_it(self):
+        """build_art.py moves each finished import into the first editor's project while that one still works."""
+        mine = ['Figures/Aspen.uasset', 'Figures/Aspen_Skeleton.uasset', 'Deep/DeepRoot.uasset', 'M_Haze.uasset']
+        others = ['Figures/Rowan.uasset', 'Figures/Rowan_Skeleton.uasset', 'Deep/DeepCard.uasset', 'Legends/StormLeviathan.uasset']
+        made = {'/Game/' + name[:-7]: self.valid for name in mine}
+        asked = self.run_gate(mine + others, {**made, '/Game/Figures/Rowan': RuntimeError('half moved')},
+                              models=['Aspen', 'DeepRoot'])
+        self.assertEqual(sorted(asked), sorted(made))
+        with self.assertRaisesRegex(RuntimeError, 'M_Haze returned no result'):
+            self.run_gate(mine, {k: v for k, v in made.items() if k != '/Game/M_Haze'}, models=['Aspen', 'DeepRoot'])
+        with self.assertRaisesRegex(RuntimeError, 'No package for DeepRoot'):
+            self.run_gate(mine[:2], made, models=['Aspen', 'DeepRoot'])
+
+    def test_a_package_with_two_assets_needs_both(self):
+        registry = {'/Game/M_A': self.valid}
+        with self.assertRaisesRegex(RuntimeError, 'first is broken'):
+            self.run_gate(['M_A.uasset'], registry, twice=('INVALID', ['first is broken'], {}))
+
+    def test_unregistered_rules_cannot_pass(self):
+        self.rules.registered.clear()
+        with self.assertRaisesRegex(RuntimeError, 'not registered'):
+            self.run_gate(['M_A.uasset'], {'/Game/M_A': self.valid})
 
 
 class ExecutionTest(unittest.TestCase):

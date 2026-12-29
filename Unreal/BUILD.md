@@ -139,7 +139,7 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 
 ### Asset validation
 
-Unreal’s Data Validation checks the generated art. Saving or choosing **Validate Assets** in the editor runs the rules. Import alone does not request validation.
+Unreal’s Data Validation checks the generated art. The build validates each import and installs nothing if one asset fails. Saving or choosing **Validate Assets** in the editor runs the same rules.
 
 [init_unreal.py](Content/Python/init_unreal.py) registers the rules in Quest and in every [import project](Tools/build_art.py). [validate_scenery.py](Tools/validate_scenery.py) holds them:
 
@@ -157,7 +157,7 @@ Unreal’s Data Validation checks the generated art. Saving or choosing **Valida
 
 Scenery uses Unreal’s default material until the game paints it, so that is not an error. The rules cannot see runtime lights, collision, motion quality or whether a grip looks right. Keep [check_rigs.py](Tools/check_rigs.py), the [fabric checks](Tools/check_fabrics.py), [playtests](PLAYTEST.md#what-each-test-proves) and visual review for those.
 
-**Severity.** An error means that the game would lose something. A warning asks for a review. A spare material slot on a monster is a warning. Keep optimization advice out of the rules.
+**Severity.** An error means that the game would lose something, and it stops the build. A warning asks for a review and does not. A spare material slot on a monster is a warning. Keep optimization advice out of the rules.
 
 **Exceptions.** Name the exact asset beside its rule with the reason, as for `DeepCard`. Never skip a folder, a class or a whole rule for one asset. An exception needs the same review as a rule.
 
@@ -165,7 +165,7 @@ Scenery uses Unreal’s default material until the game paints it, so that is no
 
 A successful exit can miss the rules, and Unreal lists validators even for assets they skip. For an isolated test, pass `-LogCmds="LogContentValidation VeryVerbose"` and run `python3 -B Unreal/Tools/check_scenery_validation.py LOG /Game/Deep/Prop.Prop` with every expected object path from that run. Check the actual validation results separately.
 
-Validate rebuilt particle systems in a new editor process, because Unreal 5.9 can crash when it validates them in the process that replaced them.
+Validate rebuilt particle systems in a new editor process, because Unreal 5.9 can crash when it validates them in the process that replaced them. The build always starts from an empty project.
 
 ### Local files
 
