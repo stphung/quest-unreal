@@ -259,8 +259,9 @@ void AMeadowHUD::SampleSpray(const Meadow::Angling::Spray (&Cues)[2])
     {
         const auto &Cue = Cues[I];
         auto *FX = FishingSpray[I].Get();
-        // No catch, waiting for the second hook, or past the last pail ripple.
-        if (!Cue.Glint || Cue.Reel.X < 0 || Cue.Pail.W >= .492)
+        // Start at hook contact. During the .014 s lead-in Niagara draws
+        // zero-size slots so the first visible spray already has its paint.
+        if (!Cue.Glint || Cue.Pail.W >= .492)
         {
             if (FX->IsActive())
                 FX->DeactivateImmediate();
@@ -491,7 +492,9 @@ bool AMeadowHUD::CheckSpray()
         SampleSpray({});
         return !FishingSpray[0]->IsActive() && !FishingSpray[1]->IsActive();
     };
-    if (!Start() || !Start())
+    Pair(0.);
+    if (!FishingSpray[0]->IsActive() || !Check(0, 0, 0, 0, 0, 0, {4., 0., 0.}) ||
+        FishingSpray[1]->IsActive() || !Start() || !Start())
         return false;
     Pair(.27);
     if (!Check(0, 13, 6, 0, 0, 31, {-4.71, -9.42, 4.17}) ||
