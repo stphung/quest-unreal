@@ -161,6 +161,8 @@ python3 -B Unreal/Tools/check_ground.py
 
 To inspect just one library in a new folder without touching a build, run `python3 -B Unreal/Tools/build_figures.py /tmp/QuestMeadowStudy --group Meadow`. Choose a new directory if the path already exists.
 
+The build driver shares executable changes across all recipes. Comments and formatting leave keys unchanged. Keep surface package names and shader filenames in the literal `SURFACES` and `SHADERS` tuples in [build_art.py](Tools/build_art.py) so edits affect only Materials. Computed entries and unfamiliar paths invalidate all groups.
+
 When a new Meadow or Warband recipe has no cached packages, the build compares each new FBX with its verified predecessor. [The comparison](Tools/figure_fbx.py) allows only a new export time and consistent renumbering of objects, including their pose and connection references. A matching figure keeps its installed mesh and skeleton if both checksums match and the importer, tools and settings are unchanged. A different or unfamiliar export goes through Unreal. A forced build imports every model.
 
 ### Adding original assets

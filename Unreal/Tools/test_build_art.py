@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+from io import BytesIO
 import json
 import math
 import os
@@ -472,6 +473,30 @@ class SourceTests(unittest.TestCase):
     def keys():
         return {step.name: step.key for step in art.recipes("Blender", "UE", "C++")}
 
+    def test_driver_changes_only_spare_figures_for_known_data(self):
+        driver = art.TOOLS / "build_art.py"
+        source = driver.read_bytes()
+        baseline = self.keys()
+        original = Path.open
+        for edit, expected in [
+            (source + b"\n# Build notes\n", set()),
+            (source.replace(b'"M_Meadow"', b'"M_Field"'), {"Materials"}),
+            (source.replace(b'"impact.ush"', b'"other.ush"'), {"Materials"}),
+            (source.replace(b'"impact.ush"', b'pick_shader()'), set(baseline)),
+            (source.replace(b'"impact.ush"', b'"other.py"'), set(baseline)),
+            (source.replace(b'"impact.ush"', b'"../other.ush"'), set(baseline)),
+            (source.replace(b'figures.build(', b'figures.export('), set(baseline)),
+            (source + b"\nUNKNOWN = 1\n", set(baseline)),
+        ]:
+            self.assertNotEqual(edit, source)
+
+            def read(path, *args, **kwargs):
+                return BytesIO(edit) if path == driver else original(path, *args, **kwargs)
+
+            with self.subTest(expected=expected), patch.object(Path, "open", read):
+                changed = {name for name, key in self.keys().items() if key != baseline[name]}
+                self.assertEqual(changed, expected)
+
     def test_shared_inputs_are_read_once_per_recipe_scan(self):
         with patch.object(art, "digest", wraps=art.digest) as hashed:
             self.keys()
@@ -499,6 +524,7 @@ class SourceTests(unittest.TestCase):
         original = art.digest
         # Substitute a digest without changing the real working tree.
         for edited, expected in [
+            ("build_figures.py", set(baseline) - {"Armory", "Paint", "Materials"}),
             # The mercenaries are the two heroes in other gear.
             ("rowan.py", {"Meadow", "Import Meadow", "Motion", "Warband", "Import Warband"}),
             ("bestiary.py", {"Bestiary", "Import Bestiary"}),
