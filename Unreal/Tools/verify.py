@@ -31,6 +31,7 @@ import time
 from typing import Callable, Optional
 
 import check_syntax
+import frame_check
 from editor_log import has_presentation_error
 import host
 
@@ -452,8 +453,35 @@ def stop(process):
 SESSION_START = "Starting Quest smoke session"
 
 
+def wait_for_replay(process, setup_limit, log):
+    # Only the bridge tests know how many shots this revision will produce.
+    deadline = time.monotonic() + setup_limit
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return f"replay setup timed out after {setup_limit} s"
+        try:
+            process.wait(min(5, remaining))
+            return None
+        except subprocess.TimeoutExpired:
+            pass
+        output = log.read_text(encoding="utf-8", errors="replace")
+        start = re.search(r"(?m)^Starting Quest replay with ([1-9]\d*) shots$", output)
+        if start:
+            count = int(start[1])
+            # Allow time to write the take, reap Unreal and validate targets.
+            limit = frame_check.frame_timeout(count) + 120
+            try:
+                process.wait(limit)
+                return None
+            except subprocess.TimeoutExpired:
+                return f"replay timed out after {limit} s for {count} shots"
+
+
 def wait_for_result(process, check, log):
     """Return a timeout diagnostic, or None when the child exited."""
+    if check.name == "replay":
+        return wait_for_replay(process, check.timeout, log)
     if not check.preparation_limit:
         try:
             process.wait(check.timeout)
