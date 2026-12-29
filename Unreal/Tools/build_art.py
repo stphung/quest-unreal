@@ -32,10 +32,11 @@ MANIFEST = CACHE / "manifest.json"
 SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke",
             "M_Flame", "M_Deep", "M_DeepWorks", "M_DeepCard", "T_Grain", "T_Fieldwork", "T_Sunbreak", "T_Armory",
             "Impacts/NS_Impact", *(f"Impacts/SM_Chip{i}" for i in range(6)),
-            "Impacts/NS_Embers", "Impacts/SM_Ember0", "Impacts/SM_Ember1")
+            "Impacts/NS_Embers", "Impacts/SM_Ember0", "Impacts/SM_Ember1",
+            "Impacts/NS_Cinder", "Impacts/SM_Cinder0")
 PAINT = {"grain.cpp": "Grain.dds", "paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
 MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py", "deep_surface.py",
-             "impact.ush", "embers.ush", "coating.ush", "breeze.ush", "light.ush", "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
+             "impact.ush", "embers.ush", "cinder.ush", "coating.ush", "breeze.ush", "light.ush", "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
 IMPORTERS = ("import_sculpts.py", "import_scenery.py", "import_generated.py")
 ARMORY = ("Grain.h", "Traveler.cpp", "Gloves.cpp", "Gloves.h", "Hand.h", "Tailor.cpp", "MeadowMesh.h", "Physique.h",
           "Armory.h", "Bestiary.h", "Meadow.cpp")

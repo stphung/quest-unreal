@@ -39,10 +39,14 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, bool Ember)
+enum class Burst { Impact, Embers, Cinder };
+
+UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Burst Kind)
 {
     Meadow::Mesh Shape(false);
-    if (Ember)
+    if (Kind == Burst::Cinder)
+        Shape.Oval(FVector::ZeroVector, FVector::OneVector, Dye, 7);
+    else if (Kind == Burst::Embers)
         Shape.Oval(FVector::ZeroVector, FVector(1, 1, 1.64), Dye, 6);
     else
     {
@@ -131,10 +135,9 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code)
     return Map->LinkedTo.Num() == 1;
 }
 
-void BuildBurst(bool Embers)
+void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
+                const TCHAR *Prefix, TConstArrayView<Meadow::Finish> Colors)
 {
-    const FString Name = Embers ? TEXT("NS_Embers") : TEXT("NS_Impact");
-    const TCHAR *Source = Embers ? TEXT("Tools/embers.ush") : TEXT("Tools/impact.ush");
     FString Code;
     if (!FFileHelper::LoadFileToString(Code, *(FPaths::ProjectDir() / Source)))
         return;
@@ -161,14 +164,10 @@ void BuildBurst(bool Embers)
         E.Emitter->RemoveRenderer(V, E.Version);
     auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
     Renderer->Meshes.Reset();
-    const Meadow::Finish Chips[] = {{0xfff4cc, .74, 0, 7.2}, {0xff9d33, .65, 0, 3.9},  {0xffc13a, .65, 0, 3.9},
-                                     {0xff6c29, .65, 0, 3.9}, {0xe97423, .78, 0, 1.49}, {0xd13420, .78, 0, 1.49}};
-    const Meadow::Finish Cinders[] = {{0xffea72, .93, 0, 3.4}, {0xff9817, .93, 0, 3.4}};
-    const TConstArrayView<Meadow::Finish> Colors = Embers ? MakeArrayView(Cinders) : MakeArrayView(Chips);
     for (int K = 0; K < Colors.Num(); ++K)
     {
-        const FString MeshName = (Embers ? TEXT("SM_Ember") : TEXT("SM_Chip")) + FString::FromInt(K);
-        auto *M = PaintedMesh(MeshName, Colors[K], Paint, Embers);
+        const FString MeshName = Prefix + FString::FromInt(K);
+        auto *M = PaintedMesh(MeshName, Colors[K], Paint, Kind);
         if (!M)
             return;
         Renderer->Meshes.AddDefaulted_GetRef().Mesh = M;
@@ -181,9 +180,14 @@ void BuildBurst(bool Embers)
         return;
     auto *Module =
         G::AddScriptModuleToStack(Spawn, *Graph->FindEquivalentOutputNode(ENiagaraScriptUsage::EmitterUpdateScript));
-    Input(Module, TEXT("Spawn Count"), Ty::GetIntDef()).DefaultValue = Embers ? TEXT("74") : TEXT("22");
+    Input(Module, TEXT("Spawn Count"), Ty::GetIntDef()).DefaultValue = FString::FromInt(Count);
     auto &Params = Sys->GetExposedParameters();
-    if (Embers)
+    if (Kind == Burst::Cinder)
+    {
+        Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.CinderCue")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.CinderSpan")));
+    }
+    else if (Kind == Burst::Embers)
     {
         Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.EmberAge")));
         Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.EmberSeed")));
@@ -206,13 +210,17 @@ void BuildBurst(bool Embers)
 
 void Build()
 {
-    if (IsRunningCommandlet())
-    {
-        BuildBurst(false);
-        BuildBurst(true);
-    }
+    if (!IsRunningCommandlet())
+        return;
+    const Meadow::Finish Chips[] = {{0xfff4cc, .74, 0, 7.2}, {0xff9d33, .65, 0, 3.9},  {0xffc13a, .65, 0, 3.9},
+                                     {0xff6c29, .65, 0, 3.9}, {0xe97423, .78, 0, 1.49}, {0xd13420, .78, 0, 1.49}};
+    const Meadow::Finish Embers[] = {{0xffea72, .93, 0, 3.4}, {0xff9817, .93, 0, 3.4}};
+    const Meadow::Finish Cinder[] = {{0xffe163, .89, 0, 4.21}};
+    BuildBurst(Burst::Impact, TEXT("NS_Impact"), TEXT("Tools/impact.ush"), 22, TEXT("SM_Chip"), Chips);
+    BuildBurst(Burst::Embers, TEXT("NS_Embers"), TEXT("Tools/embers.ush"), 74, TEXT("SM_Ember"), Embers);
+    BuildBurst(Burst::Cinder, TEXT("NS_Cinder"), TEXT("Tools/cinder.ush"), 5, TEXT("SM_Cinder"), Cinder);
 }
-static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted impact and defeat bursts"),
+static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat particles"),
                                   FConsoleCommandDelegate::CreateStatic(&Build));
 } // namespace Impacts
 #endif

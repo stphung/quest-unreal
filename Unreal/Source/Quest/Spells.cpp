@@ -7,14 +7,20 @@
 #include "Components/PoseableMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
-void AMeadowHUD::SpellEffects()
+static constexpr double MinSpellSpan = .002;
+static void SampleCinder(UNiagaraComponent *FX, FVector Mouth, FVector End, FVector4 Cue);
+
+void AMeadowHUD::SpellEffects(bool Present)
 {
     using namespace Meadow;
-    const bool Casting = HurtTime > .13 && HurtTime < .57 && BeastRig->GetBoneIndex(TEXT("Gem")) != INDEX_NONE &&
+    const bool Casting = Present && HurtTime > .13 && HurtTime < .57 && BeastRig->GetBoneIndex(TEXT("Gem")) != INDEX_NONE &&
                          BeastRig->GetBoneIndex(TEXT("Channel")) != INDEX_NONE;
     // Inferno Heart and Last Pyre cast from a swirling body. The back
     // plumes move on their own bones, well away from the casting hand.
-    const bool Plumes = Shape.Cast == Bestiary::Casting::Cinder && BeastRig->GetBoneIndex(TEXT("Smoke3Near")) != INDEX_NONE;
+    const bool Cinder = Present && Shape.Cast == Bestiary::Casting::Cinder;
+    const bool Plumes = Cinder && BeastRig->GetBoneIndex(TEXT("Smoke3Near")) != INDEX_NONE;
+    if ((!Casting || !Cinder) && CinderSparks->IsActive())
+        CinderSparks->DeactivateImmediate();
     if (!Casting && !Plumes)
         return;
     Mesh Ray(false);
@@ -90,7 +96,10 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
                 Ring(Mouth, Across*Charge*34, Up*Charge*31, Clock*18+(S<0?0:UE_DOUBLE_PI),
                      2.37,2.4,S<0?Core:Trace);
     }
-    if (Flyer - Tail > .002)
+    const double Size = FMath::Max(.14, Hot);
+    if (Flame)
+        SampleCinder(CinderSparks, Mouth, End, FVector4(T, Flyer, Tail, Size));
+    if (Flyer - Tail > MinSpellSpan)
     {
         if (Art == Kind::Origin)
         {
@@ -115,7 +124,6 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
             // A rising cinder follows a ballistic arc and sheds sparks.
             auto Arc = [&](double U) {return FMath::Lerp(Mouth,End,U) + Up*(31*sin(UE_DOUBLE_PI*U));};
             const V FlameTip = Arc(Flyer);
-            const double Size = FMath::Max(.14,Hot);
             // The head still follows the exact combat arc. Sweep two
             // tongues back along its chord, never beyond the released tail.
             for (int J = 0; J < 2; ++J)
@@ -124,12 +132,6 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
                 const V AcrossWake = (Depth ^ Wake).GetSafeNormal();
                 Ray.Burn(FlameTip + AcrossWake * (J ? 8. : -4.) * Size, AcrossWake * ((J ? 25. : 37.) * Size),
                          Wake + Up * (J ? -4. : 9.) * Flight, Mesh::Fuel::Torch, J + .94, J ? .72 : .96);
-            }
-            for (int J = 0; J < 5; ++J)
-            {
-                const double U = FMath::Frac(J * .618 + T * 3.);
-                const V At = Arc(FMath::Lerp(Flyer, Tail, U)) + Up * (U * (24. + 18. * cos(J * 4.2)));
-                Ray.Oval(At, V((2.8 - 1.7 * U) * Size), Core, 7);
             }
             Ray.Oval(FlameTip,V(17,22,18)*Size,Glow,14,true);
             Ray.Oval(FlameTip-Depth*(13*Size),V(8,13,12)*Size,Core,12,true);
@@ -227,6 +229,28 @@ static void AdvanceBurst(UNiagaraComponent *FX, bool Rewind)
     // Each module reads its own cue age directly, without integrating.
     FX->AdvanceSimulation(1, 1.f / 120);
     FX->MarkRenderDynamicDataDirty();
+}
+
+static void SampleCinder(UNiagaraComponent *FX, FVector Mouth, FVector End, FVector4 Cue)
+{
+    // Age, flight, tail and size come from the head. A held frame can
+    // still move the casting hand, changing the span to the guard.
+    if (Cue.Y - Cue.Z <= MinSpellSpan)
+    {
+        if (FX->IsActive())
+            FX->DeactivateImmediate();
+        return;
+    }
+    const FVector Span = End - Mouth;
+    bool Valid = false;
+    const FVector4 Previous = FX->GetVariableVec4(TEXT("User.CinderCue"), Valid);
+    if (FX->IsActive() && Valid && FVector4f(Previous) == FVector4f(Cue) && FX->GetComponentLocation() == Mouth &&
+        FVector3f(FX->GetVariableVec3(TEXT("User.CinderSpan"), Valid)) == FVector3f(Span))
+        return;
+    FX->SetWorldLocation(Mouth);
+    FX->SetVariableVec3(TEXT("User.CinderSpan"), Span);
+    FX->SetVariableVec4(TEXT("User.CinderCue"), Cue);
+    AdvanceBurst(FX, FX->IsActive() && Cue.X < Previous.X);
 }
 
 static void SampleImpact(UNiagaraComponent *FX, float Age, float Angle, int Paint, int Seed)
@@ -349,13 +373,46 @@ bool AMeadowHUD::CheckEmbers()
            Start() && Clear(false, .12f) && Clear(false, .24f) && Start() &&
            Check(.59f, {-.903, 44.217, 257.079}, .04827) && Clear(true, Dispersal) && Start() && Clear(true, 0);
 }
+
+static bool CheckCinder(UNiagaraComponent *FX)
+{
+    const FVector Mouth(-3, 198, 161), End(-53, -82, 131);
+    auto Check = [&](FVector From, FVector4 Cue, FVector First, double LastSize)
+    {
+        SampleCinder(FX, From, End, Cue);
+        TArray<FVector> Positions, Scale;
+        TArray<int32> Dye;
+        if (!ReadBurst(FX, Positions, Scale, Dye) || Positions.Num() != 5 || Scale.Num() != 5 || Dye.Num() != 5)
+            return false;
+        for (int I = 0; I < 5; ++I)
+            if (Positions[I].ContainsNaN() || Scale[I].ContainsNaN() || Scale[I].X <= 0 || Dye[I] != 0)
+                return false;
+        // Niagara's vector sine approximates the vertical lift.
+        const FVector Error = (Positions[0] - First).GetAbs();
+        return FX->GetComponentLocation().Equals(From) && Error.X < .001 && Error.Y < .001 && Error.Z < .05 &&
+               Scale.Last().Equals(FVector(LastSize), .001);
+    };
+    auto Clear = [&]()
+    {
+        SampleCinder(FX, Mouth, End, FVector4(.56, 1, 1, .14));
+        return !FX->IsActive();
+    };
+    // Reference samples from the original cast, in focus-local space.
+    const FVector4 Early(.25, .14, 0, .99);
+    auto Start = [&]() { return Check(Mouth, Early, {-1.75, -9.8, 33.852}, 2.39837); };
+    return Start() && Start() && Check(Mouth + FVector(0, 20, 0), Early, {-1.75, -10.5, 33.852}, 2.39837) &&
+           Check(Mouth, FVector4(.38, 1, .18, .82), {-44.26, -247.856, -9.737}, 1.44287) &&
+           Start() && Check(Mouth, FVector4(.54, 1, .984, .14), {-49.504, -277.222, -2.696}, .37010) &&
+           Clear() && Start() && Clear();
+}
 #endif
 
 bool AMeadowHUD::PrepareImpacts()
 {
     auto *System = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Impact.NS_Impact"));
     auto *Defeat = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Embers.NS_Embers"));
-    if (!System || !Defeat)
+    auto *Cinder = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Cinder.NS_Cinder"));
+    if (!System || !Defeat || !Cinder)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing impact particles. Rebuild Quest art."));
         return false;
@@ -363,6 +420,7 @@ bool AMeadowHUD::PrepareImpacts()
 #if WITH_EDITOR
     System->WaitForCompilationComplete();
     Defeat->WaitForCompilationComplete();
+    Cinder->WaitForCompilationComplete();
 #endif
     auto Prepare = [&](UNiagaraSystem *Asset, USceneComponent *Contact, double Extent)
     {
@@ -383,12 +441,18 @@ bool AMeadowHUD::PrepareImpacts()
     };
     Chips = Prepare(System, Sparks, 220);
     CounterChips = Prepare(System, CounterSparks, 220);
+    CinderSparks = Prepare(Cinder, nullptr, 1000);
     Embers = Prepare(Defeat, nullptr, 300);
     Embers->SetVariableInt(TEXT("User.EmberSeed"), 762);
 #if WITH_EDITOR
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckImpacts(Chips, CounterChips))
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara impact smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckCinder(CinderSparks))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara Cinder smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckEmbers())

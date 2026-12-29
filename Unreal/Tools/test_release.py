@@ -129,7 +129,7 @@ class ContentTests(Folder):
             manifest = self.root / f"logs/Manifest_UFSFiles_{machine.platform}.txt"
             complete = manifest.read_text()
             for asset in ["NS_Impact", *(f"SM_Chip{i}" for i in range(6)),
-                          "NS_Embers", "SM_Ember0", "SM_Ember1"]:
+                          "NS_Embers", "SM_Ember0", "SM_Ember1", "NS_Cinder", "SM_Cinder0"]:
                 with self.subTest(machine=machine.name, asset=asset):
                     path = f"Quest/Content/Impacts/{asset}.uasset"
                     manifest.write_text(complete.replace(path, "absent"))
