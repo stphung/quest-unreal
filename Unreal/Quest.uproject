@@ -5,6 +5,7 @@
     "Plugins": [
         { "Name": "AndroidFileServer", "Enabled": false },
         { "Name": "ElectraPlayer", "Enabled": true, "PlatformAllowList": ["Mac", "Win64"] },
+        { "Name": "AnimationWarping", "Enabled": true },
         { "Name": "Niagara", "Enabled": true },
         { "Name": "ProceduralMeshComponent", "Enabled": true },
         { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },

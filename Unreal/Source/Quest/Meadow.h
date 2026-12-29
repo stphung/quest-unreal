@@ -395,7 +395,7 @@ class AMeadowHUD : public AHUD
     double BeastPhase = 0;
     UPROPERTY() TObjectPtr<class USkeletalMesh> OpponentMesh;
     double EnemyMark = 162, EnemyFront = 100, GuardZ = 98;
-    void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action,
+    void Footfalls(double Walk, const FQuat &Hips, const Rowan::Weight &Action,
                    const class UHeroMotion *Playback);
     // The walk itself. See Paces.cpp.
     Gait::Body WalkBuild;

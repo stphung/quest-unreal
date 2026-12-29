@@ -4,6 +4,15 @@
 #include "Animation/AnimInstance.h"
 #include "HeroMotion.generated.h"
 
+struct FHeroStep
+{
+    FTransform Route;
+    float Strides, Weight, Stride;
+    double Sole;
+    FVector Handoff;
+    TOptional<FTransform> RearPivot;
+};
+
 // Quest's combat clock can hold, skip, or cancel a frame. The slot follows that clock.
 // Only the editor bake knows about source rigs or how their poses were captured.
 UCLASS(Transient)
@@ -13,7 +22,8 @@ class UHeroMotion : public UAnimInstance
 
   public:
     void Bind(bool Aspen);
-    void Advance(float Strides, float Weight, float Swing, bool Drive);
+    void Advance(const FHeroStep &Step, double Now, float Swing, bool Drive, double Extension, double Meet);
+    void Apply(class UPoseableMeshComponent *Body, const FVector &Origin) const;
     FVector Point(FName Bone) const;
     FQuat Turn(FName Bone) const;
 
@@ -26,6 +36,8 @@ class UHeroMotion : public UAnimInstance
     UPROPERTY() TObjectPtr<UAnimSequence> Thrust;
     UPROPERTY() TObjectPtr<UAnimMontage> Attack;
     UPROPERTY() TObjectPtr<UAnimSequence> Playing;
+    double LastTime = -1.;
     float Previous = -1;
     TArray<FTransform> Rest;
+    TArray<int32> Fitted;
 };
