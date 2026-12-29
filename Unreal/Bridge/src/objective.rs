@@ -349,36 +349,32 @@ impl Session {
                 format!("{mission} · {} left", format_duration(seconds as f64)),
                 why,
             );
-        } else if order.is_none() {
-            e.next(
-                AUTO,
-                format!("Wait for the {mission} order"),
-                "The Deep refreshes its orders automatically.",
-            );
-        } else if let Some(m) = order.filter(|m| m.marks_cost > team.warband_marks) {
-            let short = m.marks_cost - team.warband_marks;
-            let unit = if short == 1 { "mark" } else { "marks" };
-            e.next(
-                ACTION,
-                format!("Earn {short} more {unit} for the {mission}"),
-                format!(
-                    "The squad needs {} marks. Choose a paying order in the Deep first.",
-                    m.marks_cost
-                ),
-            );
-        } else if team.active_mission_count()
-            >= deep::effective_concurrent_missions(
-                self.deep.persistent.guild_rank,
-                self.deep.persistent.deepest_layer_reached,
-            ) as usize
-        {
-            e.next(
-                AUTO,
-                "Wait for a squad to return",
-                format!("All orders are in use. Next up is the {mission}."),
-            );
-        } else {
-            match crate::deep_view::squad_wait(&self.deep, now) {
+        } else if let Some(order) = order {
+            if order.marks_cost > team.warband_marks {
+                let short = order.marks_cost - team.warband_marks;
+                let unit = if short == 1 { "mark" } else { "marks" };
+                return e.next(
+                    ACTION,
+                    format!("Earn {short} more {unit} for the {mission}"),
+                    format!(
+                        "The squad needs {} marks. Choose a paying order in the Deep first.",
+                        order.marks_cost
+                    ),
+                );
+            }
+            if team.active_mission_count()
+                >= deep::effective_concurrent_missions(
+                    self.deep.persistent.guild_rank,
+                    self.deep.persistent.deepest_layer_reached,
+                ) as usize
+            {
+                return e.next(
+                    AUTO,
+                    "Wait for a squad to return",
+                    format!("All orders are in use. Next up is the {mission}."),
+                );
+            }
+            match crate::deep_view::squad_wait(&self.deep, now, order) {
                 Some(0) => e.next(ACTION, format!("Send a squad · {mission}"), why),
                 Some(seconds) => e.next(
                     AUTO,
@@ -391,6 +387,12 @@ impl Session {
                     format!("No available squad can complete the {mission}. Train on easier orders or recruit stronger mercenaries."),
                 ),
             }
+        } else {
+            e.next(
+                AUTO,
+                format!("Wait for the {mission} order"),
+                "The Deep refreshes its orders automatically.",
+            );
         }
     }
 

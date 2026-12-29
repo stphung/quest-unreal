@@ -886,7 +886,8 @@ fn objective_waits_for_the_actual_order_and_a_viable_squad() {
             .iter()
             .position(|m| m.mission_type == kind && m.layer == layer)
             .unwrap();
-        let order = orders.remove(index);
+        let mut order = orders.remove(index);
+        order.recommended_archetype = None;
         let missing = objective(&run);
         assert_eq!(missing["status"], "Automatic", "{missing}");
         assert!(missing["step"].as_str().unwrap().contains("order"));
@@ -911,8 +912,21 @@ fn objective_waits_for_the_actual_order_and_a_viable_squad() {
                 "{entry}"
             );
         }
+        // A recommended class can turn the same below-threshold squad into a viable one.
+        let class = run.deep.session.roster[&lead].archetype;
+        run.deep.session.roster.get_mut(&lead).unwrap().power = minimum - 5;
+        run.deep
+            .session
+            .available_missions
+            .last_mut()
+            .unwrap()
+            .recommended_archetype = Some(class);
+        assert!(objective(&run)["step"]
+            .as_str()
+            .unwrap()
+            .starts_with("Send"));
         run.deep.session.roster.get_mut(&lead).unwrap().status = MercStatus::Injured {
-            recover_at: Utc::now() + quest::chrono::Duration::hours(2),
+            recover_at: UtcTime::now() + quest::core::clock::SignedDuration::from_hours(2),
         };
         let waiting = objective(&run);
         assert_eq!(waiting["goal"], goal);

@@ -497,10 +497,9 @@ fn parties(d: &DeepState, now: UtcTime, order: Option<&AvailableMission>) -> Vec
 
 /// Earliest projected squad with a chance of full success. A partial result
 /// pays marks but cannot clear a seal or open the Gateway.
-pub(crate) fn squad_wait(d: &DeepState, now: DateTime<Utc>) -> Option<i64> {
-    let (kind, layer) = progression(&d.persistent);
-    let need = deep::mission_power_threshold(layer, kind);
-    parties(d, now).into_iter().find_map(|party| {
+pub(crate) fn squad_wait(d: &DeepState, now: UtcTime, order: &AvailableMission) -> Option<i64> {
+    let need = deep::mission_power_threshold(order.layer, order.mission_type);
+    parties(d, now, Some(order)).into_iter().find_map(|party| {
         // The clock can reach zero before Quest releases a returning squad.
         let ready = party.wait > 0
             || party
