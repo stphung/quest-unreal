@@ -44,7 +44,16 @@ fn section(source: &Source, start: &str, end: &str) -> Source {
 fn loom_helpers(output: &std::path::Path) {
     let scene = read("src/ui/loom_scene.rs", "src/loom_view.rs");
     let graph = read("src/ui/loom_graph.rs", "src/loom_view.rs");
-    let names = section(&scene, "fn resource_name(", "fn source_name(");
+    let names = section(
+        &scene,
+        "fn resource_name(",
+        "pub(crate) fn missing_source_message(",
+    );
+    let stories = section(
+        &read("src/loom/discovery.rs", "src/loom_view.rs"),
+        "const CROSSED_STREAMS:",
+        "fn create_pattern_sequence(",
+    );
     let gauges = section(
         &graph,
         "fn compute_pattern_progress(",
@@ -65,47 +74,37 @@ fn loom_helpers(output: &std::path::Path) {
         "let drain = node.buffer_capacity",
         "upgrade_lines.push(",
     );
-    let pattern = section(
-        &scene,
-        "let overall_progress = if pattern.completed",
-        "// Chapter header line.",
-    );
-    let eternal = section(&scene, "let wr_rate = loom", "let wr_emoji =");
+    let eternal = section(&scene, "let tracker = loom.rate_trackers", "let wr_emoji =");
+    let gauge_label = section(&scene, "let gauge_label = if pr_per_hour", "let gauge =");
     let scroll = section(&scene, "let list_height = avail_h.", "let mut left_lines");
     // petgraph is internal to the presentation crate. Carry its opaque
     // indices out as integers without introducing another dependency.
-    let highlights = section(
-        &graph,
-        "fn compute_build_highlights(",
-        "/// Compute 3 particle",
-    )
-    .replace("HashMap<NodeIndex, Color>", "HashMap<usize, Color>")
-    .replace("Option<&'a NodeIndex>", "Option<usize>")
-    .replace("fn node_ref_to_index<'a>(", "fn node_ref_to_index(")
-    .replace("lg: &'a LoomGraph", "lg: &LoomGraph")
-    .replace(
-        "lg.node_indices.get(&gn)",
-        "lg.node_indices.get(&gn).map(|n| n.index())",
-    )
-    .replace("Some(&ni)", "Some(ni)");
+    let highlights = section(&graph, "fn compute_build_highlights(", "fn dim_color(")
+        .replace("HashMap<NodeIndex, Color>", "HashMap<usize, Color>")
+        .replace("Option<&'a NodeIndex>", "Option<usize>")
+        .replace("fn node_ref_to_index<'a>(", "fn node_ref_to_index(")
+        .replace("lg: &'a LoomGraph", "lg: &LoomGraph")
+        .replace(
+            "lg.node_indices.get(&gn)",
+            "lg.node_indices.get(&gn).map(|n| n.index())",
+        )
+        .replace("Some(&ni)", "Some(ni)");
     let helpers = format!(
         r#"
 {names}
+{stories}
 {gauges}
 {flavor}
 {highlights}
 fn navigation(ui: &LoomUiState) -> &'static str {{ {hints} hints }}
-fn upgrade_preview(loom: &LoomState, node: &loom::LoomNode) -> (f64, bool, String, f64, f64, f64) {{
+fn upgrade_preview(loom: &LoomState, node: &loom::types::LoomNode) -> (f64, bool, String, f64, f64, f64) {{
     {upgrade}
     (drain, can_afford, dur_str, current_rate, next_rate, next_cap)
 }}
-fn pattern_preview(pattern: &loom::WovenPattern) -> (f64, String) {{
-    {pattern}
-    (overall_progress, progress_text)
-}}
-fn eternal_preview(loom: &LoomState) -> (f64, u32, f64, f64, i64) {{
+fn eternal_preview(loom: &LoomState) -> (f64, u64, f64, f64, String) {{
     {eternal}
-    (wr_rate, pr_per_hour, multiplier, gauge_ratio, secs_remaining)
+    {gauge_label}
+    (wr_rate, pr_per_hour, multiplier, gauge_ratio, gauge_label)
 }}
 fn recipe_window(build: &BuildState, cursor_row: usize, avail_h: usize) -> std::ops::Range<usize> {{
     {scroll}
@@ -115,7 +114,7 @@ fn recipe_window(build: &BuildState, cursor_row: usize, avail_h: usize) -> std::
     );
     let helpers = helpers
         .replace("crate::", "quest::")
-        .replace("super::clock::now_utc()", "quest::chrono::Utc::now()");
+        .replace("super::clock::", "quest::core::clock::");
     fs::write(output.join("loom_ui.rs"), helpers).unwrap();
 }
 
@@ -151,16 +150,11 @@ fn decision_helpers(output: &std::path::Path) {
         "let fracture_cap = game_state.cached_fracture_zone_cap;",
         "let ratio = if max_zone > 0",
     );
-    let gate = section(
-        &stats,
-        "fn zone_gate_hint(",
-        "/// Returns the icon of the highest unlocked zone completion achievement",
-    );
     let journey = format!(
-        "{roman}\n{gate}\nfn zone_counts(game_state: &GameState) -> (u32, u32, u32) {{
+        "{roman}\nfn zone_counts(game_state: &GameState) -> (u32, u32) {{
             let prog = &game_state.zone_progression;
             {counts}
-            (max_zone, completed_zones, highest_accessible)
+            (max_zone, completed_zones)
         }}"
     )
     .replace("crate::ui::stats_prestige::to_roman", "to_roman")
@@ -181,9 +175,9 @@ fn deep_helpers(output: &std::path::Path) {
     let inputs = read("input/deep_input");
     let mut code = String::new();
     for (source, names) in [
-        (&missions, "quality_display_name quality_display_color risk_label risk_color mission_type_label mission_type_code mission_callsign mission_urgency_badge mission_type_hint"),
-        (&roster, "archetype_role_desc injury_status_display format_countdown"),
-        (&layers, "layer_tier_color layer_atmosphere_text short_infra_desc active_infra_effect"),
+        (&missions, "quality_display_name quality_display_color risk_label risk_color mission_type_label mission_type_code mission_callsign mission_urgency_badge power_band_color"),
+        (&roster, "archetype_role stat_total injury_status_display format_countdown"),
+        (&layers, "layer_tier_color layer_atmosphere_text"),
         (&events, "urgency_status"),
         (&shared, "format_hours"),
         (&inputs, "hub_active_display_order"),
@@ -193,10 +187,6 @@ fn deep_helpers(output: &std::path::Path) {
             code.push_str("\n}\n");
         }
     }
-    let summary = scope(&missions, "fn render_squad_summary_panel(", "\n}");
-    let power = section(&summary, "let squad_power:", "let mut row =");
-    let forecast = section(&summary, "let ratio = if min", "let power_str =");
-    let reward = section(&summary, "let base = base_marks_earned(", "put_text(");
     let threat = section(&layers, "let threat_label = match tier", "let threat_w");
     let threat = threat
         .trim_start_matches("let threat_label = ")
@@ -210,8 +200,6 @@ fn deep_helpers(output: &std::path::Path) {
         "let flat_delta = target.flat_bonus()",
         "let stats_str =",
     );
-    let best = section(&roster, "let best_same_arch =", "if let Some(best)");
-    let comparison = section(&roster, "let recruit_total =", "put_text(");
     // The terminal tooltip says 30 minutes. The real event resolver uses
     // AUTO_RESOLVE_TIMEOUT_HOURS, so source the countdown period there.
     let remaining = section(&events, "let seconds_since_fired =", "let pulse_on");
@@ -221,16 +209,6 @@ fn deep_helpers(output: &std::path::Path) {
         .trim_end_matches(';');
     code.push_str(&format!(
         r#"
-fn squad_preview(deep:&DeepState,ui:&DeepUiState,mission:&AvailableMission) -> (u32,bool,&'static str,Color) {{
-    {power}
-    {forecast}
-    let _ = (ratio_pct,bar_color);
-    (squad_power,can_afford,forecast_label,forecast_color)
-}}
-fn reward_preview(mission:&AvailableMission) -> (u32,u32) {{
-    {reward}
-    (min_marks,max_marks)
-}}
 fn promotion_preview(merc:&Mercenary,target:MercQuality)->[u32;3] {{
     {promotion}
     [dp,dr,de]
@@ -238,17 +216,11 @@ fn promotion_preview(merc:&Mercenary,target:MercQuality)->[u32;3] {{
 fn threat_name(tier:LayerTier) -> &'static str {{
     {threat}
 }}
-fn refresh_in(pool:&RecruitPool, now:DateTime<Utc>) -> i64 {{
+fn refresh_in(pool:&RecruitPool, now:UtcTime) -> i64 {{
     {refresh}
 }}
-fn comparison<'a>(deep:&'a DeepState,candidate:&Mercenary) -> Option<(&'a Mercenary,&'static str,Color)> {{
-    {best}
-    let best=best_same_arch?;
-    {comparison}
-    Some((best,verdict.0,verdict.1))
-}}
 const AUTO_RESOLVE_SECS:u64=(deep::AUTO_RESOLVE_TIMEOUT_HOURS as u64)*3600;
-fn countdown(event:&CheckInEvent, now:DateTime<Utc>) -> (u64,f64,&'static str,Color) {{
+fn countdown(event:&CheckInEvent, now:UtcTime) -> (u64,f64,&'static str,Color) {{
     {remaining}
     (remaining,ratio,urgency_label,base_urgency_color)
 }}
@@ -313,14 +285,9 @@ fn exchange_helpers(output: &std::path::Path) {
         "fn sigil_grade_color(",
         "/// Today's sigil rotation",
     );
-    let rotation = section(
-        &scene,
-        "let tomorrow = (now.date_naive()",
-        "let hours = remaining.",
-    );
     let bonus = section(
         &scene,
-        "let base_ticks = (summary.ticks_total",
+        "let base_ticks = summary.ticks_total",
         "let detail_row =",
     );
     let hash = section(&fx, "pub fn hash2d(", "pub fn lerp_channel(");
@@ -372,10 +339,6 @@ fn services(state:&GameState)->[(&'static str,String,bool);EXCHANGE_MENU_ITEMS] 
 }}
 fn description(state:&GameState,exchange_ui:&ExchangeUiState)->String {{
     {description}
-}}
-fn rotation_seconds(now:chrono::DateTime<chrono::Utc>)->i64 {{
-    {rotation}
-    remaining.num_seconds()
 }}
 fn overcharge_detail(summary:&ChronoSurgeSummary)->String {{
     {bonus}
@@ -519,6 +482,15 @@ fn main() {
     haven_forge_helpers(&output);
     // The art test enumerates the actual name tables, including the
     // dungeon suffixes private to the original random name generator.
+    let combat = read("src/ui/combat_scene.rs", "src/combat_view.rs");
+    let damage = section(
+        &combat,
+        "fn player_attack_interval(",
+        "/// Draws the combat status information",
+    )
+    .replace("crate::", "quest::");
+    fs::write(output.join("combat_ui.rs"), damage).unwrap();
+
     let roster = read("src/combat/enemy_generation.rs", "src/gallery.rs");
     let lists = section(
         &roster,
@@ -533,12 +505,7 @@ fn main() {
     let cooldown = section(&handler, "const GAME_OVER_COOLDOWN:", ";");
     fs::write(output.join("result_time.rs"), format!("{cooldown};")).unwrap();
     let terminal = read("src/main.rs", "src/controls.rs");
-    // Keep the wall-clock gap test in sync with the terminal's suspension
-    // detector. Its tick timers and save destinations belong to the host.
-    let suspended = section(&terminal, "if elapsed_since_save > ", "&& !matches!(");
-    let suspended = suspended.strip_prefix("if ").unwrap();
-    fs::write(output.join("suspended.rs"), suspended).unwrap();
-    let select = read("src/main_helpers/update.rs", "src/profiles.rs");
+    let select = read("src/main_helpers/splash_text.rs", "src/profiles.rs");
     let slots = section(&select, "let has_create_slot = ", ";");
     fs::write(
         output.join("slots.rs"),
@@ -546,22 +513,7 @@ fn main() {
     )
     .unwrap();
     let loader = read("src/main_helpers/update.rs", "src/controls.rs");
-    let surge_tally = section(
-        &terminal,
-        "fn tally_chrono_surge_events(",
-        "/// Extract a meaningful save event",
-    );
-    let skip = section(
-        &terminal,
-        "// Run all remaining ticks headlessly",
-        "if !debug_mode {",
-    );
-    let load = section(
-        &loader,
-        "fn load_character_for_game(",
-        "/// Refresh the Time Vault browser",
-    );
-    let milestone = section(&terminal, "fn extract_save_event(", "fn main() ->");
+    let load = section(&loader, "fn load_character_for_game(", "#[cfg(test)]");
     let after = section(
         &terminal,
         "// Resolve Deep missions that completed while offline",
@@ -578,10 +530,7 @@ fn main() {
         "// Auto-save every 30 seconds",
     );
     for (file, code) in [
-        ("tally", &*surge_tally),
-        ("skip", &skip),
-        ("milestone", &milestone),
-        ("load", &load),
+        ("load", &*load),
         ("resume", &after),
         // Both blocks end with the brace that closes the surrounding check.
         ("queue", queue.strip_suffix('}').unwrap()),
@@ -596,14 +545,16 @@ fn main() {
                 .split_once("// Persist changes and commit")
                 .expect(moved);
             let (_, end) = save
-                .split_once("pending_commit = Some(event);")
+                .split_once("name_next_commit(&mut pending_commit, event);")
                 .expect(moved);
-            let tail = end.trim_start().strip_prefix('}').unwrap();
+            // The history callback is nested inside the successful save.
+            let tail = end.trim_start().strip_prefix('}').expect(moved);
+            let tail = tail.trim_start().strip_prefix('}').expect(moved);
             format!("{body}needs_save = settled.is_some();{tail}")
         } else {
             adapted
         };
-        let adapted = if matches!(file, "load" | "milestone" | "forge" | "tally") {
+        let adapted = if matches!(file, "load" | "forge") {
             adapted
         } else {
             format!("{{\n{adapted}\n}}")

@@ -1,6 +1,6 @@
 //! Test-library-only keyboard recommendations for Unreal's isolated victory probe.
 //!
-//! A solver runs on a separate thread, with no Session, RNG or input callback.
+//! A solver runs on a separate thread, with no Session, game RNG or input callback.
 //! It receives a sanitized copy of the board when a real press has been handled
 //! or when a requested wall-time wait expires. Only the viewport can act.
 use quest::{challenges::ActiveMinigame as Game, input::GameOverlay};
@@ -378,7 +378,9 @@ impl Driver {
                 return;
             }
         };
-        if self.notice || self.error.is_some() {
+        // A thinking Go game now owns a shared slot for an unpublished move.
+        // Keep it on the Quest thread and resume the solver on the played board.
+        if self.notice || self.error.is_some() || matches!(game, Game::Go(g) if g.ai_thinking) {
             return;
         }
         if self.worker.is_none() {
@@ -420,6 +422,9 @@ impl Driver {
         }
         let key = if self.notice {
             "Enter"
+        } else if self.acknowledged {
+            // The previous press is waiting for Go's reply snapshot.
+            return None;
         } else {
             let worker = self.worker.as_mut()?;
             // The worker can select its next key while the ordinary render
@@ -507,7 +512,7 @@ mod tests {
         };
         use quest::chess_engine::Evaluate;
         let mut chess = ChessGame::new(ChessDifficulty::Novice);
-        let first = chess.board.get_legal_moves()[0];
+        let first = quest::challenges::chess::rules::legal_moves(&chess.board)[0];
         chess.ai_thinking = true;
         chess.ai_pending_move = Some(first);
         chess.ai_pending_board = Some(chess.board.apply_eval_move(first));
@@ -579,6 +584,40 @@ mod tests {
             );
             thread::sleep(Duration::from_millis(2));
         }
+    }
+
+    #[test]
+    fn go_holds_the_solver_after_a_press_until_white_has_played() {
+        use quest::challenges::{go::logic, GoDifficulty, GoGame, GoMove};
+        let mut driver = Driver::new(Player {
+            play: |p| {
+                p.key("Enter");
+                let Game::Go(game) = p.game() else {
+                    unreachable!()
+                };
+                assert_eq!(game.last_move, Some(GoMove::Pass));
+                p.key("P");
+            },
+            ..territory::territory_control()
+        });
+        let mut game = Game::Go(GoGame::new(GoDifficulty::Novice));
+        let panel = json!({"board":{"kind":"Go","difficulty":"Novice"}});
+        assert_eq!(wait(&mut driver, &game, &panel)["key"], "Enter");
+        driver.pressed("Enter");
+        let Game::Go(g) = &mut game else {
+            unreachable!()
+        };
+        assert!(logic::process_human_move(g));
+        driver.observe(Some(&game), &GameOverlay::None, &panel);
+        assert!(driver.acknowledged);
+        assert!(driver.recommend().is_none());
+
+        let Game::Go(g) = &mut game else {
+            unreachable!()
+        };
+        assert!(logic::make_move(g, GoMove::Pass));
+        g.ai_thinking = false;
+        assert_eq!(wait(&mut driver, &game, &panel)["key"], "P");
     }
 
     #[test]

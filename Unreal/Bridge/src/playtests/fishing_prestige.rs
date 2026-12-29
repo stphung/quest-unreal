@@ -1,7 +1,7 @@
 //! A real prestige cancels the current reel, but keeps fish already caught.
 use super::*;
 use quest::{
-    character::{can_prestige, get_next_prestige_tier},
+    character::prestige::{can_prestige, get_next_prestige_tier},
     fishing::FishingPhase,
 };
 
@@ -23,7 +23,7 @@ fn pier(seed: u64, moment: Moment) -> Option<Shots> {
     // Set up only the pre-combat character, at the real level gate. The
     // first battle, pond discovery, any bites and reset all run in Quest.
     let target = get_next_prestige_tier(s.state.prestige_rank);
-    s.state.character_level = target.required_level;
+    s.state.character_level = u32::try_from(target.required_level).unwrap();
     fixtures::sync_hp(&mut s.state);
     assert!(can_prestige(&s.state));
     assert_eq!(s.haven.vault_tier(), 0);
@@ -45,7 +45,7 @@ fn pier(seed: u64, moment: Moment) -> Option<Shots> {
             Moment::SecondReel => pair.map(|at| at + 1),
         };
         if open_at == Some(tick) {
-            assert!(s.state.is_fishing() && can_prestige(&s.state));
+            assert!(s.state.active_fishing.is_some() && can_prestige(&s.state));
             saved = json!(s.state.fishing);
             press(&mut s, "Text:p");
             assert!(matches!(s.ui.overlay, GameOverlay::PrestigeConfirm));
@@ -77,12 +77,15 @@ fn pier(seed: u64, moment: Moment) -> Option<Shots> {
                 assert_eq!(spot.fish_caught.len(), expected);
                 assert_eq!(saved, json!(s.state.fishing));
                 press(&mut s, "Text:y");
-                assert!(!s.has_game_panel() && !s.state.is_fishing());
+                assert!(!s.has_game_panel() && s.state.active_fishing.is_none());
                 assert_eq!(s.state.prestige_rank, target.rank);
                 assert_eq!(s.state.total_prestige_count, count + 1);
                 assert_eq!((s.state.character_level, s.state.character_xp), (1, 0));
                 assert_eq!(
-                    (s.state.current_zone_id(), s.state.current_subzone_id()),
+                    (
+                        s.state.zone_progression.current_zone_id,
+                        s.state.zone_progression.current_subzone_id
+                    ),
                     (1, 1)
                 );
                 assert_eq!(s.state.equipment.iter_equipped().count(), 0);
@@ -92,7 +95,8 @@ fn pier(seed: u64, moment: Moment) -> Option<Shots> {
         }
         assert!(!s.ui.blocking());
         let events = seeded_tick(&mut s, &mut rng);
-        if s.state.is_in_dungeon() || (reset.is_some() && s.state.is_fishing()) {
+        if s.state.active_dungeon.is_some() || (reset.is_some() && s.state.active_fishing.is_some())
+        {
             return None;
         }
         if events
@@ -119,7 +123,7 @@ fn pier(seed: u64, moment: Moment) -> Option<Shots> {
             assert!(hud["panel"].is_null());
         }
         let catches = hud["catches"].as_array().unwrap();
-        if s.state.is_fishing() {
+        if s.state.active_fishing.is_some() {
             assert_eq!(hud["fish"]["swift"], true);
         }
         if moment == Moment::Setup {

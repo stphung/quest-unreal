@@ -50,7 +50,7 @@ variants! {
     }
     GRADE: MercQuality { Common Uncommon Rare Elite }
     MERC: MercArchetype { Vanguard Scout Arcanist Medic Saboteur }
-    MORRIS: MorrisPhase { Placing Moving Flying }
+    MORRIS: MorrisPhase { Placing Moving }
     ROOM: RoomType { Entrance Combat Treasure Elite Boss }
     ROOM_STATE: RoomState { Hidden Revealed Current Cleared }
     TRIAL: ChallengeType {

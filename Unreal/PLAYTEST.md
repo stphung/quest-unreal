@@ -241,7 +241,7 @@ QUEST_CAPTURE_FIXTURES=1 cargo test --locked --manifest-path Unreal/Bridge/Cargo
 python3 Unreal/Tools/frame_check.py Roster --take AccountChoice --smooth --capture
 ```
 
-To check input during a slow draw, run `python3 Unreal/Tools/live_check.py Go --opponent-fps 8 --checkpoint "$checkpoint"`. Quest ignores keys during its thinking delay. When the opponent starts calculating, Left and Escape should stay queued until the reply appears, then move the cursor once and open the forfeit prompt. Holding Escape should leave that prompt open.
+To check input during a slow draw, run `python3 Unreal/Tools/live_check.py Go --opponent-fps 8 --checkpoint "$checkpoint"`. Quest keeps ticking while the opponent searches. Right and Escape during that turn should have no effect. After the reply, Left and Escape should move the cursor once and open the forfeit prompt. Holding Escape should leave that prompt open.
 
 To play through the invitation list in Unreal, use a final Ascent checkpoint with the Library, Stormglass and enough currency for eleven draws.
 

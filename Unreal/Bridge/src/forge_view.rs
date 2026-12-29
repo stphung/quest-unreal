@@ -24,8 +24,8 @@ fn bonus(level: u8) -> f64 {
 struct Offer {
     level: u8,
     target: Option<u8>,
-    standard: Option<u32>,
-    tithe: Option<u32>,
+    standard: Option<u64>,
+    tithe: Option<u64>,
     rate: Option<f64>,
 }
 
@@ -40,7 +40,7 @@ impl Offer {
             rate: target.map(success_rate),
         }
     }
-    fn slot(&self, i: usize, cursor: usize, prestige: u32) -> Value {
+    fn slot(&self, i: usize, cursor: usize, prestige: u64) -> Value {
         let penalty = self.target.map(fail_penalty);
         let slot = GEAR_SLOTS[i];
         json!({
@@ -58,7 +58,7 @@ impl Offer {
 pub(super) fn view(
     ui: &SoulforgeUiState,
     enhancement: &EnhancementProgress,
-    prestige: u32,
+    prestige: u64,
     overlay: &GameOverlay,
 ) -> Option<Value> {
     if !ui.open || !matches!(overlay, GameOverlay::None) {
@@ -113,8 +113,7 @@ pub(super) fn view(
             )
         }
         SoulforgePhase::Confirming => {
-            let actions = if active.tithe.is_some() {
-                // Both choices are shown; Quest rejects switching to an unaffordable Tithe.
+            let actions = if active.tithe.is_some_and(|price| prestige >= price) {
                 hints(&[
                     ("Enter", "Confirm"),
                     ("Left/Right", "Mode"),
@@ -155,13 +154,16 @@ pub(super) fn view(
                 "index":settled.slot_index,"name":name,"success":settled.success,
                 "oldLevel":old,"newLevel":new,"cost":settled.cost,"bonus":bonus(new)
             }));
-            let (title, subtitle) = if settled.success {
+            let (title, mut subtitle) = if settled.success {
                 ("SUCCESS!", format!("{name} is now +{new}!"))
             } else if old == new {
-                ("FAILED!", format!("Enhancement failed! +{old} (no change)"))
+                ("FAILED!", format!("{name} stays at +{old}"))
             } else {
-                ("FAILED!", format!("Enhancement failed! +{old} → +{new}"))
+                ("FAILED!", format!("{name} +{old} → +{new}"))
             };
+            if !settled.success && ui.stormglass_awarded > 0 {
+                subtitle.push_str(&format!("   ·   +{} Stormglass", ui.stormglass_awarded));
+            }
             (
                 title.to_string(),
                 subtitle,
@@ -241,6 +243,7 @@ mod tests {
         progress.set_level(0, start);
         let mut frame = |success: bool, phase| {
             ui.phase = phase;
+            ui.stormglass_awarded = if success { 0 } else { 75 };
             ui.last_result = Some(EnhancementResult {
                 slot_index: 0,
                 success,
@@ -260,6 +263,10 @@ mod tests {
         );
         let failure = frame(false, SoulforgePhase::ResultFailure);
         assert_eq!(failure["result"]["success"], false);
+        assert!(failure["subtitle"]
+            .as_str()
+            .unwrap()
+            .contains("+75 Stormglass"));
         assert_ne!(failure["animation"]["shake"], 0);
         assert_eq!(failure["animation"]["total"], FAILURE_TICKS);
         let success = frame(true, SoulforgePhase::ResultSuccess);

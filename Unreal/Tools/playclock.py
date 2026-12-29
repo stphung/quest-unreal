@@ -12,7 +12,7 @@ import re
 import shutil
 
 ROOT = Path(__file__).resolve().parents[2]
-READ = re.compile(r"(?<![:\w])(?:(?:quest::)?chrono::)?Utc::now\(\)")
+READ = "Self(Timestamp::now())"
 
 # ascent.py: the test driver sets every moment. Time never passes by itself.
 MANUAL = """
@@ -20,8 +20,8 @@ pub mod playclock {
     use std::{sync::atomic::{AtomicU64, Ordering}, time::{Duration, Instant}};
     static MS: AtomicU64 = AtomicU64::new(0);
     pub fn clock(ms: u64) { MS.store(ms, Ordering::Relaxed); }
-    pub fn utc() -> chrono::DateTime<chrono::Utc> {
-        chrono::DateTime::from_timestamp_millis(MS.load(Ordering::Relaxed) as i64).unwrap()
+    pub fn utc() -> crate::core::clock::UtcTime {
+        crate::core::clock::UtcTime::from_millis(MS.load(Ordering::Relaxed) as i64).unwrap()
     }
     pub fn instant() -> Instant {
         static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -32,16 +32,19 @@ pub mod playclock {
 
 
 def driven(path, code):
-    """What ascent.py redirects besides Utc::now()."""
+    """What ascent.py redirects besides the shared wall clock."""
     if path.name == "minigame_input.rs":
-        code = code.replace("std::time::Instant::now()", "crate::playclock::instant()")
+        code = code.replace("crate::ui::clock::now_instant()", "crate::playclock::instant()")
     if path.name == "ascent.rs":
         code = re.sub(r"fn clock\(_ms: u64\) \{[^}]*\}", "use quest::playclock::clock;", code)
     return code
 
 
-def redirect(code, module):
-    return READ.sub(module + "::playclock::utc()", code)
+def redirect(code):
+    """Quest routes every date and timestamp through UtcTime::now()."""
+    if code.count(READ) != 1:
+        raise SystemExit("Quest's clock changed. Review the private playtest clock in Tools/playclock.py.")
+    return code.replace(READ, "crate::playclock::utc()")
 
 
 def write(dest, code):
@@ -77,11 +80,9 @@ def mirror(work, clock, also, root=ROOT, extra=None):
             if rel == "QuestCore/build.rs":
                 # No Git repository is created in the disposable tree.
                 code = code.replace("rerun-if-changed=.git/HEAD", "rerun-if-changed=lib.rs")
-            # build.rs also emits Rust that is compiled as part of the
-            # bridge. The redirected clock lives in the Quest dependency,
-            # including for Loom's generated time labels.
-            bridge = rel in ("Unreal/Bridge/src", "Unreal/Bridge/build.rs")
-            code = also(path, redirect(code, "quest" if bridge else "crate"))
+            if path.as_posix() == "QuestCore/src/core/clock.rs":
+                code = redirect(code)
+            code = also(path, code)
             if src == root / "Unreal/Bridge/Presentation/lib.rs":
                 code += clock
             write(dest, code)

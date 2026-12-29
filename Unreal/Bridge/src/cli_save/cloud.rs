@@ -20,7 +20,10 @@ use crate::{
     accounts::{valid_id, CHOICE},
     figures::{Figures, FILE as FIGURES, LIMIT},
 };
-use quest::{chrono::Local, core::constants::SAVE_FILE_VERSION, loom::types::LOOM_SAVE_VERSION};
+use quest::{
+    core::{clock::UtcTime, constants::SAVE_FILE_VERSION},
+    loom::types::LOOM_SAVE_VERSION,
+};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -129,8 +132,9 @@ fn decode(bytes: &[u8]) -> Result<Option<(Files, String)>, String> {
 fn covers(before: &Value, after: &Value) -> bool {
     match (before, after) {
         (Value::Object(old), Value::Object(new)) => old.iter().all(|(key, value)| {
-            // Older heroes have the first name, which Quest still reads.
-            let renamed = key == "attack_timer" && new.contains_key("player_attack_timer");
+            // Quest migrates these legacy fields when reading a save.
+            let renamed = (key == "attack_timer" && new.contains_key("player_attack_timer"))
+                || (key == "missions_remaining" && new.contains_key("recover_at"));
             value.is_null() || renamed || new.get(key).is_some_and(|now| covers(value, now))
         }),
         (Value::Array(old), Value::Array(new)) if old.len() == new.len() => {
@@ -159,7 +163,20 @@ fn understood(path: &str, text: &str) -> bool {
         Some("achievements.json") => again!(quest::Achievements),
         Some("haven.json") => again!(quest::Haven),
         Some("enhancement.json") => again!(quest::EnhancementProgress),
-        Some("deep.json") => again!(quest::deep::DeepState),
+        Some("deep.json") => {
+            if !super::validation::safe_dates(&before) {
+                return false;
+            }
+            // Old rosters came from a HashMap. Quest now writes them in ID
+            // order. Compare each mercenary's status with their own.
+            if let Some(roster) = before
+                .pointer_mut("/prestige/roster")
+                .and_then(Value::as_array_mut)
+            {
+                roster.sort_by_key(|merc| merc["id"].as_u64());
+            }
+            again!(quest::deep::DeepState)
+        }
         Some("loom.json") => match before["persistent"]["version"].as_u64() {
             Some(version) if version >= u64::from(LOOM_SAVE_VERSION) => {
                 version == u64::from(LOOM_SAVE_VERSION) && again!(quest::loom::LoomState)
@@ -354,7 +371,7 @@ pub(super) fn backup_names(folder: &Folder) -> Vec<String> {
 }
 
 fn new_backup(folder: &Folder) -> String {
-    let now = Local::now().format("%Y-%m-%d %H.%M.%S").to_string();
+    let now = UtcTime::now().format_local("%Y-%m-%d %H.%M.%S");
     let taken = backup_names(folder);
     (1..)
         .map(|n| match n {
@@ -477,7 +494,7 @@ impl Cloud {
     // One a day, as it was before today's first game. A failure here must not
     // stop anyone from playing.
     fn keep_daily(&self, backups: &Folder) {
-        let today = Local::now().format("%Y-%m-%d ").to_string();
+        let today = UtcTime::now().format_local("%Y-%m-%d ");
         if backup_names(backups)
             .iter()
             .any(|name| name.starts_with(&today))

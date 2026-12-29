@@ -7,7 +7,7 @@
 use super::Session;
 use quest::{
     character::manager::CharacterManager,
-    chrono::{Duration, Utc},
+    core::clock::{SignedDuration, UtcTime},
     core::paths::get_quest_dir,
     deep::MercStatus,
     input::GameOverlay,
@@ -42,7 +42,7 @@ struct Skip {
 /// What a tester wants to know after a skip.
 struct Standing {
     level: u32,
-    prestige: u32,
+    prestige: u64,
     zone: u32,
     bosses: usize,
     kills: u64,
@@ -224,7 +224,7 @@ impl Session {
 
     /// Move everything that Quest times by the wall clock into the past.
     pub(super) fn rewind(&mut self, ms: i64) {
-        let by = Duration::milliseconds(ms);
+        let by = SignedDuration::from_millis(ms);
         let company = &mut self.deep.session;
         for mission in company
             .active_missions
@@ -246,8 +246,14 @@ impl Session {
         if let Some(at) = &mut company.pool_refreshed_at {
             *at -= by;
         }
-        if let Some(at) = &mut self.loom.last_tick_at {
-            *at -= by;
+        // A skip can start immediately after a jump, before the first tick.
+        // Let Quest start a discovered Loom's clock before moving it back.
+        if ms > 0 && self.loom.persistent.discovered && self.loom.persistent.advanced_to_ms == 0 {
+            quest::loom::advance_to(&mut self.loom, UtcTime::now().as_millis());
+        }
+        let loom = &mut self.loom.persistent;
+        if loom.advanced_to_ms != 0 {
+            loom.advanced_to_ms -= ms;
         }
         let clock = &mut self.debug.clock;
         clock.owed_ms += ms;
@@ -258,7 +264,7 @@ impl Session {
             for at in kept.power_core_last_granted.values_mut() {
                 *at -= seconds;
             }
-            let at = &mut self.loom.persistent.wr_pr_last_granted_at;
+            let at = &mut loom.wr_pr_last_granted_at;
             if *at > 0 {
                 *at -= seconds;
             }
@@ -269,7 +275,7 @@ impl Session {
         Standing {
             level: self.state.character_level,
             prestige: self.state.prestige_rank,
-            zone: self.state.current_zone_id(),
+            zone: self.state.zone_progression.current_zone_id,
             bosses: self.state.zone_progression.defeated_bosses.len(),
             kills: self.state.session_kills,
             popups: 0,
@@ -301,9 +307,9 @@ impl Session {
         let (old, new) = (skip.before, self.standing());
         let mut facts = vec![several(new.kills.saturating_sub(old.kills), "kill")];
         for (name, before, after) in [
-            ("level", old.level, new.level),
+            ("level", u64::from(old.level), u64::from(new.level)),
             ("prestige", old.prestige, new.prestige),
-            ("zone", old.zone, new.zone),
+            ("zone", u64::from(old.zone), u64::from(new.zone)),
         ] {
             if before != after {
                 facts.push(format!("{name} {before} to {after}"));
@@ -335,7 +341,7 @@ impl Session {
         let name = quest::character::manager::sanitize_name(&self.state.character_name);
         let file = format!("{name}.json");
         // Quest stamps every save with the time now. Date this one back.
-        let left = Utc::now().timestamp() - seconds;
+        let left = UtcTime::now().as_secs() - seconds;
         let date_back = |manager: &CharacterManager| {
             let path = get_quest_dir().map(|dir| dir.join(&file));
             let edit = || -> Option<()> {

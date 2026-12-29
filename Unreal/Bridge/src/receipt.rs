@@ -13,7 +13,7 @@ pub(super) struct Pending {
     difficulty: &'static str,
     drawn: bool,
     concession: bool,
-    prestige: u32,
+    prestige: u64,
     fishing: u32,
     glass: u64,
     xp: u64,
@@ -92,17 +92,27 @@ impl Pending {
             stormglass: state.stormglass.saturating_sub(self.glass),
         };
         let xp = state.character_xp.saturating_sub(self.xp);
-        // A non-win writes exactly one final line. Omit the terminal icon.
-        // A confirmed concession should not imply a collision or explosion.
-        let narrative = if won || forfeited {
-            ""
-        } else {
-            state
-                .combat_state
-                .combat_log
-                .back()
-                .and_then(|entry| entry.message.split_once(' '))
-                .map_or("", |(_, message)| message)
+        // Quest no longer writes challenge endings to the combat log. Keep
+        // the short epilogues local and never describe a forfeit as a crash.
+        let narrative = match &self.kind {
+            _ if won || forfeited => "",
+            Kind::Chess if self.drawn => "The figure smiles knowingly and fades away.",
+            Kind::Chess => "The hooded figure bows and vanishes.",
+            Kind::Go if self.drawn => "A rare tie. The master seems impressed.",
+            Kind::Go => "The master nods thoughtfully and departs.",
+            Kind::Gomoku if self.drawn => "A rare draw. The strategist seems impressed.",
+            Kind::Gomoku => "The strategist nods respectfully and departs.",
+            Kind::Morris => "The sage nods knowingly and departs.",
+            Kind::Minesweeper => "The scout pulls you to safety.",
+            Kind::Rune => "The tablet fades.",
+            Kind::RunicLights => "The runes remain ablaze.",
+            Kind::ShardFusion => "The shards refuse to fuse further.",
+            Kind::VaultWarden => "The relics remain scattered.",
+            Kind::FlappyBird => "The gauntlet claims another.",
+            Kind::RunicShift => "The sigils rise beyond control.",
+            Kind::Jezzball => "The arena remains uncontrolled.",
+            Kind::Snake => "The serpent has fallen.",
+            Kind::Sudoku => "The sigil matrix fades.",
         };
         Some(Receipt {
             when: Instant::now(),
@@ -162,6 +172,90 @@ pub(super) fn visible<'a>(
     data["age"] = json!(age.as_secs_f64());
     data["remaining"] = json!((LIFETIME - age).as_secs_f64());
     Some(data)
+}
+
+#[test]
+fn offers_results_and_claims_agree_across_both_fishing_limits() {
+    use c::{DifficultyInfo, RuneDifficulty, RuneGame, RuneResult};
+    use quest::core::constants::{BASE_MAX_FISHING_RANK, MAX_FISHING_RANK};
+
+    let difficulty = RuneDifficulty::Master;
+    for cap in [BASE_MAX_FISHING_RANK, MAX_FISHING_RANK] {
+        for rank in [cap - 2, cap - 1, cap, cap + 1] {
+            for glass in [false, true] {
+                let mut state = GameState::new("Rowan".into(), 0);
+                state.fishing.rank = rank;
+                state.prestige_rank = u64::from(u32::MAX) + 1;
+                state.stormglass_discovered = glass;
+                state
+                    .challenge_menu
+                    .add_challenge(c::create_challenge(&Kind::Rune));
+                state.challenge_menu.open();
+                let menu = boards::view(&state, cap).unwrap();
+                let offer = menu["tiers"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|tier| tier["name"] == difficulty.name())
+                    .unwrap();
+                let terms = c::RewardTerms::for_hero(&state, cap);
+                let quoted = terms.describe(difficulty.reward());
+                assert_eq!(
+                    offer["reward"],
+                    quoted.trim_start_matches("Win: ").replace('💎', "")
+                );
+
+                state.challenge_menu.close();
+                state.active_minigame = Some(Game::Rune(RuneGame::new(difficulty)));
+                let live = boards::view(&state, cap).unwrap();
+                assert_eq!(live["reward"], offer["reward"]);
+                assert!(live["payout"].is_null());
+                let Some(Game::Rune(game)) = &mut state.active_minigame else {
+                    unreachable!()
+                };
+                game.game_result = Some(RuneResult::Win);
+                state.game_over_shown_at = Some(Instant::now());
+                let result = boards::view(&state, cap).unwrap();
+                let pending = Pending::before(&state).unwrap();
+                state.last_minigame_win = c::rune::apply_game_result(&mut state, cap);
+                let receipt = pending.settled(&state).unwrap().data;
+                assert_eq!(result["payout"], receipt["payout"]);
+                assert_eq!(result["reward"], receipt["reward"]);
+                assert_eq!(receipt["message"], "");
+                assert_eq!(
+                    receipt["payout"]["prestige"],
+                    difficulty.reward().prestige_ranks
+                );
+                assert_eq!(state.fishing.rank, rank.max(cap));
+            }
+        }
+    }
+}
+
+#[test]
+fn only_completed_draws_and_losses_have_epilogues() {
+    use c::{GoDifficulty, GoGame, GoResult};
+    let mut messages = Vec::new();
+    for (result, conceded) in [
+        (GoResult::Draw, false),
+        (GoResult::Loss, false),
+        (GoResult::Loss, true),
+    ] {
+        let mut state = GameState::new("Rowan".into(), 0);
+        let mut game = GoGame::new(GoDifficulty::Novice);
+        game.game_result = Some(result);
+        game.forfeit_pending = conceded;
+        state.active_minigame = Some(Game::Go(game));
+        state.game_over_shown_at = Some(Instant::now());
+        let pending = Pending::before(&state).unwrap();
+        state.last_minigame_win =
+            c::go::apply_go_result(&mut state, quest::core::BASE_MAX_FISHING_RANK);
+        let receipt = pending.settled(&state).unwrap().data;
+        assert_eq!(receipt["reward"], "No reward");
+        assert_eq!(receipt["message"].as_str().unwrap().is_empty(), conceded);
+        messages.push(receipt["message"].clone());
+    }
+    assert_ne!(messages[0], messages[1]);
 }
 
 #[test]

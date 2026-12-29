@@ -8,8 +8,11 @@
 use crate::Session;
 use quest::{
     achievements::AchievementId,
-    character::get_next_prestige_tier,
-    core::constants::{EXPANSE_ZONE_ID, KILLS_FOR_BOSS},
+    character::prestige::get_next_prestige_tier,
+    core::{
+        clock::{SignedDuration, UtcTime},
+        constants::{EXPANSE_ZONE_ID, KILLS_FOR_BOSS},
+    },
     deep::{self, DeepState, GuildRank, MercArchetype, MercQuality},
     fixtures, haven,
     items::generate_item_with_rng,
@@ -25,7 +28,7 @@ pub(super) struct Mark {
     pub zone: u32,
     pub part: u32,
     pub level: u32,
-    pub prestige: u32,
+    pub prestige: u64,
     pub ascension: u32,
     pub item_level: u32,
     pub rarity: Rarity,
@@ -40,7 +43,7 @@ pub(super) struct Mark {
 
 #[rustfmt::skip]
 #[allow(clippy::type_complexity)]
-const CURVE: &[(u32, u32, u32, u32, u32, Rarity, Rarity, u8, u8, u32, u64, u32, usize)] = {
+const CURVE: &[(u32, u32, u64, u32, u32, Rarity, Rarity, u8, u8, u32, u64, u32, usize)] = {
     use Rarity::*;
     // zone level prestige asc ilvl gear weapon +n rooms fish glass layer patterns
     &[
@@ -213,8 +216,8 @@ pub(super) const CHAPTERS: &[Chapter] = &[
 
 /// Level points are shared out at random. Over many levels each attribute gets
 /// an even share, so give it that share and stay under the cap.
-pub(super) fn attributes_at(level: u32, cap: u32) -> u32 {
-    (10 + level.saturating_sub(1) / 2).min(cap)
+pub(super) fn attributes_at(level: u32, cap: u64) -> u64 {
+    u64::from(10 + level.saturating_sub(1) / 2).min(cap)
 }
 
 pub(super) fn guild_rank(layer: u32) -> GuildRank {
@@ -299,7 +302,7 @@ pub(super) fn refresh_missions(deep: &mut DeepState) {
         &deep.session.active_missions,
         &mut rand::rng(),
     );
-    deep.session.pool_refreshed_at = Some(quest::chrono::Utc::now());
+    deep.session.pool_refreshed_at = Some(UtcTime::now());
 }
 
 pub(super) fn refresh_recruits(deep: &mut DeepState) {
@@ -311,7 +314,7 @@ pub(super) fn refresh_recruits(deep: &mut DeepState) {
 /// Send the company on the mission that breaks the next layer, almost home.
 fn almost_through(deep: &mut DeepState, layer: u32) {
     use deep::MissionType::{Breakthrough, GatewayExpedition};
-    let now = quest::chrono::Utc::now();
+    let now = UtcTime::now();
     let kind = if layer >= deep::GATEWAY_LAYER {
         GatewayExpedition
     } else {
@@ -327,10 +330,11 @@ fn almost_through(deep: &mut DeepState, layer: u32) {
     deep.session.active_missions.push(deep::Mission {
         id,
         mission_type: kind,
+        recommended_archetype: None,
         layer,
         squad,
-        started_at: now - quest::chrono::Duration::hours(6),
-        ends_at: now + quest::chrono::Duration::seconds(8),
+        started_at: now - SignedDuration::from_hours(6),
+        ends_at: now + SignedDuration::from_secs(8),
         events: Vec::new(),
         pending_event_index: 0,
         status: deep::MissionStatus::Active,
@@ -474,12 +478,12 @@ impl Session {
     /// Put this hero at the start of a zone with everything a player would
     /// have by then. Keeps only the name and the figure.
     pub(super) fn arrive(&mut self, mark: Mark, gear_rng: &mut impl Rng) {
-        let now = quest::chrono::Utc::now().timestamp();
+        let now = UtcTime::now().as_secs();
         let mut hero = GameState::new(self.state.character_name.clone(), now);
         hero.character_id = self.state.character_id.clone();
         hero.character_level = mark.level;
         hero.prestige_rank = mark.prestige;
-        hero.total_prestige_count = u64::from(mark.prestige.min(120));
+        hero.total_prestige_count = mark.prestige.min(120);
         hero.ascension_level = mark.ascension;
         hero.play_time_seconds = u64::from(mark.zone - 1) * 9 * 3600;
         let share = attributes_at(mark.level, hero.get_attribute_cap());
@@ -572,7 +576,7 @@ impl Session {
         list.sync_from_loom(loom.discovered, loom.completed_pattern_count(), name);
         self.hush();
         // A core that never paid out counts as full. Start the new ones empty.
-        let now = quest::chrono::Utc::now().timestamp();
+        let now = UtcTime::now().as_secs();
         for core in quest::power_cores::get_unlocked_cores(&self.achievements) {
             let granted = &mut self.deep.persistent.power_core_last_granted;
             granted.entry(core.achievement_id).or_insert(now);
@@ -614,7 +618,7 @@ impl Session {
             }
             Before::Ascension => {
                 mark.ascension = 0;
-                mark.prestige += quest::ascension::ascension_cost(1);
+                mark.prestige += quest::ascension::types::ascension_cost(1);
             }
             Before::Haven => mark.rooms = 0,
             Before::Soulforge => mark.glass = 0,
@@ -639,7 +643,9 @@ impl Session {
         let name = self.state.character_name.clone();
         match chapter.before {
             Before::Prestige => {
-                self.state.character_level = get_next_prestige_tier(0).required_level;
+                self.state.character_level =
+                    u32::try_from(get_next_prestige_tier(0).required_level)
+                        .expect("the first prestige must be reachable");
             }
             Before::Leviathan => {
                 self.state.fishing.leviathan_encounters = 9;

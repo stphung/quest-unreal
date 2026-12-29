@@ -260,7 +260,13 @@ fn snake_self_collision_stops_at_last_safe_head() {
         _ if neck.y > 0 => Direction::Up,
         _ => Direction::Down,
     };
-    for turn in [side, g.direction.opposite(), side.opposite()] {
+    let opposite = |d| match d {
+        Direction::Up => Direction::Down,
+        Direction::Down => Direction::Up,
+        Direction::Left => Direction::Right,
+        Direction::Right => Direction::Left,
+    };
+    for turn in [side, opposite(g.direction), opposite(side)] {
         let key = match turn {
             Direction::Up => "Up",
             Direction::Down => "Down",
@@ -349,7 +355,9 @@ fn go_think_time() {
     let mut p = Play::enter(&Kind::Go, 0);
     p.key("Enter");
     let mut slowest = Duration::ZERO;
-    for _ in 0..200 {
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
         let Game::Go(g) = p.game() else {
             unreachable!()
         };
@@ -470,7 +478,7 @@ fn shrine_highlight_and_last_move_match_the_lenses() {
 
 #[test]
 fn shard_slide_ignores_arrows_and_spawns_only_when_it_lands() {
-    use quest::challenges::shard_fusion::{FLASH_TICKS, SLIDE_TICKS};
+    use quest::challenges::shard_fusion::SLIDE_TICKS;
     let mut p = Play::enter(&Kind::ShardFusion, 0);
     let view = |p: &Play| p.s.board().unwrap();
     let mut review = TrialReview::default();
@@ -495,9 +503,12 @@ fn shard_slide_ignores_arrows_and_spawns_only_when_it_lands() {
     p.key("Right");
     assert_eq!(view(&p), moving);
     let merged = !moving["merges"].as_array().unwrap().is_empty();
-    let busy_ticks = SLIDE_TICKS + if merged { FLASH_TICKS } else { 0 };
-    for tick in 0..busy_ticks {
+    for tick in 0..SLIDE_TICKS + 10 {
         let locked = view(&p);
+        if tick >= SLIDE_TICKS && locked["flash"] == 0.0 {
+            assert_eq!(tick > SLIDE_TICKS, merged);
+            break;
+        }
         if tick < SLIDE_TICKS {
             assert!(locked["sliding"].as_f64().unwrap() > 0.);
             assert_eq!(locked["grid"], moving["grid"]);
@@ -604,14 +615,16 @@ fn strategy_occupied_points_do_not_place_another_stone() {
 
 #[test]
 fn offline_welcome_tracks_live_hazards_and_expands_when_they_stop() {
-    use quest::{input::GameOverlay, main_helpers::offline::apply_offline_xp, ui::game_common};
+    use quest::{
+        input::GameOverlay, main_helpers::offline::apply_offline_xp, utils::format::format_number,
+    };
 
     // Use the original offline award on a temporary in-memory hero. The
     // save/resume tests cover the OS clock gap and persistence separately.
     fn wake(s: &mut Session) -> String {
-        s.state.last_save_time = quest::chrono::Utc::now().timestamp() - 3600;
-        let report = apply_offline_xp(&mut s.state, &s.haven).unwrap();
-        let xp = game_common::format_number(report.xp_gained);
+        s.state.last_save_time = quest::core::clock::UtcTime::now().as_secs() - 3600;
+        let report = apply_offline_xp(&mut s.state, &s.haven, &mut s.achievements).unwrap();
+        let xp = format_number(report.xp_gained);
         s.ui.overlay = GameOverlay::OfflineWelcome { report };
         xp
     }
@@ -655,7 +668,7 @@ fn offline_welcome_tracks_live_hazards_and_expands_when_they_stop() {
         assert_eq!(full["mode"], "OfflineWelcome");
         assert_eq!(full["xp"], xp);
         assert_eq!(full["stats"][0]["label"], "XP gained");
-        assert_eq!(full["lines"][0]["label"], "Offline rate");
+        assert!(full["lines"].as_array().unwrap().is_empty());
     }
 
     // A previously moving game can stop before the player responds.
@@ -699,65 +712,36 @@ fn notices_preserve_the_live_round_and_exact_input_priority() {
             achievement_modal_ready: vec![AchievementId::Level10],
             ..Default::default()
         });
-        let discovery = review.shot(&format!("{label}Discovery"), s);
-        assert_eq!(discovery["alert"]["mode"], "HavenDiscovery");
-        assert_eq!(discovery["alert"]["hints"][0]["key"], "Enter / Esc");
-        assert_eq!(discovery["kind"], live["kind"]);
-        s.input("Text: ");
-        assert_eq!(
-            s.panel()["board"],
-            discovery,
-            "Space cannot dismiss a discovery"
-        );
+        assert_eq!(s.panel()["board"], live, "automatic messages must wait");
         s.realtime(100);
-        let moving = s.panel()["board"].take();
-        assert_ne!(moving[motion], live[motion], "{label} stopped advancing");
+        assert_ne!(
+            s.panel()["board"][motion],
+            live[motion],
+            "{label} stopped advancing"
+        );
         s.input("Escape");
-        assert_eq!(s.panel()["board"]["forfeit"], false);
+        assert_eq!(s.panel()["board"]["forfeit"], true);
+        s.input("Escape");
+        s.state.game_over_shown_at = Some(std::time::Instant::now() - Duration::from_secs(3));
+        s.input("Enter");
+        assert!(s.state.active_minigame.is_none());
         s.finish_tick(&mut TickResult::default());
-        let mut achievement = review.shot(&format!("{label}Honor"), s);
-        assert_eq!(achievement["alert"]["mode"], "AchievementUnlocked");
-        assert_eq!(
-            achievement["alert"]["hints"][0]["key"],
-            "Enter / Esc / Space"
-        );
-        s.input("Left");
-        assert_eq!(
-            s.panel()["board"],
-            achievement,
-            "arrow slipped through the notice"
-        );
+        assert_eq!(s.panel()["decision"]["mode"], "HavenDiscovery");
+        s.input("Escape");
+        s.finish_tick(&mut TickResult::default());
+        assert_eq!(s.panel()["decision"]["mode"], "AchievementUnlocked");
         s.input("Text: ");
-        achievement.as_object_mut().unwrap().remove("alert");
-        assert_eq!(
-            s.panel()["board"],
-            achievement,
-            "dismissal also played the round"
-        );
-        if let Game::FlappyBird(game) = p.game() {
-            assert!(!game.flap_queued, "dismissal queued a second flap");
-        }
+        assert!(s.panel().is_null());
     }
-    // Before take-off, at a concession pause, or in a turn-based match,
-    // there is no moving hazard. Keep all of the normal decision detail.
-    for (kind, keys) in [
-        (Kind::FlappyBird, &[][..]),
-        (Kind::Snake, &["SpaceBar", "Escape"][..]),
-        (Kind::Chess, &[][..]),
-    ] {
-        let mut p = Play::enter(&kind, 0);
-        for key in keys {
-            p.key(key);
-        }
-        let before = p.s.panel()["board"].take();
-        p.s.finish_tick(&mut TickResult {
-            achievement_modal_ready: vec![AchievementId::Level10],
-            ..Default::default()
-        });
-        assert_eq!(p.s.panel()["decision"]["mode"], "AchievementUnlocked");
-        p.s.input("Enter");
-        assert_eq!(p.s.panel()["board"], before);
-    }
+    let mut turn = Play::enter(&Kind::Chess, 0);
+    let before = turn.s.panel()["board"].take();
+    turn.s.finish_tick(&mut TickResult {
+        achievement_modal_ready: vec![AchievementId::Level10],
+        ..Default::default()
+    });
+    assert_eq!(turn.s.panel()["decision"]["mode"], "AchievementUnlocked");
+    turn.s.input("Enter");
+    assert_eq!(turn.s.panel()["board"], before);
 
     for kind in [Kind::Morris, Kind::Chess] {
         let mut p = Play::enter(&kind, 0);
@@ -819,21 +803,10 @@ fn open_paid_trial(s: &mut Session, target: &str) {
     use quest::stormglass::types::INVOKE_TRIAL_COST;
     s.state.stormglass_discovered = true;
     s.state.stormglass = INVOKE_TRIAL_COST;
-    for kind in [
-        Kind::Chess,
-        Kind::Morris,
-        Kind::Gomoku,
-        Kind::Minesweeper,
-        Kind::Go,
-        Kind::Jezzball,
-        Kind::RunicShift,
-        Kind::Sudoku,
-        Kind::ShardFusion,
-        Kind::VaultWarden,
-    ] {
-        s.state
-            .challenge_menu
-            .add_challenge(create_challenge(&kind));
+    for kind in quest::challenges::menu::discoverable_challenge_types() {
+        if !matches!(kind, Kind::Snake | Kind::Rune | Kind::FlappyBird) {
+            s.state.challenge_menu.add_challenge(create_challenge(kind));
+        }
     }
     let pending = s.state.challenge_menu.challenges.len();
     for key in ["G", "Enter", "Y"] {

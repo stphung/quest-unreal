@@ -4,7 +4,7 @@
 //! Only disposable copies are writable. Never access the player's roster.
 use super::Session;
 use quest::{
-    ascension::{ascension_cost, can_ascend},
+    ascension::{can_ascend, types::ascension_cost},
     deep::{self, DeepState, MercStatus},
     enhancement::{soul_tithe_cost, MAX_ENHANCEMENT_LEVEL},
     input::GameOverlay,
@@ -583,9 +583,9 @@ fn vault_save(saves: &[PathBuf]) -> &Path {
         .iter()
         .filter_map(|p| {
             let rowan = read(p, "rowan");
-            let rank = rowan["prestige_rank"].as_u64()? as u32;
+            let rank = rowan["prestige_rank"].as_u64()?;
             let required = quest::character::prestige::get_next_prestige_tier(rank).required_level;
-            (rowan["character_level"].as_u64()? >= u64::from(required)
+            (rowan["character_level"].as_u64()? >= required
                 && read(p, "haven")["last_vault_selections"] == serde_json::json!(["Weapon"])
                 && !rowan["equipment"]["armor"].is_null())
             .then_some((rank, p))
@@ -789,7 +789,7 @@ fn forge_save(saves: &[PathBuf], affordable: bool) -> &Path {
                 return false;
             };
             let hero = read(p, "rowan");
-            let rank = hero["prestige_rank"].as_u64().unwrap() as u32;
+            let rank = hero["prestige_rank"].as_u64().unwrap();
             let cost = soul_tithe_cost(MAX_ENHANCEMENT_LEVEL).unwrap();
             levels.iter().any(|n| n == MAX_ENHANCEMENT_LEVEL - 1)
                 && rank >= quest::enhancement::enhancement_cost(MAX_ENHANCEMENT_LEVEL)
@@ -853,7 +853,7 @@ fn ascension_save(saves: &[PathBuf]) -> &Path {
                 return false;
             };
             let level = r["ascension_level"].as_u64().unwrap() as u32;
-            let rank = r["prestige_rank"].as_u64().unwrap() as u32;
+            let rank = r["prestige_rank"].as_u64().unwrap();
             can_ascend(level, rank, layer as u32, 0)
         })
         .expect("Need a Deep-gated Ascension checkpoint")
@@ -888,7 +888,7 @@ fn ascend(s: &mut Session, v: &mut Views) {
 }
 
 fn honors(s: &mut Session, v: &mut Views) {
-    use quest::achievements::{get_unlocked_titles, AchievementCategory as Category, Act};
+    use quest::achievements::{titles::get_unlocked_titles, AchievementCategory as Category, Act};
     let unlocked = get_unlocked_titles(&s.achievements);
     assert!(unlocked.len() > 1);
     let start = s.achievements.selected_title;

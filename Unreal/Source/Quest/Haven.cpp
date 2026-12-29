@@ -127,8 +127,7 @@ void Retained(Board &B, const View &Vault)
     {
         B.Text(TEXT("Prestige rank increased"), 1307, 549, 23, Ruby, true, true, 355);
         B.Wrap(B.S(TEXT("warning")), 1143, 602, 21, Ivory, 329, 30);
-        B.Text(TEXT("Go back. Confirming now can record"), 1307, 682, 17, Sun, true, true, 365);
-        B.Text(TEXT("an extra Deep generation."), 1307, 706, 17, Sun, true, true, 365);
+        B.Text(TEXT("Go back to reach the new level."), 1307, 682, 17, Sun, true, true, 365);
     }
     else if (Confirm)
     {
@@ -199,7 +198,7 @@ void Board::Haven()
             Line(X, Top + 17, Mid + (Width * .5 - 9) * Sign, Top + 17, A(Brass, .74), 1.3);
             Gem({X, Top + 17}, 4, 5, Sun);
         }
-        Text(TEXT("ACTIVE BONUSES"), Mid, Top + 17, 15, Sea, true, true, 145, 122);
+        Text(TEXT("BONUS HIGHLIGHTS"), Mid, Top + 17, 15, Sea, true, true, 145, 100);
         int Index = 0;
         for (int Row = 0; Row < Rows; ++Row)
         {
@@ -297,7 +296,7 @@ void Board::Haven()
                 Gem({X + 9, Top}, 8, 10, Ink);
                 if (!Met)
                     Gem({X + 9, Top}, 5, 7, Night);
-                Text(J ? FString::Printf(TEXT("%d prestige ranks"), Storm->GetIntegerField(TEXT("cost")))
+                Text(J ? FString::Printf(TEXT("%.0f prestige ranks"), Storm->GetNumberField(TEXT("cost")))
                        : TEXT("Catch the Storm Leviathan"),
                      X + 30, Top, 19, Ink, false, true, W - 30);
             }

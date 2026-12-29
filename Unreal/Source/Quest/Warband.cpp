@@ -280,12 +280,12 @@ bool Stretched(const View &Order)
 {
     return Order->GetStringField(TEXT("kind")) == TEXT("SUP") && Order->GetIntegerField(TEXT("cost")) < 1 && Order->GetIntegerField(TEXT("duration")) == 3 * 3600;
 }
-// What the forecast leaves out. Strong people can still come home with half of it.
-FString Worst(const FString &Kind, bool Strong)
+// Even a strong squad can come back with only a partial success.
+FString Worst(const FString &Kind)
 {
-    if (!Strong)
-        return TEXT("They may fail. Some may be hurt or lost.");
-    return FString(TEXT("At worst: ")) + (Kind == TEXT("BRK") ? TEXT("the seal holds, some hurt, rarely one lost.") : Kind == TEXT("GAT") ? TEXT("the Gateway holds, some hurt, rarely one lost.") : TEXT("fewer marks, some hurt, rarely one lost."));
+    return (Kind == TEXT("BRK") || Kind == TEXT("GAT"))
+               ? TEXT("Only a full success opens the way. A Medic prevents losses.")
+               : TEXT("A setback can cost marks and lives. A Medic prevents losses.");
 }
 // Go to a row of another of Quest's tabs.
 FString Visit(int Tab, int Row = INDEX_NONE)
@@ -679,7 +679,7 @@ void FDeepPage::Goalpost()
     const C Hue = Well ? Dye(Well->Hue) : TierHue(Layer);
     B.Fade(X, Y - 18, W, 38, Dye(0x0b1120, .82), Dye(0x0b1120, .64));
     B.Box(X, Y - 18, 3, 38, Hue);
-    const FString Work = Gate ? FString(TEXT("Open the Gateway, then break the last seal"))
+    const FString Work = Gate ? FString(TEXT("Open the Gateway to clear layer 30"))
                          : Done ? FString::Printf(TEXT("All six cores are awake. Next: layer %d"), Layer)
                          : Well ? FString::Printf(TEXT("Break the seal of layer %d and wake the %s"), Layer, Well->Name)
                                 : FString::Printf(TEXT("Break the seal of layer %d"), Layer);
@@ -1429,7 +1429,7 @@ void FDeepPage::OrderCard(double &Y)
         QuestEnamel::Meter(B, X, Y + 27, W, 8, double(Best) / FMath::Max(1, Need), Strong ? Green : Ruby);
         Y += 18;
         if (!Crew.IsEmpty())
-            Y = B.Wrap(Worst(Kind, Strong), X, Y + 31, 15, Strong ? Mute : Ruby, W, 19) - 13;
+            Y = B.Wrap(Worst(Kind), X, Y + 31, 15, Strong ? Mute : Ruby, W, 19) - 13;
     }
     Y += 24;
     if (Crew.IsEmpty())
@@ -1463,13 +1463,12 @@ void FDeepPage::OrderCard(double &Y)
     if (!Build.IsEmpty())
     {
         for (const auto &Value : Detail->GetArrayField(TEXT("lines")))
-            if (Value->AsObject()->GetStringField(TEXT("label")) == TEXT("Permanent"))
-                Y = B.Wrap(Value->AsObject()->GetStringField(TEXT("value")), X, Y + 10, 16, Green, W, 20);
-        // Quest has orders for three layers at a time, so a building can come too late.
-        Y = B.Wrap(Build == Works[3]   ? FString(TEXT("It shortens the way to every deeper layer."))
-                   : Build == Works[2] ? FString::Printf(TEXT("It counts at once, and squads work here until layer %d is open."), Layer + 3)
-                                       : FString::Printf(TEXT("Squads work here until layer %d is open. Build it early."), Layer + 3),
-                   X, Y + 8, 15, Sun, W, 19);
+        {
+            const auto Fact = Value->AsObject();
+            const FString Label = Fact->GetStringField(TEXT("label"));
+            if (Label == TEXT("Effect") || Label == TEXT("Use"))
+                Y = B.Wrap(Fact->GetStringField(TEXT("value")), X, Y + 8, 16, Label == TEXT("Effect") ? Green : Sun, W, 20);
+        }
         return;
     }
     if (Order->GetBoolField(TEXT("underWay")))
@@ -1480,7 +1479,7 @@ void FDeepPage::OrderCard(double &Y)
         Y = B.Wrap(Unpaid, X, Y + 8, 15, Sun, W, 19) + 4;
     if (Cursor == Overnight())
         Y = B.Wrap(TEXT("Good for the night: nothing else brings more while nobody looks in."), X, Y + 8, 15, Dye(0xb9b4ff), W, 19) + 4;
-    if (Kind == TEXT("BRK"))
+    if (Seal)
     {
         Y += 6;
         Heart(Layer, X, Y, W, false);
@@ -1565,7 +1564,7 @@ void FDeepPage::Muster(double &Y)
     if (Order && Stretched(Order))
         Y = B.Wrap(Unpaid, X, Y + 15, 15, Sun, W, 19) - 6;
     if (!Safe && Power && !Strong)
-        Y = B.Wrap(TEXT("They are too weak for this. Some may be hurt, or never come back."), X, Y + 15, 15, Ruby, W, 19);
+        Y = B.Wrap(TEXT("Below the suggested power. A Medic prevents losses, but people can still be hurt."), X, Y + 15, 15, Ruby, W, 19);
     else
         Y = B.Wrap(Detail->GetStringField(TEXT("tip")), X, Y + 15, 15, Sun, W, 19);
 }
@@ -1804,7 +1803,7 @@ void FDeepPage::LayerCard(double &Y)
     {
         const auto One = Value->AsObject();
         const FString Label = One->GetStringField(TEXT("label"));
-        const TCHAR *Codes[][2] = {{TEXT("Supply Run"), TEXT("SUP")}, {TEXT("Recon"), TEXT("RCN")}, {TEXT("Expedition"), TEXT("EXP")}, {TEXT("Breakthrough"), TEXT("BRK")}};
+        const TCHAR *Codes[][2] = {{TEXT("Supply Run"), TEXT("SUP")}, {TEXT("Recon"), TEXT("RCN")}, {TEXT("Expedition"), TEXT("EXP")}, {TEXT("Breakthrough"), TEXT("BRK")}, {TEXT("Gateway Expedition"), TEXT("GAT")}};
         int Row = INDEX_NONE;
         for (const auto &Code : Codes)
             if (Label == Code[0])
@@ -1819,17 +1818,9 @@ void FDeepPage::LayerCard(double &Y)
                 Screen->Offer(Visit(Deploy, Row), EKeys::Invalid, TEXT("View order   ·   ") + Label);
         }
     }
-    int Least = MAX_int32, Most = 0;
-    for (const auto &Value : World->GetArrayField(TEXT("orders")))
-    {
-        Least = FMath::Min(Least, Value->AsObject()->GetIntegerField(TEXT("layer")));
-        Most = FMath::Max(Most, Value->AsObject()->GetIntegerField(TEXT("layer")));
-    }
     if (Layer == Taproot::Nameless)
         Y = B.Wrap(TEXT("The names above the door are your own people's. Nobody remembers carving them."), X, Y + 14, 15, Mix(Hue, Ivory, .3), W, 19) - 8;
-    Y = Any      ? B.Wrap(Detail->GetStringField(TEXT("tip")), X, Y + 14, 15, Sun, W, 19)
-        : Most   ? B.Wrap(FString::Printf(TEXT("Out of reach. Squads work on layers %d to %d now. Bridges still help them."), Least, Most), X, Y + 14, 15, Mute, W, 19)
-                 : B.Wrap(TEXT("There are no orders yet. New ones come soon."), X, Y + 14, 15, Mute, W, 19);
+    Y = B.Wrap(Detail->GetStringField(TEXT("tip")), X, Y + 14, 15, Any ? Sun : Mute, W, 19);
 }
 
 // The card is as tall as its contents. It is measured by the last picture, so
@@ -1916,6 +1907,12 @@ void FDeepPage::Card()
     }
     else if (Staging)
     {
+        bool Changed = false;
+        if (Detail->TryGetBoolField(TEXT("changed"), Changed) && Changed)
+        {
+            Action(B, X, Row, W, TEXT("Orders changed. Choose again"), TEXT("Esc"), TEXT("Escape"), true);
+            return;
+        }
         const bool Some = Detail->GetArrayField(TEXT("rows")).Num() > 0, Paid = Detail->GetBoolField(TEXT("affordable"));
         const bool More = World->GetArrayField(TEXT("suggest")).Num() > 0;
         Action(B, X, Row - 48, W, More ? TEXT("Suggest a squad") : TEXT("This is the suggested squad"), More ? TEXT("F") : TEXT(""), TEXT("Text:f"), !Some, More);
@@ -2050,7 +2047,7 @@ void FDeepPage::Dare()
     for (const auto &Value : Detail->GetArrayField(TEXT("rows")))
         Names.Add(Called(Value->AsObject()->GetStringField(TEXT("name"))));
     const FString Who = Everyone(Names);
-    double Y = B.Wrap(Weak ? Who + (Names.Num() == 1 ? TEXT(" is") : TEXT(" are")) + TEXT(" too weak for this. They will probably turn back. Somebody may be hurt, or never come home.")
+    double Y = B.Wrap(Weak ? Who + (Names.Num() == 1 ? TEXT(" is") : TEXT(" are")) + TEXT(" below the suggested power. A Medic prevents losses, but people can still be hurt.")
                            : Who + (Names.Num() == 1 ? TEXT(" is") : TEXT(" are")) + TEXT(" ready to go.") + (Dear ? TEXT(" The order takes most of the marks that the company has.") : TEXT("")),
                       X + 20, Top + 112, 17, Ivory, Inner, 23) + 8;
     Caution(Advice, X + 20, Y, Inner);
@@ -2106,7 +2103,7 @@ void FDeepPage::Evening()
     {
         const auto One = Value->AsObject();
         const FWell *Well = WellAt(One->GetIntegerField(TEXT("layer")));
-        // They went through the Gateway before the last seal gave way.
+        // The Gateway and the last core can have different dates on older saves.
         if (Well == &Wells[UE_ARRAY_COUNT(Wells) - 1] && World->GetBoolField(TEXT("gateway")))
             Day(TEXT("The Gateway"), Gate, Dye(0xffe3c2));
         Day(One->GetStringField(TEXT("name")), One->GetIntegerField(TEXT("day")), Well ? Dye(Well->Hue) : Ivory);
@@ -2272,8 +2269,11 @@ void FDeepPage::Report()
         const View *Only = Count == 1 ? People.Find(Next.Crew[0]) : nullptr;
         const FString Who = Only ? First((*Only)->GetStringField(TEXT("name"))) : Same < Count ? FString::Printf(TEXT("a squad of %d"), Count) : Same < Were.Num() ? FString::Printf(TEXT("%d of them"), Count) : FString::FromInt(Count);
         const bool Moved = Layer != Next.Layer;
-        Send = TEXT("Collect, and send ") + Who + (Moved ? FString::Printf(TEXT(" to layer %d"), Layer) : FString(Same == Count ? TEXT(" again") : TEXT(""))) + TEXT("  ·  ") + (Next.Price ? FString::Printf(TEXT("%d marks"), Next.Price) : FString(TEXT("free"))) +
-               TEXT("  ·  ") + Span(Order->GetIntegerField(TEXT("duration")));
+        Send = TEXT("Collect, and send ") + Who + (Moved ? FString::Printf(TEXT(" to layer %d"), Layer) : FString(Same == Count ? TEXT(" again") : TEXT(""))) + TEXT("  ·  ") + (Next.Price ? FString::Printf(TEXT("%d marks"), Next.Price) : FString(TEXT("free")));
+        // The board's time includes its suggested squad's class and power bonuses.
+        const auto &Suggested = Order->GetArrayField(TEXT("crew"));
+        if (Suggested.Num() == Count && !Suggested.ContainsByPredicate([&](const auto &Id) { return !Next.Crew.Contains(int(Id->AsNumber())); }))
+            Send += TEXT("  ·  ") + Span(Order->GetIntegerField(TEXT("duration")));
         if (Booked.Squads && More < 1)
         {
             // The last report. Everybody who was promised to a run leaves with these.
@@ -2340,7 +2340,8 @@ void FDeepPage::Report()
         if (Dead)
             B.Box(X + 18, Y, 3, H, Ruby);
         Portrait(B, {X + 42, Mid}, Two ? 17 : 11, Who);
-        const FString Under = Learns ? Progress : Who->GetStringField(Two ? TEXT("sub") : TEXT("archetype"));
+        const bool Advanced = !Dead && Who->GetIntegerField(TEXT("gained")) > 0 && (!Rest.IsEmpty() || Badge == TEXT("Recovered"));
+        const FString Under = Advanced ? FString::Printf(TEXT("Lv %d"), Who->GetIntegerField(TEXT("level"))) : Learns ? Progress : Who->GetStringField(Two ? TEXT("sub") : TEXT("archetype"));
         B.Text(Who->GetStringField(TEXT("name")), X + 70, Two ? Mid - 8 : Mid, 16, Ivory, false, true, Two ? 196 : 158);
         B.Text(Under, X + (Two ? 70 : 234), Two ? Mid + 10 : Mid, 15, Mute, false, false, Two ? 206 : 78);
         B.Text(Badge, X + W - 80, Two && Learns ? Mid - 7 : Mid, 16, Mood, true, true, 116);

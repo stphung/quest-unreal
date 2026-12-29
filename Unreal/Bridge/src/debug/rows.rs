@@ -94,9 +94,11 @@ impl Row {
         self.value = value.into();
         self
     }
-    fn number(mut self, now: impl Into<i64>, stops: &[i64]) -> Self {
-        self.now = now.into();
-        self.value = grouped(self.now);
+    fn number(mut self, now: impl Into<i128>, stops: &[i64]) -> Self {
+        let now = now.into();
+        // The controls use signed steps, but a saved rank can exceed them.
+        self.now = i64::try_from(now).unwrap_or(i64::MAX);
+        self.value = grouped(now);
         self.stops = stops.to_vec();
         self.typed = true;
         self
@@ -123,7 +125,8 @@ impl Row {
     }
 }
 
-pub(super) fn grouped(number: i64) -> String {
+pub(super) fn grouped(number: impl Into<i128>) -> String {
+    let number = number.into();
     let digits = number.unsigned_abs().to_string();
     let mut text = String::from(if number < 0 { "-" } else { "" });
     for (index, digit) in digits.chars().enumerate() {
@@ -234,8 +237,8 @@ fn jump(s: &Session) -> Vec<Row> {
         Row {
             hint: format!(
                 "Enter starts there at level {}, prestige {}, ascension {}, in item level {} gear.",
-                grouped(mark.level.into()),
-                grouped(mark.prestige.into()),
+                grouped(mark.level),
+                grouped(mark.prestige),
                 mark.ascension,
                 mark.item_level
             ),
@@ -269,16 +272,18 @@ const RANKS: [i64; 25] = [
 
 fn hero(s: &Session) -> Vec<Row> {
     let hero = &s.state;
-    let cap = hero.get_attribute_cap();
-    let mean = quest::character::AttributeType::all()
-        .map(|a| hero.attributes.get(a))
-        .iter()
-        .sum::<u32>()
-        / 6;
+    let cap = i64::try_from(hero.get_attribute_cap()).unwrap_or(i64::MAX);
+    let attributes = quest::character::AttributeType::all();
+    let mean = attributes
+        .into_iter()
+        .map(|a| i128::from(hero.attributes.get(a)))
+        .sum::<i128>()
+        / attributes.len() as i128;
     let mut steps: Vec<i64> = vec![10, 20, 30, 50, 75, 100, 200, 500, 1_000, 5_000, 20_000];
-    steps.retain(|&step| step < cap.into());
-    steps.push(cap.into());
-    let need = quest::character::get_next_prestige_tier(hero.prestige_rank).required_level;
+    steps.retain(|&step| step < cap);
+    steps.push(cap);
+    let need =
+        quest::character::prestige::get_next_prestige_tier(hero.prestige_rank).required_level;
     vec![
         Row::head("Growth"),
         set(
@@ -315,7 +320,7 @@ fn hero(s: &Session) -> Vec<Row> {
         act(
             "ready",
             "Ready to prestige",
-            &format!("Sets level {}. Then press P.", grouped(need.into())),
+            &format!("Sets level {}. Then press P.", grouped(need)),
         ),
         act(
             "heal",
@@ -363,7 +368,7 @@ fn gear(s: &Session) -> Vec<Row> {
     let level = if picks.item_level > 0 {
         picks.item_level
     } else {
-        i64::from(s.state.current_zone_id()) * 10
+        i64::from(s.state.zone_progression.current_zone_id) * 10
     };
     let auto = picks.item_level == 0;
     let mut rows = vec![
@@ -646,7 +651,7 @@ fn haven(s: &Session) -> Vec<Row> {
         .on(armed),
         Row::head("Stormglass"),
         set("glass", "Stormglass", "Any amount also finds the exchange.").number(
-            s.state.stormglass as i64,
+            s.state.stormglass,
             &[
                 0, 1_000, 10_000, 25_000, 100_000, 500_000, 1_000_000, 5_000_000,
             ],

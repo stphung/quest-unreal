@@ -73,6 +73,28 @@ fn every_row_is_named_once_and_works_with_a_cold_start() {
 }
 
 #[test]
+fn the_hero_menu_keeps_large_ranks_and_attributes() {
+    let mut s = tester();
+    s.state.prestige_rank = u64::MAX;
+    quest::fixtures::set_attributes(&mut s.state, u64::MAX);
+    let rows = rows::tab(&s, 1);
+    for id in ["prestige", "attributes"] {
+        let row = rows.iter().find(|r| r.id == id).unwrap();
+        assert_eq!(row.value, "18,446,744,073,709,551,615");
+    }
+    let before = s.state.character_level;
+    assert!(s.debug_press("ready").is_err());
+    assert_eq!(s.state.character_level, before);
+    s.debug_set("attributes", 5_000_000_000).unwrap();
+    assert_eq!(
+        s.state
+            .attributes
+            .get(quest::character::AttributeType::Strength),
+        5_000_000_000
+    );
+}
+
+#[test]
 fn a_hero_can_start_in_every_zone() {
     let mut s = tester();
     for zone in 1..=LAST_ZONE {
@@ -280,7 +302,7 @@ fn the_other_chapters_stop_where_they_say() {
     act(&mut s, "jump.vessel");
     assert!(quest::vessel::can_launch(&s.state, 28));
     act(&mut s, "jump.leviathan");
-    assert!(s.state.is_fishing());
+    assert!(s.state.active_fishing.is_some());
     assert_eq!(s.state.fishing.rank, 40);
     act(&mut s, "jump.start");
     assert_eq!(s.state.character_level, 1);
@@ -340,12 +362,31 @@ fn speed_plays_every_moment_in_between() {
 }
 
 #[test]
+fn rewinding_moves_only_running_loom_clocks() {
+    let mut s = tester();
+    s.rewind(1000);
+    assert_eq!(s.loom.persistent.advanced_to_ms, 0);
+    quest::loom::complete_discovery(&mut s.loom);
+    let before = UtcTime::now().as_millis();
+    s.rewind(1000);
+    let start = s.loom.persistent.advanced_to_ms;
+    assert!((before..=UtcTime::now().as_millis()).contains(&(start + 1000)));
+    s.loom.persistent.wr_pr_last_granted_at = start / 1000;
+    s.rewind(1250);
+    assert_eq!(s.loom.persistent.advanced_to_ms, start - 1250);
+    assert_eq!(s.loom.persistent.wr_pr_last_granted_at, start / 1000 - 1);
+    s.rewind(-1250);
+    assert_eq!(s.loom.persistent.advanced_to_ms, start);
+    assert_eq!(s.loom.persistent.wr_pr_last_granted_at, start / 1000);
+}
+
+#[test]
 fn skipping_time_moves_the_clocks_on_the_wall() {
     let mut s = tester();
     act(&mut s, "jump.vessel");
     act(&mut s, "deep.finish");
     jump::refresh_missions(&mut s.deep);
-    let now = Utc::now();
+    let now = UtcTime::now();
     let core = quest::achievements::AchievementId::PowerCoreI;
     let granted = s.deep.persistent.power_core_last_granted[&core];
     let pool = s.deep.session.recruit_pool.refreshed_at;
@@ -359,12 +400,11 @@ fn skipping_time_moves_the_clocks_on_the_wall() {
     }
     let moved = granted - s.deep.persistent.power_core_last_granted[&core];
     assert!((595..=605).contains(&moved), "{moved}");
-    let moved = (pool - s.deep.session.recruit_pool.refreshed_at).num_seconds();
+    let moved = (pool - s.deep.session.recruit_pool.refreshed_at).as_secs();
     assert!((595..=605).contains(&moved), "{moved}");
-    assert!(s
-        .loom
-        .last_tick_at
-        .is_none_or(|at| at <= Utc::now() && at >= now - quest::chrono::Duration::hours(1)));
+    assert!(
+        (now.as_millis()..=UtcTime::now().as_millis()).contains(&s.loom.persistent.advanced_to_ms)
+    );
     assert!(
         s.debug.note.starts_with("Played 10 minutes"),
         "{}",
@@ -535,13 +575,13 @@ fn the_menu_makes_a_hero_and_keeps_moments() {
         assert!(!s.deep.persistent.discovered);
         let frame = act(s, "point.0");
         assert!(note(&frame).starts_with("Back to"), "{}", note(&frame));
-        assert_eq!(s.state.current_zone_id(), 26);
+        assert_eq!(s.state.zone_progression.current_zone_id, 26);
         assert_eq!(s.state.character_name, "Tester");
         let now = s.deep.session.active_missions[0].ends_at;
-        assert!((now - kept).num_seconds().abs() <= 2);
+        assert!((now - kept).as_secs().abs() <= 2);
         // Undo covers a loaded moment as well.
         act(s, "undo");
-        assert_eq!(s.state.current_zone_id(), 1);
+        assert_eq!(s.state.zone_progression.current_zone_id, 1);
     });
     // Only one hero exists, whatever was loaded.
     let heroes = s.ui.profiles.manager.as_ref().unwrap().list_characters();
@@ -618,8 +658,12 @@ fn requested_boss_is_the_next_opponent() {
         } else {
             quest::zones::get_zone(1).unwrap().subzones.len() as u32
         };
-        assert_eq!(s.state.current_subzone_id(), part);
-        let boss = quest::combat::enemy_generation::generate_boss_for_current_zone(1, part);
+        assert_eq!(s.state.zone_progression.current_subzone_id, part);
+        let boss = quest::combat::enemy_generation::generate_boss_for_current_zone(
+            1,
+            part,
+            &mut rand::rng(),
+        );
         assert_eq!(s.state.combat_state.current_enemy.unwrap().name, boss.name);
     }
 }
@@ -715,14 +759,14 @@ fn vessel_loadout_beats_the_last_road_without_relying_on_reflection() {
             &s.state,
             s.loom.persistent.completed_pattern_count()
         ));
-        assert_eq!(s.state.current_zone_id(), LAST_ZONE);
-        assert_eq!(s.state.current_subzone_id(), part.id);
+        assert_eq!(s.state.zone_progression.current_zone_id, LAST_ZONE);
+        assert_eq!(s.state.zone_progression.current_subzone_id, part.id);
         assert!(s
             .state
             .zone_progression
             .is_boss_defeated(LAST_ZONE, part.id));
         assert!(!s.state.is_fighting_subzone_boss());
-        quest::core::enemy_spawning::spawn_enemy_if_needed(&mut s.state);
+        quest::core::enemy_spawning::spawn_enemy_if_needed(&mut s.state, &mut rand::rng());
         let enemy = s.state.combat_state.current_enemy.as_mut().unwrap();
         enemy.max_hp = max_hp;
         enemy.current_hp = max_hp;

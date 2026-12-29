@@ -1,6 +1,6 @@
 //! Read-only view of the active character. No routing, RNG or game mutation.
 use super::*;
-use quest::ui::game_common::format_number;
+use quest::utils::format::format_number;
 
 fn counted(n: u64, noun: &str) -> String {
     format!(
@@ -21,7 +21,9 @@ fn journal_counts() {
 use quest::{
     achievements::{get_title_text, AchievementId},
     ascension,
-    character::{calculation::calculate_derived_stats, get_prestige_tier, prestige::can_prestige},
+    character::{
+        calculation::calculate_derived_stats, prestige::can_prestige, prestige::get_prestige_tier,
+    },
     core::constants::*,
     loom::PatternMilestone,
     power_cores, vessel,
@@ -42,76 +44,64 @@ mod tests;
 // Visible zones and completed boss sets belong to this prestige cycle.
 // The immediate combat hint is separate from the furthest visible gate.
 fn journey(state: &GameState) -> Value {
-    let (visible, completed, accessible) = zone_counts(state);
-    let gate = if accessible < visible {
-        zone_gate_hint(accessible + 1, state.prestige_rank, state.ascension_level)
-    } else {
-        None
-    };
-    let era = match state.current_zone_id() {
+    let (visible, completed) = zone_counts(state);
+    let gate = state.zone_progression.next_closed_gate(
+        state.prestige_rank,
+        state.ascension_level,
+        state.cached_fracture_zone_cap,
+        state.cached_loom_zone_cap,
+    );
+    let accessible = gate.map_or(visible, |g| g.zone_id - 1);
+    let gate = gate.map(|g| g.hint());
+    let era = match state.zone_progression.current_zone_id {
         FIRST_LOOM_ZONE_ID.. => "Loom",
         FIRST_FRACTURE_ZONE_ID.. => "Fracture",
         _ => "Expanse",
     };
-    let (region, description) = get_subzone(state.current_zone_id(), state.current_subzone_id())
-        .map(|(zone, sub)| (zone.description, sub.description))
-        .unwrap_or_default();
+    let (region, description) = get_subzone(
+        state.zone_progression.current_zone_id,
+        state.zone_progression.current_subzone_id,
+    )
+    .map(|(zone, sub)| (zone.description, sub.description))
+    .unwrap_or_default();
     json!({"visible":visible, "completed":completed, "accessible":accessible,
            "gate":gate, "era":era, "region":region, "description":description})
 }
 
-// At high PR the next prestige can be millions of levels away. Sum the
-// original, individually rounded level costs once, then update only the
-// portions that changed as a hero levels, spends PR or changes characters.
-#[derive(Clone, Copy)]
-struct LevelSpan {
-    first: u32,
-    end: u32,
-    xp: u128,
-}
-
-#[derive(Default)]
-pub(super) struct PrestigeXp(std::cell::Cell<Option<LevelSpan>>);
-
-impl PrestigeXp {
-    // Warm the display cache in small slices while the game is collecting
-    // its initial XP samples. No ETA is shown until the original rate exists.
-    pub(super) fn warm(&self, first: u32, end: u32) {
-        let ready = self
-            .0
-            .get()
-            .filter(|span| span.first <= first && first < span.end)
-            .map_or(first, |span| span.end);
-        if ready < end {
-            let slice = (end - first).div_ceil(64);
-            self.between(first, ready.saturating_add(slice).min(end));
+pub(super) fn encounter(event: &TickEvent) -> Option<(String, bool, bool)> {
+    use TickEvent::*;
+    Some(match event {
+        PlayerAttack { damage, was_crit } => (format!("You hit for {damage}"), *was_crit, true),
+        EnemyAttack { damage, enemy_name } => {
+            (format!("{enemy_name} hits for {damage}"), false, false)
         }
-    }
-
-    pub(super) fn between(&self, first: u32, end: u32) -> u64 {
-        fn sum(from: u32, to: u32) -> u128 {
-            (from..to).map(|lv| u128::from(xp_for_next_level(lv))).sum()
+        DamageReflected { damage } => (format!("You reflect {damage} damage"), false, true),
+        EnemyDefeated {
+            enemy_name,
+            xp_gained,
         }
-        let xp = match self.0.get() {
-            Some(old)
-                if first
-                    .abs_diff(old.first)
-                    .saturating_add(end.abs_diff(old.end))
-                    < end - first =>
-            {
-                old.xp + sum(first, old.first) + sum(old.end, end)
-                    - sum(old.first, first)
-                    - sum(end, old.end)
-            }
-            _ => sum(first, end),
-        };
-        self.0.set(Some(LevelSpan { first, end, xp }));
-        xp.try_into().unwrap_or(u64::MAX)
-    }
+        | DungeonEliteDefeated {
+            enemy_name,
+            xp_gained,
+        } => (
+            format!("{enemy_name} defeated!  +{xp_gained} XP"),
+            false,
+            true,
+        ),
+        SubzoneBossDefeated { xp_gained, .. } | DungeonBossDefeated { xp_gained, .. } => {
+            (format!("Boss defeated!  +{xp_gained} XP"), false, true)
+        }
+        PlayerAttackBlocked { weapon_needed } => {
+            (format!("Blocked · {weapon_needed} required"), false, true)
+        }
+        PlayerDied | PlayerDiedInDungeon => ("You fell in battle".into(), false, false),
+        CombatRetreat { zone_name, .. } => (format!("Retreating to {zone_name}"), false, false),
+        _ => return None,
+    })
 }
 
 // Same order as the terminal hero sheet: zone data first, discoveries last.
-fn prestige_unlocks(rank: u32) -> Vec<&'static str> {
+fn prestige_unlocks(rank: u64) -> Vec<&'static str> {
     let mut names: Vec<_> = quest::zones::get_all_zones()
         .iter()
         .filter(|zone| zone.prestige_requirement == rank && rank > 0)
@@ -157,7 +147,7 @@ impl Session {
         use Frontier::*;
         let s = &self.state;
         let z = &s.zone_progression;
-        let id = s.current_zone_id();
+        let id = s.zone_progression.current_zone_id;
         if get_zone(id).is_none() {
             return Unknown;
         }
@@ -229,13 +219,13 @@ impl Session {
     fn crossing_label(&self, gate: Frontier, finale: Option<&str>) -> String {
         use Frontier::*;
         let s = &self.state;
-        let next = s.current_zone_id().saturating_add(1);
+        let next = s.zone_progression.current_zone_id.saturating_add(1);
         match gate {
             Road | Saved | Unknown => String::new(),
             Last => finale
                 .map(str::to_owned)
                 .or_else(|| {
-                    get_zone(s.current_zone_id())?
+                    get_zone(s.zone_progression.current_zone_id)?
                         .subzones
                         .last()
                         .map(|last| format!("Defeat {}", last.boss.name))
@@ -313,14 +303,14 @@ impl Session {
         });
         let d = calculate_derived_stats(&s.attributes, &s.equipment, &self.enhancement.levels);
         let cores = power_cores::get_unlocked_cores(&self.achievements);
-        let rate: u32 = cores.iter().map(|c| c.pr_per_day).sum();
+        let rate: u64 = cores.iter().map(|c| c.pr_per_day).sum();
         let mut path = Vec::new();
         let mut add = |label: &str, value: String| path.push(json!([label, value]));
         add(
             "Prestige",
             format!(
                 "P{}   /   {}",
-                format_number(s.prestige_rank.into()),
+                format_number(s.prestige_rank),
                 counted(s.total_prestige_count, "reset")
             ),
         );
@@ -398,7 +388,7 @@ impl Session {
                 format!(
                     "{}   /   {:.1}x combat",
                     s.ascension_level,
-                    ascension::ascension_combat_multiplier(s.ascension_level)
+                    ascension::types::ascension_combat_multiplier(s.ascension_level)
                 ),
             );
         }
@@ -414,7 +404,7 @@ impl Session {
         }
         // A prestige reset keeps the last clear but restarts this route.
         // Leave the local frontier hint free to explain the active gate.
-        if s.current_zone_id() != LAST_LOOM_ZONE_ID {
+        if s.zone_progression.current_zone_id != LAST_LOOM_ZONE_ID {
             if let Some(status) = &finale {
                 add("Milestone", status.clone());
             }
@@ -429,14 +419,7 @@ impl Session {
                 },
             );
         }
-        let logs: Vec<_> = s
-            .combat_state
-            .combat_log
-            .iter()
-            .rev()
-            .take(10)
-            .map(|e| json!([e.message, e.is_crit, e.is_player_action]))
-            .collect();
+        let logs = &self.encounters;
         let notes: Vec<_> = s
             .ticker
             .visible_entries(120)
@@ -472,7 +455,7 @@ impl Session {
             && !s.zone_progression.is_zone_unlocked(FIRST_LOOM_ZONE_ID)
         {
             if let Some(first) = get_zone(FIRST_LOOM_ZONE_ID) {
-                let cost = ascension::ascension_cost(s.ascension_level + 1);
+                let cost = ascension::types::ascension_cost(s.ascension_level + 1);
                 advice = format!(
                     "Keep P{} after ascending to open Zone {}. The cost is P{}.",
                     first.prestige_requirement, first.id, cost
@@ -480,29 +463,25 @@ impl Session {
             }
         }
         let boss = s.is_fighting_subzone_boss() && s.active_fishing.is_none();
+        let crit = quest::core::power_rating::hero_crit_stats(s);
         let bonuses = &s.cached_prestige_bonuses;
         let tier = get_prestige_tier(s.prestige_rank);
         let next = get_next_prestige_tier(s.prestige_rank);
         let xp_rate = s.xp_per_hour();
-        let remaining = xp_for_next_level(s.player_level()).saturating_sub(s.player_xp());
-        let eta = |xp: u64| {
+        let remaining = xp_for_next_level(s.character_level).saturating_sub(s.character_xp);
+        let eta = |xp: f64| {
             xp_rate
                 .filter(|&rate| rate > 0)
-                .map(|rate| (xp as f64 / rate as f64 * 3600.) as u64)
+                .map(|rate| (xp / rate as f64 * 3600.) as u64)
         };
-        let prestige_eta = if s.player_level() >= next.required_level {
+        let level = u64::from(s.character_level);
+        let prestige_eta = if level >= next.required_level {
             None
-        } else if xp_rate.is_some_and(|r| r > 0) {
-            let future = self
-                .prestige_xp
-                .between(s.player_level() + 1, next.required_level);
-            eta(remaining.saturating_add(future))
         } else {
-            self.prestige_xp
-                .warm(s.player_level() + 1, next.required_level);
-            None
+            eta(remaining as f64
+                + quest::core::xp::xp_between_levels(level + 1, next.required_level))
         };
-        let now = quest::chrono::Utc::now();
+        let now = quest::core::clock::UtcTime::now();
         let frontier = self.frontier();
         let nearest = party
             .active_missions
@@ -514,16 +493,16 @@ impl Session {
                 )
             })
             .min_by_key(|m| m.ends_at);
-        let mission_eta = nearest.map(|m| (m.ends_at - now).num_seconds().max(0));
+        let mission_eta = nearest.map(|m| (m.ends_at - now).as_secs().max(0));
         // Resolve the nearest ETA and the individual gauges from the same
         // wall-clock sample. An absent grant timestamp is ready, as in Quest.
-        let core_times = |core: &power_cores::PowerCoreDef| {
+        let core_times = |core: &power_cores::types::PowerCoreDef| {
             let last = p
                 .power_core_last_granted
                 .get(&core.achievement_id)
                 .copied()
                 .unwrap_or(0);
-            let elapsed = now.timestamp().saturating_sub(last).max(0);
+            let elapsed = now.as_secs().saturating_sub(last).max(0);
             let period = power_cores::fill_duration_secs(core.pr_per_day);
             (
                 power_cores::fill_ratio(elapsed, period),
@@ -594,9 +573,9 @@ impl Session {
                 .collect::<Vec<_>>();
         json!({
             "title":self.title(),"prestigeTier":tier.name,
-            "power":s.cached_power_rating as u64,"xpPerHour":xp_rate,"levelEta":eta(remaining),
+            "power":s.cached_power_rating as u64,"xpPerHour":xp_rate,"levelEta":eta(remaining as f64),
             "prestigeEta":prestige_eta,"prestigeBase":tier.multiplier,"nextPrestigeRank":next.rank,
-            "prestigeMultiplier":quest::DerivedStats::prestige_multiplier(tier.multiplier, &s.attributes),
+            "prestigeMultiplier":quest::character::multipliers::prestige_multiplier_with_equipment(tier.multiplier, &s.attributes, &s.equipment),
             "nextPrestigeBonus":next.multiplier - tier.multiplier,"nextUnlocks":prestige_unlocks(next.rank),
             "deep":deep, "missionEta":mission_eta, "nextCoreEta":next_core_eta, "gearPower":gear_power,
             "sigilSlots":sigil_slots, "sigilUnlocked":s.storm_sigils.slots_unlocked,
@@ -612,10 +591,10 @@ impl Session {
             "path":path,"log":logs,"ticker":notes,"scroll":s.ticker.scroll_offset,"enhancements":self.enhancement.levels,
             "attributeCap":s.get_attribute_cap(),
             "attributeModifiers":AttributeType::all().map(|k|s.attributes.modifier(k)),
-            "attributes":AttributeType::all().map(|k|[k.abbrev().to_string(),format_number(s.attributes.get(k).into())]),
+            "attributes":AttributeType::all().map(|k|[k.abbrev().to_string(),format_number(s.attributes.get(k))]),
             "derived":[["Physical",format_number(d.physical_damage)],["Magic",format_number(d.magic_damage)],
-                ["Defense",format_number(d.defense)],["Crit chance",format!("{}%",d.crit_chance_percent)],
-                ["Crit power",format!("{:.2}x",d.crit_multiplier)],["Attack speed",format!("{:.2}x",d.attack_speed_multiplier)],
+                ["Defense",format_number(d.defense)],["Total crit",format!("{:.0}%",crit.total_percent)],
+                ["Crit power",format!("{:.2}x",crit.multiplier)],["Attack speed",format!("{:.2}x",d.attack_speed_multiplier)],
                 ["HP recovery",format!("{:.2}x",d.hp_regen_multiplier)],["XP",format!("{:.2}x",d.xp_multiplier)]],
             "prestigeBonus":format!("+{} HP   +{} damage   +{} defense   +{:.1}% crit",
                 format_number(bonuses.flat_hp),format_number(bonuses.flat_damage),format_number(bonuses.flat_defense),bonuses.crit_chance),

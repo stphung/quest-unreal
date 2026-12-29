@@ -4,17 +4,21 @@ use super::{cli_save, failure, figures::Figures, profiles::Profiles, Session};
 use quest::{
     achievements, challenges,
     character::manager::CharacterManager,
-    chrono, core,
+    core::{
+        self,
+        clock::{self, UtcTime},
+    },
     deep::DeepUiState,
     enhancement, haven,
     input::{self, GameOverlay, HavenUiState, InputResult, SoulforgeUiState},
-    loom::LoomUiState,
+    loom::{self, LoomUiState},
     main_helpers::{
         self,
-        achievements::{log_synced_achievements, track_input_achievements},
+        achievements::{clear_synced_achievements, track_input_achievements},
         game_context::GameContext,
-        offline::apply_offline_xp,
-        persistence::save_files,
+        messages::open_next_message,
+        offline::{apply_offline_xp, TimeAsleep},
+        persistence::{extract_save_event, save_files},
     },
     ratatui::{
         backend::TestBackend,
@@ -35,13 +39,6 @@ use std::{
 };
 
 include!(concat!(env!("OUT_DIR"), "/load.rs"));
-mod milestone {
-    use quest::{core, history, zones, GameState};
-    include!(concat!(env!("OUT_DIR"), "/milestone.rs"));
-    pub(super) fn changed(result: &quest::TickResult, state: &GameState) -> bool {
-        extract_save_event(&result.events, state).is_some()
-    }
-}
 
 pub struct Screens {
     pub overlay: GameOverlay,
@@ -55,6 +52,7 @@ pub struct Screens {
     pub(super) surge: Option<ChronoSurgeState>,
     pub(super) summary: Option<ChronoSurgeSummary>,
     pub(crate) profiles: Profiles,
+    time_asleep: TimeAsleep,
     last_autosave: Instant,
     last_written: Option<(Instant, String)>,
     // The latest attempt, while progress is still only in memory.
@@ -80,6 +78,7 @@ impl Screens {
             surge: None,
             summary: None,
             profiles: Profiles::default(),
+            time_asleep: TimeAsleep::default(),
             last_autosave: Instant::now(),
             last_written: None,
             save_failed: None,
@@ -149,22 +148,24 @@ fn only_the_play_command_opens_personal_saves() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-include!(concat!(env!("OUT_DIR"), "/tally.rs"));
 impl Session {
-    #[allow(clippy::needless_borrow)]
     fn skip_surge(&mut self) {
-        let mut state = &mut self.state;
-        let mut tick_counter = &mut self.tick;
-        let mut haven = &mut self.haven;
-        let mut enhancement = &mut self.enhancement;
-        let mut deep_state = &mut self.deep;
-        let mut global_achievements = &mut self.achievements;
-        let mut loom_state = &mut self.loom;
-        let debug_mode = false;
-        let mut chrono_surge = self.ui.surge.take();
-        let chrono_summary;
-        include!(concat!(env!("OUT_DIR"), "/skip.rs"));
-        self.ui.summary = chrono_summary;
+        let Some(mut surge) = self.ui.surge.take() else {
+            return;
+        };
+        let (summary, _) = main_helpers::chrono_surge::finish_chrono_surge(
+            &mut surge,
+            &mut self.state,
+            &mut self.tick,
+            &mut self.haven,
+            &mut self.enhancement,
+            &mut self.deep,
+            &mut self.achievements,
+            &mut self.loom,
+            false,
+        );
+        self.state.chrono_surge_active = false;
+        self.ui.summary = Some(summary);
         self.save();
     }
     pub fn resume(&mut self) -> Option<()> {
@@ -226,6 +227,7 @@ impl Session {
         let mut loom_state = &mut self.loom;
         include!(concat!(env!("OUT_DIR"), "/resume.rs"));
         self.state = state;
+        self.ui.time_asleep = TimeAsleep::default();
         self.ui.last_autosave = Instant::now();
         if let Some(report) = offline_report {
             self.ui.overlay = GameOverlay::OfflineWelcome { report };
@@ -235,19 +237,27 @@ impl Session {
     // Like the terminal, check wall time independently of the monotonic
     // gameplay timer. Never advance a preview or a stale hero in the lobby.
     pub(super) fn resume_from_sleep(&mut self) -> bool {
-        if self.ui.profiles.manager.is_none()
-            || self.ui.profiles.lobby.is_some()
-            || matches!(self.ui.overlay, GameOverlay::OfflineWelcome { .. })
+        let welcome_can_open = !matches!(self.ui.overlay, GameOverlay::OfflineWelcome { .. });
+        self.credit_sleep(welcome_can_open)
+    }
+
+    fn credit_sleep(&mut self, welcome_can_open: bool) -> bool {
+        if self.ui.profiles.manager.is_none() || self.ui.profiles.lobby.is_some() {
+            return false;
+        }
+        let now = clock::now_secs();
+        self.ui.time_asleep.notice(&mut self.state, now);
+        if !welcome_can_open || !self.ui.time_asleep.hand_over(&mut self.state, now) {
+            return false;
+        }
+        if let Some(report) = apply_offline_xp(&mut self.state, &self.haven, &mut self.achievements)
         {
-            return false;
-        }
-        let elapsed_since_save = chrono::Utc::now().timestamp() - self.state.last_save_time;
-        let suspended = include!(concat!(env!("OUT_DIR"), "/suspended.rs"));
-        if !suspended {
-            return false;
-        }
-        if let Some(report) = apply_offline_xp(&mut self.state, &self.haven) {
-            self.ui.overlay = GameOverlay::OfflineWelcome { report };
+            let welcome = GameOverlay::OfflineWelcome { report };
+            if main_helpers::scene::is_realtime_minigame(&self.state) {
+                self.ui.queue.push_back(welcome);
+            } else {
+                self.ui.overlay = welcome;
+            }
         }
         self.ui.last_autosave = Instant::now();
         self.ui.resumed = true;
@@ -263,7 +273,7 @@ impl Session {
             && now.duration_since(self.ui.last_autosave)
                 >= Duration::from_secs(core::constants::AUTOSAVE_INTERVAL_SECONDS)
         {
-            self.state.last_save_time = chrono::Utc::now().timestamp();
+            self.state.last_save_time = clock::now_secs();
             self.ui.last_autosave = now;
             self.save();
         } else if self
@@ -308,7 +318,7 @@ impl Session {
             }
         }
         match files.change(None, &outputs, |manager| {
-            save_files(
+            if !save_files(
                 manager,
                 &self.state,
                 &self.achievements,
@@ -316,7 +326,9 @@ impl Session {
                 &self.enhancement,
                 &self.deep,
                 &self.loom,
-            );
+            ) {
+                return false;
+            }
             #[cfg(any(test, feature = "playtest"))]
             if rewind {
                 // The stock writer skips undiscovered systems. As above,
@@ -339,13 +351,9 @@ impl Session {
             Ok(true) => {
                 self.ui.save_failed = None;
                 self.ui.profiles.save_warning.clear();
-                self.ui.last_written = Some((
-                    Instant::now(),
-                    chrono::Local::now().format("%H:%M").to_string(),
-                ));
+                self.ui.last_written = Some((Instant::now(), UtcTime::now().format_local("%H:%M")));
             }
-            Ok(false) => (),
-            Err(_) => {
+            Ok(false) | Err(_) => {
                 self.ui.save_failed = Some(Instant::now());
                 self.ui.profiles.save_warning = files.lost().unwrap_or_else(|| UNSAVED.into());
             }
@@ -373,12 +381,13 @@ impl Session {
     pub(super) fn save_for_exit(&mut self) {
         // A paid Surge has unsimulated ticks. Finish them with Quest's skip.
         // Both the skip and the wake paths already save their own changes.
-        let surge = self.state.chrono_surge_active;
+        let surge = self.ui.surge.is_some();
         if surge {
             self.skip_surge();
         }
-        // Check for sleep before an ordinary final save stamps away time.
-        if !self.resume_from_sleep() && !surge {
+        // Quit can bypass a welcome still on screen. Credit any further
+        // time asleep before the final save stamps away that interval.
+        if !self.credit_sleep(true) && !surge {
             self.save();
         }
     }
@@ -457,8 +466,8 @@ impl Session {
         if self.profile_input(event) {
             return;
         }
-        // Quest saves even an empty Clear and closes the build review on
-        // failure. A direct key or queued click must respect the live panel.
+        // Recheck disabled actions here. A queued click can arrive after
+        // a title was cleared or the Loom spent a source buffer.
         match &self.ui.overlay {
             GameOverlay::Achievements { title_browser, .. }
                 if title_browser.showing
@@ -502,6 +511,7 @@ impl Session {
                 self.save();
                 // The roster would drop the hero, and with it everything unsaved.
                 if self.ui.profiles.save_warning == UNSAVED {
+                    self.ui.overlay = GameOverlay::None;
                     return;
                 }
                 if std::env::var("QUEST_UNREAL_ROSTER").as_deref() == Ok("1") {
@@ -511,12 +521,10 @@ impl Session {
                 }
             }
             InputResult::NeedsSave if self.ui.profiles.lobby.is_some() => {
-                // A title can be selected before a character is loaded. The
-                // account is live here, while any previous hero is stale.
+                // Only update the title. A previous hero or debug run may
+                // still have unsaved achievements in memory.
                 if let Some(files) = self.ui.profiles.files.as_mut() {
-                    match files.change(None, &["achievements.json".into()], |_| {
-                        achievements::save_achievements(&self.achievements).is_ok()
-                    }) {
+                    match files.save_selected_title(self.achievements.selected_title) {
                         Ok(true) => (),
                         Ok(false) => {
                             self.protect_roster("Could not save the selected title.".into())
@@ -574,24 +582,25 @@ impl Session {
         }
         true
     }
+    #[allow(clippy::needless_borrow)]
     pub fn finish_tick(&mut self, tick_result: &mut TickResult) {
-        let tick_flags =
+        let mut tick_flags =
             quest::tick_events::apply_tick_events(&mut self.state, &tick_result.events);
+        // Keep the signal for the finale, even if a terminal preview enabled
+        // Act II. The terminal's discovery prompt would offer a launch burn.
+        tick_flags.vessel_signal_discovered = false;
         self.state.ticker.viewport_width = 120;
         self.state.ticker.tick();
-        self.state
-            .combat_state
-            .visual_effects
-            .retain_mut(|effect| effect.update(quest::TICK_INTERVAL_MS as f64 / 1000.));
-        let pending_overlays = &mut self.ui.queue;
+        let state = &self.state;
+        let mut pending_overlays = &mut self.ui.queue;
         let deep_ui = &self.ui.deep;
         let haven_ui = &self.ui.haven;
         let soulforge_ui = &self.ui.forge;
         let exchange_ui = &self.ui.market;
         let loom_ui = &self.ui.loom;
-        let mut overlay = std::mem::replace(&mut self.ui.overlay, GameOverlay::None);
+        let mut overlay = &mut self.ui.overlay;
         // Move owned events back out after using the terminal's overlay ordering.
-        let milestone = milestone::changed(tick_result, &self.state);
+        let milestone = extract_save_event(&tick_result.events).is_some();
         let events = std::mem::take(&mut tick_result.events);
         let save = milestone
             || tick_result.achievements_changed
@@ -604,7 +613,6 @@ impl Session {
         tick_result.events = events;
         let tick_result = result;
         include!(concat!(env!("OUT_DIR"), "/queue.rs"));
-        self.ui.overlay = overlay;
         if save {
             self.save()
         }

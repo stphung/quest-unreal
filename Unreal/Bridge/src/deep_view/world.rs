@@ -11,11 +11,11 @@ use quest::{
 use std::cmp::Reverse;
 
 /// As in Quest's squad screen, which stops adding people here.
-const SQUAD: usize = 5;
+pub(super) const SQUAD: usize = 5;
 /// The people whom Quest sends along when the Deep is found.
 const FOUNDERS: u64 = 3;
 
-fn member(m: &Mercenary, now: DateTime<Utc>) -> Value {
+fn member(m: &Mercenary, now: UtcTime) -> Value {
     let (status, mission) = match m.status {
         MercStatus::Available => ("Ready", 0),
         MercStatus::OnMission(id) => ("Deployed", id),
@@ -83,7 +83,7 @@ pub(super) fn story(d: &DeepState, m: &Mission) -> String {
 }
 
 /// How they are getting on while they are still below.
-pub(super) fn news(d: &DeepState, m: &Mission, now: DateTime<Utc>) -> String {
+pub(super) fn news(d: &DeepState, m: &Mission, now: UtcTime) -> String {
     let names = names(d, &m.squad);
     if m.mission_type == MissionType::Breakthrough && m.layer == GATEWAY_LAYER {
         return errands::news_of_the_last(m.progress(now), &names, m.id);
@@ -209,19 +209,24 @@ fn open(d: &DeepState, m: &Mission) -> bool {
 }
 
 /// The power that Quest rolled against, before anybody learned from the trip.
-fn strength(d: &DeepState, m: &Mission) -> u32 {
-    let learned = |id: u64| {
-        let ups = m.result.iter().flat_map(|r| &r.merc_level_ups);
-        ups.filter(|up| up.0 == id).map(|up| up.1).sum::<u32>()
-    };
+pub(super) fn strength(d: &DeepState, m: &Mission) -> u32 {
     let members = m.squad.iter().filter_map(|&id| d.session.find_merc(id));
-    members
-        .map(|m| {
-            let mut then = m.clone();
-            then.level = then.level.saturating_sub(learned(m.id)).max(1);
-            then.effective_power()
+    let recommended = m
+        .recommended_archetype
+        .filter(|_| deep::can_fail(m.mission_type));
+    let Some(result) = &m.result else {
+        return deep::squad::squad_power(&members.collect::<Vec<_>>(), recommended);
+    };
+    let before: Vec<_> = members
+        .cloned()
+        .map(|mut member| {
+            if let Some((_, learned)) = result.merc_level_ups.iter().find(|up| up.0 == member.id) {
+                member.level = member.level.saturating_sub(*learned).max(1);
+            }
+            member
         })
-        .sum()
+        .collect();
+    deep::squad::squad_power(&before.iter().collect::<Vec<_>>(), recommended)
 }
 
 /// A word from below, while a squad waits with news that has a scene of its
@@ -271,17 +276,32 @@ pub(super) fn prizes(panel: &mut Value, d: &DeepState, m: &Mission) {
             );
         }
         (MissionType::GatewayExpedition, ..) if opens => {
+            if let Some(core) = core {
+                line(
+                    panel,
+                    core.name,
+                    format!("+{} prestige a day", core.pr_per_day),
+                    GOLD,
+                );
+            }
+            line(panel, &format!("Layer {}", m.layer), "Cleared", MINT);
             line(panel, "Beyond the Gateway", "The Loom of Worlds", MINT);
             line(panel, "It weaves", "New zones and prestige", GOLD);
             line(panel, "Where to find it", "Close the Deep, then L", COOL);
         }
         (MissionType::Construction(infra), ..) if won => {
-            let effect = honest(short_infra_desc(infra));
-            line(panel, infra.display_name(), effect, MINT);
-            // An order keeps the time that it was written with.
-            if matches!(infra, Infrastructure::Outpost | Infrastructure::Bridge) {
-                line(panel, "It helps", "From the next new order on", MUTED);
-            }
+            line(
+                panel,
+                infra.display_name(),
+                texts::building_effect(infra),
+                MINT,
+            );
+            line(
+                panel,
+                "Use",
+                texts::building_lasts(&d.persistent, infra, m.layer),
+                MUTED,
+            );
         }
         _ => {}
     }
@@ -306,9 +326,9 @@ pub(super) fn prizes(panel: &mut Value, d: &DeepState, m: &Mission) {
             );
         }
     }
-    // Quest has orders for three layers at a time.
-    if m.mission_type == MissionType::Breakthrough && opens && m.layer > 2 {
-        let left = format!("Layer {}", m.layer - 2);
+    let behind = deep::layers::MISSION_LAYERS_BEHIND_FRONTIER;
+    if m.mission_type == MissionType::Breakthrough && opens && m.layer > behind {
+        let left = format!("Layer {}", m.layer - behind);
         line(panel, &left, "Too far up for new orders", MUTED);
     }
     if is_seal(m) && won && !opens {
@@ -335,54 +355,87 @@ pub(super) fn prizes(panel: &mut Value, d: &DeepState, m: &Mission) {
 }
 
 /// What the company knows about a layer now, and what that is good for. Quest
-/// teaches it after every mission, also after a failed one. Whoever has just
-/// opened the way down has better things to tell.
+/// teaches it after every mission, including a failed one.
 pub(super) fn learned(panel: &mut Value, d: &DeepState, m: &Mission) {
     let Some(layer) = d.persistent.layer_record(m.layer) else {
         return;
     };
-    // A Watchtower shows more of the layer than anybody learned while they built it.
-    let gain = deep::familiarity_gain(m.mission_type)
-        + match m.mission_type {
-            MissionType::Construction(Infrastructure::Watchtower) => 40,
-            _ => 0,
-        };
-    // At the top nobody can tell whether there was anything left to learn.
-    if m.result.is_none() || opens(d, m) || gain == 0 || layer.familiarity >= 100 {
-        return;
-    }
+    // The result stores neither the previous percentage nor how much of a
+    // Watchtower bonus was left at the cap. Report the current reading.
     let level = FamiliarityLevel::from_familiarity(layer.familiarity);
-    let new = FamiliarityLevel::from_familiarity(layer.familiarity.saturating_sub(gain)) != level;
-    let faster = (1. - level.duration_factor()) * 100.;
-    let value = match new {
-        // An order keeps the time that it was written with.
-        true => format!("{}, new orders {faster:.0}% faster", level.display_name()),
-        false => format!("+{gain}  ·  {}%", layer.familiarity),
-    };
-    line(panel, "Familiarity", value, if new { MINT } else { COOL });
+    line(
+        panel,
+        "Familiarity",
+        format!("{}%  ·  {}", layer.familiarity, level.display_name()),
+        COOL,
+    );
+}
+
+/// The squad behind the quick launch and the numbers printed beside it.
+pub(super) struct Plan {
+    ids: Vec<u64>,
+    pub(super) forecast: SquadForecast,
+}
+
+pub(super) fn plans(d: &DeepState, aim: &Aim) -> Vec<Plan> {
+    let ready = deep::available_mercs(&d.session.roster);
+    d.session
+        .available_missions
+        .iter()
+        .map(|m| {
+            let ids: Vec<_> = crew(d, m, aim)
+                .into_iter()
+                .map(|row| ready[row].id)
+                .collect();
+            let forecast = deep::squad_forecast(m, &ids, &d.session, &d.persistent);
+            Plan { ids, forecast }
+        })
+        .collect()
 }
 
 /// Marks in an hour, after the price of the order.
-fn hourly(d: &DeepState, m: &AvailableMission) -> i64 {
-    let (low, high) = pay(d, m.mission_type, m.layer);
+fn hourly(m: &AvailableMission, forecast: &SquadForecast) -> i64 {
+    let (low, high) = forecast.marks;
     let gain = i64::from(low) + i64::from(high) - 2 * i64::from(m.marks_cost);
-    gain * 1800 / (m.duration_secs.max(1) as i64)
+    gain * 1800 / forecast.duration_secs.max(1) as i64
 }
 
-/// The order that brings the most marks in an hour, of those that the company
-/// can pay for, that its strongest squad can manage, and that end in time.
-fn earner(d: &DeepState, power: u32, within: Option<i64>) -> Option<usize> {
-    let s = &d.session;
-    s.available_missions
+/// Compare orders using the people who would actually go.
+fn earners(d: &DeepState, plans: &[Plan], within: Option<i64>) -> (Option<usize>, Option<usize>) {
+    let orders = d
+        .session
+        .available_missions
         .iter()
+        .zip(plans)
         .enumerate()
-        .filter(|(_, m)| m.marks_cost <= s.warband_marks)
-        .filter(|(_, m)| is_safe(m.mission_type) || m.min_squad_power <= power)
-        .filter(|(_, m)| within.is_none_or(|limit| m.duration_secs as i64 <= limit))
-        .map(|(row, m)| (hourly(d, m), row))
+        .filter(|(_, (m, plan))| {
+            m.marks_cost <= d.session.warband_marks
+                && (!deep::can_fail(m.mission_type)
+                    || plan.forecast.power >= plan.forecast.recommended_power)
+        });
+    let earn = orders
+        .clone()
+        .filter(|(_, (_, plan))| {
+            within.is_none_or(|limit| plan.forecast.duration_secs as i64 <= limit)
+        })
+        .map(|(row, (m, plan))| (hourly(m, &plan.forecast), Reverse(row)))
         .filter(|&(gain, _)| gain > 0)
-        .max_by_key(|&(gain, row)| (gain, Reverse(row)))
-        .map(|(_, row)| row)
+        .max()
+        .map(|(_, Reverse(row))| row);
+    let night = orders
+        .filter(|(_, (m, plan))| {
+            !is_seal_order(m.mission_type) && plan.forecast.duration_secs >= 4 * 3600
+        })
+        .map(|(row, (m, plan))| {
+            (
+                income(&plan.forecast) as i64 - i64::from(m.marks_cost),
+                Reverse(row),
+            )
+        })
+        .filter(|&(marks, _)| marks > 0)
+        .max()
+        .map(|(_, Reverse(row))| row);
+    (earn, night)
 }
 
 /// A bridge that somebody could build now. It is the one thing that helps on
@@ -404,14 +457,14 @@ struct Party {
 
 /// The strongest squad for each moment at which somebody comes home or gets well.
 /// A squad comes home as a whole, so everybody of that minute counts.
-fn parties(d: &DeepState, now: DateTime<Utc>) -> Vec<Party> {
+fn parties(d: &DeepState, now: UtcTime, order: Option<&AvailableMission>) -> Vec<Party> {
     let away = |m: &Mercenary| match m.status {
         MercStatus::OnMission(id) => {
             let mut out = d.session.active_missions.iter();
             let sent = out.find(|m| m.id == id);
-            sent.map_or(0, |m| (m.ends_at - now).num_seconds().max(0))
+            sent.map_or(0, |m| (m.ends_at - now).as_secs().max(0))
         }
-        MercStatus::Injured { recover_at } => (recover_at - now).num_seconds().max(0),
+        MercStatus::Injured { recover_at } => (recover_at - now).as_secs().max(0),
         MercStatus::Available | MercStatus::Lost => 0,
     };
     let mut people: Vec<_> = roster(d)
@@ -427,10 +480,15 @@ fn parties(d: &DeepState, now: DateTime<Utc>) -> Vec<Party> {
         best.extend(group.iter().map(|&(_, power, id)| (power, id)));
         best.sort_unstable();
         best.truncate(SQUAD);
+        let crew: Vec<_> = best.iter().map(|who| who.1).collect();
+        let power = order.map_or_else(
+            || best.iter().map(|who| who.0 .0).sum(),
+            |m| deep::squad_forecast(m, &crew, &d.session, &d.persistent).power,
+        );
         all.push(Party {
             wait: group.last().map_or(since, |who| who.0),
-            crew: best.iter().map(|who| who.1).collect(),
-            power: best.iter().map(|who| who.0 .0).sum(),
+            crew,
+            power,
         });
         rest = later;
     }
@@ -439,10 +497,9 @@ fn parties(d: &DeepState, now: DateTime<Utc>) -> Vec<Party> {
 
 /// Earliest projected squad with a chance of full success. A partial result
 /// pays marks but cannot clear a seal or open the Gateway.
-pub(crate) fn squad_wait(d: &DeepState, now: DateTime<Utc>) -> Option<i64> {
-    let (kind, layer) = progression(&d.persistent);
-    let need = deep::mission_power_threshold(layer, kind);
-    parties(d, now).into_iter().find_map(|party| {
+pub(crate) fn squad_wait(d: &DeepState, now: UtcTime, order: &AvailableMission) -> Option<i64> {
+    let need = deep::mission_power_threshold(order.layer, order.mission_type);
+    parties(d, now, Some(order)).into_iter().find_map(|party| {
         // The clock can reach zero before Quest releases a returning squad.
         let ready = party.wait > 0
             || party
@@ -455,18 +512,13 @@ pub(crate) fn squad_wait(d: &DeepState, now: DateTime<Utc>) -> Option<i64> {
 
 /// When the seal gets its answer: the squad there that is strong enough and due
 /// first, or the first of them if none is. Null while nobody is there.
-pub(crate) fn back(
-    d: &DeepState,
-    kind: MissionType,
-    layer: u32,
-    now: DateTime<Utc>,
-) -> Option<i64> {
+pub(crate) fn back(d: &DeepState, kind: MissionType, layer: u32, now: UtcTime) -> Option<i64> {
     let need = deep::mission_power_threshold(layer, kind);
     let there = d.session.active_missions.iter();
     there
         .filter(|m| m.mission_type == kind && m.layer == layer)
         .map(|m| {
-            let left = (m.ends_at - now).num_seconds().max(0);
+            let left = (m.ends_at - now).as_secs().max(0);
             (strength(d, m) < need, left)
         })
         .min()
@@ -474,7 +526,7 @@ pub(crate) fn back(
 }
 
 /// What the company works for, and whom it needs for that.
-struct Aim {
+pub(super) struct Aim {
     kind: MissionType,
     layer: u32,
     cost: u32,
@@ -483,6 +535,7 @@ struct Aim {
     /// In how many seconds all of them can go, and how much later would do no harm.
     due: i64,
     slack: i64,
+    hurry: Option<i64>,
     /// A squad that is worth waiting for, although the people at the fire would do.
     better: String,
     view: Value,
@@ -501,8 +554,8 @@ impl Aim {
     }
 
     /// The people whom the seal needs before this order ends.
-    fn needs(&self, order: &AvailableMission) -> &[u64] {
-        let late = length(order) as i64 > self.due + self.slack;
+    fn needs(&self, order: &AvailableMission, duration: u64) -> &[u64] {
+        let late = duration as i64 > self.due + self.slack;
         if late && !self.is(order) {
             &self.crew
         } else {
@@ -511,10 +564,10 @@ impl Aim {
     }
 }
 
-// Quest offers the expedition before the breakthrough at the Gateway.
+// Quest keeps an unopened Gateway on the board even if an older save has advanced beyond it.
 pub(crate) fn progression(p: &deep::DeepPersistent) -> (MissionType, u32) {
     let front = p.frontier_layer();
-    if front >= GATEWAY_LAYER && !p.gateway_opened {
+    if deep::clearing_mission(p, GATEWAY_LAYER) == Some(MissionType::GatewayExpedition) {
         (MissionType::GatewayExpedition, GATEWAY_LAYER)
     } else {
         (MissionType::Breakthrough, front)
@@ -522,12 +575,11 @@ pub(crate) fn progression(p: &deep::DeepPersistent) -> (MissionType, u32) {
 }
 
 /// The strongest squad that could leave now, against the seal that is in the way.
-fn aim(d: &DeepState, now: DateTime<Utc>) -> Aim {
+pub(super) fn aim(d: &DeepState, now: UtcTime) -> Aim {
     let (p, s) = (&d.persistent, &d.session);
     // A squad is back from a seal, and another report is read first. It must not give
     // away how that ended.
     let unread = s.pending_results.iter().skip(1).find(|m| is_seal(m));
-    // Quest holds back the seal of layer 30 until the Gateway stands open.
     let (kind, layer) = match unread {
         Some(m) => (m.mission_type, m.layer),
         None => progression(p),
@@ -540,11 +592,11 @@ fn aim(d: &DeepState, now: DateTime<Utc>) -> Aim {
         .position(|m| m.mission_type == kind && m.layer == layer);
     let order = row.map(|row| &board[row]);
     let cost = order.map_or(0, |m| m.marks_cost);
-    let lasts = order.map_or(0, |m| length(m) as i64);
+    let lasts = order.map_or(0, |m| deep::offer_duration_secs(m, p) as i64);
     let back = unread.map(|_| 0).or_else(|| back(d, kind, layer, now));
     let need = deep::mission_power_threshold(layer, kind);
 
-    let all = parties(d, now);
+    let all = parties(d, now, order);
     let power = all.first().filter(|p| p.wait == 0).map_or(0, |p| p.power);
     let able = all.iter().position(|p| p.power >= need);
     let first = able.map(|at| &all[at]);
@@ -558,22 +610,19 @@ fn aim(d: &DeepState, now: DateTime<Utc>) -> Aim {
     });
     // Without the marks for it, or while a squad is there, nobody is needed yet.
     let soon = back.is_none() && row.is_some() && cost <= s.warband_marks;
-    let strengths = |crew: &[u64]| -> Vec<u32> {
-        let people = crew.iter().filter_map(|&id| s.find_merc(id));
-        people.map(Mercenary::effective_power).collect()
-    };
     let mut crew = best
         .filter(|_| soon)
         .map(|p| p.crew.clone())
         .unwrap_or_default();
     let spare = slots(d) > s.active_mission_count() + 1;
-    crew.truncate(enough(&strengths(&crew), need, spare));
+    if let Some(m) = order {
+        crew.truncate(enough(d, m, &crew, spare));
+    }
     let due = best.map_or(0, |p| p.wait);
     // Whoever is needed at the seal soon must not leave for longer.
     let hurry = first
         .map(|p| if p.wait > 0 { p.wait } else { due })
         .filter(|&wait| wait > 0 && soon);
-    let earn = earner(d, power, hurry);
 
     let better = best.filter(|p| soon && p.wait > 0 && first.is_some_and(|f| f.wait == 0));
     let words = better.map(|p| {
@@ -588,8 +637,7 @@ fn aim(d: &DeepState, now: DateTime<Utc>) -> Aim {
         "later":first.or(all.last()).map_or(0, |p| p.power),"wait":first.map(|p| p.wait),
         "better":better.map(|p| json!({"wait":p.wait,"chance":(100. * chance(p.power, need)).round() as u32})),
         "crew":crew,"due":due,"slack":lasts / 10,"unread":unread.is_some(),
-        "trips":trips(d, cost, earn),"night":overnight(d, power),
-        "earn":earn,"bridge":bridge(d)});
+        "bridge":bridge(d)});
     Aim {
         kind,
         layer,
@@ -597,6 +645,7 @@ fn aim(d: &DeepState, now: DateTime<Utc>) -> Aim {
         crew,
         due,
         slack: lasts / 10,
+        hurry,
         better: words.unwrap_or_default(),
         view,
     }
@@ -621,54 +670,23 @@ fn span(secs: i64) -> String {
 }
 
 /// Marks that a squad brings home on average.
-fn income(d: &DeepState, kind: MissionType, layer: u32) -> f64 {
-    let (low, high) = pay(d, kind, layer);
-    f64::from(low + high) / 2.
+fn income(forecast: &SquadForecast) -> f64 {
+    let (low, high) = forecast.marks;
+    forecast.success_chance * f64::from(low + high) / 2.
 }
 
-/// How many more times somebody has to go down for the marks that are still
-/// missing. Those who are below already count.
-fn trips(d: &DeepState, cost: u32, earn: Option<usize>) -> Option<u32> {
+/// Estimate trips to cover the missing marks, including squads already out.
+fn trips(d: &DeepState, cost: u32, earn: Option<usize>, plans: &[Plan]) -> Option<u32> {
     let s = &d.session;
     let short = f64::from(cost.checked_sub(s.warband_marks).filter(|&m| m > 0)?);
-    let coming = s.active_missions.iter().map(|m| {
-        let need = deep::mission_power_threshold(m.layer, m.mission_type);
-        let sure = is_safe(m.mission_type);
-        let odds = if sure {
-            1.
-        } else {
-            chance(strength(d, m), need)
-        };
-        odds * income(d, m.mission_type, m.layer)
-    });
-    let short = short - coming.sum::<f64>();
-    let order = &s.available_missions[earn?];
-    let gain = income(d, order.mission_type, order.layer) - f64::from(order.marks_cost);
-    Some((short / gain.max(1.)).ceil().max(0.) as u32)
-}
-
-/// The order that brings the most for one press, for somebody who will not look
-/// in for hours.
-fn overnight(d: &DeepState, power: u32) -> Option<usize> {
-    let s = &d.session;
-    let brings = |m: &AvailableMission| {
-        let sure = is_safe(m.mission_type);
-        let odds = if sure {
-            1.
-        } else {
-            chance(power, m.min_squad_power)
-        };
-        (odds * income(d, m.mission_type, m.layer)) as i64 - i64::from(m.marks_cost)
-    };
-    let orders = s.available_missions.iter().enumerate();
-    orders
-        .filter(|(_, m)| !is_seal_order(m.mission_type) && m.marks_cost <= s.warband_marks)
-        .filter(|(_, m)| is_safe(m.mission_type) || m.min_squad_power <= power)
-        .filter(|(_, m)| length(m) >= 4 * 3600)
-        .map(|(row, m)| (brings(m), Reverse(row)))
-        .filter(|&(marks, _)| marks > 0)
-        .max()
-        .map(|(_, Reverse(row))| row)
+    let coming: f64 = s
+        .active_missions
+        .iter()
+        .map(|m| income(&outlook(d, m)))
+        .sum();
+    let row = earn?;
+    let gain = income(&plans[row].forecast) - f64::from(s.available_missions[row].marks_cost);
+    Some(((short - coming) / gain.max(1.)).ceil().max(0.) as u32)
 }
 
 /// What the player should know before these people take this order: that others
@@ -677,7 +695,10 @@ fn advice(d: &DeepState, aim: &Aim, order: &AvailableMission, squad: &[u64]) -> 
     if aim.is(order) {
         return aim.better.clone();
     }
-    let needs = aim.needs(order);
+    let needs = aim.needs(
+        order,
+        deep::squad_forecast(order, squad, &d.session, &d.persistent).duration_secs,
+    );
     let taken: Vec<u64> = needs
         .iter()
         .filter(|id| squad.contains(id))
@@ -706,32 +727,25 @@ fn slots(d: &DeepState) -> usize {
 }
 
 fn is_safe(kind: MissionType) -> bool {
-    matches!(kind, MissionType::SupplyRun | MissionType::Construction(_))
+    !deep::can_fail(kind)
 }
 
-/// How likely a squad succeeds, by how much of the needed power it has. Quest's
-/// screen only tells the band. These are the steps of its dice.
 fn chance(power: u32, need: u32) -> f64 {
-    match f64::from(power) / f64::from(need.max(1)) {
-        r if r >= 1.5 => 0.95,
-        r if r >= 1. => (0.6 + r * 0.25).min(0.9),
-        r if r >= 0.75 => 0.3,
-        _ => 0.,
-    }
+    deep::squad::success_chance(f64::from(power) / f64::from(need.max(1)))
 }
 
-/// How many of these people make it as likely as all of them. While another squad
-/// is free, a hair of a chance is not worth a pair of hands. A company that is too
-/// weak needs all the hands it has.
-fn enough(powers: &[u32], need: u32, spare: bool) -> usize {
-    let odds = |n: usize| chance(powers[..n].iter().sum(), need);
-    let best = odds(powers.len());
-    if best < chance(need, need) {
-        return powers.len();
+/// A class bonus can disappear when the last person stays home. Compare
+/// forecasts for each prefix, even when raw Power would be enough.
+fn enough(d: &DeepState, order: &AvailableMission, ids: &[u64], spare: bool) -> usize {
+    let odds =
+        |n: usize| deep::squad_forecast(order, &ids[..n], &d.session, &d.persistent).success_chance;
+    let best = odds(ids.len());
+    if best < deep::squad::success_chance(1.) {
+        return ids.len();
     }
     let least = if spare { best - 0.02 } else { best };
-    let some = (1..powers.len()).find(|&n| odds(n) >= least);
-    some.unwrap_or(powers.len())
+    let some = (1..ids.len()).find(|&n| odds(n) >= least);
+    some.unwrap_or(ids.len())
 }
 
 /// A sensible squad for an order, as rows of Quest's squad screen.
@@ -745,7 +759,7 @@ fn crew(d: &DeepState, order: &AvailableMission, aim: &Aim) -> Vec<usize> {
     let ready = deep::available_mercs(&d.session.roster);
     let power = |row: usize| ready[row].effective_power();
     let mut free = slots(d).saturating_sub(d.session.active_mission_count());
-    let needed = aim.needs(order);
+    let needed = aim.needs(order, deep::offer_duration_secs(order, &d.persistent));
     let everybody: Vec<_> = (0..ready.len()).collect();
     let mut others = everybody.clone();
     others.retain(|&row| !needed.contains(&ready[row].id));
@@ -758,13 +772,16 @@ fn crew(d: &DeepState, order: &AvailableMission, aim: &Aim) -> Vec<usize> {
         rows.truncate(rows.len().div_ceil(free.max(1)).min(SQUAD));
         return rows;
     }
-    let need = order.min_squad_power;
+    let need = deep::mission_power_threshold(order.layer, order.mission_type);
     let strongest = |mut rows: Vec<usize>| {
         rows.sort_by_key(|&row| (Reverse(power(row)), ready[row].id));
         rows.truncate(SQUAD);
-        let powers: Vec<_> = rows.iter().map(|&row| power(row)).collect();
-        rows.truncate(enough(&powers, need, free > 1));
-        (rows, powers.iter().sum::<u32>())
+        let ids: Vec<_> = rows.iter().map(|&row| ready[row].id).collect();
+        rows.truncate(enough(d, order, &ids, free > 1));
+        (
+            rows,
+            deep::squad_forecast(order, &ids, &d.session, &d.persistent).power,
+        )
     };
     let (rows, sum) = strongest(others);
     if sum >= need {
@@ -773,27 +790,19 @@ fn crew(d: &DeepState, order: &AvailableMission, aim: &Aim) -> Vec<usize> {
     strongest(everybody).0
 }
 
-/// What Quest's squad screen forecasts for these people.
-fn forecast(d: &DeepState, order: &AvailableMission, squad: Vec<u64>) -> (String, u32) {
-    let mut ui = DeepUiState::new();
-    ui.staged_squad = squad;
-    let (power, _, said, color) = squad_preview(d, &ui, order);
-    (odds(said, power, order.min_squad_power), rgb(color))
-}
-
-/// The same for a squad that is out already. Quest forgets the order by then.
-fn outlook(d: &DeepState, m: &Mission) -> (String, u32) {
+/// A running mission keeps the class from its offer, including across reloads.
+fn outlook(d: &DeepState, m: &Mission) -> SquadForecast {
     let order = AvailableMission {
         mission_type: m.mission_type,
         layer: m.layer,
         duration_secs: 0,
         min_squad_power: deep::mission_power_threshold(m.layer, m.mission_type),
         required_archetype: None,
-        recommended_archetype: None,
+        recommended_archetype: m.recommended_archetype,
         marks_cost: 0,
         description: String::new(),
     };
-    forecast(d, &order, m.squad.clone())
+    deep::squad_forecast(&order, &m.squad, &d.session, &d.persistent)
 }
 
 /// The rows of the squad screen to press for that squad, in this order. Space
@@ -801,7 +810,8 @@ fn outlook(d: &DeepState, m: &Mission) -> (String, u32) {
 fn suggest(d: &DeepState, ui: &DeepUiState, aim: &Aim) -> Vec<usize> {
     let order = ui
         .staging_mission_index
-        .and_then(|index| d.session.available_missions.get(index));
+        .and_then(|index| d.session.available_missions.get(index))
+        .filter(|m| Some(*m) == ui.staged_offer.as_ref());
     let Some(order) = order else {
         return Vec::new();
     };
@@ -813,31 +823,16 @@ fn suggest(d: &DeepState, ui: &DeepUiState, aim: &Aim) -> Vec<usize> {
     leaves.chain(joins).collect()
 }
 
-/// How long an order takes. A supply run without a price has a least time, which
-/// Quest adds when the squad leaves.
-pub(super) fn length(m: &AvailableMission) -> u64 {
-    match (m.mission_type, m.marks_cost) {
-        (MissionType::SupplyRun, 0) => {
-            let least = deep::missions::FREE_SUPPLY_RUN_MIN_DURATION_SECS;
-            m.duration_secs.max(least)
-        }
-        _ => m.duration_secs,
-    }
-}
-
 /// One order, with what it costs and who would go.
-fn offer(d: &DeepState, m: &AvailableMission, row: usize, aim: &Aim) -> Value {
-    let ready = deep::available_mercs(&d.session.roster);
-    let squad = crew(d, m, aim);
-    let power: u32 = squad.iter().map(|&row| ready[row].effective_power()).sum();
-    let ids: Vec<u64> = squad.iter().map(|&row| ready[row].id).collect();
+fn offer(d: &DeepState, m: &AvailableMission, row: usize, aim: &Aim, plan: &Plan) -> Value {
+    let forecast = &plan.forecast;
     let mut v = job(m.mission_type, m.layer, row);
     v["cost"] = json!(m.marks_cost);
-    v["duration"] = json!(length(m));
-    v["need"] = json!(m.min_squad_power);
+    v["duration"] = json!(forecast.duration_secs);
+    v["need"] = json!(target_power(m.mission_type, forecast));
     v["safe"] = json!(is_safe(m.mission_type));
-    v["power"] = json!(power);
-    v["hourly"] = json!(hourly(d, m));
+    v["power"] = json!(forecast.power);
+    v["hourly"] = json!(hourly(m, forecast));
     // Quest pins a seal to its board even while somebody is there.
     let there = |out: &Mission| (out.mission_type, out.layer) == (m.mission_type, m.layer);
     let once = !matches!(
@@ -846,58 +841,12 @@ fn offer(d: &DeepState, m: &AvailableMission, row: usize, aim: &Aim) -> Value {
     );
     v["underWay"] = json!(once && d.session.active_missions.iter().any(there));
     // Quest's own odds, for the people who would go.
-    let (said, color) = forecast(d, m, ids.clone());
+    let (said, color) = forecast_label(m.mission_type, forecast, plan.ids.is_empty());
     v["forecast"] = json!(said);
     v["forecastColor"] = json!(color);
-    v["advice"] = json!(advice(d, aim, m, &ids));
-    v["crew"] = json!(ids);
+    v["advice"] = json!(advice(d, aim, m, &plan.ids));
+    v["crew"] = json!(plan.ids);
     v
-}
-
-/// Quest's own label promises that a strong squad is faster. Its clock never asks.
-/// The widest of its bands hides what one more person is good for.
-pub(super) fn odds(forecast: &str, power: u32, need: u32) -> String {
-    let exact = format!("{:.0}%", 100. * chance(power, need));
-    let forecast = forecast.trim_end_matches(" + faster!");
-    forecast.replace("60-90%", &exact)
-}
-
-/// The terminal says that a Supply Cache adds 50%. Quest's own reward says more,
-/// so ask it. The header calls the money marks, so everything else does too.
-pub(super) fn honest(effect: &str) -> String {
-    let reward = |has_supply_cache| {
-        f64::from(deep::compute_mark_reward(&deep::MarkRewardParams {
-            mission_type: MissionType::SupplyRun,
-            layer: 1000,
-            familiarity: 0,
-            has_supply_cache,
-            outcome: MissionOutcome::Success,
-            rng_variance: 0.5,
-        }))
-    };
-    let more = (reward(true) / reward(false) - 1.) * 100.;
-    let effect = effect.replace("+50%", &format!("+{more:.0}%"));
-    effect
-        .replace("Warband Marks", "marks")
-        .replace("Marks", "marks")
-}
-
-/// What success pays on this layer as it is now. The estimate in the terminal
-/// is the base rate, so it leaves out the Supply Cache and the familiarity.
-pub(super) fn pay(d: &DeepState, kind: MissionType, layer: u32) -> (u32, u32) {
-    let record = d.persistent.layer_record(layer);
-    let end = |rng_variance| {
-        deep::compute_mark_reward(&deep::MarkRewardParams {
-            mission_type: kind,
-            layer,
-            familiarity: record.map_or(0, |l| l.familiarity),
-            has_supply_cache: record
-                .is_some_and(|l| l.has_infrastructure(Infrastructure::SupplyCache)),
-            outcome: MissionOutcome::Success,
-            rng_variance,
-        })
-    };
-    (end(0.), end(1.))
 }
 
 /// Why somebody cannot be promoted yet. Empty when they can.
@@ -931,11 +880,17 @@ fn rise(d: &DeepState) -> Value {
     })
 }
 
-pub(super) fn world(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> Value {
+pub(super) fn world(
+    d: &DeepState,
+    ui: &DeepUiState,
+    now: UtcTime,
+    aim: Aim,
+    plans: &[Plan],
+) -> Value {
     let p = &d.persistent;
     let s = &d.session;
     let front = p.frontier_layer();
-    let aim = aim(d, now);
+    let (earn, night) = earners(d, plans, aim.hurry);
     let layers: Vec<_> = p
         .layers
         .iter()
@@ -999,10 +954,16 @@ pub(super) fn world(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> Valu
             v["event"] = json!(m.has_pending_event());
             v["opens"] = json!(opens(d, m));
             v["weak"] = json!(weak(d, m));
-            let (said, color) = outlook(d, m);
+            let (said, color) = match &m.result {
+                Some(result) => {
+                    let (status, color) = outcome(&result.outcome);
+                    (status.to_owned(), color)
+                }
+                None => forecast_label(m.mission_type, &outlook(d, m), m.squad.is_empty()),
+            };
             v["forecast"] = json!(said);
             v["forecastColor"] = json!(color);
-            v["remaining"] = json!((m.ends_at - now).num_seconds().max(0));
+            v["remaining"] = json!((m.ends_at - now).as_secs().max(0));
             v
         })
         .collect();
@@ -1010,7 +971,7 @@ pub(super) fn world(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> Valu
         .available_missions
         .iter()
         .enumerate()
-        .map(|(row, m)| offer(d, m, row, &aim))
+        .map(|(row, m)| offer(d, m, row, &aim, &plans[row]))
         .collect();
     // Quest's roster leaves them out at once. Until their report is read nobody at the
     // fire knows, so they still belong to the squad that is on its way up.
@@ -1031,11 +992,16 @@ pub(super) fn world(d: &DeepState, ui: &DeepUiState, now: DateTime<Utc>) -> Valu
     let staged = ui
         .staging_mission_index
         .and_then(|index| s.available_missions.get(index))
+        .filter(|m| Some(*m) == ui.staged_offer.as_ref())
         .map(|order| advice(d, &aim, order, &ui.staged_squad))
         .unwrap_or_default();
     let suggest = suggest(d, ui, &aim);
-    json!({"layers":layers,"mercs":mercs,"missing":missing,"now":now.timestamp(),"recruits":recruits,"missions":missions,"orders":orders,
-        "gateway":p.gateway_opened,"goal":aim.view,"advice":staged,"suggest":suggest,"cores":cores(),"rise":rise(d),
+    let mut goal = aim.view;
+    goal["earn"] = json!(earn);
+    goal["night"] = json!(night);
+    goal["trips"] = json!(trips(d, aim.cost, earn, plans));
+    json!({"layers":layers,"mercs":mercs,"missing":missing,"now":now.as_secs(),"recruits":recruits,"missions":missions,"orders":orders,
+        "gateway":p.gateway_opened,"goal":goal,"advice":staged,"suggest":suggest,"cores":cores(),"rise":rise(d),
         "beyond":deep::narratives::layer_narrative(GATEWAY_LAYER, &MissionType::GatewayExpedition)})
 }
 
@@ -1156,7 +1122,7 @@ pub(crate) mod tests {
             let mut d = before.clone();
             let mut m = d.session.active_missions.pop().unwrap();
             let length = m.ends_at - m.started_at;
-            m.ends_at = Utc::now() - chrono::Duration::seconds(1);
+            m.ends_at = UtcTime::now() - SignedDuration::from_secs(1);
             m.started_at = m.ends_at - length;
             let end = m.ends_at;
             deep::resolve_mission(&mut m, &mut d.session, &mut d.persistent, end, &mut rng);
@@ -1297,7 +1263,10 @@ pub(crate) mod tests {
         let row = list(&deep, "orders").iter().find(|o| o["kind"] == "RCN");
         launch(&mut s, &row.unwrap()["row"], 1);
         let m = &mut s.deep.session.active_missions[0];
-        let (now, half) = (Utc::now(), (m.ends_at - m.started_at) * 3 / 5);
+        let (now, half) = (
+            UtcTime::now(),
+            SignedDuration::from_secs((m.ends_at - m.started_at).as_secs() * 3 / 5),
+        );
         (m.started_at, m.ends_at) = (now - half, m.ends_at - half);
         let mut rng = StdRng::seed_from_u64(5);
         m.events =
@@ -1333,7 +1302,12 @@ pub(crate) mod tests {
         press(&mut s, "Text:d");
         let hurt = s.deep.session.roster.values_mut().next().unwrap();
         let mut rng = StdRng::seed_from_u64(4);
-        deep::injure_merc(hurt, deep::InjurySeverity::Moderate, Utc::now(), &mut rng);
+        deep::injure_merc(
+            hurt,
+            deep::InjurySeverity::Moderate,
+            UtcTime::now(),
+            &mut rng,
+        );
         let hurt = hurt.id;
         for hands in 2..5 {
             launch(&mut s, &json!(0), hands);
@@ -1518,18 +1492,20 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_gateway_comes_before_the_last_seal() {
+    fn opening_the_gateway_clears_the_last_seal() {
         let mut s = company(GATEWAY_LAYER);
         assert_eq!(press(&mut s, "Text:d")["world"]["gateway"], false);
         let goal = goal_of(&mut s, "GAT", GATEWAY_LAYER);
         let sent = launch(&mut s, &goal["row"], 5);
         assert_eq!(sent["world"]["goal"]["kind"], "GAT");
         assert_eq!(sent["world"]["goal"]["underWay"], true);
-        assert_eq!(finish(&mut s, won)["world"]["gateway"], true);
-        press(&mut s, "Enter");
-        let goal = goal_of(&mut s, "BRK", GATEWAY_LAYER);
-        launch(&mut s, &goal["row"], 5);
-        finish(&mut s, won);
+        let done = finish(&mut s, won);
+        assert_eq!(done["world"]["gateway"], true);
+        assert_eq!(done["deepest"], GATEWAY_LAYER);
+        assert_eq!(done["world"]["missions"][0]["opens"], true);
+        assert!(!list(&done, "orders")
+            .iter()
+            .any(|m| m["kind"] == "BRK" && m["layer"] == GATEWAY_LAYER));
         press(&mut s, "Enter");
         // Quest has no last layer. It goes on asking for the next seal.
         goal_of(&mut s, "BRK", GATEWAY_LAYER + 1);
@@ -1558,8 +1534,10 @@ pub(crate) mod tests {
         assert!(wait > 0 && wait <= last.unwrap() + 1);
         // Work until then is fine, as long as it ends by then.
         if let Some(row) = goal["earn"].as_u64() {
-            let order = &s.deep.session.available_missions[row as usize];
-            assert!(order.duration_secs <= wait);
+            let duration = list(&deep, "orders")[row as usize]["duration"]
+                .as_u64()
+                .unwrap();
+            assert!(duration <= wait);
         }
 
         // Only a company that is too weak with everybody at home has to train.
@@ -1604,7 +1582,8 @@ pub(crate) mod tests {
                 let shown = lines.iter().find(|l| l["label"] == "Forecast").unwrap();
                 assert_eq!(shown["value"], order["forecast"]);
                 assert_eq!(shown["color"], order["forecastColor"]);
-                assert!(!shown["value"].as_str().unwrap().contains("faster"));
+                assert_eq!(squad["detail"]["duration"], order["duration"]);
+                assert_eq!(squad["detail"]["power"], order["power"]);
                 press(&mut s, "Escape");
             }
         }
@@ -1646,7 +1625,8 @@ pub(crate) mod tests {
         assert!(prizes.contains("Layer 5 is open"), "{prizes}");
         // It is also the end of the work two layers further up.
         assert!(prizes.contains("Too far up for new orders"), "{prizes}");
-        assert_eq!(told["modal"]["lines"].as_array().unwrap().len(), 2);
+        assert_eq!(told["modal"]["lines"].as_array().unwrap().len(), 3);
+        assert!(prizes.contains("Familiarity"));
     }
 
     #[test]
@@ -1756,6 +1736,7 @@ pub(crate) mod tests {
         launch(&mut s, &deep["world"]["goal"]["row"], 1);
         let sent = s.deep.session.active_missions[0].squad[0];
         let power = s.deep.session.find_merc(sent).unwrap().effective_power();
+        let at_launch = strength(&s.deep, &s.deep.session.active_missions[0]);
         // The trip taught them something, which is no part of what they brought.
         let told = finish(&mut s, |r| {
             r.outcome == MissionOutcome::Failure && !r.merc_level_ups.is_empty()
@@ -1763,7 +1744,7 @@ pub(crate) mod tests {
         assert!(s.deep.session.find_merc(sent).unwrap().effective_power() > power);
         let lines = told["modal"]["lines"].to_string();
         let need = &deep["world"]["goal"]["need"];
-        assert!(lines.contains(&format!("{power} of {need}")), "{lines}");
+        assert!(lines.contains(&format!("{at_launch} of {need}")), "{lines}");
         assert!(lines.contains("still holds"), "{lines}");
     }
 
@@ -1826,7 +1807,10 @@ pub(crate) mod tests {
         let order = list(&deep, "orders")
             .iter()
             .find(|o| o["kind"] == "SUP" && o["layer"] != 9);
-        launch(&mut s, &order.unwrap()["row"], 1);
+        point(&mut s, DEPLOY, &order.unwrap()["row"]);
+        press(&mut s, "Enter");
+        follow(&mut s);
+        press(&mut s, "Enter");
         finish(&mut s, won);
         let paid = s.deep.session.pending_results[0].result.as_ref();
         assert!((better..=best).contains(&paid.unwrap().marks_earned));
@@ -1834,9 +1818,20 @@ pub(crate) mod tests {
 
     #[test]
     fn a_cache_promises_what_quest_pays() {
-        let promise = honest(short_infra_desc(Infrastructure::SupplyCache));
-        assert_eq!(promise, "+75% marks from supply runs");
-        assert!(honest(&active_infra_effect(Infrastructure::SupplyCache, 0)).contains("+75%"));
+        let mut s = company(5);
+        press(&mut s, "Text:d");
+        let detail = press(&mut s, "QuestPick:crew:3,0")["detail"].clone();
+        let cache = detail["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["label"] == "Supply Cache")
+            .unwrap();
+        assert_eq!(
+            cache["value"],
+            texts::building_effect(Infrastructure::SupplyCache)
+        );
+        assert!(cache["value"].as_str().unwrap().contains("+75%"));
     }
 
     #[test]
@@ -1874,12 +1869,14 @@ pub(crate) mod tests {
                 s.deep.persistent.layer_record(layer).unwrap().familiarity,
             )
         };
-        let (said, now) = told(30);
-        assert_eq!(said.unwrap(), format!("+2  ·  {now}%"));
-        let (said, _) = told(48);
-        assert_eq!(said.unwrap(), "Familiar, new orders 30% faster");
-        // There is nothing left to learn.
-        assert_eq!(told(100).0, None);
+        for known in [30, 48, 99, 100] {
+            let (said, now) = told(known);
+            let level = FamiliarityLevel::from_familiarity(now);
+            assert_eq!(
+                said.unwrap(),
+                format!("{now}%  ·  {}", level.display_name())
+            );
+        }
     }
 
     #[test]
@@ -1893,19 +1890,16 @@ pub(crate) mod tests {
             let run = run.expect("a Watchtower can be built");
             let layer = s.deep.session.available_missions[run].layer;
             s.deep.persistent.layer_record_mut(layer).familiarity = known;
+            let card = point(&mut s, DEPLOY, &json!(run));
+            let effect =
+                texts::building_offer(&s.deep.persistent, Infrastructure::Watchtower, layer);
+            assert!(card["detail"]["lines"].to_string().contains(&effect));
             launch(&mut s, &json!(run), 1);
             let told = finish(&mut s, |_| true);
             let now = s.deep.persistent.layer_record(layer).unwrap().familiarity;
             assert_eq!(now, (known + 45).min(100));
             let said = lines(&told).into_iter().find(|l| l.0 == "Familiarity");
-            let level = |known| FamiliarityLevel::from_familiarity(known);
-            match said {
-                None => assert_eq!(now, 100),
-                Some((_, line)) => {
-                    assert_ne!(level(now), level(known));
-                    assert!(line.starts_with(level(now).display_name()), "{line}");
-                }
-            }
+            assert!(said.unwrap().1.starts_with(&format!("{now}%")));
         }
     }
 
@@ -1922,15 +1916,21 @@ pub(crate) mod tests {
         };
         s.deep.persistent.layer_record_mut(layer).familiarity = 100;
         let shown = page(&mut s);
-        let waits = format_hours(run["duration"].as_u64().unwrap());
-        let said = shown["lines"].to_string();
-        assert!(said.contains(&waits), "{said}");
-        assert!(shown["tip"].as_str().unwrap().contains("faster than those"));
-        s.deep.session.available_missions.clear();
-        let tip = page(&mut s)["tip"].clone();
-        assert!(
-            !tip.as_str().unwrap().contains("faster than those"),
-            "{tip}"
+        let row = run["row"].as_u64().unwrap() as usize;
+        let order = &s.deep.session.available_missions[row];
+        let waits = deep::offer_duration_secs(order, &s.deep.persistent);
+        assert!(waits < order.duration_secs);
+        let time = format_hours(waits);
+        assert!(shown["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l["label"] == "Supply Run" && l["value"].as_str().unwrap().contains(&time)));
+        let board = point(&mut s, DEPLOY, &run["row"]);
+        assert!(board["detail"]["duration"].as_u64().unwrap() <= waits);
+        assert_eq!(
+            board["detail"]["duration"],
+            board["world"]["orders"][row]["duration"]
         );
     }
 
@@ -1963,7 +1963,7 @@ pub(crate) mod tests {
             let row = deep["world"]["goal"]["earn"].as_u64().unwrap() as usize;
             let order = &s.deep.session.available_missions[row];
             assert!(order.marks_cost <= marks);
-            assert!(pay(&s.deep, order.mission_type, order.layer).0 > 0);
+            assert!(list(&deep, "orders")[row]["hourly"].as_i64().unwrap() > 0);
         }
         s.deep.session.warband_marks = 0;
         s.deep
@@ -2043,7 +2043,8 @@ pub(crate) mod tests {
         let deep = press(s, "Other");
         let safe = list(&deep, "orders").iter().find(|o| o["safe"] == true);
         launch(s, &safe.unwrap()["row"].clone(), 2);
-        s.deep.session.active_missions[0].ends_at = Utc::now() + chrono::Duration::seconds(secs);
+        s.deep.session.active_missions[0].ends_at =
+            UtcTime::now() + SignedDuration::from_secs(secs);
         press(s, "Other")
     }
 
@@ -2125,7 +2126,9 @@ pub(crate) mod tests {
         let goal = deep["world"]["goal"].clone();
         let left = goal["trips"].as_u64().unwrap();
         let order = &s.deep.session.available_missions[goal["earn"].as_u64().unwrap() as usize];
-        let gain = income(&s.deep, order.mission_type, order.layer) - f64::from(order.marks_cost);
+        let plan =
+            &plans(&s.deep, &aim(&s.deep, UtcTime::now()))[goal["earn"].as_u64().unwrap() as usize];
+        let gain = income(&plan.forecast) - f64::from(order.marks_cost);
         let short = goal["cost"].as_f64().unwrap() - 40.;
         assert!(left as f64 * gain >= short && (left as f64 - 1.) * gain < short);
         // Whoever is below already counts.
@@ -2144,9 +2147,9 @@ pub(crate) mod tests {
         let goal = &deep["world"]["goal"];
         let night = goal["night"].as_u64().unwrap() as usize;
         let order = &s.deep.session.available_missions[night];
-        assert!(length(order) >= 4 * 3600 && !is_seal_order(order.mission_type));
-        let gain = |m: &AvailableMission| pay(&s.deep, m.mission_type, m.layer).0;
-        assert!(gain(order) > order.marks_cost);
+        let plan = &plans(&s.deep, &aim(&s.deep, UtcTime::now()))[night];
+        assert!(plan.forecast.duration_secs >= 4 * 3600 && !is_seal_order(order.mission_type));
+        assert!(income(&plan.forecast) > f64::from(order.marks_cost));
     }
 
     #[test]
@@ -2237,7 +2240,7 @@ pub(crate) mod tests {
             let mut d = s.deep.clone();
             let hand = d.session.roster.get_mut(&mission.squad[0]).unwrap();
             (hand.level, hand.power) = (1, (need * part).div_ceil(100));
-            let power = hand.power;
+            let power = strength(&d, &mission);
             let wins = (0..4000).filter(|_| {
                 let (mut d, mut m) = (d.clone(), mission.clone());
                 let end = m.ends_at;
@@ -2274,15 +2277,18 @@ pub(crate) mod tests {
             }
             // Nobody has to stay for a seal that cannot be paid.
             s.deep.session.warband_marks = 0;
-            let aim = aim(&s.deep, Utc::now());
+            let aim = aim(&s.deep, UtcTime::now());
             let ready = deep::available_mercs(&s.deep.session.roster);
             let mut best: Vec<_> = ready.iter().map(|m| (m.effective_power(), m.id)).collect();
             best.sort_by_key(|&(power, id)| (Reverse(power), id));
             best.truncate(SQUAD);
             let orders = s.deep.session.available_missions.iter();
             for order in orders.filter(|m| !is_safe(m.mission_type)) {
-                let odds =
-                    |n: usize| chance(best[..n].iter().map(|m| m.0).sum(), order.min_squad_power);
+                let ids: Vec<_> = best.iter().map(|m| m.1).collect();
+                let odds = |n: usize| {
+                    deep::squad_forecast(order, &ids[..n], &s.deep.session, &s.deep.persistent)
+                        .success_chance
+                };
                 let sent: Vec<_> = crew(&s.deep, order, &aim)
                     .iter()
                     .map(|&row| ready[row].id)
@@ -2435,7 +2441,8 @@ pub(crate) mod tests {
         let need = goal["need"].as_u64().unwrap() as u32;
         let weak = s.deep.session.active_missions[1].clone();
         assert!(strength(&s.deep, &weak) < need);
-        s.deep.session.active_missions[1].ends_at -= chrono::Duration::minutes(50);
+        s.deep.session.active_missions[1].ends_at =
+            s.deep.session.active_missions[0].ends_at - SignedDuration::from_mins(50);
         let deep = press(&mut s, "Other");
         let left = |id: u64| {
             let mut all = list(&deep, "missions").iter();
@@ -2443,6 +2450,74 @@ pub(crate) mod tests {
         };
         assert!(left(weak.id).as_u64() < left(strong).as_u64());
         assert_eq!(deep["world"]["goal"]["back"], left(strong));
+    }
+
+    #[test]
+    fn a_changed_offer_cannot_borrow_the_staged_squad() {
+        let mut s = company(8);
+        let deep = press(&mut s, "Text:d");
+        let row = deep["world"]["goal"]["row"].clone();
+        let chosen = muster(&mut s, &row, 1);
+        let marks = s.deep.session.warband_marks;
+        s.deep
+            .session
+            .available_missions
+            .remove(row.as_u64().unwrap() as usize);
+        let changed = press(&mut s, "Other");
+        assert_eq!(changed["detail"]["name"], chosen["detail"]["name"]);
+        assert_eq!(changed["detail"]["changed"], true);
+        assert_eq!(changed["detail"]["affordable"], false);
+        assert!(list(&changed, "suggest").is_empty());
+        let after = press(&mut s, "Enter");
+        assert_eq!(after["mode"], "Deploy");
+        assert!(s.deep.session.active_missions.is_empty());
+        assert_eq!(s.deep.session.warband_marks, marks);
+    }
+
+    #[test]
+    fn a_scouts_bonus_and_expertise_follow_the_squad_to_launch() {
+        let mut s = company(8);
+        let row = s
+            .deep
+            .session
+            .available_missions
+            .iter()
+            .position(|m| m.mission_type == MissionType::Breakthrough)
+            .unwrap();
+        let order = &mut s.deep.session.available_missions[row];
+        order.recommended_archetype = Some(MercArchetype::Scout);
+        let offer = order.clone();
+        let merc = s.deep.session.roster.values_mut().next().unwrap();
+        merc.archetype = MercArchetype::Scout;
+        merc.level = 1;
+        merc.power = offer.min_squad_power * 2;
+        merc.expertise = 100;
+        let id = merc.id;
+        let forecast = deep::squad_forecast(&offer, &[id], &s.deep.session, &s.deep.persistent);
+        assert!(forecast.has_recommended_class && forecast.overpowered);
+        assert!(forecast.duration_secs < deep::offer_duration_secs(&offer, &s.deep.persistent));
+        press(&mut s, "Text:d");
+        point(&mut s, DEPLOY, &json!(row));
+        press(&mut s, "Enter");
+        let picked = press(&mut s, "SpaceBar");
+        let detail = &picked["detail"];
+        assert_eq!(detail["power"], forecast.power);
+        assert_eq!(detail["duration"], forecast.duration_secs);
+        let (low, high) = forecast.marks;
+        assert!(detail["lines"]
+            .to_string()
+            .contains(&format!("{low}–{high}")));
+        let sent = press(&mut s, "Enter");
+        let m = &s.deep.session.active_missions[0];
+        assert_eq!(
+            (m.ends_at - m.started_at).as_secs() as u64,
+            forecast.duration_secs
+        );
+        assert_eq!(strength(&s.deep, m), forecast.power);
+        assert_eq!(
+            list(&sent, "missions")[0]["forecast"],
+            texts::forecast_text(offer.mission_type, &forecast)
+        );
     }
 
     #[test]
@@ -2460,7 +2535,7 @@ pub(crate) mod tests {
         assert_eq!(said, deep::missions::FREE_SUPPLY_RUN_MIN_DURATION_SECS);
         launch(&mut s, &json!(row), 1);
         let sent = &s.deep.session.active_missions[0];
-        assert_eq!((sent.ends_at - sent.started_at).num_seconds() as u64, said);
+        assert_eq!((sent.ends_at - sent.started_at).as_secs() as u64, said);
     }
 
     #[test]
@@ -2480,7 +2555,10 @@ pub(crate) mod tests {
         let goal = &deep["world"]["goal"];
         // Two of them would do. The other two come along on the same hoist.
         assert!(all > 2 * goal["need"].as_u64().unwrap());
-        assert_eq!(goal["later"], all);
+        let row = goal["row"].as_u64().unwrap() as usize;
+        let offer = &s.deep.session.available_missions[row];
+        let expected = deep::squad_forecast(offer, &home[..4], &s.deep.session, &s.deep.persistent);
+        assert_eq!(goal["later"], expected.power);
         assert!(goal["wait"].as_u64() > Some(0));
     }
 
@@ -2504,7 +2582,7 @@ pub(crate) mod tests {
             };
             let old = s.deep.session.roster.values().find(|m| m.name == name);
             let old = old.unwrap();
-            assert!(old.level > 100);
+            assert_eq!(old.archetype.display_name(), class);
             let power = recruit["power"].as_u64().unwrap();
             assert_eq!(
                 value("Power"),

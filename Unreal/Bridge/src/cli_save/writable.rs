@@ -11,7 +11,10 @@ use super::{
     storage::{Folder, Record, Staging, Stamp},
     validation,
 };
-use quest::{character::manager::CharacterManager, core::paths::with_save_dir};
+use quest::{
+    character::manager::CharacterManager,
+    core::{paths::with_staged_save_dir, save_file::with_locked_account},
+};
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -243,8 +246,13 @@ impl Writable {
                 }
             }
         }
-        let manager = CharacterManager::with_dir(folder.path.clone()).map_err(|_| CHANGED)?;
-        for hero in manager.list_characters().map_err(|_| CHANGED)? {
+        // The directory is already locked here. The stock manager would
+        // otherwise wait for this same lock on both open and list.
+        let heroes = with_locked_account(&folder.path, || {
+            CharacterManager::with_dir(folder.path.clone()).and_then(|m| m.list_characters())
+        })
+        .map_err(|_| CHANGED)?;
+        for hero in heroes {
             // Corrupt slots keep the CLI's exact-name deletion flow. Playable
             // files must own their sanitized destination, never a sibling's.
             if hero.is_corrupted {
@@ -270,6 +278,7 @@ impl Writable {
     }
 
     pub(crate) fn heroes(&self) -> Result<Vec<quest::character::manager::CharacterInfo>, String> {
+        self.check()?;
         CharacterManager::with_dir(self.folder.path.clone())
             .and_then(|manager| manager.list_characters())
             .map_err(|_| CHANGED.to_owned())
@@ -277,6 +286,7 @@ impl Writable {
 
     pub(crate) fn check(&self) -> Result<(), String> {
         protect_terminal(&self.folder.path)?;
+        self.folder.check_cli_save()?;
         if Folder::open(&self.location)?.id != self.folder.id
             || recovery::pending(&self.folder)
             || self.folder.profile_files()? != self.files
@@ -327,6 +337,23 @@ impl Writable {
             || !matches!(fs::symlink_metadata(self.folder.path.join(file)),Err(e) if e.kind()==io::ErrorKind::NotFound)
     }
 
+    /// The lobby may still have achievements from a debug run. Give Quest
+    /// the saved account to edit, even when no hero has been selected.
+    pub(crate) fn save_selected_title(
+        &mut self,
+        title: Option<quest::AchievementId>,
+    ) -> Result<bool, String> {
+        let file = "achievements.json";
+        self.update(None, &[file.into()], |_, folder, stage| {
+            match folder.read(file.as_ref(), u64::MAX) {
+                Ok((_, bytes)) => stage.write(file, &bytes).map_err(|_| FAILED)?,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+                Err(_) => return Err(CHANGED.into()),
+            }
+            Ok(quest::achievements::save_selected_title(title).is_ok())
+        })
+    }
+
     /// Run the stock serializer or character editor on a private scratch copy.
     /// Existing files stay untouched on a validation failure, cancelled form
     /// or short write. Only complete files are renamed into the live account.
@@ -335,6 +362,15 @@ impl Writable {
         old: Option<&str>,
         outputs: &[String],
         apply: impl FnOnce(&CharacterManager) -> bool,
+    ) -> Result<bool, String> {
+        self.update(old, outputs, |manager, _, _| Ok(apply(manager)))
+    }
+
+    fn update(
+        &mut self,
+        old: Option<&str>,
+        outputs: &[String],
+        apply: impl FnOnce(&CharacterManager, &Folder, &mut Staging<'_>) -> Result<bool, String>,
     ) -> Result<bool, String> {
         self.finish()?;
         self.check()?;
@@ -353,7 +389,9 @@ impl Writable {
             stage.expect(name).map_err(|_| FAILED)?;
         }
         let manager = CharacterManager::with_dir(stage.path.clone()).map_err(|_| FAILED)?;
-        if !with_save_dir(&stage.path, || apply(&manager)) {
+        if !with_staged_save_dir(manager.save_dir(), || {
+            apply(&manager, &self.folder, &mut stage)
+        })? {
             return Ok(false);
         }
 
@@ -361,8 +399,7 @@ impl Writable {
         let mut loom_notice = self.loom_notice;
         let mut prepared = Vec::with_capacity(outputs.len());
         for name in outputs {
-            // save_files intentionally ignores I/O errors. Verify all outputs
-            // first, including the account files, before publishing any.
+            // Verify every output, including the account files, before publishing any.
             stage.seal(name).map_err(|_| FAILED)?;
             let (sealed, bytes) = scratch.read(name.as_ref(), u64::MAX).map_err(|_| FAILED)?;
             let prior = self.folder.entry(name.as_ref()).map_err(|_| CHANGED)?;

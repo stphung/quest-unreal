@@ -2,9 +2,8 @@
 //! search budget and the full think delay. Only the public board is examined.
 use super::*;
 use quest::challenges::go::{
-    calculate_score, get_legal_moves,
-    logic::{count_liberties, get_group},
-    make_move, GoGame, GoMove, Stone, BOARD_SIZE,
+    logic::{calculate_score, count_liberties, get_group, get_legal_moves, make_move},
+    GoGame, GoMove, Stone, BOARD_SIZE,
 };
 
 match_test!(territory_control, "Go", Go, 0, GoNovice, territory);

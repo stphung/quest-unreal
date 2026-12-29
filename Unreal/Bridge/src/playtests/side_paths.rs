@@ -5,7 +5,7 @@ use super::*;
 use quest::{
     challenges::{DifficultyInfo, RuneDifficulty, RuneResult},
     character::manager::CharacterManager,
-    chrono::Utc,
+    core::clock::UtcTime,
     core::{
         constants::{BASE_MAX_FISHING_RANK, DUNGEON_FIGHT_TIMEOUT_SECONDS, TICKS_PER_SECOND},
         paths::with_save_dir,
@@ -61,7 +61,7 @@ fn veteran() -> Session {
     let mut s = Session::new();
     s.state = fixtures::endgame(
         "Aster",
-        Utc::now().timestamp(),
+        UtcTime::now().as_secs(),
         &mut StdRng::seed_from_u64(17),
     );
     s.enhancement.discovered = true;
@@ -279,10 +279,11 @@ fn shutdown_during_a_paid_surge_preserves_the_remaining_time() {
 fn maze_start() -> Session {
     let mut init = veteran();
     fixtures::advance_to_zone(&mut init.state, 1, 1);
-    init.state.active_dungeon = Some(quest::dungeon::generate_dungeon(
+    init.state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
         init.state.character_level,
         init.state.prestige_rank,
-        init.state.current_zone_id(),
+        init.state.zone_progression.current_zone_id,
+        &mut rand::rng(),
     ));
     init
 }
@@ -531,7 +532,7 @@ fn sleipnir_traverses_consecutive_cleared_rooms_and_defeats_the_boss() {
                     for _ in 0..4 * TICKS_PER_SECOND {
                         dismiss(&mut s);
                         let events = s.tick_game();
-                        if s.state.is_in_dungeon() || s.state.is_fishing() {
+                        if s.state.active_dungeon.is_some() || s.state.active_fishing.is_some() {
                             break;
                         }
                         walk.insert(format!("Walk{:05}", walk.len()), frame(&mut s, events));
@@ -600,7 +601,10 @@ fn dungeon_death_and_stalemate_are_distinct_safe_exits() {
                     .any(|e| matches!(e, TickEvent::CombatRetreat { .. })),
                 retreat
             );
-            assert_eq!(s.state.current_zone_id(), if retreat { 7 } else { 8 });
+            assert_eq!(
+                s.state.zone_progression.current_zone_id,
+                if retreat { 7 } else { 8 }
+            );
             assert_eq!(elapsed >= timeout, retreat);
             let hud = frame(&mut s, events);
             assert!(hud["dungeon"].is_null());
@@ -646,7 +650,9 @@ fn lost_crew_stay_until_the_last_report_and_injured_crew_remain() {
         .find_map(|seed| {
             let mut rng = StdRng::seed_from_u64(seed);
             let mut s = veteran();
-            s.deep = fixtures::deep_state_active(Utc::now() - quest::chrono::Duration::hours(3));
+            s.deep = fixtures::deep_state_active(
+                UtcTime::now() - quest::core::clock::SignedDuration::from_hours(3),
+            );
             let p = &mut s.deep.session;
             let mut supplies = p.active_missions[0].clone();
             supplies.id += 1;
@@ -1267,7 +1273,8 @@ fn late_master_prizes_respect_the_heros_fishing_cap() {
             let funds = s.state.stormglass;
             let prestige = s.state.prestige_rank;
             let cap = quest::fishing::get_max_fishing_rank(s.haven.fishing_rank_bonus());
-            let expected_rank = (rank + reward.fishing_ranks).min(cap);
+            let reward = reward.within_fishing_limit(rank, cap);
+            let expected_rank = rank + reward.fishing_ranks;
             keys(&mut s, "Enter Enter");
             assert_eq!(s.achievements.total_minigame_wins, 0);
             assert_eq!(s.state.stormglass, funds);

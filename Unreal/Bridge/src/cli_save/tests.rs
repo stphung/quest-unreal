@@ -2,7 +2,13 @@
 //! corpus is read from outside the test's private directory.
 use super::{storage::identity, *};
 use crate::disk::{allow_writes, assert_mode, private_dir, symlink, unlink_dir};
-use quest::{chrono::Utc, core::paths::with_save_dir, fixtures};
+use quest::{
+    core::{
+        clock::{self, UtcTime},
+        paths::with_save_dir,
+    },
+    fixtures,
+};
 use rand::{rngs::StdRng, SeedableRng};
 use std::collections::BTreeMap;
 
@@ -48,15 +54,15 @@ impl Homes {
         e.levels[1] = 8;
         with_save_dir(&self.cli, || {
             let m = CharacterManager::new().unwrap();
-            quest::main_helpers::persistence::save_files(
+            assert!(quest::main_helpers::persistence::save_files(
                 &m,
                 &state,
                 &a,
                 &fixtures::haven_built(),
                 &e,
-                &fixtures::deep_state_active(Utc::now()),
+                &fixtures::deep_state_active(UtcTime::now()),
                 &fixtures::loom_state_with_shuttle(),
-            );
+            ));
         });
         self.cli.join("iris_frost.json")
     }
@@ -103,7 +109,7 @@ fn real_cli_account_keeps_exact_bytes_timers_and_all_shared_progress() {
     let homes = Homes::new();
     let older = homes.save("Scout");
     let hero = homes.campaign();
-    // Production save_character uses Utc::now(). Set a known offline age.
+    // Production save_character uses clock::now_secs(). Set a known offline age.
     edit(&older, |v| v["last_save_time"] = json!(1_700_000_000_i64));
     edit(&hero, |v| v["last_save_time"] = json!(1_700_086_400_i64));
     let before = contents(&homes.cli);
@@ -278,6 +284,56 @@ fn broken_shared_progress_is_never_silently_reset() {
 }
 
 #[test]
+fn legacy_loom_import_keeps_the_timestamp_before_a_later_hero_rename() {
+    let homes = Homes::new();
+    let hero = homes.campaign();
+    let loom = homes.cli.join("loom.json");
+    edit(&hero, |v| v["last_save_time"] = json!(1_700_003_600_i64));
+    edit(&loom, |v| {
+        v["persistent"]
+            .as_object_mut()
+            .unwrap()
+            .remove("advanced_to_ms");
+    });
+    fs::File::options()
+        .write(true)
+        .open(&loom)
+        .unwrap()
+        .set_modified(UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000))
+        .unwrap();
+    let original = inventory(&homes.cli);
+    for source in [&hero, &homes.cli] {
+        let copy = homes.publish(&inspect(source).unwrap());
+        assert_eq!(
+            fs::read(copy.join("loom.json")).unwrap(),
+            fs::read(&loom).unwrap()
+        );
+        let loaded = with_save_dir(&copy, quest::loom::load_loom);
+        assert_eq!(loaded.persistent.advanced_to_ms, 1_700_000_000_000);
+    }
+    assert_eq!(inventory(&homes.cli), original);
+}
+
+#[test]
+fn imported_prestige_and_attributes_keep_all_64_bits() {
+    let homes = Homes::new();
+    let path = homes.save("Oak");
+    for rank in [u64::from(u32::MAX), 5_000_000_000, u64::MAX] {
+        edit(&path, |v| {
+            v["prestige_rank"] = json!(rank);
+            v["attributes"]["values"][0] = json!(5_000_000_000_u64);
+        });
+        let original = fs::read(&path).unwrap();
+        let snapshot = inspect(&path).unwrap();
+        assert_eq!(snapshot.preview()["heroes"][0]["rank"], rank);
+        let copy = homes.publish(&snapshot);
+        let files = Writable::open(&copy).unwrap();
+        assert_eq!(files.heroes().unwrap()[0].prestige_rank, rank);
+        assert_eq!(fs::read(copy.join("oak.json")).unwrap(), original);
+    }
+}
+
+#[test]
 fn invalid_hero_progress_cannot_reach_the_game() {
     let homes = Homes::new();
     let hero = homes.campaign();
@@ -289,7 +345,7 @@ fn invalid_hero_progress_cannot_reach_the_game() {
         ("/character_id", json!("")),
         ("/character_level", json!(0)),
         ("/character_xp", json!(u64::MAX)),
-        ("/prestige_rank", json!(u32::MAX)),
+        ("/prestige_rank", json!(-1)),
         ("/last_save_time", json!(i64::MIN)),
         ("/zone_progression/current_zone_id", json!(0)),
         ("/active_dungeon/grid", json!([])),
@@ -336,6 +392,7 @@ fn shared_indices_and_legacy_dates_are_bounded_before_deserialization() {
             json!([{"status":{"Injured":{"missions_remaining":u32::MAX}}}]),
         ),
         ("loom.json", "/persistent/version", json!(300)),
+        ("loom.json", "/persistent/advanced_to_ms", json!(i64::MIN)),
         ("loom.json", "/persistent/nodes", json!([])),
         ("enhancement.json", "/levels/0", json!(99)),
     ] {
@@ -1082,7 +1139,7 @@ fn two_heroes_keep_independent_timestamps_and_share_only_the_imported_account() 
     let homes = Homes::new();
     let first = homes.save("Hérö 2");
     let second = homes.save("Iris");
-    let now = Utc::now().timestamp();
+    let now = clock::now_secs();
     edit(&first, |v| v["last_save_time"] = json!(now - 300));
     edit(&second, |v| {
         v["last_save_time"] = json!(now - 600);
@@ -1095,14 +1152,18 @@ fn two_heroes_keep_independent_timestamps_and_share_only_the_imported_account() 
     let imported = import(&mut game);
     let first_path = imported.join(first.file_name().unwrap());
     let second_path = imported.join(second.file_name().unwrap());
-    assert_eq!(
-        press(&mut game, "R")["panel"]["lobby"]["renameOffline"],
-        true
-    );
-    press(&mut game, "Escape");
-    assert_eq!(fs::read(&first_path).unwrap(), fs::read(&first).unwrap());
+    let rename = press(&mut game, "R");
+    assert!(rename["panel"]["lobby"].get("renameOffline").is_none());
+    for c in "Rowan".chars() {
+        press(&mut game, &format!("Text:{c}"));
+    }
+    press(&mut game, "Enter");
+    assert!(!first_path.exists());
+    let first_path = imported.join("rowan.json");
+    let renamed: Value = serde_json::from_slice(&fs::read(&first_path).unwrap()).unwrap();
+    assert_eq!(renamed["last_save_time"], now - 300);
     let f = press(&mut game, "Enter");
-    assert_eq!(f["hero"], "Hérö 2");
+    assert_eq!(f["hero"], "Rowan");
     assert_eq!(f["journal"]["objective"]["goal"], "Reach the Dark Forest");
     assert_eq!(f["panel"]["decision"]["mode"], "OfflineWelcome");
     game.achievements.total_kills = 841;
@@ -1112,10 +1173,7 @@ fn two_heroes_keep_independent_timestamps_and_share_only_the_imported_account() 
     drop(game);
     let mut other = roster(&homes);
     assert_eq!(other.achievements.total_kills, 841);
-    assert_eq!(
-        press(&mut other, "R")["panel"]["lobby"]["renameOffline"],
-        false
-    );
+    assert_eq!(press(&mut other, "R")["panel"]["lobby"]["page"], "rename");
     press(&mut other, "Escape");
     press(&mut other, "Down");
     let g = press(&mut other, "Enter");
@@ -1154,6 +1212,21 @@ fn playing_the_import_reserializes_all_five_shared_files_in_the_copy_only() {
     }
     assert_eq!(original, contents(&homes.cli));
     assert!(contents(&homes.root).is_empty());
+}
+
+#[test]
+fn accented_names_use_the_full_character_limit_and_reopen() {
+    let homes = Homes::new();
+    let name = "É".repeat(quest::core::constants::CHARACTER_NAME_MAX_LENGTH);
+    let mut game = roster(&homes);
+    for c in name.chars() {
+        press(&mut game, &format!("Text:{c}"));
+    }
+    let named = press(&mut game, "Enter");
+    assert_eq!(named["panel"]["lobby"]["heroes"][0]["name"], name);
+    drop(game);
+    let mut reopened = roster(&homes);
+    assert_eq!(press(&mut reopened, "Enter")["hero"], name);
 }
 
 #[test]
@@ -1204,7 +1277,7 @@ fn legacy_defaults_unicode_and_case_only_renames_use_the_original_hero_id() {
 #[test]
 fn lobby_warning_snapshots_keep_the_private_source_untouched() {
     let homes = Homes::new();
-    let now = Utc::now().timestamp();
+    let now = clock::now_secs();
     let campaign = homes.campaign();
     let manager = CharacterManager::with_dir(homes.cli.clone()).unwrap();
     let mut iris = manager.load_character("iris_frost.json").unwrap();
@@ -1322,7 +1395,7 @@ fn lobby_warning_snapshots_keep_the_private_source_untouched() {
     }
     frames.insert("LobbyRenameOffline", press(&mut game, "Text:s"));
     let rename = &frames["LobbyRenameOffline"]["panel"]["lobby"];
-    assert_eq!(rename["renameOffline"], true);
+    assert!(rename.get("renameOffline").is_none());
     assert_eq!(rename["canSubmit"], true);
     press(&mut game, "Escape");
     frames.insert("LobbyDelete", press(&mut game, "D"));
@@ -1617,19 +1690,34 @@ fn linked_selection_marker_is_neither_read_nor_replaced() {
     }
 }
 
+fn expected_offline_xp(hero: &quest::GameState, elapsed: i64) -> u64 {
+    let stats = quest::DerivedStats::calculate_derived_stats(
+        &hero.attributes,
+        &hero.equipment,
+        &hero.cached_enhancement_levels,
+    );
+    let rate = quest::core::xp::xp_gain_per_tick(
+        hero.prestige_rank,
+        stats.xp_multiplier,
+        stats.charisma_modifier,
+    );
+    quest::core::offline::calculate_offline_xp(elapsed, rate, 0.0) as u64
+}
+
 #[test]
 fn unreal_roster_continues_cli_once_without_touching_same_named_local_hero() {
-    use quest::{
-        character::AttributeType,
-        core::{offline::calculate_offline_xp, xp::xp_for_next_level},
-        input::GameOverlay,
-    };
+    use quest::{core::xp::xp_for_next_level, input::GameOverlay};
     let homes = Homes::new();
     let filename = "ember_vale.json";
     let setup = |path: &Path, kills: u64| {
         with_save_dir(path, || {
             let manager = CharacterManager::new().unwrap();
-            let s = fixtures::fresh("Ember Vale", 0);
+            let mut s = fixtures::fresh("Ember Vale", 0);
+            // Quest includes equipment in the offline rate. A bare hero
+            // would also pass with the old attribute-only calculation.
+            let gear = fixtures::midgame("Gear", 0, &mut StdRng::seed_from_u64(17));
+            s.equipment.weapon = gear.equipment.weapon;
+            s.equipment.weapon.as_mut().unwrap().attributes.wis = 12;
             manager.save_character(&s).unwrap();
             let account = quest::Achievements {
                 total_kills: kills,
@@ -1644,7 +1732,7 @@ fn unreal_roster_continues_cli_once_without_touching_same_named_local_hero() {
     assert_ne!(cli_hero.character_id, local_hero.character_id);
     // A long absence exercises the original offline cap. Only edit the
     // synthetic source, before the first preview has captured its bytes.
-    let saved = Utc::now().timestamp() - 8 * 24 * 3600;
+    let saved = clock::now_secs() - 8 * 24 * 3600;
     edit(&homes.cli.join(filename), |v| {
         v["last_save_time"] = json!(saved)
     });
@@ -1702,13 +1790,7 @@ fn unreal_roster_continues_cli_once_without_touching_same_named_local_hero() {
     let GameOverlay::OfflineWelcome { report } = &s.ui.overlay else {
         panic!("No offline report")
     };
-    let expected = calculate_offline_xp(
-        report.elapsed_seconds,
-        pre.prestige_rank,
-        pre.attributes.modifier(AttributeType::Wisdom),
-        pre.attributes.modifier(AttributeType::Charisma),
-        0.0,
-    ) as u64;
+    let expected = expected_offline_xp(&pre, report.elapsed_seconds);
     assert!(report.elapsed_seconds >= 8 * 24 * 3600);
     assert_eq!(report.xp_gained, expected);
     assert!(report.level_after > report.level_before);
@@ -1807,7 +1889,7 @@ fn interrupted_child(cut: &str) -> ! {
             game.haven = fixtures::haven_built();
             game.enhancement.discovered = true;
             game.enhancement.levels[1] = 5;
-            game.deep = fixtures::deep_state_active(Utc::now());
+            game.deep = fixtures::deep_state_active(UtcTime::now());
             game.loom = fixtures::loom_state_with_shuttle();
             game.ui.profiles.files = Some(files);
             with_save_dir(&root, || game.save());
@@ -2197,8 +2279,7 @@ fn reopening_the_active_copy_after_recovery_uses_its_new_roster_immediately() {
 
 #[test]
 fn shutdown_before_the_first_wake_frame_awards_original_offline_xp_once() {
-    use quest::character::attributes::AttributeType;
-    use quest::core::{offline::calculate_offline_xp, xp::xp_for_next_level};
+    use quest::core::xp::xp_for_next_level;
     let shutdown = |game: crate::Session| {
         // SAFETY: hand the actual UE shutdown callback sole ownership.
         unsafe { crate::quest_stop(Box::into_raw(Box::new(game))) }
@@ -2213,7 +2294,7 @@ fn shutdown_before_the_first_wake_frame_awards_original_offline_xp_once() {
         let manager = CharacterManager::with_dir(root.clone()).unwrap();
         assert_eq!(press(&mut game, "Enter")["hero"], "Ash");
         let prior = manager.load_character("ash.json").unwrap();
-        let now = Utc::now().timestamp();
+        let now = clock::now_secs();
         game.state.last_save_time = now - away;
         if menu {
             assert_eq!(press(&mut game, "Quit")["quit"], true);
@@ -2223,13 +2304,7 @@ fn shutdown_before_the_first_wake_frame_awards_original_offline_xp_once() {
         let spent: u64 = (prior.character_level..saved.character_level)
             .map(xp_for_next_level)
             .sum();
-        let expected = calculate_offline_xp(
-            away,
-            prior.prestige_rank,
-            prior.attributes.modifier(AttributeType::Wisdom),
-            prior.attributes.modifier(AttributeType::Charisma),
-            0.,
-        ) as u64;
+        let expected = expected_offline_xp(&prior, away);
         assert_eq!(spent + saved.character_xp, prior.character_xp + expected);
         assert_eq!(saved.play_time_seconds, prior.play_time_seconds);
         assert!(saved.last_save_time >= now);
@@ -2540,14 +2615,10 @@ fn legacy_roster_preview_shows_every_new_name_before_confirmation() {
 
 #[test]
 fn old_achievements_hero_earns_offline_xp_once_and_coexists_with_the_shared_file() {
-    use quest::{
-        character::AttributeType,
-        core::{offline::calculate_offline_xp, xp::xp_for_next_level},
-        input::GameOverlay,
-    };
+    use quest::{core::xp::xp_for_next_level, input::GameOverlay};
     let homes = Homes::new();
     let file = homes.save("Achievements");
-    let saved = Utc::now().timestamp() - 8 * 24 * 3600;
+    let saved = clock::now_secs() - 8 * 24 * 3600;
     edit(&file, |v| v["last_save_time"] = json!(saved));
     let original = contents(&homes.cli);
     let mut game = roster(&homes);
@@ -2562,13 +2633,7 @@ fn old_achievements_hero_earns_offline_xp_once_and_coexists_with_the_shared_file
     let GameOverlay::OfflineWelcome { report } = &game.ui.overlay else {
         panic!("Expected the original offline report")
     };
-    let expected = calculate_offline_xp(
-        report.elapsed_seconds,
-        before.prestige_rank,
-        before.attributes.modifier(AttributeType::Wisdom),
-        before.attributes.modifier(AttributeType::Charisma),
-        0.,
-    ) as u64;
+    let expected = expected_offline_xp(&before, report.elapsed_seconds);
     let credited = hero();
     let spent: u64 = (before.character_level..credited.character_level)
         .map(xp_for_next_level)
@@ -2913,7 +2978,7 @@ fn purchase(homes: &Homes, cut: Option<usize>) -> Vec<u8> {
     good
 }
 
-fn balance(path: &Path) -> (u32, u8) {
+fn balance(path: &Path) -> (u64, u8) {
     let hero = CharacterManager::with_dir(path.to_owned())
         .unwrap()
         .load_character("oak.json")
@@ -2924,6 +2989,69 @@ fn balance(path: &Path) -> (u32, u8) {
             quest::haven::load_haven().room_tier(quest::haven::HavenRoomId::Hearthstone)
         }),
     )
+}
+
+#[test]
+fn terminal_rollback_blocks_preview_confirmation_and_cloud_without_replaying() {
+    use quest::core::save_file::JOURNAL;
+
+    let homes = player();
+    let hero = homes.save("Oak");
+    edit(&hero, |v| v["prestige_rank"] = json!(10));
+    let folder = inspect_for(&homes.cli, &homes.root).unwrap();
+    let mut cloud = Cloud::beside(&homes.root).unwrap();
+    let copy = homes.publish(&folder);
+    cloud.send();
+    let pack = homes.tmp.join("QuestProfiles/Cloud/heroes.json");
+    let good = fs::read(&pack).unwrap();
+
+    // Even if the visible files haven't changed since preview, only the
+    // terminal can tell whether it has finished rolling back.
+    let folder = inspect_for(&homes.cli, &homes.root).unwrap();
+    let single = inspect_for(&hero, &homes.root).unwrap();
+    fs::write(homes.cli.join(JOURNAL), b"incomplete").unwrap();
+    assert_eq!(folder.publish(&homes.root).unwrap_err(), CLI_INTERRUPTED);
+    #[cfg(unix)]
+    {
+        // Exercise Quest's actual directory lock and rollback journal.
+        fs::remove_file(homes.cli.join(JOURNAL)).unwrap();
+        quest::core::save_file::save_group(
+            &homes.cli,
+            "oak".into(),
+            [true, false, false, false],
+            || {
+                assert_eq!(inspect(&hero).err().as_deref(), Some(BUSY));
+                edit(&hero, |v| v["prestige_rank"] = json!(9));
+                Err(io::Error::other("interrupted before the room was saved"))
+            },
+        )
+        .unwrap_err();
+        assert!(homes.cli.join(JOURNAL).is_file());
+    }
+    #[cfg(windows)]
+    edit(&hero, |v| v["prestige_rank"] = json!(9));
+    let before = inventory(&homes.tmp);
+    for source in [&homes.cli, &hero] {
+        assert_eq!(
+            inspect_for(source, &homes.root).err().as_deref(),
+            Some(CLI_INTERRUPTED)
+        );
+    }
+    assert_eq!(single.publish(&homes.root).unwrap_err(), CLI_INTERRUPTED);
+    assert_eq!(inventory(&homes.tmp), before);
+
+    // A copied journal in an inactive roster must not be read, recovered
+    // or packaged as though the charge and purchase had both arrived.
+    fs::write(copy.join(JOURNAL), b"incomplete").unwrap();
+    edit(&copy.join("oak.json"), |v| v["prestige_rank"] = json!(9));
+    let before = inventory(&homes.tmp);
+    assert!(peek_heroes(&copy).is_err());
+    assert!(Writable::open(&copy).is_err());
+    let mut cloud = Cloud::beside(&homes.root).unwrap();
+    cloud.send();
+    assert!(cloud.unsent());
+    assert_eq!(fs::read(&pack).unwrap(), good);
+    assert_eq!(inventory(&homes.tmp), before);
 }
 
 #[test]

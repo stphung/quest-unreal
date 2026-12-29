@@ -107,7 +107,7 @@ hurt  int
 journal  object
 journal.advice  string
 journal.ascension  int
-journal.attributeCap  int
+journal.attributeCap  long
 journal.attributeModifiers  [6]
 journal.attributeModifiers[]  int
 journal.attributes  list
@@ -185,7 +185,7 @@ journal.log[][2]  bool
 journal.missionEta  int|null
 journal.nextCoreEta  int|null
 journal.nextPrestigeBonus  number
-journal.nextPrestigeRank  int
+journal.nextPrestigeRank  long
 journal.nextUnlocks  list
 journal.nextUnlocks[]  string
 journal.objective  object|null
@@ -458,7 +458,6 @@ panel.board<FlappyBird>.alert.stats[].value  string
 panel.board<FlappyBird>.alert.sub  string
 panel.board<FlappyBird>.alert.tip  string
 panel.board<FlappyBird>.alert.title  string
-panel.board<FlappyBird>.alert.visitKey?  string
 panel.board<FlappyBird>.alert.xp?  string
 panel.board<FlappyBird>.baseReward?  string
 panel.board<FlappyBird>.closeDelayMs?  int
@@ -525,6 +524,7 @@ panel.board<Go>.pieces[]  int
 panel.board<Go>.reward  string
 panel.board<Go>.w  int
 panel.board<Go>.white  int
+panel.board<Go>.whiteHeadStart  int
 panel.board<Go>.xpBasis?  string
 panel.board<Gomoku>.ai  bool
 panel.board<Gomoku>.baseReward?  string
@@ -591,7 +591,6 @@ panel.board<Jezzball>.alert.stats[].value  string
 panel.board<Jezzball>.alert.sub  string
 panel.board<Jezzball>.alert.tip  string
 panel.board<Jezzball>.alert.title  string
-panel.board<Jezzball>.alert.visitKey?  string
 panel.board<Jezzball>.alert.xp?  string
 panel.board<Jezzball>.balls  list
 panel.board<Jezzball>.balls[]  [4]
@@ -694,7 +693,7 @@ panel.board<Morris>.payout.fishing  int
 panel.board<Morris>.payout.prestige  int
 panel.board<Morris>.payout.stormglass  int
 panel.board<Morris>.payout.xp  int
-panel.board<Morris>.phase  "Flying"|"Moving"|"Placing"
+panel.board<Morris>.phase  "Moving"|"Placing"
 panel.board<Morris>.picked  int|null
 panel.board<Morris>.pieces  [24]
 panel.board<Morris>.pieces[]  int
@@ -798,7 +797,6 @@ panel.board<RunicShift>.alert.stats[].value  string
 panel.board<RunicShift>.alert.sub  string
 panel.board<RunicShift>.alert.tip  string
 panel.board<RunicShift>.alert.title  string
-panel.board<RunicShift>.alert.visitKey?  string
 panel.board<RunicShift>.alert.xp?  string
 panel.board<RunicShift>.baseReward?  string
 panel.board<RunicShift>.canRaise  bool
@@ -921,7 +919,6 @@ panel.board<Snake>.alert.stats[].value  string
 panel.board<Snake>.alert.sub  string
 panel.board<Snake>.alert.tip  string
 panel.board<Snake>.alert.title  string
-panel.board<Snake>.alert.visitKey?  string
 panel.board<Snake>.alert.xp?  string
 panel.board<Snake>.baseReward?  string
 panel.board<Snake>.body  list
@@ -1077,6 +1074,7 @@ panel.deep.detail.available?  bool
 panel.deep.detail.badge  string
 panel.deep.detail.body  string
 panel.deep.detail.callsign?  string
+panel.deep.detail.changed?  bool
 panel.deep.detail.chosen  bool
 panel.deep.detail.cleared?  bool
 panel.deep.detail.color  int
@@ -1692,7 +1690,6 @@ panel.lobby.otherAccounts[].name  string
 panel.lobby.otherAccounts[].unavailable  bool
 panel.lobby.page  "create"|"delete"|"heroes"|"rename"
 panel.lobby.readOnly  bool
-panel.lobby.renameOffline  bool
 panel.lobby.rooms  int|null
 panel.lobby.score  int
 panel.lobby.title  string
@@ -1823,7 +1820,7 @@ panel.runs[][3]  int
 panel.runs[][4]  int
 panel.runs[][5]  string
 place  string
-prestige  int
+prestige  long
 quit  bool
 rank  string
 realtime  bool
@@ -1843,7 +1840,7 @@ receipt.payout.xp  int
 receipt.remaining  number
 receipt.reward  string
 reflected  long
-required  int
+required  long
 resumed  bool
 reward  long
 saveWarning  string

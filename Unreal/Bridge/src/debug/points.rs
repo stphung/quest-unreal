@@ -4,7 +4,7 @@
 //! Quest's own code writes and reads it.
 use super::Session;
 use quest::{
-    character::manager::CharacterManager, chrono::Utc, core::paths::with_save_dir,
+    character::manager::CharacterManager, core::clock::UtcTime, core::paths::with_save_dir,
     main_helpers::persistence::save_files,
 };
 use serde_json::{json, Value};
@@ -21,7 +21,7 @@ pub(super) struct Point {
     pub name: String,
     pub label: String,
     pub when: String,
-    at: i64,
+    at: UtcTime,
 }
 
 #[derive(Default)]
@@ -53,7 +53,7 @@ impl Shelf {
                     name: entry.file_name().into_string().ok()?,
                     label: card["label"].as_str()?.into(),
                     when: card["when"].as_str()?.into(),
-                    at: card["at"].as_i64()?,
+                    at: UtcTime::from_millis(card["at"].as_i64()?)?,
                 })
             })
             .collect();
@@ -73,14 +73,14 @@ impl Session {
             "Zone {}-{}, level {}, prestige {}",
             zone.current_zone_id, zone.current_subzone_id, hero.character_level, hero.prestige_rank
         );
-        let now = quest::chrono::Local::now();
-        let name = now.format("%Y%m%d-%H%M%S%3f").to_string();
+        let now = UtcTime::now();
+        let name = now.format_local("%Y%m%d-%H%M%S%3f");
         let dir = root.join(&name);
         let failed = |e: std::io::Error| format!("Could not keep this moment: {e}");
         fs::create_dir_all(&dir).map_err(failed)?;
         with_save_dir(&dir, || {
             let manager = CharacterManager::new()?;
-            save_files(
+            if !save_files(
                 &manager,
                 &self.state,
                 &self.achievements,
@@ -88,17 +88,14 @@ impl Session {
                 &self.enhancement,
                 &self.deep,
                 &self.loom,
-            );
-            // save_files reports nothing, so check that a hero came of it.
-            manager
-                .list_characters()?
-                .first()
-                .ok_or(std::io::Error::other("nothing was written"))
-                .map(|_| ())
+            ) {
+                return Err(std::io::Error::other("the account could not be saved"));
+            }
+            Ok(())
         })
         .map_err(failed)?;
-        let when = now.format("%b %-d, %-I:%M %p").to_string();
-        let card = json!({"label":label, "when":when, "at":now.timestamp_millis()});
+        let when = now.format_local("%b %-d, %-I:%M %p");
+        let card = json!({"label":label, "when":when, "at":now.as_millis()});
         fs::write(dir.join(CARD), card.to_string()).map_err(failed)?;
         self.debug.points.read();
         Ok(format!("Saved this moment: {label}"))
@@ -123,14 +120,12 @@ impl Session {
         // The same hero carries on, so the roster keeps a single card.
         state.character_id = id;
         state.character_name = name;
-        let now = Utc::now().timestamp();
-        let age = now - point.at / 1000;
-        state.last_save_time = now;
+        let age_ms = UtcTime::now().as_millis() - point.at.as_millis();
         self.state = state;
         self.tick = 0;
         self.close_screens();
         // Missions carry on from where they stood, not from hours later.
-        self.rewind(-age.max(0) * 1000);
+        self.rewind(-age_ms.max(0));
         self.hush();
         self.settle();
         Ok(format!("Back to {}", point.label))

@@ -40,9 +40,13 @@ mod upstream;
 #[cfg(feature = "viewport-tests")]
 mod viewport;
 use quest::{
-    character::{get_adventurer_rank, get_next_prestige_tier, AttributeType},
+    character::{
+        prestige::{get_adventurer_rank, get_next_prestige_tier},
+        AttributeType,
+    },
     core::{
-        tick::game_tick_with_context, tick_context::TickContext, xp_for_next_level, KILLS_FOR_BOSS,
+        tick::game_tick_with_context, tick_context::TickContext, xp::xp_for_next_level,
+        KILLS_FOR_BOSS,
     },
     deep::DeepState,
     loom::LoomState,
@@ -102,7 +106,8 @@ pub struct Session {
     achievements: Achievements,
     loom: LoomState,
     frame: CString,
-    prestige_xp: journal::PrestigeXp,
+    encounters: std::collections::VecDeque<(String, bool, bool)>,
+    encounter_hero: String,
     ui: controls::Screens,
     moments: moments::Watch,
     library: Option<accounts::Library>,
@@ -132,7 +137,8 @@ impl Session {
             achievements: Achievements::default(),
             loom: LoomState::default(),
             frame: CString::default(),
-            prestige_xp: journal::PrestigeXp::default(),
+            encounters: Default::default(),
+            encounter_hero: String::new(),
             ui: controls::Screens::new(),
             moments: moments::Watch::default(),
             library: None,
@@ -199,6 +205,10 @@ impl Session {
         result.events
     }
     fn render(&mut self, events: Vec<TickEvent>) {
+        if self.encounter_hero != self.state.character_id {
+            self.encounters.clear();
+            self.encounter_hero.clone_from(&self.state.character_id);
+        }
         let panel = self.panel();
         let moments = self.moments_view();
         #[cfg(feature = "viewport-tests")]
@@ -231,6 +241,11 @@ impl Session {
         let mut landing_reward = String::new();
         let mut catches = Vec::new();
         for event in events {
+            // Recent encounters belong to this session. Keep only the ten rows on screen.
+            if let Some(entry) = journal::encounter(&event) {
+                self.encounters.push_front(entry);
+                self.encounters.truncate(10);
+            }
             if let TickEvent::SubzoneBossDefeated { result, .. } = &event {
                 use quest::zones::BossDefeatResult::*;
                 progress = match result {
@@ -270,7 +285,7 @@ impl Session {
                 }
                 TickEvent::PlayerDied => notice = "Fallen   /   Regrouping".into(),
                 TickEvent::PlayerDiedInDungeon => notice = "Fallen   /   Leaving dungeon".into(),
-                TickEvent::CombatRetreat { zone_name } => {
+                TickEvent::CombatRetreat { zone_name, .. } => {
                     progress = format!("Retreating to {zone_name}")
                 }
                 TickEvent::BossEnrage { message } => progress = message,
@@ -339,8 +354,11 @@ impl Session {
         let c = &s.combat_state;
         let e = c.current_enemy.as_ref();
         let z = &s.zone_progression;
-        let (zone, sub) =
-            get_subzone(s.current_zone_id(), s.current_subzone_id()).expect("Rust zone");
+        let (zone, sub) = get_subzone(
+            s.zone_progression.current_zone_id,
+            s.zone_progression.current_subzone_id,
+        )
+        .expect("Rust zone");
         let palette = quest::enemy_sprites::zone_palette(zone.id);
         let (r, g, b) = quest::enemy_sprites::ansi_to_rgb(palette.primary);
         let fish = s.active_fishing.as_ref().map(|f| self.fishing_view(f));
@@ -415,9 +433,9 @@ impl Session {
             "lastSaved":last_saved, "justSaved":just_saved, "opponentThinking":boards::thinking(s),
             "tickMs": quest::TICK_INTERVAL_MS, "zoneId": zone.id, "subId": sub.id, "subCount": zone.subzones.len(),
             "figure": self.ui.profiles.figures.of(&s.character_id).name(),
-            "hero": s.player_name(), "level": s.player_level(), "xp": s.player_xp(),
-            "rank": get_adventurer_rank(s.player_level()), "tier": tier.name, "required": tier.required_level,
-            "goal": xp_for_next_level(s.player_level()), "prestige": s.prestige_rank,
+            "hero": s.character_name, "level": s.character_level, "xp": s.character_xp,
+            "rank": get_adventurer_rank(s.character_level), "tier": tier.name, "required": tier.required_level,
+            "goal": xp_for_next_level(s.character_level), "prestige": s.prestige_rank,
             "stats": stats, "equipment": equipment,"journal":self.journal(),
             "hp": c.player_current_hp, "maxHP": c.player_max_hp,
             "encounter":self.encounter, "enemy": e.map_or("", |v| v.name.as_str()),
@@ -434,7 +452,7 @@ impl Session {
             "combat":combat_view::strip(s),
             "swingSeconds":combat_view::interval(s),"enemySwing":enemy_swing,
             "hits":hits,"reflected":reflected,"healed":healed,"blocked":blocked,
-            "activity": if s.is_fishing() { "Fishing" } else if s.is_in_dungeon() { "Exploring" } else { "Recovering" }
+            "activity": if s.active_fishing.is_some() { "Fishing" } else if s.active_dungeon.is_some() { "Exploring" } else { "Recovering" }
         });
         #[cfg(test)]
         contract::observe(&frame);
@@ -586,8 +604,8 @@ mod tests {
             session.step();
             let s = &session.state;
             let f: serde_json::Value = serde_json::from_slice(session.frame.as_bytes()).unwrap();
-            assert_eq!(f["level"], s.player_level());
-            assert_eq!(f["xp"], s.player_xp());
+            assert_eq!(f["level"], s.character_level);
+            assert_eq!(f["xp"], s.character_xp);
             assert_eq!(f["hp"], s.combat_state.player_current_hp);
             assert_eq!(f["kills"], s.zone_progression.kills_in_subzone);
             assert_eq!(
@@ -607,8 +625,8 @@ mod tests {
                 assert_eq!(row[1], item.map_or("Empty", |i| i.display_name.as_str()));
                 assert_eq!(row[2].as_str().unwrap().is_empty(), item.is_none());
             }
-            assert_eq!(f["zoneId"], s.current_zone_id());
-            assert_eq!(f["subId"], s.current_subzone_id());
+            assert_eq!(f["zoneId"], s.zone_progression.current_zone_id);
+            assert_eq!(f["subId"], s.zone_progression.current_subzone_id);
         }
     }
 
@@ -625,7 +643,7 @@ mod tests {
             .name
             .clone();
         let before = session.encounter;
-        let xp = session.state.player_xp();
+        let xp = session.state.character_xp;
         // Keep the enemy name and reward constant. Only the real event kind
         // should start a new visual encounter, including zero-XP defeats.
         for n in 1..=2 {
@@ -641,13 +659,18 @@ mod tests {
         let f: serde_json::Value = serde_json::from_slice(session.frame.as_bytes()).unwrap();
         assert_eq!(f["encounter"], before + 2);
         assert_eq!(f["reward"], 0);
-        assert_eq!(session.state.player_xp(), xp);
+        assert_eq!(session.state.character_xp, xp);
     }
 
     #[test]
     fn equipment_handles_decorated_names_and_removal() {
         let mut session = Session::new();
-        let mut item = quest::items::generation::generate_item(Weapon, quest::Rarity::Rare, 10);
+        let mut item = quest::items::generation::generate_item_with_rng(
+            Weapon,
+            quest::Rarity::Rare,
+            10,
+            &mut rand::rng(),
+        );
         item.base_name = "Swift Greatsword of Haste".into();
         session.state.equipment.weapon = Some(item);
         session.step();

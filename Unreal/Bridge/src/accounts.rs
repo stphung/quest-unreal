@@ -85,14 +85,12 @@ fn label(id: &str, number: usize) -> String {
         };
         i64::try_from(seconds)
             .ok()
-            .and_then(|s| quest::chrono::DateTime::from_timestamp(s, 0))
+            .and_then(quest::core::clock::UtcTime::from_secs)
     });
     match time {
         Some(stamp) => format!(
             "CLI copy {number}  ·  {}",
-            stamp
-                .with_timezone(&quest::chrono::Local)
-                .format("%b %e, %Y   %H:%M:%S")
+            stamp.format_local("%b %e, %Y   %H:%M:%S")
         ),
         None => format!("CLI copy {number}  ·  {suffix}"),
     }

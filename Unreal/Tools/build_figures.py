@@ -152,11 +152,11 @@ def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> 
         # Deep or a mercenary needs more memory than a monster, so fewer of them run at once.
         with (log.open("w") if log else nullcontext(sys.stdout)) as out:
             for library in groups:
-                shares = [""]
-                if library == "Bestiary" and jobs() > 1:
-                    shares = [str(i) for i in range(jobs())]
+                workers = jobs() if library == "Bestiary" else 1
                 if library in ("Deep", "Warband"):
-                    shares = [str(i) for i in range(max(1, min(jobs(), int(host.memory() // 4))))]
+                    workers = max(1, min(jobs(), int(host.memory() // 4)))
+                # Numbered shares write partial libraries that require a join.
+                shares = [str(i) for i in range(workers)] if workers > 1 else [""]
                 with ThreadPoolExecutor(len(shares)) as pool:
                     results = list(pool.map(lambda share: run(library, share), shares))
                 if len(shares) > 1 and library not in SCENERY and not any(made.returncode for made, _ in results):

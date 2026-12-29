@@ -2,8 +2,8 @@
 //! prestige reset, zone masks and mission dispatcher. All sessions are in memory.
 use super::*;
 use quest::{
-    chrono::Utc,
     combat::orchestration::resolve_combat_retreat,
+    core::clock::UtcTime,
     deep::{self, GuildRank, MercArchetype, MercQuality, MercStatus, MissionType},
     fixtures,
     power_cores::ALL_POWER_CORES,
@@ -17,11 +17,11 @@ fn frame(run: &mut Session) -> Value {
 
 fn prestige(run: &mut Session) {
     let rank = run.state.prestige_rank;
-    run.state.character_level = get_next_prestige_tier(rank).required_level;
+    run.state.character_level = u32::try_from(get_next_prestige_tier(rank).required_level).unwrap();
     run.input("Text:p");
     run.input("Text:y");
     assert_eq!(run.state.prestige_rank, rank + 1);
-    assert_eq!(run.state.current_zone_id(), 1);
+    assert_eq!(run.state.zone_progression.current_zone_id, 1);
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn final_conquest_has_one_ordinary_notice_without_an_act_two_prompt() {
 }
 
 fn clear_zone_boss(run: &mut Session) {
-    let zone = get_zone(run.state.current_zone_id()).unwrap();
+    let zone = get_zone(run.state.zone_progression.current_zone_id).unwrap();
     let progress = &mut run.state.zone_progression;
     progress.current_subzone_id = zone.subzones.len() as u32;
     progress.fighting_boss = true;
@@ -150,17 +150,17 @@ fn regrouping_counts_only_blocked_advances_from_the_prior_zone() {
     fixtures::advance_to_zone(&mut run.state, 2, 1);
     for retreats in 1..=2 {
         resolve_combat_retreat(&mut run.state, true);
-        assert_eq!(run.state.current_zone_id(), 1);
+        assert_eq!(run.state.zone_progression.current_zone_id, 1);
         if retreats == 2 {
             assert_eq!(run.journal()["hint"], "Regrouping  /  2 boss cycles left");
             clear_zone_boss(&mut run);
         }
         assert_eq!(run.journal()["hint"], "Regrouping  /  1 boss cycle left");
         clear_zone_boss(&mut run);
-        assert_eq!(run.state.current_zone_id(), 1);
+        assert_eq!(run.state.zone_progression.current_zone_id, 1);
         assert_eq!(run.journal()["hint"], "");
         clear_zone_boss(&mut run);
-        assert_eq!(run.state.current_zone_id(), 2);
+        assert_eq!(run.state.zone_progression.current_zone_id, 2);
     }
 }
 
@@ -172,8 +172,8 @@ fn regrouping_does_not_hide_the_next_gate_after_a_same_zone_retreat() {
     assert_eq!(gate, "Zone 3  /  Requires P5");
     resolve_combat_retreat(&mut run.state, true);
     resolve_combat_retreat(&mut run.state, true);
-    assert_eq!(run.state.current_zone_id(), 2);
-    assert_eq!(run.state.current_subzone_id(), 1);
+    assert_eq!(run.state.zone_progression.current_zone_id, 2);
+    assert_eq!(run.state.zone_progression.current_subzone_id, 1);
     assert_eq!(run.state.zone_progression.frontier_cooldown_cycles, 2);
     assert_eq!(run.journal()["hint"], gate);
     // The first area boss clears the retreat memory without an extra cycle.
@@ -184,7 +184,7 @@ fn regrouping_does_not_hide_the_next_gate_after_a_same_zone_retreat() {
         run.state.cached_loom_zone_cap,
         run.state.ascension_level,
     );
-    assert_eq!(run.state.current_subzone_id(), 2);
+    assert_eq!(run.state.zone_progression.current_subzone_id, 2);
     assert_eq!(run.state.zone_progression.frontier_cooldown_cycles, 0);
 }
 
@@ -195,7 +195,7 @@ fn regrouping_also_delays_the_storms_end_crossing_to_the_expanse() {
         .unlock(AchievementId::TheStormbreaker, None);
     fixtures::advance_to_zone(&mut run.state, EXPANSE_ZONE_ID, 1);
     resolve_combat_retreat(&mut run.state, true);
-    assert_eq!(run.state.current_zone_id(), FINAL_ZONE_ID);
+    assert_eq!(run.state.zone_progression.current_zone_id, FINAL_ZONE_ID);
     assert!(run
         .state
         .zone_progression
@@ -208,11 +208,11 @@ fn regrouping_also_delays_the_storms_end_crossing_to_the_expanse() {
         let hint = run.journal()["hint"].clone();
         assert!(hint.as_str().unwrap().starts_with("Regrouping"), "{hint}");
         clear_zone_boss(&mut run);
-        assert_eq!(run.state.current_zone_id(), FINAL_ZONE_ID);
+        assert_eq!(run.state.zone_progression.current_zone_id, FINAL_ZONE_ID);
     }
     assert_eq!(run.journal()["hint"], "");
     clear_zone_boss(&mut run);
-    assert_eq!(run.state.current_zone_id(), EXPANSE_ZONE_ID);
+    assert_eq!(run.state.zone_progression.current_zone_id, EXPANSE_ZONE_ID);
     assert_eq!(
         run.journal()["hint"],
         "Explore the Expanse to discover the Deep"
@@ -269,9 +269,9 @@ fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
     let mut shots = serde_json::Map::new();
     prime(&mut run);
     shots.insert("SheetPathFresh".into(), frame(&mut run));
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut rng = StdRng::seed_from_u64(135);
-    run.state = fixtures::endgame("Rowan", now.timestamp(), &mut rng);
+    run.state = fixtures::endgame("Rowan", now.as_secs(), &mut rng);
     run.deep.persistent.discovered = true;
     prime(&mut run);
     let locked = frame(&mut run);
@@ -286,7 +286,7 @@ fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
 
     run.deep = fixtures::deep_state_active(now);
     run.deep.persistent.guild_rank = GuildRank(3);
-    fixtures::unlock_power_cores(&mut run.achievements, 2, now.timestamp());
+    fixtures::unlock_power_cores(&mut run.achievements, 2, now.as_secs());
     let team = &mut run.deep.session;
     let m = &mut team.active_missions[0];
     m.mission_type = MissionType::Recon;
@@ -297,7 +297,7 @@ fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
         merc.status = match i {
             0 => MercStatus::Available,
             1 => MercStatus::Injured {
-                recover_at: now + std::time::Duration::from_secs(3600),
+                recover_at: now + quest::core::clock::SignedDuration::from_hours(1),
             },
             _ => {
                 m.squad.push(id);
@@ -367,13 +367,9 @@ fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
     assert_eq!(route["gate"], "Z35 locked — need P5000, Asc VII");
     shots.insert("SheetPathReset".into(), reset);
 
-    fixtures::unlock_power_cores(
-        &mut run.achievements,
-        ALL_POWER_CORES.len(),
-        now.timestamp(),
-    );
+    fixtures::unlock_power_cores(&mut run.achievements, ALL_POWER_CORES.len(), now.as_secs());
     run.deep.persistent.guild_rank = GuildRank::MAX;
-    run.state = fixtures::endgame("Rowan", now.timestamp(), &mut rng);
+    run.state = fixtures::endgame("Rowan", now.as_secs(), &mut rng);
     run.state.prestige_rank = get_zone(chapter.start_zone_id())
         .unwrap()
         .prestige_requirement;
@@ -385,7 +381,7 @@ fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
         let period = power_cores::fill_duration_secs(core.pr_per_day);
         run.deep.persistent.power_core_last_granted.insert(
             core.achievement_id,
-            now.timestamp() - period * (i as i64 + 1) / ALL_POWER_CORES.len() as i64,
+            now.as_secs() - period * (i as i64 + 1) / ALL_POWER_CORES.len() as i64,
         );
     }
     let late = frame(&mut run);
@@ -393,13 +389,13 @@ fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
         late["journal"]["journey"]["gate"],
         "Z35 locked — need Asc VII"
     );
-    let total: u32 = ALL_POWER_CORES.iter().map(|c| c.pr_per_day).sum();
+    let total: u64 = ALL_POWER_CORES.iter().map(|c| c.pr_per_day).sum();
     assert_eq!(late["journal"]["deep"]["prPerDay"], total);
     shots.insert("SheetPathLate".into(), late.clone());
     shots.insert("SheetDeepFull".into(), late);
 
     let mut first = Session::new();
-    first.state = fixtures::midgame("Rowan", now.timestamp(), &mut rng);
+    first.state = fixtures::midgame("Rowan", now.as_secs(), &mut rng);
     first.state.prestige_rank = SOULFORGE_MIN_PRESTIGE_RANK - 1;
     prime(&mut first);
     let near = frame(&mut first);
@@ -444,7 +440,7 @@ fn journey_preserves_combined_loom_gates_and_core_status_after_prestige() {
 
 fn core_due_at_prestige(vault: bool) -> Session {
     let mut run = Session::new();
-    let now = Utc::now().timestamp();
+    let now = UtcTime::now().as_secs();
     run.state = fixtures::endgame("Rowan", now, &mut StdRng::seed_from_u64(732));
     run.deep.persistent.discovered = true;
     run.enhancement.discovered = true;
@@ -455,7 +451,7 @@ fn core_due_at_prestige(vault: bool) -> Session {
         run.haven.rooms.remove(&quest::HavenRoomId::Vault);
     }
     let rank = run.state.prestige_rank;
-    let required = get_next_prestige_tier(rank).required_level;
+    let required = u32::try_from(get_next_prestige_tier(rank).required_level).unwrap();
     run.state.character_level = required;
     let core = &ALL_POWER_CORES[0];
     run.deep.persistent.deepest_layer_reached = core.required_layer;
@@ -469,11 +465,8 @@ fn core_due_at_prestige(vault: bool) -> Session {
     run
 }
 
-// The terminal input handlers still accept a confirmation after a Power Core
-// makes the level requirement change. This is a regression witness, not a
-// separate rule in Unreal. Revisit the warning if the shared behavior changes.
 #[test]
-fn stale_prestige_can_record_a_generation_without_gaining_a_rank() {
+fn stale_prestige_cannot_record_a_generation_without_gaining_a_rank() {
     for vault in [false, true] {
         let mut run = core_due_at_prestige(vault);
         let mut rng = StdRng::seed_from_u64(732);
@@ -499,13 +492,13 @@ fn stale_prestige_can_record_a_generation_without_gaining_a_rank() {
             assert!(panel["decision"]["tip"]
                 .as_str()
                 .unwrap()
-                .contains("Deep generation"));
+                .contains("level requirement"));
         }
         assert_eq!(run.deep.persistent.generation_counter, 0);
         run.input(if vault { "Enter" } else { "Text:y" });
         assert_eq!(run.state.prestige_rank, before + 1);
-        assert_eq!(run.deep.persistent.generation_counter, 1);
-        assert_eq!(run.deep.persistent.generation_records.len(), 1);
+        assert_eq!(run.deep.persistent.generation_counter, 0);
+        assert!(run.deep.persistent.generation_records.is_empty());
         assert_eq!(
             serde_json::to_value(&run.deep.session.roster).unwrap(),
             roster
@@ -523,7 +516,7 @@ fn passive_prestige_rechecks_both_prompts_and_the_underfilled_vault_confirmation
     ] {
         let mut run = core_due_at_prestige(phase != "Prestige");
         let rank = run.state.prestige_rank;
-        let required = get_next_prestige_tier(rank).required_level;
+        let required = u32::try_from(get_next_prestige_tier(rank).required_level).unwrap();
         let core = &ALL_POWER_CORES[0];
         let period = power_cores::fill_duration_secs(core.pr_per_day);
         let due = run.deep.persistent.power_core_last_granted[&core.achievement_id];
@@ -573,7 +566,7 @@ fn passive_prestige_rechecks_both_prompts_and_the_underfilled_vault_confirmation
         assert_eq!(run.deep.persistent.generation_counter, 0);
         assert_eq!(run.state.prestige_rank, rank + 1);
         // At the next real threshold the normal confirm actions are back.
-        run.state.character_level = next.required_level;
+        run.state.character_level = u32::try_from(next.required_level).unwrap();
         for key in keys {
             run.input(key);
         }
@@ -595,7 +588,7 @@ fn rank_mask_cannot_hide_the_first_fracture_breakthrough() {
     use quest::zones::BossDefeatResult;
 
     fn clear_zone(run: &mut Session) -> BossDefeatResult {
-        let area = get_zone(run.state.current_zone_id()).unwrap();
+        let area = get_zone(run.state.zone_progression.current_zone_id).unwrap();
         let z = &mut run.state.zone_progression;
         let mut result = None;
         for subzone in &area.subzones {
@@ -630,7 +623,7 @@ fn rank_mask_cannot_hide_the_first_fracture_breakthrough() {
     for _ in 1..EXPANSE_ZONE_ID {
         clear_zone(&mut run);
     }
-    assert_eq!(run.state.current_zone_id(), EXPANSE_ZONE_ID);
+    assert_eq!(run.state.zone_progression.current_zone_id, EXPANSE_ZONE_ID);
     assert!(run.journal()["hint"]
         .as_str()
         .unwrap()
@@ -661,7 +654,10 @@ fn rank_mask_cannot_hide_the_first_fracture_breakthrough() {
         clear_zone(&mut run),
         BossDefeatResult::ZoneComplete { .. }
     ));
-    assert_eq!(run.state.current_zone_id(), FIRST_FRACTURE_ZONE_ID);
+    assert_eq!(
+        run.state.zone_progression.current_zone_id,
+        FIRST_FRACTURE_ZONE_ID
+    );
 }
 
 #[test]
@@ -718,11 +714,12 @@ fn objective_survives_fights_detours_retreat_and_prestige() {
         .contains("Regroup"));
     clear_zone_boss(&mut run);
     clear_zone_boss(&mut run);
-    let rank = get_zone(run.state.current_zone_id() + 1)
+    let rank = get_zone(run.state.zone_progression.current_zone_id + 1)
         .unwrap()
         .prestige_requirement;
     run.state.prestige_rank = rank - 1;
-    run.state.character_level = get_next_prestige_tier(rank - 1).required_level - 1;
+    run.state.character_level =
+        u32::try_from(get_next_prestige_tier(rank - 1).required_level - 1).unwrap();
     assert_eq!(objective(&run)["status"], "Automatic");
     run.state.character_level += 1;
     assert_eq!(objective(&run)["status"], "Action needed");
@@ -747,7 +744,7 @@ fn objective_checks_each_ordinary_crossing_against_the_boss_result() {
             assert!(entry["goal"].as_str().unwrap().contains(zone.name));
             let gated = entry["step"].as_str().unwrap().contains("Prestige");
             clear_zone_boss(&mut run);
-            assert_eq!(gated, run.state.current_zone_id() != zone.id);
+            assert_eq!(gated, run.state.zone_progression.current_zone_id != zone.id);
         }
     }
 }
@@ -821,7 +818,7 @@ fn storm_objective_follows_actual_parents_costs_and_account_achievements() {
     run.state.prestige_rank = 0;
     assert_eq!(objective(&run)["goal"], "Break the storm");
     clear_zone_boss(&mut run);
-    assert_eq!(run.state.current_zone_id(), EXPANSE_ZONE_ID);
+    assert_eq!(run.state.zone_progression.current_zone_id, EXPANSE_ZONE_ID);
     assert!(step(&run).contains("Prestige"));
     run.state.prestige_rank = deep::DEEP_MIN_PRESTIGE_RANK;
     assert!(objective(&run)["why"]
@@ -889,7 +886,8 @@ fn objective_waits_for_the_actual_order_and_a_viable_squad() {
             .iter()
             .position(|m| m.mission_type == kind && m.layer == layer)
             .unwrap();
-        let order = orders.remove(index);
+        let mut order = orders.remove(index);
+        order.recommended_archetype = None;
         let missing = objective(&run);
         assert_eq!(missing["status"], "Automatic", "{missing}");
         assert!(missing["step"].as_str().unwrap().contains("order"));
@@ -914,8 +912,21 @@ fn objective_waits_for_the_actual_order_and_a_viable_squad() {
                 "{entry}"
             );
         }
+        // A recommended class can turn the same below-threshold squad into a viable one.
+        let class = run.deep.session.roster[&lead].archetype;
+        run.deep.session.roster.get_mut(&lead).unwrap().power = minimum - 5;
+        run.deep
+            .session
+            .available_missions
+            .last_mut()
+            .unwrap()
+            .recommended_archetype = Some(class);
+        assert!(objective(&run)["step"]
+            .as_str()
+            .unwrap()
+            .starts_with("Send"));
         run.deep.session.roster.get_mut(&lead).unwrap().status = MercStatus::Injured {
-            recover_at: Utc::now() + quest::chrono::Duration::hours(2),
+            recover_at: UtcTime::now() + quest::core::clock::SignedDuration::from_hours(2),
         };
         let waiting = objective(&run);
         assert_eq!(waiting["goal"], goal);
@@ -998,7 +1009,10 @@ fn each_fracture_pairs_the_account_seal_with_this_heros_rank() {
                 rank < required
             );
             clear_zone_boss(&mut run);
-            assert_eq!(run.state.current_zone_id() == zone, rank >= required);
+            assert_eq!(
+                run.state.zone_progression.current_zone_id == zone,
+                rank >= required
+            );
         }
     }
 }
@@ -1018,7 +1032,7 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
         assert_eq!(waiting["status"], "Paused", "{waiting}");
         // Calibrate with Quest's tracker instead of copying its ticks-per-hour constant.
         let mut unit = quest::loom::types::RateTracker::new();
-        unit.push(1.);
+        unit.push(1., 1.);
         let requirements = &run.loom.persistent.patterns[count - 1].requirements;
         for (i, r) in requirements.iter().enumerate() {
             assert_eq!(objective(&run)["status"], "Paused", "{i}");
@@ -1026,7 +1040,7 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
                 .rate_trackers
                 .entry(r.resource)
                 .or_default()
-                .push((r.required_rate / unit.rate_per_hour()).next_up());
+                .push((r.required_rate / unit.rate_per_hour()).next_up(), 1.);
         }
         let weaving = objective(&run);
         assert_eq!(weaving["status"], "Automatic");
@@ -1048,7 +1062,7 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
         ));
         run.state.cached_loom_zone_cap = quest::loom::loom_zone_cap_for_patterns(count);
         for next in 1..=level {
-            let cost = ascension::ascension_cost(next);
+            let cost = ascension::types::ascension_cost(next);
             run.state.prestige_rank = rank + cost - 1;
             let before = objective(&run);
             assert_eq!(before["goal"], waiting["goal"]);
@@ -1080,7 +1094,7 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
                 "{entry}"
             );
             clear_zone_boss(&mut run);
-            assert_eq!(run.state.current_zone_id() == id, pr >= rank);
+            assert_eq!(run.state.zone_progression.current_zone_id == id, pr >= rank);
         }
     }
 }

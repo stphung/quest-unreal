@@ -4,15 +4,17 @@ use super::Session;
 use quest::{
     achievements::{get_achievement_def, get_title_text, AchievementId},
     ascension::{
-        ascension_combat_multiplier, ascension_cost, ascension_deep_gate, ascension_pattern_gate,
-        can_ascend, types::MAX_ASCENSION_LEVEL,
+        ascension_combat_multiplier, can_ascend,
+        types::MAX_ASCENSION_LEVEL,
+        types::{ascension_cost, ascension_deep_gate, ascension_pattern_gate},
     },
-    character::{can_prestige, get_next_prestige_tier, get_prestige_tier},
+    character::prestige::{can_prestige, get_next_prestige_tier, get_prestige_tier},
     core::{constants::ATTRIBUTE_CAP_PER_PRESTIGE, offline::OfflineReport},
     input::GameOverlay,
     loom::PatternMilestone,
     power_cores::{get_power_core_def, ALL_POWER_CORES},
-    ui::game_common::{format_number, format_number_short},
+    ui::game_common::format_number_short,
+    utils::format::format_number,
     zones::{get_zone, FractureRegion},
     HavenBonusType,
 };
@@ -77,10 +79,10 @@ fn discovery(
 ) -> Value {
     let mut d = card(mode, title, "New system unlocked", color);
     d["body"] = json!(body);
-    // The visit key cannot dismiss a discovery or open its screen directly.
-    d["tip"] = json!(format!(
-        "After closing, press {key} to visit {destination}."
-    ));
+    d["hints"] = json!([
+        hint(key, &format!("Visit {destination}"), true),
+        hint("Enter / Esc", "Dismiss", true)
+    ]);
     d["visitKey"] = json!(key);
     d
 }
@@ -92,9 +94,9 @@ pub(super) fn prestige_warning(state: &quest::GameState) -> Option<String> {
         let next = get_next_prestige_tier(state.prestige_rank);
         format!(
             "You are now P{}. Reach level {} to prestige to P{}.",
-            format_number(state.prestige_rank.into()),
-            format_number(next.required_level.into()),
-            format_number(next.rank.into())
+            format_number(state.prestige_rank),
+            format_number(next.required_level),
+            format_number(next.rank)
         )
     })
 }
@@ -115,8 +117,8 @@ fn prestige(s: &Session) -> Value {
     d["id"] = json!(next.rank.to_string());
     d["badge"] = json!(format!(
         "P{} → P{}",
-        format_number(current.rank.into()),
-        format_number(next.rank.into())
+        format_number(current.rank),
+        format_number(next.rank)
     ));
     d["available"] = json!(eligible);
     d["stats"] = json!([
@@ -134,8 +136,8 @@ fn prestige(s: &Session) -> Value {
             "Attribute cap",
             format!(
                 "{} → {}",
-                format_number(cap.into()),
-                format_number((cap + ATTRIBUTE_CAP_PER_PRESTIGE).into())
+                format_number(cap),
+                format_number(cap.saturating_add(ATTRIBUTE_CAP_PER_PRESTIGE))
             ),
             TEAL
         )
@@ -156,16 +158,10 @@ fn prestige(s: &Session) -> Value {
     };
     if let Some(warning) = warning {
         d["title"] = json!("Prestige rank increased");
-        d["badge"] = json!(format!("Now P{}", format_number(current.rank.into())));
+        d["badge"] = json!(format!("Now P{}", format_number(current.rank)));
         d["body"] = json!(warning);
         d["color"] = json!(ROSE);
-        // Quest still accepts a stale confirmation. Keep the identical
-        // input path and explain its consequence before the next press.
-        d["tip"] = if has_vault {
-            json!("Press Esc. Choosing items now cannot raise your rank.")
-        } else {
-            json!("Press Esc. Confirming now can record an extra Deep generation.")
-        };
+        d["tip"] = json!("Return to the field to reach the new level requirement.");
         d["hints"] = json!([hint("N / Esc", "Cancel", true)]);
     } else {
         d["hints"] = json!([hint("Y", action, true), hint("N / Esc", "Cancel", true)]);
@@ -287,11 +283,15 @@ fn offline(r: &OfflineReport) -> Value {
             GOLD,
         ));
     }
-    let mut lines = vec![line(
-        "Offline rate",
-        format!("{:.0}%", r.offline_rate_percent),
-        IVORY,
-    )];
+    let mut lines = Vec::new();
+    let cap = quest::core::constants::MAX_OFFLINE_SECONDS;
+    if r.elapsed_seconds > cap {
+        lines.push(line(
+            "Offline XP cap",
+            format!("{} days", cap / 86400),
+            IVORY,
+        ));
+    }
     if r.haven_bonus_percent > 0.0 {
         lines.push(line(
             "Haven bonus",
@@ -436,7 +436,10 @@ fn honors(ids: &[AchievementId]) -> Option<Value> {
     d["count"] = json!(defs.len());
     d["points"] = json!(points);
     d["badge"] = json!(format!("+{points} pts"));
-    d["hints"] = json!([hint("Enter / Esc / Space", "Continue", true)]);
+    d["hints"] = json!([
+        hint("Enter / Esc / Space", "Continue", true),
+        hint("A", "Achievements", true)
+    ]);
     Some(d)
 }
 
@@ -575,7 +578,6 @@ pub(super) fn view(s: &Session) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quest::ui::game_common::format_number;
     use quest::{
         achievements::data::ALL_ACHIEVEMENTS,
         challenges::{create_challenge, ChallengeType},
@@ -584,6 +586,14 @@ mod tests {
     use rand::{rngs::StdRng, SeedableRng};
     use std::{collections::BTreeMap, fs, path::Path};
     type Frames = BTreeMap<String, Value>;
+
+    #[test]
+    fn prestige_preview_keeps_the_saturated_attribute_cap() {
+        let mut s = Session::new();
+        s.state.prestige_rank = u64::MAX;
+        let cap = format_number(s.state.get_attribute_cap());
+        assert_eq!(prestige(&s)["stats"][2]["value"], format!("{cap} → {cap}"));
+    }
 
     // The optional captures below use controlled event payloads and exercise
     // Quest's real queue and key routing. The independently played prestige and
@@ -625,24 +635,25 @@ mod tests {
             ],
             ..Default::default()
         });
-        for mode in [
-            "HavenDiscovery",
-            "SoulforgeDiscovery",
-            "StormglassDiscovery",
-            "DeepDiscovery",
-            "LoomDiscovery",
+        s.haven.discovered = true;
+        s.enhancement.discovered = true;
+        s.state.stormglass_discovered = true;
+        s.deep.persistent.discovered = true;
+        quest::loom::complete_discovery(&mut s.loom);
+        for (mode, destination) in [
+            ("HavenDiscovery", "haven"),
+            ("SoulforgeDiscovery", "forge"),
+            ("StormglassDiscovery", "exchange"),
+            ("DeepDiscovery", "deep"),
+            ("LoomDiscovery", "loom"),
         ] {
             let d = shot(&mut s, frames, mode, mode);
             s.input(&format!(
                 "Text:{}",
                 d["visitKey"].as_str().unwrap().to_lowercase()
             ));
-            assert_eq!(view(&s).unwrap(), d, "visit key must not bypass discovery");
-            s.input(if mode == "LoomDiscovery" {
-                "Escape"
-            } else {
-                "Enter"
-            });
+            assert!(s.panel()[destination].is_object(), "{mode}");
+            s.input("Escape");
             assert!(view(&s).is_none());
             s.finish_tick(&mut TickResult::default());
         }
@@ -814,8 +825,8 @@ mod tests {
             });
         }
         s.input("Text:a");
-        assert_eq!(view(&s).unwrap(), d);
-        s.input("Text: ");
+        assert!(s.panel()["achievements"].is_object());
+        s.input("Escape");
         s.finish_tick(&mut TickResult::default());
         let many = shot(&mut s, frames, "AchievementBatch", "AchievementUnlocked");
         assert_eq!(many["rows"].as_array().unwrap().len(), batch.len());
@@ -836,15 +847,19 @@ mod tests {
         // hour), including the Haven bonus and any levels actually earned.
         let core = &ALL_POWER_CORES[0];
         let elapsed = quest::power_cores::fill_duration_secs(core.pr_per_day) + 29 * 60;
-        let then = quest::chrono::Utc::now().timestamp() - elapsed;
+        let then = quest::core::clock::UtcTime::now().as_secs() - elapsed;
         s.state.last_save_time = then;
         fixtures::unlock_power_cores(&mut s.achievements, 1, then);
         s.deep
             .persistent
             .power_core_last_granted
             .insert(core.achievement_id, then);
-        let mut offline =
-            quest::main_helpers::offline::apply_offline_xp(&mut s.state, &s.haven).unwrap();
+        let mut offline = quest::main_helpers::offline::apply_offline_xp(
+            &mut s.state,
+            &s.haven,
+            &mut s.achievements,
+        )
+        .unwrap();
         offline.power_core_pr = quest::power_cores::apply_offline_power_cores(
             &mut s.state,
             &mut s.deep,
@@ -859,7 +874,7 @@ mod tests {
             d["stats"].as_array().unwrap().last().unwrap()["value"],
             "+1 PR"
         );
-        assert_eq!(d["lines"][1]["value"], welcome_bonus);
+        assert_eq!(d["lines"][0]["value"], welcome_bonus);
         s.input("Text:a");
         assert!(s.panel().is_null(), "key should only dismiss the welcome");
         if can_prestige(&s.state) {
@@ -1006,24 +1021,25 @@ mod tests {
         s.input("Text:p");
         assert!(s.panel().is_null());
         let next = get_next_prestige_tier(s.state.prestige_rank);
-        s.state.character_level = next.required_level;
+        s.state.character_level = u32::try_from(next.required_level).unwrap();
         s.input("Text:p");
         let d = s.panel()["decision"].clone();
         assert_eq!(d["mode"], "PrestigeConfirm");
         assert_eq!(d["vaultSlots"], 0);
         assert_eq!(d["hints"][0]["label"], "Prestige");
         s.input("Text:n");
-        assert_eq!(s.state.character_level, next.required_level);
+        assert_eq!(u64::from(s.state.character_level), next.required_level);
         s.input("Text:p");
         s.input("Text:y");
         assert_eq!(s.state.prestige_rank, next.rank);
         assert!(d["stats"][2]["value"]
             .as_str()
             .unwrap()
-            .ends_with(&s.state.get_attribute_cap().to_string()));
+            .ends_with(&format_number(s.state.get_attribute_cap())));
         s.haven.discovered = true;
         s.haven.rooms.insert(quest::HavenRoomId::Vault, 1);
-        s.state.character_level = get_next_prestige_tier(s.state.prestige_rank).required_level;
+        s.state.character_level =
+            u32::try_from(get_next_prestige_tier(s.state.prestige_rank).required_level).unwrap();
         s.input("Text:p");
         let d = s.panel()["decision"].clone();
         assert_eq!(

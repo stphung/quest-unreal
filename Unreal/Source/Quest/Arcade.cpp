@@ -666,7 +666,7 @@ void Board::Breach()
     if (S(TEXT("outcome")).IsEmpty() && !D.HasField(TEXT("alert")) && !B(TEXT("forfeit")))
         Text(Retry && N(TEXT("lives")) == 1 ? TEXT("Wall shattered. Last attempt.")
              : Retry                        ? TEXT("Wall shattered. Try again.")
-             : Wait                         ? TEXT("Aim and turn the wall, then build")
+             : Wait                         ? TEXT("Aim before the sparks move")
              : Wall.Num()                   ? TEXT("Extending the wall")
              : Blocked(Col, Row)            ? TEXT("Move to open floor")
                                             : TEXT("Choose a starting point"),
@@ -675,19 +675,14 @@ void Board::Breach()
         Field(X, Y, W, H, QuestControls::FTarget::EKind::Button);
     else if (!Wall.Num())
         Squares(Rows, Cols, {X, Y}, Size, TEXT("SpaceBar"), TEXT("Text:x"));
-    if (Wait)
-        Keys({{TEXT("Space / Enter"), Retry ? TEXT("Retry") : TEXT("Start")}});
-    else
-    {
-        TArray<FString> Disabled;
-        if (Wall.Num())
-            Disabled = {TEXT("Arrows"), TEXT("X"), TEXT("Space / Enter")};
-        else if (Blocked(Col, Row))
-            Disabled.Add(TEXT("Space / Enter"));
-        Keys({{TEXT("Arrows"), TEXT("Aim")},
-              {TEXT("X"), TEXT("Rotate")},
-              {TEXT("Space / Enter"), TEXT("Build")}},
-             Disabled);
-    }
+    TArray<FString> Disabled;
+    if (Wall.Num())
+        Disabled = {TEXT("Arrows"), TEXT("X"), TEXT("Space / Enter")};
+    else if (!Wait && Blocked(Col, Row))
+        Disabled.Add(TEXT("Space / Enter"));
+    Keys({{TEXT("Arrows"), TEXT("Aim")},
+          {TEXT("X"), TEXT("Rotate")},
+          {TEXT("Space / Enter"), Retry ? TEXT("Retry") : Wait ? TEXT("Start") : TEXT("Build")}},
+         Disabled);
 }
 } // namespace Trials

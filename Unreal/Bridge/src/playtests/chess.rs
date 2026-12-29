@@ -1,6 +1,7 @@
-//! The player uses only chess-engine's public legal moves and board analysis.
+//! Use Quest's corrected legal move list and chess-engine's board analysis.
 //! Execute the selected move through the same arrows and Enter as the HUD.
 use super::*;
+use quest::challenges::chess::rules::legal_moves;
 use quest::chess_engine::{Board, Color, Evaluate, Move, Position};
 
 match_test!(hooded_challenger, "Chess", Chess, 0, ChessNovice, chess);
@@ -18,7 +19,7 @@ fn search(b: &Board, depth: u8, mut alpha: f64, beta: f64) -> f64 {
     if depth == 0 {
         return b.value_for(color);
     }
-    let mut moves = b.get_legal_moves();
+    let mut moves = legal_moves(b);
     if moves.is_empty() {
         return if b.is_in_check(color) {
             -10000. - f64::from(depth)
@@ -41,7 +42,7 @@ fn search(b: &Board, depth: u8, mut alpha: f64, beta: f64) -> f64 {
 
 fn choose(board: &Board, seen: &[Board]) -> Move {
     let mut best = (f64::NEG_INFINITY, Move::Resign);
-    for mv in board.get_legal_moves() {
+    for mv in legal_moves(board) {
         let next = board.apply_eval_move(mv);
         let repeated = seen.iter().filter(|&&b| b == next).count();
         let incentive = if next.is_in_check(Color::Black) {
@@ -119,11 +120,14 @@ fn chess(p: &mut Play) {
         assert_eq!(hud["inCheck"], after.is_in_check(after.get_turn_color()));
         assert_eq!(hud["turnWhite"], after.get_turn_color() == Color::White);
         assert_eq!(g.board, live);
-        // Quest records the move but stores a new board only for Continuing.
+        assert_eq!(g.board, after);
         if p.done() {
-            assert!(after.is_checkmate() || after.is_stalemate());
+            assert!(
+                legal_moves(&after).is_empty()
+                    || (after.has_insufficient_material(Color::White)
+                        && after.has_insufficient_material(Color::Black))
+            );
         } else {
-            assert_eq!(g.board, after);
             assert!(g.ai_thinking);
         }
         p.frames(6);

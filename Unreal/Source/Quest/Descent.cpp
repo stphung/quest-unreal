@@ -875,9 +875,23 @@ void AMeadowHUD::DeepScene()
     };
     if (S.Scene.Kind != EScene::None && Clock - S.Scene.At >= S.Scene.Length)
     {
-        S.Scene = {};
-        S.From = S.View;
-        S.Moved = Clock;
+        // A successful Gateway expedition now opens the way and wakes the
+        // final core in one report. Replays have no trip and stay independent.
+        if (S.Scene.Kind == EScene::Gate && !S.Scene.Trip.IsEmpty() && Told && S.Scene.Trip == Ticket(*Told) && !S.Broken.Contains(Deepest))
+        {
+            const FString Trip = S.Scene.Trip;
+            Begin(EScene::Origin, Deepest, Squad(Told), Finale, (*Modal)->GetStringField(TEXT("body")));
+            S.Scene.Trip = Trip;
+            S.Scene.Seal = 0;
+            if (DeepCall)
+                ++DeepCall->Watched;
+        }
+        else
+        {
+            S.Scene = {};
+            S.From = S.View;
+            S.Moved = Clock;
+        }
     }
     if (Opening && !Report)
         S.Told.Reset();
@@ -1651,7 +1665,8 @@ void AMeadowHUD::DeepScene()
     auto Untold = [&](int Layer) {
         return !S.Broken.Contains(Layer) && Missions.ContainsByPredicate([&](const auto &Value) {
             const auto One = Value->AsObject();
-            return One->GetBoolField(TEXT("opens")) && One->GetStringField(TEXT("kind")) == TEXT("BRK") && One->GetIntegerField(TEXT("layer")) == Layer;
+            const bool Beyond = One->GetStringField(TEXT("kind")) == TEXT("GAT");
+            return One->GetBoolField(TEXT("opens")) && One->GetIntegerField(TEXT("layer")) == Layer && (!Beyond || !S.Broken.Contains(0) || Scene.Kind == EScene::Gate);
         });
     };
     for (const auto &Core : Cores())

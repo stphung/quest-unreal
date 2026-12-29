@@ -10,7 +10,7 @@ use quest::{
         vault_warden::{logic::is_crate_deadlocked, types::Cell},
         ActiveMinigame as Game, *,
     },
-    chrono::Utc,
+    core::clock::UtcTime,
     core::{constants::MAX_FISHING_RANK, tick::TickResult},
     deep::{
         injure_merc,
@@ -78,7 +78,7 @@ fn achievement_statistics_and_titles() {
     assert!(filled(&shown["panel"]["achievements"]["stats"]["metrics"]));
 }
 
-/// Timed rounds keep running behind a notice, so the board carries it.
+/// Automatic notices wait. The playtest popup command can still show one during a round.
 #[test]
 fn notices_over_timed_rounds() {
     use ChallengeType::{FlappyBird, Jezzball, RunicShift, Snake};
@@ -87,13 +87,15 @@ fn notices_over_timed_rounds() {
             let mut s = playing(kind.clone(), 0, false);
             press(&mut s, &["SpaceBar"]);
             s.finish_tick(&mut TickResult {
-                achievement_modal_ready: ALL_ACHIEVEMENTS
-                    .iter()
-                    .take(count)
-                    .map(|a| a.id)
-                    .collect(),
+                achievement_modal_ready: std::iter::once(
+                    quest::power_cores::ALL_POWER_CORES[0].achievement_id,
+                )
+                .chain(ALL_ACHIEVEMENTS.iter().take(count - 1).map(|a| a.id))
+                .collect(),
                 ..Default::default()
             });
+            assert!(s.panel()["board"].get("alert").is_none());
+            s.ui.overlay = s.ui.next_overlay();
             s.render(Vec::new());
             let frame: Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
             let alert = &frame["panel"]["board"]["alert"];
@@ -144,7 +146,7 @@ fn positions_that_take_many_moves() {
 #[test]
 fn a_company_that_is_building() {
     let mut s = Session::new();
-    s.deep = fixtures::deep_state_active(Utc::now());
+    s.deep = fixtures::deep_state_active(UtcTime::now());
     let mission = &mut s.deep.session.active_missions[0];
     mission.mission_type = MissionType::Construction(Infrastructure::Outpost);
     let shown = press(&mut s, &["Text:d", "Right"]);
@@ -164,7 +166,7 @@ fn a_company_at_work_in_the_deep() {
         deep::press(&mut s, "Text:d");
         let hurt = s.deep.session.roster.values_mut().next().unwrap();
         let mut rng = StdRng::seed_from_u64(front.into());
-        injure_merc(hurt, InjurySeverity::Severe, Utc::now(), &mut rng);
+        injure_merc(hurt, InjurySeverity::Severe, UtcTime::now(), &mut rng);
         for job in jobs {
             let world = deep::press(&mut s, "Other")["world"].take();
             let orders = world["orders"].as_array().unwrap();
@@ -290,4 +292,38 @@ endings! {
     lights_endings RunicLights; shift_endings RunicShift; shard_endings ShardFusion;
     go_endings Go; jezzball_endings Jezzball; snake_endings Snake;
     sudoku_endings Sudoku; vault_endings VaultWarden;
+}
+
+#[test]
+fn prestige_and_requirements_outgrow_a_signed_integer() {
+    let mut s = Session::new();
+    s.state.prestige_rank = u64::from(u32::MAX) + 1;
+    s.render(vec![]);
+    let frame: Value = serde_json::from_slice(s.frame.as_bytes()).unwrap();
+    assert_eq!(frame["prestige"], s.state.prestige_rank);
+    assert_eq!(
+        frame["journal"]["nextPrestigeRank"],
+        s.state.prestige_rank + 1
+    );
+    assert!(frame["required"].as_u64().unwrap() > u32::MAX.into());
+}
+
+#[test]
+fn recent_encounters_are_bounded_and_scoped_to_one_hero() {
+    let mut s = Session::new();
+    s.render(
+        (1..=11)
+            .map(|damage| quest::TickEvent::PlayerAttack {
+                damage,
+                was_crit: damage == 11,
+            })
+            .collect(),
+    );
+    s.render(vec![]);
+    let rows = s.journal()["log"].take();
+    assert_eq!(rows.as_array().unwrap().len(), 10);
+    assert_eq!(rows[0], serde_json::json!(["You hit for 11", true, true]));
+    s.state = fixtures::fresh("Aspen", 0);
+    s.render(vec![]);
+    assert_eq!(s.journal()["log"], serde_json::json!([]));
 }

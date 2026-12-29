@@ -531,6 +531,21 @@ class CacheTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
+    def test_single_warband_worker_writes_the_final_library(self):
+        def blender(command, *, env, **options):
+            share = env["QUEST_SHARE"]
+            sculpt = Path(command[-1]).parents[1] / "Art/Sculpt"
+            sculpt.mkdir(parents=True)
+            name = f"Warband-{share}.blend" if share else "Warband.blend"
+            (sculpt / name).write_bytes(bytes(1024))
+            return subprocess.CompletedProcess(command, 0, stdout="")
+
+        with TemporaryDirectory() as folder, patch.object(art.figures, "jobs", return_value=1), \
+                patch.object(art.figures, "names", return_value=set()), patch("subprocess.run", blender):
+            output = Path(folder) / "exports"
+            art.figures.build(art.TOOLS, output, Path("blender"), "Warband", log=Path(folder) / "log")
+            self.assertTrue((output / "Warband.blend").is_file())
+
     @staticmethod
     def keys():
         return {step.name: step.key for step in art.recipes("Blender", "UE", "C++")}

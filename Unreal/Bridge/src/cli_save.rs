@@ -51,6 +51,8 @@ const DENIED: &str =
 const FULL: &str = "Not enough space. Free some storage, then press R to retry or Esc to go back.";
 pub(crate) const CONFLICT: &str =
     "Interrupted save. Recovery files are missing or conflict. Press R to retry or Esc to go back.";
+const CLI_INTERRUPTED: &str =
+    "Interrupted CLI save. Reopen terminal Quest to recover, then close it and press R to retry.";
 
 fn import_error<'a>(e: &io::Error, fallback: &'a str) -> &'a str {
     #[cfg(windows)]
@@ -88,6 +90,8 @@ struct Save {
     source: OsString,
     destination: String,
     stamp: Stamp,
+    // Quest bounds the catch-up time of an older Loom by its file time.
+    modified: Option<SystemTime>,
     // Keep the original bytes in the confirmation comparison, even
     // when the user has agreed to a proposed name in the new copy.
     bytes: Vec<u8>,
@@ -361,10 +365,20 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
         if !destinations.insert(destination.clone()) {
             return Err("Conflicting save names. Choose a single hero file.".into());
         }
+        let modified = if destination == "loom.json" {
+            Some(
+                source_for(&name)
+                    .modified(&name, &stamp)
+                    .map_err(|_| CHANGED)?,
+            )
+        } else {
+            None
+        };
         files.push(Save {
             source: name,
             destination,
             stamp,
+            modified,
             bytes,
             renamed,
             hero,
@@ -488,7 +502,14 @@ impl Snapshot {
             {
                 Ok(())
             }
-            Err(e) if matches!(e.as_str(), BUSY | DENIED | FULL | CONFLICT) => Err(e),
+            Err(e)
+                if matches!(
+                    e.as_str(),
+                    BUSY | DENIED | FULL | CONFLICT | CLI_INTERRUPTED
+                ) =>
+            {
+                Err(e)
+            }
             _ => Err(CHANGED.into()),
         }
     }
@@ -511,7 +532,7 @@ impl Snapshot {
         let mut stage = Staging::new(&root).map_err(|e| import_error(&e, FAILED))?;
         for file in &self.files {
             stage
-                .write(&file.destination, file.payload())
+                .write_at(&file.destination, file.payload(), file.modified)
                 .map_err(|e| import_error(&e, FAILED))?;
         }
         if let Some(text) = &self.figures {

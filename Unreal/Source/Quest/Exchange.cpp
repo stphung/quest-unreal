@@ -405,9 +405,8 @@ void Bargain(Board &B, const FString &Phase)
         }
         if (!Count)
             EmptyLot(B, {1041, 446});
-        const FString Offer = Count == 0   ? TEXT("Cancel to keep your Stormglass")
-                              : Count == 1 ? TEXT("One trial at full price")
-                                           : FString::Printf(TEXT("Choose one of %d trials"), Count);
+        const FString Offer = B.B(TEXT("enabled")) ? FString::Printf(TEXT("Choose one of %d trials"), Count)
+                                                   : TEXT("Challenge draw unavailable");
         B.Text(Offer, 1041, 599, 23, Alert ? Sun : Ivory, true, true, 614);
     }
     else if (Lure)
@@ -502,13 +501,7 @@ void Fracture(Board &B, const FString &Phase)
     const C Ink = Sigil ? Moon : Ice;
     double Progress = Ongoing ? (*Animation)->GetNumberField(TEXT("progress")) : 1.;
     double T = B.Now;
-    if (Items.IsEmpty() && !Ongoing && !Abandon && !Sigil)
-    {
-        EmptyLot(B, {800, 382});
-        B.Text(TEXT("No trials available"), 800, 529, 33, Ivory, true);
-        B.Text(TEXT("Continue to close the Exchange"), 800, 587, 21, Frost, true);
-    }
-    else if (Items.IsEmpty() && Ongoing)
+    if (Items.IsEmpty() && Ongoing)
     {
         const P O(800, 447);
         Orrery(B, O, 204, Ink);

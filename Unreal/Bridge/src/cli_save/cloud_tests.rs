@@ -37,15 +37,15 @@ impl World {
         let mut forge = quest::EnhancementProgress::new();
         forge.discovered = true;
         with_save_dir(&cli, || {
-            quest::main_helpers::persistence::save_files(
+            assert!(quest::main_helpers::persistence::save_files(
                 &CharacterManager::new().unwrap(),
                 &hero,
                 &quest::Achievements::default(),
                 &fixtures::haven_built(),
                 &forge,
-                &fixtures::deep_state_active(quest::chrono::Utc::now()),
+                &fixtures::deep_state_active(UtcTime::now()),
                 &fixtures::loom_state_with_shuttle(),
-            );
+            ));
         });
         cli
     }
@@ -484,6 +484,27 @@ fn a_newer_quest_is_never_opened_and_loses_nothing() {
     }
     home.place(&json!({"format":FORMAT + 1}).to_string().into_bytes());
     assert_eq!(home.try_open().err().as_deref(), Some(NEWER));
+}
+
+#[test]
+fn old_deep_rosters_compare_by_mercenary_and_validate_legacy_injuries() {
+    let mut deep = json!(fixtures::deep_state_active(UtcTime::now()));
+    let merc = |id: u64, status: Value| {
+        json!({
+            "id":id, "name":"Briar", "archetype":"Scout", "power":2,
+            "resilience":3, "expertise":4, "level":1, "missions_completed":0, "status":status
+        })
+    };
+    deep["prestige"]["roster"] = json!([
+        merc(2, json!({"OnMission":1})),
+        merc(1, json!({"Injured":{"missions_remaining":2}}))
+    ]);
+    assert!(understood("deep.json", &deep.to_string()));
+    let injury = "/prestige/roster/1/status/Injured";
+    deep.pointer_mut(injury).unwrap()["future"] = json!(true);
+    assert!(!understood("deep.json", &deep.to_string()));
+    *deep.pointer_mut(injury).unwrap() = json!({"missions_remaining":u32::MAX});
+    assert!(!understood("deep.json", &deep.to_string()));
 }
 
 #[test]

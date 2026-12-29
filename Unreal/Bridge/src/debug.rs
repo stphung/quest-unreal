@@ -19,8 +19,8 @@ mod time;
 
 use crate::{controls::Screens, Session};
 use quest::{
-    chrono::Utc, deep::DeepState, loom::LoomState, Achievements, EnhancementProgress, GameState,
-    Haven,
+    core::clock::UtcTime, deep::DeepState, loom::LoomState, Achievements, EnhancementProgress,
+    GameState, Haven,
 };
 use rows::{Kind, Row, TABS};
 use serde_json::{json, Value};
@@ -457,7 +457,6 @@ impl Session {
         let snap = undo.pop().ok_or("There is nothing to undo")?;
         let label = snap.label.clone();
         self.put_back(snap);
-        self.state.last_save_time = Utc::now().timestamp();
         self.stop_skip();
         self.close_screens();
         self.settle();
@@ -473,7 +472,7 @@ impl Session {
         self.ui.profiles = profiles;
         // New screens also start a new wait for the next automatic save. Mark
         // the time, or Quest would take the longer wait for a sleeping computer.
-        self.state.last_save_time = Utc::now().timestamp();
+        self.state.last_save_time = UtcTime::now().as_secs();
         self.state.challenge_menu.close();
         self.state.active_minigame = None;
         self.state.game_over_shown_at = None;

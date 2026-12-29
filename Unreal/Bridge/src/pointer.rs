@@ -327,7 +327,7 @@ mod tests {
     }
 
     fn veteran() -> Session {
-        let now = quest::chrono::Utc::now().timestamp();
+        let now = quest::core::clock::UtcTime::now().as_secs();
         let mut s = Session::new();
         s.state = fixtures::endgame("Rowan", now, &mut rand::rng());
         s.state.stormglass = 1_000_000;
@@ -339,7 +339,7 @@ mod tests {
     fn warband() -> Session {
         let mut rng = rand::rng();
         let mut s = veteran();
-        s.deep = fixtures::deep_state_active(quest::chrono::Utc::now());
+        s.deep = fixtures::deep_state_active(quest::core::clock::UtcTime::now());
         for (id, archetype) in (1..).zip(MercArchetype::ALL) {
             let hand = deep::generate_mercenary(id, *archetype, MercQuality::Common, &mut rng);
             s.deep.session.roster.insert(id, hand);
@@ -705,10 +705,13 @@ mod tests {
             let mut s = playing(kind.clone());
             let timed = matches!(kind, RunicShift | Jezzball);
             let shown = if timed {
-                // Quest ignores the arrows until the round has started.
-                let waiting = press(&mut s, "QuestPick:square:0,0:SpaceBar");
+                // Aim without starting. The first action then starts the round.
+                let waiting = pick(&mut s, "square", 0, 0);
+                assert_eq!(waiting["panel"]["board"]["cursor"], json!([0, 0]));
                 assert_eq!(waiting["panel"]["board"]["waiting"], true, "{kind:?}");
-                press(&mut s, "SpaceBar")
+                let started = press(&mut s, "QuestPick:square:0,0:SpaceBar");
+                assert_eq!(started["panel"]["board"]["waiting"], false);
+                started
             } else {
                 press(&mut s, "Other")
             };
@@ -816,7 +819,7 @@ mod tests {
 
         // Nothing is open, or the request makes no sense.
         let mut s = veteran();
-        let level = s.state.player_level();
+        let level = s.state.character_level;
         for request in [
             "heroes:0,0:Enter",
             "rooms:0,0:Enter",
@@ -832,7 +835,7 @@ mod tests {
             press(&mut s, &format!("QuestPick:{request}"));
             assert!(!s.has_game_panel(), "{request}");
         }
-        assert_eq!(s.state.player_level(), level);
+        assert_eq!(s.state.character_level, level);
         assert!(s.ui.profiles.lobby.is_none() && !s.ui.quit);
     }
 

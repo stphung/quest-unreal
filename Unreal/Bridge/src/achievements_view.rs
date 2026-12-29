@@ -4,15 +4,15 @@
 use super::{Session, GEAR_SLOTS};
 use quest::{
     achievements::{
-        get_achievements_by_category, get_title_text, get_unlocked_titles, types::AchievementDef,
-        AchievementCategory as Category, AchievementId, Achievements, Act,
+        get_achievements_by_category, get_title_text, titles::get_unlocked_titles,
+        types::AchievementDef, AchievementCategory as Category, AchievementId, Achievements, Act,
     },
     character::prestige::get_prestige_tier,
     enhancement::{enhancement_color_rgb, EnhancementProgress},
     fishing::types::fishing_tier_name,
     input::GameOverlay,
     power_cores::get_power_core_def,
-    ui::game_common::format_number,
+    utils::format::format_number,
     zones::get_zone,
 };
 use serde_json::{json, Value};
@@ -204,7 +204,7 @@ fn statistics(a: &Achievements, gear: &EnhancementProgress) -> Value {
     add(
         "Progression",
         "Highest Prestige",
-        format_number(a.highest_prestige_rank.into()),
+        format_number(a.highest_prestige_rank),
     );
     add("Progression", "Level Achievements", count(Category::Level));
     add(

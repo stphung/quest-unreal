@@ -9,6 +9,7 @@ use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 use sys::Dir;
 
@@ -161,12 +162,20 @@ impl Folder {
             .collect()
     }
 
+    // Quest's rollback journal can accompany a partially replaced account.
+    // Only terminal Quest can restore it. Never open it or follow a link.
+    pub fn check_cli_save(&self) -> Result<(), String> {
+        quest::core::save_file::check_complete(&self.path)
+            .map_err(|e| super::import_error(&e, super::CLI_INTERRUPTED).into())
+    }
+
     // A source may be read-only. Never create the Windows writer's lock
     // file there. Check for a writer before and after reading instead.
     pub fn check_reader(&self) -> Result<(), String> {
         self.dir
             .check_reader()
-            .map_err(|e| super::import_error(&e, super::BUSY).to_owned())
+            .map_err(|e| super::import_error(&e, super::BUSY).to_owned())?;
+        self.check_cli_save()
     }
 
     pub fn try_writer(&self) -> Result<Self, String> {
@@ -174,6 +183,7 @@ impl Folder {
         if held.id != self.id || !held.dir.try_lock() {
             return Err(super::BUSY.into());
         }
+        held.check_cli_save()?;
         Ok(held)
     }
 
@@ -191,6 +201,7 @@ impl Folder {
         loop {
             // Closing held releases the lock, even on an early exit.
             if held.dir.try_lock() {
+                held.check_cli_save()?;
                 return Ok(held);
             }
             if start.elapsed() > std::time::Duration::from_secs(1) {
@@ -278,6 +289,15 @@ impl Folder {
     pub fn verify(&self, name: &OsStr, expected: &Stamp) -> bool {
         stamp_at(&self.path.join(name)).is_ok_and(|m| m == *expected)
     }
+
+    pub fn modified(&self, name: &OsStr, expected: &Stamp) -> io::Result<SystemTime> {
+        let file = self.dir.read(name)?;
+        let time = file.metadata()?.modified()?;
+        if stamp_of(&file)? != *expected {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        Ok(time)
+    }
 }
 
 pub(super) struct Staging<'a> {
@@ -362,13 +382,25 @@ impl<'a> Staging<'a> {
     }
 
     pub fn write(&mut self, name: &str, data: &[u8]) -> io::Result<()> {
+        self.write_at(name, data, None)
+    }
+
+    pub fn write_at(
+        &mut self,
+        name: &str,
+        data: &[u8],
+        modified: Option<SystemTime>,
+    ) -> io::Result<()> {
         let mut f = self.directory.create(name.as_ref())?;
-        self.files.push(name.into());
+        self.expect(name)?;
         #[cfg(test)]
         if let Some(kind) = super::tests::FAIL_WRITE.take() {
             return Err(kind.into());
         }
         f.write_all(data)?;
+        if let Some(time) = modified {
+            f.set_modified(time)?;
+        }
         f.sync_all()?;
         let made = sys::facts(&f)?;
         if made.len != data.len() as u64 || !made.private || !made.single {

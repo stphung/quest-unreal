@@ -22,7 +22,8 @@ fn region_and_boss_coverage() {
         for sub in &zone.subzones {
             fixtures::advance_to_zone(&mut run.state, zone.id, sub.id);
             run.state.zone_progression.fighting_boss = true;
-            run.state.combat_state.current_enemy = Some(generate_subzone_boss(zone, sub));
+            run.state.combat_state.current_enemy =
+                Some(generate_subzone_boss(zone, sub, &mut rand::rng()));
             let f = snapshot(&mut run);
             assert_eq!(f["enemy"], sub.boss.name);
             assert_eq!(f["zone"], zone.name);
@@ -54,7 +55,7 @@ fn inputs_and_modal_screens_use_game_state() {
     assert!(snapshot(&mut run)["panel"].is_null());
     run.state = fixtures::midgame("Rowan", run.state.last_save_time, &mut rand::rng());
     run.haven = fixtures::haven_built();
-    run.deep = fixtures::deep_state_active(quest::chrono::Utc::now());
+    run.deep = fixtures::deep_state_active(quest::core::clock::UtcTime::now());
     run.loom = fixtures::loom_state_with_shuttle();
     run.enhancement.discovered = true;
     let mut frames = Map::new();
@@ -115,7 +116,8 @@ fn bestiary() {
         for sub in &zone.subzones {
             fixtures::advance_to_zone(&mut run.state, z, sub.id);
             run.state.zone_progression.fighting_boss = true;
-            run.state.combat_state.current_enemy = Some(generate_subzone_boss(zone, sub));
+            run.state.combat_state.current_enemy =
+                Some(generate_subzone_boss(zone, sub, &mut rand::rng()));
             let f = snapshot(&mut run);
             let name = sub.boss.name;
             variants.push(json!([name, f["archetype"], true]));
@@ -125,7 +127,7 @@ fn bestiary() {
         fixtures::advance_to_zone(&mut run.state, z, 1);
         run.state.zone_progression.fighting_boss = false;
         for suffix in get_zone_enemy_suffixes(z) {
-            let mut foe = generate_zone_enemy(zone, &zone.subzones[0]);
+            let mut foe = generate_zone_enemy(zone, &zone.subzones[0], &mut rand::rng());
             for prefix in get_zone_enemy_prefixes(z) {
                 foe.name = format!("{prefix} {suffix}");
                 variants.push(json!([
@@ -169,7 +171,8 @@ fn bestiary() {
         run.state.zone_progression.fighting_boss = false;
         run.state.active_dungeon = Some(fixtures::dungeon_in_progress(z));
         for (i, suffix) in suffixes.iter().enumerate() {
-            let mut foe = quest::combat::enemy_generation::generate_dungeon_enemy(z);
+            let mut foe =
+                quest::combat::enemy_generation::generate_dungeon_enemy(z, &mut rand::rng());
             let name = format!(
                 "{}{} {suffix}",
                 prefixes[i % prefixes.len()],
@@ -239,27 +242,17 @@ fn accept_play_and_dismiss_every_challenge() {
         let finished = |s: &Session| s.state.active_minigame.as_ref().unwrap().has_game_result();
         // Quest ignores input during the computer's turn. Let it complete
         // through the same ticks that drive the main viewport.
-        use quest::challenges::ActiveMinigame as Game;
-        let thinking = |s: &Session| match s.state.active_minigame.as_ref().unwrap() {
-            Game::Morris(g) => g.ai_thinking,
-            Game::Go(g) => g.ai_thinking,
-            Game::Gomoku(g) => g.ai_thinking,
-            Game::Chess(g) => g.ai_thinking,
-            _ => false,
-        };
         for _ in 0..180 {
-            if !thinking(&s) {
+            if !boards::thinking(&s.state) {
                 break;
+            }
+            if matches!(kind, Go) {
+                // The Go worker searches in wall time while the game ticks.
+                std::thread::sleep(std::time::Duration::from_millis(quest::TICK_INTERVAL_MS));
             }
             s.tick_game();
         }
-        assert!(!thinking(&s), "{kind:?} AI did not move");
-        // A ball can touch the new wall at once. The round then waits to start
-        // again, and Quest hears no Escape until it does.
-        if matches!(s.state.active_minigame.as_ref().unwrap(), Game::Jezzball(g) if g.waiting_to_start)
-        {
-            s.input("SpaceBar");
-        }
+        assert!(!boards::thinking(&s.state), "{kind:?} AI did not move");
         if !finished(&s) {
             s.input("Escape");
             assert!(!finished(&s), "{kind:?} should ask before forfeiting");
@@ -310,7 +303,8 @@ fn every_road_and_offer_uses_quest_content() {
         for sub in &zone.subzones {
             fixtures::advance_to_zone(&mut run.state, zone.id, sub.id);
             run.state.zone_progression.fighting_boss = false;
-            run.state.combat_state.current_enemy = Some(generate_zone_enemy(zone, sub));
+            run.state.combat_state.current_enemy =
+                Some(generate_zone_enemy(zone, sub, &mut rand::rng()));
             let frame = snapshot(&mut run);
             assert_eq!(frame["place"], sub.name);
             assert_eq!(frame["zoneId"], zone.id);

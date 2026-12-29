@@ -99,7 +99,7 @@ fn vault(
     })
 }
 
-fn room_row(haven: &Haven, room: HavenRoomId, i: usize, selected: usize, prestige: u32) -> Value {
+fn room_row(haven: &Haven, room: HavenRoomId, i: usize, selected: usize, prestige: u64) -> Value {
     let parents: Vec<_> = room
         .parents()
         .iter()
@@ -127,7 +127,7 @@ fn tree(
     haven: &Haven,
     ui: &HavenUiState,
     achievements: &Achievements,
-    prestige: u32,
+    prestige: u64,
 ) -> Option<Value> {
     let cursor = ui.selected_room;
     let room = *HavenRoomId::ALL.get(cursor)?;
@@ -224,12 +224,17 @@ fn tree(
             )
         }
     };
+    let mut description = room.description().to_owned();
+    if let Some(note) = room.bonus_note() {
+        description.push(' ');
+        description.push_str(note);
+    }
     Some(json!({
         "phase":phase,"title":title,"subtitle":subtitle,"warning":warning,"cursor":cursor,
         "prestige":prestige,"cost":cost,"after":cost.map(|cost|prestige.saturating_sub(cost)),
         "enabled":enabled,"hints":actions,"built":haven.rooms_built(),"total":haven.total_rooms(),
         "badge":highest_haven_badge(achievements).unwrap_or_default(),"openMs":ui.open_elapsed_ms(),
-        "openDurationMs":OPEN_FX_MS,"bonuses":summary(haven),"description":room.description(),
+        "openDurationMs":OPEN_FX_MS,"bonuses":summary(haven),"description":description,
         "rooms":rooms,"tiers":tiers,
         "stormbreaker":{"built":haven.has_storm_forge(),"leviathan":leviathan,"prestige":has_prestige,
             "ready":can_forge && haven.has_storm_forge() && !forged,
@@ -268,8 +273,8 @@ mod tests {
     use super::*;
     use crate::Session;
     use quest::{
-        character::get_next_prestige_tier,
-        chrono::Utc,
+        character::tiers::get_next_prestige_tier,
+        core::clock,
         enhancement::{
             enhancement_cost, enhancement_multiplier, fail_penalty, soul_tithe_cost, success_rate,
             MAX_ENHANCEMENT_LEVEL,
@@ -283,7 +288,7 @@ mod tests {
     fn session() -> Session {
         // No profile manager or save directory. These are in-memory game sessions.
         let mut s = Session::new();
-        s.state = fixtures::midgame("Rowan", Utc::now().timestamp(), &mut rand::rng());
+        s.state = fixtures::midgame("Rowan", clock::now_secs(), &mut rand::rng());
         s.haven.discovered = true;
         s.enhancement.discovered = true;
         s
@@ -326,6 +331,24 @@ mod tests {
     }
 
     #[test]
+    fn haven_and_forge_quotes_keep_prestige_above_u32() {
+        let mut s = session();
+        let prestige = u64::from(u32::MAX) + 100;
+        s.state.prestige_rank = prestige;
+        keys(&mut s, &["H", "Enter"]);
+        let room = &s.panel()["haven"];
+        assert_eq!(room["prestige"], prestige);
+        assert_eq!(
+            room["after"],
+            prestige - tier_cost(HavenRoomId::Hearthstone, 1)
+        );
+        keys(&mut s, &["Escape", "Escape", "S", "Enter"]);
+        let forge = &s.panel()["forge"];
+        assert_eq!(forge["prestige"], prestige);
+        assert_eq!(forge["after"], prestige - enhancement_cost(1));
+    }
+
+    #[test]
     fn unfunded_undiscovered_and_interrupted_screens_keep_quest_input_priority() {
         let mut s = Session::new();
         keys(&mut s, &["H", "S"]);
@@ -338,14 +361,14 @@ mod tests {
         assert_eq!(tree["haven"]["enabled"], false);
         s.ui.overlay = GameOverlay::HavenDiscovery;
         s.input("H");
-        assert!(s.panel().get("haven").is_none());
-        keys(&mut s, &["Escape", "H", "S", "Enter"]);
+        assert_eq!(s.panel()["haven"]["phase"], "Tree");
+        keys(&mut s, &["Escape", "S", "Enter"]);
         assert_eq!(s.panel()["forge"]["phase"], "Menu");
         assert_eq!(s.panel()["forge"]["enabled"], false);
         s.ui.overlay = GameOverlay::SoulforgeDiscovery;
         s.input("S");
-        assert!(s.panel().get("forge").is_none());
-        keys(&mut s, &["Enter", "Escape"]);
+        assert_eq!(s.panel()["forge"]["phase"], "Menu");
+        s.input("Escape");
         assert!(s.panel().is_null());
     }
 
@@ -357,12 +380,12 @@ mod tests {
             Hearthstone | Vault | Armory | Garden => 2,
             _ => 1,
         };
-        let budget: u32 = HavenRoomId::ALL
+        let budget: u64 = HavenRoomId::ALL
             .into_iter()
             .map(|room| {
                 (1..=target(room))
                     .map(|tier| tier_cost(room, tier))
-                    .sum::<u32>()
+                    .sum::<u64>()
             })
             .sum();
         s.state.prestige_rank = budget + STORMBREAKER_PRESTIGE_REQUIREMENT;
@@ -385,7 +408,11 @@ mod tests {
             let tree = s.panel();
             let data = &tree["haven"];
             assert_eq!(data["cursor"], i);
-            assert_eq!(data["description"], room.description());
+            let description = data["description"].as_str().unwrap();
+            assert!(description.starts_with(room.description()));
+            if let Some(note) = room.bonus_note() {
+                assert!(description.contains(note));
+            }
             assert_eq!(data["rooms"][i]["name"], room.name());
             assert_eq!(data["rooms"][i]["unlocked"], true);
             let parents: Vec<_> = room
@@ -436,6 +463,7 @@ mod tests {
         assert_eq!(built["stormbreaker"]["forged"], true);
         assert_eq!(built["enabled"], false);
         assert_eq!(built["built"], HavenRoomId::ALL.len());
+        assert!(built["bonuses"].to_string().contains("% Kill XP"));
         assert_eq!(s.state.prestige_rank, 0);
         assert!(s.achievements.is_unlocked(AchievementId::TheStormbreaker));
         s.input("Escape");
@@ -444,7 +472,10 @@ mod tests {
 
     fn preserve_equipment(mut s: Session, g: &mut Gallery) {
         use EquipmentSlot::*;
-        s.state.character_level = get_next_prestige_tier(s.state.prestige_rank).required_level;
+        s.state.character_level = get_next_prestige_tier(s.state.prestige_rank)
+            .required_level
+            .try_into()
+            .unwrap();
         s.enhancement.levels = [7, 0, 4, 1, 5, 8, 2];
         s.state.equipment.set(Armor, None);
         s.haven.last_vault_selections = vec![Armor, Weapon];
@@ -504,7 +535,10 @@ mod tests {
             }
         }
         let prestige = s.state.prestige_rank;
-        s.state.character_level = get_next_prestige_tier(prestige).required_level;
+        s.state.character_level = get_next_prestige_tier(prestige)
+            .required_level
+            .try_into()
+            .unwrap();
         keys(&mut s, &["P", "Y"]);
         assert_eq!(s.panel()["haven"]["vault"]["used"], capacity);
         keys(&mut s, &["SpaceBar", "Enter", "Enter"]);
@@ -630,6 +664,7 @@ mod tests {
         let standard = g.forge(&mut s, "ForgeRisk", &["S", "Enter", "Right"], "Confirming");
         assert_eq!(standard["tithe"], false);
         assert_eq!(standard["slots"][0]["canTithe"], false);
+        assert!(!standard["hints"].to_string().contains("Left/Right"));
         assert_eq!(
             standard["slots"][0]["titheCost"],
             soul_tithe_cost(target).unwrap()
@@ -658,6 +693,12 @@ mod tests {
         assert_eq!(result["result"]["success"], !failed);
         assert_eq!(s.enhancement.level(0), level);
         assert_eq!(s.state.stormglass, glass + recovered);
+        if failed {
+            assert!(result["subtitle"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("+{recovered} Stormglass")));
+        }
         failed
     }
 

@@ -3,7 +3,7 @@
 //! are consulted. The final checks come only from Quest and its awards.
 use super::*;
 use quest::challenges::{
-    minesweeper::{get_neighbors, MinesweeperGame},
+    minesweeper::{logic::get_neighbors, MinesweeperGame},
     rune::calculate_feedback,
     runic_lights::{process_input as press, RunicLightsInput as Press},
     vault_warden::{process_input as walk, VaultWardenGame, VaultWardenInput as Walk},
@@ -139,7 +139,7 @@ pub(super) fn tablet(p: &mut Play) {
                 .min_by_key(|guess| {
                     let mut bins = vec![0u32; (slots + 1) * (slots + 1)];
                     for answer in choices.iter().step_by((choices.len() / 160).max(1)) {
-                        use quest::challenges::FeedbackMark::*;
+                        use quest::challenges::rune::FeedbackMark::*;
                         let marks = calculate_feedback(guess, answer);
                         let bin = marks
                             .iter()

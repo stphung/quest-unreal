@@ -32,13 +32,13 @@ void AMeadowHUD::TraceJourney(int Frame)
     if (LivePanel || HasPage)
         UE_LOG(LogTemp, Display, TEXT("Quest menu %d %d %d %d"), Frame, int(bool(LivePanel)), int(HasPage),
                int(HasPage && *Screen == LivePanel));
-    if (Appearance && Run.Number(TEXT("prestige")) > 0)
+    if (Appearance && Run.Frame->GetNumberField(TEXT("prestige")) > 0)
     {
         const auto &Kit = *Appearance;
         const int Slots = Kit.Weapon.Worn() + Kit.Armor.Worn() + Kit.Helmet.Worn() + Kit.Gloves.Worn() +
                           Kit.Boots.Worn() + Kit.Amulet.Worn() + Kit.Ring.Worn();
-        UE_LOG(LogTemp, Display, TEXT("Quest outfit %d %d %d %d %d"), Frame, Run.Number(TEXT("prestige")),
-               ShownFrame->GetIntegerField(TEXT("prestige")), ShownFrame->GetIntegerField(TEXT("level")), Slots);
+        UE_LOG(LogTemp, Display, TEXT("Quest outfit %d %.0f %.0f %d %d"), Frame, Run.Frame->GetNumberField(TEXT("prestige")),
+               ShownFrame->GetNumberField(TEXT("prestige")), ShownFrame->GetIntegerField(TEXT("level")), Slots);
     }
     for (const auto &N : Numbers)
         if (N.Kind == QuestCombat::EKind::Heal && PresentTime >= N.At && PresentTime - N.At < 1. / 30)
@@ -957,8 +957,8 @@ void AMeadowHUD::Probe()
                 Next(.12);
                 return;
             }
-            UE_LOG(LogTemp, Display, TEXT("Quest probe resumed %s at level %d, rank %d, zone %d"),
-                   *Run.Text(TEXT("hero")), Run.Number(TEXT("level")), Run.Number(TEXT("prestige")),
+            UE_LOG(LogTemp, Display, TEXT("Quest probe resumed %s at level %d, rank %.0f, zone %d"),
+                   *Run.Text(TEXT("hero")), Run.Number(TEXT("level")), Run.Frame->GetNumberField(TEXT("prestige")),
                    Run.Number(TEXT("zoneId")));
             Passed();
             return;
@@ -1817,36 +1817,15 @@ void AMeadowHUD::Probe()
             ProbeMax = FMath::Max(ProbeMax, Time - ProbeLast);
             ProbeLast = Time;
             ++ProbeCount;
-            // Quest intentionally ignores commands during the simulated
-            // thinking delay. Distinguish those short ticks from MCTS,
-            // when the terminal would be busy and keys stay queued.
+            // Quest now searches in the background. Input during the
+            // opponent's turn must not become a move after the reply.
             if (ProbeCount == 1)
             {
                 Key(EKeys::Right, 0, true);
                 Back();
             }
             if (Run.Waiting())
-            {
                 ++ProbeFrames;
-                // Waiting includes completed ticks awaiting collection. A
-                // slow renderer can see one on every frame. Require the
-                // same outstanding request across a whole tick before
-                // trying controls during the real Go search.
-                if (ProbePriorReply != Run.CompletedAt)
-                {
-                    ProbePriorReply = Run.CompletedAt;
-                    ProbeWaitingSince = Time;
-                }
-                if (!ProbeBuffered && Time - ProbeWaitingSince >= Run.Number(TEXT("tickMs")) * .001)
-                {
-                    Key(EKeys::Left, 0, true);
-                    Back();
-                    ProbeBuffered = true;
-                    UE_LOG(LogTemp, Display,
-                           TEXT("Quest probe Go queued at frame %d after %.3fs on one request"),
-                           ReviewFrame, Time - ProbeWaitingSince);
-                }
-            }
             return;
         }
         {
@@ -1861,17 +1840,16 @@ void AMeadowHUD::Probe()
             UE_LOG(LogTemp, Display,
                    TEXT("Quest probe Go reply at frame %d, %d queued keys, notice %d"),
                    ReviewFrame, Keys->Commands.Num(), int(Game->HasField(TEXT("alert"))));
-            if (!Check(Stones[1] == 1 && Stones[2] == 1 && ProbeBuffered && ProbeFrames > 0 &&
-                           Keys->Commands.Num() == 2 && Keys->Commands[0] == TEXT("Left") &&
-                           Keys->Commands[1] == TEXT("Escape") &&
+            if (!Check(Stones[1] == 1 && Stones[2] == 1 && ProbeCount > 0 &&
+                           Keys->Commands.IsEmpty() &&
                            Game->GetArrayField(TEXT("cursor"))[1]->AsNumber() == ProbeCursor &&
                            !Game->GetBoolField(TEXT("forfeit")),
-                       TEXT("reply published before buffered input")))
+                       TEXT("Go ignored input during the opponent turn")))
                 return;
         }
-        // The buffered Escape will reach this very draw. Capture the
-        // board once Resume has been delivered instead.
-        Shot(TEXT("BufferedPrompt"));
+        Key(EKeys::Left, 0, true);
+        Back();
+        Shot(TEXT("ReplyPrompt"));
         break;
     case 5:
         if (Game)
@@ -1880,7 +1858,7 @@ void AMeadowHUD::Probe()
                    int(Game->GetBoolField(TEXT("forfeit"))));
         if (!Check(Game && Game->GetBoolField(TEXT("forfeit")) &&
                        Game->GetArrayField(TEXT("cursor"))[1]->AsNumber() == ProbeCursor - 1,
-                   TEXT("buffered move and Escape in order")))
+                   TEXT("move and Escape after reply")))
             return;
         break;
     case 6:

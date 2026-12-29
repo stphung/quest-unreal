@@ -2,8 +2,8 @@
 //! original cursor graph for each placement, slide and removal.
 use super::*;
 use quest::challenges::morris::{
-    apply_move, get_legal_moves, CursorDirection, MorrisGame, MorrisMove, MorrisResult, Player,
-    ADJACENCIES, MILLS,
+    logic::{apply_move, get_legal_moves},
+    CursorDirection, MorrisGame, MorrisMove, MorrisResult, Player, ADJACENCIES, MILLS,
 };
 
 match_test!(the_millkeeper, "Morris", Morris, 0, MorrisNovice, morris);
