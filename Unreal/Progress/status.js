@@ -1096,6 +1096,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-28T20:14:10-08:00",
+      "Aspen’s split coat follows her stride",
+      "The shirt fits closer over the lower ribs and waist. A stitched front seam holds above two loose corners. On a high step in Unreal on Smooth, the corners moved 2 and 10 cm from rest at both 30 and 60 samples per second. After the turn and stop the edge moved less than 2 mm in the last fifth of a second. Across 6,000 paired poses, the coat crossed the trousers in 387 frames before and none after. The greatsword grip can still cross the coat. There is some overlap inside armor and at the back of the large clasp. Both heroes passed 69 fitting views and 96 fitted attacks each. All 15 Linux editor checks passed. Mac, Windows and packaged builds remain unverified. The linked wardrobe reel predates this pass.",
+      "equipment",
+      "gear-hd"
+    ],
+    [
       "2026-12-28T13:19:31-08:00",
       "Check the joints and stowed weapons as the bodies change",
       "On Mac, the checks caught a 1 cm shoulder shift and a stale belt hook, reporting the expected and observed positions. For the models listed in the 26814bf build manifest, Unreal matched Blender on all 10,733 joints across 365 rigs, including both heroes and a Common Vanguard from each base. The largest error was 0.001228 cm. The hand study passed 4,376 poses. Each hero passed 96 fitted strikes and seven travel recordings. The belt check preserves Aspen’s separate bare and armored offsets. These measurements stay provisional until both anatomy reviews and the full gear recheck.",
@@ -2160,7 +2167,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T13:19:31-08:00",
+  "updated": "2026-12-28T20:14:10-08:00",
   "videos": [
     [
       "Quest-Departure-07",

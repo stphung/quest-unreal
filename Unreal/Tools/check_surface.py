@@ -341,6 +341,36 @@ def profile(hero, skin):
             'Shirt lining misses the hem of the travel coat')
 
 
+def darts(hero, skin):
+    """Measure the same rings on the fitting and the shirt, from above
+    the belt tuck to just below the armholes."""
+    import numpy as np
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    shirt = np.asarray(hero.names) == 'shirt'
+    faces = np.asarray(hero.faces)
+    cloth = BVHTree.FromPolygons(hero.guard, faces[shirt[faces[:, 0]]], all_triangles=True)
+    body = BVHTree.FromPolygons(skin.guard, skin.faces, all_triangles=True)
+
+    # Cast outwards from the ribs to miss the arms. Measure the outer
+    # face of the shirt coming back, clear of any turned-under edges.
+    angles = np.deg2rad(np.arange(0, 360, 2))
+    directions = [Vector((np.sin(a), np.cos(a), 0.)) for a in angles]
+    for z in np.arange(151., 163., .25):
+        centre = Vector((0., 5., z))
+        gaps = []
+        for out in directions:
+            inner = body.ray_cast(centre, out, 40.)[3]
+            outer = cloth.ray_cast(centre + 40. * out, -out, 40.)[3]
+            require(inner is not None and outer is not None, f'Incomplete shirt or fitting at {z} cm')
+            gaps.append(40. - outer - inner)
+        require(min(gaps) > .02, f'Shirt clearance at {z} cm is only {min(gaps):.3f} cm')
+        if z == 154.:
+            sides = gaps[len(gaps) // 4::len(gaps) // 2]
+            require(all(.6 < gap < 2. for gap in sides), f'Shirt ease over the lower ribs is {sides} cm')
+
+
 def sleeves(hero):
     """Sample the actual exposed arm below each sleeve. At rest and
     mid-stride it should widen gently without a lump at the elbow."""
@@ -472,6 +502,7 @@ def check(hero, skin):
     s = body.s
     form = surface.Traveler(None, s)
     sleeves(hero)
+    darts(hero, skin)
     legs(body, skin)
     profile(hero, skin)
     v, faces = skin.cast, skin.faces

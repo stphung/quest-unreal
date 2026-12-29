@@ -460,6 +460,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sword;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Scarf;
     Meadow::Cloak Cape;
+    TSharedPtr<Meadow::Tunic> Skirt;
     Meadow::ArmHarness SwordSide, GuardSide; // Both arms, and the armor strapped to them.
     Meadow::ArmHarness::Hands Palms; // Where the wrists are. Sculpted hands set it as their fingers move.
     void DrapeCloak(const Cloth::Sling &Strap = Cloth::Sling());

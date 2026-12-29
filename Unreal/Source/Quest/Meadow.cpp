@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Tunic.h"
 #include "GreatMid.h"
 #include "MeadowMesh.h"
 #include "Gloves.h"
@@ -508,10 +509,16 @@ void AMeadowHUD::Dress()
     SwordSide.Wear(true, Shoulder, Arm, Vambrace, RightGlove, HeroRig, Palms);
     GuardSide.Wear(false, GuardShoulder, nullptr, OffHand, LeftGlove, HeroRig, Palms);
     ModelParts.Cape.Apply(Scarf, Surface);
-    Cape.Tailor(Gear, Scarf, Body, Legs);
+    {
+        const Meadow::Tunic::Allowance Lining(ModelParts.Skirt.Get(), Body, Legs);
+        Cape.Tailor(Gear, Scarf, Body, Legs);
+    }
     ModelParts.Weapon.Apply(Sword, Surface);
     const bool Spear = Gear.Weapon.Is(TEXT("Spear"));
     const FVector Shaft = Spear ? Meadow::LanceAxis : FVector::UpVector;
+    Skirt = MoveTemp(ModelParts.Skirt);
+    if (Skirt)
+        Skirt->Tailor(Legs, Sword, Shaft);
     RightHaft = Meadow::Handwear::Girth(ModelParts.Weapon, Shaft, 0.);
     LeftHaft = Meadow::Handwear::Girth(ModelParts.Weapon, Shaft, Spear ? 46. : -Meadow::GreatswordSpacing);
     Bodice = {};
@@ -1821,6 +1828,7 @@ void AMeadowHUD::Pose()
             Carried = Swing;
         }
     }
+    const int Scene = Acting ? FilmCut : InAisle() ? -3 : Travel >= WalkPath.Cut ? -2 : -1;
     if (IsAspen)
     {
         // Sample the moving ribs before WalkRig places the whole hero on
@@ -1829,7 +1837,6 @@ void AMeadowHUD::Pose()
         const double Give = QuestPreferences::ReducedMotion() ? 0. : !Armor.Worn() ? 1. : Armor.Is(TEXT("Leather Armor")) ? .3 : 0.;
         auto Panel = HeroRig->GetBoneTransformByName(TEXT("Bodice"), Space);
         const FVector At = Panel.GetLocation();
-        const int Scene = Acting ? FilmCut : InAisle() ? -3 : Travel >= WalkPath.Cut ? -2 : -1;
         const auto Shifted = Bodice.Follow({At.X, At.Y, At.Z}, Acting ? FilmAt : Clock, Scene, Give);
         Panel.AddToTranslation(FVector(Shifted.X, Shifted.Y, Shifted.Z));
         HeroRig->SetBoneTransformByName(TEXT("Bodice"), Panel, Space);
@@ -1838,6 +1845,14 @@ void AMeadowHUD::Pose()
     // pieces together so a fast downswing cannot expose last frame's palm.
     // DrapeCloak does so once the cape and the hair hang on the placed body.
     WalkRig();
+    if (Skirt)
+    {
+        // Use the same gusts and shelter as the cape, but hold a filmed
+        // pose on its own clock.
+        const bool Sheltered = !Acting && (OnLocation ? LastScene : FromScene).Z == 2;
+        const Cloth::Air Breeze{Clock, Sheltered ? .62f : 1.f, QuestPreferences::ReducedMotion()};
+        Skirt->Drape(Legs, Body, Sword, HeroRig, Acting ? FilmAt : Clock, Scene, Breeze);
+    }
     DrapeCloak(Strap);
     if (FocusAmount > 0)
     {

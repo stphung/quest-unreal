@@ -241,12 +241,10 @@ class Mesh
     // parts under its lip into the opening. Submerged points stay under the
     // opaque water, clear of the planks and sides even on a long tail.
     int32 FirstVertex() const { return Points.Num(); }
-#if !UE_BUILD_SHIPPING
     TConstArrayView<V> VerticesSince(int32 Start) const
     {
         return TConstArrayView<V>(Points).RightChop(Start);
     }
-#endif
     // Haven buildings are modelled small enough to fit on a table.
     void ScaleFinish(int32 First, double Scale)
     {
@@ -358,10 +356,11 @@ class Mesh
     // Carry finished work onto another figure. The warp moves each point and
     // its local slope turns the normal and tangent with the surface. Paint and
     // rest coordinates stay behind, so the grain keeps its place in the cloth.
-    template <typename Warp> void Reshape(Warp Fit, int32 First = 0)
+    template <typename Warp> void Reshape(Warp Fit, int32 First = 0, int32 End = MAX_int32)
     {
         constexpr double Step = .04;
-        for (int32 I = First; I < Points.Num(); ++I)
+        const int32 Stop = FMath::Min(End, Points.Num());
+        for (int32 I = First; I < Stop; ++I)
         {
             const V P = Points[I], Q = Fit(P), N = Normals[I];
             const V U = Fit(P + V(Step, 0, 0)) - Q, W = Fit(P + V(0, Step, 0)) - Q, H = Fit(P + V(0, 0, Step)) - Q;
@@ -793,10 +792,12 @@ struct Outfit
     Figure Body = Figure::Rowan;
     bool operator==(const Outfit &) const = default;
 };
+class Tunic;
 struct Traveler
 {
     Mesh Legs, Chest, Arm, Shoulder, Vambrace, Weapon, Cape, OffHand, Headgear,
         RearBoot, LeadBoot, RearShin, LeadShin;
+    TSharedPtr<Tunic> Skirt;
     // The departure film keeps the long sleeves that its own fists close.
     explicit Traveler(const Outfit &Gear, bool Filmed = false);
 

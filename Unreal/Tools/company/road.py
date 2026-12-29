@@ -42,6 +42,26 @@ HEAD = 164.  # The height of the skull's joint in the company, and how much smal
 NECK = 1.40
 
 
+def shirt_darts(points):
+    """Take up the slack over the lower ribs. End the two curved seams
+    above the belt tuck and leave the armhole and centre facing free."""
+    from .physique.aspen import bell
+
+    x, y, z = points.T
+    side = abs(x)
+    waist = ramp(152.5, 154.5, z) * ramp(161., 155., z)
+    take = waist * ramp(7., 15., side) * ramp(-9., 2., y) * ramp(18., 11., y)
+    front = ramp(7., 16., y) * ramp(14., 10., side)
+    seam = side - (8. + .19 * (z - 150.))
+    panel = ramp(150., 154., z) * ramp(164., 160., z) * ramp(6., 13., y)
+    fold = .31 * bell(seam, .8, 1.3) - .13 * bell(seam, -.3, .8)
+    points[:, 0] -= np.sign(x) * 1.19 * take
+    draw = .68 * ramp(151., 153., z) * ramp(157., 154., z)
+    ease = .44 * bell(z, 158., 2.) * ramp(154., 156., z) * ramp(164., 160., z)
+    points[:, 1] += fold * panel + (ease - draw) * front
+    return points
+
+
 def swap(p):
     """From a hero to the company and back."""
     return np.asarray(p)[..., [1, 0, 2]]
@@ -722,6 +742,8 @@ class Body:
             from .physique.aspen import Traveler
             shirt = np.isin(self.names, ('shirt', 'shirt collar', 'shirt lace'))
             self.guard[shirt] = Traveler.profile(self.guard[shirt], cloth=True)
+            blouse = np.asarray(self.names) == 'shirt'
+            self.guard[blouse] = shirt_darts(self.guard[blouse])
             # Split only chest weight, after the sleeve seams have been
             # blended. The child follows the chest until the shirt moves.
             chest = self.table[:, self.bones.index('Chest')]

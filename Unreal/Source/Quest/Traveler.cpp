@@ -1,4 +1,5 @@
 #include "Cloak.h"
+#include "Tunic.h"
 #include "Gloves.h"
 #include "MeadowMesh.h"
 #include "Harness.h"
@@ -2194,10 +2195,26 @@ V RidingTunic(double A, double T)
     const double Width = 24. + 8. * Hip + 2.2 * Side - 2. * FMath::SmoothStep(26., 39., Down)
                          + (4. * Lead - 2. * Sword) * T * T;
     const double Depth = 25. + 10. * Hip + 4. * FMath::Max(0., Y) * T + 6. * Lead * T * T;
-    return V(X * Width * Fold, Y * Depth * Fold - 2. * Hip, 143. - Down - 2. * T);
+    // The front seam ends three courses above the hem. Turn out each
+    // corner separately and leave a little more length for the cloth to hang.
+    const double Open = FMath::SmoothStep(4. / 7., 1., T) * FMath::SmoothStep(.76, 1., Y);
+    const double Corner = (A > -.5 * UE_DOUBLE_PI ? 2.6 : -2.6) * Open;
+    const double Fall = T * T * (1.25 + 1.55 * FMath::SmoothStep(.37, .94, FMath::Abs(Y)));
+    // Take in the upper side panels. Tailor turns the leading side
+    // under the forearm. Leave room there for the moving fold.
+    const double Dart = FMath::SmoothStep(.12, .44, T) * (1. - FMath::SmoothStep(.41, .82, T));
+    const double Gore = FMath::SmoothStep(.36, .63, T) * (1. - FMath::SmoothStep(.69, .97, T))
+                          * FMath::SmoothStep(.75, .98, X);
+    const double Grip = FMath::SmoothStep(.50, .73, T) * (1. - FMath::SmoothStep(.78, 1., T))
+                        * FMath::SmoothStep(.36, .75, -X) * FMath::SmoothStep(.08, .42, Y);
+    const double Tail = FMath::SmoothStep(.10, .44, T) * (1. - FMath::SmoothStep(.60, .94, T))
+                        * FMath::SmoothStep(.59, .98, -Y);
+    return V(X * (Width * Fold - 1.25 * Dart + 1.4 * Gore - 2.6 * Grip) + Corner,
+             Y * (Depth * Fold - .9 * Dart - 2.9 * Grip) - 2. * Hip - 3. * Tail,
+             143. - Down - 2. * T - Fall);
 }
 
-void Tassets(Mesh &Legs, const Piece &Armor, bool Fitted)
+void Tassets(Mesh &Legs, const Piece &Armor, Tunic *Fitted)
 {
     const bool Chain = Armor.Is(TEXT("Chain Mail")), Scale = Armor.Is(TEXT("Scale Mail"));
     const bool Plate = Armor.Is(TEXT("Plate Mail")), Divine = Armor.Is(TEXT("Asprika"));
@@ -2233,15 +2250,22 @@ void Tassets(Mesh &Legs, const Piece &Armor, bool Fitted)
     // The riding coat remains continuous beneath the belt. The broad
     // folds open around the knee and roll back into the lining. Reverse
     // the ring direction to keep an outward normal as the seam descends.
+    // Start Aspen's two free edges at centre front. Keep the other
+    // patterns closed on their original side seam.
+    const double First = Fitted ? Panels / 4. : Panels;
+    static_assert(Tunic::Width == 4 * Panels + 1 && Tunic::Height == 29);
     Legs.Patch(4 * Panels + 1, 29, [&](int K, int J) {
-        const double I = Panels - K * .25, T = J / 28.;
+        const double I = First - K * .25, T = J / 28.;
         const double A = I * 2. * UE_DOUBLE_PI / Panels;
         const V U = Skirt(I - .001, T) - Skirt(I + .001, T);
         const V W = Skirt(I, T + .001) - Skirt(I, T - .001);
         const V N = (U ^ W).GetSafeNormal();
-        const double Distance = FMath::Abs(I - 9.) * (Fitted ? 1.22 + .45 * T : 1.);
-        Finish Base = Distance < 2.58 ? Under.Shade(1.33) : Coat;
-        if (Distance >= 2.58 && Distance < 2.97)
+        const double Distance = Fitted ? FMath::Min(K, 4 * Panels - K) * .25 : FMath::Abs(I - 9.);
+        const double Facing = Fitted ? .48 : 2.58;
+        Finish Base = Coat;
+        if (Distance < Facing)
+            Base = Fitted ? Wine.Shade(.51 + .15 * T) : Under.Shade(1.33);
+        else if (Distance < Facing + .39)
             Base = Coat.Shade(.54);
         if (J == 28)
             Base = Bare ? Coat.Shade(.36) : Hide;
@@ -2249,48 +2273,113 @@ void Tassets(Mesh &Legs, const Piece &Armor, bool Fitted)
             Base = Bare ? Wool.Shade(.71) : Leather;
         const double Light = .73 + .21 * T + .23 * sin(7 * A + .6 + .31 * T)
                               + .11 * sin(13. * A - .39 * T);
-        const double Hem = J == 28 ? -.68 : J == 27 ? .36 : 0.;
+        double Hem = J == 28 ? (Fitted ? -.18 : -.68) : J == 27 ? .36 : 0.;
+        if (Fitted)
+            Hem *= FMath::SmoothStep(0., .8, Distance);
         return Mesh::PatchSample{Skirt(I, T) + N * Hem, N, Base.Shade(Light)};
     });
     // Carry the contrast binding around the riding vents. This close
     // welt follows the lower edge without drawing a second skirt.
     Legs.Patch(145, 7, [&](int K, int J) {
-        const double I = Panels - K * .25, T = Fitted ? .917 + .006 * J : .868 + .012 * J;
+        const double I = First - K * .25, T = Fitted ? .917 + .006 * J : .868 + .012 * J;
+        if (Fitted)
+            Fitted->Tack(Legs.FirstVertex(), K, T, Tunic::Detail::Welt);
         const V U = Skirt(I - .002, T) - Skirt(I + .002, T);
         const V W = Skirt(I, T + .002) - Skirt(I, T - .002);
         const V N = (U ^ W).GetSafeNormal(1.e-15);
-        const double Lift = .29 + .37 * sin(UE_DOUBLE_PI * J / 6.);
+        // Press the binding flat on the sides where it passes under
+        // the hands. Keep the round cord along the free front edges.
+        const double Cord = .29 + .37 * sin(UE_DOUBLE_PI * J / 6.);
+        const double Side = FMath::Abs(cos(I * 2. * UE_DOUBLE_PI / Panels));
+        const double Lift = Fitted ? FMath::Lerp(Cord, .22 + .017 * J, FMath::SmoothStep(.70, .94, Side)) : Cord;
         const Finish Thread = Fitted ? Rawhide : Bare ? Wool : Ornate(Armor) ? Edge : Rawhide;
         return Mesh::PatchSample{Skirt(I, T) + N * Lift, N,
                                  J == 0 || J == 6 ? Coat : Thread.Shade(.59 + .039 * J)};
     });
-    // A smaller underflap connects the riding vents when the stride opens.
-    // Keep its lower point high enough to leave the knee visible.
-    auto Tab = [&](double U, double T) {
-        const double I = 9. - (Fitted ? 1.55 - .37 * T : 1.83) * U;
-        return Skirt(I, (.82 + .12 * (1. - U * U)) * T) +
-               Forward * (1.14 + 1.14 * sin(T * UE_DOUBLE_PI) + .36 * sin(4.63 * U) - 4.5 * (1. - FMath::SmoothStep(.13, .39, T)));
-    };
-    Legs.Patch(23, 19, [&](int I, int J) {
-        const double U = I / 11. - 1., T = J / 18.;
-        const V A = Tab(U + .001, T) - Tab(U - .001, T);
-        const V B = Tab(U, T + .001) - Tab(U, T - .001);
-        const bool Rim = I == 0 || I == 22 || J == 18;
-        const Finish Dye = Rim ? (Bare ? Under : Edge) : Wine.Shade(.48 + .18 * U - .15 * T);
-        return Mesh::PatchSample{Tab(U, T), (A ^ B).GetSafeNormal(), Dye};
-    });
+    if (Fitted)
+    {
+        // Turn each edge back into its own red facing. A single tab stretched
+        // across both corners would pull taut and run through the raised leg.
+        for (int Side : {1, -1})
+        {
+            const int Column = Side > 0 ? 0 : 4 * Panels;
+            const double EdgeAt = First - Column * .25;
+            auto Lining = [&](double U, double T) {
+                const double Angle = UE_DOUBLE_PI * (Side > 0 ? 1. - U : U);
+                const double Roll = FMath::Square((7. * T - 4.) / 3.);
+                return Skirt(EdgeAt, T) + V(-Side * 1.04 * sin(Angle), .69 * (cos(Angle) - 1.), 0.) * Roll;
+            };
+            Legs.Patch(11, 13, [&](int I, int J) {
+                const double U = I * .1, T = (J + 16) / 28.;
+                const V A = Lining(U + .001, T) - Lining(U - .001, T);
+                const V B = Lining(U, T + .001) - Lining(U, T - .001);
+                Fitted->Tack(Legs.FirstVertex(), Column, T, Tunic::Detail::Facing);
+                const V N = (A ^ B).GetSafeNormal(1.e-15, Forward);
+                return Mesh::PatchSample{Lining(U, T), N, Wine.Shade(.48 + .24 * T)};
+            });
+        }
+    }
+    else
+    {
+        // A smaller underflap connects the riding vents when the stride opens.
+        // Keep its lower point high enough to leave the knee visible.
+        auto Tab = [&](double U, double T) {
+            const double I = 9. - 1.83 * U;
+            return Skirt(I, (.82 + .12 * (1. - U * U)) * T) +
+                   Forward * (1.14 + 1.14 * sin(T * UE_DOUBLE_PI) + .36 * sin(4.63 * U)
+                              - 4.5 * (1. - FMath::SmoothStep(.13, .39, T)));
+        };
+        Legs.Patch(23, 19, [&](int I, int J) {
+            const double U = I / 11. - 1., T = J / 18.;
+            const V A = Tab(U + .001, T) - Tab(U - .001, T);
+            const V B = Tab(U, T + .001) - Tab(U, T - .001);
+            const bool Rim = I == 0 || I == 22 || J == 18;
+            const Finish Dye = Rim ? (Bare ? Under : Edge) : Wine.Shade(.48 + .18 * U - .15 * T);
+            return Mesh::PatchSample{Tab(U, T), (A ^ B).GetSafeNormal(), Dye};
+        });
+    }
     if (Bare)
     {
-        // Repair the travelling coat along the same fold at every angle.
+        // Keep the repair on the turned fold, above the hanging grip.
+        // The artifact's broad belt covers more of the upper coat.
+        const bool DeepBelt = Fitted && Fitted->HasClasp();
+        const V Out = Fitted ? V(-.6, .8, 0.) : Front;
         auto Seam = [&](double T, double Bias) {
-            return Skirt(19.72 - 2.46 * T + Bias, .51 + .34 * T) + Front * .46;
+            if (DeepBelt)
+                return FVector2D(13.2 - 2.46 * T + Bias, .68 + .155 * T);
+            if (Fitted)
+                return FVector2D(13.5 - .75 * T + Bias, .49 + .22 * T);
+            return FVector2D(19.72 - 2.46 * T + Bias, .51 + .34 * T);
+        };
+        auto Stitch = [&](FVector2D From, FVector2D To, bool Cross) {
+            const int Start = Legs.FirstVertex();
+            V A = Skirt(From.X, From.Y) + Out * .46;
+            V B = Skirt(To.X, To.Y) + Out * .46;
+            if (Cross)
+            {
+                A += Out * .86;
+                B += Out * .86;
+                Legs.Stem(A, B, .53, .44, Rawhide, 6);
+            }
+            else
+                Legs.Stem(A, B, .67, .74, Coat.Shade(.46), 5);
+            if (!Fitted)
+                return;
+            // Sew each end through one spot, including its cap. The
+            // thickness of the thread stays the same when the coat bends.
+            int K = Start;
+            for (const V &P : Legs.VerticesSince(Start))
+            {
+                const FVector2D UV = V::DistSquared(P, A) < V::DistSquared(P, B) ? From : To;
+                Fitted->Tack(K++, 4. * (First + Panels - UV.X), UV.Y);
+            }
         };
         for (int I = 0; I < 9; ++I)
-            Legs.Stem(Seam(I / 9., 0.), Seam((I + 1) / 9., 0.), .67, .74, Coat.Shade(.46), 5);
+            Stitch(Seam(I / 9., 0.), Seam((I + 1) / 9., 0.), false);
         for (int I = 0; I < 4; ++I)
         {
             const double T = .17 + .21 * I;
-            Legs.Stem(Seam(T - .061, -.38) + Front * .86, Seam(T + .041, .39) + Front * .86, .53, .44, Rawhide, 6);
+            Stitch(Seam(T - .061, -.38), Seam(T + .041, .39), true);
         }
         return;
     }
@@ -2363,7 +2452,7 @@ void Tassets(Mesh &Legs, const Piece &Armor, bool Fitted)
     }
 }
 
-void Jerkin(Mesh &Chest, Mesh &Waist, const Piece &Armor, const Piece &Ring, bool Fitted, bool Aspen)
+int32 Jerkin(Mesh &Chest, Mesh &Waist, const Piece &Armor, const Piece &Ring, bool Fitted, bool Aspen)
 {
     const bool HideArmor = Armor.Is(TEXT("Leather Armor")), Divine = Armor.Is(TEXT("Asprika"));
     const Finish Plate = Divine ? Frost : HideArmor ? Leather : Armor.Is(TEXT("Scale Mail")) ? Teal : Steel;
@@ -2448,6 +2537,7 @@ void Jerkin(Mesh &Chest, Mesh &Waist, const Piece &Armor, const Piece &Ring, boo
     // stitching and flap on the same arc as the leather.
     if (Aspen)
         Waist.Reshape([Strong](V P) { return P.RotateAngleAxis(Strong ? 33. : 40., V::UpVector); }, SideBag);
+    return Fitted ? SideBag : INDEX_NONE;
 }
 
 void Signet(Mesh &M, const Piece &Ring)
@@ -3149,7 +3239,9 @@ Traveler::Traveler(const Outfit &Gear, bool Filmed)
     Leg(RearBoot, RearShin, -1, Gear.Boots);
     Leg(LeadBoot, LeadShin, 1, Gear.Boots);
     const bool Fitted = !Filmed && Gear.Body == Figure::Aspen && !Gear.Armor.Worn();
-    Tassets(Legs, Gear.Armor, Fitted);
+    if (Fitted)
+        Skirt = MakeShared<Tunic>(Gear.Ring.Is(TEXT("Megingjord")));
+    Tassets(Legs, Gear.Armor, Skirt.Get());
     // The top of Rowan's riding coat tucks inside the belt. Keep
     // the buckle and pouch with the hips even on a deep forward bend.
     const bool BeltOnHips = Gear.Body == Figure::Rowan && !Filmed;
@@ -3164,7 +3256,9 @@ Traveler::Traveler(const Outfit &Gear, bool Filmed)
             return V(P.X * (1. - .057 * Tuck + .12 * Back), P.Y * (1. - .071 * Tuck + .13 * Back), P.Z);
         });
     const int32 BeltStart = Legs.FirstVertex();
-    Jerkin(Chest, BeltOnHips ? Legs : Chest, Gear.Armor, Gear.Ring, Fitted, !Filmed && Gear.Body == Figure::Aspen);
+    const int32 BeltFitting = Jerkin(Chest, BeltOnHips ? Legs : Chest, Gear.Armor, Gear.Ring, Fitted,
+                                     !Filmed && Gear.Body == Figure::Aspen);
+    const int32 EndFitting = Chest.FirstVertex();
     Mantlet(Shoulder, Gear.Armor);
     Arms(*this, Gear);
     if (!Gear.Helmet.Worn() && Gear.HoodDown)
@@ -3185,5 +3279,23 @@ Traveler::Traveler(const Outfit &Gear, bool Filmed)
             return V(P.X * (1.062 + .075 * Top) * (1. + .06 * Rise),
                      (P.Y * (1.061 + .080 * Top) + .23) * (1. + .122 * Rise), P.Z);
         }, BeltStart);
+    if (Skirt && !Skirt->HasClasp())
+    {
+        // The belt turns with the ribs while the coat hangs from the hips.
+        // Hang the whole pouch from the fitted belt so the coat can slip
+        // behind its flap on a downswing. Keep the clasp and studs rigid.
+        const V Loop(-9.3, -17.2, 143.5), Mount(-11.75, -16., 146.75);
+        const FQuat Tilt(V(.8, -.6, 0), FMath::DegreesToRadians(-34.));
+        Chest.Reshape([&](V P) {
+            V Q = Mount + Tilt.RotateVector(P - Loop);
+            // Turn the top of the flap under the cape, above the clasp.
+            const double Turn = FMath::SmoothStep(153.25, 155.5, Q.Z);
+            Q.Y += .95 * Turn;
+            Q.Z -= .5 * Turn;
+            return Q;
+        }, BeltFitting, EndFitting);
+    }
+    if (Skirt)
+        Skirt->HangBelt(Chest.VerticesSince(BeltFitting).Left(EndFitting - BeltFitting));
 }
 } // namespace Meadow
