@@ -6,15 +6,19 @@
 2. On a new machine or worktree, follow [quest-bootstrap](.agents/skills/quest-bootstrap/SKILL.md). Run `make setup` even with QuestCore present. It installs hooks and fixes Windows line endings. Use Bash or Git Bash.
 3. Read the relevant [GitHub issue](https://github.com/stphung/quest-unreal/issues) and trace the behavior in code. Open only the guide section for the task. Keep current decisions and evidence in the issue or PR. Update an existing guide when a lasting rule changes. Avoid duplicating instructions or adding a document for each investigation.
 
-## Prefer Unreal for presentation
+## Design for Unreal from the start
 
-Start with the outcome you need. Search [Epic’s documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine/) by capability, including areas outside the [previous audit](https://github.com/stphung/quest-unreal/issues/252). Match [Quest.uproject](Unreal/Quest.uproject) and verify support in the [API reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/API), installed engine or bundled plugins on the target platforms.
+For every game system, ask **How would we build this today in a new Unreal project?** Start with what the player should see, hear and control, the facts QuestCore supplies, and the behavior that must remain correct. Treat existing code, poses and screenshots as evidence. They do not dictate the architecture or require an exact copy.
 
-Use the built-in solution when it fits. If uncertain, test the smallest representative case. Before adding or extending custom code, record the native option, evidence and specific gap in the issue or PR. Keep custom work limited to that gap.
+Search [Epic’s documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine/) by capability, including areas outside the [previous audit](https://github.com/stphung/quest-unreal/issues/252). Match [Quest.uproject](Unreal/Quest.uproject) and verify support in the [API reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/API), installed engine or bundled plugins on the target platforms.
+
+Give the engine responsibility for the behavior from input to the final visible or audible result. Trace what drives that result in normal play. For example, replacing knee math with an engine call still leaves a custom animation system if game code writes the final pose over the animation graph.
+
+When uncertain, try the smallest playable case with the native path in control. Verify the player outcome and real failure cases. Remove superseded code and duplicate state in scope. Keep only the integration needed to connect gameplay or cover a demonstrated gap. Explain any remaining custom behavior with evidence in the issue or PR. Deliver larger migrations in working steps and track what remains. Preserve regression coverage, saves, approved art and gameplay contracts.
 
 - **Particles.** Use Niagara for all new and existing particle effects. Keep gameplay timing and deterministic cues in Quest, simulate in Niagara and rebuild assets from source.
 - **Visual changes.** Preserve original painterly art, readability and gameplay. For [migrations](https://github.com/stphung/quest-unreal/issues/254), capture before editing. Compare private clips at gameplay scale with matching state, camera, lighting, preset and timing. Inspect transitions and close-ups. Fix regressions, get approval for intentional changes and document rollback. Claim savings only from comparable measurements.
-- **Motion.** Start with Unreal animation and reusable clips. Share one action across Aspen and Rowan. Judge balance, weight transfer, foot plants, grip, impact timing, gear clearance and recovery on both. Legacy poses are diagnostic. A more natural motion can differ. Verify custom Blender rigs, rest pose, scale, weights and attachments after re-export and reimport. Change [walking](Unreal/WALKING.md) at its shared source.
+- **Motion.** Let the animation graph drive the visible character. Use native playback, retargeting, blending and foot placement where applicable. Share one action across Aspen and Rowan. Judge balance, weight transfer, foot plants, grip, impact timing, gear clearance and recovery on both. Legacy poses are diagnostic. A more natural motion can differ. Verify custom Blender rigs, rest pose, scale, weights and attachments after re-export and reimport. Use the [walking guide](Unreal/WALKING.md) to find existing constraints and checks.
 
 ## Ownership and scope
 
