@@ -141,7 +141,7 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 
 ## Change and repair
 
-1. Edit the source. Re-run `./Unreal/play.sh --build`. Updating either hero rebuilds the four Meadow figures. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is restored with its partner from the shared cache. If that copy is missing or damaged, the editor imports the pair from the local FBX. The rest of the bestiary stays in place.
+1. Edit the source. Re-run `./Unreal/play.sh --build`. Both Meadow and Warband use the hero sculpts. An edit to either hero can regenerate all 84 exports. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is restored with its partner from the shared cache. If that copy is missing or damaged, the editor imports the pair from the local FBX. The rest of the bestiary stays in place.
 2. For suspected corruption run `python3 -B Unreal/Tools/build_art.py --verify`. To build all art again without those shared copies after compiling the latest project, use `python3 -B Unreal/Tools/build_art.py --force`. Keep the editor closed while replacing packages.
 3. Check the bindings and the ground of the Deep, and [render a review scene](PLAYTEST.md#recreate-the-remaster-review). The second and the third check start their own Blender.
 
@@ -152,6 +152,8 @@ python3 -B Unreal/Tools/check_ground.py
 ```
 
 To inspect just one library in a new folder without touching a build, run `python3 -B Unreal/Tools/build_figures.py /tmp/QuestMeadowStudy --group Meadow`. Choose a new directory if the path already exists.
+
+When a new Meadow or Warband recipe has no cached packages, the build compares each new FBX with its verified predecessor. [The comparison](Tools/figure_fbx.py) allows only a new export time and consistent renumbering of objects, including their pose and connection references. A matching figure keeps its installed mesh and skeleton if both checksums match and the importer, tools and settings are unchanged. A different or unfamiliar export goes through Unreal. A forced build imports every model.
 
 ### Adding original assets
 

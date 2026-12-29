@@ -21,6 +21,7 @@ import time
 import art_cache
 from art_cache import digest
 import build_figures as figures
+import figure_fbx
 import host
 
 TOOLS = Path(__file__).resolve().parent
@@ -53,6 +54,11 @@ class Recipe:
     name: str
     key: str
     outputs: tuple[Path, ...]
+    importer: str = ""
+
+
+def import_key(generator, importer):
+    return sha256((generator + "\0" + importer).encode()).hexdigest()
 
 
 def recipes(blender, engine, compiler):
@@ -78,10 +84,15 @@ def recipes(blender, engine, compiler):
         yield Recipe(group, key, tuple(ART / "Sculpt" / p for p in files))
         # Scenery and figures arrive by different scripts, and one must not import the other again.
         script = "import_scenery.py" if group in figures.SCENERY else "import_sculpts.py"
-        import_key = fingerprint([TOOLS / script, TOOLS / "import_generated.py",
-                                  ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"], key, engine)
-        yield Recipe("Import " + group, import_key,
-                     tuple(path for model in models for path in packages(model)))
+        settings = [TOOLS / script, TOOLS / "import_generated.py",
+                    ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"]
+        importer = ""
+        if group in ("Meadow", "Warband"):
+            importer = fingerprint([*settings, *common, TOOLS / "build_figures.py", TOOLS / "figure_fbx.py"],
+                                   blender, engine)
+        package_key = import_key(key, importer) if importer else fingerprint(settings, key, engine)
+        yield Recipe("Import " + group, package_key,
+                     tuple(path for model in models for path in packages(model)), importer)
     paint = fingerprint([*common, ROOT / "Source/Quest/Grain.h", *(TOOLS / p for p in PAINT)], compiler)
     yield Recipe("Paint", paint, tuple(ART / "Surfaces" / p for p in PAINT.values()))
     # The equipment harness can live in Traveler or in its own translation unit.
@@ -302,6 +313,41 @@ def replacements(step, dirty):
     return step.outputs
 
 
+def reuse_figures(stage, steps, dirty, previous, baseline, checked):
+    """After a library change, keep verified pairs that would import the same FBX."""
+    for step in steps:
+        if not step.importer or step.name not in dirty or step.name in checked:
+            continue
+        group = step.name.removeprefix("Import ")
+        source, prior = previous.get(group), previous.get(step.name)
+        if not source or not prior or prior["key"] == step.key:
+            continue
+        # Reconstruct the old import key with today's importer, tools and settings.
+        if prior["key"] != import_key(source["key"], step.importer):
+            continue
+        for mesh in step.outputs:
+            if mesh.stem.endswith("_Skeleton"):
+                continue
+            fbx = ART / "Sculpt" / (mesh.stem + ".fbx")
+            old = source["files"].get(str(fbx))
+            made = staged(stage, fbx)
+            stamp = art_cache.stamp(made)
+            if not old or not baseline[fbx] or not stamp or old["size"] != stamp.size:
+                continue
+            installed = (ROOT / fbx).read_bytes()
+            if sha256(installed).hexdigest() != old["sha256"]:
+                continue
+            exported = made.read_bytes()
+            if not figure_fbx.equivalent(installed, exported):
+                continue
+            pair = packages(mesh.stem)
+            if all(inspect(ROOT / p, baseline[p], prior["files"].get(str(p)), full=True) == "current"
+                   for p in pair):
+                # publish() checks the staged file against this stamp before installation.
+                checked.setdefault(group, {}).setdefault(fbx, (stamp, sha256(exported).hexdigest()))
+                dirty[step.name].difference_update(pair)
+
+
 def publish(stage, steps, dirty, previous, preserve, restored=None):
     """Validate first. Keep unknown artwork and roll back a failed installation."""
     state = {}
@@ -416,10 +462,18 @@ def build(*, verify=False, force=False):
             print("Already built on this computer · " + ", ".join(shared), flush=True)
         missing = {name: paths for name, paths in dirty.items() if name not in shared}
         if missing:
-            if any(name in ("Armory", "Materials") or name.startswith("Import ") for name in missing):
+            if "Armory" in missing:
                 staging_project(stage)
             generate(stage, missing)
-            import_assets(stage, missing)
+            if not force:
+                reuse_figures(stage, steps, dirty, previous, baseline, shared)
+            # Even an entirely reused library needs its new recipe key published.
+            imports = {name: dirty[name] for name in missing if dirty[name]
+                       and (name == "Materials" or name.startswith("Import "))}
+            if imports:
+                if "Armory" not in missing:
+                    staging_project(stage)
+                import_assets(stage, imports)
         # A file changed while Blender was running must never be silently lost.
         if (list(recipes(*tools())) != steps or snapshot(steps) != baseline
                 or load_manifest() != previous):
