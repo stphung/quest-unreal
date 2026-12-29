@@ -1784,6 +1784,18 @@ fn interrupted_child(cut: &str) -> ! {
     writable::cut_after(n.parse().unwrap());
     let mut files = Writable::open(&root).unwrap();
     match operation {
+        "purchase" => {
+            let mut game = crate::Session::new();
+            game.state = CharacterManager::with_dir(root.clone())
+                .unwrap()
+                .load_character("oak.json")
+                .unwrap();
+            game.ui.profiles.files = Some(files);
+            with_save_dir(&root, || {
+                game.load_account();
+                buy_hearthstone(&mut game);
+            });
+        }
         "save" => {
             let mut game = crate::Session::new();
             game.state = CharacterManager::with_dir(root.clone())
@@ -1849,8 +1861,23 @@ fn interrupted_save_recovers_each_cut() {
         if writes == 2 {
             interrupt(&root, "recover", 1); // an interrupted recovery is repeatable
         }
+        let destination = Homes::new();
+        let original_source = inventory(&root);
+        assert!(cloud::gather(&root).is_err());
+        let whole = destination.publish(&inspect(&root).unwrap());
+        let single = destination.publish(&inspect(&root.join("iris_frost.json")).unwrap());
+        assert_eq!(inventory(&root), original_source);
         let files = Writable::open(&root).unwrap();
         files.check().unwrap();
+        let exported = cloud::gather(&root).unwrap();
+        for (path, (_, bytes)) in contents(&root) {
+            assert_eq!(exported[path.to_str().unwrap()].as_bytes(), bytes);
+            assert_eq!(fs::read(whole.join(&path)).unwrap(), bytes);
+            if path != "fern.json" {
+                assert_eq!(fs::read(single.join(&path)).unwrap(), bytes);
+            }
+        }
+        assert!(!single.join("fern.json").exists());
         let resumed = m.load_character("iris_frost.json").unwrap();
         assert_eq!(resumed.character_id, start.character_id);
         assert_eq!(resumed.character_level, start.character_level + 7);
@@ -2006,6 +2033,18 @@ fn interrupted_rename_leaves_one_identity_then_allows_normal_delete() {
         interrupt(&root, "rename", writes);
         assert_eq!(root.join("iris_frost.json").exists(), writes < 2);
         assert_eq!(root.join("river.json").exists(), writes > 0);
+        let destination = Homes::new();
+        let chosen = if writes < 2 {
+            "iris_frost.json"
+        } else {
+            "river.json"
+        };
+        assert!(cloud::gather(&root).is_err());
+        for path in [&root, &root.join(chosen)] {
+            let copy = destination.publish(&inspect(path).unwrap());
+            assert!(copy.join("river.json").exists());
+            assert!(!copy.join("iris_frost.json").exists());
+        }
         let mut guard = Writable::open(&root).unwrap();
         assert_eq!(guard.heroes().unwrap().len(), 1);
         let renamed = m.load_character("river.json").unwrap();
@@ -2083,6 +2122,10 @@ fn interrupted_saves_refuse_conflicts_before_any_further_install() {
         let original = fs::read(homes.cli.join("loom.json")).unwrap();
         let before = contents(&root);
         let intent = fs::read(&marker).unwrap();
+        for source in [&root, &root.join("iris_frost.json"), &scratch] {
+            assert!(inspect(source).is_err(), "{conflict}");
+        }
+        assert!(cloud::gather(&root).is_err(), "{conflict}");
         assert!(Writable::open(&root).is_err(), "{conflict}");
         assert_eq!(contents(&root), before, "{conflict}");
         assert_eq!(intent, fs::read(&marker).unwrap());
@@ -2831,4 +2874,328 @@ fn failed_preference_survives_play_until_the_player_can_reselect() {
     let selected = press(&mut game, "Enter");
     assert_eq!(selected["panel"]["lobby"]["warning"], "");
     assert_eq!(fs::read(&marker).unwrap(), b"local");
+}
+
+fn player() -> Homes {
+    let mut homes = Homes::new();
+    homes.root = homes.root.join("Saved/QuestProfiles");
+    fs::create_dir_all(&homes.root).unwrap();
+    homes
+}
+
+fn buy_hearthstone(game: &mut crate::Session) {
+    use quest::haven::{try_build_room, HavenRoomId::Hearthstone};
+    assert_eq!(
+        try_build_room(Hearthstone, &mut game.haven, &mut game.state.prestige_rank),
+        Some((1, 1))
+    );
+    game.save();
+}
+
+fn purchase(homes: &Homes, cut: Option<usize>) -> Vec<u8> {
+    let path = homes.root.join("oak.json");
+    fs::copy(homes.save("Oak"), &path).unwrap();
+    edit(&path, |v| v["prestige_rank"] = json!(10));
+    let mut game = roster(homes);
+    press(&mut game, "Enter");
+    game.haven.discovered = true;
+    game.with_files(crate::Session::save);
+    let mut cloud = Cloud::beside(&homes.root).unwrap();
+    cloud.arrive().unwrap(); // daily backup of the unspent balance
+    cloud.send();
+    let good = fs::read(homes.tmp.join("QuestProfiles/Cloud/heroes.json")).unwrap();
+    if let Some(n) = cut {
+        interrupt(&homes.root, "purchase", n);
+    } else {
+        game.with_files(buy_hearthstone);
+    }
+    assert_eq!(homes.root.join(PENDING).exists(), cut.is_some());
+    good
+}
+
+fn balance(path: &Path) -> (u32, u8) {
+    let hero = CharacterManager::with_dir(path.to_owned())
+        .unwrap()
+        .load_character("oak.json")
+        .unwrap();
+    (
+        hero.prestige_rank,
+        with_save_dir(path, || {
+            quest::haven::load_haven().room_tier(quest::haven::HavenRoomId::Hearthstone)
+        }),
+    )
+}
+
+#[test]
+fn interrupted_purchase_import_matches_reopen() {
+    for cut in [None, Some(1), Some(0), Some(2), Some(3)] {
+        let source = player();
+        let good = purchase(&source, cut);
+        let pack = source.tmp.join("QuestProfiles/Cloud/heroes.json");
+        let before = inventory(&source.tmp);
+        let mut cloud = Cloud::beside(&source.root).unwrap();
+        if cut.is_some() {
+            cloud.send();
+            assert!(cloud.unsent());
+            assert_eq!(fs::read(&pack).unwrap(), good);
+        }
+        let dest = Homes::new();
+        let folder = dest.publish(&inspect(&source.root).unwrap());
+        let single = dest.publish(&inspect(&source.root.join("oak.json")).unwrap());
+        assert_eq!(inventory(&source.tmp), before);
+        Writable::open(&source.root).unwrap();
+        cloud.wait(std::time::Duration::from_secs(6));
+        cloud.send();
+        assert!(!cloud.unsent());
+        let published: Value = serde_json::from_slice(&fs::read(&pack).unwrap()).unwrap();
+        for (name, (_, bytes)) in contents(&source.root) {
+            assert_eq!(
+                published["files"][name.to_str().unwrap()]
+                    .as_str()
+                    .unwrap()
+                    .as_bytes(),
+                bytes
+            );
+        }
+        let expected = balance(&source.root);
+        assert_eq!(expected, (9, 1));
+        assert_eq!(
+            (balance(&folder), balance(&single)),
+            (expected, expected),
+            "cut {cut:?}"
+        );
+    }
+}
+
+// Include marker, scratch, backups, Cloud and private notes, with file IDs,
+// modification times, lengths and exact bytes.
+fn inventory(path: &Path) -> BTreeMap<PathBuf, (Stamp, Vec<u8>)> {
+    let dir = Folder::open(path).unwrap();
+    let mut all = BTreeMap::new();
+    for entry in fs::read_dir(path).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            all.extend(inventory(&entry.path()));
+        } else {
+            all.insert(
+                entry.path(),
+                dir.read(&entry.file_name(), FILE_LIMIT).unwrap(),
+            );
+        }
+    }
+    all
+}
+
+fn picker(dest: &Homes, source: &Path) -> crate::Session {
+    let mut game = crate::Session::new();
+    game.start_roster_from(&dest.root, source.to_owned(), true)
+        .unwrap();
+    game
+}
+
+fn copies(dest: &Homes) -> Vec<PathBuf> {
+    fs::read_dir(&dest.root)
+        .unwrap()
+        .flatten()
+        .filter(|e| crate::accounts::valid_id(&e.file_name().to_string_lossy()))
+        .map(|e| e.path())
+        .collect()
+}
+
+fn scratch(root: &Path) -> PathBuf {
+    let plan: Value = serde_json::from_slice(&fs::read(root.join(PENDING)).unwrap()).unwrap();
+    root.join(plan[2].as_str().unwrap())
+}
+
+#[test]
+fn busy_purchase_can_be_cancelled_or_retried_exactly_once() {
+    use std::time::{Duration, Instant};
+    let source = player();
+    purchase(&source, Some(1));
+    let dest = Homes::new();
+    fs::copy(dest.save("Oak"), dest.root.join("oak.json")).unwrap();
+    let original = contents(&dest.root);
+    let folder = Folder::open(&source.root).unwrap();
+    let lock = folder.lock().unwrap();
+    let mut game = picker(&dest, &source.root);
+    let now = Instant::now();
+    let waiting = game.accounts_view().unwrap();
+    assert!(waiting["warning"]
+        .as_str()
+        .unwrap()
+        .contains("automatically"));
+    assert_eq!(waiting["enabled"], false);
+    for ms in [200, 550, 1200, 2450, 4900] {
+        game.retry_import(now + Duration::from_millis(ms));
+    }
+    assert_eq!(game.accounts_view().unwrap()["warning"], BUSY);
+    drop(lock);
+    game.retry_import(now + Duration::from_secs(10));
+    assert_eq!(game.accounts_view().unwrap()["enabled"], false);
+    press(&mut game, "R");
+    for cancel in [true, false] {
+        let review = press(&mut game, "Enter");
+        assert_eq!(review["panel"]["accounts"]["confirm"], true);
+        let lock = folder.lock().unwrap();
+        press(&mut game, "Enter");
+        assert!(copies(&dest).is_empty());
+        if cancel {
+            press(&mut game, "Escape");
+        }
+        drop(lock);
+        game.retry_import(Instant::now() + Duration::from_millis(300));
+        if cancel {
+            assert!(copies(&dest).is_empty());
+            let held = folder.lock().unwrap();
+            press(&mut game, "Tab");
+            drop(held);
+            game.retry_import(Instant::now() + Duration::from_millis(50));
+            assert_eq!(game.accounts_view().unwrap()["enabled"], false);
+            game.retry_import(Instant::now() + Duration::from_millis(300));
+        }
+    }
+    assert_eq!(game.accounts_view().unwrap()["copyReady"], true);
+    game.retry_import(Instant::now() + Duration::from_secs(10));
+    let mut again = picker(&dest, &source.root);
+    assert_eq!(again.accounts_view().unwrap()["duplicate"], true);
+    press(&mut again, "Enter");
+    press(&mut again, "Enter");
+    assert_eq!(copies(&dest).len(), 1);
+    assert_eq!(balance(&copies(&dest)[0]), (9, 1));
+    assert_eq!(contents(&dest.root), original);
+}
+
+#[test]
+fn changing_pending_source_requires_fresh_review_and_backup_is_explicit() {
+    for single in [false, true] {
+        let source = player();
+        purchase(&source, Some(1));
+        let dest = Homes::new();
+        let selected = if single {
+            source.root.join("oak.json")
+        } else {
+            source.root.clone()
+        };
+        let mut game = picker(&dest, &selected);
+        press(&mut game, "Enter");
+        let staged = scratch(&source.root).join("haven.json");
+        fs::remove_file(&staged).unwrap();
+        let original = inventory(&source.tmp);
+        press(&mut game, "Enter");
+        assert!(copies(&dest).is_empty());
+        game.retry_import(std::time::Instant::now() + std::time::Duration::from_millis(300));
+        let pane = game.accounts_view().unwrap();
+        assert_eq!(pane["enabled"], true);
+        assert_eq!(pane["confirm"], false);
+        assert!(pane["warning"].as_str().unwrap().contains("Backup from"));
+        assert_eq!(pane["details"]["heroes"][0]["rank"], 10);
+        assert_eq!(
+            press(&mut game, "Enter")["panel"]["accounts"]["confirm"],
+            true
+        );
+        press(&mut game, "Escape");
+        assert!(copies(&dest).is_empty());
+        press(&mut game, "Enter");
+        press(&mut game, "Enter");
+        assert_eq!(copies(&dest).len(), 1);
+        assert_eq!(balance(&copies(&dest)[0]), (10, 0));
+        assert_eq!(inventory(&source.tmp), original);
+        let frozen = inspect_for(&selected, &dest.root).unwrap();
+        let hero = frozen.directory.join("oak.json");
+        edit(&hero, |v| v["character_id"] = json!("unrelated"));
+        assert!(frozen.publish(&dest.root).is_err());
+        assert!(inspect_for(&selected, &dest.root).is_err());
+        assert_eq!(copies(&dest).len(), 1);
+    }
+}
+
+#[test]
+fn losing_the_marker_between_preview_and_confirmation_cannot_export_a_charge_alone() {
+    let source = player();
+    let good = purchase(&source, Some(1));
+    let dest = Homes::new();
+    let preview = inspect_for(&source.root, &dest.root).unwrap();
+    fs::remove_file(source.root.join(PENDING)).unwrap();
+    let before = inventory(&source.tmp);
+    assert!(preview.publish(&dest.root).is_err());
+    for selection in [&source.root, &source.root.join("oak.json")] {
+        assert!(matches!(inspect_for(selection, &dest.root), Err(e) if e == CONFLICT));
+    }
+    assert!(cloud::gather(&source.root).is_err());
+    assert_eq!(
+        fs::read(source.tmp.join("QuestProfiles/Cloud/heroes.json")).unwrap(),
+        good
+    );
+    assert!(copies(&dest).is_empty());
+    assert_eq!(inventory(&source.tmp), before);
+}
+
+#[test]
+fn invalid_recovery_waits_for_changed_metadata_and_never_uses_the_visible_prefix() {
+    let source = player();
+    purchase(&source, Some(1));
+    let dest = Homes::new();
+    let stage = scratch(&source.root);
+    let away = source.tmp.join("unavailable");
+    fs::rename(&stage, &away).unwrap();
+    fs::rename(
+        source.tmp.join("QuestProfiles/Backups"),
+        source.tmp.join("elsewhere"),
+    )
+    .unwrap();
+    let mut game = picker(&dest, &source.root);
+    let now = std::time::Instant::now();
+    game.retry_import(now + std::time::Duration::from_millis(200));
+    assert_eq!(game.accounts_view().unwrap()["enabled"], false);
+    fs::rename(away, stage).unwrap();
+    game.retry_import(now + std::time::Duration::from_millis(550));
+    let pane = game.accounts_view().unwrap();
+    assert_eq!(pane["enabled"], true);
+    assert_eq!(pane["confirm"], false);
+    assert!(copies(&dest).is_empty());
+    press(&mut game, "Enter");
+    press(&mut game, "Enter");
+    assert_eq!(balance(&copies(&dest)[0]), (9, 1));
+}
+
+thread_local! {
+    pub(super) static FAIL_WRITE: Cell<Option<io::ErrorKind>> = const { Cell::new(None) };
+}
+
+#[test]
+fn failed_import_cleans_only_its_own_stage_and_cannot_duplicate_another_window() {
+    let source = player();
+    purchase(&source, Some(1));
+    let dest = Homes::new();
+    let orphan = dest
+        .root
+        .join(".quest-copy-0123456789abcdef0123456789abcdef");
+    private_dir(&orphan);
+    fs::write(orphan.join("oak.json"), b"partial").unwrap();
+    let original = inventory(&dest.root);
+    let before = inventory(&source.tmp);
+    let mut game = picker(&dest, &source.root);
+    for (kind, warning) in [
+        (io::ErrorKind::StorageFull, FULL),
+        (io::ErrorKind::PermissionDenied, DENIED),
+    ] {
+        press(&mut game, "Enter");
+        FAIL_WRITE.set(Some(kind));
+        press(&mut game, "Enter");
+        assert_eq!(game.accounts_view().unwrap()["warning"], warning);
+        assert_eq!(inventory(&dest.root), original);
+        assert_eq!(fs::read_dir(&dest.root).unwrap().count(), 1);
+        assert_eq!(inventory(&source.tmp), before);
+        press(&mut game, "R");
+    }
+    let other = inspect_for(&source.root, &dest.root).unwrap();
+    press(&mut game, "Enter");
+    FAIL_WRITE.set(Some(io::ErrorKind::WouldBlock));
+    press(&mut game, "Enter");
+    assert!(copies(&dest).is_empty());
+    dest.publish(&other);
+    game.retry_import(std::time::Instant::now() + std::time::Duration::from_millis(300));
+    assert_eq!(copies(&dest).len(), 1);
+    assert_eq!(balance(&copies(&dest)[0]), (9, 1));
+    assert_eq!(inventory(&source.tmp), before);
 }

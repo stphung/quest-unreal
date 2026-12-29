@@ -170,6 +170,11 @@ impl Dir {
     }
 
     /// Held until this value is dropped, even on an early exit.
+    pub fn check_reader(&self) -> io::Result<()> {
+        // SAFETY: this descriptor lives for the entire inspection.
+        done(unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) })
+    }
+
     pub fn try_lock(&mut self) -> bool {
         // SAFETY: self owns this independent descriptor.
         unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }

@@ -4,13 +4,13 @@
 //! Without this marker no directory is ever considered for recovery.
 use super::{validation, Folder, Staging, Stamp, Writable, CHANGED, FAILED};
 use crate::cli_save::{
-    shared_name,
+    import_error, shared_name,
     storage::{private, Identity, Record},
-    SHARED,
+    FILE_LIMIT, FOLDER_LIMIT, SHARED,
 };
 use std::{collections::BTreeSet, fs, io, path::Path};
 
-const MARKER: &str = ".quest-pending-v1";
+pub(in crate::cli_save) const MARKER: &str = ".quest-pending-v1";
 const LIMIT: u64 = 1024 * 1024;
 const CONFLICT: &str =
     "Interrupted save conflicts with account files. Restore a backup or switch with Tab.";
@@ -144,14 +144,27 @@ fn install(
 fn entry(dir: &Folder, name: &str) -> Result<Option<Record>, &'static str> {
     Ok(dir
         .entry(name.as_ref())
-        .map_err(|_| CONFLICT)?
+        .map_err(|e| import_error(&e, CONFLICT))?
         .as_ref()
         .map(Stamp::record))
 }
 
-pub(super) fn finish_pending(root: &Folder) -> Result<(), String> {
+// Verification is read-only. Only an account opened for writing may resume
+// the stage. An importer sees the same transaction through a private overlay.
+pub(in crate::cli_save) struct Verified {
+    pub scratch: Folder,
+    pub marker: Stamp,
+    pub outputs: Vec<Target>,
+    pub moved: usize,
+    pub remove: Option<Removal>,
+}
+
+pub(in crate::cli_save) fn verify(
+    root: &Folder,
+    importing: bool,
+) -> Result<Option<Verified>, String> {
     if !pending(root) {
-        return Ok(());
+        return Ok(None);
     }
     let own_root = |p: &Path| p.file_name().is_some_and(|v| v == "QuestProfiles");
     let own_copy = root.path.parent().is_some_and(own_root)
@@ -163,13 +176,16 @@ pub(super) fn finish_pending(root: &Folder) -> Result<(), String> {
             .is_some_and(|s| {
                 !s.is_empty() && s.len() <= 39 && s.bytes().all(|b| b.is_ascii_digit())
             });
-    if (!own_root(&root.path) && !own_copy) || !private(&root.path.join(MARKER)) {
+    if !own_root(&root.path) && !own_copy {
         return Err(CONFLICT.into());
     }
-    let (marker, bytes) = root.read(MARKER.as_ref(), LIMIT).map_err(|_| CONFLICT)?;
+    let (marker, bytes) = root
+        .read(MARKER.as_ref(), LIMIT)
+        .map_err(|e| import_error(&e, CONFLICT))?;
     let (account, directory, name, before, outputs, mut remove): Plan =
         serde_json::from_slice(&bytes).map_err(|_| CONFLICT)?;
-    if account != root.id
+    if !private(&root.path.join(MARKER))
+        || account != root.id
         || !valid_batch(&outputs, remove.as_ref())
         || !name
             .strip_prefix(".quest-save-")
@@ -177,16 +193,26 @@ pub(super) fn finish_pending(root: &Folder) -> Result<(), String> {
     {
         return Err(CONFLICT.into());
     }
-    let scratch = Folder::open(&root.path.join(&name)).map_err(|_| CONFLICT)?;
+    let scratch = Folder::open(&root.path.join(&name)).map_err(|e| match e.as_str() {
+        crate::cli_save::BUSY | crate::cli_save::DENIED => e,
+        _ => CONFLICT.into(),
+    })?;
     if directory != scratch.id || !private(&scratch.path) {
         return Err(CONFLICT.into());
     }
-    let mut stage = Staging::resume(root, &scratch).map_err(|_| CONFLICT)?;
+
     let current = root.profile_files()?;
     let mut reconstructed: BTreeSet<_> = current.values().map(Stamp::record).collect();
+    let mut remaining = FOLDER_LIMIT;
     let mut moved = 0;
     let mut hero_id = None;
     for (index, (path, prior, sealed, sum)) in outputs.iter().enumerate() {
+        if importing {
+            if sealed.1 > remaining.min(FILE_LIMIT) {
+                return Err(CONFLICT.into());
+            }
+            remaining -= sealed.1;
+        }
         // An interruption can leave only a prefix installed. Reconstruct the
         // pre-save account from that prefix, including unrelated heroes.
         let source = match entry(&scratch, path)? {
@@ -194,7 +220,9 @@ pub(super) fn finish_pending(root: &Folder) -> Result<(), String> {
             None if moved == index => root,
             _ => return Err(CONFLICT.into()),
         };
-        let (stamp, data) = source.read(path.as_ref(), sealed.1).map_err(|_| CONFLICT)?;
+        let (stamp, data) = source
+            .read(path.as_ref(), sealed.1)
+            .map_err(|e| import_error(&e, CONFLICT))?;
         if !private(&source.path.join(path)) || !stamp.installed(*sealed) || checksum(&data) != *sum
         {
             return Err(CONFLICT.into());
@@ -222,7 +250,12 @@ pub(super) fn finish_pending(root: &Folder) -> Result<(), String> {
     if let Some((path, prior)) = &remove {
         match entry(root, path)? {
             Some(stamp) if stamp == *prior => {
-                let (stamp, data) = root.read(path.as_ref(), prior.1).map_err(|_| CONFLICT)?;
+                if importing && prior.1 > FILE_LIMIT {
+                    return Err(CONFLICT.into());
+                }
+                let (stamp, data) = root
+                    .read(path.as_ref(), prior.1)
+                    .map_err(|e| import_error(&e, CONFLICT))?;
                 let old = validation::hero(&data)
                     .map_err(|_| CONFLICT)?
                     .ok_or(CONFLICT)?;
@@ -234,7 +267,9 @@ pub(super) fn finish_pending(root: &Folder) -> Result<(), String> {
             _ => return Err(CONFLICT.into()),
         }
     }
-    let count = fs::read_dir(&scratch.path).map_err(|_| CONFLICT)?.count();
+    let count = fs::read_dir(&scratch.path)
+        .map_err(|e| import_error(&e, CONFLICT))?
+        .count();
     if count != outputs.len() - moved
         || before != reconstructed
         || current != root.profile_files()?
@@ -242,6 +277,27 @@ pub(super) fn finish_pending(root: &Folder) -> Result<(), String> {
     {
         return Err(CONFLICT.into());
     }
+    Ok(Some(Verified {
+        scratch,
+        marker,
+        outputs,
+        moved,
+        remove,
+    }))
+}
+
+pub(super) fn finish_pending(root: &Folder) -> Result<(), String> {
+    let Some(Verified {
+        scratch,
+        marker,
+        outputs,
+        moved,
+        remove,
+    }) = verify(root, false)?
+    else {
+        return Ok(());
+    };
+    let mut stage = Staging::resume(root, &scratch).map_err(|_| CONFLICT)?;
     install(
         root,
         &scratch,

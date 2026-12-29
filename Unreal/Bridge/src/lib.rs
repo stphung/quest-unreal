@@ -163,6 +163,7 @@ impl Session {
     }
 
     fn step(&mut self) {
+        self.retry_import(std::time::Instant::now());
         #[cfg(any(test, feature = "playtest"))]
         self.clear_popups();
         let events = if self.resume_from_sleep() || self.ui.blocking() || self.advance_surge() {

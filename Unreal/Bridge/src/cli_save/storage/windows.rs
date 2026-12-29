@@ -187,6 +187,14 @@ impl Dir {
         })
     }
 
+    pub fn check_reader(&self) -> io::Result<()> {
+        match look(&self.path.join(LOCK)) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+            Ok(_) => Err(io::ErrorKind::WouldBlock.into()),
+        }
+    }
+
     /// Held until this value is dropped. Windows removes the file even if the
     /// game ends without a chance to clean up.
     pub fn try_lock(&mut self) -> bool {

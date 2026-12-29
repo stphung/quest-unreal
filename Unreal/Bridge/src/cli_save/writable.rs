@@ -1,7 +1,7 @@
 //! Protect live Unreal accounts as carefully as the incoming CLI snapshot.
 //! Only look at disk on account access or an actual save, never per frame.
 #[path = "recovery.rs"]
-mod recovery;
+pub(super) mod recovery;
 pub(super) use recovery::{checksum, pending};
 #[cfg(test)]
 pub(super) use recovery::{cut_after, fail_after};
