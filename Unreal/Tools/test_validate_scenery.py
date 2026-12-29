@@ -1,4 +1,5 @@
-"""Exercise the editor callbacks without loading Unreal or generated assets."""
+"""Exercise the editor rules without loading Unreal or generated assets."""
+from contextlib import contextmanager
 from pathlib import Path
 import runpy
 import sys
@@ -8,6 +9,9 @@ from unittest.mock import Mock, patch
 
 import check_scenery_validation
 import deep_set
+
+INIT = Path(__file__).resolve().parents[1] / "Content/Python/init_unreal.py"
+CVAR = "AssetReferencingPolicy.CheckForMissingHardRefs 1"
 
 
 class Asset:
@@ -32,44 +36,148 @@ class Texture2DArray(Asset):
 
 
 class StaticMesh(Asset):
-    def __init__(self, package, *slots, channels=4):
-        super().__init__(package, channels=channels,
-                         static_materials=[SimpleNamespace(material_slot_name=name) for name in slots])
+    def __init__(self, package, *slots, channels=4, traced=True, paint=None):
+        super().__init__(package, channels=channels, support_ray_tracing=traced,
+                         static_materials=[SimpleNamespace(material_slot_name=name, material_interface=paint)
+                                           for name in slots])
 
     def get_num_tex_coords(self, lod):
         return self.channels if lod == 0 else None
 
 
-class SceneryTest(unittest.TestCase):
-    def setUp(self):
-        def identity(**kwargs):
-            return lambda value: value
+class SkeletalMesh(Asset):
+    pass
 
-        self.result = SimpleNamespace(VALID=object(), INVALID=object())
-        unreal = SimpleNamespace(uclass=identity, ufunction=identity, EditorValidatorBase=object,
-                                 StaticMesh=StaticMesh, DataValidationResult=self.result)
-        unreal.Material = Material
-        unreal.MaterialEditingLibrary = SimpleNamespace(get_scalar_parameter_names=lambda a: a.scalars,
-                                                       get_vector_parameter_names=lambda a: a.vectors)
-        unreal.Texture2D = Texture2D
-        unreal.Texture2DArray = Texture2DArray
-        unreal.TextureCompressionSettings = SimpleNamespace(TC_MASKS='Masks', TC_BC7='BC7')
-        unreal.TextureMipGenSettings = SimpleNamespace(TMGS_SIMPLE_AVERAGE='Average')
-        subsystem = Mock()
-        unreal.EditorValidatorSubsystem = object()
-        unreal.get_editor_subsystem = Mock(return_value=subsystem)
-        with patch.dict(sys.modules, unreal=unreal):
-            runpy.run_path(str(Path(__file__).resolve().parents[1] / "Content/Python/init_unreal.py"))
-        unreal.get_editor_subsystem.assert_called_once_with(unreal.EditorValidatorSubsystem)
-        subsystem.add_validator.assert_called_once()
-        self.rule = subsystem.add_validator.call_args.args[0]
-        self.rule.asset_passes = Mock()
-        self.rule.asset_fails = Mock()
+
+class AnimSequence(Asset):
+    def __init__(self, name, **properties):
+        super().__init__("/Game/Motion/" + name, **properties)
+        self.get_name = lambda: name
+
+
+class NiagaraSystem(Asset):
+    pass
+
+
+class World(Asset):
+    pass
+
+
+class Rule:
+    def __init__(self, name):
+        self.asset_name = name
+
+
+class Light:
+    pass
+
+
+class PostProcessVolume(Light):
+    pass
+
+
+def constants(names):
+    return SimpleNamespace(**{name: name for name in names.split()})
+
+
+def fake_unreal():
+    def identity(**kwargs):
+        return lambda value: value
+
+    def named(name):
+        return lambda asset: getattr(asset, name)
+
+    unreal = SimpleNamespace(uclass=identity, ufunction=identity, EditorValidatorBase=object)
+    for kind in (Material, Texture2D, Texture2DArray, StaticMesh, SkeletalMesh, AnimSequence, NiagaraSystem, World,
+                 Light, PostProcessVolume):
+        setattr(unreal, kind.__name__, kind)
+    unreal.DataValidationResult = constants("VALID INVALID NOT_VALIDATED")
+    unreal.TextureCompressionSettings = constants("TC_MASKS TC_BC7 TC_EDITOR_ICON")
+    unreal.TextureMipGenSettings = constants("TMGS_SIMPLE_AVERAGE")
+    unreal.MaterialUsage = constants("MATUSAGE_SKELETAL_MESH MATUSAGE_NIAGARA_MESH_PARTICLES")
+    unreal.ComponentMobility = constants("STATIC STATIONARY MOVABLE")
+    unreal.DynamicGlobalIlluminationMethod = constants("LUMEN SCREEN_SPACE")
+    unreal.MaterialEditingLibrary = SimpleNamespace(
+        get_scalar_parameter_names=named("scalars"), get_vector_parameter_names=named("vectors"),
+        has_material_usage=lambda asset, usage: usage in asset.usages)
+    unreal.AnimationLibrary = SimpleNamespace(
+        get_num_frames=named("frames"), get_sequence_length=named("seconds"),
+        is_root_motion_enabled=named("rooted"), get_animation_track_names=named("tracks"))
+    unreal.GameplayStatics = SimpleNamespace(get_all_actors_of_class=lambda world, kind: [
+        actor for actor in world.actors if type(actor) is kind])
+    unreal.SystemLibrary = SimpleNamespace(execute_console_command=Mock())
+    unreal.EditorValidatorSubsystem, unreal.SkeletalMeshEditorSubsystem = object(), object()
+    unreal.log = Mock()
+    subsystem = Mock()
+    rigs = SimpleNamespace(list_bones=named("bones"))
+    unreal.get_editor_subsystem = lambda kind: subsystem if kind is unreal.EditorValidatorSubsystem else rigs
+    return unreal, subsystem
+
+
+@contextmanager
+def editor():
+    """Start the editor's own script against a fake Unreal, and forget its modules afterwards."""
+    unreal, subsystem = fake_unreal()
+    with patch.dict(sys.modules, unreal=unreal), patch.object(sys, "path", list(sys.path)):
+        sys.modules.pop("validate_scenery", None)
+        runpy.run_path(str(INIT))
+        yield unreal, subsystem, sys.modules["validate_scenery"]
+
+
+class RuleTest(unittest.TestCase):
+    def setUp(self):
+        context = editor()
+        self.unreal, self.subsystem, self.rules = context.__enter__()
+        self.addCleanup(context.__exit__, None, None, None)
+        self.result = self.unreal.DataValidationResult
+        self.added = {type(call.args[0]).__name__: call.args[0] for call in self.subsystem.add_validator.call_args_list}
+        for rule in self.added.values():
+            rule.asset_passes, rule.asset_fails, rule.asset_warning = Mock(), Mock(), Mock()
+
+    def check_asset(self, asset, *errors, warning=None):
+        """Exactly one rule claims the asset, and reports everything wrong with it once."""
+        rule, = (rule for rule in self.added.values() if rule.can_validate_asset(asset))
+        for report in (rule.asset_passes, rule.asset_fails, rule.asset_warning):
+            report.reset_mock()
+        result = rule.validate_loaded_asset(asset)
+        path = asset.get_path_name().rsplit(".", 1)[0]
+        if warning:
+            rule.asset_warning.assert_called_once()
+            self.assertIn(warning, rule.asset_warning.call_args.args[1])
+        else:
+            rule.asset_warning.assert_not_called()
+        if not errors:
+            self.assertEqual(result, self.result.VALID)
+            rule.asset_passes.assert_called_once_with(asset)
+            rule.asset_fails.assert_not_called()
+            return
+        self.assertEqual(result, self.result.INVALID)
+        rule.asset_passes.assert_not_called()
+        rule.asset_fails.assert_called_once()
+        for detail in (path + " ", *errors):
+            self.assertIn(detail, rule.asset_fails.call_args.args[1])
+
+    def ignored(self, *assets):
+        for asset in assets:
+            self.assertFalse([name for name, rule in self.added.items() if rule.can_validate_asset(asset)],
+                             asset.get_path_name())
+
+
+class RegistrationTest(RuleTest):
+    def test_every_rule_and_the_stock_reference_check_are_on(self):
+        self.assertEqual(set(self.added), {rule.__name__ for rule in self.rules.RULES})
+        self.unreal.SystemLibrary.execute_console_command.assert_called_once_with(None, CVAR)
 
     def test_game_has_no_editor_validator_subsystem(self):
         unreal = SimpleNamespace(EditorValidatorSubsystem=object(), get_editor_subsystem=Mock(return_value=None))
         with patch.dict(sys.modules, unreal=unreal):
-            runpy.run_path(str(Path(__file__).resolve().parents[1] / "Content/Python/init_unreal.py"))
+            runpy.run_path(str(INIT))
+
+
+class SceneryTest(RuleTest):
+    def setUp(self):
+        super().setUp()
+        self.rule = self.added["QuestSceneryValidator"]
 
     def test_all_scenery_including_cards(self):
         for name in deep_set.names():
@@ -104,19 +212,6 @@ class SceneryTest(unittest.TestCase):
         self.assertEqual(self.rule.validate_loaded_asset(repaired), self.result.VALID)
         self.rule.asset_passes.assert_called_with(repaired)
 
-    def check_asset(self, asset, *errors):
-        self.assertTrue(self.rule.can_validate_asset(asset))
-        self.rule.asset_fails.reset_mock()
-        result = self.rule.validate_loaded_asset(asset)
-        if not errors:
-            self.assertEqual(result, self.result.VALID)
-            self.rule.asset_fails.assert_not_called()
-            return
-        self.assertEqual(result, self.result.INVALID)
-        self.rule.asset_fails.assert_called_once()
-        for detail in (asset.get_path_name(), *errors):
-            self.assertIn(detail, self.rule.asset_fails.call_args.args[1])
-
     def test_uv_order_channel_and_card_exception(self):
         for count in (4, 5):
             self.check_asset(StaticMesh('/Game/Deep/DeepRoot', 'Root', channels=count))
@@ -137,15 +232,19 @@ class SceneryTest(unittest.TestCase):
             mat.scalars = [key.lower() for key in scalars]
             mat.vectors = vectors
             self.check_asset(mat)
-        self.assertFalse(self.rule.can_validate_asset(Material('/Game/Review/M_Deep')))
+        self.ignored(Material('/Game/Review/M_Deep'))
 
     def test_packed_textures_and_color_exception(self):
-        self.assertFalse(self.rule.can_validate_asset(Texture2D('/Game/T_Armory', srgb=True)))
-        self.assertFalse(self.rule.can_validate_asset(Texture2D('/Game/Review/T_Fieldwork')))
-        for texture, name, compression in ((Texture2D, 'T_Fieldwork', 'Masks'), (Texture2DArray, 'T_Grain', 'BC7')):
+        self.ignored(Texture2D('/Game/Review/T_Fieldwork'))
+        armory = Texture2D('/Game/T_Armory', srgb=True, compression_settings='TC_EDITOR_ICON')
+        self.check_asset(armory)
+        armory.srgb = False
+        self.check_asset(armory, 'stores color', 'enable sRGB', 'import_armory.py')
+        for texture, name, compression in ((Texture2D, 'T_Fieldwork', 'TC_MASKS'), (Texture2D, 'T_Sunbreak', 'TC_MASKS'),
+                                           (Texture2DArray, 'T_Grain', 'TC_BC7')):
             asset = texture('/Game/' + name, srgb=False, compression_settings=compression)
             if name == 'T_Grain':
-                asset.mip_gen_settings = 'Average'
+                asset.mip_gen_settings = 'TMGS_SIMPLE_AVERAGE'
             self.check_asset(asset)
             asset.srgb = True
             self.check_asset(asset, 'sRGB', 'reimport')
@@ -155,9 +254,140 @@ class SceneryTest(unittest.TestCase):
             asset.compression_settings = compression
             if name == 'T_Grain':
                 asset.mip_gen_settings = 'None'
-                self.check_asset(asset, 'SimpleAverage', 'reimport')
-                asset.mip_gen_settings = 'Average'
+                self.check_asset(asset, 'TMGS_SIMPLE_AVERAGE', 'reimport')
+                asset.mip_gen_settings = 'TMGS_SIMPLE_AVERAGE'
             self.check_asset(asset)
+
+    def test_scenery_stays_in_ray_traced_lumen(self):
+        self.check_asset(StaticMesh('/Game/Deep/DeepRoot', 'Root', traced=False), 'Support Ray Tracing')
+
+    def test_one_result_names_every_repair(self):
+        self.check_asset(StaticMesh('/Game/Deep/DeepRoot', 'Root', 'Stray', channels=1, traced=False),
+                         'slot 0', 'found 1 channels', 'Support Ray Tracing')
+
+
+class EffectTest(RuleTest):
+    def test_materials_keep_the_usages_that_a_cooked_game_needs(self):
+        for path, usages in self.rules.USAGES.items():
+            mat = Material(path.split('.')[0], usages=usages)
+            self.check_asset(mat)
+            mat.usages = usages[1:]
+            self.check_asset(mat, usages[0], 'material.py')
+
+    def test_particles_use_the_painted_material(self):
+        paint = Material('/Game/M_Meadow')
+        self.check_asset(StaticMesh('/Game/Impacts/SM_Chip0', 'Chip', paint=paint))
+        for mesh in (StaticMesh('/Game/Impacts/SM_Chip0', 'Chip'),
+                     StaticMesh('/Game/Impacts/SM_Chip0', 'Chip', paint=Material('/Engine/WorldGridMaterial')),
+                     StaticMesh('/Game/Impacts/SM_Chip0')):
+            self.check_asset(mesh, 'must use only M_Meadow', 'BuildImpacts.cpp')
+
+    def test_a_system_may_disable_some_emitters_but_not_all(self):
+        def system(*enabled):
+            return NiagaraSystem('/Game/Impacts/NS_Spray', emitter_handles=[
+                SimpleNamespace(export_text=lambda on=on: f'(bIsEnabled={on})') for on in enabled])
+        self.check_asset(system(True))
+        self.check_asset(system(False, True))
+        self.check_asset(system(False), 'no enabled emitter')
+        self.check_asset(system(), 'no enabled emitter')
+
+
+def bone(name, parent, at=(0, 0, 0), scale=1):
+    def vector(x, y, z):
+        return SimpleNamespace(x=x, y=y, z=z)
+    return SimpleNamespace(name=name, parent_name=parent,
+                           local_transform=SimpleNamespace(scale3d=vector(scale, scale, scale)),
+                           component_transform=SimpleNamespace(translation=vector(*at)))
+
+
+class FigureTest(RuleTest):
+    def hero(self, slots=('Clothes', 'Hands_001'), traced=True, **parents):
+        bones = {name: parent or 'Root' for name, parent in self.rules.HERO_BONES.items()}
+        bones.update(LeadThigh='Pelvis', RearThigh='Pelvis', Forearm='Chest', GuardForearm='Chest', **parents)
+        return SkeletalMesh('/Game/Figures/Rowan', support_ray_tracing=traced,
+                            bones=[bone(*pair) for pair in bones.items() if pair[1] != 'gone'],
+                            materials=[SimpleNamespace(material_slot_name=name) for name in slots])
+
+    def monster(self, *slots, package='/Game/Figures/GrassHare', at=(-100, 0, 0), scale=1, without=None):
+        return SkeletalMesh(package, support_ray_tracing=True,
+                            bones=[item for item in (bone('body', 'None', scale=scale), bone('Impact', 'body'),
+                                                     bone('Forward', 'body', at)) if item.name != without],
+                            materials=[SimpleNamespace(material_slot_name=name) for name in slots or ('Skin',)])
+
+    def test_heroes_keep_bones_parents_and_glove_sections(self):
+        self.check_asset(self.hero())
+        self.check_asset(self.hero(Grip='gone'), 'missing the bones Grip', 'Blender rig')
+        self.check_asset(self.hero(Grip='Chest'), 'hangs Grip from Chest instead of Forearm')
+        for slots in (('Hands', 'Clothes'), ('Clothes',), ('Clothes', 'Hands', 'Spare')):
+            self.check_asset(self.hero(slots), 'bare hands in slot 1')
+        self.check_asset(self.hero(traced=False), 'Support Ray Tracing')
+
+    def test_unreal_may_return_another_spelling_of_a_bone(self):
+        self.check_asset(self.monster())
+
+    def test_figures_keep_aim_impact_scale_and_paint(self):
+        self.check_asset(self.monster(package='/Game/Legends/StormLeviathan'))
+        self.check_asset(self.monster(without='Impact'), 'missing the bones Impact')
+        self.check_asset(self.monster(at=(100, 0, 0)), 'faces the wrong way', '100, 0, 0')
+        self.check_asset(self.monster(scale=.01), 'scales the bones body')
+        bare = self.monster()
+        bare.materials = []
+        self.check_asset(bare, 'no material slot')
+
+    def test_a_spare_slot_is_a_review_and_not_a_failure(self):
+        self.check_asset(self.monster('Skin', 'Spare'), warning='2 material slots')
+        self.check_asset(self.monster('Skin', 'Spare', without='Impact'), 'Impact', warning='2 material slots')
+
+    def test_only_generated_figures(self):
+        self.ignored(self.monster(package='/Game/Review/GrassHare'), self.monster(package='/Game/Deep/DeepRoot'))
+
+
+class MotionTest(RuleTest):
+    def clip(self, name='AspenCut', frames=69, seconds=2.3, rooted=False, rig='Aspen', without=None):
+        path = f'/Game/Figures/{rig}_Skeleton.{rig}_Skeleton'
+        return AnimSequence(name, frames=frames, seconds=seconds, rooted=rooted,
+                            tracks=[bone.lower() for bone in self.rules.HERO_BONES if bone != without],
+                            skeleton=SimpleNamespace(get_path_name=lambda: path) if rig else None)
+
+    def test_clips_match_the_lengths_that_the_game_times(self):
+        for hero in ('Aspen', 'Rowan'):
+            for action, frames in self.rules.CLIPS.items():
+                self.check_asset(self.clip(hero + action, frames, frames / 30, rig=hero))
+        self.check_asset(self.clip(frames=40, seconds=40 / 30), '40 frames', 'instead of 69 frames at 30 Hz')
+        self.check_asset(self.clip(seconds=69 / 24), 'instead of 69 frames at 30 Hz')
+
+    def test_rig_root_and_tracks(self):
+        self.check_asset(self.clip(rig='Rowan'), 'Rowan_Skeleton', 'instead of /Game/Figures/Aspen_Skeleton')
+        self.check_asset(self.clip(rig=None), 'the skeleton nothing')
+        self.check_asset(self.clip(rooted=True), 'moves its root')
+        self.check_asset(self.clip(without='Grip'), 'no track for Grip', 'bake_motion.py')
+
+    def test_an_unknown_clip_needs_a_length(self):
+        self.check_asset(self.clip('AspenJump'), 'not one of the hero clips')
+        self.check_asset(self.clip('GoblinCut'), 'not one of the hero clips')
+
+
+class SceneTest(RuleTest):
+    def light(self, label, mobility):
+        light = Light()
+        light.get_actor_label = lambda: label
+        light.light_component = SimpleNamespace(get_editor_property=lambda name: mobility)
+        return light
+
+    def volume(self, label, method, override=True):
+        volume = PostProcessVolume()
+        values = dict(override_dynamic_global_illumination_method=override, dynamic_global_illumination_method=method)
+        settings = SimpleNamespace(get_editor_property=values.get)
+        volume.get_actor_label, volume.get_editor_property = lambda: label, lambda name: settings
+        return volume
+
+    def test_authored_levels_keep_live_light_and_lumen(self):
+        self.check_asset(World('/Game/Maps/Good', actors=[
+            self.light('Sun', 'MOVABLE'), self.light('Moon', 'STATIONARY'),
+            self.volume('Lumen', 'LUMEN'), self.volume('Plain', 'SCREEN_SPACE', override=False)]))
+        self.check_asset(World('/Game/Maps/Bad', actors=[self.light('Lamp', 'STATIC'), self.volume('Fog', 'SCREEN_SPACE')]),
+                         'Lamp', 'turns Lumen off in Fog')
+        self.ignored(World('/Engine/Maps/Entry', actors=[]))
 
 
 class ExecutionTest(unittest.TestCase):

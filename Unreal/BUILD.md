@@ -137,13 +137,35 @@ After changing a hero, close the editor and run `./Unreal/play.sh --build`. The 
 
 The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. Blender uses every core, at a low priority, and up to six editors import at once. Set `QUEST_IMPORTERS=1` to run a single editor while Blender still uses the available cores. A complete rebuild took 92 seconds on a 12-core Mac mini with 24 GB of memory. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
 
-Static meshes directly under `/Game/Deep` need exactly one material slot. [Halls.cpp](Source/Quest/Halls.cpp) overrides slot 0 for props, hall pieces and the light card. A face assigned elsewhere misses that material. Fix the Blender generator, remove extra slots and rebuild. The [editor validator](Tools/validate_scenery.py) checks the imported slot count, including unused slots, through `EditorValidatorSubsystem`. It ignores subfolders and skeletal meshes. Aspen and Rowan use separate clothing and hand sections so gloves can hide bare hands.
+### Asset validation
 
-[Deep materials](Tools/deep_surface.py) read four packed UV channels from LOD 0. Export Finish, Glow, Ember and Order in that order from [studio.py](Tools/deepset/studio.py). The validator checks the channel count. Extra channels are fine. Only `DeepCard` can omit them because its material uses uniform Paint and Glow. Keep the [fabric checks](Tools/check_fabrics.py) for dye, selectors and channel contents.
+Unreal’s Data Validation checks the generated art. Saving or choosing **Validate Assets** in the editor runs the rules. Import alone does not request validation.
 
-For the three Deep materials at the root of `/Game`, validation checks the scalar and vector names that [Halls.cpp](Source/Quest/Halls.cpp) and [Descent.cpp](Source/Quest/Descent.cpp) set at runtime. Rebuild Materials after repairing the graph. The shared `T_Fieldwork` mask and `T_Grain` array both need sRGB off. Use Masks compression for Fieldwork and BC7 with SimpleAverage mips for Grain. These settings apply only to those two generated assets. The Armory sheet carries color.
+[init_unreal.py](Content/Python/init_unreal.py) registers the rules in Quest and in every [import project](Tools/build_art.py). [validate_scenery.py](Tools/validate_scenery.py) holds them:
 
-The editor-only Python plugin runs [init_unreal.py](Content/Python/init_unreal.py) in Quest and in each [disposable import project](Tools/build_art.py). This registers the rule. Import alone does not request validation. Use Validate Assets in the editor or run the DataValidation commandlet. For an isolated test, pass `-LogCmds="LogContentValidation VeryVerbose"` and run `python3 -B Unreal/Tools/check_scenery_validation.py LOG /Game/Deep/Prop.Prop` with every expected object path from that run. Check the actual validation results separately. A successful exit can miss the rule, and Unreal lists validators even for assets they skip.
+| Assets | An error means |
+| --- | --- |
+| Scenery in `/Game/Deep` | More or fewer than one material slot, fewer than the four UV channels Finish, Glow, Ember and Order, or no ray tracing. [Halls.cpp](Source/Quest/Halls.cpp) paints only slot 0. `DeepCard` can omit the UVs. |
+| Deep materials | A missing parameter that [Halls.cpp](Source/Quest/Halls.cpp) or [Descent.cpp](Source/Quest/Descent.cpp) sets by name |
+| Textures | Wrong sRGB, compression or mips. Only the Armory sheet stores color. |
+| `M_Meadow`, `M_Defeat`, `M_Company` | A missing usage flag. A cooked game would draw the default material. |
+| Particles in `/Game/Impacts` | A mesh without `M_Meadow`, or a system with no enabled emitter |
+| Figures and legends | A missing or scaled bone, a grip or foot on the wrong joint, a figure that faces the wrong way, or no ray tracing. Heroes need clothes in slot 0 and hands in slot 1, so that gloves can hide bare hands. |
+| Hero clips in `/Game/Motion` | The wrong skeleton, length or frame rate, root motion, or a missing track |
+| Levels | A static light, or a volume that turns Lumen off. Quest builds its scenes at runtime, so this is only for a level that someone authors. |
+| Everything | A reference to a missing package. Unreal supplies this check and leaves it off. |
+
+Scenery uses Unreal’s default material until the game paints it, so that is not an error. The rules cannot see runtime lights, collision, motion quality or whether a grip looks right. Keep [check_rigs.py](Tools/check_rigs.py), the [fabric checks](Tools/check_fabrics.py), [playtests](PLAYTEST.md#what-each-test-proves) and visual review for those.
+
+**Severity.** An error means that the game would lose something. A warning asks for a review. A spare material slot on a monster is a warning. Keep optimization advice out of the rules.
+
+**Exceptions.** Name the exact asset beside its rule with the reason, as for `DeepCard`. Never skip a folder, a class or a whole rule for one asset. An exception needs the same review as a rule.
+
+**To add a rule,** extend the validator for that folder and name the repair in its message. Add a valid, a broken and an exempt case to [test_validate_scenery.py](Tools/test_validate_scenery.py). Then break a real asset in a copy of the project and validate it in Unreal. Add a new validator to `RULES`, and remove it there to disable it. Changing a rule does not rebuild any art.
+
+A successful exit can miss the rules, and Unreal lists validators even for assets they skip. For an isolated test, pass `-LogCmds="LogContentValidation VeryVerbose"` and run `python3 -B Unreal/Tools/check_scenery_validation.py LOG /Game/Deep/Prop.Prop` with every expected object path from that run. Check the actual validation results separately.
+
+Validate rebuilt particle systems in a new editor process, because Unreal 5.9 can crash when it validates them in the process that replaced them.
 
 ### Local files
 
