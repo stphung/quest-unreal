@@ -53,6 +53,6 @@ Required CI is the only verification gate for ordinary features, fixes and retir
 
 ## Monitor every push
 
-Assign a separate CI agent before every push, including docs and retries. Give it the repository, branch and exact SHA. Open a PR and confirm Actions started on that SHA. Verify required jobs, review feedback, logs and annotations. Missing, skipped, cancelled or superseded checks cannot prove success. Fix causes locally and recheck the latest commit. Report blocked checks explicitly.
+The PR author owns CI through verified merge, including documentation and retries. Push the scoped branch and open or update the linked PR without waiting for a coordinator or a separate monitor. Confirm Actions started on the pushed commit. Watch checks and reviews in the owning thread where supported. If only the parent can receive events, send it the PR URL and commit after pushing. The parent relays pending events to the author. The author verifies required jobs, reviews, logs and annotations on the latest revision, fixes failures and resolves conflicts. Missing, skipped, cancelled or superseded checks cannot prove success. Recheck after each push and report actual blockers.
 
-Use squash PRs to main. Keep the required “Game logic and project assets” check enabled and in sync with the branch rule. Pin Actions to full commit SHAs. Fix failures before merging. Verify the merge on main.
+Use squash PRs to main. Keep the required “Game logic and project assets” check enabled and in sync with the branch rule. Pin Actions to full commit SHAs. Once acceptance criteria, required checks and reviews pass, merge and verify the tested change on remote main. Record the tested commit, PR and merge commit.
