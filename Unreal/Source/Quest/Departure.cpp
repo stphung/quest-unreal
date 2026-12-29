@@ -297,7 +297,10 @@ void AMeadowHUD::DrawDepartureControls()
     if (Screen)
     {
         QuestControls::FTarget Slide;
-        Slide.Area = FBox2D(P(X, Y - 22), P(X + W, Y + 22));
+        // Include the whole knob at either end without shortening the track.
+        constexpr double Pad = 12.;
+        Slide.Area = FBox2D(P(X - Pad, Y - 22), P(X + W + Pad, Y + 22));
+        Slide.SlidePadding = Pad;
         Slide.Press = TEXT("Film:%");
         Slide.Kind = QuestControls::FTarget::EKind::Slide;
         Screen->Add(Slide);
