@@ -37,7 +37,7 @@ Vertex alpha normally selects the role. Company and Deep fabrics keep the origin
 | Cord | Thread, rope, guy lines and fuses | Twist along the strand |
 | Braid | Narrow textile bindings and stitching | Opposing strands at a bound edge |
 
-The repeat is the width of one tile. Washed linen has 112 ends in 14 cm (about 1.25 mm apart). Canvas has 76 in 18 cm (about 2.37 mm apart). Keep the same scale on a larger model made of the same yarn. [The shader](Tools/coating.ush) reads the direction of the warp from the cut and uses the camera angle for the sheen. This approximates brushed pile without another texture fetch. Filtered colour and roughness remain as the relief fades between about 1.4 and 6 source texels per screen pixel.
+The repeat is the width of one tile. Washed linen has 112 ends in 14 cm (about 1.25 mm apart). Canvas has 76 in 18 cm (about 2.37 mm apart). Keep the same scale on a larger model made of the same yarn. [The shared finish](Tools/finish_graph.py) reads the direction of the warp from the cut and uses the camera angle for the sheen. This approximates brushed pile without another texture fetch. Filtered colour and roughness remain as the relief fades between about 1.4 and 6 source texels per screen pixel.
 
 Use the existing builder that owns the surface.
 
@@ -51,7 +51,7 @@ Legacy Linen, Wool and Velvet still serve old meshes and borrowed finishes. Keep
 
 ### Add or test a fabric
 
-Append a role immediately before `Count` in [Grain.h](Source/Quest/Grain.h). Supply an integer width in centimetres, roughness, zero metal and a positive nap strength. [fabrics.py](Tools/fabrics.py) reads this same file in the staged Blender build. Keep textile IDs below 64. Give the role a seamless tile in [grain.cpp](Tools/grain.cpp), update the textile range in [coating.ush](Tools/coating.ush), the sample pages in [Debug.cpp](Source/Quest/Debug.cpp) and [material_study.py](Tools/material_study.py), and the coverage tests in [test_fabrics.py](Tools/test_fabrics.py). Keep the old indices stable.
+Append a role immediately before `Count` in [Grain.h](Source/Quest/Grain.h). Supply an integer width in centimetres, roughness, zero metal and a positive nap strength. [fabrics.py](Tools/fabrics.py) reads this same file in the staged Blender build. Keep textile IDs below 64. Give the role a seamless tile in [grain.cpp](Tools/grain.cpp), update the textile range in `cloth()` of [finish_graph.py](Tools/finish_graph.py), the sample pages in [Debug.cpp](Source/Quest/Debug.cpp) and [material_study.py](Tools/material_study.py), and the coverage tests in [test_fabrics.py](Tools/test_fabrics.py). Keep the old indices stable.
 
 Run `python3 -B Unreal/Tools/check_fabrics.py` to regenerate a work apron and a tent panel twice in a temporary folder. The check varies their shared canvas and reads the FBXs back, including independent dyes, light and selectors. Missing finishes and broken selectors must fail. Rebuild with `./Unreal/play.sh --build`. Run `make check-engine` on a quiet machine. It runs the Blender check and `Quest.Environment.Fabrics`, which inspects the actual Unreal mesh sections for a rolled scarf, binding, moving sheet and capes with one or two tails. Check the reference, a real costume and a moving prop on Smooth.
 
@@ -90,6 +90,23 @@ Keep the art review separate from the source checks. The latter compare the laye
 
 ### Use the library in another material
 
-The same array supplies the mesh, scenery and defeat shaders. For a separately authored graph, bind a linear texture array named `GrainMap` to `/Game/T_Grain`. Copy the inputs and outputs of the coating expression from [material.py](Tools/material.py) and load [coating.ush](Tools/coating.ush) directly. Use the mesh's unanimated position in centimetres for projection. The physical repeat width is per vertex so a miniature can use the same material at a smaller scale. Expose a scalar layer selector for geometry without a vertex colour channel, substituting it for the decoded alpha in that expression.
+A new color, prop or garment needs no new material. Choose a finish on the mesh as above. The seven parents (Meadow, Verge, Defeat, Company, Vision, Deep and DeepWorks) already call the same functions in `/Game/Functions`, built by [finish_graph.py](Tools/finish_graph.py).
+
+| Function | What it does | Who calls it |
+| --- | --- | --- |
+| MF_VertexRole | Reads the finish from vertex alpha and the resting position from UV2 and UV3.x | Meadow, Verge, Defeat, Vision |
+| MF_PackedRole | Reads the finish and warp direction from UV3.y, where alpha holds dye or light | Company, Deep, DeepWorks |
+| MF_Finish | Turns the finish, dye and wear into base color, roughness, metal, specular, normal and occlusion for Unreal’s Default Lit model | All seven |
+
+A new parent is only for behavior that no parent has, such as another kind of masking. Place one role function and MF_Finish with `Graph.call`, connect all of their inputs, then add that behavior around them. Keep dye, wind, defeat, sleep, growth and emission in the parent. Add the parent to `SURFACES` in [build_art.py](Tools/build_art.py) and to `PARENTS` in [test_build_art.py](Tools/test_build_art.py), which rejects an open input or a second copy of the shared shading.
+
+Edit MF_Finish to change a finish everywhere. Edit [Grain.h](Source/Quest/Grain.h) or [grain.cpp](Tools/grain.cpp) to change one finish. An override on the mesh, such as a wear or a repeat scale, stays with that mesh.
+
+Three pieces remain as code, each for something the native nodes cannot do in 5.9.
+
+- **[named.ush](Tools/named.ush) and [painted.ush](Tools/painted.ush)** read the textures behind a branch. Unreal’s If node evaluates both sides, so native nodes would read all ten textures on every pixel instead of six or four.
+- **[vault.ush](Tools/vault.ush)** keeps the relief on the Deep’s flat vault faces, where the stored tangents are zero and the tangent transform loses it.
+
+The importer has no renderer. It saves a graph whose shader cannot compile. Run `make check-engine` and look at all seven parents in the game after a change here.
 
 The hero sculpts carry one layer per authored patch. Cloth and seams can differ, even where their dyes are identical. Hair and eyes keep their previous highlights. The array has 78 linear BC7 slices, 512 × 512 each. Including the lowest block-sized mips, the full chain takes 27,265,056 bytes before platform alignment and streaming. The seven new pairs add 4,893,728 bytes.

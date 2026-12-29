@@ -2,8 +2,13 @@
 import os
 from pathlib import Path
 import runpy
+import sys
 
 import unreal as ue
+
+# Unreal runs this by path, which leaves its folder out of the search.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import finish_graph
 
 
 def rebuild():
@@ -25,11 +30,12 @@ def rebuild():
     grain.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_BC7)
     grain.set_editor_property("mip_gen_settings", ue.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE)
     assert ue.EditorAssetLibrary.save_loaded_asset(grain, False)
-    flags = ("QUEST_BUILD_DEFEAT", "QUEST_BUILD_SCENERY", "QUEST_BUILD_COMPANY", "QUEST_IMPORT_PAINT", "QUEST_SURFACES_ONLY")
+    # Every surface below calls these functions, so they come first.
+    finish_graph.rebuild()
+    flags = ("QUEST_BUILD_DEFEAT", "QUEST_BUILD_SCENERY", "QUEST_BUILD_COMPANY")
     saved = {flag: os.environ.get(flag) for flag in flags}
     try:
-        # Reimport a changed paint tile once, then share it across every variant.
-        for mode in ("QUEST_IMPORT_PAINT", "QUEST_BUILD_SCENERY", "QUEST_BUILD_DEFEAT", "QUEST_BUILD_COMPANY"):
+        for mode in (None, "QUEST_BUILD_SCENERY", "QUEST_BUILD_DEFEAT", "QUEST_BUILD_COMPANY"):
             for flag in flags:
                 os.environ[flag] = "1" if mode == flag else "0"
             runpy.run_path(str(tools / "material.py"))
@@ -49,6 +55,9 @@ def rebuild():
         expected = ue.Texture2D if name.startswith("T_") else ue.Material
         if not isinstance(ue.load_asset("/Game/" + name), expected):
             raise RuntimeError(f"Missing or invalid /Game/{name}")
+    for name in finish_graph.FUNCTIONS:
+        if not isinstance(ue.load_asset(f"{finish_graph.FOLDER}/{name}"), ue.MaterialFunction):
+            raise RuntimeError(f"Missing or invalid {finish_graph.FOLDER}/{name}")
     world = ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
     ue.SystemLibrary.execute_console_command(world, "Quest.BuildImpacts")
     for system in ("NS_Impact", "NS_Embers", "NS_Cinder", "NS_Spray"):

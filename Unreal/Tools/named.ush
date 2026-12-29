@@ -1,0 +1,19 @@
+// The branch is why this stays code. Unreal's If nodes evaluate both sides, and
+// most distant scenery is plain paint that never needs these six reads.
+Slope = 0.;
+Warmth = 0.;
+Nap = 0.;
+[branch] if (Repeat < 0.)
+{
+    float4 x = Texture2DArraySample(GrainMap, GrainMapSampler, float3(Cut.yz, Layer));
+    float4 y = Texture2DArraySample(GrainMap, GrainMapSampler, float3(Cut.xz + .37, Layer));
+    float4 z = Texture2DArraySample(GrainMap, GrainMapSampler, float3(Cut.xy + .73, Layer));
+    // Alpha and green hold slopes along the two axes of each projection.
+    Slope = float3(0., x.ag - .5) * Weight.x + float3(y.a - .5, 0., y.g - .5) * Weight.y + float3(z.ag - .5, 0.) * Weight.z;
+    Warmth = dot(Weight, float3(x.r, y.r, z.r)) - .5;
+    Nap = dot(Weight, float3(x.b, y.b, z.b));
+    return Weight.x * Texture2DArraySample(GrainMap, GrainMapSampler, float3(Cut.yz, Layer + 1.)) +
+           Weight.y * Texture2DArraySample(GrainMap, GrainMapSampler, float3(Cut.xz + .37, Layer + 1.)) +
+           Weight.z * Texture2DArraySample(GrainMap, GrainMapSampler, float3(Cut.xy + .73, Layer + 1.));
+}
+return float4(.5, .5, 1., 1.);

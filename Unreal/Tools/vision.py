@@ -1,6 +1,7 @@
 """Build the materials of the Haven and the cinematic scenes, after M_Meadow and its paint tile."""
 from pathlib import Path
 import unreal as ue
+import finish_graph as shared
 
 tools = Path(__file__).resolve().parent
 edit = ue.MaterialEditingLibrary
@@ -74,13 +75,14 @@ g = Graph(mat)
 finish, light, xy, z = [g.uv(i) for i in range(4)]
 dye = g.node(ue.MaterialExpressionVertexColor)
 point = g.node(ue.MaterialExpressionWorldPosition)
-tile = g.node(ue.MaterialExpressionTextureObject, texture=paint,
-              sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
-grain = g.node(ue.MaterialExpressionTextureObject, texture=ue.load_asset("/Game/T_Grain"),
-               sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
-wear = g.custom("Worn albedo and roughness", "#define QUEST_FOLIAGE 1\n" + (tools / "coating.ush").read_text(), 4,
-                {"GrainMap": grain, "LightUV": light, "Dye": dye, "FinishUV": finish, "LocalXY": xy, "LocalZ": z, "Paint": tile, "WorldPoint": point},
-                (("ReliefNormal", 3), ("MetalFraction", 1), ("Reflectance", 1), ("Cavity", 1)))
+graph = shared.Graph(mat)
+role = graph.call("MF_VertexRole", {})
+bend = graph.uv(3).part("y")
+coat = graph.call("MF_Finish", {
+    "Dye": shared.Pin(graph, dye), "Finish": graph.uv(0), "Light": graph.uv(1), "Rest": role("Rest"), "Role": role("Role"),
+    # Flags, leaves and fire share this channel with the brushwork.
+    "Amount": graph.below(bend, 0., .56, graph.below(2., bend, .26, bend))})
+wear = graph.join(coat("BaseColor"), coat("Roughness")).node
 seconds = g.scalar("BreezeSeconds", 0.)
 vision = g.custom("Growing out of light", (tools / "vision.ush").read_text(), 3, {
     "Paint": wear, "Glow": g.mask(light, "r"), "Point": point,
@@ -98,11 +100,9 @@ g.out(turn, "WORLD_POSITION_OFFSET")
 g.out(vision, "EMISSIVE_COLOR", "return")
 g.out(vision, "BASE_COLOR", "Base")
 g.out(vision, "OPACITY_MASK", "Mask")
-g.out(wear, "NORMAL", "ReliefNormal")
-g.out(wear, "AMBIENT_OCCLUSION", "Cavity")
-g.out(g.mask(wear, "a"), "ROUGHNESS")
-g.out(wear, "METALLIC", "MetalFraction")
-g.out(wear, "SPECULAR", "Reflectance")
+for prop, output in (("NORMAL", "Normal"), ("AMBIENT_OCCLUSION", "AmbientOcclusion"), ("ROUGHNESS", "Roughness"),
+                     ("METALLIC", "Metallic"), ("SPECULAR", "Specular")):
+    graph.out(coat(output), prop)
 assert catalog.save_loaded_asset(mat, False)
 
 mat = material("M_Trail", ue.BlendMode.BLEND_ADDITIVE, True)

@@ -96,8 +96,10 @@ class FabricTests(unittest.TestCase):
     def test_shader_range_matches_only_the_textile_profiles(self):
         import re
         from fabrics import FINISH, TEXTILES
-        shader = (TOOLS / 'coating.ush').read_text()
-        first, last = re.search(r'role >= (\d+)\. && role <= (\d+)\.', shader).groups()
-        self.assertEqual({FINISH[k][0] for k in TEXTILES}, set(range(int(first), int(last) + 1)))
-        self.assertIn('floor(fabricCode / 64.)', shader)
-        self.assertIn(f"role == {FINISH['Satin'][0]}.", shader)
+        graph = (TOOLS / 'finish_graph.py').read_text()
+        # cloth() keeps every role within reach of the middle one.
+        middle, reach = map(float, re.search(r'g\.abs\(role - (\d+\.)\), (\d\.\d), yes, no', graph).groups())
+        self.assertEqual({FINISH[k][0] for k in TEXTILES},
+                         {FINISH[k][0] for k in FINISH if abs(FINISH[k][0] - middle) < reach})
+        self.assertIn('g.floor(code / 64.)', graph)
+        self.assertEqual(graph.count(f"g.abs(role - {FINISH['Satin'][0]}.), .5"), 2)

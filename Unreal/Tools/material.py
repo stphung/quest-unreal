@@ -1,9 +1,10 @@
 """Build M_Meadow in Unreal. Mesh-local coordinates keep the grain attached to moving armor."""
 from pathlib import Path
+import os
 import unreal as ue
+import finish_graph as shared
 
 lib = ue.MaterialEditingLibrary
-import os
 defeat = os.environ.get("QUEST_BUILD_DEFEAT") == "1"
 scenery = os.environ.get("QUEST_BUILD_SCENERY") == "1"
 # The people of the Deep share their models. Hair and cloth are gray there, and each of them brings their own.
@@ -12,26 +13,6 @@ if scenery + defeat + company > 1:
     raise ValueError("Build one of the landscape, dissolving and company materials per invocation")
 name = "M_Defeat" if defeat else "M_Verge" if scenery else "M_Company" if company else "M_Meadow"
 tools = Path(__file__).resolve().parent
-tile = "/Game/T_Fieldwork"
-# Import once per material rebuild. Updating this map in-place keeps both
-# ordinary and dissolving meshes on exactly the same workbench finish.
-if (not defeat and os.environ.get("QUEST_IMPORT_PAINT") == "1") or not ue.EditorAssetLibrary.does_asset_exist(tile):
-    task = ue.AssetImportTask()
-    for key, value in dict(filename=str(tools.parent / "Art/Surfaces/Fieldwork.tga"),
-                           destination_path="/Game", destination_name="T_Fieldwork",
-                           replace_existing=True, automated=True, save=False).items():
-        task.set_editor_property(key, value)
-    ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-    if "/Game/T_Fieldwork.T_Fieldwork" not in task.imported_object_paths:
-        raise RuntimeError(f"Failed to import T_Fieldwork, got {task.imported_object_paths}")
-    paint = ue.load_asset(tile)
-    assert isinstance(paint, ue.Texture2D), task.imported_object_paths
-    paint.set_editor_property("srgb", False)
-    paint.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_MASKS)
-    assert ue.EditorAssetLibrary.save_loaded_asset(paint, False)
-paint = ue.load_asset(tile)
-assert isinstance(paint, ue.Texture2D)
-assert not paint.get_editor_property("srgb")
 mat = ue.load_asset("/Game/"+name) if ue.EditorAssetLibrary.does_asset_exist("/Game/"+name) else (
     ue.AssetToolsHelpers.get_asset_tools().create_asset(name, "/Game", ue.Material, ue.MaterialFactoryNew()))
 lib.delete_all_material_expressions(mat)
@@ -91,54 +72,28 @@ if company:
     for own, (source, output) in sources.items():
         assert lib.connect_material_expressions(source, output, dyed, own)
     color = dyed
-surface, light, xy, z = [uv(i) for i in range(4)]
-wear = node(ue.MaterialExpressionCustom, -590, -240)
-wear.set_editor_property("description", "Worn albedo and roughness")
-wear.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT4)
-texture = node(ue.MaterialExpressionTextureObject, -1090, 745)
-texture.set_editor_property("texture", paint)
-texture.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
-grain = node(ue.MaterialExpressionTextureObject, -1090, 575)
-grain.set_editor_property("texture", ue.load_asset("/Game/T_Grain"))
-grain.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
-inputs = {"GrainMap": grain, "LightUV": light, "Dye": color, "FinishUV": surface, "LocalXY": xy, "LocalZ": z,
-          "Paint": texture, "WorldPoint": node(ue.MaterialExpressionWorldPosition, -1050, 940)}
-pins = []
-for name in inputs:
-    pin = ue.CustomInput()
-    pin.set_editor_property("input_name", name)
-    pins.append(pin)
-wear.set_editor_property("inputs", pins)
-extras = []
-for output, dim in (("ReliefNormal", ue.CustomMaterialOutputType.CMOT_FLOAT3),
-                    ("MetalFraction", ue.CustomMaterialOutputType.CMOT_FLOAT1),
-                    ("Reflectance", ue.CustomMaterialOutputType.CMOT_FLOAT1),
-                    ("Cavity", ue.CustomMaterialOutputType.CMOT_FLOAT1)):
-    pin = ue.CustomOutput()
-    pin.set_editor_property("output_name", output)
-    pin.set_editor_property("output_type", dim)
-    extras.append(pin)
-wear.set_editor_property("additional_outputs", extras)
-program = (tools / "coating.ush").read_text()
+graph = shared.Graph(mat)
+light, xy, z = (uv(i) for i in (1, 2, 3))
+dye = shared.Pin(graph, color)
+bend = graph.uv(3).part("y")
 if company:
-    program = "#define QUEST_SEPARATE_LAYER 1\n" + program
-wear.set_editor_property("code", ("#define QUEST_FOLIAGE 1\n" if scenery else "") + program)
-for name, src in inputs.items():
-    wire(src, wear, name)
-
-assert lib.connect_material_property(wear, "ReliefNormal", ue.MaterialProperty.MP_NORMAL)
-assert lib.connect_material_property(wear, "Cavity", ue.MaterialProperty.MP_AMBIENT_OCCLUSION)
-assert lib.connect_material_property(wear, "MetalFraction", ue.MaterialProperty.MP_METALLIC)
-assert lib.connect_material_property(wear, "Reflectance", ue.MaterialProperty.MP_SPECULAR)
-emit = node(ue.MaterialExpressionMultiply, -210, 340)
-wire(color, emit, "A")
-wire(mask(light, "r", -450, 400), emit, "B")
-for source, prop in [
-    (mask(wear, "rgb", -245, -230), ue.MaterialProperty.MP_BASE_COLOR),
-    (mask(wear, "a", -245, 60), ue.MaterialProperty.MP_ROUGHNESS),
-    (emit, ue.MaterialProperty.MP_EMISSIVE_COLOR),
-]:
-    assert lib.connect_material_property(source, "", prop)
+    # Recruits need vertex alpha for personal dye.
+    role = graph.call("MF_PackedRole", {"Rest": graph.join(graph.uv(2), graph.uv(3).part("x")), "Code": bend,
+                                        "Repeat": graph.uv(1).part("y")})
+else:
+    role = graph.call("MF_VertexRole", {})
+amount = bend
+if scenery:
+    # Wind and drift share this channel with the brushwork.
+    amount = graph.below(bend, 0., .56, graph.below(2., bend, .26, bend))
+coat = graph.call("MF_Finish", {"Dye": dye, "Finish": graph.uv(0), "Light": graph.uv(1), "Rest": role("Rest"),
+                                "Role": role("Role"), "Amount": amount})
+glow = dye * graph.uv(1).part("x")
+for prop, source in (("BASE_COLOR", coat("BaseColor")), ("ROUGHNESS", coat("Roughness")), ("METALLIC", coat("Metallic")),
+                     ("SPECULAR", coat("Specular")), ("NORMAL", coat("Normal")),
+                     ("AMBIENT_OCCLUSION", coat("AmbientOcclusion")), ("EMISSIVE_COLOR", glow)):
+    graph.out(source, prop)
+emit = glow.node
 if scenery:
     wind = node(ue.MaterialExpressionCustom, -214, 725)
     wind.set_editor_property("description", "Bending from individually weighted roots")
@@ -189,8 +144,8 @@ if defeat:
     assert lib.connect_material_property(heat,"",ue.MaterialProperty.MP_EMISSIVE_COLOR)
 assert ue.EditorAssetLibrary.save_loaded_asset(mat, False)
 
-ue.log(f"Quest surfaces {mat.get_name()} from {paint.get_name()}")
-if not (defeat or scenery or company) and os.environ.get("QUEST_SURFACES_ONLY") != "1":
+ue.log(f"Quest surfaces {mat.get_name()}")
+if not (defeat or scenery or company):
     # Soft discs in world space, depth-tested against the landscape.
     mat = (ue.load_asset("/Game/M_Haze") if ue.EditorAssetLibrary.does_asset_exist("/Game/M_Haze")
            else ue.AssetToolsHelpers.get_asset_tools().create_asset(
