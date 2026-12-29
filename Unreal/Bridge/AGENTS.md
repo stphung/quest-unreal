@@ -6,7 +6,7 @@ Rust returns a JSON frame. C++ presents it. Run `python3 -B Unreal/Tools/upstrea
 
 Find the deciding QuestCore function and inspect the pinned frame.
 
-- **Already present.** Read the structured value. For display and interaction, [check Unreal first](../../AGENTS.md#prefer-unreal-for-presentation). Keep skeletons, sockets and IK targets in Unreal.
+- **Already present.** Read the structured value. For display and interaction, [check Unreal first](../../AGENTS.md#design-for-unreal-from-the-start). Keep skeletons, sockets and IK targets in Unreal.
 - **Missing from the frame.** Call Quest’s query in the Rust view and [change the frame](#change-the-frame). Never parse display text, duplicate a rule or mutate a save to predict an outcome.
 - **Missing from Quest.** Link a [Quest issue](https://github.com/stphung/quest/issues), implement and test there first, then [move the pin](#move-the-questcore-pin) separately. Register unavoidable legacy copies in `MIRRORS`.
 
