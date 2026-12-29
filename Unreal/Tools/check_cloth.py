@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Prove that the cloaks move like cloth and stay off the hero, without Unreal.
+"""Exercise the cloaks and the split tunic on their wearers, without Unreal.
 
 Builds the game's own Cloth.h into cloth_study.cpp and puts it through standing,
 walking, turning, strikes, pauses and jumps. Also holds its wind against the
-breeze that bends the grass, so that both feel the same gust.
+breeze that bends the grass, so that both feel the same gust. The tunic study
+checks the split, attachment and contacts at two frame rates.
 """
 import math
 from pathlib import Path
@@ -37,7 +38,11 @@ def main():
             if abs(cloak - grass(source, *place)) > 2e-3:
                 sys.exit(f"The wind on the cloaks is not the wind in the grass at {place}: "
                          f"{cloak:.4f} against {grass(source, *place):.4f}. Match Bend in Cloth.h to breeze.ush.")
-        return subprocess.run([str(study)]).returncode
+        cloak_status = subprocess.run([str(study)]).returncode
+        if cloak_status:
+            return cloak_status
+        tunic = host.compile_cpp(HERE / "tunic_study.cpp", Path(folder) / "tunic_study", "-Wall", "-Wextra", "-Werror")
+        return subprocess.run([str(tunic)]).returncode
 
 
 if __name__ == "__main__":

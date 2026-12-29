@@ -353,6 +353,14 @@ Keep the left cuff back from the turning wrist. In [Tailor.cpp](Source/Quest/Tai
 
 Each hand on `Cinema::Actor` accepts `Relax`, `Open`, `Reach`, `Spread`, `Point`, `Pinch`, `Cradle`, `Grip` and `Fist` from zero to one. Zero on every control lets an empty hand relax and a loaded hand follow the shaft. For example, `Actor.Left.Pinch = .6` takes the thumb and index finger partway towards holding a thin object.
 
+### Check Aspen’s travelling coat
+
+With Aspen in road clothes, run `python3 -B Unreal/Tools/check_cloth.py`. The [tunic study](Tools/tunic_study.cpp) uses the game’s [split hem](Source/Quest/SplitHem.h) at 30 and 60 fps. It checks the pins, seam, separate front edges, leg, forearm and pommel contact, settling, Reduced Motion and recovery after a cut or jump. Its test figure uses simple shapes. Check the imported figure too.
+
+After a change to the hips or trousers, rebuild with `./Unreal/play.sh --build` and repeat the fitting and strike captures above with `--figure female`. Compare the front, sides and back on Smooth against Rowan’s looser cut. Watch a walk, quick turn, stop, high step, bend and swing at play size and close up. The belt and pouch should stay seated as the leading panel rides up the thigh, shows its red facing and falls closed. Check the pommel and free forearm on recovery. Equip leather and plate, then remove them and check that the folds start afresh.
+
+[Tunic.cpp](Source/Quest/Tunic.cpp) samples the fitted mesh and the current thigh and calf joints. If a new trouser fold shows through, remeasure the seat and upper thigh over the trousers in pelvis coordinates, in centimetres. Adjust the contact radii in `SplitHem` and the ease of `RidingTunic` in [Traveler.cpp](Source/Quest/Traveler.cpp) as needed. Leave the skeleton and skin weights alone.
+
 ### Check the cloaks
 
 [Cloth.h](Source/Quest/Cloth.h) moves the cape, the scarf ends and Aspen’s long hair. [Cloak.cpp](Source/Quest/Cloak.cpp) cuts them to fit the outfit and draws them.
