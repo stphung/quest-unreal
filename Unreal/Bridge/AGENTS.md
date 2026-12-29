@@ -10,6 +10,21 @@ Quest's rules run in Rust. Each call into the bridge returns one JSON frame, and
 
 Commands write all four files and [QuestContract.h](../Source/Quest/QuestContract.h). Review their diffs. Never edit them by hand.
 
+## Trace a gameplay fact
+
+Before coding, find the QuestCore function that decides each result. Check what the pin already answers and what the frame carries. [Issue #150](https://github.com/stphung/quest-unreal/issues/150) tracks answers duplicated in the bridge.
+
+- **Only the screen lacks the answer.** Read the structured field if it exists. Otherwise call Quest's query in the Rust view and [change the frame](#change-the-frame) to pass the values. Never parse display text, copy constants or rebuild a gate in C++. Never spend, reset or otherwise change the game to find out what would happen.
+- **Quest needs a new rule, a rule change or a reusable query.** Link an issue in [Quest](https://github.com/stphung/quest/issues) and implement and test the change there first. Then [move the pin](#move-the-questcore-pin) in its own reviewed pull request before using the answer here. Keep unavoidable legacy copies in [`MIRRORS`](src/upstream.rs).
+
+In [Journey](src/journal.rs), `zone_gate_hint` can describe a distant prestige requirement while `Session::frontier` finds the road ahead open. For the [Journal proposal](https://github.com/stphung/quest-unreal/issues/180), keep the immediate objective visible even during a fishing detour. Lead with the requirement only when it blocks progress. If the objective is unknown, show the current location without guessing what comes next.
+
+### Review a pull request that displays gameplay facts
+
+- Name the source function and the layer that changed. Check for duplicated rules.
+- Compare the snapshot with Quest for the same state just below, at and above a threshold. Test missing data and relevant detours or resets. See the [Journey tests](src/journey_tests.rs).
+- Review the contract diff for frame changes and the [engine checks and screenshots](../../AGENTS.md#verify-and-record-each-milestone) for bridge, pin or C++ changes.
+
 ## Change the frame
 
 1. Change the view in `src`. For a screen or state that the tests don't already reach, stage it in [stages.rs](src/contract/stages.rs) by driving a real session. Add any new word that C++ will compare to [words.rs](src/contract/words.rs).
