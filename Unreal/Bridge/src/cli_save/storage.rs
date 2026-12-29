@@ -105,14 +105,16 @@ impl Folder {
                 return Err("Choose a save location without linked folders.".into());
             }
         }
-        let original = sys::look(&path).map_err(|_| "Cannot find this save folder.")?;
+        let original = sys::look(&path)
+            .map_err(|e| super::import_error(&e, "Cannot find this save folder."))?;
         if !original.folder {
             return Err("Choose a real save folder, without links.".into());
         }
         let path = path
             .canonicalize()
             .map_err(|_| "Cannot resolve this save folder.")?;
-        let dir = Dir::open(&path).map_err(|_| "Cannot access this save folder.")?;
+        let dir = Dir::open(&path)
+            .map_err(|e| super::import_error(&e, "Cannot access this save folder."))?;
         if dir.facts().map(|entry| entry.id).ok() != Some(original.id) {
             return Err("Save folder changed. Preview it again.".into());
         }
@@ -150,11 +152,29 @@ impl Folder {
         self.json_names(true)?
             .into_iter()
             .map(|name| {
-                let m = stamp_at(&self.path.join(&name))
-                    .map_err(|_| "This account contains linked or unreadable files.".to_owned())?;
+                let m = stamp_at(&self.path.join(&name)).map_err(|e| {
+                    super::import_error(&e, "This account contains linked or unreadable files.")
+                        .to_owned()
+                })?;
                 Ok((name, m))
             })
             .collect()
+    }
+
+    // A source may be read-only. Never create the Windows writer's lock
+    // file there. Check for a writer before and after reading instead.
+    pub fn check_reader(&self) -> Result<(), String> {
+        self.dir
+            .check_reader()
+            .map_err(|e| super::import_error(&e, super::BUSY).to_owned())
+    }
+
+    pub fn try_writer(&self) -> Result<Self, String> {
+        let mut held = Self::open(&self.path)?;
+        if held.id != self.id || !held.dir.try_lock() {
+            return Err(super::BUSY.into());
+        }
+        Ok(held)
     }
 
     pub fn lock(&self) -> Result<Self, String> {
@@ -206,7 +226,7 @@ impl Folder {
     pub(super) fn json_names(&self, profile: bool) -> Result<Vec<OsString>, String> {
         let mut names = Vec::new();
         let error = "Cannot list the CLI save folder.";
-        for entry in fs::read_dir(&self.path).map_err(|_| error)? {
+        for entry in fs::read_dir(&self.path).map_err(|e| super::import_error(&e, error))? {
             let name = entry.map_err(|_| error)?.file_name();
             if (!profile && name.as_encoded_bytes().first() == Some(&b'.'))
                 || !Path::new(&name)
@@ -234,14 +254,14 @@ impl Folder {
         }
         let mut f = self.dir.read(name)?;
         if before != stamp_of(&f)? {
-            return Err(io::ErrorKind::InvalidData.into());
+            return Err(io::ErrorKind::Interrupted.into());
         }
         let mut data = Vec::with_capacity(before.len as usize);
         Read::by_ref(&mut f)
             .take(before.len + 1)
             .read_to_end(&mut data)?;
         if data.len() as u64 != before.len || before != stamp_of(&f)? {
-            return Err(io::ErrorKind::InvalidData.into());
+            return Err(io::ErrorKind::Interrupted.into());
         }
         Ok((before, data))
     }
@@ -344,6 +364,10 @@ impl<'a> Staging<'a> {
     pub fn write(&mut self, name: &str, data: &[u8]) -> io::Result<()> {
         let mut f = self.directory.create(name.as_ref())?;
         self.files.push(name.into());
+        #[cfg(test)]
+        if let Some(kind) = super::tests::FAIL_WRITE.take() {
+            return Err(kind.into());
+        }
         f.write_all(data)?;
         f.sync_all()?;
         let made = sys::facts(&f)?;

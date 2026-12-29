@@ -5,6 +5,10 @@
 #include "QuestContract.h"
 #include "Serialization/JsonSerializer.h"
 #include "Standalone.h"
+#if WITH_ACCESSIBILITY
+#include "Framework/Application/SlateApplication.h"
+#include "Widgets/Accessibility/SlateAccessibleMessageHandler.h"
+#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogQuest, Log, All);
 
@@ -207,6 +211,35 @@ FQuestSession::EResult FQuestSession::Collect(bool Block)
     if (Data.IsEmpty() || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Data), NewFrame) ||
         !NewFrame)
         return EResult::Failed;
+#if WITH_ACCESSIBILITY
+    // Only announce transitions, never an entire frame, path or roster.
+    if (FSlateApplication::IsInitialized())
+    {
+        const TSharedRef<FSlateAccessibleMessageHandler> Handler = FSlateApplication::Get().GetAccessibleMessageHandler();
+        if (Handler->IsActive())
+        {
+            auto ImportStatus = [](const TSharedPtr<FJsonObject> &State) -> FString {
+                const TSharedPtr<FJsonObject> *Panel = nullptr, *Accounts = nullptr;
+                if (!State || !State->TryGetObjectField(TEXT("panel"), Panel) ||
+                    !(*Panel)->TryGetObjectField(TEXT("accounts"), Accounts))
+                    return {};
+                if ((*Accounts)->GetBoolField(TEXT("copyReady")))
+                    return TEXT("Your copy is ready.");
+                if (!(*Accounts)->GetBoolField(TEXT("import")))
+                    return {};
+                FString Status = (*Accounts)->GetStringField(TEXT("warning"));
+                if ((*Accounts)->GetBoolField(TEXT("confirm")))
+                    Status += TEXT(" Confirm a separate copy or go back.");
+                else if (Status.IsEmpty() && (*Accounts)->GetBoolField(TEXT("enabled")))
+                    Status = TEXT("Preview ready. Review before copying.");
+                return Status;
+            };
+            const FString Status = ImportStatus(NewFrame);
+            if (!Status.IsEmpty() && Status != ImportStatus(Frame))
+                Handler->MakeAccessibleAnnouncement(Status);
+        }
+    }
+#endif
     Frame = MoveTemp(NewFrame);
     return EResult::Ready;
 }

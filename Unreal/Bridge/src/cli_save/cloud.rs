@@ -209,21 +209,22 @@ fn played(files: &Files) -> BTreeMap<String, (u64, &str)> {
 /// The live folder's rosters: the local one, then each imported copy.
 fn rosters(base: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     let mut found = vec![(String::new(), base.to_owned())];
-    for entry in fs::read_dir(base).map_err(|_| UNREADABLE)?.flatten() {
+    for entry in fs::read_dir(base).map_err(|_| UNREADABLE)? {
+        let entry = entry.map_err(|_| UNREADABLE)?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if valid_id(&name) && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+        if valid_id(&name) && entry.file_type().map_err(|_| UNREADABLE)?.is_dir() {
             found.push((format!("{name}/"), entry.path()));
         }
     }
     Ok(found)
 }
 
-fn gather(base: &Path) -> Result<Files, String> {
+pub(super) fn gather(base: &Path) -> Result<Files, String> {
     let mut files = Files::new();
     for (prefix, path) in rosters(base)? {
         let folder = Folder::open(&path)?;
         let _lock = folder.lock()?;
-        if pending(&folder) {
+        if pending(&folder) || super::transfer::check_scratch(&folder).is_err() {
             return Err(UNREADABLE.into());
         }
         for name in folder.names()? {
@@ -339,7 +340,7 @@ fn is_backup(name: &str) -> bool {
         })
 }
 
-fn backup_names(folder: &Folder) -> Vec<String> {
+pub(super) fn backup_names(folder: &Folder) -> Vec<String> {
     let mut names: Vec<_> = fs::read_dir(&folder.path)
         .into_iter()
         .flatten()
@@ -545,7 +546,13 @@ impl Cloud {
 /// anything else with the terminal's hidden folder in it.
 pub(crate) fn terminal_folder(chosen: PathBuf) -> PathBuf {
     let inside = chosen.join(OsString::from(".quest"));
-    if inside.is_dir() {
+    // Choosing a collection always means that collection, even when it
+    // contains another .quest. Only use the home-folder shortcut otherwise.
+    if inside.is_dir()
+        && Folder::open(&chosen).is_ok_and(|folder| {
+            !pending(&folder) && folder.names().is_ok_and(|names| names.is_empty())
+        })
+    {
         inside
     } else {
         chosen

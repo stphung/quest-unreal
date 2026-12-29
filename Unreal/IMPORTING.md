@@ -36,6 +36,12 @@ If you deleted your last hero in terminal Quest, choose the original folder with
 
 The default folder is `~/.quest`. If configured, `QUEST_CLI_DIR` takes priority over `QUEST_DIR`. You can also supply a folder or file directly with `./Unreal/play.sh --import-cli "$HOME/Downloads/My hero.json"`.
 
+## If a save was interrupted
+
+Choose the original collection or hero. Quest checks the entire pending save before preview and again before copying. When all parts match, the preview includes the finished save. The original files stay untouched. If the save is busy, Quest retries for up to six seconds. **Esc** cancels. A change can require a new review.
+
+If recovery files are missing or conflict, Quest can offer a dated backup from the same account with matching hero IDs. Check the date, hero ranks and shared progress. Any progress after that backup may be missing. **Enter** reviews it. If Quest finds an existing hero, **Enter** selects that account and **C** makes a separate copy. Otherwise, a second **Enter** confirms the copy. **Esc** goes back. To try the original again, close the other game and press **R**. You can also leave Accounts and keep playing your current roster.
+
 ## Older terminal saves
 
 Current Quest writes version 2 character JSON. The preview also accepts version 1 when the original loader can read the character and the required fields are present. The old single-character migration used the name **Imported Character**. That name still opens. Raw `save.dat` files are outside this importer’s scope.

@@ -663,4 +663,6 @@ fn pointing_at_the_home_folder_finds_the_hidden_one() {
     fs::create_dir(&hidden).unwrap();
     assert_eq!(terminal_folder(world.0.clone()), hidden);
     assert_eq!(terminal_folder(hidden.clone()), hidden);
+    fs::write(world.0.join("oak.json"), b"{}").unwrap();
+    assert_eq!(terminal_folder(world.0.clone()), world.0);
 }

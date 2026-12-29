@@ -39,6 +39,7 @@ BOARD = "panel.board<%s>"
 DUELS = tuple(BOARD % kind for kind in ("Chess", "Go", "Gomoku", "Morris"))
 SCOPES: dict[str, tuple[str, ...]] = {
     "Accounts.cpp": ("panel.accounts", "panel.lobby"),
+    "QuestSession.cpp": ("panel", "panel.accounts"),
     "Aerodrome.cpp": (BOARD % "FlappyBird",),
     "Arcade.cpp": (BOARD % "Snake", BOARD % "Jezzball"),
     "Carvings.cpp": (BOARD % "Minesweeper", BOARD % "Sudoku"),

@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 pub(crate) const CHOICE: &str = ".active-account";
@@ -26,10 +27,22 @@ struct Row {
     warning: String,
 }
 
+// The existing session tick drives retries. Never sleep on an input or
+// retain a confirmed operation after leaving the import row.
+struct Retry {
+    at: Instant,
+    deadline: Instant,
+    attempts: u32,
+    reason: String,
+    unchanged: Option<cli_save::Pending>,
+    confirmed: Option<cli_save::Snapshot>,
+}
+
 struct Picker {
     rows: Vec<Row>,
     cursor: usize,
     preview: Option<cli_save::Snapshot>,
+    retry: Option<Retry>,
     warning_page: usize,
     warning: String,
     confirm: bool,
@@ -238,6 +251,7 @@ impl Library {
             rows,
             cursor,
             preview: None,
+            retry: None,
             warning_page: 0,
             warning: String::new(),
             confirm: false,
@@ -247,6 +261,26 @@ impl Library {
             picker.inspect(&self.source, &self.base);
         }
         self.picker = Some(picker);
+    }
+
+    fn publish(&mut self, snapshot: cli_save::Snapshot, now: Instant) {
+        match snapshot.publish(&self.base) {
+            Ok(id) => {
+                let shared_only = snapshot.shared_only();
+                self.browse(Some(&id));
+                let next = self.picker.as_mut().unwrap();
+                if next.rows[next.cursor].id == id {
+                    next.created = Some((id, shared_only));
+                } else {
+                    next.warning =
+                        "Copy created but unavailable. Press R to refresh accounts.".into();
+                }
+            }
+            Err(e) => {
+                let picker = self.picker.as_mut().unwrap();
+                picker.failed(e, &self.source, Some(snapshot), now);
+            }
+        }
     }
 
     fn view(&self) -> Option<Value> {
@@ -317,6 +351,7 @@ impl Picker {
     }
 
     fn select(&mut self, cursor: usize) {
+        self.retry = None;
         self.cursor = cursor;
         self.warning.clear();
         self.warning_page = 0;
@@ -325,19 +360,112 @@ impl Picker {
     }
 
     fn inspect(&mut self, source: &Path, root: &Path) {
+        self.retry = None;
+        self.preview(source, root, Instant::now());
+    }
+
+    fn preview(&mut self, source: &Path, root: &Path, now: Instant) {
         self.confirm = false;
         self.warning_page = 0;
-        self.warning.clear();
-        self.preview = match cli_save::inspect_for(source, root) {
-            Ok(snapshot) => Some(snapshot),
-            Err(message) => {
-                self.warning = message;
-                None
+        self.preview = None;
+        match cli_save::inspect_for(source, root) {
+            Ok(snapshot) => {
+                self.retry = None;
+                self.warning = snapshot.notice();
+                self.preview = Some(snapshot);
             }
+            Err(e) => self.failed(e, source, None, now),
+        }
+    }
+
+    fn failed(
+        &mut self,
+        message: String,
+        source: &Path,
+        confirmed: Option<cli_save::Snapshot>,
+        now: Instant,
+    ) {
+        let mut retry = self.retry.take().unwrap_or(Retry {
+            at: now,
+            deadline: now + Duration::from_secs(6),
+            attempts: 0,
+            reason: String::new(),
+            unchanged: None,
+            confirmed: None,
+        });
+        retry.unchanged = None;
+        retry.confirmed = None;
+        self.warning = message;
+        let status = match self.warning.as_str() {
+            cli_save::BUSY => {
+                retry.confirmed = confirmed;
+                "Save busy."
+            }
+            cli_save::CHANGED if source.exists() => "Save changed. Checking for a new preview.",
+            // A conflict first detected on confirmation needs a new
+            // preview, including a chance to offer a verified backup.
+            cli_save::CONFLICT if confirmed.is_some() => "Save interrupted. Checking for a backup.",
+            cli_save::CONFLICT => {
+                let Some(state) = cli_save::Pending::at(source) else {
+                    return;
+                };
+                retry.unchanged = Some(state);
+                "Recovery files are missing or conflict."
+            }
+            _ => return,
         };
+        if retry.attempts >= 5 || now >= retry.deadline {
+            return;
+        }
+        retry.at = now + Duration::from_millis(150 << retry.attempts);
+        retry.attempts += 1;
+        retry.reason = std::mem::take(&mut self.warning);
+        self.warning = format!("{status} Retrying automatically. Esc cancels.");
+        self.retry = Some(retry);
     }
 }
+
 impl Session {
+    pub(crate) fn retry_import(&mut self, now: Instant) {
+        let Some(library) = self.library.as_mut() else {
+            return;
+        };
+        let Some(picker) = library.picker.as_mut() else {
+            return;
+        };
+        let Some(retry) = picker.retry.as_mut() else {
+            return;
+        };
+        if now >= retry.deadline {
+            picker.warning = std::mem::take(&mut retry.reason);
+            picker.retry = None;
+            return;
+        }
+        if now < retry.at {
+            return;
+        }
+        if let Some(snapshot) = retry.confirmed.take() {
+            library.publish(snapshot, now);
+            return;
+        }
+        if let Some(invalid) = &retry.unchanged {
+            match cli_save::Pending::at(&library.source) {
+                Some(current) if current != *invalid => (),
+                Some(_) => {
+                    picker.failed(cli_save::CONFLICT.into(), &library.source, None, now);
+                    return;
+                }
+                None => {
+                    // Losing the marker alone does not prove recovery.
+                    picker.warning = cli_save::CONFLICT.into();
+                    picker.retry = None;
+                    return;
+                }
+            }
+        }
+        picker.preview(&library.source, &library.base, now);
+    }
+
     // Scope every operation, including the terminal's own milestone saves, to
     // the account selected for this particular session. Tests, editor renders
     // and ordinary in-memory games never install an override.
@@ -578,9 +706,9 @@ impl Session {
             return true;
         }
         if picker.cursor == 0 {
-            let Some(snapshot) = picker.preview.as_ref() else {
+            if picker.preview.is_none() {
                 return true;
-            };
+            }
             if !picker.confirm {
                 // Lead with shared consequences again before copying.
                 picker.warning_page = 0;
@@ -588,25 +716,9 @@ impl Session {
                 return true;
             }
             picker.confirm = false;
-            match snapshot.publish(&library.base) {
-                Ok(id) => {
-                    let shared_only = snapshot.shared_only();
-                    library.browse(Some(&id));
-                    let next = library.picker.as_mut().unwrap();
-                    if next.rows[next.cursor].id == id {
-                        next.created = Some((id, shared_only));
-                    } else {
-                        next.warning =
-                            "Copy created but unavailable. Press R to refresh accounts.".into();
-                    }
-                    return true;
-                }
-                Err(e) => {
-                    picker.warning = e;
-                    picker.preview = None;
-                    return true;
-                }
-            }
+            let snapshot = picker.preview.take().unwrap();
+            library.publish(snapshot, Instant::now());
+            return true;
         }
         let id = picker.rows[picker.cursor].id.clone();
         // Browsing may have recovered a pending save, or a different session

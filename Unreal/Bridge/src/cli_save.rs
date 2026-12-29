@@ -9,6 +9,8 @@ mod legacy;
 mod storage;
 #[cfg(test)]
 mod tests;
+mod transfer;
+pub(crate) use transfer::Pending;
 mod validation;
 mod writable;
 pub(crate) use cloud::{terminal_folder, Arrival, Cloud, DAMAGED, UNSENT};
@@ -29,6 +31,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use storage::{Folder, Identity, Staging, Stamp};
+use writable::recovery;
 
 const SHARED: [(&str, &str); 5] = [
     ("achievements.json", "Achievements"),
@@ -40,7 +43,29 @@ const SHARED: [(&str, &str); 5] = [
 // Limits apply to input files, never to saved progression.
 const FILE_LIMIT: u64 = 16 * 1024 * 1024;
 const FOLDER_LIMIT: u64 = 64 * 1024 * 1024;
-const CHANGED: &str = "CLI saves changed. Close Quest and preview them again.";
+pub(crate) const CHANGED: &str = "CLI saves changed. Close Quest and preview them again.";
+pub(crate) const BUSY: &str =
+    "Save busy. Close the other game, then press R to retry or Esc to go back.";
+const DENIED: &str =
+    "Access denied. Check folder permissions, then press R to retry or Esc to go back.";
+const FULL: &str = "Not enough space. Free some storage, then press R to retry or Esc to go back.";
+pub(crate) const CONFLICT: &str =
+    "Interrupted save. Recovery files are missing or conflict. Press R to retry or Esc to go back.";
+
+fn import_error<'a>(e: &io::Error, fallback: &'a str) -> &'a str {
+    #[cfg(windows)]
+    if matches!(e.raw_os_error(), Some(32 | 33)) {
+        return BUSY;
+    }
+    match e.kind() {
+        io::ErrorKind::WouldBlock | io::ErrorKind::ResourceBusy => BUSY,
+        io::ErrorKind::Interrupted => CHANGED,
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => FULL,
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => DENIED,
+        _ => fallback,
+    }
+}
+
 const FAILED: &str = "Could not create a private Unreal copy. Check free space and permissions.";
 const VERIFY: &str = "The new copy failed verification. No account was imported.";
 
@@ -82,6 +107,9 @@ pub(crate) struct Snapshot {
     directory: PathBuf,
     folder_id: Identity,
     single_file: bool,
+    marker: Option<Stamp>,
+    backup: Option<Box<transfer::Backup>>,
+    library: Option<(Identity, HashSet<OsString>)>,
     files: Vec<Save>,
     hero_ids: HashSet<String>,
     // Only a folder of this game has them, such as a backup.
@@ -145,8 +173,8 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
     }
     let origin =
         std::path::absolute(source).map_err(|_| "Cannot resolve the CLI save location.")?;
-    let meta =
-        fs::symlink_metadata(&origin).map_err(|_| "Cannot find CLI saves at this location.")?;
+    let meta = fs::symlink_metadata(&origin)
+        .map_err(|e| import_error(&e, "Cannot find CLI saves at this location."))?;
     let (directory, chosen) = if meta.is_dir() {
         (origin.as_path(), None)
     } else if meta.is_file() {
@@ -158,6 +186,44 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
         return Err("Choose a regular save file or folder without links.".into());
     };
     let folder = Folder::open(directory)?;
+    // Never expose a partial private stage through the file chooser.
+    if folder.path.iter().any(|part| {
+        let part = part.to_string_lossy().to_ascii_lowercase();
+        [".quest-save-", ".quest-copy-"].iter().any(|prefix| {
+            part.strip_prefix(prefix)
+                .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        })
+    }) {
+        return Err(CONFLICT.into());
+    }
+    folder.check_reader()?;
+    let recovery = recovery::verify(&folder, true).map_err(|reason| match reason.as_str() {
+        BUSY | DENIED | FULL | CHANGED => reason,
+        _ => CONFLICT.to_owned(),
+    })?;
+    if recovery.is_none() {
+        transfer::check_scratch(&folder)?;
+    }
+    // Resolve a pending rename by identity, including selection of the old
+    // file. The verifier already checked both names belong to one hero.
+    if let Some(name) = chosen.filter(|_| recovery.is_some()) {
+        // A differently cased path on APFS/NTFS must not bypass the staged
+        // replacement (or the removal of the previous name).
+        if !folder.names()?.iter().any(|stored| stored == name) || shared_name(name).is_some() {
+            return Err(CONFLICT.into());
+        }
+    }
+    let chosen = chosen.map(|name| match &recovery {
+        Some(batch)
+            if batch
+                .remove
+                .as_ref()
+                .is_some_and(|(old, _)| name == OsStr::new(old)) =>
+        {
+            OsStr::new(&batch.outputs[0].0)
+        }
+        _ => name,
+    });
     let mut files = Vec::new();
     let mut destinations = HashSet::new();
     let mut ids = HashSet::new();
@@ -165,7 +231,31 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
     let mut shared = Vec::new();
     let mut warnings = Vec::new();
     let mut remaining = FOLDER_LIMIT;
-    let names = candidates(&folder, chosen)?;
+    let visible = candidates(&folder, chosen)?;
+    let mut names = visible.clone();
+    if let Some(batch) = &recovery {
+        if let Some((old, _)) = &batch.remove {
+            names.retain(|name| name != OsStr::new(old));
+        }
+        for (name, ..) in &batch.outputs {
+            let path = OsString::from(name);
+            if (chosen.is_none() || shared_name(&path).is_some()) && !names.contains(&path) {
+                names.push(path);
+            }
+        }
+        names.sort();
+    }
+    let source_for = |name: &OsStr| {
+        if let Some(batch) = &recovery {
+            if batch.outputs[batch.moved..]
+                .iter()
+                .any(|t| OsStr::new(&t.0) == name)
+            {
+                return &batch.scratch;
+            }
+        }
+        &folder
+    };
     // The CLI can delete the last hero without deleting account progress.
     // Only an explicitly account-only folder qualifies. A rejected hero,
     // unrecognized JSON or empty folder must never be treated as a fresh roster.
@@ -179,18 +269,30 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
         });
     let mut pending = Vec::new();
     for name in names {
-        let (stamp, bytes) =
-            folder
-                .read(&name, FILE_LIMIT.min(remaining))
-                .map_err(|err| match err.kind() {
-                    io::ErrorKind::FileTooLarge => {
-                        "Save data is too large. Choose a single hero file.".to_owned()
-                    }
-                    _ => format!(
+        let (stamp, bytes) = source_for(&name)
+            .read(&name, FILE_LIMIT.min(remaining))
+            .map_err(|err| match err.kind() {
+                io::ErrorKind::FileTooLarge => {
+                    "Save data is too large. Choose a single hero file.".to_owned()
+                }
+                _ => import_error(
+                    &err,
+                    &format!(
                         "Cannot safely read {}. Close Quest and check for links.",
                         safe_label(&name)
                     ),
-                })?;
+                )
+                .to_owned(),
+            })?;
+        if let Some(batch) = &recovery {
+            if let Some((_, _, sealed, sum)) =
+                batch.outputs.iter().find(|t| name == OsStr::new(&t.0))
+            {
+                if !stamp.installed(*sealed) || recovery::checksum(&bytes) != *sum {
+                    return Err(CONFLICT.into());
+                }
+            }
+        }
         remaining -= stamp.len;
         let alias = legacy::Alias::identify(&name, &bytes);
         pending.push((name, stamp, bytes, alias));
@@ -283,12 +385,29 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
         .map(|(_, name)| *name)
         .filter(|name| !shared.contains(name))
         .collect();
-    if !folder.unchanged() || !files.iter().all(|f| folder.verify(&f.source, &f.stamp)) {
+    let figures = Figures::copy_for(&folder.path, &ids);
+    folder.check_reader()?;
+    if !folder.unchanged()
+        || candidates(&folder, chosen)? != visible
+        || !files
+            .iter()
+            .all(|f| source_for(&f.source).verify(&f.source, &f.stamp))
+        || match &recovery {
+            Some(batch) => {
+                !batch.scratch.unchanged()
+                    || !folder.verify(recovery::MARKER.as_ref(), &batch.marker)
+            }
+            None => recovery::pending(&folder),
+        }
+    {
         return Err(CHANGED.into());
     }
     Ok(Snapshot {
         single_file: chosen.is_some(),
-        figures: Figures::copy_for(&folder.path, &ids),
+        backup: None,
+        library: None,
+        marker: recovery.map(|batch| batch.marker),
+        figures,
         origin,
         directory: folder.path,
         folder_id: folder.id,
@@ -305,7 +424,25 @@ pub(crate) fn inspect_for(source: &Path, root: &Path) -> Result<Snapshot, String
     let destination = Folder::open(root)?;
     writable::protect_terminal(&destination.path)?;
     writable::check_selection(&destination.path, source)?;
-    inspect(source)
+    let mut snapshot = match inspect(source) {
+        Err(e) if e == CONFLICT => transfer::backup(source, &destination.path).ok_or(e),
+        result => result,
+    }?;
+    snapshot.library = Some(collections(&destination)?);
+    Ok(snapshot)
+}
+
+// A second window may have completed this import while we were waiting.
+// Require another review with updated duplicate information in that case.
+fn collections(root: &Folder) -> Result<(Identity, HashSet<OsString>), String> {
+    let mut ids = HashSet::new();
+    for item in fs::read_dir(&root.path).map_err(|e| import_error(&e, FAILED))? {
+        let name = item.map_err(|e| import_error(&e, FAILED))?.file_name();
+        if name.to_str().is_some_and(crate::accounts::valid_id) {
+            ids.insert(name);
+        }
+    }
+    Ok((root.id, ids))
 }
 
 impl Snapshot {
@@ -327,6 +464,35 @@ impl Snapshot {
         self.summary.clone()
     }
 
+    pub(crate) fn notice(&self) -> String {
+        if let Some(backup) = &self.backup {
+            format!("Interrupted save. Backup from {}. Later gains and purchases may be missing. Confirm to copy this backup.", backup.date)
+        } else if self.marker.is_some() && self.warning_count() == 0 {
+            "Recovered the interrupted save for this preview. The original stays unchanged.".into()
+        } else {
+            String::new()
+        }
+    }
+
+    fn recheck(&self) -> Result<(), String> {
+        if self.backup.as_ref().is_some_and(|b| !b.unchanged()) {
+            return Err(CHANGED.into());
+        }
+        match inspect(&self.origin) {
+            Ok(current)
+                if current.files == self.files
+                    && current.folder_id == self.folder_id
+                    && current.marker == self.marker
+                    && current.figures == self.figures
+                    && current.summary == self.summary =>
+            {
+                Ok(())
+            }
+            Err(e) if matches!(e.as_str(), BUSY | DENIED | FULL | CONFLICT) => Err(e),
+            _ => Err(CHANGED.into()),
+        }
+    }
+
     pub(crate) fn publish(&self, root: &Path) -> Result<String, String> {
         let source = Folder::open(&self.directory)?;
         let root = Folder::open(root)?;
@@ -341,19 +507,17 @@ impl Snapshot {
         }
         // Confirm the same files, raw bytes and identities that were shown.
         // This also catches shared files created or removed since preview.
-        if inspect(&self.origin).as_ref() != Ok(self) {
-            return Err(CHANGED.into());
-        }
-        let mut stage = Staging::new(&root).map_err(|_| FAILED)?;
+        self.recheck()?;
+        let mut stage = Staging::new(&root).map_err(|e| import_error(&e, FAILED))?;
         for file in &self.files {
             stage
                 .write(&file.destination, file.payload())
-                .map_err(|_| FAILED)?;
+                .map_err(|e| import_error(&e, FAILED))?;
         }
         if let Some(text) = &self.figures {
             stage
                 .write(figures::FILE, text.as_bytes())
-                .map_err(|_| FAILED)?;
+                .map_err(|e| import_error(&e, FAILED))?;
         }
         let copied = Folder::open(&stage.path).map_err(|_| VERIFY)?;
         let manager = CharacterManager::with_dir(stage.path.clone()).map_err(|_| VERIFY)?;
@@ -372,21 +536,23 @@ impl Snapshot {
                     .map_err(|_| VERIFY)?;
             }
         }
-        if !source.unchanged()
-            || !self
-                .files
-                .iter()
-                .all(|f| source.verify(&f.source, &f.stamp))
-        {
-            return Err(CHANGED.into());
-        }
+        self.recheck()?;
         let ticks = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| FAILED)?
             .as_nanos();
         let name = format!("import-{ticks}");
         writable::protect_terminal(&root.path)?;
-        stage.finish(&name).map_err(|_| FAILED)?;
+        let _writer = if let Some(expected) = &self.library {
+            let writer = root.try_writer()?;
+            if collections(&writer)? != *expected {
+                return Err("Accounts changed. Press R to refresh before copying.".into());
+            }
+            Some(writer)
+        } else {
+            None
+        };
+        stage.finish(&name).map_err(|e| import_error(&e, FAILED))?;
         wrote();
         Ok(name)
     }
