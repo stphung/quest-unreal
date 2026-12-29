@@ -230,7 +230,11 @@ static void SampleImpact(UNiagaraComponent *FX, float Age, float Angle, int Pain
     FX->SetVariableFloat(TEXT("User.ImpactAngle"), Angle);
     FX->SetVariableInt(TEXT("User.ImpactPaint"), Paint);
     FX->SetVariableInt(TEXT("User.ImpactSeed"), Seed);
-    if (!FX->IsActive() || Age < Previous)
+    // Reactivating a live emitter on rewind can append a second burst.
+    // Clear its slots first, just as when leaving the contact window.
+    if (Age < Previous)
+        FX->DeactivateImmediate();
+    if (!FX->IsActive())
     {
         FX->Activate(true);
         FX->SetComponentTickEnabled(false);
@@ -263,7 +267,11 @@ static bool CheckImpacts(UNiagaraComponent *Hero, UNiagaraComponent *Foe)
         Cache->ReadVectorAttribute(Scale, TEXT("Scale"), Emitter);
         Cache->ReadIntAttribute(Dye, TEXT("MeshIndex"), Emitter);
         if (Scale.Num() != 22 || Dye.Num() != 22 || Positions.Num() != 22)
+        {
+            UE_LOG(LogTemp, Error, TEXT("Impact paint %d at %.3f s expected 22 slots, got %d scales, %d dyes, %d positions"),
+                   Paint, Age, Scale.Num(), Dye.Num(), Positions.Num());
             return false;
+        }
         for (int I = 0; I < Scale.Num(); ++I)
         {
             if (Scale[I].ContainsNaN() || Positions[I].ContainsNaN() || (Scale[I].X > 0) != (I < Count))
