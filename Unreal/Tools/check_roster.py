@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Compare the rendered roster and destination with the live session across hero switches."""
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import host
-from playtest import Game, ROOT, written
+from playtest import ROOT, disposable, written
 
 
 def check(game):
@@ -101,13 +99,7 @@ def check(game):
     assert not errors, "\n".join(errors)
 
 
-deck = ROOT / "Saved/Playtests"
-deck.mkdir(parents=True, exist_ok=True)
-with TemporaryDirectory(prefix="Roster-", dir=deck) as account:
-    game = Game(Path(account).name)
-    try:
-        game.start(False, [])
-        check(game)
-    finally:
-        game.stop()
+with disposable("Roster-") as game:
+    game.start(False, [])
+    check(game)
 print("Roster, overlays and both dungeon titles passed")

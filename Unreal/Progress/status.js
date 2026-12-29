@@ -1096,6 +1096,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-28T22:18:06-08:00",
+      "Windows playtests wait for their logs (#247)",
+      "On Windows with Unreal 5.9 and Python 3.13, Roster and Quit finished their assertions while the crash reporter still held the last game log. Both checks now wait for their launcher and retry only a sharing violation on that log for up to ten seconds. Two traced runs of each check and the full engine suite passed with no new account directories left behind. A persistent lock still reports the file, and a failed assertion stays visible. All 20 project checks and 15 engine checks passed on Windows.",
+      "roster",
+      null
+    ],
+    [
       "2026-12-28T20:37:48-08:00",
       "Keep unchanged Meadow and Warband mesh pairs",
       "With the Windows driver on d29b0da, a private Rowan dye edit regenerated 84 figures and imported Rowan alone. Changing shared folds imported both heroes and 80 mercenaries. Changing the normals importer imported all 84 studied figures without running Blender. Each result matched full imports for vertex counts, material sections, triangles, bone counts and hierarchy depths. All retained packages matched their clean checksums. The full build verified 823 meshes and all 365 rigs matched Blender. Roster and quit checks failed during Windows log cleanup. Comparative timing, Mac and Linux remain unverified.",
@@ -2174,7 +2181,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T20:37:48-08:00",
+  "updated": "2026-12-28T22:18:06-08:00",
   "videos": [
     [
       "Quest-Departure-07",

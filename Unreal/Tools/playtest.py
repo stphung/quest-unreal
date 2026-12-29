@@ -40,12 +40,15 @@ The heroes live in Unreal/Saved/Playtests/<account>, never among personal ones.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 import host
@@ -203,6 +206,44 @@ class Game:
             host.end(seen["pid"], now=False)
         self.note.unlink()
         print("Stopped")
+
+
+@contextmanager
+def disposable(prefix):
+    """Stop the game before removing just the account this check created."""
+    deck = ROOT / "Saved/Playtests"
+    deck.mkdir(parents=True, exist_ok=True)
+    account = Path(tempfile.mkdtemp(prefix=prefix, dir=deck))
+    game = Game(account.name)
+
+    def cleanup():
+        if game.running():
+            game.stop()
+        if game.process:
+            game.process.wait(timeout=30)
+
+        # CrashReportClientEditor can inherit stdout and outlive the editor.
+        end = time.monotonic() + 10
+        while True:
+            try:
+                shutil.rmtree(account)
+                return
+            except PermissionError as error:
+                if (not host.sharing_violation(error) or not error.filename
+                        or Path(error.filename).name != "game.log" or time.monotonic() >= end):
+                    raise
+                time.sleep(.05)
+
+    try:
+        yield game
+    except BaseException:
+        try:
+            cleanup()
+        except Exception as error:
+            print(f"Also failed to clean up {account}: {error}", file=sys.stderr)
+        raise
+    else:
+        cleanup()
 
 
 def main():
