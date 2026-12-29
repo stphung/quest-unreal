@@ -11,7 +11,7 @@ FString Percent(double Number)
 }
 FString Ranks(double Number)
 {
-    return FString::Printf(TEXT("%.0f PR"), Number);
+    return Grouped(Number) + TEXT(" PR");
 }
 FString Level(int Number)
 {
@@ -238,7 +238,7 @@ void Board::Forge()
         Mark(X, 496, W, TEXT("Power"), TEXT("+") + Percent(PaidOut->GetNumberField(TEXT("bonus"))), Ivory);
         Mark(X, 542, W, TEXT("Spent"), Ranks(Cost), Sun);
         Rule(X, 589, W);
-        Mark(X, 634, W, TEXT("Attempts"), FString::FromInt(N(TEXT("attempts"))));
+        Mark(X, 634, W, TEXT("Attempts"), Grouped(N(TEXT("attempts"))));
         Text(FString::Printf(TEXT("%.0f successful    /    %.0f failed"), N(TEXT("successes")),
                              N(TEXT("failures"))),
              X, 687, 19, Mute, false, false, W);

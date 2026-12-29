@@ -201,7 +201,7 @@ void Board::Decision()
     Light({X + 108, Y + 67}, 107, 66, A(Accent, .12));
     Frame(X, Y, W, H, Mix(Brass, Accent, .43));
     Seal(*this, Mode, {X + 91, Y + 83}, 52, Accent);
-    Text(S(TEXT("sub")).ToUpper(), X + 177, Y + 49, 17, Accent, false, true, W - 420, 119);
+    Text(FText::FromString(S(TEXT("sub"))).ToUpper().ToString(), X + 177, Y + 49, 17, Accent, false, true, W - 420, 119);
     Text(Badge, End - 108, Y + 49, 21, Accent, true, true, 219);
     Text(S(TEXT("title")), X + 176, Y + 99, Hunt ? 39 : 41, Ivory, false, true, W - 210, 10);
     Rule(Start, Y + 161, Span);

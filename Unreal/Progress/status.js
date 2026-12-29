@@ -1021,7 +1021,7 @@ receiveQuestStatus({
       "name": "Controller and mouse gameplay",
       "summary": "Play with keys, a controller or a mouse. The sword pointer marks clickable targets.",
       "evidence": "Live tests created and played a hero with clicks, played on four boards bought in the Stormglass, and paused, resumed and skipped a stand-in film. 2,616 targets across 243 recorded screens are large enough, on screen and uncovered. A physical mouse has not been used yet.",
-      "issue": 182
+      "issue": 129
     },
     {
       "id": "settings",
@@ -1096,6 +1096,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-29T11:32:47-08:00",
+      "Keep Act I controls aligned with the picture",
+      "In Unreal 5.9 on Mac at 1e034b1, simulated mouse presses reached both ends of the settings track and steered to either side behind the serpent at three window sizes. The live game kept its settings after restart and accepted clicks on Minesweeper, Gomoku, Sudoku and Go. Viewport events entered Åné, erased through an empty field and cancelled a rename. Windows AltGr and physical mouse feel remain unverified.",
+      "input",
+      null
+    ],
     [
       "2026-12-28T22:15:47-08:00",
       "Shared fabrics for the road, armor and Haven",
@@ -2188,7 +2195,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T22:15:47-08:00",
+  "updated": "2026-12-29T11:32:47-08:00",
   "videos": [
     [
       "Quest-Departure-07",

@@ -240,6 +240,7 @@ P Location(const View &V)
 struct Strand
 {
     TArray<P> Points;
+    TOptional<P> Detour;
     double Size = 0;
     P Slide(double T) const
     {
@@ -254,13 +255,46 @@ struct Strand
         return Points.Last();
     }
 };
+
+constexpr double ThreadHeight(double DX, double Y, double NodeY)
+{
+    // Quest interpolates long edges through intervening columns. A waypoint
+    // can land on a shuttle. Clear its 28-unit disc and the thread's glow.
+    constexpr double Clearance = 36;
+    const double DY = Y - NodeY;
+    if (DX * DX + DY * DY >= Clearance * Clearance)
+        return Y;
+    // Prefer the side without a caption unless the top rail is in the way.
+    return NodeY - 64 >= 180 ? NodeY - 64 : NodeY + 84;
+}
+
+// The Void Condenser (12) and Ember Spindle (27) both bypass Echo Glass.
+// Leave room for the moving thread and its selected rate label above the rim.
+static_assert(ThreadHeight(0, 426.2, 451) <= 451 - 44, "Void Distillation clips Echo Glass");
+static_assert(ThreadHeight(0, 451, 451) <= 451 - 44, "Everything Flows crosses Echo Glass");
+static_assert(ThreadHeight(0, 203, 203) >= 203 + 80, "Pass below the top node and its caption");
+static_assert(ThreadHeight(0, 413.8, 451) == 413.8 && ThreadHeight(206.5, 451, 451) == 451,
+              "Leave clear waypoints alone");
+
 Strand ThreadPath(const View &E, const TMap<int, P> &At)
 {
+    Strand Path;
     TArray<P> Stops{At.FindRef(E->GetIntegerField(TEXT("from")))};
     for (auto &K : E->GetArrayField(TEXT("via")))
-        Stops.Add(Anchor(K->AsArray()[0]->AsNumber(), K->AsArray()[1]->AsNumber()));
+    {
+        const P Via = Anchor(K->AsArray()[0]->AsNumber(), K->AsArray()[1]->AsNumber());
+        P &Stop = Stops.Add_GetRef(Via);
+        for (const auto &Node : At)
+        {
+            Stop.Y = ThreadHeight(Via.X - Node.Value.X, Via.Y, Node.Value.Y);
+            if (Stop.Y != Via.Y)
+            {
+                Path.Detour = Stop;
+                break;
+            }
+        }
+    }
     Stops.Add(At.FindRef(E->GetIntegerField(TEXT("to"))));
-    Strand Path;
     Path.Points.Add(Stops[0]);
     for (int I = 1; I < Stops.Num(); ++I)
     {
@@ -331,7 +365,8 @@ void Threads(Board &B)
             FString Caption;
             if (!E->TryGetStringField(TEXT("rateLabel"), Caption))
                 Caption = FString::Printf(TEXT("%.1f/hr"), Rate);
-            Lay(Curve.Slide(.51), Caption);
+            // The midpoint after a bend can sit on another thread (Everything Flows).
+            Lay(Curve.Detour.IsSet() ? *Curve.Detour : Curve.Slide(.51), Caption);
         }
     }
     for (auto &Pair : Labels)
@@ -440,8 +475,11 @@ void Node(Board &B, const View &V, bool Sparse)
             if (!Row->TryGetStringField(TEXT("reading"), Reading))
                 Reading = FString::Printf(TEXT("%.1f / %.1f"), Row->GetNumberField(TEXT("rate")),
                                           Row->GetNumberField(TEXT("required")));
-            B.Text(Reading, Q.X + 8, Y, 16, On ? Green : Ruby, true, true, 97);
-            B.Gem({Q.X + 62, Y}, 5, 7, On ? Green : Ruby);
+            constexpr double ReadingX = 5, ReadingWidth = 97, GemX = 67, GemRadius = 5;
+            static_assert(GemX - GemRadius - (ReadingX + ReadingWidth * .5) >= 8,
+                          "Grand Harmony needs a gap after a full-width reading");
+            B.Text(Reading, Q.X + ReadingX, Y, 16, On ? Green : Ruby, true, true, ReadingWidth);
+            B.Gem({Q.X + GemX, Y}, GemRadius, 7, On ? Green : Ruby);
             B.Gauge(Q.X - 46, Y + 13, 102, 2.7, Row->GetNumberField(TEXT("fill")), Color);
             Y += 34;
         }

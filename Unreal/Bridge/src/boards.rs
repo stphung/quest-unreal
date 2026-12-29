@@ -263,6 +263,29 @@ fn go_scores_include_the_advertised_head_start_once() {
     assert_eq!(board["final"][1], board["whiteHeadStart"]);
 }
 
+fn ordered_line(mut line: Option<Vec<(usize, usize)>>) -> Option<Vec<(usize, usize)>> {
+    if let Some(points) = &mut line {
+        points.sort_unstable();
+    }
+    line
+}
+
+#[test]
+fn gomoku_stroke_spans_both_sides_of_the_last_stone() {
+    for (r, c) in [(0, 1), (1, 0), (1, 1), (1, -1)] {
+        let point = |i: i32| ((7 + r * i) as usize, (7 + c * i) as usize);
+        use c::gomoku::{logic::get_winning_line, Player, BOARD_SIZE};
+        let mut board = [[None; BOARD_SIZE]; BOARD_SIZE];
+        for i in -2..=2 {
+            let (row, col) = point(i);
+            board[row][col] = Some(Player::Human);
+        }
+        let line = ordered_line(get_winning_line(&board, 7, 7, Player::Human)).unwrap();
+        assert_eq!(line[0], point(-2));
+        assert_eq!(line[4], point(2));
+    }
+}
+
 // A discovery or achievement can cover the board while the next tick
 // still needs to advance the opponent's turn.
 pub fn thinking(state: &GameState) -> bool {
@@ -530,7 +553,7 @@ pub fn view(state: &GameState, fishing_cap: u32) -> Option<Value> {
                 g,
                 Gomoku,
                 json!({"pieces":field,"w":g.board.len(),"cursor":g.cursor,"last":g.last_move,
-                "count":g.move_history.len(),"line":g.winning_line,"ai":g.ai_thinking})
+                "count":g.move_history.len(),"line":ordered_line(g.winning_line.clone()),"ai":g.ai_thinking})
             )
         }
         Game::Go(g) => {

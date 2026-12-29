@@ -285,7 +285,7 @@ void Services(Board &B, bool Slots, bool Time)
         int Seconds = B.N(TEXT("rotation"));
         B.Text(FString::Printf(TEXT("Changes in %dh %02dm %02ds"), Seconds / 3600, (Seconds / 60) % 60,
                                Seconds % 60),
-               342, 552, 15, Mute, true, true, 224);
+               342, 611, 16, Mute, true, true, 360);
     }
     else
     {
@@ -456,9 +456,6 @@ void CardKeys(Board &B)
     TArray<TPair<FString, FString>> Choices;
     TArray<FString> Dim;
     B.Scrolling();
-    for (int I = 0; I < Cards.Num(); ++I)
-        B.Pick(B.S(TEXT("phase")) == TEXT("SigilPick") ? TEXT("draws") : TEXT("trials"), I, 0,
-               CardCenter(I, Cards.Num()) - 195.5, 247, 391, 420);
     auto Direction = [&](int Step, const TCHAR *Key, const TCHAR *Caption) {
         Choices.Add({Key, Caption});
         if (Cursor == INDEX_NONE || !Cards.IsValidIndex(Cursor + Step))
@@ -528,6 +525,8 @@ void Fracture(Board &B, const FString &Phase)
         const double Top = 247 + (On ? -26 : 0) + (1 - Smooth(Reveal)) * 36, W = 391, H = 420;
         const P Mid(Center, Top + 151);
         const double X = Center - W * .5;
+        if (Phase == TEXT("SigilPick") || Phase == TEXT("InvokeTrial"))
+            B.Pick(Sigil ? TEXT("draws") : TEXT("trials"), I, 0, X, Top, W, H);
         B.Light(Mid, W * .92, H * .89, A(Ink, On ? .28 : .073));
         B.Fade(X, Top, W, H, On ? Dye(0x274560) : Dye(0x19283f), Dye(0x070c1d));
         B.Frame(X, Top, W, H, On ? Sun : Brass);

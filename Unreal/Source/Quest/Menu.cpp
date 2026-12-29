@@ -303,8 +303,11 @@ void FQuestMenu::DrawGame(Board &B)
         if (B.Touch(Zone(Left, Y, Width, 70, FString::Printf(TEXT("Menu:Row:%d"), I))).Over && Screen->Pointing())
             Item = I;
     }
-    B.Disc({904, 772}, 4, Green);
-    B.Text(TEXT("Your hero keeps going while this menu is open."), 920, 772, 18, Green, false, false, 600);
+    if (Place == EPlace::Field)
+    {
+        B.Disc({904, 772}, 4, Green);
+        B.Text(TEXT("Your hero keeps going while this menu is open."), 920, 772, 18, Green, false, false, 600);
+    }
     QuestEnamel::Prompts(B, TEXT("[↑ ↓]  Select      [Enter]  Choose      [Esc]  Back"), Left, 842, 20, Ivory, false, Width);
 }
 
@@ -367,7 +370,13 @@ void FQuestMenu::DrawSettings(Board &B)
             B.Gem(Knob, 11, 14, Coal);
             B.Gem(Knob, 9, 12, Here ? Sun : QuestEnamel::Edge);
             if (Screen)
-                Screen->Add(Zone(Start - 12, Y + 2, Track + 24, Height - 4, TEXT("Menu:Set:") + Name + TEXT(":%"), FTarget::EKind::Slide));
+            {
+                constexpr double Pad = 12.;
+                auto Target = Zone(Start - Pad, Y + 2, Track + 2 * Pad, Height - 4,
+                                   TEXT("Menu:Set:") + Name + TEXT(":%"), FTarget::EKind::Slide);
+                Target.SlidePadding = Pad;
+                Screen->Add(Target);
+            }
             B.Text(Shown(O), 1486, Mid, 20, Ink, true, true, 74);
             continue;
         }
@@ -406,7 +415,7 @@ void FQuestMenu::DrawKeyboard(Board &B)
         const double W = FMath::Clamp(B.TextWidth(Name, 17, true) + 20., 34., 116.);
         QuestEnamel::Keycap(B, X + 294 - W, Y + 24, W, Here, false, .82);
         B.Text(Name, X + 294 - W * .5, Y + 24, 17, Here ? Sun : Bound == List[I].Key ? Ivory : Sea, true, true, W - 8);
-        if (B.Touch(Zone(X, Y, 310, 47, FString::Printf(TEXT("Menu:Row:%d"), I))).Over && Screen->Pointing() && !Listening)
+        if (!Listening && B.Touch(Zone(X, Y, 310, 47, FString::Printf(TEXT("Menu:Row:%d"), I))).Over && Screen->Pointing())
             Key = I;
     }
     const FString Note = !Refused.IsEmpty() ? Refused

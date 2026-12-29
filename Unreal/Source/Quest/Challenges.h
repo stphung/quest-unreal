@@ -12,6 +12,27 @@ using P = FVector2D;
 using List = TArray<TSharedPtr<FJsonValue>>;
 using View = TSharedPtr<FJsonObject>;
 
+inline FString Grouped(double Value)
+{
+    FString S = FString::Printf(TEXT("%.0f"), Value);
+    for (int I = S.Len() - 3; I > 0; I -= 3)
+        S.InsertAt(I, TEXT(","));
+    return S;
+}
+
+inline FString CompactCount(double N)
+{
+    if (N < 100000)
+        return Trials::Grouped(N);
+    for (const TCHAR *Unit : {TEXT("k"), TEXT("M"), TEXT("B"), TEXT("T"), TEXT("Qa"), TEXT("Qi")})
+    {
+        N /= 1000;
+        if (N < 999.95)
+            return FString::Printf(TEXT("%.1f%s"), N, Unit);
+    }
+    return FString::Printf(TEXT("%.1e"), N * 1e18);
+}
+
 inline C Dye(uint32 Hex, double Opacity = 1.)
 {
     C Tint = C::FromSRGBColor(FColor(Hex >> 16, Hex >> 8, Hex, 255));
@@ -42,6 +63,19 @@ inline const C Ivory = Dye(0xfff2cf), Mute = Dye(0xb9cbd2), Night = Dye(0x081120
 
 struct Memory
 {
+    // Scroll only when selection leaves the visible rows. A second click
+    // on a selected invitation must still hit that same invitation.
+    struct Window
+    {
+        int First = 0;
+        int Follow(int Cursor, int Count, int Total)
+        {
+            First = FMath::Clamp(First, Cursor - Count + 1, Cursor);
+            First = FMath::Clamp(First, 0, FMath::Max(0, Total - Count));
+            return First;
+        }
+    };
+    Window Offers, Titles, Entries;
     View Last;
     double Start = 0, Pulse = 0, End = 0, Change = 0, Lost = -10;
     int Points = 0, Stock = 0, Gain = 0;

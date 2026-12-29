@@ -108,15 +108,7 @@ void DrawActions(Trials::Board &B, const QuestControls::FScreen &Screen)
 
 FString Count(double N)
 {
-    if (N < 100000)
-        return FString::Printf(TEXT("%.0f"), N);
-    for (const TCHAR *Unit : {TEXT("k"), TEXT("M"), TEXT("B"), TEXT("T"), TEXT("Qa"), TEXT("Qi")})
-    {
-        N /= 1000;
-        if (N < 1000)
-            return FString::Printf(TEXT("%.1f%s"), N, Unit);
-    }
-    return FString::Printf(TEXT("%.1e"), N * 1e18);
+    return Trials::CompactCount(N);
 }
 FString Ratio(double N, double Total)
 {
@@ -614,19 +606,6 @@ void AMeadowHUD::DrawInterface()
         Atlas.Flush();
     };
 
-    // A completed transaction is the only source of this indicator.
-    FString SavedAt;
-    if (Run.Frame->TryGetStringField(TEXT("lastSaved"), SavedAt) && !SavedAt.IsEmpty())
-    {
-        const bool Fresh = Run.Flag(TEXT("justSaved"));
-        const Tint Color = Fresh ? Jade : Tint(.59, .69, .73, .90);
-        const double X = Dungeon ? 892 : 963;
-        Line(X, 49, X + 4, 53, Color, 2);
-        Line(X + 4, 53, X + 12, 43, Color, 2);
-        const FString LabelText = TEXT("Saved  ") + SavedAt;
-        Label(LabelText, X + 21, 48, Fit(LabelText, 16, 145), Color, false, false);
-    }
-
     // Sunrise crest and location.
     const float Visibility = WalkPath.Room ? 1.f : FMath::Square(1.f - WorldFade);
     Layer = Visibility;
@@ -689,6 +668,20 @@ void AMeadowHUD::DrawInterface()
             if (!Lost)
                 QuestEnamel::Progress(Atlas, Goal, Defeated, Encounter);
         }
+    }
+
+    // Draw the last completed save above the card that is still fading out.
+    FString SavedAt;
+    if (Run.Frame->TryGetStringField(TEXT("lastSaved"), SavedAt) && !SavedAt.IsEmpty())
+    {
+        const bool Fresh = Run.Flag(TEXT("justSaved"));
+        const Tint Color = Fresh ? Jade : Tint(.59, .69, .73, .90);
+        const bool MapVisible = PlaceCard && CardAlpha > .002f && PlaceCard->HasTypedField<EJson::Object>(TEXT("dungeon"));
+        const double X = MapVisible ? 892 : 963;
+        Line(X, 49, X + 4, 53, Color, 2);
+        Line(X + 4, 53, X + 12, 43, Color, 2);
+        const FString LabelText = TEXT("Saved  ") + SavedAt;
+        Label(LabelText, X + 21, 48, Fit(LabelText, 16, 145), Color, false, false);
     }
 
     // The objective belongs to the live hero, including at the pond and
@@ -900,7 +893,7 @@ void AMeadowHUD::DrawInterface()
         {
             const double Age = PresentTime - Mark.At;
             const bool Win = Mark.Kind == EKind::Award;
-            const double Life = Win ? 1.1 : .69;
+            const double Life = Mark.Lifetime();
             if (Age < 0 || Age >= Life)
                 continue;
             const bool Taken = Mark.Kind == EKind::Hurt;
@@ -918,13 +911,13 @@ void AMeadowHUD::DrawInterface()
             Tint Dye = Win || Big ? Gold : Guard || Deflect ? Blue : Heal ? Jade : Taken ? Tint(1,.35,.19) : Paper;
             Dye.A = (1 - FMath::SmoothStep(.63,1.,P)) * (1 - WorldFade);
             const double Traveller = Left ? 1.46 * WalkPath.Offset(Travel).Y : 0.;
-            const double X = Win ? 944 - 54 * P : (Left ? 517 + Traveller : 1010) + (Left ? -1 : 1) * (P * 92 + 117 * Mark.Stack);
-            double Y = Win ? 233 - 58 * P : (Heal ? 312 : Taken ? 249 : 308) - 95 * P - Mark.Stack * 36;
+            auto Point = Mark.Position(P, Traveller);
             // Keep the floating numbers below the objective, even on stacked hits.
-            if (RibbonRight && X - (Win ? 145 : 84) < RibbonRight)
-                Y = FMath::Max(Y, 226.);
+            if (RibbonRight && Point.X - (Win ? 145 : 84) < RibbonRight)
+                Point.Y = FMath::Max(Point.Y, 226.);
             const double Size = Win || Guard || Deflect ? 26 : Big ? 43 : 34;
-            Label(Caption, X, Y, Fit(Caption, Size * (1 + .157 * Jump),Win ? 290 : 168),Dye,true,true,0,true);
+            Label(Caption, Point.X, Point.Y, Fit(Caption, Size * (1 + .157 * Jump), Win ? 290 : 168),
+                  Dye, true, true, 0, true);
         }
     }
     if (ShowCatch)

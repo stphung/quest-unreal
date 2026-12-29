@@ -120,26 +120,28 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
         Reels.Add({LastGameFrame, Now, When, Rate});
         PoleReady = When + Meadow::Angling::FinishTime / Rate;
     }
-    auto Mark = [&](EKind Kind, double Amount, int Stack = 0) {
-        if (Active)
-            Numbers.Add({When, Kind, Amount, Stack});
+    auto Mark = [&](EKind Kind, double Amount) {
+        if (!Active)
+            return;
+        Number Caption{When, Kind, Amount};
+        Caption.Place(Numbers);
+        Numbers.Add(Caption);
     };
-    int Stack = 0;
     if (Multiple)
     {
         for (const auto &Hit : *Hits)
         {
             const auto &Part = Hit->AsObject();
-            Mark(Flag(Part, TEXT("critical")) ? EKind::Critical : EKind::Strike, Value(Part, TEXT("damage")),
-                 Stack++);
+            Mark(Flag(Part, TEXT("critical")) ? EKind::Critical : EKind::Strike,
+                 Value(Part, TEXT("damage")));
         }
     }
     else if (Damage > 0)
-        Mark(Run.Flag(TEXT("critical")) ? EKind::Critical : EKind::Strike, Damage, Stack++);
+        Mark(Run.Flag(TEXT("critical")) ? EKind::Critical : EKind::Strike, Damage);
     if (Block)
-        Mark(EKind::Blocked, 0, Stack++);
+        Mark(EKind::Blocked, 0);
     if (Reflected)
-        Mark(EKind::Return, Reflected, Stack++);
+        Mark(EKind::Return, Reflected);
     if (Answering)
         Mark(EKind::Hurt, Taken);
     if (Active && Healed)

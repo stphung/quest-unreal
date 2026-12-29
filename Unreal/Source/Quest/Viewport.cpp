@@ -56,6 +56,25 @@ bool IsModifier(FKey K)
             return true;
     return false;
 }
+bool AllowsText(const TArray<FKey> &Modifiers, QuestControls::FScreen &Screen)
+{
+    if (Modifiers.IsEmpty())
+        return true;
+#if PLATFORM_MAC
+    // Option can produce a letter. Wait for the Mac's character, since a
+    // dead key has none. Command and Control still belong to shortcuts.
+    for (const FKey &K : Modifiers)
+        if (K != EKeys::LeftAlt && K != EKeys::RightAlt)
+            return false;
+    return Screen.IsTyping() && !Screen.Keyboard();
+#elif PLATFORM_WINDOWS
+    // Windows reports AltGr as right Alt, often with synthetic left Ctrl.
+    return Screen.IsTyping() && !Screen.Keyboard() && Modifiers.Contains(EKeys::RightAlt) &&
+           !Modifiers.ContainsByPredicate([](FKey K) { return K != EKeys::RightAlt && K != EKeys::LeftControl; });
+#else
+    return false;
+#endif
+}
 } // namespace
 
 #if !UE_BUILD_SHIPPING
@@ -133,6 +152,8 @@ void UQuestViewport::Poll(double Now)
     if (!Rehearsed && !FApp::IsUnattended())
         Screen.Expect(FSlateApplication::Get().IsGamepadAttached());
     Screen.Tick(Now, Commands);
+    if (!Screen.IsTyping() || Screen.Controller())
+        Erasing = false;
     Settle(Before);
 }
 
@@ -166,6 +187,8 @@ bool UQuestViewport::InputKey(const FInputKeyEventArgs &Args)
 bool UQuestViewport::KeyboardKey(const FInputKeyEventArgs &Args)
 {
     const bool Released = Args.Event == IE_Released;
+    if (Args.Event == IE_Pressed || (Released && Args.Key == EKeys::BackSpace))
+        Erasing = false;
     if (Args.Key == EKeys::LeftShift || Args.Key == EKeys::RightShift)
         Shift = !Released;
     if (IsModifier(Args.Key))
@@ -177,9 +200,13 @@ bool UQuestViewport::KeyboardKey(const FInputKeyEventArgs &Args)
         SuppressCharacter = false;
         return Super::InputKey(Args);
     }
-    // Shortcuts with a modifier belong to the system and the engine.
+    // Never guess the printed character from a modified key.
     if (!Modifiers.IsEmpty())
+    {
+        Printable = false;
+        SuppressCharacter = Args.Event == IE_Repeat;
         return Super::InputKey(Args);
+    }
     if (Listening)
     {
         if (Args.Event == IE_Pressed && Args.Key != EKeys::LeftShift && Args.Key != EKeys::RightShift)
@@ -206,10 +233,12 @@ bool UQuestViewport::KeyboardKey(const FInputKeyEventArgs &Args)
     {
         Printable = false;
         SuppressCharacter = true;
-        // Holding a direction walks along a list. One step per picture, so
-        // that a slow moment never turns into a pile of them.
-        if (Args.Key != WakeKey && !Screen.Controller() && Arrow && Commands.IsEmpty() && Screen.Holds(Name) &&
-            !Screen.Travel(Name, Commands))
+        // As with a direction, erase at most once per picture. Only a
+        // Backspace press accepted in the text field can start a hold.
+        if (Args.Key == WakeKey || Screen.Controller() || !Commands.IsEmpty())
+            return true;
+        if ((Erasing && Screen.IsTyping() && Args.Key == EKeys::BackSpace) ||
+            (Arrow && Screen.Holds(Name) && !Screen.Travel(Name, Commands)))
             Commands.Add(Name);
         return true;
     }
@@ -221,6 +250,7 @@ bool UQuestViewport::KeyboardKey(const FInputKeyEventArgs &Args)
         SuppressCharacter = true;
         return true;
     }
+    Erasing = Screen.IsTyping() && K == EKeys::BackSpace;
     if (Arrow || K == EKeys::Enter)
     {
         if (!Screen.Travel(Name, Commands))
@@ -267,7 +297,7 @@ bool UQuestViewport::InputChar(FViewport *Source, int32 Id, TCHAR Ch)
         return Super::InputChar(Source, Id, Ch);
     if (Ch >= 32 && Ch != 127 && !(Ch >= 0xf700 && Ch <= 0xf8ff))
     {
-        if (SuppressCharacter || Listening || !Modifiers.IsEmpty())
+        if (SuppressCharacter || Listening || !AllowsText(Modifiers, Screen))
         {
             SuppressCharacter = false;
             return true;
@@ -335,7 +365,7 @@ void UQuestViewport::LostFocus(FViewport *Target)
     // The releases of these keys go to another window.
     Modifiers.Reset();
     WakeKey = EKeys::Invalid;
-    Shift = Printable = false;
+    Shift = Printable = Erasing = false;
     Screen.Release();
     if (!FApp::IsUnattended())
         Commands.Add(TEXT("Menu:Away"));

@@ -94,7 +94,9 @@ pub(super) fn prestige_warning(state: &quest::GameState) -> Option<String> {
         let next = get_next_prestige_tier(state.prestige_rank);
         format!(
             "You are now P{}. Reach level {} to prestige to P{}.",
-            state.prestige_rank, next.required_level, next.rank
+            format_number(state.prestige_rank),
+            format_number(next.required_level),
+            format_number(next.rank)
         )
     })
 }
@@ -113,7 +115,11 @@ fn prestige(s: &Session) -> Value {
         GOLD,
     );
     d["id"] = json!(next.rank.to_string());
-    d["badge"] = json!(format!("P{} → P{}", current.rank, next.rank));
+    d["badge"] = json!(format!(
+        "P{} → P{}",
+        format_number(current.rank),
+        format_number(next.rank)
+    ));
     d["available"] = json!(eligible);
     d["stats"] = json!([
         line(
@@ -128,7 +134,11 @@ fn prestige(s: &Session) -> Value {
         ),
         line(
             "Attribute cap",
-            format!("{} → {}", cap, cap + ATTRIBUTE_CAP_PER_PRESTIGE),
+            format!(
+                "{} → {}",
+                format_number(cap),
+                format_number(cap.saturating_add(ATTRIBUTE_CAP_PER_PRESTIGE))
+            ),
             TEAL
         )
     ]);
@@ -148,7 +158,7 @@ fn prestige(s: &Session) -> Value {
     };
     if let Some(warning) = warning {
         d["title"] = json!("Prestige rank increased");
-        d["badge"] = json!(format!("Now P{}", current.rank));
+        d["badge"] = json!(format!("Now P{}", format_number(current.rank)));
         d["body"] = json!(warning);
         d["color"] = json!(ROSE);
         d["tip"] = json!("Return to the field to reach the new level requirement.");
@@ -576,6 +586,14 @@ mod tests {
     use rand::{rngs::StdRng, SeedableRng};
     use std::{collections::BTreeMap, fs, path::Path};
     type Frames = BTreeMap<String, Value>;
+
+    #[test]
+    fn prestige_preview_keeps_the_saturated_attribute_cap() {
+        let mut s = Session::new();
+        s.state.prestige_rank = u64::MAX;
+        let cap = format_number(s.state.get_attribute_cap());
+        assert_eq!(prestige(&s)["stats"][2]["value"], format!("{cap} → {cap}"));
+    }
 
     // The optional captures below use controlled event payloads and exercise
     // Quest's real queue and key routing. The independently played prestige and
@@ -1017,7 +1035,7 @@ mod tests {
         assert!(d["stats"][2]["value"]
             .as_str()
             .unwrap()
-            .ends_with(&s.state.get_attribute_cap().to_string()));
+            .ends_with(&format_number(s.state.get_attribute_cap())));
         s.haven.discovered = true;
         s.haven.rooms.insert(quest::HavenRoomId::Vault, 1);
         s.state.character_level =

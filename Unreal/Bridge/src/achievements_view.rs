@@ -31,11 +31,7 @@ fn row(a: &Achievements, def: &AchievementDef) -> Value {
 fn detail(a: &Achievements, def: &AchievementDef) -> Value {
     let record = a.unlocked.get(&def.id);
     let when = record
-        .map(|r| {
-            quest::core::clock::UtcTime::from_secs(r.unlocked_at)
-                .map(|dt| dt.format_utc("%Y-%m-%d %H:%M").to_string())
-                .unwrap_or_else(|| "Unknown".into())
-        })
+        .map(|r| super::profiles::local_stamp(r.unlocked_at).unwrap_or_else(|| "Unknown".into()))
         .unwrap_or_default();
     let who = record
         .and_then(|r| r.character_name.as_deref())

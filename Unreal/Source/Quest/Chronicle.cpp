@@ -7,17 +7,9 @@ namespace
 {
 using namespace Trials;
 const C Glass = Dye(0x24384a), Plum = Dye(0xc1a7ff), Honey = Dye(0xf8b952);
-FString Digits(double Value)
-{
-    FString S = FString::Printf(TEXT("%.0f"), Value);
-    for (int I = S.Len() - 3; I > 0; I -= 3)
-        S.InsertAt(I, TEXT(","));
-    return S;
-}
-
 FString RatioText(double Value, double Max)
 {
-    return Digits(Value) + TEXT("  /  ") + Digits(Max);
+    return Grouped(Value) + TEXT("  /  ") + Grouped(Max);
 }
 
 // Quest truncates estimates to whole minutes, then hours and days.
@@ -166,7 +158,7 @@ void EquipmentPage(Board &B, const FQuestSession &Run, const FTexture *Icons)
 
 void AttributePage(Board &B, const FQuestSession &Run)
 {
-    FinePrint(B, 125, TEXT("ATTRIBUTES"), TEXT("Cap    ") + Digits(B.N(TEXT("attributeCap"))), Sun);
+    FinePrint(B, 125, TEXT("ATTRIBUTES"), TEXT("Cap    ") + Grouped(B.N(TEXT("attributeCap"))), Sun);
     const auto &Stats = B.L(TEXT("attributes")), &Mods = B.L(TEXT("attributeModifiers"));
     for (int I = 0; I < Stats.Num(); ++I)
     {
@@ -195,7 +187,7 @@ void AttributePage(Board &B, const FQuestSession &Run)
     const double Pr = Run.Frame->GetNumberField(TEXT("prestige"));
     const double Required = Run.Frame->GetNumberField(TEXT("required")), Level = Run.Number(TEXT("level"));
     const bool ReadyNow = B.B(TEXT("canPrestige"));
-    B.Text(TEXT("Prestige  ") + Digits(Pr) + TEXT("    /    ") + B.S(TEXT("prestigeTier")), 735, 604, 28, Sun,
+    B.Text(TEXT("Prestige  ") + Grouped(Pr) + TEXT("    /    ") + B.S(TEXT("prestigeTier")), 735, 604, 28, Sun,
            false, true, 529);
     B.Text(FString::Printf(TEXT("%.2f×   with CHA"), B.N(TEXT("prestigeMultiplier"))), 1300, 604, 20, Plum,
            false, true, 246);
@@ -203,7 +195,7 @@ void AttributePage(Board &B, const FQuestSession &Run)
     B.Text(FString::Printf(TEXT("%.2f×   base"), B.N(TEXT("prestigeBase"))), 1300, 644, 18, Mute, false,
            false, 246);
     B.Text(TEXT("Level  ") + RatioText(Level, Required) + TEXT("    /    ") + Run.Text(TEXT("tier")) +
-               TEXT("   P") + Digits(B.N(TEXT("nextPrestigeRank"), Pr + 1)),
+               TEXT("   P") + Grouped(B.N(TEXT("nextPrestigeRank"), Pr + 1)),
            735, 698, 20, Ivory, false, true, 632);
     QuestEnamel::Prompts(B, ReadyNow ? TEXT("[P]   Prestige") : Estimate(B, TEXT("prestigeEta")), 1463, 698, 19,
            ReadyNow ? Green : Plum, true, 178);
@@ -276,7 +268,7 @@ void DeepPage(Board &B, const FJsonObject &Deep)
     B.Text(Deep.GetStringField(TEXT("guild")), 732, 125, 27, Ivory, false, true, 222);
     B.Text(FString::Printf(TEXT("Frontier   %d    /    Deepest   %d"), Deep.GetIntegerField(TEXT("frontier")),
                            Deep.GetIntegerField(TEXT("deepest"))), 977, 126, 18, Sea, false, true, 274);
-    B.Text(Digits(Deep.GetNumberField(TEXT("marks"))) + TEXT(" Warband Marks"), 1268, 126, 18, Sun, false,
+    B.Text(Grouped(Deep.GetNumberField(TEXT("marks"))) + TEXT(" Warband Marks"), 1268, 126, 18, Sun, false,
            true, 287);
 
     B.Fade(725, 157, 841, 164, Glass, Dye(0x111c2b));
@@ -305,7 +297,7 @@ void DeepPage(Board &B, const FJsonObject &Deep)
 
     B.Text(TEXT("POWER CORES"), 732, 353, 19, Sun, false, true, 317, 124);
     B.Text(TEXT("Passive prestige"), 1056, 353, 18, Mute, false, false, 249);
-    B.Text(TEXT("+") + Digits(Deep.GetNumberField(TEXT("prPerDay"))) + TEXT(" PR / day"), 1455, 353, 20,
+    B.Text(TEXT("+") + Grouped(Deep.GetNumberField(TEXT("prPerDay"))) + TEXT(" PR / day"), 1455, 353, 20,
            Green, true, true, 185);
     const auto &Cores = Deep.GetArrayField(TEXT("cores"));
     const C Colors[] = {Ruby, Sea, Plum, Honey, Green, Dye(0xf384cb)};
@@ -501,7 +493,7 @@ void RoutePage(Board &B, const FQuestSession &Run, bool HasEntry)
     {
         const double Y = 720 + I * 32;
         B.Text(Names[I], 735, Y, 15, Mute, false, true, 185, 65);
-        B.Text(Digits(B.N(Fields[I])), 958, Y, 18, Ivory, true, true, 83);
+        B.Text(Grouped(B.N(Fields[I])), 958, Y, 18, Ivory, true, true, 83);
     }
 }
 
@@ -547,10 +539,10 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
                (Title.IsEmpty() ? FString() : TEXT("    /    ") + Title.ToUpper()),
            54, 56, 19, Sun, false, true, 572, 150);
     B.Text(Run.Text(TEXT("hero")), 51, 111, 48, Ivory, false, true, 574);
-    FString Heading = TEXT("Level ") + Digits(Run.Number(TEXT("level")));
+    FString Heading = TEXT("Level ") + Grouped(Run.Number(TEXT("level")));
     // Power is transient and computed on the first combat tick after loading.
     if (B.N(TEXT("power")) > 0)
-        Heading += TEXT("      /      Power ") + Digits(B.N(TEXT("power")));
+        Heading += TEXT("      /      Power ") + Grouped(B.N(TEXT("power")));
     B.Text(Heading, 54, 166, 22, Ivory, false, true, 573);
     const bool Sigils = SheetPage == 1 && B.N(TEXT("sigilUnlocked")) > 0;
     if (!Sigils)
@@ -570,7 +562,7 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
         B.Text(FString::Printf(TEXT("%lldh %02lldm played"), Seconds / 3600, Seconds / 60 % 60), 55, 846, 18,
                Mute, false, false, 225);
         if (B.N(TEXT("xpPerHour"), -1) >= 0)
-            B.Text(Digits(B.N(TEXT("xpPerHour"))) + TEXT(" XP / hour"), 296, 846, 18, Sea, false, true, 324);
+            B.Text(Grouped(B.N(TEXT("xpPerHour"))) + TEXT(" XP / hour"), 296, 846, 18, Sea, false, true, 324);
     }
 
     const View *Deep = nullptr;

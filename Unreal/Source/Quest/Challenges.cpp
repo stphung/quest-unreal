@@ -729,7 +729,7 @@ void Board::Finish()
     }
     else if (Kind == TEXT("Chess"))
     {
-        Reason = Draw ? TEXT("Neither side won") : TEXT("Checkmate");
+        Reason = Draw ? TEXT("Draw") : TEXT("Checkmate");
         First = {TEXT("Half-moves"), Number(TEXT("count"))};
         const auto &Moves = L(TEXT("moves"));
         Second = {TEXT("Last move"), Moves.IsEmpty() ? FString(TEXT("-")) : Moves[0]->AsString()};
