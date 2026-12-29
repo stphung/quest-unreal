@@ -152,6 +152,8 @@ const TCHAR *Refusal(const FJsonObject &Deep, const FDeepBooked &Booked)
     const View Order = Find(Deep, Told);
     if (!Order && Told.Kind == TEXT("BLD"))
         return TEXT("It stands. There is nothing more to build there");
+    if (!Order && Told.Kind == TEXT("GAT"))
+        return TEXT("The Gateway is open");
     if (!Order && Told.Kind == TEXT("BRK"))
         return TEXT("That seal is broken. There is nothing left to do there");
     if (!Order)
@@ -234,6 +236,8 @@ bool Trials::Reaches(const FJsonObject &Deep, const FDeepBooked &Booked)
     double Row = -1;
     if (Aim->GetBoolField(TEXT("underWay")) || Aim->HasTypedField<EJson::Object>(TEXT("better")) || !Aim->TryGetNumberField(TEXT("row"), Row) || Aim->GetIntegerField(TEXT("cost")) > Deep.GetIntegerField(TEXT("marks")) - Booked.Marks || Spare(Deep) <= Booked.Squads)
         return false;
+    if (Booked.People.IsEmpty())
+        return Aim->GetIntegerField(TEXT("power")) >= Aim->GetIntegerField(TEXT("need"));
     int Power = 0;
     Finest(Deep, Booked, &Power);
     return Power >= Aim->GetIntegerField(TEXT("need"));
@@ -337,7 +341,7 @@ TArray<int> Trials::Standing(const List &People)
 static bool Opens(const FJsonObject &Deep)
 {
     const auto &Squads = Deep.GetObjectField(TEXT("world"))->GetArrayField(TEXT("missions"));
-    return Squads.Num() && Squads[0]->AsObject()->GetStringField(TEXT("kind")) == TEXT("BRK") && Squads[0]->AsObject()->GetBoolField(TEXT("opens"));
+    return Squads.Num() && Squads[0]->AsObject()->GetBoolField(TEXT("opens"));
 }
 
 bool Trials::Crowns(const FJsonObject &Deep)

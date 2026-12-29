@@ -14,8 +14,10 @@ pub mod character;
 pub mod combat;
 #[path = "../../../QuestCore/src/core/mod.rs"]
 mod quest_core;
+pub mod save_file;
 pub mod core {
     pub use crate::quest_core::*;
+    pub use crate::save_file;
 
     /// Quest's account stores all resolve their paths here. Keep the override
     /// local to a single call on the owning Unreal world’s game thread.
@@ -38,6 +40,10 @@ pub mod core {
                 Some(dir) => Ok(dir.clone()),
                 None => crate::quest_core::paths::get_quest_dir(),
             })
+        }
+
+        pub fn with_staged_save_dir<T>(path: &Path, callback: impl FnOnce() -> T) -> T {
+            super::save_file::staged(path, || with_save_dir(path, callback))
         }
 
         pub fn with_save_dir<T>(path: &Path, callback: impl FnOnce() -> T) -> T {
@@ -119,4 +125,3 @@ pub mod enemy_sprites;
 mod fracture_sprites_1;
 #[path = "../../../QuestCore/src/ui/fracture_sprites_2.rs"]
 mod fracture_sprites_2;
-pub use chrono;

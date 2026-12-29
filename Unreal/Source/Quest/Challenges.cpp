@@ -580,11 +580,12 @@ void Board::Finish()
     {
         if (!Forfeit)
             return;
-        const bool Paused = D.HasField(TEXT("waiting"));
+        const bool Timed = D.HasField(TEXT("waiting"));
+        const bool Waiting = Timed && B(TEXT("waiting"));
         Cover();
         if (auto *Screen = QuestControls::FScreen::Painting())
             Screen->Perilous();
-        if (Duel || Paused)
+        if (Duel || Timed)
         {
             // Both wait here, then consume the resume key without a gameplay
             // action. Keep a clear view of the last position before resuming.
@@ -594,16 +595,18 @@ void Board::Finish()
             Fade(68, 793, 1464, 98, Dye(0x361f2b), Dye(0x110f20));
             Line(68, 793, 1532, 793, Ruby, 2);
             TrialCrest(Kind, {132, 842}, 32, false);
-            Text(Paused ? TEXT("Paused    /    Forfeit without a reward?") : TEXT("Forfeit this challenge?"),
+            Text(Timed && !Waiting ? TEXT("Paused    /    Forfeit without a reward?") : TEXT("Forfeit this challenge?"),
                  192, 824, 24, Ivory, false, true, 645);
-            Text(Kind == TEXT("Snake") ? TEXT("Resuming keeps your queued turn.")
+            Text(Waiting ? TEXT("Staying keeps the round ready to start.")
+                 : Kind == TEXT("Snake") ? TEXT("Resuming keeps your queued turn.")
                  : Kind == TEXT("FlappyBird") ? TEXT("Resuming does not flap. Flap again to fly.")
                  : Kind == TEXT("Jezzball") ? TEXT("Resuming does not start a wall.")
                  : Kind == TEXT("RunicShift") ? TEXT("Resuming does not swap the pair.")
                  : NoTurn ? TEXT("The match will end without a reward.")
                           : TEXT("Forfeiting gives no reward."),
                  192, 860, 19, Mute, false, false, 647);
-            TArray<QuestEnamel::FPrompt> Answer = {{TEXT("Space"), TEXT("Resume"), true, true}, {TEXT("Esc"), TEXT("Forfeit")}};
+            TArray<QuestEnamel::FPrompt> Answer = {{TEXT("Space"), Waiting ? TEXT("Stay") : TEXT("Resume"), true, true},
+                                                  {TEXT("Esc"), TEXT("Forfeit")}};
             if (const auto *Screen = QuestControls::FScreen::Painting(); Screen && Screen->Controller())
                 Answer.Insert(QuestEnamel::FPrompt{TEXT("Arrows"), TEXT("Choose")}, 0);
             QuestEnamel::Buttons(*this, Answer, 1190, 842, 22, Ivory, true, 600);
@@ -726,7 +729,7 @@ void Board::Finish()
     }
     else if (Kind == TEXT("Chess"))
     {
-        Reason = Draw ? TEXT("Stalemate") : TEXT("Checkmate");
+        Reason = Draw ? TEXT("Neither side won") : TEXT("Checkmate");
         First = {TEXT("Half-moves"), Number(TEXT("count"))};
         const auto &Moves = L(TEXT("moves"));
         Second = {TEXT("Last move"), Moves.IsEmpty() ? FString(TEXT("-")) : Moves[0]->AsString()};
@@ -737,6 +740,8 @@ void Board::Finish()
         const P Scores = Pair(TEXT("final"));
         First = {TEXT("Black · You"), FString::FromInt(int(Scores.X))};
         Second = {TEXT("White"), FString::FromInt(int(Scores.Y))};
+        if (D.HasField(TEXT("whiteHeadStart")))
+            Note = FString::Printf(TEXT("White’s total includes %d bonus points."), int(N(TEXT("whiteHeadStart"))));
     }
     else if (Kind == TEXT("Gomoku"))
     {

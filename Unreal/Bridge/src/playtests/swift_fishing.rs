@@ -61,7 +61,7 @@ fn record(seed: u64, quick_exit: bool, book: Option<std::ops::Range<usize>>) -> 
         assert!(!s.ui.blocking(), "a blocking overlay cannot be stepped");
         let events = seeded_tick(&mut s, &mut rng);
         assert_eq!(clock(&s), before + 1);
-        if s.state.is_in_dungeon() {
+        if s.state.active_dungeon.is_some() {
             return None;
         }
         if events
@@ -97,7 +97,7 @@ fn record(seed: u64, quick_exit: bool, book: Option<std::ops::Range<usize>>) -> 
         } else {
             assert!(hud["panel"].is_null());
         }
-        if s.state.is_fishing() {
+        if s.state.active_fishing.is_some() {
             assert_eq!(hud["fish"]["swift"], true);
         }
         let caught = s.state.fishing.total_fish_caught - previous;
@@ -127,9 +127,12 @@ fn record(seed: u64, quick_exit: bool, book: Option<std::ops::Range<usize>>) -> 
                 if (reels[1] - reels[0]) as u64 * quest::TICK_INTERVAL_MS >= 1400 {
                     return None;
                 }
-                assert!(s.state.is_fishing(), "rapid second reel must recast");
+                assert!(
+                    s.state.active_fishing.is_some(),
+                    "rapid second reel must recast"
+                );
             }
-            if !s.state.is_fishing() {
+            if s.state.active_fishing.is_none() {
                 assert_eq!(reels.len() == 2, quick_exit);
                 assert!(hud["fish"].is_null());
                 depleted = Some(tick);

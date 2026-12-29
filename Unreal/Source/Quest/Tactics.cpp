@@ -969,7 +969,7 @@ struct Table
         const bool Check = Chess && Art.B(TEXT("inCheck")) && !Forfeited;
         const bool Passed = Go && Art.N(TEXT("passes")) > 0;
         const FString Action = Finished ? (Forfeited ? TEXT("Forfeited") :
-            Match == TEXT("Draw") ? (Chess ? TEXT("Stalemate") : TEXT("Draw")) :
+            Match == TEXT("Draw") ? TEXT("Draw") :
             Check ? TEXT("Checkmate") : Match == TEXT("Win") ? TEXT("Victory") : TEXT("Defeat")) :
             NoTurn ? TEXT("No playable turn") :
             Thinking ? (Check ? TEXT("Check") : Taking ? TEXT("Mill formed") :
@@ -1195,7 +1195,10 @@ struct Table
                  !Thinking && !Open && !Men[Cursor] ? TEXT("Placing here would leave your group without a liberty. Choose a different point.") :
                  TEXT("Take every open point beside a group to capture it. Diagonal stones do not connect."));
             Art.Text(TEXT("Scoring"), 1187, 601, 25, Ivory);
-            Note(1187, 651, TEXT("Two passes end the game. Count stones and enclosed points. White gets 6 extra for moving second."));
+            FString Rules = TEXT("Two passes in a row end play. Count stones and enclosed points. Captures score 0.");
+            if (Art.D.HasField(TEXT("whiteHeadStart")))
+                Rules += FString::Printf(TEXT(" White starts with %d."), int(Art.N(TEXT("whiteHeadStart"))));
+            Note(1187, 651, Rules);
             return;
         }
         Label(99, 546, TEXT("Five in a row"), Friend);
@@ -1236,7 +1239,7 @@ struct Table
                 Art.Mark(143, Y, 270, Side ? TEXT("White") : TEXT("Black"),
                          FString::FromInt(TakenBySide), Side ? Ivory : Friend);
             }
-            Note(99, 683, TEXT("Scores count stones and enclosed points. White’s bonus is included."));
+            Note(99, 683, TEXT("Only stones on the board and enclosed points score. Captures score 0."));
             return;
         }
         if (Morris)

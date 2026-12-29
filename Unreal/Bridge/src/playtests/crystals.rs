@@ -6,7 +6,9 @@ use quest::challenges::{
         logic::{process_input as action, tick_runic_shift, RunicShiftInput as Key},
         types::{BoardAnimation, RunicShiftGame, GRID_COLS, GRID_ROWS},
     },
-    shard_fusion::{apply_slide, Direction, ShardFusionAnimState, ShardFusionGame},
+    shard_fusion::{
+        process_input, ShardFusionAnimState, ShardFusionGame, ShardFusionInput as Direction,
+    },
 };
 
 match_test!(sigil_surge, "Surge", RunicShift, 0, SigilSurgeNovice, surge);
@@ -131,24 +133,36 @@ fn order(g: &ShardFusionGame) -> i64 {
             weight += i64::from(v) * (16 - index as i64).pow(2);
         }
     }
-    weight + g.empty_count() as i64 * 600
+    weight + g.board.iter().flatten().filter(|&&v| v == 0).count() as i64 * 600
+}
+
+// Only the later tick spawns a random tile. Reopen input on a scratch
+// position for the second lookahead, keeping the same visible shards.
+fn slide(g: &ShardFusionGame, direction: Direction) -> Option<ShardFusionGame> {
+    use rand::SeedableRng;
+    let mut next = g.clone();
+    next.anim_state = ShardFusionAnimState::Idle;
+    process_input(
+        &mut next,
+        direction,
+        &mut rand::rngs::SmallRng::seed_from_u64(0),
+    );
+    (next.board != g.board).then_some(next)
 }
 
 fn slide_choice(g: &ShardFusionGame) -> &'static str {
     let mut best = (i64::MIN, "Left");
     for (key, direction) in SLIDES {
-        let mut first = g.clone();
-        if !apply_slide(&mut first, direction) {
+        let Some(first) = slide(g, direction) else {
             continue;
-        }
+        };
         if first.highest_tile() >= first.difficulty.target_value() {
             return key;
         }
         let rank = order(&first);
         let mut follow = rank;
         for (_, direction) in SLIDES {
-            let mut second = first.clone();
-            if apply_slide(&mut second, direction) {
+            if let Some(second) = slide(&first, direction) {
                 follow = follow.max(order(&second));
             }
         }

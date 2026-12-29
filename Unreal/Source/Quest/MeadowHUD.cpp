@@ -467,8 +467,8 @@ void AMeadowHUD::DrawInterface()
                                1434, Y + 26, 18, Gold, true, true, 151);
                     FString Info = FString::Printf(TEXT("Level %d   ·   %s"), H->GetIntegerField(TEXT("level")),
                                                    *H->GetStringField(TEXT("class")));
-                    if (const int Rank = H->GetIntegerField(TEXT("rank")))
-                        Info += FString::Printf(TEXT("   ·   Prestige %d"), Rank);
+                    if (const double Rank = H->GetNumberField(TEXT("rank")))
+                        Info += FString::Printf(TEXT("   ·   Prestige %.0f"), Rank);
                     if (const int Asc = H->GetIntegerField(TEXT("ascension")))
                         Info += FString::Printf(TEXT("   ·   Ascension %d"), Asc);
                     FString Saved;
@@ -564,14 +564,13 @@ void AMeadowHUD::DrawInterface()
                                    Focus ? Paper : Mist);
                     }
                 }
-                if (Folio.B(TEXT("renameOffline")) || Deleting)
+                if (Deleting)
                 {
-                    Folio.Fade(897, 577, 636, 115, Trials::Dye(Deleting ? 0x3b2429 : 0x382f24), Trials::Dye(0x1a1b24));
+                    Folio.Fade(897, 577, 636, 115, Trials::Dye(0x3b2429), Trials::Dye(0x1a1b24));
                     Folio.Box(897, 577, 4, 115, Accent);
-                    Folio.Text(Deleting ? TEXT("Permanent deletion") : TEXT("Offline progress at risk"),
+                    Folio.Text(TEXT("Permanent deletion"),
                                923, 604, 21, Accent);
-                    Folio.Wrap(Deleting ? TEXT("Only this hero’s save will be deleted. The account’s shared progress stays intact.")
-                               : TEXT("Renaming resets the save time. Cancel and play this hero first to collect offline progress."),
+                    Folio.Wrap(TEXT("Only this hero’s save will be deleted. The account’s shared progress stays intact."),
                                923, 640, 18.5, Paper, 585, 24);
                 }
                 if (Creating && Switch && Folio.B(TEXT("firstLaunch")))
@@ -786,12 +785,12 @@ void AMeadowHUD::DrawInterface()
     {
         FString Desc = Book->GetStringField(TEXT("title"));
         if (!Desc.IsEmpty()) Label(Desc,174,707,Fit(Desc,16,Timers ? 174 : 358),Gold);
-        const int P = Num(TEXT("prestige"));
+        const double P = Run.Frame->GetNumberField(TEXT("prestige"));
         const int A = Book->GetIntegerField(TEXT("ascension"));
         const int Unread = Book->GetIntegerField(TEXT("pending"));
         const int Waiting = Book->GetIntegerField(TEXT("challenges"));
         double Shards = 0;
-        FString Wallet = P ? FString::Printf(TEXT("P%d"),P) : TEXT("");
+        FString Wallet = P ? TEXT("P") + Count(P) : TEXT("");
         if (A) Wallet += FString::Printf(TEXT("     A%d"),A);
         if (Book->TryGetNumberField(TEXT("sg"),Shards)) Wallet += TEXT("     ") + Count(Shards) + TEXT(" SG");
         double Power = 0;

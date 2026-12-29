@@ -4,15 +4,15 @@
 use super::{Session, GEAR_SLOTS};
 use quest::{
     achievements::{
-        get_achievements_by_category, get_title_text, get_unlocked_titles, types::AchievementDef,
-        AchievementCategory as Category, AchievementId, Achievements, Act,
+        get_achievements_by_category, get_title_text, titles::get_unlocked_titles,
+        types::AchievementDef, AchievementCategory as Category, AchievementId, Achievements, Act,
     },
     character::prestige::get_prestige_tier,
     enhancement::{enhancement_color_rgb, EnhancementProgress},
     fishing::types::fishing_tier_name,
     input::GameOverlay,
     power_cores::get_power_core_def,
-    ui::game_common::format_number,
+    utils::format::format_number,
     zones::get_zone,
 };
 use serde_json::{json, Value};
@@ -32,8 +32,8 @@ fn detail(a: &Achievements, def: &AchievementDef) -> Value {
     let record = a.unlocked.get(&def.id);
     let when = record
         .map(|r| {
-            quest::chrono::DateTime::from_timestamp(r.unlocked_at, 0)
-                .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+            quest::core::clock::UtcTime::from_secs(r.unlocked_at)
+                .map(|dt| dt.format_utc("%Y-%m-%d %H:%M").to_string())
                 .unwrap_or_else(|| "Unknown".into())
         })
         .unwrap_or_default();
@@ -208,7 +208,7 @@ fn statistics(a: &Achievements, gear: &EnhancementProgress) -> Value {
     add(
         "Progression",
         "Highest Prestige",
-        format_number(a.highest_prestige_rank.into()),
+        format_number(a.highest_prestige_rank),
     );
     add("Progression", "Level Achievements", count(Category::Level));
     add(

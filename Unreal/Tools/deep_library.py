@@ -23,10 +23,8 @@ LIBRARY = TARGET / "release" / host.LIBRARY
 # belong to parts of the terminal that the bridge does not run.
 FILE_TIMES = ("QuestCore/src/core/save_file.rs", "QuestCore/src/main_helpers/start_sync.rs",
               "Unreal/Bridge/src/cli_save.rs", "Unreal/Bridge/src/cli_save/")
-WALL = ((re.compile(r"(?<![:\w])(?:std::time::)?SystemTime::now\(\)"), "system"),
-        (re.compile(r"(?<![:\w])(?:(?:quest::)?chrono::)?Local::now\(\)"), "local"))
-# A read of the wall clock that none of the patterns redirected.
-LEFT = re.compile(r"\b(?:SystemTime|Local|Utc)::now\b")
+WALL = re.compile(r"(?<![:\w])(?:std::time::)?SystemTime::now\(\)")
+LEFT = re.compile(r"\b(?:SystemTime|Timestamp)::now\b")
 
 # What the bridge itself needs, as {file: ((text that must be there once, its replacement), ...)}.
 CHANGES = {
@@ -59,12 +57,11 @@ def parts(text=None):
 
 
 def private(path, code):
-    """Everything that makes the copy of one file differ from the original, besides Utc::now()."""
+    """Everything that makes the copy of one file differ from the original, besides the shared wall clock."""
     name = path.as_posix()
     if not name.startswith(FILE_TIMES):
         module = "crate" if name.startswith(("QuestCore/", "Unreal/Bridge/Presentation")) else "quest"
-        for pattern, clock in WALL:
-            code = pattern.sub(f"{module}::playclock::{clock}()", code)
+        code = WALL.sub(f"{module}::playclock::system()", code)
         # Quest's tests and programs are not in the library.
         if LEFT.search(code) and not name.startswith("QuestCore/src/bin/"):
             raise SystemExit(f"{name} reads the wall clock in a way that Tools/deep_library.py does not redirect")

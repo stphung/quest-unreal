@@ -7,13 +7,14 @@ use quest::{
         graph::{LoomGraph, LoomGraphNode},
         logic,
         recipes::all_recipes,
-        BuildState, BuildStep, LoomNodeRef, LoomState, LoomUiState, Resource,
+        types::BuildState,
+        BuildStep, LoomNodeRef, LoomState, LoomUiState, Resource, WovenPattern,
     },
     ratatui::{
         layout::{Constraint, Layout, Rect},
         style::Color,
     },
-    ui::loom_graph::format_duration,
+    ui::loom_graph::{format_duration, format_pattern_status},
 };
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -55,6 +56,16 @@ pub(crate) fn quantity(value: f64) -> String {
 }
 
 pub(crate) fn reading(current: f64, required: f64) -> String {
+    // Only rate comparisons have a tolerance. Purchases need the exact amount.
+    let measured = if current < required && loom::rate_is_met(current, required) {
+        required
+    } else {
+        current
+    };
+    buffer_reading(measured, required)
+}
+
+fn buffer_reading(current: f64, required: f64) -> String {
     let value = quantity(current);
     let target = quantity(required);
     let prefix = if current < required && value == target {
@@ -66,7 +77,7 @@ pub(crate) fn reading(current: f64, required: f64) -> String {
 }
 
 pub(crate) fn met(current: f64, req: &loom::PatternRequirement) -> bool {
-    req.completed || (current.is_finite() && current >= req.required_rate)
+    req.completed || loom::rate_is_met(current, req.required_rate)
 }
 
 // The sink and its detail card share one clock. Quest advances every
@@ -75,7 +86,7 @@ pub(crate) fn met(current: f64, req: &loom::PatternRequirement) -> bool {
 pub(crate) fn pattern_clock(loom: &LoomState, pattern: &loom::WovenPattern) -> (bool, f64, String) {
     let progress = compute_pattern_progress(pattern);
     if pattern.completed {
-        return (false, progress, pattern_preview(pattern).1);
+        return (false, progress, format_pattern_status(pattern));
     }
     let mut active = true;
     let mut left = 0.0_f64;
@@ -177,7 +188,7 @@ fn graph_node(loom: &LoomState, key: &LoomGraphNode) -> Option<Value> {
                 .collect();
             let (resource, resource_id, status) = if pattern.eternal {
                 let output = Resource::WovenReality;
-                let pr = loom::wr_to_pr_per_hour(rate(loom, output));
+                let pr = loom::wr_pr_paid_per_hour(rate(loom, output));
                 (
                     resource_name(&output),
                     output as i32,
@@ -252,7 +263,7 @@ fn extractor(loom: &LoomState, id: loom::NodeId) -> Detail {
         ratio(node.buffer, node.buffer_capacity),
         format!(
             "{} {}",
-            reading(node.buffer, node.buffer_capacity),
+            buffer_reading(node.buffer, node.buffer_capacity),
             resource_name(&resource)
         ),
     );
@@ -305,7 +316,7 @@ fn extractor(loom: &LoomState, id: loom::NodeId) -> Detail {
             ),
             if affordable { GREEN } else { RED },
         );
-        panel.row("Build time", time, PALE);
+        panel.row("Production stops for", time, PALE);
         panel.row(
             "Rated output",
             format!("{} → {}/hr", quantity(rate), quantity(next)),
@@ -317,7 +328,7 @@ fn extractor(loom: &LoomState, id: loom::NodeId) -> Detail {
             PALE,
         );
         if !affordable {
-            panel.row("Buffer", reading(node.buffer, drain), RED);
+            panel.row("Buffer", buffer_reading(node.buffer, drain), RED);
         }
     } else {
         panel.row("Upgrade", "Max level", GREEN);
@@ -355,7 +366,7 @@ fn shuttle(loom: &LoomState, index: usize, demolish: bool) -> Detail {
     } else {
         panel.gauge(
             ratio(s.buffer, s.buffer_capacity),
-            reading(s.buffer, s.buffer_capacity),
+            buffer_reading(s.buffer, s.buffer_capacity),
         );
         panel.row(
             "Output",
@@ -366,26 +377,28 @@ fn shuttle(loom: &LoomState, index: usize, demolish: bool) -> Detail {
     panel
 }
 
-fn pattern(loom: &LoomState, index: usize, prestige: u32) -> Detail {
+fn pattern(loom: &LoomState, index: usize, prestige: u64) -> Detail {
     let p = &loom.persistent;
     let pattern = &p.patterns[index];
     if pattern.eternal {
-        let (wr, pr, mult, fill, remaining) = eternal_preview(loom);
+        let (wr, pr, mult, fill, label) = eternal_preview(loom);
         let mut panel = Detail::new(
             "eternal",
             &pattern.name,
             format!("Woven Reality   ·   {}/hr", quantity(wr)),
         );
         panel.flavor = eternal_weave_flavor(prestige).into();
-        panel.row("Conversion", format!("×{mult:.1}   →   {pr} PR/hr"), GOLD);
-        panel.gauge(
-            fill,
-            if pr > 0 {
-                format!("+1 PR in {remaining}s")
-            } else {
-                "No WR production".into()
-            },
-        );
+        if pr > 0 {
+            panel.row("Conversion", format!("×{mult:.1}   →   {pr} PR/hr"), GOLD);
+        } else {
+            let days = quest::core::constants::MAX_OFFLINE_SECONDS / 86_400;
+            panel.row(
+                format!("Up to {days} days of paused time"),
+                "Paid when weaving resumes",
+                GOLD,
+            );
+        }
+        panel.gauge(fill, label);
         return panel;
     }
     let mut panel = Detail::new(
@@ -396,11 +409,11 @@ fn pattern(loom: &LoomState, index: usize, prestige: u32) -> Detail {
             p.woven_pattern_count(),
             pattern.name
         ),
-        loom::pattern_chapter(pattern.index),
+        loom::discovery::pattern_chapter(pattern.index),
     );
     let (active, progress, label) = pattern_clock(loom, pattern);
     panel.gauge(progress, label);
-    panel.flavor = pattern.flavor.clone();
+    panel.flavor = pattern_flavor(pattern).into();
     for requirement in &pattern.requirements {
         let current = rate(loom, requirement.resource);
         let enough = met(current, requirement);
@@ -503,7 +516,7 @@ fn payment(detail: &mut Detail, loom: &LoomState, resource: Resource, cost: f64)
         if enough { tint(resource) } else { RED },
     );
     if !enough {
-        detail.row("Need one buffer", reading(largest, cost), RED);
+        detail.row("Need one buffer", buffer_reading(largest, cost), RED);
     }
 }
 
@@ -672,18 +685,12 @@ fn hints(loom: &LoomState, ui: &LoomUiState, can_upgrade: bool) -> Vec<Value> {
                 "←→" => "Left/Right",
                 other => other,
             };
-            // The terminal calls Esc "Back" while choosing sources. The actual
-            // input handler cancels the entire build from every step.
-            let label = match (key, label.trim()) {
-                ("Esc", "Back") => "Cancel",
-                (_, s) => s,
-            };
             let enabled = match key {
                 "U" => can_upgrade,
                 "Enter" => can_advance(loom, ui),
                 _ => true,
             };
-            json!({"key":key,"label":label,"enabled":enabled})
+            json!({"key":key,"label":label.trim(),"enabled":enabled})
         })
         .collect()
 }
@@ -691,7 +698,7 @@ fn hints(loom: &LoomState, ui: &LoomUiState, can_upgrade: bool) -> Vec<Value> {
 pub(super) fn view(
     loom: &LoomState,
     ui: &LoomUiState,
-    prestige: u32,
+    prestige: u64,
     height: u16,
 ) -> Option<Value> {
     let graph = ui.loom_graph.as_ref()?;
@@ -890,6 +897,17 @@ mod tests {
         let duration = first.sustain_duration_secs;
         let rates = HashMap::from([(first.resource, first.required_rate)]);
         assert!(loom::tick_pattern_sustain(p, &rates, duration));
+        let missing = record(
+            &mut shots,
+            &mut s,
+            "MissingExtractor",
+            &["B", "Enter"],
+            "blocked",
+        );
+        let message = missing["subtitle"].as_str().unwrap();
+        assert!(message.contains("Unlock the "));
+        assert!(message.contains("half full"));
+        s.input("Enter");
         charge(&mut s.loom);
         let idle = record(&mut shots, &mut s, "Extractor", &[], "extractor");
         assert_eq!(idle["capacity"], 1);
@@ -919,6 +937,7 @@ mod tests {
         assert_eq!(a["build"]["chosenA"], json!([]));
         assert_eq!(a["build"]["idsA"], recipes["build"]["idsA"]);
         assert_eq!(a["hints"][2]["enabled"], false);
+        assert_eq!(a["hints"][3]["label"], "Cancel");
         let check = record(&mut shots, &mut s, "Checked", &["SpaceBar"], "sourceA");
         assert_eq!(check["hints"][2]["enabled"], true);
         assert_eq!(check["build"]["items"][0]["checked"], true);
@@ -974,6 +993,7 @@ mod tests {
         next.loom = s.loom;
         charge(&mut next.loom);
         let before = record(&mut shots, &mut next, "UpgradeOffer", &["L"], "extractor");
+        assert_eq!(before["rows"][2]["label"], "Production stops for");
         let after = record(&mut shots, &mut next, "Upgrading", &["U"], "extractor");
         assert_eq!(before["hints"][1]["enabled"], true);
         assert_eq!(after["hints"][1]["enabled"], false);
@@ -998,8 +1018,8 @@ mod tests {
     }
 
     // In-memory fixtures only. Advance the authored prerequisites, upgrade
-    // the extractors and construct real production chains. The standard
-    // first tick after a load supplies the native rolling rates.
+    // the extractors and construct real production chains. Advance the Loom
+    // clock by one tick to populate the rolling rates.
     fn weaving(name: &str, outputs: &[Resource]) -> Session {
         let mut s = Session::new();
         let l = &mut s.loom;
@@ -1040,8 +1060,9 @@ mod tests {
         for shuttle in &mut l.persistent.shuttles {
             shuttle.output_rate_tracker = Default::default();
         }
-        s.tick_game();
-        let l = &mut s.loom;
+        // The first reading starts the Loom clock. The next credits production.
+        loom::advance_to(l, 1_000);
+        loom::advance_to(l, 1_000 + quest::TICK_INTERVAL_MS as i64);
         let p = &mut l.persistent;
         let first = &p.patterns[p.active_pattern].requirements[0];
         assert!(first.sustained_secs > 0.);
@@ -1127,9 +1148,85 @@ mod tests {
     }
 
     #[test]
+    fn level_one_extractors_sustain_the_first_four_patterns_at_normal_speed() {
+        let mut loom = LoomState::new();
+        loom::complete_discovery(&mut loom);
+        charge(&mut loom);
+        let mut now = 1_000;
+        loom::advance_to(&mut loom, now);
+        for index in 0..4 {
+            assert_eq!(loom.persistent.active_pattern, index);
+            // Simulate a minute of uneven frame times at the normal 10 Hz cadence.
+            for delta in [98, 103, 99, 100].into_iter().cycle().take(600) {
+                now += delta;
+                loom::advance_to(&mut loom, now);
+                let current = &loom.persistent.patterns[index];
+                assert!(pattern_clock(&loom, current).0, "{}", current.name);
+            }
+            let req = &loom.persistent.patterns[index].requirements[0];
+            assert!((req.sustained_secs - 60.).abs() < 0.001);
+            let remaining = req.sustain_duration_secs - req.sustained_secs;
+            assert!(loom::tick_pattern_sustain(
+                &mut loom.persistent,
+                &loom.scratch_rates,
+                remaining
+            ));
+        }
+    }
+
+    #[test]
     fn full_patterns_share_the_real_clock_and_keep_fractional_rates() {
         assert_eq!(reading(62.499, 62.5), "<62.5 / 62.5");
+        assert_eq!(reading(62.499999, 62.5), "62.5 / 62.5");
+        assert_eq!(buffer_reading(62.499999, 62.5), "<62.5 / 62.5");
         pattern_examples(&mut Map::new());
+    }
+
+    #[test]
+    fn eternal_weave_shows_paid_ranks_and_explains_pauses() {
+        let mut loom = quest::fixtures::loom_finished(20);
+        let index = loom.persistent.active_pattern;
+        let paused = pattern(&loom, index, 0);
+        assert_eq!(paused.progress_label, "paused");
+        assert!(paused.rows[0]["label"].as_str().unwrap().contains("7 days"));
+        assert!(paused.rows[0]["value"]
+            .as_str()
+            .unwrap()
+            .contains("resumes"));
+
+        loom::advance_to(&mut loom, 1_000);
+        loom::advance_to(&mut loom, 2_000);
+        let sink = graph_node(&loom, &LoomGraphNode::PatternSink(index)).unwrap();
+        assert_eq!(sink["status"], "327 PR/hr");
+        let detail = pattern(&loom, index, u64::from(u32::MAX) + 1);
+        assert!(detail.rows[0]["value"]
+            .as_str()
+            .unwrap()
+            .ends_with("327 PR/hr"));
+
+        loom.persistent.nodes[0].upgrading = true;
+        loom.persistent.nodes[0].upgrade_remaining_secs = 60.;
+        loom::advance_to(&mut loom, 3_000);
+        assert_eq!(
+            pattern(&loom, index, 0).progress_label,
+            "measuring the weave rate"
+        );
+    }
+
+    #[test]
+    fn old_loom_stories_are_corrected_only_for_display() {
+        let mut loom = LoomState::new();
+        loom::complete_discovery(&mut loom);
+        let index = loom
+            .persistent
+            .patterns
+            .iter()
+            .position(|p| p.name == "Grand Harmony")
+            .unwrap();
+        let current = loom.persistent.patterns[index].flavor.clone();
+        loom.persistent.patterns[index].flavor = "Nine resources".into();
+        assert_eq!(pattern(&loom, index, 0).flavor, current);
+        assert_eq!(loom.persistent.patterns[index].flavor, "Nine resources");
     }
 
     fn ordered_sources(shots: &mut Map<String, Value>) {
@@ -1177,7 +1274,11 @@ mod tests {
             "recipe",
         );
         assert_eq!(tier["build"]["items"][0]["enabled"], false);
-        record(shots, &mut s, "MissingBlocked", &["Enter"], "blocked");
+        let blocked = record(shots, &mut s, "MissingBlocked", &["Enter"], "blocked");
+        assert!(blocked["subtitle"]
+            .as_str()
+            .unwrap()
+            .contains("lower-tier shuttle"));
         let choices = record(
             shots,
             &mut s,
@@ -1225,7 +1326,7 @@ mod tests {
             .iter()
             .find(|r| r["label"] == "Need one buffer")
             .unwrap();
-        assert_eq!(need["value"], reading(cost / 2., cost));
+        assert_eq!(need["value"], buffer_reading(cost / 2., cost));
         let before = json!(s.loom.persistent);
         let retry = screen(&mut s, &["Enter"]);
         assert_eq!(retry["panel"]["loom"]["build"], short["build"]);
@@ -1266,11 +1367,11 @@ mod tests {
             assert!(dir.starts_with(&root));
             let label = dir.file_name().unwrap().to_str().unwrap();
             let mut s = Session::new();
-            let mut warm = Session::new();
-            warm.loom = serde_json::from_slice(&fs::read(dir.join("loom.json")).unwrap()).unwrap();
-            // The rolling production rates are transient until the first tick.
-            warm.tick_game();
-            s.loom = warm.loom;
+            s.loom = serde_json::from_slice(&fs::read(dir.join("loom.json")).unwrap()).unwrap();
+            // Measure one tick from the captured state without crediting time since capture.
+            let start = s.loom.persistent.advanced_to_ms.max(1);
+            loom::advance_to(&mut s.loom, start);
+            loom::advance_to(&mut s.loom, start + quest::TICK_INTERVAL_MS as i64);
             s.state = CharacterManager::with_dir(dir.clone())
                 .unwrap()
                 .load_character("rowan.json")

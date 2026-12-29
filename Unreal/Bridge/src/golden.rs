@@ -6,7 +6,7 @@
 //! Use only `quest`, `rand` and `serde_json` here. `upstream.py trial` runs this
 //! file on its own, so it can report while the bridge does not compile yet.
 use quest::{
-    chrono::Utc,
+    core::clock::UtcTime,
     core::{constants::*, paths::with_save_dir},
     fixtures,
     god_items::{get_god_item_definition, GodItemId},
@@ -101,7 +101,7 @@ fn rules_are_the_accepted_ones() {
 
     fact!("\n# Prestige tiers");
     for rank in [0, 1, 2, 3, 5, 10, 15, 20, 30, 50, 100, 300] {
-        let t = quest::character::get_prestige_tier(rank);
+        let t = quest::character::prestige::get_prestige_tier(rank);
         fact!(
             "prestige {rank} {} level {} multiplier {:.4}",
             t.name,
@@ -233,18 +233,16 @@ fn save_files_are_the_accepted_ones() {
     hero.vessel_signal_discovered = true;
     let mut forge = quest::EnhancementProgress::new();
     forge.discovered = true;
-    let (voyage, colony) = with_save_dir(&dir, || {
-        quest::main_helpers::persistence::save_files(
+    with_save_dir(&dir, || {
+        assert!(quest::main_helpers::persistence::save_files(
             &quest::character::manager::CharacterManager::new().unwrap(),
             &hero,
             &quest::Achievements::default(),
             &fixtures::haven_built(),
             &forge,
-            &fixtures::deep_state_active(Utc::now()),
+            &fixtures::deep_state_active(UtcTime::now()),
             &fixtures::loom_state_with_shuttle(),
-        );
-        use quest::vessel::persistence::{colony_save_path, voyage_save_path};
-        (voyage_save_path().unwrap(), colony_save_path().unwrap())
+        ));
     });
     let mut files: Vec<_> = fs::read_dir(&dir)
         .unwrap()
@@ -260,10 +258,24 @@ fn save_files_are_the_accepted_ones() {
             )
         })
         .collect();
+    // Act II files are now per hero. Exercise Quest's own filename encoder
+    // with a stable ID without passing the files to the Act I importer.
+    use quest::vessel::{colony::ColonyState, persistence, voyage::VoyageState};
+    let crossing = dir.join("crossing");
+    fs::create_dir(&crossing).unwrap();
+    let id = "00000000-0000-4000-8000-000000000001";
+    persistence::save_voyage_in(&crossing, &VoyageState::begin(id.into(), 7, UtcTime::now()))
+        .unwrap();
+    persistence::save_colony_in(&crossing, &ColonyState::found(id.into())).unwrap();
+    let mut separate: Vec<_> = fs::read_dir(crossing)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    separate.sort();
     fs::remove_dir_all(&dir).unwrap();
 
     fact!("\n# Files next to the hero. Unreal leaves the Act II ones out");
-    for path in files.iter().chain([&voyage, &colony]) {
+    for path in files.iter().chain(&separate) {
         fact!("file {}", path.file_name().unwrap().to_str().unwrap());
     }
 

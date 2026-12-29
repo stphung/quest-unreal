@@ -2,7 +2,7 @@
 //! describes the crossing. The work that makes it possible can be elsewhere.
 use super::*;
 use quest::{
-    chrono::{DateTime, Utc},
+    core::clock::UtcTime,
     deep::{self, MissionType},
     fishing::generation::{LEVIATHAN_MIN_RANK, LEVIATHAN_REQUIRED_ENCOUNTERS},
     haven::{self, HavenRoomId},
@@ -20,7 +20,7 @@ pub(super) enum Frontier {
     Layer(u32),
     Gateway,
     Patterns(usize),
-    Rank(u32),
+    Rank(u64),
     Ascend(u32),
     Last,
     Unknown,
@@ -104,7 +104,7 @@ fn first_room(haven: &haven::Haven, room: HavenRoomId) -> Option<HavenRoomId> {
 }
 
 impl Session {
-    fn ranks(&self, e: &mut Entry, need: u32) {
+    fn ranks(&self, e: &mut Entry, need: u64) {
         let s = &self.state;
         let tier = get_next_prestige_tier(s.prestige_rank);
         let short = need.saturating_sub(s.prestige_rank);
@@ -143,7 +143,7 @@ impl Session {
         }
         e.note(
             "Next prestige",
-            format!("Level {} / {}", s.player_level(), tier.required_level),
+            format!("Level {} / {}", s.character_level, tier.required_level),
             "Review Prestige before deciding. Level, XP, attributes and dungeon progress reset.",
         );
         let slots = self.haven.get_bonus(quest::HavenBonusType::VaultSlots) as usize;
@@ -307,7 +307,7 @@ impl Session {
         Some(())
     }
 
-    fn squad(&self, e: &mut Entry, now: DateTime<Utc>) {
+    fn squad(&self, e: &mut Entry, now: UtcTime) {
         let (kind, layer) = crate::deep_view::progression(&self.deep.persistent);
         let team = &self.deep.session;
         let gateway = kind == MissionType::GatewayExpedition;
@@ -316,14 +316,14 @@ impl Session {
             e.note(
                 "Gateway",
                 format!("{days} days"),
-                "A successful expedition opens the Loom. The layer breakthrough is a separate order.",
+                "A successful expedition clears Layer 30 and opens the Loom.",
             );
             "Gateway Expedition".into()
         } else {
             format!("Layer {layer} breakthrough")
         };
         let why = if gateway {
-            "The Gateway must open before the last seal can break."
+            "The Gateway Expedition is the final mission on Layer 30."
         } else {
             "A successful breakthrough opens the next layer. Use the Deep’s orders to check your squad and cost."
         };
@@ -450,22 +450,24 @@ impl Session {
     }
 
     // The next purchase and its arithmetic only. Never run ascend on a copy.
-    fn ascend_step(&self, e: &mut Entry, reserve: u32, now: DateTime<Utc>) -> Option<()> {
+    fn ascend_step(&self, e: &mut Entry, reserve: u64, now: UtcTime) -> Option<()> {
         let s = &self.state;
         let rank = s.prestige_rank;
         let level = s.ascension_level + 1;
-        let cost = ascension::ascension_cost(level);
+        let cost = ascension::types::ascension_cost(level);
         let name = format!("Ascension {}", to_roman(level));
         let deepest = self.deep.persistent.deepest_layer_reached;
         let count = self.loom.persistent.completed_pattern_count();
-        if let Some(layer) = ascension::ascension_deep_gate(level).filter(|&gate| deepest < gate) {
+        if let Some(layer) =
+            ascension::types::ascension_deep_gate(level).filter(|&gate| deepest < gate)
+        {
             e.note(
                 &name,
                 format!("Layer {deepest} / {layer}"),
                 "Break this seal in the Deep to unlock the next Ascension.",
             );
             self.squad(e, now);
-        } else if ascension::ascension_pattern_gate(level).is_some_and(|gate| count < gate) {
+        } else if ascension::types::ascension_pattern_gate(level).is_some_and(|gate| count < gate) {
             self.weave(e)?;
         } else if ascension::can_ascend(s.ascension_level, rank, deepest, count) {
             let left = rank - cost;
@@ -498,8 +500,8 @@ impl Session {
         e: &mut Entry,
         patterns: usize,
         level: u32,
-        rank: u32,
-        now: DateTime<Utc>,
+        rank: u64,
+        now: UtcTime,
     ) -> Option<()> {
         let s = &self.state;
         let l = &self.loom.persistent;
@@ -536,7 +538,10 @@ impl Session {
 
     fn road(&self, e: &mut Entry) -> Option<()> {
         let s = &self.state;
-        let (zone, sub) = get_subzone(s.current_zone_id(), s.current_subzone_id())?;
+        let (zone, sub) = get_subzone(
+            s.zone_progression.current_zone_id,
+            s.zone_progression.current_subzone_id,
+        )?;
         let z = &s.zone_progression;
         e.road = true;
         let boss = sub.boss.name;
@@ -587,13 +592,8 @@ impl Session {
         Some(())
     }
 
-    fn crossing_requirements(
-        &self,
-        e: &mut Entry,
-        gate: Frontier,
-        now: DateTime<Utc>,
-    ) -> Option<()> {
-        let next = self.state.current_zone_id() + 1;
+    fn crossing_requirements(&self, e: &mut Entry, gate: Frontier, now: UtcTime) -> Option<()> {
+        let next = self.state.zone_progression.current_zone_id + 1;
         let rank = get_zone(next)?.prestige_requirement;
         if let Some(region) = fracture(next) {
             let p = &self.deep.persistent;
@@ -627,17 +627,12 @@ impl Session {
         Some(())
     }
 
-    pub(super) fn objective(
-        &self,
-        gate: Frontier,
-        ready: bool,
-        now: DateTime<Utc>,
-    ) -> Option<Value> {
+    pub(super) fn objective(&self, gate: Frontier, ready: bool, now: UtcTime) -> Option<Value> {
         use Frontier::*;
         let s = &self.state;
         let z = &s.zone_progression;
-        let id = s.current_zone_id();
-        get_subzone(id, s.current_subzone_id())?;
+        let id = s.zone_progression.current_zone_id;
+        get_subzone(id, s.zone_progression.current_subzone_id)?;
         let p = &self.deep.persistent;
         let mut e = Entry::default();
         if s.vessel_launched || matches!(gate, Unknown) {

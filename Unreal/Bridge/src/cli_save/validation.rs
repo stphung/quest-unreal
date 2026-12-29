@@ -6,8 +6,10 @@ use quest::{
         manager::{sanitize_name, validate_name},
         name_validation::RESERVED_NAMES,
     },
-    chrono::{DateTime, Duration, Utc},
-    core::constants,
+    core::{
+        clock::{self, UtcTime},
+        constants,
+    },
     deep::{DeepState, GuildRank},
     loom::{LoomState, NodeId},
     zones::{get_subzone, get_zone},
@@ -91,29 +93,19 @@ pub(super) fn hero(bytes: &[u8]) -> Result<Option<Hero>, &'static str> {
     }
     let z = &s.zone_progression;
     let sigils = &s.storm_sigils;
-    // The next prestige tier and attribute cap are calculated immediately
-    // by the UI. Guard their integer operations without changing the values.
-    let next_rank = s.prestige_rank.saturating_add(1);
+    // Quest now saturates both the next tier and attribute cap across the
+    // full u64 prestige range. Level and XP additions still need guards.
     if s.character_level == 0
         || s.character_level == u32::MAX
         || s.character_xp
             .checked_add(quest::core::xp::xp_for_next_level(s.character_level))
-            .is_none()
-        || next_rank
-            .saturating_sub(constants::PRESTIGE_HIGH_RANK_THRESHOLD)
-            .checked_mul(constants::PRESTIGE_HIGH_RANK_LEVEL_STEP)
-            .and_then(|n| n.checked_add(constants::PRESTIGE_HIGH_RANK_BASE_LEVEL))
-            .is_none()
-        || s.prestige_rank
-            .checked_mul(constants::ATTRIBUTE_CAP_PER_PRESTIGE)
-            .and_then(|n| n.checked_add(constants::BASE_ATTRIBUTE_CAP))
             .is_none()
         || s.ascension_level > quest::ascension::types::MAX_ASCENSION_LEVEL
         || s.fishing.rank > constants::MAX_FISHING_RANK
         || get_subzone(z.current_zone_id, z.current_subzone_id).is_none()
         || sigils.sigils.len() != quest::stormglass::sigils::MAX_SIGIL_SLOTS
         || usize::from(sigils.slots_unlocked) > sigils.sigils.len()
-        || DateTime::from_timestamp(s.last_save_time, 0).is_none()
+        || UtcTime::from_secs(s.last_save_time).is_none()
         || s.active_dungeon.as_ref().is_some_and(|d| !valid_dungeon(d))
     {
         return Err(DAMAGED);
@@ -128,16 +120,16 @@ pub(super) fn hero(bytes: &[u8]) -> Result<Option<Hero>, &'static str> {
 }
 
 // The original legacy injury deserializer adds six hours per remaining
-// mission to Utc::now(). Check for chrono overflow before invoking it.
-fn safe_dates(raw: &Value) -> bool {
+// mission to the current time. Check the resulting instant before invoking it.
+pub(super) fn safe_dates(raw: &Value) -> bool {
     match raw {
         Value::Object(obj) => {
             if let Some(count) = obj.get("missions_remaining").and_then(Value::as_u64) {
                 if i64::try_from(count)
                     .ok()
-                    .and_then(|n| n.checked_mul(6))
-                    .and_then(Duration::try_hours)
-                    .and_then(|dt| Utc::now().checked_add_signed(dt))
+                    .and_then(|n| n.checked_mul(6 * 3600))
+                    .and_then(|seconds| clock::now_secs().checked_add(seconds))
+                    .and_then(UtcTime::from_secs)
                     .is_none()
                 {
                     return false;
@@ -207,8 +199,9 @@ fn loom(bytes: &[u8]) -> Result<Option<&'static str>, &'static str> {
     if p.version > supported {
         return Err(NEWER);
     }
-    if p.nodes.len() != NodeId::ALL.len()
-        || p.shuttles.len() > quest::loom::MAX_SHUTTLES
+    if UtcTime::from_millis(p.advanced_to_ms).is_none()
+        || p.nodes.len() != NodeId::ALL.len()
+        || p.shuttles.len() > quest::loom::types::MAX_SHUTTLES
         || p.nodes
             .iter()
             .zip(NodeId::ALL)

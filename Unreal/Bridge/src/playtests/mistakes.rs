@@ -3,7 +3,8 @@
 use super::*;
 use quest::challenges::jezzball::{
     logic::{process_input, tick_jezzball, JezzballInput},
-    JezzballGame, WallOrientation,
+    types::WallOrientation,
+    JezzballGame,
 };
 
 /// A ball can spend the whole opening on one side of center. Search actual

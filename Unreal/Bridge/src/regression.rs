@@ -1,7 +1,7 @@
 //! Presentation regressions using Quest's original fixtures and event types.
 use super::*;
 use quest::{
-    chrono::Utc,
+    core::clock::{SignedDuration, UtcTime},
     core::constants::*,
     dungeon::{RoomState, RoomType},
     fixtures,
@@ -77,7 +77,7 @@ fn late_reflected_damage_needs_more_than_32_bits() {
 #[test]
 fn map_preserves_backtracking_and_hides_unexplored_contents() {
     let mut run = Session::new();
-    let mut dungeon = fixtures::dungeon_in_progress(run.state.current_zone_id());
+    let mut dungeon = fixtures::dungeon_in_progress(run.state.zone_progression.current_zone_id);
     dungeon.player_position = dungeon.entrance_position;
     dungeon.is_traveling = true;
     dungeon.get_room_mut(1, 0).unwrap().state = RoomState::Cleared;
@@ -177,34 +177,34 @@ fn gear_shows_mythics_enhancement_power_and_noncontiguous_sigils() {
         }
     }
     assert_eq!(view["journal"]["sigilUnlocked"], 3);
-    assert_eq!(view["journal"]["sigilSlots"][0]["value"], "+15.0% XP");
+    assert_eq!(view["journal"]["sigilSlots"][0]["value"], "+15.0% Kill XP");
     assert_eq!(view["journal"]["sigilSlots"][0]["grade"], "A");
     assert_eq!(view["journal"]["sigilSlots"][1]["slot"], 3);
 }
 
 #[test]
-fn level_cost_cache_tracks_prestige_spending_and_hero_changes() {
-    let cache = journal::PrestigeXp::default();
-    for first in 2..55 {
-        cache.warm(first, 5000);
-    }
-    assert_eq!(
-        cache.between(55, 5000),
-        (55..5000).map(xp_for_next_level).sum::<u64>()
-    );
-    for (first, end) in [
-        (2, 10),
-        (3, 10),
-        (3, 25),
-        (8, 15),
-        (4, 17),
-        (4, 17),
-        (50, 100),
-        (80, 80),
-        (1, 9),
+fn prestige_eta_tracks_spending_and_requirements_past_32_bits() {
+    let mut run = Session::new();
+    for (rank, level, per_second) in [
+        (5, 45, 100),
+        (u64::from(u32::MAX) + 1, 300_000, 1_000_000_000_000),
+        (1, 24, 100),
+        (0, 10, 100),
     ] {
-        let exact: u64 = (first..end).map(xp_for_next_level).sum();
-        assert_eq!(cache.between(first, end), exact);
+        run.state.prestige_rank = rank;
+        run.state.character_level = level;
+        run.state.xp_rate_samples = [per_second; 10].into();
+        let required = get_next_prestige_tier(rank).required_level;
+        let view = run.journal();
+        assert_eq!(view["nextPrestigeRank"], rank + 1);
+        if u64::from(level) >= required {
+            assert_eq!(view["prestigeEta"], Value::Null);
+            continue;
+        }
+        let xp = xp_for_next_level(level) as f64
+            + quest::core::xp::xp_between_levels(u64::from(level) + 1, required);
+        let seconds = (xp / run.state.xp_per_hour().unwrap() as f64 * 3600.) as u64;
+        assert_eq!(view["prestigeEta"], seconds);
     }
 }
 
@@ -221,38 +221,42 @@ fn progression_and_deep_timers_use_character_and_account_state() {
     ] {
         assert_eq!(blank.get(key), Some(&Value::Null), "{key}");
     }
-    let now = Utc::now();
-    run.state = fixtures::midgame("Rowan", now.timestamp(), &mut rand::rng());
+    let now = UtcTime::now();
+    run.state = fixtures::midgame("Rowan", now.as_secs(), &mut rand::rng());
     run.state.prestige_rank = SOULFORGE_MIN_PRESTIGE_RANK - 1;
+    run.state.equipment.amulet.as_mut().unwrap().attributes.cha = 8;
+    run.state.recalculate_derived_stats(&run.enhancement.levels);
     run.state.xp_rate_samples.extend([1; 10]);
     run.state.character_xp = 70;
     run.state.cached_power_rating = 5432.9;
     run.deep = fixtures::deep_state_active(now);
-    fixtures::unlock_power_cores(&mut run.achievements, 2, now.timestamp());
-    let tier = quest::character::get_prestige_tier(run.state.prestige_rank);
+    fixtures::unlock_power_cores(&mut run.achievements, 2, now.as_secs());
     let next = get_next_prestige_tier(run.state.prestige_rank);
-    let total: u64 = (run.state.player_level()..next.required_level)
-        .map(xp_for_next_level)
-        .sum();
+    let remaining = xp_for_next_level(run.state.character_level) - run.state.character_xp;
+    let total = remaining as f64
+        + quest::core::xp::xp_between_levels(
+            u64::from(run.state.character_level) + 1,
+            next.required_level,
+        );
     let view = &preview(&mut run)["journal"];
     assert_eq!(view["power"], 5432);
     assert_eq!(view["xpPerHour"], 3600);
     // The terminal converts to hours first and truncates fractional seconds.
-    let eta = |xp: u64| (xp as f64 / run.state.xp_per_hour().unwrap() as f64 * 3600.) as u64;
-    assert_eq!(
-        view["levelEta"],
-        eta(xp_for_next_level(run.state.player_level()) - 70)
+    let eta = |xp: f64| (xp / run.state.xp_per_hour().unwrap() as f64 * 3600.) as u64;
+    assert_eq!(view["levelEta"], eta(remaining as f64));
+    assert_eq!(view["prestigeEta"], eta(total));
+    let mult = quest::core::xp::prestige_multiplier(
+        run.state.prestige_rank,
+        run.state.cached_derived_stats.charisma_modifier,
     );
-    assert_eq!(view["prestigeEta"], eta(total - 70));
-    let mult = quest::DerivedStats::prestige_multiplier(tier.multiplier, &run.state.attributes);
     assert!((view["prestigeMultiplier"].as_f64().unwrap() - mult).abs() < 1e-9);
     let unlocks = view["nextUnlocks"].as_array().unwrap();
     assert!(unlocks.contains(&json!("Soulforge")) && unlocks.contains(&json!("Stormglass")));
     // Fixture has a mission ending in 2h, one ready core and one still filling.
-    let elapsed = (Utc::now() - now).num_seconds() + 1;
+    let elapsed = (UtcTime::now() - now).as_secs() + 1;
     assert!((7200 - elapsed..=7200).contains(&view["missionEta"].as_i64().unwrap()));
     assert!((21600 - elapsed..=21600).contains(&view["nextCoreEta"].as_i64().unwrap()));
-    run.state.character_level = next.required_level;
+    run.state.character_level = next.required_level.try_into().unwrap();
     assert_eq!(run.journal()["prestigeEta"], Value::Null);
     run.state.prestige_rank = HAVEN_MIN_PRESTIGE_RANK - 1;
     assert!(run.journal()["nextUnlocks"]
@@ -266,9 +270,9 @@ fn progression_and_deep_timers_use_character_and_account_state() {
 #[test]
 fn late_experience_needs_more_than_32_bits() {
     let mut run = Session::new();
-    run.state = fixtures::midgame("Rowan", Utc::now().timestamp(), &mut rand::rng());
+    run.state = fixtures::midgame("Rowan", UtcTime::now().as_secs(), &mut rand::rng());
     run.state.character_level = 300_000;
-    let goal = xp_for_next_level(run.state.player_level());
+    let goal = xp_for_next_level(run.state.character_level);
     run.state.character_xp = goal - 1;
     run.state.xp_rate_samples.extend([2_000_000; 10]);
     let mut dungeon = fixtures::dungeon_in_progress(11);
@@ -307,14 +311,14 @@ fn deep_page_reports_live_mission_crew_and_each_power_core() {
     use quest::power_cores::ALL_POWER_CORES;
     let mut run = Session::new();
     assert_eq!(run.journal().get("deep"), Some(&Value::Null));
-    let now = Utc::now();
+    let now = UtcTime::now();
     run.deep = fixtures::deep_state_active(now);
-    fixtures::unlock_power_cores(&mut run.achievements, 2, now.timestamp());
+    fixtures::unlock_power_cores(&mut run.achievements, 2, now.as_secs());
     let states = [
         MercStatus::Available,
         MercStatus::OnMission(1),
         MercStatus::Injured {
-            recover_at: now + Duration::from_secs(3600),
+            recover_at: now + SignedDuration::from_hours(1),
         },
         MercStatus::Lost,
     ];
@@ -406,10 +410,15 @@ fn character_page_preserves_signed_modifiers_and_hides_the_unreleased_act() {
         for hidden in ["vessel", "signal", "launch", "reserve"] {
             assert!(!text.contains(hidden), "{hidden}");
         }
-        run.input("V");
-        assert!(run.state.vessel_signal_discovered);
-        assert!(!run.has_game_panel());
     }
+    run.finish_tick(&mut quest::TickResult {
+        events: vec![TickEvent::VesselSignalDiscovered],
+        ..Default::default()
+    });
+    run.input("V");
+    assert!(run.state.vessel_signal_discovered);
+    assert!(!run.state.vessel_launched);
+    assert!(!run.has_game_panel());
 }
 
 pub(crate) fn isolated_profile(test_name: &str) -> Option<std::path::PathBuf> {
@@ -574,8 +583,11 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
         return;
     };
     let manager = quest::character::manager::CharacterManager::new().unwrap();
-    let original = fixtures::fresh("Orin", Utc::now().timestamp());
+    let original = fixtures::fresh("Orin", UtcTime::now().as_secs());
     manager.save_character(&original).unwrap();
+    let mut saved = quest::Achievements::default();
+    saved.unlock(AchievementId::Level100, None);
+    quest::achievements::save_achievements(&saved).unwrap();
     let filename = manager.list_characters().unwrap().remove(0).filename;
     let before = fs::read(dir.join(&filename)).unwrap();
 
@@ -590,7 +602,8 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
         matches!(&run.ui.overlay, GameOverlay::BrowserLink {url} if url.ends_with("/issues/new"))
     );
     run.input("Escape");
-    run.achievements.unlock(AchievementId::Level100, None);
+    // A debug-only unlock must not follow the selected title onto disk.
+    run.achievements.unlock(AchievementId::Level250, None);
     run.input("A");
     let category = |s: &Session| match &s.ui.overlay {
         GameOverlay::Achievements { browser, .. } => browser.selected_category,
@@ -607,10 +620,10 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
     run.input("Period");
     assert_eq!(category(&run), initial);
     run.input("Enter");
-    assert_eq!(
-        quest::achievements::load_achievements().selected_title,
-        Some(AchievementId::Level100)
-    );
+    let saved = quest::achievements::load_achievements();
+    assert_eq!(saved.selected_title, Some(AchievementId::Level100));
+    assert!(saved.is_unlocked(AchievementId::Level100));
+    assert!(!saved.is_unlocked(AchievementId::Level250));
     assert_eq!(fs::read(dir.join(&filename)).unwrap(), before);
     run.input("Escape");
     let lobby = &preview(&mut run)["panel"]["lobby"];
@@ -619,7 +632,7 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
     assert_eq!(lobby["heroes"][0]["name"], "Orin");
     assert_eq!(lobby["score"], run.achievements.achievement_score());
     run.input("Enter");
-    assert_eq!(run.state.player_name(), "Orin");
+    assert_eq!(run.state.character_name, "Orin");
     assert_eq!(preview(&mut run)["resumed"], true);
     assert_eq!(preview(&mut run)["resumed"], false);
 
@@ -635,7 +648,7 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
         manager.load_character(&filename).unwrap().play_time_seconds,
         1
     );
-    assert!(Utc::now().timestamp() - run.state.last_save_time < 5);
+    assert!(UtcTime::now().as_secs() - run.state.last_save_time < 5);
 
     run.state.last_save_time -= 3600;
     run.step();
@@ -644,18 +657,42 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
     let GameOverlay::OfflineWelcome { report } = &run.ui.overlay else {
         panic!("expected Quest's offline report");
     };
-    let xp = quest::core::offline::calculate_offline_xp(
-        report.elapsed_seconds,
-        original.prestige_rank,
-        original.attributes.modifier(AttributeType::Wisdom),
-        original.attributes.modifier(AttributeType::Charisma),
-        0.,
+    let stats = quest::DerivedStats::calculate_derived_stats(
+        &original.attributes,
+        &original.equipment,
+        &original.cached_enhancement_levels,
     );
+    let rate = quest::core::xp::xp_gain_per_tick(
+        original.prestige_rank,
+        stats.xp_multiplier,
+        stats.charisma_modifier,
+    );
+    let xp = quest::core::offline::calculate_offline_xp(report.elapsed_seconds, rate, 0.);
     assert_eq!(report.xp_gained, xp as u64);
     let loaded = manager.load_character(&filename).unwrap();
-    assert_eq!(loaded.player_level(), run.state.player_level());
-    assert_eq!(loaded.player_xp(), run.state.player_xp());
+    assert_eq!(loaded.character_level, run.state.character_level);
+    assert_eq!(loaded.character_xp, run.state.character_xp);
+    assert_eq!(
+        quest::achievements::load_achievements().highest_level,
+        loaded.character_level
+    );
     assert_eq!(preview(&mut run)["resumed"], false);
+    // Sleep again with the first report open. An intervening autosave
+    // must not swallow either interval or credit the first one twice.
+    for _ in 0..2 {
+        run.state.last_save_time -= 3600;
+        assert!(!run.resume_from_sleep());
+        run.autosave_if_due(Instant::now() + Duration::from_secs(AUTOSAVE_INTERVAL_SECONDS));
+        assert_eq!(run.state.character_level, loaded.character_level);
+        assert_eq!(run.state.character_xp, loaded.character_xp);
+    }
+    run.input("Enter");
+    run.step();
+    let GameOverlay::OfflineWelcome { report } = &run.ui.overlay else {
+        panic!("expected the deferred report");
+    };
+    assert!((7200..7260).contains(&report.elapsed_seconds));
+    assert_eq!(run.tick, 0);
     run.input("Enter");
     run.step();
     assert_eq!(frame(&run)["resumed"], false);
@@ -696,7 +733,7 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
         .achievements
         .is_recently_unlocked(AchievementId::BossHunterI));
     run.haven = fixtures::haven_built();
-    run.deep = fixtures::deep_state_active(Utc::now());
+    run.deep = fixtures::deep_state_active(UtcTime::now());
     run.enhancement.discovered = true;
     run.enhancement.levels = [5, 2, 1, 0, 1, 2, 3];
     let lobby = &preview(&mut run)["panel"]["lobby"];
@@ -715,13 +752,19 @@ fn corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_file
         s.resume().unwrap();
         s
     };
-    // Quest reserves Colony, but this game has no shared file of that name.
-    for file in ["raven.json", "colony.json"] {
+    // Quest hides even a malformed legacy Colony from hero deletion.
+    let reserved = root.join("colony.json");
+    std::fs::write(&reserved, b"bad colony").unwrap();
+    {
+        let file = "raven.json";
         std::fs::write(root.join(file), b"bad character").unwrap();
         let mut s = open();
         s.input("Enter");
         assert!(s.ui.profiles.lobby.is_some());
-        assert_eq!(s.panel()["lobby"]["heroes"][0]["damaged"], true);
+        let heroes = &s.panel()["lobby"]["heroes"];
+        assert_eq!(heroes.as_array().unwrap().len(), 1);
+        assert_eq!(heroes[0]["file"], file);
+        assert_eq!(heroes[0]["damaged"], true);
         s.input("D");
         assert_eq!(s.panel()["lobby"]["page"], "delete");
         s.input("Enter");
@@ -731,6 +774,7 @@ fn corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_file
         }
         s.input("Enter");
         assert!(!root.join(file).exists());
+        assert_eq!(std::fs::read(&reserved).unwrap(), b"bad colony");
     }
     let mut s = open();
     std::fs::write(root.join("haven.json"), b"bad account").unwrap();
@@ -788,12 +832,23 @@ fn heroes_named_like_a_windows_device_are_still_there_next_time() {
 }
 
 #[test]
-fn roster_keeps_selected_row_and_its_own_achievement_section() {
-    let Some(root) =
-        isolated_profile("regression::roster_keeps_selected_row_and_its_own_achievement_section")
-    else {
+fn roster_follows_the_played_hero_and_keeps_its_own_achievement_section() {
+    let Some(root) = isolated_profile(
+        "regression::roster_follows_the_played_hero_and_keeps_its_own_achievement_section",
+    ) else {
         return;
     };
+    // Make the order deterministic even when all writes take one second.
+    // Playing the second hero must move that hero to the top.
+    let manager = quest::character::manager::CharacterManager::new().unwrap();
+    let now = UtcTime::now().as_secs();
+    for (name, age) in [("Ash", 10), ("Birch", 20)] {
+        manager.save_character(&fixtures::fresh(name, now)).unwrap();
+        let path = root.join(format!("{}.json", name.to_lowercase()));
+        let mut hero: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        hero["last_save_time"] = json!(now - age);
+        std::fs::write(path, hero.to_string()).unwrap();
+    }
     let mut run = Session::new();
     run.start_roster_from(&root, root.join("unused-test-source"), false)
         .unwrap();
@@ -803,15 +858,6 @@ fn roster_keeps_selected_row_and_its_own_achievement_section() {
             s.panel()
         })
     };
-    for name in ["Ash", "Birch"] {
-        if name == "Birch" {
-            key("N");
-        }
-        for c in name.chars() {
-            key(&format!("Text:{c}"));
-        }
-        assert_eq!(key("Enter")["lobby"]["page"], "heroes");
-    }
     assert_eq!(key("Down")["lobby"]["cursor"], 1);
     assert_eq!(key("A")["achievements"]["category"], 0);
     let second = key("Right")["achievements"]["category"].clone();
@@ -833,18 +879,17 @@ fn roster_keeps_selected_row_and_its_own_achievement_section() {
     }
     let renamed = key("Enter");
     assert_eq!(renamed["lobby"]["cursor"], 1);
-    assert!(renamed["lobby"]["heroes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|h| h["name"] == "Wren"));
+    assert_eq!(renamed["lobby"]["heroes"][1]["name"], "Wren");
     key("Enter");
     // Inside the game A always starts on the first category.
     assert_eq!(key("A")["achievements"]["category"], 0);
     key("Right");
     key("Right");
     key("Escape");
-    assert_eq!(key("Escape")["lobby"]["cursor"], 1);
+    let returned = key("Escape");
+    let lobby = &returned["lobby"];
+    assert_eq!(lobby["cursor"], 0);
+    assert_eq!(lobby["heroes"][0]["name"], "Wren");
     assert_eq!(key("A")["achievements"]["category"], second);
     key("A");
     key("D");
@@ -918,7 +963,7 @@ fn loom_frontier_distinguishes_account_ascension_from_boss_advancement() {
             run.state.ascension_level,
         );
         assert!(matches!(held, BossDefeatResult::LoomZoneCycle { zone_id } if zone_id == current));
-        assert_eq!(run.state.current_zone_id(), current);
+        assert_eq!(run.state.zone_progression.current_zone_id, current);
         run.state.ascension_level = ascension;
         fixtures::advance_to_zone(&mut run.state, current, boss);
         assert_eq!(run.journal()["hint"], "");
@@ -932,7 +977,7 @@ fn loom_frontier_distinguishes_account_ascension_from_boss_advancement() {
         assert!(
             matches!(outcome,BossDefeatResult::ZoneComplete{new_zone_id,..} if new_zone_id==next)
         );
-        assert_eq!(run.state.current_zone_id(), next);
+        assert_eq!(run.state.zone_progression.current_zone_id, next);
     }
 }
 
@@ -1021,7 +1066,7 @@ fn reels_project_every_catch_in_order_even_when_the_session_ends() {
         run.render(events);
         let next = frame(&run);
         assert_eq!(next["catches"], json!(reported));
-        if run.state.is_fishing() {
+        if run.state.active_fishing.is_some() {
             assert_eq!(next["fish"]["swift"], false);
         }
         observed.extend(reported);
@@ -1094,19 +1139,19 @@ fn double_reels_do_not_drop_the_first_fish_or_invent_a_legendary() {
 }
 
 #[test]
-fn action_poll_uses_the_original_capped_step_before_the_welcome_report() {
+fn action_poll_caps_motion_and_holds_the_welcome_until_the_round_closes() {
     use quest::challenges::{
         flappy::{FlappyBirdDifficulty, FlappyBirdGame},
         ActiveMinigame,
     };
     let Some(_root) = isolated_profile(
-        "regression::action_poll_uses_the_original_capped_step_before_the_welcome_report",
+        "regression::action_poll_caps_motion_and_holds_the_welcome_until_the_round_closes",
     ) else {
         return;
     };
     let manager = quest::character::manager::CharacterManager::new().unwrap();
     manager
-        .save_character(&fixtures::fresh("Orin", Utc::now().timestamp()))
+        .save_character(&fixtures::fresh("Orin", UtcTime::now().as_secs()))
         .unwrap();
     let mut run = Session::new();
     run.resume().unwrap();
@@ -1138,10 +1183,7 @@ fn action_poll_uses_the_original_capped_step_before_the_welcome_report() {
     assert_ne!(launched, motion(&run));
     assert_eq!(motion(&run), motion(&direct));
     assert_eq!(frame(&run)["resumed"], true);
-    assert_eq!(
-        frame(&run)["panel"]["board"]["alert"]["mode"],
-        "OfflineWelcome"
-    );
+    assert!(frame(&run)["panel"]["board"].get("alert").is_none());
     assert_eq!(run.tick, 0);
     unsafe {
         quest_poll(&mut run, c"Escape".as_ptr(), 0);
@@ -1149,6 +1191,45 @@ fn action_poll_uses_the_original_capped_step_before_the_welcome_report() {
     }
     assert_eq!(motion(&run), motion(&direct));
     assert_eq!(frame(&run)["resumed"], false);
+    assert_eq!(frame(&run)["panel"]["board"]["forfeit"], true);
+    run.input("Escape");
+    run.state.game_over_shown_at = Some(Instant::now() - Duration::from_secs(3));
+    run.input("Enter");
+    assert!(run.state.active_minigame.is_none());
+    run.step();
+    assert_eq!(frame(&run)["panel"]["decision"]["mode"], "OfflineWelcome");
+    run.input("Enter");
+    run.step();
+    assert!(!matches!(
+        run.ui.overlay,
+        GameOverlay::OfflineWelcome { .. }
+    ));
+}
+
+#[test]
+fn quit_credits_sleep_waiting_behind_a_welcome() {
+    let Some(_) = isolated_profile("regression::quit_credits_sleep_waiting_behind_a_welcome")
+    else {
+        return;
+    };
+    let manager = quest::character::manager::CharacterManager::new().unwrap();
+    manager
+        .save_character(&fixtures::fresh("Orin", UtcTime::now().as_secs()))
+        .unwrap();
+    let mut run = Session::new();
+    run.resume().unwrap();
+    run.input("Enter");
+    run.state.last_save_time -= 3600;
+    assert!(run.resume_from_sleep());
+    let before = (run.state.character_level, run.state.character_xp);
+    run.state.last_save_time -= 3600;
+    assert!(!run.resume_from_sleep());
+    run.input("Quit");
+    assert!(run.ui.quit);
+    let saved = manager.load_character("orin.json").unwrap();
+    let after = (saved.character_level, saved.character_xp);
+    assert!(after > before);
+    assert_eq!(after, (run.state.character_level, run.state.character_xp));
 }
 
 /// A retreat and a kill both replace the opponent. Only the kill advances
@@ -1172,7 +1253,7 @@ fn boss_and_dungeon_departures() {
             run.state.zone_progression.kills_in_subzone = KILLS_FOR_BOSS;
             run.state.zone_progression.fighting_boss = true;
         }
-        quest::core::enemy_spawning::spawn_enemy_if_needed(&mut run.state);
+        quest::core::enemy_spawning::spawn_enemy_if_needed(&mut run.state, &mut rand::rng());
         let fight = &mut run.state.combat_state;
         match name {
             "BossVictory" => fight.current_enemy.as_mut().unwrap().current_hp = 1,
@@ -1202,7 +1283,7 @@ fn boss_and_dungeon_departures() {
             if resolved {
                 outcome = true;
                 assert_eq!(
-                    run.state.current_subzone_id(),
+                    run.state.zone_progression.current_subzone_id,
                     if name == "BossVictory" { 3 } else { 1 },
                     "{name}"
                 );

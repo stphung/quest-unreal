@@ -42,8 +42,8 @@ impl Alias {
 
     /// All ordinary names have already been reserved. The next free
     /// suffix is deterministic, including when an existing "Deep 2" sorts
-    /// after "deep.json". Never call rename_character on the original or
-    /// during staging, since it rewrites the timestamp for offline gains.
+    /// after "deep.json". Replace just this token so even fields unknown
+    /// to this build survive unchanged.
     pub fn copy(&self, bytes: &[u8], used: &HashSet<String>) -> Result<Vec<u8>, String> {
         let name = (2..=2 + used.len())
             .map(|n| format!("{} {n}", self.old))

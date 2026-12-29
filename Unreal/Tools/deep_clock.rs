@@ -5,7 +5,7 @@
 /// Real time, plus the milliseconds in the file that QUEST_PLAYCLOCK names.
 /// Adding to that file skips time.
 pub mod playclock {
-    use chrono::{DateTime, Local, Utc};
+    use crate::core::clock::UtcTime;
     use std::{
         path::PathBuf,
         sync::atomic::{AtomicI64, Ordering},
@@ -42,11 +42,8 @@ pub mod playclock {
             SystemTime::now() + by
         }
     }
-    pub fn utc() -> DateTime<Utc> {
-        system().into()
-    }
-    pub fn local() -> DateTime<Local> {
-        system().into()
+    pub fn utc() -> UtcTime {
+        UtcTime::from_system(system()).expect("private time outside Quest's calendar")
     }
     /// Take up what the file says now, and return the whole seconds skipped since
     /// the last call. Time moves only here, so no rule can see it jump halfway.
@@ -71,7 +68,7 @@ pub mod playclock {
 /// moment, in the order in which waiting would bring them.
 use super::Session;
 use quest::{
-    chrono::{DateTime, Duration, Utc},
+    core::clock::{SignedDuration, UtcTime},
     deep::{MercStatus, POOL_REFRESH_INTERVAL_SECS},
     playclock,
 };
@@ -79,12 +76,12 @@ use serde_json::{json, Value};
 use std::cell::Cell;
 
 thread_local! {
-    static GOAL: Cell<Option<DateTime<Utc>>> = const { Cell::new(None) };
+    static GOAL: Cell<Option<UtcTime>> = const { Cell::new(None) };
 }
 
 impl Session {
     /// What will happen in the Deep without the player, and when.
-    fn deep_events(&self) -> Vec<(DateTime<Utc>, &'static str)> {
+    fn deep_events(&self) -> Vec<(UtcTime, &'static str)> {
         let deep = &self.deep.session;
         if !self.deep.persistent.discovered {
             return Vec::new();
@@ -95,10 +92,10 @@ impl Session {
             _ => None,
         });
         let offers = deep.pool_refreshed_at.map(|at| {
-            let next = at + Duration::seconds(POOL_REFRESH_INTERVAL_SECS);
+            let next = at + SignedDuration::from_secs(POOL_REFRESH_INTERVAL_SECS);
             (next, "Offers")
         });
-        let recruits = deep.recruit_pool.refreshed_at + Duration::hours(24);
+        let recruits = deep.recruit_pool.refreshed_at + SignedDuration::from_hours(24);
         missions
             .chain(healed)
             .chain(offers)
@@ -108,7 +105,7 @@ impl Session {
 
     /// The end of the shortest mission. With nothing under way, whatever else
     /// can give the player something to do.
-    fn next_event(&self) -> Option<(DateTime<Utc>, &'static str)> {
+    fn next_event(&self) -> Option<(UtcTime, &'static str)> {
         let all = self.deep_events();
         let first = |mission: bool| {
             let of_kind = all.iter().filter(|(_, k)| (*k == "Mission") == mission);
@@ -134,7 +131,7 @@ impl Session {
             }
             seconds => {
                 if let Ok(seconds) = seconds.parse::<u32>() {
-                    GOAL.set(Some(playclock::utc() + Duration::seconds(seconds.into())));
+                    GOAL.set(Some(playclock::utc() + SignedDuration::from_secs(seconds.into())));
                 }
             }
         }
@@ -151,7 +148,7 @@ impl Session {
         // Quest settles the Deep after the hero has finished fishing. The skipped
         // hours hold more than enough time for that.
         for _ in 0..6000 {
-            if !self.state.is_fishing() || self.ui.blocking() {
+            if self.state.active_fishing.is_none() || self.ui.blocking() {
                 break;
             }
             self.tick_game();
@@ -164,7 +161,7 @@ impl Session {
         }
         let next = events.iter().map(|(at, _)| *at).min();
         let to = next.map_or(goal, |at| at.min(goal));
-        let ahead = (to - now).num_milliseconds() + 1;
+        let ahead = to.as_millis() - now.as_millis() + 1;
         if to >= goal {
             GOAL.set(None);
         }
@@ -178,7 +175,7 @@ impl Session {
         let skipping = GOAL.get().is_some();
         let next = self
             .next_event()
-            .map(|(at, kind)| (kind, (at - now).num_seconds().max(0)));
+            .map(|(at, kind)| (kind, (at - now).as_secs().max(0)));
         // For the corner of the screen when a person plays.
         let hint = match next {
             _ if skipping => "Test account    Time flies...".to_string(),
@@ -196,6 +193,6 @@ impl Session {
             }
         };
         let next = next.map(|(kind, seconds)| json!({"kind":kind,"seconds":seconds}));
-        json!({"now":now.timestamp_millis(),"skipping":skipping,"next":next,"hint":hint})
+        json!({"now":now.as_millis(),"skipping":skipping,"next":next,"hint":hint})
     }
 }

@@ -17,7 +17,7 @@ fn consecutive_spots(seed: u64) -> Option<Shots> {
     for tick in 0..60 * SECOND {
         let previous = s.state.fishing.total_fish_caught;
         let events = seeded_tick(&mut s, &mut rng);
-        if s.state.is_in_dungeon() {
+        if s.state.active_dungeon.is_some() {
             return None;
         }
         let kill = events
@@ -48,7 +48,7 @@ fn consecutive_spots(seed: u64) -> Option<Shots> {
         assert!(hud["panel"].is_null());
         let caught = s.state.fishing.total_fish_caught - previous;
         assert_eq!(hud["catches"].as_array().unwrap().len(), caught as usize);
-        if s.state.is_fishing() {
+        if s.state.active_fishing.is_some() {
             assert_eq!(hud["fish"]["swift"], true);
         }
         if caught > 0 {
@@ -60,7 +60,7 @@ fn consecutive_spots(seed: u64) -> Option<Shots> {
                 return None;
             }
             reels.push(tick);
-            if !s.state.is_fishing() {
+            if s.state.active_fishing.is_none() {
                 assert!(hud["fish"].is_null());
                 ends.push(tick);
                 if ends.len() == 1 && tick - start < 6 * SECOND {

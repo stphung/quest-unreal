@@ -212,14 +212,15 @@ class IsolationTest(PlaytestTest):
 
 class LibraryTest(unittest.TestCase):
     def test_every_read_of_the_wall_clock_is_redirected(self):
-        code = ("let a = SystemTime::now(); let b = std::time::SystemTime::now();\n"
-                "let c = Local::now(); let d = chrono::Local::now();\n")
+        code = "let a = SystemTime::now(); let b = std::time::SystemTime::now();"
         made = deep_library.private(Path("Unreal/Bridge/src/some.rs"), code)
-        self.assertEqual("let a = quest::playclock::system(); let b = quest::playclock::system();\n"
-                         "let c = quest::playclock::local(); let d = quest::playclock::local();\n", made)
+        self.assertEqual("let a = quest::playclock::system(); let b = quest::playclock::system();", made)
         self.assertIn("crate::playclock::system()",
                       deep_library.private(Path("QuestCore/src/some.rs"), "SystemTime::now()"))
-        self.assertEqual("quest::playclock::utc()", playclock.redirect("quest::chrono::Utc::now()", "quest"))
+        clock = (REPO / "QuestCore/src/core/clock.rs").read_text()
+        self.assertIn("crate::playclock::utc()", playclock.redirect(clock))
+        with self.assertRaisesRegex(SystemExit, "clock changed"):
+            playclock.redirect(clock + clock)
 
     def test_an_unknown_way_to_read_the_clock_stops_the_build(self):
         with self.assertRaisesRegex(SystemExit, "some.rs reads the wall clock"):
@@ -238,7 +239,7 @@ class LibraryTest(unittest.TestCase):
         for name in deep_library.CHANGES:
             with self.subTest(name=name):
                 code = (REPO / name).read_text()
-                made = deep_library.private(Path(name), playclock.redirect(code, "quest"))
+                made = deep_library.private(Path(name), code)
                 self.assertNotEqual(code, made)
 
     def test_no_library_that_people_play_has_the_clock(self):

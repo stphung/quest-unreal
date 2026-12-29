@@ -9,9 +9,9 @@ FString Percent(double Number)
 {
     return FString::Printf(TEXT("%.0f%%"), Number);
 }
-FString Ranks(int Number)
+FString Ranks(double Number)
 {
-    return FString::Printf(TEXT("%d PR"), Number);
+    return FString::Printf(TEXT("%.0f PR"), Number);
 }
 FString Level(int Number)
 {
@@ -344,12 +344,7 @@ void Board::Forge()
              : Confirm         ? Name + TEXT("   /   ") + Ranks(Cost)
                                : TEXT("The slot keeps its bonus when you change gear."),
              800, 720, 18, Ivory, true, false, 466);
-        if (Confirm && Offer && !TitheAllowed)
-            Keys({{TEXT("Enter"), TEXT("Confirm")},
-                  {TEXT("Left/Right"), TEXT("Mode")},
-                  {TEXT("Esc"), TEXT("Cancel")}},
-                 {TEXT("Left/Right")});
-        else if (!Result && !B(TEXT("enabled")))
+        if (!Result && !B(TEXT("enabled")))
             Keys({{TEXT("Up/Down"), TEXT("Select")},
                   {TEXT("Enter"), TEXT("Enhance")},
                   {TEXT("Esc"), TEXT("Close")}},

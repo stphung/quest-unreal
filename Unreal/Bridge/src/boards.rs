@@ -22,17 +22,13 @@ pub(super) fn reward_label(r: c::menu::ChallengeReward, glass: bool, xp: u64) ->
         } else {
             label.push_str(", ");
         }
-        label.push_str(&format!(
-            "+{} XP",
-            quest::ui::game_common::format_number(xp)
-        ));
+        label.push_str(&format!("+{} XP", quest::utils::format::format_number(xp)));
     }
     label
 }
 
-// The invitation quotes the original stake. Some heroes have less room for
-// fishing ranks than the prize offers. Quest uses the absolute cap even if
-// the Haven dock isn't built. Only the final acknowledgement pays the prize.
+// Quote the hero's actual prize from the invitation through the result.
+// Only the final acknowledgement pays it.
 fn prize<D: DifficultyInfo>(
     state: &GameState,
     fishing_cap: u32,
@@ -40,19 +36,20 @@ fn prize<D: DifficultyInfo>(
     outcome: &str,
     view: &mut Value,
 ) {
-    use quest::core::xp_for_next_level;
+    use quest::core::xp::xp_for_next_level;
     let glass = state.stormglass_discovered;
     let base = d.reward();
     let mut effective = if outcome.is_empty() || outcome == "Win" {
-        base
+        let mut reward = base.within_fishing_limit(state.fishing.rank, fishing_cap);
+        if reward.fishing_ranks < base.fishing_ranks {
+            view["rewardCap"] = json!(format!("Fishing cap at rank {fishing_cap}"));
+        }
+        // Quest saturates prestige on settlement.
+        reward.prestige_ranks = reward.prestige_ranks.min(u64::MAX - state.prestige_rank);
+        reward
     } else {
         Default::default()
     };
-    let room = fishing_cap.saturating_sub(state.fishing.rank);
-    if effective.fishing_ranks > room {
-        effective.fishing_ranks = room;
-        view["rewardCap"] = json!(format!("Fishing cap at rank {fishing_cap}"));
-    }
     let mut xp = 0;
     if !outcome.is_empty() {
         // Keep the percent while playing. The hero may level between a win
@@ -191,8 +188,83 @@ fn a_pending_concession_cannot_override_a_mate_or_stalemate() {
     assert_eq!(display(ChessResult::Loss)["forfeit"], true);
 }
 
+#[test]
+fn aiming_before_launch_keeps_the_first_action_for_the_next_press() {
+    let mut s = crate::Session::new();
+    s.state.active_minigame = Some(Game::RunicShift(c::RunicShiftGame::new(
+        c::RunicShiftDifficulty::Novice,
+    )));
+    let start = s.board().unwrap();
+    s.input("Left");
+    s.input("R");
+    let aimed = s.board().unwrap();
+    assert_ne!(aimed["cursor"], start["cursor"]);
+    assert_eq!(aimed["waiting"], true);
+    assert_eq!(aimed["canRaise"], false);
+    assert_eq!(aimed["canSwap"], false);
+    assert_eq!(aimed["grid"], start["grid"]);
+    s.input("SpaceBar");
+    let launched = s.board().unwrap();
+    assert_eq!(launched["cursor"], aimed["cursor"]);
+    assert_eq!(launched["grid"], start["grid"]);
+    assert_eq!(launched["canRaise"], true);
+
+    s.state.active_minigame = Some(c::jezzball::logic::start_jezzball_game(
+        c::JezzballDifficulty::Novice,
+    ));
+    let start = s.board().unwrap();
+    s.input("Up");
+    s.input("X");
+    let aimed = s.board().unwrap();
+    assert_ne!(aimed["cursor"], start["cursor"]);
+    assert_ne!(aimed["horizontal"], start["horizontal"]);
+    assert_eq!(aimed["waiting"], true);
+    s.input("Enter");
+    let launched = s.board().unwrap();
+    assert_eq!(launched["waiting"], false);
+    assert_eq!(launched["cursor"], aimed["cursor"]);
+    assert_eq!(launched["horizontal"], aimed["horizontal"]);
+    assert!(launched["wall"].is_null());
+}
+
+#[test]
+fn shard_routes_keep_the_merged_value_and_both_sources() {
+    let mut s = crate::Session::new();
+    let mut game = c::ShardFusionGame::new(c::ShardFusionDifficulty::Novice);
+    game.board[0] = [2, 0, 2, 8];
+    s.state.active_minigame = Some(Game::ShardFusion(game));
+    s.input("Left");
+    let board = s.board().unwrap();
+    assert_eq!(board["before"][0], json!([2, 0, 2, 8]));
+    assert_eq!(board["grid"][0], json!([4, 8, 0, 0]));
+    assert_eq!(board["empty"], 14);
+    assert_eq!(
+        board["paths"],
+        json!([
+            [[0, 0], [0, 0], 4],
+            [[0, 2], [0, 0], 4],
+            [[0, 3], [0, 1], 8]
+        ])
+    );
+}
+
+#[test]
+fn go_scores_include_the_advertised_head_start_once() {
+    let mut s = crate::Session::new();
+    let mut game = c::GoGame::new(c::GoDifficulty::Novice);
+    // The board is empty after Black and White each pass once.
+    for _ in 0..2 {
+        assert!(c::go::logic::make_move(&mut game, c::GoMove::Pass));
+    }
+    s.state.active_minigame = Some(Game::Go(game));
+    let board = s.board().unwrap();
+    assert_eq!(board["passes"], 2);
+    assert_eq!(board["final"][0], 0);
+    assert_eq!(board["final"][1], board["whiteHeadStart"]);
+}
+
 // A discovery or achievement can cover the board while the next tick
-// still needs to compute the opponent's move.
+// still needs to advance the opponent's turn.
 pub fn thinking(state: &GameState) -> bool {
     match state.active_minigame.as_ref() {
         Some(Game::Chess(g)) => g.ai_thinking,
@@ -203,8 +275,8 @@ pub fn thinking(state: &GameState) -> bool {
     }
 }
 
-/// Quest stops a challenge prize at the hero's own maximum fishing rank, which
-/// depends on the Fishing Dock.
+/// Quest converts fishing ranks beyond the hero's Fishing Dock limit to
+/// Stormglass, or to level XP before discovery.
 pub fn view(state: &GameState, fishing_cap: u32) -> Option<Value> {
     macro_rules! board {
         ($g:ident,$kind:ident,$fields:expr) => {
@@ -232,17 +304,12 @@ pub fn view(state: &GameState, fishing_cap: u32) -> Option<Value> {
             };
             // The engine rounds bird_y, and both opening rows are safe.
             // Express the visible gap as a half-open range of cell edges.
-            let half = f64::from(g.pipe_gap) * 0.5;
             let gates: Vec<_> = g
                 .pipes
                 .iter()
                 .map(|p| {
-                    json!([
-                        p.x,
-                        (f64::from(p.gap_center) - half).floor(),
-                        (f64::from(p.gap_center) + half).ceil() + 1.,
-                        p.passed
-                    ])
+                    let (top, bottom) = g.drawn_gap(p.gap_center, 1.);
+                    json!([p.x, top as f64, (bottom + 1) as f64, p.passed])
                 })
                 .collect();
             board!(
@@ -355,6 +422,7 @@ pub fn view(state: &GameState, fishing_cap: u32) -> Option<Value> {
              "cursor":[g.cursor_row,g.cursor_col],"open":g.board.iter().flatten().filter(|&&n|n==0).count()})
         ),
         Game::Rune(g) => {
+            use c::rune::FeedbackMark;
             let guesses: Vec<_> = g
                 .guesses
                 .iter()
@@ -363,9 +431,9 @@ pub fn view(state: &GameState, fishing_cap: u32) -> Option<Value> {
                         .feedback
                         .iter()
                         .map(|mark| match mark {
-                            c::FeedbackMark::Exact => 2,
-                            c::FeedbackMark::Misplaced => 1,
-                            c::FeedbackMark::Wrong => 0,
+                            FeedbackMark::Exact => 2,
+                            FeedbackMark::Misplaced => 1,
+                            FeedbackMark::Wrong => 0,
                         })
                         .collect();
                     json!([guess.runes, feedback])
@@ -382,54 +450,31 @@ pub fn view(state: &GameState, fishing_cap: u32) -> Option<Value> {
             )
         }
         Game::ShardFusion(g) => {
-            use c::shard_fusion::{ShardFusionAnimState as A, FLASH_TICKS, SLIDE_TICKS};
+            use c::shard_fusion::{ShardFusionAnimState as A, SLIDE_TICKS};
             let (sliding, flash) = match g.anim_state {
                 A::Idle => (0., 0.),
                 A::Sliding(n) => (n as f32 / SLIDE_TICKS as f32, 0.),
-                A::Flashing(n) => (0., n as f32 / FLASH_TICKS as f32),
+                // Unreal plays its own burst on entry into the flash phase.
+                A::Flashing(_) => (0., 1.),
             };
             let paths: Vec<_> = g
                 .slide_moves
                 .iter()
-                .map(|s| (s.from, s.to, s.value))
+                .map(|s| (s.from, s.to, g.board[s.to.0][s.to.1]))
                 .collect();
+            let empty = g.board.iter().flatten().filter(|&&n| n == 0).count();
             board!(
                 g,
                 ShardFusion,
                 json!({"grid":g.board,"score":g.score,"highest":g.highest_tile(),"target":g.difficulty.target_value(),
-                "empty":g.empty_count(),"merges":g.merged_cells,"before":g.pre_slide_board,"paths":paths,
+                "empty":empty,"merges":g.merged_cells,"before":g.pre_slide_board,"paths":paths,
                 "sliding":sliding,"flash":flash,"slideTicks":SLIDE_TICKS})
             )
         }
         Game::Chess(g) => {
-            use quest::chess_engine::{Color, Evaluate, GameResult, Move, Piece, Position};
+            use quest::chess_engine::{Color, Piece, Position};
             let cell = |(file, rank): (u8, u8)| [7 - rank, file];
-            // Quest commits only Continuing boards. The mating or stalemating
-            // move is in its log, with the live position still one ply behind.
-            // Replay that move on a copy for the HUD. Never replay a forfeit.
-            let board = match (g.game_result, g.last_move) {
-                (Some(c::ChessResult::Win | c::ChessResult::Draw), Some((a, b))) => {
-                    let pos = |(file, rank): (u8, u8)| Position::new(rank.into(), file.into());
-                    let from = pos(a);
-                    let mv = match g.board.get_piece(from) {
-                        Some(piece) if piece.is_king() && a.0.abs_diff(b.0) == 2 => {
-                            if b.0 > a.0 {
-                                Move::KingSideCastle
-                            } else {
-                                Move::QueenSideCastle
-                            }
-                        }
-                        _ => Move::Piece(from, pos(b)),
-                    };
-                    match g.board.play_move(mv) {
-                        GameResult::Victory(_) | GameResult::Stalemate => {
-                            g.board.apply_eval_move(mv)
-                        }
-                        _ => g.board,
-                    }
-                }
-                _ => g.board,
-            };
+            let board = g.board;
             let turn = board.get_turn_color();
             let map: Vec<_> = (0..8)
                 .rev()
@@ -512,6 +557,7 @@ pub fn view(state: &GameState, fishing_cap: u32) -> Option<Value> {
                 Go,
                 json!({"pieces":field,"w":g.board.len(),"cursor":g.cursor,"last":last,"ko":g.ko_point,
                 "passes":g.consecutive_passes,"black":g.captured_by_black,"white":g.captured_by_white,
+                "whiteHeadStart":c::go::logic::WHITE_HEAD_START,
                 "legal":c::go::logic::is_legal_move(g,g.cursor.0,g.cursor.1),"ai":g.ai_thinking,"final":totals})
             )
         }
@@ -526,7 +572,7 @@ pub fn view(state: &GameState, fishing_cap: u32) -> Option<Value> {
                     _ => 0,
                 })
                 .collect();
-            let legal: Vec<_> = c::morris::get_legal_moves(g)
+            let legal: Vec<_> = c::morris::logic::get_legal_moves(g)
                 .into_iter()
                 .filter_map(|m| match m {
                     M::Move { from, to } if Some(from) == g.selected_position => Some(to),
@@ -605,7 +651,7 @@ fn surge(g: &c::RunicShiftGame) -> Value {
     };
     // A swap can include one empty cell. Cursor movement remains legal
     // during both settling and clearing, even while swap and rise are busy.
-    let settled = !g.has_active_animation() && g.clear_timer_ms == 0;
+    let settled = !g.waiting_to_start && !g.has_active_animation() && g.clear_timer_ms == 0;
     let pair = &g.grid[g.cursor_row][g.cursor_col..=g.cursor_col + 1];
     let swappable = settled
         && pair.iter().any(Option::is_some)

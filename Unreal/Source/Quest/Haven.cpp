@@ -127,8 +127,7 @@ void Retained(Board &B, const View &Vault)
     {
         B.Text(TEXT("Prestige rank increased"), 1307, 549, 23, Ruby, true, true, 355);
         B.Wrap(B.S(TEXT("warning")), 1143, 602, 21, Ivory, 329, 30);
-        B.Text(TEXT("Go back. Confirming now can record"), 1307, 682, 17, Sun, true, true, 365);
-        B.Text(TEXT("an extra Deep generation."), 1307, 706, 17, Sun, true, true, 365);
+        B.Text(TEXT("Go back to reach the new level."), 1307, 682, 17, Sun, true, true, 365);
     }
     else if (Confirm)
     {
@@ -199,7 +198,7 @@ void Board::Haven()
             Line(X, Top + 17, Mid + (Width * .5 - 9) * Sign, Top + 17, A(Brass, .74), 1.3);
             Gem({X, Top + 17}, 4, 5, Sun);
         }
-        Text(TEXT("ACTIVE BONUSES"), Mid, Top + 17, 15, Sea, true, true, 145, 122);
+        Text(TEXT("BONUS HIGHLIGHTS"), Mid, Top + 17, 15, Sea, true, true, 145, 100);
         int Index = 0;
         for (int Row = 0; Row < Rows; ++Row)
         {
@@ -215,7 +214,7 @@ void Board::Haven()
         }
     }
     Text(TEXT("PRESTIGE"), 960, 40, 15, Mute, true, true, 148, 143);
-    Text(FString::Printf(TEXT("%d PR"), int(N(TEXT("prestige")))), 960, 78, 30, Sun, true, true, 154);
+    Text(FString::Printf(TEXT("%.0f PR"), N(TEXT("prestige"))), 960, 78, 30, Sun, true, true, 154);
     for (int I = 0; I < FMath::Min(int(Hearth::Count), Rooms.Num()); I++)
     {
         const auto Room = Rooms[I]->AsObject();
@@ -293,7 +292,7 @@ void Board::Haven()
                 Gem({X + 9, Top}, 8, 10, Ink);
                 if (!Met)
                     Gem({X + 9, Top}, 5, 7, Night);
-                Text(J ? FString::Printf(TEXT("%d prestige ranks"), Storm->GetIntegerField(TEXT("cost")))
+                Text(J ? FString::Printf(TEXT("%.0f prestige ranks"), Storm->GetNumberField(TEXT("cost")))
                        : TEXT("Catch the Storm Leviathan"),
                      X + 30, Top, 19, Ink, false, true, W - 30);
             }
@@ -339,9 +338,9 @@ void Board::Haven()
     if (D.HasTypedField<EJson::Number>(TEXT("cost")))
     {
         Mark(X, 659, W, Inspect ? TEXT("Cost") : TEXT("Spend"),
-             FString::Printf(TEXT("%d PR"), int(N(TEXT("cost")))), Sun);
+             FString::Printf(TEXT("%.0f PR"), N(TEXT("cost"))), Sun);
         if (D.HasTypedField<EJson::Number>(TEXT("after")) && N(TEXT("prestige")) >= N(TEXT("cost")))
-            Mark(X, 694, W, TEXT("Remaining"), FString::Printf(TEXT("%d PR"), int(N(TEXT("after")))), Ivory);
+            Mark(X, 694, W, TEXT("Remaining"), FString::Printf(TEXT("%.0f PR"), N(TEXT("after"))), Ivory);
     }
     if (!S(TEXT("warning")).IsEmpty())
         Text(S(TEXT("warning")), 1313, 728, 17,

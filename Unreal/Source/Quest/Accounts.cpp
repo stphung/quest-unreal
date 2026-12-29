@@ -28,8 +28,8 @@ FString HeroText(const View &H)
     if (H->TryGetBoolField(TEXT("damaged"), Bad) && Bad)
         return TEXT("Save unreadable");
     FString Rank = FString::Printf(TEXT("Level %d"), H->GetIntegerField(TEXT("level")));
-    if (int R = H->GetIntegerField(TEXT("rank")))
-        Rank += FString::Printf(TEXT("   ·   Prestige %d"), R);
+    if (const double R = H->GetNumberField(TEXT("rank")))
+        Rank += FString::Printf(TEXT("   ·   Prestige %.0f"), R);
     if (int Asc = H->GetIntegerField(TEXT("ascension")))
         Rank += FString::Printf(TEXT("   ·   Ascension %d"), Asc);
     return Rank;

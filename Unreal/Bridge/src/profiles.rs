@@ -14,6 +14,7 @@ use quest::{
         input::*,
         manager::{CharacterInfo, CharacterManager},
     },
+    core::clock::UtcTime,
     enhancement, haven,
     input::GameOverlay,
     ratatui::crossterm::event::{KeyCode, KeyEvent},
@@ -66,30 +67,31 @@ pub(crate) struct Lobby {
 }
 
 impl Lobby {
-    fn new(manager: &CharacterManager, figures: &Figures, index: usize) -> Option<Self> {
+    fn new(
+        manager: &CharacterManager,
+        figures: &Figures,
+        mut select: CharacterSelectScreen,
+    ) -> Option<Self> {
         let heroes = manager.list_characters().ok()?;
+        select.follow_hero(&heroes);
         let cards = heroes.iter().map(|h| {
             // Quest's list carries only the header. The preview also needs the gear.
             let kit = (!h.is_corrupted).then(|| manager.load_character(&h.filename).ok()).flatten();
             let (gear, sigils) = kit.map(|s| (s.equipment, s.storm_sigils)).unwrap_or_default();
-            let saved = quest::chrono::DateTime::from_timestamp(h.last_save_time, 0)
+            let saved = UtcTime::from_secs(h.last_save_time)
                 .filter(|_| h.last_save_time > 0 && !h.is_corrupted)
-                .map(|stamp| stamp.with_timezone(&quest::chrono::Local).format("%b %-d, %Y  %H:%M").to_string())
+                .map(|stamp| stamp.format_local("%b %-d, %Y  %H:%M"))
                 .unwrap_or_default();
             json!({
                 "name":h.character_name,"file":h.filename, "level":h.character_level,"rank":h.prestige_rank,
                 "ascension":h.ascension_level, "time":h.play_time_seconds,"damaged":h.is_corrupted,
-                "class":character::get_adventurer_rank(h.character_level),
+                "class":character::prestige::get_adventurer_rank(h.character_level),
                 "equipment":crate::equipment_view(&gear),
                 "figure":figures.of(&h.character_id).name(),
                 "saved":saved, "equipped":gear.iter_equipped().count(),
                 "sigils":sigils.sigils.iter().flatten().count()
             })
         }).collect();
-        let mut select = CharacterSelectScreen::new();
-        // Like the startup screen, keep the row even if save times reorder
-        // the heroes. A slot removed outside the game cannot stay selected.
-        select.selected_index = index.min(heroes.len().saturating_sub(1));
         Some(Self {
             select,
             heroes,
@@ -177,8 +179,6 @@ impl Lobby {
             "moreAccounts":session.library.as_ref().map_or(0, |l|l.more_accounts),
             "local":session.library.as_ref().is_none_or(|l|l.is_local()),
             "readOnly":!session.ui.profiles.save_warning.is_empty(),
-            "renameOffline":matches!(self.page,Page::Rename(_)) && self.heroes.get(self.select.selected_index)
-                .is_some_and(|h|quest::chrono::Utc::now().timestamp().saturating_sub(h.last_save_time)>60),
             "canSwitch":self.can_switch() && session.library.is_some(),
             "page":page, "heroes":self.cards, "cursor":self.select.selected_index, "canSubmit":can_submit,
             "name":text, "figure":self.figure.name(), "warning":warning,
@@ -209,7 +209,7 @@ pub(crate) struct Profiles {
     pub(crate) figures: Figures,
     pub lobby: Option<Lobby>,
     // The terminal owns these across trips from the roster into a game.
-    selected_row: usize,
+    selection: Option<CharacterSelectScreen>,
     startup_browser: AchievementBrowserState,
 }
 
@@ -273,12 +273,16 @@ impl Session {
         if !self.roster_safe() {
             return;
         }
-        let Some(manager) = &self.ui.profiles.manager else {
+        let profiles = &mut self.ui.profiles;
+        let Some(manager) = &profiles.manager else {
             self.ui.quit = true;
             return;
         };
-        let profiles = &self.ui.profiles;
-        let Some(mut lobby) = Lobby::new(manager, &profiles.figures, profiles.selected_row) else {
+        let select = profiles
+            .selection
+            .take()
+            .unwrap_or_else(CharacterSelectScreen::new);
+        let Some(mut lobby) = Lobby::new(manager, &profiles.figures, select) else {
             self.ui.quit = true;
             return;
         };
@@ -394,7 +398,8 @@ impl Session {
                 };
                 true
             }
-            KeyCode::Char('t' | 'T') => true,
+            // The terminal's Time Vault and Act II launch aren't part of Unreal.
+            KeyCode::Char('t' | 'T' | 'v' | 'V') => true,
             KeyCode::Char('!') => {
                 self.show_report(false);
                 true
@@ -501,8 +506,8 @@ impl Session {
                     if let Some(library) = &mut self.library {
                         library.playing();
                     }
-                    self.ui.profiles.selected_row = index;
-                    self.ui.profiles.lobby = None;
+                    let profiles = &mut self.ui.profiles;
+                    profiles.selection = profiles.lobby.take().map(|lobby| lobby.select);
                     // Quest initializes both play clocks after the hero loads.
                     // Do not charge this session for time spent on the roster.
                     self.ui.resumed = true;
@@ -527,11 +532,6 @@ impl Session {
             return;
         }
         let figure = lobby.figure;
-        let row = if matches!(lobby.page, Page::Rename(_)) {
-            index
-        } else {
-            0
-        };
         let creating = code == KeyCode::Enter && matches!(lobby.page, Page::Create(_));
         let mut made = None;
         let changed = if code == KeyCode::Enter {
@@ -596,7 +596,12 @@ impl Session {
                 id.is_none_or(|id| profiles.figures.choose(files.path(), &id, figure).is_err());
         }
         // New and Delete reset selection in the terminal. Rename preserves it.
-        if let Some(fresh) = Lobby::new(manager, &profiles.figures, row) {
+        let select = if matches!(lobby.page, Page::Rename(_)) {
+            std::mem::replace(&mut lobby.select, CharacterSelectScreen::new())
+        } else {
+            CharacterSelectScreen::new()
+        };
+        if let Some(fresh) = Lobby::new(manager, &profiles.figures, select) {
             *lobby = fresh;
             if unkept {
                 lobby.warning = UNKEPT.into();
@@ -606,6 +611,8 @@ impl Session {
                     library.playing();
                 }
             }
+        } else {
+            self.protect_roster("Unable to reload the hero list.".into());
         }
     }
 }

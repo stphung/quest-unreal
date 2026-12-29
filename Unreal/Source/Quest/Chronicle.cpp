@@ -192,8 +192,8 @@ void AttributePage(Board &B, const FQuestSession &Run)
         B.Text(Row[1]->AsString(), X + 200, Y, 22, Ivory, false, true, 192);
     }
     B.Rule(734, 562, 816);
-    const double Pr = Run.Number(TEXT("prestige"));
-    const double Required = Run.Number(TEXT("required")), Level = Run.Number(TEXT("level"));
+    const double Pr = Run.Frame->GetNumberField(TEXT("prestige"));
+    const double Required = Run.Frame->GetNumberField(TEXT("required")), Level = Run.Number(TEXT("level"));
     const bool ReadyNow = B.B(TEXT("canPrestige"));
     B.Text(TEXT("Prestige  ") + Digits(Pr) + TEXT("    /    ") + B.S(TEXT("prestigeTier")), 735, 604, 28, Sun,
            false, true, 529);
@@ -514,20 +514,7 @@ void LogPage(Board &B)
     for (int I = 0; I < Rows.Num(); I++)
     {
         const auto &Row = Rows[I]->AsArray();
-        FString Message = Row[0]->AsString();
-        // The terminal prefixes entries with an emoji, and catches with two.
-        // Preserve names in non-Latin scripts following those marks.
-        auto Marked = [&Message] {
-            const TCHAR First = Message.IsEmpty() ? 0 : Message[0];
-            return (First >= 0x2300 && First < 0x2e80) || (First >= 0xd83c && First <= 0xd83e);
-        };
-        int32 Space;
-        while (Marked() && Message.FindChar(TEXT(' '), Space) && Space <= 4)
-            Message.RightChopInline(Space + 1);
-        Message.TrimStartAndEndInline();
-        // Quest may clear the defeated actor before formatting its log.
-        if (Message.StartsWith(TEXT("defeated!")))
-            Message = TEXT("Enemy ") + Message;
+        const FString Message = Row[0]->AsString();
         const bool Crit = Row[1]->AsBool(), Own = Row[2]->AsBool();
         const double Y = 189 + 64 * I;
         const C Edge = Crit ? Sun : Own ? Sea : Ruby;

@@ -9,8 +9,8 @@ use crate::{Session, GEAR_SLOTS};
 use quest::{
     achievements::AchievementId,
     challenges::{self, menu, ActiveMinigame},
-    character::get_next_prestige_tier,
-    core::KILLS_FOR_BOSS,
+    character::prestige::get_next_prestige_tier,
+    core::{clock::UtcTime, KILLS_FOR_BOSS},
     deep::{self, GuildRank},
     dungeon::{self, RoomState, RoomType, DIR_OFFSETS},
     fishing::{self, FishingPhase},
@@ -52,18 +52,20 @@ impl Session {
                 return Ok(chapter.note.into());
             }
             ("match", _) => {
-                let mark = jump::mark(self.state.current_zone_id());
+                let mark = jump::mark(self.state.zone_progression.current_zone_id);
                 self.grow(mark.level, mark.prestige, mark.ascension);
                 jump::dress(&mut self.state, &mark, &mut rand::rng());
             }
             ("levelup", _) => {
-                let goal = quest::core::xp_for_next_level(self.state.character_level);
+                let goal = quest::core::xp::xp_for_next_level(self.state.character_level);
                 self.state.character_xp = goal.saturating_sub(1);
                 return done();
             }
             ("ready", _) => {
                 let tier = get_next_prestige_tier(self.state.prestige_rank);
-                let level = tier.required_level.max(self.state.character_level);
+                let needed = u32::try_from(tier.required_level)
+                    .map_err(|_| "The next prestige requires more than the maximum hero level")?;
+                let level = needed.max(self.state.character_level);
                 self.grow(level, self.state.prestige_rank, self.state.ascension_level);
                 self.settle();
                 return Ok(format!("Press P to reach {}", tier.name));
@@ -112,7 +114,10 @@ impl Session {
                 self.state.zone_progression.kills_in_subzone = KILLS_FOR_BOSS;
                 self.state.zone_progression.fighting_boss = true;
                 self.state.combat_state.boss_fight_timer = 0.;
-                quest::core::enemy_spawning::spawn_enemy_if_needed(&mut self.state);
+                quest::core::enemy_spawning::spawn_enemy_if_needed(
+                    &mut self.state,
+                    &mut rand::rng(),
+                );
             }
             ("win", _) => {
                 let foe = self.state.combat_state.current_enemy.as_mut();
@@ -223,7 +228,7 @@ impl Session {
             ("overcharge", _) => self.state.debug_force_overcharge ^= true,
             ("deep", part) => self.deep_act(part)?,
             ("cores", _) => {
-                let ready = quest::chrono::Utc::now().timestamp() - 2 * 86400;
+                let ready = UtcTime::now().as_secs() - 2 * 86400;
                 let cores = quest::power_cores::get_unlocked_cores(&self.achievements);
                 if cores.is_empty() {
                     return Err("Power cores come with layers 3, 7, 12, 18, 25 and 30".into());
@@ -265,12 +270,12 @@ impl Session {
                 self.grow(count, self.state.prestige_rank, self.state.ascension_level);
             }
             ("prestige", _) => {
-                self.state.prestige_rank = count;
+                self.state.prestige_rank = value as u64;
                 let total = &mut self.state.total_prestige_count;
-                *total = (*total).max(u64::from(count.min(120)));
+                *total = (*total).max(self.state.prestige_rank.min(120));
             }
             ("ascension", _) => self.state.ascension_level = count,
-            ("attributes", _) => fixtures::set_attributes(&mut self.state, count),
+            ("attributes", _) => fixtures::set_attributes(&mut self.state, value as u64),
             ("gear", "rarity") => {
                 self.debug.picks.rarity = value;
                 return done();
@@ -296,7 +301,7 @@ impl Session {
                 }
             }
             ("zone", _) => return self.travel(count, 1),
-            ("part", _) => return self.travel(self.state.current_zone_id(), count),
+            ("part", _) => return self.travel(self.state.zone_progression.current_zone_id, count),
             ("kills", _) => {
                 self.state.zone_progression.kills_in_subzone = count;
                 if count < KILLS_FOR_BOSS && self.state.zone_progression.fighting_boss {
@@ -375,12 +380,12 @@ impl Session {
         Ok(format!(
             "Zone {}, {zone}, at level {} and prestige {}",
             place.current_zone_id,
-            grouped(hero.character_level.into()),
-            grouped(hero.prestige_rank.into())
+            grouped(hero.character_level),
+            grouped(hero.prestige_rank)
         ))
     }
 
-    fn grow(&mut self, level: u32, prestige: u32, ascension: u32) {
+    fn grow(&mut self, level: u32, prestige: u64, ascension: u32) {
         let hero = &mut self.state;
         hero.character_level = level;
         hero.character_xp = 0;
@@ -395,7 +400,7 @@ impl Session {
         let level = if picks.item_level > 0 {
             picks.item_level as u32
         } else {
-            self.state.current_zone_id() * 10
+            self.state.zone_progression.current_zone_id * 10
         };
         let slot = GEAR_SLOTS[slot];
         let names = get_base_name(slot);
@@ -477,11 +482,12 @@ impl Session {
 
     fn enter_dungeon(&mut self) -> Done {
         let size = DUNGEONS[self.debug.picks.dungeon as usize];
-        let zone = self.state.current_zone_id();
+        let zone = self.state.zone_progression.current_zone_id;
         // Quest rolls the size from the hero's progress, so try several heroes.
         let made = (0..4000).find_map(|n| {
             let (level, prestige) = [(1, 0), (40, 4), (120, 10), (500, 30)][n % 4];
-            let made = dungeon::generate_dungeon(level, prestige, zone);
+            let made =
+                dungeon::generation::generate_dungeon(level, prestige, zone, &mut rand::rng());
             (made.size == size).then_some(made)
         });
         let made = made.ok_or("Quest never rolled that size")?;
@@ -596,15 +602,17 @@ impl Session {
         }
         match part {
             "finish" => {
-                let missions = &mut self.deep.session.active_missions;
-                if missions.is_empty() {
-                    return Err("Nobody is out on a mission".into());
-                }
-                let now = quest::chrono::Utc::now();
-                for mission in missions {
-                    let left = mission.ends_at - now;
-                    mission.started_at -= left;
-                    mission.ends_at = now;
+                let company = &mut self.deep.session;
+                let last = company
+                    .active_missions
+                    .iter()
+                    .map(|m| m.ends_at)
+                    .max()
+                    .ok_or("Nobody is out on a mission")?;
+                let now = UtcTime::now();
+                if last > now {
+                    // Quest stops each mission at its end, when injury recovery starts.
+                    deep::missions::accelerate_missions(company, last - now);
                 }
             }
             "missions" => jump::refresh_missions(&mut self.deep),

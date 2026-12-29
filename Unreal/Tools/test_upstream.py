@@ -22,6 +22,7 @@ serde = {{ version = "1.0", features = [{features}] }}
 rand = "0.10"
 """
 SOURCES = {
+    "rust-toolchain.toml": "[toolchain]\nchannel = \"stable\"\n",
     "QuestCore/Cargo.toml": CARGO.format(name="quest", features='"derive", "rc"'),
     "QuestCore/src/lib.rs": "pub mod items;\n",
     "QuestCore/src/main.rs": "mod tick_events;\nuse quest::items;\n",
@@ -281,7 +282,8 @@ class TrialTests(SeamTest):
         tools.mkdir()
         calls = tools / "calls"
         cargo = tools / "cargo"
-        stand_in.program(cargo, "import fnmatch, sys\ncall = ' '.join(sys.argv[1:])\n"
+        stand_in.program(cargo, "import fnmatch, sys\nfrom pathlib import Path\n"
+                         "assert Path('../../rust-toolchain.toml').exists()\ncall = ' '.join(sys.argv[1:])\n"
                          f"print(call, file=open({str(calls)!r}, 'a'))\nsys.exit(fnmatch.fnmatch(call, {failing!r}))")
         (self.root / upstream.BRIDGE / "src").mkdir()
         for name in ("build.rs", "src/lib.rs", "rules.golden", "saves.golden"):
@@ -289,6 +291,14 @@ class TrialTests(SeamTest):
         with mock.patch.dict(os.environ, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}"), \
                 redirect_stdout(io.StringIO()):
             return (*upstream.build(self.root, self.core, "HEAD"), calls.read_text())
+
+    def test_failed_comparison_cannot_claim_unchanged_balance_or_saves(self):
+        adapt, decide, unchecked, _ = self.run_build("*golden*")
+        status, out = self.trial(adapt=adapt, unchecked=unchecked, **decide)
+        self.assertEqual(status, 1)
+        for title in upstream.GOLDEN.values():
+            self.assertIn(f"{title}\n  Not compared", out)
+        self.assertNotIn("QUEST_BLESS=saves", out)
 
     def test_what_a_failed_build_leaves_open_is_said(self):
         adapt, decide, unchecked, calls = self.run_build("build*")

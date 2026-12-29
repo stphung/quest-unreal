@@ -148,16 +148,15 @@ impl Play {
         }
     }
     fn wait_for_ai(&mut self) {
-        let thinking = |g: &Game| match g {
-            Game::Morris(m) => m.ai_thinking,
-            Game::Gomoku(m) => m.ai_thinking,
-            Game::Chess(m) => m.ai_thinking,
-            Game::Go(m) => m.ai_thinking,
-            _ => false,
-        };
+        // A Go turn depends on a real worker. Pace the simulated frames so
+        // the watchdog and the recorded clock allow it time to reply.
+        let go = matches!(self.game(), Game::Go(_));
         for _ in 0..600 {
-            if self.done() || !thinking(self.game()) {
+            if self.done() || !crate::boards::thinking(&self.s.state) {
                 return;
+            }
+            if go {
+                std::thread::sleep(Duration::from_nanos(1_000_000_000 / FPS));
             }
             self.frames(1);
         }
@@ -191,25 +190,25 @@ impl Play {
         };
         self.frames(34);
         self.acknowledge();
+        let s = &mut self.s;
+        let x = &s.state;
+        let cap = quest::fishing::get_max_fishing_rank(s.haven.fishing_rank_bonus());
         let reward = if won {
-            reward
+            reward.within_fishing_limit(x.fishing.rank, cap)
         } else {
             ChallengeReward::default()
         };
-        let s = &mut self.s;
         assert!(!s.achievements.is_unlocked(achievement));
         assert_eq!(s.achievements.total_minigame_wins, 0);
-        let x = &s.state;
         let xp = if x.stormglass_discovered {
             0
         } else {
-            quest::core::xp_for_next_level(x.character_level.max(1)) * (reward.stormglass / 10)
+            quest::core::xp::xp_for_next_level(x.character_level.max(1)) * (reward.stormglass / 10)
                 / 100
         };
-        let cap = quest::fishing::get_max_fishing_rank(s.haven.fishing_rank_bonus());
         let expected = (
-            x.prestige_rank + reward.prestige_ranks,
-            (x.fishing.rank + reward.fishing_ranks).min(cap.max(x.fishing.rank)),
+            x.prestige_rank.saturating_add(reward.prestige_ranks),
+            x.fishing.rank + reward.fishing_ranks,
             x.stormglass
                 + if x.stormglass_discovered {
                     reward.stormglass

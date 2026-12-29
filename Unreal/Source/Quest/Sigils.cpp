@@ -286,7 +286,7 @@ void Board::Surge()
     }
     if (!Finished)
     {
-        const C Edge = CanSwap && !Notice ? Ivory : Mute;
+        const C Edge = (Waiting || CanSwap) && !Notice ? Ivory : Mute;
         Focus(Q, Step * 2 + 3, Step + 3, Edge);
         // A single arrow points into the vacant space. Two arrows trade
         // places. Keep the badge off the gold line and out of the symbols.
@@ -353,7 +353,7 @@ void Board::Surge()
         const FString Activity =
             Waiting && LastAttempt   ? TEXT("Overflow. Space for your last attempt.")
             : Waiting && Restart      ? TEXT("Overflow. Try again.")
-            : Waiting                 ? TEXT("Swap a pair, or raise a new row")
+            : Waiting                 ? TEXT("Aim before the rows start rising")
             : AtRim && LastAttempt    ? TEXT("The next rise ends the challenge!")
             : AtRim                   ? TEXT("The next rise costs an attempt!")
             : Motion == TEXT("Swap")  ? TEXT("Swapping sigils")
@@ -384,7 +384,8 @@ void Board::Surge()
             }
     }
     if (Waiting)
-        Keys({{TEXT("Space"), Restart ? TEXT("Retry") : TEXT("Start")}});
+        Keys({{TEXT("Space"), Restart ? TEXT("Retry") : TEXT("Start")},
+              {TEXT("Arrows"), TEXT("Move")}});
     else
     {
         TArray<FString> Unavailable;

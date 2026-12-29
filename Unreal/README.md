@@ -102,13 +102,15 @@ At the water, the hero carries a bucket onto the pier, puts it down and takes th
 | Field | F2, Esc | Toggle the HUD or open the menu |
 | Roster or field | W, ! | Open the wiki prompt or report an issue |
 
-**Prestige warning.** If a Power Core raises your rank while you’re confirming prestige or choosing equipment to keep, press **Esc** to back out and check the new requirement. Confirming while ineligible can record an extra generation in The Deep without granting a rank. This behavior comes from the original game.
+**Prestige warning.** If a Power Core raises your rank while you’re confirming prestige or choosing equipment to keep, press **Esc** to back out and check the new requirement. Quest rechecks eligibility before confirming, so a stale confirmation cannot start a new generation in The Deep.
 
 **Quit game** asks before closing. Press **Enter** or click **Quit game** to confirm, or press **Esc** to return to the menu. If the final local save fails, Quest stays open. Resolve the warning and confirm again.
 
 Quitting or returning to the roster forfeits pending challenges. In Challenges, use **Enter** to inspect an invitation, **↑ ↓** to choose difficulty and **Enter** to accept. Acknowledge results with **Enter**, then press it again after the countdown.
 
-During Skyward Gauntlet, Serpent’s Path, Containment Breach or Sigil Surge, press **Esc** once to pause. **Space** resumes without making a move. A second **Esc** forfeits the match. These controls become available after you start the round.
+Before starting Containment Breach, use the **arrow keys** to aim and **X** to rotate the wall. In Sigil Surge, use the **arrow keys** to choose a pair. **Space** starts either round and keeps your aim. Press **Space** again to build or swap. In Sigil Surge, **R** raises a row once play begins.
+
+In Skyward Gauntlet, Serpent’s Path, Containment Breach and Sigil Surge, **Esc** pauses play and asks whether to forfeit. Press **Space** to resume without making a move or **Esc** again to forfeit. You can also forfeit before starting. In that case **Space** dismisses the question and leaves the round waiting.
 
 ## What drives the game
 

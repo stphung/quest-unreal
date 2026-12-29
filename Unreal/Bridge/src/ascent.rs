@@ -243,7 +243,7 @@ fn act(s: &mut Session, t: u64) {
                 s.input("Enter");
             }
         }
-        assert_eq!(s.state.player_level(), 1);
+        assert_eq!(s.state.character_level, 1);
         return;
     }
     if s.deep.persistent.discovered {
@@ -284,14 +284,14 @@ fn act(s: &mut Session, t: u64) {
     }
     // Passive Power Core and Woven Reality income alone does not re-run
     // account unlocks. A reset after the PR requirement is met does.
-    let resync = s.state.current_zone_id() == s.deep.persistent.fracture_zone_cap
-        && s.state.cached_loom_zone_cap > s.state.current_zone_id()
+    let resync = s.state.zone_progression.current_zone_id == s.deep.persistent.fracture_zone_cap
+        && s.state.cached_loom_zone_cap > s.state.zone_progression.current_zone_id
         && !s
             .state
             .zone_progression
-            .is_zone_unlocked(s.state.current_zone_id() + 1)
+            .is_zone_unlocked(s.state.zone_progression.current_zone_id + 1)
         && s.state.prestige_rank
-            >= quest::zones::get_zone(s.state.current_zone_id() + 1)
+            >= quest::zones::get_zone(s.state.zone_progression.current_zone_id + 1)
                 .unwrap()
                 .prestige_requirement;
     if can_prestige(&s.state) && (s.state.prestige_rank < 10 || resync) {
@@ -359,13 +359,13 @@ fn play() {
                     && s.loom.persistent.discovered
                     && !s.loom.persistent.nodes.iter().any(|n| n.upgrading)))
         {
-            let now = quest::chrono::Utc::now();
+            let now = quest::core::clock::UtcTime::now();
             let seconds = s
                 .deep
                 .session
                 .active_missions
                 .iter()
-                .map(|m| (m.ends_at - now).num_seconds() + 1)
+                .map(|m| (m.ends_at - now).as_secs() + 1)
                 .min()
                 .unwrap_or_else(|| {
                     if s.loom.persistent.discovered
@@ -394,7 +394,7 @@ fn play() {
                 s.resume().unwrap();
             }
         }
-        let z = s.state.current_zone_id();
+        let z = s.state.zone_progression.current_zone_id;
         let layer = s.deep.persistent.deepest_layer_reached;
         let count = s.loom.persistent.completed_pattern_count();
         let milestone = z > highest || layer > layers || count > patterns;
@@ -409,7 +409,7 @@ fn play() {
             layers = layers.max(layer);
             patterns = patterns.max(count);
             println!("tick {t} zone {z}.{} lv {} P{} resets {} fish {}/{} forge {} D{} layer {} A{} loom {} patterns {} wins {} dungeons {} achievements {}",
-                s.state.current_subzone_id(),s.state.character_level,s.state.prestige_rank,s.state.total_prestige_count,
+                s.state.zone_progression.current_subzone_id,s.state.character_level,s.state.prestige_rank,s.state.total_prestige_count,
                 s.state.fishing.rank,s.state.fishing.leviathan_encounters,s.achievements.is_unlocked(AchievementId::TheStormbreaker),
                 s.deep.persistent.discovered,layer,s.state.ascension_level,s.loom.persistent.discovered,count,
                 s.achievements.total_minigame_wins,s.achievements.total_dungeons_completed,s.achievements.unlocked.len());

@@ -53,8 +53,7 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
         // Shorten the HERO's anticipation/recovery for haste. Leave the
         // opponent's movement at its own speed even on simultaneous hits.
         const double Interval = Value(Now, TEXT("swingSeconds"));
-        const double Tick = Run.Number(TEXT("tickMs")) * .001;
-        const double Period = Interval > 0 && Tick > 0 ? FMath::CeilToDouble(Interval / Tick) * Tick : 1.5;
+        const double Period = Interval > 0 ? Interval : 1.5;
         const double Tempo = FMath::Max(1., 1.067 / Period);
         // A foe may already have taken a turn in the simulation while
         // Rowan is putting the pole down or fleeing the previous dungeon.
@@ -297,7 +296,7 @@ void AMeadowHUD::CombatPose()
     // may still contain a panel closed by that input. Use the timed scene
     // but always route the *current* menu, key hints and challenge clock.
     const Trials::View *Prior = nullptr;
-    const bool Reset = ShownFrame != Run.Frame && Value(ShownFrame, TEXT("prestige")) != Run.Number(TEXT("prestige"));
+    const bool Reset = ShownFrame != Run.Frame && Value(ShownFrame, TEXT("prestige")) != Run.Frame->GetNumberField(TEXT("prestige"));
     if (ShownFrame != Run.Frame && (Reset || Page || ShownFrame->TryGetObjectField(TEXT("panel"), Prior)))
     {
         auto Scene = MakeShared<FJsonObject>();
@@ -306,7 +305,7 @@ void AMeadowHUD::CombatPose()
         // old physical scene through the lift, even on a fast double reel.
         if (Reset)
         {
-            const auto &Player = !Blows.IsEmpty() && Value(Blows[0].Before, TEXT("prestige")) == Run.Number(TEXT("prestige"))
+            const auto &Player = !Blows.IsEmpty() && Value(Blows[0].Before, TEXT("prestige")) == Run.Frame->GetNumberField(TEXT("prestige"))
                                      ? Blows[0].Before : Run.Frame;
             for (const TCHAR *Key : {TEXT("level"), TEXT("prestige"), TEXT("xp"), TEXT("goal"), TEXT("hp"),
                                       TEXT("maxHP"), TEXT("rank"), TEXT("tier"), TEXT("journal"), TEXT("stats")})

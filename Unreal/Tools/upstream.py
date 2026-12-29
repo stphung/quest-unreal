@@ -373,6 +373,7 @@ def build(root, core, rev):
     work = Path(tempfile.mkdtemp(prefix="quest-trial-")).resolve()
     adapt, decide, unchecked = [], {name: [] for name in GOLDEN}, []
     try:
+        shutil.copyfile(root / "rust-toolchain.toml", work / "rust-toolchain.toml")
         names = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", BRIDGE)
         for name in filter(None, names.split("\0")):
             if (root / name).is_file():
@@ -395,7 +396,7 @@ def build(root, core, rev):
         # Otherwise a network problem would read as something Quest broke.
         if not cargo("fetch"):
             raise Problem("Cargo could not download the bridge's dependencies, so nothing was tried. "
-                          "The error is above. Check the connection, then try again")
+                          "Check the toolchain, lockfile and connection against the Cargo error above")
 
         # golden.rs needs nothing from the bridge. Run it alone first, because the
         # bridge often has to be adapted before it compiles against a new Quest.
@@ -407,8 +408,9 @@ def build(root, core, rev):
         for name in GOLDEN:
             old, new = ((folder / f"{name}.golden").read_text(encoding="utf-8").splitlines()
                         for folder in (root / BRIDGE, bridge))
-            decide[name] = facts(old, new)
+            decide[name] = facts(old, new) if compared else []
         if not compared:
+            unchecked.extend(GOLDEN.values())
             adapt.append("The rules and save files could not be compared, so this report may miss changes that need a "
                          f"person. Adapt {BRIDGE}/src/golden.rs to the errors above, then try again")
         for name, content in own.items():
@@ -475,7 +477,7 @@ def trial(root, name):
             report(f"{title}, more than a number", first)
             report(f"{title}, numbers alone", rest)
         else:
-            report(title, decide[file])
+            report(title, decide[file], "Not compared" if title in unchecked else "None")
     if unchecked:
         print("\nNOT CHECKED YET. Adapt the bridge, then run this trial again")
         print("\n".join(f"  {line}" for line in unchecked))

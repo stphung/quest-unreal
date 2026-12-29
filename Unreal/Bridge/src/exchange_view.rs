@@ -1,7 +1,7 @@
 //! Native Stormglass display. The Exchange still belongs to Quest's input
 //! handler, including spend timing, hidden rolls, skips and irreversible choices.
 use quest::{
-    chrono::{self, Datelike},
+    core::clock::{self, UtcTime},
     fishing::generation::{LEVIATHAN_MIN_RANK, LEVIATHAN_REQUIRED_ENCOUNTERS},
     ratatui::style::Color,
     stormglass::{
@@ -9,23 +9,19 @@ use quest::{
         spending::{available_trial_types, storm_lure_block, StormLureBlock, TRIAL_OPTION_COUNT},
         types::{
             ChronoSurgeState, ChronoSurgeSummary, ExchangePhase, ExchangeUiState, TrialOption,
-            CHRONO_SURGE_OPTIONS, EXCHANGE_MENU_ITEMS, INVOKE_TRIAL_COST, STORM_LURE_COST,
+            CHRONO_SURGE_OPTIONS, EXCHANGE_MENU_ITEMS, INVOKE_TRIAL_COST, OVERCHARGE_BONUS_PERCENT,
+            STORM_LURE_COST,
         },
     },
-    ui::game_common::format_number,
+    utils::format::format_number,
     GameState,
 };
 use serde_json::{json, Value};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 include!(concat!(env!("OUT_DIR"), "/exchange_ui.rs"));
 
-// Quest's animation clock is private to its interface.
 fn current_millis() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis()
+    clock::now_millis().into()
 }
 
 fn color(c: Color) -> u32 {
@@ -106,6 +102,18 @@ impl Page {
     fn list(&mut self, cursor: usize, enter: &str, escape: &str) {
         self.cursor = Some(cursor);
         self.hints(&[("Up/Down", "Select"), ("Enter", enter), ("Esc", escape)]);
+    }
+    fn explain_sigil(&mut self, sigil: &Sigil) {
+        if let Some(text) = sigil.effect.explanation(sigil.value) {
+            self.subtitle = text;
+        }
+    }
+    fn withdraw_offer(&mut self, title: &'static str, reason: String) {
+        self.unavailable = true;
+        self.title = title;
+        self.warning = reason;
+        self.subtitle = "No Stormglass spent. Return to the Exchange.".into();
+        self.hints(&[("N / Esc", "Back")]);
     }
 }
 
@@ -190,6 +198,9 @@ fn slots(state: &GameState, ui: &ExchangeUiState) -> Page {
                 },
             )
         } else if let Some(sigil) = &sigils.sigils[i] {
+            if i == ui.sigil_selected_slot {
+                page.explain_sigil(sigil);
+            }
             (sigil_item(i, sigil, "Reroll"), Some(ETCH_COST))
         } else {
             (item(i, "Empty", "Etch"), Some(ETCH_COST))
@@ -216,8 +227,7 @@ fn trial_item(index: usize, trial: &TrialOption, name: &str, action: &str) -> Va
 }
 
 fn trial_offer(state: &GameState) -> Page {
-    // Enter checks the size of the pool, but Y spends the full price and
-    // draws from the *current* pool. Passive discoveries can shrink it.
+    // Passive discoveries can shrink the pool between Enter and Y.
     let pending: Vec<_> = state
         .challenge_menu
         .challenges
@@ -232,45 +242,37 @@ fn trial_offer(state: &GameState) -> Page {
         "Invoke",
     );
     page.trial_count = Some(count);
-    if count < TRIAL_OPTION_COUNT {
-        page.warning = format!("Y still spends {} SG.", format_number(INVOKE_TRIAL_COST));
-        page.subtitle = match count {
-            0 => "All eligible challenges are pending. You would receive nothing.".into(),
-            1 => "Only one challenge remains in the draw.".into(),
-            _ => format!("Only {count} challenges remain in the draw."),
-        };
-        if count == 0 {
-            page.hints(&[("N / Esc", "Keep Stormglass"), ("Y", "Spend anyway")]);
-        }
+    if state.stormglass < INVOKE_TRIAL_COST {
+        page.withdraw_offer(
+            "Invoke Challenge unavailable",
+            "Not enough Stormglass".into(),
+        );
+    } else if count < TRIAL_OPTION_COUNT {
+        page.withdraw_offer(
+            "Invoke Challenge unavailable",
+            format!("Need {TRIAL_OPTION_COUNT} available challenge types"),
+        );
     }
     page
 }
 
 fn trials(state: &GameState, ui: &ExchangeUiState) -> Page {
-    // Enter appends the trial and opens the menu on its first row. A long
-    // list can leave the paid invitation entirely below the fold.
+    // A challenge discovered while the roll was playing is already on the list.
     let mut page = Page::named(
         "Invoke Challenge",
-        if state.challenge_menu.challenges.is_empty() {
+        if ui
+            .trial_options
+            .get(ui.trial_selected)
+            .is_some_and(|trial| state.challenge_menu.has_challenge(&trial.challenge_type))
+        {
+            "This trial is already on your challenge list. Enter opens the list."
+        } else if state.challenge_menu.challenges.is_empty() {
             "Choose a trial to open the challenge menu."
         } else {
             "Enter adds your trial to the end of the challenge list. Scroll down to play it."
         },
     );
-    match ui.trial_options.len() {
-        0 => {
-            page.subtitle = format!(
-                "{} SG spent. No trials were available.",
-                format_number(INVOKE_TRIAL_COST)
-            );
-            page.hints(&[("Enter", "Close"), ("Esc", "Leave")]);
-        }
-        1 => {
-            page.cursor = Some(ui.trial_selected);
-            page.hints(&[("Enter", "Select"), ("Esc", "Forfeit")]);
-        }
-        _ => page.list(ui.trial_selected, "Select", "Forfeit"),
-    }
+    page.list(ui.trial_selected, "Select", "Forfeit");
     page.items = ui
         .trial_options
         .iter()
@@ -287,6 +289,9 @@ fn choices(ui: &ExchangeUiState) -> Page {
     );
     page.list(ui.sigil_pick_selected, "Etch", "Forfeit");
     page.slot = Some(ui.sigil_target_slot + 1);
+    if let Some(Some(sigil)) = ui.sigil_choices.get(ui.sigil_pick_selected) {
+        page.explain_sigil(sigil);
+    }
     page.items = ui
         .sigil_choices
         .iter()
@@ -353,9 +358,6 @@ fn rolling(ui: &ExchangeUiState, now: u128) -> Page {
     }
     if !invoke {
         page.slot = Some(ui.sigil_target_slot + 1);
-    } else if ui.trial_options.is_empty() {
-        page.subtitle = "No trials remain in the draw.".into();
-        return page;
     }
     if stage == 1 {
         return page;
@@ -424,12 +426,7 @@ fn exchange_page(state: &GameState, ui: &ExchangeUiState) -> Option<Page> {
         InvokeTrialRolling | SigilRolling => rolling(ui, current_millis()),
         InvokeTrial => trials(state, ui),
         InvokeTrialForfeitConfirm => {
-            let title = if ui.trial_options.is_empty() {
-                "Leave the Exchange?"
-            } else {
-                "Abandon Trial?"
-            };
-            abandon(trials(state, ui), title, INVOKE_TRIAL_COST)
+            abandon(trials(state, ui), "Abandon Trial?", INVOKE_TRIAL_COST)
         }
         ChronoSurge => durations(state, ui),
         SigilsList => slots(state, ui),
@@ -474,6 +471,7 @@ fn exchange_page(state: &GameState, ui: &ExchangeUiState) -> Option<Page> {
         SigilResult => {
             let mut page = Page::named("Sigil Etched!", "");
             let sigil = ui.sigil_result.as_ref()?;
+            page.explain_sigil(sigil);
             page.slot = Some(slot + 1);
             let mut row = sigil_item(slot, sigil, "Etched");
             row["label"] = json!(sigil.effect.sigil_name());
@@ -492,11 +490,7 @@ fn exchange_page(state: &GameState, ui: &ExchangeUiState) -> Option<Page> {
             // The pond keeps running behind this prompt, so Y checks the
             // whole offer again and returns to the menu if it is gone.
             if let Some(block) = storm_lure_block(state.stormglass, &state.fishing) {
-                page.unavailable = true;
-                page.title = "Storm Lure unavailable";
-                page.warning = lure_reason(block);
-                page.subtitle = "No Stormglass spent. Return to the Exchange.".into();
-                page.hints(&[("N / Esc", "Back")]);
+                page.withdraw_offer("Storm Lure unavailable", lure_reason(block));
             }
             let mut row = item(0, "Tracking", "");
             row["value"] = json!(format!("+{:.1}%", state.fishing.lure_tracking_bonus * 100.));
@@ -516,7 +510,7 @@ fn surge_view(s: &ChronoSurgeState) -> Value {
         "elapsedMs":current_millis().saturating_sub(s.created_at_ms),
         "kills":s.kills,"levels":s.levels_gained,"equipped":s.items_equipped,"missions":s.missions_completed,
         "duration":chrono_ticks_to_duration_label(s.ticks_total),"left":chrono_ticks_to_duration_label(s.ticks_remaining),
-        "bonus":if s.overcharged {"+50%"}else{""}
+        "bonus":if s.overcharged {format!("+{OVERCHARGE_BONUS_PERCENT}%")}else{String::new()}
     })
 }
 
@@ -585,13 +579,13 @@ pub(super) fn view(
             ExchangePhase::SigilsList | ExchangePhase::SigilEtchConfirm
         )
     {
-        let now = chrono::Utc::now();
+        let now = UtcTime::now();
         // Resolve the lineup and countdown from the same UTC day.
-        pool = sigils::daily_sigil_pool_for_day(now.date_naive().num_days_from_ce())
+        pool = sigils::daily_sigil_pool_for_day(now.day_number())
             .iter()
             .map(|s| json!({"effectId":*s as u8,"label":s.short_name()}))
             .collect();
-        rotation = Some(rotation_seconds(now));
+        rotation = Some((now.next_midnight() - now).as_secs());
     }
     Some(json!({
         "phase":phase,"title":page.title,"subtitle":page.subtitle,"warning":page.warning,
@@ -616,7 +610,7 @@ mod tests {
 
     fn session(balance: u64) -> Session {
         let mut s = Session::new();
-        s.state = fixtures::endgame("Rowan", chrono::Utc::now().timestamp(), &mut rand::rng());
+        s.state = fixtures::endgame("Rowan", clock::now_secs(), &mut rand::rng());
         s.state.stormglass = balance;
         s
     }
@@ -759,6 +753,30 @@ mod tests {
     }
 
     #[test]
+    fn selected_sigils_explain_their_effect_before_and_after_etching() {
+        use sigils::SigilEffectType::{ChronoOverchargePercent, CritChancePercent};
+        let mut s = session(ETCH_COST);
+        let ui = &mut s.ui.market;
+        s.state.storm_sigils.slots_unlocked = 1;
+        for effect in [ChronoOverchargePercent, CritChancePercent] {
+            let sigil = sigils::roll_sigil(effect, 0.5);
+            let explanation = effect.explanation(sigil.value).unwrap();
+            ui.sigil_choices[0] = Some(sigil.clone());
+            assert_eq!(choices(ui).subtitle, explanation);
+            ui.sigil_result = Some(sigil.clone());
+            ui.set_phase(ExchangePhase::SigilResult);
+            assert_eq!(exchange_page(&s.state, ui).unwrap().subtitle, explanation);
+            s.state.storm_sigils.sigils[0] = Some(sigil);
+            assert_eq!(slots(&s.state, ui).subtitle, explanation);
+        }
+        ui.sigil_selected_slot = 1;
+        assert_eq!(
+            slots(&s.state, ui).subtitle,
+            "Sigils of power etched into your soul."
+        );
+    }
+
+    #[test]
     fn names_and_grades_are_visible_only_as_the_source_reveals_them() {
         let mut ui = ExchangeUiState::new();
         ui.open();
@@ -894,44 +912,32 @@ mod tests {
     }
 
     #[test]
-    fn live_invoke_counts_match_the_actual_draw_even_if_the_pool_empties() {
-        use quest::challenges::{try_discover_challenge_with_haven, ChallengeType};
+    fn live_invoke_charges_only_for_a_full_draw() {
+        use quest::challenges::{discoverable_challenge_types, try_discover_challenge_with_haven};
         use rand::{rngs::StdRng, SeedableRng};
 
         let mut g = Gallery {
             capture: env::var("QUEST_CAPTURE_FIXTURES").as_deref() == Ok("1"),
             frames: Map::new(),
         };
-        // Start with just enough room to invoke. Runic Lights can be a
-        // discovery but is not one of the exchange's random choices.
         let mut rng = StdRng::seed_from_u64(32);
-        let mut pending = vec![ChallengeType::RunicLights];
-        while available_trial_types(&pending) > TRIAL_OPTION_COUNT {
-            let free = available_trial_types(&pending) - TRIAL_OPTION_COUNT;
-            pending.extend(
-                generate_trial_options(&mut rng, &pending)
-                    .into_iter()
-                    .take(free)
-                    .map(|trial| trial.challenge_type),
-            );
-        }
-        for (left, decline) in (0..TRIAL_OPTION_COUNT)
-            .rev()
-            .map(|n| (n, false))
-            .chain([(0, true)])
-        {
+        let pool: Vec<_> = discoverable_challenge_types().collect();
+        assert_eq!(pool.len(), available_trial_types(&[]));
+        let pending = &pool[..pool.len() - TRIAL_OPTION_COUNT];
+        for left in (0..=TRIAL_OPTION_COUNT).rev() {
             let mut s = session(INVOKE_TRIAL_COST);
-            for kind in &pending {
+            for kind in pending {
                 s.state.challenge_menu.add_challenge(create_challenge(kind));
             }
             let prompt = g.record(&mut s, "OfferFull", &["G", "Enter"], "InvokeTrialConfirm");
             assert_eq!(prompt["trialCount"], TRIAL_OPTION_COUNT);
+            assert_eq!(prompt["enabled"], true);
+            assert_eq!(prompt["after"], 0);
             assert_eq!(prompt["warning"], "");
             assert!(!s.ui.blocking());
 
             for n in (left..TRIAL_OPTION_COUNT).rev() {
-                // Use Quest's real discovery roll and weighted selection, only
-                // advancing the discovery stage while the player is deciding.
+                // A real passive discovery while the player is deciding.
                 assert!((0..1_000_000).any(|_| try_discover_challenge_with_haven(
                     &mut s.state,
                     &mut rng,
@@ -940,73 +946,46 @@ mod tests {
                 .is_some()));
                 let offer = g.record(&mut s, &format!("Offer{n}"), &[], "InvokeTrialConfirm");
                 assert_eq!(offer["trialCount"], n);
-                assert_eq!(offer["enabled"], true, "Y still spends the full cost");
+                assert_eq!(offer["enabled"], false);
                 assert_eq!(offer["balance"], INVOKE_TRIAL_COST);
-                assert_eq!(offer["after"], 0);
+                assert_eq!(offer["after"], Value::Null);
                 assert!(offer["warning"]
                     .as_str()
                     .unwrap()
-                    .contains(&format_number(INVOKE_TRIAL_COST)));
+                    .contains("available challenge types"));
+                assert_eq!(offer["hints"], json!([{"key":"N / Esc","label":"Back"}]));
                 assert!(offer["items"].as_array().unwrap().is_empty());
-                if n == 0 {
-                    assert_eq!(offer["hints"][0]["key"], "N / Esc");
-                }
             }
 
-            if decline {
-                let menu = g.record(&mut s, "OfferDeclined", &["N", "Enter"], "Menu");
+            if left < TRIAL_OPTION_COUNT {
+                let menu = g.record(&mut s, &format!("Refused{left}"), &["Y"], "Menu");
                 assert_eq!(menu["enabled"], false);
-                assert_eq!(menu["after"], Value::Null);
                 assert_eq!(s.state.stormglass, INVOKE_TRIAL_COST);
+                assert!(s.ui.market.trial_options.is_empty());
                 continue;
             }
-            let before = s.state.challenge_menu.challenges.len();
+
             g.roll(&mut s, true, false);
-            let draw = g.record(
-                &mut s,
-                &format!("PaidDraw{left}"),
-                &["SpaceBar"],
-                "InvokeTrial",
-            );
+            let draw = g.record(&mut s, "PaidDraw", &["SpaceBar"], "InvokeTrial");
             assert_eq!(s.state.stormglass, 0);
-            assert_eq!(draw["items"].as_array().unwrap().len(), left);
-            if left <= 1 {
-                assert_eq!(draw["hints"][0]["key"], "Enter");
-            }
-            if left == 0 {
-                assert_eq!(draw["cursor"], Value::Null);
-                assert_eq!(draw["hints"][0]["label"], "Close");
-                assert_eq!(draw["hints"][1], json!({"key":"Esc","label":"Leave"}));
-                let leave = g.record(
-                    &mut s,
-                    "EmptyForfeit",
-                    &["Escape"],
-                    "InvokeTrialForfeitConfirm",
-                );
-                assert_eq!(leave["title"], "Leave the Exchange?");
-                assert_eq!(leave["warning"], "The Stormglass cannot be reclaimed.");
-                let back = g.record(&mut s, "EmptyBack", &["Escape"], "InvokeTrial");
-                assert_eq!(back["hints"], draw["hints"]);
-            }
+            assert_eq!(draw["items"].as_array().unwrap().len(), TRIAL_OPTION_COUNT);
+            assert!(draw["subtitle"]
+                .as_str()
+                .unwrap()
+                .contains("end of the challenge list"));
+
+            // The chosen trial may itself arrive after payment. Quest keeps just one.
+            let selected = &s.ui.market.trial_options[0].challenge_type;
+            assert_eq!(draw["items"][0]["trialKind"], format!("{selected:?}"));
+            s.state
+                .challenge_menu
+                .add_challenge(create_challenge(selected));
+            let already = g.record(&mut s, "AlreadyPending", &[], "InvokeTrial");
+            assert!(already["subtitle"].as_str().unwrap().contains("already"));
             s.input("Enter");
             assert!(snapshot(&mut s)["panel"].get("exchange").is_none());
-            assert_eq!(s.state.challenge_menu.is_open, left > 0);
-            if left > 0 {
-                assert!(draw["subtitle"]
-                    .as_str()
-                    .unwrap()
-                    .contains("end of the challenge list"));
-                assert_eq!(s.state.challenge_menu.selected_index, 0);
-                let added = &s.state.challenge_menu.challenges[before];
-                assert_eq!(
-                    draw["items"][0]["trialKind"],
-                    format!("{:?}", added.challenge_type)
-                );
-            }
-            assert_eq!(
-                s.state.challenge_menu.challenges.len(),
-                before + usize::from(left > 0)
-            );
+            assert!(s.state.challenge_menu.is_open);
+            assert_eq!(s.state.challenge_menu.challenges.len(), pending.len() + 1);
             assert_eq!(s.state.stormglass, 0);
         }
         if g.capture {
