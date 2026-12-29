@@ -8,6 +8,7 @@
   release.py save-art FILE               pack the generated art, for a Windows PC to load
   release.py load-art FILE               install that pack
   release.py steam FOLDER... --app ID    write the SteamPipe scripts, and upload nothing
+  release.py installed FOLDER INSTALLED  compare what Steam installed with the release it came from
 
 Run it when you choose to make a release. No hook, push or pull request does.
 Read Unreal/RELEASING.md first. Each release gets its own folder in
@@ -34,6 +35,8 @@ import bridge
 import build_art
 from build_art import digest
 import host
+import icon
+import notices
 from verify import REPO, child_environment, clean_environment, git
 
 ROOT = REPO / "Unreal"
@@ -277,6 +280,40 @@ def tool(*command):
     return result.stdout
 
 
+def signing(target):
+    """Find a missing certificate or Apple login now, and not after an hour of packaging."""
+    identity, account = os.environ.get("QUEST_SIGN_IDENTITY"), os.environ.get("QUEST_NOTARY_PROFILE")
+    if target is not MAC or not (identity or account):
+        return
+    if not identity:
+        raise Problem("QUEST_NOTARY_PROFILE needs QUEST_SIGN_IDENTITY too. Apple notarizes only a signed app")
+    if identity != "-" and identity not in tool("security", "find-identity", "-v", "-p", "codesigning"):
+        raise Problem(f"This Mac's keychain has no valid certificate named {identity}")
+    if account:
+        tool("xcrun", "notarytool", "history", "--keychain-profile", account)
+
+
+def notarize(app, account, logs):
+    """Send the app to Apple. A refusal still ends without an error, so read the answer."""
+    with TemporaryDirectory() as temporary:
+        upload = Path(temporary) / "Quest.zip"
+        tool("ditto", "-c", "-k", "--keepParent", app, upload)
+        # Progress goes to the other stream. This one holds only the answer.
+        result = subprocess.run(["xcrun", "notarytool", "submit", str(upload), "--keychain-profile", account, "--wait",
+                                 "--output-format", "json"], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        answer = json.loads(result.stdout)
+    except ValueError:
+        raise Problem(f"notarytool failed: {(result.stderr or result.stdout).strip()[-1500:]}") from None
+    if answer.get("status") != "Accepted":
+        reasons = logs / "notarization.json"
+        if answer.get("id"):
+            tool("xcrun", "notarytool", "log", answer["id"], "--keychain-profile", account, reasons)
+        raise Problem(f"Apple did not notarize the app: {answer.get('status') or answer.get('message')}. "
+                      + (f"Read {reasons}" if reasons.is_file() else "Apple gave no log"))
+    tool("xcrun", "stapler", "staple", app)
+
+
 def finish_mac(made, folder, edition, facts):
     """Name, strip and sign the app. Unreal signs it only to run on the Mac that built it."""
     game, symbols = folder / "game", folder / "symbols"
@@ -316,11 +353,7 @@ def finish_mac(made, folder, edition, facts):
     if not account:
         return "Developer ID"
     print("Waiting for Apple to notarize the app", flush=True)
-    with TemporaryDirectory() as temporary:
-        upload = Path(temporary) / "Quest.zip"
-        tool("ditto", "-c", "-k", "--keepParent", app, upload)
-        tool("xcrun", "notarytool", "submit", upload, "--keychain-profile", account, "--wait")
-    tool("xcrun", "stapler", "staple", app)
+    notarize(app, account, folder / "logs")
     return "notarized"
 
 
@@ -357,6 +390,8 @@ def check_contents(game, logs, target, app=0):
     if bool(steam) != bool(app):
         raise Problem("Steam's library is missing" if app else f"{sorted(steam)[0]} must not ship without a Steam app")
     missing = needed - names
+    if not (game / notices.NAME).is_file():
+        missing.add(notices.NAME)
     if missing:
         raise Problem("missing " + ", ".join(sorted(missing)))
     for path in found:
@@ -377,6 +412,25 @@ def check_contents(game, logs, target, app=0):
     if art - archived:
         raise Problem(f"{len(art - archived)} files were not cooked, such as {sorted(art - archived)[0]}")
     return f"{len(found)} files with all {len(models)} models"
+
+
+def check_icon(game, logs, target):
+    """Unreal falls back to its own icon without a word."""
+    if target is WINDOWS:
+        # Windows keeps an icon inside each program, exactly as it was in the file.
+        picture = icon.unpack_ico(icon.WINDOWS.read_bytes())[256]
+        for name in ("Quest.exe", "Quest/Binaries/Win64/Quest-Win64-Shipping.exe"):
+            if picture not in (game / name).read_bytes():
+                raise Problem(f"{name} does not have Quest's icon")
+        return "Quest's own on both programs"
+    app = next(game.glob("*.app")) / "Contents"
+    name = plistlib.loads((app / "Info.plist").read_bytes()).get("CFBundleIconFile")
+    file = app / "Resources" / f"{(name or '').removesuffix('.icns')}.icns"
+    if not name or not file.is_file():
+        raise Problem("the app has no icon")
+    # Xcode compresses the pictures again, so only a person can recognize them.
+    tool("sips", "-s", "format", "png", file, "--out", logs / "icon.png")
+    return f"look at {logs / 'icon.png'}. It must show the sunrise crest"
 
 
 def check_privacy(game):
@@ -400,7 +454,7 @@ def check_privacy(game):
     return "no folder names from this computer and no playtest tools"
 
 
-def check_signature(game):
+def check_signature(game, signed=""):
     app = next(game.glob("*.app"))
     tool("codesign", "--verify", "--deep", "--strict", app)
     described = tool("codesign", "--display", "--verbose=2", app)
@@ -410,6 +464,11 @@ def check_signature(game):
         raise Problem(f"the app has other entitlements than {ENTITLEMENTS.name}: {sorted(given)}")
     if "runtime" not in described:
         raise Problem("the app does not use Apple's hardened runtime, which notarization needs")
+    if signed == "notarized":
+        # What a player's Mac asks before it opens the app for the first time.
+        tool("xcrun", "stapler", "validate", app)
+        tool("spctl", "--assess", "--type", "execute", app)
+        return "sealed, notarized, without a sandbox, and ready for the Steam overlay"
     return "sealed, without a sandbox, and ready for the Steam overlay"
 
 
@@ -508,10 +567,11 @@ def check(folder):
         raise Problem(f"Check a {facts['platform']} release on {facts['platform']}")
     game, logs = folder / "game", folder / "logs"
     library = inner(game, target) / f"Quest/Binaries/{target.platform}/{target.library}"
-    steps = [("contents", lambda: check_contents(game, logs, target, facts.get("steam", 0))), ("privacy", lambda: check_privacy(game)),
+    steps = [("contents", lambda: check_contents(game, logs, target, facts.get("steam", 0))),
+             ("icon", lambda: check_icon(game, logs, target)), ("privacy", lambda: check_privacy(game)),
              ("library", lambda: check_library(library))]
     if target is MAC:
-        steps.append(("signature", lambda: check_signature(game)))
+        steps.append(("signature", lambda: check_signature(game, facts["signed"])))
     steps.append(("play", lambda: check_play(game, logs)))
     results = {}
     for name, step in steps:
@@ -539,6 +599,7 @@ def build(name, app=0):
     if app < 0:
         raise Problem("A Steam app ID is a positive number")
     target, edition, facts = machine(), EDITIONS[name], source()
+    signing(target)
     label = "-".join([time.strftime("%Y%m%d-%H%M%S"), edition.name.replace(" ", ""), target.name,
                       facts["revision"][:8]] + ["edited"] * facts["edited"])
     folder = RELEASES / label
@@ -546,6 +607,7 @@ def build(name, app=0):
     build_library(target, folder / "logs/library.log")
     made = package(target, name, app, folder)
     signed = finish_mac(made, folder, edition, facts) if target is MAC else finish_windows(made, folder)
+    notices.write(folder / "game", target.triple, time.strftime("%Y"))
     if source() != facts:
         raise Problem("The source changed while the game was building. Build it again")
     facts.update(edition=name, steam=app, platform=target.name, signed=signed, built=time.strftime("%Y-%m-%d %H:%M:%S %z"),
@@ -569,13 +631,38 @@ def obstacles(facts):
     return found
 
 
+def differences(game, facts):
+    """Files that are not the ones that passed the checks."""
+    return [name for name, info in facts.get("files", {}).items() if not (game / name).is_file()
+            or (game / name).stat().st_size != info["size"] or digest(game / name) != info["sha256"]]
+
+
 def intact(folder, facts):
     """One of the two games was copied from another computer, where its checks ran. Every file must have arrived."""
-    game = folder / "game"
-    lost = [name for name, info in facts.get("files", {}).items() if not (game / name).is_file()
-            or (game / name).stat().st_size != info["size"] or digest(game / name) != info["sha256"]]
+    lost = differences(folder / "game", facts)
     if lost:
-        raise Problem(f"{len(lost)} files in {game} are missing or changed. Copy the folder again. The first is {lost[0]}")
+        raise Problem(f"{len(lost)} files in {folder / 'game'} are missing or changed. "
+                      f"Copy the folder again. The first is {lost[0]}")
+
+
+def installed(folder, game):
+    """Steam sends files through its own servers and keeps old ones between updates. Compare what arrived."""
+    facts = json.loads((folder / "release.json").read_text())
+    if not facts.get("files"):
+        raise Problem(f"{folder} has no list of files. Run release.py check on it first")
+    if not game.is_dir():
+        raise Problem(f"{game} is not a folder. In Steam, choose Manage, then Browse local files")
+    lost = differences(game, facts)
+    extra = sorted({path.relative_to(game).as_posix() for path in files(game) if not path.is_symlink()} - set(facts["files"]))
+    if lost or extra:
+        raise Problem("\n".join([f"{game} is not {folder.name}"] + [f"  missing or changed  {name}" for name in lost[:10]]
+                                + [f"  not in the release  {name}" for name in extra[:10]]
+                                + [f"  {len(lost)} missing or changed, {len(extra)} extra"]))
+    if facts["platform"] == "Mac":
+        # Links and permissions can be lost too. Either one breaks the seal.
+        check_signature(game, facts["signed"])
+    print(f"PASS  {len(facts['files'])} files match {folder.name}, from {facts['revision'][:10]}")
+    return 0
 
 
 def quote(value):
@@ -655,12 +742,17 @@ def main(argv=None):
     one.add_argument("--windows-depot", type=int)
     one.add_argument("--branch", help="a private branch to set live after the upload")
     one.add_argument("--upload", action="store_true", help="write a real build instead of a preview")
+    one = actions.add_parser("installed")
+    one.add_argument("folder", type=Path, help="the release that was uploaded")
+    one.add_argument("game", type=Path, help="the folder that Steam installed")
     args = parser.parse_args(argv)
     try:
         if args.action == "build":
             return build(args.edition, args.steam_app)
         if args.action == "check":
             return check(args.folder.resolve())
+        if args.action == "installed":
+            return installed(args.folder.resolve(), args.game.resolve())
         if args.action == "bridge":
             source()
             RELEASES.mkdir(parents=True, exist_ok=True)
