@@ -254,6 +254,7 @@ void Board::Accounts()
              X + 130, 453, 20, Ivory, W - 155, 29);
     }
 
+    const FString Warning = S(TEXT("warning"));
     if (Copy && Enabled)
     {
         Text(TEXT("SHARED PROGRESS"), X, 507, 14, Ink, false, true, W, 123);
@@ -274,14 +275,15 @@ void Board::Accounts()
     }
     else if (Copy)
     {
-        Text(TEXT("Press O and choose your Quest folder."), X, 389, 23, Sun, false, true, W);
-        Wrap(TEXT("It is usually named .quest, inside your home folder. Every hero comes over with your Haven, "
-                  "achievements and other shared progress."),
-             X, 444, 21, Ivory, W, 32);
+        // A folder can already be selected and waiting for a writer.
+        // Lead with the current status instead of asking for another one.
+        Wrap(Warning.IsEmpty() ? TEXT("Choose your Quest folder.") : Warning, X, 389, 23, Sun, W, 34);
     }
     Rule(X, 588, W);
-    const FString Warning = S(TEXT("warning"));
-    if (!Warning.IsEmpty())
+    if (Copy && !Enabled)
+        Wrap(TEXT("Quest usually keeps your heroes and shared progress in the .quest folder inside your home folder."),
+             X, 631, 21, Ivory, W, 30);
+    else if (!Warning.IsEmpty())
         Wrap(Warning, X, 631, 21, Ruby, W, 30);
     else if (Copy)
     {
