@@ -21,7 +21,7 @@ class FQuestDebug
     static bool IsOpen(const Trials::View &Frame);
     void DrawPage(Trials::Board &B, const FJsonObject &Tools);
     // A small reminder that this is a test, with what the tools last did.
-    void DrawStatus(Trials::Board &B, const FJsonObject &Tools, bool Paged);
+    void DrawStatus(Trials::Board &B, const FJsonObject &Tools, bool Paged, bool OnSheet);
     // Follow Tools/playtest.py, through the same events as a person.
     void Follow(UQuestViewport &Keys, const AMeadowHUD &HUD);
     // Where a close camera stands around the hero's head: degrees from the

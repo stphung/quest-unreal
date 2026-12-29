@@ -663,3 +663,401 @@ fn rank_mask_cannot_hide_the_first_fracture_breakthrough() {
     ));
     assert_eq!(run.state.current_zone_id(), FIRST_FRACTURE_ZONE_ID);
 }
+
+#[test]
+fn meadow_objective_leads_with_the_road_even_when_the_account_gate_is_distant() {
+    let run = Session::new();
+    let page = run.journal();
+    assert_eq!(page["objective"]["goal"], "Reach the Dark Forest");
+    assert_eq!(page["objective"]["status"], "Automatic");
+    let route = page["objective"]["why"].as_str().unwrap();
+    assert!(route.contains("Overgrown Thicket") && route.contains("Mushroom Caves"));
+    assert!(!page["objective"].to_string().contains("P5"));
+}
+
+#[test]
+fn missing_objective_never_invents_a_crossing() {
+    let mut run = Session::new();
+    run.state.vessel_launched = true;
+    assert!(frame(&mut run)["journal"]["objective"].is_null());
+    run.state.vessel_launched = false;
+    run.state.zone_progression.current_subzone_id = 0;
+    assert!(run.journal()["objective"].is_null());
+}
+
+fn objective(run: &Session) -> Value {
+    run.journal()["objective"].clone()
+}
+
+#[test]
+fn objective_survives_fights_detours_retreat_and_prestige() {
+    let mut run = Session::new();
+    let goal = objective(&run)["goal"].clone();
+    for _ in 0..KILLS_FOR_BOSS {
+        run.state.zone_progression.record_kill();
+    }
+    assert_eq!(objective(&run)["goal"], goal);
+    assert_eq!(objective(&run)["step"], "Fighting Field Guardian");
+    fixtures::active_fishing_session(&mut run.state);
+    assert_eq!(objective(&run)["goal"], goal);
+    assert_eq!(objective(&run)["status"], "Paused");
+    run.state.active_fishing = None;
+    run.state.active_dungeon = Some(fixtures::dungeon_in_progress(1));
+    assert_eq!(objective(&run)["goal"], goal);
+    assert_eq!(objective(&run)["status"], "Paused");
+    run.state.active_dungeon = None;
+    assert_eq!(objective(&run)["status"], "Automatic");
+    clear_zone_boss(&mut run);
+    let pass = objective(&run)["goal"].clone();
+    assert_ne!(pass, goal);
+    resolve_combat_retreat(&mut run.state, true);
+    assert_eq!(objective(&run)["goal"], pass);
+    assert!(objective(&run)["step"]
+        .as_str()
+        .unwrap()
+        .contains("Regroup"));
+    clear_zone_boss(&mut run);
+    clear_zone_boss(&mut run);
+    let rank = get_zone(run.state.current_zone_id() + 1)
+        .unwrap()
+        .prestige_requirement;
+    run.state.prestige_rank = rank - 1;
+    run.state.character_level = get_next_prestige_tier(rank - 1).required_level - 1;
+    assert_eq!(objective(&run)["status"], "Automatic");
+    run.state.character_level += 1;
+    assert_eq!(objective(&run)["status"], "Action needed");
+    prestige(&mut run);
+    assert_eq!(objective(&run)["goal"], goal);
+    assert_eq!(objective(&run)["status"], "Automatic");
+}
+
+#[test]
+fn objective_checks_each_ordinary_crossing_against_the_boss_result() {
+    for zone in quest::zones::get_all_zones()
+        .iter()
+        .take(FINAL_ZONE_ID as usize)
+        .skip(1)
+    {
+        let required = zone.prestige_requirement;
+        for rank in required.saturating_sub(1)..=required + 1 {
+            let mut run = Session::new();
+            fixtures::advance_to_zone(&mut run.state, zone.id - 1, 1);
+            run.state.prestige_rank = rank;
+            let entry = objective(&run);
+            assert!(entry["goal"].as_str().unwrap().contains(zone.name));
+            let gated = entry["step"].as_str().unwrap().contains("Prestige");
+            clear_zone_boss(&mut run);
+            assert_eq!(gated, run.state.current_zone_id() != zone.id);
+        }
+    }
+}
+
+#[test]
+fn storm_objective_follows_actual_parents_costs_and_account_achievements() {
+    use quest::fishing::generation::{LEVIATHAN_MIN_RANK, LEVIATHAN_REQUIRED_ENCOUNTERS};
+    use quest::haven::{self, HavenRoomId::*};
+    let mut run = Session::new();
+    fixtures::advance_to_zone(&mut run.state, FINAL_ZONE_ID, 1);
+    run.state.prestige_rank = HAVEN_MIN_PRESTIGE_RANK;
+    assert!(objective(&run)["step"]
+        .as_str()
+        .unwrap()
+        .contains("shelter"));
+    run.haven.discovered = true;
+    let step = |run: &Session| objective(run)["step"].as_str().unwrap().to_owned();
+    for room in [
+        Hearthstone,
+        Bedroom,
+        Garden,
+        FishingDock,
+        FishingDock,
+        FishingDock,
+        FishingDock,
+    ] {
+        let cost = haven::tier_cost(room, run.haven.next_tier(room).unwrap());
+        run.state.prestige_rank = cost - 1;
+        assert!(objective(&run)["why"]
+            .as_str()
+            .unwrap()
+            .contains(room.name()));
+        run.state.prestige_rank += 1;
+        assert!(step(&run).contains(room.name()));
+        haven::try_build_room(room, &mut run.haven, &mut run.state.prestige_rank).unwrap();
+    }
+    fixtures::active_fishing_session(&mut run.state);
+    run.state.fishing.rank = LEVIATHAN_MIN_RANK - 1;
+    assert!(step(&run).contains("Fish to rank"));
+    run.state.fishing.rank += 1;
+    run.state.fishing.leviathan_encounters = LEVIATHAN_REQUIRED_ENCOUNTERS - 1;
+    assert!(step(&run).contains("draw it out"));
+    run.state.fishing.leviathan_encounters += 1;
+    assert!(step(&run).contains("land it"));
+    assert_eq!(objective(&run)["status"], "Automatic");
+    run.state.active_fishing = None;
+    run.state.fishing = Default::default();
+    run.achievements.unlock(AchievementId::StormLeviathan, None);
+    for room in [
+        Armory,
+        TrainingYard,
+        Watchtower,
+        TrophyHall,
+        AlchemyLab,
+        WarRoom,
+        Library,
+        Workshop,
+        Vault,
+        StormForge,
+    ] {
+        run.state.prestige_rank = haven::tier_cost(room, 1);
+        assert!(step(&run).contains(room.name()), "{room:?} {}", step(&run));
+        haven::try_build_room(room, &mut run.haven, &mut run.state.prestige_rank).unwrap();
+    }
+    run.state.prestige_rank = STORMBREAKER_PRESTIGE_REQUIREMENT - 1;
+    assert!(step(&run).contains("Prestige"));
+    run.state.prestige_rank += 1;
+    assert!(step(&run).contains("Storm Forge"));
+    run.achievements
+        .unlock(AchievementId::TheStormbreaker, None);
+    run.state.prestige_rank = 0;
+    assert_eq!(objective(&run)["goal"], "Break the storm");
+    clear_zone_boss(&mut run);
+    assert_eq!(run.state.current_zone_id(), EXPANSE_ZONE_ID);
+    assert!(step(&run).contains("Prestige"));
+    run.state.prestige_rank = deep::DEEP_MIN_PRESTIGE_RANK;
+    assert!(objective(&run)["why"]
+        .as_str()
+        .unwrap()
+        .contains("Expanse cycle"));
+}
+
+#[test]
+fn forge_first_keeps_the_hunt_through_recovery_and_skips_a_second_build() {
+    use quest::fishing::generation::LEVIATHAN_MIN_RANK;
+    use quest::haven::{self, HavenRoomId::*};
+    let mut run = Session::new();
+    fixtures::advance_to_zone(&mut run.state, FINAL_ZONE_ID, 1);
+    run.haven.discovered = true;
+    run.state.prestige_rank = 1000;
+    for room in [
+        Hearthstone,
+        Bedroom,
+        Garden,
+        FishingDock,
+        Armory,
+        TrainingYard,
+        Watchtower,
+        TrophyHall,
+        AlchemyLab,
+        WarRoom,
+        Library,
+        Workshop,
+        Vault,
+        StormForge,
+    ] {
+        haven::try_build_room(room, &mut run.haven, &mut run.state.prestige_rank).unwrap();
+    }
+    assert_eq!(objective(&run)["goal"], "Prepare for Stormbreaker");
+    for _ in 1..FishingDock.max_tier() {
+        haven::try_build_room(FishingDock, &mut run.haven, &mut run.state.prestige_rank).unwrap();
+    }
+    run.state.fishing.rank = LEVIATHAN_MIN_RANK;
+    let hunt = objective(&run)["goal"].clone();
+    assert_eq!(hunt, "Land the Storm Leviathan");
+    resolve_combat_retreat(&mut run.state, true);
+    assert_eq!(objective(&run)["goal"], hunt);
+    clear_zone_boss(&mut run);
+    assert_eq!(objective(&run)["goal"], hunt);
+    clear_zone_boss(&mut run);
+    assert_eq!(objective(&run)["goal"], hunt);
+    run.achievements.unlock(AchievementId::StormLeviathan, None);
+    assert!(objective(&run)["step"]
+        .as_str()
+        .unwrap()
+        .starts_with("Use the Storm Forge"));
+}
+
+#[test]
+fn gateway_order_changes_from_funding_to_dispatch_to_remaining_time() {
+    use crate::deep_view::world_tests::{company, launch, press};
+    let mut run = company(deep::GATEWAY_LAYER);
+    let region = FractureRegion::from_layer(deep::GATEWAY_LAYER).unwrap();
+    fixtures::advance_to_zone(&mut run.state, region.start_zone_id() - 1, 1);
+    let order = run
+        .deep
+        .session
+        .available_missions
+        .iter()
+        .find(|m| m.mission_type == MissionType::GatewayExpedition)
+        .unwrap();
+    let cost = order.marks_cost;
+    run.deep.session.warband_marks = cost - 1;
+    let entry = objective(&run);
+    assert_eq!(entry["status"], "Action needed");
+    assert!(entry["step"].as_str().unwrap().contains("Gateway"));
+    run.deep.session.warband_marks = cost;
+    assert!(objective(&run)["step"].as_str().unwrap().contains("squad"));
+    let board = press(&mut run, "Text:d");
+    launch(&mut run, &board["world"]["goal"]["row"], 5);
+    let sailing = objective(&run);
+    assert_eq!(sailing["goal"], entry["goal"]);
+    assert_eq!(sailing["status"], "Automatic");
+    assert!(sailing["step"].as_str().unwrap().contains("left"));
+}
+
+#[test]
+fn each_fracture_pairs_the_account_seal_with_this_heros_rank() {
+    for region in (1..=deep::GATEWAY_LAYER).filter_map(FractureRegion::from_layer) {
+        let layer = region.unlock_layer();
+        let zone = region.start_zone_id();
+        let required = get_zone(zone).unwrap().prestige_requirement;
+        let mut run = crate::deep_view::world_tests::company(layer);
+        run.deep.persistent.fracture_zone_cap = zone - 1;
+        fixtures::advance_to_zone(&mut run.state, zone - 1, 1);
+        run.state.prestige_rank = required - 1;
+        let before = objective(&run);
+        assert!(before.to_string().contains(&format!("P{required}")));
+        assert!(
+            before["step"].as_str().unwrap().contains("squad"),
+            "{before}"
+        );
+        if layer == deep::GATEWAY_LAYER {
+            assert!(before["step"].as_str().unwrap().contains("Gateway"));
+            run.deep.persistent.gateway_opened = true;
+            assert!(objective(&run)["step"]
+                .as_str()
+                .unwrap()
+                .contains("breakthrough"));
+        }
+        let region_goal = objective(&run)["goal"].clone();
+        if layer == deep::GATEWAY_LAYER {
+            assert_eq!(before["goal"], "Open the Loom");
+            assert_ne!(region_goal, before["goal"]);
+        }
+        deep::mark_layer_cleared(&mut run.deep.persistent, layer);
+        run.deep.persistent.fracture_zone_cap = region.end_zone_id();
+        for rank in required - 1..=required + 1 {
+            fixtures::advance_to_zone(&mut run.state, zone - 1, 1);
+            run.state.prestige_rank = rank;
+            let now = objective(&run);
+            assert_eq!(now["goal"], region_goal);
+            assert_eq!(
+                now["step"].as_str().unwrap().contains("Prestige"),
+                rank < required
+            );
+            clear_zone_boss(&mut run);
+            assert_eq!(run.state.current_zone_id() == zone, rank >= required);
+        }
+    }
+}
+
+#[test]
+fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balance() {
+    for mark in (1..=vessel::LAUNCH_REQUIRED_PATTERNS).filter_map(PatternMilestone::from_count) {
+        let id = mark.start_zone_id();
+        let rank = get_zone(id).unwrap().prestige_requirement;
+        let level = quest::zones::access::required_ascension(id);
+        let count = mark.pattern_count();
+        let mut run = Session::new();
+        gateway(&mut run, count - 1);
+        fixtures::advance_to_zone(&mut run.state, id - 1, 1);
+        run.state.prestige_rank = rank;
+        let waiting = objective(&run);
+        assert_eq!(waiting["status"], "Paused", "{waiting}");
+        // Calibrate with Quest's tracker instead of copying its ticks-per-hour constant.
+        let mut unit = quest::loom::types::RateTracker::new();
+        unit.push(1.);
+        let requirements = &run.loom.persistent.patterns[count - 1].requirements;
+        for (i, r) in requirements.iter().enumerate() {
+            assert_eq!(objective(&run)["status"], "Paused", "{i}");
+            run.loom
+                .rate_trackers
+                .entry(r.resource)
+                .or_default()
+                .push((r.required_rate / unit.rate_per_hour()).next_up());
+        }
+        let weaving = objective(&run);
+        assert_eq!(weaving["status"], "Automatic");
+        assert_eq!(weaving["goal"], waiting["goal"]);
+        let rates = run
+            .loom
+            .rate_trackers
+            .iter()
+            .map(|(r, t)| (*r, t.rate_per_hour()))
+            .collect();
+        let duration = requirements
+            .iter()
+            .map(|r| r.sustain_duration_secs)
+            .fold(0., f64::max);
+        assert!(quest::loom::tick_pattern_sustain(
+            &mut run.loom.persistent,
+            &rates,
+            duration
+        ));
+        run.state.cached_loom_zone_cap = quest::loom::loom_zone_cap_for_patterns(count);
+        for next in 1..=level {
+            let cost = ascension::ascension_cost(next);
+            run.state.prestige_rank = rank + cost - 1;
+            let before = objective(&run);
+            assert_eq!(before["goal"], waiting["goal"]);
+            assert!(
+                before["step"]
+                    .as_str()
+                    .unwrap()
+                    .contains(&format!("Ascension {} ·", to_roman(next))),
+                "{before}"
+            );
+            assert!(before["why"].as_str().unwrap().contains("1 short"));
+            assert!(matches!(
+                ascension::ascend(
+                    &mut run.state,
+                    run.deep.persistent.deepest_layer_reached,
+                    count
+                ),
+                ascension::AscendResult::Success { .. }
+            ));
+            assert_eq!(run.state.prestige_rank, rank - 1);
+        }
+        for pr in rank - 1..=rank + 1 {
+            fixtures::advance_to_zone(&mut run.state, id - 1, 1);
+            run.state.prestige_rank = pr;
+            let entry = objective(&run);
+            assert_eq!(
+                entry["step"].as_str().unwrap().contains("Prestige"),
+                pr < rank,
+                "{entry}"
+            );
+            clear_zone_boss(&mut run);
+            assert_eq!(run.state.current_zone_id() == id, pr >= rank);
+        }
+    }
+}
+
+#[test]
+fn final_objective_remains_read_only_across_resets_and_repeated_frames() {
+    let mut run = Session::new();
+    gateway(&mut run, vessel::LAUNCH_REQUIRED_PATTERNS);
+    fixtures::advance_to_zone(&mut run.state, LAST_LOOM_ZONE_ID, 1);
+    run.state.ascension_level = vessel::LAUNCH_REQUIRED_ASCENSION;
+    run.state.prestige_rank = vessel::LAUNCH_PR_COST;
+    assert!(!objective(&run).to_string().contains("Departure"));
+    run.state.vessel_signal_discovered = true;
+    for rank in vessel::LAUNCH_PR_COST - 1..=vessel::LAUNCH_PR_COST + 1 {
+        run.state.prestige_rank = rank;
+        let entry = objective(&run);
+        let ready = vessel::can_launch(&run.state, run.loom.persistent.completed_pattern_count());
+        assert_eq!(entry["status"] == "Complete", ready);
+        if !ready {
+            assert!(entry["why"]
+                .as_str()
+                .unwrap()
+                .contains("1 more prestige rank"));
+        }
+        assert_eq!(entry, objective(&run));
+        assert_eq!(run.state.prestige_rank, rank);
+        assert!(!run.state.vessel_launched);
+    }
+    prestige(&mut run);
+    assert_eq!(objective(&run)["status"], "Complete");
+    run.state.prestige_rank -= 3;
+    assert_eq!(objective(&run)["goal"], "Prepare for Departure");
+}

@@ -529,6 +529,10 @@ fn original_keys_create_save_resume_and_leave_the_roster() {
         assert_eq!(restored[field], played[field], "{field}");
     }
     assert_eq!(restored["journal"]["time"], 1);
+    assert_eq!(
+        restored["journal"]["objective"],
+        played["journal"]["objective"]
+    );
     // Pending challenges require an additional confirmation. Cancel once.
     loaded
         .state

@@ -15,7 +15,7 @@ mod errands;
 mod world;
 
 include!(concat!(env!("OUT_DIR"), "/deep_ui.rs"));
-pub(crate) use world::{call, chronicle};
+pub(crate) use world::{back, call, chronicle, progression};
 #[cfg(test)]
 pub(crate) const MISSION_CODE: fn(MissionType) -> &'static str = mission_type_code;
 #[cfg(test)]

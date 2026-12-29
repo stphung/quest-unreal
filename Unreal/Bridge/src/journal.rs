@@ -13,6 +13,10 @@ use serde_json::Value;
 
 include!(concat!(env!("OUT_DIR"), "/journey_ui.rs"));
 
+#[path = "objective.rs"]
+mod objective;
+use objective::{fracture, woven_region, Frontier};
+
 #[cfg(test)]
 #[path = "journey_tests.rs"]
 mod tests;
@@ -131,44 +135,36 @@ impl Session {
 
     // Derive a hint from the current frontier, including account unlocks.
     // Passive PR does not by itself run the original account sync at Z30.
-    fn frontier(&self, finale: Option<&str>) -> String {
+    fn frontier(&self) -> Frontier {
+        use Frontier::*;
         let s = &self.state;
         let z = &s.zone_progression;
-        if let Some(weapon) = z.boss_weapon_blocked(&self.achievements) {
-            return format!("Blocked  /  Forge {weapon} in Haven");
-        }
         let id = s.current_zone_id();
+        if get_zone(id).is_none() {
+            return Unknown;
+        }
         if id == LAST_LOOM_ZONE_ID {
-            if let Some(status) = finale {
-                return status.into();
-            }
-            return get_zone(id)
-                .and_then(|zone| zone.subzones.last())
-                .map(|last| format!("Defeat {}", last.boss.name))
-                .unwrap_or_default();
+            return Last;
         }
         let next = id + 1;
         let Some(zone) = get_zone(next) else {
-            return String::new();
+            return Unknown;
         };
         let armed = self
             .achievements
             .is_unlocked(AchievementId::TheStormbreaker);
         if id == FINAL_ZONE_ID && !armed {
-            return "Stormbreaker required  /  Storm Forge".into();
+            return Storm;
         }
         // A retreat can land in the same zone, where the first boss clears
         // the counter. The crossing to the Expanse waits for it as well.
         if z.frontier_backoff_blocks(next) {
-            return match z.frontier_cooldown_cycles {
-                1 => "Regrouping  /  1 boss cycle left".into(),
-                n => format!("Regrouping  /  {n} boss cycles left"),
-            };
+            return Regroup;
         }
         // Storm's End unlocks the Expanse directly, even if spending PR
         // has put this character below the account unlock threshold.
         if id == FINAL_ZONE_ID {
-            return String::new();
+            return Road;
         }
         // A prestige reset can set the Z12 mask on rank alone. Quest still
         // cycles the Expanse until the first Deep breakthrough lifts its cap.
@@ -176,52 +172,75 @@ impl Session {
             && self.deep.persistent.fracture_zone_cap < next
         {
             if !self.deep.persistent.discovered {
-                return "Explore the Expanse to discover the Deep".into();
+                return Explore;
             }
-            if let Some(region) = (1..=quest::deep::GATEWAY_LAYER)
-                .filter_map(FractureRegion::from_layer)
-                .find(|r| r.start_zone_id() <= next && r.end_zone_id() >= next)
-            {
-                return format!(
-                    "Zone {next}  /  Deep layer {} breakthrough",
-                    region.unlock_layer()
-                );
-            }
+            return fracture(next).map_or(Unknown, |r| Layer(r.unlock_layer()));
         }
         // Once the regional cap permits passage, the saved unlock itself
         // controls entry even if the player has since spent prestige ranks.
         let region_entry = matches!(next, FIRST_FRACTURE_ZONE_ID | FIRST_LOOM_ZONE_ID);
         if region_entry && z.is_zone_unlocked(next) {
-            return String::new();
+            return Saved;
         }
         if next >= FIRST_LOOM_ZONE_ID {
             if !self.loom.persistent.discovered {
-                return "The Deep  /  Complete the Gateway expedition".into();
+                return Gateway;
             }
-            if let Some(m) = (1..=vessel::LAUNCH_REQUIRED_PATTERNS)
-                .filter_map(PatternMilestone::from_count)
-                .find(|m| m.start_zone_id() <= next && m.end_zone_id() >= next)
-            {
-                let total = self.loom.persistent.completed_pattern_count();
-                if total < m.pattern_count() {
-                    return format!(
-                        "Zone {next}  /  Weave {total} of {} patterns",
-                        m.pattern_count()
-                    );
-                }
+            let Some(m) = woven_region(next) else {
+                return Unknown;
+            };
+            if self.loom.persistent.completed_pattern_count() < m.pattern_count() {
+                return Patterns(m.pattern_count());
             }
         }
         if zone.prestige_requirement > s.prestige_rank {
-            return format!("Zone {next}  /  Requires P{}", zone.prestige_requirement);
+            return Rank(zone.prestige_requirement);
         }
         // Quest asks for the Ascension level at the boss, even when the next
         // zone was opened before. Without it, the hero cycles this zone.
         let needed = quest::zones::access::required_ascension(next);
         if s.ascension_level < needed {
-            return format!("Zone {next}  /  Requires Ascension {needed}");
+            return Ascend(needed);
         }
         // The boss before a region opens it once the gates above are met.
-        String::new()
+        Road
+    }
+
+    // Old recordings and the Ascent replay tool use this short crossing label.
+    // Both views consume the same decision, never each other's prose.
+    fn crossing_label(&self, gate: Frontier, finale: Option<&str>) -> String {
+        use Frontier::*;
+        let s = &self.state;
+        let next = s.current_zone_id().saturating_add(1);
+        match gate {
+            Road | Saved | Unknown => String::new(),
+            Last => finale
+                .map(str::to_owned)
+                .or_else(|| {
+                    get_zone(s.current_zone_id())?
+                        .subzones
+                        .last()
+                        .map(|last| format!("Defeat {}", last.boss.name))
+                })
+                .unwrap_or_default(),
+            Storm => match s.zone_progression.boss_weapon_blocked(&self.achievements) {
+                Some(weapon) => format!("Blocked  /  Forge {weapon} in Haven"),
+                None => "Stormbreaker required  /  Storm Forge".into(),
+            },
+            Regroup => match s.zone_progression.frontier_cooldown_cycles {
+                1 => "Regrouping  /  1 boss cycle left".into(),
+                n => format!("Regrouping  /  {n} boss cycles left"),
+            },
+            Explore => "Explore the Expanse to discover the Deep".into(),
+            Layer(layer) => format!("Zone {next}  /  Deep layer {layer} breakthrough"),
+            Gateway => "The Deep  /  Complete the Gateway expedition".into(),
+            Patterns(need) => format!(
+                "Zone {next}  /  Weave {} of {need} patterns",
+                self.loom.persistent.completed_pattern_count()
+            ),
+            Rank(rank) => format!("Zone {next}  /  Requires P{rank}"),
+            Ascend(level) => format!("Zone {next}  /  Requires Ascension {level}"),
+        }
     }
 
     pub(super) fn fishing_view(&self, session: &quest::FishingSession) -> Value {
@@ -460,6 +479,7 @@ impl Session {
             None
         };
         let now = quest::chrono::Utc::now();
+        let frontier = self.frontier();
         let nearest = party
             .active_missions
             .iter()
@@ -556,7 +576,8 @@ impl Session {
             "nextPrestigeBonus":next.multiplier - tier.multiplier,"nextUnlocks":prestige_unlocks(next.rank),
             "deep":deep, "missionEta":mission_eta, "nextCoreEta":next_core_eta, "gearPower":gear_power,
             "sigilSlots":sigil_slots, "sigilUnlocked":s.storm_sigils.slots_unlocked,
-            "journey":journey(s),"hint":self.frontier(finale.as_deref()),"advice":advice,"time":s.play_time_seconds,
+            "journey":journey(s),"objective":self.objective(frontier,ready,now),
+            "hint":self.crossing_label(frontier,finale.as_deref()),"advice":advice,"time":s.play_time_seconds,
             "canPrestige":can_prestige(s),"ready":ready,"lastZoneCleared":s.vessel_signal_discovered,
             "challenges":s.challenge_menu.challenges.len(),"pending":self.achievements.pending_notifications.len(),
             "unlocked":self.achievements.unlocked.len(),"wins":self.achievements.total_minigame_wins,

@@ -224,6 +224,7 @@ void AMeadowHUD::DrawInterface()
 {
     // The journal always reads the current account, even when the scene
     // is still showing the previous blow or a fish on the line.
+    const auto LiveBook = Run.Frame ? Run.Object(TEXT("journal")) : nullptr;
     const auto LivePanel = Run.Frame ? Run.Object(TEXT("panel")) : nullptr;
     // The payout belongs to the just-closed board. A queued blow or reel
     // can show an older pose for several frames, even through a new rank.
@@ -668,26 +669,6 @@ void AMeadowHUD::DrawInterface()
         else
         {
             const auto Journal = Run.Object(TEXT("journal"));
-            if (Journal && !Sheet)
-            {
-                const FString Hint = Journal->GetStringField(TEXT("hint"));
-                if (!Hint.IsEmpty())
-                {
-                    TGuardValue<float> HintLayer(Atlas.Coverage, CardAlpha);
-                    const double Width = FMath::Min(684., Atlas.TextWidth(Hint, 18, true) + 47.);
-                    const double End = 139 + Width;
-                    const Tint Mark = Journal->GetBoolField(TEXT("ready")) ? Jade : Gold;
-                    Atlas.Fade(139, 123, Width, 37, Trials::Dye(0x142234, .97), Trials::A(Trials::Night, .94));
-                    Atlas.Tri({End, 123}, {End + 13., 141.5}, {End, 160}, Trials::A(Trials::Night, .94));
-                    Atlas.Line(139, 123, End, 123, Trials::A(Mark, .45), 1.5);
-                    Atlas.Line(139, 160, End, 160, Trials::A(Mark, .32), 1.5);
-                    Atlas.Box(139, 123, 3, 37, Mark);
-                    Atlas.Gem({140.5, 141.5}, 6., 8., Trials::Coal);
-                    Atlas.Gem({140.5, 141.5}, 4.3, 6.2, Mark);
-                    Atlas.Text(Hint, 159, 141, 18, Paper, false, true, Width - 39);
-                    Atlas.Flush();
-                }
-            }
             const bool Encounter = Run.Flag(TEXT("boss"));
             const int Goal = Num(TEXT("target")), Defeated = Encounter ? Goal : Num(TEXT("kills"));
             // The outgoing place card is a frozen snapshot. Once the
@@ -709,6 +690,58 @@ void AMeadowHUD::DrawInterface()
             if (!Lost)
                 QuestEnamel::Progress(Atlas, Goal, Defeated, Encounter);
         }
+    }
+
+    // The objective belongs to the live hero, including at the pond and
+    // inside the dungeon. Do not pin it to the outgoing location snapshot.
+    const bool ShowCatch = LegendaryNotice && NoticeTime >= 0 && NoticeTime < 4 && !Sheet;
+    double RibbonRight = 0;
+    if (LiveBook && !ShowCatch && !LivePanel && !LiveReceipt && !Sheet && !GameMenu.IsOpen())
+    {
+        const Trials::View *Entry = nullptr;
+        FString Goal, Step, Status;
+        if (LiveBook->TryGetObjectField(TEXT("objective"), Entry))
+        {
+            (*Entry)->TryGetStringField(TEXT("goal"), Goal);
+            (*Entry)->TryGetStringField(TEXT("step"), Step);
+            (*Entry)->TryGetStringField(TEXT("status"), Status);
+        }
+        if (Goal.IsEmpty() || Step.IsEmpty())
+        {
+            Goal = Run.Text(TEXT("zone"));
+            Step = TEXT("Open Journey for your record");
+            Status.Reset();
+        }
+        const FString LineTwo = Status.IsEmpty() ? Step : Status + TEXT("   ·   ") + Step;
+        const double Width = FMath::Clamp(FMath::Max(Atlas.TextWidth(Goal, 27, true),
+                                                     Atlas.TextWidth(LineTwo, 19, true)) + 98., 384., 820.);
+        const double End = 139 + Width;
+        RibbonRight = End + 19;
+        const auto Navy = Trials::Dye(0x0c1b2b, .96);
+        Atlas.Fade(139, 123, Width, 76, Trials::Dye(0x192e43, .97), Navy);
+        Atlas.Tri({End, 123}, {End + 19., 161}, {End, 199}, Navy);
+        for (double Y : {123., 199.})
+        {
+            Atlas.Line(139, Y, End, Y, Trials::A(Gold, .62), 1.5);
+            Atlas.Line(End, Y, End + 19., 161, Trials::A(Gold, .62), 1.5);
+        }
+        Atlas.Box(139, 123, 3, 76, Gold);
+        Atlas.Gem({140.5, 161}, 8, 11, Trials::Coal);
+        Atlas.Gem({140.5, 161}, 5, 8, Gold);
+        Atlas.Line(201, 137, 201, 185, Trials::A(Gold, .37), 1);
+        if (Screen && Screen->Controller())
+            QuestEnamel::Glyph(Atlas, EKeys::Gamepad_Special_Left, {173, 161}, 17);
+        else
+        {
+            const auto Caps = QuestControls::Caps(TEXT("J"));
+            QuestEnamel::Keycap(Atlas, 155, 161, 36, false, false);
+            if (Caps.Num())
+                Atlas.Text(QuestControls::Caption(Caps[0]), 173, 161, 19, Paper, true, true, 32);
+        }
+        Atlas.Text(Goal, 218, 146, 27, Paper, false, true, Width - 92);
+        Atlas.Text(LineTwo, 218, 178, 19, QuestEnamel::High, false, true, Width - 92);
+        Atlas.Touch(139, 123, Width, 76, TEXT("Text:j"));
+        Atlas.Flush();
     }
 
     // Use Quest's status-strip estimates. Its next-hit gauges differ
@@ -887,12 +920,15 @@ void AMeadowHUD::DrawInterface()
             Dye.A = (1 - FMath::SmoothStep(.63,1.,P)) * (1 - WorldFade);
             const double Traveller = Left ? 1.46 * WalkPath.Offset(Travel).Y : 0.;
             const double X = Win ? 944 - 54 * P : (Left ? 517 + Traveller : 1010) + (Left ? -1 : 1) * (P * 92 + 117 * Mark.Stack);
-            const double Y = Win ? 233 - 58 * P : (Heal ? 312 : Taken ? 249 : 308) - 95 * P - Mark.Stack * 36;
+            double Y = Win ? 233 - 58 * P : (Heal ? 312 : Taken ? 249 : 308) - 95 * P - Mark.Stack * 36;
+            // Keep the floating numbers below the objective, even on stacked hits.
+            if (RibbonRight && X - (Win ? 145 : 84) < RibbonRight)
+                Y = FMath::Max(Y, 226.);
             const double Size = Win || Guard || Deflect ? 26 : Big ? 43 : 34;
             Label(Caption, X, Y, Fit(Caption, Size * (1 + .157 * Jump),Win ? 290 : 168),Dye,true,true,0,true);
         }
     }
-    if (LegendaryNotice && NoticeTime >= 0 && NoticeTime < 4 && !Sheet)
+    if (ShowCatch)
     {
         Trials::Memory StaticMenu;
         Trials::Board Card(Canvas, Typeface, Run.Frame, StaticMenu, Clock, Run.Number(TEXT("tickMs"))*.001, TEXT("landed"));
@@ -915,8 +951,9 @@ void AMeadowHUD::DrawInterface()
                 Ground.A *= 1 - WorldFade;
                 Letter.A *= 1 - WorldFade;
             }
-            Box(800-Width*.5,167,Width,46,Ground);
-            Label(Notice,800,190,Fit(Notice,21,Width-45),Letter,true);
+            const double Y = RibbonRight > 800 - Width * .5 ? 232 : 190;
+            Box(800 - Width * .5, Y - 23, Width, 46, Ground);
+            Label(Notice, 800, Y, Fit(Notice,21,Width-45),Letter,true);
         }
     }
     if (LiveReceipt && !Sheet && !LivePanel)

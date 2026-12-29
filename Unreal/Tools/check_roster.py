@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import host
+from check_controller import targets
 from playtest import Game, ROOT, written
 
 
@@ -48,6 +49,18 @@ def check(game):
         assert game.frame()["dungeon"]["name"] == title
         picture(title.split()[0], "1 1 2", mesh, "clear", title)
 
+    def journey(label, status):
+        entry = game.frame()["journal"]["objective"]
+        assert entry["goal"] == "Reach the Dark Forest" and entry["status"] == status, entry
+        # Click the field ribbon itself. The footer has the same binding.
+        game.send(["click 260 160", "wait 0.6"])
+        assert "JourneyNote:1" in targets(game)
+        game.send([f"shot {pictures / f'Roster-Journey{label}.png'}", "key Up"])
+        history = targets(game)
+        assert "JourneyNote:0" in history and "JourneyNote:1" not in history, history
+        game.send(["key Down", "press JourneyNote:1", "key Escape", "wait 0.6"])
+        assert "JourneyNote:" not in targets(game)
+
     game.send(["type Nia", "key Right", "key Enter"])
     play("Nia")
     # Let the ordinary clock bring an opponent, then hold both saves steady.
@@ -56,10 +69,12 @@ def check(game):
     game.send(["send Debug:Do:speed:0"])
     assert game.frame()["debug"]["speed"] == "Paused"
     picture("Field", "1 1 0", "Aspen", "enemy")
+    journey("Field", "Automatic")
     change()
     picture("AfterFight", "1 1 0", "Aspen", "clear")
     play("Nia")
     dungeon(0, "Small Dungeon", "Aspen")
+    journey("Dungeon", "Paused")
     change()
     game.send(["key N", "type Orin", "key Enter"])
     select("Orin")
@@ -95,6 +110,7 @@ def check(game):
     game.send(["send Debug:Do:fish", "wait 5"])
     assert game.frame()["fish"]
     picture("Fishing", "1 1 1", "Rowan", "clear")
+    journey("Fishing", "Paused")
     change()
     select("Nia")
     picture("AfterFishing", "1 1 0", "Aspen", "clear")

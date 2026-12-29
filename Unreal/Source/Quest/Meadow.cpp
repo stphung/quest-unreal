@@ -2609,6 +2609,17 @@ void AMeadowHUD::Tick(float Dt)
             Sheet = false;
             continue;
         }
+        if (KeyName.StartsWith(TEXT("JourneyNote:")))
+        {
+            if (Sheet && !Panel && SheetPage == 2)
+                JourneyNote = FCString::Atoi(*KeyName + 12);
+            continue;
+        }
+        if (Sheet && !Panel && SheetPage == 2 && (KeyName == TEXT("Up") || KeyName == TEXT("Down")))
+        {
+            JourneyNote += KeyName == TEXT("Up") ? -1 : 1;
+            continue;
+        }
         if (Sheet && !Panel && (KeyName == TEXT("Left") || KeyName == TEXT("Right")))
         {
             const auto Journal = Run.Object(TEXT("journal"));
@@ -2620,6 +2631,7 @@ void AMeadowHUD::Tick(float Dt)
         {
             Sheet = !Sheet || SheetPage != 2;
             SheetPage = 2;
+            JourneyNote = 0;
             HiddenUI = false;
             continue;
         }
