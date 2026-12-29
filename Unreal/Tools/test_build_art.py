@@ -18,8 +18,35 @@ from unittest.mock import MagicMock, patch
 
 import art_cache
 import build_art as art
+import figure_fbx as fbx
 
 PACKAGE = bytes.fromhex("c1832a9e") + b"\x05" * 512
+
+
+def figure_fbx(seed, payload=b"figure", parent=0):
+    """Small binary FBX 7400 with changing export time, object IDs, pose and connections."""
+    data = bytearray(b"Kaydara FBX Binary  \x00\x1a\x00" + struct.pack("<I", 7400))
+
+    def node(name, props=(), children=()):
+        at = len(data)
+        values = b"".join(props)
+        data.extend(bytes(13) + name + values)
+        for child in children:
+            node(*child)
+        if children:
+            data.extend(bytes(13))
+        struct.pack_into("<IIIB", data, at, len(data), len(props), len(values), len(name))
+
+    def uid(n):
+        return b"L" + struct.pack("<q", n)
+
+    raw = b"R" + struct.pack("<I", len(payload) + 256) + payload + bytes(256)
+    node(b"FBXHeaderExtension", (), [(b"CreationTimeStamp", (), [(b"Second", [b"I" + struct.pack("<I", seed)])])])
+    node(b"Documents", (), [(b"Document", [uid(seed)])])
+    node(b"Objects", (), [(b"Model", [uid(seed + 1), raw]),
+                          (b"Pose", [uid(seed + 2)], [(b"PoseNode", (), [(b"Node", [uid(seed + 1)])])])])
+    node(b"Connections", (), [(b"C", [b"S\x02\0\0\0OO", uid(seed + 1), uid(parent)])])
+    return bytes(data) + bytes(13)
 
 
 class CacheTests(unittest.TestCase):
@@ -90,6 +117,121 @@ class CacheTests(unittest.TestCase):
         for path in self.hare:
             self.assertEqual(art.inventory(self.root / path), previous[self.name]["files"][str(path)])
         self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
+
+    def meadow(self, *changes, blender="Blender", engine="UE"):
+        with patch.object(art, "ROOT", art.TOOLS.parent), \
+                patch.object(art, "digest", lambda p: "different" if p.name in changes else "same"):
+            self.steps = [s for s in art.recipes(blender, engine, "C++") if s.name in ("Meadow", self.name)]
+
+    def rebuild(self, exports, **options):
+        def generate(stage, missing):
+            if "Meadow" in missing:
+                for path in self.steps[0].outputs:
+                    self.write(stage, art.staged(stage, path).relative_to(stage), exports.get(path.stem, figure_fbx(1)))
+
+        requested = set()
+
+        def imports(stage, missing):
+            for path in missing.get(self.name, ()):
+                requested.add(path)
+                self.write(stage, path, PACKAGE + b"import")
+
+        with patch.object(art, "generate", generate), patch.object(art, "staging_project"), \
+                patch.object(art, "import_assets", imports):
+            self.build(**options)
+        self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
+        return requested
+
+    def test_changed_generator_imports_only_changed_figures(self):
+        self.meadow()
+        self.rebuild({})
+        before = art.snapshot(self.steps)
+        self.meadow("rowan.py")
+        changed = self.rebuild({"Rowan": figure_fbx(4, b"finish"), "GrassHare": figure_fbx(9)})
+        self.assertEqual(changed, set(self.rowan))
+        after = art.snapshot(self.steps)
+        for path in self.hare:
+            self.assertEqual(after[path], before[path])
+
+    def test_reuse_requires_the_same_importer_and_tools(self):
+        self.meadow()
+        all_pairs = self.rebuild({})
+        changes = ("import_sculpts.py", "import_generated.py", "DefaultEngine.ini", "Quest.uproject")
+        for change, tools in [*((name, {}) for name in changes), ("", {"blender": "new"}), ("", {"engine": "new"})]:
+            with self.subTest(change=change, tools=tools):
+                self.meadow("rowan.py", change, **tools)
+                self.assertEqual(self.rebuild({}), all_pairs)
+                self.meadow()
+                self.rebuild({})
+        self.meadow("aspen.py")
+        self.assertEqual(self.rebuild({}, force=True), all_pairs)
+
+    def test_reuse_checks_real_bytes_of_installed_pairs_and_exports(self):
+        self.meadow()
+        self.rebuild({})
+        for path in (self.hare[1], art.ART / "Sculpt/Rowan.fbx"):
+            target = self.root / path
+            stamp = target.stat().st_mtime_ns
+            target.write_bytes(target.read_bytes()[:-1] + b"x")
+            os.utime(target, ns=(stamp, stamp))
+        (self.root / art.packages("Aspen")[0]).unlink()
+        self.meadow("cloth.py")
+        self.assertEqual(self.rebuild({}), set(self.hare + self.rowan + art.packages("Aspen")))
+        kept = list((self.root / "Art/Preserved").rglob("*.*"))
+        self.assertCountEqual([path.name for path in kept], [self.hare[1].name, "Rowan.fbx"])
+
+    def test_shared_edit_can_change_several_figures_or_none(self):
+        self.meadow()
+        self.rebuild({})
+        self.meadow("cloth.py")
+        exports = {"Rowan": figure_fbx(4, b"colour"), "Aspen": figure_fbx(5, parent=7)}
+        self.assertEqual(self.rebuild(exports), set(self.rowan + art.packages("Aspen")))
+        self.meadow("cloth.py", "hands.py")
+        self.assertEqual(self.rebuild(exports), set())
+
+    def test_damaged_import_cache_uses_verified_export_and_keeps_unchanged_pairs(self):
+        self.meadow()
+        self.rebuild({})
+        previous = art.load_manifest()
+        self.meadow("rowan.py")
+        self.rebuild({"Rowan": figure_fbx(4, b"finish")})
+        # Roll back through the shared cache, then damage one entry for the new revision.
+        source, imported = self.steps
+        self.meadow()
+        self.rebuild({})
+        (art_cache.HOME / imported.name / imported.key / self.rowan[1]).write_bytes(b"damage")
+        self.meadow("rowan.py")
+        self.assertEqual(self.rebuild({}), set(self.rowan))
+        self.assertEqual(art.load_manifest()["Meadow"]["key"], source.key)
+        self.assertNotEqual(previous["Meadow"]["key"], source.key)
+
+    def test_edit_to_staged_export_stops_reuse_before_install(self):
+        self.meadow()
+        self.rebuild({})
+        previous = art.load_manifest()
+        self.meadow("rowan.py")
+        publish = art.publish
+
+        def edited(stage, *args):
+            art.staged(stage, art.ART / "Sculpt/GrassHare.fbx").write_bytes(figure_fbx(5, b"edited later"))
+            return publish(stage, *args)
+
+        with patch.object(art, "publish", edited), self.assertRaisesRegex(RuntimeError, "changed while building"):
+            self.rebuild({"Rowan": figure_fbx(4, b"finish")})
+        self.assertEqual(art.load_manifest(), previous)
+
+    def test_comparison_preserves_connections_pose_and_all_other_bytes(self):
+        original = figure_fbx(1)
+        other = figure_fbx(9)
+        self.assertTrue(fbx.equivalent(original, other))
+        pose = b"NodeL" + struct.pack("<q", 10)
+        for different in (figure_fbx(9, parent=11), figure_fbx(9, parent=50),
+                          other.replace(pose, b"NodeL" + struct.pack("<q", 11)),
+                          other.replace(b"figure", b"colour"), other + b"x"):
+            self.assertFalse(fbx.equivalent(original, different))
+        for broken in (b"", original[:70], original.replace(b"Kaydara", b"Unknown"),
+                       original.replace(b"ModelL", b"ModelI")):
+            self.assertFalse(fbx.equivalent(broken, broken))
 
     def test_incomplete_import_cannot_replace_a_working_pair(self):
         previous = self.install()

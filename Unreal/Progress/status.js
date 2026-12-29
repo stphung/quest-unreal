@@ -961,7 +961,7 @@ receiveQuestStatus({
       "id": "source-build",
       "name": "Build Act I from source",
       "area": "Build & controls",
-      "issue": 96,
+      "issue": 241,
       "summary": "The launcher generates artwork locally from the checked-in model, material and equipment sources.",
       "evidence": "The first clean art build made 867 local files from source in 17 min 36 s on the test Mac. The next run skipped art generation. Removing Rowan’s mesh triggered only a two-file repair. All 151,760 encounter records resolved. The 284 imported rigs matched Blender across 8,326 joints, with a maximum position difference of 0.001228 cm. Three texture maps matched exactly. Five replay frames matched the previous build at 0.9993 or higher structural similarity with the same scene order. The field screenshot is from a live disposable session. The close-up is a staged fitting. Blender and Unreal files can differ in timestamps and internal identifiers. The portable archive is separate from the game build.",
       "media": "Build-Field",
@@ -1095,6 +1095,13 @@ receiveQuestStatus({
     }
   ],
   "updates": [
+    [
+      "2026-12-28T20:37:48-08:00",
+      "Keep unchanged Meadow and Warband mesh pairs",
+      "With the Windows driver on d29b0da, a private Rowan dye edit regenerated 84 figures and imported Rowan alone. Changing shared folds imported both heroes and 80 mercenaries. Changing the normals importer imported all 84 studied figures without running Blender. Each result matched full imports for vertex counts, material sections, triangles, bone counts and hierarchy depths. All retained packages matched their clean checksums. The full build verified 823 meshes and all 365 rigs matched Blender. Roster and quit checks failed during Windows log cleanup. Comparative timing, Mac and Linux remain unverified.",
+      "source-build",
+      "Build-Field"
+    ],
     [
       "2026-12-28T20:14:10-08:00",
       "Aspen’s split coat follows her stride",
@@ -2167,7 +2174,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T20:14:10-08:00",
+  "updated": "2026-12-28T20:37:48-08:00",
   "videos": [
     [
       "Quest-Departure-07",
