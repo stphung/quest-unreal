@@ -35,6 +35,8 @@ python3 -B Unreal/Tools/release.py build                     # Quest Playtest
 python3 -B Unreal/Tools/release.py build --edition release   # Quest
 ```
 
+First run `make check-engine` on the same commit and record its `assets` line with the release. That is the only check that runs Unreal’s [asset validation](BUILD.md#asset-validation) over all the art. It never builds a release or uploads anything, and `release.py` does not repeat it.
+
 Add `--steam-app ID` for a build that goes to Steam. It gives each Steam player their own heroes and turns on Steam Cloud. Without it, the game never looks for Steam.
 
 Each run makes a new folder in `Unreal/Saved/Releases`, about 1 GB. Delete old ones by hand.

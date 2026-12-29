@@ -278,7 +278,7 @@ class QuestSceneValidator(ue.EditorValidatorBase):
         return settle(self, asset, scene_errors(asset))
 
 
-# To disable a rule, remove it here.
+# To disable a rule, remove it here and from RULES in check_assets.py.
 RULES = (QuestSceneryValidator, QuestEffectValidator, QuestFigureValidator, QuestMotionValidator, QuestSceneValidator)
 registered = []
 

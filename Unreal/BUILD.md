@@ -139,7 +139,7 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 
 ### Asset validation
 
-Unreal’s Data Validation checks the generated art. The build validates each import and installs nothing if one asset fails. Saving or choosing **Validate Assets** in the editor runs the same rules.
+Unreal’s Data Validation checks the generated art in three places. The build validates each import and installs nothing if one asset fails. Saving or choosing **Validate Assets** in the editor runs the same rules. `make check-engine` runs [check_assets.py](Tools/check_assets.py) over every asset and compares the results with the packages that the build should make.
 
 [init_unreal.py](Content/Python/init_unreal.py) registers the rules in Quest and in every [import project](Tools/build_art.py). [validate_scenery.py](Tools/validate_scenery.py) holds them:
 
@@ -157,15 +157,13 @@ Unreal’s Data Validation checks the generated art. The build validates each im
 
 Scenery uses Unreal’s default material until the game paints it, so that is not an error. The rules cannot see runtime lights, collision, motion quality or whether a grip looks right. Keep [check_rigs.py](Tools/check_rigs.py), the [fabric checks](Tools/check_fabrics.py), [playtests](PLAYTEST.md#what-each-test-proves) and visual review for those.
 
-**Severity.** An error means that the game would lose something, and it stops the build. A warning asks for a review and does not. A spare material slot on a monster is a warning. Keep optimization advice out of the rules.
+**Severity.** An error means that the game would lose something, and it stops the build and the check. A warning asks for a review and stops neither. A spare material slot on a monster is a warning. Keep optimization advice out of the rules.
 
 **Exceptions.** Name the exact asset beside its rule with the reason, as for `DeepCard`. Never skip a folder, a class or a whole rule for one asset. An exception needs the same review as a rule.
 
-**To add a rule,** extend the validator for that folder and name the repair in its message. Add a valid, a broken and an exempt case to [test_validate_scenery.py](Tools/test_validate_scenery.py). Then break a real asset in a copy of the project and validate it in Unreal. Add a new validator to `RULES`, and remove it there to disable it. Changing a rule does not rebuild any art.
+**To add a rule,** extend the validator for that folder and name the repair in its message. Add a valid, a broken and an exempt case to [test_validate_scenery.py](Tools/test_validate_scenery.py). Break a real asset in a copy of the project and run `python3 -B Unreal/Tools/check_assets.py --project FOLDER`. For a new validator, also add it to `RULES` in both scripts. To disable one, remove it from both. Changing a rule does not rebuild any art.
 
-A successful exit can miss the rules, and Unreal lists validators even for assets they skip. For an isolated test, pass `-LogCmds="LogContentValidation VeryVerbose"` and run `python3 -B Unreal/Tools/check_scenery_validation.py LOG /Game/Deep/Prop.Prop` with every expected object path from that run. Check the actual validation results separately.
-
-Validate rebuilt particle systems in a new editor process, because Unreal 5.9 can crash when it validates them in the process that replaced them. The build always starts from an empty project.
+An exit code is not enough. Unreal’s DataValidation commandlet also exits with 0 when Quest’s rules never loaded. `check_assets.py` fails if an asset is missing, a rule skipped its share, Unreal stopped or nothing was validated. Read `Unreal/Saved/AssetReport.json` for each asset. Validate rebuilt particle systems in a new editor process, because Unreal 5.9 can crash when it validates them in the process that replaced them. The build always starts from an empty project.
 
 ### Local files
 
