@@ -55,6 +55,8 @@ class Scratch(unittest.TestCase):
 
 
 class ResultTests(Scratch):
+    fabrics = next(c for c in verify.CHECKS if c.name == "fabric-pattern")
+
     def editor_cleanup(self, code, locks, filename="CrashReportClient.log", winerror=32, editor=True):
         folder = TemporaryDirectory(dir=self.root)
         home = Path(folder.name)
@@ -162,6 +164,26 @@ class ResultTests(Scratch):
         for editor, expected in ((True, "FAIL"), (False, "PASS")):
             check = script("smoke", code, expect="session reached", editor=editor)
             self.assertEqual(self.results(check)[2]["smoke"][0], expected)
+
+    def test_fabrics_requires_clean_start_execution_success_and_exit(self):
+        check = self.fabrics
+        target = "Name={Fabrics} Path={Quest.Environment.Fabrics}"
+        start = f"LogAutomationController: Display: Test Started. {target}\n"
+        done = f"LogAutomationController: Display: Test Completed. Result={{Success}} {target}"
+        error = "LogMacTextInputMethodSystem: Error: Activating a context failed when its window couldn't be found.\n"
+        for output, code, expected in (
+            (start + done, 0, "PASS"),
+            (error + start + done, 0, "FAIL"),
+            (done, 0, "FAIL"),
+            (start, 0, "FAIL"),
+            (start + done.replace("Success", "Fail"), 0, "FAIL"),
+            (start + done.replace("Fabrics", "Other"), 0, "FAIL"),
+            (start + done, 1, "FAIL"),
+        ):
+            with self.subTest(output=output, code=code):
+                command = (sys.executable, "-c", f"print({output!r}); raise SystemExit({code})")
+                child = replace(check, command=command, needs=(), after=())
+                self.assertEqual(self.results(child)[2][check.name][0], expected)
 
     def test_old_log_cannot_pass(self):
         verify.LOGS.mkdir(parents=True)
