@@ -37,6 +37,15 @@
 - Act I currently ends with the Vessel docked. Leave Time Vault and in-game Git out. Act II, future CLI support and game-wide audio remain open. Keep the [sixth animatic](Cinematics/Departure-06/README.md) intact. [Departure 07](Cinematics/Departure-07) is a standalone render and optional in-game replay. Journey reads the existing Rust readiness flag. Keep the clock running, never charge a launch or change a save to enable playback.
 - Preserve the 06 score inputs. Run `python3 -B Cinematics/Departure-07/verify.py --source` for fast checks. Rebuild the film only for an intentional cinematic change, on either computer. Change its look in the files that both share, and give a new shader word to both `metal.shader` and `direct3d.shader`. Use [the local movie tests](Unreal/PLAYTEST.md#verify-the-act-i-finale) before publishing film work. Keep rendered movies, exported meshes, build caches and playtest recordings out of commits.
 
+## Prefer Unreal for presentation
+
+Before building or extending a custom presentation system, check what the project's Unreal version already provides. Look at engine code or documentation and how Quest would call it. Prefer a built-in feature when it meets the requirements. If the fit is unclear, compare the smallest representative case against the current path using the same inputs.
+
+- Keep gameplay rules in Rust. Quest's presentation code chooses the look, timing and targets. For example, Quest chooses when and where a boot plants. Try Unreal's two-bone solver for the knee. A native solver can work alongside procedural motion.
+- Before authoring a new action by hand, evaluate reusable clips and Unreal playback, blending and retargeting. Check usage rights, weapon contact and hit timing.
+- Keep custom Blender characters viable. For rig or equipment changes, document the required bones, rest pose, weights and attachment points. Verify a re-export and test one shared action on Aspen and Rowan. Keep corrections specific to each rig separate from the action.
+- In the issue or pull request, name the Unreal feature considered and explain the choice. For custom code, show the specific gap and keep the workaround narrow. Review visible results in motion and support performance claims with comparable measurements. Scope any wider migration separately.
+
 ## Save and asset safety
 
 - Personal Unreal saves live in `Unreal/Saved/QuestProfiles`. The terminal normally uses `~/.quest`. Use only isolated test accounts. The library refuses the personal folder to everything except an ordinary `./Unreal/play.sh`, which sets `QUEST_PERSONAL_SAVE`. Leave that variable to the launcher. Never reset or delete either save tree, or commit profiles, imported accounts, local preferences, logs or raw frame sequences. [Import behavior](Unreal/IMPORTING.md) must preserve the original account and terminal files.

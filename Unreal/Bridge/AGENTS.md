@@ -10,6 +10,10 @@ Quest's rules run in Rust. Each call into the bridge returns one JSON frame, and
 
 Commands write all four files and [QuestContract.h](../Source/Quest/QuestContract.h). Review their diffs. Never edit them by hand.
 
+## Keep presentation in Unreal
+
+When the frame already supplies the gameplay fact, follow [the presentation guide](../../AGENTS.md#prefer-unreal-for-presentation) before adding bridge fields. For example, Rust determines which helmet is equipped. The Unreal client chooses how it looks and where it attaches. Keep bone names, socket offsets and IK targets out of the gameplay contract.
+
 ## Trace a gameplay fact
 
 Before coding, find the QuestCore function that decides each result. Check what the pin already answers and what the frame carries. [Issue #150](https://github.com/stphung/quest-unreal/issues/150) tracks answers duplicated in the bridge.
