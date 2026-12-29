@@ -349,6 +349,12 @@ impl Session {
                 format!("{mission} · {} left", format_duration(seconds as f64)),
                 why,
             );
+        } else if order.is_none() {
+            e.next(
+                AUTO,
+                format!("Wait for the {mission} order"),
+                "The Deep refreshes its orders automatically.",
+            );
         } else if let Some(m) = order.filter(|m| m.marks_cost > team.warband_marks) {
             let short = m.marks_cost - team.warband_marks;
             let unit = if short == 1 { "mark" } else { "marks" };
@@ -371,14 +377,20 @@ impl Session {
                 "Wait for a squad to return",
                 format!("All orders are in use. Next up is the {mission}."),
             );
-        } else if team.available_merc_count() == 0 {
-            e.next(
-                ACTION,
-                "Check recruits and returning squads in the Deep",
-                format!("You need an available squad for the {mission}."),
-            );
         } else {
-            e.next(ACTION, format!("Send a squad · {mission}"), why);
+            match crate::deep_view::squad_wait(&self.deep, now) {
+                Some(0) => e.next(ACTION, format!("Send a squad · {mission}"), why),
+                Some(seconds) => e.next(
+                    AUTO,
+                    format!("Wait for a stronger squad · {}", format_duration(seconds as f64)),
+                    format!("Check the {mission} again when mercenaries return or recover. Only a full success counts."),
+                ),
+                None => e.next(
+                    ACTION,
+                    "Strengthen your squad in the Deep",
+                    format!("No available squad can complete the {mission}. Train on easier orders or recruit stronger mercenaries."),
+                ),
+            }
         }
     }
 

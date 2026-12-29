@@ -877,6 +877,59 @@ fn forge_first_keeps_the_hunt_through_recovery_and_skips_a_second_build() {
 }
 
 #[test]
+fn objective_waits_for_the_actual_order_and_a_viable_squad() {
+    for layer in [3, deep::GATEWAY_LAYER] {
+        let mut run = crate::deep_view::world_tests::company(layer);
+        let zone = FractureRegion::from_layer(layer).unwrap().start_zone_id();
+        fixtures::advance_to_zone(&mut run.state, zone - 1, 1);
+        let (kind, _) = crate::deep_view::progression(&run.deep.persistent);
+        let goal = objective(&run)["goal"].clone();
+        let orders = &mut run.deep.session.available_missions;
+        let index = orders
+            .iter()
+            .position(|m| m.mission_type == kind && m.layer == layer)
+            .unwrap();
+        let order = orders.remove(index);
+        let missing = objective(&run);
+        assert_eq!(missing["status"], "Automatic", "{missing}");
+        assert!(missing["step"].as_str().unwrap().contains("order"));
+        run.deep.session.available_missions.push(order);
+
+        // Only five can leave. A sixth mercenary must not tip the forecast.
+        let minimum = (3 * deep::mission_power_threshold(layer, kind)).div_ceil(4);
+        let roster = &mut run.deep.session.roster;
+        let lead = *roster.keys().next().unwrap();
+        for hand in roster.values_mut() {
+            hand.level = 1;
+            hand.power = 1;
+        }
+        for power in minimum - 1..=minimum + 1 {
+            run.deep.session.roster.get_mut(&lead).unwrap().power = power - 4;
+            let entry = objective(&run);
+            assert_eq!(entry["goal"], goal);
+            assert_eq!(entry["status"], "Action needed");
+            assert_eq!(
+                entry["step"].as_str().unwrap().starts_with("Send"),
+                power >= minimum,
+                "{entry}"
+            );
+        }
+        run.deep.session.roster.get_mut(&lead).unwrap().status = MercStatus::Injured {
+            recover_at: Utc::now() + quest::chrono::Duration::hours(2),
+        };
+        let waiting = objective(&run);
+        assert_eq!(waiting["goal"], goal);
+        assert_eq!(waiting["status"], "Automatic", "{waiting}");
+        assert!(waiting["step"].as_str().unwrap().contains("squad"));
+        run.deep.session.roster.get_mut(&lead).unwrap().status = MercStatus::Lost;
+        assert!(!objective(&run)["step"]
+            .as_str()
+            .unwrap()
+            .starts_with("Send"));
+    }
+}
+
+#[test]
 fn gateway_order_changes_from_funding_to_dispatch_to_remaining_time() {
     use crate::deep_view::world_tests::{company, launch, press};
     let mut run = company(deep::GATEWAY_LAYER);
