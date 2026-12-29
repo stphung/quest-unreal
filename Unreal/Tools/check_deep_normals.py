@@ -1,10 +1,13 @@
-"""Export three small stones and check the corners that Unreal will read.
+"""Check Deep stone corners and the lifetime of bake and export meshes.
 
     python3 -B Unreal/Tools/check_deep_normals.py
 """
+import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
 
 try:
     import bpy
@@ -18,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from io_scene_fbx import parse_fbx
 import numpy as np
+import deep_set
 from deepset import mason, studio
 from deepset.kit import Model
 
@@ -79,3 +83,31 @@ with TemporaryDirectory() as folder:
     for seed in (0, 5, 6):
         check(folder, seed)
 print('Three stones preserved their corner normals, winding and four material channels.')
+
+# Bake consecutive pieces in the same worker. Preserve existing meshes, including the mason's scratch mesh.
+with TemporaryDirectory() as folder:
+    script = Path(folder) / 'Tools/deep_set.py'
+    bpy.context.scene.cycles.device = 'CPU'
+    existing = set(bpy.data.meshes)
+    def bake():
+        with patch.object(deep_set, '__file__', str(script)), patch.object(studio, 'clean'), \
+                patch.dict(os.environ, QUEST_FIGURE='DeepMallet,DeepPlank', QUEST_SHARE='', QUEST_SAMPLES='1'):
+            deep_set.main()
+
+    def check_cleanup():
+        if set(bpy.data.meshes) != existing or bpy.data.materials or bpy.data.objects:
+            raise ValueError(f'Bake left {len(bpy.data.meshes) - len(existing)} extra meshes and {len(bpy.data.materials)} materials')
+
+    bake()
+    check_cleanup()
+    for name in ('DeepMallet', 'DeepPlank'):
+        root, _ = parse_fbx.parse(str(Path(folder) / 'Art/Sculpt' / (name + '.fbx')))
+        geometry = child(child(root, b'Objects'), b'Geometry')
+        if geometry.props[1].split(b'\0')[0] != (name + '.001').encode():
+            raise ValueError(f'{name} changed its exported mesh name')
+
+    with patch.object(studio, 'export', side_effect=OSError('export failed')):
+        with TestCase().assertRaisesRegex(OSError, 'export failed'):
+            bake()
+    check_cleanup()
+print('Verified Deep bake cleanup and export names.')
