@@ -4,6 +4,7 @@
 
 QUEST_FIGURE limits the work to some models, separated by commas.
 """
+from contextlib import contextmanager
 import importlib
 import os
 from pathlib import Path
@@ -50,7 +51,7 @@ def room(middle):
 
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import bpy  # noqa: F401  This runs inside Blender, and the build copies nothing else into its folder.
+    import bpy
     from deepset import sdf, studio
     sdf.COARSE = float(os.environ.get("QUEST_COARSE", "1"))
     samples = int(os.environ.get("QUEST_SAMPLES", "32"))
@@ -71,6 +72,20 @@ def main():
                 return False
         return True
 
+    @contextmanager
+    def temporary_data():
+        # Keep bake meshes until export so Blender assigns the same FBX geometry names.
+        # The mason reuses a zero-user mesh created while building the model.
+        meshes = set(bpy.data.meshes)
+        materials = set(bpy.data.materials)
+        try:
+            yield
+        finally:
+            for collection, existing in ((bpy.data.meshes, meshes), (bpy.data.materials, materials)):
+                for item in set(collection) - existing:
+                    if not item.users:
+                        collection.remove(item)
+
     studio.clean()
     for module, layers in TIERS.items():
         for layer in layers:
@@ -81,18 +96,20 @@ def main():
             start = time.monotonic()
             tier = importlib.import_module("deepset." + module)
             made = tier.build(layer)
-            studio.finish(made, samples)
-            for part in made["hall"].divide((ROOMS, room)):
-                studio.export(part, output)
-            studio.export(made["far"], output, made["lamps"])
+            with temporary_data():
+                studio.finish(made, samples)
+                for part in made["hall"].divide((ROOMS, room)):
+                    studio.export(part, output)
+                studio.export(made["far"], output, made["lamps"])
             print(f"Layer {layer} took {time.monotonic() - start:.1f} s", flush=True)
     for name, (module, make, *how) in PIECES.items():
         if (only and name not in only) or not mine(name):
             continue
         part = getattr(importlib.import_module("deepset." + module), make)(name, *how)
-        if name not in OPEN:
-            studio.occlude([part], samples=samples)
-        studio.export(part, output)
+        with temporary_data():
+            if name not in OPEN:
+                studio.occlude([part], samples=samples)
+            studio.export(part, output)
 
 
 if __name__ == "__main__":
