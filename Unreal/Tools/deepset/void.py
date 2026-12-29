@@ -2,9 +2,11 @@
 import bmesh
 import numpy as np
 
+from fabrics import Fabric
+
 from . import mason, noise, props, rig, root, shell
 from .kit import Lamp, Model, linear, mix
-from .mason import Stuff
+from .mason import Stuff, Textile
 from .reach import Frame, cut, emit, lantern, plate, portal, ribbon, sight, spun, stud, surround, tube, unit
 
 STONE = Stuff(0x5d4e77, 0x4b426b, rough=.70, vary=(6, .03, .04), line=.72, top=.36, warm=.3, mottle=.07)     # What still stands,
@@ -932,7 +934,7 @@ def the_way(rng):
 def sack(model, rng, at, size, *, dye=0x8a7350, lean=0.):
     """Somebody tied it well."""
     s = size
-    spun(model, at, unit((0, lean, 1)), [(s * .5, 0, 0), (s * .92, s * .12, .3), (s, s * .5, 0), (s * .82, s * 1.05, 0), (s * .34, s * 1.42, 0), (s * .24, s * 1.52, 1), (s * .42, s * 1.74, .6), (0, s * 1.70, 0)], Stuff(dye, rough=.9, line=.3, mottle=.08), rng, sides=12, flutes=5, deep=.05 * s)
+    spun(model, at, unit((0, lean, 1)), [(s * .5, 0, 0), (s * .92, s * .12, .3), (s, s * .5, 0), (s * .82, s * 1.05, 0), (s * .34, s * 1.42, 0), (s * .24, s * 1.52, 1), (s * .42, s * 1.74, .6), (0, s * 1.70, 0)], Textile(dye, fabric=Fabric('Canvas', 1.28, .4), line=.3, mottle=.08), rng, sides=12, flutes=5, deep=.05 * s)
     c = np.asarray(at) + unit((0, lean, 1)) * s * 1.50
     t = np.linspace(0, 2 * np.pi, 9)[:-1]
     tube(model, c + np.stack([np.cos(t) * s * .27, np.sin(t) * s * .27, 0 * t], 1), s * .06, BRASS, rng, sides=5, closed=True, up=(0, 0, 1))

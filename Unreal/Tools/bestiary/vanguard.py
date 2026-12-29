@@ -66,19 +66,20 @@ def skull(m,h,skin,cloth,metal,rim,glow,style,kind):
         art.helm(m,h,metal,rim,glow,style,kind)
         return
     if style=='hood':
-        art.cowl(m,h,cloth,rim,glow)
+        art.cowl(m,h,Textile('MilledWool',cloth),rim,glow)
         return
     p=art.face(m,h,skin,glow,style)
     if style in ('veil','crest','fin'):
         art.plumage(m,p,skin,cloth,rim,glow,style)
     if style in ('rot','stag','boneking','skull'):
-        art.shroud(m,p,skin,cloth,rim,style)
+        hood = Textile('MilledWool',cloth) if style in ('boneking','skull') else cloth
+        art.shroud(m,p,skin,hood,rim,style)
     if style in ('boneking','devil','stag'):
         art.horns(m,p,style,rim)
     if style=='boneking':
         art.coronet(m,h,metal,rim,glow,style)
     if style in ('kerchief','wraps'):
-        art.headwrap(m,p,skin,cloth,rim,style)
+        art.headwrap(m,p,skin,Textile('WashedLinen',cloth),rim,style)
     elif style=='pirate':
         art.captain(m,p,skin,cloth,metal,rim,kind=='admiral')
     elif style in ('raider','tusk','devil','fur'):
@@ -637,6 +638,7 @@ def mantle(m, bone, shoulder, s, f, palette):
     color = mix(plate,HIDE,.43) if leather else plate
     edge = mix(rim,HIDE,.32) if leather else rim
     if style in ('fur','stag'):
+        cloth = cloth.dye if isinstance(cloth, Textile) else cloth
         for j in range(6):
             x = -17+j*7
             q = p(x,s*9,17-abs(j-3)*2)
@@ -709,7 +711,7 @@ def mantle(m, bone, shoulder, s, f, palette):
                 gem(m,bone,lambda x,z,d:q(x-2,z,d+4.1),9.5,13.5,eye,edge,4)
         else:
             panel(m,bone,lambda x,z,d:q(x,z,d+4),
-                  [(-10,0),(-4,-11),(2,-7),(9,4),(2,12),(-7,9)],cloth,edge,6,.16)
+                  [(-10,0),(-4,-11),(2,-7),(9,4),(2,12),(-7,9)],cloth.dye if isinstance(cloth, Textile) else cloth,edge,6,.16)
             for j in (-1,1):
                 m.oval(bone,q(4*j,2,7),(2.42,1.87,2.8),eye,n=8)
 
@@ -756,7 +758,7 @@ def arm(m,s,side,chest,palette,f,thin,low,kind):
                     a = elbow.lerp(hand,.81-i*.07)+V((0,r*s*.61,i*5-8))
                     b = a+V((17,r*s*.69,3))
                     c = elbow+V((7+i*2,r*s*.58,i*10-12))
-                    color = cloth if style in ('fur','stag','crest') else plate
+                    color = RANKS[kind][1] if style in ('fur','stag','crest') else plate
                     edge = mix(color,IVORY,.38) if style in ('fur','stag') else rim
                     stroke(m,fore,a,b,c,8.4,color,edge,ACROSS*s,bend=.94,leaf=style=='fin')
             else:
@@ -770,7 +772,7 @@ def arm(m,s,side,chest,palette,f,thin,low,kind):
     elif build in ('guard','broad') or style in ('skull','kerchief'):
         center=hand+V((-12,15,0))
         guard=m.pivot('Guard',center,palm)
-        shield(m,guard,center,plate,rim,cloth,style,eye)
+        shield(m,guard,center,plate,rim,RANKS[kind][1],style,eye)
 
 
 def boot(m, bone, ankle, s, f, palette):
@@ -869,11 +871,12 @@ def leg(m,s,side,spine,f,thin,low,palette):
         bindings(m,name,a,knee,r,cloth)
         bindings(m,shin,knee,ankle,r*.97,cloth)
     elif style in ('fur','stag','crest'):
+        plumage = cloth.dye if isinstance(cloth, Textile) else cloth
         for j in range(4):
             start = knee+V((-12+j*8,s*11,9+3*sin(j)))
             middle = knee.lerp(ankle,.47)+V((-17+j*10,s*28,0))
             end = ankle+V((-26+j*13,s*13,-5+j*2+5*cos(j)))
-            stroke(m,shin,start,middle,end,13,cloth,mix(cloth,IVORY,.34),
+            stroke(m,shin,start,middle,end,13,plumage,mix(plumage,IVORY,.34),
                    ACROSS*s,bend=.78,leaf=style=='crest')
     elif not low:
         if plated:
@@ -1109,7 +1112,7 @@ def fighter(m,kind):
                         plate:'Leather' if style in ('kerchief','raider','tusk','rot') else 'WornSteel',
                         rim:'Gold' if rim == GOLD else 'Bronze', eye:'Rune', HIDE:'Leather',
                         SOLE:'Rawhide', BONE:'Bone', art.BONE:'Bone', IRON:'Iron',
-                        BRONZE:'Bronze', BRASS:'Bronze', STEEL_EDGE:'Steel', LACE:'Linen'})
+                        BRONZE:'Bronze', BRASS:'Bronze', STEEL_EDGE:'Steel', LACE:'Braid'})
     m.materials[plain_plate] = m.materials[plate]
     if plain_rim == BONE:
         m.materials[rim] = 'Bone'
@@ -1141,6 +1144,11 @@ def fighter(m,kind):
         wings(m,own,sternum,True,cloth,rim,plate,.61 if low else .75)
     waist=spine+UP*7
     chest=sternum+UP*(22 if big else 15)
+    # The same swatch colours crests, shield fields and wild hair. Leave
+    # those borrowers on their old finish. Carry the weave through mix().
+    if style != 'fur':
+        garment = {'wraps':'WashedLinen', 'veil':'CutVelvet', 'crown':'CutVelvet'}
+        cloth = Textile(garment.get(style, 'MilledWool'), cloth)
     palette=(skin,cloth,plate,rim,eye,style,weapon,build)
     chestpiece(m,spine,sternum,chest,h,palette,f,low,thin)
     sash(m,waist,f,palette)

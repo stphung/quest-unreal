@@ -58,7 +58,7 @@ def knight(m,kind):
             m.sweep('Chest',[a,t],[9,9],0xd3ac74,15)
             m.sweep('Chest',[t,t+UP*5],[9,10],rim,16)
             m.sweep('Chest',[t+UP*4,t+UP*7],[6,5],NIGHT,16)
-            m.sweep('Chest',[a.lerp(t,.51),a.lerp(t,.59)],[10,10],cloth,14)
+            m.sweep('Chest',[a.lerp(t,.51),a.lerp(t,.59)],[10,10],Textile('Braid', cloth),14)
         a=chest+V((45,0,23))
         m.sweep('Chest',[a-ACROSS*47,a+ACROSS*47],[11,11],plate,14,1,UP)
 
@@ -98,7 +98,8 @@ def knight(m,kind):
                 link=m.pivot('Silk'+str(j)+side,p,'Chest')
                 q=p+V((68+j*7,14*s,7-11*j))
                 t=q+V((37,-17*s,-44+j*9))
-                m.sweep(link,[p,p+V((22,13*s,14)),q,t],[(3,9),(6,8),(4,7),.5],cloth if j%2 else plate,13)
+                m.sweep(link,[p,p+V((22,13*s,14)),q,t],[(3,9),(6,8),(4,7),.5],
+                        Textile('Satin',cloth) if j%2 else plate,13)
                 m.sweep(link,[p+UP*7,p+V((22,17*s,21)),q+UP*6,t],[2,2,2,.2],glow if j%2 else rim,9)
             m.sweep('Chest',[a+V((-33,6*s,1)),a+V((0,19*s,23)),a+V((30,17*s,38))],
                     [9,17,6],rim,13)

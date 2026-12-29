@@ -7,9 +7,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from fabrics import Fabric
+
 from . import mason
 from .kit import Model, linear, mix
-from .mason import Stuff
+from .mason import Stuff, Textile
 
 UP = np.array([0, 0, 1.])
 
@@ -81,7 +83,7 @@ def tube(model, points, radius, stuff, rng, *, sides=6, order=0., tone=None, glo
         quads = quads[:, ::-1]
     tone = stuff.draw(rng) if tone is None else tone
     dye = stuff.paint(tone, flat, normal, np.full(len(flat), .6), np.zeros(len(flat)), np.zeros(len(flat), np.float32), 3)
-    model.join(np.zeros((0, 3), int), quads, point=flat, normal=normal, dye=dye, rough=stuff.rough, metal=stuff.metal, glow=stuff.glow if glow is None else glow, spec=stuff.spec, wear=stuff.wear, order=order)
+    model.join(np.zeros((0, 3), int), quads, point=flat, normal=normal, dye=dye, rough=stuff.rough, metal=stuff.metal, glow=stuff.glow if glow is None else glow, spec=stuff.spec, selector=stuff.selector, wear=stuff.wear, order=order)
 
 
 def chain(model, a, b, stuff, rng, *, link=19., thick=2.3, order=0., slack=0.):
@@ -359,7 +361,7 @@ def outpost(made, yard, rng):
 def flag(made, at, long, high, yard, order=0.):
     """A swallow-tailed pennant that never hangs quite still."""
     from .kit import ramp
-    from .props import sheet
+    from .props import panel
     u, v = np.meshgrid(np.linspace(0, 1, 22), np.linspace(0, 1, 12))
     cut = 1 - .24 * (1 - np.abs(v - .5) * 2)
     y = at[1] + u * long * cut
@@ -371,7 +373,7 @@ def flag(made, at, long, high, yard, order=0.):
     dye = np.where(edge[..., None], linear(0xd99a48) * (.45 + .8 * shade[..., None]), dye)
     q = np.abs(u - .40) / .15 + np.abs(v - .5) / .27
     dye = np.where(((q < 1) & (q > .62))[..., None], linear(0xe8bd74) * (.5 + .8 * shade[..., None]), dye)
-    sheet(made, np.stack([x, y, z], -1), dye=dye, order=order)
+    panel(made, np.stack([x, y, z], -1), dye=dye, order=order, fabric=Fabric('WashedLinen', axis='y'))
 
 
 def crate(made, at, size, yard, rng, *, yaw=0., order=0.):
@@ -400,7 +402,7 @@ def barrel(made, at, size, yard, rng, order=0.):
 def sack(made, at, size, rng, order=0., color=0xb89a6a):
     s = size
     rows = [(.4, 0, 0), (.92, .10, 0), (1.05, .5, 0), (.92, 1.0, 0), (.45, 1.36, .4), (.30, 1.44, 1), (.52, 1.66, .8), (.2, 1.6, 0)]
-    mason.lathe(made, at, [(r * s, h * s, e) for r, h, e in rows], Stuff(color, vary=(3, .03, .05), line=.2, rough=.95), rng, sides=14, wobble=.07, turned=rng.uniform(0, 6), flutes=5, deep=1.4, order=order)
+    mason.lathe(made, at, [(r * s, h * s, e) for r, h, e in rows], Textile(color, vary=(3, .03, .05), line=.2, fabric=Fabric('Canvas', 1.28, .4)), rng, sides=14, wobble=.07, turned=rng.uniform(0, 6), flutes=5, deep=1.4, order=order)
 
 
 def cache(made, yard, rng):
@@ -421,7 +423,7 @@ def cache(made, yard, rng):
     sack(made, (24, -18, 102), 14, rng, order=.74, color=0xa58a72)
     # The canvas sags between its ropes.
     from .kit import ramp
-    from .props import sheet
+    from .props import panel
     u, v = np.meshgrid(np.linspace(-1, 1, 34), np.linspace(1, 0, 22))
     x = -84 + v * 150
     z = 150 + 41 * v ** .8 - 13 * (1 - u ** 2) * np.sin(np.pi * v) ** .8 - 14 * (1 - v) ** 6 * (1 + .5 * np.cos(u * 14))
@@ -429,9 +431,9 @@ def cache(made, yard, rng):
     dye = ramp(yard.cloth, shade.ravel()).reshape(*u.shape, 3)
     stripe = np.mod((u + 1) * 3.5, 1) < .5
     dye = np.where(stripe[..., None], dye, dye * .35 + linear(0xe2cfa8) * (.25 + .65 * shade[..., None]))
-    sheet(made, np.stack([x, u * 104, z], -1), dye=dye, order=.82, thick=3.)
+    panel(made, np.stack([x, u * 104, z], -1), dye=dye, order=.82, thick=3., fabric=Fabric('Canvas', wear=.3, axis='x'))
     for y in (-100, 100):
-        tube(made, [(-84, y, 146), (-104, y * 1.10, 76), (-112, y * 1.15, 4)], 1.5, Stuff(0xb79a68, rough=.95), rng, sides=5, order=.86)
+        tube(made, [(-84, y, 146), (-104, y * 1.10, 76), (-112, y * 1.15, 4)], 1.5, Textile(0xb79a68, fabric=Fabric('Cord')), rng, sides=5, order=.86)
         mason.block(made, (-112, y * 1.15, 6), (3, 3, 10), yard.beam, rng, bevel=1, inset=0, grain=0, chips=0, order=.86)
     lantern(made, (-66, 64, 118), yard, rng, size=1.05, order=.93)
 
@@ -496,7 +498,7 @@ def bridge(made, yard, rng):
         return -low * np.sin(np.pi * t)
     for x in (-40, 38):
         t = np.linspace(0, 1, 15)
-        tube(made, np.stack([np.full(15, x), -84 + 168 * t, 17 + sagging(t)], 1), 4., Stuff(0xa9895a, rough=.95), rng, sides=6, order=.33)
+        tube(made, np.stack([np.full(15, x), -84 + 168 * t, 17 + sagging(t)], 1), 4., Textile(0xa9895a, fabric=Fabric('Cord', axis='y')), rng, sides=6, order=.33)
     for k in range(11):
         t = (k + .5) / 11
         y = -80 + 160 * t
@@ -507,10 +509,10 @@ def bridge(made, yard, rng):
     for x in (-52, 50):
         t = np.linspace(0, 1, 17)
         for high, low, r in ((92, 26, 3.2), (58, 24, 2.)):
-            tube(made, np.stack([np.full(17, x * 1.02), -88 + 176 * t, high + sagging(t, low)], 1), r, Stuff(0xb79a68, rough=.95), rng, sides=6, order=.82 if high > 80 else .85)
+            tube(made, np.stack([np.full(17, x * 1.02), -88 + 176 * t, high + sagging(t, low)], 1), r, Textile(0xb79a68, fabric=Fabric('Cord')), rng, sides=6, order=.82 if high > 80 else .85)
         for k in range(1, 7):
             q = k / 7
-            tube(made, [(x * 1.02, -88 + 176 * q, 92 + sagging(q, 26)), (x * .95, -84 + 168 * q, 22 + sagging(q))], 1.6, Stuff(0xb79a68, rough=.95), rng, sides=5, order=.88)
+            tube(made, [(x * 1.02, -88 + 176 * q, 92 + sagging(q, 26)), (x * .95, -84 + 168 * q, 22 + sagging(q))], 1.6, Textile(0xb79a68, fabric=Fabric('Cord')), rng, sides=5, order=.88)
     for s in (-1, 1):
         beam(made, (-54, s * 88, 116), (-76, s * 88, 122), 6, 6, yard.iron, rng, order=.92)
         lantern(made, (-74, s * 88, 94), yard, rng, size=1., order=.94)
@@ -569,7 +571,7 @@ def pegs(made, kind):
     rng = np.random.default_rng(40 + kind)
     yard = YARDS['shallows']
     wide, deep, high = ((122, 86, 300), (104, 76, 206), (84, 74, 420), (104, 66, 130))[kind]
-    rope = Stuff(0xcdb27c, rough=.95)
+    rope = Textile(0xcdb27c, fabric=Fabric('Cord'))
     corners = [(-deep, -wide), (-deep, wide), (deep, wide), (deep, -wide)]
     for k, (x, y) in enumerate(corners):
         beam(made, (x, y, -2), (x + rng.uniform(-3, 3), y + rng.uniform(-3, 3), 30), 7, 7, yard.wood, rng, order=.0)
@@ -594,7 +596,7 @@ def scaffold(name, kind):
         for y in (-wide, wide):
             beam(made, (-deep - 10, y, z - 4), (deep + 10, y, z - 4), 6, 6, yard.wood, rng, order=when + .05)
             # Loose turns of rope hold every joint.
-            mason.lathe(made, (-deep, y, z), [(6.5, -6, 0), (8, -4, 1), (7, 0, .3), (8, 4, 1), (6.5, 6, 0)], Stuff(0xcdb27c, rough=.95), rng, sides=8, order=when + .02)
+            mason.lathe(made, (-deep, y, z), [(6.5, -6, 0), (8, -4, 1), (7, 0, .3), (8, 4, 1), (6.5, 6, 0)], Textile(0xcdb27c, fabric=Fabric('Cord')), rng, sides=8, order=when + .02)
     if kind != 3:
         z = levels[-1] + 6
         side = 1 if kind == 0 else -1

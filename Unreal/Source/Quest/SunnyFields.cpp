@@ -71,7 +71,7 @@ void Keep(Mesh &M, V Base, double Height, double Width, bool Banner)
         M.Cloth([&](double I, double J) {
             const double T = I / 8.;
             return Peak + V(7. * sin(T * 7.), -T * 73., 22. - J * (3.7 - 2.2 * T) + 4. * sin(T * 7.5));
-        }, 8, 6, Finish(0x9e3837, .89, 0, .18));
+        }, 8, 6, Finish(0x9e3837, .89, 0, .18).Woven(Grain::WashedLinen));
     }
 }
 
@@ -168,7 +168,7 @@ void Horizon(Mesh &M, FRandomStream &Rng)
         const V Wing = Door + V(-11., 136. * S, -99.);
         Keep(M, Wing, S < 0 ? 211. : 184., S < 0 ? 31. : 29., S > 0);
         const V Banner = Door + V(-7., 76. * S, 72.);
-        M.Block(Banner - Up * 44., V(3., 13., 45.), 0x923a33);
+        M.Block(Banner - Up * 44., V(3., 13., 45.), Finish(0x923a33).Woven(Grain::Canvas));
         M.Block(Banner, V(4., 18., 3.), Gold);
         M.Tri(Banner + V(-6., 0., -26.), Banner + V(-6., 9., -43.), Banner + V(-6., -9., -43.), Gold, Front);
         M.Stem(Frame + Right * 16. * S - Up * 14., Frame + Right * 16. * S + Up * 4., 4.1, 5.2,
@@ -480,7 +480,7 @@ void Arch(Mesh &M, V P, FRandomStream &Rng)
         return A + V(-3.9 * sin(Z * .054 + Y * .14), Y + 7. * sin(Z * .018), -Z);
     };
     const auto Flag = M.FirstVertex();
-    M.Cloth([&](double I, double J) { return Point(I * 6. - 36., J * 6.); }, 12, 20, 0x751e2d);
+    M.Cloth([&](double I, double J) { return Point(I * 6. - 36., J * 6.); }, 12, 20, Finish(0x751e2d).Woven(Grain::Canvas));
     for (int I = 0; I < 12; I++)
     {
         const int Z = I * 10;
@@ -489,7 +489,7 @@ void Arch(Mesh &M, V P, FRandomStream &Rng)
     }
     for (int S : {-1, 1})
     {
-        M.Tri(Point(36 * S, 120), Point(0, 120), Point(36 * S, 162), 0x721b1f, Front);
+        M.Tri(Point(36 * S, 120), Point(0, 120), Point(36 * S, 162), Finish(0x721b1f).Woven(Grain::Canvas), Front);
         for (int T : {-1, 1})
             M.Stem(A + V(-10, 18 * S, -63), A + V(-10, 0, -63 + 33 * T), 2, 2, Brass, 4);
     }

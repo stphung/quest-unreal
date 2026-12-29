@@ -337,7 +337,12 @@ def export(model, folder, lamps=()):
     f = model.field
     p = f('point')
     n = len(p)
-    rows = [(f('rough'), f('metal')), (f('glow'), f('spec')), (f('ember'), f('wear')), (f('order'), 0 * f('order'))]
+    # UV3.x already controls when a building appears. Preserve it and all
+    # ember/edge weights. Only named cloth uses the other half of this UV.
+    spec, selector = f('spec'), f('selector')
+    from fabrics import check_selectors
+    check_selectors(model.name, spec, selector)
+    rows = [(f('rough'), f('metal')), (f('glow'), spec), (f('ember'), f('wear')), (f('order'), selector)]
     index = np.empty(len(data.loops), np.int32)
     data.loops.foreach_get('vertex_index', index)
     _repair_normals(data, model, index)

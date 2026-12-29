@@ -20,6 +20,7 @@ struct Finish
     FLinearColor Color;
     float Roughness, Metal, Glow;
     Grain Kind = Grain::Painted;
+    float RepeatScale = 1;
 
     Finish(uint32 RGB, float Rough = .82, float Metallic = 0, float Emission = .035)
         : Color(FLinearColor::FromSRGBColor(FColor(RGB >> 16, RGB >> 8, RGB, 255))), Roughness(Rough),
@@ -40,6 +41,19 @@ struct Finish
         Copy.Kind = Material;
         Copy.Roughness = Profile(Material).Roughness;
         Copy.Metal = Profile(Material).Metal;
+        Copy.RepeatScale = 1;
+        return Copy;
+    }
+
+    // Keep the original dye and glow. Pressure rubs the nap smooth, without
+    // changing the colour of a border or the shape of the underlying panel.
+    Finish Woven(Grain Material, float Scale = 1, float Wear = 0) const
+    {
+        checkf(Profile(Material).Nap > 0, TEXT("Expected a named textile finish"));
+        check(FMath::IsFinite(Scale) && Scale > 0 && Wear >= 0 && Wear <= 1);
+        Finish Copy = As(Material);
+        Copy.RepeatScale = Scale;
+        Copy.Roughness -= .10f * Wear;
         return Copy;
     }
 
@@ -71,6 +85,12 @@ class Mesh
         float Seed, Strength;
         FLinearColor Dye;
     };
+    struct BiasStrip
+    {
+        int32 First, Columns, Rows;
+        bool Closed;
+    };
+    TArray<BiasStrip> Strips;
     TArray<Flame> Flames;
     bool Detailed;
     TArray<V> Points, Normals;
@@ -87,7 +107,7 @@ class Mesh
         // UV1.y is a negative tile width for a named material. Positive
         // values remain the authored specular level on older meshes.
         const bool Named = Paint.Kind != Grain::Painted;
-        Emission.Emplace(Paint.Glow, Named ? -Profile(Paint.Kind).RepeatCm :
+        Emission.Emplace(Paint.Glow, Named ? -Profile(Paint.Kind).RepeatCm * Paint.RepeatScale :
                          FMath::Lerp(.47f, .12f, FMath::Clamp((Paint.Roughness - .38f) * 2.f, 0.f, 1.f)));
         LocalXY.Emplace(Point.X, Point.Y);
         LocalZ.Emplace(Point.Z, Named ? 1. : Paint.Glow > .5 ? 0. : (Detailed ? 1. : .56) - .18 * Paint.Metal);
@@ -255,15 +275,98 @@ class Mesh
 
     void AlongTimber(int32 First, V Axis)
     {
+        AlongGrain(First, Axis);
+    }
+
+    // Orient the rest coordinates, never the vertices. Use on static panels
+    // and bindings. Wind-driven sheets retain their original phase coordinates.
+    void AlongGrain(int32 First, V Axis)
+    {
         Axis.Normalize();
         V U, W;
         Axis.FindBestAxisVectors(U, W);
+        Pattern(First, [&](int32, V P) { return V(P | U, P | W, P | Axis); });
+    }
+
+    // A sheet can be rebuilt from a different pose each frame. Project
+    // the grain on its unbent pattern and retain any wind or stir weight.
+    template <typename RestAt> void Pattern(int32 First, RestAt RestPoint)
+    {
         for (int32 I = First; I < Points.Num(); ++I)
         {
-            LocalXY[I] = FVector2D(Points[I] | U, Points[I] | W);
-            LocalZ[I].X = Points[I] | Axis;
+            const V P = RestPoint(I - First, Points[I]);
+            LocalXY[I] = FVector2D(P.X, P.Y);
+            LocalZ[I].X = P.Z;
         }
     }
+
+    // Lay a bias strip out flat. Average arc lengths across the whole patch
+    // so a tuck doesn't pinch one row of yarn into the next. The ends meet
+    // on a whole repeat. No extra corner or change to the skinning order.
+    void WrapGrain(int32 First, int Columns, int Rows, bool ClosedRoll = false)
+    {
+        check(Points.Num() - First == Columns * Rows && Columns > 1 && Rows > 1);
+        Strips.Add({First, Columns, Rows, ClosedRoll});
+        Unroll(Strips.Last());
+    }
+
+    // Cut the panels to the dressed size once, before animation. The
+    // shoulder and calf fittings can halve their circumference. A later
+    // bend must carry this pattern with it, just like the imported shirt.
+    void FitWeave()
+    {
+        for (int32 I = 0; I < Points.Num(); ++I)
+        {
+            const Grain Kind = Grain(Colors[I].A);
+            if (Kind == Grain::MilledWool || Kind == Grain::CutVelvet)
+            {
+                LocalXY[I] = FVector2D(Points[I]);
+                LocalZ[I].X = Points[I].Z;
+            }
+        }
+        for (const BiasStrip &Strip : Strips)
+            Unroll(Strip);
+    }
+
+  private:
+    void Unroll(const BiasStrip &Strip)
+    {
+        const auto [First, Columns, Rows, ClosedRoll] = Strip;
+        const double Tile = -Emission[First].Y;
+        check(Tile > 0. && Profile(Grain(Colors[First].A)).Nap > 0);
+        using Lengths = TArray<double, TInlineAllocator<100>>;
+        Lengths Around, Across;
+        Around.SetNumZeroed(Columns);
+        Across.SetNumZeroed(Rows);
+        for (int J = 0; J < Rows; ++J)
+            for (int I = 0; I < Columns; ++I)
+            {
+                const int K = First + J * Columns + I;
+                if (I)
+                    Around[I] += V::Distance(Points[K], Points[K - 1]) / Rows;
+                if (J)
+                    Across[J] += V::Distance(Points[K], Points[K - Columns]) / Columns;
+            }
+        auto Measure = [Tile](Lengths &LengthsCm, bool Loop) {
+            for (int I = 1; I < LengthsCm.Num(); ++I)
+                LengthsCm[I] += LengthsCm[I - 1];
+            if (Loop && LengthsCm.Last() > 0.)
+            {
+                const double Scale = Tile * FMath::Max(1, FMath::RoundToInt(LengthsCm.Last() / Tile)) / LengthsCm.Last();
+                for (double &Length : LengthsCm)
+                    Length *= Scale;
+            }
+        };
+        Measure(Around, true);
+        Measure(Across, ClosedRoll);
+        for (int K = 0; K < Columns * Rows; ++K)
+        {
+            LocalXY[First + K] = FVector2D(0., Across[K / Columns]);
+            LocalZ[First + K].X = Around[K % Columns];
+        }
+    }
+
+  public:
 
     // Only explicitly weighted vegetation responds to wind. Use the spare
     // negative range of the local paint amount on the landscape material.
@@ -377,6 +480,11 @@ class Mesh
     void Append(const Mesh &Other)
     {
         const int32 Base = Points.Num();
+        for (auto Strip : Other.Strips)
+        {
+            Strip.First += Base;
+            Strips.Add(Strip);
+        }
         Flames.Append(Other.Flames);
         Points.Append(Other.Points);
         Normals.Append(Other.Normals);
@@ -445,7 +553,10 @@ class Mesh
                 Tangents.Add(FProcMeshTangent(Tangents[K]));
                 Colors.Add(FColor(Colors[K]));
                 Colors.Last().A = Colors[Use].A;
-                Surface.Add(FVector2D(Surface[K]));
+                // Preserve the brass rim on one side and the dielectric
+                // textile on the other, including the split corner.
+                const bool FabricEdge = Profile(Grain(Colors[Use].A)).Nap > 0 || Profile(Grain(Colors[K].A)).Nap > 0;
+                Surface.Add(FVector2D(FabricEdge ? Surface[Use] : Surface[K]));
                 Emission.Add(FVector2D(Emission[K].X, Emission[Use].Y));
                 LocalXY.Add(FVector2D(LocalXY[K]));
                 LocalZ.Add(FVector2D(LocalZ[K]));
@@ -456,7 +567,12 @@ class Mesh
     // A continuous normal field keeps the folds rounded through the hem.
     template <typename Shape> void Cloth(Shape Point, int Width, int Height, Finish Dye)
     {
-        int Base = Points.Num();
+        checkf(Profile(Dye.Kind).Nap > 0, TEXT("Cloth cannot fall back to paint or a non-textile finish"));
+        Sheet(Point, Width, Height, Dye);
+    }
+
+    template <typename Shape> void Sheet(Shape Point, int Width, int Height, Finish Dye)
+    {
         for (int J = 0; J <= Height; J++)
             for (int I = 0; I <= Width; I++)
             {
@@ -642,6 +758,8 @@ class Mesh
             return;
         V U, W;
         N.FindBestAxisVectors(U, W);
+        const int32 First = FirstVertex();
+        const bool Twisted = Paint.Kind == Grain::Cord || Paint.Kind == Grain::Braid;
         const bool Turned = Sides >= 8 && FMath::Max(R, Tip) >= 11. &&
             (Paint.Kind == Grain::Stone || Paint.Kind == Grain::Steel || Paint.Kind == Grain::Iron ||
              Paint.Kind == Grain::Bronze || Paint.Kind == Grain::Gold || Paint.Kind == Grain::WornSteel);
@@ -669,6 +787,8 @@ class Mesh
                 Tri(A, Points[L], Points[Next], Paint, -N);
                 Tri(B, Points[L + 1], Points[Next + 1], Paint, N);
             }
+            if (Twisted)
+                AlongGrain(First, N);
             return;
         }
         V Last = U;
@@ -681,6 +801,8 @@ class Mesh
             Tri(B, B + Last * Tip, B + Next * Tip, Paint, N);
             Last = Next;
         }
+        if (Twisted)
+            AlongGrain(First, N);
     }
 
     void Oval(V P, V R, Finish Paint, int Sides = 9, bool Smooth = false, double Tilt = 0)

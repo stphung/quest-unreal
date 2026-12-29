@@ -493,7 +493,7 @@ struct Gallery
             M.Stem(End, End - Face * 76, 4, 6, Iron, 6);
             Lozenge(End + Face * 5, Right * 6, Up * 12, Gold, 4);
         }
-        M.Cloth(At, 16, 12, Silk);
+        M.Cloth(At, 16, 12, Silk.Woven(Grain::Satin));
         auto Band = [&](int I, int J, double W, double H, Finish Embroidery) {
             M.Quad(At(I, J) + Face, At(I + W, J) + Face, At(I + W, J + H) + Face,
                    At(I, J + H) + Face, Embroidery, Face);

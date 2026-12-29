@@ -10,7 +10,7 @@ from random import Random
 
 from mathutils import Vector as V, noise
 
-from bestiary import FINISH
+from fabrics import Fabric, FINISH, TROUSERS
 
 
 def clamp(x):
@@ -79,19 +79,47 @@ FINISHES = [(.89, 0, .05, .13, .65), (.62, 0, .075, .20, .06),
             (.62, 0, .05, .22, .03)]
 # A sampled patch has one finish. Keep the authored specular level
 # and alpha on locks, lashes and wet eyes.
+SHIRT = Fabric("MilledWool")
 DYE_ALPHA = [1.] * len(FINISHES)
-for _part, _role in ((CLOTH, "Wool"), (SKIN, "Skin"), (LIP, "Skin"), (SCAR, "Skin"),
-                     (HIDE, "Leather"), (SEAM, "Linen"), (GILT, "Gold")):
+for _part, _role in ((CLOTH, SHIRT.name), (SKIN, "Skin"), (LIP, "Skin"), (SCAR, "Skin"),
+                     (HIDE, "Leather"), (SEAM, Fabric("Braid").name), (GILT, "Gold")):
     _layer, _width, _rough, _metal = FINISH[_role]
     _old = FINISHES[_part]
     DYE_ALPHA[_part] = _layer / 255.
-    FINISHES[_part] = (_rough if _part in (HIDE, GILT) else _old[0], _metal,
+    FINISHES[_part] = (_rough if _part in (CLOTH, SEAM, HIDE, GILT) else _old[0], _metal,
                        0. if _part == GILT else _old[2], -_width, _old[4])
 
 TORSO, ARM_R, ARM_L, HAND_R, HAND_L, HEAD, NECK = range(7)
 ELBOW_R, ELBOW_L, REAR, LEAD, SHOE_R, SHOE_L, TAIL = range(7, 14)
 # Hair down the back follows its own bones. A lock on the chest rides both.
 MANE, FORE = 14, 15
+
+
+def cloth_pattern(bones):
+    """One rigid change of coordinates per cut. The cloth ends at the elbow.
+    Give each leg a continuous warp from hip to ankle, even across the knee.
+    """
+    at = {key: V(head) for key, head, _, _ in bones}
+    frames = {}
+    for zone, start, joint, end in (
+            (ARM_R, 'SwordArm', 'Forearm', 'Forearm'), (ARM_L, 'GuardArm', 'GuardForearm', 'GuardForearm'),
+            (REAR, 'RearThigh', 'RearCalf', 'RearFoot'), (LEAD, 'LeadThigh', 'LeadCalf', 'LeadFoot')):
+        warp = (at[start] - at[end]).normalized()
+        across = warp.cross(V((1, 0, 0))).normalized()
+        frames[zone] = at[joint], across.cross(warp), across, warp
+
+    def sample(point, zone):
+        if zone == TORSO:
+            belt = (point.z - at['Pelvis'].z) / 7.
+            return point, SHIRT.width, SHIRT.roughness - .028 * exp(-belt * belt)
+        origin, front, across, warp = frames[zone]
+        p = point - origin
+        z = p.dot(warp)
+        fabric = TROUSERS if zone in (REAR, LEAD) else SHIRT
+        rub = exp(-.011 * z * z)
+        return (p.dot(front), p.dot(across), z), fabric.width, fabric.roughness - .04 * rub
+
+    return sample
 
 
 class Sculpt:

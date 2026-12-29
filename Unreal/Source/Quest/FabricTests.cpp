@@ -1,0 +1,258 @@
+#include "MeadowMesh.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Cloak.h"
+#include "Harness.h"
+#include "Tunic.h"
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFabricTest, "Quest.Environment.Fabrics",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestFabricTest::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    const Finish Red(0xa3322c, .6f, .4f, .23f);
+    const Finish Panel = Red.Woven(Grain::Canvas, .82f, .75f);
+    const SurfaceProfile Bolt = Profile(Grain::Canvas);
+    TestTrue(TEXT("Wear keeps dye and glow"), Red.Color == Panel.Color && Red.Glow == Panel.Glow);
+    TestTrue(TEXT("Canvas stays a dielectric"), Panel.Metal == 0.f && Panel.Roughness < Bolt.Roughness);
+    TestTrue(TEXT("Book edges, wings and generic paint have no nap"),
+             Profile(Grain::Linen).Nap == 0 && Profile(Grain::Velvet).Nap == 0 && Profile(Grain::Painted).Nap == 0);
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    // Rebuild a sheet under two gusts. Keep the cut and wind weights at every point.
+    for (double Gust : {-7., 13.})
+    {
+        Mesh Sail(false);
+        Sail.Cloth([Gust](double U, double T) { return V(Gust * T, 7 * U, 15 - T * 6); }, 2, 2, Panel);
+        Sail.Breeze(0, 0, 15, 3.);
+        Sail.Pattern(0, [](int I, V) { return V(0., 7 * (I % 3), 15 - (I / 3) * 6); });
+        Sail.Apply(Part, nullptr);
+        auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(TEXT("Sail emitted a section"), Section) ||
+            !TestEqual(TEXT("One vertex per pattern point"), Section->ProcVertexBuffer.Num(), 9))
+            return false;
+        int I = 0;
+        for (const auto &P : Section->ProcVertexBuffer)
+        {
+            TestEqual(TEXT("Canvas layer"), P.Color.A, uint8(Grain::Canvas));
+            TestTrue(TEXT("Repeat follows cut"), FMath::IsNearlyEqual(float(P.UV1.Y), -.82f * Bolt.RepeatCm));
+            TestTrue(TEXT("Pressure preserved"), FMath::IsNearlyEqual(float(P.UV0.X), Bolt.Roughness - .075f));
+            TestTrue(TEXT("Pattern remains flat"), P.UV2.X == 0 && P.UV2.Y == 7 * (I % 3) && P.UV3.X == 15 - (I / 3) * 6);
+            TestTrue(TEXT("Billow and wind preserved"), P.Position.X == Gust * (I / 3) && P.UV3.Y <= -1.);
+            ++I;
+        }
+    }
+    Mesh Wrap(false);
+    Wrap.Patch(25, 3, [&](int I, int J) -> Mesh::PatchSample {
+        const double A = 2. * UE_DOUBLE_PI * I / 24.;
+        const V N(cos(A), sin(A), 0.);
+        return {N * 8 + V(0., 0., J * 4.), N, Red.Woven(Grain::WashedLinen)};
+    });
+    Wrap.WrapGrain(0, 25, 3);
+    Wrap.Apply(Part, nullptr);
+    const auto *Roll = Part->GetProcMeshSection(0);
+    if (!TestNotNull(TEXT("Wrap emitted a section"), Roll))
+        return false;
+    for (int J = 0; J < 3; ++J)
+    {
+        const auto &A = Roll->ProcVertexBuffer[25 * J], &B = Roll->ProcVertexBuffer[25 * J + 24];
+        TestTrue(TEXT("No jump across the join"), A.UV2.Equals(B.UV2) &&
+                 FMath::IsNearlyEqual(B.UV3.X - A.UV3.X, 4. * Profile(Grain::WashedLinen).RepeatCm));
+        TestEqual(TEXT("Wrap width in centimetres"), A.UV2.Y, 4. * J);
+    }
+    // A boot fold can be narrowed at fitting time. Only recut the roll,
+    // even when there are metal pieces either side of the band.
+    Mesh Cuff(false);
+    auto Clasp = [&](int I, int J) -> Mesh::PatchSample {
+        return {V(7., I, J), V(1., 0., 0.), Red.As(Grain::Steel)};
+    };
+    Cuff.Patch(2, 2, Clasp);
+    const int32 Band = Cuff.FirstVertex();
+    Cuff.Append(Wrap);
+    Cuff.Patch(2, 2, Clasp);
+    Cuff.Reshape([](V P) { return V(P.X * .5, P.Y * .5, P.Z); });
+    Cuff.FitWeave();
+    Cuff.Apply(Part, nullptr);
+    const auto *Fitting = Part->GetProcMeshSection(0);
+    if (!TestNotNull(TEXT("Fitted wrap has a section"), Fitting) ||
+        !TestTrue(TEXT("Fitted wrap retains both clasps"), Fitting->ProcVertexBuffer.Num() == Band * 2 + 25 * 3))
+        return false;
+    const auto &Narrow = Fitting->ProcVertexBuffer;
+    TestTrue(TEXT("A fitted roll has two repeats and keeps the same pitch"),
+             FMath::IsNearlyEqual(Narrow[Band + 24].UV3.X, 2. * Profile(Grain::WashedLinen).RepeatCm));
+    TestTrue(TEXT("Remeasuring the cuff leaves the steel unchanged"),
+             Narrow[Band - 1].UV2.Equals(FVector2D(7., 1.)) && Narrow.Last().UV2.Equals(FVector2D(7., 1.)));
+    // Splitting the corner of a brass border must not leave a metallic bit
+    // on the canvas or interpolate between array layers.
+    Mesh Edge(false);
+    Edge.Patch(3, 3, [&](int I, int J) -> Mesh::PatchSample {
+        return {V(0, I, J), V(-1, 0, 0), I == 0 ? Red.As(Grain::Bronze) : Panel};
+    });
+    Edge.Apply(Part, nullptr);
+    const auto *Strip = Part->GetProcMeshSection(0);
+    if (!TestNotNull(TEXT("Border emitted a section"), Strip))
+        return false;
+    for (int I = 0; I < Strip->ProcIndexBuffer.Num(); I += 3)
+    {
+        const uint8 Layer = Strip->ProcVertexBuffer[Strip->ProcIndexBuffer[I]].Color.A;
+        for (int K = I; K < I + 3; ++K)
+        {
+            const auto &P = Strip->ProcVertexBuffer[Strip->ProcIndexBuffer[K]];
+            TestEqual(TEXT("One layer per face"), P.Color.A, Layer);
+            if (Layer == uint8(Grain::Canvas))
+                TestTrue(TEXT("No metal on cloth"), P.UV0.Y == 0.);
+            else
+                TestTrue(TEXT("No bare threads on brass"), P.UV0.Y == Profile(Grain::Bronze).Metal);
+        }
+    }
+    // The cloth solver indexes the main panel followed by one or two tails.
+    // Even the gold-coloured embroidery has to stay on those same vertices.
+    // The two front corners added by the fitted coat must keep their own
+    // facings. The older coat has a single tab and a woven welt.
+    for (Figure Body : {Figure::Rowan, Figure::Aspen})
+    {
+        Outfit Gear;
+        Gear.Body = Body;
+        Traveler Hero(Gear);
+        Hero.Legs.Apply(Part, nullptr);
+        const auto *Legs = Part->GetProcMeshSection(0);
+        constexpr int Width = Tunic::Width, Height = Tunic::Height;
+        if (!TestNotNull(TEXT("Coat has a section"), Legs) ||
+            !TestTrue(TEXT("Coat still has a complete panel"), Legs->ProcVertexBuffer.Num() >= Width * Height))
+            return false;
+        const auto &Points = Legs->ProcVertexBuffer;
+        bool Even = true;
+        for (int J = 0; J < Height; ++J)
+        {
+            const auto &P = Points[J * Width + Width / 2];
+            Even &= P.Color.A == uint8(Grain::MilledWool) && P.UV1.Y == -Profile(Grain::MilledWool).RepeatCm;
+        }
+        TestTrue(TEXT("The wool keeps one scale from belt to hem"), Even);
+        const double Middle = Points[(Height / 2) * Width + Width / 2].UV0.X;
+        TestTrue(TEXT("Belt and hem wear leaves the middle soft"),
+                 Points[Width / 2].UV0.X < Middle && Points[(Height - 1) * Width + Width / 2].UV0.X < Middle);
+        const auto Has = [&](Grain Kind) {
+            return Points.ContainsByPredicate([Kind](const auto &P) { return P.Color.A == uint8(Kind); });
+        };
+        if (Body == Figure::Aspen)
+        {
+            constexpr int Row = (Height - 5) * Width;
+            TestTrue(TEXT("Both riding edges turn back into velvet"),
+                     Hero.Skirt.IsValid() && Points[Row].Color.A == uint8(Grain::CutVelvet) &&
+                     Points[Row + Width - 1].Color.A == uint8(Grain::CutVelvet));
+            TestTrue(TEXT("The thread and rawhide stay distinct"), Has(Grain::Cord) && Has(Grain::Rawhide));
+        }
+        else
+            TestTrue(TEXT("The loose coat has bound trim"), !Hero.Skirt && Has(Grain::Braid) && Has(Grain::CutVelvet));
+        bool Fitted = true;
+        for (const auto &P : Points)
+            if (P.Color.A == uint8(Grain::MilledWool) || P.Color.A == uint8(Grain::CutVelvet))
+                Fitted &= P.UV2.Equals(FVector2D(P.Position)) && P.UV3.X == P.Position.Z;
+        TestTrue(TEXT("Coat and lining use centimetres at the fitted waist"), Fitted);
+
+        Hero.Shoulder.Apply(Part, nullptr);
+        const auto *Shoulder = Part->GetProcMeshSection(0);
+        if (!TestNotNull(TEXT("Sleeve has a section"), Shoulder))
+            return false;
+        int Wool = 0;
+        Fitted = true;
+        for (const auto &P : Shoulder->ProcVertexBuffer)
+            if (P.Color.A == uint8(Grain::MilledWool))
+            {
+                ++Wool;
+                Fitted &= P.UV2.Equals(FVector2D(P.Position)) && P.UV3.X == P.Position.Z;
+            }
+        TestTrue(TEXT("Fitted sleeve and shirt share the wool scale"), Wool > 0 && Fitted);
+
+        // The carved talisman borrows the glove wrap's dye. Adding it
+        // must not introduce another patch of cloth on the chest.
+        auto FlaxPoints = [&](Mesh &Chest) {
+            Chest.Apply(Part, nullptr);
+            const auto *Section = Part->GetProcMeshSection(0);
+            int Total = 0;
+            if (Section)
+                for (const auto &P : Section->ProcVertexBuffer)
+                    Total += P.Color.A == uint8(Grain::WashedLinen);
+            return Total;
+        };
+        const int Bare = FlaxPoints(Hero.Chest);
+        Gear.Amulet = {TEXT("Talisman"), TEXT("Rare")};
+        Traveler Adorned(Gear);
+        TestTrue(TEXT("The carving never borrows the weave"), Bare > 0 && Bare == FlaxPoints(Adorned.Chest));
+    }
+    for (const Piece &Armor : {Piece{}, Piece{TEXT("Leather Armor"), TEXT("Common")}, Piece{TEXT("Asprika"), TEXT("Epic")}})
+    {
+        const CapePattern Cut(Armor);
+        Mesh Cape(false);
+        FlatMantle(Cape, Armor);
+        Cape.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(TEXT("Cape has a section"), Section))
+            return false;
+        const auto &Cloth = Section->ProcVertexBuffer;
+        constexpr int PanelSize = CapePattern::Columns * CapePattern::Rows;
+        const int Total = PanelSize + Cut.Silks * CapePattern::SilkColumns * CapePattern::SilkRows;
+        if (!TestEqual(TEXT("One vertex per solver point"), Cloth.Num(), Total))
+            return false;
+        bool Correct = true;
+        for (int I = 0; I < Total; ++I)
+        {
+            const auto &P = Cloth[I];
+            const Grain Kind = I < PanelSize ? Grain::MilledWool : Grain::WashedLinen;
+            const float Cm = Profile(Kind).RepeatCm * (I < PanelSize ? 1.12f : 1.f);
+            Correct &= P.Color.A == uint8(Kind) && P.UV0.Y == 0 && FMath::IsNearlyEqual(float(P.UV1.Y), -Cm)
+                       && P.UV2.Equals(FVector2D(P.Position)) && P.UV3.X == P.Position.Z;
+        }
+        TestTrue(TEXT("Wool panel and linen tails follow the original flat cut"), Correct);
+        TestTrue(TEXT("Hem is pressed more than the middle"), Cloth[PanelSize - 1].UV0.X < Cloth[PanelSize / 2].UV0.X);
+    }
+    for (bool Armored : {false, true})
+    {
+        Mesh Collar(false);
+        const Finish Linen = Red.Woven(Grain::WashedLinen);
+        Harness::Scarf(Collar, Linen, Linen.Shade(.5f), Armored);
+        Collar.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(TEXT("Scarf has a section"), Section))
+            return false;
+        bool Bound = false, Pressed = false;
+        for (const auto &P : Section->ProcVertexBuffer)
+        {
+            Bound |= P.Color.A == uint8(Grain::Braid);
+            Pressed |= P.Color.A == uint8(Grain::WashedLinen) && P.UV0.X < Linen.Roughness - .02f;
+        }
+        TestTrue(TEXT("Scarf has a braided edge and a smoother fold at the pin"), Bound && Pressed);
+        constexpr int LastRoll = 97 * 49 - 1;
+        const auto &WrapPoints = Section->ProcVertexBuffer;
+        if (!TestTrue(TEXT("Scarf still has a complete roll"), WrapPoints.IsValidIndex(LastRoll)))
+            return false;
+        const double Repeat = Profile(Grain::WashedLinen).RepeatCm;
+        const auto AtJoin = [Repeat](double Length) {
+            const double Tiles = Length / Repeat;
+            return Tiles >= 1. && FMath::IsNearlyEqual(Tiles, double(FMath::RoundToInt(Tiles)), 1.e-6);
+        };
+        TestTrue(TEXT("The weave meets at the back of the neck and beneath the fold"),
+                 AtJoin(WrapPoints[LastRoll].UV3.X) && AtJoin(WrapPoints[LastRoll].UV2.Y));
+    }
+    Mesh Padding(false);
+    Harness::Pauldron(Padding, Piece{TEXT("Plate Armor"), TEXT("Rare")}, Red.As(Grain::Steel), Red.As(Grain::Gold));
+    Padding.Apply(Part, nullptr);
+    const auto *Pad = Part->GetProcMeshSection(0);
+    if (!TestNotNull(TEXT("Pauldron emitted a section"), Pad))
+        return false;
+    bool Loose = false, Compressed = false, HasSteel = false;
+    for (const auto &P : Pad->ProcVertexBuffer)
+    {
+        if (P.Color.A == uint8(Grain::MilledWool))
+        {
+            const float Rough = Profile(Grain::MilledWool).Roughness;
+            Loose |= FMath::IsNearlyEqual(float(P.UV0.X), Rough);
+            Compressed |= P.UV0.X < Rough - .05f && P.UV0.Y == 0.;
+        }
+        HasSteel |= P.Color.A == uint8(Grain::Steel) && P.UV0.Y > .9;
+    }
+    TestTrue(TEXT("Only the wool beneath the metal rim compresses"), Loose && Compressed && HasSteel);
+    return true;
+}
+#endif

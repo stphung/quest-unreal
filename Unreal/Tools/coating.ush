@@ -2,6 +2,17 @@
 // linear RGBA mask and the pixel position. Keep projection locked to the
 // reference mesh during skinning. No camera-relative screen-space pattern.
 float3 rest = float3(LocalXY, LocalZ.x);
+#ifdef QUEST_SEPARATE_LAYER
+// Recruits need vertex alpha for personal dye. Static halls keep their
+// ember and build channels. Only a *named* face uses this selector.
+float fabricCode = LightUV.y < 0. ? round(LocalZ.y) : 0.;
+float axis = floor(fabricCode / 64.);
+float role = fabricCode - axis * 64.;
+rest = axis == 2. ? rest.zyx : axis == 1. ? rest.xzy : rest;
+#undef QUEST_SEPARATE_LAYER
+#else
+float role = round(Parameters.VertexColor.a * 255.);
+#endif
 float3 du = ddx(rest);
 float3 dv = ddy(rest);
 float3 orient = abs(cross(du, dv));
@@ -23,7 +34,7 @@ MetalFraction = metal;
 Reflectance = LightUV.y;
 [branch] if (LightUV.y < 0.)
 {
-    float layer = round(Parameters.VertexColor.a * 255.) * 2.;
+    float layer = role * 2.;
     float3 uv = rest / max(.01, -LightUV.y);
     float3 w = orient*orient;
     w /= max(1.e-12, w.x+w.y+w.z);
@@ -39,15 +50,40 @@ Reflectance = LightUV.y;
     float3 across = cross(dy,normal), along = cross(normal,dx);
     float det = dot(dx,across);
     float3 gradient = (dot(du,slopeRest)*across + dot(dv,slopeRest)*along) * sign(det) / max(1.e-8,abs(det));
+    float warmth = dot(w,float3(x.r,y.r,z.r))-.5;
+    float3 base = Dye.rgb * (2.*masks.r) * (1.+float3(.36,.04,-.41)*warmth);
+    Reflectance = .47;
+    // Cloth also has a lay. Project the warp onto the moving panel, using
+    // the other axis on its horizontal faces. No extra texture reads.
+    if (role >= 32. && role <= 38.)
+    {
+        float nap = dot(w, float3(x.b,y.b,z.b));
+        float3 warp = lerp(float3(0.,0.,1.), float3(0.,1.,0.), w.z);
+        float3 fibre = (dot(du,warp)*across + dot(dv,warp)*along) * sign(det);
+        float lay = dot(fibre, Parameters.CameraVector) * rsqrt(max(dot(fibre,fibre),1.e-12));
+        float graze = 1. - saturate(abs(dot(normal, Parameters.CameraVector)));
+        float turn = saturate(.45 - .53*lay);
+        float sheen = nap * (.08 + .83*graze*graze + .72*turn*turn);
+        Reflectance = .30 + nap * (.25 + .30*turn);
+        // Satin's long floats catch a broad band across the warp. Keep
+        // it continuous at grazing angles and leave dark folds dark.
+        if (role == 36.)
+        {
+            float band = saturate(1. - 13.*(lay+.11)*(lay+.11));
+            sheen += nap * (.86*band*band - .17);
+            Reflectance += .12*band;
+        }
+        base *= 1. + sheen;
+        // Mips integrate the yarn colours. Fade subpixel slope variance
+        // before a walking fold can catch a single bright sample.
+        gradient *= 1. - smoothstep(.0028,.012, sizeInCm / max(.01,-LightUV.y));
+    }
     ReliefNormal = normalize(float3(-mul(Parameters.TangentToWorld,gradient).xy,1.));
 #ifdef QUEST_DEEP_STONE
-    ReliefNormal = mul(normalize(ReliefNormal), Parameters.TangentToWorld) * Parameters.TwoSidedSign;
+    ReliefNormal = normalize(normal-gradient) * Parameters.TwoSidedSign;
 #endif
     Cavity = masks.a;
     MetalFraction = metal*masks.b;
-    Reflectance = .47;
-    float warmth = dot(w,float3(x.r,y.r,z.r))-.5;
-    float3 base = Dye.rgb * (2.*masks.r) * (1.+float3(.36,.04,-.41)*warmth);
     return float4(saturate(base),clamp(FinishUV.x + masks.g-.5,.14,.97));
 }
 

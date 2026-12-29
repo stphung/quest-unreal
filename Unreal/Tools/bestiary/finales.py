@@ -7,7 +7,9 @@ chain so talons, jaws, nubs and their impact pivots remain in register.
 from functools import partial
 from math import sin, cos, pi, tau, sqrt
 
-from .skin import V, UP, ACROSS, FRONT, SIDES, INK, IVORY, GOLD, STEEL, SUN, ICE, FIRE, pigment
+from fabrics import Fabric
+
+from .skin import V, UP, ACROSS, FRONT, SIDES, INK, IVORY, GOLD, STEEL, SUN, ICE, FIRE, Textile, pigment
 from .elders import crystal
 from .silk import DYES
 from .rift import ivory_tine, scute
@@ -59,7 +61,10 @@ def carve(m, parts, centre, size, dye=None, shift=(0, 0, 0)):
             m.colors[i * 4:i * 4 + 3] = rgb.lerp(tint * tint_value, .85 * w)
             if w > .5:
                 m.finish[i] = finish
-                m.roles[i] = m.materials.get(dye, m.roles[i])
+                if dye in m.materials:
+                    # Some finale inlays replace the cloth underneath.
+                    m.roles[i] = m.materials[dye]
+                    m.cuts.pop(i, None)
 
 
 def relief(m, bone, centre, profile, depth, plate, edge, side=-1):
@@ -1343,7 +1348,7 @@ def threadbare(m):
     anchors = [p+V((14, -1, 39)), p+V((15, -2, 78)), p+V((8, -3, 106))]
     for i, a in enumerate(anchors):
         r = q.lerp(t, i*.29)
-        m.sweep('Body', [a, a.lerp(r, .42)-UP*8, r], [6, 8, 3], 0x25647a, 12)
+        m.sweep('Body', [a, a.lerp(r, .42)-UP*8, r], [6, 8, 3], Textile('WashedLinen',0x25647a), 12)
         for k in (1, 2, 3):
             b = a.lerp(r, k*.21)
             m.horn('Body', b, b+V((3, 0, -15)), b+V((13, 0, -24-6*(k%2))), 5, PALE, 9)
@@ -1467,6 +1472,7 @@ def endless(m):
 def frayed(m):
     # Where the weave loses tension, the mantle tears free strip by
     # strip. The jagged upper sail rides the old four-link tail.
+    mantle = Fabric('MilledWool', scale=1.12, wear=.4, axis='x')
     carve(m, ('Loop', 'Braid'), (37, 0, 91), (1.08, .94, 1.06), 0x542344)
     carve(m, 'Cord', (-19, 0, 126), (1., 1.16, 1.05), 0x732840)
     for j in range(3):
@@ -1482,7 +1488,7 @@ def frayed(m):
             points = [q+V((-j*k*4, -13-3*j, (h-j*6*k if i<2 else h+j*k*4)))
                       for k, (q, h) in enumerate(zip(path, pattern))]
             m.sweep(chain+[chain[-1]], points, [(5, 6), (7, 19-j*3), (6, 14),
-                    (4, 10-j), (.25, .7)], (0x8b254c, LAPIS, BLOOD)[j], 13, 4)
+                    (4, 10-j), (.25, .7)], Textile(mantle, (0x8b254c, LAPIS, BLOOD)[j]), 13, 4)
             m.sweep(chain+[chain[-1]], [p+NEAR*6 for p in points],
                     [1.8, 2.5, 2.1, 1.4, .2], (SUNSET, BRONZE, BONE)[j], 7, 3)
             a = points[-2]
@@ -1514,7 +1520,7 @@ def loose(m):
     chain = [f'Fray0Near{i}' for i in range(4)]
     path = [at(m, b) for b in chain]+[m.bones[chain[-1]][1]]
     ribbon = [p+V((0, -12, sin(j*pi/4)*58)) for j,p in enumerate(path)]
-    m.sweep(chain+[chain[-1]], ribbon, [(9, 12), (11, 21), (9, 17), (6, 19), (2, 5)], BLOOD, 18, 6)
+    m.sweep(chain+[chain[-1]], ribbon, [(9, 12), (11, 21), (9, 17), (6, 19), (2, 5)], Textile(Fabric('Satin', axis='x'), BLOOD), 18, 6)
     m.sweep(chain+[chain[-1]], [p+NEAR*9 for p in ribbon], [3, 4, 4, 3, .3], SUNSET, 10, 6)
     p = ribbon[-1]
     for j in (-1, 0, 1):

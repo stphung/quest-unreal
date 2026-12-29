@@ -19,9 +19,41 @@ The starting point for [issue 76](https://github.com/stphung/quest-unreal/issues
 
 Use `Finish(Grain::Steel, 0x7191ac)` for a named finish. Optional roughness, metal fraction and emission override its defaults. `Shade` preserves the material. `As` changes the substrate of an existing dye while retaining emission. Plain `Finish(RGB, ...)` keeps older film sources working.
 
-[Grain.h](Source/Quest/Grain.h) sets the repeat width in centimetres and the mean roughness and metallic values. Each role occupies two consecutive slices of the linear BC7 array `/Game/T_Grain`. Slice `2 * role` stores signed U and V height gradients in alpha and green, and temperature in red. The next slice stores a dye multiplier divided by two, roughness offset plus one half, metal coverage and cavity. The generator differentiates across wrapped edges before Unreal filters the mips. Add roles at the end so existing indices keep their meanings.
+[Grain.h](Source/Quest/Grain.h) sets the repeat width in centimetres and the mean roughness and metallic values. Each role occupies two consecutive slices of the linear BC7 array `/Game/T_Grain`. Slice `2 * role` stores signed U and V height gradients in alpha and green, temperature in red and textile nap in blue. The next slice stores a dye multiplier divided by two, roughness offset plus one half, metal coverage and cavity. The generator differentiates across wrapped edges before Unreal filters the mips. Add roles at the end so existing indices keep their meanings.
 
-Vertex alpha selects the role. UV1.y holds the negative repeat width. Positive values keep the original specular channel on older meshes. UV2 and UV3.x hold rest coordinates, and UV3.y remains available for wind and motion. Keep the role constant across a triangle. A shared patch splits the minority corner at a material seam. Animated cloth keeps a single weave across its painted embroidery so the vertex order matches the solver.
+Vertex alpha normally selects the role. Company and Deep fabrics keep the original dye and lighting channels. They use UV3.y for the role plus 0, 64 or 128 to aim the warp along local Z, Y or X. UV1.y holds the negative repeat width. Positive values keep the original specular channel on older meshes. UV2 and UV3.x hold rest coordinates on moving meshes. Static Deep scenery uses its local position. On runtime scenery UV3.y remains available for wind and motion. Keep the role constant across a triangle. A shared patch splits the minority corner at a material seam. Animated cloth keeps a single weave across its painted embroidery so the vertex order matches the solver.
+
+### Choose a textile
+
+[Issue 213](https://github.com/stphung/quest-unreal/issues/213) uses the same cloth in the world and on the characters. Pick the substrate by construction. A red pennant, a red sleeve and a red chair can keep the same dye.
+
+| Finish | Use it for | Read at arm’s length |
+| --- | --- | --- |
+| WashedLinen | Hero scarves and cape tails, wraps, light shirts, bandages and headcloths | Fine plain weave with uneven lengths of flax |
+| MilledWool | Tunics, trousers, hood, cowl, padding, quilts and bedding | Soft broken twill, flattened where it rubs. The main cape uses the heavier 1.12× cut |
+| CutVelvet | The Architect’s Seat and selected ceremonial hangings | Short directional pile that turns with the panel |
+| Canvas | Tents, sacks, sails, field standards and work clothing | Heavier crossings and a dry face |
+| Satin | Dress ribbons, ceremonial flags and woven silk | Long floats, a softer glint than metal |
+| Cord | Thread, rope, guy lines and fuses | Twist along the strand |
+| Braid | Narrow textile bindings and stitching | Opposing strands at a bound edge |
+
+The repeat is the width of one tile. Washed linen has 112 ends in 14 cm (about 1.25 mm apart). Canvas has 76 in 18 cm (about 2.37 mm apart). Keep the same scale on a larger model made of the same yarn. [The shader](Tools/coating.ush) reads the direction of the warp from the cut and uses the camera angle for the sheen. This approximates brushed pile without another texture fetch. Filtered colour and roughness remain as the relief fades between about 1.4 and 6 source texels per screen pixel.
+
+Use the existing builder that owns the surface.
+
+- **Runtime.** `Dye.Woven(Grain::Canvas, .82f, .75f)` keeps the dye and glow, scales the tile to 82% and presses the face with 75% wear. Scale defaults to one and wear to zero. Start with the warp up, or save `FirstVertex()` before a static strip and call `AlongGrain(First, Axis)` after it. Use `Pattern` with the unbent cut for a moving sail. `Mesh::Cloth` requires a textile. Use `Sheet` for a sheet of another substance.
+- **Heroes.** [The shirt and trousers](Tools/figure.py) use the skeleton in its rest pose to turn the grain at the shoulder and hip. Keep each leg continuous through the knee. Use `WrapGrain` on a rolled strip with a repeated end column. Pass `true` for a closed cross-section such as the scarf. After sizing the outfit, call `FitWeave` once on the resting garment. It measures the fitted wool and velvet in centimetres and rounds the number of repeats around each band so the ends meet. Keep the two rolled facings on Aspen, the single tab on Rowan and the rawhide edge on the riding coat separate. Use the cape’s flat pattern for the moving wool and linen tails. Leave the fitted coordinates alone during animation.
+- **Recruits.** [weaves.py](Tools/company/weaves.py) dresses common panels. Override a part by adding `'apron': Fabric('Canvas', scale=.82, wear=.75, axis='x')` to a class’s `FABRICS`, as on the Saboteur. Axes are local to the model. Repeated and mirrored parts share a name. Keep personal colours in `OWN` and list dyed non-cloth in `DYED_PAINT`. Metal edging keeps its original finish.
+- **Deep.** [props.panel](Tools/deepset/props.py) supplies plain canvas. Give a drape `fabric=Fabric('Satin', axis='y')`, or pass `Textile(0xb29a66, fabric=Fabric('Canvas', wear=.3))` to a builder which takes a [mason](Tools/deepset/mason.py) material. Keep the selector with the repeat if you emit faces yourself.
+- **Encounters.** [skin.Textile](Tools/bestiary/skin.py) distinguishes a cloth patch from another part using the same palette. Use `Textile('Satin', dye)` for a vertical drop and `Textile(Fabric('Satin', axis='x'), dye)` for a horizontal ribbon. The turned cut follows the first corner of the face, leaving neighboring metal, inlays and glows alone.
+
+Legacy Linen, Wool and Velvet still serve old meshes and borrowed finishes. Keep book leaves, scrolls, the Night Moth’s wings, the Choir Below’s anatomy, the Shuttle Core’s enamel, the carved talisman, horsehair, leather laces, stone figures, luminous paths, reflected sails and plants on their own paths. A name such as “veil” or “silk” can denote a creature’s anatomy. Flat symbols and HUD art have no surface shader. Portraits use the exported equipment colours and finish values.
+
+### Add or test a fabric
+
+Append a role immediately before `Count` in [Grain.h](Source/Quest/Grain.h). Supply an integer width in centimetres, roughness, zero metal and a positive nap strength. [fabrics.py](Tools/fabrics.py) reads this same file in the staged Blender build. Keep textile IDs below 64. Give the role a seamless tile in [grain.cpp](Tools/grain.cpp), update the textile range in [coating.ush](Tools/coating.ush), the sample pages in [Debug.cpp](Source/Quest/Debug.cpp) and [material_study.py](Tools/material_study.py), and the coverage tests in [test_fabrics.py](Tools/test_fabrics.py). Keep the old indices stable.
+
+Run `python3 -B Unreal/Tools/check_fabrics.py` to regenerate a work apron and a tent panel twice in a temporary folder. The check varies their shared canvas and reads the FBXs back, including independent dyes, light and selectors. Missing finishes and broken selectors must fail. Rebuild with `./Unreal/play.sh --build`. Run `make check-engine` on a quiet machine. It runs the Blender check and `Quest.Environment.Fabrics`, which inspects the actual Unreal mesh sections for a rolled scarf, binding, moving sheet and capes with one or two tails. Check the reference, a real costume and a moving prop on Smooth.
 
 ## Review under the same light
 
@@ -37,7 +69,7 @@ python3 -B Unreal/Tools/playtest.py --account materials stop
 
 Try the second picture first. All eight patches use the same neutral albedo and curvature. The upper row shows steel, mail, leather and linen. Below are fur, skin, wood and cut stone. For a blind review, separate the crops and shuffle them before revealing this key. Check the real gear too. `look 22 146 -5 30 -39` frames the breastplate and `look 24 96 12 23 23` frames the crown.
 
-### Compare all 32 surfaces
+### Compare the original 32 surfaces and the fabrics
 
 Start another playtest after the commands above. Pages 2, 4 and 6 show the remaining materials in colour. Pages 3, 5 and 7 show them with the same grey dye. For a blind review, use these commands with the default 1600 × 900 playtest window. Stay on the same road with the same sun. The study crops the interiors of the 32 curved faces and removes colour without changing contrast or brightness. Write down a name for each square row by row before checking the separate answer key. Use a new output folder for each review.
 
@@ -46,9 +78,13 @@ python3 -B Unreal/Tools/playtest.py --account materials start
 python3 -B Unreal/Tools/playtest.py --account materials shot neutral2 jump.zone:1 speed:0 "send Debug:Close" "look materials 3" "wait 3"
 python3 -B Unreal/Tools/playtest.py --account materials shot neutral3 "look materials 5" "wait 2"
 python3 -B Unreal/Tools/playtest.py --account materials shot neutral4 "look materials 7" "wait 2"
+python3 -B Unreal/Tools/playtest.py --account materials shot fabrics "look materials 8" "wait 2"
+python3 -B Unreal/Tools/playtest.py --account materials shot neutral5 "look materials 9" "wait 2"
 python3 -B Unreal/Tools/playtest.py --account materials stop
-python3 -B Unreal/Tools/material_study.py Unreal/Saved/Playtests/materials/Shots/neutral.png Unreal/Saved/Playtests/materials/Shots/neutral2.png Unreal/Saved/Playtests/materials/Shots/neutral3.png Unreal/Saved/Playtests/materials/Shots/neutral4.png Unreal/Saved/Study
+python3 -B Unreal/Tools/material_study.py Unreal/Saved/Playtests/materials/Shots/neutral.png Unreal/Saved/Playtests/materials/Shots/neutral2.png Unreal/Saved/Playtests/materials/Shots/neutral3.png Unreal/Saved/Playtests/materials/Shots/neutral4.png Unreal/Saved/Study --fabrics Unreal/Saved/Playtests/materials/Shots/neutral5.png
 ```
+
+Pages 8 and 9 compare washed linen, milled wool, cut velvet and canvas above satin, cord, braid and the Saboteur’s cross-cut work canvas. The original 32 samples stay in `study.png`. With `--fabrics`, the eight new samples go in `fabrics/study.png`, with a separate key. Use `--seed` to repeat a shuffle. Keep all crops and keys private.
 
 Keep the art review separate from the source checks. The latter compare the layer names, parameters, dimensions, channel ranges and deterministic output bytes. They cannot tell whether someone will recognise polished gold without its colour.
 
@@ -56,4 +92,4 @@ Keep the art review separate from the source checks. The latter compare the laye
 
 The same array supplies the mesh, scenery and defeat shaders. For a separately authored graph, bind a linear texture array named `GrainMap` to `/Game/T_Grain`. Copy the inputs and outputs of the coating expression from [material.py](Tools/material.py) and load [coating.ush](Tools/coating.ush) directly. Use the mesh's unanimated position in centimetres for projection. The physical repeat width is per vertex so a miniature can use the same material at a smaller scale. Expose a scalar layer selector for geometry without a vertex colour channel, substituting it for the decoded alpha in that expression.
 
-The hero sculpts carry one layer per authored patch. Cloth and seams can differ, even where their dyes are identical. Hair and eyes keep their previous highlights. The staging area for Blender only contains Python, so [the Blender table](Tools/bestiary/__init__.py) mirrors the profiles in [Grain.h](Source/Quest/Grain.h). The source tests compare every entry. The array has 64 linear BC7 slices, 512 × 512 each. Including the lowest block-sized mips, its resident texture data is 22,371,328 bytes before platform alignment and streaming.
+The hero sculpts carry one layer per authored patch. Cloth and seams can differ, even where their dyes are identical. Hair and eyes keep their previous highlights. The array has 78 linear BC7 slices, 512 × 512 each. Including the lowest block-sized mips, the full chain takes 27,265,056 bytes before platform alignment and streaming. The seven new pairs add 4,893,728 bytes.

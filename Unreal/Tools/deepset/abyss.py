@@ -69,7 +69,7 @@ def emit(model, p, n, quads, stuff, rng, *, tris=(), edge=0., t=None, tone=None,
     if dye is None:
         dye = stuff.paint(tone, p, n, np.asarray(t, np.float32), edge, np.zeros(len(p), np.float32), int(rng.integers(1 << 20))) * light
     Model.join(model, *faces, point=p, normal=n, dye=dye, rough=np.clip(stuff.rough - .08 * (edge > .9), .05, .98), metal=stuff.metal, glow=stuff.glow if glow is None else glow,
-               spec=stuff.spec, wear=stuff.wear, ember=stuff.ember, order=order)
+               spec=stuff.spec, selector=stuff.selector, wear=stuff.wear, ember=stuff.ember, order=order)
 
 
 def spun(model, at, axis, profile, stuff, rng, *, sides=24, turned=0., flutes=0, deep=0., twist=0., squash=(1., 1.), arc=None, u=None, size=1., **how):

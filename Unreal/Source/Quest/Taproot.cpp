@@ -135,6 +135,6 @@ V Work(int Building, int Hand, bool Crowded)
 
 void Cable(Mesh &Rope, double Length)
 {
-    Rope.Stem({0, 0, 300}, {0, 0, 300 + Length}, 3.6, 3.6, Finish(0x5d554b, .8, .2), 6);
+    Rope.Stem({0, 0, 300}, {0, 0, 300 + Length}, 3.6, 3.6, Finish(0x5d554b).Woven(Meadow::Grain::Cord, 1.4f, .6f), 6);
 }
 } // namespace Taproot

@@ -8,6 +8,9 @@ and at last the halo.
 """
 import numpy as np
 
+from fabrics import Fabric
+from .weaves import cut
+
 from .anatomy import FAR, NEAR, SIDE, profile
 from .figure import Stuff
 from .helm import Helm
@@ -28,6 +31,10 @@ class Medic(Helm, Soldier):
     GEM = Stuff(0x34c47c, 0x86f0b4, rough=.20, glow=.38, mottle=.05, deep=0x0d3f2c)
     EYES = 0x4fb878
     FOOT = (-45, 28, 0)
+    FABRICS = {
+        **cut(Fabric('WashedLinen'), 'coat', 'tail', 'sleeve', 'tabard', 'headcloth', 'lining', 'mantle',
+              'collar', 'high collar', 'gorget', 'stole', 'long stole'),
+    }
     OWN = {'mantle': 1, 'lining': 1, 'stole': 1, 'long stole': 1, 'bare shirt': 1, 'bare collar': 1, 'bare sleeve': 1, 'sleeve': 1, 'trousers': .8, 'great cloak': 1}
     MOVES = dict(wrist_near=(-41, 14.0, 129), grip_near=(-43, 22, 132.5), wrist_far=(40, -1.5, 100), grip_far=(41, 1.5, 91))
     WORN = {'bare': 'C', 'gorget': 'URE', 'plain': 'C', 'peg': 'C', 'small': 'CU', 'satchel strap': 'CU', 'bottle': 'CU', 'cork': 'CU', 'sleeve': 'URE', 'mantle': 'URE', 'throat': 'URE', 'circlet': 'URE',

@@ -1,6 +1,8 @@
 """Layers 8 to 12, the Hollows: columns of black basalt, ribs of a stone animal, and crystals with a light inside."""
 import numpy as np
 
+from fabrics import Fabric
+
 from . import mason, props, rig, root, shell
 from .kit import Clay, Lamp, Model, Paint, linear, mix, noise, step
 from .mason import Stuff
@@ -457,7 +459,7 @@ def canvas(model, rng, a, b, c, d, *, sag=9., torn=0., glow=0., lamp=None, rows=
         near = np.exp(-(np.linalg.norm(p - np.asarray(lamp), axis=-1) / 62) ** 2)
         dye = mix(dye, np.broadcast_to(linear(0xffa04a), dye.shape), .75 * near)
         shine = glow * near
-    props.sheet(model, p, dye=dye, glow=shine.ravel(), rough=.95, wear=0, thick=2.4)
+    props.panel(model, p, dye=dye, glow=shine.ravel(), wear=0, thick=2.4, fabric=Fabric('Canvas', wear=min(1., torn)))
 
 
 def flag(model, rng, foot, high, lean, *, cloth=0x8a3340, wide=96., long=64.):
@@ -478,7 +480,7 @@ def flag(model, rng, foot, high, lean, *, cloth=0x8a3340, wide=96., long=64.):
     # Its rim is cold: the crystals shine on it from behind.
     rim = np.maximum(step(.93, 1, u), step(.05, 0, v))
     dye = mix(dye, np.broadcast_to(linear(0x9ad8ff), dye.shape), .75 * rim)
-    props.sheet(model, p, dye=dye, glow=(.30 * rim).ravel(), rough=.95, wear=0, thick=2.2)
+    props.panel(model, p, dye=dye, glow=(.30 * rim).ravel(), wear=0, thick=2.2, fabric=Fabric('WashedLinen', axis='y'))
 
 
 def lost_camp(hall, rng, lamps):

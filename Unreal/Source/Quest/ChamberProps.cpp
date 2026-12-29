@@ -228,7 +228,8 @@ void Warden(Mesh &M)
 {
     // A small armoured figure, facing along local X. The crest and cloak
     // fan toward the back, so a turn reads from the overhead camera.
-    M.Loft({{{-24, 0, 11}, 9, 21}, {{-18, 0, 25}, 8, 18}, {{-9, 0, 42}, 6, 15}}, Ruby, 13, false, .1);
+    M.Loft({{{-24, 0, 11}, 9, 21}, {{-18, 0, 25}, 8, 18}, {{-9, 0, 42}, 6, 15}},
+           Ruby.Woven(Meadow::Grain::MilledWool, .4f), 13, false, .1);
     M.Loft({{{0, 0, 13}, 14, 15}, {{-2, 0, 24}, 11, 13}, {{1, 0, 34}, 15, 20}, {{2, 0, 43}, 13, 16}}, Indigo,
            14);
     M.Stem({0, 0, 17}, {0, 0, 24}, 16, 15, Leather, 16);

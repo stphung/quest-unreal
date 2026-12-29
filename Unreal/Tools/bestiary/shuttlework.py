@@ -5,7 +5,9 @@ can see the articulated reed, mask and selvedges against one another.
 """
 from math import cos, sin, pi, tau
 
-from .skin import Coat, V, UP, FRONT, ACROSS, SIDES, INK, blend
+from fabrics import Fabric
+
+from .skin import Coat, Textile, V, UP, FRONT, ACROSS, SIDES, INK, blend
 from .bloom import curve, tint
 from .gouache import hue
 
@@ -137,7 +139,7 @@ def tie(keys,t):
     return keys[j] if keys[j]==keys[j+1] else blend(keys[j],keys[j+1],t-j)
 
 
-def streamer(m,keys,guide,widths,s,dye,trim,fire,*,steps=5,twist=.31,frayed=False):
+def streamer(m,keys,guide,widths,s,dye,trim,fire,*,steps=5,twist=.31,frayed=False,weave='Satin'):
     """Buckram with two raised selvages and a dark turned underside. The
     travelling ridge and stripe share the weights of each cloth course."""
     out=ACROSS*s
@@ -146,9 +148,20 @@ def streamer(m,keys,guide,widths,s,dye,trim,fire,*,steps=5,twist=.31,frayed=Fals
     side=out
     low=shade(dye,INK,.49)
     bright=shade(dye,fire,.32)
+    # The shuttle's enamel rails borrow the same shape. The inlays, hot
+    # edge and transverse metal strips retain their own material in both.
+    selvage=low
+    if not isinstance(dye, Coat):
+        kind='WashedLinen' if frayed else weave
+        # Run the long floats and both edges along the guide's longest dimension.
+        run=[sum(abs(b[i]-a[i]) for a,b in zip(guide,guide[1:])) for i in range(3)]
+        axis='xyz'[run.index(max(run))]
+        cloth=Fabric(kind, wear=.35 if frayed else 0., axis=axis)
+        selvage=Textile(Fabric('Braid', axis=axis),low)
+        low,bright,dye=(Textile(cloth,color) for color in (low,bright,dye))
     profile=((-1,0,low,.58),(-.96,.105,trim,.83),(-.82,.15,edge(trim),1.09),
-             (-.75,.09,low,.59),(-.59,.065,dye,.93),(-.16,.17,dye,1.26),
-             (.11,.13,dye,.86),(.67,.05,bright,.73),(.73,.14,low,.61),
+             (-.75,.09,selvage,.59),(-.59,.065,dye,.93),(-.16,.17,dye,1.26),
+             (.11,.13,dye,.86),(.67,.05,bright,.73),(.73,.14,selvage,.61),
              (.84,.15,trim,.95),(.95,.07,lamp(fire,.18),.96),(1,0,trim,.73),
              (.65,-.18,low,.78),(-.51,-.12,low,.71))
     n=len(profile)
@@ -292,8 +305,8 @@ def coil(m,key,center,axis,r,h,colors,*,small=False,wheel_face=False):
     """Visible thread wound around the moving axle with a rolled outer lip."""
     dye,dark,rim,fire=colors
     low=enamel(dark)
-    ink=shade(dark,dye,.54)
-    thread=shade(dye,fire,.32)
+    ink=Textile('Cord',shade(dark,dye,.54))
+    thread=Textile('Cord',shade(dye,fire,.32))
     lip=edge(rim)
     rows=[(-h,.84*r,low,.53)]
     wraps=6 if small else 9
@@ -301,7 +314,7 @@ def coil(m,key,center,axis,r,h,colors,*,small=False,wheel_face=False):
         x=-.86+1.72*i/wraps
         dx=1.72/wraps
         rows.extend([(x*h,r*.97,ink,.51),
-                     ((x+.24*dx)*h,r*1.01,dye,.86),
+                     ((x+.24*dx)*h,r*1.01,Textile('Cord',dye),.86),
                      ((x+.75*dx)*h,r*1.02,thread,1.09)])
     rows.append((.91*h,.91*r,ink,.58))
     wheel(m,key,center,axis,rows,16 if small else 24)

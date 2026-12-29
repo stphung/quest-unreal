@@ -5,11 +5,13 @@ by hand and a little too small for what is under it.
 """
 import numpy as np
 
+from fabrics import Fabric
+
 from . import mason, noise, root, shell, works
 from .kit import Clay, Lamp, Model, linear, mix, ramp
 from .kit import step as smooth
-from .mason import Stuff
-from .props import banner, sheet
+from .mason import Stuff, Textile
+from .props import banner, panel, sheet
 from .rig import BALL
 
 UP = np.array([0, 0, 1.])
@@ -19,7 +21,7 @@ GEMS = ((168, 238, 146), (166, 174, 214), (172, 226, 286), (174, 144, 350), (180
 TURF = Stuff(0x66793c, 0x7d8a44, rough=.95, line=.12, top=.10, vary=(8, .05, .05))
 STONE = Stuff(0x857a6c, 0x8d7f63, vary=(6, .03, .05), line=.34, top=.32)
 ROCK = Stuff(0x5a4c44, 0x6a5644, vary=(7, .04, .05), line=.32, top=.30)
-WOOL = Stuff(0xcdb27c, rough=.95, line=.2)
+ROPE = Textile(0xcdb27c, fabric=Fabric('Cord'), line=.2)
 YARD = works.YARDS['shallows']
 
 
@@ -258,8 +260,8 @@ def winch(name):
         nave = Model('')
         mason.lathe(nave, (0, 0, 0), [(13, -4, 0), (14, 6, .5), (11, 10, 1), (7, 11, .4), (6, 15, 1), (0, 17, .4)], YARD.brass, rng, sides=14)
         made.merge(nave, lambda p, m, cy=cy: (np.column_stack([x - 5 - p[:, 2], cy - p[:, 0], top + p[:, 1]]).astype(np.float32), np.column_stack([-m[:, 2], -m[:, 0], m[:, 1]]).astype(np.float32)))
-    works.tube(made, [(30, -49 + 41 * np.cos(a), top + 41 * np.sin(a)) for a in np.linspace(.1, 2.2, 12)], 3.4, WOOL, rng, sides=6)
-    works.tube(made, [(30, 49 - 41 * np.cos(a), top + 41 * np.sin(a)) for a in np.linspace(.1, 2.2, 12)], 3.4, WOOL, rng, sides=6)
+    works.tube(made, [(30, -49 + 41 * np.cos(a), top + 41 * np.sin(a)) for a in np.linspace(.1, 2.2, 12)], 3.4, ROPE, rng, sides=6)
+    works.tube(made, [(30, 49 - 41 * np.cos(a), top + 41 * np.sin(a)) for a in np.linspace(.1, 2.2, 12)], 3.4, ROPE, rng, sides=6)
     # A small roof keeps the rain off the wheel.
     ridge, eave = 590., 548.
     for s in (-1, 1):
@@ -271,7 +273,7 @@ def winch(name):
     works.shingles(made, rng, (152, 86, eave), (152, -86, eave), (54, 86, ridge), (54, -86, ridge + 3), YARD.roof, rows=4, wide=27., thick=6.)
     # Rope that waits on its drum, and the crank.
     drum = np.array([168, 150, 74.])
-    works.tube(made, [drum + (0, -36, 0), drum + (0, 36, 0)], [30, 30], WOOL, rng, sides=16)
+    works.tube(made, [drum + (0, -36, 0), drum + (0, 36, 0)], [30, 30], ROPE, rng, sides=16)
     for y in (-38, 38):
         made_wheel = Model('')
         mason.lathe(made_wheel, (0, 0, 0), [(0, -3, 0), (43, -3, 0), (45, 0, .6), (43, 4, 1), (12, 4, .3), (10, 9, 1), (0, 9, 0)], YARD.wood, rng, sides=18)
@@ -279,8 +281,8 @@ def winch(name):
         turn = np.array([[1, 0, 0], [0, 0, s], [0, -s, 0]], np.float32)
         made.merge(made_wheel, lambda p, m: (p @ turn.T + (drum + (0, y, 0)).astype(np.float32), m @ turn.T))
     for i in range(8):
-        works.tube(made, [drum + (31 * np.cos(a), -32 + i * 9, 31 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 15)], 3.6, WOOL, rng, sides=5)
-    works.tube(made, [drum + (-14, -14, 26), (72, 96, top - 20), (44, 74, top + 34)], 3.2, WOOL, rng, sides=6)
+        works.tube(made, [drum + (31 * np.cos(a), -32 + i * 9, 31 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 15)], 3.6, ROPE, rng, sides=5)
+    works.tube(made, [drum + (-14, -14, 26), (72, 96, top - 20), (44, 74, top + 34)], 3.2, ROPE, rng, sides=6)
     # The company's colors.
     banner(made, (28, -122, 392), 58, 170, cloth=(0x3a1016, 0x9a332c, 0xd86a4a), trim=0xe0a850, seed=4)
     works.beam(made, (62, -80, 402), (24, -156, 396), 7, 7, YARD.beam, rng)
@@ -318,7 +320,7 @@ def tent(made, rng, at, cloth, hem, *, half=112., deep=92., high=176.):
         patch = (np.abs(u - .35 * s) < .16) & (np.abs(v - .42) < .12)
         dye = np.where(patch[..., None], ramp(hem, light.ravel()).reshape(*u.shape, 3) * .85, dye)
         g = np.stack([x, y, z], -1)
-        sheet(made, g, dye=dye, thick=3.)
+        panel(made, g, dye=dye, thick=3.)
         # The flap of this side, gathered like a curtain.
         u, v = np.meshgrid(np.linspace(0, 1, 12), np.linspace(1, 0, 16))
         out = half * (1 - v) + 3
@@ -328,25 +330,25 @@ def tent(made, rng, at, cloth, hem, *, half=112., deep=92., high=176.):
         light = .50 + .22 * np.cos(u * 13) * (1 - v) + .16 * v
         dye = ramp(cloth, light.ravel()).reshape(*u.shape, 3)
         dye = np.where((u > .86)[..., None], ramp(hem, light.ravel()).reshape(*u.shape, 3), dye)
-        sheet(made, np.stack([xx, yy, z0 + 4 + high * v], -1), dye=dye, thick=2.6)
-        works.tube(made, [(x0 - deep - 14, y0 + s * half * .60, z0 + high * .38), (x0 - deep - 20, y0 + s * half * .50, z0 + high * .36)], [5, 5], WOOL, rng, sides=6)
+        panel(made, np.stack([xx, yy, z0 + 4 + high * v], -1), dye=dye, thick=2.6)
+        works.tube(made, [(x0 - deep - 14, y0 + s * half * .60, z0 + high * .38), (x0 - deep - 20, y0 + s * half * .50, z0 + high * .36)], [5, 5], ROPE, rng, sides=6)
         for x in (x0 - deep + 4, x0, x0 + deep - 4):
-            works.tube(made, [(x, y0 + s * half * .52, z0 + high * .46), (x - 8, y0 + s * (half + 52), z0 + 6)], 1.5, WOOL, rng, sides=5)
+            works.tube(made, [(x, y0 + s * half * .52, z0 + high * .46), (x - 8, y0 + s * (half + 52), z0 + 6)], 1.5, ROPE, rng, sides=5)
             works.beam(made, (x - 6, y0 + s * (half + 48), z0 + 18), (x - 10, y0 + s * (half + 56), z0 - 8), 6, 6, YARD.beam, rng)
     works.beam(made, (x0 - deep - 4, y0, z0), (x0 - deep - 4, y0 + 2, z0 + high + 26), 9, 9, YARD.beam, rng)
     works.beam(made, (x0 - deep - 20, y0, z0 + high), (x0 + deep + 12, y0, z0 + high), 8, 8, YARD.beam, rng)
     mason.lathe(made, (x0 - deep - 4, y0 + 2, z0 + high + 24), [(0, 0, 0), (6, 2, 0), (7.4, 8, .4), (4, 14, 1), (0, 17, 0)], YARD.brass, rng, sides=9)
     # Dark cloth at the back, a lamp, and two beds.
-    mason.hull(made, [(x0 + deep - 9 + d, y0 + y, z0 + z) for d in (0, 4) for y, z in ((-half * .96, 0), (half * .96, 0), (0, high * .95))], Stuff(0xd08a48, line=0, rough=.95, glow=.30, vary=(4, .05, .05)), rng, bevel=0, inset=0, grain=30, hide=())
+    mason.hull(made, [(x0 + deep - 9 + d, y0 + y, z0 + z) for d in (0, 4) for y, z in ((-half * .96, 0), (half * .96, 0), (0, high * .95))], Textile(0xd08a48, line=0, glow=.30, vary=(4, .05, .05)), rng, bevel=0, inset=0, grain=30, hide=())
     works.lantern(made, (x0 - deep + 30, y0, z0 + high - 44), YARD, rng, size=.95)
     for s, c in ((-1, 0x4a7a86), (1, 0x8a5a3a)):
         roll(made, rng, (x0 - 6, y0 + s * half * .46, z0 + 13), 96, 13, c)
-        mason.block(made, (x0 + 46, y0 + s * half * .46, z0 + 20), (12, 20, 8), Stuff(0xd8c8a4, rough=.95, line=.15), rng, bevel=4, inset=0, grain=12, chips=0)
+        mason.block(made, (x0 + 46, y0 + s * half * .46, z0 + 20), (12, 20, 8), Textile(0xd8c8a4, fabric=Fabric('WashedLinen'), line=.15), rng, bevel=4, inset=0, grain=12, chips=0)
 
 
 def roll(made, rng, at, long, r, color):
     x, y, z = at
-    wool = Stuff(color, rough=.95, line=.2, top=.2)
+    wool = Textile(color, fabric=Fabric('MilledWool', axis='x'), line=.2, top=.2)
     works.tube(made, [(x - long / 2, y, z), (x - long / 2 + 5, y, z), (x, y, z - 1), (x + long / 2, y, z)], [r * .8, r, r * 1.05, r], wool, rng, sides=12)
 
 
@@ -377,7 +379,7 @@ def hearth(name):
     top = np.array([fx + 4, fy, 232.])
     for a in (.5, 2.6, 4.6):
         works.beam(made, (fx + np.cos(a) * 92, fy + np.sin(a) * 92, -4), top + (rng.uniform(-6, 6), rng.uniform(-6, 6), 12), 8, 8, YARD.wood, rng)
-    works.tube(made, [top + (0, 0, z) for z in (-6, 0, 6)], [12, 13, 12], WOOL, rng, sides=9)
+    works.tube(made, [top + (0, 0, z) for z in (-6, 0, 6)], [12, 13, 12], ROPE, rng, sides=9)
     works.chain(made, top - (0, 0, 6), top - (0, 0, 60), YARD.iron, rng, link=13, thick=1.7)
     pot = top - (0, 0, 112)
     mason.lathe(made, pot, [(0, 0, 0), (15, 1, 0), (27, 10, 0), (31, 23, .1), (27, 36, .2), (25, 40, .6), (29, 43, 1), (26, 45, .6), (22, 41, 0)], YARD.iron, rng, sides=20)
@@ -407,7 +409,7 @@ def hearth(name):
     works.sack(made, (186, -884, 0), 20, rng, color=0xa58a72)
     works.beam(made, (150, -934, -4), (150, -930, 414), 12, 12, YARD.beam, rng)
     a, b = np.array([150, -930, 402.]), np.array([60, -112, 396.])
-    works.tube(made, [a + (b - a) * t - UP * 66 * np.sin(np.pi * t) for t in np.linspace(0, 1, 31)], 1.9, WOOL, rng, sides=5)
+    works.tube(made, [a + (b - a) * t - UP * 66 * np.sin(np.pi * t) for t in np.linspace(0, 1, 31)], 1.9, ROPE, rng, sides=5)
     works.beam(made, (120, -905, -4), (120, -900, 196), 10, 10, YARD.beam, rng)
     works.lantern(made, (92, -884, 158), YARD, rng, size=1.15)
     works.beam(made, (120, -902, 188), (90, -882, 190), 6, 6, YARD.beam, rng)

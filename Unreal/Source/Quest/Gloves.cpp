@@ -32,7 +32,7 @@ EKind KindOf(const Piece &Gloves)
 }
 
 const Finish Tan(Grain::Leather, 0x7f4028), Thong(Grain::Rawhide, 0xbe7f48), Bark(Grain::Rawhide, 0x4b251d),
-    Linen(Grain::Linen, 0xcdad79), Fell(Grain::Wool, 0x8a5a37), Plate(Grain::Steel, 0x95b5c9),
+    Linen(Grain::WashedLinen, 0xcdad79), Fell(Grain::MilledWool, 0x8a5a37), Plate(Grain::Steel, 0x95b5c9),
     Blued(Grain::WornSteel, 0x385572), Bright(Grain::Steel, 0xc3dce7), Seam(Grain::Linen, 0x2a1712);
 
 Finish Blend(const Finish &A, const Finish &B, double T)
@@ -437,6 +437,7 @@ struct Handwear::Sculpt
     {
         static constexpr double Rows[][3] = {{-.5, -.8, .4}, {-.5, .55, .75}, {-.44, 1., 1.}, {-.34, .92, .8}, {-.2, 1., 1.}, {0., 1.12, 1.05},
                                              {.2, 1., 1.}, {.34, .92, .8}, {.44, 1., 1.}, {.5, .55, .75}, {.5, -.8, .4}};
+        const int32 First = Rest.FirstVertex();
         constexpr int Around = 49, Ny = UE_ARRAY_COUNT(Rows);
         Net(Around, Ny, true, [&](int I, int J) -> Knot {
             const double A = (I % (Around - 1)) * 2. * UE_DOUBLE_PI / (Around - 1);
@@ -447,6 +448,8 @@ struct Handwear::Sculpt
             const bool Lip = J < 3 || J > Ny - 4;
             return {P, Way, (Lip ? Hem : Dye).Shade(Rows[J][2] * (1. + Weave * .10 * sin(11. * A + 2. * J))), Hand::Bind(S, P, Kind == EKind::Mitt)};
         });
+        if (Dye.Kind == Grain::WashedLinen && Hem.Kind == Dye.Kind)
+            Rest.WrapGrain(First, Around, Ny);
     }
     void Strap(double From, double To, const Finish &Dye, double Thick)
     {
@@ -492,7 +495,7 @@ struct Handwear::Sculpt
                     const double B = Rad(74.) * Smooth(.88, 1., T);
                     From = S.Joint[D][0] + S.Along[D] * Y;
                     Way = S.Axis[D] * (Side * cos(B)) + S.Along[D] * sin(B);
-                }, .0034 * L, Seam.Shade(1.7));
+                }, .0034 * L, Seam.Woven(Grain::Braid).Shade(1.7));
         // The strap that closes the glove.
         Strap(.0, .062, Bark, 1.);
         Mesh Small;
