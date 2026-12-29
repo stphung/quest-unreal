@@ -117,16 +117,19 @@ class Game:
         except (OSError, ValueError, KeyError):
             return None
 
-    def start(self, window, options):
+    def start(self, window, options, settings=None):
+        """Open the game. A settings file that outlives the run also decides the window."""
         if self.running():
             raise SystemExit("The game is already running. Use stop first")
         folder = self.home / "Drive" / time.strftime("%Y%m%d-%H%M%S")
         folder.mkdir(parents=True)
-        command = [sys.executable, "-B", str(ROOT / "Tools/play.py"), "--debug", f"-QuestDrive={folder.as_posix()}", f"-GameUserSettingsINI={folder.as_posix()}/Settings.ini",
-                   "-windowed", "-ResX=1600", "-ResY=900", "-stdout", "-FullStdOutLogOutput",
+        size = [] if settings else ["-windowed", "-ResX=1600", "-ResY=900", *([] if window else ["-ForceRes"])]
+        command = [sys.executable, "-B", str(ROOT / "Tools/play.py"), "--debug", f"-QuestDrive={folder.as_posix()}",
+                   f"-GameUserSettingsINI={(settings or folder / 'Settings.ini').as_posix()}",
+                   *size, "-stdout", "-FullStdOutLogOutput",
                    f"-ModelContextProtocolPort={host.free_port()}", *options]
         if not window:
-            command += ["-RenderOffscreen", "-unattended", "-nosound", "-ForceRes"]
+            command += ["-RenderOffscreen", "-unattended", "-nosound"]
         env = {k: v for k, v in os.environ.items() if k == "QUEST_ART_CACHE" or not k.startswith("QUEST_")}
         with (folder / "game.log").open("w") as log:
             # On a Mac the launcher becomes the editor. On Windows it waits for it.

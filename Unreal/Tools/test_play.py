@@ -132,14 +132,7 @@ class PlayTest(unittest.TestCase):
             self.assertNotIn("build_art.py", calls)
 
     def test_an_ordinary_game_keeps_the_players_settings(self):
-        kept = self.root / "Unreal/Saved/Config" / host.EDITOR_FOLDER / "GameUserSettings.ini"
-        kept.parent.mkdir(parents=True)
-        first = self.play()[1]
-        self.assertIn("-windowed -ResX=1600 -ResY=900", first)
-        # The engine writes this file by itself, without anything a player chose.
-        kept.write_text("[/Script/Engine.GameUserSettings]\nFullscreenMode=1\n")
-        self.assertIn("-windowed", self.play()[1])
-        kept.write_text("[Quest.Preferences]\nVersion=1\n")
+        # Unreal opens the window that its settings name, on the first launch too.
         for options, quality in (((), None), (("--smooth",), "Smooth"), (("--native",), "Native")):
             editor = self.play(*options)[1]
             for forced in ("-windowed", "-ResX", "-ExecCmds"):
@@ -147,10 +140,13 @@ class PlayTest(unittest.TestCase):
             self.assertEqual(bool(quality), "-QuestQuality=" in editor, options)
             self.assertIn(f"-QuestQuality={quality}" if quality else "-game", editor)
 
+    def test_a_playtest_opens_the_window_of_its_own_settings_file(self):
+        self.assertIn("-windowed -ResX=1600 -ResY=900", self.play("--debug")[1])
+        named = self.play("--debug", "-GameUserSettingsINI=Settings.ini")[1]
+        self.assertNotIn("-windowed", named)
+        self.assertNotIn("-ResX", named)
+
     def test_checks_and_reviews_ignore_them(self):
-        kept = self.root / "Unreal/Saved/Config" / host.EDITOR_FOLDER / "GameUserSettings.ini"
-        kept.parent.mkdir(parents=True)
-        kept.write_text("[Quest.Preferences]\nVersion=1\n")
         for options in (("--check",), ("--smooth", "--screenshots")):
             editor = self.play(*options)[1]
             self.assertIn("-windowed -ResX=1600 -ResY=900", editor, options)

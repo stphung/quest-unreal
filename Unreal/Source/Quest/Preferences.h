@@ -53,7 +53,8 @@ const TArray<FOption> &Options();
 const FOption &Find(FName Name);
 
 // Read the player's file and apply it. A test, a capture or a review neither
-// reads nor writes that file unless it names a file of its own.
+// reads nor writes that file unless it names a file of its own. Unreal's own
+// settings hold the window, the frame limits and VSync. See QuestUserSettings.h.
 void Start();
 int Value(FName Name);
 // The words or number for the present value.
@@ -73,12 +74,11 @@ void Remember(const FString &Subject, const FString &Line);
 void Rewrite(const FString &Subject, const TArray<FString> &Lines);
 
 // A new window can turn out unusable, so it goes back unless it is kept.
-constexpr double WindowTrial = 15.;
 double TrialLeft();
 void KeepWindow();
 void RestoreWindow();
 
-// Once per frame: the limit for a window in the background, and the trial.
+// Once per frame: the limit for a window in the background, and the end of a trial.
 void Tick();
 
 enum class ESound : uint8

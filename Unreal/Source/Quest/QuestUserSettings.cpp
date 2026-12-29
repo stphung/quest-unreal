@@ -1,0 +1,144 @@
+#include "QuestUserSettings.h"
+#include "Engine/Engine.h"
+#include "Engine/GameEngine.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+UQuestUserSettings &UQuestUserSettings::Get()
+{
+    // DefaultEngine.ini names this class.
+    return *CastChecked<UQuestUserSettings>(GEngine->GetGameUserSettings());
+}
+
+bool UQuestUserSettings::Persists()
+{
+    // The launcher marks an ordinary game this way. A packaged game is always
+    // one. A test that names a settings file of its own is free to use it.
+    static const bool Kept = [] {
+        FString Named;
+        return !WITH_EDITOR ||
+               FPlatformMisc::GetEnvironmentVariable(TEXT("QUEST_PERSONAL_SAVE")) == FString(TEXT("1")) ||
+               FParse::Value(FCommandLine::Get(), TEXT("GameUserSettingsINI="), Named);
+    }();
+    return Kept;
+}
+
+// A display can be smaller than the one a size was chosen on.
+FIntPoint UQuestUserSettings::Fit(FIntPoint Size) const
+{
+    EWindowMode::Type Mode = EWindowMode::Windowed;
+    UGameEngine::DetermineGameWindowResolution(Size.X, Size.Y, Mode, false, GetClosestMonitorIndex());
+    return Size;
+}
+
+void UQuestUserSettings::Preview(bool Full, FIntPoint Size)
+{
+    PreviewEnds = FPlatformTime::Seconds() + PreviewSeconds;
+    Show(Full, Size);
+}
+
+void UQuestUserSettings::Open(bool Full, FIntPoint Size)
+{
+    Show(Full, Size);
+    Keep();
+}
+
+void UQuestUserSettings::Show(bool Full, FIntPoint Size)
+{
+    WindowSize = Fit(Size);
+    SetFullscreenMode(Full ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+    SetScreenResolution(Full ? GetDesktopResolution() : WindowSize);
+    ApplyResolutionSettings(false);
+}
+
+double UQuestUserSettings::PreviewLeft() const
+{
+    return IsPreviewing() ? FMath::Max(0., PreviewEnds - FPlatformTime::Seconds()) : 0.;
+}
+
+void UQuestUserSettings::Keep()
+{
+    PreviewEnds = 0.;
+    ConfirmVideoMode();
+}
+
+void UQuestUserSettings::Revert()
+{
+    if (!IsPreviewing())
+        return;
+    RevertVideoMode();
+    WindowSize = LastConfirmedWindowSize;
+    PreviewEnds = 0.;
+    ApplyResolutionSettings(false);
+}
+
+void UQuestUserSettings::ConfirmVideoMode()
+{
+    if (!IsFullScreen())
+    {
+        // Alt+Enter and F11 choose the largest window that fits, and confirm it
+        // before they leave full screen. Return to the player's own size.
+        if (IsFullscreenModeDirty() && WindowSize.X > 0 && WindowSize.Y > 0)
+            SetScreenResolution(Fit(WindowSize));
+        WindowSize = GetScreenResolution();
+    }
+    // The engine also gets here whenever a window has changed size.
+    if (IsPreviewing())
+        return;
+    LastConfirmedWindowSize = WindowSize;
+    Super::ConfirmVideoMode();
+}
+
+void UQuestUserSettings::SetToDefaults()
+{
+    Super::SetToDefaults();
+    // A new object starts with what the player's file gave its class. A run
+    // that may not read the file stops here.
+    bUseVSync = false;
+    BackgroundFrameLimit = 0;
+    WindowSize = LastConfirmedWindowSize = FIntPoint::ZeroValue;
+}
+
+void UQuestUserSettings::LoadSettings(bool bForceReload)
+{
+    if (Persists())
+        Super::LoadSettings(bForceReload);
+    else
+        ScalabilityQuality = Scalability::GetQualityLevels();
+}
+
+void UQuestUserSettings::SaveSettings()
+{
+    if (!Persists())
+        return;
+    if (!IsPreviewing())
+    {
+        Super::SaveSettings();
+        return;
+    }
+    // Another setting or an exit saves during a preview. The next start opens
+    // whatever this writes as the present window, so write the accepted one.
+    const TGuardValue<int32> Mode(FullscreenMode, LastConfirmedFullscreenMode);
+    const TGuardValue<uint32> Width(ResolutionSizeX, LastUserConfirmedResolutionSizeX);
+    const TGuardValue<uint32> Height(ResolutionSizeY, LastUserConfirmedResolutionSizeY);
+    const TGuardValue<FString> Display(DisplayID, LastUserConfirmedDisplayID);
+    const TGuardValue<int32> Index(DisplayIndex, LastUserConfirmedDisplayIndex);
+    const TGuardValue<FIntPoint> Window(WindowSize, LastConfirmedWindowSize);
+    Super::SaveSettings();
+}
+
+float UQuestUserSettings::GetEffectiveFrameRateLimit()
+{
+    const float Limit = Super::GetEffectiveFrameRateLimit();
+    Front = FApp::HasFocus();
+    if (Front || BackgroundFrameLimit <= 0)
+        return Limit;
+    return Limit > 0.f ? FMath::Min(Limit, float(BackgroundFrameLimit)) : BackgroundFrameLimit;
+}
+
+void UQuestUserSettings::FollowFocus()
+{
+    if (BackgroundFrameLimit > 0 && FApp::HasFocus() != Front)
+        SetFrameRateLimitCVar(GetEffectiveFrameRateLimit());
+}

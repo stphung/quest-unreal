@@ -1,12 +1,12 @@
 # Settings and controls
 
-What the game menu offers, and why. The research covers platform guidelines, recent games and Unreal’s own documentation, read in December 2026. The code is in [Preferences.cpp](Source/Quest/Preferences.cpp), [Menu.cpp](Source/Quest/Menu.cpp) and [Controls.cpp](Source/Quest/Controls.cpp).
+What the game menu offers, and why. The research covers platform guidelines, recent games and Unreal’s own documentation, read in December 2026. The code is in [Preferences.cpp](Source/Quest/Preferences.cpp), [QuestUserSettings.cpp](Source/Quest/QuestUserSettings.cpp), [Menu.cpp](Source/Quest/Menu.cpp) and [Controls.cpp](Source/Quest/Controls.cpp).
 
 ## What most games offer, and what Quest does
 
 | Common setting | In Quest | Reason |
 | --- | --- | --- |
-| Window mode and size | Windowed or full screen, with the sizes that fit the display | A new window goes back after 15 seconds unless the player keeps it. |
+| Window mode and size | Windowed or full screen, with the sizes that fit the display | A new window goes back after 15 seconds unless the player keeps it. Alt+Enter and F11 return to the size of the last window. |
 | Frame rate limit | 30, 60, 120 or unlimited. 60 at first | [Minecraft’s energy study](https://learn.microsoft.com/en-us/gaming/sustainability/case-studies/case-studies-minecraft) found that limits save real power. Quest often runs for hours beside other work. |
 | Limit in the background | 30 fps at first | The clock and the rewards keep full speed. |
 | VSync, brightness, frame counter | Yes | Standard on PC. |
@@ -46,4 +46,6 @@ The [controller guide](README.md#controls) lists the defaults. Automatic uses th
 
 ## Where settings are kept
 
-An ordinary game writes `[Quest.Preferences]` to `Unreal/Saved/Config/MacEditor/GameUserSettings.ini`, or `WindowsEditor` on a PC. The file belongs to this computer. It holds nothing about a hero, and Quest’s accounts and imports never see it. A second section, `[Quest.Memory]`, keeps the names of mercenaries who did not come back from The Deep, because Quest itself only counts them. Their lamps over the camp come from there. It also keeps which hair and which dye each mercenary wears. On another computer the lamps burn without names, and the people choose their colors again. Checks and live tests use Smooth by default. Screenshot and motion reviews use Native. These runs ignore personal settings. `--smooth` and `--native` replace the quality for one launch.
+Unreal owns the window, the frame rate limits and VSync. It opens the window before any of Quest’s code runs, from the settings object that [DefaultEngine.ini](Config/DefaultEngine.ini) names. [DefaultGameUserSettings.ini](Config/DefaultGameUserSettings.ini) holds the first window. The object saves a window only once the player keeps it, so a game that closes or fails during those 15 seconds opens the previous one. The menu keeps no second copy.
+
+An ordinary game writes these to `[/Script/Quest.QuestUserSettings]` and everything else to `[Quest.Preferences]`, both in `Unreal/Saved/Config/MacEditor/GameUserSettings.ini`, or `WindowsEditor` on a PC. The file belongs to this computer. It holds nothing about a hero, and Quest’s accounts and imports never see it. Another section, `[Quest.Memory]`, keeps the names of mercenaries who did not come back from The Deep, because Quest itself only counts them. Their lamps over the camp come from there. It also keeps which hair and which dye each mercenary wears. On another computer the lamps burn without names, and the people choose their colors again. Checks and live tests use Smooth by default. Screenshot and motion reviews use Native. These runs neither read nor write personal settings. A check that needs its own file names one with `-GameUserSettingsINI=`. `--smooth` and `--native` replace the quality for one launch.

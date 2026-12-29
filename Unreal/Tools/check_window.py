@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Preview, keep, cancel and interrupt window changes, and restart the game after each."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
+
+import host
+from playtest import Game, ROOT, written
+
+FULL, WINDOWED = 1, 2  # As Unreal numbers them. 0 is exclusive full screen.
+# What the menu wrote while it kept its own copy of the window, the frame limits and VSync.
+EARLIER = """[Quest.Preferences]
+Version=1
+Window=0
+WindowSize=14400810
+FrameLimit=120
+BackgroundFrameLimit=0
+VSync=1
+MusicVolume=35
+
+[Quest.Memory]
+Fallen=Mara|Oskar
+
+[/Script/Engine.GameUserSettings]
+FullscreenMode=1
+Version=5
+"""
+
+
+def display(game):
+    path = game.home / "display.txt"
+    game.send(["wait 0.3", f"display {path}"])
+    rows = (line.split() for line in written(path).decode().splitlines())
+    return {name: tuple(map(int, values)) for name, *values in rows}
+
+
+def settle(game, *orders):
+    """Follow the orders. Return the window once the game, Unreal and the menu agree on it."""
+    game.send(list(orders))
+    now = display(game)
+    mode, *size = now["window"]
+    assert now["trial"] == (0,), now
+    assert now["window"] == now["current"] == now["confirmed"], now
+    assert now["menu"][0] == (mode != WINDOWED), now
+    if mode == WINDOWED:
+        assert now["menu"][1:] == tuple(size), now
+    return now
+
+
+def preview(game, before, *orders):
+    """Follow the orders. The picture changes at once, but nothing is accepted yet."""
+    game.send(list(orders))
+    now = display(game)
+    assert now["trial"][0] > 0, now
+    assert now["window"] == now["current"] != before["window"], (before, now)
+    assert now["confirmed"] == before["window"], f"Unreal accepted a window before the player did: {now}"
+    return now
+
+
+def step(name, by):
+    return f"press Menu:Nudge:{name}:{by}"
+
+
+def open_display(game):
+    game.send(["send Menu:Open", "press Menu:Row:1"])
+
+
+def close(game):
+    """Quit. On Windows Unreal's crash reporter closes the log a moment after the game."""
+    log = Path(game.running()["folder"]) / "game.log"
+    game.stop()
+    for _ in range(100):
+        try:
+            log.rename(log)
+            break
+        except PermissionError:
+            time.sleep(.1)
+
+
+def check(game, settings):
+    def start():
+        game.start(False, [], settings)
+        now = settle(game)
+        open_display(game)
+        return now
+
+    first = start()
+    assert first["window"] == (WINDOWED, 1600, 900), first
+    assert first["frames"][1:] == (60, 60) and first["sync"] == (0, 0, 0), first
+    # Nobody looks at an offscreen game, so the limit for the background holds.
+    assert first["frames"][0] == 30, first
+
+    preview(game, first, step("WindowSize", -1))
+    kept = settle(game, "key Enter")
+    assert kept["window"] != first["window"], kept
+    game.send([step("FrameLimit", -1), step("VSync", 1)])
+    now = settle(game)
+    assert now["frames"] == (30, 30, 30) and now["sync"] == (1, 1, 1), now
+
+    # One trial covers several changes. Cancel and the timeout both undo all of them.
+    preview(game, kept, step("WindowSize", -1))
+    preview(game, kept, "send Escape", step("WindowSize", -1))
+    assert settle(game, "key Escape")["window"] == kept["window"]
+    preview(game, kept, step("Window", 1))
+    assert settle(game, "wait 15.5")["window"] == kept["window"]
+    print("Cancel and timeout returned to the accepted window")
+
+    # Restore defaults previews the first size and saves two other choices during the trial.
+    preview(game, kept, "key R")
+    host.end(game.running()["pid"])
+    now = start()
+    assert now["window"] == kept["window"], f"A game that died in a trial opened {now['window']}, not {kept['window']}"
+    assert now["frames"][1:] == (60, 60) and now["sync"] == (0, 0, 0), now
+
+    # Leaving the game properly saves as well.
+    preview(game, kept, step("Window", 1))
+    close(game)
+    now = start()
+    assert now["window"] == kept["window"], f"Quitting in a trial opened {now['window']}, not {kept['window']}"
+    print("An unaccepted window did not survive a crash or a normal exit")
+
+    preview(game, kept, step("Window", 1))
+    full = settle(game, "key Enter")
+    assert full["window"][0] == FULL, full
+    close(game)
+    assert start()["window"] == full["window"]
+    # Unreal's own keys return to the size that the player last kept, and count as accepted.
+    assert settle(game, "key F11")["window"] == kept["window"]
+    assert settle(game, "key F11")["window"] == full["window"]
+    assert settle(game, "key F11")["window"] == kept["window"]
+    # During a trial they are part of it.
+    preview(game, kept, step("WindowSize", -1), "key F11")
+    assert settle(game, "key Escape")["window"] == kept["window"]
+    close(game)
+    assert start()["window"] == kept["window"]
+    print("Full screen, F11 and a restart kept the size of the window")
+
+
+def check_earlier(game, settings):
+    settings.write_text(EARLIER, encoding="utf-8")
+    game.start(False, [], settings)
+    now = settle(game)
+    assert now["window"] == (WINDOWED, 1440, 810), now
+    assert now["frames"] == (120, 120, 120) and now["sync"] == (1, 1, 1), now
+    close(game)
+    kept = settings.read_text(encoding="utf-8")
+    earlier = kept.split("[Quest.Preferences]")[1].split("[")[0].splitlines()
+    assert "Version=2" in earlier and "MusicVolume=35" in earlier, kept
+    assert not [line for line in earlier if line.startswith(("Window", "FrameLimit", "BackgroundFrameLimit", "VSync"))], kept
+    assert "Fallen=Mara|Oskar" in kept, kept
+    game.start(False, [], settings)
+    assert settle(game) == now
+    print("Earlier settings moved to Unreal and every other section stayed")
+
+
+deck = ROOT / "Saved/Playtests"
+deck.mkdir(parents=True, exist_ok=True)
+with TemporaryDirectory(prefix="Window-", dir=deck) as account:
+    game = Game(Path(account).name)
+    try:
+        check(game, Path(account) / "Settings.ini")
+        close(game)
+        check_earlier(game, Path(account) / "Earlier.ini")
+    finally:
+        if game.running():
+            close(game)
+print("Only accepted windows survived cancel, timeout, crash, exit, F11 and restart")

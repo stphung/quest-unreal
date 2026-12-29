@@ -257,6 +257,11 @@ CHECKS = (
           "Run python3 -B Unreal/Tools/check_quit.py with the editor closed.",
           needs=("rust", "unreal", "questcore", "blender", "art"), after=("compile", "smoke"),
           expect=r"Quit kept the menu stable, cancelled, saved and reopened the hero", heavy=True, timeout=1800),
+    Check("window", "engine", tool("check_window.py"),
+          "Only a window that the player kept survives a timeout, a crash, an exit or a restart.",
+          "Run python3 -B Unreal/Tools/check_window.py with the editor closed and read the state it prints.",
+          needs=("rust", "unreal", "questcore", "blender", "art"), after=("compile", "smoke"),
+          expect=r"Only accepted windows survived cancel, timeout, crash, exit, F11 and restart", heavy=True, timeout=1800),
 )
 
 

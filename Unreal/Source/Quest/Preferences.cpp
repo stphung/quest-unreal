@@ -1,7 +1,7 @@
 #include "Preferences.h"
 #include "Engine/Engine.h"
+#include "Engine/GameEngine.h"
 #include "Engine/World.h"
-#include "GameFramework/GameUserSettings.h"
 #include "GenericPlatform/GenericApplication.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -10,8 +10,8 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "QuestUserSettings.h"
 #include "Sound/SoundWaveProcedural.h"
-#include "UnrealClient.h"
 #include "UnrealEngine.h"
 
 namespace QuestPreferences
@@ -19,7 +19,7 @@ namespace QuestPreferences
 namespace
 {
 const TCHAR *Section = TEXT("Quest.Preferences"), *Memory = TEXT("Quest.Memory");
-constexpr int Version = 1;
+constexpr int Version = 2;
 const FName Owner(TEXT("QuestGraphics"));
 enum EQuality
 {
@@ -36,10 +36,6 @@ struct FStore
     TMap<FString, FString> Applied;
     // A launch can ask for a quality without changing the player's choice.
     TOptional<int> ThisLaunch;
-    // The window before the trial, and when the trial runs out.
-    TMap<FName, int> Before;
-    double TrialEnd = 0.;
-    bool Saves = false, Front = true;
     TMap<FString, TArray<FString>> Memories;
 };
 FStore &Store()
@@ -56,6 +52,42 @@ int Pack(int Width, int Height)
 FIntPoint Unpack(int Size)
 {
     return {Size / 10000, Size % 10000};
+}
+
+// Unreal's own settings hold these. Quest keeps no second copy.
+bool IsUnreals(FName Name)
+{
+    using namespace Option;
+    return Name == Window || Name == Size || Name == Frames || Name == Away || Name == Sync;
+}
+int Ask(FName Name)
+{
+    const auto &Unreal = UQuestUserSettings::Get();
+    if (Name == Option::Window)
+        return Unreal.IsFullScreen();
+    if (Name == Option::Size)
+        return Pack(Unreal.GetWindowSize().X, Unreal.GetWindowSize().Y);
+    if (Name == Option::Frames)
+        return FMath::RoundToInt(Unreal.GetFrameRateLimit());
+    return Name == Option::Away ? Unreal.BackgroundFrameLimit : Unreal.IsVSyncEnabled();
+}
+void Tell(FName Name, int To)
+{
+    auto &Unreal = UQuestUserSettings::Get();
+    if (Name == Option::Window)
+        Unreal.Preview(To != 0, Unreal.GetWindowSize());
+    else if (Name == Option::Size)
+        Unreal.Preview(false, Unpack(To));
+    else
+    {
+        if (Name == Option::Frames)
+            Unreal.SetFrameRateLimit(To);
+        else if (Name == Option::Away)
+            Unreal.BackgroundFrameLimit = To;
+        else
+            Unreal.SetVSyncEnabled(To != 0);
+        Unreal.ApplyNonResolutionSettings();
+    }
 }
 
 TArray<TPair<int, FString>> WindowSizes()
@@ -208,48 +240,11 @@ void ApplyGraphics()
     S.Applied = MoveTemp(Next);
 }
 
-void ApplyFrames()
-{
-    const FStore &S = Store();
-    int Limit = S.Values[Option::Frames];
-    if (const int Away = S.Values[Option::Away]; !S.Front && Away)
-        Limit = Limit ? FMath::Min(Limit, Away) : Away;
-    // The engine also reads this when it starts, before any of the game's code.
-    GEngine->GetGameUserSettings()->SetFrameRateLimit(S.Values[Option::Frames]);
-    GEngine->SetMaxFPS(Limit);
-}
-
-void ApplyWindow()
-{
-    const FStore &S = Store();
-    auto *Engine = GEngine->GetGameUserSettings();
-    const bool Full = S.Values[Option::Window] != 0;
-    Engine->SetFullscreenMode(Full ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
-    Engine->SetScreenResolution(Full ? Engine->GetDesktopResolution() : Unpack(S.Values[Option::Size]));
-    Engine->ApplyResolutionSettings(false);
-    Engine->ConfirmVideoMode();
-}
-
-void ApplySync()
-{
-    auto *Engine = GEngine->GetGameUserSettings();
-    const bool On = Store().Values[Option::Sync] != 0;
-    Engine->SetVSyncEnabled(On);
-    if (auto *Variable = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync")))
-        Variable->Set(On ? 1 : 0, ECVF_SetByGameSetting);
-}
-
 void Apply(FName Name)
 {
     const FStore &S = Store();
     if (Name == Option::Quality || IsDetail(Name))
         ApplyGraphics();
-    else if (Name == Option::Frames || Name == Option::Away)
-        ApplyFrames();
-    else if (Name == Option::Sync)
-        ApplySync();
-    else if (Name == Option::Window || Name == Option::Size)
-        ApplyWindow();
     else if (Name == Option::Brightness)
         GEngine->DisplayGamma = 2.2f * S.Values[Name] * .01f;
     else if (Name == Option::Hush)
@@ -259,18 +254,17 @@ void Apply(FName Name)
 void Save()
 {
     const FStore &S = Store();
-    if (!S.Saves)
+    if (!UQuestUserSettings::Persists())
         return;
     GConfig->SetInt(Section, TEXT("Version"), Version, GGameUserSettingsIni);
     for (const auto &[Name, Kept] : S.Values)
-        if (S.TrialEnd == 0. || !S.Before.Contains(Name))
-            GConfig->SetInt(Section, *Name.ToString(), Kept, GGameUserSettingsIni);
+        GConfig->SetInt(Section, *Name.ToString(), Kept, GGameUserSettingsIni);
     TArray<FString> Moved;
     for (const auto &[Pressed, Action] : S.Keys)
         Moved.Add(Pressed.ToString() + TEXT(":") + Action.ToString());
     Moved.Sort();
     GConfig->SetString(Section, *Option::Keys.ToString(), *FString::Join(Moved, TEXT(",")), GGameUserSettingsIni);
-    GEngine->GetGameUserSettings()->SaveSettings();
+    UQuestUserSettings::Get().SaveSettings();
     GConfig->Flush(false, GGameUserSettingsIni);
 }
 
@@ -279,6 +273,21 @@ bool Allowed(const FOption &O, int To)
     if (O.Kind == EKind::Level)
         return To >= O.Low && To <= O.High;
     return O.Choices.ContainsByPredicate([To](const auto &Choice) { return Choice.Key == To; });
+}
+
+// The first version of these settings kept its own copy of what Unreal holds now.
+void HandOver()
+{
+    auto Take = [](FName Name) {
+        int Was = 0;
+        const bool Known = GConfig->GetInt(Section, *Name.ToString(), Was, GGameUserSettingsIni);
+        GConfig->RemoveKey(Section, *Name.ToString(), GGameUserSettingsIni);
+        return Known && Allowed(Find(Name), Was) ? Was : Find(Name).Default;
+    };
+    for (const FName Name : {Option::Frames, Option::Away, Option::Sync})
+        Tell(Name, Take(Name));
+    const int Size = Take(Option::Size);
+    UQuestUserSettings::Get().Open(Take(Option::Window) != 0, Unpack(Size));
 }
 
 void ReadKeys(const FString &Saved)
@@ -315,7 +324,9 @@ const TArray<FOption> &Options()
         auto Page = EPage::Display;
         L.Add(Pick(Window, Page, TEXT("Window"), 0, {{0, TEXT("Windowed")}, {1, TEXT("Full screen")}},
                    TEXT("Full screen fills the display at its own resolution. Other apps stay one shortcut away.")));
-        L.Add(Pick(Size, Page, TEXT("Window size"), Pack(1600, 900), WindowSizes(),
+        const auto Sizes = WindowSizes();
+        const bool Fits = Sizes.ContainsByPredicate([](const auto &Choice) { return Choice.Key == Pack(1600, 900); });
+        L.Add(Pick(Size, Page, TEXT("Window size"), Fits ? Pack(1600, 900) : Sizes.Last().Key, Sizes,
                    TEXT("The size of the game window. Full screen always uses the whole display.")));
         L.Add(Pick(Frames, Page, TEXT("Frame rate limit"), 60,
                    {{30, TEXT("30 fps")}, {60, TEXT("60 fps")}, {120, TEXT("120 fps")}, {0, TEXT("Unlimited")}},
@@ -411,50 +422,46 @@ void Start()
     IConsoleManager::Get().UnsetAllConsoleVariablesWithTag(Owner, ECVF_SetByGameOverride);
     S = FStore();
     for (const FOption &O : Options())
-        if (O.Kind != EKind::Action)
+        if (O.Kind != EKind::Action && !IsUnreals(O.Name))
             S.Values.Add(O.Name, O.Default);
-    // The launcher marks an ordinary game this way. A packaged game is always
-    // one. A test that names a settings file of its own is free to use it.
-    FString Named;
-    const bool Ordinary = !WITH_EDITOR ||
-                          FPlatformMisc::GetEnvironmentVariable(TEXT("QUEST_PERSONAL_SAVE")) == FString(TEXT("1"));
-    S.Saves = Ordinary || FParse::Value(FCommandLine::Get(), TEXT("GameUserSettingsINI="), Named);
     FString Preset;
     if (FParse::Value(FCommandLine::Get(), TEXT("QuestQuality="), Preset))
         for (const auto &Choice : Find(Option::Quality).Choices)
             if (Choice.Value.Equals(Preset, ESearchCase::IgnoreCase))
                 S.ThisLaunch = Choice.Key;
+    // A command line can give the first window its size. From here on the menu does.
+    UGameEngine::EnableGameWindowSettingsOverride(false);
 
-    if (!S.Saves)
+    if (!UQuestUserSettings::Persists())
     {
         // Review tools capture at full resolution unless they request a preset.
         if (!S.ThisLaunch && FParse::Param(FCommandLine::Get(), TEXT("QuestReview")))
             S.ThisLaunch = Native;
+        UQuestUserSettings::Get().ResetToCurrentSettings();
         ApplyGraphics();
         return;
     }
 
     int Kept = 0;
-    // Earlier versions let the engine write its own defaults to this file.
-    // Nobody chose those, so they do not count as the player's settings.
-    const bool Chosen = GConfig->GetInt(Section, TEXT("Version"), Kept, GGameUserSettingsIni);
+    GConfig->GetInt(Section, TEXT("Version"), Kept, GGameUserSettingsIni);
     for (const FOption &O : Options())
-        if (int To = 0; O.Kind != EKind::Action &&
+        if (int To = 0; O.Kind != EKind::Action && !IsUnreals(O.Name) &&
                     GConfig->GetInt(Section, *O.Name.ToString(), To, GGameUserSettingsIni) && Allowed(O, To))
             S.Values[O.Name] = To;
     FString Moved;
     if (GConfig->GetString(Section, *Option::Keys.ToString(), Moved, GGameUserSettingsIni))
         ReadKeys(Moved);
 
-    for (const FName Name : {Option::Quality, Option::Frames, Option::Sync, Option::Brightness, Option::Hush})
+    // Unreal has already opened the window and applied its own settings. Follow
+    // a command line that asked for a different kind of window.
+    auto &Unreal = UQuestUserSettings::Get();
+    if (Unreal.IsFullScreen() != (GSystemResolution.WindowMode != EWindowMode::Windowed))
+        Unreal.ResetToCurrentSettings();
+    for (const FName Name : {Option::Quality, Option::Brightness, Option::Hush})
         Apply(Name);
-    // The engine opened its window from its own copy of the last choice.
-    if (!Chosen)
+    if (Kept == 1)
     {
-        FStore &New = Store();
-        if (!Allowed(Find(Option::Size), New.Values[Option::Size]))
-            New.Values[Option::Size] = Find(Option::Size).Choices.Last().Key;
-        ApplyWindow();
+        HandOver();
         Save();
     }
 }
@@ -466,7 +473,7 @@ TArray<FString> Remembered(const FString &Subject)
         return *Known;
     TArray<FString> Lines;
     FString Kept;
-    if (S.Saves && GConfig->GetString(Memory, *Subject, Kept, GGameUserSettingsIni))
+    if (UQuestUserSettings::Persists() && GConfig->GetString(Memory, *Subject, Kept, GGameUserSettingsIni))
         Kept.ParseIntoArray(Lines, TEXT("|"));
     return S.Memories.Add(Subject, Lines);
 }
@@ -480,7 +487,7 @@ void Rewrite(const FString &Subject, const TArray<FString> &Lines)
 {
     FStore &S = Store();
     S.Memories.Add(Subject, Lines);
-    if (!S.Saves)
+    if (!UQuestUserSettings::Persists())
         return;
     GConfig->SetString(Memory, *Subject, *FString::Join(Lines, TEXT("|")), GGameUserSettingsIni);
     GConfig->Flush(false, GGameUserSettingsIni);
@@ -491,6 +498,8 @@ int Value(FName Name)
     const FStore &S = Store();
     if (Name == Option::Quality && S.ThisLaunch)
         return *S.ThisLaunch;
+    if (IsUnreals(Name))
+        return Ask(Name);
     if (IsDetail(Name) && Value(Option::Quality) != Custom)
         return Measure(Name);
     const int *Kept = S.Values.Find(Name);
@@ -537,14 +546,13 @@ void Change(FName Name, int To)
     }
     else if (IsDetail(Name) && Value(Option::Quality) != Custom)
         Change(Option::Quality, Custom);
-    if (Name == Option::Window || Name == Option::Size)
+    if (IsUnreals(Name))
+        Tell(Name, To);
+    else
     {
-        if (S.TrialEnd == 0.)
-            S.Before = {{Option::Window, S.Values[Option::Window]}, {Option::Size, S.Values[Option::Size]}};
-        S.TrialEnd = FPlatformTime::Seconds() + WindowTrial;
+        S.Values[Name] = To;
+        Apply(Name);
     }
-    S.Values[Name] = To;
-    Apply(Name);
     Save();
 }
 
@@ -562,9 +570,15 @@ bool Nudge(FName Name, int By)
     }
     else
     {
-        const int At = O.Choices.IndexOfByPredicate([Was](const auto &Choice) { return Choice.Key == Was; });
+        // A window that was dragged to its size lies between two choices.
+        int At = O.Choices.IndexOfByPredicate([Was](const auto &Choice) { return Choice.Key == Was; });
         const int Count = O.Choices.Num();
-        Change(Name, O.Choices[At == INDEX_NONE ? 0 : (At + By + Count) % Count].Key);
+        if (At == INDEX_NONE)
+        {
+            const int Next = O.Choices.IndexOfByPredicate([Was](const auto &Choice) { return Choice.Key > Was; });
+            At = (Next == INDEX_NONE ? Count : Next) - (By > 0);
+        }
+        Change(Name, O.Choices[(At + By + Count) % Count].Key);
     }
     return Value(Name) != Was;
 }
@@ -584,50 +598,27 @@ void ResetKeys()
 
 double TrialLeft()
 {
-    const double End = Store().TrialEnd;
-    return End == 0. ? 0. : FMath::Max(0., End - FPlatformTime::Seconds());
+    return UQuestUserSettings::Get().PreviewLeft();
 }
 
 void KeepWindow()
 {
-    FStore &S = Store();
-    S.TrialEnd = 0.;
-    S.Before.Reset();
+    UQuestUserSettings::Get().Keep();
     Save();
 }
 
 void RestoreWindow()
 {
-    FStore &S = Store();
-    if (S.TrialEnd == 0.)
-        return;
-    for (const auto &[Name, Was] : S.Before)
-        S.Values[Name] = Was;
-    S.TrialEnd = 0.;
-    S.Before.Reset();
-    ApplyWindow();
+    UQuestUserSettings::Get().Revert();
     Save();
 }
 
 void Tick()
 {
-    FStore &S = Store();
-    if (S.TrialEnd > 0. && FPlatformTime::Seconds() >= S.TrialEnd)
+    auto &Unreal = UQuestUserSettings::Get();
+    if (Unreal.IsPreviewing() && Unreal.PreviewLeft() <= 0.)
         RestoreWindow();
-    if (!S.Saves)
-        return;
-    if (const bool Front = FApp::HasFocus(); Front != S.Front)
-    {
-        S.Front = Front;
-        ApplyFrames();
-    }
-    // Alt+Enter and F11 belong to the engine. Keep what the player chose there.
-    const bool Full = GSystemResolution.WindowMode != EWindowMode::Windowed;
-    if (S.TrialEnd == 0. && Full != (S.Values[Option::Window] != 0))
-    {
-        S.Values[Option::Window] = Full;
-        Save();
-    }
+    Unreal.FollowFocus();
 }
 
 float Volume(ESound Kind)
