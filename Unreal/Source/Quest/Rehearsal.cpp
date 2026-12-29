@@ -4,6 +4,7 @@
 #if !UE_BUILD_SHIPPING
 #include "GripStudy.h"
 #include "HeroMotion.h"
+#include "LegIK.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "QuestPointer.h"
 #include "HAL/IConsoleManager.h"
@@ -81,7 +82,10 @@ void AMeadowHUD::TraceJourney(int Frame)
         const FVector Toe = Transform.TransformPosition(Ankle + FVector(0, 33 * Limbs.Foot, 0));
         return FVector(Heel.X, Heel.Y, FMath::Min(Heel.Z, Toe.Z));
     };
-    const FVector Lead = Foot(true), Rear = Foot(false), Root = HeroRig->GetComponentLocation();
+    const FVector Lead = Foot(true), Rear = Foot(false);
+    // The graph moves the pelvis inside the mesh. Measure the same visible
+    // landmark on both sides of a transition, including attack windup.
+    const FVector Root = HeroRig->GetBoneLocationByName(TEXT("Pelvis"), EBoneSpaces::WorldSpace);
     const double Drift = GroundPart->GetComponentLocation().Size() +
                          VistaPart->GetComponentLocation().Size() + MistPart->GetComponentLocation().Size();
     const double Leaf = DoorLeft && DoorLeft->IsVisible() ? DoorLeft->GetComponentRotation().Yaw : 0;
@@ -264,6 +268,29 @@ static bool TouchesOpponent(UPoseableMeshComponent *Rig, FVector Start, FVector 
     return false;
 }
 
+// Challenge the same solver as Footfalls with each imported rig's measured
+// lengths. A straight leg can pull a planted boot off its mark even if it
+// never slides between frames.
+static bool CheckLegPlacement(const Gait::Body &Build)
+{
+    const double Reach = Build.Thigh + Build.Calf;
+    const FVector Hip(17, -131, Build.Stand), Forward(0, 1, 0);
+    const FVector Knee = Hip - FVector::UpVector * Build.Thigh;
+    const FVector Foot = Hip - FVector::UpVector * Reach;
+    for (double Distance : {0., .9 * Reach, Reach, Reach + 6.})
+    {
+        const FVector Mark = Hip - FVector::UpVector * Distance;
+        const auto Free = Meadow::PlaceLeg(Hip, Knee, Foot, Build.Thigh, Build.Calf, Forward, Mark, false);
+        const auto Loaded = Meadow::PlaceLeg(Hip, Knee, Foot, Build.Thigh, Build.Calf, Forward, Mark, true);
+        if (!Loaded.Ankle.Equals(Mark, .001) || !Loaded.Knee.Equals(Free.Knee, .001) ||
+            Free.Knee.Y <= Hip.Y || !FMath::IsNearlyEqual(FVector::Distance(Hip, Free.Knee), Build.Thigh, .001) ||
+            !FMath::IsNearlyEqual(FVector::Distance(Free.Knee, Free.Ankle), Build.Calf, .001) ||
+            (Distance > 0. && Distance < Reach && !Free.Ankle.Equals(Mark, .001)))
+            return false;
+    }
+    return true;
+}
+
 void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
 {
     const auto &Piece = Appearance->Weapon;
@@ -382,6 +409,8 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const FVector RearPalm = HeroRig->GetBoneLocation(TEXT("GuardGrip"));
     if (Long && FParse::Param(FCommandLine::Get(), TEXT("QuestMotionAudit")))
     {
+        if (Frame == 0 && !CheckLegPlacement(WalkBuild))
+            UE_LOG(LogTemp, Error, TEXT("Quest leg placement failed for %s"), *Name);
         const auto *Player = Cast<UHeroMotion>(MotionRig->GetAnimInstance());
         const double Along = FMath::Clamp((Grip - RearPalm) | Direction,
                                            Meadow::MinGreatswordSpacing, Meadow::GreatswordSpacing);

@@ -1,6 +1,10 @@
 #include "HeroMotion.h"
 #include "RowanMotion.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "Animation/AnimNodeSpaceConversions.h"
+#include "Animation/AnimRootMotionProvider.h"
+#include "BoneControllers/AnimNode_FootPlacement.h"
+#include "BoneControllers/AnimNode_StrideWarping.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimMontage.h"
 #include "AnimNodes/AnimNode_Slot.h"
@@ -8,11 +12,131 @@
 #include "AnimNodes/AnimNode_TwoWayBlend.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
-#include "Engine/World.h"
+#include "Components/PoseableMeshComponent.h"
+#include "TwoBoneIK.h"
 
 namespace
 {
 const FName StrikeSlot(TEXT("DefaultSlot"));
+
+// Distance drives the in-place clip. Give Foot Placement the travel removed
+// at bake time, in root space, so plant speed includes the moving component.
+struct FRoutePose : FAnimNode_ConvertLocalToComponentSpace
+{
+    FVector Travel = FVector::ZeroVector;
+    FBoneReference Pelvis, Feet[2];
+    FQuat Flat[2];
+    float Weight = 0;
+    TOptional<FTransform> RearPivot;
+
+    void CacheBones_AnyThread(const FAnimationCacheBonesContext &Context) override
+    {
+        FAnimNode_ConvertLocalToComponentSpace::CacheBones_AnyThread(Context);
+        Pelvis.BoneName = TEXT("Pelvis");
+        const auto &Bones = Context.AnimInstanceProxy->GetRequiredBones();
+        Pelvis.Initialize(Bones);
+        Feet[0].BoneName = TEXT("RearFoot");
+        Feet[1].BoneName = TEXT("LeadFoot");
+        for (int Index = 0; Index < 2; ++Index)
+        {
+            Feet[Index].Initialize(Bones);
+            Flat[Index] = FRotator(0, 90, 0).Quaternion() *
+                FAnimationRuntime::GetComponentSpaceRefPose(Feet[Index].GetCompactPoseIndex(Bones), Bones).GetRotation();
+        }
+    }
+
+    void EvaluateComponentSpace_AnyThread(FComponentSpacePoseContext &Output) override
+    {
+        FAnimNode_ConvertLocalToComponentSpace::EvaluateComponentSpace_AnyThread(Output);
+        // The FBX root carries Blender's axis conversion. Keep its child in
+        // component space and give placement an upright ground reference.
+        const FCompactPoseBoneIndex Root(0);
+        const auto Hips = Pelvis.GetCompactPoseIndex(Output.Pose.GetPose().GetBoneContainer());
+        const auto Hip = Output.Pose.GetComponentSpaceTransform(Hips);
+        Output.Pose.SetComponentSpaceTransform(Root, FTransform::Identity);
+        Output.Pose.SetComponentSpaceTransform(Hips, Hip);
+        for (int Index = 0; Index < 2; ++Index)
+        {
+            const auto Bone = Feet[Index].GetCompactPoseIndex(Output.Pose.GetPose().GetBoneContainer());
+            auto Foot = Output.Pose.GetComponentSpaceTransform(Bone);
+            FVector Point = Foot.GetLocation();
+            const double Swing = FMath::SmoothStep(16., 28., Point.Z);
+            Point.X += (Index ? 8. : -8.) * Weight;
+            Point.Z = FMath::Lerp(13., Point.Z, Swing);
+            Foot.SetLocation(Point);
+            Foot.SetRotation(FQuat::Slerp(Flat[Index], Foot.GetRotation(), Swing * .55));
+            // The retreat turns in two steps. The rear boot finishes the
+            // pivot on its first swing, after the lead boot clears its way.
+            if (Index == 0 && RearPivot)
+            {
+                const FTransform Start(RearPivot->GetRotation() * Flat[Index], RearPivot->GetLocation());
+                Foot.Blend(Start, Foot, Weight);
+                Foot.AddToTranslation({0., 0., 12. * Weight * (1. - Weight)});
+            }
+            Output.Pose.SetComponentSpaceTransform(Bone, Foot);
+        }
+        if (const auto *Provider = UE::Anim::IAnimRootMotionProvider::Get())
+            Provider->SetRootMotion(FTransform(Travel), Output.CustomAttributes);
+    }
+};
+
+// The Blender rigs have FK chains, no separate mannequin IK skeleton.
+// Resolve the placement node's effectors on those same chains before the
+// graph publishes its pose. Equipment reads the result.
+struct FHeroPlacement : FAnimNode_FootPlacement
+{
+    double Extension = 0., Meet = 0.;
+    FVector Handoff = FVector::ZeroVector;
+    double Sole = 1.;
+    FVector Last[2] = {};
+    float Dt = 0.f;
+
+    void EvaluateSkeletalControl_AnyThread(FComponentSpacePoseContext &Output, TArray<FBoneTransform> &Pose) override
+    {
+        FAnimNode_FootPlacement::EvaluateSkeletalControl_AnyThread(Output, Pose);
+        if (Pose.Num() != 3)
+            return;
+
+        const auto &Bones = Output.Pose.GetPose().GetBoneContainer();
+        const FTransform World = Output.AnimInstanceProxy->GetComponentTransform();
+        FTransform &Hips = Pose[0].Transform;
+        const double Advance = Meet * FMath::Clamp(Extension, 0., FMath::Max(0., 45. - Hips.GetLocation().Y));
+        // A strike outside the montage set can already be winding up on the last step.
+        // Transfer its weight before solving the legs so the locks hold.
+        Hips.AddToTranslation(Handoff + FVector(0., Advance, -.32 * Advance));
+        const FVector Shift = Hips.GetLocation() - Output.Pose.GetComponentSpaceTransform(Pose[0].BoneIndex).GetLocation();
+        for (int Side = 0; Side < 2; ++Side)
+        {
+            const auto Foot = Pose[1 + Side].BoneIndex;
+            const auto Knee = Bones.GetParentBoneIndex(Foot);
+            const auto Hip = Bones.GetParentBoneIndex(Knee);
+            FTransform Upper = Output.Pose.GetComponentSpaceTransform(Hip);
+            FTransform Lower = Output.Pose.GetComponentSpaceTransform(Knee);
+            Upper.AddToTranslation(Shift);
+            Lower.AddToTranslation(Shift);
+            FTransform End = Bones.GetRefPoseTransform(Foot) * Lower;
+            auto &Goal = Pose[1 + Side].Transform;
+            const FVector Mark = World.TransformPosition(Goal.GetLocation());
+            // The sole of a rigid boot must clear the floor as its lock releases.
+            const double Speed = Dt > 0. ? FVector::Dist2D(Mark, Last[Side]) / Dt : 0.;
+            Last[Side] = Mark;
+            const double Lift = 1.5 * FMath::SmoothStep(1., 120., Speed);
+            // The FK ball is inside the boot. When the heel rolls, the
+            // end of the rigid toe can still be below the contact plane.
+            const FQuat Rest = FRotator(0, 90, 0).Quaternion() *
+                FAnimationRuntime::GetComponentSpaceRefPose(Foot, Bones).GetRotation();
+            const FQuat Turn = Goal.GetRotation() * Rest.Inverse();
+            const double Bottom = FMath::Min(Turn.RotateVector({0., -10. * Sole, -13.}).Z,
+                                              Turn.RotateVector({0., 33. * Sole, -13.}).Z);
+            Goal.AddToTranslation({0., 0., FMath::Max(0., Lift - Bottom - Goal.GetLocation().Z)});
+            const FVector Pole = Upper.GetLocation() + FVector::RightVector * 100.;
+            AnimationCore::SolveTwoBoneIK(Upper, Lower, End, Pole, Goal.GetLocation(), false, 1., 1.);
+            Pose.Emplace(Hip, Upper);
+            Pose.Emplace(Knee, Lower);
+        }
+        Pose.Sort(FCompareBoneTransformIndex());
+    }
+};
 
 // A native graph keeps the same rebuild path as the generated skeletons.
 // Explicit time follows distance travelled, including turns and partial strides.
@@ -21,6 +145,10 @@ struct FHeroGraph final : FAnimInstanceProxy
     FAnimNode_SequenceEvaluator_Standalone Guard, Walk;
     FAnimNode_TwoWayBlend Locomotion;
     FAnimNode_Slot Strike;
+    FRoutePose Route;
+    FAnimNode_StrideWarping StrideWarp;
+    FHeroPlacement Placement;
+    FAnimNode_ConvertComponentToLocalSpace Result;
 
     explicit FHeroGraph(UAnimInstance *Owner) : FAnimInstanceProxy(Owner) {}
 
@@ -32,23 +160,47 @@ struct FHeroGraph final : FAnimInstanceProxy
         Strike.Source.SetLinkNode(&Locomotion);
         Strike.SlotName = StrikeSlot;
         Strike.bAlwaysUpdateSourcePose = true;
-        Strike.Initialize_AnyThread(FAnimationInitializeContext(this));
+        Route.LocalPose.SetLinkNode(&Strike);
+        StrideWarp.ComponentPose.SetLinkNode(&Route);
+        StrideWarp.StrideDirection = FVector::RightVector;
+        StrideWarp.PelvisBone.BoneName = TEXT("Pelvis");
+        StrideWarp.IKFootRootBone.BoneName = TEXT("Root");
+        StrideWarp.FootDefinitions.Reset();
+        StrideWarp.bCompensateIKUsingFKThighRotation = false;
+        Placement.ComponentPose.SetLinkNode(&StrideWarp);
+        Placement.PlantSpeedMode = EWarpingEvaluationMode::Graph;
+        Placement.PlantSettings.DistanceToGround = 16.f;
+        Placement.PlantSettings.LockType = EFootPlacementLockType::LockRotation;
+        Placement.PelvisBone.BoneName = TEXT("Pelvis");
+        Placement.IKFootRootBone.BoneName = TEXT("Root");
+        Placement.LegDefinitions.Reset();
+        for (const FString &Side : {FString(TEXT("Lead")), FString(TEXT("Rear"))})
+        {
+            auto &Leg = Placement.LegDefinitions.AddDefaulted_GetRef();
+            Leg.FKFootBone.BoneName = Leg.IKFootBone.BoneName = FName(*(Side + TEXT("Foot")));
+            Leg.BallBone.BoneName = FName(*(Side + TEXT("Toe")));
+            auto &Foot = StrideWarp.FootDefinitions.AddDefaulted_GetRef();
+            Foot.FKFootBone = Foot.IKFootBone = Leg.FKFootBone;
+            Foot.ThighBone.BoneName = FName(*(Side + TEXT("Thigh")));
+        }
+        Result.ComponentPose.SetLinkNode(&Placement);
+        Result.Initialize_AnyThread(FAnimationInitializeContext(this));
     }
 
     void CacheBones() override
     {
-        Strike.CacheBones_AnyThread(FAnimationCacheBonesContext(this));
+        Result.CacheBones_AnyThread(FAnimationCacheBonesContext(this));
     }
 
     void UpdateAnimationNode(const FAnimationUpdateContext &Context) override
     {
         UpdateCounter.Increment();
-        Strike.Update_AnyThread(Context);
+        Result.Update_AnyThread(Context);
     }
 
     bool Evaluate(FPoseContext &Output) override
     {
-        Strike.Evaluate_AnyThread(Output);
+        Result.Evaluate_AnyThread(Output);
         return true;
     }
 };
@@ -67,9 +219,14 @@ void UHeroMotion::DestroyAnimInstanceProxy(FAnimInstanceProxy *Proxy)
 void UHeroMotion::Bind(bool Aspen)
 {
     const auto &Bones = GetSkelMeshComponent()->GetSkeletalMeshAsset()->GetRefSkeleton();
+    GetSkelMeshComponent()->SetTeleportDistanceThreshold(60.f);
     Rest = Bones.GetRefBonePose();
+    Fitted.Reset();
+    const int32 Chest = Bones.FindBoneIndex(TEXT("Chest"));
     for (int32 I = 0; I < Rest.Num(); ++I)
     {
+        if (Bones.BoneIsChildOf(I, Chest))
+            Fitted.Add(I);
         const int32 Parent = Bones.GetParentIndex(I);
         if (Parent != INDEX_NONE)
             Rest[I] *= Rest[Parent];
@@ -87,16 +244,23 @@ void UHeroMotion::Bind(bool Aspen)
     Thrust = Load(TEXT("Thrust"));
 }
 
-void UHeroMotion::Advance(float Strides, float Weight, float Swing, bool Drive)
+void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, bool Drive, double Extension, double Meet)
 {
+    const auto &Route = Step.Route;
     auto &Graph = GetProxyOnGameThread<FHeroGraph>();
     Graph.Guard.SetSequence(Guard);
     Graph.Walk.SetSequence(Walk);
     // The two-stride Quinn loop starts mid-stance. Its lead heel lands at
     // key 16 of 45 intervals, where the route clock starts a new stride.
-    const float Cycle = Strides * .5f + 16.f / 45.f;
+    const float Cycle = Step.Strides * .5f + 16.f / 45.f;
     Graph.Walk.SetExplicitTime((Cycle - FMath::FloorToFloat(Cycle)) * Walk->GetPlayLength());
-    Graph.Locomotion.Alpha = Weight;
+    Graph.Locomotion.Alpha = Step.Weight;
+    Graph.Route.Weight = Step.Weight;
+    Graph.Route.RearPivot = Step.RearPivot;
+    // Allow the supporting leg to lock as the turn blends into the loop.
+    Graph.Placement.PlantSettings.SpeedThreshold = Step.RearPivot ? 220.f : 60.f;
+    Graph.Placement.PlantSettings.UnalignmentSpeedThreshold = Graph.Placement.PlantSettings.SpeedThreshold + 140.f;
+    Graph.StrideWarp.StrideScale = FMath::Lerp(1.f, Step.Stride / 282.f, Step.Weight);
 
     UAnimSequence *Next = Swing >= 0 && Swing < 1.067f ? (Drive ? Thrust.Get() : Cut.Get()) : nullptr;
     if (Next != Playing || (Next && Swing < Previous))
@@ -116,7 +280,17 @@ void UHeroMotion::Advance(float Strides, float Weight, float Swing, bool Drive)
     }
     Previous = Swing;
     auto *Component = GetSkelMeshComponent();
-    Component->TickAnimation(GetWorld()->GetDeltaSeconds(), false);
+    const double Elapsed = Now - LastTime;
+    LastTime = Now;
+    const FVector Delta = Route.GetLocation() - Component->GetComponentLocation();
+    Graph.Placement.Sole = Step.Sole;
+    Graph.Placement.Handoff = Step.Handoff;
+    Graph.Placement.Meet = Meet;
+    Graph.Placement.Extension = Extension;
+    Graph.Placement.Dt = Elapsed > 0 && Elapsed < .2 && Delta.Size() < 60. ? float(Elapsed) : 0.f;
+    Graph.Route.Travel = Route.InverseTransformVectorNoScale(Delta);
+    Component->SetWorldTransform(Route);
+    Component->TickAnimation(Elapsed > 0 && Elapsed < .2 ? float(Elapsed) : 1.f / 30.f, false);
     Component->RefreshBoneTransforms();
 }
 
@@ -130,4 +304,15 @@ FQuat UHeroMotion::Turn(FName Bone) const
     const auto *Mesh = GetSkelMeshComponent();
     const FQuat Ref = FRotator(0, 90, 0).Quaternion() * Rest[Mesh->GetBoneIndex(Bone)].GetRotation();
     return Mesh->GetSocketTransform(Bone, RTS_Component).GetRotation() * Ref.Inverse();
+}
+
+void UHeroMotion::Apply(UPoseableMeshComponent *Body, const FVector &Origin) const
+{
+    Body->SetWorldTransform(FTransform(Origin));
+    Body->CopyPoseFromSkeletalComponent(GetSkelMeshComponent());
+    // The hand, face and cloth fitting pass needs its rest frames. Leave the
+    // graph's pelvis, spine and legs intact.
+    const auto &Ref = Body->GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
+    for (int32 Index : Fitted)
+        Body->BoneSpaceTransforms[Index] = Ref[Index];
 }

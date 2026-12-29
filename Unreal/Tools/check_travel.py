@@ -308,10 +308,21 @@ def check_opponents(name, lines, samples):
         print(f"  {len(holds)} frames of defeated opponents with empty health bars", flush=True)
 
 
+def check_support(name, air, planted):
+    # A sideways IK root can put both feet underground for the entire
+    # crossing. An empty sample must not pass as zero slip.
+    if name == "Trail" or name in DEPARTURES:
+        assert planted, (name, "no planted heel")
+        assert air and min(air)[0] >= -1.2, (name, "boot through ground", min(air, default=None))
+    assert max(planted, default=(0,))[0] < 1, (name, "supporting heel slid", max(planted))
+    assert max(air, default=(0,))[0] < 2, (name, "both boots off ground", max(air))
+
+
 def check(name, log, verbose=False):
     take = json.loads((TAKES / f"{name}.json").read_text())
     tick = next(iter(take.values()))["tickMs"]
     lines = log.read_text(errors="replace").splitlines()
+    assert not any("Hero motion pose mismatch" in line for line in lines), (name, "visible pose diverged", log)
     if name == "BossEnrage":
         assert any("Quest review clock 1209600" in line for line in lines), "missing late-session replay"
     samples = [Sample.read(line) for line in lines if TAG in line]
@@ -359,8 +370,7 @@ def check(name, log, verbose=False):
               "turns", sorted(turns, reverse=True)[:4], "air", sorted(air, reverse=True)[:4])
     assert max(jumps, default=(0,))[0] < 27, (name, "root snap", max(jumps))
     assert max(turns, default=(0,))[0] < 24, (name, "turn snap", max(turns))
-    assert max(planted, default=(0,))[0] < 1, (name, "supporting heel slid", max(planted))
-    assert max(air, default=(0,))[0] < 2, (name, "both boots off ground", max(air))
+    check_support(name, air, planted)
     if name in DEFAULT and name != "Handoff":
         assert seams, f"{name} never travelled"
     check_pail(name, lines, samples, states)
