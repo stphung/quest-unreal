@@ -1,0 +1,11 @@
+// Local to the moving focus. Quest supplies age, flight, clipped tail and
+// head size from the same sample as the flame sheets, including on a seek.
+float4 cue = User.CinderCue;
+float spark = float(ExecIndex());
+float phase = frac(spark * .618 + cue.x * 3.);
+float along = lerp(cue.y, cue.z, phase);
+float lift = 31. * sin(3.14159265 * along) + phase * (24. + 18. * cos(spark * 4.2));
+Tail = User.CinderSpan * along + float3(0., 0., lift);
+Stretch = float3(1., 1., 1.) * ((2.8 - 1.7 * phase) * cue.w);
+Rotation = float4(0., 0., 0., 1.);
+Dye = 0;

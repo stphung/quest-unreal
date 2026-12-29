@@ -553,7 +553,8 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sheen;
     TArray<QuestCombat::EdgeFrame> EdgeHistory;
     void EdgeLight(bool Visible);
-    void SpellEffects();
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> CinderSparks;
+    void SpellEffects(bool Present);
     void CastSpell(Meadow::Mesh &Ray, FVector Mouth);
     UPROPERTY() TObjectPtr<class UNiagaraComponent> Chips;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> CounterChips;

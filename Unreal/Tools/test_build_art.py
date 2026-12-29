@@ -518,6 +518,7 @@ class SourceTests(unittest.TestCase):
             ("breeze.ush", {"Materials"}),
             ("impact.ush", {"Materials"}),
             ("embers.ush", {"Materials"}),
+            ("cinder.ush", {"Materials"}),
             ("BuildImpacts.cpp", {"Materials"}),
             ("coating.ush", {"Materials"}),
             ("shallows.py", {"Deep", "Import Deep"}),

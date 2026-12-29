@@ -51,7 +51,7 @@ def rebuild():
             raise RuntimeError(f"Missing or invalid /Game/{name}")
     world = ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
     ue.SystemLibrary.execute_console_command(world, "Quest.BuildImpacts")
-    for system in ("NS_Impact", "NS_Embers"):
+    for system in ("NS_Impact", "NS_Embers", "NS_Cinder"):
         if not isinstance(ue.load_asset("/Game/Impacts/" + system), ue.NiagaraSystem):
             raise RuntimeError(f"Missing Niagara system {system}")
 

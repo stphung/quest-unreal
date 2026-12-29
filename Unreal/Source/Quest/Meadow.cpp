@@ -2109,8 +2109,7 @@ void AMeadowHUD::Pose()
 
     UpdateEnemyBar();
     Spell->SetVisibility(false);
-    if (Beast)
-        SpellEffects();
+    SpellEffects(Beast != nullptr);
     EnemyShade->SetVisibility(Beast != nullptr);
     EnemyShade->SetWorldLocation(FVector(0, BeastRig->GetComponentLocation().Y, -2.1));
     EnemyShade->SetWorldScale3D(FVector(Size, Size, 1));
