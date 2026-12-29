@@ -55,16 +55,19 @@ VERBS = ("key", "type", "pad", "input", "disconnect", "press", "click", "point",
          "tune", "look", "pace")
 
 
-def written(path):
+def written(path, deadline=float("inf")):
     """What the game just wrote. Windows can refuse a new file for a moment, while something else reads it."""
-    end = time.monotonic() + 10
+    end = min(deadline, time.monotonic() + 10)
     while True:
         try:
             return path.read_bytes()
         except PermissionError:
-            if time.monotonic() > end:
+            remaining = end - time.monotonic()
+            if remaining <= 0:
                 raise
-            time.sleep(.05)
+            time.sleep(min(.05, remaining))
+            if time.monotonic() >= end:
+                raise
 
 
 def wait_for_editor(game, log):
@@ -151,13 +154,20 @@ class Game:
         part.write_text("\n".join(orders) + "\n", encoding="utf-8")
         part.rename(folder / f"{index}.in")
         answer, end = folder / f"{index}.out", time.monotonic() + timeout
-        while not answer.exists():
-            if game and game.poll() is not None or not self.running():
+        while True:
+            ready = answer.exists()
+            if not ready and ((game and game.poll() is not None) or not self.running()):
                 raise SystemExit(f"The game stopped. Read {folder}/game.log")
-            if time.monotonic() > end:
+            remaining = end - time.monotonic()
+            if remaining <= 0:
                 raise SystemExit(f"No answer after {timeout} s. Read {folder}/game.log")
-            time.sleep(.05)
-        fault = written(answer).decode().strip()
+            if ready:
+                break
+            time.sleep(min(.05, remaining))
+        try:
+            fault = written(answer, end).decode().strip()
+        except PermissionError as error:
+            raise SystemExit(f"Timed out reading {answer}: {error}. Read {folder}/game.log") from None
         if fault:
             raise SystemExit(fault)
         return folder
