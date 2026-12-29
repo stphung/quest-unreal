@@ -91,6 +91,10 @@ On level ground, the largest frame-to-frame displacement of a bearing sole point
 
 ## What the walk does now
 
+Regular road travel feeds distance into [the native animation graph](Source/Quest/HeroMotion.cpp). Quinn's retargeted loop covers two strides. The graph blends it with guard and plays a greatsword cut or thrust in the montage slot. Contact comes from the queued game cue, including a held impact frame. The animation never sends an attack or changes its result.
+
+The poseable body still needs the ground and gear pass. A clip cannot know the route's actual slope, where the moving enemy's head will be or how far each equipped hand can reach. Keep these corrections after playback. Upward and cross cuts, shield rebounds, other weapons, fishing and staged scenes keep their own controls. To roll back this slice, revert the motion change and rebuild the generated art.
+
 - **A boot that is down stays where it is.** The walker plans each landing on the real ground, then the hips, knees and chest follow. Slopes, stairs, bends and a stop in the fighting stance come out of the same plan.
 - **The body moves before the foot.** The weight goes over the leg that stays for about .4 s before the other one lifts. In a stop the hips run on by 2 cm and come back.
 - **The rig supplies the measurements** of legs, hips, shoulders and boots. A new hero needs no numbers.

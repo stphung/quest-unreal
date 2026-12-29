@@ -1,0 +1,118 @@
+"""Exercise the live AnimInstance, fitted grips and animated targets in the editor."""
+from copy import deepcopy
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+import bridge
+from editor_log import has_presentation_error
+import host
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def cases(frame):
+    result = {}
+    for figure in ("female", "male"):
+        for armor in ("", "Plate Mail"):
+            shot = deepcopy(frame)
+            shot["figure"] = figure
+            shot["enemy"] = "Field Toad" if figure == "female" else "Flower Serpent"
+            for slot, row in enumerate(shot["equipment"]):
+                piece = ("Greatsword", armor)[slot] if slot < 2 else ""
+                row[1:] = [piece, piece, "Legendary"] if piece else ["Empty", "", ""]
+            label = figure + ("Plate" if armor else "Plain")
+            result[label] = shot
+            if figure == "male":
+                result[label + "Dive"] = shot
+                result[label + "Sprout"] = dict(shot, enemy="Field Sprout")
+            if not armor:
+                result[label + "Cancel"] = shot
+                result[label + "Miss"] = shot
+                result[label + "Mantis"] = dict(shot, enemy="Grass Mantis")
+                result[label + "MantisWind"] = dict(shot, enemy="Grass Mantis")
+                result[label + "MantisDive"] = dict(shot, enemy="Grass Mantis")
+    return result
+
+
+def check(log, expected):
+    frames = {name: {} for name in expected}
+    text = log.read_text(errors="replace")
+    if has_presentation_error(text):
+        raise ValueError(f"Unreal reported a presentation error in {log}")
+    for line in text.splitlines():
+        if "Quest motion " not in line:
+            continue
+        name, index, time, slip, active, hit, y, z, metal, *boots = line.split("Quest motion ", 1)[1].split()
+        if len(boots) != 6:
+            raise ValueError(f"Missing ankle positions in {log}")
+        rows = frames[name]
+        if int(index) in rows:
+            raise ValueError(f"Duplicate {name} frame {index}")
+        rows[int(index)] = (float(time), float(slip), int(active), int(hit), float(y), float(z), float(metal),
+                            *map(float, boots))
+    for name, rows in frames.items():
+        if set(rows) != set(range(90)):
+            raise ValueError(f"Missing playback for {name} in {log}")
+        if not all(math.isfinite(value) for row in rows.values() for value in row):
+            raise ValueError(f"Nonfinite pose in {name}")
+        # The numeric rehearsal aligns frame 23 to the game's actual contact cue.
+        cue, _, active, contact, y, z = rows[23][:6]
+        peak = max(row[1] for row in rows.values())
+        if peak > .5 or min(row[6] for row in rows.values()) < -3:
+            raise ValueError(f"{name} lost the grip ({peak} cm) or crossed the ground in {log}")
+        drift = max(math.dist(row[k:k + 3], rows[0][k:k + 3]) for row in rows.values() for k in (7, 10))
+        if drift > .5 or math.dist(rows[0][4:6], rows[80][4:6]) > 1:
+            raise ValueError(f"{name} moved a planted ankle ({drift:.2f} cm) or failed to recover in {log}")
+        if name.endswith(("Miss", "Cancel")):
+            cancelled = name.endswith("Cancel")
+            if bool(rows[16][2]) != cancelled or any(rows[i][2] or rows[i][3] for i in range(23 if cancelled else 0, 90)):
+                raise ValueError(f"{name} played a strike without a cue in {log}")
+            print(name, log.stem, "returned to guard without a hit")
+            continue
+        if not active or abs(cue - .38) > .001 or not contact:
+            raise ValueError(f"{name} failed to meet its moving target at the cue in {log}")
+        if z > 190:
+            raise ValueError(f"{name} lifted the hilt above the helmet at contact in {log}")
+        if rows[80][2] or max(math.hypot(row[4] - y, row[5] - z) for row in rows.values()) < 15:
+            raise ValueError(f"{name} lacks distinct attack and recovery poses in {log}")
+        print(name, log.stem, "contact", cue, "peak support error (cm)", peak, "ankle drift (cm)", round(drift, 3))
+
+
+def main():
+    for key in tuple(os.environ):
+        if key.startswith("QUEST_"):
+            del os.environ[key]
+    lib = bridge.load(release=True)
+    session = lib.quest_start()
+    try:
+        shots = cases(json.loads(lib.quest_step(session)))
+    finally:
+        lib.quest_stop(session)
+    folder = ROOT / "Saved/ArtReview"
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", dir=folder, delete=False) as take:
+        json.dump(shots, take)
+    path = Path(take.name)
+    try:
+        for move, name in ((0, "Cut"), (3, "Thrust")):
+            log = folder / f"Motion{name}.log"
+            with log.open("w") as stream:
+                subprocess.run([host.EDITOR, ROOT / "Quest.uproject", "-game", "-RenderOffscreen", "-unattended",
+                                "-NoSplash", "-NoSound", "-NoP4", "-stdout", "-FullStdOutLogOutput",
+                                "-windowed", "-ResX=960", "-ResY=540", "-ForceRes",
+                                "-QuestReview", "-QuestStudy", "-QuestForms", "-QuestStrikeAudit", "-QuestMotionAudit",
+                                "-QuestTake=" + path.stem, f"-QuestStroke={move}", "-ExecCmds=t.MaxFPS 30",
+                                f"-ModelContextProtocolPort={host.free_port()}"], cwd=ROOT, stdout=stream,
+                               stderr=subprocess.STDOUT, check=True, timeout=300)
+            check(log, shots)
+    finally:
+        path.unlink()
+    print("Verified both hero graphs and moving targets")
+
+
+if __name__ == "__main__":
+    main()

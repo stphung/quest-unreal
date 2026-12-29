@@ -270,6 +270,8 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
     const FVector AuthoredHilt = K.Hilt;
     K.Hilt = Limbs.Hand(AuthoredHilt, true);
     K.Free = Limbs.Hand(K.Free, false);
+    // The editor's hero-motion check exercises the native montage and its final IK.
+    constexpr bool NativeGuard = false;
 #include "blow_aim.inc"
 #include "blow_body.inc"
     // The same chain of bones that Meadow.cpp turns.

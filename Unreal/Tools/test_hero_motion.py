@@ -1,0 +1,63 @@
+"""The editor audit must reject a pose dump, missed cue or floating rear palm."""
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from check_hero_motion import check
+
+
+class MotionLog(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "shot.log"
+        self.rows = [f"Quest motion hero {i} 100 0 0 0 -70 120 10" for i in range(90)]
+        self.rows[23] = "Quest motion hero 23 .38 0 1 1 -35 143 10"
+
+    def verify(self, rows, name="hero", slide=False):
+        self.path.write_text("\n".join(row.replace("hero", name) + (" 2" if slide and i == 23 else " 0") + " 0 0 1 2 3"
+                                       for i, row in enumerate(rows)))
+        with redirect_stdout(StringIO()):
+            check(self.path, [name])
+
+    def test_complete_log(self):
+        self.verify(self.rows)
+
+    def test_planted_feet(self):
+        with self.assertRaises(ValueError):
+            self.verify(self.rows, slide=True)
+
+    def test_cancel_and_absent_cue(self):
+        rows = self.rows.copy()
+        rows[23] = "Quest motion hero 23 100 0 0 0 -70 120 10"
+        self.verify(rows, "heroMiss")
+        with self.assertRaises(ValueError):
+            self.verify(rows, "heroCancel")
+        rows[16] = "Quest motion hero 16 .15 0 1 0 -66 122 10"
+        self.verify(rows, "heroCancel")
+        with self.assertRaises(ValueError):
+            self.verify(rows, "heroMiss")
+
+    def test_requires_every_frame(self):
+        for rows in (self.rows[:-1], self.rows + [self.rows[0]]):
+            with self.assertRaises(ValueError):
+                self.verify(rows)
+
+    def test_motion_and_contact_failures(self):
+        for frame, sample in (
+            (23, ".38 0 0 1 -35 143 10"),  # no active montage
+            (23, ".38 0 1 0 -35 143 10"),  # above the ducking serpent
+            (23, ".41 0 1 1 -35 143 10"),  # late
+            (23, ".38 0 1 1 -80 222 10"),  # charging opponent drags the hilt overhead
+            (28, ".55 3.14 1 0 -45 103 10"),  # support hand leaves the grip
+            (28, ".55 nan 1 0 -45 103 10"),
+            (28, ".55 0 1 0 -45 103 -5"),  # crosses the ground
+            (80, "100 0 1 0 -70 120 10"),  # no return to guard
+            (80, "100 0 0 0 -45 155 10"),  # montage ended, hilt didn't settle
+        ):
+            rows = self.rows.copy()
+            rows[frame] = f"Quest motion hero {frame} {sample}"
+            with self.subTest(sample=sample), self.assertRaises(ValueError):
+                self.verify(rows)

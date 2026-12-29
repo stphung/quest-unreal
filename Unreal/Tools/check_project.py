@@ -71,6 +71,7 @@ def check_models():
     packages = {p for p in paths if p.suffix == ".uasset"}
     wanted = {p for name in expected for p in build_art.packages(name)}
     wanted.update(Path("Content") / (name + ".uasset") for name in build_art.SURFACES)
+    wanted.update(build_art.MOTION)
     require(wanted == packages, f"Incorrect Unreal package targets {sorted(wanted ^ packages)}")
     names = ["Unreal/" + p.as_posix() for p in paths]
     # NUL keeps Windows text mode from appending a carriage return to each filename.
@@ -110,7 +111,7 @@ def check_index(assets, outputs):
 def check_generated_names(outputs):
     """A renamed model must not leave a stale asset that still loads on one computer."""
     for directory, pattern in ((build_art.ART / "Sculpt", "*.fbx"), (Path("Content/Figures"), "*.uasset"), (Path("Content/Deep"), "*.uasset"),
-                               (Path("Content/Legends"), "*.uasset")):
+                               (Path("Content/Legends"), "*.uasset"), (Path("Content/Motion"), "*.uasset")):
         found = {p.relative_to(REPO).as_posix() for p in (ROOT / directory).rglob(pattern)}
         require(not found - outputs,
                 f"Preserve unexpected assets outside the generated directories: {sorted(found - outputs)}")
