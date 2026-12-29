@@ -606,6 +606,7 @@ class SourceTests(unittest.TestCase):
             ("impact.ush", {"Materials"}),
             ("embers.ush", {"Materials"}),
             ("cinder.ush", {"Materials"}),
+            ("spray.ush", {"Materials"}),
             ("BuildImpacts.cpp", {"Materials"}),
             ("coating.ush", {"Materials"}),
             ("shallows.py", {"Deep", "Import Deep"}),

@@ -39,12 +39,16 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder };
+enum class Burst { Impact, Embers, Cinder, Spray };
 
-UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Burst Kind)
+UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Burst Kind, int Index)
 {
-    Meadow::Mesh Shape(false);
-    if (Kind == Burst::Cinder)
+    Meadow::Mesh Shape(Kind == Burst::Spray);
+    if (Kind == Burst::Spray && Index >= 9)
+        Shape.Tri(FVector::ZeroVector, FVector::RightVector, FVector::UpVector, Dye);
+    else if (Kind == Burst::Spray)
+        Shape.Oval(FVector::ZeroVector, FVector::OneVector, Dye, Index < 7 ? 6 : 7);
+    else if (Kind == Burst::Cinder)
         Shape.Oval(FVector::ZeroVector, FVector::OneVector, Dye, 7);
     else if (Kind == Burst::Embers)
         Shape.Oval(FVector::ZeroVector, FVector(1, 1, 1.64), Dye, 6);
@@ -167,7 +171,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     for (int K = 0; K < Colors.Num(); ++K)
     {
         const FString MeshName = Prefix + FString::FromInt(K);
-        auto *M = PaintedMesh(MeshName, Colors[K], Paint, Kind);
+        auto *M = PaintedMesh(MeshName, Colors[K], Paint, Kind, K);
         if (!M)
             return;
         Renderer->Meshes.AddDefaulted_GetRef().Mesh = M;
@@ -182,7 +186,13 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         G::AddScriptModuleToStack(Spawn, *Graph->FindEquivalentOutputNode(ENiagaraScriptUsage::EmitterUpdateScript));
     Input(Module, TEXT("Spawn Count"), Ty::GetIntDef()).DefaultValue = FString::FromInt(Count);
     auto &Params = Sys->GetExposedParameters();
-    if (Kind == Burst::Cinder)
+    if (Kind == Burst::Spray)
+    {
+        for (const TCHAR *InputName : {TEXT("User.Reel"), TEXT("User.Haul"), TEXT("User.Pail")})
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), InputName));
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.Glint")));
+    }
+    else if (Kind == Burst::Cinder)
     {
         Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.CinderCue")));
         Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.CinderSpan")));
@@ -216,11 +226,17 @@ void Build()
                                      {0xff6c29, .65, 0, 3.9}, {0xe97423, .78, 0, 1.49}, {0xd13420, .78, 0, 1.49}};
     const Meadow::Finish Embers[] = {{0xffea72, .93, 0, 3.4}, {0xff9817, .93, 0, 3.4}};
     const Meadow::Finish Cinder[] = {{0xffe163, .89, 0, 4.21}};
+    // Lake foam, five rarity glints, tail, pail foam and moonlight, then the three sheet paints.
+    const Meadow::Finish Spray[] = {
+        {0xd0fff1, .58, 0, .98}, {0xf9ffe5, .69, 0, 1.06}, {0x85efad, .69, 0, 1.06}, {0x55bfff, .69, 0, 1.06},
+        {0xda80ff, .69, 0, 1.06}, {0xffad39, .69, 0, 1.06}, {0xb2fbff, .55, 0, .94}, {0xb9ffff, .47, 0, .97},
+        {0xb2fbff, .55, 0, .94}, {0x64cee1, .54, 0, .54}, {0x30a8ba, .46, 0, .42}, {0xb9ffff, .47, 0, .97}};
+    BuildBurst(Burst::Spray, TEXT("NS_Spray"), TEXT("Tools/spray.ush"), 37 + 2 * 31, TEXT("SM_Spray"), Spray);
     BuildBurst(Burst::Impact, TEXT("NS_Impact"), TEXT("Tools/impact.ush"), 22, TEXT("SM_Chip"), Chips);
     BuildBurst(Burst::Embers, TEXT("NS_Embers"), TEXT("Tools/embers.ush"), 74, TEXT("SM_Ember"), Embers);
     BuildBurst(Burst::Cinder, TEXT("NS_Cinder"), TEXT("Tools/cinder.ush"), 5, TEXT("SM_Cinder"), Cinder);
 }
-static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat particles"),
+static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),
                                   FConsoleCommandDelegate::CreateStatic(&Build));
 } // namespace Impacts
 #endif
