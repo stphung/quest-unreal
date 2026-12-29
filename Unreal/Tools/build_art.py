@@ -6,6 +6,7 @@ result replaces an existing cache. Never load a save or write in Art/Sculpt.
 from __future__ import annotations
 
 import argparse
+import ast
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
@@ -13,6 +14,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -31,12 +33,15 @@ ART = Path("Saved/SourceBuild/Art")
 MANIFEST = CACHE / "manifest.json"
 SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke",
             "M_Flame", "M_Deep", "M_DeepWorks", "M_DeepCard", "T_Grain", "T_Fieldwork", "T_Sunbreak", "T_Armory",
-            "Impacts/NS_Impact", *(f"Impacts/SM_Chip{i}" for i in range(6)),
+            "Impacts/NS_Impact", "Impacts/SM_Chip0", "Impacts/SM_Chip1", "Impacts/SM_Chip2",
+            "Impacts/SM_Chip3", "Impacts/SM_Chip4", "Impacts/SM_Chip5",
             "Impacts/NS_Embers", "Impacts/SM_Ember0", "Impacts/SM_Ember1",
             "Impacts/NS_Cinder", "Impacts/SM_Cinder0")
 PAINT = {"grain.cpp": "Grain.dds", "paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
+SHADERS = ("impact.ush", "embers.ush", "cinder.ush", "coating.ush", "breeze.ush", "light.ush",
+           "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
 MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py", "deep_surface.py",
-             "impact.ush", "embers.ush", "cinder.ush", "coating.ush", "breeze.ush", "light.ush", "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
+             *SHADERS)
 IMPORTERS = ("import_sculpts.py", "import_scenery.py", "import_generated.py")
 ARMORY = ("Grain.h", "Traveler.cpp", "Gloves.cpp", "Gloves.h", "Hand.h", "Tailor.cpp", "MeadowMesh.h", "Physique.h",
           "Armory.h", "Bestiary.h", "Meadow.cpp")
@@ -67,13 +72,34 @@ def import_key(generator, importer):
     return sha256((generator + "\0" + importer).encode()).hexdigest()
 
 
+def driver_keys():
+    """Keep all executable code shared. Only literal material data can vary independently."""
+    path = TOOLS / "build_art.py"
+    tree = ast.parse(path.read_bytes(), filename=str(path))
+    full = sha256(ast.dump(tree).encode()).hexdigest()
+    for node in tree.body:
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Tuple)):
+            continue
+        name = node.targets[0].id
+        # Python scripts share staging with model importers. Accept only
+        # simple shader filenames and package names, never computed values.
+        pattern = {"SHADERS": r"[A-Za-z0-9_]+\.ush",
+                   "SURFACES": r"[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*"}.get(name)
+        if pattern and all(isinstance(item, ast.Constant) and isinstance(item.value, str)
+                           and re.fullmatch(pattern, item.value) for item in node.value.elts):
+            node.value.elts.clear()
+    return sha256(ast.dump(tree).encode()).hexdigest(), full
+
+
 def recipes(blender, engine, compiler):
     """Keep source dependencies separate so an armor change cannot trigger 280 monsters."""
     # Share reads across recipes, never across the scans before and after a build.
+    driver, material_driver = driver_keys()
     source_hash = lru_cache(maxsize=None)(digest)
 
     def fingerprint(paths, *dependencies):
-        h = sha256()
+        h = sha256(driver.encode())
         for path in sorted(paths):
             h.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
             h.update(source_hash(path).encode())
@@ -81,9 +107,8 @@ def recipes(blender, engine, compiler):
             h.update(b"\0" + token.encode())
         return h.hexdigest()
 
-    common = [TOOLS / "build_art.py"]
     for group in figures.GROUPS:
-        source = [*common, ROOT / "Source/Quest/Grain.h", TOOLS / "build_figures.py", *figures.sources(TOOLS, group)]
+        source = [ROOT / "Source/Quest/Grain.h", TOOLS / "build_figures.py", *figures.sources(TOOLS, group)]
         key = fingerprint(source, blender)
         models = sorted(figures.names(TOOLS, group))
         files = (*(() if group in figures.SCENERY else (group + ".blend",)), *(name + ".fbx" for name in models))
@@ -94,7 +119,7 @@ def recipes(blender, engine, compiler):
                     ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"]
         importer = ""
         if group in ("Meadow", "Warband"):
-            importer = fingerprint([*settings, *common, TOOLS / "build_figures.py", TOOLS / "figure_fbx.py"],
+            importer = fingerprint([*settings, TOOLS / "build_figures.py", TOOLS / "figure_fbx.py"],
                                    blender, engine)
         package_key = import_key(key, importer) if importer else fingerprint(settings, key, engine)
         yield Recipe("Import " + group, package_key,
@@ -102,16 +127,16 @@ def recipes(blender, engine, compiler):
         if group == "Meadow":
             # The skeleton and every motion track share a single bind pose.
             yield Recipe("Motion", fingerprint([TOOLS / "bake_motion.py"], package_key, engine), MOTION)
-    paint = fingerprint([*common, ROOT / "Source/Quest/Grain.h", *(TOOLS / p for p in PAINT)], compiler)
+    paint = fingerprint([ROOT / "Source/Quest/Grain.h", *(TOOLS / p for p in PAINT)], compiler)
     yield Recipe("Paint", paint, tuple(ART / "Surfaces" / p for p in PAINT.values()))
     # The equipment harness can live in Traveler or in its own translation unit.
     source = ROOT / "Source/Quest"
     harness = (source / "Harness.cpp", source / "Harness.h")
-    gear = fingerprint([*common, TOOLS / "equipment_atlas.py", *(source / p for p in ARMORY),
+    gear = fingerprint([TOOLS / "equipment_atlas.py", *(source / p for p in ARMORY),
                         *(p for p in harness if p.is_file())], engine, blender)
     yield Recipe("Armory", gear, (ART / "Surfaces/Armory.png",))
     mat = fingerprint([*(TOOLS / p for p in MATERIALS), TOOLS / "import_generated.py", source / "BuildImpacts.cpp",
-                       ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"], paint, gear, engine)
+                       ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"], material_driver, paint, gear, engine)
     yield Recipe("Materials", mat, tuple(Path("Content") / (p + ".uasset") for p in SURFACES))
 
 
