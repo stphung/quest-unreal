@@ -3,6 +3,9 @@
 init_unreal.py registers these rules in the editor and in every import project.
 An error means that the game would lose something. A warning asks for a review.
 """
+from pathlib import Path
+import time
+
 import unreal as ue
 
 
@@ -286,3 +289,77 @@ def register(subsystem):
     for rule in RULES:
         registered.append(rule())
         subsystem.add_validator(registered[-1])
+
+
+def packages(root):
+    content = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_content_dir()))
+    names = ('/Game/' + file.relative_to(content).with_suffix('').as_posix()
+             for file in content.rglob('*') if file.suffix in ('.uasset', '.umap'))
+    return sorted(name for name in names if name.startswith(root + '/'))
+
+
+def validate(names, root='/Game'):
+    """Validate these packages below a folder. Return each result with the validators that produced it."""
+    if not registered:
+        raise RuntimeError("Quest's asset rules are not registered. Check init_unreal.py in the log")
+    subsystem = ue.get_editor_subsystem(ue.EditorValidatorSubsystem)
+    settings = ue.ValidateAssetsSettings()
+    for key, value in dict(collect_per_asset_details=True, show_if_no_failures=False,
+                           validation_usecase=ue.DataValidationUsecase.SCRIPT).items():
+        settings.set_editor_property(key, value)
+    registry = ue.AssetRegistryHelpers.get_asset_registry()
+    # An importer saves and unloads packages after the first scan. Unreal forgets those until it looks again,
+    # and would then leave out /Game/Maps unless it ignores its own filters.
+    registry.search_all_assets(True)
+    registry.scan_paths_synchronous([root], force_rescan=True, ignore_deny_list_scan_filters=True)
+    # Start from the files, so that one Unreal skips or cannot read still counts as a failure.
+    report = {name: dict(valid=False, errors=[], warnings=[], validators=[]) for name in names}
+    results = {name: [] for name in names}
+    for data in registry.get_assets_by_path(root, recursive=True):
+        name = str(data.package_name)
+        if name not in report:
+            continue
+        entry = report[name]
+        # One call each. An asset that cannot load would otherwise lose the results of all the others.
+        try:
+            _, outcome = subsystem.validate_assets_with_settings([data], settings)
+        except RuntimeError as error:
+            entry['errors'].append(str(error))
+            results[name].append(None)
+            continue
+        for details in outcome.get_editor_property('assets_details').values():
+            results[name].append(details.get_editor_property('result'))
+            for kind in ('errors', 'warnings'):
+                entry[kind] += [str(line) for line in details.get_editor_property('validation_' + kind)]
+        # Unreal lists validators that declined the asset too. Only these returned a result.
+        entry['validators'] = sorted({*entry['validators'], *(
+            str(path.asset_name) for path, count in outcome.get_editor_property('validator_statistics').items()
+            if count.get_editor_property('assets_validated'))})
+    for name, entry in report.items():
+        entry['valid'] = bool(results[name]) and all(r == ue.DataValidationResult.VALID for r in results[name])
+    return report
+
+
+def require(root='/Game', models=None):
+    """Stop an import before the build can install what it made.
+
+    Other editors move their own finished models into the first one's project while it still works.
+    They have already validated those, so answer only for the models that this editor was asked for.
+    """
+    start = time.monotonic()
+    names = packages(root)
+    if models is not None:
+        made = {name: name.rsplit('/', 1)[1].removesuffix('_Skeleton') for name in names}
+        lost = sorted(set(models) - set(made.values()))
+        if lost:
+            raise RuntimeError(f"No package for {', '.join(lost)}")
+        names = [name for name in names if made[name] in models
+                 or not name.startswith(('/Game/Deep/', '/Game/Figures/', '/Game/Legends/'))]
+    if not names:
+        raise RuntimeError(f'Nothing to validate in {root}')
+    report = validate(names, root)
+    faults = [' '.join(entry['errors']) or f'{name} returned no result'
+              for name, entry in report.items() if not entry['valid']]
+    if faults:
+        raise RuntimeError(f'{len(faults)} of {len(report)} imported assets failed validation\n' + '\n'.join(faults))
+    ue.log(f'Quest validated {len(report)} imported assets in {time.monotonic() - start:.1f} s')

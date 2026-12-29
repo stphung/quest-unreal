@@ -12,4 +12,7 @@ if request["models"]:
     import os
     os.environ["QUEST_FIGURE"] = ",".join(request["models"])
     runpy.run_path(str(tools / "import_sculpts.py"))
+# Import does not ask for validation by itself. The build installs nothing if this fails.
+import validate_scenery
+validate_scenery.require(models=request["models"])
 (tools / "complete").write_text("ok\n")

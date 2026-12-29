@@ -179,4 +179,6 @@ for hero in ("Aspen", "Rowan"):
     solver = limbs(body)
     for label, controls in (("Guard", [(0, GUARD), (1, GUARD)]), ("Cut", CUT), ("Thrust", THRUST)):
         save(body, label, [strike(body, solver, key) for key in keys(controls)])
+import validate_scenery
+validate_scenery.require("/Game/Motion")
 (Path(__file__).parent / "motion.complete").write_text("ok\n")
