@@ -90,8 +90,11 @@ class CacheTests(unittest.TestCase):
         self.write(self.root, Path("Quest.uproject"))
         for folder in ("Binaries/" + art.host.PLATFORM, "Config", "Content/Slate"):
             (self.root / folder).mkdir(parents=True)
+        startup = Path("Content/Python/init_unreal.py")
+        self.write(self.root, startup)
         art.staging_project(self.stage)
-        for name in ("import_generated.py", "import_sculpts.py", "import_scenery.py"):
+        self.assertEqual((self.stage / startup).read_bytes(), PACKAGE)
+        for name in ("import_generated.py", "import_sculpts.py", "import_scenery.py", "validate_scenery.py"):
             self.assertEqual((self.stage / "Tools" / name).read_bytes(), (art.TOOLS / name).read_bytes())
 
     def test_script_path_with_spaces_is_one_unquoted_argument(self):

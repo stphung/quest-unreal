@@ -259,8 +259,10 @@ def staging_project(stage):
     shutil.copytree(ROOT / "Binaries" / host.PLATFORM, stage / "Binaries" / host.PLATFORM)
     shutil.copytree(ROOT / "Config", stage / "Config")
     shutil.copytree(ROOT / "Content/Slate", stage / "Content/Slate")
+    (stage / "Content/Python").mkdir()
+    shutil.copy2(ROOT / "Content/Python/init_unreal.py", stage / "Content/Python")
     (stage / "Tools").mkdir()
-    for name in (*MATERIALS, *IMPORTERS):
+    for name in (*MATERIALS, *IMPORTERS, "validate_scenery.py"):
         shutil.copy2(TOOLS / name, stage / "Tools")
 
 

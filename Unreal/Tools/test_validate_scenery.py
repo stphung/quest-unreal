@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+import check_scenery_validation
 import deep_set
 
 
@@ -26,9 +27,14 @@ class SceneryTest(unittest.TestCase):
         self.result = SimpleNamespace(VALID=object(), INVALID=object())
         unreal = SimpleNamespace(uclass=identity, ufunction=identity, EditorValidatorBase=object,
                                  StaticMesh=StaticMesh, DataValidationResult=self.result)
+        subsystem = Mock()
+        unreal.EditorValidatorSubsystem = object()
+        unreal.get_editor_subsystem = Mock(return_value=subsystem)
         with patch.dict(sys.modules, unreal=unreal):
-            module = runpy.run_path(str(Path(__file__).with_name("validate_scenery.py")))
-        self.rule = module["QuestSceneryValidator"]()
+            runpy.run_path(str(Path(__file__).resolve().parents[1] / "Content/Python/init_unreal.py"))
+        unreal.get_editor_subsystem.assert_called_once_with(unreal.EditorValidatorSubsystem)
+        subsystem.add_validator.assert_called_once()
+        self.rule = subsystem.add_validator.call_args.args[0]
         self.rule.asset_passes = Mock()
         self.rule.asset_fails = Mock()
 
@@ -64,3 +70,17 @@ class SceneryTest(unittest.TestCase):
         repaired = StaticMesh(path, "Ground")
         self.assertEqual(self.rule.validate_loaded_asset(repaired), self.result.VALID)
         self.rule.asset_passes.assert_called_with(repaired)
+
+
+class ExecutionTest(unittest.TestCase):
+    def test_successful_exit_or_validator_listing_cannot_prove_execution(self):
+        asset = "/Game/Deep/Prop.Prop"
+        stock = (f"LogContentValidation: Verbose: Validating '{asset}' with 'QuestSceneryValidator'...\n"
+                 f"AssetCheck: '{asset}' contains valid data.\nExitCode=0")
+        checked = (f"LogContentValidation: VeryVerbose: Checking {asset} with "
+                   "/Game/Tools/validate_scenery_PY.QuestSceneryValidator took 0.00000 ms.\n")
+        check_scenery_validation.check(checked + stock, [asset])
+        for log in (stock, checked.replace("QuestSceneryValidator", "OtherValidator"),
+                    checked.replace("/Deep/", "/Deep/Review/"), checked * 2):
+            with self.assertRaises(ValueError):
+                check_scenery_validation.check(log, [asset])
