@@ -182,7 +182,7 @@ void FQuestDebug::DrawPage(Board &B, const FJsonObject &Tools)
     B.Flush();
 }
 
-void FQuestDebug::DrawStatus(Board &B, const FJsonObject &Tools, bool Paged)
+void FQuestDebug::DrawStatus(Board &B, const FJsonObject &Tools, bool Paged, bool OnSheet)
 {
     FString State = TEXT("Playtest");
     const FString Speed = Tools.GetStringField(TEXT("speed")), Cheats = Tools.GetStringField(TEXT("cheats"));
@@ -195,8 +195,8 @@ void FQuestDebug::DrawStatus(Board &B, const FJsonObject &Tools, bool Paged)
     if (Skips)
         State = FString::Printf(TEXT("Playing ahead, %d%% done"), int(Done * 100.));
     const double W = B.TextWidth(State, 16, true) + 58.;
-    // Left of the binding on a page, and between the two titles on the road.
-    const double Start = 812. - W;
+    // Stay left of the hero sheet tabs, even during a long fast-forward.
+    const double Start = (OnSheet ? 670. : 812.) - W;
     B.Fade(Start, 6, W, 27, A(Coal, .78), A(Coal, .62));
     QuestEnamel::Keycap(B, Start + 5, 20, 24, false, false, .7);
     B.Text(TEXT("`"), Start + 17, 24, 18, Sun, true, true, 20);
@@ -213,8 +213,9 @@ void FQuestDebug::DrawStatus(Board &B, const FJsonObject &Tools, bool Paged)
     const double Fades = FMath::Clamp((NoteAt + 8. - Now) * 2., 0., 1.);
     if (!Note.IsEmpty() && Fades > 0. && !Skips)
     {
-        // Above a page or a popup. On the road, below its titles and notices.
-        const double Y = Paged ? 58. : 141., Room = Paged ? 1000. : 620.;
+        // Leave the quest and its notes readable while testing a jump.
+        const double X = OnSheet ? 345. : 800.;
+        const double Y = Paged ? 58. : 228., Room = Paged ? 1000. : 620.;
         TArray<FString> Lines, Words;
         Note.ParseIntoArrayWS(Words);
         double Long = 0.;
@@ -227,9 +228,9 @@ void FQuestDebug::DrawStatus(Board &B, const FJsonObject &Tools, bool Paged)
                 Lines.Last() = Longer;
             Long = FMath::Max(Long, B.TextWidth(Lines.Last(), 18, true));
         }
-        B.Fade(778 - Long * .5, Y - 17, Long + 44, 10 + 24 * Lines.Num(), A(Coal, .86 * Fades), A(Coal, .74 * Fades));
+        B.Fade(X - 22 - Long * .5, Y - 17, Long + 44, 10 + 24 * Lines.Num(), A(Coal, .86 * Fades), A(Coal, .74 * Fades));
         for (int I = 0; I < Lines.Num(); ++I)
-            B.Text(Lines[I], 800, Y + I * 24, 18, A(Green, Fades), true, true, Room + 40);
+            B.Text(Lines[I], X, Y + I * 24, 18, A(Green, Fades), true, true, Room + 40);
     }
     B.Flush();
 }
@@ -598,7 +599,7 @@ void AMeadowHUD::DrawDebug()
         Tester.DrawPage(B, *Tools);
     }
     else
-        Tester.DrawStatus(B, *Tools, Run.Object(TEXT("panel")).IsValid());
+        Tester.DrawStatus(B, *Tools, Run.Object(TEXT("panel")).IsValid(), Sheet);
 }
 
 // While the page is open every key belongs to it, whatever lies underneath.

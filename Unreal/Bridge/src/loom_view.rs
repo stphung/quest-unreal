@@ -32,11 +32,15 @@ fn rgb(color: Color) -> u32 {
     }
 }
 
+pub(crate) fn resource_label(resource: &Resource) -> &'static str {
+    resource_name(resource)
+}
+
 fn tint(resource: Resource) -> u32 {
     rgb(resource_color_render(resource))
 }
 
-fn rate(loom: &LoomState, resource: Resource) -> f64 {
+pub(crate) fn rate(loom: &LoomState, resource: Resource) -> f64 {
     loom.rate_trackers
         .get(&resource)
         .map_or(0., |tracker| tracker.rate_per_hour())
@@ -44,13 +48,13 @@ fn rate(loom: &LoomState, resource: Resource) -> f64 {
 
 // Some thresholds and rated outputs are fractional. Round only display
 // text. In particular, 62.499... must not read as meeting a 62.5 target.
-fn quantity(value: f64) -> String {
+pub(crate) fn quantity(value: f64) -> String {
     let mut text = format!("{value:.2}");
     text.truncate(text.trim_end_matches('0').trim_end_matches('.').len());
     text
 }
 
-fn reading(current: f64, required: f64) -> String {
+pub(crate) fn reading(current: f64, required: f64) -> String {
     let value = quantity(current);
     let target = quantity(required);
     let prefix = if current < required && value == target {
@@ -61,14 +65,14 @@ fn reading(current: f64, required: f64) -> String {
     format!("{prefix}{value} / {target}")
 }
 
-fn met(current: f64, req: &loom::PatternRequirement) -> bool {
+pub(crate) fn met(current: f64, req: &loom::PatternRequirement) -> bool {
     req.completed || (current.is_finite() && current >= req.required_rate)
 }
 
 // The sink and its detail card share one clock. Quest advances every
 // unfinished timer together, or none of them. A rounded percentage is
 // never evidence that the pattern is complete.
-fn pattern_clock(loom: &LoomState, pattern: &loom::WovenPattern) -> (bool, f64, String) {
+pub(crate) fn pattern_clock(loom: &LoomState, pattern: &loom::WovenPattern) -> (bool, f64, String) {
     let progress = compute_pattern_progress(pattern);
     if pattern.completed {
         return (false, progress, pattern_preview(pattern).1);

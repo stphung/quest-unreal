@@ -215,7 +215,7 @@ void RoomNotice(Board &B, const FString &Message, double Age)
         return;
     constexpr double Size = 20., Span = 532., X = 762.;
     const double In = Smooth(Age / .16), Alpha = In * (1 - Smooth((Age - 3.5) / .5));
-    const double Y = 103 - 5 * (1 - In);
+    const double Y = 85 - 5 * (1 - In);
     FString First = Message, Last;
     if (B.TextWidth(Message, Size, true) > Span)
     {

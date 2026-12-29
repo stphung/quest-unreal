@@ -439,7 +439,12 @@ fn parties(d: &DeepState, now: DateTime<Utc>) -> Vec<Party> {
 
 /// When the seal gets its answer: the squad there that is strong enough and due
 /// first, or the first of them if none is. Null while nobody is there.
-fn back(d: &DeepState, kind: MissionType, layer: u32, now: DateTime<Utc>) -> Option<i64> {
+pub(crate) fn back(
+    d: &DeepState,
+    kind: MissionType,
+    layer: u32,
+    now: DateTime<Utc>,
+) -> Option<i64> {
     let need = deep::mission_power_threshold(layer, kind);
     let there = d.session.active_missions.iter();
     there
@@ -490,20 +495,26 @@ impl Aim {
     }
 }
 
+// Quest offers the expedition before the breakthrough at the Gateway.
+pub(crate) fn progression(p: &deep::DeepPersistent) -> (MissionType, u32) {
+    let front = p.frontier_layer();
+    if front >= GATEWAY_LAYER && !p.gateway_opened {
+        (MissionType::GatewayExpedition, GATEWAY_LAYER)
+    } else {
+        (MissionType::Breakthrough, front)
+    }
+}
+
 /// The strongest squad that could leave now, against the seal that is in the way.
 fn aim(d: &DeepState, now: DateTime<Utc>) -> Aim {
     let (p, s) = (&d.persistent, &d.session);
-    let front = p.frontier_layer();
     // A squad is back from a seal, and another report is read first. It must not give
     // away how that ended.
     let unread = s.pending_results.iter().skip(1).find(|m| is_seal(m));
     // Quest holds back the seal of layer 30 until the Gateway stands open.
     let (kind, layer) = match unread {
         Some(m) => (m.mission_type, m.layer),
-        None if front >= GATEWAY_LAYER && !p.gateway_opened => {
-            (MissionType::GatewayExpedition, GATEWAY_LAYER)
-        }
-        None => (MissionType::Breakthrough, front),
+        None => progression(p),
     };
     // Quest pins this order to its board, and pins it again as soon as it is
     // launched. The board can still be empty until the first tick.

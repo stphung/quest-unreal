@@ -36,7 +36,7 @@ To test a later part of the game without playing up to it, use [the playtest too
 
 ## Controls
 
-Combat, fishing and dungeon exploration run automatically. Open **Journey** to check the requirements for your next destination.
+Combat, fishing and dungeon exploration run automatically. The ribbon below your location shows your goal and what happens next. Press **J** or click the ribbon to open **Journey**. Select a note to see why it matters. Move up from the first note to read **Journey history**, then down to return. Press **Esc** to close.
 
 **Play with the mouse.** Aim with the tip of the sword. Its blade turns turquoise and the guard widens over a button. Each prompt on the screen is also a button. Click a row, tab or square to select it, then click the main button. Double-click a hero or an invitation to open it. The wheel moves through lists. Right-click marks a mine, turns a wall or clears a digit. On a timed board, click where you want to go. The bar along the bottom of the road opens each place that you have discovered.
 
@@ -54,6 +54,7 @@ On the name grid, move down past the numbers to erase, change the hero’s look,
 | Road, fishing or dungeon | X, View, Y | Square, touchpad button, Triangle | Character, Journey, available challenges |
 | Road | Left / right, then A | Left / right, then Cross | Open a place on the bottom bar |
 | Equipment and Journey | Left / right | Left / right | Turn the page |
+| Journey | Up / down | Up / down | Read main quest notes and Journey history |
 | The Deep and settings | LB / RB | L1 / R1 | Change tabs |
 | Sudoku on an editable square | A, directions, A | Cross, directions, Cross | Select a digit or Clear. The shoulders preselect a digit |
 | Running timed board | Menu or B | Options or Circle | Pause. While paused, Menu or Options opens the game menu |

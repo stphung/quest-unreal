@@ -936,13 +936,14 @@ receiveQuestStatus({
       "id": "journal",
       "area": "Menus & saves",
       "name": "Character and Journey",
-      "summary": "Character, Equipment and Journey show attributes, fitted gear, progress, the battle log and later systems.",
+      "summary": "The ribbon shows the main quest and the next step. Open Journey to read why it matters, inspect requirements and revisit the journey so far.",
       "evidence": "The seven item portraits come from the fitted models. A colored rim shows rarity. Asprika, Sleipnir and Megingjord have gold wings and turquoise inlays. Empty slots keep their original marks. Screen navigation passed in the running build. The fishing check repeated four trips with the journal open and matched the catches and poses.",
       "media": "Sheet-Gear",
       "extra": [
         "Sheet-Path",
         "Open Journey"
-      ]
+      ],
+      "issue": 237
     },
     {
       "id": "achievements",
@@ -2164,6 +2165,12 @@ receiveQuestStatus({
       "Bridge tests passed",
       "The release library passed all 186 tests in the regression run, including 53 save checks. The full Act I campaign ran separately on an accelerated clock.",
       "play"
+    ],
+    [
+      "15 / 15",
+      "Linux editor checks for Journey",
+      "2026-12-28 · In the Linux editor a fresh hero saw the route to the Dark Forest. On test accounts, Journey kept that destination through fishing and dungeon trips. Debug jumps and Rust tests covered later gates. Skip and replay used a silent test pattern. The installed film, packaged Windows and Mac sessions and unaided player explanations remain unverified.",
+      "journal"
     ]
   ],
   "focus": {

@@ -44,7 +44,7 @@ SCOPES: dict[str, tuple[str, ...]] = {
     "Carvings.cpp": (BOARD % "Minesweeper", BOARD % "Sudoku"),
     "Chamber.cpp": (BOARD % "VaultWarden",),
     "Challenges.cpp": ("panel.board", "receipt"),
-    "Chronicle.cpp": ("journal", "panel.board"),
+    "Chronicle.cpp": ("journal", "panel.board", "fish", "dungeon"),
     "CombatReadout.cpp": ("panel", "hits", "fish", "dungeon"),
     "Debug.cpp": ("debug",),
     "Decisions.cpp": ("panel.decision",),
@@ -465,8 +465,11 @@ def residency():
 def replay():
     """The check above reads the C++. This runs it, so that a read it can't see is logged by Unreal."""
     shots = {f"Shape{i:03}": frame for i, frame in enumerate(recorded_frames())}
-    # Meadow.cpp opens a page of the journal for these names.
-    fullest = max(shots.values(), key=lambda frame: len(json.dumps(frame["journal"])))
+    # Meadow.cpp opens a page of the journal for these names. A pending
+    # unlock or reward takes precedence and would hide every sheet.
+    visible = (f for f in shots.values() if not f["panel"] and not f.get("receipt")
+               and f["journal"].get("objective"))
+    fullest = max(visible, key=lambda frame: len(json.dumps(frame["journal"])))
     shots.update({f"Sheet{page}": fullest for page in ("", "Gear", "Path", "Log", "Deep")})
     # Every page of the game's own menu, over the road.
     road = next(frame for frame in shots.values() if not frame["panel"] and not frame.get("dungeon"))
@@ -479,6 +482,8 @@ def replay():
     smooth = (ROOT / "Config/Smooth.txt").read_text().strip().split(",")
     log = frame_check.run("Contract", shots, host.free_port(), smooth, capture=True)
     print(f"Unreal drew {len(shots)} frames without a presentation error")
+    if not any(row.press == "JourneyNote:0" for row in targets.read(log).get("SheetPath", [])):
+        raise SystemExit("The Journey replay did not expose its main quest")
     targets.check(log, [name for name in shots if name != "Last"])
 
 

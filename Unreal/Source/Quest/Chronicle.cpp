@@ -334,7 +334,79 @@ void DeepPage(Board &B, const FJsonObject &Deep)
     }
 }
 
-void RoutePage(Board &B, const FQuestSession &Run)
+// Up and down turn through the annotations, then the existing record.
+// Like Sheet: tabs, these targets change only local presentation state.
+bool ObjectivePage(Board &B, const FQuestSession &Run, int32 &Selected, FString &Previous)
+{
+    const View *Entry = nullptr;
+    FString Goal, Status, Step, Why;
+    const List *Notes = nullptr;
+    if (B.D.TryGetObjectField(TEXT("objective"), Entry))
+    {
+        (*Entry)->TryGetStringField(TEXT("goal"), Goal);
+        (*Entry)->TryGetStringField(TEXT("status"), Status);
+        (*Entry)->TryGetStringField(TEXT("step"), Step);
+        (*Entry)->TryGetStringField(TEXT("why"), Why);
+        (*Entry)->TryGetArrayField(TEXT("notes"), Notes);
+    }
+    if (Goal.IsEmpty() || Step.IsEmpty() || !Notes || Notes->IsEmpty())
+        return false;
+    if (Previous != Goal)
+    {
+        Previous = Goal;
+        Selected = 0;
+    }
+    const int Count = Notes->Num();
+    Selected = (Selected % (Count + 1) + Count + 1) % (Count + 1);
+    B.Scrolling();
+    if (Selected == Count)
+        return false;
+
+    B.Text(TEXT("MAIN QUEST"), 737, 126, 18, Sun, false, true, 320, 145);
+    B.Gem({1285, 126}, 5, 7, Sun);
+    B.Text(Status.ToUpper(), 1422, 126, 18, Sun, true, true, 242, 105);
+    B.Text(Goal, 733, 179, 41, Ivory, false, true, 816);
+    const FString Zone = Run.Text(TEXT("zone"));
+    FString Place = Run.Text(TEXT("place"));
+    if (auto Fish = Run.Object(TEXT("fish")))
+        Fish->TryGetStringField(TEXT("spot"), Place);
+    else if (auto Dungeon = Run.Object(TEXT("dungeon")))
+        Dungeon->TryGetStringField(TEXT("name"), Place);
+    B.Text(Place == Zone ? Zone : Zone + TEXT("    /    ") + Place, 737, 227, 21, Mute, false, true, 808);
+
+    B.Fade(727, 264, 832, 144, Mix(Glass, Sun, .055), Night);
+    B.Box(727, 264, 3, 144, Sun);
+    B.Gem({728, 297}, 7, 9, Sun);
+    B.Text(Step, 752, 297, 26, Sun, false, true, 780);
+    B.Wrap(Why, 753, 339, 20, Ivory, 777, 25);
+
+    B.Text(TEXT("JOURNEY NOTES"), 737, 443, 17, Sun, false, true, 343, 114);
+    QuestEnamel::Prompts(B, TEXT("[↑ ↓]   Read notes"), 1430, 443, 18, Mute, true, 236);
+    const int First = FMath::Clamp(Selected - 2, 0, FMath::Max(0, Count - 4));
+    for (int I = First; I < FMath::Min(First + 4, Count); ++I)
+    {
+        const auto &Note = (*Notes)[I]->AsObject();
+        const double Y = 492 + 43 * (I - First);
+        const bool On = Selected == I;
+        if (On)
+            B.Fade(732, Y - 20, 818, 40, Mix(Glass, Sun, .12), Glass);
+        B.Gem({751, Y}, 6, 7, On ? Sun : Brass);
+        if (!On)
+            B.Gem({751, Y}, 4, 5, Night);
+        B.Text(Note->GetStringField(TEXT("label")), 775, Y, 20, On ? Sun : Mute, false, true, 311);
+        B.Text(Note->GetStringField(TEXT("value")), 1097, Y, 20, Ivory, false, true, 449);
+        B.Touch(732, Y - 20, 818, 40, FString::Printf(TEXT("JourneyNote:%d"), I));
+        if (On)
+            B.Wrap(Note->GetStringField(TEXT("detail")), 739, 493 + 43 * FMath::Min(Count, 4), 19, Ivory, 800, 24);
+    }
+    B.Rule(733, 732, 818);
+    const FString Position = FString::Printf(TEXT("%d / %d     ·     Journey history"), Selected + 1, Count);
+    B.Text(Position, 741, 774, 19, Sun, false, true, 266);
+    B.Touch(733, 750, 271, 48, FString::Printf(TEXT("JourneyNote:%d"), Count));
+    return true;
+}
+
+void RoutePage(Board &B, const FQuestSession &Run, bool HasEntry)
 {
     const int Here = Run.Number(TEXT("zoneId"));
     const View *Route = nullptr;
@@ -350,19 +422,19 @@ void RoutePage(Board &B, const FQuestSession &Run)
            1404, 125, 17, Mute, false, true, 148);
     const auto &Rows = B.L(TEXT("path"));
     const FString Note = B.S(TEXT("advice"));
-    const C Guide = B.B(TEXT("ready")) ? Green : Sun;
-    FString Goal = B.S(TEXT("hint")), Gate;
+    FString Gate;
     if (Route)
         (*Route)->TryGetStringField(TEXT("gate"), Gate);
-    // The account lock can differ from the actual route past the next
-    // boss. In particular, Loom Ascension is sometimes only advisory.
-    // Suppress just the duplicate rank requirement.
-    if (Goal.IsEmpty() || (!Gate.IsEmpty() && Here == Access && Goal.Contains(TEXT(" /  Requires P"))))
-        Goal = TEXT("Next boss    /    ") + Run.Text(TEXT("guardian"));
     const double Height = Note.IsEmpty() ? 59. : 91.;
-    B.Fade(726, 152, 838, Height, Mix(Glass, Guide, .065), Glass);
-    B.Box(726, 152, 3, Height, Guide);
-    B.Text(Goal, 750, 181, 24, Guide, false, true, B.B(TEXT("ready")) ? 396 : 785);
+    B.Fade(726, 152, 838, Height, Mix(Glass, Sun, .065), Glass);
+    B.Box(726, 152, 3, Height, Sun);
+    B.Text(TEXT("Journey history"), 750, 181, 25, Ivory, false, true, 310);
+    if (HasEntry)
+    {
+        B.Text(TEXT("Main quest"), 1106, 181, 19, Sun, false, true, 157);
+        B.Touch(1088, 159, 179, 44, TEXT("JourneyNote:0"));
+        QuestEnamel::Prompts(B, TEXT("[↑ ↓]   Read notes"), 1428, 181, 18, Mute, true, 238);
+    }
     B.Text(Note, 750, 218, 18, Ivory, false, false, 785);
 
     double Top = 152 + Height + 31;
@@ -411,13 +483,7 @@ void RoutePage(Board &B, const FQuestSession &Run)
         B.Rule(735, Y, 809);
         const bool Boss = Run.Flag(TEXT("boss"));
         const int Target = Run.Number(TEXT("target")), Done = Boss ? Target : Run.Number(TEXT("kills"));
-        const int Left = FMath::Max(0, Target - Done);
-        const FString Guardian = Run.Text(TEXT("guardian"));
-        FString Progress = Guardian;
-        if (Goal.Contains(Guardian))
-            Progress = Boss ? TEXT("Guardian encountered")
-                     : Left == 0 ? TEXT("Guardian ready")
-                                 : FString::Printf(TEXT("%d %s until the boss"), Left, Left == 1 ? TEXT("enemy") : TEXT("enemies"));
+        const FString Progress = Run.Text(TEXT("guardian"));
         B.Text(TEXT("AREA PROGRESS"), 735, Y + 38, 16, Sun, false, true, 308, 98);
         B.Text(Progress, 735, Y + 79, 25, Ivory, false, true, 522);
         B.Text(RatioText(Done, Target) + TEXT("   defeated"), 1308, Y + 79, 18, Sea, false, true, 229);
@@ -433,10 +499,9 @@ void RoutePage(Board &B, const FQuestSession &Run)
     const TCHAR *Fields[] = {TEXT("unlocked"), TEXT("dungeons"), TEXT("wins")};
     for (int I = 0; I < 3; I++)
     {
-        const double X = 727. + I * 282.;
-        B.Fade(X, 716, 270, 82, Glass, Night);
-        B.Text(Names[I], X + 135, 741, 16, Sun, true, true, 241, 96);
-        B.Text(Digits(B.N(Fields[I])), X + 135, 776, 25, Ivory, true, true, 240);
+        const double Y = 720 + I * 32;
+        B.Text(Names[I], 735, Y, 15, Mute, false, true, 185, 65);
+        B.Text(Digits(B.N(Fields[I])), 958, Y, 18, Ivory, true, true, 83);
     }
 }
 
@@ -545,18 +610,21 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
     }
     else if (Page == 2)
     {
-        RoutePage(B, Run);
+        const bool MainQuest = ObjectivePage(B, Run, JourneyNote, JourneyGoal);
+        if (!MainQuest)
+            RoutePage(B, Run, Book->HasTypedField<EJson::Object>(TEXT("objective")));
+        const double ReplayY = 774;
         // The scenes of past moments can be seen again from here.
         if (!PastScenes().IsEmpty())
-            QuestEnamel::Prompts(B, TEXT("[V]   Watch again"), CanWatchDeparture() ? 1144 : 1438, 181, 19, Sun, true, 230);
+            QuestEnamel::Prompts(B, TEXT("[V]   Watch again"), CanWatchDeparture() ? 1131 : 1438, ReplayY, 19, Sun, true, 230);
         if (CanWatchDeparture())
         {
             if (!DepartureInstalled())
-                B.Text(TEXT("Departure   /   Film not installed"), 1370, 181, 17, Mute, true, true, 320);
+                B.Text(TEXT("Departure   /   Film not installed"), 1400, ReplayY, 17, Mute, true, true, 320);
             else if (FPlatformTime::Seconds() < DepartureErrorUntil)
-                B.Text(TEXT("Could not play Departure"), 1370, 181, 17, Mute, true, true, 320);
+                B.Text(TEXT("Could not play Departure"), 1400, ReplayY, 17, Mute, true, true, 320);
             else
-                QuestEnamel::Prompts(B, TEXT("[F]   Watch Departure"), 1406, 181, 19, Sun, true, 270);
+                QuestEnamel::Prompts(B, TEXT("[F]   Watch Departure"), 1406, ReplayY, 19, Sun, true, 270);
         }
     }
     else if (Page == 4 && Deep)

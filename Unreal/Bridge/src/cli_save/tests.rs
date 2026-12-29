@@ -1084,7 +1084,12 @@ fn two_heroes_keep_independent_timestamps_and_share_only_the_imported_account() 
     let second = homes.save("Iris");
     let now = Utc::now().timestamp();
     edit(&first, |v| v["last_save_time"] = json!(now - 300));
-    edit(&second, |v| v["last_save_time"] = json!(now - 600));
+    edit(&second, |v| {
+        v["last_save_time"] = json!(now - 600);
+        let mut hero = fixtures::fresh("Iris", now);
+        fixtures::advance_to_zone(&mut hero, 2, 1);
+        v["zone_progression"] = json!(hero.zone_progression);
+    });
     let original = contents(&homes.cli);
     let mut game = roster(&homes);
     let imported = import(&mut game);
@@ -1098,6 +1103,7 @@ fn two_heroes_keep_independent_timestamps_and_share_only_the_imported_account() 
     assert_eq!(fs::read(&first_path).unwrap(), fs::read(&first).unwrap());
     let f = press(&mut game, "Enter");
     assert_eq!(f["hero"], "Hérö 2");
+    assert_eq!(f["journal"]["objective"]["goal"], "Reach the Dark Forest");
     assert_eq!(f["panel"]["decision"]["mode"], "OfflineWelcome");
     game.achievements.total_kills = 841;
     game.with_files(crate::Session::save);
@@ -1114,6 +1120,7 @@ fn two_heroes_keep_independent_timestamps_and_share_only_the_imported_account() 
     press(&mut other, "Down");
     let g = press(&mut other, "Enter");
     assert_eq!(g["hero"], "Iris");
+    assert_eq!(g["journal"]["objective"]["goal"], "Reach Mountain Pass");
     assert_eq!(g["panel"]["decision"]["mode"], "OfflineWelcome");
     assert_eq!(fs::read(&first_path).unwrap(), credited);
     assert_ne!(fs::read(&second_path).unwrap(), fs::read(&second).unwrap());

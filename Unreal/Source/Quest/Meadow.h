@@ -540,6 +540,9 @@ class AMeadowHUD : public AHUD
     float SpawnTime = 0;
     double Strike = 0, Hurt = 0;
     int32 SheetPage = 0;
+    // Journey is a local sheet like the other tabs. No Quest cursor moves.
+    int32 JourneyNote = 0;
+    FString JourneyGoal;
     bool Critical = false;
     FString Model, Notice;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sheen;
