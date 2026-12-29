@@ -99,6 +99,7 @@ class ContentTests(Folder):
         super().setUp()
         self.patch(build_art.figures, names=lambda tools: {"Rowan"})
         self.manifest([f"Quest/{path.as_posix()}" for path in build_art.packages("Rowan")] +
+                      [f"Quest/{path.as_posix()}" for path in build_art.MOTION] +
                       [f"Quest/Content/{name}.uasset" for name in build_art.SURFACES] + ["Quest/Config/Smooth.txt", "Quest/Config/Performance.txt"])
 
     def manifest(self, names):
@@ -170,6 +171,15 @@ class ContentTests(Folder):
     def test_a_model_that_was_not_cooked_fails(self):
         self.manifest(["Quest/Config/Smooth.txt", "Quest/Config/Performance.txt"])
         self.refuses("were not cooked", release.check_contents, *self.game(release.MAC))
+
+    def test_a_missing_motion_fails_even_when_the_bodies_are_present(self):
+        game = self.game(release.WINDOWS)
+        log = self.root / f"logs/Manifest_UFSFiles_{release.WINDOWS.platform}.txt"
+        lines = log.read_text(encoding="utf-8-sig").splitlines()
+        missing = "Quest/Content/Motion/AspenCut.uasset"
+        self.assertTrue(any(missing in line for line in lines))
+        self.manifest([line.split("\t")[0] for line in lines if missing not in line])
+        self.refuses("AspenCut", release.check_contents, *game)
 
     def test_private_folders_are_found_in_either_encoding_and_across_reads(self):
         home = str(Path.home())

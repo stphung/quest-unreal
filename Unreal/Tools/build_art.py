@@ -40,6 +40,9 @@ ARMORY = ("Grain.h", "Traveler.cpp", "Gloves.cpp", "Gloves.h", "Hand.h", "Tailor
           "Armory.h", "Bestiary.h", "Meadow.cpp")
 BLENDER, ENGINE, EDITOR, COMPILER = host.BLENDER, host.ENGINE, host.EDITOR, host.COMPILER
 FORMAT = 1
+HEROES = ("Aspen", "Rowan")
+MOTION = tuple(Path("Content/Motion") / (hero + action + ".uasset")
+               for hero in HEROES for action in ("Walk", "Guard", "Cut", "Thrust"))
 
 
 def packages(name):
@@ -94,6 +97,9 @@ def recipes(blender, engine, compiler):
         package_key = import_key(key, importer) if importer else fingerprint(settings, key, engine)
         yield Recipe("Import " + group, package_key,
                      tuple(path for model in models for path in packages(model)), importer)
+        if group == "Meadow":
+            # The skeleton and every motion track share a single bind pose.
+            yield Recipe("Motion", fingerprint([TOOLS / "bake_motion.py"], package_key, engine), MOTION)
     paint = fingerprint([*common, ROOT / "Source/Quest/Grain.h", *(TOOLS / p for p in PAINT)], compiler)
     yield Recipe("Paint", paint, tuple(ART / "Surfaces" / p for p in PAINT.values()))
     # The equipment harness can live in Traveler or in its own translation unit.
@@ -204,6 +210,26 @@ def staging_project(stage):
     (stage / "Tools").mkdir()
     for name in (*MATERIALS, *IMPORTERS):
         shutil.copy2(TOOLS / name, stage / "Tools")
+
+
+def bake_motion(stage):
+    # Use the installed template in staging only. No mannequin or editor rig ships.
+    source = ENGINE.parent / "Templates/TemplateResources/High/Characters/Content/Mannequins"
+    if not (source / "Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.uasset").is_file():
+        raise RuntimeError("Install Unreal's Templates and Feature Packs for the Quinn walk")
+    shutil.copytree(source, stage / "Content/Characters/Mannequins")
+    for hero in HEROES:
+        for package in packages(hero):
+            if not (stage / package).exists():
+                (stage / package).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / package, stage / package)
+    script = stage / "Tools/bake_motion.py"
+    shutil.copy2(TOOLS / script.name, script)
+    log = CACHE / "motion.log"
+    editor(stage, log, "-run=pythonscript", "-script=" + script.as_posix(),
+           "-EnablePlugins=IKRig", "-NoPythonPipInstall")
+    if not (script.parent / "motion.complete").is_file():
+        raise RuntimeError(f"Unreal did not finish hero motion. See {log}")
 
 
 def generate(stage, dirty):
@@ -475,6 +501,10 @@ def build(*, verify=False, force=False):
                 if "Armory" not in missing:
                     staging_project(stage)
                 import_assets(stage, imports)
+            if "Motion" in missing:
+                if not imports and "Armory" not in missing:
+                    staging_project(stage)
+                bake_motion(stage)
         # A file changed while Blender was running must never be silently lost.
         if (list(recipes(*tools())) != steps or snapshot(steps) != baseline
                 or load_manifest() != previous):

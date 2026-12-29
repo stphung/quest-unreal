@@ -116,6 +116,12 @@ The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generator
 
 ## Where each asset comes from
 
+Install **Templates and Feature Packs** with Unreal 5.9. The [motion bake](Tools/bake_motion.py) reads Quinn's forward walk from the installed template. The [Unreal license](https://www.unrealengine.com/en-US/eula/unreal) covers installed template examples. The separate Game Animation Sample needs a Fab download and is unnecessary for this build. No Epic motion goes to a model.
+
+The greatsword controls in the same script use timing, weight shifts and grip targets from offline [Kimodo SOMA-RP 1.2](https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2) work. The [model license](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/) leaves responsibility for outputs with the user. The controls are editable source. Building and playing require no checkpoint, encoder, online account or generated source file.
+
+After changing a hero, close the editor and run `./Unreal/play.sh --build`. The build stages the new mesh and skeleton together, retargets the walk and solves the same sword controls on each rig. Only the resulting sequences in `Content/Motion` go into the game. Keep those packages out of Git. Verify the rebuild with `python3 -B Unreal/Tools/check_hero_motion.py` and inspect both heroes in play. Reusing an old skeleton after a proportions change can leave the old pelvis height in every clip.
+
 | What you want to edit | Source | Local result |
 | --- | --- | --- |
 | Both heroes, boar, hare | [sculpt.py](Tools/sculpt.py), [rowan.py](Tools/rowan.py), [aspen.py](Tools/aspen.py), their shared [figure.py](Tools/figure.py), their [two bodies](Tools/company/physique) as [road.py](Tools/company/road.py) fits them to the overworld, [meadow_beasts.py](Tools/meadow_beasts.py) | Meadow.blend and four FBX files |

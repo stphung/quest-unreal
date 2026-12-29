@@ -3,6 +3,8 @@
 #include "Preferences.h"
 #if !UE_BUILD_SHIPPING
 #include "GripStudy.h"
+#include "HeroMotion.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "QuestPointer.h"
 #include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
@@ -237,6 +239,31 @@ static double HandleDiameter(const FProcMeshSection &Section, FVector Axis, doub
 
 // These measurements come from the final components after the wrist
 // constraints, body turn, armor attachments and both leg solves.
+// Editor evidence only. The combat event and the weapon's aim both precede
+// this measurement. A nominal guard point can't detect a ducking opponent.
+static bool TouchesOpponent(UPoseableMeshComponent *Rig, FVector Start, FVector End)
+{
+    const auto &Lod = Rig->GetSkinnedAsset()->GetResourceForRendering()->LODRenderData[0];
+    auto *Weights = Rig->GetSkinWeightBuffer(0);
+    const auto *Triangles = Lod.MultiSizeIndexContainer.GetIndexBuffer();
+    if (!Weights || !Triangles)
+        return false;
+    Start = Rig->GetComponentTransform().InverseTransformPosition(Start);
+    End = Rig->GetComponentTransform().InverseTransformPosition(End);
+    TArray<FVector> Points;
+    Points.Reserve(Lod.GetNumVertices());
+    TArray<FMatrix44f> Matrices;
+    Rig->CacheRefToLocalMatrices(Matrices);
+    for (uint32 I = 0; I < Lod.GetNumVertices(); ++I)
+        Points.Add(FVector(USkinnedMeshComponent::GetSkinnedVertexPosition(Rig, I, Lod, *Weights, Matrices)));
+    FVector Hit, Normal;
+    for (int32 I = 0; I + 2 < Triangles->Num(); I += 3)
+        if (FMath::SegmentTriangleIntersection(Start, End, Points[Triangles->Get(I)], Points[Triangles->Get(I + 1)],
+                                               Points[Triangles->Get(I + 2)], Hit, Normal))
+            return true;
+    return false;
+}
+
 void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
 {
     const auto &Piece = Appearance->Weapon;
@@ -353,6 +380,21 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const FVector AxisAt = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
     const FVector Across = FVector::CrossProduct(AxisAt, Bevel);
     const FVector RearPalm = HeroRig->GetBoneLocation(TEXT("GuardGrip"));
+    if (Long && FParse::Param(FCommandLine::Get(), TEXT("QuestMotionAudit")))
+    {
+        const auto *Player = Cast<UHeroMotion>(MotionRig->GetAnimInstance());
+        const double Along = FMath::Clamp((Grip - RearPalm) | Direction,
+                                           Meadow::MinGreatswordSpacing, Meadow::GreatswordSpacing);
+        const double Slip = FVector::Distance(RearPalm, Grip - Along * Direction);
+        const bool Check = FMath::Abs(HitTime - ContactTime) < .07;
+        auto *Opponent = StrikeTarget();
+        const bool Crossed = Check && Opponent && TouchesOpponent(Opponent, Grip + 24. * Direction, Tip);
+        const FVector A = HeroRig->GetBoneLocation(TEXT("LeadFoot"));
+        const FVector B = HeroRig->GetBoneLocation(TEXT("RearFoot"));
+        UE_LOG(LogTemp, Display, TEXT("Quest motion %s %d %.5f %.4f %d %d %.2f %.2f %.2f %.3f %.3f %.3f %.3f %.3f %.3f"),
+               *Name, Frame, HitTime, Slip, int(Player && Player->GetCurrentActiveMontage()), int(Crossed),
+               Grip.Y, Grip.Z, Metal, A.X, A.Y, A.Z, B.X, B.Y, B.Z);
+    }
     // Inspect the silhouette independent of the blade arc. Work in the
     // plane of the field camera, where a depth-only turn is easy to miss.
     const FVector Crown = HeroRig->GetBoneLocation(TEXT("Head"));

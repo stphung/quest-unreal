@@ -500,14 +500,14 @@ class SourceTests(unittest.TestCase):
         # Substitute a digest without changing the real working tree.
         for edited, expected in [
             # The mercenaries are the two heroes in other gear.
-            ("rowan.py", {"Meadow", "Import Meadow", "Warband", "Import Warband"}),
+            ("rowan.py", {"Meadow", "Import Meadow", "Motion", "Warband", "Import Warband"}),
             ("bestiary.py", {"Bestiary", "Import Bestiary"}),
             ("finales.py", {"Bestiary", "Import Bestiary"}),
             ("warband.py", {"Warband", "Import Warband"}),
             ("saboteur.py", {"Warband", "Import Warband"}),
             # Both wear the same bodies.
-            ("hands.py", {"Meadow", "Import Meadow", "Warband", "Import Warband"}),
-            ("road.py", {"Meadow", "Import Meadow", "Warband", "Import Warband"}),
+            ("hands.py", {"Meadow", "Import Meadow", "Motion", "Warband", "Import Warband"}),
+            ("road.py", {"Meadow", "Import Meadow", "Motion", "Warband", "Import Warband"}),
             ("Traveler.cpp", {"Armory", "Materials"}),
             ("Gloves.cpp", {"Armory", "Materials"}),
             ("Hand.h", {"Armory", "Materials"}),
@@ -523,8 +523,9 @@ class SourceTests(unittest.TestCase):
             ("deep_surface.py", {"Materials"}),
             # Scenery has an importer of its own.
             ("import_scenery.py", {"Import Deep"}),
-            ("import_sculpts.py", {"Import " + g for g in art.figures.GROUPS if g not in art.figures.SCENERY}),
-            ("import_generated.py", {"Materials", *("Import " + g for g in art.figures.GROUPS)}),
+            ("bake_motion.py", {"Motion"}),
+            ("import_sculpts.py", {"Motion"} | {"Import " + g for g in art.figures.GROUPS if g not in art.figures.SCENERY}),
+            ("import_generated.py", {"Materials", "Motion", *("Import " + g for g in art.figures.GROUPS)}),
         ]:
             with self.subTest(edited=edited), patch.object(
                     art, "digest", lambda p: "changed" if p.name == edited else original(p)):

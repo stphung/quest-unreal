@@ -395,7 +395,8 @@ class AMeadowHUD : public AHUD
     double BeastPhase = 0;
     UPROPERTY() TObjectPtr<class USkeletalMesh> OpponentMesh;
     double EnemyMark = 162, EnemyFront = 100, GuardZ = 98;
-    void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action);
+    void Footfalls(double Phase, double Walk, const FQuat &Hips, const Rowan::Weight &Action,
+                   const class UHeroMotion *Playback);
     // The walk itself. See Paces.cpp.
     Gait::Body WalkBuild;
     Gait::Walker Walker;
@@ -464,12 +465,14 @@ class AMeadowHUD : public AHUD
     Meadow::ArmHarness SwordSide, GuardSide; // Both arms, and the armor strapped to them.
     Meadow::ArmHarness::Hands Palms; // Where the wrists are. Sculpted hands set it as their fingers move.
     void DrapeCloak(const Cloth::Sling &Strap = Cloth::Sling());
+    UPROPERTY() TObjectPtr<class USkeletalMeshComponent> MotionRig;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> HeroRig;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> BeastRig;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> EnemyShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> FallenShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Embers;
     UPROPERTY() TObjectPtr<UPoseableMeshComponent> FallenRig;
+    UPoseableMeshComponent *StrikeTarget() const;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Ashes;
     FTransform FallBase;
     FVector FallShade;
