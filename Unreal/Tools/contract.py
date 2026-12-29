@@ -481,6 +481,7 @@ def replay():
     shots = {name: dict(frame, reviewName=name) for name, frame in shots.items()}
     # These captures check menu targets and frame data at the gameplay preset.
     smooth = (ROOT / "Config/Smooth.txt").read_text().strip().split(",")
+    print(f"Starting Quest replay with {len(shots)} shots", flush=True)
     log = frame_check.run("Contract", shots, host.free_port(), smooth, capture=True)
     print(f"Unreal drew {len(shots)} frames without a presentation error")
     if not any(row.press == "JourneyNote:0" for row in targets.read(log).get("SheetPath", [])):

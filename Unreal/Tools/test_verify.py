@@ -279,14 +279,10 @@ print(json.dumps([str(home), tempfile.gettempdir(), str(zen), os.environ['UE_Cmd
         self.assertEqual(Path(found.strip()), host.EDITOR)
 
 
-class SmokeTests(Scratch):
-    checks = (verify.by_name("smoke"),)
-    start = "Starting Quest smoke session"
-    reached = "Quest live session reached Sunny Fields at level 1"
-
-    def smoke(self, events, finish, status=0):
+class SupervisedCheck(Scratch):
+    def simulate(self, events, finish, status=0):
         """Advance the supervised launcher without starting Blender or Unreal."""
-        check = verify.by_name("smoke")
+        check, = self.checks
         now = 0
         imports = verify.LOGS.parent / "SourceBuild"
         imports.mkdir(parents=True, exist_ok=True)
@@ -323,16 +319,51 @@ class SmokeTests(Scratch):
         self.assertNotIn(process, verify.running)
         return result
 
+
+class ReplayTests(SupervisedCheck):
+    dependents = (verify.by_name("scenes"), verify.by_name("controller"))
+    checks = (verify.by_name("replay"),)
+    start = "Starting Quest replay with 339 shots"
+    drawn = "Unreal drew 339 frames without a presentation error"
+
+    def test_slow_replay_gets_the_whole_frame_budget(self):
+        for setup, duration in ((10, 1252), (1199, 2695 + 119)):
+            result = self.simulate([(setup, self.start), (setup + duration, self.drawn)], setup + duration)
+            self.assertEqual((result.status, result.detail), ("PASS", "Unreal drew 339 frames"))
+
+    def test_setup_and_hung_replay_have_finite_deadlines(self):
+        for events, limit, reason in (([], 1200, "setup"),
+                                      ([(5, self.start), (100, self.start)], 5 + 2695 + 120, "339 shots"),
+                                      ([(5, "Starting Quest replay with 40 shots")], 5 + 1200 + 120, "40 shots")):
+            result = self.simulate(events, limit + 1)
+            self.assertEqual((result.status, result.seconds), ("FAIL", limit))
+            self.assertIn(reason, result.detail)
+
+    def test_drawn_frames_do_not_override_late_failure(self):
+        result = self.simulate([(5, self.start), (1252, self.drawn), (1253, "missing target")], 1254, 7)
+        self.assertIn("exit status 7", result.detail)
+        self.assertIn("missing target", result.tail)
+        for check in self.dependents:
+            self.assertIn("replay", check.after)
+            blocked = verify.run(check, [Mock(result=Mock(return_value=result))])
+            self.assertEqual((blocked.status, blocked.detail), ("SKIP", "replay did not pass"))
+
+
+class SmokeTests(SupervisedCheck):
+    checks = (verify.by_name("smoke"),)
+    start = "Starting Quest smoke session"
+    reached = "Quest live session reached Sunny Fields at level 1"
+
     def test_cold_import_and_warm_reuse(self):
         cold = [(100, "Importing 823 models in a clean Unreal project"), (1500, None),
                 (2300, self.start), (2310, self.reached)]
         for events, finish in ((cold, 2320), ([(1, self.start), (2, self.reached)], 3)):
-            result = self.smoke(events, finish)
+            result = self.simulate(events, finish)
             self.assertEqual((result.status, result.detail), ("PASS", self.reached))
 
     def test_stalled_and_chattering_preparation_are_bounded(self):
         for events in ([], [(i, None) for i in range(100, 7000, 100)]):
-            result = self.smoke([(1, "Importing 823 models in a clean Unreal project"), *events], 8000)
+            result = self.simulate([(1, "Importing 823 models in a clean Unreal project"), *events], 8000)
             self.assertEqual(result.status, "FAIL")
             self.assertIn("preparation", result.detail)
             self.assertLessEqual(result.seconds, 5400 if events else 1810)
@@ -341,7 +372,7 @@ class SmokeTests(Scratch):
             self.assertIn("Importing 823 models in a clean Unreal project", result.tail)
 
     def test_gameplay_has_its_own_fixed_deadline(self):
-        result = self.smoke([(1500, self.start), (1510, self.reached), (2600, None)], 5000)
+        result = self.simulate([(1500, self.start), (1510, self.reached), (2600, None)], 5000)
         self.assertEqual(result.status, "FAIL")
         self.assertIn("gameplay", result.detail)
         self.assertAlmostEqual(result.seconds, 3300, delta=5)
@@ -349,7 +380,7 @@ class SmokeTests(Scratch):
     def test_failed_preparation_and_incomplete_session(self):
         for events, status in (([(1, self.reached)], 7), ([(1, self.reached), (2, self.start)], 0),
                                ([(1, self.start)], 0), ([(1, self.start), (2, "Quest live session reached ")], 0)):
-            result = self.smoke(events, 3, status)
+            result = self.simulate(events, 3, status)
             self.assertEqual(result.status, "FAIL")
             if status:
                 self.assertIn("exit status 7", result.detail)

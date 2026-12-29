@@ -64,6 +64,10 @@ def location(frame):
     return frame["place"]
 
 
+def frame_timeout(shot_count):
+    return 1000 + 5 * shot_count
+
+
 def run(label, shots, port, settings, capture):
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -82,7 +86,7 @@ def run(label, shots, port, settings, capture):
     log = RESULTS / f"{tag}-{label}.log"
     with log.open("w") as stream:
         subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
-                       check=True, timeout=1000 + 5 * len(shots))
+                       check=True, timeout=frame_timeout(len(shots)))
     lines = log.read_text(errors="replace")
     if has_presentation_error(lines):
         raise SystemExit(f"Review Unreal errors in {log}")
