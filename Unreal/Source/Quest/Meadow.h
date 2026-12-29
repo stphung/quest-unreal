@@ -550,6 +550,9 @@ class AMeadowHUD : public AHUD
     void EdgeLight(bool Visible);
     void SpellEffects();
     void CastSpell(Meadow::Mesh &Ray, FVector Mouth);
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> Chips;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> CounterChips;
+    bool PrepareImpacts();
     void StrikeSparks(double Age, bool Player);
     void ReceiveStep(int OldLevel);
     void ForgetExchange();

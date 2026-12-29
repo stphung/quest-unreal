@@ -30,10 +30,11 @@ CACHE = ROOT / "Saved/SourceBuild"
 ART = Path("Saved/SourceBuild/Art")
 MANIFEST = CACHE / "manifest.json"
 SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke",
-            "M_Flame", "M_Deep", "M_DeepWorks", "M_DeepCard", "T_Grain", "T_Fieldwork", "T_Sunbreak", "T_Armory")
+            "M_Flame", "M_Deep", "M_DeepWorks", "M_DeepCard", "T_Grain", "T_Fieldwork", "T_Sunbreak", "T_Armory",
+            "Impacts/NS_Impact", *(f"Impacts/SM_Chip{i}" for i in range(6)))
 PAINT = {"grain.cpp": "Grain.dds", "paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
 MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py", "deep_surface.py",
-             "coating.ush", "breeze.ush", "light.ush", "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
+             "impact.ush", "coating.ush", "breeze.ush", "light.ush", "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
 IMPORTERS = ("import_sculpts.py", "import_scenery.py", "import_generated.py")
 ARMORY = ("Grain.h", "Traveler.cpp", "Gloves.cpp", "Gloves.h", "Hand.h", "Tailor.cpp", "MeadowMesh.h", "Physique.h",
           "Armory.h", "Bestiary.h", "Meadow.cpp")
@@ -101,7 +102,7 @@ def recipes(blender, engine, compiler):
     gear = fingerprint([*common, TOOLS / "equipment_atlas.py", *(source / p for p in ARMORY),
                         *(p for p in harness if p.is_file())], engine, blender)
     yield Recipe("Armory", gear, (ART / "Surfaces/Armory.png",))
-    mat = fingerprint([*(TOOLS / p for p in MATERIALS), TOOLS / "import_generated.py",
+    mat = fingerprint([*(TOOLS / p for p in MATERIALS), TOOLS / "import_generated.py", source / "BuildImpacts.cpp",
                        ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"], paint, gear, engine)
     yield Recipe("Materials", mat, tuple(Path("Content") / (p + ".uasset") for p in SURFACES))
 
@@ -439,7 +440,7 @@ def build(*, verify=False, force=False):
     if not dirty:
         meshes = sum(path.suffix == ".fbx" for step in steps for path in step.outputs)
         print(f"Art {'verified' if verify else 'up to date'} · {meshes} meshes, "
-              f"{len(SURFACES)} materials and textures.")
+              f"{len(SURFACES)} surface and impact assets.")
         for step in steps:
             art_cache.store(step, ROOT, previous[step.name]["files"])
         return

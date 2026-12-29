@@ -49,7 +49,10 @@ def rebuild():
         expected = ue.Texture2D if name.startswith("T_") else ue.Material
         if not isinstance(ue.load_asset("/Game/" + name), expected):
             raise RuntimeError(f"Missing or invalid /Game/{name}")
-    ue.log("Quest surfaces imported 14 materials and 4 textures")
+    world = ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
+    ue.SystemLibrary.execute_console_command(world, "Quest.BuildImpacts")
+    if not isinstance(ue.load_asset("/Game/Impacts/NS_Impact"), ue.NiagaraSystem):
+        raise RuntimeError("Missing Niagara impact system")
 
 
 rebuild()

@@ -1,0 +1,36 @@
+// Niagara CPU, local to the traced contact. Sample the combat clock directly
+// so a held pose, a seek and a running hit all show the same arc.
+int chip = ExecIndex();
+int state = User.ImpactSeed;
+// Jump ahead five FRandomStream draws per preceding chip. Each pair is
+// (196314165 * state + 907633515) iterated 5 * 2^bit times, modulo 2^32.
+state = (chip & 1) != 0 ? state * -53314523 + 1151390735 : state;
+state = (chip & 2) != 0 ? state * -1058546343 - 823869894 : state;
+state = (chip & 4) != 0 ? state * -1241462543 + 1526264420 : state;
+state = (chip & 8) != 0 ? state * 1236890337 - 1800191352 : state;
+state = (chip & 16) != 0 ? state * -1900074559 - 165065712 : state;
+int a = state * 196314165 + 907633515;
+int b = a * 196314165 + 907633515;
+int c = b * 196314165 + 907633515;
+int d = c * 196314165 + 907633515;
+int e = d * 196314165 + 907633515;
+float4 draw = float4((int4(a,b,c,d) >> 9) & 8388607) / 8388608.0;
+float life = lerp(.115, .236, float((e >> 9) & 8388607) / 8388608.0);
+float age = User.ImpactAge;
+bool reverse = (chip & 3) == 0;
+bool strong = User.ImpactPaint == 2;
+float angle = User.ImpactAngle + (reverse ? 2.91 : 0.) + lerp(-1.11, 1.03, draw.x);
+float speed = lerp(182., 514., draw.y);
+float fade = saturate(1. - age / life);
+float width = lerp(.92, 2.26, draw.z) * fade;
+float3 ray = float3(lerp(-.24, .17, draw.w), cos(angle), sin(angle)) * (strong ? 1.25 : 1.);
+float t = max(0., age - .055 * fade);
+float u = age + .008;
+Tail = ray * (3. + speed*t*(1. - 1.73*t)) - float3(0., 0., 451.*t*t);
+float3 delta = ray * (3. + speed*u*(1. - 1.73*u)) - float3(0., 0., 451.*u*u) - Tail;
+float extent = max(.0001, length(delta));
+float3 axis = delta / extent;
+// Shortest rotation from the chip's local X to the direction of flight.
+Rotation = normalize(float4(0., -axis.z, axis.y, 1. + axis.x));
+Stretch = (age < life && (strong || chip < 15)) ? float3(extent*.1, width, width) : float3(0.,0.,0.);
+Dye = reverse && age < .091 ? 0 : (age < .13 ? User.ImpactPaint : (User.ImpactPaint == 3 ? 5 : 4));

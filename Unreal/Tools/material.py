@@ -36,6 +36,8 @@ mat = ue.load_asset("/Game/"+name) if ue.EditorAssetLibrary.does_asset_exist("/G
     ue.AssetToolsHelpers.get_asset_tools().create_asset(name, "/Game", ue.Material, ue.MaterialFactoryNew()))
 lib.delete_all_material_expressions(mat)
 mat.set_editor_property("two_sided", True)
+if name == "M_Meadow":
+    lib.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_NIAGARA_MESH_PARTICLES)
 if not scenery:
     lib.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_SKELETAL_MESH)
 
