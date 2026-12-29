@@ -55,6 +55,65 @@ class Scratch(unittest.TestCase):
 
 
 class ResultTests(Scratch):
+    def editor_cleanup(self, code, locks, filename="CrashReportClient.log", winerror=32, editor=True):
+        folder = TemporaryDirectory(dir=self.root)
+        home = Path(folder.name)
+        check = script(home.name, code, needs=("unreal",) if editor else (), editor=editor, expect="done")
+        log = home / "AppData/Local/CrashReportClient/Saved/Logs" / filename
+        cleanup = folder.cleanup
+        self.addCleanup(cleanup)
+        attempts = 0
+
+        # Simulate the initial failure during tree removal and subsequent
+        # attempts on the file itself. The child and its output are real.
+        def remove(path=log, *, missing_ok=False):
+            nonlocal attempts
+            self.assertEqual(path, log)
+            attempts += 1
+            if attempts <= locks:
+                error = PermissionError(13, "busy", str(log))
+                error.winerror = winerror
+                raise error
+            if attempts == 1:
+                cleanup()
+
+        folder.cleanup = remove
+        with patch.multiple(verify, TemporaryDirectory=Mock(return_value=folder), find=Mock(return_value=True)), \
+                patch.multiple(host, WINDOWS=True, apart=Mock(return_value={}), check_scratch=Mock(return_value=None)), \
+                patch.object(host, "time", create=True) as clock, patch.object(Path, "unlink", autospec=True, side_effect=remove):
+            result = verify.run(check, [])
+        self.assertEqual(clock.sleep.call_count, attempts - 1)
+        self.assertEqual(home.exists(), attempts <= locks)
+        return result, attempts
+
+    def test_editor_cleanup_does_not_rerun_the_child(self):
+        for locks in (0, 2):
+            count = self.root / f"runs{locks}"
+            code = f"with open({str(count)!r}, 'a') as f: f.write('x')\nprint('done')"
+            result, attempts = self.editor_cleanup(code, locks)
+            self.assertEqual((result.status, result.detail, attempts), ("PASS", "done", locks + 1))
+            self.assertEqual(count.read_text(), "x")
+
+    def test_persistent_lock_keeps_the_check_diagnostics(self):
+        for code, reason in (("print('done')", "busy"), ("print('early')", "never matched"),
+                             ("print('LogJson: Warning: lost field'); raise SystemExit(3)", "exit status 3")):
+            result, attempts = self.editor_cleanup(code, 100)
+            self.assertEqual(result.status, "FAIL")
+            self.assertIn(reason, result.detail)
+            self.assertIn("CrashReportClient.log", result.detail)
+            self.assertEqual(attempts, 31)
+            self.assertTrue(result.tail)
+            if "lost field" in code:
+                self.assertIn("1 presentation errors", result.detail)
+                self.assertIn("LogJson: Warning: lost field", result.tail)
+
+    def test_other_cleanup_errors_fail_without_waiting(self):
+        for options in (dict(filename="other.log"), dict(filename="sub/CrashReportClient.log"),
+                        dict(winerror=5), dict(editor=False)):
+            result, attempts = self.editor_cleanup("print('done')", 1, **options)
+            self.assertEqual((result.status, attempts), ("FAIL", 1))
+            self.assertIn("busy", result.detail)
+
     def results(self, *checks, **options):
         with patch.object(verify, "CHECKS", checks):
             status, output = self.call(verify.verify, "test", checks, as_json=True, **options)

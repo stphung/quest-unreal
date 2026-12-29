@@ -448,8 +448,10 @@ def execute(check, log):
     problems = []
     editor = "unreal" in check.needs and check.name != "compile"
     scratch = host.check_scratch(LOGS) if editor else None
-    with TemporaryDirectory(prefix="quest-check-", dir=scratch) as folder:
-        home = Path(folder)
+    cleanup_error = None
+    folder = TemporaryDirectory(prefix="quest-check-", dir=scratch)
+    try:
+        home = Path(folder.name)
         env = child_environment(home, LOGS.parent / "Zen" if editor else None)
         if scratch == LOGS:
             env["TMPDIR"] = str(home)
@@ -472,6 +474,11 @@ def execute(check, log):
                 running.discard(process)
         if (home / ".quest").exists():
             problems.append("it wrote to ~/.quest")
+    finally:
+        try:
+            host.remove_check_home(folder, editor)
+        except OSError as error:
+            cleanup_error = f"check home cleanup failed: {error}"
     text = log.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     found = re.search(check.expect, text)
@@ -481,6 +488,8 @@ def execute(check, log):
     faults = [line for line in lines if has_presentation_error(line)] if check.editor else []
     if faults:
         problems.append(f"{len(faults)} presentation errors")
+    if cleanup_error:
+        problems.append(cleanup_error)
     return problems, found.group() if found else "", (*faults[:10], *lines[-25:])
 
 

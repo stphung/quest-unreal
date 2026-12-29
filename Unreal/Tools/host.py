@@ -12,6 +12,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 
 WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"
@@ -140,6 +141,29 @@ def blender(script, *options, scene=None):
 def home(folder):
     """The settings that move a program's home folder."""
     return {"HOME": str(folder), "USERPROFILE": str(folder)} if WINDOWS else {"HOME": str(folder)}
+
+
+def remove_check_home(folder, editor):
+    """Allow up to three seconds for the editor's crash reporter to close its log."""
+    log = Path(folder.name) / "AppData/Local/CrashReportClient/Saved/Logs/CrashReportClient.log"
+    try:
+        folder.cleanup()
+        return
+    except PermissionError as error:
+        if (not WINDOWS or not editor or getattr(error, "winerror", None) != 32
+                or not error.filename or Path(error.filename) != log):
+            raise
+    # Older Python versions detach the temporary folder's finalizer on the
+    # first cleanup. Retry just the busy file, then remove what remains once.
+    for attempt in range(30):
+        time.sleep(.1)
+        try:
+            log.unlink(missing_ok=True)
+            break
+        except PermissionError as error:
+            if getattr(error, "winerror", None) != 32 or attempt == 29:
+                raise
+    shutil.rmtree(folder.name)
 
 
 def check_scratch(logs):
