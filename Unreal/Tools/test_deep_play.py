@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import json
 import os
+import os
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -223,6 +224,15 @@ class LibraryTest(unittest.TestCase):
     def test_an_unknown_way_to_read_the_clock_stops_the_build(self):
         with self.assertRaisesRegex(SystemExit, "some.rs reads the wall clock"):
             deep_library.private(Path("QuestCore/src/some.rs"), "let now = odd::SystemTime::now();")
+
+    def test_private_sources_use_their_own_cargo_intermediates(self):
+        with patch.dict(os.environ, CARGO_BUILD_BUILD_DIR="another checkout"), \
+                patch.object(playclock, "mirror"), patch.object(deep_library.subprocess, "run") as cargo:
+            library = deep_library.build()
+        command = cargo.call_args.args[0]
+        self.assertEqual(cargo.call_args.kwargs["env"]["CARGO_BUILD_BUILD_DIR"], str(deep_library.TARGET))
+        self.assertEqual(command[command.index("--target-dir") + 1], str(deep_library.TARGET))
+        self.assertEqual(library.parent.parent, deep_library.TARGET)
 
     def test_the_changes_still_fit_the_bridge(self):
         for name in deep_library.CHANGES:

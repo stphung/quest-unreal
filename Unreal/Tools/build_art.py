@@ -22,7 +22,10 @@ import time
 
 import art_cache
 from art_cache import digest
+import build_armory
 import build_figures as figures
+import build_motion
+from build_motion import MOTION
 import figure_fbx
 import host
 
@@ -47,13 +50,8 @@ SHADERS = ("impact.ush", "embers.ush", "cinder.ush", "spray.ush", "coating.ush",
 MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py", "deep_surface.py",
              *SHADERS)
 IMPORTERS = ("import_sculpts.py", "import_scenery.py", "import_generated.py")
-ARMORY = ("Grain.h", "Traveler.cpp", "Gloves.cpp", "Gloves.h", "Hand.h", "Tailor.cpp", "MeadowMesh.h", "Physique.h",
-          "Armory.h", "Bestiary.h")
 BLENDER, ENGINE, EDITOR, COMPILER = host.BLENDER, host.ENGINE, host.EDITOR, host.COMPILER
 FORMAT = 1
-HEROES = ("Aspen", "Rowan")
-MOTION = tuple(Path("Content/Motion") / (hero + action + ".uasset")
-               for hero in HEROES for action in ("Walk", "Guard", "Cut", "Thrust"))
 
 
 def packages(name):
@@ -96,27 +94,6 @@ def driver_keys():
     return sha256(ast.dump(tree).encode()).hexdigest(), full
 
 
-def armory_entry(path):
-    """Only ignore gameplay after the known unconditional exit from -QuestArmory."""
-    source = path.read_bytes()
-    dispatch = b'''    const bool Parts = FParse::Param(FCommandLine::Get(), TEXT("QuestDepartureParts"));
-    if (Parts || FParse::Param(FCommandLine::Get(), TEXT("QuestArmory")))
-    {
-        const bool Saved = Parts ? Meadow::Armory::ExportDepartureParts() : Meadow::Armory::Export();
-        FPlatformMisc::RequestExitWithStatus(false, Saved ? 0 : 1);
-        return;
-    }
-#endif
-'''
-    # Include all setup before the return. Any unfamiliar or duplicate route
-    # falls back to the complete translation unit under a separate key.
-    before, match, _ = source.partition(dispatch)
-    if (match and source.count(b"QuestArmory") == source.count(b"Armory::Export(") == 1
-            and b"void AMeadowHUD::BeginPlay()" in before and source.count(b"AMeadowHUD::BeginPlay") == 1):
-        return "dispatch:" + sha256(before + match).hexdigest()
-    return "full:" + sha256(source).hexdigest()
-
-
 def recipes(blender, engine, compiler):
     """Keep source dependencies separate so an armor change cannot trigger 280 monsters."""
     # Share reads across recipes, never across the scans before and after a build.
@@ -151,16 +128,13 @@ def recipes(blender, engine, compiler):
                      tuple(path for model in models for path in packages(model)), importer)
         if group == "Meadow":
             # The skeleton and every motion track share a single bind pose.
-            yield Recipe("Motion", fingerprint([TOOLS / "bake_motion.py"], package_key, engine), MOTION)
+            yield Recipe("Motion", fingerprint([TOOLS / "build_motion.py", TOOLS / "bake_motion.py"],
+                                               package_key, engine), MOTION)
     paint = fingerprint([ROOT / "Source/Quest/Grain.h", *(TOOLS / p for p in PAINT)], compiler)
     yield Recipe("Paint", paint, tuple(ART / "Surfaces" / p for p in PAINT.values()))
-    # The equipment harness can live in Traveler or in its own translation unit.
-    source = ROOT / "Source/Quest"
-    harness = (source / "Harness.cpp", source / "Harness.h")
-    gear = fingerprint([TOOLS / "equipment_atlas.py", *(source / p for p in ARMORY),
-                        *(p for p in harness if p.is_file())], armory_entry(source / "Meadow.cpp"), engine, blender)
+    gear = build_armory.key(ROOT, TOOLS, fingerprint, engine, blender)
     yield Recipe("Armory", gear, (ART / "Surfaces/Armory.png",))
-    mat = fingerprint([*(TOOLS / p for p in MATERIALS), TOOLS / "import_generated.py", source / "BuildImpacts.cpp",
+    mat = fingerprint([*(TOOLS / p for p in MATERIALS), TOOLS / "import_generated.py", ROOT / "Source/Quest/BuildImpacts.cpp",
                        ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"], material_driver, paint, gear, engine)
     yield Recipe("Materials", mat, tuple(Path("Content") / (p + ".uasset") for p in SURFACES))
 
@@ -266,26 +240,6 @@ def staging_project(stage):
         shutil.copy2(TOOLS / name, stage / "Tools")
 
 
-def bake_motion(stage):
-    # Use the installed template in staging only. No mannequin or editor rig ships.
-    source = ENGINE.parent / "Templates/TemplateResources/High/Characters/Content/Mannequins"
-    if not (source / "Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.uasset").is_file():
-        raise RuntimeError("Install Unreal's Templates and Feature Packs for the Quinn walk")
-    shutil.copytree(source, stage / "Content/Characters/Mannequins")
-    for hero in HEROES:
-        for package in packages(hero):
-            if not (stage / package).exists():
-                (stage / package).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(ROOT / package, stage / package)
-    script = stage / "Tools/bake_motion.py"
-    shutil.copy2(TOOLS / script.name, script)
-    log = CACHE / "motion.log"
-    editor(stage, log, "-run=pythonscript", "-script=" + script.as_posix(),
-           "-EnablePlugins=IKRig", "-NoPythonPipInstall")
-    if not (script.parent / "motion.complete").is_file():
-        raise RuntimeError(f"Unreal did not finish hero motion. See {log}")
-
-
 def generate(stage, dirty):
     art = stage / "Art"
     surfaces = art / "Surfaces"
@@ -307,13 +261,7 @@ def generate(stage, dirty):
             subprocess.run([exe, surfaces / image], check=True)
 
     def armory():
-        print("Exporting equipped items and rendering inventory portraits…", flush=True)
-        editor(stage, CACHE / "armory.log", "-game", "-QuestArmory")
-        with (CACHE / "portraits.log").open("w") as log:
-            subprocess.run([BLENDER, "--background", "--factory-startup", "--disable-autoexec",
-                            "--python-exit-code", "1", "--python", TOOLS / "equipment_atlas.py",
-                            "--", stage / "Saved/Armory", surfaces / "Armory.png"],
-                           check=True, stdout=log, stderr=subprocess.STDOUT)
+        build_armory.export(stage, CACHE, TOOLS, editor)
 
     # None of these reads what another one makes.
     work = [lambda group=group: sculpt(group) for group in figures.GROUPS if group in dirty]
@@ -425,8 +373,27 @@ def reuse_figures(stage, steps, dirty, previous, baseline, checked):
             if all(inspect(ROOT / p, baseline[p], prior["files"].get(str(p)), full=True) == "current"
                    for p in pair):
                 # publish() checks the staged file against this stamp before installation.
-                checked.setdefault(group, {}).setdefault(fbx, (stamp, sha256(exported).hexdigest()))
+                if fbx not in checked.get(group, {}):
+                    checked.setdefault(group, {})[fbx] = (stamp, sha256(exported).hexdigest())
                 dirty[step.name].difference_update(pair)
+
+
+def share_exports(stage, steps, missing, checked):
+    """Save complete Blender libraries so a failed import can retry without regenerating them."""
+    exports = [step for step in steps if step.name in missing and step.name in figures.GROUPS]
+    if not exports:
+        return
+    if list(recipes(*tools())) != steps:
+        raise RuntimeError("Art inputs changed while building. Please retry.")
+    for step in exports:
+        files, stamps = {}, {}
+        for path in step.outputs:
+            file = staged(stage, path)
+            stamps[path] = art_cache.stamp(file)
+            files[str(path)] = inventory(file)
+        art_cache.store(step, stage / "Art", files, relative_to=ART)
+        # Reuse the checksums at installation only if the staged files stayed intact.
+        checked[step.name] = {p: (stamp, files[str(p)]["sha256"]) for p, stamp in stamps.items()}
 
 
 def publish(stage, steps, dirty, previous, preserve, restored=None):
@@ -546,6 +513,7 @@ def build(*, verify=False, force=False):
             if "Armory" in missing:
                 staging_project(stage)
             generate(stage, missing)
+            share_exports(stage, steps, missing, shared)
             if not force:
                 reuse_figures(stage, steps, dirty, previous, baseline, shared)
             # Even an entirely reused library needs its new recipe key published.
@@ -558,7 +526,7 @@ def build(*, verify=False, force=False):
             if "Motion" in missing:
                 if not imports and "Armory" not in missing:
                     staging_project(stage)
-                bake_motion(stage)
+                build_motion.bake(stage, ROOT, CACHE, TOOLS, packages, editor)
         # A file changed while Blender was running must never be silently lost.
         if (list(recipes(*tools())) != steps or snapshot(steps) != baseline
                 or load_manifest() != previous):

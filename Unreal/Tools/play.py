@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 
 from bridge import cargo_environment
 import host
@@ -117,11 +118,16 @@ def play(options):
     # QuestSession loads this precise path even if Cargo has a global target-dir.
     # The playtest tools are compiled only for --debug, into a folder that nothing
     # else reads. An ordinary game and a release never contain them.
+    start = time.monotonic()
     target = ROOT / "Bridge/target"
     compile_game(["--features", "playtest", "--target-dir", str(target / "playtest")] if command == "--debug"
                  else ["--target-dir", str(target)])
+    compiled = time.monotonic()
     script("build_art.py")
     if command == "--build":
+        end = time.monotonic()
+        print(f"Build complete in {end - start:.1f}s · Rust and QuestEditor {compiled - start:.1f}s "
+              f"in parallel · art {end - compiled:.1f}s")
         return
 
     playing = command in (None, "--debug")

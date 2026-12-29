@@ -127,7 +127,7 @@ class Game:
                    f"-ModelContextProtocolPort={host.free_port()}", *options]
         if not window:
             command += ["-RenderOffscreen", "-unattended", "-nosound", "-ForceRes"]
-        env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
+        env = {k: v for k, v in os.environ.items() if k == "QUEST_ART_CACHE" or not k.startswith("QUEST_")}
         with (folder / "game.log").open("w") as log:
             # On a Mac the launcher becomes the editor. On Windows it waits for it.
             game = self.process = subprocess.Popen(command, env=dict(env, QUEST_PLAYTEST=self.account), stdin=subprocess.DEVNULL,

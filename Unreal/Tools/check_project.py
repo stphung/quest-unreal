@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 
+import build_armory
 import build_art
 import build_figures
 import check_fittings
@@ -141,9 +142,9 @@ def main():
               ROOT / "Quest.uproject", ROOT / "Bridge/Cargo.lock"}
     assets.update(build_figures.sources(TOOLS))
     assets.update(TOOLS / name for name in (*build_art.MATERIALS, *build_art.PAINT, "equipment_atlas.py",
-                  "build_figures.py", "build_art.py", "figure_fbx.py", "import_generated.py", "import_sculpts.py",
+                  "build_figures.py", "build_art.py", "build_armory.py", "build_motion.py", "figure_fbx.py", "import_generated.py", "import_sculpts.py",
                   "check_rigs.py", "check_bindings.py", "check_fittings.py", "check_ground.py"))
-    assets.update(ROOT / "Source/Quest" / name for name in build_art.ARMORY)
+    assets.update(ROOT / "Source/Quest" / name for name in build_armory.ARMORY)
     # Source-only. The full 4K render and editor checks run locally on request.
     departure = REPO / "Cinematics/Departure-07/verify.py"
     assets.add(departure)

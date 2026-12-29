@@ -16,6 +16,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
+import art_cache
 import check_strikes
 import check_syntax
 import host
@@ -290,6 +291,19 @@ print(json.dumps([str(home), tempfile.gettempdir(), str(zen), os.environ['UE_Cmd
             os.environ["UE_LocalDataCachePath"] = "/custom/ddc"
             self.assertNotIn("UE_ZenDataPath", verify.child_environment(self.root, verify.LOGS.parent / "Zen"))
 
+    @patch.object(verify, "find", return_value=True)
+    def test_art_checks_share_the_cache_but_keep_private_homes(self, find):
+        check = script("probe", """import json, os, pathlib
+print(json.dumps([os.environ.get("QUEST_ART_CACHE"), str(pathlib.Path.home()), os.environ["QUEST_DIR"]]))
+""", needs=("art",))
+        with patch.object(art_cache, "HOME", self.root / "Shared Art"):
+            for _ in range(2):
+                self.assertEqual(verify.run(check, []).status, verify.PASS)
+                cache, home, save = json.loads((verify.LOGS / "probe.log").read_text())
+                self.assertEqual(cache, str(art_cache.HOME))
+                self.assertEqual(Path(save).parent, Path(home))
+                self.assertFalse(Path(home).exists())
+
     def test_writing_to_the_terminal_save_fails(self):
         status, _, results = self.results(script("leak", "import pathlib; (pathlib.Path.home() / '.quest').mkdir()"))
         self.assertEqual((status, results["leak"][1]), (1, "it wrote to ~/.quest"))
@@ -329,7 +343,10 @@ class SupervisedCheck(Scratch):
             raise subprocess.TimeoutExpired(check.command, timeout)
 
         process.wait.side_effect = wait
-        with patch.object(verify, "time") as clock, patch.object(verify, "stop") as stop, \
+        # These simulated editors write only a log. Exercise real scratch
+        # space limits separately, even when the test runs on a small tmpfs.
+        with patch.object(host.shutil, "disk_usage", return_value=Mock(free=10 * 2**30)), \
+                patch.object(verify, "time") as clock, patch.object(verify, "stop") as stop, \
                 patch.object(verify, "find", return_value=True), patch.object(subprocess, "Popen", return_value=process) as spawn:
             clock.monotonic.side_effect = lambda: now
             result = verify.run(check, [])

@@ -30,6 +30,7 @@ import threading
 import time
 from typing import Callable, Optional
 
+import art_cache
 import check_syntax
 import frame_check
 from editor_log import has_presentation_error
@@ -539,6 +540,12 @@ def execute(check, log):
     try:
         home = Path(folder.name)
         env = child_environment(home, LOGS.parent / "Zen" if editor else None)
+        if check.command[0] == "cargo":
+            env["CARGO_BUILD_BUILD_DIR"] = str(REPO / BRIDGE_TARGET)
+        if "art" in check.needs:
+            # A throwaway HOME would copy the entire installed art library just
+            # to delete it at the end of each check. Share only the recipe cache.
+            env["QUEST_ART_CACHE"] = str(art_cache.HOME.absolute())
         if scratch == LOGS:
             env["TMPDIR"] = str(home)
         with log.open("w") as stream:
