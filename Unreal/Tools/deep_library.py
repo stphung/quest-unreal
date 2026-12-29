@@ -82,6 +82,8 @@ def build(quiet=False):
     start = time.monotonic()
     env = {k: v for k, v in bridge.cargo_environment().items() if not k.startswith("QUEST_")}
     env.pop("CARGO_TARGET_DIR", None)
+    # These sources have a different clock even when Cargo sees the same crate and features.
+    env["CARGO_BUILD_BUILD_DIR"] = str(TARGET)
     # The redirected reads leave imports behind that nothing uses.
     env["RUSTFLAGS"] = "-Aunused_imports"
     subprocess.run(["cargo", "build", "--quiet", "--release", "--locked", "--manifest-path",

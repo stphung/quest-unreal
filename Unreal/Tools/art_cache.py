@@ -58,7 +58,7 @@ def clone(pairs):
         host.copy(sources, folder)
 
 
-def store(step, root, files):
+def store(step, root, files, *, relative_to=Path()):
     """Keep a finished recipe. A full disk or a race only costs the next build time."""
     entry = HOME / step.name / step.key
     if entry.exists():
@@ -67,7 +67,7 @@ def store(step, root, files):
         entry.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".new-", dir=entry.parent) as folder:
             made = Path(folder) / "entry"
-            clone([(root / path, made / path) for path in step.outputs])
+            clone([(root / path.relative_to(relative_to), made / path) for path in step.outputs])
             (made / "files.json").write_text(json.dumps({p: info["sha256"] for p, info in files.items()}))
             made.rename(entry)
         kept = sorted((p for p in entry.parent.iterdir() if not p.name.startswith(".")),

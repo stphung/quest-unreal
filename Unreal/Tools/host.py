@@ -172,7 +172,7 @@ def check_scratch(logs):
         return None
     explicit = next((os.environ[key] for key in ("TMPDIR", "TEMP", "TMP") if os.environ.get(key)), None)
     root = Path(explicit).resolve() if explicit else logs
-    # Smoke stages 5.2 GiB of art in HOME. Allow 4 GiB for Zen on the same disk,
+    # Leave room for shader work, editor logs and Zen on the same disk,
     # including its 2 GiB low-space threshold.
     if shutil.disk_usage(root).free < 10 * 2**30:
         raise OSError(f"Need 10 GiB free in {root} for editor checks. Set TMPDIR to a larger disk directory.")

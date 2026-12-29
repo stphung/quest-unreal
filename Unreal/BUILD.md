@@ -53,7 +53,7 @@ make check-engine
 
 The 5.9.0 archive includes Unreal's own C++ toolchain. The first build generates the missing art. The editor checks run offscreen with disposable heroes. Inspect `Unreal/Saved/Checks` and `Unreal/Saved/Screenshots/LinuxEditor`. A skipped check still needs verification. The shared art cache defaults to `~/.cache/QuestUnreal/Art` and respects `XDG_CACHE_HOME`.
 
-Linux editor checks use disposable homes in `Unreal/Saved/Checks` and keep Zen derived data in `Unreal/Saved/Zen` across checks. Leave at least 10 GiB free for the temporary art copy and Zen. Inspect the field screenshot even if the session passed. If materials are gray on a cold cache, run the replay and repeat smoke with the same cache. To use another disk, set `UE_ZenDataPath` to a dedicated cache directory and `TMPDIR` to an existing temporary directory. Use separate cache directories for concurrent worktrees.
+Linux editor checks use disposable homes in `Unreal/Saved/Checks` and keep Zen derived data in `Unreal/Saved/Zen` across checks. Leave at least 10 GiB free for editor scratch space and Zen. Checks use the launcher’s shared art cache even when their home directory is temporary. Inspect the field screenshot even if the session passed. If materials are gray on a cold cache, run the replay and repeat smoke with the same cache. To use another disk, set `UE_ZenDataPath` to a dedicated cache directory and `TMPDIR` to an existing temporary directory. Use separate cache directories for concurrent worktrees.
 
 ## Set up a Windows PC
 
@@ -141,11 +141,19 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 
 - Open `Unreal/Saved/SourceBuild/Art/Sculpt` for the generated Blender scenes and exports. Generated paint and inventory maps are under `Unreal/Saved/SourceBuild/Art/Surfaces`.
 - Meshes and skeletons appear under `Unreal/Content/Figures` and `Unreal/Content/Legends`. The generated materials and textures sit directly under `Unreal/Content`. The font and its license remain tracked.
-- Logs and `manifest.json` are in `Unreal/Saved/SourceBuild`. The manifest records recipe versions, input hashes, tool versions and output hashes. A normal launch checks metadata first. An explicit `--built` check hashes every output.
+- Logs and `manifest.json` are in `Unreal/Saved/SourceBuild`. The manifest records recipe keys derived from inputs and tool versions, plus individual output hashes. A normal launch checks metadata first. An explicit `--built` check hashes every output.
 - Finished art is also kept in `~/Library/Caches/QuestUnreal/Art` on a Mac and `%LOCALAPPDATA%\QuestUnreal\Art` on Windows. A worktree with matching inputs can restore it without preparing an editor project. The build verifies each copy by checksum and checks that it stayed unchanged until installation. The last four versions of each recipe stay. Set `QUEST_ART_CACHE` to use another folder. You can delete it at any time.
 - On Windows the checks keep Unreal's shaders in `%LOCALAPPDATA%\QuestUnreal\Unreal`, so that they never stop the cache server of a game that runs in another checkout. You can delete it at any time.
 - Rebuilds stage and validate outputs before installation. A newly discovered or edited generated file is moved to `Unreal/Art/Preserved/Build-…` before replacement. The older `Unreal/Art/Sculpt` and `Unreal/Art/Surfaces` folders are left alone. Preserve your own edits separately before changing branches.
 - **Never clear the whole Saved folder.** `Unreal/Saved/QuestProfiles` contains real players. Logs, recordings, build caches and local backups stay outside Git.
+
+## Find out what rebuilt
+
+Run `./Unreal/play.sh --build` twice in the same checkout with the editor closed. The summary separates the parallel Rust and QuestEditor builds from art preparation. Rust and QuestEditor start together, so their individual times overlap.
+
+- **Rust** prints the crates it compiles. The editor, playtest and viewport builds share Cargo intermediates in this checkout’s `Unreal/Bridge/target`. Cargo tracks features separately and writes the playable, playtest and viewport libraries to distinct destinations. Debug and release profiles compile separately. Keep other worktrees and the private Ascent and Deep clocks separate even when their manifests match. Their sources can differ.
+- **QuestEditor** reports the actions UnrealBuildTool ran. A fresh worktree needs its own intermediate files. A repeat build should report an up-to-date target. An edit to a shared header can affect many translation units.
+- **Art** lists stale recipes first, then which ones it restored. Look for Blender generation, Unreal import and motion logs to identify new work. A fresh checkout can restore all 823 models. A change to shared build logic can require a full rebuild once. If the next unchanged build repeats it, compare recipe keys in `Unreal/Saved/SourceBuild/manifest.json` and check the tool versions and cache location.
 
 ## Change and repair
 
@@ -161,7 +169,9 @@ python3 -B Unreal/Tools/check_ground.py
 
 To inspect just one library in a new folder without touching a build, run `python3 -B Unreal/Tools/build_figures.py /tmp/QuestMeadowStudy --group Meadow`. Choose a new directory if the path already exists.
 
-The build driver shares executable changes across all recipes. Comments and formatting leave keys unchanged. Keep surface package names and shader filenames in the literal `SURFACES` and `SHADERS` tuples in [build_art.py](Tools/build_art.py) so edits affect only Materials. Computed entries and unfamiliar paths invalidate all groups.
+Keep equipment export and its inputs in [build_armory.py](Tools/build_armory.py) and motion staging in [build_motion.py](Tools/build_motion.py). An equipment change updates portraits and materials. A motion staging change updates the motion sequences. The build driver shares its own executable changes across all recipes. Comments and formatting in the shared driver leave keys unchanged. Keep surface package names and shader filenames in the literal `SURFACES` and `SHADERS` tuples in [build_art.py](Tools/build_art.py) so edits affect only Materials. Computed entries and unfamiliar paths invalidate all groups.
+
+After Blender finishes, the build checks the inputs again and caches complete export libraries before Unreal import. If import fails, fix the reported error and run `./Unreal/play.sh --build` again. Matching libraries can be restored even on the first build. The installed files and manifest change only after validation succeeds.
 
 When a new Meadow or Warband recipe has no cached packages, the build compares each new FBX with its verified predecessor. [The comparison](Tools/figure_fbx.py) allows only a new export time and consistent renumbering of objects, including their pose and connection references. A matching figure keeps its installed mesh and skeleton if both checksums match and the importer, tools and settings are unchanged. A different or unfamiliar export goes through Unreal. A forced build imports every model.
 

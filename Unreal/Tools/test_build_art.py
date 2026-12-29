@@ -169,6 +169,39 @@ class CacheTests(unittest.TestCase):
                 self.assertEqual((restore.call_count, render.call_count, load.call_count), (attempts, work, work))
                 self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
 
+    def test_failed_import_keeps_exports_for_retry_without_installing_them(self):
+        self.meadow()
+        self.rebuild({})
+        before = art.load_manifest()
+        self.meadow("rowan.py")
+        step = self.steps[0]
+
+        def generate(stage, missing):
+            for path in step.outputs:
+                self.write(stage, art.staged(stage, path).relative_to(stage), figure_fbx(4, b"new"))
+
+        with patch.object(art, "generate", generate), patch.object(art, "staging_project"), \
+                patch.object(art, "import_assets", side_effect=RuntimeError("editor failed")), \
+                self.assertRaisesRegex(RuntimeError, "editor failed"):
+            self.build()
+        self.assertEqual(art.load_manifest(), before)
+        self.assertTrue(art_cache.restore(step, lambda path: self.root / "retry" / path))
+        self.rebuild({})
+        for path in step.outputs:
+            self.assertEqual((self.root / path).read_bytes(), figure_fbx(4, b"new"))
+
+    def test_changing_inputs_during_generation_cannot_seed_a_retry(self):
+        self.meadow()
+        initial = self.steps
+        self.meadow("rowan.py")
+        with patch.object(art, "tools", return_value=()), \
+                patch.object(art, "recipes", side_effect=(initial, self.steps)), \
+                patch.object(art, "generate"), patch.object(art_cache, "store") as store, \
+                self.assertRaisesRegex(RuntimeError, "inputs changed"):
+            art.build()
+        store.assert_not_called()
+        self.assertFalse(art.MANIFEST.exists())
+
     def test_changed_generator_imports_only_changed_figures(self):
         self.meadow()
         self.rebuild({})
@@ -613,6 +646,8 @@ class SourceTests(unittest.TestCase):
             ("deep_surface.py", {"Materials"}),
             # Scenery has an importer of its own.
             ("import_scenery.py", {"Import Deep"}),
+            ("build_armory.py", {"Armory", "Materials"}),
+            ("build_motion.py", {"Motion"}),
             ("bake_motion.py", {"Motion"}),
             ("import_sculpts.py", {"Motion"} | {"Import " + g for g in art.figures.GROUPS if g not in art.figures.SCENERY}),
             ("import_generated.py", {"Materials", "Motion", *("Import " + g for g in art.figures.GROUPS)}),

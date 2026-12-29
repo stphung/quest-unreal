@@ -27,10 +27,11 @@ class AscentTest(unittest.TestCase):
             cargo = root / "bin/cargo"
             stand_in.program(cargo, 'import os, sys\n'
                                     'assert sys.argv[1] == "test" and "--no-run" in sys.argv\n'
+                                    'assert os.environ["CARGO_BUILD_BUILD_DIR"] == os.environ["CARGO_TARGET_DIR"]\n'
                                     'open(os.environ["SEEN"], "w").write(os.environ["CARGO_TARGET_DIR"])')
             real = root / "Unreal/Bridge/target"
             env = {**os.environ, "PATH": f"{cargo.parent}{os.pathsep}{os.environ['PATH']}", "SEEN": str(root / "seen"),
-                   "CARGO_TARGET_DIR": str(real)}
+                   "CARGO_TARGET_DIR": str(real), "CARGO_BUILD_BUILD_DIR": str(real)}
             subprocess.run([sys.executable, "-B", str(root / "Unreal/Tools/ascent.py"), "--build"], env=env,
                            check=True, stdout=subprocess.DEVNULL)
             used = Path((root / "seen").read_text().strip())

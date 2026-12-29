@@ -7,7 +7,9 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 import unittest
+from unittest.mock import patch
 
+import bridge
 import host
 import stand_in
 
@@ -42,7 +44,7 @@ class PlayTest(unittest.TestCase):
         self.cargo = self.root / "bin/cargo"
         self.program(self.editor, 'print(os.environ["EDITOR_SAYS"])')
         self.program(self.compiler)
-        self.program(self.cargo)
+        self.program(self.cargo, 'print("intermediates", os.environ.get("CARGO_BUILD_BUILD_DIR"))')
         for part in ("build_art.py", "record.py"):
             (self.root / "Unreal/Tools" / part).write_text(TELL.format(name=part))
         self.calls = self.root / "calls"
@@ -95,6 +97,29 @@ class PlayTest(unittest.TestCase):
             for setting in ("QUEST_UNREAL_SAVE=1", "QUEST_UNREAL_ROSTER=1", "QUEST_PERSONAL_SAVE=1",
                             f"QUEST_DIR={self.root / 'Unreal/Saved/QuestProfiles'}"):
                 self.assertIn(setting, editor, options)
+
+    def test_launcher_reuses_intermediates_only_in_this_checkout(self):
+        target = self.root / "Unreal/Bridge/target"
+        for option, output in [("--build", target), ("--debug", target / "playtest")]:
+            result, _, calls = self.play(option, CARGO_BUILD_BUILD_DIR="other checkout")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn(f"intermediates {target}\n", result.stdout)
+            self.assertIn(f"--target-dir {output}\n", calls)
+
+    def test_feature_libraries_share_compilation_but_have_private_outputs(self):
+        target = bridge.CRATE / "target"
+        for feature in ("", "playtest", "viewport"):
+            with patch.object(bridge.subprocess, "run") as cargo:
+                path = bridge.build(**({feature: True} if feature else {}))
+            command = cargo.call_args.args[0]
+            self.assertEqual(cargo.call_args.kwargs["env"].get("CARGO_BUILD_BUILD_DIR"), str(target))
+            self.assertEqual(command[command.index("--target-dir") + 1], str(target / feature))
+            self.assertEqual(path, target / feature / "debug" / host.LIBRARY)
+
+    def test_build_reports_wall_time_for_parallel_compilation_and_art(self):
+        result, _, _ = self.play("--build")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertRegex(result.stdout, r"Build complete in [0-9.]+s .*Rust and QuestEditor [0-9.]+s in parallel .*art [0-9.]+s")
 
     def test_a_failed_compile_never_opens_the_game(self):
         builds = (self.cargo, self.compiler)

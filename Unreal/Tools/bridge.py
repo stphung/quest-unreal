@@ -60,7 +60,11 @@ def fingerprint(data):
 def cargo_environment(**more):
     """The macOS python3 sets a few compiler paths. With them, Cargo rebuilds
     everything here, and again at the next play.sh."""
-    return {**{k: v for k, v in os.environ.items() if k not in ("SDKROOT", "CPATH", "LIBRARY_PATH")}, **more}
+    # Share feature-aware intermediates only within this checkout. --target-dir
+    # still controls which final library each launcher can load. A second tree
+    # can have different sources with the same crate name, version and features.
+    env = {k: v for k, v in os.environ.items() if k not in ("SDKROOT", "CPATH", "LIBRARY_PATH")}
+    return {**env, "CARGO_BUILD_BUILD_DIR": str(CRATE / "target"), **more}
 
 
 def build(release=False, viewport=False, playtest=False):

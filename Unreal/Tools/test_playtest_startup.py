@@ -1,4 +1,5 @@
 """Exercise the real drive protocol with a simulated launcher and clock."""
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -55,6 +56,14 @@ class StartupTests(unittest.TestCase):
         self.assertEqual("Disposable", self.launch.call_args.kwargs["env"]["QUEST_PLAYTEST"])
         self.assertEqual("wait 1\n", (self.folder / "0.in").read_text())
         self.assertTrue((self.folder / "0.out").exists())
+
+    def test_launch_preserves_only_the_art_cache_from_quest_settings(self):
+        self.editor = 300
+        with mock.patch.dict(os.environ, QUEST_ART_CACHE="Shared Art", QUEST_PERSONAL_SAVE="1"):
+            self.game.start(False, [])
+        env = self.launch.call_args.kwargs["env"]
+        self.assertEqual({k: v for k, v in env.items() if k.startswith("QUEST_")},
+                         {"QUEST_PLAYTEST": "Disposable", "QUEST_ART_CACHE": "Shared Art"})
 
     def test_warm_launch_keeps_ordinary_deadline(self):
         self.editor = 300
