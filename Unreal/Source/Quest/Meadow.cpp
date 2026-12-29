@@ -1506,9 +1506,9 @@ void AMeadowHUD::Pose()
                        NativeGuard ? FVector::ZeroVector : (Base - HeroOrigin) * (1. - Walking), {}};
         if (Walking > 0. && Walking < 1. && WalkPath.Pivot() && !OnLocation)
         {
-            double Lift;
-            const FQuat Turn = FRotator(0, WalkPath.FootYaw(Travel, false, Lift), 0).Quaternion();
-            Path.RearPivot.Emplace(Turn, Turn.RotateVector({Limbs.RearAnkle.X, -34., Limbs.RearAnkle.Z + Lift}));
+            double PivotLift;
+            const FQuat PivotTurn = FRotator(0, WalkPath.FootYaw(Travel, false, PivotLift), 0).Quaternion();
+            Path.RearPivot.Emplace(PivotTurn, PivotTurn.RotateVector({Limbs.RearAnkle.X, -34., Limbs.RearAnkle.Z + PivotLift}));
         }
         Playback->Advance(Path, Clock, Swing, Drive, Extension, Meet);
         Playback->Apply(HeroRig, HeroOrigin);
@@ -2155,8 +2155,8 @@ void AMeadowHUD::Pose()
                            FName(TEXT("RearThigh")), FName(TEXT("RearCalf")), FName(TEXT("RearFoot")),
                            FName(TEXT("LeadThigh")), FName(TEXT("LeadCalf")), FName(TEXT("LeadFoot"))})
         {
-            const auto Visible = HeroRig->GetBoneTransformByName(Bone, Space);
-            if (!Visible.Equals(MotionRig->GetSocketTransform(Bone), .01))
+            const auto VisiblePose = HeroRig->GetBoneTransformByName(Bone, Space);
+            if (!VisiblePose.Equals(MotionRig->GetSocketTransform(Bone), .01))
                 UE_LOG(LogTemp, Error, TEXT("Hero motion pose mismatch on %s"), *Bone.ToString());
         }
     }
