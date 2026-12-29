@@ -66,7 +66,7 @@ int main()
     auto Next = Add(.69, EKind::Blocked);
     Check(Hurt.Position(0, 20).X == 537 && Hurt.Position(0).Y == 249 && Heal.Position(0).Y == 312,
           "Changed the hero's hurt or healing path");
-    Check(XP.Position(0).X == 944 && XP.Position(0).Y == 233 && XP.Lifetime() == 1.1, "Changed XP");
+    Check(XP.Position(1).Y > 280 && XP.Position(0).X + 145 < First.Position(0).X - 84 && XP.Lifetime() == 1.1, "XP overlaps a notice or a strike");
     Check(First.Position(0).X == 1010 && First.Position(0).Y == 308 && First.Lifetime() == .69,
           "Non-enemy numbers displaced a strike");
     Check(Next.Position(0).X == 1010 && Next.Position(0).Y == 308, "Expired hit still reserves space");

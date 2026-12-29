@@ -180,7 +180,7 @@ void Board::Selection()
     if (!Detail)
     {
         const int Shown = FMath::Min(Offers.Num(), 8),
-                  Start = FMath::Clamp(Index - 3, 0, Offers.Num() - Shown);
+                  Start = History.Offers.Follow(Index, Shown, Offers.Num());
         const double Step = 73., Y = 456 - (Shown - 1) * Step * .5;
         if (Shown <= 4)
         {

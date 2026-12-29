@@ -12,6 +12,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestNameEntryTest, "Quest.Input.NameEntry",
 
 bool FQuestNameEntryTest::RunTest(const FString &Parameters)
 {
+    TestEqual(TEXT("Thousands"), Trials::CompactCount(999949), FString(TEXT("999.9k")));
+    TestEqual(TEXT("Round to millions"), Trials::CompactCount(999950), FString(TEXT("1.0M")));
+    TestEqual(TEXT("Accented capitals"), FText::FromString(TEXT("Zoë")).ToUpper().ToString(), FString(TEXT("ZOË")));
     auto *Keys = Cast<UQuestViewport>(GEngine->GameViewport);
     if (!TestTrue(TEXT("Disposable name screen"), FApp::IsUnattended() && Keys && Keys->Playtesting &&
                                                      Keys->Screen.IsTyping() && QuestPreferences::StandardKeys()))
@@ -47,6 +50,14 @@ bool FQuestNameEntryTest::RunTest(const FString &Parameters)
     Key(EKeys::RightAlt, IE_Released);
     Expect(TEXT("No fallback for a dead key, then right Option"), TEXT("Text:å"));
 #endif
+#if PLATFORM_WINDOWS
+    Key(EKeys::LeftControl, IE_Pressed);
+    Key(EKeys::RightAlt, IE_Pressed);
+    Keys->TryKey(EKeys::E, TEXT('é'), true);
+    Key(EKeys::RightAlt, IE_Released);
+    Key(EKeys::LeftControl, IE_Released);
+    Expect(TEXT("AltGr once"), TEXT("Text:é"));
+#endif
     for (FKey Shortcut : {EKeys::LeftCommand, EKeys::RightControl})
     {
         Key(Shortcut, IE_Pressed);
@@ -70,6 +81,12 @@ bool FQuestNameEntryTest::RunTest(const FString &Parameters)
     Expect(TEXT("Released erase"), TEXT(""));
 
     QuestPreferences::Swap(EKeys::BackSpace, EKeys::B);
+    {
+        QuestControls::FPainting Paint(&Keys->Screen, {1600, 900});
+        Keys->Screen.Type();
+        TestEqual(TEXT("Printed caption while naming"),
+                  QuestControls::Caption({TEXT("Backspace"), TEXT("BackSpace")}), FString(TEXT("Backspace")));
+    }
     Keys->TryKey(EKeys::B, 'b');
     Expect(TEXT("Printed key while naming"), TEXT("Text:b"));
     Key(EKeys::BackSpace, IE_Pressed);

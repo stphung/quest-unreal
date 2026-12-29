@@ -528,7 +528,13 @@ fn build_detail(
         "chosenA":indices(&build.selected_sources_a),"chosenB":indices(&build.selected_sources_b)
     });
     if let Blocked { message } = &build.step {
-        let mut panel = Detail::new("blocked", "Build blocked", message);
+        let mut explanation = message.clone();
+        if let Some(recipe) = recipes.get(build.recipe_index) {
+            for input in [recipe.input_a, recipe.input_b] {
+                explanation = explanation.replace(&format!("{input:?}"), resource_name(&input));
+            }
+        }
+        let mut panel = Detail::new("blocked", "Build blocked", explanation);
         panel.build = Some(menu);
         return Some(panel);
     }
@@ -953,7 +959,7 @@ mod tests {
         let shuttle = record(&mut shots, &mut s, "Shuttle", &[], "shuttle");
         assert_ne!(building["progressLabel"], shuttle["progressLabel"]);
         record(&mut shots, &mut s, "Demolish", &["D"], "demolish");
-        let kept = record(&mut shots, &mut s, "Cancelled", &["Enter"], "shuttle");
+        let kept = record(&mut shots, &mut s, "Cancelled", &["Escape"], "shuttle");
         assert_eq!(kept["shuttles"], 1);
         let full = record(&mut shots, &mut s, "Full", &["B"], "recipe");
         assert_eq!(full["shuttles"], full["capacity"]);
@@ -1177,7 +1183,11 @@ mod tests {
             "recipe",
         );
         assert_eq!(tier["build"]["items"][0]["enabled"], false);
-        record(shots, &mut s, "MissingBlocked", &["Enter"], "blocked");
+        let blocked = record(shots, &mut s, "MissingBlocked", &["Enter"], "blocked");
+        assert!(!blocked["subtitle"]
+            .as_str()
+            .unwrap()
+            .contains("PurifiedVoid"));
         let choices = record(
             shots,
             &mut s,

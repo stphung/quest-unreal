@@ -47,6 +47,8 @@ struct FTarget
     // A line break separates keys that are pressed in turn.
     FString Press, Other, Twice;
     EKind Kind = EKind::Button;
+    double SlidePadding = 0.;
+    FVector2D Heading = FVector2D::ZeroVector;
     FVector2D Hub = FVector2D::ZeroVector;
     // One of the places that a focus moves between, for keys and controllers.
     bool Ring = false;
@@ -127,6 +129,7 @@ class FScreen
         Scrolls = true;
     }
     // A name is being typed. Letters are letters here, never shortcuts.
+    bool PrintedKeys() const { return Typing; }
     void Type()
     {
         Typing = true;

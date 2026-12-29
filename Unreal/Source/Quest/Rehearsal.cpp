@@ -518,6 +518,13 @@ void AMeadowHUD::ProbeDeparture()
 static bool CheckPointer()
 {
     using namespace QuestControls;
+    for (int Count : {8, 10, 11})
+    {
+        Trials::Memory::Window List;
+        if (List.Follow(Count - 1, Count, 20) != 0 || List.Follow(Count, Count, 20) != 1 ||
+            List.Follow(1, Count, 20) != 1 || List.Follow(0, Count, 20) != 0)
+            return false;
+    }
     if (!QuestPointer::CheckShapes())
         return false;
     for (const FVector2D Size : {FVector2D(1280, 720), FVector2D(1920, 1200), FVector2D(3440, 1440)})
@@ -543,9 +550,17 @@ static bool CheckPointer()
             Target.Area = FBox2D({412, 300}, {424, 312});
             Target.Press = TEXT("Second");
             Test.Add(Target);
-            Target.Area = FBox2D({400, 340}, {500, 352});
+            Target.Area = FBox2D({388, 340}, {512, 352});
+            Target.SlidePadding = 12;
             Target.Kind = FTarget::EKind::Slide;
             Target.Press = TEXT("Level:%");
+            Test.Add(Target);
+            Target = FTarget{};
+            Target.Area = FBox2D({400, 400}, {600, 600});
+            Target.Hub = {500, 500};
+            Target.Kind = FTarget::EKind::Steer;
+            Target.Press = TEXT("SpaceBar");
+            Target.Heading = {1, 0};
             Test.Add(Target);
             Test.End();
             if (Test.Cursor() != EMouseCursor::Hand)
@@ -556,7 +571,9 @@ static bool CheckPointer()
             return Presses.Num() == 1 && Presses[0] == Expected;
         };
         if (!Click({410, 306}, TEXT("First")) || !Click({414, 306}, TEXT("Second")) ||
-            !Click({425, 346}, TEXT("Level:25")))
+            !Click({425, 346}, TEXT("Level:25")) || !Click({400, 346}, TEXT("Level:0")) ||
+            !Click({500, 346}, TEXT("Level:100")) || !Click({410, 480}, TEXT("Up")) ||
+            !Click({410, 520}, TEXT("Down")))
             return false;
         Test.Pad(EKeys::Gamepad_FaceButton_Bottom, IE_Pressed, {}, Presses);
         if (Test.Cursor() != EMouseCursor::None)

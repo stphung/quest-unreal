@@ -264,7 +264,7 @@ void Titles(Board &B)
     B.Text(TEXT("Titles"), 403, 164, 36, Ivory);
     auto &Rows = B.L(TEXT("titles"));
     const int Cursor = B.N(TEXT("titleSelected")),
-              First = FMath::Clamp(Cursor - 5, 0, FMath::Max(Rows.Num() - 10, 0));
+              First = B.History.Titles.Follow(Cursor, 10, Rows.Num());
     B.Text(FString::Printf(TEXT("%d UNLOCKED"), Rows.Num()), 756, 164, 16, Sun, true, true, 145, 90);
     B.Rule(399, 201, 414);
     if (Rows.IsEmpty())
@@ -369,7 +369,7 @@ void Board::Honors()
     {
         const int Cursor = N(TEXT("selected"));
         const auto &Rows = L(TEXT("entries"));
-        const int First = FMath::Clamp(Cursor - 5, 0, FMath::Max(0, Rows.Num() - 11));
+        const int First = History.Entries.Follow(Cursor, 11, Rows.Num());
         Text(Section.ToUpper(), 438, 207, 17, Accent, false, true, 264, 117);
         if (!Rows.IsEmpty())
             Text(FString::Printf(TEXT("Entry %d of %d"), Cursor + 1, Rows.Num()), 793, 207, 17, Mute, true,

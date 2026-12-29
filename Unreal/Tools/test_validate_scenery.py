@@ -38,6 +38,11 @@ class SceneryTest(unittest.TestCase):
         self.rule.asset_passes = Mock()
         self.rule.asset_fails = Mock()
 
+    def test_game_has_no_editor_validator_subsystem(self):
+        unreal = SimpleNamespace(EditorValidatorSubsystem=object(), get_editor_subsystem=Mock(return_value=None))
+        with patch.dict(sys.modules, unreal=unreal):
+            runpy.run_path(str(Path(__file__).resolve().parents[1] / "Content/Python/init_unreal.py"))
+
     def test_all_scenery_including_cards(self):
         for name in deep_set.names():
             self.assertTrue(self.rule.can_validate_asset(StaticMesh("/Game/Deep/" + name)), name)

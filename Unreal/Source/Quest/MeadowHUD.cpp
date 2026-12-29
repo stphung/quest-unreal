@@ -108,15 +108,7 @@ void DrawActions(Trials::Board &B, const QuestControls::FScreen &Screen)
 
 FString Count(double N)
 {
-    if (N < 100000)
-        return FString::Printf(TEXT("%.0f"), N);
-    for (const TCHAR *Unit : {TEXT("k"), TEXT("M"), TEXT("B"), TEXT("T"), TEXT("Qa"), TEXT("Qi")})
-    {
-        N /= 1000;
-        if (N < 1000)
-            return FString::Printf(TEXT("%.1f%s"), N, Unit);
-    }
-    return FString::Printf(TEXT("%.1e"), N * 1e18);
+    return Trials::CompactCount(N);
 }
 FString Ratio(double N, double Total)
 {
@@ -615,19 +607,6 @@ void AMeadowHUD::DrawInterface()
         Atlas.Flush();
     };
 
-    // A completed transaction is the only source of this indicator.
-    FString SavedAt;
-    if (Run.Frame->TryGetStringField(TEXT("lastSaved"), SavedAt) && !SavedAt.IsEmpty())
-    {
-        const bool Fresh = Run.Flag(TEXT("justSaved"));
-        const Tint Color = Fresh ? Jade : Tint(.59, .69, .73, .90);
-        const double X = Dungeon ? 892 : 963;
-        Line(X, 49, X + 4, 53, Color, 2);
-        Line(X + 4, 53, X + 12, 43, Color, 2);
-        const FString LabelText = TEXT("Saved  ") + SavedAt;
-        Label(LabelText, X + 21, 48, Fit(LabelText, 16, 145), Color, false, false);
-    }
-
     // Sunrise crest and location.
     const float Visibility = WalkPath.Room ? 1.f : FMath::Square(1.f - WorldFade);
     Layer = Visibility;
@@ -690,6 +669,20 @@ void AMeadowHUD::DrawInterface()
             if (!Lost)
                 QuestEnamel::Progress(Atlas, Goal, Defeated, Encounter);
         }
+    }
+
+    // Draw the last completed save above the card that is still fading out.
+    FString SavedAt;
+    if (Run.Frame->TryGetStringField(TEXT("lastSaved"), SavedAt) && !SavedAt.IsEmpty())
+    {
+        const bool Fresh = Run.Flag(TEXT("justSaved"));
+        const Tint Color = Fresh ? Jade : Tint(.59, .69, .73, .90);
+        const bool MapVisible = PlaceCard && CardAlpha > .002f && PlaceCard->HasTypedField<EJson::Object>(TEXT("dungeon"));
+        const double X = MapVisible ? 892 : 963;
+        Line(X, 49, X + 4, 53, Color, 2);
+        Line(X + 4, 53, X + 12, 43, Color, 2);
+        const FString LabelText = TEXT("Saved  ") + SavedAt;
+        Label(LabelText, X + 21, 48, Fit(LabelText, 16, 145), Color, false, false);
     }
 
     // The objective belongs to the live hero, including at the pond and

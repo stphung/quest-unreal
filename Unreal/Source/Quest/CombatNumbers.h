@@ -23,7 +23,7 @@ struct Number
     Point Position(double P, double Traveller = 0.) const
     {
         if (Kind == EKind::Award)
-            return {944 - 54 * P, 233 - 58 * P};
+            return {778 - 30 * P, 359 - 58 * P};
         if (!OverEnemy())
             return {517 + Traveller - 92 * P, (Kind == EKind::Heal ? 312 : 249) - 95 * P};
         return {1010 + 92 * P + 264 * (Stack % 2), 308 - 95 * P + 56 * (Stack / 2)};

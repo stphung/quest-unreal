@@ -67,6 +67,10 @@ bool AllowsText(const TArray<FKey> &Modifiers, QuestControls::FScreen &Screen)
         if (K != EKeys::LeftAlt && K != EKeys::RightAlt)
             return false;
     return Screen.IsTyping() && !Screen.Keyboard();
+#elif PLATFORM_WINDOWS
+    // Windows reports AltGr as right Alt, often with synthetic left Ctrl.
+    return Screen.IsTyping() && !Screen.Keyboard() && Modifiers.Contains(EKeys::RightAlt) &&
+           !Modifiers.ContainsByPredicate([](FKey K) { return K != EKeys::RightAlt && K != EKeys::LeftControl; });
 #else
     return false;
 #endif

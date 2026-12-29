@@ -159,7 +159,7 @@ void AMeadowHUD::DrawCommands(Board &B, const View &Book)
         if (Lit)
         {
             B.Light(Q + P(0, 8), Pitch * .62, 40, A(Sun, .3));
-            B.Fade(X - Pitch * .5 + 6, 896, Pitch - 12, 3, Sun, Brass);
+            B.Fade(X - Pitch * .5 + 6, 842, Pitch - 12, 3, Sun, Brass);
         }
         B.Disc(Q + P(0, 1), 20, Coal, 32);
         QuestEnamel::Band(B, Q, 19, 2.4, Lit ? QuestEnamel::High : QuestEnamel::Edge, 32);
@@ -370,8 +370,8 @@ void AMeadowHUD::DrawMenu()
     }
     if (Counts)
     {
-        B.Box(14, 12, 84, 28, A(Coal, .72));
-        B.Text(FString::Printf(TEXT("%d fps"), FMath::RoundToInt32(1. / FMath::Max(FrameSpan, .001))), 56, 26, 17, Green, true, true, 78);
+        B.Box(2, 2, 64, 23, A(Coal, .72));
+        B.Text(FString::Printf(TEXT("%d fps"), FMath::RoundToInt32(1. / FMath::Max(FrameSpan, .001))), 34, 13, 15, Green, true, true, 60);
     }
     if (Trial)
     {
