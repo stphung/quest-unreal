@@ -110,6 +110,7 @@ To keep a portable offline copy with the videos, run `python3 Unreal/Tools/progr
 | Import | A second process uses the normal bridge to copy and open those checkpoints, compare the source files, and check unlocked and locked actions. |
 | Viewport | Unreal drives its actual keyboard queue. These tests catch lost or repeated presses, rendering errors, timing drift and broken panel transitions. |
 | Mouse | Unreal clicks the buttons it draws. Every recorded screen is also checked for targets that are too small, covered or off the screen. |
+| Assets | Unreal validates every generated asset against [Quest’s rules](BUILD.md#asset-validation). It cannot judge light, motion or fit in the running game. |
 | Animation | Recorded ticks drive controlled shots. Separate wardrobe fittings test specific meshes and grips. Their loadouts are visual test cases. |
 | Cloaks | The same cloth code runs without Unreal through standing, walking, turning, strikes, pauses and jumps. The smoke test measures the cape on the real hero. Neither can say whether it looks right. |
 

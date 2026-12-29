@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-import check_scenery_validation
+import check_assets
 import deep_set
 
 INIT = Path(__file__).resolve().parents[1] / "Content/Python/init_unreal.py"
@@ -472,15 +472,53 @@ class GateTest(RuleTest):
             self.run_gate(['M_A.uasset'], {'/Game/M_A': self.valid})
 
 
-class ExecutionTest(unittest.TestCase):
-    def test_successful_exit_or_validator_listing_cannot_prove_execution(self):
-        asset = "/Game/Deep/Prop.Prop"
-        stock = (f"LogContentValidation: Verbose: Validating '{asset}' with 'QuestSceneryValidator'...\n"
-                 f"AssetCheck: '{asset}' contains valid data.\nExitCode=0")
-        checked = (f"LogContentValidation: VeryVerbose: Checking {asset} with "
-                   "/Game/Tools/validate_scenery_PY.QuestSceneryValidator took 0.00000 ms.\n")
-        check_scenery_validation.check(checked + stock, [asset])
-        for log in (stock, checked.replace("QuestSceneryValidator", "OtherValidator"),
-                    checked.replace("/Deep/", "/Deep/Review/"), checked * 2):
-            with self.assertRaises(ValueError):
-                check_scenery_validation.check(log, [asset])
+class ReportTest(unittest.TestCase):
+    wanted = {'/Game/Deep/Prop': {'Stock', 'QuestSceneryValidator'}, '/Game/M_Haze': {'Stock'}}
+
+    def report(self, **changes):
+        clean = {name: dict(valid=True, errors=[], warnings=[], validators=sorted(rules))
+                 for name, rules in self.wanted.items()}
+        clean['/Game/Deep/Prop'].update(changes)
+        return clean
+
+    def test_clean_and_extra_assets(self):
+        self.assertEqual(check_assets.problems(self.wanted, self.report()), [])
+        extra = dict(valid=True, errors=[], warnings=['spare slot'], validators=['Stock'])
+        self.assertEqual(check_assets.problems(self.wanted, {**self.report(), '/Game/Mine': extra}), [])
+
+    def test_each_way_to_prove_nothing(self):
+        for report, message in ((None, 'no assets'), ({}, 'no assets'),
+                                (self.report(validators=['Stock']), 'QuestSceneryValidator did not check 1 assets'),
+                                (self.report(valid=False, errors=['Prop is broken']), 'Prop is broken'),
+                                (self.report(valid=False), '/Game/Deep/Prop returned no result'),
+                                ({'/Game/M_Haze': self.report()['/Game/M_Haze']}, '1 assets are missing, such as /Game/Deep/Prop')):
+            with self.subTest(message):
+                found = check_assets.problems(self.wanted, report)
+                self.assertEqual(len(found), 1)
+                self.assertIn(message, found[0])
+
+    def test_every_built_asset_has_a_rule_or_only_the_reference_check(self):
+        wanted = check_assets.expected()
+        self.assertIn('QuestFigureValidator', wanted['/Game/Legends/StormLeviathan'])
+        for name, rules in wanted.items():
+            self.assertIn(check_assets.REFERENCES, rules, name)
+            covered = name.startswith(('/Game/Deep/', '/Game/Impacts/', '/Game/Figures/', '/Game/Legends/', '/Game/Motion/'))
+            if covered and not name.endswith('_Skeleton'):
+                self.assertEqual(len(rules), 2, name)
+
+    def test_a_stale_report_or_a_failed_editor_cannot_pass(self):
+        import build_art
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            stale = project / check_assets.REPORT
+            stale.parent.mkdir()
+            for error, message in ((None, 'wrote no report'), (RuntimeError('Unreal exited with 3'), 'exited with 3')):
+                stale.write_text('{"/Game/Deep/Prop": {}}')
+                with patch.object(build_art, 'editor', side_effect=error):
+                    entries, faults = check_assets.check(project)
+                self.assertIsNone(entries)
+                self.assertIn(message, faults[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

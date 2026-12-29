@@ -187,6 +187,12 @@ CHECKS = (
           needs=("unreal", "blender", "art"), after=("compile", "release"),
           expect=r"(?m)Quest live session reached \S[^\r\n]* at level [1-9]\d*$",
           editor=True, heavy=True, timeout=1800, preparation_limit=5400),
+    # Unreal can exit cleanly without running a rule. Only the script's own count of results passes.
+    Check("assets", "engine", tool("check_assets.py"),
+          "Every generated asset passes Unreal's data validation, and each of Quest's rules checked its share.",
+          "Repair the asset it names, or read Unreal/Saved/AssetReport.log. BUILD.md explains the rules.",
+          needs=("unreal", "blender", "art"), after=("compile", "smoke"),
+          expect=r"Unreal validated [1-9]\d* assets", heavy=True),
     Check("hero-motion", "engine", tool("check_hero_motion.py"),
           "Both heroes hold the greatsword and meet a moving target with the attack montage.",
           "Check the MotionCut and MotionThrust logs in Saved/ArtReview.",
