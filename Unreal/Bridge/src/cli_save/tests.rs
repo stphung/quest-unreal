@@ -3047,9 +3047,12 @@ fn busy_purchase_can_be_cancelled_or_retried_exactly_once() {
         if cancel {
             assert!(copies(&dest).is_empty());
             let held = folder.lock().unwrap();
+            // Rendering the Tab frame can itself take longer than the first
+            // retry delay. Measure the early tick from before the request.
+            let opening = Instant::now();
             press(&mut game, "Tab");
             drop(held);
-            game.retry_import(Instant::now() + Duration::from_millis(50));
+            game.retry_import(opening + Duration::from_millis(50));
             assert_eq!(game.accounts_view().unwrap()["enabled"], false);
             game.retry_import(Instant::now() + Duration::from_millis(300));
         }
