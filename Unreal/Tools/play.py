@@ -57,13 +57,6 @@ def compile_game(rules):
         raise Stop(status)
 
 
-def kept_settings():
-    """Whether the player chose settings in the menu, which an ordinary game keeps."""
-    file = ROOT / "Saved/Config" / host.EDITOR_FOLDER / "GameUserSettings.ini"
-    # Unreal picks the encoding by what the file holds.
-    return file.is_file() and b"[Quest.Preferences]" in file.read_bytes().replace(b"\0", b"")
-
-
 def play(options):
     env = dict(os.environ)
     terminal = terminal_folder("QUEST_DIR", Path.home() / ".quest")
@@ -132,8 +125,9 @@ def play(options):
 
     playing = command in (None, "--debug")
     run = ["-game", "-QuestRelease", "-nosplash", "-nop4"]
-    # An ordinary game keeps the settings that the player chose in its menu.
-    if not playing or not kept_settings():
+    # An ordinary game opens the window that its player last kept, and so does
+    # a test with a settings file of its own.
+    if command and not any(option.startswith("-GameUserSettingsINI=") for option in options):
         run += WINDOW
     if playing or quality == "--native":
         # An explicit choice holds for this launch only.

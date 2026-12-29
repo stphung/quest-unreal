@@ -2,10 +2,12 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Engine/Engine.h"
 #include "HAL/IConsoleManager.h"
 
 #if QUEST_DEBUG_MENU
 #include "Enamel.h"
+#include "GameFramework/GameUserSettings.h"
 #include "HAL/FileManager.h"
 #include "GenericPlatform/InputDeviceRegistry.h"
 #include "HavenMap.h"
@@ -436,6 +438,26 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
     else if (Verb == TEXT("pace"))
     {
         UE_LOG(LogTemp, Display, TEXT("Quest pace %s: %.1f fps"), *Rest, GAverageFPS);
+    }
+    else if (Verb == TEXT("display"))
+    {
+        // What the window does, what Unreal would restore and what the menu says.
+        using namespace QuestPreferences;
+        const auto *Kept = GEngine->GetGameUserSettings();
+        auto Setting = [](const TCHAR *Name) { return IConsoleManager::Get().FindConsoleVariable(Name)->GetInt(); };
+        const TArray<FString> Lines = {
+            FString::Printf(TEXT("window %d %d %d"), int(Keys.Viewport->GetWindowMode()), Keys.Viewport->GetSizeXY().X,
+                            Keys.Viewport->GetSizeXY().Y),
+            FString::Printf(TEXT("current %d %d %d"), int(Kept->GetFullscreenMode()), Kept->GetScreenResolution().X,
+                            Kept->GetScreenResolution().Y),
+            FString::Printf(TEXT("confirmed %d %d %d"), int(Kept->GetLastConfirmedFullscreenMode()),
+                            Kept->GetLastConfirmedScreenResolution().X, Kept->GetLastConfirmedScreenResolution().Y),
+            FString::Printf(TEXT("menu %d %d %d"), Value(Option::Window), Value(Option::Size) / 10000, Value(Option::Size) % 10000),
+            FString::Printf(TEXT("frames %d %d %d"), Setting(TEXT("t.MaxFPS")), FMath::RoundToInt(Kept->GetFrameRateLimit()),
+                            Value(Option::Frames)),
+            FString::Printf(TEXT("sync %d %d %d"), Setting(TEXT("r.VSync")), int(Kept->IsVSyncEnabled()), Value(Option::Sync)),
+            FString::Printf(TEXT("trial %d"), FMath::CeilToInt32(TrialLeft()))};
+        FFileHelper::SaveStringArrayToFile(Lines, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
     else if (Verb == TEXT("quit"))
         FPlatformMisc::RequestExit(false);

@@ -125,12 +125,15 @@ python3 Unreal/Tools/check_session.py
 ./Unreal/play.sh --check
 python3 Unreal/Tools/live_check.py New Cadence
 python3 -B Unreal/Tools/check_quit.py
+python3 -B Unreal/Tools/check_window.py
 python3 -B Unreal/Tools/check_roster.py
 ```
 
 The first command builds the debug library used by the Python session checks. The launcher builds the release library and the editor. The viewport tests run the release library in an offscreen game window.
 
 The Quit check uses the editor playtest tools and a disposable hero. Two boss awards arrive over the menu and its confirmation. The check cancels, simulates another writer, retries the save, reopens the same hero and quits by keyboard. Inspect the `Quit-*.png` screenshots for the selected row and the challenge and save warnings.
+
+The window check starts the game several times with a settings file of its own. It changes the window and then keeps it, cancels, waits for the timeout, ends the process, quits and presses F11. After each it compares the drawn window, Unreal’s settings and the menu. It runs offscreen, so try full screen on a real display as well after changing [QuestUserSettings.cpp](Source/Quest/QuestUserSettings.cpp), and with a second display if you have one.
 
 The roster check creates two disposable heroes and pauses the playtest clock after a normal encounter. It reads the visible scene, hero mesh, enemy visibility and title from Unreal. Inspect the `Roster-*.png` screenshots for an empty meadow behind the preview, the same hero before, during and after Wiki and Report, and the correct Small or Legendary Dungeon title after switching in both directions. It dismisses each link with Escape.
 
