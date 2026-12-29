@@ -1,7 +1,7 @@
 #include "Physique.h"
 #include "Gloves.h"
 
-// The equipment is cut once, on Rowan. A pattern carries each finished part
+// The equipment is cut once, on the original guard. A pattern carries each finished part
 // onto another figure, so seams, straps and layers keep their order and all
 // 33 items fit without a second set of models.
 namespace Meadow
@@ -9,7 +9,7 @@ namespace Meadow
 namespace
 {
 // One level of the body. Heights and depths are in centimeters in the rest
-// pose. Axis is the middle of Rowan's section and Shift is where it moves.
+// pose. Axis is the middle of the original section and Shift is where it moves.
 struct Station
 {
     double Z, To, Axis, Shift, Wide, Deep;
@@ -59,7 +59,27 @@ class Pattern
     }
 };
 
-// Aspen stands 230 cm to Rowan's 238 with the same leg length, a smaller head and a finer frame.
+// Positions on the equipment pattern, before fitting either hero.
+V BootLast(int Side) { return V(21 * Side, Side > 0 ? 28 : -34, 13); }
+V ShinLast(int Side) { return V(17 * Side, Side > 0 ? 36 : -14, 62); }
+
+const Pattern &RowanTorso()
+{
+    // Gather the coat into the hips. Give the upper chest room, then
+    // let the shoulder seams rise to the new clavicles in rowan.py.
+    static const Pattern Cut{{84, 100, -2, .2, .65, .62},      {94, 107, -1, .2, .67, .61},
+                             {104, 114, .3, .1, .70, .61},      {113, 121, 1, .2, .73, .60},
+                             {121, 129, 1, .6, .72, .58},       {129, 136.5, 1.3, 1., .69, .56},
+                             {137, 142.5, 1.6, 1.4, .68, .56}, {145, 150, 2, 1.8, .70, .60},
+                             {153, 160, 2.8, 2.5, .72, .65},    {161, 171, 4.5, 3.5, .73, .68},
+                             {169, 181, 6.3, 4.6, .71, .69},    {176, 190, 6.5, 4.4, .71, .67},
+                             {181, 195, 6.2, 4.3, .72, .66},    {187, 200, 5.4, 4.9, .69, .65},
+                             {192, 204, 5.6, 5.2, .67, .62},    {200, 210, 6.5, 6.1, .66, .61},
+                             {210, 217, 7, 7, .66, .61}};
+    return Cut;
+}
+
+// Aspen stands 230 cm with a finer frame.
 // Her shoulders are narrow, her waist is high and her hips are as wide as her shoulders. Each level
 // clears her shirt by about as much as it clears his.
 const Pattern &AspenTorso()
@@ -112,10 +132,10 @@ V Blade(V P)
 
 const Physique &Build(Figure Body)
 {
-    static const Physique Rowan{TEXT("Rowan"),  {0, 5, 158},   {0, 11, 201},  {0, -5, 197}, {-29, -3, 178},
-                                {25, 10, 175},  1.,            {-17, -14, 62}, {17, 36, 62}, {-21, -34, 13},
-                                {21, 28, 13},   1.,            1.74,          false,        false,
-                                {-10, 35, 214}, {-6.15, -.06, .28}, 1.};
+    static const Physique Rowan{TEXT("Rowan"), {0, 5, 158}, {0, 9, 210}, {0, -4, 207}, {-24, -2, 194},
+                                {22, 8, 192}, .84, {-13.5, -12.396, 64.344}, {13.5, 24.498, 68.594}, {-16, -34, 13},
+                                {16, 28, 13}, .79, 1.2528, false, false,
+                                {-7.2, 26.28, 219.36}, {-4.428, -.0432, .2016}, .78};
     static const Physique Aspen{TEXT("Aspen"),  {0, 3.2, 160}, {0, 8.6, 197.5}, {0, -3.5, 189}, {-13.6, -1.6, 181.5},
                                 {13.9, 6.6, 179.5}, .861,      {-12, -12, 66}, {12, 32, 66}, {-14, -30, 13},
                                 {14, 25, 13},   .575,          3.3,           true,         true,
@@ -129,7 +149,7 @@ const Hand::Build &Palm(Figure Body)
 {
     // Aspen's shorter palm still meets the same forearm. Seat a handle
     // nearer the knuckles so the little finger can wrap the pail bar.
-    static const Hand::Build Rowan{30., 1., 1., 1., .375, 1., 14., 1.}, Aspen{20.8, .93, .92, 1.28, .415, .97, 14., .08};
+    static const Hand::Build Rowan{24., 1., 1., 1., .375, 1., 14., 1.}, Aspen{20.8, .93, .92, 1.28, .415, .97, 14., .08};
     return Body == Figure::Aspen ? Aspen : Rowan;
 }
 
@@ -162,29 +182,51 @@ V Gather(V P, const V &Axis, double Length, double End, double Slim)
 
 FVector Physique::Hand(const FVector &Target, bool Right) const
 {
-    const Physique &Author = Build(Figure::Rowan);
-    if (this == &Author)
-        return Target;
-    return Right ? SwordArm + (Target - Author.SwordArm) * Reach : GuardArm + (Target - Author.GuardArm) * Reach;
+    // Targets are authored relative to the original guard, independently
+    // of the shoulder positions on either fitted hero.
+    const FVector SwordSocket{-29, -3, 178}, GuardSocket{25, 10, 175};
+    return Right ? SwordArm + (Target - SwordSocket) * Reach : GuardArm + (Target - GuardSocket) * Reach;
 }
 
-void Traveler::Fit(const Outfit &Gear, bool Filmed)
+namespace
 {
-    const Figure Body = Gear.Body;
-    if (Filmed)
-        return;
-    const V Cross = V(-10.8, 32.7, 33.4).GetSafeNormal();
-    const double Scale = Body == Figure::Aspen ? .865 : 1.;
-    Vambrace.Reshape([&](V P) { return Gather(P, V::RightVector, 48., Sleeve(Body, 48. * Scale) / Scale, .80); });
-    // Gather past this fitting reference to leave the turning wrist clear.
-    // Fitting to the full 47.97 cm stem would extend the cuff by 3.01 cm or 2.45 cm.
-    constexpr double CuffReference = 40.76;
-    OffHand.Reshape([&](V P) { return Gather(P, Cross, CuffReference, Sleeve(Body, CuffReference * Scale) / Scale, .80); });
-    if (Body != Figure::Aspen)
-    {
-        FitWeapon(Gear.Weapon, 1.);
-        return;
-    }
+void FitRowan(Mesh &Chest, Mesh &Legs, Mesh &Headgear, const Outfit &Gear)
+{
+    const Pattern &Torso = RowanTorso();
+    const auto Trunk = [&](V P) { return Torso.Fit(P); };
+    // The padded jack in Harness follows the ribs as a single piece.
+    // Leave room for the moving shirt at the small of Rowan's back
+    // and above the belt when he bends or turns through a cut.
+    const bool Padded = Gear.Armor.Is(TEXT("Leather Armor")) || Gear.Armor.Is(TEXT("Chain Mail")) ||
+                        Gear.Armor.Is(TEXT("Scale Mail"));
+    const bool Plated = Gear.Armor.Is(TEXT("Plate Mail")) || Gear.Armor.Is(TEXT("Asprika"));
+    Chest.Reshape([&](V P) {
+        V Q = Trunk(P);
+        if (Padded)
+        {
+            const double Band = FMath::SmoothStep(136., 145., Q.Z) * (1. - FMath::SmoothStep(180., 191., Q.Z));
+            const double Back = (4.2 - .53 * FMath::SmoothStep(148., 154., Q.Z)) * (1. - FMath::SmoothStep(-7., 2., Q.Y));
+            const double Hem = FMath::SmoothStep(138., 145., Q.Z) * (1. - FMath::SmoothStep(150., 163., Q.Z));
+            const double Front = FMath::SmoothStep(165., 181., Q.Z) * (1. - FMath::SmoothStep(185., 198., Q.Z));
+            Q.X *= 1. + .104 * Band;
+            Q.Y += (3.64 * Hem + 1.83 * Front) * FMath::SmoothStep(4., 12., Q.Y) - Back * Band;
+        }
+        else if (Plated)
+        {
+            // The rigid backplate meets the same shirt just above the belt.
+            const double Back = FMath::SmoothStep(135., 145., Q.Z) * (1. - FMath::SmoothStep(162., 178., Q.Z))
+                              * FMath::SmoothStep(-1., 8., -Q.Y);
+            Q.X *= 1. + .088 * Back;
+            Q.Y -= 2.8 * Back;
+        }
+        return Q;
+    });
+    Legs.Reshape(Trunk);
+    Headgear.Reshape([](V P) { return Build(Figure::Rowan).Skull + (P - V(0, 11, 201)) * .72; });
+}
+
+void FitAspen(Mesh &Chest, Mesh &Legs, Mesh &Headgear, const Outfit &Gear)
+{
     const Pattern &Torso = AspenTorso(), &Skull = AspenHead();
     auto Trunk = [&](V P) {
         const V Q = Torso.Fit(P);
@@ -281,19 +323,50 @@ void Traveler::Fit(const Outfit &Gear, bool Filmed)
         return Q;
     });
     Headgear.Reshape([&](V P) { return Skull.Fit(P); });
-    // Sleeves and plates are local to their joints. Slim the limb and keep
-    // its proportion of the shorter reach.
-    Shoulder.Reshape([](V P) { return P * .42; });
-    Arm.Reshape([](V P) { return V(P.X * .55, P.Y * .55, P.Z * .86); });
-    Vambrace.Reshape([](V P) { return V(P.X * .47, P.Y * .865, P.Z * .47); });
-    OffHand.Reshape([](V P) {
-        const V Axis = V(-10.8, 32.7, 33.4).GetSafeNormal();
-        const V Along = Axis * (P | Axis);
-        return Along * .865 + (P - Along) * .47;
+}
+} // namespace
+
+void Traveler::Fit(const Outfit &Gear, bool Filmed)
+{
+    const Figure Body = Gear.Body;
+    if (Filmed)
+        return;
+    const V Cross = V(-10.8, 32.7, 33.4).GetSafeNormal();
+    const double Scale = Body == Figure::Aspen ? .865 : Build(Body).Reach;
+    Vambrace.Reshape([&](V P) { return Gather(P, V::RightVector, 48., Sleeve(Body, 48. * Scale) / Scale, .80); });
+    // Gather past this fitting reference to leave the turning wrist clear.
+    // Fitting to the full 47.97 cm stem would extend the cuff by 3.01 cm or 2.45 cm.
+    constexpr double CuffReference = 40.76;
+    OffHand.Reshape([&](V P) { return Gather(P, Cross, CuffReference, Sleeve(Body, CuffReference * Scale) / Scale, .80); });
+    const bool Male = Body == Figure::Rowan;
+    if (Male)
+        FitRowan(Chest, Legs, Headgear, Gear);
+    else
+        FitAspen(Chest, Legs, Headgear, Gear);
+
+    // Sleeve and plate coordinates are local to their own joints.
+    const double Upper = Male ? .73 : .55, Lower = Male ? .71 : .47;
+    // The unarmored saddle sits over a gathered sleeve. Keep it narrow
+    // across the shoulders and leave room for the folds front and back.
+    const bool Rolled = Male && !Gear.Armor.Worn();
+    Shoulder.Reshape([=](V P) {
+        // Extend the lower lip along the arm while keeping the crown at the same height.
+        return Rolled ? V(.735 * P.X - .75, .77 * P.Y, .83 * P.Z) : P * (Male ? .66 : .42);
+    });
+    Arm.Reshape([=](V P) {
+        if (Rolled)
+            return V(.88 * P.X - 1., .88 * P.Y + 1.9, P.Z * Scale);
+        return V(P.X * Upper, P.Y * Upper, P.Z * (Male ? Scale : .86));
+    });
+    Vambrace.Reshape([=](V P) { return V(P.X * Lower, P.Y * Scale, P.Z * Lower); });
+    OffHand.Reshape([=](V P) {
+        const V Along = Cross * (P | Cross);
+        return Along * Scale + (P - Along) * Lower;
     });
     // Scale the cross section, never the cant or the distance to the
     // point. Keep the whole sliding support grip inside the smaller hand.
-    static constexpr double Palm = .60;
+    // Let Blade trim both bindings to the 3.5 cm radius Rowan grips.
+    const double Palm = Male ? .88 : .60;
     const bool Pike = Gear.Weapon.Is(TEXT("Spear")), Long = Gear.Weapon.Is(TEXT("Greatsword"));
     const V Axis = Pike ? LanceAxis.GetSafeNormal() : V::UpVector;
     FitWeapon(Gear.Weapon, Palm);
@@ -302,25 +375,32 @@ void Traveler::Fit(const Outfit &Gear, bool Filmed)
         // The spear hand can slide to 84 cm. Allow the fingers ahead
         // of the palm to close before flaring out under the langets.
         const double Grip = Pike ? 90. : Long && Z < 0. ? 36. : 11.;
-        const double Slim = FMath::Lerp(Palm, .84, FMath::SmoothStep(Grip, Grip + 8., FMath::Abs(Z)));
+        const double Slim = FMath::Lerp(Palm, Male ? 1. : .84, FMath::SmoothStep(Grip, Grip + 8., FMath::Abs(Z)));
         return Axis * Z + (P - Axis * Z) * Slim;
     });
     // The stance is narrower but the footwork, ankles and soles match.
     for (int S : {-1, 1})
     {
-        const V Ankle = Build(Figure::Rowan).Ankle(S > 0), Knee = Build(Figure::Rowan).Knee(S > 0);
+        const V Ankle = BootLast(S), Knee = ShinLast(S);
         const V Heel = Build(Body).Ankle(S > 0), Bend = Build(Body).Knee(S > 0);
         const bool Shod = Gear.Boots.Worn();
-        const auto Last = [Shod](double Along) {
+        const auto Last = [Male, Shod](double Along) {
+            if (Male)
+                return FMath::Lerp(.70, .64, FMath::SmoothStep(4., 34., Along));
             return FMath::Lerp(Shod ? .57 : .48, Shod ? .46 : .37, FMath::SmoothStep(4., 34., Along));
         };
         (S > 0 ? LeadBoot : RearBoot).Reshape([=](V P) {
             return V(Heel.X + (P.X - Ankle.X) * Last(P.Y - Ankle.Y), Heel.Y + (P.Y - Ankle.Y) * Build(Body).Foot,
-                     P.Z * (P.Z > 0 ? .76 : 1.));
+                     P.Z * (P.Z > 0 ? (Male ? .86 : .76) : 1.));
         });
         (S > 0 ? LeadShin : RearShin).Reshape([=](V P) {
             const double T = (P.Z - Ankle.Z) / (Knee.Z - Ankle.Z);
             const V From = FMath::Lerp(Ankle, Knee, T), To = FMath::Lerp(Heel, Bend, T);
+            if (Male)
+            {
+                const double Width = FMath::Lerp(.67, .76, FMath::SmoothStep(18., 46., P.Z));
+                return V(To.X + (P.X - From.X) * Width, To.Y + (P.Y - From.Y) * Width, To.Z);
+            }
             // Keep the boot narrow across the ankle but give the high back
             // of the rolled cuff room to clear the calf during toe-off.
             const double Slim = Shod ? FMath::Lerp(.53, .57, FMath::SmoothStep(16., 42., P.Z)) : .47;

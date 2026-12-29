@@ -563,24 +563,26 @@ def throat(m):
 # company/physique to them. Traveler.cpp fits its armor around the same numbers.
 FIGURE = dict(
     # Height, middle, half the breadth and half the depth of the trunk.
-    trunk=((104,0,22.,15.), (111,0,25.4,18.4), (123,-.3,24.2,18.6),
-           (136,1.5,22.,17.6), (148,2.,25.4,20.), (158,4.,30.7,22.8),
-           (172,6.7,35.4,25.), (180,6.2,36.,24.6)),
-    rise=(), yaw=6., neck=9.6,
+    trunk=((104,0,21.4,15.2), (112,-.7,23.3,16.6), (124,-.4,21.7,15.8),
+           (136,.5,19.45,15.1), (143,.6,19.9,15.35), (151,1.,22.5,15.9),
+           (158,1.4,24.2,17.), (168,2.1,25.,18.1), (178,3.25,27.,20.1),
+           (184,3.65,27.8,20.25), (193,3.,25.3,18.4)),
+    rise=((115.,141.), (137.,174.)), yaw=6., neck=6.75, neck_scale=1.02,
     # The scale where arms and legs leave the trunk, and how far down the bone it is felt.
-    root=(1.46,1.30,.34),
+    root=(1.18,1.17,.28),
     # Down each bone from 0 to 1, the radius around it. A forearm has its scale instead.
-    arm=((0.,12.), (.15,13.4), (.3,12.8), (.45,12.), (.6,11.8), (.8,10.7), (.93,10.2)), middle=.8,
-    thigh=((0.,14.9), (.09,16.), (.26,16.), (.556,14.3), (.815,12.1), (1.,10.8)),
-    calf=((0.,10.5), (.12,10.5), (.33,11.9), (.55,11.1), (.84,9.5), (1.,8.6)),
-    fore=((0.,1.75), (.35,1.68), (.75,1.55), (1.,1.487)),
-    foot=(1.35,1.15,1.1), palm=1.487,
+    arm=((0.,10.1), (.15,10.45), (.3,10.4), (.46,9.75), (.62,9.55), (.8,8.), (.95,6.8)), middle=.8,
+    thigh=((0.,13.6), (.1,14.45), (.27,13.7), (.52,11.9), (.83,9.4), (1.,8.35)),
+    calf=((0.,8.45), (.12,8.58), (.33,9.), (.55,8.75), (.84,7.2), (1.,6.9)),
+    # Keep the fullness below the elbow, with a long plane into the wrist.
+    fore=((0.,1.28), (.13,1.15), (.27,1.10), (.42,1.24), (.6,1.38), (.75,1.28), (.9,1.16), (1.,1.19)),
+    foot=(1.135,1.105,1.367), palm=1.19,
     # From the grip to the wrist: out of the back of the hand, along the fingers and to the thumb.
     # Shaft radii in the guard, right then left. The game measures the equipped weapon.
-    guard_radii=(4.15, 2.4),
-    heels={-1: (6.73,-10.92,-2.72), 1: (4.60,-10.92,-2.72)},
+    guard_radii=(3.5, 2.4),
+    heels={-1: (5.62,-8.73,-2.18), 1: (4.20,-8.73,-2.18)},
     # Where the skin goes over from one bone to the next.
-    pelvis=(144.,123.), ribs=(140.,166.), collar=(161.,182.,18.,34.), toe=(13.,23.),
+    pelvis=(145.,123.), ribs=(141.,169.), collar=(174.,195.,15.,28.), toe=(10.,18.),
     # How the bones stand to each other most of the time in play, in the space of the gear.
     guard=dict(SwordArm=(.45,.40,0.), Forearm=(-.14,0.,-.44), Grip=(-.94,.06,-.17),
                GuardArm=(-.55,-.42,-.01), GuardForearm=(-.25,-.02,-.84), GuardGrip=(.36,-.06,-.54),
@@ -592,36 +594,54 @@ FIGURE = dict(
     skin=((0xcd865a,0xd08f63), dict(rough=.62, mottle=.05, scale=.10, deep=0x4a1d1a)))
 
 
-def skeleton():
-    # The rigid clothing in Traveler.cpp and the two-hand IK in Meadow.cpp
-    # share these pivots. Keep the lower arm axes and grip distances exact.
+# The portrait and its controls travel as a unit. The company still borrows
+# the original head, in its own coordinate system.
+PORTRAIT_SCALE = .72
+HEAD_PIVOT = V((9,0,210))
+PORTRAIT_PIVOT = V((11,0,201))
+
+
+def fitted(p):
+    return HEAD_PIVOT + (V(p) - PORTRAIT_PIVOT)*PORTRAIT_SCALE
+
+
+def skeleton(body=True):
+    # Upper and lower arms take the same fraction of the authored reach.
+    # Keep the two axes of the forearms aligned with the fitted bracers.
+    r = ((-2,-24,194), (-2,-24,155.36), (38.32,-24,155.36))
+    l = ((8,22,192), (20.852,21.832,155.544), (48.32,12.76,183.6))
+    half = lambda a, b: tuple(V(a).lerp(V(b), .5))
+    place = lambda p: tuple(fitted(p)) if body else p
+    neck = (6,0,195) if body else (7,0,181)
     bones = [
         ('Root',(0,0,0),(0,0,28),None),
         ('Pelvis',(0,0,116),(0,0,134),'Root'),
         ('Spine',(0,0,134),(5,0,158),'Pelvis'),
-        ('Chest',(5,0,158),(7,0,181),'Spine'),
-        ('Neck',(7,0,181),(11,0,201),'Chest'),
-        ('Head',(11,0,201),(14,0,238),'Neck'),
-        ('Blink',(26,0,217),(26,0,219),'Head'),
-        ('Focus',(28,0,217),(28,0,219),'Head'),
-        ('Jaw',(15,0,209),(29,0,201),'Head'),
-        ('ClavicleR',(8,-5,174),(-3,-29,178),'Chest'),
-        ('SwordArm',(-3,-29,178),(-3,-29,132),'ClavicleR'),
-        ('ArmTwistR',(-3,-29,155),(-3,-29,132),'SwordArm'),
-        ('Forearm',(-3,-29,132),(45,-29,132),'SwordArm'),
-        ('ForearmTwistR',(21,-29,132),(45,-29,132),'Forearm'),
-        ('Grip',(45,-29,132),(58,-29,145),'Forearm'),
-        ('ClavicleL',(10,5,174),(10,25,175),'Chest'),
-        ('GuardArm',(10,25,175),(25.3,24.8,131.6),'ClavicleL'),
-        ('ArmTwistL',(17.7,24.9,153.3),(25.3,24.8,131.6),'GuardArm'),
-        ('GuardForearm',(25.3,24.8,131.6),(58,14,165),'GuardArm'),
-        ('ForearmTwistL',(41.7,19.4,148.3),(58,14,165),'GuardForearm'),
-        ('GuardGrip',(58,14,165),(69,14,173),'GuardForearm')]
-    for key, s, knee, ankle in [('Rear',-1,-14,-34),('Lead',1,36,28)]:
-        bones.extend([(key+'Thigh',(0,s*13,116),(knee,s*17,62),'Pelvis'),
-                      (key+'Calf',(knee,s*17,62),(ankle,s*21,13),key+'Thigh'),
-                      (key+'Foot',(ankle,s*21,13),(ankle+24,s*21,6),key+'Calf'),
-                      (key+'Toe',(ankle+16,s*21,25/3),(ankle+31,s*21,5),key+'Foot')])
+        ('Chest',(5,0,158),neck,'Spine'),
+        ('Neck',neck,place(PORTRAIT_PIVOT),'Chest'),
+        ('Head',place(PORTRAIT_PIVOT),place((14,0,238)),'Neck'),
+        ('Blink',place((26,0,217)),place((26,0,219)),'Head'),
+        ('Focus',place((28,0,217)),place((28,0,219)),'Head'),
+        ('Jaw',place((15,0,209)),place((29,0,201)),'Head'),
+        ('ClavicleR',(6,-4,190),r[0],'Chest'),
+        ('SwordArm',r[0],r[1],'ClavicleR'),
+        ('ArmTwistR',half(*r[:2]),r[1],'SwordArm'),
+        ('Forearm',r[1],r[2],'SwordArm'),
+        ('ForearmTwistR',half(*r[1:]),r[2],'Forearm'),
+        ('Grip',r[2],(49.24,-24,166.28),'Forearm'),
+        ('ClavicleL',(8,4,190),l[0],'Chest'),
+        ('GuardArm',l[0],l[1],'ClavicleL'),
+        ('ArmTwistL',half(*l[:2]),l[1],'GuardArm'),
+        ('GuardForearm',l[1],l[2],'GuardArm'),
+        ('ForearmTwistL',half(*l[1:]),l[2],'GuardForearm'),
+        ('GuardGrip',l[2],(57.56,12.76,190.32),'GuardForearm')]
+    # Both legs have 56.10 cm thighs and 55.76 cm shins. Their knees
+    # describe different arcs down to the planted feet of the guard.
+    for key, s, knee, ankle in [('Rear',-1,(-12.396,-13.5,64.344),-34),('Lead',1,(24.498,13.5,68.594),28)]:
+        bones.extend([(key+'Thigh',(0,s*11,119),knee,'Pelvis'),
+                      (key+'Calf',knee,(ankle,s*16,13),key+'Thigh'),
+                      (key+'Foot',(ankle,s*16,13),(ankle+19,s*16,6),key+'Calf'),
+                      (key+'Toe',(ankle+12,s*16,25/3),(ankle+24,s*16,5),key+'Foot')])
     return bones
 
 
@@ -630,19 +650,31 @@ def build(new_mesh, body=True):
     m = Sculpt('Rowan')
     portrait(m)
     locks(m)
-    throat(m)
-    figure = wear(m, skeleton(), FIGURE) if body else None
+    bones = skeleton(body)
+    if body:
+        from company.physique.rowan_form import roll_joints
+        from company.physique.rowan_skin import neckline
+        m.vertices = [fitted(p) for p in m.vertices]
+        figure = wear(m, bones, FIGURE)
+        bones.extend(roll_joints(figure.s))
+        neck_weights = neckline(m, figure.form)
+    else:
+        throat(m)
     m.create(new_mesh)
 
     def weights(x,y,z,part,index):
+        if body and part == HEAD:
+            x, y, z = PORTRAIT_PIVOT + (V((x,y,z)) - HEAD_PIVOT) / PORTRAIT_SCALE
         if part == HEAD:
             blink, focus = m.expression[index]
             jaw = smooth(205.5,204.32,z)*smooth(15.,26.,x)
             return {'Head':max(0.,1-blink-focus-jaw),'Blink':blink,'Focus':focus,'Jaw':jaw}
         if part == NECK:
+            if body:
+                return neck_weights(index)
             head = smooth(193.,205.,z)
             chest = smooth(194.,181.,z)
             return {'Chest':chest,'Neck':1-chest-head,'Head':head}
         return figure.bend(index)
 
-    return figure.joints(skeleton()) if body else skeleton(), weights, FINISHES
+    return figure.joints(bones) if body else bones, weights, FINISHES

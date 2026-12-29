@@ -133,6 +133,7 @@ struct Rest
     // The margin keeps the elbow bent as an arm reaches its full span.
     // A resting arm with no load can hang closer to straight.
     double Reserve = 1.6;
+    bool FitElbow = false; // A fitted two-handed grip can pivot at the elbow to spare the wrist.
     double Upper() const { return Length(Elbow - Shoulder); }
     double Lower() const { return Length(Hand - Elbow); }
     // The bone that is left when the hand takes its own part of that length.
@@ -149,14 +150,16 @@ struct Pose
     double Roll = 0;                // Of the wrist about the forearm. Zero has the thumb on the side of the shoulder.
 };
 
-inline Pose Solve(const Rest &Of, const Vec &Shoulder, const Vec &Target, double Out)
+inline Pose Solve(const Rest &Of, const Vec &Shoulder, const Vec &Target, double Out, double Pivot = 0.)
 {
     const double L1 = Of.Upper(), L2 = Of.Fore();
     Pose P;
     const Vec Way = Unit(Target - Shoulder);
     const double D = std::clamp(Length(Target - Shoulder), std::abs(L1 - L2) + 1., L1 + L2 - Of.Reserve);
     const double Along = (L1 * L1 - L2 * L2 + D * D) / (2 * D);
-    const Vec Aside = ElbowSide(Way, Of.Side, Out);
+    Vec Aside = ElbowSide(Way, Of.Side, Out);
+    if (Pivot != 0.)
+        Aside = About(Way, Pivot)(Aside);
     P.Elbow = Shoulder + Way * Along + Aside * std::sqrt(std::max(0., L1 * L1 - Along * Along));
     P.Hand = P.Wrist = Shoulder + Way * D;
     P.Upper = Unit(P.Elbow - Shoulder);
@@ -226,7 +229,7 @@ struct Reached
     Turn Eased; // What the hand gave way by.
 };
 inline Reached Reach(const Rest &Of, const Vec &Shoulder, const Vec &Target, const Turn &Asked, const Vec &Fingers,
-                     double Out, double Holds, double Loose, double Guide = 0., bool FinishGrip = false)
+                     double Out, double Holds, double Loose, double Guide = 0., bool FinishGrip = false, double Pivot = 0.)
 {
     const Vec Ahead = Asked(Fingers), Thumb = Asked({0, 0, 1});
     const double Slack = Loose * (1. - Holds), Long = Length(Of.Wrist);
@@ -242,7 +245,7 @@ inline Reached Reach(const Rest &Of, const Vec &Shoulder, const Vec &Target, con
     double Step = 1.;
     for (int Round = 0; Round < 40; ++Round)
     {
-        R.Arm = Solve(Of, Shoulder, Wrist, Out);
+        R.Arm = Solve(Of, Shoulder, Wrist, Out, Pivot);
         R.Eased = Relieve(R.Arm, Ahead, Thumb, Of.Side, Holds, Guide);
         R.Eased = Toward(R.Eased(Ahead), R.Arm.Lower, Slack) * R.Eased;
         const Vec Move = Target + (R.Eased * Asked)(Of.Wrist) - Wrist;
@@ -256,7 +259,7 @@ inline Reached Reach(const Rest &Of, const Vec &Shoulder, const Vec &Target, con
                 const Vec Wanted = Target + (R.Eased * Asked)(Of.Wrist);
                 const double Now = Length(Wrist - Shoulder), Next = Length(Wanted - Shoulder);
                 if (Near < Now && Now < Far && Near < Next && Next < Far)
-                    R.Arm = Solve(Of, Shoulder, Wanted, Out);
+                    R.Arm = Solve(Of, Shoulder, Wanted, Out, Pivot);
             }
             break;
         }
@@ -310,7 +313,51 @@ inline Settled Settle(const Rest &Of, const Vec &Root, const Vec &Socket, const 
     // hyperextending the elbow.
     const Vec Still = Way(Shoulder);
     Shoulder = Shoulder + Unit(Still) * std::clamp(Length(Still) - (Span - 1.25 * Of.Reserve), 0., 10.);
-    return {Shoulder, Reach(Of, Shoulder, Do.Target, Do.Hand, Do.Fingers, Do.Out, Do.Holds, Do.Loose, Do.Guide, FinishGrip)};
+    const auto At = [&](double Angle) {
+        return Reach(Of, Shoulder, Do.Target, Do.Hand, Do.Fingers, Do.Out, Do.Holds, Do.Loose, Do.Guide, FinishGrip, Angle);
+    };
+    Reached Got = At(0.);
+    if (!Of.FitElbow || !FinishGrip)
+        return {Shoulder, Got};
+
+    // The shorter forearm leaves less room to bend the wrist on a rigid grip.
+    // Pivot the elbow around the shoulder-to-wrist line to seat the fist. Look
+    // either way, then find the smallest turn that keeps the shaft straight.
+    const Vec Axis = Do.Hand({0, 0, 1}), Fingers = Do.Hand(Do.Fingers);
+    const auto Error = [&](const Reached &R) {
+        const Vec Up = R.Eased(Axis);
+        // A little clearance at the bend limit covers the final wrist solve.
+        return Between(Axis, Up) + std::max(0., Strain(R.Arm, R.Eased(Fingers), Up, Of.Side) - .995);
+    };
+    constexpr double Step = .075, Seated = 1.e-8;
+    double Best = Error(Got);
+    for (int I = 1; I <= 16 && Best > Seated; ++I)
+        for (double Angle : {Step * I, -Step * I})
+        {
+            const Reached Candidate = At(Angle);
+            const double Miss = Error(Candidate);
+            if (Miss >= Best)
+                continue;
+            Got = Candidate;
+            Best = Miss;
+            if (Best > Seated)
+                continue;
+            double Far = Angle, Near = Angle * (I - 1) / I;
+            for (int Round = 0; Round < 7; ++Round)
+            {
+                const double Mid = (Near + Far) * .5;
+                const Reached Next = At(Mid);
+                if (Error(Next) > Seated)
+                    Near = Mid;
+                else
+                {
+                    Got = Next;
+                    Far = Mid;
+                }
+            }
+            break;
+        }
+    return {Shoulder, Got};
 }
 
 // How far the forearm has to roll for a hand that is held this way. No forearm
@@ -346,11 +393,43 @@ template <class Winding> Turn Swing(const Turn &From, const Turn &To, double Sha
 // casts the skin in the guard and bends it back by the same numbers, so change both.
 struct Skin
 {
-    Turn Shoulder, Biceps, Ulna, Radius;
+    Turn Shoulder, Biceps, Ulna, Radius, Clavicle;
     Vec Wrist;
     double Wrung = 0; // Between both ends of the upper arm.
+
+    // Rowan's two end frames agree on the elbow-to-wrist axis. With
+    // linear skinning a half turn between them would flatten the middle
+    // to a line. Split that rotation along the same axis before blending.
+    static constexpr int Sections = 8;
+    Turn Forearm(int Index) const
+    {
+        if (Index == 0)
+            return Ulna;
+        if (Index == Sections)
+            return Radius;
+        const Turn Roll = Radius * Ulna.Back();
+        const Vec Axis = Vec{Roll.X, Roll.Y, Roll.Z} * (Roll.W < 0. ? -1. : 1.);
+        return About(Axis, Roll.Angle() * Index / Sections) * Ulna;
+    }
 };
-inline Skin Flesh(const Rest &Of, const Pose &P, const Turn &Hand, bool CommonAxis = false, double Slant = 0.)
+// The deltoid spans the clavicle and the upper arm. Share a raised arm's
+// turn between the two sides of the seam, without moving a joint centre.
+inline void LiftShoulder(Skin &S, const Vec &Upper, double Side, const Turn &Open)
+{
+    const double Across = Ease(-.29, .5, -Side * Upper.X) * Ease(-.13, .43, Upper.Y);
+    const double Up = Ease(-.48, .6, Upper.Z);
+    const Turn Pull = S.Shoulder * (S.Clavicle * Open).Back();
+    // Ease out near a half-turn, where the shortest direction would flip.
+    const double Share = (1. - (1. - Across) * (1. - .86 * Up)) * Ease(.01, .2, std::abs(Pull.W));
+    const Vec Axis = Vec{Pull.X, Pull.Y, Pull.Z} * (Pull.W < 0. ? -1. : 1.);
+    const double Arc = Pull.Angle() * Share;
+    S.Clavicle = About(Axis, .24 * Arc) * S.Clavicle;
+    const Turn Out = About({0., 1., 0.}, -6. * Share * Side * Pi / 180.);
+    S.Shoulder = Out * About(Axis, -.18 * Arc) * S.Shoulder;
+}
+
+inline Skin Flesh(const Rest &Of, const Pose &P, const Turn &Hand, bool CommonAxis = false, double Slant = 0.,
+                  const Turn *RowanClavicle = nullptr)
 {
     const bool Left = Of.Side > 0;
     // Shared skin rotation and elbow fold, checked against both sculpted guards.
@@ -358,7 +437,8 @@ inline Skin Flesh(const Rest &Of, const Pose &P, const Turn &Hand, bool CommonAx
     const double Fold = (Left ? 53.5 : 29.) * Pi / 180.;
     // The thumb rests at this angle from the bend of the elbow, which takes a share of any more.
     const double Rests = (Left ? 10. : -50.) * Pi / 180., Share = .35;
-    const Vec U = Unit(Of.Elbow - Of.Shoulder), V = Unit(Of.Hand - Of.Elbow);
+    const Vec U = Unit(Of.Elbow - Of.Shoulder);
+    const Vec V = Unit((RowanClavicle ? Of.Hand + Of.Heel : Of.Hand) - Of.Elbow);
     Skin S;
     const auto Rolls = [&U](const Turn &T) {
         return std::remainder(2. * std::atan2(Dot({T.X, T.Y, T.Z}, U), T.W), 2. * Pi);
@@ -376,7 +456,7 @@ inline Skin Flesh(const Rest &Of, const Pose &P, const Turn &Hand, bool CommonAx
     const bool Bends = Length(Of.Wrist) > 0.;
     // Guard.hold casts the twist bone along the sculpted grip-to-wrist offset.
     // Opening the hand moves the wrist, but does not change that axis in the skin.
-    const Vec Heel = Hand(Of.Heel);
+    const Vec Heel = Hand(RowanClavicle && Bends ? Vec{0, -1, 0} : Of.Heel);
     S.Wrist = Bends ? P.Wrist : P.Hand + Heel;
     const Vec Axis = Unit(S.Wrist - P.Elbow), Crook = Cross(P.Hinge, P.Lower);
     const Turn Straight = Toward(Heel, P.Elbow - S.Wrist);
@@ -384,7 +464,16 @@ inline Skin Flesh(const Rest &Of, const Pose &P, const Turn &Hand, bool CommonAx
     // The sine agrees with small turns and is zero again half way around, so nothing snaps there.
     const double Turned = Round(Axis, Crook, Straight(Hand({0, 0, 1}))) - Rests;
     S.Ulna = About(Axis, Share * std::sin(Turned)) * Carry(V, Unit(Cross(U, V)), Axis, Unit(Cross(Axis, Crook)));
-    if (CommonAxis)
+    if (RowanClavicle)
+    {
+        // The fitted skin uses the wrist rather than the centre of the grip
+        // as its axis at both ends. Match the open arm in rowan_form.opened.
+        S.Radius = S.Radius * Toward(V, {0., 1., 0.});
+        S.Clavicle = *RowanClavicle;
+        const Turn Open = Toward(Cast, Unit({Of.Side * .51, -.06, -1.})) * Start;
+        LiftShoulder(S, P.Upper, Of.Side, Open);
+    }
+    else if (CommonAxis)
     {
         // Both ends turn about the line through the skin in the bind pose.
         // A grip is off that line. Using its heel as the second axis would

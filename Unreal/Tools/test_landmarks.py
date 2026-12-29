@@ -21,8 +21,8 @@ class LandmarkTests(unittest.TestCase):
         landmarks.imported(self.reference)
 
     def test_shifted_shoulder(self):
-        self.reference["Rowan"]["swordarm"] = ("clavicler", (-3, 28, 178))
-        with self.assertRaisesRegex(ValueError, r"Rowan/SwordArm .*expected \(-29, -3, 178\).*observed \(-28, -3, 178\)"):
+        self.reference["Rowan"]["swordarm"] = ("clavicler", (-2, 23, 194))
+        with self.assertRaisesRegex(ValueError, r"Rowan/SwordArm .*expected \(-24, -2, 194\).*observed \(-23, -2, 194\)"):
             landmarks.imported(self.reference)
 
     def test_shifted_hips(self):
@@ -31,7 +31,7 @@ class LandmarkTests(unittest.TestCase):
                 with self.subTest(name=name, key=key):
                     joints = self.reference[name]
                     parent, xyz = joints[key.lower()]
-                    joints[key.lower()] = parent, (*xyz[:2], 116.011)
+                    joints[key.lower()] = parent, (*xyz[:2], xyz[2] + .011)
                     with self.assertRaisesRegex(ValueError, rf"{name}/{key} .*expected .*observed"):
                         landmarks.imported(self.reference)
                     joints[key.lower()] = parent, xyz

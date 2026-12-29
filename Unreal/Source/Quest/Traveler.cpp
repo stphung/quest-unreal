@@ -2363,7 +2363,7 @@ void Tassets(Mesh &Legs, const Piece &Armor, bool Fitted)
     }
 }
 
-void Jerkin(Mesh &Chest, const Piece &Armor, const Piece &Ring, bool Fitted, bool Aspen)
+void Jerkin(Mesh &Chest, Mesh &Waist, const Piece &Armor, const Piece &Ring, bool Fitted, bool Aspen)
 {
     const bool HideArmor = Armor.Is(TEXT("Leather Armor")), Divine = Armor.Is(TEXT("Asprika"));
     const Finish Plate = Divine ? Frost : HideArmor ? Leather : Armor.Is(TEXT("Scale Mail")) ? Teal : Steel;
@@ -2385,37 +2385,37 @@ void Jerkin(Mesh &Chest, const Piece &Armor, const Piece &Ring, bool Fitted, boo
     }
     // Round the belt into the skirt. A slight drop at the sword hip
     // follows the line of the baldric underneath the separate ring slot.
-    const int32 Band = Chest.FirstVertex();
+    const int32 Band = Waist.FirstVertex();
     Chest.Loft({{{0, 0, 123.2}, 31.3, 29.9}, {{0, 0, 132.4}, 30.2, 28.7},
                 {{0, 0, 143.3}, 27.3, 26.3}}, Strong ? Midnight : Hide, 48);
-    Harness::Belt(Chest, Strong, Strong ? Midnight : Leather, Strong ? Gilt : Bronze);
+    Harness::Belt(Waist, Strong, Strong ? Midnight : Leather, Strong ? Gilt : Bronze);
     // Shorten the band and lining together about the buckle. Raise its
     // pouch with it. Leave Megingjord on its own seat.
     if (Fitted && !Strong)
-        Chest.Reshape([](V P) {
+        Waist.Reshape([](V P) {
             P.Z = 143.3 + .50 * (P.Z - 133.3);
             P.X *= .86;
             P.Y *= .96;
             return P;
         }, Band);
-    const int32 SideBag = Chest.FirstVertex();
+    const int32 SideBag = Waist.FirstVertex();
     if (Strong)
     {
         // Quest equips Megingjord as a ring. Echo its giant's-knot
         // signet in the visible belt clasp from the artifact's title.
         V P(-44, -7, 124);
-        ArmorPanel(Chest, P, 5, Bronze, Gilt,
+        ArmorPanel(Waist, P, 5, Bronze, Gilt,
                  {{-23, 8}, {-14, 13}, {16, 13}, {25, 7}, {20, -7}, {0, -13}, {-21, -8}}, .008);
         for (int S : {-1, 1})
-            Jewel(Chest, P + V(-5, 12 * S, 1), 9, 10, Midnight, Gilt);
-        ArmorStud(Chest, P + V(-6.71, 0, 1), 6.7, Gilt, Storm);
+            Jewel(Waist, P + V(-5, 12 * S, 1), 9, 10, Midnight, Gilt);
+        ArmorStud(Waist, P + V(-6.71, 0, 1), 6.7, Gilt, Storm);
     }
     else
     {
         // Pleated deerskin belt pouch. Flap, rolled lip and brass press
         // stud all follow the same rounded pattern as the bag underneath.
         const V P(-33., -13.77, Fitted ? 134.42 : 124.42);
-        Chest.Loft({{P + V(.1, .7, -11.63), 3.54, 5.71},
+        Waist.Loft({{P + V(.1, .7, -11.63), 3.54, 5.71},
                     {P + V(-.6, .3, -9.42), 6.17, 10.42},
                     {P + V(.3, 0, -2.42), 7.59, 11.72},
                     {P + V(1.23, -.3, 6.42), 6.51, 10.48},
@@ -2427,7 +2427,7 @@ void Jerkin(Mesh &Chest, const Piece &Armor, const Piece &Ring, bool Fitted, boo
                          U * (10.3 + .83 * T) - .41 * T,
                          11.72 * cos(Turn) + Lip * T * T - 1.25 * U);
         };
-        Chest.Patch(21, 14, [&](int I, int J) {
+        Waist.Patch(21, 14, [&](int I, int J) {
             const double U = I * .1 - 1., T = J / 13.;
             const V A = Flap(U + .001, T) - Flap(U - .001, T);
             const V B = Flap(U, T + .001) - Flap(U, T - .001);
@@ -2437,17 +2437,17 @@ void Jerkin(Mesh &Chest, const Piece &Armor, const Piece &Ring, bool Fitted, boo
         for (int I = -7; I < 7; ++I)
         {
             const double U = I / 7.;
-            Chest.Stem(Flap(U, 1.), Flap(U + 1. / 7., 1.), .51, .47, Hide.Shade(.71), 6);
+            Waist.Stem(Flap(U, 1.), Flap(U + 1. / 7., 1.), .51, .47, Hide.Shade(.71), 6);
             if (I % 2)
-                Chest.Stem(Flap(U, .89) + Front * .13, Flap(U + .14, .89) + Front * .13, .24, .25, Rawhide, 5);
+                Waist.Stem(Flap(U, .89) + Front * .13, Flap(U + .14, .89) + Front * .13, .24, .25, Rawhide, 5);
         }
         const V Clasp = Flap(.02, .7) + Front * .31;
-        ArmorStud(Chest, Clasp + Front * .32, 3.1, Hide, Bronze);
+        ArmorStud(Waist, Clasp + Front * .32, 3.1, Hide, Bronze);
     }
     // Hang the pouch behind Aspen's swinging elbow. Move the clasp,
     // stitching and flap on the same arc as the leather.
     if (Aspen)
-        Chest.Reshape([Strong](V P) { return P.RotateAngleAxis(Strong ? 33. : 40., V::UpVector); }, SideBag);
+        Waist.Reshape([Strong](V P) { return P.RotateAngleAxis(Strong ? 33. : 40., V::UpVector); }, SideBag);
 }
 
 void Signet(Mesh &M, const Piece &Ring)
@@ -3150,7 +3150,21 @@ Traveler::Traveler(const Outfit &Gear, bool Filmed)
     Leg(LeadBoot, LeadShin, 1, Gear.Boots);
     const bool Fitted = !Filmed && Gear.Body == Figure::Aspen && !Gear.Armor.Worn();
     Tassets(Legs, Gear.Armor, Fitted);
-    Jerkin(Chest, Gear.Armor, Gear.Ring, Fitted, !Filmed && Gear.Body == Figure::Aspen);
+    // The top of Rowan's riding coat tucks inside the belt. Keep
+    // the buckle and pouch with the hips even on a deep forward bend.
+    const bool BeltOnHips = Gear.Body == Figure::Rowan && !Filmed;
+    if (BeltOnHips)
+        Legs.Reshape([](V P) {
+            const double Tuck = FMath::SmoothStep(112., 125., P.Z)
+                              * (1. - FMath::SmoothStep(28., 41., FMath::Abs(P.X)));
+            // Ease the back over the shirt as the pelvis turns under it.
+            // Lose the extra cloth inside the belt and before the hip plates.
+            const double Back = FMath::SmoothStep(100., 116., P.Z) * (1. - FMath::SmoothStep(128., 133., P.Z))
+                              * FMath::SmoothStep(0., 16., -P.Y) * (1. - FMath::SmoothStep(25., 36., FMath::Abs(P.X)));
+            return V(P.X * (1. - .057 * Tuck + .12 * Back), P.Y * (1. - .071 * Tuck + .13 * Back), P.Z);
+        });
+    const int32 BeltStart = Legs.FirstVertex();
+    Jerkin(Chest, BeltOnHips ? Legs : Chest, Gear.Armor, Gear.Ring, Fitted, !Filmed && Gear.Body == Figure::Aspen);
     Mantlet(Shoulder, Gear.Armor);
     Arms(*this, Gear);
     if (!Gear.Helmet.Worn() && Gear.HoodDown)
@@ -3162,5 +3176,14 @@ Traveler::Traveler(const Outfit &Gear, bool Filmed)
     if (Filmed)
         Blade(Weapon, Gear.Weapon);
     Fit(Gear, Filmed);
+    // Make room for the tucked shirt above the iliac crest. Keep the
+    // same course around the hip for the studs, stitching and clasp.
+    if (BeltOnHips)
+        Legs.Reshape([](V P) {
+            const double Top = FMath::SmoothStep(131., 145., P.Z);
+            const double Rise = FMath::SmoothStep(128., 144., P.Z);
+            return V(P.X * (1.062 + .075 * Top) * (1. + .06 * Rise),
+                     (P.Y * (1.061 + .080 * Top) + .23) * (1. + .122 * Rise), P.Z);
+        }, BeltStart);
 }
 } // namespace Meadow

@@ -571,9 +571,12 @@ class SourceTests(unittest.TestCase):
         rowan = (art.TOOLS / "rowan.py").read_text(encoding="utf-8")
         aspen = (art.TOOLS / "aspen.py").read_text(encoding="utf-8")
         joints = lambda text: [tuple(map(float, p)) for p in re.findall(point, text)]
-        bone = lambda name: joints(re.search(rf"^ +\('{name}',(.*)$", rowan, re.M)[1])[:2]
+        # Rowan's arm bones now share a chain of shoulder, elbow and grip points.
+        skeleton = next(node for node in ast.parse(rowan).body if isinstance(node, ast.FunctionDef) and node.name == "skeleton")
+        chains = {node.targets[0].id: ast.literal_eval(node.value) for node in skeleton.body
+                  if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and node.targets[0].id in ("r", "l")}
         arms = re.search(r"^ARMS = \{True: (.*)\n +False: (.*)\}$", aspen, re.M)
-        heroes = {"rowan": [bone(upper) + bone(lower)[1:] for upper, lower in (("SwordArm", "Forearm"), ("GuardArm", "GuardForearm"))],
+        heroes = {"rowan": [chains["r"], chains["l"]],
                   "aspen": [joints(arms[1]), joints(arms[2])]}
         for hero, (sword, guard) in heroes.items():
             for part in (0, 1):

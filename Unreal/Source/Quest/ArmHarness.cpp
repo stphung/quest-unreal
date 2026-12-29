@@ -271,11 +271,24 @@ FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQ
     const bool Split = Rig->GetBoneIndex(Biceps) != INDEX_NONE, Wristed = Rig->GetBoneIndex(TwistBone) != INDEX_NONE;
     const FTransform Muscle = Split ? Rig->GetBoneTransformByName(Biceps, Space) : A;
     const FTransform Radius = Wristed ? Rig->GetBoneTransformByName(TwistBone, Space) : C;
+    static const FName NearRoll[] = {TEXT("ForearmRollR1"), TEXT("ForearmRollR2"), TEXT("ForearmRollR3"), TEXT("ForearmRollR4"),
+                                     TEXT("ForearmRollR5"), TEXT("ForearmRollR6"), TEXT("ForearmRollR7")};
+    static const FName FarRoll[] = {TEXT("ForearmRollL1"), TEXT("ForearmRollL2"), TEXT("ForearmRollL3"), TEXT("ForearmRollL4"),
+                                    TEXT("ForearmRollL5"), TEXT("ForearmRollL6"), TEXT("ForearmRollL7")};
+    static_assert(UE_ARRAY_COUNT(NearRoll) == Anatomy::Skin::Sections - 1 && UE_ARRAY_COUNT(FarRoll) == UE_ARRAY_COUNT(NearRoll));
+    const FName *RollBones = Right ? NearRoll : FarRoll;
+    const bool Rolls = Wristed && Rig->GetBoneIndex(RollBones[Anatomy::Skin::Sections - 2]) != INDEX_NONE;
+    // Read the rest frames before moving any of their parents.
+    FTransform Forearm[Anatomy::Skin::Sections - 1];
+    if (Rolls)
+        for (int32 I = 0; I < Anatomy::Skin::Sections - 1; ++I)
+            Forearm[I] = Rig->GetBoneTransformByName(RollBones[I], Space);
     const FVector Socket = A.GetLocation();
     const double Full = (B.GetLocation() - Socket).Size() + (C.GetLocation() - B.GetLocation()).Size();
     // The rest pose is as large as the rig is drawn.
     const double Size = Full / FMath::Max(1., Rest.Upper() + Rest.Lower());
     Anatomy::Rest Limb = Drawn(Size);
+    Limb.FitElbow = Rolls;
     Limb.Reserve -= 1.24 * FMath::Clamp(Relax, 0., 1.) * (1. - Holds);
     const auto Inward = [&](const FVector &P) { return To(Chest.UnrotateVector(P)); };
     const FQuat Asked = Chest.Inverse() * Wrist;
@@ -288,12 +301,6 @@ FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQ
         {Inward(Target), Turn{Asked.X, Asked.Y, Asked.Z, Asked.W}, Ahead, ElbowOut, FMath::Clamp(Holds, 0., 1.),
          FMath::Clamp(Loose, 0., 1.), Burden, Inward(ShoulderSlide), Guide}, FinishGrip);
     const FVector Shoulder = Chest.RotateVector(From(Found.Shoulder));
-    if (Collared)
-    {
-        auto Clavicle = Rig->GetBoneTransformByName(Collar, Space);
-        Clavicle.SetRotation(FQuat::FindBetweenVectors(Socket - Start, Shoulder - Start) * Clavicle.GetRotation());
-        Rig->SetBoneTransformByName(Collar, Clavicle, Space);
-    }
     const Anatomy::Reached &Now = Found.Got;
     const Anatomy::Pose &Arm = Now.Arm;
     const Turn &Eased = Now.Eased;
@@ -306,7 +313,17 @@ FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQ
 
     // The skin. Every bone still turns with the chest here.
     const double Slant = Right ? Shape->RightSlant : Shape->LeftSlant;
-    const Anatomy::Skin Skin = Anatomy::Flesh(Limb, Arm, Hold, Shape->CommonAxis, Slant);
+    const FQuat Lift = Collared ? FQuat::FindBetweenVectors(Socket - Start, Shoulder - Start) : FQuat::Identity;
+    const FQuat Local = Chest.Inverse() * Lift * Chest;
+    const Turn Shrug{Local.X, Local.Y, Local.Z, Local.W};
+    const Anatomy::Skin Skin = Anatomy::Flesh(Limb, Arm, Hold, Shape->CommonAxis, Slant, Rolls ? &Shrug : nullptr);
+    if (Collared)
+    {
+        auto Clavicle = Rig->GetBoneTransformByName(Collar, Space);
+        const FQuat By = Rolls ? Outward(Skin.Clavicle) * Chest.Inverse() : Lift;
+        Clavicle.SetRotation(By * Clavicle.GetRotation());
+        Rig->SetBoneTransformByName(Collar, Clavicle, Space);
+    }
     const auto Move = [&](FName Name, FTransform Bone, const Turn &By, const FVector &Spot) {
         Bone.SetRotation(Outward(By) * Chest.Inverse() * Bone.GetRotation());
         Bone.SetLocation(Spot);
@@ -315,12 +332,16 @@ FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQ
     Move(Upper, A, Split ? Skin.Shoulder : Skin.Biceps, Shoulder);
     if (Split)
         Move(Biceps, Muscle, Skin.Biceps, Shoulder + Outward(Skin.Biceps).RotateVector(Chest.UnrotateVector(Muscle.GetLocation() - Socket)));
+    const FVector WristAt = Chest.RotateVector(From(Skin.Wrist));
     Move(Lower, B, Skin.Ulna, Elbow);
+    if (Rolls)
+        for (int32 I = 1; I < Anatomy::Skin::Sections; ++I)
+            Move(RollBones[I - 1], Forearm[I - 1], Skin.Forearm(I), FMath::Lerp(Elbow, WristAt, double(I) / Anatomy::Skin::Sections));
     if (Wristed)
-        Move(TwistBone, Radius, Skin.Radius, Chest.RotateVector(From(Skin.Wrist)));
+        Move(TwistBone, Radius, Skin.Radius, WristAt);
     Move(Palm, C, Hold, Hand);
     Glove->SetWorldLocationAndRotation(Hand, Wrist);
-    ForearmInHand = Wrist.UnrotateVector(Chest.RotateVector(From(Skin.Wrist)) - Elbow);
+    ForearmInHand = Wrist.UnrotateVector(WristAt - Elbow);
     Missed = FVector::Distance(Target, Hand);
 #if !UE_BUILD_SHIPPING
     // One line for each hand and picture. It finds the moments of a film where a
@@ -333,7 +354,8 @@ FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQ
 
     // The plate rides on the shoulder. A raised arm pushes it out and up, clear
     // of the neck.
-    const double Broad = FMath::Abs(Rest.Shoulder.X) / 29.;
+    // The fitted cap on Rowan is narrower than the span of the shoulders.
+    const double Broad = Rolls ? .66 : FMath::Abs(Rest.Shoulder.X) / 29.;
     const double Clear = 1.9 * Anatomy::Ease(60, 120, Anatomy::Raised(Arm.Upper));
     // As the elbow goes behind the back, the front strap draws the saddle
     // back over the deltoid instead of leaving it against the breastplate.

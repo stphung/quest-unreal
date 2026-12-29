@@ -76,7 +76,22 @@ def measure(figure, suits, reuse):
         unreal(f"Arms_{figure}", log, "-nullrhi", "-QuestArmAudit", "-ExecCmds=t.MaxFPS 0")
     found = defaultdict(dict)
     coats = set(WARDROBE) if figure == "female" else set()
+    backs = set(WARDROBE) if figure == "male" else set()
     for line in log.read_text(errors="replace").splitlines():
+        if "Quest rear fit " in line:
+            parts = line.partition("Quest rear fit ")[2].split()
+            if len(parts) != 7 or parts[0] not in backs:
+                raise SystemExit(f"Unexpected rear fitting in {log}: {line}")
+            suit = parts[0]
+            backs.remove(suit)
+            # The shirt reached 18.72 and 15.24 cm behind the hips in the
+            # walk and reach. Allow the coat to clear it and taper into the belt.
+            low, high, plate = parts[1:3], parts[3:5], parts[5:7]
+            if not all(19. < float(v) < 22.5 for v in low) or not all(15.5 < float(v) < 18.5 for v in high):
+                raise SystemExit(f"Rowan's {suit} coat misses the shirt or the belt in {log}: {line}")
+            if WARDROBE[suit] and WARDROBE[suit][1] in ("Plate Mail", "Asprika"):
+                if not all(16. < float(v) < 18.5 for v in plate):
+                    raise SystemExit(f"Rowan's {suit} backplate misses the shirt in {log}: {line}")
         if "Quest riding coat " in line:
             parts = line.partition("Quest riding coat ")[2].split()
             if len(parts) != 3 or parts[0] not in coats or WARDROBE[parts[0]]:
@@ -113,8 +128,8 @@ def measure(figure, suits, reuse):
             if not math.isfinite(value) or not 0 <= frame < FRAMES:
                 raise SystemExit(f"Invalid arm measurement in {log}: {line}")
             found[suit, side][name] = value, frame
-    if coats:
-        raise SystemExit(f"Missing coat measurements for {sorted(coats)} in {log}")
+    if coats or backs:
+        raise SystemExit(f"Missing coat measurements for {sorted(coats | backs)} in {log}")
     wanted = {(suit, side) for suit in WARDROBE for side in ("right", "left")}
     if set(found) != wanted or any(set(row) != set(LIMITS) for row in found.values()):
         raise SystemExit(f"Some fittings were not measured. Read {log}")

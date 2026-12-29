@@ -1,4 +1,4 @@
-"""Check the skin used to fit Aspen's clothes, without exporting a second hero."""
+"""Check the heroes' fitting surfaces without exporting a second hero."""
 from pathlib import Path
 import sys
 
@@ -397,6 +397,72 @@ def sleeves(hero):
                     f'{tag} elbow turns inside out near extension at {roll} degrees of roll')
 
 
+def closed(v, faces):
+    import numpy as np
+
+    # Every directed edge must have exactly one opposite. A separate closed
+    # cap or floating toe also changes the Euler characteristic.
+    a, b, c = faces.T.astype(np.int64)
+    start, end = np.r_[a, b, c], np.r_[b, c, a]
+    edges = np.unique(start * len(v) + end)
+    require(len(edges) == len(start) and np.array_equal(edges, np.sort(end * len(v) + start)),
+            'Open seam, coincident face or inconsistent winding')
+    require(len(v) - len(edges) // 2 + len(faces) == 2, 'Unexpected island or hole in the skin')
+
+
+def check_rowan():
+    """Check the same surface, dressed mesh and wrist frames used by the exporter."""
+    import numpy as np
+    import rowan
+    from company import road
+    from company.physique.rowan_form import roll_bones, roll_joints
+    from company.physique.rowan_skin import neckline
+    from figure import Sculpt
+
+    # The fitted collar replaces the old neck. Exercise the export path
+    # with no neck vertices until the shirt has been fitted.
+    mesh = Sculpt('Rowan')
+    bones = rowan.skeleton()
+    hero = road.wear(mesh, bones, rowan.FIGURE)
+    skin = hero.form
+    before = len(mesh.vertices)
+    collar = neckline(mesh, skin)
+    require(len(mesh.vertices) > before, 'No fitted neck above the collar')
+    for i in range(before, len(mesh.vertices)):
+        require(abs(1. - sum(collar(i).values())) < .02, 'Lost Rowan neck weight')
+    closed(skin.points, skin.faces)
+    for rows in (skin.rest, skin.normals, skin.dye):
+        require(rows.shape == skin.points.shape and np.isfinite(rows).all(), 'Incomplete Rowan skin')
+    require(np.allclose(np.linalg.norm(skin.normals, axis=1), 1.), 'Degenerate Rowan skin normal')
+    require(np.min(skin.dye) >= 0. and np.max(skin.dye) <= 1., 'Out of range Rowan paint')
+    for label, table in [('skin', np.column_stack(list(skin.weights.values()))), ('outfit', hero.table)]:
+        require(np.min(table) >= 0. and np.allclose(table.sum(axis=1), 1.), f'Lost Rowan {label} weight')
+    joints = hero.joints([*bones, *roll_joints(hero.s)])
+    keys = {k for k, *_ in joints}
+    require(len(keys) == len(joints) and set(hero.bones) <= keys, 'Missing or duplicate Rowan joint')
+    for side, (_, elbow, _) in road.ARM.items():
+        wrist = road.TWIST[side]
+        rolls = roll_bones(side)
+        require(len(rolls) == 7, 'ArmHarness expects seven intermediate forearm joints')
+        for key in rolls:
+            require(hero.table[:, hero.bones.index(key)].max() > .5, f'Unused {key} on dressed Rowan')
+        # Each joint must carry the same line into both the guard and the
+        # open cast. A turn around the grip instead bows the exposed arm.
+        for frame in (hero.s, skin.open.s):
+            shaft = frame.at[wrist] - frame.at[elbow]
+            axis = frame.to[wrist] - frame.to[elbow]
+            # The offset grip turns in the guard. Its wrist can be closer
+            # to the elbow than in the bind pose. Test direction at the
+            # posed span, and each roll joint's actual position separately.
+            require(min(np.linalg.norm(shaft), np.linalg.norm(axis)) > 1., f'Collapsed {wrist}')
+            shaft = shaft * (np.linalg.norm(axis) / np.linalg.norm(shaft))
+            for i, key in enumerate((elbow, *rolls, wrist)):
+                along = frame.to[elbow] + axis * i / (len(rolls) + 1)
+                require(np.linalg.norm(frame.to[key] - along) < .001, f'{key} misplaced along Rowan forearm')
+                require(np.linalg.norm(frame.turn[key] @ shaft - axis) < .001, f'{key} bends Rowan forearm')
+    print(f"Rowan's skin is closed over {len(skin.faces)} triangles. Both forearms share their wrist axes.")
+
+
 def check(hero, skin):
     import numpy as np
     from company import road
@@ -417,14 +483,7 @@ def check(hero, skin):
     require(np.min(weights) >= 0. and np.allclose(weights.sum(axis=1), 1.), 'Lost skin weight')
     require(np.all((weights > .001).sum(axis=1) <= 6), 'Too many bones influence one point')
 
-    # Every directed edge must have exactly one opposite. A separate closed
-    # cap or floating toe also changes the Euler characteristic.
-    a, b, c = faces.T.astype(np.int64)
-    start, end = np.r_[a, b, c], np.r_[b, c, a]
-    edges = np.unique(start * len(v) + end)
-    require(len(edges) == len(start) and np.array_equal(edges, np.sort(end * len(v) + start)),
-            'Open seam, coincident face or inconsistent winding')
-    require(len(v) - len(edges) // 2 + len(faces) == 2, 'Unexpected island or hole in the skin')
+    closed(v, faces)
 
     # Sample the actual cast, after surface relaxation, in the moving frame
     # of the rib cage. Looking only at the analytic sculpt misses lost relief.
@@ -562,6 +621,9 @@ def run():
 if __name__ == '__main__':
     if '--' not in sys.argv:
         import host
-        sys.exit(host.blender(Path(__file__)))
+        sys.exit(host.blender(Path(__file__), *sys.argv[1:]))
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    run()
+    if '--rowan' in sys.argv:
+        check_rowan()
+    else:
+        run()

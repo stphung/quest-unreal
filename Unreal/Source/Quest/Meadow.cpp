@@ -503,7 +503,8 @@ void AMeadowHUD::Dress()
     ModelParts.Shoulder.Apply(Shoulder, Surface);
     ModelParts.Shoulder.Apply(GuardShoulder, Surface);
     ModelParts.Vambrace.Apply(Vambrace, Surface);
-    Palms.CommonAxis = Gear.Body == Meadow::Figure::Aspen;
+    // The fitted Rowan rig and Aspen both twist about the elbow-to-wrist line.
+    Palms.CommonAxis = Gear.Body == Meadow::Figure::Aspen || HeroRig->GetBoneIndex(TEXT("ForearmRollR7")) != INDEX_NONE;
     SwordSide.Wear(true, Shoulder, Arm, Vambrace, RightGlove, HeroRig, Palms);
     GuardSide.Wear(false, GuardShoulder, nullptr, OffHand, LeftGlove, HeroRig, Palms);
     ModelParts.Cape.Apply(Scarf, Surface);
@@ -929,7 +930,8 @@ void AMeadowHUD::Pose()
 
     const auto &Limbs = Hero();
     const bool TwoHands = Kit.TwoHands();
-    K.Hilt = Limbs.Hand(K.Hilt, true);
+    const FVector AuthoredHilt = K.Hilt;
+    K.Hilt = Limbs.Hand(AuthoredHilt, true);
     K.Free = Limbs.Hand(K.Free, false);
     Poised = AtRoster && Limbs.Contrapposto;
     if (Poised)
@@ -1231,15 +1233,22 @@ void AMeadowHUD::Pose()
     // Where an arm is too short for the blow, even with the glide of the shoulder blade in ArmHarness,
     // the body goes down into it. The feet stay, so the knees bend for it. Work out what the arm
     // will miss at the hit, and sink into that from the start of the blow.
-    const auto Socket = [&Limbs](const FQuat &Hip, const FQuat &Back, const FQuat &Rib) {
-        return FVector(0, 0, 116) + Hip.RotateVector({0, 0, 18}) + Back.RotateVector(Limbs.Ribs - FVector(0, 0, 134)) +
-               Rib.RotateVector(Limbs.SwordArm - Limbs.Ribs);
+    const auto ShoulderAt = [](const auto &Build, const FQuat &Hip, const FQuat &Back, const FQuat &Rib) {
+        return FVector(0, 0, 116) + Hip.RotateVector({0, 0, 18}) + Back.RotateVector(Build.Ribs - FVector(0, 0, 134)) +
+               Rib.RotateVector(Build.SwordArm - Build.Ribs);
     };
+    const auto Socket = [&](const FQuat &Hip, const FQuat &Back, const FQuat &Rib) {
+        return ShoulderAt(Limbs, Hip, Back, Rib);
+    };
+    // Keep one elbow reserve in hand while fitting the shorter sword arm.
+    const bool FitArms = !IsAspen && !Acting && !LedHands;
+    const double SwordSpan = (FitArms && (Fitted || !TwoHands) ? 94. - 1.6 : 94.) * Limbs.Reach;
     const auto Missing = [&](const FVector &Hilt, const FQuat &Held, const FQuat &Rib, const FVector &From, const Rowan::Weight &Act) {
         FVector Gone = FVector::ZeroVector;
         for (int32 Round = 0; Round < 6; ++Round)
         {
-            const FVector More = SwordSide.Short(Hilt - Gone - From, Held, Rib, 0., Act.Elbow, FVector(0, Act.Reach, Act.Shoulder), 94. * Limbs.Reach);
+            const FVector More = SwordSide.Short(Hilt - Gone - From, Held, Rib, 0., Act.Elbow,
+                                                 FVector(0, Act.Reach, Act.Shoulder), SwordSpan);
             Gone += More;
             if (More.Size() < .05)
                 break;
@@ -1255,18 +1264,29 @@ void AMeadowHUD::Pose()
         Rowan::GreatMid::Path Path{HitTime, FMath::Clamp((1. - Limbs.Reach) / .139, 0., 1.), Bind, Sunk, Idle,
                                    Stance, Gesture.Blocked, Gesture.Blocked && HitTime > .38};
         Rowan::GreatMid::Control TargetKey{Stance + K.Hilt, K.Blade, K.Yaw};
+        // The path interpolates between two measured guards. Use the closest
+        // endpoint for the whole path, including its relative keys and the
+        // socket anchoring a rebound. Mixing frames would jump at the joins.
+        const auto &ShortGuard = Meadow::Build(Meadow::Figure::Aspen);
+        const auto &Controls = Limbs.Reach < ShortGuard.Reach ? ShortGuard : Limbs;
+        const FVector Offset = Limbs.Hand(AuthoredHilt, true) - Controls.Hand(AuthoredHilt, true);
+        TargetKey.H -= Offset;
+        const auto Lead = [&](const FQuat &Hip, const FQuat &Back, const FQuat &Rib) { return ShoulderAt(Controls, Hip, Back, Rib); };
         switch (Gesture.Move)
         {
-        case Rowan::Stroke::Rise: TargetKey = Path.Rise(TargetKey, K, Action, Limbs, Socket); break;
+        case Rowan::Stroke::Rise: TargetKey = Path.Rise(TargetKey, K, Action, Controls, Lead); break;
         case Rowan::Stroke::Drive:
         {
             const auto FreeStep = Rowan::Footwork(.38, Kit, {Rowan::Stroke::Drive, Rowan::Guard::Low, false, true});
-            TargetKey = Path.Drive(TargetKey, Limbs, FVector(FreeStep.Cross, -152 + FreeStep.Shift, -13 + FreeStep.Sink));
+            TargetKey = Path.Drive(TargetKey, Controls, FVector(FreeStep.Cross, -152 + FreeStep.Shift, -13 + FreeStep.Sink));
             break;
         }
         case Rowan::Stroke::Cross: TargetKey = Path.Cross(TargetKey, Action, Gesture, Kit); break;
-        case Rowan::Stroke::Cleave: TargetKey = Path.Cleave(TargetKey, Limbs); break;
+        case Rowan::Stroke::Cleave: TargetKey = Path.Cleave(TargetKey, Controls); break;
         }
+        // Return to the fitted shoulder off the bind. At contact both guards
+        // strike the same mark regardless of their different socket heights.
+        TargetKey.H += (Limbs.SwordArm - Controls.SwordArm) * (1. - (HitTime < ContactTime ? Sunk : Bind));
         Base += Path.Sink * Sunk;
         // Keep the ordinary transition to rest when the opponent leaves.
         K.Hilt = FMath::Lerp(TargetKey.H - Stance - Path.Sink * Sunk, K.Hilt, RestPose);
@@ -1287,6 +1307,29 @@ void AMeadowHUD::Pose()
         // The fist keeps its place in the world while the edge is on its mark.
         K.Hilt -= Sink * Bind;
     }
+    // The fitted shoulder can put a fixed palm target beyond the arm.
+    // Allow for the collarbone and wrist before moving the body to make
+    // up the remaining distance. The leg solve below keeps the feet planted.
+    const FVector GuardSocket = Socket(Hips, LowerBack, Chest) + Chest.RotateVector(Limbs.GuardArm - Limbs.SwordArm);
+    const auto GuardFit = [&](const FVector &Point, const FQuat &Wrist, double Load, double Out, const FVector &Slide) {
+        // The scapula glides as the arm extends. Share that travel gradually
+        // with the stance, so the body needn't lurch when it reaches the limit.
+        const double Glide = 11. * Load * Limbs.Reach;
+        FVector Fit = FVector::ZeroVector;
+        for (int32 Round = 0; Round < 6; ++Round)
+        {
+            const FVector More = GuardSide.Short(Point - GuardSocket - Fit, Wrist, Chest, Load, Out, Slide, 94. * Limbs.Reach - Glide);
+            if (More.Size() < (Load > 0. ? .025 : .05))
+                break;
+            Fit += More;
+        }
+        if (Glide > 0.)
+        {
+            const double D = Fit.Size();
+            Fit = Fit * (D < Glide ? .5 * D / Glide : 1. - .5 * Glide / D);
+        }
+        return Fit;
+    };
     if (Sunk > 0.)
     {
         // Around the hit the same blow can reach a little further still.
@@ -1295,11 +1338,47 @@ void AMeadowHUD::Pose()
         const FVector Last = Late > 0. ? Late * Missing(K.Hilt, Held, Chest, Socket(Hips, LowerBack, Chest), Action) : FVector::ZeroVector;
         Base += Last;
         K.Hilt -= Last;
+        // Take up excess reach in the arm before the weapon is bound.
+        if (!TwoHands && FitArms)
+        {
+            const FVector Gone = Missing(K.Hilt, Held, Chest, Socket(Hips, LowerBack, Chest), Action);
+            K.Hilt -= Gone * (Motion(Sunk, 0., .5) * (1. - Bind));
+        }
+        // The rear wrist depends on this frame's handle, even on a gear change.
+        if (FitArms && (Fitted || Spear))
+        {
+            LeftHand->Pose(LeftHaft, 1., None);
+            Palms.Left = LeftHand->Wrist();
+        }
+        // Fit both fists, including the idle displacement applied below.
+        // Move the body under the grip, leaving the world-space blade fixed.
+        if (Fitted && FitArms)
+        {
+            const FVector Slide(0., .5 * Action.Reach * ActionWeight, -2. * Action.Drive * ActionWeight);
+            const FVector Handle = K.Hilt + FVector(0, 0, 1.7 * Idle * (1. - Bind));
+            const FQuat GripAngle = FRotator(0, K.Yaw, K.Blade + 1.2 * Idle * (1. - Bind)).Quaternion() *
+                                    FQuat(SteelAxis, EdgeAngle * EdgeSet * ActionWeight);
+            const FVector Guide = Handle - GripAngle.GetUpVector() * Meadow::GreatswordSpacing;
+            FVector Fit = GuardFit(Guide, GripAngle, 1., .45 * Action.Coil, Slide);
+            const FVector From = Socket(Hips, LowerBack, Chest);
+            Fit += Missing(Handle - Fit, GripAngle, Chest, From, Action);
+            Base += Fit;
+            K.Hilt -= Fit;
+        }
         // Follow a sweeping spear across the body. The support wrist has to
         // reach beyond the lead hand. Keep the edge on its world-space mark.
         if (Spear && Gesture.Move == Rowan::Stroke::Cross)
         {
-            const FVector Draw = FVector(-8., 2., -2.) * Limbs.Reach * Late * ActionWeight;
+            FVector Draw = FVector(-8., 2., -2.) * Limbs.Reach * Late * ActionWeight;
+            if (FitArms && Late > 0.)
+            {
+                const FVector Shaft = Held.RotateVector(Meadow::LanceAxis).GetSafeNormal();
+                const FQuat Wrist = FQuat::FindBetweenNormals(Held.GetUpVector(), Shaft) * Held;
+                // The hand can slide along a spear. Fit to the nearest point on its axis.
+                const FVector Along = K.Hilt - Draw - GuardSocket;
+                const FVector PullArm(0., .5 * Action.Reach, -2. * Action.Drive);
+                Draw += GuardFit(K.Hilt - Draw - Shaft * (Along | Shaft), Wrist, 1., .45 * Action.Coil, PullArm) * Late * ActionWeight;
+            }
             Base += Draw;
             K.Hilt -= Draw;
         }
@@ -1317,6 +1396,19 @@ void AMeadowHUD::Pose()
         Base += Mark + FVector(0, 0, LiftToGuard) - Incline.RotateVector(Mark);
         LowerBack = Incline * LowerBack;
         Chest = Incline * Chest;
+    }
+    FVector ScenePalm = FVector::ZeroVector;
+    if (Acting && Staged->Reach > 0.)
+    {
+        // A palm laid on something in the scene, in the hero's own space.
+        const FQuat Home = FRotator(0, Staged->Heading - 90., 0).Quaternion();
+        ScenePalm = FVector(0, -131, -3) + Home.UnrotateVector(Staged->Palm - Staged->Feet);
+        if (!IsAspen && !LedHands)
+        {
+            LeftHand->Pose(LeftHaft, 0., Staged->Left);
+            Palms.Left = LeftHand->Wrist();
+            Base += GuardFit(ScenePalm - Base, Staged->Wrist.Quaternion(), 0., 0., FVector::ZeroVector) * Staged->Reach;
+        }
     }
     const auto Space = EBoneSpaces::WorldSpace;
     ResetPose(HeroRig, Base, Limbs.Skull.Z);
@@ -1374,9 +1466,10 @@ void AMeadowHUD::Pose()
         const double Gaze = .35 * sin(Clock * 1.69) * (1. - FollowFoe) - .16 * FollowFoe;
         const double Down = FMath::Clamp(-.016 * Nod - .18 * Grip - .06 * Tension, -.21, .21);
         const double Exhale = FMath::Clamp(.16 + .14 * Breath + .62 * Bind + .77 * Flinch, 0., 1.);
-        Face(TEXT("Blink"), FVector(0, .16, -Limbs.Lid) * Blink);
-        Face(TEXT("Focus"), FVector(Gaze, 0, Down) * (1. - Blink));
-        Face(TEXT("Jaw"), FVector(0, -.17, -.51) * Exhale);
+        const double Portrait = IsAspen ? 1. : .72;
+        Face(TEXT("Blink"), FVector(0, .16 * Portrait, -Limbs.Lid) * Blink);
+        Face(TEXT("Focus"), FVector(Gaze, 0, Down) * (Portrait * (1. - Blink)));
+        Face(TEXT("Jaw"), FVector(0, -.17, -.51) * (Exhale * Portrait));
     }
     Headgear->SetWorldTransform(FTransform(Look, Head.GetLocation() - Look.RotateVector(Limbs.Skull * HeadScale),
                                           FVector(HeadScale)));
@@ -1545,7 +1638,7 @@ void AMeadowHUD::Pose()
     const double FollowArm = IsAspen && !LedHands ? .70 * Carrying : 0.;
     const FVector Hand = SwordSide.Place(HeroRig, Base + Target, RightWrist, Chest,
                                          Single + Share, Action.Elbow * ActionWeight - .55 * Hangs, Incline.RotateVector(ShoulderSlide),
-                                         HoldsRight, FollowArm * Unarmed, 0., false, .9 * Relax);
+                                         HoldsRight, FollowArm * Unarmed, 0., Fitted && FitArms, .9 * Relax);
     RightHand->Bend(SwordSide.ForearmInHand);
     RightHand->Update(RightGlove);
     const FVector HookPoint =
@@ -1669,13 +1762,10 @@ void AMeadowHUD::Pose()
         LeftWrist = FRotator(-30, 70, -80).Quaternion();
     if (Acting && Staged->Reach > 0.)
     {
-        // A palm laid on something in the scene, in the hero's own space.
-        const FQuat Home = FRotator(0, Staged->Heading - 90., 0).Quaternion();
-        const FVector Palm = FVector(0, -131, -3) + Home.UnrotateVector(Staged->Palm - Staged->Feet);
-        const FVector Over = FMath::Lerp(Free, Palm, Staged->Reach) + FVector(0, 0, 9. * sin(UE_DOUBLE_PI * Staged->Reach));
+        const FVector Over = FMath::Lerp(Free, ScenePalm, Staged->Reach) + FVector(0, 0, 9. * sin(UE_DOUBLE_PI * Staged->Reach));
         const auto Joint = [&](const TCHAR *Name) { return HeroRig->GetBoneLocationByName(Name, Space); };
         const FVector Left = Joint(TEXT("GuardArm")), Elbow = Joint(TEXT("GuardForearm"));
-        LeftWrist = GuardSide.Swing(LeftWrist, Staged->Wrist.Quaternion(), Staged->Reach, FMath::Lerp(Free, Palm, .5) - Left, Chest, GuardOut,
+        LeftWrist = GuardSide.Swing(LeftWrist, Staged->Wrist.Quaternion(), Staged->Reach, FMath::Lerp(Free, ScenePalm, .5) - Left, Chest, GuardOut,
                                     GuardSlide, FVector::Distance(Left, Elbow) + FVector::Distance(Elbow, Joint(TEXT("GuardGrip"))));
         Free = Over;
     }

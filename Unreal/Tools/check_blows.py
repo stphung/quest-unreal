@@ -19,7 +19,9 @@ SOURCE = HERE.parent / "Source/Quest"
 # Where each part of a blow begins in AMeadowHUD::Pose, and the line that it stops before.
 PARTS = {
     "aim": ("    // Aim through the opponent's guard", "    const float Flinch = "),
-    "body": ("    const double Shift = 6 * Share", "    const auto Space = "),
+    # The study already supplies the wrist for each grip. Stop before scene-only reaches.
+    "body": ("    const double Shift = 6 * Share", "        if (FitArms && (Fitted || Spear))",
+             "        if (Fitted && FitArms)", "    FVector ScenePalm = "),
     "blade": ("    const double Blade = FMath::Lerp(", "    if (OnBack && Holster > 0)"),
     "ground": ("    if (HitTime < 1.08 && Holster == 0", "    const double RodAngle ="),
     "sword": ("    const double ReachLow = ", "    if (LedHands)", "    const double FollowArm = ", "    RightHand->Bend("),
@@ -38,6 +40,8 @@ def main():
     with TemporaryDirectory(prefix="quest-blows-") as folder:
         folder = Path(folder)
         (folder / "CoreMinimal.h").write_text("#pragma once\n")
+        tailor = (SOURCE / "Tailor.cpp").read_text(encoding="utf-8")
+        (folder / "blow_hand.inc").write_text(between(tailor, "FVector Physique::Hand(", "\nnamespace"), encoding="utf-8")
         for name, marks in PARTS.items():
             parts = [between(text, *marks[i:i + 2]) for i in range(0, len(marks), 2)]
             (folder / f"blow_{name}.inc").write_text("".join(parts), encoding="utf-8")
