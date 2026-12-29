@@ -1492,7 +1492,7 @@ void AMeadowHUD::Pose()
     const auto Space = EBoneSpaces::WorldSpace;
     const double Walking = OnRoad && Pacing() ? Walk : 0.;
     const double Layer = NativeGuard ? 1. : Walking;
-    const FVector Pivot(0, -131, -3);
+    const FVector HeroOrigin(0, -131, -3);
     UHeroMotion *Playback = nullptr;
     if (Layer > 0.)
     {
@@ -1505,7 +1505,7 @@ void AMeadowHUD::Pose()
         Playback = CastChecked<UHeroMotion>(MotionRig->GetAnimInstance());
         Playback->Advance(Cycle / (2 * UE_DOUBLE_PI), Walking, Swing, Drive);
         // Blend only at the boundary with activities outside the native graph.
-        Base = FMath::Lerp(Base, Pivot + Playback->Point(TEXT("Pelvis")) - FVector(0, 0, 116), Layer);
+        Base = FMath::Lerp(Base, HeroOrigin + Playback->Point(TEXT("Pelvis")) - FVector(0, 0, 116), Layer);
         Hips = FQuat::Slerp(Hips, Playback->Turn(TEXT("Pelvis")), Layer);
         LowerBack = FQuat::Slerp(LowerBack, Playback->Turn(TEXT("Spine")), Layer);
         Chest = FQuat::Slerp(Chest, Playback->Turn(TEXT("Chest")), Layer);
@@ -1521,7 +1521,7 @@ void AMeadowHUD::Pose()
         // A high head pulling back during its own windup can be beyond
         // both wrists. Carry the hips forward over the planted lead leg
         // before solving the hilt, lowering them to keep the rear boot down.
-        const double Extension = Mark.Y - Pivot.Y - (88. * Limbs.Reach + Weapon.BladeEnd() - 4.);
+        const double Extension = Mark.Y - HeroOrigin.Y - (88. * Limbs.Reach + Weapon.BladeEnd() - 4.);
         // The thrust already carries farther than the cut. Bound the total
         // advance from the rest pelvis, including the clip's own travel.
         const double Available = FMath::Max(0., 45. - Playback->Point(TEXT("Pelvis")).Y);
@@ -1754,19 +1754,19 @@ void AMeadowHUD::Pose()
     FVector StrikeEdge = Edge;
     if (NativeGuard && Carrying < 1.)
     {
-        FVector Main = Pivot + Lunge + Playback->Point(TEXT("Grip"));
-        const FVector Back = Pivot + Lunge + Playback->Point(TEXT("GuardGrip"));
+        FVector Main = HeroOrigin + Lunge + Playback->Point(TEXT("Grip"));
+        const FVector Back = HeroOrigin + Lunge + Playback->Point(TEXT("GuardGrip"));
         FVector Axis = (Main - Back).GetSafeNormal();
         if (Meet > 0.)
         {
-            const FVector Aim = (Mark - Main).GetSafeNormal();
-            Axis = FMath::Lerp(Axis, Aim, Meet).GetSafeNormal();
+            const FVector BladeAim = (Mark - Main).GetSafeNormal();
+            Axis = FMath::Lerp(Axis, BladeAim, Meet).GetSafeNormal();
             // Let a charging foe meet the blade closer to the hilt. Forcing
             // tip contact with a diving head lifts the hands over the helmet.
             const double Length = Weapon.BladeEnd();
-            const double Clearance = Length - FMath::Max(0., Mark.Z - 8.) / FMath::Max(.01, -Aim.Z);
-            const double Reach = FMath::Clamp((Mark - Main).Size(), FMath::Clamp(Clearance, 28., Length - 4.), Length - 4.);
-            Main = FMath::Lerp(Main, Mark - Reach * Aim, Meet);
+            const double MinReach = Length - FMath::Max(0., Mark.Z - 8.) / FMath::Max(.01, -BladeAim.Z);
+            const double Reach = FMath::Clamp((Mark - Main).Size(), FMath::Clamp(MinReach, 28., Length - 4.), Length - 4.);
+            Main = FMath::Lerp(Main, Mark - Reach * BladeAim, Meet);
             StrikeEdge.Z = FMath::Lerp(EdgeLength, Reach, Meet);
         }
         const FQuat Held = FRotationMatrix::MakeFromZX(Axis, FVector::ForwardVector).ToQuat();
@@ -1786,7 +1786,7 @@ void AMeadowHUD::Pose()
         RightWrist = BladeRotation = FQuat::Slerp(Held, BladeRotation, Carrying);
     }
     else if (Walking > 0. && Unarmed > 0.)
-        Target = FMath::Lerp(Target, Pivot + Playback->Point(TEXT("Grip")) - Base, Walking * Unarmed);
+        Target = FMath::Lerp(Target, HeroOrigin + Playback->Point(TEXT("Grip")) - Base, Walking * Unarmed);
     // Follow the swinging forearm with the empty palm. Reach fades this
     // out as a grip closes or a scene takes control of the hand.
     const double FollowArm = IsAspen && !LedHands ? .70 * Carrying : 0.;
@@ -1946,7 +1946,7 @@ void AMeadowHUD::Pose()
     Palms.Left = LeftHand->Wrist();
     Palms.LeftSlant = LeftHand->GripSlant();
     if (Walking > 0.)
-        Free = FMath::Lerp(Free, Pivot + Playback->Point(TEXT("GuardGrip")), Walking * (1. - Support));
+        Free = FMath::Lerp(Free, HeroOrigin + Playback->Point(TEXT("GuardGrip")), Walking * (1. - Support));
     GuardSide.Place(HeroRig, Free, LeftWrist, Chest, FMath::Max(Share, Support), GuardOut, GuardSlide,
                     FMath::Max(HoldsLeft, Acting ? Staged->Reach : 0.), FollowArm, Support,
                     Great && !LedHands && !Acting && Support == 1. && Share == 0. && Grip == 0., .9 * Relax);
@@ -1967,14 +1967,14 @@ void AMeadowHUD::Pose()
         for (int I = 0; I < 3; ++I)
         {
             auto Lock = HeroRig->GetBoneTransformByName(Lengths[I], Space);
-            const FQuat Swing = FQuat::Slerp(Look, Hang, Slack[I]);
+            const FQuat HairSwing = FQuat::Slerp(Look, Hang, Slack[I]);
             // Return the nape to the back of the full-size scarf after
             // the head carries the hair in towards the neck.
             if (I == 0)
                 Lock.AddToTranslation(Chest.RotateVector(FVector(0, -24. * (1. - HeadScale), 0)));
-            Lock.SetRotation(Swing * Carried.Inverse() * Lock.GetRotation());
+            Lock.SetRotation(HairSwing * Carried.Inverse() * Lock.GetRotation());
             HeroRig->SetBoneTransformByName(Lengths[I], Lock, Space);
-            Carried = Swing;
+            Carried = HairSwing;
         }
     }
     const int Scene = Acting ? FilmCut : InAisle() ? -3 : Travel >= WalkPath.Cut ? -2 : -1;
@@ -2023,13 +2023,13 @@ void AMeadowHUD::Pose()
         // After WalkRig the glove already includes the approach, turn and
         // departure. Follow its solved position, never the intended target.
         const FQuat Facing = FRotator(0, WalkPath.Angle(Travel), 0).Quaternion();
-        const FQuat Swing = FQuat(FVector::ForwardVector, (1 - Bucket.Rest) * (.106 * Sway - .048 * LoadTurn));
-        const FQuat Rot = Facing * Swing;
+        const FQuat BucketSwing = FQuat(FVector::ForwardVector, (1 - Bucket.Rest) * (.106 * Sway - .048 * LoadTurn));
+        const FQuat Rot = Facing * BucketSwing;
         const FVector Palm = RightGlove->GetComponentLocation();
         const FVector Pin = Palm - Rot.RotateVector(Bucket.Handle() - FVector(10. * Share, 0, 0));
         const FVector Bottom = Bucket.Rest >= 1 ? Foot : Pin;
         PailPart->SetWorldLocationAndRotation(Bottom, Rot);
-        BailPart->SetWorldLocationAndRotation(Bottom + Rot.RotateVector(Pivot), Rot * Bucket.Fold);
+        BailPart->SetWorldLocationAndRotation(Bottom + Rot.RotateVector(Meadow::Angling::Pivot), Rot * Bucket.Fold);
         PailContact->SetWorldLocation({Bottom.X, Bottom.Y, -2.38});
         const double Shade = 1. - .68 * Motion(Bottom.Z, -3., 27.);
         PailContact->SetWorldScale3D({Shade, Shade, 1});
