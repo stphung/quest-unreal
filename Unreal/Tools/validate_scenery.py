@@ -1,4 +1,8 @@
-"""Editor Data Validation for the Deep's painted surfaces."""
+"""Editor Data Validation for Quest's generated assets and any authored scene.
+
+init_unreal.py registers these rules in the editor and in every import project.
+An error means that the game would lose something. A warning asks for a review.
+"""
 import unreal as ue
 
 
@@ -8,49 +12,204 @@ PARAMETERS = {
     '/Game/M_DeepWorks.M_DeepWorks': (('Heat', 'Stage', 'Drop', 'Rim'), ('Ember',)),
     '/Game/M_DeepCard.M_DeepCard': (('Paint',), ('Glow',)),
 }
+# Script, sRGB, compression and mips. Only the Armory sheet carries color.
+TEXTURES = {
+    '/Game/T_Fieldwork.T_Fieldwork': ('material.py', False, 'TC_MASKS', None),
+    '/Game/T_Sunbreak.T_Sunbreak': ('daylight.py', False, 'TC_MASKS', None),
+    '/Game/T_Grain.T_Grain': ('import_surfaces.py', False, 'TC_BC7', 'TMGS_SIMPLE_AVERAGE'),
+    '/Game/T_Armory.T_Armory': ('import_armory.py', True, 'TC_EDITOR_ICON', None),
+}
+# A cooked game draws the engine's default material where one of these is off.
+USAGES = {
+    '/Game/M_Meadow.M_Meadow': ('MATUSAGE_SKELETAL_MESH', 'MATUSAGE_NIAGARA_MESH_PARTICLES'),
+    '/Game/M_Defeat.M_Defeat': ('MATUSAGE_SKELETAL_MESH',),
+    '/Game/M_Company.M_Company': ('MATUSAGE_SKELETAL_MESH',),
+}
+HEROES = ('/Game/Figures/Aspen.Aspen', '/Game/Figures/Rowan.Rowan')
+# Bones named by HeroMotion.cpp and Meadow.cpp. Some must hang from one joint.
+HERO_BONES = dict(Root=None, Pelvis=None, Chest=None, Neck=None, Blink=None,
+                  LeadCalf='LeadThigh', LeadFoot='LeadCalf', LeadToe='LeadFoot',
+                  RearCalf='RearThigh', RearFoot='RearCalf', RearToe='RearFoot',
+                  Grip='Forearm', GuardGrip='GuardForearm')
+# Forward aims anyone else, and strikes and hits use the other two.
+FIGURE_BONES = dict(Forward=None, Impact=None, Body=None)
+# HeroMotion.cpp matches steps and contacts to these lengths, in frames at 30 Hz.
+CLIPS = dict(Walk=45, Guard=1, Cut=69, Thrust=69)
 
 
-def mesh_error(mesh):
+def folder(asset):
+    return asset.get_path_name().rsplit('/', 1)[0]
+
+
+def absent(required, names):
+    # Unreal ignores case and returns whichever spelling it loaded first.
+    known = {str(name).casefold() for name in names}
+    return sorted(name for name in required if name.casefold() not in known)
+
+
+def mesh_errors(mesh):
     # Halls.cpp overrides only slot 0, even when a prop changes mesh.
     slots = mesh.get_editor_property('static_materials')
     if len(slots) != 1:
         names = [str(slot.material_slot_name) for slot in slots]
-        return (f'needs only material slot 0, found {len(slots)} {names}. '
-                'Assign all faces to slot 0 in Blender, remove extra slots, re-export and reimport')
+        yield (f'needs only material slot 0, found {len(slots)} {names}. '
+               'Assign all faces to slot 0 in Blender, remove extra slots, re-export and reimport')
     # M_DeepCard uses uniform paint and glow, without the packed UVs.
     if mesh.get_path_name() != '/Game/Deep/DeepCard.DeepCard':
         count = mesh.get_num_tex_coords(0)
         if count < 4:
-            return (f'needs UV0–3 on LOD 0, found {count} channels. Restore Finish, Glow, Ember and Order '
-                    'in deepset/studio.py, re-export and reimport')
+            yield (f'needs UV0–3 on LOD 0, found {count} channels. Restore Finish, Glow, Ember and Order '
+                   'in deepset/studio.py, re-export and reimport')
+    yield from traced(mesh)
 
 
-def material_error(material):
+def traced(mesh):
+    # Lumen traces hardware rays, so such a mesh would cast no bounced light.
+    if not mesh.get_editor_property('support_ray_tracing'):
+        yield 'is missing from ray-traced Lumen. Turn on Support Ray Tracing and reimport'
+
+
+def material_errors(material):
     scalars, vectors = PARAMETERS[material.get_path_name()]
     library = ue.MaterialEditingLibrary
     missing = []
     for kind, required, names in (
             ('scalar', scalars, library.get_scalar_parameter_names(material)),
             ('vector', vectors, library.get_vector_parameter_names(material))):
-        available = {str(name).lower() for name in names}
-        missing.extend(f'{kind} {name}' for name in required if name.lower() not in available)
+        missing.extend(f'{kind} {name}' for name in absent(required, names))
     if missing:
-        return f"is missing {', '.join(missing)}. Restore these parameters in deep_surface.py and rebuild Materials"
+        yield f"is missing {', '.join(missing)}. Restore these parameters in deep_surface.py and rebuild Materials"
 
 
-def texture_error(texture):
-    grain = isinstance(texture, ue.Texture2DArray)
-    compression = ue.TextureCompressionSettings.TC_BC7 if grain else ue.TextureCompressionSettings.TC_MASKS
+def texture_errors(texture):
+    script, srgb, compression, mips = TEXTURES[texture.get_path_name()]
     fixes = []
-    if texture.get_editor_property('srgb'):
-        fixes.append('disable sRGB')
-    if texture.get_editor_property('compression_settings') != compression:
-        fixes.append('set compression to BC7' if grain else 'set compression to Masks')
-    if grain and texture.get_editor_property('mip_gen_settings') != ue.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE:
-        fixes.append('set mip generation to SimpleAverage')
+    if texture.get_editor_property('srgb') != srgb:
+        fixes.append('enable sRGB' if srgb else 'disable sRGB')
+    if texture.get_editor_property('compression_settings') != getattr(ue.TextureCompressionSettings, compression):
+        fixes.append(f'set compression to {compression}')
+    if mips and texture.get_editor_property('mip_gen_settings') != getattr(ue.TextureMipGenSettings, mips):
+        fixes.append(f'set mip generation to {mips}')
     if fixes:
-        script = 'import_surfaces.py' if grain else 'material.py'
-        return f"stores linear data. In {script}, {', '.join(fixes)} and reimport"
+        yield f"stores {'color' if srgb else 'linear data'}. In {script}, {', '.join(fixes)} and reimport"
+
+
+def usage_errors(material):
+    missing = [name for name in USAGES[material.get_path_name()]
+               if not ue.MaterialEditingLibrary.has_material_usage(material, getattr(ue.MaterialUsage, name))]
+    if missing:
+        yield f"needs {' and '.join(missing)}. Restore it in material.py and rebuild Materials"
+
+
+def particle_errors(mesh):
+    # Niagara draws the slot as it is. Scenery in /Game/Deep is painted at runtime instead.
+    slots = [slot.material_interface for slot in mesh.get_editor_property('static_materials')]
+    names = [slot.get_path_name() if slot else 'nothing' for slot in slots]
+    if names != ['/Game/M_Meadow.M_Meadow']:
+        yield f'must use only M_Meadow, found {names}. Restore it in BuildImpacts.cpp and rebuild Materials'
+
+
+def system_errors(system):
+    # A disabled emitter is a valid choice while another one still draws.
+    if not any('bIsEnabled=True' in handle.export_text() for handle in system.get_editor_property('emitter_handles')):
+        yield 'has no enabled emitter. Restore it in BuildImpacts.cpp and rebuild Materials'
+
+
+def bone_errors(mesh, required):
+    # Read the mesh, as the game does. Its skeleton asset can keep a bone that the mesh has lost.
+    bones = {str(bone.name).casefold(): bone
+             for bone in ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem).list_bones(mesh)}
+    missing = absent(required, bones)
+    if missing:
+        yield f"is missing the bones {', '.join(missing)}. Restore them in its Blender rig, re-export and reimport"
+    for name, parent in required.items():
+        if parent and name not in missing:
+            carrier = str(bones[name.casefold()].parent_name)
+            if carrier.casefold() != parent.casefold():
+                yield f'hangs {name} from {carrier} instead of {parent}. Repair its Blender rig, re-export and reimport'
+    scaled = [str(bone.name) for bone in bones.values() if not all(
+        abs(getattr(bone.local_transform.scale3d, axis) - 1) < .001 for axis in 'xyz')]
+    if scaled:
+        yield f"scales the bones {', '.join(scaled[:3])}. Apply the scale in Blender, re-export and reimport"
+    ahead = bones.get('forward')
+    if 'Forward' in required and ahead:
+        at = ahead.component_transform.translation
+        if max(abs(at.x + 100), abs(at.y), abs(at.z)) > 1:
+            yield (f'faces the wrong way, with Forward at {at.x:.0f}, {at.y:.0f}, {at.z:.0f} cm. '
+                   'Point it one meter ahead in Blender, re-export and reimport')
+
+
+def figure_errors(mesh):
+    hero = mesh.get_path_name() in HEROES
+    yield from bone_errors(mesh, HERO_BONES if hero else FIGURE_BONES)
+    slots = [str(slot.material_slot_name) for slot in mesh.get_editor_property('materials')]
+    # Physique.h hides section 1 under gloves.
+    if hero and (len(slots) != 2 or not slots[1].casefold().startswith('hands')):
+        yield f'needs its clothes in slot 0 and bare hands in slot 1, found {slots}. Repair the Blender materials'
+    if not slots:
+        yield 'has no material slot, so nothing can be painted. Assign one in Blender and reimport'
+    yield from traced(mesh)
+
+
+def figure_warnings(mesh):
+    # The game paints every slot, so a spare one costs a draw and loses nothing.
+    count = len(mesh.get_editor_property('materials'))
+    if mesh.get_path_name() not in HEROES and count > 1:
+        yield f'has {count} material slots where one is enough. Review its Blender materials'
+
+
+def clip_errors(clip):
+    name = clip.get_name()
+    hero = next((path for path in HEROES if name.startswith(path.rsplit('.', 1)[1])), None)
+    action = name[len(hero.rsplit('.', 1)[1]):] if hero else ''
+    if action not in CLIPS:
+        yield f'is not one of the hero clips {sorted(CLIPS)}. Add its length to the rule or remove it'
+        return
+    library = ue.AnimationLibrary
+    skeleton = clip.get_editor_property('skeleton')
+    wanted = hero.replace('.', '_Skeleton.') + '_Skeleton'
+    fixes = []
+    if not skeleton or skeleton.get_path_name() != wanted:
+        fixes.append(f"uses the skeleton {skeleton.get_path_name() if skeleton else 'nothing'} instead of {wanted}")
+    frames, seconds = library.get_num_frames(clip), library.get_sequence_length(clip)
+    if frames != CLIPS[action] or abs(seconds - CLIPS[action] / 30) > .001:
+        fixes.append(f'lasts {frames} frames and {seconds:.3f} s instead of {CLIPS[action]} frames at 30 Hz')
+    if library.is_root_motion_enabled(clip):
+        fixes.append('moves its root, which would add to the route')
+    missing = absent(HERO_BONES, library.get_animation_track_names(clip))
+    if missing:
+        fixes.append(f"has no track for {', '.join(missing)}")
+    if fixes:
+        yield f"{', '.join(fixes)}. Repair bake_motion.py and rebuild Motion"
+
+
+def scene_errors(world):
+    """Quest builds its scenes at runtime. These hold for a level that someone authors."""
+    actors = ue.GameplayStatics.get_all_actors_of_class
+    for light in actors(world, ue.Light):
+        # r.AllowStaticLighting is off, so nothing would ever bake this light.
+        if light.light_component.get_editor_property('mobility') == ue.ComponentMobility.STATIC:
+            yield f'has a static light, {light.get_actor_label()}, that draws nothing. Make it movable'
+    for volume in actors(world, ue.PostProcessVolume):
+        settings = volume.get_editor_property('settings')
+        if (settings.get_editor_property('override_dynamic_global_illumination_method')
+                and settings.get_editor_property('dynamic_global_illumination_method')
+                != ue.DynamicGlobalIlluminationMethod.LUMEN):
+            yield f'turns Lumen off in {volume.get_actor_label()}. Use Lumen or clear the override'
+
+
+def settle(rule, asset, errors, warnings=()):
+    """Give each asset one result, with everything that needs a repair."""
+    # The message log turns the package name into a link.
+    path = asset.get_path_name().rsplit('.', 1)[0]
+    for warning in warnings:
+        rule.asset_warning(asset, f'{path} {warning}')
+    errors = list(errors)
+    if errors:
+        rule.asset_fails(asset, f"{path} {'. It also '.join(errors)}")
+        return ue.DataValidationResult.INVALID
+    rule.asset_passes(asset)
+    return ue.DataValidationResult.VALID
 
 
 @ue.uclass()
@@ -58,21 +217,72 @@ class QuestSceneryValidator(ue.EditorValidatorBase):
     @ue.ufunction(override=True)
     def can_validate_asset(self, asset):
         path = asset.get_path_name()
-        return ((isinstance(asset, ue.StaticMesh) and path.rsplit('/', 1)[0] == '/Game/Deep')
+        return ((isinstance(asset, ue.StaticMesh) and folder(asset) == '/Game/Deep')
                 or (isinstance(asset, ue.Material) and path in PARAMETERS)
-                or (isinstance(asset, ue.Texture2D) and path == '/Game/T_Fieldwork.T_Fieldwork')
-                or (isinstance(asset, ue.Texture2DArray) and path == '/Game/T_Grain.T_Grain'))
+                or (isinstance(asset, (ue.Texture2D, ue.Texture2DArray)) and path in TEXTURES))
 
     @ue.ufunction(override=True)
     def validate_loaded_asset(self, asset):
-        if isinstance(asset, ue.StaticMesh):
-            error = mesh_error(asset)
-        elif isinstance(asset, ue.Material):
-            error = material_error(asset)
-        else:
-            error = texture_error(asset)
-        if error:
-            self.asset_fails(asset, f'{asset.get_path_name()} {error}')
-            return ue.DataValidationResult.INVALID
-        self.asset_passes(asset)
-        return ue.DataValidationResult.VALID
+        check = (mesh_errors if isinstance(asset, ue.StaticMesh)
+                 else material_errors if isinstance(asset, ue.Material) else texture_errors)
+        return settle(self, asset, check(asset))
+
+
+@ue.uclass()
+class QuestEffectValidator(ue.EditorValidatorBase):
+    @ue.ufunction(override=True)
+    def can_validate_asset(self, asset):
+        return ((isinstance(asset, ue.Material) and asset.get_path_name() in USAGES)
+                or (isinstance(asset, (ue.StaticMesh, ue.NiagaraSystem)) and folder(asset) == '/Game/Impacts'))
+
+    @ue.ufunction(override=True)
+    def validate_loaded_asset(self, asset):
+        check = (usage_errors if isinstance(asset, ue.Material)
+                 else particle_errors if isinstance(asset, ue.StaticMesh) else system_errors)
+        return settle(self, asset, check(asset))
+
+
+@ue.uclass()
+class QuestFigureValidator(ue.EditorValidatorBase):
+    @ue.ufunction(override=True)
+    def can_validate_asset(self, asset):
+        return isinstance(asset, ue.SkeletalMesh) and folder(asset) in ('/Game/Figures', '/Game/Legends')
+
+    @ue.ufunction(override=True)
+    def validate_loaded_asset(self, asset):
+        return settle(self, asset, figure_errors(asset), figure_warnings(asset))
+
+
+@ue.uclass()
+class QuestMotionValidator(ue.EditorValidatorBase):
+    @ue.ufunction(override=True)
+    def can_validate_asset(self, asset):
+        return isinstance(asset, ue.AnimSequence) and folder(asset) == '/Game/Motion'
+
+    @ue.ufunction(override=True)
+    def validate_loaded_asset(self, asset):
+        return settle(self, asset, clip_errors(asset))
+
+
+@ue.uclass()
+class QuestSceneValidator(ue.EditorValidatorBase):
+    @ue.ufunction(override=True)
+    def can_validate_asset(self, asset):
+        return isinstance(asset, ue.World) and asset.get_path_name().startswith('/Game/')
+
+    @ue.ufunction(override=True)
+    def validate_loaded_asset(self, asset):
+        return settle(self, asset, scene_errors(asset))
+
+
+# To disable a rule, remove it here.
+RULES = (QuestSceneryValidator, QuestEffectValidator, QuestFigureValidator, QuestMotionValidator, QuestSceneValidator)
+registered = []
+
+
+def register(subsystem):
+    # Unreal can already report a reference to a missing package, but leaves it off.
+    ue.SystemLibrary.execute_console_command(None, 'AssetReferencingPolicy.CheckForMissingHardRefs 1')
+    for rule in RULES:
+        registered.append(rule())
+        subsystem.add_validator(registered[-1])
