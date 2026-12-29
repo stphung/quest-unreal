@@ -8,6 +8,7 @@ import time
 import unittest
 from unittest import mock
 
+from fabrics import FINISH
 import playtest
 
 
@@ -106,6 +107,22 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual(output.call_args_list, [mock.call("point: Saved this moment"), mock.call("point 800 450")])
         self.assertEqual([call.args[0][0] for call in game.send.call_args_list],
                          ["send Debug:Do:point", "point 800 450"])
+
+    def test_survey_names_the_finishes_that_the_meshes_carry(self):
+        steel = FINISH["Steel"][0]
+        head = "part\tmesh\tparent\tfinish\tdye\tlook\tfaces\tarea"
+        rows = "\n".join(f"Anvil\truntime\tM_Meadow\t{finish}\t469\tmetal\t2\t24" for finish in ("Painted", steel, 63))
+        game = playtest.Game("Survey")
+        for order in ("survey", "library"):
+            game.send = mock.Mock()
+            with self.subTest(order=order), mock.patch.object(playtest, "written", return_value=f"{head}\n{rows}\n".encode()), \
+                    mock.patch("builtins.print") as output:
+                game.do([order])
+            game.send.assert_called_once_with([f"{order} {game.home / (order + '.txt')}"])
+            shown = output.call_args.args[0].splitlines()
+            self.assertEqual(shown[0], head)
+            self.assertEqual([row.split("\t")[3] for row in shown[1:]], ["Painted", "Steel", "INVALID 63"])
+            self.assertEqual(shown[2].split("\t")[4:], ["469", "metal", "2", "24"])
 
     def test_answer_and_frame_survive_temporary_locks_and_non_ascii_text(self):
         # Exercise the command path even on hosts where UTF-8 is the default.

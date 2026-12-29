@@ -40,6 +40,8 @@ class FQuestDebug
     int Batch = 0;
     bool Busy = false;
     double Until = 0.;
+    // Write which finish each face carries, on the screen or in every imported model.
+    static void Survey(const AMeadowHUD &HUD, const FString &File, bool Whole);
     // Returns what was wrong with the order, or nothing.
     FString Obey(const FString &Order, UQuestViewport &Keys, const AMeadowHUD &HUD);
 };

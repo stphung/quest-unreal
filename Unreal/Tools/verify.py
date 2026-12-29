@@ -208,13 +208,17 @@ CHECKS = (
            # Restoring Editor Preferences focuses its search box without a native window under NullRHI.
            # Slate also keys its shared JSON layout by the ini basename.
            f"-EditorLayoutIni={LOGS / 'QuestFabricLayout.ini'}",
-           "-NoLoadStartupPackages", "-ExecCmds=Automation RunTests Quest.Environment.Fabrics",
+           "-NoLoadStartupPackages", "-ExecCmds=Automation RunTests Quest.Environment.Fabrics+Quest.Environment.Survey",
            "-TestExit=Automation Test Queue Empty"),
-          "Cloth, wraps, borders and cape panels keep the correct material and rest pattern on the runtime mesh.",
-          "Inspect Quest.Environment.Fabrics in fabric-pattern.log for the failing mesh or channel.",
+          "Cloth, wraps, borders and cape panels keep the correct material and rest pattern on the runtime mesh. "
+          "The finish survey reads those materials back.",
+          "Inspect Quest.Environment.Fabrics and Quest.Environment.Survey in fabric-pattern.log for the failing mesh "
+          "or channel.",
           needs=("unreal",), after=("compile",),
-          expect=(r"Test Started\. Name=\{Fabrics\} Path=\{Quest\.Environment\.Fabrics\}"
-                  r"(?=(?s:.*?)Test Completed\. Result=\{Success\} Name=\{Fabrics\} Path=\{Quest\.Environment\.Fabrics\})"),
+          expect=r"\A" + "".join(
+              rf"(?=(?s:.*?)Test Started\. Name=\{{{name}\}} Path=\{{Quest\.Environment\.{name}\}}(?s:.*?)"
+              rf"Test Completed\. Result=\{{Success\}} Name=\{{{name}\}} Path=\{{Quest\.Environment\.{name}\}})"
+              for name in ("Fabrics", "Survey")),
           editor=True, heavy=True),
     Check("deep-normals", "engine", tool("check_deep_normals.py"),
           "Deep stone corners retain their normals and material channels, and workers release temporary meshes.",
