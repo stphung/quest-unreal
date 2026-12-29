@@ -290,9 +290,8 @@ struct Leap
     }
 };
 
-// Water leaves a broken white rim and a small crown of spray. Every bead
-// follows its own short ballistic arc, then disappears below the surface.
-void Splash(Mesh &M, V Float, double Time, Finish Glint)
+// The broken foam rims stay on the two water surfaces.
+void Splash(Mesh &M, V Float, double Time)
 {
     if (Time < 0 || Time >= .54)
         return;
@@ -307,60 +306,26 @@ void Splash(Mesh &M, V Float, double Time, Finish Glint)
         M.Quad(Float + D * Radius, Float + E * Radius, Float + E * (Radius + Width),
                Float + D * (Radius + Width), Foam, Up);
     }
-    for (int I = 0; I < 13; ++I)
-    {
-        const double A = I * 2.4;
-        const V D(cos(A), sin(A), 0);
-        const double Age = Time / (.27 + .048 * (I % 5));
-        if (Age >= 1.)
-            continue;
-        const V Drop = Float + D * (4 + Age * (36 + I * 2)) + Up * (4 * Age * (1 - Age) * (14 + I % 4 * 8));
-        const double W = 2.3 - .76 * Age;
-        M.Oval(Drop, {W, W, W * 1.37}, I % 4 ? Foam : Glint, 6);
-        if (Age < .51)
-        {
-            const V Base = Float + D * (15 + Age * 25);
-            M.Tri(Base + D * 5, Base - D * 4, FMath::Lerp(Base, Drop, 1 - Age / .51),
-                  Finish(0x64cee1, .54, 0, .54), Near);
-        }
-    }
 }
 
-// A small crown rises from the mouth of the bucket on entry. The near
-// rim covers the base of the spray. Let the final rings settle inside it.
-void Plunk(Mesh &M, double Seconds, double Strength, V Spread)
+void Plunk(Mesh &M, double Seconds, V Origin)
 {
-    using namespace Angling;
     if (Seconds < 0. || Seconds > .492)
         return;
     const double T = Seconds / .492;
-    const V WaterTop = Pool + Up * .5;
-    const Finish Foam(0xb9ffff, .47, 0, .97), Teal(0x30a8ba, .46, 0, .42);
+    const Finish Foam(0xb9ffff, .47, 0, .97);
     for (int I = 0; I < 18; ++I)
     {
         const double A = I * UE_DOUBLE_PI / 9.;
         const V D(cos(A), sin(A), 0), E(cos(A + .31), sin(A + .31), 0);
         const double R = 6. + 21 * FMath::Sqrt(T), W = 3.2 * (1 - T);
-        const V Origin = WaterTop + Spread * ((1. - T) * .43);
         M.Quad(Origin + D * R, Origin + E * R, Origin + E * (R + W), Origin + D * (R + W), Foam, Up);
-        const double U = Seconds / (.28 + (I % 4) * .058);
-        if (U >= 1.)
-            continue;
-        const double Height = (17 + ((I * 17) % 26)) * Strength * (4. * U * (1 - U));
-        const V Peak = Origin + (D + E) * (.5 * (13. + U * 30.)) + Up * Height;
-        if (U < .62)
-        {
-            const V P = Origin + D * (12 + U * 9), Q = Origin + E * (12 + U * 9);
-            M.Tri(P, Q, FMath::Lerp(Peak, Q, U * 1.6), I % 4 ? Teal : Foam, Near);
-        }
-        const double Size = (I % 3 ? 2.35 : 1.62) * (1. - U * .67);
-        M.Oval(Peak, V(Size, Size, Size * 1.48), I % 3 ? Foam : Moon, 7);
     }
 }
 } // namespace Shoal
 
-void LandFish(Mesh &M, Angling::Hooks &Caught, const FString &Name, const FString &Rarity,
-              double Time, double Age, int Index, int Count)
+Angling::Spray LandFish(Mesh &M, Angling::Hooks &Caught, const FString &Name, const FString &Rarity,
+                         double Time, double Age, int Index, int Count)
 {
     // Only model named catches. Quest's final depletion summary also
     // contains "Caught", and the Storm Leviathan has its own sequence.
@@ -373,14 +338,17 @@ void LandFish(Mesh &M, Angling::Hooks &Caught, const FString &Name, const FStrin
         }
     using namespace Angling;
     if (!Kind || Age < 0 || Age >= FinishTime)
-        return;
+        return {};
 
     const bool Pair = Count > 1;
     const double Delay = Index > 0 ? PairLag : 0.;
     const double Local = FMath::Max(0., Age - Delay);
     const double T = FMath::Clamp(Local / Release, 0., 1.);
-    const uint32 Tint = Rarity == TEXT("Legendary") ? 0xffad39 : Rarity == TEXT("Epic") ? 0xda80ff
-                        : Rarity == TEXT("Rare") ? 0x55bfff : Rarity == TEXT("Magic") ? 0x85efad : 0xf9ffe5;
+    // Mesh slots 1–5 match the reflection across the gill.
+    const int Glint = Rarity == TEXT("Legendary") ? 5 : Rarity == TEXT("Epic") ? 4 :
+                      Rarity == TEXT("Rare") ? 3 : Rarity == TEXT("Magic") ? 2 : 1;
+    constexpr uint32 Tints[] = {0xf9ffe5, 0x85efad, 0x55bfff, 0xda80ff, 0xffad39};
+    const uint32 Tint = Tints[Glint - 1];
     const double Lane = Pair ? (Index ? 1. : -1.) : 0.;
     const V Float(-45, 162 + 8 * sin(2 * (Time - Age)) + Lane * 7, -25);
     const V Spread = V(10., 11., 0.) * Lane;
@@ -408,14 +376,21 @@ void LandFish(Mesh &M, Angling::Hooks &Caught, const FString &Name, const FStrin
     if (Caught.Count < 2)
         Caught.Jaw[Caught.Count++] = Jump.Spine[0].P;
     if (Age < Delay)
-        return;
+        return {};
 
-    Shoal::Splash(M, Float, Local - .014, Finish(Tint, .69, 0, 1.06));
+    const double SplashAge = Local - .014;
+    Shoal::Splash(M, Float, SplashAge);
     const double Tail = Squid ? 41. : Model.Length - Head;
     const double Hit = Release + sqrt(FMath::Max(0., Apex - Tail - Pool.Z) / 490.);
-    Shoal::Plunk(M, Local - Hit, FMath::Clamp(.72 + Model.Length / 215., .94, 1.28), Spread);
+    const double Entry = Local - Hit;
+    const V Origin = Pool + Shoal::Up * .5 + Spread * ((1. - Entry / .492) * .43);
+    Shoal::Plunk(M, Entry, Origin);
+    const double Strength = FMath::Clamp(.72 + Model.Length / 215., .94, 1.28);
+    const Spray Wake{Float, FVector4(SplashAge, T, Model.Length, Strength),
+                     FVector4(Goal.X - Float.X, Goal.Y - Float.Y, Apex - Float.Z, Head),
+                     FVector4(Origin - Float, Entry), Glint};
     if (Center.Z + Head + 32. < Pool.Z)
-        return;
+        return Wake;
     const int32 Start = M.FirstVertex();
     Jump.Skin(Squid ? 12 : 19);
     Jump.DrawFace();
@@ -447,21 +422,6 @@ void LandFish(Mesh &M, Angling::Hooks &Caught, const FString &Name, const FStrin
 #endif
     }
 
-    // Droplets leave the tail as it whips clear. Their positions follow
-    // the release point and gravity, rather than remaining glued to it.
-    for (int I = 0; I < 6; ++I)
-    {
-        const double LetGo = .18 + .042 * I;
-        const double Fall = (T - LetGo) / .47;
-        if (Fall <= 0 || Fall >= 1)
-            continue;
-        const V Origin = Haul(LetGo);
-        const V Off = V(0, .33, -.24) * Model.Length;
-        const V Drop = Origin + Off + V(0, (I % 2 ? 7 : -25) * Fall, -94 * Fall * Fall);
-        const double W = (I % 2 ? 2.6 : 1.9) * (1. - .72 * Fall);
-        M.Oval(Drop, {W, W, W * 1.48}, Shoal::Moon, 6);
-    }
-
     // One reflected glint across the gill as the side faces the light.
     const double Glance = 1. - FMath::SmoothStep(0., .108, FMath::Abs(T - .47));
     if (Glance > .01)
@@ -471,6 +431,7 @@ void LandFish(Mesh &M, Angling::Hooks &Caught, const FString &Name, const FStrin
         M.Quad(G + H, G + W * .25, G - H, G - W * .25, Finish(Tint, .63, 0, 2.08), Shoal::Near);
         M.Quad(G + W, G + H * .15, G - W, G - H * .15, Finish(0xfbffe8, .63, 0, 1.71), Shoal::Near);
     }
+    return Wake;
 }
 
 namespace Angling

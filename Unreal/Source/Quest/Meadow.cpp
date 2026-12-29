@@ -2069,15 +2069,21 @@ void AMeadowHUD::Pose()
     }
     RodPart->SetVisibility(ShowRod);
     Hooks LandingHooks;
+    Spray Wakes[2]{};
     CatchPart->SetVisibility(LandingNow);
     if (LandingNow)
     {
         Meadow::Mesh Landing;
         for (const auto &Caught : Landings)
-            Meadow::LandFish(Landing, LandingHooks, Caught.Name, Caught.Rarity, Caught.At + LastCatch,
-                             LastCatch, Caught.Index, Caught.Count);
+        {
+            const Spray Wake = Meadow::LandFish(Landing, LandingHooks, Caught.Name, Caught.Rarity,
+                                                Caught.At + LastCatch, LastCatch, Caught.Index, Caught.Count);
+            if (Caught.Index >= 0 && Caught.Index < 2)
+                Wakes[Caught.Index] = Wake;
+        }
         Landing.Apply(CatchPart, Surface);
     }
+    SampleSpray(Wakes);
     const bool OnHook = LandingHooks.Count && LastCatch < Drop + .234;
     const double Flight = Retrieving ? ReturnLine
                           : LandingNow ? Motion(Toss, .39, .984)

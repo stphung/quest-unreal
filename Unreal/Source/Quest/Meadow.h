@@ -446,6 +446,8 @@ class AMeadowHUD : public AHUD
         return Landings.IsEmpty() ? Meadow::Angling::FinishTime : (PresentTime - Landings.Last().At) * LandingRate;
     }
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> CatchPart;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> FishingSpray[2];
+    void SampleSpray(const Meadow::Angling::Spray (&Cues)[2]);
     int64 ShoreFrame = -1;
     double LastStep = 0, LastRealtime = 0;
     void SetLocation(bool Roster, const Trials::View &Fish, const Trials::View &Maze);
@@ -561,6 +563,7 @@ class AMeadowHUD : public AHUD
     bool PrepareImpacts();
 #if WITH_EDITOR
     bool CheckEmbers();
+    bool CheckSpray();
 #endif
     void StrikeSparks(double Age, bool Player);
     void ReceiveStep(int OldLevel);

@@ -31,6 +31,15 @@ struct Carry
 
 void BuildBucket(Mesh &Pail, Mesh &Bail);
 bool InBucket(Mesh &M, const FString &Name);
+// One sample per hook. Positions are local to the float, including
+// the moving centre of the pail ring after the fish enters the water.
+struct Spray
+{
+    V Float;
+    FVector4 Reel{}, Haul{}, Pail{};
+    int Glint = 0;
+};
+
 struct Hooks
 {
     V Jaw[2]{};
@@ -43,6 +52,6 @@ void FloatMarker(Mesh &M, V Center);
 
 namespace Meadow
 {
-void LandFish(Mesh &M, Angling::Hooks &Caught, const FString &Name, const FString &Rarity,
-              double Time, double Age, int Index, int Count);
+Angling::Spray LandFish(Mesh &M, Angling::Hooks &Caught, const FString &Name, const FString &Rarity,
+                         double Time, double Age, int Index, int Count);
 }

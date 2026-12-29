@@ -253,6 +253,35 @@ static void SampleCinder(UNiagaraComponent *FX, FVector Mouth, FVector End, FVec
     AdvanceBurst(FX, FX->IsActive() && Cue.X < Previous.X);
 }
 
+void AMeadowHUD::SampleSpray(const Meadow::Angling::Spray (&Cues)[2])
+{
+    for (int I = 0; I < 2; ++I)
+    {
+        const auto &Cue = Cues[I];
+        auto *FX = FishingSpray[I].Get();
+        // No catch, waiting for the second hook, or past the last pail ripple.
+        if (!Cue.Glint || Cue.Reel.X < 0 || Cue.Pail.W >= .492)
+        {
+            if (FX->IsActive())
+                FX->DeactivateImmediate();
+            continue;
+        }
+        bool Valid = false;
+        const FVector4 Previous = FX->GetVariableVec4(TEXT("User.Reel"), Valid);
+        if (FX->IsActive() && Valid && FVector4f(Previous) == FVector4f(Cue.Reel) &&
+            FX->GetComponentLocation() == Cue.Float && FX->GetVariableInt(TEXT("User.Glint"), Valid) == Cue.Glint &&
+            FVector4f(FX->GetVariableVec4(TEXT("User.Haul"), Valid)) == FVector4f(Cue.Haul) &&
+            FVector4f(FX->GetVariableVec4(TEXT("User.Pail"), Valid)) == FVector4f(Cue.Pail))
+            continue;
+        FX->SetWorldLocation(Cue.Float);
+        FX->SetVariableVec4(TEXT("User.Reel"), Cue.Reel);
+        FX->SetVariableVec4(TEXT("User.Haul"), Cue.Haul);
+        FX->SetVariableVec4(TEXT("User.Pail"), Cue.Pail);
+        FX->SetVariableInt(TEXT("User.Glint"), Cue.Glint);
+        AdvanceBurst(FX, FX->IsActive() && Cue.Reel.X < Previous.X);
+    }
+}
+
 static void SampleImpact(UNiagaraComponent *FX, float Age, float Angle, int Paint, int Seed)
 {
     bool Valid = false;
@@ -293,7 +322,8 @@ void AMeadowHUD::SampleEmbers(bool Disperse, float Age)
 #if WITH_EDITOR
 // Exercise the generated bindings in the editor smoke test. A valid package
 // can still have an unbound input, a bad dye index or a second spawn.
-static bool ReadBurst(UNiagaraComponent *FX, TArray<FVector> &Positions, TArray<FVector> &Scale, TArray<int32> &Dye)
+static bool ReadBurst(UNiagaraComponent *FX, TArray<FVector> &Positions, TArray<FVector> &Scale, TArray<int32> &Dye,
+                      TArray<FQuat> *Rotations = nullptr)
 {
     auto *Cache = NewObject<UNiagaraSimCache>();
     FNiagaraSimCacheCreateParameters Args;
@@ -306,6 +336,8 @@ static bool ReadBurst(UNiagaraComponent *FX, TArray<FVector> &Positions, TArray<
     Cache->ReadPositionAttribute(Positions, TEXT("Position"), Emitter, false);
     Cache->ReadVectorAttribute(Scale, TEXT("Scale"), Emitter);
     Cache->ReadIntAttribute(Dye, TEXT("MeshIndex"), Emitter);
+    if (Rotations)
+        Cache->ReadQuatAttribute(*Rotations, TEXT("MeshOrientation"), Emitter, false);
     return true;
 }
 
@@ -405,6 +437,77 @@ static bool CheckCinder(UNiagaraComponent *FX)
            Start() && Check(Mouth, FVector4(.54, 1, .984, .14), {-49.504, -277.222, -2.696}, .37010) &&
            Clear() && Start() && Clear();
 }
+
+bool AMeadowHUD::CheckSpray()
+{
+    using namespace Meadow;
+    // Sample the original paired haul in float-local centimetres. Check a
+    // landmark in each phase as well as the visible and hidden mesh slots.
+    auto Check = [&](int Hook, int Lake, int Tail, int Pail, int Sheets, int Slot, FVector Expected)
+    {
+        TArray<FVector> Positions, Scale;
+        TArray<int32> Dye;
+        TArray<FQuat> Rotations;
+        if (!ReadBurst(FishingSpray[Hook], Positions, Scale, Dye, &Rotations) || Positions.Num() != 99 ||
+            Scale.Num() != 99 || Dye.Num() != 99 || Rotations.Num() != 99 || !Positions[Slot].Equals(Expected, .1))
+            return false;
+        for (int I = 0; I < Scale.Num(); ++I)
+        {
+            if (Positions[I].ContainsNaN() || Scale[I].ContainsNaN() || !Rotations[I].IsNormalized() ||
+                Dye[I] < 0 || Dye[I] >= 12)
+                return false;
+            if (Scale[I].IsZero())
+                continue;
+            if (Scale[I].GetMin() <= 0)
+                return false;
+            if (I < 13)
+                --Lake;
+            else if (I < 31)
+                --Pail;
+            else if (I < 37)
+                --Tail;
+            else
+                --Sheets;
+        }
+        return !Lake && !Tail && !Pail && !Sheets && Dye[0] == (Hook ? 3 : 2) && Dye[1] == 0 &&
+               Dye[13] == 8 && Dye[14] == 7 && Dye[31] == 6 && Dye[37] == 9 && Dye[63] == 11 && Dye[65] == 10;
+    };
+    auto Pair = [&](double Age)
+    {
+        Mesh Landing;
+        Angling::Hooks Hooks;
+        const Angling::Spray Cues[] = {
+            LandFish(Landing, Hooks, TEXT("Trout"), TEXT("Magic"), Age, Age, 0, 2),
+            LandFish(Landing, Hooks, TEXT("Pike"), TEXT("Rare"), Age, Age, 1, 2)};
+        SampleSpray(Cues);
+    };
+    auto Start = [&]()
+    {
+        Pair(.114);
+        return Check(0, 13, 0, 0, 26, 0, {17.33, 0., 13.06}) && !FishingSpray[1]->IsActive();
+    };
+    auto Clear = [&]()
+    {
+        SampleSpray({});
+        return !FishingSpray[0]->IsActive() && !FishingSpray[1]->IsActive();
+    };
+    if (!Start() || !Start())
+        return false;
+    Pair(.27);
+    if (!Check(0, 13, 6, 0, 0, 31, {-4.71, -9.42, 4.17}) ||
+        !Check(1, 13, 0, 0, 26, 0, {17.73, 0., 13.21}))
+        return false;
+    Pair(1.06);
+    if (!Check(0, 0, 0, 18, 36, 13, {-32.71, -211.09, 77.32}) ||
+        !Check(1, 0, 0, 0, 0, 0, {40., 0., 0.}))
+        return false;
+    Pair(1.16);
+    if (!Check(0, 0, 0, 18, 36, 13, {-21.38, -208.50, 88.85}) ||
+        !Check(1, 0, 0, 18, 36, 13, {-19.36, -215.76, 86.76}) || !Start() || !Clear() || !Start())
+        return false;
+    Pair(1.61);
+    return !FishingSpray[0]->IsActive() && !FishingSpray[1]->IsActive();
+}
 #endif
 
 bool AMeadowHUD::PrepareImpacts()
@@ -412,15 +515,17 @@ bool AMeadowHUD::PrepareImpacts()
     auto *System = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Impact.NS_Impact"));
     auto *Defeat = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Embers.NS_Embers"));
     auto *Cinder = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Cinder.NS_Cinder"));
-    if (!System || !Defeat || !Cinder)
+    auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
+    if (!System || !Defeat || !Cinder || !Spray)
     {
-        UE_LOG(LogTemp, Error, TEXT("Missing impact particles. Rebuild Quest art."));
+        UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
     }
 #if WITH_EDITOR
     System->WaitForCompilationComplete();
     Defeat->WaitForCompilationComplete();
     Cinder->WaitForCompilationComplete();
+    Spray->WaitForCompilationComplete();
 #endif
     auto Prepare = [&](UNiagaraSystem *Asset, USceneComponent *Contact, double Extent)
     {
@@ -442,6 +547,8 @@ bool AMeadowHUD::PrepareImpacts()
     Chips = Prepare(System, Sparks, 220);
     CounterChips = Prepare(System, CounterSparks, 220);
     CinderSparks = Prepare(Cinder, nullptr, 1000);
+    for (auto &Hook : FishingSpray)
+        Hook = Prepare(Spray, nullptr, 400);
     Embers = Prepare(Defeat, nullptr, 300);
     Embers->SetVariableInt(TEXT("User.EmberSeed"), 762);
 #if WITH_EDITOR
@@ -453,6 +560,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckCinder(CinderSparks))
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara Cinder smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckSpray())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara fishing spray smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckEmbers())

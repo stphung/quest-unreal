@@ -1,0 +1,68 @@
+// One deterministic burst per fish, local to its float. Slots 0..12 are
+// lake beads, 13..30 pail drops and 31..36 tail drops. Each of the first
+// 31 also has two mesh slots for its triangular sheet of rising water.
+int slot = ExecIndex();
+bool sheet = slot >= 37;
+int drop = sheet ? (slot - 37) >> 1 : slot;
+bool lake = drop < 13;
+bool tailDrop = drop >= 31;
+int i = lake ? drop : (tailDrop ? drop - 31 : drop - 13);
+float k = float(i);
+float4 reel = User.Reel; // splash age, haul fraction, length, entry strength
+float4 haul = User.Haul; // horizontal span, apex height, jaw offset
+float4 water = User.Pail; // moving centre of the ring, entry age
+
+float age = lake ? reel.x / (.27 + .048 * fmod(k, 5.)) : water.w / (.28 + .058 * float(i & 3));
+float u = saturate(age);
+float angle = k * (lake ? 2.4 : .34906585);
+float3 d = float3(cos(angle), sin(angle), 0.);
+float3 e = float3(cos(angle + .31), sin(angle + .31), 0.);
+float height = lake ? 14. + float(i & 3) * 8. : (17. + fmod(k * 17., 26.)) * reel.w;
+float3 rise = float3(0., 0., 4. * u * (1. - u) * height);
+float3 peak = rise + (lake ? d * (4. + u * (36. + 2. * k)) : water.xyz + (d + e) * (.5 * (13. + u * 30.)));
+bool pale = fmod(k, 3.) < .5;
+float width = lake ? 2.3 - .76 * u : (pale ? 1.62 : 2.35) * (1. - u * .67);
+int paint = lake ? ((i & 3) == 0 ? User.Glint : 0) : (pale ? 8 : 7);
+
+// Freeze each tail release at its own point on the haul curve.
+float releaseAt = .18 + .042 * k;
+float fall = (reel.y - releaseAt) / .47;
+float t = saturate(releaseAt / .99);
+float3 launch = float3(haul.xy * (t * t * (3. - 2. * t)), lerp(-haul.w, haul.z, releaseAt * (2. - releaseAt)));
+bool odd = (i & 1) != 0;
+float3 drip = launch + float3(0., .33, -.24) * reel.z + float3(0., (odd ? 7. : -25.) * fall, -94. * fall * fall);
+float size = tailDrop ? (odd ? 2.6 : 1.9) * (1. - .72 * fall) : width;
+bool visible = tailDrop ? fall > 0. && fall < 1. : age >= 0. && age < 1.;
+
+// A scaled mesh cannot shear. Split each changing sheet at the altitude
+// to its longest edge so two right triangles meet without overlapping.
+float3 root = d * (15. + u * 25.);
+float3 a = lake ? root + d * 5. : water.xyz + d * (12. + u * 9.);
+float3 b = lake ? root - d * 4. : water.xyz + e * (12. + u * 9.);
+float3 c = lake ? lerp(root, peak, 1. - u / .51) : lerp(peak, b, u * 1.6);
+float ab = dot(a-b,a-b), bc = dot(b-c,b-c), ca = dot(c-a,c-a);
+bool first = ab >= bc && ab >= ca;
+bool second = bc >= ca;
+float3 p = first ? a : (second ? b : c);
+float3 q = first ? b : (second ? c : a);
+float3 tip = first ? c : (second ? a : b);
+float3 foot = p + (q-p) * (dot(tip-p,q-p) / max(ab,max(bc,ca)));
+float3 leg = (((slot - 37) & 1) == 0 ? p : q) - foot;
+float3 alt = tip - foot;
+// Face the camera (-X) like the painted mesh. The unit triangle lies
+// on YZ. Pick the larger quaternion component to avoid a half-turn pole.
+bool swapLegs = cross(leg,alt).x < 0.;
+float3 y = swapLegs ? alt : leg;
+float3 z = swapLegs ? leg : alt;
+float3 scale = float3(1., length(y), length(z));
+y /= max(scale.y, .00001);
+z /= max(scale.z, .00001);
+float3 x = cross(y,z);
+float4 rot = y.y + z.z >= 0. ? float4(y.z-z.y,z.x-x.z,x.y-y.x,1.+x.x+y.y+z.z)
+                              : float4(1.+x.x-y.y-z.z,x.y+y.x,x.z+z.x,y.z-z.y);
+bool rising = age >= 0. && age < (lake ? .51 : .62) && min(scale.y,scale.z) > .0001;
+Tail = sheet ? foot : (tailDrop ? drip : peak);
+Stretch = sheet ? (rising ? scale : float3(0.,0.,0.)) :
+          (visible ? float3(size, size, size * (lake ? 1.37 : 1.48)) : float3(0.,0.,0.));
+Rotation = sheet && rising ? normalize(rot) : float4(0.,0.,0.,1.);
+Dye = sheet ? (lake ? 9 : ((i & 3) == 0 ? 11 : 10)) : (tailDrop ? 6 : paint);
