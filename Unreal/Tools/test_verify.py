@@ -196,7 +196,8 @@ class ResultTests(Scratch):
             _thread.interrupt_main()
 
         # Either one can take the only turn first. The other must never start.
-        checks = tuple(script(name, "import time; time.sleep(60)", heavy=True) for name in ("one", "other"))
+        checks = tuple(script(name, "import time; time.sleep(60)", heavy=True, preparation_limit=5400)
+                       for name in ("one", "other"))
         threading.Thread(target=press).start()
         with self.assertRaises(KeyboardInterrupt):
             self.call(verify.verify, "test", checks)
@@ -276,6 +277,93 @@ print(json.dumps([str(home), tempfile.gettempdir(), str(zen), os.environ['UE_Cmd
         found = subprocess.check_output([sys.executable, "-B", "-c", "import host; print(host.EDITOR)"],
                                         cwd=Path(host.__file__).parent, env=env, text=True)
         self.assertEqual(Path(found.strip()), host.EDITOR)
+
+
+class SmokeTests(Scratch):
+    checks = (verify.by_name("smoke"),)
+    start = "Starting Quest smoke session"
+    reached = "Quest live session reached Sunny Fields at level 1"
+
+    def smoke(self, events, finish, status=0):
+        """Advance the supervised launcher without starting Blender or Unreal."""
+        check = verify.by_name("smoke")
+        now = 0
+        imports = verify.LOGS.parent / "SourceBuild"
+        imports.mkdir(parents=True, exist_ok=True)
+        shard = imports / "import-1.log"
+        process = Mock(returncode=status)
+        events = list(events)
+
+        def wait(timeout=None):
+            nonlocal now
+            if timeout is None:
+                return -1
+            now = min(now + timeout, finish)
+            while events and events[0][0] <= now:
+                _, line = events.pop(0)
+                if line is None:
+                    with shard.open("a") as out:
+                        print("Imported model", file=out)
+                else:
+                    print(line, file=spawn.call_args.kwargs["stdout"], flush=True)
+            if now == finish:
+                return status
+            raise subprocess.TimeoutExpired(check.command, timeout)
+
+        process.wait.side_effect = wait
+        with patch.object(verify, "time") as clock, patch.object(verify, "stop") as stop, \
+                patch.object(verify, "find", return_value=True), patch.object(subprocess, "Popen", return_value=process) as spawn:
+            clock.monotonic.side_effect = lambda: now
+            result = verify.run(check, [])
+        spawn.assert_called_once()
+        if now < finish:
+            stop.assert_called_once_with(process)
+        else:
+            stop.assert_not_called()
+        self.assertNotIn(process, verify.running)
+        return result
+
+    def test_cold_import_and_warm_reuse(self):
+        cold = [(100, "Importing 823 models in a clean Unreal project"), (1500, None),
+                (2300, self.start), (2310, self.reached)]
+        for events, finish in ((cold, 2320), ([(1, self.start), (2, self.reached)], 3)):
+            result = self.smoke(events, finish)
+            self.assertEqual((result.status, result.detail), ("PASS", self.reached))
+
+    def test_stalled_and_chattering_preparation_are_bounded(self):
+        for events in ([], [(i, None) for i in range(100, 7000, 100)]):
+            result = self.smoke([(1, "Importing 823 models in a clean Unreal project"), *events], 8000)
+            self.assertEqual(result.status, "FAIL")
+            self.assertIn("preparation", result.detail)
+            self.assertLessEqual(result.seconds, 5400 if events else 1810)
+            if events:
+                self.assertEqual(result.seconds, 5400)
+            self.assertIn("Importing 823 models in a clean Unreal project", result.tail)
+
+    def test_gameplay_has_its_own_fixed_deadline(self):
+        result = self.smoke([(1500, self.start), (1510, self.reached), (2600, None)], 5000)
+        self.assertEqual(result.status, "FAIL")
+        self.assertIn("gameplay", result.detail)
+        self.assertAlmostEqual(result.seconds, 3300, delta=5)
+
+    def test_failed_preparation_and_incomplete_session(self):
+        for events, status in (([(1, self.reached)], 7), ([(1, self.reached), (2, self.start)], 0),
+                               ([(1, self.start)], 0), ([(1, self.start), (2, "Quest live session reached ")], 0)):
+            result = self.smoke(events, 3, status)
+            self.assertEqual(result.status, "FAIL")
+            if status:
+                self.assertIn("exit status 7", result.detail)
+
+    def test_failed_smoke_blocks_hero_motion(self):
+        smoke = replace(self.checks[0], command=script("fail", "raise SystemExit(7)").command, needs=(), after=())
+        motion = script("hero-motion", "raise AssertionError", after=("smoke",))
+        checks = (smoke, motion)
+        with patch.object(verify, "CHECKS", checks):
+            status, output = self.call(verify.verify, "test", checks, as_json=True)
+        self.assertEqual(status, 1)
+        self.assertEqual(json.loads(output)["checks"][1]["status"], "SKIP")
+        self.assertFalse((verify.LOGS / "hero-motion.log").exists())
+
 
 
 class RegistryTests(unittest.TestCase):

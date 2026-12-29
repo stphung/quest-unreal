@@ -55,6 +55,7 @@ class Check:
     editor: bool = False   # The output is an editor log. Any presentation error fails it.
     heavy: bool = False    # Uses the whole machine, so only one runs at a time.
     timeout: int = 900
+    preparation_limit: int = 0
 
 
 def tool(script, *args):
@@ -182,7 +183,8 @@ CHECKS = (
           "The editor plays a disposable hero offscreen without a presentation error.",
           f"Read the reported log lines, then the screenshots in Unreal/Saved/Screenshots/{host.EDITOR_FOLDER}.",
           needs=("unreal", "blender", "art"), after=("compile", "release"),
-          expect=r"Quest live session reached .*", editor=True, heavy=True, timeout=1800),
+          expect=r"(?m)Quest live session reached \S[^\r\n]* at level [1-9]\d*$",
+          editor=True, heavy=True, timeout=1800, preparation_limit=5400),
     Check("hero-motion", "engine", tool("check_hero_motion.py"),
           "Both heroes hold the greatsword and meet a moving target with the attack montage.",
           "Check the MotionCut and MotionThrust logs in Saved/ArtReview.",
@@ -447,6 +449,53 @@ def stop(process):
     host.end(process.pid)
 
 
+SESSION_START = "Starting Quest smoke session"
+
+
+def wait_for_result(process, check, log):
+    """Return a timeout diagnostic, or None when the child exited."""
+    if not check.preparation_limit:
+        try:
+            process.wait(check.timeout)
+            return None
+        except subprocess.TimeoutExpired:
+            return f"no result after {check.timeout} s"
+
+    start = progress = time.monotonic()
+    imports = LOGS.parent / "SourceBuild"
+    previous = None
+    while True:
+        now = time.monotonic()
+        remaining = min(start + check.preparation_limit, progress + check.timeout) - now
+        if remaining <= 0:
+            reason = "total limit" if now >= start + check.preparation_limit else "no import progress"
+            return f"smoke preparation timed out after {now - start:.0f} s ({reason})"
+        try:
+            process.wait(min(5, remaining))
+            return None
+        except subprocess.TimeoutExpired:
+            pass
+        output = log.read_text(encoding="utf-8", errors="replace")
+        if SESSION_START in output.splitlines():
+            try:
+                process.wait(check.timeout)
+                return None
+            except subprocess.TimeoutExpired:
+                return f"smoke gameplay timed out after {check.timeout} s"
+        # The launcher announces the import once. The parallel editors then
+        # report progress in separate files, not on the launcher's stdout.
+        if previous is not None or re.search(r"(?m)^Importing \d+ models", output):
+            sizes = {}
+            for path in imports.glob("import*.log"):
+                try:
+                    sizes[path] = path.stat().st_size
+                except FileNotFoundError:
+                    continue
+            if sizes != previous:
+                progress = time.monotonic()
+                previous = sizes
+
+
 def execute(check, log):
     """Run one check. Return what is wrong, the matched output and the lines worth reading."""
     problems = []
@@ -468,12 +517,17 @@ def execute(check, log):
             if interrupted.is_set():
                 stop(process)
             try:
-                if process.wait(check.timeout):
+                timeout = wait_for_result(process, check, log)
+                if timeout:
+                    stop(process)
+                    process.wait()
+                    problems.append(timeout)
+                elif process.returncode:
                     problems.append(f"exit status {process.returncode}")
-            except subprocess.TimeoutExpired:
+            except OSError:
                 stop(process)
                 process.wait()
-                problems.append(f"no result after {check.timeout} s")
+                raise
             finally:
                 running.discard(process)
         if (home / ".quest").exists():
@@ -485,7 +539,10 @@ def execute(check, log):
             cleanup_error = f"check home cleanup failed: {error}"
     text = log.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
-    found = re.search(check.expect, text)
+    session = text
+    if check.preparation_limit:
+        session = "\n".join(lines[lines.index(SESSION_START) + 1:]) if SESSION_START in lines else ""
+    found = re.search(check.expect, session)
     # After an ordinary failure this would only repeat it.
     if not found and not problems:
         problems.append(f"the output never matched “{check.expect}”")
