@@ -88,6 +88,22 @@ Pages 8 and 9 compare washed linen, milled wool, cut velvet and canvas above sat
 
 Keep the art review separate from the source checks. The latter compare the layer names, parameters, dimensions, channel ranges and deterministic output bytes. They cannot tell whether someone will recognise polished gold without its colour.
 
+### Find surfaces that are still plain paint
+
+A palette in the source says what a surface was meant to be. The survey reads what the finished mesh carries, which is also what the material reads.
+
+```sh
+python3 -B Unreal/Tools/playtest.py --account materials start
+python3 -B Unreal/Tools/playtest.py --account materials do jump.zone:20 popups "wait 1" "send Text:s" "wait 3"
+python3 -B Unreal/Tools/playtest.py --account materials do survey > soulforge.tsv
+python3 -B Unreal/Tools/playtest.py --account materials do library > library.tsv
+python3 -B Unreal/Tools/playtest.py --account materials stop
+```
+
+`survey` covers the parts drawn in the last quarter second. `library` covers every imported model, whether or not a playtest meets it. Each row counts the faces that share a part, finish, dye and look, with their area in square centimetres. The dye is a palette color cut to one hex digit per channel. Send `survey` on its own, because other orders print to the same place. The look is `lit` above a glow of .3, `metal` above a metal fraction of .15 and `matt` otherwise. `INVALID` marks a number that [Grain.h](Source/Quest/Grain.h) does not have.
+
+`Painted` is not a fault by itself. Glow, water, distant scenery and small painted marks stay plain on purpose. Start with rows that are both `Painted` and `metal`, then judge them in the game. One scene shows only what it draws, so an empty survey says nothing about the others. The numbers are for finding candidates and are not a check that must pass.
+
 ### Use the library in another material
 
 A new color, prop or garment needs no new material. Choose a finish on the mesh as above. The seven parents (Meadow, Verge, Defeat, Company, Vision, Deep and DeepWorks) already call the same functions in `/Game/Functions`, built by [finish_graph.py](Tools/finish_graph.py).

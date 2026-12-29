@@ -34,6 +34,8 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   pace LABEL        write the frame rate of the last second or so to the log
   finish            wait for a skip to end
   targets           print everything on the screen that can be pressed
+  survey            print which finish each face on the screen carries, by part and color
+  library           print the same for every imported model
 
 The heroes live in Unreal/Saved/Playtests/<account>, never among personal ones.
 """
@@ -68,6 +70,17 @@ def written(path, deadline=float("inf")):
             time.sleep(min(.05, remaining))
             if time.monotonic() >= end:
                 raise
+
+
+def named(survey):
+    """Put the names from Grain.h in place of the numbers that the meshes carry."""
+    from fabrics import FINISH
+    names = {str(layer): name for name, (layer, *_) in FINISH.items()} | {"Painted": "Painted"}
+    head, *rows = (line.split("\t") for line in survey.splitlines())
+    column = head.index("finish")
+    for row in rows:
+        row[column] = names.get(row[column], "INVALID " + row[column])
+    return "\n".join("\t".join(row) for row in (head, *rows))
 
 
 def wait_for_editor(game, log):
@@ -186,10 +199,11 @@ class Game:
             if order == "finish":
                 while self.frame()["debug"]["skipped"] is not None:
                     time.sleep(.5)
-            elif order == "targets":
-                path = self.home / "targets.txt"
-                self.send([f"targets {path}"])
-                print(written(path).decode().strip())
+            elif order in ("targets", "survey", "library"):
+                path = self.home / f"{order}.txt"
+                self.send([f"{order} {path}"])
+                text = written(path).decode().strip()
+                print(text if order == "targets" else named(text))
                 continue
             elif verb in VERBS and order != "point":
                 self.send([order, "wait 0.15"], timeout=600)

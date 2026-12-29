@@ -172,14 +172,19 @@ class ResultTests(Scratch):
         start = f"LogAutomationController: Display: Test Started. {target}\n"
         done = f"LogAutomationController: Display: Test Completed. Result={{Success}} {target}"
         error = "LogMacTextInputMethodSystem: Error: Activating a context failed when its window couldn't be found.\n"
+        survey = (start + done).replace("Fabrics", "Survey")
         for output, code, expected in (
-            (start + done, 0, "PASS"),
-            (error + start + done, 0, "FAIL"),
-            (done, 0, "FAIL"),
-            (start, 0, "FAIL"),
-            (start + done.replace("Success", "Fail"), 0, "FAIL"),
-            (start + done.replace("Fabrics", "Other"), 0, "FAIL"),
-            (start + done, 1, "FAIL"),
+            (start + done + survey, 0, "PASS"),
+            (survey + start + done, 0, "PASS"),
+            (start + done, 0, "FAIL"),
+            (survey, 0, "FAIL"),
+            (start + done + survey.replace("Success", "Fail"), 0, "FAIL"),
+            (error + start + done + survey, 0, "FAIL"),
+            (done + survey, 0, "FAIL"),
+            (start + survey, 0, "FAIL"),
+            (start + done.replace("Success", "Fail") + survey, 0, "FAIL"),
+            (start + done.replace("Fabrics", "Other") + survey, 0, "FAIL"),
+            (start + done + survey, 1, "FAIL"),
         ):
             with self.subTest(output=output, code=code):
                 command = (sys.executable, "-c", f"print({output!r}); raise SystemExit({code})")

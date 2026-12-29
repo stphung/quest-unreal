@@ -411,6 +411,8 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
             Lines.Add(FString::Printf(TEXT("%.0f %.0f %s"), T.Area.GetCenter().X, T.Area.GetCenter().Y, *T.Press));
         FFileHelper::SaveStringArrayToFile(Lines, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
+    else if (Verb == TEXT("survey") || Verb == TEXT("library"))
+        Survey(HUD, Rest, Verb == TEXT("library"));
     else if (Verb == TEXT("tune") && Words.Num() > 1)
     {
         // One of Unreal's console variables, until the game ends.
