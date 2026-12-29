@@ -1,0 +1,235 @@
+"""Regenerate a recruit's work apron and a camp panel through both Blender export paths."""
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+try:
+    import bpy
+except ModuleNotFoundError:
+    import host
+    sys.exit(host.blender(__file__))
+
+if not bpy.app.background:
+    raise RuntimeError("Use a dedicated background Blender process.")
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from io_scene_fbx import parse_fbx
+import numpy as np
+from bestiary.skin import Textile
+from company.saboteur import Saboteur, SOOT
+from company.soldier import DYED, Person, Stuff
+from company.weaves import uniform
+from deepset import mason, props, studio
+from deepset.kit import Model
+from fabrics import Fabric, FINISH, check_selectors
+
+
+def read(path):
+    root, _ = parse_fbx.parse(str(path))
+    def child(node, name):
+        result, = [part for part in node.elems if part.id == name]
+        return result
+    def values(node, name):
+        return np.asarray(child(node, name).props[0])
+    mesh = child(child(root, b'Objects'), b'Geometry')
+    uv = [values(layer, b'UV').reshape(-1, 2)[values(layer, b'UVIndex')]
+          for layer in mesh.elems if layer.id == b'LayerElementUV']
+    dye = values(child(mesh, b'LayerElementColor'), b'Colors').reshape(-1, 4)
+    return (*uv, dye)
+
+
+POINTS = np.array([(0, 0, 0), (12, 0, 0), (0, 0, 12), (12, 0, 12)], np.float32)
+
+
+def samples(folder):
+    studio.clean()
+    person = Person('Apron')
+    person.garments = uniform(Saboteur.FABRICS, Saboteur.OWN, Saboteur.DYED_PAINT)
+    for name, stuff, shift in (('apron', SOOT, 0), ('coat', SOOT, 14), ('clasp', Stuff(0xb2724a, metal=.7), 28)):
+        person.add(POINTS + (shift, 0, 0), [(0, 1, 3, 2)], stuff, 'Root', name=name)
+    person.zones['coat'] = DYED
+    mesh = person.mesh(fast=True)
+    rig = person.rig(mesh, bpy.context.scene.collection)
+    person.export(folder, mesh, rig)
+    tent = Model('Tent')
+    props.panel(tent, POINTS.reshape(2, 2, 3), dye=np.full((2, 2, 3), [.7, .52, .2]), glow=.23, order=.73)
+    return read(folder / 'Apron.fbx'), read(studio.export(tent, folder))
+
+
+class FabricExport(unittest.TestCase):
+    def test_two_exports_share_a_profile_and_keep_their_dyes(self):
+        with TemporaryDirectory() as work:
+            role, old, rough, _ = FINISH['Canvas']
+            before = samples(Path(work))
+            with patch.dict(FINISH, Canvas=(role, old + 6, rough - .15, 0)):
+                after = samples(Path(work))
+        for (surface, light, rest, local, dye), (changed, lit, points, uv, color) in zip(before, after):
+            named = light[:, 1] > 1
+            np.testing.assert_allclose(changed[named, 0], surface[named, 0] - .15, atol=1e-6)
+            np.testing.assert_allclose(lit[:, 1] - 1, (light[:, 1] - 1) * np.where(named, (old + 6) / old, 1.))
+            np.testing.assert_array_equal(lit[:, 0], light[:, 0])
+            np.testing.assert_array_equal(points, rest)
+            np.testing.assert_array_equal(uv, local)
+            np.testing.assert_array_equal(color, dye)
+            np.testing.assert_array_equal(changed[~named], surface[~named])
+        (_, light, _, local, dye), (_, tent, _, stage, cloth) = before
+        np.testing.assert_allclose(light[:4, 1], 1 + .82 * old)
+        np.testing.assert_array_equal(1 - local[:4, 1], role + 128)
+        np.testing.assert_allclose(light[4:8, 1], 1 + old)
+        self.assertTrue((light[8:, 1] < 1).all())
+        self.assertTrue(np.isclose(dye[:, 3], DYED).any())
+        self.assertTrue(np.isclose(dye[:, 3], 1).any())
+        np.testing.assert_array_equal(1 - stage[:, 1], role)
+        np.testing.assert_allclose(stage[:, 0], .73)
+        np.testing.assert_allclose(tent[:, 0], .23)
+        np.testing.assert_allclose(tent[:, 1], 1 + old)
+        self.assertFalse(np.allclose(dye[:, :3].mean(0), cloth[:, :3].mean(0)))
+
+    def test_grain_follows_each_cut_without_rescaling_at_the_joint(self):
+        import aspen
+        import rowan
+        from mathutils import Vector
+        from figure import ARM_R, ARM_L, REAR, LEAD, TORSO, SHIRT, TROUSERS, cloth_pattern
+        for body in (aspen, rowan):
+            bones = body.skeleton()
+            pattern = cloth_pattern(bones)
+            at = {key: Vector(head) for key, head, _, _ in bones}
+            self.assertEqual(pattern(at['Chest'], TORSO)[0], at['Chest'])
+            for region, start, joint, end, cloth in (
+                    (ARM_R, 'SwordArm', 'Forearm', 'Forearm', SHIRT),
+                    (ARM_L, 'GuardArm', 'GuardForearm', 'GuardForearm', SHIRT),
+                    (REAR, 'RearThigh', 'RearCalf', 'RearFoot', TROUSERS),
+                    (LEAD, 'LeadThigh', 'LeadCalf', 'LeadFoot', TROUSERS)):
+                with self.subTest(body=body.__name__, region=region):
+                    a, width, rough = pattern(at[start], region)
+                    b, _, _ = pattern(at[end], region)
+                    np.testing.assert_allclose(Vector(a) - Vector(b), (0, 0, (at[start] - at[end]).length), atol=.0001)
+                    self.assertAlmostEqual(width, cloth.width)
+                    self.assertLess(pattern(at[joint], region)[2], rough)
+                    for offset in ((4, 0, -1), (1, -3, 4)):
+                        c, other, _ = pattern(at[joint] + Vector(offset), region)
+                        self.assertAlmostEqual(Vector(c).length, Vector(offset).length, places=4)
+                        self.assertEqual(width, other)
+
+    def test_a_scarf_is_cloth_but_anatomy_paper_and_enamel_keep_their_finishes(self):
+        from bestiary import atelier, carapace, knots, omens, rift
+        from bestiary.skin import Skin
+        from company.arcanist import Arcanist
+        from company.scout import Scout
+        from company.vanguard import Vanguard
+        from fabrics import TEXTILES
+
+        moth, scroll = Skin('NightMoth'), Skin('ScrollCensor')
+        carapace.wasp(moth, moth=True)
+        omens.omen(scroll, kind='censor')
+        self.assertIn('Velvet', moth.roles)
+        self.assertIn('Linen', scroll.roles)
+        choir, shuttle = Skin('ChoirBelow'), Skin('ShuttleCore')
+        rift.horror(choir, kind='choir')
+        atelier.builder(shuttle, kind='engine')
+        self.assertIn('Velvet', choir.roles)
+        self.assertIn('Steel', shuttle.roles)
+        for borrower in (moth, scroll, choir, shuttle):
+            with self.subTest(model=borrower.name):
+                self.assertTrue(TEXTILES.isdisjoint(borrower.roles))
+        for job in (Scout, Arcanist, Vanguard):
+            sewn = uniform(job.FABRICS, job.OWN, job.DYED_PAINT)
+            self.assertTrue(sewn.keys().isdisjoint(('book pages', 'scroll', 'plume', 'tower field', 'bow grip')))
+        scarf = Skin('DuneUnraveler')
+        knots.unweave(scarf, kind='dune')
+        self.assertTrue({'WashedLinen', 'Braid', 'Cord'}.issubset(scarf.roles))
+        self.assertEqual(Scout.FABRICS['scarf'].name, 'WashedLinen')
+
+    def test_a_ribbon_turns_the_weave_without_changing_the_metal_next_to_it(self):
+        from bestiary.skin import Skin, V, GOLD
+        from bestiary.vanguard_sculpt import mix
+
+        def ribbon(folder, cut):
+            studio.clean()
+            strip = Skin('Ribbon')
+            cloth = mix(Textile(cut, 0x5a83c9), 0x777777, .2)
+            for index, point in enumerate(POINTS):
+                strip.vertex(V(point), cloth if index == 0 else GOLD, 'Root')
+            # Both triangles use the same two seam vertices. The first
+            # corner of each face selects its material and its projection.
+            strip.faces.extend([(0, 1, 2), (3, 2, 1)])
+            strip.export(folder, 0)
+            return read(folder / 'Ribbon.fbx')
+
+        with TemporaryDirectory() as work:
+            a, b, c, d, dye = ribbon(Path(work), 'Satin')
+            textile = b[:, 1] > 1
+            textile &= a[:, 1] > .9
+            self.assertEqual(textile.sum(), 3)
+            for axis in ('x', 'y'):
+                cut = Fabric('Satin', scale=.83, wear=.5, axis=axis)
+                changed = ribbon(Path(work), cut)
+                for before, after in zip((a, b, c, d), changed):
+                    np.testing.assert_array_equal(before[~textile], after[~textile])
+                surface, light, xy, z, tint = changed
+                np.testing.assert_array_equal(tint, dye)
+                np.testing.assert_allclose(surface[textile, 0], a[textile, 0] - .05, atol=1e-6)
+                np.testing.assert_allclose(light[textile, 1], 1 + cut.width)
+                np.testing.assert_allclose(z[textile, 0], (1 - c[:, 1] if axis == 'x' else c[:, 0])[textile])
+                np.testing.assert_allclose((1 - xy[:, 1] if axis == 'x' else xy[:, 0])[textile], d[textile, 0])
+
+    def test_a_ribbon_does_not_turn_its_metal_or_crystal_into_a_textile(self):
+        from bestiary import shuttlework
+        from bestiary.silk import DYES, loom_finishes
+        from bestiary.skin import Skin, V
+        from fabrics import TEXTILES
+
+        for dye, _, rim, light in DYES:
+            for enamel in (False, True):
+                strip = Skin('Selvage')
+                strip.substrate = 'Linen'
+                loom_finishes(strip)
+                colour = shuttlework.enamel(dye) if enamel else dye
+                rim_role = strip.material(rim)
+                shuttlework.streamer(strip, 'Root', [V((0, 0, 7)), V((0, 0, 1))],
+                                     [3., 3.], 1, colour, rim, light)
+                # Every course starts with the same underside, rim, raised
+                # highlight and selvage. The inlaid strip is a separate face.
+                self.assertEqual(strip.roles[1], rim_role)
+                self.assertEqual(strip.roles[2], 'Gold')
+                if enamel:
+                    self.assertTrue(TEXTILES.isdisjoint(strip.roles))
+                else:
+                    self.assertIn('Satin', strip.roles)
+                    self.assertIn('Braid', strip.roles)
+
+    def test_the_threadbare_finale_replaces_part_of_a_ribbon_with_crystal(self):
+        from bestiary import finales, knots
+        from bestiary.skin import Skin
+
+        studio.clean()
+        figure = Skin('Threadbare')
+        finales.make(figure, lambda m: knots.unweave(m, kind='bare'), finales.threadbare)
+        self.assertIn('Crystal', figure.roles)
+        self.assertIn('WashedLinen', figure.roles)
+        with TemporaryDirectory() as work:
+            figure.export(Path(work), 0)
+            _, light, _, _, _ = read(Path(work) / 'Threadbare.fbx')
+            for name in ('Crystal', 'WashedLinen'):
+                self.assertTrue(np.isclose(light[:, 1], 1 + FINISH[name][1]).any())
+
+    def test_unknown_and_missing_finishes_fail(self):
+        with self.assertRaises(ValueError):
+            props.panel(Model('Banner'), POINTS.reshape(2, 2, 3), fabric=None, dye=POINTS)
+        with self.assertRaises(ValueError):
+            mason.Textile(0xabcdef, fabric='Painted')
+        with self.assertRaises(ValueError):
+            Textile('Wool', 0xabcdef)
+        for repeat, selector in ((0., 35), (-18., 0), (-18., 31), (-18., Fabric('Canvas').selector + .25)):
+            with self.assertRaises(ValueError):
+                check_selectors('Unfinished', np.array([repeat]), np.array([selector]))
+
+
+if __name__ == '__main__':
+    result = unittest.main(argv=[__file__], exit=False)
+    if not result.result.wasSuccessful():
+        raise RuntimeError('Fabric export check failed')
+    print('Verified shared canvas, dye zones and missing finish errors')

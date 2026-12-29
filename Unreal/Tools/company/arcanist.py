@@ -8,6 +8,9 @@ silver and a collar, and at last a crown of splinters that nothing holds up.
 """
 import numpy as np
 
+from fabrics import Fabric
+from .weaves import cut
+
 from .anatomy import FAR, NEAR, SIDE
 from .figure import Stuff
 from .soldier import HIDE, Soldier, runes
@@ -28,6 +31,11 @@ class Arcanist(Soldier):
     GEM = Stuff(0x2fb9d6, 0x7fe9f6, rough=.18, glow=.38, mottle=.05, deep=0x0d3a55)
     EYES = 0x4fc4dc
     FOOT = (-45, 29, 0)
+    FABRICS = {
+        **cut(Fabric('MilledWool'), 'tunic', 'robe', 'gown', 'under', 'peplum', 'bell'),
+        **cut(Fabric('Satin'), 'ribbon', 'collar', 'high collar'),
+        **cut(Fabric('Braid'), 'under hem', 'gown hem', 'peplum hem', 'tabard hem'),
+    }
     OWN = {'gown': 1, 'robe': 1, 'bell': 1, 'bare shirt': 1, 'cloak': .7, 'great cloak': .7}
     MOVES = dict(wrist_near=(-41, 14.5, 131), grip_near=(-43, 22.5, 135), wrist_far=(38.5, 15.5, 121.5), grip_far=(39.5, 24.5, 123))
     BEARD = 5.

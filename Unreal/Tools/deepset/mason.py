@@ -6,6 +6,8 @@ crisp as a brush stroke at the distance of the game's camera.
 """
 import colorsys
 
+from fabrics import Fabric, require_fabric
+
 import bmesh
 import bpy
 import numpy as np
@@ -27,6 +29,8 @@ def to_linear(c):
 
 class Stuff:
     """A material as a painter mixes it: one base, one odd neighbour, one light."""
+    selector = 0
+
     def __init__(self, base, odd=None, *, rough=.86, metal=0., spec=None, wear=1., vary=(5, .035, .055), line=.24, top=.28, band=.10, warm=1., glow=0., often=.1,
                  mottle=.05, tip=None, ember=0.):
         self.base, self.odd, self.rough, self.metal, self.wear = base, odd, rough, metal, wear
@@ -55,6 +59,14 @@ class Stuff:
         c = c * (1 + np.outer(lit + .5 * line, np.array((.05, .01, -.06), np.float32) * self.warm))
         k = np.clip(.35 * under, 0, .55)[:, None]
         return to_linear(np.clip(c * (1 - k) + COOL * k, .02, .98))
+
+
+class Textile(Stuff):
+    """Keep the painter's two dyes, light and edge strokes on a named fabric."""
+    def __init__(self, base, odd=None, *, fabric=Fabric('Canvas'), **style):
+        finish = require_fabric(fabric, 'Deep textile')
+        super().__init__(base, odd, rough=finish.roughness, spec=-finish.width, **style)
+        self.selector = finish.selector
 
 
 def turn(yaw=0., pitch=0., roll=0.):
@@ -195,7 +207,7 @@ def _finish(bm, model, stuff, rng, *, bevel, inset, grain, hide, order, low=None
     three, four = size == 3, size == 4
     tris = back[start[three][:, None] + np.arange(3)] if three.any() else np.zeros((0, 3), int)
     quads = back[start[four][:, None] + np.arange(4)] if four.any() else np.zeros((0, 4), int)
-    model.join(tris, quads, point=p, normal=normal, dye=dye, rough=np.clip(stuff.rough - .08 * (edge > .9), .2, .98), metal=stuff.metal, glow=stuff.glow, spec=stuff.spec,
+    model.join(tris, quads, point=p, normal=normal, dye=dye, rough=np.clip(stuff.rough - .08 * (edge > .9), .2, .98), metal=stuff.metal, glow=stuff.glow, spec=stuff.spec, selector=stuff.selector,
                wear=stuff.wear, ember=stuff.ember, order=order)
 
 
@@ -359,7 +371,7 @@ def lathe(model, at, profile, stuff, rng, *, sides=20, order=0., turned=0., lean
     t = np.clip((flat[:, 2] - low) / max(high - low, 1), 0, 1)
     tone = stuff.draw(rng) if tone is None else tone
     dye = stuff.paint(tone, flat, n, t, edge, np.zeros(len(flat), np.float32), int(rng.integers(1 << 20)))
-    model.join(np.zeros((0, 3), int), quads, point=flat, normal=n, dye=dye, rough=stuff.rough, metal=stuff.metal, glow=stuff.glow, spec=stuff.spec, wear=stuff.wear, ember=stuff.ember,
+    model.join(np.zeros((0, 3), int), quads, point=flat, normal=n, dye=dye, rough=stuff.rough, metal=stuff.metal, glow=stuff.glow, spec=stuff.spec, selector=stuff.selector, wear=stuff.wear, ember=stuff.ember,
                order=order)
 
 

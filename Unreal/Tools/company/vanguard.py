@@ -8,6 +8,9 @@ the winged helm, the cape and the tower shield, and at last the great wings in g
 """
 import numpy as np
 
+from fabrics import Fabric
+from .weaves import cut
+
 from .anatomy import FAR, NEAR, SIDE, Fist, joint, profile, round_limb
 from .figure import Stuff, fbm
 from .helm import Helm
@@ -25,6 +28,9 @@ FIELD = Stuff(0xbe2f30, 0x9c2436, rough=.55, mottle=.16, scale=.05, deep=0x3a0f2
 class Vanguard(Helm, Soldier):
     CLOTH, UNDER = CLOTH, QUILT
     GEM = Stuff(0xf0401c, 0xff8a4a, rough=.2, glow=.60, mottle=.08, deep=0x4a0c10)
+    FABRICS = cut(Fabric('MilledWool', wear=.18), 'jack', 'jack skirt', 'wool')
+    # Shield inlays and plumes take personal dye without a textile surface.
+    DYED_PAINT = ('plume', 'great plume', 'round shield field', 'heater field', 'tower field')
     OWN = {'jack': 1, 'jack skirt': 1, 'sleeve': 1, 'wool': .9, 'trousers': .6, 'tabard': 1, 'plume': 1, 'great plume': 1, 'cape': .9, 'great cape': .9,
            'round shield field': 1.1, 'heater field': 1.1, 'tower field': 1.1}
     WORN = {'skullcap': 'C', 'aventail': 'C', 'jack': 'C', 'heart': 'C', 'boot': 'C', 'sole': 'C', 'bracer': 'C', 'round': 'C', 'sledge': 'C',

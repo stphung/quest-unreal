@@ -378,10 +378,10 @@ struct Scene
             return Tip + V(sin(9 * C + 3 * F) * 4.7 - 2., 1. + 75 * C + 3 * sin(F * 6. + C * 8.),
                            -7. - F * (44. + Tear) + 5 * sin(C * 7.)) * S;
         };
-        Ground.Cloth(Fabric, 10, 18, Cloth.Shade(1.23));
+        Ground.Cloth(Fabric, 10, 18, Cloth.Woven(Grain::Canvas, 1, Tattered ? .6f : .1f).Shade(1.23));
         // Woven border and twin chevrons follow the folds. Keep a few
         // missing stitches on flags still standing after a long siege.
-        const Finish Gold(0xd99f48, .84, .12, .18);
+        const Finish Gold = Finish(0xd99f48, .84, .12, .18).Woven(Grain::Braid);
         auto Stitch = [&](double X, double Y) { return Fabric(X, Y) + Front * S * 1.67; };
         for (int I = 0; I < 10; ++I)
         {

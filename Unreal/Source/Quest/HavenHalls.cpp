@@ -896,7 +896,7 @@ void Bedroom(Mesh &M, const Side &F, const Look &How)
             for (int I = 0; I < 4; ++I)
             {
                 auto Hang = [&](double U, double T) { return Yard(West + Wide * U, 18.8 - 13.6 * T, .7 + 1.2 * sin(U * 7. + T * 2.) * (.3 + T)); };
-                const Finish Dye(Patches[(I * 2 + J * 3 + Q) % 6], .95, 0., .06);
+                const Finish Dye = Finish(Patches[(I * 2 + J * 3 + Q) % 6], .95, 0., .06).Woven(Grain::MilledWool);
                 M.Patch(4, 4, [&](int C, int R) -> Mesh::PatchSample {
                     const double U = (I + 1. - C / 3.) / 4., T = (J + 1. - R / 3.) / 5.;
                     const V N = ((Hang(U, T - .02) - Hang(U, T + .02)) ^ (Hang(U + .02, T) - Hang(U - .02, T))).GetSafeNormal();
@@ -1233,13 +1233,13 @@ void FishingDock(Mesh &M, const Side &F, const Look &How)
     for (double U : {-7., 6.})
         Timber(M, Boat(U, 4.4, -6.), Boat(U, 4.4, 6.), Z, .5, 1.6, Hue::Pale, U);
     Pole(M, Boat(1., 0., 0.), Boat(1., 45., 0.), 1.2, .8, Hue::Oak, 8);
-    const Finish Canvas(Meadow::Grain::Linen, 0xf2e2bc);
+    const Finish Canvas(Grain::Canvas, 0xf2e2bc);
     auto Sail = [&](double U, double T) { return Boat(2.2 + (1. - T) * U * 17., 9. + 33. * T + 2. * U * (1. - T), 3.8 * sin(U * UE_DOUBLE_PI * .8) * (1. - T)); };
     for (int H : {-1, 1})
         M.Patch(8, 10, [&](int I, int J) -> Mesh::PatchSample {
             const double U = (H > 0 ? 7 - I : I) / 7., T = J / 9.;
             const V N = ((Sail(U, FMath::Min(1., T + .02)) - Sail(U, T - .02)) ^ (Sail(U + .02, T) - Sail(U - .02, T))).GetSafeNormal() * H;
-            return {Sail(U, T) + N * .1, N.IsNearlyZero() ? Boat.Out * H : N, (J == 3 || J == 4 ? Hue::Teal : Canvas).Shade(.86 + .2 * U)};
+            return {Sail(U, T) + N * .1, N.IsNearlyZero() ? Boat.Out * H : N, (J == 3 || J == 4 ? Hue::Teal.Woven(Grain::Canvas) : Canvas).Shade(.86 + .2 * U)};
         });
     Timber(M, Boat(1., 9., 0.), Boat(20., 11., 0.), Z, .7, .7, Hue::Oak, 3.);
     Flag(M, Boat(1., 45., 0.), 3., Hue::Crimson, .5);

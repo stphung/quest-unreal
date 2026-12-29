@@ -421,7 +421,7 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
         Look.Reset();
         Beside = Rest.StartsWith(TEXT("left")) ? FName(TEXT("GuardGrip"))
                : Rest.StartsWith(TEXT("right")) ? FName(TEXT("Grip")) : NAME_None;
-        Materials = Words.Num() && Words[0].Equals(TEXT("materials")) ? FMath::Clamp(int(Number(1)), 0, 7) : -1;
+        Materials = Words.Num() && Words[0].Equals(TEXT("materials")) ? FMath::Clamp(int(Number(1)), 0, 9) : -1;
         if (Rest != TEXT("away"))
             for (int I = Beside.IsNone() ? 0 : 1; I < Words.Num(); ++I)
                 Look.Add(Number(I));
@@ -507,8 +507,12 @@ void AMeadowHUD::LookClose()
                 {Grain::Brick, 0xb2593a}, {Grain::Rock, 0x88837d}, {Grain::Ice, 0x8dd6eb}, {Grain::Crystal, 0x728ce0},
                 {Grain::Bone, 0xfdd8a1}, {Grain::Horn, 0x7c4f30}, {Grain::Rune, 0x3ceee7}, {Grain::Soil, 0x96623d},
                 {Grain::Grass, 0x658b36}, {Grain::Leaf, 0x66a040}, {Grain::Needles, 0x33633b}, {Grain::Snow, 0xdee7f4},
-                {Grain::Water, 0x25668d}, {Grain::Scales, 0x368597}, {Grain::Chitin, 0x325162}, {Grain::Feather, 0x987750}
+                {Grain::Water, 0x25668d}, {Grain::Scales, 0x368597}, {Grain::Chitin, 0x325162}, {Grain::Feather, 0x987750},
+                {Grain::WashedLinen, 0xbf202a}, {Grain::MilledWool, 0x4071a7}, {Grain::CutVelvet, 0x663a73}, {Grain::Canvas, 0xcdb27c},
+                {Grain::Satin, 0x377a89}, {Grain::Cord, 0xb79660}, {Grain::Braid, 0xdb9647},
+                Finish(0x514452, .82, 0, 0).Woven(Grain::Canvas, .82f, .75f)
             };
+            static_assert(UE_ARRAY_COUNT(Dyes) == 5 * 8);
             Mesh Study(false);
             Study.Block({6,0,0}, {1,52,31}, Finish(0x171922));
             for (int I = 0; I < 8; ++I)
@@ -516,11 +520,14 @@ void AMeadowHUD::LookClose()
                 Finish Coating = Dyes[SamplePage / 2 * 8 + I];
                 if (SamplePage % 2)
                     Coating.Color = FLinearColor(.31, .31, .31);
+                const int32 First = Study.FirstVertex();
                 Study.Patch(49, 49, [&](int X, int Y) -> Mesh::PatchSample {
                     const double U = (X-24)/24., W = (24-Y)/24.;
                     const V P(3.7*U*U + 1.6*W*W, (I%4-1.5)*21 + 10*U, (I<4 ? 11 : -11) + 10*W);
                     return {P, V(-1., .74*U, .32*W).GetSafeNormal(), Coating};
                 });
+                if (SamplePage >= 8 && I == 7)
+                    Study.AlongGrain(First, V(0, 1, 0));
             }
             Study.Apply(MaterialSwatches, Surface);
             MaterialSwatches->SetWorldLocation(Center);

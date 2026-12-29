@@ -2,9 +2,11 @@
 import bmesh
 import numpy as np
 
+from fabrics import Fabric
+
 from . import mason, props, rig, root, shell
 from .kit import Clay, Lamp, Model, Paint, linear, mix, noise, step
-from .mason import Stuff
+from .mason import Stuff, Textile
 from .sdf import capsule
 
 EARTH = Stuff(0x62544a, 0x56504e, vary=(5, .03, .04), top=.22)
@@ -19,12 +21,12 @@ CLAYPOT = Stuff(0x8c5a42, 0x7a6048, vary=(6, .05, .06), line=.3)
 SOIL = Stuff(0x2b2320, vary=(2, .01, .01))
 MOSS = Stuff(0x59603a, 0x6f673b, vary=(6, .05, .06), line=.34, top=.34, often=.18)
 BARK = Stuff(0x5d4136, 0x4f3a34, vary=(4, .03, .04), line=.1, mottle=.10)
-ROPE = Stuff(0x8d7552, vary=(2, .02, .03), line=0, rough=.95)
+ROPE = Textile(0x8d7552, vary=(2, .02, .03), line=0, fabric=Fabric('Cord'))
 GHOST = Stuff(0x9a8870, 0x8c7a6a, vary=(4, .03, .04), line=.16, top=.24, rough=.6)
 WET = Stuff(0x5d6460, 0x4f5c5e, vary=(6, .03, .04), line=.36, rough=.34, top=.3)
 SLATE = Stuff(0x6d7680, 0x5c6a72, vary=(8, .03, .05), line=.32, top=.24)
 FRESH = Stuff(0x7c4c33, 0x6a4334, vary=(4, .04, .05), line=.1, top=.2, rough=.95)
-WAX = Stuff(0xb29a66, 0xa58d5c, vary=(3, .03, .03), line=.30, top=.2, rough=.5)
+WAX = Textile(0xb29a66, 0xa58d5c, vary=(3, .03, .03), line=.30, top=.2, fabric=Fabric('Canvas', .92, 1.))
 ICE = Stuff(0x2b7d95, 0x4399ad, vary=(5, .05, .07), line=.5, top=.4, rough=.22, spec=.6, warm=0, glow=.12)
 WATER = Stuff(0x1f6f6c, glow=.5, rough=.12, spec=.5, line=0, top=0, vary=(0, 0, 0), wear=0)
 RUNE = Stuff(0x7ff0da, glow=1.6, rough=.9, line=0, top=0, vary=(0, 0, 0), wear=0, mottle=0, warm=0)
@@ -183,7 +185,7 @@ def tube(model, rng, line, r, stuff, *, sides=7, order=0., tone=None, light=1.):
     tone = stuff.draw(rng) if tone is None else tone
     t = np.repeat(np.linspace(0, 1, len(line)), sides)
     dye = stuff.paint(tone, p, n, .3 + .4 * t, np.zeros(len(p)), np.zeros(len(p)), int(rng.integers(1 << 20))) * light
-    model.join(np.zeros((0, 3), int), quads, point=p, normal=n, dye=dye, rough=stuff.rough, metal=stuff.metal, glow=stuff.glow, spec=stuff.spec, wear=stuff.wear, order=order)
+    model.join(np.zeros((0, 3), int), quads, point=p, normal=n, dye=dye, rough=stuff.rough, metal=stuff.metal, glow=stuff.glow, spec=stuff.spec, selector=stuff.selector, wear=stuff.wear, order=order)
 
 
 def square(four):
@@ -462,7 +464,7 @@ def button(model, rng, at, way, r, high, stuff, glow=1., sides=10):
     if np.cross(p[quads[0, 1]] - p[quads[0, 0]], p[quads[0, 3]] - p[quads[0, 0]]) @ n[0] < 0:
         quads, tris = quads[:, ::-1], tris[:, ::-1]
     dye = stuff.paint(stuff.draw(rng), p, n, np.full(len(p), .6), np.zeros(len(p)), np.zeros(len(p)), 3)
-    model.join(tris, quads, point=p, normal=n, dye=dye, rough=stuff.rough, spec=stuff.spec, glow=stuff.glow * glow, wear=stuff.wear)
+    model.join(tris, quads, point=p, normal=n, dye=dye, rough=stuff.rough, spec=stuff.spec, selector=stuff.selector, glow=stuff.glow * glow, wear=stuff.wear)
 
 
 def washing(model, rng, a, b, things, *, sag=34., glow=.10):
@@ -532,7 +534,7 @@ def stroke(model, face, points, wide, stuff, lift, glow=None, light=1.):
     if np.cross(a[1] - a[0], a[3] - a[0])[0] > 0:
         quads = quads[:, ::-1]
     g = stuff.glow if glow is None else np.repeat(glow, 2)
-    model.join(np.zeros((0, 3), int), quads, point=p, normal=(-1, 0, 0), dye=np.tile(linear(stuff.base) * light, (len(p), 1)), rough=stuff.rough, spec=stuff.spec, glow=g, wear=stuff.wear)
+    model.join(np.zeros((0, 3), int), quads, point=p, normal=(-1, 0, 0), dye=np.tile(linear(stuff.base) * light, (len(p), 1)), rough=stuff.rough, spec=stuff.spec, selector=stuff.selector, glow=g, wear=stuff.wear)
 
 
 def stele(model, rng, y, wide, high, *, x=478., signs=(), lean=0., back=.055, fade=250.):
@@ -1182,14 +1184,14 @@ def traveller(model, rng, at, high, *, pack=1., lamp=False):
     """A family that packed and never left. They stand on the other side of the glass."""
     x, y, z = at
     h = high
-    cloth = Stuff((0x6b5a48, 0x5b4a44, 0x73604a)[int(rng.integers(0, 3))], line=.2, vary=(3, .03, .05))
+    cloth = Textile((0x6b5a48, 0x5b4a44, 0x73604a)[int(rng.integers(0, 3))], line=.2, vary=(3, .03, .05), fabric=Fabric('MilledWool', high / 176))
     mason.lathe(model, (x, y, z), [(h * .19, 0, 0), (h * .185, h * .10, 1), (h * .155, h * .40, 0), (h * .165, h * .62, 0), (h * .145, h * .74, 1), (h * .07, h * .81, 0)], cloth, rng, sides=16, flutes=6, deep=h * .012, wobble=.03)
     mason.lathe(model, (x + h * .01, y, z + h * .76), [(h * .085, 0, 0), (h * .105, h * .07, 0), (h * .098, h * .16, 0), (h * .06, h * .225, 0), (h * .012, h * .26, 1)], cloth, rng, sides=14, wobble=.03, lean=(.12, 0))
     plate(model, disc(y, z + h * .862, h * .062, 12, 1.2), Stuff(0x0c0a10, line=0, top=0), rng, front=x - h * .102, deep=8, bevel=1.5, inset=0, grain=0)
     for s in (-1, 1):
         tube(model, rng, [(x - 2, y + s * h * .13, z + h * .71), (x - h * .10, y + s * h * .21, z + h * .53), (x - h * .17, y + s * h * .15, z + h * (.42 + .05 * lamp * (s > 0)))], [h * .045, h * .045, h * .035], cloth, sides=7)
     if pack:
-        mason.block(model, (x + h * .20, y, z + h * .62), (h * .10, h * .19 * pack, h * .19), Stuff(0x8a7450, line=.3), rng, bevel=5, inset=0, chips=2, hide=())
+        mason.block(model, (x + h * .20, y, z + h * .62), (h * .10, h * .19 * pack, h * .19), Textile(0x8a7450, line=.3), rng, bevel=5, inset=0, chips=2, hide=())
         first = len(model.parts['point'])
         mason.lathe(model, (0, 0, 0), [(h * .05, -h * .25 * pack, 1), (h * .062, 0, 0), (h * .05, h * .25 * pack, 1), (0, h * .25 * pack, 0)], WAX, rng, sides=10)
         pose(model, first, (0, 0, 0), mason.turn(0, 0, 90), (x + h * .20, y, z + h * .87))

@@ -33,7 +33,7 @@ def _groups(group):
 def sources(tools: Path, group=None) -> list[Path]:
     """Inputs relative to the same Tools directory, suitable for cache keys."""
     groups = _groups(group)
-    files = [tools / _SCRIPTS[g] for g in groups]
+    files = [tools / "fabrics.py", *(tools / _SCRIPTS[g] for g in groups)]
     if "Meadow" in groups:
         files += [tools / f"{part}.py" for part in ("figure", "rowan", "aspen", "meadow_beasts")]
         # The heroes wear the bodies of the mercenaries.
@@ -127,6 +127,9 @@ def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> 
             target = scripts / source.relative_to(tools)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
+        header = Path("Source/Quest/Grain.h")
+        (root / header.parent).mkdir(parents=True)
+        shutil.copyfile(tools.parent / header, root / header)
         # Never inherit an artist's incremental selection or open a source .blend.
         env = dict(os.environ, **host.home(root))
         env.pop("QUEST_FIGURE", None)

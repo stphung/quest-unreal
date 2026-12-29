@@ -230,7 +230,7 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
                     const V Base = A + Right * (J * 16 - 19);
                     const double H = Rng.FRandRange(41, 186);
                     const auto First = Ground.FirstVertex();
-                    Ground.Cloth(
+                    Ground.Sheet( // Waterweed bends on a grid but has no weave.
                         [=](double X, double Y) {
                             const double T = Y / 15.;
                             return Base + V(6 * sin(T * 4 + J),

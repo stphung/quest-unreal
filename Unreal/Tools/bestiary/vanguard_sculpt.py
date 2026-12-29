@@ -5,7 +5,7 @@ positions. Section changes and painted edge lights carry the forms in profile.
 """
 from math import cos, copysign, exp, pi, sin, tau
 from .gouache import fluted, stroke
-from .skin import Coat, ACROSS, FRONT, UP, SIDES, V, blend, INK, IVORY
+from .skin import Coat, Textile, ACROSS, FRONT, UP, SIDES, V, blend, INK, IVORY
 
 SHADOW = (0x181725, .89, 0., 0.)
 STEEL_EDGE = (0xc7d7d9, .53, .43, .01)
@@ -20,6 +20,8 @@ def mix(a, b, t):
     d = b[0] if isinstance(b, tuple) else b
     rgb = sum(round(((c >> i) & 255) * (1-t) + ((d >> i) & 255) * t) << i
               for i in (0, 8, 16))
+    if isinstance(a, Textile) and a.cut:
+        return Textile(a.cut, (rgb, *a[1:]))
     if isinstance(a, Coat):
         return Coat(a.role, (rgb, *a[1:]))
     return (rgb, *a[1:]) if isinstance(a, tuple) else rgb
@@ -493,7 +495,7 @@ def captain(m, p, skin, cloth, plate, rim, sea):
         (29,-2,25,22,.57), (31,-2,26,23,1.21), (36,-2,26,23,.96),
         (39,0,26,22,1.11),(40,0,25,22,.82,plate),
         (48,1,25,22,1.1,plate), (53,1,23,20,1.1,plate),
-        (55,1,19,15,.78,plate), (55.5,0,9,7,.69,plate)], cloth,32)
+        (55,1,19,15,.78,plate), (55.5,0,9,7,.69,plate)], Textile('MilledWool', cloth),32)
     for s,_ in SIDES:
         ear(m,p,s,skin,rim,hoop=True)
         # Backward rake on the brim lets the scowl remain visible in profile.
@@ -592,7 +594,7 @@ def wild(m, p, skin, cloth, rim, style):
         loft(m,head,p,[(34,-2,24.7,21.1,.47),(35,-2,26.6,22,.89),
                         (38,-2,26.5,21.8,1.12),(39,-2,25.9,21.5,.66),
                         (42,-2,25.3,20.6,1.12),(43,-2,24.8,20.,.82)],
-             cloth if orc else 0x5e3031,24,.91,tie)
+             Textile('WashedLinen', cloth if orc else 0x5e3031),24,.91,tie)
         for s,_ in SIDES:
             q = side_frame(p(1,s*22,38),s)
             gem(m,head,q,6,6.6,rim,dark)
@@ -605,7 +607,7 @@ def wild(m, p, skin, cloth, rim, style):
              [4,10,14,13,4],dark)
         segment(m,head,p(2,0,46),p(9,0,60),
                 [(0,11,.65),(.23,12,1.,rim),(.28,10.9,1.),(.64,10,.82),(.91,11,1.,rim),
-                 (1.,10,.71,rim)],cloth,16)
+                 (1.,10,.71,rim)],Textile('Braid', cloth),16)
     for i in range(5 if orc else 6):
         pos = p(6+i*1.3,-7+3.6*i,53) if orc else p(-18+7.3*i,(-1)**i*2.8,36-.2*i)
         end = 24-6.5*i if orc else 39-i*6
@@ -851,7 +853,7 @@ def plumage(m, p, skin, cloth, rim, glow, style):
             for j in range(2):
                 a = p(-9+j*8,19*s,32)
                 stroke(m,head,a,p(-16+j*11,s*32,2),p(6+j*9,s*26,-27-j*11),
-                       9,cloth,edge,ACROSS*s,bend=1.)
+                       9,Textile('CutVelvet', cloth),Textile('Braid', edge),ACROSS*s,bend=1.)
         if sea:
             for j in range(3):
                 a = p(-10+1.5*j,17*s,16-4*j)

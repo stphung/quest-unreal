@@ -10,12 +10,15 @@ enum class Grain : unsigned char
     WornSteel, Iron, Bronze, Rawhide, Wool, Velvet, Bark,
     Brick, Rock, Ice, Crystal, Bone, Horn, Rune, Soil,
     Grass, Leaf, Needles, Snow, Water, Scales, Chitin, Feather,
+    WashedLinen, MilledWool, CutVelvet, Canvas, Satin, Cord, Braid,
     Count, Painted = 255
 };
 
 struct SurfaceProfile
 {
     float RepeatCm, Roughness, Metal;
+    // Nonzero on woven surfaces only. Baked into the slope map's blue channel.
+    float Nap = 0;
 };
 constexpr SurfaceProfile Profile(Grain Kind)
 {
@@ -53,6 +56,15 @@ constexpr SurfaceProfile Profile(Grain Kind)
     case Grain::Scales:     return {31, .31f, 0};
     case Grain::Chitin:     return {22, .29f, 0};
     case Grain::Feather:    return {24, .63f, 0};
+    // The first 32 pairs are also used by older exports, paper and wings.
+    // Tools/fabrics.py reads this catalogue for every Blender build.
+    case Grain::WashedLinen: return {14, .80f, 0, .06f};
+    case Grain::MilledWool:  return {19, .89f, 0, .12f};
+    case Grain::CutVelvet:   return {21, .72f, 0, .54f};
+    case Grain::Canvas:      return {18, .88f, 0, .04f};
+    case Grain::Satin:       return {15, .56f, 0, .32f};
+    case Grain::Cord:        return {12, .86f, 0, .05f};
+    case Grain::Braid:       return {10, .70f, 0, .15f};
     default:                return {0, .82f, 0};
     }
 }

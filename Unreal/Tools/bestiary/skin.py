@@ -2,6 +2,7 @@
 from math import cos, sin, pi, tau
 from collections import defaultdict
 from functools import lru_cache
+from fabrics import Fabric, TEXTILES
 import bpy
 from mathutils import Vector as V
 
@@ -31,6 +32,20 @@ class Coat(tuple):
         return value
 
 
+class Textile(Coat):
+    """Declare the surface where the cloth is cut. Hair or armour can share its dye."""
+    def __new__(cls, role, paint):
+        cut = role if isinstance(role, Fabric) else None
+        if cut:
+            role = cut.name
+        if role not in TEXTILES:
+            raise ValueError(f'Expected a textile finish, got {role!r}')
+        value = super().__new__(cls, role, paint)
+        value.cut = cut
+        value.dye = paint  # A crest, lock of hair or shield can borrow the unfabricated colour.
+        return value
+
+
 class Skin:
     def __init__(self,name):
         self.name = name
@@ -38,6 +53,7 @@ class Skin:
         self.materials = {IVORY:'Bone', HORN:'Horn', GUM:'Skin', GOLD:'Gold', STEEL:'Steel',
                           SUN:'Rune', ICE:'Rune', FIRE:'Rune'}
         self.roles = []
+        self.cuts = {}
         self.coords, self.faces, self.colors, self.finish = [], [], [], []
         self.influences = defaultdict(list)
         self.bones = {}
@@ -67,6 +83,8 @@ class Skin:
         self.colors.extend((*tint,1.))
         self.finish.append(finish)
         self.roles.append(self.material(paint))
+        if isinstance(paint, Textile) and paint.cut:
+            self.cuts[idx] = paint.cut
         if isinstance(binding,str):
             self.influences[(binding,1.)].append(idx)
         else:
@@ -194,7 +212,7 @@ class Skin:
         color=data.color_attributes.new(name='Dye',type='FLOAT_COLOR',domain='CORNER')
         data.color_attributes.active_color=color
         from .varnish import coat_mesh
-        coat_mesh(data, color, self.colors, self.finish, self.roles)
+        coat_mesh(data, color, self.colors, self.finish, self.roles, self.cuts)
         skeleton=bpy.data.armatures.new(self.name+' bones')
         rig=bpy.data.objects.new('Armature',skeleton)
         collection.objects.link(rig)

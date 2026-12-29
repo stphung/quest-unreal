@@ -160,6 +160,7 @@ void Crate(Mesh &M, V P, double S, double Heading, double Key)
 }
 void Sack(Mesh &M, V P, double S, Finish Dye)
 {
+    Dye = Dye.Woven(Grain::Canvas, 1.3f, .4f);
     Lathe(M, P, Z + East * Vary(P.X, .1), {{.7 * S, 0., Dye.Shade(.5)}, {1. * S, .3 * S, Dye.Shade(.86)}, {.92 * S, .8 * S, Dye}, {.55 * S, 1.2 * S, Dye.Shade(1.1)}, {.24 * S, 1.32 * S, Hue::Rope.Shade(.7)},
                                           {.42 * S, 1.62 * S, Dye.Shade(1.2)}, {.1 * S, 1.5 * S, Dye.Shade(.6)}},
           10, .1);
@@ -325,6 +326,7 @@ void Rune(Mesh &M, const Side &F, double S, int Kind, Finish Dye)
 }
 void Drape(Mesh &M, const Side &F, double Wide, double Tall, Finish Dye, Crest Sign)
 {
+    Dye = Dye.Woven(Grain::Satin);
     auto Fold = [&](double U, double T) { return F(U * Wide * .5 * (1. - .06 * T), -T * Tall, .8 + 1.1 * sin(U * 4.2 + T * 2.) * T + .9 * T); };
     const Finish Trim = Hue::Gold;
     const int32 First = M.FirstVertex();
@@ -346,6 +348,7 @@ void Drape(Mesh &M, const Side &F, double Wide, double Tall, Finish Dye, Crest S
 }
 void Flag(Mesh &M, V Foot, double Tall, Finish Dye, double Size, double Heading)
 {
+    Dye = Dye.Woven(Grain::WashedLinen);
     const V Tip = Foot + Z * Tall;
     const double A = FMath::DegreesToRadians(Heading);
     const V Fly(sin(A), -cos(A), 0.), Face = Fly ^ Z;
@@ -771,7 +774,8 @@ void Pavilion(Mesh &M, V P, double Radius, double Wall, double Rise, Finish Dye,
         const double R = Radius * (1. - T - .12 * sin(UE_DOUBLE_PI * T)) * (1. - .085 * (1. - Ridge(A)) * (1. - T)) + 1.4 * T;
         return Top + V(-cos(A), sin(A), 0.) * R + Z * (Rise * T - 2.4 * (1. - Ridge(A)) * (1. - T) * (.3 + T));
     };
-    auto Stripe = [&](int Cell) { return Cell % 2 ? Dye : Other; };
+    // Neighbouring dyes belong to one continuous bolt of canvas.
+    auto Stripe = [&](int Cell) { return (Cell % 2 ? Dye : Other).Woven(Grain::Canvas); };
     for (int Bay = 0; Bay < Bays * 2; ++Bay)
         M.Patch(4, 9, [&](int I, int J) -> Mesh::PatchSample {
             const double A = Turn * (Bay + 1. - I / 3.) / (Bays * 2.), T = J / 8.;

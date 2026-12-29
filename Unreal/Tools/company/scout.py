@@ -8,6 +8,9 @@ longbow, and at last the antlers.
 """
 import numpy as np
 
+from fabrics import Fabric
+from .weaves import cut
+
 from .anatomy import FAR, NEAR
 from .figure import Stuff
 from .soldier import HIDE, Soldier
@@ -30,6 +33,12 @@ class Scout(Soldier):
     CLOTH, UNDER = SHIRT, EARTH
     GEM = Stuff(0x46c93c, 0xb4f070, rough=.2, glow=.42, mottle=.08, deep=0x0c3a18)
     EYES = 0x6f9a4a
+    FABRICS = {
+        **cut(Fabric('WashedLinen'), 'shirt', 'sleeve', 'scarf'),
+        **cut(Fabric('MilledWool'), 'skirt'),
+        **cut(Fabric('Cord', .8), 'vest lace'),
+        **cut(Fabric('Cord'), 'rope', 'short bowstring', 'hunting bowstring', 'longbowstring', 'great bowstring'),
+    }
     OWN = {'skirt': 1, 'bare shirt': 1, 'bare sleeve': 1, 'shirt': 1, 'sleeve': 1, 'cloak': .8, 'great cloak': .8}
     WORN = {'bare': 'C', 'scarf': 'C', 'short': 'C', 'throat': 'U', 'clasp': 'R', 'mantle': 'URE', 'mantle hem': 'U', 'sleeve': 'URE', 'spyglass': 'RE', 'shoulder': 'U', 'feather': 'U',
             'hunting': 'U', 'leaves': 'R', 'plume': 'R', 'cloak': 'R', 'brow': 'R', 'long': 'R', 'golden': 'E', 'antler': 'E', 'great': 'E'}

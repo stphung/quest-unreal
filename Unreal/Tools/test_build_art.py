@@ -511,7 +511,8 @@ class SourceTests(unittest.TestCase):
             ("Traveler.cpp", {"Armory", "Materials"}),
             ("Gloves.cpp", {"Armory", "Materials"}),
             ("Hand.h", {"Armory", "Materials"}),
-            ("Grain.h", {"Armory", "Paint", "Materials"}),
+            ("Grain.h", set(baseline)),
+            ("fabrics.py", set(baseline) - {"Armory", "Paint", "Materials"}),
             ("grain.cpp", {"Paint", "Materials"}),
             ("sunbreak.cpp", {"Paint", "Materials"}),
             ("breeze.ush", {"Materials"}),
@@ -642,11 +643,13 @@ class SourceTests(unittest.TestCase):
         header = (art.ROOT / "Source/Quest/Grain.h").read_text()
         roles = header.split("enum class Grain")[1].split("{")[1].split("Count,")[0]
         order = re.findall(r"\w+", roles)
-        profiles = re.findall(r"case Grain::(\w+):\s+return \{(\d+), ([.\d]+)f?, ([.\d]+)f?\};", header)
-        from material_study import PAGES
+        profiles = re.findall(r"case Grain::(\w+):\s+return \{(\d+), ([.\d]+)f?, ([.\d]+)f?(?:, [.\d]+f?)?\};", header)
+        from material_study import PAGES, FABRIC_PAGE
         board = (art.ROOT / "Source/Quest/Debug.cpp").read_text().split("const Finish Dyes[] = {")[1].split("};")[0]
-        self.assertEqual(re.findall(r"Grain::(\w+)", board), [name for page in PAGES for name in page])
-        self.assertCountEqual([name for page in PAGES for name in page], order)
+        labels = [name for page in PAGES for name in page] + list(FABRIC_PAGE)
+        # The eighth fabric is the Saboteur's worn, cross-cut canvas variant.
+        self.assertEqual(re.findall(r"Grain::(\w+)", board), [*labels[:-1], "Canvas"])
+        self.assertCountEqual(labels[:-1], order)
         self.assertEqual(list(FINISH), order)
         self.assertEqual(FINISH, {name: (order.index(name), int(cm), float(rough), float(metal))
                                   for name, cm, rough, metal in profiles})
@@ -674,6 +677,29 @@ class SourceTests(unittest.TestCase):
             return rough + sum(values) / (255 * len(values)) - .5
 
         self.assertGreater(mean_roughness("Chitin"), mean_roughness("Scales") + .05)
+        # Pile strength lives in the blue channel of the slope slice. A lost
+        # channel would leave two very different cuts with the same sheen.
+        def mean_nap(name):
+            values = maps[2 * FINISH[name][0]][2::4]
+            return sum(values) / (255 * len(values))
+
+        self.assertGreater(mean_nap("CutVelvet"), mean_nap("Satin"))
+        self.assertGreater(mean_nap("Satin"), mean_nap("MilledWool"))
+        self.assertGreater(mean_nap("MilledWool"), mean_nap("WashedLinen"))
+        self.assertGreater(mean_roughness("Canvas"), mean_roughness("Satin") + .2)
+        from fabrics import TEXTILES
+        for name in TEXTILES:
+            # A repeated tile mustn't draw a stripe at its join. Compare both
+            # pairs of edges to typical neighbours a pixel apart in the tile.
+            albedo = maps[2 * FINISH[name][0] + 1][::4]
+            for step in (1, width):
+                rows = range(0, width*height, width) if step == 1 else range(width)
+                def contrast(column):
+                    return sum(abs(albedo[p + column*step] - albedo[p + ((column-1) % width)*step]) for p in rows)
+
+                seam = contrast(0)
+                inside = sum(contrast(x) for x in range(1, width, 11))
+                self.assertLess(seam * len(range(1, width, 11)), 2 * inside, name)
         # Bark should read as long, interrupted grooves. A closed cell
         # pattern produces strong slopes along the trunk as well as across it.
         bark = maps[2 * FINISH["Bark"][0]]

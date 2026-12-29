@@ -241,7 +241,7 @@ void SkyKeep(Mesh &M, V P, double R, double H, bool Belfry)
         M.Cloth([&](double I, double J) {
             const double T = I / 15.;
             return Peak + V(7.2 * sin(T * 6.2), -68. * T, 22. - J * (3.1 - 1.9 * T) + 6. * sin(7.3 * T));
-        }, 15, 6, Finish(0xb04344, .91, 0., .23));
+        }, 15, 6, Finish(0xb04344, .91, 0., .23).Woven(Meadow::Grain::WashedLinen));
 }
 void Archipelago(Mesh &M, int Subject)
 {

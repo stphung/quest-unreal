@@ -57,6 +57,7 @@ def braid_loop(m,key,center,j,loops,colors):
                     if l==n-1:col=craft.shade(mat,rim,.41)
                     if l==3:col=craft.shade(mat,light,.22)
                     if l==n//2:col=shadow
+                    col=Textile('Cord',col)
                 m.vertex(o+normal*width[k],col,key,high)
             if i:m.band(start+(i-1)*n,n)
         last=start+(rows-1)*n
@@ -124,7 +125,7 @@ def mantle(m,key,head,s,colors):
     o=head+V((9,9*s,17))
     path=[o+radial*cos(a)+UP*49*sin(a)+ACROSS*s*(6+7*sin(a))
           for a in (.21,.69,1.19,1.71,2.26,2.82,3.34,3.83,4.27,4.67)]
-    craft.streamer(m,key,path,[.55,6,8,8,6,4,3,3,2,.43],s,hue,rim,light,steps=3,twist=.16)
+    craft.streamer(m,key,path,[.55,6,8,8,6,4,3,3,2,.43],s,hue,rim,light,steps=3,twist=.16,weave='WashedLinen')
     q=head+V((9,s*26,65))
     craft.stone(m,key,q,s,6.72,9.8,light,rim)
 
