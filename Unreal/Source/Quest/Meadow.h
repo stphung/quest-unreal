@@ -190,6 +190,8 @@ class AMeadowHUD : public AHUD
     EScreening Screening = EScreening::None;
     TSharedPtr<Cinema::Film, ESPMode::ThreadSafe> Film;
     TFuture<void> FilmDraft;
+    TSharedPtr<Cinema::Reel> FilmReel;         // Its Level Sequence, when it has one.
+    TWeakObjectPtr<class UCameraComponent> FilmLens;
     TOptional<Cinema::Actor> Staged; // The hero belongs to a scene.
     const Cinema::Billing *FilmBill = nullptr;
     int FilmTold = 0;                           // The last moment that was dealt with.
@@ -218,6 +220,7 @@ class AMeadowHUD : public AHUD
     void OpenFilm(const FString &Name, bool Encore);
     void TickFilm(float Dt);
     void RaiseFilm();
+    void RollFilm();
     void StartFilmSound();
     void ShootFilm();
     void StrikeFilm();

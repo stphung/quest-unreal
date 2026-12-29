@@ -35,6 +35,7 @@ struct Lens
 {
     V Eye = V::ZeroVector, Target = V::ForwardVector;
     double View = 36., Focus = 0., Stop = 2.8, Roll = 0.;
+    V Jolt = V::ZeroVector; // The sway of a held camera and any shock, on top of the rest.
 };
 
 // How far the fingers have gone to a pose, from zero to one. All at zero grips
@@ -120,17 +121,43 @@ struct Set
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
 };
 
+// How far the hero has walked at each moment of a sequence, read before the draft.
+struct Trek
+{
+    static constexpr double Rate = 240.;
+    TArray<double> Walk, Far, Full;
+    void Measure(TConstArrayView<V> Feet, TConstArrayView<double> Cuts);
+    double Steps(double T) const;
+};
+
+// A scene plays from a Level Sequence, which has its cameras, hero, light and time.
+// Sequence names it and Dress adds what is made in code. A scene without one gives
+// everything in Play. Issue #266 moves them all.
 class Film
 {
   public:
     virtual ~Film() = default;
+    virtual const TCHAR *Sequence() const { return nullptr; }
+    // The marks of the sequence, by name, and the way that the hero goes. Called
+    // before Draft, so that sets, sound and effects keep to the same times.
+    virtual void Cue(const TMap<FName, double> &Marks, const Trek &Way) {}
+    // Its times by name, which become marks when SceneImport.cpp makes the sequence.
+    virtual TMap<FString, double> Times() const { return {}; }
+    // Contact and effects at this moment. Out already holds what the sequence shows.
+    virtual void Dress(double T, Shot &Out) {}
+    // The camera, hero and light in code, which SceneImport.cpp turns into a sequence.
+    virtual void Perform(double T, Shot &Out) {}
     // Runs beside the game on another thread. Touch nothing but own data.
     virtual void Draft() = 0;
     // The picture is dark while the finished pieces go onto the set.
     virtual void Raise(Set &Stage) = 0;
     // Below zero the player is away. Hold on a view without the hero, with the
     // seconds that this has lasted as the size of the number.
-    virtual void Play(double T, Shot &Out) = 0;
+    virtual void Play(double T, Shot &Out)
+    {
+        Perform(T, Out);
+        Dress(T, Out);
+    }
     // The last picture holds from here, moving, for as long as it is needed.
     virtual double Length() const = 0;
     virtual TConstArrayView<Caption> Captions() const = 0;
@@ -139,6 +166,8 @@ class Film
     // Stereo samples, made in Draft.
     TArray<int16> Sound;
 };
+
+class Reel; // Plays a Level Sequence. See Reel.h.
 
 // A moment of Act I that has a scene. The file of each scene makes one, and
 // nothing else has to know about it.
@@ -156,6 +185,9 @@ const Billing *Find(const FString &Moment);
 FString CardOn(const TSharedPtr<FJsonObject> &Frame);
 // True once this picture has reached the moment with that number.
 bool Heard(const TSharedPtr<FJsonObject> &Frame, int Number);
+#if WITH_EDITOR
+bool ImportScene(const FString &Name);
+#endif
 
 inline constexpr int SampleRate = 48000;
 // Far from the road and from every other set.

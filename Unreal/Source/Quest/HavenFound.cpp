@@ -24,9 +24,6 @@ using Terra::Blend;
 constexpr double Tau = UE_DOUBLE_PI * 2.;
 const V Up(0., 0., 1.), Ahead(1., 0., 0.), Side(0., 1., 0.);
 
-// When the light leaves the hearth, and when the vision lets go.
-constexpr double Clear = 5.3, Near = 10.4, Touch = 12.1, Spread = 15., Wane = 23.3, Gone = 26.5, Kindle = 27.1, Rest = 29.;
-
 struct Site
 {
     const TCHAR *Room;
@@ -87,6 +84,11 @@ struct Haven final : Film
                         Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false), Mesh(false)};
     double Reached[Rooms] = {}, Grown[Rooms] = {}, Left[Rooms] = {};
     double Longest = 0., Strike = 0.;
+    // When the light leaves the hearth, and when the vision lets go. The sequence
+    // has a mark for each.
+    double Clear = 5.3, Near = 10.4, Touch = 12.1, Spread = 15., Wane = 23.3, Gone = 26.5, Kindle = 27.1, Rest = 29.;
+    double Struck = -1.;
+    Trek Way;
     TArray<::Hearth::Vent> Vents[Rooms];
     FTransform Places[Rooms];
     TArray<V> Perches;
@@ -98,6 +100,22 @@ struct Haven final : Film
     TArray<UMaterialInstanceDynamic *> DreamSkin;
     UPointLightComponent *HearthLamp = nullptr, *FaceLamp = nullptr, *HallLamp[3] = {}, *ForgeLamp = nullptr;
 
+    const TCHAR *Sequence() const override { return TEXT("/Game/Scenes/S_Haven.S_Haven"); }
+    void Cue(const TMap<FName, double> &Named, const Trek &Walked) override
+    {
+        Way = Walked;
+        const TPair<const TCHAR *, double *> Known[] = {{TEXT("Clear"), &Clear}, {TEXT("Near"), &Near},     {TEXT("Touch"), &Touch},
+                                                        {TEXT("Spread"), &Spread}, {TEXT("Strike"), &Struck}, {TEXT("Wane"), &Wane},
+                                                        {TEXT("Gone"), &Gone},   {TEXT("Kindle"), &Kindle}, {TEXT("Rest"), &Rest}};
+        for (const auto &[Name, Time] : Known)
+            if (const double *Mark = Named.Find(Name))
+                *Time = *Mark;
+    }
+    TMap<FString, double> Times() const override
+    {
+        return {{TEXT("Clear"), Clear}, {TEXT("Near"), Near}, {TEXT("Touch"), Touch}, {TEXT("Spread"), Spread}, {TEXT("Strike"), Strike},
+                {TEXT("Wane"), Wane},   {TEXT("Gone"), Gone}, {TEXT("Kindle"), Kindle}, {TEXT("Rest"), Rest}};
+    }
     double Length() const override { return Rest; }
     const TCHAR *Title() const override { return TEXT("THE HAVEN"); }
     double TitleAt() const override { return Kindle - .1; }
@@ -111,12 +129,12 @@ struct Haven final : Film
     }
 
     // What light does along the ground. Meters from the hearth, over time.
-    static double Reach(double T)
+    double Reach(double T) const
     {
         const double S = FMath::Max(0., T - Spread);
         return 3.6 * Ease(T, Touch, Touch + 1.4) + 5.2 * S + 1.35 * S * S;
     }
-    static double When(double Meters)
+    double When(double Meters) const
     {
         const double M = Meters - 3.6;
         return Spread + (-5.2 + FMath::Sqrt(5.2 * 5.2 + 4. * 1.35 * FMath::Max(0., M))) / (2. * 1.35);
@@ -414,7 +432,7 @@ struct Haven final : Film
             Grown[I] = When(Reached[I]);
             Longest = FMath::Max(Longest, Reached[I]);
         }
-        Strike = Grown[13] + 1.8;
+        Strike = Struck < 0. ? Grown[13] + 1.8 : Struck;
         for (int I = 0; I < Rooms; ++I)
             for (Left[I] = Wane; Ebb(Left[I]) > Reached[I]; Left[I] += .02)
             {
@@ -517,7 +535,13 @@ struct Haven final : Film
         Actor Before, Now;
         for (double T = 0.; T < Touch; T += .005)
         {
-            Tread(T, Now);
+            if (Way.Far.IsEmpty())
+                Tread(T, Now);
+            else
+            {
+                Now.Steps = Way.Steps(T);
+                Now.Walk = Way.Walk[FMath::Min(FMath::FloorToInt(T * Trek::Rate), Way.Walk.Num() - 1)];
+            }
             // A boot lands at every half of a full stride.
             if (T > 0. && Now.Walk > .02 && FMath::FloorToInt(Now.Steps * 2.) > FMath::FloorToInt(Before.Steps * 2.) &&
                 FMath::Abs(Now.Steps - Before.Steps) < .1)
@@ -817,7 +841,7 @@ struct Haven final : Film
 
     // Where the hero is on the path. Each walk ends on its spot with a full
     // stride and a slower last step.
-    static void Tread(double T, Actor &Hero)
+    void Tread(double T, Actor &Hero) const
     {
         constexpr double Pace = 132.;
         auto WalkTo = [&](double Stop, double Arrive, double Brake) {
@@ -839,19 +863,19 @@ struct Haven final : Film
             WalkTo(-128., 11.5, .9);
     }
 
-    void Play(double T, Shot &Out) override
+    void Perform(double T, Shot &Out) override
     {
         const bool Away = T < 0.;
         const double Held = -T;
         T = FMath::Max(T, 0.);
-        const double Sway = .8 * sin(T * .9) + .5 * sin(T * 1.7);
         Actor &Hero = Out.Hero;
         Lens &Cam = Out.Camera;
         Mood &Light = Out.Light;
+        // The camera breathes a little in every shot.
+        auto Sway = [&](double Much) { Cam.Jolt.Z = Much * (.8 * sin(T * .9) + .5 * sin(T * 1.7)); };
         Tread(T, Hero);
         const double Hum = Ease(T, Touch, Touch + 1.3);
         const double Glory = Swell(T, Spread + .6, Spread + 4.2, Wane, Wane + 1.8);
-        const double Warm = Ease(T, Kindle, Kindle + .8);
         if (Away)
         {
             // The path through the wood, with nobody on it yet.
@@ -859,7 +883,8 @@ struct Haven final : Film
             Hero = {};
             Hero.Feet = V(-9000., 0., 0.);
             const double On = 1. - exp(-Held / 40.);
-            Cam.Eye = V(-3150. + 420. * On, 60., 128. + .8 * sin(Held * .9));
+            Cam.Eye = V(-3150. + 420. * On, 60., 128.);
+            Cam.Jolt.Z = .8 * sin(Held * .9);
             Cam.Target = V(-600., -40., 190.);
             Cam.View = 48.;
             Cam.Stop = 8.;
@@ -875,7 +900,8 @@ struct Haven final : Film
             Hero.Look = -11. * Swell(T, 1.6, 2.6, 4., 5.);
             Hero.Nod = -3.;
             const double S = T / 5.3;
-            Cam.Eye = V(Hero.Feet.X - 60. + 170. * S, 690. - 70. * S, 104. + Sway);
+            Cam.Eye = V(Hero.Feet.X - 60. + 170. * S, 690. - 70. * S, 104.);
+            Sway(1.);
             Cam.Target = V(Hero.Feet.X + 80. + 70. * S, 0., 132.);
             Cam.View = 54.;
             Cam.Stop = 2.2;
@@ -899,7 +925,8 @@ struct Haven final : Film
             Hero.Stow = Ease(T, 8.5, 9.7);
             Hero.Look = 13. * Swell(T, 7.4, 8.3, 9., 10.) - 9. * Ease(T, 9.2, 10.2);
             Hero.Nod = -5. * Ease(T, 7., 8.);
-            Cam.Eye = FMath::Lerp(V(-1840., 128., 84.), V(-1590., 196., 268.), S) + V(0., 0., Sway);
+            Cam.Eye = FMath::Lerp(V(-1840., 128., 84.), V(-1590., 196., 268.), S);
+            Sway(1.);
             Cam.Target = FMath::Lerp(V(-300., -30., 178.), V(900., -60., 330.), S);
             Cam.View = FMath::Lerp(42., 52., S);
             Cam.Focus = FMath::Lerp(560., 1300., S);
@@ -923,7 +950,8 @@ struct Haven final : Film
             Hero.Lean = 9. * Ease(T, 11.3, 12.1);
             Hero.Nod = 13. * Ease(T, 11.2, 11.9) - 5. * Ease(T, 13.2, 14.4);
             const double S = Ease(T, 10.4, Spread);
-            Cam.Eye = V(176. - 34. * S, -196. + 20. * S, 146. + 8. * S + Sway * .4);
+            Cam.Eye = V(176. - 34. * S, -196. + 20. * S, 146. + 8. * S);
+            Sway(.4);
             Cam.Target = V(-78., 8., 156. + 5. * S);
             Cam.View = 58.;
             Cam.Stop = 4.;
@@ -947,7 +975,8 @@ struct Haven final : Film
                 // Low over the grass, after the light.
                 Out.Cut = 4;
                 const double S = (T - Spread) / 2.2;
-                Cam.Eye = FMath::Lerp(V(-250., 330., 84.), V(140., 260., 140.), Ease(S, 0., 1.)) + V(0., 0., Sway * .4);
+                Cam.Eye = FMath::Lerp(V(-250., 330., 84.), V(140., 260., 140.), Ease(S, 0., 1.));
+                Sway(.4);
                 Cam.Target = FMath::Lerp(V(240., -120., 40.), V(1100., -420., 210.), Ease(S, 0., 1.));
                 Cam.View = 46.;
                 Cam.Focus = FMath::Lerp(560., 1300., S);
@@ -957,7 +986,8 @@ struct Haven final : Film
             {
                 Out.Cut = 5;
                 const double S = Ease(T, 17.2, 23.);
-                Cam.Eye = FMath::Lerp(V(-760., 250., 235.), V(-2480., 340., 830.), S) + V(0., 0., Sway);
+                Cam.Eye = FMath::Lerp(V(-760., 250., 235.), V(-2480., 340., 830.), S);
+                Sway(1.);
                 Cam.Target = FMath::Lerp(V(1500., -140., 420.), V(2600., -20., 560.), S);
                 Cam.View = FMath::Lerp(54., 60., S);
                 Cam.Focus = 3300.;
@@ -969,7 +999,8 @@ struct Haven final : Film
                 const double S = Ease(T, Gone, Rest + 1.);
                 Hero.Look = 4. * sin(T * .4);
                 Hero.Nod = 5.;
-                Cam.Eye = V(10. + 24. * S, 610., 112. + Sway * .5);
+                Cam.Eye = V(10. + 24. * S, 610., 112.);
+                Sway(.5);
                 Cam.Target = V(58. + 24. * S, 0., 158.);
                 Cam.View = 50.;
                 Cam.Stop = 4.;
@@ -991,6 +1022,24 @@ struct Haven final : Film
             Light.Bloom = .36 + .2 * Glory;
             Light.Rim = 5.;
         }
+        // The whole valley sees the strike and feels it.
+        const double Blow = Flash(T), Shock = T > Strike ? 13. * exp(-(T - Strike) * 3.4) : 0.;
+        Light.Sky += .9 * Blow;
+        Light.Bloom += .35 * Blow;
+        Cam.Jolt += V(0., sin(T * 61.) * Shock, sin(T * 73. + 1.) * Shock);
+        Out.Dark = Away ? 0. : FMath::Max(1. - Ease(T, 0., 1.1), 0.);
+    }
+
+    // The hand on the stone, and everything that glows, burns, rises or flies.
+    void Dress(double T, Shot &Out) override
+    {
+        const bool Away = T < 0.;
+        const double Held = -T;
+        T = FMath::Max(T, 0.);
+        Actor &Hero = Out.Hero;
+        const double Hum = Ease(T, Touch, Touch + 1.3);
+        const double Glory = Swell(T, Spread + .6, Spread + 4.2, Wane, Wane + 1.8);
+        const double Warm = Ease(T, Kindle, Kindle + .8);
         if (Out.Body == Meadow::Figure::Aspen && Hero.Reach > 0.)
         {
             // Aspen's shorter hand reaches across the edge. Let the fingers
@@ -999,12 +1048,6 @@ struct Haven final : Film
             Hero.Wrist = FRotator(15., 0., 4.);
             Hero.Left.Reach = .98 * Hero.Reach;
         }
-        // The whole valley sees the strike and feels it.
-        const double Blow = Flash(T), Shock = T > Strike ? 13. * exp(-(T - Strike) * 3.4) : 0.;
-        Light.Sky += .9 * Blow;
-        Light.Bloom += .35 * Blow;
-        Cam.Eye += V(0., sin(T * 61.) * Shock, sin(T * 73. + 1.) * Shock);
-        Out.Dark = FMath::Max(1. - Ease(T, 0., 1.1), 0.);
 
         const double Power = Hum * (1. - .72 * Ease(T, Kindle - .4, Rest));
         RingLight->SetScalarParameterValue(TEXT("Reach"), 3.6 * Ease(T, Touch, Touch + 1.4) + 9. * Ease(T, Touch + 1.4, Spread));

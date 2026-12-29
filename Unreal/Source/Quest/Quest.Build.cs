@@ -9,7 +9,7 @@ public class Quest : ModuleRules
         // Keep the private geometry and palette helpers local to each scene.
         // An editor build must compile the same units after a Git commit.
         bUseUnity = false;
-        PrivateDependencyModuleNames.AddRange(new[] { "AnimationCore", "AnimationWarpingRuntime", "AnimGraphRuntime", "ApplicationCore", "AudioMixer", "ImageCore", "MediaAssets", "MediaUtils", "Niagara", "NiagaraCore", "Slate" });
+        PrivateDependencyModuleNames.AddRange(new[] { "AnimationCore", "AnimationWarpingRuntime", "AnimGraphRuntime", "ApplicationCore", "AudioMixer", "CinematicCamera", "ImageCore", "LevelSequence", "MediaAssets", "MediaUtils", "MovieScene", "MovieSceneTracks", "Niagara", "NiagaraCore", "Slate" });
         if (Target.bBuildEditor)
             PrivateDependencyModuleNames.AddRange(new[] {
                 "DesktopPlatform", "NiagaraEditor", "UnrealEd", "MeshDescription", "StaticMeshDescription", "MeshConversion"
