@@ -22,6 +22,7 @@ __pycache__/
 # content outside these exact locations remains visible to Git.
 /Content/Deep/
 /Content/Figures/
+/Content/Impacts/
 /Content/Legends/
 /Content/M_Meadow.uasset
 /Content/M_Verge.uasset

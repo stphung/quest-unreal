@@ -1,4 +1,9 @@
 #include "Meadow.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
+#if WITH_EDITOR
+#include "NiagaraSimCache.h"
+#endif
 #include "Components/PoseableMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -205,6 +210,119 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
     }
 }
 
+// Evaluate one Niagara sample at the authoritative presentation time. The
+// solo component never advances with the world tick, even on a replay seek.
+static void SampleImpact(UNiagaraComponent *FX, float Age, float Angle, int Paint, int Seed)
+{
+    bool Valid = false;
+    const float Previous = FX->IsActive() ? FX->GetVariableFloat(TEXT("User.ImpactAge"), Valid) : 0.f;
+    if (Valid && Age == Previous)
+    {
+        // A held sample must not age the emitter. A new strike can start
+        // at the same instant with a different direction, paint or seed.
+        const float LastAngle = FX->GetVariableFloat(TEXT("User.ImpactAngle"), Valid);
+        const int LastPaint = FX->GetVariableInt(TEXT("User.ImpactPaint"), Valid);
+        const int LastSeed = FX->GetVariableInt(TEXT("User.ImpactSeed"), Valid);
+        if (Angle == LastAngle && Paint == LastPaint && Seed == LastSeed)
+            return;
+    }
+    FX->SetVariableFloat(TEXT("User.ImpactAge"), Age);
+    FX->SetVariableFloat(TEXT("User.ImpactAngle"), Angle);
+    FX->SetVariableInt(TEXT("User.ImpactPaint"), Paint);
+    FX->SetVariableInt(TEXT("User.ImpactSeed"), Seed);
+    if (!FX->IsActive() || Age < Previous)
+    {
+        FX->Activate(true);
+        FX->SetComponentTickEnabled(false);
+    }
+    // One positive step runs the graph even at contact time zero.
+    // The flight module samples ImpactAge directly, without integrating.
+    FX->AdvanceSimulation(1, 1.f / 120);
+    FX->MarkRenderDynamicDataDirty();
+}
+
+#if WITH_EDITOR
+// Exercise the generated bindings in the editor smoke test. A valid package
+// can still have an unbound input, a bad dye index or a second spawn.
+static bool CheckImpacts(UNiagaraComponent *Hero, UNiagaraComponent *Foe)
+{
+    auto Check = [](UNiagaraComponent *FX, int Paint, float Age, int Count, TArray<FVector> &Positions)
+    {
+        SampleImpact(FX, Age, -.9f, Paint, 965);
+        auto *Cache = NewObject<UNiagaraSimCache>();
+        FNiagaraSimCacheCreateParameters Args;
+        Args.bAllowDataInterfaceCaching = false;
+        if (!Cache->BeginWrite(Args, FX) || !Cache->WriteFrame(FX) || !Cache->EndWrite() ||
+            Cache->GetEmitterNames().Num() != 1)
+            return false;
+        const FName Emitter = Cache->GetEmitterNames()[0];
+        TArray<FVector> Scale;
+        TArray<int32> Dye;
+        Positions.Reset();
+        Cache->ReadPositionAttribute(Positions, TEXT("Position"), Emitter, false);
+        Cache->ReadVectorAttribute(Scale, TEXT("Scale"), Emitter);
+        Cache->ReadIntAttribute(Dye, TEXT("MeshIndex"), Emitter);
+        if (Scale.Num() != 22 || Dye.Num() != 22 || Positions.Num() != 22)
+            return false;
+        for (int I = 0; I < Scale.Num(); ++I)
+        {
+            if (Scale[I].ContainsNaN() || Positions[I].ContainsNaN() || (Scale[I].X > 0) != (I < Count))
+                return false;
+            if (I < Count && Dye[I] != (I % 4 == 0 ? 0 : Paint))
+                return false;
+        }
+        return true;
+    };
+    TArray<FVector> First, Again, Other, End;
+    const bool Ok = Check(Hero, 2, 0, 22, First) && Check(Foe, 3, 0, 15, Other) &&
+                    Check(Hero, 2, 0, 22, Again) && First == Again &&
+                    Check(Hero, 2, .239f, 0, End) && Check(Hero, 2, 0, 22, Again) && First == Again &&
+                    Check(Hero, 1, 0, 15, Other);
+    Hero->DeactivateImmediate();
+    Foe->DeactivateImmediate();
+    return Ok;
+}
+#endif
+
+bool AMeadowHUD::PrepareImpacts()
+{
+    auto *System = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Impact.NS_Impact"));
+    if (!System)
+    {
+        UE_LOG(LogTemp, Error, TEXT("Missing impact particles. Rebuild Quest art."));
+        return false;
+    }
+#if WITH_EDITOR
+    System->WaitForCompilationComplete();
+#endif
+    auto Prepare = [&](UProceduralMeshComponent *Contact)
+    {
+        auto *FX = NewObject<UNiagaraComponent>(Stage);
+        FX->SetupAttachment(Contact);
+        FX->SetAutoActivate(false);
+        FX->SetAutoDestroy(false);
+        FX->SetForceSolo(true);
+        FX->SetCastShadow(false);
+        // Keep transient, unshadowed sparks out of the ray tracing scene.
+        FX->SetVisibleInRayTracing(false);
+        FX->SetAsset(System);
+        FX->SetSystemFixedBounds(FBox(FVector(-220), FVector(220)));
+        FX->RegisterComponent();
+        FX->PrecachePSOs();
+        return FX;
+    };
+    Chips = Prepare(Sparks);
+    CounterChips = Prepare(CounterSparks);
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckImpacts(Chips, CounterChips))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara impact smoke test failed"));
+        return false;
+    }
+#endif
+    return true;
+}
+
 // A brief glint stays on the weapon edge. Chips leave it in the direction
 // the bone was travelling, losing speed and falling independently of the
 // hands. A held screenshot and a running scene sample the same curve.
@@ -216,11 +334,10 @@ void AMeadowHUD::StrikeSparks(double Age, bool Player)
     const double Angle = Direction.IsNearlyZero() ? (Player ? -.9 : 3.47) : atan2(Direction.Z, Direction.Y);
     const double Scale = Strong ? 1.25 : 1.;
     auto Ray = [](double A) {return V(0, cos(A), sin(A));};
-    FRandomStream Chips(924+LastEncounter%163+int(Player)*41);
+    const int Seed = 924 + LastEncounter % 163 + int(Player) * 41;
     Mesh Burst(false);
     const Finish Light(0xfff4cc,.74,0,7.2);
     const Finish Hot(Strong ? 0xffc13a : Player ? 0xff9d33 : 0xff6c29,.65,0,3.9);
-    const Finish Cold(Player ? 0xe97423 : 0xd13420,.78,0,1.49);
     const double K = 1-FMath::SmoothStep(.022,.115,Age);
     const double Lance = Scale*(.76+.24*sin(Age*42))*K;
     if(Lance>.001){
@@ -231,22 +348,6 @@ void AMeadowHUD::StrikeSparks(double Age, bool Player)
         for(int S:{-1,1})
             Burst.Stem(V::ZeroVector,Up*(24*Lance*S),2.28*Lance,.02,Light,5);
     }
-    for(int I=0;I<(Strong?22:15);++I){
-        const double Swing = Angle+(I%4==0?2.91:0.) + Chips.FRandRange(-1.11,1.03);
-        const double Speed = Chips.FRandRange(182,514);
-        const double Size = Chips.FRandRange(.92,2.26);
-        const double Plane = Chips.FRandRange(-.24,.17);
-        const double Life = Chips.FRandRange(.115,.236);
-        if(Age>=Life)continue;
-        auto Arc = [&](double T){
-            return (Ray(Swing)+V(Plane,0,0))*Scale*(3.+Speed*T*(1.-1.73*T))-V(0,0,451*T*T);
-        };
-        const double Ease = 1-Age/Life;
-        const auto Current=Arc(Age+.008);
-        const auto Tail=Arc(FMath::Max(.0,Age-.055*Ease));
-        const Finish Paint=I%4==0 && Age<.091?Light : Age<.13?Hot:Cold;
-        Burst.Stem(Tail,Current,.08,Size*Ease,Paint,4);
-        Burst.Stem(Current,Current+.31*(Current-Tail),Size*Ease,.01,Paint,4);
-    }
-    Burst.Apply(Player ? Sparks : CounterSparks,Surface);
+    Burst.Apply(Player ? Sparks : CounterSparks, Surface);
+    SampleImpact(Player ? Chips.Get() : CounterChips.Get(), Age, Angle, Strong ? 2 : Player ? 1 : 3, Seed);
 }

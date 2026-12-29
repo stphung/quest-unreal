@@ -1,0 +1,194 @@
+#if WITH_EDITOR
+#include "MeadowMesh.h"
+#include "Misc/FileHelper.h"
+#include "NiagaraSystem.h"
+#include "NiagaraEmitter.h"
+#include "NiagaraScript.h"
+#include "NiagaraSystemFactoryNew.h"
+#include "NiagaraEditorUtilities.h"
+#include "NiagaraScriptSource.h"
+#include "NiagaraGraph.h"
+#include "NiagaraNodeAssignment.h"
+#include "NiagaraNodeOutput.h"
+#include "ViewModels/Stack/NiagaraStackGraphUtilities.h"
+#include "ViewModels/Stack/NiagaraParameterHandle.h"
+#include "NiagaraMeshRendererProperties.h"
+#include "NiagaraNodeCustomHlsl.h"
+#include "Materials/Material.h"
+#include "Engine/StaticMesh.h"
+#include "StaticMeshAttributes.h"
+#include "MeshDescriptionBuilder.h"
+#include "UObject/SavePackage.h"
+
+namespace Impacts
+{
+namespace G = FNiagaraStackGraphUtilities;
+using Ty = FNiagaraTypeDefinition;
+using Call = UNiagaraNodeFunctionCall;
+constexpr EObjectFlags Flags = RF_Public | RF_Standalone;
+UPackage *Package(FString Name)
+{
+    return CreatePackage(*(TEXT("/Game/Impacts/") + Name));
+}
+bool Save(UObject *A)
+{
+    UPackage *P = A->GetOutermost();
+    FString Path = FPackageName::LongPackageNameToFilename(P->GetName(), FPackageName::GetAssetPackageExtension());
+    FSavePackageArgs Args;
+    Args.TopLevelFlags = Flags;
+    return UPackage::SavePackage(P, A, *Path, Args);
+}
+
+UStaticMesh *Chip(FString Name, Meadow::Finish Dye, UMaterial *Paint)
+{
+    Meadow::Mesh Shape(false);
+    Shape.Stem(FVector::ZeroVector, FVector(10, 0, 0), .08, 1, Dye, 4);
+    Shape.Stem(FVector(10, 0, 0), FVector(13.1, 0, 0), 1, .01, Dye, 4);
+    auto *Proc = NewObject<UProceduralMeshComponent>();
+    Shape.Apply(Proc, Paint);
+    auto *S = Proc->GetProcMeshSection(0);
+    auto *M = NewObject<UStaticMesh>(Package(Name), *Name, Flags);
+    M->GetStaticMaterials().Add(FStaticMaterial(Paint, TEXT("Dye")));
+    FMeshDescription Desc;
+    FStaticMeshAttributes(Desc).Register();
+    FMeshDescriptionBuilder B;
+    B.SetMeshDescription(&Desc);
+    B.SetNumUVLayers(4);
+    auto Group = B.AppendPolygonGroup(TEXT("Dye"));
+    for (int I = 0; I < S->ProcIndexBuffer.Num(); I += 3)
+    {
+        FVertexInstanceID Id[3];
+        for (int J = 0; J < 3; J++)
+        {
+            const auto &V = S->ProcVertexBuffer[S->ProcIndexBuffer[I + J]];
+            Id[J] = B.AppendInstance(B.AppendVertex(V.Position));
+            B.SetInstanceTangentSpace(Id[J], V.Normal, V.Tangent.TangentX, 1);
+            B.SetInstanceColor(Id[J], FVector4f(FLinearColor::FromSRGBColor(V.Color)));
+            B.SetInstanceUV(Id[J], V.UV0, 0);
+            B.SetInstanceUV(Id[J], V.UV1, 1);
+            B.SetInstanceUV(Id[J], V.UV2, 2);
+            B.SetInstanceUV(Id[J], V.UV3, 3);
+        }
+        B.AppendTriangle(Id[0], Id[1], Id[2], Group);
+    }
+    UStaticMesh::FBuildMeshDescriptionsParams Params;
+    Params.bBuildSimpleCollision = false;
+    Params.bFastBuild = false;
+    Params.bCommitMeshDescription = true;
+    M->AddSourceModel();
+    auto &Settings = M->GetSourceModel(0).BuildSettings;
+    Settings.bGenerateLightmapUVs = false;
+    Settings.bRecomputeNormals = false;
+    Settings.bRecomputeTangents = false;
+    Settings.bUseFullPrecisionUVs = true;
+    M->BuildFromMeshDescriptions({&Desc}, Params);
+    return Save(M) ? M : nullptr;
+}
+
+UEdGraphPin &Input(Call *Node, FString InputName, Ty Type)
+{
+    auto Key = FNiagaraParameterHandle::CreateAliasedModuleParameterHandle(FName(*(TEXT("Module.") + InputName)),
+                                                                           FName(*Node->GetFunctionName()));
+    return G::GetOrCreateStackFunctionInputOverridePin(*Node, Key, Type, {}, {});
+}
+// The stack editor's single-expression helper isn't exported. Author a
+// multi-output Niagara function so all four bindings share one evaluation.
+bool Flight(UNiagaraNodeOutput &Output, const FString &Code)
+{
+    const TArray<FNiagaraVariable> Attributes = {{Ty::GetPositionDef(), TEXT("Particles.Position")},
+                                                 {Ty::GetVec3Def(), TEXT("Particles.Scale")},
+                                                 {Ty::GetQuatDef(), TEXT("Particles.MeshOrientation")},
+                                                 {Ty::GetIntDef(), TEXT("Particles.MeshIndex")}};
+    auto *Set = G::AddParameterModuleToStack(Attributes, Output, INDEX_NONE, {TEXT(""), TEXT(""), TEXT(""), TEXT("")});
+    TArray<UEdGraphPin *> Pins;
+    for (const auto &Attribute : Attributes)
+        Pins.Add(&Input(Set, Attribute.GetName().ToString(), Attribute.GetType()));
+
+    FGraphNodeCreator<UNiagaraNodeCustomHlsl> Creator(*Output.GetGraph());
+    auto *Node = Creator.CreateNode();
+    Node->Signature.Inputs.Emplace(Ty::GetParameterMapDef(), TEXT("Map"));
+    const FName Names[] = {TEXT("Tail"), TEXT("Stretch"), TEXT("Rotation"), TEXT("Dye")};
+    for (int I = 0; I < Pins.Num(); ++I)
+        Node->Signature.Outputs.Emplace(Attributes[I].GetType(), Names[I]);
+    auto *Source = FindFProperty<FStrProperty>(Node->GetClass(), TEXT("CustomHlsl"));
+    if (!Source)
+        return false;
+    Source->SetPropertyValue_InContainer(Node, Code);
+    Creator.Finalize();
+    auto *Map = Node->FindPin(TEXT("Map"), EGPD_Input);
+    if (!Map)
+        return false;
+    for (auto *Pin : Pins[0]->GetOwningNode()->Pins)
+        if (Pin->Direction == EGPD_Input && Pin->PinType == Map->PinType && Pin->LinkedTo.Num() == 1)
+            Map->MakeLinkTo(Pin->LinkedTo[0]);
+    for (int I = 0; I < Pins.Num(); ++I)
+        Node->FindPinChecked(Names[I], EGPD_Output)->MakeLinkTo(Pins[I]);
+    return Map->LinkedTo.Num() == 1;
+}
+
+void Build()
+{
+    if (!IsRunningCommandlet())
+        return;
+    FString Code;
+    if (!FFileHelper::LoadFileToString(Code, *(FPaths::ProjectDir() / TEXT("Tools/impact.ush"))))
+        return;
+    auto *Paint = LoadObject<UMaterial>(nullptr, TEXT("/Game/M_Meadow.M_Meadow"));
+    if (!Paint)
+        return;
+    auto *Template =
+        LoadObject<UNiagaraEmitter>(nullptr, TEXT("/Niagara/DefaultAssets/Templates/Emitters/Minimal.Minimal"));
+    if (!Template)
+        return;
+    auto *Sys = NewObject<UNiagaraSystem>(Package(TEXT("NS_Impact")), TEXT("NS_Impact"), Flags);
+    UNiagaraSystemFactoryNew::InitializeSystem(Sys, true);
+    FNiagaraEditorUtilities::AddEmitterToSystem(*Sys, *Template, Template->GetExposedVersion().VersionGuid);
+    if (Sys->GetEmitterHandles().Num() != 1)
+        return;
+    auto &Handle = Sys->GetEmitterHandles()[0];
+    auto *Data = Handle.GetEmitterData();
+    auto E = Handle.GetInstance();
+    Data->bLocalSpace = true;
+    Data->bDeterminism = true;
+    Data->SimTarget = ENiagaraSimTarget::CPUSim;
+    auto Old = Data->GetRenderers();
+    for (auto *V : Old)
+        E.Emitter->RemoveRenderer(V, E.Version);
+    auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
+    Renderer->Meshes.Reset();
+    const Meadow::Finish Colors[] = {{0xfff4cc, .74, 0, 7.2}, {0xff9d33, .65, 0, 3.9},  {0xffc13a, .65, 0, 3.9},
+                                     {0xff6c29, .65, 0, 3.9}, {0xe97423, .78, 0, 1.49}, {0xd13420, .78, 0, 1.49}};
+    int K = 0;
+    for (auto Dye : Colors)
+    {
+        auto *M = Chip(FString::Printf(TEXT("SM_Chip%d"), K++), Dye, Paint);
+        if (!M)
+            return;
+        Renderer->Meshes.AddDefaulted_GetRef().Mesh = M;
+    }
+    E.Emitter->AddRenderer(Renderer, E.Version);
+    auto *Graph = CastChecked<UNiagaraScriptSource>(Data->GraphSource)->NodeGraph.Get();
+    auto *Spawn = LoadObject<UNiagaraScript>(
+        nullptr, TEXT("/Niagara/Modules/Emitter/SpawnBurst_Instantaneous.SpawnBurst_Instantaneous"));
+    if (!Spawn)
+        return;
+    auto *Module =
+        G::AddScriptModuleToStack(Spawn, *Graph->FindEquivalentOutputNode(ENiagaraScriptUsage::EmitterUpdateScript));
+    Input(Module, TEXT("Spawn Count"), Ty::GetIntDef()).DefaultValue = TEXT("22");
+    auto &Params = Sys->GetExposedParameters();
+    Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.ImpactAge")));
+    Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.ImpactAngle")));
+    Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.ImpactPaint")));
+    Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.ImpactSeed")));
+    for (auto Usage : {ENiagaraScriptUsage::ParticleSpawnScript, ENiagaraScriptUsage::ParticleUpdateScript})
+        if (!Flight(*Graph->FindEquivalentOutputNode(Usage), Code))
+            return;
+    Sys->RequestCompile(true);
+    Sys->WaitForCompilationComplete();
+    if (!Sys->IsValid() || !Save(Sys))
+        UE_LOG(LogTemp, Error, TEXT("Unable to build the impact system"));
+}
+static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate the painted Niagara impact burst"),
+                                  FConsoleCommandDelegate::CreateStatic(&Build));
+} // namespace Impacts
+#endif

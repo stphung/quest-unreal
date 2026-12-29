@@ -12,7 +12,8 @@ Start with the outcome you need. Search [Epic’s documentation](https://dev.epi
 
 Use the built-in solution when it fits. If uncertain, test the smallest representative case. Before adding or extending custom code, record the native option, evidence and specific gap in the issue or PR. Keep custom work limited to that gap.
 
-- **Visual changes.** Preserve original painterly art, readability and gameplay. For [migrations](https://github.com/stphung/quest-unreal/issues/254), capture before editing. Compare private clips at gameplay scale with matching state, camera, lighting, preset and timing. Inspect transitions and close-ups. Fix regressions, get approval for intentional changes, document rollback and verify Mac and Windows before removing the old path. Claim savings only from comparable measurements.
+- **Particles.** Use Niagara for all new and existing particle effects. Keep gameplay timing and deterministic cues in Quest, simulate in Niagara and rebuild assets from source.
+- **Visual changes.** Preserve original painterly art, readability and gameplay. For [migrations](https://github.com/stphung/quest-unreal/issues/254), capture before editing. Compare private clips at gameplay scale with matching state, camera, lighting, preset and timing. Inspect transitions and close-ups. Fix regressions, get approval for intentional changes and document rollback. Claim savings only from comparable measurements.
 - **Motion.** Start with Unreal animation and reusable clips. Share one action across Aspen and Rowan. Judge balance, weight transfer, foot plants, grip, impact timing, gear clearance and recovery on both. Legacy poses are diagnostic. A more natural motion can differ. Verify custom Blender rigs, rest pose, scale, weights and attachments after re-export and reimport. Change [walking](Unreal/WALKING.md) at its shared source.
 
 ## Ownership and scope
@@ -39,6 +40,8 @@ Use the built-in solution when it fits. If uncertain, test the smallest represen
 | Distribution | Release builds, release workflows and uploads require an explicit user request. Never automate them on push, PR, hook or schedule. Recheck both platforms for [Steam](https://github.com/stphung/quest-unreal/issues/22). |
 
 ## Verify and record each milestone
+
+Required CI is the only verification gate for ordinary features, fixes and retirement of old paths. Keep hooks, required reviews and functional acceptance. The user and Majula own [release verification](https://github.com/stphung/quest-unreal/issues/210).
 
 - Run `make check` for every change, alone on a quiet host. For C++, bridge, configuration or pin changes also close the editor, run `make check-engine` and inspect platform screenshots. GitHub has no Unreal. For models or animation run `python3 -B Unreal/Tools/check_rigs.py`. Exercise the affected path with [targeted playtests](Unreal/PLAYTEST.md#what-each-test-proves).
 - When a defect escaped coverage, demonstrate a failing regression test and fix it. Keep the check list in `Unreal/Tools/verify.py`. Report platform, results, skips and limitations. For milestones, preserve [local evidence](Unreal/PLAYTEST.md#keep-the-progress-report-current) and distinguish simulations from live captures.

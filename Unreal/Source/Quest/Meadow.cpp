@@ -22,6 +22,7 @@
 #include "Components/PointLightComponent.h"
 #include "Serialization/JsonSerializer.h"
 #include "Standalone.h"
+#include "NiagaraComponent.h"
 #if WITH_EDITOR
 #include "DesktopPlatformModule.h"
 #include "GameFramework/PlayerInput.h"
@@ -358,6 +359,8 @@ void AMeadowHUD::BeginPlay()
     }
     Sparks = MakePart(false);
     CounterSparks = MakePart(false);
+    if (!PrepareImpacts())
+        return;
     Sheen = MakePart(false);
     Spell = MakePart(false);
     for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, Shoulder, GuardShoulder, OffHand, Vambrace, Body,
@@ -2020,6 +2023,10 @@ void AMeadowHUD::Pose()
     const float CounterFlash = CounterSparks->IsVisible() ? Pulse(FoeAge, .21) : 0;
     Impact->SetWorldLocation((Flash >= CounterFlash ? Contact : Counter) + FVector(-17, 0, 0));
     Impact->SetIntensity(2900 * FMath::Max(Flash, CounterFlash));
+    if (!Sparks->IsVisible() && Chips && Chips->IsActive())
+        Chips->DeactivateImmediate();
+    if (!CounterSparks->IsVisible() && CounterChips && CounterChips->IsActive())
+        CounterChips->DeactivateImmediate();
     if (Sparks->IsVisible())
     {
         Sparks->SetWorldLocation(Contact);
@@ -2168,7 +2175,7 @@ void AMeadowHUD::Review()
             }
             BeastRig->SetVisibility(false);
             EnemyShade->SetVisibility(false);
-            Sparks->SetVisibility(false);
+            Sparks->SetVisibility(false, true);
             Impact->SetIntensity(0);
         }
         if (GestureAudit)
@@ -2387,9 +2394,9 @@ void AMeadowHUD::Review()
                 RoadCamera->GetCameraComponent()->PostProcessSettings.DepthOfFieldFocalDistance =
                     FVector::Distance(Centre, CameraEye) - FocusOffset;
                 BeastRig->SetVisibility(false);
-                Sparks->SetVisibility(false);
+                Sparks->SetVisibility(false, true);
                 Sheen->SetVisibility(false);
-                CounterSparks->SetVisibility(false);
+                CounterSparks->SetVisibility(false, true);
             }
 #endif
         }
