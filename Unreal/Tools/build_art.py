@@ -44,7 +44,7 @@ MATERIALS = ("material.py", "import_surfaces.py", "daylight.py", "vision.py", "i
              *SHADERS)
 IMPORTERS = ("import_sculpts.py", "import_scenery.py", "import_generated.py")
 ARMORY = ("Grain.h", "Traveler.cpp", "Gloves.cpp", "Gloves.h", "Hand.h", "Tailor.cpp", "MeadowMesh.h", "Physique.h",
-          "Armory.h", "Bestiary.h", "Meadow.cpp")
+          "Armory.h", "Bestiary.h")
 BLENDER, ENGINE, EDITOR, COMPILER = host.BLENDER, host.ENGINE, host.EDITOR, host.COMPILER
 FORMAT = 1
 HEROES = ("Aspen", "Rowan")
@@ -92,6 +92,27 @@ def driver_keys():
     return sha256(ast.dump(tree).encode()).hexdigest(), full
 
 
+def armory_entry(path):
+    """Only ignore gameplay after the known unconditional exit from -QuestArmory."""
+    source = path.read_bytes()
+    dispatch = b'''    const bool Parts = FParse::Param(FCommandLine::Get(), TEXT("QuestDepartureParts"));
+    if (Parts || FParse::Param(FCommandLine::Get(), TEXT("QuestArmory")))
+    {
+        const bool Saved = Parts ? Meadow::Armory::ExportDepartureParts() : Meadow::Armory::Export();
+        FPlatformMisc::RequestExitWithStatus(false, Saved ? 0 : 1);
+        return;
+    }
+#endif
+'''
+    # Include all setup before the return. Any unfamiliar or duplicate route
+    # falls back to the complete translation unit under a separate key.
+    before, match, _ = source.partition(dispatch)
+    if (match and source.count(b"QuestArmory") == source.count(b"Armory::Export(") == 1
+            and b"void AMeadowHUD::BeginPlay()" in before and source.count(b"AMeadowHUD::BeginPlay") == 1):
+        return "dispatch:" + sha256(before + match).hexdigest()
+    return "full:" + sha256(source).hexdigest()
+
+
 def recipes(blender, engine, compiler):
     """Keep source dependencies separate so an armor change cannot trigger 280 monsters."""
     # Share reads across recipes, never across the scans before and after a build.
@@ -133,7 +154,7 @@ def recipes(blender, engine, compiler):
     source = ROOT / "Source/Quest"
     harness = (source / "Harness.cpp", source / "Harness.h")
     gear = fingerprint([TOOLS / "equipment_atlas.py", *(source / p for p in ARMORY),
-                        *(p for p in harness if p.is_file())], engine, blender)
+                        *(p for p in harness if p.is_file())], armory_entry(source / "Meadow.cpp"), engine, blender)
     yield Recipe("Armory", gear, (ART / "Surfaces/Armory.png",))
     mat = fingerprint([*(TOOLS / p for p in MATERIALS), TOOLS / "import_generated.py", source / "BuildImpacts.cpp",
                        ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"], material_driver, paint, gear, engine)

@@ -143,6 +143,32 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
         return requested
 
+    def test_armory_cache_miss_repeat_and_restore(self):
+        def select(key):
+            self.steps = [art.Recipe("Armory", key, (art.ART / "Surfaces/Armory.png",)),
+                          art.Recipe("Materials", key, tuple(Path("Content") / (p + ".uasset")
+                                                            for p in art.SURFACES))]
+
+        def generate(stage, missing):
+            if "Armory" in missing:
+                self.write(stage, Path("Art/Surfaces/Armory.png"), PACKAGE)
+
+        def imports(stage, missing):
+            self.assertEqual(set(missing), {"Materials"})
+            for path in missing["Materials"]:
+                self.write(stage, path)
+
+        for key, attempts, work in [("original", 2, 1), ("original", 0, 0),
+                                    ("equipment", 2, 1), ("original", 2, 0)]:
+            select(key)
+            with self.subTest(key=key, attempts=attempts), patch.object(art, "staging_project"), \
+                    patch.object(art_cache, "restore", wraps=art_cache.restore) as restore, \
+                    patch.object(art, "generate", side_effect=generate) as render, \
+                    patch.object(art, "import_assets", side_effect=imports) as load:
+                self.build()
+                self.assertEqual((restore.call_count, render.call_count, load.call_count), (attempts, work, work))
+                self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
+
     def test_changed_generator_imports_only_changed_figures(self):
         self.meadow()
         self.rebuild({})
@@ -473,6 +499,39 @@ class SourceTests(unittest.TestCase):
     def keys():
         return {step.name: step.key for step in art.recipes("Blender", "UE", "C++")}
 
+    def test_armory_stops_at_the_export_exit(self):
+        meadow = art.ROOT / "Source/Quest/Meadow.cpp"
+        source = meadow.read_bytes()
+        original = Path.open
+
+        def keys(data):
+            def read(path, *args, **kwargs):
+                return BytesIO(data) if path == meadow else original(path, *args, **kwargs)
+
+            with patch.object(Path, "open", read):
+                return self.keys()
+
+        baseline = keys(source)
+        camera = b"Lens->SetFieldOfView(38)"
+        flag = b'FParse::Param(FCommandLine::Get(), TEXT("QuestArmory"))'
+        export = b"Meadow::Armory::Export()"
+        pose = b"void AMeadowHUD::Pose()"
+        for old, new in [(camera, b"Lens->SetFieldOfView(39)"), (pose, pose + b" // gameplay")]:
+            self.assertIn(old, source)
+            self.assertEqual(keys(source.replace(old, new)), baseline)
+
+        self.assertNotEqual(keys(b"// setup\n" + source)["Armory"], baseline["Armory"])
+        for old, new in [(flag, b"false"), (export, b"false"), (export, export + b" && true"),
+                         (b"QuestDepartureParts", b"OtherParts"),
+                         (flag, flag.replace(b"QuestArmory", b"OtherFlag")),
+                         (b"", b"\n// " + export), (b"", b"\n// " + flag)]:
+            data = source.replace(old, new) if old else source + new
+            with self.subTest(new=new):
+                changed = keys(data)
+                self.assertEqual({k for k in baseline if baseline[k] != changed[k]}, {"Armory", "Materials"})
+                # An unrecognized or ambiguous route must track the whole file.
+                self.assertNotEqual(changed["Armory"], keys(data + b"\n")["Armory"])
+
     def test_driver_changes_only_spare_figures_for_known_data(self):
         driver = art.TOOLS / "build_art.py"
         source = driver.read_bytes()
@@ -535,6 +594,8 @@ class SourceTests(unittest.TestCase):
             ("hands.py", {"Meadow", "Import Meadow", "Motion", "Warband", "Import Warband"}),
             ("road.py", {"Meadow", "Import Meadow", "Motion", "Warband", "Import Warband"}),
             ("Traveler.cpp", {"Armory", "Materials"}),
+            ("Armory.h", {"Armory", "Materials"}),
+            ("equipment_atlas.py", {"Armory", "Materials"}),
             ("Gloves.cpp", {"Armory", "Materials"}),
             ("Hand.h", {"Armory", "Materials"}),
             ("Grain.h", set(baseline)),
