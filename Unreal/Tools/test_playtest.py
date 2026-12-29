@@ -11,6 +11,71 @@ from unittest import mock
 import playtest
 
 
+class ResponseDeadlineTests(unittest.TestCase):
+    def setUp(self):
+        drive = TemporaryDirectory()
+        self.addCleanup(drive.cleanup)
+        self.folder = Path(drive.name)
+        self.game = playtest.Game("Disposable")
+        self.game.running = mock.Mock(return_value={"folder": drive.name})
+        self.now = 0
+        self.arrival = None
+        self.read = mock.Mock(side_effect=PermissionError(13, "Permission denied"))
+        for patch in (mock.patch.object(playtest, "time", self),
+                      mock.patch.object(Path, "read_bytes", self.read)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+        if self.arrival is not None and self.now >= self.arrival:
+            (self.folder / "0.out").touch()
+
+    def test_late_locked_answer_uses_only_remaining_time(self):
+        self.arrival = .15
+        with self.assertRaisesRegex(SystemExit, r"Timed out.*0[.]out.*Permission denied.*game[.]log"):
+            self.game.send(["wait 1"], timeout=.18)
+        self.assertAlmostEqual(.18, self.now)
+        self.assertEqual(1, self.read.call_count)
+
+    def test_transient_lock_recovers_within_deadline(self):
+        (self.folder / "0.out").touch()
+        self.read.side_effect = [PermissionError(), PermissionError(), b""]
+        self.assertEqual(self.folder, self.game.send(["wait 1"], timeout=.2))
+        self.assertAlmostEqual(.1, self.now)
+
+    def test_persistent_lock_respects_short_timeout(self):
+        (self.folder / "0.out").touch()
+        with self.assertRaisesRegex(SystemExit, "Timed out"):
+            self.game.send(["wait 1"], timeout=.2)
+        self.assertAlmostEqual(.2, self.now)
+        self.assertEqual(4, self.read.call_count)
+
+    def test_long_command_still_caps_read_at_ten_seconds(self):
+        (self.folder / "0.out").touch()
+        with self.assertRaisesRegex(SystemExit, "Timed out"):
+            self.game.send(["wait 1"], timeout=120)
+        self.assertAlmostEqual(10, self.now)
+
+    def test_answer_after_deadline_is_not_read(self):
+        self.arrival = .13
+        self.read.side_effect = [b""]
+        with self.assertRaisesRegex(SystemExit, "No answer"):
+            self.game.send(["wait 1"], timeout=.12)
+        self.assertAlmostEqual(.12, self.now)
+        self.read.assert_not_called()
+
+    def test_other_read_errors_propagate(self):
+        (self.folder / "0.out").touch()
+        self.read.side_effect = FileNotFoundError()
+        with self.assertRaises(FileNotFoundError):
+            self.game.send(["wait 1"])
+        self.assertEqual(0, self.now)
+
+
 class AnswerTests(unittest.TestCase):
     def test_an_answer_that_something_else_still_reads_is_read_again(self):
         # As a virus scanner on Windows does with every new file.
