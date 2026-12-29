@@ -146,6 +146,8 @@ class PlayTest(unittest.TestCase):
         left = dict(QUEST_PERSONAL_SAVE="1", QUEST_DEBUG="1")
         result, editor, calls = self.play("--debug", "-nosound", **left)
         self.assertEqual(0, result.returncode, result.stdout)
+        self.assertLess(result.stdout.index("Starting Quest playtest session"), result.stdout.index(FINISHED))
+        self.assertEqual(1, calls.count("build_art.py"))
         self.assertIn("QUEST_DEBUG=1", editor)
         self.assertNotIn("QUEST_PERSONAL_SAVE", editor)
         self.assertIn(f"QUEST_DIR={self.root / 'Unreal/Saved/Playtests/Debug/Saved/QuestProfiles'}", editor)

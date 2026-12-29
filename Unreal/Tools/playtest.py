@@ -67,6 +67,36 @@ def written(path):
             time.sleep(.05)
 
 
+def wait_for_editor(game, log):
+    """Give compilation and art the same idle and total limits as the smoke check."""
+    start = progress = time.monotonic()
+    previous = None
+    while True:
+        status = game.poll()
+        output = log.read_text(encoding="utf-8", errors="replace")
+        if "Starting Quest playtest session" in output.splitlines():
+            return
+        if status is not None:
+            raise SystemExit(f"Playtest preparation exited with {status}. Read {log}")
+        now = time.monotonic()
+        # Parallel import editors write their own logs. Ignore old runs until
+        # this launcher announces an import, and never extend the total limit.
+        if previous is not None or re.search(r"(?m)^Importing \d+ models", output):
+            sizes = {}
+            for path in (ROOT / "Saved/SourceBuild").glob("import*.log"):
+                try:
+                    sizes[path] = path.stat().st_size
+                except FileNotFoundError:
+                    continue
+            if sizes != previous:
+                progress, previous = now, sizes
+        remaining = min(start + 5400, progress + 1800) - now
+        if remaining <= 0:
+            reason = "total limit" if now >= start + 5400 else "no import progress"
+            raise SystemExit(f"Playtest preparation timed out after {now - start:.0f} s ({reason}). Read {log}")
+        time.sleep(min(1, remaining))
+
+
 class Game:
     def __init__(self, account):
         self.account = account
@@ -100,7 +130,14 @@ class Game:
             game = self.process = subprocess.Popen(command, env=dict(env, QUEST_PLAYTEST=self.account), stdin=subprocess.DEVNULL,
                                                    stdout=log, stderr=subprocess.STDOUT, **host.APART)
         self.note.write_text(json.dumps(dict(pid=game.pid, folder=str(folder))), encoding="utf-8")
-        self.send(["wait 1"], timeout=1800, game=game)
+        wait_for_editor(game, folder / "game.log")
+        try:
+            self.send(["wait 1"], timeout=1800, game=game)
+        except SystemExit as error:
+            detail = str(error)
+            if not detail.endswith(f"Read {folder}/game.log"):
+                detail += f". Read {folder}/game.log"
+            raise SystemExit(f"Playtest first response failed: {detail}") from None
         print(f"Playing as {self.account}. Log at {folder}/game.log")
 
     def send(self, orders, timeout=120, game=None):
