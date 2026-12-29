@@ -644,7 +644,10 @@ class SourceTests(unittest.TestCase):
             ("cinder.ush", {"Materials"}),
             ("spray.ush", {"Materials"}),
             ("BuildImpacts.cpp", {"Materials"}),
-            ("coating.ush", {"Materials"}),
+            ("named.ush", {"Materials"}),
+            ("painted.ush", {"Materials"}),
+            ("vault.ush", {"Materials"}),
+            ("finish_graph.py", {"Materials"}),
             ("shallows.py", {"Deep", "Import Deep"}),
             ("deep_surface.py", {"Materials"}),
             # Scenery has an importer of its own.
@@ -708,15 +711,98 @@ class SourceTests(unittest.TestCase):
         for hero in ("rowan.py", "aspen.py"):
             self.assertFalse(shared & set(names(hero)), hero)
 
-    def test_every_coating_graph_binds_the_surface_library(self):
-        # A custom expression with a missing sampler still saves successfully
-        # in the headless importer. Only the renderer compiles the HLSL.
-        for script in ("material.py", "vision.py", "deep_surface.py"):
-            graph = (art.TOOLS / script).read_text()
-            with self.subTest(script=script):
-                for pin in ("GrainMap", "LightUV", "MetalFraction", "Reflectance", "Cavity", "ReliefNormal"):
-                    self.assertIn(f'"{pin}"', graph, f"{script} needs {pin}")
-                self.assertIn("/Game/T_Grain", graph)
+    def surfaces(self):
+        """Run every graph builder against a recording stand-in for Unreal."""
+        engine = MagicMock()
+        engine.Texture2D = MagicMock
+        assets, nodes, wires, outputs = {}, {}, {}, {}
+
+        def load(path):
+            return assets.setdefault(path, MagicMock())
+
+        def create(owner, kind, *args):
+            made = SimpleNamespace(kind=kind, props={}, function=None)
+            made.set_editor_property = made.props.__setitem__
+            made.set_material_function = lambda f: setattr(made, "function", f) or True
+            nodes.setdefault(id(owner), []).append(made)
+            return made
+
+        engine.load_asset.side_effect = load
+        # Name each class after itself so a test can ask for a kind of node.
+        for kind in ("Custom", "MaterialFunctionCall", "FunctionInput", "FunctionOutput", "ScalarParameter"):
+            setattr(engine, "MaterialExpression" + kind, kind)
+        library = engine.MaterialEditingLibrary
+        library.create_material_expression.side_effect = create
+        library.create_material_expression_in_function.side_effect = create
+        library.connect_material_expressions.side_effect = (
+            lambda source, out, node, pin: wires.__setitem__((id(node), pin), (source, out)) or True)
+        library.connect_material_property.side_effect = (
+            lambda source, out, prop: outputs.setdefault(id(source), []).append((prop, out)) or True)
+        graphs = {}
+        with patch.dict(sys.modules, unreal=engine), patch.object(sys, "path", [str(art.TOOLS), *sys.path]):
+            sys.modules.pop("finish_graph", None)
+            import finish_graph
+            finish_graph.rebuild()
+            for flag, name in ((None, "M_Meadow"), ("QUEST_BUILD_SCENERY", "M_Verge"), ("QUEST_BUILD_DEFEAT", "M_Defeat"),
+                               ("QUEST_BUILD_COMPANY", "M_Company")):
+                with patch.dict(os.environ, {flag: "1"} if flag else {}):
+                    runpy.run_path(str(art.TOOLS / "material.py"))
+            runpy.run_path(str(art.TOOLS / "vision.py"))
+            runpy.run_path(str(art.TOOLS / "deep_surface.py"))
+            sys.modules.pop("finish_graph", None)
+        for path, asset in assets.items():
+            graphs[path.rsplit("/", 1)[1]] = nodes.get(id(asset), [])
+        return SimpleNamespace(engine=engine, assets=assets, graphs=graphs, wires=wires, outputs=outputs)
+
+    def test_the_surface_import_finds_its_modules_in_a_bare_interpreter(self):
+        # Unreal runs the entry script by path, without its folder on sys.path.
+        script = ("import os, runpy, sys\n"
+                  "from unittest.mock import MagicMock\n"
+                  "ue = sys.modules['unreal'] = MagicMock()\n"
+                  "ue.Texture2D = ue.Texture2DArray = ue.Material = ue.MaterialFunction = ue.NiagaraSystem = MagicMock\n"
+                  "ue.AssetImportTask().imported_object_paths = [f'/Game/{t}.{t}' for t in ('T_Sunbreak', 'T_Armory')]\n"
+                  "runpy.run_path(sys.argv[1])\n")
+        result = subprocess.run([sys.executable, "-I", "-B", "-c", script, art.TOOLS / "import_surfaces.py"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    PARENTS = {"M_Meadow": "MF_VertexRole", "M_Verge": "MF_VertexRole", "M_Defeat": "MF_VertexRole",
+               "M_Vision": "MF_VertexRole", "M_Company": "MF_PackedRole", "M_Deep": "MF_PackedRole",
+               "M_DeepWorks": "MF_PackedRole"}
+
+    def test_every_surface_shares_one_finish_function(self):
+        # A pin that the importer leaves open still saves in the headless
+        # editor. Only the renderer would notice, so check each one here.
+        built = self.surfaces()
+        shared = {name: built.assets["/Game/Functions/" + name] for name in ("MF_VertexRole", "MF_PackedRole", "MF_Finish")}
+        for name in shared:
+            self.assertIn("Functions/" + name, art.SURFACES)
+        takes = {name: {n.props["input_name"] for n in built.graphs[name] if n.kind == "FunctionInput"} for name in shared}
+        gives = {name: {n.props["output_name"] for n in built.graphs[name] if n.kind == "FunctionOutput"} for name in shared}
+        for parent, decoder in self.PARENTS.items():
+            with self.subTest(parent=parent):
+                calls = [n for n in built.graphs[parent] if n.kind == "MaterialFunctionCall"]
+                self.assertCountEqual([n.function for n in calls], [shared[decoder], shared["MF_Finish"]])
+                for call in calls:
+                    name = next(k for k, f in shared.items() if f is call.function)
+                    self.assertEqual({pin for node, pin in built.wires if node == id(call)}, takes[name])
+                    used = {out for source, out in built.wires.values() if source is call}
+                    used |= {out for _, out in built.outputs.get(id(call), [])}
+                    self.assertLessEqual(used, gives[name])
+                # No parent may bring back its own copy of the shared shading.
+                code = "".join(n.props.get("code", "") for n in built.graphs[parent])
+                self.assertNotIn("GrainMapSampler", code)
+                self.assertNotIn("PaintSampler", code)
+
+    def test_only_the_texture_reads_stay_in_code(self):
+        built = self.surfaces()
+        code = [n.props["code"] for n in built.graphs["MF_Finish"] if n.kind == "Custom"]
+        self.assertEqual(len(code), 2)
+        self.assertTrue(all("[branch]" in text for text in code), "Unreal's If nodes would read all ten textures")
+        for name in ("MF_VertexRole", "MF_PackedRole"):
+            self.assertFalse([n for n in built.graphs[name] if n.kind == "Custom"], name)
+        for file in ("named.ush", "painted.ush", "vault.ush", "finish_graph.py"):
+            self.assertIn(file, art.MATERIALS)
         self.assertIn(art.TOOLS / "bestiary/__init__.py", art.figures.sources(art.TOOLS, "Warband"))
 
     def test_fire_reads_the_card_and_keeps_its_opacity(self):
@@ -738,36 +824,23 @@ class SourceTests(unittest.TestCase):
         library.connect_material_property.assert_any_call(fire, "Shade", engine.MaterialProperty.MP_EMISSIVE_COLOR)
 
     def test_deep_stone_relief_is_per_piece_and_off_by_default(self):
-        # Build both graphs. The buildings share the coating code, but their
-        # normals must stay in tangent space and ignore the component switch.
-        engine = MagicMock()
-        engine.Texture2D = MagicMock
-        materials = {}
-        engine.load_asset.side_effect = lambda path: materials.setdefault(path, MagicMock())
-        nodes = {}
-
-        def create(material, kind, *args):
-            properties = {}
-            node = SimpleNamespace(set_editor_property=properties.__setitem__, props=properties)
-            nodes.setdefault(material, []).append(node)
-            return node
-
-        library = engine.MaterialEditingLibrary
-        library.create_material_expression.side_effect = create
-        with patch.dict(sys.modules, unreal=engine):
-            runpy.run_path(str(art.TOOLS / "deep_surface.py"))
+        # The buildings share the finish, but their normals must stay in
+        # tangent space and ignore the component switch.
+        built = self.surfaces()
         for name, enabled in (("M_Deep", True), ("M_DeepWorks", False)):
-            mat = materials["/Game/" + name]
-            coat, = [n for n in nodes[mat] if "ReliefNormal" in n.props.get("code", "")]
-            flags = [n for n in nodes[mat] if n.props.get("use_custom_primitive_data")]
-            self.assertEqual(len(flags), int(enabled))
+            flags = [n for n in built.graphs[name] if n.props.get("use_custom_primitive_data")]
+            vault = [n for n in built.graphs[name] if n.kind == "Custom" and "StoneRelief" in n.props["code"]]
+            self.assertEqual((len(flags), len(vault)), (int(enabled), int(enabled)), name)
+            normal = built.engine.MaterialProperty.MP_NORMAL
+            finish = next(n for n in built.graphs[name] if n.function is built.assets["/Game/Functions/MF_Finish"])
             if enabled:
                 flag, = flags
-                self.assertEqual(flag.props["primitive_data_index"], 0)
-                self.assertEqual(flag.props["default_value"], 0.)
-                library.connect_material_expressions.assert_any_call(flag, "", coat, "StoneRelief")
-            self.assertEqual("#define QUEST_DEEP_STONE" in coat.props["code"], enabled)
-            mat.set_editor_property.assert_any_call("tangent_space_normal", not enabled)
+                self.assertEqual((flag.props["primitive_data_index"], flag.props["default_value"]), (0, 0.))
+                self.assertIs(built.wires[id(vault[0]), "StoneRelief"][0], flag)
+                self.assertIn((normal, ""), built.outputs[id(vault[0])])
+            else:
+                self.assertIn((normal, "Normal"), built.outputs[id(finish)])
+            built.assets["/Game/" + name].set_editor_property.assert_any_call("tangent_space_normal", not enabled)
 
     def test_blender_and_unreal_agree_on_grain(self):
         from bestiary import FINISH

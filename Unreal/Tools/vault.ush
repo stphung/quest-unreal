@@ -1,0 +1,11 @@
+// The halls take a world-space normal. The flat X faces of a vault can leave
+// both tangent axes zero, and Unreal's tangent transform then loses the relief.
+float3 normal = normalize(Parameters.TangentToWorld[2]);
+float3 tangent = Parameters.TangentToWorld[0];
+float3 relief = mul(Tilted, Parameters.TangentToWorld);
+if (Repeat < 0.)
+    relief = normalize(normal - Gradient);
+else if (StoneRelief > .5 && Reach > 0. && Metal == 0. && Glow == 0. && Hot == 0. &&
+         dot(tangent, tangent) < 1.e-10 && abs(normal.x) > .99999)
+    relief = normal + float3(0., clamp(-Strokes.yz, -.29, .29));
+return relief * Parameters.TwoSidedSign;

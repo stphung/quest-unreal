@@ -4,11 +4,10 @@ Every vertex carries paint and what glows in it. The light itself is live.
 """
 from pathlib import Path
 import unreal as ue
+import finish_graph as shared
 
 lib = ue.MaterialEditingLibrary
 tools = Path(__file__).resolve().parent
-paint = ue.load_asset("/Game/T_Fieldwork")
-assert isinstance(paint, ue.Texture2D)
 
 
 def build(name, works):
@@ -27,11 +26,6 @@ def build(name, works):
 
     def wire(src, dest, pin="", out=""):
         assert lib.connect_material_expressions(src, out, dest, pin), (name, pin)
-
-    def mask(src, channels, x, y, out=""):
-        comp = node(ue.MaterialExpressionComponentMask, x, y, **{c: c in channels for c in "rgba"})
-        wire(src, comp, out=out)
-        return comp
 
     def custom(code, inputs, kind, x, y, extras=()):
         made = node(ue.MaterialExpressionCustom, x, y, output_type=kind, code=code)
@@ -67,22 +61,22 @@ def build(name, works):
     sleep = node(ue.MaterialExpressionScalarParameter, -1500, -120, parameter_name="Sleep", default_value=0.)
     dye = custom("float3 d = C*C; return float4(lerp(d, float3(.92, .86, .84) * (.05 + .42 * sqrt(dot(d, float3(.3, .59, .11)))) * .5, Sleep), 1.);",
                  {"C": color, "Sleep": sleep}, F4, -1250, -260)
-    height = custom("return float2(P.z, Light.y < 0. ? Turn.y : W.y);",
-                    {"P": local, "Light": uv[1], "W": uv[2], "Turn": uv[3]}, F2, -1250, 760)
-    texture = node(ue.MaterialExpressionTextureObject, -1250, 900, texture=paint, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
-    grain = node(ue.MaterialExpressionTextureObject, -1250, 1030, texture=ue.load_asset("/Game/T_Grain"),
-                 sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
-    program = "#define QUEST_SEPARATE_LAYER 1\n" + (tools / "coating.ush").read_text()
-    inputs = {"GrainMap": grain, "LightUV": uv[1], "Dye": dye, "FinishUV": uv[0],
-              "LocalXY": mask(local, "rg", -1250, 680), "LocalZ": height, "Paint": texture, "WorldPoint": world}
+    # Static scenery grips its own position. UV3.y names the finish on a woven
+    # face, and UV2.y keeps the wear of plain paint.
+    graph = shared.Graph(mat)
+    rest = shared.Pin(graph, local)
+    role = graph.call("MF_PackedRole", {"Rest": rest, "Code": graph.uv(3).part("y"), "Repeat": graph.uv(1).part("y")})
+    coat = graph.call("MF_Finish", {"Dye": shared.Pin(graph, dye), "Finish": graph.uv(0), "Light": graph.uv(1),
+                                    "Rest": role("Rest"), "Role": role("Role"), "Amount": graph.uv(2).part("y")})
+    normal = coat("Normal")
     if not works:
         # Halls.cpp opts in per component. Props and the tree share this material.
-        inputs["Hot"] = uv[2]
-        inputs["StoneRelief"] = node(ue.MaterialExpressionScalarParameter, -1250, 1780, parameter_name="StoneRelief",
-                                     default_value=0., use_custom_primitive_data=True, primitive_data_index=0)
-        program = "#define QUEST_DEEP_STONE 1\n" + program
-    coat = custom(program, inputs,
-                  F4, -800, -200, (("ReliefNormal", F3), ("MetalFraction", F1), ("Reflectance", F1), ("Cavity", F1)))
+        carved = graph.add("ScalarParameter", parameter_name="StoneRelief", default_value=0.,
+                           use_custom_primitive_data=True, primitive_data_index=0)
+        normal, = graph.custom("Relief where a vault has no tangents", (tools / "vault.ush").read_text(), 3, {
+            "Tilted": normal, "Gradient": coat("Gradient"), "Strokes": coat("Strokes"), "Reach": coat("Reach"),
+            "Repeat": graph.uv(1).part("y"), "Glow": graph.uv(1).part("x"), "Metal": graph.saturate(graph.uv(0).part("y")),
+            "Hot": graph.uv(2).part("x"), "StoneRelief": carved})
 
     def scalar(key, value, y):
         return node(ue.MaterialExpressionScalarParameter, -1250, y, parameter_name=key, default_value=value)
@@ -100,9 +94,11 @@ def build(name, works):
         # The Gateway burns along the edge that is just opening.
         shine = custom("return Shine + Ember * Rim * saturate(1. - (Stage - Turn.x) / .07);",
                        {"Shine": shine, "Turn": uv[3], "Stage": stage, "Ember": ember, "Rim": scalar("Rim", 0., 1500)}, F3, -200, 300)
-    for src, prop, out in ((mask(coat, "rgb", -400, -230), "BASE_COLOR", ""), (mask(coat, "a", -400, 60), "ROUGHNESS", ""), (coat, "METALLIC", "MetalFraction"),
-                           (coat, "SPECULAR", "Reflectance"), (shine, "EMISSIVE_COLOR", ""), (coat, "NORMAL", "ReliefNormal"), (coat, "AMBIENT_OCCLUSION", "Cavity")):
-        assert lib.connect_material_property(src, out, getattr(ue.MaterialProperty, "MP_" + prop)), (name, prop)
+    for prop, source in (("BASE_COLOR", coat("BaseColor")), ("ROUGHNESS", coat("Roughness")), ("METALLIC", coat("Metallic")),
+                         ("SPECULAR", coat("Specular")), ("NORMAL", normal),
+                         ("AMBIENT_OCCLUSION", coat("AmbientOcclusion"))):
+        graph.out(source, prop)
+    assert lib.connect_material_property(shine, "", ue.MaterialProperty.MP_EMISSIVE_COLOR), name
     if works:
         # A building shows its parts one after another. Each falls into place.
         mat.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)

@@ -1,0 +1,12 @@
+// The other side of the branch in named.ush: four reads of T_Fieldwork, centred on zero.
+Broad = 0.;
+[branch] if (Repeat >= 0.)
+{
+    float3 at = Rest * float3(.0097, .0109, .0137);
+    float2 field = float2(Rest.x - .66 * Rest.z, .94 * Rest.y + .35 * Rest.z);
+    Broad = Texture2DSample(Paint, PaintSampler, field * .00367 + .42) - .5;
+    return Texture2DSample(Paint, PaintSampler, at.yz) * Weight.x +
+           Texture2DSample(Paint, PaintSampler, at.xz + .27) * Weight.y +
+           Texture2DSample(Paint, PaintSampler, at.xy + .69) * Weight.z - .5;
+}
+return 0.;
