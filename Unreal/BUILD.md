@@ -137,6 +137,8 @@ After changing a hero, close the editor and run `./Unreal/play.sh --build`. The 
 
 The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. Blender uses every core, at a low priority, and up to six editors import at once. Set `QUEST_IMPORTERS=1` to run a single editor while Blender still uses the available cores. A complete rebuild took 92 seconds on a 12-core Mac mini with 24 GB of memory. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
 
+Static meshes directly under `/Game/Deep` need exactly one material slot. [Halls.cpp](Source/Quest/Halls.cpp) overrides slot 0 for props, hall pieces and the light card. A face assigned elsewhere misses that material. Fix the Blender generator, remove extra slots and rebuild. The [editor validator](Tools/validate_scenery.py) checks the imported slot count, including unused slots, when explicitly registered with `EditorValidatorSubsystem`. It ignores subfolders and skeletal meshes. Aspen and Rowan use separate clothing and hand sections so gloves can hide bare hands.
+
 ### Local files
 
 - Open `Unreal/Saved/SourceBuild/Art/Sculpt` for the generated Blender scenes and exports. Generated paint and inventory maps are under `Unreal/Saved/SourceBuild/Art/Surfaces`.
