@@ -81,6 +81,7 @@ class PlayTest(unittest.TestCase):
             executable, library = "Linux/UnrealEditor", "libquest_bridge.so"
         result, editor, calls = self.play("--check")
         self.assertEqual(0, result.returncode, result.stdout)
+        self.assertLess(result.stdout.index("Starting Quest smoke session"), result.stdout.index(FINISHED))
         self.assertIn(f"{engine / 'Build/BatchFiles' / build} QuestEditor {target} Development ", calls)
         self.assertIn(f"{engine / 'Binaries' / executable} {self.root / 'Unreal/Quest.uproject'} -game", calls)
         self.assertIn("-RenderOffscreen", editor)

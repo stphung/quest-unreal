@@ -141,6 +141,7 @@ def play(options):
 
     if command == "--check":
         run += ["-QuestCheck", *QUIET, "-stdout", "-FullStdOutLogOutput"]
+        print("Starting Quest smoke session", flush=True)
         check(run + options, env)
         return
     if command == "--debug":
