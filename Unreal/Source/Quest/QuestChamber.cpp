@@ -172,7 +172,7 @@ void Drapes(Mesh &M, Hall H, int Side)
             return P - R * (Half * Q) - U * ((Fall + Point) * T) +
                    F * (6.5 * sin(Q * 6.1 + T) + 6 * T + 3);
         };
-        M.Cloth(At, 18, 10, Silk.Shade(I ? .66 : 1.));
+        M.Cloth(At, 18, 10, Silk.Woven(Royal ? Meadow::Grain::CutVelvet : Meadow::Grain::Satin).Shade(I ? .66 : 1.));
         for (int K : {1, 17})
         {
             const V Pin = At(K, 0);
@@ -266,7 +266,7 @@ void Seal(Mesh &M, Hall H)
             return V(460 + 6 * cos(T * 8. + Y * .23), T * 95, 321 - Y * (23 - 6 * FMath::Abs(T)));
         };
         M.Stem({454, -109, 321}, {454, 109, 321}, 5, 5, Bronze);
-        M.Cloth(At, 16, 9, Silk);
+        M.Cloth(At, 16, 9, Silk.Woven(Meadow::Grain::Satin));
         for (int K : {1, 15})
             for (int I = 0; I < 9; ++I)
                 M.Stem(At(K, I) + F, At(K, I + 1) + F, 2, 2, Bronze, 6);

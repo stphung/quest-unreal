@@ -195,7 +195,7 @@ void Anvil(Mesh &M)
 void Hammer(Mesh &M)
 {
     M.Stem({0, 18, 79}, {0, 227, 79}, 17, 13, Shadow, 20);
-    M.Stem({0, 53, 79}, {0, 146, 79}, 19, 16, Velvet, 16);
+    M.Stem({0, 53, 79}, {0, 146, 79}, 19, 16, Velvet.Woven(Meadow::Grain::Braid, 1.2f, .8f), 16);
     for (int I = 0; I < 7; I++)
     {
         const V O(0, 54. + I * 16., 79);

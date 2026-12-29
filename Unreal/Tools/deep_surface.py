@@ -67,11 +67,12 @@ def build(name, works):
     sleep = node(ue.MaterialExpressionScalarParameter, -1500, -120, parameter_name="Sleep", default_value=0.)
     dye = custom("float3 d = C*C; return float4(lerp(d, float3(.92, .86, .84) * (.05 + .42 * sqrt(dot(d, float3(.3, .59, .11)))) * .5, Sleep), 1.);",
                  {"C": color, "Sleep": sleep}, F4, -1250, -260)
-    height = custom("return float2(P.z, W.y);", {"P": local, "W": uv[2]}, F2, -1250, 760)
+    height = custom("return float2(P.z, Light.y < 0. ? Turn.y : W.y);",
+                    {"P": local, "Light": uv[1], "W": uv[2], "Turn": uv[3]}, F2, -1250, 760)
     texture = node(ue.MaterialExpressionTextureObject, -1250, 900, texture=paint, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
     grain = node(ue.MaterialExpressionTextureObject, -1250, 1030, texture=ue.load_asset("/Game/T_Grain"),
                  sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
-    program = (tools / "coating.ush").read_text()
+    program = "#define QUEST_SEPARATE_LAYER 1\n" + (tools / "coating.ush").read_text()
     inputs = {"GrainMap": grain, "LightUV": uv[1], "Dye": dye, "FinishUV": uv[0],
               "LocalXY": mask(local, "rg", -1250, 680), "LocalZ": height, "Paint": texture, "WorldPoint": world}
     if not works:

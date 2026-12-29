@@ -95,7 +95,7 @@ def temper(mesh, paint, finish, roles):
     return rgb, surf, rough, wear
 
 
-def coat_mesh(mesh, color, paint, finish, roles):
+def coat_mesh(mesh, color, paint, finish, roles, cuts):
     """Emit one material per face while retaining smooth colour and edge wear."""
     rgb, surf, rough, wear = temper(mesh, paint, finish, roles)
     vertex = vectors(mesh.loops, 'vertex_index', 1, np.int32).ravel()
@@ -108,6 +108,18 @@ def coat_mesh(mesh, color, paint, finish, roles):
     dye[:,3] = rgb[first,3]
     color.data.foreach_set('color', dye.ravel())
     x, y, z = vectors(mesh.vertices, 'co', 3)[vertex].T
+    # The first corner selects the cut for the entire face. A mixed
+    # border can share vertices without turning the grain on the metal.
+    if cuts:
+        axis = np.zeros(len(roles), dtype=np.uint8)
+        for i, cut in cuts.items():
+            if roles[i] != cut.name:
+                raise ValueError(f'{mesh.name} lost its {cut.name} finish')
+            rough[i], surf[i,3] = cut.roughness, -cut.width
+            axis[i] = 'zyx'.index(cut.axis)
+        for direction, along in enumerate((y, x), 1):
+            face = axis[first] == direction
+            along[face], z[face] = z[face], along[face]
     # FBX flips V, so a negative repeat width is written as 1 + width.
     def uv(label, a, b):
         values = np.column_stack((a,b)).astype(np.float32, copy=False)

@@ -8,6 +8,9 @@ and a rocket behind each of them.
 """
 import numpy as np
 
+from fabrics import Fabric
+from .weaves import cut
+
 from .anatomy import FAR, NEAR, SIDE
 from .figure import Stuff, pigment
 from .soldier import HIDE, Soldier, scars
@@ -29,6 +32,13 @@ class Saboteur(Soldier):
     GEM = Stuff(0xd8321c, 0xff8a3c, rough=.16, glow=.26, mottle=.06, deep=0x4a0c10)
     EYES = 0x9a6a3a
     MOVES = dict(elbow_far=(34.5, -8.5, 123), wrist_far=(38, 14.5, 117), grip_far=(38.4, 23.0, 121))
+    FABRICS = {
+        **cut(Fabric('MilledWool'), 'shirt'),
+        **cut(Fabric('Canvas', wear=.46), 'coat', 'tail', 'great tail', 'hood', 'mantle', 'lappet'),
+        **cut(Fabric('Cord', .7), 'wick', 'small keg fuse', 'keg fuse', 'fuse'),
+        # Across the front, pressed smooth where the tools rub. Same bolt as a ridge tent.
+        'apron': Fabric('Canvas', scale=.82, wear=.75, axis='x'),
+    }
     OWN = {'coat': 1, 'tail': 1, 'great tail': 1}
     WORN = {'bare': 'C', 'lappet': 'C', 'short': 'C', 'stick': 'C', 'sleeve': 'URE', 'mantle': 'URE', 'throat': 'URE', 'harness': 'URE', 'goggles down small': 'CU', 'goggles up small': 'CU',
             'shoulder': 'U', 'loupe': 'U', 'small keg': 'U', 'spanner': 'U', 'bundle': 'UR', 'tail': 'CUR', 'goggles down wide': 'RE', 'goggles up wide': 'RE', 'muffs': 'RE',

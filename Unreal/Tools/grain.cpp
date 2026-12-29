@@ -412,6 +412,66 @@ Sample finish(Grain kind, double u, double v, double line)
                 .22*barb+.37*quill-.31*split+.23*brush, .1*barb-.13*quill,
                 .24*split+.17*sat(-barb),0.,.38*brush};
     }
+    case Grain::WashedLinen:
+    case Grain::Canvas:
+    {
+        // Over one, under one. Even counts carry the crossing through the
+        // tile boundary. A few thicker lengths of flax survive the first mip.
+        bool heavy = kind == Grain::Canvas;
+        double x = (heavy ? 76 : 112)*u + .105*noise(u,v,45,8);
+        double y = (heavy ? 66 : 86)*v + .102*noise(u,v,7,58);
+        double over = .5 + .5*cos(Tau*.5*x)*cos(Tau*.5*y);
+        double yarn = over*cos(Tau*x) + (1.-over)*cos(Tau*y);
+        double flax = .7*noise(u+.001*drift,v,218,8)+.3*noise(u,v,7,159);
+        double slub = flax + .6*sat(2.*flax-1.);
+        double tooth = heavy ? .22 : .126;
+        return {tooth*yarn+.055*slub+.023*dust,
+                tooth*yarn+.14*slub+.105*brush+.055*dust-.025, .046*drift-.036*yarn-.024*flax,
+                tooth*sat(-yarn-.27*slub), 0., .17*cloud+.08*flax};
+    }
+    case Grain::MilledWool:
+    {
+        // About 1.6 mm between yarn groups. The four-step twill recedes
+        // beneath a short nap, broken by milling, with no dark loop outlines.
+        double fleck = noise(u,v,187,139);
+        double loft = noise(u,v,56,64);
+        double rib = cos(Tau*30.*(u-v)+.8*drift+.34*loft);
+        double hair = .5*noise(u+v,v,223,46)+.3*dust+.2*line;
+        return {.073*hair+.067*fleck+.058*rib+.063*line,
+                -.109+.14*brush+.085*loft+.112*hair+.079*fleck+.051*rib+.12*line,
+                .061*fleck-.043*line+.038*drift,.14*sat(-loft-.4*hair),0.,.16*loft+.13*drift};
+    }
+    case Grain::CutVelvet:
+    {
+        // Combed patches and short cut fibres. No longitudinal corduroy ribs.
+        double lay = noise(u+.009*drift,v,26,7);
+        double pile = noise(u+.004*cloud,v,227,86);
+        return {.058*pile+.034*dust+.045*line, -.145+.132*lay+.12*brush+.084*pile+.07*line,
+                .074*lay-.038*line+.032*fine,.11*sat(-lay-pile),0.,.25*lay+.085*cloud};
+    }
+    case Grain::Satin:
+    {
+        // Narrow glints follow long warp floats. Offset each fifth pick.
+        double x = 125*u+.042*drift, y = 90*v+.071*cloud;
+        double pick = ease((cos(Tau*(x+2.*y)/5.)-.61)*2.7);
+        double strand = (1.-pick)*cos(Tau*x)+pick*cos(Tau*y);
+        double silk = noise(u+.0015*cloud,v,201,9);
+        return {.062*strand+.027*silk, -.043+.073*strand+.094*silk+.107*brush,
+                .043*silk-.022*strand,.075*sat(-strand),0.,.12*cloud+.09*silk};
+    }
+    case Grain::Cord:
+    case Grain::Braid:
+    {
+        // A helical lay for rope. Opposed strands meet along the centre of
+        // each braid, so a narrow bound edge can read without new geometry.
+        bool flat = kind == Grain::Braid;
+        double turn = flat ? 2.6*abs(center(10*u)) : 16*u;
+        double cable = cos(Tau*(turn+24*v+.052*drift));
+        double strand = noise(u,v+.125*turn,38,211);
+        double valley = ease((-cable-.32)*1.48);
+        return {.38*cable-.27*valley+.077*strand, .18*cable-.17*valley+.127*strand+.11*brush,
+                .051*strand+.055*valley-.043*cable, .33*valley+.051*sat(-strand),0.,.16*brush};
+    }
     default: abort();
     }
 }
@@ -430,6 +490,8 @@ bool bake(FILE *file, Grain kind)
     if (kind==Grain::WornSteel) { strokes(361,54,1.3,1.3,.52,3.); strokes(223,21,1.,.35,2.5,5.); }
     if (kind==Grain::Bronze) strokes(256,19,1.,0.,1.,5.);
     if (kind==Grain::Wool) strokes(6200,6,1.,0.,Tau,4.);
+    if (kind==Grain::MilledWool) strokes(8400,5,1.1,.70,2.1,1.6);
+    if (kind==Grain::CutVelvet) strokes(9600,4,.9,1.53,.79,.8);
     if (kind==Grain::Grass) { strokes(2970,27,1.7,1.31,.91,5.); strokes(1650,12,1.2,1.72,2.,4.); }
     if (kind==Grain::Needles) { strokes(1900,28,1.2,.9,.63,3.); strokes(1900,22,1.3,2.04,.67,3.); }
     if (kind==Grain::Fur) strokes(6400,26,1.8,1.55,.58,5.);
@@ -446,7 +508,9 @@ bool bake(FILE *file, Grain kind)
             auto h = [](int a, int b) { return paint[indexOf(a,b)].height; };
             double dx = h(x+1,y)-h(x-1,y), dy = h(x,y+1)-h(x,y-1);
             const auto &p = paint[i];
-            slope[i] = {byteAt(.5+.5*p.warmth),byteAt(.5+.5*dy),byteAt(.5+.5*p.warmth),byteAt(.5+.5*dx)};
+            const double nap = Meadow::Profile(kind).Nap;
+            slope[i] = {byteAt(.5+.5*p.warmth),byteAt(.5+.5*dy),
+                        byteAt(nap ? nap*(1.+.48*p.warmth) : .5+.5*p.warmth),byteAt(.5+.5*dx)};
             masks[i] = {byteAt(.5+.5*p.dye),byteAt(.5+p.rough),byteAt(1.-p.oxide),byteAt(1.-p.cavity)};
         }
     return fwrite(slope.data(),sizeof(Pixel),N*N,file)==N*N &&

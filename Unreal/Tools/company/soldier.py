@@ -19,6 +19,7 @@ import numpy as np
 from .anatomy import FAR, NEAR, SIDE, Stance, profile, round_limb
 from .drape import Coat, hung
 from .figure import Figure, Stuff, fbm, pigment
+from .weaves import dress_mesh, uniform
 from .physique import body
 from .physique.hands import Hand
 from .wearer import FORE, HEAD, MANE, NECK, Reposed
@@ -53,9 +54,11 @@ class Person(Figure):
         super().__init__(name)
         # The zone of each part or of its points, and for a picture in Blender the colors of hair and cloth.
         self.zones, self.preview = {}, None
+        self.garments = {}
 
     def mesh(self, fast=False, without=()):
         mesh = super().mesh(fast, without)
+        dress_mesh(mesh.data, self.worn, self.garments)
         layer = mesh.data.color_attributes['Dye'].data
         c = np.empty(len(layer) * 4, R)
         layer.foreach_get('color', c)
@@ -147,6 +150,8 @@ class Soldier:
     MOVES = {}  # Joints of the arms that rest somewhere else than in Stance.
     LOOSE = .42  # How much its coat comes in below the chest.
     HEM = None  # The color of its seams, where that is not the metal of the grade.
+    FABRICS = {}  # Overrides and additions to the shared shirt, sleeves, trousers, hood and cape.
+    DYED_PAINT = ()
     OWN = {}  # What is dyed in the color of the person, and how bright. The head and the shoulders keep the color of the class.
     WORN = {}  # Which grades wear a part, by how its name begins and theirs: C, U, R, E. Others wear it always.
     RICH = {}  # Parts that deserve more or fewer points than their size gives them.
@@ -156,6 +161,7 @@ class Soldier:
     def __init__(self, who='Rowan', fine=1.):
         self.who, self.woman, self.fine = who, who == 'Aspen', fine
         self.m, self.s = Person('Merc'), Stance(self.woman, **self.MOVES)
+        self.m.garments = uniform(self.FABRICS, self.OWN, self.DYED_PAINT)
         self.m.rich, self.m.fixed = dict(self.RICH), {'person': self.FACE, 'eyes': 5000, 'beard': 900, 'beard strands': 1e9}
         # These change with the grade. Every part that uses them keeps the same object.
         self.trim, self.plate, self.gem = Stuff(0), Stuff(0), Stuff(0)

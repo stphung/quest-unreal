@@ -160,9 +160,21 @@ void Sailing(Mesh &Water, double Time)
             return Frame(-14. - (26. + Gust) * Fill, D + (U - 5.) * (11. - T * .18) - (31. + Gust) * Fill,
                          30 + H * (.8 + U * .01 - T * .035) + .36 * Gust * T / 18.);
         };
-        Water.Cloth(Sail, 10, 18, S > 0 ? Canvas : Finish(0xb7857d, .89, 0, .26));
+        // The cut, including the embroidered diamond, stays put through a
+        // roll or gust. Use the boat's scale, without its animated frame.
+        auto Cut = [H](double U, double T) {
+            return V(0., (U - 5.) * (11. - T * .18), H * (U * .01 - T * .035)) * .83;
+        };
+        const int32 Panel = Water.FirstVertex();
+        Water.Cloth(Sail, 10, 18, (S > 0 ? Canvas : Finish(0xb7857d, .89, 0, .26)).Woven(Grain::Canvas));
+        Water.Pattern(Panel, [&](int I, V) { return Cut(I % 11, I / 11); });
         Water.Stem(Peak, Frame(5, S * 174, 34), 1.42, 1.42, Brass, 6);
-        Water.Tri(Peak, Peak - Up * 17, Peak - V(0, 51, 12 + 6.6 * sin(Time * 4. - S)), 0xed7547, Front);
+        const int32 Pennant = Water.FirstVertex();
+        Water.Tri(Peak, Peak - Up * 17, Peak - V(0, 51, 12 + 6.6 * sin(Time * 4. - S)),
+                  Finish(0xed7547).Woven(Grain::WashedLinen), Front);
+        Water.Pattern(Pennant, [&](int, V P) {
+            return P == Peak ? V::ZeroVector : P == Peak - Up * 17 ? V(0, 0, -17) : V(0, -51, -12);
+        });
         // A diamond in the centre of each sail billows with the canvas.
         auto Patch = [&](double U, double T) { return Sail(U, T) + Front * 2.6; };
         for (int I = 0; I < 10; ++I)
@@ -172,16 +184,27 @@ void Sailing(Mesh &Water, double Time)
         }
         // Woven seams travel with the curved sail and sit under the
         // heraldry. These little strips follow its existing samples.
-        const Finish Thread = S > 0 ? Finish(0x562542) : Finish(0x8c565d);
+        const Finish Thread = Finish(S > 0 ? 0x562542 : 0x8c565d).Woven(Grain::Braid);
         for (double U : {1.47, 8.41})
+        {
+            const int32 Seam = Water.FirstVertex();
             Water.Patch(2, 10, [&](int I, int J) -> Mesh::PatchSample {
                 return {Patch(U - I * .11, J * 1.82 + .66), Front, Thread};
             });
+            Water.Pattern(Seam, [&](int K, V) { return Cut(U - (K % 2) * .11, (K / 2) * 1.82 + .66); });
+        }
         for (int I = 4; I < 12; ++I)
         {
             double A = 2.7 - .65 * FMath::Abs(I - 8), B = 2.7 - .65 * FMath::Abs(I - 7);
-            Water.Quad(Patch(5 - A, I), Patch(5 + A, I), Patch(5 + B, I + 1), Patch(5 - B, I + 1),
-                       Finish(0xf4b766, .95, 0, .42), Front);
+            const V L = Patch(5 - A, I), R = Patch(5 + A, I), Next = Patch(5 + B, I + 1);
+            const int32 Badge = Water.FirstVertex();
+            Water.Quad(L, R, Next, Patch(5 - B, I + 1),
+                       Finish(0xf4b766, .95, 0, .42).Woven(Grain::Canvas), Front);
+            Water.Pattern(Badge, [&](int, V P) {
+                if (P == L || P == R)
+                    return Cut(P == L ? 5 - A : 5 + A, I);
+                return Cut(P == Next ? 5 + B : 5 - B, I + 1);
+            });
         }
         const V Crest = Patch(5., 8.) + Front * 2.6;
         for (int I : {-1, 1})
@@ -274,7 +297,7 @@ void Boardwalk(Mesh &M, V End, double Length, Finish Dye, int Row)
 
 void Mooring(Mesh &Ground, V Post)
 {
-    const Finish End(0xb97a45), Rope(0xb78d57);
+    const Finish End(0xb97a45), Rope(Grain::Cord, 0xb78d57, -1, 0, .035);
     Ground.Stem(Post, Post + Up * 87, 19, 16, Bark, 17);
     Ground.Stem(Post + Up * 12., Post + Up * 41., 19.3, 18.4, 0x363236, 17);
     Ground.Stem(Post + Up * 77., Post + Up * 82., 16.9, 17., Steel, 17);
@@ -287,7 +310,7 @@ void Mooring(Mesh &Ground, V Post)
 
 void PierLantern(Mesh &Ground, Mesh &Mist, Finish Timber)
 {
-    const Finish Rope(0xa98755), Iron(0x293044, .59, .23);
+    const Finish Rope(Grain::Cord, 0xa98755, -1, 0, .035), Iron(0x293044, .59, .23);
     // Crooked lantern and iron hook on the far side of the walkway.
     const V Base(108, -457, 35), Cap = Base + V(-8, 14, 205);
     Ground.Stem(Base, Cap, 10, 6, Timber.Shade(.78), 13);
@@ -579,7 +602,7 @@ struct Landing : Scene
     void Pier()
     {
         const Finish Timber = PierWood(Site);
-        const Finish Rope(0xa98755), Iron(0x293044, .59, .23);
+        const Finish Rope(Grain::Cord, 0xa98755, -1, 0, .035), Iron(0x293044, .59, .23);
         Ground.Block(V(0, -47, -22), V(145, 18, 12), Timber.Shade(.52));
         for (int I = -3; I <= 3; ++I)
         {

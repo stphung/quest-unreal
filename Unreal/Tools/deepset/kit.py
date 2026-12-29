@@ -76,7 +76,7 @@ class Lamp:
 
 class Model:
     """Finished parts with everything that a vertex carries into the game."""
-    FIELDS = dict(point=3, normal=3, dye=3, rough=1, metal=1, glow=1, spec=1, wear=1, ember=1, order=1)
+    FIELDS = dict(point=3, normal=3, dye=3, rough=1, metal=1, glow=1, spec=1, wear=1, ember=1, order=1, selector=1)
 
     def __init__(self, name):
         self.name = name

@@ -1,4 +1,4 @@
-"""Make a blind greyscale study from four neutral 1600 x 900 game captures."""
+"""Make a blind greyscale study from four neutral captures and an optional fabric page."""
 import argparse
 from pathlib import Path
 import random
@@ -6,7 +6,6 @@ import shutil
 import subprocess
 
 import host
-from bestiary import FINISH
 
 # Same row order as the editor-only board in Debug.cpp.
 PAGES = (
@@ -15,13 +14,21 @@ PAGES = (
     ("Brick", "Rock", "Ice", "Crystal", "Bone", "Horn", "Rune", "Soil"),
     ("Grass", "Leaf", "Needles", "Snow", "Water", "Scales", "Chitin", "Feather"),
 )
+FABRIC_PAGE = ("WashedLinen", "MilledWool", "CutVelvet", "Canvas", "Satin", "Cord", "Braid", "WorkCanvas")
 
 
-def study(pages, output, seed=None):
+def study(pages, output, seed=None, fabrics=None):
     if not shutil.which("ffmpeg"):
         raise SystemExit(host.FFMPEG)
+    sheet(pages, PAGES, output, seed)
+    if fabrics:
+        # Preserve the original 32-way comparison and its seeded order.
+        sheet([fabrics], [FABRIC_PAGE], output / "fabrics", seed)
+
+
+def sheet(pages, rows, output, seed):
     output.mkdir(parents=True, exist_ok=False)
-    names = [role for page in PAGES for role in page]
+    names = [role for page in rows for role in page]
     order = list(range(len(names)))
     random.Random(seed).shuffle(order)
     args = ["ffmpeg", "-v", "error"]
@@ -44,8 +51,8 @@ def study(pages, output, seed=None):
     with (output / "answers.txt").open("w", encoding="utf-8") as key:
         for row in range(0, len(order), 4):
             print("  ".join(names[k] for k in order[row:row+4]), file=key)
-    print("Name the surfaces in study.png before opening answers.txt.")
-    print("Choices:", ", ".join(sorted(FINISH)))
+    print(f"Name the surfaces in {output / 'study.png'} before opening its answers.txt.")
+    print("Choices:", ", ".join(sorted(names)))
 
 
 if __name__ == "__main__":
@@ -53,5 +60,6 @@ if __name__ == "__main__":
     parser.add_argument("pages", nargs=len(PAGES), type=Path, help="Screenshots of look materials 1, 3, 5 and 7, in that order")
     parser.add_argument("output", type=Path, help="New directory for the study and answer key")
     parser.add_argument("--seed", type=int, help="Repeat a particular shuffle")
+    parser.add_argument("--fabrics", type=Path, help="Make a second blind sheet from look materials 9")
     args = parser.parse_args()
-    study(args.pages, args.output, args.seed)
+    study(args.pages, args.output, args.seed, args.fabrics)

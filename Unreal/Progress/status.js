@@ -1096,6 +1096,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-28T22:15:47-08:00",
+      "Shared fabrics for the road, armor and Haven",
+      "For #213, both heroes wear the heavier wool cape with linen tails. The seven new finishes share one library with recruits, enemies and scenery. On Mac, 17 Unreal checks passed, including the fitted sleeves, scarf joins, carved talisman and a regenerated apron and tent. In three runs per build on Smooth at 1600 × 900, median frame time rose 0.01 to 0.07 ms across seven scenes compared with 1f4586f. Rowan’s red facing shows a more distinct triangular edge in extreme close-up. Windows and the blind review in #156 remain open.",
+      "visuals",
+      "HD-Dungeon"
+    ],
+    [
       "2026-12-28T20:37:48-08:00",
       "Keep unchanged Meadow and Warband mesh pairs",
       "With the Windows driver on d29b0da, a private Rowan dye edit regenerated 84 figures and imported Rowan alone. Changing shared folds imported both heroes and 80 mercenaries. Changing the normals importer imported all 84 studied figures without running Blender. Each result matched full imports for vertex counts, material sections, triangles, bone counts and hierarchy depths. All retained packages matched their clean checksums. The full build verified 823 meshes and all 365 rigs matched Blender. Roster and quit checks failed during Windows log cleanup. Comparative timing, Mac and Linux remain unverified.",
@@ -2174,7 +2181,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-28T20:37:48-08:00",
+  "updated": "2026-12-28T22:15:47-08:00",
   "videos": [
     [
       "Quest-Departure-07",

@@ -175,7 +175,7 @@ struct Loom : Scene
             V A = FMath::Lerp(P, Peak, T);
             double W = R * (.91 + .15 * sin(UE_DOUBLE_PI * T) + .021 * cos(17. * I));
             Finish Cord = Mix(Iron, Silk, Pick(.21, .84));
-            M.Stem(A, A + Up * H * .057, W, W * .994, I % 4 ? Cord : Silk, 21);
+            M.Stem(A, A + Up * H * .057, W, W * .994, (I % 4 ? Cord : Silk).Woven(Grain::Cord, 1.5f), 21);
         }
         for (int S : {-1, 1})
         {
@@ -317,6 +317,8 @@ struct Loom : Scene
                 const V N = ((Along ^ Across).GetSafeNormal() + Front * .24 + Up * .34).GetSafeNormal();
                 const double Weave = .039 * cos(I * 1.73 + K * .44) + .028 * sin(I * .93 - K * 1.83);
                 Finish Dye = Mix(Shadow, Sunlit, .65 + .067 * J - .38 * U + Weave);
+                if (Woven)
+                    Dye = Dye.Woven(Grain::Canvas, 3.f);
                 return {Surface(T, U), N, Dye.Shade(.89 + .19 * sin(13. * T + Phase) + Weave)};
             });
             if (Woven)
@@ -546,7 +548,7 @@ struct Loom : Scene
         };
         const int W = 53, H = 36;
         Vista.Cloth([&](double U, double T) { return Fold(Side > 0 ? U / W : 1. - U / W, T / H); }, W, H,
-                    Body);
+                    Body.Woven(Grain::Satin, 2.f));
         for (int J = 0; J < 23; ++J)
         {
             const double U = J / 22.;
@@ -1056,7 +1058,7 @@ struct Loom : Scene
             Terra::Paver(Vista, Seat - Up * 16., 67., 91., Walnut);
             Vista.Block(Seat, {54., 81., 22.}, Walnut);
             Terra::Paver(Vista, Seat + Up * 19., 61., 78., Bronze);
-            Terra::Paver(Vista, Seat + Up * 27., 63., 74., Velvet.Shade(1.63));
+            Terra::Paver(Vista, Seat + Up * 27., 63., 74., Velvet.Woven(Grain::CutVelvet, 1.f, .45f).Shade(1.63));
             Vista.Block(Seat + V(31., 0., 78.), {12., 69., 87.}, Walnut);
             // Tufted cloth on a timber back. The crossed seams are part of
             // its colour and normal field, so the brass rose stays inlaid.
@@ -1067,7 +1069,7 @@ struct Loom : Scene
                 const V N(-1., .144 * (sin(A) - sin(B)), .144 * (sin(A) + sin(B)));
                 const V P = Seat + V(14.7 + 3.6 * Tuck, Y, Z);
                 const double Glance = .27 + .17 * cos(Y * .033 - Z * .022) + .16 * J / 32.;
-                return {P, N.GetSafeNormal(), Mix(Velvet, Satin, Glance).Shade(1.31 - .71 * Tuck)};
+                return {P, N.GetSafeNormal(), Mix(Velvet, Satin, Glance).Woven(Grain::CutVelvet, 1.f, .34f * Tuck).Shade(1.31 - .71 * Tuck)};
             });
             const V Crest = Seat + V(12., 0., 128.);
             Halo(Vista, Crest, 33., 2.1, Bronze);
@@ -1221,7 +1223,7 @@ struct Loom : Scene
                 return Center + V(Depth + 67. * T, S * (1191. * T + Gap), -583. + 1281. * U);
             };
             Vista.Cloth([&](double I, double J) { return Field(S > 0 ? I / 77. : 1. - I / 77., J / 67.); },
-                        77, 67, Dye);
+                        77, 67, Dye.Woven(Grain::Canvas, 2.6f));
             for (int I = 0; I < 37; ++I)
             {
                 auto WeftLine = [&](double T) { return Field(T, I / 36.) + Front * 9.; };

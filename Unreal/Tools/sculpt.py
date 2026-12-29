@@ -124,12 +124,19 @@ def bind(name,bones,weights,finishes):
     # Supply the same finish channels as the procedural gear in Unreal.
     if name == 'Aspen':
         from company.physique.surface import SKIN_REPEAT, skin_height
+    # A short sleeve follows its upper arm. Nothing here moves the vertices.
+    pattern = cloth_pattern(bones) if name in ('Aspen', 'Rowan') else None
     finish_data = m.attributes.get('finish_index')
     rows = []
     for v in m.vertices:
         x,y,z = v.co
-        rough,metal,glow,spec,wear = finishes[finish_data.data[v.index].value]
-        if name == 'Aspen' and spec == -SKIN_REPEAT:
+        finish = finish_data.data[v.index].value
+        rough,metal,glow,spec,wear = finishes[finish]
+        if pattern and finish == CLOTH:
+            region = m.attributes["part_index"].data[v.index].value
+            (x,y,z), width, rough = pattern(v.co, region)
+            spec = -width
+        elif name == 'Aspen' and spec == -SKIN_REPEAT:
             z = skin_height(z)
         rows.append(((rough,metal),(glow,spec),(y,x),(z,wear)))
     for idx,title in enumerate(['Finish','Light','LocalXY','LocalZ']):
@@ -192,7 +199,7 @@ def traveler(name):
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from figure import HAND_L, HAND_R
+from figure import CLOTH, HAND_L, HAND_R, cloth_pattern
 if not heroes_only:
     collection('Field Boar')
     boar_rig, boar_body = beast_rig('FieldBoar')

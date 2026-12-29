@@ -8,7 +8,7 @@ const V Up(0, 0, 1), Out(-1, 0, 0), Ahead(0, 1, 0);
 constexpr double Pi = UE_DOUBLE_PI, Turn = 2. * Pi;
 const Finish Black(Grain::Iron, 0x172236), Blued(Grain::WornSteel, 0x385572),
     Bright(Grain::Steel, 0xb7d0dc), Brass(Grain::Bronze, 0xc48b49),
-    Hide(Grain::Rawhide, 0x522b20), Thread(Grain::Linen, 0xd4ab74), Quilt(Grain::Wool, 0x323a4b);
+    Hide(Grain::Rawhide, 0x522b20), Thread(Grain::Braid, 0xd4ab74), Quilt(Grain::MilledWool, 0x323a4b);
 
 int Grade(const Piece &Part)
 {
@@ -107,6 +107,7 @@ void Scarf(Mesh &M, Finish Wine, Finish Shadow, bool Armored)
             const double Z = 185.98 + 4.88 * I + (5.42 - 1.38 * Pinned) * S + Arch + Crease;
             return V(-Width * sin(A), 5.6 + Y * cos(A), Z);
         };
+        const int32 First = M.FirstVertex();
         M.Patch(97, 49, [&](int K, int J) {
             const double A = Turn * K / 96., R = Turn * J / 48. - Pi;
             const V X = Cloth(A + .001, R, 0.) - Cloth(A - .001, R, 0.);
@@ -119,10 +120,13 @@ void Scarf(Mesh &M, Finish Wine, Finish Shadow, bool Armored)
                              + .042 * sin(19. * A + R * 4.);
             Finish Color = (I == 1 ? Shadow.Shade(2.14) : Wine).Shade(
                 .53 + .26 * cos(R - .27) + Dye - .29 * Tuck + .19 * Crest);
+            // The pin presses down the flax, including the fold behind it.
+            Color.Roughness -= .045f * pow(.5 + .5 * cos(A - .76), 19.) * (.4 + .6 * Crest);
             Color.Color.G *= 1. + .52 * Crest;
             Color.Color.B *= 1. + .43 * Tuck + .23 * sin(6. * A + R);
             return Mesh::PatchSample{Cloth(A, R, 0.), (X ^ Z).GetSafeNormal(1.e-18), Color};
         });
+        M.WrapGrain(First, 97, 49, true);
         if (!I)
         {
             // The rolled selvage is softer and a little darker than
@@ -134,7 +138,7 @@ void Scarf(Mesh &M, Finish Wine, Finish Shadow, bool Armored)
             for (int K = -27; K < 27; ++K)
                 Cord(M, [&](double T) {
                     return Hem(.054 * (K + T * .63), .132 + .014 * T, -.072 + .17 * sin(Pi * T));
-                }, Up, 3, .112, Wine.Shade(1.23), 5);
+                }, Up, 3, .112, Wine.Woven(Grain::Braid).Shade(1.23), 5);
         }
     }
 }
@@ -424,7 +428,9 @@ void Pauldron(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
             const double Roll = -.89 * (1. - FMath::SmoothStep(0., .16, T));
             return Skirt(A, T, K, Roll + .23 * cos(24. * A) * (K == 2));
         }, [&](double, double T) {
-            return Dye.Shade(.51 + .62 * sin(Pi * T));
+            // Only the padding rubs against the plate at its upper edge.
+            const Finish Pad = K == 2 ? Dye.Woven(Grain::MilledWool, 1.f, .68 * FMath::SmoothStep(.56, .94, T)) : Dye;
+            return Pad.Shade(.51 + .62 * sin(Pi * T));
         }, 8);
         Cord(M, [&](double T) { return Skirt(T * Turn, .08, K, -.21); }, Up, 72,
              K == 2 ? .68 : .86, K == 2 ? Hide : Edge);

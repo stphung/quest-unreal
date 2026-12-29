@@ -14,8 +14,8 @@ namespace
 {
 // Broad surfaces share Rowan's road-worn palette. Rarity is carried by
 // small cabochons and inlays, leaving the silhouette to describe the item.
-const Finish Ink(Grain::Linen, 0x181723), Wool(Grain::Wool, 0x394e65), Leather(Grain::Leather, 0x7f4028), Rawhide(Grain::Rawhide, 0xbe7f48),
-    Hide(Grain::Rawhide, 0x4b251d), Flax(Grain::Linen, 0xcdad79), Coat(Grain::Wool, 0x263e59), Wine(Grain::Velvet, 0xbf202a), Under(Grain::Velvet, 0x541928),
+const Finish Ink(Grain::Linen, 0x181723), Wool(Grain::MilledWool, 0x394e65), Leather(Grain::Leather, 0x7f4028), Rawhide(Grain::Rawhide, 0xbe7f48),
+    Hide(Grain::Rawhide, 0x4b251d), Flax(Grain::WashedLinen, 0xcdad79), Coat(Grain::MilledWool, 0x263e59), Wine(Grain::Velvet, 0xbf202a), Under(Grain::Velvet, 0x541928),
     Steel(Grain::Steel, 0x95b5c9), BlueSteel(Grain::WornSteel, 0x385572), Silver(Grain::Steel, 0xc3dce7),
     Bronze(Grain::Bronze, 0xad7037), Gilt(Grain::Gold, 0xe2a046), Teal(Grain::Steel, 0x35757b, .35f),
     Midnight(Grain::Iron, 0x1b2543), Frost(Grain::Steel, 0xd1e3ec), Storm(Grain::Rune, 0x48deee, .27, 0, 1.28);
@@ -309,6 +309,7 @@ void BootFold(Mesh &M, V Center, V Axis, double Radius, double Half, double Slan
                             {.47,.61,.32}, {.54,.88,.73}, {.63,1.,1.06}, {.79,.96,1.21},
                             {.91,.79,1.18}, {1.,.4,.87}, {1.02,-.74,.64}, {1.,-3.,.45}};
     constexpr int Sides = 48, Rows = sizeof(Hem) / sizeof(Hem[0]);
+    const int32 First = M.FirstVertex();
     M.Patch(Sides + 1, Rows, [&](int I, int J) {
         const Roll K = Hem[J], Last = Hem[FMath::Max(J - 1, 0)], Next = Hem[FMath::Min(J + 1, Rows - 1)];
         const double A = -I * UE_DOUBLE_PI * 2. / Sides;
@@ -323,6 +324,8 @@ void BootFold(Mesh &M, V Center, V Axis, double Radius, double Half, double Slan
         return Mesh::PatchSample{Center + N * R + Axis * Height, (W ^ U).GetSafeNormal(),
                                  (J >= 9 && J <= 13 ? Lip : Dye).Shade(K.Light * Wear)};
     });
+    if (Dye.Kind == Grain::WashedLinen && Lip.Kind == Dye.Kind)
+        M.WrapGrain(First, Sides + 1, Rows);
 }
 
 // A shallow ridge of folded metal or embossed leather. Sink both sides
@@ -739,11 +742,13 @@ void Cowl(Mesh &Chest)
     Drape(Chest, 72, 18, Fold, [](double A, double T) {
         return Coat.Shade((.54 + .37 * T) * (1. + .17 * sin(5 * A + 3 * T)));
     });
+    const int32 Band = Chest.FirstVertex();
     Drape(Chest, 72, 7, [&](double A, double T) {
         const double Height = .72 + .104 * T - .064 * sin(2. * A);
         const double Bulge = .12 + .72 * sin(T * UE_DOUBLE_PI);
         return Fold(A, Height) + RingPoint(A, Bulge, Bulge, 0., 0.);
-    }, [](double, double T) { return T < .19 ? Ink : Wool.Shade(.76 + .53 * T); });
+    }, [](double, double T) { return (T < .19 ? Ink : Wool.Shade(.76 + .53 * T)).Woven(Grain::Braid); });
+    Chest.WrapGrain(Band, 73, 8);
     Drape(Chest, 72, 9, [&](double A, double T) {
         return Fold(A, 1.) + RingPoint(A, 2.2, 2.2, 0, 0) * sin(T * UE_DOUBLE_PI) + Up * (3.1 * T - 1.);
     }, [](double, double T) { return Wool.Shade(.59 + .61 * T); });
@@ -801,12 +806,15 @@ void Hood(Mesh &M)
     auto Binding = [&](double A, double H, double Lift) {
         return Cut(A, H / (249.9 - Edge(A))) + RingPoint(A, Lift, Lift, 0, 0);
     };
+    const int32 Band = M.FirstVertex();
     Drape(M, 96, 10, [&](double A, double T) {
         return Binding(A, 3.84 * T, 1.21 * sin(T * UE_DOUBLE_PI) + .13 - 3.36 * pow(1. - T, 5))
                - Up * (.93 * sin(T * UE_DOUBLE_PI));
     }, [](double A, double T) {
-        return T < .18 ? Ink : T > .91 ? Coat.Shade(.46) : Wool.Shade(.94 + .27 * sin(A * 5 + T));
+        const Finish Dye = T < .18 ? Ink : T > .91 ? Coat.Shade(.46) : Wool.Shade(.94 + .27 * sin(A * 5 + T));
+        return Dye.Woven(Grain::Braid);
     });
+    M.WrapGrain(Band, 97, 11);
     // A double woven selvedge and short running stitches go around the
     // face opening. Anchor them to the fold, so the darts cannot cut away.
     Drape(M, 96, 5, [&](double A, double T) {
@@ -816,7 +824,7 @@ void Hood(Mesh &M)
     {
         const double A = I * .093;
         auto Stitch = [&](double D) { return Binding(A + D, 4.94 + D * 4.6, .53); };
-        M.Stem(Stitch(-.023), Stitch(.023), .212, .18, Flax.Shade(.56), 5);
+        M.Stem(Stitch(-.023), Stitch(.023), .212, .18, Flax.Woven(Grain::Braid).Shade(.56), 5);
     }
     // Close the small gathering at the top with an actual turned seam.
     const V Top(0, 2.22, 250.14);
@@ -1153,7 +1161,7 @@ void Head(Mesh &M, const Piece &Helmet)
                 {
                     const double H = .084 + .059 * J;
                     M.Stem(Rib(.57 * Side, H), Rib(.59 * Side, H + .037),
-                           .134, .129, Flax.Shade(.81), 6);
+                           .134, .129, Flax.Woven(Grain::Braid).Shade(.81), 6);
                 }
     }
     if (!Metal)
@@ -2264,13 +2272,19 @@ void Tassets(Mesh &Legs, const Piece &Armor, Tunic *Fitted)
         const double Facing = Fitted ? .48 : 2.58;
         Finish Base = Coat;
         if (Distance < Facing)
-            Base = Fitted ? Wine.Shade(.51 + .15 * T) : Under.Shade(1.33);
+            Base = (Fitted ? Wine.Shade(.51 + .15 * T) : Under.Shade(1.33)).Woven(Grain::CutVelvet);
         else if (Distance < Facing + .39)
             Base = Coat.Shade(.54);
         if (J == 28)
             Base = Bare ? Coat.Shade(.36) : Hide;
         else if (J == 27)
             Base = Bare ? Wool.Shade(.71) : Leather;
+        // The belt compresses the nap, and the free hem brushes the knees.
+        if (Base.Kind == Grain::MilledWool)
+        {
+            const float Rub = .41 * (1. - FMath::SmoothStep(0., .18, T)) + .33 * FMath::SmoothStep(.85, 1., T);
+            Base = Base.Woven(Grain::MilledWool, 1.f, Rub);
+        }
         const double Light = .73 + .21 * T + .23 * sin(7 * A + .6 + .31 * T)
                               + .11 * sin(13. * A - .39 * T);
         double Hem = J == 28 ? (Fitted ? -.18 : -.68) : J == 27 ? .36 : 0.;
@@ -2293,8 +2307,8 @@ void Tassets(Mesh &Legs, const Piece &Armor, Tunic *Fitted)
         const double Side = FMath::Abs(cos(I * 2. * UE_DOUBLE_PI / Panels));
         const double Lift = Fitted ? FMath::Lerp(Cord, .22 + .017 * J, FMath::SmoothStep(.70, .94, Side)) : Cord;
         const Finish Thread = Fitted ? Rawhide : Bare ? Wool : Ornate(Armor) ? Edge : Rawhide;
-        return Mesh::PatchSample{Skirt(I, T) + N * Lift, N,
-                                 J == 0 || J == 6 ? Coat : Thread.Shade(.59 + .039 * J)};
+        const Finish Welt = J == 0 || J == 6 ? Coat : Thread.Shade(.59 + .039 * J);
+        return Mesh::PatchSample{Skirt(I, T) + N * Lift, N, Bare && !Fitted ? Welt.Woven(Grain::Braid) : Welt};
     });
     if (Fitted)
     {
@@ -2315,7 +2329,7 @@ void Tassets(Mesh &Legs, const Piece &Armor, Tunic *Fitted)
                 const V B = Lining(U, T + .001) - Lining(U, T - .001);
                 Fitted->Tack(Legs.FirstVertex(), Column, T, Tunic::Detail::Facing);
                 const V N = (A ^ B).GetSafeNormal(1.e-15, Forward);
-                return Mesh::PatchSample{Lining(U, T), N, Wine.Shade(.48 + .24 * T)};
+                return Mesh::PatchSample{Lining(U, T), N, Wine.Woven(Grain::CutVelvet).Shade(.48 + .24 * T)};
             });
         }
     }
@@ -2334,7 +2348,8 @@ void Tassets(Mesh &Legs, const Piece &Armor, Tunic *Fitted)
             const V A = Tab(U + .001, T) - Tab(U - .001, T);
             const V B = Tab(U, T + .001) - Tab(U, T - .001);
             const bool Rim = I == 0 || I == 22 || J == 18;
-            const Finish Dye = Rim ? (Bare ? Under : Edge) : Wine.Shade(.48 + .18 * U - .15 * T);
+            const Finish Dye = Rim ? (Bare ? Under.Woven(Grain::Braid) : Edge)
+                               : Wine.Woven(Grain::CutVelvet).Shade(.48 + .18 * U - .15 * T);
             return Mesh::PatchSample{Tab(U, T), (A ^ B).GetSafeNormal(), Dye};
         });
     }
@@ -2362,7 +2377,7 @@ void Tassets(Mesh &Legs, const Piece &Armor, Tunic *Fitted)
                 Legs.Stem(A, B, .53, .44, Rawhide, 6);
             }
             else
-                Legs.Stem(A, B, .67, .74, Coat.Shade(.46), 5);
+                Legs.Stem(A, B, .67, .74, Coat.Woven(Grain::Cord).Shade(.46), 5);
             if (!Fitted)
                 return;
             // Sew each end through one spot, including its cap. The
@@ -2950,7 +2965,8 @@ void CarvedTalisman(Mesh &Chest, V P, Finish Edge)
         const double Width = (.16 + 5.38 * (1. - T)) * (1. + .067 * Ridge - .043 * Stain);
         const double Gain = .47 + .68 * T + .24 * Ridge - .11 * Stain;
         const bool Banding = J == 5 || J == 6 || J == 8;
-        const Finish Grain = Banding ? Edge.Shade(.86) : Flax.Shade(Gain);
+        // The carving borrows the flax dye and keeps its original surface.
+        const Finish Grain = Banding ? Edge.Shade(.86) : Flax.As(Grain::Linen).Shade(Gain);
         return Mesh::PatchSample{FMath::Lerp(L, R, T) + N * Width,
                                  (N + Axis * (.12 + .15 * T)).GetSafeNormal(), Grain};
     });
@@ -3017,8 +3033,8 @@ void Collar(Mesh &Chest, const Outfit &Gear)
                 {{0, 6, 184.4}, 28.8, 23.},
                 {{0, 6, 189.5}, 25.1, 19.1},
                 {{0, 6, 193.8}, 16.4, 13.2},
-                {{0, 6, 194.9}, 14.2, 11.8}}, Under.Shade(.81), 17);
-    Harness::Scarf(Chest, Wine.As(Grain::Linen), Under.As(Grain::Linen), Gear.Armor.Worn());
+                {{0, 6, 194.9}, 14.2, 11.8}}, Under.Woven(Grain::WashedLinen).Shade(.81), 17);
+    Harness::Scarf(Chest, Wine.Woven(Grain::WashedLinen), Under.Woven(Grain::WashedLinen), Gear.Armor.Worn());
     const Piece &Amulet = Gear.Amulet;
     const V Clip(-24.58, 29.23, 184.36);
     const Finish Edge = Amulet.Worn() ? Binding(Amulet) : Bronze;
@@ -3049,12 +3065,16 @@ void FlatMantle(Mesh &M, const Piece &Armor)
         const double S = 1. - I / 28., T = CapePattern::Down(J);
         // Only the wash of age. The light finds the folds.
         const double Wash = .80 + .15 * T + .035 * sin(S * 9. + 3. * T);
-        return Mesh::PatchSample{V(S * (30. + 34. * T), 0., -145. * Shape.Drop * T), Lit, MantleDye(Armor, I, J, Wash).As(Grain::Linen)};
+        // A heavier cut across the whole panel, including its painted border.
+        const float Rub = .31 * FMath::SmoothStep(.86, 1., T) + .19 * FMath::SmoothStep(.91, 1., FMath::Abs(S));
+        const Finish Face = MantleDye(Armor, I, J, Wash).Woven(Grain::MilledWool, 1.12f, Rub);
+        return Mesh::PatchSample{V(S * (30. + 34. * T), 0., -145. * Shape.Drop * T), Lit, Face};
     });
     for (int K = 0; K < Shape.Silks; ++K)
         M.Patch(CapePattern::SilkColumns, CapePattern::SilkRows, [&](int I, int J) {
             const double U = I / 8., T = J / 38.;
-            return Mesh::PatchSample{V(90. + 10. * U, 0., -115. * T), Lit, SilkDye(Armor, K, I, .92 + .1 * sin(U * UE_DOUBLE_PI)).As(Grain::Linen)};
+            const Finish Tail = SilkDye(Armor, K, I, .92 + .1 * sin(U * UE_DOUBLE_PI)).Woven(Grain::WashedLinen);
+            return Mesh::PatchSample{V(90. + 10. * U, 0., -115. * T), Lit, Tail};
         });
 }
 
@@ -3295,6 +3315,9 @@ Traveler::Traveler(const Outfit &Gear, bool Filmed)
             return Q;
         }, BeltFitting, EndFitting);
     }
+    if (!Filmed)
+        for (Mesh *Part : {&Legs, &Chest, &Shoulder, &Headgear, &RearShin, &LeadShin})
+            Part->FitWeave();
     if (Skirt)
         Skirt->HangBelt(Chest.VerticesSince(BeltFitting).Left(EndFitting - BeltFitting));
 }

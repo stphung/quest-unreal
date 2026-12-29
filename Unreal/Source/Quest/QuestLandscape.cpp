@@ -1317,7 +1317,7 @@ struct Realm : Scene
                         return B + V(-61. + 4. * cos(11. * T + 1.4 * U), 97. * (T - .5),
                                      411. - U * (269. + 41. * sin(T * UE_DOUBLE_PI)));
                     },
-                    17, 29, Throne ? 0x831f40 : 0x29496a);
+                    17, 29, Finish(Throne ? 0x831f40 : 0x29496a).Woven(Throne ? Grain::CutVelvet : Grain::MilledWool));
                 V Crest = B + V(-71., 0., 264.);
                 for (int I : {-1, 1})
                     for (int J : {-1, 1})

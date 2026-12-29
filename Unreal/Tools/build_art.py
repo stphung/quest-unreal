@@ -77,7 +77,7 @@ def recipes(blender, engine, compiler):
 
     common = [TOOLS / "build_art.py"]
     for group in figures.GROUPS:
-        source = [*common, TOOLS / "build_figures.py", *figures.sources(TOOLS, group)]
+        source = [*common, ROOT / "Source/Quest/Grain.h", TOOLS / "build_figures.py", *figures.sources(TOOLS, group)]
         key = fingerprint(source, blender)
         models = sorted(figures.names(TOOLS, group))
         files = (*(() if group in figures.SCENERY else (group + ".blend",)), *(name + ".fbx" for name in models))

@@ -1,9 +1,11 @@
 """What the company breaks and what it finds: seals, cores, and the uncut rock below."""
 import numpy as np
 
+from fabrics import Fabric
+
 from . import mason, noise, root, works
 from .kit import Clay, Model, linear, mix
-from .mason import Stuff
+from .mason import Stuff, Textile
 
 BORE, DEEP = 128., 90.   # A seal fills the shaft.
 WEDGES, HUB, REACH = 7, 46., 84.
@@ -547,7 +549,7 @@ def _from_shallows(made, yard, rng):
     for s in (-1, 1):
         works.tube(made, [(-2, -5 + s * 14, 51), (-2, -5 + s * 21, 52), (-2, -5 + s * 21, 45), (-2, -5 + s * 14, 44)], 1.5, yard.iron, rng, sides=5)
     mason.lathe(made, (3, 12, 34), [(0, 0, 0), (6, 0, .3), (6.6, 14, 0), (2.4, 21, 0), (2.4, 28, 1), (0, 28, 0)], Stuff(0x5c7f55, rough=.2, spec=.6, line=.5), rng, sides=12)
-    roll = Stuff(0x9a3b32, 0x7d3040, rough=.95, line=.22)
+    roll = Textile(0x9a3b32, 0x7d3040, fabric=Fabric('MilledWool', .75, .2, 'y'), line=.22)
     works.tube(made, [(12, -18, 41), (12.5, 0, 42), (12, 19, 41)], [7, 7.6, 7], roll, rng, sides=10)
     for y in (-10, 10):
         works.tube(made, [(12, y - 1.6, 41.5), (12, y + 1.6, 41.5)], 8.2, yard.wood, rng, sides=10)
@@ -664,7 +666,7 @@ def wake(name):
         a = 2 * np.pi * k / 5
         mason.rock(made, (np.cos(a) * 13, np.sin(a) * 13, 3), rng.uniform(8, 12), yard.stone, rng, cuts=9)
     works.lantern(made, (-28, 0, 118), yard, rng, size=1.1)
-    cloth = Stuff(0x8a2f2a, rough=.95, line=.2)
+    cloth = Textile(0x8a2f2a, fabric=Fabric('WashedLinen', .8), line=.2)
     works.tube(made, [(-6, 5, 112), (-9, 8, 96), (-7, 7, 78), (-10, 10, 62)], [5.5, 6, 5, 2.4], cloth, rng, sides=6)
     glow = made.field('glow')
     made.parts['dye'] = [np.where((glow > 1)[:, None], linear(0xa9c9ff), made.field('dye')).astype(np.float32)]

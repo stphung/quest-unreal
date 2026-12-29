@@ -118,6 +118,8 @@ for output, dim in (("ReliefNormal", ue.CustomMaterialOutputType.CMOT_FLOAT3),
     extras.append(pin)
 wear.set_editor_property("additional_outputs", extras)
 program = (tools / "coating.ush").read_text()
+if company:
+    program = "#define QUEST_SEPARATE_LAYER 1\n" + program
 wear.set_editor_property("code", ("#define QUEST_FOLIAGE 1\n" if scenery else "") + program)
 for name, src in inputs.items():
     wire(src, wear, name)
