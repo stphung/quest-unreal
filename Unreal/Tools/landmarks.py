@@ -1,17 +1,17 @@
-"""Provisional rest marks at 26814bf, in cm (lateral, forward, up).
+"""Rest marks in cm (lateral, forward, up). See PLAYTEST.md.
 
-These are drift checks while sculpting, not approved anatomy. See PLAYTEST.md.
+Rowan uses his approved fitted guard. The other marks retain the 26814bf baseline.
 """
 import math
 
 TOLERANCE = .01  # Existing FBX comparison allowance, one tenth of a millimeter.
 HEROES = {
-    "Rowan": dict(SwordArm=(-29, -3, 178), GuardArm=(25, 10, 175),
-                  ForearmTwistR=(-35.73, 34.08, 129.28), ForearmTwistL=(18.6, 47.08, 162.28),
-                  Grip=(-29, 45, 132), GuardGrip=(14, 58, 165),
-                  RearThigh=(-13, 0, 116), LeadThigh=(13, 0, 116),
-                  RearCalf=(-17, -14, 62), LeadCalf=(17, 36, 62),
-                  RearFoot=(-21, -34, 13), LeadFoot=(21, 28, 13)),
+    "Rowan": dict(SwordArm=(-24, -2, 194), GuardArm=(22, 8, 192),
+                  ForearmTwistR=(-29.62, 29.59, 153.18), ForearmTwistL=(16.96, 39.59, 181.42),
+                  Grip=(-24, 38.32, 155.36), GuardGrip=(12.76, 48.32, 183.6),
+                  RearThigh=(-11, 0, 119), LeadThigh=(11, 0, 119),
+                  RearCalf=(-13.5, -12.396, 64.344), LeadCalf=(13.5, 24.498, 68.594),
+                  RearFoot=(-16, -34, 13), LeadFoot=(16, 28, 13)),
     "Aspen": dict(SwordArm=(-13.6, -1.6, 181.5), GuardArm=(13.9, 6.6, 179.5),
                   ForearmTwistR=(-17.65, 31.52, 139.91), ForearmTwistL=(8.35, 39.62, 168.71),
                   Grip=(-13.6, 39.9, 142), GuardGrip=(4.4, 48, 170.8),
@@ -22,7 +22,7 @@ HEROES = {
 # Stowed weapons are deliberately off the body. Hip is relative to Base,
 # back to Origin before chest rotation. The moving hand is not a back hook.
 STOWED = {
-    "Rowan": dict(HipTarget=(-42, -6, 114), BackHook=(-16, -56, 135)),
+    "Rowan": dict(HipTarget=(-34.92, -4.52, 140.24), BackHook=(-13.2414, -51.3448, 135)),
     "Aspen": dict(HipTarget=(-24.793, -4.183, 126.396), BackHook=(-7.5034, -41.6621, 135)),
 }
 # The belt adds clearance after Physique::Hand scales the shared hip target.

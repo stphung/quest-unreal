@@ -273,20 +273,25 @@ class Guard(Stance):
         self.wrist[s] = arr(*(self.elbow[s] + norm(self.to[TWIST[s]] - self.to[fore]) * long))
         heel = self.to[TWIST[s]] - self.to[grip]
         self.at[TWIST[s]] = self.at[grip] + self.turn[grip].T @ heel
-        self.turn[TWIST[s]] = between(heel, self.to[fore] - self.to[TWIST[s]]) @ self.turn[grip]
         upper = ARM[s][0]
-        e, thumb = norm(self.to[TWIST[s]] - self.to[fore]).astype(float), self.turn[TWIST[s]][:, 2]
+        e = norm(self.to[TWIST[s]] - self.to[fore]).astype(float)
+        shaft = self.at[TWIST[s]] - self.at[fore]
+        ahead = np.array([0., 1., 0.])
+        straight = between(self.turn[grip][:, 1], e) @ self.turn[grip]
+        # Both sculpted wrists roll around the line from elbow to wrist.
+        # Rowan's unposed forearm was cast along that same line. Aspen's
+        # was cast toward the grip and needs the extra turn at the elbow.
+        self.turn[TWIST[s]] = straight @ between(shaft, ahead)
+        end, thumb = self.at[TWIST[s]], straight[:, 2]
+        if self.woman:
+            end = self.at[grip]
+            thumb = (between(heel, self.to[fore] - self.to[TWIST[s]]) @ self.turn[grip])[:, 2]
         root = np.cross(e, self.to[upper] - self.to[fore])
         turned = np.arctan2(thumb @ root, thumb @ np.cross(root, e)) - np.radians(EASE[s])
         self.turn[fore] = (spin(e * np.sin(turned) * SHARE) @ hinge(self.to[upper], self.to[fore], self.to[TWIST[s]])
-                           @ hinge(self.at[upper], self.at[fore], self.at[grip]).T)
+                           @ hinge(self.at[upper], self.at[fore], end).T)
         if self.woman:
-            # Match Anatomy::Flesh. Let the elbow and wrist share the line
-            # through the forearm even when the grip lies off to one side.
-            shaft = self.at[TWIST[s]] - self.at[fore]
-            self.turn[fore] = self.turn[fore] @ between(shaft, self.at[grip] - self.at[fore])
-            ahead = np.array([0., 1., 0.])
-            self.turn[TWIST[s]] = between(self.turn[grip][:, 1], e) @ self.turn[grip] @ between(shaft, ahead)
+            self.turn[fore] = self.turn[fore] @ between(shaft, end - self.at[fore])
         # A folded arm touches itself, and skin that is made there tears when the elbow opens. So
         # the upper arm swings back from the forearm for that long.
         u, f = norm(self.to[fore] - self.to[upper]).astype(float), e
@@ -417,8 +422,9 @@ class Body:
             middle, at = np.zeros(len(z)), np.interp(z, (98, mid), (s.at['RearThigh'][1], chest))
             rows = self.lift(z), at + (front + back) / 2 * sy, hi * sx, (front - back) / 2 * sy
         self.outline = rows
-        self.span = np.concatenate([z, top]), np.concatenate([sx, [across, (across + NECK) / 2, NECK, NECK]])
-        self.depth = self.span[0], np.concatenate([sy, [(sy[-1] + NECK) / 2, NECK * .97, NECK, NECK]])
+        collar = size.get('neck_scale', NECK)
+        self.span = np.concatenate([z, top]), np.concatenate([sx, [across, (across + collar) / 2, collar, collar]])
+        self.depth = self.span[0], np.concatenate([sy, [(sy[-1] + collar) / 2, collar * .97, collar, collar]])
         self.centre = self.span[0], np.concatenate([middle, [-.4 + .4 * middle[-1], -.6, -.6, -.6]])
         self.lead = self.span[0], np.concatenate([at, [chest, neck - .6, neck, neck]])
         smooth = np.arange(80., 175, .5)
@@ -727,6 +733,8 @@ class Body:
         self.points, self.shade = np.zeros((n, 3)), np.zeros((n, 3))
         bare = {'hand' + tag: s for s, tag in SIDE.items()}
         for name in set(self.names):
+            if self.name == 'Rowan' and name in bare:
+                continue  # Use the fitted surface for the exposed arms below.
             mine = np.array([k == name for k in self.names])
             here = np.flatnonzero(mine)
             first = here[0]
@@ -768,6 +776,10 @@ class Body:
                 self.thigh_drape(here, faces, side)
                 self.trouser_bend(here, faces, side)
                 self.hip_turn(here, faces, side)
+
+        if self.name == 'Rowan':
+            from .physique.rowan_skin import exposed_arms
+            exposed_arms(self)
 
     def hip_turn(self, here, faces, side):
         """Carry the back panel with the pelvis as the thigh swings past.
@@ -1171,6 +1183,9 @@ class Body:
             self.guard[shirt, :2] *= (1 - .33 * ramp(hip + 10, hip - 4, z))[:, None]
             self.guard[shirt, 2] += .65 * np.maximum(hip - z, 0)
         else:
+            if self.name == 'Rowan':
+                from .physique.rowan_cut import fit_clothes
+                fit_clothes(self, names)
             self.cover(v, out, names)
 
     def seat(self, p, names, span=11.):
@@ -1260,8 +1275,10 @@ def wear(m, bones, measure, **how):
     zones = {'sleeveNear': kit.ARM_R, 'sleeveFar': kit.ARM_L, 'trousersNear': kit.REAR, 'trousersFar': kit.LEAD,
              'handNear': kit.HAND_R, 'handFar': kit.HAND_L}
     neck = np.flatnonzero(np.array(m.regions) == kit.NECK)
-    for i, p in zip(neck, swap(body.tuck(swap(np.array([m.vertices[i] for i in neck]))))):
-        m.vertices[i] = m.vertices[i].__class__(p)
+    # Rowan's neckline is cut from the fitted body after the clothing.
+    if len(neck):
+        for i, p in zip(neck, swap(body.tuck(swap(np.array([m.vertices[i] for i in neck]))))):
+            m.vertices[i] = m.vertices[i].__class__(p)
     body.join(m, lambda k: kit.SKIN if k.startswith(skin) else kit.HIDE if k.startswith(leather) else kit.CLOTH,
               lambda k: zones.get(k, (kit.SHOE_R if k.endswith('Near') else kit.SHOE_L) if k.startswith('shoe') else kit.TORSO))
     return body

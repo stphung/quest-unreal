@@ -434,7 +434,7 @@ The rig audit writes the positions that Unreal actually loaded to `Saved/ArtRevi
 
 ### Check body landmarks and weapon anchors
 
-The provisional measurements in [landmarks.py](Tools/landmarks.py) come from `26814bf`. They catch drift during sculpting. Keep the existing 0.01 cm import allowance until anatomy review. After acceptance record the new reference revision, remeasure both poses and attachments, review the tolerance and check the full gear inventory on each body. Clothing ease, the shape of the cuff, the length of the sole and the moving hand's path are separate fit decisions.
+[The landmark checks](Tools/landmarks.py) use the approved Rowan rest positions from [#153](https://github.com/stphung/quest-unreal/issues/153). Aspen and the Vanguard recruits retain their `26814bf` measurements. The import allowance is 0.01 cm for all four. Run `python3 -B Unreal/Tools/check_surface.py --rowan` for the fitted skin, clothing weights and forearm axes. After an anatomy change, remeasure the poses and attachments and check the gear on each body. Clothing ease, the shape of the cuff, the length of the sole and the moving hand's path are separate fit decisions.
 
 Use `python3 -B Unreal/Tools/check_hands.py` for wrist seats, both sets of Tailor pivots and the stowed weapon positions. The check compiles the game's measurements and hook calculation with the wearer at the origin and no chest rotation.
 

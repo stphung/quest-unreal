@@ -178,6 +178,61 @@ void CheckElbow()
     Failures += !Rejected;
 }
 
+// A grip sits to one side of the bones in a fitted hand. Both ends of
+// the forearm have to turn around the elbow-to-wrist line. A difference
+// bows the skin near halfway, even when the hand lands on its mark.
+void CheckForearm()
+{
+    const Rest Arms[] = {{{-24, -2, 194}, {-24, -2, 155.36}, {-24, 38.32, 155.36}, -1, {-5.62, -8.73, -2.18}, {-5., -8., -2.}},
+                         {{22, 8, 192}, {21.832, 20.852, 155.544}, {12.76, 48.32, 183.6}, 1, {4.2, -8.73, -2.18}, {4., -8., -2.}}};
+    Worst Bow{"forearm skin away from the wrist axis, degrees", .01};
+    Worst Pinch{"Rowan forearm radius lost between roll bones, percent", 2.};
+    Worst Cap{"turn between the clavicle and the raised deltoid, degrees", 104.};
+    const Turn Shrug{};
+    for (const auto &R : Arms)
+    {
+        for (const auto &H : Holds)
+        {
+            const Vec Along = Unit(R.Hand + R.Heel - R.Elbow);
+            const Pose P = Solve(R, R.Shoulder, R.Shoulder + Vec{R.Side * H.At.X, H.At.Y, H.At.Z} * .84, 0.);
+            for (int I = -3; I <= 3; ++I)
+            {
+                const Turn Hand = About(P.Lower, I * Pi / 6.) * Toward({0., 1., 0.}, P.Lower);
+                const Skin S = Flesh(R, P, Hand, false, 0., &Shrug);
+                // Use the open upper arm of the sculpt to measure the skin
+                // twist at the shoulder. The bones have different bind poses.
+                if (P.Upper.Z > .6 || (P.Upper.Y > .43 && -R.Side * P.Upper.X > .5))
+                {
+                    const Vec U = Unit(R.Elbow - R.Shoulder);
+                    const Vec Guard = R.Side > 0. ? Vec{-.54, -.225, -.01} : Vec{.45, .40, 0.};
+                    const Turn Start = About(Guard, Length(Guard));
+                    const Turn Open = Toward(Start(U), Unit({R.Side * .51, -.06, -1.})) * Start;
+                    Cap.Take((S.Shoulder * (S.Clavicle * Open).Back()).Angle() * Degree, H.Name);
+                }
+                // The quadratic weights in rowan_form.roll_weights are
+                // equal at midspan. At an interior stop they blend 1:6:1.
+                const Vec Spoke = Unit(Cross(Along, {0., 0., 1.}));
+                Vec Before{}, Prior{};
+                for (int J = 0; J <= Skin::Sections; ++J)
+                {
+                    const Turn End = S.Forearm(J);
+                    Bow.Take(Between(End(Along), P.Lower) * Degree, H.Name);
+                    const Vec Here = End(Spoke);
+                    if (J > 0)
+                        Pinch.Take(100. * (1. - .5 * Length(Prior + Here)), H.Name);
+                    if (J > 1)
+                        Pinch.Take(100. * (1. - .125 * Length(Before + Prior * 6. + Here)), H.Name);
+                    Before = Prior;
+                    Prior = Here;
+                }
+            }
+        }
+    }
+    Bow.Judge();
+    Pinch.Judge();
+    Cap.Judge();
+}
+
 void CheckSupport()
 {
     // Same movement at different tick rates. A closeup should show the
@@ -241,6 +296,7 @@ int main(int Count, char **Given)
 {
     CheckAudit();
     CheckSupport();
+    CheckForearm();
     CheckElbow();
     const bool Table = Count > 1 && std::string(Given[1]) == "--poses";
     // The hand as one piece with the forearm, and one that bends at a wrist so far behind the grip.

@@ -104,7 +104,7 @@ namespace
 {
 using Anatomy::Rest;
 using Anatomy::Vec;
-// From the grip back to the wrist, for the right hand on an arm as long as Rowan's.
+// From the grip back to the wrist, for each hero's right hand.
 struct Hand
 {
     const char *Name;
@@ -123,19 +123,18 @@ struct Side
     Rest Of;
     Vec Root;
     double Missed = 0, Moved = 0;
-    Rest Drawn() const
+    void Wear(Vec Wrist)
     {
-        if (Anatomy::Length(Of.Wrist) > 0.)
-            return Of;
-        Rest R = Of;
-        R.Wrist = R.Upper() + R.Lower() > 90. ? Palm->Rowan : Palm->Aspen;
-        R.Wrist.X *= -R.Side;
-        return R;
+        if (Anatomy::Length(Of.Wrist) == 0.)
+        {
+            Of.Wrist = Wrist;
+            Of.Wrist.X *= -Of.Side;
+        }
     }
     Anatomy::Settled Settle(const FVector &Way, const FQuat &Wrist, const FQuat &Chest, double Burden, double Out, const FVector &Slide,
                             double Holds, double Scale, double Loose, double Guide, bool Finish, double Relax) const
     {
-        Rest R = Drawn();
+        Rest R = Of;
         R.Hand = Of.Shoulder + (R.Hand - Of.Shoulder) * Scale;
         R.Elbow = Of.Shoulder + (R.Elbow - Of.Shoulder) * Scale;
         R.Wrist = R.Wrist * Scale;
@@ -190,16 +189,13 @@ struct Physique
     Side Right, Left;
     FVector Hand(const FVector &Target, bool Sword) const;
 };
-const Physique Rowans{"Rowan", {0, 5, 158}, {-29, -3, 178}, {25, 10, 175}, 1.,
-                      {{{-29, -3, 178}, {-29, -3, 132}, {-29, 45, 132}, -1, {}, {}}, {-5, 8, 174}, 0, 0, {}},
-                      {{{25, 10, 175}, {24.8, 25.3, 131.6}, {14, 58, 165}, 1, {}, {}}, {5, 10, 174}, 0, 0, {}}};
+const Physique Rowans{"Rowan", {0, 5, 158}, {-24, -2, 194}, {22, 8, 192}, .84,
+                      {{{-24, -2, 194}, {-24, -2, 155.36}, {-24, 38.32, 155.36}, -1, {}, {}}, {-4, 6, 190}, 0, 0, {}},
+                      {{{22, 8, 192}, {21.832, 20.852, 155.544}, {12.76, 48.32, 183.6}, 1, {}, {}}, {4, 8, 190}, 0, 0, {}}};
 const Physique Aspens{"Aspen", {0, 3.2, 160}, {-13.6, -1.6, 181.5}, {13.9, 6.6, 179.5}, .861,
                       {{{-13.6, -1.6, 181.5}, {-13.6, -1.6, 142}, {-13.6, 39.9, 142}, -1, {}, {}}, {-3.6, 5, 179}, 0, 0, {}},
                       {{{13.9, 6.6, 179.5}, {13.9, 19.5, 142.2}, {4.4, 48, 170.8}, 1, {}, {}}, {3.6, 6.6, 179}, 0, 0, {}}};
-FVector Physique::Hand(const FVector &Target, bool Sword) const
-{
-    return Sword ? SwordArm + (Target - Rowans.SwordArm) * Reach : GuardArm + (Target - Rowans.GuardArm) * Reach;
-}
+#include "blow_hand.inc"
 
 struct Steel
 {
@@ -216,6 +212,8 @@ const Steel Weapons[] = {{"dagger", {false, false, false, true, false}, 72}, {"s
                          {"bare hands", {false, false, false, true, false}, 94, false}};
 namespace Meadow
 {
+enum class Figure { Rowan, Aspen };
+const Physique &Build(Figure Body) { return Body == Figure::Aspen ? Aspens : Rowans; }
 const FVector LanceAxis(.29, 0, 1);
 constexpr double LanceTip = 175;
 constexpr double GreatswordSpacing = 21.;
@@ -264,9 +262,13 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
     const struct { double Sway = 0., Lean = 0., ChestYaw = 0., ChestRoll = 0., HipRoll = 0., HipYaw = 0.; } Gaited;
     const struct { double Weight = 0; } Bucket;
     Side SwordSide = Limbs.Right, GuardSide = Limbs.Left;
+    SwordSide.Of.FitElbow = GuardSide.Of.FitElbow = !IsAspen;
+    SwordSide.Wear(IsAspen ? Palm->Aspen : Palm->Rowan);
+    GuardSide.Wear(IsAspen ? Palm->Aspen : Palm->Rowan);
 
     auto K = Rowan::Strike(HitTime, Kit, Gesture);
-    K.Hilt = Limbs.Hand(K.Hilt, true);
+    const FVector AuthoredHilt = K.Hilt;
+    K.Hilt = Limbs.Hand(AuthoredHilt, true);
     K.Free = Limbs.Hand(K.Free, false);
 #include "blow_aim.inc"
 #include "blow_body.inc"
@@ -343,8 +345,8 @@ bool Greatsword()
 {
     using namespace Rowan;
     Physique Long = Rowans, Short = Aspens;
-    Fit(Long.Right, 46.00003942, 35.14277216, {-6.22461787, -10.91582692, -2.72162133});
-    Fit(Long.Left, 46.01837681, 35.11650895, {6.22484792, -10.91582692, -2.72162133});
+    Fit(Long.Right, 38.63994350, 27.46274443, {-6.22461787, -10.91582692, -2.72162133});
+    Fit(Long.Left, 38.65541151, 27.44067159, {6.22484792, -10.91582692, -2.72162133});
     Fit(Short.Right, 39.49998881, 31.24716149, {-4.62583518, -8.8782059, -2.21358534});
     Fit(Short.Left, 39.46768297, 31.22553738, {4.62597321, -8.8782059, -2.21358534});
     const auto &Sword = Weapons[4];

@@ -198,6 +198,28 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
                 }
             UE_LOG(LogTemp, Display, TEXT("Quest riding coat %s %.3f %.3f"), *Shot, Lip, Side);
         }
+        else if (Appearance && Appearance->Body == Meadow::Figure::Rowan)
+        {
+            // Sample the panels on both sides of the belt. At 130 cm both
+            // probes still hit the coat even with the deeper Megingjord belt.
+            auto Depth = [](UProceduralMeshComponent *Part, double X, double Z) {
+                double Back = 0.;
+                if (const auto *Panel = Part->GetProcMeshSection(0))
+                {
+                    const auto &Indices = Panel->ProcIndexBuffer;
+                    auto Point = [&](int32 I) { return Panel->ProcVertexBuffer[Indices[I]].Position; };
+                    FVector Hit, Normal;
+                    for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+                        if (FMath::SegmentTriangleIntersection({X, -40., Z}, {X, 0., Z}, Point(I), Point(I + 1),
+                                                               Point(I + 2), Hit, Normal))
+                            Back = FMath::Max(Back, -Hit.Y);
+                }
+                return Back;
+            };
+            UE_LOG(LogTemp, Display, TEXT("Quest rear fit %s %.3f %.3f %.3f %.3f %.3f %.3f"), *Shot,
+                   Depth(Legs, -14., 122.), Depth(Legs, 14., 122.), Depth(Legs, -11., 130.), Depth(Legs, 11., 130.),
+                   Depth(Body, -6., 148.), Depth(Body, 6., 148.));
+        }
         Arms.Add({TEXT("right"), {Shoulder, Arm, Vambrace, RightGlove}, TEXT("SwordArm"), TEXT("ArmTwistR"), TEXT("Forearm"), TEXT("ForearmTwistR"), TEXT("Grip"), 29.});
         Arms.Add({TEXT("left"), {GuardShoulder, OffHand, LeftGlove}, TEXT("GuardArm"), TEXT("ArmTwistL"), TEXT("GuardForearm"), TEXT("ForearmTwistL"), TEXT("GuardGrip"), 53.5});
     }

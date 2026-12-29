@@ -230,7 +230,19 @@ struct Handwear::Sculpt
             // Where bare skin sinks into the forearm it takes the same light.
             Vec N = Cast.Points[I].N;
             if (Kind == EKind::Bare)
+            {
                 N.Y *= 1. - Smooth(.0, -.03, Cast.Points[I].P.Y / L);
+                if (Body == Figure::Rowan)
+                {
+                    // Meet the rounded corners at the end of the forearm.
+                    // A normal from the end cap would draw a line around it.
+                    const Vec &P = Cast.Points[I].P;
+                    const double Size = L * (1. + .05 * Smooth(0., -.3 * L, P.Y));
+                    const Vec Center{Hand::Clamp(P.X, -.0125 * Size, .0125 * Size), P.Y,
+                                     Hand::Clamp(P.Z, -.057 * Size, .057 * Size)};
+                    N = Hand::Mix(N, Unit(P - Center), Smooth(.055, -.04, P.Y / L) * Smooth(.2, 1.5, Hand::Length(P - Center)));
+                }
+            }
             Add(Cast.Points[I].P, Unit(N), Dyes[I], Cast.Points[I].W);
         }
         double Facing = 0.;
@@ -648,7 +660,7 @@ V Handwear::Wrist() const
 void Handwear::Bend(const V &Forearm)
 {
     const Vec Way = Hand::Turn::About({1, 0, 0}, -Slant) * Unit(Vec{Right ? -Forearm.X : Forearm.X, Forearm.Y, Forearm.Z});
-    if (Dot(Way, Arm) < cos(Rad(.8)))
+    if (Dot(Way, Arm) < cos(Rad(Shape->Body == Figure::Rowan ? .1 : .8)))
     {
         Arm = Way;
         Stale = true;
@@ -665,6 +677,10 @@ void Handwear::Move()
     Hand::Bones Set(Shape->S, Now);
     Set.Arm = Hand::Turn::Between({0, 1, 0}, Arm);
     const Hand::Turn Level = Hand::Turn::About({1, 0, 0}, Slant);
+    // Anatomy::Flesh turns the level hand back along the forearm. Undo
+    // the grip's slant here because the whole hand is levelled below.
+    if (Shape->Body == Figure::Rowan)
+        Set.Arm = Level.Back() * Hand::Turn::Between({0, 1, 0}, Level * Arm);
     const double Side = Right ? -1. : 1.;
     ParallelFor(TEXT("Hand"), Count, 512, [&](int32 I) {
         Vec N;
