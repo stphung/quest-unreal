@@ -267,9 +267,13 @@ void Board::Haven()
     Frame(1076, 48, 475, 713, Edge);
     const double X = 1112, W = 402;
     const int Tier = Current->GetIntegerField(TEXT("tier"));
+    const int Limit = Current->GetIntegerField(TEXT("maxTier"));
+    // Legacy or playtest rooms can exceed the last offered upgrade.
+    const bool Complete = Cap ? Forged : Inspect && Tier >= Limit;
     Text(ForgeStep  ? TEXT("STORM FORGE")
          : !Inspect ? TEXT("CONSTRUCTION")
-         : Tier ? FString::Printf(TEXT("TIER %d   /   %d"), Tier, Current->GetIntegerField(TEXT("maxTier")))
+         : Tier > Limit ? TEXT("MAX TIER")
+         : Tier ? FString::Printf(TEXT("TIER %d   /   %d"), Tier, Limit)
          : Current->GetBoolField(TEXT("unlocked")) ? TEXT("FOUNDATIONS")
                                                    : TEXT("LOCKED"),
          X, 91, 15, Inspect ? Sea : Sun, false, true, W, 154);
@@ -345,9 +349,7 @@ void Board::Haven()
     }
     if (!S(TEXT("warning")).IsEmpty())
         Text(S(TEXT("warning")), 1313, 728, 17,
-             (Cap ? Forged : Inspect && Tier == Current->GetIntegerField(TEXT("maxTier"))) ? Sea
-             : B(TEXT("enabled")) ? Mute
-                                  : Ruby,
+             Complete ? Sea : B(TEXT("enabled")) ? Mute : Ruby,
              true, true, W);
     Rule(67, 790, 1466);
     if (Inspect && !B(TEXT("enabled")))
