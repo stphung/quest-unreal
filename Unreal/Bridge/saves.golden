@@ -22,8 +22,8 @@ file enhancement.json
 file golden_hero.json
 file haven.json
 file loom.json
-file voyage.json
-file colony.json
+file colony-00000000-0000-4000-8000-000000000001.json
+file voyage-00000000-0000-4000-8000-000000000001.json
 
 # What each file stores
 achievements expanse_cycles_completed
@@ -110,6 +110,7 @@ haven last_vault_selections
 haven rooms
 loom persistent
 loom persistent.active_pattern
+loom persistent.advanced_to_ms
 loom persistent.archetype
 loom persistent.codex
 loom persistent.discovered
