@@ -142,13 +142,36 @@ def home(folder):
     return {"HOME": str(folder), "USERPROFILE": str(folder)} if WINDOWS else {"HOME": str(folder)}
 
 
-def apart():
+def check_scratch(logs):
+    """Keep Linux editor homes off the system tmpfs unless the caller chose a temp folder."""
+    if not LINUX:
+        return None
+    explicit = next((os.environ[key] for key in ("TMPDIR", "TEMP", "TMP") if os.environ.get(key)), None)
+    root = Path(explicit).resolve() if explicit else logs
+    # Smoke stages 5.2 GiB of art in HOME. Allow 4 GiB for Zen on the same disk,
+    # including its 2 GiB low-space threshold.
+    if shutil.disk_usage(root).free < 10 * 2**30:
+        raise OSError(f"Need 10 GiB free in {root} for editor checks. Set TMPDIR to a larger disk directory.")
+    return root
+
+
+def apart(zen=None):
     """Options and settings that keep an editor with another home folder out of the way of the others here."""
     # The editor leaves its trace server running in that home, which then can't be removed.
     options, settings = ["-notraceserver"], {}
     if LINUX:
         # Resolve a user installation before a check switches to a temporary home.
         settings["UE_ROOT"] = str(UNREAL)
+        if zen is not None:
+            # A second Zen with the default port can shut down another checkout's server.
+            options.append("-ini:Engine:[Zen.AutoLaunch]:bDesiredPortFromDataPath=True")
+            if not any(os.environ.get(key) for key in ("UE_ZenDataPath", "UE_ZenSubprocessDataPath",
+                                                       "UE_LocalDataCachePath")):
+                zen.mkdir(exist_ok=True)
+                if shutil.disk_usage(zen).free < 4 * 2**30:
+                    raise OSError(f"Need 4 GiB free in {zen} for editor checks. "
+                                  "Set UE_ZenDataPath to a larger disk cache.")
+                settings["UE_ZenDataPath"] = str(zen)
     if WINDOWS:
         # There Unreal can't find its usual cache, so it starts a second cache server. Both take the same port, and
         # the later one stops the other, whose editor may then stop as well. Plain files need no server.

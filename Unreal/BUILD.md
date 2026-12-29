@@ -53,6 +53,8 @@ make check-engine
 
 The 5.9.0 archive includes Unreal's own C++ toolchain. The first build generates the missing art. The editor checks run offscreen with disposable heroes. Inspect `Unreal/Saved/Checks` and `Unreal/Saved/Screenshots/LinuxEditor`. A skipped check still needs verification. The shared art cache defaults to `~/.cache/QuestUnreal/Art` and respects `XDG_CACHE_HOME`.
 
+Linux editor checks use disposable homes in `Unreal/Saved/Checks` and keep Zen derived data in `Unreal/Saved/Zen` across checks. Leave at least 10 GiB free for the temporary art copy and Zen. Inspect the field screenshot even if the session passed. If materials are gray on a cold cache, run the replay and repeat smoke with the same cache. To use another disk, set `UE_ZenDataPath` to a dedicated cache directory and `TMPDIR` to an existing temporary directory. Use separate cache directories for concurrent worktrees.
+
 ## Set up a Windows PC
 
 Install Unreal Engine 5.9 from the Epic Games Launcher. Then run these in PowerShell and approve the prompts:

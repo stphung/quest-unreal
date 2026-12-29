@@ -261,13 +261,13 @@ def clean_environment():
             and k not in ("SDKROOT", "CPATH", "LIBRARY_PATH")}
 
 
-def child_environment(home):
+def child_environment(home, zen=None):
     """No check may reach a personal save, by an override or by the default of ~/.quest."""
     env = clean_environment()
     for name, folder in (("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")):
         env[name] = env.get(name) or str(Path.home() / folder)
     env.update(**host.home(home), QUEST_DIR=str(home / "Quest"), QUEST_CLI_DIR=str(home / "Terminal"),
-               **host.apart(), CARGO_TERM_COLOR="never")
+               **host.apart(zen), CARGO_TERM_COLOR="never")
     return env
 
 
@@ -441,11 +441,16 @@ def stop(process):
 def execute(check, log):
     """Run one check. Return what is wrong, the matched output and the lines worth reading."""
     problems = []
-    with TemporaryDirectory(prefix="quest-check-") as folder:
+    editor = "unreal" in check.needs and check.name != "compile"
+    scratch = host.check_scratch(LOGS) if editor else None
+    with TemporaryDirectory(prefix="quest-check-", dir=scratch) as folder:
         home = Path(folder)
+        env = child_environment(home, LOGS.parent / "Zen" if editor else None)
+        if scratch == LOGS:
+            env["TMPDIR"] = str(home)
         with log.open("w") as stream:
             # Its own group, so that a timeout also ends what the command started.
-            process = subprocess.Popen(check.command, cwd=REPO, env=child_environment(home), stdout=stream,
+            process = subprocess.Popen(check.command, cwd=REPO, env=env, stdout=stream,
                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                        **host.APART)
             running.add(process)
