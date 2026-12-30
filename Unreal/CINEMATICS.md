@@ -5,7 +5,7 @@
 ## What every scene keeps to
 
 - It plays live with the player's own hero and gear. It never looks like stock footage of somebody else.
-- It plays once per account and can be watched again from Journey. The player can pause it, skip it and change its volume at any time. [Theater.cpp](Source/Quest/Theater.cpp) and [Playbill.cpp](Source/Quest/Playbill.cpp) do all of that. Moments that come again, such as a later prestige, play each time and aren’t in that list.
+- It plays once and can be watched again from Journey. Once is once per account, except where Quest saves the moment with the hero, as for the last boss. Then every hero who gets there has a scene of their own. The player can pause it, skip it and change its volume at any time. [Theater.cpp](Source/Quest/Theater.cpp) and [Playbill.cpp](Source/Quest/Playbill.cpp) do all of that. Moments that come again, such as a later prestige, play each time and aren’t in that list.
 - It works for any hero, because players will shape their own. Take the body from `Cast` and ask `Measure` how tall and broad it is and how long the arms are, instead of asking which of the two heroes it is.
 - Quest keeps running underneath. Nothing about timing, rewards or saves changes.
 - One moment has one scene. The card with the numbers comes after it, over the last shot. The five fracture regions and the Gateway already have theirs below ground, where a core wakes or the ring opens. [Descent.cpp](Source/Quest/Descent.cpp) plays them, so don't add a film for the same moment.
@@ -29,6 +29,9 @@ Unreal’s Sequencer has the time, cameras, cuts, fade, light and hero of a scen
 
 Some scenes need more than that:
 
+- **A creature.** `Set::Creature` puts one from the road on the set, to pose in `Dress`. A camera in `Play` may aim at it, and the import then sees it move. [LastBoss.cpp](Source/Quest/LastBoss.cpp) fights one.
+- **A fight or a fall.** Whoever moves without `Walk` is thrown, dragged or in the air, and takes no steps. `Aloft` takes both boots off the ground, `Dive` tips the whole body forward, and `Lead` and `Rear` move one boot. Effects that hold on to a hand or the weapon start in `Posed`, when the hero is in place.
+- **Many times in the code.** Keep them as they were written and give a `Script` the ones that are marks. It moves the rest along, for the sound as well.
 - **Other clothes.** `Cast` comes before `Cue` and `Draft`. It says what the hero wore when the moment came and what they wear now. Point `Actor::Gear` at the outfit for each shot in `Dress`. Until the scene begins, the hero on the road stays in the old one.
 - **Hands and knees.** Key `Kneel` to put the right knee down. In `Dress`, `Give`, `Hilt` and `Steel` carry the weapon to a place in the scene, and `Bare` leaves it there. `Clasp` turns the hand around the grip. Start the game with `-QuestHands` to see how far each hand misses its place and how much its wrist is eased. Both should be near zero.
 - **A body that feels it.** `Sway`, `Twist`, `Bank`, `Breath`, `Shrug`, `Tip`, `Lids`, `Glance` and `Raise` move the weight, the chest, the shoulders and the face while the feet stay. Key them in the sequence. Start with the breath and the weight, and let the head and the hands follow a moment later. S_FirstPrestige is a whole scene done this way.

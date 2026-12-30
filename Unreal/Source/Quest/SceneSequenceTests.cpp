@@ -58,7 +58,7 @@ void Prove(FAutomationTestBase &Test, UWorld *World, const Cinema::Billing &Bill
         Reel->See(Out);
         return Out;
     };
-    double Slid = 0., Broken = 0., Fast = 0., Far = 0.;
+    double Slid = 0., Broken = 0., Fast = 0., Flown = 0., Far = 0.;
     for (int I = 0; I <= Film->Length() * Rate; ++I)
     {
         const auto &Now = Seen.Add_GetRef(At(I / Rate));
@@ -71,18 +71,24 @@ void Prove(FAutomationTestBase &Test, UWorld *World, const Cinema::Billing &Bill
             continue;
         const auto &Last = Seen[I - 1].Hero;
         const double Went = FVector::Dist2D(Now.Hero.Feet, Last.Feet), Stepped = (Now.Hero.Steps - Last.Steps) * Stride;
-        Slid = FMath::Max(Slid, FMath::Abs(Went - Stepped));
-        Fast = FMath::Max(Fast, Went * Rate);
-        // Whoever stands has both feet down.
-        if (Went < .001 && Now.Hero.Walk < .01)
+        // In a leap the boots swing about the chest, so the chest tells how fast the hero goes.
+        const auto Chest = [](const Actor &Hero) { return Hero.Feet + Hero.Facing().RotateVector(V(0., 0., 178.)); };
+        double &Pace = Now.Hero.Aloft > 1e-4 ? Flown : Fast;
+        Pace = FMath::Max(Pace, FVector::Dist2D(Chest(Now.Hero), Chest(Last)) * Rate);
+        // Whoever has come to a stop has both feet down.
+        if (Now.Hero.Walk < 1e-4 && Last.Walk > 1e-4)
             Broken = FMath::Max(Broken, FMath::Abs(Now.Hero.Steps - FMath::RoundToDouble(Now.Hero.Steps)));
+        if (Now.Hero.Walk < 1e-4 || Last.Walk < 1e-4 || Now.Hero.Aloft > 1e-4)
+            continue; // Thrown, dragged, in the air or standing.
+        Slid = FMath::Max(Slid, FMath::Abs(Went - Stepped));
     }
     Test.TestEqual(Named(TEXT("the story begins with its first camera")), Seen[0].Cut, 1);
-    UE_LOG(LogTemp, Display, TEXT("Quest sequence %s, stride %.0f: feet slide %.3f cm, stand %.4f of a step off, %.0f cm/s at most, palm %.0f cm away"),
-           Bill.Moment, Stride, Slid, Broken, Fast, Far);
+    UE_LOG(LogTemp, Display, TEXT("Quest sequence %s, stride %.0f: feet slide %.3f cm, stand %.4f of a step off, %.0f cm/s at most, %.0f in the air, palm %.0f cm away"),
+           Bill.Moment, Stride, Slid, Broken, Fast, Flown, Far);
     Test.TestTrue(Named(TEXT("the boots go as far as the hero")), Slid < .2);
     Test.TestTrue(Named(TEXT("a walk ends on a whole step")), Broken < .01);
     Test.TestTrue(Named(TEXT("nobody flies")), Fast < 600.);
+    Test.TestTrue(Named(TEXT("nobody leaps faster than a sprint")), Flown < 1000.);
     Test.TestTrue(Named(TEXT("the palm is within reach")), Far < 90.);
     double Off = 0.;
     for (int I = 0; I < 200; ++I)
@@ -154,7 +160,7 @@ bool FQuestSceneOwnerTest::RunTest(const FString &)
         {TEXT("AscensionIII"), 123}, {TEXT("AscensionIV"), 123}, {TEXT("AscensionV"), 123}, {TEXT("AscensionVI"), 123},
         {TEXT("AscensionVII"), 123}, {TEXT("AscensionVIII"), 123}, {TEXT("AscensionIX"), 123}, {TEXT("AscensionX"), 123},
         {TEXT("ThreadWilds"), 122}, {TEXT("WovenFrontier"), 122}, {TEXT("Unraveling"), 122}, {TEXT("GrandDesign"), 122},
-        {TEXT("FinalWeave"), 122}, {TEXT("LastBoss"), 124}, {TEXT("ActOneEnds"), 3}, {TEXT("Departure"), 3}};
+        {TEXT("FinalWeave"), 122}, {TEXT("ActOneEnds"), 3}, {TEXT("Departure"), 3}};
     FString Text, Rest;
     if (!TestTrue(TEXT("moments.rs opens"), FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Bridge/src/moments.rs")))) ||
         !TestTrue(TEXT("it lists the moments"), Text.Split(TEXT("\nmoments! {"), nullptr, &Rest) && Rest.Split(TEXT("}"), &Text, nullptr)))

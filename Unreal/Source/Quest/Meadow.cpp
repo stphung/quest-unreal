@@ -241,23 +241,14 @@ void AMeadowHUD::BeginPlay()
     Headgear = MakePart();
     Sword = MakePart();
     Scarf = MakePart();
-    auto CreateRig = [&]() {
-        auto *Rig = NewObject<UPoseableMeshComponent>(Stage);
-        Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Rig->SetLightingChannels(true, true, false);
-        Rig->SetCastShadow(true);
-        Rig->SetCastContactShadow(true);
-        Rig->RegisterComponent();
-        return Rig;
-    };
-    FallenRig = CreateRig();
+    FallenRig = Cinema::Rig(*Stage);
     FallenShade = MakePart(false);
     auto *Burn = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Defeat.M_Defeat"));
     // A live beast wears the same material as its final frame. The cut
     // plane starts below its feet and rises only once the impact lands.
     Ashes = UMaterialInstanceDynamic::Create(Burn, this);
     EnemySkin = UMaterialInstanceDynamic::Create(Burn, this);
-    HeroRig = CreateRig();
+    HeroRig = Cinema::Rig(*Stage);
     // The graph evaluates before the equipment pass. It must never produce
     // another visible body or tick a second time after the HUD sets its clock.
     MotionRig = NewObject<USkeletalMeshComponent>(Stage);
@@ -267,7 +258,7 @@ void AMeadowHUD::BeginPlay()
     MotionRig->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
     MotionRig->RegisterComponent();
     MotionRig->SetComponentTickEnabled(false);
-    BeastRig = CreateRig();
+    BeastRig = Cinema::Rig(*Stage);
 #if !UE_BUILD_SHIPPING
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestRigAudit")))
     {
@@ -482,6 +473,8 @@ void AMeadowHUD::WalkRig()
     FVector Travelled;
     FQuat Facing;
     Whereabouts(Travelled, Facing);
+    if (Acting)
+        Facing = Staged->Facing();
     FootShade->SetWorldLocationAndRotation(Acting ? Staged->Feet + Facing.RotateVector(FVector(0, 0, -2.3) - Pivot) : Travelled + FVector(0, 0, -2.3),
                                            Acting ? Facing : FQuat::Identity);
     if (Travel >= 1 && !AtRoster && !Acting)
@@ -495,6 +488,12 @@ void AMeadowHUD::WalkRig()
     for (auto Part : {Legs, LeadBoot, RearBoot, LeadShin, RearShin, Body, Headgear, Shoulder, GuardShoulder, Arm, OffHand,
                       Vambrace, LeftGlove, RightGlove, Sword, LeadContact, RearContact})
         Place(Part);
+    if (Acting && Staged->Aloft > .5)
+    {
+        // Nothing touches the ground in the air. The body still casts its own shadow.
+        for (auto Patch : {FootShade, LeadContact, RearContact})
+            Patch->SetWorldLocation(FVector(0, 0, -2000));
+    }
 }
 
 // Solve both legs on the stationary road. Use the same transformed knee
@@ -543,6 +542,8 @@ void AMeadowHUD::Footfalls(double Walk, const FQuat &Hips, const Rowan::Weight &
             if (Paced)
             {
                 PlantedBoot(Lead, Target, FootTurn);
+                if (Staged.IsSet())
+                    Target += Lead ? Staged->Lead : Staged->Rear;
                 if (Staged.IsSet() && Staged->Kneel > 0.)
                 {
                     // The right knee comes down behind the left foot, on its toes.
@@ -765,13 +766,7 @@ void AMeadowHUD::Pose()
         LastEncounter = Encounter;
         Model = Name;
         Shape = Bestiary::Identify(Name, Run.Text(TEXT("archetype")), Boss, Run.Number(TEXT("zoneId")));
-        if (Shape.Mesh)
-        {
-            const FString Asset = FString::Printf(TEXT("/Game/Figures/%s.%s"), Shape.Mesh, Shape.Mesh);
-            Beast = LoadObject<USkeletalMesh>(nullptr, *Asset);
-        }
-        else
-            Beast = nullptr;
+        Beast = Cinema::Body(Shape);
         OpponentMesh = Beast;
         if (!Model.IsEmpty())
         {
@@ -1420,7 +1415,7 @@ void AMeadowHUD::Pose()
     if (Acting && Staged->Reach > 0.)
     {
         // A palm laid on something in the scene, in the hero's own space.
-        const FQuat Home = FRotator(0, Staged->Heading - 90., 0).Quaternion();
+        const FQuat Home = Staged->Facing();
         ScenePalm = FVector(0, -131, -3) + Home.UnrotateVector(Staged->Palm - Staged->Feet);
         if (!IsAspen && !LedHands)
         {
@@ -1692,7 +1687,7 @@ void AMeadowHUD::Pose()
     if (Acting && Staged->Give > 0.)
     {
         // The weapon goes to its place in the scene, and the hand with it.
-        const FQuat ToScene = FRotator(0, Staged->Heading - 90., 0).Quaternion();
+        const FQuat ToScene = Staged->Facing();
         const FVector LaidAt = FVector(0, -131, -3) + ToScene.UnrotateVector(Staged->Hilt - Staged->Feet) - Base;
         const FQuat Laid = ToScene.Inverse() * Staged->Steel;
         Target = FMath::Lerp(Target, LaidAt, Staged->Give) + FVector(-6, 8, 12) * sin(UE_DOUBLE_PI * Staged->Give);
@@ -1756,7 +1751,8 @@ void AMeadowHUD::Pose()
     const FVector HookPoint =
         OnBack ? Origin + Chest.RotateVector(FVector(Strap.Hook.X, Strap.Hook.Y, Strap.Hook.Z))
                : Base + Belt;
-    Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
+    const FVector Slid = Acting ? BladeRotation.RotateVector(Meadow::LanceAxis.GetSafeNormal()) * Staged->Slide : FVector::ZeroVector;
+    Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand - Slid, HookPoint, Latched), BladeRotation);
     Sword->SetVisibility(!Acting || !Staged->Bare);
 
     FVector Free =
@@ -1961,6 +1957,12 @@ void AMeadowHUD::Pose()
         Skirt->Drape(Legs, Body, Sword, HeroRig, Acting ? FilmAt : Clock, Scene, Breeze);
     }
     DrapeCloak(Strap);
+    if (Acting && Film)
+    {
+        FTransform Held = Sword->GetComponentTransform();
+        Held.AddToTranslation(-Cinema::District);
+        Film->Posed([this](FName Name) { return HeroRig->GetBoneLocationByName(Name, EBoneSpaces::WorldSpace) - Cinema::District; }, Held);
+    }
     if (FocusAmount > 0)
     {
         // Center the traveller in the open part of the sheet. Track the

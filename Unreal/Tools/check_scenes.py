@@ -15,7 +15,7 @@ from playtest import Game, ROOT
 
 
 # A second of a scene in which one hand has to be where the scene needs it.
-CONTACTS = {"Haven": (12.4, "left"), "FirstPrestige": (9.3, "right")}
+CONTACTS = {"Haven": (12.4, "left"), "FirstPrestige": (9.3, "right"), "LastBoss": (9.5, "right")}
 
 
 def check_palm(lines, name, second, hand):

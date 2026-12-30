@@ -446,6 +446,28 @@ mod tests {
     }
 
     #[test]
+    fn each_hero_brings_down_the_origin_for_themselves() {
+        let mut s = session();
+        frame(&mut s);
+        s.state.vessel_signal_discovered = true;
+        let first = frame(&mut s);
+        assert_eq!(told(&first), ["LastBoss"]);
+        assert_eq!(first["earned"], json!(["LastBoss"]));
+        assert_eq!(
+            told(&frame(&mut s)),
+            ["LastBoss"],
+            "a second win is no news"
+        );
+        // Quest saves the victory with the hero. Another one has it all ahead.
+        s.state.character_id = "somebody else".into();
+        s.state.vessel_signal_discovered = false;
+        let other = frame(&mut s);
+        assert_eq!((told(&other).len(), &other["earned"]), (0, &json!([])));
+        s.state.vessel_signal_discovered = true;
+        assert_eq!(told(&frame(&mut s)), ["LastBoss"]);
+    }
+
+    #[test]
     fn layer_thirty_has_two_cards_and_one_moment() {
         let mut s = session();
         frame(&mut s);

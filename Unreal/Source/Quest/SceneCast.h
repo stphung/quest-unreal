@@ -28,6 +28,12 @@ class AQuestSceneHero : public AActor
     UPROPERTY(EditAnywhere, Interp, Category = "Hero") double Reach = 0.;
     // One with the right knee on the ground.
     UPROPERTY(EditAnywhere, Interp, Category = "Hero") double Kneel = 0.;
+    // The whole body tipped forward in a leap, and one with both boots off the ground.
+    UPROPERTY(EditAnywhere, Interp, Category = "Hero") double Dive = 0.;
+    UPROPERTY(EditAnywhere, Interp, Category = "Hero") double Aloft = 0.;
+    // Each boot moved to the right, ahead and up from where it stands.
+    UPROPERTY(EditAnywhere, Interp, Category = "Hero") FVector Lead = FVector::ZeroVector;
+    UPROPERTY(EditAnywhere, Interp, Category = "Hero") FVector Rear = FVector::ZeroVector;
     // What the body does in its place. The feet keep theirs.
     UPROPERTY(EditAnywhere, Interp, Category = "Body") double Twist = 0.;
     UPROPERTY(EditAnywhere, Interp, Category = "Body") double Bank = 0.;

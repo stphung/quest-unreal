@@ -3,6 +3,7 @@
 #include "Cinema.h"
 
 class UDirectionalLightComponent;
+class USkeletalMesh;
 class UExponentialHeightFogComponent;
 class USkyLightComponent;
 struct FPostProcessSettings;
@@ -28,9 +29,12 @@ void Shine(const Mood &Mood, double Yaw, const Lights &Rig, const Angles &Home);
 void Picture(FPostProcessSettings &Out);
 
 UProceduralMeshComponent *Part(AActor &Stage, bool Shadow);
+// A figure that code poses, and the mesh of a creature.
+UPoseableMeshComponent *Rig(AActor &Stage);
+USkeletalMesh *Body(const Bestiary::Form &Form);
 struct Props
 {
-    TArray<TObjectPtr<UProceduralMeshComponent>> &Parts;
+    TArray<TObjectPtr<UMeshComponent>> &Parts;
     TArray<TObjectPtr<UPointLightComponent>> &Lamps;
     TArray<TObjectPtr<UMaterialInstanceDynamic>> &Coats;
     // Only the game has these two in play already.
