@@ -319,7 +319,9 @@ class AMeadowHUD : public AHUD
     void FollowRoad();
     UPROPERTY() TObjectPtr<class UProceduralMeshComponent> Motes;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> Pollen;
-    void SamplePollen(FIntVector Place, bool Reduced, float Seconds);
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> RoadDrift;
+    void SetDrift(Meadow::DriftCue Cue);
+    void SampleWeather(FIntVector Place, bool Reduced, float Seconds);
     UProceduralMeshComponent *MakePart(bool Shadow = true);
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Legs;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Arm;
@@ -587,6 +589,7 @@ class AMeadowHUD : public AHUD
 #if WITH_EDITOR
     bool CheckEmbers();
     bool CheckPollen();
+    bool CheckDrift();
     bool CheckSpray();
 #endif
     void StrikeSparks(double Age, bool Player);

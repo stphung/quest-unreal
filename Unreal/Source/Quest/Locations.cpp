@@ -262,16 +262,6 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
             Mist.Glow(Tip + Front * 11, Right * 42, Up * 55, Sun.Shade(.7));
         }
     }
-    if (Still)
-        return;
-    // Bubbles live on a separate layer so the near ones catch the light.
-    for (int I = 0; I < 67; ++I)
-    {
-        V P(Rng.FRandRange(75, 647), Rng.FRandRange(-714, 714), Rng.FRandRange(19, 482));
-        const double R = Rng.FRandRange(1, 4);
-        Dust.Oval(P, V(1, 1, 1) * R, Finish(0x19638b, .24, 0, .31), 8, true);
-        Dust.Oval(P + V(-.6, .4, .45) * R, V(.41, .41, .41) * R, Glow, 6, true);
-    }
 }
 
 void Torch(Mesh &M, Mesh &Haze, V B, double Height)
@@ -737,13 +727,13 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
 
 } // namespace
 
-void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
-              uint32 Hue, const FString &Destination)
+DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
+                  uint32 Hue, const FString &Destination)
 {
     if (Fishing)
     {
         Country::FishingShore(Ground, Vista, Dust, Mist, Z, Sub, Destination);
-        return;
+        return {};
     }
     FRandomStream Rng(591 * Z + Sub);
     if (Z == 1 && Sub == 1 && !Dungeon)
@@ -758,10 +748,10 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
         Mist.Glow({799., 257., 171.}, Right * 53., Up * 344. + Right * 117., Finish(0xffecae, 1., 0., .069));
         Mist.Glow({581., -188., 217.}, Right * 106., Up * 381. + Right * 219., Finish(0xffc680, 1., 0., .057));
         Mist.Glow({213, 412, 178}, {0, 85, 0}, {0, 0, 116}, Finish(0xff9c32, 1, 0, .18));
-        return;
+        return {};
     }
     if (!Dungeon && Country::Build(Ground, Vista, Dust, Mist, Z, Sub))
-        return;
+        return {};
     const bool Cave = Z == 1 && Sub == 3, Forest = Z == 2 || (Z == 1 && Sub == 2);
     const bool Sea = !Dungeon && (Z == 8 || Z == 24);
     const uint32 Color = Sea       ? (Z == 24 ? 0x595f7a : 0x126682)
@@ -853,17 +843,11 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
                      : Cave ? 0x2d3059
                             : 0x316943),
               Z == 2 && Sub == 3, Forest && Sub == 2);
+    // Bubbles and diamonds used the next draws, after all scenery and shoals.
     if (Sea && Z == 24)
-        return;
-    for (int I = 0; I < 192; I++)
-    {
-        V A(Rng.FRandRange(-222, 735), Rng.FRandRange(-645, 645), Rng.FRandRange(4, 395));
-        const double Radius = Rng.FRandRange(.38, 1.68);
-        if ((FMath::Abs(A.Y) < 223. && A.Z < 263.) || (Dungeon && I % 3))
-            continue;
-        Dust.Quad(A - Right * Radius, A + Up * Radius, A + Right * Radius, A - Up * Radius,
-                  Finish(Dungeon ? 0xffb757 : Forest ? 0xf1e267 : 0x71fae6, 1., 0., Dungeon ? 1.7 : 2.1), Front);
-    }
+        return {};
+    return {Dungeon ? DriftLayer::Dungeon : Sea ? DriftLayer::Reef : Forest ? DriftLayer::Forest : DriftLayer::Cave,
+            Rng.GetCurrentSeed()};
 }
 
 V Rod(Mesh &M, double Load, double Crank)

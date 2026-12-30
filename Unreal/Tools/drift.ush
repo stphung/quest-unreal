@@ -1,0 +1,18 @@
+// Meadow::DriftLayer. The reef draws bubbles before the diamonds.
+// Dungeons sample only every third diamond from the original stream.
+int layer = User.DriftLayer;
+bool sea = layer == 3;
+bool bubble = sea && ExecIndex() < 67;
+int slot = layer == 2 ? ExecIndex() * 3 : ExecIndex();
+int state = User.DriftSeed;
+#include "draw_four.ush"
+float3 unit = draw.DRIFT_AXES;
+float3 p = bubble ? lerp(float3(75., -714., 19.), float3(647., 714., 482.), unit)
+                  : lerp(float3(-222., -645., 4.), float3(735., 645., 395.), unit);
+float radius = bubble ? lerp(1., 4., draw.w) : lerp(.38, 1.68, draw.w);
+bool clear = !bubble && abs(p.y) < 223. && p.z < 263.;
+Stretch = clear ? float3(0., 0., 0.) : float3(radius, radius, radius);
+Rotation = float4(0., 0., 0., 1.);
+Dye = sea ? (bubble ? 3 : 0) : layer;
+float3 gain = sea ? float3(1., 1.16, 1.87) : float3(1., 1., 1.);
+#include "drift_wind.ush"
