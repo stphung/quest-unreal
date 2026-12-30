@@ -39,8 +39,25 @@ class UV(Asset):
 
 
 class Mask(Asset):
-    def __init__(self, index):
-        super().__init__('/Mask', inputs={'': (UV(index), '')}, r=False, g=True, b=False, a=False)
+    def __init__(self, index, channel='g'):
+        super().__init__('/Mask', inputs={'': (UV(index), '')}, **{c: c == channel for c in 'rgba'})
+
+
+class Vector(Asset):
+    def __init__(self, name, index):
+        super().__init__('/Vector', parameter_name=name, primitive_data_index=index, use_custom_primitive_data=True)
+
+
+class Scalar(Asset):
+    pass
+
+
+class WorldPosition(Asset):
+    pass
+
+
+class Transform(Asset):
+    pass
 
 
 class Custom(Asset):
@@ -58,6 +75,14 @@ def surface(name, **properties):
     role = Call('MF_PackedRole', Rest=source, Code=(Mask(3), ''), Repeat=(Mask(1), '')) if packed else Call('MF_VertexRole')
     finish = Call('MF_Finish', Dye=source, Finish=(UV(0), ''), Light=(UV(1), ''), Amount=source,
                   Role=(role, 'Role'), Rest=(role, 'Rest'))
+    if name in ('M_Company', 'M_Hide'):
+        role.inputs['Rest'] = Append('/Rest', inputs={'A': (UV(2), ''), 'B': (Mask(3, 'r'), '')}), ''
+    if name == 'M_Company':
+        finish.inputs['Dye'] = Asset('/Dye', inputs={'A': (Vector('Hair', 0), ''), 'B': (Vector('Cloth', 4), '')}), ''
+    if name in ('M_Deep', 'M_DeepWorks'):
+        role.inputs['Rest'] = Transform('/Local', inputs={'': (WorldPosition('/World'), '')},
+                                        transform_source_type='TRANSFORMPOSSOURCE_WORLD',
+                                        transform_type='TRANSFORMPOSSOURCE_LOCAL'), ''
     outputs = {key: (finish, value) for key, value in (
         ('MP_BASE_COLOR', 'BaseColor'), ('MP_ROUGHNESS', 'Roughness'), ('MP_METALLIC', 'Metallic'),
         ('MP_SPECULAR', 'Specular'), ('MP_NORMAL', 'Normal'), ('MP_AMBIENT_OCCLUSION', 'AmbientOcclusion'))}
@@ -70,6 +95,8 @@ def surface(name, **properties):
     if name == 'M_Deep':
         relief = dict(Tilted=(finish, 'Normal'), Gradient=(finish, 'Gradient'),
                       Strokes=(finish, 'Strokes'), Reach=(finish, 'Reach'))
+        relief['StoneRelief'] = Scalar('/Relief', parameter_name='StoneRelief', primitive_data_index=0,
+                                      use_custom_primitive_data=True, default_value=0.), ''
         outputs['MP_NORMAL'] = Custom('/Vault', inputs=relief), ''
     return Material('/Game/' + name, shading_model='MSM_TWO_SIDED_FOLIAGE' if name == 'M_Hide' else 'MSM_DEFAULT_LIT', tangent_space_normal=name != 'M_Deep',
                     outputs=outputs, **properties)
@@ -150,6 +177,11 @@ def fake_unreal():
     unreal.MaterialExpressionMaterialFunctionCall = Call
     unreal.MaterialExpressionTextureCoordinate = UV
     unreal.MaterialExpressionComponentMask = Mask
+    unreal.MaterialExpressionVectorParameter = Vector
+    unreal.MaterialExpressionScalarParameter = Scalar
+    unreal.MaterialExpressionTransformPosition = Transform
+    unreal.MaterialExpressionWorldPosition = WorldPosition
+    unreal.MaterialPositionTransformSource = constants('TRANSFORMPOSSOURCE_WORLD TRANSFORMPOSSOURCE_LOCAL')
     unreal.MaterialExpressionCustom = Custom
     unreal.MaterialExpressionAppendVector = Append
     unreal.MaterialEditingLibrary = SimpleNamespace(
@@ -373,6 +405,42 @@ class FinishTest(RuleTest):
         self.check_asset(mat, 'Finish', 'UV0')
         finish.inputs['Role'] = finish.inputs['Rest']
         self.check_asset(mat, 'Role', 'MF_VertexRole')
+
+    def test_personal_dyes_must_reach_the_finish_from_separate_slots(self):
+        mat = surface('M_Company', usages=self.rules.USAGES['/Game/M_Company.M_Company'])
+        dye = mat.outputs['MP_METALLIC'][0].inputs['Dye'][0]
+        hair, cloth = (v for v, pin in dye.inputs.values())
+        hair.primitive_data_index, cloth.primitive_data_index = 4, 0
+        self.check_asset(mat, 'Hair', 'Cloth')
+        hair.primitive_data_index, cloth.primitive_data_index = 0, 4
+        cloth.use_custom_primitive_data = False
+        self.check_asset(mat, 'Cloth')
+        dye.inputs['B'] = None, ''
+        self.check_asset(mat, 'Cloth')
+
+    def test_stone_relief_requires_opt_in_on_slot_zero(self):
+        mat = surface('M_Deep', scalars=['Heat', 'Sleep', 'Front', 'Blaze'], vectors=['Ember'])
+        relief = mat.outputs['MP_NORMAL'][0].inputs['StoneRelief'][0]
+        for prop, wrong in [('default_value', 1.), ('primitive_data_index', 2), ('use_custom_primitive_data', False)]:
+            with patch.object(relief, prop, wrong):
+                self.check_asset(mat, 'StoneRelief')
+
+    def test_packed_grain_stays_on_its_resting_shape(self):
+        for name in ('M_Company', 'M_Hide', 'M_Deep', 'M_DeepWorks'):
+            path = f'/Game/{name}.{name}'
+            scalars, vectors = self.rules.PARAMETERS.get(path, ((), ()))
+            mat = surface(name, scalars=scalars, vectors=vectors, usages=self.rules.USAGES.get(path, ()))
+            role = mat.outputs['MP_METALLIC'][0].inputs['Role'][0]
+            rest = role.inputs['Rest'][0]
+            if isinstance(rest, Append):
+                rest.inputs['B'] = Mask(3), ''
+                self.check_asset(mat, 'Rest')
+                rest.inputs.update(A=(UV(0), ''), B=(Mask(3, 'r'), ''))
+            else:
+                rest.transform_type = 'TRANSFORMPOSSOURCE_WORLD'
+                self.check_asset(mat, 'Rest')
+                role.inputs['Rest'] = WorldPosition('/World'), ''
+            self.check_asset(mat, 'Rest')
 
     def test_vision_hide_and_deep_still_use_the_same_finish(self):
         mat = surface('M_Vision')

@@ -47,38 +47,22 @@ def mask(src, channels, x, y):
 
 
 color = node(ue.MaterialExpressionParticleColor if flurry else ue.MaterialExpressionVertexColor, -900, -220)
-if company:
-    # Alpha names the zone: 1 is left alone, .66 is hair and .33 is cloth. Hair fades into
-    # skin along a brow, so its weight is a slope. Descent.h sends both colors.
-    dyed = node(ue.MaterialExpressionCustom, -760, -420)
-    dyed.set_editor_property("description", "The hair and the cloth of one person")
-    dyed.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
-    sources = {"Dye": (color, ""), "Zone": (color, "A")}
-    for index, own in enumerate(("Hair", "Cloth")):
-        shade = node(ue.MaterialExpressionVectorParameter, -1120, -560 + 180 * index)
-        shade.set_editor_property("parameter_name", own)
-        shade.set_editor_property("use_custom_primitive_data", True)
-        shade.set_editor_property("primitive_data_index", 4 * index)
-        sources[own] = (shade, "")
-    pins = []
-    for own in sources:
-        pin = ue.CustomInput()
-        pin.set_editor_property("input_name", own)
-        pins.append(pin)
-    dyed.set_editor_property("inputs", pins)
-    dyed.set_editor_property("code", """
-        float cloth = Zone < .45, hair = cloth ? 0. : saturate((1. - Zone) / .34);
-        return Dye.rgb * lerp(1., 2. * Hair.rgb, hair) * lerp(1., 2. * Cloth.rgb, cloth);
-    """)
-    for own, (source, output) in sources.items():
-        assert lib.connect_material_expressions(source, output, dyed, own)
-    color = dyed
 graph = shared.Graph(mat)
 light, xy, z = (uv(i) for i in (1, 2, 3))
 dye = shared.Pin(graph, color, "RGB" if flurry else "")
 bend = graph.uv(3).part("y")
 if company:
-    # Recruits need vertex alpha for personal dye.
+    # Descent.cpp sets two vectors per recruit. Alpha selects cloth below
+    # .45 and fades hair into undyed skin between .66 and 1.
+    def tint(name, index):
+        return graph.add("VectorParameter", parameter_name=name, use_custom_primitive_data=True,
+                         primitive_data_index=index) * 2.
+
+    zone = shared.Pin(graph, color, "A")
+    hair = graph.mix((1., 1., 1.), tint("Hair", 0), graph.saturate((1. - zone) / .34))
+    dye = dye * graph.below(zone, .45, tint("Cloth", 4), hair)
+
+    # UV3.y carries the finish because alpha is reserved for dye.
     role = graph.call("MF_PackedRole", {"Rest": graph.join(graph.uv(2), graph.uv(3).part("x")), "Code": bend,
                                         "Repeat": graph.uv(1).part("y")})
 else:
