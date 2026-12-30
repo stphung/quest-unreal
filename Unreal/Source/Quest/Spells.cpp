@@ -8,7 +8,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 
 static constexpr double MinSpellSpan = .002;
-static void SampleTrail(UNiagaraComponent *FX, FVector Origin, FVector Other, FVector4 Cue, bool WarmOnCharge = false);
+static void SampleTrail(UNiagaraComponent *FX, FVector Origin, FVector Other, FVector4 Cue, bool WarmOnCharge = false,
+                        const FVector4 *StrandShape = nullptr);
 static void SamplePlumes(UNiagaraComponent *FX, FVector Vortex, FVector NearRoot, FVector FarRoot, float Size);
 
 void AMeadowHUD::SpellEffects(bool Present)
@@ -20,16 +21,18 @@ void AMeadowHUD::SpellEffects(bool Present)
     // plumes move on their own bones, well away from the casting hand.
     const bool Cinder = Present && Shape.Cast == Bestiary::Casting::Cinder;
     const bool Plumes = Cinder && BeastRig->GetBoneIndex(TEXT("Smoke3Near")) != INDEX_NONE;
-    auto StopOther = [&](UNiagaraComponent *FX, Bestiary::Casting Kind)
+    using Kind = Bestiary::Casting;
+    auto StopOther = [&](UNiagaraComponent *FX, bool Selected)
     {
-        if ((!Casting || Shape.Cast != Kind) && FX->IsActive())
+        if ((!Casting || !Selected) && FX->IsActive())
             FX->DeactivateImmediate();
     };
-    StopOther(CinderTrail, Bestiary::Casting::Cinder);
-    StopOther(PrismTrail, Bestiary::Casting::Prism);
-    StopOther(WindTrail, Bestiary::Casting::Wind);
-    StopOther(LightningTrail, Bestiary::Casting::Lightning);
-    StopOther(OriginTrail, Bestiary::Casting::Origin);
+    StopOther(CinderTrail, Cinder);
+    StopOther(PrismTrail, Shape.Cast == Kind::Prism);
+    StopOther(WindTrail, Shape.Cast == Kind::Wind);
+    StopOther(LightningTrail, Shape.Cast == Kind::Lightning);
+    StopOther(OriginTrail, Shape.Cast == Kind::Origin);
+    StopOther(Strands, Shape.Cast == Kind::Beam || Shape.Cast == Kind::Thread || Shape.Cast == Kind::Void);
     if (Plumes)
         SamplePlumes(CinderPlumes, Bestiary::Joint(BeastRig, TEXT("Vortex")).GetLocation(),
                      Bestiary::Joint(BeastRig, TEXT("Smoke3Near")).GetLocation(),
@@ -42,6 +45,16 @@ void AMeadowHUD::SpellEffects(bool Present)
     CastSpell(Ray, BeastRig->GetBoneLocation(TEXT("Gem")));
     Ray.Apply(Spell, Surface);
     Spell->SetVisibility(true);
+}
+
+// Twist, rise, drop below the guard and outer paint index for NS_Strands.
+static FVector4 StrandProfile(Bestiary::Casting Art, bool Sever)
+{
+    if (Art == Bestiary::Casting::Thread)
+        return FVector4(18, 23, 0, 1);
+    if (Art == Bestiary::Casting::Void)
+        return FVector4(9, 17, Sever ? 66 : 0, 2);
+    return FVector4(9, 17, 0, 0);
 }
 
 // Each effect starts from this frame's hand or focus. All heads reach the
@@ -68,13 +81,7 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
     const double Hot = Ease(.142,.258)*(1-Tail);
     const V Across(0,1,0), Up(0,0,1), Depth(1,0,0);
     const double Flight = sin(Flyer*UE_DOUBLE_PI);
-    // The Unmaker tears a low arc under Rowan's guard. Sample both the
-    // dark core and the departing ribbons on it, including the clipped tail.
-    const bool Sever = Dark && Shape.Mesh && FCString::Strcmp(Shape.Mesh, TEXT("TheUnmaker")) == 0;
-    auto FlightPath = [&](double U) {
-        return FMath::Lerp(Mouth, End, U) - Up * (Sever ? 66. * sin(UE_DOUBLE_PI * U) : 0.);
-    };
-    const V Tip = FlightPath(Flyer);
+    const V Tip = FMath::Lerp(Mouth, End, Flyer);
 
     // Rings form perpendicular to the cast, while the tip stays in the
     // camera plane to keep the trajectory clear of the hand and the face.
@@ -114,40 +121,29 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
             Ray.Stem(FMath::Lerp(Mouth, End, Tail), Tip, 4 * Hot, 6 * Hot, Finish(0xffedaa, .7, 0, 4.3), 8);
         return;
     }
-    const double Size = FMath::Max(.14, Hot);
     if (Flame)
-        SampleTrail(CinderTrail, Mouth, End, FVector4(T, Flyer, Tail, Size));
-    if (Flyer - Tail > MinSpellSpan)
     {
-        if (Flame)
+        const double Size = FMath::Max(.14, Hot);
+        SampleTrail(CinderTrail, Mouth, End, FVector4(T, Flyer, Tail, Size));
+        if (Flyer - Tail > MinSpellSpan)
         {
-            // A rising cinder follows a ballistic arc. Niagara trails its
-            // flames and sparks. The head keeps the exact combat arc.
             const V FlameTip = Tip + Up * (31 * Flight);
-            Ray.Oval(FlameTip,V(17,22,18)*Size,Glow,14,true);
-            Ray.Oval(FlameTip-Depth*(13*Size),V(8,13,12)*Size,Core,12,true);
+            Ray.Oval(FlameTip, V(17, 22, 18) * Size, Glow, 14, true);
+            Ray.Oval(FlameTip - Depth * (13 * Size), V(8, 13, 12) * Size, Core, 12, true);
         }
-        else
-        {
-            for(int J=-1;J<=1;++J)
-            {
-                V Prev = FlightPath(Tail);
-                for (int I=1; I<=20; ++I)
-                {
-                    const double U = FMath::Lerp(Tail,Flyer,I/20.);
-                    const double Theta = Clock*21+U*(Strand?18:9);
-                    const double Rise = (Strand?23:17)*sin(UE_DOUBLE_PI*U);
-                    const V B = FlightPath(U) + V(cos(Theta)*J,0,.63+sin(Theta)*J)*Rise;
-                    Ray.Stem(Prev,B,J?1.5:Strand?1.:3.4,J?1.4:Strand?1.:3.4,J?Glow:Core,6);
-                    Prev=B;
-                }
-            }
-            if(Dark)
-            {
-                Ring(Tip,Across*30*Hot, Up*31*Hot,T*26,5.78,6*Hot,Glow);
-                Ray.Oval(Tip,V(19,23,22)*Hot,Finish(0x1d0537,.83,0,.35),18,true);
-            }
-        }
+        return;
+    }
+
+    // The Unmaker's dark head and all three strands follow the same low arc.
+    const bool Sever = Dark && Shape.Mesh && FCString::Strcmp(Shape.Mesh, TEXT("TheUnmaker")) == 0;
+    const FVector4 Profile = StrandProfile(Art, Sever);
+    const double Phase = FMath::Fmod(Clock * 21., 2. * UE_DOUBLE_PI);
+    SampleTrail(Strands, End, Mouth, FVector4(T, Flyer, Tail, Phase), true, &Profile);
+    if (Dark && Flyer - Tail > MinSpellSpan)
+    {
+        const V Head = Tip - Up * (Profile.Z * Flight);
+        Ring(Head, Across * 30 * Hot, Up * 31 * Hot, T * 26, 5.78, 6 * Hot, Glow);
+        Ray.Oval(Head, V(19, 23, 22) * Hot, Finish(0x1d0537, .83, 0, .35), 18, true);
     }
 }
 
@@ -179,7 +175,8 @@ static void SamplePlumes(UNiagaraComponent *FX, FVector Vortex, FVector NearRoot
     AdvanceBurst(FX, false);
 }
 
-static void SampleTrail(UNiagaraComponent *FX, FVector Origin, FVector Other, FVector4 Cue, bool WarmOnCharge)
+static void SampleTrail(UNiagaraComponent *FX, FVector Origin, FVector Other, FVector4 Cue, bool WarmOnCharge,
+                        const FVector4 *StrandShape)
 {
     // The last channel holds size or twist phase. A held cast can still
     // move the hand or change the phase without advancing flight.
@@ -195,9 +192,13 @@ static void SampleTrail(UNiagaraComponent *FX, FVector Origin, FVector Other, FV
     const FVector Span = Other - Origin;
     bool Valid = false;
     const FVector4 Previous = FX->GetVariableVec4(TEXT("User.SpellCue"), Valid);
+    // A different caster can reuse this system on the same held frame.
     if (FX->IsActive() && Valid && FVector4f(Previous) == FVector4f(Cue) && FX->GetComponentLocation() == Origin &&
-        FVector3f(FX->GetVariableVec3(TEXT("User.SpellSpan"), Valid)) == FVector3f(Span))
+        FVector3f(FX->GetVariableVec3(TEXT("User.SpellSpan"), Valid)) == FVector3f(Span) &&
+        (!StrandShape || FX->GetVariableVec4(TEXT("User.StrandShape"), Valid) == *StrandShape))
         return;
+    if (StrandShape)
+        FX->SetVariableVec4(TEXT("User.StrandShape"), *StrandShape);
     FX->SetWorldLocation(Origin);
     FX->SetVariableVec3(TEXT("User.SpellSpan"), Span);
     FX->SetVariableVec4(TEXT("User.SpellCue"), Cue);
@@ -428,6 +429,66 @@ static bool CheckArcPlayback(UNiagaraComponent *FX, FVector Guard, FVector Mouth
            Check(Mouth, FVector4(.295, .5, 0, 1)) && Check(Mouth, FVector4(.39, 1, .23, .77)) &&
            Check(Mouth, Early) && Check(Mouth, FVector4(.55, 1, .997, .003)) && Clear() &&
            Charge() && Clear() && Check(Mouth, Early) && Clear();
+}
+
+static bool CheckStrands(UNiagaraComponent *FX)
+{
+    using Kind = Bestiary::Casting;
+    const FVector Mouth(-3, 198, 161), Guard(-53, -82, 131);
+    auto Check = [&](FVector From, FVector4 Cue, Kind Art, bool Sever)
+    {
+        const FVector4 Profile = StrandProfile(Art, Sever);
+        SampleTrail(FX, Guard, From, Cue, true, &Profile);
+        TArray<FVector> Positions, Scale;
+        TArray<int32> Dye;
+        TArray<FQuat> Turns;
+        if (!ReadBurst(FX, Positions, Scale, Dye, &Turns) || Positions.Num() != 60 || Scale.Num() != 60 ||
+            Turns.Num() != 60 || Dye.Num() != 60 || !FX->GetComponentLocation().Equals(Guard))
+            return false;
+
+        // Compare with the original cast. Allow for VectorVM's ARM sine
+        // approximation on the low path but require tight joins throughout.
+        const bool Thread = Art == Kind::Thread;
+        const int Outer = Thread ? 1 : Art == Kind::Void ? 2 : 0;
+        for (int Lane = -1; Lane <= 1; ++Lane)
+        {
+            const int Paint = Lane ? Outer : Thread ? 4 : 3;
+            FVector Start = FMath::Lerp(From, Guard, Cue.Z);
+            if (Sever)
+                Start.Z -= 66. * sin(Cue.Z * UE_DOUBLE_PI);
+            for (int Part = 1; Part <= 20; ++Part)
+            {
+                const int I = (Lane + 1) * 20 + Part - 1;
+                const double U = FMath::Lerp(Cue.Z, Cue.Y, Part / 20.);
+                const double A = Cue.W + U * (Thread ? 18. : 9.);
+                const double Arc = sin(U * UE_DOUBLE_PI);
+                FVector End = FMath::Lerp(From, Guard, U);
+                if (Sever)
+                    End.Z -= 66. * Arc;
+                End += FVector(cos(A) * Lane, 0, .63 + sin(A) * Lane) * ((Thread ? 23. : 17.) * Arc);
+                const FVector P = Positions[I] + Guard;
+                const FVector Tip = P + Turns[I].GetAxisX() * Scale[I].X;
+                if (Dye[I] != Paint || !Turns[I].IsNormalized() || Scale[I].X <= 0 ||
+                    Scale[I].Y != 1. || Scale[I].Z != 1. || !P.Equals(Start, Part == 1 && Sever ? .08 : .01) ||
+                    !Tip.Equals(End, .12) || (Part == 20 && Cue.Y == 1. && !Tip.Equals(Guard, .001)))
+                    return false;
+                Start = Tip;
+            }
+        }
+        return true;
+    };
+    // Identical times and endpoints must still pick up a new spell and path.
+    const FVector4 Held(.295, .5, 0, 0);
+    if (!Check(Mouth, Held, Kind::Beam, false) || !Check(Mouth, Held, Kind::Thread, false) ||
+        !Check(Mouth, Held, Kind::Void, false) || !Check(Mouth, Held, Kind::Void, true) ||
+        !Check(Mouth, FVector4(.39, 1, .23, 6.27), Kind::Thread, false) ||
+        !Check(Mouth, FVector4(.39, 1, .23, 0.), Kind::Thread, false))
+        return false;
+    for (Kind Art : {Kind::Beam, Kind::Thread, Kind::Void})
+        if (!CheckArcPlayback(FX, Guard, Mouth, 60, [&](FVector From, FVector4 Cue)
+            { return Check(From, Cue, Art, Art == Kind::Void); }))
+            return false;
+    return true;
 }
 
 static bool CheckOrigin(UNiagaraComponent *FX)
@@ -770,8 +831,9 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Wind = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Wind.NS_Wind"));
     auto *Lightning = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Lightning.NS_Lightning"));
     auto *Origin = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Origin.NS_Origin"));
+    auto *Threads = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Strands.NS_Strands"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
-    if (!System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Spray)
+    if (!System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -785,6 +847,7 @@ bool AMeadowHUD::PrepareImpacts()
     Wind->WaitForCompilationComplete();
     Lightning->WaitForCompilationComplete();
     Origin->WaitForCompilationComplete();
+    Threads->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
 #endif
     auto Prepare = [&](UNiagaraSystem *Asset, USceneComponent *Contact, double Extent)
@@ -814,6 +877,7 @@ bool AMeadowHUD::PrepareImpacts()
     WindTrail = Prepare(Wind, nullptr, 1000);
     LightningTrail = Prepare(Lightning, nullptr, 1000);
     OriginTrail = Prepare(Origin, nullptr, 1000);
+    Strands = Prepare(Threads, nullptr, 1000);
     for (auto &Hook : FishingSpray)
         Hook = Prepare(Spray, nullptr, 400);
     Embers = Prepare(Defeat, nullptr, 300);
@@ -852,6 +916,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckOrigin(OriginTrail))
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara Origin smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckStrands(Strands))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara spell strand smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckSpray())

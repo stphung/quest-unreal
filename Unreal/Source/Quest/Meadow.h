@@ -576,6 +576,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<class UNiagaraComponent> WindTrail;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> LightningTrail;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> OriginTrail;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> Strands;
     void SpellEffects(bool Present);
     void CastSpell(Meadow::Mesh &Ray, FVector Mouth);
     UPROPERTY() TObjectPtr<class UNiagaraComponent> Chips;

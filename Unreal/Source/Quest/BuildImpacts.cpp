@@ -39,7 +39,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Spray };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -97,6 +97,13 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Bur
         Shape.Stem(FVector::ZeroVector, FVector::ForwardVector, 1.8, 1.8, Dye, 5);
     else if (Kind == Burst::Origin)
         Shape.Stem(FVector::ZeroVector, FVector::ForwardVector, 2.4, 2.4, Dye, 6);
+    else if (Kind == Burst::Strands)
+    {
+        // Three tapered outer paints, then the shared beam and finer thread cores.
+        const double Radius = Index == 3 ? 3.4 : 1.;
+        Shape.Stem(FVector::ZeroVector, FVector::ForwardVector, Index < 3 ? 1.5 : Radius,
+                   Index < 3 ? 1.4 : Radius, Dye, 6);
+    }
     else if (Kind == Burst::Lightning)
     {
         // The two bolts dim with the cast. Each fork keeps its painted taper.
@@ -217,7 +224,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     if (!FFileHelper::LoadFileToString(Code, *(FPaths::ProjectDir() / Source)))
         return;
     const bool Segments = Kind == Burst::Prism || Kind == Burst::Wind || Kind == Burst::Lightning ||
-                          Kind == Burst::Origin;
+                          Kind == Burst::Origin || Kind == Burst::Strands;
     if (Segments)
     {
         FString Orientation;
@@ -289,6 +296,8 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     {
         Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.SpellCue")));
         Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.SpellSpan")));
+        if (Kind == Burst::Strands)
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.StrandShape")));
     }
     else if (Kind == Burst::Embers)
     {
@@ -332,6 +341,8 @@ void Build()
     const Meadow::Finish Wind[] = {Front, Wake, Front, Wake, Front, Wake};
     const Meadow::Finish Blue(0x507bff, .87, 0, 2.48);
     const Meadow::Finish Lightning[] = {Blue, Front, Blue, Front};
+    const Meadow::Finish Strands[] = {{0x32cdd6, .87, 0, 2.48}, {0xf4902e, .87, 0, 2.48}, {0x7f28ff, .87, 0, 2.48},
+                                      Front, {0xffe2ab, .89, 0, 4.21}};
     const Meadow::Finish Origin[] = {{0xff782c, .77, 0, 2.21}, {0x60d9ff, .77, 0, 2.21}, {0xc494ff, .77, 0, 2.21},
                                      {0xff8591, .77, 0, 2.21}, {0x6bffcb, .77, 0, 2.21}, {0xffdb56, .77, 0, 2.21}};
     // Lake foam, five rarity glints, tail, pail foam and moonlight, then the three sheet paints.
@@ -349,6 +360,7 @@ void Build()
     BuildBurst(Burst::Lightning, TEXT("NS_Lightning"), TEXT("Tools/lightning.ush"), 2 * (12 + 3 * 2),
                TEXT("SM_Lightning"), Lightning);
     BuildBurst(Burst::Origin, TEXT("NS_Origin"), TEXT("Tools/origin.ush"), 6 * 19, TEXT("SM_Origin"), Origin);
+    BuildBurst(Burst::Strands, TEXT("NS_Strands"), TEXT("Tools/strands.ush"), 3 * 20, TEXT("SM_Strands"), Strands);
 }
 static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),
                                   FConsoleCommandDelegate::CreateStatic(&Build));
