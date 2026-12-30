@@ -5,6 +5,9 @@ __pycache__/
 # Blender writes this wherever it starts.
 .cache/
 /Unreal/Bridge/Presentation/Cargo.lock
+# Each worktree connects its agents to its own editor.
+/.mcp.json
+/.codex/config.toml
 /Quest-Act-I-*.zip
 
 # The authored storyboard lives in Unreal/Progress.
