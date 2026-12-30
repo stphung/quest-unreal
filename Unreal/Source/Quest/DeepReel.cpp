@@ -1,5 +1,4 @@
 #include "DeepReel.h"
-#include "Reel.h"
 
 namespace Descent
 {
@@ -44,26 +43,8 @@ void FReel::Follow(UWorld *World, EScene Kind, const FVector &Shaft)
     if (Kind == Shown)
         return;
     Shown = Kind;
-    Reel.Reset();
-    Lines = Written(Kind);
-    const TCHAR *Where = Path(Kind);
-    if (!Where)
-        return;
-    Reel = Cinema::Reel::Open(Where);
-    if (Reel && Lines.Read(Reel->Marks) && Reel->Lead(World, FTransform(Shaft)))
-        return;
-    UE_LOG(LogTemp, Error, TEXT("Quest: %s is missing or lacks a mark or a camera. The scene plays without it"), Where);
-    Reel.Reset();
-    Lines = Written(Kind);
-}
-
-double FReel::Story(double Now) const
-{
-    return Lines.Story(Now);
-}
-
-bool FReel::See(double Now, Cinema::Lens &Out) const
-{
-    return Reel && Reel->Look(Now, Out);
+    Guide = Cinema::Guide(Written(Kind));
+    if (const TCHAR *Where = Path(Kind))
+        Guide.Open(World, Where, Shaft);
 }
 } // namespace Descent

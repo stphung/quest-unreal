@@ -144,7 +144,8 @@ class ContentTests(Folder):
                           "NS_Lightning", *(f"SM_Lightning{i}" for i in range(4)),
                           "NS_Origin", *(f"SM_Origin{i}" for i in range(6)),
                           "NS_Strands", *(f"SM_Strands{i}" for i in range(5)),
-                          "NS_Spray", *(f"SM_Spray{i}" for i in range(12))]:
+                          "NS_Spray", *(f"SM_Spray{i}" for i in range(12)),
+                          "NS_Earth", "SM_Clod0", "SM_Clod1", "SM_Dust"]:
                 with self.subTest(machine=machine.name, asset=asset):
                     path = f"Quest/Content/Impacts/{asset}.uasset"
                     manifest.write_text(complete.replace(path, "absent"))

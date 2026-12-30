@@ -292,8 +292,8 @@ class Film
     // Set before Draft for a player who reduced motion. The camera already holds
     // still in the hand. Leave out flashes and shocks as well.
     bool Gentle = false;
-    // Only a short transition. It ends by itself, any key ends it sooner, and
-    // it never waits for anybody.
+    // Only a short transition. It ends by itself or at the card that belongs to
+    // it, any key ends it sooner, and it never waits for anybody.
     virtual bool Passing() const { return false; }
     // Stereo samples, made in Draft.
     TArray<int16> Sound;

@@ -1,6 +1,7 @@
 #include "Reel.h"
 
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
+#include "Arrivals.h"
 #include "Beats.h"
 #include "DeepReel.h"
 #include "Camera/CameraComponent.h"
@@ -165,10 +166,7 @@ bool FQuestSceneOwnerTest::RunTest(const FString &)
     using namespace Cinema;
     // Take a name out when its scene lands.
     static const TMap<FString, int> Planned = {
-        {TEXT("Opening"), 342}, {TEXT("NewRegion"), 125}, {TEXT("ZoneBoss"), 125}, {TEXT("ShortReturn"), 125}, {TEXT("LongReturn"), 125},
-        {TEXT("Soulforge"), 125}, {TEXT("Stormglass"), 125},
-        {TEXT("ChronoSurge"), 127},
-        {TEXT("FirstLoss"), 126}, {TEXT("CorePayout"), 126},
+        {TEXT("Opening"), 342},
         {TEXT("ActOneEnds"), 3}, {TEXT("Departure"), 3}};
     FString Text, Rest;
     if (!TestTrue(TEXT("moments.rs opens"), FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Bridge/src/moments.rs")))) ||
@@ -216,6 +214,45 @@ bool FQuestDeepReelTest::RunTest(const FString &)
     Cinema::Lens Seen;
     TestFalse(TEXT("A ride has no sequence"), Reel.See(1., Seen));
     TestEqual(TEXT("and keeps its own time"), Reel.Story(1.), 1.);
+    return true;
+}
+
+// The two arrivals on the road take their time and camera from a sequence, and hand
+// the ordinary picture back where they took it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestRoadReelTest, "Quest.Scenes.Road", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestRoadReelTest::RunTest(const FString &)
+{
+    auto *World = GEditor->GetEditorWorldContext().World();
+    auto Prove = [&](const TCHAR *Path, const Cinema::Script &Written, double Last, bool Opens) {
+        const FString Name = Path;
+        Cinema::Guide Guide(Written);
+        if (!TestTrue(Name + TEXT(" opens"), Guide.Open(World, Path, FVector::ZeroVector)))
+            return;
+        const double End = Guide.Now(Last);
+        Cinema::Lens Seen;
+        for (double T = 0.; T < End; T += .1)
+        {
+            if (!TestTrue(Name + TEXT(" has a camera"), Guide.See(T, Seen)) || !TestTrue(Name + TEXT(" only goes forward"), Guide.Story(T + .1) > Guide.Story(T)))
+                return;
+            // On the open side of the road, above the ground, looking along it.
+            if (!TestTrue(Name + TEXT(" films from the front"), Seen.Eye.X < -900. && Seen.Eye.Z > 40. && Seen.Target.X > Seen.Eye.X + 300.))
+                return;
+        }
+        for (const double T : {0., End})
+            if (T > 0. || Opens)
+            {
+                Guide.See(T, Seen);
+                const FRotator Aim = (Seen.Target - Seen.Eye).Rotation();
+                TestTrue(Name + TEXT(" meets the ordinary picture"), Seen.Eye.Equals({-1550., 0., 365.}, 1.) && FMath::Abs(Aim.Pitch + 9.) < .1 && FMath::Abs(Aim.Yaw) < .1 &&
+                                                                          FMath::Abs(Seen.View - 38.) < .1 && FMath::Abs(Seen.Stop - 3.85) < .05);
+            }
+    };
+    Prove(Arrival::WatchReel, Arrival::WrittenWatch(), Arrival::Watch::Beats, true);
+    // The other one takes over in the dark between two lands.
+    Prove(Arrival::ShoreReel, Arrival::WrittenShore(), 4.75, false);
+    const auto Lone = MakeShared<FJsonObject>();
+    TestEqual(TEXT("A frame without moments has no news"), Arrival::Told(Lone, TEXT("ZoneBoss")).Number, 0);
     return true;
 }
 

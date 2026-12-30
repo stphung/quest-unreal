@@ -1,4 +1,6 @@
 #include "Meadow.h"
+#include "Preferences.h"
+#include "Camera/CameraActor.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
 #if WITH_EDITOR
@@ -270,6 +272,40 @@ void AMeadowHUD::SampleEmbers(bool Disperse, float Age)
         return;
     Embers->SetVariableFloat(TEXT("User.EmberAge"), Age);
     AdvanceBurst(Embers, Age < Previous);
+}
+
+// Dust and clods at the feet of a guardian. Each stir has a component of its own.
+void AMeadowHUD::SampleEarth(FLinearColor Lit)
+{
+    EarthSmoke->SetVectorParameterValue(TEXT("Lit"), Lit);
+    EarthSmoke->SetScalarParameterValue(TEXT("BreezeSeconds"), QuestPreferences::ReducedMotion() ? 0.f : float(Clock));
+    for (int I = 0; I < Arrival::Weather::Room; ++I)
+        SampleStir(EarthStirs[I], GuardianDust.All[I]);
+}
+
+void AMeadowHUD::SampleStir(UNiagaraComponent *FX, const Arrival::Stir &Stir)
+{
+    const double Age = Clock - Stir.At;
+    if (Age < 0. || Age >= (Stir.Kind == Arrival::EStir::Seep ? 2.1 : Arrival::Weather::Lasts))
+    {
+        if (FX->IsActive())
+            FX->DeactivateImmediate();
+        return;
+    }
+    bool Valid = false;
+    const float Previous = FX->IsActive() ? FX->GetVariableFloat(TEXT("User.EarthAge"), Valid) : -1.f;
+    // The lens can move while the clock stands, and every puff faces it.
+    const FVector Eye = RoadCamera->GetActorLocation() - Stir.Place;
+    if (Valid && Previous == float(Age) && FVector3f(FX->GetVariableVec3(TEXT("User.EarthEye"), Valid)) == FVector3f(Eye))
+        return;
+    FX->SetWorldLocation(Stir.Place);
+    FX->SetVariableFloat(TEXT("User.EarthAge"), float(Age));
+    FX->SetVariableFloat(TEXT("User.EarthBody"), float(Stir.Body));
+    FX->SetVariableInt(TEXT("User.EarthSeed"), Stir.Seed);
+    FX->SetVariableVec3(TEXT("User.EarthEye"), Eye);
+    FX->SetVariableVec4(TEXT("User.EarthCue"), FVector4(double(Stir.Kind), Stir.Power, Stir.Dust, Stir.Clods));
+    FX->SetVariableVec4(TEXT("User.EarthDye"), FVector4(Stir.Dye.R, Stir.Dye.G, Stir.Dye.B, Stir.Dye.A));
+    AdvanceBurst(FX, float(Age) < Previous);
 }
 
 #if WITH_EDITOR
@@ -747,6 +783,55 @@ static bool CheckCinder(UNiagaraComponent *FX, UMaterialInterface *Fire)
            Clear() && Start() && Clear();
 }
 
+bool AMeadowHUD::CheckEarth()
+{
+    TGuardValue<double> Time(Clock, 100.);
+    Arrival::Soil Burnt;
+    Burnt.Fire = 1.;
+    auto *FX = EarthStirs[0].Get();
+    using Arrival::EStir;
+    auto Check = [&](EStir Kind, double Age, int Puffs, int Lumps)
+    {
+        GuardianDust = {};
+        GuardianDust.Add(Clock - Age, Kind, {30, 120, 0}, 1.2, 10, Kind == EStir::Strike ? 12 : 0, Burnt);
+        SampleEarth(FLinearColor::White);
+        TArray<FVector> Positions, Scale;
+        TArray<int32> Dye;
+        TArray<FQuat> Turns;
+        if (!ReadBurst(FX, Positions, Scale, Dye, &Turns) || Positions.Num() != 40 || Scale.Num() != 40 || Turns.Num() != 40 || Dye.Num() != 40)
+            return false;
+        int Dust = 0, Clods = 0, Hot = 0;
+        const FVector Eye = RoadCamera->GetActorLocation() - FX->GetComponentLocation();
+        for (int I = 0; I < 40; ++I)
+        {
+            const bool Clod = I >= 26;
+            if (Positions[I].ContainsNaN() || Scale[I].ContainsNaN() || !Turns[I].IsNormalized() || (Clod ? Dye[I] != 0 && Dye[I] != 1 : Dye[I] != 2))
+                return false;
+            if (Scale[I].IsZero())
+                continue;
+            ++(Clod ? Clods : Dust);
+            Hot += Dye[I] == 1;
+            // Every puff turns its flat side to the lens and stands upright.
+            if (!Clod && (!Turns[I].GetAxisX().Equals((Positions[I] - Eye).GetSafeNormal(), .01) || Turns[I].GetAxisZ().Z < .7))
+                return false;
+            if (Positions[I].Z < -2.01 || Positions[I].Size() > (Kind == EStir::Breath ? 700. : 400.))
+                return false;
+        }
+        if (Dust != Puffs || Clods != Lumps)
+        {
+            UE_LOG(LogTemp, Error, TEXT("Earth %d at %.2f s shows %d puffs and %d clods, not %d and %d"), int(Kind), Age, Dust, Clods, Puffs, Lumps);
+            return false;
+        }
+        // About half of the clods glow where all of the ground burns.
+        return !Lumps || (Hot > 0 && Hot < Lumps);
+    };
+    const bool Ok = Check(EStir::Strike, .2, 10, 12) && Check(EStir::Strike, .05, 10, 12) && Check(EStir::Breath, .5, 10, 0) &&
+                    Check(EStir::Gather, .5, 10, 0) && Check(EStir::Seep, .9, 10, 0) && Check(EStir::Strike, 1.6, 0, 0);
+    GuardianDust = {};
+    SampleEarth(FLinearColor::White);
+    return Ok && !FX->IsActive();
+}
+
 bool AMeadowHUD::CheckSpray()
 {
     using namespace Meadow;
@@ -833,7 +918,9 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Origin = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Origin.NS_Origin"));
     auto *Threads = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Strands.NS_Strands"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
-    if (!System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads || !Spray)
+    auto *Earth = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
+    auto *Smoke = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
+    if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -849,6 +936,7 @@ bool AMeadowHUD::PrepareImpacts()
     Origin->WaitForCompilationComplete();
     Threads->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
+    Earth->WaitForCompilationComplete();
 #endif
     auto Prepare = [&](UNiagaraSystem *Asset, USceneComponent *Contact, double Extent)
     {
@@ -880,6 +968,16 @@ bool AMeadowHUD::PrepareImpacts()
     Strands = Prepare(Threads, nullptr, 1000);
     for (auto &Hook : FishingSpray)
         Hook = Prepare(Spray, nullptr, 400);
+    EarthSmoke = UMaterialInstanceDynamic::Create(Smoke, this);
+    EarthSmoke->SetVectorParameterValue(TEXT("Sun"), FLinearColor(.75f, .55f, 0.f, 0.f));
+    for (auto &Stir : EarthStirs)
+    {
+        Stir = Prepare(Earth, nullptr, 700);
+        Stir->SetVariableMaterial(TEXT("User.EarthSmoke"), EarthSmoke);
+    }
+    CoreSmoke = UMaterialInstanceDynamic::Create(Smoke, this);
+    CoreMotes = Prepare(Earth, nullptr, 700);
+    CoreMotes->SetVariableMaterial(TEXT("User.EarthSmoke"), CoreSmoke);
     Embers = Prepare(Defeat, nullptr, 300);
     Embers->SetVariableInt(TEXT("User.EmberSeed"), 762);
 #if WITH_EDITOR
@@ -926,6 +1024,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckSpray())
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara fishing spray smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckEarth())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara dust smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckEmbers())

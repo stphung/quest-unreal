@@ -397,11 +397,11 @@ class FinishTest(RuleTest):
 class EffectTest(RuleTest):
     def test_materials_keep_the_usages_that_a_cooked_game_needs(self):
         for path, usages in self.rules.USAGES.items():
-            mat = (Material('/Game/M_Flame', usages=usages) if path == '/Game/M_Flame.M_Flame'
-                   else surface(path.split('.')[1], usages=usages))
+            name = path.split('.')[1]
+            mat = Material(path.split('.')[0], usages=usages) if name in ('M_Flame', 'M_Smoke') else surface(name, usages=usages)
             self.check_asset(mat)
             mat.usages = usages[1:]
-            self.check_asset(mat, usages[0], 'vision.py' if path.endswith(('M_Flame', 'M_Hide', 'M_Squall')) else 'material.py')
+            self.check_asset(mat, usages[0], 'vision.py' if path.endswith(('M_Flame', 'M_Smoke', 'M_Hide', 'M_Squall')) else 'material.py')
 
     def test_only_the_cinder_trail_and_plume_cards_use_fire(self):
         fire = Material('/Game/M_Flame')
@@ -412,6 +412,13 @@ class EffectTest(RuleTest):
             self.check_asset(StaticMesh(path, 'Dye', paint=paint), 'must use only M_Flame')
         self.check_asset(StaticMesh('/Game/Impacts/SM_Cinder0', 'Dye', paint=fire), 'must use only M_Meadow')
         self.check_asset(Material('/Game/M_Flame', usages=()), 'MATUSAGE_NIAGARA_MESH_PARTICLES', 'vision.py')
+
+    def test_only_dust_uses_smoke(self):
+        smoke = Material('/Game/M_Smoke')
+        self.check_asset(StaticMesh('/Game/Impacts/SM_Dust', 'Dye', paint=smoke))
+        self.check_asset(StaticMesh('/Game/Impacts/SM_Dust', 'Dye', paint=Material('/Game/M_Meadow')), 'must use only M_Smoke')
+        self.check_asset(StaticMesh('/Game/Impacts/SM_Clod0', 'Dye', paint=smoke), 'must use only M_Meadow')
+        self.check_asset(Material('/Game/M_Smoke', usages=()), 'MATUSAGE_NIAGARA_MESH_PARTICLES', 'vision.py')
 
     def test_particles_use_the_painted_material(self):
         paint = Material('/Game/M_Meadow')

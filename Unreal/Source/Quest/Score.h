@@ -45,6 +45,16 @@ class Score
     // The voice of something very large. Its pitch slides between two in Hz.
     void Growl(double From, double Until, double Low, double High, double Level, int Seed);
 
+    // One cry of a large creature. Body is the size of its throat, where one is a
+    // bull's and small ones shriek. Rasp makes the voice break up, and Air is
+    // how much of it is only breath.
+    struct Throat
+    {
+        double From, Length, Hz, Level;
+        double Body = 1., Rasp = .5, Air = .3, Pan = .3;
+    };
+    void Cry(const Throat &V, int Seed);
+
     // Everything drops to this share of its level between two moments, echoes too.
     void Hush(double From, double Until, double Share) { Quiet = {From, Until, Share}; }
 

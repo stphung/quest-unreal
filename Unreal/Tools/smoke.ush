@@ -1,7 +1,8 @@
 // One puff of smoke, steam or dust. Coord runs from -1 to 1 across it. Gain.x
 // is how thick it is and Gain.y tells it from the others. Sun is where the
 // light comes from in the picture. Lit is the color on that side. Detail adds
-// the small billows that a cloud needs once it is as large as a house.
+// the small billows that a cloud needs once it is as large as a house. Thick and
+// the three colors belong to one particle, and are one for everything else.
 struct Billow
 {
     float hash(float2 p)
@@ -35,5 +36,5 @@ if (Detail > 0.)
 float body = smoothstep(.06, .72, edge) * (1. - smoothstep(.8, .98, max(abs(at.x), abs(at.y))));
 float2 lean = at + (float2(broad, fine) - .5) * .9;
 float day = saturate(.5 + .62 * dot(lean, Sun.xy) + .9 * curl.x);
-Shade = Pigment.rgb * lerp(float3(.5, .52, .66), Lit.rgb, day);
-return saturate(body * Gain.x);
+Shade = Pigment.rgb * float3(Red, Green, Blue) * lerp(float3(.5, .52, .66), Lit.rgb, day);
+return saturate(body * Gain.x * Thick);

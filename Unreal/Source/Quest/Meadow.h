@@ -12,6 +12,7 @@
 #include "HavenMap.h"
 #include "RowanMotion.h"
 #include "Gait.h"
+#include "Arrivals.h"
 #include "ArmStudy.h"
 #include "ArmHarness.h"
 #include "Bestiary.h"
@@ -489,6 +490,41 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> FallenShade;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> Embers;
     void SampleEmbers(bool Disperse, float Age);
+    // The last guardian of a zone, and the first steps in a new land. See Arrivals.cpp.
+    Arrival::Watch GateGuard;
+    Arrival::Landfall Shore;
+    Arrival::Weather GuardianDust;
+    double GuardianClock = 0., GuardianHurry = -10.;
+    double Gusts = 0.; // How far the wind in the leaves has run ahead.
+    bool RoadLent = false; // An arrival has the camera or the light of the road.
+    UPROPERTY() TObjectPtr<class USkeletalMesh> GuardianMesh;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> EarthStirs[Arrival::Weather::Room];
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> EarthSmoke;
+    void AwaitGuardian();
+    void GuardianSteps(bool Shown);
+    void DrawGuardian();
+    void HoldNews();
+    bool EntersNewLand(FIntVector Scene) const;
+    bool NamesLand() const;
+    void ReachLand(FIntVector Scene);
+    void SetFoot(double Dt, bool Calm);
+    void LendRoad(const Cinema::Lens &Seen, double Part);
+    void PlayCue(const TArray<int16> &Samples, float Gain = 1.f);
+    void SampleEarth(FLinearColor Lit);
+    void SampleStir(UNiagaraComponent *FX, const Arrival::Stir &Stir);
+    // The pulse of a Power Core that has paid. See CorePulse.cpp.
+    int CoreSeen = 0;
+    double CoreDue = -1., CoreBeat = -10.;
+    FLinearColor CoreTint = FLinearColor::White;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> CorePart;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CoreCoat;
+    UPROPERTY() TObjectPtr<UPointLightComponent> CoreLamp;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> CoreMotes;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CoreSmoke;
+    void TickCores();
+#if WITH_EDITOR
+    bool CheckEarth();
+#endif
     static constexpr float Dispersal = .65f;
     UPROPERTY() TObjectPtr<UPoseableMeshComponent> FallenRig;
     UPoseableMeshComponent *StrikeTarget() const;

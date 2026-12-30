@@ -61,4 +61,24 @@ class Reel
     TArray<double> Cuts;
     double First = 0., Last = 0.;
 };
+
+// A sequence that only has the time and the camera of something that plays in
+// ordinary view, such as a hall of the Deep or the road.
+class Guide
+{
+  public:
+    explicit Guide(Script Lines) : Written(Lines), Read(MoveTemp(Lines)) {}
+    // Gets the sequence ready, with its zero at this place. Without it, or when it
+    // lacks a mark, everything keeps the times that it was written with.
+    bool Open(UWorld *World, const TCHAR *Path, const V &Origin);
+    // The time that it was written with, at this second, and the other way around.
+    double Story(double Second) const { return Read.Story(Second); }
+    double Now(double Then) const { return Read.Now(Then); }
+    // The camera at this second. False when there is no sequence for it.
+    bool See(double Second, Lens &Out) const { return Shown && Shown->Look(Second, Out); }
+
+  private:
+    Script Written, Read;
+    TSharedPtr<Reel> Shown;
+};
 } // namespace Cinema

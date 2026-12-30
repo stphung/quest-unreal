@@ -94,7 +94,7 @@ vision = g.custom("Growing out of light", (tools / "vision.ush").read_text(), 3,
     "Normal": g.node(ue.MaterialExpressionVertexNormalWS), "Eye": g.node(ue.MaterialExpressionCameraVectorWS),
     "Height": g.scalar("Height", 0.), "Dream": g.scalar("Dream", 1.),
     "Seconds": seconds, "Dye": dye, "LocalXY": xy, "LocalZ": z, "Lamps": g.scalar("Lamps", 0.),
-    "Detail": g.scalar("Detail", 1.)},
+    "Detail": g.scalar("Detail", 1.), "Tint": g.vector("Tint", 1., .43, .075, 1.)},
     (("Base", 3), ("Mask", 1)))
 stir = g.custom("Flags, fire and leaves", (tools / "stir.ush").read_text(), 3,
                 {"LocalXY": xy, "LocalZ": z, "Seconds": seconds})
@@ -151,14 +151,18 @@ g.out(trail, "EMISSIVE_COLOR")
 assert catalog.save_loaded_asset(mat, False)
 
 mat = material("M_Smoke", ue.BlendMode.BLEND_TRANSLUCENT, True)
+edit.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_NIAGARA_MESH_PARTICLES)
 g = Graph(mat)
+# Each particle has a thickness and a color of its own. Everything else leaves them at one.
+tone = g.node(ue.MaterialExpressionDynamicParameter)
 smoke = g.custom("A billow", (tools / "smoke.ush").read_text(), 1, {
     "Pigment": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": g.uv(1),
     "Sun": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Sun",
                   default_value=ue.LinearColor(-.75, .5, 0., 0.)),
     "Lit": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Lit",
                   default_value=ue.LinearColor(1.25, 1.02, .78, 1.)),
-    "Seconds": g.scalar("BreezeSeconds", 0.), "Detail": g.scalar("Detail", 0.)}, (("Shade", 3),))
+    "Seconds": g.scalar("BreezeSeconds", 0.), "Detail": g.scalar("Detail", 0.),
+    "Thick": (tone, "Param1"), "Red": (tone, "Param2"), "Green": (tone, "Param3"), "Blue": (tone, "Param4")}, (("Shade", 3),))
 soft = g.node(ue.MaterialExpressionDepthFade)
 assert edit.connect_material_expressions(smoke, "return", soft, "Opacity")
 assert edit.connect_material_expressions(g.scalar("Soft", 45.), "", soft, "FadeDistance")

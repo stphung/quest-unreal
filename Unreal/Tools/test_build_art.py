@@ -666,6 +666,7 @@ class SourceTests(unittest.TestCase):
             ("strands.ush", {"Materials"}),
             ("trail_axis.ush", {"Materials"}),
             ("spray.ush", {"Materials"}),
+            ("earth.ush", {"Materials"}),
             ("BuildImpacts.cpp", {"Materials"}),
             ("named.ush", {"Materials"}),
             ("painted.ush", {"Materials"}),

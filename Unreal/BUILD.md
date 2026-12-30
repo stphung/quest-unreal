@@ -172,7 +172,7 @@ Unreal’s Data Validation checks the generated art in three places. The build v
 | Deep materials | A missing parameter that [Halls.cpp](Source/Quest/Halls.cpp) or [Descent.cpp](Source/Quest/Descent.cpp) sets by name |
 | Textures | Wrong sRGB, compression or mips. Only the Armory sheet stores color. |
 | `M_Meadow`, `M_Defeat`, `M_Company` | A missing usage flag. A cooked game would draw the default material. |
-| Particles in `/Game/Impacts` | A mesh without `M_Meadow`, or a system with no enabled emitter |
+| Particles in `/Game/Impacts` | A mesh with a material that it must not have, or a system with no enabled emitter |
 | Figures and legends | A missing or scaled bone, a grip or foot on the wrong joint, a figure that faces the wrong way, or no ray tracing. Heroes need clothes in slot 0 and hands in slot 1, so that gloves can hide bare hands. |
 | Hero clips in `/Game/Motion` | The wrong skeleton, length or frame rate, root motion, or a missing track |
 | Levels | A static light, or a volume that turns Lumen off. Quest builds its scenes at runtime, so this is only for a level that someone authors. |

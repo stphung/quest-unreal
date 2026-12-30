@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Beats.h"
-#include "Cinema.h"
+#include "Reel.h"
 
 // The five cores, the last one, the Gateway and a new rank of the guild play in the
 // halls themselves, with the people that they are about. A Level Sequence has the camera and the time of each,
@@ -15,9 +15,9 @@ class FReel
     // sequence is the shaft, on the floor of the hall that the scene begins in.
     void Follow(UWorld *World, EScene Kind, const FVector &Shaft);
     // The time that the scene was written with, at this second. The same without a sequence.
-    double Story(double Now) const;
+    double Story(double Now) const { return Guide.Story(Now); }
     // The camera at this second. False when there is no sequence for it.
-    bool See(double Now, Cinema::Lens &Out) const;
+    bool See(double Now, Cinema::Lens &Out) const { return Guide.See(Now, Out); }
     // Where the sequence of a scene is, or nothing when the scene has none.
     static const TCHAR *Path(EScene Kind);
     // The marks that a scene needs, with the times that it was written with.
@@ -25,7 +25,6 @@ class FReel
 
   private:
     EScene Shown = EScene::None;
-    TSharedPtr<Cinema::Reel> Reel;
-    Cinema::Script Lines{{}};
+    Cinema::Guide Guide{Written(EScene::None)};
 };
 } // namespace Descent

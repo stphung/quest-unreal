@@ -73,7 +73,8 @@ void AMeadowHUD::UpdateEnemyBar()
         }
         Opacity = .30f + .70f * FMath::Max(0.f, 2.f * Change - 1.f);
     }
-    if (Model.IsEmpty())
+    // Its health is Quest's to tell. A guardian on its way has none yet.
+    if (Model.IsEmpty() || Run.Text(TEXT("enemy")).IsEmpty())
     {
         EnemyBar = {};
         return;

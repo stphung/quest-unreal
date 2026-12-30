@@ -48,10 +48,14 @@ EOwner Owner(const FString &Moment)
 {
     if (Find(Moment))
         return EOwner::Theater;
-    // Descent.cpp shows these below ground, with the squad.
-    static const TCHAR *const Deep[] = {TEXT("RedFault"), TEXT("MirrorScar"), TEXT("BlackMouth"), TEXT("HollowThrone"),
-                                        TEXT("WailingReach"), TEXT("Gateway"), TEXT("GuildRank")};
-    return Algo::AnyOf(Deep, [&](const TCHAR *Name) { return Moment == Name; }) ? EOwner::Elsewhere : EOwner::Nobody;
+    // Descent.cpp shows these below ground, with the squad, Arrivals.cpp the first two on the
+    // road, and CorePulse.cpp the third. The first loss is as quiet as any later one: a lamp
+    // where they would have stood, and one by the hoist until morning.
+    static const TCHAR *const Others[] = {TEXT("NewRegion"), TEXT("ZoneBoss"), TEXT("CorePayout"),
+                                        TEXT("RedFault"), TEXT("MirrorScar"), TEXT("BlackMouth"), TEXT("HollowThrone"),
+                                        TEXT("WailingReach"), TEXT("Gateway"), TEXT("GuildRank"),
+                                        TEXT("FirstLoss")};
+    return Algo::AnyOf(Others, [&](const TCHAR *Name) { return Moment == Name; }) ? EOwner::Elsewhere : EOwner::Nobody;
 }
 const Billing *Find(const FString &Moment)
 {

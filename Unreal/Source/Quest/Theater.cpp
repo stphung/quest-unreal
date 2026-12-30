@@ -292,7 +292,7 @@ void AMeadowHUD::TickFilm(float Dt)
         {
             UE_LOG(LogTemp, Display, TEXT("Quest scene %s: %.1f fps, %.0f ms longest frame"), FilmBill->Moment,
                    FilmFrames / (FPlatformTime::Seconds() - FilmStart), FilmWorst * 1000.);
-            Screening = Film->Passing() ? EScreening::Leaving : EScreening::Held;
+            Screening = Film->Passing() && !FilmCard ? EScreening::Leaving : EScreening::Held;
             FilmBeat = Clock;
             SettleFilm(FilmBill->Moment);
         }
