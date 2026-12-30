@@ -184,6 +184,37 @@ Run `./Unreal/play.sh --build` twice in the same checkout with the editor closed
 - **QuestEditor** reports the actions UnrealBuildTool ran. A fresh worktree needs its own intermediate files. A repeat build should report an up-to-date target. An edit to a shared header can affect many translation units. On a Mac [the editor target](Source/QuestEditor.Target.cs) keeps only line numbers for Quest’s own code, which compiles in under half the time. Crash reports and breakpoints still name the file and line. To inspect variables in a debugger, add `-ForceDebugInfo` to the UnrealBuildTool command. That compiles every file again, and so does the next build without it.
 - **Art** lists stale recipes first, then which ones it restored. Look for Blender generation, Unreal import and motion logs to identify new work. A fresh checkout can restore all 823 models. A change to shared build logic can require a full rebuild once. If the next unchanged build repeats it, compare recipe keys in `Unreal/Saved/SourceBuild/manifest.json` and check the tool versions and cache location.
 
+## Let an agent control the editor
+
+Unreal 5.9 includes an MCP server and its editor toolsets, both on by default. An editor opened without a port option serves them at `http://127.0.0.1:8000/mcp`. `.mcp.json` connects Claude Code to it and `.codex/config.toml` connects Codex. Approve the server in Claude Code or trust the folder in Codex once. Leave Quest.uproject alone, because an edit to it imports all the art again.
+
+**Give every editor its own port.** Only one program can hold a port. A second editor on 8000 still opens but has no server, so an agent would control the first editor instead. Leave 8000 to the person at the computer. An agent that opens an editor picks a free port, from the repository root in Bash:
+
+```sh
+quest_host() { (cd Unreal/Tools && python3 -B -c "import host; print($1)"); }
+PORT=$(quest_host 'host.free_port()')
+EDITOR_APP=$(quest_host 'host.EDITOR')
+MCP=$(quest_host 'host.ENGINE / "Extras/AgentTools/mcp/mcp_smoke.py"')
+"$EDITOR_APP" "$PWD/Unreal/Quest.uproject" -ModelContextProtocolPort=$PORT &
+python3 -B "$MCP" wait --port $PORT
+```
+
+Then connect to that port. A client reads its address only when it starts.
+
+- **Claude Code** in a terminal: `UNREAL_MCP_PORT=$PORT claude`
+- **Codex** in a terminal: `codex -c "mcp_servers.unreal-mcp.url=\"http://127.0.0.1:$PORT/mcp\""`
+- **An agent that is already running**, or a T3 Code thread, whose `unreal-mcp` tools stay on 8000: use Epic's own client for each call.
+
+Before the first change, confirm which checkout the editor has open. This call must return the `Unreal/Content` folder of your own worktree. Do it for the `unreal-mcp` tools too.
+
+```sh
+python3 -B "$MCP" live --port $PORT --out Unreal/Saved/Mcp --call call_tool --arguments \
+  '{"toolset_name":"FileSystemToolset.FileSystemToolset","tool_name":"ResolvePath","arguments":{"path":"/Game/"}}'
+cat Unreal/Saved/Mcp/mcp.json
+```
+
+The server answers before the editor has finished loading. If a call reports a slow task, wait and try again. Close only the editor that you opened. The tools can run Python, delete files and save assets, so treat generated art and saves [as usual](../AGENTS.md#save-and-asset-safety). The launcher and the checks already choose free ports.
+
 ## Change and repair
 
 1. Edit the source. Re-run `./Unreal/play.sh --build`. Both Meadow and Warband use the hero sculpts. An edit to either hero can regenerate all 84 exports. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is restored with its partner from the shared cache. If that copy is missing or damaged, the editor imports the pair from the local FBX. The rest of the bestiary stays in place.
