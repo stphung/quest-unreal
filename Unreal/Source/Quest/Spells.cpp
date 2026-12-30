@@ -19,8 +19,8 @@ void AMeadowHUD::SpellEffects(bool Present)
     // plumes move on their own bones, well away from the casting hand.
     const bool Cinder = Present && Shape.Cast == Bestiary::Casting::Cinder;
     const bool Plumes = Cinder && BeastRig->GetBoneIndex(TEXT("Smoke3Near")) != INDEX_NONE;
-    if ((!Casting || !Cinder) && CinderSparks->IsActive())
-        CinderSparks->DeactivateImmediate();
+    if ((!Casting || !Cinder) && CinderTrail->IsActive())
+        CinderTrail->DeactivateImmediate();
     if (!Casting && !Plumes)
         return;
     Mesh Ray(false);
@@ -98,7 +98,7 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
     }
     const double Size = FMath::Max(.14, Hot);
     if (Flame)
-        SampleCinder(CinderSparks, Mouth, End, FVector4(T, Flyer, Tail, Size));
+        SampleCinder(CinderTrail, Mouth, End, FVector4(T, Flyer, Tail, Size));
     if (Flyer - Tail > MinSpellSpan)
     {
         if (Art == Kind::Origin)
@@ -121,18 +121,9 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
         }
         else if (Flame)
         {
-            // A rising cinder follows a ballistic arc and sheds sparks.
-            auto Arc = [&](double U) {return FMath::Lerp(Mouth,End,U) + Up*(31*sin(UE_DOUBLE_PI*U));};
-            const V FlameTip = Arc(Flyer);
-            // The head still follows the exact combat arc. Sweep two
-            // tongues back along its chord, never beyond the released tail.
-            for (int J = 0; J < 2; ++J)
-            {
-                const V Wake = Arc(FMath::Lerp(Flyer, Tail, J ? .63 : 1.)) - FlameTip;
-                const V AcrossWake = (Depth ^ Wake).GetSafeNormal();
-                Ray.Burn(FlameTip + AcrossWake * (J ? 8. : -4.) * Size, AcrossWake * ((J ? 25. : 37.) * Size),
-                         Wake + Up * (J ? -4. : 9.) * Flight, Mesh::Fuel::Torch, J + .94, J ? .72 : .96);
-            }
+            // A rising cinder follows a ballistic arc. Niagara trails its
+            // flames and sparks. The head keeps the exact combat arc.
+            const V FlameTip = Tip + Up * (31 * Flight);
             Ray.Oval(FlameTip,V(17,22,18)*Size,Glow,14,true);
             Ray.Oval(FlameTip-Depth*(13*Size),V(8,13,12)*Size,Core,12,true);
         }
@@ -407,7 +398,7 @@ bool AMeadowHUD::CheckEmbers()
            Check(.59f, {-.903, 44.217, 257.079}, .04827) && Clear(true, Dispersal) && Start() && Clear(true, 0);
 }
 
-static bool CheckCinder(UNiagaraComponent *FX)
+static bool CheckCinder(UNiagaraComponent *FX, UMaterialInterface *Fire)
 {
     const FVector Mouth(-3, 198, 161), End(-53, -82, 131);
     auto Check = [&](FVector From, FVector4 Cue, FVector First, double LastSize)
@@ -415,15 +406,38 @@ static bool CheckCinder(UNiagaraComponent *FX)
         SampleCinder(FX, From, End, Cue);
         TArray<FVector> Positions, Scale;
         TArray<int32> Dye;
-        if (!ReadBurst(FX, Positions, Scale, Dye) || Positions.Num() != 5 || Scale.Num() != 5 || Dye.Num() != 5)
+        TArray<FQuat> Turns;
+        if (!ReadBurst(FX, Positions, Scale, Dye, &Turns) || Positions.Num() != 7 || Scale.Num() != 7 || Dye.Num() != 7 ||
+            Turns.Num() != 7)
             return false;
-        for (int I = 0; I < 5; ++I)
-            if (Positions[I].ContainsNaN() || Scale[I].ContainsNaN() || Scale[I].X <= 0 || Dye[I] != 0)
+        for (int I = 0; I < 7; ++I)
+            if (Positions[I].ContainsNaN() || Scale[I].ContainsNaN() || Scale[I].GetMin() <= 0 ||
+                !Turns[I].IsNormalized() || Dye[I] != FMath::Max(0, I - 4))
                 return false;
+        // Each tongue is rooted at the head and ends where its wake does. Its
+        // width stays within seven degrees of the original painted card.
+        auto Arc = [&](double U) { return (End - From) * U + FVector(0, 0, 31 * sin(UE_DOUBLE_PI * U)); };
+        for (int J = 0; J < 2; ++J)
+        {
+            const FVector Head = Arc(Cue.Y), Wake = Arc(FMath::Lerp(Cue.Y, Cue.Z, J ? .63 : 1.)) - Head;
+            const FVector Across = (FVector::ForwardVector ^ Wake).GetSafeNormal();
+            const FVector Foot = Head + Across * ((J ? 8 : -4) * Cue.W);
+            const FVector Rise = Wake + FVector(0, 0, (J ? -4 : 9) * sin(UE_DOUBLE_PI * Cue.Y));
+            const FVector Wide = Turns[5 + J].RotateVector(FVector(0, Scale[5 + J].Y, 0));
+            const FVector Tall = Turns[5 + J].RotateVector(FVector(0, 0, Scale[5 + J].Z));
+            if (!(Positions[5 + J] - Tall * .92).Equals(Foot, .1) || !(Positions[5 + J] + Tall * 1.08).Equals(Foot + Rise, .1) ||
+                !FMath::IsNearlyEqual(Wide.Size(), (J ? 25 : 37) * Cue.W, .01) ||
+                (Wide.GetSafeNormal() | Across) < FMath::Cos(FMath::DegreesToRadians(7.)))
+                return false;
+        }
+        TArray<UMaterialInterface *> Used;
+        FX->GetUsedMaterials(Used);
+        if (!Used.Contains(Fire))
+            return false;
         // Niagara's vector sine approximates the vertical lift.
         const FVector Error = (Positions[0] - First).GetAbs();
         return FX->GetComponentLocation().Equals(From) && Error.X < .001 && Error.Y < .001 && Error.Z < .05 &&
-               Scale.Last().Equals(FVector(LastSize), .001);
+               Scale[4].Equals(FVector(LastSize), .001);
     };
     auto Clear = [&]()
     {
@@ -549,7 +563,8 @@ bool AMeadowHUD::PrepareImpacts()
     };
     Chips = Prepare(System, Sparks, 220);
     CounterChips = Prepare(System, CounterSparks, 220);
-    CinderSparks = Prepare(Cinder, nullptr, 1000);
+    CinderTrail = Prepare(Cinder, nullptr, 1000);
+    CinderTrail->SetVariableMaterial(TEXT("User.CinderFire"), WorldFire);
     for (auto &Hook : FishingSpray)
         Hook = Prepare(Spray, nullptr, 400);
     Embers = Prepare(Defeat, nullptr, 300);
@@ -560,7 +575,7 @@ bool AMeadowHUD::PrepareImpacts()
         UE_LOG(LogTemp, Error, TEXT("Niagara impact smoke test failed"));
         return false;
     }
-    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckCinder(CinderSparks))
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckCinder(CinderTrail, WorldFire))
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara Cinder smoke test failed"));
         return false;
