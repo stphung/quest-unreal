@@ -141,9 +141,12 @@ class FPreview final : public FGCObject
         Shot Out;
         Marks->See(Out, T, *Who, Tagged(TEXT("Guest"), static_cast<AQuestSceneHero *>(nullptr)), *Glow, Eye, V::ZeroVector);
         Scene->Dress(T < 0. ? -FMath::Max(.001, T - Marks->Opening()) : T, Out);
-        Shine(Out.Light, Eye->GetComponentRotation().Yaw, Rig, Home);
-        Look->Settings.BloomIntensity = Out.Light.Bloom;
-        Look->Settings.VignetteIntensity = Out.Light.Vignette;
+        if (!Scene->OnRoad())
+        {
+            Shine(Out.Light, Eye->GetComponentRotation().Yaw, Rig, Home);
+            Look->Settings.BloomIntensity = Out.Light.Bloom;
+            Look->Settings.VignetteIntensity = Out.Light.Vignette;
+        }
         Leaves->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
         FHeroStep Step{FTransform(FRotator(0, Out.Hero.Facing().Rotator().Yaw, 0), Out.Hero.Feet), float(Out.Hero.Steps), float(Out.Hero.Walk),
                        float(Actor::StepLength), Meadow::Build(Meadow::Figure::Rowan).Foot, V::ZeroVector, {}};
@@ -182,13 +185,24 @@ class FPreview final : public FGCObject
         Made->SetRootComponent(Root);
         Root->RegisterComponent();
         // The sequence counts from the middle of the level here.
-        Root->SetWorldLocation(-District);
+        if (!Scene->OnRoad())
+            Root->SetWorldLocation(-District);
         Rig = Hang(*Made);
         Home = {Rig.Fill->GetComponentRotation(), Rig.Face->GetComponentRotation(), Rig.Rim->GetComponentRotation(), Rig.Bounce->GetComponentRotation()};
         Rig.Sky->SetWorldLocation(V(0., 0., 420.));
         Leaves = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Verge.M_Verge")), Made);
-        auto Set = Stock(*Made, V::ZeroVector, {Parts, Lamps, Coats, Leaves});
-        Scene->Raise(Set);
+        auto Kit = Stock(*Made, V::ZeroVector, {Parts, Lamps, Coats, Leaves});
+        if (Scene->OnRoad())
+        {
+            // The game has a road already. Here it is part of the set, in its own light.
+            // The glow around the sun follows the camera there, and stays away here.
+            Mesh Ground(false), Vista(false), Dust(false), Mist(false), Sun(false);
+            Meadow::Backdrop(Ground, Vista, Dust, Mist, 1, 1, false, false, 0, FString(), &Sun);
+            Kit.Put(Ground, Set::EPaint::Living, true, FTransform::Identity);
+            Kit.Put(Vista, Set::EPaint::Living, false, FTransform::Identity);
+            Kit.Put(Mist, Set::EPaint::Glow, false, FTransform::Identity);
+        }
+        Scene->Raise(Kit);
         Look = NewObject<UPostProcessComponent>(Made);
         Picture(Look->Settings);
         // The camera of the sequence has the focus.

@@ -26,6 +26,14 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSceneSequenceTest, "Quest.Scenes.Sequence
 
 namespace
 {
+// The camera that the road always has.
+bool Ordinary(const Cinema::Lens &Seen)
+{
+    const FRotator Aim = (Seen.Target - Seen.Eye).Rotation();
+    return Seen.Eye.Equals({-1550., 0., 365.}, 1.) && FMath::Abs(Aim.Pitch + 9.) < .1 && FMath::Abs(Aim.Yaw) < .1 && FMath::Abs(Seen.View - 38.) < .1 &&
+           FMath::Abs(Seen.Stop - 3.85) < .05;
+}
+
 void Prove(FAutomationTestBase &Test, UWorld *World, const Cinema::Billing &Bill, double Stride)
 {
     using namespace Cinema;
@@ -103,6 +111,12 @@ void Prove(FAutomationTestBase &Test, UWorld *World, const Cinema::Billing &Bill
     const bool Sails = FCString::Strcmp(Bill.Moment, TEXT("Leviathan")) == 0;
     Test.TestTrue(Named(TEXT("nobody leaps faster than a sprint, unless something carries them")), Flown < (Wings ? *Wings : 1000.));
     Test.TestTrue(Named(TEXT("the palm is within reach")), Sails || Far < 90.);
+    if (Film->OnRoad())
+    {
+        // Nobody should see where it ends and the game goes on.
+        const auto Last = At(Film->Length());
+        Test.TestTrue(Named(TEXT("it ends in the ordinary picture")), Ordinary(Last.Camera) && Last.Dark < .001 && Last.Light.Sun > .999 && Last.Light.Sky > .999 && Film->Live(Film->Length()));
+    }
     double Off = 0.;
     for (int I = 0; I < 200; ++I)
     {
@@ -166,7 +180,6 @@ bool FQuestSceneOwnerTest::RunTest(const FString &)
     using namespace Cinema;
     // Take a name out when its scene lands.
     static const TMap<FString, int> Planned = {
-        {TEXT("Opening"), 342},
         {TEXT("ActOneEnds"), 3}, {TEXT("Departure"), 3}};
     FString Text, Rest;
     if (!TestTrue(TEXT("moments.rs opens"), FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Bridge/src/moments.rs")))) ||
@@ -243,9 +256,7 @@ bool FQuestRoadReelTest::RunTest(const FString &)
             if (T > 0. || Opens)
             {
                 Guide.See(T, Seen);
-                const FRotator Aim = (Seen.Target - Seen.Eye).Rotation();
-                TestTrue(Name + TEXT(" meets the ordinary picture"), Seen.Eye.Equals({-1550., 0., 365.}, 1.) && FMath::Abs(Aim.Pitch + 9.) < .1 && FMath::Abs(Aim.Yaw) < .1 &&
-                                                                          FMath::Abs(Seen.View - 38.) < .1 && FMath::Abs(Seen.Stop - 3.85) < .05);
+                TestTrue(Name + TEXT(" meets the ordinary picture"), Ordinary(Seen));
             }
     };
     Prove(Arrival::WatchReel, Arrival::WrittenWatch(), Arrival::Watch::Beats, true);
@@ -274,6 +285,8 @@ int Standing()
         }
     return Parts;
 }
+// The road of an opening scene is three great pieces. Every other set has more.
+int Fewest(const Cinema::Film &Film) { return Film.OnRoad() ? 3 : 6; }
 } // namespace
 
 bool FQuestScenePreviewTest::RunTest(const FString &Parameters)
@@ -287,7 +300,7 @@ bool FQuestScenePreviewTest::RunTest(const FString &Parameters)
                 TestTrue(TEXT("Its editor opens"), Editors->OpenEditorForAsset(Sequence));
                 return true;
             }));
-            AddCommand(new FUntilCommand([] { return Standing() > 5; },
+            AddCommand(new FUntilCommand([Least = Fewest(*Bill->Make())] { return Standing() >= Least; },
                                          [this, Bill] {
                                              AddError(FString::Printf(TEXT("%s has no set in the editor"), Bill->Moment));
                                              return true;

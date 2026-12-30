@@ -189,6 +189,7 @@ void AMeadowHUD::BeginPlay()
     GroundPart = MakePart();
     VistaPart = MakePart(false);
     MistPart = MakePart(false);
+    SunPart = MakePart(false);
     LinePart = MakePart(false);
     CatchPart = MakePart(false);
     CatchPart->SetVisibility(false);
@@ -762,7 +763,8 @@ void AMeadowHUD::Pose()
     const auto Fish = OnLocation && !Acting ? FishingNow : nullptr;
     const bool Boss =
         Run.Flag(TEXT("boss")) || (Dungeon && Dungeon->GetStringField(TEXT("room")) == TEXT("Boss"));
-    FString Name = Roster || Fish || !OnLocation || WaitingRoom ? FString() : Run.Text(TEXT("enemy"));
+    // Nobody waits on the road until the scene there hands it over.
+    FString Name = Roster || Fish || !OnLocation || WaitingRoom || (Acting && Film && Film->OnRoad()) ? FString() : Run.Text(TEXT("enemy"));
     // Quest has named the last guardian of the zone. It comes while the hero rests.
     if (Name.IsEmpty() && GateGuard.Coming)
         Name = GateGuard.Name;
