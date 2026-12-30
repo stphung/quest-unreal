@@ -46,6 +46,9 @@ ART_PACK = ROOT / "Saved/SourceBuild/pack.json"
 ENTITLEMENTS = ROOT / "Build/Mac/Resources/Quest.entitlements"
 # The oldest macOS that Unreal 5.9 supports. The library must not ask for a newer one.
 MACOS = "14.0"
+# OpenSSL records where its add-ons would be, which is inside this checkout. The
+# game has none, so name a folder that is always empty. Make reads this first.
+OPENSSL = "override ENGINESDIR = /var/empty\noverride MODULESDIR = /var/empty\n"
 # Playing takes 20 s. On a computer that has never run the game, Unreal then
 # waits for the graphics driver to finish compiling shaders before it closes.
 PLAY_LIMIT = 300
@@ -147,10 +150,15 @@ def build_library(target, log):
         flags.append("-Ctarget-feature=+crt-static")
         # Some of Quest's crates hold C, which records its paths too. Visual Studio's compiler reads CL.
         compiler["CL"] = f'"/d1trimfile:{cargo}"'
-    run("Building the Rust library", [
-        "cargo", "build", "--release", "--locked", "--manifest-path", bridge.CRATE / "Cargo.toml",
-        "--target-dir", bridge.CRATE / "target/package", "--target", target.triple], log,
-        CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), MACOSX_DEPLOYMENT_TARGET=MACOS, **compiler)
+    with TemporaryDirectory() as folder:
+        if target is MAC:
+            makefile = Path(folder) / "openssl.mk"
+            makefile.write_text(OPENSSL)
+            compiler["MAKEFILES"] = str(makefile)
+        run("Building the Rust library", [
+            "cargo", "build", "--release", "--locked", "--manifest-path", bridge.CRATE / "Cargo.toml",
+            "--target-dir", bridge.CRATE / "target/package", "--target", target.triple], log,
+            CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), MACOSX_DEPLOYMENT_TARGET=MACOS, **compiler)
     return library_path(target)
 
 
@@ -433,7 +441,7 @@ def check_icon(game, logs, target):
     return f"look at {logs / 'icon.png'}. It must show the sunrise crest"
 
 
-def check_privacy(game):
+def check_privacy(game, found=None):
     """No file may name the person or the folders that built it, or hold the playtest tools."""
     secrets = {str(folder) for folder in (Path.home(), REPO)}
     secrets |= {folder.replace("\\", "/") for folder in secrets}
@@ -443,7 +451,7 @@ def check_privacy(game):
     tools = (bridge.PLAYTEST_MARK, "Debug:Toggle", "QuestDrive=")
     patterns.update({text.encode(code): "the playtest tools" for text in tools for code in codes})
     longest = max(map(len, patterns))
-    for path in files(game):
+    for path in found or files(game):
         with path.open("rb") as stream:
             tail = b""
             for block in iter(lambda: stream.read(1 << 24), b""):
@@ -547,6 +555,7 @@ def check_play(game, logs):
                 (other / carried).parent.mkdir(parents=True)
                 shutil.copyfile(user / carried, other / carried)
             runs.append(play(game, computer, terminal, logs / f"play-{number}.log", PLAYER))
+            (logs / f"play-{number}.json").write_text(json.dumps(runs[-1], indent=1) + "\n")
             for shot in computer.rglob("Package-*.png"):
                 shutil.move(str(shot), str(logs / f"{number}-{shot.name}"))
         saves = list((user / PLAYER / "Saved/QuestProfiles").glob("*.json"))
@@ -760,7 +769,7 @@ def main(argv=None):
             source()
             RELEASES.mkdir(parents=True, exist_ok=True)
             path = build_library(machine(), RELEASES / "library.log")
-            print(f"PASS  {check_library(path)}\n{path}")
+            print(f"PASS  {check_library(path)}\nPASS  {check_privacy(path.parent, [path])}\n{path}")
         elif args.action == "steam":
             depots = {"Mac": args.mac_depot, "Windows": args.windows_depot}
             return steam(args.folders, args.app, {k: v for k, v in depots.items() if v is not None},

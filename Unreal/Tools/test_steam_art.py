@@ -4,6 +4,7 @@ from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 
 import icon
 import notices
@@ -126,6 +127,17 @@ class NoticeTests(unittest.TestCase):
         self.assertNotIn("code", text.split("Shared text")[1].split("====")[0])
         with self.assertRaisesRegex(RuntimeError, "bare 1.0.0"):
             notices.compose([one, self.crate("bare", {})], "2026")
+
+    def test_the_file_beside_the_game_opens_in_notepad(self):
+        packages = [self.crate("quest", {}, source=None), self.crate("used", {"LICENSE": "Terms"})]
+        nodes = [dict(id="quest", deps=[dict(pkg="used", dep_kinds=[dict(kind=None)])]), dict(id="used", deps=[])]
+        metadata = json.dumps(dict(packages=packages, resolve=dict(root="quest", nodes=nodes))).encode()
+        with mock.patch.object(notices.subprocess, "run", return_value=mock.Mock(stdout=metadata)):
+            notices.write(self.root, "aarch64-apple-darwin", "2026")
+        written = (self.root / notices.NAME).read_bytes()
+        self.assertTrue(written.startswith(b"\xef\xbb\xbfThird-party notices"))
+        self.assertIn("used 1.0.0 · MIT".encode(), written)
+        self.assertNotIn(b"\r", written)
 
 
 if __name__ == "__main__":
