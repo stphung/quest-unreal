@@ -547,22 +547,28 @@ struct Scene
     void Span(V A, V B, double Sag, bool Deck)
     {
         auto Point = [&](double T) { return FMath::Lerp(A, B, T) - Up * (Sag * sin(T * UE_DOUBLE_PI)); };
+        const Finish Timber(Grain::Wood, 0x755041), Cable(Grain::Steel, 0x667389);
+        const Finish Post(Grain::Wood, 0x543637), Rail(Grain::Cord, 0xc0894a), Cap(Grain::Bronze, 0xde9954);
         int Boards = FMath::Max(14, int((A - B).Length() / 31.));
         for (int I = 0; I < Boards; ++I)
         {
             V P = Point(double(I) / Boards), Q = Point((I + 1.) / Boards);
             if (Deck)
                 Vista.Block((P + Q) * .5, V(43., (Q - P).Length() * .48, 5.),
-                            Finish(0x755041).Shade(Pick(.74, 1.12)),
+                            Timber.Shade(Pick(.74, 1.12)),
                             FRotator(0, 0, -FMath::RadiansToDegrees(atan2(Q.Z - P.Z, Q.Y - P.Y))));
             for (int S : {-1, 1})
             {
                 V Rise(S * 39., 0., 0.);
                 V L = P + Rise, R = Q + Rise;
-                Vista.Stem(L, R, 4, 4, Steel);
-                Vista.Stem(L + Up * 54, R + Up * 54, 2.6, 2.6, Brass);
+                Vista.Stem(L, R, 4, 4, Cable, 10, true);
+                Vista.Stem(L + Up * 54, R + Up * 54, 2.6, 2.6, Rail, 10, true);
                 if (I % 3 == 0)
-                    Vista.Stem(L - Up * 5, L + Up * 62, 5, 5, Bark);
+                {
+                    Vista.Stem(L - Up * 5, L + Up * 62, 5., 5., Post, 14, true);
+                    for (double Height : {5., 48., 58.})
+                        Vista.Stem(L + Up * Height, L + Up * (Height + 3.), 5.8, 5.8, Cap, 14, true);
+                }
             }
         }
     }
