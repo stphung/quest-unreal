@@ -130,4 +130,84 @@ bool FQuestWoodlandTest::RunTest(const FString &Parameters)
     }
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestGroveSurfaces, "Quest.Environment.GroveSurfaces",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestGroveSurfaces::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    for (int Zone : {1, 2})
+        for (int Sub = 1; Sub <= 3; ++Sub)
+        {
+            Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+            Backdrop(Ground, Vista, Dust, Mist, Zone, Sub, false, false, 0, FString());
+            for (Mesh *Layer : {&Ground, &Vista})
+            {
+                const bool Sunny = Zone == 1 && Sub == 1;
+                const bool Far = Layer == &Vista;
+                const FString Name = FString::Printf(TEXT("Grove %d.%d %s"), Zone, Sub, Far ? TEXT("vista") : TEXT("ground"));
+                Layer->Apply(Part, nullptr);
+                const auto *Section = Part->GetProcMeshSection(0);
+                if (!TestNotNull(Name, Section))
+                    return false;
+                const auto &Vertices = Section->ProcVertexBuffer;
+                const auto &Indices = Section->ProcIndexBuffer;
+                TSet<Grain> Found;
+                int32 Wrong = 0, Mixed = 0, Detached = 0;
+                bool Pinned = false, Tip = false;
+                for (const auto &P : Vertices)
+                {
+                    const Grain Kind = Grain(P.Color.A);
+                    // Keep the flat sky wash and the distant sun and cloud banks.
+                    if (Far && Kind == Grain::Painted &&
+                        (Sunny ? P.Position.X > 4300. && P.UV1.X > .30 : P.Position.X == 2250. && P.UV1.X > 1.))
+                        continue;
+                    Wrong += Kind >= Grain::Count || P.UV1.Y >= 0. || P.Position.ContainsNaN() ||
+                             (Profile(Kind).Metal > .5f) != (P.UV0.Y > .5);
+                    if (Far && !Sunny && P.UV3.Y <= -1.)
+                    {
+                        // A branch and its leaves must sample wind in the same space.
+                        const V Rest(P.UV2.X, P.UV2.Y, P.UV3.X);
+                        Detached += !Rest.Equals(P.Position, .001);
+                        Pinned |= Kind == Grain::Bark && P.UV3.Y == -1.;
+                        Tip |= Kind == Grain::Leaf && P.UV3.Y < -1.5;
+                    }
+                    Found.Add(Kind);
+                }
+                for (int I = 0; I + 2 < Indices.Num(); I += 3)
+                {
+                    const uint8 Role = Vertices[Indices[I]].Color.A;
+                    Mixed += Vertices[Indices[I + 1]].Color.A != Role || Vertices[Indices[I + 2]].Color.A != Role;
+                }
+                TestEqual(Name + TEXT(" invalid physical vertices"), Wrong, 0);
+                TestEqual(Name + TEXT(" triangles crossing finish IDs"), Mixed, 0);
+                TestTrue(Name + TEXT(" bark and foliage"), Found.Contains(Grain::Bark) &&
+                         Found.Contains(Sunny && Far ? Grain::Needles : Grain::Leaf));
+                if (!Far)
+                    TestTrue(Name + TEXT(" trail and stones"), Found.Contains(Grain::Soil) && Found.Contains(Grain::Rock));
+                if (Far && !Sunny)
+                {
+                    TestEqual(Name + TEXT(" inconsistent wind coordinates"), Detached, 0);
+                    TestTrue(Name + TEXT(" fixed joints and moving leaves"), Pinned && Tip);
+                }
+                if (Sunny && Far)
+                    TestTrue(Name + TEXT(" keep and road"), Found.Contains(Grain::Stone) && Found.Contains(Grain::Soil));
+                // The opening pullback can see past the old edge at X = -384 cm.
+                if (Sunny && !Far)
+                    for (int Y : {-450, 0, 450})
+                        TestTrue(FString::Printf(TEXT("Opening foreground reaches below the frame at Y=%d"), Y),
+                                 Vertices.ContainsByPredicate([Y](const FProcMeshVertex &P) {
+                                     return P.Color.A == uint8(Grain::Grass) && P.Position.X <= -560. &&
+                                            FMath::Abs(P.Position.Y - Y) < 17.;
+                                 }));
+                if (!Far && !(Zone == 1 && Sub == 3))
+                    TestTrue(Name + TEXT(" grass at the verge"), Found.Contains(Grain::Grass));
+                if (Zone == 2 && Sub == 3)
+                    TestTrue(Name + TEXT(" silk and dew"), Found.Contains(Grain::Satin) && Found.Contains(Grain::Water));
+            }
+        }
+    return true;
+}
 #endif

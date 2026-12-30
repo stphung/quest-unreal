@@ -162,7 +162,7 @@ void Bole(Mesh &M, V Foot, V Elbow, V Crown, double Radius, Finish Bark, bool Cl
     });
 }
 
-void Buttress(Mesh &M, V Foot, V Chest, V End, double Radius, Finish Bark)
+void Buttress(Mesh &M, V Foot, V Chest, V End, double Radius, Finish Bark, bool Close)
 {
     // The long ridge sits above a broad embedded skirt. A lateral dogleg
     // lets the toe flow around a rock instead of ending in a blunt tube.
@@ -172,15 +172,19 @@ void Buttress(Mesh &M, V Foot, V Chest, V End, double Radius, Finish Bark)
     const Finish Shade = Blend(Bark, 0x251e31, .46).As(Grain::Bark);
     const Finish Light = Blend(Bark, 0xa7683c, .46);
     const int First = M.FirstVertex();
-    M.Patch(7, 6, [&](int I, int J) -> Mesh::PatchSample {
+    // Round the shoulders where the roots fill the foreground. Preserve
+    // the embedded edge so the toe still disappears into uneven ground.
+    const int Half = Close ? 10 : 3;
+    M.Patch(2 * Half + 1, 6, [&](int I, int J) -> Mesh::PatchSample {
         constexpr double Run[] = {0., .27, .51, .71, .9, 1.};
         constexpr double Lift[] = {1., .8, .43, .22, .096, 0.};
         constexpr double Girth[] = {1., .94, .86, .64, .4, .11};
-        const double T = Run[J], U = (3. - I) / 3., W = Girth[J] * Radius;
+        const double T = Run[J], U = (Half - I) / double(Half), W = Girth[J] * Radius;
         const V Base = FMath::Lerp(Foot, End, T) + Side * (Radius * .47 * sin(7. * T) * sin(Key));
         const V Spine = Base + (Chest - Foot) * Lift[J];
-        const double Edge = FMath::Abs(U);
-        const V Q = FMath::Lerp(Spine, Base - Up * (.46 * W), Edge) + Side * (W * U);
+        const double Edge = Close ? U * U : FMath::Abs(U);
+        const double Rib = Close ? .06 * (1. - Edge) * cos(U * 9. + Key + T * 3.) : 0.;
+        const V Q = FMath::Lerp(Spine, Base - Up * (.46 * W), Edge) + (Side * U + Up * Rib) * W;
         const V N = (Side * (1.6 * U) + Up * (.98 - .84 * Edge) + Out * Lift[J]).GetSafeNormal();
         const double Glint = FMath::SmoothStep(-.52, .82, 1. - 2. * Edge + .47 * U + .24 * sin(Key + T * 5.));
         return {Q, N, Blend(Shade, Light, Glint).Shade(.71 + .21 * N.Y + .16 * cos(Key))};

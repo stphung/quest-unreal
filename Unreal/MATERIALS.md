@@ -39,6 +39,12 @@ Unreal Data Validation follows the shared finish function through both `M_Meadow
 
 Use the shared [Haven palette](Source/Quest/HavenKit.h) for the village. Keep the discovery sequence on its approved finishes. The built dock uses a separate section of the same component for `M_Sea`. Its vertex colour holds foam, underwater light, shadow and thinness. Its UVs carry the wave displacement at miniature scale. The gray plan keeps still water on `M_Vision`. Compare the two states and check the camera in motion on Smooth. The automated checks cannot judge the look of the water or whether a silhouette reads well.
 
+### Check the Meadow and Dark Forest
+
+Run `Quest.Environment.Woodland` and `Quest.Environment.GroveSurfaces` in `make check-engine`. Check both the ground and vista in all six locations. Keep the sky, sun and cloud banks separate from physical surfaces. Check Sunny Fields in the opening film too. Its close camera reveals the flag stitching, lantern fittings, roots and road shoulder.
+
+Use Bark for branches, Leaf for foliage and fleshy mushroom caps, Satin for web silk and Water for dew. Apply the surface before a dye blend, which keeps the first finish. On moving branches, retain the same resting coordinates as the leaves for wind. Use local grain orientation on stationary timber. Check the fork stays still and the leaf tips move when the wind rises.
+
 ### Check Mountain Pass and Frozen Tundra
 
 Run `Quest.Environment.WinterSurfaces` in `make check-engine`. It checks the ground and vista in all seven parts of zones 3 and 6. The ridge cap takes Snow only where snow collects. Its exposed flank stays Rock. Keep Ice on the frozen lake and glacier faces. Use `survey` to check both sections on the live `M_Verge` instances. The sun, sky wash and clouds retain their painted lighting.

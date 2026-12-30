@@ -46,7 +46,7 @@ void Conifer(Mesh &M, V P, V Rise, Finish Needles, bool Snow, FRandomStream &See
 // A rising trunk with a flared foot. Use BendPoint with these same
 // three anchors for grafts, so they stay seated even on a leaning tree.
 void Bole(Mesh &M, V Foot, V Elbow, V Crown, double Radius, Finish Bark, bool Close);
-void Buttress(Mesh &M, V Foot, V Chest, V End, double Radius, Finish Bark);
+void Buttress(Mesh &M, V Foot, V Chest, V End, double Radius, Finish Bark, bool Close = false);
 
 void Broadleaf(Mesh &M, V Root, V Axis, double Width, double Fold, Finish Dye);
 
