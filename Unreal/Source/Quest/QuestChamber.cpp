@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Forging.h"
 #include "Components/PointLightComponent.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -7,13 +8,16 @@
 namespace QuestRooms
 {
 using Meadow::Finish;
+using Meadow::Grain;
 using Meadow::Mesh;
 using Meadow::V;
 const V U(0, 0, 1), R(0, 1, 0), F(-1, 0, 0);
-const Finish Bronze(0xad7135, .65, .31, .10), Gold(0xeebe60, .59, .29, .18);
-const Finish Iron(0x354054, .72, .19), Edge(0x789198, .64, .21, .11), Slate(0x292f49);
-const Finish Bone(0xb6a48a, .94, 0, .067), Coal(0x151526), Ember(0xff6934, .72, 0, 2.3);
-const Finish Sea(0x5ce3cb, .75, 0, 1.16), Amber(0xffcf61, .68, .05, 1.23);
+const Finish Bronze(Grain::Bronze, 0xcb8946, .46), Gold(Grain::Gold, 0xffcc64, .39);
+const Finish Link(Grain::WornSteel, 0x98b3c8, .5, .73), Tarnish(Grain::Iron, 0x57667a, .59, .67);
+const Finish Filigree(Grain::Gold, 0xffcd68, .43, .86, .14);
+const Finish Iron(Grain::Iron, 0x465979), Edge = Meadow::Forging::Steel, Slate(Grain::Stone, 0x292f49);
+const Finish Bone(Grain::Bone, 0xb6a48a), Ember(Grain::Crystal, 0xff6934, .27, 0, 2.3);
+const Finish Sea(Grain::Crystal, 0x5ce3cb, .27, 0, 1.16), Amber(Grain::Crystal, 0xffcf61, .27, 0, 1.23);
 
 enum class Hall
 {
@@ -87,7 +91,7 @@ Dressing Palette(Hall H)
     case Hall::TreasureReturn: return {0x4e335d, 0x999ada, 236, 870};
     case Hall::Guardian: return {0x184a4c, 0x56ffdf, 0, 2760};
     case Hall::Locked: return {0x663444, 0xff9144, 0, 1830};
-    case Hall::Throne: return {0x8c1634, 0xd24232, 0, 1910};
+    case Hall::Throne: return {0x8c1634, 0xff865d, 0, 2560};
     case Hall::Open: return {0x702338, 0x62dfc2, 285, 2890};
     case Hall::Released: return {0x1d706e, 0x61e8cf, 285, 3950};
     case Hall::Return: return {0x324252, 0x7ba7e9, 223, 1350};
@@ -141,7 +145,7 @@ void Chain(Mesh &M, V A, V B, double Drop)
     {
         const double T = (I + .5) / N;
         const V Along = (At(T + .01) - At(T - .01)).GetSafeNormal();
-        Rim(M, At(T), Along * 13, (Along ^ F) * (I % 2 ? 4.9 : 8.), 3.6, I % 2 ? Iron : Edge, 12);
+        Rim(M, At(T), Along * 13, (Along ^ F) * (I % 2 ? 4.9 : 8.), 3.6, I % 2 ? Tarnish : Link, 12);
     }
 }
 
@@ -155,7 +159,8 @@ void Sun(Mesh &M, V P, double Radius, Finish Light)
         M.Tri(Base + Side, Base - Side, P + Axis * Radius * (I % 2 ? .84 : 1.), Light, F);
     }
     Rim(M, P, U * Radius * .54, R * Radius * .54, Radius * .092, Light);
-    M.Oval(P, V(.11, .33, .33) * Radius, Light, 28, true);
+    M.Oval(P, V(.11, .37, .37) * Radius, Meadow::Forging::BlueSteel, 20, true);
+    Jewel(M, P + F * (Radius * .12), Radius * .193, Radius * .275, Sea);
 }
 
 void Drapes(Mesh &M, Hall H, int Side)
@@ -170,7 +175,7 @@ void Drapes(Mesh &M, Hall H, int Side)
             const double Q = (X - 9.) / 9., T = Y / 10.;
             const double Point = Royal ? 31 * FMath::Abs(Q) - 15 * cos(Q * 7.) : 42 * (1 - FMath::Abs(Q));
             return P - R * (Half * Q) - U * ((Fall + Point) * T) +
-                   F * (6.5 * sin(Q * 6.1 + T) + 6 * T + 3);
+                   F * (7.9 * sin(Q * 6.1 + T) + 2.5 * sin(Q * 12.4 - T) + 6 * T + 3);
         };
         M.Cloth(At, 18, 10, Silk.Woven(Royal ? Meadow::Grain::CutVelvet : Meadow::Grain::Satin).Shade(I ? .66 : 1.));
         for (int K : {1, 17})
@@ -178,27 +183,43 @@ void Drapes(Mesh &M, Hall H, int Side)
             const V Pin = At(K, 0);
             M.Stem(Pin - U * 12, Pin + U * 11, 3, 3, Bronze);
             for (int J = 0; J < 10; ++J)
-                M.Stem(At(K, J) + F, At(K, J + 1) + F, 1.45, 1.45, Bronze, 5);
+                M.Stem(At(K, J) + F, At(K, J + 1) + F, 1.45, 1.45, Filigree, 5);
         }
         for (int K = 0; K < 18; ++K)
-            M.Stem(At(K, 10) + F, At(K + 1, 10) + F, 1.8, 1.8, Bronze, 5);
-        const V Mark = P + F * 16 - U * (I ? 66 : 97);
+            M.Stem(At(K, 10) + F, At(K + 1, 10) + F, 1.8, 1.8, Filigree, 5);
+        // The inner line follows the same folds as the woven hem.
+        const Finish Border(Grain::Gold, 0xecaf5b, .5, .87, .07);
+        for (int S : {-1, 1})
+        {
+            const double X = 9 + S * 6.8;
+            for (int J = 0; J < 9; ++J)
+                M.Quad(At(X, J) + F * 1.8, At(X, J + 1) + F * 1.8,
+                       At(X + S * .29, J + 1) + F * 1.8, At(X + S * .29, J) + F * 1.8, Border, F);
+        }
+        for (int K = 2; K < 16; ++K)
+            M.Quad(At(K, 9) + F * 1.8, At(K + 1, 9) + F * 1.8, At(K + 1, 9.12) + F * 1.8, At(K, 9.12) + F * 1.8, Border, F);
+        for (int J : {2, 7})
+        {
+            const V Stud = At(9, J) + F * 3.;
+            Jewel(M, Stud, Half * .104, Half * .17, Filigree);
+        }
+        const V Mark = P + F * 18 - U * (I ? 66 : 97);
         const double W = Half * .47;
         if (Royal)
         {
-            Jewel(M, Mark, W, W * 1.7, Bronze);
+            Jewel(M, Mark, W, W * 1.7, Filigree);
             for (int S : {-1, 1})
                 M.HornCurve(Mark + R * (S * W * .55), Mark + R * (S * W * 1.4),
-                            Mark + R * (S * W * 1.4) + U * (W * 1.17), 4.2, Gold);
+                            Mark + R * (S * W * 1.4) + U * (W * 1.17), 4.2, Filigree);
             Jewel(M, Mark + F * W * .49, W * .41, W * .74, Ember);
         }
         else if (H == Hall::Entrance || H == Hall::Vestibule || H == Hall::Released)
-            Sun(M, Mark, W * 1.41, Gold);
+            Sun(M, Mark, W * 1.41, Filigree);
         else
         {
-            Jewel(M, Mark, W, W * 1.6, Bronze);
-            Jewel(M, Mark + F * W * .4, W * .62, W * 1.13, Silk);
-            Jewel(M, Mark + F * W * .73, W * .26, W * .51, Gold);
+            Jewel(M, Mark, W, W * 1.6, Filigree);
+            Jewel(M, Mark + F * W * .4, W * .68, W * 1.18, Meadow::Forging::BlueSteel);
+            Jewel(M, Mark + F * W * .73, W * .32, W * .67, H == Hall::Treasure || H == Hall::TreasureReturn ? Sea : Filigree);
         }
     }
 }
@@ -234,7 +255,7 @@ void Seal(Mesh &M, Hall H)
 {
     const bool Guard = H == Hall::Guardian, Broken = H == Hall::Released || H == Hall::Open;
     const V Bow(416, -38, 266), End(416, 51, 177);
-    const Finish Brass(0xc58b43, .76, .28, .09);
+    const Finish Brass(Grain::Bronze, 0xe9ab60, .49, .88, .06);
     for (int S : {-1, 1})
     {
         const V Anchor(438, S * 147, 294);
@@ -271,18 +292,18 @@ void Seal(Mesh &M, Hall H)
             for (int I = 0; I < 9; ++I)
                 M.Stem(At(K, I) + F, At(K, I + 1) + F, 2, 2, Bronze, 6);
         for (int K = 0; K < 16; ++K)
-            M.Stem(At(K, 9) + F, At(K + 1, 9) + F, 2.8, 2.8, Gold, 6);
+            M.Stem(At(K, 9) + F, At(K + 1, 9) + F, 2.8, 2.8, Filigree, 6);
 
         const V Stem = (End - Bow).GetSafeNormal(), Cross = (R + U).GetSafeNormal();
         Rim(M, Bow - F * 3, U * 34, R * 34, 15, Brass);
-        Rim(M, Bow + F * 4, U * 32, R * 32, 7, Gold);
+        Rim(M, Bow + F * 4, U * 32, R * 32, 7, Filigree);
         M.Stem(Bow + U * 22, Bow - U * 22, 3, 3, Bronze);
         Jewel(M, Bow + F * 3, 9, 14, Sea);
-        M.Stem(Bow + Stem * 23, End + Stem * 7, 9, 8, Gold, 12);
+        M.Stem(Bow + Stem * 23, End + Stem * 7, 9, 8, Filigree, 12);
         for (int I : {0, 23})
         {
             const V Tooth = End - Stem * I;
-            M.Stem(Tooth, Tooth + Cross * (I ? 21 : 29), 6.4, 5.2, Gold);
+            M.Stem(Tooth, Tooth + Cross * (I ? 21 : 29), 6.4, 5.2, Filigree);
         }
         for (int I : {34, 44, 87, 96})
             M.Stem(Bow + Stem * I, Bow + Stem * (I + 6), 13, 12, I == 44 ? Amber : Bronze, 10);
@@ -291,7 +312,7 @@ void Seal(Mesh &M, Hall H)
 
     // The padlock clasps two binding straps across the oak crossbar.
     const V P(417, 0, 209);
-    const Finish Oak(0x673733);
+    const Finish Oak(Grain::Wood, 0x673733);
     M.Block(P - F * 50, {15, 167, 25}, Oak);
     for (int S : {-1, 1})
     {
@@ -325,18 +346,34 @@ void Seal(Mesh &M, Hall H)
         Gouge(M, P + V(-22, S * 29, -8), V(0, -S * 12, 15), U * 3, Brass);
     }
     const V Hole = P + F * 22 + U * 7;
-    M.Stem(Hole, Hole + F * 3, 12, 12, Coal, 20);
-    M.Tri(Hole, Hole - U * 28 - R * 10, Hole - U * 28 + R * 10, Coal, F);
+    M.Stem(Hole, Hole + F * 3, 12, 12, Meadow::Forging::Oxide, 20);
+    M.Tri(Hole, Hole - U * 28 - R * 10, Hole - U * 28 + R * 10, Meadow::Forging::Oxide, F);
+}
+
+// A hammered strap has a dark return and two narrow burnished edges.
+void Strap(Mesh &M, V P, V A, V B, Finish Body, Finish Lip)
+{
+    const V End = B.GetSafeNormal() * 1.7;
+    M.Quad(P - A - B + End, P + A - B + End, P + A + B - End, P - A + B - End, Body, F);
+    for (int S : {-1, 1})
+    {
+        const V Outer = P + B * S - F * 1.6;
+        const V Inner = P + (B - End) * S;
+        M.Quad(Outer - A, Outer + A, Inner + A, Inner - A, Lip, F);
+    }
 }
 
 void DoorPanel(Mesh &M, int S)
 {
-    M.Block({483, S * 82.5, 175}, {2, 82.5, 175}, 0x200f20);
+    M.Block({483, S * 82.5, 175}, {2, 82.5, 175}, Finish(Grain::Wood, 0x200f20));
     for (int K = 0; K < 6; ++K)
     {
         const double Y = S * (15 + K * 27), Top = 204 + sqrt(174 * 174 - Y * Y);
-        const Finish Oak(K % 2 ? 0x5a1727 : 0x481626, .94);
+        const Finish Oak(Grain::Wood, K % 2 ? 0x9c4733 : 0x713123, .56);
         M.Block({475, Y, Top * .5}, {8, 13, Top * .5}, Oak);
+        const V Rail(466.8, Y - 12., 0.);
+        M.Quad(Rail, Rail + R * 2.6 + F * 1.8, Rail + R * 2.6 + F * 1.8 + U * Top,
+               Rail + U * Top, Oak.Shade(1.47), F);
         Gouge(M, {466, Y - 6, Top - 18}, {0, 3, -83}, R * 2.3, Oak);
         Gouge(M, {466, Y + 7, 66}, {0, -5, 126}, R * 2.8, Oak);
     }
@@ -344,12 +381,16 @@ void DoorPanel(Mesh &M, int S)
     {
         const V Hinge(460, S * 96, Z);
         M.Block(Hinge, {6, 65, 11}, Iron);
+        Strap(M, Hinge + F * 7.8, R * 65, U * 10, Tarnish, Edge);
+        Jewel(M, Hinge + F * 8 + R * (-S * 63), 12, 13, Filigree);
         for (int Y : {-41, 0, 45})
-            M.Stem(Hinge + F * 5 + R * Y, Hinge + F * 12 + R * Y, 5, 4, Bronze);
+            M.Stem(Hinge + F * 5 + R * Y, Hinge + F * 12 + R * Y, 5, 3, Filigree);
     }
 }
+
 void CrownLock(Mesh &M)
 {
+    TGuardValue<bool> Keep(M.KeepFacets, true);
     const V P(416, 0, 238);
     for (int S : {-1, 1})
     {
@@ -358,21 +399,27 @@ void CrownLock(Mesh &M)
         Chain(M, Bolt + F * 12, P + R * (S * 53), 26);
     }
 
-    // A horned death mask in beaten steel, with a long animal jaw.
-    Relief(M, P, {{-52, 17}, {-37, 47}, {37, 47}, {52, 17}, {40, -15}, {20, -41}, {-20, -41}, {-40, -15}}, 18, Bone);
+    // Chased steel forehead, cheek guards and gilt bindings on the horned mask.
+    const Finish Plate(Grain::WornSteel, 0x586c8b, .38, .86);
+    const Finish Ivory(Grain::Horn, 0xffdf9f, .38);
+    const Finish Bright(Grain::Steel, 0xafd7f5, .32, .87);
+    Relief(M, P, {{-52, 17}, {-37, 47}, {37, 47}, {52, 17}, {40, -15}, {20, -41}, {-20, -41}, {-40, -15}}, 18, Bone.Shade(1.47));
     for (int S : {-1, 1})
     {
         const V Root = P + V(0, S * 42, 24);
-        M.HornCurve(Root, Root + V(8, S * 51, -14), Root + V(-3, S * 69, 59 + S * 9), 19, Bone);
+        M.HornCurve(Root, Root + V(8, S * 51, -14), Root + V(-3, S * 69, 59 + S * 9), 19, Ivory);
         M.Stem(Root, Root + R * (S * 13), 21, 18, Iron, 14);
-        M.Stem(Root + R * (S * 12), Root + R * (S * 19), 19, 16, Bronze, 14);
+        M.Stem(Root + R * (S * 12), Root + R * (S * 19), 19, 16, Filigree, 14);
+        M.Stem(Root + R * (S * 20), Root + R * (S * 23), 16, 14, Gold, 14);
 
         const double D = S;
-        Relief(M, P + F * 20, {{D * 6, 4}, {D * 43, 17}, {D * 37, -5}, {D * 20, -16}, {D * 8, -8}}, 4, Coal);
+        Relief(M, P + F * 20, {{D * 6, 4}, {D * 43, 17}, {D * 37, -5}, {D * 20, -16}, {D * 8, -8}}, 4, Bone.Shade(.052));
         const V Eye = P + F * 27 + R * (S * 20);
         M.Tri(Eye - R * (S * 9) - U, Eye + R * (S * 14) + U * 7, Eye - U * 6, Ember, F);
-        Relief(M, P + F * 23, {{D * 5, 5}, {D * 17, 18}, {D * 57, 29}, {D * 43, 13}}, 8, Bronze);
-        Relief(M, P + F * 16, {{D * 22, -16}, {D * 47, 2}, {D * 38, -28}, {D * 27, -38}}, 8, Bone.Shade(.68));
+        Relief(M, P + F * 23, {{D * 5, 5}, {D * 17, 18}, {D * 57, 29}, {D * 43, 13}}, 8, Filigree);
+        Relief(M, P + F * 16, {{D * 22, -16}, {D * 47, 2}, {D * 38, -28}, {D * 27, -38}}, 8, Plate);
+        M.Tri(P + V(-25, D * 24, -15), P + V(-20, D * 46, 1),
+              P + V(-24, D * 28, -31), Bright, F);
         M.HornCurve(P + V(-16, S * 29, -25), P + V(-22, S * 31, -53),
                     P + V(-29, S * 14, -72), 8, Bone);
         for (int K : {0, 1})
@@ -381,10 +428,16 @@ void CrownLock(Mesh &M)
             M.Stem(Jaw, Jaw + V(-3, -S * 2, K ? -17 : -26), 6, 2.2, Bone, 7);
         }
     }
-    Relief(M, P + F * 13, {{-55, 25}, {-34, 53}, {0, 70}, {34, 53}, {55, 25}, {0, 6}}, 11, Iron);
-    Jewel(M, P + F * 27 + U * 35, 17, 45, Bronze);
-    Jewel(M, P + F * 36 + U * 36, 8, 22, Ember);
-    Relief(M, P + F * 24, {{0, -6}, {11, -28}, {-11, -28}}, 3, Coal);
+    Relief(M, P + F * 13, {{-55, 25}, {-34, 53}, {0, 70}, {34, 53}, {55, 25}, {0, 6}}, 11, Plate);
+    for (int S : {-1, 1})
+    {
+        const V Point = P + F * 27 + U * 33;
+        M.Tri(Point - U * 23, Point + R * (S * 34) + U * 17 - F * 3, Point + F * 5, Bright, F);
+    }
+    Jewel(M, P + F * 27 + U * 35, 17, 45, Filigree);
+    Jewel(M, P + F * 36 + U * 36, 12, 30, Meadow::Forging::Oxide);
+    Jewel(M, P + F * 40 + U * 36, 8, 22, Ember);
+    Relief(M, P + F * 24, {{0, -6}, {11, -28}, {-11, -28}}, 3, Bone.Shade(.052));
 }
 
 // The crown and bands move as one rigid body around the two rear pins.
@@ -394,43 +447,60 @@ const V CofferPin = CofferBase - F * 42 + U * 60;
 
 void BuildCrown(Mesh &Top)
 {
-    const Finish Timber(0x88432a, .81), RimGold(0xbd7332, .64, .38, .08);
-    constexpr int Ribs = 24;
+    TGuardValue<bool> Keep(Top.KeepFacets, true);
+    const Finish Timber(Grain::Wood, 0x773a25, .56), RimGold(Grain::Bronze, 0xe49d4c, .46);
+    constexpr int Ribs = 64;
     auto Profile = [](int I, double Y, double Offset = 0.) {
         const double A = I * UE_DOUBLE_PI / Ribs;
         return F * (42 - (42 + Offset) * cos(A)) + U * ((48 + Offset) * sin(A)) + R * Y;
     };
-    for (int I = 0; I < Ribs; ++I)
+    // Ellipse normals run continuously across each bent stave and metal strap.
+    auto Panel = [&](int Begin, int Count, double L, double H, double Depth, Finish Paint) {
+        Top.Patch(Count + 1, 2, [&](int K, int J) -> Mesh::PatchSample {
+            const int I = Begin + K;
+            const double A = I * UE_DOUBLE_PI / Ribs;
+            const V Out = (U * (42 + Depth) * sin(A) - F * (48 + Depth) * cos(A)).GetSafeNormal();
+            return {Profile(I, (Depth < 0) == bool(J) ? H : L, Depth), Depth < 0 ? -Out : Out, Paint};
+        });
+    };
+    const int32 Start = Top.FirstVertex();
+    for (int B = 0; B < 8; ++B)
     {
-        const V Out = (Profile(I, 0) + Profile(I + 1, 0)) * .5 - F * 42;
-        const double Grain = .81 + .14 * sin(2.13 * (I / 3));
-        auto Panel = [&](double Left, double Right, double Depth, Finish Paint) {
-            Top.Quad(Profile(I, Left, Depth), Profile(I, Right, Depth),
-                     Profile(I + 1, Right, Depth), Profile(I + 1, Left, Depth),
-                     Paint, Depth < 0 ? -Out : Out);
-        };
-        Panel(-84, 84, 0, Timber.Shade(Grain));
-        Panel(-84, 84, -4, Timber.Shade(Grain * .76));
-        if (I % 3 == 0 && I)
-            for (double D : {0., -4.})
-                Top.Stem(Profile(I, -82, D), Profile(I, 82, D), .62, .62, Coal, 5);
-        for (int S : {-1, 1})
+        const double Dye = .89 + .17 * sin(2.13 * B);
+        Panel(B * (Ribs / 8), Ribs / 8, -84, 84, 0, Timber.Shade(Dye));
+        Panel(B * (Ribs / 8), Ribs / 8, -84, 84, -4, Timber.Shade(Dye * .76));
+    }
+    Top.AlongTimber(Start, R);
+    for (int I = Ribs / 8; I < Ribs; I += Ribs / 8)
+        for (double D : {0., -4.})
+            Top.Stem(Profile(I, -82, D), Profile(I, 82, D), .54, .54, Timber.Shade(.15), 6);
+    for (int S : {-1, 1})
+    {
+        const double End = S * 84.;
+        for (int I = 0; I < Ribs; ++I)
         {
-            const double End = S * 84.;
             Top.Tri(F * 42 + R * End, Profile(I, End), Profile(I + 1, End), Timber, R * S);
             Top.Tri(F * 42 + R * (End - S * 2), Profile(I, End - S * 2, -4),
                     Profile(I + 1, End - S * 2, -4), Timber.Shade(.59), -R * S);
-            for (int Y : {S * 52, S * 80})
+        }
+        for (int Y : {S * 52, S * 80})
+        {
+            Panel(0, Ribs, Y - 6, Y + 6, 2.8, RimGold);
+            Panel(0, Ribs, Y - 6, Y + 6, -5, Meadow::Forging::BlueSteel);
+            for (int Sign : {-1, 1})
+                for (int Face : {-1, 1})
+                    Top.Patch(Ribs + 1, 3, [&](int I, int J) -> Mesh::PatchSample {
+                        const int Step = Sign * Face > 0 ? 2 - J : J;
+                        const double A = I * UE_DOUBLE_PI / Ribs;
+                        const V Normal = (U * (42 * sin(A)) - F * (48 * cos(A))).GetSafeNormal() * Face;
+                        const double Depth = (Face < 0 ? -5.1 : 2.9) + Face * (Step == 1 ? 1.34 : .04);
+                        return {Profile(I, Y + Sign * (4. + Step), Depth),
+                                (Normal + R * (Sign * (Step - 1) * 1.12)).GetSafeNormal(), Gold};
+                    });
+            for (int I = 8; I < Ribs; I += 16)
             {
-                Panel(Y - 6, Y + 6, 2.8, RimGold);
-                Panel(Y - 5, Y + 5, -5, Bronze);
-                for (int J : {-1, 1})
-                    Top.Stem(Profile(I, Y + J * 5, 1), Profile(I + 1, Y + J * 5, 1), 2., 2., Gold, 7);
-                if (I % 6 == 3)
-                {
-                    Top.Oval(Profile(I, Y, 3.), {3, 3, 3}, Gold, 10, true);
-                    Top.Oval(Profile(I, Y, -5.), {2, 2, 2}, Gold, 8, true);
-                }
+                Top.Oval(Profile(I, Y, 3.), {3, 3, 3}, Gold, 14, true);
+                Top.Oval(Profile(I, Y, -6.), {3.1, 3.1, 3.1}, Filigree, 14, true);
             }
         }
     }
@@ -439,19 +509,55 @@ void BuildCrown(Mesh &Top)
         Top.Block(R * (S * 84) + F * 42 + U * 3., {44, 3, 3}, RimGold);
         Top.Stem(R * (S * 52 - 10), R * (S * 52 + 10), 5., 5., Bronze, 14);
     }
+    // The inside of the lid faces the player after the hinge swings open.
+    const V Badge = Profile(42, 0, -6);
+    const V Slant = (F * -.5 - U * .866).GetSafeNormal();
+    const V Rise = (F * .866 - U * .5).GetSafeNormal();
+    const V A[] = {Rise * 17, R * 14, -Rise * 17, -R * 14, Rise * 17};
+    for (int I = 0; I < 4; ++I)
+    {
+        Top.Quad(Badge + A[I], Badge + A[I + 1], Badge + A[I + 1] * .73 + Slant * 3.,
+                 Badge + A[I] * .73 + Slant * 3., Filigree, Slant);
+        Top.Tri(Badge + A[I] * .73 + Slant * 3., Badge + A[I + 1] * .73 + Slant * 3.,
+                Badge + Slant * 8., Finish(Grain::Crystal, 0x0f716e, .25, 0, .36), Slant);
+    }
     Top.Block(F * 83 + U * 3, {5, 86, 3}, RimGold);
     Top.Block(F * 87 + U * 6, {3, 11, 9}, Gold);
     Top.Block(F * 91 + U * 6, {1.5, 7, 5}, Bronze);
 }
 
+// A rolled edge catches a narrow moving reflection around the recessed face.
+void Sovereign(Mesh &M, V Base, V Axis, double Size, double H, double Spin, bool VisibleFace)
+{
+    const V N = Axis.GetSafeNormal();
+    const Finish GoldFace(Grain::Gold, 0xffc759, .29, .99);
+    const Finish EdgeGold(Grain::Gold, 0xffda79, .235, .99);
+    Meadow::Forging::Turn(M, N, {{0, Size * .92, .66, GoldFace},
+                                  {H * .2, Size, .92, EdgeGold},
+                                  {H * .72, Size, .95, GoldFace},
+                                  {H, Size * .93, 1.15, EdgeGold},
+                                  {H, Size * .82, 1., EdgeGold},
+                                  {H * .82, Size * .75, .91, GoldFace}}, Base);
+    if (!VisibleFace)
+        return;
+    const V A = (N ^ R).GetSafeNormal(), B = N ^ A;
+    const V X = (A * cos(Spin) + B * sin(Spin)) * Size;
+    const V Y = N ^ X;
+    const V C = Base + N * (H * .82);
+    const V Points[] = {Y * .63, X * .48, -Y * .63, -X * .48, Y * .63};
+    for (int J = 0; J < 4; ++J)
+        M.Tri(C + Points[J], C + Points[J + 1], C + N * .87, EdgeGold, N);
+}
+
 void BuildCoffer(Mesh &M, Mesh &Stars, bool FirstVisit, int Seed)
 {
+    TGuardValue<bool> Keep(M.KeepFacets, true);
     // process_dungeon_events grants loot on every EnteredRoom, including
     // a cleared cell. Present the real award on both visits.
     FRandomStream Dice(Seed);
     const V P = CofferBase;
-    const Finish Oak(0x804027), Inset(0x421f25), Trim(0xac6b32, .74, .32, .082);
-    const Finish Rivet(0xdda451, .6, .38, .14);
+    const Finish Oak(Grain::Wood, 0xad5b32, .5), Inset(Grain::Wood, 0x421f25), Trim(Grain::Bronze, 0xd49047, .46);
+    const Finish Rivet(Grain::Gold, 0xffcf69, .34, .9, .075);
     // Low flagstones and broken masonry, with a recess around the feet.
     for (int K = -2; K <= 2; ++K)
     {
@@ -463,7 +569,7 @@ void BuildCoffer(Mesh &M, Mesh &Stars, bool FirstVisit, int Seed)
     {
         const double Angle = I * 2.4, Size = Dice.FRandRange(4, 14);
         const V Rubble = P + V(72 * cos(Angle), 120 * sin(Angle), -10);
-        M.Oval(Rubble, V(1, 1.49, .72) * Size, Iron.Shade(Dice.FRandRange(.63, 1.43)), 8);
+        M.Oval(Rubble, V(1, 1.49, .72) * Size, Slate.As(Grain::Rock).Shade(Dice.FRandRange(.63, 1.43)), 8);
     }
     M.Block(P + U * 29, {41, 83, 29}, Inset);
     for (int I = 0; I < 3; ++I)
@@ -479,17 +585,20 @@ void BuildCoffer(Mesh &M, Mesh &Stars, bool FirstVisit, int Seed)
     }
     for (int Z : {5, 56})
         M.Block(P + U * Z, {44, 86, 4}, Trim);
-    M.Block(P + U * 58, {37, 78, 1.2}, Coal);
+    for (int Z : {5, 56})
+        Strap(M, P + F * 44.8 + U * Z, R * 86, U * 4, Bronze, Rivet);
+    M.Block(P + U * 58, {37, 78, 1.2}, Inset.Shade(.28));
     for (int S : {-1, 1})
     {
         for (int Y : {52, 80})
         {
             const V Band = P + R * (S * Y);
             M.Block(Band + U * 30, {45, 6, 30}, Trim);
-            for (int Z : {15, 49})
+            Strap(M, Band + U * 30 + F * 46.6, U * 29, R * 6, Link, Rivet);
+            for (int Z : {12, 31, 49})
             {
-                M.Oval(Band + F * 46 + U * Z, {2.2, 3, 3}, Rivet, 8, true);
-                Gouge(M, Band + F * 45.5 + U * (Z - 7) - R * 5, R * 9 + U * 3, U * 2, Trim);
+                M.Oval(Band + F * 47.5 + U * Z, {2.7, 2.9, 2.9}, Rivet, 14, true);
+                Gouge(M, Band + F * 46.8 + U * (Z - 7) - R * 5, R * 9 + U * 3, U * 2, Trim);
             }
         }
         for (int J : {-1, 1})
@@ -502,26 +611,34 @@ void BuildCoffer(Mesh &M, Mesh &Stars, bool FirstVisit, int Seed)
     }
     const V Clasp = P + F * 45 + U * 42;
     Relief(M, Clasp, {{-19, 14}, {19, 14}, {16, -12}, {0, -23}, {-16, -12}}, 4, Trim);
-    Jewel(M, Clasp + F * 6, 9, 13, FirstVisit ? Sea : Amber);
-    M.Oval(P + U * 59, {33, 74, 13}, Trim, 28, true);
+    Relief(M, Clasp + F * 5, {{-16, 11}, {16, 11}, {13, -10}, {0, -19}, {-13, -10}}, 2, Tarnish);
+    Jewel(M, Clasp + F * 8, 11, 16, Rivet);
+    Jewel(M, Clasp + F * 11, 8, 12, FirstVisit ? Sea : Amber);
+    M.Oval(P + U * 59, {33, 74, 13}, Bronze.Shade(.67), 36, true);
     for (int I = 0; I < 35; ++I)
     {
         const double T = I * 2.4, D = sqrt((I + .5) / 35.);
         V A = P + V(25. * D * cos(T), 62. * D * sin(T), 74 - D * D * 13);
         const double Width = Dice.FRandRange(6, 10);
-        M.Stem(A, A + U * Dice.FRandRange(4, 10), Width, Width, I % 4 == 0 ? Gold : Trim, 12);
+        const double Lift = Dice.FRandRange(4, 10);
+        const V Axis = U + F * (.29 + .46 * cos(T * 3.)) + R * (.54 * sin(T));
+        Sovereign(M, A + U * (Lift - 4.), Axis, Width * 1.12, 3.2, T, true);
     }
     for (int S : {-1, 1})
     {
         const V Gem = P + V(-14, S * 39, 77);
         const uint32 Dye = FirstVisit ? (S > 0 ? 0x3cd7bd : 0xcd2864) : (S > 0 ? 0xa86bed : 0x55a9e8);
-        Jewel(M, Gem, 11, 15, Finish(Dye, .72, 0, .63));
+        Jewel(M, Gem, 11, 15, Finish(Grain::Crystal, Dye, .26, 0, .63));
         for (int I = 0; I < 3; ++I)
         {
-            const V A = P + V(-48. + I * 17., S * (92 + I * 9), -1);
+            const V A = P + V(-51. + I * 19., S * (92 + I * 11), -1);
             const int Stack = Dice.RandRange(3, 7);
             for (int J = 0; J < Stack; ++J)
-                M.Stem(A + U * J * 3.7, A + U * (J * 3.7 + 3.6), 11, 10, J % 2 ? Gold : Trim, 14);
+            {
+                const double Turn = 2.13 * J + I + S;
+                const V Offset = R * (1.35 * sin(Turn)) + F * cos(Turn);
+                Sovereign(M, A + U * J * 3.7 + Offset, U, 11., 3.68, Turn, J + 1 == Stack);
+            }
         }
     }
     for (int I = 0; I < 11; ++I)
@@ -537,9 +654,9 @@ void Court(Mesh &M, bool Dawn)
     // The fanlight sits at the far end of the stair. Keep the gate open
     // beneath its sill, with a cooler reflection on the walk back.
     const V P(662, 0, 154);
-    const Finish Day = Dawn ? Amber : Finish(0x8abbd9, .84, 0, .64);
-    const Finish Glass = Dawn ? Finish(0x238a87, .62, 0, .47) : Finish(0x2c678b, .69, 0, .32);
-    const Finish Ray = Dawn ? Finish(0xf4a042, .65, 0, .64) : Finish(0x6599c8, .67, 0, .46);
+    const Finish Day = Dawn ? Amber : Finish(Grain::Crystal, 0x8abbd9, .84, 0, .64);
+    const Finish Glass = Dawn ? Finish(Grain::Crystal, 0x238a87, .62, 0, .47) : Finish(Grain::Crystal, 0x2c678b, .69, 0, .32);
+    const Finish Ray = Dawn ? Finish(Grain::Crystal, 0xf4a042, .65, 0, .64) : Finish(Grain::Crystal, 0x6599c8, .67, 0, .46);
     auto Pane = [&](double I, double Radius) {
         const double T = I * UE_DOUBLE_PI / 12.;
         return P + (U * sin(T) + R * cos(T)) * Radius;
@@ -571,9 +688,9 @@ void Court(Mesh &M, bool Dawn)
             for (int I = 0; I < 8 - 2 * K; ++I)
             {
                 V B = A + V(1, 5 * cos(I + K), -15);
-                M.Stem(A, B, 2, 1.75, 0x3a5647, 6);
+                M.Stem(A, B, 2, 1.75, Finish(Grain::Bark, 0x3a5647), 6);
                 V Tip = B + V(-3, (I % 2 ? 13 : -13) * S, -12);
-                M.Tri(A, B, Tip, I % 2 ? 0x42825c : 0x70915a, F);
+                M.Tri(A, B, Tip, Finish(Grain::Leaf, I % 2 ? 0x42825c : 0x70915a), F);
                 A = B;
             }
         }
@@ -593,7 +710,7 @@ void Gallery(Mesh &M, Hall H)
                 M.Stem(Start, Tip, 3, 3, Bronze, 8);
                 M.Stem(Tip - U * 4, Tip + V(0, -J * 15, 31), 9, 0, Edge, 8);
             }
-            Disk(M, P, 43, Finish(0x452134));
+            Disk(M, P, 43, Finish(Grain::Leather, 0x452134));
             Jewel(M, P + F * 5, 15, 29, Bronze);
         }
     }
@@ -612,6 +729,7 @@ void Gallery(Mesh &M, Hall H)
 
 void Build(Mesh &M, Hall H)
 {
+    TGuardValue<bool> Keep(M.KeepFacets, true);
     for (int S : {-1, 1})
         Drapes(M, H, S);
     switch (H)
@@ -651,9 +769,8 @@ void AMeadowHUD::DressChamber(FIntPoint Here, bool Entering, bool Animate)
         RoomLamp = NewObject<UPointLightComponent>(Stage);
         RoomLamp->SetMobility(EComponentMobility::Movable);
         RoomLamp->SetCastShadows(false);
-        RoomLamp->SetSourceRadius(34);
+        RoomLamp->SetSourceRadius(68);
         RoomLamp->SetAttenuationRadius(267);
-        RoomLamp->SetSpecularScale(.16f);
         RoomLamp->RegisterComponent();
     }
     const auto Dye = QuestRooms::Palette(Hall);
@@ -769,7 +886,7 @@ void AMeadowHUD::ChamberPose(bool Inside, float Door)
     }
     else
     {
-        RoomLamp->SetWorldLocation(FVector(282, 0, 236));
+        RoomLamp->SetWorldLocation(Throne ? FVector(297, -42, 298) : FVector(282, 0, 236));
         RoomLamp->SetIntensity(Torch);
     }
     if (Throne)
@@ -793,3 +910,88 @@ void AMeadowHUD::ChamberPose(bool Inside, float Door)
         RoomLamp->SetIntensity(QuestRooms::Palette(Hall).Power + Open * 7100);
     }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestDungeonSurfaces, "Quest.Environment.DungeonSurfaces",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestDungeonSurfaces::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    using QuestRooms::Hall;
+    Mesh Vista(false);
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    auto Check = [&](const FString &Name, Mesh &Source, std::initializer_list<Grain> Required) {
+        Source.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(Name, Section))
+            return;
+        TSet<Grain> Found;
+        int32 Wrong = 0, Horizon = 0;
+        for (const auto &P : Section->ProcVertexBuffer)
+        {
+            const Grain Role = Grain(P.Color.A);
+            // The background sky quad is the only untextured part of the vista.
+            if (&Source == &Vista && Role == Grain::Painted && P.Position.X == 2250. && P.UV1.X > .5)
+            {
+                ++Horizon;
+                continue;
+            }
+            Found.Add(Role);
+            Wrong += Role >= Grain::Count || Role == Grain::Painted || P.UV1.Y >= 0. ||
+                     (Profile(Role).Metal > .5f) != (P.UV0.Y > .5);
+        }
+        if (&Source == &Vista)
+            TestEqual(TEXT("Sky quad vertices"), Horizon, 6);
+        TestEqual(Name + TEXT(" unassigned or invalid surfaces"), Wrong, 0);
+        for (Grain Role : Required)
+            TestTrue(FString::Printf(TEXT("%s carries finish %d"), *Name, int32(Role)), Found.Contains(Role));
+    };
+
+    Mesh Floor(false), Dust(false), Mist(false), Gate(false), Mask(false), Lid(false);
+    Backdrop(Floor, Vista, Dust, Mist, 20, 1, false, true, 0, FString());
+    Check(TEXT("Crypt"), Floor, {Grain::Stone, Grain::Rock, Grain::MilledWool, Grain::Steel, Grain::Bronze});
+    Check(TEXT("Distant arches"), Vista, {Grain::Stone, Grain::Iron, Grain::Bronze});
+    Portcullis(Gate);
+    Check(TEXT("Gate"), Gate, {Grain::Iron, Grain::Steel, Grain::Bronze, Grain::Gold});
+    for (int I = int(Hall::Entrance); I <= int(Hall::Throne); ++I)
+    {
+        const Hall H = Hall(I);
+        Mesh Room(false);
+        QuestRooms::Build(Room, H);
+        const Grain Banner = H == Hall::Open || H == Hall::Throne ? Grain::CutVelvet : Grain::Satin;
+        Check(FString::Printf(TEXT("Room %d"), I), Room, {Banner, Grain::Gold, Grain::Bronze});
+    }
+    for (int Side : {-1, 1})
+    {
+        Mesh Door(false);
+        QuestRooms::DoorPanel(Door, Side);
+        Check(TEXT("Door"), Door, {Grain::Wood, Grain::Iron, Grain::Steel});
+    }
+    QuestRooms::CrownLock(Mask);
+    Check(TEXT("Mask"), Mask, {Grain::Bone, Grain::Horn, Grain::WornSteel, Grain::Crystal});
+    QuestRooms::BuildCrown(Lid);
+    Check(TEXT("Lid"), Lid, {Grain::Wood, Grain::Bronze, Grain::WornSteel});
+    for (bool First : {true, false})
+    {
+        Mesh Chest(false), Glints(false);
+        QuestRooms::BuildCoffer(Chest, Glints, First, First ? 2791 : 3258);
+        Check(TEXT("Chest"), Chest, {Grain::Wood, Grain::Rock, Grain::Gold, Grain::WornSteel, Grain::Crystal});
+        // The gold clasps and glowing rivets alone don't prove the coins catch the light.
+        bool Face = false, Rim = false;
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!Section)
+            return false;
+        for (const auto &P : Section->ProcVertexBuffer)
+            if (Grain(P.Color.A) == Grain::Gold && P.UV0.Y > .95 && P.UV1.X == 0.)
+            {
+                Face |= P.UV0.X >= .26 && P.UV0.X < .32;
+                Rim |= P.UV0.X < .26;
+            }
+        TestTrue(TEXT("Non-emissive gold coins with polished rims"), Face && Rim);
+    }
+    return true;
+}
+#endif
