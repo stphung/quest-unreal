@@ -3,7 +3,7 @@
 A Mac and a Windows PC build the game with the same commands. Start in the root of `quest-unreal` with the editor closed. Both need Unreal Engine 5.9, Rust and Cargo, Python 3.9 or newer and Blender 5.3.1. A Mac also needs Xcode with Metal. A PC needs [the tools below](#set-up-a-windows-pc). Use [the shallow clone instructions](../README.md#get-the-project) on a new machine. On the first build Cargo may need to download dependencies.
 
 ```sh
-git submodule update --init --depth 1 QuestCore
+make setup
 python3 -B Unreal/Tools/check_project.py
 ./Unreal/play.sh --build
 python3 -B Unreal/Tools/check_project.py --built
@@ -11,6 +11,13 @@ python3 -B Unreal/Tools/check_project.py --built
 ```
 
 The first check reads only tracked inputs and the pinned Quest rules. The launcher builds the Rust library and QuestEditor, then prepares all playable art. `--build` finishes before any hero is loaded. `--built` verifies all cached hashes. `--check` runs the editor game offscreen with disposable data. Run `./Unreal/play.sh` to play. To make a game that opens without the editor, follow [the release guide](RELEASING.md).
+
+## Set up a Mac
+
+- Check `git --version`, `make --version`, `python3 --version` and `clang++ --version`. Use `xcode-select --install` for missing command line tools. Install Python 3.9 or newer and [rustup](https://rustup.rs/) if absent. Install the pinned toolchain with `rustup toolchain install` from the repository root.
+- For editor builds, install full Xcode and select it in Xcode’s Locations settings. Check `xcodebuild -version` and `xcodebuild -showComponent MetalToolchain`. If Metal is missing, run `xcodebuild -downloadComponent MetalToolchain`.
+- Install UE 5.9 with Templates and Feature Packs from the Epic Games Launcher and [Blender 5.3.1](https://www.blender.org/download/previous-versions/). Check `make doctor` again. FFmpeg and FFprobe are optional for movies and recordings.
+- After the [build](#building-act-i-from-source), [connect the editor](#use-unreal-mcp).
 
 ## Set up Ubuntu
 
@@ -53,7 +60,7 @@ make check-engine
 
 The 5.9.0 archive includes Unreal's own C++ toolchain. The first build generates the missing art. The editor checks run offscreen with disposable heroes. Inspect `Unreal/Saved/Checks` and `Unreal/Saved/Screenshots/LinuxEditor`. A skipped check still needs verification. The shared art cache defaults to `~/.cache/QuestUnreal/Art` and respects `XDG_CACHE_HOME`.
 
-Linux editor checks use disposable homes in `Unreal/Saved/Checks` and keep Zen derived data in `Unreal/Saved/Zen` across checks. Leave at least 10 GiB free for editor scratch space and Zen. Checks use the launcher’s shared art cache even when their home directory is temporary. Inspect the field screenshot even if the session passed. If materials are gray on a cold cache, run the replay and repeat smoke with the same cache. To use another disk, set `UE_ZenDataPath` to a dedicated cache directory and `TMPDIR` to an existing temporary directory. Use separate cache directories for concurrent worktrees.
+Linux editor checks use disposable homes in `Unreal/Saved/Checks` and keep Zen derived data in `Unreal/Saved/Zen` across checks. Leave at least 10 GiB free for editor scratch space and Zen. Checks use the launcher’s shared art cache even when their home directory is temporary. Inspect the field screenshot even if the session passed. If materials are gray on a cold cache, repeat `make smoke` with the same cache. If they stay gray, run the replay first. To use another disk, set `UE_ZenDataPath` to a dedicated cache directory and `TMPDIR` to an existing temporary directory. Use separate cache directories for concurrent worktrees.
 
 ## Set up a Windows PC
 
@@ -116,6 +123,8 @@ The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generator
 
 ## Where each asset comes from
 
+Edit generators and original inputs. Back up generated work before hand edits. Track intentional source assets with a tested rebuild recipe. Keep generated assets, caches, recordings, signed URLs and review archives private. Keep credentials, profiles, logs and preferences out of Git.
+
 Install **Templates and Feature Packs** with Unreal 5.9. The [motion bake](Tools/bake_motion.py) reads Quinn's forward walk from the installed template. The [Unreal license](https://www.unrealengine.com/en-US/eula/unreal) covers installed template examples. The separate Game Animation Sample needs a Fab download and is unnecessary for this build. No Epic motion goes to a model.
 
 The greatsword controls in the same script use timing, weight shifts and grip targets from offline [Kimodo SOMA-RP 1.2](https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2) work. The [model license](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/) leaves responsibility for outputs with the user. The controls are editable source. Building and playing require no checkpoint, encoder, online account or generated source file.
@@ -136,6 +145,18 @@ After changing a hero, close the editor and run `./Unreal/play.sh --build`. The 
 | Level layout, lighting and animation | [Quest runtime](Source/Quest) and [render settings](Config) | Built by the game at runtime |
 
 The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. Blender uses every core, at a low priority, and up to six editors import at once. Set `QUEST_IMPORTERS=1` to run a single editor while Blender still uses the available cores. A complete rebuild took 92 seconds on a 12-core Mac mini with 24 GB of memory. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
+
+### When the art build runs out of memory
+
+Each import editor needs about 3 GB, and the build starts as many as the computer’s memory allows, up to six. On a computer with 16 GB or less, close other programs first. If the build stops with no error of its own, check the system log for an out-of-memory kill. On Ubuntu run `journalctl --user --since "-1 hour" | grep -i oom`.
+
+Then run `QUEST_IMPORTERS=1 ./Unreal/play.sh --build`. Finished Blender models are cached, so only the import repeats. On Ubuntu such a kill can also end the terminal or agent that started the build. Start it as its own job to keep them apart.
+
+```sh
+systemd-run --user --wait --collect --pipe --working-directory="$PWD" --setenv=PATH="$PATH" ./Unreal/play.sh --build
+```
+
+A stopped build can leave a `Build-` folder of several gigabytes in `Unreal/Saved/SourceBuild`. With no build running, delete only those folders.
 
 ### Asset validation
 
@@ -184,7 +205,74 @@ Run `./Unreal/play.sh --build` twice in the same checkout with the editor closed
 - **QuestEditor** reports the actions UnrealBuildTool ran. A fresh worktree needs its own intermediate files. A repeat build should report an up-to-date target. An edit to a shared header can affect many translation units. On a Mac [the editor target](Source/QuestEditor.Target.cs) keeps only line numbers for Quest’s own code, which compiles in under half the time. Crash reports and breakpoints still name the file and line. To inspect variables in a debugger, add `-ForceDebugInfo` to the UnrealBuildTool command. That compiles every file again, and so does the next build without it.
 - **Art** lists stale recipes first, then which ones it restored. Look for Blender generation, Unreal import and motion logs to identify new work. A fresh checkout can restore all 823 models. A change to shared build logic can require a full rebuild once. If the next unchanged build repeats it, compare recipe keys in `Unreal/Saved/SourceBuild/manifest.json` and check the tool versions and cache location.
 
+## Use Unreal MCP
+
+Prefer [Epic’s Unreal MCP](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor) for live inspection, edits and verification. Keep reproducible changes in source assets and generators.
+
+1. If launching an editor, [pick a free port](#run-more-than-one-editor) before opening this worktree’s `Unreal/Quest.uproject` in UE 5.9. Close only the editor you launched.
+2. In **Edit > Plugins**, check **Unreal MCP** (`ModelContextProtocol`) and **All Toolsets** (`AllToolsets`). Enable missing selections and restart if prompted.
+3. In **Editor Preferences > Agentic Workflows > Model Context Protocol**, turn on **Auto Start Server** and **Enable Tool Search**. Use **Generate Client Config** for Claude Code (`.mcp.json`) and Codex (`.codex/config.toml`). Merge only the Unreal entry into the repository root configs. Preserve other settings, use the actual loopback URL and keep both files local.
+4. After every launch or restart, reconnect, list tools and [resolve the project path](#confirm-the-project) before editing. Verify results in the editor. If MCP or a tool is unavailable, report the gap and use existing project scripts or native editor tools.
+
+Check both plugins with `PluginToolset.PluginToolset.IsEnabled` using `pluginName` values `ModelContextProtocol` and `AllToolsets`. Both should return true. For Tool Search, find systems with `list_toolsets`, inspect matches with `describe_toolsets` and read their schemas with `describe_tools`. Use `call_tool` for read-only inspection of relevant assets or settings.
+
+## Run more than one editor
+
+Unreal MCP defaults to `http://127.0.0.1:8000/mcp`. Only one program can hold a port. A second editor on 8000 can open without a server, so an agent would control the first editor instead. The launcher and the checks already choose free ports.
+
+Leave 8000 to the person at the computer. To open an agent’s editor on a free port, run these commands from the repository root in Bash.
+
+```sh
+quest_host() { (cd Unreal/Tools && python3 -B -c "import host; print($1)"); }
+PORT=$(quest_host 'host.free_port()')
+EDITOR_APP=$(quest_host 'host.EDITOR')
+MCP=$(quest_host 'host.ENGINE / "Extras/AgentTools/mcp/mcp_smoke.py"')
+"$EDITOR_APP" "$PWD/Unreal/Quest.uproject" -ModelContextProtocolPort=$PORT &
+python3 -B "$MCP" wait --port $PORT
+```
+
+If the server does not start, check [MCP settings](#use-unreal-mcp) in that editor. After a restart, relaunch on your chosen port if necessary and repeat the wait. Never fall back to a different editor on 8000. Connect to the chosen port.
+
+- **A new Claude Code or Codex session** reads the address when it starts. Put the port in this worktree’s own `.mcp.json` or `.codex/config.toml` first. Git ignores both.
+- **An agent that is already running**, or a T3 Code thread whose `unreal-mcp` tools stay on 8000, uses Epic’s own client for each call.
+
+### Confirm the project
+
+Resolve `/Game/` with `FileSystemToolset.FileSystemToolset.ResolvePath` in the client you will use. It must return your worktree’s `Unreal/Content` directory. For Epic’s client, use the variables above.
+
+```sh
+python3 -B "$MCP" live --port $PORT --out Unreal/Saved/Mcp --call call_tool --arguments \
+  '{"toolset_name":"FileSystemToolset.FileSystemToolset","tool_name":"ResolvePath","arguments":{"path":"/Game/"}}'
+cat Unreal/Saved/Mcp/mcp.json
+```
+
+The server can answer before the editor has finished loading. If a call reports a slow task, wait and try again. If the path differs, stop and check the port.
+
+Use the same port for [Tool Search](../AGENTS.md#design-for-unreal-from-the-start). The smoke test shortens long responses in `mcp.json`. For the full list, call Epic’s client directly.
+
+```sh
+python3 -B - "$MCP" "$PORT" <<'PY'
+import sys
+from contextlib import closing
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+from mcp_smoke import Client
+
+with closing(Client(f"http://127.0.0.1:{sys.argv[2]}/mcp")) as client:
+    client.initialize()
+    for block in client.call("list_toolsets", {})["content"]:
+        print(block["text"])
+PY
+```
+
+Use `client.call` with `describe_toolsets` and `describe_tools` to inspect matches. The tools can run Python, delete files and save assets, so follow [the asset rules](#where-each-asset-comes-from).
+
+Both plugins are on by default in Unreal 5.9. Quest.uproject needs no entry for them, and an edit to it imports all the art again.
+
 ## Change and repair
+
+Run `make doctor` for tool failures. Without Make use `python3 -B Unreal/Tools/verify.py` with the relevant command. Keep platform differences in `host.py` and launch behavior in `play.py`.
 
 1. Edit the source. Re-run `./Unreal/play.sh --build`. Both Meadow and Warband use the hero sculpts. An edit to either hero can regenerate all 84 exports. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is restored with its partner from the shared cache. If that copy is missing or damaged, the editor imports the pair from the local FBX. The rest of the bestiary stays in place.
 2. For suspected corruption run `python3 -B Unreal/Tools/build_art.py --verify`. To build all art again without those shared copies after compiling the latest project, use `python3 -B Unreal/Tools/build_art.py --force`. Keep the editor closed while replacing packages.
@@ -211,3 +299,11 @@ A generated model can contain a new hand edit that its Python source cannot repr
 ## Review material
 
 [GitHub Issues](https://github.com/stphung/quest-unreal/issues) tracks work. [Progress.html](Progress.html) contains milestone notes and test results. The original machine and complete offline exports also have historical captures. Copy a full report separately to review past footage on another computer. The [recorded scenes](Review/Remaster) reproduce selected takes from the new build. Generated art can match the original even when binary timestamps, editor identifiers or embedded paths differ. Compare rigs, framing and rendered output for visual changes.
+
+## Deliver a change
+
+- Track scope, holds, blockers, evidence, tested revisions and next steps in GitHub Issues. Give each open task one status (`Not started`, `In progress` or `Set aside`). Close only after verification and requested review.
+- Run the [project checks](../AGENTS.md#verify-and-deliver). For escaped defects, show a failing regression test before fixing it. Maintain checks in `Unreal/Tools/verify.py`. Review `git diff --check`, `git diff --cached --stat` and `git status -sb`. Commit only intended sources on the authorized branch.
+- Push and open or update the linked PR without waiting for a coordinator. The author owns every push through verified merge, including documentation and retries. Confirm Actions started on that commit. Watch checks and reviews in the owning thread. If only the parent receives events, send it the PR URL and commit so it can relay them.
+- Check required jobs, reviews, logs and annotations on the latest revision. Missing, skipped, cancelled or superseded checks cannot prove success. Resolve conflicts and failures, recheck every push and report blockers. Keep hooks and the required “Game logic and project assets” check aligned with branch rules. Pin Actions to full commit SHAs.
+- For ordinary features, fixes and retirement of old paths, required CI is the sole verification gate. Preserve functional acceptance and required reviews. The user and Majula own [release verification](https://github.com/stphung/quest-unreal/issues/210). Once acceptance, checks and reviews pass, squash-merge to main. Verify the tested change on remote main and record the tested commit, PR and merge commit.

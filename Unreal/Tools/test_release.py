@@ -1,11 +1,8 @@
 """Exercise the release tool without Unreal, Steam, a signature or player data."""
 import io
 import json
-import os
 from pathlib import Path
 import re
-import shutil
-import subprocess
 import sys
 from contextlib import redirect_stdout
 from tempfile import TemporaryDirectory
@@ -143,6 +140,7 @@ class ContentTests(Folder):
                           "NS_Embers", "SM_Ember0", "SM_Ember1", "NS_Cinder", *(f"SM_Cinder{i}" for i in range(3)),
                           "NS_Plumes", "SM_Plume0", "SM_Plume1",
                           "NS_Prism", *(f"SM_Prism{i}" for i in range(4)),
+                          "NS_Wind", *(f"SM_Wind{i}" for i in range(6)),
                           "NS_Spray", *(f"SM_Spray{i}" for i in range(12))]:
                 with self.subTest(machine=machine.name, asset=asset):
                     path = f"Quest/Content/Impacts/{asset}.uasset"
@@ -158,18 +156,13 @@ class ContentTests(Folder):
         self.assertIn(f"--remap-path-prefix={cargo}=cargo", settings["CARGO_ENCODED_RUSTFLAGS"].split("\x1f"))
         self.assertEqual(settings["CL"], f'"/d1trimfile:{cargo}"')
 
-    @unittest.skipUnless(shutil.which("make"), "OpenSSL is built with make")
-    def test_the_mac_library_hides_the_folder_that_openssl_was_built_in(self):
-        self.write("Makefile", b"libdir = /Users/someone/lib\nENGINESDIR = $(libdir)/engines\n"
-                               b"MODULESDIR=$(libdir)/modules\nall:\n\t@echo $(ENGINESDIR) $(MODULESDIR)\n")
-        seen = []
-
-        def build(*command, **env):
-            kept = {name: value for name, value in os.environ.items() if name != "MAKEFLAGS"}
-            seen.append(subprocess.check_output(["make", "-s"], cwd=self.root, env={**kept, **env}, text=True))
-        self.patch(release, run=build)
+    def test_the_mac_library_uses_relocatable_paths(self):
+        settings = {}
+        self.patch(release, run=lambda *command, **env: settings.update(env))
         release.build_library(release.MAC, None)
-        self.assertEqual(seen, ["/var/empty /var/empty\n"])
+        flags = settings["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
+        self.assertIn(f"--remap-path-prefix={release.REPO}=quest", flags)
+        self.assertIn(f"-Clink-arg=-Wl,-install_name,@rpath/{release.MAC.library}", flags)
 
     def test_a_missing_library_or_windows_runtime_fails(self):
         for machine, name in ((release.MAC, "libquest_bridge.dylib"), (release.WINDOWS, "vcruntime140.dll")):

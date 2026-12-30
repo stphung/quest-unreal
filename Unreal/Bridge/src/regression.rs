@@ -602,6 +602,9 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
     run.step();
     assert_eq!(frame(&run)["resumed"], false);
     assert_eq!(frame(&run)["panel"]["lobby"]["heroes"][0]["name"], "Orin");
+    run.input("T");
+    assert!(!run.has_game_panel());
+    assert_eq!(preview(&mut run)["panel"]["lobby"]["page"], "heroes");
     run.input("!");
     assert!(
         matches!(&run.ui.overlay, GameOverlay::BrowserLink {url} if url.ends_with("/issues/new"))
@@ -640,6 +643,10 @@ fn roster_titles_and_suspension_round_trip_an_isolated_save() {
     assert_eq!(run.state.character_name, "Orin");
     assert_eq!(preview(&mut run)["resumed"], true);
     assert_eq!(preview(&mut run)["resumed"], false);
+    run.input("T");
+    assert!(!run.has_panel());
+    assert!(!dir.join(".git").exists());
+    assert!(!dir.join(".cloud.json").exists());
 
     run.ui.overlay = GameOverlay::LeviathanCatchMiss {
         lure_consumed: true,

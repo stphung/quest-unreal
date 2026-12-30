@@ -8,6 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 import unittest
+from unittest import mock
 
 import host
 import stand_in
@@ -56,6 +57,12 @@ class HostTests(unittest.TestCase):
         settings = host.apart()
         self.assertIn("-DDC=(InstalledEnginePak,Local)", settings["UE-CmdLineArgs"])
         self.assertTrue(Path(settings["UE-LocalDataCachePath"]).is_relative_to(host.CACHES))
+
+    def test_linux_builds_without_the_accelerator(self):
+        # With it, linking fails on Ubuntu, where rm is a link to another program.
+        for linux in (True, False):
+            with self.subTest(linux=linux), mock.patch.object(host, "LINUX", linux):
+                self.assertEqual("-NoUBA" in host.compile_editor("Quest.uproject"), linux)
 
     def test_no_other_file_needs_the_compiler_of_one_computer(self):
         # Cut 06 is a preserved study. Its README says why it still needs a Mac.

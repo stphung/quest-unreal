@@ -1,6 +1,6 @@
 # Quest in Unreal · Act I playtest
 
-This editor playtest for Mac and Windows focuses on Act I. Act II and Time Vault are outside its scope. [The release guide](RELEASING.md) makes a game that opens without the editor.
+This editor playtest for Mac and Windows focuses on Act I. Act II is outside its scope. [The release guide](RELEASING.md) makes a game that opens without the editor.
 
 Visit [GitHub Issues](https://github.com/stphung/quest-unreal/issues) for current work and decisions. Open [Act I progress](Progress.html) locally for the milestone archive. With the optional full archive, select Videos for recordings, or expand a feature for its evidence. Playtests separates recorded victories from wins played through the Unreal viewport. The report rereads published updates every 30 seconds while visible. Open movies stay put until closed. A chapter menu jumps to specific enemies, weapons and catches. Full challenge recordings include shortcuts to the last moves and reward after the payout has been checked. For an [offline copy with the videos](PLAYTEST.md#keep-the-progress-report-current), use the report export command.
 
@@ -120,7 +120,7 @@ The hero walks past a lantern to the pond, leaves the rod on its rest after the 
 
 ## Verify a change
 
-`make check` runs the [core checks](../README.md#what-a-green-check-means). `make check-engine` builds the release library and the editor that the live viewport tests use.
+`make check` runs the [core checks](../README.md#what-a-green-check-means). `make smoke` compiles the game and plays a throwaway hero offscreen. `make check-engine` runs that and every other engine check, and builds the release library and the editor that the live viewport tests use.
 
 ```sh
 make check

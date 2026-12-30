@@ -11,7 +11,7 @@ use std::{
 };
 pub use stock::{
     load_json_or_default, recover as recover_terminal_save, remove_leftovers, save_json,
-    write_save_file, TEMP_IGNORE_RULE,
+    write_save_file,
 };
 
 pub const JOURNAL: &str = ".quest-save-rollback";

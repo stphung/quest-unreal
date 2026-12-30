@@ -1,6 +1,6 @@
 # Bring terminal Quest saves into Unreal
 
-Each import creates an independent Act I account. Unreal reads your terminal saves without changing them. Act II heroes and Time Vault history stay in terminal Quest.
+Each import creates an independent Act I account. Unreal reads your terminal saves without changing them. The importer skips Act II heroes, legacy Git history and credentials.
 
 ## In the packaged game
 

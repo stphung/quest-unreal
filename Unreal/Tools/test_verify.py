@@ -174,7 +174,8 @@ class ResultTests(Scratch):
         error = "LogMacTextInputMethodSystem: Error: Activating a context failed when its window couldn't be found.\n"
         scenes = "".join((start + done).replace("Environment.Fabrics", f"Scenes.{name}").replace("Fabrics", name)
                          for name in ("Sequencer", "Preview", "Owners"))
-        surfaces = [(start + done).replace("Fabrics", name) for name in ("Survey", "Soulforge", "LoomSurfaces")]
+        surfaces = [(start + done).replace("Fabrics", name)
+                    for name in ("Survey", "Soulforge", "LoomSurfaces", "DungeonSurfaces")]
         others = "".join(surfaces) + scenes
         for output, code, expected in (
             (start + done + others, 0, "PASS"),
@@ -716,7 +717,7 @@ class GitTests(Scratch):
         with patch.object(verify, "CHECKS", (script("unit", "raise SystemExit(1)", "core"),)):
             self.assertEqual(self.push(commit)[0], 1)
 
-    def test_engine_change_needs_a_compile_and_warns_without_a_smoke_test(self):
+    def test_engine_change_needs_a_compile_and_a_smoke_test(self):
         self.write("Unreal/Source/Game.cpp", "second")
         engine = self.commit()
         # A tag, a new branch and an update all publish the change.
@@ -726,17 +727,25 @@ class GitTests(Scratch):
             with self.subTest(ref=ref):
                 status, output = self.push(new, old, ref)
                 self.assertEqual(status, 1)
-                self.assertIn("no record that its C++ compiles", output)
+                self.assertIn("no record that these passed: compile, smoke", output)
         # A later commit that only edits notes doesn't hide the unpublished change.
         self.write("Unreal/notes.md", "second")
         commit = self.commit()
         self.assertEqual(self.push(commit)[0], 1)
         self.engine("compile")
         status, output = self.push(commit)
-        self.assertEqual(status, 0)
-        self.assertIn("NOT VERIFIED in Unreal: smoke", output)
+        self.assertEqual(status, 1)
+        self.assertIn("no record that these passed: smoke", output)
         self.engine("smoke")
-        self.assertNotIn("WARNING", self.push(commit)[1])
+        status, output = self.push(commit)
+        self.assertEqual(status, 0)
+        self.assertNotIn("WARNING", output)
+        # The slower engine checks still only warn.
+        slow = script("replay", "print('fine')", "engine")
+        with patch.object(verify, "CHECKS", (*self.checks, slow)):
+            status, output = self.push(commit)
+        self.assertEqual(status, 0)
+        self.assertIn("NOT VERIFIED in Unreal: replay", output)
         # Once the change is on the remote, a notes commit needs nothing more.
         self.git("update-ref", "refs/remotes/origin/work", engine)
         shutil.rmtree(verify.LOGS / "engine")

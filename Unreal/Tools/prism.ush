@@ -15,16 +15,6 @@ float3 b = span * (t.y - 1.) + side * spread.y;
 float3 tip = span / max(length(span), .0001) + side * (.65 * branch * cos(3.14159265 * cue.y));
 float3 axis = shard ? tip : b - a;
 float extent = length(axis);
-float3 n = extent > .0001 ? axis / max(extent, .0001) : float3(1., 0., 0.);
-
-// Match FindBestAxisVectors on the painted pentagons. Convert the X,Y,Z
-// basis to a quaternion using the larger of its W and Z components.
-float3 pole = abs(n.z) > max(abs(n.x), abs(n.y)) ? float3(1., 0., 0.) : float3(0., 0., 1.);
-float3 y = normalize(cross(pole, n));
-float3 z = cross(n, y);
-float4 qw = float4(y.z - z.y, z.x - n.z, n.y - y.x, 1. + n.x + y.y + z.z);
-float4 qz = float4(n.z + z.x, y.z + z.y, 1. - n.x - y.y + z.z, n.y - y.x);
-Rotation = normalize(n.x + y.y > 0. ? qw : qz);
 Stretch = shard ? float3(cue.w, cue.w, cue.w) : float3(extent, 1., 1.);
 Tail = a;
 Dye = (shard ? 2 : 0) + (rail == 1 ? 1 : 0);

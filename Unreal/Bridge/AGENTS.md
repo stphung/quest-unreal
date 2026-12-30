@@ -1,10 +1,10 @@
-# The seam between Quest and Unreal
+# Quest to Unreal bridge
 
-Rust returns a JSON frame. C++ presents it. Run `python3 -B Unreal/Tools/upstream.py trial` before bridge work and report drift. Read only the relevant section below.
+Before bridge, frame or pin changes, run `python3 -B Unreal/Tools/upstream.py trial` from the repository root and report drift. Rust supplies a JSON frame. C++ presents it.
 
 ## Trace a gameplay fact
 
-Find the deciding QuestCore function and inspect the pinned frame.
+Locate the deciding QuestCore function. Compare its answer with the pinned frame.
 
 - **Already present.** Read the structured value. For display and interaction, [check Unreal first](../../AGENTS.md#design-for-unreal-from-the-start). Keep skeletons, sockets and IK targets in Unreal.
 - **Missing from the frame.** Call Quest’s query in the Rust view and [change the frame](#change-the-frame). Never parse display text, duplicate a rule or mutate a save to predict an outcome.
@@ -14,15 +14,15 @@ Name the source function in review. Compare the snapshot with Quest below, at an
 
 ## Change the frame
 
-Generated files are reviewed diffs. Never edit them by hand. `frame.contract` describes fields, types and compared words. `upstream.lock` tracks compiled and mirrored Quest code. Changes to `rules.golden` or `saves.golden` require human agreement.
+Review generated diffs without hand-editing. `frame.contract` records fields, types and compared words. `upstream.lock` tracks compiled and mirrored code. Get human agreement before changing `rules.golden` or `saves.golden`.
 
 1. Change the Rust view. Exercise new states with a real session in [stages.rs](src/contract/stages.rs). Register compared words in [words.rs](src/contract/words.rs).
 2. Investigate unexpected shapes before accepting. Run `python3 -B Unreal/Tools/contract.py accept`. Review the contract and [header](../Source/Quest/QuestContract.h). Update affected readers until `contract.py check` passes.
-3. Ship both sides together. Run the [engine checks](../../AGENTS.md#verify-and-record-each-milestone), stage new cases for replay and inspect screenshots.
+3. Ship both sides together. Run the [engine checks](../../AGENTS.md#verify-and-deliver), stage new cases for replay and inspect screenshots.
 
 ## Read the frame in C++
 
-Use literal field names or register computed names in `COMPUTED`. Add panel readers to `SCOPES`. Use `Try` for optional or nullable values and double for `long` or `number` to avoid truncation. Find unused fields with `python3 -B Unreal/Tools/contract.py unread`.
+Register computed fields in `COMPUTED` and panel readers in `SCOPES`. Prefer literal fields. Use `Try` for nullable or optional values and `double` for `long` or `number`. Find unused fields with `python3 -B Unreal/Tools/contract.py unread`.
 
 ## Change an export
 

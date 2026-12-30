@@ -1,62 +1,53 @@
-# Working on Quest in Unreal
+# Quest in Unreal
+
+QuestCore owns gameplay rules, timing, progression, rewards and saves. Unreal Engine 5.9 owns presentation, input, focus and spoiler-safe wording. Act I ends at Vessel docking. Leave Time Vault and in-game Git out.
 
 ## Start here
 
-1. Work from the repository root. Check `git status -sb` and `git submodule status -- QuestCore`. Inspect unexpected changes before switching revisions. Preserve existing work, saves and local archives.
-2. On a new machine or worktree, follow [quest-bootstrap](.agents/skills/quest-bootstrap/SKILL.md). Run `make setup` even with QuestCore present. It installs hooks and fixes Windows line endings. Use Bash or Git Bash.
-3. Read the relevant [GitHub issue](https://github.com/stphung/quest-unreal/issues) and trace the behavior in code. Open only the guide section for the task. Keep current decisions and evidence in the issue or PR. Update an existing guide when a lasting rule changes. Avoid duplicating instructions or adding a document for each investigation.
+- From the root, run `git status -sb` and `git submodule status -- QuestCore`. Investigate unexpected changes before switching revisions. Preserve existing work and archives.
+- For a new worktree, machine or missing tool, follow [quest-bootstrap](.agents/skills/quest-bootstrap/SKILL.md) through dependency, build and editor checks. Run `make setup` in Bash or Git Bash even if QuestCore is present.
+- Read the issue and trace the behavior in code. Search existing implementations, assets, generators, tests, open and closed issues, and [completed audits](https://github.com/stphung/quest-unreal/issues/254). Respect holds and approvals.
 
 ## Design for Unreal from the start
 
-**Reuse first, for every feature, fix, asset and tool.** Use as much supported, native Unreal Engine 5.9 functionality as possible and keep custom infrastructure to a minimum. Ask **How would we build this today in a new Unreal project?** Start with what the player should see, hear and control, the facts QuestCore supplies, and the behavior that must remain correct. Treat existing code, poses and screenshots as evidence. They do not dictate the architecture or require an exact copy.
+Start with what the player should see, hear and control. Before choosing an implementation, use [Unreal MCP Tool Search](Unreal/BUILD.md#use-unreal-mcp) and check [Epic’s documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine/) by capability. Verify support on each target against [Quest.uproject](Unreal/Quest.uproject), the [API](https://dev.epicgames.com/documentation/en-us/unreal-engine/API), installed engine or bundled plugins. A missing MCP tool alone cannot establish an engine gap.
 
-1. **Search the project.** Before creating anything, look for an existing implementation, asset, generator, test or decision to reuse. Do not extend a custom path that Unreal should replace. Check open and closed issues and the [roadmap](https://github.com/stphung/quest-unreal/issues/254), which holds the finished audits. Build on them instead of repeating them, and research what they did not cover.
-2. **Search Unreal.** Research [Epic’s documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine/) by capability. Match [Quest.uproject](Unreal/Quest.uproject) and verify support in the [API reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/API), installed engine or bundled plugins on every target platform.
-3. **Prefer native parts.** Choose engine systems, configuration, composition, reusable assets, material instances and parameters over bespoke code.
-4. **Give one system the final behavior.** Let the engine own it from input to the visible or audible result, and trace what drives that result in normal play. Never override or duplicate an Unreal system. For example, replacing knee math with an engine call still leaves a custom animation system if game code writes the final pose over the animation graph.
-5. **Justify custom code.** Limit it to necessary Quest integration and demonstrated engine gaps. In the issue or PR, name the native alternative and the evidence that it was insufficient.
-6. **Finish the rollout.** When uncertain, try the smallest playable case with the native path in control. Verify the player outcome and real failure cases. A working prototype is only the first step. Continue in working steps through every applicable use across the game that is not on hold, and track what remains.
-7. **Remove what was replaced.** Once its callers have moved, delete the superseded code and duplicate state. Preserve regression coverage, saves, original art, accessibility, gameplay contracts, existing approvals and creative holds.
+Prefer native systems, configuration and reusable assets for every feature, fix and tool. Trace what drives the final result in play. Never override or duplicate it. Limit custom code to Quest integration or demonstrated gaps. Record the native alternative and evidence in the issue or PR.
 
-QuestCore keeps [gameplay rules, timing, progression, rewards and saves](#ownership-and-scope). Reuse never moves them into Unreal.
+When uncertain, test the smallest playable case and real failures. Track remaining work and migrate every applicable use unless it is on hold. Remove replaced code and state after migrating callers. Preserve regression coverage, accessibility and gameplay contracts.
 
-- **Particles.** Use Niagara for all new and existing particle effects. Keep gameplay timing and deterministic cues in Quest, simulate in Niagara and rebuild assets from source.
-- **Visual changes.** Preserve original painterly art, readability and gameplay. For [migrations](https://github.com/stphung/quest-unreal/issues/254), capture before editing. Compare private clips at gameplay scale with matching state, camera, lighting, preset and timing. Inspect transitions and close-ups. Fix regressions, get approval for intentional changes and document rollback. Claim savings only from comparable measurements.
-- **Motion.** Let the animation graph drive the visible character. Use native playback, retargeting, blending and foot placement where applicable. Share one action across Aspen and Rowan. Judge balance, weight transfer, foot plants, grip, impact timing, gear clearance and recovery on both. Legacy poses are diagnostic. A more natural motion can differ. Verify custom Blender rigs, rest pose, scale, weights and attachments after re-export and reimport. Use the [walking guide](Unreal/WALKING.md) to find existing constraints and checks.
+## Before you edit
 
-## Ownership and scope
-
-- Rust Quest owns rules, progression, combat timing, rewards and saves. [Trace gameplay facts](Unreal/Bridge/AGENTS.md#trace-a-gameplay-fact) to the pin. Unreal owns presentation, input, focus and spoiler-safe wording. Keep the clock running during transitions.
-- Before bridge, frame or pin changes, run the [upstream trial](Unreal/Bridge/AGENTS.md) and report drift. Update QuestCore in a separate reviewed PR. Require human agreement for balance or save changes.
-- Use GitHub Issues for scope and status. Search open and closed issues first. Keep one status label per open task (`Not started`, `In progress` or `Set aside`). Respect holds. Record blockers, next steps and tested revisions. Close only after verification and requested review.
-
-## Save and asset safety
-
-- Test with isolated accounts. Keep credentials, profiles, logs and preferences out of Git. Never reset, copy over or commit personal saves (`Unreal/Saved/QuestProfiles`, `~/.quest`). Only the ordinary launcher sets `QUEST_PERSONAL_SAVE`. Preserve [import sources](Unreal/IMPORTING.md). Never clear Saved or run a blanket clean.
-- For [art and builds](Unreal/BUILD.md#where-each-asset-comes-from), edit generators and original inputs. Back up generated work before hand edits. Track intentional source assets with a tested rebuild recipe. Keep generated assets, caches, recordings, signed URLs and review archives private. Close the editor before `./Unreal/play.sh --build`.
-- Use [platform setup](Unreal/BUILD.md) and `make doctor` for tool failures. Keep host differences in `host.py` and launch behavior in `play.py`. Without Make use `python3 -B Unreal/Tools/verify.py` with the relevant command.
-
-## Open only for the task
-
-| Task | Check |
+| Task | Start with |
 | --- | --- |
-| UI and controls | Follow the [player guide](Unreal/README.md). Give each action a `Board::Touch` or `Board::Pick` target. Register lists in `Unreal/Bridge/src/pointer.rs`. Check long text at maximum size, focus, accessible text, keyboard, controller and one command per action. Keep [settings](Unreal/SETTINGS.md) local. |
-| Scenes | Verify ray-traced Lumen in each scene. Use actual scene lights. Reuse [shared materials](Unreal/MATERIALS.md). Preserve [cinematic](Unreal/CINEMATICS.md) holds, the player’s hero, event order, skips and replay. Act I ends at Vessel docking. Leave Time Vault and in-game Git out. |
-| Finale | Preserve Departure 06 and its score inputs. Keep 07’s standalone film and optional replay separate from progression. Use Rust readiness. Never charge or edit saves for playback. Update both shader backends together. Run `python3 -B Cinematics/Departure-07/verify.py --source` and the [finale checks](Unreal/PLAYTEST.md#verify-the-act-i-finale). |
-| Playtest tools | Register content in `Unreal/Bridge/src/debug/rows.rs`. Drive Quest functions through [playtest.py](Unreal/PLAYTEST.md#jump-to-any-point-in-act-i). Keep tools behind Rust’s `playtest` feature and the editor guard. Never weaken `playtest-guard`. |
-| Packaging | Follow [release checks](Unreal/RELEASING.md#build-and-check-the-game) for changes to Standalone.cpp, build rules, targets, Unreal/Build or packaging settings. Close the editor and test the actual package with `python3 -B Unreal/Tools/release.py build` on the target host. Preserve save paths and sandbox behavior. [Steam Cloud](Unreal/RELEASING.md#set-up-steam-cloud) syncs only `Cloud/heroes.json`. |
-| Distribution | Release builds, release workflows and uploads require an explicit user request. Never automate them on push, PR, hook or schedule. Recheck both platforms for [Steam](https://github.com/stphung/quest-unreal/issues/22). |
+| Editor | [Connect and verify the worktree](Unreal/BUILD.md#use-unreal-mcp). Reserve 8000 for the user. Use a free port for your own editor. Close only that one. |
+| Bridge, frame or pin | [Run the upstream trial](Unreal/Bridge/AGENTS.md) first. Report drift. Review pin changes separately. Get human agreement for balance or save changes. |
+| UI, scenes, motion, effects, finale or test tools | [Task checks](Unreal/PLAYTEST.md#checks-by-task). Capture before visual migrations. |
+| Assets or builds | [Edit sources and generators](Unreal/BUILD.md#where-each-asset-comes-from). Close the editor before `./Unreal/play.sh --build`. |
+| Packaging or distribution | [Unreal release builds, workflows and uploads](Unreal/RELEASING.md#build-and-check-the-game) require an explicit request. Never trigger them on push, PR, hook or schedule. Terminal Quest publishes automatically on merge to main. Let that workflow run without separate approval. |
 
-## Verify and record each milestone
+Test with isolated accounts. Never reset, overwrite or commit personal saves (`Unreal/Saved/QuestProfiles`, `~/.quest`), clear Saved or run a blanket clean. Only the ordinary launcher sets `QUEST_PERSONAL_SAVE`. Preserve [import sources](Unreal/IMPORTING.md).
 
-Required CI is the only verification gate for ordinary features, fixes and retirement of old paths. Keep hooks, required reviews and functional acceptance. The user and Majula own [release verification](https://github.com/stphung/quest-unreal/issues/210).
+## Build, test and release
 
-- Run `make check` for every change, alone on a quiet host. For C++, bridge, configuration or pin changes also close the editor, run `make check-engine` and inspect platform screenshots. GitHub has no Unreal. For models or animation run `python3 -B Unreal/Tools/check_rigs.py`. Exercise the affected path with [targeted playtests](Unreal/PLAYTEST.md#what-each-test-proves).
-- When a defect escaped coverage, demonstrate a failing regression test and fix it. Keep the check list in `Unreal/Tools/verify.py`. Report platform, results, skips and limitations. For milestones, preserve [local evidence](Unreal/PLAYTEST.md#keep-the-progress-report-current) and distinguish simulations from live captures.
-- Review `git diff --check`, `git diff --cached --stat` and `git status -sb`. Commit only intended sources on the authorized branch.
+Everything that needs Unreal runs on our own computers. GitHub Actions has no Unreal and runs only the core checks. Never register a self-hosted runner while the repository is public. A fork’s pull request could run code on it.
 
-## Monitor every push
+Close the editor first, and run one of these at a time from the root.
 
-The PR author owns CI through verified merge, including documentation and retries. Push the scoped branch and open or update the linked PR without waiting for a coordinator or a separate monitor. Confirm Actions started on the pushed commit. Watch checks and reviews in the owning thread where supported. If only the parent can receive events, send it the PR URL and commit after pushing. The parent relays pending events to the author. The author verifies required jobs, reviews, logs and annotations on the latest revision, fixes failures and resolves conflicts. Missing, skipped, cancelled or superseded checks cannot prove success. Recheck after each push and report actual blockers.
+| When | Run |
+| --- | --- |
+| First build in a worktree, or after art or C++ changes | `./Unreal/play.sh --build` |
+| After each engine edit, and before pushing one | `make smoke` |
+| Before a pull request that changes the engine, and before a release | `make check-engine` |
+| Only when the user asks for a release | `make release`, on a Mac for Mac and on a Windows PC for Windows |
 
-Use squash PRs to main. Keep the required “Game logic and project assets” check enabled and in sync with the branch rule. Pin Actions to full commit SHAs. Once acceptance criteria, required checks and reviews pass, merge and verify the tested change on remote main. Record the tested commit, PR and merge commit.
+- **Smoke** compiles the game and plays a disposable hero offscreen. It needs the art from the first build. Look at `Live-Field.png` in `Unreal/Saved/Screenshots`, even after a pass. If it is gray, shaders were still compiling, so run it again.
+- **Blocked push.** Pre-push needs a passing smoke test for the exact engine files being pushed. Run `make smoke` and push again. Never use `--no-verify`.
+- **Long builds.** A first art build can take 40 minutes. Run it in the background and read its real exit status. If the system stops it for memory, [use fewer importers](Unreal/BUILD.md#when-the-art-build-runs-out-of-memory).
+- **Releases.** Follow [the release steps](Unreal/RELEASING.md#release-to-steam-step-by-step) in order. The user signs in to Steam and runs every upload.
+
+## Verify and deliver
+
+Run `make check` alone on a quiet host for every change. For C++, bridge, configuration or pin changes, close the editor, run `make check-engine` and inspect platform screenshots. Exercise the [affected path](Unreal/PLAYTEST.md#what-each-test-proves). Report platform, results, skips and limits.
+
+Follow the [issue, regression and PR rules](Unreal/BUILD.md#deliver-a-change) through verified merge, including documentation. Keep evidence in the issue or PR. Update existing guides for lasting rules.

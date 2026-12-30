@@ -4,6 +4,18 @@ Run these commands from the separate Unreal checkout. See [the player guide](REA
 
 On a Windows PC, run them in Git Bash or [adapt them for PowerShell](BUILD.md#set-up-a-windows-pc). Screenshots go to `WindowsEditor` there instead of `MacEditor`.
 
+## Checks by task
+
+Exercise the affected path in normal play. Preserve [local milestone evidence](#keep-the-progress-report-current) and distinguish simulations from live captures. Keep the game clock running through transitions.
+
+- **UI and controls.** Follow the [player guide](README.md). Give every action a `Board::Touch` or `Board::Pick` target and register lists in `Unreal/Bridge/src/pointer.rs`. Check long text at maximum size, focus, accessible text, keyboard, controller and one command per action. Keep [settings](SETTINGS.md) local.
+- **Visual migrations.** Capture before editing. Preserve original painterly art, readability and gameplay. Compare private clips at gameplay scale with matched state, camera, lighting, preset and timing. Check transitions and close-ups. Fix regressions, get approval for intentional changes and document rollback. Compare equivalent measurements before claiming savings.
+- **Scenes.** Verify ray-traced Lumen with actual scene lights in each scene. Reuse [shared materials](MATERIALS.md). Preserve [cinematic holds](CINEMATICS.md), the player’s hero, event order, skips and replay.
+- **Particles.** Use Niagara for every effect, including existing ones. Keep timing and deterministic cues in Quest, simulate particles in Niagara and rebuild assets from source.
+- **Models and motion.** Run `python3 -B Unreal/Tools/check_rigs.py`. After re-export and reimport, verify Blender rigs, rest pose, scale, weights and attachments. Let the animation graph drive the final pose using native playback, retargeting, blending and foot placement where applicable. Share one action across Aspen and Rowan. Check balance, weight transfer, foot plants, grip, impacts, gear clearance and recovery on both. Use legacy poses for diagnosis. Natural motion can differ. See the [walking guide](WALKING.md).
+- **Finale.** Preserve Departure 06 and its score inputs. Keep 07’s standalone film and optional replay separate from progression. Use Rust readiness. Never charge or change saves for playback. Update both shader backends together. Run `python3 -B Cinematics/Departure-07/verify.py --source` and [verify the finale](#verify-the-act-i-finale).
+- **Playtest tools.** Register content in `Unreal/Bridge/src/debug/rows.rs`. Drive Quest functions through [playtest.py](#jump-to-any-point-in-act-i). Keep Rust’s `playtest` feature and editor guard. Never weaken `playtest-guard`.
+
 ## Jump to any point in Act I
 
 ```sh
@@ -114,7 +126,7 @@ To keep a portable offline copy with the videos, run `python3 Unreal/Tools/progr
 | Animation | Recorded ticks drive controlled shots. Separate wardrobe fittings test specific meshes and grips. Their loadouts are visual test cases. |
 | Cloaks | The same cloth code runs without Unreal through standing, walking, turning, strikes, pauses and jumps. The smoke test measures the cape on the real hero. Neither can say whether it looks right. |
 
-The equipment room in Haven and the Vault Warden challenge are part of Act I. Time Vault history, in-game Git operations, the Act II launch and packaging are excluded.
+The equipment room in Haven and the Vault Warden challenge are part of Act I. The Act II launch and packaging are excluded.
 
 ## Build and smoke test
 
