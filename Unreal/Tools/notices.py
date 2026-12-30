@@ -89,5 +89,5 @@ def write(folder, triple, year):
                             stdout=subprocess.PIPE, check=True)
     packages = shipped(json.loads(result.stdout))
     # The marker lets Windows' Notepad recognize the encoding.
-    (folder / NAME).write_text(compose(packages, year), encoding="utf-8-sig", newline="\n")
+    (folder / NAME).write_bytes(compose(packages, year).encode("utf-8-sig"))
     return packages
