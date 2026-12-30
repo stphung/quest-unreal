@@ -1,0 +1,17 @@
+// Six strands wind around the straight strike. The guard is the local
+// origin. Each strand starts on the core, even after the tail lifts off.
+float4 cue = User.SpellCue;
+int strand = ExecIndex() / 19;
+int part = ExecIndex() - strand * 19;
+float2 u = lerp(cue.z, cue.y, float2(part, part + 1) / 19.);
+float2 angle = u * 8.4 + cue.w + float(strand) * (3.14159265 / 3.);
+float2 radius = 51. * sin(3.14159265 * min(u, 1. - u));
+float2 dx = cos(angle) * radius;
+float2 dz = sin(angle) * radius;
+float3 a = User.SpellSpan * (1. - u.x) + (part == 0 ? float3(0., 0., 0.) : float3(dx.x, 0., dz.x));
+float3 b = User.SpellSpan * (1. - u.y) + float3(dx.y, 0., dz.y);
+float3 axis = b - a;
+float extent = length(axis);
+Tail = a;
+Stretch = cue.y > 0. ? float3(extent, 1., 1.) : float3(0., 0., 0.);
+Dye = strand;
