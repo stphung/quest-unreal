@@ -1,5 +1,6 @@
 #include "MeadowMesh.h"
 #include "FishingKit.h"
+#include "Forging.h"
 #include "QuestLandscapeBrush.h"
 #include "QuestShore.h"
 
@@ -8,7 +9,9 @@ namespace Meadow
 namespace
 {
 const V Up(0, 0, 1), Right(0, 1, 0), Front(-1, 0, 0);
-const Finish Mortar(0x343247), Flagstone(0x67586a), Iron(0x364359, .48, .48), Brass(0xc38939, .46, .56);
+const Finish Mortar(Grain::Stone, 0x343247, .88), Iron(Grain::Iron, 0x465979);
+const Finish Brass = Forging::Brass;
+const Finish ReefBrass(0xc38939, .46, .56), ReelIron(0x364359, .48, .48);
 const Finish Ash(0x453433);
 
 // A cut stop at the crown of a vault or the junction of a pier. The
@@ -16,7 +19,7 @@ const Finish Ash(0x453433);
 void CarveSeal(Mesh &M, V Origin, V Axis, V Across, Finish Setting, Finish Inset)
 {
     const V Corner[] = {Axis, Across, -Axis, -Across, Axis};
-    const Finish Groove(0x161625, .91, .0, .057);
+    const Finish Groove(Grain::Iron, 0x161625, .73);
     for (int I = 0; I < 4; ++I)
     {
         const V A = Corner[I], B = Corner[I + 1];
@@ -31,8 +34,10 @@ void CarveSeal(Mesh &M, V Origin, V Axis, V Across, Finish Setting, Finish Inset
 
 void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate, bool Dressed = false)
 {
-    const Finish Reveal(0x45678b, .86, .0, .12), EdgeMetal(0x966940, .68, .31, .16);
+    const Finish Reveal(Grain::Stone, 0x45678b, .86, 0, .12), EdgeMetal(Grain::Bronze, 0x966940, .43);
     const bool Nave = Dressed && FMath::Abs(Center.Y) < 1.;
+    const Finish Line(Grain::Bronze, 0xd5965e, .44, .91, .085);
+    const Finish Raised(Grain::Gold, 0xf3b557, .37, .95, .16);
     for (int S : {-1, 1})
     {
         V Root = Center + Right * S * R;
@@ -92,17 +97,17 @@ void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate, bool Dres
             M.Quad(Low + N * RadiusA, Low + T * RadiusA, High + T * RadiusB, High + N * RadiusB, Tint, Face);
         };
         Course(Inner + 5., Inner + 11., 2., 6., Nave ? Reveal : Paint);
-        Course(Inner + 11., Inner + 13.4, 6., 5.6, EdgeMetal);
+        Course(Inner + 11., Inner + 13.4, 6., 5.6, Nave ? Line : EdgeMetal);
         Course(Inner + 13.4, Inner + 17., 5.6, .4, Dye.Shade(.39));
         Course(Outer - 18., Outer - 13., .4, 5., Dye.Shade(.48));
-        Course(Outer - 13., Outer - 9., 5., 3., Dye.Shade(1.66));
+        Course(Outer - 13., Outer - 9., 5., 3., Nave ? Line : Dye.Shade(1.66));
         Course(Outer - 9., Outer - 3., 3., 1., Dye.Shade(1.21));
         const V Radial = (N + T).GetSafeNormal(), Chord = (T - N).GetSafeNormal();
         if (Key || I % 3 == 0)
         {
             const V P = Spring + Edge + Front * .74 + Radial * (R + 2.);
-            const Finish Inlay = Key && Nave ? Finish(0x5383a2, .54, .26, .35) : Iron;
-            CarveSeal(M, P, Radial * (Key ? 26. : 12.), Chord * (Key ? 13. : 7.), EdgeMetal, Inlay);
+            const Finish Inlay = Key && Nave ? Finish(Grain::Crystal, 0x5383a2, .31, 0, .35) : Iron;
+            CarveSeal(M, P, Radial * (Key ? 26. : 12.), Chord * (Key ? 13. : 7.), Nave ? Raised : EdgeMetal, Inlay);
         }
     }
     if (Gate)
@@ -182,7 +187,7 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
                 const double H = Sub >= 3 ? 453. : I % 2 ? 93 : 314.;
                 Vista.Stem(A, A + Up * H, 50, 31, Marble.Shade(.8), 20);
                 for (double Z : {18., 42., H - 28, H - 11})
-                    Vista.Stem(A + Up * Z, A + Up * (Z + 12), 54, 55, Z == H - 28 ? Brass : Marble, 20);
+                    Vista.Stem(A + Up * Z, A + Up * (Z + 12), 54, 55, Z == H - 28 ? ReefBrass : Marble, 20);
             }
         }
         if (Sub == 2 || Sub == 3)
@@ -192,7 +197,7 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
             {
                 V Door(1121, 183 * S, 99);
                 Vista.Block(Door, {53, 14, 129}, Marble, FRotator(0, S * 31, 0));
-                Vista.Stem(Door - Up * 111, Door + Up * 136, 7, 8, Brass, 12);
+                Vista.Stem(Door - Up * 111, Door + Up * 136, 7, 8, ReefBrass, 12);
             }
         }
         if (Sub == 4)
@@ -289,7 +294,7 @@ void Torch(Mesh &M, Mesh &Haze, V B, double Height)
     const bool NearTorch = B.X < 390.;
     const double Lean = B.Y < 0. ? -.19 : .11;
     const double Size = NearTorch ? 1. : .64;
-    const Finish Rim(0xb8743d, .54, .38, .24);
+    const Finish Rim(Grain::Bronze, 0xb8743d, .41, -1, .12);
     M.Stem(B, Top, 12., 6., Iron, 12);
     if (NearTorch)
     {
@@ -312,9 +317,34 @@ void Torch(Mesh &M, Mesh &Haze, V B, double Height)
     }
     for (int K : {-29, -5, 5})
         M.Stem(Top + Up * K, Top + Up * (K + 5), 13., 13., Brass, 10);
-    M.Stem(Top - Up * 9, Top + Up * 15, 8., 22., Iron, 16);
+    M.Stem(Top - Up * 9, Top + Up * 15, 8., 22., Forging::BlueSteel, 16);
+    if (NearTorch)
+    {
+        M.Stem(Top - Up * 8, Top + Up * 3, 9., 16., Forging::Gilt, 16);
+        M.Stem(B + Up * 44, Top - Up * 43, 11., 7.8, Forging::Steel, 12);
+        for (double Z : {39., Height - 45.})
+            M.Stem(B + Up * Z, B + Up * (Z + 6.), 13., 10., Rim, 12);
+    }
     M.Stem(Top + Up * 11, Top + Up * 16, 24., 23., Rim, 16);
-    M.Oval(Top + Up * 16, V(19, 20, 6), Finish(0xf36520, .78, 0., .77), 12, true);
+    if (NearTorch)
+    {
+        for (int K = -2; K <= 2; ++K)
+        {
+            const double A = K * .61;
+            const V Out(-cos(A), sin(A), 0), Across(sin(A), cos(A), 0);
+            const V Lip = Top + Out * 24.7 + Up * 15.;
+            const V Foot = Top + Out * 10. - Up * 8.;
+            const V Peak = Lip + Up * 14. - Out * 2.;
+            const V Ridge = Lip + Out * 3.5;
+            for (int S : {-1, 1})
+            {
+                const V Wing = Lip + Across * (5.3 * S);
+                M.Tri(Foot, Wing, Ridge, Forging::Steel, Out);
+                M.Tri(Ridge, Wing, Peak, Rim, Out);
+            }
+        }
+    }
+    M.Oval(Top + Up * 16, V(19, 20, 6), Finish(Grain::Rock, 0xf36520, .78, 0., .77), 12, true);
 
     const double Gain = NearTorch ? 1. : .61;
     Haze.Burn(Top + Up * 17., Right * (33. * Size), (Up + Right * Lean) * (85. * Size),
@@ -358,7 +388,7 @@ void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, b
         // Slender openings behind the side standards. A second ring
         // of fitted stone marks the inner wall of the passage.
         const V Sill = Portal + V(40., 0., 82.);
-        const Finish Recess(0x212033, .92, 0., .094);
+        const Finish Recess(Grain::Stone, 0x212033, .92, 0., .094);
         M.Block(Sill + Up * 61., V(8., 133., 121.), Recess);
         for (int K = -2; K <= 2; ++K)
         {
@@ -399,14 +429,28 @@ void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, b
                 const V Out(-cos(A), sin(A), .0), Tangent(sin(A), cos(A), .0);
                 const V Point = P + Up * Stop[L] + Out * (R + 2.3 + 1.97 * cos(Groove) * Height);
                 const V N = Out - Tangent * (.64 * sin(Groove) * Height) + Up * (L == 4 ? .59 : L ? .0 : -.57);
-                return {Point, N.GetSafeNormal(), Marble.Shade(Dark * (.94 + .19 * cos(Groove)))};
+                return {Point, N.GetSafeNormal(), Marble.Shade(Dark * (.84 + .35 * cos(Groove)))};
             });
             if (J && J % 3 == 0)
-                CarveSeal(M, P + V(-R - 5.2, 0., -17.), Up * 16., Right * 12., Brass, Iron);
+            {
+                const Finish Rim(Grain::Gold, 0xffca70, .38, .9, .12);
+                const V Seat = P - Up * 17.;
+                M.Stem(Seat - Up * 6., Seat + Up * 6., R + 6., R + 6., Forging::BlueSteel, 19);
+                for (int S : {-1, 1})
+                    M.Stem(Seat + Up * (S * 5.), Seat + Up * (S * 8.), R + 7., R + 4., Rim, 19);
+                for (int S : {-1, 1})
+                {
+                    const V Out(-.825, .565 * S, 0.);
+                    const V Stud = Seat + Out * (R + 5.);
+                    M.Stem(Stud, Stud + Out * 5., 3.8, 2.5, Rim, 7);
+                }
+                CarveSeal(M, Seat + Front * (R + 6.6), Up * 16., Right * 12., Rim, Forging::BlueSteel);
+            }
         }
         const V Plinth(243., I * 401., -3.);
         M.Block(Plinth + Up * 7., V(91., 88., 10.), Mortar);
-        M.Block(Plinth + Up * 16., V(88., 85., 1.8), Iron);
+        M.Block(Plinth + Up * 16., V(88., 85., 1.8), Forging::Steel);
+        M.Block(Plinth + Up * 4., V(92., 89., 1.4), Brass);
         M.Block(Plinth + Up * 20., V(84., 81., 3.5), Stone.Shade(1.16));
         for (int Stud = -3; Stud <= 3; ++Stud)
         {
@@ -447,8 +491,8 @@ void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, b
             const V Tread(545 + K * 62, 0, K * 12);
             M.Block(Tread, V(33, 179, 6), Stone.Shade(.83 + .18 * sin(K * 2.91)));
             M.Block(Tread + V(-32., 0., 4.), V(1.5, 179., 1.5), Stone.Shade(1.21));
-            M.Block(Tread + V(-33.6, 0., .21), V(.73, 72., 6.1), Finish(0x343553));
-            M.Block(Tread + Up * 6.37, V(32.7, 72., .54), Finish(0x424261));
+            M.Block(Tread + V(-33.6, 0., .21), V(.73, 72., 6.1), Finish(0x343553).Woven(Grain::MilledWool, 1.12f, .6f));
+            M.Block(Tread + Up * 6.37, V(32.7, 72., .54), Finish(0x424261).Woven(Grain::MilledWool, 1.12f, .6f));
             for (int S : {-1, 1})
             {
                 const V Border = Tread + Right * (68. * S);
@@ -711,6 +755,11 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
     Finish Rock(Dungeon ? 0x3f4257 : Sea ? 0x30516a : Cave ? 0x443b64 : Forest ? 0x2d483f : 0x535168);
     Finish Soil(Dungeon ? 0x746775 : Sea ? (Z == 24 ? 0x776e91 : 0x759697)
                                           : Forest ? 0x795d42 : Cave ? 0x464563 : 0x685d6c);
+    if (Dungeon)
+    {
+        Rock = Rock.As(Grain::Rock);
+        Soil = Soil.As(Grain::Stone);
+    }
     const V Horizon(2250, 0, 0);
     Vista.Quad(Horizon - Right * 2500 - Up * 620, Horizon + Right * 2500 - Up * 620, Horizon + Right * 2500 + Up * 1600,
                Horizon - Right * 2500 + Up * 1600, Finish(Color, .93, 0, Dungeon ? .51 : 1.17).Shade(Dungeon ? .28 : .43), Front);
@@ -739,7 +788,13 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
                              (1. - FMath::SmoothStep(81., 267., FMath::Abs(P.Y)));
                         Slab = Terra::Blend(Slab, Finish(0x4c6292, .76, .0, .14), .67 * GateLight).Shade(1. - .58 * Foot);
                     }
-                    Slab.Roughness = .72f + .18f * Edge;
+                    Slab.Roughness = Dungeon ? .48f + .32f * Edge : .72f + .18f * Edge;
+                    if (Dungeon)
+                    {
+                        const double Polish = (1. - Edge) * (1. - Border);
+                        Slab = Terra::Blend(Slab, 0x454b66, .38 * Polish).Shade(.95 + .26 * sin(3.31 * J + 4.21 * I));
+                        Slab.RepeatScale = 1.48f;
+                    }
                     Terra::Paver(Ground, P, 32.07, 53.01, Slab);
                 }
                 else
@@ -768,7 +823,11 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
         }
     }
     if (Dungeon)
-        Crypt(Ground, Vista, Mist, Rng, Finish(0x494764), true);
+    {
+        TGuardValue<bool> KeepGround(Ground.KeepFacets, true);
+        TGuardValue<bool> KeepVista(Vista.KeepFacets, true);
+        Crypt(Ground, Vista, Mist, Rng, Finish(Grain::Stone, 0x494764), true);
+    }
     else if (Sea)
         Reef(Ground, Vista, Dust, Mist, Rng, Z == 24, Sub);
     else
@@ -795,17 +854,17 @@ V Rod(Mesh &M, double Load, double Crank)
     // Keep the handle rigid in the palms. Bend the rest of the blank with
     // increasing curvature and re-use its exact endpoint as the line origin.
     M.Stem(V(0, 0, -28), Up * 27, 3.2, 3.1, Ash, 12);
-    M.Stem(-Up * 28, -Up * 25, 4., 4., Brass);
+    M.Stem(-Up * 28, -Up * 25, 4., 4., ReefBrass);
     M.Stem(-Up * 22, -Up * 9, 3.5, 3.5, Finish(0x692e21));
     M.Stem(-Up * 9, Up * 23, 3.6, 3.4, Finish(0xa65e35));
     const V Reel = Front * 5 - Up * 12;
-    M.Stem(Reel - Front * 3, Reel + Front * 4, 7.9, 8., Iron, 16);
-    M.Stem(Reel + Front * 4, Reel + Front * 6, 8., 7.3, Brass, 16);
+    M.Stem(Reel - Front * 3, Reel + Front * 4, 7.9, 8., ReelIron, 16);
+    M.Stem(Reel + Front * 4, Reel + Front * 6, 8., 7.3, ReefBrass, 16);
     M.Stem(Reel + Front * 6, Reel + Front * 6.6, 5.4, 5.4, Ash, 16);
     const V Grip = Reel + Front * 7 + Right * (cos(Crank) * 8) + Up * (sin(Crank) * 8);
-    M.Stem(Reel + Front * 7, Grip, 1.6, 1.6, Brass);
+    M.Stem(Reel + Front * 7, Grip, 1.6, 1.6, ReefBrass);
     M.Stem(Grip, Grip + Front * 6, 2.4, 2.2, Ash);
-    M.Stem(Up * 23, Up * 28, 3.9, 3.3, Brass);
+    M.Stem(Up * 23, Up * 28, 3.9, 3.3, ReefBrass);
     constexpr int Pieces = 24;
     V Points[Pieces + 1] = {Up * 27};
     auto Tangent = [Load](double T) {
@@ -824,8 +883,8 @@ V Rod(Mesh &M, double Load, double Crank)
     {
         const V D = Tangent(double(J) / Pieces);
         const double R = 3.25 - J * .064;
-        M.Stem(Points[J], Points[J] + D * 4, R, R, Iron, 10);
-        M.Stem(Points[J] + D * 4, Points[J] + D * 5, R, R, Brass, 10);
+        M.Stem(Points[J], Points[J] + D * 4, R, R, ReelIron, 10);
+        M.Stem(Points[J] + D * 4, Points[J] + D * 5, R, R, ReefBrass, 10);
     }
     return Points[Pieces];
 }
@@ -922,8 +981,8 @@ namespace Meadow
 void Portcullis(Mesh &M)
 {
     const V P(494, 0, -3);
-    const Finish Bevel(0x7591a5, .35, .55), BlueSteel(0x1d273b, .64, .42);
-    const Finish Glint(0xe8b36b, .39, .63), Patina(0x684329, .58, .38);
+    const Finish Bevel = Forging::Steel, BlueSteel = Forging::BlueSteel;
+    const Finish Glint = Forging::Gilt, Patina(Grain::Bronze, 0x684329, .58);
     // All relief travels on the existing gate. Retain the full view of
     // the lock and leave clear negative spaces between the narrow teeth.
     for (int I = -6; I <= 6; ++I)

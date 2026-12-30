@@ -174,7 +174,8 @@ class ResultTests(Scratch):
         error = "LogMacTextInputMethodSystem: Error: Activating a context failed when its window couldn't be found.\n"
         scenes = "".join((start + done).replace("Environment.Fabrics", f"Scenes.{name}").replace("Fabrics", name)
                          for name in ("Sequencer", "Preview", "Owners"))
-        surfaces = [(start + done).replace("Fabrics", name) for name in ("Survey", "Soulforge", "LoomSurfaces")]
+        surfaces = [(start + done).replace("Fabrics", name)
+                    for name in ("Survey", "Soulforge", "LoomSurfaces", "DungeonSurfaces")]
         others = "".join(surfaces) + scenes
         for output, code, expected in (
             (start + done + others, 0, "PASS"),
