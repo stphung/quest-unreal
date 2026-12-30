@@ -14,7 +14,7 @@ JSC = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Help
 # on the machine that wrote it.
 OLDEST = (3, 9)
 NEWER = {("zip", "strict"), ("dataclass", "slots"), ("dataclass", "kw_only"),
-         ("TemporaryDirectory", "ignore_cleanup_errors")}
+         ("TemporaryDirectory", "ignore_cleanup_errors"), ("write_text", "newline")}
 
 
 def python_faults(source, name):

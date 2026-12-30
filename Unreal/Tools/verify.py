@@ -214,17 +214,17 @@ CHECKS = (
            # Restoring Editor Preferences focuses its search box without a native window under NullRHI.
            # Slate also keys its shared JSON layout by the ini basename.
            f"-EditorLayoutIni={LOGS / 'QuestFabricLayout.ini'}",
-           "-NoLoadStartupPackages", "-ExecCmds=Automation RunTests Quest.Environment.Fabrics+Quest.Environment.Survey",
+           "-NoLoadStartupPackages", "-ExecCmds=Automation RunTests Quest.Environment.Fabrics+Quest.Environment.Survey"
+           "+Quest.Scenes.Sequencer+Quest.Scenes.Preview",
            "-TestExit=Automation Test Queue Empty"),
           "Cloth, wraps, borders and cape panels keep the correct material and rest pattern on the runtime mesh. "
-          "The finish survey reads those materials back.",
-          "Inspect Quest.Environment.Fabrics and Quest.Environment.Survey in fabric-pattern.log for the failing mesh "
-          "or channel.",
-          needs=("unreal",), after=("compile",),
+          "The finish survey reads those materials back. Each scene plays from its sequence, and has its set in the editor.",
+          "Read the test that failed in fabric-pattern.log.",
+          needs=("unreal", "art"), after=("compile",),
           expect=r"\A" + "".join(
-              rf"(?=(?s:.*?)Test Started\. Name=\{{{name}\}} Path=\{{Quest\.Environment\.{name}\}}(?s:.*?)"
-              rf"Test Completed\. Result=\{{Success\}} Name=\{{{name}\}} Path=\{{Quest\.Environment\.{name}\}})"
-              for name in ("Fabrics", "Survey")),
+              rf"(?=(?s:.*?)Test Started\. Name=\{{{name}\}} Path=\{{Quest\.{group}\.{name}\}}(?s:.*?)"
+              rf"Test Completed\. Result=\{{Success\}} Name=\{{{name}\}} Path=\{{Quest\.{group}\.{name}\}})"
+              for group, name in (("Environment", "Fabrics"), ("Environment", "Survey"), ("Scenes", "Sequencer"), ("Scenes", "Preview"))),
           editor=True, heavy=True),
     Check("deep-normals", "engine", tool("check_deep_normals.py"),
           "Deep stone corners retain their normals and material channels, and workers release temporary meshes.",

@@ -190,6 +190,8 @@ class AMeadowHUD : public AHUD
     EScreening Screening = EScreening::None;
     TSharedPtr<Cinema::Film, ESPMode::ThreadSafe> Film;
     TFuture<void> FilmDraft;
+    TSharedPtr<Cinema::Reel> FilmReel;         // Its Level Sequence, when it has one.
+    TWeakObjectPtr<class UCameraComponent> FilmLens;
     TOptional<Cinema::Actor> Staged; // The hero belongs to a scene.
     const Cinema::Billing *FilmBill = nullptr;
     int FilmTold = 0;                           // The last moment that was dealt with.
@@ -206,10 +208,6 @@ class AMeadowHUD : public AHUD
     // A film changes these while nothing on the set may be wearing them.
     UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> FilmCoats;
     UPROPERTY() TObjectPtr<class UAudioComponent> FilmSound;
-    UPROPERTY() TObjectPtr<UMaterialInterface> VisionSurface;
-    UPROPERTY() TObjectPtr<UMaterialInterface> TrailSurface;
-    UPROPERTY() TObjectPtr<UMaterialInterface> SmokeSurface;
-    UPROPERTY() TObjectPtr<UMaterialInterface> FlameSurface;
     const Cinema::Billing *FilmDue();
     TArray<const Cinema::Billing *> PastScenes() const;
     bool TakeReel(const FString &KeyName);
@@ -217,7 +215,8 @@ class AMeadowHUD : public AHUD
     bool FilmCovers() const;
     void OpenFilm(const FString &Name, bool Encore);
     void TickFilm(float Dt);
-    void RaiseFilm();
+    bool RaiseFilm();
+    void RollFilm();
     void StartFilmSound();
     void ShootFilm();
     void StrikeFilm();
@@ -566,9 +565,9 @@ class AMeadowHUD : public AHUD
     void Pose();
     void Review();
 #if !WITH_EDITOR
-    TSharedPtr<FJsonObject> PackageReport;
+    TSharedPtr<FJsonObject> PackageReport, PackageScenes;
     double PackageAt = 0;
-    int PackageStep = 0, PackageFrame = 0;
+    int PackageStep = 0, PackageFrame = 0, PackageScene = 0;
     void CheckPackage(UQuestViewport &Keys);
 #endif
 #if !UE_BUILD_SHIPPING

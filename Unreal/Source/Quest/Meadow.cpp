@@ -1,5 +1,6 @@
 #include "Meadow.h"
 #include "HeroMotion.h"
+#include "Stagecraft.h"
 #include "LegIK.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Tunic.h"
@@ -94,12 +95,7 @@ AMeadowGameMode::AMeadowGameMode()
 
 UProceduralMeshComponent *AMeadowHUD::MakePart(bool Shadow)
 {
-    auto *Part = NewObject<UProceduralMeshComponent>(Stage);
-    Part->SetCastShadow(Shadow);
-    Part->SetCastContactShadow(Shadow);
-    Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Part->RegisterComponent();
-    return Part;
+    return Cinema::Part(*Stage, Shadow);
 }
 
 void AMeadowHUD::BeginPlay()
@@ -136,60 +132,18 @@ void AMeadowHUD::BeginPlay()
     Lens->SetFieldOfView(38);
     Lens->bConstrainAspectRatio = true;
     Lens->SetAspectRatio(16.f / 9);
-    auto &Settings = Lens->PostProcessSettings;
-    Settings.bOverride_AutoExposureMethod = true;
-    Settings.AutoExposureMethod = AEM_Manual;
-    Settings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
-    Settings.AutoExposureApplyPhysicalCameraExposure = false;
-    Settings.bOverride_AutoExposureBias = true;
-    Settings.AutoExposureBias = 0;
-    Settings.bOverride_VignetteIntensity = true;
-    Settings.VignetteIntensity = .28;
-    Settings.bOverride_DepthOfFieldEnabled = true;
-    Settings.DepthOfFieldEnabled = true;
-    Settings.bOverride_DepthOfFieldFocalDistance = true;
-    Settings.DepthOfFieldFocalDistance = 1576;
-    Settings.bOverride_DepthOfFieldFstop = true;
-    Settings.DepthOfFieldFstop = 3.85;
-    Settings.bOverride_DepthOfFieldSensorWidth = true;
-    Settings.DepthOfFieldSensorWidth = 85;
-    Settings.bOverride_ColorSaturation = true;
-    Settings.ColorSaturation = FVector4(1, 1, 1, .98);
-    Settings.bOverride_ColorContrast = true;
-    Settings.ColorContrast = FVector4(1, 1, 1, 1.014);
-    Settings.bOverride_AmbientOcclusionIntensity = true;
-    Settings.AmbientOcclusionIntensity = .94f;
-    Settings.bOverride_AmbientOcclusionRadius = true;
-    Settings.AmbientOcclusionRadius = 68.f;
-    Settings.bOverride_BloomIntensity = true;
-    Settings.BloomIntensity = .161;
-    // How much of its own colour a surface passes on.
-    Settings.bOverride_LumenDiffuseColorBoost = true;
-    Settings.LumenDiffuseColorBoost = 2;
+    Cinema::Picture(Lens->PostProcessSettings);
     PlayerOwner->bAutoManageActiveCameraTarget = false;
     PlayerOwner->SetViewTarget(Camera);
 
-    auto Light = [&](FRotator Angle, float Lux, FLinearColor Tint, bool Shadow, bool FiguresOnly = false) {
-        auto *Sun = NewObject<UDirectionalLightComponent>(Stage);
-        Sun->SetMobility(EComponentMobility::Movable);
-        Sun->SetWorldRotation(Angle);
-        Sun->SetIntensity(Lux);
-        Sun->SetLightColor(Tint);
-        Sun->SetCastShadows(Shadow);
-        Sun->SetLightSourceAngle(1.68);
-        Sun->SetShadowBias(.245);
-        Sun->SetShadowSlopeBias(.38);
-        Sun->ContactShadowLengthInWS = true;
-        Sun->ContactShadowLength = Shadow ? 12 : 0;
-        if (FiguresOnly)
-            Sun->SetLightingChannels(false, true, false);
-        Sun->SetDynamicShadowDistanceMovableLight(4900);
-        Sun->SetDynamicShadowCascades(3);
-        Sun->RegisterComponent();
-        return Sun;
-    };
-    KeyLight = Light(FRotator(-31, -143, 0), 6.6, {1, .84, .61}, true);
-    FillLight = Light(FRotator(-45, 24, 0), 1.58, {.52, .73, 1}, false);
+    const auto Rig = Cinema::Hang(*Stage);
+    KeyLight = Rig.Key;
+    FillLight = Rig.Fill;
+    FaceLight = Rig.Face;
+    RimLight = Rig.Rim;
+    BounceLight = Rig.Bounce;
+    AirVeil = Rig.Air;
+    Sky = Rig.Sky;
     if (auto *SkyPattern = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Boughs.M_Boughs")))
     {
         CanopyShadow = UMaterialInstanceDynamic::Create(SkyPattern, this);
@@ -217,14 +171,6 @@ void AMeadowHUD::BeginPlay()
     LaneLight = Bounce({105, 205, 137}, 315, 4150, {1, .63, .32});
     Bounce({-96, -42, 210}, 230, 1475, {1, .76, .54});
     Bounce({217, 413, 178}, 181, 1900, {1, .48, .12});
-    FaceLight = Light(FRotator(-24, -39, 0), 2.02, {.81, .87, 1}, false, true);
-    FaceLight->SetSpecularScale(.39f);
-    RimLight = Light(FRotator(-7, 148, 0), 3.3, {1, .75, .49}, false, true);
-    RimLight->SetSpecularScale(.43f);
-    KeyLight->SetSpecularScale(.8f);
-    BounceLight = Light(FRotator(39, 11, 0), .72, {1, .7, .43}, false, true);
-    BounceLight->SetSpecularScale(0.f);
-    FillLight->SetSpecularScale(.36f);
     Impact = NewObject<UPointLightComponent>(Stage);
     Impact->SetMobility(EComponentMobility::Movable);
     Impact->SetCastShadows(true);
@@ -233,16 +179,6 @@ void AMeadowHUD::BeginPlay()
     Impact->SetSourceRadius(8);
     Impact->SetLightColor({1, .35, .08});
     Impact->RegisterComponent();
-    auto *Fog = World->SpawnActor<AExponentialHeightFog>()->GetComponent();
-    AirVeil = Fog;
-    Fog->SetMobility(EComponentMobility::Movable);
-    Fog->SetFogDensity(.162);
-    Fog->SetFogHeightFalloff(.52);
-    Fog->SetStartDistance(1690);
-    Fog->SetFogMaxOpacity(.47);
-    Fog->SetFogCutoffDistance(0);
-    Fog->SetFogInscatteringColor({.28, .52, .89});
-
     Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Meadow.M_Meadow"));
     auto *Verge = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Verge.M_Verge"));
     LandscapeSurface = UMaterialInstanceDynamic::Create(Verge, this);
@@ -257,8 +193,7 @@ void AMeadowHUD::BeginPlay()
     CatchPart = MakePart(false);
     CatchPart->SetVisibility(false);
     RodPart = MakePart();
-    FlameSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Flame.M_Flame"));
-    WorldFire = UMaterialInstanceDynamic::Create(FlameSurface, this);
+    WorldFire = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Flame.M_Flame")), this);
     Haze = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Haze.M_Haze"));
     Meadow::Mesh Pole;
     Meadow::Rod(Pole);
@@ -289,12 +224,6 @@ void AMeadowHUD::BeginPlay()
     FootShade->SetWorldLocation(FVector(0, 0, -2.3));
     EnemyShade = MakePart(false);
     Motes = MakePart(false);
-    Sky = NewObject<USkyLightComponent>(Stage);
-    Sky->SetMobility(EComponentMobility::Movable);
-    Sky->SkyDistanceThreshold = 1250;
-    Sky->SetIntensity(.70);
-    Sky->SetLowerHemisphereColor({.12, .083, .047});
-    Sky->RegisterComponent();
     Legs = MakePart();
     LeadShin = MakePart();
     RearShin = MakePart();
@@ -2658,6 +2587,11 @@ void AMeadowHUD::Tick(float Dt)
             return;
         }
     }
+#if !WITH_EDITOR
+    static const bool Packaged = FParse::Param(FCommandLine::Get(), TEXT("QuestPackageCheck"));
+    if (Packaged && Viewport)
+        CheckPackage(*Viewport);
+#endif
     TickFilm(Dt);
     TArray<FString> Pending;
     // Consume controls during the film, keeping the same simulation clock.
@@ -2709,11 +2643,6 @@ void AMeadowHUD::Tick(float Dt)
         }
         if (Smoke && ReviewFrame == 103)
             Viewport->TryKey(EKeys::Escape, 0, true);
-#if !WITH_EDITOR
-        static const bool Packaged = FParse::Param(FCommandLine::Get(), TEXT("QuestPackageCheck"));
-        if (Packaged)
-            CheckPackage(*Viewport);
-#endif
         Viewport->Drain(Pending);
     }
     // Quest samples the action-game mode before draining queued input.

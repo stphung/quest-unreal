@@ -1,5 +1,6 @@
 #include "Standalone.h"
 #include "Meadow.h"
+#include "Reel.h"
 #include "Dom/JsonObject.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "Misc/FileHelper.h"
@@ -162,7 +163,7 @@ void QuestStandalone::Refuse(const FString &Reason)
 // Every press goes through the player's own viewport, library and save folder.
 void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
 {
-    enum { Arriving, Naming, Listing, Choosing, Playing, Leaving, Done };
+    enum { Arriving, Naming, Listing, Choosing, Playing, Opening, Viewing, Skipping, Leaving, Done };
     static const bool Isolated = !Throwaway().IsEmpty();
     // One press at a time, so that each meets the screen it was meant for.
     if (!Isolated || ++PackageFrame % 12)
@@ -225,8 +226,45 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
         else if (Now - PackageAt > 20.)
         {
             Shoot(TEXT("Field"));
-            PackageStep = Leaving;
+            PackageScenes = MakeShared<FJsonObject>();
+            PackageReport->SetObjectField(TEXT("scenes"), PackageScenes);
+            PackageStep = Opening;
         }
+        return;
+    case Opening:
+    {
+        // The first seconds of every scene, which a cook can lose without a word.
+        if (Film)
+            return;
+        const auto Scenes = Cinema::Bills();
+        while (Scenes.IsValidIndex(PackageScene) && !Scenes[PackageScene]->Make()->Sequence())
+            ++PackageScene;
+        if (!Scenes.IsValidIndex(PackageScene))
+        {
+            PackageStep = Leaving;
+            return;
+        }
+        const TCHAR *Name = Scenes[PackageScene++]->Moment;
+        PackageScenes->SetNumberField(Name, 0.);
+        OpenFilm(Name, true);
+        PackageStep = Viewing;
+        return;
+    }
+    case Viewing:
+        if (!Film)
+            PackageStep = Opening;
+        else if (Screening == EScreening::Rolling && FilmReel && FilmReel->Rolling() && FilmAt > 4.)
+        {
+            PackageScenes->SetNumberField(FilmBill->Moment, FilmAt);
+            Shoot(*FString::Printf(TEXT("Scene-%s"), FilmBill->Moment));
+            PackageStep = Skipping;
+        }
+        return;
+    case Skipping:
+        if (!Film)
+            PackageStep = Opening;
+        else if (Screening == EScreening::Rolling)
+            Keys.TryKey(EKeys::Escape, 0);
         return;
     case Leaving:
         if (!Lobby)

@@ -2,6 +2,8 @@
 #include "Cinema.h"
 #include "Enamel.h"
 #include "Preferences.h"
+#include "Reel.h"
+#include "Stagecraft.h"
 #include "Async/Async.h"
 #include "AudioDevice.h"
 #include "Camera/CameraActor.h"
@@ -59,6 +61,20 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
         return;
     Cinema::Actor::StepLength = WalkBuild.Stride();
     Film = FilmBill->Make();
+    FilmReel.Reset();
+    if (const TCHAR *Path = Film->Sequence())
+    {
+        FilmReel = Cinema::Reel::Open(Path);
+        if (!FilmReel || !Film->Cue(FilmReel->Marks, FilmReel->Way))
+        {
+            // The card must still come.
+            UE_LOG(LogTemp, Error, TEXT("Quest scene %s has no sequence at %s, or a mark is missing"), *Name, Path);
+            FilmReel.Reset();
+            Film.Reset();
+            FilmCard = false;
+            return;
+        }
+    }
     FilmEncore = Encore;
     FilmCard &= !Encore;
     FilmAt = 0.;
@@ -106,6 +122,8 @@ void AMeadowHUD::TickFilm(float Dt)
         if (!Due)
             return;
         OpenFilm(Due->Moment, false);
+        if (!Film)
+            return;
     }
     // Once the card is up, its own keys count again. Without a card, the game
     // keeps its keys until the picture goes dark.
@@ -138,7 +156,12 @@ void AMeadowHUD::TickFilm(float Dt)
             break;
     {
         const double Start = FPlatformTime::Seconds();
-        RaiseFilm();
+        if (!RaiseFilm())
+        {
+            Screening = EScreening::Leaving;
+            StrikeFilm();
+            return;
+        }
         FilmStart = FPlatformTime::Seconds();
         FilmFrames = 0;
         FilmWorst = 0.;
@@ -146,6 +169,7 @@ void AMeadowHUD::TickFilm(float Dt)
     }
         FilmBeat = Clock;
         Screening = EScreening::Rolling;
+        RollFilm();
         // Somebody should be there to see it.
         if (!FilmEncore && !FApp::IsBenchmarking() && Now - LastTouched > AwaySeconds)
             Screening = EScreening::Waiting;
@@ -171,6 +195,7 @@ void AMeadowHUD::TickFilm(float Dt)
             Screening = EScreening::Rolling;
             FilmPrompt = -1.;
             FilmBeat = Clock;
+            RollFilm();
             StartFilmSound();
         }
         break;
@@ -179,7 +204,11 @@ void AMeadowHUD::TickFilm(float Dt)
 #if QUEST_DEBUG_MENU
         if (Order.Hold < 0.)
 #endif
-            FilmAt += Dt;
+        {
+            // The sequence has the time. After its last picture the fire burns on.
+            const bool Led = FilmReel && FilmReel->Rolling();
+            FilmAt = Led ? FilmReel->Now() : FilmAt + Dt;
+        }
         // The first pictures of a new place are slow behind the dark.
         if (++FilmFrames > 12)
             FilmWorst = FMath::Max(FilmWorst, Dt);
@@ -207,6 +236,7 @@ void AMeadowHUD::TickFilm(float Dt)
         if (FilmSound)
             FilmSound->FadeOut(.35f, 0.f);
         FilmAt = Film->Length();
+        RollFilm();
         FilmBeat = Clock;
         Screening = FilmCard ? EScreening::Held : EScreening::Leaving;
     }
@@ -234,7 +264,20 @@ void AMeadowHUD::TickFilm(float Dt)
 #endif
 }
 
-void AMeadowHUD::RaiseFilm()
+// Lets the sequence run from this moment. A rehearsal moves it picture by picture.
+void AMeadowHUD::RollFilm()
+{
+    if (!FilmReel)
+        return;
+    FilmReel->Hold(FilmAt);
+#if QUEST_DEBUG_MENU
+    if (Cinema::Direction().Hold >= 0. || Cinema::Direction().Rate > 0)
+        return;
+#endif
+    FilmReel->Roll();
+}
+
+bool AMeadowHUD::RaiseFilm()
 {
     UWorld *World = GetWorld();
     if (!FilmCamera)
@@ -244,47 +287,8 @@ void AMeadowHUD::RaiseFilm()
         Lens->bConstrainAspectRatio = true;
         Lens->SetAspectRatio(16.f / 9);
         Lens->PostProcessSettings = RoadCamera->GetCameraComponent()->PostProcessSettings;
-        VisionSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Vision.M_Vision"));
-        TrailSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Trail.M_Trail"));
-        SmokeSurface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
     }
-    using namespace Cinema;
-    Set Stock;
-    Stock.Put = [this](Mesh &Made, Set::EPaint Paint, bool Shadow, FTransform Place) {
-        auto *Part = MakePart(Shadow);
-        UMaterialInterface *Coat = Paint == Set::EPaint::Living  ? LandscapeSurface.Get()
-                                   : Paint == Set::EPaint::Glow  ? Haze.Get()
-                                   : Paint == Set::EPaint::Shade ? ContactShade.Get()
-                                   : Paint == Set::EPaint::Smoke ? SmokeSurface.Get()
-                                                                 : Surface.Get();
-        if (Paint == Set::EPaint::Vision || Paint == Set::EPaint::Trail || Paint == Set::EPaint::Flame)
-        {
-            auto *Own = UMaterialInstanceDynamic::Create(Paint == Set::EPaint::Vision ? VisionSurface : Paint == Set::EPaint::Trail ? TrailSurface : FlameSurface, this);
-            const V Home = Cinema::District + Place.GetLocation();
-            Own->SetVectorParameterValue(TEXT("Origin"), FLinearColor(Home.X, Home.Y, Home.Z));
-            Coat = Own;
-            FilmCoats.Add(Own);
-        }
-        Made.Apply(Part, Coat, WorldFire);
-        Place.AddToTranslation(Cinema::District);
-        Part->SetWorldTransform(Place);
-        FilmParts.Add(Part);
-        return Part;
-    };
-    Stock.Skin = [](UProceduralMeshComponent *Part) { return Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0)); };
-    Stock.Lamp = [this](V Place, double Radius, FLinearColor Tint, bool Shadow) {
-        auto *Lamp = NewObject<UPointLightComponent>(Stage);
-        Lamp->SetMobility(EComponentMobility::Movable);
-        Lamp->SetCastShadows(Shadow);
-        Lamp->SetSourceRadius(14);
-        Lamp->SetAttenuationRadius(Radius);
-        Lamp->SetLightColor(Tint);
-        Lamp->SetIntensity(0);
-        Lamp->SetWorldLocation(Cinema::District + Place);
-        Lamp->RegisterComponent();
-        FilmLamps.Add(Lamp);
-        return Lamp;
-    };
+    auto Stock = Cinema::Stock(*Stage, Cinema::District, {FilmParts, FilmLamps, FilmCoats, LandscapeSurface, WorldFire});
     Film->Raise(Stock);
     // Light belongs to the place that the camera is in. Keep what was there.
     House = {KeyLight->GetComponentRotation(), FillLight->GetComponentRotation(), FaceLight->GetComponentRotation(),
@@ -293,9 +297,17 @@ void AMeadowHUD::RaiseFilm()
              FillLight->Intensity, Sky->SkyDistanceThreshold};
     KeyLight->SetLightFunctionMaterial(nullptr);
     bProjectedSun = false;
-    Sky->SetWorldLocation(Cinema::District + V(0., 0., 420.));
+    Sky->SetWorldLocation(Cinema::District + FVector(0., 0., 420.));
     FilmRecapture = 3;
+    FilmLens.Reset();
+    // The sequence takes over from this camera and gives the view back to it.
     SwitchSetCamera(FilmCamera);
+    if (FilmReel && !FilmReel->Start(World, FTransform(Cinema::District), 0.))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Quest scene %s could not start its sequence"), FilmBill->Moment);
+        return false;
+    }
+    return true;
 }
 
 void AMeadowHUD::StartFilmSound()
@@ -322,19 +334,44 @@ void AMeadowHUD::ShootFilm()
     Cinema::Shot Shot;
     if (Appearance)
         Shot.Body = Appearance->Body;
-    Film->Play(Screening == EScreening::Waiting ? -FMath::Max(.001, double(Clock - FilmBeat)) : FilmAt, Shot);
+    const bool Alone = Screening == EScreening::Waiting;
+    const double At = Alone ? -FMath::Max(.001, double(Clock - FilmBeat)) : FilmAt;
+    if (FilmReel)
+    {
+        // The picture while nobody is there lies before the start.
+        if (Alone)
+            FilmReel->Hold(FMath::Min(FilmReel->Opening() - At, -.05));
+        else if (!FilmReel->Rolling())
+            FilmReel->Hold(FilmAt);
+        FilmReel->See(Shot);
+        Film->Dress(At, Shot);
+    }
+    else
+        Film->Play(At, Shot);
     Staged = Shot.Hero;
     Staged->Feet += Cinema::District;
     Staged->Palm += Cinema::District;
     FilmDark = Shot.Dark;
     const auto &View = Shot.Camera;
-    const FVector Eye = Cinema::District + View.Eye, Aim = Cinema::District + View.Target;
+    const FVector Eye = Cinema::District + View.Eye + View.Jolt, Aim = Cinema::District + View.Target;
     FRotator Turn = (Aim - Eye).Rotation();
     const double Yaw = Turn.Yaw;
     Turn.Roll = View.Roll;
-    FilmCamera->SetActorLocationAndRotation(Eye, Turn);
-    auto *Lens = FilmCamera->GetCameraComponent();
-    Lens->SetFieldOfView(View.View);
+    UCameraComponent *Lens = FilmReel ? FilmReel->Lens() : FilmCamera->GetCameraComponent();
+    if (!Lens)
+        return;
+    if (FilmReel)
+    {
+        // Every camera of the sequence sees with the settings of the game.
+        if (FilmLens != Lens)
+            Lens->PostProcessSettings = RoadCamera->GetCameraComponent()->PostProcessSettings;
+        FilmLens = Lens;
+    }
+    else
+    {
+        FilmCamera->SetActorLocationAndRotation(Eye, Turn);
+        Lens->SetFieldOfView(View.View);
+    }
     auto &Look = Lens->PostProcessSettings;
     Look.DepthOfFieldFocalDistance = View.Focus > 0. ? View.Focus : (Aim - Eye).Size();
     Look.DepthOfFieldFstop = View.Stop;
@@ -348,26 +385,7 @@ void AMeadowHUD::ShootFilm()
         PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
         Cape.Hang();
     }
-    KeyLight->SetWorldRotation(FRotator(Mood.SunPitch, Mood.SunYaw, 0));
-    KeyLight->SetIntensity(Mood.Sun);
-    KeyLight->SetLightColor(Mood.SunTint);
-    KeyLight->SetDynamicShadowDistanceMovableLight(Mood.Shadows);
-    // The hero's own lights keep their angle to the lens, as on the road.
-    auto Follow = [Yaw](UDirectionalLightComponent *Light, const FRotator &Home, double Power) {
-        Light->SetWorldRotation(FRotator(Home.Pitch, Home.Yaw + Yaw, 0));
-        Light->SetIntensity(Power);
-    };
-    Follow(FaceLight, House.Face, Mood.Face);
-    Follow(RimLight, House.Rim, Mood.Rim);
-    Follow(FillLight, House.Fill, Mood.Fill);
-    Follow(BounceLight, House.Bounce, Mood.Bounce);
-    RimLight->SetLightColor(Mood.RimTint);
-    BounceLight->SetLightColor(Mood.BounceTint);
-    Sky->SetIntensity(Mood.Sky);
-    AirVeil->SetFogInscatteringColor(Mood.Air);
-    AirVeil->SetStartDistance(Mood.Veil);
-    AirVeil->SetFogDensity(Mood.Density);
-    AirVeil->SetFogMaxOpacity(Mood.Haze);
+    Cinema::Shine(Mood, Yaw, {KeyLight, FillLight, FaceLight, RimLight, BounceLight, Sky, AirVeil}, {House.Fill, House.Face, House.Rim, House.Bounce});
     // The new surfaces need a frame on screen before the sky can see them.
     if (FilmRecapture > 0 && --FilmRecapture == 0)
         Sky->RecaptureSky();
@@ -389,6 +407,7 @@ void AMeadowHUD::StrikeFilm()
     FilmParts.Reset();
     FilmLamps.Reset();
     FilmCoats.Reset();
+    FilmReel.Reset();
     Film.Reset();
     Staged.Reset();
     if (Raised && Screening != EScreening::None)

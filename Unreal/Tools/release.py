@@ -521,7 +521,10 @@ def judge(first, second):
         raise Problem(f"progress was lost: saved {saved}, opened {opened}")
     if (saved["level"], saved["xp"]) <= (first["start"]["level"], first["start"]["xp"]):
         raise Problem("the hero gained nothing in the first run")
-    return (f"created {saved['hero']}, reached level {saved['level']}, quit and resumed. "
+    still = [name for name, reached in first["scenes"].items() if reached <= 0]
+    if still or not first["scenes"]:
+        raise Problem(f"a cinematic did not play: {', '.join(still) or 'the package has none'}")
+    return (f"created {saved['hero']}, reached level {saved['level']}, played {', '.join(first['scenes'])}, quit and resumed. "
             f"Closing took {first['closing']} s, then {second['closing']} s")
 
 

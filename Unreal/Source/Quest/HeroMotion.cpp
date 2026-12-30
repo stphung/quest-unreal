@@ -234,8 +234,9 @@ void UHeroMotion::Bind(bool Aspen)
     const FString Prefix = Aspen ? TEXT("/Game/Motion/Aspen") : TEXT("/Game/Motion/Rowan");
     auto Load = [&](const TCHAR *Action) {
         auto *Sequence = LoadObject<UAnimSequence>(nullptr, *(Prefix + Action));
-        if (!Sequence || Sequence->GetSkeleton() != GetSkelMeshComponent()->GetSkeletalMeshAsset()->GetSkeleton())
-            UE_LOG(LogTemp, Fatal, TEXT("Rebuild hero motion for %s%s"), *Prefix, Action);
+        // A fatal log line would put this file's folder into a release.
+        checkf(Sequence && Sequence->GetSkeleton() == GetSkelMeshComponent()->GetSkeletalMeshAsset()->GetSkeleton(),
+               TEXT("Rebuild hero motion for %s%s"), *Prefix, Action);
         return Sequence;
     };
     Walk = Load(TEXT("Walk"));
