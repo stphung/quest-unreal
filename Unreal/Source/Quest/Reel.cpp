@@ -15,6 +15,7 @@
 #include "Tracks/MovieScene3DTransformTrack.h"
 #include "Tracks/MovieSceneCameraCutTrack.h"
 #include "Tracks/MovieSceneDoubleTrack.h"
+#include "Tracks/MovieSceneVectorTrack.h"
 
 AQuestSceneHero::AQuestSceneHero()
 {
@@ -38,6 +39,7 @@ TConstArrayView<Dial<AQuestSceneHero, Actor>> HeroDials()
         DIAL(AQuestSceneHero, Actor, Look, .2),  DIAL(AQuestSceneHero, Actor, Nod, .2),     DIAL(AQuestSceneHero, Actor, Lean, .2),
         DIAL(AQuestSceneHero, Actor, Gather, .01), DIAL(AQuestSceneHero, Actor, Reach, .01),
         DIAL(AQuestSceneHero, Actor, Kneel, .005), DIAL(AQuestSceneHero, Actor, Dive, .2),   DIAL(AQuestSceneHero, Actor, Aloft, .005),
+        DIAL(AQuestSceneHero, Actor, LeadToe, .3), DIAL(AQuestSceneHero, Actor, RearToe, .3),
         DIAL(AQuestSceneHero, Actor, Twist, .2),   DIAL(AQuestSceneHero, Actor, Bank, .2),
         DIAL(AQuestSceneHero, Actor, Breath, .02), DIAL(AQuestSceneHero, Actor, Shrug, .1),  DIAL(AQuestSceneHero, Actor, Tip, .2),
         DIAL(AQuestSceneHero, Actor, Lids, .02),   DIAL(AQuestSceneHero, Actor, Glance, .03), DIAL(AQuestSceneHero, Actor, Raise, .03)};
@@ -229,6 +231,24 @@ TSharedPtr<Reel> Reel::Open(const TCHAR *Path)
         Made->Way.Walk.Add(Said(Walk, 0, Time));
     }
     Made->Way.Measure(Places, Made->Cuts);
+    TArray<TPair<const UMovieSceneTrack *, double Actor::*>> Turns;
+    for (const auto &Dial : HeroDials())
+        if (const auto *Track = Scene.FindTrack<UMovieSceneDoubleTrack>(Who, Dial.Name))
+            Turns.Emplace(Track, Dial.Of);
+    TArray<TPair<const UMovieSceneTrack *, V Actor::*>> Shifts = {{Feet, &Actor::Feet}};
+    for (const auto &[Name, Of] : {TPair<const TCHAR *, V Actor::*>{TEXT("Palm"), &Actor::Palm}, {TEXT("Sway"), &Actor::Sway}, {TEXT("Lead"), &Actor::Lead}, {TEXT("Rear"), &Actor::Rear}})
+        if (const auto *Track = Scene.FindTrack<UMovieSceneDoubleVectorTrack>(Who, Name))
+            Shifts.Emplace(Track, Of);
+    Made->Way.Hero = [Kept = TStrongObjectPtr<ULevelSequence>(Found), Ticks, Feet, Turns, Shifts](double T) {
+        const FFrameTime Time = Ticks.AsFrameTime(T);
+        Actor Then;
+        Then.Heading = Said(Feet, 5, Time);
+        for (const auto &[Track, Of] : Turns)
+            Then.*Of = Said(Track, 0, Time);
+        for (const auto &[Track, Of] : Shifts)
+            Then.*Of = V(Said(Track, 0, Time), Said(Track, 1, Time), Said(Track, 2, Time));
+        return Then;
+    };
     return Made;
 }
 

@@ -52,7 +52,7 @@ def sources(tools: Path, group=None) -> list[Path]:
     elif set(groups) - SCENERY - {"Warband"}:
         shared = ["__init__", "skin", "varnish", "bloom", "gouache"]
         if "StormLeviathan" in groups:
-            shared.append("astral")
+            shared.append("field")
         files.extend(library / (module + ".py") for module in shared)
     return sorted(set(files))
 

@@ -786,7 +786,7 @@ class SourceTests(unittest.TestCase):
 
     PARENTS = {"M_Meadow": "MF_VertexRole", "M_Verge": "MF_VertexRole", "M_Defeat": "MF_VertexRole",
                "M_Vision": "MF_VertexRole", "M_Company": "MF_PackedRole", "M_Deep": "MF_PackedRole",
-               "M_DeepWorks": "MF_PackedRole"}
+               "M_DeepWorks": "MF_PackedRole", "M_Hide": "MF_PackedRole", "M_Squall": "MF_VertexRole"}
 
     def test_every_surface_shares_one_finish_function(self):
         # A pin that the importer leaves open still saves in the headless

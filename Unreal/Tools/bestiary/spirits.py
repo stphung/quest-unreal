@@ -21,7 +21,6 @@ TORNADOES={
     'wind':(0x20677d,0x5ec0b6,0xa8f9d9,JADE,PEARL),
     'prism':(0x372761,0x8156bb,0xeb8bff,LILAC,STEEL),
     'djinn':(0x183060,0x365daa,0x62ccff,AMBER,GOLD),
-    'storm':(0x272046,0x4f4a9e,0x866eea,AZURE,STEEL),
     'tempest':(0x182b52,0x3165ae,0x43c4e6,ICE,GOLD),
     'pyre':(0x291830,0x5a2947,0xd85333,FIRE,BRONZE),
     'night':(0x191129,0x382253,0x62417c,LILAC,VIOLET),
@@ -96,15 +95,6 @@ def mantle(m,spindle,center,i,kind):
         path.append(center+V((cos(u)*width,sin(u)*width,12-28*t+4*sin(2*u))))
     lock(m,spindle,path,[.2+sin(pi*j/15)**.67*(2.1 if not night else 1.4) for j in range(16)],
          edge,light,axis=UP,n=8,steps=1,flame=True)
-    if kind=='storm':
-        for j in range(2):
-            u=tau*(.21*i+.5*j)
-            front=V((cos(u),sin(u),0))
-            side=V((-sin(u),cos(u),0))
-            a=center+front*(wide+4)
-            bolt=[a+side*18+UP*18,a+UP*3+front*7,
-                  a+side*9+front*6-UP*4,a-side*17-UP*31]
-            lock(m,spindle,bolt,[.7,3.1,2.4,.27],edge,light,n=8,steps=1,flame=True)
 
 
 def visor(m,head,neck,kind):
@@ -184,22 +174,6 @@ def visor(m,head,neck,kind):
                      silver if not j else edge,n=17,steps=6)
                 lock(m,head,[a+ACROSS*s*7,b+ACROSS*s*9,c+ACROSS*s*6,d],
                      [.39,2.4,1.5,.24],edge,light,n=9,steps=6,flame=True)
-        elif kind=='storm':
-            # A strike can leap the small gap between the ferrule and
-            # the fork. Keep the two forks distinct in the side view.
-            for j in range(2):
-                a=at(30*j-15,16*s,42-8*j)
-                b=a+V((21*j-7,13*s,24))
-                c=b+V((34*j-11,s*13,58-j*9))
-                fluted(m,head,[a,b-UP*8,b],[10,11,8],dark,silver,n=14)
-                collar(m,head,b-UP*7,b+UP*2,9.7,trim,dark,n=14)
-                zig=b+V((13,7*s,23))
-                end=zig+V((-11,s*2,4))
-                lock(m,head,[b+UP*5,zig,end,c],[4.4,5.8,4.6,.26],edge,light,n=10,steps=1,flame=True)
-                m.sweep(head,[b+UP*6,zig+ACROSS*s*5,end+ACROSS*s*4,c],
-                        [1.8,2.2,1.4,.13],glow(light,.78),8,1)
-                lock(m,head,[end,end+V((19,6*s,8)),c+V((27,s*4,-12))],
-                     [2,2.1,.24],body,light,n=8,steps=1,flame=True)
         elif kind=='prism':
             for j in range(3):
                 a=at(12*j-17,17*s,41-j*6)
@@ -306,7 +280,7 @@ def sleeve(m,arm,elbow,hand,a,b,c,s,kind):
           7.,dark,dye(trim,edge,.42),s,nick=.02)
     if m.name!='EternalEcho':
         inset(m,arm,p+out*15+UP*4,s,11.2,trim,light,sides=18)
-    for j in range(2 if airy or kind=='storm' else 3):
+    for j in range(2 if airy else 3):
         q=a+V((-12+13*j,(8+j*2)*s,16-3*j))
         r=q+V((19+5*j,11*s,20-j*4))
         tip=r+V((25+7*j,3*s,7-9*j))
@@ -361,21 +335,6 @@ def trails(m,brush,q,s,j,kind):
         tip=q+V((112-j*13,46*s,-50+52*j))
         jewel(m,brush,q,tip,19-j,body if j%2 else dark,light if j==1 else edge)
         jewel(m,brush,q+out*10,q.lerp(tip,.71)+out*24,10,body,edge)
-        return
-    if kind=='storm':
-        # A painted storm cloud, then a forked lightning thread across
-        # the outer plane. Avoid solid crossed spears at the tips.
-        b=q+V((37,17*s,-12+8*j))
-        c=q+V((75,35*s,-34+22*j))
-        d=q+V((122-j*5,41*s,-56+j*46))
-        lock(m,brush,[q,b,c,d],[17,18,11,.36],dark,body if j%2 else edge,n=14)
-        path=[b+out*14,c+out*8,c+V((-9,12*s,9)),d]
-        lock(m,brush,path,[2.1,4.6,3.3,.15],edge,light,n=9,steps=1,flame=True)
-        m.sweep(brush,[path[0]+out,path[1]+out*4,path[2]+out*4,d],
-                [.31,1.35,1.2,.15],glow(light,.82),8,1)
-        if j%2:
-            lock(m,brush,[c,c+V((19,13*s,4+5*j)),d+V((-13,6*s,-17))],
-                 [4,3.,.2],body,light,n=9,steps=2,flame=True)
         return
     b=q+V((34,19*s,j*7))
     c=q+V((91+j*7,37*s,-19+j*17))

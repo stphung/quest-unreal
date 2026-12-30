@@ -120,11 +120,35 @@ def coat_mesh(mesh, color, paint, finish, roles, cuts):
         for direction, along in enumerate((y, x), 1):
             face = axis[first] == direction
             along[face], z[face] = z[face], along[face]
+    write_uvs(mesh, Finish=(np.clip(rough[first]+wear[vertex], .14, .97), surf[first,1]),
+              Light=(surf[vertex,2], surf[first,3]), LocalXY=(y, x), LocalZ=(z, np.full_like(z, 1-.31)))
+
+
+def write_uvs(mesh, **layers):
     # FBX flips V, so a negative repeat width is written as 1 + width.
-    def uv(label, a, b):
-        values = np.column_stack((a,b)).astype(np.float32, copy=False)
+    for label, (u, v) in layers.items():
+        values = np.column_stack((u, 1-v)).astype(np.float32, copy=False)
         mesh.uv_layers.new(name=label).data.foreach_set('uv', values.ravel())
-    uv('Finish', np.clip(rough[first]+wear[vertex], .14, .97), 1-surf[first,1])
-    uv('Light', surf[vertex,2], 1-surf[first,3])
-    uv('LocalXY', y, 1-x)
-    uv('LocalZ', z, np.full_like(z, .31))
+
+
+def coat_hide(mesh, color, paint, finish, roles):
+    """Pack what M_Hide needs beside the shared finish. See hide() in vision.py.
+
+    A web has no softness of its own, so vertex alpha is how far across it a
+    point lies there and how soft the flesh is everywhere else. The finish in
+    UV3.y leaves room for how thin the web is.
+    """
+    alpha = np.asarray(paint, dtype=np.float32).reshape(-1,4)[:,3].copy()
+    rough, soft, _, thin = np.asarray(finish, dtype=np.float32).T
+    rgb, surf, _, wear = temper(mesh, paint, finish, roles)
+    layer, width = np.asarray([FINISH[role][:2] for role in roles], dtype=np.float32).T
+    rgb[:,3] = np.where(thin > 0, alpha, soft)
+    vertex = vectors(mesh.loops, 'vertex_index', 1, np.int32).ravel()
+    color.data.foreach_set('color', rgb[vertex].ravel())
+    x, y, z = vectors(mesh.vertices, 'co', 3)[vertex].T
+    write_uvs(mesh, Finish=(np.clip(rough+wear, .14, .97)[vertex], np.zeros_like(z)),
+              Light=(surf[vertex,2], -width[vertex]), LocalXY=(y, x), LocalZ=(z, (layer+WEB*thin)[vertex]))
+
+
+# Less than a half, so that the finish still rounds to itself.
+WEB = .48

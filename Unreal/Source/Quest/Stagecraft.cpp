@@ -81,6 +81,7 @@ void Shine(const Mood &Mood, double Yaw, const Lights &Rig, const Angles &Home)
     Rig.Air->SetStartDistance(Mood.Veil);
     Rig.Air->SetFogDensity(Mood.Density);
     Rig.Air->SetFogMaxOpacity(Mood.Haze);
+    Rig.Air->SetFogCutoffDistance(Mood.Horizon);
 }
 
 void Picture(FPostProcessSettings &Out)
@@ -136,9 +137,27 @@ UPoseableMeshComponent *Rig(AActor &Stage)
     Made->RegisterComponent();
     return Made;
 }
+// The Leviathan of the ten encounters has a hide of its own, wet and lit from within.
+static bool Wet(const Bestiary::Form &Form)
+{
+    return Form.Mesh && FCString::Strcmp(Form.Mesh, TEXT("StormLeviathan")) == 0;
+}
+// The body of the Undying Storm is cloud.
+static bool Cloud(const Bestiary::Form &Form)
+{
+    return Form.Mesh && FCString::Strcmp(Form.Mesh, TEXT("UndyingStorm")) == 0;
+}
+bool Painted(const Bestiary::Form &Form)
+{
+    return !Wet(Form) && !Cloud(Form);
+}
+const TCHAR *Coating(const Bestiary::Form &Form)
+{
+    return Wet(Form) ? TEXT("M_Hide") : Cloud(Form) ? TEXT("M_Squall") : TEXT("M_Defeat");
+}
 USkeletalMesh *Body(const Bestiary::Form &Form)
 {
-    return Form.Mesh ? LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Figures/%s.%s"), Form.Mesh, Form.Mesh)) : nullptr;
+    return Form.Mesh ? LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/%s/%s.%s"), Wet(Form) ? TEXT("Legends") : TEXT("Figures"), Form.Mesh, Form.Mesh)) : nullptr;
 }
 
 Set Stock(AActor &Stage, const V &Middle, Props Kept)
@@ -148,7 +167,9 @@ Set Stock(AActor &Stage, const V &Middle, Props Kept)
         {Set::EPaint::Solid, Load(TEXT("M_Meadow"))}, {Set::EPaint::Living, Kept.Living ? Kept.Living : Load(TEXT("M_Verge"))},
         {Set::EPaint::Glow, Load(TEXT("M_Haze"))},    {Set::EPaint::Shade, Load(TEXT("M_Contact"))},
         {Set::EPaint::Smoke, Load(TEXT("M_Smoke"))},  {Set::EPaint::Flame, Load(TEXT("M_Flame"))},
-        {Set::EPaint::Vision, Load(TEXT("M_Vision"))}, {Set::EPaint::Trail, Load(TEXT("M_Trail"))}};
+        {Set::EPaint::Vision, Load(TEXT("M_Vision"))}, {Set::EPaint::Trail, Load(TEXT("M_Trail"))},
+        {Set::EPaint::Water, Load(TEXT("M_Sea"))},    {Set::EPaint::Spume, Load(TEXT("M_Spume"))},
+        {Set::EPaint::Heaven, Load(TEXT("M_Tempest"))}};
     if (!Kept.Fire)
         Kept.Coats.Add(Kept.Fire = UMaterialInstanceDynamic::Create(Paints[Set::EPaint::Flame], &Stage));
     Set Made;
@@ -156,7 +177,11 @@ Set Stock(AActor &Stage, const V &Middle, Props Kept)
         auto *Piece = Part(Stage, Shadow);
         UMaterialInterface *Coat = Paints[Paint];
         Place.AddToTranslation(Middle);
-        if (Paint == Set::EPaint::Vision || Paint == Set::EPaint::Trail || Paint == Set::EPaint::Flame)
+        // Rays that look for bounced light have no use for these, and a sea that
+        // moves would be sorted for them again in every picture.
+        if (Paint >= Set::EPaint::Water)
+            Piece->SetVisibleInRayTracing(false);
+        if (Paint == Set::EPaint::Flame || Paint >= Set::EPaint::Vision)
         {
             auto *Own = UMaterialInstanceDynamic::Create(Coat, &Stage);
             Own->SetVectorParameterValue(TEXT("Origin"), FLinearColor(Place.GetLocation()));
@@ -176,9 +201,14 @@ Set Stock(AActor &Stage, const V &Middle, Props Kept)
         if (Stage.GetRootComponent())
             Figure->AttachToComponent(Stage.GetRootComponent(), FAttachmentTransformRules::KeepRelativeTransform);
         Figure->SetSkinnedAssetAndUpdate(Shape);
-        // It wears what the beasts of the road do. The cut that burns it away waits far below.
-        auto *Coat = UMaterialInstanceDynamic::Create(Load(TEXT("M_Defeat")), &Stage);
-        Coat->SetScalarParameterValue(TEXT("Height"), -200.f);
+        // It wears what it does on the road. The cut that burns a beast away waits far below.
+        const FString Paint = Coating(Form);
+        auto *Coat = UMaterialInstanceDynamic::Create(Load(*Paint), &Stage);
+        if (Wet(Form))
+            // It is laid along a path, and then lies far outside the box it rests in.
+            Figure->SetBoundsScale(3.f);
+        else if (Painted(Form))
+            Coat->SetScalarParameterValue(TEXT("Height"), -200.f);
         for (int Slot = 0; Slot < Figure->GetNumMaterials(); ++Slot)
             Figure->SetMaterial(Slot, Coat);
         Kept.Coats.Add(Coat);

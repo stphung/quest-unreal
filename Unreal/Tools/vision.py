@@ -56,8 +56,12 @@ class Graph:
         made.set_editor_property("additional_outputs", outputs)
         made.set_editor_property("code", code)
         for name, source in inputs.items():
-            assert edit.connect_material_expressions(source, "", made, name), name
+            source, end = source if isinstance(source, tuple) else (source, "")
+            assert edit.connect_material_expressions(source, end, made, name), name
         return made
+
+    def vector(self, name, *value):
+        return self.node(ue.MaterialExpressionVectorParameter, parameter_name=name, default_value=ue.LinearColor(*value))
 
     def mask(self, source, channels):
         made = self.node(ue.MaterialExpressionComponentMask, **{c: c in channels for c in "rgba"})
@@ -122,9 +126,10 @@ smoke = g.custom("A billow", (tools / "smoke.ush").read_text(), 1, {
                   default_value=ue.LinearColor(-.75, .5, 0., 0.)),
     "Lit": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Lit",
                   default_value=ue.LinearColor(1.25, 1.02, .78, 1.)),
-    "Seconds": g.scalar("BreezeSeconds", 0.)}, (("Shade", 3),))
-soft = g.node(ue.MaterialExpressionDepthFade, fade_distance_default=45.)
+    "Seconds": g.scalar("BreezeSeconds", 0.), "Detail": g.scalar("Detail", 0.)}, (("Shade", 3),))
+soft = g.node(ue.MaterialExpressionDepthFade)
 assert edit.connect_material_expressions(smoke, "return", soft, "Opacity")
+assert edit.connect_material_expressions(g.scalar("Soft", 45.), "", soft, "FadeDistance")
 g.out(smoke, "EMISSIVE_COLOR", "Shade")
 g.out(soft, "OPACITY")
 assert catalog.save_loaded_asset(mat, False)
@@ -139,4 +144,102 @@ flame = g.custom("Fire on a card", (tools / "flame.ush").read_text(), 1, {
 g.out(flame, "EMISSIVE_COLOR", "Shade")
 g.out(flame, "OPACITY", "return")
 assert catalog.save_loaded_asset(mat, False)
-ue.log("Quest surfaces M_Vision, M_Trail, M_Smoke and M_Flame")
+
+# The open sea, thrown water, wet hide and the sky over them.
+mat = material("M_Sea", ue.BlendMode.BLEND_OPAQUE, False)
+mat.set_editor_property("tangent_space_normal", False)
+g = Graph(mat)
+stain = g.node(ue.MaterialExpressionVertexColor)
+sea = g.custom("Water", (tools / "sea.ush").read_text(), 3, {
+    "Dye": stain, "Thin": (stain, "A"), "Shift": g.uv(0), "Point": g.node(ue.MaterialExpressionWorldPosition),
+    "Origin": g.vector("Origin", 0., 0., 0., 0.), "Flat": g.node(ue.MaterialExpressionVertexNormalWS),
+    "Eye": g.node(ue.MaterialExpressionCameraVectorWS), "Seconds": g.scalar("BreezeSeconds", 0.),
+    "Sun": g.vector("Sun", 0., -1., .3, 0.), "Light": g.vector("Light", .4, .5, .6, 1.),
+    "Deep": g.vector("Deep", .004, .017, .024, 1.), "Glass": g.vector("Glass", .05, .42, .40, 1.),
+    "Below": g.vector("Below", .18, .75, 1., 1.), "Rain": g.scalar("Rain", 0.), "Chop": g.scalar("Chop", 1.)},
+    (("Base", 3), ("Rough", 1), ("Normal", 3), ("Gloss", 1)))
+for prop, output in (("EMISSIVE_COLOR", "return"), ("BASE_COLOR", "Base"), ("ROUGHNESS", "Rough"),
+                     ("NORMAL", "Normal"), ("SPECULAR", "Gloss")):
+    g.out(sea, prop, output)
+assert catalog.save_loaded_asset(mat, False)
+
+mat = material("M_Hide", ue.BlendMode.BLEND_OPAQUE, False)
+# Light comes through the fins. Everywhere else what comes through is black.
+mat.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+edit.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+g, graph = Graph(mat), shared.Graph(mat)
+dye = graph.add("VertexColor")
+# coat_hide() in varnish.py packs these. A web keeps its thinness beside the finish.
+code, alpha = graph.uv(3).part("y"), graph.vertex_alpha()
+thin = graph.saturate((code - graph.round(code)) / .48)
+rest = graph.join(graph.uv(2), graph.uv(3).part("x"))
+role = graph.call("MF_PackedRole", {"Rest": rest, "Code": code, "Repeat": graph.uv(1).part("y")})
+coat = graph.call("MF_Finish", {"Dye": dye, "Finish": graph.uv(0), "Light": graph.uv(1),
+                                "Rest": role("Rest"), "Role": role("Role"), "Amount": .31})
+wet = g.custom("Water on the hide", (tools / "wet.ush").read_text(), 3, {
+    "Paint": graph.join(coat("BaseColor"), coat("Roughness")).node, "Relief": (coat("Normal").node, "Normal"),
+    "Soft": graph.below(.02, thin, .4, alpha).node, "Side": (alpha.node, "A"), "Glow": graph.uv(1).part("x").node,
+    "Thin": thin.node, "Point": g.node(ue.MaterialExpressionWorldPosition), "Eye": g.node(ue.MaterialExpressionCameraVectorWS),
+    "Rest": rest.node, "Pupil": g.scalar("Pupil", .9), "Lid": g.scalar("Lid", .5), "Seconds": g.scalar("BreezeSeconds", 0.),
+    "Wet": g.scalar("Wet", 1.), "Storm": g.scalar("Storm", 1.), "Scale": g.scalar("Scale", 1.)},
+    (("Base", 3), ("Rough", 1), ("Normal", 3), ("Through", 3)))
+for prop, output in (("EMISSIVE_COLOR", "return"), ("BASE_COLOR", "Base"), ("ROUGHNESS", "Rough"),
+                     ("NORMAL", "Normal"), ("SUBSURFACE_COLOR", "Through")):
+    g.out(wet, prop, output)
+for prop, output in (("AMBIENT_OCCLUSION", "AmbientOcclusion"), ("METALLIC", "Metallic"), ("SPECULAR", "Specular")):
+    graph.out(coat(output), prop)
+assert catalog.save_loaded_asset(mat, False)
+
+mat = material("M_Squall", ue.BlendMode.BLEND_MASKED, False)
+edit.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+g, graph = Graph(mat), shared.Graph(mat)
+dye, xy, z, finish = graph.add("VertexColor").node, graph.uv(2).node, graph.uv(3).node, graph.uv(0).node
+role = graph.call("MF_VertexRole", {})
+coat = graph.call("MF_Finish", {"Dye": shared.Pin(graph, dye), "Finish": shared.Pin(graph, finish), "Light": graph.uv(1),
+                                "Rest": role("Rest"), "Role": role("Role"), "Amount": .31})
+glow, seconds = graph.uv(1).part("x").node, g.scalar("BreezeSeconds", 0.)
+squall = g.custom("A body of cloud", (tools / "squall.ush").read_text(), 3, {
+    "Paint": graph.join(coat("BaseColor"), coat("Roughness")).node, "Relief": (coat("Normal").node, "Normal"), "Dye": dye,
+    "FinishUV": finish, "Glow": glow, "Point": g.node(ue.MaterialExpressionWorldPosition),
+    "Eye": g.node(ue.MaterialExpressionCameraVectorWS), "LocalXY": xy, "LocalZ": z, "Seconds": seconds,
+    "Power": g.scalar("Power", 1.), "Fray": g.scalar("Fray", 1.), "Scale": g.scalar("Scale", 1.),
+    "Height": g.scalar("Height", -100000.), "Fade": g.scalar("Fade", 0.), "Bare": g.scalar("Bare", 0.),
+    "Grey": g.scalar("Grey", 0.), "Drawn": g.scalar("Drawn", 1000.), "Cleft": g.scalar("Cleft", 0.),
+    "Gap": g.scalar("Gap", -100.), "Aslant": g.scalar("Aslant", 0.)},
+    (("Base", 3), ("Rough", 1), ("Normal", 3), ("Mask", 1)))
+for prop, output in (("EMISSIVE_COLOR", "return"), ("BASE_COLOR", "Base"), ("ROUGHNESS", "Rough"),
+                     ("NORMAL", "Normal"), ("OPACITY_MASK", "Mask")):
+    g.out(squall, prop, output)
+for prop, output in (("AMBIENT_OCCLUSION", "AmbientOcclusion"), ("METALLIC", "Metallic"), ("SPECULAR", "Specular")):
+    graph.out(coat(output), prop)
+# The cloud swells and sinks, and the halves of a body that was cut lean away
+# from each other.
+apart = g.custom("Two halves", (tools / "swell.ush").read_text(), 3, {
+    "LocalXY": xy, "LocalZ": z, "FinishUV": finish, "Glow": glow, "Out": g.node(ue.MaterialExpressionVertexNormalWS),
+    "Seconds": seconds, "Swell": g.scalar("Swell", 0.), "Apart": g.vector("Apart", 0., 0., 0., 0.)})
+g.out(apart, "WORLD_POSITION_OFFSET")
+assert catalog.save_loaded_asset(mat, False)
+
+mat = material("M_Spume", ue.BlendMode.BLEND_TRANSLUCENT, True)
+g = Graph(mat)
+spume = g.custom("Thrown water", (tools / "spume.ush").read_text(), 1, {
+    "Pigment": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": g.uv(1),
+    "Point": g.node(ue.MaterialExpressionWorldPosition), "Eye": g.node(ue.MaterialExpressionCameraVectorWS),
+    "Origin": g.vector("Origin", 0., 0., -500., 0.), "Sun": g.vector("Sun", .8, -.35, .45, 0.),
+    "Light": g.vector("Light", .2, .28, .36, 1.)}, (("Shade", 3),))
+soft = g.node(ue.MaterialExpressionDepthFade, fade_distance_default=30.)
+assert edit.connect_material_expressions(spume, "return", soft, "Opacity")
+g.out(spume, "EMISSIVE_COLOR", "Shade")
+g.out(soft, "OPACITY")
+assert catalog.save_loaded_asset(mat, False)
+
+mat = material("M_Tempest", ue.BlendMode.BLEND_OPAQUE, True)
+g = Graph(mat)
+bolt = g.vector("Bolt", 0., -1., .3, 0.)
+sky = g.custom("Clouds", (tools / "tempest.ush").read_text(), 3, {
+    "Point": g.node(ue.MaterialExpressionWorldPosition), "Origin": g.vector("Origin", 0., 0., 0., 0.),
+    "Seconds": g.scalar("BreezeSeconds", 0.), "Storm": g.scalar("Storm", 1.), "Sun": g.vector("Sun", 0., -1., .1, 0.),
+    "Light": g.vector("Light", 1., .7, .4, 1.), "Tint": g.vector("Tint", 1., 1., 1., 1.), "Bolt": bolt, "Power": (bolt, "A")})
+g.out(sky, "EMISSIVE_COLOR")
+assert catalog.save_loaded_asset(mat, False)
+ue.log("Quest surfaces M_Vision, M_Trail, M_Smoke, M_Flame, M_Sea, M_Hide, M_Squall, M_Spume and M_Tempest")

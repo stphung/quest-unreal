@@ -1,0 +1,118 @@
+// Thrown water. Gain.x is how much is left of it, and Gain.y says what it is,
+// with a fraction of sixteen that tells one from the next:
+//   from  0  mist, a soft puff with light inside it,
+//   from 16  drops and strings on a card that flies along its y,
+//   from 32  a wall of water. Coord is in meters, with y along the throw.
+// Cards have a Coord from -1 to 1. The color is the light from all around, Sun
+// points toward the lightning and Light is its color.
+struct Spume
+{
+    float hash(float2 p)
+    {
+        float3 q = frac(p.xyx * .1031);
+        q += dot(q, q.yzx + 33.33);
+        return frac((q.x + q.y) * q.z);
+    }
+    float soft(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3. - 2. * f);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+    float bank(float2 p)
+    {
+        float sum = 0., size = .53;
+        for (int k = 0; k < 4; ++k)
+        {
+            sum += size * soft(p);
+            p = float2(1.6 * p.x + 1.2 * p.y, 1.6 * p.y - 1.2 * p.x) + 7.3;
+            size *= .5;
+        }
+        return sum;
+    }
+    // One drop in some of the cells, drawn out along y. Returns how much of
+    // the place is water, and where the light catches it.
+    float2 drops(float2 p, float many, float fine)
+    {
+        float2 i = floor(p), f = frac(p);
+        float cover = 0., shine = 0.;
+        for (int y = -1; y <= 1; ++y)
+        {
+            float2 c = i + float2(0, y);
+            float a = hash(c), b = hash(c + 41.3), d = hash(c + 97.1);
+            float size = (.07 + .24 * b * b) * step(d, many);
+            float2 off = (f - float2(.25 + .5 * a, y + .5 + .5 * (b - .5))) * float2(1., .36 + .3 * a);
+            float edge = max(fine, .02);
+            float in_ = smoothstep(size + edge, max(size - edge, 0.) * .5, length(off)) * step(.001, size) * saturate(size / edge);
+            cover = max(cover, in_);
+            shine = max(shine, in_ * saturate(1. - length(off / max(size, .01) - float2(-.3, .3)) * 1.6));
+        }
+        return float2(cover, shine);
+    }
+} spume;
+float kind = floor(Gain.y / 16.), key = Gain.y - kind * 16.;
+float2 at = Coord.xy, seed = float2(key * 31.7, key * 17.9);
+float left = saturate(Gain.x);
+float3 eye = normalize(Eye), sun = normalize(Sun.xyz);
+// Light that comes from behind is thrown forward by every drop.
+float ahead = saturate(dot(-eye, sun));
+float glare = .16 + .5 * ahead * ahead + 1.6 * pow(ahead, 7.);
+// Where the card points in the world.
+float3 across = ddx(Point) * ddx(at.x) + ddy(Point) * ddy(at.x), along = ddx(Point) * ddx(at.y) + ddy(Point) * ddy(at.y);
+across /= max(length(across), 1e-5);
+along /= max(length(along), 1e-5);
+float alpha = 0.;
+float3 all = Pigment.rgb;
+if (kind < .5)
+{
+    float r = dot(at, at);
+    float2 p = at * 1.7 + seed;
+    float2 warp = float2(spume.soft(p * 1.3 + 3.), spume.soft(p * 1.3 + 17.)) - .5;
+    float n = spume.bank(p + warp * 1.3);
+    float2 toward = float2(dot(sun, across), dot(sun, along));
+    float lit = saturate(.5 + 2.2 * (n - spume.bank(p + warp * 1.3 + toward * .3)));
+    float body = saturate(1. - r);
+    float d = saturate(body * 1.25 + (n - .52) * 2.3 - .32);
+    alpha = d * d * (3. - 2. * d) * left * .62;
+    float3 n3 = normalize(across * at.x + along * at.y + eye * sqrt(saturate(1. - r)));
+    float wrap = saturate(.45 + .55 * dot(n3, sun));
+    Shade = all * (.62 + .5 * lit) + Light.rgb * (glare * (.45 + .8 * lit) * (1. - .55 * d) + .3 * wrap * lit);
+}
+else if (kind < 1.5)
+{
+    float body = saturate(1. - dot(at, at));
+    float2 p = at + (spume.soft(at * 2.1 + seed) - .5) * .35;
+    float broad = spume.bank(at * float2(2.4, 1.1) + seed);
+    float many = saturate(body * 1.7 + (broad - .5) * 2.6 - .35) * left;
+    float wide = length(float2(ddx(at.x), ddy(at.x)));
+    float2 one = spume.drops(p * float2(6.5, 5.) + seed, many * .75, wide * 6.5);
+    float2 two = spume.drops(p * float2(15., 11.) + seed.yx + 5., many * .95, wide * 15.);
+    // While it is dense, threads still hold the drops together.
+    float thread = 1. - abs(2. * spume.soft(p * float2(11., 1.7) + seed) - 1.);
+    float strings = smoothstep(.84, 1., thread) * smoothstep(.5, 1., many);
+    // From far away the drops run together.
+    float blur = saturate(wide * 15. - .35);
+    alpha = saturate(max(max(one.x, .8 * two.x), .6 * strings) * (1. - .6 * blur) + many * many * (.10 + .3 * blur)) * saturate(left * 3.);
+    Shade = all * (.75 + .4 * broad) + Light.rgb * (glare * .8 + .9 * max(one.y, two.y) * (.3 + ahead));
+}
+else
+{
+    // Whole at the foot, then holes, then strings and beads. The pattern is
+    // bent twice, so that no two tears run side by side.
+    float2 flow = at * float2(1., .55) + seed;
+    float2 bend = float2(spume.bank(flow * .55), spume.bank(flow * .55 + 9.1)) - .5;
+    flow += bend * 1.15;
+    float broad = spume.bank(flow * .62 + 3.), mid = spume.bank(flow * float2(2.4, 1.2) + bend.yx * .8);
+    float threads = 1. - abs(2. * spume.soft(flow * float2(5.2, 1.5) + mid * 1.6) - 1.);
+    float fine_ = .55 * spume.soft(flow * float2(13., 6.) - seed) + .45 * spume.soft(flow * float2(29., 15.) + seed);
+    float thick = left * 2.1 - 1.12 + (broad - .5) * 2.2 + (mid - .5) * 1.7 + (threads - .5) * .45 + (fine_ - .5) * (2. - .9 * left);
+    alpha = smoothstep(-.06, .5, thick) * saturate(left * 4.);
+    float white = saturate(.62 + .6 * (fine_ - .5) + .4 * (mid - .45) + .4 * (1. - left));
+    float2 toward = float2(dot(sun, across), dot(sun, along));
+    float relief = saturate(.5 + (.7 + 1.5 * left) * (mid - spume.bank((flow + toward * .2) * float2(2.4, 1.2) + bend.yx * .8)) + .5 * (threads - .5));
+    Shade = all * lerp(float3(.34, .44, .44), float3(1., 1., 1.), white) * (.5 + .8 * relief) + Light.rgb * lerp(float3(.45, .7, .66), float3(1., 1., 1.), white) * (glare + .12) * (.25 + 1.1 * relief);
+    alpha *= lerp(.8, .97, white);
+}
+// The foot of a tall splash lies in its own shadow.
+Shade *= lerp(.62, 1.22, smoothstep(0., 1100., Point.z - Origin.z));
+return alpha;

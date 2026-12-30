@@ -42,6 +42,11 @@ class Score
     void Bird(double At, double Level, double Pan, int Seed);
     void Step(double At, double Level, double Pan, bool Stone, int Seed);
     void Crackle(double From, double Until, double Level, int Seed);
+    // The voice of something very large. Its pitch slides between two in Hz.
+    void Growl(double From, double Until, double Low, double High, double Level, int Seed);
+
+    // Everything drops to this share of its level between two moments, echoes too.
+    void Hush(double From, double Until, double Share) { Quiet = {From, Until, Share}; }
 
     // Adds the room, balances the whole and returns stereo samples.
     void Finish(TArray<int16> &Out);
@@ -58,6 +63,7 @@ class Score
     static constexpr int Hands = 8;
     static thread_local Bus *Desk;
     int Length;
+    TTuple<double, double, double> Quiet{0., 0., 1.};
     TFunction<double(double)> Due = [](double T) { return T; }, Told = Due;
     Bus Main;
     TArray<TFunction<void()>> Parts;

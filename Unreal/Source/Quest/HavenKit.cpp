@@ -884,4 +884,9 @@ void Exhale(Mesh &Smoke, Mesh &Light, const Vent &From, const FTransform &Place,
     const double Beat = 1. + .09 * sin(Clock * 11. + Key) + .06 * sin(Clock * 17.3 + Key * 2.);
     Light.Glow(Mouth + Z * (S * .5), Wide * (S * 2.7), Tall * (S * 2.7), Finish(Forge ? 0xffa548 : 0xff8a32, 1., 0., .34 * Beat * Much));
 }
+
+void Crystal(Mesh &M, V P, V Axis, double Tall, double Wide, Finish Dye)
+{
+    Lathe(M, P, Axis, {{Wide * .7, 0., Dye.Shade(.5)}, {Wide, Tall * .3, Dye}, {Wide * .8, Tall * .66, Dye.Shade(1.25)}, {0., Tall, Dye.Shade(1.7)}}, 6, .22);
+}
 } // namespace Hearth

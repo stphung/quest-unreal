@@ -213,6 +213,22 @@ class Mesh
         Flames.Add({Root, HalfWidth, Rise, Kind, Seed, Strength, Dye});
     }
 
+    // One leaf of thrown water on any four corners, each with a place on the pattern
+    // and a thickness of its own. The third and fourth lie beyond the first two.
+    void Veil(const V (&P)[4], const FVector2D (&Coord)[4], const float (&Body)[4], FLinearColor Dye, float Key)
+    {
+        const int Base = Points.Num();
+        for (int I = 0; I < 4; ++I)
+        {
+            Finish Paint(0xffffff, 1.f, 0.f, Body[I]);
+            Paint.Color = Dye;
+            Vertex(P[I], V(-1, 0, 0), Paint);
+            Surface.Last() = Coord[I];
+            Emission.Last().Y = Key;
+        }
+        Indices.Append({Base, Base + 1, Base + 2, Base + 2, Base + 1, Base + 3});
+    }
+
     // A strip that a shader can light from one end to the other. The first
     // coordinate is the distance along the whole line and the second runs
     // from edge to edge.
@@ -478,6 +494,16 @@ class Mesh
         }
     }
 
+    // Only what lies between two heights, for something that is made piece by piece.
+    Mesh Between(double Low, double High) const
+    {
+        Mesh Out = *this;
+        Out.Indices.Reset();
+        for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+            if (const double Z = (Points[Indices[I]].Z + Points[Indices[I + 1]].Z + Points[Indices[I + 2]].Z) / 3.; Z >= Low && Z < High)
+                Out.Indices.Append({Indices[I], Indices[I + 1], Indices[I + 2]});
+        return Out;
+    }
     // Add finished work to this mesh, so that both take one draw.
     void Append(const Mesh &Other)
     {

@@ -34,6 +34,9 @@ class AQuestSceneHero : public AActor
     // Each boot moved to the right, ahead and up from where it stands.
     UPROPERTY(EditAnywhere, Interp, Category = "Hero") FVector Lead = FVector::ZeroVector;
     UPROPERTY(EditAnywhere, Interp, Category = "Hero") FVector Rear = FVector::ZeroVector;
+    // The toes of each boot pointed down.
+    UPROPERTY(EditAnywhere, Interp, Category = "Hero") double LeadToe = 0.;
+    UPROPERTY(EditAnywhere, Interp, Category = "Hero") double RearToe = 0.;
     // What the body does in its place. The feet keep theirs.
     UPROPERTY(EditAnywhere, Interp, Category = "Body") double Twist = 0.;
     UPROPERTY(EditAnywhere, Interp, Category = "Body") double Bank = 0.;
