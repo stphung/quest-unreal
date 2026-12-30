@@ -178,13 +178,15 @@ class ResultTests(Scratch):
                     for name in ("Survey", "Soulforge", "FlurryStream", "LoomSurfaces", "DungeonSurfaces", "TombSurfaces",
                                  "HavenSurfaces", "WinterSurfaces",
                                  "FishingPier", "FishingWater", "FishingScenery")]
-        others = "".join(surfaces) + scenes
+        hud = (start + done).replace("Environment.Fabrics", "HUD.MainQuest").replace("Fabrics", "MainQuest")
+        others = "".join(surfaces) + scenes + hud
         for output, code, expected in (
             (start + done + others, 0, "PASS"),
             (others + start + done, 0, "PASS"),
             (start + done, 0, "FAIL"),
             (start + done + "".join(surfaces), 0, "FAIL"),
             (start + done + others.replace("Scenes.Owners", "Scenes.Other"), 0, "FAIL"),
+            (start + done + others.replace(hud, ""), 0, "FAIL"),
             (others, 0, "FAIL"),
             *((start + done + others.replace(test, ""), 0, "FAIL") for test in surfaces),
             *((start + done + others.replace(test, test.replace("Success", "Fail")), 0, "FAIL") for test in surfaces),

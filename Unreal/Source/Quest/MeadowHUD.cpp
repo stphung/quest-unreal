@@ -218,6 +218,17 @@ void AMeadowHUD::DrawInterface()
     // The journal always reads the current account, even when the scene
     // is still showing the previous blow or a fish on the line.
     const auto LiveBook = Run.Frame ? Run.Object(TEXT("journal")) : nullptr;
+    const Trials::View *Objective = nullptr;
+    bool Automatic = false, PlayerStep = false;
+    FString LiveHero, Step;
+    if (LiveBook && LiveBook->TryGetObjectField(TEXT("objective"), Objective))
+    {
+        Run.Frame->TryGetStringField(TEXT("hero"), LiveHero);
+        (*Objective)->TryGetStringField(TEXT("step"), Step);
+        (*Objective)->TryGetBoolField(TEXT("automatic"), Automatic);
+        (*Objective)->TryGetBoolField(TEXT("playerStep"), PlayerStep);
+    }
+    QuestCue.Observe(LiveHero, Automatic, PlayerStep ? Step : FString(), Clock);
     const auto LivePanel = Run.Frame ? Run.Object(TEXT("panel")) : nullptr;
     // The payout belongs to the just-closed board. A queued blow or reel
     // can show an older pose for several frames, even through a new rank.
@@ -685,57 +696,7 @@ void AMeadowHUD::DrawInterface()
         Label(LabelText, X + 21, 48, Fit(LabelText, 16, 145), Color, false, false);
     }
 
-    // The objective belongs to the live hero, including at the pond and
-    // inside the dungeon. Do not pin it to the outgoing location snapshot.
     const bool ShowCatch = LegendaryNotice && NoticeTime >= 0 && NoticeTime < 4 && !Sheet;
-    double RibbonRight = 0;
-    if (LiveBook && !ShowCatch && !LivePanel && !LiveReceipt && !Sheet && !GameMenu.IsOpen())
-    {
-        const Trials::View *Entry = nullptr;
-        FString Goal, Step, Status;
-        if (LiveBook->TryGetObjectField(TEXT("objective"), Entry))
-        {
-            (*Entry)->TryGetStringField(TEXT("goal"), Goal);
-            (*Entry)->TryGetStringField(TEXT("step"), Step);
-            (*Entry)->TryGetStringField(TEXT("status"), Status);
-        }
-        if (Goal.IsEmpty() || Step.IsEmpty())
-        {
-            Goal = Run.Text(TEXT("zone"));
-            Step = TEXT("Open Journey for your record");
-            Status.Reset();
-        }
-        const FString LineTwo = Status.IsEmpty() ? Step : Status + TEXT("   ·   ") + Step;
-        const double Width = FMath::Clamp(FMath::Max(Atlas.TextWidth(Goal, 27, true),
-                                                     Atlas.TextWidth(LineTwo, 19, true)) + 98., 384., 820.);
-        const double End = 139 + Width;
-        RibbonRight = End + 19;
-        const auto Navy = Trials::Dye(0x0c1b2b, .96);
-        Atlas.Fade(139, 123, Width, 76, Trials::Dye(0x192e43, .97), Navy);
-        Atlas.Tri({End, 123}, {End + 19., 161}, {End, 199}, Navy);
-        for (double Y : {123., 199.})
-        {
-            Atlas.Line(139, Y, End, Y, Trials::A(Gold, .62), 1.5);
-            Atlas.Line(End, Y, End + 19., 161, Trials::A(Gold, .62), 1.5);
-        }
-        Atlas.Box(139, 123, 3, 76, Gold);
-        Atlas.Gem({140.5, 161}, 8, 11, Trials::Coal);
-        Atlas.Gem({140.5, 161}, 5, 8, Gold);
-        Atlas.Line(201, 137, 201, 185, Trials::A(Gold, .37), 1);
-        if (Screen && Screen->Controller())
-            QuestEnamel::Glyph(Atlas, EKeys::Gamepad_Special_Left, {173, 161}, 17);
-        else
-        {
-            const auto Caps = QuestControls::Caps(TEXT("J"));
-            QuestEnamel::Keycap(Atlas, 155, 161, 36, false, false);
-            if (Caps.Num())
-                Atlas.Text(QuestControls::Caption(Caps[0]), 173, 161, 19, Paper, true, true, 32);
-        }
-        Atlas.Text(Goal, 218, 146, 27, Paper, false, true, Width - 92);
-        Atlas.Text(LineTwo, 218, 178, 19, QuestEnamel::High, false, true, Width - 92);
-        Atlas.Touch(139, 123, Width, 76, TEXT("Text:j"));
-        Atlas.Flush();
-    }
 
     // Use Quest's status-strip estimates. Its next-hit gauges differ
     // from the animation interval, especially for haste and divine items.
@@ -878,6 +839,33 @@ void AMeadowHUD::DrawInterface()
           800, 767, 17, Gold, true, true, 175);
     Atlas.Coverage = 1.f;
     QuestEnamel::LabelWings(Atlas);
+    // The shortcut keeps its marker. Only a newly available step needs
+    // space in the world, and only while the field can actually show it.
+    if (Objective && PlayerStep && !ShowCatch && !LivePanel && !LiveReceipt && !Sheet &&
+        !GameMenu.IsOpen() && !Film && !Reviewing)
+    {
+        if (QuestCue.Reveal(Clock))
+            QuestPreferences::PlayQuestUpdate(GetWorld());
+        const double Age = Clock - QuestCue.Since;
+        if (Age >= 0. && Age < 4.)
+        {
+            FString Goal;
+            (*Objective)->TryGetStringField(TEXT("goal"), Goal);
+            const double Width = FMath::Clamp(FMath::Max(Atlas.TextWidth(Goal, 24, true) + 172.,
+                                                         Atlas.TextWidth(Step, 21, true) + 64.), 420., 832.);
+            const float Alpha = QuestPreferences::ReducedMotion() ? 1.f : 1. - FMath::SmoothStep(3.5, 4., Age);
+            TGuardValue<float> Fade(Atlas.Coverage, Alpha);
+            Atlas.Fade(52, 598, Width, 82, Trials::Dye(0x192e43, .96), Trials::Dye(0x0c1b2b, .96));
+            Atlas.Box(52, 598, 3, 82, Gold);
+            Atlas.Text(TEXT("MAIN QUEST"), 70, 620, 17, Gold, false, true, 127);
+            Atlas.Text(Goal, 207, 620, 24, Paper, false, true, Width - 169);
+            Atlas.Tri({71, 644}, {90, 655}, {77, 655}, Gold);
+            Atlas.Tri({71, 666}, {77, 655}, {90, 655}, Gold);
+            Atlas.Text(Step, 101, 655, 21, Paper, false, true, Width - 63);
+            Atlas.Touch(52, 598, Width, 82, TEXT("Text:j"));
+            Atlas.Flush();
+        }
+    }
     DrawCommands(Atlas, Book);
     if (Reviewing && !AnimatedReview)
     {
@@ -915,9 +903,6 @@ void AMeadowHUD::DrawInterface()
             Dye.A = (1 - FMath::SmoothStep(.63,1.,P)) * (1 - WorldFade);
             const double Traveller = Left ? 1.46 * WalkPath.Offset(Travel).Y : 0.;
             auto Point = Mark.Position(P, Traveller);
-            // Keep the floating numbers below the objective, even on stacked hits.
-            if (RibbonRight && Point.X - (Win ? 145 : 84) < RibbonRight)
-                Point.Y = FMath::Max(Point.Y, 226.);
             // The name of a new land keeps its place in the sky. Numbers that
             // appear with it rise below it, and what was won stays below those.
             if (Shore.Zone == LastScene.X && LastScene.Z == 0 && Shore.Named(Clock - Age))
@@ -950,7 +935,7 @@ void AMeadowHUD::DrawInterface()
                 Ground.A *= 1 - WorldFade;
                 Letter.A *= 1 - WorldFade;
             }
-            const double Y = RibbonRight > 800 - Width * .5 ? 232 : 190;
+            constexpr double Y = 190;
             Box(800 - Width * .5, Y - 23, Width, 46, Ground);
             Label(Notice, 800, Y, Fit(Notice,21,Width-45),Letter,true);
         }
@@ -1069,3 +1054,39 @@ void AMeadowHUD::DrawInterface()
         }
     }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestStepCueTest, "Quest.HUD.MainQuest",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestStepCueTest::RunTest(const FString &Parameters)
+{
+    FQuestStepCue Cue;
+    Cue.Observe(TEXT("Aspen"), false, TEXT("Read reports"), 0);
+    TestFalse(TEXT("Load silently"), Cue.Reveal(1));
+    Cue.Observe(TEXT("Aspen"), true, {}, 1);
+    TestFalse(TEXT("Underway"), Cue.Reveal(2));
+    Cue.Observe(TEXT("Aspen"), false, TEXT("Strengthen squad"), 2);
+    TestFalse(TEXT("Wait for the report"), Cue.Reveal(2.2));
+    Cue.Observe(TEXT("Aspen"), false, TEXT("Read reports"), 2.2);
+    Cue.Observe(TEXT("Aspen"), false, TEXT("Read reports"), 9.9);
+    TestTrue(TEXT("Reveal after an achievement closes"), Cue.Reveal(10));
+    Cue.Observe(TEXT("Aspen"), false, TEXT("Read reports"), 11);
+    TestFalse(TEXT("No repeat"), Cue.Reveal(11));
+    TestEqual(TEXT("No extension"), Cue.Since, 10.);
+    Cue.Observe(TEXT("Aspen"), true, {}, 11);
+    Cue.Observe(TEXT("Rowan"), false, TEXT("Send squad"), 12);
+    TestFalse(TEXT("Hero change"), Cue.Reveal(13));
+    Cue.Observe(TEXT("Rowan"), true, {}, 13);
+    Cue.Observe(TEXT("Rowan"), false, {}, 14);
+    Cue.Observe(TEXT("Rowan"), false, TEXT("Review Prestige"), 15);
+    TestFalse(TEXT("Detour is silent"), Cue.Reveal(16));
+    Cue.Observe(TEXT("Rowan"), true, {}, 16);
+    Cue.Observe(TEXT("Rowan"), false, TEXT("Read reports"), 17);
+    Cue.Observe(TEXT("Rowan"), true, {}, 17.1);
+    TestFalse(TEXT("Cancel if play resumes"), Cue.Reveal(18));
+    return true;
+}
+#endif

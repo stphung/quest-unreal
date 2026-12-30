@@ -143,6 +143,41 @@ struct FHouseLights
     float Shadows = 0.f, Veil = 0.f, SkyPower = 0.f, FacePower = 0.f, FillPower = 0.f, SkyThreshold = 0.f;
 };
 
+// Observe the live session, never the delayed combat picture. A first
+// snapshot (including a loaded hero) establishes a baseline silently.
+struct FQuestStepCue
+{
+    FString Hero;
+    bool Automatic = false;
+    FString PlayerStep;
+    double ReadyAt = -1., Since = -10.;
+
+    void Observe(const FString &Current, bool Underway, const FString &Step, double Now)
+    {
+        if (Hero != Current || PlayerStep != Step)
+        {
+            // A squad timer can expire just before its report arrives.
+            // Let the next frames settle before announcing the current step.
+            const bool Continue = Automatic || ReadyAt >= 0.;
+            ReadyAt = Continue && Hero == Current && !Current.IsEmpty() && !Step.IsEmpty() ? Now + .35 : -1.;
+            Since = -10.;
+        }
+        Hero = Current;
+        Automatic = Underway;
+        PlayerStep = Step;
+    }
+
+    // An achievement can cover the field on the very tick a squad returns.
+    bool Reveal(double Now)
+    {
+        if (ReadyAt < 0. || Now < ReadyAt)
+            return false;
+        ReadyAt = -1.;
+        Since = Now;
+        return true;
+    }
+};
+
 UCLASS()
 class AMeadowHUD : public AHUD
 {
@@ -606,6 +641,7 @@ class AMeadowHUD : public AHUD
     // Journey is a local sheet like the other tabs. No Quest cursor moves.
     int32 JourneyNote = 0;
     FString JourneyGoal;
+    FQuestStepCue QuestCue;
     bool Critical = false;
     FString Model, Notice;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sheen;

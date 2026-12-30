@@ -899,18 +899,17 @@ float Volume(ESound Kind)
     return FMath::Square(Value(Option::Master) * .01f) * FMath::Square(Value(Name) * .01f);
 }
 
-void PlayChime(UWorld *World, FName For)
+namespace
 {
-    if (!World || !World->AllowAudioPlayback())
+struct FBellPartial
+{
+    double Pitch, Strength, Decay;
+};
+
+void StrikeBell(UWorld *World, float Level, double Frequency, double Rise, TConstArrayView<FBellPartial> Partials)
+{
+    if (!World || Level <= 0.f || !World->AllowAudioPlayback())
         return;
-    const float Level = FMath::Square(Value(Option::Master) * .01f) *
-                        (For == Option::Master || For == Option::Chime ? 1.f : FMath::Square(Value(For) * .01f));
-    // A struck bell: a few partials that ring on for different times.
-    struct FPartial
-    {
-        double Pitch, Strength, Decay;
-    };
-    constexpr FPartial Partials[] = {{1., .46, 4.6}, {2.004, .24, 6.5}, {3.01, .12, 9.}, {4.17, .07, 13.}};
     constexpr int Rate = 44100, Count = Rate;
     TArray<int16> Wave;
     Wave.SetNumUninitialized(Count);
@@ -919,8 +918,8 @@ void PlayChime(UWorld *World, FName For)
         const double T = double(I) / Rate;
         double Sum = 0.;
         for (const auto &[Pitch, Strength, Decay] : Partials)
-            Sum += Strength * FMath::Exp(-Decay * T) * FMath::Sin(UE_DOUBLE_TWO_PI * 587.33 * Pitch * T);
-        const double Attack = FMath::Min(1., T / .004), Release = FMath::Min(1., (1. - T) / .05);
+            Sum += Strength * FMath::Exp(-Decay * T) * FMath::Sin(UE_DOUBLE_TWO_PI * Frequency * Pitch * T);
+        const double Attack = FMath::Min(1., T / Rise), Release = FMath::Min(1., (1. - T) / .05);
         Wave[I] = int16(Sum * Attack * Release * 21000.);
     }
     auto *Sound = NewObject<USoundWaveProcedural>();
@@ -930,6 +929,23 @@ void PlayChime(UWorld *World, FName For)
     Sound->bLooping = false;
     Sound->QueueAudio(reinterpret_cast<const uint8 *>(Wave.GetData()), Wave.Num() * sizeof(int16));
     UGameplayStatics::PlaySound2D(World, Sound, Level);
+}
+
+} // namespace
+
+void PlayQuestUpdate(UWorld *World)
+{
+    // Glass. The upper partials fade first, leaving a quiet, clear ring.
+    constexpr FBellPartial Bell[] = {{1., .42, 4.8}, {2.004, .11, 7.}, {2.41, .056, 9.}, {4.17, .03, 16.}};
+    StrikeBell(World, .4f * Volume(ESound::Effects), 740., .009, Bell);
+}
+
+void PlayChime(UWorld *World, FName For)
+{
+    const float Level = FMath::Square(Value(Option::Master) * .01f) *
+                        (For == Option::Master || For == Option::Chime ? 1.f : FMath::Square(Value(For) * .01f));
+    constexpr FBellPartial Bell[] = {{1., .46, 4.6}, {2.004, .24, 6.5}, {3.01, .12, 9.}, {4.17, .07, 13.}};
+    StrikeBell(World, Level, 587.33, .004, Bell);
 }
 
 double SmallestText()

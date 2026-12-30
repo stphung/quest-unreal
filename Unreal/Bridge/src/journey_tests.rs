@@ -691,10 +691,12 @@ fn objective_survives_fights_detours_retreat_and_prestige() {
     fixtures::active_fishing_session(&mut run.state);
     assert_eq!(objective(&run)["goal"], goal);
     assert_eq!(objective(&run)["status"], "Paused");
+    assert_eq!(objective(&run)["playerStep"], false);
     run.state.active_fishing = None;
     run.state.active_dungeon = Some(fixtures::dungeon_in_progress(1));
     assert_eq!(objective(&run)["goal"], goal);
     assert_eq!(objective(&run)["status"], "Paused");
+    assert_eq!(objective(&run)["playerStep"], false);
     run.state.active_dungeon = None;
     assert_eq!(objective(&run)["status"], "Automatic");
     clear_zone_boss(&mut run);
@@ -716,7 +718,7 @@ fn objective_survives_fights_detours_retreat_and_prestige() {
         u32::try_from(get_next_prestige_tier(rank - 1).required_level - 1).unwrap();
     assert_eq!(objective(&run)["status"], "Automatic");
     run.state.character_level += 1;
-    assert_eq!(objective(&run)["status"], "Action needed");
+    assert_eq!(objective(&run)["status"], "Next step");
     prestige(&mut run);
     assert_eq!(objective(&run)["goal"], goal);
     assert_eq!(objective(&run)["status"], "Automatic");
@@ -777,7 +779,7 @@ fn storm_objective_follows_actual_parents_costs_and_account_achievements() {
     }
     fixtures::active_fishing_session(&mut run.state);
     run.state.fishing.rank = LEVIATHAN_MIN_RANK - 1;
-    assert!(step(&run).contains("Fish to rank"));
+    assert!(step(&run).contains("Fishing to rank"));
     run.state.fishing.rank += 1;
     run.state.fishing.leviathan_encounters = LEVIATHAN_REQUIRED_ENCOUNTERS - 1;
     assert!(step(&run).contains("draw it out"));
@@ -899,7 +901,7 @@ fn objective_waits_for_the_actual_order_and_a_viable_squad() {
             run.deep.session.roster.get_mut(&lead).unwrap().power = power - 4;
             let entry = objective(&run);
             assert_eq!(entry["goal"], goal);
-            assert_eq!(entry["status"], "Action needed");
+            assert_eq!(entry["status"], "Next step");
             assert_eq!(
                 entry["step"].as_str().unwrap().starts_with("Send"),
                 power >= minimum,
@@ -950,7 +952,7 @@ fn gateway_order_changes_from_funding_to_dispatch_to_remaining_time() {
     let cost = order.marks_cost;
     run.deep.session.warband_marks = cost - 1;
     let entry = objective(&run);
-    assert_eq!(entry["status"], "Action needed");
+    assert_eq!(entry["status"], "Next step");
     assert!(entry["step"].as_str().unwrap().contains("Gateway"));
     run.deep.session.warband_marks = cost;
     assert!(objective(&run)["step"].as_str().unwrap().contains("squad"));
@@ -959,6 +961,10 @@ fn gateway_order_changes_from_funding_to_dispatch_to_remaining_time() {
     let sailing = objective(&run);
     assert_eq!(sailing["goal"], entry["goal"]);
     assert_eq!(sailing["status"], "Automatic");
+    assert_eq!(sailing["automatic"], true);
+    assert_eq!(sailing["playerStep"], false);
+    assert_eq!(entry["playerStep"], true);
+    assert_eq!(entry["automatic"], false);
     assert!(sailing["step"].as_str().unwrap().contains("left"));
 }
 
@@ -1024,6 +1030,7 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
         run.state.prestige_rank = rank;
         let waiting = objective(&run);
         assert_eq!(waiting["status"], "Paused", "{waiting}");
+        assert_eq!(waiting["playerStep"], true);
         // Calibrate with Quest's tracker instead of copying its ticks-per-hour constant.
         let mut unit = quest::loom::types::RateTracker::new();
         unit.push(1., 1.);
