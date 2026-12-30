@@ -1,7 +1,7 @@
 # Upstream Quest source that the bridge compiles or mirrors by hand, as last reviewed.
 # Do not edit. Review what changed, then accept it with
 # QUEST_BLESS=1 cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml upstream
-revision f7582ca5365ce3b8da132459c567659f8994b873
+revision 20203a18ee0d8d3ff74d398b2759038677959ee8
 compile 5962d86772272c37 src/combat/enemy_generation.rs "fn get_zone_enemy_prefixes(" .. "/// Generates a zone-themed" => src/gallery.rs
 compile e962f4807681a1e8 src/combat/enemy_generation.rs "let prefixes = [" .. "let prefix = prefixes[" => src/gallery.rs
 compile 88541d629a7162bc src/input/deep_input.rs "fn hub_active_display_order(" .. "\n}" => src/deep_view.rs
@@ -9,10 +9,6 @@ compile dd29b95f32bceb78 src/input/minigame_input.rs "const GAME_OVER_COOLDOWN:"
 compile b92e007c77de4f58 src/input/stormglass_input.rs "const INVOKE_ANIMATION_SKIP_FLOOR_MS:" .. "fn handle_invoke_trial_rolling(" => src/exchange_view.rs
 compile 53ab28bcb96e037b src/input/stormglass_input.rs "const SIGIL_ANIMATION_SKIP_FLOOR_MS:" .. "fn handle_sigil_rolling(" => src/exchange_view.rs
 compile ab647b748ded719e src/loom/discovery.rs "const CROSSED_STREAMS:" .. "fn create_pattern_sequence(" => src/loom_view.rs
-compile cd4c97691fb21697 src/main.rs "// Advance soulforge animation" .. "// Auto-save every 30 seconds" => src/controls.rs
-compile 0a9951853377f469 src/main.rs "// Advance soulforge animation" .. "// Auto-save every 30 seconds" > "if soulforge_ui.animation_tick >= " .. " {" => src/forge_view.rs
-compile 847d4fe5149ba38f src/main.rs "// Advance soulforge animation" .. "// Auto-save every 30 seconds" > "input::SoulforgePhase::ResultFailure" .. "=>" => src/forge_view.rs
-compile 6d11b8c6f4f9c4bc src/main.rs "// Advance soulforge animation" .. "// Auto-save every 30 seconds" > "input::SoulforgePhase::ResultSuccess" .. "=>" => src/forge_view.rs
 compile c035dbeb07aa4e7d src/main.rs "// Queue discovery/encounter overlays" .. "last_tick = Instant::now();" => src/controls.rs
 compile 9b4018d076522854 src/main.rs "// Resolve Deep missions that completed while offline" .. "play_screen_transition(" => src/controls.rs
 compile a2e027b54b4865a2 src/main_helpers/splash_text.rs "let has_create_slot = " .. ";" => src/profiles.rs
@@ -112,24 +108,25 @@ mirror c24e30b574e9c219 src/loom/logic.rs "pub fn try_upgrade_node(" .. "\n}" =>
 mirror 2cc0f599f6e01c1a src/loom/persistence.rs "pub fn load_loom_from_path(" .. "\n}" => src/cli_save/validation.rs loom
 mirror 31a6d384c8c81151 src/loom/persistence.rs "pub fn loom_save_path(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror 9e84af870952a8d9 src/main.rs "// Auto-save every 30 seconds" .. "// Periodic update check" => src/controls.rs Session::autosave_if_due
-mirror 570adbac76c36119 src/main.rs "// Chrono Surge summary: any key dismisses" .. "// Track prestige/fishing rank before input to detect changes" => src/controls.rs Session::input
+mirror b15573b2d9289aee src/main.rs "// Chrono Surge summary: any key dismisses" .. "// Track prestige/fishing rank before input to detect changes" => src/controls.rs Session::input
 mirror 6bc7ad449aadccae src/main.rs "// Drain available events." .. "// Chrono Surge summary: any key dismisses" => src/lib.rs Session::process_input
-mirror f1e9969567a388f7 src/main.rs "// Game tick every 100ms" .. "// Queue discovery/encounter overlays" => src/lib.rs Session::step, src/lib.rs Session::tick_game, src/controls.rs Session::finish_tick, src/controls.rs Screens::blocking
+mirror b170c5ac7c5f20a3 src/main.rs "// Game tick every 100ms" .. "// Queue discovery/encounter overlays" => src/lib.rs Session::step, src/lib.rs Session::tick_game, src/controls.rs Session::finish_tick, src/controls.rs Screens::blocking
 mirror afe94b547145012e src/main.rs "// Load account-level Haven state" .. "// Screen state variables" => src/profiles.rs Session::load_account
 mirror 4b966419c3fdc50a src/main.rs "// Real-time minigame tick" .. "// The computer slept, or the program was suspended." => src/controls.rs Session::realtime, src/lib.rs Session::process_input
-mirror ace215714a1245d9 src/main.rs "// The computer slept, or the program was suspended." .. "// ── Chrono Surge: batched tick execution" => src/controls.rs Session::resume_from_sleep
-mirror 362243e47d16b990 src/main.rs "// Track prestige/fishing rank before input to detect changes" .. "// Handle Time Vault actions before routing" => src/controls.rs Session::input
-mirror f6bb0acf2694398e src/main.rs "// ── Chrono Surge: batched tick execution" .. "// Game tick every 100ms" => src/controls.rs Session::advance_surge, src/lib.rs Session::step
+mirror 856a8dc4f14bbcfc src/main.rs "// The computer slept, or the program was suspended." .. "// ── Chrono Surge: batched tick execution" => src/controls.rs Session::resume_from_sleep
+mirror 5f715ddd2a1e02cc src/main.rs "// Track prestige/fishing rank before input to detect changes" .. "let route_action = {" => src/controls.rs Session::input
+mirror c5e6c9f3d52a20bf src/main.rs "// ── Chrono Surge: batched tick execution" .. "// Game tick every 100ms" => src/controls.rs Session::advance_surge, src/lib.rs Session::step
 mirror 2cd18cfa8171678c src/main.rs "StartupSplashResult::GoToCreation => {" .. "StartupSplashResult::LoadCharacter {" => src/profiles.rs Session::edit_name
-mirror 790ce1f5170bbb17 src/main.rs "let mut game_ctx = main_helpers::game_context::GameContext {" .. "draw_game_overlays(" => src/controls.rs Session::context, src/controls.rs Session::panel
+mirror cf35b13917806398 src/main.rs "let mut game_ctx = main_helpers::game_context::GameContext {" .. "draw_game_overlays(" => src/controls.rs Session::context, src/controls.rs Session::panel
+mirror 702cc556cc0e5599 src/main.rs "let settled = main_helpers::soulforge::advance(" .. "// Auto-save every 30 seconds" => src/controls.rs Session::forge_tick
 mirror 99bf98069626b061 src/main_helpers/character_screens.rs "pub fn handle_creation_frame(" .. "\n}" => src/profiles.rs editing, src/profiles.rs Lobby::edit
 mirror 76803cb67dfe31ea src/main_helpers/character_screens.rs "pub fn handle_delete_frame(" .. "\n}" => src/profiles.rs editing, src/profiles.rs Lobby::edit
 mirror ae1c408f7e227250 src/main_helpers/character_screens.rs "pub fn handle_rename_frame(" .. "\n}" => src/profiles.rs editing, src/profiles.rs Lobby::edit
-mirror a9eeaf46b7baeb57 src/main_helpers/input_routing.rs "pub fn route_game_input(" .. "\n}" => src/controls.rs Session::input
+mirror 058eb50a11e86f07 src/main_helpers/input_routing.rs "pub fn route_game_input(" .. "\n}" => src/controls.rs Session::input
 mirror e5405ff10553b7ca src/main_helpers/persistence.rs "pub fn save_files(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
 mirror 9288dc4f8f587c87 src/main_helpers/update.rs "// Achievement browser blocks other input" .. "// Normal key dispatch" => src/profiles.rs Session::profile_input
-mirror c118b8c7331f5c68 src/main_helpers/update.rs "// Normal key dispatch" .. "StartupKeyAction::OpenTimeVault => {" => src/profiles.rs Session::select_input, src/profiles.rs Session::profile_input
-mirror 7dc6f4a9b31f729e src/main_helpers/update.rs "fn startup_key_action(" .. "\n}" => src/profiles.rs Session::profile_input, src/profiles.rs Session::select_input
+mirror e44847e52f7a4f9b src/main_helpers/update.rs "// Normal key dispatch" .. "StartupKeyAction::Ignore => {}" => src/profiles.rs Session::select_input, src/profiles.rs Session::profile_input
+mirror c25cda5849623416 src/main_helpers/update.rs "fn startup_key_action(" .. "\n}" => src/profiles.rs Session::profile_input, src/profiles.rs Session::select_input
 mirror 55eb0e98e4d24c52 src/ui/achievement_details.rs "fn build_stats_left_lines(" .. "\n}" => src/achievements_view.rs statistics
 mirror aebb49907603e1d4 src/ui/achievement_details.rs "fn build_stats_right_lines(" .. "\n}" => src/achievements_view.rs ZONES, src/achievements_view.rs GAMES, src/achievements_view.rs stats_max_scroll
 mirror c0fb751e61d1d6e1 src/ui/deep_results.rs "// Progress bar toward next level" .. "let bar_width" => src/deep_view.rs report

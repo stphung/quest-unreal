@@ -10,6 +10,7 @@ use quest::{
         EnhancementProgress, SoulforgePhase, SoulforgeUiState, MAX_ENHANCEMENT_LEVEL,
     },
     input::GameOverlay,
+    main_helpers::soulforge::{FAILURE_TICKS, HAMMER_TICKS, SUCCESS_TICKS},
 };
 use serde_json::{json, Value};
 

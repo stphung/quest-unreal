@@ -18,7 +18,7 @@ use quest::{
         game_context::GameContext,
         messages::open_next_message,
         offline::{apply_offline_xp, TimeAsleep},
-        persistence::{extract_save_event, save_files},
+        persistence::save_files,
     },
     ratatui::{
         backend::TestBackend,
@@ -153,7 +153,7 @@ impl Session {
         let Some(mut surge) = self.ui.surge.take() else {
             return;
         };
-        let (summary, _) = main_helpers::chrono_surge::finish_chrono_surge(
+        let summary = main_helpers::chrono_surge::finish_chrono_surge(
             &mut surge,
             &mut self.state,
             &mut self.tick,
@@ -533,11 +533,8 @@ impl Session {
                     }
                 }
             }
-            InputResult::NeedsSave | InputResult::NeedsSaveAll => self.save(),
-            InputResult::NeedsSaveWithEvent(_) | InputResult::NeedsSaveAllWithEvent(_) => {
-                self.save();
-            }
-            _ => (),
+            InputResult::NeedsSave => self.save(),
+            InputResult::Continue | InputResult::StartChronoSurge { .. } => (),
         }
     }
     pub fn realtime(&mut self, ms: u64) {
@@ -572,7 +569,7 @@ impl Session {
             &mut self.loom,
             false,
         );
-        if let Some((summary, _)) = batch.completed {
+        if let Some(summary) = batch.completed {
             self.ui.surge = None;
             self.state.chrono_surge_active = false;
             self.ui.summary = Some(summary);
@@ -600,15 +597,8 @@ impl Session {
         let loom_ui = &self.ui.loom;
         let mut overlay = &mut self.ui.overlay;
         // Move owned events back out after using the terminal's overlay ordering.
-        let milestone = extract_save_event(&tick_result.events).is_some();
+        let save = tick_result.needs_save();
         let events = std::mem::take(&mut tick_result.events);
-        let save = milestone
-            || tick_result.achievements_changed
-            || tick_result.haven_changed
-            || tick_result.enhancement_changed
-            || tick_result.deep_changed
-            || tick_result.loom_changed
-            || tick_result.god_items_changed;
         let result = std::mem::take(tick_result);
         tick_result.events = events;
         let tick_result = result;
@@ -617,18 +607,13 @@ impl Session {
             self.save()
         }
     }
-    #[allow(clippy::needless_borrow)]
     pub fn forge_tick(&mut self) {
-        if !self.ui.forge.open {
-            return;
-        }
-        let mut soulforge_ui = &mut self.ui.forge;
-        let mut state = &mut self.state;
-        let mut enhancement = &mut self.enhancement;
-        let mut global_achievements = &mut self.achievements;
-        let mut needs_save = false;
-        include!(concat!(env!("OUT_DIR"), "/forge.rs"));
-        if needs_save {
+        if main_helpers::soulforge::advance(
+            &mut self.ui.forge,
+            &mut self.state,
+            &mut self.enhancement,
+            &mut self.achievements,
+        ) {
             self.save();
         }
     }
@@ -723,13 +708,6 @@ impl Session {
                 let extras = main_helpers::game_context::OverlayExtras {
                     last_save_instant: None,
                     last_save_time: None,
-                    last_commit_instant: None,
-                    last_commit_time: None,
-                    last_push_instant: None,
-                    last_push_time: None,
-                    has_history_repo: false,
-                    has_cloud_config: false,
-                    vault_needs_attention: false,
                     chrono_surge: surge.as_ref(),
                     chrono_summary: summary.as_ref(),
                     layout_ctx: &layout,
