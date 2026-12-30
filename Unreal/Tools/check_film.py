@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile the departure film for this computer, down to the shaders on its graphics card.
+"""Compile the reference film of the departure for this computer, down to the shaders on its graphics card.
 
 Needs no Blender, art or finished movie. Linux has no renderer, so it only checks the scene.
 """

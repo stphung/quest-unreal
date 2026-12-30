@@ -71,7 +71,7 @@ class FilmBuildTests(unittest.TestCase):
         self.game.write_bytes(b"original")
         self.cache = self.root / "cache"
         self.cache.mkdir()
-        paths = patch.multiple(movie, GAME=self.game, CACHE=self.cache, UE=self.root / "Unreal")
+        paths = patch.multiple(movie, GAME=self.game, CACHE=self.cache)
         paths.start()
         self.addCleanup(paths.stop)
         movie.remember(self.game, "source A")
@@ -101,20 +101,6 @@ class FilmBuildTests(unittest.TestCase):
             movie.produce(self.game, "source B", False)
         self.assertTrue(movie.current(self.game, "source A"))
         self.assertEqual((self.cache / "review-game.mp4").read_bytes(), b"failed")
-
-    def test_staging_refuses_to_overwrite_another_cut_or_link(self):
-        movie.stage_movie(False)
-        staged = movie.UE / "Content/Movies" / self.game.name
-        self.assertEqual(staged.read_bytes(), self.game.read_bytes())
-        staged.write_bytes(b"local edit")
-        with self.assertRaises(SystemExit):
-            movie.stage_movie(False)
-        self.assertEqual(staged.read_bytes(), b"local edit")
-        staged.unlink()
-        staged.symlink_to(self.game)
-        with self.assertRaises(SystemExit):
-            movie.stage_movie(True)
-        self.assertTrue(movie.current(self.game, "source A"))
 
     def test_unknown_render_target_is_never_followed(self):
         redirected = self.root / "redirect.mp4"

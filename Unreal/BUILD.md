@@ -110,16 +110,16 @@ If only `python3` is still missing, run `python -B Unreal/Tools/verify.py setup`
 
 [host.py](Tools/host.py) holds every folder, program and system call that differs. The other tools ask it, and [its test](Tools/test_host.py) fails if one names a platform itself. [play.py](Tools/play.py) is the only launcher. `play.sh`, `play.cmd` and `Play Quest.command` just start it. [Compiler.h](Source/Quest/Compiler.h) quiets the few Visual Studio warnings that a Mac never shows. `.gitattributes` gives every file the same bytes on both.
 
-Both render the Act I finale, [a Mac with Metal and a PC with Direct3D](../Cinematics/Departure-07/README.md#how-both-computers-draw-it). Two jobs still need one particular computer:
+Both render the reference film of the departure, [a Mac with Metal and a PC with Direct3D](../Cinematics/Departure-07/README.md#how-both-computers-draw-it). Two jobs still need one particular computer:
 
 - **Packaging a game** takes the computer that the game is for. [The release guide](RELEASING.md#what-each-computer-can-make) says why, and how to have the other computer do its half.
-- **Rebuilding cut 06**, the old animatic, takes a Mac. [Its guide](../Cinematics/Departure-06/README.md#rebuild-on-a-mac) says why. The finale uses that cut's music on either computer.
+- **Rebuilding cut 06**, the old animatic, takes a Mac. [Its guide](../Cinematics/Departure-06/README.md#rebuild-on-a-mac) says why. The film uses that cut's music on either computer.
 
-## Build the cinematic separately
+## Build the reference film
 
-For a review or a game build with the Act I finale, install FFmpeg with FFprobe, close the editor and run `bash Cinematics/Departure-07/render.sh` from the repository root. Add `--master` for the 3840 × 1920 edition or `--stage` to copy the game edition into `Unreal/Content/Movies` for a later packaging pass. Neither switch packages an application. An ordinary `play.sh` session and CI can run without a movie or FFmpeg.
+The game needs no movie. Every scene plays in the engine, and `check_project.py` fails if a movie file or a movie player gets into the project. Film 07 stays beside the game as a reference for picture and sound. To render it, install FFmpeg with FFprobe, close the editor and run `bash Cinematics/Departure-07/render.sh` from the repository root. Add `--master` for the 3840 × 1920 edition.
 
-The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generators, a dedicated editor export of Rowan’s gear to `Unreal/Saved/DepartureParts`, and the original audio inputs. The render streams frames directly into the encoder. Keep all of `Cinematics/Departure-07/cache`, movie files, stages and review captures local. For a new machine, clone the sources and run the render there.
+The [film build](../Cinematics/Departure-07/README.md) uses the Meadow generators, a dedicated editor export of Rowan’s gear to `Unreal/Saved/DepartureParts`, and the original audio inputs. The render streams frames directly into the encoder. Keep all of `Cinematics/Departure-07/cache`, movie files and review captures local. For a new machine, clone the sources and run the render there.
 
 ## Where each asset comes from
 

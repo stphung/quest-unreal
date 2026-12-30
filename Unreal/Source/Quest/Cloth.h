@@ -157,7 +157,7 @@ struct Wearer
     Sling Strap;
     Bone Limbs[Most];
     int Count = 0;
-    float Floor = -1e4f;
+    float Floor = -1e9f; // None, unless somebody sets one.
     void Add(const Vec &A, const Vec &B, float R)
     {
         if (Count < Most)
@@ -180,6 +180,7 @@ struct Air
     double Seconds = 0;
     float Shelter = 1; // One in the open. Lower between walls.
     bool Calm = false; // For a player who asked for less motion.
+    Vec Gust{0, 0, 0}; // On top of that, whatever the shelter.
 
     Vec At(const Vec &P) const
     {
@@ -192,7 +193,7 @@ struct Air
         const float Roll = std::sin(P.X * .071f + P.Z * .043f + T * 5.1f);
         return Vec{-54.f + Lively * (46.f * std::cos(T * .53f + P.Y * .004f) + 52.f * Roll),
                    -146.f + Lively * (158.f * Lean + 76.f * Eddy),
-                   Lively * (18.f * Eddy + 12.f * Roll)} * Shelter;
+                   Lively * (18.f * Eddy + 12.f * Roll)} * Shelter + Gust;
     }
 };
 
@@ -482,7 +483,7 @@ class Fabric
                     const Vec Face = Unit(Cross(U, V));
                     Normals[N] = Face;
                     // Air pushes on a face and slips along it.
-                    const Vec Flow = Winds[N] - Speeds[N], Push = C > 1 ? Face * Dot(Flow, Face) : Flow - V * (Dot(Flow, V) / Dot(V, V));
+                    const Vec Flow = Winds[N] - Speeds[N], Push = C > 1 ? Face * Dot(Flow, Face) : Flow - V * (Dot(Flow, V) / std::max(Dot(V, V), 1e-6f));
                     Vec Pull = Push * (std::min(Length(Push), 900.f) * .021f * P.Sail) + Flow * (.55f * P.Sail);
                     Pull.Z -= 981.f;
                     Speeds[N] = (Speeds[N] + (Held - Speeds[N]) * Along + Pull * H) * Keep;

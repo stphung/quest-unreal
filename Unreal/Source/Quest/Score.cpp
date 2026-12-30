@@ -17,13 +17,14 @@ thread_local Score::Bus *Score::Desk = nullptr;
 
 Score::Score(double Seconds) : Length(int(Seconds * Rate))
 {
-    Clear(Main);
+    Clear(Main, 0, Length);
 }
-void Score::Clear(Bus &B) const
+void Score::Clear(Bus &B, int Start, int Count)
 {
+    B.Start = Start;
     for (auto *Side : {B.Dry, B.Wet})
         for (int I : {0, 1})
-            Side[I].SetNumZeroed(Length);
+            Side[I].SetNumZeroed(Count);
 }
 
 Score::Table Score::Wave(TFunctionRef<double(int)> Harmonic, int Count)
@@ -52,6 +53,9 @@ void Score::Add(int I, double Value, double Pan, double Space)
         return;
     const double L = Value * FMath::Sqrt(.5 * (1. - Pan)), R = Value * FMath::Sqrt(.5 * (1. + Pan));
     Bus &B = Desk ? *Desk : Main;
+    I -= B.Start;
+    if (!B.Dry[0].IsValidIndex(I))
+        return;
     B.Dry[0][I] += float(L);
     B.Dry[1][I] += float(R);
     B.Wet[0][I] += float(L * Space);
@@ -64,7 +68,7 @@ void Score::Sustain(Table T, double Hz, const Voice &Asked, int Players, double 
     Voice V = Asked;
     V.From = Due(Asked.From);
     V.Until = Due(Asked.Until);
-    Parts.Add([=, this, T = MoveTemp(T)] {
+    Parts.Add({V.From, V.Until + V.Release, [=, this, T = MoveTemp(T)] {
         FRandomStream Pick(int(Hz * 13. + V.From * 997.));
         for (int P = 0; P < Players; ++P)
         {
@@ -89,7 +93,7 @@ void Score::Sustain(Table T, double Hz, const Voice &Asked, int Players, double 
                 Add(I, S * Bow * V.Level / Players * Hold(Time, V.From + Late, V.Until, V.Attack, V.Release), Pan, V.Space);
             }
         }
-    });
+    }});
 }
 
 void Score::Follow(TFunction<double(double)> Now, TFunction<double(double)> Story)
@@ -134,7 +138,7 @@ void Score::Horn(double Note, Voice V)
 void Score::Harp(double Note, double At, double Level, double Pan)
 {
     At = Due(At);
-    Parts.Add([=, this] {
+    Parts.Add({At, At + 4.3, [=, this] {
         const double Hz = Pitch(Note);
         const int First = int(At * Rate), Count = int(FMath::Min(4.2, 900. / Hz + 1.2) * Rate);
         for (int I = 0; I < Count; ++I)
@@ -145,13 +149,13 @@ void Score::Harp(double Note, double At, double Level, double Pan)
                 S += sin(Tau * Hz * N * (1. + .00012 * N * N) * T) * exp(-T * (1.1 + .5 * N) * FMath::Sqrt(Hz / 330.) * 1.3) * FMath::Pow(double(N), -1.25) * (N == 5 ? .3 : 1.);
             Add(First + I, S * Level * FMath::Min(1., T / .0025) * FMath::Min(1., (Count - I) / 2400.), Pan, .62);
         }
-    });
+    }});
 }
 void Score::Bell(double Note, double At, double Level, double Pan, double Ring)
 {
     At = Due(At);
     static constexpr double Ratio[] = {.5, 1., 2.003, 2.76, 4.07, 5.4}, Size[] = {.24, 1., .46, .3, .16, .08}, Fade[] = {.6, 1., 1.5, 2.1, 3.2, 4.6};
-    Parts.Add([=, this] {
+    Parts.Add({At, At + Ring * 2.2 + .1, [=, this] {
         const double Hz = Pitch(Note);
         const int First = int(At * Rate), Count = int(Ring * 2.2 * Rate);
         for (int I = 0; I < Count; ++I)
@@ -163,7 +167,7 @@ void Score::Bell(double Note, double At, double Level, double Pan, double Ring)
                     S += Size[N] * sin(Tau * Hz * Ratio[N] * T) * exp(-T * Fade[N] * 2.1 / Ring) * (1. + .16 * sin(Tau * (.9 + .4 * N) * T));
             Add(First + I, S * Level * FMath::Min(1., T / .004) * FMath::Min(1., (Count - I) / 4800.), Pan, .85);
         }
-    });
+    }});
 }
 void Score::Drum(double At, double Level, double Hz)
 {
@@ -342,35 +346,21 @@ void Score::Cry(const Throat &V, int Seed)
     }
 }
 
-void Score::Finish(TArray<int16> &Out, double Drive)
+void Score::Air(double From, double Until, double Low, double High, TFunction<double(double)> Level, double Pan, double Space, int Seed)
 {
-    TArray<Bus> Mixes;
-    Mixes.SetNum(Hands);
-    ParallelFor(Hands, [&](int Hand) {
-        Clear(Mixes[Hand]);
-        TGuardValue<Bus *> Own(Desk, &Mixes[Hand]);
-        for (int I = Hand; I < Parts.Num(); I += Hands)
-            Parts[I]();
-    }, EParallelForFlags::Unbalanced);
-    Parts.Reset();
-    auto &[Dry, Wet] = Main;
-    for (const Bus &B : Mixes)
-        for (int S : {0, 1})
-            for (int I = 0; I < Length; ++I)
-            {
-                Dry[S][I] += B.Dry[S][I];
-                Wet[S][I] += B.Wet[S][I];
-            }
-    // Eight long echoes that feed each other, darker each time round.
+    Parts.Add({Due(From), Due(Until), [=, this] { Wind(From, Until, Low, High, Level, Pan, Space, Seed); }});
+}
+
+// Eight long echoes that feed each other, darker each time round.
+Score::Hall::Hall()
+{
     static constexpr int Span[] = {1557, 2053, 2647, 3217, 3863, 4523, 5279, 6011};
-    TArray<float> Line[8];
-    int At[8] = {};
-    double Dull[8] = {};
     for (int K = 0; K < 8; ++K)
         Line[K].SetNumZeroed(Span[K]);
-    double Peak = .0001;
-    double Slow[2] = {};
-    for (int I = 0; I < Length; ++I)
+}
+void Score::Hall::Ring(Bus &B, int From, int Until)
+{
+    for (int I = From; I < Until; ++I)
     {
         double Heard[8], Sum = 0.;
         for (int K = 0; K < 8; ++K)
@@ -381,29 +371,97 @@ void Score::Finish(TArray<int16> &Out, double Drive)
         }
         for (int K = 0; K < 8; ++K)
         {
-            Line[K][At[K]] = float((Heard[K] - Sum * .25) * .885 + Wet[K & 1][I] * .34);
-            At[K] = (At[K] + 1) % Span[K];
+            Line[K][At[K]] = float((Heard[K] - Sum * .25) * .885 + B.Wet[K & 1][I] * .34);
+            At[K] = (At[K] + 1) % Line[K].Num();
         }
         for (int S : {0, 1})
         {
             double Room = 0.;
             for (int K = 0; K < 8; ++K)
                 Room += Heard[K] * (((K >> 1) + S * K) & 1 ? -1. : 1.);
-            double Value = Dry[S][I] + Room * .72;
+            double Value = B.Dry[S][I] + Room * .72;
             Slow[S] += .0046 * (Value - Slow[S]);
             Value -= Slow[S] * .8;
-            Dry[S][I] = float(Value);
+            B.Dry[S][I] = float(Value);
             Peak = FMath::Max(Peak, FMath::Abs(Value));
         }
     }
-    Out.SetNumUninitialized(Length * 2);
-    const double Gain = Drive / Peak, From = Due(Quiet.Get<0>()), Until = Due(Quiet.Get<1>());
-    for (int I = 0; I < Length; ++I)
+}
+void Score::Press(TArray<int16> &Out, int First, int Last, double Gain) const
+{
+    Out.SetNumUninitialized((Last - First) * 2);
+    const double From = Due(Quiet.Get<0>()), Until = Due(Quiet.Get<1>());
+    for (int I = First; I < Last; ++I)
     {
         const double T = I / double(Rate), Held = FMath::SmoothStep(From, From + .09, T) * (1. - FMath::SmoothStep(Until - .03, Until, T));
         const double Tail = FMath::Min(1., (Length - I) / (Rate * .9)) * (Until > From ? FMath::Lerp(1., Quiet.Get<2>(), Held) : 1.);
         for (int S : {0, 1})
-            Out[I * 2 + S] = int16(FMath::Clamp(FMath::Tanh(Dry[S][I] * Gain) * .93 * Tail, -1., 1.) * 32000.);
+            Out[(I - First) * 2 + S] = int16(FMath::Clamp(FMath::Tanh(Main.Dry[S][I] * Gain) * .93 * Tail, -1., 1.) * 32000.);
     }
+}
+
+void Score::Finish(TArray<int16> &Out, double Drive)
+{
+    TArray<Bus> Mixes;
+    Mixes.SetNum(Hands);
+    ParallelFor(Hands, [&](int Hand) {
+        Clear(Mixes[Hand], 0, Length);
+        TGuardValue<Bus *> Own(Desk, &Mixes[Hand]);
+        for (int I = Hand; I < Parts.Num(); I += Hands)
+            Parts[I].Play();
+    }, EParallelForFlags::Unbalanced);
+    Parts.Reset();
+    for (const Bus &B : Mixes)
+        Pour(B);
+    Hall Room;
+    Room.Ring(Main, 0, Length);
+    Press(Out, 0, Length, Drive / Room.Peak);
+}
+void Score::Pour(const Bus &B)
+{
+    for (int S : {0, 1})
+        for (int I = 0; I < B.Dry[S].Num(); ++I)
+        {
+            Main.Dry[S][B.Start + I] += B.Dry[S][I];
+            Main.Wet[S][B.Start + I] += B.Wet[S][I];
+        }
+}
+
+double Score::Stream(double Gain, double Seconds, TFunctionRef<bool(TArray<int16> &&)> Take)
+{
+    Parts.StableSort([](const Part &A, const Part &B) { return A.From < B.From; });
+    Hall Room;
+    int Played = 0;
+    for (int From = 0; From < Length;)
+    {
+        const int Until = FMath::Min(Length, From + int(Seconds * Rate));
+        // Notes that begin in this piece may ring on into the later ones. Eight at a
+        // time, and each only on as much tape as it needs.
+        for (; Played < Parts.Num() && Parts[Played].From * Rate - 1. < Until;)
+        {
+            int Now = 0;
+            while (Now < Hands && Played + Now < Parts.Num() && Parts[Played + Now].From * Rate - 1. < Until)
+                ++Now;
+            Bus Mixes[Hands];
+            ParallelFor(Now, [&](int Hand) {
+                const Part &Mine = Parts[Played + Hand];
+                const int First = FMath::Clamp(int(Mine.From * Rate) - 1, 0, Length), Last = FMath::Clamp(int(Mine.Until * Rate) + 2, First, Length);
+                Clear(Mixes[Hand], First, Last - First);
+                TGuardValue<Bus *> Own(Desk, &Mixes[Hand]);
+                Mine.Play();
+            }, From > 0 ? EParallelForFlags::Unbalanced | EParallelForFlags::BackgroundPriority : EParallelForFlags::Unbalanced);
+            for (int Hand = 0; Hand < Now; ++Hand)
+                Pour(Mixes[Hand]);
+            Played += Now;
+        }
+        Room.Ring(Main, From, Until);
+        TArray<int16> Out;
+        Press(Out, From, Until, Gain);
+        if (!Take(MoveTemp(Out)))
+            break;
+        From = Until;
+    }
+    Parts.Reset();
+    return 1.5 / Room.Peak;
 }
 } // namespace Cinema

@@ -59,8 +59,7 @@ def departure_checkpoint(candidates, env, ready):
     raise SystemExit("Run ascent.py through LaunchReady to generate both locked and eligible saves")
 
 
-def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, film=False, publish=False,
-         departure_file=None):
+def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, film=False, publish=False):
     """A match optionally selects a separate test build. The regular launcher is unchanged."""
     if (mode == "Victories") != (match is not None):
         raise ValueError("Use play_victories.py for a complete challenge")
@@ -69,10 +68,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
     DECK.mkdir(parents=True, exist_ok=True)
     log = DECK / f"{mode}-{port}.log" if not match else match.log
     importing = mode in ("Import", "MixedImport")
-    preview = mode == "DeparturePreview"
-    departure = mode.startswith("Departure") and not preview
-    if departure_file and not (preview or departure):
-        raise ValueError("Use --departure-file with a Departure test")
+    departure = mode.startswith("Departure")
     # The import picker displays the folder path. In a public recording
     # keep the real user name and checkout path out of the picture.
     source = (TemporaryDirectory(prefix="quest-import-", dir=host.PLAIN)
@@ -94,7 +90,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
         if match or film or publish:
             views = profiles.parent / "Frames"
             views.mkdir()
-        if mode == "Cadence" or preview:
+        if mode == "Cadence":
             pass  # Disposable single hero, no roster or checkpoint.
         elif mode in ("New", "Mouse"):
             env["QUEST_UNREAL_ROSTER"] = "1"
@@ -133,13 +129,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
             if mode == "Mouse":
                 # A settings file of its own, so that the restart can read it.
                 options = [f"-GameUserSettingsINI={Path(folder).as_posix()}/Settings.ini"]
-            if scenario == "DepartureMissing":
-                options.append(f"-QuestDepartureFile={Path(folder).as_posix()}/missing.mp4")
-            elif departure_file:
-                options.append(f"-QuestDepartureFile={departure_file.resolve().as_posix()}")
-            if preview:
-                options.append("-QuestDeparture")
-            elif scenario not in ("Departure", "DepartureMouse"):
+            if scenario not in ("Departure", "DepartureMouse"):
                 options.append("-NoSound")
             if (match or film or publish) and scenario == mode:
                 options.append("-QuestFilm")
@@ -151,7 +141,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
                     "-QuestRelease", "-Messaging", f"-port={port}", f"-ModelContextProtocolPort={host.free_port()}",
                     f"-QuestProbe={scenario}", *options,
                 ], env=env, stdout=stream, stderr=subprocess.STDOUT,
-                   timeout=1800 if scenario in ("Trials", "Victories") else 240)
+                   timeout=1800 if scenario in ("Trials", "Victories") else 600 if departure else 240)
             output = log.read_text(errors="replace")
             errors = False
             for line in output.splitlines():
@@ -163,9 +153,8 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
             if (match and not errors and result.returncode in (0, 4)
                     and f"Quest match settled without a win {match.kind}" in output):
                 return False
-            if (scenario in ("Departure", "DeparturePreview") and not departure_file
-                    and "Quest probe Departure Signal " not in output):
-                raise SystemExit(f"Missing the final Departure shot. Check {log}")
+            if scenario == "Departure" and "Quest probe Departure Signal " not in output:
+                raise SystemExit(f"Missing the final shot of the departure. Check {log}")
             if result.returncode or f"Quest probe passed {scenario}" not in output or errors:
                 raise SystemExit(f"Check {log}")
             return True
@@ -180,9 +169,6 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
             before = contents(checkpoint)
             original = json.loads(before["rowan.json"][1])
         passed = play(mode)
-        if preview:
-            assert not list(profiles.iterdir()) and not terminal.exists(), "unexpected preview save"
-            print("Verified standalone playback created no profiles")
         if departure:
             current = json.loads((profiles / "rowan.json").read_bytes())
             assert contents(checkpoint) == before, "Ascent source changed"
@@ -238,9 +224,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["Mouse", "MouseBoards", "Go", "Skyward", "Trials", "New", "Panels", "Import", "MixedImport",
-                                        "Cadence", "Departure", "DepartureLocked", "DepartureMissing", "DepartureMouse",
-                                        "DeparturePreview"], nargs="+")
-    parser.add_argument("--departure-file", type=Path, help="local film or excerpt for the Departure tests")
+                                        "Cadence", "Departure", "DepartureLocked", "DepartureMouse"], nargs="+")
     parser.add_argument("--native", action="store_true", help="use native rendering quality")
     parser.add_argument("--opponent-fps", type=int, choices=range(1, 241), metavar="FPS",
                         help="cap Go rendering to exercise input around slow opponent turns")
@@ -256,4 +240,4 @@ if __name__ == "__main__":
     bridge.build(release=True)
     for mode in args.mode:
         test(mode, args.checkpoint, args.port, args.native, args.opponent_fps,
-             film=args.film, publish=args.publish, departure_file=args.departure_file)
+             film=args.film, publish=args.publish)

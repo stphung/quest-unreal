@@ -408,7 +408,7 @@ const TArray<FOption> &Options()
         L.Add(Slide(Music, Page, TEXT("Music"), 80, 0, 100, TEXT("Quest has no music yet. It will follow this level.")));
         L.Add(Slide(Effects, Page, TEXT("Sound effects"), 100, 0, 100,
                     TEXT("Quest has no sound effects yet. They will follow this level.")));
-        L.Add(Slide(Film, Page, TEXT("Films"), 100, 0, 100, TEXT("The level of the departure film at the end of Act I.")));
+        L.Add(Slide(Film, Page, TEXT("Films"), 100, 0, 100, TEXT("The level of the scenes for big moments, and of the departure at the end of Act I.")));
         L.Add(Pick(Hush, Page, TEXT("Mute in the background"), 0, Switch,
                    TEXT("Silences the game while another app is in front.")));
         L.Add({Chime, Page, EKind::Action, TEXT("Play a test sound"),

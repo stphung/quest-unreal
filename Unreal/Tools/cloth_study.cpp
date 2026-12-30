@@ -360,6 +360,28 @@ int main(int Count, char **Words)
         Expect(W.HighestHem < 0, Case, "hem above its shoulder seam, cm", W.HighestHem);
         Expect(S.Cloth.Restarts == 0, Case, "the cape lost its drape at the cut", S.Cloth.Restarts);
     }
+    for (const bool Pressed : {false, true})
+    {
+        // A scene can put the hero far below the road, out of its picture.
+        // The second time a floor presses all of the cloth flat.
+        Fabric Cape = Cut(true);
+        Wearer Body = Stand({{-9000, 61000, -20000}});
+        Body.Floor = Pressed ? -9999.f : Wearer().Floor;
+        Air Wind;
+        Cape.Settle(Body, Wind);
+        bool Sound = true;
+        for (int I = 1; I <= 1800; ++I)
+        {
+            Wind.Seconds = I / 60.;
+            Cape.Step(1. / 60., Body, Wind);
+            for (const Vec &At : Cape.Points)
+                Sound &= std::isfinite(At.X) && std::isfinite(At.Y) && std::isfinite(At.Z);
+        }
+        const Panel &P = Cape.Panels[0];
+        const float Rise = Cape.Points[P.At(P.Columns / 2, P.Rows - 1)].Z - Cape.Points[P.At(P.Columns / 2, 0)].Z;
+        Expect(Sound, Pressed ? "pressed flat" : "far below", "a point is not a number", 0);
+        Expect(Pressed || Rise < -50, "far below", "the hem does not hang, cm", Rise);
+    }
     {
         // A held picture. Moving the hero by hand takes the cape along.
         Scene S(true);
@@ -395,6 +417,6 @@ int main(int Count, char **Words)
     }
     if (Failures)
         return 1;
-    std::printf("The cape hangs, sways, streams, lags, settles and recovers in 19 scenes\n");
+    std::printf("The cape hangs, sways, streams, lags, settles and recovers in 21 scenes\n");
     return 0;
 }

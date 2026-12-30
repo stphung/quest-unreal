@@ -14,6 +14,7 @@ import build_figures
 import check_fittings
 import contract
 import progress
+import release
 
 ROOT = progress.ROOT
 REPO = ROOT.parent
@@ -91,7 +92,7 @@ def check_index(assets, outputs):
             continue
         path = REPO / name
         require(name not in outputs and not name.startswith((
-            "Cinematics/Departure-07/cache/", "Unreal/Content/Movies/Quest-Departure-07",
+            "Cinematics/Departure-07/cache/", "Unreal/Content/Movies/",
             "Unreal/Art/Sculpt/", "Unreal/Art/Surfaces/", "Unreal/Art/Preserved/",
             "Unreal/Progress/Images/", "Unreal/Progress/Sources/", "Unreal/Saved/",
             "Unreal/Bridge/target/", "Unreal/Binaries/", "Unreal/Intermediate/",
@@ -132,6 +133,13 @@ def main():
     project = json.loads((ROOT / "Quest.uproject").read_text())
     require(any(m["Name"] == "Quest" and m["Type"] == "Runtime" for m in project["Modules"]),
             "Missing Quest runtime module")
+    # Every scene plays in the engine with the player's own hero.
+    players = [plugin["Name"] for plugin in project["Plugins"] if plugin.get("Enabled") and re.search("Media|Player", plugin["Name"])]
+    players += re.findall(r'"(Media\w*)"', (ROOT / "Source/Quest/Quest.Build.cs").read_text())
+    require(not players, f"Quest has no movie to play, so it needs no {players}")
+    movies = [path for path in (ROOT / "Content").rglob("*") if path.suffix.lower() in release.MOVIES]
+    require(not movies and not (ROOT / "Content/Movies").exists(),
+            f"Move this out of the game. Scenes play in the engine: {movies or 'Unreal/Content/Movies'}")
     light = set((ROOT / "Config/DefaultEngine.ini").read_text().splitlines())
     needed = {"r.DynamicGlobalIlluminationMethod=1", "r.RayTracing=True", "r.SkinCache.CompileShaders=True",
               "r.Lumen.HardwareRayTracing=True", "r.Lumen.HardwareRayTracing.LightingMode=1"}
@@ -145,7 +153,7 @@ def main():
                   "build_figures.py", "build_art.py", "build_armory.py", "build_motion.py", "figure_fbx.py", "import_generated.py", "import_sculpts.py",
                   "check_rigs.py", "check_bindings.py", "check_fittings.py", "check_ground.py"))
     assets.update(ROOT / "Source/Quest" / name for name in build_armory.ARMORY)
-    # Source-only. The full 4K render and editor checks run locally on request.
+    # The reference film outside the game. Its render runs locally on request.
     departure = REPO / "Cinematics/Departure-07/verify.py"
     assets.add(departure)
     subprocess.run([sys.executable, "-B", departure, "--source"], check=True)

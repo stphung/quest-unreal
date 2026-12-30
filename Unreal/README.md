@@ -6,9 +6,9 @@ Visit [GitHub Issues](https://github.com/stphung/quest-unreal/issues) for curren
 
 [Act I before and after](Progress/Reforged.html) compares the same encounter in both builds. Drag the divider or switch versions during the replay. Inspect the [equipment fittings](Progress/Reforged.html#armory), four attacks from two angles, the zone gallery, challenge boards and frame times. The [original proposal](Progress/Remaster.html) keeps the reference research and earlier footage. The four visual milestones are ready for review.
 
-[The Vessel’s departure](Progress/Departure.html) shows the finished film, previous animatics and an Unreal playtest in the full archive. To build just the movie from source, install FFmpeg, close the editor and run `bash Cinematics/Departure-07/render.sh` at the repository root. Then run `./Unreal/play.sh --departure` to watch without loading a character. See the [film guide](../Cinematics/Departure-07) for the 4K master.
+[The Vessel’s departure](Progress/Departure.html) shows the reference film and previous animatics in the full archive. They stay outside the game. See the [film guide](../Cinematics/Departure-07) to build them.
 
-In a regular game, open **Journey** with **J**. Once Quest confirms that every launch requirement has been met, **F** plays the installed film. The animated hero wears the remastered Asprika outfit. The simulation keeps running. Move the mouse to show pause, volume and skip. Both paths return to Journey with the Vessel docked. The film spends nothing.
+Act I ends with a scene of its own. Once Quest confirms that every launch requirement has been met, the threads of the Loom gather over the Haven and the game asks whether to watch the departure. Choose **Later** and it waits in **Journey**, under **F**. It plays in the engine with your hero and their gear, and the simulation keeps running. Move the mouse to show pause, volume and skip. Both ways out leave the Vessel docked, and watching spends nothing.
 
 [Continuing a terminal hero](Progress/Continuing.html) shows the current test and compares the choices for future terminal support. The proposal is open for discussion. In this build the two accounts progress independently.
 
@@ -61,7 +61,7 @@ On the name grid, move down past the numbers to erase, change the hero’s look,
 | Sudoku on an editable square | A, directions, A | Cross, directions, Cross | Select a digit or Clear. The shoulders preselect a digit |
 | Running timed board | Menu or B | Options or Circle | Pause. While paused, Menu or Options opens the game menu |
 | Forfeit question | B, Y | Circle, Triangle | Back always resumes. Select Forfeit and confirm, or use the top button to forfeit |
-| Journey with the film ready | X | Square | Play Departure |
+| Journey with the Vessel ready | X | Square | Play Departure |
 | Departure | A or Menu, left / right, B | Cross or Options, left / right, Circle | Pause or resume, adjust film volume, skip |
 
 These are the defaults. **Settings > Controls** lets you choose the button symbols, swap confirm and back, and adjust the stick dead zone. The name grid covers English letters in both cases, digits, space, hyphen and underscore. Use a keyboard for other alphabets. [Issue #23](https://github.com/stphung/quest-unreal/issues/23) tracks physical controller testing.

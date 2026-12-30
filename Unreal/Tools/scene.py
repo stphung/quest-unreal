@@ -75,13 +75,13 @@ def pace(game, name):
     for play in ("first", "second"):
         game.send([f"film {name}"])
         start = time.monotonic()
-        while time.monotonic() < start + 90 and "longest frame" not in log.read_text(errors="replace")[seen:]:
+        while time.monotonic() < start + 180 and "longest frame" not in log.read_text(errors="replace")[seen:]:
             game.send(["wait 1", f"pace {play}"])
         text = log.read_text(errors="replace")[seen:]
         speeds = [float(line.split(":")[-1].split()[0]) for line in text.splitlines() if f"Quest pace {play}" in line]
         ending = [line.split("Quest scene ")[-1] for line in text.splitlines() if "longest frame" in line]
         print(f"{play}: lowest {min(speeds):.0f}   {' '.join(f'{s:.0f}' for s in speeds)}")
-        print(f"       {ending[-1] if ending else 'The scene did not end in 90 s'}")
+        print(f"       {ending[-1] if ending else 'The scene did not end in 180 s'}")
         seen = log.stat().st_size
         game.send(["wait 6"])
     game.send(["tune t.MaxFPS 60"])

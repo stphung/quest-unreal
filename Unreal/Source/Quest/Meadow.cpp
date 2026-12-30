@@ -72,10 +72,17 @@ void ResetPose(UPoseableMeshComponent *Rig, FVector Location, double SkullHeight
 
 } // namespace
 
+bool AMeadowHUD::CanWatchDeparture() const
+{
+    if (!Ready || Film || !Sheet || SheetPage != 2 || HiddenUI || Reviewing || !Run.Frame || Run.Object(TEXT("panel")))
+        return false;
+    const auto Book = Run.Object(TEXT("journal"));
+    bool Eligible = false;
+    return Book && Book->TryGetBoolField(TEXT("ready"), Eligible) && Eligible;
+}
+
 bool AMeadowHUD::BoardCoversWorld() const
 {
-    if (DepartureVisible || PreviewDeparture)
-        return true;
     // PassagePose may still be showing the road during a doorway transition.
     const auto &Picture = ShownFrame.IsValid() ? ShownFrame : Run.Frame;
     if (HiddenUI || Studying || !Ready || !Picture)
@@ -103,15 +110,6 @@ void AMeadowHUD::BeginPlay()
     Super::BeginPlay();
     QuestPreferences::Start();
 #if !UE_BUILD_SHIPPING
-    // Previewing the film directly never opens an account or the Rust library.
-    if (FParse::Param(FCommandLine::Get(), TEXT("QuestDeparture")))
-    {
-        if (!StartProbe())
-            return;
-        PreviewDeparture = true;
-        OpenDeparture();
-        return;
-    }
     // Inventory portraits come from procedural equipment geometry. The first
     // export runs before any project materials or skeletal meshes exist.
     const bool Parts = FParse::Param(FCommandLine::Get(), TEXT("QuestDepartureParts"));
@@ -2617,11 +2615,6 @@ void AMeadowHUD::FinishLiveStep(int OldLevel)
 void AMeadowHUD::Tick(float Dt)
 {
     Super::Tick(Dt);
-    if (PreviewDeparture)
-    {
-        TickDeparture();
-        return;
-    }
     if (!Ready)
     {
         // Nobody watches these runs. Waiting here would last until their timeout.
@@ -2717,10 +2710,7 @@ void AMeadowHUD::Tick(float Dt)
     TickFilm(Dt);
     HoldNews();
     TArray<FString> Pending;
-    // Consume controls during the film, keeping the same simulation clock.
-    if (DeparturePlayer)
-        TickDeparture();
-    else if (Viewport)
+    if (Viewport)
     {
 #if WITH_EDITOR
         // Check the rendered state after each press, including a held key.
@@ -2799,8 +2789,8 @@ void AMeadowHUD::Tick(float Dt)
         const bool Panel = Run.Object(TEXT("panel")).IsValid();
         if (KeyName.Equals(TEXT("Text:f"), ESearchCase::IgnoreCase) && CanWatchDeparture())
         {
-            OpenDeparture();
-            // Never forward a key queued beside the film shortcut to a menu.
+            OpenFilm(TEXT("Departure"), true);
+            // Never forward a key queued beside this one to a menu.
             Viewport->Discard();
             break;
         }
@@ -2944,10 +2934,10 @@ void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCloak")))
         Cape.Report();
 #endif
-    PreviewDeparture = false;
-    CloseDeparture();
     if (Film)
         StrikeFilm();
+    if (FilmsLeft.IsValid())
+        FilmsLeft.Wait();
     if (FilmCamera)
         FilmCamera->Destroy();
     Run.Close();

@@ -262,4 +262,3 @@ A passing release still needs a person to check these. Record the results in the
 - [ ] Play on two computers with [Steam Cloud](#set-up-steam-cloud), one Mac and one Windows PC.
 - [ ] Install privately through Steam, [compare the files](#check-what-steam-installed) and try the overlay.
 - [ ] Look at Quest's icon in the Dock, the taskbar and Steam.
-- [ ] Decide whether to include [the departure film](../Cinematics/Departure-07/README.md). `release.json` says whether a build has it.

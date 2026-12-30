@@ -17,7 +17,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | Ray tracing | Auto or Off | Auto permits hardware rays for compatible effects. Unsupported devices use software tracing. Quest manages MegaLights internally. |
 | Shadows | Low, Medium or High | High needs virtual shadow maps. Lower levels use standard maps. |
 | Reflections | Off, Standard or High | Standard uses the current view. High uses Lumen to reflect objects outside the picture. |
-| Separate volumes | Main, music, effects, films, and mute in the background | [Xbox guideline 105](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/105). Only the film has sound today. Music and effects wait for [issue #13](https://github.com/stphung/quest-unreal/issues/13). |
+| Separate volumes | Main, music, effects, films, and mute in the background | [Xbox guideline 105](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/105). Only the scenes have sound today. Music and effects wait for [issue #13](https://github.com/stphung/quest-unreal/issues/13). |
 | Key remapping | Every shortcut, by swapping two keys | [Xbox guideline 107](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107). A swap can’t leave an action without a key. |
 | Text size | Standard or large for the small text | [Xbox guideline 101](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/101) and the [Steam Deck requirements](https://partner.steamgames.com/doc/steamhardware/compat?l=english). |
 | Color vision | Off, Deutan, Protan or Tritan with strength 1–10 | [Unreal’s correction](https://dev.epicgames.com/documentation/unreal-engine/BlueprintAPI/Widget/Accessibility/SetColorVisionDeficiencyType) starts off. Compare the two red–green modes or try blue–yellow. Check without color affects just the sample. Sudoku also marks entries with a line and repeats with a box and an exclamation mark. |
@@ -44,7 +44,7 @@ Select **Custom** to start with what you see. Your first edit saves one independ
 
 - **Field of view, camera shake and mouse sensitivity.** The camera is fixed. Quest uses the system’s pointer speed and draws its own sword at the display scale.
 - **Textures, foliage, view distance and frame generation.** The scenes are small, or the choice would do nothing on this Mac.
-- **Subtitles and languages.** The film has no speech, and Quest has only English text.
+- **Subtitles and languages.** The scenes have no speech, and Quest has only English text.
 - **Difficulty and game speed.** Those are Quest’s rules.
 
 ## How the controls work

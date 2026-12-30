@@ -116,7 +116,7 @@ CHECKS = (
           needs=("questcore",), expect=r"matches the pinned Quest revision"),
     Check("tools", "fast",
           (sys.executable, "-B", "-m", "unittest", "discover", "-s", "Unreal/Tools", "-p", "test_*.py"),
-          "Art cache recovery, film staging and this checker behave as their tests describe.",
+          "Art cache recovery, film builds and this checker behave as their tests describe.",
           "Run the failing test alone with python3 -B -m unittest from Unreal/Tools.",
           needs=("compiler", "links"), expect=r"Ran [1-9]\d* tests"),
     Check("cloth", "fast", tool("check_cloth.py"),
@@ -140,7 +140,7 @@ CHECKS = (
           "Run python3 -B Unreal/Tools/check_blows.py --table and read the blow that failed.",
           needs=("compiler",), expect=r"they strike in [1-9]\d* blows"),
     Check("film", "core", tool("check_film.py"),
-          "The departure film compiles, down to the shaders on this computer's graphics card.",
+          "The reference film of the departure compiles, down to the shaders on this computer's graphics card.",
           "Run python3 -B Unreal/Tools/check_film.py and read the first error.",
           needs=("compiler",), expect=r"The film's scene.* compiles?\b"),
     Check("tests", "core", cargo("test"),
@@ -414,7 +414,7 @@ def doctor():
     for name in TOOLS:
         if name in engine:
             print(f"ok       {name:<11} {find(name)}" if find(name) else f"MISSING  {name:<11} {TOOLS[name][1]}")
-    print("\nNeeded only for the departure film and for recordings")
+    print("\nNeeded only for the reference film of the departure and for recordings")
     print(f"ok       {'ffmpeg':<11} {find('ffmpeg')}" if find("ffmpeg") else f"MISSING  {'ffmpeg':<11} {TOOLS['ffmpeg'][1]}")
     print(f"\n{gaps} missing for the core checks" if gaps else "\nReady for the core checks")
     return 1 if gaps else 0

@@ -1022,7 +1022,7 @@ void AMeadowHUD::Herald()
         --C.Watched;
         C.Held.RemoveAt(0);
     }
-    if ((Panel && !Award(Panel)) || Sheet || HiddenUI || DeparturePlayer)
+    if ((Panel && !Award(Panel)) || Sheet || HiddenUI)
         return;
     const View Journal = Run.Object(TEXT("journal"));
     const View *Below = nullptr, *Word = nullptr;
