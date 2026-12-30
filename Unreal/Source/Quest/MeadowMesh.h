@@ -914,8 +914,15 @@ class Mesh
     }
 };
 
-void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
-              uint32 Hue, const FString &Destination);
+// The final scenery seed starts the Niagara layer. Values match drift.ush.
+enum class DriftLayer : uint8 { Cave, Forest, Dungeon, Reef, None };
+struct DriftCue
+{
+    DriftLayer Layer = DriftLayer::None;
+    int32 Seed = 0;
+};
+DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
+                  uint32 Hue, const FString &Destination);
 void Portcullis(Mesh &M);
 void Cloister(Mesh &Stone, Mesh &Mist, int Variant);
 // Both the upright on the dock and Rowan's hand use this resting pole.
