@@ -53,6 +53,7 @@ struct FMath
     static int RoundToInt(double X) { return static_cast<int>(std::floor(X + .5)); }
     static double Abs(double X) { return std::fabs(X); }
     static double Sin(double X) { return std::sin(X); }
+    static double DegreesToRadians(double X) { return X * UE_DOUBLE_PI / 180.; }
     static double Atan2(double A, double B) { return std::atan2(A, B); }
     static double Lerp(double A, double B, double T) { return A + (B - A) * T; }
     static FVector Lerp(const FVector &A, const FVector &B, double T) { return A + (B - A) * T; }
@@ -250,7 +251,12 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
                  Cycle = 0, PivotWeight = 0, TurnPhase = 0, Wind = 0, Single = 0, BounceZ = 0, LoadTurn = 0, Wound = 0, Tension = 0,
                  Grip = 0, TurnLead = 0, Glance = 0, Step = 0, ArmPhase = 0, Lag = 0, Carrying = 0, Unarmed = 0, Holster = 0,
                  Travel = 1;
-    const struct { double Lean = 0; } Nobody, *Staged = &Nobody;
+    const struct
+    {
+        double Lean = 0, Heading = 0, Kneel = 0, Give = 0, Twist = 0, Bank = 0, Breath = 0, Shrug = 0, Clasp = 0;
+        FVector Feet{0, 0, 0}, Hilt{0, 0, 0}, Sway{0, 0, 0};
+        FQuat Steel{};
+    } Nobody, *Staged = &Nobody;
     const bool Acting = false, AtRoster = false, LedHands = false, IsAspen = std::string(Limbs.Name) == "Aspen";
     // An armed strike has no staged weight transfer or relaxed hand lift.
     constexpr double Bear = 0., Relax = 0., Planted = 0., EaseUp = 0.;
@@ -282,7 +288,7 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
     FVector Target = K.Hilt + FVector(0, 0, 1.7 * Idle * (1. - Bind));
 #include "blow_blade.inc"
 #include "blow_ground.inc"
-    const FQuat RightWrist = BladeRotation;
+    FQuat RightWrist = BladeRotation;
     // The rig as Meadow.cpp asks for it.
     const Rig Bones{&GuardSide.Of, Origin, Chest}, *HeroRig = &Bones;
     constexpr int Space = 0;

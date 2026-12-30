@@ -142,6 +142,7 @@ bool ImportScene(const FString &Name)
         UE_LOG(LogTemp, Error, TEXT("Quest scene %s already has a sequence. Edit that, or delete it first to start again from the code"), *Name);
         return false;
     }
+    Film->Cast({});
     Film->Draft();
     const int First = -FMath::RoundToInt(Away * Hertz), Last = FMath::RoundToInt((Film->Length() + Linger) * Hertz);
     TArray<Shot> All;
@@ -175,8 +176,9 @@ bool ImportScene(const FString &Name)
     To.Scene->SetPlaybackRange(FFrameNumber(First * To.Ticks), (Last - First) * To.Ticks + 1);
     To.Scene->SetWorkingRange(-2., Film->Length() + 4.);
     To.Scene->SetViewRange(-1., Film->Length() + 2.);
+    // The picture for a player who is away has its own camera, whatever its number.
     for (int I = 0, From = 0; I < All.Num(); ++I)
-        if (I + 1 == All.Num() || All[I + 1].Cut != All[I].Cut)
+        if (I + 1 == All.Num() || I + 1 == -First || All[I + 1].Cut != All[I].Cut)
             To.Shots.Add({From, I}), From = I + 1;
     for (const auto &[Mark, At] : Film->Times())
     {
@@ -220,6 +222,11 @@ bool ImportScene(const FString &Name)
               auto *Palm = To.Track<UMovieSceneDoubleVectorTrack>(Id, TEXT("Palm"), TEXT("Palm"));
               Palm->SetNumChannelsUsed(3);
               Place(*To.Section(*Palm), 0, .05, [](const Shot &One) { return One.Hero.Palm; });
+              if (!All.ContainsByPredicate([](const Shot &One) { return !One.Hero.Sway.IsZero(); }))
+                  return;
+              auto *Sway = To.Track<UMovieSceneDoubleVectorTrack>(Id, TEXT("Sway"), TEXT("Sway"));
+              Sway->SetNumChannelsUsed(3);
+              Place(*To.Section(*Sway), 0, .05, [](const Shot &One) { return One.Hero.Sway; });
           });
     auto *Light = World->SpawnActor<AQuestSceneLight>();
     for (const auto &Tint : TintDials())

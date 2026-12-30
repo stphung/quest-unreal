@@ -1,4 +1,5 @@
 #include "Scenery.h"
+#include "Async/ParallelFor.h"
 #include "QuestTerrainArt.h"
 
 namespace Cinema
@@ -48,6 +49,13 @@ void Carve(Mesh &M, int Letter, V Middle, V Across, V High, double Width, double
             M.Ribbon(A - Cap * 2., B + Cap * 2., Over * Width * 3.4, Over * Width * 3.4, Length, Next, Halo);
             Length = Next;
         }
+}
+
+void Etch(Mesh &M, int Letter, V Middle, V Across, V High, double Width, Finish Groove)
+{
+    for (const Stroke &Line : Letters()[Letter % Letters().Num()])
+        for (int I = 0; I + 1 < Line.Num(); ++I)
+            M.Stem(Middle + Across * Line[I].X + High * Line[I].Y, Middle + Across * Line[I + 1].X + High * Line[I + 1].Y, Width, Width, Groove, 6);
 }
 
 Megalith Stand(Mesh &M, V Foot, double Heading, double Tall, double Wide, double Tilt, Finish Stone)
@@ -155,7 +163,9 @@ void Pine(Mesh &M, V O, double S, int Seed, double Mist, int Points)
     const Finish Air(0x8f9c8e, .95, 0., .3);
     const Finish Fir = Blend(Finish(0x1c4138, .93, 0., .12), 0x5f8a50, .35 + .16 * cos(1.23 * Seed));
     Terra::FirTree(M, O, Axis * S, Blend(Fir, Air, Mist), Seed,
-                   Points > 10 ? Terra::FirDetail::Specimen : Terra::FirDetail::Stand, .239);
+                   Points > 10  ? Terra::FirDetail::Specimen
+                   : Points > 5 ? Terra::FirDetail::Stand
+                                : Terra::FirDetail::Skyline, .239);
 }
 
 void Range(Mesh &M, double Radius, double Rise, double Jag, Finish Low, Finish High, V Sun, int Seed)
@@ -201,6 +211,66 @@ void Range(Mesh &M, double Radius, double Rise, double Jag, Finish Low, Finish H
         Dye = Blend(Dye, Wood.Shade(.8 + .45 * Lit), Trees);
         Dye = Blend(Dye, Low, .85 * FMath::SmoothStep(.35, .95, T));
         return {P, (-Out + Up * .4).GetSafeNormal(), Dye};
+    });
+}
+
+Highland::Tone Daylight(uint32 Dye, float Power)
+{
+    const FLinearColor C = FLinearColor::FromSRGBColor(FColor(Dye >> 16, Dye >> 8, Dye, 255));
+    return Highland::Tone{C.R, C.G, C.B} * Power;
+}
+Finish Shining(const Highland::Tone &Light, float Body)
+{
+    // The paint keeps the hue and the glow keeps the strength. A pale body
+    // would take the light of the set a second time.
+    const float Most = FMath::Max3(Light.R, Light.G, FMath::Max(Light.B, 1.e-4f));
+    // Below half a glow the paint would show wear, as on a thing close by.
+    Body = FMath::Min(Body, Most / .52f);
+    Finish Dye(0xffffff, 1.f, 0.f, Most / Body);
+    Dye.Color = FLinearColor(Light.R, Light.G, Light.B) * (Body / Most);
+    return Dye;
+}
+
+namespace
+{
+template <typename Work> void AtOnce(int Count, Work Do)
+{
+    ParallelFor(Count, [&](int I) { Do(I); });
+}
+} // namespace
+
+void Mountains(Mesh &M, const Highland::Range &Shape, const Highland::Hour &Light, double Power, Highland::View *Seen)
+{
+    const Highland::Peaks Land = Highland::Raise(Shape, Light, [](int N, auto Do) { AtOnce(N, Do); });
+    if (Seen)
+        Seen->Add(Land, Shape, 200.f);
+    M.Patch(Land.Columns, Land.Rows, [&](int I, int J) -> Mesh::PatchSample {
+        const int N = J * Land.Columns + I;
+        const Highland::Point &P = Land.Points[N], &Face = Land.Normals[N];
+        return {V(P.X, P.Y, P.Z), V(Face.X, Face.Y, Face.Z), Shining(Land.Colors[N] * float(Power), .15f)};
+    });
+}
+
+void Firmament(Mesh &M, const Highland::Hour &Light, double Yaw, double Power, float Body, int Columns, int Rows)
+{
+    TArray<V> Ways;
+    TArray<Highland::Tone> Seen;
+    Ways.SetNumUninitialized(Columns * Rows);
+    Seen.SetNumUninitialized(Columns * Rows);
+    AtOnce(Rows, [&](int J) {
+        const double E = FMath::DegreesToRadians(-9. + 99. * FMath::Pow(J / (Rows - 1.), 1.7));
+        for (int I = 0; I < Columns; ++I)
+        {
+            const double S = 2. * I / (Columns - 1.) - 1.;
+            const double A = FMath::DegreesToRadians(Yaw + 180. * (.3 * S + .7 * S * S * S));
+            const V N(cos(A) * cos(E), sin(A) * cos(E), sin(E));
+            Ways[J * Columns + I] = N;
+            Seen[J * Columns + I] = Highland::Heaven({float(N.X), float(N.Y), float(N.Z)}, Light);
+        }
+    });
+    M.Patch(Columns, Rows, [&](int I, int J) -> Mesh::PatchSample {
+        const V &N = Ways[J * Columns + I];
+        return {N * 42000., -N, Shining(Seen[J * Columns + I] * float(Power), Body)};
     });
 }
 } // namespace Cinema

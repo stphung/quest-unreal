@@ -14,12 +14,16 @@ import host
 from playtest import Game, ROOT
 
 
-def check_palm(lines):
+# A second of a scene in which one hand has to be where the scene needs it.
+CONTACTS = {"Haven": (12.4, "left"), "FirstPrestige": (9.3, "right")}
+
+
+def check_palm(lines, name, second, hand):
     """Distance to the scene's palm target while the hero holds the reach."""
-    misses = [float(d) for d in re.findall(r"Quest hands left eased [-0-9.]+ missed ([0-9.]+)", lines)]
-    assert misses, "No left hand readings in Haven"
-    assert max(misses) <= .5, f"Haven at 12.4 s missed the left palm target by {max(misses):.1f} cm"
-    print(f"Haven at 12.4 s: {len(misses)} left palm readings within {max(misses):.1f} cm")
+    misses = [float(d) for d in re.findall(rf"Quest hands {hand} eased [-0-9.]+ missed ([0-9.]+)", lines)]
+    assert misses, f"No {hand} hand readings in {name}"
+    assert max(misses) <= .5, f"{name} at {second} s missed the {hand} palm target by {max(misses):.1f} cm"
+    print(f"{name} at {second} s: {len(misses)} {hand} palm readings within {max(misses):.1f} cm")
 
 
 def said(game, text, limit=120):
@@ -85,14 +89,14 @@ try:
         game.send([f"film {name} 2"], timeout=300)
         game.send(["wait 0.5"], timeout=300)
         assert f"Quest scene {name} set up" in log.read_text(errors="replace"), f"{name} was not up when its moment was"
-        if name == "Haven":
+        if name in CONTACTS:
             # The taller shoulder and shorter arm must still put the hand on its mark.
-            game.send(["film Haven 12.4", "wait 1"], timeout=300)
+            game.send([f"film {name} {CONTACTS[name][0]}", "wait 1"], timeout=300)
             start = log.stat().st_size
             game.send(["wait 1"])
             with log.open("rb") as stream:
                 stream.seek(start)
-                check_palm(stream.read().decode(errors="replace"))
+                check_palm(stream.read().decode(errors="replace"), name, *CONTACTS[name])
         game.send(["key Escape", "wait 2"])
 finally:
     game.stop()

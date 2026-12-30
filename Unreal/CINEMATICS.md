@@ -6,10 +6,11 @@
 
 - It plays live with the player's own hero and gear. It never looks like stock footage of somebody else.
 - It plays once per account and can be watched again from Journey. The player can pause it, skip it and change its volume at any time. [Theater.cpp](Source/Quest/Theater.cpp) and [Playbill.cpp](Source/Quest/Playbill.cpp) do all of that. Moments that come again, such as a later prestige, play each time and aren’t in that list.
+- It works for any hero, because players will shape their own. Take the body from `Cast` and ask `Measure` how tall and broad it is and how long the arms are, instead of asking which of the two heroes it is.
 - Quest keeps running underneath. Nothing about timing, rewards or saves changes.
 - One moment has one scene. The card with the numbers comes after it, over the last shot. The five fracture regions and the Gateway already have theirs below ground, where a core wakes or the ring opens. [Descent.cpp](Source/Quest/Descent.cpp) plays them, so don't add a film for the same moment.
 - It has sound from its first draft.
-- It takes 10 to 30 seconds. The Gateway and the last boss may take up to a minute.
+- It takes 10 to 30 seconds, and longer where it needs room to breathe. The Gateway and the last boss may take up to a minute.
 - It gives nothing away about Act II.
 
 ## How it fits together
@@ -25,6 +26,16 @@ Unreal’s Sequencer has the time, cameras, cuts, fade, light and hero of a scen
 7. **`Set::Skin`** gives the material of a vision, trail or flame, so that `Dress` can drive it.
 
 [Theater.cpp](Source/Quest/Theater.cpp) runs the evening: the dark, the pause, the skip, the card and the way back to the game. [Reel.cpp](Source/Quest/Reel.cpp) plays the sequence. If it is missing or lacks a mark, the card comes without a scene and the log has an error.
+
+Some scenes need more than that:
+
+- **Other clothes.** `Cast` comes before `Cue` and `Draft`. It says what the hero wore when the moment came and what they wear now. Point `Actor::Gear` at the outfit for each shot in `Dress`. Until the scene begins, the hero on the road stays in the old one.
+- **Hands and knees.** Key `Kneel` to put the right knee down. In `Dress`, `Give`, `Hilt` and `Steel` carry the weapon to a place in the scene, and `Bare` leaves it there. `Clasp` turns the hand around the grip. Start the game with `-QuestHands` to see how far each hand misses its place and how much its wrist is eased. Both should be near zero.
+- **A body that feels it.** `Sway`, `Twist`, `Bank`, `Breath`, `Shrug`, `Tip`, `Lids`, `Glance` and `Raise` move the weight, the chest, the shoulders and the face while the feet stay. Key them in the sequence. Start with the breath and the weight, and let the head and the hands follow a moment later. S_FirstPrestige is a whole scene done this way.
+- **Far country.** `Mountains` and `Firmament` paint worn mountains and a sky in the light of one hour, from [Highland.h](Source/Quest/Highland.h). Give each range its own seed and look at several before you choose. Keep the bottom of the nearest one behind a hill or trees.
+- **Something that changes hands.** A thing that has never been drawn is gray for one picture. Draw it once behind the black first picture. Then it can take the place of what the hand held within one picture.
+- **Another time of day.** Give each sky its own `Shot::Sky` number, so that its light reaches the set.
+- **A moment that comes again.** A film that is `Passing` is a short transition. It has no bars, never waits, any key ends it, and it stays away with reduced motion. [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) makes the film of the first prestige and the few seconds of every later one from the same set.
 
 [Cinema.h](Source/Quest/Cinema.h) describes each part. [Scenery.h](Source/Quest/Scenery.h) has trees, stones, marks and mountains. [QuestTerrainArt.h](Source/Quest/QuestTerrainArt.h) has the rocks and plants of the zones, and [Score.h](Source/Quest/Score.h) the instruments. Move a part there when a second scene wants it, and don't copy it.
 
@@ -88,4 +99,7 @@ Then trigger it as a player would, from [the jump](PLAYTEST.md#jump-to-any-point
 - **Effects follow weight.** Something heavy raises dust, throws light on its surroundings and is heard. An effect that lights nothing looks pasted on.
 - **Both heroes, both ends of the gear.** Look at Rowan and Aspen, in starting clothes and in the last armor, with a helmet and without, and with a long and a short weapon.
 - **Measure frame time** on the first play at Native and aim for 60 frames a second on Smooth. Keep the player’s graphics settings through every cut. Trees that don't cast shadows, fewer sides far away, a shorter shadow distance and lamps that cast shadows only when they are close paid for most of it. Check for other copies of Unreal before you trust a number.
+- **Nobody just stands there.** In a quiet scene too, the hero breathes, shifts their weight and looks at what happens, and hard work looks hard. Judge it on the film, one picture at a time, never on stills.
+- **Let it breathe.** Give a beat after a line of text, before something big, after an effect has landed and before a cut to a new place. The hero lives through it: a breath, a look, the weight on the other foot. The music ends its phrase in the same beat, and the next place is heard before it is seen. Give each beat a mark and take the light and the score from it, so that a scene can be timed again in Sequencer.
+- **Nobody speaks.** There are no voices yet, so the lips stay shut in every film, and a caption has no quotation marks.
 - **The first version that works is a draft.** Go through the whole film picture by picture, write down what looks cheap, and fix the worst three. Do that again until nothing on the list would bother the player.

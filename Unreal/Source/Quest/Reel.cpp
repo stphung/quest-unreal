@@ -36,7 +36,10 @@ TConstArrayView<Dial<AQuestSceneHero, Actor>> HeroDials()
     static const Dial<AQuestSceneHero, Actor> All[] = {
         DIAL(AQuestSceneHero, Actor, Walk, .01), DIAL(AQuestSceneHero, Actor, Stow, .01),   DIAL(AQuestSceneHero, Actor, Bear, .01),
         DIAL(AQuestSceneHero, Actor, Look, .2),  DIAL(AQuestSceneHero, Actor, Nod, .2),     DIAL(AQuestSceneHero, Actor, Lean, .2),
-        DIAL(AQuestSceneHero, Actor, Gather, .01), DIAL(AQuestSceneHero, Actor, Reach, .01)};
+        DIAL(AQuestSceneHero, Actor, Gather, .01), DIAL(AQuestSceneHero, Actor, Reach, .01),
+        DIAL(AQuestSceneHero, Actor, Kneel, .005), DIAL(AQuestSceneHero, Actor, Twist, .2),  DIAL(AQuestSceneHero, Actor, Bank, .2),
+        DIAL(AQuestSceneHero, Actor, Breath, .02), DIAL(AQuestSceneHero, Actor, Shrug, .1),  DIAL(AQuestSceneHero, Actor, Tip, .2),
+        DIAL(AQuestSceneHero, Actor, Lids, .02),   DIAL(AQuestSceneHero, Actor, Glance, .03), DIAL(AQuestSceneHero, Actor, Raise, .03)};
     return All;
 }
 TConstArrayView<Dial<AQuestSceneLight, Mood>> LightDials()
@@ -258,6 +261,7 @@ void Reel::See(Shot &Out, double T, const AQuestSceneHero &Who, const AQuestScen
     Out.Hero.Feet = Who.GetActorLocation() - Middle;
     Out.Hero.Heading = Who.GetActorRotation().Yaw;
     Out.Hero.Palm = Who.Palm;
+    Out.Hero.Sway = Who.Sway;
     Out.Hero.Steps = Way.Steps(T);
     for (const auto &Dial : HeroDials())
         Out.Hero.*Dial.Of = Who.*Dial.On;

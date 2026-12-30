@@ -354,7 +354,7 @@ const Meadow::Physique &AMeadowHUD::Hero() const
     return Meadow::Build(Appearance ? Appearance->Body : Meadow::Figure::Rowan);
 }
 
-void AMeadowHUD::Dress()
+Meadow::Outfit AMeadowHUD::Loadout() const
 {
     Meadow::Outfit Gear;
     // CharacterInfo is the same read-only snapshot used by the picker.
@@ -409,6 +409,17 @@ void AMeadowHUD::Dress()
     if (Reviewing && !AnimatedReview && !Gear.Helmet.Worn())
         Run.Frame->TryGetBoolField(TEXT("hoodDown"), Gear.HoodDown);
 #endif
+    return Gear;
+}
+
+void AMeadowHUD::Dress()
+{
+    if (!KeepsClothes())
+        Wear(Loadout());
+}
+
+void AMeadowHUD::Wear(const Meadow::Outfit &Gear)
+{
     if (Appearance.IsSet() && Appearance.GetValue() == Gear)
         return;
     if (!Appearance || Appearance->Body != Gear.Body)
@@ -530,7 +541,17 @@ void AMeadowHUD::Footfalls(double Walk, const FQuat &Hips, const Rowan::Weight &
 
             FQuat KneeTurn = FQuat::Identity;
             if (Paced)
+            {
                 PlantedBoot(Lead, Target, FootTurn);
+                if (Staged.IsSet() && Staged->Kneel > 0.)
+                {
+                    // The right knee comes down behind the left foot, on its toes.
+                    const double Down = Staged->Kneel;
+                    Target += (Lead ? FVector(3, 9, 0) : FVector(-2, -16, 19)) * Down;
+                    if (!Lead)
+                        FootTurn = FRotator(0, 0, 52. * Down).Quaternion() * FootTurn;
+                }
+            }
             else
             {
                 // A stationary pivot or a strike outside the montage set.
@@ -692,7 +713,7 @@ void AMeadowHUD::Pose()
     // Change silhouette under the covered cut, never mid-lift.
     const bool Packing = Appearance.IsSet() && !FishingNow &&
                          (LastScene.Z == 1 || (FromScene.Z == 1 && !OnLocation));
-    if (!Packing)
+    if (!Packing && !FilmCovers())
         Dress();
     SetLocation(Roster, FishingNow, Dungeon);
     FollowRoad();
@@ -723,7 +744,9 @@ void AMeadowHUD::Pose()
     TGuardValue<bool> Arrived(OnLocation, Acting || OnLocation), Awake(AtRoster, !Acting && AtRoster), Calm(Retreat, !Acting && Retreat);
     TGuardValue<double> NoAisle(AisleStart, Acting ? -1. : AisleStart);
     TGuardValue<FIntVector> Here(LastScene, Acting ? FIntVector(1, 1, 0) : LastScene), There(FromScene, Acting ? FIntVector(1, 1, 0) : FromScene);
-    if ((Packing && OnLocation) || (FishingNow && OnLocation && !Appearance->Helmet.Worn() && !Appearance->HoodDown))
+    if (Acting)
+        Wear(Staged->Gear ? *Staged->Gear : Loadout());
+    else if ((Packing && OnLocation) || (FishingNow && OnLocation && !Appearance->Helmet.Worn() && !Appearance->HoodDown))
         Dress();
     const auto Fish = OnLocation && !Acting ? FishingNow : nullptr;
     const bool Boss =
@@ -1208,20 +1231,21 @@ void AMeadowHUD::Pose()
     // Move the pelvis over the bearing foot before solving the legs.
     FVector Base = Deeper + FVector(Gaited.Sway + 1.45 * Planted * Bear + PivotWeight * 5 * cos(TurnPhase * UE_DOUBLE_PI) + Action.Cross * (1 - Walk) + Rest * (1 - 3 * Wind) - 23 * Stooping - 5.5 * Single, -131 + Shift + Paces.Ahead,
                        -3 + Paces.Rise + (K.Sink + Action.Sink) * (1 - Walk) - 5 * Flinch - 5 * PivotWeight - 10 * LoadTurn - 5 * Wound - 4 * Stagger - 40 * Stooping +
-                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow));
+                           Rest * (2.7 + .75 * Breath - 5.4 * Tension - 3.2 * Follow) - (Acting ? 50. * Staged->Kneel : 0.)) +
+                   (Acting ? FVector(-Staged->Sway.Y, Staged->Sway.X, Staged->Sway.Z) : FVector::ZeroVector);
 
     // Keep the eyes on the target as the chest turns through the cut.
     // The loaded side of the ribcage counter-rotates against the leading leg.
     const double Tilt = 16 * Share + 6 * Single + 20 * Stooping + FMath::Lerp(FMath::Lerp(K.Lean + Action.Lean, Gaited.Lean, Walk), 2.8 - Lift * .54 + Follow * 4, Grip) +
-                        .65 * Idle - 7 * Flinch + 12. * Wound + 4. * Stagger + Paces.Nod + (Acting ? Staged->Lean : 0.);
+                        .65 * Idle - 7 * Flinch + 12. * Wound + 4. * Stagger + Paces.Nod + (Acting ? Staged->Lean - 2.4 * Staged->Breath : 0.);
     const double Twist = -16 * Stooping + 19 * TurnLead * (1 - Share) - 9 * Single + 9 * Glance + FMath::Lerp(
-        (K.Twist + 6 * Action.Coil - 10 * Action.Drive) * (1 - Walk) + Gaited.ChestYaw, 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip);
+        (K.Twist + 6 * Action.Coil - 10 * Action.Drive) * (1 - Walk) + Gaited.ChestYaw, 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip) + (Acting ? Staged->Twist : 0.);
     const double ActionWeight = (1 - Walk) * (1 - Grip);
     const FQuat Fold = FRotator(0, 0, Action.Hinge * ActionWeight).Quaternion();
     FQuat Chest = Fold *
-        FRotator(-14 * Stooping - 8 * Single - (2.4 * Relax - 1.9 * Planted) * Bear - Action.Bank * (Poised ? .76 : 1.4) * ActionWeight + Gaited.ChestRoll + Rest * (3 + .7 * Breath - 4 * Wind), Twist + Action.Ribs * ActionWeight, Tilt).Quaternion();
+        FRotator(-14 * Stooping - 8 * Single - (2.4 * Relax - 1.9 * Planted) * Bear - Action.Bank * (Poised ? .76 : 1.4) * ActionWeight + Gaited.ChestRoll + Rest * (3 + .7 * Breath - 4 * Wind) + (Acting ? Staged->Bank : 0.), Twist + Action.Ribs * ActionWeight, Tilt).Quaternion();
     FQuat Hips = FRotator(ActionWeight * Action.Bank + Gaited.HipRoll,
-                                -9 * Stooping + ActionWeight * Action.Yaw + Gaited.HipYaw + 6 * Flinch + Rest * (5. - 9. * Wind + 4. * Follow),
+                                -9 * Stooping + ActionWeight * Action.Yaw + Gaited.HipYaw + 6 * Flinch + Rest * (5. - 9. * Wind + 4. * Follow) + (Acting ? .3 * Staged->Twist : 0.),
                                 .56 * ActionWeight * Action.Lean - 3 * Flinch)
                            .Quaternion();
     FQuat LowerBack = FQuat::Slerp(Hips, Chest, .47);
@@ -1472,7 +1496,7 @@ void AMeadowHUD::Pose()
                        FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
                        WatchRoad * (2.8 + 2.1 * Gait::After([](double T) { return cos(T * 1.51); }, Clock, Gait::Part::Head)) + (Acting ? Staged->Nod : 0.);
     const double Survey = Acting ? Staged->Look - 7. : AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : 0.;
-    const auto Look = FRotator(-.32 * ActionWeight * Action.Bank, Survey + FMath::Lerp(FMath::Lerp(15., 7., Grip), Acting ? 7. : 3., Walk) + .20 * (Twist - 15 * (1 - Walk)) + Paces.Look + 29 * TurnLead + 48 * Glance +
+    const auto Look = FRotator(-.32 * ActionWeight * Action.Bank + (Acting ? Staged->Tip : 0.), Survey + FMath::Lerp(FMath::Lerp(15., 7., Grip), Acting ? 7. : 3., Walk) + .20 * (Twist - 15 * (1 - Walk)) + Paces.Look + 29 * TurnLead + 48 * Glance +
                                    WatchRoad * 5.7 * sin(.97 * Clock),
                                1 + .35 * Tilt + ActionWeight * (.28 * Action.Hinge + Action.Head) + Grip * (13. + Breath - 4. * Wind - 3. * Tension) + 1.3 * Idle - 5 * Flinch + Nod + 11 * Wound - 10 * Glance)
                           .Quaternion();
@@ -1501,10 +1525,12 @@ void AMeadowHUD::Pose()
             return Motion(BlinkPhase, At, At + .052) * (1. - Motion(BlinkPhase, At + .089, At + .188));
         };
         const double Closing = FMath::Max3(Lid(1.36), Lid(6.08), Lid(9.39));
-        const double Blink = FMath::Max(Closing * (1. - Bind), .92 * Flinch);
-        const double Gaze = .35 * sin(Clock * 1.69) * (1. - FollowFoe) - .16 * FollowFoe;
-        const double Down = FMath::Clamp(-.016 * Nod - .18 * Grip - .06 * Tension, -.21, .21);
-        const double Exhale = FMath::Clamp(.16 + .14 * Breath + .62 * Bind + .77 * Flinch, 0., 1.);
+        const double Blink = FMath::Max3(Closing * (1. - Bind), .92 * Flinch, Acting ? Staged->Lids : 0.);
+        const FVector2D Eyes = Acting ? FVector2D(Staged->Glance, Staged->Raise) : FVector2D::ZeroVector;
+        const double Gaze = .35 * sin(Clock * 1.69) * (1. - FollowFoe) * (1. - .8 * FMath::Min(1., Eyes.Size())) - .16 * FollowFoe - .5 * Eyes.X;
+        const double Down = FMath::Clamp(-.016 * Nod - .18 * Grip - .06 * Tension + .21 * Eyes.Y, -.21, .21);
+        // Nobody speaks in a scene, so nothing may look like it.
+        const double Exhale = Acting ? 0. : FMath::Clamp(.16 + .14 * Breath + .62 * Bind + .77 * Flinch, 0., 1.);
         const double Portrait = IsAspen ? 1. : .72;
         Face(TEXT("Blink"), FVector(0, .16 * Portrait, -Limbs.Lid) * Blink);
         Face(TEXT("Focus"), FVector(Gaze, 0, Down) * (Portrait * (1. - Blink)));
@@ -1663,8 +1689,19 @@ void AMeadowHUD::Pose()
     // The arm reaches out along the crosspiece, so the thumb is on its outer end.
     RightWrist = FQuat::Slerp(RightWrist, FRotator(0, 90, 90).Quaternion(), Bucket.Weight);
     const double ReachLow = (!Weapon.Worn() && Gesture.Move == Rowan::Stroke::Rise) ? 6. * LowTarget * Bind : 0.;
+    if (Acting && Staged->Give > 0.)
+    {
+        // The weapon goes to its place in the scene, and the hand with it.
+        const FQuat ToScene = FRotator(0, Staged->Heading - 90., 0).Quaternion();
+        const FVector LaidAt = FVector(0, -131, -3) + ToScene.UnrotateVector(Staged->Hilt - Staged->Feet) - Base;
+        const FQuat Laid = ToScene.Inverse() * Staged->Steel;
+        Target = FMath::Lerp(Target, LaidAt, Staged->Give) + FVector(-6, 8, 12) * sin(UE_DOUBLE_PI * Staged->Give);
+        BladeRotation = FQuat::Slerp(BladeRotation, Laid, Staged->Give);
+        RightWrist = FQuat::Slerp(RightWrist, Laid * FQuat(FVector::UpVector, FMath::DegreesToRadians(Staged->Clasp)), Staged->Give);
+    }
+    const double Shrug = Acting ? Staged->Shrug + 1.5 * Staged->Breath : 0.;
     const FVector ShoulderSlide(0, 1.1 * Walk * Step + Action.Reach * ActionWeight + ReachLow,
-                                Action.Shoulder * ActionWeight - .5 * Walk * Lag);
+                                Action.Shoulder * ActionWeight - .5 * Walk * Lag + Shrug);
     // A hanging elbow points back. Only a loaded or fighting arm holds it out.
     const double Hangs = Walk * (1 - Bucket.Weight) * (1 - Grip) * (1 - Wound);
     if (LedHands)
@@ -1720,7 +1757,7 @@ void AMeadowHUD::Pose()
         OnBack ? Origin + Chest.RotateVector(FVector(Strap.Hook.X, Strap.Hook.Y, Strap.Hook.Z))
                : Base + Belt;
     Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand, HookPoint, Latched), BladeRotation);
-    Sword->SetVisibility(true);
+    Sword->SetVisibility(!Acting || !Staged->Bare);
 
     FVector Free =
         Base + FMath::Lerp(K.Free + FVector(0, -4 * Flinch, 1.4 * Idle),
@@ -1742,7 +1779,7 @@ void AMeadowHUD::Pose()
     // With the fist on the hip, the elbow stands straight out to the side, where the chest cannot hide it.
     double GuardOut = Leaving ? PivotWeight * (1. - Share) : Poised && !TwoHands ? 15. : .45 * Action.Coil - .55 * Hangs * (1 - FMath::Max(Share, Support));
     const FVector GuardSlide = Incline.RotateVector(FVector(0, -1.1 * Walk * Step + (Support > 0 ? .5 : -.6) * Action.Reach * ActionWeight,
-                             .5 * Walk * Lag - 2 * Action.Drive * ActionWeight + EaseUp));
+                             .5 * Walk * Lag - 2 * Action.Drive * ActionWeight + EaseUp + Shrug));
     double Below = Meadow::GreatswordSpacing;
     FQuat SupportWrist = BladeRotation;
     if (Great)

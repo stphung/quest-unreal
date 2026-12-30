@@ -205,6 +205,11 @@ class AMeadowHUD : public AHUD
     double FilmStart = 0., FilmWorst = 0.;
     double FilmStood = 0.; // Seconds that scenes were paused. Cloth doesn't move then.
     double Swaying() const { return Clock - FilmStood; }
+    int FilmSky = 0;
+    // What the hero gave up last. Quest forgets it at once.
+    TOptional<Meadow::Outfit> LaidDown;
+    bool FilmsClosed() const, FilmAwaited() const;
+    bool KeepsClothes() const;
     FHouseLights House;
     UPROPERTY() TObjectPtr<class ACameraActor> FilmCamera;
     UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FilmParts;
@@ -461,6 +466,8 @@ class AMeadowHUD : public AHUD
     const Meadow::Physique &Hero() const;
     Trials::View RosterPreview;
     void Dress();
+    Meadow::Outfit Loadout() const;
+    void Wear(const Meadow::Outfit &Gear);
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Headgear;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Body;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sword;

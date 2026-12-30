@@ -69,6 +69,24 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
     FilmPaused = false;
     Cinema::Actor::StepLength = WalkBuild.Stride();
     Film = FilmBill->Make();
+    if (Film->Passing() && !Encore && QuestPreferences::ReducedMotion())
+    {
+        // Without its movement there is nothing left of it.
+        Film.Reset();
+        FilmCard = false;
+        SettleFilm(Name);
+        return;
+    }
+    Cinema::Role Hero;
+    Hero.Now = Loadout();
+    Hero.Before = Appearance.Get(Hero.Now);
+    Hero.Rank = Run.Frame->GetNumberField(TEXT("prestige"));
+    Hero.Again = Encore;
+    if (!Encore && !(Hero.Before == Hero.Now))
+        LaidDown = Hero.Before;
+    if (Encore && !Hero.Now.Armor.Worn() && !Hero.Now.Weapon.Worn() && LaidDown && LaidDown->Body == Hero.Now.Body)
+        Hero.Before = *LaidDown;
+    Film->Cast(Hero);
     FilmReel.Reset();
     if (const TCHAR *Path = Film->Sequence())
     {
@@ -89,7 +107,7 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
     FilmCard &= !Encore;
     FilmOnRoad &= !Encore;
     FilmAt = 0.;
-    FilmCut = 0;
+    FilmCut = FilmSky = 0;
     FilmBeat = Clock;
     FilmPrompt = -1.;
     Screening = EScreening::Building;
@@ -98,6 +116,32 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
         Work->Draft();
         UE_LOG(LogTemp, Display, TEXT("Quest scene %s made in %.2f s"), *Name, FPlatformTime::Seconds() - Start);
     });
+}
+
+// A test of something else goes straight to the card.
+bool AMeadowHUD::FilmsClosed() const
+{
+#if !UE_BUILD_SHIPPING
+    if (!ProbeMode.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("QuestPackageCheck")))
+        return true;
+#endif
+    return PreviewDeparture || DeparturePlayer;
+}
+
+// A prestige takes everything off at once. While its scene is on the way, the
+// hero on the road still wears it.
+bool AMeadowHUD::KeepsClothes() const
+{
+    if (!Appearance || RosterPreview || FilmsClosed())
+        return false;
+#if !UE_BUILD_SHIPPING
+    if (Reviewing)
+        return false;
+#endif
+    if (Film)
+        return !FilmEncore && (Screening == EScreening::Building || Screening == EScreening::Dimming);
+    return FilmAwaited();
 }
 
 // Take the keys before they reach Quest. While the scene plays, the card that
@@ -109,12 +153,6 @@ void AMeadowHUD::TickFilm(float Dt)
     if (Keys && (Keys->Screen.Pointing() ||
                  Keys->Commands.ContainsByPredicate([](const FString &Command) { return !Command.StartsWith(TEXT("Debug:")); })))
         LastTouched = Now;
-    bool Closed = false;
-#if !UE_BUILD_SHIPPING
-    // A test of something else goes straight to the card.
-    Closed = !ProbeMode.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) ||
-             FParse::Param(FCommandLine::Get(), TEXT("QuestPackageCheck"));
-#endif
 #if QUEST_DEBUG_MENU
     auto &Order = Cinema::Direction();
     if (!Order.Name.IsEmpty() && Film && Order.Hold < 0.)
@@ -127,7 +165,7 @@ void AMeadowHUD::TickFilm(float Dt)
 #endif
     if (!Film)
     {
-        if (Closed || PreviewDeparture || DeparturePlayer)
+        if (FilmsClosed())
             return;
         const auto *Due = FilmDue();
         if (!Due)
@@ -144,6 +182,11 @@ void AMeadowHUD::TickFilm(float Dt)
             if (Command.StartsWith(TEXT("Debug:")))
             {
                 Keys->Commands.Add(Command);
+                continue;
+            }
+            if (Film->Passing())
+            {
+                Skip = true;
                 continue;
             }
             const bool Stop = Command == TEXT("SpaceBar") || Command == TEXT("Text: ") || Command == TEXT("Menu:Start");
@@ -177,7 +220,14 @@ void AMeadowHUD::TickFilm(float Dt)
         }
         break;
     case EScreening::Dimming:
-        if (Clock - FilmBeat < DimSeconds)
+        if (Skip && Film->Passing())
+        {
+            SettleFilm(FilmBill->Moment);
+            StrikeFilm();
+            FilmReveal = Clock;
+            return;
+        }
+        if (Clock - FilmBeat < (Film->Passing() ? LeaveSeconds : DimSeconds))
             break;
     {
         const double Start = FPlatformTime::Seconds();
@@ -196,7 +246,7 @@ void AMeadowHUD::TickFilm(float Dt)
         Screening = EScreening::Rolling;
         RollFilm();
         // Somebody should be there to see it.
-        if (!FilmEncore && !FApp::IsBenchmarking() && Now - LastTouched > AwaySeconds)
+        if (!FilmEncore && !FApp::IsBenchmarking() && !Film->Passing() && Now - LastTouched > AwaySeconds)
             Screening = EScreening::Waiting;
         // Whoever asks for a scene gets it. By itself, most of them give way to the card.
         else if (Film->Gentle && !FilmEncore && !Film->Calm())
@@ -242,7 +292,7 @@ void AMeadowHUD::TickFilm(float Dt)
         {
             UE_LOG(LogTemp, Display, TEXT("Quest scene %s: %.1f fps, %.0f ms longest frame"), FilmBill->Moment,
                    FilmFrames / (FPlatformTime::Seconds() - FilmStart), FilmWorst * 1000.);
-            Screening = EScreening::Held;
+            Screening = Film->Passing() ? EScreening::Leaving : EScreening::Held;
             FilmBeat = Clock;
             SettleFilm(FilmBill->Moment);
         }
@@ -281,10 +331,11 @@ void AMeadowHUD::TickFilm(float Dt)
         }
     }
 #if QUEST_DEBUG_MENU
-    if (Order.Rate > 0 && (Screening == EScreening::Rolling || Screening == EScreening::Held))
+    const bool Gone = Film->Passing() && Screening == EScreening::Leaving;
+    if (Order.Rate > 0 && (Screening == EScreening::Rolling || Screening == EScreening::Held || Gone))
     {
         FScreenshotRequest::RequestScreenshot(Order.Folder / FString::Printf(TEXT("frame-%05d.png"), Order.Frame++), true, false);
-        if (FilmAt > Film->Length() + 3.3)
+        if (Gone || FilmAt > Film->Length() + 3.3)
         {
             Order.Rate = 0;
             FFileHelper::SaveStringToFile(TEXT("done"), *(Order.Folder / TEXT("done")));
@@ -396,6 +447,7 @@ void AMeadowHUD::ShootFilm()
         Shot.Body = Appearance->Body;
     const bool Alone = Screening == EScreening::Waiting;
     const double At = Alone ? -FMath::Max(.001, double(Clock - FilmBeat)) : FilmAt;
+    bool Moved = false; // The camera is no longer where the sequence has it.
     if (FilmReel)
     {
         // The picture while nobody is there lies before the start.
@@ -406,13 +458,16 @@ void AMeadowHUD::ShootFilm()
         FilmReel->See(Shot);
         if (Film->Gentle)
             FilmReel->Steady(Shot);
+        const Cinema::V Eye = Shot.Camera.Eye, Aim = Shot.Camera.Target;
         Film->Dress(At, Shot);
+        Moved = Film->Gentle || Shot.Camera.Eye != Eye || Shot.Camera.Target != Aim;
     }
     else
         Film->Play(At, Shot);
     Staged = Shot.Hero;
     Staged->Feet += Cinema::District;
     Staged->Palm += Cinema::District;
+    Staged->Hilt += Cinema::District;
     FilmDark = Shot.Dark;
     const auto &View = Shot.Camera;
     const FVector Eye = Cinema::District + View.Eye + View.Jolt, Aim = Cinema::District + View.Target;
@@ -428,7 +483,7 @@ void AMeadowHUD::ShootFilm()
         if (FilmLens != Lens)
             Lens->PostProcessSettings = RoadCamera->GetCameraComponent()->PostProcessSettings;
         FilmLens = Lens;
-        if (Film->Gentle)
+        if (Moved)
             Lens->GetOwner()->SetActorLocationAndRotation(Eye, Turn);
     }
     else
@@ -443,6 +498,11 @@ void AMeadowHUD::ShootFilm()
     const auto &Mood = Shot.Light;
     Look.BloomIntensity = Mood.Bloom;
     Look.VignetteIntensity = Mood.Vignette;
+    if (Shot.Sky != FilmSky)
+    {
+        FilmSky = Shot.Sky;
+        FilmRecapture = FMath::Max(FilmRecapture, 2);
+    }
     if (Shot.Cut != FilmCut)
     {
         FilmCut = Shot.Cut;
@@ -504,7 +564,7 @@ void AMeadowHUD::DrawFilmShade()
 {
     double Shade = 1. - Trials::Smooth((Clock - FilmReveal) / RevealSeconds);
     if (Screening == EScreening::Dimming)
-        Shade = Trials::Smooth((Clock - FilmBeat) / DimSeconds);
+        Shade = Trials::Smooth((Clock - FilmBeat) / (Film->Passing() ? LeaveSeconds : DimSeconds));
     else if (Screening == EScreening::Leaving)
         Shade = Trials::Smooth((Clock - FilmBeat) / LeaveSeconds);
     else if (Screening == EScreening::Waiting)
@@ -524,7 +584,7 @@ void AMeadowHUD::DrawFilm()
     const bool Card = Screening == EScreening::Held && FilmCard;
     // Bars that say that this is a film. They leave when the card comes.
     const double In = Screening == EScreening::Waiting ? Smooth((Clock - FilmBeat) / 1.2) : 1.;
-    const double Bar = 74. * In * (Card ? 1. - Smooth((Clock - FilmBeat) / .5) : 1.);
+    const double Bar = (Film->Passing() ? 0. : 74.) * In * (Card ? 1. - Smooth((Clock - FilmBeat) / .5) : 1.);
     if (Bar > .1)
     {
         const double Extra = Canvas->SizeY;

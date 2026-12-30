@@ -145,6 +145,16 @@ const Cinema::Billing *AMeadowHUD::FilmDue()
     return nullptr;
 }
 
+// Did the player press the key for a scene that has not begun?
+bool AMeadowHUD::FilmAwaited() const
+{
+    const auto Now = Moments(Run.Frame);
+    return Now && Now->GetArrayField(TEXT("told")).ContainsByPredicate([this](const TSharedPtr<FJsonValue> &Entry) {
+        const auto &Row = Entry->AsArray();
+        return Row[3]->AsBool() && !FilmsDone.Contains(int(Row[0]->AsNumber())) && Cinema::Find(Row[1]->AsString());
+    });
+}
+
 // Somebody has seen it, or chose not to.
 void AMeadowHUD::SettleFilm(const FString &Name)
 {

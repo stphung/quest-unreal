@@ -4,6 +4,7 @@
 #include "Debug.h"
 #include "Gait.h"
 #include "MeadowMesh.h"
+#include "Physique.h"
 
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
@@ -69,6 +70,21 @@ struct Actor
     // How high the ground is near a place, for stairs and rough ground. Without
     // it the boots land on the line that the feet follow.
     TFunction<double(const V &)> Ground;
+    double Kneel = 0.;             // Down on the right knee at one.
+    double Give = 0.;              // How far the weapon has gone from the right hand's side to this place.
+    V Hilt = V::ZeroVector;
+    FQuat Steel = FQuat::Identity; // The turn of the weapon there, in the scene.
+    double Clasp = 0.;             // The hand turned around what it gives, in degrees.
+    bool Bare = false;             // The weapon is no longer with the hero. Give still leads the empty hand.
+    // What the body does while it stays in its place. The feet keep theirs.
+    V Sway = V::ZeroVector;        // The weight moved ahead, to the right and up.
+    double Twist = 0., Bank = 0.;  // The chest turned and tipped to the right, in degrees.
+    double Breath = 0.;            // One with a full chest, and minus one when all of it is out.
+    double Shrug = 0.;             // The shoulders lifted. Below zero they sink.
+    double Tip = 0.;               // The head tipped to the right shoulder, in degrees.
+    double Lids = 0.;              // One with the eyes closed.
+    double Glance = 0., Raise = 0.; // The eyes to the right and up, as far as they go at one.
+    const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
 };
 
 struct Mood
@@ -92,6 +108,34 @@ struct Shot
     Mood Light;
     double Dark = 0.; // One covers the picture.
     int Cut = 0;      // A new number is a new angle, with nothing carried over.
+    int Sky = 0;      // A new number is another sky, which has to light the set anew.
+};
+
+// Who plays in it. Before is what the hero wore when the moment came.
+struct Role
+{
+    Meadow::Outfit Before, Now;
+    int Rank = 0;       // Prestige.
+    bool Again = false; // Watched again. Both outfits are what the hero wears today.
+};
+
+// How the player's hero differs from the body that the poses and shots were
+// first set up with. Players will shape their own heroes, so a scene never asks
+// who somebody is. It asks for these measures and moves its marks along.
+struct Measure
+{
+    double Taller = 0.; // The head, in centimeters.
+    double Face = 0.;   // The middle of the face, in centimeters.
+    double Broad = 1.;  // One at the shoulders of that first body, and zero at slender ones.
+    double Reach = 1.;  // The length of the arm.
+    explicit Measure(Meadow::Figure Body)
+    {
+        const Meadow::Physique &Hero = Meadow::Build(Body);
+        Taller = Hero.Skull.Z - 201.;
+        Face = Hero.Visor.Z - 214.;
+        Broad = FMath::Clamp((Hero.GuardArm.X - Hero.SwordArm.X - 36.8) / 17.2, -.6, 1.6);
+        Reach = Hero.Reach;
+    }
 };
 
 struct Caption
@@ -144,6 +188,8 @@ class Film
     // Contact and effects at this moment. Out already holds what the sequence shows.
     // Below zero the player is away, and the number is how long that has lasted.
     virtual void Dress(double T, Shot &Out) {}
+    // Comes first of all. Only a scene that changes clothes needs it.
+    virtual void Cast(const Role &) {}
     // Runs beside the game on another thread. Touch nothing but own data.
     virtual void Draft() = 0;
     // The picture is dark while the finished pieces go onto the set.
@@ -163,6 +209,9 @@ class Film
     // Set before Draft for a player who reduced motion. The camera already holds
     // still in the hand. Leave out flashes and shocks as well.
     bool Gentle = false;
+    // Only a short transition. It ends by itself, any key ends it sooner, and
+    // it never waits for anybody.
+    virtual bool Passing() const { return false; }
     // Stereo samples, made in Draft.
     TArray<int16> Sound;
 };
